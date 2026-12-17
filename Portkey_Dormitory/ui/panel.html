@@ -11,7 +11,6 @@ body{background:rgba(8,9,16,.55);color:var(--ink);font:17px/1.6 'IBM Plex Sans T
 h1{margin:0;font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;line-height:1.25}
 button{font:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-#clock{position:fixed;right:24px;top:16px;padding:6px 14px;border:1px solid var(--edge);border-radius:999px;background:rgba(15,20,36,.8);font-size:15px;color:var(--gold)}
 .panel{display:none;width:640px;max-width:calc(100vw - 32px);background:var(--bg2);border:1px solid var(--edge);border-radius:18px;padding:36px 40px;flex-direction:column;gap:20px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
 .panel.on{display:flex}
 #quiz{width:760px;gap:18px}
@@ -41,7 +40,6 @@ p{margin:0;font-size:18px;color:var(--soft)}
 </style>
 </head>
 <body>
-<div id="clock" hidden></div>
 
 <div class="panel" id="register">
   <div class="head"><div class="eye">เปิดรับอยู่ ปิดรับ <span id="r-to"></span> ในเกม</div><h1 style="font-size:34px">โต๊ะลงทะเบียนคัดสรรบ้าน</h1></div>
@@ -85,19 +83,16 @@ p{margin:0;font-size:18px;color:var(--soft)}
   const dots = (t) => String(t || "").replace(":", ".");
 
   function show(id) { for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
-  function clock(t) { const c = $("clock"); c.hidden = !t; c.textContent = t || ""; }
 
   on("d:show", (m) => {
     const d = m.data || {};
     if (m.screen === "register") {
-      clock(d.now);
       $("r-to").textContent = d.to || "";
       $("r-name").textContent = d.name || "";
       $("r-total").textContent = d.total || 10;
       $("r-start").disabled = false;
       show("register"); $("r-start").focus();
     } else if (m.screen === "closed") {
-      clock(d.now);
       $("c-range").textContent = `${d.from || ""}–${d.to || ""}`;
       $("c-now").textContent = d.now || "";
       $("c-open").textContent = `${dots(d.from)} - ${dots(d.to)}`;

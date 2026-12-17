@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.3";
+const VERSION = "0.3.4";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -605,6 +605,17 @@ Events.onClient("dorm:cancel", (p) => {
 });
 
 // คำสั่งแชต /sorting: เปิดโต๊ะลงทะเบียน
+// /checkdormi: ตรวจสถานะของตัวเองในแชต (ไม่ต้องเปิดคอนโซลเซิร์ฟ)
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "checkdormi") return;
+  const min = gameMinutes();
+  const s = sessions.get(player);
+  const house = currentHouse(player);
+  const pos = queue.indexOf(player);
+  say(player, `เวลาในเกม ${fmtMin(min)} · ${min === null ? "ไม่มีนาฬิกาจาก sixski-admin" : isOpen(min) ? "เปิดรับ" : "ปิดรับ"} (${cfg.openFrom}-${cfg.openTo}) · คิววันนี้ ${queue.length} คน`);
+  say(player, `สถานะคุณ: ${house ? "มีบ้านแล้ว" : s ? s.phase : "ยังไม่ได้เริ่ม"}${pos >= 0 ? ` · คิวที่ ${pos + 1}` : ""}`);
+});
+
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== String(cfg.command || "sorting").toLowerCase()) return;
   online.add(player);
