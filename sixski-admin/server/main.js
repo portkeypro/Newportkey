@@ -608,6 +608,18 @@ const SETTING_ACTIONS = {
     log("time", player, null, { time: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` });
     notify(player, `ตั้งเวลาเป็น ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} แล้ว`);
   }],
+  // ซิงกับเวลาจริงไทย: ล้างค่าปรับเวลาทดสอบ · ถ้าหยุดเวลาอยู่ ให้หยุดที่เวลาจริงตอนนี้
+  syncReal: ["time", (player) => {
+    if (!REAL_CLOCK.on) return notify(player, "ปิดระบบเวลาตามจริงอยู่ ซิงไม่ได้", false);
+    sv.timeOffset = 0;
+    const t = realGameMinutes();
+    if (sv.frozen) { sv.clock = { h: Math.floor(t / 60), m: Math.floor(t % 60) }; callWorld("setTime", sv.clock.h, sv.clock.m, 0); }
+    else syncRealTime();
+    if (manual) manual = { ...manual, base: t, at: Date.now() };
+    saveSettings(); pushClock();
+    log("time", player, null, { sync: "real" });
+    notify(player, `ซิงเวลาตามจริงแล้ว (${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")})`);
+  }],
   // v1.5.0 ความยาว 1 วันในเกม เป็นนาทีจริง (24 = ปกติของเกม, 120 = 2 ชม.)
   setDay: ["time", (player, d) => {
     const min = Math.round(num(d.minutes, -1));
