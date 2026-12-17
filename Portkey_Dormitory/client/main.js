@@ -1,12 +1,15 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งผู้เล่น)  v0.2.0
+// Portkey_Dormitory (ฝั่งผู้เล่น)  v0.3.0
 // - แผงกลางจอ (รับเมาส์): โต๊ะลงทะเบียน · แบบทดสอบ · ถึงคิวของคุณ
 // - ป้ายลอย (ไม่รับเมาส์ เดินได้ตามปกติ): ลำดับคิว · คำพูดของหมวก · ประกาศบ้าน
+// - v0.3.0 overlay (ไม่รับเมาส์): ป้าย "F ลงทะเบียนคัดสรร" ที่จุดลงทะเบียน · ป้ายคิวเหนือหัวในระยะ
 // เครื่องผู้เล่นแค่แสดงผลและส่งปุ่มที่กด คะแนนและคำถามอยู่ที่เซิร์ฟ
 // =====================================================================
 const RES = "Portkey_Dormitory";
 const PANEL_UI = `fw://resources/${RES}/ui/panel.html`;
 const HUD_UI = `fw://resources/${RES}/ui/hud.html`;
+const OVERLAY_UI = `fw://resources/${RES}/ui/overlay.html`;
+const TAG_LIFT_CM = 100;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
 
 const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
 
@@ -52,3 +55,108 @@ Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", 
 Events.on("dorm:walk", (raw) => { panelClose(); hud("h:queue", { pos: 0 }); hud("h:walk", parse(raw)); });
 Events.on("dorm:hat", (raw) => { const d = parse(raw); if (d.mine) { panelClose(); hud("h:queue", { pos: 0 }); } hud("h:hat", d); });
 Events.on("dorm:announce", (raw) => hud("h:announce", parse(raw)));
+
+// =====================================================================
+// v0.3.0: ปุ่ม F ที่จุดลงทะเบียน + ป้ายคิวเหนือหัว (overlay ไม่รับเมาส์)
+// =====================================================================
+
+// ---------------- แย่งปุ่ม F กับ resource อื่น (ใกล้สุดได้ก่อน · แบบเดียวกับ Portkey_SIXSKI_Leech) ----------------
+const claims = {};
+Events.on("portkey:fClaim", (raw) => { const c = parse(raw); if (c && c.res && c.res !== RES) claims[c.res] = { d: Number(c.d), t: Date.now() }; });
+function iAmNearest(d) { const t = Date.now(); for (const c of Object.values(claims)) if (t - c.t < 250 && c.d < d) return false; return true; }
+function claim(d) { try { Events.emit("portkey:fClaim", { res: RES, d }); } catch { /* ไม่เป็นไร */ } }
+
+// ---------------- ข้อมูลจากเซิร์ฟ ----------------
+let conf = { show: false, key: "F", radiusCm: 500, point: null };
+Events.on("dorm:conf", (raw) => { const d = parse(raw); if (d) conf = { ...conf, ...d }; });
+
+let tagList = [], tagsAt = 0, tagRangeCm = 4000, tagLift = TAG_LIFT_CM;
+Events.on("dorm:tags", (raw) => {
+  const d = parse(raw);
+  tagList = Array.isArray(d.list) ? d.list : [];
+  tagsAt = Date.now();
+  if (d.rangeCm) tagRangeCm = Number(d.rangeCm) || tagRangeCm;
+  if (d.lift != null) tagLift = Number(d.lift) || TAG_LIFT_CM;
+});
+
+// ---------------- ฉายตำแหน่งโลกลงจอ (วิธีเดียวกับ Portkey_SIXSKI_Leech) ----------------
+function project(p) {
+  let W = 1920, H = 1080;
+  try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ค่าเริ่มต้น */ }
+  try {
+    if (typeof Camera.worldToScreen === "function") {
+      const f = Camera.worldToScreen(p);
+      if (f === null) return null;
+      if (f && Number.isFinite(f.x)) return { x: f.x, y: f.y };
+    }
+  } catch { /* ใช้วิธีคำนวณเอง */ }
+  let cam = null;
+  try { cam = Camera.capture(); } catch { cam = null; }
+  if (!cam || !cam.position || !cam.rotation) return null;
+  const R = Math.PI / 180, yaw = cam.rotation.yaw * R, pitch = cam.rotation.pitch * R;
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const fwd = { x: cp * cy, y: cp * sy, z: sp }, right = { x: -sy, y: cy, z: 0 }, up = { x: -sp * cy, y: -sp * sy, z: cp };
+  const d = { x: p.x - cam.position.x, y: p.y - cam.position.y, z: p.z - cam.position.z };
+  const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
+  if (depth < 30) return null;
+  const focal = (W / 2) / Math.tan((((cam.lens && cam.lens.fov) || 90) * R) / 2);
+  return { x: (W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth) / W, y: (H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth) / H };
+}
+const onScreen = (at) => at && at.x > -0.1 && at.x < 1.1 && at.y > -0.1 && at.y < 1.1;
+const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+// ---------------- overlay ----------------
+let ovId = null, ovReady = false, ovLast = "";
+function ensureOverlay() {
+  if (ovId !== null) return;
+  try { ovId = Web.createView(OVERLAY_UI, { focus: false, zIndex: 7 }); }
+  catch (e) { console.warn(`[${RES}] overlay failed`, e); ovId = null; return; }
+  const id = ovId;
+  Web.on(id, "ov:ready", () => { if (ovId !== id) return; ovReady = true; ovLast = ""; });
+}
+function sendOverlay(state) {
+  if (!ovReady) return;
+  const js = JSON.stringify(state);
+  if (js === ovLast) return;
+  ovLast = js;
+  try { Web.emit(ovId, "ov:state", state); } catch { /* ไม่เป็นไร */ }
+}
+
+// ---------------- วนทุก 50 มิลลิวินาที: ป้าย F และป้ายคิว ----------------
+let promptOk = false;
+ensureOverlay();
+setInterval(() => {
+  let pos = null;
+  try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
+  const st = { prompt: null, tags: [] };
+  promptOk = false;
+  if (pos && conf.show && conf.point) {
+    const d = dist3(pos, conf.point);
+    if (d <= conf.radiusCm) {
+      claim(d);
+      promptOk = iAmNearest(d);
+      if (promptOk) {
+        const at = project({ x: conf.point.x, y: conf.point.y, z: conf.point.z + 100 });
+        if (onScreen(at)) st.prompt = { key: conf.key || "F", label: "ลงทะเบียนคัดสรร", x: at.x, y: at.y };
+      }
+    }
+  }
+  if (pos && Date.now() - tagsAt < 1500) {
+    for (const t of tagList) {
+      if (!t || !Number.isFinite(Number(t.x))) continue;
+      if (!t.me && dist3(pos, t) > tagRangeCm) continue;
+      const at = project({ x: t.x, y: t.y, z: t.z + tagLift });
+      if (onScreen(at)) st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), me: !!t.me });
+    }
+  }
+  sendOverlay(st);
+}, 50);
+
+// ---------------- กด F = เปิดลงทะเบียน (เซิร์ฟตรวจระยะและสิทธิ์อีกครั้ง) ----------------
+let lastF = 0;
+function onF() {
+  if (!promptOk || Date.now() - lastF < 300) return;
+  lastF = Date.now();
+  Events.emitServer("dorm:open", {});
+}
+try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }

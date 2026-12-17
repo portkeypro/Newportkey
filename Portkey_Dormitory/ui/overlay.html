@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คัดสรรบ้าน: ป้ายลอย</title>
+<!-- Portkey_Dormitory v0.3.0: ป้าย F ที่จุดลงทะเบียน และป้ายคิวเหนือหัว (หน้าเว็บใส ไม่รับเมาส์) -->
+<style>
+html,body{height:100%;margin:0;background:transparent;overflow:hidden;pointer-events:none;user-select:none}
+body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
+.tag{position:fixed;display:none;transform:translate(-50%,-100%);white-space:nowrap;background:rgba(15,20,36,.9);border:1px solid #5a4a22;border-radius:10px;padding:4px 10px}
+.tag.me{border-color:#e0b04f;color:#e0b04f;font-weight:700}
+.k{display:inline-block;min-width:20px;text-align:center;background:#e0b04f;color:#1a1408;border-radius:4px;font-weight:700;padding:0 5px;margin-right:6px}
+</style>
+</head>
+<body>
+<div id="prompt" class="tag"><span class="k" id="pk">F</span><span id="pl"></span></div>
+<div id="tags"></div>
+<script>
+(() => {
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const $ = (id) => document.getElementById(id);
+  on("ov:state", (d) => {
+    const el = $("prompt"), pr = d.prompt;
+    if (!pr) { el.style.display = "none"; }
+    else {
+      $("pk").textContent = pr.key || "F";
+      $("pl").textContent = pr.label || "";
+      el.style.left = (pr.x * 100) + "vw";
+      el.style.top = (pr.y * 100) + "vh";
+      el.style.display = "block";
+    }
+    const box = $("tags");
+    box.innerHTML = "";
+    for (const t of (d.tags || [])) {
+      const s = document.createElement("div");
+      s.className = "tag" + (t.me ? " me" : "");
+      s.textContent = t.t;
+      s.style.left = (t.x * 100) + "vw";
+      s.style.top = (t.y * 100) + "vh";
+      s.style.display = "block";
+      box.appendChild(s);
+    }
+  });
+  send("ov:ready", null);
+})();
+</script>
+</body>
+</html>

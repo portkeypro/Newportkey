@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.1.0
+// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.3.0
 // 🎩 คัดสรรบ้าน (ตัวทดสอบ คนเดียว ยังไม่มีกลุ่ม และยังไม่มีขอตามเพื่อน)
 // ลำดับ: ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน
-// - เริ่มด้วยคำสั่งแชต /sorting (ยังไม่มีพิกัดโต๊ะลงทะเบียน)
+// - เริ่มด้วยการกด F ที่จุดลงทะเบียน (v0.3.0) หรือคำสั่งแชต /sorting
+// - v0.3.0 คิวลอยเหนือหัว · ถึงคิวแล้ววาร์ปไปจุดเริ่มเดิน แล้วเดินไปที่หมวกเอง
 // - เซิร์ฟเป็นคนสุ่มคำถาม เก็บคำตอบ และคิดคะแนน ผู้เล่นส่งมาแค่ "เลือกตัวเลือกที่เท่าไหร่"
 // - ทำงานได้ด้วยตัวเอง ไม่เรียกและไม่พึ่ง resource อื่น
 // - ผลคัดสรรเก็บใน data\\Portkey_Dormitory\\sortings.json · resource อื่นถามบ้านได้ทาง Exports.get("Portkey_Dormitory", "api")
@@ -14,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -35,8 +36,10 @@ const DEFAULTS = {
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
-  points: { register: null, hat: null },
+  points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่
   pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
+  queueTagHeightCm: 100,         // v0.3.0 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม.
+  queueTagRangeM: 40,            // v0.3.0 เห็นป้ายคิวของคนอื่นได้ไกลสุดกี่เมตร
   hatLines: {
     normal: "หมวกนิ่งคิดอยู่ครู่หนึ่ง… \"เจ้าเป็นคน{t1}และ{t2} ข้ารู้แล้วว่าเจ้าควรอยู่ที่ไหน\"",
     tie: "หมวกลังเลนานกว่าปกติ… \"เจ้าเป็นคน{t1}และ{t2} เจ้าเหมาะทั้ง{tied}… แต่{house}ต้องการคนอย่างเจ้ามากกว่า\"",
@@ -155,6 +158,12 @@ function distToPoint(p, which) {
 }
 /** อยู่ที่จุดไหม · ยังไม่ตั้งจุดหรืออ่านตำแหน่งไม่ได้ = ผ่าน (ไม่กันผู้เล่นเพราะระบบอ่านตำแหน่งไม่ได้) */
 function atPoint(p, which) { const d = distToPoint(p, which); return d === null || d <= radiusM(); }
+/** v0.3.0 วาร์ปผู้เล่นไปที่จุด (วิธีเดียวกับ sixski-admin) · คืน true ถ้าสำเร็จ */
+function teleportTo(p, pt) {
+  if (!pt) return false;
+  try { p.teleport(pt.x, pt.y, pt.z, { snapToGround: true }); return true; }
+  catch { try { p.position = { x: pt.x, y: pt.y, z: pt.z }; return true; } catch { return false; } }
+}
 
 /** มีบ้านแล้วหรือยัง: ดูจากผลคัดสรรของ resource นี้เท่านั้น */
 function currentHouse(p) {
@@ -323,6 +332,9 @@ function pump() {
   const s = sessions.get(p);
   if (!s || !online.has(p)) { pump(); return; }
   s.phase = "turn";
+  // v0.3.0 ตั้งจุดเริ่มเดินไว้: วาร์ปผู้เล่นมาเริ่มที่จุดนั้นก่อน
+  const start = pointOf("start");
+  if (start && !teleportTo(p, start)) console.warn(`[${RES}] วาร์ป ${nameOf(p)} ไปจุดเริ่มเดินไม่สำเร็จ`);
   const sec = Number(cfg.turnTimeoutSec) || 60;
   const walk = !!pointOf("hat") && !!posOf(p);     // ตั้งจุดหมวกแล้ว = ให้เดินไปที่หมวก ไม่ต้องกดปุ่ม
   ceremony = { player: p, stage: "turn", timer: null, walk, until: Date.now() + sec * 1000 };
@@ -430,7 +442,7 @@ const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 const hostLog = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
 const sidOf = (p) => { try { const h = host(); if (h && typeof h.sidOf === "function") return String(h.sidOf(p)); } catch { /* ไม่มี */ } return String(p.id); };
 const err = (m) => ({ error: m });
-const POINT_TH = { register: "จุดลงทะเบียน", hat: "จุดหมวกคัดสรร" };
+const POINT_TH = { register: "จุดลงทะเบียน", hat: "จุดหมวกคัดสรร", start: "จุดเริ่มเดิน" };
 
 function pageState(p) {
   const perms = {}; for (const [k] of PERMS) perms[k] = can(p, k);
@@ -462,6 +474,11 @@ const ADMIN = {
     cfg.points = { ...cfg.points, [which]: { x: at.x, y: at.y, z: at.z, areaId: at.areaId, by: nameOf(a), at: Date.now() } };
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormPoint", a, POINT_TH[which], { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z) });
+    // v0.3.0 จุดเริ่มเดินอยู่ในระยะของจุดหมวก = วาร์ปมาแล้วหมวกเริ่มพูดทันที ไม่ได้เดิน
+    const st = pointOf("start"), hat = pointOf("hat");
+    if (st && hat && (which === "start" || which === "hat") && Math.hypot(st.x - hat.x, st.y - hat.y, st.z - hat.z) / 100 <= radiusM()) {
+      return `ตั้ง${POINT_TH[which]}แล้ว แต่จุดเริ่มเดินอยู่ใกล้จุดหมวกไม่เกิน ${radiusM()} ม. ผู้เล่นจะไม่ได้เดิน หมวกจะเริ่มพูดทันที`;
+    }
     return `ตั้ง${POINT_TH[which]}ไว้ตรงที่คุณยืนแล้ว`;
   },
   clearPoint(a, d) {
@@ -470,6 +487,7 @@ const ADMIN = {
     cfg.points = { ...cfg.points, [which]: null };
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormPoint", a, POINT_TH[which], { cleared: true });
+    if (which === "start") return `ลบ${POINT_TH[which]}แล้ว ถึงคิวแล้วผู้เล่นเดินจากที่ที่ยืนอยู่`;
     return which === "register" ? `ลบ${POINT_TH[which]}แล้ว ผู้เล่นพิมพ์ /${cfg.command} ได้ทุกที่` : `ลบ${POINT_TH[which]}แล้ว ผู้เล่นกดปุ่ม "พร้อมแล้ว" แทนการเดินไปที่หมวก`;
   },
   radius(a, d) {
@@ -527,6 +545,47 @@ function registerWithHost() {
 }
 
 // ---------------------------------------------------------------------
+// v0.3.0 ส่งให้เครื่องผู้เล่น: ป้ายกด F ที่จุดลงทะเบียน และป้ายคิวลอยเหนือหัว
+// ---------------------------------------------------------------------
+const confSent = new Map();               // player -> ข้อความล่าสุดที่ส่ง (ส่งเฉพาะตอนเปลี่ยน)
+/** ป้าย F ขึ้นเฉพาะคนที่ยังไม่มีบ้าน และยังไม่ได้เริ่มทำแบบทดสอบหรือรอคิว */
+function confFor(p) {
+  const pt = pointOf("register");
+  const s = sessions.get(p);
+  const idle = !s || s.phase === "register" || s.phase === "closed";
+  return { key: "F", radiusCm: radiusM() * 100, point: pt ? { x: pt.x, y: pt.y, z: pt.z } : null, show: !!pt && idle && !currentHouse(p) && BANK.categories.length > 0 };
+}
+function syncConf() {
+  for (const p of online) {
+    const js = JSON.stringify(confFor(p));
+    if (confSent.get(p) === js) continue;
+    confSent.set(p, js);
+    try { p.emit("dorm:conf", js); } catch { /* ออกไปแล้ว */ }
+  }
+}
+let tagsShown = false;
+/** ตำแหน่งและข้อความของทุกคนที่รอคิว ส่งให้ทุกคนที่ออนไลน์ (เครื่องผู้เล่นวาดป้ายเหนือหัวเอง) */
+function syncTags() {
+  const ahead = ceremony ? 1 : 0;
+  const entries = queue.map((p, i) => ({ p, text: `คิว ${i + 1 + ahead}` }));
+  if (ceremony && ceremony.stage === "turn") entries.unshift({ p: ceremony.player, text: "ถึงคิวแล้ว" });
+  if (!entries.length && !tagsShown) return;
+  tagsShown = entries.length > 0;
+  const lift = Number(cfg.queueTagHeightCm) || 100;
+  const placed = entries.map((e) => ({ ...e, at: posOf(e.p) })).filter((e) => e.at);
+  for (const q of online) {
+    const me = posOf(q);
+    const list = [];
+    for (const e of placed) {
+      const mine = e.p === q;
+      if (!mine && (!e.at || (me && me.areaId && e.at.areaId && me.areaId !== e.at.areaId))) continue;
+      list.push({ x: e.at ? e.at.x : 0, y: e.at ? e.at.y : 0, z: e.at ? e.at.z : 0, t: e.text, me: mine });
+    }
+    send(q, "dorm:tags", { list, lift, rangeCm: (Number(cfg.queueTagRangeM) || 40) * 100 });
+  }
+}
+
+// ---------------------------------------------------------------------
 // รับจากเครื่องผู้เล่น
 // ---------------------------------------------------------------------
 Events.onClient("dorm:open", (p) => { online.add(p); openRegistration(p); });
@@ -547,11 +606,13 @@ Events.on("chatCommand", (player, message, command) => {
 
 Events.on("playerConnect", (p) => {
   online.add(p);
+  confSent.delete(p);
   const r = records[accKey(p)];
   if (r) { r.lastSeen = Date.now(); saveRecords(); }
 });
 Events.on("playerDisconnect", (p) => {
   online.delete(p);
+  confSent.delete(p);
   const s = sessions.get(p);
   sessions.delete(p);
   const qi = queue.indexOf(p);
@@ -601,15 +662,19 @@ Events.on("consoleCommand", (cmd, args) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, walkTimer = null;
+let started = false, walkTimer = null, confTimer = null, tagTimer = null;
 function startUp() {
   if (started) return;
   started = true;
   loadConfig();
   const ok = loadBank();
+  // v0.3.0 คนที่ออนไลน์อยู่ตอนเปิด resource (เช่นหลัง restart) ให้นับว่าออนไลน์เลย ไม่ต้องรอเข้าเกมใหม่
+  try { for (const p of PlayerManager.getAll()) online.add(p); } catch { /* ไม่มีรายชื่อ */ }
+  confTimer = setInterval(() => { try { syncConf(); } catch (e) { console.warn(`[${RES}] conf: ${e && e.message}`); } }, 1000);
+  tagTimer = setInterval(() => { try { syncTags(); } catch (e) { console.warn(`[${RES}] tags: ${e && e.message}`); } }, 200);
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   walkTimer = setInterval(() => { try { sendWalk(); } catch (e) { console.warn(`[${RES}] walk: ${e && e.message}`); } }, 1000);
-  console.log(`[${RES}] v${VERSION} ready: คำถาม ${ok ? BANK.categories.reduce((n, c) => n + c.questions.length, 0) : 0} ข้อ ${BANK.categories.length} หมวด · เปิดรับ ${cfg.openFrom}-${cfg.openTo} ในเกม · เวลาในเกมตอนนี้ ${fmtMin(gameMinutes())} · พิมพ์ /${cfg.command} เพื่อลงทะเบียน (data: ${DATA_DIR})`);
+  console.log(`[${RES}] v${VERSION} ready: คำถาม ${ok ? BANK.categories.reduce((n, c) => n + c.questions.length, 0) : 0} ข้อ ${BANK.categories.length} หมวด · เปิดรับ ${cfg.openFrom}-${cfg.openTo} ในเกม · เวลาในเกมตอนนี้ ${fmtMin(gameMinutes())} · กด F ที่จุดลงทะเบียน หรือพิมพ์ /${cfg.command} (data: ${DATA_DIR})`);
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
@@ -620,6 +685,10 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearCeremony();
   if (walkTimer) { clearInterval(walkTimer); walkTimer = null; }
+  if (confTimer) { clearInterval(confTimer); confTimer = null; }
+  if (tagTimer) { clearInterval(tagTimer); tagTimer = null; }
+  for (const p of online) { send(p, "dorm:tags", { list: [] }); try { p.emit("dorm:conf", JSON.stringify({ show: false, point: null })); } catch { /* ออกไปแล้ว */ } }
+  confSent.clear();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   flush();
   started = false;
@@ -627,5 +696,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }
