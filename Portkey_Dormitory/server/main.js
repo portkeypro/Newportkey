@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.7";
+const VERSION = "0.3.8";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -624,6 +624,19 @@ Events.on("chatCommand", (player, message, command) => {
   const pos = queue.indexOf(player);
   say(player, `เวลาในเกม ${fmtMin(min)} · ${min === null ? "ไม่มีนาฬิกาจาก sixski-admin" : isOpen(min) ? "เปิดรับ" : "ปิดรับ"} (${cfg.openFrom}-${cfg.openTo}) · คิววันนี้ ${queue.length} คน`);
   say(player, `สถานะคุณ: ${house ? "มีบ้านแล้ว" : s ? s.phase : "ยังไม่ได้เริ่ม"}${pos >= 0 ? ` · คิวที่ ${pos + 1}` : ""}`);
+});
+
+// /ออกคิว: ผู้เล่นที่อยู่ในคิวลาออกจากคิวได้ (ต้องทำแบบทดสอบใหม่ถ้าจะลงทะเบียนอีก)
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "ออกคิว") return;
+  const s = sessions.get(sk(player));
+  const qi = queue.indexOf(player);
+  if (qi < 0 || !s || s.phase !== "queue") { say(player, "คุณไม่ได้อยู่ในคิวพิธีสวมหมวก"); return; }
+  if (ceremony && ceremony.player === player) { say(player, "ตอนนี้ถึงคิวของคุณแล้ว ออกคิวไม่ได้"); return; }
+  queue.splice(qi, 1);
+  sessions.delete(sk(player));
+  say(player, "ออกจากคิวแล้ว ถ้าต้องการลงทะเบียนอีก ให้เริ่มทำแบบทดสอบใหม่");
+  pushQueue();
 });
 
 Events.on("chatCommand", (player, message, command) => {
