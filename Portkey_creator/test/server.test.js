@@ -25,6 +25,8 @@ let metaFail = false;
 const core = { metadata: { setCharacter: async (cid, key, val) => { if (metaFail) throw new Error("db down"); metaCalls.push([cid, key, val]); } } };
 global.Imports = { get: (n) => (n === "hmp-core" ? core : null) };
 const players = [];
+const chat = [];
+global.Chat = { sendToPlayer: (p, text) => chat.push([p.id, text]) };
 global.PlayerManager = { getAll: () => players };
 function mkPlayer(id) {
   const p = { id, nickname: `P${id}`, connected: true, virtualWorld: 0, position: { x: 10, y: 20, z: 395 }, sent: [], teleports: [],
@@ -231,6 +233,35 @@ test("client เปิดหน้าไม่ได้ / commit ไม่ได
   client.get("pkcreator:commitFailed")(p, JSON.stringify({ reason: "commit false" }));
   assert.ok(errors.some((e) => e.includes("commit false")));
   assert.ok(!S.sessions.has(11));
+});
+
+test("คำสั่งแชต /checkcreator: ผู้เล่นเห็นสถานะตัวเอง แอดมินเห็นการตั้งค่าด้วย", () => {
+  const p = mkPlayer(12);
+  loaded(p, 707, Date.now());
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
+  const mine = chat.filter((c) => c[0] === 12).map((c) => c[1]);
+  assert.strictEqual(mine.length, 3);
+  assert.ok(mine[1].includes("เลข 707"));
+  assert.ok(!mine.some((l) => l.includes("[แอดมิน]")));
+  const admin = players.find((x) => x.id === 1);
+  chat.length = 0;
+  handlers.get("chatCommand")(admin, "/checkcreator", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 1 && c[1].includes("[แอดมิน]") && c[1].includes("ห้องโถงใหญ่")));
+});
+
+test("คำสั่งแชต /แต่งตัวใหม่ <ID>: ต้องมีสิทธิ์ · เปิดให้ผู้เล่น", () => {
+  const p = players.find((x) => x.id === 12);
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/แต่งตัวใหม่ 12", "แต่งตัวใหม่");
+  assert.ok(chat[0][1].includes("ไม่มีสิทธิ์"));
+  const helper = players.find((x) => x.id === 8);
+  handlers.get("chatCommand")(helper, "/แต่งตัวใหม่", "แต่งตัวใหม่");
+  assert.ok(chat[1][1].includes("พิมพ์ /แต่งตัวใหม่"));
+  handlers.get("chatCommand")(helper, "/แต่งตัวใหม่ 12", "แต่งตัวใหม่");
+  assert.ok(S.sessions.has(12));
+  assert.ok(last(p, "pkcreator:open"));
+  client.get("pkcreator:cancel")(p);
 });
 
 test("ไฟล์ตั้งค่าเสีย: ใช้ค่าเริ่มต้นและเก็บไฟล์เดิมเป็น .bad", () => {

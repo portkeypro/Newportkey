@@ -6,6 +6,7 @@
 // - ข้อมูลผูกกับเลขตัวละครของ Foundations ไม่ใช่ player.id (เปลี่ยนทุกครั้งที่เข้าเซิร์ฟ)
 // - ตั้งค่าในเมนูแอดมิน sixski-admin (Home) > หน้าสร้างตัวละคร · สิทธิ์ "Portkey_creator.settings" / ".open"
 // - ไฟล์: data\Portkey_creator\settings.json · characters.json
+// - คำสั่งแชตในเกม: /checkcreator · /แต่งตัวใหม่ <ID>
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
@@ -469,6 +470,42 @@ Events.on("consoleCommand", (command, args) => {
   if (!p) { console.log(`[${RES}] usage: pkcreator-open <player ID in admin menu>`); return; }
   const r = openFor(p, null);
   console.log(`[${RES}] ${typeof r === "string" ? r : r.error}`);
+});
+// ---------------------------------------------------------------------
+// คำสั่งแชตในเกม (ไม่ต้องเปิดคอนโซลเซิร์ฟ)
+//   /checkcreator          ตรวจสถานะหน้าสร้างตัวละครของตัวเอง (แอดมินเห็นการตั้งค่าด้วย)
+//   /แต่งตัวใหม่ <ID>       แอดมิน (สิทธิ์ "เปิดหน้าสร้างตัวละครให้ผู้เล่น") เปิดหน้าสร้างตัวละครให้ผู้เล่น ID นั้น
+// ---------------------------------------------------------------------
+function say(p, text) {
+  try { Chat.sendToPlayer(p, text, { author: "🧙 สร้างตัวละคร", color: 0xd9b46aff }); }
+  catch { try { p.sendChat(text); } catch (e) { fail(`chat to player ${p && p.id} failed`, e); } }
+}
+const yn = (v) => (v ? "✅" : "❌");
+function checkLines(p) {
+  const cid = charOf.get(p.id);
+  const rec = cid ? chars[cid] : null;
+  const lines = [
+    `Portkey_creator v${VERSION} · Foundations ${yn(!!core())} · เมนูแอดมิน ${yn(registered)}`,
+    `ตัวละครของคุณ: ${cid ? `เลข ${cid}` : "ยังไม่โหลด"} · แต่งกับหน้านี้แล้ว ${yn(!!(rec && rec.t))} · คำอ่านไทย: ${(rec && rec.thai) || "-"}`,
+    `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))}`,
+  ];
+  if (canSet(p) || canOpen(p)) {
+    lines.push(`[แอดมิน] เปิดอัตโนมัติ ${yn(settings.enabled)} · จุด: ${settings.spot ? `${settings.spot.name || "-"} (${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z})` : "ยังไม่ตั้ง"} · กล้อง ${settings.camera} · เวลา ${String(settings.hour).padStart(2, "0")}:00`);
+    lines.push(`[แอดมิน] แยกมิติ ${yn(settings.isolate)} · ปรับเวลาเอง ${yn(settings.selfTime)} · คำอ่านไทย ${yn(settings.thai)}${settings.thaiRequired ? " (บังคับ)" : ""} · ปิดหมวด: ${settings.hidden.join(", ") || "-"} · กำลังแต่ง ${sessions.size} คน`);
+  }
+  return lines;
+}
+Events.on("chatCommand", (player, message, command) => {
+  const cmd = String(command || "").toLowerCase();
+  if (cmd === "checkcreator") { for (const l of checkLines(player)) say(player, l); return; }
+  if (cmd !== "แต่งตัวใหม่") return;
+  if (!canOpen(player)) { say(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้"); return; }
+  const id = String(message || "").trim().split(/\s+/).pop();
+  const a = sx();
+  const target = a && typeof a.findPlayer === "function" && /^\d+$/.test(id) ? a.findPlayer(id) : null;
+  if (!target) { say(player, "พิมพ์ /แต่งตัวใหม่ <ID ผู้เล่น> เช่น /แต่งตัวใหม่ 3"); return; }
+  const r = openFor(target, player);
+  say(player, typeof r === "string" ? r : `เปิดไม่ได้: ${r.error}`);
 });
 try { Exports.register("api", api); } catch (e) { fail("export api failed", e); }
 
