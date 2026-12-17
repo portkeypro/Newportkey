@@ -618,8 +618,9 @@ function settingPick(k) {
   if (k === "time") {
     const cur = clockText();
     return openSheet(`<h4>ตั้งเวลา</h4>${[["07:00", "🌅 เช้า"], ["12:00", "☀️ เที่ยง"], ["18:00", "🌇 เย็น"], ["22:00", "🌙 กลางคืน"]].map(([v, l]) => `<div class="op" data-pick="${v}"><div>${l} ${v}</div></div>`).join("")}
+      <div class="op" data-pick="real"><div>🔄 ซิงตามเวลาจริงไทย<small>ล้างค่าปรับ · ถ้าหยุดเวลาอยู่ จะหยุดที่เวลาจริงตอนนี้</small></div></div>
       <div class="fl">หรือกำหนดเอง</div><div style="display:flex;gap:6px"><input id="time-in" class="in" placeholder="ชั่วโมง:นาที เช่น 06:30" value="${esc(cur)}" maxlength="5" /><button class="btn p" data-ok>ตั้ง</button></div>`,
-      (v) => { const t = parseTime(v != null ? v : $("time-in").value); if (!t) { $("time-in").classList.add("bad"); return false; } emit("setTime", t); });
+      (v) => { if (v === "real") return emit("syncReal"); const t = parseTime(v != null ? v : $("time-in").value); if (!t) { $("time-in").classList.add("bad"); return false; } emit("setTime", t); });
   }
   if (k === "day") {
     const opts = [[24, "24 นาที", "ปกติของเกม"], [60, "1 ชม."], [120, "2 ชม."], [360, "6 ชม."], [720, "12 ชม."], [1440, "24 ชม.", "เท่าเวลาจริง"]];
