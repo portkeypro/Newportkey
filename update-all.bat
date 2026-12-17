@@ -22,6 +22,7 @@ if not exist "%RES_DIR%" (
   goto :end
 )
 
+echo update-all 0.2.0 - %date% %time%
 echo Downloading the latest code...
 git pull --ff-only
 if errorlevel 1 (
@@ -38,6 +39,9 @@ for /d %%D in ("%~dp0*") do (
     if errorlevel 8 (
       set "FAILED=!FAILED! %%~nxD"
     ) else (
+      set "VER=?"
+      for /f "tokens=2 delims=:, " %%V in ('findstr /i /c:"version" "%%D\package.json"') do set "VER=%%~V"
+      echo    %%~nxD  v!VER!
       set "DONE=!DONE! %%~nxD"
     )
   )
@@ -52,7 +56,9 @@ if not defined DONE (
 echo [OK] Updated:%DONE%
 echo.
 echo Now type this in the server console for each one:
-for %%N in (%DONE%) do echo        ensure %%N
+echo   restart = resource is already running (most cases)
+echo   ensure  = resource has never been started on this server
+for %%N in (%DONE%) do echo        restart %%N
 echo.
 :end
 pause
