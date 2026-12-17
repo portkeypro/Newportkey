@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.json",
+  "include": [
+    "client/**/*.ts",
+    "server/**/*.ts",
+    "shared/**/*.ts",
+    "test/**/*.test.ts",
+    "types.d.ts",
+    "../../types/**/*.d.ts"
+  ]
+}

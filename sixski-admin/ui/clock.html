@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<title>clock</title>
+<!-- SIXSKI_Admin v1.4.0 นาฬิกามุมขวาบน: ใส ไม่มีพื้นหลัง ไม่รับเมาส์ -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; user-select: none; }
+  #clock { position: fixed; top: 18px; right: 26px; text-align: right; font-family: "Segoe UI", Tahoma, sans-serif; color: #fff;
+    text-shadow: 0 0 3px #000, 0 1px 2px #000, 0 0 8px rgba(0,0,0,.6); display: none; }
+  #time { font-size: 26px; font-weight: 600; letter-spacing: .5px; }
+  #wx { font-size: 13px; font-weight: 600; margin-top: 1px; }
+</style>
+</head>
+<body>
+<div id="clock"><div id="time"></div><div id="wx"></div></div>
+<script>
+  // เวลาในเกมเดินต่อเองระหว่างรอค่าจากเซิร์ฟ (ทุก 10 วินาที): scale = นาทีในเกมต่อ 1 วินาทีจริง
+  let base = null;
+  const pad = (n) => String(n).padStart(2, "0");
+  function icon(h) { return h >= 5 && h < 7 ? "🌅" : h >= 7 && h < 17 ? "☀️" : h >= 17 && h < 19 ? "🌇" : "🌙"; }
+  function draw() {
+    if (!base) return;
+    const passed = (Date.now() - base.at) / 1000;
+    const total = (base.h * 60 + base.m + base.s / 60 + passed * base.scale) % 1440;
+    const h = Math.floor(total / 60), m = Math.floor(total % 60);
+    document.getElementById("time").textContent = `${icon(h)} ${pad(h)}:${pad(m)}`;
+    document.getElementById("wx").textContent = base.weatherLabel || "";
+    document.getElementById("clock").style.display = "block";
+  }
+  window.addEventListener("clock:set", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
+    if (!d) return;
+    base = { h: +d.h || 0, m: +d.m || 0, s: +d.s || 0, scale: d.frozen ? 0 : +d.scale || 0, weatherLabel: d.weatherLabel || "", at: Date.now() };
+    draw();
+  });
+  setInterval(draw, 1000);
+  if (typeof callEvent === "function") callEvent("clock:ready", null);
+</script>
+</body>
+</html>
