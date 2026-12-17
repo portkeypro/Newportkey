@@ -1,0 +1,26 @@
+/* sixski-dungeon v1.4.0 — หน้า ⚔️ ดันเจียน ในเมนู ADMIN */
+.dn-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.dn-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.dn-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.dn-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
+.dn-chip.on { background: #2f6fde; color: #fff; }
+.dn-chip.on.gold { background: #8a5a12; }
+.dn-chip.on.red { background: #8a2a26; }
+.dn-bp { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #2a2a2f; color: #c8c8ce; vertical-align: 1px; }
+.dn-bp.on { background: #173a2b; color: #7ee2a8; }
+.dn-bp.off { background: #2a2a2f; color: #8d8d94; }
+.dn-bp.gold { background: #3d2a10; color: #ffd9a3; }
+.dn-bp.lv { background: #26215C; color: #CECBF6; }
+.dn-head { display: flex; align-items: center; gap: 6px; padding: 4px; flex-wrap: wrap; }
+.dn-head b { flex: 1; font-size: 15px; min-width: 120px; }
+.dn-row .t { min-width: 0; }
+.dn-row.boss { background: #2b241055; border-radius: 10px; }
+.dn-tw { max-height: 260px; overflow-y: auto; margin: 4px; border: 1px solid #2a2a2f; border-radius: 10px; }
+.dn-t { width: 100%; border-collapse: collapse; font-size: 12px; }
+.dn-t th { position: sticky; top: 0; background: #18181b; color: #8d8d94; font-weight: 500; text-align: left; padding: 6px; font-size: 11px; }
+.dn-t td { padding: 3px 6px; border-top: 1px solid #222226; }
+.dn-t .in { width: 110px; padding: 4px 6px; }
+.dn-t .mu { color: #8d8d94; }
+#sheet .op > div:first-child { flex: 1; min-width: 0; }
+.dn-mu { color: #8d8d94; font-size: 11px; }
+.dg code, #sheet code { background: #232327; border-radius: 4px; padding: 0 4px; font-size: 11px; }
