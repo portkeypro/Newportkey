@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.2.0
+// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.0
 // เมนูท่าทางของผู้เล่น (F3): รายชื่อท่า / ท่าโปรด
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
+// v1.3.0: ท่าที่มีของในมือ (hold) เซิร์ฟให้ถือของตอนเล่นท่า และเก็บของตอนหยุด · ท่าใหม่ "นั่งกินไส้กรอก"
 // v1.2.0: เดินแล้วหยุดท่าเอง / โหมด G ใช้ W/A/S/D, Space/Ctrl แทนลูกศร (จอไม่หมุน)
 // v1.1.0: เอาแท็บถือของออก / ทุกท่าเล่นวนซ้ำ / เปลี่ยนท่าเริ่มต้นที่ใช้ไม่ได้
 // =====================================================================
@@ -11,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -93,7 +94,8 @@ if (!Array.isArray(emotes.list)) emotes.list = [];
   for (const x of emotes.list) delete x.once;
   let added = 0;
   for (const e of def.list) {
-    if (emotes.list.some((x) => x.id === e.id || x.path === e.path)) continue;
+    // ท่าที่มีของในมือใช้ท่าซ้ำกับท่าเดิมได้ (เช่น นั่งกินที่โต๊ะ + มีดกับไส้กรอก) เทียบแค่รหัส
+    if (emotes.list.some((x) => x.id === e.id || (!e.hold && x.path === e.path))) continue;
     let at = -1;
     emotes.list.forEach((x, i) => { if (x.cat === e.cat) at = i; });
     emotes.list.splice(at < 0 ? emotes.list.length : at + 1, 0, { ...e });
@@ -129,7 +131,7 @@ function menuView(player) {
   const mine = (favs[accKey(player)] || []).filter((id) => emotes.list.some((x) => x.id === id));
   return {
     cats: CATS.map(([id, icon, label]) => ({ id, icon, label })),
-    list: emotes.list.map((x) => ({ id: x.id, name: x.name, cat: x.cat, path: x.path })),
+    list: emotes.list.map((x) => ({ id: x.id, name: x.name, cat: x.cat, path: x.path, hold: holdOf(x).length > 0 })),
     favs: mine,
   };
 }
@@ -146,6 +148,45 @@ Events.onClient("pkemote:fav", (player, p) => {
   save("favs");
   send(player, "pkemote:favs", favs[k] || []);
 });
+// ---------------------------------------------------------------------
+// v1.3.0 ของในมือระหว่างเล่นท่า (เช่น มีดมือขวา + ส้อมเสียบไส้กรอกมือซ้าย)
+// ผู้เล่นเล่นท่าแล้วส่ง pkemote:hold มา เซิร์ฟให้ถือของ (คนอื่นเห็นด้วย) · หยุดท่าส่ง pkemote:unhold
+// holding เก็บเฉพาะตอนออนไลน์ (ไม่บันทึกลงไฟล์) จึงใช้ player.id ได้
+// ---------------------------------------------------------------------
+const HOLD_SOCKET = { r: "SKT_RightHandSocket", l: "SKT_LeftHandSocket" };
+const holding = new Set();
+function holdOf(e) {
+  if (!e || !Array.isArray(e.hold)) return [];
+  return e.hold
+    .filter((h) => h && isGamePath(h.prop))
+    .slice(0, 2)
+    .map((h) => ({ prop: h.prop, hand: h.hand === "l" ? "l" : "r", scale: Math.max(0.1, Math.min(5, Number(h.scale) || 1)) }));
+}
+function clearHold(player) {
+  if (!holding.has(player.id)) return;
+  holding.delete(player.id);
+  try { player.clearProp(); } catch { /* ออกไปแล้ว / ไม่มีของในมือ */ }
+}
+// ถือตามลำดับในรายการ ถ้าเกมถือได้ทีละชิ้น ชิ้นหลังจะแทนชิ้นแรก จึงใส่ชิ้นสำคัญ (มีด) ไว้หลังสุด
+function equipHold(player, list) {
+  let ok = 0;
+  for (const h of list) {
+    const base = { socket: HOLD_SOCKET[h.hand] };
+    if (h.scale !== 1) base.scale = h.scale;
+    try { player.equipProp(h.prop, base); ok++; } catch (e) { console.warn(`[${RES}] equipProp ${h.hand} failed: ${e && e.message}`); }
+  }
+  return ok;
+}
+Events.onClient("pkemote:hold", (player, p) => {
+  const id = p && typeof p.id === "string" ? p.id : "";
+  const list = holdOf(emotes.list.find((x) => x.id === id));
+  clearHold(player);
+  if (!list.length) return;
+  if (equipHold(player, list) > 0) holding.add(player.id);
+});
+Events.onClient("pkemote:unhold", (player) => { clearHold(player); });
+Events.on("playerDisconnect", (player) => { if (player) holding.delete(player.id); });
+
 // ---------------------------------------------------------------------
 // รายชื่อท่าทางทั้งหมดจากไฟล์เกม (gamedata/anims.tsv อ่านครั้งเดียว ใช้ค้นในเมนู F6)
 // ---------------------------------------------------------------------
@@ -306,6 +347,7 @@ setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   flushAll();
+  for (const pl of onlinePlayers()) clearHold(pl);
   try { admin() && admin().unregisterExtension("emote"); } catch { /* ไม่เป็นไร */ }
   started = false;
 });

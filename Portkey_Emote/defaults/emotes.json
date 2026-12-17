@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "removed": [
   "emote1",
   "emote2",
@@ -576,6 +576,22 @@
    "name": "นั่งกินบนขอนไม้",
    "cat": "eat",
    "path": "/Game/Animation/Human/Stations/Sitting/AD_STN_SIT_Log_2P_LeanIn_Eating_A1_ANM.AD_STN_SIT_Log_2P_LeanIn_Eating_A1_ANM"
+  },
+  {
+   "id": "eat20",
+   "name": "นั่งกินไส้กรอก",
+   "cat": "eat",
+   "path": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Eating_ANM.HUM_STN_SIT_TavernTable_Eating_ANM",
+   "hold": [
+    {
+     "hand": "l",
+     "prop": "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_ForkFood_Sausage_CProp.SM_HW_Dishes_ForkFood_Sausage_CProp"
+    },
+    {
+     "hand": "r",
+     "prop": "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_Knife_Cprop.SM_HW_Dishes_Knife_Cprop"
+    }
+   ]
   },
   {
    "id": "drink1",

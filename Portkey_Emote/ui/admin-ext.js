@@ -49,7 +49,7 @@
           <button class="btn" data-em-save="${esc(x.id)}">บันทึก</button><button class="btn alt" data-em-edit="">ยกเลิก</button></div>`;
       }
       return `<div class="em-row"><span class="no">${i + 1}.</span>
-        <span class="nm"><b>${esc(x.name)}</b><span class="fn">${esc(fileName(x.path))}</span></span>
+        <span class="nm"><b>${esc(x.name)}${Array.isArray(x.hold) && x.hold.length ? " 🍴" : ""}</b><span class="fn">${esc(fileName(x.path))}</span></span>
         <button class="btn blue em-mini" data-em-try="${esc(x.path)}" data-name="${esc(x.name)}">▶ ลอง</button>
         <button class="btn alt em-mini" data-em-move="${esc(x.id)}" data-dir="up" ${i === 0 ? "disabled" : ""} title="เลื่อนขึ้น">▲</button>
         <button class="btn alt em-mini" data-em-move="${esc(x.id)}" data-dir="down" ${i === all.length - 1 ? "disabled" : ""} title="เลื่อนลง">▼</button>

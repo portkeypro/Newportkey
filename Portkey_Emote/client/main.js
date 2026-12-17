@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.0
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.3.0 ท่าที่มีของในมือ: บอกเซิร์ฟให้ถือของตอนเล่น และเก็บของตอนหยุดท่า
 // =====================================================================
 
 const RES = "Portkey_Emote";
@@ -12,7 +13,7 @@ let me = null;              // { keys: { menu, stop, place }, placeMaxCm }
 let view = null;            // หน้าต่างเมนู { id, ready }
 let menu = null;            // ข้อมูลเมนูจากเซิร์ฟ { cats, list, favs }
 let adminOpen = false;      // เมนู F6 ของ Portkey_Admin เปิดอยู่
-let current = null;         // ท่าที่กำลังเล่น { id, path, name }
+let current = null;         // ท่าที่กำลังเล่น { id, path, name, hold }
 let anchored = false;       // ตัวละครถูกตรึงตำแหน่งด้วยโหมดปรับตำแหน่ง
 let anchorOrigin = null;    // จุดเริ่มต้นก่อนปรับ (ใช้จำกัดระยะ)
 let place = null;           // โหมดปรับตำแหน่ง { at, yaw, timer, last }
@@ -35,19 +36,26 @@ Events.on("portkey:adminOpen", (open) => { adminOpen = !!open; });
 function pushState() {
   if (view && view.ready) Web.emit(view.id, "pk:state", { playing: current ? current.id : "", anchored, placing: !!place });
 }
+// ของในมือถือ/เก็บที่เซิร์ฟ (คนอื่นเห็นด้วย)
+function dropHold() {
+  if (current && current.hold) { try { Events.emitServer("pkemote:unhold", {}); } catch { /* ไม่เป็นไร */ } }
+}
 function playEntry(e) {
   if (!e || !e.path) return;
   let ok = false;
   try { ok = LocalPlayer.playClip(e.path, { loop: true }); } catch (err) { console.warn(`[${RES}] playClip failed`, err); ok = false; }
   if (!ok) { notify("เล่นท่านี้ไม่ได้ตอนนี้"); return; }
   clearTimeout(previewTimer); previewTimer = null;
-  current = { id: e.id, path: e.path, name: e.name };
+  const hadHold = !!(current && current.hold);
+  current = { id: e.id, path: e.path, name: e.name, hold: !!e.hold };
+  // เซิร์ฟเก็บของชิ้นเก่าก่อน แล้วถือของของท่านี้ (ถ้ามี)
+  if (current.hold || hadHold) { try { Events.emitServer("pkemote:hold", { id: e.id }); } catch { /* ไม่เป็นไร */ } }
   pushState();
 }
 function stopAll() {
   if (place) endPlace(false);
   if (anchored) { anchored = false; anchorOrigin = null; try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
-  if (current) { current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   pushState();
 }
 
@@ -143,7 +151,7 @@ Events.on("anchorReleased", () => {
   try { if (LocalPlayer.getAnchor()) return; } catch { /* ไม่เป็นไร */ }
   anchored = false; anchorOrigin = null;
   if (place) endPlace(false);
-  if (current) { current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   pushState();
 });
 
@@ -188,6 +196,7 @@ Events.on("pkemote:preview", (raw) => {
   if (!d.clip) return;
   clearTimeout(previewTimer);
   try { LocalPlayer.playClip(d.clip, { loop: true }); } catch { notify("เล่นท่านี้ไม่ได้"); return; }
+  dropHold();
   current = null;
   previewTimer = setTimeout(() => { previewTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, Math.max(1, Math.min(30, Number(d.seconds) || 6)) * 1000);
 });
