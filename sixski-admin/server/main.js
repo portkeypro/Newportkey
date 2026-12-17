@@ -563,7 +563,9 @@ setInterval(() => {
 // ปิดได้ด้วย REAL_CLOCK.on = false (ย้อนกลับไปใช้เวลาที่เซฟไว้เหมือนเดิม)
 const REAL_CLOCK = { on: true, dayMinutes: 120, anchorThai: 360, anchorGame: 360 };
 /** นาทีของวันในเกม (0-1439) ณ เวลาจริง now */
-function realGameMinutes(now = Date.now()) {
+function realGameMinutes(now = Date.now(), noFreeze = false) {
+  // ตอนหยุดเวลา ใช้เวลาที่หยุดไว้ (ให้ Portkey_Dormitory หยุดตามด้วย)
+  if (!noFreeze && sv.frozen && sv.clock) return sv.clock.h * 60 + sv.clock.m;
   const thai = ((now / 60000 + 420) % 1440 + 1440) % 1440;               // เวลาไทย (UTC+7) เป็นนาทีของวัน
   const since = ((thai - REAL_CLOCK.anchorThai) % 1440 + 1440) % 1440;   // นาทีจริงตั้งแต่ 06:00 ไทย
   const base = (REAL_CLOCK.anchorGame + since * (1440 / REAL_CLOCK.dayMinutes)) % 1440;
@@ -595,7 +597,14 @@ const SETTING_ACTIONS = {
   setTime: ["time", (player, d) => {
     const h = Math.floor(num(d.h, -1)), m = Math.floor(num(d.m, -1));
     if (h < 0 || h > 23 || m < 0 || m > 59) return notify(player, "เวลาไม่ถูกต้อง ใส่แบบ ชั่วโมง:นาที เช่น 22:00", false);
-    if (REAL_CLOCK.on) {
+    if (REAL_CLOCK.on && sv.frozen) {
+      // หยุดเวลาอยู่: ตั้งเวลาในโลกทันที และเก็บค่าปรับไว้ให้ตรงตอนปลดหยุด
+      const base = realGameMinutes(Date.now(), true) - (Number(sv.timeOffset) || 0);
+      sv.timeOffset = ((h * 60 + m - base) % 1440 + 1440) % 1440;
+      sv.clock = { h, m };
+      callWorld("setTime", h, m, 0);
+      saveSettings(); pushClock();
+    } else if (REAL_CLOCK.on) {
       // v1.9.4 เวลาตามจริง: ตั้งเป็น "ค่าปรับ" แทน เพื่อให้เวลาเดินต่อจากเวลาที่ตั้ง (ใช้ทดสอบได้โดยไม่ต้องรอ)
       const base = realGameMinutes() - (Number(sv.timeOffset) || 0);
       sv.timeOffset = ((h * 60 + m - base) % 1440 + 1440) % 1440;
@@ -612,7 +621,7 @@ const SETTING_ACTIONS = {
   syncReal: ["time", (player) => {
     if (!REAL_CLOCK.on) return notify(player, "ปิดระบบเวลาตามจริงอยู่ ซิงไม่ได้", false);
     sv.timeOffset = 0;
-    const t = realGameMinutes();
+    const t = realGameMinutes(Date.now(), true);
     if (sv.frozen) { sv.clock = { h: Math.floor(t / 60), m: Math.floor(t % 60) }; callWorld("setTime", sv.clock.h, sv.clock.m, 0); }
     else syncRealTime();
     if (manual) manual = { ...manual, base: t, at: Date.now() };
