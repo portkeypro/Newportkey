@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.1";
+const VERSION = "0.3.2";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -293,8 +293,12 @@ function openRegistration(p) {
 
 function startQuiz(p) {
   const s = sessions.get(p);
-  if (!s || s.phase !== "register") return;      // ต้องผ่านหน้าลงทะเบียนตอนเปิดรับเท่านั้น
   if (currentHouse(p)) return;
+  if (!s || s.phase !== "register") {            // v0.3.2 บอกสาเหตุแทนการเงียบ
+    console.log(`[${RES}] ${nameOf(p)} กดเริ่มแบบทดสอบแต่สถานะ=${s ? s.phase : "ไม่มี"} (ต้องกด F ที่โต๊ะก่อน)`);
+    say(p, "ยังไม่ได้เปิดหน้าลงทะเบียน กด F ที่โต๊ะลงทะเบียนก่อนแล้วค่อยกดปุ่มอีกครั้ง");
+    return;
+  }
   const fresh = { phase: "quiz", quiz: buildQuiz(), idx: 0, tally: emptyTally(), answers: [] };
   sessions.set(p, fresh);
   console.log(`[${RES}] ${nameOf(p)} ลงทะเบียนและเริ่มทำแบบทดสอบ`);
