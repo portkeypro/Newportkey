@@ -1,0 +1,20 @@
+{
+  "name": "sixski-admin",
+  "version": "1.9.4",
+  "description": "SIXSKI_Admin Menu for ArcaneMP (Hogwarts Legacy) - กด Home เปิดเมนู",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
+    "exports": [
+      "api"
+    ],
+    "errorBehavior": "continue"
+  }
+}

@@ -1,0 +1,1528 @@
+// =====================================================================
+// Portkey_Props (ฝั่งเซิร์ฟเวอร์)  v1.4.1
+// เสกพร็อพจากไฟล์เกม แล้วจัดวางด้วยเมาส์ (ย้าย X/Y/Z, หมุน, เอียง) เฉพาะแอดมิน
+// v1.3.0 ใช้เมนู ADMIN ของ sixski-admin v1.8.0 ขึ้นไป (หน้า 🪑 พร็อพ) · ไม่ต้องมี Portkey_Admin แล้ว
+// ข้อมูลเก็บที่ data\Portkey_Props\ (props.json, settings.json, recent.json …)
+// =====================================================================
+
+const fs = require("fs");
+const path = require("path");
+
+const RES = "Portkey_Props";
+const VERSION = "1.6.6";
+
+// ---------------------------------------------------------------------
+// เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
+// ---------------------------------------------------------------------
+const HOST = "sixski-admin";
+const PAGE_ID = "props";
+let hostApi = null;
+function host() {
+  if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } }
+  return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null;
+}
+const can = (player, perm) => { try { return !!(host() && host().can(player, `${RES}.${perm}`)); } catch { return false; } };
+const sessionOf = (player) => (player ? { name: String(player.nickname || ""), accountId: String(player.accountId || "") } : null);
+const log = (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
+function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+function toast(player, text, ok = true) { try { if (host()) host().notify(player, text, ok); else player.sendChat(`[Props] ${text}`); } catch { /* ไม่เป็นไร */ } }
+function refreshMenus() { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
+const menuKey = () => { try { return String((host() && host().menuKey()) || "home"); } catch { return "home"; } };
+// ระหว่างจัดวาง: ปิดเมนู ADMIN · เสร็จแล้วเปิดกลับมาที่หน้า 🪑 พร็อพ
+function hold(player) { try { host() && host().hold(player); } catch { /* ไม่เป็นไร */ } }
+function release(player, back = true) { try { host() && host().release(player, back ? PAGE_ID : ""); } catch { /* ไม่เป็นไร */ } }
+
+// ---------------------------------------------------------------------
+// ที่เก็บไฟล์ (แบบเดียวกับ Portkey_Farm)
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const RES_DIR = findResDir();
+const SERVER_DIR = path.resolve(RES_DIR, "..", "..");
+const DATA_DIR = path.join(SERVER_DIR, "data", RES);
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return fallback; } }
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+const stores = {};
+function store(name, fallback) {
+  const file = path.join(DATA_DIR, name + ".json");
+  if (!fs.existsSync(file)) writeJson(file, fallback);
+  stores[name] = { file, data: readJson(file, fallback), timer: null };
+  return stores[name].data;
+}
+const saveHooks = {}; // v1.4.0 ชื่อ store -> ฟังก์ชันที่เรียกเมื่อข้อมูลเปลี่ยน
+function save(name) {
+  if (saveHooks[name]) { try { saveHooks[name](); } catch (e) { console.warn(`[${RES}] hook ${name}: ${e.message}`); } }
+  const s = stores[name];
+  if (!s || s.timer) return;
+  s.timer = setTimeout(() => { s.timer = null; writeJson(s.file, s.data); }, 1000);
+}
+function flushAll() { for (const s of Object.values(stores)) { if (s.timer) { clearTimeout(s.timer); s.timer = null; } writeJson(s.file, s.data); } }
+
+// ---------------------------------------------------------------------
+// ข้อมูล
+// ---------------------------------------------------------------------
+const DEFAULT_SETTINGS = {
+  // ปุ่มในโหมดจัดวาง (ชื่อปุ่มแบบเดียวกับ Portkey_Admin)
+  keys: { place: "num0", cancel: "backspace", mode: "r" },
+  moveSteps: [0.1, 1, 5, 10, 50],     // ซม.
+  rotSteps: [1, 5, 15, 45, 90],        // องศา
+  moveStep: 1,
+  rotStep: 15,
+  fineDivisor: 10,                     // กด Shift ค้าง = ก้าวเล็กลงกี่เท่า
+  spawnAheadCm: 200,                   // พร็อพใหม่โผล่ห่างตัวกี่ ซม.
+  groundOffsetCm: 95,                  // ความสูงตัวละครถึงพื้น
+  maxProps: 2000,
+  maxEditRangeM: 100,                  // ลากพร็อพไปไกลจากตัวได้กี่เมตร
+  streamRangeM: 300,                   // ผู้เล่นเห็นพร็อพจากระยะกี่เมตร
+  // วิธีส่งค่าเอียงให้เกม: "euler" = Vector3(pitch, yaw, roll) / "eulerRPY" = Vector3(roll, pitch, yaw) / "quat" = Quaternion
+  // ถ้าเอียงแล้วแกนสลับ ลองเปลี่ยนค่านี้ในเมนู ADMIN > 🪑 พร็อพ > ⚙️ ตั้งค่า
+  rotationMode: "euler",
+  // v1.2.0
+  editStyle: "simple",      // v1.2.1 "simple" = ลูกศร/วง + R + Enter · "blender" = G/R/S แบบ Blender
+  autoSeats: true,          // v1.4.0 เก้าอี้/ม้านั่งในหมวดแนะนำ วางแล้วมีจุดนั่งให้เลย
+  seatRangeCm: 150,         // v1.4.0 เข้าใกล้จุดนั่งแค่ไหนถึงขึ้น "กด E นั่ง"
+  riteRangeCm: 200,         // v1.5.0 เข้าใกล้จุดพิธีแค่ไหนถึงกด F ได้
+  riteDebug: true,          // v1.6.1 เขียน log ทุกขั้นของจุดพิธี / หมวกคัดสรร
+  // v1.6.4 👁 ระยะมองเห็นป้ายลอยทุกระบบ (ม.) · npc = null ใช้ค่าเดิมของหน้าสัตว์เลี้ยง · fade = % ของระยะที่เริ่มจาง
+  labels: { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50 },
+  levelEdit: true,          // เปิดระบบแก้ไขของตัวเกม (ซ่อน / หยิบมาแก้ / ปิดปุ่ม F)
+  selectLight: true,        // ไฟส่องชิ้นที่เลือกในโหมดจัดฉาก (ผู้เล่นใกล้ ๆ เห็นด้วย)
+  sceneKeys: { finish: "" }, // ว่าง = ใช้ปุ่มเปิดเมนูแอดมิน
+};
+const settings = store("settings", DEFAULT_SETTINGS);
+for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) if (settings[k] === undefined) settings[k] = JSON.parse(JSON.stringify(v));
+for (const [k, v] of Object.entries(DEFAULT_SETTINGS.keys)) if (!settings.keys[k]) settings.keys[k] = v;
+const propsData = store("props", { list: [] });
+// v1.1.0 ⭐ ใช้ได้ (1) / 🚫 ซ่อน (-1) ของแต่ละโมเดล ใช้ร่วมกันทุกแอดมิน
+const flagsData = store("catalog-flags", { flags: {} });
+if (!flagsData.flags || typeof flagsData.flags !== "object") flagsData.flags = {};
+// v1.2.0 ของตัวเกมที่แก้ไข: hidden = ซ่อน (รวมชิ้นที่ "หยิบมาแก้"), noF = ปิดปุ่ม F
+const levelData = store("level-edits", { hidden: {}, noF: {} });
+if (!levelData.hidden || typeof levelData.hidden !== "object") levelData.hidden = {};
+if (!levelData.noF || typeof levelData.noF !== "object") levelData.noF = {};
+const LEVEL_KEY_RX = /^[A-Za-z0-9_\-]{1,120}:[A-Za-z0-9_\-.]{1,200}(#\d{1,6})?$/;
+const hasLevelApi = () => typeof LevelObjects !== "undefined" && LevelObjects && typeof LevelObjects.hide === "function";
+function levelHide(key, info) {
+  if (!LEVEL_KEY_RX.test(key) || !hasLevelApi()) return false;
+  let ok = false; try { ok = LevelObjects.hide(key) !== false; } catch (e) { console.warn(`[${RES}] LevelObjects.hide ${key}: ${e.message}`); return false; }
+  if (ok) { levelData.hidden[key] = { ...(levelData.hidden[key] || {}), ...(info || {}), at: (levelData.hidden[key] || {}).at || Date.now() }; save("level-edits"); }
+  return ok;
+}
+function levelShow(key) {
+  if (!levelData.hidden[key]) return false;
+  try { if (hasLevelApi()) LevelObjects.show(key); } catch { /* ไม่เป็นไร */ }
+  delete levelData.hidden[key]; save("level-edits");
+  return true;
+}
+function levelNoF(key, off, info) {
+  if (!LEVEL_KEY_RX.test(key) || !hasLevelApi()) return false;
+  try {
+    if (off) { LevelObjects.disableInteraction(key); levelData.noF[key] = { ...(info || {}), at: Date.now() }; }
+    else { LevelObjects.enableInteraction(key); delete levelData.noF[key]; }
+  } catch (e) { console.warn(`[${RES}] interaction ${key}: ${e.message}`); return false; }
+  save("level-edits");
+  return true;
+}
+function applyLevelEdits() {
+  if (!hasLevelApi()) { if (Object.keys(levelData.hidden).length) console.warn(`[${RES}] LevelObjects API not found: game objects stay visible`); return; }
+  if (settings.levelEdit === false) return;
+  let n = 0, f = 0;
+  for (const key of Object.keys(levelData.hidden)) { try { if (LevelObjects.hide(key) !== false) n++; } catch { /* ไม่เป็นไร */ } }
+  for (const key of Object.keys(levelData.noF)) { try { LevelObjects.disableInteraction(key); f++; } catch { /* ไม่เป็นไร */ } }
+  if (n || f) console.log(`[${RES}] level edits applied: ${n} hidden, ${f} F prompts off`);
+}
+function setFlag(path, v) {
+  if (!isGamePath(path)) return false;
+  v = Number(v);
+  if (v === 1 || v === -1) flagsData.flags[path] = v; else delete flagsData.flags[path];
+  save("catalog-flags");
+  return true;
+}
+if (!Array.isArray(propsData.list)) propsData.list = [];
+// v1.3.0 🕘 ใช้ล่าสุด (แยกต่อแอดมิน 20 ชิ้น)
+const recentData = store("recent", { byAcc: {} });
+if (!recentData.byAcc || typeof recentData.byAcc !== "object") recentData.byAcc = {};
+function addRecent(player, model, name) {
+  const acc = String((player && player.accountId) || (player && player.nickname) || "");
+  if (!acc || !isGamePath(model)) return;
+  const list = (recentData.byAcc[acc] || []).filter((x) => x.p !== model);
+  list.unshift({ p: model, n: String(name || shortName(model)).slice(0, 40), at: Date.now() });
+  recentData.byAcc[acc] = list.slice(0, 20);
+  save("recent");
+}
+
+const num = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
+const round = (v, d = 2) => Math.round(Number(v) * 10 ** d) / 10 ** d;
+const isGamePath = (p) => typeof p === "string" && /^\/[A-Za-z0-9_]+(\/[A-Za-z0-9_\-. ]+)+\.[A-Za-z0-9_]+$/.test(p) && p.length < 300;
+const wrapDeg = (d) => { d = ((Number(d) || 0) % 360 + 360) % 360; return round(d > 180 ? d - 360 : d, 2); };
+const KEY_RX = /^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|num[0-9]|backspace|delete|insert|home|end|pageup|pagedown|enter|space|tab|shift|ctrl|alt)$/;
+let idSeq = 0;
+const newId = () => `p${Date.now().toString(36)}${(idSeq++ % 1296).toString(36).padStart(2, "0")}`;
+const shortName = (p) => (p ? p.slice(p.lastIndexOf("/") + 1).split(".")[0].replace(/^SM_/, "").replace(/_/g, " ") : "");
+const propById = (id) => propsData.list.find((x) => x.id === id) || null;
+
+function cleanPose(p, base) {
+  base = base || { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 };
+  return {
+    x: round(num(p.x, -1e7, 1e7, base.x), 2), y: round(num(p.y, -1e7, 1e7, base.y), 2), z: round(num(p.z, -1e7, 1e7, base.z), 2),
+    pitch: wrapDeg(p.pitch ?? base.pitch), yaw: wrapDeg(p.yaw ?? base.yaw), roll: wrapDeg(p.roll ?? base.roll),
+    scale: round(num(p.scale, 0.05, 20, base.scale), 3),
+  };
+}
+
+function posOf(player) {
+  let loc = null, p = null;
+  try { loc = player.location(); } catch { /* ยังไม่พร้อม */ }
+  try { p = player.position; } catch { /* ยังไม่พร้อม */ }
+  const src = (loc && Number.isFinite(loc.x) ? loc : null) || p;
+  if (!src || !Number.isFinite(src.x)) return null;
+  return { x: src.x, y: src.y, z: src.z, yaw: (loc && loc.yaw) || 0, areaId: (loc && loc.areaId) || "Overland" };
+}
+
+// ---------------------------------------------------------------------
+// วัตถุในโลก (WorldObject)
+// ---------------------------------------------------------------------
+let warnedWO = false;
+function vec(x, y, z) { try { if (typeof Vector3 === "function") return new Vector3(x, y, z); } catch { /* ใช้แบบ object */ } return { x, y, z }; }
+// FRotator -> FQuat ตามสูตรของ Unreal (องศา)
+function quatOf(pitch, yaw, roll) {
+  const R = Math.PI / 360;
+  const SP = Math.sin(pitch * R), CP = Math.cos(pitch * R), SY = Math.sin(yaw * R), CY = Math.cos(yaw * R), SR = Math.sin(roll * R), CR = Math.cos(roll * R);
+  const x = CR * SP * SY - SR * CP * CY, y = -CR * SP * CY - SR * CP * SY, z = CR * CP * SY - SR * SP * CY, w = CR * CP * CY + SR * SP * SY;
+  try { if (typeof Quaternion === "function") return new Quaternion(w, x, y, z); } catch { /* ใช้แบบ object */ }
+  return { w, x, y, z };
+}
+function rotValue(pose) {
+  const m = settings.rotationMode;
+  if (m === "quat") return quatOf(pose.pitch, pose.yaw, pose.roll);
+  if (m === "eulerRPY") return vec(pose.roll, pose.pitch, pose.yaw);
+  return vec(pose.pitch, pose.yaw, pose.roll);
+}
+const tilted = (pose) => Math.abs(pose.pitch) > 0.001 || Math.abs(pose.roll) > 0.001;
+
+function spawnObject(key, model, pose, areaId, collision) {
+  if (typeof WorldObject === "undefined") { if (!warnedWO) { warnedWO = true; console.error(`[${RES}] WorldObject API not found: props cannot be shown`); } return null; }
+  if (!isGamePath(model)) return null;
+  let o = null;
+  try {
+    o = WorldObject.create(key, model, { x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, scale: pose.scale, collision: !!collision, streamRange: num(settings.streamRangeM, 10, 2000, 300) * 100 });
+  } catch (e) { console.warn(`[${RES}] cannot place ${model}: ${e.message}`); return null; }
+  try { if (o && areaId && areaId !== "Overland") o.setVirtualWorld(0, areaId); } catch { /* ไม่เป็นไร */ }
+  if (o && tilted(pose)) { try { o.rotation = rotValue(pose); } catch (e) { console.warn(`[${RES}] rotation not applied: ${e.message}`); } }
+  return o;
+}
+const dropObject = (key) => { try { WorldObject.destroy(key); } catch { /* ไม่มีอยู่แล้ว */ } };
+// ขยับวัตถุที่มีอยู่ (เกมเลื่อนให้ลื่นทุกเครื่อง) ถ้าไม่ได้ -> สร้างใหม่ทับ key เดิม
+// v1.2.1 กันเอียงเพี้ยนตอนลาก: พร็อพที่ไม่ได้เอียง ใช้วิธีเดียวกับตอนวาง (สร้างด้วย yaw) เมื่อหมุน
+// และเลื่อนแค่ตำแหน่งเมื่อขยับเฉย ๆ · พร็อพที่เอียงอยู่จึงจะส่งค่าหมุนครบ 3 แกน (ตามตั้งค่า rotationMode)
+const lastRot = new Map(); // key -> "pitch,yaw,roll,scale" ที่วัตถุแสดงอยู่
+const rotSig = (p) => `${p.pitch},${p.yaw},${p.roll},${p.scale}`;
+function movePose(obj, key, model, pose, areaId, collision) {
+  const sig = rotSig(pose);
+  if (obj && lastRot.get(key) === sig) {
+    try { obj.position = vec(pose.x, pose.y, pose.z); return obj; } catch { /* สร้างใหม่ด้านล่าง */ }
+  }
+  if (obj && tilted(pose)) {
+    try { obj.position = vec(pose.x, pose.y, pose.z); obj.rotation = rotValue(pose); lastRot.set(key, sig); return obj; } catch { /* สร้างใหม่ด้านล่าง */ }
+  }
+  const o = spawnObject(key, model, pose, areaId, collision);
+  if (o) lastRot.set(key, sig);
+  return o;
+}
+const propKey = (p) => `${RES}-prop-${p.id}`;
+const ghostKey = (pl) => `${RES}-ghost-${pl.id}`;
+const objects = new Map(); // prop id -> WorldObject
+function showProp(p) { const o = spawnObject(propKey(p), p.model, p, p.areaId, true); if (o) { objects.set(p.id, o); lastRot.set(propKey(p), rotSig(cleanPose(p))); } else objects.delete(p.id); }
+const eidOf = (id) => { const o = objects.get(id); try { return o ? Number(o.id) || 0 : 0; } catch { return 0; } };
+function hideProp(p) { dropObject(propKey(p)); objects.delete(p.id); }
+
+// ---------------------------------------------------------------------
+// โหมดจัดวาง: player.id -> { kind: "new"|"edit", id, model, name, pose, orig, areaId, key, obj, start }
+// ---------------------------------------------------------------------
+const edits = new Map();
+function clientConf() {
+  return {
+    keys: { ...settings.keys }, moveSteps: settings.moveSteps, rotSteps: settings.rotSteps, moveStep: settings.moveStep, rotStep: settings.rotStep,
+    fine: num(settings.fineDivisor, 2, 100, 10),
+  };
+}
+function startEdit(player, ed) {
+  endEdit(player, "replace");
+  if (scenes.has(player.id)) sceneStop(player, true);
+  edits.set(player.id, ed);
+  hold(player);
+  send(player, "pkprops:edit", { on: true, kind: ed.kind, name: ed.name, model: ed.model, pose: ed.pose, adminKey: ed.adminKey || menuKey(), keepCam: !!ed.keepCam,
+    index: ed.index || 0, total: ed.items ? ed.items.length : 0, ok: ed.kind === "preview" ? !!ed.obj : true,
+    flag: ed.kind === "preview" ? flagsData.flags[ed.model] || 0 : 0, ...clientConf() });
+  if (ed.kind === "preview") return;
+  log("props", player, null, { editStart: ed.kind === "edit" ? ed.id : "new", model: ed.model });
+}
+// how: "place" = บันทึก / "cancel" = ยกเลิก / "replace" | "gone" = ปิดเงียบ ๆ
+function endEdit(player, how) {
+  const ed = edits.get(player.id);
+  if (!ed) return null;
+  edits.delete(player.id);
+  let msg = null;
+  if (ed.kind === "preview") {
+    dropObject(ed.key);
+    if (how !== "replace") { send(player, "pkprops:edit", { on: false }); release(player, how !== "gone"); }
+    refreshMenus();
+    return null;
+  }
+  if (how === "place") {
+    if (ed.kind === "new") {
+      dropObject(ed.key);
+      if (propsData.list.length >= num(settings.maxProps, 1, 100000, 2000)) msg = { error: `วางพร็อพได้สูงสุด ${settings.maxProps} ชิ้น` };
+      else {
+        const s = sessionOf(player);
+        const p = { id: newId(), name: ed.name || shortName(ed.model), model: ed.model, ...ed.pose, areaId: ed.areaId, by: s ? s.name : String(player.nickname || ""), byAcc: s ? s.accountId : "", at: Date.now() };
+        propsData.list.push(p);
+        save("props");
+        showProp(p);
+        log("props", player, null, { place: p.id, name: p.name, model: p.model, pose: ed.pose });
+        addRecent(player, p.model, p.name);
+        const ns = settings.autoSeats !== false ? autoSeats(p, false) : 0;
+        msg = `วาง ${p.name} แล้ว${ns ? ` · มีจุดนั่ง ${ns} จุด` : ""}`;
+      }
+    } else {
+      const p = propById(ed.id);
+      if (!p) msg = { error: "พร็อพนี้ถูกลบไปแล้ว" };
+      else {
+        Object.assign(p, ed.pose, { editedBy: (sessionOf(player) || {}).name || "", editedAt: Date.now() });
+        save("props");
+        showProp(p); // สร้างใหม่ให้กล่องชนตรงกับตำแหน่งสุดท้ายแน่นอน
+        log("props", player, null, { edit: p.id, name: p.name, before: ed.orig, after: ed.pose });
+        msg = `บันทึก ${p.name} แล้ว`;
+      }
+    }
+  } else if (ed.kind === "new") dropObject(ed.key);
+  else { const p = propById(ed.id); if (p) showProp(p); if (how === "cancel") msg = "ยกเลิกแล้ว พร็อพกลับที่เดิม"; }
+  if (how === "cancel" && ed.kind === "new") msg = "ยกเลิกแล้ว";
+  if (how !== "replace") {
+    send(player, "pkprops:edit", { on: false });
+    release(player, how !== "gone");
+  }
+  if (msg) toast(player, typeof msg === "object" ? msg.error : msg, typeof msg !== "object");
+  refreshMenus();
+  return msg;
+}
+
+Events.onClient("pkprops:pose", (player, d) => {
+  const ed = edits.get(player.id);
+  if (!ed || !d || ed.kind === "preview") return;
+  if (!can(player, "propsPlace")) { endEdit(player, "cancel"); return; }
+  const pose = cleanPose(d, ed.pose);
+  const lim = num(settings.maxEditRangeM, 5, 5000, 100) * 100;
+  if (Math.hypot(pose.x - ed.start.x, pose.y - ed.start.y, pose.z - ed.start.z) > lim) { send(player, "pkprops:pose", ed.pose); return; }
+  ed.pose = pose;
+  ed.obj = movePose(ed.obj, ed.key, ed.model, pose, ed.areaId, ed.kind === "edit");
+});
+Events.onClient("pkprops:op", (player, d) => {
+  const ed = edits.get(player.id);
+  if (!ed || !d) return;
+  const op = String(d.op || "");
+  if (ed.kind === "preview") { previewOp(player, ed, op); return; }
+  if (d.pose) { const pose = cleanPose(d.pose, ed.pose); ed.pose = pose; }
+  if (op === "place") {
+    if (!can(player, "propsPlace")) { endEdit(player, "cancel"); return; }
+    endEdit(player, "place");
+  } else if (op === "cancel") endEdit(player, "cancel");
+});
+Events.on("playerDisconnect", (player) => { if (edits.has(player.id)) endEdit(player, "gone"); if (scenes.has(player.id)) sceneStop(player, true); });
+
+// ---------------------------------------------------------------------
+// 🎬 โหมดจัดฉากแบบ Blender (v1.2.0)
+// เซิร์ฟเก็บแค่ว่าใครอยู่ในโหมด ส่วนการเลือก / ย้อนกลับ ทำที่ฝั่งผู้เล่น
+// ทุกคำสั่งตรวจสิทธิ์ที่นี่อีกครั้ง
+// ---------------------------------------------------------------------
+const scenes = new Map(); // player.id -> { start, adminKey }
+function sceneProp(p) { return { id: p.id, name: p.name, model: p.model, x: p.x, y: p.y, z: p.z, pitch: p.pitch, yaw: p.yaw, roll: p.roll, scale: p.scale, eid: eidOf(p.id), tag: p.tag || "", areaId: p.areaId }; }
+function sceneList() { return propsData.list.map(sceneProp); }
+function scenePush(only) {
+  const list = sceneList();
+  for (const [pid] of scenes) { if (only && only !== pid) continue; const pl = onlineById(pid); if (pl) send(pl, "pkprops:sprops", { list }); }
+}
+function sceneConf(player) {
+  return { ...clientConf(), canDelete: can(player, "propsDelete"), canLevel: can(player, "propsLevel") && settings.levelEdit !== false && hasLevelApi(),
+    selectLight: settings.selectLight !== false, flags: flagsData.flags, editStyle: settings.editStyle === "blender" ? "blender" : "simple" };
+}
+function sceneStart(player, adminKey) {
+  if (edits.has(player.id)) endEdit(player, "replace");
+  const at = posOf(player);
+  hold(player);
+  scenes.set(player.id, { start: at, adminKey: String(adminKey || menuKey()) });
+  send(player, "pkprops:scene", { on: true, adminKey: String(adminKey || menuKey()), list: sceneList(), level: levelSummary(), ...sceneConf(player) });
+  log("props", player, null, { scene: "start" });
+}
+function sceneStop(player, silent) {
+  if (!scenes.has(player.id)) return;
+  scenes.delete(player.id);
+  glowOff(player);
+  if (!silent) { send(player, "pkprops:scene", { on: false }); release(player); }
+  refreshMenus();
+}
+function levelSummary() { return { hidden: Object.keys(levelData.hidden), noF: Object.keys(levelData.noF) }; }
+function newProp(player, o) {
+  const s = sessionOf(player);
+  const p = { id: newId(), name: String(o.name || shortName(o.model)).slice(0, 40), model: o.model, ...cleanPose(o), areaId: o.areaId || (posOf(player) || {}).areaId || "Overland",
+    tag: o.tag ? String(o.tag).slice(0, 200) : "", by: s ? s.name : String(player.nickname || ""), byAcc: s ? s.accountId : "", at: Date.now() };
+  propsData.list.push(p);
+  showProp(p);
+  addRecent(player, p.model, p.name);
+  if (settings.autoSeats !== false) autoSeats(p, false);
+  return p;
+}
+// ไฟส่องชิ้นที่เลือก
+let lightOk = true;
+const glowKey = (pl) => `${RES}-glow-${pl.id}`;
+function glowOff(player) { try { if (typeof Light !== "undefined") Light.destroy(glowKey(player)); } catch { /* ไม่มีอยู่แล้ว */ } }
+function glowAt(player, pos, radius) {
+  if (!lightOk || settings.selectLight === false || typeof Light === "undefined" || !pos) { glowOff(player); return; }
+  const r = num(radius, 50, 3000, 400);
+  const base = { color: "#ffd98a", intensity: 40, radius: r * 1.6, sourceRadius: 20, shadows: false, ttl: 900, streamRange: 5000 };
+  const at = { x: num(pos.x, -1e7, 1e7, 0), y: num(pos.y, -1e7, 1e7, 0), z: num(pos.z, -1e7, 1e7, 0) + r * 0.6 };
+  try { Light.create(glowKey(player), "point", { ...base, ...at }); }
+  catch {
+    try { Light.create(glowKey(player), "point", { ...base, position: at }); }
+    catch (e) { lightOk = false; console.warn(`[${RES}] select light disabled: ${e.message}`); }
+  }
+}
+Events.onClient("pkprops:sop", (player, d) => {
+  if (!scenes.has(player.id) || !d) return;
+  const op = String(d.op || "");
+  const reply = (extra) => send(player, "pkprops:sres", { req: d.req || 0, op, ...extra });
+  const place = can(player, "propsPlace");
+  if (op === "stop") { sceneStop(player); return; }
+  if (!place) { sceneStop(player); return; }
+  const lim = num(settings.maxEditRangeM, 5, 5000, 100) * 100 * 3;
+  const here = posOf(player) || scenes.get(player.id).start || { x: 0, y: 0, z: 0 };
+  const near = (q) => Math.hypot(q.x - here.x, q.y - here.y) <= lim;
+  if (op === "move") {
+    // ลากอยู่: เลื่อนวัตถุจริงให้ทุกคนเห็น (ยังไม่บันทึก)
+    for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, 200)) {
+      const p = propById(it.id); if (!p) continue;
+      const pose = cleanPose(it, p); if (!near(pose)) continue;
+      const o = movePose(objects.get(p.id), propKey(p), p.model, pose, p.areaId, true); if (o) objects.set(p.id, o);
+    }
+  } else if (op === "commit") {
+    const done = [];
+    for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, 500)) {
+      const p = propById(it.id); if (!p) continue;
+      const pose = cleanPose(it, p); if (!near(pose)) { showProp(p); continue; }
+      Object.assign(p, pose, { editedBy: (sessionOf(player) || {}).name || "", editedAt: Date.now() });
+      showProp(p); done.push(p.id);
+    }
+    if (done.length) { save("props"); log("props", player, null, { sceneEdit: done.length }); }
+    scenePush(); reply({ ids: done });
+  } else if (op === "add") {
+    const out = [];
+    for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, 200)) {
+      if (!isGamePath(it.model)) continue;
+      if (propsData.list.length >= num(settings.maxProps, 1, 100000, 2000)) { toast(player, `วางพร็อพได้สูงสุด ${settings.maxProps} ชิ้น`, false); break; }
+      const pose = cleanPose(it); if (!near(pose)) continue;
+      const p = newProp(player, { ...it, ...pose });
+      if (!objects.get(p.id)) { propsData.list = propsData.list.filter((x) => x !== p); toast(player, `เสก ${p.name} ไม่ได้`, false); continue; }
+      out.push(p.id);
+    }
+    if (out.length) { save("props"); log("props", player, null, { sceneAdd: out.length }); }
+    scenePush(); reply({ ids: out });
+  } else if (op === "delete") {
+    if (!can(player, "propsDelete")) { toast(player, "คุณไม่มีสิทธิ์ลบพร็อพ", false); reply({ ids: [] }); return; }
+    const gone = [];
+    for (const id of (Array.isArray(d.ids) ? d.ids : []).slice(0, 500)) {
+      const p = propById(id); if (!p) continue;
+      hideProp(p); propsData.list = propsData.list.filter((x) => x !== p); gone.push({ ...p });
+    }
+    if (gone.length) { save("props"); log("props", player, null, { sceneDelete: gone.map((x) => ({ id: x.id, name: x.name, model: x.model })) }); }
+    scenePush(); reply({ records: gone });
+  } else if (op === "restore") {
+    // ย้อนการลบ: คืนชิ้นเดิม id เดิม
+    if (!can(player, "propsDelete")) { reply({ ids: [] }); return; }
+    const out = [];
+    for (const r of (Array.isArray(d.records) ? d.records : []).slice(0, 500)) {
+      if (!r || !isGamePath(r.model) || propById(r.id) || !/^p[a-z0-9]{4,20}$/.test(String(r.id))) continue;
+      const p = { ...r, ...cleanPose(r), name: String(r.name || shortName(r.model)).slice(0, 40) };
+      propsData.list.push(p); showProp(p); out.push(p.id);
+    }
+    if (out.length) save("props");
+    scenePush(); reply({ ids: out });
+  } else if (op === "glow") {
+    glowAt(player, d.pos, d.radius);
+  } else if (op.startsWith("l")) {
+    // ---- ของตัวเกม ----
+    if (!can(player, "propsLevel") || settings.levelEdit === false || !hasLevelApi()) { toast(player, "แก้ไขของตัวเกมไม่ได้ (ไม่มีสิทธิ์ หรือปิดอยู่ในตั้งค่า)", false); reply({ ok: false }); return; }
+    const keys = (Array.isArray(d.keys) ? d.keys : [d.key]).map(String).filter((k) => LEVEL_KEY_RX.test(k)).slice(0, 200);
+    const info = (k) => { const i = (d.info && d.info[k]) || {}; return { name: String(i.name || "").slice(0, 80), mesh: isGamePath(i.mesh) ? i.mesh : "", x: Number(i.x) || 0, y: Number(i.y) || 0, z: Number(i.z) || 0, by: (sessionOf(player) || {}).name || "" }; };
+    if (op === "lhide") {
+      const ok = keys.filter((k) => levelHide(k, info(k)));
+      if (ok.length) log("props", player, null, { levelHide: ok });
+      reply({ keys: ok, level: levelSummary() });
+    } else if (op === "lshow") {
+      const ok = keys.filter((k) => levelShow(k));
+      if (ok.length) log("props", player, null, { levelShow: ok });
+      reply({ keys: ok, level: levelSummary() });
+    } else if (op === "lgrab") {
+      // หยิบมาแก้: ซ่อนของเดิม แล้วเสกชิ้นเหมือนกันแทนที่ (tag = level:<key>)
+      const out = [], hid = [];
+      for (const k of keys) {
+        const i = info(k);
+        if (!i.mesh) { toast(player, "ชิ้นนี้ไม่มีโมเดลให้หยิบ (ซ่อนได้อย่างเดียว)", false); continue; }
+        const pose = cleanPose({ x: i.x, y: i.y, z: i.z, yaw: Number((d.yaw || {})[k]) || 0 });
+        if (!near(pose)) continue;
+        const p = newProp(player, { model: i.mesh, name: i.name || shortName(i.mesh), tag: `level:${k}`, ...pose });
+        if (!objects.get(p.id)) { propsData.list = propsData.list.filter((x) => x !== p); toast(player, "เสกชิ้นแทนไม่ได้", false); continue; }
+        if (!levelHide(k, { ...i, grabbed: p.id })) { hideProp(p); propsData.list = propsData.list.filter((x) => x !== p); toast(player, "ซ่อนของเดิมไม่ได้", false); continue; }
+        out.push(p.id); hid.push(k);
+      }
+      if (out.length) { save("props"); log("props", player, null, { levelGrab: hid, props: out }); }
+      scenePush(); reply({ ids: out, keys: hid, level: levelSummary() });
+    } else if (op === "lnof" || op === "lyesf") {
+      const ok = keys.filter((k) => levelNoF(k, op === "lnof", info(k)));
+      if (ok.length) log("props", player, null, { [op === "lnof" ? "levelNoF" : "levelYesF"]: ok });
+      reply({ keys: ok, level: levelSummary() });
+    }
+  }
+});
+
+// ---------------------------------------------------------------------
+// 👁 ดูตัวอย่าง (v1.0.1): เสกชิ้นชั่วคราวตรงหน้า เปลี่ยนชิ้นก่อน/ถัดไปได้ เลือกแล้วเข้าโหมดจัดวางต่อ
+// ---------------------------------------------------------------------
+function previewShow(player, ed) {
+  const it = ed.items[ed.index];
+  dropObject(ed.key);
+  ed.obj = spawnObject(ed.key, it.p, ed.pose, ed.areaId, false);
+  send(player, "pkprops:preview", { name: it.n, model: it.p, index: ed.index, total: ed.items.length, ok: !!ed.obj, pose: ed.pose, flag: flagsData.flags[it.p] || 0 });
+}
+function previewOp(player, ed, op) {
+  if (!can(player, "propsPlace")) { endEdit(player, "cancel"); return; }
+  if (op === "fav" || op === "hide") {
+    const it = ed.items[ed.index];
+    const want = op === "fav" ? 1 : -1;
+    const v = (flagsData.flags[it.p] || 0) === want ? 0 : want;
+    setFlag(it.p, v);
+    toast(player, v === 1 ? `⭐ ${it.n} ใช้ได้` : v === -1 ? `🚫 ซ่อน ${it.n}` : `ล้างเครื่องหมาย ${it.n}`, true);
+    refreshMenus();
+    // ซ่อนแล้วไปชิ้นถัดไปเลย
+    if (v === -1 && ed.items.length > 1) { ed.index = (ed.index + 1) % ed.items.length; previewShow(player, ed); }
+    else send(player, "pkprops:preview", { name: it.n, model: it.p, index: ed.index, total: ed.items.length, ok: !!ed.obj, flag: v });
+  } else if (op === "next" || op === "prev") {
+    ed.index = (ed.index + (op === "next" ? 1 : -1) + ed.items.length) % ed.items.length;
+    previewShow(player, ed);
+  } else if (op === "place") {
+    // เลือกชิ้นนี้ -> โหมดจัดวางต่อจากตำแหน่งเดิม
+    const it = ed.items[ed.index];
+    if (!ed.obj) { toast(player, "โมเดลนี้เสกไม่ได้ เลือกชิ้นอื่น", false); return; }
+    edits.delete(player.id);
+    const key = ghostKey(player);
+    dropObject(ed.key);
+    const obj = spawnObject(key, it.p, ed.pose, ed.areaId, false);
+    if (!obj) { toast(player, "โมเดลนี้เสกไม่ได้", false); send(player, "pkprops:edit", { on: false }); release(player); return; }
+    startEdit(player, { kind: "new", model: it.p, name: String(it.n || shortName(it.p)).slice(0, 40), pose: ed.pose, orig: ed.pose, areaId: ed.areaId, key, obj, start: ed.pose, adminKey: ed.adminKey, keepCam: true });
+  } else if (op === "cancel") endEdit(player, "cancel");
+}
+
+// ---------------------------------------------------------------------
+// หน้า 🪑 พร็อพ ในเมนู ADMIN (sixski-admin) · หัวข้อสิทธิ์ "พร็อพ" ในหน้า 👑 จัดการยศ
+// ---------------------------------------------------------------------
+const PERMS = [
+  ["propsPlace", "วางพร็อพ (เสก / ย้าย / หมุน / โหมดฉาก)"],
+  ["propsDelete", "ลบพร็อพ"],
+  ["propsLevel", "แก้ของในเกม (ซ่อน / ย้าย / ปิดปุ่ม F)"],
+  ["propsSettings", "ตั้งค่าพร็อพ"],
+  ["propsSeats", "จัดการจุดนั่ง (เพิ่ม / ปรับ / เลือกท่า)"],
+  ["propsRites", "จัดการจุดพิธี 🎩 (กด F เดินไปนั่ง + หมวก)"],
+];
+const anyPerm = (player) => PERMS.some(([k]) => can(player, k));
+// opts จากหน้าเมนู: { q: ค้นหาในรายการวางแล้ว, limit }
+function pageState(player, opts) {
+  if (!anyPerm(player)) return null;
+  const at = posOf(player);
+  const q = String((opts && opts.q) || "").trim().toLowerCase().slice(0, 60);
+  const limit = Math.round(num(opts && opts.limit, 20, 2000, 150));
+  const near = propsData.list
+    .filter((p) => !q || String(p.name).toLowerCase().includes(q) || String(p.model).toLowerCase().includes(q) || String(p.by || "").toLowerCase().includes(q))
+    .map((p) => {
+      const other = at && p.areaId && at.areaId && p.areaId !== at.areaId;
+      const d = at && !other ? Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z) / 100 : null;
+      return { id: p.id, seats: seatsData.list.filter((x) => x.propId === p.id).length, canSeat: !!autoOf(p.model), name: p.name, model: p.model, x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), yaw: Math.round(p.yaw || 0), tilt: !!(p.pitch || p.roll), scale: p.scale, by: p.by || "", at: p.at || 0, d: d == null ? null : Math.round(d * 10) / 10, other: !!other };
+    })
+    .sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0) || (b.at || 0) - (a.at || 0));
+  const acc = String(player.accountId || player.nickname || "");
+  return {
+    version: VERSION,
+    perms: Object.fromEntries(PERMS.map(([k]) => [k, can(player, k)])),
+    total: propsData.list.length, max: settings.maxProps,
+    near: near.slice(0, limit), found: near.length,
+    recent: recentData.byAcc[acc] || [],
+    flags: flagsData.flags,
+    settings,
+    key: menuKey(),
+    editing: edits.has(player.id), scene: scenes.has(player.id),
+    rangeM: num(settings.maxEditRangeM, 5, 5000, 100),
+    seats: can(player, "propsSeats") ? seatsState(player, opts || {}) : null,
+    rites: can(player, "propsRites") ? ritesState(player) : null,
+    level: can(player, "propsLevel") ? {
+      api: hasLevelApi(),
+      hidden: Object.entries(levelData.hidden).map(([key, v]) => ({ key, ...v })),
+      noF: Object.entries(levelData.noF).map(([key, v]) => ({ key, ...v })),
+    } : null,
+  };
+}
+const err = (e) => ({ error: e });
+const need = (player, perm) => (can(player, perm) ? null : err("คุณไม่มีสิทธิ์"));
+const extActions = {
+  // เริ่มวางพร็อพใหม่ตรงหน้า
+  newStart(actor, p) {
+    const e = need(actor, "propsPlace"); if (e) return e;
+    if (!isGamePath(p.model)) return err("ยังไม่ได้เลือกโมเดล (ต้องเป็น path แบบ /Game/.../SM_X.SM_X)");
+    if (propsData.list.length >= num(settings.maxProps, 1, 100000, 2000)) return err(`วางพร็อพได้สูงสุด ${settings.maxProps} ชิ้น`);
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งตัวละครไม่ได้");
+    const yr = (at.yaw * Math.PI) / 180, ahead = num(settings.spawnAheadCm, 0, 2000, 200);
+    const pose = cleanPose({ x: at.x + Math.cos(yr) * ahead, y: at.y + Math.sin(yr) * ahead, z: at.z - num(settings.groundOffsetCm, 0, 300, 95), pitch: 0, yaw: wrapDeg(at.yaw + 180), roll: 0, scale: num(p.scale, 0.05, 20, 1) });
+    const key = ghostKey(actor);
+    const obj = spawnObject(key, p.model, pose, at.areaId, false);
+    if (!obj) return err("เสกโมเดลนี้ไม่ได้ (ลองเลือกชิ้นอื่น หรือกด 👁 ดูก่อน)");
+    startEdit(actor, { kind: "new", model: p.model, name: String(p.name || "").slice(0, 40) || shortName(p.model), pose, orig: pose, areaId: at.areaId, key, obj, start: pose, adminKey: String(p.adminKey || menuKey()) });
+    return null;
+  },
+  // 👁 ดูตัวอย่าง: items = [{ p: path, n: ชื่อ }] (รายการที่ค้นหาอยู่) index = ชิ้นที่กด
+  previewStart(actor, p) {
+    const e = need(actor, "propsPlace"); if (e) return e;
+    const items = (Array.isArray(p.items) ? p.items : []).filter((x) => x && isGamePath(x.p)).slice(0, 1000).map((x) => ({ p: x.p, n: String(x.n || shortName(x.p)).slice(0, 40) }));
+    if (!items.length) return err("ไม่มีรายการให้ดู");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งตัวละครไม่ได้");
+    const yr = (at.yaw * Math.PI) / 180, ahead = num(settings.spawnAheadCm, 0, 2000, 200);
+    const pose = cleanPose({ x: at.x + Math.cos(yr) * ahead, y: at.y + Math.sin(yr) * ahead, z: at.z - num(settings.groundOffsetCm, 0, 300, 95), pitch: 0, yaw: wrapDeg(at.yaw + 180), roll: 0, scale: 1 });
+    const ed = { kind: "preview", items, index: Math.max(0, Math.min(items.length - 1, Math.round(Number(p.index) || 0))), pose, areaId: at.areaId, key: `${RES}-preview-${actor.id}`, obj: null, adminKey: String(p.adminKey || menuKey()) };
+    const it = ed.items[ed.index];
+    ed.obj = spawnObject(ed.key, it.p, pose, at.areaId, false);
+    ed.name = it.n; ed.model = it.p;
+    startEdit(actor, ed);
+    return null;
+  },
+  // แก้ไขพร็อพที่วางแล้ว
+  editStart(actor, p) {
+    const e = need(actor, "propsPlace"); if (e) return e;
+    const prop = propById(p.id); if (!prop) return err("ไม่พบพร็อพ");
+    for (const [pid, ed] of edits) if (ed.kind === "edit" && ed.id === prop.id && pid !== actor.id) return err("มีแอดมินคนอื่นกำลังแก้ชิ้นนี้อยู่");
+    const pose = cleanPose(prop);
+    const at = posOf(actor);
+    if (at && Math.hypot(at.x - pose.x, at.y - pose.y) > num(settings.maxEditRangeM, 5, 5000, 100) * 100) return err("อยู่ไกลเกินไป กด 📍 วาร์ปไปดูก่อน");
+    startEdit(actor, { kind: "edit", id: prop.id, model: prop.model, name: prop.name, pose, orig: pose, areaId: prop.areaId, key: propKey(prop), obj: objects.get(prop.id) || null, start: pose, adminKey: String(p.adminKey || menuKey()) });
+    return null;
+  },
+  // กดปุ่มเปิดเมนู ADMIN ระหว่างจัดวาง = เสร็จ (บันทึก)
+  editFinish(actor) { if (edits.has(actor.id) && edits.get(actor.id).kind === "preview") { endEdit(actor, "cancel"); return null; } if (edits.has(actor.id)) { const r = endEdit(actor, can(actor, "propsPlace") ? "place" : "cancel"); return r && r.error ? r : null; } return null; },
+  editCancel(actor) { if (edits.has(actor.id)) endEdit(actor, "cancel"); return null; },
+  // 🎬 โหมดจัดฉาก
+  sceneStart(actor, p) {
+    const e = need(actor, "propsPlace"); if (e) return e;
+    sceneStart(actor, p.adminKey);
+    return null;
+  },
+  sceneStop(actor) { sceneStop(actor); return null; },
+  // 🪄 ของตัวเกมที่แก้แล้ว
+  levelShow(actor, p) {
+    const e = need(actor, "propsLevel"); if (e) return e;
+    const key = String(p.key || "");
+    const h = levelData.hidden[key];
+    if (h && h.grabbed && p.removeCopy) { const cp = propById(h.grabbed); if (cp) { hideProp(cp); propsData.list = propsData.list.filter((x) => x !== cp); save("props"); } }
+    if (!levelShow(key)) return err("ไม่ได้ซ่อนอยู่");
+    log("props", actor, null, { levelShow: [key] });
+    scenePush();
+    return "คืนของเดิมแล้ว";
+  },
+  levelYesF(actor, p) {
+    const e = need(actor, "propsLevel"); if (e) return e;
+    if (!levelNoF(String(p.key || ""), false)) return err("ทำไม่ได้");
+    return "เปิดปุ่ม F คืนแล้ว";
+  },
+  levelShowAll(actor, p) {
+    const e = need(actor, "propsLevel"); if (e) return e;
+    let n = 0, f = 0;
+    for (const key of Object.keys(levelData.hidden)) { if (p.removeCopies) { const cp = propById(levelData.hidden[key].grabbed); if (cp) { hideProp(cp); propsData.list = propsData.list.filter((x) => x !== cp); } } if (levelShow(key)) n++; }
+    for (const key of Object.keys(levelData.noF)) { if (levelNoF(key, false)) f++; }
+    if (p.removeCopies) save("props");
+    log("props", actor, null, { levelShowAll: n, levelYesFAll: f });
+    scenePush();
+    return `คืนของตัวเกมแล้ว ${n} ชิ้น · เปิดปุ่ม F คืน ${f} จุด`;
+  },
+  levelGoto(actor, p) {
+    if (!can(actor, "propsLevel")) return err("คุณไม่มีสิทธิ์");
+    const h = levelData.hidden[p.key] || levelData.noF[p.key];
+    if (!h || !Number.isFinite(h.x) || (!h.x && !h.y)) return err("ไม่รู้ตำแหน่งของชิ้นนี้");
+    try { actor.teleport(h.x - 150, h.y, h.z + num(settings.groundOffsetCm, 0, 300, 95), { snapToGround: true }); } catch (e2) { return err(`วาร์ปไม่ได้: ${e2.message}`); }
+    return null;
+  },
+  // ⭐ / 🚫 จากรายการ: v = 1 ใช้ได้ / -1 ซ่อน / 0 ล้าง
+  flag(actor, p) {
+    const e = need(actor, "propsPlace"); if (e) return e;
+    if (!setFlag(String(p.p || ""), p.v)) return err("path ไม่ถูกต้อง");
+    return null;
+  },
+  goto(actor, p) {
+    if (!can(actor, "propsPlace") && !can(actor, "propsDelete")) return err("คุณไม่มีสิทธิ์");
+    const prop = propById(p.id); if (!prop) return err("ไม่พบพร็อพ");
+    const at = posOf(actor);
+    if (at && prop.areaId && at.areaId !== prop.areaId) return err("พร็อพนี้อยู่คนละแผนที่");
+    try { actor.teleport(prop.x - 150, prop.y, prop.z + num(settings.groundOffsetCm, 0, 300, 95), { snapToGround: true }); } catch (e2) { return err(`วาร์ปไม่ได้: ${e2.message}`); }
+    return null;
+  },
+  rename(actor, p) {
+    const e = need(actor, "propsPlace"); if (e) return e;
+    const prop = propById(p.id); if (!prop) return err("ไม่พบพร็อพ");
+    const name = String(p.name || "").trim().slice(0, 40); if (!name) return err("ใส่ชื่อก่อน");
+    prop.name = name; save("props");
+    return `เปลี่ยนชื่อเป็น ${name}`;
+  },
+  remove(actor, p) {
+    const e = need(actor, "propsDelete"); if (e) return e;
+    const prop = propById(p.id); if (!prop) return err("ไม่พบพร็อพ");
+    for (const [pid, ed] of edits) if (ed.kind === "edit" && ed.id === prop.id) { const pl = onlineById(pid); if (pl) endEdit(pl, "gone"); else edits.delete(pid); }
+    hideProp(prop);
+    propsData.list = propsData.list.filter((x) => x !== prop);
+    save("props");
+    log("props", actor, null, { remove: prop.id, name: prop.name, model: prop.model, pose: cleanPose(prop) });
+    scenePush();
+    return `ลบ ${prop.name} แล้ว`;
+  },
+  settingsSave(actor, p) {
+    const e = need(actor, "propsSettings"); if (e) return e;
+    if (p.keys) for (const k of Object.keys(DEFAULT_SETTINGS.keys)) { const v = String(p.keys[k] || "").trim().toLowerCase(); if (KEY_RX.test(v)) settings.keys[k] = v; }
+    const list = (v, lo, hi) => (Array.isArray(v) ? [...new Set(v.map(Number).filter((n) => Number.isFinite(n) && n >= lo && n <= hi))].sort((a, b) => a - b).slice(0, 8) : null);
+    const ms = list(p.moveSteps, 0.01, 1000); if (ms && ms.length) settings.moveSteps = ms;
+    const rs = list(p.rotSteps, 0.1, 180); if (rs && rs.length) settings.rotSteps = rs;
+    if (p.moveStep !== undefined) settings.moveStep = num(p.moveStep, 0.01, 1000, 1);
+    if (p.rotStep !== undefined) settings.rotStep = num(p.rotStep, 0.1, 180, 15);
+    if (p.fineDivisor !== undefined) settings.fineDivisor = num(p.fineDivisor, 2, 100, 10);
+    if (p.spawnAheadCm !== undefined) settings.spawnAheadCm = num(p.spawnAheadCm, 0, 2000, 200);
+    if (p.groundOffsetCm !== undefined) settings.groundOffsetCm = num(p.groundOffsetCm, 0, 300, 95);
+    if (p.maxProps !== undefined) settings.maxProps = Math.round(num(p.maxProps, 1, 100000, 2000));
+    if (p.maxEditRangeM !== undefined) settings.maxEditRangeM = num(p.maxEditRangeM, 5, 5000, 100);
+    if (p.streamRangeM !== undefined) settings.streamRangeM = num(p.streamRangeM, 10, 2000, 300);
+    const oldMode = settings.rotationMode;
+    if (["euler", "eulerRPY", "quat"].includes(p.rotationMode)) settings.rotationMode = p.rotationMode;
+    if (p.levelEdit !== undefined) {
+      const was = settings.levelEdit !== false; settings.levelEdit = !!p.levelEdit;
+      if (hasLevelApi() && was !== settings.levelEdit) {
+        if (settings.levelEdit) applyLevelEdits();
+        else { for (const k of Object.keys(levelData.hidden)) { try { LevelObjects.show(k); } catch { /* ไม่เป็นไร */ } } for (const k of Object.keys(levelData.noF)) { try { LevelObjects.enableInteraction(k); } catch { /* ไม่เป็นไร */ } } }
+      }
+    }
+    if (p.selectLight !== undefined) settings.selectLight = !!p.selectLight;
+    if (p.editStyle === "simple" || p.editStyle === "blender") settings.editStyle = p.editStyle;
+    if (p.autoSeats !== undefined) settings.autoSeats = !!p.autoSeats;
+    if (p.seatRangeCm !== undefined) { settings.seatRangeCm = num(p.seatRangeCm, 50, 500, 150); schedulePushSeats(); }
+    if (p.riteRangeCm !== undefined) { settings.riteRangeCm = num(p.riteRangeCm, 80, 600, 200); schedulePushRites(); }
+    if (p.riteDebug !== undefined) settings.riteDebug = !!p.riteDebug;
+    if (p.labels && typeof p.labels === "object") {
+      const L = labelLook();
+      for (const k of ["rite", "say", "npc", "pet", "shop", "dun", "warp"]) if (p.labels[k] !== undefined) L[k] = p.labels[k] === null ? null : Math.round(num(p.labels[k], 1, 200, 30) * 10) / 10;
+      if (p.labels.fade !== undefined) L.fade = Math.round(num(p.labels.fade, 0, 100, 50));
+      settings.labels = L; schedulePushRites();
+    }
+    save("settings");
+    if (oldMode !== settings.rotationMode) propsData.list.forEach(showProp);
+    log("props", actor, null, { settings: true });
+    return "บันทึกตั้งค่าพร็อพแล้ว";
+  },
+};
+function onlineById(id) { try { return PlayerManager.getAll().find((pl) => pl.id === id) || null; } catch { return null; } }
+
+let warned = false;
+function registerWithHost() {
+  const api = host();
+  if (!api) { if (!warned) console.error(`[${RES}] ${HOST} v1.8.0+ not found! Install / ensure sixski-admin first (props page lives in its ADMIN menu).`); warned = true; return false; }
+  warned = false;
+  api.registerPerms(RES, PERMS, "พร็อพ");
+  api.registerPage({
+    id: PAGE_ID, resource: RES, script: `/${RES}/ui/sixski-props.js`, style: `/${RES}/ui/sixski-props.css`,
+    show: anyPerm,
+    state: pageState,
+    act(player, type, data) { const fn = extActions[type]; return fn ? fn(player, data || {}) : null; },
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// 🪑 จุดนั่ง + ท่านั่ง (v1.4.0)
+// - จุดนั่งติดพร็อพ: เก็บเป็นระยะจากพร็อพ (ox, oy, oz, oyaw) → ย้าย/หมุนพร็อพ จุดตามไปด้วย
+// - จุดนั่งลอย: เก็บตำแหน่งจริง (x, y, z, yaw, areaId)
+// - ตำแหน่ง = ระดับพื้นใต้ที่นั่ง (ท่านั่งในเกมยกตัวขึ้นเก้าอี้เอง) · ผู้เล่นนั่งด้วย LocalPlayer.anchor + playClip
+// - ไฟล์: data\Portkey_Props\seats.json
+// ---------------------------------------------------------------------
+const POSES = [ // [id, กลุ่ม, ชื่อไทย, path ท่า]
+  ["bench_idle", "bench", "นั่งเฉย ๆ", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM"],
+  ["bench_look", "bench", "นั่งมองรอบ ๆ", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_Looking_ANM.HU_STN_SIT_Bench_Idle_Looking_ANM"],
+  ["bench_read", "bench", "อ่านหนังสือ", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_Reading_ANM.HU_STN_SIT_Bench_Idle_Reading_ANM"],
+  ["bench_apple", "bench", "กินแอปเปิล", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_EatingApple_ANM.HU_STN_SIT_Bench_Idle_EatingApple_ANM"],
+  ["bench_lean", "bench", "นั่งเอนตัว", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Bench_Observe_Lean_anm.STUM_STN_SIT_Bench_Observe_Lean_anm"],
+  ["bench_study", "bench", "โน้มตัวอ่าน", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Bench_Study_LeanForward_v01_anm.STUM_STN_SIT_Bench_Study_LeanForward_v01_anm"],
+  ["bench_tea", "bench", "จิบชา", "/Game/Animation/Human/Stations/Sitting/HU_STN_Sit_DrinkTea_Loop_V2_ANM.HU_STN_Sit_DrinkTea_Loop_V2_ANM"],
+  ["bench_chat", "bench", "คุยไปกินไป", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Conversation_Eating_A1_anm.HU_STN_SIT_Bench_Conversation_Eating_A1_anm"],
+  ["table_eat", "table", "กินข้าว", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_TableBench_Eat_Generic_V01_anm.STUM_STN_SIT_TableBench_Eat_Generic_V01_anm"],
+  ["table_look", "table", "กินไปมองไป", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_TableBench_Eat_Look_V01_anm.STUM_STN_SIT_TableBench_Eat_Look_V01_anm"],
+  ["table_drink", "table", "ดื่ม", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Table_Drinking_v01_anm.HU_STN_SIT_Table_Drinking_v01_anm"],
+  ["tavern_eat", "table", "กินแบบโรงเตี๊ยม", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Eating_ANM.HUM_STN_SIT_TavernTable_Eating_ANM"],
+  ["tavern_drink", "table", "ดื่มแบบโรงเตี๊ยม", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Drinking_ANM.HUM_STN_SIT_TavernTable_Drinking_ANM"],
+  ["desk_idle", "desk", "นั่งโต๊ะเรียน", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Standard_ANM.STU_STN_SIT_Desk_Idle_Standard_ANM"],
+  ["desk_study", "desk", "ตั้งใจเรียน", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Study_Idle_ANM.STU_STN_SIT_Desk_MMI_Study_Idle_ANM"],
+  ["desk_sleepy", "desk", "ง่วง", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Sleepy_ANM.STU_STN_SIT_Desk_Idle_Sleepy_ANM"],
+  ["desk_snack", "desk", "แอบกินขนม", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Snack_Idle_ANM.STU_STN_SIT_Desk_MMI_Snack_Idle_ANM"],
+  ["desk_goof", "desk", "เล่นซน", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_SOC_Goofing_Idle_ANM.STU_STN_SIT_Desk_SOC_Goofing_Idle_ANM"],
+  ["desk_bored", "desk", "เบื่อสุด ๆ", "/Game/Animation/Human/Stations/Activities/Classes/HofM/STU_STN_SIT_Desk_SuperBored_Idle_v01_anm.STU_STN_SIT_Desk_SuperBored_Idle_v01_anm"],
+  ["desk_read", "desk", "อ่านหนังสือที่โต๊ะ", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TableChair_Read_v01_anm.HUM_STN_SIT_TableChair_Read_v01_anm"],
+  ["desk_nap", "desk", "ฟุบหลับ", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_TableChair_Nap_anm.STUM_STN_SIT_TableChair_Nap_anm"],
+  ["couch_relax", "couch", "นั่งสบาย", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Couch_Study_Relaxed_v01_anm.STUM_STN_SIT_Couch_Study_Relaxed_v01_anm"],
+  ["couch_watch", "couch", "เอนหลังมอง", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Couch_Observe_Relaxed_ANM.STUM_STN_SIT_Couch_Observe_Relaxed_ANM"],
+  ["couch_nap", "couch", "งีบ", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_Couch_Nap_Lazy_ANM.STUM_STN_SIT_Couch_Nap_Lazy_ANM"],
+  ["arm_sleep", "couch", "หลับเท้าคาง", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_ArmChair_Sleep_HeadInHand_ANM.STU_STN_SIT_ArmChair_Sleep_HeadInHand_ANM"],
+  ["floor_relax", "floor", "นั่งพื้นชิล ๆ", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_RelaxOnFloor_Loop_ANM.HUM_STN_SIT_RelaxOnFloor_Loop_ANM"],
+  ["floor_wall", "floor", "นั่งพิงกำแพง", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM.HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM"],
+  ["floor_stairs", "floor", "นั่งบันไดเอนหลัง", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Observe_LeanBack_anm.HUM_STN_SIT_Stairs_Observe_LeanBack_anm"],
+  ["floor_hand", "floor", "นั่งเท้าคาง", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Stairs_Observe_LeanOnHand_anm.HUM_STN_SIT_Stairs_Observe_LeanOnHand_anm"],
+  ["floor_doze", "floor", "หลับพิงกำแพง", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_Wall_DrunkSleep_anm.HUM_STN_SIT_Wall_DrunkSleep_anm"],
+  ["floor_layread", "floor", "นอนอ่านหนังสือ", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_FreeSit_LayRead_anm.HU_STN_SIT_FreeSit_LayRead_anm"],
+  ["bed_sleep", "lean", "นอนหลับ (เตียง)", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bed_Sleeping_SideA_v1_ANM.HU_STN_SIT_Bed_Sleeping_SideA_v1_ANM"],
+  ["lean_wall", "lean", "ยืนพิงกำแพง", "/Game/Animation/Human/Stations/Standing/HU_STN_STND_Wall_Lean_Idle_v2_ANM.HU_STN_STND_Wall_Lean_Idle_v2_ANM"],
+  ["lean_rail", "lean", "ยืนพิงราว", "/Game/Animation/Human/Stations/Standing/HUM_STN_STND_Rail_Lean_v01_anm.HUM_STN_STND_Rail_Lean_v01_anm"],
+  ["lean_bar", "lean", "ยืนพิงบาร์", "/Game/Animation/Human/Stations/Standing/HUM_STN_STND_Bar_Lean_v01_anm.HUM_STN_STND_Bar_Lean_v01_anm"]
+];
+const POSE = new Map(POSES.map(([id, group, th, path]) => [id, { id, group, th, path }]));
+const SEAT_GROUPS = [["bench", "🪑 ม้านั่ง / เก้าอี้"], ["table", "🍽 โต๊ะอาหาร"], ["desk", "📖 โต๊ะเรียน"], ["couch", "🛋 โซฟา / อาร์มแชร์"], ["floor", "🧘 พื้น / บันได"], ["lean", "🧱 พิง / นอน"]];
+const firstPose = (g) => (POSES.find((p) => p[1] === g) || POSES[0])[0];
+// จุดนั่งอัตโนมัติของเก้าอี้ / ม้านั่ง ในหมวด ✨ แนะนำ: [ox, oy] หน่วย ซม. (หน้า = +X ของพร็อพ)
+const AUTO_SEATS = (() => {
+  const m = {}, add = (file, group, pts) => { m[file] = { group, pts }; };
+  const one = [[0, 0]], two = [[0, -45], [0, 45]];
+  for (const f of ["SM_HM_3Broom_Chair_A_2", "SM_BCProps_Stool_001_D_BREAKABLE", "SM_Chair_GRF_Common", "SM_HW_HB_Chair_A", "SM_HW_L_Chair_A", "SM_HW_L_Chair_B", "SM_HW_L_Chair_B_Green", "SM_HW_L_Chair_C", "SM_HW_RT_ChairA", "SM_HW_StoneBench_A_1P", "SM_HW_Storage_Draped_Chair_A"]) add(f, "bench", one);
+  for (const f of ["SM_HW_Chair_Leather_A", "SM_DeskChair_Propless_1s_ConvSocket_L", "SM_HW_L_Chair_B_NoArms", "SM_HW_L_Chair_B_NoArms_Green", "SM_HW_TableChair_C", "SM_HW_TableChair_C_ConvSocket_L"]) add(f, "desk", one);
+  add("SM_ArmChair_Leather", "couch", one);
+  for (const f of ["SM_HM_Bench_A", "SM_HW_Bench_A1_2P", "SM_HW_StoneBench_A", "SM_HW_StoneBench_B", "SM_HW_WoodenBench_A_2P", "SM_HW_WoodenBench_AC_2P"]) add(f, "bench", two);
+  add("SM_Bed_HM_Twin_B", "lean", one);
+  return m;
+})();
+const fileOf = (p) => (typeof p === "string" ? p.slice(p.lastIndexOf("/") + 1).split(".")[0] : "");
+const autoOf = (model) => AUTO_SEATS[fileOf(model)] || null;
+const seatsData = store("seats", { list: [] });
+if (!Array.isArray(seatsData.list)) seatsData.list = [];
+const seatById = (id) => seatsData.list.find((s) => s.id === id) || null;
+const seatsOfProp = (pid) => seatsData.list.filter((s) => s.propId === pid);
+function seatWorld(s) {
+  if (s.propId) {
+    const p = propById(s.propId); if (!p) return null;
+    const r = ((Number(p.yaw) || 0) * Math.PI) / 180, sc = Number(p.scale) || 1;
+    return { x: round(p.x + (s.ox * Math.cos(r) - s.oy * Math.sin(r)) * sc, 1), y: round(p.y + (s.ox * Math.sin(r) + s.oy * Math.cos(r)) * sc, 1), z: round(p.z + s.oz * sc, 1), yaw: wrapDeg((Number(p.yaw) || 0) + s.oyaw), areaId: p.areaId || "Overland" };
+  }
+  return { x: s.x, y: s.y, z: s.z, yaw: wrapDeg(s.yaw), areaId: s.areaId || "Overland" };
+}
+function newSeat(o) {
+  const group = POSE.has(o.pose) ? POSE.get(o.pose).group : SEAT_GROUPS.some(([g]) => g === o.group) ? o.group : "bench";
+  const s = { id: "s" + newId(), propId: o.propId || "", group, pose: POSE.has(o.pose) && POSE.get(o.pose).group === group ? o.pose : firstPose(group), auto: !!o.auto, by: String(o.by || ""), at: Date.now() };
+  if (s.propId) Object.assign(s, { ox: round(num(o.ox, -5000, 5000, 0), 1), oy: round(num(o.oy, -5000, 5000, 0), 1), oz: round(num(o.oz, -500, 500, 0), 1), oyaw: wrapDeg(o.oyaw) });
+  else Object.assign(s, { x: round(num(o.x, -1e7, 1e7, 0), 1), y: round(num(o.y, -1e7, 1e7, 0), 1), z: round(num(o.z, -1e7, 1e7, 0), 1), yaw: wrapDeg(o.yaw), areaId: String(o.areaId || "Overland") });
+  seatsData.list.push(s);
+  return s;
+}
+// ใส่จุดนั่งอัตโนมัติ (ถ้าเป็นเก้าอี้/ม้านั่งที่รู้จัก และยังไม่มีจุด) · force = ลบจุดอัตโนมัติเดิมแล้วใส่ใหม่
+function autoSeats(p, force) {
+  const a = autoOf(p && p.model); if (!a) return 0;
+  if (force) seatsData.list = seatsData.list.filter((s) => !(s.propId === p.id && s.auto));
+  else if (seatsOfProp(p.id).length) return 0;
+  for (const [ox, oy] of a.pts) newSeat({ propId: p.id, ox, oy, oz: 0, oyaw: 0, group: a.group, auto: true, by: "อัตโนมัติ" });
+  save("seats");
+  return a.pts.length;
+}
+// ใครนั่งที่ไหน
+const sitting = new Map(); // player.id -> { seatId, pose, at }
+const seatTaker = (seatId) => { for (const [pid, v] of sitting) if (v.seatId === seatId) return pid; return null; };
+function seatPayload(s) {
+  const w = seatWorld(s); if (!w) return null;
+  return { id: s.id, x: w.x, y: w.y, z: w.z, yaw: w.yaw, areaId: w.areaId, group: s.group, pose: s.pose };
+}
+// v1.6.3 เก้าอี้ที่ผูกกับจุดพิธี: ไม่ขึ้น "E นั่ง" · นั่งเองไม่ได้ · ต้องเข้าผ่านจุดพิธี
+const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId) || null; } catch { return null; } };
+function seatsClientData() {
+  return {
+    list: seatsData.list.filter((x) => !riteSeatOf(x.id)).map(seatPayload).filter(Boolean),
+    busy: [...sitting.values()].map((v) => v.seatId).concat([...riting.values()].map((v) => v.seatId)),
+    poses: POSES.map(([id, group, th, path]) => ({ id, group, th, path })),
+    groups: SEAT_GROUPS, range: num(settings.seatRangeCm, 50, 500, 150),
+  };
+}
+let seatsTimer = null;
+const lastSeatPos = new Map();
+function pushSeats() {
+  // จุดที่พร็อพถูกลบไปแล้ว: ลบทิ้ง
+  const before = seatsData.list.length;
+  seatsData.list = seatsData.list.filter((s) => !s.propId || propById(s.propId));
+  if (seatsData.list.length !== before) save("seats");
+  const data = seatsClientData();
+  for (const pl of PlayerManager.getAll()) send(pl, "pkprops:seats", data);
+  // คนที่นั่งอยู่: ที่นั่งหาย = ลุก · ที่นั่งขยับ = นั่งใหม่ตรงจุดใหม่
+  for (const [pid, v] of [...sitting]) {
+    const pl = onlineById(pid); const s = seatById(v.seatId);
+    if (!pl) { sitting.delete(pid); continue; }
+    if (!s) { sitting.delete(pid); send(pl, "pkprops:sitend", { reason: "gone" }); continue; }
+    const w = seatWorld(s), key = `${w.x},${w.y},${w.z},${w.yaw}`;
+    if (lastSeatPos.get(s.id) !== key) { lastSeatPos.set(s.id, key); send(pl, "pkprops:sitok", { ...seatPayload(s), pose: v.pose, again: true, lock: !!v.lock }); }
+  }
+}
+function schedulePushSeats() { if (typeof schedulePushRites === "function") schedulePushRites(); if (seatsTimer) return; seatsTimer = setTimeout(() => { seatsTimer = null; pushSeats(); }, 300); }
+saveHooks.props = schedulePushSeats;
+saveHooks.seats = schedulePushSeats;
+function standUp(player, reason) {
+  const v = sitting.get(player.id); if (!v) return false;
+  sitting.delete(player.id);
+  if (riting.has(player.id)) riteEnd(player, "stand");   // v1.5.0 ลุกจากจุดพิธี = ถอดหมวก
+  if (reason !== "client") send(player, "pkprops:sitend", { reason: reason || "server" });
+  schedulePushSeats();
+  return true;
+}
+function sitDown(player, s, opts = {}) {
+  const w = seatWorld(s); if (!w) return "ไม่พบจุดนั่งนี้";
+  if (edits.has(player.id) || scenes.has(player.id)) return "ออกจากโหมดจัดวางก่อน";
+  const at = posOf(player); if (!at) return "อ่านตำแหน่งไม่ได้";
+  if (at.areaId && w.areaId && at.areaId !== w.areaId) return "จุดนั่งอยู่คนละแผนที่";
+  const lim = opts.far ? 3000 : num(settings.seatRangeCm, 50, 500, 150) + 150;
+  if (Math.hypot(at.x - w.x, at.y - w.y) > lim || Math.abs(at.z - num(settings.groundOffsetCm, 0, 300, 95) - w.z) > (opts.far ? 3000 : 250)) return "อยู่ไกลจุดนั่งเกินไป";
+  const taker = seatTaker(s.id);
+  if (taker != null && taker !== player.id && onlineById(taker)) return "มีคนนั่งแล้ว";
+  if (!opts.rite && riteReserved(s.id, player.id)) return "มีคนกำลังเดินมานั่ง";
+  if (!opts.rite && riting.has(player.id)) return "กำลังเดินไปนั่งที่จุดพิธี";
+  if (!opts.rite && !opts.far && riteSeatOf(s.id)) return "เก้าอี้นี้ใช้ในพิธี · กด F ที่ป้ายสีม่วง";
+  const mine = sitting.get(player.id);
+  const pose = POSE.has(opts.pose) && POSE.get(opts.pose).group === s.group ? opts.pose : s.pose;
+  const lock = !!opts.rite;
+  sitting.set(player.id, { seatId: s.id, pose, at: Date.now(), lock });
+  lastSeatPos.set(s.id, `${w.x},${w.y},${w.z},${w.yaw}`);
+  send(player, "pkprops:sitok", { ...seatPayload(s), pose, again: !!(mine && mine.seatId === s.id), lock });
+  schedulePushSeats();
+  return null;
+}
+Events.onClient("pkprops:hello", (player) => { send(player, "pkprops:seats", seatsClientData()); send(player, "pkprops:rites", ritesClientData()); applyHouse(player); });
+Events.onClient("pkprops:sit", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const s = seatById(String(d.id || "")); if (!s) { send(player, "pkprops:sitno", { msg: "ไม่พบจุดนั่งนี้" }); return; }
+  const e = sitDown(player, s, {}); if (e) send(player, "pkprops:sitno", { msg: e });
+});
+Events.onClient("pkprops:stand", (player) => standUp(player, "client"));
+Events.onClient("pkprops:sitpose", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const v = sitting.get(player.id); if (!v || v.lock) return;
+  const s = seatById(v.seatId); const p = POSE.get(String(d.pose || ""));
+  if (s && p && p.group === s.group) v.pose = p.id;
+});
+Events.on("playerDisconnect", (player) => { sitting.delete(player.id); schedulePushSeats(); });
+// ข้อมูลหน้า 💺 จุดนั่ง
+function seatsState(player, opts) {
+  const at = posOf(player);
+  const propOnly = String((opts && opts.seatProp) || "");
+  const list = seatsData.list.filter((s) => !propOnly || s.propId === propOnly).map((s) => {
+    const w = seatWorld(s); if (!w) return null;
+    const p = s.propId ? propById(s.propId) : null;
+    const other = at && at.areaId && w.areaId !== at.areaId;
+    const d = at && !other ? Math.round(Math.hypot(w.x - at.x, w.y - at.y) / 10) / 10 : null;
+    const taker = seatTaker(s.id), tp = taker != null ? onlineById(taker) : null;
+    const rt = riteSeatOf(s.id);
+    return { id: s.id, rite: rt ? rt.name : "", propId: s.propId, prop: p ? p.name : "", group: s.group, pose: s.pose, auto: !!s.auto, d, other: !!other, who: tp ? String(tp.nickname || "") : "", oz: s.propId ? s.oz : 0 };
+  }).filter(Boolean).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)).slice(0, 200);
+  return { list, total: seatsData.list.length, prop: propOnly ? (propById(propOnly) || {}).name || "" : "", propAuto: propOnly ? !!autoOf((propById(propOnly) || {}).model) : false,
+    poses: POSES.map(([id, group, th]) => ({ id, group, th })), groups: SEAT_GROUPS, mine: (sitting.get(player.id) || {}).seatId || "" };
+}
+// ตำแหน่งตัวเอง (ระดับพื้น) → ค่าของจุดนั่ง (ติดพร็อพ = ระยะจากพร็อพ)
+function seatFromMe(actor, propId) {
+  const at = posOf(actor); if (!at) return null;
+  const floor = { x: at.x, y: at.y, z: at.z - num(settings.groundOffsetCm, 0, 300, 95), yaw: at.yaw };
+  if (!propId) return { ...floor, areaId: at.areaId };
+  const p = propById(propId); if (!p) return null;
+  const r = ((Number(p.yaw) || 0) * Math.PI) / 180, sc = Number(p.scale) || 1;
+  const dx = floor.x - p.x, dy = floor.y - p.y;
+  return { propId, ox: (dx * Math.cos(r) + dy * Math.sin(r)) / sc, oy: (-dx * Math.sin(r) + dy * Math.cos(r)) / sc, oz: 0, oyaw: wrapDeg(floor.yaw - (Number(p.yaw) || 0)) };
+}
+const seatActions = {
+  // ＋ จุดนั่งตรงที่ฉันยืน (propId ว่าง = จุดลอย)
+  seatAdd(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    if (p.propId && !propById(p.propId)) return err("ไม่พบพร็อพ");
+    if (seatsData.list.length >= 3000) return err("จุดนั่งเต็มแล้ว (3,000)");
+    const o = seatFromMe(actor, p.propId || ""); if (!o) return err("อ่านตำแหน่งไม่ได้");
+    if (p.propId) { const pr = propById(p.propId); if (Math.hypot(o.ox, o.oy) * (Number(pr.scale) || 1) > 1000) return err("ยืนห่างพร็อพเกิน 10 ม. ไปยืนตรงที่นั่งก่อน"); }
+    const a = p.propId ? autoOf(propById(p.propId).model) : null;
+    const s = newSeat({ ...o, group: p.group || (a ? a.group : "bench"), by: sessionOf(actor).name });
+    save("seats"); log("props", actor, null, { seatAdd: s.id, prop: s.propId || "-" });
+    return `เพิ่มจุดนั่งแล้ว · กด 🧪 ลองนั่ง เพื่อดู`;
+  },
+  seatAuto(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    if (p.all) {
+      let n = 0, k = 0; for (const pr of propsData.list) { const c = autoSeats(pr, false); if (c) { n += c; k++; } }
+      log("props", actor, null, { seatAutoAll: n });
+      return n ? `ใส่จุดนั่งอัตโนมัติ ${n} จุด ให้พร็อพ ${k} ชิ้น` : "ไม่มีเก้าอี้/ม้านั่งที่ยังไม่มีจุดนั่ง";
+    }
+    const pr = propById(p.propId); if (!pr) return err("ไม่พบพร็อพ");
+    if (!autoOf(pr.model)) return err("ชิ้นนี้ไม่มีจุดนั่งอัตโนมัติ · ใช้ ＋ ตรงที่ฉันยืน");
+    const n = autoSeats(pr, true);
+    return `ใส่จุดนั่งอัตโนมัติ ${n} จุด`;
+  },
+  // ปรับทีละนิด: dx = หน้า/หลัง · dy = ซ้าย/ขวา (ตามทิศที่นั่ง) · dz = ขึ้น/ลง · dyaw = หมุน
+  seatNudge(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    const dx = num(p.dx, -200, 200, 0), dy = num(p.dy, -200, 200, 0), dz = num(p.dz, -200, 200, 0), dyaw = num(p.dyaw, -180, 180, 0);
+    const w = seatWorld(s); if (!w) return err("ไม่พบพร็อพ");
+    const r = (w.yaw * Math.PI) / 180;
+    const wx = dx * Math.cos(r) - dy * Math.sin(r), wy = dx * Math.sin(r) + dy * Math.cos(r);
+    if (s.propId) {
+      const pr = propById(s.propId), pr2 = ((Number(pr.yaw) || 0) * Math.PI) / 180, sc = Number(pr.scale) || 1;
+      s.ox = round(s.ox + (wx * Math.cos(pr2) + wy * Math.sin(pr2)) / sc, 1); s.oy = round(s.oy + (-wx * Math.sin(pr2) + wy * Math.cos(pr2)) / sc, 1);
+      s.oz = round(num(s.oz + dz / sc, -500, 500, 0), 1); s.oyaw = wrapDeg(s.oyaw + dyaw);
+    } else { s.x = round(s.x + wx, 1); s.y = round(s.y + wy, 1); s.z = round(s.z + dz, 1); s.yaw = wrapDeg(s.yaw + dyaw); }
+    s.auto = false; save("seats");
+    return null;
+  },
+  // ย้ายจุดมาตรงที่ฉันยืน
+  seatHere(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    const o = seatFromMe(actor, s.propId); if (!o) return err("อ่านตำแหน่งไม่ได้");
+    Object.assign(s, o, { auto: false }); save("seats");
+    return "ย้ายจุดนั่งมาตรงที่ยืนแล้ว";
+  },
+  seatSet(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    if (p.pose && POSE.has(p.pose)) { s.pose = p.pose; s.group = POSE.get(p.pose).group; }
+    else if (SEAT_GROUPS.some(([g]) => g === p.group)) { s.group = p.group; if (!POSE.has(s.pose) || POSE.get(s.pose).group !== s.group) s.pose = firstPose(s.group); }
+    for (const [pid, v] of sitting) if (v.seatId === s.id && POSE.get(v.pose).group !== s.group) { v.pose = s.pose; const pl = onlineById(pid); if (pl) send(pl, "pkprops:sitok", { ...seatPayload(s), pose: s.pose, again: true }); }
+    save("seats");
+    return `ท่า: ${POSE.get(s.pose).th}`;
+  },
+  seatDel(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    seatsData.list = seatsData.list.filter((x) => x !== s); save("seats");
+    log("props", actor, null, { seatDel: s.id });
+    return "ลบจุดนั่งแล้ว";
+  },
+  // 🧪 ลองนั่ง (แอดมิน: นั่งได้จากไกล 30 ม.)
+  seatTry(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    const r = sitDown(actor, s, { far: true, pose: p.pose }); return r ? err(r) : null;
+  },
+  seatStand(actor) { standUp(actor, "server"); return null; },
+  seatGoto(actor, p) {
+    if (!can(actor, "propsSeats")) return err("คุณไม่มีสิทธิ์");
+    const s = seatById(p.id); const w = s && seatWorld(s); if (!w) return err("ไม่พบจุดนั่ง");
+    const r = (w.yaw * Math.PI) / 180;
+    try { actor.teleport(w.x + Math.cos(r) * 120, w.y + Math.sin(r) * 120, w.z + num(settings.groundOffsetCm, 0, 300, 95), { snapToGround: true }); } catch (e2) { return err(`วาร์ปไม่ได้: ${e2.message}`); }
+    return null;
+  },
+};
+Object.assign(extActions, seatActions);
+
+// ---------------------------------------------------------------------
+// v1.5.0 🎩 จุดพิธี: กด F ตรงจุด → ตัวละครเดินไปนั่งเก้าอี้ที่กำหนด → หมวกหล่นลงบนหัว
+//   นั่งครบเวลา (ค่าเริ่ม 10 วิ) = ลุกเอง · ลุก = หมวกยกขึ้นแล้วหาย
+// - ไฟล์: data\Portkey_Props\rites.json
+// - เดิน: player.moveTo (ท่าเดินของเกม · ล็อกปุ่ม) · ติด/ช้าเกิน = วาร์ปไปหน้าเก้าอี้
+// - หมวก: player.setCosmetic (ติดกระดูกหัว ไม่ยุ่งกับกระเป๋า/ชุด) · โมเดลพร็อพ หรือ GearID ของเกม
+// ---------------------------------------------------------------------
+const ritesData = store("rites", { list: [] });
+if (!Array.isArray(ritesData.list)) ritesData.list = [];
+const riteById = (id) => ritesData.list.find((r) => r.id === id) || null;
+const HAT_SLOT = "pkprops_hat";
+const MOVE_OWNER = "Portkey_Props";
+const HAT_PRESETS = [
+  ["/Game/Environment/WorldEvents/OneManBand/Meshes/SM_WE_BuskerTopHat_01.SM_WE_BuskerTopHat_01", "🎩 หมวกทรงสูง (นักดนตรีเปิดหมวก)"],
+];
+const gearLists = new Map(); // player.id -> { list, slot } (📥 ดึงรายชื่อหมวกจากตัวแอดมิน)
+const riting = new Map(); // player.id -> { riteId, seatId, phase: "walk" | "sit", timers: [], hat: bool, from }
+const riteReserved = (seatId, except) => { for (const [pid, v] of riting) if (v.seatId === seatId && pid !== except) return pid; return null; };
+function cleanHat(h) {
+  h = h || {};
+  const kind = h.kind === "gear" ? "gear" : h.kind === "none" ? "none" : h.kind === "sorting" ? "sorting" : "mesh";
+  return {
+    kind,
+    path: isGamePath(h.path) ? h.path : HAT_PRESETS[0][0],
+    gear: String(h.gear || "").replace(/["'\u0000-\u001f]/g, "").slice(0, 96),
+    ox: round(num(h.ox, -100, 100, 0), 1), oy: round(num(h.oy, -100, 100, 0), 1), oz: round(num(h.oz, -100, 100, 0), 1),
+    // v1.6.2 หมุน / ขนาด (ตามแกนกระดูกหัว) · ใส่ด้วย equipProp
+    pitch: wrapDeg(num(h.pitch, -360, 360, 0)), yaw: wrapDeg(num(h.yaw, -360, 360, 0)), roll: wrapDeg(num(h.roll, -360, 360, 0)),
+    scale: round(num(h.scale, 0.2, 3, 1), 2),
+  };
+}
+// ---------------- v1.6.0 🎩 หมวกคัดสรร + บ้าน ----------------
+const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
+// v1.6.1 log ทุกขั้นของจุดพิธี (ปิดได้ที่ ⚙️ ตั้งค่า › log จุดพิธี)
+const rdbg = (...a) => { if (settings.riteDebug !== false) { try { console.log(`[${RES}] 🎩`, ...a); } catch { /* ไม่เป็นไร */ } } };
+const pname = (pl) => `${(pl && pl.nickname) || "?"}#${pl && pl.id}`;
+const HOUSE_TH = { Gryffindor: ["🦁", "กริฟฟินดอร์"], Hufflepuff: ["🦡", "ฮัฟเฟิลพัฟ"], Ravenclaw: ["🦅", "เรเวนคลอ"], Slytherin: ["🐍", "สลิธีริน"] };
+const DEFAULT_LINES = ["อืมม… ยากแฮะ ยากจริง ๆ", "หัวไม่เลวเลย… มีความกล้าอยู่ไม่น้อย", "ใจก็ดี มีพรสวรรค์ด้วย… อยากพิสูจน์ตัวเองสินะ", "งั้นก็ต้องเป็น…"];
+const DEFAULT_HOUSE_LINES = { Gryffindor: "🦁 กริฟฟินดอร์!", Hufflepuff: "🦡 ฮัฟเฟิลพัฟ!", Ravenclaw: "🦅 เรเวนคลอ!", Slytherin: "🐍 สลิธีริน!" };
+const housesData = store("houses", { byAcc: {} });
+if (!housesData.byAcc || typeof housesData.byAcc !== "object") housesData.byAcc = {};
+const accOf = (pl) => String((pl && (pl.accountId || pl.nickname)) || "");
+const houseOf = (pl) => { const h = housesData.byAcc[accOf(pl)]; return h && HOUSES.includes(h.house) ? h.house : ""; };
+function applyHouse(pl) {
+  const h = houseOf(pl); if (!h) return;
+  try { if (pl.house !== h) pl.house = h; } catch (e) { console.warn(`[${RES}] house: ${e.message}`); }
+}
+function setHouse(pl, house, by) {
+  if (!HOUSES.includes(house)) return false;
+  housesData.byAcc[accOf(pl)] = { house, name: String(pl.nickname || ""), at: Date.now(), by: String(by || "หมวกคัดสรร") };
+  save("houses"); applyHouse(pl);
+  return true;
+}
+const cleanLines = (a) => (Array.isArray(a) ? a.map((x) => String(x || "").trim().slice(0, 80)).filter(Boolean).slice(0, 8) : null);
+const linesOf = (r) => (Array.isArray(r.lines) && r.lines.length ? r.lines : DEFAULT_LINES);
+const houseLineOf = (r, h) => ((r.houseLines && r.houseLines[h]) || DEFAULT_HOUSE_LINES[h]);
+function riteNew(o) {
+  const r = {
+    id: "r" + newId(), name: String(o.name || "🎩 นั่งเก้าอี้").slice(0, 30),
+    x: round(o.x, 1), y: round(o.y, 1), z: round(o.z, 1), areaId: String(o.areaId || "Overland"),
+    seatId: o.seatId || "", sitSec: Math.round(num(o.sitSec, 3, 120, 10)), hat: cleanHat(o.hat), by: String(o.by || ""), at: Date.now(),
+  };
+  ritesData.list.push(r);
+  return r;
+}
+// ---------------- ส่งจุดให้ผู้เล่น (ป้ายไทยลอย + กด F) ----------------
+// v1.6.4 ระยะมองเห็นป้าย (ระบบอื่นอ่านผ่าน api.labelRanges())
+function labelLook() {
+  const d = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50 }, L = settings.labels && typeof settings.labels === "object" ? settings.labels : {};
+  return { ...d, ...L };
+}
+function ritesClientData() {
+  const L = labelLook();
+  return {
+    look: { riteM: L.rite, sayM: L.say, fade: L.fade },
+    list: ritesData.list.filter((r) => seatById(r.seatId)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
+    range: num(settings.riteRangeCm, 80, 600, 200),
+  };
+}
+let ritesTimer = null;
+function pushRites() { ritesTimer = null; const d = ritesClientData(); for (const pl of PlayerManager.getAll()) send(pl, "pkprops:rites", d); }
+function schedulePushRites() { if (!ritesTimer) ritesTimer = setTimeout(pushRites, 300); }
+saveHooks.rites = () => { schedulePushRites(); schedulePushSeats(); };
+// ---------------- หมวก ----------------
+const hatKey = (pl) => `${RES}-hat-${pl.id}`;
+function headSpot(s) { const w = seatWorld(s); return w ? { x: w.x, y: w.y, z: w.z + 128, yaw: w.yaw, areaId: w.areaId } : null; }
+// v1.6.2 หมวกโมเดล (พร็อพ / หมวกคัดสรร) ใส่ด้วย player.equipProp ที่กระดูกหัว (หมุน/ย่อขยายได้) · หมวกชุดเกม (GearID) ใช้ setCosmetic
+const SORT_HAT_PATH = "/Game/RiggedObjects/Props/SortingHat/SK_SortingHat.SK_SortingHat";
+const PROP_KEY = "pkprops_hat";
+const hatPath = (hat) => (hat.kind === "sorting" ? SORT_HAT_PATH : hat.path);
+function unequipHat(player) {
+  for (const m of ["unequipProp", "removeProp", "clearProp"]) { try { if (typeof player[m] === "function") { player[m](PROP_KEY); break; } } catch { /* ลองอันถัดไป */ } }
+  try { if (typeof player.setCosmetic === "function") player.setCosmetic(HAT_SLOT, null); } catch { /* ไม่เป็นไร */ }
+}
+function setHat(player, hat) {
+  try {
+    if (!hat || hat.kind === "none") { unequipHat(player); return true; }
+    if (hat.kind === "gear") {
+      if (!hat.gear || typeof player.setCosmetic !== "function") return false;
+      player.setCosmetic(HAT_SLOT, { gear: hat.gear }); return true;
+    }
+    const path = hatPath(hat);
+    if (typeof player.equipProp === "function") {
+      try { if (typeof player.setCosmetic === "function") player.setCosmetic(HAT_SLOT, null); } catch { /* ไม่เป็นไร */ }
+      player.equipProp(path, { key: PROP_KEY, socket: "head", offset: { x: hat.ox || 0, y: hat.oy || 0, z: hat.oz || 0, pitch: hat.pitch || 0, yaw: hat.yaw || 0, roll: hat.roll || 0, scale: hat.scale || 1 } });
+      rdbg("equipProp", pname(player), shortName(path), JSON.stringify({ x: hat.ox, y: hat.oy, z: hat.oz, p: hat.pitch, yw: hat.yaw, r: hat.roll, s: hat.scale }));
+      return true;
+    }
+    if (typeof player.setCosmetic !== "function") { console.warn(`[${RES}] equipProp/setCosmetic not found: hat skipped`); return false; }
+    player.setCosmetic(HAT_SLOT, { meshes: [{ path, socket: "head", offset: { x: hat.ox, y: hat.oy, z: hat.oz } }] });
+    return true;
+  } catch (e) { console.warn(`[${RES}] hat: ${e.message}`); rdbg("hat ERROR", e.message); return false; }
+}
+// ควันวิเศษ (Apparition) ที่หัวผู้เล่น · ทุกคนเห็น
+const POOF_FX = "/Game/VFX/Particles/Magic/Apparition/P_Apparition_In.P_Apparition_In";
+function poof(player, tag) {
+  try {
+    if (typeof Fx === "undefined" || !Fx || typeof Fx.create !== "function") return "no Fx";
+    const at = posOf(player); if (!at) return "no pos";
+    const key = `${RES}-poof-${player.id}-${tag || "x"}`;
+    try { Fx.destroy(key); } catch { /* ไม่เป็นไร */ }
+    const fx = Fx.create(key, POOF_FX, { x: at.x, y: at.y, z: at.z + 80 });
+    let a = "-"; try { if (fx && typeof fx.attachTo === "function") a = String(fx.attachTo(player, { z: 80 })); } catch (e) { a = "ERR " + e.message; }
+    setTimeout(() => { try { Fx.destroy(key); } catch { /* ไม่เป็นไร */ } }, 3000);
+    return `fx ${fx ? "ok" : "none"} attach=${a}`;
+  } catch (e) { return "fx ERROR " + e.message; }
+}
+// หมวกโมเดลพร็อพ: โผล่เหนือหัว 1.5 ม. แล้วหล่นลงมา (ทุกคนเห็น) → ติดหัวจริง
+function hatOn(player, rite, s) {
+  const v = riting.get(player.id); if (!v) return;
+  const hat = rite.hat, h = headSpot(s);
+  if (hat.kind === "sorting") return sortingOn(player, rite, s, v);
+  const wear = () => { const cur = riting.get(player.id); if (cur !== v) return; v.hat = setHat(player, hat); };
+  if (hat.kind !== "mesh" || !h) return wear();
+  const key = hatKey(player);
+  const obj = spawnObject(key, hat.path, { x: h.x, y: h.y, z: h.z + 150, pitch: 0, yaw: h.yaw, roll: 0, scale: 1 }, h.areaId, false);
+  if (!obj) return wear();
+  v.timers.push(setTimeout(() => { try { obj.position = vec(h.x, h.y, h.z + hat.oz); } catch { /* ไม่เป็นไร */ } }, 60));
+  v.timers.push(setTimeout(() => { dropObject(key); wear(); }, 700));
+}
+// ถอดหมวก: ยกขึ้นแล้วหาย
+function hatOff(player, rite, seatId) {
+  if (rite && rite.hat.kind === "sorting") return sortingOff(player);
+  setHat(player, null);
+  if (rite && rite.hat.kind === "gear") poof(player, "off");
+  const s = seatById(seatId), h = s && headSpot(s);
+  if (!rite || rite.hat.kind !== "mesh" || !h) return;
+  const key = hatKey(player) + "-up";
+  const obj = spawnObject(key, rite.hat.path, { x: h.x, y: h.y, z: h.z + rite.hat.oz, pitch: 0, yaw: h.yaw, roll: 0, scale: 1 }, h.areaId, false);
+  if (!obj) return;
+  setTimeout(() => { try { obj.position = vec(h.x, h.y, h.z + 170); } catch { /* ไม่เป็นไร */ } }, 60);
+  setTimeout(() => dropObject(key), 650);
+}
+function riteEnd(player, why) {
+  const v = riting.get(player.id); if (!v) return;
+  riting.delete(player.id);
+  for (const t of v.timers) clearTimeout(t);
+  dropObject(hatKey(player));
+  if (v.phase === "walk") { try { player.stopMoving(MOVE_OWNER); } catch { /* ไม่เป็นไร */ } }
+  if (v.phase !== "sit") sortingOff(player, true);
+  if (v.phase === "sit" || v.hat) hatOff(player, riteById(v.riteId), v.seatId);
+  if (why === "fail") send(player, "pkprops:riteend", {});
+  schedulePushRites();
+}
+// ---------------- เดิน → นั่ง ----------------
+function frontOf(s) {
+  const w = seatWorld(s); if (!w) return null;
+  const r = (w.yaw * Math.PI) / 180, g = num(settings.groundOffsetCm, 0, 300, 95);
+  return { x: w.x + Math.cos(r) * 70, y: w.y + Math.sin(r) * 70, z: w.z + g, areaId: w.areaId };
+}
+function riteArrive(player, how) {
+  const v = riting.get(player.id); if (!v || v.phase !== "walk") return;
+  rdbg("arrive", pname(player), how);
+  const rite = riteById(v.riteId), s = seatById(v.seatId);
+  if (!rite || !s) return riteEnd(player, "fail");
+  for (const t of v.timers) clearTimeout(t); v.timers = [];
+  try { player.stopMoving(MOVE_OWNER); } catch { /* ไม่เป็นไร */ }
+  if (how === "died" || how === "travel") return riteEnd(player, "fail");
+  const f = frontOf(s), at = posOf(player);
+  // ไม่ถึงหน้าเก้าอี้ (ติดของ / ช้าเกิน) = วาร์ปไปให้
+  if (f && (!at || Math.hypot(at.x - f.x, at.y - f.y) > 150 || Math.abs(at.z - f.z) > 200)) { try { player.teleport(f.x, f.y, f.z, { snapToGround: true }); } catch { /* ไม่เป็นไร */ } }
+  v.phase = "sit";
+  const e = sitDown(player, s, { far: true, rite: true });
+  if (e) { send(player, "pkprops:sitno", { msg: e }); return riteEnd(player, "fail"); }
+  v.timers.push(setTimeout(() => hatOn(player, rite, s), 450));
+  v.timers.push(setTimeout(() => { if (riting.get(player.id) === v) standUp(player, "server"); }, (rite.sitSec || 10) * 1000 + 450));
+  // กันค้าง: เกินเวลา 10 วิแล้วยังนั่งอยู่ → สั่งลุกอีกรอบ (นอก v.timers เพราะ riteEnd ล้าง timers)
+  setTimeout(() => { const cur = sitting.get(player.id); if (cur && cur.seatId === s.id && cur.lock) { rdbg("force stand", pname(player)); sitting.delete(player.id); send(player, "pkprops:sitend", { reason: "server" }); schedulePushSeats(); } }, (rite.sitSec || 10) * 1000 + 10450);
+  log("props", player, null, { rite: rite.id });
+}
+function riteStart(player, rite, opts = {}) {
+  const s = seatById(rite.seatId); if (!s) return "จุดนี้ยังไม่ได้เลือกเก้าอี้";
+  // หมวกคัดสรร: มีบ้านแล้ว = ประกาศบ้านเดิม · ยังไม่มี = ต้องเลือกก่อน (หรือให้หมวกสุ่ม)
+  let house = "";
+  if (rite.hat.kind === "sorting") {
+    house = houseOf(player);
+    if (!house) {
+      if (opts.house === "random") house = HOUSES[Math.floor(Math.random() * HOUSES.length)];
+      else if (HOUSES.includes(opts.house)) house = opts.house;
+      else return "choose";
+    }
+  }
+  if (riting.has(player.id)) return "กำลังทำอยู่";
+  if (sitting.has(player.id)) return "ลุกจากที่นั่งก่อน";
+  if (edits.has(player.id) || scenes.has(player.id)) return "ออกจากโหมดจัดวางก่อน";
+  const at = posOf(player); if (!at) return "อ่านตำแหน่งไม่ได้";
+  if (!opts.far) {
+    if (at.areaId && rite.areaId && at.areaId !== rite.areaId) return "อยู่คนละแผนที่";
+    if (Math.hypot(at.x - rite.x, at.y - rite.y) > num(settings.riteRangeCm, 80, 600, 200) + 150 || Math.abs(at.z - rite.z) > 300) return "อยู่ไกลจุดเกินไป";
+  }
+  const taker = seatTaker(s.id);
+  if ((taker != null && onlineById(taker)) || riteReserved(s.id, player.id)) return "มีคนนั่งอยู่ รอสักครู่";
+  const f = frontOf(s); if (!f) return "ไม่พบเก้าอี้";
+  if (at.areaId && f.areaId && at.areaId !== f.areaId) return "เก้าอี้อยู่คนละแผนที่";
+  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !!houseOf(player) };
+  riting.set(player.id, v);
+  schedulePushRites();
+  const dist = Math.hypot(at.x - f.x, at.y - f.y);
+  const ttl = Math.round(Math.min(60000, (dist / 140) * 1000 + 6000));
+  let walking = false;
+  if (dist > 80 && typeof player.moveTo === "function") {
+    try { player.moveTo(f.x, f.y, f.z, { owner: MOVE_OWNER, gait: "walk", acceptRadius: 60, lockInput: true, ttlMs: ttl }); walking = true; } catch (e) { console.warn(`[${RES}] moveTo: ${e.message}`); }
+  }
+  if (!walking) { send(player, "pkprops:ritego", { name: rite.name, id: rite.id, here: true }); riteArrive(player, "direct"); return null; }
+  v.timers.push(setTimeout(() => riteArrive(player, "timeout"), ttl + 1500));
+  send(player, "pkprops:ritego", { name: rite.name, id: rite.id });
+  return null;
+}
+// เกมบอกว่าเดินจบ (arrived / blocked / interrupted / died / travel …)
+Events.on("playerMoveEnded", (player, a, b) => {
+  try {
+    if (!player || !riting.has(player.id)) return;
+    const info = a && typeof a === "object" ? a : b && typeof b === "object" ? b : {};
+    const owner = info.owner != null ? String(info.owner) : "";
+    if (owner && owner !== MOVE_OWNER) return;
+    const reason = String(typeof a === "string" ? a : info.reason || info.result || "arrived");
+    riteArrive(player, reason);
+  } catch (e) { console.warn(`[${RES}] playerMoveEnded: ${e.message}`); }
+});
+Events.onClient("pkprops:rite", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const rite = riteById(String(d.id || "")); if (!rite) { rdbg("F from", pname(player), "unknown rite", d.id); return send(player, "pkprops:sitno", { msg: "ไม่พบจุดนี้" }); }
+  const tryMode = !!d.try && can(player, "propsRites");
+  const e = riteStart(player, rite, { house: String(d.house || ""), far: tryMode });
+  rdbg("F from", pname(player), "rite", rite.id, "hat", rite.hat.kind, "house", d.house || "-", "=>", e || "start");
+  if (e === "choose") return send(player, "pkprops:ritechoose", { id: rite.id, name: rite.name, try: tryMode });
+  if (e) send(player, "pkprops:sitno", { msg: e });
+});
+Events.onClient("pkprops:ritesHello", (player) => { const d = ritesClientData(); send(player, "pkprops:rites", d); applyHouse(player); rdbg("hello", pname(player), "rites sent:", d.list.length, "of", ritesData.list.length, d.list.length < ritesData.list.length ? "(บางจุดยังไม่ได้เลือกเก้าอี้)" : ""); });
+Events.on("playerDisconnect", (player) => { const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } if (typeof sortingOff === "function") sortingOff(player, true); });
+// ---------------- หน้าแอดมิน 🎩 จุดพิธี ----------------
+function ritesState(player) {
+  const at = posOf(player);
+  const dist = (o) => (at && o && (!o.areaId || !at.areaId || o.areaId === at.areaId) ? Math.round(Math.hypot(o.x - at.x, o.y - at.y) / 10) / 10 : null);
+  const list = ritesData.list.map((r) => {
+    const s = seatById(r.seatId), w = s && seatWorld(s), p = s && s.propId ? propById(s.propId) : null;
+    const who = [...riting].find(([, v]) => v.riteId === r.id);
+    const pl = who ? onlineById(who[0]) : null;
+    return { id: r.id, name: r.name, sitSec: r.sitSec, hat: r.hat, lines: linesOf(r), customLines: !!(r.lines && r.lines.length), houseLines: Object.fromEntries(HOUSES.map((h) => [h, houseLineOf(r, h)])), sound: r.sound !== false, d: dist(r), seat: s ? { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: w ? Math.round(Math.hypot(w.x - r.x, w.y - r.y) / 10) / 10 : null } : null, who: pl ? String(pl.nickname || "") : "" };
+  }).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0));
+  // เก้าอี้ใกล้ตัวแอดมิน (ไว้เลือกผูก)
+  const seats = at ? seatsData.list.map((s) => { const w = seatWorld(s); if (!w || (w.areaId && at.areaId && w.areaId !== at.areaId)) return null; const d = Math.hypot(w.x - at.x, w.y - at.y) / 100; if (d > 40) return null; const p = s.propId ? propById(s.propId) : null; return { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: Math.round(d * 10) / 10 }; }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 40) : [];
+  const online = new Set(PlayerManager.getAll().map(accOf));
+  const houses = Object.entries(housesData.byAcc).map(([acc, h]) => ({ acc, name: h.name, house: h.house, at: h.at, by: h.by || "", on: online.has(acc) })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 300);
+  const count = Object.fromEntries(HOUSES.map((h) => [h, 0])); for (const h of Object.values(housesData.byAcc)) if (count[h.house] != null) count[h.house]++;
+  return { list, seats, presets: HAT_PRESETS, houses, houseCount: count, houseTh: HOUSE_TH, defLines: DEFAULT_LINES, defHouseLines: DEFAULT_HOUSE_LINES, gear: gearLists.get(player.id) || null, mine: riting.has(player.id), cosmetic: typeof player.setCosmetic === "function", walk: typeof player.moveTo === "function" };
+}
+const riteActions = {
+  riteAdd(actor) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    if (ritesData.list.length >= 200) return err("จุดพิธีเต็มแล้ว (200)");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    // ผูกเก้าอี้ที่ใกล้ที่สุด (ภายใน 30 ม.) ให้ก่อน
+    let best = null, bd = 3000;
+    for (const s of seatsData.list) { const w = seatWorld(s); if (!w || (w.areaId && at.areaId && w.areaId !== at.areaId)) continue; const d = Math.hypot(w.x - at.x, w.y - at.y); if (d < bd) { bd = d; best = s; } }
+    const r = riteNew({ x: at.x, y: at.y, z: at.z, areaId: at.areaId, seatId: best ? best.id : "", by: sessionOf(actor).name });
+    save("rites"); log("props", actor, null, { riteAdd: r.id });
+    return best ? "เพิ่มจุดพิธีแล้ว · ผูกเก้าอี้ที่ใกล้ที่สุดให้แล้ว (เปลี่ยนได้ที่ 💺)" : "เพิ่มจุดพิธีแล้ว · ยังไม่มีเก้าอี้ใกล้ ๆ กด 💺 เลือกเก้าอี้";
+  },
+  riteSet(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    if (p.name !== undefined) { const n = String(p.name).trim().slice(0, 30); if (n) r.name = n; }
+    if (p.sitSec !== undefined) r.sitSec = Math.round(num(p.sitSec, 3, 120, 10));
+    if (p.seatId !== undefined) { if (p.seatId && !seatById(p.seatId)) return err("ไม่พบจุดนั่ง"); r.seatId = p.seatId; }
+    if (p.hat) r.hat = cleanHat({ ...r.hat, ...p.hat });
+    if (p.lines !== undefined) r.lines = p.lines === null ? null : cleanLines(p.lines);
+    if (p.houseLines !== undefined) r.houseLines = p.houseLines === null ? null : Object.fromEntries(HOUSES.map((h) => [h, String((p.houseLines || {})[h] || "").trim().slice(0, 60) || DEFAULT_HOUSE_LINES[h]]));
+    if (p.sound !== undefined) r.sound = !!p.sound;
+    save("rites");
+    return "บันทึกแล้ว";
+  },
+  riteHere(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    Object.assign(r, { x: round(at.x, 1), y: round(at.y, 1), z: round(at.z, 1), areaId: at.areaId || "Overland" }); save("rites");
+    return "ย้ายจุดมาตรงที่ยืนแล้ว";
+  },
+  riteDel(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    for (const [pid, v] of [...riting]) if (v.riteId === r.id) { const pl = onlineById(pid); if (pl) { if (v.phase === "sit") standUp(pl, "server"); else riteEnd(pl, "fail"); } else riting.delete(pid); }
+    ritesData.list = ritesData.list.filter((x) => x !== r); save("rites");
+    log("props", actor, null, { riteDel: r.id });
+    return "ลบจุดพิธีแล้ว";
+  },
+  riteGoto(actor, p) {
+    if (!can(actor, "propsRites")) return err("คุณไม่มีสิทธิ์");
+    const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    try { actor.teleport(r.x, r.y, r.z, { snapToGround: true }); } catch (e2) { return err(`วาร์ปไม่ได้: ${e2.message}`); }
+    return null;
+  },
+  // 🧪 ลอง: แอดมินเดินไปนั่งเอง (กดจากไกลได้ 30 ม.)
+  riteTry(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    const at = posOf(actor), s = seatById(r.seatId), w = s && seatWorld(s);
+    if (at && w && Math.hypot(at.x - w.x, at.y - w.y) > 3000) return err("อยู่ไกลเก้าอี้เกิน 30 ม.");
+    const x = riteStart(actor, r, { far: true, house: p.house });
+    if (x === "choose") { send(actor, "pkprops:ritechoose", { id: r.id, name: r.name, try: true }); return null; }
+    return x ? err(x) : null;
+  },
+  // 🎩 ลองใส่หมวก (ใส่ / ถอด) โดยไม่ต้องนั่ง
+  riteHatTry(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    if (p.off) { setHat(actor, null); return "ถอดหมวกแล้ว"; }
+    if (r.hat.kind === "none") return err("จุดนี้ตั้งเป็นไม่มีหมวก");
+    if (r.hat.kind === "gear" && !r.hat.gear) return err("ยังไม่ได้ใส่ GearID");
+    return setHat(actor, r.hat) ? "ใส่หมวกให้แล้ว (ดูที่ตัวเอง) · ปรับแล้วเห็นผลทันที · กด ถอด เพื่อเอาออก" : err("เซิร์ฟใส่หมวกไม่ได้ (ไม่มี equipProp / setCosmetic)");
+  },
+  // 📥 ดึงรายชื่อหมวกที่ตัวแอดมินใส่ได้ (จากเกม) · ใช้เป็น GearID
+  riteGearList(actor) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    let g = null; try { g = actor.gear; } catch { g = null; }
+    if (!g || typeof g.available !== "function") { gearLists.set(actor.id, { list: [] }); return err("เซิร์ฟนี้อ่านรายการชุดไม่ได้ · ใส่ GearID เองได้"); }
+    for (const slot of ["Head", "Hat", "Headwear", "HeadWear", "HAT", "HEAD"]) {
+      let a = null; try { a = g.available(slot); } catch { a = null; }
+      const list = (Array.isArray(a) ? a : []).map((x) => (typeof x === "string" ? x : x && (x.itemId || x.id || x.gearId || x.name))).filter(Boolean).map(String);
+      if (list.length) { gearLists.set(actor.id, { list: [...new Set(list)].slice(0, 300), slot }); return `พบหมวก ${list.length} แบบ (ช่อง ${slot})`; }
+    }
+    gearLists.set(actor.id, { list: [] });
+    return err("ไม่พบรายการหมวกจากตัวคุณ · ใส่ GearID เองได้");
+  },
+};
+Object.assign(riteActions, {
+  // 🏠 บ้านของผู้เล่น: รีเซ็ต (คัดใหม่ได้) / ย้ายบ้าน
+  houseReset(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    const h = housesData.byAcc[String(p.acc || "")]; if (!h) return err("ไม่พบ");
+    delete housesData.byAcc[String(p.acc)]; save("houses");
+    const pl = PlayerManager.getAll().find((x) => accOf(x) === String(p.acc));
+    if (pl) { try { pl.house = "Unaffiliated"; } catch { /* ไม่เป็นไร */ } }
+    log("props", actor, pl || null, { houseReset: h.name });
+    return `รีเซ็ตบ้านของ ${h.name} แล้ว · คัดใหม่ได้`;
+  },
+  houseSet(actor, p) {
+    const e = need(actor, "propsRites"); if (e) return e;
+    if (!HOUSES.includes(p.house)) return err("บ้านไม่ถูกต้อง");
+    const h = housesData.byAcc[String(p.acc || "")]; if (!h) return err("ไม่พบ");
+    h.house = p.house; h.at = Date.now(); h.by = sessionOf(actor).name; save("houses");
+    const pl = PlayerManager.getAll().find((x) => accOf(x) === String(p.acc)); if (pl) applyHouse(pl);
+    log("props", actor, pl || null, { houseSet: p.house });
+    return `ย้าย ${h.name} ไปบ้าน ${HOUSE_TH[p.house][1]} แล้ว`;
+  },
+});
+Object.assign(extActions, riteActions);
+
+// ---------------- v1.6.1 /hattest: ทดสอบหมวกคัดสรร + เสียง + เอฟเฟกต์ ----------------
+function hatTest(player) {
+  const at = posOf(player); if (!at) return ["no position"];
+  const out = [];
+  out.push(`equipProp=${typeof player.equipProp === "function" ? "yes" : "NO"} setCosmetic=${typeof player.setCosmetic === "function" ? "yes" : "NO"} Fx=${typeof Fx !== "undefined" && Fx ? "yes" : "NO"} Audio=${typeof Audio !== "undefined" && Audio ? "yes" : "NO"}`);
+  const hat = cleanHat({ kind: "sorting" });
+  out.push(`hat: ${setHat(player, hat) ? "equipped SK_SortingHat on head (10s)" : "FAILED"}`);
+  out.push(poof(player, "test"));
+  out.push(`sound: ${playHouseSound("gryffindor", at)}`);
+  setTimeout(() => { if (!sortOn.has(player.id) && !riting.has(player.id)) setHat(player, null); }, 10000);
+  rdbg("hattest", pname(player), "|", out.join(" | "));
+  return out;
+}
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "hattest") return;
+  if (!can(player, "propsRites")) return toast(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  const res = hatTest(player);
+  // แชตแสดงภาษาไทยไม่ได้ → ผลเป็นภาษาอังกฤษ
+  for (const line of res) { try { player.sendChat(`[hattest] ${line}`); } catch { /* ไม่เป็นไร */ } }
+  toast(player, "🎩 hattest: หมวกคัดสรรอยู่บนหัวคุณ 10 วิ · ผลอยู่ในแชต (ภาษาอังกฤษ)");
+});
+
+// ---------------- หมวกคัดสรร: ตัวละคร SortingHat บนหัว + คำพูดไทย + ประกาศบ้าน ----------------
+// v1.6.2 หมวกคัดสรร = โมเดล SK_SortingHat ติดหัว (equipProp) · ตัวละคร SortingHat ลอยไม่ได้ (ยืนบนพื้นเสมอ)
+const sortOn = new Map(); // player.id -> spot (ไว้ซ่อนป้ายคำพูด)
+function sortingOff(pl, now) {
+  const spot = sortOn.get(pl.id);
+  sortOn.delete(pl.id);
+  setHat(pl, null);
+  if (spot) { hatSay(pl, spot, null); if (!now) poof(pl, "off"); }
+}
+// ป้ายคำพูดไทยเหนือหัว (ผู้เล่นในระยะ 40 ม. เห็น) · text null = ซ่อน
+function hatSay(pl, spot, text, house) {
+  const p = { x: spot.x, y: spot.y, z: spot.z + 70 };
+  const d = text ? { id: String(pl.id), x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), text, house: house || "" } : { id: String(pl.id), off: true };
+  for (const o of PlayerManager.getAll()) {
+    const at = posOf(o);
+    if (text && (!at || (spot.areaId && at.areaId && at.areaId !== spot.areaId) || Math.hypot(at.x - p.x, at.y - p.y) > labelLook().say * 100)) continue;
+    send(o, "pkprops:hatsay", d);
+  }
+}
+function playHouseSound(house, spot) {
+  if (typeof Audio === "undefined" || !Audio || typeof Audio.playSoundAt !== "function") return "no Audio.playSoundAt";
+  const ev = `sortinghat_selectedhouse_${String(house).toLowerCase()}`;
+  try { const id = Audio.playSoundAt(ev, spot.x, spot.y, spot.z, { range: 3000 }); return `${ev} id=${id}`; } catch (e) { return `${ev} ERROR ${e.message}`; }
+}
+function sortingOn(player, rite, s, v) {
+  const spot = headSpot(s); if (!spot) { rdbg("sortingOn: no seat spot"); return; }
+  sortOn.set(player.id, spot);
+  rdbg("sortingOn", pname(player), "house", v.house || houseOf(player) || "(สุ่ม)", poof(player, "on"));
+  v.hat = setHat(player, rite.hat);
+  const house = v.house || houseOf(player) || HOUSES[Math.floor(Math.random() * HOUSES.length)];
+  // เวลา: นั่งทั้งหมด sitSec · ประกาศบ้านก่อนลุก 3 วิ · คำพูดเฉลี่ยในช่วงก่อนหน้า (สั้นไปก็ตัดประโยคแรก ๆ ทิ้ง)
+  const T = (rite.sitSec || 10) * 1000, announceAt = Math.max(1600, T - 3000), from = 900, to = announceAt - 300;
+  let lines = linesOf(rite).slice();
+  while (lines.length && (to - from) / lines.length < 1500) lines.shift();
+  const gap = lines.length ? (to - from) / lines.length : 0;
+  lines.forEach((t, i) => v.timers.push(setTimeout(() => { if (riting.get(player.id) === v) hatSay(player, spot, t); }, from + i * gap)));
+  v.timers.push(setTimeout(() => {
+    if (riting.get(player.id) !== v) return;
+    hatSay(player, spot, houseLineOf(rite, house), house);
+    if (rite.sound !== false) rdbg("sound", playHouseSound(house, spot));
+    if (!v.keep) { setHouse(player, house, "หมวกคัดสรร"); log("props", player, null, { house }); }
+    let now = "?"; try { now = String(player.house); } catch { /* ไม่เป็นไร */ }
+    rdbg("announce", pname(player), house, v.keep ? "(มีบ้านอยู่แล้ว)" : "(บันทึกใหม่)", "player.house =", now);
+    send(player, "pkprops:ritemsg", { msg: v.keep ? `🎩 คุณอยู่บ้าน${HOUSE_TH[house][1]}` : `🎩 หมวกคัดสรร: คุณได้อยู่บ้าน${HOUSE_TH[house][1]}! ${HOUSE_TH[house][0]}` });
+  }, announceAt));
+}
+
+// ---------------------------------------------------------------------
+// API ให้ resource อื่นใช้ (เช่น ระบบฟาร์มในอนาคต): Exports.get("Portkey_Props", "api")
+// ---------------------------------------------------------------------
+const api = {
+  version: VERSION,
+  /** รายการพร็อพทั้งหมด (สำเนา) */
+  list() { return propsData.list.map((p) => ({ ...p })); },
+  get(id) { const p = propById(id); return p ? { ...p } : null; },
+  /** เสกพร็อพถาวร: { model, x, y, z, pitch?, yaw?, roll?, scale?, areaId?, name?, tag? } คืน id หรือ null */
+  spawn(o) {
+    if (!o || !isGamePath(o.model)) return null;
+    const p = { id: newId(), name: String(o.name || shortName(o.model)).slice(0, 40), model: o.model, ...cleanPose(o), areaId: o.areaId || "Overland", tag: o.tag ? String(o.tag).slice(0, 40) : "", by: String(o.by || "api"), byAcc: "", at: Date.now() };
+    propsData.list.push(p); save("props"); showProp(p);
+    if (o.seats !== false && settings.autoSeats !== false) autoSeats(p, false);
+    return p.id;
+  },
+  /** ย้าย/หมุนพร็อพ: pose = { x?, y?, z?, pitch?, yaw?, roll?, scale? } */
+  move(id, pose) { const p = propById(id); if (!p) return false; Object.assign(p, cleanPose(pose || {}, p)); save("props"); showProp(p); return true; },
+  remove(id) { const p = propById(id); if (!p) return false; hideProp(p); propsData.list = propsData.list.filter((x) => x !== p); save("props"); return true; },
+  /** พร็อพที่มี tag นี้ (resource อื่นใช้แยกของตัวเอง) */
+  byTag(tag) { return propsData.list.filter((p) => p.tag === tag).map((p) => ({ ...p })); },
+  /** v1.6.0 บ้านที่หมวกคัดสรรให้ ("Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin" | "") */
+  houseOf(player) { return houseOf(player); },
+  /** ตั้งบ้านให้ผู้เล่น (บันทึก + ตั้งในเกม) */
+  setHouse(player, house) { return setHouse(player, house, "api"); },
+  /** v1.6.4 ระยะมองเห็นป้าย (ม.): { rite, say, npc (null = ค่าของระบบนั้นเอง), pet, shop, fade (%) } */
+  labelRanges() { return labelLook(); },
+};
+Exports.register("api", api);
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+let started = false, stopped = false;
+function startUp() {
+  if (started || stopped) return;
+  started = true;
+  if (!registerWithHost()) { let n = 0; const t = setInterval(() => { if (registerWithHost() || ++n > 30) clearInterval(t); }, 2000); }
+  propsData.list.forEach(showProp);
+  applyLevelEdits();
+  console.log(`[${RES}] v${VERSION} ready: ${propsData.list.length} props (data: ${DATA_DIR})`);
+}
+Events.on("resourceStart", (name) => {
+  if (name === RES) { stopped = false; startUp(); }
+  if (started && name === HOST) { hostApi = null; setTimeout(registerWithHost, 500); }
+});
+setTimeout(startUp, 2000);
+Events.on("resourceStop", (name) => {
+  if (name !== RES) return;
+  for (const [pid] of [...scenes]) { const pl = onlineById(pid); if (pl) { sceneStop(pl, true); send(pl, "pkprops:scene", { on: false }); release(pl, false); } else scenes.delete(pid); }
+  for (const [pid, ed] of [...edits]) { const pl = onlineById(pid); if (pl) { endEdit(pl, "gone"); release(pl, false); } else { if (ed.kind === "new") dropObject(ed.key); edits.delete(pid); } }
+  for (const [pid] of [...riting]) { const pl = onlineById(pid); if (pl) riteEnd(pl, "fail"); else riting.delete(pid); }
+  flushAll();
+  try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  started = false; stopped = true;
+});

@@ -1,0 +1,1174 @@
+// =====================================================================
+// SIXSKI_Admin (ฝั่งเซิร์ฟเวอร์)  v1.9.1  สำหรับ ArcaneMP (Hogwarts Legacy)
+// เมนูแอดมินลัด กด Home เปิด/ปิด
+// - ยศ: ระบบยศของตัวเอง (Head_Admin + ยศที่ Head สร้าง) · ไฟล์ data\sixski-admin\ranks.json
+// - ข้อมูล: data\sixski-admin\config.json, ranks.json, bans.json
+// =====================================================================
+
+const fs = require("fs");
+const path = require("path");
+
+const RES = "sixski-admin";
+const VERSION = "1.9.4";
+
+// ---------------------------------------------------------------------
+// ที่เก็บไฟล์
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const RES_DIR = findResDir();
+const DATA_DIR = path.join(path.resolve(RES_DIR, "..", ".."), "data", RES);
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return fallback; } }
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+const CONFIG_FILE = path.join(DATA_DIR, "config.json");
+const BANS_FILE = path.join(DATA_DIR, "bans.json");
+const DEFAULT_CONFIG = {
+  // (เลิกใช้ตั้งแต่ v1.3.0) รายชื่อเดิม ถูกย้ายไปเป็นยศ Admin ใน ranks.json ตอนเปิดครั้งแรก
+  admins: [],
+  // ปุ่มเปิดเมนู: home, pageup, pagedown, insert, delete, end, f1-f12, a-z ...
+  key: "home",
+};
+if (!fs.existsSync(CONFIG_FILE)) writeJson(CONFIG_FILE, DEFAULT_CONFIG);
+const config = { ...DEFAULT_CONFIG, ...readJson(CONFIG_FILE, DEFAULT_CONFIG) };
+if (!Array.isArray(config.admins)) config.admins = [];
+config.key = String(config.key || "home").toLowerCase();
+const bans = readJson(BANS_FILE, {}); // { accountId: { name, reason, by, at } }
+// v1.9.2 ตำแหน่งหน้าต่างเมนูที่ลากไว้ (% ของจอ) ต่อบัญชี
+const UIPOS_FILE = path.join(DATA_DIR, "uipos.json");
+const uiPos = readJson(UIPOS_FILE, {});
+let uiPosTimer = null;
+const saveUiPos = () => { if (uiPosTimer) return; uiPosTimer = setTimeout(() => { uiPosTimer = null; try { writeJson(UIPOS_FILE, uiPos); } catch (e) { console.warn(`[${RES}] uipos: ${e.message}`); } }, 1500); };
+const saveBans = () => { try { writeJson(BANS_FILE, bans); } catch (e) { console.error(`[${RES}] save bans failed: ${e.message}`); } };
+const saveConfig = () => { try { writeJson(CONFIG_FILE, config); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); } };
+
+// ---------------------------------------------------------------------
+// ยศและสิทธิ์ (v1.3.0) — ระบบยศของ sixski-admin เอง
+// - Head_Admin: ยศสูงสุด ใช้ได้ทุกอย่าง ตั้งจาก console เท่านั้น (sixski-head <ID>)
+// - ยศอื่น: Head สร้าง/เรียง/ติ๊กสิทธิ์ได้ในเมนู 👑 จัดการยศ
+// - สิทธิ์ = "<resource>.<ฟังก์ชัน>" · resource อื่นเพิ่มสิทธิ์ของตัวเองได้ด้วย api.registerPerms
+// - ไฟล์: data\sixski-admin\ranks.json
+// ---------------------------------------------------------------------
+const RANKS_FILE = path.join(DATA_DIR, "ranks.json");
+const HEAD = { id: "head", name: "Head_Admin", color: "#b8860b" };
+const COLORS = ["#b8860b", "#7a2e1c", "#a0522d", "#2f5d3a", "#2c4a6e", "#5b3a75", "#8a6d1f", "#3d3d3d"];
+
+// ทะเบียนฟังก์ชัน: key -> { key, resource, id, label, group }
+// group = ชื่อหัวข้อย่อยในไฟล์เดียวกัน (ไม่ใส่ = ใช้ชื่อไฟล์)
+const registry = new Map();
+const FRIENDLY = { [RES]: "เมนูแอดมิน" };
+function registerPerms(resource, list, group) {
+  resource = String(resource || "").trim();
+  if (!resource) return 0;
+  let n = 0;
+  for (const item of list || []) {
+    const id = String(Array.isArray(item) ? item[0] : item && item.id || "").trim();
+    const label = String(Array.isArray(item) ? item[1] : item && item.label || id).trim();
+    const grp = String((Array.isArray(item) ? item[2] : item && item.group) || group || "").trim();
+    if (!id) continue;
+    const key = `${resource}.${id}`;
+    if (!registry.has(key)) n++;
+    registry.set(key, { key, resource, id, label: label || id, group: grp });
+  }
+  return n;
+}
+// ฟังก์ชันของเมนูนี้
+const SETTINGS_GROUP = "ตั้งค่าเซิร์ฟ";
+const OWN = [
+  ["heal", "ฮีล (ชุบ + เลือดเต็ม)"], ["needs", "ฟื้นฟู (อาหาร + น้ำ)"], ["revive", "ชุบ"],
+  ["godmode", "อมตะ"], ["invisible", "ล่องหน"], ["fly", "บิน"],
+  ["warp", "วาร์ป"], ["goto", "ไปหาผู้เล่น"], ["bring", "ดึงผู้เล่นมาหา"],
+  ["kick", "เตะ"], ["ban", "แบน / ปลดแบน"], ["announce", "ประกาศ"],
+  ["logs", "ดูกิจกรรมแอดมิน"],
+  ["time", "เวลา", SETTINGS_GROUP], ["weather", "สภาพอากาศ", SETTINGS_GROUP], ["season", "ฤดู", SETTINGS_GROUP], ["tags", "ป้ายบนหัว", SETTINGS_GROUP],
+  ["needsCfg", "ตั้งค่าสถานะตัวละคร (อาหาร น้ำ มานา HUD)", SETTINGS_GROUP],
+];
+registerPerms(RES, OWN);
+const own = (what) => `${RES}.${what}`;
+
+let rk = readJson(RANKS_FILE, null);
+let migrated = false, firstRun = false;
+if (!rk || typeof rk !== "object") {
+  firstRun = true;
+  // ครั้งแรก: สร้างยศ Admin (ทุกปุ่มของเมนูนี้) และย้ายแอดมินเดิมใน config.json มาเป็น Admin
+  rk = { ranks: [{ id: "admin", name: "Admin", color: "#7a2e1c", perms: OWN.map(([k]) => own(k)) }], members: {}, topics: [], topicOf: {} };
+  for (const acc of config.admins || []) rk.members[String(acc)] = { rank: "admin", name: "" };
+  migrated = true;
+}
+rk.ranks = Array.isArray(rk.ranks) ? rk.ranks.filter((r) => r && r.id && r.id !== HEAD.id) : [];
+rk.members = rk.members && typeof rk.members === "object" ? rk.members : {};
+rk.topics = Array.isArray(rk.topics) ? rk.topics : [];
+rk.topicOf = rk.topicOf && typeof rk.topicOf === "object" ? rk.topicOf : {};
+for (const r of rk.ranks) { r.perms = Array.isArray(r.perms) ? r.perms : []; r.color = r.color || COLORS[1]; }
+// อัปเกรดจาก v1.3.x: ยศที่แบนได้ ได้สิทธิ์ดูกิจกรรมแอดมินด้วย (เวลา/อากาศ/ฤดู ให้ Head ติ๊กเอง)
+if (!rk.v || rk.v < 14) {
+  for (const r of rk.ranks) if (r.perms.includes(`${RES}.ban`) && !r.perms.includes(`${RES}.logs`)) r.perms.push(`${RES}.logs`);
+  rk.v = 14; migrated = true;
+}
+// อัปเกรดเป็น v1.5.0: "ฟื้นฟู" เดิม -> ฮีล · มีวาร์ป -> ได้ ไปหา + ดึงมา
+if (rk.v < 15) {
+  for (const r of rk.ranks) {
+    const has = (k) => r.perms.includes(own(k));
+    if (has("restore") && !has("heal")) r.perms.push(own("heal"));
+    r.perms = r.perms.filter((k) => k !== own("restore"));
+    if (has("warp")) for (const k of ["goto", "bring"]) if (!has(k)) r.perms.push(own(k));
+  }
+  rk.v = 15; migrated = true;
+}
+const saveRanks = () => { try { writeJson(RANKS_FILE, rk); } catch (e) { console.error(`[${RES}] save ranks failed: ${e.message}`); } };
+if (migrated) saveRanks();
+
+const newId = (p) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+const accOf = (p) => { try { return String(p.accountId || ""); } catch { return ""; } };
+function rankOf(playerOrAcc) {
+  const acc = typeof playerOrAcc === "string" ? playerOrAcc : accOf(playerOrAcc);
+  const m = acc && rk.members[acc];
+  if (!m) return null;
+  if (m.rank === HEAD.id) return HEAD;
+  return rk.ranks.find((r) => r.id === m.rank) || null;
+}
+const isHead = (p) => rankOf(p) === HEAD;
+// ลำดับยศ: 0 = Head, 1.. = ตามรายการ, Infinity = ไม่มียศ
+function levelOf(playerOrAcc) {
+  const r = rankOf(playerOrAcc);
+  if (!r) return Infinity;
+  return r === HEAD ? 0 : rk.ranks.indexOf(r) + 1;
+}
+// can(player, "heal") = ฟังก์ชันของเมนูนี้ · can(player, "Portkey_Farm.plant") = ของ resource อื่น
+function can(player, what) {
+  const r = rankOf(player);
+  if (!r) return false;
+  if (r === HEAD) return true;
+  const key = String(what).includes(".") ? String(what) : own(what);
+  return r.perms.includes(key);
+}
+const canAny = (player) => !!rankOf(player); // มียศ = เปิดเมนูได้
+function outranks(player, target) {
+  const t = typeof target === "string" ? target : accOf(target);
+  if (levelOf(t) === 0) return false; // Head ถูกจัดการจากเมนูไม่ได้
+  return levelOf(player) < levelOf(t);
+}
+
+// Portkey_Admin (ถ้ามี) ใช้แค่บันทึก log
+let pkApi = null;
+function portkey() {
+  if (!pkApi) { try { pkApi = Exports.get("Portkey_Admin", "api"); } catch { pkApi = null; } }
+  return pkApi;
+}
+// กิจกรรมแอดมิน 100 รายการล่าสุด (data\sixski-admin\activity.json)
+const ACT_FILE = path.join(DATA_DIR, "activity.json");
+const activity = (() => { const a = readJson(ACT_FILE, []); return Array.isArray(a) ? a.slice(-100) : []; })();
+let actTimer = null;
+function log(type, actor, target, detail) {
+  try {
+    activity.push({ t: Date.now(), type, by: actor ? nameOf(actor) : "console", target: target ? (typeof target === "string" ? target : nameOf(target)) : null, d: detail || {} });
+    if (activity.length > 100) activity.splice(0, activity.length - 100);
+    if (!actTimer) actTimer = setTimeout(() => { actTimer = null; try { writeJson(ACT_FILE, activity); } catch { /* ไม่เป็นไร */ } }, 2000);
+  } catch { /* ไม่เป็นไร */ }
+  const api = portkey();
+  try { if (api) api.log(type, actor, target && typeof target === "object" ? { name: target.nickname, accountId: accOf(target) } : null, { by: RES, ...detail }); } catch { /* ไม่เป็นไร */ }
+}
+
+// หัวข้อ: หัวข้อที่ Head สร้างเอง (เรียงก่อน) + หัวข้อของแต่ละไฟล์ (ฟังก์ชันที่ไม่ได้ย้ายไปไว้หัวข้ออื่น)
+function topicView() {
+  const custom = rk.topics.map((t) => ({ id: t.id, name: t.name, custom: true, perms: [] }));
+  const files = new Map();
+  for (const p of registry.values()) {
+    const into = custom.find((t) => t.id === rk.topicOf[p.key]);
+    if (into) { into.perms.push(p); continue; }
+    const fid = `file:${p.resource}${p.group ? ":" + p.group : ""}`;
+    if (!files.has(fid)) files.set(fid, { id: fid, name: p.group || FRIENDLY[p.resource] || p.resource, file: p.resource, custom: false, perms: [] });
+    files.get(fid).perms.push(p);
+  }
+  const fileList = [...files.values()].sort((a, b) => (a.file === RES) !== (b.file === RES) ? (a.file === RES ? -1 : 1) : a.id.localeCompare(b.id));
+  return [...custom, ...fileList].map((t) => ({ ...t, perms: t.perms.map(({ key, label, resource }) => ({ key, label, resource: FRIENDLY[resource] || resource })) }));
+}
+
+// ---------------------------------------------------------------------
+// ตัวช่วย
+// ---------------------------------------------------------------------
+function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+const notify = (player, msg, ok = true) => send(player, "sixski:notify", { msg, ok });
+function allPlayers() { try { return PlayerManager.getAll(); } catch { return []; } }
+const nameOf = (p) => String((p && p.nickname) || "ผู้เล่น");
+// ---------------------------------------------------------------------
+// ID ผู้เล่น (v1.5.0): รันเลขตามคิวที่เข้า 1, 2, 3 … รวมแอดมิน · รีสตาร์ทเซิร์ฟ = เริ่ม 1 ใหม่ · ออกแล้วเข้าใหม่ = เลขใหม่
+// ---------------------------------------------------------------------
+let nextSid = 1;
+const sids = new Map(); // player.id -> เลข ID
+function sidOf(p) {
+  if (!p) return 0;
+  if (!sids.has(p.id)) sids.set(p.id, nextSid++);
+  return sids.get(p.id);
+}
+// คนที่ออนไลน์อยู่ตอนเปิด resource: ให้เลขตามลำดับ player.id
+for (const p of allPlayers().slice().sort((a, b) => Number(a.id) - Number(b.id))) sidOf(p);
+function playerList() {
+  return allPlayers().map((p) => { const r = rankOf(p); const lv = levelOf(p); return { id: String(sidOf(p)), nickname: nameOf(p), rank: r ? r.name : "", color: r ? r.color : "", lv: Number.isFinite(lv) ? lv : 99 }; }).sort((a, b) => Number(a.id) - Number(b.id));
+}
+function findPlayer(id) { return allPlayers().find((p) => String(sidOf(p)) === String(id)) || null; }
+const state = new Map(); // player.id -> { god, invisible, fly }
+const st = (p) => { if (!state.has(p.id)) state.set(p.id, { god: false, invisible: false, fly: false }); return state.get(p.id); };
+function pushState(p) { send(p, "sixski:state", st(p)); }
+
+function fullHeal(p) { try { p.setHealth(Number(p.maxHealth) || 1000); return true; } catch { return false; } }
+function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch { return false; } }
+function setGod(p, on) { try { p.setDamageTakenMultiplier(on ? 0 : 1); } catch { try { p.setInvulnerable(on); } catch { return false; } } st(p).god = on; return true; }
+function setInvisible(p, on) { try { p.setVisible(!on); } catch { return false; } st(p).invisible = on; return true; }
+function setFly(p, on) { st(p).fly = on; send(p, "sixski:fly", { on }); return true; }
+function posOf(p) {
+  try { const l = typeof p.location === "function" ? p.location() : null; const at = l && (l.position || l); if (at && Number.isFinite(Number(at.x))) return { x: +at.x, y: +at.y, z: +at.z }; } catch { /* ไม่มี */ }
+  try { const at = p.position; if (at && Number.isFinite(Number(at.x))) return { x: +at.x, y: +at.y, z: +at.z }; } catch { /* ไม่มี */ }
+  return null;
+}
+function moveTo(p, at) {
+  let ok = false;
+  try { p.teleport(at.x, at.y, at.z, { snapToGround: true }); ok = true; }
+  catch { try { p.position = at; ok = true; } catch { ok = false; } }
+  if (ok) send(p, "sixski:warped", at);
+  return ok;
+}
+let hdApi = null;
+function hudApi() { if (!hdApi) { try { hdApi = Exports.get("sixski-hud", "api"); } catch { hdApi = null; } } return hdApi; }
+let rnApi = null;
+function rpNeeds() {
+  if (!rnApi) { try { rnApi = Exports.get("rp-needs", "api"); } catch { rnApi = null; } }
+  if (!rnApi && globalThis.rpNeeds) rnApi = globalThis.rpNeeds;
+  return rnApi;
+}
+
+// ---------------------------------------------------------------------
+// คำสั่งจากเมนู
+// ---------------------------------------------------------------------
+function target(player, d, what, selfOk) {
+  if (!d.targetId) return selfOk ? player : null;
+  const t = findPlayer(d.targetId);
+  if (!t) { notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false); return null; }
+  if (t !== player && (what === "kick" || what === "ban" || what === "bring") && !outranks(player, t)) { notify(player, "จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้", false); return null; }
+  return t;
+}
+const ACTIONS = {
+  players(player) { send(player, "sixski:players", playerList()); },
+  // v1.5.0 ฮีล = ชุบถ้าตาย + เลือดเต็ม (ไม่ปิดอมตะ/ล่องหน/บิน)
+  heal(player, d) {
+    const t = target(player, d, "heal", true); if (!t) return;
+    doRevive(t);
+    if (!fullHeal(t)) return notify(player, "ฮีลไม่ได้", false);
+    log("heal", player, t, {});
+    if (t !== player) notify(t, "แอดมินฮีลให้คุณแล้ว");
+    notify(player, t === player ? "ฮีลตัวเองแล้ว (ชุบ + เลือดเต็ม)" : `ฮีล ${nameOf(t)} แล้ว`);
+  },
+  // v1.5.0 ฟื้นฟู = อาหาร + น้ำ เต็ม 100 (ระบบ rp-needs)
+  needs(player, d) {
+    const t = target(player, d, "needs", true); if (!t) return;
+    const rn = rpNeeds();
+    if (!rn) return notify(player, "ไม่พบระบบอาหาร/น้ำ (rp-needs v1.2.0 ขึ้นไป)", false);
+    let ok = false;
+    try { ok = typeof rn.refill === "function" ? rn.refill(t, ["food", "water"]) !== false : (rn.add(t, "food", 100), rn.add(t, "water", 100), true); } catch (e) { ok = false; }
+    if (!ok) return notify(player, "ฟื้นฟูไม่ได้ (ผู้เล่นยังไม่โหลดระบบอาหาร/น้ำ)", false);
+    log("needs", player, t, {});
+    if (t !== player) notify(t, "แอดมินเติมอาหารและน้ำให้คุณแล้ว");
+    notify(player, t === player ? "เติมอาหาร + น้ำ เต็มแล้ว" : `เติมอาหาร + น้ำ ให้ ${nameOf(t)} แล้ว`);
+  },
+  // v1.5.0 ไปหา / ดึงมา (ห่างกันประมาณ 1 เมตร วางลงพื้น)
+  goto(player, d) {
+    if (!d.targetId) return notify(player, "เลือกผู้เล่นก่อน", false);
+    const t = target(player, d, "goto", false); if (!t) return;
+    if (t === player) return notify(player, "ไปหาตัวเองไม่ได้", false);
+    const at = posOf(t); if (!at) return notify(player, "อ่านตำแหน่งผู้เล่นไม่ได้", false);
+    if (!moveTo(player, { x: at.x + 100, y: at.y, z: at.z })) return notify(player, "วาร์ปไม่ได้", false);
+    log("goto", player, t, {});
+    notify(player, `ไปหา ${nameOf(t)} แล้ว`);
+  },
+  bring(player, d) {
+    if (!d.targetId) return notify(player, "เลือกผู้เล่นก่อน", false);
+    const t = target(player, d, "bring", false); if (!t) return;
+    if (t === player) return notify(player, "ดึงตัวเองไม่ได้", false);
+    const at = posOf(player); if (!at) return notify(player, "อ่านตำแหน่งของคุณไม่ได้", false);
+    if (!moveTo(t, { x: at.x + 100, y: at.y, z: at.z })) return notify(player, "ดึงไม่ได้", false);
+    log("bring", player, t, {});
+    notify(t, `แอดมิน ${nameOf(player)} ดึงคุณมาหา`);
+    notify(player, `ดึง ${nameOf(t)} มาหาแล้ว`);
+  },
+  revive(player, d) {
+    const t = target(player, d, "revive", true); if (!t) return;
+    if (!doRevive(t)) return notify(player, "ชุบไม่ได้ (ยังไม่ตาย หรือกำลังเกิดใหม่อยู่)", false);
+    log("revive", player, t, {});
+    notify(player, t === player ? "ชุบชีวิตเรียบร้อย" : `ชุบชีวิต ${nameOf(t)} เรียบร้อย`);
+  },
+  godmode(player) { const on = !st(player).god; setGod(player, on); pushState(player); log("self", player, null, { god: on }); notify(player, `อมตะ = ${on ? "เปิด" : "ปิด"}`); },
+  invisible(player) { const on = !st(player).invisible; setInvisible(player, on); pushState(player); log("self", player, null, { invisible: on }); notify(player, `ล่องหน = ${on ? "เปิด" : "ปิด"}`); },
+  fly(player) { const on = !st(player).fly; setFly(player, on); pushState(player); log("self", player, null, { fly: on }); notify(player, on ? "บิน = เปิด (W/A/S/D · Space ขึ้น · Ctrl ลง · Shift เร็ว)" : "บิน = ปิด"); },
+  kick(player, d) {
+    const t = target(player, d, "kick", false); if (!t) return;
+    if (t === player) return notify(player, "เตะตัวเองไม่ได้", false);
+    const reason = String(d.reason || "").trim().slice(0, 200) || "ถูกเตะโดยแอดมิน";
+    log("kick", player, t, { reason });
+    setTimeout(() => { try { t.kick(`ถูกเตะออก: ${reason}`); } catch { /* ออกไปแล้ว */ } }, 50);
+    notify(player, `เตะ ${nameOf(t)} ออกจากเซิร์ฟเวอร์แล้ว`);
+    setTimeout(() => ACTIONS.players(player), 400);
+  },
+  ban(player, d) {
+    const t = target(player, d, "ban", false); if (!t) return;
+    if (t === player) return notify(player, "แบนตัวเองไม่ได้", false);
+    const acc = accOf(t);
+    if (!acc) return notify(player, "ผู้เล่นนี้ไม่มี accountId แบนไม่ได้", false);
+    const reason = String(d.reason || "").trim().slice(0, 200) || "ถูกแบนโดยแอดมิน";
+    bans[acc] = { name: nameOf(t), reason, by: nameOf(player), at: new Date().toISOString() };
+    saveBans();
+    log("ban", player, t, { reason });
+    setTimeout(() => { try { t.kick(`คุณถูกแบน: ${reason}`); } catch { /* ออกไปแล้ว */ } }, 50);
+    notify(player, `แบน ${nameOf(t)} แล้ว (เหตุผล: ${reason})`);
+    setTimeout(() => ACTIONS.players(player), 400);
+  },
+  // v1.2.0 วาร์ปไปพิกัด (ตัวเอง หรือผู้เล่นที่เลือก) แล้ววางลงพื้น
+  warp(player, d) {
+    const x = Number(d.x), y = Number(d.y), z = Number(d.z);
+    if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < 1e7)) return notify(player, "พิกัดไม่ถูกต้อง ใส่แบบ x, y, z", false);
+    const t = target(player, d, "warp", true); if (!t) return;
+    if (!moveTo(t, { x, y, z })) return notify(player, "วาร์ปไม่ได้", false);
+    const where = `${Math.round(x)}, ${Math.round(y)}, ${Math.round(z)}`;
+    log("teleport", player, t === player ? null : t, { x, y, z });
+    if (t !== player) notify(t, `แอดมินวาร์ปคุณไปที่ ${where}`);
+    notify(player, t === player ? `วาร์ปไป ${where} แล้ว` : `วาร์ป ${nameOf(t)} ไป ${where} แล้ว`);
+  },
+  announce(player, d) {
+    const text = String(d.text || "").trim().slice(0, 300);
+    if (!text) return notify(player, "ข้อความว่าง", false);
+    try { Chat.sendToAll(text, { author: "📢 ประกาศ", color: "#facc15" }); }
+    catch { for (const p of allPlayers()) { try { p.sendChat(`📢 ${text}`); } catch { /* ไม่เป็นไร */ } } }
+    for (const p of allPlayers()) send(p, "sixski:announce", { sender: nameOf(player), message: text });
+    log("announce", player, null, { text });
+    notify(player, "ส่งประกาศแล้ว");
+  },
+};
+// ---------------------------------------------------------------------
+// 👑 จัดการยศ (เฉพาะ Head_Admin)
+// ---------------------------------------------------------------------
+const cleanName = (v, max = 24) => String(v || "").replace(/[<>]/g, "").trim().slice(0, max);
+const cleanColor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v || "")) ? String(v) : COLORS[1]);
+function rankData() {
+  const online = new Map(allPlayers().map((p) => [accOf(p), p]));
+  const members = Object.entries(rk.members).map(([acc, m]) => {
+    const p = online.get(acc);
+    return { acc, rank: m.rank, name: p ? nameOf(p) : m.name || acc.slice(0, 8), online: !!p, id: p ? String(sidOf(p)) : null };
+  });
+  return {
+    head: HEAD, colors: COLORS,
+    ranks: rk.ranks.map((r) => ({ id: r.id, name: r.name, color: r.color, perms: r.perms })),
+    topics: topicView(),
+    members,
+    players: playerList(),
+  };
+}
+// ส่งสิทธิ์ใหม่ให้ทุกคนที่ออนไลน์ (เมนูที่เปิดอยู่จะอัปเดตปุ่มเอง)
+function permsFor(player) {
+  const perms = {};
+  for (const [k] of OWN) perms[k] = can(player, k);
+  const lv = levelOf(player);
+  return { perms, head: isHead(player), lv: Number.isFinite(lv) ? lv : 99, rank: rankOf(player) ? { name: rankOf(player).name, color: rankOf(player).color } : null };
+}
+function broadcastPerms() { for (const p of allPlayers()) send(p, "sixski:perms", permsFor(p)); }
+function rankChanged(player, msg) {
+  saveRanks();
+  setTimeout(() => { applyAllTags(); pushMenu(); }, 50);
+  if (msg) log("ranks", player, null, { msg });
+  for (const p of allPlayers()) if (isHead(p)) send(p, "sixski:ranks", rankData());
+  broadcastPerms();
+  if (msg) notify(player, msg);
+}
+const findRank = (id) => rk.ranks.find((r) => r.id === String(id)) || null;
+const findTopic = (id) => rk.topics.find((t) => t.id === String(id)) || null;
+function move(list, item, dir) {
+  const i = list.indexOf(item), j = i + (Number(dir) < 0 ? -1 : 1);
+  if (i < 0 || j < 0 || j >= list.length) return false;
+  [list[i], list[j]] = [list[j], list[i]];
+  return true;
+}
+const RANK_ACTIONS = {
+  rkGet(player) { send(player, "sixski:ranks", rankData()); },
+  rkAdd(player, d) {
+    const name = cleanName(d.name);
+    if (!name) return notify(player, "ตั้งชื่อยศก่อน", false);
+    if (name.toLowerCase() === HEAD.name.toLowerCase() || rk.ranks.some((r) => r.name.toLowerCase() === name.toLowerCase())) return notify(player, "มียศชื่อนี้แล้ว", false);
+    if (rk.ranks.length >= 30) return notify(player, "ยศเต็มแล้ว (30)", false);
+    rk.ranks.push({ id: newId("r"), name, color: cleanColor(d.color), perms: [] });
+    rankChanged(player, `เพิ่มยศ ${name} แล้ว`);
+  },
+  rkEdit(player, d) {
+    const r = findRank(d.id); if (!r) return notify(player, "ไม่พบยศนี้", false);
+    const name = cleanName(d.name) || r.name;
+    if (name.toLowerCase() === HEAD.name.toLowerCase() || rk.ranks.some((x) => x !== r && x.name.toLowerCase() === name.toLowerCase())) return notify(player, "มียศชื่อนี้แล้ว", false);
+    r.name = name; r.color = cleanColor(d.color || r.color);
+    rankChanged(player, `บันทึกยศ ${name} แล้ว`);
+  },
+  rkDel(player, d) {
+    const r = findRank(d.id); if (!r) return notify(player, "ไม่พบยศนี้", false);
+    rk.ranks.splice(rk.ranks.indexOf(r), 1);
+    let n = 0;
+    for (const [acc, m] of Object.entries(rk.members)) if (m.rank === r.id) { delete rk.members[acc]; n++; }
+    rankChanged(player, `ลบยศ ${r.name} แล้ว${n ? ` (ถอดยศสมาชิก ${n} คน)` : ""}`);
+  },
+  rkMove(player, d) {
+    const r = findRank(d.id); if (!r) return;
+    if (move(rk.ranks, r, d.dir)) rankChanged(player);
+  },
+  rkPerm(player, d) {
+    const r = findRank(d.id); if (!r) return notify(player, "ไม่พบยศนี้", false);
+    const keys = (Array.isArray(d.keys) ? d.keys : [d.keys]).map(String).filter((k) => registry.has(k));
+    const set = new Set(r.perms);
+    for (const k of keys) if (d.on) set.add(k); else set.delete(k);
+    r.perms = [...set];
+    rankChanged(player);
+  },
+  rkTopicAdd(player, d) {
+    const name = cleanName(d.name, 32);
+    if (!name) return notify(player, "ตั้งชื่อหัวข้อก่อน", false);
+    if (rk.topics.length >= 30) return notify(player, "หัวข้อเต็มแล้ว (30)", false);
+    rk.topics.push({ id: newId("t"), name });
+    rankChanged(player, `สร้างหัวข้อ ${name} แล้ว`);
+  },
+  rkTopicEdit(player, d) {
+    const t = findTopic(d.id); if (!t) return;
+    t.name = cleanName(d.name, 32) || t.name;
+    rankChanged(player);
+  },
+  rkTopicDel(player, d) {
+    const t = findTopic(d.id); if (!t) return;
+    rk.topics.splice(rk.topics.indexOf(t), 1);
+    for (const k of Object.keys(rk.topicOf)) if (rk.topicOf[k] === t.id) delete rk.topicOf[k]; // ฟังก์ชันกลับไปหัวข้อไฟล์เดิม
+    rankChanged(player, `ลบหัวข้อ ${t.name} แล้ว (ฟังก์ชันกลับไปหัวข้อไฟล์เดิม)`);
+  },
+  rkTopicMove(player, d) {
+    const t = findTopic(d.id); if (!t) return;
+    if (move(rk.topics, t, d.dir)) rankChanged(player);
+  },
+  // ย้ายฟังก์ชันเข้าหัวข้อที่สร้างเอง (topicId ว่าง = กลับไปหัวข้อไฟล์เดิม)
+  rkAssign(player, d) {
+    const key = String(d.key || "");
+    if (!registry.has(key)) return;
+    if (d.topicId && findTopic(d.topicId)) rk.topicOf[key] = String(d.topicId); else delete rk.topicOf[key];
+    rankChanged(player);
+  },
+  rkMemberSet(player, d) {
+    const r = findRank(d.rankId); if (!r) return notify(player, "ไม่พบยศนี้", false);
+    const t = findPlayer(d.targetId); if (!t || !accOf(t)) return notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false);
+    if (levelOf(t) === 0) return notify(player, "Head_Admin เปลี่ยนยศจากเมนูไม่ได้ (ใช้ console sixski-unhead)", false);
+    rk.members[accOf(t)] = { rank: r.id, name: nameOf(t) };
+    notify(t, `คุณได้รับยศ ${r.name} · กด ${config.key.toUpperCase()} เพื่อเปิดเมนู`);
+    log("rank", player, t, { rank: r.name });
+    rankChanged(player, `ให้ยศ ${r.name} กับ ${nameOf(t)} แล้ว`);
+  },
+  rkMemberDel(player, d) {
+    const acc = String(d.acc || "");
+    const m = rk.members[acc]; if (!m) return;
+    if (m.rank === HEAD.id) return notify(player, "Head_Admin ถอดยศจากเมนูไม่ได้ (ใช้ console sixski-unhead)", false);
+    delete rk.members[acc];
+    const t = allPlayers().find((p) => accOf(p) === acc);
+    if (t) { notify(t, "คุณถูกถอดยศแล้ว"); send(t, "sixski:close", {}); }
+    rankChanged(player, `ถอดยศ ${m.name || acc.slice(0, 8)} แล้ว`);
+  },
+};
+
+// ---------------------------------------------------------------------
+// ⚙️ ตั้งค่าเซิร์ฟ (v1.4.0): เวลา / ความเร็วเวลา / สภาพอากาศ / ฤดู — มีผลทั้งเซิร์ฟ เปลี่ยนเงียบ ๆ และจำไว้หลังรีสตาร์ท
+// ไฟล์: data\sixski-admin\settings.json
+// ---------------------------------------------------------------------
+const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
+// ชื่อรูปแบบอากาศ (template) ดึงจากไฟล์เกม · ถ้าอันไหนไม่เปลี่ยนในเกม แก้ชื่อใน settings.json ช่อง "weathers" ได้
+const DEFAULT_WEATHERS = [
+  { name: "Clear", label: "แจ่มใส" },
+  { name: "LightClouds_01", label: "เมฆบาง" },
+  { name: "Overcast_01", label: "ครึ้ม" },
+  { name: "Misty_01", label: "หมอก" },
+  { name: "LightRain_01", label: "ฝนปรอย" },
+  { name: "Rainy", label: "ฝนตก" },
+  { name: "Stormy_01", label: "พายุ" },
+  { name: "SnowLight_01", label: "หิมะเบา" },
+  { name: "Snow_01", label: "หิมะ" },
+];
+const SEASONS = ["ใบไม้ผลิ", "ฤดูร้อน", "ใบไม้ร่วง", "ฤดูหนาว"];
+const sv = Object.assign({ weathers: DEFAULT_WEATHERS, weather: null, season: null, scale: null, dayMinutes: null, frozen: false, clock: null, tags: "all", timeOffset: 0 }, readJson(SETTINGS_FILE, {}));
+if (!Array.isArray(sv.weathers) || !sv.weathers.length) sv.weathers = DEFAULT_WEATHERS;
+const saveSettings = () => { try { writeJson(SETTINGS_FILE, sv); } catch (e) { console.error(`[${RES}] save settings failed: ${e.message}`); } };
+const W = () => (typeof World !== "undefined" ? World : null);
+const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+// นาฬิกาเดินเอง (ใช้เมื่อเกมไม่รับความเร็วแบบทศนิยม): เก็บเวลาฐาน + เวลาจริงที่ตั้ง
+let manual = null; // { base: นาทีของวัน, at: ms, scale }
+function manualNow() { return manual ? (manual.base + ((Date.now() - manual.at) / 1000) * manual.scale) % 1440 : null; }
+function readClock() {
+  if (manual && !sv.frozen) { const t = manualNow(); const c = readClockNative(); return { ...c, h: Math.floor(t / 60), m: Math.floor(t % 60), s: Math.floor((t * 60) % 60), scale: manual.scale }; }
+  return readClockNative();
+}
+function readClockNative() {
+  const w = W();
+  let h = 12, m = 0, sec = 0, scale = 1, weather = "", season = null;
+  try { h = num(w.hour, 12); m = num(w.minute, 0); sec = num(w.second, 0); } catch { /* ไม่มี */ }
+  try { scale = num(w.timeScale, 1); } catch { /* ไม่มี */ }
+  try { weather = String(w.weather || ""); } catch { /* ไม่มี */ }
+  try { season = w.season == null ? null : num(w.season, null); } catch { /* ไม่มี */ }
+  return { h, m, s: sec, scale, weather, season };
+}
+const weatherLabel = (name) => { const w = sv.weathers.find((x) => String(x.name).toLowerCase() === String(name || "").toLowerCase()); return w ? w.label : String(name || ""); };
+function clockPayload() {
+  const c = readClock();
+  const dm = sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24);
+  return { h: c.h, m: c.m, s: c.s, scale: sv.frozen ? 0 : c.scale, weather: c.weather, weatherLabel: weatherLabel(c.weather), season: c.season, frozen: !!sv.frozen, day: dm % 60 === 0 ? `${dm / 60} ชม.` : `${dm} นาที` };
+}
+function callWorld(fn, ...args) {
+  const w = W();
+  if (!w || typeof w[fn] !== "function") return false;
+  try { return w[fn](...args) !== false; } catch (e) { console.warn(`[${RES}] World.${fn} failed: ${e.message}`); return false; }
+}
+// ส่งนาฬิกาให้ทุกคน (นาฬิกามุมขวาบน)
+function pushClock(to) {
+  const c = clockPayload();
+  for (const p of to ? [to] : allPlayers()) send(p, "sixski:clock", c);
+}
+setInterval(() => pushClock(), 10000);
+// จำเวลาทุก 1 นาที เพื่อกลับมาที่เดิมหลังรีสตาร์ท
+setInterval(() => { const c = readClock(); sv.clock = { h: c.h, m: c.m }; saveSettings(); }, 60000);
+// ความยาว 1 วันในเกม (นาทีจริง) -> ความเร็ว (นาทีในเกมต่อ 1 วินาทีจริง): 24 นาที = 1 (ปกติของเกม), 120 นาที = 0.2
+const scaleOfDay = (min) => 1440 / (Math.max(1, min) * 60);
+function currentScale() { if (REAL_CLOCK.on) return scaleOfDay(REAL_CLOCK.dayMinutes); return sv.dayMinutes ? scaleOfDay(sv.dayMinutes) : sv.scale == null ? 1 : sv.scale; }
+function applyScale() {
+  const keep = readClock();
+  manual = null;
+  if (sv.frozen) { callWorld("setTimeScale", 0); return true; }
+  const v = currentScale();
+  const ok = callWorld("setTimeScale", v);
+  let got = null; try { got = Number(W().timeScale); } catch { got = null; }
+  if (ok && (got == null || !Number.isFinite(got) || Math.abs(got - v) < 0.001)) return true;
+  // เกมไม่รับค่านี้ (เช่นทศนิยม): หยุดนาฬิกาเกม แล้วเดินเวลาเองทุก 10 วินาที
+  callWorld("setTimeScale", 0);
+  manual = { base: keep.h * 60 + keep.m + keep.s / 60, at: Date.now(), scale: v };
+  return true;
+}
+setInterval(() => {
+  if (!manual || sv.frozen) return;
+  const t = manualNow();
+  callWorld("setTime", Math.floor(t / 60), Math.floor(t % 60), Math.floor((t * 60) % 60));
+}, 10000);
+// v1.9.4 เวลาในเกมตามเวลาไทยจริง (ตามสเปก): 1 วันในเกม = 120 นาทีจริง · 06:00 เวลาไทย = 06:00 ในเกม
+// รีสตาร์ทแล้วเวลาไม่คลาด เพราะคำนวณจากเวลาจริงทุกครั้ง (เดิมกลับไปใช้เวลาที่เซฟไว้ทุกนาที)
+// ปิดได้ด้วย REAL_CLOCK.on = false (ย้อนกลับไปใช้เวลาที่เซฟไว้เหมือนเดิม)
+const REAL_CLOCK = { on: true, dayMinutes: 120, anchorThai: 360, anchorGame: 360 };
+/** นาทีของวันในเกม (0-1439) ณ เวลาจริง now */
+function realGameMinutes(now = Date.now(), noFreeze = false) {
+  // ตอนหยุดเวลา ใช้เวลาที่หยุดไว้ (ให้ Portkey_Dormitory หยุดตามด้วย)
+  if (!noFreeze && sv.frozen && sv.clock) return sv.clock.h * 60 + sv.clock.m;
+  const thai = ((now / 60000 + 420) % 1440 + 1440) % 1440;               // เวลาไทย (UTC+7) เป็นนาทีของวัน
+  const since = ((thai - REAL_CLOCK.anchorThai) % 1440 + 1440) % 1440;   // นาทีจริงตั้งแต่ 06:00 ไทย
+  const base = (REAL_CLOCK.anchorGame + since * (1440 / REAL_CLOCK.dayMinutes)) % 1440;
+  return ((base + (Number(sv.timeOffset) || 0)) % 1440 + 1440) % 1440;   // + ค่าปรับเวลาทดสอบ (ตั้งจากเมนู เวลา)
+}
+/** ตั้งเวลาในเกมให้ตรงเวลาจริง (ไม่แตะตอนหยุดเวลา) */
+function syncRealTime() {
+  if (!REAL_CLOCK.on || sv.frozen) return;
+  const t = realGameMinutes();
+  if (manual) manual = { ...manual, base: t, at: Date.now() };
+  callWorld("setTime", Math.floor(t / 60), Math.floor(t % 60), Math.floor((t * 60) % 60));
+}
+function applySaved() {
+  if (sv.season != null) callWorld("setSeason", sv.season);
+  if (sv.weather) callWorld("setWeather", sv.weather);
+  if (REAL_CLOCK.on) sv.dayMinutes = REAL_CLOCK.dayMinutes;
+  else if (sv.clock) callWorld("setTime", sv.clock.h, sv.clock.m, 0);
+  applyScale();
+  syncRealTime();
+  applyAllTags();
+}
+setTimeout(applySaved, 1000);
+setInterval(syncRealTime, 60000);
+function settingsData() {
+  return { ...clockPayload(), dayMinutes: sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24), weathers: sv.weathers, seasons: SEASONS, savedWeather: sv.weather, tags: sv.tags };
+}
+const SETTING_ACTIONS = {
+  setGet: [null, (player) => sendData(player, "settings", settingsData())],
+  setTime: ["time", (player, d) => {
+    const h = Math.floor(num(d.h, -1)), m = Math.floor(num(d.m, -1));
+    if (h < 0 || h > 23 || m < 0 || m > 59) return notify(player, "เวลาไม่ถูกต้อง ใส่แบบ ชั่วโมง:นาที เช่น 22:00", false);
+    if (REAL_CLOCK.on && sv.frozen) {
+      // หยุดเวลาอยู่: ตั้งเวลาในโลกทันที และเก็บค่าปรับไว้ให้ตรงตอนปลดหยุด
+      const base = realGameMinutes(Date.now(), true) - (Number(sv.timeOffset) || 0);
+      sv.timeOffset = ((h * 60 + m - base) % 1440 + 1440) % 1440;
+      sv.clock = { h, m };
+      callWorld("setTime", h, m, 0);
+      saveSettings(); pushClock();
+    } else if (REAL_CLOCK.on) {
+      // v1.9.4 เวลาตามจริง: ตั้งเป็น "ค่าปรับ" แทน เพื่อให้เวลาเดินต่อจากเวลาที่ตั้ง (ใช้ทดสอบได้โดยไม่ต้องรอ)
+      const base = realGameMinutes() - (Number(sv.timeOffset) || 0);
+      sv.timeOffset = ((h * 60 + m - base) % 1440 + 1440) % 1440;
+      saveSettings(); syncRealTime(); pushClock();
+    } else {
+      if (!callWorld("setTime", h, m, 0)) return notify(player, "ตั้งเวลาไม่ได้ (เซิร์ฟไม่รองรับ)", false);
+      if (manual) manual = { ...manual, base: h * 60 + m, at: Date.now() };
+      sv.clock = { h, m }; saveSettings();
+    }
+    log("time", player, null, { time: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` });
+    notify(player, `ตั้งเวลาเป็น ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} แล้ว`);
+  }],
+  // ซิงกับเวลาจริงไทย: ล้างค่าปรับเวลาทดสอบ · ถ้าหยุดเวลาอยู่ ให้หยุดที่เวลาจริงตอนนี้
+  syncReal: ["time", (player) => {
+    if (!REAL_CLOCK.on) return notify(player, "ปิดระบบเวลาตามจริงอยู่ ซิงไม่ได้", false);
+    sv.timeOffset = 0;
+    const t = realGameMinutes(Date.now(), true);
+    if (sv.frozen) { sv.clock = { h: Math.floor(t / 60), m: Math.floor(t % 60) }; callWorld("setTime", sv.clock.h, sv.clock.m, 0); }
+    else syncRealTime();
+    if (manual) manual = { ...manual, base: t, at: Date.now() };
+    saveSettings(); pushClock();
+    log("time", player, null, { sync: "real" });
+    notify(player, `ซิงเวลาตามจริงแล้ว (${String(Math.floor(t / 60)).padStart(2, "0")}:${String(Math.floor(t % 60)).padStart(2, "0")})`);
+  }],
+  // v1.5.0 ความยาว 1 วันในเกม เป็นนาทีจริง (24 = ปกติของเกม, 120 = 2 ชม.)
+  setDay: ["time", (player, d) => {
+    const min = Math.round(num(d.minutes, -1));
+    if (min < 3 || min > 10080) return notify(player, "ความยาววันต้องอยู่ระหว่าง 3 นาที ถึง 7 วัน", false);
+    sv.dayMinutes = min; sv.scale = null; saveSettings();
+    applyScale();
+    const txt = min % 60 === 0 ? `${min / 60} ชม.` : `${min} นาที`;
+    log("day", player, null, { day: txt });
+    notify(player, sv.frozen ? `ตั้ง 1 วันในเกม = ${txt} แล้ว (ยังหยุดเวลาอยู่)` : `ตั้ง 1 วันในเกม = ${txt} แล้ว`);
+  }],
+  setFreeze: ["time", (player, d) => {
+    const on = !!d.on;
+    const c = readClock();
+    sv.frozen = on;
+    if (on) { sv.clock = { h: c.h, m: c.m }; sv.frozenAt = Date.now(); callWorld("setTime", c.h, c.m, 0); }
+    applyScale();
+    if (!on && manual) manual = { ...manual, base: c.h * 60 + c.m, at: Date.now() };
+    saveSettings();
+    log("freeze", player, null, { on });
+    notify(player, on ? "หยุดเวลาแล้ว" : "ให้เวลาเดินต่อแล้ว");
+  }],
+  // v1.5.0 ใครเห็นป้ายบนหัว: all = ทุกคน · admins = เฉพาะคนที่มียศ · off = ปิด
+  setTags: ["tags", (player, d) => {
+    const mode = ["all", "admins", "off"].includes(d.mode) ? d.mode : null;
+    if (!mode) return;
+    sv.tags = mode; saveSettings();
+    applyAllTags();
+    const txt = { all: "ทุกคนเห็น", admins: "เฉพาะแอดมินเห็น", off: "ปิด" }[mode];
+    log("tags", player, null, { mode: txt });
+    notify(player, `ป้ายบนหัว: ${txt}`);
+  }],
+  setWeather: ["weather", (player, d) => {
+    const name = String(d.name || "").trim().slice(0, 64);
+    if (!name) return notify(player, "เลือกสภาพอากาศก่อน", false);
+    if (!callWorld("setWeather", name)) return notify(player, "เปลี่ยนสภาพอากาศไม่ได้", false);
+    sv.weather = name; saveSettings();
+    log("weather", player, null, { weather: weatherLabel(name) });
+    notify(player, `เปลี่ยนสภาพอากาศเป็น ${weatherLabel(name)} แล้ว`);
+  }],
+  setSeason: ["season", (player, d) => {
+    const n = Math.floor(num(d.n, -1));
+    if (n < 0 || n > 3) return notify(player, "เลือกฤดูก่อน", false);
+    if (!callWorld("setSeason", n)) return notify(player, "เปลี่ยนฤดูไม่ได้ (เซิร์ฟไม่รองรับ)", false);
+    sv.season = n; saveSettings();
+    log("season", player, null, { season: SEASONS[n] });
+    notify(player, `เปลี่ยนฤดูเป็น ${SEASONS[n]} แล้ว`);
+  }],
+};
+
+// ---------------------------------------------------------------------
+// 📊 ภาพรวม · 🚫 รายชื่อแบน · 📜 กิจกรรมแอดมิน (v1.4.0)
+// ---------------------------------------------------------------------
+function sendData(player, kind, data) { send(player, "sixski:data", { kind, data }); }
+const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+const peak = { day: dayKey(), max: 0 };
+function trackPeak() {
+  const n = allPlayers().length;
+  if (peak.day !== dayKey()) { peak.day = dayKey(); peak.max = 0; }
+  if (n > peak.max) peak.max = n;
+}
+setInterval(trackPeak, 30000);
+const isToday = (iso) => { const d = new Date(iso); const n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
+function banList() {
+  return Object.entries(bans).map(([acc, b]) => ({ acc, name: b.name || acc.slice(0, 8), reason: b.reason || "", by: b.by || "", at: b.at || null })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function overview(player) {
+  trackPeak();
+  const online = allPlayers();
+  const members = Object.values(rk.members);
+  const adminsOnline = online.filter((p) => rankOf(p));
+  const bl = banList();
+  const todo = [];
+  if (isHead(player)) {
+    const granted = new Set(rk.ranks.flatMap((r) => r.perms));
+    const lonely = [...registry.values()].filter((p) => !granted.has(p.key));
+    if (lonely.length && rk.ranks.length) todo.push({ kind: "perms", tag: "ยังไม่ตั้งสิทธิ์", color: "y", title: "ฟังก์ชันที่ยังไม่มียศไหนใช้ได้", sub: lonely.slice(0, 4).map((p) => p.label).join(" · ") + (lonely.length > 4 ? " …" : ""), count: `${lonely.length} อย่าง`, page: "ranks", go: "ไปจัดการยศ" });
+    if (!rk.ranks.length) todo.push({ kind: "ranks", tag: "ยังไม่มียศ", color: "y", title: "ยังไม่ได้สร้างยศ", sub: "สร้างยศแล้วให้ยศกับแอดมิน", count: "", page: "ranks", go: "ไปจัดการยศ" });
+  }
+  const bannedToday = bl.filter((b) => b.at && isToday(b.at));
+  if (bannedToday.length && can(player, "ban")) todo.push({ kind: "bans", tag: "แบนวันนี้", color: "r", title: "ผู้เล่นถูกแบนวันนี้", sub: `ล่าสุด: ${bannedToday[0].name} โดย ${bannedToday[0].by}`, count: `${bannedToday.length} คน`, page: "bans", go: "ดูรายชื่อ" });
+  if (sv.frozen && can(player, "time")) {
+    const c = readClock();
+    todo.push({ kind: "frozen", tag: "ตั้งค่าค้าง", color: "b", title: "เวลาในเกมหยุดอยู่", sub: `หยุดที่ ${String(c.h).padStart(2, "0")}:${String(c.m).padStart(2, "0")}`, count: "", page: "settings", go: "ไปตั้งค่า" });
+  }
+  const rankCount = {};
+  for (const p of adminsOnline) { const r = rankOf(p); rankCount[r.name] = (rankCount[r.name] || 0) + 1; }
+  return {
+    online: online.length, peak: peak.max,
+    adminsOnline: adminsOnline.length, adminsTotal: members.length,
+    adminsBreakdown: Object.entries(rankCount).map(([n, c]) => `${n} ${c}`).join(" · "),
+    bans: bl.length, bansToday: bannedToday.length,
+    clock: clockPayload(), seasons: SEASONS,
+    todo,
+    recent: can(player, "logs") ? activity.slice(-5).reverse() : [],
+  };
+}
+const INFO_ACTIONS = {
+  overview: [null, (player) => sendData(player, "overview", overview(player))],
+  bans: ["ban", (player) => sendData(player, "bans", banList())],
+  unban: ["ban", (player, d) => {
+    const acc = String(d.acc || "");
+    const b = bans[acc]; if (!b) return notify(player, "ไม่พบในรายชื่อแบน", false);
+    delete bans[acc]; saveBans();
+    log("unban", player, b.name || acc.slice(0, 8), {});
+    notify(player, `ปลดแบน ${b.name || acc.slice(0, 8)} แล้ว`);
+    sendData(player, "bans", banList());
+  }],
+  activity: ["logs", (player) => sendData(player, "activity", activity.slice().reverse())],
+};
+
+// ---------------------------------------------------------------------
+// 🏷 ป้ายบนหัว (v1.5.0): "[ID] ชื่อ" สีตามยศ + แถบเลือด · sixski-admin เป็นคนคุม (เขียนทับทุก 5 วินาที เผื่อ Portkey_Admin)
+// ---------------------------------------------------------------------
+const tagColor = (hex) => (0xff000000 + parseInt(String(hex || "#ffffff").replace("#", "").padEnd(6, "f").slice(0, 6), 16)) >>> 0;
+function applyTag(p) {
+  if (!p) return;
+  const r = rankOf(p);
+  try { p.setNametagText(`[${sidOf(p)}] ${nameOf(p)}`.slice(0, 60)); } catch { /* ไม่มีป้าย */ }
+  try { p.setNametagColor(tagColor(r ? (r === HEAD ? "#f2c94c" : r.color) : "#ffffff")); } catch { /* ไม่มีป้าย */ }
+  try { p.setNametagVisible(true); p.setNametagHealthVisible(true); } catch { /* ไม่มีป้าย */ }
+}
+// ใครเห็นป้าย: ส่งให้แต่ละคนเปิด/ปิดบนจอตัวเอง
+function tagViewFor(p) {
+  const m = rk.members[accOf(p)];
+  const ranked = !!rankOf(p);
+  let show = sv.tags === "all" || (sv.tags === "admins" && ranked);
+  if (ranked && m && m.tags === false) show = false;
+  return { show, health: show, mine: !(m && m.tags === false), mode: sv.tags };
+}
+function applyAllTags() { for (const p of allPlayers()) { applyTag(p); send(p, "sixski:tags", tagViewFor(p)); } }
+setInterval(applyAllTags, 5000);
+
+// ---------------------------------------------------------------------
+// 📋 เมนูซ้าย + หน้าปุ่มลัด (v1.5.0) — Head แก้ได้ · data\sixski-admin\menu.json
+// item: { id, kind: "page"|"group"|"short", page?, name, ranks: [rankId…] (ว่าง = ทุกยศ), hidden }
+// ปุ่มลัด: { id, k: "w"|"a"|"s", icon, name, x,y,z, who:"me"|"all", text, time, day, weather, season }
+// ---------------------------------------------------------------------
+const MENU_FILE = path.join(DATA_DIR, "menu.json");
+const BUILTIN = [
+  ["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#g1", "จัดการผู้เล่น"],
+  ["players", "ผู้เล่น"], ["warp", "วาร์ป"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"],
+  ["#g2", "เซิร์ฟเวอร์"], ["settings", "ตั้งค่าเซิร์ฟ"], ["needscfg", "สถานะตัวละคร"], ["props", "พร็อพ"], ["ranks", "จัดการยศ"], ["activity", "กิจกรรมแอดมิน"],
+];
+const defaultMenu = () => ({ items: BUILTIN.map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] })), shortcuts: {} });
+const menu = (() => { const m = readJson(MENU_FILE, null); return m && Array.isArray(m.items) ? m : defaultMenu(); })();
+menu.shortcuts = menu.shortcuts && typeof menu.shortcuts === "object" ? menu.shortcuts : {};
+for (const i of menu.items) if (i.page === "needscfg" && i.name === "อาหาร / น้ำ") i.name = "สถานะตัวละคร"; // v1.7.0 เปลี่ยนชื่อ
+// หน้าใหม่ที่เพิ่มในเวอร์ชันหลัง ๆ: ใส่ต่อจากหน้าที่อยู่ก่อนหน้าในรายการเริ่มต้น (ไม่เจอ = ต่อท้าย)
+let menuGrew = false;
+BUILTIN.forEach(([id, name], bi) => {
+  if (id.startsWith("#") || menu.items.some((i) => i.kind === "page" && i.page === id)) return;
+  const prev = BUILTIN.slice(0, bi).reverse().map(([pid]) => pid).filter((pid) => !pid.startsWith("#"));
+  let at = -1;
+  for (const pid of prev) { at = menu.items.findIndex((i) => i.kind === "page" && i.page === pid); if (at >= 0) break; }
+  const item = { id, kind: "page", page: id, name, ranks: [] };
+  if (at >= 0) menu.items.splice(at + 1, 0, item); else menu.items.push(item);
+  menuGrew = true;
+});
+const saveMenu = () => { try { writeJson(MENU_FILE, menu); } catch (e) { console.error(`[${RES}] save menu failed: ${e.message}`); } };
+if (menuGrew && fs.existsSync(MENU_FILE)) saveMenu();
+const rankIdOf = (p) => { const r = rankOf(p); return r ? r.id : null; };
+function menuSees(p, item) {
+  if (item.page === "ranks") return isHead(p);
+  if (isHead(p)) return true;
+  if (item.hidden) return false;
+  return !Array.isArray(item.ranks) || !item.ranks.length || item.ranks.includes(rankIdOf(p));
+}
+// เมนูที่ส่งให้ผู้เล่นคนนั้น (Head ได้ทั้งหมดไว้แก้)
+function menuFor(p) {
+  const items = menu.items.filter((i) => i.kind === "group" || menuSees(p, i)).map((i) => ({ ...i, hidden: !!i.hidden }));
+  const shortcuts = {};
+  for (const i of items) if (i.kind === "short") shortcuts[i.id] = menu.shortcuts[i.id] || [];
+  return { items, shortcuts, head: isHead(p) };
+}
+function pushMenu() { for (const p of allPlayers()) if (rankOf(p)) send(p, "sixski:menu", menuFor(p)); }
+const clip = (v, n) => String(v == null ? "" : v).replace(/[<>]/g, "").trim().slice(0, n);
+function cleanButton(b) {
+  const k = ["w", "a", "s"].includes(b.k) ? b.k : null;
+  if (!k) return null;
+  const out = { id: clip(b.id, 24) || newId("b"), k, icon: clip(b.icon, 4) || { w: "📍", a: "📢", s: "⚙️" }[k], name: clip(b.name, 40) };
+  if (!out.name) return null;
+  if (k === "w") {
+    const [x, y, z] = [num(b.x, NaN), num(b.y, NaN), num(b.z, NaN)];
+    if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < 1e7)) return null;
+    Object.assign(out, { x, y, z, who: b.who === "all" ? "all" : "me" });
+  } else if (k === "a") {
+    out.text = clip(b.text, 300); if (!out.text) return null;
+  } else {
+    const t = b.time && /^\d{1,2}:\d{2}$/.test(b.time) ? b.time : null;
+    Object.assign(out, { time: t, day: b.day === "freeze" ? "freeze" : b.day ? Math.round(num(b.day, 0)) || null : null, weather: clip(b.weather, 64) || null, season: b.season === "" || b.season == null ? null : Math.max(0, Math.min(3, Math.round(num(b.season, 0)))) });
+    if (!out.time && !out.day && !out.weather && out.season == null) return null;
+  }
+  return out;
+}
+// ---------------------------------------------------------------------
+// 🧩 หน้าเสริมจาก resource อื่น (v1.8.0) เช่น 🪑 พร็อพ (Portkey_Props)
+// api.registerPage({ id, resource, script, style, show(player), state(player, opts), act(player, type, data) })
+// - script / style = ไฟล์ใน ui ของ resource นั้น (โหลดเข้าหน้าเมนูนี้)
+// - act คืน: ข้อความ = แจ้งสำเร็จ · { error } = แจ้งไม่สำเร็จ · null = เงียบ
+// ---------------------------------------------------------------------
+const exts = new Map();      // id -> def
+const watchers = new Map();  // id -> Map(player.id -> opts) คนที่เปิดหน้านั้นอยู่
+const held = new Map();      // v1.9.1 player.id -> { onMenuKey } (เดิมเป็น Set)      // player.id ที่ resource อื่นยืมจออยู่ (เช่น กำลังจัดวางพร็อพ) เปิดเมนูไม่ได้ชั่วคราว
+function extSees(p, x) { try { return !!(x && (x.show ? x.show(p) : true)); } catch { return false; } }
+function extsFor(p) { return [...exts.values()].filter((x) => extSees(p, x)).map((x) => ({ id: x.id, script: x.script || "", style: x.style || "" })); }
+function extPush(p, id, opts) {
+  const x = exts.get(id);
+  if (!x) return sendData(p, "ext", { id, missing: true });
+  if (!extSees(p, x)) return sendData(p, "ext", { id, denied: true });
+  let data = null;
+  try { data = x.state(p, opts || {}); } catch (e) { console.warn(`[${RES}] ext ${id} state failed: ${e.message}`); }
+  sendData(p, "ext", { id, data });
+}
+function extRefresh(id, only) {
+  const w = watchers.get(id); if (!w) return;
+  for (const p of allPlayers()) if (w.has(p.id) && (!only || only === p)) extPush(p, id, w.get(p.id));
+}
+const MENU_ACTIONS = {
+  // หน้าเสริม: ขอข้อมูล / สั่งงาน
+  xGet: [false, (player, d) => {
+    const id = clip(d.ext, 24);
+    if (!watchers.has(id)) watchers.set(id, new Map());
+    const opts = d.opts && typeof d.opts === "object" ? d.opts : {};
+    watchers.get(id).set(player.id, opts);
+    extPush(player, id, opts);
+  }],
+  // v1.9.2 จำตำแหน่งหน้าต่าง (x == null = กลางจอ)
+  uiPos: [false, (player, d) => {
+    const acc = accOf(player); if (!acc) return;
+    if (d.x == null) delete uiPos[acc];
+    else { const x = Number(d.x), y = Number(d.y); if (!Number.isFinite(x) || !Number.isFinite(y)) return; uiPos[acc] = { x: Math.round(Math.min(100, Math.max(0, x)) * 10) / 10, y: Math.round(Math.min(100, Math.max(0, y)) * 10) / 10 }; }
+    saveUiPos();
+  }],
+  xAct: [false, (player, d) => {
+    const id = clip(d.ext, 24), x = exts.get(id);
+    if (!x) return notify(player, "ไม่พบระบบนี้ (resource อาจปิดอยู่)", false);
+    if (!extSees(player, x)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const r = x.act(player, String(d.t || ""), d.data && typeof d.data === "object" ? d.data : {});
+    if (typeof r === "string" && r) notify(player, r);
+    else if (r && r.error) notify(player, String(r.error), false);
+    const w = watchers.get(id);
+    if (w && w.has(player.id)) extPush(player, id, w.get(player.id));
+  }],
+  mnGet: [false, (player) => send(player, "sixski:menu", menuFor(player))],
+  // Head ส่งรายการเมนูทั้งหมดมาบันทึก
+  mnSave: [true, (player, d) => {
+    const list = Array.isArray(d.items) ? d.items.slice(0, 60) : null;
+    if (!list) return;
+    const seen = new Set(), out = [];
+    for (const i of list) {
+      const kind = ["page", "group", "short"].includes(i.kind) ? i.kind : null;
+      if (!kind) continue;
+      const id = clip(i.id, 24) || newId(kind[0]);
+      if (seen.has(id)) continue; seen.add(id);
+      const name = clip(i.name, 24) || (kind === "group" ? "หัวข้อ" : "เมนู");
+      if (kind === "page") { const b = BUILTIN.find(([pid]) => pid === i.page) || (exts.has(i.page) || menu.items.some((m) => m.kind === "page" && m.page === i.page && !BUILTIN.some(([pid]) => pid === m.page)) ? [i.page] : null); if (!b) continue; out.push({ id, kind, page: i.page, name, ranks: Array.isArray(i.ranks) ? i.ranks.map(String).slice(0, 30) : [], hidden: i.page === "ranks" ? false : !!i.hidden }); }
+      else if (kind === "group") out.push({ id, kind, name });
+      else out.push({ id, kind, name, ranks: Array.isArray(i.ranks) ? i.ranks.map(String).slice(0, 30) : [], hidden: !!i.hidden });
+    }
+    // หน้าในตัวที่หายไป (ลบไม่ได้ ซ่อนได้) ใส่คืนท้ายสุดแบบซ่อน
+    for (const [pid, name] of BUILTIN) if (!pid.startsWith("#") && !out.some((i) => i.kind === "page" && i.page === pid)) out.push({ id: pid, kind: "page", page: pid, name, ranks: [], hidden: pid !== "ranks" });
+    for (const x of exts.values()) if (!out.some((i) => i.kind === "page" && i.page === x.id)) out.push({ id: x.id, kind: "page", page: x.id, name: clip(x.name || x.id, 24), ranks: [], hidden: true });
+    for (const k of Object.keys(menu.shortcuts)) if (!out.some((i) => i.kind === "short" && i.id === k)) delete menu.shortcuts[k];
+    menu.items = out; saveMenu(); pushMenu();
+    log("menu", player, null, { msg: "แก้เมนูซ้าย" });
+    notify(player, "บันทึกเมนูซ้ายแล้ว");
+  }],
+  mnReset: [true, (player) => { const m = defaultMenu(); menu.items = m.items; menu.shortcuts = {}; saveMenu(); pushMenu(); log("menu", player, null, { msg: "รีเซ็ตเมนูซ้าย" }); notify(player, "กลับเป็นเมนูเริ่มต้นแล้ว"); }],
+  // Head บันทึกปุ่มทั้งหน้า
+  scSave: [true, (player, d) => {
+    const page = menu.items.find((i) => i.kind === "short" && i.id === String(d.page));
+    if (!page) return notify(player, "ไม่พบหน้านี้", false);
+    const btns = (Array.isArray(d.buttons) ? d.buttons : []).slice(0, 40).map(cleanButton).filter(Boolean);
+    menu.shortcuts[page.id] = btns; saveMenu(); pushMenu();
+    log("menu", player, null, { msg: `แก้หน้าปุ่มลัด ${page.name}` });
+    notify(player, `บันทึกหน้า ${page.name} แล้ว (${btns.length} ปุ่ม)`);
+  }],
+  // ใช้ปุ่มลัด
+  scRun: [false, (player, d) => {
+    const page = menu.items.find((i) => i.kind === "short" && i.id === String(d.page));
+    if (!page || !menuSees(player, page)) return notify(player, "คุณไม่มีสิทธิ์ใช้หน้านี้", false);
+    const b = (menu.shortcuts[page.id] || []).find((x) => x.id === String(d.btn));
+    if (!b) return notify(player, "ไม่พบปุ่มนี้", false);
+    if (b.k === "w") {
+      if (b.who === "all") {
+        if (!can(player, "bring")) return notify(player, "ต้องมีสิทธิ์ ดึงผู้เล่นมาหา", false);
+        let n = 0; for (const p of allPlayers()) if (p === player || outranks(player, p)) { if (moveTo(p, { x: b.x + (n % 5) * 100, y: b.y + Math.floor(n / 5) * 100, z: b.z })) n++; if (p !== player) notify(p, `แอดมินพาคุณไป ${b.name}`); }
+        log("bringAll", player, null, { place: b.name, n });
+        return notify(player, `ดึงผู้เล่น ${n} คนไป ${b.name} แล้ว`);
+      }
+      if (!can(player, "warp")) return notify(player, "ต้องมีสิทธิ์ วาร์ป", false);
+      const t = d.targetId ? target(player, d, "warp", true) : player; if (!t) return;
+      if (!moveTo(t, { x: b.x, y: b.y, z: b.z })) return notify(player, "วาร์ปไม่ได้", false);
+      log("teleport", player, t === player ? null : t, { x: b.x, y: b.y, z: b.z, place: b.name });
+      return notify(player, t === player ? `วาร์ปไป ${b.name} แล้ว` : `วาร์ป ${nameOf(t)} ไป ${b.name} แล้ว`);
+    }
+    if (b.k === "a") {
+      if (!can(player, "announce")) return notify(player, "ต้องมีสิทธิ์ ประกาศ", false);
+      return ACTIONS.announce(player, { text: b.text });
+    }
+    // ตั้งค่าชุด: ทำเฉพาะส่วนที่มีสิทธิ์
+    const done = [], miss = [];
+    const run = (perm, fn, label) => { if (can(player, perm)) { fn(); done.push(label); } else miss.push(label); };
+    if (b.weather) run("weather", () => { callWorld("setWeather", b.weather); sv.weather = b.weather; }, weatherLabel(b.weather));
+    if (b.season != null) run("season", () => { callWorld("setSeason", b.season); sv.season = b.season; }, SEASONS[b.season]);
+    if (b.time) run("time", () => { const [h, m] = b.time.split(":").map(Number); callWorld("setTime", h, m, 0); sv.clock = { h, m }; if (manual) manual = { ...manual, base: h * 60 + m, at: Date.now() }; }, b.time);
+    if (b.day) run("time", () => { if (b.day === "freeze") { sv.frozen = true; } else { sv.frozen = false; sv.dayMinutes = b.day; sv.scale = null; } applyScale(); }, b.day === "freeze" ? "หยุดเวลา" : `1 วัน = ${b.day} นาที`);
+    saveSettings(); pushClock();
+    log("preset", player, null, { name: b.name, done: done.join(" · ") });
+    notify(player, `ใช้ชุด ${b.name} แล้ว${miss.length ? ` (ข้าม: ${miss.join(", ")} ไม่มีสิทธิ์)` : ""}`, !!done.length);
+  }],
+  // ป้ายบนจอของฉัน (เปิด/ปิดเฉพาะตัวเอง)
+  myTags: [false, (player, d) => {
+    const m = rk.members[accOf(player)]; if (!m) return;
+    m.tags = d.on === false ? false : undefined; saveRanks();
+    send(player, "sixski:tags", tagViewFor(player));
+    notify(player, `ป้ายบนจอของฉัน = ${m.tags === false ? "ปิด" : "เปิด"}`);
+  }],
+  // ข้อมูลหัวการ์ดคำสั่งตัวเอง: เลือด / อาหาร / น้ำ
+  selfInfo: [false, (player) => {
+    let hp = null, food = null, water = null;
+    try { const h = Number(player.health), mx = Number(player.maxHealth); if (Number.isFinite(h) && mx > 0) hp = Math.round((h / mx) * 100); } catch { /* ไม่มี */ }
+    try { const n = rpNeeds() && rpNeeds().get(player); if (n) { food = Math.round(n.food); water = Math.round(n.water); } } catch { /* ไม่มี */ }
+    sendData(player, "selfInfo", { hp, food, water, id: sidOf(player) });
+  }],
+  // v1.6.0 ตั้งค่าอาหาร / น้ำ (rp-needs v1.3.0)
+  ndGet: [false, (player) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const rn = rpNeeds();
+    const cfg = rn && typeof rn.getConfig === "function" ? rn.getConfig() : null;
+    sendData(player, "needsCfg", { available: !!cfg, cfg });
+  }],
+  ndSet: [false, (player, d) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const rn = rpNeeds();
+    if (!rn || typeof rn.setConfig !== "function") return notify(player, "ต้องใช้ rp-needs v1.3.0 ขึ้นไป", false);
+    const r = rn.setConfig(d.patch || {});
+    if (!r || r.ok === false) return notify(player, (r && r.error) || "บันทึกไม่ได้", false);
+    log("needsCfg", player, null, { what: clip(d.what, 60) || "ตั้งค่าอาหาร/น้ำ" });
+    notify(player, "บันทึกการตั้งค่าอาหาร / น้ำ แล้ว");
+    const cfg = rn.getConfig();
+    for (const p of allPlayers()) if (can(p, "needsCfg")) sendData(p, "needsCfg", { available: true, cfg });
+  }],
+  // v1.6.0 Head ดูเมนูในมุมมองยศอื่น (ดูอย่างเดียว)
+  asView: [true, (player, d) => {
+    const r = rk.ranks.find((x) => x.id === String(d.rank));
+    if (!r) return notify(player, "ไม่พบยศนี้", false);
+    const perms = {};
+    for (const [k] of OWN) perms[k] = r.perms.includes(own(k));
+    const items = menu.items.filter((i) => i.kind === "group" || (i.page !== "ranks" && !i.hidden && (!Array.isArray(i.ranks) || !i.ranks.length || i.ranks.includes(r.id))));
+    const shortcuts = {};
+    for (const i of items) if (i.kind === "short") shortcuts[i.id] = menu.shortcuts[i.id] || [];
+    send(player, "sixski:viewAs", { rank: { id: r.id, name: r.name, color: r.color }, perms, lv: rk.ranks.indexOf(r) + 1, menu: { items, shortcuts } });
+  }],
+  // v1.7.0 ตั้งค่ามานา + HUD (sixski-hud)
+  hdGet: [false, (player) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const h = hudApi();
+    sendData(player, "hudCfg", { available: !!h, cfg: h ? h.getConfig() : null });
+  }],
+  hdSet: [false, (player, d) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const h = hudApi();
+    if (!h) return notify(player, "ไม่พบ sixski-hud", false);
+    const r = h.setConfig(d.patch || {});
+    if (!r || r.ok === false) return notify(player, "บันทึกไม่ได้", false);
+    log("needsCfg", player, null, { what: clip(d.what, 60) || "ตั้งค่ามานา / HUD" });
+    notify(player, "บันทึกแล้ว");
+    const cfg = h.getConfig();
+    for (const p of allPlayers()) if (can(p, "needsCfg")) sendData(p, "hudCfg", { available: true, cfg });
+  }],
+};
+
+const NEED = { players: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", announce: "announce", warp: "warp" };
+
+Events.onClient("sixski:act", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const type = String(d.type || "");
+  if (RANK_ACTIONS[type]) {
+    if (!isHead(player)) return notify(player, "เฉพาะ Head_Admin เท่านั้น", false);
+    try { RANK_ACTIONS[type](player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
+    return;
+  }
+  if (MENU_ACTIONS[type]) {
+    const [headOnly, run] = MENU_ACTIONS[type];
+    if (!canAny(player)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    if (headOnly && !isHead(player)) return notify(player, "เฉพาะ Head_Admin เท่านั้น", false);
+    try { run(player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
+    return;
+  }
+  const extra = SETTING_ACTIONS[type] || INFO_ACTIONS[type];
+  if (extra) {
+    const [perm, run] = extra;
+    if (!canAny(player)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    if (perm && !can(player, perm)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    if (type === "setGet" && !["time", "weather", "season", "tags"].some((k) => can(player, k))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    try { run(player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
+    if (type.startsWith("set") && type !== "setGet") { pushClock(); for (const p of allPlayers()) if (["time", "weather", "season", "tags"].some((k) => can(p, k))) sendData(p, "settings", settingsData()); }
+    return;
+  }
+  const fn = ACTIONS[type];
+  if (!fn) return;
+  const need = NEED[type];
+  if (!(need === "menu" ? canAny(player) : can(player, need))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  try { fn(player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
+});
+// เปิดเมนู: ส่งสิทธิ์ + สถานะ + รายชื่อผู้เล่นกลับไป
+Events.onClient("sixski:open", (player) => {
+  if (!canAny(player)) return send(player, "sixski:denied", {});
+  if (held.has(player.id)) { const h = held.get(player.id); try { h && typeof h.onMenuKey === "function" && h.onMenuKey(player); } catch (e) { console.warn(`[${RES}] onMenuKey: ${e.message}`); } return; } // กำลังจัดวางพร็อพ ฯลฯ: ปุ่มเปิดเมนูใช้เป็นปุ่ม "เสร็จ" ของหน้านั้นแทน
+  const m = rk.members[accOf(player)]; if (m && m.name !== nameOf(player)) { m.name = nameOf(player); saveRanks(); }
+  send(player, "sixski:opened", { ...permsFor(player), me: { name: nameOf(player), id: String(sidOf(player)) }, state: st(player), players: playerList(), bans: Object.keys(bans).length, clock: clockPayload(), exts: extsFor(player), pos: uiPos[accOf(player)] || null });
+  pushClock(player);
+  send(player, "sixski:menu", menuFor(player));
+  send(player, "sixski:tags", tagViewFor(player));
+});
+// ผู้เล่นโหลดสคริปต์เสร็จ: บอกปุ่มเปิดเมนู
+Events.onClient("sixski:hello", (player) => { send(player, "sixski:config", { key: config.key, version: VERSION }); pushClock(player); trackPeak(); sidOf(player); applyTag(player); send(player, "sixski:tags", tagViewFor(player)); });
+
+// ---------------------------------------------------------------------
+// แบน: ปฏิเสธตอนเข้าเซิร์ฟ
+// ---------------------------------------------------------------------
+Events.on("playerConnecting", (connection) => {
+  const b = bans[String(connection.accountId || "")];
+  if (b) connection.reject(`คุณถูกแบนจากเซิร์ฟนี้\nเหตุผล: ${b.reason}`);
+});
+Events.on("playerConnect", (player) => { sidOf(player); setTimeout(() => applyTag(player), 1500); });
+Events.on("playerDisconnect", (player) => { state.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
+
+// ---------------------------------------------------------------------
+// คำสั่งแชต / console
+// ---------------------------------------------------------------------
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command).toLowerCase() !== "sixskiid") return;
+  try { player.sendChat(`[SIXSKI_Admin] ID: ${sidOf(player)} | accountId: ${accOf(player) || "(ไม่มี)"}`); } catch { /* ไม่เป็นไร */ }
+});
+Events.on("consoleCommand", (command, args) => {
+  const cmd = String(command).toLowerCase();
+  if (cmd === "sixski-add") {
+    // ให้ยศจาก console: sixski-add <ID ผู้เล่น> [ชื่อยศ] (ไม่ใส่ชื่อยศ = ยศบนสุดรองจาก Head)
+    const p = findPlayer(args && args[0]);
+    const r = args && args[1] ? rk.ranks.find((x) => x.name.toLowerCase() === String(args.slice(1).join(" ")).toLowerCase()) : rk.ranks[0];
+    if (!p || !accOf(p)) { console.log(`[${RES}] usage: sixski-add <online player ID> [rank name]`); console.log(`[${RES}] online: ${allPlayers().map((x) => `${sidOf(x)}=${nameOf(x)}`).join(", ") || "(none)"}`); return; }
+    if (!r) return console.log(`[${RES}] rank not found · ranks: ${rk.ranks.map((x) => x.name).join(", ") || "(none, ask Head_Admin to create one)"}`);
+    if (levelOf(p) === 0) return console.log(`[${RES}] ${nameOf(p)} is Head_Admin (use sixski-unhead first)`);
+    rk.members[accOf(p)] = { rank: r.id, name: nameOf(p) };
+    saveRanks(); broadcastPerms(); applyAllTags(); pushMenu();
+    notify(p, `คุณได้รับยศ ${r.name} · กด ${config.key.toUpperCase()} เพื่อเปิดเมนู`);
+    console.log(`[${RES}] ${nameOf(p)} (${accOf(p)}) -> ${r.name}`);
+  } else if (cmd === "sixski-head") {
+    // ตั้ง Head_Admin: sixski-head <ID ผู้เล่นที่ออนไลน์>
+    const p = findPlayer(args && args[0]);
+    if (!p || !accOf(p)) { console.log(`[${RES}] usage: sixski-head <online player ID>`); console.log(`[${RES}] online: ${allPlayers().map((x) => `${sidOf(x)}=${nameOf(x)}`).join(", ") || "(none)"}`); return; }
+    rk.members[accOf(p)] = { rank: HEAD.id, name: nameOf(p) };
+    saveRanks(); broadcastPerms(); applyAllTags(); pushMenu();
+    notify(p, `คุณเป็น Head_Admin แล้ว · กด ${config.key.toUpperCase()} แล้วกด 👑 เพื่อจัดการยศ`);
+    console.log(`[${RES}] ${nameOf(p)} (${accOf(p)}) -> Head_Admin`);
+  } else if (cmd === "sixski-unhead") {
+    // ปลด Head_Admin: sixski-unhead <ID ผู้เล่น หรือ accountId 8 ตัวแรกขึ้นไป>
+    const key = String((args && args[0]) || "");
+    const p = findPlayer(key);
+    const acc = p ? accOf(p) : key.length >= 8 ? Object.keys(rk.members).find((a) => a.startsWith(key) && rk.members[a].rank === HEAD.id) : null;
+    if (!acc || !rk.members[acc] || rk.members[acc].rank !== HEAD.id) {
+      console.log(`[${RES}] usage: sixski-unhead <player ID | accountId (8+ chars)>`);
+      console.log(`[${RES}] heads: ${Object.entries(rk.members).filter(([, m]) => m.rank === HEAD.id).map(([a, m]) => `${m.name || "?"}=${a}`).join(", ") || "(none)"}`);
+      return;
+    }
+    const name = rk.members[acc].name;
+    delete rk.members[acc];
+    saveRanks(); broadcastPerms(); applyAllTags(); pushMenu();
+    console.log(`[${RES}] removed Head_Admin ${name} (${acc})`);
+  } else if (cmd === "sixski-ranks") {
+    console.log(`[${RES}] Head_Admin: ${Object.values(rk.members).filter((m) => m.rank === HEAD.id).map((m) => m.name || "?").join(", ") || "(none)"}`);
+    for (const r of rk.ranks) console.log(`[${RES}] ${r.name}: ${Object.values(rk.members).filter((m) => m.rank === r.id).map((m) => m.name || "?").join(", ") || "-"} · ${r.perms.length} perms`);
+  } else if (cmd === "sixski-unban") {
+    // ปลดแบน: sixski-unban <accountId 8 ตัวแรกขึ้นไป>
+    const key = String((args && args[0]) || "");
+    const acc = key.length >= 8 ? Object.keys(bans).find((a) => a.startsWith(key)) : null;
+    if (!acc) { console.log(`[${RES}] usage: sixski-unban <accountId (8+ chars)>`); console.log(`[${RES}] banned: ${Object.entries(bans).map(([a, b]) => `${b.name}=${a}`).join(", ") || "(none)"}`); return; }
+    console.log(`[${RES}] unbanned ${bans[acc].name} (${acc})`);
+    delete bans[acc]; saveBans();
+  }
+});
+
+// ---------------------------------------------------------------------
+// API ให้ resource อื่น: Exports.get("sixski-admin", "api")
+//   api.registerPerms("Portkey_Farm", [["plant", "วางจุดปลูก"], ["remove", "ลบจุดปลูก"]])
+//   api.can(player, "Portkey_Farm.plant") · api.rankOf(player) · api.isHead(player) · api.outranks(a, b)
+// ---------------------------------------------------------------------
+const api = {
+  version: VERSION,
+  /** v1.9.4 นาทีของวันในเกม (0-1439) ตามเวลาจริง + ค่าปรับเวลาทดสอบ · resource อื่นใช้เป็นเวลาเดียวกับนาฬิกาเกม */
+  gameMinutes: (now) => (REAL_CLOCK.on ? Math.floor(realGameMinutes(now)) : null),
+  registerPerms(resource, list, group) { const n = registerPerms(resource, list, group); if (n) for (const p of allPlayers()) if (isHead(p)) send(p, "sixski:ranks", rankData()); return n; },
+  can: (player, perm) => can(player, perm),
+  /** v1.9.3 รายชื่อยศทั้งหมด (Head ก่อน): [{ id, name, color }] */
+  ranks: () => [{ id: HEAD.id, name: HEAD.name, color: HEAD.color }].concat(rk.ranks.map((r) => ({ id: r.id, name: r.name, color: r.color }))),
+  rankOf: (player) => { const r = rankOf(player); return r ? { id: r.id, name: r.name, color: r.color, level: levelOf(player) } : null; },
+  isHead: (player) => isHead(player),
+  findPlayer: (id) => findPlayer(id), // v1.9.0 หาผู้เล่นจาก ID เมนู
+  playerList: () => playerList(),     // v1.9.0
+  sidOf: (player) => sidOf(player), // v1.7.1 ID ผู้เล่น (เลขรันตามคิว) ให้ sixski-hud แสดง
+  outranks: (player, target) => outranks(player, target),
+  // v1.8.0 หน้าเสริมในเมนู (ดูคำอธิบายที่ "หน้าเสริมจาก resource อื่น")
+  registerPage(def) {
+    if (!def || !/^[a-z][a-zA-Z0-9]{1,23}$/.test(String(def.id || "")) || typeof def.state !== "function" || typeof def.act !== "function") return false;
+    exts.set(def.id, { ...def });
+    // v1.9.0 หน้าเสริมใหม่: ใส่ในเมนูซ้ายให้เอง (ต่อจาก "พร็อพ" หรือท้ายหัวข้อเซิร์ฟเวอร์) · Head ย้าย/ซ่อนได้ในเมนูซ้าย
+    if (!menu.items.some((i) => i.kind === "page" && i.page === def.id)) {
+      let at = -1;
+      for (const pid of ["props", "needscfg", "settings"]) { at = menu.items.findIndex((i) => i.kind === "page" && i.page === pid); if (at >= 0) break; }
+      const item = { id: def.id, kind: "page", page: def.id, name: clip(def.name || def.id, 24), ranks: [] };
+      if (at >= 0) menu.items.splice(at + 1, 0, item); else menu.items.push(item);
+      saveMenu(); pushMenu();
+    }
+    for (const p of allPlayers()) if (rankOf(p)) send(p, "sixski:exts", extsFor(p));
+    extRefresh(def.id);
+    console.log(`[${RES}] page "${def.id}" from ${def.resource || "?"} registered`);
+    return true;
+  },
+  unregisterPage(id) {
+    if (!exts.delete(id)) return false;
+    for (const p of allPlayers()) if (rankOf(p)) send(p, "sixski:exts", extsFor(p));
+    return true;
+  },
+  /** ส่งข้อมูลหน้าใหม่ให้คนที่เปิดหน้านั้นอยู่ (only = เฉพาะคนนี้) */
+  refreshPage: (id, only) => extRefresh(id, only),
+  notify: (player, msg, ok = true) => notify(player, String(msg || ""), ok),
+  log: (type, actor, target, detail) => log(type, actor, target, detail),
+  /** ปุ่มเปิดเมนู เช่น "home" */
+  menuKey: () => config.key,
+  /** ยืมจอ: ปิดเมนู และกันไม่ให้เปิดจนกว่าจะ release */
+  hold(player, opts) { if (!player) return; held.set(player.id, opts && typeof opts === "object" ? opts : {}); send(player, "sixski:close", {}); },
+  /** v1.9.1 ส่งเหตุการณ์ไปให้หน้าเสริมของผู้เล่นคนนี้ (สคริปต์หน้า: def.event(name, data)) */
+  pageEvent: (player, id, event, data) => sendData(player, "ext", { id: String(id), event: String(event), data }),
+  /** คืนจอ: เปิดเมนูกลับมาที่หน้า page (ไม่ใส่ = ไม่เปิด) */
+  release(player, page) { if (!player) return; held.delete(player.id); if (page && rankOf(player)) send(player, "sixski:reopen", { page: String(page) }); },
+};
+try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] export api failed: ${e.message}`); }
+
+const heads = Object.values(rk.members).filter((m) => m.rank === HEAD.id).length;
+console.log(`[${RES}] v${VERSION} ready · key ${config.key.toUpperCase()} · ranks ${rk.ranks.length} · members ${Object.keys(rk.members).length} · Head_Admin ${heads}${firstRun ? " · (moved config.json admins to rank Admin)" : ""} · data: ${DATA_DIR}`);
+if (!heads) console.log(`[${RES}] no Head_Admin yet: type  sixski-head <player ID>  while the player is online`);
