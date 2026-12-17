@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>โหมดจัดฉาก</title>
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  #stage { position: fixed; inset: 0; cursor: default; }
+  .bar { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); padding: 7px 16px; border-radius: 8px; background: rgba(20,15,10,.88);
+    border: 1px solid #b8913f; color: var(--gold); font-size: 15px; font-weight: 600; display: none; white-space: nowrap; pointer-events: none; }
+  .bar.show { display: block; }
+  .mode { position: fixed; left: 16px; top: 14px; padding: 6px 12px; border-radius: 8px; background: rgba(20,15,10,.8); border: 1px solid var(--line); color: var(--text); font-size: 13px; pointer-events: none; }
+  .tip { position: fixed; padding: 3px 9px; border-radius: 6px; background: rgba(20,15,10,.9); border: 1px solid #c9a24a; color: #ffe9a8; font-size: 12px; pointer-events: none; display: none; white-space: nowrap; }
+  .tip.level { border-color: #5aa7ff; color: #cfe6ff; }
+  .gp { position: fixed; right: 16px; top: 50%; transform: translateY(-50%); width: 290px; max-height: 92vh; overflow: auto; padding: 12px; z-index: 5;
+    background: rgba(20,15,10,.93); border: 1px solid #b8913f; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: flex; flex-direction: column; gap: 8px; }
+  .gp h2 { margin: 0; font-size: 15px; color: var(--gold); }
+  .t { color: var(--muted); font-size: 12px; }
+  .g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .b { padding: 5px 4px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 12px; font-family: inherit; }
+  .b:hover { border-color: #b8913f; }
+  .b.on { background: #3a2c18; border-color: var(--gold); color: var(--gold); }
+  .b.bad { border-color: #a14a4a; background: #4a2323; }
+  .b:disabled { opacity: .4; cursor: default; }
+  .fields { display: grid; grid-template-columns: 36px 1fr; gap: 3px 6px; align-items: center; }
+  .fields b { font-size: 12px; }
+  .fields input { width: 100%; padding: 3px 6px; text-align: right; }
+  .cx { color: #ff6b6b; } .cy { color: #5dff70; } .cz { color: #6f9bff; }
+  .sel { background: #15110c; border: 1px solid #3a2e1e; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .sel .n { color: var(--gold); font-weight: 700; word-break: break-word; }
+  .sel.level { border-color: #2f5fa8; } .sel.level .n { color: #9cc8ff; }
+  .keys { font-size: 11.5px; line-height: 1.7; color: var(--text); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+  kbd { background: #31271c; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; color: var(--gold); font-family: inherit; font-size: 11px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; z-index: 20; }
+  .modal.show { display: flex; }
+  .modal .box { background: var(--panel); border: 1px solid #b8913f; border-radius: 10px; padding: 16px; width: min(440px, 90vw); display: flex; flex-direction: column; gap: 12px; }
+  .search { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: min(620px, 92vw); background: rgba(20,15,10,.96); border: 1px solid #b8913f; border-radius: 10px;
+    padding: 10px; display: none; flex-direction: column; gap: 6px; z-index: 15; box-shadow: 0 10px 40px rgba(0,0,0,.7); }
+  .search.show { display: flex; }
+  .search input { width: 100%; font-size: 15px; padding: 7px 10px; }
+  .res { max-height: 50vh; overflow: auto; }
+  .ri { padding: 6px 8px; border-radius: 6px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; }
+  .ri.on, .ri:hover { background: #3a2c18; color: var(--gold); }
+  .ri .m { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .warn { color: #ffcf8a; font-size: 12px; }
+  .b.ok { border-color: #2f8a4a; background: #1e4d2b; color: #bbf7d0; }
+  body.simple .blender-only, body.blender .simple-only { display: none !important; }
+  .pend { color: #ffe066; font-size: 12px; text-align: center; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div id="stage"></div>
+<div class="mode" id="mode">🎬 โหมดจัดฉาก</div>
+<div class="bar" id="bar"></div>
+<div class="tip" id="tip"></div>
+
+<div class="gp" id="gp">
+  <h2>🎬 โหมดจัดฉาก</h2>
+  <div class="t" id="count">-</div>
+  <div class="warn" id="camwarn" style="display:none">⚠️ ใช้กล้องอิสระไม่ได้ (ใช้กล้องตัวละครแทน)</div>
+  <div id="selbox"></div>
+
+  <div class="simple-only">
+    <div class="t">เลือกพร็อพแล้ว: ลากลูกศร = ขยับ · R = สลับเป็นวงหมุน</div>
+    <div class="g2"><button class="b" id="b-gm-move" data-a="gmode">✥ ขยับ</button><button class="b" id="b-gm-rot" data-a="gmode">⟳ หมุน (R)</button></div>
+    <div class="g2" style="margin-top:4px"><button class="b ok" id="b-place" data-a="place">✅ วาง (Enter)</button><button class="b bad" id="b-cpend" data-a="cancelPend">↩ ยกเลิก (Esc)</button></div>
+  </div>
+  <div class="blender-only">
+  <div class="t">แปลง (เลือกก่อน)</div>
+  <div class="g3"><button class="b" data-a="grab">✋ ย้าย G</button><button class="b" data-a="rotate">⟳ หมุน R</button><button class="b" data-a="scale">⤢ ขนาด S</button></div>
+  </div>
+  <div class="g3"><button class="b" data-a="ground">⤓ ลงพื้น</button><button class="b" data-a="resetTilt">↺ ตั้งตรง</button><button class="b" data-a="dup">⧉ ก๊อป</button></div>
+  <div class="g3"><button class="b" data-a="addOpen">➕ เพิ่ม</button><button class="b bad" data-a="delete">🗑 ลบ</button><button class="b" id="b-snap" data-a="snap">🧲 ติดผิว</button></div>
+  <div class="g2"><button class="b" id="b-undo" data-a="undo">↶ ย้อน</button><button class="b" id="b-redo" data-a="redo">↷ ทำซ้ำ</button></div>
+
+  <div class="t">📷 มุมกล้อง</div>
+  <div class="g4"><button class="b" data-a="view" data-v="front">หน้า</button><button class="b" data-a="view" data-v="right">ขวา</button><button class="b" data-a="view" data-v="top">บน</button><button class="b" data-a="frame">🎯 ซูม</button></div>
+  <div class="g2"><button class="b" id="b-ortho" data-a="ortho">▦ Ortho (Num5)</button><button class="b" data-a="view" data-v="front" data-ctrl="1">หลัง</button></div>
+
+  <button class="b bad" data-a="exit" id="b-exit">✖ ออกจากโหมด (Home)</button>
+
+  <details><summary>⌨️ ปุ่มลัดทั้งหมด</summary><div class="keys" id="keys"></div></details>
+</div>
+
+<div class="search" id="search">
+  <input id="sq" placeholder="➕ พิมพ์ชื่อพร็อพ เช่น chair, table, lamp, wall (Enter = เลือก · Esc = ปิด)" autocomplete="off">
+  <div class="t" id="sinfo">⏳ กำลังโหลดรายชื่อ…</div>
+  <div class="res" id="sres"></div>
+</div>
+
+<div class="modal" id="modal"><div class="box"><div id="mtext"></div>
+  <div class="row" style="justify-content:flex-end"><button class="btn alt" id="mno">ยกเลิก (Esc)</button><button class="btn bad" id="myes">ยืนยัน (Enter)</button></div></div></div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const send = (name, payload) => { if (typeof callEvent === "function") callEvent(name, payload == null ? null : JSON.stringify(payload)); };
+  const on = (name, fn) => window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (v) => String(Math.round((Number(v) || 0) * 100) / 100);
+  let boot = { adminKey: "home", flags: {} }, st = {};
+
+  // ---------------- เมาส์ ----------------
+  const stage = $("stage");
+  let acc = { dx: 0, dy: 0 }, last = null, raf = 0;
+  const frac = (e) => ({ x: e.clientX / innerWidth, y: e.clientY / innerHeight, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, buttons: e.buttons });
+  function flush() { raf = 0; if (last) { send("s:mouse", { ...last, dx: acc.dx, dy: acc.dy }); acc = { dx: 0, dy: 0 }; last = null; } }
+  window.addEventListener("mousemove", (e) => {
+    if (e.target.closest && (e.target.closest(".gp") || e.target.closest(".search") || e.target.closest(".modal")) && !e.buttons) return;
+    acc.dx += e.movementX || 0; acc.dy += e.movementY || 0; last = frac(e);
+    if (!raf) raf = requestAnimationFrame(flush);
+  });
+  let downStage = 0;
+  stage.addEventListener("mousedown", (e) => { e.preventDefault(); const a = document.activeElement; if (a && a.blur) a.blur(); downStage |= 1 << e.button; send("s:down", { ...frac(e), button: e.button }); });
+  window.addEventListener("mouseup", (e) => { if (!(downStage & (1 << e.button))) return; downStage &= ~(1 << e.button); send("s:up", { ...frac(e), button: e.button }); });
+  window.addEventListener("auxclick", (e) => e.preventDefault());
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+  stage.addEventListener("wheel", (e) => { e.preventDefault(); send("s:wheel", { d: e.deltaY > 0 ? 1 : -1 }); }, { passive: false });
+
+  // ---------------- คีย์บอร์ด ----------------
+  const typing = (e) => e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+  window.addEventListener("keydown", (e) => {
+    if ($("modal").classList.contains("show")) { if (e.key === "Enter") answer(true); else if (e.key === "Escape") answer(false); e.preventDefault(); return; }
+    if ($("search").classList.contains("show")) { searchKey(e); return; }
+    if (typing(e)) { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); return; }
+    if (e.shiftKey && e.code === "KeyA" && !st.tf) { e.preventDefault(); openSearch(); return; }
+    if (e.code === "Enter" && document.activeElement && document.activeElement.tagName === "BUTTON") document.activeElement.blur();
+    e.preventDefault();
+    send("s:key", { code: e.code, key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey });
+  });
+  window.addEventListener("keyup", (e) => {
+    if (typing(e)) return;
+    if (/^(Shift|Control)(Left|Right)$/.test(e.code)) send("s:key", { code: e.code, key: "", shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, up: true });
+  });
+
+  // ---------------- แผง ----------------
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const d = b.dataset;
+    if (b.id === "myes") return answer(true);
+    if (b.id === "mno") return answer(false);
+    if (d.pick) return pick(Number(d.pick));
+    if (!d.a) return;
+    if (d.a === "addOpen") return openSearch();
+    send("s:ui", { act: d.a, v: d.v, ctrl: !!d.ctrl });
+  });
+  document.addEventListener("change", (e) => { const el = e.target; if (el && el.dataset && el.dataset.f) send("s:ui", { act: "set", field: el.dataset.f, value: Number(el.value) }); });
+
+  function renderKeys() {
+    const K = String(boot.adminKey || "home").toUpperCase();
+    if (boot.style !== "blender") {
+      $("keys").innerHTML = [
+        ["คลิกซ้าย", "เลือก (Shift = เพิ่ม)"], ["ลากลูกศร X Y Z", "ขยับตามแกน"], ["R", "สลับ ขยับ ↔ หมุน"], ["ลากวง", "หมุน ทีละ 15° (Shift = ละเอียด 1°)"],
+        ["Enter", "วาง (บันทึก)"], ["Esc", "ยกเลิก กลับที่เดิม"], ["Shift+A / Shift+D", "เพิ่ม / ก๊อป"], ["X / Delete", "ลบ (ของเกม = ซ่อน)"],
+        ["Alt+G / Alt+R / Alt+S", "ลงพื้น / ตั้งตรง / ขนาด 1"], ["Ctrl+Z / Ctrl+Shift+Z", "ย้อน / ทำซ้ำ"],
+        ["เมาส์กลางลาก", "หมุนกล้อง"], ["Shift+เมาส์กลาง", "เลื่อนกล้อง"], ["Alt+คลิกซ้ายลาก", "หมุนกล้อง (ไม่มีเมาส์กลาง)"], ["ล้อเมาส์", "ซูม"],
+        ["Num1 / Num3 / Num7", "หน้า / ขวา / บน"], ["Num5 / Num.", "Ortho / ซูมไปที่ชิ้นที่เลือก"], [K, "ออก (บันทึกให้อัตโนมัติ)"],
+      ].map(([a, b]) => `<kbd>${esc(a)}</kbd> ${esc(b)}`).join("<br>");
+      $("b-exit").textContent = `✖ ออกจากโหมด (${K})`;
+      return;
+    }
+    $("keys").innerHTML = [
+      ["คลิกซ้าย", "เลือก (Shift = เพิ่ม/เอาออก)"], ["A / Alt+A", "เลือกทั้งหมดใกล้ ๆ / ยกเลิกเลือก"],
+      ["G / R / S", "ย้าย / หมุน / ขนาด"], ["ตามด้วย X Y Z", "ล็อกแกน (Shift = ยกเว้นแกน)"], ["พิมพ์ตัวเลข", "ใส่ค่าตรง ๆ เช่น G Z 25"],
+      ["Ctrl / Shift", "ทีละช่อง / ละเอียด"], ["คลิกซ้าย / Enter", "ยืนยัน"], ["คลิกขวา / Esc", "ยกเลิก"],
+      ["Alt+G / Alt+R / Alt+S", "ลงพื้น / ตั้งตรง / ขนาด 1"], ["Shift+A", "เพิ่มพร็อพ"], ["Shift+D", "ก๊อป"], ["X / Delete", "ลบ (ของเกม = ซ่อน)"],
+      ["Ctrl+Z / Ctrl+Shift+Z", "ย้อน / ทำซ้ำ"], ["เมาส์กลางลาก", "หมุนกล้อง"], ["Shift+เมาส์กลาง", "เลื่อนกล้อง"], ["Alt+คลิกซ้ายลาก", "หมุนกล้อง (ไม่มีเมาส์กลาง)"],
+      ["ล้อเมาส์ / Num+ Num-", "ซูม"], ["Num1 / Num3 / Num7", "หน้า / ขวา / บน (Ctrl = ด้านตรงข้าม)"], ["Num2 4 6 8", "หมุนกล้องทีละ 15°"],
+      ["Num5", "Ortho"], ["Num. (จุด)", "ซูมไปที่ชิ้นที่เลือก"], ["Ctrl+คลิก ของเกม", "เลือกเฉพาะชิ้นย่อย"], [K, "ออกจากโหมด"],
+    ].map(([a, b]) => `<kbd>${esc(a)}</kbd> ${esc(b)}`).join("<br>");
+    $("b-exit").textContent = `✖ ออกจากโหมด (${K})`;
+  }
+  function render() {
+    $("bar").textContent = st.status || ""; $("bar").classList.toggle("show", !!st.status);
+    const simple = st.style !== "blender";
+    document.body.classList.toggle("simple", simple); document.body.classList.toggle("blender", !simple);
+    if (simple) {
+      $("mode").textContent = `🎬 ${st.gmode === "rotate" ? "⟳ โหมดหมุน (ลากวง)" : "✥ โหมดขยับ (ลากลูกศร)"} · R สลับ · Enter วาง · Esc ยกเลิก${st.canLevel ? " · ของเกม = กรอบฟ้า" : ""}`;
+      $("b-gm-move").classList.toggle("on", st.gmode !== "rotate"); $("b-gm-rot").classList.toggle("on", st.gmode === "rotate");
+      $("b-place").disabled = !st.pend; $("b-cpend").disabled = !st.pend;
+    } else $("mode").textContent = st.tf ? "🎬 กำลังแปลง · คลิกซ้าย/Enter ยืนยัน · คลิกขวา/Esc ยกเลิก" : `🎬 โหมดจัดฉาก · Shift+A เพิ่ม · G/R/S แปลง${st.canLevel ? " · ของเกม = กรอบฟ้า" : ""}`;
+    $("count").textContent = `พร็อพในเซิร์ฟ ${st.total || 0} ชิ้น · เลือก ${st.selCount || 0}`;
+    $("camwarn").style.display = st.camFailed ? "" : "none";
+    $("b-snap").classList.toggle("on", !!st.snap);
+    $("b-ortho").classList.toggle("on", !!st.ortho);
+    $("b-undo").disabled = !st.undo; $("b-redo").disabled = !st.redo;
+    const tip = $("tip");
+    if (st.hover) { tip.textContent = st.hover; tip.classList.toggle("level", st.hover.startsWith("🏛️")); tip.style.display = "block"; tip.style.left = (st.mx * innerWidth + 16) + "px"; tip.style.top = (st.my * innerHeight + 14) + "px"; }
+    else tip.style.display = "none";
+    let h = "";
+    if (st.one) {
+      const p = st.one;
+      const f = (k, label, cls = "") => `<b class="${cls}">${label}</b><input data-f="${k}" type="number" step="any" value="${fmt(p[k])}">`;
+      h = `<div class="sel"><div class="n">${esc(p.name)}</div>
+        <div class="fields">${f("x", "X", "cx")}${f("y", "Y", "cy")}${f("z", "Z", "cz")}${f("yaw", "Yaw", "cz")}${f("pitch", "Pitch", "cy")}${f("roll", "Roll", "cx")}${f("scale", "ขนาด")}</div></div>`;
+    } else if (st.selCount > 1) h = `<div class="sel"><div class="n">เลือก ${st.selCount} ชิ้น</div><div class="t">${simple ? "ลากลูกศร/วง ขยับพร้อมกัน" : "G/R/S แปลงพร้อมกัน · หมุนรอบจุดกลาง"}</div></div>`;
+    else if (st.level) {
+      h = `<div class="sel level"><div class="n">🏛️ ${esc(st.level.name)}</div><div class="t">ของตัวเกม · ${esc(st.level.key)}</div>
+        <div class="g2"><button class="b" data-a="grab">🔁 หยิบมาแก้${simple ? "" : " (G)"}</button><button class="b bad" data-a="delete">🙈 ซ่อน (X)</button></div>
+        <button class="b" data-a="levelF">${st.level.noF ? "🚪 เปิดปุ่ม F คืน" : "🚪 ปิดปุ่ม F ของชิ้นนี้"}</button>
+        ${st.level.mesh ? "" : `<div class="warn">ชิ้นนี้ไม่มีโมเดลเดี่ยว ซ่อนได้อย่างเดียว</div>`}</div>`;
+    } else h = `<div class="t">คลิกพร็อพเพื่อเลือก${st.canLevel ? " · ของเกมขึ้นกรอบฟ้าเมื่อชี้" : ""}</div>`;
+    if (simple && st.pend) h += `<div class="pend">⚠️ ยังไม่บันทึก ${st.pend} ชิ้น · Enter = วาง · Esc = ยกเลิก</div>`;
+    const box = $("selbox");
+    if (!box.contains(document.activeElement)) box.innerHTML = h;
+  }
+
+  // ---------------- ยืนยันลบ ----------------
+  function answer(yes) { $("modal").classList.remove("show"); send("s:ui", { act: "confirm", yes }); }
+  on("s:confirm", (d) => { $("mtext").textContent = (d && d.text) || "ยืนยัน?"; $("modal").classList.add("show"); });
+
+  // ---------------- ➕ ค้นหาพร็อพ (Shift+A) ----------------
+  let catalog = null, loadingAll = null, results = [], cur = 0;
+  function loadScript(src) { return new Promise((res) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = res; document.head.appendChild(s); }); }
+  function niceName(f) { return f.replace(/^(SM|BP)_/, "").replace(/^(HW|HM|HGW|Sanc|SANC|CampA|CampB|CampC|Gob|GobMine|Int|Ext)_/, "").replace(/_/g, " ").trim(); }
+  function loadAll() {
+    if (loadingAll) return loadingAll;
+    loadingAll = loadScript("catalog/index.js").then(async () => {
+      const I = window.PKPropsIndex || { cats: [] };
+      await Promise.all(I.cats.map((c) => loadScript("catalog/" + c.file)));
+      const out = [], seen = new Set();
+      for (const c of I.cats) {
+        const raw = (window.PKPropsCat || {})[c.id]; if (!raw) continue;
+        if (Array.isArray(raw)) { for (const x of raw) if (!seen.has(x.p)) { seen.add(x.p); out.push({ p: x.p, n: x.n, c: c.th }); } continue; }
+        const bp = /_bp$/.test(c.id);
+        for (const [di, f] of raw.items) { const p = `/Game/${raw.dirs[di]}/${f}.${f}${bp ? "_C" : ""}`; if (seen.has(p)) continue; seen.add(p); out.push({ p, n: niceName(f), c: c.th, lo: (niceName(f) + " " + p).toLowerCase() }); }
+      }
+      for (const x of out) if (!x.lo) x.lo = (x.n + " " + x.p).toLowerCase();
+      catalog = out;
+      $("sinfo").textContent = `${out.length.toLocaleString()} ชิ้น · ⭐ ขึ้นก่อน · ไม่แสดง 🚫`;
+      doSearch();
+    });
+    return loadingAll;
+  }
+  function openSearch() { $("search").classList.add("show"); $("sq").value = ""; $("sq").focus(); results = []; $("sres").innerHTML = ""; loadAll(); }
+  function closeSearch() { $("search").classList.remove("show"); const a = document.activeElement; if (a && a.blur) a.blur(); }
+  function doSearch() {
+    if (!catalog) return;
+    const q = $("sq").value.trim().toLowerCase(), F = boot.flags || {};
+    const words = q.split(/\s+/).filter(Boolean);
+    let list = catalog.filter((x) => F[x.p] !== -1 && words.every((w) => x.lo.includes(w)));
+    if (!q) list = list.filter((x) => F[x.p] === 1 || /แนะนำ/.test(x.c));
+    list.sort((a, b) => (F[b.p] === 1) - (F[a.p] === 1));
+    results = list.slice(0, 60); cur = 0;
+    $("sres").innerHTML = results.map((x, i) => `<div class="ri ${i === cur ? "on" : ""}" data-i="${i}"><span>${F[x.p] === 1 ? "⭐ " : ""}${esc(x.n)}</span><span class="m">${esc(x.c)}</span></div>`).join("")
+      || `<div class="t">${q ? "ไม่พบ" : "พิมพ์ชื่อเพื่อค้นทั้งเกม"}</div>`;
+  }
+  function pick(i) { const x = results[i]; if (!x) return; closeSearch(); send("s:ui", { act: "add", model: x.p, name: x.n }); }
+  function searchKey(e) {
+    if (e.key === "Escape") { e.preventDefault(); closeSearch(); return; }
+    if (e.key === "Enter") { e.preventDefault(); pick(cur); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); cur = Math.max(0, Math.min(results.length - 1, cur + (e.key === "ArrowDown" ? 1 : -1)));
+      for (const el of document.querySelectorAll(".ri")) el.classList.toggle("on", Number(el.dataset.i) === cur);
+      const el = document.querySelector(`.ri[data-i="${cur}"]`); if (el) el.scrollIntoView({ block: "nearest" });
+    }
+  }
+  let sT = 0;
+  $("sq").addEventListener("input", () => { clearTimeout(sT); sT = setTimeout(doSearch, 120); });
+  $("sres").addEventListener("click", (e) => { const r = e.target.closest(".ri"); if (r) pick(Number(r.dataset.i)); });
+
+  on("s:boot", (d) => { boot = { ...boot, ...(d || {}) }; renderKeys(); render(); });
+  on("s:state", (d) => { if (!d) return; st = d; render(); });
+  on("s:search", (d) => { if (d && d.open) openSearch(); });
+  send("s:ready", null);
+})();
+</script>
+</body>
+</html>

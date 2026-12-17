@@ -1,0 +1,51 @@
+/* Portkey_Props v1.3.1 — ธีมในตัว (โทนเดียวกับเมนู ADMIN ของ sixski-admin) · ไม่ต้องพึ่ง Portkey_Admin */
+:root {
+  --text: #ececee; --muted: #9a9aa2; --line: #34343a;
+  --panel: #18181b; --panel-2: #232327;
+  --gold: #7bb6ff; --bad: #ff8a7a; --good: #7ee2a8;
+  --accent: #2f6fde;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-size: 13px; color: var(--text); }
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+input, select { background: #0f0f11; border: 1px solid #2c2c31; border-radius: 8px; padding: 4px 8px; color: var(--text); outline: none; }
+input:focus, select:focus { border-color: var(--accent); }
+.muted { color: var(--muted); }
+
+/* ปุ่ม */
+.btn { background: #2a2a2f; border: 1px solid transparent; border-radius: 10px; padding: 7px 10px; font-weight: 700; color: var(--text); cursor: pointer; }
+.btn:hover:not(:disabled) { background: #333339; }
+.btn:disabled { opacity: .35; cursor: default; }
+.btn.alt { background: #2a2a2f; }
+.btn.bad, .b.bad { background: #3a1715 !important; color: #ff9a8d !important; border-color: transparent !important; }
+.btn.bad:hover, .b.bad:hover { background: #4d1e1b !important; }
+.btn.blue { background: var(--accent); color: #fff; }
+.ok, .btn.ok { background: #2f8f5e !important; border-color: transparent !important; color: #fff !important; }
+.ok:hover { background: #37a36c !important; }
+#p-fav.on, .btn.fav { background: #3b3112; color: #f2c94c; }
+
+/* แผงด้านขวา (จัดวาง / ดูตัวอย่าง / โหมดฉาก) */
+.gp { background: rgba(16, 16, 18, .96) !important; border: 1px solid var(--line) !important; border-radius: 16px !important; box-shadow: 0 12px 34px rgba(0, 0, 0, .6) !important; color: var(--text); }
+.gp h2 { color: #fff !important; font-size: 16px !important; }
+.gp .t, .t { color: var(--muted) !important; }
+.pcount { color: #c9c9cf !important; }
+.gp .modes button, .b, .steps button, .views button, .fields button { background: #232327 !important; border: 1px solid transparent !important; border-radius: 8px !important; color: #d6d6dc !important; }
+.gp .modes button:hover, .b:hover, .steps button:hover, .views button:hover, .fields button:hover { background: #2f2f34 !important; color: #fff !important; }
+.gp .modes button.on, .b.on, .steps button.on, .views button.on { background: var(--accent) !important; color: #fff !important; }
+.keys { color: #c9c9cf !important; border-top-color: #2a2a2f !important; }
+.sep { border-top-color: #2a2a2f !important; }
+kbd { background: #2a2a2f !important; border: 1px solid #3a3a3f !important; border-radius: 5px !important; color: #fff !important; font-family: inherit; }
+details summary { color: var(--muted) !important; }
+
+/* ป้ายลอย / แถบบน */
+.camtip, .bar, .mode, .tip { background: rgba(16, 16, 18, .92) !important; border: 1px solid var(--line) !important; border-radius: 10px !important; color: #fff !important; }
+.tip.level { border-color: #2f5fa8 !important; color: #cfe6ff !important; }
+.sel { background: #1f1f23 !important; border: 1px solid #2a2a2f !important; border-radius: 12px !important; }
+.sel .n { color: #fff !important; }
+.sel.level { border-color: #2f5fa8 !important; } .sel.level .n { color: #9cc8ff !important; }
+.modal .box { background: #1d1d21 !important; border: 1px solid #2c2c31 !important; border-radius: 16px !important; color: var(--text); }
+.warn { color: #ffcf8a !important; }
+.search { background: rgba(16, 16, 18, .97) !important; border: 1px solid var(--line) !important; border-radius: 16px !important; }
+.ri.on, .ri:hover { background: #1d2a3d !important; color: #fff !important; }
+.gp::-webkit-scrollbar { width: 8px; } .gp::-webkit-scrollbar-thumb { background: #2f2f34; border-radius: 4px; }
+.cx { color: #ff6b6b !important; } .cy { color: #5dff70 !important; } .cz { color: #6f9bff !important; }
