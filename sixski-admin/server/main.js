@@ -497,7 +497,7 @@ const DEFAULT_WEATHERS = [
   { name: "Snow_01", label: "หิมะ" },
 ];
 const SEASONS = ["ใบไม้ผลิ", "ฤดูร้อน", "ใบไม้ร่วง", "ฤดูหนาว"];
-const sv = Object.assign({ weathers: DEFAULT_WEATHERS, weather: null, season: null, scale: null, dayMinutes: null, frozen: false, clock: null, tags: "all" }, readJson(SETTINGS_FILE, {}));
+const sv = Object.assign({ weathers: DEFAULT_WEATHERS, weather: null, season: null, scale: null, dayMinutes: null, frozen: false, clock: null, tags: "all", timeOffset: 0 }, readJson(SETTINGS_FILE, {}));
 if (!Array.isArray(sv.weathers) || !sv.weathers.length) sv.weathers = DEFAULT_WEATHERS;
 const saveSettings = () => { try { writeJson(SETTINGS_FILE, sv); } catch (e) { console.error(`[${RES}] save settings failed: ${e.message}`); } };
 const W = () => (typeof World !== "undefined" ? World : null);
@@ -566,7 +566,8 @@ const REAL_CLOCK = { on: true, dayMinutes: 120, anchorThai: 360, anchorGame: 360
 function realGameMinutes(now = Date.now()) {
   const thai = ((now / 60000 + 420) % 1440 + 1440) % 1440;               // เวลาไทย (UTC+7) เป็นนาทีของวัน
   const since = ((thai - REAL_CLOCK.anchorThai) % 1440 + 1440) % 1440;   // นาทีจริงตั้งแต่ 06:00 ไทย
-  return ((REAL_CLOCK.anchorGame + since * (1440 / REAL_CLOCK.dayMinutes)) % 1440 + 1440) % 1440;
+  const base = (REAL_CLOCK.anchorGame + since * (1440 / REAL_CLOCK.dayMinutes)) % 1440;
+  return ((base + (Number(sv.timeOffset) || 0)) % 1440 + 1440) % 1440;   // + ค่าปรับเวลาทดสอบ (ตั้งจากเมนู เวลา)
 }
 /** ตั้งเวลาในเกมให้ตรงเวลาจริง (ไม่แตะตอนหยุดเวลา) */
 function syncRealTime() {
@@ -594,9 +595,16 @@ const SETTING_ACTIONS = {
   setTime: ["time", (player, d) => {
     const h = Math.floor(num(d.h, -1)), m = Math.floor(num(d.m, -1));
     if (h < 0 || h > 23 || m < 0 || m > 59) return notify(player, "เวลาไม่ถูกต้อง ใส่แบบ ชั่วโมง:นาที เช่น 22:00", false);
-    if (!callWorld("setTime", h, m, 0)) return notify(player, "ตั้งเวลาไม่ได้ (เซิร์ฟไม่รองรับ)", false);
-    if (manual) manual = { ...manual, base: h * 60 + m, at: Date.now() };
-    sv.clock = { h, m }; saveSettings();
+    if (REAL_CLOCK.on) {
+      // v1.9.4 เวลาตามจริง: ตั้งเป็น "ค่าปรับ" แทน เพื่อให้เวลาเดินต่อจากเวลาที่ตั้ง (ใช้ทดสอบได้โดยไม่ต้องรอ)
+      const base = realGameMinutes() - (Number(sv.timeOffset) || 0);
+      sv.timeOffset = ((h * 60 + m - base) % 1440 + 1440) % 1440;
+      saveSettings(); syncRealTime(); pushClock();
+    } else {
+      if (!callWorld("setTime", h, m, 0)) return notify(player, "ตั้งเวลาไม่ได้ (เซิร์ฟไม่รองรับ)", false);
+      if (manual) manual = { ...manual, base: h * 60 + m, at: Date.now() };
+      sv.clock = { h, m }; saveSettings();
+    }
     log("time", player, null, { time: `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` });
     notify(player, `ตั้งเวลาเป็น ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} แล้ว`);
   }],
@@ -1091,6 +1099,8 @@ Events.on("consoleCommand", (command, args) => {
 // ---------------------------------------------------------------------
 const api = {
   version: VERSION,
+  /** v1.9.4 นาทีของวันในเกม (0-1439) ตามเวลาจริง + ค่าปรับเวลาทดสอบ · resource อื่นใช้เป็นเวลาเดียวกับนาฬิกาเกม */
+  gameMinutes: (now) => (REAL_CLOCK.on ? Math.floor(realGameMinutes(now)) : null),
   registerPerms(resource, list, group) { const n = registerPerms(resource, list, group); if (n) for (const p of allPlayers()) if (isHead(p)) send(p, "sixski:ranks", rankData()); return n; },
   can: (player, perm) => can(player, perm),
   /** v1.9.3 รายชื่อยศทั้งหมด (Head ก่อน): [{ id, name, color }] */

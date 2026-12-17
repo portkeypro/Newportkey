@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.3.0
+// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.3.1
 // 🎩 คัดสรรบ้าน (ตัวทดสอบ คนเดียว ยังไม่มีกลุ่ม และยังไม่มีขอตามเพื่อน)
 // ลำดับ: ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน
 // - เริ่มด้วยการกด F ที่จุดลงทะเบียน (v0.3.0) หรือคำสั่งแชต /sorting
@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -178,6 +178,11 @@ const toMin = (hhmm) => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(hhmm ||
 const fmtMin = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
 /** นาทีในเกม (0-1439) ณ เวลาจริง now */
 function gameMinutes(now = Date.now()) {
+  // v0.3.1 ใช้เวลาเดียวกับนาฬิกาเกมของ sixski-admin (รวมค่าปรับเวลาทดสอบ) ถ้ามี · ไม่มีก็คำนวณเอง
+  try {
+    const sx = Exports.get("sixski-admin", "api");
+    if (sx && typeof sx.gameMinutes === "function") { const v = sx.gameMinutes(now); if (Number.isFinite(Number(v))) return Math.floor(Number(v)) % 1440; }
+  } catch { /* ไม่มี sixski-admin หรือเวอร์ชันเก่า */ }
   const perDay = Math.max(1, Number(cfg.realMinutesPerGameDay) || 120);
   const aReal = toMin(cfg.anchorRealThai), aGame = toMin(cfg.anchorGame);
   const thaiMin = ((now / 60000 + 7 * 60) % 1440 + 1440) % 1440;                    // นาทีของวันตามเวลาไทย
