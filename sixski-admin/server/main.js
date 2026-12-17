@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.3";
+const VERSION = "1.9.4";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -539,7 +539,7 @@ setInterval(() => pushClock(), 10000);
 setInterval(() => { const c = readClock(); sv.clock = { h: c.h, m: c.m }; saveSettings(); }, 60000);
 // ความยาว 1 วันในเกม (นาทีจริง) -> ความเร็ว (นาทีในเกมต่อ 1 วินาทีจริง): 24 นาที = 1 (ปกติของเกม), 120 นาที = 0.2
 const scaleOfDay = (min) => 1440 / (Math.max(1, min) * 60);
-function currentScale() { return sv.dayMinutes ? scaleOfDay(sv.dayMinutes) : sv.scale == null ? 1 : sv.scale; }
+function currentScale() { if (REAL_CLOCK.on) return scaleOfDay(REAL_CLOCK.dayMinutes); return sv.dayMinutes ? scaleOfDay(sv.dayMinutes) : sv.scale == null ? 1 : sv.scale; }
 function applyScale() {
   const keep = readClock();
   manual = null;
@@ -558,14 +558,34 @@ setInterval(() => {
   const t = manualNow();
   callWorld("setTime", Math.floor(t / 60), Math.floor(t % 60), Math.floor((t * 60) % 60));
 }, 10000);
+// v1.9.4 เวลาในเกมตามเวลาไทยจริง (ตามสเปก): 1 วันในเกม = 120 นาทีจริง · 06:00 เวลาไทย = 06:00 ในเกม
+// รีสตาร์ทแล้วเวลาไม่คลาด เพราะคำนวณจากเวลาจริงทุกครั้ง (เดิมกลับไปใช้เวลาที่เซฟไว้ทุกนาที)
+// ปิดได้ด้วย REAL_CLOCK.on = false (ย้อนกลับไปใช้เวลาที่เซฟไว้เหมือนเดิม)
+const REAL_CLOCK = { on: true, dayMinutes: 120, anchorThai: 360, anchorGame: 360 };
+/** นาทีของวันในเกม (0-1439) ณ เวลาจริง now */
+function realGameMinutes(now = Date.now()) {
+  const thai = ((now / 60000 + 420) % 1440 + 1440) % 1440;               // เวลาไทย (UTC+7) เป็นนาทีของวัน
+  const since = ((thai - REAL_CLOCK.anchorThai) % 1440 + 1440) % 1440;   // นาทีจริงตั้งแต่ 06:00 ไทย
+  return ((REAL_CLOCK.anchorGame + since * (1440 / REAL_CLOCK.dayMinutes)) % 1440 + 1440) % 1440;
+}
+/** ตั้งเวลาในเกมให้ตรงเวลาจริง (ไม่แตะตอนหยุดเวลา) */
+function syncRealTime() {
+  if (!REAL_CLOCK.on || sv.frozen) return;
+  const t = realGameMinutes();
+  if (manual) manual = { ...manual, base: t, at: Date.now() };
+  callWorld("setTime", Math.floor(t / 60), Math.floor(t % 60), Math.floor((t * 60) % 60));
+}
 function applySaved() {
   if (sv.season != null) callWorld("setSeason", sv.season);
   if (sv.weather) callWorld("setWeather", sv.weather);
-  if (sv.clock) callWorld("setTime", sv.clock.h, sv.clock.m, 0);
+  if (REAL_CLOCK.on) sv.dayMinutes = REAL_CLOCK.dayMinutes;
+  else if (sv.clock) callWorld("setTime", sv.clock.h, sv.clock.m, 0);
   applyScale();
+  syncRealTime();
   applyAllTags();
 }
 setTimeout(applySaved, 1000);
+setInterval(syncRealTime, 60000);
 function settingsData() {
   return { ...clockPayload(), dayMinutes: sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24), weathers: sv.weathers, seasons: SEASONS, savedWeather: sv.weather, tags: sv.tags };
 }
