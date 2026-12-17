@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.9";
+const VERSION = "0.3.10";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -359,7 +359,7 @@ function pump() {
   const walk = hatSet;
   console.log(`[${RES}] เทิร์น ${nameOf(p)}: จุดหมวก=${hatSet ? "ตั้งแล้ว" : "ยังไม่ตั้ง"} · อ่านตำแหน่งได้=${posKnown} · โหมด=${walk ? "เดินไปหมวก" : "ปุ่มพร้อมแล้ว"}`);
   ceremony = { player: p, stage: "turn", timer: null, walk, until: Date.now() + sec * 1000 };
-  if (walk) { sendWalk(); say(p, "ถึงคิวของคุณแล้ว เดินไปที่หมวกคัดสรรได้เลย"); }
+  if (walk) { send(p, "dorm:seat", pointOf("hat")); sendWalk(); say(p, "ถึงคิวของคุณแล้ว ตัวละครจะไปนั่งที่เก้าอี้หมวกคัดสรร"); }
   else send(p, "dorm:turn", { timeoutSec: sec });
   ceremony.timer = setTimeout(() => {
     // ไม่กดพร้อมทันเวลา: ไปต่อท้ายคิว
@@ -614,6 +614,8 @@ Events.onClient("dorm:open", (p) => { online.add(p); openRegistration(p); });
 Events.onClient("dorm:start", (p) => startQuiz(p));
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
+// ผู้เล่นนั่งที่เก้าอี้หมวกแล้ว (client เรียกหลัง anchor สำเร็จ) = ถึงหมวก
+Events.onClient("dorm:seated", (p) => { if (ceremony && ceremony.player === p && ceremony.stage === "turn" && ceremony.walk) ready(p, true); });
 Events.onClient("dorm:cancel", (p) => {
   const s = sessions.get(sk(p));
   if (s && (s.phase === "register" || s.phase === "closed")) sessions.delete(sk(p));
