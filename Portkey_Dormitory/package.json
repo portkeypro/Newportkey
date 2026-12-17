@@ -1,0 +1,13 @@
+{
+  "name": "Portkey_Dormitory",
+  "version": "0.1.0",
+  "author": "Portkey",
+  "description": "คัดสรรบ้าน (ตัวทดสอบ คนเดียว): ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน ทำงานได้ด้วยตัวเอง ไม่พึ่ง resource อื่น",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}

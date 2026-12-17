@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คัดสรรบ้าน: คิวและประกาศ</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:transparent;overflow:hidden;pointer-events:none;user-select:none}
+body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif}
+#queue{position:fixed;right:24px;top:16px;display:none;flex-direction:column;gap:2px;padding:12px 18px;border:1px solid #5a4a22;border-radius:14px;background:rgba(15,20,36,.88)}
+#queue.on{display:flex}
+#queue small{font-size:14px;color:#b9b29d}
+#queue b{font-size:22px;color:#e0b04f}
+#center{position:fixed;left:50%;top:16%;transform:translateX(-50%);width:820px;max-width:calc(100vw - 32px);display:none;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:26px 32px;border:1px solid #5a4a22;border-radius:18px;background:rgba(15,20,36,.9);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+#center.on{display:flex}
+#who{font-size:15px;font-weight:600;color:#e0b04f}
+#speech{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-size:22px;line-height:1.6;color:#d6cfba}
+#house{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;font-size:56px;line-height:1.2;display:none}
+#house.on{display:block}
+</style>
+</head>
+<body>
+<div id="queue"><small>คิวพิธีสวมหมวก</small><b id="q-pos"></b><small id="q-size"></small></div>
+<div id="center"><div id="who"></div><div id="speech"></div><div id="house"></div></div>
+<script>
+(() => {
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const $ = (id) => document.getElementById(id);
+  const COLORS = { Gryffindor: "#e0574c", Slytherin: "#4fae78", Ravenclaw: "#6f96e6", Hufflepuff: "#e3b93c" };
+  let hide = null;
+
+  on("h:queue", (d) => {
+    const pos = Number(d.pos) || 0;
+    $("queue").classList.toggle("on", pos > 0);
+    $("q-pos").textContent = `ลำดับที่ ${pos}`;
+    $("q-size").textContent = d.size ? `จากทั้งหมด ${d.size} คน` : "";
+  });
+  on("h:hat", (d) => {
+    clearTimeout(hide);
+    $("who").textContent = d.mine ? "หมวกคัดสรรกำลังพิจารณาคุณ" : `หมวกคัดสรรกำลังพิจารณา ${d.name || ""}`;
+    $("speech").textContent = d.speech || "";
+    $("house").classList.remove("on");
+    $("center").classList.add("on");
+    hide = setTimeout(() => $("center").classList.remove("on"), 30000);   // กันค้าง ถ้าประกาศไม่มา
+  });
+  on("h:announce", (d) => {
+    clearTimeout(hide);
+    $("who").textContent = d.mine ? "บ้านของคุณคือ" : `${d.name || ""} ได้อยู่บ้าน`;
+    const h = $("house"); h.textContent = d.text || d.houseTh || ""; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on");
+    $("center").classList.add("on");
+    hide = setTimeout(() => $("center").classList.remove("on"), (Number(d.holdSec) || 8) * 1000);
+  });
+  send("h:ready");
+})();
+</script>
+</body>
+</html>

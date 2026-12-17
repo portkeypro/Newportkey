@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>คัดสรรบ้าน</title>
+<style>
+:root{--bg2:#171e34;--card:#1d2540;--ink:#f3ecd9;--mut:#b9b29d;--soft:#d6cfba;--gold:#e0b04f;--line:#2e3858;--edge:#5a4a22}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:rgba(8,9,16,.55);color:var(--ink);font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
+h1{margin:0;font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;line-height:1.25}
+button{font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#clock{position:fixed;right:24px;top:16px;padding:6px 14px;border:1px solid var(--edge);border-radius:999px;background:rgba(15,20,36,.8);font-size:15px;color:var(--gold)}
+.panel{display:none;width:640px;max-width:calc(100vw - 32px);background:var(--bg2);border:1px solid var(--edge);border-radius:18px;padding:36px 40px;flex-direction:column;gap:20px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.panel.on{display:flex}
+#quiz{width:760px;gap:18px}
+#closed,#turn{width:600px}
+.head{display:flex;flex-direction:column;gap:6px}
+.eye{font-size:15px;font-weight:600;color:var(--gold)}
+.eye.mut{color:var(--mut)}
+.row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
+.row span:first-child{color:var(--mut)}
+.row span:last-child{font-weight:600;text-align:right}
+.row .gold{color:var(--gold)}
+p{margin:0;font-size:18px;color:var(--soft)}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.go{background:var(--gold);color:#1a1405;border:0;border-radius:12px;padding:14px 26px;font-weight:600;font-size:18px;min-height:52px}
+.ghost{background:none;border:1px solid #46527a;color:var(--ink);border-radius:12px;padding:14px 22px;font-size:18px;min-height:52px}
+.bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold);transition:width .3s}
+.meta{display:flex;justify-content:space-between;gap:16px}
+.meta .cat{font-size:15px;color:var(--mut)}
+.opts{display:flex;flex-direction:column;gap:12px}
+.opt{text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 20px;min-height:60px;display:flex;gap:14px;align-items:flex-start;font-size:19px;line-height:1.5}
+.opt b{color:var(--gold);flex:none}
+.opt:hover{border-color:var(--gold)}
+.opt:disabled{opacity:.55;cursor:default}
+.hint{font-size:15px;color:var(--mut)}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div id="clock" hidden></div>
+
+<div class="panel" id="register">
+  <div class="head"><div class="eye">เปิดรับอยู่ ปิดรับ <span id="r-to"></span> ในเกม</div><h1 style="font-size:34px">โต๊ะลงทะเบียนคัดสรรบ้าน</h1></div>
+  <div>
+    <div class="row"><span>ชื่อตัวละคร</span><span id="r-name"></span></div>
+    <div class="row"><span>แบบทดสอบ</span><span><span id="r-total"></span> ข้อ ไม่มีคำตอบถูกหรือผิด</span></div>
+  </div>
+  <div class="btns"><button class="go" id="r-start">ลงทะเบียนและเริ่มทำแบบทดสอบ</button><button class="ghost" id="r-later">ไว้ทีหลัง</button></div>
+</div>
+
+<div class="panel" id="closed">
+  <div class="head"><div class="eye mut">ยังไม่เปิดรับ</div><h1 style="font-size:34px">โต๊ะลงทะเบียนปิดอยู่</h1></div>
+  <p>โต๊ะเปิดรับลงทะเบียนช่วง <span id="c-range"></span> ในเกม ของทุกวันในเกม</p>
+  <div>
+    <div class="row"><span>เวลาในเกมตอนนี้</span><span id="c-now"></span></div>
+    <div class="row"><span>เวลาเปิดลงทะเบียน</span><span class="gold" id="c-open"></span></div>
+  </div>
+  <div class="btns"><button class="ghost" id="c-close">ปิด</button></div>
+</div>
+
+<div class="panel" id="quiz">
+  <div class="bar"><i id="q-bar" style="width:0%"></i></div>
+  <div class="meta"><div class="eye" id="q-step"></div><div class="cat" id="q-cat"></div></div>
+  <h1 style="font-size:30px" id="q-text"></h1>
+  <div class="opts" id="q-opts"></div>
+  <div class="hint">กดเลือกคำตอบเพื่อไปข้อถัดไป</div>
+</div>
+
+<div class="panel" id="turn">
+  <div class="head"><div class="eye">ถึงคิวของคุณแล้ว</div><h1 style="font-size:34px">พิธีสวมหมวกคัดสรร</h1></div>
+  <p>เดินไปนั่งที่เก้าอี้หน้าโพเดียมอาจารย์ใหญ่ แล้วกดพร้อมแล้วเพื่อให้หมวกประกาศบ้าน</p>
+  <div class="btns"><button class="go" id="t-go">พร้อมแล้ว</button></div>
+</div>
+
+<script>
+(() => {
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const $ = (id) => document.getElementById(id);
+  const LETTERS = ["ก", "ข", "ค", "ง"];
+  const dots = (t) => String(t || "").replace(":", ".");
+
+  function show(id) { for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
+  function clock(t) { const c = $("clock"); c.hidden = !t; c.textContent = t || ""; }
+
+  on("d:show", (m) => {
+    const d = m.data || {};
+    if (m.screen === "register") {
+      clock(d.now);
+      $("r-to").textContent = d.to || "";
+      $("r-name").textContent = d.name || "";
+      $("r-total").textContent = d.total || 10;
+      $("r-start").disabled = false;
+      show("register"); $("r-start").focus();
+    } else if (m.screen === "closed") {
+      clock(d.now);
+      $("c-range").textContent = `${d.from || ""}–${d.to || ""}`;
+      $("c-now").textContent = d.now || "";
+      $("c-open").textContent = `${dots(d.from)} - ${dots(d.to)}`;
+      show("closed"); $("c-close").focus();
+    } else if (m.screen === "quiz") {
+      clock("");
+      $("q-bar").style.width = `${((d.no - 1) / d.total) * 100}%`;
+      $("q-step").textContent = `ข้อ ${d.no} จาก ${d.total}`;
+      $("q-cat").textContent = d.category ? `หมวด: ${d.category}` : "";
+      $("q-text").textContent = d.q || "";
+      const box = $("q-opts"); box.textContent = "";
+      (d.options || []).forEach((text, i) => {
+        const b = document.createElement("button"); b.className = "opt";
+        const l = document.createElement("b"); l.textContent = `${LETTERS[i] || i + 1}.`;
+        const s = document.createElement("span"); s.textContent = text;
+        b.append(l, s);
+        b.onclick = () => { for (const x of box.children) x.disabled = true; send("d:answer", { no: d.no, pick: i }); };
+        box.append(b);
+      });
+      show("quiz");
+    } else if (m.screen === "turn") {
+      clock("");
+      $("t-go").disabled = false;
+      show("turn"); $("t-go").focus();
+    }
+  });
+
+  $("r-start").onclick = () => { $("r-start").disabled = true; send("d:start"); };
+  $("r-later").onclick = () => send("d:close");
+  $("c-close").onclick = () => send("d:close");
+  $("t-go").onclick = () => { $("t-go").disabled = true; send("d:go"); };
+  send("d:ready");
+})();
+</script>
+</body>
+</html>
