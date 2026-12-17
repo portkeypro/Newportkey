@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dungeon (ฝั่งผู้เล่น)  v1.4.0
+// sixski-dungeon (ฝั่งผู้เล่น)  v1.4.1
 // - 🎁 ของดรอปบนพื้น: กด F ใกล้ของ = เก็บ (มาก่อนป้ายทางเข้า) · ไม่มีป้าย ไม่มีแถบบนจอ
 // - หลอด EXP กลางล่างจอ (Lv · EXP / เต็มหลอด) · +EXP เด้ง · เลเวลอัป
 // - สถานะดันเจียนมุมขวาบน (มอนเหลือ · บอส) · ป้ายไทยลอยบนบอส + ทางเข้า (กด F วาร์ป)
@@ -68,12 +68,24 @@
     for (const x of drops) if (Math.hypot(x.x - at.x, x.y - at.y) <= pickRange && Math.abs(at.z - 95 - x.z) < 400) return true;
     return false;
   }
-  function pressF() {
-    if (uiBusy()) return;
-    if (nearDrop()) { if (Date.now() < pickWait) return; pickWait = Date.now() + 250; Events.emitServer("pkdun:pick", {}); return; }
-    if (!near || Date.now() < waitUntil) return;
-    waitUntil = Date.now() + 1500;
+  // v1.4.1: กด F มาได้ 2 ทาง (Key.bind + เช็กปุ่มเองทุก 50 มิลลิวินาที) เพราะ resource อื่นก็ bind F (หอพัก / Leech) แล้วอาจแย่งกัน
+  let lastFAt = 0, fWasDown = false;
+  function pressF(src) {
+    const now = Date.now();
+    if (now - lastFAt < 200) return; // bind กับตัวเช็กเห็นการกดครั้งเดียวกัน
+    lastFAt = now;
+    if (uiBusy()) { if (near) console.log(`[${RES}] F (${src}): มีหน้าต่างอื่นเปิดอยู่ ข้ามไป`); return; }
+    if (nearDrop()) { if (now < pickWait) return; pickWait = now + 250; Events.emitServer("pkdun:pick", {}); return; }
+    if (!near || now < waitUntil) return;
+    waitUntil = now + 1500;
+    console.log(`[${RES}] F (${src}): เข้า ${near.name || near.id}`);
     Events.emitServer("pkdun:enter", { id: near.id });
+  }
+  function pollF() {
+    let down = false;
+    try { down = !!Key.isDown("f"); } catch { return; }
+    if (down && !fWasDown) pressF("poll");
+    fWasDown = down;
   }
   function bind(k, fn) { const f = safe("key " + k, fn); try { Key.bind(k, "down", f); return true; } catch { try { Key.bind(k, f); return true; } catch { return false; } } }
 
@@ -81,7 +93,8 @@
     ensureView();
     try { setInterval(safe("frame", frame), 33); } catch { /* ไม่เป็นไร */ }
     try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
-    if (!bind("f", pressF)) console.warn(`[${RES}] bind F failed`);
+    if (!bind("f", () => pressF("bind"))) console.warn(`[${RES}] bind F failed`);
+    try { setInterval(safe("pollF", pollF), 50); } catch { /* ไม่เป็นไร */ }
     on("pkdun:me", (raw) => emit("hud:me", parse(raw) || {}));
     on("pkdun:gain", (raw) => emit("hud:gain", parse(raw) || {}));
     on("pkdun:drops", (raw) => { const d = parse(raw) || {}; drops = Array.isArray(d.list) ? d.list : []; pickRange = (Number(d.range) || 2) * 100; });
