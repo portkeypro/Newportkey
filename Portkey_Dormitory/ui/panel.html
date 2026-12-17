@@ -98,7 +98,6 @@ p{margin:0;font-size:18px;color:var(--soft)}
       $("c-open").textContent = `${dots(d.from)} - ${dots(d.to)}`;
       show("closed"); $("c-close").focus();
     } else if (m.screen === "quiz") {
-      clock("");
       $("q-bar").style.width = `${((d.no - 1) / d.total) * 100}%`;
       $("q-step").textContent = `ข้อ ${d.no} จาก ${d.total}`;
       $("q-cat").textContent = d.category ? `หมวด: ${d.category}` : "";
@@ -114,7 +113,6 @@ p{margin:0;font-size:18px;color:var(--soft)}
       });
       show("quiz");
     } else if (m.screen === "turn") {
-      clock("");
       $("t-go").disabled = false;
       show("turn"); $("t-go").focus();
     }
