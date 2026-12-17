@@ -52,7 +52,25 @@ Events.on("dorm:register", (raw) => { const d = parse(raw); panelShow(d.open ? "
 Events.on("dorm:question", (raw) => panelShow("quiz", parse(raw)));
 Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
 Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
-Events.on("dorm:walk", (raw) => { panelClose(); hud("h:queue", { pos: 0 }); hud("h:walk", parse(raw)); });
+const SIT_CLIP = "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/Player/YF/SitChair/Idle/HU_YF_SitChair_Idle_anm.HU_YF_SitChair_Idle_anm";
+let seated = false;
+// เซิร์ฟสั่งให้ตัวละครไปนั่งที่เก้าอี้หมวก (วิธีเดียวกับ Portkey_character และ Portkey_Props)
+Events.on("dorm:seat", (raw) => {
+  const s = parse(raw);
+  if (!s || !Number.isFinite(Number(s.x))) return;
+  try {
+    const ok = LocalPlayer.anchor({ x: s.x, y: s.y, z: s.z, yaw: s.yaw || 0, seated: true });
+    if (ok === false) return;
+    seated = true;
+    try { LocalPlayer.playClip(SIT_CLIP, { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
+    Events.emitServer("dorm:seated", {});
+  } catch (e) { console.warn(`[${RES}] นั่งเก้าอี้หมวกไม่ได้:`, e && e.message ? e.message : e); }
+});
+Events.on("dorm:walk", (raw) => {
+  const d = parse(raw);
+  if (d && d.off && seated) { seated = false; try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
+  panelClose(); hud("h:queue", { pos: 0 }); hud("h:walk", d);
+});
 Events.on("dorm:hat", (raw) => { const d = parse(raw); if (d.mine) { panelClose(); hud("h:queue", { pos: 0 }); } hud("h:hat", d); });
 Events.on("dorm:announce", (raw) => hud("h:announce", parse(raw)));
 
