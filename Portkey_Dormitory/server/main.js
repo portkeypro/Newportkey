@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.4";
+const VERSION = "0.3.5";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -129,6 +129,8 @@ function flush() {
 // ตัวช่วย
 // ---------------------------------------------------------------------
 const accKey = (p) => String(p.accountId || p.nickname || p.id);
+// v0.3.5: สถานะลงทะเบียนผูกกับชื่อตัวละคร (คงที่เมื่อเข้าเซิร์ฟใหม่) ไม่ใช่เลข ID ที่เซิร์ฟรันให้
+const sk = (p) => String(p.nickname || p.name || accKey(p));
 function nameOf(p) {
   try { return String(p.nickname || p.name || p.id || "?"); } catch { return "?"; }
 }
@@ -272,25 +274,25 @@ function openRegistration(p) {
   if (!BANK.categories.length) { say(p, "ระบบคัดสรรยังไม่พร้อม แจ้งแอดมินให้ตรวจ console"); return; }
   const have = currentHouse(p);
   if (have) { say(p, `คุณอยู่บ้าน${HOUSE_TH[have]}แล้ว ลงทะเบียนคัดสรรซ้ำไม่ได้`); return; }
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   if (s && s.phase === "quiz") { send(p, "dorm:question", questionPayload(s)); return; }
   if (s && (s.phase === "queue" || s.phase === "turn" || s.phase === "speech")) { say(p, "คุณตอบแบบทดสอบครบแล้ว รอคิวพิธีสวมหมวกอยู่"); pushQueue(); return; }
   // หลุดระหว่างรอคิว แล้วกลับมาทันเวลา: ต่อท้ายคิว ไม่ต้องทำแบบทดสอบใหม่
   const w = waiting.get(accKey(p));
   if (w) {
     waiting.delete(accKey(p));
-    if (w.until >= Date.now()) { sessions.set(p, { phase: "queue", result: w.result }); queue.push(p); say(p, "กลับมาทันเวลา คุณไปต่อท้ายคิวพิธีสวมหมวก"); pushQueue(); pump(); return; }
+    if (w.until >= Date.now()) { sessions.set(sk(p), { phase: "queue", result: w.result }); queue.push(p); say(p, "กลับมาทันเวลา คุณไปต่อท้ายคิวพิธีสวมหมวก"); pushQueue(); pump(); return; }
     say(p, "กลับมาไม่ทันเวลา ต้องทำแบบทดสอบใหม่");
   }
   if (!atPoint(p, "register")) { say(p, "ต้องไปที่โต๊ะลงทะเบียนก่อน จึงจะลงทะเบียนคัดสรรได้"); return; }
   const min = gameMinutes();
   const open = isOpen(min);
-  sessions.set(p, { phase: open ? "register" : "closed" });
+  sessions.set(sk(p), { phase: open ? "register" : "closed" });
   send(p, "dorm:register", { open, name: nameOf(p), now: fmtMin(min), from: cfg.openFrom, to: cfg.openTo, total: BANK.categories.length });
 }
 
 function startQuiz(p) {
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   if (currentHouse(p)) return;
   if (!s || s.phase !== "register") {            // v0.3.2 บอกสาเหตุแทนการเงียบ
     console.log(`[${RES}] ${nameOf(p)} กดเริ่มแบบทดสอบแต่สถานะ=${s ? s.phase : "ไม่มี"} (ต้องกด F ที่โต๊ะก่อน)`);
@@ -298,13 +300,13 @@ function startQuiz(p) {
     return;
   }
   const fresh = { phase: "quiz", quiz: buildQuiz(), idx: 0, tally: emptyTally(), answers: [] };
-  sessions.set(p, fresh);
+  sessions.set(sk(p), fresh);
   console.log(`[${RES}] ${nameOf(p)} ลงทะเบียนและเริ่มทำแบบทดสอบ`);
   send(p, "dorm:question", questionPayload(fresh));
 }
 
 function answer(p, d) {
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   if (!s || s.phase !== "quiz") return;
   if (Number(d.no) !== s.idx + 1) { send(p, "dorm:question", questionPayload(s)); return; }   // กันกดซ้ำ/ข้อไม่ตรง
   const pick = Math.floor(Number(d.pick));
@@ -317,7 +319,7 @@ function answer(p, d) {
   s.idx += 1;
   if (s.idx < s.quiz.length) { send(p, "dorm:question", questionPayload(s)); return; }
   // ตอบครบ: เก็บคะแนนไว้ รอคิว (ตัดสินบ้านตอนขึ้นพิธี เพื่อใช้จำนวนสมาชิกล่าสุด)
-  sessions.set(p, { phase: "queue", result: { scores: s.tally.scores, traits: s.tally.traits, answers: s.answers } });
+  sessions.set(sk(p), { phase: "queue", result: { scores: s.tally.scores, traits: s.tally.traits, answers: s.answers } });
   queue.push(p);
   console.log(`[${RES}] ${nameOf(p)} ตอบครบแล้ว เข้าคิวลำดับ ${queue.length + (ceremony ? 1 : 0)}`);
   pushQueue();
@@ -336,7 +338,7 @@ function clearCeremony() { if (ceremony && ceremony.timer) clearTimeout(ceremony
 function pump() {
   if (ceremony || !queue.length) return;
   const p = queue.shift();
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   if (!s || !online.has(p)) { pump(); return; }
   s.phase = "turn";
   // v0.3.0 ตั้งจุดเริ่มเดินไว้: วาร์ปผู้เล่นมาเริ่มที่จุดนั้นก่อน
@@ -353,7 +355,7 @@ function pump() {
     const walked = ceremony.walk;
     clearCeremony();
     if (walked) send(p, "dorm:walk", { off: true });
-    if (online.has(p) && sessions.get(p)) { sessions.get(p).phase = "queue"; queue.push(p); say(p, walked ? "คุณไปถึงหมวกไม่ทันเวลา จึงไปต่อท้ายคิว" : "คุณไม่ได้กดพร้อมทันเวลา จึงไปต่อท้ายคิว"); }
+    if (online.has(p) && sessions.get(sk(p))) { sessions.get(sk(p)).phase = "queue"; queue.push(p); say(p, walked ? "คุณไปถึงหมวกไม่ทันเวลา จึงไปต่อท้ายคิว" : "คุณไม่ได้กดพร้อมทันเวลา จึงไปต่อท้ายคิว"); }
     pushQueue(); pump();
   }, sec * 1000);
   pushQueue();
@@ -371,7 +373,7 @@ function sendWalk() {
 function ready(p, arrived) {
   if (!ceremony || ceremony.player !== p || ceremony.stage !== "turn") return;
   if (ceremony.walk && !arrived) return;         // โหมดเดิน: ต้องถึงจุดหมวกจริง กดปุ่มข้ามไม่ได้
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   if (!s || !s.result) return;
   clearTimeout(ceremony.timer);
   if (ceremony.walk) send(p, "dorm:walk", { off: true });
@@ -388,7 +390,7 @@ function ready(p, arrived) {
 
 function announce(p) {
   if (!ceremony || ceremony.player !== p) return;
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   clearCeremony();
   if (!s || !s.result || !s.result.house) { pushQueue(); pump(); return; }
   const r = s.result;
@@ -400,7 +402,7 @@ function announce(p) {
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
   for (const q of online) send(q, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], text, holdSec: Number(cfg.announceSec) || 8, mine: q === p });
-  sessions.delete(p);
+  sessions.delete(sk(p));
   refreshSoon();
   pushQueue();
   pump();
@@ -558,7 +560,7 @@ const confSent = new Map();               // player -> ข้อความล�
 /** ป้าย F ขึ้นเฉพาะคนที่ยังไม่มีบ้าน และยังไม่ได้เริ่มทำแบบทดสอบหรือรอคิว */
 function confFor(p) {
   const pt = pointOf("register");
-  const s = sessions.get(p);
+  const s = sessions.get(sk(p));
   const idle = !s || s.phase === "register" || s.phase === "closed";
   return { key: "F", radiusCm: radiusM() * 100, point: pt ? { x: pt.x, y: pt.y, z: pt.z } : null, show: !!pt && idle && !currentHouse(p) && BANK.categories.length > 0 };
 }
@@ -600,8 +602,8 @@ Events.onClient("dorm:start", (p) => startQuiz(p));
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
 Events.onClient("dorm:cancel", (p) => {
-  const s = sessions.get(p);
-  if (s && (s.phase === "register" || s.phase === "closed")) sessions.delete(p);
+  const s = sessions.get(sk(p));
+  if (s && (s.phase === "register" || s.phase === "closed")) sessions.delete(sk(p));
 });
 
 // คำสั่งแชต /sorting: เปิดโต๊ะลงทะเบียน
@@ -609,7 +611,7 @@ Events.onClient("dorm:cancel", (p) => {
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "checkdormi") return;
   const min = gameMinutes();
-  const s = sessions.get(player);
+  const s = sessions.get(sk(player));
   const house = currentHouse(player);
   const pos = queue.indexOf(player);
   say(player, `เวลาในเกม ${fmtMin(min)} · ${min === null ? "ไม่มีนาฬิกาจาก sixski-admin" : isOpen(min) ? "เปิดรับ" : "ปิดรับ"} (${cfg.openFrom}-${cfg.openTo}) · คิววันนี้ ${queue.length} คน`);
@@ -631,8 +633,8 @@ Events.on("playerConnect", (p) => {
 Events.on("playerDisconnect", (p) => {
   online.delete(p);
   confSent.delete(p);
-  const s = sessions.get(p);
-  sessions.delete(p);
+  const s = sessions.get(sk(p));
+  sessions.delete(sk(p));
   const qi = queue.indexOf(p);
   if (qi >= 0) queue.splice(qi, 1);
   const inCeremony = ceremony && ceremony.player === p;
