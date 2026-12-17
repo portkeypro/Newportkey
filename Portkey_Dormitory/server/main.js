@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.10";
+const VERSION = "0.3.11";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -345,9 +345,17 @@ function clearCeremony() { if (ceremony && ceremony.timer) clearTimeout(ceremony
 
 function pump() {
   if (ceremony || !queue.length) return;
-  const p = queue.shift();
-  const s = sessions.get(sk(p));
-  if (!s || !online.has(p)) { pump(); return; }
+  const first = queue.shift();
+  const key = sk(first);
+  // v0.3.11 เช็คออนไลน์ด้วยชื่อตัวละคร (object ของผู้เล่นเปลี่ยนเมื่อเข้าเกมใหม่)
+  const live = [...online].find((x) => sk(x) === key) || null;
+  const s = sessions.get(key);
+  if (!s || !live) {
+    // ถูกดึงออกจากคิวแล้วแต่ไม่ได้ออนไลน์ ต้องล้างสถานะ queue ที่ค้างทิ้ง ไม่งั้นติดสถานะ queue ตลอด
+    if (s && s.phase === "queue") sessions.delete(key);
+    pump(); return;
+  }
+  const p = live;
   s.phase = "turn";
   // v0.3.0 ตั้งจุดเริ่มเดินไว้: วาร์ปผู้เล่นมาเริ่มที่จุดนั้นก่อน
   const start = pointOf("start");
