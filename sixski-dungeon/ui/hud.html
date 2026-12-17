@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>sixski-dungeon</title>
+<!-- sixski-dungeon v1.3.0 — หลอด EXP · สถานะดันเจียน · ป้ายบอส/ทางเข้า (หน้าโปร่งใส ไม่รับเมาส์) -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #ececee; }
+  body.hide .bar, body.hide .st, body.hide .lb { display: none !important; }
+  /* หลอด EXP */
+  .bar { position: fixed; left: 50%; transform: translateX(-50%); display: none; }
+  .bar.show { display: block; }
+  .track { height: 7px; border-radius: 4px; background: rgba(10, 10, 12, .7); border: 1px solid rgba(255, 255, 255, .12); overflow: hidden; }
+  .fill { height: 100%; width: 0; background: linear-gradient(90deg, #7F77DD, #AFA9EC); transition: width .5s ease-out; }
+  .max .fill { background: linear-gradient(90deg, #BA7517, #FAC775); }
+  .txt { text-align: center; font-size: 12px; font-weight: 700; margin-bottom: 3px; text-shadow: 0 1px 3px #000, 0 0 2px #000; letter-spacing: .2px; }
+  .txt b { color: #CECBF6; } .max .txt b { color: #FAC775; }
+  .pick { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); font-weight: 800; font-size: 18px; color: #f2d27a; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,.6); animation: pk 1.6s ease-out forwards; white-space: nowrap; pointer-events: none; }
+  @keyframes pk { from { opacity: 0; transform: translate(-50%, 10px) scale(.9); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 25% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -30px); } }
+  .gain { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font-weight: 800; font-size: 15px; color: #CECBF6; text-shadow: 0 1px 3px #000; animation: up 1.4s ease-out forwards; white-space: nowrap; }
+  @keyframes up { from { opacity: 0; transform: translate(-50%, 8px); } 15% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -26px); } }
+  .lvup { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); font-size: 34px; font-weight: 900; color: #FAC775; text-shadow: 0 2px 8px #000, 0 0 18px rgba(250, 199, 117, .6); animation: lv 2.6s ease-out forwards; white-space: nowrap; }
+  @keyframes lv { from { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 20% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } to { opacity: 0; } }
+  /* สถานะดันเจียน */
+  .st { position: fixed; top: 64px; right: 14px; min-width: 190px; background: rgba(14, 14, 16, .86); border: 1px solid #6b2b2b; border-radius: 12px; padding: 8px 12px; display: none; }
+  .st.show { display: block; }
+  .st .n { font-weight: 700; font-size: 14px; }
+  .st .m { font-size: 12px; color: #f0b0a8; margin-top: 2px; }
+  .st .hb { height: 6px; background: #3a2222; border-radius: 4px; margin-top: 5px; overflow: hidden; } .st .hb i { display: block; height: 100%; background: #E24B4A; transition: width .4s; }
+  .st .boss { margin-top: 6px; font-size: 12px; color: #FAC775; font-weight: 600; }
+  .st .low { margin-top: 6px; font-size: 11px; color: #ffb3a8; }
+  /* ป้ายลอย */
+  .lb { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; text-align: center; white-space: nowrap; will-change: transform, opacity; }
+  .ent .bx { display: inline-block; border-radius: 10px; padding: 6px 13px 7px; border: 1.5px solid #E24B4A; background: rgba(40, 12, 12, .86); text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  .ent .t { font-size: 17px; font-weight: 700; color: #FCEBEB; } .ent .s { font-size: 12px; color: #F7C1C1; font-weight: 600; }
+  .ent .f { display: none; margin-top: 5px; border-radius: 6px; font-size: 13px; font-weight: 700; padding: 2px 9px; color: #fff; background: #A32D2D; }
+  .ent .f b { border-radius: 4px; padding: 0 6px; background: #501313; }
+  .ent.near .bx { border-width: 2px; border-color: #F7C1C1; } .ent.near .f { display: block; }
+  .boss .bx { display: inline-block; border-radius: 10px; padding: 5px 12px; border: 2px solid #EF9F27; background: rgba(40, 26, 6, .9); color: #FAEEDA; font-weight: 700; font-size: 15px; }
+  .boss .hp { width: 130px; height: 6px; background: #3a2a12; border-radius: 4px; margin: 5px auto 0; overflow: hidden; } .boss .hp i { display: block; height: 100%; background: #EF9F27; }
+  .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); background: rgba(20, 40, 24, .92); border: 1.5px solid #5DCAA5; border-radius: 12px; padding: 9px 18px; font-weight: 700; font-size: 16px; display: none; white-space: nowrap; }
+  .toast.show { display: block; } .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
+</style>
+</head>
+<body>
+<div class="bar" id="bar"><div class="txt" id="txt"></div><div class="track"><div class="fill" id="fill"></div></div></div>
+<div class="st" id="st"></div>
+<div class="toast" id="toast"></div>
+<script>
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
+  const on = (n, f) => window.addEventListener(n, (e) => f(parse(e.detail)));
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  let me = null, tt = null;
+  function drawMe() {
+    const b = $("bar"), m = me; if (!m) return;
+    const cfg = m.bar || {};
+    b.classList.toggle("show", cfg.on !== false);
+    b.classList.toggle("max", !!m.max);
+    b.style.width = `${cfg.widthPct || 50}%`; b.style.bottom = `${cfg.bottomPx != null ? cfg.bottomPx : 8}px`;
+    $("txt").style.display = cfg.text === false ? "none" : "";
+    $("txt").innerHTML = m.max ? `<b>Lv ${m.lv}</b> · MAX` : `<b>Lv ${m.lv}</b> · ${fmt(m.exp)} / ${fmt(m.need)} EXP`;
+    $("fill").style.width = `${m.max ? 100 : Math.max(0, Math.min(100, (m.exp / Math.max(1, m.need)) * 100))}%`;
+  }
+  on("hud:me", (d) => { me = d || null; drawMe(); });
+  on("hud:picked", (d) => { if (!d || !d.n) return; const g = document.createElement("div"); g.className = "pick"; g.textContent = `+ ${d.icon || ""} ${d.money ? fmt(d.n) + " " + (d.label || "") : (d.label || "") + " ×" + fmt(d.n)}`; document.body.appendChild(g); setTimeout(() => g.remove(), 1700); });
+  on("hud:gain", (d) => { if (!d || !d.n) return; const g = document.createElement("div"); g.className = "gain"; g.textContent = `+${fmt(d.n)} EXP`; $("bar").appendChild(g); setTimeout(() => g.remove(), 1500); });
+  on("hud:levelup", (d) => { const el = document.createElement("div"); el.className = "lvup"; el.textContent = `🎉 LEVEL UP! Lv ${d && d.lv}`; document.body.appendChild(el); setTimeout(() => el.remove(), 2700); });
+  on("hud:hide", (d) => document.body.classList.toggle("hide", !!(d && d.hide)));
+  function toast(msg, ok) { const t = $("toast"); t.textContent = msg; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200); }
+  on("hud:toast", (d) => { if (d && d.msg && /🏆|🎁|💰/.test(d.msg)) toast(d.msg, d.ok); });
+  on("hud:cleared", (d) => toast(`🏆 ล้มบอส ${d && d.boss ? d.boss : ""} · ${d && d.name ? d.name : ""}`, true));
+  on("hud:status", (s) => {
+    const el = $("st");
+    el.classList.toggle("show", !!s);
+    if (!s) return;
+    const pct = s.total ? Math.round((s.alive / s.total) * 100) : 0;
+    const b = s.boss;
+    const mmss = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+    el.innerHTML = `<div class="n">${esc(s.icon)} ${esc(s.name)}</div>
+      ${s.total ? `<div class="m">มอนเหลือ ${s.alive} / ${s.total}</div><div class="hb"><i style="width:${pct}%"></i></div>` : ""}
+      ${b ? `<div class="boss">${b.alive ? `👑 ${esc(b.name)}${b.hp != null ? ` · ${b.hp}%` : ""}` : `👑 บอสเกิดใน ${mmss(b.nextIn)}`}</div>` : ""}
+      ${s.lowLv ? `<div class="low">⚠️ ต้อง Lv ${s.minLv}+ ถึงได้ EXP และของดรอป</div>` : ""}`;
+  });
+  // ป้ายลอย
+  const els = {};
+  on("hud:labels", (list) => {
+    const W = innerWidth, H = innerHeight, seen = new Set();
+    for (const f of Array.isArray(list) ? list : []) {
+      seen.add(f.id);
+      let el = els[f.id];
+      if (!el) { el = document.createElement("div"); el.className = "lb " + f.kind; document.body.appendChild(el); els[f.id] = el; }
+      const sig = JSON.stringify([f.name, f.minLv, f.hp]);
+      if (el._sig !== sig) {
+        el._sig = sig;
+        el.innerHTML = f.kind === "ent"
+          ? `<div class="bx"><div class="t">${esc(f.icon)} ${esc(f.name)}</div><div class="s">${f.minLv ? `Lv ${f.minLv}+ · ` : ""}ดันเจียน</div><div class="f">กด <b>F</b> เข้า</div></div>`
+          : `<div class="bx">👑 ${esc(f.name)}</div>${f.hp != null ? `<div class="hp"><i style="width:${f.hp}%"></i></div>` : ""}`;
+      }
+      el.classList.toggle("near", !!f.near);
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - h)}px) scale(${f.s})`;
+      el.style.opacity = String(f.a);
+    }
+    for (const id of Object.keys(els)) if (!seen.has(id)) { els[id].remove(); delete els[id]; }
+  });
+  addEventListener("resize", drawMe);
+  if (typeof callEvent === "function") callEvent("hud:ready", null);
+</script>
+</body>
+</html>
