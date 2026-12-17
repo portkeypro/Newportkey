@@ -1,0 +1,16 @@
+{
+  "name": "Portkey_creator",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "หน้าสร้างตัวละครของ Portkey (แถบ I–VI ช่องสีและการ์ดเป็นรูปจากในเกม) เปิดให้ตัวละครใหม่หลังเกิดในโลกครั้งแรก · ตั้งค่าในเมนูแอดมิน (Home) > หน้าสร้างตัวละคร",
+  "scripts": {
+    "test": "node test/server.test.js && node test/client.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}

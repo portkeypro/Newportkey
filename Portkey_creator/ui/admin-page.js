@@ -1,0 +1,55 @@
+// Portkey_creator: หน้า "หน้าสร้างตัวละคร" ในเมนูแอดมิน sixski-admin (โหลดเข้าหน้าเมนูผ่าน registerPage)
+(function () {
+  "use strict";
+  const ID = "pkcreator";
+  if (!window.SX) { console.error("[Portkey_creator] sixski-admin page API (window.SX) not found"); return; }
+  const SX = window.SX;
+  const esc = SX.esc;
+  let D = null;
+  const GROUP_TH = { preset: ["I", "แบบสำเร็จรูป"], face: ["II", "ใบหน้า + สีผิว"], glasses: ["II", "แว่นตา"], hairStyle: ["III", "ทรงผม + สีผม"], beard: ["III", "หนวด + สีหนวด"], freckles: ["IV", "กระ"], moles: ["IV", "ไฝ"], scars: ["IV", "แผลเป็น"], mark: ["IV", "ผิวหน้า / ปาน / ลวดลาย"], eyes: ["V", "ตาและคิ้ว"], voice: ["VI", "เสียง"], other: ["VI", "หมวดอื่น ๆ ที่เกมมี"] };
+  const CAM_TH = { near: "ใกล้ (หน้า)", mid: "กลาง (ครึ่งตัว)", far: "ไกล (ทั้งตัว)" };
+  const sw = (on, attrs, dis) => `<button class="sw${on ? " on" : ""}" ${attrs} ${dis ? "disabled" : ""}></button>`;
+  const pad = (n) => String(n).padStart(2, "0");
+  function tg(key, label, hint, dis) {
+    return `<div class="pkc-row"><div class="l">${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ""}</div>${sw(D.s[key], `data-pkc-toggle="${key}"`, dis || !D.canSet)}</div>`;
+  }
+  function render() {
+    if (!D) return `<div class="empty">กำลังโหลด…</div>`;
+    const s = D.s, dis = !D.canSet;
+    const spot = s.spot ? `<b>${esc(s.spot.name || "จุดที่ตั้งไว้")}</b> <span class="mu">x ${s.spot.x} · y ${s.spot.y} · z ${s.spot.z} · หัน ${s.spot.yaw}°</span>` : `<span style="color:#ff9a8d">ยังไม่ได้ตั้ง (ผู้เล่นจะแต่งตรงที่ยืนอยู่)</span>`;
+    let h = "";
+    h += `<div class="pkc-card"><div class="pkc-h">⚙️ ทั่วไป <span class="mu">v${esc(D.version)} · แต่งอยู่ตอนนี้ ${D.open} คน · แต่งแล้ว ${D.done} ตัวละคร</span></div>${tg("enabled", "เปิดหน้าของเราให้ตัวละครใหม่", "หลังสร้างตัวละครใน Foundations แล้วเกิดในโลกครั้งแรก")}</div>`;
+    h += `<div class="pkc-card"><div class="pkc-h">📍 จุดสร้างตัวละคร</div><div class="pkc-row"><div class="l">${spot}</div></div>
+      <div class="pkc-btns"><button class="btn p" data-pkc="spotHere" ${dis ? "disabled" : ""}>📍 ตั้งตรงที่ยืนอยู่</button><button class="btn" data-pkc="spotGo" ${dis || !s.spot ? "disabled" : ""}>🏃 วาร์ปไปดู</button></div>
+      <div class="pkc-row"><div class="l">มุมกล้อง</div><div class="pkc-pills">${D.cameras.map((c) => `<button class="btn sm${s.camera === c ? " on" : ""}" data-pkc-cam="${c}" ${dis ? "disabled" : ""}>${esc(CAM_TH[c] || c)}</button>`).join("")}</div></div></div>`;
+    h += `<div class="pkc-card"><div class="pkc-h">🕒 เวลาและมิติ</div>
+      <div class="pkc-row"><div class="l" style="flex:none;width:150px">เวลาเริ่มต้นบนจอ</div><input class="pkc-range" type="range" min="0" max="23" value="${s.hour}" data-pkc-hour ${dis ? "disabled" : ""}><b data-pkc-hourtext style="width:46px;text-align:right">${pad(s.hour)}:00</b></div>
+      ${tg("selfTime", "ผู้เล่นปรับเวลาเองได้", "เห็นแค่บนจอตัวเอง")}${tg("isolate", "แยกมิติตอนแต่งตัว", "ไม่เห็นคนอื่นยืนซ้อน")}${tg("clearWeather", "ให้ฟ้าแจ่มใสตอนแต่งตัว")}</div>`;
+    h += `<div class="pkc-card"><div class="pkc-h">🎨 หมวดที่ผู้เล่นเห็น <span class="mu">ปิดแล้วผู้เล่นจะไม่เห็นหมวดนั้น</span></div><div class="pkc-grid">${D.groups.map((g) => { const t = GROUP_TH[g] || ["", g]; return `<div class="pkc-row"><div class="l"><span class="mu" style="display:inline-block;width:24px">${t[0]}</span>${esc(t[1])}</div>${sw(!s.hidden.includes(g), `data-pkc-hide="${g}"`, dis)}</div>`; }).join("")}</div></div>`;
+    h += `<div class="pkc-card"><div class="pkc-h">✍️ ชื่อตัวละคร</div>${tg("thai", "แสดงช่องคำอ่านภาษาไทย")}${tg("thaiRequired", "บังคับกรอกคำอ่านภาษาไทย", "", !s.thai)}</div>`;
+    if (D.canOpen) {
+      h += `<div class="pkc-card"><div class="pkc-h">🧙 ให้ผู้เล่นแต่งตัวใหม่ <span class="mu">เปิดหน้าสร้างตัวละครให้ผู้เล่นที่ออนไลน์</span></div>
+        <div class="pkc-row"><select id="pkc-target" class="in" style="flex:1">${D.players.map((p) => `<option value="${esc(p.id)}">[${esc(p.id)}] ${esc(p.nickname)}</option>`).join("")}</select><button class="btn p" data-pkc="openFor" ${D.players.length ? "" : "disabled"}>เปิดให้</button></div></div>`;
+    }
+    if (D.canSet) h += `<div class="pkc-btns"><button class="btn d" data-pkc="reset">↺ กลับเป็นค่าเริ่มต้น</button><span class="mu" style="font-size:11px;align-self:center">บันทึกทันทีที่กด · สิทธิ์อยู่หัวข้อ "หน้าสร้างตัวละคร" ในหน้าจัดการยศ</span></div>`;
+    return h;
+  }
+  SX.registerPage(ID, {
+    render,
+    data(d) { if (!d) return false; D = d; return true; },
+    click(e) {
+      const b = e.target.closest("button"); if (!b || !D) return false;
+      if (b.dataset.pkcToggle) { SX.act(ID, "toggle", { key: b.dataset.pkcToggle }); return true; }
+      if (b.dataset.pkcHide) { SX.act(ID, "hide", { group: b.dataset.pkcHide }); return true; }
+      if (b.dataset.pkcCam) { SX.act(ID, "camera", { camera: b.dataset.pkcCam }); return true; }
+      const a = b.dataset.pkc;
+      if (a === "spotHere") { SX.askText("ตั้งจุดสร้างตัวละคร", "ใช้ตำแหน่งและทิศที่คุณยืนหันอยู่ตอนนี้ (ตัวละครจะหันหน้าไปทางนี้)", "ชื่อจุด เช่น ห้องโถงใหญ่", (name) => SX.act(ID, "spotHere", { name }), { ok: "ตั้งจุด", max: 40, value: D.s.spot ? D.s.spot.name : "" }); return true; }
+      if (a === "spotGo") { SX.act(ID, "spotGo", {}); return true; }
+      if (a === "reset") { SX.askText("กลับเป็นค่าเริ่มต้น", "ตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้น (จุดสร้างตัวละครยังอยู่)", null, () => SX.act(ID, "reset", {}), { ok: "กลับค่าเริ่มต้น", danger: true }); return true; }
+      if (a === "openFor") { const sel = document.getElementById("pkc-target"); const p = sel && D.players.find((x) => x.id === sel.value); if (!p) return true; SX.askText("ให้แต่งตัวใหม่", `เปิดหน้าสร้างตัวละครให้ [${p.id}] ${p.nickname} ? ผู้เล่นจะถูกพาไปจุดสร้างตัวละคร`, null, () => SX.act(ID, "openFor", { id: p.id }), { ok: "เปิดให้" }); return true; }
+      return false;
+    },
+    input(e) { if (e.target.dataset && "pkcHour" in e.target.dataset) { const t = document.querySelector("[data-pkc-hourtext]"); if (t) t.textContent = `${pad(e.target.value)}:00`; return true; } return false; },
+    change(e) { if (e.target.dataset && "pkcHour" in e.target.dataset) { SX.act(ID, "hour", { hour: +e.target.value }); return true; } return false; },
+  });
+})();
