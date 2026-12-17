@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dungeon v1.3.0: หน้า ⚔️ ดันเจียน ในเมนู ADMIN (sixski-admin v1.9.1+)
+// sixski-dungeon v1.4.0: หน้า ⚔️ ดันเจียน ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🗺️ ดันเจียน (จุดเกิด / บอส / ดรอป / ทางเข้า) · 📈 เลเวล (ให้ EXP / ตั้งเลเวล) · ⚙️ ตั้งค่า (ตาราง EXP · พลัง · หลอด)
 // =====================================================================
 (() => {
@@ -43,12 +43,12 @@
       <button class="btn sm d" data-dn="mobdel" data-s="${boss ? "boss" : esc(s.id)}">🗑</button></div>`;
   }
   function dunDetail(d) {
-    const ents = (d.entrances || []).map((e, i) => `<div class="rw dn-row"><span class="ic">🚪</span><div class="t"><div class="a">ทางเข้า ${i + 1}</div><div class="b">${dm(e.d)} · กด F วาร์ปไปจุดเริ่ม</div></div>
-      <button class="btn sm" data-dn="goto" data-e="${esc(e.id)}" ${e.d == null ? "disabled" : ""}>📍</button><button class="btn sm d" data-dn="entdel" data-e="${esc(e.id)}">🗑</button></div>`).join("");
+    const ents = (d.entrances || []).map((e, i) => `<div class="rw dn-row"><span class="ic">🚪</span><div class="t"><div class="a">${e.exit ? "ทางออก" : "ทางเข้า"} ${i + 1}${e.map ? " · 🕳️ ในถ้ำ" : ""}</div><div class="b">${dm(e.d)} · ${e.exit ? "กด F กลับหน้าประตู" : "กด F วาร์ปไปจุดเริ่ม"}</div></div>
+      <button class="btn sm" data-dn="goto" data-e="${esc(e.id)}">📍</button><button class="btn sm d" data-dn="entdel" data-e="${esc(e.id)}">🗑</button></div>`).join("");
     return `<div class="dn-head"><button class="btn sm" data-dn="back">‹ ทั้งหมด</button><b>${esc(d.icon || "⚔️")} ${esc(d.name)}</b>
         <button class="btn sm" data-dn="edit">✎ ตั้งค่า</button><button class="btn sm p" data-dn="test">🧪 เสกทั้งหมด</button><button class="btn sm" data-dn="clear">🧹 ล้างมอน</button><button class="btn sm d" data-dn="del">🗑</button></div>
       <div class="dn-tip">ไปยืนตรงจุด แล้วกดปุ่มด้านล่าง · จุดเกิดหนึ่งจุดเกิดมอนได้หลายตัวรอบ ๆ (รัศมี 2.5 ม.) · บอสเกิดได้ทุกเมื่อ ตายแล้วรอตามเวลาที่ตั้ง</div>
-      <div class="dn-chips"><span class="dn-chip on" data-dn="spawnadd">＋ จุดเกิดมอนตรงนี้</span><span class="dn-chip on gold" data-dn="bossadd">👑 ${d.boss ? "ย้าย/เปลี่ยนบอสมาตรงนี้" : "ตั้งบอสตรงนี้"}</span><span class="dn-chip on red" data-dn="entadd">🚪 ป้ายทางเข้าตรงนี้</span></div>
+      <div class="dn-chips"><span class="dn-chip on" data-dn="spawnadd">＋ จุดเกิดมอนตรงนี้</span><span class="dn-chip on gold" data-dn="bossadd">👑 ${d.boss ? "ย้าย/เปลี่ยนบอสมาตรงนี้" : "ตั้งบอสตรงนี้"}</span><span class="dn-chip on red" data-dn="entadd">🚪 ป้ายทางเข้าตรงนี้</span>${d.map ? `<span class="dn-chip on" data-dn="exitadd">🚪 ป้ายทางออกตรงนี้</span>` : ""}</div>
       <div class="sec h">👾 จุดเกิดมอน (${d.spawns.length})</div>${d.spawns.map((s) => mobRow(d, s, false)).join("") || `<div class="empty">ยังไม่มีจุดเกิด</div>`}
       <div class="sec h">👑 บอส</div>${d.boss ? mobRow(d, d.boss, true) : `<div class="empty">ยังไม่มีบอส</div>`}
       <div class="sec h">🚪 ทางเข้า (${(d.entrances || []).length})</div>${ents || `<div class="empty">ยังไม่มีป้ายทางเข้า (เดินเข้าเขตเองได้เสมอ)</div>`}`;
@@ -194,7 +194,7 @@
     const pts = (X.points || []).map((x) => SX.row(`data-dn="ptopen" data-id="${esc(x.id)}"`, `<span class="ic">📌</span>`, esc(x.name), `${xyz(x)} · ${esc(x.areaId || "")}${x.d != null ? ` · ${dm(x.d)}` : ""}`, `<span class="ch">›</span>`)).join("");
     return `<div class="dn-tip">พิกัดเว็บมาจาก hogwarts.th.gl (ดึงจากไฟล์เกม) · ยังไม่รู้ว่าเลขไหนคือ x · <b>🚪</b> = ให้เกมพาไปหน้าทางเข้าด้วยชื่อ · <b>📍</b> = วาร์ปด้วยพิกัด · ไปถึงแล้วกด <b>จดพิกัดจริง</b> ครั้งหน้าจะแม่น</div>
       <div class="dn-chips"><span class="dn-chip" data-dn="gdswap">⇄ สลับแกน x/y (ตอนนี้: ${X.swap ? "สลับ" : "ตามเว็บ"})</span><span class="dn-chip" data-dn="export">📋 คัดลอกทั้งหมด</span></div>
-      ${X.here ? `<div class="dn-mu" style="padding:2px 6px">ตำแหน่งคุณตอนนี้: ${xyz(X.here)} · ${esc(X.here.areaId)}</div>` : ""}
+      ${X.here ? `<div class="dn-mu" style="padding:2px 6px">ตำแหน่งคุณตอนนี้: ${xyz(X.here)} · ${esc(X.here.areaId)}${X.here.map ? ` · 🕳️ ข้างใน ${esc(String(X.here.map).split("/").pop())}` : ""}</div>` : ""}
       ${rows}
       <div class="sec h">📌 จุดที่จดเอง</div>
       <div class="dn-chips"><span class="dn-chip on" data-dn="ptadd">＋ จดพิกัดตรงนี้</span></div>
@@ -203,7 +203,8 @@
   function gdSheet(g) {
     const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:#8d8d94">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>🏰 ${esc(g.name)}</h4><p>${esc(g.region)} · ชื่อในเกม <code>${esc(g.tag)}</code><br>มอน (จากเว็บ): ${esc(g.enemies)}<br>มอนที่จะใส่ให้: ${g.mobs.length ? g.mobs.map(esc).join(", ") : "—"}</p>
-      ${op("go", "🚪 วาร์ปไปหน้าทางเข้า (ด้วยชื่อ)", "เกมโหลดแผนที่ใหม่แล้วพาไปยืนหน้าประตู")}
+      ${op("go", "🚪 วาร์ปไปหน้าทางเข้า (ด้วยชื่อ)", "เกมโหลดแผนที่ใหม่แล้วพาไปยืนหน้าประตู · ใช้ออกจากในถ้ำได้ด้วย")}
+      ${g.inner ? op("goin", "🕳️ วาร์ปเข้าข้างในถ้ำ (ทดลอง)", "โหลดแผนที่ข้างในของดันเจียนนี้ · เข้าแล้วกด ⚔️ สร้างดันเจียน ตรงห้องที่ต้องการ") : ""}
       ${op("goxy", "📍 วาร์ปด้วยพิกัด", g.real ? `พิกัดที่จดไว้ ${xyz(g.real)}` : `พิกัดเว็บ ${xyz(g.web)} · ให้เกมวางลงพื้นเอง`)}
       ${op("save", "📝 จดพิกัดจริง (ตรงที่ฉันยืน)", "ยืนหน้าทางเข้าแล้วกด")}
       ${g.real ? op("clear", "🧹 ล้างพิกัดที่จด", `จดโดย ${esc(g.real.by || "?")}`) : ""}
@@ -212,6 +213,7 @@
       <div class="ba"><button class="btn p" data-cancel>ปิด</button></div>`, (v) => {
       if (v == null) return false;
       if (v === "go") { act("gdGo", { tag: g.tag }); return; }
+      if (v === "goin") { act("gdGoIn", { tag: g.tag }); return; }
       if (v === "goxy") { act("gdGoXY", { tag: g.tag }); return; }
       if (v === "save") { act("gdSave", { tag: g.tag }); return; }
       if (v === "clear") { act("gdSave", { tag: g.tag, clear: true }); return; }
@@ -266,6 +268,7 @@
     if (a === "spawnadd") { pickEnemy("มอนของจุดเกิดนี้", (en) => act("spawnAdd", { id: d.id, enemy: en })); return true; }
     if (a === "bossadd") { pickEnemy("ชนิดบอส", (en) => { setTimeout(() => SX.askText("ชื่อบอส", "ขึ้นบนป้ายลอยเหนือบอส", "เช่น ราชินีแมงมุม", (t) => { act("bossSet", { id: d.id, enemy: en, name: t || "บอส" }); }, { max: 30, ok: "ตั้งบอส" }), 50); }); return true; }
     if (a === "entadd") { act("entAdd", { id: d.id }); return true; }
+    if (a === "exitadd") { act("entAdd", { id: d.id, exit: true }); return true; }
     if (a === "mob") { mobSheet(d, d0.s); return true; }
     if (a === "drops") { dropsSheet(d, d0.s); return true; }
     if (a === "goto") { act("dunGoto", d0.e ? { id: d.id, ent: d0.e } : d0.s === "boss" ? { id: d.id, boss: true } : { id: d.id, spawn: d0.s }); return true; }

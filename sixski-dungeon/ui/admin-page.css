@@ -1,4 +1,4 @@
-/* sixski-dungeon v1.3.0 — หน้า ⚔️ ดันเจียน ในเมนู ADMIN */
+/* sixski-dungeon v1.4.0 — หน้า ⚔️ ดันเจียน ในเมนู ADMIN */
 .dn-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
 .dn-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
 .dn-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }

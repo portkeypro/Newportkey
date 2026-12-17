@@ -1,17 +1,17 @@
 // =====================================================================
-// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.0.0 — ⚔️ ดันเจียน + เลเวล
+// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — ⚔️ ดันเจียน + เลเวล
 // ⚔️ ดันเจียน: เขต (กลาง + รัศมี) · จุดเกิดมอน (NPC.create ของ ArcaneMP) · บอส (เกิดตามเวลา) · ทางเข้ากด F วาร์ป
 //    มอนเกิดเฉพาะตอนมีผู้เล่นใกล้ · ไม่มีใครนานเกินกำหนด = เก็บมอนทิ้ง (เซิร์ฟไม่หน่วง)
 // 🏆 รางวัล: รางวัลปกติของเกม + EXP ของเรา (แบ่งตามดาเมจ) + ของดรอปเข้ากระเป๋า F5 (สุ่มคนได้ตามดาเมจ)
 // 📈 เลเวล: ตาราง EXP ต่อเลเวลตั้งเองได้ · เลเวลเพิ่มเลือดสูงสุด / ดาเมจ · เลเวลขั้นต่ำเข้าดันเจียน
-// ข้อมูล: data\sixski-dungeon\ (dungeons.json, levels.json, settings.json)
+// ข้อมูล: data\sixski-dungeon\ (dungeons.json, levels.json, settings.json, places.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะเขียน log แทนการพัง
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "dungeon";
@@ -274,7 +274,7 @@ function clearDungeon(d) {
 }
 function playersNear(d, extraM) {
   const out = [];
-  for (const p of all()) { const at = posOf(p); if (at && sameArea(at, d) && dist2(at, d) <= (d.radiusM + extraM) * 100) out.push(p); }
+  for (const p of all()) { if ((d.map || null) !== mapOf(p)) continue; const at = posOf(p); if (at && sameArea(at, d) && dist2(at, d) <= (d.radiusM + extraM) * 100) out.push(p); }
   return out;
 }
 // ทุก 2 วิ: เสกมอนที่ขาด · เก็บมอนตอนไม่มีคน · ส่งสถานะ
@@ -334,13 +334,13 @@ function pushStatus() {
 }
 // ทางเข้า (ป้ายไทยลอย + กด F)
 function propsLook() { try { const api = Exports.get("Portkey_Props", "api"); const l = api && typeof api.labelRanges === "function" ? api.labelRanges() : null; return l && typeof l === "object" ? l : null; } catch { return null; } }
-function entrancesData() {
+function entrancesData(p) {
   const L = propsLook();
-  const list = [];
-  for (const d of dun.list) if (d.on !== false) for (const e of d.entrances || []) list.push({ id: e.id, dun: d.id, name: d.name, icon: d.icon || "⚔️", minLv: d.minLevel || 0, x: e.x, y: e.y, z: e.z, areaId: e.areaId });
+  const list = [], here = p ? mapOf(p) : null;
+  for (const d of dun.list) if (d.on !== false) for (const e of d.entrances || []) if (!p || (e.map || null) === here) list.push({ id: e.id, dun: d.id, name: e.exit ? `ทางออก ${d.name}` : d.name, icon: e.exit ? "🚪" : d.icon || "⚔️", minLv: e.exit ? 0 : d.minLevel || 0, x: e.x, y: e.y, z: e.z, areaId: e.areaId });
   return { list, range: num(settings.enterRangeM, 1, 20, 2.5), look: { rangeM: L && Number.isFinite(Number(L.dun)) ? Number(L.dun) : 40, fade: L && Number.isFinite(Number(L.fade)) ? Number(L.fade) : 50 } };
 }
-const pushEntrances = (p) => { const d = entrancesData(); if (p) send(p, "pkdun:entrances", d); else for (const pl of all()) send(pl, "pkdun:entrances", d); };
+const pushEntrances = (p) => { if (p) send(p, "pkdun:entrances", entrancesData(p)); else for (const pl of all()) send(pl, "pkdun:entrances", entrancesData(pl)); };
 let lookSig = "";
 setInterval(() => { const s = JSON.stringify(propsLook()); if (s !== lookSig) { lookSig = s; pushEntrances(); } }, 5000);
 
@@ -533,13 +533,23 @@ Events.onClient("pkdun:enter", (p, data) => {
   const d0 = parseD(data);
   const d = dun.list.find((x) => (x.entrances || []).some((e) => e.id === d0.id)); if (!d || d.on === false) return notify(p, "ไม่พบทางเข้านี้", false);
   const e = d.entrances.find((x) => x.id === d0.id), at = posOf(p);
-  if (!at || !sameArea(at, e) || dist2(at, e) > (num(settings.enterRangeM, 1, 20, 2.5) + 2) * 100) return notify(p, "อยู่ไกลทางเข้าเกินไป", false);
+  if ((e.map || null) !== mapOf(p) || !at || !sameArea(at, e) || dist2(at, e) > (num(settings.enterRangeM, 1, 20, 2.5) + 2) * 100) return notify(p, "อยู่ไกลทางเข้าเกินไป", false);
+  // v1.4.0 ป้ายทางออก: กลับหน้าประตูดันเจียนของเกม (หรือแผนที่ใหญ่)
+  if (e.exit) {
+    const r = d.fromTag ? travelByTag(p, d.fromTag, d.name) : travelMap(p, OVERLAND, {}, "แผนที่ใหญ่");
+    return r ? notify(p, `ออกไม่ได้: ${r}`, false) : notify(p, `🚪 กำลังออกจาก ${d.name}…`);
+  }
   if (levelOf(p) < (d.minLevel || 0)) return notify(p, `ต้อง Lv ${d.minLevel} ขึ้นไป (ตอนนี้ Lv ${levelOf(p)})`, false);
   const s = d.start || d;
+  // v1.4.0 ดันเจียนอยู่คนละแผนที่ (เช่น ข้างในถ้ำของเกม) = โหลดแผนที่นั้นก่อน แล้ววาร์ปไปจุดเริ่ม
+  if ((d.map || null) !== mapOf(p)) {
+    const r = d.map ? travelMap(p, d.map, {}, d.name, () => tpXY(p, s.x, s.y, s.z + 50)) : travelMap(p, OVERLAND, {}, d.name, () => tpXY(p, s.x, s.y, s.z + 50));
+    return r ? notify(p, `วาร์ปไม่ได้: ${r}`, false) : notify(p, `⚔️ กำลังพาเข้า ${d.name} (โหลดแผนที่)…`);
+  }
   try { p.teleport(s.x, s.y, s.z, { snapToGround: true }); } catch (err) { return notify(p, `วาร์ปไม่ได้: ${err.message}`, false); }
   notify(p, `⚔️ เข้าสู่ ${d.name}`);
 });
-Events.on("playerDisconnect", (p) => { baseHp.delete(p.id); lastStatus.delete(p.id); });
+Events.on("playerDisconnect", (p) => { baseHp.delete(p.id); lastStatus.delete(p.id); inMap.delete(p.id); for (const [id, t] of [...travels]) if (t.p === p || t.p.id === p.id) travels.delete(id); });
 
 // ---------------------------------------------------------------------
 // หน้าแอดมิน ⚔️ ดันเจียน
@@ -572,24 +582,53 @@ const GAME_DUNGEONS = [
   ["Sanctum_Dungeon_Cavern2", "Jackdaw's Tomb", "Forbidden Forest", [-549863.75, 339697.47], "(เว็บไม่ระบุ)", []],
 ];
 const gameDun = (tag) => GAME_DUNGEONS.find((g) => g[0] === tag) || null;
+// v1.4.0 แผนที่ข้างในของดันเจียนเกม (จาก DT_DungeonListTable ในไฟล์เกม: DungeonLevel)
+const GAME_DUN_MAPS = {
+  Cairn_Dungeon_8: "/Game/Environment/Cairn_Dungeon/Maps/Cairn_Dungeon_8/Cairn_Dungeon_8",
+  Cairn_Dungeon_5: "/Game/Environment/Cairn_Dungeon/Maps/Cairn_Dungeon_5/Cairn_Dungeon_5",
+  Cairn_Dungeon_3: "/Game/Environment/Cairn_Dungeon/Maps/Cairn_Dungeon_3/Cairn_Dungeon_3",
+  Cairn_Dungeon_2: "/Game/Environment/Cairn_Dungeon/Maps/Cairn_Dungeon_2/Cairn_Dungeon_2",
+  Cairn_Dungeon_13: "/Game/Environment/Cairn_Dungeon/Maps/Cairn_Dungeon_13/Cairn_Dungeon_13",
+  Cavern_Dungeon_21: "/Game/Environment/Cavern_Dungeon/Maps/Cavern_Dungeon_21/Cavern_Dungeon_21",
+  GobMine_Dungeon_06: "/Game/Environment/Mines_Dungeon/Maps/GobMine_Dungeon_06/GobMine_Dungeon_06",
+  GobMine_Dungeon_07: "/Game/Environment/Mines_Dungeon/Maps/GobMine_Dungeon_07/GobMine_Dungeon_07",
+  Castle_Dungeon_1: "/Game/Environment/Castle_Dungeon/Maps/Castle_Dungeon_1/Castle_Dungeon_1",
+  Cav_Dungeon_03: "/Game/Environment/Cavern_Dungeon/Maps/Cav_Dungeon_03/Cav_Dungeon_03",
+  Cav_Dungeon_05: "/Game/Environment/Cavern_Dungeon/Maps/Cav_Dungeon_05/Cav_Dungeon_05",
+  Cav_Dungeon_06: "/Game/Environment/Cavern_Dungeon/Maps/Cav_Dungeon_06/Cav_Dungeon_06",
+  Cav_Dungeon_12: "/Game/Environment/Cavern_Dungeon/Maps/Cav_dungeon_12/Cav_Dungeon_12",
+  PercivalTower_Dungeon: "/Game/Environment/PercivalTower_Dungeon/PercivalTower_Dungeon",
+  Sanctum_Dungeon_Cavern2: "/Game/Environment/Sanctum_Dungeon/Maps/Sanctum_Dungeon_Cavern/Sanctum_Dungeon_Cavern2",
+};
+// แผนที่ที่ผู้เล่นอยู่ (รู้จากการวาร์ปของเรา) · null = แผนที่ใหญ่ (Overland)
+const inMap = new Map(); // player.id -> map path
+const mapOf = (p) => (p && inMap.get(p.id)) || null;
 const webXY = (g) => (gp.swap ? { x: g[3][1], y: g[3][0] } : { x: g[3][0], y: g[3][1] });
 const travels = new Map(); // requestId -> { p, label }
-function travelByTag(p, tag, label) {
+// โหลดแผนที่ map ให้ผู้เล่น · then = ทำต่อเมื่อถึง (status 0) · คืนข้อความ error หรือ null
+function travelMap(p, map, opts, label, then) {
   if (typeof p.travelToMap !== "function") return "เซิร์ฟไม่มีคำสั่ง travelToMap";
   try {
-    const id = p.travelToMap(OVERLAND, { playerStart: tag });
-    if (id != null) travels.set(Number(id), { p, label, at: Date.now() });
-    dbg(`travel ${nameOf(p)} → ${tag} (#${id})`);
+    const id = p.travelToMap(map, opts || {});
+    if (id != null) travels.set(Number(id), { p, label, map, then, at: Date.now() });
+    dbg(`travel ${nameOf(p)} → ${map}${opts && opts.playerStart ? ` @${opts.playerStart}` : ""} (#${id})`);
     return null;
   } catch (e) { return e.message; }
 }
+const travelByTag = (p, tag, label) => travelMap(p, OVERLAND, { playerStart: tag }, label);
 const TRAVEL_STATUS = ["ถึงแล้ว", "ถูกคำสั่งใหม่แทน", "ไปไม่ได้ (เกมไม่รู้จักชื่อนี้หรือแผนที่ไม่พร้อม)", "เครื่องผู้เล่นไม่มีแผนที่นี้", "หมดเวลา", "ไปโผล่แผนที่อื่น", "โหลดบางส่วนไม่ครบ"];
 Events.on("playerMapTravelCompleted", (p, requestId, status) => {
   try {
     const id = Number(requestId); const t = travels.get(id); if (!t) return;
     travels.delete(id);
     const st = Number(status);
-    notify(p, st === 0 ? `🚪 ถึงหน้า ${t.label} แล้ว` : `🚪 ${t.label}: ${TRAVEL_STATUS[st] || `สถานะ ${st}`} · ลองปุ่ม 📍 (วาร์ปด้วยพิกัด) แทน`, st === 0);
+    const inside = t.map && t.map !== OVERLAND;
+    if (st === 0) {
+      if (inside) inMap.set(p.id, t.map); else inMap.delete(p.id);
+      if (t.then) setTimeout(() => { try { const r = t.then(); if (r) notify(p, `ถึงแล้ว แต่วาร์ปไปจุดเริ่มไม่ได้: ${r}`, false); } catch (e) { dbg("travel then:", e.message); } }, 1500);
+      pushEntrances(p); lastStatus.delete(p.id);
+    }
+    notify(p, st === 0 ? (inside ? `🕳️ เข้า ${t.label} แล้ว` : `🚪 ถึง${t.label === "แผนที่ใหญ่" ? "" : "หน้า "}${t.label} แล้ว`) : `🚪 ${t.label}: ${TRAVEL_STATUS[st] || `สถานะ ${st}`}${inside ? "" : " · ลองปุ่ม 📍 (วาร์ปด้วยพิกัด) แทน"}`, st === 0);
     dbg(`travel #${id} ${t.label}: status ${st}`);
   } catch (e) { dbg("travelCompleted:", e.message); }
 });
@@ -597,8 +636,8 @@ function tpXY(p, x, y, z) {
   try { p.teleport(x, y, z, { snapToGround: true, groundSnapDistance: 100000 }); return null; }
   catch (e) { try { p.teleport(x, y, z, { snapToGround: true }); return null; } catch (e2) { return e2.message; } }
 }
-function createAt(at, name, mobs) {
-  const d = { id: "d" + newId(), name: clip(name, 30) || "ดันเจียนใหม่", icon: "⚔️", ...at, radiusM: 40, on: true, minLevel: 0, spawns: [], boss: null, entrances: [], start: { ...at } };
+function createAt(at, name, mobs, map, fromTag) {
+  const d = { id: "d" + newId(), name: clip(name, 30) || "ดันเจียนใหม่", icon: "⚔️", ...at, map: map || null, fromTag: fromTag || null, radiusM: 40, on: true, minLevel: 0, spawns: [], boss: null, entrances: [], start: { ...at } };
   const list = (mobs || []).slice(0, 6);
   list.forEach((enemy, i) => {
     const ang = (i / Math.max(1, list.length)) * Math.PI * 2, r = list.length > 1 ? 600 : 0;
@@ -618,12 +657,12 @@ function pageState(p, opts) {
   return {
     version: VERSION, npcApi: hasNpcApi(), bag: !!B, currency: B && typeof B.currency === "function" ? B.currency() : "ซิกเกิ้ล",
     perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
-    list: dun.list.map((d) => ({ ...d, d: dm(d), st: statusFor(d), spawns: d.spawns.map((s) => ({ ...s, icon: iconOf(s.enemy), alive: slotOf(d, "s:" + s.id).ids.size, d: dm(s) })), boss: d.boss ? { ...d.boss, icon: iconOf(d.boss.enemy), d: dm(d.boss) } : null, entrances: (d.entrances || []).map((e) => ({ ...e, d: dm(e) })) })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
+    list: dun.list.map((d) => ({ ...d, d: (d.map || null) === mapOf(p) ? dm(d) : null, st: statusFor(d), spawns: d.spawns.map((s) => ({ ...s, icon: iconOf(s.enemy), alive: slotOf(d, "s:" + s.id).ids.size, d: dm(s) })), boss: d.boss ? { ...d.boss, icon: iconOf(d.boss.enemy), d: dm(d.boss) } : null, entrances: (d.entrances || []).map((e) => ({ ...e, d: (e.map || null) === mapOf(p) ? dm(e) : null })) })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
     groups: ENEMY_GROUPS, items: B && typeof B.items === "function" ? B.items().map((x) => ({ id: x.id, label: x.label, icon: x.icon })) : [],
     settings, levels, maxLv: maxLv(), live: live.size, groundN: ground.size,
     modelDef: { item: DROP_MODELS_DEF.item[0], money: DROP_MODELS_DEF.money[0] },
-    game: GAME_DUNGEONS.map((g) => { const real = gp.real[g[0]] || null; const w = webXY(g); return { tag: g[0], name: g[1], region: g[2], web: w, enemies: g[4], mobs: g[5], real, d: real ? dm(real) : at && sameArea(at, { areaId: "Overland" }) ? Math.round(Math.hypot(at.x - w.x, at.y - w.y) / 100) : null }; }),
-    points: gp.list.map((x) => ({ ...x, d: dm(x) })), swap: gp.swap, here: at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), areaId: at.areaId } : null,
+    game: GAME_DUNGEONS.map((g) => { const real = gp.real[g[0]] || null; const w = webXY(g); return { tag: g[0], name: g[1], region: g[2], web: w, enemies: g[4], mobs: g[5], inner: !!GAME_DUN_MAPS[g[0]], real, d: real ? dm(real) : at && sameArea(at, { areaId: "Overland" }) ? Math.round(Math.hypot(at.x - w.x, at.y - w.y) / 100) : null }; }),
+    points: gp.list.map((x) => ({ ...x, d: dm(x) })), swap: gp.swap, here: at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), areaId: at.areaId, map: mapOf(p) } : null,
   };
 }
 function findDun(p) { const d = dunById(String(p.id || p.dun || "")); return d; }
@@ -635,6 +674,14 @@ const ADMIN = {
     const g = gameDun(String(p.tag || "")); if (!g) return err("ไม่พบดันเจียน");
     const r = travelByTag(a, g[0], g[1]); if (r) return err(`วาร์ปด้วยชื่อไม่ได้: ${r} · ลองปุ่ม 📍`);
     return `🚪 กำลังพาไปหน้า ${g[1]} (โหลดแผนที่ใหม่ อาจใช้เวลาสักครู่)`;
+  },
+  // v1.4.0 วาร์ปเข้าข้างในถ้ำ (โหลดแผนที่ข้างในของดันเจียนเกม · ทดลอง)
+  gdGoIn(a, p) {
+    if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์");
+    const g = gameDun(String(p.tag || "")); if (!g) return err("ไม่พบดันเจียน");
+    const map = GAME_DUN_MAPS[g[0]]; if (!map) return err("ยังไม่มีชื่อแผนที่ข้างในของดันเจียนนี้");
+    const r = travelMap(a, map, {}, g[1]); if (r) return err(`เข้าไม่ได้: ${r}`);
+    return `🕳️ กำลังพาเข้าข้างใน ${g[1]} (โหลดแผนที่) · ออกด้วยปุ่ม 🚪 วาร์ปไปหน้าทางเข้า`;
   },
   gdGoXY(a, p) {
     if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์");
@@ -659,16 +706,16 @@ const ADMIN = {
     const e = need(a, "dunManage"); if (e) return e;
     const g = gameDun(String(p.tag || "")); if (!g) return err("ไม่พบดันเจียน");
     const at = placeAt(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
-    const d = createAt(at, g[1], g[5]);
+    const d = createAt(at, g[1], g[5], mapOf(a), g[0]);
     log("dungeon", a, null, { dunAdd: d.name, from: g[0] });
-    return `⚔️ สร้าง "${d.name}" ตรงที่คุณยืนแล้ว · จุดเกิด ${d.spawns.length} จุด (${g[5].join(", ") || "ยังไม่มีมอน"}) · แก้ต่อที่แท็บดันเจียน`;
+    return `⚔️ สร้าง "${d.name}" ตรงที่คุณยืนแล้ว${d.map ? " (ข้างในถ้ำ)" : ""} · จุดเกิด ${d.spawns.length} จุด (${g[5].join(", ") || "ยังไม่มีมอน"}) · แก้ต่อที่แท็บดันเจียน`;
   },
   gdSwap(a) { if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์"); gp.swap = !gp.swap; save("places"); return `ลำดับแกนพิกัดเว็บ: ${gp.swap ? "สลับ (เลขที่ 2 = x)" : "ตามเว็บ (เลขที่ 1 = x)"}`; },
   ptAdd(a, p) {
     if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์");
     const at = placeAt(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
     if (gp.list.length >= 200) return err("จุดเต็ม (200)");
-    const x = { id: "p" + newId(), name: clip(p.name, 40) || "จุดใหม่", ...at, by: nameOf(a), t: Date.now() };
+    const x = { id: "p" + newId(), name: clip(p.name, 40) || "จุดใหม่", ...at, map: mapOf(a), by: nameOf(a), t: Date.now() };
     gp.list.push(x); save("places");
     return `📍 จด "${x.name}" แล้ว (${x.x}, ${x.y}, ${x.z} · ${x.areaId})`;
   },
@@ -677,19 +724,20 @@ const ADMIN = {
     if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์");
     const x = gp.list.find((y) => y.id === p.id); if (!x) return err("ไม่พบจุด");
     const at = posOf(a);
+    if ((x.map || null) !== mapOf(a)) { const r = travelMap(a, x.map || OVERLAND, {}, x.name, () => tpXY(a, x.x, x.y, x.z + 50)); return r ? err(`วาร์ปไม่ได้: ${r}`) : `📍 กำลังโหลดแผนที่ของ "${x.name}"…`; }
     if (at && x.areaId && at.areaId && at.areaId !== x.areaId) return err(`จุดนี้อยู่ในแผนที่ ${x.areaId} (คุณอยู่ ${at.areaId}) · เข้าแผนที่นั้นก่อน`);
     const r = tpXY(a, x.x, x.y, x.z + 50); return r ? err(`วาร์ปไม่ได้: ${r}`) : null;
   },
   ptCreate(a, p) {
     const e = need(a, "dunManage"); if (e) return e;
     const x = gp.list.find((y) => y.id === p.id); if (!x) return err("ไม่พบจุด");
-    const d = createAt({ x: x.x, y: x.y, z: x.z, yaw: x.yaw, areaId: x.areaId }, x.name, []);
+    const d = createAt({ x: x.x, y: x.y, z: x.z, yaw: x.yaw, areaId: x.areaId }, x.name, [], x.map || null);
     return `⚔️ สร้าง "${d.name}" ที่จุดนี้แล้ว · ไปเพิ่มจุดเกิดมอนที่แท็บดันเจียน`;
   },
   dunAdd(a, p) {
     const e = need(a, "dunManage"); if (e) return e;
     const at = placeAt(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
-    const d = { id: "d" + newId(), name: clip(p.name, 30) || "ดันเจียนใหม่", icon: "⚔️", ...at, radiusM: 40, on: true, minLevel: 0, spawns: [], boss: null, entrances: [], start: { ...at } };
+    const d = { id: "d" + newId(), name: clip(p.name, 30) || "ดันเจียนใหม่", icon: "⚔️", ...at, map: mapOf(a), radiusM: 40, on: true, minLevel: 0, spawns: [], boss: null, entrances: [], start: { ...at } };
     dun.list.push(d); save("dungeons"); log("dungeon", a, null, { dunAdd: d.name });
     return `สร้าง "${d.name}" แล้ว · ไปยืนตรงจุดเกิดแล้วกด ＋ จุดเกิดมอน`;
   },
@@ -701,7 +749,7 @@ const ADMIN = {
     if (p.radiusM !== undefined) d.radiusM = num(p.radiusM, 5, 1000, 40);
     if (p.minLevel !== undefined) d.minLevel = int(p.minLevel, 0, 999, 0);
     if (p.on !== undefined) { d.on = !!p.on; if (!d.on) clearDungeon(d); }
-    if (p.center) { const at = placeAt(a); if (at) Object.assign(d, { x: at.x, y: at.y, z: at.z, areaId: at.areaId }); }
+    if (p.center) { const at = placeAt(a); if (at) { Object.assign(d, { x: at.x, y: at.y, z: at.z, areaId: at.areaId, map: mapOf(a) }); clearDungeon(d); } }
     if (p.start) { const at = placeAt(a); if (at) d.start = at; }
     save("dungeons"); pushEntrances();
     return "บันทึกแล้ว";
@@ -713,7 +761,7 @@ const ADMIN = {
     log("dungeon", a, null, { dunDel: d.name });
     return `ลบ "${d.name}" แล้ว`;
   },
-  dunGoto(a, p) { if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์"); const t = p.spawn ? (findDun(p) || { spawns: [] }).spawns.find((s) => s.id === p.spawn) : p.boss ? (findDun(p) || {}).boss : p.ent ? ((findDun(p) || {}).entrances || []).find((x) => x.id === p.ent) : findDun(p); if (!t) return err("ไม่พบ"); try { a.teleport(t.x, t.y, t.z, { snapToGround: true }); } catch (x) { return err(x.message); } return null; },
+  dunGoto(a, p) { if (!can(a, "dunManage")) return err("คุณไม่มีสิทธิ์"); const t = p.spawn ? (findDun(p) || { spawns: [] }).spawns.find((s) => s.id === p.spawn) : p.boss ? (findDun(p) || {}).boss : p.ent ? ((findDun(p) || {}).entrances || []).find((x) => x.id === p.ent) : findDun(p); if (!t) return err("ไม่พบ"); const tm = p.ent ? t.map || null : (findDun(p) || {}).map || null; if (tm !== mapOf(a)) { const r = travelMap(a, tm || OVERLAND, {}, (findDun(p) || {}).name || "", () => tpXY(a, t.x, t.y, t.z + 50)); return r ? err(`วาร์ปไม่ได้: ${r}`) : "กำลังโหลดแผนที่…"; } try { a.teleport(t.x, t.y, t.z, { snapToGround: true }); } catch (x) { return err(x.message); } return null; },
   dunTest(a, p) {
     const e = need(a, "dunManage"); if (e) return e;
     const d = findDun(p); if (!d) return err("ไม่พบดันเจียน");
@@ -782,8 +830,10 @@ const ADMIN = {
     const d = findDun(p); if (!d) return err("ไม่พบดันเจียน");
     const at = placeAt(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
     d.entrances = d.entrances || []; if (d.entrances.length >= 10) return err("ทางเข้าเต็ม (10)");
-    d.entrances.push({ id: "e" + newId(), x: at.x, y: at.y, z: at.z, areaId: at.areaId }); save("dungeons"); pushEntrances();
-    return "เพิ่มป้ายทางเข้าแล้ว (กด F วาร์ปไปจุดเริ่มของดันเจียน)";
+    const exit = !!p.exit;
+    if (exit && (d.map || null) !== mapOf(a)) return err("ป้ายทางออกต้องอยู่ในแผนที่เดียวกับดันเจียน (เข้าไปข้างในก่อน)");
+    d.entrances.push({ id: "e" + newId(), x: at.x, y: at.y, z: at.z, areaId: at.areaId, map: mapOf(a), exit }); save("dungeons"); pushEntrances();
+    return exit ? `เพิ่มป้ายทางออกแล้ว (กด F กลับ${d.fromTag ? "หน้าประตูดันเจียน" : "แผนที่ใหญ่"})` : (d.map || null) !== mapOf(a) ? "เพิ่มป้ายทางเข้าแล้ว (กด F โหลดแผนที่ดันเจียนแล้ววาร์ปไปจุดเริ่ม)" : "เพิ่มป้ายทางเข้าแล้ว (กด F วาร์ปไปจุดเริ่มของดันเจียน)";
   },
   entDel(a, p) { const e = need(a, "dunManage"); if (e) return e; const d = findDun(p); if (!d) return err("ไม่พบดันเจียน"); d.entrances = (d.entrances || []).filter((x) => x.id !== p.ent); save("dungeons"); pushEntrances(); return "ลบทางเข้าแล้ว"; },
   // 📈 เลเวลผู้เล่น
@@ -879,14 +929,15 @@ Exports.register("api", {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, tickTimer = null, dropTimer = null;
+let started = false, tickTimer = null, dropTimer = null, refreshTimer = null;
 function startUp() {
   if (started) return;
   started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   tickTimer = setInterval(() => { try { tick(); } catch (e) { console.warn(`[${RES}] tick: ${e.message}`); } }, 2000);
   dropTimer = setInterval(() => { try { dropTick(); } catch (e) { console.warn(`[${RES}] drops: ${e.message}`); } }, 500);
-  setInterval(() => { if (started) refreshAdmin(); }, 5000);
+  if (refreshTimer) clearInterval(refreshTimer);
+  refreshTimer = setInterval(() => { if (started) refreshAdmin(); }, 5000);
   for (const p of all()) { pushMe(p); pushEntrances(p); applyPerks(p); }
   console.log(`[${RES}] v${VERSION} ready · ${dun.list.length} dungeon(s) · NPC API ${hasNpcApi() ? "OK" : "MISSING"} · Bag ${bag() ? "OK" : "missing"}`);
 }
@@ -908,5 +959,6 @@ Events.on("resourceStop", (name) => {
   saveAllNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   if (tickTimer) clearInterval(tickTimer);
+  if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
   started = false;
 });
