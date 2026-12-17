@@ -1,0 +1,43 @@
+/* Portkey_Props v1.4.0 — หน้า 🪑 พร็อพ ในเมนู ADMIN (sixski-admin) */
+.pp-top { display: flex; align-items: center; gap: 10px; margin: 2px 2px 6px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(90deg, #1d2433, #1f1f23); border: 1px solid #2a2f3d; }
+.pp-top .t { flex: 1; min-width: 0; }
+.pp-top .t b { font-size: 13px; }
+.pp-top .t .mu { font-size: 11px; margin-top: 2px; }
+.pp-big { padding: 8px 14px; font-size: 13px; }
+.pp-search { padding: 8px 4px 4px; }
+.pp-search .in { width: 100%; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 4px 4px 2px; }
+.pp-chips.sm .pp-chip { font-size: 11px; padding: 2px 8px; }
+.pp-chip { background: #232327; border-radius: 9px; padding: 4px 10px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; white-space: nowrap; user-select: none; }
+.pp-chip:hover { background: #2c2c31; color: #fff; }
+.pp-chip.on { background: #2f6fde; color: #fff; }
+.pp-chip i { font-style: normal; font-size: 10px; background: #0006; border-radius: 6px; padding: 0 5px; margin-left: 3px; }
+.pp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 6px 2px 2px; }
+.pp-card { position: relative; background: #1f1f23; border: 1px solid #2a2a2f; border-radius: 12px; padding: 9px 9px 7px; cursor: pointer; min-width: 0; }
+.pp-card:hover { background: #26262b; border-color: #2f6fde; }
+.pp-card.hid { opacity: 0.45; }
+.pp-card .nm { font-weight: 700; font-size: 12px; padding-right: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-card .sb { font-size: 10px; color: #8d8d94; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-card .ac { display: flex; gap: 4px; margin-top: 6px; }
+.pp-star { position: absolute; right: 6px; top: 5px; background: none; border: none; color: #4a4a50; font-size: 15px; cursor: pointer; padding: 0 2px; line-height: 1; }
+.pp-star:hover { color: #c9a24a; }
+.pp-star.on { color: #ffd34d; text-shadow: 0 0 6px rgba(255, 211, 77, 0.5); }
+.pp-bp { display: inline-block; font-size: 9px; padding: 0 5px; border-radius: 5px; background: #5b3a10; color: #ffcf8a; margin-right: 4px; vertical-align: 1px; }
+.pp-bp.blue { background: #17304d; color: #7bb6ff; margin-left: 4px; }
+.pp-nav { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 0 2px; font-size: 11px; }
+.pp-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pp-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.6; }
+.pp-help { margin: 10px 4px 0; padding: 9px 11px; border-radius: 12px; background: #1f1f23; font-size: 11px; color: #a9a9b0; line-height: 1.8; }
+.pp-help b { color: #ececee; }
+.pp kbd, .pp-tip kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #ececee; font-family: inherit; font-size: 11px; }
+.pp .cx { color: #ff6b6b; font-weight: 700; } .pp .cy { color: #5dff70; font-weight: 700; } .pp .cz { color: #6f9bff; font-weight: 700; }
+.pp-row { gap: 6px; }
+.pp-row .btn.sm { padding: 4px 8px; }
+/* v1.4.0 จุดนั่ง */
+.pp-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 4px; }
+.pp-pad .btn { padding: 9px 4px; }
+.btn.sm.on { background: #1d2a3d; color: #7bb6ff; }
+.pp-tip kbd { margin: 0 1px; }
+
+/* v1.6.0 ลูกศร › / ✎ ในหน้าต่างเลือก ชิดขวา */
+#sheet .op > div:first-child { flex: 1; min-width: 0; }
