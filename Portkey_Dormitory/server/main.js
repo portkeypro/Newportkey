@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.2";
+const VERSION = "0.3.3";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -175,22 +175,20 @@ function currentHouse(p) {
 // เวลาในเกม: คิดเองจากเวลาไทย (UTC+7) ไม่ถาม resource อื่น
 // ---------------------------------------------------------------------
 const toMin = (hhmm) => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(hhmm || "").trim()); return m ? (Number(m[1]) % 24) * 60 + Number(m[2]) : null; };
-const fmtMin = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
+const fmtMin = (min) => min === null ? "ไม่ทราบ (sixski-admin ไม่ทำงาน)" : `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(Math.floor(min % 60)).padStart(2, "0")}`;
 /** นาทีในเกม (0-1439) ณ เวลาจริง now */
 function gameMinutes(now = Date.now()) {
-  // v0.3.1 ใช้เวลาเดียวกับนาฬิกาเกมของ sixski-admin (รวมค่าปรับเวลาทดสอบ) ถ้ามี · ไม่มีก็คำนวณเอง
+  // ใช้เวลาจาก sixski-admin อย่างเดียว (มาตรฐานเดียวกับเมนูแอดมิน รวมการหยุด/ปรับเวลา)
+  // ถ้า sixski-admin ไม่ทำงาน คืน null และปิดรับลงทะเบียน
   try {
     const sx = Exports.get("sixski-admin", "api");
     if (sx && typeof sx.gameMinutes === "function") { const v = sx.gameMinutes(now); if (Number.isFinite(Number(v))) return Math.floor(Number(v)) % 1440; }
-  } catch { /* ไม่มี sixski-admin หรือเวอร์ชันเก่า */ }
-  const perDay = Math.max(1, Number(cfg.realMinutesPerGameDay) || 120);
-  const aReal = toMin(cfg.anchorRealThai), aGame = toMin(cfg.anchorGame);
-  const thaiMin = ((now / 60000 + 7 * 60) % 1440 + 1440) % 1440;                    // นาทีของวันตามเวลาไทย
-  const sinceAnchor = ((thaiMin - (aReal === null ? 360 : aReal)) % 1440 + 1440) % 1440;
-  return Math.floor(((aGame === null ? 360 : aGame) + sinceAnchor * (1440 / perDay)) % 1440);
+  } catch { /* ไม่มี sixski-admin */ }
+  return null;
 }
 function isOpen(min) {
   if (cfg.forceOpen) return true;
+  if (min === null) return false;   // ไม่มีนาฬิกาจาก sixski-admin = ปิดรับ
   const a = toMin(cfg.openFrom), b = toMin(cfg.openTo);
   if (a === null || b === null) return true;
   return a <= b ? (min >= a && min < b) : (min >= a || min < b);   // รองรับช่วงที่ข้ามเที่ยงคืน
