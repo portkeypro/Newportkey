@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>จุดนั่ง</title>
+<style>
+  /* Portkey_Props v1.4.0 — ป้าย "กด E นั่ง" · ใสทั้งจอ ไม่รับเมาส์ */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif; }
+  .tag { position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
+    background: rgba(16, 16, 18, .88); border: 1px solid #34343a; border-radius: 14px; padding: 9px 16px; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
+  .tag.show { display: flex; }
+  kbd { background: #2f6fde; color: #fff; border-radius: 7px; padding: 2px 9px; font-family: inherit; font-size: 14px; }
+  kbd.g { background: #2a2a2f; border: 1px solid #3a3a3f; }
+  .mu { color: #a9a9b0; font-weight: 500; font-size: 13px; }
+  .bad { color: #ff9a8d; }
+</style>
+</head>
+<body>
+<div class="tag" id="tag"></div>
+<script>
+  const tag = document.getElementById("tag");
+  const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  function set(d) {
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+    d = d || {};
+    tag.classList.toggle("show", !!d.show);
+    if (!d.show) return;
+    if (d.mode === "sit") tag.innerHTML = `🪑 ${esc(d.pose)} <span class="mu">${d.total > 1 ? `${d.idx}/${d.total}` : ""}</span>${d.total > 1 ? `<kbd class="g">←</kbd><kbd class="g">→</kbd><span class="mu">เปลี่ยนท่า</span>` : ""}<kbd>E</kbd><span class="mu">ลุก</span>`;
+    else if (d.busy) tag.innerHTML = `<span class="bad">🪑 มีคนนั่งแล้ว</span>`;
+    else tag.innerHTML = `<kbd>E</kbd> นั่ง <span class="mu">${esc(d.group || "")}</span>`;
+  }
+  window.addEventListener("seat:set", (e) => set(e.detail));
+  if (typeof callEvent === "function") callEvent("seat:ready", null);
+</script>
+</body>
+</html>

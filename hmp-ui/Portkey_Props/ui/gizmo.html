@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>จัดวางพร็อพ</title>
+<style>
+  html, body { background: transparent; overflow: hidden; }
+  #stage { position: fixed; inset: 0; cursor: crosshair; }
+  #stage.hot { cursor: grab; }
+  #stage.drag { cursor: grabbing; }
+  .gp { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); width: 300px; padding: 12px; z-index: 5;
+    background: rgba(20,15,10,.92); border: 1px solid #b8913f; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
+    display: flex; flex-direction: column; gap: 8px; cursor: default; }
+  .gp h2 { margin: 0; font-size: 15px; color: var(--gold); word-break: break-word; }
+  .gp .t { color: var(--muted); font-size: 12px; }
+  .gp .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .gp .modes button { padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .gp .modes button.on { background: #3a2c18; border-color: var(--gold); color: var(--gold); }
+  .fields { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 4px 4px; align-items: center; }
+  .fields b { font-size: 13px; text-align: center; }
+  .fields input { width: 100%; padding: 3px 6px; text-align: right; }
+  .fields button { padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
+  .fields .hot { outline: 2px solid #ffe066; border-radius: 4px; }
+  .cx { color: #ff6b6b; } .cy { color: #5dff70; } .cz { color: #6f9bff; }
+  .steps { display: flex; gap: 3px; flex-wrap: wrap; }
+  .steps button { padding: 3px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); cursor: pointer; font-size: 12px; }
+  .steps button.on { border-color: var(--gold); color: var(--gold); background: #3a2c18; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .acts .btn { padding: 8px; font-size: 14px; }
+  .ok { border-color: #2f8a4a !important; background: #1e4d2b !important; color: #bbf7d0 !important; }
+  .keys { font-size: 12px; color: var(--text); border-top: 1px solid var(--line); padding-top: 8px; line-height: 1.7; }
+  kbd { background: #31271c; border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; color: var(--gold); font-family: inherit; }
+  .sep { border-top: 1px solid var(--line); }
+  .camtip { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px; background: rgba(20,15,10,.85); border: 1px solid #b8913f; color: var(--gold); display: none; }
+  body.cam .camtip { display: block; }
+  .views { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
+  .views button { padding: 4px 2px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel); color: var(--text); cursor: pointer; font-size: 12px; }
+  .views button.on { border-color: var(--gold); color: var(--gold); background: #3a2c18; }
+  body.preview .editonly { display: none !important; }
+  body:not(.preview) .prevonly { display: none !important; }
+  .pnav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pnav .btn { padding: 8px; font-size: 14px; }
+  .pcount { text-align: center; color: var(--muted); font-size: 13px; }
+  .pbad { color: var(--bad); font-size: 12px; text-align: center; }
+</style>
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div id="stage"></div>
+<div class="camtip">🎥 กำลังหมุนกล้อง · ปล่อยคลิกขวาเพื่อกลับมาจัดวาง</div>
+<div class="gp" id="gp">
+  <div class="t" id="kind">🧱 จัดวางพร็อพ</div>
+  <h2 id="name">-</h2>
+  <div class="prevonly pcount" id="pcount">-</div>
+  <div class="prevonly pbad" id="pbad"></div>
+  <div class="prevonly pnav"><button class="btn alt" data-op="prev">◀ ก่อนหน้า</button><button class="btn alt" data-op="next">ถัดไป ▶</button></div>
+  <div class="prevonly pnav"><button class="btn alt" data-op="fav" id="p-fav">⭐ ใช้ได้</button><button class="btn alt" data-op="hide" id="p-hide">🚫 ซ่อน</button></div>
+  <div class="prevonly acts"><button class="btn ok" data-op="choose">✅ ใช้ชิ้นนี้</button><button class="btn bad" data-op="cancel">✖ ปิด</button></div>
+
+  <div class="t">📷 มุมกล้อง</div>
+  <div class="views">
+    <button data-op="cam" id="v-cam" title="สลับ กล้องจัดวาง / กล้องตัวละคร">🎥</button>
+    <button data-op="view:front">หน้า</button><button data-op="view:back">หลัง</button><button data-op="view:left">ซ้าย</button><button data-op="view:right">ขวา</button><button data-op="view:top">บน</button>
+  </div>
+  <button class="btn alt prevonly" data-op="spin">⟳ หมุนโชว์ เปิด/ปิด</button>
+
+  <div class="editonly modes"><button id="m-move" data-op="mode">↔ ย้าย</button><button id="m-rot" data-op="mode">⟳ หมุน / เอียง</button></div>
+
+  <div class="editonly" style="display:contents">
+  <div class="t">ตำแหน่ง (ซม.)</div>
+  <div class="fields">
+    <b class="cx">X</b><input data-f="x" type="number" step="any"><button data-d="x" data-s="-1">−</button><button data-d="x" data-s="1">+</button>
+    <b class="cy">Y</b><input data-f="y" type="number" step="any"><button data-d="y" data-s="-1">−</button><button data-d="y" data-s="1">+</button>
+    <b class="cz">Z</b><input data-f="z" type="number" step="any"><button data-d="z" data-s="-1">−</button><button data-d="z" data-s="1">+</button>
+  </div>
+  <div class="t">ก้าวการย้าย</div>
+  <div class="steps" id="msteps"></div>
+
+  <div class="sep"></div>
+  <div class="t">การหมุน (องศา)</div>
+  <div class="fields">
+    <b class="cz" title="หมุนซ้าย-ขวา">Yaw</b><input data-f="yaw" type="number" step="any"><button data-d="yaw" data-s="-1">−</button><button data-d="yaw" data-s="1">+</button>
+    <b class="cy" title="ก้ม-เงย">Pit</b><input data-f="pitch" type="number" step="any"><button data-d="pitch" data-s="-1">−</button><button data-d="pitch" data-s="1">+</button>
+    <b class="cx" title="เอียงข้าง">Rol</b><input data-f="roll" type="number" step="any"><button data-d="roll" data-s="-1">−</button><button data-d="roll" data-s="1">+</button>
+  </div>
+  <div class="t">ก้าวการหมุน</div>
+  <div class="steps" id="rsteps"></div>
+  <div class="row"><button class="btn alt" data-op="resetTilt">↺ รีเซ็ตการเอียง</button><button class="btn alt" data-op="dropToGround">⤓ วางลงพื้น</button></div>
+
+  <div class="sep"></div>
+  <div class="fields" style="grid-template-columns: 50px 1fr auto auto">
+    <b>ขนาด</b><input data-f="scale" type="number" step="0.05" min="0.05" max="20"><button data-sc="-0.1">−</button><button data-sc="0.1">+</button>
+  </div>
+
+  <div class="acts"><button class="btn ok" data-op="place">✅ วาง</button><button class="btn bad" data-op="cancel">❌ ยกเลิก</button></div>
+  </div>
+  <div class="keys" id="keys"></div>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const send = (name, payload) => { if (typeof callEvent === "function") callEvent(name, payload == null ? null : JSON.stringify(payload)); };
+  const on = (name, fn) => window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let boot = { keys: {}, adminKey: "home", moveSteps: [0.1, 1, 5, 10, 50], rotSteps: [1, 5, 15, 45, 90], fine: 10 };
+  let st = { pose: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 }, mode: "move", moveStep: 1, rotStep: 15, hover: "" };
+
+  // ชื่อปุ่ม -> KeyboardEvent.code
+  function codeOf(k) {
+    k = String(k || "").toLowerCase();
+    if (/^num\d$/.test(k)) return "Numpad" + k.slice(3);
+    if (/^f\d{1,2}$/.test(k)) return k.toUpperCase();
+    if (/^[a-z]$/.test(k)) return "Key" + k.toUpperCase();
+    if (/^\d$/.test(k)) return "Digit" + k;
+    return ({ backspace: "Backspace", delete: "Delete", insert: "Insert", home: "Home", end: "End", pageup: "PageUp", pagedown: "PageDown", enter: "Enter", space: "Space", tab: "Tab" })[k] || "";
+  }
+  function label(k) { k = String(k || ""); if (/^num\d$/.test(k)) return "Num" + k.slice(3); return k.charAt(0).toUpperCase() + k.slice(1); }
+
+  const fmt = (v) => String(Math.round(v * 100) / 100);
+  function render() {
+    const p = st.pose;
+    for (const el of document.querySelectorAll("[data-f]")) {
+      const f = el.dataset.f;
+      if (document.activeElement !== el) el.value = fmt(p[f]);
+      const hot = (st.mode === "move" && st.hover === f) || (st.mode === "rotate" && st.hover === f);
+      el.classList.toggle("hot", hot);
+    }
+    $("m-move").classList.toggle("on", st.mode === "move");
+    $("m-rot").classList.toggle("on", st.mode === "rotate");
+    $("msteps").innerHTML = boot.moveSteps.map((s) => `<button data-ms="${s}" class="${s === st.moveStep ? "on" : ""}">${s} ซม.</button>`).join("");
+    $("rsteps").innerHTML = boot.rotSteps.map((s) => `<button data-rs="${s}" class="${s === st.rotStep ? "on" : ""}">${s}°</button>`).join("");
+    const stage = $("stage");
+    stage.classList.toggle("hot", !!st.hover && !st.drag);
+    stage.classList.toggle("drag", !!st.drag);
+    document.body.classList.toggle("cam", !!st.cam);
+    document.body.classList.toggle("preview", st.kind === "preview");
+    $("v-cam").classList.toggle("on", !!st.orbit);
+    if (st.kind === "preview") {
+      $("name").textContent = st.name || "-";
+      $("pcount").textContent = st.total ? `${st.index + 1} / ${st.total}` : "";
+      $("pbad").textContent = st.ok === false ? "⚠️ ชิ้นนี้เสกไม่ได้ (โมเดลอาจไม่มีหน้าตา)" : "";
+      $("p-fav").classList.toggle("ok", st.flag === 1);
+      $("p-hide").classList.toggle("bad", st.flag === -1);
+      $("pcount").textContent += st.flag === 1 ? " · ⭐" : st.flag === -1 ? " · 🚫" : "";
+    }
+  }
+  function renderKeys() {
+    const k = boot.keys || {};
+    if (st.kind === "preview" || boot.kind === "preview") {
+      $("keys").innerHTML = [
+        ["Num4 / Num6", "ชิ้นก่อนหน้า / ถัดไป"], ["Num8", "⭐ ใช้ได้"], ["Num2", "🚫 ซ่อน แล้วไปชิ้นถัดไป"], ["คลิกขวาลาก", "หมุนกล้องรอบพร็อพ"], ["ล้อเมาส์", "ซูมเข้า / ออก"],
+        [label(k.place || "num0"), "ใช้ชิ้นนี้ → จัดวางต่อ"], [label(boot.adminKey || "home") + " / Esc", "ปิด กลับเมนู"],
+      ].map(([a, b]) => `<kbd>${esc(a)}</kbd> ${esc(b)}`).join("<br>");
+      return;
+    }
+    $("keys").innerHTML = [
+      ["คลิกซ้ายค้าง", st.mode === "move" ? "ลากลูกศร = ย้ายตามแกน" : "ลากวงแหวน = หมุน / เอียง"],
+      ["Shift", `ค้างไว้ = ละเอียดขึ้น ${boot.fine} เท่า`],
+      ["คลิกขวาลาก", st.orbit ? "หมุนกล้องรอบพร็อพ" : "หมุนกล้องตัวละคร"],
+      ["ล้อเมาส์", "ซูมกล้องจัดวาง"],
+      [label(k.mode || "r"), "สลับ ย้าย ↔ หมุน"],
+      ["Enter / " + label(k.place || "num0"), "วาง (บันทึก)"],
+      ["Esc / " + label(k.cancel || "backspace"), "ยกเลิก"],
+      [label(boot.adminKey || "home"), "เสร็จ (บันทึก) กลับเมนู"],
+    ].map(([a, b]) => `<kbd>${esc(a)}</kbd> ${esc(b)}`).join("<br>");
+  }
+
+  // ---- เมาส์บนพื้นที่ว่าง = ส่งให้ gizmo ----
+  const stage = $("stage");
+  let pending = null, raf = 0, down = false;
+  const frac = (e) => ({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight, shift: e.shiftKey });
+  function flush() { raf = 0; if (pending) { send("g:move", pending); pending = null; } }
+  let orb = { dx: 0, dy: 0 }, orbRaf = 0;
+  const flushOrb = () => { orbRaf = 0; if (orb.dx || orb.dy) { send("g:orbit", orb); orb = { dx: 0, dy: 0 }; } };
+  stage.addEventListener("mousemove", (e) => {
+    if (e.buttons & 2) { orb.dx += e.movementX || 0; orb.dy += e.movementY || 0; if (!orbRaf) orbRaf = requestAnimationFrame(flushOrb); return; }
+    pending = frac(e); if (!raf) raf = requestAnimationFrame(flush);
+  });
+  window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp")) return; e.preventDefault(); send("g:zoom", { d: e.deltaY > 0 ? 1 : -1 }); }, { passive: false });
+  window.addEventListener("mousemove", (e) => { if (down && e.target !== stage) { pending = frac(e); if (!raf) raf = requestAnimationFrame(flush); } });
+  stage.addEventListener("mousedown", (e) => { e.preventDefault(); const a = document.activeElement; if (a && a.blur) a.blur(); if (e.button === 0) down = true; send("g:down", { ...frac(e), button: e.button }); });
+  window.addEventListener("mouseup", (e) => { if (e.button === 0 && down) { down = false; send("g:up", {}); } });
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("blur", () => { if (down) { down = false; send("g:up", {}); } });
+
+  // ---- ปุ่มบนแผง ----
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const d = b.dataset;
+    if (d.op) return send("g:op", { op: d.op });
+    if (d.ms) { st.moveStep = Number(d.ms); send("g:set", { field: "moveStep", value: st.moveStep }); return render(); }
+    if (d.rs) { st.rotStep = Number(d.rs); send("g:set", { field: "rotStep", value: st.rotStep }); return render(); }
+    if (d.d) { const rot = ["pitch", "yaw", "roll"].includes(d.d); const step = rot ? st.rotStep : st.moveStep; return send("g:set", { field: "d" + d.d, value: step * Number(d.s) * (e.shiftKey ? 1 / boot.fine : 1) }); }
+    if (d.sc) { const v = Math.max(0.05, Math.round((st.pose.scale + Number(d.sc) * (e.shiftKey ? 0.1 : 1)) * 1000) / 1000); return send("g:set", { field: "scale", value: v }); }
+  });
+  // พิมพ์ค่าเอง: Enter หรือออกจากช่อง = ใช้ค่า
+  document.addEventListener("change", (e) => { const el = e.target; if (el && el.dataset && el.dataset.f) send("g:set", { field: el.dataset.f, value: Number(el.value) }); });
+
+  // ---- คีย์บอร์ด ----
+  window.addEventListener("keydown", (e) => {
+    const typing = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+    if (typing) { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); return; }
+    const k = boot.keys || {};
+    const map = st.kind === "preview"
+      ? { Numpad4: "prev", Numpad6: "next", ArrowLeft: "prev", ArrowRight: "next", Numpad8: "fav", Numpad2: "hide", [codeOf(k.place || "num0")]: "choose", [codeOf(boot.adminKey || "home")]: "finish", [codeOf(k.cancel || "backspace")]: "cancel", Escape: "cancel" }
+      : { [codeOf(k.place || "num0")]: "place", Enter: "place", NumpadEnter: "place", [codeOf(k.cancel || "backspace")]: "cancel", [codeOf(k.mode || "r")]: "mode", [codeOf(boot.adminKey || "home")]: "finish", Escape: "cancel" };
+    const opName = map[e.code];
+    if (!opName) return;
+    e.preventDefault();
+    send("g:op", { op: opName });
+  });
+
+  on("g:boot", (d) => { boot = { ...boot, ...(d || {}) }; $("name").textContent = boot.name || "-"; $("kind").textContent = boot.kind === "edit" ? "🧱 แก้ไขพร็อพ" : boot.kind === "preview" ? "👁 ดูตัวอย่าง" : "🧱 วางพร็อพใหม่"; st.kind = boot.kind; renderKeys(); render(); });
+  on("g:state", (d) => { if (!d) return; const keysChanged = d.mode !== st.mode || d.orbit !== st.orbit; st = { ...st, ...d }; if (keysChanged) renderKeys(); render(); });
+  send("g:ready", null);
+})();
+</script>
+</body>
+</html>

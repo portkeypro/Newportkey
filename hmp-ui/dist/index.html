@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>HMP UI</title>
+  <link rel="stylesheet" href="arcanum/tokens.css" />
+  <style>
+    * { box-sizing:border-box; }
+    * { scrollbar-width:thin; scrollbar-color:var(--arc-line-strong) transparent; }
+    ::-webkit-scrollbar { width:10px; height:10px; } ::-webkit-scrollbar-track { background:rgba(0,0,0,.22); border-radius:5px; } ::-webkit-scrollbar-thumb { background:var(--arc-line-strong); border:2px solid transparent; background-clip:padding-box; border-radius:5px; } ::-webkit-scrollbar-thumb:hover { background:rgba(201,162,90,.55); background-clip:padding-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:transparent; color:var(--arc-text-body); font-family:var(--arc-font-body); font-size:var(--arc-text-md); pointer-events:none; }
+    button,input,textarea { font:inherit; }
+    .sr-only { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+    #toasts { position:fixed; top:var(--arc-space-6); right:var(--arc-space-6); width:min(380px,calc(100vw - 48px)); display:grid; gap:var(--arc-space-2); z-index:20; }
+    .toast { pointer-events:none; display:grid; grid-template-columns:18px minmax(0,1fr); gap:var(--arc-space-3); padding:var(--arc-space-3) var(--arc-space-4); border:1px solid var(--arc-line-strong); border-radius:var(--arc-radius-md); background:linear-gradient(145deg,rgba(21,18,12,.98),rgba(10,8,5,.98)); box-shadow:var(--arc-shadow-raised); animation:arrive var(--arc-duration-slow) var(--arc-ease-out); }
+    .toast svg { width:18px; height:18px; margin-top:1px; color:var(--tone); }
+    .toast.inform { --tone:var(--arc-info); } .toast.success { --tone:var(--arc-success); } .toast.warning { --tone:var(--arc-warning); } .toast.error { --tone:var(--arc-danger); }
+    .toast strong { display:block; margin-bottom:2px; color:var(--tone); font-family:var(--arc-font-display); font-size:var(--arc-text-sm); font-weight:600; letter-spacing:var(--arc-tracking-caps); }
+    .toast p { margin:0; color:var(--arc-text-body); line-height:1.45; overflow-wrap:anywhere; }
+    .toast.leave { animation:leave var(--arc-duration-exit) var(--arc-ease-in) forwards; }
+    #overlay { position:fixed; inset:0; display:none; place-items:center; padding:28px; background:radial-gradient(900px 600px at 50% 22%,rgba(201,162,90,.06),transparent 60%),rgba(4,3,2,.68); z-index:10; pointer-events:auto; }
+    #overlay.open { display:grid; }
+    #overlay.transitioning .panel { visibility:hidden; }
+    .panel { width:min(560px,calc(100vw - 40px)); max-height:min(760px,calc(100vh - 48px)); overflow:auto; padding:var(--arc-space-6) var(--arc-space-8); border:1px solid var(--arc-line); border-radius:var(--arc-radius-lg); background:var(--arc-surface-window); box-shadow:var(--arc-shadow-window); }
+    .eyebrow { display:flex; align-items:center; gap:var(--arc-space-2); color:var(--arc-gold-500); font-family:var(--arc-font-display); text-transform:uppercase; letter-spacing:.2em; font-size:var(--arc-text-xs); margin-bottom:var(--arc-space-1); }
+    .eyebrow::before { content:""; width:7px; height:7px; flex:none; background:var(--arc-gold-400); transform:rotate(45deg); }
+    h1 { margin:0; color:var(--arc-text-heading); font-family:var(--arc-font-display); font-size:var(--arc-text-xl); font-weight:600; letter-spacing:.05em; line-height:var(--arc-leading-tight); }
+    .content { margin:var(--arc-space-3) 0 0; color:var(--arc-text-body); line-height:var(--arc-leading-body); white-space:pre-wrap; }
+    .actions { display:flex; justify-content:flex-end; gap:var(--arc-space-3); margin-top:var(--arc-space-6); }
+    button { cursor:pointer; min-height:40px; padding:0 var(--arc-space-4); color:var(--arc-text-data); border:1px solid var(--arc-line-strong); border-radius:var(--arc-radius-md); background:transparent; font-family:var(--arc-font-display); font-size:var(--arc-text-sm); letter-spacing:var(--arc-tracking-caps); transition:background-color var(--arc-duration-base) var(--arc-ease-out),border-color var(--arc-duration-base) var(--arc-ease-out),color var(--arc-duration-base) var(--arc-ease-out); }
+    button:hover:not(:disabled) { border-color:rgba(201,162,90,.5); background:rgba(201,162,90,.08); color:var(--arc-text-heading); }
+    button:active:not(:disabled) { background:rgba(201,162,90,.14); }
+    button:focus { outline:none; }
+    button:focus-visible { box-shadow:var(--arc-focus-ring); }
+    button.primary { color:var(--arc-on-gold); border-color:var(--arc-gold-500); background:linear-gradient(180deg,var(--arc-gold-400),var(--arc-gold-600)); box-shadow:var(--arc-shadow-gold); font-weight:700; }
+    button.primary:hover:not(:disabled) { color:var(--arc-on-gold); background:linear-gradient(180deg,var(--arc-gold-300),var(--arc-gold-500)); }
+    button.primary:active:not(:disabled) { background:var(--arc-gold-600); }
+    button.primary:focus-visible { box-shadow:var(--arc-focus-ring),var(--arc-shadow-gold); }
+    button.danger { border-color:rgba(224,109,92,.45); color:var(--arc-danger); }
+    button:disabled { cursor:not-allowed; color:var(--arc-text-disabled); border-color:var(--arc-line); }
+    .fields { display:grid; gap:var(--arc-space-4); margin-top:var(--arc-space-5); }
+    .field { display:grid; gap:6px; }
+    .field-label { color:var(--arc-text-data); font-family:var(--arc-font-display); font-size:var(--arc-text-sm); letter-spacing:.06em; }
+    .field-label .required { margin-left:4px; color:var(--arc-gold-400); }
+    .hint { color:var(--arc-text-muted); font-size:var(--arc-text-sm); line-height:1.35; }
+    .field-error { display:none; align-items:center; gap:6px; color:var(--arc-danger); font-size:var(--arc-text-sm); line-height:1.35; }
+    .field-error svg { width:14px; height:14px; flex:none; }
+    .field.invalid .field-error { display:flex; }
+    input,textarea { width:100%; min-height:42px; color:var(--arc-text-body); border:1px solid var(--arc-line-strong); border-radius:var(--arc-radius-md); background:var(--arc-surface-field); padding:9px var(--arc-space-3); outline:none; font-family:var(--arc-font-body); font-size:var(--arc-text-md); letter-spacing:0; transition:border-color var(--arc-duration-base) var(--arc-ease-out),box-shadow var(--arc-duration-base) var(--arc-ease-out); }
+    input::placeholder,textarea::placeholder { color:var(--arc-text-muted); opacity:1; }
+    input:focus-visible,textarea:focus-visible { border-color:var(--arc-gold-400); box-shadow:0 0 0 3px rgba(216,181,107,.18); }
+    .field.invalid input,.field.invalid textarea { border-color:var(--arc-danger); }
+    .field.invalid input:focus-visible,.field.invalid textarea:focus-visible { box-shadow:0 0 0 3px rgba(224,109,92,.2); }
+    textarea { min-height:112px; resize:vertical; }
+    .check { display:flex; align-items:center; gap:var(--arc-space-3); cursor:pointer; }
+    .check .field-label { color:var(--arc-text-data); }
+    .check input { -webkit-appearance:none; appearance:none; flex:none; width:20px; height:20px; min-height:0; margin:0; padding:0; display:grid; place-items:center; border:1px solid var(--arc-gold-600); border-radius:var(--arc-radius-sm); background:var(--arc-surface-field); cursor:pointer; }
+    .check input::after { content:""; width:10px; height:6px; margin-top:-3px; border:solid var(--arc-on-gold); border-width:0 0 2px 2px; transform:rotate(-45deg); opacity:0; }
+    .check input:checked { border-color:var(--arc-gold-500); background:var(--arc-gold-500); }
+    .check input:checked::after { opacity:1; }
+    .check input:focus-visible { box-shadow:var(--arc-focus-ring); }
+    .range { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:14px; }
+    .range input { -webkit-appearance:none; appearance:none; min-height:0; height:24px; padding:0; border:0; background:transparent; box-shadow:none; cursor:pointer; }
+    .range input:focus-visible { box-shadow:none; }
+    .range input::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:linear-gradient(90deg,var(--arc-gold-500) var(--fill,0%),var(--arc-surface-track) var(--fill,0%)); }
+    .range input::-webkit-slider-thumb { -webkit-appearance:none; width:16px; height:16px; margin-top:-6px; border-radius:50%; border:1px solid var(--arc-on-gold); background:var(--arc-gold-400); box-shadow:0 0 0 3px rgba(201,162,90,.15); }
+    .range input:focus-visible::-webkit-slider-thumb { box-shadow:var(--arc-focus-ring); }
+    .range output { min-width:72px; text-align:right; color:var(--arc-text-data); font-family:var(--arc-font-mono); font-size:var(--arc-text-sm); font-variant-numeric:tabular-nums; }
+    .select-wrap { position:relative; width:100%; min-width:180px; font-family:var(--arc-font-body); letter-spacing:0; }
+    .select-button { width:100%; min-height:42px; display:flex; align-items:center; justify-content:space-between; text-align:left; padding:0 var(--arc-space-3); color:var(--arc-text-body); background:var(--arc-surface-field); border:1px solid var(--arc-line-strong); font-family:var(--arc-font-body); font-size:var(--arc-text-md); letter-spacing:0; }
+    .select-button:hover:not(:disabled) { color:var(--arc-text-heading); background:var(--arc-surface-field); }
+    .select-button:focus-visible { border-color:var(--arc-gold-400); box-shadow:0 0 0 3px rgba(216,181,107,.18); }
+    .select-button::after { content:""; width:0; height:0; flex:none; margin-left:10px; border-left:5px solid transparent; border-right:5px solid transparent; border-top:6px solid var(--arc-gold-500); transition:transform var(--arc-duration-base) var(--arc-ease-out); }
+    .select-wrap.open .select-button { border-color:var(--arc-gold-400); }
+    .select-wrap.open .select-button::after { transform:rotate(180deg); }
+    .field.invalid .select-button { border-color:var(--arc-danger); }
+    .select-menu { display:none; position:fixed; z-index:40; overflow-y:auto; padding:var(--arc-space-1); background:var(--arc-surface-window); border:1px solid var(--arc-line-strong); border-radius:var(--arc-radius-md); box-shadow:0 14px 34px rgba(0,0,0,.65); }
+    .select-wrap.open .select-menu { display:block; }
+    .select-search { position:sticky; top:0; z-index:1; margin-bottom:var(--arc-space-1); background:var(--arc-surface-raised); }
+    .select-results { display:grid; gap:1px; }
+    .select-option { display:grid; gap:2px; width:100%; min-height:36px; text-align:left; border:0; padding:var(--arc-space-2) 10px; color:var(--arc-text-body); background:transparent; font-family:var(--arc-font-body); font-size:var(--arc-text-md); letter-spacing:0; }
+    .select-option-description,.select-empty { color:var(--arc-text-muted); font-family:var(--arc-font-mono); font-size:var(--arc-text-xs); line-height:1.35; }
+    .select-empty { padding:10px; }
+    .select-option:hover:not(:disabled) { color:var(--arc-text-heading); background:rgba(201,162,90,.1); }
+    .select-option:focus-visible { color:var(--arc-text-heading); background:rgba(201,162,90,.1); box-shadow:inset 0 0 0 2px var(--arc-gold-400); }
+    .select-option.on { color:var(--arc-text-heading); background:rgba(201,162,90,.18); }
+    .options { display:grid; gap:var(--arc-space-2); margin-top:var(--arc-space-5); }
+    .option { width:100%; min-height:0; text-align:left; padding:var(--arc-space-3) 14px; display:grid; gap:4px; background:var(--arc-surface-raised); border-color:var(--arc-line); font-family:var(--arc-font-body); font-size:var(--arc-text-md); letter-spacing:0; }
+    .option:hover:not(:disabled) { background:rgba(201,162,90,.1); }
+    .option.has-icon { grid-template-columns:48px minmax(0,1fr); align-items:center; column-gap:var(--arc-space-3); }
+    .option-icon { width:44px; height:44px; object-fit:contain; filter:drop-shadow(0 4px 7px #000); }
+    .option-body { min-width:0; display:grid; gap:4px; }
+    .option .title { color:var(--arc-text-heading); font-family:var(--arc-font-display); font-size:var(--arc-text-sm); letter-spacing:.06em; }
+    .option .description { color:var(--arc-text-muted); font-size:var(--arc-text-sm); line-height:1.4; }
+    .option.error { border-color:rgba(224,109,92,.5); } .option.success { border-color:rgba(163,189,130,.45); } .option.warning { border-color:rgba(224,154,82,.45); }
+    .option:disabled .title,.option:disabled .description,.option:disabled .metadata,.option:disabled .metadata b { color:var(--arc-text-disabled); }
+    .option:disabled .option-icon { opacity:.5; }
+    .metadata { display:flex; flex-wrap:wrap; gap:6px 12px; margin-top:4px; color:var(--arc-text-data); font-family:var(--arc-font-mono); font-size:var(--arc-text-xs); }
+    .metadata b { color:var(--arc-gold-500); font-weight:normal; }
+    .progress-track { height:8px; margin-top:var(--arc-space-6); overflow:hidden; border:1px solid var(--arc-line); border-radius:var(--arc-radius-sm); background:var(--arc-surface-track); }
+    #progress-fill { height:100%; width:0; background:linear-gradient(90deg,var(--arc-gold-600),var(--arc-gold-500)); transition:width .08s linear; }
+    .progress-time { margin-top:var(--arc-space-2); color:var(--arc-text-muted); text-align:right; font-family:var(--arc-font-mono); font-size:var(--arc-text-sm); font-variant-numeric:tabular-nums; }
+    #contest { position:fixed; left:50%; bottom:clamp(96px,12vh,150px); width:min(560px,calc(100vw - 48px)); display:none; padding:var(--arc-space-3) var(--arc-space-5); border:1px solid var(--arc-line-strong); border-radius:var(--arc-radius-md); background:linear-gradient(180deg,rgba(21,18,12,.95),rgba(10,8,5,.95)); box-shadow:var(--arc-shadow-raised); transform:translateX(-50%); z-index:5; pointer-events:none; }
+    #contest.open { display:block; animation:rise var(--arc-duration-slow) var(--arc-ease-out); }
+    #contest.leave { animation:sink var(--arc-duration-exit) var(--arc-ease-in) forwards; }
+    .contest-head { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:baseline; gap:var(--arc-space-3); }
+    .contest-name { min-width:0; overflow:hidden; color:var(--arc-text-data); font-family:var(--arc-font-display); font-size:var(--arc-text-md); font-weight:600; letter-spacing:.06em; white-space:nowrap; text-overflow:ellipsis; transition:color var(--arc-duration-base) var(--arc-ease-out); }
+    .contest-name.right { text-align:right; }
+    #contest[data-lean="left"] .contest-name.left,#contest[data-lean="right"] .contest-name.right,#contest[data-lean="even"] .contest-name { color:var(--arc-text-heading); }
+    .contest-title { color:var(--arc-gold-500); font-family:var(--arc-font-display); font-size:var(--arc-text-xs); letter-spacing:.2em; text-transform:uppercase; white-space:nowrap; }
+    .contest-bar { position:relative; height:10px; margin-top:var(--arc-space-2); border:1px solid var(--arc-line-strong); border-radius:var(--arc-radius-sm); background:var(--arc-surface-track); }
+    .contest-fill { position:absolute; inset:0; border-radius:2px; background:linear-gradient(90deg,var(--arc-gold-600),var(--arc-gold-400)); transform:scaleX(var(--v,.5)); transform-origin:left center; transition:transform var(--arc-duration-slow) var(--arc-ease-out); }
+    .contest-mid { position:absolute; left:50%; top:-4px; bottom:-4px; width:1px; background:var(--arc-gold-700); }
+    .contest-run { position:absolute; inset:0; transform:translateX(calc(var(--v,.5) * 100%)); transition:transform var(--arc-duration-slow) var(--arc-ease-out); }
+    .contest-point { position:absolute; left:-7px; top:50%; width:14px; height:14px; margin-top:-7px; border:1px solid var(--arc-on-gold); background:var(--arc-gold-300); box-shadow:0 0 12px 3px rgba(230,204,148,.4); transform:rotate(45deg); }
+    #contest.pulse .contest-point { animation:nudge 220ms var(--arc-ease-out); }
+    #contest[data-result="won"] .contest-point { background:var(--arc-success); } #contest[data-result="lost"] .contest-point { background:var(--arc-danger); }
+    .contest-foot { min-height:26px; margin-top:var(--arc-space-3); display:flex; align-items:center; justify-content:center; gap:var(--arc-space-2); color:var(--arc-text-body); font-size:var(--arc-text-sm); text-align:center; }
+    .keycap { min-width:26px; height:24px; padding:0 7px; display:inline-grid; place-items:center; border:1px solid var(--arc-gold-600); border-bottom-width:2px; border-radius:var(--arc-radius-sm); background:var(--arc-surface-field); color:var(--arc-text-heading); font-family:var(--arc-font-mono); font-size:var(--arc-text-xs); font-weight:700; }
+    .contest-result { font-family:var(--arc-font-display); font-size:var(--arc-text-lg); font-weight:600; letter-spacing:.12em; text-transform:uppercase; }
+    .contest-result.won { color:var(--arc-success); } .contest-result.lost { color:var(--arc-danger); } .contest-result.draw { color:var(--arc-gold-400); }
+    .contest-detail { color:var(--arc-text-data); }
+    .contest-detail::before { content:"·"; margin-right:var(--arc-space-2); color:var(--arc-gold-600); }
+    @keyframes arrive { from{opacity:0;transform:translateX(18px)} to{opacity:1;transform:none} } @keyframes leave{to{opacity:0;transform:translateX(18px)}}
+    @keyframes rise { from{opacity:0;transform:translate(-50%,10px)} to{opacity:1;transform:translateX(-50%)} } @keyframes sink { to{opacity:0;transform:translate(-50%,10px)} }
+    @keyframes nudge { from{transform:rotate(45deg) scale(1.35)} to{transform:rotate(45deg) scale(1)} }
+    @media (prefers-reduced-motion: reduce) { .toast,.toast.leave { animation:none; } .toast.leave { opacity:0; } #progress-fill { transition:none; } #contest.open,#contest.leave,#contest.pulse .contest-point { animation:none; } .contest-fill,.contest-run,.contest-name { transition:none; } }
+  </style>
+</head>
+<body>
+  <div id="toasts" role="status" aria-live="polite"></div>
+  <section id="contest" aria-label="Contest">
+    <div class="contest-head"><span class="contest-name left"></span><span class="contest-title"></span><span class="contest-name right"></span></div>
+    <div class="contest-bar" role="meter" aria-valuemin="0" aria-valuemax="100"><div class="contest-fill"></div><span class="contest-mid"></span><div class="contest-run"><span class="contest-point"></span></div></div>
+    <div class="contest-foot" role="status" aria-live="polite"></div>
+  </section>
+  <div id="overlay"><section class="panel" id="panel" role="dialog" aria-modal="true"></section></div>
+  <script>
+    const toasts=document.querySelector("#toasts"),overlay=document.querySelector("#overlay"),panel=document.querySelector("#panel");
+    let current=null,progressFrame=0,toastCount=0;
+    const send=(name,payload={})=>{try{callEvent(name,JSON.stringify(payload))}catch(_){}};
+    const node=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=String(text);return el};
+    const add=(parent,...children)=>{for(const child of children)if(child)parent.appendChild(child);return parent};
+    // Each tone has its own shape, so the kind of message never depends on colour alone.
+    const glyph={inform:'<circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7.2v4M8 4.6v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',success:'<circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4.8 8.2l2.1 2.1 4.3-4.6" fill="none" stroke="currentColor" stroke-width="1.6"/>',warning:'<path d="M8 1.8l6.6 12H1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.3v3.4M8 11.4v.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',error:'<circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>'};
+    const toneName={inform:"Notice",success:"Success",warning:"Warning",error:"Error"};
+    const icon=name=>{const wrap=document.createElement("span");wrap.innerHTML=`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">${glyph[name]||glyph.inform}</svg>`;return wrap.firstChild};
+    function heading(title,content){const eyebrow=node("div","eyebrow","HMP Foundations");const h=node("h1","",title);const p=content?node("p","content",content):null;add(panel,eyebrow,h,p)}
+    function actions(cancelLabel,confirmLabel,onConfirm,canCancel=true,field=null){const row=node("div","actions");if(canCancel){const cancel=node("button","",cancelLabel||"Cancel");cancel.onclick=()=>finish(current?.type==="alert"?"cancel":current?.type==="progress"?false:null);row.appendChild(cancel)}if(confirmLabel){const confirm=node("button","primary",confirmLabel);confirm.onclick=onConfirm;row.appendChild(confirm);setTimeout(()=>{(field||confirm).focus();if(field?.tagName==="INPUT")field.select()},0)}panel.appendChild(row)}
+    function finish(result){if(!current)return;const id=current.id;current=null;cancelAnimationFrame(progressFrame);progressFrame=0;closeSelects();overlay.classList.add("transitioning");panel.replaceChildren();send("response",{id,result})}
+    function renderAlert(payload){heading(payload.title,payload.content);actions(payload.cancelLabel,payload.confirmLabel,()=>finish("confirm"),payload.cancel!==false)}
+    function closeSelects(except=null){document.querySelectorAll(".select-wrap.open").forEach(wrap=>{if(wrap!==except){wrap.classList.remove("open");wrap.querySelector(".select-button")?.setAttribute("aria-expanded","false")}})}
+    function selectControl(field,onPick){
+      const options=Array.isArray(field.options)?field.options:[],searchable=field.searchable===true,wrap=node("div","select-wrap"),button=node("button","select-button"),face=node("span","select-face"),menu=node("div","select-menu"),results=node("div","select-results"),value=node("input"),search=searchable?node("input","select-search"):null;
+      button.type="button";button.setAttribute("aria-haspopup","listbox");button.setAttribute("aria-expanded","false");menu.setAttribute("role","listbox");value.type="hidden";value.name=field.name;
+      if(search){search.type="text";search.placeholder=field.placeholder||"Search options…";search.autocomplete="off";search.onclick=event=>event.stopPropagation()}
+      let index=options.findIndex(option=>String(option.value)===String(field.default));if(index<0)index=searchable?-1:options.length?0:-1;
+      const paint=()=>{const current=options[index];face.textContent=current?current.label:(field.placeholder||"Choose an option");value.value=current?String(current.value):"";if(current)wrap.classList.remove("invalid");results.querySelectorAll(".select-option").forEach(item=>{const on=Number(item.dataset.index)===index;item.classList.toggle("on",on);item.setAttribute("aria-selected",String(on))})};
+      const choose=(i,close=true)=>{if(i<0||i>=options.length)return;const changed=i!==index;index=i;paint();if(changed&&onPick)onPick(value.value);if(close){wrap.classList.remove("open");button.setAttribute("aria-expanded","false");button.focus()}};
+      const render=()=>{const query=String(search?.value||"").trim().toLowerCase(),matches=[];for(let i=0;i<options.length;i++){const option=options[i],haystack=`${option.label} ${option.value} ${option.description||""}`.toLowerCase();if(!query||haystack.includes(query))matches.push(i)}results.replaceChildren();for(const i of matches.slice(0,80)){const option=options[i],item=node("button","select-option");item.type="button";item.dataset.index=String(i);item.setAttribute("role","option");add(item,node("span","select-option-label",option.label),option.description?node("span","select-option-description",option.description):null);item.onclick=event=>{event.stopPropagation();choose(i)};results.appendChild(item)}if(!matches.length)results.appendChild(node("div","select-empty","No matching options."));else if(matches.length>80)results.appendChild(node("div","select-empty",`Showing 80 of ${matches.length} matches. Refine your search.`));paint()};
+      const position=()=>{const rect=button.getBoundingClientRect(),desired=searchable?330:Math.min(220,Math.max(42,options.length*35+8)),below=window.innerHeight-rect.bottom-8,above=rect.top-8,useAbove=below<Math.min(120,desired)&&above>below,available=Math.max(72,useAbove?above:below);menu.style.left=`${Math.round(rect.left)}px`;menu.style.width=`${Math.round(rect.width)}px`;menu.style.maxHeight=`${Math.min(desired,available)}px`;menu.style.top=`${Math.round(useAbove?rect.top-Math.min(desired,available)-4:rect.bottom+4)}px`};
+      if(search){search.oninput=render;search.onkeydown=event=>{if(event.key==="Escape"){event.preventDefault();wrap.classList.remove("open");button.setAttribute("aria-expanded","false");button.focus()}else if(event.key==="ArrowDown"){event.preventDefault();results.querySelector(".select-option")?.focus()}else if(event.key==="Enter"){event.preventDefault();const first=results.querySelector(".select-option");if(first)choose(Number(first.dataset.index))}};menu.append(search,results)}else menu.appendChild(results);render();
+      button.appendChild(face);button.onclick=event=>{event.stopPropagation();const opening=!wrap.classList.contains("open");closeSelects(wrap);wrap.classList.toggle("open",opening);button.setAttribute("aria-expanded",String(opening));if(opening){position();if(search){search.value="";render();setTimeout(()=>search.focus(),0)}}};
+      button.onkeydown=event=>{if(event.key==="ArrowDown"){event.preventDefault();choose(Math.min(options.length-1,index+1),false)}else if(event.key==="ArrowUp"){event.preventDefault();choose(Math.max(0,index-1),false)}else if(event.key==="Enter"||event.key===" "){event.preventDefault();if(wrap.classList.contains("open"))choose(index,true);else button.click()}else if(event.key==="Escape"){event.preventDefault();wrap.classList.remove("open");button.setAttribute("aria-expanded","false")}};
+      paint();wrap.append(button,menu,value);return wrap;
+    }
+    const decimals=step=>{const text=String(step??1),dot=text.indexOf(".");return dot<0?0:Math.min(4,text.length-dot-1)};
+    function rangeControl(field,live){const wrap=node("div","range"),input=node("input"),out=node("output");input.type="range";input.name=field.name;input.min=String(field.min);input.max=String(field.max);if(field.step!==undefined)input.step=String(field.step);input.value=String(field.default??field.min);const paint=()=>{const span=field.max-field.min,ratio=span>0?(Number(input.value)-field.min)/span:0;input.style.setProperty("--fill",`${Math.round(ratio*1000)/10}%`);out.textContent=`${Number(input.value).toFixed(decimals(field.step))}${field.unit?` ${field.unit}`:""}`};input.addEventListener("input",()=>{paint();live?.(field,Number(input.value),true)});paint();wrap.append(input,out);return wrap}
+    // Off-screen CEF never draws the browser's validation bubble, so errors are written under the field instead.
+    function fieldMessage(field,control){if(field.type==="select")return field.required&&!control.value?"Choose an option.":"";if(field.type==="checkbox")return field.required&&!control.checked?"Tick this box to continue.":"";const v=control.validity;if(v.valid)return "";if(v.valueMissing)return "Enter a value.";if(v.badInput)return "Enter a number.";if(v.rangeUnderflow||v.rangeOverflow)return field.min!==undefined&&field.max!==undefined?`Use a value from ${field.min} to ${field.max}.`:v.rangeUnderflow?`Use ${field.min} or more.`:`Use ${field.max} or less.`;if(v.stepMismatch)return `Use steps of ${field.step??1}.`;return control.validationMessage}
+    function fieldControl(field,live,edited){if(field.type==="select")return selectControl(field,value=>{edited();live?.(field,value)});if(field.type==="range")return rangeControl(field,live);let input;if(field.type==="textarea")input=node("textarea");else{input=node("input");input.type=field.type==="number"?"number":field.type==="checkbox"?"checkbox":field.type==="password"?"password":"text"}input.name=field.name;if(field.placeholder)input.placeholder=field.placeholder;if(field.required)input.required=true;if(field.min!==undefined)input.min=String(field.min);if(field.max!==undefined)input.max=String(field.max);if(field.step!==undefined)input.step=String(field.step);if(field.type==="checkbox")input.checked=field.default===true;else if(field.default!==undefined)input.value=String(field.default);input.addEventListener(field.type==="checkbox"?"change":"input",edited);if(live&&field.type==="checkbox")input.addEventListener("change",()=>live(field,input.checked));else if(live&&field.type==="number")input.addEventListener("change",()=>{if(input.value!==""&&input.checkValidity())live(field,Number(input.value))});return input}
+    // Live dialogs report edits as they happen; a dragged slider is held to one report per 100 ms, its last value always sent.
+    function liveSender(id){const last=new Map(),timers=new Map();const emit=(field,value)=>{if(current?.id===id)send("change",{id,name:field.name,value})};return(field,value,throttle=false)=>{clearTimeout(timers.get(field.name));if(!throttle){emit(field,value);return}const now=performance.now(),wait=100-(now-(last.get(field.name)||0));if(wait<=0){last.set(field.name,now);emit(field,value)}else timers.set(field.name,setTimeout(()=>{last.set(field.name,performance.now());emit(field,value)},wait))}}
+    function renderInput(payload){heading(payload.title);const live=payload.live?liveSender(current.id):null;const form=node("form","fields");form.noValidate=true;const rows=[];
+      const setError=(row,message)=>{row.box.classList.toggle("invalid",Boolean(message));row.text.textContent=message;if(message)row.target.setAttribute("aria-invalid","true");else row.target.removeAttribute("aria-invalid")};
+      (payload.fields||[]).forEach((field,index)=>{const id=`hmp-field-${index}`,check=field.type==="checkbox",box=node("div","field"),row={field,box};const control=fieldControl(field,live,()=>{if(box.classList.contains("invalid"))setError(row,"")});
+        row.target=field.type==="select"?control.querySelector(".select-button"):field.type==="range"?control.querySelector("input"):control;row.target.id=id;
+        const name=node(check?"span":"label","field-label",field.label);if(!check)name.htmlFor=id;if(field.required){const star=node("span","required","*");star.setAttribute("aria-hidden","true");name.appendChild(star);row.target.setAttribute("aria-required","true")}
+        const hint=field.description&&!check?node("span","hint",field.description):null;if(hint)hint.id=`${id}-hint`;const error=node("span","field-error");error.id=`${id}-error`;row.text=node("span");add(error,icon("error"),row.text);
+        row.target.setAttribute("aria-describedby",[hint?.id,error.id].filter(Boolean).join(" "));
+        if(check){const label=node("label","check");add(label,control,name);add(box,label,error)}else add(box,name,hint,control,error);form.appendChild(box);rows.push(row)});
+      // Without a submit button of its own, a form with two text fields ignores Enter.
+      const enter=node("button");enter.type="submit";enter.hidden=true;form.appendChild(enter);panel.appendChild(form);
+      const submit=()=>{let first=null;for(const row of rows){const message=fieldMessage(row.field,form.elements.namedItem(row.field.name));setError(row,message);if(message&&!first)first=row}if(first){first.target.focus();return}const result={};for(const field of payload.fields||[]){const control=form.elements.namedItem(field.name);result[field.name]=field.type==="checkbox"?control.checked:field.type==="number"||field.type==="range"?Number(control.value):control.value}finish(result)};form.onsubmit=e=>{e.preventDefault();submit()};actions(payload.cancelLabel,payload.submitLabel,submit,payload.allowCancel!==false,rows[0]?.target)}
+    function renderContext(payload){heading(payload.title,payload.description);const list=node("div","options");for(const option of payload.options||[]){const button=node("button",`option ${option.tone||""} ${option.icon?"has-icon":""}`);button.disabled=option.disabled===true;const body=node("span","option-body");add(body,node("span","title",option.title),option.description?node("span","description",option.description):null);if(option.metadata?.length){const meta=node("span","metadata");for(const item of option.metadata){const part=node("span");add(part,node("b","",`${item.label}: `),document.createTextNode(item.value));meta.appendChild(part)}body.appendChild(meta)}if(option.icon){const image=node("img","option-icon");image.src=option.icon;image.alt="";image.onerror=()=>{image.remove();button.classList.remove("has-icon")};button.appendChild(image)}button.appendChild(body);button.onclick=()=>finish(option.id);list.appendChild(button)}panel.appendChild(list);actions(payload.cancelLabel,null,null,payload.canClose!==false)}
+    function renderProgress(payload){heading("Please wait",payload.label);const track=node("div","progress-track"),fill=node("div");fill.id="progress-fill";track.setAttribute("role","progressbar");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");if(payload.label)track.setAttribute("aria-label",payload.label);track.appendChild(fill);const time=node("div","progress-time");panel.append(track,time);const began=performance.now();const tick=now=>{const elapsed=Math.max(0,now-began),ratio=Math.min(1,elapsed/payload.duration);fill.style.width=`${ratio*100}%`;track.setAttribute("aria-valuenow",String(Math.round(ratio*100)));time.textContent=`${Math.ceil(Math.max(0,payload.duration-elapsed)/1000)}s`;if(ratio>=1)finish(true);else progressFrame=requestAnimationFrame(tick)};progressFrame=requestAnimationFrame(tick);actions(payload.cancelLabel,null,null,payload.canCancel===true)}
+    function renderRequest(request){if(!request?.id||current)return;current=request;panel.replaceChildren();overlay.classList.remove("transitioning");overlay.classList.add("open");if(request.type==="alert")renderAlert(request.payload);else if(request.type==="input")renderInput(request.payload);else if(request.type==="context")renderContext(request.payload);else if(request.type==="progress")renderProgress(request.payload)}
+    function notify(payload){const tone=glyph[payload.tone]?payload.tone:"inform",toast=node("article",`toast ${tone}`),body=node("div");add(body,payload.title?node("strong","",payload.title):null,node("p"));const text=body.lastChild;add(text,node("span","sr-only",`${toneName[tone]}: `),document.createTextNode(String(payload.description??"")));add(toast,icon(tone),body);toasts.appendChild(toast);toastCount++;setTimeout(()=>{toast.classList.add("leave");setTimeout(()=>{toast.remove();toastCount--;if(!toastCount&&!contestOpen)send("idle",{contest:contestSeen})},190)},payload.duration||4500)}
+    // The contest strip: the viewer always on the left, the bar following each update, the outcome in words; it closes itself.
+    const strip=document.querySelector("#contest"),stripLeft=strip.querySelector(".contest-name.left"),stripRight=strip.querySelector(".contest-name.right"),stripTitle=strip.querySelector(".contest-title"),stripBar=strip.querySelector(".contest-bar"),stripFoot=strip.querySelector(".contest-foot");
+    const outcome={won:"Victory",lost:"Defeat",draw:"Draw"};
+    let contestOpen=false,contestTimer=0,contestLeave=0,contestValue=null,contestSeen=0;
+    function closeContest(){clearTimeout(contestTimer);contestTimer=0;if(!contestOpen)return;contestOpen=false;contestValue=null;strip.classList.add("leave");contestLeave=setTimeout(()=>{contestLeave=0;strip.classList.remove("open","leave","pulse");if(!toastCount)send("idle",{contest:contestSeen})},160)}
+    function contest(payload){
+      if(payload&&Number.isFinite(Number(payload.version)))contestSeen=Math.max(contestSeen,Number(payload.version));
+      if(!payload||!payload.left||!payload.right){closeContest();return}
+      clearTimeout(contestTimer);clearTimeout(contestLeave);contestLeave=0;strip.classList.remove("leave");
+      const value=Math.max(0,Math.min(1,Number(payload.value)||0)),result=outcome[payload.result]?payload.result:"";
+      stripLeft.textContent=payload.left;stripRight.textContent=payload.right;stripLeft.title=payload.left;stripRight.title=payload.right;stripTitle.textContent=payload.title||"";
+      strip.style.setProperty("--v",String(value));strip.dataset.lean=Math.abs(value-.5)<.02?"even":value>.5?"left":"right";
+      if(result)strip.dataset.result=result;else delete strip.dataset.result;
+      stripBar.setAttribute("aria-valuenow",String(Math.round(value*100)));stripBar.setAttribute("aria-valuetext",`${payload.left} ${Math.round(value*100)}%, ${payload.right} ${100-Math.round(value*100)}%`);
+      // A moving clash point nudges, so a press reads as a press even when the bar barely moves.
+      if(contestOpen&&!result&&contestValue!==null&&value!==contestValue){strip.classList.remove("pulse");void strip.offsetWidth;strip.classList.add("pulse")}
+      contestValue=value;
+      stripFoot.replaceChildren();
+      if(result)add(stripFoot,node("span",`contest-result ${result}`,outcome[result]),payload.detail?node("span","contest-detail",payload.detail):null);
+      else add(stripFoot,payload.keyLabel?node("kbd","keycap",payload.keyLabel):null,payload.hint?node("span","",payload.hint):null);
+      if(!contestOpen){contestOpen=true;strip.classList.remove("pulse");strip.classList.add("open")}
+      contestTimer=setTimeout(closeContest,Number(payload.timeoutMs)||(result?4000:10000));
+    }
+    window.addEventListener("request",event=>renderRequest(event.detail));window.addEventListener("notify",event=>notify(event.detail||{}));window.addEventListener("contest",event=>contest(event.detail||null));window.addEventListener("clear",()=>{if(current){cancelAnimationFrame(progressFrame);current=null}closeSelects();overlay.classList.remove("open","transitioning");panel.replaceChildren()});
+    document.addEventListener("click",()=>closeSelects());panel.addEventListener("scroll",()=>closeSelects());
+    window.addEventListener("keydown",event=>{if(event.key!=="Escape"||!current)return;if(document.querySelector(".select-wrap.open")){event.preventDefault();closeSelects();return}const p=current.payload||{};const allowed=current.type==="alert"?p.cancel!==false:current.type==="input"?p.allowCancel!==false:current.type==="context"?p.canClose!==false:current.type==="progress"?p.canCancel===true:false;if(allowed){event.preventDefault();finish(current.type==="alert"?"cancel":current.type==="progress"?false:null)}});
+    const demo=new URLSearchParams(location.search).get("dev");
+    if(demo==="alert")renderRequest({id:"dev",type:"alert",payload:{title:"Confirm your choice",content:"This is the shared HMP alert surface. It keeps domain screens independent while giving every resource the same interaction language.",confirmLabel:"Confirm",cancelLabel:"Go back",cancel:true}});
+    else if(demo==="input")renderRequest({id:"dev",type:"input",payload:{title:"Register an owl delivery",submitLabel:"Save delivery",cancelLabel:"Cancel",allowCancel:true,fields:[{name:"recipient",label:"Recipient",type:"text",placeholder:"Witch or wizard",required:true,description:"The name shown on the parcel."},{name:"route",label:"Delivery route",type:"select",default:"owlery",options:[{label:"Hogwarts Owlery",value:"owlery"},{label:"Hogsmeade Post",value:"hogsmeade"}]},{name:"count",label:"Number of parcels",type:"number",default:1,min:1,max:12},{name:"weight",label:"Parcel weight",type:"range",default:4,min:0,max:20,step:0.5,unit:"kg"},{name:"urgent",label:"Priority delivery",type:"checkbox",default:true},{name:"notes",label:"Delivery notes",type:"textarea",placeholder:"Optional instructions"}]}});
+    else if(demo==="context")renderRequest({id:"dev",type:"context",payload:{title:"Potion station",description:"Choose an action for the selected cauldron.",canClose:true,cancelLabel:"Close",options:[{id:"brew",title:"Brew Wiggenweld",icon:"fw://resources/hmp-inventory/dist/icons/potion.svg",description:"Uses one Horklump Juice and Dittany Leaves.",tone:"success",metadata:[{label:"Time",value:"15 seconds"},{label:"Yield",value:"1 potion"}]},{id:"collect",title:"Collect ingredients",description:"Move finished ingredients to your inventory."},{id:"locked",title:"Advanced recipes",description:"Requires a higher potion skill.",disabled:true,tone:"warning"}]}});
+    else if(demo==="progress")renderRequest({id:"dev",type:"progress",payload:{label:"Brewing Wiggenweld…",duration:15000,canCancel:true,cancelLabel:"Stop brewing"}});
+    else if(demo==="contest")contest({left:"Poppy Sweeting",right:"Natsai Onai",value:.62,title:"Wand clash",key:"e",keyLabel:"E",hint:"Press to push",timeoutMs:60000});
+    else if(demo==="notify"){notify({title:"Owl Post",description:"A new letter has arrived.",tone:"success",duration:30000});notify({description:"Your inventory is nearly full.",tone:"warning",duration:30000})}
+    send("ready");
+  </script>
+</body>
+</html>
