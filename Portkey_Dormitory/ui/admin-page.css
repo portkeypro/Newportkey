@@ -1,4 +1,4 @@
-/* Portkey_Dormitory v0.2.0: หน้า คัดสรรบ้าน ในเมนู ADMIN (คลาสขึ้นต้น pd- ไม่ชนกับ style.css ของ sixski-admin) */
+/* Portkey_Dormitory v0.3.0: หน้า คัดสรรบ้าน ในเมนู ADMIN (คลาสขึ้นต้น pd- ไม่ชนกับ style.css ของ sixski-admin) */
 .pd-tip { margin: 6px 4px; background: #0f2e1f55; border: 1px solid #1d5a3a; color: #cff3dd; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
 .pd-tip.off { background: #3d2a10; border-color: #a86b1f; color: #ffd9a3; }
 .pd-houses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 4px; }

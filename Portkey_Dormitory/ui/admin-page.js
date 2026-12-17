@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory v0.2.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Dormitory v0.3.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เปิดปิดรับ) · 🎩 ผลคัดสรร (คิว · ผล · ล้างผล)
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -11,7 +11,8 @@
   let X = null, tab = "set", find = "";
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
-  const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นต้องอยู่ใกล้จุดนี้จึงพิมพ์คำสั่งลงทะเบียนได้", "ยังไม่ตั้ง: ลงทะเบียนได้ทุกที่"],
+  const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
+    ["start", "🚶", "จุดเริ่มเดิน", "ถึงคิวแล้วผู้เล่นถูกวาร์ปมาที่จุดนี้ แล้วเดินไปที่หมวกเอง", "ยังไม่ตั้ง: ผู้เล่นเดินจากที่ที่ยืนอยู่"],
     ["hat", "🎩", "จุดหมวกคัดสรร", "ถึงคิวแล้วผู้เล่นเดินมาที่จุดนี้ หมวกจะเริ่มพูดเอง", "ยังไม่ตั้ง: ผู้เล่นกดปุ่ม \"พร้อมแล้ว\" แทน"]];
   const when = (ms) => { if (!ms) return ""; const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
@@ -74,7 +75,7 @@
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "refresh") { SX.get(ID); return true; }
     if (a === "point") { act("setPoint", { which: d.v }); return true; }
-    if (a === "clear") { SX.askText("ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปที่หมวก", null, () => act("clearPoint", { which: d.v }), { ok: "ลบจุด", danger: true }); return true; }
+    if (a === "clear") { SX.askText("ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : d.v === "start" ? "ลบแล้วผู้เล่นเดินจากที่ที่ยืนอยู่ตอนถึงคิว" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปที่หมวก", null, () => act("clearPoint", { which: d.v }), { ok: "ลบจุด", danger: true }); return true; }
     if (a === "force") { act("forceOpen", { on: !X.forceOpen }); return true; }
     if (a === "radius") { SX.askText("ระยะรอบจุด", "ตัวเลข 1 ถึง 200 เมตร", String(X.radiusM), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1 || n > 200) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 200", false); return false; } act("radius", { m: n }); }, { value: String(X.radiusM), ok: "บันทึก" }); return true; }
     if (a === "turnSec") { SX.askText("เวลาที่ให้เดินไปถึงหมวก", "ตัวเลข 10 ถึง 600 วินาที", String(X.turnSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 10 || n > 600) { SX.toast("ต้องเป็นตัวเลข 10 ถึง 600", false); return false; } act("turnSec", { sec: n }); }, { value: String(X.turnSec), ok: "บันทึก" }); return true; }
