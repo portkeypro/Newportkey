@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.5";
+const VERSION = "0.3.6";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -134,7 +134,15 @@ const sk = (p) => String(p.nickname || p.name || accKey(p));
 function nameOf(p) {
   try { return String(p.nickname || p.name || p.id || "?"); } catch { return "?"; }
 }
-function send(p, event, payload) { try { p.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+// v0.3.6: ส่งข้อความถึงผู้เล่น · ถ้าตัวที่ได้รับมาส่งไม่ได้ ลองตัวออนไลน์ที่ชื่อตัวละครเดียวกัน และบันทึก error ไว้ (เดิมเงียบ)
+function send(p, event, payload) {
+  const data = JSON.stringify(payload);
+  try { p.emit(event, data); return; } catch (e) { console.log(`[${RES}] ส่ง ${event} ถึง ${nameOf(p)} ไม่ได้: ${e && e.message ? e.message : e}`); }
+  for (const x of online) {
+    if (x === p || sk(x) !== sk(p)) continue;
+    try { x.emit(event, data); console.log(`[${RES}] ส่ง ${event} ถึง ${nameOf(p)} ผ่านตัวออนไลน์แทน`); return; } catch { /* ลองตัวถัดไป */ }
+  }
+}
 function say(p, text) {
   try { Chat.sendToPlayer(p, text, { author: "🎩 คัดสรรบ้าน", color: 0xe0b04fff }); }
   catch { try { p.sendChat(text); } catch { /* ออกไปแล้ว */ } }
