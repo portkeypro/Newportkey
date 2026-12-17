@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งผู้เล่น)  v0.1.0
+// Portkey_Dormitory (ฝั่งผู้เล่น)  v0.2.0
 // - แผงกลางจอ (รับเมาส์): โต๊ะลงทะเบียน · แบบทดสอบ · ถึงคิวของคุณ
 // - ป้ายลอย (ไม่รับเมาส์ เดินได้ตามปกติ): ลำดับคิว · คำพูดของหมวก · ประกาศบ้าน
 // เครื่องผู้เล่นแค่แสดงผลและส่งปุ่มที่กด คะแนนและคำถามอยู่ที่เซิร์ฟ
@@ -49,5 +49,6 @@ Events.on("dorm:register", (raw) => { const d = parse(raw); panelShow(d.open ? "
 Events.on("dorm:question", (raw) => panelShow("quiz", parse(raw)));
 Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
 Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
+Events.on("dorm:walk", (raw) => { panelClose(); hud("h:queue", { pos: 0 }); hud("h:walk", parse(raw)); });
 Events.on("dorm:hat", (raw) => { const d = parse(raw); if (d.mine) { panelClose(); hud("h:queue", { pos: 0 }); } hud("h:hat", d); });
 Events.on("dorm:announce", (raw) => hud("h:announce", parse(raw)));

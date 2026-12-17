@@ -14,7 +14,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
+const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
+const PAGE_ID = "dorm";
 
 // ---------------------------------------------------------------------
 // ค่าเริ่มต้น (ค่าจริงอ่านจาก config.json ห้ามแก้ตัวเลขในโค้ด)
@@ -32,6 +34,9 @@ const DEFAULTS = {
   turnTimeoutSec: 60,            // ถึงคิวแล้วไม่กด "พร้อมแล้ว" ภายในกี่วินาที ไปต่อท้ายคิว
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
+  // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
+  points: { register: null, hat: null },
+  pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
   hatLines: {
     normal: "หมวกนิ่งคิดอยู่ครู่หนึ่ง… \"เจ้าเป็นคน{t1}และ{t2} ข้ารู้แล้วว่าเจ้าควรอยู่ที่ไหน\"",
     tie: "หมวกลังเลนานกว่าปกติ… \"เจ้าเป็นคน{t1}และ{t2} เจ้าเหมาะทั้ง{tied}… แต่{house}ต้องการคนอย่างเจ้ามากกว่า\"",
@@ -82,12 +87,13 @@ function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 
-let cfg = { ...DEFAULTS, hatLines: { ...DEFAULTS.hatLines } };
+let cfg = { ...DEFAULTS, hatLines: { ...DEFAULTS.hatLines }, points: { ...DEFAULTS.points } };
+function saveConfig() { try { writeJson(CONFIG_FILE, cfg); return true; } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); return false; } }
 function loadConfig() {
   let saved = null;
   try { if (fs.existsSync(CONFIG_FILE)) saved = readJson(CONFIG_FILE, null); } catch { saved = null; }
   const s = saved && typeof saved === "object" ? saved : {};
-  cfg = { ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) } };
+  cfg = { ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) }, points: { ...DEFAULTS.points, ...(s.points || {}) } };
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
   try { writeJson(CONFIG_FILE, cfg); } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); }
 }
@@ -129,6 +135,26 @@ function say(p, text) {
   catch { try { p.sendChat(text); } catch { /* ออกไปแล้ว */ } }
 }
 const parse = (raw) => { if (typeof raw !== "string") return raw || {}; try { return JSON.parse(raw) || {}; } catch { return {}; } };
+
+// ---------------------------------------------------------------------
+// ตำแหน่งและจุด (หน่วยของเกม = เซนติเมตร · วิธีอ่านตำแหน่งเหมือน sixski-admin)
+// ---------------------------------------------------------------------
+function posOf(p) {
+  try { const l = typeof p.location === "function" ? p.location() : null; const at = l && (l.position && Number.isFinite(Number(l.position.x)) ? { ...l.position, areaId: l.areaId } : l); if (at && Number.isFinite(Number(at.x))) return { x: +at.x, y: +at.y, z: +at.z, areaId: String(at.areaId || "") }; } catch { /* ไม่มี */ }
+  try { const a = p.position; if (a && Number.isFinite(Number(a.x))) return { x: +a.x, y: +a.y, z: +a.z, areaId: "" }; } catch { /* ไม่มี */ }
+  return null;
+}
+const pointOf = (which) => { const pt = cfg.points && cfg.points[which]; return pt && Number.isFinite(Number(pt.x)) ? pt : null; };
+const radiusM = () => Math.min(200, Math.max(1, Number(cfg.pointRadiusM) || 5));
+/** ระยะจากผู้เล่นถึงจุด (เมตร) · null = ยังไม่ตั้งจุด หรืออ่านตำแหน่งไม่ได้ · Infinity = คนละพื้นที่ */
+function distToPoint(p, which) {
+  const pt = pointOf(which); if (!pt) return null;
+  const at = posOf(p); if (!at) return null;
+  if (pt.areaId && at.areaId && pt.areaId !== at.areaId) return Infinity;
+  return Math.hypot(at.x - pt.x, at.y - pt.y, at.z - pt.z) / 100;
+}
+/** อยู่ที่จุดไหม · ยังไม่ตั้งจุดหรืออ่านตำแหน่งไม่ได้ = ผ่าน (ไม่กันผู้เล่นเพราะระบบอ่านตำแหน่งไม่ได้) */
+function atPoint(p, which) { const d = distToPoint(p, which); return d === null || d <= radiusM(); }
 
 /** มีบ้านแล้วหรือยัง: ดูจากผลคัดสรรของ resource นี้เท่านั้น */
 function currentHouse(p) {
@@ -244,6 +270,7 @@ function openRegistration(p) {
     if (w.until >= Date.now()) { sessions.set(p, { phase: "queue", result: w.result }); queue.push(p); say(p, "กลับมาทันเวลา คุณไปต่อท้ายคิวพิธีสวมหมวก"); pushQueue(); pump(); return; }
     say(p, "กลับมาไม่ทันเวลา ต้องทำแบบทดสอบใหม่");
   }
+  if (!atPoint(p, "register")) { say(p, "ต้องไปที่โต๊ะลงทะเบียนก่อน จึงจะลงทะเบียนคัดสรรได้"); return; }
   const min = gameMinutes();
   const open = isOpen(min);
   sessions.set(p, { phase: open ? "register" : "closed" });
@@ -296,23 +323,39 @@ function pump() {
   const s = sessions.get(p);
   if (!s || !online.has(p)) { pump(); return; }
   s.phase = "turn";
-  ceremony = { player: p, stage: "turn", timer: null };
-  send(p, "dorm:turn", { timeoutSec: Number(cfg.turnTimeoutSec) || 60 });
+  const sec = Number(cfg.turnTimeoutSec) || 60;
+  const walk = !!pointOf("hat") && !!posOf(p);     // ตั้งจุดหมวกแล้ว = ให้เดินไปที่หมวก ไม่ต้องกดปุ่ม
+  ceremony = { player: p, stage: "turn", timer: null, walk, until: Date.now() + sec * 1000 };
+  if (walk) { sendWalk(); say(p, "ถึงคิวของคุณแล้ว เดินไปที่หมวกคัดสรรได้เลย"); }
+  else send(p, "dorm:turn", { timeoutSec: sec });
   ceremony.timer = setTimeout(() => {
     // ไม่กดพร้อมทันเวลา: ไปต่อท้ายคิว
     if (!ceremony || ceremony.player !== p || ceremony.stage !== "turn") return;
+    const walked = ceremony.walk;
     clearCeremony();
-    if (online.has(p) && sessions.get(p)) { sessions.get(p).phase = "queue"; queue.push(p); say(p, "คุณไม่ได้กดพร้อมทันเวลา จึงไปต่อท้ายคิว"); }
+    if (walked) send(p, "dorm:walk", { off: true });
+    if (online.has(p) && sessions.get(p)) { sessions.get(p).phase = "queue"; queue.push(p); say(p, walked ? "คุณไปถึงหมวกไม่ทันเวลา จึงไปต่อท้ายคิว" : "คุณไม่ได้กดพร้อมทันเวลา จึงไปต่อท้ายคิว"); }
     pushQueue(); pump();
-  }, (Number(cfg.turnTimeoutSec) || 60) * 1000);
+  }, sec * 1000);
   pushQueue();
 }
 
-function ready(p) {
+/** โหมดเดินไปที่หมวก: บอกระยะที่เหลือบนจอ และเริ่มพิธีเองเมื่อถึงจุด (เรียกทุก 1 วินาที) */
+function sendWalk() {
+  if (!ceremony || ceremony.stage !== "turn" || !ceremony.walk) return;
+  const p = ceremony.player;
+  const d = distToPoint(p, "hat");
+  if (d === null || d <= radiusM()) { ready(p, true); return; }
+  send(p, "dorm:walk", { dist: Number.isFinite(d) ? Math.round(d) : null, sec: Math.max(0, Math.ceil((ceremony.until - Date.now()) / 1000)) });
+}
+
+function ready(p, arrived) {
   if (!ceremony || ceremony.player !== p || ceremony.stage !== "turn") return;
+  if (ceremony.walk && !arrived) return;         // โหมดเดิน: ต้องถึงจุดหมวกจริง กดปุ่มข้ามไม่ได้
   const s = sessions.get(p);
   if (!s || !s.result) return;
   clearTimeout(ceremony.timer);
+  if (ceremony.walk) send(p, "dorm:walk", { off: true });
   const r = s.result;
   const decided = decideHouse(r.scores, activeCounts());
   r.house = decided.house; r.tied = decided.tied; r.rule = decided.rule; r.top = topTraits(r.traits);
@@ -339,6 +382,7 @@ function announce(p) {
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
   for (const q of online) send(q, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], text, holdSec: Number(cfg.announceSec) || 8, mine: q === p });
   sessions.delete(p);
+  refreshSoon();
   pushQueue();
   pump();
 }
@@ -359,6 +403,128 @@ const api = {
   offSorted(name) { sortedListeners.delete(String(name)); },
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
+
+// ---------------------------------------------------------------------
+// ล้างผลคัดสรร (ใช้ทั้งเมนูแอดมินและ console)
+// ---------------------------------------------------------------------
+function resetRecord(key) {
+  const r = records[key];
+  if (!r) return null;
+  delete records[key];
+  waiting.delete(key);
+  saveRecords();
+  const t = [...online].find((x) => accKey(x) === key);
+  if (t) for (const [name, fn] of sortedListeners) { try { fn(t, ""); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
+  return r;
+}
+
+// ---------------------------------------------------------------------
+// หน้า "คัดสรรบ้าน" ในเมนู ADMIN ของ sixski-admin (v1.9.1+)
+// สิทธิ์อยู่ที่ จัดการยศ > หัวข้อ "คัดสรรบ้าน" · Head ใช้ได้ทุกอย่าง
+// ---------------------------------------------------------------------
+const PERMS = [["view", "ดูผลคัดสรรและคิว"], ["setpoint", "กำหนดจุดลงทะเบียน / จุดหมวก"], ["open", "เปิดปิดรับลงทะเบียน"], ["reset", "ล้างผลคัดสรร"]];
+let hostApi = null;
+function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
+const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
+const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
+const hostLog = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
+const sidOf = (p) => { try { const h = host(); if (h && typeof h.sidOf === "function") return String(h.sidOf(p)); } catch { /* ไม่มี */ } return String(p.id); };
+const err = (m) => ({ error: m });
+const POINT_TH = { register: "จุดลงทะเบียน", hat: "จุดหมวกคัดสรร" };
+
+function pageState(p) {
+  const perms = {}; for (const [k] of PERMS) perms[k] = can(p, k);
+  const min = gameMinutes();
+  const points = {};
+  for (const k of Object.keys(POINT_TH)) {
+    const pt = pointOf(k), d = distToPoint(p, k);
+    points[k] = pt ? { set: true, x: Math.round(pt.x), y: Math.round(pt.y), z: Math.round(pt.z), area: pt.areaId || "", by: pt.by || "", dist: d === null ? null : (Number.isFinite(d) ? Math.round(d * 10) / 10 : -1) } : { set: false };
+  }
+  const out = { version: VERSION, perms, clock: fmtMin(min), open: isOpen(min), forceOpen: !!cfg.forceOpen, from: cfg.openFrom, to: cfg.openTo, command: cfg.command, points, radiusM: radiusM(), turnSec: Number(cfg.turnTimeoutSec) || 60, canRead: !!posOf(p), questions: BANK.categories.length };
+  if (perms.view || perms.reset) {
+    const onlineKeys = new Map([...online].map((x) => [accKey(x), x]));
+    out.counts = activeCounts();
+    out.total = Object.keys(records).length;
+    out.records = Object.entries(records).sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0)).slice(0, 200)
+      .map(([key, r]) => ({ key, name: r.name, house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
+    out.now = ceremony ? { name: nameOf(ceremony.player), stage: ceremony.stage } : null;
+    out.queue = queue.map((x) => nameOf(x));
+    out.testing = [...sessions.values()].filter((s) => s.phase === "quiz").length;
+  }
+  return out;
+}
+
+const ADMIN = {
+  setPoint(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
+    const which = String(d.which || ""); if (!POINT_TH[which]) return err("ไม่รู้จักจุดนี้");
+    const at = posOf(a); if (!at) return err("อ่านตำแหน่งของคุณไม่ได้ ลองขยับตัวแล้วกดใหม่");
+    cfg.points = { ...cfg.points, [which]: { x: at.x, y: at.y, z: at.z, areaId: at.areaId, by: nameOf(a), at: Date.now() } };
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    hostLog("dormPoint", a, POINT_TH[which], { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z) });
+    return `ตั้ง${POINT_TH[which]}ไว้ตรงที่คุณยืนแล้ว`;
+  },
+  clearPoint(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
+    const which = String(d.which || ""); if (!POINT_TH[which]) return err("ไม่รู้จักจุดนี้");
+    cfg.points = { ...cfg.points, [which]: null };
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    hostLog("dormPoint", a, POINT_TH[which], { cleared: true });
+    return which === "register" ? `ลบ${POINT_TH[which]}แล้ว ผู้เล่นพิมพ์ /${cfg.command} ได้ทุกที่` : `ลบ${POINT_TH[which]}แล้ว ผู้เล่นกดปุ่ม "พร้อมแล้ว" แทนการเดินไปที่หมวก`;
+  },
+  radius(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
+    const n = Number(d.m); if (!Number.isFinite(n) || n < 1 || n > 200) return err("ระยะต้องเป็น 1 ถึง 200 เมตร");
+    cfg.pointRadiusM = Math.round(n * 10) / 10;
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    return `ระยะรอบจุด = ${cfg.pointRadiusM} เมตร`;
+  },
+  turnSec(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
+    const n = Number(d.sec); if (!Number.isFinite(n) || n < 10 || n > 600) return err("เวลาต้องเป็น 10 ถึง 600 วินาที");
+    cfg.turnTimeoutSec = Math.round(n);
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    return `เวลาเดินไปถึงหมวก = ${cfg.turnTimeoutSec} วินาที (มีผลกับคิวถัดไป)`;
+  },
+  forceOpen(a, d) {
+    if (!can(a, "open")) return err("คุณไม่มีสิทธิ์เปิดปิดรับลงทะเบียน");
+    cfg.forceOpen = !!d.on;
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    hostLog("dormOpen", a, null, { forceOpen: cfg.forceOpen });
+    return cfg.forceOpen ? "เปิดรับลงทะเบียนตลอดเวลาแล้ว" : `กลับไปเปิดรับตามเวลา ${cfg.openFrom} ถึง ${cfg.openTo} ในเกม`;
+  },
+  hours(a, d) {
+    if (!can(a, "open")) return err("คุณไม่มีสิทธิ์เปิดปิดรับลงทะเบียน");
+    const f = toMin(d.from), t = toMin(d.to);
+    if (f === null || t === null) return err("เวลาต้องเป็นรูปแบบ 17:00");
+    cfg.openFrom = fmtMin(f); cfg.openTo = fmtMin(t);
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    hostLog("dormOpen", a, null, { from: cfg.openFrom, to: cfg.openTo });
+    return `เปิดรับลงทะเบียน ${cfg.openFrom} ถึง ${cfg.openTo} ในเกม`;
+  },
+  reset(a, d) {
+    if (!can(a, "reset")) return err("คุณไม่มีสิทธิ์ล้างผลคัดสรร");
+    const r = resetRecord(String(d.key || ""));
+    if (!r) return err("ไม่พบผลคัดสรรของคนนี้");
+    hostLog("dormReset", a, String(r.name || ""), { house: r.house });
+    return `ล้างผลคัดสรรของ ${r.name} แล้ว (เดิม${HOUSE_TH[r.house] || r.house}) ลงทะเบียนใหม่ได้`;
+  },
+};
+
+let refTimer = null;
+function refreshSoon() { if (refTimer) return; refTimer = setTimeout(() => { refTimer = null; try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }, 300); }
+let hostWarned = false;
+function registerWithHost() {
+  const h = host();
+  if (!h) { if (!hostWarned) console.warn(`[${RES}] ไม่พบ ${HOST} v1.9.1+ : ยังไม่มีหน้าในเมนูแอดมิน (ใช้คำสั่ง pkdorm ใน console ได้)`); hostWarned = true; return false; }
+  hostWarned = false;
+  try {
+    h.registerPerms(RES, PERMS, "คัดสรรบ้าน");
+    h.registerPage({ id: PAGE_ID, name: "คัดสรรบ้าน", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
+      act(p, type, data) { const fn = Object.prototype.hasOwnProperty.call(ADMIN, type) ? ADMIN[type] : null; return fn ? fn(p, data || {}) : null; } });
+  } catch (e) { console.warn(`[${RES}] ลงทะเบียนหน้าแอดมินไม่ได้: ${e && e.message}`); return false; }
+  return true;
+}
 
 // ---------------------------------------------------------------------
 // รับจากเครื่องผู้เล่น
@@ -415,47 +581,51 @@ Events.on("consoleCommand", (cmd, args) => {
     console.log(`[${RES}] สมาชิกที่ยังเล่นอยู่: ${HOUSES.map((h) => `${h} ${c[h]}`).join(" · ")}`);
     return;
   }
-  if (sub === "reload") { loadConfig(); loadBank(); console.log(`[${RES}] โหลด config และคลังคำถามใหม่แล้ว`); return; }
-  if (sub === "open") { cfg.forceOpen = String(a[1] || "").toLowerCase() === "on"; try { writeJson(CONFIG_FILE, cfg); } catch { /* ไม่เป็นไร */ } console.log(`[${RES}] forceOpen = ${cfg.forceOpen}`); return; }
+  if (sub === "reload") { loadConfig(); loadBank(); console.log(`[${RES}] โหลด config และคลังคำถามใหม่แล้ว`); refreshSoon(); return; }
+  if (sub === "open") { cfg.forceOpen = String(a[1] || "").toLowerCase() === "on"; saveConfig(); console.log(`[${RES}] forceOpen = ${cfg.forceOpen}`); refreshSoon(); return; }
   if (sub === "reset") {
     // ล้างผลคัดสรรของผู้เล่นที่ออนไลน์ เพื่อทดสอบซ้ำ
-    const t = [...online].find((x) => String(x.id) === String(a[1]));
+    const t = [...online].find((x) => sidOf(x) === String(a[1]));
     if (!t) { console.log(`[${RES}] ไม่พบผู้เล่น ID ${a[1] || ""} (ต้องออนไลน์ ดู ID ได้จาก pkdorm players)`); return; }
-    delete records[accKey(t)];
-    waiting.delete(accKey(t));
-    saveRecords();
-    for (const [name, fn] of sortedListeners) { try { fn(t, ""); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
-    console.log(`[${RES}] ล้างผลคัดสรรของ [${t.id}] ${nameOf(t)} แล้ว`);
+    console.log(resetRecord(accKey(t)) ? `[${RES}] ล้างผลคัดสรรของ [${sidOf(t)}] ${nameOf(t)} แล้ว` : `[${RES}] [${sidOf(t)}] ${nameOf(t)} ยังไม่มีผลคัดสรร`);
+    refreshSoon();
     return;
   }
   if (sub === "players") {
-    for (const x of online) console.log(`[${RES}] [${x.id}] ${nameOf(x)}: ${currentHouse(x) || "ยังไม่มีบ้าน"}`);
+    for (const x of online) console.log(`[${RES}] [${sidOf(x)}] ${nameOf(x)}: ${currentHouse(x) || "ยังไม่มีบ้าน"}`);
     return;
   }
-  console.log(`[${RES}] v${VERSION}: pkdorm status | pkdorm players | pkdorm reload | pkdorm open on|off | pkdorm reset <ID>`);
+  console.log(`[${RES}] v${VERSION}: pkdorm status | pkdorm players | pkdorm reload | pkdorm open on|off | pkdorm reset <ID> · ตั้งจุดและดูผลได้ในเมนู ADMIN > คัดสรรบ้าน`);
 });
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false;
+let started = false, walkTimer = null;
 function startUp() {
   if (started) return;
   started = true;
   loadConfig();
   const ok = loadBank();
+  if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
+  walkTimer = setInterval(() => { try { sendWalk(); } catch (e) { console.warn(`[${RES}] walk: ${e && e.message}`); } }, 1000);
   console.log(`[${RES}] v${VERSION} ready: คำถาม ${ok ? BANK.categories.reduce((n, c) => n + c.questions.length, 0) : 0} ข้อ ${BANK.categories.length} หมวด · เปิดรับ ${cfg.openFrom}-${cfg.openTo} ในเกม · เวลาในเกมตอนนี้ ${fmtMin(gameMinutes())} · พิมพ์ /${cfg.command} เพื่อลงทะเบียน (data: ${DATA_DIR})`);
 }
-Events.on("resourceStart", (name) => { if (name === RES) startUp(); });
+Events.on("resourceStart", (name) => {
+  if (name === RES) startUp();
+  if (started && name === HOST) { hostApi = null; setTimeout(registerWithHost, 500); }   // sixski-admin เปิดใหม่ ต้องลงทะเบียนหน้าใหม่
+});
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearCeremony();
+  if (walkTimer) { clearInterval(walkTimer); walkTimer = null; }
+  try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   flush();
   started = false;
 });
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }
