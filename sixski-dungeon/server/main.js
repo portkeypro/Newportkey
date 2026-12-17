@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — ⚔️ ดันเจียน + เลเวล
+// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.4.1 — ⚔️ ดันเจียน + เลเวล
 // ⚔️ ดันเจียน: เขต (กลาง + รัศมี) · จุดเกิดมอน (NPC.create ของ ArcaneMP) · บอส (เกิดตามเวลา) · ทางเข้ากด F วาร์ป
 //    มอนเกิดเฉพาะตอนมีผู้เล่นใกล้ · ไม่มีใครนานเกินกำหนด = เก็บมอนทิ้ง (เซิร์ฟไม่หน่วง)
 // 🏆 รางวัล: รางวัลปกติของเกม + EXP ของเรา (แบ่งตามดาเมจ) + ของดรอปเข้ากระเป๋า F5 (สุ่มคนได้ตามดาเมจ)
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "dungeon";
@@ -531,7 +531,9 @@ Events.onClient("pkdun:hello", (p) => { pushMe(p); pushEntrances(p); applyPerks(
 Events.onClient("pkdun:pick", (p) => { try { pick(p); } catch (err) { dbg("pick:", err.message); } });
 Events.onClient("pkdun:enter", (p, data) => {
   const d0 = parseD(data);
-  const d = dun.list.find((x) => (x.entrances || []).some((e) => e.id === d0.id)); if (!d || d.on === false) return notify(p, "ไม่พบทางเข้านี้", false);
+  const d = dun.list.find((x) => (x.entrances || []).some((e) => e.id === d0.id));
+  dbg(`enter ${nameOf(p)} → ${d ? d.name : `?? (${d0.id})`} · อยู่ ${mapOf(p) || "แผนที่ใหญ่"} · ดันเจียนอยู่ ${d ? d.map || "แผนที่ใหญ่" : "-"}`);
+  if (!d || d.on === false) return notify(p, "ไม่พบทางเข้านี้", false);
   const e = d.entrances.find((x) => x.id === d0.id), at = posOf(p);
   if ((e.map || null) !== mapOf(p) || !at || !sameArea(at, e) || dist2(at, e) > (num(settings.enterRangeM, 1, 20, 2.5) + 2) * 100) return notify(p, "อยู่ไกลทางเข้าเกินไป", false);
   // v1.4.0 ป้ายทางออก: กลับหน้าประตูดันเจียนของเกม (หรือแผนที่ใหญ่)
