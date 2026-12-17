@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>ปรับตำแหน่ง</title>
+  <link rel="stylesheet" href="theme.css">
+  <style>
+    .hint { right: 28px; top: 50%; transform: translateY(-50%); width: 260px; padding: 14px 16px 16px; gap: 8px; }
+    .hint h2 { margin: 0; text-align: center; font-family: var(--title-font); color: var(--gold-2); font-size: 18px; letter-spacing: 1px; font-weight: 400; }
+    .hint .name { text-align: center; color: var(--cyan); font-size: 13px; min-height: 18px; }
+    .hint .line { display: flex; align-items: center; gap: 4px; font-size: 13px; line-height: 1.9; }
+    .hint .line .k { margin-right: 2px; }
+    .hint .note { color: var(--muted); font-size: 12px; text-align: center; border-top: 1px solid rgba(217, 180, 106, .4); padding-top: 8px; }
+  </style>
+</head>
+<body>
+<section class="frame hint">
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <i class="gem t"></i><i class="gem b"></i>
+  <h2>✦ ปรับตำแหน่ง ✦</h2>
+  <div class="name" id="name"></div>
+  <div class="rule"></div>
+  <div id="lines"></div>
+  <div class="note">ขยับได้ไม่เกินระยะที่ตั้งไว้จากจุดเดิม</div>
+</section>
+<script src="common.js"></script>
+<script>
+  PK.on("pk:boot", (d) => {
+    const k = (d && d.keys) || {};
+    const L = PK.keyLabel, esc = PK.esc;
+    document.getElementById("name").textContent = (d && d.name) || "";
+    const line = (keysHtml, text) => `<div class="line">${keysHtml}<span>${text}</span></div>`;
+    document.getElementById("lines").innerHTML = [
+      line(`<span class="k">W</span><span class="k">A</span><span class="k">S</span><span class="k">D</span>`, "เลื่อนตัว"),
+      line(`<span class="k">Space</span><span class="k">Ctrl</span>`, "ขึ้น / ลง"),
+      line(`<span class="k">Q</span><span class="k">E</span>`, "หมุนตัว"),
+      line(`<span class="k">Shift</span>`, "ค้างไว้ = เลื่อนเร็ว"),
+      line(`<span class="k">${esc(L(k.place || "g"))}</span>`, "ยืนยันตำแหน่ง"),
+      line(`<span class="k red">${esc(L(k.stop || "x"))}</span>`, "หยุดท่า"),
+    ].join("");
+  });
+  PK.ready();
+</script>
+</body>
+</html>

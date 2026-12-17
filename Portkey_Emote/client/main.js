@@ -1,0 +1,260 @@
+// =====================================================================
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.0
+// F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
+// G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
+// ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.3.0 ท่าที่มีของในมือ: บอกเซิร์ฟให้ถือของตอนเล่น และเก็บของตอนหยุดท่า
+// =====================================================================
+
+const RES = "Portkey_Emote";
+const UI = (page) => `fw://resources/${RES}/ui/${page}.html`;
+
+let me = null;              // { keys: { menu, stop, place }, placeMaxCm }
+let view = null;            // หน้าต่างเมนู { id, ready }
+let menu = null;            // ข้อมูลเมนูจากเซิร์ฟ { cats, list, favs }
+let adminOpen = false;      // เมนู F6 ของ Portkey_Admin เปิดอยู่
+let current = null;         // ท่าที่กำลังเล่น { id, path, name, hold }
+let anchored = false;       // ตัวละครถูกตรึงตำแหน่งด้วยโหมดปรับตำแหน่ง
+let anchorOrigin = null;    // จุดเริ่มต้นก่อนปรับ (ใช้จำกัดระยะ)
+let place = null;           // โหมดปรับตำแหน่ง { at, yaw, timer, last }
+let hintView = null;
+let previewTimer = null;
+const bound = [];           // [key, handler]
+
+function parse(p) {
+  if (typeof p !== "string") return p;
+  try { return JSON.parse(p); } catch { return null; }
+}
+function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+const keyName = (k) => String(k || "").toUpperCase();
+const down = (k) => { try { return Key.isDown(k) ? 1 : 0; } catch { return 0; } };
+Events.on("portkey:adminOpen", (open) => { adminOpen = !!open; });
+
+// ---------------------------------------------------------------------
+// เล่น / หยุดท่า
+// ---------------------------------------------------------------------
+function pushState() {
+  if (view && view.ready) Web.emit(view.id, "pk:state", { playing: current ? current.id : "", anchored, placing: !!place });
+}
+// ของในมือถือ/เก็บที่เซิร์ฟ (คนอื่นเห็นด้วย)
+function dropHold() {
+  if (current && current.hold) { try { Events.emitServer("pkemote:unhold", {}); } catch { /* ไม่เป็นไร */ } }
+}
+function playEntry(e) {
+  if (!e || !e.path) return;
+  let ok = false;
+  try { ok = LocalPlayer.playClip(e.path, { loop: true }); } catch (err) { console.warn(`[${RES}] playClip failed`, err); ok = false; }
+  if (!ok) { notify("เล่นท่านี้ไม่ได้ตอนนี้"); return; }
+  clearTimeout(previewTimer); previewTimer = null;
+  const hadHold = !!(current && current.hold);
+  current = { id: e.id, path: e.path, name: e.name, hold: !!e.hold };
+  // เซิร์ฟเก็บของชิ้นเก่าก่อน แล้วถือของของท่านี้ (ถ้ามี)
+  if (current.hold || hadHold) { try { Events.emitServer("pkemote:hold", { id: e.id }); } catch { /* ไม่เป็นไร */ } }
+  pushState();
+}
+function stopAll() {
+  if (place) endPlace(false);
+  if (anchored) { anchored = false; anchorOrigin = null; try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
+  if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  pushState();
+}
+
+// เดิน / กระโดด = เลิกท่าเอง ไม่ต้องกด X (ท่าเล่นวนซ้ำ เกมไม่หยุดให้เอง)
+setInterval(() => {
+  if (!current || place) return;
+  if (!(down("w") || down("a") || down("s") || down("d") || down("space"))) return;
+  stopAll();
+}, 120);
+
+// ---------------------------------------------------------------------
+// โหมดปรับตำแหน่ง (G)
+// ---------------------------------------------------------------------
+const PLACE_SPEED = 60;     // ซม. ต่อวินาที (Shift = เร็วขึ้น 2.5 เท่า)
+const TURN_SPEED = 90;      // องศาต่อวินาที
+function floorUnder(pos) {
+  try {
+    const hit = World.lineTrace({ x: pos.x, y: pos.y, z: pos.z + 20 }, { x: pos.x, y: pos.y, z: pos.z - 300 });
+    if (hit && !hit.startPenetrating && hit.location) return hit.location.z;
+  } catch { /* ไม่เป็นไร */ }
+  return pos.z - 90;
+}
+function showHint(on) {
+  if (!on) {
+    if (hintView !== null) { try { Web.destroyView(hintView); } catch { /* ไม่เป็นไร */ } hintView = null; }
+    return;
+  }
+  if (hintView !== null) return;
+  try { hintView = Web.createView(UI("hint"), { focus: false, zIndex: 100 }); } catch { hintView = null; return; }
+  const id = hintView;
+  Web.on(id, "pk:ready", () => { if (hintView === id) Web.emit(id, "pk:boot", { keys: me ? me.keys : {}, name: current ? current.name : "" }); });
+}
+function startPlace() {
+  if (place || !current || view) return;
+  let pos = null;
+  try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
+  if (!pos) return;
+  if (!anchored) {
+    const z = floorUnder(pos);
+    let ok = false;
+    try { ok = LocalPlayer.anchor({ x: pos.x, y: pos.y, z }); } catch { ok = false; }
+    if (!ok) { notify("ปรับตำแหน่งตอนนี้ไม่ได้"); return; }
+    anchored = true;
+    anchorOrigin = { x: pos.x, y: pos.y, z };
+    try { LocalPlayer.playClip(current.path, { loop: true }); } catch { /* ไม่เป็นไร */ }
+  }
+  let a = null;
+  try { a = LocalPlayer.getAnchor(); } catch { a = null; }
+  if (!a) a = { ...anchorOrigin, yaw: 0 };
+  place = { at: { x: a.x, y: a.y, z: a.z }, yaw: Number(a.yaw) || 0, last: Date.now(), timer: null };
+  try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ }
+  place.timer = setInterval(placeStep, 16);
+  showHint(true);
+  pushState();
+}
+function placeStep() {
+  if (!place) return;
+  const now = Date.now();
+  const dt = Math.min(0.1, (now - place.last) / 1000);
+  place.last = now;
+  const ahead = down("w") - down("s"), side = down("d") - down("a");
+  const lift = down("space") - down("ctrl"), turn = down("e") - down("q");
+  if (!ahead && !side && !lift && !turn) return;
+  let camYaw = place.yaw;
+  try { const r = (Camera.capture() || {}).rotation || LocalPlayer.getControlRotation(); if (r) camYaw = r.yaw; } catch { /* ใช้ทิศตัวละคร */ }
+  const rad = (camYaw * Math.PI) / 180;
+  const step = PLACE_SPEED * (down("shift") ? 2.5 : 1) * dt;
+  const at = { ...place.at };
+  at.x += (Math.cos(rad) * ahead - Math.sin(rad) * side) * step;
+  at.y += (Math.sin(rad) * ahead + Math.cos(rad) * side) * step;
+  at.z += lift * step;
+  // ไม่ให้ห่างจากจุดเดิมเกินที่ตั้งไว้ (ค่าเริ่ม 2 เมตร)
+  const max = (me && me.placeMaxCm) || 200, o = anchorOrigin || at;
+  const dx = at.x - o.x, dy = at.y - o.y, d = Math.hypot(dx, dy);
+  if (d > max) { at.x = o.x + (dx / d) * max; at.y = o.y + (dy / d) * max; }
+  at.z = Math.max(o.z - max, Math.min(o.z + max, at.z));
+  place.yaw = (((place.yaw + turn * TURN_SPEED * dt) % 360) + 360) % 360;
+  place.at = at;
+  try { LocalPlayer.anchor({ x: at.x, y: at.y, z: at.z, yaw: place.yaw }); } catch { /* ไม่เป็นไร */ }
+}
+function endPlace(confirmed) {
+  if (!place) return;
+  clearInterval(place.timer);
+  place = null;
+  try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
+  showHint(false);
+  if (confirmed) notify(`วางตำแหน่งแล้ว · เดินหรือกด ${keyName(me && me.keys.stop)} เพื่อเลิกท่า`);
+  pushState();
+}
+// ตำแหน่งที่ตรึงไว้หลุด (ตาย ขี่ไม้กวาด วาร์ป ฯลฯ) = เลิกท่า
+Events.on("anchorReleased", () => {
+  if (!anchored) return;
+  try { if (LocalPlayer.getAnchor()) return; } catch { /* ไม่เป็นไร */ }
+  anchored = false; anchorOrigin = null;
+  if (place) endPlace(false);
+  if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  pushState();
+});
+
+// ---------------------------------------------------------------------
+// หน้าต่างเมนู
+// ---------------------------------------------------------------------
+function findEntry(id) { return menu ? menu.list.find((x) => x.id === id) || null : null; }
+function sendData() { if (view && view.ready && menu) Web.emit(view.id, "pk:data", menu); }
+function closeView() {
+  if (!view) return;
+  try { Web.destroyView(view.id); } catch { /* ปิดไปแล้ว */ }
+  view = null;
+  Events.emit("portkey:uiOpen", false);
+}
+function openView() {
+  if (view) { sendData(); pushState(); return; }
+  let id;
+  try { id = Web.createView(UI("menu"), { focus: true, zIndex: 110 }); } catch (e) {
+    notify(`[${RES}] เปิดเมนูท่าทางไม่ได้: ${e && e.message ? e.message : e}`);
+    return;
+  }
+  view = { id, ready: false };
+  Events.emit("portkey:uiOpen", true);
+  Web.on(id, "pk:ready", () => {
+    if (!view || view.id !== id) return;
+    view.ready = true;
+    Web.emit(id, "pk:boot", { keys: me ? me.keys : { menu: "f3", stop: "x", place: "g" } });
+    sendData();
+    pushState();
+  });
+  Web.on(id, "pk:close", () => closeView());
+  Web.on(id, "pk:play", (p) => { const d = parse(p) || {}; playEntry(findEntry(String(d.id || ""))); });
+  Web.on(id, "pk:stop", () => stopAll());
+  Web.on(id, "pk:fav", (p) => { const d = parse(p) || {}; if (d.id) Events.emitServer("pkemote:fav", { id: String(d.id) }); });
+}
+Events.on("pkemote:ui", (raw) => { const d = parse(raw); if (!d) return; menu = d; openView(); });
+Events.on("pkemote:favs", (raw) => { const d = parse(raw); if (!menu || !Array.isArray(d)) return; menu.favs = d; sendData(); });
+
+// แอดมินกด "ลอง" ในเมนู F6
+Events.on("pkemote:preview", (raw) => {
+  const d = parse(raw) || {};
+  if (!d.clip) return;
+  clearTimeout(previewTimer);
+  try { LocalPlayer.playClip(d.clip, { loop: true }); } catch { notify("เล่นท่านี้ไม่ได้"); return; }
+  dropHold();
+  current = null;
+  previewTimer = setTimeout(() => { previewTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, Math.max(1, Math.min(30, Number(d.seconds) || 6)) * 1000);
+});
+Events.on("pkemote:previewStop", () => {
+  if (previewTimer === null) return;
+  clearTimeout(previewTimer); previewTimer = null;
+  try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
+});
+
+// ---------------------------------------------------------------------
+// ปุ่ม
+// ---------------------------------------------------------------------
+const onMenu = () => {
+  if (view) { closeView(); return; }
+  if (adminOpen || place) return;
+  Events.emitServer("pkemote:open", {});
+};
+const onStop = () => { if (!view) stopAll(); };
+const onPlace = () => {
+  if (view) return;
+  if (place) endPlace(true); else startPlace();
+};
+function bindKeys(keys) {
+  for (const [k, h] of bound) { try { Key.unbind(k, "down", h); } catch { /* ไม่เป็นไร */ } }
+  bound.length = 0;
+  const add = (k, h) => {
+    k = String(k || "").toLowerCase();
+    if (!k) return;
+    try { Key.bind(k, h); bound.push([k, h]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e); }
+  };
+  add(keys.menu, onMenu);
+  add(keys.stop, onStop);
+  add(keys.place, onPlace);
+}
+Events.on("pkemote:me", (raw) => {
+  const d = parse(raw);
+  if (!d || !d.keys) return;
+  const keysChanged = !me || JSON.stringify(me.keys) !== JSON.stringify(d.keys);
+  me = d;
+  if (keysChanged) bindKeys(d.keys);
+  if (view && view.ready) Web.emit(view.id, "pk:boot", { keys: me.keys });
+});
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+bindKeys({ menu: "f3", stop: "x", place: "g" });
+let helloTries = 0;
+const helloTimer = setInterval(() => {
+  if (me || helloTries++ > 20) return clearInterval(helloTimer);
+  Events.emitServer("pkemote:hello", {});
+}, 3000);
+Events.emitServer("pkemote:hello", {});
+
+Events.on("resourceStop", (name) => {
+  if (name !== RES) return;
+  clearInterval(helloTimer);
+  closeView();
+  stopAll();
+  showHint(false);
+});
