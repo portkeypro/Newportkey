@@ -9,7 +9,7 @@ const RES = "Portkey_Dormitory";
 const PANEL_UI = `fw://resources/${RES}/ui/panel.html`;
 const HUD_UI = `fw://resources/${RES}/ui/hud.html`;
 const OVERLAY_UI = `fw://resources/${RES}/ui/overlay.html`;
-const TAG_LIFT_CM = 120;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
+const TAG_LIFT_CM = 60;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
 
 const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
 

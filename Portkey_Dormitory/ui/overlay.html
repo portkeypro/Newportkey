@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>คัดสรรบ้าน: ป้ายลอย</title>
-<!-- Portkey_Dormitory v0.3.19: ป้ายลงทะเบียน (ม้วนกระดาษ + ปุ่ม F) ที่จุดลงทะเบียน และป้ายคิวม้วนกระดาษเหนือหัว (หน้าเว็บใส ไม่รับเมาส์) -->
+<!-- Portkey_Dormitory v0.3.20: ป้ายลงทะเบียน (ม้วนกระดาษ + ปุ่ม F) ที่จุดลงทะเบียน และป้ายคิวม้วนกระดาษเหนือหัว (หน้าเว็บใส ไม่รับเมาส์) -->
 <style>
 html,body{height:100%;margin:0;background:transparent;overflow:hidden;pointer-events:none;user-select:none}
 body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
 .tag{position:fixed;display:none;transform:translate(-50%,-100%);white-space:nowrap;background:rgba(15,20,36,.9);border:1px solid #5a4a22;border-radius:10px;padding:4px 10px}
 .tag.me{border-color:#e0b04f;color:#e0b04f;font-weight:700}
 /* ป้ายคิว: ม้วนกระดาษ (คำว่า "คิว" อยู่ในรูป) + เลขคิว 2 หลัก เอียงตามป้าย */
-.qtag{position:fixed;display:block;transform:translate(-50%,-100%);width:240px;aspect-ratio:759/291;background:url("img/queue-tag.png") center/100% 100% no-repeat}
+.qtag{position:fixed;display:block;transform:translate(-50%,-100%);width:128px;aspect-ratio:406/194;background:url("img/queue-tag.png") center/100% 100% no-repeat}
 .qtag.me{filter:drop-shadow(0 0 6px rgba(255,214,120,.85))}
-.qtag b{position:absolute;left:50.3%;top:31%;font:700 28px/1 'Times New Roman',Times,serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
+.qtag b{position:absolute;left:49.3%;top:24.3%;font:700 28px/1 'Times New Roman',Times,serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
 /* ป้ายลงทะเบียน: ม้วนกระดาษ + ปุ่ม F แบบเดียวกับปุ่มในเกม */
-#prompt{position:fixed;display:none;transform:translate(-50%,-100%);flex-direction:column;align-items:center;gap:4px}
-#prompt img{width:280px;display:block}
-.k{width:26px;height:26px;box-sizing:border-box;border-radius:3px;background:rgba(36,36,38,.92);border:1px solid #a9a9a9;display:flex;align-items:center;justify-content:center;font:600 13px/1 'Segoe UI',Tahoma,sans-serif;color:#ececec}
+#prompt{position:fixed;display:none;transform:translate(-50%,-100%);flex-direction:column;align-items:center;gap:10px}
+#prompt img{width:700px;display:block}
+.k{width:65px;height:65px;box-sizing:border-box;border-radius:7px;background:rgba(36,36,38,.92);border:2px solid #a9a9a9;display:flex;align-items:center;justify-content:center;font:600 32px/1 'Segoe UI',Tahoma,sans-serif;color:#ececec}
 </style>
 </head>
 <body>
