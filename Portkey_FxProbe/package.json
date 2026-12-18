@@ -1,11 +1,12 @@
 {
   "name": "Portkey_FxProbe",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Portkey",
-  "description": "ทดสอบว่า API ของเกมเปิดให้ดูเหตุการณ์/เอฟเฟกต์อะไรได้บ้าง โดยพิมพ์ /fxprobe ในแชต",
+  "description": "หาพาธเอฟเฟกต์จาก Fx.catalog() ด้วย /fxfind แล้วเล่นดูด้วย /fxplay",
   "mafiahub": {
-    "serverScripts": ["server/main.js"],
-    "clientScripts": ["client/main.js"],
+    "serverScripts": [
+      "server/main.js"
+    ],
     "errorBehavior": "continue"
   }
 }
