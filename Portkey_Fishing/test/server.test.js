@@ -59,6 +59,8 @@ function makeWorld(dataDir, opts = {}) {
     PlayerManager: { getAll: () => players.slice() },
   };
   ctx.globalThis = ctx;
+  ctx.__intervals = intervals;
+  if (opts.worldObject) ctx.WorldObject = opts.worldObject;
   ctx.__PKFISH_DATA_DIR = dataDir;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "server/main.js" });
@@ -71,7 +73,13 @@ function makeWorld(dataDir, opts = {}) {
     flush: () => { while (timeouts.length) timeouts.shift()(); },
     addPlayer(p) { players.push(p); return p; },
     client: (ev, p, data) => clientHandlers[ev](p, JSON.stringify(data || {})),
-    cast: (p, spell = "BasicCast") => { clock.t += 1000; clientHandlers["pkfish:cast"](p, JSON.stringify({ spell })); },
+    // ร่ายเวท · ถ้าเกี่ยวเบ็ดติดแล้วเข้ามินิเกม: ชนะให้เองหลังเล่น 5 วิ (ยกเว้น opts.autoWin === false)
+    cast: (p, spell = "BasicCast") => {
+      const before = p.emitted.filter((e) => e[0] === "pkfish:fight").length;
+      clock.t += 1000; clientHandlers["pkfish:cast"](p, JSON.stringify({ spell }));
+      if (opts.autoWin !== false && p.emitted.filter((e) => e[0] === "pkfish:fight").length > before) { clock.t += 5000; clientHandlers["pkfish:fightEnd"](p, JSON.stringify({ win: true })); }
+    },
+    fightEnd: (p, win) => clientHandlers["pkfish:fightEnd"](p, JSON.stringify({ win })),
     command: (p, line) => { const [cmd, ...args] = line.split(" "); (handlers.chatCommand || []).forEach((h) => h(p, `/${line}`, cmd, args)); },
     stop: () => (handlers.resourceStop || []).forEach((h) => h("Portkey_Fishing")),
   };
@@ -97,7 +105,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.0.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.1.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4, "9 fish x 4 forms");
@@ -339,7 +347,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.0.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.1.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -397,6 +405,148 @@ test("config cleaning: bad fish/spots dropped, timing bounds fixed", () => {
   assert.strictEqual(p.last("pkfish:phase").phase, "bite", "waitMax raised to waitMin (9s)");
   w.cast(p);
   assert.strictEqual(p.last("pkfish:caught").label, "ปลาคอย", "only rare fish exists -> any tier falls back");
+});
+
+// ---------------- v1.1.0 มินิเกม + ปลาเด้ง ----------------
+function makeWO() {
+  const objs = {}, destroyed = [];
+  return { objs, destroyed, create: (key, model, o) => { const ob = { key, model, o, moves: [] }; Object.defineProperty(ob, "position", { set: (v) => ob.moves.push(v) }); objs[key] = ob; return ob; }, destroy: (key) => destroyed.push(key) };
+}
+test("bite + cast opens the minigame with tier settings; no fish until it is won", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  const f = p.last("pkfish:fight");
+  assert.strictEqual(p.last("pkfish:phase").phase, "fight");
+  assert.strictEqual(f.tier, "common");
+  assert.strictEqual(f.secs, 15);
+  assert.strictEqual(f.zone, 0.26);
+  assert.strictEqual(f.start, 0.3);
+  assert.ok(f.anim.includes("AccioFish"));
+  assert.strictEqual(p.last("pkfish:caught"), undefined);
+  w.cast(p, "Glacius"); // ร่ายระหว่างมินิเกมไม่มีผล
+  assert.strictEqual(p.last("pkfish:phase").phase, "fight");
+  w.clock.t += 4000;
+  w.fightEnd(p, true);
+  assert.ok(p.last("pkfish:caught"));
+  assert.strictEqual(w.api().statsOf(p).caught, 1);
+});
+test("losing the minigame = fish escapes, nothing in bag", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  w.clock.t += 6000;
+  w.fightEnd(p, false);
+  assert.strictEqual(p.last("pkfish:phase").phase, "idle");
+  assert.ok(p.toasts().some((m) => m.includes("ดิ้นหลุด")));
+  assert.strictEqual(Object.keys(w.bag().accts.acc1 ? w.bag().accts.acc1.items : {}).length, 0);
+});
+test("anti-cheat: a win reported faster than possible is not counted", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  w.clock.t += 500; // common: (1-0.3)/0.3 = 2.33s needed
+  w.fightEnd(p, true);
+  assert.strictEqual(w.api().statsOf(p).caught, 0);
+  assert.ok(w.errors.some((e) => e.includes("too fast")));
+  w.fightEnd(p, true); // ส่งซ้ำหลังจบ = ไม่มีผล
+  assert.strictEqual(w.api().statsOf(p).caught, 0);
+});
+test("fightEnd without a fight is ignored", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.fightEnd(p, true);
+  assert.strictEqual(p.emitted.length, 0);
+});
+test("client never answers: minigame times out on the server", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  w.wait(17);
+  assert.strictEqual(p.last("pkfish:phase").phase, "fight");
+  w.wait(2);
+  assert.strictEqual(p.last("pkfish:phase").phase, "idle");
+});
+test("Levioso minigame: shorter, slower fish, double pull", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p, "Levioso"); w.wait(4); w.cast(p);
+  const f = p.last("pkfish:fight");
+  assert.strictEqual(f.secs, 8);
+  assert.strictEqual(f.gain, 0.6);
+  assert.ok(Math.abs(f.speed - 0.21) < 1e-9);
+  w.clock.t += 1300; // 0.7/0.6*0.85 = 0.99s
+  w.fightEnd(p, true);
+  assert.strictEqual(w.api().statsOf(p).caught, 1);
+});
+test("legend minigame is harder and Revelio shows the fish shadow", () => {
+  let r = 0.99;
+  const w = makeWorld(withSpot(tmp()), { autoWin: false, rand: () => r });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p, "Revelio"); r = 0.5; w.cast(p); w.wait(10); r = 0.99; w.cast(p);
+  const f = p.last("pkfish:fight");
+  assert.strictEqual(f.tier, "legend");
+  assert.strictEqual(f.zone, 0.15);
+  assert.strictEqual(f.dart, 0.25);
+  assert.strictEqual(f.revelio, true);
+});
+test("minigame can be turned off in config (old instant catch)", () => {
+  const w = makeWorld(withSpot(tmp(), { minigame: { on: false } }), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  assert.ok(p.last("pkfish:caught"));
+  assert.strictEqual(p.last("pkfish:fight"), undefined);
+});
+test("catch makes a fish leap out of the water in the world, then it is removed", () => {
+  const WO = makeWO();
+  const w = makeWorld(withSpot(tmp()), { worldObject: WO });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  p.location = () => ({ x: 0, y: 0, z: 100, yaw: 0, areaId: "Overland" });
+  w.cast(p); w.wait(10); w.cast(p);
+  const keys = Object.keys(WO.objs);
+  assert.strictEqual(keys.length, 1);
+  const ob = WO.objs[keys[0]];
+  assert.ok(ob.model.includes("SM_Troll_Camp_Fish_A"));
+  assert.strictEqual(ob.o.x, 400); assert.strictEqual(ob.o.z, 40);
+  assert.strictEqual(ob.o.collision, false);
+  const leapTimer = w.ctx.__intervals[w.ctx.__intervals.length - 1];
+  for (let i = 0; i < 12; i++) leapTimer();
+  assert.strictEqual(ob.moves.length, 12);
+  const top = Math.max(...ob.moves.map((m) => m.z));
+  assert.ok(top > 250, `leaps up (top z ${top})`);
+  assert.ok(Math.abs(ob.moves[11].x - 70) < 1e-6, "ends in front of the player");
+  for (let i = 0; i < 7; i++) leapTimer();
+  assert.deepStrictEqual(WO.destroyed, [keys[0]]);
+  assert.strictEqual(p.last("pkfish:caught").leap, true, "screen leap too");
+});
+test("no WorldObject API: catch still works, /fishcheck says FAIL for world leap", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  assert.ok(p.last("pkfish:caught"));
+  w.command(p, "fishcheck");
+  assert.ok(p.chat.some((l) => l.includes("Minigame: ON - fish leap: world FAIL - no WorldObject API, screen ON")));
+});
+test("/fishleap: admin only, runs the world + screen leap", () => {
+  const WO = makeWO();
+  const w = makeWorld(withSpot(tmp()), { worldObject: WO, perms: { admin: ["Portkey_Fishing.fishAdmin"] } });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  const a = w.addPlayer(makePlayer(2, "admin", "Dumbledore"));
+  w.command(p, "fishleap");
+  assert.ok(p.chat.some((l) => l.includes("No permission")));
+  w.command(a, "fishleap");
+  assert.strictEqual(Object.keys(WO.objs).length, 1);
+  assert.ok(a.last("pkfish:leap"));
+  assert.ok(a.chat.some((l) => l.includes("Fish leap: a fish should jump")));
+});
+test("bad minigame/leap config falls back to safe values", () => {
+  const w = makeWorld(withSpot(tmp(), { minigame: { secs: "x", common: { zone: 5, turnMin: 3, turnMax: 1 } }, leap: { model: "not a path", world: "yes" } }), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(10); w.cast(p);
+  const f = p.last("pkfish:fight");
+  assert.strictEqual(f.secs, 15);
+  assert.strictEqual(f.zone, 0.9);
+  assert.strictEqual(f.turnMax, 3);
 });
 
 let failed = 0;
