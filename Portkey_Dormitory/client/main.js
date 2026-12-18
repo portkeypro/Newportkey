@@ -212,7 +212,7 @@ try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f fa
 // ปิดเมนู ADMIN (portkey:uiOpen false) = คืนทุกอย่าง
 // ---------------------------------------------------------------------
 const fit = { on: false, at: null, yaw: 0, locked: false, swapped: false };
-const FIT_CAM = { dist: 300, height: 55, pitch: -4, fov: 36, shift: 0 };
+const FIT_CAM = { dist: 430, height: 8, pitch: -1, fov: 40, shift: 0 };   // v0.3.27 ถอยไกลขึ้นและต่ำลง ให้เห็นถึงเท้า
 function fitLock(on) {
   if (on === fit.locked) return;
   fit.locked = on;
@@ -246,11 +246,15 @@ function fitStop() {
   fit.at = null;
   fitLock(false);
 }
+// v0.3.27 หมุนด้วยคำสั่งหมุนของหน้าพรีวิวก่อน (ตรึงตัวแล้วหมุนไม่ขึ้น เพราะกล้องหมุนตามตัว) ใช้ไม่ได้ค่อยหมุนตัวที่ตรึงไว้
+let fitTold = false;
 function fitTurn(deg) {
   if (!fit.on || !deg) return;
   fit.yaw = (((fit.yaw + deg) % 360) + 360) % 360;
-  if (fitAnchor()) return;
-  try { if (typeof CreatorPreview.rotate === "function") CreatorPreview.rotate(deg); } catch { /* ไม่เป็นไร */ }
+  let how = "";
+  try { if (typeof CreatorPreview.rotate === "function") { CreatorPreview.rotate(deg); how = "preview"; } } catch (e) { console.warn(`[${RES}] CreatorPreview.rotate failed`, e); }
+  if (!how && fitAnchor()) how = "anchor";
+  if (!fitTold) { fitTold = true; fitNote(`หมุนตัวด้วย ${how || "ไม่มีคำสั่งหมุน"} (ถ้ายังไม่หมุน ส่งข้อความนี้ให้ผู้ดูแลโค้ด)`); }
 }
 // เพศของร่างตอนนี้: "F" | "M" | ""
 function lookGender() {
