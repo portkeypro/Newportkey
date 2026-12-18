@@ -1,0 +1,106 @@
+// v0.3.22 ทดสอบชุดประจำบ้าน (จำลอง gear / inventory ของเกม)
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+
+const SRC = path.join(__dirname, "..");
+
+function loadServer() {
+  // คัดลอก resource ไปไว้ในโฟลเดอร์ชั่วคราว ข้อมูลจะได้ไม่ปนกับของจริง
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dorm-"));
+  const res = path.join(root, "resources", "Portkey_Dormitory");
+  fs.mkdirSync(path.join(res, "server"), { recursive: true });
+  fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json"));
+  for (const f of fs.readdirSync(path.join(SRC, "server"))) fs.copyFileSync(path.join(SRC, "server", f), path.join(res, "server", f));
+  const handlers = { on: {}, onClient: {} };
+  const mod = { exports: {} };
+  const timers = [];
+  const ctx = {
+    require, module: mod, console: { log() {}, warn() {}, error() {} },
+    __dirname: path.join(res, "server"), process, Buffer,
+    setTimeout: (fn) => { timers.push(fn); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    Date, Math, JSON, Number, String, Map, Set, Array, Object, RegExp, Error, Promise,
+    Events: { on: (n, fn) => { (handlers.on[n] ||= []).push(fn); }, onClient: (n, fn) => { handlers.onClient[n] = fn; } },
+    Exports: { get: () => null, register() {} },
+    Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => [] }, Fx: undefined,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
+  return { m: mod.exports, handlers, root };
+}
+
+function gearPlayer(name, gender = "male") {
+  const inv = new Map(), worn = {};
+  const p = {
+    id: 1, nickname: name, accountId: "acc-" + name, gender, emit() {}, sendChat() {},
+    inventory: {
+      give(id, n, o, cb) { inv.set(id, (inv.get(id) || 0) + n); cb(null, {}); },
+      remove(id, n, o, cb) { inv.set(id, Math.max(0, (inv.get(id) || 0) - n)); cb(null); },
+      waitForRevision: async () => {},
+    },
+    gear: {
+      slots: () => ["Outfit", "Back"],
+      available: (slot) => [...inv.entries()].filter(([id, n]) => n > 0 && id.toLowerCase().startsWith(slot.toLowerCase() + "_")).map(([itemId]) => ({ itemId })),
+      equipped: () => ({ ...worn }),
+      equip(id, o, cb) { worn[id.split("_")[0]] = { itemId: id }; cb(null); },
+      unequip(slot, cb) { delete worn[slot]; cb(null); },
+    },
+  };
+  return { p, inv, worn };
+}
+const flush = () => new Promise((r) => setImmediate(r));
+
+test("ได้บ้าน: ใส่ชุดของบ้าน และจดชิ้นที่ให้ไว้", async () => {
+  const { m } = loadServer();
+  m._outfits().Gryffindor.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  const { p, worn } = gearPlayer("harry");
+  m._online().add(p);
+  m._records()["acc-harry"] = { name: "harry", house: "Gryffindor", at: 1 };
+  m.outfitOnSorted(p, "Gryffindor");
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Gryf");
+  assert.equal(worn.Back.itemId, "Back_002_Gryf");
+  assert.deepEqual([...m._records()["acc-harry"].gave].sort(), ["Back_002_Gryf", "Outfit_001_Gryf"]);
+});
+
+test("ล้างบ้านตอนออนไลน์: ถอดและเอาชุดบ้านคืน แล้วใส่ชุดไม่มีบ้าน", async () => {
+  const { m } = loadServer();
+  m._outfits().Gryffindor.F = { Outfit: "Outfit_001_Gryf" };
+  m._outfits().None.F = { Outfit: "Outfit_009_Plain" };
+  const { p, inv, worn } = gearPlayer("hermione", "female");
+  m._online().add(p);
+  m._records()["acc-hermione"] = { name: "hermione", house: "Gryffindor", at: 1 };
+  m.outfitOnSorted(p, "Gryffindor");
+  await flush(); await flush();
+  m.resetRecord("acc-hermione");
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_009_Plain");
+  assert.equal(inv.get("Outfit_001_Gryf"), 0, "ชุดบ้านเดิมต้องถูกเอาออกจากกระเป๋า");
+});
+
+test("ล้างบ้านตอนออฟไลน์: เปลี่ยนชุดตอนเข้าเกมครั้งหน้า", async () => {
+  const { m, handlers } = loadServer();
+  m._outfits().None.M = { Outfit: "Outfit_009_Plain" };
+  m._records()["acc-ron"] = { name: "ron", house: "Gryffindor", at: 1, gave: ["Outfit_001_Gryf"] };
+  m.resetRecord("acc-ron");
+  assert.deepEqual([...m._pending()["acc-ron"].remove], ["Outfit_001_Gryf"]);
+  const { p, inv, worn } = gearPlayer("ron");
+  inv.set("Outfit_001_Gryf", 1); worn.Outfit = { itemId: "Outfit_001_Gryf" };
+  for (const fn of handlers.on.playerConnect) fn(p);
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_009_Plain");
+  assert.equal(inv.get("Outfit_001_Gryf"), 0);
+  assert.equal(m._pending()["acc-ron"], undefined);
+});
+
+test("ไม่ได้ตั้งชุดของบ้าน: ไม่แตะชุดผู้เล่น", async () => {
+  const { m } = loadServer();
+  const { p, worn } = gearPlayer("neville");
+  m._online().add(p);
+  m.outfitOnSorted(p, "Hufflepuff");
+  await flush();
+  assert.deepEqual(worn, {});
+});
