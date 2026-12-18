@@ -1,0 +1,315 @@
+// =====================================================================
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.0.0 — HUD HOGWHAT + มานา
+// - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
+// - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
+// - ตำแหน่ง/ขนาด/กลับฝั่ง ของแต่ละชิ้น ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
+// - /checkhud ในแชท: บอกว่าดึงค่าอะไรได้/ไม่ได้ (ภาษาอังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย)
+// - API ให้ sixski-admin: getConfig() / setConfig(patch) (หน้า "มานา / HUD" เดิม)
+// ข้อมูล: data\sixski-hud\ (config.json, players.json)
+// ทุกคำสั่งของเกมอยู่ใน try: ถ้าพัง จะเขียน log ใน console แทนการหยุดทำงาน
+// =====================================================================
+const fs = require("fs");
+const path = require("path");
+
+const RES = "sixski-hud";
+const VERSION = "2.0.0";
+const TICK_MS = 1000;
+
+// ---------------------------------------------------------------------
+// ไฟล์ข้อมูล
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const d of tries) if (fs.existsSync(path.join(d, "package.json"))) return d;
+  return tries[tries.length - 1];
+}
+const DATA_DIR = (typeof globalThis.__SXHUD_DATA_DIR === "string" && globalThis.__SXHUD_DATA_DIR) || path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
+const FILES = { config: path.join(DATA_DIR, "config.json"), players: path.join(DATA_DIR, "players.json") };
+function readJson(file, fallback) {
+  if (!fs.existsSync(file)) return fallback;
+  try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); }
+  catch (e) { console.error(`[${RES}] read ${path.basename(file)} failed (file kept, using defaults): ${e.message}`); return fallback; }
+}
+function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
+
+const DEFAULT_CONFIG = {
+  mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 },
+  hud: { pos: "bc", x: 50, y: 100, scale: 100, showId: true, hideAllNative: true, hideNativeHealth: true },
+  knownSpells: [],
+};
+const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const POS = ["bl", "tl", "br", "bc", "custom"];
+function cleanConfig(c) {
+  const m = (c && c.mana) || {}, u = (c && c.hud) || {}, D = DEFAULT_CONFIG;
+  const costs = {};
+  if (m.costs && typeof m.costs === "object") for (const [k, v] of Object.entries(m.costs)) { const n = Number(v); if (k && Number.isFinite(n) && n >= 0) costs[String(k).slice(0, 160)] = Math.min(100000, n); }
+  return {
+    mana: {
+      max: num(m.max, 1, 100000, D.mana.max), regen: num(m.regen, 0, 100000, D.mana.regen), defaultCost: num(m.defaultCost, 0, 100000, D.mana.defaultCost),
+      costs, block: typeof m.block === "boolean" ? m.block : D.mana.block, unblockAt: num(m.unblockAt, 1, 100000, D.mana.unblockAt),
+    },
+    hud: {
+      pos: POS.includes(u.pos) ? u.pos : D.hud.pos, x: num(u.x, 0, 100, D.hud.x), y: num(u.y, 0, 100, D.hud.y), scale: num(u.scale, 30, 300, D.hud.scale),
+      showId: typeof u.showId === "boolean" ? u.showId : D.hud.showId,
+      hideAllNative: typeof u.hideAllNative === "boolean" ? u.hideAllNative : D.hud.hideAllNative,
+      hideNativeHealth: typeof u.hideNativeHealth === "boolean" ? u.hideNativeHealth : D.hud.hideNativeHealth,
+    },
+    knownSpells: Array.isArray(c && c.knownSpells) ? c.knownSpells.map((s) => String(s).slice(0, 160)).filter(Boolean).slice(0, 300) : [],
+  };
+}
+let config = cleanConfig(readJson(FILES.config, DEFAULT_CONFIG));
+const players = (() => { const d = readJson(FILES.players, {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; })();
+
+const timers = {};
+function save(name) {
+  if (timers[name]) return;
+  timers[name] = setTimeout(() => {
+    timers[name] = null;
+    try { writeJson(FILES[name], name === "config" ? config : players); } catch (e) { console.error(`[${RES}] save ${name} failed: ${e.message}`); }
+  }, 1000);
+}
+function saveAllNow() {
+  for (const n of Object.keys(FILES)) {
+    if (timers[n]) { clearTimeout(timers[n]); timers[n] = null; }
+    try { writeJson(FILES[n], n === "config" ? config : players); } catch (e) { console.error(`[${RES}] save ${n} failed: ${e.message}`); }
+  }
+}
+
+// ---------------------------------------------------------------------
+// ตัวช่วย
+// ---------------------------------------------------------------------
+const warned = new Set();
+function warnOnce(key, msg) { if (warned.has(key)) return; warned.add(key); console.error(`[${RES}] ${msg}`); }
+function parse(d) { if (typeof d !== "string") return d || {}; try { return JSON.parse(d) || {}; } catch { return {}; } }
+function send(p, ev, data) { try { p.emit(ev, JSON.stringify(data)); } catch (e) { warnOnce(`emit:${ev}`, `send ${ev} failed: ${e && e.message}`); } }
+const all = () => { try { return PlayerManager.getAll() || []; } catch (e) { warnOnce("getAll", `PlayerManager.getAll failed: ${e && e.message}`); return []; } };
+const nameOf = (p) => { try { return String(p.nickname || p.name || p.id || "?"); } catch { return "?"; } };
+// ผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟรันให้ใหม่ทุกครั้งที่เข้าเกม
+const charKey = (p) => { let a = ""; try { a = String(p.accountId || ""); } catch { /* ไม่มี */ } return `${a || "noacc"}|${nameOf(p)}`; };
+function rec(p) {
+  const k = charKey(p);
+  let r = players[k];
+  if (!r || typeof r !== "object") { r = players[k] = { mana: config.mana.max }; save("players"); }
+  if (!Number.isFinite(Number(r.mana))) r.mana = config.mana.max;
+  r.mana = Math.min(config.mana.max, Math.max(0, Number(r.mana)));
+  return r;
+}
+
+// resource อื่น (หาไม่เจอ = null แล้วลองใหม่รอบหน้า)
+const apis = {};
+function api(res, fn) {
+  if (!apis[res]) { try { apis[res] = Exports.get(res, "api") || null; } catch { apis[res] = null; } }
+  const a = apis[res];
+  return a && typeof a[fn] === "function" ? a : null;
+}
+
+// ---------------------------------------------------------------------
+// ค่าที่ส่งให้ HUD
+// ---------------------------------------------------------------------
+function hpOf(p) {
+  try {
+    const h = Number(p.health), mx = Number(p.maxHealth);
+    if (Number.isFinite(h) && mx > 0) return { cur: Math.max(0, Math.round(h)), max: Math.round(mx) };
+    warnOnce("hp", `cannot read health (health=${p.health}, maxHealth=${p.maxHealth})`);
+  } catch (e) { warnOnce("hp", `read health failed: ${e && e.message}`); }
+  return null;
+}
+function needsOf(p) {
+  const a = api("rp-needs", "get") || (globalThis.rpNeeds && typeof globalThis.rpNeeds.get === "function" ? globalThis.rpNeeds : null);
+  if (!a) return null;
+  try { const n = a.get(p); if (n && Number.isFinite(Number(n.food)) && Number.isFinite(Number(n.water))) return { food: Math.round(n.food), water: Math.round(n.water) }; }
+  catch (e) { warnOnce("needs", `rp-needs get failed: ${e && e.message}`); }
+  return null;
+}
+function expOf(p) {
+  const a = api("sixski-dungeon", "expOf");
+  if (!a) return null;
+  try { const e = a.expOf(p); if (e && Number.isFinite(Number(e.exp))) return { lv: Number(e.lv) || 1, cur: Math.round(e.exp), max: Math.max(1, Math.round(e.need)) }; }
+  catch (e) { warnOnce("exp", `sixski-dungeon expOf failed: ${e && e.message}`); }
+  return null;
+}
+function houseOf(p) {
+  const a = api("Portkey_Dormitory", "houseOf");
+  if (!a) return "";
+  try { return String(a.houseOf(p) || ""); } catch (e) { warnOnce("house", `Portkey_Dormitory houseOf failed: ${e && e.message}`); return ""; }
+}
+function sidOf(p) {
+  const a = api("sixski-admin", "sidOf");
+  if (!a) return null;
+  try { const s = a.sidOf(p); return s == null ? null : s; } catch (e) { warnOnce("sid", `sixski-admin sidOf failed: ${e && e.message}`); return null; }
+}
+function stateOf(p) {
+  const r = rec(p);
+  return {
+    name: nameOf(p), id: sidOf(p), house: houseOf(p),
+    hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: config.mana.max }, needs: needsOf(p), exp: expOf(p),
+    blocked: !!r.blocked, hidden: !!r.hidden,
+  };
+}
+function confView() { return { version: VERSION, hud: config.hud }; }
+
+const lastSent = new Map(); // player.id → json (ส่งเฉพาะตอนค่าเปลี่ยน)
+function pushState(p, force) {
+  const js = JSON.stringify(stateOf(p));
+  if (!force && lastSent.get(p.id) === js) return;
+  lastSent.set(p.id, js);
+  try { p.emit("sxhud:state", js); } catch (e) { warnOnce("emit:state", `send state failed: ${e && e.message}`); }
+}
+function pushConf(p) { send(p, "sxhud:conf", confView()); }
+function pushLayout(p) { send(p, "sxhud:layout", rec(p).layout || null); }
+
+// ---------------------------------------------------------------------
+// มานา
+// ---------------------------------------------------------------------
+function updateBlock(r) {
+  const m = config.mana;
+  if (!m.block) { r.blocked = false; return; }
+  if (r.blocked) { if (r.mana >= m.unblockAt) r.blocked = false; }
+  else if (r.mana <= 0) r.blocked = true;
+}
+function costOf(spell) {
+  const m = config.mana;
+  return Object.prototype.hasOwnProperty.call(m.costs, spell) ? m.costs[spell] : m.defaultCost;
+}
+function rememberSpell(spell) {
+  if (!spell || config.knownSpells.includes(spell)) return;
+  config.knownSpells.push(spell);
+  if (config.knownSpells.length > 300) config.knownSpells.shift();
+  save("config");
+}
+function cast(p, spell) {
+  const r = rec(p);
+  spell = String(spell || "").slice(0, 160);
+  rememberSpell(spell);
+  const cost = costOf(spell);
+  r.mana = Math.max(0, r.mana - cost);
+  updateBlock(r);
+  save("players");
+  pushState(p);
+  return { cost, mana: r.mana, blocked: !!r.blocked };
+}
+let ticks = 0, regenDirty = false;
+function tick() {
+  const regen = config.mana.regen * (TICK_MS / 1000);
+  if (++ticks % 15 === 0 && regenDirty) { regenDirty = false; save("players"); } // มานาที่ฟื้น บันทึกทุก 15 วินาที (ไม่เขียนไฟล์ทุกวินาที)
+  for (const p of all()) {
+    try {
+      const r = rec(p);
+      if (regen > 0 && r.mana < config.mana.max) { r.mana = Math.min(config.mana.max, r.mana + regen); regenDirty = true; }
+      updateBlock(r);
+      pushState(p);
+    } catch (e) { warnOnce("tick", `tick failed for ${nameOf(p)}: ${e && e.message}`); }
+  }
+}
+const tickTimer = setInterval(tick, TICK_MS);
+
+// ---------------------------------------------------------------------
+// จากฝั่งผู้เล่น
+// ---------------------------------------------------------------------
+Events.onClient("sxhud:hello", (p) => { pushConf(p); pushLayout(p); pushState(p, true); });
+Events.onClient("sxhud:cast", (p, raw) => {
+  const d = parse(raw);
+  try { cast(p, d.spell); } catch (e) { console.error(`[${RES}] cast failed for ${nameOf(p)}: ${e && e.message}`); }
+});
+function cleanLayout(l) {
+  if (!l || typeof l !== "object") return null;
+  const IDS = ["logo", "hp", "mp", "food", "water", "exp"];
+  const out = { pos: {}, sz: {}, flip: {} };
+  for (const id of IDS) {
+    const q = l.pos && l.pos[id];
+    if (q && Number.isFinite(Number(q.x)) && Number.isFinite(Number(q.y))) out.pos[id] = { x: num(q.x, -0.5, 1.5, 0), y: num(q.y, -0.5, 1.5, 0) };
+    if (l.sz && Number.isFinite(Number(l.sz[id]))) out.sz[id] = num(l.sz[id], 20, 300, 100);
+    if (l.flip && l.flip[id]) out.flip[id] = true;
+  }
+  if (Number.isFinite(Number(l.scale))) out.scale = num(l.scale, 10, 100, 24);
+  return out;
+}
+Events.onClient("sxhud:layout", (p, raw) => {
+  const d = parse(raw);
+  const r = rec(p);
+  if (d.reset) delete r.layout;
+  else { const l = cleanLayout(d.layout); if (!l) return console.error(`[${RES}] bad layout from ${nameOf(p)}`); r.layout = l; }
+  save("players");
+  pushLayout(p);
+});
+Events.onClient("sxhud:hidden", (p, raw) => { const r = rec(p); r.hidden = !!parse(raw).hidden; save("players"); pushState(p, true); });
+Events.onClient("sxhud:diag", (p, raw) => {
+  const d = parse(raw);
+  const lines = Array.isArray(d.lines) ? d.lines.slice(0, 12).map((s) => String(s).slice(0, 160)) : [];
+  for (const l of lines) say(p, `client: ${l}`);
+});
+
+// ---------------------------------------------------------------------
+// คำสั่งแชท (ภาษาอังกฤษ: แชทเกมไม่มีฟอนต์ไทย)
+// ---------------------------------------------------------------------
+function say(p, text) { try { p.sendChat(`[HUD] ${text}`); } catch (e) { warnOnce("chat", `sendChat failed: ${e && e.message}`); } }
+function checkLines(p) {
+  const s = stateOf(p);
+  const ok = (v) => (v ? "OK" : "FAIL");
+  const out = [`sixski-hud v${VERSION} - character: ${s.name}`];
+  out.push(`HP (game): ${ok(s.hp)}${s.hp ? ` ${s.hp.cur}/${s.hp.max}` : " - cannot read player.health"}`);
+  out.push(`MP (sixski-hud): OK ${s.mp.cur}/${s.mp.max}${s.blocked ? " - BLOCKED (out of mana)" : ""} - regen ${config.mana.regen}/s, cast cost ${config.mana.defaultCost}`);
+  out.push(`FOOD/WATER (rp-needs): ${ok(s.needs)}${s.needs ? ` ${s.needs.food}/${s.needs.water}` : " - rp-needs not running or no api.get"}`);
+  out.push(`EXP (sixski-dungeon): ${ok(s.exp)}${s.exp ? ` Lv ${s.exp.lv} ${s.exp.cur}/${s.exp.max}` : " - sixski-dungeon not running or no api.expOf"}`);
+  out.push(`House (Portkey_Dormitory): ${s.house ? `OK ${s.house}` : (api("Portkey_Dormitory", "houseOf") ? "OK (no house yet)" : "FAIL - Portkey_Dormitory not running")}`);
+  out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
+  out.push(`Spells seen: ${config.knownSpells.length}`);
+  return out;
+}
+const COMMANDS = {
+  checkhud: (p) => { for (const l of checkLines(p)) say(p, l); send(p, "sxhud:diag", {}); },
+  hudedit: (p) => { send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen."); },
+  hudreset: (p) => { const r = rec(p); delete r.layout; save("players"); pushLayout(p); say(p, "HUD layout reset to default."); },
+};
+Events.on("chatCommand", (player, message, command) => {
+  const fn = COMMANDS[String(command || "").toLowerCase()];
+  if (!fn) return;
+  try { fn(player); } catch (e) { console.error(`[${RES}] /${command} failed: ${e && e.message}`); say(player, `/${command} failed: ${e && e.message}`); }
+});
+
+// ---------------------------------------------------------------------
+// API ให้ resource อื่น: Exports.get("sixski-hud", "api")
+// ---------------------------------------------------------------------
+function merge(a, b) {
+  const o = { ...a };
+  for (const [k, v] of Object.entries(b || {})) {
+    if (k === "costs" && v && typeof v === "object") { o.costs = { ...(a.costs || {}) }; for (const [s, n] of Object.entries(v)) { if (n === null) delete o.costs[s]; else o.costs[s] = n; } }
+    else o[k] = v;
+  }
+  return o;
+}
+const hudApi = {
+  version: VERSION,
+  getConfig: () => JSON.parse(JSON.stringify(config)),
+  setConfig(patch) {
+    try {
+      patch = patch || {};
+      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), knownSpells: config.knownSpells });
+      config = next;
+      save("config");
+      for (const p of all()) { const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); }
+      return { ok: true };
+    } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
+  },
+  getMana: (p) => rec(p).mana,
+  setMana(p, n) { const r = rec(p); r.mana = num(n, 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
+  addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
+  take(p, n) { const r = rec(p); n = Number(n) || 0; if (r.mana < n) return false; r.mana -= n; updateBlock(r); save("players"); pushState(p); return true; },
+  refill(p) { const r = rec(p); r.mana = config.mana.max; updateBlock(r); save("players"); pushState(p); return true; },
+};
+try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] register api failed: ${e && e.message}`); }
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); });
+Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; });
+Events.on("resourceStop", (name) => {
+  if (name !== RES) { if (apis[name]) apis[name] = null; return; }
+  clearInterval(tickTimer);
+  saveAllNow();
+});
+for (const p of all()) { pushConf(p); pushLayout(p); pushState(p, true); }
+console.log(`[${RES}] v${VERSION} ready`);

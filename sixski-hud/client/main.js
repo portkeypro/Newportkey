@@ -1,0 +1,153 @@
+// =====================================================================
+// sixski-hud (ฝั่งผู้เล่น)  v2.0.0
+// - หน้า HUD เต็มจอ โปร่งใส (ui/hud.html) ไม่รับเมาส์ ยกเว้นตอนจัดวาง (/hudedit)
+// - ร่ายเวท (localSpellCast) → บอกเซิร์ฟให้หักมานา · มานาหมด = ปิดการร่ายไว้ก่อน (Spells.blockCasts)
+// - ซ่อน UI ของเกมตามที่แอดมินตั้ง และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
+// - กด H ซ่อน/แสดง HUD
+// =====================================================================
+(() => {
+const RES = "sixski-hud";
+const UI_URL = `fw://resources/${RES}/ui/hud.html`;
+const Z = 30;
+
+let view = null, ready = false, retry = null, editing = false;
+let conf = null, state = null, layout = null;
+const sent = {};
+
+function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
+function err(what, e) { console.error(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); }
+function toServer(ev, d) { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { err(`emitServer ${ev}`, e); } }
+
+// ---------------------------------------------------------------------
+// หน้า HUD
+// ---------------------------------------------------------------------
+function ui(name, data, force) {
+  if (view === null || !ready) return;
+  const js = JSON.stringify(data);
+  if (!force && sent[name] === js) return;
+  sent[name] = js;
+  try { Web.emit(view, name, data); } catch (e) { err(`Web.emit ${name}`, e); }
+}
+function pushAll() {
+  if (conf) ui("v:conf", conf, true);
+  ui("v:layout", layout, true);
+  if (state) ui("v:state", state, true);
+  ui("v:edit", { on: editing }, true);
+}
+function openView() {
+  if (view !== null) return;
+  let id = null;
+  const size = (() => { try { return Web.getScreenSize(); } catch { return null; } })() || { width: 1920, height: 1080 };
+  try { id = Web.createView(UI_URL, { x: 0, y: 0, width: size.width, height: size.height, zIndex: Z, visible: true, focus: false }); }
+  catch (e) { err("createView", e); id = null; }
+  if (id === null || id === undefined || (typeof id === "number" && id < 0)) {
+    if (!retry) retry = setTimeout(() => { retry = null; openView(); }, 2000);
+    return;
+  }
+  view = id; ready = false;
+  for (const k of Object.keys(sent)) delete sent[k];
+  try { Web.focusView(id, false); } catch (e) { err("focusView", e); }
+  try {
+    Web.on(id, "v:ready", () => { if (view !== id) return; ready = true; pushAll(); });
+    Web.on(id, "v:layout", (raw) => { const d = parse(raw) || {}; layout = d.layout || null; toServer("sxhud:layout", d); });
+    Web.on(id, "v:editDone", () => setEdit(false));
+    Web.on(id, "v:error", (raw) => err("hud page", raw));
+  } catch (e) { err("Web.on", e); }
+  // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งค่าไปเลย
+  setTimeout(() => { if (view === id && !ready) { ready = true; pushAll(); } }, 2000);
+}
+function closeView() {
+  if (retry) { clearTimeout(retry); retry = null; }
+  if (view === null) return;
+  try { Web.destroyView(view); } catch { /* ปิดไปแล้ว */ }
+  view = null; ready = false;
+}
+function setEdit(on) {
+  editing = !!on;
+  if (view !== null) { try { Web.focusView(view, editing); } catch (e) { err("focusView", e); } }
+  ui("v:edit", { on: editing }, true);
+}
+
+// ---------------------------------------------------------------------
+// ค่าจากเซิร์ฟ
+// ---------------------------------------------------------------------
+Events.on("sxhud:conf", (raw) => { const d = parse(raw); if (!d) return; conf = d; applyNative(); if (view === null) openView(); ui("v:conf", conf); });
+Events.on("sxhud:layout", (raw) => { layout = parse(raw) || null; ui("v:layout", layout, true); });
+Events.on("sxhud:state", (raw) => { const d = parse(raw); if (!d) return; state = d; setBlock(!!d.blocked); if (view === null) openView(); ui("v:state", state); });
+Events.on("sxhud:edit", (raw) => { const d = parse(raw) || {}; if (view === null) openView(); setEdit(d.on !== false); });
+
+// ---------------------------------------------------------------------
+// มานา: ร่ายเวท = หักมานา · มานาหมด = ปิดการร่าย
+// ---------------------------------------------------------------------
+let otherUi = false, blocking = false;
+Events.on("portkey:uiOpen", (open) => { otherUi = !!open; });
+Events.on("localSpellCast", (spell) => {
+  if (otherUi) return;
+  toServer("sxhud:cast", { spell: String(spell || "") });
+});
+function setBlock(on) {
+  if (on === blocking) return;
+  try {
+    if (on) Spells.blockCasts(null, { fizzle: true });
+    else Spells.unblockCasts();
+    blocking = on;
+  } catch (e) { err(on ? "Spells.blockCasts" : "Spells.unblockCasts", e); }
+}
+
+// ---------------------------------------------------------------------
+// ซ่อน UI ของเกม
+// ---------------------------------------------------------------------
+let hiddenGroups = [];
+const KEEP_ALWAYS = /time|clock/i;   // เหลือเวลาไว้เสมอ
+function wantHide(g) {
+  const h = (conf && conf.hud) || {};
+  if (h.hideAllNative) return !KEEP_ALWAYS.test(g);
+  if (h.hideNativeHealth) return /health/i.test(g);
+  return false;
+}
+function groups() { try { return (Hud.groups() || []).map(String); } catch (e) { err("Hud.groups", e); return []; } }
+function applyNative() {
+  const gs = groups();
+  if (!gs.length) return;
+  for (const g of gs) {
+    if (wantHide(g)) {
+      try { Hud.hideGroup(g); if (!hiddenGroups.includes(g)) hiddenGroups.push(g); } catch (e) { err(`Hud.hideGroup ${g}`, e); }
+    }
+  }
+  hiddenGroups = hiddenGroups.filter((g) => { if (wantHide(g)) return true; try { Hud.showGroup(g); } catch (e) { err(`Hud.showGroup ${g}`, e); } return false; });
+}
+const nativeTimer = setInterval(() => { if (conf) applyNative(); }, 3000);
+
+// ---------------------------------------------------------------------
+// H = ซ่อน/แสดง HUD
+// ---------------------------------------------------------------------
+function toggleHidden() {
+  if (otherUi || editing) return;
+  const hidden = !(state && state.hidden);
+  if (state) state.hidden = hidden;
+  ui("v:state", state, true);
+  toServer("sxhud:hidden", { hidden });
+}
+try { Key.bind("h", "down", toggleHidden); } catch (e) { try { Key.bind("h", toggleHidden); } catch (e2) { err("Key.bind h", e2); } }
+
+// /checkhud: รายงานฝั่งผู้เล่นกลับไปให้เซิร์ฟพิมพ์ในแชท
+Events.on("sxhud:diag", () => {
+  const gs = groups();
+  toServer("sxhud:diag", { lines: [
+    `HUD page: ${view !== null ? (ready ? "OK" : "loading") : "FAIL - cannot open ui/hud.html"}`,
+    `Game HUD groups: ${gs.length} found, ${hiddenGroups.length} hidden`,
+    `Spell block: ${blocking ? "ON (out of mana)" : "off"}`,
+  ] });
+});
+
+Events.on("resourceStop", (name) => {
+  if (name !== RES) return;
+  clearInterval(nativeTimer);
+  if (blocking) setBlock(false);
+  for (const g of hiddenGroups) { try { Hud.showGroup(g); } catch { /* ไม่เป็นไร */ } }
+  hiddenGroups = [];
+  closeView();
+});
+
+toServer("sxhud:hello", {});
+})();
