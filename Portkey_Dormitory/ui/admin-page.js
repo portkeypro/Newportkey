@@ -15,6 +15,34 @@
 body.pd-dock .app .side{display:none!important}
 body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   document.head.appendChild(st);
+  // v0.3.26 วาดหน้าใหม่แล้วเคอร์เซอร์เด้งไปหน้าสุด (พิมพ์ gryf ได้ fyrg) = ย้ายกลับไปท้ายข้อความ
+  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+  // v0.3.26 หน้าต่างเลือกชุด: ↑↓ เลื่อนและลองใส่ · ←→ หมุนตัว · Enter บันทึก · Esc ยกเลิก (ใส่ชิ้นเดิมคืน)
+  let pk = null;   // { slot, i, orig, tried, timer }
+  const sheetOpen = () => { const s = document.getElementById("sheet"); return !!s && !s.classList.contains("hidden"); };
+  function pkOps() { const b = document.getElementById("sheet-box"); return b ? [...b.querySelectorAll(".op[data-pick]")] : []; }
+  function pkMark(ops) {
+    ops.forEach((o, k) => { o.style.background = k === pk.i ? "#2f6fdb" : ""; });
+    const o = ops[pk.i]; if (o) o.scrollIntoView({ block: "nearest" });
+  }
+  function pkMove(step) {
+    const ops = pkOps(); if (!ops.length) return;
+    pk.i = pk.i < 0 ? (step > 0 ? 0 : ops.length - 1) : Math.max(0, Math.min(ops.length - 1, pk.i + step));
+    pkMark(ops);
+    const id = ops[pk.i].dataset.pick;
+    if (!dock) setDock(true);
+    clearTimeout(pk.timer);
+    pk.timer = setTimeout(() => { if (pk && id) { pk.tried = id; act("outfitWear", { id }); } }, 250);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!pk) return;
+    if (!sheetOpen()) { pk = null; return; }
+    const k = e.key;
+    if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); pkMove(k === "ArrowDown" ? 1 : -1); return; }
+    if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); e.stopImmediatePropagation(); if (dock) act("fitView", { turn: k === "ArrowLeft" ? -45 : 45 }); return; }
+    if (k === "Enter") { const o = pkOps()[pk.i]; if (o) { e.preventDefault(); e.stopImmediatePropagation(); clearTimeout(pk.timer); pk = null; o.click(); } return; }
+    if (k === "Escape") { const p = pk; pk = null; clearTimeout(p.timer); if (p.tried && p.orig && p.tried !== p.orig) act("outfitWear", { id: p.orig }); }
+  }, true);
   function pickGear(slot, id) { act("outfitSet", { set: oSet, g: oG, slot, id }); act("outfitWear", { id }); if (!dock) setDock(true); SX.renderAll(); }
   function setDock(on) {
     on = !!on;
@@ -133,7 +161,10 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       const slot = d.v, q = oFind.trim().toLowerCase(), all = ((X.gearList || {})[slot]) || [];
       const hit = (q ? all.filter((x) => x.toLowerCase().includes(q)) : all).slice(0, 500);
       const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[slot] || "";
-      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""}`, hit.map((x) => [x, x]), cur, (v) => pickGear(slot, v));
+      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Enter เลือก`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
+      pk = { slot, i: Math.max(-1, hit.indexOf(cur)), orig: cur, tried: "", timer: 0 };
+      if (pk.i >= 0) pkMark(pkOps());
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       return true;
     }
     if (a === "oclr") { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: "" }); return true; }
@@ -146,8 +177,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     return true;
   }
   function input(e) {
-    if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); return true; }
-    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); return true; }
+    if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); caretEnd("pd-find"); return true; }
+    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); caretEnd("pd-ofind"); return true; }
     const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
     if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
     return false;
