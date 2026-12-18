@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.16";
+const VERSION = "0.3.17";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -343,9 +343,23 @@ function pushQueue() {
 }
 function clearCeremony() { if (ceremony && ceremony.timer) clearTimeout(ceremony.timer); ceremony = null; }
 
+/** v0.3.17 คนจำลองในคิว (สำหรับทดสอบ): กินเวลาเท่าเทิร์นจริงแล้วข้ามไป ไม่มีตัวละคร */
+const FAKE_TURN_SEC = 30;
+let fakeSeq = 0;
+function makeFake() {
+  fakeSeq += 1;
+  const name = `คนจำลอง ${fakeSeq}`;
+  return { fake: true, id: `fake-${fakeSeq}`, nickname: name, name, emit() {}, location() { return null; } };
+}
 function pump() {
   if (ceremony || !queue.length) return;
   const first = queue.shift();
+  if (first && first.fake) {
+    ceremony = { player: first, stage: "turn", timer: null, walk: false, fake: true, until: Date.now() + FAKE_TURN_SEC * 1000 };
+    ceremony.timer = setTimeout(() => { if (ceremony && ceremony.player === first) { clearCeremony(); pushQueue(); pump(); } }, FAKE_TURN_SEC * 1000);
+    pushQueue();
+    return;
+  }
   const key = sk(first);
   // v0.3.11 เช็คออนไลน์ด้วยชื่อตัวละคร (object ของผู้เล่นเปลี่ยนเมื่อเข้าเกมใหม่)
   const live = [...online].find((x) => sk(x) === key) || null;
@@ -713,6 +727,23 @@ Events.on("chatCommand", (player, message, command) => {
   if (s && !(s.phase === "register" || s.phase === "closed")) why.push(`สถานะ ${s.phase} ยังไม่จบ`);
   if (BANK.categories.length === 0) why.push("ยังไม่มีคำถาม");
   say(player, `ป้าย F: ${c.show ? "แสดงอยู่" : "ซ่อนอยู่"}${why.length ? " · เพราะ " + why.join(", ") : ""}`);
+});
+
+// v0.3.17 /fakequeue เพิ่มคนจำลองเข้าคิว · /fakeclear ลบคนจำลองทั้งหมดออกจากคิว (ต้องมีสิทธิ์เปิดปิดรับ)
+Events.on("chatCommand", (player, message, command) => {
+  const c = String(command || "").toLowerCase();
+  if (c !== "fakequeue" && c !== "fakeclear") return;
+  if (!can(player, "open")) return say(player, "คุณไม่มีสิทธิ์ใช้คำสั่งทดสอบคิว");
+  if (c === "fakequeue") {
+    queue.push(makeFake());
+    say(player, `เพิ่มคนจำลองเข้าคิวแล้ว (คิวตอนนี้ ${queue.length} คน) แต่ละคนกินเวลา ${FAKE_TURN_SEC} วินาที`);
+  } else {
+    const before = queue.length;
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].fake) queue.splice(i, 1);
+    say(player, `ลบคนจำลองออกจากคิวแล้ว ${before - queue.length} คน`);
+  }
+  pushQueue();
+  if (!ceremony) pump();
 });
 
 // /ออกคิว: ผู้เล่นที่อยู่ในคิวลาออกจากคิวได้ (ต้องทำแบบทดสอบใหม่ถ้าจะลงทะเบียนอีก)
