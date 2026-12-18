@@ -215,11 +215,13 @@ try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f fa
 
 // ---------------------------------------------------------------------
 // v0.3.25 ลองชุดในเมนูแอดมิน: กล้องถอยดูทั้งตัว หมุนตัวได้ (แบบตู้เสื้อผ้าของ Portkey_character)
-// และสลับเพศชั่วคราวผ่านหน้าสร้างตัวละคร (Creator.begin → applyPatch → cancel = คืนร่างเดิม ไม่บันทึก)
+// v0.3.29 เลิกสลับเพศ (เกมไม่มีตัวเลือก) · เปิดโหมดแก้หน้าตาไว้ตอนลองชุดเพื่อให้หมุนได้
 // ปิดเมนู ADMIN (portkey:uiOpen false) = คืนทุกอย่าง
 // ---------------------------------------------------------------------
-const fit = { on: false, at: null, yaw: 0, locked: false, swapped: false };
-const FIT_CAM = { dist: 430, height: 8, pitch: -1, fov: 40, shift: 0 };   // v0.3.27 ถอยไกลขึ้นและต่ำลง ให้เห็นถึงเท้า
+const fit = { on: false, at: null, yaw: 0, locked: false, creator: false };
+// v0.3.29 เล็งสูงขึ้นและถอยออก ให้หัวไม่ล้นขอบบน (0.3.27: 430/8 หัวเกินขอบ)
+const FIT_CAM = { dist: 470, height: 40, pitch: -2, fov: 40, shift: 0 };
+function fitNote(text) { Events.emitServer("dorm:fitNote", { text }); }
 function fitLock(on) {
   if (on === fit.locked) return;
   fit.locked = on;
@@ -231,6 +233,21 @@ function fitAnchor() {
   try { return LocalPlayer.anchor({ x: fit.at.x, y: fit.at.y, z: fit.at.z, yaw: fit.yaw }) !== false; } catch { return false; }
 }
 function fitCam() { try { CreatorPreview.setCamera(FIT_CAM); } catch (e) { console.warn(`[${RES}] fit camera failed`, e); } }
+// v0.3.29 เปิดโหมดแก้หน้าตา (แบบหน้าสร้างตัวละคร ที่หมุนตัวได้) ไว้ตลอดตอนลองชุด · ไม่บันทึก ออก = cancel คืนหน้าตาเดิม
+function fitCreatorOn() {
+  if (fit.creator) return true;
+  try {
+    if (typeof Creator !== "object" || !Creator || typeof Creator.begin !== "function") return false;
+    if (Creator.isActive()) return false;   // หน้าสร้างตัวละครเปิดอยู่ ไม่ยุ่ง
+    fit.creator = Creator.begin({ preserveCurrent: true }) !== false;
+  } catch (e) { console.warn(`[${RES}] Creator.begin failed`, e); fit.creator = false; }
+  return fit.creator;
+}
+function fitCreatorOff() {
+  if (!fit.creator) return;
+  fit.creator = false;
+  try { if (Creator.isActive()) Creator.cancel(); } catch (e) { console.warn(`[${RES}] Creator.cancel failed`, e); }
+}
 function fitStart() {
   if (fit.on) { fitCam(); return; }
   fit.on = true;
@@ -239,76 +256,38 @@ function fitStart() {
     fit.at = p ? { x: p.x, y: p.y, z: p.z - 95 } : null;
     fit.yaw = r && Number.isFinite(r.yaw) ? r.yaw : 0;
   } catch { fit.at = null; }
+  fitCreatorOn();
   fitLock(true);
-  fitAnchor();
+  setTimeout(() => { if (fit.on) fitAnchor(); }, 600);   // แบบหน้าสร้างตัวละคร: ตรึงตัวหลังเปิดโหมด
   fitCam();
   setTimeout(() => { if (fit.on) fitCam(); }, 400);
 }
 function fitStop() {
-  fitGender("");
   if (!fit.on) return;
   fit.on = false;
   Events.emitServer("dorm:fitEnd", {});
+  fitCreatorOff();
   try { CreatorPreview.restoreCamera(); } catch { /* ไม่เป็นไร */ }
   if (fit.at) { try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
   fit.at = null;
   fitLock(false);
 }
-// v0.3.27 หมุนด้วยคำสั่งหมุนของหน้าพรีวิวก่อน (ตรึงตัวแล้วหมุนไม่ขึ้น เพราะกล้องหมุนตามตัว) ใช้ไม่ได้ค่อยหมุนตัวที่ตรึงไว้
-let fitTold = false;
+// v0.3.29 หมุน: ตรึงตัวด้วยมุมใหม่ (วิธีของหน้าสร้างตัวละคร) ไม่ได้ค่อยใช้คำสั่งหมุนของพรีวิว · บอกผลทุกครั้ง (ตามรอย)
 function fitTurn(deg) {
-  if (!fit.on || !deg) return;
+  if (!deg) return;
+  if (!fit.on) { fitNote("หมุน: ยังไม่ได้เปิดโหมดลองชุด"); return; }
   fit.yaw = (((fit.yaw + deg) % 360) + 360) % 360;
   let how = "";
-  try { if (typeof CreatorPreview.rotate === "function") { CreatorPreview.rotate(deg); how = "preview"; } } catch (e) { console.warn(`[${RES}] CreatorPreview.rotate failed`, e); }
-  if (!how && fitAnchor()) how = "anchor";
-  if (!fitTold) { fitTold = true; fitNote(`หมุนตัวด้วย ${how || "ไม่มีคำสั่งหมุน"} (ถ้ายังไม่หมุน ส่งข้อความนี้ให้ผู้ดูแลโค้ด)`); }
-}
-// เพศของร่างตอนนี้: "F" | "M" | ""
-function lookGender() {
-  try { const p = (Creator.exportLook() || {}).pronoun; return p === "witch" ? "F" : p === "wizard" ? "M" : ""; } catch { return ""; }
-}
-// หาตัวเลือกเพศ/รูปร่างในหน้าสร้างตัวละคร คืน { key, value } ของเพศที่ต้องการ
-function genderPatch(g) {
-  let schema = null;
-  try { schema = Creator.getSchema(); } catch { return null; }
-  const cats = (schema && schema.categories) || {};
-  const want = g === "F" ? /female|woman|witch|girl|^f$/i : /^(?!.*fe)(male|man|wizard|boy|m)$|^male/i;
-  for (const key of Object.keys(cats)) {
-    if (!/gender|sex|pronoun|bodytype|body_type|bodyshape/i.test(key)) continue;
-    const opts = (cats[key] && cats[key].options) || [];
-    const hit = opts.find((o) => want.test(String(o)));
-    if (hit !== undefined) return { key, value: hit };
-    if (opts.length === 2) return { key, value: opts[g === "F" ? 1 : 0] };
-  }
-  return null;
-}
-function fitNote(text) { Events.emitServer("dorm:fitNote", { text }); }
-function fitGender(g) {
-  // g = "" คืนร่างเดิม
-  if (!g) {
-    if (fit.swapped) { fit.swapped = false; try { if (Creator.isActive()) Creator.cancel(); } catch (e) { console.warn(`[${RES}] Creator.cancel failed`, e); } }
-    return;
-  }
-  if (!fit.swapped && lookGender() === g) return;
-  if (fit.swapped) { fitGender(""); if (lookGender() === g) return; }
-  let began = false;
-  try { if (!Creator.isActive()) began = Creator.begin({ preserveCurrent: true }); } catch (e) { console.warn(`[${RES}] Creator.begin failed`, e); }
-  if (!began) { fitNote("สลับเพศชั่วคราวไม่ได้ (เปิดโหมดแก้หน้าตาไม่ได้)"); return; }
-  fit.swapped = true;
-  const p = genderPatch(g);
-  let n = 0;
-  if (p) { try { n = Creator.applyPatch({ [p.key]: p.value }); } catch (e) { console.warn(`[${RES}] applyPatch gender failed`, e); } }
-  if (!p || n < 1) { fitGender(""); fitNote("เกมไม่มีตัวเลือกสลับเพศให้ใช้ชั่วคราว ลองชุดได้เฉพาะเพศของตัวละครนี้"); return; }
-  if (fit.on) setTimeout(fitCam, 300);
+  if (fitAnchor()) how = "anchor";
+  else { try { if (typeof CreatorPreview.rotate === "function") { CreatorPreview.rotate(deg); how = "preview"; } } catch (e) { console.warn(`[${RES}] CreatorPreview.rotate failed`, e); } }
+  fitNote(`หมุน ${deg > 0 ? "ขวา" : "ซ้าย"} ด้วย ${how || "ไม่มีคำสั่งหมุน"} · โหมดแก้หน้าตา ${fit.creator ? "เปิด" : "ปิด"} · มุม ${Math.round(fit.yaw)}°`);
 }
 Events.on("dorm:fit", (raw) => {
   const d = parse(raw);
   if (d.on === false) { fitStop(); return; }
-  // v0.3.28 กดหมุน / สลับเพศ ตอนยังไม่เริ่มโหมดลองชุด (เช่น หลัง restart) = เริ่มให้เอง
-  if (d.on === true || ((d.turn || d.g !== undefined) && !fit.on)) fitStart();
+  // กดหมุนตอนยังไม่เริ่มโหมดลองชุด (เช่น หลัง restart) = เริ่มให้เอง · v0.3.29 เลิกสลับเพศ (เกมไม่มีตัวเลือกนี้)
+  if (d.on === true || (d.turn && !fit.on)) fitStart();
   if (d.turn) fitTurn(Number(d.turn) || 0);
-  if (d.g !== undefined) fitGender(d.g === "F" || d.g === "M" ? d.g : "");
 });
 Events.on("portkey:uiOpen", (open) => { if (open === false || open === "false") fitStop(); });
 Events.on("resourceStop", (name) => { if (name === RES) fitStop(); });

@@ -32,7 +32,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const id = ops[pk.i].dataset.pick;
     if (!dock) setDock(true);
     clearTimeout(pk.timer);
-    pk.timer = setTimeout(() => { if (pk && id) { pk.tried = id; act("outfitWear", { id }); } }, 250);
+    // v0.3.29 เลื่อนแล้วเลือกเลย: บันทึก + ใส่ (ไม่ต้อง Enter)
+    pk.timer = setTimeout(() => { if (pk && id) { pk.tried = id; act("outfitSet", { set: oSet, g: oG, slot: pk.slot, id }); act("outfitWear", { id }); } }, 250);
   }
   document.addEventListener("keydown", (e) => {
     if (!pk) return;
@@ -41,8 +42,25 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); pkMove(k === "ArrowDown" ? 1 : -1); return; }
     if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); e.stopImmediatePropagation(); if (dock) act("fitView", { turn: k === "ArrowLeft" ? -45 : 45 }); return; }
     if (k === "Enter") { const o = pkOps()[pk.i]; if (o) { e.preventDefault(); e.stopImmediatePropagation(); clearTimeout(pk.timer); pk = null; o.click(); } return; }
-    if (k === "Escape") { const p = pk; pk = null; clearTimeout(p.timer); if (p.tried && p.orig && p.tried !== p.orig) act("outfitWear", { id: p.orig }); }
+    if (k === "Delete") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const ops = pkOps(), o = ops[pk.i]; if (!o) return;
+      act("gearHide", { id: o.dataset.pick });
+      o.remove();
+      const rest = pkOps(); if (!rest.length) { pk.i = -1; return; }
+      pk.i = Math.min(pk.i, rest.length - 1) - 1; pkMove(1);
+      return;
+    }
+    if (k === "Escape") {
+      const p = pk; pk = null; clearTimeout(p.timer);
+      if (p.tried && p.tried !== p.orig) { act("outfitSet", { set: oSet, g: oG, slot: p.slot, id: p.orig || "" }); if (p.orig) act("outfitWear", { id: p.orig }); }
+    }
   }, true);
+  // v0.3.29 รายการชุดของช่องนี้ ตัดชิ้นที่ซ่อนไว้ของเพศที่กำลังตั้ง และกรองตามคำค้น
+  function gearFor(slot) {
+    const all = ((X && X.gearList) || {})[slot] || [], hid = new Set((((X && X.gearHidden) || {})[oG]) || []), q = oFind.trim().toLowerCase();
+    return all.filter((x) => !hid.has(x) && (!q || x.toLowerCase().includes(q)));
+  }
   function pickGear(slot, id) { act("outfitSet", { set: oSet, g: oG, slot, id }); act("outfitWear", { id }); if (!dock) setDock(true); SX.renderAll(); }
   function setDock(on) {
     on = !!on;
@@ -50,7 +68,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     dock = on;
     document.body.classList.toggle("pd-dock", dock);
     // v0.3.25 หดแล้ว: กล้องถอยดูทั้งตัว ตัวละครถูกตรึง สลับเพศตามปุ่มที่เลือก · ขยายกลับ = คืนทุกอย่าง
-    act("fitView", dock ? { on: true, g: oG, ...(oColor ? { house: oColor } : {}) } : { on: false });
+    act("fitView", dock ? { on: true, ...(oColor ? { house: oColor } : {}) } : { on: false });
     if (!dock) oColor = "";
   }
   setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
@@ -122,9 +140,11 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
     if (lists) out.push(`<div class="rw"><input id="pd-ofind" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(oFind)}" /></div>`);
     out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button>${dock ? `<button class="btn sm" data-pd="oturn" data-v="-45" title="หมุนซ้าย">⟲</button><button class="btn sm" data-pd="oturn" data-v="45" title="หมุนขวา">⟳</button>` : ""}<button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
+    const nHid = (((X.gearHidden || {})[oG]) || []).length;
+    if (nHid) out.push(`<div class="pd-tip off">ซ่อนชุดที่ใส่แล้วไม่ขึ้นไว้ ${nHid} ชิ้น (รายการ${oG === "F" ? "หญิง" : "ชาย"}) <button class="btn sm" data-pd="ounhide">คืนทั้งหมด</button></div>`);
     for (const [slot, th, icon] of slots) {
       const id = cur[slot] || "";
-      const all = (lists && lists[slot]) || [], hit = q ? all.filter((x) => x.toLowerCase().includes(q)) : all;
+      const all = (lists && lists[slot]) || [], hit = gearFor(slot);
       // v0.3.24 ใช้หน้าต่างเลือกของเมนู ADMIN แทน <select> (ลิสต์แบบเลื่อนลงเปิดในหน้าจอเกมไม่ได้)
       const opts = all.length ? `<button class="btn sm" data-pd="opick" data-v="${slot}" ${hit.length ? "" : "disabled"}>📋 ${hit.length ? `${label} (${hit.length})` : "ไม่พบตามคำค้น"}</button>` : "";
       const right = `<div class="pd-acts">${opts}${id ? `<button class="btn sm d" data-pd="oclr" data-v="${slot}">ลบ</button>` : ""}<button class="btn sm" data-pd="oedit" data-v="${slot}">✏️ ใส่รหัส</button></div>`;
@@ -156,17 +176,17 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       return true;
     }
     if (a === "oset") { oSet = d.v; SX.renderAll(); return true; }
-    if (a === "og") { oG = d.v; if (dock) act("fitView", { g: oG }); SX.renderAll(); return true; }
+    if (a === "og") { oG = d.v; SX.renderAll(); return true; }   // v0.3.29 แค่เลือกว่าตั้งชุดของเพศไหน (เกมสลับเพศไม่ได้)
+    if (a === "ounhide") { act("gearUnhide", { g: oG }); return true; }
     if (a === "ocolor") { oColor = d.v; if (!dock) setDock(true); else act("fitView", { house: oColor }); SX.renderAll(); return true; }
     if (a === "oturn") { act("fitView", { turn: Number(d.v) || 0 }); return true; }
     if (a === "olist") { act("outfitList", {}); return true; }
     if (a === "otry") { setDock(true); act("outfitTry", { set: oSet, g: oG }); SX.renderAll(); return true; }
     if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
     if (a === "opick") {
-      const slot = d.v, q = oFind.trim().toLowerCase(), all = ((X.gearList || {})[slot]) || [];
-      const hit = (q ? all.filter((x) => x.toLowerCase().includes(q)) : all).slice(0, 500);
+      const slot = d.v, hit = gearFor(slot).slice(0, 500);
       const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[slot] || "";
-      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Enter เลือก`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
+      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""} · ↑↓ เลือกและใส่ · ←→ หมุน · Delete ซ่อนชิ้นที่มองไม่เห็น · Esc คืนชิ้นเดิม`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
       pk = { slot, i: Math.max(-1, hit.indexOf(cur)), orig: cur, tried: "", timer: 0 };
       if (pk.i >= 0) pkMark(pkOps());
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
