@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.2.1");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.2.2");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -273,6 +273,22 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   chat.length = 0;
   handlers.get("chatCommand")(admin, "/checkcreator", "checkcreator");
   assert.ok(chat.some((c) => c[0] === 1 && c[1].includes("[แอดมิน]") && c[1].includes("ห้องโถงใหญ่")));
+});
+
+test("คำสั่งแชต /creatorcam + หน้าแต่งตัวพัง = แจ้งในแชต", () => {
+  const p = mkPlayer(13);
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/creatorcam", "creatorcam");
+  assert.ok(last(p, "pkcreator:diag"), "asks the client");
+  client.get("pkcreator:diag")(p, JSON.stringify({ open: false }));
+  assert.ok(chat.some((c) => c[0] === 13 && c[1].includes("ยังไม่ได้เปิด")));
+  client.get("pkcreator:diag")(p, JSON.stringify({ open: true, ready: true, lastKey: "Space", keyAgo: "1 วินาทีก่อน", camCalls: 4, camOk: true, height: 47, dist: 200, anchorOk: false, hasAt: true, rotate: "preview" }));
+  assert.ok(chat.some((c) => c[0] === 13 && c[1].includes("ปุ่มล่าสุด: Space")));
+  assert.ok(chat.some((c) => c[0] === 13 && c[1].includes("ความสูง 47") && c[1].includes("หมุนด้วย: preview")));
+  chat.length = 0;
+  client.get("pkcreator:clientError")(p, JSON.stringify({ msg: "set camera failed: boom" }));
+  client.get("pkcreator:clientError")(p, JSON.stringify({ msg: "set camera failed: boom" }));
+  assert.strictEqual(chat.filter((c) => c[0] === 13 && c[1].includes("set camera failed")).length, 1, "no spam");
 });
 
 test("คำสั่งแชต /แต่งตัวใหม่ <ID>: ต้องมีสิทธิ์ · เปิดให้ผู้เล่น", () => {

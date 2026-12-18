@@ -201,17 +201,35 @@ function syncTyping() {
   if (on !== typingOn) { typingOn = on; send("ck:typing", { on }); if (on) for (const k of Object.keys(held)) held[k] = false; }
 }
 document.addEventListener("focusin", syncTyping);
-// ปุ่มกล้อง: A D หมุนตัว · Space ขึ้น · Ctrl ลง (ไม่ทำงานตอนพิมพ์)
-const KEYMAP = { KeyA: "l", KeyD: "r", Space: "up", ControlLeft: "down", ControlRight: "down" };
+// ปุ่มกล้อง: A D หมุนตัว · Space ขึ้น · Ctrl ลง (ไม่ทำงานตอนพิมพ์) · อ่านจากตัวอักษรที่กด (e.key) แบบร้านตัดผม
+function keyOf(e) {
+  const k = String(e.key || "").toLowerCase(), c = e.keyCode || e.which || 0;
+  if (k === "a" || k === "ฟ" || c === 65) return "l";
+  if (k === "d" || k === "ก" || c === 68) return "r";
+  if (k === " " || k === "spacebar" || c === 32) return "up";
+  if (k === "control" || c === 17) return "down";
+  return "";
+}
 const held = { l: false, r: false, up: false, down: false };
-function setHeld(k, on) { if (held[k] === on) return; held[k] = on; send("ck:keys", held); }
+let lastKeyName = "";
+function sendHeld() { send("ck:keys", { ...held, k: lastKeyName }); }
+function setHeld(k, on) { if (held[k] === on) return; held[k] = on; sendHeld(); }
 document.addEventListener("keydown", (e) => {
-  const k = KEYMAP[e.code]; if (!k || typingOn) return;
-  if (e.code === "Space") e.preventDefault();   // ไม่ให้ Space กดปุ่มที่โฟกัสอยู่ / เลื่อนหน้า
+  const k = keyOf(e); if (!k || typingOn) return;
+  if (k === "up") e.preventDefault();   // ไม่ให้ Space กดปุ่มที่โฟกัสอยู่ / เลื่อนหน้า
+  lastKeyName = { l: "A", r: "D", up: "Space", down: "Ctrl" }[k];
   setHeld(k, true);
 });
-document.addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k) { if (e.code === "Space" && !typingOn) e.preventDefault(); setHeld(k, false); } });
+document.addEventListener("keyup", (e) => { const k = keyOf(e); if (!k) return; if (k === "up" && !typingOn) e.preventDefault(); setHeld(k, false); });
 window.addEventListener("blur", () => { for (const k of Object.keys(held)) setHeld(k, false); });
+// กล้อง: เลื่อนตัวละครไปฝั่งขวาที่ไม่มีหน้าต่างบัง (แบบร้านตัดผม) · ส่งตอนพร้อม / จอเปลี่ยนขนาด
+const CAM_FRAME = { dist: 200, fov: 34 };
+function pushCam() {
+  const right = $("panel").getBoundingClientRect().right + 20;
+  const f = Math.min(0.6, right / Math.max(1, window.innerWidth));
+  send("ck:cam", { shift: Math.round(f * CAM_FRAME.dist * Math.tan((CAM_FRAME.fov * Math.PI) / 360)) });
+}
+window.addEventListener("resize", pushCam);
 document.addEventListener("focusout", () => setTimeout(syncTyping, 0));
 document.addEventListener("change", (e) => { if (e.target.id === "pitch") send("ck:voice", voice); });
 document.addEventListener("input", (e) => {
@@ -247,6 +265,7 @@ on("ck:data", (d) => {
 on("ck:toast", (d) => { if (d && d.msg) toast(d.msg, d.ok !== false); if (d && d.ok === false) { $("saving").style.display = "none"; $("next").disabled = false; } });
 on("ck:saving", () => { $("saving").style.display = "flex"; });
 send("ck:ready", {});
+setTimeout(pushCam, 300);
 </script>
 </body>
 </html>

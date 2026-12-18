@@ -65,10 +65,13 @@ test("เปิด: begin + ล็อกตัว + กล้อง + เวล�
   assert.ok(active);
   assert.strictEqual(LocalPlayer.stopped, true);
   assert.deepStrictEqual(World.o, { hour: 18, minute: 0, weather: "Clear" });
-  assert.strictEqual(CreatorPreview.cam.dist, 200);
+  assert.strictEqual(CreatorPreview.cam, undefined, "camera waits for the window (like the barber)");
   await wait(650);
   assert.deepStrictEqual(anchors.pop(), { x: 5, y: 6, z: 7, yaw: 90 });
   ui("ck:ready");
+  assert.strictEqual(CreatorPreview.cam.dist, 200);
+  ui("ck:cam", { shift: 37 });
+  assert.strictEqual(CreatorPreview.cam.shift, 37, "page sends the side shift");
   const d = lastView("ck:data")[2];
   const tab = (id) => d.tabs.find((t) => t.id === id).sections.map((s) => s.key);
   assert.deepStrictEqual(d.tabs.map((t) => t.roman), ["I", "II", "III", "IV", "V", "VI"]);
@@ -136,6 +139,19 @@ test("Space / Ctrl (จากหน้าต่าง) ยกกล้องข�
   ui("ck:typing", { on: false });
   ui("ck:keys", { up: true }); await wait(60); ui("ck:keys", {});
   assert.ok(CreatorPreview.cam.height > 5);
+});
+
+test("/creatorcam: ตอบปุ่มล่าสุด / สถานะกล้อง · พังแล้วแจ้งเซิร์ฟครั้งเดียว", () => {
+  ui("ck:keys", { up: true, k: "Space" }); ui("ck:keys", { k: "Space" });
+  handlers.get("pkcreator:diag")("{}");
+  const d = toServer.filter((x) => x[0] === "pkcreator:diag").pop()[1];
+  assert.strictEqual(d.open, true); assert.strictEqual(d.lastKey, "Space"); assert.strictEqual(d.camOk, true); assert.ok(d.camCalls > 0);
+  const set = CreatorPreview.setCamera;
+  CreatorPreview.setCamera = () => { throw new Error("boom"); };
+  ui("ck:zoom", { d: 20 }); ui("ck:zoom", { d: 20 });
+  CreatorPreview.setCamera = set;
+  const errs = toServer.filter((x) => x[0] === "pkcreator:clientError" && x[1].msg.includes("set camera failed"));
+  assert.strictEqual(errs.length, 1, "reported once");
 });
 
 test("บันทึก: ส่งคำอ่านไทยไปเซิร์ฟ · เซิร์ฟสั่ง commit · ปิดแล้วคืนทุกอย่าง", () => {
