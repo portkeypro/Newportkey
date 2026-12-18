@@ -125,6 +125,8 @@
   Events.on("sixski:ranks", (raw) => ui("ui:ranks", parse(raw) || {}));
   Events.on("sixski:perms", (raw) => { const d = parse(raw) || {}; if (!d.rank) return closeMenu(); ui("ui:perms", d); });
   Events.on("sixski:close", () => closeMenu());
+  // v1.9.7 resource อื่น (เช่น โหมดลองชุดของ Portkey_Dormitory) ขอให้เมนูรับคีย์บอร์ดคืน
+  Events.on("sixski:focus", () => { if (view) { try { Web.focusView(view, true); } catch (e) { console.warn("[sixski-admin] focusView", e && e.message ? e.message : e); } } });
   // v1.9.1 หน้าเสริม (เช่น 🪑 พร็อพ): จัดวางเสร็จแล้วเปิดเมนูกลับมาที่หน้าเดิม
   Events.on("sixski:reopen", (raw) => { const d = parse(raw) || {}; reopenPage = String(d.page || ""); if (view) { ui("ui:go", { page: reopenPage }); reopenPage = ""; } else openMenu(); });
   Events.on("sixski:exts", (raw) => ui("ui:exts", parse(raw) || []));

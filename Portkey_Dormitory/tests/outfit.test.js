@@ -147,3 +147,37 @@ test("v0.3.28 เข้าเกม: บ้านใน hmp-houses ไม่ต�
   assert.deepEqual(HOUSES_MOCK.calls.at(-1), ["set", p.cid, "hufflepuff"]);
   assert.equal(m._records()["acc-cedric"].cid, p.cid);
 });
+
+test("v0.3.31 ออกจากโหมดลองชุด: ใส่ชุดเดิมคืน และเอาชิ้นที่ลองออกจากกระเป๋า", async () => {
+  const { m } = loadServer();
+  const { p, inv, worn } = gearPlayer("luna", "female");
+  m._online().add(p);
+  inv.set("Outfit_001_Basic", 1); worn.Outfit = { itemId: "Outfit_001_Basic" };
+  const snap = m._trySnapOf(p);
+  if (await m._wear(p, "Outfit_001_Gryf")) snap.gave.add("Outfit_001_Gryf");
+  if (await m._wear(p, "Back_002_Gryf")) snap.gave.add("Back_002_Gryf");
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Gryf");
+  m._tryRestore(p);
+  await flush(); await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Basic");
+  assert.equal(worn.Back, undefined);
+  assert.equal(inv.get("Outfit_001_Gryf"), 0);
+  assert.equal(inv.get("Back_002_Gryf"), 0);
+  assert.equal(inv.get("Outfit_001_Basic"), 1);
+});
+
+test("v0.3.31 ล้างผล: ถอดชุดนักเรียนที่มีอยู่ก่อนแล้วด้วย (ไม่ใช่แค่ชิ้นที่ให้ไป)", async () => {
+  const { m } = loadServer();
+  m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  const { p, inv, worn } = gearPlayer("ron");
+  m._online().add(p);
+  inv.set("Outfit_001_Gryf", 1); inv.set("Back_002_Gryf", 1);   // มีอยู่แล้ว (เช่น ได้มาตอนลองชุด)
+  m._records()["acc-ron"] = { name: "ron", house: "Gryffindor", at: 1 };
+  m.outfitOnSorted(p, "Gryffindor");
+  await flush(); await flush();
+  assert.equal(m._records()["acc-ron"].gave.length, 0);
+  m.resetRecord("acc-ron");
+  await flush(); await flush(); await flush();
+  assert.equal(worn.Outfit, undefined);
+  assert.equal(worn.Back, undefined);
+});
