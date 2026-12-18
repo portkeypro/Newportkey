@@ -1,0 +1,161 @@
+// เทสจำลองฝั่งผู้เล่นสำหรับ sixski-hud/client/main.js
+// รัน: node sixski-hud/test/client.test.js
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
+
+function makeClient(opts = {}) {
+  const on = {}, webOn = {}, toServer = [], toView = [], errors = [], keys = {}, intervals = [], timeouts = [];
+  const hud = { groups: opts.groups || ["HealthBar", "Minimap", "TimeOfDay", "Compass"], hidden: new Set() };
+  const spells = { blocked: false, calls: [] };
+  let focus = null;
+  const ctx = {
+    JSON, Math, Number, String, Object, Array, Date,
+    console: { log: () => {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
+    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
+    setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
+    Events: { on: (n, fn) => { (on[n] = on[n] || []).push(fn); }, emitServer: (n, d) => toServer.push([n, JSON.parse(d)]) },
+    Web: {
+      getScreenSize: () => ({ width: 1920, height: 1080 }),
+      createView: () => (opts.viewFails ? -1 : 7),
+      focusView: (id, f) => { focus = f; },
+      on: (id, n, fn) => { webOn[n] = fn; },
+      emit: (id, n, d) => toView.push([n, JSON.parse(JSON.stringify(d))]),
+      destroyView: () => {},
+    },
+    Spells: {
+      blockCasts: (list, o) => { spells.blocked = true; spells.calls.push(["block", list, o]); },
+      unblockCasts: () => { spells.blocked = false; spells.calls.push(["unblock"]); return true; },
+    },
+    Hud: { groups: () => hud.groups, hideGroup: (g) => hud.hidden.add(g), showGroup: (g) => hud.hidden.delete(g) },
+    Key: { bind: (k, ev, fn) => { keys[k] = fn; } },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx, { filename: "client/main.js" });
+  return {
+    ctx, toServer, toView, errors, keys, hud, spells, webOn,
+    get focus() { return focus; },
+    fire: (n, ...a) => (on[n] || []).forEach((fn) => fn(...a)),
+    server: (n, d) => (on[n] || []).forEach((fn) => fn(JSON.stringify(d))),
+    ready: () => webOn["v:ready"](),
+    tick: () => intervals.forEach((f) => f()),
+    lastView: (n) => { for (let i = toView.length - 1; i >= 0; i--) if (toView[i][0] === n) return toView[i][1]; return undefined; },
+  };
+}
+const conf = (hud) => ({ version: "2.0.0", hud: { pos: "bc", scale: 100, showId: true, hideAllNative: true, hideNativeHealth: true, ...hud } });
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test("says hello on start", () => {
+  const c = makeClient();
+  assert.deepStrictEqual(c.toServer[0], ["sxhud:hello", {}]);
+});
+
+test("opens view on conf and forwards data after ready", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf());
+  c.server("sxhud:state", { name: "Harry", hp: { cur: 1, max: 2 } });
+  assert.strictEqual(c.toView.length, 0, "nothing before ready");
+  c.ready();
+  assert.ok(c.lastView("v:conf")); assert.strictEqual(c.lastView("v:state").name, "Harry");
+  assert.deepStrictEqual(c.lastView("v:edit"), { on: false });
+});
+
+test("spell cast goes to server, not while another UI is open", () => {
+  const c = makeClient();
+  c.fire("localSpellCast", "/Game/Spell_Stupefy");
+  assert.deepStrictEqual(c.toServer.at(-1), ["sxhud:cast", { spell: "/Game/Spell_Stupefy" }]);
+  c.fire("portkey:uiOpen", true);
+  const n = c.toServer.length;
+  c.fire("localSpellCast", "/Game/Spell_Stupefy");
+  assert.strictEqual(c.toServer.length, n);
+});
+
+test("blocked state blocks casts with fizzle, then unblocks once", () => {
+  const c = makeClient();
+  c.server("sxhud:state", { blocked: true });
+  assert.strictEqual(c.spells.blocked, true);
+  assert.strictEqual(JSON.stringify(c.spells.calls[0][2]), JSON.stringify({ fizzle: true }));
+  c.server("sxhud:state", { blocked: true });
+  assert.strictEqual(c.spells.calls.length, 1, "no repeat block");
+  c.server("sxhud:state", { blocked: false });
+  assert.strictEqual(c.spells.blocked, false);
+});
+
+test("hide all native keeps time; health-only mode", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf());
+  assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"]);
+  c.server("sxhud:conf", conf({ hideAllNative: false, hideNativeHealth: true }));
+  assert.deepStrictEqual([...c.hud.hidden], ["HealthBar"]);
+  c.server("sxhud:conf", conf({ hideAllNative: false, hideNativeHealth: false }));
+  assert.strictEqual(c.hud.hidden.size, 0);
+});
+
+test("re-hides groups the game brings back", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf({ hideAllNative: false }));
+  c.hud.hidden.clear();
+  c.tick();
+  assert.ok(c.hud.hidden.has("HealthBar"));
+});
+
+test("edit mode focuses view; done unfocuses; layout goes to server", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf()); c.ready();
+  c.server("sxhud:edit", { on: true });
+  assert.strictEqual(c.focus, true);
+  assert.deepStrictEqual(c.lastView("v:edit"), { on: true });
+  c.webOn["v:layout"](JSON.stringify({ layout: { scale: 30 } }));
+  assert.deepStrictEqual(c.toServer.at(-1), ["sxhud:layout", { layout: { scale: 30 } }]);
+  c.webOn["v:editDone"]();
+  assert.strictEqual(c.focus, false);
+  assert.deepStrictEqual(c.lastView("v:edit"), { on: false });
+});
+
+test("H toggles hidden and tells server", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf()); c.ready();
+  c.server("sxhud:state", { hidden: false });
+  c.keys.h();
+  assert.deepStrictEqual(c.toServer.at(-1), ["sxhud:hidden", { hidden: true }]);
+  assert.strictEqual(c.lastView("v:state").hidden, true);
+});
+
+test("diag answers in English", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf()); c.ready();
+  c.fire("sxhud:diag");
+  const d = c.toServer.at(-1);
+  assert.strictEqual(d[0], "sxhud:diag");
+  assert.ok(d[1].lines[0].includes("HUD page: OK"));
+  assert.ok(!/[\u0E00-\u0E7F]/.test(d[1].lines.join("")));
+});
+
+test("view that cannot open is logged and retried", () => {
+  const c = makeClient({ viewFails: true });
+  c.server("sxhud:conf", conf());
+  c.fire("sxhud:diag");
+  assert.ok(c.toServer.at(-1)[1].lines[0].includes("FAIL"));
+});
+
+test("resource stop restores game HUD and unblocks", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf());
+  c.server("sxhud:state", { blocked: true });
+  c.fire("resourceStop", "sixski-hud");
+  assert.strictEqual(c.hud.hidden.size, 0);
+  assert.strictEqual(c.spells.blocked, false);
+});
+
+let fail = 0;
+for (const [name, fn] of tests) {
+  try { fn(); console.log(`ok   - ${name}`); }
+  catch (e) { fail++; console.log(`FAIL - ${name}\n       ${e.message}`); }
+}
+console.log(`\n${tests.length - fail}/${tests.length} passed`);
+process.exit(fail ? 1 : 0);

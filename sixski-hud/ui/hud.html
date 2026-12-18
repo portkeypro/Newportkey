@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>sixski-hud</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Georgia,serif;user-select:none}
+#root{position:fixed;inset:0;pointer-events:none}
+#root.hide{display:none}
+.el{position:absolute;touch-action:none}
+.el img{display:block;pointer-events:none;-webkit-user-drag:none}
+.art{position:absolute;inset:0}
+.edit .el{pointer-events:auto;outline:2px dashed rgba(255,215,120,.85);outline-offset:2px;cursor:move}
+.edit .el.sel{outline:3px solid #ffd166}
+.num{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;color:#fff;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #000;pointer-events:none}
+#idtag{position:absolute;transform:translateX(-50%);padding:2px 10px;border-radius:10px;background:rgba(10,8,6,.7);border:1px solid rgba(201,162,74,.6);color:#f3e3b5;font:600 12px system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+#panel{position:fixed;right:16px;top:16px;width:260px;box-sizing:border-box;padding:14px;border-radius:12px;background:rgba(18,14,9,.92);border:1px solid #6b5a33;color:#f3e3b5;font:13px system-ui,sans-serif;display:none;flex-direction:column;gap:10px;pointer-events:auto}
+.edit #panel{display:flex}
+#panel b{color:#e9c46a;font-size:15px}
+#panel button{font:600 13px system-ui,sans-serif;border-radius:8px;border:1px solid #6b5a33;background:#1c1710;color:#f3e3b5;padding:8px 10px;cursor:pointer}
+#panel button.on{background:#e9c46a;color:#1c1710;border-color:#e9c46a}
+#panel input[type=range]{width:100%;accent-color:#e9c46a}
+#panel label{display:flex;flex-direction:column;gap:4px}
+#panel .row{display:flex;justify-content:space-between}
+#selbox{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid #e9c46a;background:rgba(233,196,106,.08)}
+#hint{font-size:12px;line-height:1.5;color:#cbb98a}
+</style>
+</head>
+<body>
+<div id="root" class="hide">
+  <div id="idtag" style="display:none"></div>
+  <div id="panel">
+    <b>จัดวาง HUD</b>
+    <label><span class="row"><span>ขนาดทั้งหมด</span><span id="scaleShow"></span></span><input id="scale" type="range" min="10" max="100"></label>
+    <div id="selbox">
+      <b id="selName" style="font-size:13px"></b>
+      <label><span class="row"><span>ย่อ / ขยาย</span><span id="szShow"></span></span><input id="sz" type="range" min="20" max="300"></label>
+      <button id="flip">↔ กลับฝั่ง (ซ้าย/ขวา)</button>
+    </div>
+    <div style="display:flex;gap:6px"><button id="done" class="on" style="flex:1">เสร็จ (บันทึก)</button><button id="reset">คืนค่าเดิม</button></div>
+    <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาดหรือกลับฝั่งได้ในกล่องด้านบน</div>
+  </div>
+</div>
+<script>
+// sixski-hud v2.0.0: HUD HOGWHAT (โลโก้ตามบ้าน + หลอด HP MP FOOD WATER + EXP หลอดยาว) · จัดวางได้ (/hudedit)
+(() => {
+  const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[sixski-hud] callEvent", n, e); } };
+  const report = (msg) => { console.error("[sixski-hud]", msg); send("v:error", { msg: String(msg) }); };
+  window.addEventListener("error", (e) => report(e.message || "page error"));
+  const seen = new WeakSet();
+  const on = (n, fn) => {
+    const h = (e) => { if (seen.has(e)) return; seen.add(e); let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } try { fn(d); } catch (err) { report(`${n}: ${err.message}`); } };
+    window.addEventListener(n, h); document.addEventListener(n, h);
+  };
+  const $ = (id) => document.getElementById(id);
+
+  // ขนาดออกแบบ 1600x900: ตำแหน่งเก็บเป็นสัดส่วนของจอ (0-1)
+  const BW = 1600, BH = 900;
+  const BARS = [
+    { id: "hp", label: "HP", src: "img/hp.png", W: 649, H: 179, t: [172, 82, 388, 38], lab: [186, 34, 66, 34] },
+    { id: "mp", label: "MP", src: "img/mp.png", W: 608, H: 183, t: [195, 91, 330, 40], lab: [218, 42, 70, 36] },
+    { id: "food", label: "FOOD", src: "img/food.png", W: 667, H: 190, t: [190, 79, 390, 40], lab: [198, 32, 104, 38] },
+    { id: "water", label: "WATER", src: "img/water.png", W: 629, H: 173, t: [205, 72, 338, 36], lab: [215, 22, 104, 36] },
+    { id: "exp", label: "EXP", src: "img/exp.png", W: 598, H: 145, t: [175, 75, 340, 28] },
+  ];
+  const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
+  const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP" };
+  const DEF_PX = { logo: { x: 669, y: 753 }, hp: { x: 479, y: 800 }, mp: { x: 844, y: 794 }, food: { x: 546, y: 837 }, water: { x: 801, y: 837 }, exp: { x: 597, y: 883 } };
+  const DEF_SZ = { logo: 104, hp: 130, mp: 111, food: 100, water: 104, exp: 103 };
+  const DEF_FLIP = { hp: true, food: true };
+  const DEF_SCALE = 24;
+  const CLUSTER = { x0: 479, x1: 1006, y0: 753, y1: 897 }; // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)
+
+  let conf = { hud: { pos: "bc", x: 50, y: 100, scale: 100, showId: true } };
+  let st = null, lay = null, edit = false, sel = null, drag = null;
+
+  // ---------- สร้างชิ้น ----------
+  const root = $("root");
+  const mk = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; parent.appendChild(e); return e; };
+  const els = {};
+  const logo = mk("div", "el", root); const logoImg = mk("img", "", logo); logo.style.zIndex = 2; els.logo = { box: logo };
+  for (const b of BARS) {
+    const box = mk("div", "el", root);
+    const art = mk("div", "art", box);
+    const frame = mk("img", "", art); frame.src = b.src; frame.alt = b.label;
+    const cover = mk("div", "", art);
+    const empty = mk("div", "", art);
+    const fill = mk("div", "", art); const fillImg = mk("img", "", fill); fillImg.src = b.src;
+    const lab = mk("div", "", box); const labImg = mk("img", "", lab); labImg.src = b.src;
+    const num = mk("div", "num", box);
+    els[b.id] = { b, box, art, frame, cover, empty, fill, fillImg, lab, labImg, num };
+  }
+  for (const id of Object.keys(els)) els[id].box.addEventListener("pointerdown", (e) => startDrag(id, e));
+
+  // ---------- ค่าจัดวาง ----------
+  const sw = () => window.innerWidth || BW, sh = () => window.innerHeight || BH;
+  function clusterShift() {
+    const h = conf.hud || {}, cw = (CLUSTER.x1 - CLUSTER.x0) / BW, ch = (CLUSTER.y1 - CLUSTER.y0) / BH;
+    const cx0 = CLUSTER.x0 / BW, cy0 = CLUSTER.y0 / BH, m = 0.01;
+    let tx = cx0, ty = cy0;
+    if (h.pos === "bl") { tx = m; ty = 1 - ch - m; }
+    else if (h.pos === "br") { tx = 1 - cw - m; ty = 1 - ch - m; }
+    else if (h.pos === "tl") { tx = m; ty = m; }
+    else if (h.pos === "custom") { tx = (Number(h.x) || 0) / 100 - cw / 2; ty = (Number(h.y) || 0) / 100 - ch; }
+    return { dx: tx - cx0, dy: ty - cy0 };
+  }
+  function posOf(id) {
+    const p = lay && lay.pos && lay.pos[id];
+    if (p) return p;
+    const s = clusterShift();
+    return { x: DEF_PX[id].x / BW + s.dx, y: DEF_PX[id].y / BH + s.dy };
+  }
+  const szOf = (id) => (lay && lay.sz && lay.sz[id] != null ? lay.sz[id] : DEF_SZ[id] || 100);
+  const flipOf = (id) => (lay && lay.flip ? !!lay.flip[id] : !!DEF_FLIP[id]);
+  const scaleOf = () => (lay && lay.scale != null ? lay.scale : DEF_SCALE);
+  function curLayout() {
+    const out = { pos: {}, sz: {}, flip: {}, scale: scaleOf() };
+    for (const id of Object.keys(els)) { out.pos[id] = posOf(id); out.sz[id] = szOf(id); if (flipOf(id)) out.flip[id] = true; }
+    return out;
+  }
+  function saveLayout() { lay = curLayout(); send("v:layout", { layout: lay }); }
+
+  // ---------- วาด ----------
+  const pctOf = (v) => (v && v.max > 0 ? Math.max(0, Math.min(1, v.cur / v.max)) : 0);
+  function valOf(id) {
+    if (!st) return null;
+    if (id === "hp") return st.hp;
+    if (id === "mp") return st.mp;
+    if (id === "food") return st.needs ? { cur: st.needs.food, max: 100 } : null;
+    if (id === "water") return st.needs ? { cur: st.needs.water, max: 100 } : null;
+    if (id === "exp") return st.exp;
+    return null;
+  }
+  function render() {
+    root.classList.toggle("hide", !st || (!!st.hidden && !edit));
+    root.classList.toggle("edit", edit);
+    const W = sw(), H = sh(), u = W / BW, s = (scaleOf() / 100) * ((Number(conf.hud && conf.hud.scale) || 100) / 100) * u;
+    // โลโก้
+    const lp = posOf("logo"), lw = 700 * s * szOf("logo") / 100;
+    const src = LOGOS[st && LOGOS[st.house] ? st.house : ""];
+    if (logoImg.getAttribute("src") !== src) logoImg.src = src;
+    const lh = lw * 503 / 700; // ทุกโลโก้สูงเท่าโลโก้รวม (รูปบ้านสัดส่วนไม่เท่ากัน)
+    Object.assign(logo.style, { left: `${lp.x * W}px`, top: `${lp.y * H}px`, width: `${lw}px`, height: `${lh}px` });
+    logoImg.style.cssText = "height:100%;width:auto;max-width:none;margin:0 auto";
+    logo.classList.toggle("sel", edit && sel === "logo");
+    // ป้าย ID
+    const tag = $("idtag");
+    if (st && conf.hud && conf.hud.showId !== false) {
+      tag.style.display = ""; tag.textContent = `${st.id != null ? `ID ${st.id} · ` : ""}${st.name || ""}`;
+      tag.style.left = `${lp.x * W + lw / 2}px`; tag.style.top = `${Math.max(0, lp.y * H - 22)}px`;
+    } else tag.style.display = "none";
+    // หลอด
+    for (const b of BARS) {
+      const e = els[b.id], p = posOf(b.id), k = s * szOf(b.id) / 100, fl = flipOf(b.id), v = valOf(b.id), pct = pctOf(v);
+      e.box.classList.toggle("sel", edit && sel === b.id);
+      e.box.style.display = v || edit ? "" : "none";
+      e.num.textContent = v ? `${b.id === "exp" ? `Lv ${v.lv || 1} · ` : ""}${Math.round(v.cur)} / ${Math.round(v.max)}` : "-";
+      if (b.id === "exp") {
+        const L = 1300 * k, h = Math.max(8, 30 * k), zx = L / 60, zy = h / b.t[3];
+        Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${L}px`, height: `${h}px` });
+        e.frame.style.display = "none"; e.cover.style.display = "none"; e.lab.style.display = "none"; e.art.style.transform = "none";
+        e.empty.style.cssText = `position:absolute;inset:0;border-radius:${h / 2}px;background:linear-gradient(#07060a,#1d1a22);box-shadow:inset 0 1px 3px rgba(0,0,0,.9),0 0 0 1px rgba(201,162,74,.75),0 0 6px rgba(140,70,220,.5)`;
+        e.fill.style.cssText = `position:absolute;left:0;top:0;width:${L * pct}px;height:${h}px;overflow:hidden;border-radius:${h / 2}px;transition:width .25s`;
+        e.fillImg.style.cssText = `position:absolute;left:${-(b.t[0] + 20) * zx}px;top:${-b.t[1] * zy}px;width:${b.W * zx}px;height:${b.H * zy}px;max-width:none`;
+        e.num.style.cssText = `left:0;top:0;width:${L}px;height:${h}px;font-size:${Math.max(9, h * 0.75)}px`;
+        continue;
+      }
+      const [tx, ty, tw, th] = b.t.map((n) => n * k), Wd = b.W * k, Hd = b.H * k;
+      Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${Wd}px`, height: `${Hd}px` });
+      e.art.style.transform = fl ? "scaleX(-1)" : "none";
+      e.frame.style.cssText = "width:100%;height:100%";
+      e.cover.style.cssText = `position:absolute;left:${tx + tw * 0.25}px;top:${ty + th * 0.5}px;width:${tw * 0.5}px;height:${th * 0.85}px;border-radius:${th * 0.4}px;background:#0a090c`;
+      e.empty.style.cssText = `position:absolute;left:${tx}px;top:${ty}px;width:${tw}px;height:${th}px;border-radius:${th / 2}px;background:linear-gradient(#07060a,#1d1a22);box-shadow:inset 0 2px 4px rgba(0,0,0,.8)`;
+      e.fill.style.cssText = `position:absolute;left:${tx}px;top:${ty}px;width:${tw * pct}px;height:${th}px;overflow:hidden;border-radius:${th / 2}px;transition:width .25s`;
+      const sx = (b.t[0] + 20) * k, z = tw / (60 * k);
+      e.fillImg.style.cssText = `position:absolute;left:${-sx * z}px;top:${-ty}px;width:${Wd * z}px;height:${Hd}px;max-width:none`;
+      // กลับฝั่ง: วางป้ายชื่อเดิม (ไม่กลับด้าน) ทับป้ายที่ถูกพลิก
+      if (fl) {
+        e.lab.style.cssText = `position:absolute;left:${Wd - (b.lab[0] + b.lab[2]) * k}px;top:${b.lab[1] * k}px;width:${b.lab[2] * k}px;height:${b.lab[3] * k}px;overflow:hidden`;
+        e.labImg.style.cssText = `position:absolute;left:${-b.lab[0] * k}px;top:${-b.lab[1] * k}px;width:${Wd}px;height:${Hd}px;max-width:none`;
+      } else e.lab.style.display = "none";
+      e.num.style.cssText = `left:${fl ? Wd - tx - tw : tx}px;top:${ty}px;width:${tw}px;height:${th}px;font-size:${Math.max(9, th * 0.62)}px`;
+    }
+    // แผงจัดวาง
+    if (edit) {
+      $("scale").value = scaleOf(); $("scaleShow").textContent = `${scaleOf()}%`;
+      $("selbox").style.display = sel ? "flex" : "none";
+      if (sel) {
+        $("selName").textContent = `ชิ้นที่เลือก: ${NAMES[sel]}`;
+        $("sz").value = szOf(sel); $("szShow").textContent = `${szOf(sel)}%`;
+        $("flip").style.display = sel === "logo" || sel === "exp" ? "none" : "";
+        $("flip").classList.toggle("on", flipOf(sel));
+      }
+    }
+  }
+
+  // ---------- ลาก ----------
+  function startDrag(id, e) {
+    if (!edit) return;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
+    lay = curLayout();
+    const p = posOf(id);
+    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
+    render();
+  }
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    lay.pos[drag.id] = { x: drag.ox + (e.clientX - drag.sx) / sw(), y: drag.oy + (e.clientY - drag.sy) / sh() };
+    render();
+  });
+  window.addEventListener("pointerup", () => { if (!drag) return; drag = null; saveLayout(); });
+  $("scale").addEventListener("input", (e) => { lay = curLayout(); lay.scale = Number(e.target.value); render(); });
+  $("scale").addEventListener("change", saveLayout);
+  $("sz").addEventListener("input", (e) => { if (!sel) return; lay = curLayout(); lay.sz[sel] = Number(e.target.value); render(); });
+  $("sz").addEventListener("change", saveLayout);
+  $("flip").addEventListener("click", () => { if (!sel || sel === "logo" || sel === "exp") return; lay = curLayout(); if (lay.flip[sel]) delete lay.flip[sel]; else lay.flip[sel] = true; render(); saveLayout(); });
+  $("reset").addEventListener("click", () => { lay = null; sel = null; render(); send("v:layout", { reset: true }); });
+  $("done").addEventListener("click", () => { sel = null; drag = null; send("v:editDone", null); });
+
+  on("v:conf", (d) => { if (d) conf = d; render(); });
+  on("v:state", (d) => { if (d) st = d; render(); });
+  on("v:layout", (d) => { if (!drag) { lay = d && typeof d === "object" ? d : null; render(); } });
+  on("v:edit", (d) => { edit = !!(d && d.on); if (!edit) { sel = null; drag = null; } render(); });
+  window.addEventListener("resize", render);
+  render();
+  send("v:ready", null);
+})();
+</script>
+</body>
+</html>
