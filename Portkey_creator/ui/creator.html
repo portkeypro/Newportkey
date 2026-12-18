@@ -94,7 +94,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   <input id="hour" type="range" min="0" max="23" step="1" value="12">
   <div class="hint">เปลี่ยนแค่บนจอเรา · ตอนนี้อยู่มิติของตัวเอง ไม่เห็นคนอื่น</div>
 </div>
-<div id="help">A D = หมุนตัว · E Q = กล้องขึ้นลง · ลูกกลิ้ง = ซูม</div>
+<div id="help">A D = หมุนตัว · Space / Ctrl = กล้องขึ้นลง · ลูกกลิ้ง = ซูม</div>
 <div id="saving">กำลังบันทึก…</div>
 <script>
 "use strict";
@@ -198,9 +198,20 @@ let typingOn = false;
 function syncTyping() {
   const a = document.activeElement;
   const on = !!(a && a.tagName === "INPUT" && a.type !== "range");
-  if (on !== typingOn) { typingOn = on; send("ck:typing", { on }); }
+  if (on !== typingOn) { typingOn = on; send("ck:typing", { on }); if (on) for (const k of Object.keys(held)) held[k] = false; }
 }
 document.addEventListener("focusin", syncTyping);
+// ปุ่มกล้อง: A D หมุนตัว · Space ขึ้น · Ctrl ลง (ไม่ทำงานตอนพิมพ์)
+const KEYMAP = { KeyA: "l", KeyD: "r", Space: "up", ControlLeft: "down", ControlRight: "down" };
+const held = { l: false, r: false, up: false, down: false };
+function setHeld(k, on) { if (held[k] === on) return; held[k] = on; send("ck:keys", held); }
+document.addEventListener("keydown", (e) => {
+  const k = KEYMAP[e.code]; if (!k || typingOn) return;
+  if (e.code === "Space") e.preventDefault();   // ไม่ให้ Space กดปุ่มที่โฟกัสอยู่ / เลื่อนหน้า
+  setHeld(k, true);
+});
+document.addEventListener("keyup", (e) => { const k = KEYMAP[e.code]; if (k) { if (e.code === "Space" && !typingOn) e.preventDefault(); setHeld(k, false); } });
+window.addEventListener("blur", () => { for (const k of Object.keys(held)) setHeld(k, false); });
 document.addEventListener("focusout", () => setTimeout(syncTyping, 0));
 document.addEventListener("change", (e) => { if (e.target.id === "pitch") send("ck:voice", voice); });
 document.addEventListener("input", (e) => {

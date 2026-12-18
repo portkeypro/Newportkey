@@ -116,21 +116,26 @@ test("ตัวละครเดิม: หน้า VI มีเพศ (ดึ
   assert.ok(!views.size || !toView.some((x) => x[1] === "ck:thumb"));
 });
 
-test("E / Q ยกกล้องขึ้นลง (มีขอบ) · พิมพ์ชื่ออยู่ = ปุ่มไม่ทำงาน", async () => {
+test("Space / Ctrl (จากหน้าต่าง) ยกกล้องขึ้นลง มีขอบ · A D จากหน้าต่างหมุนตัว · พิมพ์อยู่ = ไม่ทำงาน", async () => {
   const h0 = CreatorPreview.cam.height;
-  keys.add("e"); await wait(100); keys.delete("e");
+  ui("ck:keys", { up: true }); await wait(100); ui("ck:keys", {});
   const h1 = CreatorPreview.cam.height;
   assert.ok(h1 > h0, `up ${h0} -> ${h1}`);
-  keys.add("q"); await wait(100); keys.delete("q");
+  ui("ck:keys", { down: true }); await wait(100); ui("ck:keys", {});
   assert.ok(CreatorPreview.cam.height < h1, "down");
-  keys.add("q"); await wait(2500); keys.delete("q");
-  assert.strictEqual(CreatorPreview.cam.height, -90, "low limit");
+  ui("ck:keys", { down: true }); await wait(2500); ui("ck:keys", {});
+  assert.strictEqual(CreatorPreview.cam.height, 5, "low limit (waist)");
+  anchors.length = 0;
+  ui("ck:keys", { r: true }); await wait(100); ui("ck:keys", {});
+  assert.ok(anchors.length > 0, "D turns");
   ui("ck:typing", { on: true });
-  keys.add("e"); keys.add("d"); await wait(100); keys.delete("e"); keys.delete("d");
-  assert.strictEqual(CreatorPreview.cam.height, -90, "typing blocks keys");
+  anchors.length = 0;
+  ui("ck:keys", { up: true, r: true }); await wait(100);
+  assert.strictEqual(CreatorPreview.cam.height, 5, "typing blocks keys");
+  assert.strictEqual(anchors.length, 0);
   ui("ck:typing", { on: false });
-  keys.add("e"); await wait(60); keys.delete("e");
-  assert.ok(CreatorPreview.cam.height > -90);
+  ui("ck:keys", { up: true }); await wait(60); ui("ck:keys", {});
+  assert.ok(CreatorPreview.cam.height > 5);
 });
 
 test("บันทึก: ส่งคำอ่านไทยไปเซิร์ฟ · เซิร์ฟสั่ง commit · ปิดแล้วคืนทุกอย่าง", () => {
