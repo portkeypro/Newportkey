@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.22";
+const VERSION = "0.3.23";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -618,6 +618,21 @@ const gearLists = new Map();   // accKey ของแอดมิน -> { slot: 
 const genderOf = (p) => { try { return String(p.gender || "") === "female" ? "F" : "M"; } catch { return "M"; } };
 const setIds = (set, g) => OUTFIT_SLOT_IDS.map((s) => ((outfits[set] || {})[g] || {})[s]).filter(isGear);
 const errText = (e) => (e && (e.code || e.message)) || String(e || "");
+// v0.3.23 รายชื่อชุดทั้งหมดของเกม (แบบเดียวกับ Portkey_character: InventoryCatalog)
+let gearCatalog = null;
+function gameGear() {
+  if (gearCatalog) return gearCatalog;
+  let list = [];
+  try { list = InventoryCatalog.list({ kind: "gear" }).map((d) => String((d && d.itemId) || "")); } catch { list = []; }
+  list = [...new Set(list.filter(isGear))].sort();
+  if (!list.length) return null;
+  const by = {};
+  for (const slot of OUTFIT_SLOT_IDS) by[slot] = [];
+  for (const id of list) by[slotOf(id)].push(id);
+  gearCatalog = by;
+  console.log(`[${RES}] อ่านรายชื่อชุดของเกมได้ ${list.length} ชิ้น`);
+  return gearCatalog;
+}
 function nativeOf(p, slot) { try { return p.gear.available(slot) || []; } catch { return []; } }
 function equippedMap(p) { try { return p.gear.equipped() || {}; } catch { return {}; } }
 function wornId(p, slot) { const m = equippedMap(p); const k = Object.keys(m).find((x) => x.toLowerCase() === slot.toLowerCase()); const g = k ? m[k] : null; return g && g.itemId ? String(g.itemId) : ""; }
@@ -730,7 +745,8 @@ function pageState(p) {
     out.outfits = outfits;
     out.outfitSlots = OUTFIT_SLOTS;
     out.outfitSets = OUTFIT_SETS.map((k) => [k, k === NO_HOUSE ? "ไม่มีบ้าน" : HOUSE_TH[k]]);
-    out.gearList = gearLists.get(accKey(p)) || null;
+    out.gearList = gameGear() || gearLists.get(accKey(p)) || null;
+    out.gearAll = !!gameGear();
   }
   return out;
 }
@@ -810,6 +826,14 @@ const ADMIN = {
     for (const slot of OUTFIT_SLOT_IDS) { lists[slot] = [...new Set(nativeOf(a, slot).map((x) => String((x && x.itemId) || "")).filter(isGear))].sort().slice(0, 300); n += lists[slot].length; }
     gearLists.set(accKey(a), lists);
     return n ? `ดึงรายการชุดที่คุณมีแล้ว ${n} ชิ้น เลือกได้จากช่องด้านล่าง` : err("ไม่พบชุดในตัวคุณ ใส่รหัสเองได้");
+  },
+  outfitWear(a, d) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const id = String(d.id || "").trim();
+    if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
+    if (!gearReady(a)) return err("เซิร์ฟใส่ชุดให้คุณไม่ได้ในตอนนี้");
+    queued(a, async () => { try { await wear(a, id); } catch (e) { say(a, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } });
+    return null;
   },
   outfitTry(a, d) {
     if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
@@ -1049,5 +1073,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }

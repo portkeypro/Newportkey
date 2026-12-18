@@ -26,6 +26,7 @@ function loadServer() {
     Events: { on: (n, fn) => { (handlers.on[n] ||= []).push(fn); }, onClient: (n, fn) => { handlers.onClient[n] = fn; } },
     Exports: { get: () => null, register() {} },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => [] }, Fx: undefined,
+    InventoryCatalog: { list: () => [{ itemId: "Outfit_001_Gryf" }, { itemId: "Back_002_Gryf" }, { itemId: "Outfit_001_Basic" }, { itemId: "Wand_Oak" }, { itemId: "Jacket1_Common" }] },
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
@@ -103,4 +104,12 @@ test("ไม่ได้ตั้งชุดของบ้าน: ไม่แ
   m.outfitOnSorted(p, "Hufflepuff");
   await flush();
   assert.deepEqual(worn, {});
+});
+
+test("v0.3.23 รายชื่อชุดทั้งหมดของเกม แยกตามช่อง", () => {
+  const { m } = loadServer();
+  const g = m._gameGear();
+  assert.deepEqual([...g.Outfit], ["Jacket1_Common", "Outfit_001_Basic", "Outfit_001_Gryf"]);
+  assert.deepEqual([...g.Back], ["Back_002_Gryf"]);
+  assert.equal(g.Head.length, 0);
 });
