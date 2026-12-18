@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.6";
+const VERSION = "1.6.7";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1185,6 +1185,7 @@ function hatOff(player, rite, seatId) {
   setTimeout(() => { try { obj.position = vec(h.x, h.y, h.z + 170); } catch { /* ไม่เป็นไร */ } }, 60);
   setTimeout(() => dropObject(key), 650);
 }
+const riteHooks = new Map();   // v1.6.7 player.id -> onEnd(why) ให้ Portkey_Dormitory รู้ตอนพิธีจบ
 function riteEnd(player, why) {
   const v = riting.get(player.id); if (!v) return;
   riting.delete(player.id);
@@ -1195,6 +1196,8 @@ function riteEnd(player, why) {
   if (v.phase === "sit" || v.hat) hatOff(player, riteById(v.riteId), v.seatId);
   if (why === "fail") send(player, "pkprops:riteend", {});
   schedulePushRites();
+  const hk = riteHooks.get(player.id); riteHooks.delete(player.id);
+  if (hk) { try { hk(why === "stand" ? "stand" : "fail"); } catch (e) { console.warn(`[${RES}] onEnd: ${e.message}`); } }
 }
 // ---------------- เดิน → นั่ง ----------------
 function frontOf(s) {
@@ -1281,7 +1284,7 @@ Events.onClient("pkprops:rite", (player, d) => {
   if (e) send(player, "pkprops:sitno", { msg: e });
 });
 Events.onClient("pkprops:ritesHello", (player) => { const d = ritesClientData(); send(player, "pkprops:rites", d); applyHouse(player); rdbg("hello", pname(player), "rites sent:", d.list.length, "of", ritesData.list.length, d.list.length < ritesData.list.length ? "(บางจุดยังไม่ได้เลือกเก้าอี้)" : ""); });
-Events.on("playerDisconnect", (player) => { const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } if (typeof sortingOff === "function") sortingOff(player, true); });
+Events.on("playerDisconnect", (player) => { const hk0 = riteHooks.get(player.id); if (hk0) { riteHooks.delete(player.id); try { hk0("fail"); } catch { /* ไม่เป็นไร */ } } const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } if (typeof sortingOff === "function") sortingOff(player, true); });
 // ---------------- หน้าแอดมิน 🎩 จุดพิธี ----------------
 function ritesState(player) {
   const at = posOf(player);
@@ -1497,6 +1500,18 @@ const api = {
   setHouse(player, house) { return setHouse(player, house, "api"); },
   /** v1.6.4 ระยะมองเห็นป้าย (ม.): { rite, say, npc (null = ค่าของระบบนั้นเอง), pet, shop, fade (%) } */
   labelRanges() { return labelLook(); },
+  /** v1.6.7 เก้าอี้หมวกคัดสรรตัวแรกที่ตั้งไว้ (Portkey_Dormitory ใช้) · คืน { id, name } หรือ null */
+  hatRite() { const r = ritesData.list.find((x) => x.hat && x.hat.kind === "sorting" && seatById(x.seatId)); return r ? { id: r.id, name: r.name } : null; },
+  /** v1.6.7 พาผู้เล่นไปพิธี (เดินไปนั่ง นั่ง ใส่หมวก) · opts: { riteId?, house, onEnd(why) }
+   *  why = "stand" เมื่อนั่งครบเวลา, "fail" เมื่อไปไม่ถึง/ออกเกม · คืน null = เริ่มแล้ว หรือข้อความผิดพลาด */
+  startRite(player, opts = {}) {
+    const rite = opts.riteId ? riteById(String(opts.riteId)) : ritesData.list.find((x) => x.hat && x.hat.kind === "sorting" && seatById(x.seatId));
+    if (!rite) return "ยังไม่ได้ตั้งจุดหมวกคัดสรร";
+    if (typeof opts.onEnd === "function") riteHooks.set(player.id, opts.onEnd);
+    const e = riteStart(player, rite, { far: true, house: String(opts.house || "") });
+    if (e) { riteHooks.delete(player.id); return e; }
+    return null;
+  },
 };
 Exports.register("api", api);
 
