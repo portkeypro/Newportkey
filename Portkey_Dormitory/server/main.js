@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.12";
+const VERSION = "0.3.14";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -368,8 +368,12 @@ function pump() {
   const pr = propsHat();
   if (pr) {
     ceremony = { player: p, stage: "turn", timer: null, walk: false, props: true, until: Date.now() + (sec + 120) * 1000 };
-    const dec = decideHouse(s.result.scores, activeCounts());
-    const err = pr.startRite(p, { house: dec.house, onEnd: (why) => propsEnded(p, why) });
+    // v0.3.14 คำนวณบ้านครั้งเดียวตรงนี้ แล้วเก็บไว้ในผลคัดสรร ตอนประกาศจะใช้ค่านี้ ไม่คำนวณซ้ำ
+    const r0 = s.result;
+    const dec = decideHouse(r0.scores, activeCounts());
+    r0.house = dec.house; r0.tied = dec.tied; r0.rule = dec.rule; r0.top = topTraits(r0.traits);
+    // silent: Props ใส่หมวกอย่างเดียว ไม่พูดและไม่ประกาศบ้าน (ประกาศที่ Dormitory ที่เดียว)
+    const err = pr.startRite(p, { house: dec.house, silent: true, onEnd: (why) => propsEnded(p, why) });
     if (!err) {
       if (ceremony && ceremony.player === p) {
         ceremony.timer = setTimeout(() => propsEnded(p, "timeout"), (sec + 120) * 1000);
@@ -434,8 +438,11 @@ function ready(p, arrived) {
   clearTimeout(ceremony.timer);
   if (ceremony.walk) send(p, "dorm:walk", { off: true });
   const r = s.result;
-  const decided = decideHouse(r.scores, activeCounts());
-  r.house = decided.house; r.tied = decided.tied; r.rule = decided.rule; r.top = topTraits(r.traits);
+  if (!r.house) {   // v0.3.14 ถ้าเริ่มเทิร์นแบบ Props คำนวณไว้แล้ว ไม่คำนวณซ้ำ
+    const decided = decideHouse(r.scores, activeCounts());
+    r.house = decided.house; r.tied = decided.tied; r.rule = decided.rule;
+  }
+  if (!r.top) r.top = topTraits(r.traits);
   s.phase = "speech";
   ceremony.stage = "speech";
   const speech = hatSpeech(r);
@@ -491,6 +498,13 @@ function resetRecord(key) {
   waiting.delete(key);
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
+  if (t) {
+    // v0.3.14 ล้างสถานะในเครื่องของตัวละครนั้นด้วย (ไม่ต้องรีสตาร์ต)
+    sessions.delete(sk(t));
+    const qi = queue.indexOf(t); if (qi >= 0) queue.splice(qi, 1);
+    if (ceremony && ceremony.player === t) { clearCeremony(); pushQueue(); pump(); }
+    pushQueue();
+  }
   if (t) for (const [name, fn] of sortedListeners) { try { fn(t, ""); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   return r;
 }
@@ -674,6 +688,14 @@ Events.on("chatCommand", (player, message, command) => {
   const pos = queue.indexOf(player);
   say(player, `เวลาในเกม ${fmtMin(min)} · ${min === null ? "ไม่มีนาฬิกาจาก sixski-admin" : isOpen(min) ? "เปิดรับ" : "ปิดรับ"} (${cfg.openFrom}-${cfg.openTo}) · คิววันนี้ ${queue.length} คน`);
   say(player, `สถานะคุณ: ${house ? "มีบ้านแล้ว" : s ? s.phase : "ยังไม่ได้เริ่ม"}${pos >= 0 ? ` · คิวที่ ${pos + 1}` : ""}`);
+  // v0.3.13 บอกสาเหตุที่ป้าย F ที่โต๊ะลงทะเบียนไม่ขึ้น
+  const c = confFor(player);
+  const why = [];
+  if (!c.point) why.push("ยังไม่ได้ตั้งจุดลงทะเบียน");
+  if (house) why.push(`มีบ้านแล้ว (${HOUSE_TH[house] || house}) ต้องรีเซ็ตในหน้าแอดมินก่อน`);
+  if (s && !(s.phase === "register" || s.phase === "closed")) why.push(`สถานะ ${s.phase} ยังไม่จบ`);
+  if (BANK.categories.length === 0) why.push("ยังไม่มีคำถาม");
+  say(player, `ป้าย F: ${c.show ? "แสดงอยู่" : "ซ่อนอยู่"}${why.length ? " · เพราะ " + why.join(", ") : ""}`);
 });
 
 // /ออกคิว: ผู้เล่นที่อยู่ในคิวลาออกจากคิวได้ (ต้องทำแบบทดสอบใหม่ถ้าจะลงทะเบียนอีก)

@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.9";
+const VERSION = "1.6.10";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1269,7 +1269,7 @@ function riteStart(player, rite, opts = {}) {
   if ((taker != null && onlineById(taker)) || riteReserved(s.id, player.id)) return "มีคนนั่งอยู่ รอสักครู่";
   const f = frontOf(s); if (!f) return "ไม่พบเก้าอี้";
   if (at.areaId && f.areaId && at.areaId !== f.areaId) return "เก้าอี้อยู่คนละแผนที่";
-  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !!houseOf(player) };
+  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !!houseOf(player), silent: !!opts.silent };
   riting.set(player.id, v);
   schedulePushRites();
   const dist = Math.hypot(at.x - f.x, at.y - f.y);
@@ -1484,6 +1484,8 @@ function sortingOn(player, rite, s, v) {
   lines.forEach((t, i) => v.timers.push(setTimeout(() => { if (riting.get(player.id) === v) hatSay(player, spot, t); }, from + i * gap)));
   v.timers.push(setTimeout(() => {
     if (riting.get(player.id) !== v) return;
+    // v1.6.10 silent (Portkey_Dormitory ประกาศบ้านเอง): จำบ้านไว้อย่างเดียว ไม่พูด ไม่มีเสียง ไม่ส่งข้อความบ้าน
+    if (v.silent) { if (!v.keep) setHouse(player, house, "หมวกคัดสรร"); rdbg("silent", pname(player), house); return; }
     hatSay(player, spot, houseLineOf(rite, house), house);
     if (rite.sound !== false) rdbg("sound", playHouseSound(house, spot));
     if (!v.keep) { setHouse(player, house, "หมวกคัดสรร"); log("props", player, null, { house }); }
@@ -1528,7 +1530,7 @@ const api = {
     const rite = opts.riteId ? riteById(String(opts.riteId)) : ritesData.list.find((x) => x.hat && x.hat.kind === "sorting" && seatById(x.seatId));
     if (!rite) return "ยังไม่ได้ตั้งจุดหมวกคัดสรร";
     if (typeof opts.onEnd === "function") riteHooks.set(player.id, opts.onEnd);
-    const e = riteStart(player, rite, { far: true, house: String(opts.house || "") });
+    const e = riteStart(player, rite, { far: true, house: String(opts.house || ""), silent: !!opts.silent });
     if (e) { riteHooks.delete(player.id); return e; }
     return null;
   },
