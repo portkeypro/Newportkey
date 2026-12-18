@@ -1,4 +1,4 @@
-# sixski-hud v2.0.1
+# sixski-hud v2.0.2
 
 HUD ของ HOGWHAT บนจอผู้เล่น + ระบบมานา
 
@@ -14,7 +14,7 @@ HUD ของ HOGWHAT บนจอผู้เล่น + ระบบมาน�
 ## ติดตั้ง / อัปเดต
 1. Merge PR แล้วบนเซิร์ฟ: `git checkout main` และ `git pull` แล้วดับเบิลคลิก `update-all.bat`
 2. console: `restart sixski-hud` (ครั้งแรกที่ยังไม่เคยเปิด ใช้ `ensure sixski-hud`)
-3. console ต้องขึ้น `[sixski-hud] v2.0.1 ready`
+3. console ต้องขึ้น `[sixski-hud] v2.0.2 ready`
 4. ในเกมพิมพ์ `/checkhud` ทุกบรรทัดควรขึ้น OK
 
 ## คำสั่งในแชท

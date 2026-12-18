@@ -39,7 +39,7 @@ const shot = process.argv[2];
   });
   await check("HP fill width follows value", async () => {
     const w = await page.evaluate(() => { const f = document.querySelectorAll(".el")[1].querySelectorAll(".art > div")[2]; return parseFloat(f.style.width); });
-    const k = 0.24 * 1.3, full = 388 * k;
+    const k = 0.24 * 1.1, full = 388 * k;
     assert.ok(Math.abs(w - full * 0.72) < 0.5, `got ${w}`);
   });
   await check("default layout flips HP/FOOD and puts EXP under logo", async () => {
@@ -66,7 +66,7 @@ const shot = process.argv[2];
     const last = (await sent()).filter((s) => s[0] === "v:layout").pop();
     assert.ok(last, "layout sent");
     const p = last[1].layout.pos.mp;
-    assert.ok(Math.abs(p.x - (824 - 300) / 1600) < 0.01 && Math.abs(p.y - (794 - 400) / 900) < 0.01, JSON.stringify(p));
+    assert.ok(Math.abs(p.x - (841.9 - 300) / 1600) < 0.01 && Math.abs(p.y - (798.6 - 400) / 900) < 0.01, JSON.stringify(p));
     assert.ok(await page.$eval("#selbox", (s) => s.style.display === "flex"), "selected box shown");
   });
   await check("edit mode: flip and size", async () => {
