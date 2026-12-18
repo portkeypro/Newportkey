@@ -1,0 +1,154 @@
+// =====================================================================
+// Portkey_Bag v1.4.0: ตัวเชื่อมหน้า 🎒 กระเป๋า เข้ากับเมนู ADMIN ของ sixski-admin (v1.9.1+)
+// จำลอง window.PKAdmin (แบบเมนู F6 ของ Portkey_Admin เดิม) แล้วโหลด admin-ext.js ตัวเดิมเข้ามา
+// แท็บ: 🏪 ร้านค้า · 📦 ไอเท็ม · 📚 คลัง · 👥 ผู้เล่น (ดูกระเป๋า / เงิน / ไอเท็ม) · ⚙️ ตั้งค่า
+// =====================================================================
+(() => {
+  const SX = window.SX; if (!SX) return;
+  const ID = "bag", BASE = "/Portkey_Bag/ui/";
+  const esc = SX.esc;
+  const $ = (id) => document.getElementById(id);
+  let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
+  const exts = [];
+  let tab = "", selSid = 0, pending = false;
+  const subSel = {};
+  const P = (k) => !!(X && X.perms && X.perms[k]);
+  const val = (id) => ($(id) ? $(id).value : "");
+  const ok = (fn) => { try { return fn ? !!fn() : true; } catch { return false; } };
+  const keyLabel = (k) => { k = String(k || ""); if (/^num(pad)?\d$/.test(k)) return "Num" + k.slice(-1); if (k === "mouse2") return "คลิกขวา"; return k.charAt(0).toUpperCase() + k.slice(1); };
+  const fmtTime = (t) => { try { return new Date(t).toLocaleString("th-TH"); } catch { return t; } };
+  const SProxy = {
+    get ext() { return { bag: X && X.ext }; },
+    get settings() { return { buildKeys: (X && X.buildKeys) || {} }; },
+    get me() { return { perms: (X && X.perms) || {}, sid: X && X.me ? X.me.sid : 0, name: X && X.me ? X.me.name : "", isTop: false, rank: "" }; },
+    ranks: [], permList: [], extensions: [],
+  };
+
+  // ---------------- กล่องยืนยัน (ไม่ใช้ window.confirm เพราะทำให้เกมค้าง) ----------------
+  function confirmBox(text) {
+    return new Promise((resolve) => {
+      let m = $("pkb-modal");
+      if (!m) {
+        m = document.createElement("div"); m.id = "pkb-modal"; m.className = "pkb-modal";
+        m.innerHTML = `<div class="pkb-mbox"><div id="pkb-mtext"></div><div class="pkb-mrow"><button class="btn" id="pkb-no">ยกเลิก</button><button class="btn d" id="pkb-yes">ยืนยัน</button></div></div>`;
+        document.body.appendChild(m);
+      }
+      $("pkb-mtext").textContent = text;
+      m.classList.add("show");
+      const done = (v) => { m.classList.remove("show"); resolve(v); };
+      $("pkb-yes").onclick = () => done(true);
+      $("pkb-no").onclick = () => done(false);
+    });
+  }
+
+  // ---------------- ย่อหน้าต่าง (วางร้าน / ลองท่า): ปิดเมนูชั่วคราว ----------------
+  function miniPlay(opts) {
+    opts = opts || {};
+    const persistent = !!opts.persistent;
+    SX.toast(persistent ? `${opts.title || "โหมดวาง"} · กด ${keyLabel(X && X.menuKey)} = ยกเลิก` : `▶ ${opts.label || "กำลังลอง"} · กด ${keyLabel(X && X.menuKey)} = หยุด`);
+    SX.act(ID, "__mini", { seconds: persistent ? 0 : Math.max(1, Math.min(60, Number(opts.seconds) || 5)), stop: persistent ? "buildStop" : "previewStop" });
+  }
+
+  // ---------------- แท็บ ----------------
+  function playersPage() {
+    const list = (X && X.players) || [];
+    if (!selSid && X && X.me) selSid = X.me.sid;
+    const sel = list.find((p) => p.sid === selSid);
+    const rows = list.map((p) => `<tr data-pick="${p.sid}" class="${p.sid === selSid ? "sel" : ""}"><td>[${p.sid}]</td><td>${esc(p.name)}${p.self ? ` <span class="muted">(คุณ)</span>` : ""}</td></tr>`).join("");
+    const panel = sel ? `<h3>[${sel.sid}] ${esc(sel.name)}</h3>${exts.map((x) => (x.playerPanel ? x.playerPanel({ ...sel, canManage: true }, { self: !!sel.self, can: (k) => P(k) }) : "")).join("")}` : `<span class="muted">เลือกผู้เล่นทางซ้าย</span>`;
+    return `<div class="split"><div class="box"><table>${rows || `<tr><td class="muted">ไม่มีผู้เล่นออนไลน์</td></tr>`}</table></div><div class="box">${panel}</div></div>`;
+  }
+  function allTabs() {
+    const extTabs = exts.flatMap((x) => (x.tabs || []).map((t) => ({ ...t, show: t.show || (() => true) })));
+    const extSettings = exts.flatMap((x) => (x.subs && x.subs.settings) || []);
+    const hasPanel = exts.some((x) => x.playerPanel);
+    return [
+      ...extTabs,
+      { id: "players", label: "👥 ผู้เล่น", show: () => hasPanel && (P("viewBag") || P("money") || P("items")), render: playersPage },
+      { id: "settings", label: "⚙️ ตั้งค่า", subs: extSettings, show: () => true },
+    ];
+  }
+  const visibleSubs = (t) => (t.subs || []).filter((s) => ok(s.show));
+  const tabVisible = (t) => (t.subs ? visibleSubs(t).length > 0 && ok(t.show) : ok(t.show));
+  function renderTab(t) {
+    if (!t.subs) return t.render();
+    const subs = visibleSubs(t);
+    if (!subs.some((s) => s.id === subSel[t.id])) subSel[t.id] = subs[0].id;
+    const cur = subs.find((s) => s.id === subSel[t.id]);
+    if (subs.length === 1) return `<div class="subpage">${cur.render()}</div>`;
+    return `<div class="subwrap"><div class="side">${subs.map((s) => `<button data-sub="${esc(t.id)}:${esc(s.id)}" class="${s.id === cur.id ? "on" : ""}">${esc(s.label)}</button>`).join("")}</div>
+      <div class="subpage">${cur.render()}</div></div>`;
+  }
+  function pageHtml() {
+    if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    if (!exts.length) return `<div class="empty">กำลังโหลดหน้ากระเป๋า…</div>`;
+    const visible = allTabs().filter(tabVisible);
+    if (!visible.length) return `<div class="empty">คุณไม่มีสิทธิ์ในหน้านี้</div>`;
+    if (!visible.some((t) => t.id === tab)) tab = visible[0].id;
+    const t = visible.find((x) => x.id === tab);
+    let body = "";
+    try { body = renderTab(t); } catch (e) { body = `<div class="box">แสดงแท็บนี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
+    return `<div class="tabs">${visible.map((x) => `<button data-tab="${esc(x.id)}" class="${x.id === tab ? "on" : ""}">${esc(x.label)}</button>`).join("")}</div><div class="pkb" id="pkb-page">${body}</div>`;
+  }
+  const afterRender = () => { for (const x of exts) { try { x.afterRender && x.afterRender(tab, subSel[tab] || ""); } catch { /* ไม่เป็นไร */ } } };
+  function render() {
+    if (!X || SX.S.page !== ID) return;
+    const c = $("content"); if (!c) return;
+    const a = document.activeElement;
+    if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && c.contains(a)) { pending = true; return; }
+    pending = false;
+    const scroll = c.scrollTop, key = tab + ":" + (subSel[tab] || "");
+    c.innerHTML = pageHtml();
+    c.scrollTop = c.dataset.pkbKey === key ? scroll : 0;
+    c.dataset.pkbKey = key;
+    afterRender();
+  }
+  document.addEventListener("focusout", () => setTimeout(() => { if (pending) render(); }, 0));
+  const setSub = (t, s) => { tab = t; subSel[t] = s; render(); };
+
+  window.PKAdmin = {
+    version: "1.4.0", keyLabel, miniPlay, miniEnd() {}, miniUpdate() {},
+    get isMini() { return false; }, get S() { return SProxy; }, get tab() { return tab; }, get selSid() { return selSid; },
+    sub(t) { return subSel[t || tab] || ""; }, setSub,
+    act: (type, data) => SX.act(ID, String(type).replace(/^bag\./, ""), data || {}),
+    P, esc, $, val, render, fmtTime, toast: SX.toast, confirm: confirmBox,
+    registerExt(def) { if (!def || !def.id || exts.some((x) => x.id === def.id)) return; exts.push(def); render(); },
+  };
+
+  // ---------------- ปุ่ม / พิมพ์ ----------------
+  async function onClick(e) {
+    const b = e.target.closest("button, tr[data-pick]");
+    if (!b) return;
+    const d = b.dataset;
+    for (const x of exts) { if (x.onClick) { try { if (await x.onClick(e, b, d)) return; } catch (err) { console.error(err); } } }
+    if (d.tab) { tab = d.tab; render(); return; }
+    if (d.sub) { const [t, s] = d.sub.split(":"); setSub(t, s); return; }
+    if (d.pick) { selSid = Number(d.pick); for (const x of exts) { try { x.onPickPlayer && x.onPickPlayer(selSid); } catch { /* ไม่เป็นไร */ } } render(); }
+  }
+  const inPage = (e) => !!(e.target && e.target.closest && e.target.closest("#content") && SX.S.page === ID);
+  SX.registerPage(ID, {
+    render() { setTimeout(afterRender, 0); return pageHtml(); },
+    click(e) { if (!inPage(e)) return false; onClick(e); return true; },
+    change(e) { if (!inPage(e)) return false; for (const x of exts) { try { x.onChange && x.onChange(e); } catch { /* ไม่เป็นไร */ } } return true; },
+    input(e) { if (!inPage(e)) return false; for (const x of exts) { try { x.onInput && x.onInput(e); } catch { /* ไม่เป็นไร */ } } return true; },
+    keydown(e) { if (!inPage(e)) return false; for (const x of exts) { try { x.onKeyDown && x.onKeyDown(e); } catch { /* ไม่เป็นไร */ } } return false; },
+    data(d) {
+      const first = !X;
+      X = d;
+      for (const x of exts) { try { x.onData && x.onData(SProxy); } catch { /* ไม่เป็นไร */ } }
+      if (first) return true;
+      render();
+      return false;
+    },
+    event(name, data) { for (const x of exts) { try { x.onEvent && x.onEvent(name, data); } catch { /* ไม่เป็นไร */ } } },
+  });
+  // รูปโหลดไม่ได้ -> ใช้อีโมจิแทน (แบบหน้าเดิม)
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.classList.contains("pic")) return;
+    const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
+  }, true);
+  // โหลดหน้าเดิมของกระเป๋า
+  for (const css of ["signs.css", "admin-ext.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css; document.head.appendChild(l); }
+  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js"; sc.onerror = () => SX.toast("โหลดหน้ากระเป๋าไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
+})();

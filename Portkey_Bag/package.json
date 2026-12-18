@@ -1,0 +1,21 @@
+{
+  "name": "Portkey_Bag",
+  "version": "1.4.1",
+  "author": "Portkey",
+  "description": "กระเป๋า เงิน ไอเท็ม ร้านค้า NPC ป้ายภาษาไทย คลังรูป · หน้า 🎒 กระเป๋า ในเมนู ADMIN (ต้องมี sixski-admin v1.9.1+ · ไม่ต้องมี Portkey_Admin แล้ว)",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
+    "exports": [
+      "api"
+    ],
+    "errorBehavior": "continue"
+  }
+}
