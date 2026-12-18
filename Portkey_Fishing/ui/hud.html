@@ -65,6 +65,37 @@
   .leapbox.rare .spark { background: radial-gradient(circle, rgba(255,255,255,.9) 0%, rgba(106,168,255,.6) 30%, rgba(106,168,255,0) 70%); }
   .flash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(255,220,120,.55), rgba(255,200,60,.15) 45%, rgba(255,200,60,0) 75%); opacity: 0; pointer-events: none; }
   .flash.show { animation: flash 1.2s ease-out both; }
+  /* v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา */
+  .shint { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); background: rgba(40, 28, 10, .86); border: 1.5px solid #d9a64a; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
+  .shint.show { display: block; }
+  .shint kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 3px; border-radius: 5px; background: #f3e2b6; color: #2a1c06; font-family: inherit; font-weight: 900; text-align: center; }
+  .shop { position: fixed; left: 50%; top: 9%; transform: translateX(-50%); width: 640px; max-height: 80%; display: none; flex-direction: column; box-sizing: border-box; border-radius: 16px; background: linear-gradient(#2b2013, #1b140b); border: 2px solid #b98b3e; box-shadow: 0 0 30px rgba(0,0,0,.7), inset 0 0 40px rgba(0,0,0,.4); pointer-events: auto; color: #f4e7c8; }
+  .shop.show { display: flex; animation: pop .25s ease-out; }
+  .shop .hd { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid rgba(185,139,62,.45); }
+  .shop .hd h2 { margin: 0; flex: 1; font-size: 21px; color: #ffd98a; text-shadow: 0 1px 3px #000; }
+  .shop .money { font-weight: 800; color: #ffe7a6; }
+  .shop .x { cursor: pointer; border: 0; background: rgba(255,255,255,.08); color: #f4e7c8; border-radius: 8px; width: 32px; height: 32px; font-size: 18px; }
+  .shop .tabs { display: flex; gap: 6px; padding: 10px 18px 0; }
+  .shop .tabs button { cursor: pointer; flex: 1; padding: 8px; border-radius: 9px 9px 0 0; border: 1px solid rgba(185,139,62,.5); border-bottom: 0; background: rgba(0,0,0,.25); color: #e8d6ad; font: inherit; font-weight: 700; }
+  .shop .tabs button.on { background: rgba(185,139,62,.28); color: #fff3d2; }
+  .shop .list { overflow-y: auto; padding: 10px 18px 16px; }
+  .shop .it { display: flex; align-items: center; gap: 12px; padding: 8px 10px; margin-bottom: 8px; border-radius: 12px; background: rgba(0,0,0,.28); border: 1px solid rgba(185,139,62,.25); }
+  .shop .it.picked { border-color: #ffd98a; box-shadow: 0 0 10px rgba(255,217,138,.35); }
+  .shop .pic { width: 64px; height: 64px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 36px; background: radial-gradient(circle, rgba(255,240,200,.18), rgba(0,0,0,0) 70%); border-radius: 10px; }
+  .shop .pic img { width: 64px; height: 64px; object-fit: contain; }
+  .shop .tx { flex: 1; min-width: 0; }
+  .shop .tx b { display: block; font-size: 16px; color: #fff3d2; }
+  .shop .tx small { display: block; color: #cdb98d; font-size: 13px; margin-top: 2px; }
+  .shop .tx .tg { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 8px; margin-left: 6px; background: #3a4b55; color: #dff; vertical-align: 2px; }
+  .shop .tx .tg.rare { background: #2b4f8a; } .shop .tx .tg.legend { background: #8a6a1c; color: #fff3c8; }
+  .shop .pr { font-weight: 900; color: #ffe08a; min-width: 70px; text-align: right; }
+  .shop .bt { display: flex; flex-direction: column; gap: 5px; }
+  .shop .bt button { cursor: pointer; border: 0; border-radius: 8px; padding: 5px 12px; font: inherit; font-size: 13px; font-weight: 800; background: #c99a43; color: #2a1c06; white-space: nowrap; }
+  .shop .bt button.alt { background: rgba(255,255,255,.12); color: #f4e7c8; }
+  .shop .bt button:disabled { opacity: .4; cursor: default; }
+  .shop .empty { padding: 22px; text-align: center; color: #cdb98d; }
+  .shop .ft { padding: 0 18px 14px; display: flex; justify-content: space-between; align-items: center; color: #cdb98d; font-size: 13px; }
+  .shop .ft button { cursor: pointer; border: 0; border-radius: 9px; padding: 8px 16px; font: inherit; font-weight: 900; background: #e0b44f; color: #2a1c06; }
   @keyframes drop { 0% { transform: translate(0, 0) scale(.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--dx), calc(var(--dy) * -0.2 + 40px)) scale(.9); opacity: 0; } 50% { transform: translate(calc(var(--dx) * .7), var(--dy)) scale(1); opacity: 1; } }
   @keyframes spark { 0% { transform: scale(.2); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
   @keyframes flash { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
@@ -76,6 +107,8 @@
 </head>
 <body>
 <div class="hint" id="hint"></div>
+<div class="shint" id="shint"></div>
+<div class="shop" id="shop"><div class="hd"><h2 id="shName"></h2><span class="money" id="shMoney"></span><button class="x" data-sh="close">✕</button></div><div class="tabs" id="shTabs"></div><div class="list" id="shList"></div><div class="ft" id="shFt"></div></div>
 <div class="wait" id="wait">🎣 รอปลากินเหยื่อ...</div>
 <div class="bite" id="bite"><b>ปลากินเหยื่อ! ร่ายเลย!</b><div class="bar"><i id="biteBar"></i></div></div>
 <div class="card" id="card"><div class="ic" id="cIc"></div><div class="nm" id="cNm"></div><div class="tr" id="cTr"></div><div class="pr" id="cPr"></div></div>
@@ -223,6 +256,56 @@
     if (k === "arrowright" || k === "d") { keys.r = true; e.preventDefault(); }
   });
   addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (k === "arrowleft" || k === "a") keys.l = false; if (k === "arrowright" || k === "d") keys.r = false; });
+  // ---------------- v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา ----------------
+  let SH = null, shTab = "bait", shNear = null;
+  const escH = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const picH = (img, icon) => `<div class="pic">${img ? `<img src="${escH(img)}" alt="" onerror="this.parentNode.textContent='${escH(icon)}'">` : escH(icon)}</div>`;
+  function drawShopHint() {
+    const h = $("shint");
+    if (shNear && !SH) h.innerHTML = `${shNear.type === "fish" ? "🐟" : shNear.type === "bait" ? "🪱" : "🎣"} ${escH(shNear.name)} · กด <kbd>E</kbd> เปิดร้าน`;
+    h.classList.toggle("show", !!shNear && !SH);
+  }
+  function drawShop() {
+    const box = $("shop");
+    if (!SH) { box.classList.remove("show"); drawShopHint(); return; }
+    const hasBait = SH.type !== "fish", hasFish = SH.type !== "bait";
+    if (shTab === "bait" && !hasBait) shTab = "fish";
+    if (shTab === "fish" && !hasFish) shTab = "bait";
+    $("shName").textContent = `${SH.type === "fish" ? "🐟" : SH.type === "bait" ? "🪱" : "🎣"} ${SH.name}`;
+    $("shMoney").textContent = `💰 ${Number(SH.money || 0).toLocaleString("en-US")} ${SH.currency || ""}`;
+    $("shTabs").innerHTML = hasBait && hasFish ? `<button class="${shTab === "bait" ? "on" : ""}" data-sh="tab" data-v="bait">🪱 ซื้อเหยื่อ</button><button class="${shTab === "fish" ? "on" : ""}" data-sh="tab" data-v="fish">🐟 ขายปลา</button>` : "";
+    let rows = "", ft = "";
+    if (!SH.bag) rows = `<div class="empty">ระบบกระเป๋าไม่ทำงาน ตอนนี้ซื้อขายไม่ได้</div>`;
+    else if (shTab === "bait") {
+      rows = (SH.baits || []).map((b) => `<div class="it${b.picked ? " picked" : ""}">${picH(b.image, b.icon)}<div class="tx"><b>${escH(b.label)}${b.picked ? ' <span class="tg legend">ใช้อยู่</span>' : ""}</b><small>${escH(b.note)}</small><small>มีอยู่ ${b.owned} ชิ้น</small></div>
+        <div class="pr">${b.price}</div><div class="bt"><button data-sh="buy" data-b="${escH(b.id)}" data-n="1" ${SH.money < b.price ? "disabled" : ""}>ซื้อ 1</button><button data-sh="buy" data-b="${escH(b.id)}" data-n="10" ${SH.money < b.price * 10 ? "disabled" : ""}>ซื้อ 10</button>
+        <button class="alt" data-sh="pick" data-b="${b.picked ? "" : escH(b.id)}" ${!b.owned && !b.picked ? "disabled" : ""}>${b.picked ? "เลิกเลือก" : "ใช้ตัวนี้"}</button></div></div>`).join("");
+      ft = `<span>เหวี่ยงเบ็ด 1 ครั้งใช้เหยื่อ 1 ชิ้น · ไม่ได้เลือก = ใช้ตัวดีที่สุดที่มี</span>`;
+    } else {
+      const total = (SH.fish || []).reduce((a, f) => a + f.price * f.n, 0);
+      rows = (SH.fish || []).map((f) => `<div class="it">${picH(f.image, f.icon)}<div class="tx"><b>${escH(f.label)}<span class="tg ${escH(f.tier)}">${{ common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" }[f.tier] || ""}</span></b><small>มี ${f.n} ตัว · ตัวละ ${f.price}</small></div>
+        <div class="pr">${f.price * f.n}</div><div class="bt"><button data-sh="sell" data-i="${escH(f.itemId)}" data-n="1">ขาย 1</button><button class="alt" data-sh="sell" data-i="${escH(f.itemId)}" data-n="${f.n}">ขายหมด</button></div></div>`).join("") || `<div class="empty">ไม่มีปลาในกระเป๋า ไปตกปลามาขายนะ</div>`;
+      ft = `<span>แช่แข็ง ×1.2 · ย่าง ×1.5 · ไหม้ ×0.5</span>${total ? `<button data-sh="sellAll">ขายปลาทั้งหมด ${total}</button>` : ""}`;
+    }
+    $("shList").innerHTML = rows; $("shFt").innerHTML = ft;
+    box.classList.add("show"); drawShopHint();
+  }
+  function closeShopUi(tell) { if (!SH) return; SH = null; drawShop(); if (tell) send("fish:shopClose", {}); }
+  on("fish:shopNear", (d) => { shNear = d && d.near ? d : null; drawShopHint(); });
+  on("fish:shop", (d) => { if (!d || !d.id) return; const fresh = !SH || SH.id !== d.id; SH = d; if (fresh) shTab = d.type === "fish" ? "fish" : "bait"; drawShop(); });
+  on("fish:shopHide", () => closeShopUi(false));
+  $("shop").addEventListener("click", (e) => {
+    const b = e.target.closest ? e.target.closest("[data-sh]") : null;
+    if (!b || b.disabled || !SH) return;
+    const a = b.dataset.sh;
+    if (a === "close") return closeShopUi(true);
+    if (a === "tab") { shTab = b.dataset.v; return drawShop(); }
+    if (a === "buy") return send("fish:shopAct", { op: "buy", bait: b.dataset.b, n: Number(b.dataset.n) || 1 });
+    if (a === "pick") return send("fish:shopAct", { op: "pick", bait: b.dataset.b || "" });
+    if (a === "sell") return send("fish:shopAct", { op: "sell", itemId: b.dataset.i, n: Number(b.dataset.n) || 1 });
+    if (a === "sellAll") return send("fish:shopAct", { op: "sellAll" });
+  });
+  addEventListener("keydown", (e) => { if (SH && !G && e.key && (e.key.toLowerCase() === "escape" || e.key.toLowerCase() === "e")) { e.preventDefault(); closeShopUi(true); } });
   // ---------------- ปลาเด้งบนหน้าจอ ----------------
   let lt = null;
   // ---------------- เสียงตอนได้ปลา (สร้างเสียงเอง ไม่ต้องมีไฟล์) ----------------

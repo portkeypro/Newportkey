@@ -1,0 +1,18 @@
+/* Portkey_Fishing v1.4.0 — หน้า 🎣 ตกปลา ในเมนู ADMIN */
+.pf-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pf-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.pf-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
+.pf-chip.on { background: #2f6fde; color: #fff; }
+.pf-chip.on.gold { background: #8a5a12; }
+.pf-bp { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #2a2a2f; color: #c8c8ce; vertical-align: 1px; }
+.pf-bp.rare { background: #1d3557; color: #a9cbff; }
+.pf-bp.legend { background: #3d2a10; color: #ffd9a3; }
+.pf-head { display: flex; align-items: center; gap: 6px; padding: 4px; flex-wrap: wrap; }
+.pf-head b { flex: 1; font-size: 15px; min-width: 120px; }
+.pf-row .t { min-width: 0; }
+.pf-ic { position: relative; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+.pf-pic { position: absolute; inset: 0; width: 36px; height: 36px; object-fit: contain; background: #1b1b1f; border-radius: 8px; }
+.pf-price { color: #ffd98a; margin-right: 6px; }
+.pf-nudge { display: flex; align-items: center; gap: 6px; padding: 3px 4px; }
+.pf-nudge span { width: 70px; font-size: 12px; color: #a9a9b0; }

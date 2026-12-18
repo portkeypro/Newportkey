@@ -23,11 +23,12 @@ function makeBag(opts = {}) {
     give: (p, id, n = 1) => {
       if (!catalog[id]) return { ok: false, msg: "no item" };
       const a = acct(p);
-      if (opts.full) return { ok: false, msg: "bag full" };
+      if (opts.full && id.startsWith("fish_")) return { ok: false, msg: "bag full" };
       a.items[id] = (a.items[id] || 0) + n; return { ok: true };
     },
     take: (p, id, n = 1) => { const a = acct(p); if ((a.items[id] || 0) < n) return false; a.items[id] -= n; if (!a.items[id]) delete a.items[id]; return true; },
-    addMoney: (p, n) => { const a = acct(p); a.money += n; return { ok: true, balance: a.money }; },
+    addMoney: (p, n) => { const a = acct(p); if (a.money + n < 0) return { ok: false, msg: "not enough" }; a.money += n; return { ok: true, balance: a.money }; },
+    money: (p) => acct(p).money,
   };
 }
 
@@ -40,7 +41,8 @@ function makeWorld(dataDir, opts = {}) {
   const perms = opts.perms || {};
   const apis = { ...(opts.apis || {}) };
   if (opts.bag !== false) apis.Portkey_Bag = opts.bagApi || makeBag(opts.bagOpts);
-  if (opts.host !== false) apis["sixski-admin"] = { can: (p, perm) => !!(perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; }, log: () => {} };
+  if (opts.host !== false) apis["sixski-admin"] = { can: (p, perm) => !!(perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; }, log: () => {},
+    registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: (id) => { apis["sixski-admin"].unreg = id; return true; }, refreshPage: () => {} };
   const ctx = {
     require, process, JSON, Math: M, Number, String, Object, Array, Date: D, Map, Set, Error,
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
@@ -61,6 +63,7 @@ function makeWorld(dataDir, opts = {}) {
   ctx.globalThis = ctx;
   ctx.__intervals = intervals;
   if (opts.worldObject) ctx.WorldObject = opts.worldObject;
+  if (opts.character) ctx.Character = opts.character;
   if (opts.fx) ctx.Fx = opts.fx;
   ctx.__PKFISH_DATA_DIR = dataDir;
   if (!opts.noResDir) ctx.__dirname = path.join(__dirname, "..", "server");
@@ -74,7 +77,8 @@ function makeWorld(dataDir, opts = {}) {
     wait: (sec) => { clock.t += sec * 1000; intervals[0](); },
     flush: () => { while (timeouts.length) timeouts.shift()(); },
     timeouts,
-    addPlayer(p) { players.push(p); return p; },
+    // ผู้เล่นเทสมีแมลงปีกลูกไม้ (เหยื่อพื้นฐาน ไม่มีโบนัส) 50 ชิ้น ยกเว้น opts.noBait
+    addPlayer(p) { players.push(p); const B = apis.Portkey_Bag; if (!opts.noBait && B && B.catalog.bait_lacewing) B.give(p, "bait_lacewing", 50); return p; },
     client: (ev, p, data) => clientHandlers[ev](p, JSON.stringify(data || {})),
     // ร่ายเวท · ถ้าเกี่ยวเบ็ดติดแล้วเข้ามินิเกม: ชนะให้เองหลังเล่น 5 วิ (ยกเว้น opts.autoWin === false)
     cast: (p, spell = "BasicCast") => {
@@ -83,6 +87,8 @@ function makeWorld(dataDir, opts = {}) {
       if (opts.autoWin !== false && p.emitted.filter((e) => e[0] === "pkfish:fight").length > before) { clock.t += 5000; clientHandlers["pkfish:fightEnd"](p, JSON.stringify({ win: true })); }
     },
     fightEnd: (p, win) => clientHandlers["pkfish:fightEnd"](p, JSON.stringify({ win })),
+    page: () => apis["sixski-admin"].page,
+    admin: (p, type, data) => apis["sixski-admin"].page.act(p, type, data || {}),
     command: (p, line) => { const [cmd, ...args] = line.split(" "); (handlers.chatCommand || []).forEach((h) => h(p, `/${line}`, cmd, args)); },
     stop: () => (handlers.resourceStop || []).forEach((h) => h("Portkey_Fishing")),
   };
@@ -101,6 +107,7 @@ function withSpot(dir, extra = {}) {
   return dir;
 }
 
+const fishOnly = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith("fish_")));
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
@@ -108,10 +115,12 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.3.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.4.0 ready")));
   const b = w.bag();
-  assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing"]);
-  assert.strictEqual(Object.keys(b.catalog).length, 9 * 4, "9 fish x 4 forms");
+  assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
+  assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
+  assert.strictEqual(b.catalog.bait_murtlap.category, "fishbait");
+  assert.strictEqual(b.catalog.bait_murtlap.image, "fw://resources/Portkey_Fishing/ui/img/bait_murtlap.webp");
   assert.strictEqual(b.catalog.fish_carp.category, "fishing");
   assert.strictEqual(b.catalog.fish_carp_grilled.label, "ปลาคาร์พ (ย่าง)");
   assert.ok(b.menus.Portkey_Fishing, "menu registered");
@@ -152,8 +161,9 @@ test("full catch: cast -> wait -> bite -> cast = fish in bag + stats by characte
   assert.strictEqual(c.tier, "common"); // 0.5 * 100 = 50 < 80
   assert.ok(c.anim.includes("AccioFish"));
   assert.strictEqual(c.first, true);
-  const items = w.bag().accts.acc1.items;
+  const items = fishOnly(w.bag().accts.acc1.items);
   assert.strictEqual(Object.values(items).reduce((a, b) => a + b, 0), 1);
+  assert.strictEqual(w.bag().count(p, "bait_lacewing"), 49, "one bait used");
   assert.strictEqual(w.api().statsOf(p).caught, 1);
   assert.strictEqual(p.last("pkfish:phase").phase, "idle");
 });
@@ -239,7 +249,7 @@ test("Glacius after catch freezes, Incendio grills then burns; prices follow", (
   const w = makeWorld(withSpot(tmp()));
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.cast(p); w.wait(10); w.cast(p);
-  const items = () => w.bag().accts.acc1.items;
+  const items = () => fishOnly(w.bag().accts.acc1.items);
   const base = Object.keys(items())[0];
   const fishId = base.replace(/^fish_/, "");
   const price = w.api().priceOf(base);
@@ -285,29 +295,21 @@ test("bag that starts later is picked up by the tick", () => {
   const w = makeWorld(withSpot(tmp()), { bag: false });
   w.apis.Portkey_Bag = makeBag();
   w.tick();
-  assert.strictEqual(Object.keys(w.bag().catalog).length, 36);
+  assert.strictEqual(Object.keys(w.bag().catalog).length, 41);
 });
 
-test("/fishsell sells all fish and pays money; right-click sell one / all", () => {
+test("fish sell only at the shop: no right-click sell, /fishsell points to the shop", () => {
   const w = makeWorld(withSpot(tmp()));
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   const b = w.bag();
-  b.give(p, "fish_carp", 3); b.give(p, "fish_pike_grilled", 1); b.give(p, "other_thing", 1);
-  // right-click menu
+  b.give(p, "fish_carp", 3);
   const m = b.menus.Portkey_Fishing;
   assert.strictEqual(m.list(p, "other_thing").length, 0);
-  assert.strictEqual(m.list(p, "fish_carp").length, 2);
-  m.run(p, "fish_carp", "sell1");
-  assert.strictEqual(b.count(p, "fish_carp"), 2);
-  assert.strictEqual(b.accts.acc1.money, 10);
+  assert.strictEqual(m.list(p, "fish_carp").length, 0, "no sell in bag");
   w.command(p, "fishsell");
-  assert.strictEqual(b.count(p, "fish_carp"), 0);
-  assert.strictEqual(b.count(p, "fish_pike_grilled"), 0);
-  assert.strictEqual(b.accts.acc1.money, 10 + 20 + Math.round(45 * 1.5));
-  assert.ok(p.chat.some((l) => l.includes("Sold 3 fish")));
-  assert.strictEqual(w.api().statsOf(p).earned, b.accts.acc1.money);
-  w.command(p, "fishsell");
-  assert.ok(p.chat.some((l) => l.includes("No fish to sell")));
+  assert.strictEqual(b.count(p, "fish_carp"), 3);
+  assert.ok(p.chat.some((l) => l.includes("No fish buyer shop yet")));
+  assert.ok(b.catalog.fish_carp.desc.includes("ร้านรับซื้อปลา"));
 });
 
 test("/fishbag lists fish in English (game chat has no Thai font)", () => {
@@ -354,7 +356,7 @@ test("fish items get their pictures (36 files) and the catch screen gets the pic
   }
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.command(p, "fishcheck");
-  assert.ok(p.chat.join("\n").includes("Fish pictures: 9/9"));
+  assert.ok(p.chat.join("\n").includes("Pictures: 14/14"));
 });
 
 test("missing picture file = no image (bag shows the emoji), /fishcheck names it", () => {
@@ -362,7 +364,7 @@ test("missing picture file = no image (bag shows the emoji), /fishcheck names it
   assert.strictEqual(w.bag().catalog.fish_carp.image, "");
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.command(p, "fishcheck");
-  assert.ok(/Fish pictures: 0\/9 - no picture: fish_carp/.test(p.chat.join("\n")));
+  assert.ok(/Pictures: 0\/14 - no picture: fish_carp/.test(p.chat.join("\n")));
 });
 
 test("/fishcheck reports every part in English, incl. spells seen", () => {
@@ -371,7 +373,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.3.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.4.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -420,7 +422,7 @@ test("config cleaning: bad fish/spots dropped, timing bounds fixed", () => {
   }));
   const w = makeWorld(dir);
   assert.strictEqual(w.api().spots().length, 1);
-  assert.strictEqual(Object.keys(w.bag().catalog).length, 4, "only koi x 4 forms");
+  assert.strictEqual(Object.keys(fishOnly(w.bag().catalog)).length, 4, "only koi x 4 forms");
   assert.strictEqual(w.api().priceOf("fish_koi"), 99);
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.cast(p); w.wait(8.5);
@@ -463,7 +465,7 @@ test("losing the minigame = fish escapes, nothing in bag", () => {
   w.fightEnd(p, false);
   assert.strictEqual(p.last("pkfish:phase").phase, "idle");
   assert.ok(p.toasts().some((m) => m.includes("ดิ้นหลุด")));
-  assert.strictEqual(Object.keys(w.bag().accts.acc1 ? w.bag().accts.acc1.items : {}).length, 0);
+  assert.strictEqual(Object.keys(fishOnly(w.bag().accts.acc1 ? w.bag().accts.acc1.items : {})).length, 0);
 });
 test("anti-cheat: a win reported faster than possible is not counted", () => {
   const w = makeWorld(withSpot(tmp()), { autoWin: false });
@@ -573,7 +575,7 @@ test("bad minigame/leap config falls back to safe values", () => {
   assert.strictEqual(f.turnMax, 3);
 });
 
-// ---------------- v1.3.0 เอฟเฟกต์ + /fishfx ----------------
+// ---------------- v1.4.0 เอฟเฟกต์ + /fishfx ----------------
 function makeFx(opts = {}) {
   const made = [], gone = [];
   return { made, gone, create: (key, path, o) => { if (opts.throws) throw new Error("asset not found"); made.push({ key, path, o }); return {}; }, destroy: (key) => gone.push(key) };
@@ -679,6 +681,195 @@ test("bad fx config values fall back; old config without fx gets defaults", () =
   const p = at0(w.addPlayer(makePlayer(1, "acc1", "Harry")));
   w.command(p, "fishcheck");
   assert.ok(p.chat.some((l) => l.includes("splash VFX_NS_Dust_Poof_Omni_Generic, trail off, hand off")));
+});
+
+
+// ---------------- v1.4.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
+function makeCharacter(opts = {}) {
+  const made = {}, destroyed = [];
+  return { made, destroyed,
+    isAllowed: (m) => !(opts.deny || []).includes(m),
+    create: (key, model, o) => { made[key] = { model, ...o, vw: null, setVirtualWorld(a, b) { this.vw = b; } }; return made[key]; },
+    destroy: (key) => { destroyed.push(key); delete made[key]; } };
+}
+function makeObjects() {
+  const objs = {}, destroyed = [];
+  return { objs, destroyed, create: (key, model, o) => { objs[key] = { model, ...o }; return objs[key]; }, destroy: (key) => { destroyed.push(key); delete objs[key]; } };
+}
+const ADMIN_PERMS = { adm: ["Portkey_Fishing.fishAdmin"] };
+
+test("no bait = cannot cast (toast); baitNeed off = cast without bait", () => {
+  const w = makeWorld(withSpot(tmp()), { noBait: true });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p);
+  assert.strictEqual(p.last("pkfish:phase"), undefined);
+  assert.ok(p.toasts().some((m) => m.includes("ไม่มีเหยื่อ")));
+  const w2 = makeWorld(withSpot(tmp(), { bait: { need: false } }), { noBait: true });
+  const p2 = w2.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w2.cast(p2);
+  assert.strictEqual(p2.last("pkfish:phase").phase, "wait");
+});
+
+test("best bait is used first; right-click pick uses the chosen one; /fishcheck shows bait", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  const b = w.bag();
+  b.give(p, "bait_leech", 2);
+  w.cast(p);
+  assert.strictEqual(b.count(p, "bait_leech"), 1, "leech before lacewing");
+  assert.ok(p.toasts().some((m) => m.includes("น้ำปลิง เหลือ 1")));
+  w.cast(p); // ร่ายเร็วไป = ปลาหนี (เหยื่อหายไปด้วย)
+  const m = b.menus.Portkey_Fishing;
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(m.list(p, "bait_lacewing"))), [{ key: "pick", name: "ใช้เหยื่อนี้ตกปลา" }]);
+  m.run(p, "bait_lacewing", "pick");
+  assert.strictEqual(m.list(p, "bait_lacewing")[0].key, "unpick");
+  w.clock.t += 2000; w.cast(p);
+  assert.strictEqual(b.count(p, "bait_leech"), 1, "picked lacewing used, leech kept");
+  assert.strictEqual(b.count(p, "bait_lacewing"), 49);
+  w.command(p, "fishcheck");
+  assert.ok(p.chat.some((l) => l.includes("Bait: needed - next cast uses Lacewing Flies (picked Lacewing Flies)")));
+});
+
+test("bait effects: flobber halves the wait, leech raises rare, horklump eases the minigame", () => {
+  // flobber: rand 0.5 = รอ 10 วิ -> 5 วิ
+  const w = makeWorld(withSpot(tmp()), { noBait: true, autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.bag().give(p, "bait_flobber", 1);
+  w.cast(p); w.wait(5.1); // ไม่มีเมือกหนอนต้องรอ 10 วิ
+  assert.strictEqual(p.last("pkfish:phase").phase, "bite");
+  // leech: rand 0.75 -> ไม่มีเหยื่อ = ธรรมดา (75 < 80) · น้ำปลิง = หายาก (95 > 80)
+  const run = (bait) => {
+    const w2 = makeWorld(withSpot(tmp(), bait ? {} : { bait: { need: false } }), { noBait: true, autoWin: false, rand: () => 0.75 });
+    const p2 = w2.addPlayer(makePlayer(1, "acc1", "Harry"));
+    if (bait) w2.bag().give(p2, bait, 1);
+    w2.cast(p2); w2.wait(20); w2.cast(p2);
+    return p2.last("pkfish:fight");
+  };
+  assert.strictEqual(run(null).tier, "common");
+  assert.strictEqual(run("bait_leech").tier, "rare");
+  const plain = run("bait_lacewing"), easy = run("bait_horklump");
+  assert.ok(Math.abs(easy.speed - plain.speed * 0.75) < 1e-9);
+  assert.ok(Math.abs(easy.zone - (plain.zone + 0.05)) < 1e-9);
+});
+
+test("admin page registers; no permission = error; spots add / edit / delete from the page", () => {
+  const w = makeWorld(tmp(), { perms: ADMIN_PERMS });
+  const pg = w.page();
+  assert.strictEqual(pg.id, "fishing");
+  assert.strictEqual(pg.script, "/Portkey_Fishing/ui/admin-page.js");
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin", { x: 500, y: 0, z: 0 }));
+  const nob = w.addPlayer(makePlayer(2, "acc2", "Ron"));
+  assert.strictEqual(pg.show(nob), false);
+  assert.ok(w.admin(nob, "spotAdd", {}).error);
+  assert.ok(/เพิ่ม "Pond"/.test(w.admin(adm, "spotAdd", { name: "Pond" })));
+  const st = pg.state(adm);
+  assert.strictEqual(st.spots.length, 1); assert.strictEqual(st.spots[0].d, 0);
+  assert.strictEqual(nob.last("pkfish:spots").list.length, 1, "clients get new spots");
+  w.admin(adm, "spotEdit", { id: st.spots[0].id, r: 20 });
+  assert.strictEqual(pg.state(adm).spots[0].r, 20);
+  w.admin(adm, "spotDel", { id: st.spots[0].id });
+  assert.strictEqual(pg.state(adm).spots.length, 0);
+});
+
+test("admin creates a bait shop: NPC + game stall + pole spawn in front; players get the shop list", () => {
+  const C = makeCharacter(), O = makeObjects();
+  const w = makeWorld(tmp(), { perms: ADMIN_PERMS, character: C, worldObject: O });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin", { x: 1000, y: 2000, z: 300 }));
+  adm.location = () => ({ x: 1000, y: 2000, z: 300, yaw: 90, areaId: "Overland" });
+  const r = w.admin(adm, "shopAdd", { type: "bait", name: "ร้านเหยื่อลุงพิปปิน" });
+  assert.ok(r.includes("NPC ขึ้นแล้ว") && r.includes("แผง ขึ้นแล้ว"), r);
+  const npc = C.made["Portkey_Fishing-shop-p1"];
+  assert.strictEqual(npc.model, "PercivalPippin"); assert.strictEqual(npc.yaw, 90);
+  const parts = Object.values(O.objs);
+  assert.strictEqual(parts.length, 2, "potion stall + fishing pole");
+  assert.ok(parts[0].model.includes("SM_Hamlet_Vendor_Potions_Merged_01"));
+  assert.ok(Math.abs(parts[0].x - 1000) < 1e-6 && Math.abs(parts[0].y - 2110) < 1e-6 && parts[0].z === 205, "110cm in front, on the ground");
+  assert.ok(parts[1].model.includes("SM_Fishingpole_A") && parts[1].collision === false);
+  assert.strictEqual(adm.last("pkfish:shops").list[0].type, "bait");
+  // ขยับแผง = สร้างใหม่ตามค่า
+  w.admin(adm, "shopEdit", { id: "p1", nudge: { z: 20, yaw: 90 } });
+  const p0 = O.objs.pkfish_shop_p1_0;
+  assert.strictEqual(p0.z, 225); assert.strictEqual(p0.yaw, 180);
+  // ไม่มีแผง
+  w.admin(adm, "shopEdit", { id: "p1", style: "none" });
+  assert.strictEqual(Object.keys(O.objs).length, 0);
+  // NPC ที่เกมไม่อนุญาต = ใช้ชาวบ้านแทน
+  const C2 = makeCharacter({ deny: ["PercivalPippin"] });
+  const w2 = makeWorld(tmp(), { perms: ADMIN_PERMS, character: C2 });
+  const a2 = w2.addPlayer(makePlayer(1, "adm", "Admin"));
+  assert.ok(w2.admin(a2, "shopAdd", { type: "fish" }).includes("แผง no WorldObject API"));
+  assert.strictEqual(C2.made["Portkey_Fishing-shop-p1"].model, "T3TownspersonMale3");
+});
+
+test("bait shop: open with E near, buy bait (money checked), pick bait; far away = closed", () => {
+  const w = makeWorld(tmp(), { perms: ADMIN_PERMS, character: makeCharacter(), worldObject: makeObjects() });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  w.admin(adm, "shopAdd", { type: "bait" });
+  const p = w.addPlayer(makePlayer(2, "acc2", "Ron", { x: 150, y: 0, z: 0 }));
+  w.bag().accts.acc2.money = 30;
+  w.client("pkfish:shopOpen", p, { id: "p1" });
+  const v = p.last("pkfish:shop");
+  assert.strictEqual(v.type, "bait"); assert.strictEqual(v.baits.length, 5); assert.strictEqual(v.fish.length, 0); assert.strictEqual(v.money, 30);
+  assert.ok(v.baits[0].image.endsWith("bait_lacewing.webp"));
+  w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "flobber", n: 2 });
+  assert.strictEqual(w.bag().count(p, "bait_flobber"), 2); assert.strictEqual(w.bag().accts.acc2.money, 6);
+  w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "murtlap", n: 1 });
+  assert.strictEqual(w.bag().count(p, "bait_murtlap"), 0);
+  assert.ok(p.toasts().some((m) => m.includes("เงินไม่พอ")));
+  w.client("pkfish:shopAct", p, { id: "p1", op: "pick", bait: "flobber" });
+  assert.strictEqual(p.last("pkfish:shop").baits.find((b) => b.id === "flobber").picked, true);
+  w.client("pkfish:shopAct", p, { id: "p1", op: "sellAll" }); // ร้านเหยื่อรับซื้อปลาไม่ได้
+  assert.ok(!p.toasts().some((m) => m.includes("ขายปลา")));
+  p.position = { x: 5000, y: 0, z: 0 };
+  w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "lacewing", n: 1 });
+  assert.ok(p.last("pkfish:shopClose"));
+  assert.strictEqual(w.bag().accts.acc2.money, 6);
+});
+
+test("fish buyer shop: sell one / all, prices follow form; price change from the page updates shop + bag text", () => {
+  const w = makeWorld(tmp(), { perms: ADMIN_PERMS });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  w.admin(adm, "shopAdd", { type: "fish" });
+  const p = w.addPlayer(makePlayer(2, "acc2", "Ron", { x: 100, y: 100, z: 0 }));
+  const b = w.bag();
+  b.give(p, "fish_carp", 3); b.give(p, "fish_pike_grilled", 1);
+  w.client("pkfish:shopOpen", p, { id: "p1" });
+  let v = p.last("pkfish:shop");
+  assert.strictEqual(v.baits.length, 0);
+  assert.deepStrictEqual(v.fish.map((f) => [f.itemId, f.price, f.n]), [["fish_pike_grilled", 68, 1], ["fish_carp", 10, 3]]);
+  w.client("pkfish:shopAct", p, { id: "p1", op: "sell", itemId: "fish_carp", n: 1 });
+  assert.strictEqual(b.count(p, "fish_carp"), 2); assert.strictEqual(b.accts.acc2.money, 10);
+  w.admin(adm, "fishPrice", { id: "carp", price: 25 });
+  assert.ok(b.catalog.fish_carp.desc.includes("25"));
+  assert.strictEqual(p.last("pkfish:shop").fish.find((f) => f.itemId === "fish_carp").price, 25, "open shop refreshed");
+  w.client("pkfish:shopAct", p, { id: "p1", op: "sellAll" });
+  assert.strictEqual(b.count(p, "fish_carp"), 0); assert.strictEqual(b.count(p, "fish_pike_grilled"), 0);
+  assert.strictEqual(b.accts.acc2.money, 10 + 50 + 68);
+  assert.strictEqual(w.api().statsOf(p).earned, 128);
+  w.admin(adm, "baitPrice", { id: "lacewing", price: 3 });
+  assert.strictEqual(w.page().state(adm).baits[0].price, 3);
+});
+
+test("shops survive restart; /fishcheck shows shops; stop removes NPC, stall and admin page", () => {
+  const C = makeCharacter(), O = makeObjects(), dir = tmp();
+  const w = makeWorld(dir, { perms: ADMIN_PERMS, character: C, worldObject: O });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  w.admin(adm, "shopAdd", { type: "both", name: "Fish & Bait" });
+  w.flush();
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.strictEqual(saved.shops[0].name, "Fish & Bait");
+  w.command(adm, "fishcheck");
+  assert.ok(adm.chat.some((l) => l.includes('Shops: 1 (bait 1, fish buyer 1) - nearest "p1" 0m, NPC ok, stall ok - admin page: OK')), adm.chat.join("\n"));
+  w.stop();
+  assert.deepStrictEqual(Object.keys(C.made), []); assert.deepStrictEqual(Object.keys(O.objs), []);
+  assert.strictEqual(w.apis["sixski-admin"].unreg, "fishing");
+  const C2 = makeCharacter();
+  const w2 = makeWorld(dir, { character: C2 });
+  assert.ok(C2.made["Portkey_Fishing-shop-p1"], "NPC back after restart");
+  assert.ok(w2.logs.some((l) => l.includes("1 shops")));
+  const p = w2.addPlayer(makePlayer(5, "acc5", "Neville"));
+  w2.client("pkfish:hello", p, {});
+  assert.strictEqual(p.last("pkfish:shops").list[0].type, "both");
 });
 
 let failed = 0;

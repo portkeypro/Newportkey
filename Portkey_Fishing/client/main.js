@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_Fishing (ฝั่งผู้เล่น)  v1.4.0
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟ (เซิร์ฟตัดสินเองว่าเหวี่ยงเบ็ด / ดึงปลา / ใช้คาถาโบนัส)
 // - หน้า ui/hud.html: ป้าย "จุดตกปลา" ตอนยืนใกล้ · "รอปลา..." · "ปลากินเหยื่อ! ร่ายเลย!" · การ์ดได้ปลา · ข้อความต่าง ๆ (ภาษาไทย)
 // - ได้ปลา = เล่นท่า Accio ปลา 3 วินาที (ถ้าเกมเล่นได้)
 // - v1.1.0 มินิเกมดึงปลา: หน้า hud.html รับเมาส์ระหว่างเล่น (Web.focusView) · ตัวละครเล่นท่า Accio ปลาค้างไว้ · จบแล้วส่งผลให้เซิร์ฟ
+// - v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา: เดินใกล้ NPC ขึ้นป้าย "กด E" · กด E เปิดหน้าร้านใน hud.html (รับเมาส์) · เดินออกห่าง = ปิดร้าน
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -16,6 +17,7 @@
   const toServer = (ev, d) => { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { console.warn(`[${RES}] emitServer ${ev}:`, e && e.message ? e.message : e); } };
 
   let view = null, ready = false, queue = [];
+  let shops = [], nearShop = null, shopOpen = null;
   let spots = [], near = null, phase = "idle", otherUi = false, otherUiAt = 0, animTimer = null, fighting = false;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 
@@ -30,6 +32,8 @@
     if (id === null || id === undefined || (typeof id === "number" && id < 0)) { view = null; return; }
     view = id; ready = false;
     try { Web.on(id, "fish:result", safe("result", (raw) => { const d = parse(raw) || {}; endFight(); toServer("pkfish:fightEnd", { win: d.win === true }); })); } catch (e) { console.warn(`[${RES}] Web.on result`, e && e.message ? e.message : e); }
+    try { Web.on(id, "fish:shopAct", safe("shopAct", (raw) => { const d = parse(raw) || {}; if (shopOpen) toServer("pkfish:shopAct", { ...d, id: shopOpen }); })); } catch (e) { console.warn(`[${RES}] Web.on shopAct`, e && e.message ? e.message : e); }
+    try { Web.on(id, "fish:shopClose", safe("shopClose", () => closeShop(false))); } catch (e) { console.warn(`[${RES}] Web.on shopClose`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:ready", safe("ready", () => { if (view !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); })); } catch (e) { console.warn(`[${RES}] Web.on`, e && e.message ? e.message : e); }
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
     setTimeout(() => { if (view === id && !ready) { ready = true; const q = queue; queue = []; for (const [ev, d] of q) { try { Web.emit(id, ev, d); } catch { /* ไม่เป็นไร */ } } } }, 2000);
@@ -42,6 +46,28 @@
     if (at) for (const s of spots) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
     const n = best ? best.s.id : null;
     if (n !== near) { near = n; emit("fish:near", { near: !!best, name: best ? best.s.name : "" }); }
+    let bs = null;
+    if (at) for (const s of shops) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!bs || d < bs.d)) bs = { s, d }; }
+    const ns = bs ? bs.s.id : null;
+    if (ns !== nearShop) { nearShop = ns; emit("fish:shopNear", { near: !!bs, name: bs ? bs.s.name : "", type: bs ? bs.s.type : "" }); }
+    if (shopOpen && shopOpen !== nearShop) closeShop(true); // เดินออกห่างร้าน
+  }
+  function closeShop(tellPage) {
+    if (!shopOpen) return;
+    shopOpen = null;
+    if (tellPage) emit("fish:shopHide", {});
+    if (!fighting) focus(false);
+    toServer("pkfish:shopClose", {});
+  }
+  function onE() {
+    if (!nearShop || shopOpen || fighting || uiBusy()) return;
+    toServer("pkfish:shopOpen", { id: nearShop });
+  }
+  let eKey = null;
+  function bindE() {
+    const f = safe("key e", onE);
+    try { Key.bind("e", "down", f); eKey = f; return; } catch { /* ลองแบบเก่า */ }
+    try { Key.bind("e", f); eKey = f; } catch (e) { console.warn(`[${RES}] bind e failed`, e && e.message ? e.message : e); }
   }
   function playCatch(anim) {
     if (!anim || uiBusy()) return;
@@ -72,13 +98,17 @@
     on("localSpellCast", (spell) => { if (uiBusy()) return; toServer("pkfish:cast", { spell: String(spell || "") }); });
     on("pkfish:spots", (raw) => { const d = parse(raw) || {}; spots = Array.isArray(d.list) ? d.list : []; near = undefined; scan(); });
     on("pkfish:phase", (raw) => { const d = parse(raw) || {}; phase = String(d.phase || "idle"); if (phase !== "fight" && fighting) { endFight(); emit("fish:fightStop", {}); } emit("fish:phase", d); });
-    on("pkfish:fight", (raw) => startFight(parse(raw) || {}));
+    on("pkfish:fight", (raw) => { if (shopOpen) { closeShop(true); } startFight(parse(raw) || {}); });
+    on("pkfish:shops", (raw) => { const d = parse(raw) || {}; shops = Array.isArray(d.list) ? d.list : []; nearShop = undefined; scan(); });
+    on("pkfish:shop", (raw) => { const d = parse(raw) || {}; if (!d.id || fighting) return; ensureView(); shopOpen = d.id; emit("fish:shop", d); focus(true); });
+    on("pkfish:shopClose", () => closeShop(true));
     on("pkfish:leap", (raw) => emit("fish:leap", parse(raw) || {}));
     on("pkfish:revelio", (raw) => emit("fish:revelio", parse(raw) || {}));
     on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
     on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim); });
-    on("resourceStop", (name) => { if (name === RES) endFight(); if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
+    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES) endFight(); if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
+    bindE();
     toServer("pkfish:hello", {});
   }
   setTimeout(safe("start", start), 3000);
