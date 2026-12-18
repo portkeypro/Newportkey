@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Fishing",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Portkey",
   "description": "🎣 ตกปลาด้วยการร่ายเวท: ยืนที่จุดตกปลา ร่ายเวทเหวี่ยงเบ็ด ปลากินเหยื่อแล้วร่ายอีกครั้งให้ทัน แล้วเล่นมินิเกมลากเมาส์ดึงปลา (ได้ปลา = ปลาเด้งขึ้นจากน้ำ มีเอฟเฟกต์และเสียง) · Revelio / Levioso / Glacius / Incendio เป็นโบนัส · ปลาเข้ากระเป๋า F5 ขายได้ (ต้องมี Portkey_Bag v1.4.0+ และ sixski-admin v1.9.1+) · /fishcheck เช็กระบบ",
   "mafiahub": {
