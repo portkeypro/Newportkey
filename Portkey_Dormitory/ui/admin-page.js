@@ -15,8 +15,43 @@
 body.pd-dock .app .side{display:none!important}
 body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   document.head.appendChild(st);
+  // v0.3.26 วาดหน้าใหม่แล้วเคอร์เซอร์เด้งไปหน้าสุด (พิมพ์ gryf ได้ fyrg) = ย้ายกลับไปท้ายข้อความ
+  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+  // v0.3.26 หน้าต่างเลือกชุด: ↑↓ เลื่อนและลองใส่ · ←→ หมุนตัว · Enter บันทึก · Esc ยกเลิก (ใส่ชิ้นเดิมคืน)
+  let pk = null;   // { slot, i, orig, tried, timer }
+  const sheetOpen = () => { const s = document.getElementById("sheet"); return !!s && !s.classList.contains("hidden"); };
+  function pkOps() { const b = document.getElementById("sheet-box"); return b ? [...b.querySelectorAll(".op[data-pick]")] : []; }
+  function pkMark(ops) {
+    ops.forEach((o, k) => { o.style.background = k === pk.i ? "#2f6fdb" : ""; });
+    const o = ops[pk.i]; if (o) o.scrollIntoView({ block: "nearest" });
+  }
+  function pkMove(step) {
+    const ops = pkOps(); if (!ops.length) return;
+    pk.i = pk.i < 0 ? (step > 0 ? 0 : ops.length - 1) : Math.max(0, Math.min(ops.length - 1, pk.i + step));
+    pkMark(ops);
+    const id = ops[pk.i].dataset.pick;
+    if (!dock) setDock(true);
+    clearTimeout(pk.timer);
+    pk.timer = setTimeout(() => { if (pk && id) { pk.tried = id; act("outfitWear", { id }); } }, 250);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!pk) return;
+    if (!sheetOpen()) { pk = null; return; }
+    const k = e.key;
+    if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); pkMove(k === "ArrowDown" ? 1 : -1); return; }
+    if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); e.stopImmediatePropagation(); if (dock) act("fitView", { turn: k === "ArrowLeft" ? -45 : 45 }); return; }
+    if (k === "Enter") { const o = pkOps()[pk.i]; if (o) { e.preventDefault(); e.stopImmediatePropagation(); clearTimeout(pk.timer); pk = null; o.click(); } return; }
+    if (k === "Escape") { const p = pk; pk = null; clearTimeout(p.timer); if (p.tried && p.orig && p.tried !== p.orig) act("outfitWear", { id: p.orig }); }
+  }, true);
   function pickGear(slot, id) { act("outfitSet", { set: oSet, g: oG, slot, id }); act("outfitWear", { id }); if (!dock) setDock(true); SX.renderAll(); }
-  function setDock(on) { dock = !!on; document.body.classList.toggle("pd-dock", dock); }
+  function setDock(on) {
+    on = !!on;
+    if (on === dock) return;
+    dock = on;
+    document.body.classList.toggle("pd-dock", dock);
+    // v0.3.25 หดแล้ว: กล้องถอยดูทั้งตัว ตัวละครถูกตรึง สลับเพศตามปุ่มที่เลือก · ขยายกลับ = คืนทุกอย่าง
+    act("fitView", dock ? { on: true, g: oG } : { on: false });
+  }
   setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
@@ -82,7 +117,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="tabs">${sets.map(([k, th]) => `<button class="${oSet === k ? "on" : ""}" data-pd="oset" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
     out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
     if (lists) out.push(`<div class="rw"><input id="pd-ofind" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(oFind)}" /></div>`);
-    out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button><button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
+    out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button>${dock ? `<button class="btn sm" data-pd="oturn" data-v="-45" title="หมุนซ้าย">⟲</button><button class="btn sm" data-pd="oturn" data-v="45" title="หมุนขวา">⟳</button>` : ""}<button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
     for (const [slot, th, icon] of slots) {
       const id = cur[slot] || "";
       const all = (lists && lists[slot]) || [], hit = q ? all.filter((x) => x.toLowerCase().includes(q)) : all;
@@ -117,7 +152,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       return true;
     }
     if (a === "oset") { oSet = d.v; SX.renderAll(); return true; }
-    if (a === "og") { oG = d.v; SX.renderAll(); return true; }
+    if (a === "og") { oG = d.v; if (dock) act("fitView", { g: oG }); SX.renderAll(); return true; }
+    if (a === "oturn") { act("fitView", { turn: Number(d.v) || 0 }); return true; }
     if (a === "olist") { act("outfitList", {}); return true; }
     if (a === "otry") { setDock(true); act("outfitTry", { set: oSet, g: oG }); SX.renderAll(); return true; }
     if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
@@ -125,7 +161,10 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       const slot = d.v, q = oFind.trim().toLowerCase(), all = ((X.gearList || {})[slot]) || [];
       const hit = (q ? all.filter((x) => x.toLowerCase().includes(q)) : all).slice(0, 500);
       const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[slot] || "";
-      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""}`, hit.map((x) => [x, x]), cur, (v) => pickGear(slot, v));
+      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Enter เลือก`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
+      pk = { slot, i: Math.max(-1, hit.indexOf(cur)), orig: cur, tried: "", timer: 0 };
+      if (pk.i >= 0) pkMark(pkOps());
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       return true;
     }
     if (a === "oclr") { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: "" }); return true; }
@@ -138,8 +177,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     return true;
   }
   function input(e) {
-    if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); return true; }
-    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); return true; }
+    if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); caretEnd("pd-find"); return true; }
+    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); caretEnd("pd-ofind"); return true; }
     const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
     if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
     return false;
