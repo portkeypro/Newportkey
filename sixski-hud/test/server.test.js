@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.1.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.2.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["hud", "knownSpells", "mana"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.1.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.2.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -150,7 +150,7 @@ test("data is keyed by character, not server id, and survives restart", () => {
   const a = w.addPlayer(makePlayer(5, "accX", "Ginny"));
   const b = w.addPlayer(makePlayer(6, "accX", "Fred"));
   w.api().setMana(a, 40);
-  w.client("sxhud:layout", a, { layout: { pos: { hp: { x: 0.1, y: 0.2 } }, sz: { hp: 150 }, flip: { mp: true }, scale: 30 } });
+  w.client("sxhud:layout", a, { layout: { pos: { hp: { x: 0.1, y: 0.2 } }, sz: { hp: 150 }, scale: 30 } });
   assert.strictEqual(w.api().getMana(b), 100, "other character on same account untouched");
   w.stop(); // บันทึกทันที
   const saved = JSON.parse(fs.readFileSync(path.join(dir, "players.json"), "utf8"));
@@ -161,7 +161,7 @@ test("data is keyed by character, not server id, and survives restart", () => {
   w2.client("sxhud:hello", a2);
   const l = a2.last("sxhud:layout");
   assert.deepStrictEqual(l.pos.hp, { x: 0.1, y: 0.2 });
-  assert.strictEqual(l.sz.hp, 150); assert.strictEqual(l.flip.mp, true); assert.strictEqual(l.scale, 30);
+  assert.strictEqual(l.sz.hp, 150); assert.strictEqual(l.scale, 30);
 });
 
 test("layout is cleaned and reset works", () => {
@@ -173,10 +173,13 @@ test("layout is cleaned and reset works", () => {
   assert.strictEqual(l.pos.bogus, undefined);
   assert.strictEqual(l.sz.hp, 300); assert.strictEqual(l.scale, 10);
   assert.strictEqual(l.v, undefined, "old layout has no v");
-  w.client("sxhud:layout", p, { layout: { v: 2, len: { hp: 9999, food: 10, logo: 200, exp: 294 } } });
+  w.client("sxhud:layout", p, { layout: { v: 2, len: { exp: 81 } } });
+  assert.strictEqual(p.last("sxhud:layout").v, undefined, "v2 (horizontal bars) layout is not kept as v3");
+  w.client("sxhud:layout", p, { layout: { v: 3, len: { hp: 9999, food: 10, logo: 200, exp: 9999 }, flip: { hp: true } } });
   const l2 = p.last("sxhud:layout");
-  assert.strictEqual(l2.v, 2);
-  assert.deepStrictEqual(l2.len, { hp: 400, food: 40, exp: 294 });
+  assert.strictEqual(l2.v, 3);
+  assert.deepStrictEqual(l2.len, { exp: 400 }, "only EXP has a length");
+  assert.strictEqual(l2.flip, undefined, "vials have no flip");
   w.client("sxhud:layout", p, { reset: true });
   assert.strictEqual(p.last("sxhud:layout"), null);
   w.client("sxhud:layout", p, { layout: "junk" });

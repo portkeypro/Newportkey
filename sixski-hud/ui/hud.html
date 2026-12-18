@@ -24,6 +24,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #panel .row{display:flex;justify-content:space-between}
 #selbox{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid #e9c46a;background:rgba(233,196,106,.08)}
 #hint{font-size:12px;line-height:1.5;color:#cbb98a}
+.num{font-family:system-ui,"Segoe UI",sans-serif;font-weight:800;letter-spacing:.5px;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
+@keyframes vsurf{from{-webkit-mask-position:0 0,0 0;mask-position:0 0,0 0}to{-webkit-mask-position:calc(var(--w) * -1) 0,0 0;mask-position:calc(var(--w) * -1) 0,0 0}}
+@keyframes vcaus{0%{transform:translate(-8%,4%) scale(1.05)}50%{transform:translate(8%,-6%) scale(1.15)}100%{transform:translate(-8%,4%) scale(1.05)}}
+@keyframes vslosh{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
 </style>
 </head>
 <body>
@@ -36,14 +40,13 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       <b id="selName" style="font-size:13px"></b>
       <label><span class="row"><span>ย่อ / ขยาย</span><span id="szShow"></span></span><input id="sz" type="range" min="20" max="300"></label>
       <label id="lenRow"><span class="row"><span>หลอดสั้น / ยาว</span><span id="lenShow"></span></span><input id="len" type="range" min="40" max="400"></label>
-      <button id="flip">↔ กลับฝั่ง (ซ้าย/ขวา)</button>
     </div>
     <div style="display:flex;gap:6px"><button id="done" class="on" style="flex:1">เสร็จ (บันทึก)</button><button id="reset">คืนค่าเดิม</button></div>
-    <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาด ความยาวหลอด หรือกลับฝั่งได้ในกล่องด้านบน</div>
+    <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาดได้ในกล่องด้านบน (หลอด EXP ปรับความยาวได้ด้วย) · "ขนาดทั้งหมด" ย่อขยายทั้งชุดพร้อมกัน</div>
   </div>
 </div>
 <script>
-// sixski-hud v2.1.0: HUD HOGWHAT (โลโก้ตามบ้าน + หลอด HP MP FOOD WATER ชุดใหม่ + EXP หลอดยาวสีเทาใส) · จัดวางได้ (/hudedit)
+// sixski-hud v2.2.0: HUD HOGWHAT (โลโก้ตามบ้าน + หลอดแก้ว HP MP WATER FOOD ของเหลวขึ้นลงตามค่า + EXP หลอดยาวสีเทาใส) · จัดวางได้ (/hudedit)
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[sixski-hud] callEvent", n, e); } };
   const report = (msg) => { console.error("[sixski-hud]", msg); send("v:error", { msg: String(msg) }); };
@@ -57,25 +60,25 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 
   // ขนาดออกแบบ 1600x900: ตำแหน่งเก็บเป็นสัดส่วนของจอ (0-1)
   const BW = 1600, BH = 900;
-  // หลอดชุดใหม่ (v2.1.0): ภาพกว้าง ~310px · ตัดเป็น 3 ส่วน ซ้าย 0-80 (ไอคอน) · กลาง 80-270 (ยืดตามความยาว) · ขวา 270-จบ (หัวลูกศร)
-  // ช่องหลอดอยู่ที่ x 64-290 ของภาพ · ty = แนวบน/ล่างของช่องหลอด · *_empty.png = ภาพเดียวกันแต่ช่องหลอดมืด
-  const BARS = [
-    { id: "hp", label: "HP", src: "img/hp.png", srcE: "img/hp_empty.png", W: 310, H: 63, ty: [20, 44] },
-    { id: "mp", label: "MP", src: "img/mp.png", srcE: "img/mp_empty.png", W: 308, H: 63, ty: [20, 46] },
-    { id: "food", label: "FOOD", src: "img/food.png", srcE: "img/food_empty.png", W: 308, H: 54, ty: [19, 36] },
-    { id: "water", label: "WATER", src: "img/water.png", srcE: "img/water_empty.png", W: 307, H: 55, ty: [18, 36] },
-    { id: "exp", label: "EXP" },
+  // หลอดแก้ว (v2.2.0): ภาพ 168x494 · ช่องของเหลวอยู่ที่ x 46-122, y 118-353 (โค้งมุม 37) · ตัวเลขอยู่บนป้ายช่วง y ~430
+  // vial_*_empty.png = ภาพเดียวกันแต่ช่องของเหลวมืด · VK = ขนาดหลอดเทียบกับโลโก้
+  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 438, VK = 1.25;
+  const VIALS = [
+    { id: "hp", label: "HP", c: "255,110,100", wave: 1.6, caus: 4 },
+    { id: "mp", label: "MP", c: "130,190,255", wave: 1.6, caus: 5 },
+    { id: "water", label: "WATER", c: "150,230,255", wave: 2.2, caus: 6 },
+    { id: "food", label: "FOOD", c: "255,210,120", wave: 2.2, caus: 6 },
   ];
-  const SL = 80, SM = 190, SR0 = 270, T0 = 64, T1 = 290, BAR_K = 2.3;
+  const WAVE = 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'><path d='M0 5 Q10 0 20 5 T40 5 V10 H0Z' fill='black'/></svg>") + '")';
   const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
   const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP" };
-  const DEF_PX = { logo: { x: 740, y: 803 }, hp: { x: 532, y: 823 }, mp: { x: 847, y: 823 }, food: { x: 641, y: 869 }, water: { x: 838, y: 869 }, exp: { x: 325, y: 891 } };
-  const DEF_SZ = { logo: 69, hp: 135, mp: 135, food: 54, water: 54, exp: 103 };
-  const DEF_LEN = { hp: 89, mp: 89, food: 142, water: 142, exp: 294 };
-  const LAYOUT_V = 2; // ค่าจัดวางจากหลอดชุดเก่า (ไม่มี v) ใช้กับภาพใหม่ไม่ได้ → ใช้ค่าเริ่มต้นแทน
-  const DEF_FLIP = { hp: true, food: true };
-  const DEF_SCALE = 24;
-  const CLUSTER = { x0: 325, x1: 1270, y0: 803, y1: 899 }; // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)
+  // ค่าเริ่มต้นตามหน้าตัวอย่าง: อาหาร | เลือด | โลโก้ | มานา | น้ำ ชิดกันที่มุมซ้ายล่าง · EXP ยาวเท่าแผงอยู่ใต้
+  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 880 } };
+  const DEF_SZ = { logo: 90, hp: 80, mp: 80, water: 55, food: 55, exp: 103 };
+  const DEF_LEN = { exp: 81 };
+  const LAYOUT_V = 3; // ค่าจัดวางของหลอดนอน (v2) ใช้กับหลอดแก้วไม่ได้ → ใช้ค่าเริ่มต้นแทน
+  const DEF_SCALE = 26;
+  const CLUSTER = { x0: 45, x1: 332, y0: 747, y1: 889 }; // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)
 
   let conf = { hud: { pos: "bc", x: 50, y: 100, scale: 100, showId: true } };
   let st = null, lay = null, edit = false, sel = null, drag = null;
@@ -85,22 +88,23 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const mk = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; parent.appendChild(e); return e; };
   const els = {};
   const logo = mk("div", "el", root); const logoImg = mk("img", "", logo); logo.style.zIndex = 2; els.logo = { box: logo };
-  for (const b of BARS) {
+  for (const b of VIALS) {
     const box = mk("div", "el", root);
-    const art = mk("div", "art", box);
-    const e = { b, box, art };
-    if (b.id === "exp") {
-      e.track = mk("div", "", art); e.fill = mk("div", "", art);
-    } else {
-      const layer = (src, alt) => { const l = mk("div", "", art); const sl = [0, 1, 2].map(() => { const d = mk("div", "", l); const i = mk("img", "", d); i.src = src; i.alt = alt; return { d, i }; }); return { l, sl }; };
-      e.empty = layer(b.srcE, ""); e.full = layer(b.src, b.label);
-    }
-    e.num = mk("div", "num", box);
-    els[b.id] = e;
+    const empty = mk("img", "", box); empty.src = `img/vial_${b.id}_empty.png`; empty.alt = b.label;
+    const clip = mk("div", "", box);
+    const full = mk("img", "", clip); full.src = `img/vial_${b.id}.png`; full.alt = "";
+    const fx = mk("div", "", clip); const fx1 = mk("div", "", fx); const fx3 = mk("div", "", fx);
+    const numEl = mk("div", "num", box);
+    els[b.id] = { b, box, empty, clip, full, fx, fx1, fx3, num: numEl };
+  }
+  {
+    const box = mk("div", "el", root); const art = mk("div", "art", box);
+    els.exp = { b: { id: "exp" }, box, track: mk("div", "", art), fill: mk("div", "", art), num: mk("div", "num", box) };
   }
   for (const id of Object.keys(els)) els[id].box.addEventListener("pointerdown", (e) => startDrag(id, e));
 
   // ---------- ค่าจัดวาง ----------
+  // ตำแหน่งที่เก็บ = ตำแหน่งที่ขนาด 100% · ขนาดทั้งหมด (ของผู้เล่นและแอดมิน) ย่อ/ขยายทั้งชุดเข้าหาจุดยึดของกลุ่ม จึงไม่เกิดช่องว่าง
   const sw = () => window.innerWidth || BW, sh = () => window.innerHeight || BH;
   function clusterShift() {
     const h = conf.hud || {}, cw = (CLUSTER.x1 - CLUSTER.x0) / BW, ch = (CLUSTER.y1 - CLUSTER.y0) / BH;
@@ -112,19 +116,26 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     else if (h.pos === "custom") { tx = (Number(h.x) || 0) / 100 - cw / 2; ty = (Number(h.y) || 0) / 100 - ch; }
     return { dx: tx - cx0, dy: ty - cy0 };
   }
+  function anchor() {
+    const s = clusterShift(), h = conf.hud || {};
+    const x0 = CLUSTER.x0 / BW + s.dx, x1 = CLUSTER.x1 / BW + s.dx, y0 = CLUSTER.y0 / BH + s.dy, y1 = CLUSTER.y1 / BH + s.dy;
+    const ax = h.pos === "bl" ? x0 : h.pos === "br" ? x1 : h.pos === "tl" ? x0 : (x0 + x1) / 2;
+    return { x: ax, y: h.pos === "tl" ? y0 : y1 };
+  }
+  const scaleOf = () => (lay && lay.scale != null ? lay.scale : DEF_SCALE);
+  const factor = () => (scaleOf() / DEF_SCALE) * ((Number(conf.hud && conf.hud.scale) || 100) / 100);
   function posOf(id) {
     const p = lay && lay.pos && lay.pos[id];
     if (p) return p;
     const s = clusterShift();
     return { x: DEF_PX[id].x / BW + s.dx, y: DEF_PX[id].y / BH + s.dy };
   }
+  function screenPos(id) { const p = posOf(id), a = anchor(), f = factor(); return { x: a.x + (p.x - a.x) * f, y: a.y + (p.y - a.y) * f }; }
   const szOf = (id) => (lay && lay.sz && lay.sz[id] != null ? lay.sz[id] : DEF_SZ[id] || 100);
-  const flipOf = (id) => (lay && lay.flip ? !!lay.flip[id] : !!DEF_FLIP[id]);
   const lenOf = (id) => (lay && lay.len && lay.len[id] != null ? lay.len[id] : DEF_LEN[id] || 100);
-  const scaleOf = () => (lay && lay.scale != null ? lay.scale : DEF_SCALE);
   function curLayout() {
-    const out = { v: LAYOUT_V, pos: {}, sz: {}, flip: {}, len: {}, scale: scaleOf() };
-    for (const id of Object.keys(els)) { out.pos[id] = posOf(id); out.sz[id] = szOf(id); if (flipOf(id)) out.flip[id] = true; if (id !== "logo") out.len[id] = lenOf(id); }
+    const out = { v: LAYOUT_V, pos: {}, sz: {}, len: { exp: lenOf("exp") }, scale: scaleOf() };
+    for (const id of Object.keys(els)) { out.pos[id] = posOf(id); out.sz[id] = szOf(id); }
     return out;
   }
   function saveLayout() { lay = curLayout(); send("v:layout", { layout: lay }); }
@@ -143,53 +154,56 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   function render() {
     root.classList.toggle("hide", !st || (!!st.hidden && !edit));
     root.classList.toggle("edit", edit);
-    const W = sw(), H = sh(), u = W / BW, s = (scaleOf() / 100) * ((Number(conf.hud && conf.hud.scale) || 100) / 100) * u;
+    const W = sw(), H = sh(), u = W / BW, s = (DEF_SCALE / 100) * factor() * u;
     // โลโก้
-    const lp = posOf("logo"), lw = 700 * s * szOf("logo") / 100;
+    const lp = screenPos("logo"), lw = 700 * s * szOf("logo") / 100;
     const src = LOGOS[st && LOGOS[st.house] ? st.house : ""];
     if (logoImg.getAttribute("src") !== src) logoImg.src = src;
     const lh = lw * 503 / 700; // ทุกโลโก้สูงเท่าโลโก้รวม (รูปบ้านสัดส่วนไม่เท่ากัน)
     Object.assign(logo.style, { left: `${lp.x * W}px`, top: `${lp.y * H}px`, width: `${lw}px`, height: `${lh}px` });
     logoImg.style.cssText = "height:100%;width:auto;max-width:none;margin:0 auto";
     logo.classList.toggle("sel", edit && sel === "logo");
-    // ป้าย ID
+    // หลอดแก้ว
+    for (const b of VIALS) {
+      const e = els[b.id], p = screenPos(b.id), k = s * VK * szOf(b.id) / 100, v = valOf(b.id), pct = pctOf(v);
+      const Wd = VW * k, Hd = VH * k, cut = (TY1 - (TY1 - TY0) * pct) * k;
+      const wv = Math.max(3, 9 * k), ww = Math.max(14, 40 * k);
+      e.box.classList.toggle("sel", edit && sel === b.id);
+      Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${Wd}px`, height: `${Hd}px` });
+      e.empty.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
+      // ชั้นของเหลว: ตัดภาพเต็มตามระดับค่า · ขอบบนเป็นคลื่นที่เลื่อนไปเรื่อย ๆ (ผิวน้ำ)
+      const mask = `${WAVE} 0 0/${ww}px ${wv}px repeat-x,linear-gradient(#000,#000) 0 ${wv}px/100% 100% no-repeat`;
+      e.clip.style.cssText = `position:absolute;left:0;top:${cut - wv}px;width:${Wd}px;height:${Hd - cut + wv}px;overflow:hidden;transition:top .25s,height .25s;-webkit-mask:${mask};mask:${mask};--w:${ww}px;animation:vsurf ${b.wave}s linear infinite`;
+      e.full.style.cssText = `position:absolute;left:0;top:${-(cut - wv)}px;width:${Wd}px;height:${Hd}px;max-width:none;transition:top .25s`;
+      // แสงในน้ำส่ายไปมา + เงาขอบหลอดให้ดูกลม + แสงผิวน้ำโยก
+      e.fx.style.cssText = `position:absolute;left:${TX0 * k}px;top:${TY0 * k - cut + wv}px;width:${(TX1 - TX0) * k}px;height:${(TY1 - TY0) * k}px;border-radius:${TR * k}px;overflow:hidden;pointer-events:none;box-shadow:inset ${3 * k + 1}px 0 ${6 * k + 2}px rgba(255,255,255,.22),inset ${-8 * k - 2}px 0 ${10 * k + 3}px rgba(0,0,0,.5)`;
+      e.fx1.style.cssText = `position:absolute;left:-30%;top:-10%;width:160%;height:120%;background:radial-gradient(ellipse 30% 12% at 30% 30%,rgba(${b.c},.55),transparent 70%),radial-gradient(ellipse 25% 10% at 70% 55%,rgba(255,255,255,.35),transparent 70%),radial-gradient(ellipse 35% 14% at 40% 80%,rgba(${b.c},.45),transparent 70%);mix-blend-mode:screen;filter:blur(${Math.max(1, 2 * k)}px);animation:vcaus ${b.caus}s ease-in-out infinite`;
+      e.fx3.style.cssText = `position:absolute;left:-10%;top:${Math.max(0, cut - TY0 * k) - 1}px;width:120%;height:${Math.max(2, 5 * k)}px;background:linear-gradient(rgba(255,255,255,.5),rgba(${b.c},0));transform-origin:50% 50%;animation:vslosh 2.6s ease-in-out infinite`;
+      // ตัวเลข: โชว์แค่ค่าปัจจุบัน (ค่าเต็มคือ 100 อยู่แล้ว) · ไม่มีค่า = "-"
+      const fs = Math.max(12, 34 * k);
+      e.num.textContent = v ? `${Math.round(v.cur)}` : "-";
+      e.num.style.cssText = `left:-20px;top:${NUM_Y * k - fs / 2}px;width:${Wd + 40}px;height:${fs}px;font-size:${fs}px`;
+    }
+    // EXP
+    {
+      const e = els.exp, p = screenPos("exp"), k = s * szOf("exp") / 100, v = valOf("exp"), pct = pctOf(v);
+      const L = 1300 * k * lenOf("exp") / 100, h = Math.max(8, 30 * k);
+      e.box.classList.toggle("sel", edit && sel === "exp");
+      e.box.style.display = v || edit ? "" : "none";
+      Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${L}px`, height: `${h}px` });
+      e.track.style.cssText = `position:absolute;inset:0;border-radius:${h / 2}px;background:rgba(10,10,12,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(201,162,74,.35)`;
+      e.fill.style.cssText = `position:absolute;left:0;top:0;width:${L * pct}px;height:${h}px;border-radius:${h / 2}px;transition:width .25s;background:linear-gradient(rgba(240,240,240,.55),rgba(170,170,170,.45) 45%,rgba(120,120,120,.4) 55%,rgba(150,150,150,.45))`;
+      const fs = Math.max(11, h * 0.9);
+      e.num.textContent = v ? `Lv ${v.lv || 1} · ${Math.round(v.cur)} / ${Math.round(v.max)}` : "-";
+      e.num.style.cssText = `left:0;top:${(h - fs) / 2}px;width:${L}px;height:${fs}px;font-size:${fs}px`;
+    }
+    // ป้าย ID: อยู่เหนือหลอดเลือด ตรงกลางหลอด
     const tag = $("idtag");
     if (st && conf.hud && conf.hud.showId !== false) {
+      const hp = screenPos("hp"), hw = VW * s * VK * szOf("hp") / 100;
       tag.style.display = ""; tag.textContent = `${st.id != null ? `ID ${st.id} · ` : ""}${st.name || ""}`;
-      tag.style.left = `${lp.x * W + lw / 2}px`; tag.style.top = `${Math.max(0, lp.y * H - 22)}px`;
+      tag.style.left = `${hp.x * W + hw / 2}px`; tag.style.top = `${Math.max(0, hp.y * H - 22)}px`;
     } else tag.style.display = "none";
-    // หลอด
-    for (const b of BARS) {
-      const e = els[b.id], p = posOf(b.id), k = s * szOf(b.id) / 100, fl = flipOf(b.id), v = valOf(b.id), pct = pctOf(v);
-      e.box.classList.toggle("sel", edit && sel === b.id);
-      e.box.style.display = v || edit || b.id !== "exp" ? "" : "none"; // v2.0.1 ไม่มีค่า = โชว์หลอดว่างพร้อม "-" ไม่หายไป
-      e.num.textContent = v ? `${b.id === "exp" ? `Lv ${v.lv || 1} · ` : ""}${Math.round(v.cur)} / ${Math.round(v.max)}` : "-";
-      if (b.id === "exp") {
-        const L = 1300 * k * lenOf("exp") / 100, h = Math.max(8, 30 * k);
-        Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${L}px`, height: `${h}px` });
-        e.track.style.cssText = `position:absolute;inset:0;border-radius:${h / 2}px;background:rgba(10,10,12,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(201,162,74,.35)`;
-        e.fill.style.cssText = `position:absolute;left:0;top:0;width:${L * pct}px;height:${h}px;border-radius:${h / 2}px;transition:width .25s;background:linear-gradient(rgba(240,240,240,.55),rgba(170,170,170,.45) 45%,rgba(120,120,120,.4) 55%,rgba(150,150,150,.45))`;
-        e.num.style.cssText = `left:0;top:0;width:${L}px;height:${h}px;font-size:${Math.max(9, h * 0.75)}px`;
-        continue;
-      }
-      // หลอด 3 ส่วน: ซ้ายกับขวาคงที่ ส่วนกลางยืดตามความยาว (ไอคอนกับหัวลูกศรไม่เบี้ยว)
-      const kb = k * BAR_K, M = SM * lenOf(b.id) / 100, R = b.W - SR0, z = M / SM;
-      const Wd = (SL + M + R) * kb, Hd = b.H * kb;
-      const t0 = T0 * kb, t1 = (T1 - SR0 + SL + M) * kb, ty0 = b.ty[0] * kb, ty1 = b.ty[1] * kb;
-      Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${Wd}px`, height: `${Hd}px` });
-      e.art.style.transform = fl ? "scaleX(-1)" : "none";
-      const sl = (part, i) => {
-        const base = `position:absolute;top:0;height:${Hd}px;overflow:hidden;`;
-        const im = (w, x) => `position:absolute;top:0;left:${-x}px;width:${w}px;height:${Hd}px;max-width:none`;
-        if (i === 0) { part.d.style.cssText = base + `left:0;width:${SL * kb + 0.5}px`; part.i.style.cssText = im(b.W * kb, 0); }
-        else if (i === 1) { part.d.style.cssText = base + `left:${SL * kb}px;width:${M * kb + 0.5}px`; part.i.style.cssText = im(b.W * kb * z, SL * kb * z); }
-        else { part.d.style.cssText = base + `left:${(SL + M) * kb}px;width:${R * kb}px`; part.i.style.cssText = im(b.W * kb, SR0 * kb); }
-      };
-      e.empty.l.style.cssText = "position:absolute;inset:0";
-      e.full.l.style.cssText = `position:absolute;left:0;top:0;height:${Hd}px;width:${t0 + (t1 - t0) * pct}px;overflow:hidden;transition:width .25s`;
-      e.empty.sl.forEach(sl); e.full.sl.forEach(sl);
-      e.num.style.cssText = `left:${fl ? Wd - t1 : t0}px;top:${ty0}px;width:${t1 - t0}px;height:${ty1 - ty0}px;font-size:${Math.max(9, (ty1 - ty0) * 0.72)}px`;
-    }
     // แผงจัดวาง
     if (edit) {
       $("scale").value = scaleOf(); $("scaleShow").textContent = `${scaleOf()}%`;
@@ -197,10 +211,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       if (sel) {
         $("selName").textContent = `ชิ้นที่เลือก: ${NAMES[sel]}`;
         $("sz").value = szOf(sel); $("szShow").textContent = `${szOf(sel)}%`;
-        $("flip").style.display = sel === "logo" || sel === "exp" ? "none" : "";
-        $("lenRow").style.display = sel === "logo" ? "none" : "";
-        if (sel !== "logo") { $("len").value = lenOf(sel); $("lenShow").textContent = `${lenOf(sel)}%`; }
-        $("flip").classList.toggle("on", flipOf(sel));
+        $("lenRow").style.display = sel === "exp" ? "" : "none";
+        if (sel === "exp") { $("len").value = lenOf("exp"); $("lenShow").textContent = `${lenOf("exp")}%`; }
       }
     }
   }
@@ -212,12 +224,13 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
     lay = curLayout();
     const p = posOf(id);
-    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
+    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, f: factor() || 1 };
     render();
   }
   window.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    lay.pos[drag.id] = { x: drag.ox + (e.clientX - drag.sx) / sw(), y: drag.oy + (e.clientY - drag.sy) / sh() };
+    // ระยะบนจอหารด้วยขนาดทั้งหมด เพื่อให้ชิ้นตามเมาส์พอดีไม่ว่าจะย่ออยู่เท่าไร
+    lay.pos[drag.id] = { x: drag.ox + (e.clientX - drag.sx) / sw() / drag.f, y: drag.oy + (e.clientY - drag.sy) / sh() / drag.f };
     render();
   });
   window.addEventListener("pointerup", () => { if (!drag) return; drag = null; saveLayout(); });
@@ -225,9 +238,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   $("scale").addEventListener("change", saveLayout);
   $("sz").addEventListener("input", (e) => { if (!sel) return; lay = curLayout(); lay.sz[sel] = Number(e.target.value); render(); });
   $("sz").addEventListener("change", saveLayout);
-  $("len").addEventListener("input", (e) => { if (!sel || sel === "logo") return; lay = curLayout(); lay.len[sel] = Number(e.target.value); render(); });
+  $("len").addEventListener("input", (e) => { if (sel !== "exp") return; lay = curLayout(); lay.len.exp = Number(e.target.value); render(); });
   $("len").addEventListener("change", saveLayout);
-  $("flip").addEventListener("click", () => { if (!sel || sel === "logo" || sel === "exp") return; lay = curLayout(); if (lay.flip[sel]) delete lay.flip[sel]; else lay.flip[sel] = true; render(); saveLayout(); });
   $("reset").addEventListener("click", () => { lay = null; sel = null; render(); send("v:layout", { reset: true }); });
   $("done").addEventListener("click", () => { sel = null; drag = null; send("v:editDone", null); });
 

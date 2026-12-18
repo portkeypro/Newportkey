@@ -1,4 +1,4 @@
-// เทสหน้า HUD (ui/hud.html) ด้วย Chromium: วาดได้ · ค่าในหลอดถูก · กลับฝั่ง · จัดวาง/ลาก · ส่ง layout
+// เทสหน้า HUD (ui/hud.html) ด้วย Chromium: วาดได้ · ระดับของเหลวถูก · ป้าย ID · จัดวาง/ลาก/ย่อทั้งชุด · ส่ง layout
 // รัน: node sixski-hud/test/ui.test.js [ภาพผลลัพธ์.png]
 const path = require("path");
 const assert = require("assert");
@@ -27,28 +27,46 @@ const shot = process.argv[2];
   await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 }, blocked: false, hidden: false });
   await page.waitForTimeout(600);
 
-  await check("all bars and numbers shown", async () => {
+  const rects = () => page.evaluate(() => [...document.querySelectorAll(".el")].map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
+  const lastLayout = async () => (await sent()).filter((s) => s[0] === "v:layout").pop()[1];
+
+  await check("all vials and numbers shown (value only)", async () => {
     const nums = await page.$$eval(".num", (n) => n.map((x) => x.textContent));
-    assert.deepStrictEqual(nums, ["72 / 100", "45 / 100", "88 / 100", "30 / 100", "Lv 4 · 391 / 1000"]);
+    assert.deepStrictEqual(nums, ["72", "45", "30", "88", "Lv 4 · 391 / 1000"]);
   });
   await check("house logo used", async () => { assert.ok((await page.$eval(".el img", (i) => i.getAttribute("src"))).includes("house_gryffindor")); });
-  await check("id tag", async () => { assert.strictEqual(await page.$eval("#idtag", (t) => t.textContent), "ID 7 · Harry"); });
-  await check("images load", async () => {
-    const bad = await page.$$eval("img", (imgs) => imgs.filter((i) => i.getAttribute("src") && !(i.complete && i.naturalWidth > 0)).map((i) => i.src));
-    assert.deepStrictEqual(bad, []);
+  await check("images load (vials + empty vials)", async () => {
+    const imgs = await page.$$eval("img", (i) => i.map((x) => ({ src: x.getAttribute("src"), ok: x.complete && x.naturalWidth > 0 })));
+    assert.deepStrictEqual(imgs.filter((i) => !i.ok), []);
+    for (const id of ["hp", "mp", "water", "food"]) { assert.ok(imgs.some((i) => i.src === `img/vial_${id}.png`)); assert.ok(imgs.some((i) => i.src === `img/vial_${id}_empty.png`)); }
   });
-  await check("HP fill width follows value", async () => {
-    const w = await page.evaluate(() => { const f = document.querySelectorAll(".el")[1].querySelectorAll(".art > div")[1]; return parseFloat(f.style.width); });
-    const kb = 0.24 * 1.35 * 2.3, M = 190 * 0.89, t0 = 64 * kb, t1 = (20 + 80 + M) * kb;
-    assert.ok(Math.abs(w - (t0 + (t1 - t0) * 0.72)) < 0.5, `got ${w}`);
+  await check("HP liquid level follows value", async () => {
+    const top = await page.evaluate(() => parseFloat(document.querySelectorAll(".el")[1].children[1].style.top));
+    const k = 0.26 * 1.25 * 0.8, cut = (353 - 235 * 0.72) * k;
+    assert.ok(Math.abs(top - (cut - 3)) < 0.5, `got ${top}`);
+    await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 10, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
+    const top2 = await page.evaluate(() => parseFloat(document.querySelectorAll(".el")[1].children[1].style.top));
+    assert.ok(top2 > top + 10, `lower liquid moves down: ${top} -> ${top2}`);
+    await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
   });
-  await check("default layout flips HP/FOOD and puts EXP under logo", async () => {
-    const r = await page.evaluate(() => [...document.querySelectorAll(".el")].map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
-    const [logo, hp, mp, , , exp] = r;
-    assert.ok(hp.x + hp.w <= logo.x + logo.w / 2 && mp.x >= logo.x + logo.w / 3, "HP left, MP right of logo");
-    assert.ok(exp.y > logo.y + logo.h * 0.6, "EXP under logo");
-    const t = await page.evaluate(() => document.querySelectorAll(".el")[1].querySelector(".art").style.transform);
-    assert.strictEqual(t, "scaleX(-1)");
+  await check("liquid surface is animated (wave + light)", async () => {
+    const a = await page.evaluate(() => { const v = document.querySelectorAll(".el")[1]; return [getComputedStyle(v.children[1]).animationName, getComputedStyle(v.children[1].children[1].children[0]).animationName]; });
+    assert.deepStrictEqual(a, ["vsurf", "vcaus"]);
+  });
+  await check("default layout: food | hp | logo | mp | water, EXP under", async () => {
+    const [logo, hp, mp, water, food, exp] = await rects();
+    assert.ok(food.x < hp.x && hp.x < logo.x && logo.x < mp.x && mp.x < water.x, "left-to-right order");
+    assert.ok(Math.abs(hp.y + hp.h - (mp.y + mp.h)) < 1 && Math.abs(water.y + water.h - (hp.y + hp.h)) < 2, "bottoms aligned");
+    assert.ok(water.h < hp.h * 0.8 && food.h < hp.h * 0.8, "water/food smaller");
+    assert.ok(exp.y >= hp.y + hp.h - 1, "EXP under vials");
+    assert.ok(Math.abs(hp.x - 69) < 1 && Math.abs(mp.x - 264) < 1, `hp ${hp.x} mp ${mp.x}`);
+  });
+  await check("id tag sits above HP vial", async () => {
+    const [, hp] = await rects();
+    const t = await page.$eval("#idtag", (e) => { const b = e.getBoundingClientRect(); return { text: e.textContent, cx: b.x + b.width / 2, bottom: b.y + b.height }; });
+    assert.strictEqual(t.text, "ID 7 · Harry");
+    assert.ok(Math.abs(t.cx - (hp.x + hp.w / 2)) < 1.5, `centered ${t.cx} vs ${hp.x + hp.w / 2}`);
+    assert.ok(t.bottom <= hp.y + 2, "above");
   });
   if (shot) await page.screenshot({ path: shot });
 
@@ -58,53 +76,88 @@ const shot = process.argv[2];
     await emit("v:state", { name: "Harry", id: 7, house: "", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 }, hidden: false });
   });
 
-  await check("edit mode: drag moves part and sends layout", async () => {
+  await check("edit mode: drag moves vial and sends layout v3", async () => {
     await emit("v:edit", { on: true });
-    const box = await page.evaluate(() => { const b = document.querySelectorAll(".el")[2].getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
+    const r = (await rects())[2];
+    const box = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
     await page.mouse.move(box.x, box.y); await page.mouse.down();
-    await page.mouse.move(box.x - 300, box.y - 400, { steps: 5 }); await page.mouse.up();
-    const last = (await sent()).filter((s) => s[0] === "v:layout").pop();
-    assert.ok(last, "layout sent");
-    const p = last[1].layout.pos.mp;
-    assert.ok(Math.abs(p.x - (847 - 300) / 1600) < 0.01 && Math.abs(p.y - (823 - 400) / 900) < 0.01, JSON.stringify(p));
-    assert.strictEqual(last[1].layout.v, 2);
+    await page.mouse.move(box.x - 100, box.y - 300, { steps: 5 }); await page.mouse.up();
+    const l = (await lastLayout()).layout;
+    const p = l.pos.mp;
+    assert.ok(Math.abs(p.x - 164 / 1600) < 0.005 && Math.abs(p.y - 447 / 900) < 0.005, JSON.stringify(p));
+    assert.strictEqual(l.v, 3);
+    assert.strictEqual(l.flip, undefined);
     assert.ok(await page.$eval("#selbox", (s) => s.style.display === "flex"), "selected box shown");
+    assert.ok(await page.$eval("#lenRow", (s) => s.style.display === "none"), "no length slider for vials");
+    assert.strictEqual(await page.$("#flip"), null, "no flip button");
   });
-  await check("edit mode: flip and size", async () => {
-    await page.click("#flip");
-    let last = (await sent()).filter((s) => s[0] === "v:layout").pop()[1].layout;
-    assert.strictEqual(last.flip.mp, true);
+  await check("edit mode: size slider", async () => {
+    const w0 = (await rects())[2].w;
     await page.$eval("#sz", (s) => { s.value = 150; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
-    last = (await sent()).filter((s) => s[0] === "v:layout").pop()[1].layout;
-    assert.strictEqual(last.sz.mp, 150);
+    assert.strictEqual((await lastLayout()).layout.sz.mp, 150);
+    const w1 = (await rects())[2].w;
+    assert.ok(Math.abs(w1 / w0 - 150 / 80) < 0.02, `${w0} -> ${w1}`);
   });
-  await check("edit mode: length slider makes bar longer", async () => {
-    const w0 = await page.evaluate(() => document.querySelectorAll(".el")[2].getBoundingClientRect().width);
-    await page.$eval("#len", (s) => { s.value = 200; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
-    const last = (await sent()).filter((s) => s[0] === "v:layout").pop()[1].layout;
-    assert.strictEqual(last.len.mp, 200);
-    const w1 = await page.evaluate(() => document.querySelectorAll(".el")[2].getBoundingClientRect().width);
-    assert.ok(w1 > w0 * 1.3, `${w0} -> ${w1}`);
+  await check("edit mode: EXP length slider", async () => {
+    const r = (await rects())[5];
+    await page.mouse.move(r.x + 5, r.y + r.h / 2); await page.mouse.down(); await page.mouse.up();
+    assert.ok(await page.$eval("#lenRow", (s) => s.style.display === ""), "length slider for EXP");
+    await page.$eval("#len", (s) => { s.value = 162; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
+    assert.strictEqual((await lastLayout()).layout.len.exp, 162);
+    const w1 = (await rects())[5].w;
+    assert.ok(Math.abs(w1 / r.w - 2) < 0.02, `${r.w} -> ${w1}`);
   });
   if (shot) await page.screenshot({ path: shot.replace(/\.png$/, "-edit.png") });
   await check("reset and done", async () => {
     await page.click("#reset");
-    assert.deepStrictEqual((await sent()).filter((s) => s[0] === "v:layout").pop()[1], { reset: true });
+    assert.deepStrictEqual(await lastLayout(), { reset: true });
     await page.click("#done");
     assert.ok((await sent()).some((s) => s[0] === "v:editDone"));
-  });
-  await check("admin position bl moves default cluster", async () => {
     await emit("v:edit", { on: false });
     await emit("v:layout", null);
-    await emit("v:conf", { version: "2.0.0", hud: { pos: "bl", scale: 100, showId: true } });
-    const x = await page.evaluate(() => document.querySelectorAll(".el")[5].getBoundingClientRect().x);
-    assert.ok(x < 40, `exp (leftmost) x ${x}`);
   });
-  await check("old layout (no v) is ignored", async () => {
-    await emit("v:conf", { version: "2.1.0", hud: { pos: "bc", scale: 100, showId: true } });
-    await emit("v:layout", { pos: { mp: { x: 0.01, y: 0.01 } }, sz: { mp: 300 } });
-    const x = await page.evaluate(() => document.querySelectorAll(".el")[2].getBoundingClientRect().x);
-    assert.ok(Math.abs(x - 847) < 2, `mp x ${x}`);
+  await check("player scale shrinks the whole set toward the anchor (no gaps)", async () => {
+    const [logo0, hp0, , , , exp0] = await rects();
+    await emit("v:layout", { v: 3, pos: {}, sz: {}, len: {}, scale: 13 });
+    const [logo1, hp1, , , , exp1] = await rects();
+    assert.ok(Math.abs(logo1.w / logo0.w - 0.5) < 0.01, "half size");
+    assert.ok(Math.abs((logo1.x - hp1.x) / (logo0.x - hp0.x) - 0.5) < 0.02, "gap halves too");
+    assert.ok(Math.abs((logo1.x + logo1.w / 2) - (188.5 + (logo0.x + logo0.w / 2 - 188.5) * 0.5)) < 1, "moves toward cluster center");
+    assert.ok(exp1.y > exp0.y, "stays at the bottom");
+    await emit("v:layout", null);
+  });
+  await check("admin scale also shrinks toward the anchor", async () => {
+    const [logo0, hp0] = await rects();
+    await emit("v:conf", { version: "2.2.0", hud: { pos: "bc", scale: 50, showId: true } });
+    const [logo1, hp1] = await rects();
+    assert.ok(Math.abs(logo1.w / logo0.w - 0.5) < 0.01);
+    assert.ok(Math.abs((logo1.x - hp1.x) / (logo0.x - hp0.x) - 0.5) < 0.02);
+  });
+  await check("drag still follows the mouse when scaled", async () => {
+    await emit("v:edit", { on: true });
+    const r = (await rects())[1];
+    await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down();
+    await page.mouse.move(r.x + r.w / 2 + 200, r.y + r.h / 2 - 100, { steps: 4 }); await page.mouse.up();
+    const r2 = (await rects())[1];
+    assert.ok(Math.abs(r2.x - r.x - 200) < 1.5 && Math.abs(r2.y - r.y + 100) < 1.5, `${r.x},${r.y} -> ${r2.x},${r2.y}`);
+    await page.click("#reset"); await emit("v:edit", { on: false }); await emit("v:layout", null);
+  });
+  await check("admin position bl moves default cluster", async () => {
+    await emit("v:conf", { version: "2.2.0", hud: { pos: "bl", scale: 100, showId: true } });
+    const x = Math.min(...(await rects()).map((r) => r.x));
+    assert.ok(x < 40 && x > 0, `leftmost x ${x}`);
+  });
+  await check("old layout (v2 horizontal bars) is ignored", async () => {
+    await emit("v:conf", { version: "2.2.0", hud: { pos: "bc", scale: 100, showId: true } });
+    await emit("v:layout", { v: 2, pos: { mp: { x: 0.01, y: 0.01 } }, sz: { mp: 300 } });
+    const x = (await rects())[2].x;
+    assert.ok(Math.abs(x - 264) < 1, `mp x ${x}`);
+  });
+  await check("missing values show '-' and empty vial", async () => {
+    await emit("v:state", { name: "Harry", id: 7, house: "", hp: null, mp: { cur: 45, max: 100 }, needs: null, exp: null });
+    const nums = await page.$$eval(".num", (n) => n.map((x) => x.textContent));
+    assert.deepStrictEqual(nums.slice(0, 4), ["-", "45", "-", "-"]);
+    assert.ok(await page.evaluate(() => getComputedStyle(document.querySelectorAll(".el")[1]).display !== "none"), "HP vial stays on screen");
   });
   await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
 
