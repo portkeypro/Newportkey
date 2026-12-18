@@ -8,7 +8,15 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "set", find = "", oSet = "Gryffindor", oG = "M";
+  let X = null, tab = "set", find = "", oFind = "", oSet = "Gryffindor", oG = "M", dock = false;
+  // v0.3.23 หน้าต่างหดชิดขวา: เลือกชุดแล้วเห็นตัวละครที่ใส่ชุดนั้นไปด้วย (เหมือนแอดมินเดิม)
+  const st = document.createElement("style");
+  st.textContent = `body.pd-dock .app{position:fixed!important;left:auto!important;right:16px!important;top:50%!important;transform:translateY(-50%)!important;width:430px!important;max-width:40vw!important;height:auto!important;max-height:86vh!important;grid-template-columns:1fr!important}
+body.pd-dock .app .side{display:none!important}
+body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
+  document.head.appendChild(st);
+  function setDock(on) { dock = !!on; document.body.classList.toggle("pd-dock", dock); }
+  setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
   const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
@@ -67,14 +75,17 @@
   // v0.3.22 ชุดประจำบ้าน: เลือกบ้าน (หรือ ไม่มีบ้าน) · ชาย/หญิง · ช่องละหนึ่งชิ้น
   function fitTab() {
     const sets = X.outfitSets || [], slots = X.outfitSlots || [], cur = (((X.outfits || {})[oSet] || {})[oG]) || {}, lists = X.gearList || null;
+    const q = oFind.trim().toLowerCase(), label = X.gearAll ? "เลือกจากชุดทั้งหมดของเกม" : "เลือกจากชุดที่คุณมี";
     const out = [];
     out.push(`<div class="pd-tip">หมวกประกาศบ้านแล้ว ผู้เล่นได้ชุดของบ้านนั้นและใส่ให้ทันที · ล้างผลคัดสรรแล้ว ถอดชุดบ้านคืน แล้วใส่ชุด "ไม่มีบ้าน" · ช่องที่ว่าง = ไม่เปลี่ยนช่องนั้น</div>`);
     out.push(`<div class="tabs">${sets.map(([k, th]) => `<button class="${oSet === k ? "on" : ""}" data-pd="oset" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
     out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
-    out.push(`<div class="sec"><span class="grow">ช่องชุด</span><button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button><button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button></div>`);
+    if (lists) out.push(`<div class="rw"><input id="pd-ofind" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(oFind)}" /></div>`);
+    out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button><button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
     for (const [slot, th, icon] of slots) {
       const id = cur[slot] || "";
-      const opts = lists && lists[slot] && lists[slot].length ? `<select class="in" data-pdslot="${slot}"><option value="">เลือกจากชุดที่คุณมี (${lists[slot].length})</option>${lists[slot].map((x) => `<option value="${esc(x)}" ${x === id ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : "";
+      const all = (lists && lists[slot]) || [], hit = q ? all.filter((x) => x.toLowerCase().includes(q)) : all;
+      const opts = all.length ? `<select class="in" data-pdslot="${slot}"><option value="">${hit.length ? `${label} (${hit.length})` : "ไม่พบตามคำค้น"}</option>${hit.slice(0, 400).map((x) => `<option value="${esc(x)}" ${x === id ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : "";
       const right = `<div class="pd-acts">${opts}${id ? `<button class="btn sm d" data-pd="oclr" data-v="${slot}">ลบ</button>` : ""}<button class="btn sm" data-pd="oedit" data-v="${slot}">✏️ ใส่รหัส</button></div>`;
       out.push(SX.row("", `<span class="ic">${icon}</span>`, th, id ? esc(id) : `<span class="pd-mu">ว่าง</span>`, right, false));
     }
@@ -106,7 +117,8 @@
     if (a === "oset") { oSet = d.v; SX.renderAll(); return true; }
     if (a === "og") { oG = d.v; SX.renderAll(); return true; }
     if (a === "olist") { act("outfitList", {}); return true; }
-    if (a === "otry") { act("outfitTry", { set: oSet, g: oG }); return true; }
+    if (a === "otry") { setDock(true); act("outfitTry", { set: oSet, g: oG }); SX.renderAll(); return true; }
+    if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
     if (a === "oclr") { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: "" }); return true; }
     if (a === "oedit") {
       const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[d.v] || "";
@@ -118,8 +130,9 @@
   }
   function input(e) {
     if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); return true; }
+    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); return true; }
     const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
-    if (slot && e.target.value) { act("outfitSet", { set: oSet, g: oG, slot, id: e.target.value }); return true; }
+    if (slot && e.target.value) { act("outfitSet", { set: oSet, g: oG, slot, id: e.target.value }); act("outfitWear", { id: e.target.value }); if (!dock) { setDock(true); SX.renderAll(); } return true; }
     return false;
   }
   SX.registerPage(ID, { render, click, input, data(d) { X = d; return true; } });
