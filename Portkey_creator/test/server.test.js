@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.0.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.1.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -142,13 +142,16 @@ test("ตัวละครใหม่ (เห็นหน้าสร้าง
   assert.ok(S.sessions.has(3));
 });
 
-test("บันทึก: เก็บคำอ่านไทย + หน้าตาติดเลขตัวละคร แล้วคืนมิติและพากลับ", async () => {
+test("บันทึก: ต้องเลือกเพศ · เก็บคำอ่านไทย + หน้าตา + เพศติดเลขตัวละคร แล้วคืนมิติและพากลับ", async () => {
   const p = players.find((x) => x.id === 3);
-  client.get("pkcreator:save")(p, JSON.stringify({ thai: "  แฮร์รี่<b>  " }));
+  client.get("pkcreator:save")(p, JSON.stringify({ thai: "x", needPronoun: true }));
+  assert.ok(!last(p, "pkcreator:commit"), "ต้องเลือกเพศก่อน");
+  assert.match(last(p, "pkcreator:toast")[1].msg, /เพศ/);
+  client.get("pkcreator:save")(p, JSON.stringify({ thai: "  แฮร์รี่<b>  ", pronoun: "witch", needPronoun: true }));
   assert.ok(last(p, "pkcreator:commit"));
-  handlers.get("playerAppearanceChanged")(p, { presets: { hairStyle: "H2" } });
+  handlers.get("playerAppearanceChanged")(p, { version: 5, presets: { hairStyle: "H2" } });
   await wait(20);
-  assert.deepStrictEqual(metaCalls.find((c) => c[1] === "look"), [101, "look", { presets: { hairStyle: "H2" } }]);
+  assert.deepStrictEqual(metaCalls.find((c) => c[1] === "look"), [101, "look", { version: 5, presets: { hairStyle: "H2" }, pronoun: "witch" }]);
   assert.deepStrictEqual(metaCalls.find((c) => c[1] === "nameTh"), [101, "nameTh", "แฮร์รี่b"]);
   assert.ok(last(p, "pkcreator:close"));
   assert.strictEqual(p.virtualWorld, 0);
