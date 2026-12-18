@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.19";
+const VERSION = "0.3.20";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -38,7 +38,7 @@ const DEFAULTS = {
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
   points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่
   pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
-  queueTagHeightCm: 120,         // v0.3.19 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. (เดิม 100)
+  queueTagHeightCm: 60,          // v0.3.20 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. (เดิม 120)
   queueTagRangeM: 40,            // v0.3.0 เห็นป้ายคิวของคนอื่นได้ไกลสุดกี่เมตร
   hatLines: {
     normal: "หมวกนิ่งคิดอยู่ครู่หนึ่ง… \"เจ้าเป็นคน{t1}และ{t2} ข้ารู้แล้วว่าเจ้าควรอยู่ที่ไหน\"",
@@ -96,7 +96,7 @@ function loadConfig() {
   let saved = null;
   try { if (fs.existsSync(CONFIG_FILE)) saved = readJson(CONFIG_FILE, null); } catch { saved = null; }
   const s = saved && typeof saved === "object" ? saved : {};
-  if (s.queueTagHeightCm === 100) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.19 ย้ายค่าเริ่มต้นเดิม 100 → 120 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
+  if (s.queueTagHeightCm === 100 || s.queueTagHeightCm === 120) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.20 ย้ายค่าเริ่มต้นเดิม (100, 120) → 60 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
   cfg = { ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) }, points: { ...DEFAULTS.points, ...(s.points || {}) } };
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
   try { writeJson(CONFIG_FILE, cfg); } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); }
@@ -713,10 +713,10 @@ let tagsShown = false;
 function syncTags() {
   const ahead = ceremony ? 1 : 0;
   const entries = queue.map((p, i) => ({ p, n: i + 1 + ahead, text: `คิว ${i + 1 + ahead}` }));
-  if (ceremony && ceremony.stage === "turn") entries.unshift({ p: ceremony.player, text: "ถึงคิวแล้ว" });
+  // v0.3.20: ไม่แสดงป้าย "ถึงคิวแล้ว" (มีคำพูดหมวกและกล่องลำดับคิวบอกอยู่แล้ว)
   if (!entries.length && !tagsShown) return;
   tagsShown = entries.length > 0;
-  const lift = Number(cfg.queueTagHeightCm) || 120;
+  const lift = Number(cfg.queueTagHeightCm) || 60;
   const placed = entries.map((e) => ({ ...e, at: posOf(e.p) })).filter((e) => e.at);
   for (const q of online) {
     const me = posOf(q);
