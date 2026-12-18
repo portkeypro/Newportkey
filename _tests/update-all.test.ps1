@@ -1,0 +1,91 @@
+# Server simulation for update-all.ps1. Run: pwsh -File _tests/update-all.test.ps1
+# robocopy is mocked with a PowerShell mirror that returns robocopy-style exit codes.
+$ErrorActionPreference = "Stop"
+$script = Join-Path (Split-Path -Parent $PSScriptRoot) "update-all.ps1"
+$root = Join-Path ([IO.Path]::GetTempPath()) ("ua-" + [guid]::NewGuid())
+$repo = Join-Path $root "repo"; $res = Join-Path $root "resources"
+New-Item -ItemType Directory $repo, $res | Out-Null
+Copy-Item $script $repo
+
+function global:robocopy {
+    $src = $args[0]; $dst = $args[1]; $code = 0
+    if (-not (Test-Path $dst)) { New-Item -ItemType Directory $dst | Out-Null }
+    $srcFiles = @{}
+    Get-ChildItem $src -Recurse -File | ForEach-Object { $srcFiles[$_.FullName.Substring($src.Length)] = $_ }
+    foreach ($rel in $srcFiles.Keys) {
+        $s = $srcFiles[$rel]; $d = Join-Path $dst $rel
+        if (-not (Test-Path $d) -or (Get-Item $d).Length -ne $s.Length -or (Get-Item $d).LastWriteTimeUtc -ne $s.LastWriteTimeUtc) {
+            New-Item -ItemType Directory (Split-Path $d) -Force | Out-Null
+            Copy-Item $s.FullName $d -Force; (Get-Item $d).LastWriteTimeUtc = $s.LastWriteTimeUtc; $code = $code -bor 1
+        }
+    }
+    Get-ChildItem $dst -Recurse -File | ForEach-Object {
+        if (-not $srcFiles.ContainsKey($_.FullName.Substring($dst.Length))) { Remove-Item $_.FullName; $code = $code -bor 2 }
+    }
+    if ($global:FailRes -and $src.EndsWith($global:FailRes)) { $code = 16 }
+    $global:LASTEXITCODE = $code
+}
+
+function Write-Pkg($name, $json) {
+    $d = Join-Path $repo $name; New-Item -ItemType Directory $d -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $d "package.json"), $json)
+}
+function Run { (& (Join-Path $repo "update-all.ps1") -ResourcesDir $res -NoPull *>&1 | Out-String) }
+
+$fails = 0
+function Check($label, $cond) {
+    if ($cond) { Write-Host "PASS $label" } else { Write-Host "FAIL $label"; $script:fails++ }
+}
+
+# packages shaped like the real ones that broke the old version reader
+Write-Pkg "hmp-houses" '{ "name": "hmp-houses", "version": "0.13.0", "mafiahub": { "dependencies": [ { "name": "hmp-core", "version": "0.13.0" } ] }, "x": { "versionName": "name" } }'
+Write-Pkg "Portkey_Props" '{ "name": "Portkey_Props", "version": "1.6.11", "mafiahub": { "dependencies": [ { "name": "sixski-admin", "version": ">=1.8.0" } ] } }'
+Write-Pkg "Portkey_Emote" '{ "name": "Portkey_Emote", "version": "1.3.2" }'
+New-Item -ItemType Directory (Join-Path $repo "notes") | Out-Null   # no package.json, must be skipped
+
+# 1) first run: everything is new on the server -> ensure
+$o = Run
+Check "first run lists hmp-houses with real version" ($o -match "hmp-houses\s+0\.13\.0  \(new\)")
+Check "first run lists Portkey_Props with real version" ($o -match "Portkey_Props\s+1\.6\.11  \(new\)")
+Check "no wrong version text" (-not ($o -match "vname|>=1\.8\.0"))
+Check "new resources use ensure" ($o -match "ensure Portkey_Emote" -and -not ($o -match "restart"))
+Check "folder without package.json skipped" (-not (Test-Path (Join-Path $res "notes")))
+
+# 2) nothing changed -> one line, no commands
+$o = Run
+Check "no change says up to date" ($o -match "Nothing new")
+Check "no change lists no commands" (-not ($o -match "restart|ensure"))
+
+# 3) version bump in one resource -> only that one, restart, old -> new
+Write-Pkg "Portkey_Emote" '{ "name": "Portkey_Emote", "version": "1.3.3" }'
+$o = Run
+Check "bump shows old -> new" ($o -match "Portkey_Emote\s+1\.3\.2 -> 1\.3\.3")
+Check "bump uses restart" ($o -match "restart Portkey_Emote")
+Check "unchanged ones not listed" (-not ($o -match "Portkey_Props|hmp-houses"))
+
+# 4) file changed without a version bump -> still listed for restart
+[IO.File]::WriteAllText((Join-Path $repo "Portkey_Props\main.js"), "x")
+$o = Run
+Check "same version change listed" ($o -match "Portkey_Props\s+1\.6\.11  \(same version, files changed\)")
+Check "same version change uses restart" ($o -match "restart Portkey_Props")
+
+# 5) file deleted in repo -> removed on server and listed
+Remove-Item (Join-Path $repo "Portkey_Props\main.js")
+$o = Run
+Check "deleted file counts as change" ($o -match "restart Portkey_Props")
+Check "deleted file removed on server" (-not (Test-Path (Join-Path $res "Portkey_Props\main.js")))
+
+# 6) copy failure is reported and not listed as updated
+[IO.File]::WriteAllText((Join-Path $repo "hmp-houses\a.js"), "y")
+$global:FailRes = "hmp-houses"
+$o = Run
+$global:FailRes = $null
+Check "copy failure reported" ($o -match "\[X\] Copy failed: hmp-houses")
+Check "failed one has no command" (-not ($o -match "restart hmp-houses"))
+
+# 7) missing resources folder
+$o = (& (Join-Path $repo "update-all.ps1") -ResourcesDir (Join-Path $root "nope") -NoPull *>&1 | Out-String)
+Check "missing resources folder reported" ($o -match "\[X\] Folder not found")
+
+Remove-Item $root -Recurse -Force
+if ($fails) { Write-Host "$fails test(s) failed"; exit 1 } else { Write-Host "all passed" }
