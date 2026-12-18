@@ -9,7 +9,7 @@ const RES = "Portkey_Dormitory";
 const PANEL_UI = `fw://resources/${RES}/ui/panel.html`;
 const HUD_UI = `fw://resources/${RES}/ui/hud.html`;
 const OVERLAY_UI = `fw://resources/${RES}/ui/overlay.html`;
-const TAG_LIFT_CM = 100;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
+const TAG_LIFT_CM = 120;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
 
 const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
 
@@ -164,7 +164,7 @@ setInterval(() => {
       if (!t || !Number.isFinite(Number(t.x))) continue;
       if (!t.me && dist3(pos, t) > tagRangeCm) continue;
       const at = project({ x: t.x, y: t.y, z: t.z + tagLift });
-      if (onScreen(at)) st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), me: !!t.me });
+      if (onScreen(at)) st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me });
     }
   }
   sendOverlay(st);
