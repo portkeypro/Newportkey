@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.1 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.2 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.2.1";
+const VERSION = "2.2.2";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -36,7 +36,7 @@ function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true
 
 const DEFAULT_CONFIG = {
   mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 },
-  hud: { pos: "bc", x: 50, y: 100, scale: 100, showId: true, hideAllNative: true, hideNativeHealth: true },
+  hud: { pos: "bc", x: 50, y: 100, scale: 70, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
