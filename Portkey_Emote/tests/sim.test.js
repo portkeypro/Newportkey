@@ -28,6 +28,7 @@ function loadServer(existingEmotes) {
   const dir = makeServerDir(existingEmotes);
   const handlers = { on: {}, onClient: {} };
   const logs = [];
+  const chats = [];
   const ctx = {
     require, console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push(a.join(" ")), error: (...a) => logs.push(a.join(" ")) },
     __dirname: path.join(dir.res, "server"),
@@ -40,12 +41,13 @@ function loadServer(existingEmotes) {
     },
     Exports: { get: () => null },
     PlayerManager: { getAll: () => [] },
+    Chat: { sendToPlayer: (p, text) => chats.push({ p, text }) },
   };
   vm.createContext(ctx);
   const file = path.join(dir.res, "server", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   for (const fn of handlers.on["resourceStart"] || []) fn("Portkey_Emote");
-  return { handlers, logs, ctx, dir };
+  return { handlers, logs, chats, ctx, dir };
 }
 
 function fakePlayer(id, { twoHands = true } = {}) {
@@ -201,4 +203,44 @@ test("ผู้เล่น: เล่นท่ามีของ = ขอถื
   assert.deepEqual(c.toServer.pop(), ["pkemote:unhold", {}]);
   c.web["pk:stop"]();
   assert.equal(c.toServer.filter((x) => x[0] === "pkemote:unhold").length, 0, "หยุดซ้ำไม่ส่งซ้ำ");
+});
+
+// ---------------------------------------------------------------------
+// v1.3.1 เซิร์ฟที่ไม่มี Portkey_Admin
+// ---------------------------------------------------------------------
+test("package.json ไม่บังคับ resource ที่ไม่มีใน Newportkey (เดิมทำให้เซิร์ฟเปิด resource ไม่ขึ้น)", () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(RES_SRC, "package.json"), "utf8"));
+  const repo = path.join(RES_SRC, "..");
+  for (const d of (pkg.mafiahub && pkg.mafiahub.resourceDependencies) || []) {
+    assert.ok(fs.existsSync(path.join(repo, d.name, "package.json")), `ต้องมี ${d.name} ใน Newportkey`);
+  }
+  assert.equal(pkg.version, "1.3.1");
+});
+
+test("ไม่มี Portkey_Admin: เปิดได้ ไม่มี error · F3 เมนู ท่าโปรด และของในมือใช้ได้", () => {
+  const sv = loadServer(null);
+  assert.ok(!sv.logs.some((l) => /error|not found! Install/i.test(l)), sv.logs.join("\n"));
+  assert.ok(sv.logs.some((l) => l.includes("v1.3.1 ready")));
+  const p = fakePlayer(1);
+  sv.handlers.onClient["pkemote:hello"](p);
+  assert.ok(p.sent.some((m) => m.event === "pkemote:me"));
+  assert.ok(menuOf(sv, p).list.length >= 168);
+  sv.handlers.onClient["pkemote:fav"](p, { id: "eat20" });
+  assert.deepEqual(p.sent.filter((m) => m.event === "pkemote:favs").pop().data, ["eat20"]);
+  sv.handlers.onClient["pkemote:hold"](p, { id: "eat20" });
+  assert.equal(p.hands.SKT_RightHandSocket, KNIFE);
+  sv.handlers.on["resourceStop"].forEach((fn) => fn("Portkey_Emote"));
+});
+
+test("คำสั่งแชท /emote ตอบเวอร์ชันและสถานะในแชทเกม · คำสั่งอื่นไม่ตอบ", () => {
+  const sv = loadServer(null);
+  const p = fakePlayer(1);
+  sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/hidehud", "hidehud"));
+  assert.equal(sv.chats.length, 0);
+  sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/emote", "EMOTE"));
+  const text = sv.chats.map((c) => c.text).join("\n");
+  assert.match(text, /Portkey_Emote v1\.3\.1 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
+  assert.match(text, /F3 เมนู · X หยุด · G ปรับตำแหน่ง/);
+  assert.match(text, /ปิด \(ไม่มี Portkey_Admin\)/);
+  assert.ok(sv.chats.every((c) => c.p === p), "ตอบเฉพาะคนที่พิมพ์");
 });

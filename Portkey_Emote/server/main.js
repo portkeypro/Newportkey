@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.1
 // เมนูท่าทางของผู้เล่น (F3): รายชื่อท่า / ท่าโปรด
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
+// v1.3.1: ไม่บังคับต้องมี Portkey_Admin (ไม่มีก็ใช้ F3 ได้ แค่ไม่มีแท็บใน F6) · คำสั่งแชท /emote เช็คสถานะ
 // v1.3.0: ท่าที่มีของในมือ (hold) เซิร์ฟให้ถือของตอนเล่นท่า และเก็บของตอนหยุด · ท่าใหม่ "นั่งกินไส้กรอก"
 // v1.2.0: เดินแล้วหยุดท่าเอง / โหมด G ใช้ W/A/S/D, Space/Ctrl แทนลูกศร (จอไม่หมุน)
 // v1.1.0: เอาแท็บถือของออก / ทุกท่าเล่นวนซ้ำ / เปลี่ยนท่าเริ่มต้นที่ใช้ไม่ได้
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -308,7 +309,7 @@ const extActions = {
 
 function registerWithAdmin() {
   const api = admin();
-  if (!api) { console.error(`[${RES}] Portkey_Admin not found! Install Portkey_Admin first.`); return false; }
+  if (!api) { console.log(`[${RES}] Portkey_Admin not found: F3 menu works, F6 emote tab is off`); return false; }
   api.registerPerms(EMOTE_PERMS);
   api.registerExtension({
     id: "emote", resource: RES,
@@ -324,6 +325,27 @@ function registerWithAdmin() {
   });
   return true;
 }
+
+// ---------------------------------------------------------------------
+// v1.3.1 คำสั่งแชท /emote: บอกเวอร์ชันและสถานะในแชทเกม (ไม่ต้องดู console)
+// ---------------------------------------------------------------------
+function say(player, text) {
+  try { Chat.sendToPlayer(player, text, { author: "💃 Emote", color: 0x7dd3fcff }); }
+  catch { try { player.sendChat(text); } catch { /* ออกไปแล้ว */ } }
+}
+function statusLines() {
+  const holdCount = emotes.list.filter((x) => holdOf(x).length > 0).length;
+  const keys = settings.keys || {};
+  return [
+    `Portkey_Emote v${VERSION} พร้อม · ${emotes.list.length} ท่า (ท่ามีของในมือ ${holdCount} ท่า)`,
+    `ปุ่ม: ${String(keys.menu || "f3").toUpperCase()} เมนู · ${String(keys.stop || "x").toUpperCase()} หยุด · ${String(keys.place || "g").toUpperCase()} ปรับตำแหน่ง`,
+    admin() ? "แท็บจัดการท่าใน F6: เปิด" : "แท็บจัดการท่าใน F6: ปิด (ไม่มี Portkey_Admin)",
+  ];
+}
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "emote") return;
+  for (const line of statusLines()) say(player, line);
+});
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
