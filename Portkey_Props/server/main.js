@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.10";
+const VERSION = "1.6.11";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -958,7 +958,19 @@ function seatsState(player, opts) {
     return { id: s.id, rite: rt ? rt.name : "", propId: s.propId, prop: p ? p.name : "", group: s.group, pose: s.pose, auto: !!s.auto, d, other: !!other, who: tp ? String(tp.nickname || "") : "", oz: s.propId ? s.oz : 0 };
   }).filter(Boolean).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)).slice(0, 200);
   return { list, total: seatsData.list.length, prop: propOnly ? (propById(propOnly) || {}).name || "" : "", propAuto: propOnly ? !!autoOf((propById(propOnly) || {}).model) : false,
-    poses: POSES.map(([id, group, th]) => ({ id, group, th })), groups: SEAT_GROUPS, mine: (sitting.get(player.id) || {}).seatId || "" };
+    poses: POSES.map(([id, group, th]) => ({ id, group, th })), groups: SEAT_GROUPS, mine: (sitting.get(player.id) || {}).seatId || "",
+    copy: seatCopyOf() };
+}
+// v1.6.11 📋 คัดลอกจุดนั่ง: ที่คัดลอกกลางของเซิร์ฟ (บันทึกใน settings.json ไม่ผูกกับผู้เล่น) · เก็บค่า ไม่อ้างจุดเดิม
+function seatCopyOf() {
+  const c = settings.seatCopy;
+  if (!c || !POSE.has(c.pose) || POSE.get(c.pose).group !== c.group) return null;
+  return { group: c.group, pose: c.pose, lift: num(c.lift, -500, 500, 0), from: String(c.from || ""), by: String(c.by || ""), at: Number(c.at) || 0 };
+}
+// ความสูงของจุดจากพื้นที่ยืนตอนสร้าง (ซม.): จุดบนพร็อพ = oz × ขนาด · จุดลอย = ที่ปรับ ⤒⤓ สะสม (จุดลอยก่อน v1.6.11 ไม่ได้จำ = 0)
+function seatLift(s) {
+  if (s.propId) { const p = propById(s.propId); return round(num(s.oz, -500, 500, 0) * ((p && Number(p.scale)) || 1), 1); }
+  return round(num(s.lift, -500, 500, 0), 1);
 }
 // ตำแหน่งตัวเอง (ระดับพื้น) → ค่าของจุดนั่ง (ติดพร็อพ = ระยะจากพร็อพ)
 function seatFromMe(actor, propId) {
@@ -1007,7 +1019,7 @@ const seatActions = {
       const pr = propById(s.propId), pr2 = ((Number(pr.yaw) || 0) * Math.PI) / 180, sc = Number(pr.scale) || 1;
       s.ox = round(s.ox + (wx * Math.cos(pr2) + wy * Math.sin(pr2)) / sc, 1); s.oy = round(s.oy + (-wx * Math.sin(pr2) + wy * Math.cos(pr2)) / sc, 1);
       s.oz = round(num(s.oz + dz / sc, -500, 500, 0), 1); s.oyaw = wrapDeg(s.oyaw + dyaw);
-    } else { s.x = round(s.x + wx, 1); s.y = round(s.y + wy, 1); s.z = round(s.z + dz, 1); s.yaw = wrapDeg(s.yaw + dyaw); }
+    } else { s.x = round(s.x + wx, 1); s.y = round(s.y + wy, 1); s.z = round(s.z + dz, 1); s.yaw = wrapDeg(s.yaw + dyaw); if (dz) s.lift = round(num(s.lift, -500, 500, 0) + dz, 1); }
     s.auto = false; save("seats");
     return null;
   },
@@ -1016,7 +1028,7 @@ const seatActions = {
     const e = need(actor, "propsSeats"); if (e) return e;
     const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
     const o = seatFromMe(actor, s.propId); if (!o) return err("อ่านตำแหน่งไม่ได้");
-    Object.assign(s, o, { auto: false }); save("seats");
+    Object.assign(s, o, { auto: false }); if (!s.propId) s.lift = 0; save("seats");
     return "ย้ายจุดนั่งมาตรงที่ยืนแล้ว";
   },
   seatSet(actor, p) {
@@ -1027,6 +1039,31 @@ const seatActions = {
     for (const [pid, v] of sitting) if (v.seatId === s.id && POSE.get(v.pose).group !== s.group) { v.pose = s.pose; const pl = onlineById(pid); if (pl) send(pl, "pkprops:sitok", { ...seatPayload(s), pose: s.pose, again: true }); }
     save("seats");
     return `ท่า: ${POSE.get(s.pose).th}`;
+  },
+  // v1.6.11 📋 คัดลอกค่าของจุดนี้ (หมวด ท่า ความสูง) ไว้วางซ้ำหลายจุด
+  seatCopy(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    const pr = s.propId ? propById(s.propId) : null;
+    settings.seatCopy = { group: s.group, pose: s.pose, lift: seatLift(s), from: `${POSE.get(s.pose).th}${pr ? ` · ${pr.name}` : " · จุดลอย"}`, by: sessionOf(actor).name, at: Date.now() };
+    save("settings");
+    return `คัดลอกแล้ว: ${POSE.get(s.pose).th} · ไปยืนจุดใหม่แล้วกด 📌 วาง`;
+  },
+  // 📌 วางที่คัดลอกตรงที่ฉันยืน (เป็นจุดลอย หันตามตัว)
+  seatPaste(actor) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const c = seatCopyOf(); if (!c) return err("ยังไม่ได้คัดลอกจุดนั่ง · กด 📋 ที่จุดต้นแบบก่อน");
+    if (seatsData.list.length >= 3000) return err("จุดนั่งเต็มแล้ว (3,000)");
+    const o = seatFromMe(actor, ""); if (!o) return err("อ่านตำแหน่งไม่ได้");
+    const s = newSeat({ ...o, z: o.z + c.lift, group: c.group, pose: c.pose, by: sessionOf(actor).name });
+    s.lift = c.lift;
+    save("seats"); log("props", actor, null, { seatPaste: s.id, pose: s.pose });
+    return `วางจุดนั่งแล้ว (${POSE.get(s.pose).th}) · กด 🧪 ลองนั่ง เพื่อดู`;
+  },
+  seatCopyClear(actor) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    delete settings.seatCopy; save("settings");
+    return "ล้างที่คัดลอกแล้ว";
   },
   seatDel(actor, p) {
     const e = need(actor, "propsSeats"); if (e) return e;

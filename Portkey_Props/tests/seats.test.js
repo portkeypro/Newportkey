@@ -11,14 +11,22 @@ const RES_SRC = path.join(__dirname, "..");
 const KNIFE = "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_Knife_Cprop.SM_HW_Dishes_Knife_Cprop";
 const SEAT = { id: "s1", x: 100, y: 200, z: 0, yaw: 0, group: "table", pose: "table_eat", areaId: "Overland" };
 
-function loadServer() {
+function loadServer(opts = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "pkprops-"));
   const res = path.join(root, "resources", "Portkey_Props");
   fs.mkdirSync(res, { recursive: true });
   fs.cpSync(path.join(RES_SRC, "package.json"), path.join(res, "package.json"));
   fs.cpSync(path.join(RES_SRC, "server"), path.join(res, "server"), { recursive: true });
   fs.mkdirSync(path.join(root, "data", "Portkey_Props"), { recursive: true });
-  fs.writeFileSync(path.join(root, "data", "Portkey_Props", "seats.json"), JSON.stringify({ list: [SEAT] }));
+  fs.writeFileSync(path.join(root, "data", "Portkey_Props", "seats.json"), JSON.stringify({ list: opts.seats || [SEAT] }));
+  if (opts.props) fs.writeFileSync(path.join(root, "data", "Portkey_Props", "props.json"), JSON.stringify({ list: opts.props }));
+  if (opts.settings) fs.writeFileSync(path.join(root, "data", "Portkey_Props", "settings.json"), JSON.stringify(opts.settings));
+  // เมนู ADMIN จำลอง (sixski-admin): เก็บหน้าที่ลงทะเบียน · perm = ให้สิทธิ์ไหม
+  const page = {};
+  const hostApi = opts.host ? {
+    registerPerms() {}, registerPage: (x) => { page.x = x; }, unregisterPage() {}, refreshPage() {},
+    can: (pl, perm) => (opts.perm ? opts.perm(pl, perm) : true), log() {}, notify() {}, menuKey: () => "home", hold() {}, release() {},
+  } : null;
   const handlers = { on: {}, onClient: {} };
   const logs = [];
   const players = [];
@@ -28,7 +36,7 @@ function loadServer() {
     __dirname: path.join(res, "server"),
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
     Events: { on: (n, f) => { (handlers.on[n] ||= []).push(f); }, onClient: (n, f) => { handlers.onClient[n] = f; }, emit() {} },
-    Exports: { get: () => null, register() {} },
+    Exports: { get: (r) => (r === "sixski-admin" ? hostApi : null), register() {} },
     PlayerManager: { getAll: () => players },
     WorldObject: { create: () => ({ destroy() {} }) },
     Chat: { sendToPlayer() {} },
@@ -37,14 +45,17 @@ function loadServer() {
   const file = path.join(res, "server", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   (handlers.on.resourceStart || []).forEach((f) => f("Portkey_Props"));
-  return { handlers, logs, players, root };
+  const act = (pl, type, data) => page.x.act(pl, type, data || {});
+  const state = (pl) => page.x.state(pl, {});
+  return { handlers, logs, players, root, act, state, page };
 }
 // จำลองเกม: ถือได้หลายชิ้น · clearProp เก็บทีละชิ้น
-function fakePlayer(id, pos = { x: 100, y: 200, z: 95 }) {
+function fakePlayer(id, pos = { x: 100, y: 200, z: 95 }, yaw = 0) {
   const items = [], sent = [];
   return {
     id, nickname: "p" + id, accountId: "acc" + id, items, sent,
     position: pos, areaId: "Overland", getPosition: () => pos,
+    location: () => ({ ...pos, yaw, areaId: "Overland" }),
     emit(e, d) { sent.push({ e, d: JSON.parse(d) }); },
     equipProp(prop, opt) { items.push([prop, opt.socket]); },
     clearProp() { items.pop(); },
@@ -132,4 +143,99 @@ test("เครื่องผู้เล่น: กด E นั่ง ส่�
   assert.ok(onE.indexOf('"portkey:clipStart"') > 0 && onE.indexOf('"portkey:clipStart"') < onE.indexOf('"pkprops:sit"'));
   const pp = src.slice(src.indexOf("function playPose"), src.indexOf("function doAnchor"));
   assert.ok(pp.indexOf('"portkey:clipStart"') > 0 && pp.indexOf('"portkey:clipStart"') < pp.indexOf("LocalPlayer.playClip"));
+});
+
+// ---------------------------------------------------------------------
+// v1.6.11 📋 คัดลอกจุดนั่ง
+// ---------------------------------------------------------------------
+const readJson = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
+const dataFile = (sv, n) => path.join(sv.root, "data", "Portkey_Props", n + ".json");
+function flush(sv) { (sv.handlers.on.resourceStop || []).forEach((f) => f("Portkey_Props")); }
+
+test("คัดลอกจุดลอยที่ปรับสูงแล้ว → วางตรงที่ยืน: หมวด ท่า ความสูงเหมือนต้นแบบ หันตามตัว", () => {
+  const sv = loadServer({ host: true });
+  const admin = fakePlayer(9);
+  sv.players.push(admin);
+  sv.act(admin, "seatSet", { id: "s1", pose: "table_sausage" });
+  sv.act(admin, "seatNudge", { id: "s1", dz: 5 });
+  sv.act(admin, "seatNudge", { id: "s1", dz: 5 });
+  sv.act(admin, "seatNudge", { id: "s1", dx: 3 });            // เลื่อนแนวนอนไม่นับเป็นความสูง
+  assert.match(sv.act(admin, "seatCopy", { id: "s1" }), /คัดลอกแล้ว: หั่นไส้กรอก/);
+  const c = sv.state(admin).seats.copy;
+  assert.deepEqual([c.group, c.pose, c.lift, c.by], ["table", "table_sausage", 10, "p9"]);
+  // ไปยืนที่ใหม่ หันไปทาง 90°
+  const there = fakePlayer(9, { x: 1000, y: 2000, z: 595 }, 90);
+  assert.match(sv.act(there, "seatPaste"), /วางจุดนั่งแล้ว \(หั่นไส้กรอก\)/);
+  sv.act(there, "seatPaste");
+  flush(sv);
+  const list = readJson(dataFile(sv, "seats")).list;
+  assert.equal(list.length, 3, "กดวางซ้ำได้");
+  for (const n of list.slice(1)) {
+    assert.deepEqual([n.group, n.pose, n.x, n.y, n.z, n.yaw, n.propId], ["table", "table_sausage", 1000, 2000, 500 + 10, 90, ""]);
+  }
+});
+
+test("ที่คัดลอกบันทึกลงไฟล์: restart แล้วยังวางได้ · ลบต้นแบบแล้วยังใช้ได้ · ✖ ล้าง", () => {
+  const sv = loadServer({ host: true });
+  const a = fakePlayer(9);
+  sv.players.push(a);
+  sv.act(a, "seatSet", { id: "s1", pose: "table_sausage" });
+  sv.act(a, "seatCopy", { id: "s1" });
+  sv.act(a, "seatDel", { id: "s1" });
+  flush(sv);
+  const saved = readJson(dataFile(sv, "settings"));
+  assert.equal(saved.seatCopy.pose, "table_sausage");
+  // เซิร์ฟใหม่ (restart) อ่านที่คัดลอกจากไฟล์
+  const sv2 = loadServer({ host: true, settings: saved, seats: [] });
+  const b = fakePlayer(10);           // แอดมินอีกคนใช้ร่วมกันได้
+  sv2.players.push(b);
+  assert.equal(sv2.state(b).seats.copy.pose, "table_sausage");
+  assert.match(sv2.act(b, "seatPaste"), /วางจุดนั่งแล้ว/);
+  assert.equal(sv2.act(b, "seatCopyClear"), "ล้างที่คัดลอกแล้ว");
+  assert.equal(sv2.state(b).seats.copy, null);
+  assert.match(sv2.act(b, "seatPaste").error, /ยังไม่ได้คัดลอก/);
+  flush(sv2);
+  assert.equal(readJson(dataFile(sv2, "settings")).seatCopy, undefined);
+});
+
+test("คัดลอกจุดบนพร็อพ: ความสูงมาจาก oz × ขนาดพร็อพ · จุดใหม่เป็นจุดลอย", () => {
+  const prop = { id: "pr1", name: "เก้าอี้", model: "/Game/X/SM_Chair.SM_Chair", x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, scale: 2, areaId: "Overland" };
+  const seat = { id: "s2", propId: "pr1", ox: 0, oy: 0, oz: 7, oyaw: 0, group: "bench", pose: "bench_idle" };
+  const sv = loadServer({ host: true, props: [prop], seats: [seat] });
+  const a = fakePlayer(9);
+  sv.players.push(a);
+  sv.act(a, "seatCopy", { id: "s2" });
+  assert.equal(sv.state(a).seats.copy.lift, 14);
+  assert.match(sv.state(a).seats.copy.from, /เก้าอี้/);
+  sv.act(fakePlayer(9, { x: 50, y: 60, z: 95 }), "seatPaste");
+  flush(sv);
+  const n = readJson(dataFile(sv, "seats")).list.find((x) => x.id !== "s2");
+  assert.deepEqual([n.propId, n.z, n.group, n.pose], ["", 14, "bench", "bench_idle"]);
+});
+
+test("ย้ายจุดลอยมาตรงที่ยืน = ความสูงกลับเป็น 0 · ไม่มีสิทธิ์ใช้ไม่ได้ · ที่คัดลอกเสีย ไม่ให้วาง", () => {
+  const sv = loadServer({ host: true, perm: (pl) => pl.id === 9 });
+  const a = fakePlayer(9);
+  sv.players.push(a);
+  sv.act(a, "seatNudge", { id: "s1", dz: 20 });
+  sv.act(a, "seatHere", { id: "s1" });
+  sv.act(a, "seatCopy", { id: "s1" });
+  assert.equal(sv.state(a).seats.copy.lift, 0);
+  const u = fakePlayer(5);
+  assert.match(sv.act(u, "seatCopy", { id: "s1" }).error, /ไม่มีสิทธิ์/);
+  assert.match(sv.act(u, "seatPaste").error, /ไม่มีสิทธิ์/);
+  assert.match(sv.act(u, "seatCopyClear").error, /ไม่มีสิทธิ์/);
+  const sv2 = loadServer({ host: true, settings: { seatCopy: { group: "table", pose: "bench_idle" } } });
+  assert.equal(sv2.state(a).seats.copy, null, "ท่าไม่ตรงหมวด = ไม่ใช้");
+  assert.match(sv2.act(a, "seatPaste").error, /ยังไม่ได้คัดลอก/);
+});
+
+test("หน้า ADMIN: มีปุ่ม 📋 คัดลอก ทุกแถว และปุ่ม 📌 วาง / ✖ ล้าง ส่งคำสั่งที่เซิร์ฟมี", () => {
+  const ui = fs.readFileSync(path.join(RES_SRC, "ui", "sixski-props.js"), "utf8");
+  const srv = fs.readFileSync(path.join(RES_SRC, "server", "main.js"), "utf8");
+  for (const [btn, cmd] of [["scopy", "seatCopy"], ["spaste", "seatPaste"], ["scopyclr", "seatCopyClear"]]) {
+    assert.ok(ui.includes(`data-pp="${btn}"`), btn);
+    assert.ok(ui.includes(`a === "${btn}") { act("${cmd}"`), cmd);
+    assert.ok(srv.includes(`  ${cmd}(actor`), "เซิร์ฟมี " + cmd);
+  }
 });
