@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.2.1
+// Portkey_creator (ฝั่งผู้เล่น)  v1.2.2
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
 // - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · Space / Ctrl = กล้องขึ้น / ลง · ลูกกลิ้ง = ซูม
@@ -12,7 +12,16 @@ const UI = `fw://resources/${RES}/ui/creator.html`;
 function parse(p) { if (typeof p !== "string") return p && typeof p === "object" ? p : {}; try { const v = JSON.parse(p); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 const errText = (e) => (e && e.message) || String(e);
-function fail(what, e) { console.error(`[${RES}] ${what}${e ? `: ${errText(e)}` : ""}`); }
+const reported = new Set();
+function fail(what, e) {
+  const line = `${what}${e ? `: ${errText(e)}` : ""}`;
+  console.error(`[${RES}] ${line}`);
+  if (reported.has(what)) return;   // แจ้งในแชตครั้งเดียวต่อเรื่อง
+  reported.add(what);
+  try { Events.emitServer("pkcreator:clientError", { msg: line.slice(0, 200) }); } catch { /* ส่งไม่ได้ก็ไม่เป็นไร */ }
+}
+// สถานะไว้ตอบ /creatorcam
+const diag = { lastKey: "-", keyAt: 0, camCalls: 0, camOk: null, anchorOk: null, rotate: "-" };
 let selfEmit = false;
 function uiOpen(open) { selfEmit = true; try { Events.emit("portkey:uiOpen", open); } catch { /* ไม่เป็นไร */ } finally { selfEmit = false; } }
 
@@ -136,7 +145,7 @@ function open(cfg) {
   try { began = Creator.begin({ preserveCurrent: true }); } catch (e) { fail("Creator.begin failed", e); }
   if (!began) return openFailed("Creator.begin returned false");
   const cam = cfg.camera || { dist: 200, height: 45, pitch: -3, fov: 34 };
-  sess = { cfg, view: null, ready: false, yaw: cfg.spot ? cfg.spot.yaw || 0 : 0, dist: cam.dist, cam, height: Math.min(CAM_HIGH, Math.max(CAM_LOW, Number(cam.height) || 45)), held: {}, hour: cfg.hour, saving: false, at: null, typing: false };
+  sess = { cfg, view: null, ready: false, shift: 0, yaw: cfg.spot ? cfg.spot.yaw || 0 : 0, dist: cam.dist, cam, height: Math.min(CAM_HIGH, Math.max(CAM_LOW, Number(cam.height) || 45)), held: {}, hour: cfg.hour, saving: false, at: null, typing: false };
   // ยืนตรงจุด (เซิร์ฟวาร์ปมาแล้ว) หรือตรงที่ยืนอยู่
   let at = cfg.spot;
   if (!at) { try { const p = LocalPlayer.getPosition(); const r = LocalPlayer.getRotation(); if (p) at = { x: p.x, y: p.y, z: p.z - 95, yaw: r && Number.isFinite(r.yaw) ? r.yaw : 0 }; } catch (e) { fail("read position failed", e); } }
@@ -144,18 +153,18 @@ function open(cfg) {
   if (at) sess.yaw = at.yaw || 0;
   setTimeout(anchor, 600);
   lockControls(true);
-  applyCamera();
-  applyTime();
+  applyTime();   // กล้องตั้งตอนหน้าต่างพร้อม (ck:ready) แบบร้านตัดผม
   let id;
   try { id = Web.createView(UI, { focus: true, zIndex: 130 }); } catch (e) { fail("create view failed", e); close(false); Events.emitServer("pkcreator:openFailed", { reason: "createView failed" }); return; }
   sess.view = id;
   uiOpen(true);
-  Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; push(); });
+  Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; push(); applyCamera(); setTimeout(applyCamera, 500); });
+  Web.on(id, "ck:cam", (raw) => { if (!sess || sess.view !== id) return; const sh = Number(parse(raw).shift); if (Number.isFinite(sh)) { sess.shift = Math.max(-200, Math.min(200, sh)); applyCamera(); } });
   Web.on(id, "ck:opt", (raw) => { if (sess && sess.view === id) pick(parse(raw)); });
   Web.on(id, "ck:hour", (raw) => { if (!sess || sess.view !== id || !sess.cfg.selfTime) return; const h = Math.trunc(Number(parse(raw).hour)); if (h >= 0 && h <= 23) { sess.hour = h; applyTime(); } });
   Web.on(id, "ck:rotate", (raw) => { if (sess && sess.view === id) turnBy(Number(parse(raw).yaw) || 0); });
   Web.on(id, "ck:typing", (raw) => { if (sess && sess.view === id) { sess.typing = parse(raw).on === true; if (sess.typing) sess.held = {}; } });
-  Web.on(id, "ck:keys", (raw) => { if (!sess || sess.view !== id) return; const d = parse(raw); sess.held = { l: d.l === true, r: d.r === true, up: d.up === true, down: d.down === true }; });
+  Web.on(id, "ck:keys", (raw) => { if (!sess || sess.view !== id) return; const d = parse(raw); sess.held = { l: d.l === true, r: d.r === true, up: d.up === true, down: d.down === true }; if (d.k) { diag.lastKey = String(d.k).slice(0, 12); diag.keyAt = Date.now(); } });
   Web.on(id, "ck:zoom", (raw) => { if (!sess || sess.view !== id) return; sess.dist = Math.min(500, Math.max(80, sess.dist + (Number(parse(raw).d) || 0))); applyCamera(); });
   Web.on(id, "ck:save", (raw) => {
     if (!sess || sess.view !== id || sess.saving) return;
@@ -191,16 +200,21 @@ function close(keep) {
 function anchor() {
   if (!sess || !sess.at) return;
   const a = sess.at;
-  try { if (!LocalPlayer.anchor({ x: a.x, y: a.y, z: a.z, yaw: sess.yaw })) fail("anchor refused"); } catch (e) { fail("anchor failed", e); }
+  let ok = false;
+  try { ok = LocalPlayer.anchor({ x: a.x, y: a.y, z: a.z, yaw: sess.yaw }) !== false; } catch (e) { fail("anchor failed", e); ok = false; }
+  if (!ok) fail("anchor refused");
+  diag.anchorOk = ok;
 }
 function turnBy(deg) {
-  if (!sess || !sess.at || !deg) return;
+  if (!sess || !deg) return;
   sess.yaw = (((sess.yaw + deg) % 360) + 360) % 360;
-  anchor();
+  if (sess.at) { anchor(); diag.rotate = "anchor"; if (diag.anchorOk) return; }
+  // ตรึงตัวไม่ได้ = ใช้คำสั่งหมุนของหน้าสร้างตัวละคร (แบบ Foundations)
+  try { if (typeof CreatorPreview.rotate === "function") { CreatorPreview.rotate(deg); diag.rotate = "preview"; } } catch (e) { fail("CreatorPreview.rotate failed", e); }
 }
 function applyCamera() {
   if (!sess) return;
-  try { CreatorPreview.setCamera({ dist: sess.dist, height: sess.height, pitch: sess.cam.pitch, fov: sess.cam.fov, shift: 0.18 }); } catch (e) { fail("set camera failed", e); }
+  try { CreatorPreview.setCamera({ dist: sess.dist, height: sess.height, pitch: sess.cam.pitch, fov: sess.cam.fov, shift: sess.shift || 0 }); diag.camCalls++; diag.camOk = true; } catch (e) { diag.camOk = false; fail("set camera failed", e); }
 }
 function applyTime() {
   if (!sess) return;
@@ -253,6 +267,14 @@ Events.on("pkcreator:where", () => {
   try { p = LocalPlayer.getPosition(); r = LocalPlayer.getRotation(); } catch (e) { fail("read position failed", e); }
   if (!p) { Events.emitServer("pkcreator:where", {}); return; }
   Events.emitServer("pkcreator:where", { x: p.x, y: p.y, z: p.z - 95, yaw: r && Number.isFinite(r.yaw) ? r.yaw : 0 });
+});
+// /creatorcam: ส่งสถานะกล้อง / ปุ่ม กลับให้เซิร์ฟพิมพ์ในแชต
+Events.on("pkcreator:diag", () => {
+  const ago = diag.keyAt ? `${Math.round((Date.now() - diag.keyAt) / 1000)} วินาทีก่อน` : "ยังไม่เคยได้รับ";
+  Events.emitServer("pkcreator:diag", {
+    open: !!sess, ready: !!(sess && sess.ready), lastKey: diag.lastKey, keyAgo: ago, height: sess ? sess.height : null, dist: sess ? sess.dist : null,
+    camCalls: diag.camCalls, camOk: diag.camOk, anchorOk: diag.anchorOk, rotate: diag.rotate, hasAt: !!(sess && sess.at), typing: !!(sess && sess.typing),
+  });
 });
 Events.on("creatorChanged", () => { if (sess) push(); });
 

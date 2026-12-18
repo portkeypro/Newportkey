@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.2.1
+// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.2.2
 // หน้าสร้างตัวละครของ Portkey
 // - ตัวละครใหม่: สร้างใน Foundations ก่อน พอเกิดในโลกครั้งแรก พาไปจุดสร้างตัวละครแล้วเปิดหน้าของเรา
 // - ระหว่างแต่ง: อยู่มิติของตัวเอง · ผู้เล่นปรับเวลาบนจอตัวเองได้ · บันทึก = เก็บหน้าตาติดตัวละคร (Foundations)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -639,6 +639,25 @@ Events.onClient("pkcreator:skip", onSkip);
 Events.onClient("pkcreator:cancel", onCancel);
 Events.onClient("pkcreator:openFailed", onOpenFailed);
 Events.onClient("pkcreator:where", onWhere);
+// หน้าแต่งตัวฝั่งผู้เล่นพัง: บอกในแชตเกม + console
+const clientErrAt = new Map();   // player.id -> เวลาแจ้งล่าสุด (กันสแปม)
+Events.onClient("pkcreator:clientError", (player, raw) => {
+  if (!player) return;
+  const msg = String(parse(raw).msg || "unknown").slice(0, 200);
+  console.error(`[${RES}] client error from player ${player.id}: ${msg}`);
+  const now = Date.now();
+  if (now - (clientErrAt.get(player.id) || 0) < 2000) return;
+  clientErrAt.set(player.id, now);
+  say(player, `⚠️ หน้าแต่งตัวมีปัญหา: ${msg} (ส่งข้อความนี้ให้แอดมินได้เลย)`);
+});
+Events.onClient("pkcreator:diag", (player, raw) => {
+  if (!player) return;
+  const d = parse(raw);
+  const v = (x) => (x === true ? "✅" : x === false ? "❌" : "-");
+  if (!d.open) { say(player, "🎥 หน้าแต่งตัวยังไม่ได้เปิด · เปิดหน้าแต่งตัวก่อน แล้วพิมพ์ /creatorcam อีกครั้ง"); return; }
+  say(player, `🎥 หน้าต่างพร้อม ${v(d.ready)} · ปุ่มล่าสุด: ${String(d.lastKey || "-").slice(0, 12)} (${String(d.keyAgo || "-").slice(0, 30)}) · กำลังพิมพ์ ${v(d.typing)}`);
+  say(player, `🎥 ตั้งกล้อง ${Math.trunc(Number(d.camCalls) || 0)} ครั้ง ${v(d.camOk)} · ความสูง ${Number(d.height) || 0} · ระยะ ${Number(d.dist) || 0} · ตรึงตัว ${v(d.anchorOk)} (มีจุดยืน ${v(d.hasAt)}) · หมุนด้วย: ${String(d.rotate || "-").slice(0, 10)}`);
+});
 Events.on("resourceStart", (name) => { if (name === "sixski-admin") { sxApi = null; setTimeout(registerAdmin, 500); } });
 Events.on("resourceStop", (name) => {
   if (name === "sixski-admin") { sxApi = null; registered = false; }
@@ -655,6 +674,7 @@ Events.on("consoleCommand", (command, args) => {
 // ---------------------------------------------------------------------
 // คำสั่งแชตในเกม (ไม่ต้องเปิดคอนโซลเซิร์ฟ)
 //   /checkcreator          ตรวจสถานะหน้าสร้างตัวละครของตัวเอง (แอดมินเห็นการตั้งค่าด้วย)
+//   /creatorcam            ตอนหน้าแต่งตัวเปิด: บอกปุ่มล่าสุดที่ได้รับ / สถานะกล้อง / การหมุนตัว
 //   /แต่งตัวใหม่ <ID>       แอดมิน (สิทธิ์ "เปิดหน้าสร้างตัวละครให้ผู้เล่น") เปิดหน้าสร้างตัวละครให้ผู้เล่น ID นั้น
 // ---------------------------------------------------------------------
 function say(p, text) {
@@ -682,6 +702,7 @@ function checkLines(p) {
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "checkcreator") { for (const l of checkLines(player)) say(player, l); return; }
+  if (cmd === "creatorcam") { send(player, "pkcreator:diag", {}); return; }
   if (cmd !== "แต่งตัวใหม่") return;
   if (!canOpen(player)) { say(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้"); return; }
   const id = String(message || "").trim().split(/\s+/).pop();

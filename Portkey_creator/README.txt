@@ -1,4 +1,4 @@
-Portkey_creator v1.2.1 — หน้าสร้างตัวละครของ Portkey (ArcaneMP / HMP Foundations)
+Portkey_creator v1.2.2 — หน้าสร้างตัวละครของ Portkey (ArcaneMP / HMP Foundations)
 ==============================================================================
 
 ติดตั้ง / อัปเดต
