@@ -42,6 +42,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .field input:focus { border-color: var(--gold-frame); }
 .field input.bad { border-color: #d9534f; }
 .field .hint { color: var(--muted); font-size: 11px; margin-top: 5px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice { background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 10px 0; color: var(--gold-frame); font-family: "Taviraj", serif; }
+.choice.on { border: 2px solid var(--gold); color: var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.35); }
+.pitch { width: 100%; accent-color: var(--gold-frame); }
 .none { color: var(--muted); text-align: center; padding: 30px 0; }
 #foot { display: flex; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
 #foot button { flex: 1; border-radius: 6px; padding: 10px 0; font-weight: 700; }
@@ -84,7 +88,8 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
 const roman = (n) => ROMAN[n - 1] || String(n);
-let D = null, tab = 0, thai = "";
+let D = null, tab = 0, thai = "", first = "", last = "", pronoun = "", voice = { tone: 0, pitch: 0 };
+const NAME_RE = /^[\p{L}\p{M}' -]+$/u;
 const thumbs = {};      // "key|i" -> src
 const asked = new Set();
 let toastTimer = 0;
@@ -102,7 +107,8 @@ function renderTabs() {
     `<button class="arrow" data-step="1" aria-label="หมวดถัดไป">›</button>`;
   const t = D.tabs[tab];
   $("tabTitle").textContent = `${t.roman} · ${t.th}`;
-  $("prev").textContent = tab === 0 ? "ข้าม" : "ย้อนกลับ";
+  $("prev").textContent = tab === 0 ? (D.create ? "ย้อนกลับ" : "ข้าม") : "ย้อนกลับ";
+  $("prev").disabled = tab === 0 && D.create;
   $("next").textContent = isLast() ? "บันทึก" : "ถัดไป";
 }
 function secHtml(sec) {
@@ -121,7 +127,13 @@ function renderBody() {
   const t = D.tabs[tab];
   let html = t.sections.map(secHtml).join("");
   if (t.id === "final") {
-    html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>`;
+    if (D.create) {
+      html += `<div class="field"><label>ชื่อตัวละคร (ภาษาอังกฤษ) *</label><div class="two"><input id="first" maxlength="32" placeholder="ชื่อ เช่น Harry" value="${esc(first)}"><input id="last" maxlength="32" placeholder="นามสกุล เช่น Potter" value="${esc(last)}"></div><div class="hint">ใช้ได้แค่ตัวอักษร ช่องว่าง - และ ' · เปลี่ยนทีหลังไม่ได้</div></div>`;
+      if (D.pronoun) html += `<div class="field"><label>หอนอน *</label><div class="two"><button class="choice${pronoun === "witch" ? " on" : ""}" data-pronoun="witch">แม่มด (Witch)</button><button class="choice${pronoun === "wizard" ? " on" : ""}" data-pronoun="wizard">พ่อมด (Wizard)</button></div></div>`;
+    } else {
+      html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>`;
+    }
+    if (D.voice) html += `<div class="field"><label>เสียง</label><div class="two"><button class="choice${voice.tone === 0 ? " on" : ""}" data-tone="0">เสียงที่ 1</button><button class="choice${voice.tone === 1 ? " on" : ""}" data-tone="1">เสียงที่ 2</button></div><label style="margin-top:10px">ระดับเสียง <span class="hint" id="pitchText">${voice.pitch + 3} / 5</span></label><input class="pitch" id="pitch" type="range" min="-2" max="2" step="1" value="${voice.pitch}"></div>`;
     if (D.thai) html += `<div class="field"><label>คำอ่านภาษาไทย${D.thaiRequired ? " *" : ""}</label><input id="thai" maxlength="40" placeholder="เช่น แฮร์รี่ พอตเตอร์" value="${esc(thai)}"><div class="hint">ชื่ออังกฤษใช้ในเกม · คำอ่านไทยไว้ให้คนอื่นอ่านชื่อเราถูก</div></div>`;
   }
   if (!html) html = `<div class="none">แถบนี้ไม่มีตัวเลือก</div>`;
@@ -142,16 +154,26 @@ document.addEventListener("click", (e) => {
   if (b.dataset.tab) return go(+b.dataset.tab);
   if (b.dataset.step) return go(tab + +b.dataset.step);
   if (b.dataset.key) return send("ck:opt", { key: b.dataset.key, index: +b.dataset.i });
-  if (b.id === "prev") { if (tab === 0) return send("ck:skip", {}); return go(tab - 1); }
+  if (b.dataset.pronoun) { pronoun = b.dataset.pronoun; return renderBody(); }
+  if (b.dataset.tone) { voice.tone = +b.dataset.tone; send("ck:voice", voice); return renderBody(); }
+  if (b.id === "prev") { if (tab === 0) return D.create ? null : send("ck:skip", {}); return go(tab - 1); }
   if (b.id === "next") {
     if (!isLast()) return go(tab + 1);
+    if (D.create) {
+      if (!NAME_RE.test(first.trim()) || !NAME_RE.test(last.trim())) { const el = $(!NAME_RE.test(first.trim()) ? "first" : "last"); if (el) { el.classList.add("bad"); el.focus(); } return toast("ใส่ชื่อและนามสกุลเป็นตัวอักษรภาษาอังกฤษ", false); }
+      if (D.pronoun && !pronoun) return toast("เลือกแม่มดหรือพ่อมดก่อนนะ", false);
+    }
     if (D.thai && D.thaiRequired && !thai.trim()) { const el = $("thai"); if (el) { el.classList.add("bad"); el.focus(); } return toast("กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false); }
     $("next").disabled = true; setTimeout(() => { $("next").disabled = false; }, 3000);
-    return send("ck:save", { thai: thai.trim() });
+    return send("ck:save", { thai: thai.trim(), first: first.trim(), last: last.trim(), pronoun });
   }
 });
+document.addEventListener("change", (e) => { if (e.target.id === "pitch") send("ck:voice", voice); });
 document.addEventListener("input", (e) => {
   if (e.target.id === "thai") { thai = e.target.value; e.target.classList.remove("bad"); }
+  if (e.target.id === "first") { first = e.target.value; e.target.classList.remove("bad"); }
+  if (e.target.id === "last") { last = e.target.value; e.target.classList.remove("bad"); }
+  if (e.target.id === "pitch") { voice.pitch = +e.target.value; $("pitchText").textContent = `${voice.pitch + 3} / 5`; }
   if (e.target.id === "hour") { const h = +e.target.value; $("hourText").textContent = `${String(h).padStart(2, "0")}:00`; send("ck:hour", { hour: h }); }
 });
 // หมุนตัว / ซูม บนพื้นที่ว่าง
@@ -167,6 +189,8 @@ on("ck:data", (d) => {
   D = d;
   if (first) {
     thai = d.thaiName || "";
+    if (d.voice) voice = { tone: d.voice.tone ? 1 : 0, pitch: Math.max(-2, Math.min(2, d.voice.pitch | 0)) };
+    $("head").querySelector(".sub").textContent = d.create ? "ตัวละครใหม่ · ตั้งชื่อที่ขั้นสุดท้าย (VI) แล้วกด \"บันทึก\"" : "เลือกได้ทุกหมวด กด \"บันทึก\" ที่ขั้นสุดท้าย";
     $("time").hidden = !d.selfTime;
     $("hour").value = d.hour; $("hourText").textContent = `${String(d.hour).padStart(2, "0")}:00`;
     const startAt = d.tabs.findIndex((t) => t.sections.length);

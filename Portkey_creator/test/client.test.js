@@ -18,20 +18,23 @@ global.Web = {
 };
 const ui = (ev, d) => { const [id, v] = [...views.entries()].pop(); v.on.get(ev)(JSON.stringify(d || {})); return id; };
 let active = false;
-const sel = { hairStyle: "H1", hairColour: "C2", facialHair: "", eyeColour: "E1", glassesStyle: "G0", someNewThing: "N1", presetFace: "P3" };
+const sel = { hairStyle: "H1", hairColour: "C2", eyeColour: "E1", glassesStyle: "G0", someNewThing: "N1", presetFace: "P3", skin: "S1" };
+const outside = { faceGear: "", facialHair: "", facialHairColor: "" };
 const patches = [];
 global.Creator = {
-  getCapabilities: () => ({ session: true, schema: true, state: true, patch: true }),
+  getCapabilities: () => ({ session: true, schema: true, state: true, patch: true, pronoun: true }),
+  setName(f, l) { Creator.name = [f, l]; },
+  setVoice(v) { Creator.voice = v; }, previewVoice() { Creator.previewed = true; },
   isActive: () => active,
   begin: () => { active = true; return true; },
   cancel: () => { active = false; Creator.cancelled = true; },
   commit: () => { active = false; Creator.committed = true; return true; },
   getSchema: () => ({ categories: {
     hairStyle: { options: ["H0", "H1", "H2"] }, hairColour: { options: ["C0", "C1", "C2", "C3"] }, facialHair: { options: ["B1", "B2"] },
-    eyeColour: { options: ["E0", "E1"] }, glassesStyle: { options: ["G0", "G1"] }, someNewThing: { options: ["N0", "N1"] }, presetFace: { options: ["P0", "P1", "P2", "P3"] }, empty: { options: [] },
+    eyeColour: { options: ["E0", "E1"] }, skin: { options: ["S0", "S1"] }, glasses: { options: ["GL1"] }, glassesStyle: { options: ["G0", "G1"] }, someNewThing: { options: ["N0", "N1"] }, presetFace: { options: ["P0", "P1", "P2", "P3"] }, empty: { options: [] },
   } }),
-  getState: () => ({ selections: { ...sel } }),
-  applyPatch: (p) => { patches.push(p); Object.assign(sel, p); return 1; },
+  getState: () => ({ selections: { ...sel }, ...outside, voice: { tone: 1, pitch: -1 } }),
+  applyPatch: (p) => { patches.push(p); for (const [k, v] of Object.entries(p)) { if (k === "glasses") outside.faceGear = v; else if (k in outside) outside[k] = v; else sel[k] = v; } return 1; },
   exportLook: () => ({ presets: { ...sel }, gear: [] }),
 };
 global.CreatorPreview = { setCamera(c) { CreatorPreview.cam = c; }, restoreCamera() { CreatorPreview.restored = true; } };
@@ -71,7 +74,8 @@ test("เปิด: begin + ล็อกตัว + กล้อง + เวล�
   const tab = (id) => d.tabs.find((t) => t.id === id).sections.map((s) => s.key);
   assert.deepStrictEqual(d.tabs.map((t) => t.roman), ["I", "II", "III", "IV", "V", "VI"]);
   assert.deepStrictEqual(tab("preset"), ["presetFace"]);
-  assert.deepStrictEqual(tab("face"), [], "glasses hidden");
+  assert.deepStrictEqual(tab("face"), ["skin"], "glasses hidden");
+  assert.strictEqual(d.tabs.find((t) => t.id === "face").sections[0].color, true, "skin is a colour");
   assert.deepStrictEqual(tab("hair").sort(), ["facialHair", "hairColour", "hairStyle"]);
   assert.deepStrictEqual(tab("eyes"), ["eyeColour"]);
   assert.deepStrictEqual(tab("final"), ["someNewThing"]);
@@ -79,6 +83,8 @@ test("เปิด: begin + ล็อกตัว + กล้อง + เวล�
   assert.strictEqual(hc.color, true); assert.strictEqual(hc.index, 2); assert.strictEqual(hc.count, 4);
   const fh = d.tabs.find((t) => t.id === "hair").sections.find((s) => s.key === "facialHair");
   assert.strictEqual(fh.count, 3); assert.strictEqual(fh.index, 0);
+  assert.strictEqual(d.create, false);
+  assert.deepStrictEqual(d.voice, { tone: 1, pitch: -1 });
 });
 
 test("เลือกตัวเลือก: หนวดช่องแรก = ไม่มี · หมวดที่ซ่อนแก้ไม่ได้ · เลขนอกช่วงไม่สน", () => {
@@ -145,6 +151,22 @@ test("ข้าม: บอกเซิร์ฟ · ปิด = cancel คืน�
   Creator.cancelled = false;
   handlers.get("pkcreator:close")("{}");
   assert.ok(Creator.cancelled);
+});
+
+test("สร้างตัวละครใหม่: หน้า VI มีชื่อ + แม่มด/พ่อมด · เสียง · commit ตั้งชื่อก่อน", () => {
+  handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], create: true }));
+  ui("ck:ready");
+  const d = lastView("ck:data")[2];
+  assert.strictEqual(d.create, true); assert.strictEqual(d.pronoun, true);
+  ui("ck:voice", { tone: 1, pitch: 5 });
+  assert.deepStrictEqual(Creator.voice, { tone: 1, pitch: 2 }); assert.ok(Creator.previewed);
+  ui("ck:save", { first: "Harry", last: "Potter", pronoun: "wizard", thai: "แฮร์รี่" });
+  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่", first: "Harry", last: "Potter", pronoun: "wizard", needPronoun: true }]);
+  Creator.committed = false;
+  handlers.get("pkcreator:commit")(JSON.stringify({ first: "Harry", last: "Potter" }));
+  assert.deepStrictEqual(Creator.name, ["Harry", "Potter"]);
+  assert.ok(Creator.committed);
+  handlers.get("pkcreator:close")("{}");
 });
 
 test("แอดมินตั้งจุด: ส่งตำแหน่งเท้าและทิศ", () => {

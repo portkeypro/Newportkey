@@ -7,6 +7,7 @@
   const esc = SX.esc;
   let D = null;
   const GROUP_TH = { preset: ["I", "แบบสำเร็จรูป"], face: ["II", "ใบหน้า + สีผิว"], glasses: ["II", "แว่นตา"], hairStyle: ["III", "ทรงผม + สีผม"], beard: ["III", "หนวด + สีหนวด"], freckles: ["IV", "กระ"], moles: ["IV", "ไฝ"], scars: ["IV", "แผลเป็น"], mark: ["IV", "ผิวหน้า / ปาน / ลวดลาย"], eyes: ["V", "ตาและคิ้ว"], voice: ["VI", "เสียง"], other: ["VI", "หมวดอื่น ๆ ที่เกมมี"] };
+  const HOUSE_TH = { gryffindor: "🦁 Gryffindor", hufflepuff: "🦡 Hufflepuff", ravenclaw: "🦅 Ravenclaw", slytherin: "🐍 Slytherin" };
   const CAM_TH = { near: "ใกล้ (หน้า)", mid: "กลาง (ครึ่งตัว)", far: "ไกล (ทั้งตัว)" };
   const sw = (on, attrs, dis) => `<button class="sw${on ? " on" : ""}" ${attrs} ${dis ? "disabled" : ""}></button>`;
   const pad = (n) => String(n).padStart(2, "0");
@@ -19,6 +20,13 @@
     const spot = s.spot ? `<b>${esc(s.spot.name || "จุดที่ตั้งไว้")}</b> <span class="mu">x ${s.spot.x} · y ${s.spot.y} · z ${s.spot.z} · หัน ${s.spot.yaw}°</span>` : `<span style="color:#ff9a8d">ยังไม่ได้ตั้ง (ผู้เล่นจะแต่งตรงที่ยืนอยู่)</span>`;
     let h = "";
     h += `<div class="pkc-card"><div class="pkc-h">⚙️ ทั่วไป <span class="mu">v${esc(D.version)} · แต่งอยู่ตอนนี้ ${D.open} คน · แต่งแล้ว ${D.done} ตัวละคร</span></div>${tg("enabled", "เปิดหน้าของเราให้ตัวละครใหม่", "หลังสร้างตัวละครใน Foundations แล้วเกิดในโลกครั้งแรก")}</div>`;
+    const f = D.foundations || {};
+    const warn = (ok, text) => (ok ? "" : `<small style="color:#ff9a8d">${esc(text)}</small>`);
+    h += `<div class="pkc-card"><div class="pkc-h">🚪 ตอนเข้าเกม</div>
+      <div class="pkc-row"><div class="l">ข้ามหน้าเลือกตัวละครของ Foundations<small>มีตัวละคร = เข้าตัวล่าสุดเลย · ยังไม่มี = เปิดหน้าของเราให้สร้าง · พิมพ์ /characters เพื่อสลับตัว</small>${warn(!D.s.login || f.selectorOff, 'ยังไม่ทำงาน: ต้องตั้ง "autoOpenOnJoin": false ใน data\\hmp-characters.json แล้ว restart hmp-characters')}</div>${sw(D.s.login, 'data-pkc-toggle="login"', dis)}</div>
+      <div class="pkc-row"><div class="l">ข้ามหน้าเลือกจุดเกิด<small>ตั้งใน data\\hmp-spawn.json ("showSelector": false)</small>${warn(f.spawnSelectorOff, "ยังไม่ได้ตั้ง: ผู้เล่นจะยังเห็นหน้า Where will your story continue?")}</div><b style="font-size:12px">${f.spawnSelectorOff ? "✅" : "❌"}</b></div>
+      <div class="pkc-row"><div class="l">เกิดที่ห้องนั่งเล่นของบ้านตัวเอง<small>ยังไม่มีบ้าน / ยังไม่ตั้งจุด = เกิดที่จุดล่าสุด</small></div>${sw(D.s.houseSpawn, 'data-pkc-toggle="houseSpawn"', dis)}</div>
+      ${(D.rooms || []).map((r) => `<div class="pkc-row"><div class="l">${esc(HOUSE_TH[r.house] || r.house)}<small>${r.spot ? `x ${r.spot.x} · y ${r.spot.y} · z ${r.spot.z}${r.spot.areaId ? ` · ${esc(r.spot.areaId)}` : ""}` : "ยังไม่ได้ตั้ง"}</small></div><button class="btn sm p" data-pkc-room="${r.house}" ${dis ? "disabled" : ""}>📍 ตั้งตรงที่ยืน</button><button class="btn sm" data-pkc-roomgo="${r.house}" ${dis || !r.spot ? "disabled" : ""}>🏃</button></div>`).join("")}</div>`;
     h += `<div class="pkc-card"><div class="pkc-h">📍 จุดสร้างตัวละคร</div><div class="pkc-row"><div class="l">${spot}</div></div>
       <div class="pkc-btns"><button class="btn p" data-pkc="spotHere" ${dis ? "disabled" : ""}>📍 ตั้งตรงที่ยืนอยู่</button><button class="btn" data-pkc="spotGo" ${dis || !s.spot ? "disabled" : ""}>🏃 วาร์ปไปดู</button></div>
       <div class="pkc-row"><div class="l">มุมกล้อง</div><div class="pkc-pills">${D.cameras.map((c) => `<button class="btn sm${s.camera === c ? " on" : ""}" data-pkc-cam="${c}" ${dis ? "disabled" : ""}>${esc(CAM_TH[c] || c)}</button>`).join("")}</div></div></div>`;
@@ -41,6 +49,8 @@
       const b = e.target.closest("button"); if (!b || !D) return false;
       if (b.dataset.pkcToggle) { SX.act(ID, "toggle", { key: b.dataset.pkcToggle }); return true; }
       if (b.dataset.pkcHide) { SX.act(ID, "hide", { group: b.dataset.pkcHide }); return true; }
+      if (b.dataset.pkcRoom) { SX.act(ID, "roomHere", { house: b.dataset.pkcRoom }); return true; }
+      if (b.dataset.pkcRoomgo) { SX.act(ID, "roomGo", { house: b.dataset.pkcRoomgo }); return true; }
       if (b.dataset.pkcCam) { SX.act(ID, "camera", { camera: b.dataset.pkcCam }); return true; }
       const a = b.dataset.pkc;
       if (a === "spotHere") { SX.askText("ตั้งจุดสร้างตัวละคร", "ใช้ตำแหน่งและทิศที่คุณยืนหันอยู่ตอนนี้ (ตัวละครจะหันหน้าไปทางนี้)", "ชื่อจุด เช่น ห้องโถงใหญ่", (name) => SX.act(ID, "spotHere", { name }), { ok: "ตั้งจุด", max: 40, value: D.s.spot ? D.s.spot.name : "" }); return true; }

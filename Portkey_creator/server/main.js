@@ -7,6 +7,8 @@
 // - ตั้งค่าในเมนูแอดมิน sixski-admin (Home) > หน้าสร้างตัวละคร · สิทธิ์ "Portkey_creator.settings" / ".open"
 // - ไฟล์: data\Portkey_creator\settings.json · characters.json
 // - คำสั่งแชตในเกม: /checkcreator · /แต่งตัวใหม่ <ID>
+// - เข้าเกม (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json): มีตัวละคร = เข้าตัวล่าสุดเลย ·
+//   ยังไม่มี = เปิดหน้าของเราให้สร้างตัวละครใหม่ · เกิดที่ห้องนั่งเล่นของบ้านตัวเอง (แอดมินตั้งจุดในเมนู)
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
@@ -67,13 +69,19 @@ const DEFAULTS = {
   thai: true,             // ช่องคำอ่านภาษาไทย
   thaiRequired: false,    // บังคับกรอกคำอ่าน
   installedAt: 0,         // เวลาที่ติดตั้งครั้งแรก (ตัวละครที่สร้างก่อนหน้านี้ไม่เด้ง)
+  login: true,            // เข้าเกม: ข้ามหน้าเลือกตัวละครของ Foundations (เข้าตัวล่าสุด / ไม่มีตัวละคร = หน้าของเรา)
+  houseSpawn: true,       // เข้าเกม: เกิดที่ห้องนั่งเล่นของบ้านตัวเอง
+  commonRooms: {},        // house -> { x, y, z (พื้น), yaw, name, areaId }
 };
+const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
 function cleanSpot(s) {
   if (!s || typeof s !== "object") return null;
   const x = Number(s.x), y = Number(s.y), z = Number(s.z);
   if (![x, y, z].every(Number.isFinite)) return null;
   const yaw = Number.isFinite(Number(s.yaw)) ? ((Number(s.yaw) % 360) + 360) % 360 : 0;
-  return { x: Math.round(x), y: Math.round(y), z: Math.round(z), yaw: Math.round(yaw), name: String(s.name || "").slice(0, 40) };
+  const out = { x: Math.round(x), y: Math.round(y), z: Math.round(z), yaw: Math.round(yaw), name: String(s.name || "").slice(0, 40) };
+  if (s.areaId) out.areaId = String(s.areaId).slice(0, 64);
+  return out;
 }
 function cleanSettings(raw) {
   const s = { ...DEFAULTS, ...(raw && typeof raw === "object" ? raw : {}) };
@@ -89,7 +97,11 @@ function cleanSettings(raw) {
     thai: s.thai !== false,
     thaiRequired: !!s.thaiRequired,
     installedAt: Number(s.installedAt) || 0,
+    login: s.login !== false,
+    houseSpawn: s.houseSpawn !== false,
+    commonRooms: {},
   };
+  for (const h of HOUSES) { const sp = cleanSpot(s.commonRooms && s.commonRooms[h]); if (sp) out.commonRooms[h] = sp; }
   if (!Number.isFinite(Number(raw && raw.hour))) out.hour = DEFAULTS.hour;
   if (!out.thai) out.thaiRequired = false;
   return out;
@@ -178,15 +190,106 @@ function isNewCharacter(playerId) {
 }
 
 // ---------------------------------------------------------------------
+// เข้าเกม: แทนหน้าเลือกตัวละคร (hmp-characters) และหน้าเลือกจุดเกิด (hmp-spawn) ของ Foundations
+// - ต้องตั้ง "autoOpenOnJoin": false ใน data\hmp-characters.json ไม่งั้นหน้าเดิมขึ้นซ้อน (ระบบนี้จะไม่ทำงานและขึ้น error)
+// - ตั้ง "showSelector": false ใน data\hmp-spawn.json = ไม่ถามจุดเกิด เกิดที่ "จุดล่าสุด" ซึ่งเราเขียนเป็นห้องนั่งเล่นของบ้านก่อนเลือกตัวละคร
+// - พังตรงไหน = เปิดหน้าเลือกตัวละครของ Foundations ให้ ผู้เล่นไม่ติดค้าง
+// ---------------------------------------------------------------------
+const FOUNDATIONS_DATA = process.env.PKCREATOR_FOUNDATIONS_DIR || path.join(process.cwd(), "data");
+const ready = new Map();        // player.id -> Set("session" | "world" | "loading")
+const loginDone = new Set();    // player.id ที่จัดการตอนเข้าเกมไปแล้ว
+const pendingCreate = new Map(); // player.id -> { name, pronoun, thai, revision, until }
+const warned = new Set();
+function warnOnce(key, msg) { if (warned.has(key)) return; warned.add(key); console.error(`[${RES}] ${msg}`); }
+function envBool(v) { const t = String(v).trim().toLowerCase(); return !["0", "false", "no", "off", ""].includes(t); }
+function readFoundations(name) {
+  const file = path.join(FOUNDATIONS_DATA, name);
+  if (!fs.existsSync(file)) return {};
+  try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")) || {}; }
+  catch (e) { warnOnce(`read-${name}`, `cannot read ${file}: ${errText(e)}`); return {}; }
+}
+// หน้าเลือกตัวละครของ Foundations ปิดอยู่ไหม (autoOpenOnJoin: false)
+function foundationsSelectorOff() {
+  if (process.env.HMP_CHARACTERS_AUTO_OPEN) return !envBool(process.env.HMP_CHARACTERS_AUTO_OPEN);
+  return readFoundations("hmp-characters.json").autoOpenOnJoin === false;
+}
+function spawnSelectorOff() {
+  if (process.env.HMP_SPAWN_SELECTOR) return !envBool(process.env.HMP_SPAWN_SELECTOR);
+  return readFoundations("hmp-spawn.json").showSelector === false;
+}
+function imp(name) { try { return typeof Imports === "object" && Imports ? Imports.get(name) || null : null; } catch { return null; } }
+// เปิดหน้าเลือกตัวละครของ Foundations แทน (ทางหนีไฟ)
+function fallbackUi(player, why) {
+  console.error(`[${RES}] login for player ${player && player.id} fell back to the Foundations selector: ${why}`);
+  const ch = imp("hmp-characters");
+  if (!ch || !ch.ui || typeof ch.ui.open !== "function") { console.error(`[${RES}] hmp-characters ui not found: player ${player && player.id} has no way to choose a character`); return; }
+  Promise.resolve().then(() => ch.ui.open(player, { mode: "join" })).catch((e) => fail(`open Foundations selector for player ${player && player.id} failed`, e));
+}
+// เขียน "จุดล่าสุด" ของตัวละครเป็นห้องนั่งเล่นของบ้าน (hmp-spawn จะพาไปเกิดตรงนั้น)
+async function prepareSpawn(cid) {
+  if (!settings.houseSpawn) return false;
+  const c = core();
+  const houses = imp("hmp-houses");
+  if (!c || !c.metadata || !houses || !houses.membership) { warnOnce("houses-missing", "hmp-houses not found: players spawn at their last location instead of their common room"); return false; }
+  const m = await houses.membership.get(Number(cid));
+  const house = m && String(m.house || "").toLowerCase();
+  if (!house) return false;
+  const room = settings.commonRooms[house];
+  if (!room) { warnOnce(`room-${house}`, `common room spot for ${house} is not set (admin menu > หน้าสร้างตัวละคร): ${house} players spawn at their last location`); return false; }
+  const at = { x: room.x, y: room.y, z: room.z + FEET, yaw: room.yaw };
+  if (room.areaId) at.areaId = room.areaId;
+  await c.metadata.setCharacter(Number(cid), "hmp-spawn:last-location", at);
+  return true;
+}
+function markReady(player, what) {
+  if (!player || player.id === undefined) return;
+  if (!ready.has(player.id)) ready.set(player.id, new Set());
+  ready.get(player.id).add(what);
+  tryLogin(player).catch((e) => { fail(`login flow for player ${player.id} failed`, e); fallbackUi(player, errText(e)); });
+}
+async function tryLogin(player) {
+  if (!settings.login || loginDone.has(player.id)) return false;
+  const r = ready.get(player.id);
+  if (!r || !r.has("session") || !r.has("world") || !r.has("loading")) return false;
+  const c = core();
+  if (!c || !c.sessions || !c.characters) { loginDone.add(player.id); warnOnce("core-missing", "hmp-core not found: login flow off"); return false; }
+  const session = c.sessions.get(player);
+  if (!session) return false;
+  loginDone.add(player.id);
+  if (c.characters.active(player)) return false;
+  if (!foundationsSelectorOff()) { warnOnce("selector-on", `login flow off: set "autoOpenOnJoin": false in ${path.join(FOUNDATIONS_DATA, "hmp-characters.json")} then restart hmp-characters`); return false; }
+  const list = await c.characters.list(player);
+  if (!player.connected) return false;
+  if (!list.length) {
+    const res = openFor(player, null, { create: true });
+    if (res && res.error) fallbackUi(player, res.error);
+    return true;
+  }
+  let last = null;
+  try { last = Number(await c.metadata.getAccount(session.account.id, "hmp-characters:last")) || null; } catch (e) { fail(`read last character of account ${session.account.id} failed`, e); }
+  const pick = list.find((x) => x.id === last) || list.slice().sort((a, b) => timeOf(b.updatedAt) - timeOf(a.updatedAt))[0];
+  try { await prepareSpawn(pick.id); } catch (e) { fail(`set common room spawn for character ${pick.id} failed`, e); }
+  await c.characters.select(player, pick.id);
+  try { await c.metadata.setAccount(session.account.id, "hmp-characters:last", pick.id); } catch (e) { fail("save last character failed", e); }
+  console.log(`[${RES}] player ${player.id} (${nameOf(player)}) entered as character ${pick.id} (${pick.name})`);
+  return true;
+}
+const pronounOf = (v) => (v === "witch" || v === "wizard" ? v : "");
+const withPronoun = (look, v) => { const p = pronounOf(v); return p && Number(look.version) >= 5 ? { ...look, pronoun: p } : look; };
+// ชื่อแบบเดียวกับ hmp-characters
+const cleanPart = (v) => String(v == null ? "" : v).normalize("NFKC").replace(/[^\p{L}\p{M}' -]/gu, "").replace(/\s+/g, " ").trim().slice(0, 32);
+
+// ---------------------------------------------------------------------
 // เปิด / ปิดหน้าสร้างตัวละคร
 // ---------------------------------------------------------------------
-function openFor(player, by) {
+function openFor(player, by, opts) {
+  const create = !!(opts && opts.create);
   if (!player || !player.connected) return { error: "ผู้เล่นไม่อยู่ในเซิร์ฟแล้ว" };
   if (sessions.has(player.id)) return { error: "ผู้เล่นคนนี้เปิดหน้าสร้างตัวละครอยู่แล้ว" };
-  const cid = charOf.get(player.id);
-  if (!cid) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no Foundations character loaded`); return { error: "ยังไม่ได้โหลดตัวละครของผู้เล่นคนนี้ (Foundations)" }; }
+  const cid = create ? null : charOf.get(player.id);
+  if (!cid && !create) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no Foundations character loaded`); return { error: "ยังไม่ได้โหลดตัวละครของผู้เล่นคนนี้ (Foundations)" }; }
   const back = posOf(player);
-  const sess = { cid, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
+  const sess = { cid, create, back: back && !create ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
   if (settings.isolate) {
     const cur = worldOf(player);
     if (cur === 0) { const w = WORLD_BASE + (Number(player.id) || 0); if (setWorld(player, w)) sess.world = w; }
@@ -199,9 +302,9 @@ function openFor(player, by) {
   send(player, "pkcreator:open", {
     spot: settings.spot, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
     hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired,
-    name: info.name || nameOf(player), thaiName: (chars[cid] && chars[cid].thai) || "", world: sess.world,
+    name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
   });
-  console.log(`[${RES}] opened creator for player ${player.id} (${nameOf(player)}) character ${cid}${by ? ` by ${nameOf(by)}` : ""}`);
+  console.log(`[${RES}] opened creator for player ${player.id} (${nameOf(player)}) ${create ? "to create a new character" : `character ${cid}`}${by ? ` by ${nameOf(by)}` : ""}`);
   return `เปิดหน้าสร้างตัวละครให้ ${nameOf(player)} แล้ว`;
 }
 // ออกจากหน้า: keep = บันทึกแล้ว · คืนมิติ + พากลับจุดเดิม
@@ -210,7 +313,8 @@ function finish(player, keep) {
   if (!sess) return;
   sessions.delete(player.id);
   clearTimeout(sess.timer);
-  if (keep) { chars[sess.cid] = { ...(chars[sess.cid] || {}), t: Date.now() }; saveChars(); }
+  if (keep && sess.cid) { chars[sess.cid] = { ...(chars[sess.cid] || {}), t: Date.now() }; saveChars(); }
+  if (sess.create) pendingCreate.delete(player.id);
   if (!player.connected) return;
   if (sess.world !== null && worldOf(player) === sess.world) setWorld(player, 0);
   if (sess.back && settings.spot) moveTo(player, sess.back);
@@ -255,6 +359,7 @@ function onDisconnect(player) {
   const sess = sessions.get(player.id);
   if (sess) { clearTimeout(sess.timer); sessions.delete(player.id); }
   charOf.delete(player.id); charInfo.delete(player.id); spawned.delete(player.id); sawCreator.delete(player.id); pendingLook.delete(player.id);
+  ready.delete(player.id); loginDone.delete(player.id); pendingCreate.delete(player.id);
 }
 
 // ---------------------------------------------------------------------
@@ -269,6 +374,15 @@ function onSave(player, raw) {
   const d = parse(raw);
   const thai = cleanThai(d.thai);
   if (settings.thai && settings.thaiRequired && !thai) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false);
+  if (sess.create) {
+    const first = cleanPart(d.first), last = cleanPart(d.last);
+    if (!first || !last) return toast(player, "ใส่ชื่อและนามสกุลภาษาอังกฤษก่อนนะ", false);
+    if (d.needPronoun && !pronounOf(d.pronoun)) return toast(player, "เลือกแม่มดหรือพ่อมดก่อนนะ", false);
+    if (pendingCreate.has(player.id)) return;
+    pendingCreate.set(player.id, { name: `${first} ${last}`.slice(0, 80), pronoun: pronounOf(d.pronoun), thai: settings.thai ? thai : "", revision: Math.max(0, Math.trunc(Number(player.appearanceRevision)) || 0), until: Date.now() + LOOK_WAIT_MS });
+    send(player, "pkcreator:commit", { first, last });
+    return;
+  }
   if (settings.thai) {
     chars[sess.cid] = { ...(chars[sess.cid] || {}), thai };
     saveChars();
@@ -280,7 +394,37 @@ function onSave(player, raw) {
   pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid });
   send(player, "pkcreator:commit", {});
 }
-function onAppearanceChanged(player, look) {
+async function createCharacter(player, pc, look) {
+  const c = core();
+  if (!c || !c.characters || !c.metadata) throw new Error("hmp-core not found");
+  const character = await c.characters.create(player, { name: pc.name });
+  const cid = String(character.id);
+  await c.metadata.setCharacter(character.id, "look", withPronoun(look, pc.pronoun));
+  if (pc.thai) { try { await c.metadata.setCharacter(character.id, "nameTh", pc.thai); } catch (e) { fail(`save Thai name of character ${cid} failed`, e); } }
+  chars[cid] = { t: Date.now(), thai: pc.thai || "" }; saveChars();
+  finish(player, true);
+  if (!player.connected) return character;
+  const session = c.sessions && c.sessions.get(player);
+  try { await prepareSpawn(character.id); } catch (e) { fail(`set common room spawn for character ${cid} failed`, e); }
+  await c.characters.select(player, character.id);
+  if (session) { try { await c.metadata.setAccount(session.account.id, "hmp-characters:last", character.id); } catch (e) { fail("save last character failed", e); } }
+  console.log(`[${RES}] player ${player.id} created character ${cid} (${pc.name})`);
+  return character;
+}
+function onAppearanceChanged(player, look, revision) {
+  const pc = player && pendingCreate.get(player.id);
+  if (pc) {
+    if (Date.now() > pc.until) { pendingCreate.delete(player.id); console.error(`[${RES}] new look of player ${player.id} arrived too late, character not created`); return; }
+    if (revision !== undefined && (Math.trunc(Number(revision)) || 0) <= pc.revision) return;
+    if (!look || typeof look !== "object" || !look.presets) return;
+    pendingCreate.delete(player.id);
+    createCharacter(player, pc, look).then(() => toast(player, "สร้างตัวละครแล้ว ✨")).catch((e) => {
+      fail(`create character for player ${player.id} failed`, e);
+      if (sessions.has(player.id)) finish(player, false);
+      if (player.connected) fallbackUi(player, `create failed: ${errText(e)}`);
+    });
+    return;
+  }
   const pend = player && pendingLook.get(player.id);
   if (!pend) return;
   if (Date.now() > pend.until) { pendingLook.delete(player.id); console.error(`[${RES}] look of player ${player.id} arrived too late, not saved`); return; }
@@ -302,11 +446,18 @@ function onCommitFailed(player, raw) {
   pendingLook.delete(player && player.id);
   const d = parse(raw);
   console.error(`[${RES}] client commit failed for player ${player && player.id}: ${String(d.reason || "unknown").slice(0, 200)}`);
-  if (player && sessions.has(player.id)) { toast(player, "บันทึกหน้าตาไม่ได้ ครั้งหน้าที่เข้าเกมจะให้แต่งอีกครั้ง", false); finish(player, false); }
+  if (player) pendingCreate.delete(player.id);
+  if (player && sessions.has(player.id)) {
+    const create = sessions.get(player.id).create;
+    toast(player, create ? "สร้างตัวละครไม่ได้ ลองใหม่อีกครั้ง" : "บันทึกหน้าตาไม่ได้ ครั้งหน้าที่เข้าเกมจะให้แต่งอีกครั้ง", false);
+    finish(player, false);
+    if (create) fallbackUi(player, "client commit failed");
+  }
 }
 // ข้าม (เก็บหน้าตาตามที่สร้างใน Foundations)
 function onSkip(player) {
   if (!player || !sessions.has(player.id)) return;
+  if (sessions.get(player.id).create) return toast(player, "ตัวละครใหม่ต้องกดบันทึกเพื่อสร้างตัวละคร", false);
   if (settings.thai && settings.thaiRequired) {
     const cid = sessions.get(player.id).cid;
     if (!(chars[cid] && chars[cid].thai)) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อแล้วกดบันทึกนะ", false);
@@ -317,10 +468,17 @@ function onSkip(player) {
 function onOpenFailed(player, raw) {
   const d = parse(raw);
   console.error(`[${RES}] client could not open creator for player ${player && player.id}: ${String(d.reason || "unknown").slice(0, 200)}`);
+  const create = !!(player && sessions.get(player.id) && sessions.get(player.id).create);
   finish(player, false);
+  if (create) fallbackUi(player, "client could not open our creator");
 }
 // ผู้เล่นปิดเกม/หน้าต่างกลางคัน (ไม่บันทึก): รอบหน้าที่เกิดจะเปิดอีก
-function onCancel(player) { if (player && sessions.has(player.id)) finish(player, false); }
+function onCancel(player) {
+  if (!player || !sessions.has(player.id)) return;
+  const create = sessions.get(player.id).create;
+  finish(player, false);
+  if (create && player.connected) fallbackUi(player, "creator closed");
+}
 
 // ---------------------------------------------------------------------
 // เมนูแอดมิน sixski-admin
@@ -342,11 +500,13 @@ function pageState(p) {
   try { players = (a && typeof a.playerList === "function" ? a.playerList() : []).map((x) => ({ id: x.id, nickname: x.nickname })); } catch (e) { fail("playerList failed", e); }
   return {
     version: VERSION, canSet: canSet(p), canOpen: canOpen(p),
-    s: { enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
+    rooms: HOUSES.map((h) => ({ house: h, spot: settings.commonRooms[h] || null })),
+    foundations: { selectorOff: foundationsSelectorOff(), spawnSelectorOff: spawnSelectorOff() },
+    s: { login: settings.login, houseSpawn: settings.houseSpawn, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
     groups: GROUP_IDS, cameras: Object.keys(CAMERAS), open: sessions.size, done: Object.keys(chars).length, players,
   };
 }
-const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired"];
+const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired", "login", "houseSpawn"];
 function pageAct(p, type, data) {
   const d = data && typeof data === "object" ? data : {};
   if (type === "openFor") {
@@ -381,8 +541,16 @@ function pageAct(p, type, data) {
     if (!CAMERAS[d.camera]) return { error: "ไม่รู้จักมุมกล้องนี้" };
     settings.camera = d.camera; saveSettings(); return null;
   }
+  if (type === "roomHere" || type === "roomGo" || type === "roomClear") {
+    const h = String(d.house || "").toLowerCase();
+    if (!HOUSES.includes(h)) return { error: "ไม่รู้จักบ้านนี้" };
+    if (type === "roomHere") { pendingSpot.set(p.id, { room: h, name: h }); send(p, "pkcreator:where", {}); return null; }
+    if (type === "roomClear") { delete settings.commonRooms[h]; saveSettings(); return null; }
+    if (!settings.commonRooms[h]) return { error: "ยังไม่ได้ตั้งจุดห้องนั่งเล่นของบ้านนี้" };
+    return moveTo(p, settings.commonRooms[h]) ? "วาร์ปไปห้องนั่งเล่นแล้ว" : { error: "วาร์ปไม่ได้" };
+  }
   if (type === "spotHere") {
-    pendingSpot.set(p.id, String(d.name || "").slice(0, 40));
+    pendingSpot.set(p.id, { name: String(d.name || "").slice(0, 40) });
     send(p, "pkcreator:where", {});
     return null;
   }
@@ -399,15 +567,19 @@ function pageAct(p, type, data) {
 // แอดมินกด "ตั้งตรงที่ยืน": client ส่งตำแหน่งเท้า + ทิศที่หันมา
 function onWhere(player, raw) {
   if (!player || !pendingSpot.has(player.id)) return;
-  const name = pendingSpot.get(player.id);
+  const want = pendingSpot.get(player.id);
   pendingSpot.delete(player.id);
   if (!canSet(player)) return;
-  const spot = cleanSpot({ ...parse(raw), name });
+  let areaId = "";
+  try { const l = typeof player.location === "function" ? player.location() : null; areaId = (l && l.areaId) || ""; } catch { areaId = ""; }
+  const spot = cleanSpot({ ...parse(raw), name: want.name, areaId });
   const a = sx();
   if (!spot) { console.error(`[${RES}] admin ${player.id} sent an invalid position`); if (a) a.notify(player, "อ่านตำแหน่งไม่ได้ ลองใหม่อีกครั้ง", false); return; }
-  settings.spot = spot; saveSettings();
+  if (want.room) settings.commonRooms[want.room] = spot; else settings.spot = spot;
+  saveSettings();
+  const what = want.room ? `ห้องนั่งเล่น ${want.room}` : "จุดสร้างตัวละคร";
   if (a) {
-    try { a.notify(player, `ตั้งจุดสร้างตัวละครแล้ว (${spot.x}, ${spot.y}, ${spot.z})`); a.log("pkcreator", player, null, { msg: "ตั้งจุดสร้างตัวละคร" }); a.refreshPage(PAGE_ID); } catch (e) { fail("notify admin failed", e); }
+    try { a.notify(player, `ตั้ง${what}แล้ว (${spot.x}, ${spot.y}, ${spot.z})`); a.log("pkcreator", player, null, { msg: `ตั้ง${what}` }); a.refreshPage(PAGE_ID); } catch (e) { fail("notify admin failed", e); }
   }
 }
 
@@ -447,6 +619,15 @@ const api = {
 // ผูกเหตุการณ์
 // ---------------------------------------------------------------------
 Events.on("hmp:character:loaded", onCharacterLoaded);
+Events.on("hmp:session:ready", (session) => markReady(session && session.player, "session"));
+Events.on("worldReady", (player) => markReady(player, "world"));
+Events.on("loadingFinished", (player) => markReady(player, "loading"));
+// เลือกตัวละครจากหน้า /characters ของ Foundations: ตั้งจุดเกิดเป็นห้องนั่งเล่นด้วย (ไม่รอผล)
+Events.on("hmp:character:loading", (payload) => {
+  const c = payload && payload.character;
+  if (!c || c.id === undefined) return;
+  prepareSpawn(c.id).catch((e) => fail(`set common room spawn for character ${c.id} failed`, e));
+});
 Events.on("hmp:spawn:complete", onSpawnComplete);
 Events.on("hmp:character:unloading", onCharacterUnloading);
 Events.on("playerDisconnect", onDisconnect);
@@ -491,6 +672,9 @@ function checkLines(p) {
   ];
   if (canSet(p) || canOpen(p)) {
     lines.push(`[แอดมิน] เปิดอัตโนมัติ ${yn(settings.enabled)} · จุด: ${settings.spot ? `${settings.spot.name || "-"} (${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z})` : "ยังไม่ตั้ง"} · กล้อง ${settings.camera} · เวลา ${String(settings.hour).padStart(2, "0")}:00`);
+    const fo = foundationsSelectorOff(), so = spawnSelectorOff();
+    lines.push(`[แอดมิน] ข้ามหน้าเลือกตัวละคร ${yn(settings.login && fo)}${settings.login && !fo ? " (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json)" : ""} · ข้ามหน้าเลือกจุดเกิด ${yn(so)}${so ? "" : " (ต้องตั้ง showSelector: false ใน data\\hmp-spawn.json)"}`);
+    lines.push(`[แอดมิน] เกิดที่ห้องนั่งเล่น ${yn(settings.houseSpawn)} · ตั้งจุดแล้ว: ${HOUSES.map((h) => `${h} ${yn(!!settings.commonRooms[h])}`).join(" ")}`);
     lines.push(`[แอดมิน] แยกมิติ ${yn(settings.isolate)} · ปรับเวลาเอง ${yn(settings.selfTime)} · คำอ่านไทย ${yn(settings.thai)}${settings.thaiRequired ? " (บังคับ)" : ""} · ปิดหมวด: ${settings.hidden.join(", ") || "-"} · กำลังแต่ง ${sessions.size} คน`);
   }
   return lines;
@@ -519,4 +703,4 @@ if (!core()) console.error(`[${RES}] hmp-core (Foundations) not found: looks can
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api };

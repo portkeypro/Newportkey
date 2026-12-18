@@ -29,6 +29,8 @@ const TABS = [
 ];
 // [ทดสอบชื่อหมวด, แถบ, กลุ่ม (ปิดได้ในเมนูแอดมิน), ชื่อไทย]
 const KNOWN = {
+  preset: ["preset", "preset", "แบบสำเร็จรูป"], faceShape: ["face", "face", "รูปหน้า"], skin: ["face", "face", "สีผิว"], glasses: ["face", "glasses", "แว่นตา"],
+  eyeColour: ["eyes", "eyes", "สีตา"],
   hairStyle: ["hair", "hairStyle", "ทรงผม"], hairColour: ["hair", "hairStyle", "สีผม"],
   facialHair: ["hair", "beard", "หนวดเครา"], facialHairColor: ["hair", "beard", "สีหนวด"],
   marking1: ["skin", "mark", "ผิวหน้า"], marking0: ["skin", "freckles", "กระ / ไฝ"], marking2: ["skin", "scars", "แผลเป็น / ลวดลาย"],
@@ -48,9 +50,11 @@ const RULES = [
   [/voice|pitch/i, "final", "voice", "เสียง"],
   [/face|head|skin|jaw|nose|mouth|lip|chin|cheek|ear|body|gender|sex|tone/i, "face", "face", "ใบหน้า"],
 ];
-const COLOR_RE = /colou?r|tint|tone/i;
+const COLOR_RE = /colou?r|tint|tone|^skin$/i;
 // ตำแหน่งแรก = ไม่มี / สีเดิมของเกม (ค่าว่าง)
-const EMPTY_FIRST = new Set(["facialHair", "facialHairColor"]);
+const EMPTY_FIRST = new Set(["glasses", "facialHair", "facialHairColor"]);
+// ค่าปัจจุบันของหมวดที่ล้างได้ อยู่นอก selections (แบบเดียวกับ hmp-characters)
+const OUTSIDE = { glasses: "faceGear", facialHair: "facialHair", facialHairColor: "facialHairColor" };
 const optionsOf = (key, opts) => (EMPTY_FIRST.has(key) ? ["", ...(opts || [])] : (opts || []));
 function classify(key) {
   if (KNOWN[key]) { const [tab, group, th] = KNOWN[key]; return { tab, group, th }; }
@@ -85,16 +89,21 @@ function buildData() {
     const c = classify(key);
     if (hidden.has(c.group)) continue;
     const opts = optionsOf(key, cat.options);
-    const cur = sel[key] || "";
+    const cur = (OUTSIDE[key] && state[OUTSIDE[key]] !== undefined ? state[OUTSIDE[key]] : sel[key]) || "";
     const index = opts.indexOf(cur);
     byId[c.tab].sections.push({ key, th: c.th, group: c.group, color: COLOR_RE.test(key), count: opts.length, index, emptyFirst: EMPTY_FIRST.has(key) });
   }
   for (const t of tabs) t.sections.sort((a, b) => a.group.localeCompare(b.group) || sectionOrder(a.key) - sectionOrder(b.key) || a.key.localeCompare(b.key));
+  const c = caps() || {};
+  const voice = state.voice && typeof state.voice === "object" ? { tone: Number(state.voice.tone) || 0, pitch: Number(state.voice.pitch) || 0 } : null;
   return {
+    create: !!sess.cfg.create, pronoun: !!(sess.cfg.create && c.pronoun === true),
+    voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
     tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
     thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "",
   };
 }
+function hiddenVoice() { return !!(sess && sess.cfg.hidden && sess.cfg.hidden.includes("voice")); }
 function push() {
   if (!sess || !sess.ready) return;
   const d = buildData();
@@ -140,7 +149,25 @@ function open(cfg) {
   Web.on(id, "ck:rotate", (raw) => { if (sess && sess.view === id) turnBy(Number(parse(raw).yaw) || 0); });
   Web.on(id, "ck:zoom", (raw) => { if (!sess || sess.view !== id) return; sess.dist = Math.min(500, Math.max(80, sess.dist + (Number(parse(raw).d) || 0))); applyCamera(); });
   Web.on(id, "ck:thumbs", (raw) => { if (sess && sess.view === id) wantThumbs(parse(raw)); });
-  Web.on(id, "ck:save", (raw) => { if (!sess || sess.view !== id || sess.saving) return; sess.saving = true; Events.emitServer("pkcreator:save", { thai: String(parse(raw).thai || "").slice(0, 40) }); setTimeout(() => { if (sess) sess.saving = false; }, 3000); });
+  Web.on(id, "ck:save", (raw) => {
+    if (!sess || sess.view !== id || sess.saving) return;
+    const d = parse(raw);
+    sess.saving = true;
+    const out = { thai: String(d.thai || "").slice(0, 40) };
+    if (sess.cfg.create) {
+      const c = caps() || {};
+      Object.assign(out, { first: String(d.first || "").slice(0, 32), last: String(d.last || "").slice(0, 32), pronoun: String(d.pronoun || ""), needPronoun: c.pronoun === true });
+    }
+    Events.emitServer("pkcreator:save", out);
+    setTimeout(() => { if (sess) sess.saving = false; }, 3000);
+  });
+  Web.on(id, "ck:voice", (raw) => {
+    if (!sess || sess.view !== id || hiddenVoice() || typeof Creator.setVoice !== "function") return;
+    const d = parse(raw);
+    const tone = Math.max(0, Math.min(1, Math.trunc(Number(d.tone)) || 0)), pitch = Math.max(-2, Math.min(2, Math.trunc(Number(d.pitch)) || 0));
+    try { Creator.setVoice({ tone, pitch }); } catch (e) { fail("setVoice failed", e); return; }
+    try { if (typeof Creator.previewVoice === "function") Creator.previewVoice(); } catch { /* ฟังตัวอย่างไม่ได้ก็ไม่เป็นไร */ }
+  });
   Web.on(id, "ck:skip", () => { if (sess && sess.view === id) Events.emitServer("pkcreator:skip", {}); });
 }
 // keep = commit แล้ว (ไม่ต้อง cancel)
@@ -271,8 +298,12 @@ function wantThumbs(d) {
 // ---------------------------------------------------------------------
 Events.on("pkcreator:open", (raw) => open(parse(raw)));
 Events.on("pkcreator:close", () => close(false));
-Events.on("pkcreator:commit", () => {
+Events.on("pkcreator:commit", (raw) => {
   if (!sess) return;
+  const d = parse(raw);
+  if (sess.cfg.create) {
+    try { Creator.setName(String(d.first || ""), String(d.last || "")); } catch (e) { fail("Creator.setName failed", e); }
+  }
   let ok = false;
   try { ok = Creator.commit() !== false; } catch (e) { fail("Creator.commit failed", e); ok = false; }
   if (!ok) { Events.emitServer("pkcreator:commitFailed", { reason: "Creator.commit returned false" }); return; }
