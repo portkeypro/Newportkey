@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.2.4 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.2.5 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["hud", "knownSpells", "mana"]);
 });
 
@@ -74,12 +74,12 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.2.4");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.2.5");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
   assert.deepStrictEqual(s.needs, { food: 61, water: 34 });
-  assert.deepStrictEqual(s.exp, { lv: 4, cur: 120, max: 800 });
+  assert.deepStrictEqual(s.exp, { lv: 4, cur: 120, max: 800, top: false });
   assert.strictEqual(s.house, "Ravenclaw");
   assert.strictEqual(s.id, 7);
   assert.strictEqual(s.name, "Harry");
@@ -199,13 +199,29 @@ test("default HUD size is 70% and an admin-set size survives a restart", () => {
   assert.strictEqual(p.last("sxhud:conf").hud.scale, 85, "sent to the player on join");
 });
 
+test("max level is flagged so the HUD shows MAX", () => {
+  const w = makeWorld(tmp(), { apis: { "sixski-dungeon": { expOf: () => ({ lv: 50, exp: 9000, need: 9000, max: true }) } } });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.client("sxhud:hello", p);
+  assert.deepStrictEqual(p.last("sxhud:state").exp, { lv: 50, cur: 9000, max: 9000, top: true });
+});
+
+test("ID and Lv tags keep their own position and size in the layout", () => {
+  const w = makeWorld(tmp());
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.client("sxhud:layout", p, { layout: { v: 3, pos: { idtag: { x: 0.1, y: 0.9 }, lvtag: { x: 0.3, y: 0.95 } }, sz: { idtag: 150, lvtag: 9999 } } });
+  const l = p.last("sxhud:layout");
+  assert.deepStrictEqual(l.pos.idtag, { x: 0.1, y: 0.9 }); assert.deepStrictEqual(l.pos.lvtag, { x: 0.3, y: 0.95 });
+  assert.strictEqual(l.sz.idtag, 150); assert.strictEqual(l.sz.lvtag, 300);
+});
+
 test("setConfig validates and the admin page shape stays", () => {
   const w = makeWorld(tmp());
   const r = w.api().setConfig({ mana: { max: -5, regen: "abc" }, hud: { pos: "zz", scale: 9999, hideAllNative: false } });
   assert.strictEqual(r.ok, true);
   const c = w.api().getConfig();
   assert.strictEqual(c.mana.max, 1); assert.strictEqual(c.mana.regen, 1);
-  assert.strictEqual(c.hud.pos, "bc"); assert.strictEqual(c.hud.scale, 300); assert.strictEqual(c.hud.hideAllNative, true, "game UI is always hidden (no switch)");
+  assert.strictEqual(c.hud.pos, "bl", "default is bottom-left"); assert.strictEqual(c.hud.scale, 300); assert.strictEqual(c.hud.hideAllNative, true, "game UI is always hidden (no switch)");
   for (const k of ["max", "regen", "defaultCost", "costs", "block", "unblockAt"]) assert.ok(k in c.mana, `mana.${k}`);
   for (const k of ["pos", "x", "y", "scale", "showId", "hideAllNative", "hideNativeHealth"]) assert.ok(k in c.hud, `hud.${k}`);
 });

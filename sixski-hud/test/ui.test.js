@@ -34,7 +34,7 @@ const shot = process.argv[2];
     const nums = await page.$$eval(".num", (n) => n.map((x) => x.textContent));
     assert.deepStrictEqual(nums, ["72", "45", "30", "88"]);
     const info = await page.$$eval(".info", (n) => n.map((x) => x.textContent));
-    assert.deepStrictEqual(info, ["ID 7 · Harry", "Lv 4 · 391 / 1000"]);
+    assert.deepStrictEqual(info, ["ID 7 · Harry", "Lv 4 · 39.1%"]);
   });
   await check("house logo used", async () => { assert.ok((await page.$eval(".el img", (i) => i.getAttribute("src"))).includes("house_gryffindor")); });
   await check("images load (vials + empty vials)", async () => {
@@ -68,14 +68,26 @@ const shot = process.argv[2];
     assert.ok(exp.h <= 5, `EXP height ${exp.h}`);
     const row = await page.$$eval(".info", (n) => n.map((x) => { const b = x.getBoundingClientRect(); return { x: b.x, r: b.right, y: b.y, bottom: b.bottom }; }));
     for (const r of row) { assert.ok(r.bottom <= exp.y + 1 && r.y >= hp.y + hp.h - 1, JSON.stringify(r)); }
-    assert.ok(Math.abs(row[0].x - exp.x) < 1 && Math.abs(row[1].r - (exp.x + exp.w)) < 1, "ID left, Lv right");
+    assert.ok(Math.abs(row[0].x - exp.x) < 1, "ID starts at the left of EXP");
+    assert.ok(row[1].x > row[0].r && row[1].r <= exp.x + exp.w + 1, `Lv on the right: ${JSON.stringify(row)}`);
     assert.ok(exp.y + exp.h <= 900, "on screen");
     assert.strictEqual(await page.$("#idtag"), null, "no tag above HP");
   });
   await check("showId off hides only the ID text", async () => {
     await emit("v:conf", { version: "2.2.1", hud: { pos: "bc", scale: 100, showId: false } });
-    assert.deepStrictEqual(await page.$$eval(".info", (n) => n.map((x) => x.textContent)), ["", "Lv 4 · 391 / 1000"]);
+    assert.deepStrictEqual(await page.$$eval(".info", (n) => n.map((x) => x.textContent)), ["", "Lv 4 · 39.1%"]);
     await emit("v:conf", { version: "2.2.1", hud: { pos: "bc", scale: 100, showId: true } });
+  });
+  await check("max level shows MAX", async () => {
+    await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 50, cur: 9000, max: 9000, top: true } });
+    assert.strictEqual((await page.$$eval(".info", (n) => n.map((x) => x.textContent)))[1], "Lv 50 · MAX");
+    await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
+  });
+  await check("default position (no admin setting) is bottom-left", async () => {
+    await emit("v:conf", { version: "2.2.5", hud: { scale: 100, showId: true, pos: "bl" } });
+    const [logo, hp, , , food, exp] = await rects();
+    assert.ok(food.x < 1600 * 0.02 && exp.y + exp.h > 900 * 0.97, `food x ${food.x} exp bottom ${exp.y + exp.h}`);
+    await emit("v:conf", { version: "2.0.0", hud: { pos: "bc", scale: 100, showId: true } });
   });
   if (shot) await page.screenshot({ path: shot });
 
@@ -109,13 +121,29 @@ const shot = process.argv[2];
   });
   await check("edit mode: EXP length slider", async () => {
     const r = (await rects())[5];
-    const t = await page.$$eval(".info", (n) => { const b = n[1].getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; });
-    await page.mouse.move(t.x, t.y); await page.mouse.down(); await page.mouse.up(); // แตะที่ข้อความก็เลือก EXP ได้ (หลอดบาง)
+    await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down(); await page.mouse.up();
     assert.ok(await page.$eval("#lenRow", (s) => s.style.display === ""), "length slider for EXP");
     await page.$eval("#len", (s) => { s.value = 162; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
     assert.strictEqual((await lastLayout()).layout.len.exp, 162);
     const w1 = (await rects())[5].w;
     assert.ok(Math.abs(w1 / r.w - 2) < 0.02, `${r.w} -> ${w1}`);
+  });
+  await check("edit mode: ID and Lv tags drag and resize on their own", async () => {
+    const tags = () => page.$$eval(".info", (n) => n.map((x) => { const b = x.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; }));
+    const [, lv] = await tags(), exp0 = (await rects())[5];
+    await page.mouse.move(lv.x + lv.w / 2, lv.y + lv.h / 2); await page.mouse.down();
+    await page.mouse.move(lv.x + lv.w / 2 + 40, lv.y + lv.h / 2 - 60, { steps: 4 }); await page.mouse.up();
+    const l = (await lastLayout()).layout;
+    assert.ok(l.pos.lvtag && l.pos.idtag, "both tags saved");
+    const [, lv2] = await tags();
+    assert.ok(Math.abs(lv2.x - lv.x - 40) < 1.5 && Math.abs(lv2.y - lv.y + 60) < 1.5, JSON.stringify([lv, lv2]));
+    assert.deepStrictEqual((await rects())[5], exp0, "EXP did not move");
+    assert.strictEqual(await page.$eval("#selName", (e) => e.textContent), "ชิ้นที่เลือก: ตัวเลข Lv / EXP");
+    assert.ok(await page.$eval("#lenRow", (s) => s.style.display === "none"), "no length slider for tags");
+    await page.$eval("#sz", (s) => { s.value = 200; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
+    assert.strictEqual((await lastLayout()).layout.sz.lvtag, 200);
+    const [, lv3] = await tags();
+    assert.ok(lv3.h > lv2.h * 1.6, `${lv2.h} -> ${lv3.h}`);
   });
   if (shot) await page.screenshot({ path: shot.replace(/\.png$/, "-edit.png") });
   await check("reset and done", async () => {
