@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.11";
+const VERSION = "1.6.12";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1242,6 +1242,7 @@ function hatOff(player, rite, seatId) {
   setTimeout(() => { try { obj.position = vec(h.x, h.y, h.z + 170); } catch { /* ไม่เป็นไร */ } }, 60);
   setTimeout(() => dropObject(key), 650);
 }
+const riteHatHooks = new Map();   // v1.6.12 player.id -> onHat(house) ตอนใส่หมวกคัดสรร (Portkey_Dormitory ใช้ประกาศบ้านทันที)
 const riteHooks = new Map();   // v1.6.7 player.id -> onEnd(why) ให้ Portkey_Dormitory รู้ตอนพิธีจบ
 function riteEnd(player, why) {
   const v = riting.get(player.id); if (!v) return;
@@ -1253,6 +1254,7 @@ function riteEnd(player, why) {
   if (v.phase === "sit" || v.hat) hatOff(player, riteById(v.riteId), v.seatId);
   if (why === "fail") send(player, "pkprops:riteend", {});
   schedulePushRites();
+  riteHatHooks.delete(player.id);
   const hk = riteHooks.get(player.id); riteHooks.delete(player.id);
   if (hk) { try { hk(why === "stand" ? "stand" : "fail"); } catch (e) { console.warn(`[${RES}] onEnd: ${e.message}`); } }
 }
@@ -1513,6 +1515,7 @@ function sortingOn(player, rite, s, v) {
   rdbg("sortingOn", pname(player), "house", v.house || houseOf(player) || "(สุ่ม)", poof(player, "on"));
   v.hat = setHat(player, rite.hat);
   const house = v.house || houseOf(player) || HOUSES[Math.floor(Math.random() * HOUSES.length)];
+  { const hh = riteHatHooks.get(player.id); if (hh) { try { hh(house); } catch (e) { console.warn(`[${RES}] onHat: ${e.message}`); } } }
   // เวลา: นั่งทั้งหมด sitSec · ประกาศบ้านก่อนลุก 3 วิ · คำพูดเฉลี่ยในช่วงก่อนหน้า (สั้นไปก็ตัดประโยคแรก ๆ ทิ้ง)
   const T = (rite.sitSec || 10) * 1000, announceAt = Math.max(1600, T - 3000), from = 900, to = announceAt - 300;
   let lines = linesOf(rite).slice();
@@ -1567,8 +1570,9 @@ const api = {
     const rite = opts.riteId ? riteById(String(opts.riteId)) : ritesData.list.find((x) => x.hat && x.hat.kind === "sorting" && seatById(x.seatId));
     if (!rite) return "ยังไม่ได้ตั้งจุดหมวกคัดสรร";
     if (typeof opts.onEnd === "function") riteHooks.set(player.id, opts.onEnd);
+    if (typeof opts.onHat === "function") riteHatHooks.set(player.id, opts.onHat);
     const e = riteStart(player, rite, { far: true, house: String(opts.house || ""), silent: !!opts.silent });
-    if (e) { riteHooks.delete(player.id); return e; }
+    if (e) { riteHooks.delete(player.id); riteHatHooks.delete(player.id); return e; }
     return null;
   },
 };

@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.15";
+const VERSION = "0.3.16";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -373,7 +373,7 @@ function pump() {
     const dec = decideHouse(r0.scores, activeCounts());
     r0.house = dec.house; r0.tied = dec.tied; r0.rule = dec.rule; r0.top = topTraits(r0.traits);
     // silent: Props ใส่หมวกอย่างเดียว ไม่พูดและไม่ประกาศบ้าน (ประกาศที่ Dormitory ที่เดียว)
-    const err = pr.startRite(p, { house: dec.house, silent: true, onEnd: (why) => propsEnded(p, why) });
+    const err = pr.startRite(p, { house: dec.house, silent: true, onEnd: (why) => propsEnded(p, why), onHat: (h) => propsHatOn(p, h) });
     if (!err) {
       if (ceremony && ceremony.player === p) {
         ceremony.timer = setTimeout(() => propsEnded(p, "timeout"), (sec + 120) * 1000);
@@ -415,6 +415,7 @@ function sendWalk() {
 /** v0.3.12 Props แจ้งว่าพิธีจบ: "stand" = นั่งครบแล้ว ไปประกาศบ้าน · อื่นๆ = ไปต่อท้ายคิว */
 function propsEnded(p, why) {
   if (!ceremony || ceremony.player !== p || !ceremony.props) return;
+  if (ceremony.announced) { clearCeremony(); finishTurn(p); return; }   // ประกาศไปแล้วตอนใส่หมวก
   if (why === "stand") { ready(p, true); return; }
   clearCeremony();
   const s = sessions.get(sk(p));
@@ -451,11 +452,7 @@ function ready(p, arrived) {
   ceremony.timer = setTimeout(() => announce(p), (Number(cfg.hatSpeechSec) || 7) * 1000);
 }
 
-function announce(p) {
-  if (!ceremony || ceremony.player !== p) return;
-  const s = sessions.get(sk(p));
-  clearCeremony();
-  if (!s || !s.result || !s.result.house) { pushQueue(); pump(); return; }
+function publishHouse(p, s) {
   const r = s.result;
   const who = nameOf(p);
   const now = Date.now();
@@ -465,10 +462,30 @@ function announce(p) {
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
   for (const q of online) send(q, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], text, holdSec: Number(cfg.announceSec) || 8, mine: q === p });
+}
+/** v0.3.16 จบเทิร์น: ลบสถานะ แล้วดึงคนถัดไป */
+function finishTurn(p) {
   sessions.delete(sk(p));
   refreshSoon();
   pushQueue();
   pump();
+}
+function announce(p) {
+  if (!ceremony || ceremony.player !== p) return;
+  const s = sessions.get(sk(p));
+  clearCeremony();
+  if (!s || !s.result || !s.result.house) { pushQueue(); pump(); return; }
+  publishHouse(p, s);
+  finishTurn(p);
+}
+/** v0.3.16 Props ใส่หมวกแล้ว (ยังนั่งอยู่) → ประกาศบ้านทันที ไม่รอให้ลุก */
+function propsHatOn(p, house) {
+  if (!ceremony || ceremony.player !== p || !ceremony.props || ceremony.announced) return;
+  const s = sessions.get(sk(p));
+  if (!s || !s.result || !s.result.house) return;
+  ceremony.announced = true;
+  send(p, "dorm:hat", { name: nameOf(p), speech: "", mine: true });
+  publishHouse(p, s);
 }
 
 // ---------------------------------------------------------------------
