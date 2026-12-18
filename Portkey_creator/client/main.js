@@ -1,8 +1,8 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.2.1
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
-// - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · E / Q = กล้องขึ้น / ลง · ลูกกลิ้ง = ซูม
+// - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · Space / Ctrl = กล้องขึ้น / ลง · ลูกกลิ้ง = ซูม
 // - บันทึก: เซิร์ฟตรวจก่อน แล้วค่อย Creator.commit · ข้าม: คืนหน้าตาเดิม
 // - เห็นหน้าสร้างตัวละครของ Foundations ก่อนเกิด = บอกเซิร์ฟว่าเป็นตัวละครใหม่
 // =====================================================================
@@ -136,7 +136,7 @@ function open(cfg) {
   try { began = Creator.begin({ preserveCurrent: true }); } catch (e) { fail("Creator.begin failed", e); }
   if (!began) return openFailed("Creator.begin returned false");
   const cam = cfg.camera || { dist: 200, height: 45, pitch: -3, fov: 34 };
-  sess = { cfg, view: null, ready: false, yaw: cfg.spot ? cfg.spot.yaw || 0 : 0, dist: cam.dist, cam, height: Number(cam.height) || 0, hour: cfg.hour, saving: false, at: null, typing: false };
+  sess = { cfg, view: null, ready: false, yaw: cfg.spot ? cfg.spot.yaw || 0 : 0, dist: cam.dist, cam, height: Math.min(CAM_HIGH, Math.max(CAM_LOW, Number(cam.height) || 45)), held: {}, hour: cfg.hour, saving: false, at: null, typing: false };
   // ยืนตรงจุด (เซิร์ฟวาร์ปมาแล้ว) หรือตรงที่ยืนอยู่
   let at = cfg.spot;
   if (!at) { try { const p = LocalPlayer.getPosition(); const r = LocalPlayer.getRotation(); if (p) at = { x: p.x, y: p.y, z: p.z - 95, yaw: r && Number.isFinite(r.yaw) ? r.yaw : 0 }; } catch (e) { fail("read position failed", e); } }
@@ -154,7 +154,8 @@ function open(cfg) {
   Web.on(id, "ck:opt", (raw) => { if (sess && sess.view === id) pick(parse(raw)); });
   Web.on(id, "ck:hour", (raw) => { if (!sess || sess.view !== id || !sess.cfg.selfTime) return; const h = Math.trunc(Number(parse(raw).hour)); if (h >= 0 && h <= 23) { sess.hour = h; applyTime(); } });
   Web.on(id, "ck:rotate", (raw) => { if (sess && sess.view === id) turnBy(Number(parse(raw).yaw) || 0); });
-  Web.on(id, "ck:typing", (raw) => { if (sess && sess.view === id) sess.typing = parse(raw).on === true; });
+  Web.on(id, "ck:typing", (raw) => { if (sess && sess.view === id) { sess.typing = parse(raw).on === true; if (sess.typing) sess.held = {}; } });
+  Web.on(id, "ck:keys", (raw) => { if (!sess || sess.view !== id) return; const d = parse(raw); sess.held = { l: d.l === true, r: d.r === true, up: d.up === true, down: d.down === true }; });
   Web.on(id, "ck:zoom", (raw) => { if (!sess || sess.view !== id) return; sess.dist = Math.min(500, Math.max(80, sess.dist + (Number(parse(raw).d) || 0))); applyCamera(); });
   Web.on(id, "ck:save", (raw) => {
     if (!sess || sess.view !== id || sess.saving) return;
@@ -266,8 +267,9 @@ setInterval(() => {
   if (active && Date.now() - sawAt > 5000) { sawAt = Date.now(); Events.emitServer("pkcreator:sawCreator", {}); }
 }, 1000);
 
-// A / D หมุนตัว · E / Q กล้องขึ้น / ลง (ไม่ทำงานตอนพิมพ์ในช่องชื่อ)
-const CAM_LOW = -90, CAM_HIGH = 110, CAM_STEP = 2;   // ความสูงกล้องเทียบกลางตัว (เท้า ≈ -95)
+// A / D หมุนตัว · Space / Ctrl กล้องขึ้น / ลง
+// ตอนหน้าต่างเปิด ปุ่มเข้าหน้าต่าง ไม่เข้าเกม: หน้าต่างจับปุ่มแล้วส่ง ck:keys มา (A / D อ่านจากเกมด้วยเผื่อไว้)
+const CAM_LOW = 5, CAM_HIGH = 140, CAM_STEP = 2;   // ความสูงกล้องเทียบกลางตัว: ต่ำสุดราวเอว · สูงสุดเหนือหัว
 function liftBy(d) {
   if (!sess || !d) return;
   const h = Math.min(CAM_HIGH, Math.max(CAM_LOW, sess.height + d));
@@ -275,14 +277,17 @@ function liftBy(d) {
   sess.height = h;
   applyCamera();
 }
-let keysOk = true;
+let gameKeysOk = true;
+function gameKey(k) {
+  if (!gameKeysOk) return false;
+  try { return !!Key.isDown(k); } catch (e) { gameKeysOk = false; fail("Key.isDown failed (using window keys only)", e); return false; }
+}
 setInterval(() => {
-  if (!sess || sess.typing || !keysOk) return;
-  let l = false, r = false, up = false, down = false;
-  try { l = Key.isDown("a"); r = Key.isDown("d"); up = Key.isDown("e"); down = Key.isDown("q"); }
-  catch (e) { keysOk = false; fail("Key.isDown failed (A D E Q off)", e); return; }
-  if (l) turnBy(-4); else if (r) turnBy(4);
-  if (up) liftBy(CAM_STEP); else if (down) liftBy(-CAM_STEP);
+  if (!sess || sess.typing) return;
+  const h = sess.held || {};
+  const l = h.l || gameKey("a"), r = h.r || gameKey("d");
+  if (l && !r) turnBy(-4); else if (r && !l) turnBy(4);
+  if (h.up && !h.down) liftBy(CAM_STEP); else if (h.down && !h.up) liftBy(-CAM_STEP);
 }, 30);
 
 Events.on("resourceStop", (name) => {
