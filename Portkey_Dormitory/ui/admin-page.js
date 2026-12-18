@@ -15,6 +15,7 @@
 body.pd-dock .app .side{display:none!important}
 body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   document.head.appendChild(st);
+  function pickGear(slot, id) { act("outfitSet", { set: oSet, g: oG, slot, id }); act("outfitWear", { id }); if (!dock) setDock(true); SX.renderAll(); }
   function setDock(on) { dock = !!on; document.body.classList.toggle("pd-dock", dock); }
   setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
   const P = (k) => !!(X && X.perms && X.perms[k]);
@@ -85,7 +86,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     for (const [slot, th, icon] of slots) {
       const id = cur[slot] || "";
       const all = (lists && lists[slot]) || [], hit = q ? all.filter((x) => x.toLowerCase().includes(q)) : all;
-      const opts = all.length ? `<select class="in" data-pdslot="${slot}"><option value="">${hit.length ? `${label} (${hit.length})` : "ไม่พบตามคำค้น"}</option>${hit.slice(0, 400).map((x) => `<option value="${esc(x)}" ${x === id ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : "";
+      // v0.3.24 ใช้หน้าต่างเลือกของเมนู ADMIN แทน <select> (ลิสต์แบบเลื่อนลงเปิดในหน้าจอเกมไม่ได้)
+      const opts = all.length ? `<button class="btn sm" data-pd="opick" data-v="${slot}" ${hit.length ? "" : "disabled"}>📋 ${hit.length ? `${label} (${hit.length})` : "ไม่พบตามคำค้น"}</button>` : "";
       const right = `<div class="pd-acts">${opts}${id ? `<button class="btn sm d" data-pd="oclr" data-v="${slot}">ลบ</button>` : ""}<button class="btn sm" data-pd="oedit" data-v="${slot}">✏️ ใส่รหัส</button></div>`;
       out.push(SX.row("", `<span class="ic">${icon}</span>`, th, id ? esc(id) : `<span class="pd-mu">ว่าง</span>`, right, false));
     }
@@ -119,6 +121,13 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "olist") { act("outfitList", {}); return true; }
     if (a === "otry") { setDock(true); act("outfitTry", { set: oSet, g: oG }); SX.renderAll(); return true; }
     if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
+    if (a === "opick") {
+      const slot = d.v, q = oFind.trim().toLowerCase(), all = ((X.gearList || {})[slot]) || [];
+      const hit = (q ? all.filter((x) => x.toLowerCase().includes(q)) : all).slice(0, 500);
+      const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[slot] || "";
+      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""}`, hit.map((x) => [x, x]), cur, (v) => pickGear(slot, v));
+      return true;
+    }
     if (a === "oclr") { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: "" }); return true; }
     if (a === "oedit") {
       const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[d.v] || "";
@@ -132,7 +141,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); return true; }
     if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); return true; }
     const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
-    if (slot && e.target.value) { act("outfitSet", { set: oSet, g: oG, slot, id: e.target.value }); act("outfitWear", { id: e.target.value }); if (!dock) { setDock(true); SX.renderAll(); } return true; }
+    if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
     return false;
   }
   SX.registerPage(ID, { render, click, input, data(d) { X = d; return true; } });
