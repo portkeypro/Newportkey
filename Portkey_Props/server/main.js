@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.13";
+const VERSION = "1.6.14";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1160,11 +1160,14 @@ function labelLook() {
   const d = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50 }, L = settings.labels && typeof settings.labels === "object" ? settings.labels : {};
   return { ...d, ...L };
 }
+// v1.6.14 มี Portkey_Dormitory = จุดพิธีหมวกคัดสรรไม่มีปุ่ม F ให้ผู้เล่น (เข้าพิธีทางคิวของ Dormitory เท่านั้น)
+function dormOn() { try { return !!Exports.get("Portkey_Dormitory", "api"); } catch { return false; } }
+const dormOwns = (r) => !!(r && r.hat && r.hat.kind === "sorting" && dormOn());
 function ritesClientData() {
   const L = labelLook();
   return {
     look: { riteM: L.rite, sayM: L.say, fade: L.fade },
-    list: ritesData.list.filter((r) => seatById(r.seatId)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
+    list: ritesData.list.filter((r) => seatById(r.seatId) && !dormOwns(r)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
     range: num(settings.riteRangeCm, 80, 600, 200),
   };
 }
@@ -1337,6 +1340,7 @@ Events.onClient("pkprops:rite", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const rite = riteById(String(d.id || "")); if (!rite) { rdbg("F from", pname(player), "unknown rite", d.id); return send(player, "pkprops:sitno", { msg: "ไม่พบจุดนี้" }); }
   const tryMode = !!d.try && can(player, "propsRites");
+  if (!tryMode && dormOwns(rite)) return send(player, "pkprops:sitno", { msg: "ลงทะเบียนคัดสรรบ้านด้วย /sorting แล้วรอคิว" });
   const e = riteStart(player, rite, { house: String(d.house || ""), far: tryMode });
   rdbg("F from", pname(player), "rite", rite.id, "hat", rite.hat.kind, "house", d.house || "-", "=>", e || "start");
   if (e === "choose") return send(player, "pkprops:ritechoose", { id: rite.id, name: rite.name, try: tryMode });

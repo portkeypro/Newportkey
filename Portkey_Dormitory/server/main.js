@@ -81,6 +81,7 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const RECORDS_FILE = path.join(DATA_DIR, "sortings.json");
 const OUTFITS_FILE = path.join(DATA_DIR, "outfits.json");          // v0.3.22 ชุดประจำบ้าน (แอดมินตั้ง)
 const GEAR_HIDDEN_FILE = path.join(DATA_DIR, "gear-hidden.json");     // v0.3.29 ชุดที่ใส่แล้วไม่ขึ้น แยกเพศ { M: [], F: [] }
+const STARTER_FILE = path.join(DATA_DIR, "outfit-starter.json");   // v0.3.32 ตัวละครที่ได้ชุดเริ่มต้น (ไม่มีบ้าน) ไปแล้ว
 const OUTFIT_PENDING_FILE = path.join(DATA_DIR, "outfit-pending.json"); // v0.3.22 ล้างบ้านตอนออฟไลน์ เปลี่ยนชุดตอนเข้าเกม
 
 function readJson(file, fallback) {
@@ -583,6 +584,7 @@ function resetRecord(key) {
   const r = records[key];
   if (!r) return null;
   delete records[key];
+  delete starterGiven[key]; saveStarter();   // v0.3.32 ล้างผล = นับเป็นคนไม่มีบ้านใหม่
   waiting.delete(key);
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
@@ -769,6 +771,7 @@ function outfitOnReset(key, r, t) {
     await stripGiven(t, remove);
     await stripSchool(t);
     const { ids } = await wearSet(t, NO_HOUSE);
+    if (ids.length) markStarter(key);
     say(t, ids.length ? "ล้างบ้านแล้ว เปลี่ยนเป็นชุดของคนที่ยังไม่มีบ้าน" : "ล้างบ้านแล้ว ถอดชุดประจำบ้านออกแล้ว");
   }));
 }
@@ -815,13 +818,28 @@ async function houseSyncNow(p, clearPending) {
   if (want && cur !== want) await houseSet(p, r.house, "Dormitory: ตรงกับผลคัดสรร");
   else if (!want && cur && clearPending) await houseClear(p, null, "Dormitory: ล้างผลคัดสรรตอนออฟไลน์");
 }
+// v0.3.32 ชุดเริ่มต้น: ตัวละครที่ยังไม่มีบ้าน ได้ชุด "ไม่มีบ้าน" ตอนเข้าเกม ครั้งแรกครั้งเดียว (เปลี่ยนเองทีหลังได้)
+let starterGiven = readJson(STARTER_FILE, {}) || {};
+function saveStarter() { try { writeJson(STARTER_FILE, starterGiven); } catch (e) { console.warn(`[${RES}] เขียน outfit-starter.json ไม่ได้: ${e.message}`); } }
+function markStarter(key) { starterGiven[key] = Date.now(); saveStarter(); }
+function outfitStarterOnJoin(p) {
+  const key = accKey(p);
+  if (p.fake || starterGiven[key] || currentHouse(p) || outfitPending[key]) return;
+  whenGearReady(p, () => queued(p, async () => {
+    if (starterGiven[key] || currentHouse(p) || !setIds(NO_HOUSE, genderOf(p)).length) return;   // ยังไม่ได้ตั้งชุด = ไว้ให้ทีหลัง
+    const { ids } = await wearSet(p, NO_HOUSE);
+    if (!ids.length) return;
+    markStarter(key);
+    say(p, "ได้รับชุดเริ่มต้นของนักเรียนที่ยังไม่มีบ้านแล้ว");
+  }));
+}
 function outfitOnJoin(p) {
   const key = accKey(p), job = outfitPending[key];
   if (!job || currentHouse(p)) { if (job) { delete outfitPending[key]; savePending(); } return; }
   whenGearReady(p, () => queued(p, async () => {
     await stripGiven(p, job.remove);
     await stripSchool(p);
-    await wearSet(p, NO_HOUSE);
+    if ((await wearSet(p, NO_HOUSE)).ids.length) markStarter(key);
     delete outfitPending[key]; savePending();
   }));
 }
@@ -1167,6 +1185,7 @@ Events.on("playerConnect", (p) => {
   const r = records[accKey(p)];
   if (r) { r.lastSeen = Date.now(); saveRecords(); }
   houseSyncOnJoin(p);   // v0.3.28 บ้านในเกมให้ตรงกับผลคัดสรร (อ่านงานค้างก่อน outfitOnJoin ลบ)
+  outfitStarterOnJoin(p);   // v0.3.32 ชุดเริ่มต้น (ยังไม่มีบ้าน ครั้งแรก)
   outfitOnJoin(p);   // v0.3.22 ล้างบ้านตอนออฟไลน์ → เปลี่ยนชุดตอนเข้าเกม
 });
 Events.on("playerDisconnect", (p) => {
@@ -1257,5 +1276,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { leaveQueue, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }
