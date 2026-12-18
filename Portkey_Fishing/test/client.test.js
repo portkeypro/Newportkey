@@ -132,6 +132,10 @@ test("catch with leap flag shows the screen leap; /fishleap event too", () => {
   assert.strictEqual(c.toView.filter((v) => v[0] === "fish:leap").length, 1);
   c.server("pkfish:leap", { tier: "rare" });
   assert.strictEqual(c.toView.filter((v) => v[0] === "fish:leap").length, 2);
+  c.server("pkfish:caught", { label: "x", tier: "common", leap: false, sound: 0.6 });
+  const last = c.lastView("fish:leap");
+  assert.strictEqual(last.show, false, "sound only, no screen leap");
+  assert.strictEqual(last.sound, 0.6);
 });
 
 test("view that cannot open does not crash", () => {
@@ -180,12 +184,15 @@ function makePage(rand) {
     CustomEvent: function () {},
     callEvent: (n, d) => events.push([n, d == null ? null : JSON.parse(d)]),
   };
+  const sounds = [];
+  const node = () => ({ connect: () => {}, start: () => {}, stop: () => {}, type: "", buffer: null, Q: {}, frequency: { value: 0, setValueAtTime: (v) => sounds.push(["freq", v]), exponentialRampToValueAtTime: () => {} }, gain: { value: 0, setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} } });
+  w.AudioContext = function () { this.currentTime = 0; this.sampleRate = 8000; this.state = "running"; this.destination = {}; this.createOscillator = () => { sounds.push(["osc"]); return node(); }; this.createGain = node; this.createBiquadFilter = node; this.createBufferSource = () => { sounds.push(["noise"]); return node(); }; this.createBuffer = (c, len) => ({ getChannelData: () => new Float32Array(len) }); };
   w.window = w;
   vm.createContext(w);
   vm.runInContext(HTML.match(/<script>([\s\S]*)<\/script>/)[1], w);
   let t = 0;
   return {
-    els, events,
+    els, events, sounds,
     send: (n, d) => (winOn[n] || []).forEach((f) => f({ detail: JSON.stringify(d) })),
     frame: (ms = 50) => { t += ms; const q = rafs; rafs = []; q.forEach((f) => f(t)); },
     pointer: (n, x) => { if (n === "pointerdown") els.track.on.pointerdown({ clientX: x, pointerId: 1, preventDefault: () => {} }); else (winOn[n] || []).forEach((f) => f({ clientX: x })); },
@@ -229,6 +236,22 @@ test("page minigame: arrow keys move the zone, Esc gives up, fightStop closes si
   pg.send("fish:fightStop", {});
   for (let i = 0; i < 5; i++) pg.frame(50);
   assert.strictEqual(pg.events.filter((e) => e[0] === "fish:result").length, 1);
+});
+
+test("page: catch sound = splash + chime; legend has more notes; volume 0 = silent; leap show=false hides picture", () => {
+  const pg = makePage(() => 0.5);
+  pg.send("fish:leap", { tier: "common", sound: 0.6, show: false });
+  assert.strictEqual(pg.sounds.filter((x) => x[0] === "noise").length, 2, "two splashes");
+  assert.strictEqual(pg.sounds.filter((x) => x[0] === "osc").length, 2, "2-note chime");
+  assert.ok(!pg.els.leap || !String(pg.els.leap.className).includes("show"), "no picture when show=false");
+  pg.sounds.length = 0;
+  pg.send("fish:leap", { tier: "legend", sound: 0.6 });
+  assert.strictEqual(pg.sounds.filter((x) => x[0] === "osc").length, 6, "5 notes + low hum");
+  assert.ok(String(pg.els.leap.className).includes("show legend"));
+  assert.ok(pg.els.flash.classList.contains("show"), "gold flash for legend");
+  pg.sounds.length = 0;
+  pg.send("fish:leap", { tier: "rare", sound: 0 });
+  assert.strictEqual(pg.sounds.length, 0);
 });
 
 let failed = 0;

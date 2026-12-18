@@ -1,9 +1,12 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
 //   ได้ปลา = ปลาเด้งขึ้นจากน้ำในโลกเกม (WorldObject ทุกคนเห็น) + บนหน้าจอ · /fishleap ให้แอดมินลองดูท่าเด้ง
+// - v1.2.0 เสียงตอนได้ปลา (สร้างเสียงในหน้า hud.html: น้ำกระเซ็น + เสียงกริ๊ง ปลาหายาก/ตำนานเสียงยาวขึ้น)
+// - v1.2.0 เอฟเฟกต์ปลาเด้ง (Fx ทุกคนเห็น): น้ำกระเซ็นตอนโผล่ · ประกายตามทาง · แวบตอนถึงมือ · ปลาหายาก/ตำนานเพิ่มอีกชั้น
+//   /fishfx ให้แอดมินลองเอฟเฟกต์ในเกมทีละตัว แล้วตั้งให้แต่ละจุด
 // - คาถาโบนัส (ใครมีก็ใช้ได้): Revelio = ปลาหายากโผล่บ่อยขึ้น 30 วิ · Levioso = ตกเร็วแต่ได้ปลาธรรมดา
 //   ได้ปลาแล้วภายใน 10 วิ: Glacius = แช่แข็ง (ขาย +20%) · Incendio = ย่าง (ขาย +50%) ย่างซ้ำ = ไหม้ (ขายได้ครึ่งเดียว)
 // - ปลาเข้ากระเป๋า Portkey_Bag (หมวด 🎣 ปลา) · ขาย: คลิกขวาที่ปลาในกระเป๋า หรือ /fishsell
@@ -15,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const TICK_MS = 250;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -62,6 +65,20 @@ const DEFAULT_FISH = [
   { id: "moonfish", label: "ปลาแสงจันทร์", en: "Moonfish", tier: "legend", price: 300, icon: "🐡" },
   { id: "squidling", label: "ลูกหมึกยักษ์ทะเลสาบดำ", en: "Black Lake Squidling", tier: "legend", price: 450, icon: "🦑" },
 ];
+const FX_DUST = "/Game/VFX/Niagara/Basic/Dust/VFX_NS_Dust_Poof_Omni_Generic.VFX_NS_Dust_Poof_Omni_Generic";
+const FX_APPARITION = "/Game/VFX/Particles/Magic/Apparition/P_Apparition_In.P_Apparition_In";
+const FX_LIST = [
+  FX_DUST,
+  FX_APPARITION,
+  "/Game/VFX/Particles/Magic/Apparition/P_Apparition_Out.P_Apparition_Out",
+  "/Game/VFX/Niagara/Basic/Water/VFX_NS_Water_Splash_Generic.VFX_NS_Water_Splash_Generic",
+  "/Game/VFX/Niagara/Basic/Water/VFX_NS_Water_Splash_Small.VFX_NS_Water_Splash_Small",
+  "/Game/VFX/Niagara/Basic/Water/VFX_NS_Water_Ripple.VFX_NS_Water_Ripple",
+  "/Game/VFX/Niagara/Basic/Dust/VFX_NS_Dust_Poof_Omni_Small.VFX_NS_Dust_Poof_Omni_Small",
+  "/Game/VFX/Niagara/Basic/Sparks/VFX_NS_Sparks_Generic.VFX_NS_Sparks_Generic",
+];
+const FX_SLOTS = ["splash", "trail", "hand", "rare"];
+const isGamePath = (x) => /^\/Game\/[A-Za-z0-9_/.\-]+$/.test(String(x || ""));
 const DEFAULT_CONFIG = {
   spots: [],
   spotRadiusM: 8,
@@ -79,7 +96,11 @@ const DEFAULT_CONFIG = {
     legend: { speed: 0.85, turnMin: 0.3, turnMax: 0.8, zone: 0.15, gain: 0.2, loss: 0.28, dart: 0.25 },
   },
   // ปลาเด้งขึ้นจากน้ำตอนได้ปลา: world = โมเดลปลาในโลกเกม (ทุกคนเห็น) · screen = ภาพปลาเด้งบนหน้าจอผู้ได้
-  leap: { world: true, screen: true, model: "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_A.SM_Troll_Camp_Fish_A", aheadCm: 400, heightCm: 250, scale: 1.5, ms: 1200 },
+  leap: { world: true, screen: true, sound: true, volume: 0.6, model: "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_A.SM_Troll_Camp_Fish_A", aheadCm: 400, heightCm: 250, scale: 1.5, ms: 1200 },
+  // เอฟเฟกต์ปลาเด้ง (path เอฟเฟกต์ของเกม · "" = ปิด): splash = ตอนโผล่จากน้ำ · trail = ตามทางที่ปลาลอย · hand = ตอนถึงตัว · rare = เพิ่มตอนได้ปลาหายาก/ตำนาน (ตำนานใหญ่กว่า)
+  fx: { splash: FX_DUST, trail: "", hand: FX_APPARITION, rare: FX_APPARITION, scale: 1 },
+  // รายชื่อให้ /fishfx วนลอง (2 ตัวแรกมีในเกมแน่นอน ตัวอื่นฉันเดาชื่อไว้ ไม่มีก็จะไม่ขึ้น) · เพิ่มเองด้วย /fishfx add <path>
+  fxList: FX_LIST,
   // ชื่อคาถาที่เกมส่งมา (เทียบแบบมีคำนี้อยู่ในชื่อ ไม่สนตัวพิมพ์เล็กใหญ่)
   spells: { revelio: ["revelio"], levioso: ["levioso"], glacius: ["glacius"], incendio: ["incendio"] },
   fish: DEFAULT_FISH,
@@ -119,7 +140,19 @@ function cleanLeap(l) {
   l = l && typeof l === "object" ? l : {};
   const D = DEFAULT_CONFIG.leap;
   const model = l.model === "" ? "" : (/^\/Game\/.+\..+$/.test(String(l.model || "")) ? String(l.model).slice(0, 300) : D.model);
-  return { world: bool(l.world, D.world), screen: bool(l.screen, D.screen), model, aheadCm: num(l.aheadCm, 50, 3000, D.aheadCm), heightCm: num(l.heightCm, 0, 2000, D.heightCm), scale: num(l.scale, 0.1, 10, D.scale), ms: num(l.ms, 300, 5000, D.ms) };
+  return { world: bool(l.world, D.world), screen: bool(l.screen, D.screen), sound: bool(l.sound, D.sound), volume: num(l.volume, 0, 1, D.volume), model, aheadCm: num(l.aheadCm, 50, 3000, D.aheadCm), heightCm: num(l.heightCm, 0, 2000, D.heightCm), scale: num(l.scale, 0.1, 10, D.scale), ms: num(l.ms, 300, 5000, D.ms) };
+}
+function cleanFx(f) {
+  f = f && typeof f === "object" ? f : {};
+  const D = DEFAULT_CONFIG.fx, out = { scale: num(f.scale, 0.1, 10, D.scale) };
+  for (const k of FX_SLOTS) out[k] = f[k] === "" ? "" : isGamePath(f[k]) ? String(f[k]).slice(0, 300) : D[k];
+  return out;
+}
+function cleanFxList(l) {
+  const out = [];
+  for (const x of Array.isArray(l) ? l : DEFAULT_CONFIG.fxList) if (isGamePath(x) && !out.includes(x)) out.push(String(x).slice(0, 300));
+  for (const x of DEFAULT_CONFIG.fxList) if (!out.includes(x)) out.push(x); // ตัวใหม่ในเวอร์ชันหลังเพิ่มต่อท้ายให้เอง
+  return out.slice(0, 100);
 }
 function cleanConfig(c) {
   c = c && typeof c === "object" ? c : {};
@@ -142,6 +175,8 @@ function cleanConfig(c) {
     catchAnim: str(c.catchAnim, 300, D.catchAnim) || "",
     minigame: cleanMinigame(c.minigame),
     leap: cleanLeap(c.leap),
+    fx: cleanFx(c.fx),
+    fxList: cleanFxList(c.fxList),
     spells: { revelio: words(sp.revelio, D.spells.revelio), levioso: words(sp.levioso, D.spells.levioso), glacius: words(sp.glacius, D.spells.glacius), incendio: words(sp.incendio, D.spells.incendio) },
     fish: fish.length ? fish : cleanFish(D.fish),
   };
@@ -352,17 +387,37 @@ function fightEnd(p, s, win) {
 // ปลาเด้งขึ้นจากน้ำตรงหน้าผู้เล่น แล้วโค้งเข้ามาหาตัว (WorldObject: ทุกคนเห็น)
 const leaping = new Map(); // player.id -> timer
 let leapSeq = 0;
-function worldLeap(p) {
-  const L = config.leap;
-  if (!L.world || !L.model) return "off";
-  if (typeof WorldObject === "undefined" || !WorldObject || typeof WorldObject.create !== "function") return "no WorldObject API";
+// เอฟเฟกต์ของเกม (Fx) ณ จุดหนึ่ง แล้วลบเองตามเวลา · คืน key หรือข้อความว่าทำไมไม่ได้
+let fxSeq = 0;
+function fxAt(path, at, scale = 1, ms = 3000) {
+  if (!path) return null;
+  if (typeof Fx === "undefined" || !Fx || typeof Fx.create !== "function") return "no Fx API";
+  if (!isGamePath(path)) return "bad path";
+  const key = `pkfish_fx_${++fxSeq}`;
+  try { Fx.create(key, path, { x: at.x, y: at.y, z: at.z, scale, ttl: ms, streamRange: 15000 }); }
+  catch (e) { return `failed: ${e && e.message}`; }
+  setTimeout(() => { try { Fx.destroy(key); } catch { /* หมดเวลาเองแล้ว */ } }, ms + 500);
+  return key;
+}
+const fxOk = (r) => typeof r === "string" && r.startsWith("pkfish_fx_");
+function worldLeap(p, tier = "common") {
+  const L = config.leap, F = config.fx;
   const at = locOf(p);
   if (!at) return "no position";
-  const old = leaping.get(p.id);
-  if (old) { clearInterval(old.timer); try { WorldObject.destroy(old.key); } catch { /* ไม่มีแล้ว */ } }
   const yr = (at.yaw * Math.PI) / 180, fx = Math.cos(yr), fy = Math.sin(yr);
   const from = { x: at.x + fx * L.aheadCm, y: at.y + fy * L.aheadCm, z: at.z - 60 };
   const to = { x: at.x + fx * 70, y: at.y + fy * 70, z: at.z + 60 };
+  const big = tier === "legend" ? 2 : tier === "rare" ? 1.4 : 1;
+  // เอฟเฟกต์: น้ำกระเซ็นตอนโผล่ · ถึงตัว (+ ชั้นพิเศษของปลาหายาก/ตำนาน)
+  fxAt(F.splash, { x: from.x, y: from.y, z: from.z + 40 }, F.scale * big);
+  setTimeout(() => {
+    fxAt(F.hand, to, F.scale);
+    if (tier !== "common") fxAt(F.rare, to, F.scale * big);
+  }, L.ms);
+  if (!L.world || !L.model) return "off";
+  if (typeof WorldObject === "undefined" || !WorldObject || typeof WorldObject.create !== "function") return "no WorldObject API";
+  const old = leaping.get(p.id);
+  if (old) { clearInterval(old.timer); try { WorldObject.destroy(old.key); } catch { /* ไม่มีแล้ว */ } }
   const key = `pkfish_leap_${p.id}_${++leapSeq}`;
   let o = null;
   try { o = WorldObject.create(key, L.model, { x: from.x, y: from.y, z: from.z, yaw: at.yaw + 90, scale: L.scale, collision: false, streamRange: 30000 }); }
@@ -379,6 +434,7 @@ function worldLeap(p) {
     const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k;
     const z = from.z + (to.z - from.z) * k + Math.sin(Math.PI * k) * L.heightCm;
     try { o.position = vec(x, y, z); } catch (e) { warnOnce("leapMove", `move leap fish failed: ${e && e.message}`); }
+    if (F.trail && i % 3 === 0 && i < steps) fxAt(F.trail, { x, y, z }, F.scale * 0.6, 1200); // ประกายตามทาง
   }, 100);
   leaping.set(p.id, { timer, key });
   return "ok";
@@ -400,9 +456,9 @@ function landFish(p, s, fish, tier) {
   save("players");
   s.last = { itemId, until: now() + config.timing.afterCatch * 1000 };
   log("fishCatch", p, null, { fish: fish.id, tier });
-  const leap = worldLeap(p);
+  const leap = worldLeap(p, tier);
   if (leap !== "ok" && leap !== "off") warnOnce(`leap:${leap}`, `fish leap in world: ${leap}`);
-  send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, tier, price: priceOf(itemId), first, anim: config.catchAnim, leap: config.leap.screen });
+  send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, tier, price: priceOf(itemId), first, anim: config.catchAnim, leap: config.leap.screen, sound: config.leap.sound ? config.leap.volume : 0 });
   if (tier !== "common") for (const o of all()) if (o !== p) notify(o, `${tier === "legend" ? "🌟" : "✨"} ${nameOf(p)} ตกได้ ${fish.label}!`, "good");
   return { fish, tier, itemId };
 }
@@ -502,6 +558,7 @@ function checkLines(p) {
   out.push(`Spots: ${config.spots.length}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m (range ${Math.round(radiusCm(nearest.s) / 100)}m)` : ""} - here: ${spot ? `YES "${spot.name}"` : "NO"}`);
   out.push(`State: ${s.phase}${now() < s.revelioUntil ? ` - Revelio ${Math.ceil((s.revelioUntil - now()) / 1000)}s` : ""}`);
   out.push(`Minigame: ${config.minigame.on ? "ON" : "off"} - fish leap: world ${config.leap.world && config.leap.model ? (typeof WorldObject !== "undefined" ? "ON" : "FAIL - no WorldObject API") : "off"}, screen ${config.leap.screen ? "ON" : "off"}`);
+  out.push(`FX: ${typeof Fx !== "undefined" && Fx && typeof Fx.create === "function" ? "OK" : "FAIL - no Fx API"} - ${FX_SLOTS.map((k) => `${k} ${config.fx[k] ? fxName(config.fx[k]) : "off"}`).join(", ")}`);
   out.push(`Caught: ${R.caught || 0} fish - earned ${R.earned || 0}`);
   out.push(`Spells seen: ${seenSpells.length ? seenSpells.slice(-10).join(", ") : "none yet - cast any spell then /fishcheck again"}`);
   return out;
@@ -531,6 +588,43 @@ function spotDel(p) {
   log("fishSpotDel", p, null, gone);
   say(p, `Removed "${gone.name}". ${config.spots.length} spots left.`);
 }
+// /fishfx            ลองเอฟเฟกต์ตัวถัดไปในรายชื่อ ตรงผิวน้ำหน้าตัว
+// /fishfx 3          ลองตัวที่ 3
+// /fishfx use 3 splash   ตั้งตัวที่ 3 ให้จุด splash | trail | hand | rare
+// /fishfx off trail  ปิดจุดนั้น · /fishfx add /Game/...  เพิ่มเข้ารายชื่อแล้วลองเลย · /fishfx list  ดูว่าแต่ละจุดใช้ตัวไหน
+const fxTry = new Map(); // player.id -> เลขล่าสุดที่ลอง
+const fxName = (path) => { const f = String(path || "").split("/").pop().split(".")[0]; return f || "-"; };
+function fishFx(p, args) {
+  if (!can(p, "fishAdmin")) return say(p, "No permission (sixski-admin rank needs Portkey_Fishing > fishAdmin).");
+  const a = (args || []).map(String), L = config.fxList;
+  const slotsLine = () => FX_SLOTS.map((k) => `${k}: ${config.fx[k] ? `#${L.indexOf(config.fx[k]) + 1 || "?"} ${fxName(config.fx[k])}` : "off"}`).join(" | ");
+  if (a[0] === "list") { say(p, `FX slots - ${slotsLine()}`); return say(p, `${L.length} effects in list. /fishfx = try next, /fishfx use <n> <slot>`); }
+  if (a[0] === "use" || a[0] === "off") {
+    const n = a[0] === "use" ? Math.trunc(Number(a[1])) : 0;
+    const slot = String(a[0] === "use" ? a[2] || "splash" : a[1] || "").toLowerCase();
+    if (!FX_SLOTS.includes(slot)) return say(p, `Slot must be one of: ${FX_SLOTS.join(", ")}`);
+    if (a[0] === "use" && !(n >= 1 && n <= L.length)) return say(p, `Number must be 1-${L.length}.`);
+    config.fx[slot] = a[0] === "use" ? L[n - 1] : "";
+    save("config");
+    log("fishFx", p, null, { slot, path: config.fx[slot] });
+    return say(p, `Saved. ${slotsLine()}`);
+  }
+  let n;
+  if (a[0] === "add") {
+    const path = a[1] || "";
+    if (!isGamePath(path)) return say(p, "Path must look like /Game/VFX/.../Name.Name");
+    if (!L.includes(path)) { if (L.length >= 100) return say(p, "List is full (100)."); L.push(path); save("config"); }
+    n = L.indexOf(path) + 1;
+  } else if (a[0] && Number(a[0]) >= 1) n = Math.min(L.length, Math.trunc(Number(a[0])));
+  else n = ((fxTry.get(p.id) || 0) % L.length) + 1;
+  fxTry.set(p.id, n);
+  const at = locOf(p);
+  if (!at) return say(p, "Cannot read your position.");
+  const yr = (at.yaw * Math.PI) / 180;
+  const r = fxAt(L[n - 1], { x: at.x + Math.cos(yr) * config.leap.aheadCm, y: at.y + Math.sin(yr) * config.leap.aheadCm, z: at.z - 20 }, config.fx.scale);
+  say(p, `#${n}/${L.length} ${fxName(L[n - 1])} - ${fxOk(r) ? "shown in front of you (if you see nothing, the game has no such effect)" : `NOT shown: ${r}`}`);
+  say(p, `Like it? /fishfx use ${n} splash (or trail / hand / rare)`);
+}
 const COMMANDS = {
   fishcheck: (p) => { for (const l of checkLines(p)) say(p, l); },
   fishbag: (p) => {
@@ -545,10 +639,12 @@ const COMMANDS = {
     say(p, r.ok ? `Sold ${r.n} fish for ${r.total}.` : "No fish to sell.");
   },
   fishspot: spotAdd,
-  fishleap: (p) => {
+  fishfx: fishFx,
+  fishleap: (p, args) => {
     if (!can(p, "fishAdmin")) return say(p, "No permission (sixski-admin rank needs Portkey_Fishing > fishAdmin).");
-    const r = worldLeap(p);
-    send(p, "pkfish:leap", { tier: "rare" });
+    const tier = TIERS.includes(String(args && args[0])) ? String(args[0]) : "rare";
+    const r = worldLeap(p, tier);
+    send(p, "pkfish:leap", { tier, sound: config.leap.sound ? config.leap.volume : 0 });
     say(p, r === "ok" ? "Fish leap: a fish should jump out in front of you and fly to you. Screen leap shown too." : `Fish leap in world did not run: ${r}. Screen leap shown only.`);
   },
   fishspotdel: spotDel,

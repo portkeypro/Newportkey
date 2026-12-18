@@ -61,6 +61,7 @@ function makeWorld(dataDir, opts = {}) {
   ctx.globalThis = ctx;
   ctx.__intervals = intervals;
   if (opts.worldObject) ctx.WorldObject = opts.worldObject;
+  if (opts.fx) ctx.Fx = opts.fx;
   ctx.__PKFISH_DATA_DIR = dataDir;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "server/main.js" });
@@ -71,6 +72,7 @@ function makeWorld(dataDir, opts = {}) {
     tick: () => intervals[0](),
     wait: (sec) => { clock.t += sec * 1000; intervals[0](); },
     flush: () => { while (timeouts.length) timeouts.shift()(); },
+    timeouts,
     addPlayer(p) { players.push(p); return p; },
     client: (ev, p, data) => clientHandlers[ev](p, JSON.stringify(data || {})),
     // ร่ายเวท · ถ้าเกี่ยวเบ็ดติดแล้วเข้ามินิเกม: ชนะให้เองหลังเล่น 5 วิ (ยกเว้น opts.autoWin === false)
@@ -105,7 +107,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.1.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.2.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4, "9 fish x 4 forms");
@@ -347,7 +349,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.1.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.2.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -547,6 +549,114 @@ test("bad minigame/leap config falls back to safe values", () => {
   assert.strictEqual(f.secs, 15);
   assert.strictEqual(f.zone, 0.9);
   assert.strictEqual(f.turnMax, 3);
+});
+
+// ---------------- v1.2.0 เอฟเฟกต์ + /fishfx ----------------
+function makeFx(opts = {}) {
+  const made = [], gone = [];
+  return { made, gone, create: (key, path, o) => { if (opts.throws) throw new Error("asset not found"); made.push({ key, path, o }); return {}; }, destroy: (key) => gone.push(key) };
+}
+const ADMIN = { perms: { admin: ["Portkey_Fishing.fishAdmin"] } };
+const at0 = (p) => { p.location = () => ({ x: 0, y: 0, z: 100, yaw: 0, areaId: "Overland" }); return p; };
+test("catch plays splash at the water, then hand fx when the fish arrives; rare adds one more, bigger", () => {
+  const FX = makeFx();
+  let r = 0.5;
+  const w = makeWorld(withSpot(tmp()), { fx: FX, worldObject: makeWO(), rand: () => r });
+  const p = at0(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w.cast(p); w.wait(10); w.cast(p);
+  assert.strictEqual(FX.made.length, 1, "splash first");
+  assert.ok(FX.made[0].path.includes("Dust_Poof"));
+  assert.strictEqual(FX.made[0].o.x, 400); assert.strictEqual(FX.made[0].o.z, 80);
+  w.flush();
+  assert.ok(FX.made.some((f) => f.path.includes("Apparition_In") && f.o.x === 70), "hand fx in front of player");
+  const n = FX.made.length;
+  assert.ok(FX.gone.length >= 2, "fx cleaned up");
+  r = 0.5; w.cast(p); w.wait(10); r = 0.9; w.cast(p); // rare
+  w.flush();
+  const rare = FX.made.slice(n);
+  assert.strictEqual(rare.length, 3, "splash + hand + rare");
+  assert.strictEqual(rare[0].o.scale, 1.4);
+});
+test("trail fx follows the fish when set; no Fx API = catch still fine", () => {
+  const FX = makeFx(), WO = makeWO();
+  const w = makeWorld(withSpot(tmp(), { fx: { trail: "/Game/VFX/X/T.T" } }), { fx: FX, worldObject: WO });
+  const p = at0(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w.cast(p); w.wait(10); w.cast(p);
+  const leapTimer = w.ctx.__intervals[w.ctx.__intervals.length - 1];
+  for (let i = 0; i < 12; i++) leapTimer();
+  assert.strictEqual(FX.made.filter((f) => f.path === "/Game/VFX/X/T.T").length, 3);
+  const w2 = makeWorld(withSpot(tmp()));
+  const p2 = at0(w2.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w2.cast(p2); w2.wait(10); w2.cast(p2); w2.flush();
+  assert.ok(p2.last("pkfish:caught"));
+  w2.command(p2, "fishcheck");
+  assert.ok(p2.chat.some((l) => l.includes("FX: FAIL - no Fx API")));
+});
+test("/fishfx: admin only; cycles the list in front of you; English chat", () => {
+  const FX = makeFx();
+  const w = makeWorld(withSpot(tmp()), { fx: FX, ...ADMIN });
+  const p = at0(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  const a = at0(w.addPlayer(makePlayer(2, "admin", "Dumbledore")));
+  w.command(p, "fishfx");
+  assert.ok(p.chat.some((l) => l.includes("No permission")));
+  w.command(a, "fishfx");
+  w.command(a, "fishfx");
+  assert.strictEqual(FX.made.length, 2);
+  assert.ok(FX.made[0].path.includes("Dust_Poof") && FX.made[1].path.includes("Apparition_In"));
+  assert.strictEqual(FX.made[0].o.x, 400);
+  assert.ok(a.chat.some((l) => l.startsWith("[Fishing] #2/8 P_Apparition_In - shown")));
+  w.command(a, "fishfx 8"); w.command(a, "fishfx");
+  assert.ok(FX.made[3].path.includes("Dust_Poof"), "wraps to #1 after the last");
+  for (const l of a.chat) assert.ok(!/[\u0E00-\u0E7F]/.test(l));
+});
+test("/fishfx use / off / add / list save to config", () => {
+  const dir = tmp();
+  const FX = makeFx();
+  const w = makeWorld(withSpot(dir), { fx: FX, ...ADMIN });
+  const a = at0(w.addPlayer(makePlayer(2, "admin", "Dumbledore")));
+  w.command(a, "fishfx use 2 splash");
+  w.command(a, "fishfx off hand");
+  w.command(a, "fishfx use 9 trail");
+  assert.ok(a.chat.some((l) => l.includes("Number must be 1-8")));
+  w.command(a, "fishfx use 1 nose");
+  assert.ok(a.chat.some((l) => l.includes("Slot must be one of")));
+  w.command(a, "fishfx add /Game/VFX/My/Splash.Splash");
+  assert.ok(FX.made.some((f) => f.path === "/Game/VFX/My/Splash.Splash"), "added one is tried at once");
+  w.command(a, "fishfx use 9 trail");
+  w.command(a, "fishfx add bad path");
+  assert.ok(a.chat.some((l) => l.includes("Path must look like")));
+  w.command(a, "fishfx list");
+  assert.ok(a.chat.some((l) => l.includes("splash: #2 P_Apparition_In | trail: #9 Splash | hand: off | rare: #2 P_Apparition_In")));
+  w.flush();
+  const c = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.ok(c.fx.splash.includes("Apparition_In"));
+  assert.strictEqual(c.fx.hand, "");
+  assert.strictEqual(c.fx.trail, "/Game/VFX/My/Splash.Splash");
+  assert.strictEqual(c.fxList.length, 9);
+  const w2 = makeWorld(dir, { fx: makeFx() });
+  const p = at0(w2.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w2.command(p, "fishcheck");
+  assert.ok(p.chat.some((l) => l.includes("FX: OK - splash P_Apparition_In, trail Splash, hand off, rare P_Apparition_In")), "kept after restart");
+});
+test("/fishfx when the game rejects an effect says NOT shown", () => {
+  const w = makeWorld(withSpot(tmp()), { fx: makeFx({ throws: true }), ...ADMIN });
+  const a = at0(w.addPlayer(makePlayer(2, "admin", "Dumbledore")));
+  w.command(a, "fishfx 4");
+  assert.ok(a.chat.some((l) => l.includes("#4/8 VFX_NS_Water_Splash_Generic - NOT shown: failed: asset not found")));
+});
+test("/fishleap legend uses legend size", () => {
+  const FX = makeFx();
+  const w = makeWorld(withSpot(tmp()), { fx: FX, ...ADMIN });
+  const a = at0(w.addPlayer(makePlayer(2, "admin", "Dumbledore")));
+  w.command(a, "fishleap legend");
+  assert.strictEqual(FX.made[0].o.scale, 2);
+  assert.strictEqual(a.last("pkfish:leap").tier, "legend");
+});
+test("bad fx config values fall back; old config without fx gets defaults", () => {
+  const w = makeWorld(withSpot(tmp(), { fx: { splash: "nope", hand: "", scale: 99 }, fxList: ["bad", "/Game/VFX/A/B.B"] }), { fx: makeFx() });
+  const p = at0(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w.command(p, "fishcheck");
+  assert.ok(p.chat.some((l) => l.includes("splash VFX_NS_Dust_Poof_Omni_Generic, trail off, hand off")));
 });
 
 let failed = 0;
