@@ -206,6 +206,7 @@
         ${S2.mine === s.id ? `<button class="btn sm d" data-pp="sstand">ลุก</button>` : `<button class="btn sm p" data-pp="stry" data-id="${esc(s.id)}" title="นั่งเลย (จากไกลได้ 30 ม.)">🧪 ลองนั่ง</button>`}
         <button class="btn sm" data-pp="spose" data-id="${esc(s.id)}" title="เลือกท่า">🎭</button>
         <button class="btn sm" data-pp="snudge" data-id="${esc(s.id)}" title="ปรับตำแหน่ง">⇆ ปรับ</button>
+        <button class="btn sm" data-pp="scopy" data-id="${esc(s.id)}" title="คัดลอก หมวด ท่า ความสูง ไปวางจุดอื่น">📋</button>
         <button class="btn sm" data-pp="sgoto" data-id="${esc(s.id)}" ${s.other ? "disabled" : ""} title="ไปหา">📍</button>
         <button class="btn sm d" data-pp="sdel" data-id="${esc(s.id)}" title="ลบ">🗑</button>
       </div>`).join("");
@@ -214,7 +215,13 @@
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="${esc(seatProp)}">＋ จุดนั่งตรงที่ฉันยืน</span>${S2.propAuto ? `<span class="pp-chip" data-pp="sauto" data-prop="${esc(seatProp)}">🪄 จุดนั่งอัตโนมัติ</span>` : ""}<span class="pp-chip" data-pp="sall">‹ ทุกจุดใกล้ตัว</span></div>`
       : `<div class="pp-tip">ผู้เล่นเข้าใกล้จุดนั่งแล้วกด <kbd>E</kbd> นั่ง · <kbd>←</kbd><kbd>→</kbd> เปลี่ยนท่าในกลุ่มเดียวกัน · <kbd>E</kbd> / เดิน = ลุก<br>เพิ่มจุดบนพร็อพ: 📋 วางแล้ว > ปุ่ม 🪑 · จุดลอย (พื้น / กำแพง): ไปยืนตรงนั้นแล้วกด ＋ จุดนั่งลอย</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="">＋ จุดนั่งลอยตรงที่ฉันยืน</span><span class="pp-chip" data-pp="sautoall">🪄 ใส่จุดนั่งอัตโนมัติให้เก้าอี้ที่วางไว้แล้ว</span></div>`;
-    return `${head}<div class="sec"><span class="grow">${seatProp ? `${S2.list.length} จุด` : `ใกล้ตัว · ทั้งเซิร์ฟ ${S2.total} จุด`}</span><button class="btn sm" data-pp="reload">↻</button></div>
+    // v1.6.11 📋 ที่คัดลอก (ใช้ร่วมกันทุกแอดมิน บันทึกไว้ในเซิร์ฟ)
+    const c = S2.copy;
+    const copyBar = c
+      ? `<div class="pp-tip">📋 ต้นแบบ: <b>${esc(poseTh(c.pose))}</b> <span class="pp-bp blue">${esc(groupTh(c.group))}</span>${c.lift ? ` · สูง ${c.lift > 0 ? "+" : ""}${Math.round(c.lift)} ซม.` : ""}<br><span style="opacity:.75">จาก ${esc(c.from)}${c.by ? ` · โดย ${esc(c.by)}` : ""}</span></div>
+         <div class="pp-chips"><span class="pp-chip on" data-pp="spaste">📌 วางที่คัดลอกตรงที่ฉันยืน (จุดลอย)</span><span class="pp-chip" data-pp="scopyclr">✖ ล้างที่คัดลอก</span></div>`
+      : "";
+    return `${head}${copyBar}<div class="sec"><span class="grow">${seatProp ? `${S2.list.length} จุด` : `ใกล้ตัว · ทั้งเซิร์ฟ ${S2.total} จุด`}</span><button class="btn sm" data-pp="reload">↻</button></div>
       ${rows || `<div class="empty">${seatProp ? "ยังไม่มีจุดนั่ง" : "ยังไม่มีจุดนั่ง"}</div>`}`;
   }
   let nudgeStep = 5;
@@ -553,6 +560,9 @@
     if (a === "spose") { poseSheet(d.id); return true; }
     if (a === "snudge") { nudgeSheet(d.id); return true; }
     if (a === "sgoto") { act("seatGoto", { id: d.id }); return true; }
+    if (a === "scopy") { act("seatCopy", { id: d.id }); return true; }
+    if (a === "spaste") { act("seatPaste", {}); return true; }
+    if (a === "scopyclr") { act("seatCopyClear", {}); return true; }
     if (a === "sdel") { SX.askText("ลบจุดนั่ง", "ลบจุดนั่งนี้?", null, () => act("seatDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     // 🎩 จุดพิธี
     if (a === "radd") { act("riteAdd", {}); return true; }
