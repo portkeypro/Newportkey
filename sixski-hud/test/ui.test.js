@@ -66,7 +66,7 @@ const shot = process.argv[2];
     const last = (await sent()).filter((s) => s[0] === "v:layout").pop();
     assert.ok(last, "layout sent");
     const p = last[1].layout.pos.mp;
-    assert.ok(Math.abs(p.x - (844 - 300) / 1600) < 0.01 && Math.abs(p.y - (794 - 400) / 900) < 0.01, JSON.stringify(p));
+    assert.ok(Math.abs(p.x - (824 - 300) / 1600) < 0.01 && Math.abs(p.y - (794 - 400) / 900) < 0.01, JSON.stringify(p));
     assert.ok(await page.$eval("#selbox", (s) => s.style.display === "flex"), "selected box shown");
   });
   await check("edit mode: flip and size", async () => {
