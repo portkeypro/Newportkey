@@ -9,7 +9,7 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "ut
 
 function makeClient(opts = {}) {
   const on = {}, webOn = {}, toServer = [], toView = [], errors = [], keys = {}, intervals = [], timeouts = [];
-  const hud = { groups: opts.groups || ["HealthBar", "Minimap", "TimeOfDay", "Compass"], hidden: new Set() };
+  const hud = { groups: opts.groups || ["HealthBar", "Minimap", "TimeOfDay", "Compass"], hidden: new Set(), visible: [] };
   const spells = { blocked: false, calls: [] };
   let focus = null;
   const ctx = {
@@ -30,7 +30,12 @@ function makeClient(opts = {}) {
       blockCasts: (list, o) => { spells.blocked = true; spells.calls.push(["block", list, o]); },
       unblockCasts: () => { spells.blocked = false; spells.calls.push(["unblock"]); return true; },
     },
-    Hud: { groups: () => hud.groups, hideGroup: (g) => hud.hidden.add(g), showGroup: (g) => hud.hidden.delete(g) },
+    Hud: {
+      groups: () => hud.groups,
+      hideGroup: (g) => { if (opts.hideThrows) throw new Error("unknown group"); if (typeof g !== "string") throw new Error("group must be a string"); hud.hidden.add(g); },
+      showGroup: (g) => hud.hidden.delete(g),
+      setVisible: (v) => { hud.visible.push(v); },
+    },
     Key: { bind: (k, ev, fn) => { keys[k] = fn; } },
   };
   vm.createContext(ctx);
@@ -92,6 +97,29 @@ test("always hides all game UI except time, even if config says not to", () => {
   assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"]);
   c.server("sxhud:conf", conf({ hideAllNative: false, hideNativeHealth: false }));
   assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"], "no switch: old false values are ignored");
+});
+
+test("groups given as objects are hidden by their name", () => {
+  const c = makeClient({ groups: [{ name: "HealthBar" }, { name: "Minimap" }, { name: "TimeOfDay" }] });
+  c.server("sxhud:conf", conf());
+  assert.deepStrictEqual([...c.hud.hidden].sort(), ["HealthBar", "Minimap"]);
+  assert.deepStrictEqual(c.hud.visible, [], "no need to hide everything");
+});
+
+test("if the game refuses to hide groups, the whole game HUD is hidden and /checkhud says why", () => {
+  const c = makeClient({ hideThrows: true });
+  c.server("sxhud:conf", conf()); c.ready();
+  assert.deepStrictEqual(c.hud.visible, [false]);
+  c.tick();
+  assert.deepStrictEqual(c.hud.visible, [false, false], "repeated every round");
+  c.fire("sxhud:diag");
+  const lines = c.toServer.filter((m) => m[0] === "sxhud:diag").pop()[1].lines;
+  assert.ok(lines.some((l) => l.includes("mode: all (Hud.setVisible)")), lines.join(" | "));
+  assert.ok(lines.some((l) => l.startsWith("Game HUD error:") && l.includes("unknown group")), lines.join(" | "));
+  assert.ok(lines.some((l) => l.startsWith("Game HUD names:") && l.includes("HealthBar")));
+  assert.ok(c.errors.some((e) => e.includes("unknown group")), "error also logged");
+  c.fire("resourceStop", "sixski-hud");
+  assert.deepStrictEqual(c.hud.visible.slice(-1), [true], "shown again when the resource stops");
 });
 
 test("re-hides groups the game brings back", () => {
