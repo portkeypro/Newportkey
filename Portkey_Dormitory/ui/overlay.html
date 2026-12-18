@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>คัดสรรบ้าน: ป้ายลอย</title>
-<!-- Portkey_Dormitory v0.3.20: ป้ายลงทะเบียน (ม้วนกระดาษ + ปุ่ม F) ที่จุดลงทะเบียน และป้ายคิวม้วนกระดาษเหนือหัว (หน้าเว็บใส ไม่รับเมาส์) -->
+<!-- Portkey_Dormitory v0.3.21: ป้ายลงทะเบียน (ม้วนกระดาษ + ปุ่ม F) ที่จุดลงทะเบียน และป้ายคิวม้วนกระดาษเหนือหัว (หน้าเว็บใส ไม่รับเมาส์) -->
 <style>
 html,body{height:100%;margin:0;background:transparent;overflow:hidden;pointer-events:none;user-select:none}
 body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
@@ -14,9 +14,9 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
 .qtag.me{filter:drop-shadow(0 0 6px rgba(255,214,120,.85))}
 .qtag b{position:absolute;left:49.3%;top:24.3%;font:700 28px/1 'Times New Roman',Times,serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
 /* ป้ายลงทะเบียน: ม้วนกระดาษ + ปุ่ม F แบบเดียวกับปุ่มในเกม */
-#prompt{position:fixed;display:none;transform:translate(-50%,-100%);flex-direction:column;align-items:center;gap:10px}
-#prompt img{width:700px;display:block}
-.k{width:65px;height:65px;box-sizing:border-box;border-radius:7px;background:rgba(36,36,38,.92);border:2px solid #a9a9a9;display:flex;align-items:center;justify-content:center;font:600 32px/1 'Segoe UI',Tahoma,sans-serif;color:#ececec}
+#prompt{--w:40vh;position:fixed;display:none;transform:translate(-50%,-100%);flex-direction:column;align-items:center;gap:calc(var(--w)*.014)}
+#prompt img{width:var(--w);display:block}
+.k{width:calc(var(--w)*.093);height:calc(var(--w)*.093);box-sizing:border-box;border-radius:calc(var(--w)*.01);background:rgba(36,36,38,.92);border:max(1px,calc(var(--w)*.003)) solid #a9a9a9;display:flex;align-items:center;justify-content:center;font:600 calc(var(--w)*.046)/1 'Segoe UI',Tahoma,sans-serif;color:#ececec}
 </style>
 </head>
 <body>
@@ -32,6 +32,7 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
     if (!pr) { el.style.display = "none"; }
     else {
       $("pk").textContent = pr.key || "F";
+      el.style.setProperty("--w", (Number(pr.w) || 40) + "vh");
       el.style.left = (pr.x * 100) + "vw";
       el.style.top = (pr.y * 100) + "vh";
       el.style.display = "flex";
