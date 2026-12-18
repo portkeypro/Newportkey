@@ -1,5 +1,5 @@
 {
- "version": 3,
+ "version": 4,
  "removed": [
   "emote1",
   "emote2",
@@ -17,6 +17,9 @@
   "emote18",
   "other15",
   "other17"
+ ],
+ "updateHold": [
+  "eat20"
  ],
  "list": [
   {
@@ -583,10 +586,6 @@
    "cat": "eat",
    "path": "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Eating_ANM.HUM_STN_SIT_TavernTable_Eating_ANM",
    "hold": [
-    {
-     "hand": "l",
-     "prop": "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_ForkFood_Sausage_CProp.SM_HW_Dishes_ForkFood_Sausage_CProp"
-    },
     {
      "hand": "r",
      "prop": "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_Knife_Cprop.SM_HW_Dishes_Knife_Cprop"
