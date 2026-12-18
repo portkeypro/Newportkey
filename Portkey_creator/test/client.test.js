@@ -9,7 +9,8 @@ const handlers = new Map(), toServer = [], views = new Map(), toView = [];
 let nextView = 1;
 global.Events = { on: (n, f) => handlers.set(n, f), emit() {}, emitServer: (n, d) => toServer.push([n, d]) };
 global.Game = { notify() {}, lockControls(on) { Game.locked = on; } };
-global.Key = { isDown: () => false };
+const keys = new Set();
+global.Key = { isDown: (k) => keys.has(k) };
 global.Web = {
   createView: (url) => { const id = nextView++; views.set(id, { url, on: new Map() }); return id; },
   on: (id, ev, fn) => views.get(id).on.set(ev, fn),
@@ -113,6 +114,23 @@ test("ตัวละครเดิม: หน้า VI มีเพศ (ดึ
   assert.strictEqual(d.pronoun, true);
   assert.strictEqual(d.currentPronoun, "witch");
   assert.ok(!views.size || !toView.some((x) => x[1] === "ck:thumb"));
+});
+
+test("E / Q ยกกล้องขึ้นลง (มีขอบ) · พิมพ์ชื่ออยู่ = ปุ่มไม่ทำงาน", async () => {
+  const h0 = CreatorPreview.cam.height;
+  keys.add("e"); await wait(100); keys.delete("e");
+  const h1 = CreatorPreview.cam.height;
+  assert.ok(h1 > h0, `up ${h0} -> ${h1}`);
+  keys.add("q"); await wait(100); keys.delete("q");
+  assert.ok(CreatorPreview.cam.height < h1, "down");
+  keys.add("q"); await wait(2500); keys.delete("q");
+  assert.strictEqual(CreatorPreview.cam.height, -90, "low limit");
+  ui("ck:typing", { on: true });
+  keys.add("e"); keys.add("d"); await wait(100); keys.delete("e"); keys.delete("d");
+  assert.strictEqual(CreatorPreview.cam.height, -90, "typing blocks keys");
+  ui("ck:typing", { on: false });
+  keys.add("e"); await wait(60); keys.delete("e");
+  assert.ok(CreatorPreview.cam.height > -90);
 });
 
 test("บันทึก: ส่งคำอ่านไทยไปเซิร์ฟ · เซิร์ฟสั่ง commit · ปิดแล้วคืนทุกอย่าง", () => {
