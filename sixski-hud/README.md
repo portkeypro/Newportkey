@@ -1,4 +1,4 @@
-# sixski-hud v2.2.3
+# sixski-hud v2.2.4
 
 HUD ของ HOGWHAT บนจอผู้เล่น + ระบบมานา
 
