@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.0 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.1 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.2.0";
+const VERSION = "2.2.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -53,8 +53,9 @@ function cleanConfig(c) {
     hud: {
       pos: POS.includes(u.pos) ? u.pos : D.hud.pos, x: num(u.x, 0, 100, D.hud.x), y: num(u.y, 0, 100, D.hud.y), scale: num(u.scale, 30, 300, D.hud.scale),
       showId: typeof u.showId === "boolean" ? u.showId : D.hud.showId,
-      hideAllNative: typeof u.hideAllNative === "boolean" ? u.hideAllNative : D.hud.hideAllNative,
-      hideNativeHealth: typeof u.hideNativeHealth === "boolean" ? u.hideNativeHealth : D.hud.hideNativeHealth,
+      // v2.2.1: ซ่อน UI เกมทั้งหมดเสมอ ไม่มีสวิตช์ (ค่าเดิมในไฟล์ตั้งค่าไม่มีผล) · คีย์ยังส่งให้หน้าแอดมินรุ่นเก่าอ่านได้
+      hideAllNative: true,
+      hideNativeHealth: true,
     },
     knownSpells: Array.isArray(c && c.knownSpells) ? c.knownSpells.map((s) => String(s).slice(0, 160)).filter(Boolean).slice(0, 300) : [],
   };

@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.2.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.2.1 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["hud", "knownSpells", "mana"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.2.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.2.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -192,7 +192,7 @@ test("setConfig validates and the admin page shape stays", () => {
   assert.strictEqual(r.ok, true);
   const c = w.api().getConfig();
   assert.strictEqual(c.mana.max, 1); assert.strictEqual(c.mana.regen, 1);
-  assert.strictEqual(c.hud.pos, "bc"); assert.strictEqual(c.hud.scale, 300); assert.strictEqual(c.hud.hideAllNative, false);
+  assert.strictEqual(c.hud.pos, "bc"); assert.strictEqual(c.hud.scale, 300); assert.strictEqual(c.hud.hideAllNative, true, "game UI is always hidden (no switch)");
   for (const k of ["max", "regen", "defaultCost", "costs", "block", "unblockAt"]) assert.ok(k in c.mana, `mana.${k}`);
   for (const k of ["pos", "x", "y", "scale", "showId", "hideAllNative", "hideNativeHealth"]) assert.ok(k in c.hud, `hud.${k}`);
 });
