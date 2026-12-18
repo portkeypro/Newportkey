@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.17";
+const VERSION = "0.3.18";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -169,6 +169,18 @@ function distToPoint(p, which) {
 /** อยู่ที่จุดไหม · ยังไม่ตั้งจุดหรืออ่านตำแหน่งไม่ได้ = ผ่าน (ไม่กันผู้เล่นเพราะระบบอ่านตำแหน่งไม่ได้) */
 function atPoint(p, which) { const d = distToPoint(p, which); return d === null || d <= radiusM(); }
 /** v0.3.0 วาร์ปผู้เล่นไปที่จุด (วิธีเดียวกับ sixski-admin) · คืน true ถ้าสำเร็จ */
+// v0.3.18 เอฟเฟกต์ตอนวาร์ปไปจุดเริ่มเดิน (ตัวเดียวกับตอนสวมหมวกใน Portkey_Props)
+const WARP_FX = "/Game/VFX/Particles/Magic/Apparition/P_Apparition_In.P_Apparition_In";
+const WARP_DELAY_MS = 1000;
+function playWarpFx(pos, tag) {
+  if (!pos || typeof Fx === "undefined" || !Fx || typeof Fx.create !== "function") return;
+  const key = `${RES}-warp-${tag}-${Date.now()}`;
+  try {
+    const e = Fx.create(key, WARP_FX, { x: pos.x, y: pos.y, z: pos.z, scale: 1, ttl: 3000, streamRange: 15000 });
+    try { if (e && pos.areaId && pos.areaId !== "Overland" && typeof e.setVirtualWorld === "function") e.setVirtualWorld(0, pos.areaId); } catch { /* ไม่เป็นไร */ }
+  } catch (e) { console.warn(`[${RES}] เล่นเอฟเฟกต์วาร์ปไม่ได้: ${e && e.message}`); }
+  setTimeout(() => { try { Fx.destroy(key); } catch { /* หมดเวลาเองแล้ว */ } }, 3500);
+}
 function teleportTo(p, pt) {
   if (!pt) return false;
   try { p.teleport(pt.x, pt.y, pt.z, { snapToGround: true }); return true; }
@@ -372,8 +384,30 @@ function pump() {
   const p = live;
   s.phase = "turn";
   // v0.3.0 ตั้งจุดเริ่มเดินไว้: วาร์ปผู้เล่นมาเริ่มที่จุดนั้นก่อน
+  // v0.3.18 เล่นเอฟเฟกต์ Apparition ที่ตำแหน่งเดิมและจุดเริ่มเดิน แล้วรอ 1 วินาทีก่อนเริ่มเดิน
+  //         (กันตัวละครเดินกลับไปกลับมา เพราะสั่งเดินในจังหวะเดียวกับวาร์ป เส้นทางคิดจากตำแหน่งเก่า)
   const start = pointOf("start");
-  if (start && !teleportTo(p, start)) console.warn(`[${RES}] วาร์ป ${nameOf(p)} ไปจุดเริ่มเดินไม่สำเร็จ`);
+  if (start) {
+    playWarpFx(posOf(p), "from");
+    if (teleportTo(p, start)) {
+      playWarpFx(start, "to");
+      ceremony = { player: p, stage: "turn", timer: null, walk: false, warping: true, until: Date.now() + WARP_DELAY_MS + 1000 };
+      ceremony.timer = setTimeout(() => {
+        if (!ceremony || ceremony.player !== p || !ceremony.warping) return;
+        clearCeremony();
+        if (!online.has(p) || !sessions.get(sk(p))) { pushQueue(); pump(); return; }
+        startTurn(p, sessions.get(sk(p)));
+      }, WARP_DELAY_MS);
+      pushQueue();
+      return;
+    }
+    console.warn(`[${RES}] วาร์ป ${nameOf(p)} ไปจุดเริ่มเดินไม่สำเร็จ`);
+  }
+  startTurn(p, s);
+}
+
+/** เริ่มเทิร์นของผู้เล่นที่ถึงคิว (หลังวาร์ปเสร็จ): ให้ Props พาไปนั่ง หรือเดินเอง/กดพร้อม */
+function startTurn(p, s) {
   const sec = Number(cfg.turnTimeoutSec) || 60;
   const hatSet = !!pointOf("hat");
   const posKnown = !!posOf(p);
