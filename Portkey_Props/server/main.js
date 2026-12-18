@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.12";
+const VERSION = "1.6.13";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1515,7 +1515,6 @@ function sortingOn(player, rite, s, v) {
   rdbg("sortingOn", pname(player), "house", v.house || houseOf(player) || "(สุ่ม)", poof(player, "on"));
   v.hat = setHat(player, rite.hat);
   const house = v.house || houseOf(player) || HOUSES[Math.floor(Math.random() * HOUSES.length)];
-  { const hh = riteHatHooks.get(player.id); if (hh) { try { hh(house); } catch (e) { console.warn(`[${RES}] onHat: ${e.message}`); } } }
   // เวลา: นั่งทั้งหมด sitSec · ประกาศบ้านก่อนลุก 3 วิ · คำพูดเฉลี่ยในช่วงก่อนหน้า (สั้นไปก็ตัดประโยคแรก ๆ ทิ้ง)
   const T = (rite.sitSec || 10) * 1000, announceAt = Math.max(1600, T - 3000), from = 900, to = announceAt - 300;
   let lines = linesOf(rite).slice();
@@ -1525,7 +1524,11 @@ function sortingOn(player, rite, s, v) {
   v.timers.push(setTimeout(() => {
     if (riting.get(player.id) !== v) return;
     // v1.6.10 silent (Portkey_Dormitory ประกาศบ้านเอง): จำบ้านไว้อย่างเดียว ไม่พูด ไม่มีเสียง ไม่ส่งข้อความบ้าน
-    if (v.silent) { if (!v.keep) setHouse(player, house, "หมวกคัดสรร"); rdbg("silent", pname(player), house); return; }
+    if (v.silent) {
+      // v1.6.13 ประกาศให้ Dormitory หลังคำพูดหมวกจบ (ตอนยังนั่งอยู่ ก่อนลุก ~3 วิ)
+      const hh = riteHatHooks.get(player.id); if (hh) { try { hh(house); } catch (e) { console.warn(`[${RES}] onHat: ${e.message}`); } }
+      if (!v.keep) setHouse(player, house, "หมวกคัดสรร"); rdbg("silent", pname(player), house); return;
+    }
     hatSay(player, spot, houseLineOf(rite, house), house);
     if (rite.sound !== false) rdbg("sound", playHouseSound(house, spot));
     if (!v.keep) { setHouse(player, house, "หมวกคัดสรร"); log("props", player, null, { house }); }
