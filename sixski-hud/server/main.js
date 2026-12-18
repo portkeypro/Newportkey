@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.0.2 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.1.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด/กลับฝั่ง ของแต่ละชิ้น ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.0.2";
+const VERSION = "2.1.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -223,12 +223,14 @@ Events.onClient("sxhud:cast", (p, raw) => {
 function cleanLayout(l) {
   if (!l || typeof l !== "object") return null;
   const IDS = ["logo", "hp", "mp", "food", "water", "exp"];
-  const out = { pos: {}, sz: {}, flip: {} };
+  const out = { pos: {}, sz: {}, flip: {}, len: {} };
+  if (l.v === 2) out.v = 2; // v2.1.0: ค่าจัดวางของหลอดชุดใหม่
   for (const id of IDS) {
     const q = l.pos && l.pos[id];
     if (q && Number.isFinite(Number(q.x)) && Number.isFinite(Number(q.y))) out.pos[id] = { x: num(q.x, -0.5, 1.5, 0), y: num(q.y, -0.5, 1.5, 0) };
     if (l.sz && Number.isFinite(Number(l.sz[id]))) out.sz[id] = num(l.sz[id], 20, 300, 100);
     if (l.flip && l.flip[id]) out.flip[id] = true;
+    if (id !== "logo" && l.len && Number.isFinite(Number(l.len[id]))) out.len[id] = num(l.len[id], 40, 400, 100);
   }
   if (Number.isFinite(Number(l.scale))) out.scale = num(l.scale, 10, 100, 24);
   return out;

@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.0.2 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.1.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["hud", "knownSpells", "mana"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.0.2");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.1.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -172,6 +172,11 @@ test("layout is cleaned and reset works", () => {
   assert.deepStrictEqual(l.pos.hp, { x: 1.5, y: -0.5 });
   assert.strictEqual(l.pos.bogus, undefined);
   assert.strictEqual(l.sz.hp, 300); assert.strictEqual(l.scale, 10);
+  assert.strictEqual(l.v, undefined, "old layout has no v");
+  w.client("sxhud:layout", p, { layout: { v: 2, len: { hp: 9999, food: 10, logo: 200, exp: 294 } } });
+  const l2 = p.last("sxhud:layout");
+  assert.strictEqual(l2.v, 2);
+  assert.deepStrictEqual(l2.len, { hp: 400, food: 40, exp: 294 });
   w.client("sxhud:layout", p, { reset: true });
   assert.strictEqual(p.last("sxhud:layout"), null);
   w.client("sxhud:layout", p, { layout: "junk" });
