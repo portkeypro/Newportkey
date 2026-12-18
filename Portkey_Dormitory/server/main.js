@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.14";
+const VERSION = "0.3.15";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -445,9 +445,9 @@ function ready(p, arrived) {
   if (!r.top) r.top = topTraits(r.traits);
   s.phase = "speech";
   ceremony.stage = "speech";
-  const speech = hatSpeech(r);
   const who = nameOf(p);
-  for (const q of online) send(q, "dorm:hat", { name: who, speech, mine: q === p });
+  // v0.3.15 ตัดคำพูดหมวกออก เหลือป้ายประกาศบ้านอย่างเดียว · ผู้เล่นที่กำลังถูกคัดเห็นแค่ว่าหมวกกำลังพิจารณา
+  send(p, "dorm:hat", { name: who, speech: "", mine: true });
   ceremony.timer = setTimeout(() => announce(p), (Number(cfg.hatSpeechSec) || 7) * 1000);
 }
 
