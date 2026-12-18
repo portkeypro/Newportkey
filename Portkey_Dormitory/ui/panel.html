@@ -71,7 +71,7 @@ p{margin:0;font-size:18px;color:var(--soft)}
 <div class="panel" id="turn">
   <div class="head"><div class="eye">ถึงคิวของคุณแล้ว</div><h1 style="font-size:34px">พิธีสวมหมวกคัดสรร</h1></div>
   <p>เดินไปนั่งที่เก้าอี้หน้าโพเดียมอาจารย์ใหญ่ แล้วกดพร้อมแล้วเพื่อให้หมวกประกาศบ้าน</p>
-  <div class="btns"><button class="go" id="t-go">พร้อมแล้ว</button></div>
+  <div class="btns"><button class="ghost" id="t-leave">ออกจากคิว</button><button class="go" id="t-go">พร้อมแล้ว</button></div>
 </div>
 
 <script>
@@ -122,6 +122,7 @@ p{margin:0;font-size:18px;color:var(--soft)}
   $("r-later").onclick = () => send("d:close");
   $("c-close").onclick = () => send("d:close");
   $("t-go").onclick = () => { $("t-go").disabled = true; send("d:go"); };
+  $("t-leave").onclick = () => send("d:leave");
   send("d:ready");
 })();
 </script>

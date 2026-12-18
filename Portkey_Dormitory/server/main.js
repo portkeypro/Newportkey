@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.31";
+const VERSION = "0.3.32";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -358,6 +358,23 @@ function pushQueue() {
   queue.forEach((p, i) => send(p, "dorm:queue", { pos: i + 1 + ahead, size: queue.length + ahead }));
 }
 function clearCeremony() { if (ceremony && ceremony.timer) clearTimeout(ceremony.timer); ceremony = null; }
+/** v0.3.32 ออกจากคิว (ผู้เล่นกดเอง หรือแอดมินเอาออก) · ต้องลงทะเบียนและทำแบบทดสอบใหม่ */
+const qKey = (x) => (x && x.fake ? String(x.id) : accKey(x));
+function leaveQueue(p, byAdmin) {
+  const qi = queue.indexOf(p);
+  const inTurn = !!(ceremony && ceremony.player === p && ceremony.stage === "turn" && !ceremony.props);
+  if (qi < 0 && !inTurn) return false;
+  if (qi >= 0) queue.splice(qi, 1);
+  if (inTurn) { const walked = ceremony.walk; clearCeremony(); if (walked && !p.fake) send(p, "dorm:walk", { off: true }); }
+  if (!p.fake) {
+    sessions.delete(sk(p));
+    waiting.delete(accKey(p));
+    send(p, "dorm:left", {});
+    say(p, byAdmin ? `แอดมินเอาคุณออกจากคิวคัดสรรแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}` : `ออกจากคิวคัดสรรแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}`);
+  }
+  pushQueue(); pump();
+  return true;
+}
 
 /** v0.3.17 คนจำลองในคิว (สำหรับทดสอบ): กินเวลาเท่าเทิร์นจริงแล้วข้ามไป ไม่มีตัวละคร */
 const FAKE_TURN_SEC = 30;
@@ -840,6 +857,7 @@ function pageState(p) {
       .map(([key, r]) => ({ key, name: r.name, house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
     out.now = ceremony ? { name: nameOf(ceremony.player), stage: ceremony.stage } : null;
     out.queue = queue.map((x) => nameOf(x));
+    out.queueList = [...(ceremony && ceremony.stage === "turn" && !ceremony.props ? [{ key: qKey(ceremony.player), name: nameOf(ceremony.player), turn: true }] : []), ...queue.map((x) => ({ key: qKey(x), name: nameOf(x) }))];   // v0.3.32
     out.testing = [...sessions.values()].filter((s) => s.phase === "quiz").length;
   }
   if (perms.outfit) {
@@ -998,6 +1016,13 @@ const ADMIN = {
     queued(me, async () => { for (const id of ids) { try { if (await wear(me, id)) snap.gave.add(id); } catch (e) { say(me, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } } });
     return `กำลังใส่ชุด ${ids.length} ชิ้นให้คุณ (ของที่ยังไม่มีจะเข้ากระเป๋าคุณด้วย)`;
   },
+  leaveQueue(a, d) {   // v0.3.32 เอาออกจากคิว
+    if (!can(a, "reset")) return err("คุณไม่มีสิทธิ์จัดการคิว");
+    const key = String(d.key || "");
+    const t = [...queue, ...(ceremony ? [ceremony.player] : [])].find((x) => qKey(x) === key);
+    if (!t) return err("ไม่พบคนนี้ในคิวแล้ว");
+    return leaveQueue(t, true) ? `เอา ${nameOf(t)} ออกจากคิวแล้ว` : err("หมวกกำลังพิจารณาคนนี้อยู่ เอาออกตอนนี้ไม่ได้");
+  },
   reset(a, d) {
     if (!can(a, "reset")) return err("คุณไม่มีสิทธิ์ล้างผลคัดสรร");
     const r = resetRecord(String(d.key || ""));
@@ -1072,6 +1097,7 @@ Events.onClient("dorm:fitEnd", (p) => { previewHouse(p, null); tryRestore(p); })
 Events.onClient("dorm:fitNote", (p, raw) => { if (can(p, "outfit")) say(p, String(parse(raw).text || "").slice(0, 160)); });
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
+Events.onClient("dorm:leave", (p) => { if (!leaveQueue(p, false)) say(p, "คุณไม่ได้อยู่ในคิว หรือหมวกกำลังพิจารณาอยู่ ออกตอนนี้ไม่ได้"); });   // v0.3.32
 // ผู้เล่นนั่งที่เก้าอี้หมวกแล้ว (client เรียกหลัง anchor สำเร็จ) = ถึงหมวก
 Events.onClient("dorm:seated", (p) => { if (ceremony && ceremony.player === p && ceremony.stage === "turn" && ceremony.walk) ready(p, true); });
 Events.onClient("dorm:cancel", (p) => {
@@ -1231,5 +1257,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { leaveQueue, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }

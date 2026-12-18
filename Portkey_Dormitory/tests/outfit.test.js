@@ -181,3 +181,15 @@ test("v0.3.31 ล้างผล: ถอดชุดนักเรียนท�
   assert.equal(worn.Outfit, undefined);
   assert.equal(worn.Back, undefined);
 });
+
+test("v0.3.32 ออกจากคิว: เอาออกจากคิว และไม่วนกลับมาอีก", () => {
+  const { m } = loadServer();
+  const { p } = gearPlayer("neville");
+  const sent = []; p.emit = (n) => sent.push(n);
+  m._online().add(p);
+  m._queue().push(p);
+  assert.equal(m.leaveQueue(p, false), true);
+  assert.equal(m._queue().length, 0);
+  assert.ok(sent.includes("dorm:left"));
+  assert.equal(m.leaveQueue(p, false), false);
+});
