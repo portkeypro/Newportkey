@@ -8,6 +8,15 @@ const vm = require("vm");
 
 const SRC = path.join(__dirname, "..");
 
+// v0.3.28 จำลอง hmp-houses: เก็บบ้านต่อตัวละคร และจดทุกคำสั่ง
+const HOUSES_MOCK = {
+  calls: [], byChar: new Map(),
+  membership: {
+    async get(t) { const k = typeof t === "number" ? t : t.cid; const h = HOUSES_MOCK.byChar.get(k); return h ? { house: h } : null; },
+    async set(t, h) { HOUSES_MOCK.calls.push(["set", typeof t === "number" ? t : t.cid, h]); HOUSES_MOCK.byChar.set(typeof t === "number" ? t : t.cid, h); return { house: h }; },
+    async clear(t) { const k = typeof t === "number" ? t : t.cid; HOUSES_MOCK.calls.push(["clear", k]); return HOUSES_MOCK.byChar.delete(k); },
+  },
+};
 function loadServer() {
   // คัดลอก resource ไปไว้ในโฟลเดอร์ชั่วคราว ข้อมูลจะได้ไม่ปนกับของจริง
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dorm-"));
@@ -26,6 +35,7 @@ function loadServer() {
     Events: { on: (n, fn) => { (handlers.on[n] ||= []).push(fn); }, onClient: (n, fn) => { handlers.onClient[n] = fn; } },
     Exports: { get: () => null, register() {} },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => [] }, Fx: undefined,
+    Imports: { get: (n) => (n === "hmp-houses" ? HOUSES_MOCK : n === "hmp-core" ? { characters: { active: (p) => (p && p.cid ? { id: p.cid } : null) } } : null) },
     InventoryCatalog: { list: () => [{ itemId: "Outfit_001_Gryf" }, { itemId: "Back_002_Gryf" }, { itemId: "Outfit_001_Basic" }, { itemId: "Wand_Oak" }, { itemId: "Jacket1_Common" }] },
   };
   vm.createContext(ctx);
@@ -36,7 +46,7 @@ function loadServer() {
 function gearPlayer(name, gender = "male") {
   const inv = new Map(), worn = {};
   const p = {
-    id: 1, nickname: name, accountId: "acc-" + name, gender, emit() {}, sendChat() {},
+    id: 1, nickname: name, accountId: "acc-" + name, gender, cid: name.length * 100, emit() {}, sendChat() {},
     inventory: {
       give(id, n, o, cb) { inv.set(id, (inv.get(id) || 0) + n); cb(null, {}); },
       remove(id, n, o, cb) { inv.set(id, Math.max(0, (inv.get(id) || 0) - n)); cb(null); },
@@ -56,7 +66,7 @@ const flush = () => new Promise((r) => setImmediate(r));
 
 test("ได้บ้าน: ใส่ชุดของบ้าน และจดชิ้นที่ให้ไว้", async () => {
   const { m } = loadServer();
-  m._outfits().Gryffindor.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
   const { p, worn } = gearPlayer("harry");
   m._online().add(p);
   m._records()["acc-harry"] = { name: "harry", house: "Gryffindor", at: 1 };
@@ -69,7 +79,7 @@ test("ได้บ้าน: ใส่ชุดของบ้าน และ�
 
 test("ล้างบ้านตอนออนไลน์: ถอดและเอาชุดบ้านคืน แล้วใส่ชุดไม่มีบ้าน", async () => {
   const { m } = loadServer();
-  m._outfits().Gryffindor.F = { Outfit: "Outfit_001_Gryf" };
+  m._outfits().School.F = { Outfit: "Outfit_001_Gryf" };
   m._outfits().None.F = { Outfit: "Outfit_009_Plain" };
   const { p, inv, worn } = gearPlayer("hermione", "female");
   m._online().add(p);
@@ -112,4 +122,28 @@ test("v0.3.23 รายชื่อชุดทั้งหมดของเก
   assert.deepEqual([...g.Outfit], ["Jacket1_Common", "Outfit_001_Basic", "Outfit_001_Gryf"]);
   assert.deepEqual([...g.Back], ["Back_002_Gryf"]);
   assert.equal(g.Head.length, 0);
+});
+
+test("v0.3.28 ล้างผลตอนออนไลน์: ล้างบ้านใน hmp-houses ด้วย", async () => {
+  const { m } = loadServer();
+  HOUSES_MOCK.calls.length = 0;
+  const { p } = gearPlayer("luna");
+  m._online().add(p);
+  HOUSES_MOCK.byChar.set(p.cid, "ravenclaw");
+  m._records()["acc-luna"] = { name: "luna", house: "Ravenclaw", at: 1 };
+  m.resetRecord("acc-luna");
+  await flush(); await flush();
+  assert.deepEqual(HOUSES_MOCK.calls.at(-1), ["clear", p.cid]);
+});
+
+test("v0.3.28 เข้าเกม: บ้านใน hmp-houses ไม่ตรง = ตั้งให้ตรงกับผลคัดสรร", async () => {
+  const { m } = loadServer();
+  HOUSES_MOCK.calls.length = 0;
+  const { p } = gearPlayer("cedric");
+  m._online().add(p);
+  HOUSES_MOCK.byChar.set(p.cid, "gryffindor");
+  m._records()["acc-cedric"] = { name: "cedric", house: "Hufflepuff", at: 1 };
+  await m._houseSyncNow(p, false);
+  assert.deepEqual(HOUSES_MOCK.calls.at(-1), ["set", p.cid, "hufflepuff"]);
+  assert.equal(m._records()["acc-cedric"].cid, p.cid);
 });

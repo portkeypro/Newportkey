@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.27";
+const VERSION = "0.3.28";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -509,7 +509,8 @@ function publishHouse(p, s) {
   const now = Date.now();
   records[accKey(p)] = { name: who, house: r.house, scores: r.scores, traits: r.traits, top: r.top, tied: r.tied, rule: r.rule, answers: r.answers, at: now, lastSeen: now };
   saveRecords();
-  outfitOnSorted(p, r.house);   // v0.3.22 ชุดประจำบ้าน
+  { const cid = characterIdOf(p); if (cid) records[accKey(p)].cid = cid; }
+  houseSet(p, r.house, "Dormitory: หมวกคัดสรร").finally(() => outfitOnSorted(p, r.house));   // v0.3.28 ตั้งบ้านในเกมก่อน แล้วใส่ชุด (สีตามบ้าน)
   for (const [name, fn] of sortedListeners) { try { fn(p, r.house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
@@ -568,6 +569,9 @@ function resetRecord(key) {
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
   outfitOnReset(key, r, t);   // v0.3.22 ถอดชุดบ้านเดิม ใส่ชุด "ไม่มีบ้าน"
+  if (t) houseClear(t, null, "Dormitory: ล้างผลคัดสรร");          // v0.3.28 ล้างบ้านในเกมด้วย
+  else if (r.cid) houseClear(r.cid, null, "Dormitory: ล้างผลคัดสรร");
+  else if (!outfitPending[key]) { outfitPending[key] = { remove: [] }; savePending(); }   // ล้างตอนเข้าเกม
   if (t) {
     // v0.3.14 ล้างสถานะในเครื่องของตัวละครนั้นด้วย (ไม่ต้องรีสตาร์ต)
     sessions.delete(sk(t));
@@ -582,10 +586,12 @@ function resetRecord(key) {
 // ---------------------------------------------------------------------
 // v0.3.22 ชุดประจำบ้าน (ย้ายมาจาก Portkey_character v1.2.4 เฉพาะส่วนนี้)
 // ใส่ด้วย gear ของเกม: player.inventory.give แล้ว player.gear.equip
-// outfits.json: { Gryffindor|Slytherin|Ravenclaw|Hufflepuff|None: { M: { Outfit: "Outfit_..." , ... }, F: {...} } }
+// outfits.json: { School|None: { M: { Outfit: "Outfit_..." , ... }, F: {...} } } (v0.3.28 ชุดนักเรียนชุดเดียว สีตามบ้านในเกม)
 // ---------------------------------------------------------------------
 const NO_HOUSE = "None";
-const OUTFIT_SETS = [...HOUSES, NO_HOUSE];
+// v0.3.28 ชุดนักเรียนชุดเดียวใช้ทุกบ้าน (เกมเปลี่ยนสีตามบ้านของตัวละครเอง) + ชุด "ไม่มีบ้าน"
+const SCHOOL = "School";
+const OUTFIT_SETS = [SCHOOL, NO_HOUSE];
 const OUTFIT_SLOTS = [["Outfit", "ชุด", "🧥"], ["Back", "ผ้าคลุม", "🧙"], ["Head", "หมวก", "🎩"], ["Neck", "ผ้าพันคอ", "🧣"], ["Hand", "ถุงมือ", "🧤"], ["Face", "แว่นตา", "👓"]];
 const OUTFIT_SLOT_IDS = OUTFIT_SLOTS.map((s) => s[0]);
 const slotTh = (slot) => (OUTFIT_SLOTS.find((s) => s[0] === slot) || [slot, slot])[1];
@@ -601,9 +607,17 @@ function loadOutfits() {
   if (!raw) {
     // ครั้งแรก: ดึงชุดประจำบ้านเดิมของ Portkey_character ถ้ายังมีไฟล์อยู่ (เฉพาะชุดที่ใส่ทันที ไม่รวมชุดเสริม)
     const old = readJson(path.join(SERVER_DIR, "data", "Portkey_character", "houseOutfits.json"), null);
-    if (old && typeof old === "object") { raw = {}; for (const h of HOUSES) raw[h] = { M: ((old[h] || {}).M || {}).main, F: ((old[h] || {}).F || {}).main }; imported = true; }
+    if (old && typeof old === "object") { raw = {}; for (const h of HOUSES) raw[h] = { M: ((old[h] || {}).M || {}).main, F: ((old[h] || {}).F || {}).main }; imported = true; }   // แปลงเป็นชุดนักเรียนด้านล่าง
   }
   const out = {};
+  // v0.3.28 ไฟล์เดิมแยกบ้าน: ย้ายชุดของบ้านแรกที่ตั้งไว้ (กริฟฟินดอร์ก่อน) มาเป็นชุดนักเรียน
+  if (raw && !raw[SCHOOL]) {
+    for (const g of ["M", "F"]) {
+      const h = HOUSES.find((x) => Object.keys(cleanSet(((raw[x] || {})[g]))).length);
+      raw[SCHOOL] = raw[SCHOOL] || {};
+      raw[SCHOOL][g] = h ? raw[h][g] : {};
+    }
+  }
   for (const k of OUTFIT_SETS) out[k] = { M: cleanSet(((raw || {})[k] || {}).M), F: cleanSet(((raw || {})[k] || {}).F) };
   if (imported) console.log(`[${RES}] ดึงชุดประจำบ้านจาก data/Portkey_character/houseOutfits.json มาแล้ว`);
   try { writeJson(OUTFITS_FILE, out); } catch (e) { console.warn(`[${RES}] เขียน outfits.json ไม่ได้: ${e.message}`); }
@@ -679,10 +693,10 @@ async function stripGiven(p, ids) {
 }
 /** ได้บ้านแล้ว: เอฟเฟกต์ แล้วใส่ชุดของบ้าน · จดชิ้นที่เราให้ไว้ ไว้เอาคืนตอนล้างบ้าน */
 function outfitOnSorted(p, house) {
-  if (!p || p.fake || !setIds(house, genderOf(p)).length) return;
+  if (!p || p.fake || !setIds(SCHOOL, genderOf(p)).length) return;
   whenGearReady(p, () => queued(p, async () => {
     playWarpFx(posOf(p), "robe");
-    const { ids, given } = await wearSet(p, house);
+    const { ids, given } = await wearSet(p, SCHOOL);
     const r = records[accKey(p)];
     if (r && r.house === house) { r.gave = given; saveRecords(); }
     if (ids.length) say(p, `ได้รับชุดประจำบ้าน${HOUSE_TH[house]}แล้ว`);
@@ -697,6 +711,49 @@ function outfitOnReset(key, r, t) {
     const { ids } = await wearSet(t, NO_HOUSE);
     say(t, ids.length ? "ล้างบ้านแล้ว เปลี่ยนเป็นชุดของคนที่ยังไม่มีบ้าน" : "ล้างบ้านแล้ว ถอดชุดประจำบ้านออกแล้ว");
   }));
+}
+// ---------------------------------------------------------------------
+// v0.3.28 ตั้งบ้านในเกมจริงผ่าน hmp-houses (player.house → เกมเปลี่ยนสีเสื้อคลุมและตราให้เอง)
+// ผลคัดสรรของ Dormitory เป็นหลัก: คัดสรร = set · ล้างผล = clear · เข้าเกม = แก้ให้ตรงกับของเรา
+// ---------------------------------------------------------------------
+let housesApi = null, housesWarned = false;
+function houses() {
+  if (housesApi) return housesApi;
+  try { if (typeof Imports === "object" && Imports && typeof Imports.get === "function") housesApi = Imports.get("hmp-houses") || null; } catch { housesApi = null; }
+  if (!housesApi || !housesApi.membership || typeof housesApi.membership.set !== "function") {
+    housesApi = null;
+    if (!housesWarned) { housesWarned = true; console.warn(`[${RES}] ไม่พบ hmp-houses: ผลคัดสรรจะไม่ตั้งบ้านในเกม (สีชุดไม่เปลี่ยน)`); }
+  }
+  return housesApi;
+}
+const HOUSE_KEY = (h) => String(h || "").toLowerCase();
+function characterIdOf(p) { try { const c = Imports.get("hmp-core"); const ch = c && c.characters && c.characters.active(p); return ch && Number(ch.id) ? Number(ch.id) : null; } catch { return null; } }
+async function houseSet(p, house, why) {
+  const H = houses(); if (!H || !p || p.fake) return;
+  try { await H.membership.set(p, HOUSE_KEY(house), { resource: RES, actor: p, reason: why }); }
+  catch (e) { console.warn(`[${RES}] ตั้งบ้าน ${house} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); }
+}
+async function houseClear(target, actor, why) {
+  const H = houses(); if (!H || target == null) return false;
+  try { await H.membership.clear(target, { resource: RES, actor: actor || null, reason: why }); return true; }
+  catch (e) { console.warn(`[${RES}] ล้างบ้านใน hmp-houses ไม่ได้: ${errText(e)}`); return false; }
+}
+/** เข้าเกม: บ้านใน hmp-houses ต้องตรงกับผลคัดสรรของเรา */
+function houseSyncOnJoin(p, tries = 0, clearPending = !!(p && outfitPending[accKey(p)])) {
+  if (!houses() || !p || p.fake || !online.has(p)) return;
+  // รอให้ตัวละครโหลดเสร็จ (hmp-core) สูงสุดราว 60 วินาที
+  if (!characterIdOf(p)) { if (tries < 30) setTimeout(() => houseSyncOnJoin(p, tries + 1, clearPending), 2000); return; }
+  setTimeout(() => { houseSyncNow(p, clearPending).catch(() => {}); }, 1500);   // ให้ hmp-houses ตั้งบ้านของมันก่อน
+}
+async function houseSyncNow(p, clearPending) {
+  const H = houses(); if (!H || !online.has(p)) return;
+  const r = records[accKey(p)];
+  if (r && !r.cid) { const cid = characterIdOf(p); if (cid) { r.cid = cid; saveRecords(); } }
+  let cur = null;
+  try { const m = await H.membership.get(p); cur = m && m.house ? HOUSE_KEY(m.house) : null; } catch { return; }
+  const want = r && HOUSES.includes(r.house) ? HOUSE_KEY(r.house) : null;
+  if (want && cur !== want) await houseSet(p, r.house, "Dormitory: ตรงกับผลคัดสรร");
+  else if (!want && cur && clearPending) await houseClear(p, null, "Dormitory: ล้างผลคัดสรรตอนออฟไลน์");
 }
 function outfitOnJoin(p) {
   const key = accKey(p), job = outfitPending[key];
@@ -744,13 +801,29 @@ function pageState(p) {
   if (perms.outfit) {
     out.outfits = outfits;
     out.outfitSlots = OUTFIT_SLOTS;
-    out.outfitSets = OUTFIT_SETS.map((k) => [k, k === NO_HOUSE ? "ไม่มีบ้าน" : HOUSE_TH[k]]);
+    out.outfitSets = [[SCHOOL, "🎓 ชุดนักเรียน (ทุกบ้าน)"], [NO_HOUSE, "ไม่มีบ้าน"]];
+    out.colorHouses = [...HOUSES.map((h) => [h, HOUSE_TH[h]]), [NO_HOUSE, "ไม่มีบ้าน"]];
     out.gearList = gameGear() || gearLists.get(accKey(p)) || null;
     out.gearAll = !!gameGear();
   }
   return out;
 }
 
+// v0.3.28 ตัวผู้เล่นของ resource นี้ (ตัวที่ sixski-admin ส่งมาเป็นคนละตัว)
+const selfOf = (a) => [...online].find((x) => sk(x) === sk(a)) || a;
+const NATIVE_HOUSE = (h) => (HOUSES.includes(h) ? h : "Unaffiliated");
+const previewOrig = new Map();   // accKey ของแอดมิน -> player.house เดิม
+function previewHouse(p, h) {
+  const k = accKey(p);
+  if (h === null) {
+    if (!previewOrig.has(k)) return;
+    try { p.house = previewOrig.get(k); } catch (e) { console.warn(`[${RES}] คืนบ้านเดิมให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); }
+    previewOrig.delete(k);
+    return;
+  }
+  if (!previewOrig.has(k)) { let cur = "Unaffiliated"; try { cur = String(p.house || "") || "Unaffiliated"; } catch { /* ไม่เป็นไร */ } previewOrig.set(k, cur); }
+  try { p.house = NATIVE_HOUSE(h); } catch (e) { say(p, `เปลี่ยนสีบ้านชั่วคราวไม่ได้: ${errText(e)}`); }
+}
 const ADMIN = {
   setPoint(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
@@ -834,7 +907,11 @@ const ADMIN = {
     if (d.on === true || d.on === false) m.on = d.on;
     const t = Number(d.turn); if (Number.isFinite(t) && t) m.turn = Math.max(-180, Math.min(180, t));
     if (d.g !== undefined) m.g = d.g === "F" || d.g === "M" ? d.g : "";
-    try { a.emit("dorm:fit", m); } catch { /* ไม่เป็นไร */ }
+    const me = selfOf(a);
+    // v0.3.28 ดูสีบ้าน: เปลี่ยน player.house ของแอดมินชั่วคราว (เกมเปลี่ยนสีชุดให้) · ปิดโหมด = คืนบ้านเดิม
+    if (d.house !== undefined) previewHouse(me, String(d.house || ""));
+    if (m.on === false) previewHouse(me, null);
+    send(me, "dorm:fit", m);   // v0.3.28 ส่งผ่านตัวผู้เล่นของ Dormitory (ตัวที่ sixski-admin ส่งมา ส่งไม่ถึงเครื่อง)
     return null;
   },
   outfitWear(a, d) {
@@ -925,6 +1002,7 @@ function syncTags() {
 // ---------------------------------------------------------------------
 Events.onClient("dorm:open", (p) => { online.add(p); openRegistration(p); });
 Events.onClient("dorm:start", (p) => startQuiz(p));
+Events.onClient("dorm:fitEnd", (p) => previewHouse(p, null));   // v0.3.28 ปิดเมนูแล้ว: คืนบ้านเดิม
 Events.onClient("dorm:fitNote", (p, raw) => { if (can(p, "outfit")) say(p, String(parse(raw).text || "").slice(0, 160)); });
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
@@ -996,9 +1074,11 @@ Events.on("playerConnect", (p) => {
   confSent.delete(p);
   const r = records[accKey(p)];
   if (r) { r.lastSeen = Date.now(); saveRecords(); }
+  houseSyncOnJoin(p);   // v0.3.28 บ้านในเกมให้ตรงกับผลคัดสรร (อ่านงานค้างก่อน outfitOnJoin ลบ)
   outfitOnJoin(p);   // v0.3.22 ล้างบ้านตอนออฟไลน์ → เปลี่ยนชุดตอนเข้าเกม
 });
 Events.on("playerDisconnect", (p) => {
+  previewOrig.delete(accKey(p));
   online.delete(p);
   confSent.delete(p);
   const s = sessions.get(sk(p));
@@ -1084,5 +1164,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }
