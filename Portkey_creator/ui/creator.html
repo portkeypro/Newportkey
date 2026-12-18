@@ -35,6 +35,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card.on { border: 2px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.45); }
 .card .n { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: linear-gradient(transparent, rgba(12,26,38,.9)); color: var(--text); padding: 6px 0 3px; }
 .card .num { display: flex; align-items: center; justify-content: center; height: 100%; font-family: "Taviraj", serif; font-size: 18px; color: var(--gold-frame); }
+.dots { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.dots .arrow { width: 30px; height: 30px; flex: none; font-size: 15px; background: transparent; }
+.dots .track { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 22px; position: relative; }
+.dots .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(109,90,52,.35); }
+.dot { position: relative; width: 5px; height: 5px; border-radius: 50%; border: 0; padding: 0; background: #5a4c33; flex: none; }
+.dot:hover { background: var(--gold-frame); }
+.dot.on { width: 16px; height: 16px; background: var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.6); }
+.dots .cnt { width: 64px; flex: none; text-align: right; color: var(--muted); font-family: Consolas, monospace; font-size: 13px; }
+.sw.col { border-color: rgba(0,0,0,.35); }
+.sex { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; }
+.sex .ico { display: flex; color: var(--gold-frame); }
+.sex .tx { display: flex; flex-direction: column; }
+.sex b { font-family: "Taviraj", serif; font-size: 19px; color: var(--text); }
+.sex small { color: var(--muted); font-size: 12px; }
+.sex.on { border: 2px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.35); background: var(--panel-2); }
+.sex.on .ico, .sex.on b { color: var(--gold); }
 .field { margin: 14px 0 4px; }
 .field label { display: block; color: var(--gold-frame); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
 .field .ro { background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; }
@@ -86,12 +102,9 @@ function send(name, payload) { if (typeof callEvent === "function") callEvent(na
 function on(name, fn) { window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความธรรมดา */ } } fn(d); }); }
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
-const roman = (n) => ROMAN[n - 1] || String(n);
+const roman = (n) => { let r = ""; for (const [v, c] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) while (n >= v) { r += c; n -= v; } return r || "0"; };
 let D = null, tab = 0, thai = "", first = "", last = "", pronoun = "", voice = { tone: 0, pitch: 0 };
 const NAME_RE = /^[\p{L}\p{M}' -]+$/u;
-const thumbs = {};      // "key|i" -> src
-const asked = new Set();
 let toastTimer = 0;
 function toast(msg, ok = true) {
   let t = $("pk-toast");
@@ -111,15 +124,30 @@ function renderTabs() {
   $("prev").disabled = tab === 0 && D.create;
   $("next").textContent = isLast() ? "บันทึก" : "ถัดไป";
 }
+// รูปที่ใส่มากับ resource (ไม่ถ่ายจากในเกม)
+const IMG = { preset: ["preset", 30], hairStyle: ["hairstyle", 50], marking2: ["scar", 10], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32] };
+const HEX = { skin: ["#fbe6da", "#f6d9c7", "#f3d6bd", "#f1cfb0", "#eec3a2", "#e8c19a", "#e0b48a", "#d9a77c", "#cf9a6c", "#c28a5c", "#b57d50", "#a8724a", "#9a6440", "#8a5636", "#74472c", "#5e3a24"], eyeColour: ["#8db8e8", "#5b8fd1", "#3a64a8", "#8aa3b5", "#7d7f82", "#7aab6a", "#4f8a4b", "#355e34", "#8a7a3d", "#b0802c", "#9a6a3a", "#6b4226", "#3e2614", "#1e1511", "#7a6f8f", "#4f9a9a"] };
+function imgFor(sec, i) { const m = IMG[sec.key]; if (!m) return ""; const j = sec.emptyFirst ? i - 1 : i; return j >= 0 && j < m[1] ? `img/${m[0]}/${String(j + 1).padStart(2, "0")}.png` : ""; }
+function hexFor(sec, i) { const h = HEX[sec.key]; return h && i < h.length ? h[i] : ""; }
+const useDots = (sec) => !sec.color && !IMG[sec.key];
+function dotsHtml(sec) {
+  const k = esc(sec.key), cur = Math.max(0, sec.index), last = sec.count - 1;
+  let d = "";
+  for (let i = 0; i < sec.count; i++) d += `<button class="dot${i === sec.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(label(sec, i))}"></button>`;
+  const shown = sec.index < 0 ? "-" : sec.emptyFirst && sec.index === 0 ? "ไม่มี" : `${sec.emptyFirst ? sec.index : sec.index + 1} / ${sec.emptyFirst ? last : sec.count}`;
+  return `<div class="dots"><button class="arrow" data-key="${k}" data-i="${Math.max(0, cur - 1)}">‹</button><div class="track">${d}</div><button class="arrow" data-key="${k}" data-i="${Math.min(last, cur + 1)}">›</button><span class="cnt">${esc(shown)}</span></div>`;
+}
 function secHtml(sec) {
   const picked = sec.index >= 0 ? label(sec, sec.index) : "ค่าที่ตั้งเอง";
   const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${sec.count}</span></div>`;
+  if (useDots(sec)) return `<div class="sec">${th}${dotsHtml(sec)}</div>`;
   let items = "";
   for (let i = 0; i < sec.count; i++) {
-    const src = thumbs[`${sec.key}|${i}`];
+    const src = imgFor(sec, i), hex = hexFor(sec, i);
     const img = src ? `<img src="${src}" alt="">` : "";
-    if (sec.color) items += `<button class="sw${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(label(sec, i))}">${img || esc(label(sec, i))}</button>`;
-    else items += `<button class="card${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(label(sec, i))}">${img || `<span class="num">${esc(sec.group === "preset" ? roman(i + 1) : label(sec, i))}</span>`}${img ? `<span class="n">${esc(sec.group === "preset" ? roman(i + 1) : label(sec, i))}</span>` : ""}</button>`;
+    const name = sec.group === "preset" ? roman(i + 1) : label(sec, i);
+    if (sec.color) items += `<button class="sw${hex ? " col" : ""}${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(name)}"${hex ? ` style="background:${hex}"` : ""}>${img || (hex ? "" : esc(name))}</button>`;
+    else items += `<button class="card${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(name)}">${img || `<span class="num">${esc(name)}</span>`}${img ? `<span class="n">${esc(name)}</span>` : ""}</button>`;
   }
   return `<div class="sec">${th}<div class="${sec.color ? "sws" : sec.group === "preset" ? "cards big" : "cards"}">${items}</div></div>`;
 }
@@ -127,24 +155,19 @@ function renderBody() {
   const t = D.tabs[tab];
   let html = t.sections.map(secHtml).join("");
   if (t.id === "final") {
+    const thaiField = D.thai ? `<div class="field"><label>ชื่อคำอ่านภาษาไทย${D.thaiRequired ? " *" : ""}</label><input id="thai" maxlength="40" placeholder="เช่น แฮร์รี่ พอตเตอร์" value="${esc(thai)}"><div class="hint">ชื่ออังกฤษใช้ในเกม · คำอ่านไทยไว้ให้คนอื่นอ่านชื่อเราถูก</div></div>` : "";
     if (D.create) {
-      html += `<div class="field"><label>ชื่อตัวละคร (ภาษาอังกฤษ) *</label><div class="two"><input id="first" maxlength="32" placeholder="ชื่อ เช่น Harry" value="${esc(first)}"><input id="last" maxlength="32" placeholder="นามสกุล เช่น Potter" value="${esc(last)}"></div><div class="hint">ใช้ได้แค่ตัวอักษร ช่องว่าง - และ ' · เปลี่ยนทีหลังไม่ได้</div></div>`;
-      if (D.pronoun) html += `<div class="field"><label>หอนอน *</label><div class="two"><button class="choice${pronoun === "witch" ? " on" : ""}" data-pronoun="witch">แม่มด (Witch)</button><button class="choice${pronoun === "wizard" ? " on" : ""}" data-pronoun="wizard">พ่อมด (Wizard)</button></div></div>`;
+      html += `<div class="field"><label>ชื่อตัวละคร (ภาษาอังกฤษ) *</label><div class="two"><input id="first" maxlength="32" placeholder="ชื่อ เช่น Harry" value="${esc(first)}"><input id="last" maxlength="32" placeholder="นามสกุล เช่น Potter" value="${esc(last)}"></div><div class="hint">ใช้ได้แค่ตัวอักษร ช่องว่าง - และ ' · เปลี่ยนทีหลังไม่ได้</div></div>` + thaiField;
     } else {
-      html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>`;
+      html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>` + thaiField;
     }
-    if (D.voice) html += `<div class="field"><label>เสียง</label><div class="two"><button class="choice${voice.tone === 0 ? " on" : ""}" data-tone="0">เสียงที่ 1</button><button class="choice${voice.tone === 1 ? " on" : ""}" data-tone="1">เสียงที่ 2</button></div><label style="margin-top:10px">ระดับเสียง <span class="hint" id="pitchText">${voice.pitch + 3} / 5</span></label><input class="pitch" id="pitch" type="range" min="-2" max="2" step="1" value="${voice.pitch}"></div>`;
-    if (D.thai) html += `<div class="field"><label>คำอ่านภาษาไทย${D.thaiRequired ? " *" : ""}</label><input id="thai" maxlength="40" placeholder="เช่น แฮร์รี่ พอตเตอร์" value="${esc(thai)}"><div class="hint">ชื่ออังกฤษใช้ในเกม · คำอ่านไทยไว้ให้คนอื่นอ่านชื่อเราถูก</div></div>`;
+    if (D.pronoun) html += `<div class="field"><label>เพศตัวละคร *</label><div class="two"><button class="sex${pronoun === "wizard" ? " on" : ""}" data-pronoun="wizard"><span class="ico"><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="13" cy="19" r="8"/><path d="M19 13 27 5M19 5h8v8"/></svg></span><span class="tx"><b>ชาย</b><small>พ่อมด</small></span></button><button class="sex${pronoun === "witch" ? " on" : ""}" data-pronoun="witch"><span class="ico"><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="16" cy="12" r="8"/><path d="M16 20v10M11 25h10"/></svg></span><span class="tx"><b>หญิง</b><small>แม่มด</small></span></button></div></div>`;
+    if (D.voice) html += `<div class="field"><label>เสียง</label><div class="two"><button class="choice${voice.tone === 0 ? " on" : ""}" data-tone="0">เสียงที่ 1</button><button class="choice${voice.tone === 1 ? " on" : ""}" data-tone="1">เสียงที่ 2</button></div></div><div class="sec"><div class="th"><span>ระดับเสียง</span></div>${dotsHtml({ key: "__pitch", count: 5, index: voice.pitch + 2, emptyFirst: false })}</div>`;
   }
   if (!html) html = `<div class="none">แถบนี้ไม่มีตัวเลือก</div>`;
   const keep = $("body").scrollTop;
   $("body").innerHTML = html;
   $("body").scrollTop = keep;
-  for (const sec of t.sections) {
-    if (asked.has(sec.key)) continue;
-    asked.add(sec.key);
-    for (let from = 0; from < sec.count; from += 80) send("ck:thumbs", { key: sec.key, from, to: from + 80 });
-  }
 }
 function render() { if (!D) return; renderTabs(); renderBody(); }
 function go(i) { if (!D) return; tab = Math.max(0, Math.min(D.tabs.length - 1, i)); $("body").scrollTop = 0; render(); }
@@ -153,6 +176,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || !D) return;
   if (b.dataset.tab) return go(+b.dataset.tab);
   if (b.dataset.step) return go(tab + +b.dataset.step);
+  if (b.dataset.key === "__pitch") { voice.pitch = +b.dataset.i - 2; send("ck:voice", voice); return renderBody(); }
   if (b.dataset.key) return send("ck:opt", { key: b.dataset.key, index: +b.dataset.i });
   if (b.dataset.pronoun) { pronoun = b.dataset.pronoun; return renderBody(); }
   if (b.dataset.tone) { voice.tone = +b.dataset.tone; send("ck:voice", voice); return renderBody(); }
@@ -161,8 +185,8 @@ document.addEventListener("click", (e) => {
     if (!isLast()) return go(tab + 1);
     if (D.create) {
       if (!NAME_RE.test(first.trim()) || !NAME_RE.test(last.trim())) { const el = $(!NAME_RE.test(first.trim()) ? "first" : "last"); if (el) { el.classList.add("bad"); el.focus(); } return toast("ใส่ชื่อและนามสกุลเป็นตัวอักษรภาษาอังกฤษ", false); }
-      if (D.pronoun && !pronoun) return toast("เลือกแม่มดหรือพ่อมดก่อนนะ", false);
     }
+    if (D.pronoun && !pronoun) return toast("เลือกเพศตัวละครก่อนนะ", false);
     if (D.thai && D.thaiRequired && !thai.trim()) { const el = $("thai"); if (el) { el.classList.add("bad"); el.focus(); } return toast("กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false); }
     $("next").disabled = true; setTimeout(() => { $("next").disabled = false; }, 3000);
     return send("ck:save", { thai: thai.trim(), first: first.trim(), last: last.trim(), pronoun });
@@ -189,6 +213,7 @@ on("ck:data", (d) => {
   D = d;
   if (first) {
     thai = d.thaiName || "";
+    pronoun = d.currentPronoun === "witch" || d.currentPronoun === "wizard" ? d.currentPronoun : "";
     if (d.voice) voice = { tone: d.voice.tone ? 1 : 0, pitch: Math.max(-2, Math.min(2, d.voice.pitch | 0)) };
     $("head").querySelector(".sub").textContent = d.create ? "ตัวละครใหม่ · ตั้งชื่อที่ขั้นสุดท้าย (VI) แล้วกด \"บันทึก\"" : "เลือกได้ทุกหมวด กด \"บันทึก\" ที่ขั้นสุดท้าย";
     $("time").hidden = !d.selfTime;
@@ -197,16 +222,6 @@ on("ck:data", (d) => {
     tab = startAt >= 0 ? startAt : d.tabs.length - 1;
   }
   render();
-});
-on("ck:thumb", (d) => {
-  if (!d || !d.id || !d.src) return;
-  thumbs[d.id] = d.src;
-  const [key, i] = String(d.id).split("|");
-  const el = document.querySelector(`[data-key="${CSS.escape(key)}"][data-i="${CSS.escape(i)}"]`);
-  if (!el || el.querySelector("img")) return;
-  const isCard = el.classList.contains("card");
-  const text = el.textContent;
-  el.innerHTML = `<img src="${d.src}" alt="">${isCard ? `<span class="n">${esc(text)}</span>` : ""}`;
 });
 on("ck:toast", (d) => { if (d && d.msg) toast(d.msg, d.ok !== false); if (d && d.ok === false) { $("saving").style.display = "none"; $("next").disabled = false; } });
 on("ck:saving", () => { $("saving").style.display = "flex"; });

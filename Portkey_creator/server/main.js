@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // หน้าสร้างตัวละครของ Portkey
 // - ตัวละครใหม่: สร้างใน Foundations ก่อน พอเกิดในโลกครั้งแรก พาไปจุดสร้างตัวละครแล้วเปิดหน้าของเรา
 // - ระหว่างแต่ง: อยู่มิติของตัวเอง · ผู้เล่นปรับเวลาบนจอตัวเองได้ · บันทึก = เก็บหน้าตาติดตัวละคร (Foundations)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -374,10 +374,10 @@ function onSave(player, raw) {
   const d = parse(raw);
   const thai = cleanThai(d.thai);
   if (settings.thai && settings.thaiRequired && !thai) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false);
+  if (d.needPronoun && !pronounOf(d.pronoun)) return toast(player, "เลือกเพศตัวละครก่อนนะ", false);
   if (sess.create) {
     const first = cleanPart(d.first), last = cleanPart(d.last);
     if (!first || !last) return toast(player, "ใส่ชื่อและนามสกุลภาษาอังกฤษก่อนนะ", false);
-    if (d.needPronoun && !pronounOf(d.pronoun)) return toast(player, "เลือกแม่มดหรือพ่อมดก่อนนะ", false);
     if (pendingCreate.has(player.id)) return;
     pendingCreate.set(player.id, { name: `${first} ${last}`.slice(0, 80), pronoun: pronounOf(d.pronoun), thai: settings.thai ? thai : "", revision: Math.max(0, Math.trunc(Number(player.appearanceRevision)) || 0), until: Date.now() + LOOK_WAIT_MS });
     send(player, "pkcreator:commit", { first, last });
@@ -391,7 +391,7 @@ function onSave(player, raw) {
       Promise.resolve().then(() => c.metadata.setCharacter(Number(sess.cid), "nameTh", thai)).catch((e) => fail(`save Thai name of character ${sess.cid} failed`, e));
     }
   }
-  pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid });
+  pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid, pronoun: pronounOf(d.pronoun) });
   send(player, "pkcreator:commit", {});
 }
 async function createCharacter(player, pc, look) {
@@ -437,7 +437,7 @@ function onAppearanceChanged(player, look, revision) {
     finish(player, true);
     return;
   }
-  Promise.resolve().then(() => c.metadata.setCharacter(Number(pend.cid), "look", look))
+  Promise.resolve().then(() => c.metadata.setCharacter(Number(pend.cid), "look", withPronoun(look, pend.pronoun)))
     .then(() => { toast(player, "บันทึกหน้าตาแล้ว ✨"); finish(player, true); })
     .catch((e) => { fail(`save look of character ${pend.cid} failed`, e); toast(player, "บันทึกหน้าตาติดตัวละครไม่สำเร็จ ครั้งหน้าที่เข้าเกมจะให้แต่งอีกครั้ง", false); finish(player, false); });
 }

@@ -1,7 +1,7 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.1.0
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
-// - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · ช่องสี / การ์ด = รูปที่ถ่ายด้วย Portrait ของ ArcaneMP
+// - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
 // - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · ลูกกลิ้ง = ซูม
 // - บันทึก: เซิร์ฟตรวจก่อน แล้วค่อย Creator.commit · ข้าม: คืนหน้าตาเดิม
 // - เห็นหน้าสร้างตัวละครของ Foundations ก่อนเกิด = บอกเซิร์ฟว่าเป็นตัวละครใหม่
@@ -97,11 +97,18 @@ function buildData() {
   const c = caps() || {};
   const voice = state.voice && typeof state.voice === "object" ? { tone: Number(state.voice.tone) || 0, pitch: Number(state.voice.pitch) || 0 } : null;
   return {
-    create: !!sess.cfg.create, pronoun: !!(sess.cfg.create && c.pronoun === true),
+    create: !!sess.cfg.create, pronoun: c.pronoun === true, currentPronoun: c.pronoun === true ? currentPronoun() : "",
     voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
     tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
     thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "",
   };
+}
+// เพศ (witch/wizard) ที่ติดหน้าตาอยู่ตอนนี้
+function currentPronoun() {
+  let look = null;
+  try { look = Creator.exportLook(); } catch (e) { fail("exportLook failed", e); return ""; }
+  const p = look && look.pronoun;
+  return p === "witch" || p === "wizard" ? p : "";
 }
 function hiddenVoice() { return !!(sess && sess.cfg.hidden && sess.cfg.hidden.includes("voice")); }
 function push() {
@@ -148,16 +155,13 @@ function open(cfg) {
   Web.on(id, "ck:hour", (raw) => { if (!sess || sess.view !== id || !sess.cfg.selfTime) return; const h = Math.trunc(Number(parse(raw).hour)); if (h >= 0 && h <= 23) { sess.hour = h; applyTime(); } });
   Web.on(id, "ck:rotate", (raw) => { if (sess && sess.view === id) turnBy(Number(parse(raw).yaw) || 0); });
   Web.on(id, "ck:zoom", (raw) => { if (!sess || sess.view !== id) return; sess.dist = Math.min(500, Math.max(80, sess.dist + (Number(parse(raw).d) || 0))); applyCamera(); });
-  Web.on(id, "ck:thumbs", (raw) => { if (sess && sess.view === id) wantThumbs(parse(raw)); });
   Web.on(id, "ck:save", (raw) => {
     if (!sess || sess.view !== id || sess.saving) return;
     const d = parse(raw);
     sess.saving = true;
-    const out = { thai: String(d.thai || "").slice(0, 40) };
-    if (sess.cfg.create) {
-      const c = caps() || {};
-      Object.assign(out, { first: String(d.first || "").slice(0, 32), last: String(d.last || "").slice(0, 32), pronoun: String(d.pronoun || ""), needPronoun: c.pronoun === true });
-    }
+    const c = caps() || {};
+    const out = { thai: String(d.thai || "").slice(0, 40), pronoun: String(d.pronoun || "").slice(0, 10), needPronoun: c.pronoun === true };
+    if (sess.cfg.create) Object.assign(out, { first: String(d.first || "").slice(0, 32), last: String(d.last || "").slice(0, 32) });
     Events.emitServer("pkcreator:save", out);
     setTimeout(() => { if (sess) sess.saving = false; }, 3000);
   });
@@ -181,7 +185,6 @@ function close(keep) {
   try { LocalPlayer.releaseAnchor(); } catch (e) { fail("release anchor failed", e); }
   lockControls(false);
   if (s.view !== null) { try { Web.destroyView(s.view); } catch { /* ปิดไปแล้ว */ } uiOpen(false); }
-  queue.length = 0; shooting = null;
 }
 function anchor() {
   if (!sess || !sess.at) return;
@@ -219,78 +222,6 @@ function pick(d) {
   try { n = Creator.applyPatch({ [key]: opts[i] }); } catch (e) { fail(`applyPatch ${key} failed`, e); n = 0; }
   if (n < 1 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "เลือกแบบนี้ไม่ได้", ok: false });
   setTimeout(push, 150);
-}
-
-// ---------------------------------------------------------------------
-// รูปช่องสี / การ์ด: ถ่ายตัวละครของเราด้วยตัวเลือกนั้น (Portrait) ทีละรูป เก็บไว้ทั้งรอบที่เล่น
-// ---------------------------------------------------------------------
-const POSE = "/Game/Animation/Human/PhotoMode/Hu_PhotoMode_Stand3_01_pose_anm.Hu_PhotoMode_Stand3_01_pose_anm";
-const thumbs = new Map();   // "key|index" -> data URI ("" = ถ่ายไม่ได้)
-const queue = [];
-let shooting = null, portraitOk = true, lookWarned = false;
-// หาที่เก็บตัวเลือกใน look ที่ export มา (ชื่อช่องต่างกันได้ตามเวอร์ชัน ArcaneMP)
-function lookWith(key, value) {
-  let look = null;
-  try { look = Creator.exportLook(); } catch (e) { fail("exportLook failed", e); return null; }
-  if (!look || typeof look !== "object") return null;
-  for (const slot of ["selections", "presets", "appearance"]) {
-    const o = look[slot];
-    if (o && typeof o === "object" && !Array.isArray(o) && key in o) return { ...look, [slot]: { ...o, [key]: value } };
-  }
-  if (key in look) return { ...look, [key]: value };
-  if (!lookWarned) { lookWarned = true; fail(`cannot find "${key}" inside exported look (thumbnails off for it): fields ${Object.keys(look).join(",")}`); }
-  return null;
-}
-function framingOf(key) { return /preset|body|gender/i.test(key) ? "bust" : "face"; }
-function publish(id, src) {
-  thumbs.set(id, src);
-  if (sess && sess.ready) Web.emit(sess.view, "ck:thumb", { id, src });
-}
-function pump() {
-  if (shooting || !queue.length || !sess) return;
-  const job = queue.shift();
-  if (thumbs.has(job.id)) return pump();
-  if (!portraitOk || typeof Portrait !== "object" || typeof Portrait.capture !== "function") { publish(job.id, ""); return pump(); }
-  const look = lookWith(job.key, job.value);
-  if (!look) { publish(job.id, ""); return pump(); }
-  let accepted = false;
-  try { accepted = Portrait.capture({ look, framing: framingOf(job.key), pose: POSE, size: 128, matte: false, name: RES }); }
-  catch (e) { portraitOk = false; fail("Portrait.capture failed (thumbnails off)", e); publish(job.id, ""); return pump(); }
-  if (!accepted) { queue.unshift(job); setTimeout(pump, 400); return; }
-  shooting = { id: job.id, at: Date.now() };
-  setTimeout(poll, 60);
-}
-function poll() {
-  const s = shooting; if (!s) return;
-  let result = "";
-  try { result = Portrait.result(); } catch (e) { result = "FAIL"; fail("Portrait.result failed", e); }
-  if (result) {
-    let src = "";
-    if (!String(result).startsWith("FAIL")) { try { src = Portrait.lastImage(2 * 1024 * 1024); } catch (e) { fail("Portrait.lastImage failed", e); } }
-    else fail(`portrait ${s.id}: ${result}`);
-    shooting = null; publish(s.id, src); pump(); return;
-  }
-  let busy = false;
-  try { busy = Portrait.busy(); } catch { busy = false; }
-  if (!busy || Date.now() - s.at > 15000) { fail(`portrait ${s.id} timed out`); shooting = null; publish(s.id, ""); pump(); return; }
-  setTimeout(poll, 60);
-}
-// หน้าต่างขอรูปของหมวด key ช่วง [from, to)
-function wantThumbs(d) {
-  if (!sess || !d) return;
-  const key = String(d.key || "");
-  let schema = null;
-  try { schema = Creator.getSchema(); } catch { return; }
-  const cat = schema && schema.categories && schema.categories[key];
-  if (!cat) return;
-  const opts = optionsOf(key, cat.options);
-  const from = Math.max(0, Math.trunc(Number(d.from) || 0)), to = Math.min(opts.length, from + 80, Math.trunc(Number(d.to) || opts.length));
-  for (let i = from; i < to; i++) {
-    const id = `${key}|${i}`;
-    if (thumbs.has(id)) { publish(id, thumbs.get(id)); continue; }
-    if (!queue.some((j) => j.id === id) && (!shooting || shooting.id !== id)) queue.push({ id, key, value: opts[i] });
-  }
-  pump();
 }
 
 // ---------------------------------------------------------------------

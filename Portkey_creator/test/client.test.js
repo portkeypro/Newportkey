@@ -35,7 +35,7 @@ global.Creator = {
   } }),
   getState: () => ({ selections: { ...sel }, ...outside, voice: { tone: 1, pitch: -1 } }),
   applyPatch: (p) => { patches.push(p); for (const [k, v] of Object.entries(p)) { if (k === "glasses") outside.faceGear = v; else if (k in outside) outside[k] = v; else sel[k] = v; } return 1; },
-  exportLook: () => ({ presets: { ...sel }, gear: [] }),
+  exportLook: () => ({ version: 5, presets: { ...sel }, gear: [], pronoun: "witch" }),
 };
 global.CreatorPreview = { setCamera(c) { CreatorPreview.cam = c; }, restoreCamera() { CreatorPreview.restored = true; } };
 global.World = { setLocalOverride(o) { World.o = o; }, clearLocalOverride() { World.o = null; } };
@@ -45,8 +45,6 @@ global.LocalPlayer = {
   anchor: (a) => { anchors.push(a); return true; }, releaseAnchor() { LocalPlayer.released = true; },
   stopPlayerInput() { LocalPlayer.stopped = true; }, restorePlayerInput() { LocalPlayer.stopped = false; },
 };
-let shots = 0;
-global.Portrait = { capture: () => { shots++; return true; }, result: () => "OK", lastImage: () => "data:image/png;base64,AAA", busy: () => false };
 
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
@@ -109,20 +107,17 @@ test("ผู้เล่นเลื่อนเวลา / หมุนตั�
   assert.strictEqual(CreatorPreview.cam.dist, 80);
 });
 
-test("รูปช่องสี: ถ่ายด้วยตัวเลือกนั้น แล้วส่งเข้าหน้าต่าง", async () => {
-  ui("ck:thumbs", { key: "hairColour", from: 0, to: 80 });
-  await wait(600);
-  assert.strictEqual(shots, 4);
-  const got = toView.filter((x) => x[1] === "ck:thumb").map((x) => x[2].id);
-  assert.deepStrictEqual(got, ["hairColour|0", "hairColour|1", "hairColour|2", "hairColour|3"]);
-  ui("ck:thumbs", { key: "hairColour", from: 0, to: 80 });
-  await wait(50);
-  assert.strictEqual(shots, 4, "cached");
+test("ตัวละครเดิม: หน้า VI มีเพศ (ดึงของเดิมมา) · ไม่ถ่ายรูปจากในเกม", () => {
+  const d = lastView("ck:data")[2];
+  assert.strictEqual(d.create, false);
+  assert.strictEqual(d.pronoun, true);
+  assert.strictEqual(d.currentPronoun, "witch");
+  assert.ok(!views.size || !toView.some((x) => x[1] === "ck:thumb"));
 });
 
 test("บันทึก: ส่งคำอ่านไทยไปเซิร์ฟ · เซิร์ฟสั่ง commit · ปิดแล้วคืนทุกอย่าง", () => {
-  ui("ck:save", { thai: "แฮร์รี่" });
-  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่" }]);
+  ui("ck:save", { thai: "แฮร์รี่", pronoun: "wizard" });
+  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่", pronoun: "wizard", needPronoun: true }]);
   handlers.get("pkcreator:commit")("{}");
   assert.ok(Creator.committed);
   handlers.get("pkcreator:close")("{}");
@@ -161,7 +156,7 @@ test("สร้างตัวละครใหม่: หน้า VI มี�
   ui("ck:voice", { tone: 1, pitch: 5 });
   assert.deepStrictEqual(Creator.voice, { tone: 1, pitch: 2 }); assert.ok(Creator.previewed);
   ui("ck:save", { first: "Harry", last: "Potter", pronoun: "wizard", thai: "แฮร์รี่" });
-  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่", first: "Harry", last: "Potter", pronoun: "wizard", needPronoun: true }]);
+  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่", pronoun: "wizard", needPronoun: true, first: "Harry", last: "Potter" }]);
   Creator.committed = false;
   handlers.get("pkcreator:commit")(JSON.stringify({ first: "Harry", last: "Potter" }));
   assert.deepStrictEqual(Creator.name, ["Harry", "Potter"]);
