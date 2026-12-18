@@ -28,6 +28,7 @@ function makeWorld(dataDir, opts = {}) {
     },
     PlayerManager: { getAll: () => players.slice() },
   };
+  if (opts.vitals) ctx.Pvp = { getVitals: (id) => opts.vitals[id] || null };
   ctx.globalThis = ctx;
   ctx.__SXHUD_DATA_DIR = dataDir;
   vm.createContext(ctx);
@@ -59,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.0.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.0.1 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["hud", "knownSpells", "mana"]);
 });
 
@@ -73,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.0.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.0.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -82,6 +83,16 @@ test("hello sends conf, layout and full state from every source", () => {
   assert.strictEqual(s.house, "Ravenclaw");
   assert.strictEqual(s.id, 7);
   assert.strictEqual(s.name, "Harry");
+});
+
+test("health comes from Pvp.getVitals first", () => {
+  const w = makeWorld(tmp(), { vitals: { 3: { hp: 350, max: 500, level: 5, ageMs: 100 } } });
+  const p = w.addPlayer(makePlayer(3, "acc3", "Draco", { health: undefined, maxHealth: undefined }));
+  w.client("sxhud:hello", p);
+  assert.deepStrictEqual(p.last("sxhud:state").hp, { cur: 350, max: 500 });
+  const q = w.addPlayer(makePlayer(4, "acc4", "Vincent"));
+  w.client("sxhud:hello", q);
+  assert.deepStrictEqual(q.last("sxhud:state").hp, { cur: 800, max: 1000 }, "falls back to player.health");
 });
 
 test("missing resources give null values and log, never throw", () => {

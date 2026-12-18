@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.0.0 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.0.1 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด/กลับฝั่ง ของแต่ละชิ้น ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -109,11 +109,18 @@ function api(res, fn) {
 // ค่าที่ส่งให้ HUD
 // ---------------------------------------------------------------------
 function hpOf(p) {
+  // ArcaneMP: เลือดผู้เล่นอ่านจาก Pvp.getVitals (ที่เกมของผู้เล่นรายงานมา) · สำรอง: player.health
+  try {
+    if (typeof Pvp !== "undefined" && Pvp && typeof Pvp.getVitals === "function") {
+      const v = Pvp.getVitals(p.id);
+      if (v && Number.isFinite(Number(v.hp)) && Number(v.max) > 0) return { cur: Math.max(0, Math.round(v.hp)), max: Math.round(v.max) };
+    }
+  } catch (e) { warnOnce("vitals", `Pvp.getVitals failed: ${e && e.message}`); }
   try {
     const h = Number(p.health), mx = Number(p.maxHealth);
     if (Number.isFinite(h) && mx > 0) return { cur: Math.max(0, Math.round(h)), max: Math.round(mx) };
-    warnOnce("hp", `cannot read health (health=${p.health}, maxHealth=${p.maxHealth})`);
-  } catch (e) { warnOnce("hp", `read health failed: ${e && e.message}`); }
+  } catch (e) { warnOnce("hp", `read player.health failed: ${e && e.message}`); }
+  warnOnce(`hp:${p.id}`, `cannot read health of ${nameOf(p)} (Pvp.getVitals gave nothing yet, player.health=${p.health})`);
   return null;
 }
 function needsOf(p) {
@@ -249,7 +256,7 @@ function checkLines(p) {
   const s = stateOf(p);
   const ok = (v) => (v ? "OK" : "FAIL");
   const out = [`sixski-hud v${VERSION} - character: ${s.name}`];
-  out.push(`HP (game): ${ok(s.hp)}${s.hp ? ` ${s.hp.cur}/${s.hp.max}` : " - cannot read player.health"}`);
+  out.push(`HP (game): ${ok(s.hp)}${s.hp ? ` ${s.hp.cur}/${s.hp.max}` : " - game has not reported health (Pvp.getVitals / player.health)"}`);
   out.push(`MP (sixski-hud): OK ${s.mp.cur}/${s.mp.max}${s.blocked ? " - BLOCKED (out of mana)" : ""} - regen ${config.mana.regen}/s, cast cost ${config.mana.defaultCost}`);
   out.push(`FOOD/WATER (rp-needs): ${ok(s.needs)}${s.needs ? ` ${s.needs.food}/${s.needs.water}` : " - rp-needs not running or no api.get"}`);
   out.push(`EXP (sixski-dungeon): ${ok(s.exp)}${s.exp ? ` Lv ${s.exp.lv} ${s.exp.cur}/${s.exp.max}` : " - sixski-dungeon not running or no api.expOf"}`);
