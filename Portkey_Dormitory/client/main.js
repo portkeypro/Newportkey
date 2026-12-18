@@ -10,6 +10,8 @@ const PANEL_UI = `fw://resources/${RES}/ui/panel.html`;
 const HUD_UI = `fw://resources/${RES}/ui/hud.html`;
 const OVERLAY_UI = `fw://resources/${RES}/ui/overlay.html`;
 const TAG_LIFT_CM = 60;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
+const REG_WIDTH_CM = 150;   // v0.3.21 ความกว้างป้ายลงทะเบียนในโลก (ซม.) ประมาณหนังสือที่กางอยู่
+const REG_MIN_VH = 14, REG_MAX_VH = 90; // ขนาดเล็กสุด/ใหญ่สุดบนจอ (หน่วย % ของความสูงจอ)
 
 const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
 
@@ -155,7 +157,14 @@ setInterval(() => {
       promptOk = iAmNearest(d);
       if (promptOk) {
         const at = project({ x: conf.point.x, y: conf.point.y, z: conf.point.z + 100 });
-        if (onScreen(at)) st.prompt = { key: conf.key || "F", label: "ลงทะเบียนคัดสรร", x: at.x, y: at.y };
+        if (onScreen(at)) {
+          // v0.3.21: ย่อขยายตามระยะ วัดว่า 100 ซม. ในแนวตั้งกินจอกี่ % แล้วคิดความกว้างป้ายจากนั้น
+          const up = project({ x: conf.point.x, y: conf.point.y, z: conf.point.z + 200 });
+          let wVh = 40;
+          if (up && Number.isFinite(up.y)) wVh = Math.abs(at.y - up.y) * REG_WIDTH_CM;
+          wVh = Math.max(REG_MIN_VH, Math.min(REG_MAX_VH, wVh));
+          st.prompt = { key: conf.key || "F", label: "ลงทะเบียนคัดสรร", x: at.x, y: at.y, w: Math.round(wVh * 10) / 10 };
+        }
       }
     }
   }
