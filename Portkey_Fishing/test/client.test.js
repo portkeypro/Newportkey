@@ -165,8 +165,8 @@ function makePage(rand) {
     const e = els[id] = {
       id, style: {}, textContent: "", className: "", attrs, on, offsetWidth: 1,
       classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) },
-      setAttribute: (k, v) => { attrs[k] = v; }, append: () => {},
-      querySelector: () => el(id + ">path"),
+      setAttribute: (k, v) => { attrs[k] = v; }, append: (k) => { if (k && typeof k === "object") { (e.kids = e.kids || []).push(k); k.parent = e; } }, remove: () => { if (e.parent) e.parent.kids = e.parent.kids.filter((k) => k !== e); },
+      querySelector: (s) => (s === "img" ? (e.kids || []).find((k) => k.tag === "img") || null : el(id + ">path")),
       addEventListener: (n, f) => { on[n] = f; },
       setPointerCapture: () => {},
       getBoundingClientRect: () => ({ left: 100, width: 600 }),
@@ -176,7 +176,7 @@ function makePage(rand) {
   const M = Object.create(Math); M.random = rand;
   const w = {
     Math: M, JSON, Number, String, Object, Array, Date,
-    document: { getElementById: el, createElement: () => el("tmp" + Math.random()), body: el("body") },
+    document: { getElementById: el, createTextNode: (t) => ({ text: t }), createElement: (tag) => { const x = el("tmp" + Math.random()); x.tag = tag; return x; }, body: el("body") },
     addEventListener: (n, f) => { (winOn[n] = winOn[n] || []).push(f); },
     requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; },
     cancelAnimationFrame: () => { rafs = []; },
@@ -252,6 +252,24 @@ test("page: catch sound = splash + chime; legend has more notes; volume 0 = sile
   pg.sounds.length = 0;
   pg.send("fish:leap", { tier: "rare", sound: 0 });
   assert.strictEqual(pg.sounds.length, 0);
+});
+
+test("page: catch card + screen leap show the fish picture; broken picture falls back to emoji", () => {
+  const pg = makePage(() => 0.5);
+  const IMG = "fw://resources/Portkey_Fishing/ui/img/fish_carp.webp";
+  pg.send("fish:caught", { label: "ปลาคาร์พ", icon: "🐟", image: IMG, tier: "common", price: 5 });
+  const card = pg.els.cIc.kids || [];
+  assert.strictEqual(card.length, 1); assert.strictEqual(card[0].tag, "img"); assert.strictEqual(card[0].src, IMG);
+  card[0].onerror();
+  assert.strictEqual(pg.els.cIc.textContent, "🐟", "emoji when picture fails");
+  pg.send("fish:caught", { label: "ปลาคาร์พ", icon: "🐟", tier: "common", price: 5 });
+  assert.strictEqual(pg.els.cIc.textContent, "🐟", "no image = emoji");
+  pg.send("fish:leap", { tier: "rare", image: IMG, sound: 0 });
+  const fl = pg.els["leap>path"];
+  const im = (fl.kids || []).find((k) => k.tag === "img");
+  assert.ok(im && im.src === IMG, "leap shows the picture");
+  pg.send("fish:leap", { tier: "rare", image: IMG, sound: 0 });
+  assert.strictEqual((fl.kids || []).filter((k) => k.tag === "img").length, 1, "old picture replaced, not stacked");
 });
 
 let failed = 0;

@@ -33,6 +33,9 @@
 
 ได้ปลาหายาก/ตำนาน ทุกคนในเซิร์ฟจะเห็นข้อความ
 
+## รูปปลา
+รูปอยู่ที่ `ui/img/<itemId>.webp` เช่น `fish_carp.webp`, `fish_carp_frozen.webp`, `fish_carp_grilled.webp`, `fish_carp_burnt.webp` · ไม่มีไฟล์ = ใช้อีโมจิ · เช็กด้วย `/fishcheck` บรรทัด Fish pictures
+
 ## ขายปลา
 - กด F5 เปิดกระเป๋า › คลิกขวาที่ปลา › "ขาย 1 ตัว" หรือ "ขายทั้งหมด"
 - หรือพิมพ์ `/fishsell` ขายปลาทุกตัวทีเดียว

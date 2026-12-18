@@ -20,6 +20,8 @@
   .card.rare { border-color: #6aa8ff; box-shadow: 0 0 18px rgba(106, 168, 255, .55); }
   .card.legend { border-color: #ffcc4d; box-shadow: 0 0 26px rgba(255, 204, 77, .75); }
   .card .ic { font-size: 38px; }
+  .card .ic img { width: 64px; height: 64px; object-fit: contain; display: block; }
+  .leapbox .fl img { width: 120px; height: 120px; object-fit: contain; margin-top: -22px; }
   .card .nm { font-size: 20px; font-weight: 800; margin-top: 2px; }
   .card .tr { font-size: 13px; font-weight: 700; opacity: .9; margin-top: 2px; }
   .card .pr { font-size: 13px; margin-top: 6px; color: #f2d27a; }
@@ -121,10 +123,18 @@
       biteT = setInterval(() => { const left = Math.max(0, end - Date.now()); bar.style.width = `${(left / total) * 100}%`; if (!left) clearInterval(biteT); }, 50);
     } else b.classList.remove("show");
   });
+  // รูปปลา ถ้าโหลดไม่ได้ใช้อีโมจิแทน
+  function setPic(el, src, emoji) {
+    el.textContent = "";
+    if (!src) { el.textContent = emoji; return; }
+    const im = document.createElement("img"); im.alt = "";
+    im.onerror = () => { el.textContent = emoji; };
+    im.src = src; el.append(im);
+  }
   on("fish:caught", (d) => {
     if (!d) return;
     const c = $("card");
-    $("cIc").textContent = d.icon || "🐟";
+    setPic($("cIc"), d.image, d.icon || "🐟");
     $("cNm").innerHTML = "";
     $("cNm").append(document.createTextNode(`ได้${d.label || "ปลา"}!`));
     if (d.first) { const n = document.createElement("span"); n.className = "new"; n.textContent = "ตัวแรก!"; $("cNm").append(n); }
@@ -248,6 +258,14 @@
     if (d && d.show === false) return;
     const box = $("leap");
     $("leapPath").setAttribute("fill", COLOR[d && d.tier] || COLOR.common);
+    const fl = box.querySelector(".fl"), old = fl.querySelector("img");
+    if (old) old.remove();
+    fl.querySelector("svg").style.display = "";
+    if (d && d.image) {
+      const im = document.createElement("img"); im.alt = "";
+      im.onerror = () => { im.remove(); fl.querySelector("svg").style.display = ""; };
+      im.src = d.image; fl.querySelector("svg").style.display = "none"; fl.append(im);
+    }
     const tier = (d && d.tier) || "common";
     box.className = "leapbox"; void box.offsetWidth; box.className = `leapbox show ${tier}`;
     clearTimeout(lt); lt = setTimeout(() => { box.className = "leapbox"; }, 2100);

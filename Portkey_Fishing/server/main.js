@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -7,6 +7,7 @@
 // - v1.2.0 เสียงตอนได้ปลา (สร้างเสียงในหน้า hud.html: น้ำกระเซ็น + เสียงกริ๊ง ปลาหายาก/ตำนานเสียงยาวขึ้น)
 // - v1.2.0 เอฟเฟกต์ปลาเด้ง (Fx ทุกคนเห็น): น้ำกระเซ็นตอนโผล่ · ประกายตามทาง · แวบตอนถึงมือ · ปลาหายาก/ตำนานเพิ่มอีกชั้น
 //   /fishfx ให้แอดมินลองเอฟเฟกต์ในเกมทีละตัว แล้วตั้งให้แต่ละจุด
+// - v1.3.0 รูปปลาเหมือนจริงตัวกลม (ui/img/<itemId>.webp) ใช้ในกระเป๋า การ์ดได้ปลา และปลาเด้งบนจอ ไม่มีไฟล์ = ใช้อีโมจิ
 // - คาถาโบนัส (ใครมีก็ใช้ได้): Revelio = ปลาหายากโผล่บ่อยขึ้น 30 วิ · Levioso = ตกเร็วแต่ได้ปลาธรรมดา
 //   ได้ปลาแล้วภายใน 10 วิ: Glacius = แช่แข็ง (ขาย +20%) · Incendio = ย่าง (ขาย +50%) ย่างซ้ำ = ไหม้ (ขายได้ครึ่งเดียว)
 // - ปลาเข้ากระเป๋า Portkey_Bag (หมวด 🎣 ปลา) · ขาย: คลิกขวาที่ปลาในกระเป๋า หรือ /fishsell
@@ -18,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const TICK_MS = 250;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -34,6 +35,8 @@ function findResDir() {
   for (const d of tries) if (fs.existsSync(path.join(d, "package.json"))) return d;
   return tries[tries.length - 1];
 }
+const RES_DIR = findResDir();
+const IMG_DIR = path.join(RES_DIR, "ui", "img");
 const DATA_DIR = (typeof globalThis.__PKFISH_DATA_DIR === "string" && globalThis.__PKFISH_DATA_DIR) || path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 const FILES = { config: path.join(DATA_DIR, "config.json"), players: path.join(DATA_DIR, "players.json") };
 function readJson(file, fallback) {
@@ -261,6 +264,17 @@ function rebuildIndex() {
   for (const f of config.fish) for (const form of Object.keys(FORMS)) itemIndex.set(itemIdOf(f.id, form), { fish: f, form });
 }
 rebuildIndex();
+// รูปไอเท็ม: ui/img/<itemId>.webp หรือ .png (ไม่มีไฟล์ = ใช้อีโมจิแทน)
+const imageCache = new Map();
+function imageOf(itemId) {
+  if (imageCache.has(itemId)) return imageCache.get(itemId);
+  let url = "";
+  for (const ext of [".webp", ".png"]) {
+    try { if (fs.existsSync(path.join(IMG_DIR, itemId + ext))) { url = `fw://resources/${RES}/ui/img/${itemId}${ext}`; break; } } catch { /* ไม่มี */ }
+  }
+  imageCache.set(itemId, url);
+  return url;
+}
 const priceOf = (itemId) => { const x = itemIndex.get(itemId); return x ? Math.round(x.fish.price * FORMS[x.form].mult) : 0; };
 let itemsReady = false, menuReady = false;
 function registerItems() {
@@ -272,7 +286,7 @@ function registerItems() {
       for (const [itemId, x] of itemIndex) {
         const F = FORMS[x.form];
         B.registerItem(itemId, {
-          label: `${x.fish.label}${F.label}`.slice(0, 40), icon: F.icon || x.fish.icon, category: CATEGORY.id, weight: config.weight, maxStack: config.maxStack,
+          label: `${x.fish.label}${F.label}`.slice(0, 40), icon: F.icon || x.fish.icon, image: imageOf(itemId), category: CATEGORY.id, weight: config.weight, maxStack: config.maxStack,
           desc: `${{ common: "ปลาธรรมดา", rare: "ปลาหายาก", legend: "ปลาตำนาน" }[x.fish.tier]} · ขายได้ ${priceOf(itemId)} ${currency()} (คลิกขวา › ขาย)`, managedBy: RES,
         });
       }
@@ -458,7 +472,7 @@ function landFish(p, s, fish, tier) {
   log("fishCatch", p, null, { fish: fish.id, tier });
   const leap = worldLeap(p, tier);
   if (leap !== "ok" && leap !== "off") warnOnce(`leap:${leap}`, `fish leap in world: ${leap}`);
-  send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, tier, price: priceOf(itemId), first, anim: config.catchAnim, leap: config.leap.screen, sound: config.leap.sound ? config.leap.volume : 0 });
+  send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, image: imageOf(itemId), tier, price: priceOf(itemId), first, anim: config.catchAnim, leap: config.leap.screen, sound: config.leap.sound ? config.leap.volume : 0 });
   if (tier !== "common") for (const o of all()) if (o !== p) notify(o, `${tier === "legend" ? "🌟" : "✨"} ${nameOf(p)} ตกได้ ${fish.label}!`, "good");
   return { fish, tier, itemId };
 }
@@ -560,6 +574,7 @@ function checkLines(p) {
   out.push(`Minigame: ${config.minigame.on ? "ON" : "off"} - fish leap: world ${config.leap.world && config.leap.model ? (typeof WorldObject !== "undefined" ? "ON" : "FAIL - no WorldObject API") : "off"}, screen ${config.leap.screen ? "ON" : "off"}`);
   out.push(`FX: ${typeof Fx !== "undefined" && Fx && typeof Fx.create === "function" ? "OK" : "FAIL - no Fx API"} - ${FX_SLOTS.map((k) => `${k} ${config.fx[k] ? fxName(config.fx[k]) : "off"}`).join(", ")}`);
   out.push(`Caught: ${R.caught || 0} fish - earned ${R.earned || 0}`);
+  { const ids = config.fish.map((f) => itemIdOf(f.id)); const miss = ids.filter((id) => !imageOf(id)); out.push(`Fish pictures: ${ids.length - miss.length}/${ids.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`); }
   out.push(`Spells seen: ${seenSpells.length ? seenSpells.slice(-10).join(", ") : "none yet - cast any spell then /fishcheck again"}`);
   return out;
 }

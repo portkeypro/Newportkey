@@ -63,6 +63,7 @@ function makeWorld(dataDir, opts = {}) {
   if (opts.worldObject) ctx.WorldObject = opts.worldObject;
   if (opts.fx) ctx.Fx = opts.fx;
   ctx.__PKFISH_DATA_DIR = dataDir;
+  if (!opts.noResDir) ctx.__dirname = path.join(__dirname, "..", "server");
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "server/main.js" });
   return {
@@ -107,7 +108,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.2.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.3.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4, "9 fish x 4 forms");
@@ -146,6 +147,7 @@ test("full catch: cast -> wait -> bite -> cast = fish in bag + stats by characte
   assert.strictEqual(p.last("pkfish:phase").phase, "bite");
   w.cast(p);
   const c = p.last("pkfish:caught");
+  assert.ok(/^fw:\/\/resources\/Portkey_Fishing\/ui\/img\/fish_[a-z]+\.webp$/.test(c.image), c.image);
   assert.ok(c, "caught event");
   assert.strictEqual(c.tier, "common"); // 0.5 * 100 = 50 < 80
   assert.ok(c.anim.includes("AccioFish"));
@@ -343,13 +345,33 @@ test("/fishspot needs permission; admin adds/removes spots and clients get the l
   assert.strictEqual(w.api().spots()[0].id, "s1", "id reused after delete without clash");
 });
 
+test("fish items get their pictures (36 files) and the catch screen gets the picture", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const b = w.bag();
+  for (const [id, def] of Object.entries(b.catalog)) {
+    assert.strictEqual(def.image, `fw://resources/Portkey_Fishing/ui/img/${id}.webp`, id);
+    assert.ok(fs.existsSync(path.join(__dirname, "..", "ui", "img", `${id}.webp`)), id);
+  }
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.command(p, "fishcheck");
+  assert.ok(p.chat.join("\n").includes("Fish pictures: 9/9"));
+});
+
+test("missing picture file = no image (bag shows the emoji), /fishcheck names it", () => {
+  const w = makeWorld(tmp(), { noResDir: true });
+  assert.strictEqual(w.bag().catalog.fish_carp.image, "");
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.command(p, "fishcheck");
+  assert.ok(/Fish pictures: 0\/9 - no picture: fish_carp/.test(p.chat.join("\n")));
+});
+
 test("/fishcheck reports every part in English, incl. spells seen", () => {
   const w = makeWorld(withSpot(tmp()));
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.2.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.3.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -551,7 +573,7 @@ test("bad minigame/leap config falls back to safe values", () => {
   assert.strictEqual(f.turnMax, 3);
 });
 
-// ---------------- v1.2.0 เอฟเฟกต์ + /fishfx ----------------
+// ---------------- v1.3.0 เอฟเฟกต์ + /fishfx ----------------
 function makeFx(opts = {}) {
   const made = [], gone = [];
   return { made, gone, create: (key, path, o) => { if (opts.throws) throw new Error("asset not found"); made.push({ key, path, o }); return {}; }, destroy: (key) => gone.push(key) };
