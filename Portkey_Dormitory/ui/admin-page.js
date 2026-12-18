@@ -19,6 +19,20 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
   // v0.3.26 หน้าต่างเลือกชุด: ↑↓ เลื่อนและลองใส่ · ←→ หมุนตัว · Enter บันทึก · Esc ยกเลิก (ใส่ชิ้นเดิมคืน)
   let pk = null;   // { slot, i, orig, tried, timer }
+  // v0.3.31 ลองก่อน แล้วค่อยกด 💾 บันทึก · draft["set|g|slot"] = รหัสที่ลองอยู่ (ยังไม่บันทึก)
+  const draft = {};
+  const dk = (slot) => `${oSet}|${oG}|${slot}`;
+  const savedOf = (slot) => (((((X && X.outfits) || {})[oSet] || {})[oG]) || {})[slot] || "";
+  const isDraft = (slot) => Object.prototype.hasOwnProperty.call(draft, dk(slot));
+  const shownOf = (slot) => (isDraft(slot) ? draft[dk(slot)] : savedOf(slot));
+  const drafts = () => Object.keys(draft).filter((k) => k.startsWith(`${oSet}|${oG}|`)).map((k) => [k.split("|")[2], draft[k]]);
+  function tryGear(slot, id) {
+    if (id === savedOf(slot)) delete draft[dk(slot)]; else draft[dk(slot)] = id;
+    if (id) act("outfitWear", { id });
+    if (!dock) setDock(true);
+    SX.renderAll();
+  }
+  function undraft(slot) { const had = isDraft(slot); delete draft[dk(slot)]; const s = savedOf(slot); if (had && s) act("outfitWear", { id: s }); }
   const sheetOpen = () => { const s = document.getElementById("sheet"); return !!s && !s.classList.contains("hidden"); };
   function pkOps() { const b = document.getElementById("sheet-box"); return b ? [...b.querySelectorAll(".op[data-pick]")] : []; }
   function pkMark(ops) {
@@ -33,7 +47,10 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (!dock) setDock(true);
     clearTimeout(pk.timer);
     // v0.3.29 เลื่อนแล้วเลือกเลย: บันทึก + ใส่ (ไม่ต้อง Enter)
-    pk.timer = setTimeout(() => { if (pk && id) { pk.tried = id; act("outfitSet", { set: oSet, g: oG, slot: pk.slot, id }); act("outfitWear", { id }); } }, 250);
+    const h = document.querySelector("#sheet-box h4");
+    if (h) { if (!h.dataset.base) h.dataset.base = h.textContent; h.textContent = `${h.dataset.base} · กำลังลอง: ${id}`; }
+    // v0.3.31 เลื่อนแล้วลองใส่ทันที (ยังไม่บันทึก กด 💾 บันทึก ในแผง)
+    pk.timer = setTimeout(() => { if (pk && id) { pk.tried = id; tryGear(pk.slot, id); } }, 250);
   }
   document.addEventListener("keydown", (e) => {
     if (!pk) return;
@@ -53,7 +70,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     }
     if (k === "Escape") {
       const p = pk; pk = null; clearTimeout(p.timer);
-      if (p.tried && p.tried !== p.orig) { act("outfitSet", { set: oSet, g: oG, slot: p.slot, id: p.orig || "" }); if (p.orig) act("outfitWear", { id: p.orig }); }
+      if (p.tried) { undraft(p.slot); SX.renderAll(); }
     }
   }, true);
   // v0.3.29 รายการชุดของช่องนี้ ตัดชิ้นที่ซ่อนไว้ของเพศที่กำลังตั้ง และกรองตามคำค้น
@@ -61,7 +78,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const all = ((X && X.gearList) || {})[slot] || [], hid = new Set((((X && X.gearHidden) || {})[oG]) || []), q = oFind.trim().toLowerCase();
     return all.filter((x) => !hid.has(x) && (!q || x.toLowerCase().includes(q)));
   }
-  function pickGear(slot, id) { act("outfitSet", { set: oSet, g: oG, slot, id }); act("outfitWear", { id }); if (!dock) setDock(true); SX.renderAll(); }
+  function pickGear(slot, id) { tryGear(slot, id); }
   function setDock(on) {
     on = !!on;
     if (on === dock) return;
@@ -69,7 +86,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     document.body.classList.toggle("pd-dock", dock);
     // v0.3.25 หดแล้ว: กล้องถอยดูทั้งตัว ตัวละครถูกตรึง สลับเพศตามปุ่มที่เลือก · ขยายกลับ = คืนทุกอย่าง
     act("fitView", dock ? { on: true, ...(oColor ? { house: oColor } : {}) } : { on: false });
-    if (!dock) oColor = "";
+    if (!dock) { oColor = ""; const n = drafts().length; if (n) SX.toast(`ยังไม่บันทึก ${n} ช่อง · กด 💾 บันทึก ก่อน ไม่งั้นชุดที่ลองจะไม่ถูกเก็บ`, false); }
   }
   setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
   const P = (k) => !!(X && X.perms && X.perms[k]);
@@ -138,17 +155,22 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const colors = X.colorHouses || [];
     if (colors.length) out.push(`<div class="sec"><span class="grow">ดูสีบ้าน</span></div><div class="tabs">${colors.map(([k, th]) => `<button class="${oColor === k ? "on" : ""}" data-pd="ocolor" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
     out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
+    // v0.3.31 เกมสลับร่างไม่ได้: ลองได้แค่ชุดของเพศตัวเอง
+    if (X.myG && oG !== X.myG) { const me = X.myG === "F" ? "หญิง" : "ชาย", ot = oG === "F" ? "หญิง" : "ชาย"; out.push(`<div class="pd-tip off">ตัวละครของคุณเป็น${me} ชุด${ot}จะไม่ขึ้นบนตัวคุณ (เกมสลับร่างไม่ได้) ตั้งรหัสได้ แต่ถ้าจะดูต้องใช้ตัวละคร${ot}ลอง</div>`); }
+    const dr = drafts();
+    if (dr.length) out.push(`<div class="pd-tip off">ยังไม่บันทึก ${dr.length} ช่อง <button class="btn sm p" data-pd="osave">💾 บันทึก</button> <button class="btn sm" data-pd="odiscard">ยกเลิก</button></div>`);
     if (lists) out.push(`<div class="rw"><input id="pd-ofind" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(oFind)}" /></div>`);
     out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button>${dock ? `<button class="btn sm" data-pd="oturn" data-v="-45" title="หมุนซ้าย">⟲</button><button class="btn sm" data-pd="oturn" data-v="45" title="หมุนขวา">⟳</button>` : ""}<button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
     const nHid = (((X.gearHidden || {})[oG]) || []).length;
     if (nHid) out.push(`<div class="pd-tip off">ซ่อนชุดที่ใส่แล้วไม่ขึ้นไว้ ${nHid} ชิ้น (รายการ${oG === "F" ? "หญิง" : "ชาย"}) <button class="btn sm" data-pd="ounhide">คืนทั้งหมด</button></div>`);
     for (const [slot, th, icon] of slots) {
-      const id = cur[slot] || "";
+      const id = shownOf(slot), dirty = isDraft(slot);
       const all = (lists && lists[slot]) || [], hit = gearFor(slot);
       // v0.3.24 ใช้หน้าต่างเลือกของเมนู ADMIN แทน <select> (ลิสต์แบบเลื่อนลงเปิดในหน้าจอเกมไม่ได้)
       const opts = all.length ? `<button class="btn sm" data-pd="opick" data-v="${slot}" ${hit.length ? "" : "disabled"}>📋 ${hit.length ? `${label} (${hit.length})` : "ไม่พบตามคำค้น"}</button>` : "";
-      const right = `<div class="pd-acts">${opts}${id ? `<button class="btn sm d" data-pd="oclr" data-v="${slot}">ลบ</button>` : ""}<button class="btn sm" data-pd="oedit" data-v="${slot}">✏️ ใส่รหัส</button></div>`;
-      out.push(SX.row("", `<span class="ic">${icon}</span>`, th, id ? esc(id) : `<span class="pd-mu">ว่าง</span>`, right, false));
+      const hide = dirty && id ? `<button class="btn sm" data-pd="ohide" data-v="${slot}" title="ใส่แล้วมองไม่เห็น">🙈 ซ่อนชิ้นนี้</button>` : "";
+      const right = `<div class="pd-acts">${opts}${hide}${id ? `<button class="btn sm d" data-pd="oclr" data-v="${slot}">ลบ</button>` : ""}<button class="btn sm" data-pd="oedit" data-v="${slot}">✏️ ใส่รหัส</button></div>`;
+      out.push(SX.row("", `<span class="ic">${icon}</span>`, th, `${id ? esc(id) : `<span class="pd-mu">ว่าง</span>`}${dirty ? ` <span class="pd-mu">· ยังไม่บันทึก</span>` : ""}`, right, false));
     }
     return out.join("");
   }
@@ -185,17 +207,20 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
     if (a === "opick") {
       const slot = d.v, q = oFind.trim(), hit = gearFor(slot).slice(0, 500);
-      const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[slot] || "";
-      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""} · ↑↓ เลือกและใส่ · ←→ หมุน · Delete ซ่อนชิ้นที่มองไม่เห็น · Esc คืนชิ้นเดิม`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
+      const cur = shownOf(slot);
+      SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${q}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Delete ซ่อนชิ้นที่มองไม่เห็น · Esc คืนชิ้นเดิม`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
       pk = { slot, i: Math.max(-1, hit.indexOf(cur)), orig: cur, tried: "", timer: 0 };
       if (pk.i >= 0) pkMark(pkOps());
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       return true;
     }
-    if (a === "oclr") { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: "" }); return true; }
+    if (a === "oclr") { tryGear(d.v, ""); return true; }
+    if (a === "osave") { const dr = drafts(); for (const [slot, id] of dr) { act("outfitSet", { set: oSet, g: oG, slot, id }); delete draft[dk(slot)]; } SX.toast(`บันทึก ${dr.length} ช่องแล้ว`); SX.renderAll(); return true; }
+    if (a === "odiscard") { for (const [slot] of drafts()) undraft(slot); SX.renderAll(); return true; }
+    if (a === "ohide") { const id = shownOf(d.v); if (id) act("gearHide", { id }); undraft(d.v); SX.renderAll(); return true; }
     if (a === "oedit") {
-      const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[d.v] || "";
-      SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic (ต้องขึ้นต้นด้วยชื่อช่องนี้)", cur, (v) => { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: String(v || "").trim() }); }, { value: cur, max: 100, ok: "บันทึก" });
+      const cur = shownOf(d.v);
+      SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic (ต้องขึ้นต้นด้วยชื่อช่องนี้)", cur, (v) => { delete draft[dk(d.v)]; act("outfitSet", { set: oSet, g: oG, slot: d.v, id: String(v || "").trim() }); }, { value: cur, max: 100, ok: "บันทึก" });
       return true;
     }
     if (a === "reset") { SX.askText("ล้างผลคัดสรร", `ล้างผลของ ${d.name} คนนี้จะไม่มีบ้าน และลงทะเบียนคัดสรรใหม่ได้`, null, () => act("reset", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
@@ -208,5 +233,5 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
     return false;
   }
-  SX.registerPage(ID, { render, click, input, data(d) { X = d; return true; } });
+  SX.registerPage(ID, { render, click, input, data(d) { if (!X && d && (d.myG === "F" || d.myG === "M")) oG = d.myG; X = d; return true; } });
 })();

@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.30";
+const VERSION = "0.3.31";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -673,6 +673,30 @@ function giveNative(p, id) {
 function equipP(p, id) { return new Promise((resolve, reject) => { try { p.gear.equip(id, {}, (e) => (e ? reject(e) : resolve())); } catch (e) { reject(e); } }); }
 function unequipP(p, slot) { return new Promise((resolve, reject) => { try { p.gear.unequip(slot, (e) => (e && e.code !== "GEAR_SLOT_EMPTY" ? reject(e) : resolve())); } catch (e) { reject(e); } }); }
 function removeOne(p, id) { return new Promise((resolve) => { try { p.inventory.remove(id, 1, {}, () => resolve()); } catch { resolve(); } }); }
+// v0.3.31 ลองชุด: จดชุดที่ใส่อยู่ก่อนลอง และชิ้นที่ให้ไปตอนลอง · ออกจากโหมดลองชุด = ใส่ชุดเดิมคืน เอาชิ้นที่ลองออกจากกระเป๋า
+const trySnap = new Map();   // accKey -> { worn: { slot: id }, gave: Set }
+function trySnapOf(p) {
+  const k = accKey(p);
+  if (!trySnap.has(k)) { const worn = {}; for (const s of OUTFIT_SLOT_IDS) worn[s] = wornId(p, s); trySnap.set(k, { worn, gave: new Set() }); }
+  return trySnap.get(k);
+}
+function tryRestore(p) {
+  const k = accKey(p), s = trySnap.get(k);
+  if (!s) return;
+  trySnap.delete(k);
+  if (!online.has(p) || !gearReady(p)) return;
+  queued(p, async () => {
+    for (const slot of OUTFIT_SLOT_IDS) {
+      const was = s.worn[slot] || "";
+      if (wornId(p, slot) === was) continue;
+      try { if (was) await equipP(p, was); else await unequipP(p, slot); } catch (e) { console.warn(`[${RES}] คืนชุดเดิม ${slot} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); }
+    }
+    const keep = new Set(Object.values(s.worn).filter(Boolean));
+    let n = 0;
+    for (const id of s.gave) { if (keep.has(id) || wornId(p, slotOf(id)) === id) continue; await removeOne(p, id); n++; }
+    say(p, n ? `ใส่ชุดเดิมคืนแล้ว และเอาชุดที่ลอง ${n} ชิ้นออกจากกระเป๋า` : "ใส่ชุดเดิมคืนแล้ว");
+  });
+}
 /** ใส่ชิ้นนี้ · คืน true ถ้าเราเป็นคนให้ของชิ้นนี้ (ผู้เล่นยังไม่มีมาก่อน) */
 async function wear(p, id) { let gave = false; if (!ownsNative(p, id)) { await giveNative(p, id); gave = true; } await equipP(p, id); return gave; }
 // งานใส่/ถอดชุดของแต่ละคน ทำทีละงานตามลำดับ
@@ -695,6 +719,12 @@ async function wearSet(p, set) {
   const g = genderOf(p), ids = setIds(set, g), given = [];
   for (const id of ids) { try { if (await wear(p, id)) given.push(id); } catch (e) { console.warn(`[${RES}] ใส่ ${id} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); } }
   return { ids, given };
+}
+/** v0.3.31 ถอดทุกชิ้นของชุดนักเรียนที่ยังใส่อยู่ (ไม่ใช่แค่ชิ้นที่เราให้ไป) */
+async function stripSchool(p) {
+  for (const g of ["M", "F"]) for (const id of setIds(SCHOOL, g)) {
+    try { if (wornId(p, slotOf(id)) === id) await unequipP(p, slotOf(id)); } catch (e) { console.warn(`[${RES}] ถอด ${id} ไม่ได้: ${errText(e)}`); }
+  }
 }
 async function stripGiven(p, ids) {
   for (const id of ids || []) {
@@ -720,6 +750,7 @@ function outfitOnReset(key, r, t) {
   if (!t) { outfitPending[key] = { remove }; savePending(); return; }
   whenGearReady(t, () => queued(t, async () => {
     await stripGiven(t, remove);
+    await stripSchool(t);
     const { ids } = await wearSet(t, NO_HOUSE);
     say(t, ids.length ? "ล้างบ้านแล้ว เปลี่ยนเป็นชุดของคนที่ยังไม่มีบ้าน" : "ล้างบ้านแล้ว ถอดชุดประจำบ้านออกแล้ว");
   }));
@@ -772,6 +803,7 @@ function outfitOnJoin(p) {
   if (!job || currentHouse(p)) { if (job) { delete outfitPending[key]; savePending(); } return; }
   whenGearReady(p, () => queued(p, async () => {
     await stripGiven(p, job.remove);
+    await stripSchool(p);
     await wearSet(p, NO_HOUSE);
     delete outfitPending[key]; savePending();
   }));
@@ -818,6 +850,7 @@ function pageState(p) {
     out.gearList = gameGear() || gearLists.get(accKey(p)) || null;
     out.gearAll = !!gameGear();
     out.gearHidden = gearHidden;
+    out.myG = genderOf(selfOf(p));   // v0.3.31 เพศของตัวที่ลอง (ลองได้แค่ชุดของเพศนี้)
   }
   return out;
 }
@@ -924,7 +957,7 @@ const ADMIN = {
     if (m.turn || m.on !== undefined) console.log(`[${RES}] ลองชุด ${nameOf(me)}: ${JSON.stringify(m)} ${me === a ? "(ใช้ตัวที่ admin ส่งมา)" : ""}`);   // v0.3.29 ตามรอยปุ่มหมุน
     // v0.3.28 ดูสีบ้าน: เปลี่ยน player.house ของแอดมินชั่วคราว (เกมเปลี่ยนสีชุดให้) · ปิดโหมด = คืนบ้านเดิม
     if (d.house !== undefined) previewHouse(me, String(d.house || ""));
-    if (m.on === false) previewHouse(me, null);
+    if (m.on === false) { previewHouse(me, null); tryRestore(me); }
     send(me, "dorm:fit", m);   // v0.3.28 ส่งผ่านตัวผู้เล่นของ Dormitory (ตัวที่ sixski-admin ส่งมา ส่งไม่ถึงเครื่อง)
     return null;
   },
@@ -933,11 +966,11 @@ const ADMIN = {
     const id = String(d.id || "").trim();
     if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
     if (!gearReady(a)) return err("เซิร์ฟใส่ชุดให้คุณไม่ได้ในตอนนี้");
-    const me = selfOf(a), g = genderOf(me);
+    const me = selfOf(a), g = genderOf(me), snap = trySnapOf(me);
     // v0.3.29 ใส่ไม่ได้ / ใส่แล้วไม่ติดตัว = ซ่อนชิ้นนี้จากรายการของเพศนี้
     queued(me, async () => {
       let bad = "";
-      try { await wear(me, id); await new Promise((r) => setTimeout(r, 400)); if (wornId(me, slotOf(id)) !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
+      try { if (await wear(me, id)) snap.gave.add(id); await new Promise((r) => setTimeout(r, 400)); if (wornId(me, slotOf(id)) !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
       if (bad && hideGear(g, id)) { say(me, `ซ่อน ${id} จากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว (${bad})`); }   // รายการอัปเดตตอนกดครั้งถัดไป
     });
     return null;
@@ -961,7 +994,8 @@ const ADMIN = {
     const ids = setIds(set, g);
     if (!ids.length) return err("ชุดนี้ยังไม่ได้ตั้งสักช่อง");
     if (!gearReady(a)) return err("เซิร์ฟใส่ชุดให้คุณไม่ได้ในตอนนี้");
-    queued(a, async () => { for (const id of ids) { try { await wear(a, id); } catch (e) { say(a, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } } });
+    const me = selfOf(a), snap = trySnapOf(me);
+    queued(me, async () => { for (const id of ids) { try { if (await wear(me, id)) snap.gave.add(id); } catch (e) { say(me, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } } });
     return `กำลังใส่ชุด ${ids.length} ชิ้นให้คุณ (ของที่ยังไม่มีจะเข้ากระเป๋าคุณด้วย)`;
   },
   reset(a, d) {
@@ -1034,7 +1068,7 @@ function syncTags() {
 // ---------------------------------------------------------------------
 Events.onClient("dorm:open", (p) => { online.add(p); openRegistration(p); });
 Events.onClient("dorm:start", (p) => startQuiz(p));
-Events.onClient("dorm:fitEnd", (p) => previewHouse(p, null));   // v0.3.28 ปิดเมนูแล้ว: คืนบ้านเดิม
+Events.onClient("dorm:fitEnd", (p) => { previewHouse(p, null); tryRestore(p); });   // v0.3.28 ปิดเมนูแล้ว: คืนบ้านเดิม
 Events.onClient("dorm:fitNote", (p, raw) => { if (can(p, "outfit")) say(p, String(parse(raw).text || "").slice(0, 160)); });
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
@@ -1111,6 +1145,7 @@ Events.on("playerConnect", (p) => {
 });
 Events.on("playerDisconnect", (p) => {
   previewOrig.delete(accKey(p));
+  trySnap.delete(accKey(p));
   online.delete(p);
   confSent.delete(p);
   const s = sessions.get(sk(p));
@@ -1196,5 +1231,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }

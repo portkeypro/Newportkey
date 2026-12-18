@@ -261,7 +261,10 @@ function fitStart() {
   setTimeout(() => { if (fit.on) fitAnchor(); }, 600);   // แบบหน้าสร้างตัวละคร: ตรึงตัวหลังเปิดโหมด
   fitCam();
   setTimeout(() => { if (fit.on) fitCam(); }, 400);
+  // v0.3.31 เข้าโหมดแก้หน้าตาแล้วเกมดึงคีย์บอร์ดไป = ขอให้เมนู ADMIN รับคีย์บอร์ดคืน (ปุ่มลูกศรในหน้าต่างเลือกชุด)
+  for (const ms of [300, 900, 1800]) setTimeout(() => { if (fit.on) adminFocus(); }, ms);
 }
+function adminFocus() { try { Events.emit("sixski:focus"); } catch { /* ไม่มี sixski-admin */ } }
 function fitStop() {
   if (!fit.on) return;
   fit.on = false;
@@ -281,6 +284,7 @@ function fitTurn(deg) {
   if (fitAnchor()) how = "anchor";
   else { try { if (typeof CreatorPreview.rotate === "function") { CreatorPreview.rotate(deg); how = "preview"; } } catch (e) { console.warn(`[${RES}] CreatorPreview.rotate failed`, e); } }
   fitNote(`หมุน ${deg > 0 ? "ขวา" : "ซ้าย"} ด้วย ${how || "ไม่มีคำสั่งหมุน"} · โหมดแก้หน้าตา ${fit.creator ? "เปิด" : "ปิด"} · มุม ${Math.round(fit.yaw)}°`);
+  setTimeout(adminFocus, 200);
 }
 Events.on("dorm:fit", (raw) => {
   const d = parse(raw);
