@@ -1,8 +1,8 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.2.0
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
-// - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · ลูกกลิ้ง = ซูม
+// - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · E / Q = กล้องขึ้น / ลง · ลูกกลิ้ง = ซูม
 // - บันทึก: เซิร์ฟตรวจก่อน แล้วค่อย Creator.commit · ข้าม: คืนหน้าตาเดิม
 // - เห็นหน้าสร้างตัวละครของ Foundations ก่อนเกิด = บอกเซิร์ฟว่าเป็นตัวละครใหม่
 // =====================================================================
@@ -136,7 +136,7 @@ function open(cfg) {
   try { began = Creator.begin({ preserveCurrent: true }); } catch (e) { fail("Creator.begin failed", e); }
   if (!began) return openFailed("Creator.begin returned false");
   const cam = cfg.camera || { dist: 200, height: 45, pitch: -3, fov: 34 };
-  sess = { cfg, view: null, ready: false, yaw: cfg.spot ? cfg.spot.yaw || 0 : 0, dist: cam.dist, cam, hour: cfg.hour, saving: false, at: null };
+  sess = { cfg, view: null, ready: false, yaw: cfg.spot ? cfg.spot.yaw || 0 : 0, dist: cam.dist, cam, height: Number(cam.height) || 0, hour: cfg.hour, saving: false, at: null, typing: false };
   // ยืนตรงจุด (เซิร์ฟวาร์ปมาแล้ว) หรือตรงที่ยืนอยู่
   let at = cfg.spot;
   if (!at) { try { const p = LocalPlayer.getPosition(); const r = LocalPlayer.getRotation(); if (p) at = { x: p.x, y: p.y, z: p.z - 95, yaw: r && Number.isFinite(r.yaw) ? r.yaw : 0 }; } catch (e) { fail("read position failed", e); } }
@@ -154,6 +154,7 @@ function open(cfg) {
   Web.on(id, "ck:opt", (raw) => { if (sess && sess.view === id) pick(parse(raw)); });
   Web.on(id, "ck:hour", (raw) => { if (!sess || sess.view !== id || !sess.cfg.selfTime) return; const h = Math.trunc(Number(parse(raw).hour)); if (h >= 0 && h <= 23) { sess.hour = h; applyTime(); } });
   Web.on(id, "ck:rotate", (raw) => { if (sess && sess.view === id) turnBy(Number(parse(raw).yaw) || 0); });
+  Web.on(id, "ck:typing", (raw) => { if (sess && sess.view === id) sess.typing = parse(raw).on === true; });
   Web.on(id, "ck:zoom", (raw) => { if (!sess || sess.view !== id) return; sess.dist = Math.min(500, Math.max(80, sess.dist + (Number(parse(raw).d) || 0))); applyCamera(); });
   Web.on(id, "ck:save", (raw) => {
     if (!sess || sess.view !== id || sess.saving) return;
@@ -198,7 +199,7 @@ function turnBy(deg) {
 }
 function applyCamera() {
   if (!sess) return;
-  try { CreatorPreview.setCamera({ dist: sess.dist, height: sess.cam.height, pitch: sess.cam.pitch, fov: sess.cam.fov, shift: 0.18 }); } catch (e) { fail("set camera failed", e); }
+  try { CreatorPreview.setCamera({ dist: sess.dist, height: sess.height, pitch: sess.cam.pitch, fov: sess.cam.fov, shift: 0.18 }); } catch (e) { fail("set camera failed", e); }
 }
 function applyTime() {
   if (!sess) return;
@@ -265,12 +266,23 @@ setInterval(() => {
   if (active && Date.now() - sawAt > 5000) { sawAt = Date.now(); Events.emitServer("pkcreator:sawCreator", {}); }
 }, 1000);
 
-// A / D หมุนตัว
+// A / D หมุนตัว · E / Q กล้องขึ้น / ลง (ไม่ทำงานตอนพิมพ์ในช่องชื่อ)
+const CAM_LOW = -90, CAM_HIGH = 110, CAM_STEP = 2;   // ความสูงกล้องเทียบกลางตัว (เท้า ≈ -95)
+function liftBy(d) {
+  if (!sess || !d) return;
+  const h = Math.min(CAM_HIGH, Math.max(CAM_LOW, sess.height + d));
+  if (h === sess.height) return;
+  sess.height = h;
+  applyCamera();
+}
+let keysOk = true;
 setInterval(() => {
-  if (!sess) return;
-  let l = false, r = false;
-  try { l = Key.isDown("a"); r = Key.isDown("d"); } catch { /* ไม่มี Key */ }
+  if (!sess || sess.typing || !keysOk) return;
+  let l = false, r = false, up = false, down = false;
+  try { l = Key.isDown("a"); r = Key.isDown("d"); up = Key.isDown("e"); down = Key.isDown("q"); }
+  catch (e) { keysOk = false; fail("Key.isDown failed (A D E Q off)", e); return; }
   if (l) turnBy(-4); else if (r) turnBy(4);
+  if (up) liftBy(CAM_STEP); else if (down) liftBy(-CAM_STEP);
 }, 30);
 
 Events.on("resourceStop", (name) => {

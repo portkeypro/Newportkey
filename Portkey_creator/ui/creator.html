@@ -94,7 +94,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   <input id="hour" type="range" min="0" max="23" step="1" value="12">
   <div class="hint">เปลี่ยนแค่บนจอเรา · ตอนนี้อยู่มิติของตัวเอง ไม่เห็นคนอื่น</div>
 </div>
-<div id="help">ลากเมาส์ / A D = หมุนตัว · ลูกกลิ้ง = ซูม</div>
+<div id="help">A D = หมุนตัว · E Q = กล้องขึ้นลง · ลูกกลิ้ง = ซูม</div>
 <div id="saving">กำลังบันทึก…</div>
 <script>
 "use strict";
@@ -168,6 +168,7 @@ function renderBody() {
   const keep = $("body").scrollTop;
   $("body").innerHTML = html;
   $("body").scrollTop = keep;
+  if (typeof syncTyping === "function") syncTyping();   // ช่องที่พิมพ์อยู่หายไปตอนวาดใหม่
 }
 function render() { if (!D) return; renderTabs(); renderBody(); }
 function go(i) { if (!D) return; tab = Math.max(0, Math.min(D.tabs.length - 1, i)); $("body").scrollTop = 0; render(); }
@@ -192,6 +193,15 @@ document.addEventListener("click", (e) => {
     return send("ck:save", { thai: thai.trim(), first: first.trim(), last: last.trim(), pronoun });
   }
 });
+// พิมพ์ในช่องชื่อ = ปิดปุ่ม A D E Q ชั่วคราว
+let typingOn = false;
+function syncTyping() {
+  const a = document.activeElement;
+  const on = !!(a && a.tagName === "INPUT" && a.type !== "range");
+  if (on !== typingOn) { typingOn = on; send("ck:typing", { on }); }
+}
+document.addEventListener("focusin", syncTyping);
+document.addEventListener("focusout", () => setTimeout(syncTyping, 0));
 document.addEventListener("change", (e) => { if (e.target.id === "pitch") send("ck:voice", voice); });
 document.addEventListener("input", (e) => {
   if (e.target.id === "thai") { thai = e.target.value; e.target.classList.remove("bad"); }
