@@ -680,9 +680,9 @@ function renderHudCfg() {
     `<div class="sec h">🖥 HUD บนจอผู้เล่น</div><div class="sec">ID · เลือด · มานา · อาหาร · น้ำ · พื้นหลังใส · ผู้เล่นกด H ซ่อน/แสดง</div>`,
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
     row('data-hd="scale"', `<span class="ic">🔍</span>`, "ขนาด", "100% = กว้างประมาณ 420px บนจอ 1920", `<span class="v">${u.scale}%</span><span class="ch">›</span>`),
-    row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายเหนือหลอด", sw(u.showId !== false, 'data-hdsw="showId"'), false),
-    row("", `<span class="ic">🙈</span>`, "ซ่อน UI เกมทั้งหมด", "มินิแมพ ช่องไอเทม แถบเลือดเดิม เข็มทิศ · เหลือเวลา + HUD", sw(u.hideAllNative !== false, 'data-hdsw="hideAllNative"'), false),
-    u.hideAllNative === false ? row("", `<span class="ic">🩸</span>`, "ซ่อนแถบเลือดเดิมของเกม", "เฉพาะแถบเลือด", sw(u.hideNativeHealth, 'data-hdsw="hideNativeHealth"'), false) : "");
+    row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายเหนือหลอด EXP", sw(u.showId !== false, 'data-hdsw="showId"'), false),
+    // v1.9.5: sixski-hud v2.2.1+ ซ่อน UI เกมเสมอ ไม่มีสวิตช์แล้ว
+    row("", `<span class="ic">🙈</span>`, "UI เกมถูกซ่อนเสมอ", "มินิแมพ แถบพลัง ช่องไอเทม เข็มทิศ · เหลือเวลา", "", false));
   return out.join("");
 }
 function numberPick(title, opts, cur, unit, fn) {

@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งผู้เล่น)  v2.2.0
+// sixski-hud (ฝั่งผู้เล่น)  v2.2.1
 // - หน้า HUD เต็มจอ โปร่งใส (ui/hud.html) ไม่รับเมาส์ ยกเว้นตอนจัดวาง (/hudedit)
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟให้หักมานา · มานาหมด = ปิดการร่ายไว้ก่อน (Spells.blockCasts)
 // - ซ่อน UI ของเกมตามที่แอดมินตั้ง และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
@@ -99,12 +99,8 @@ function setBlock(on) {
 // ---------------------------------------------------------------------
 let hiddenGroups = [];
 const KEEP_ALWAYS = /time|clock/i;   // เหลือเวลาไว้เสมอ
-function wantHide(g) {
-  const h = (conf && conf.hud) || {};
-  if (h.hideAllNative) return !KEEP_ALWAYS.test(g);
-  if (h.hideNativeHealth) return /health/i.test(g);
-  return false;
-}
+// v2.2.1: ซ่อน UI ของเกมทุกส่วนเสมอ (ไม่มีสวิตช์) ยกเว้นเวลา
+function wantHide(g) { return !KEEP_ALWAYS.test(g); }
 function groups() { try { return (Hud.groups() || []).map(String); } catch (e) { err("Hud.groups", e); return []; } }
 function applyNative() {
   const gs = groups();

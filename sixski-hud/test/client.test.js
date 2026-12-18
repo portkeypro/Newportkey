@@ -86,14 +86,12 @@ test("blocked state blocks casts with fizzle, then unblocks once", () => {
   assert.strictEqual(c.spells.blocked, false);
 });
 
-test("hide all native keeps time; health-only mode", () => {
+test("always hides all game UI except time, even if config says not to", () => {
   const c = makeClient();
   c.server("sxhud:conf", conf());
   assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"]);
-  c.server("sxhud:conf", conf({ hideAllNative: false, hideNativeHealth: true }));
-  assert.deepStrictEqual([...c.hud.hidden], ["HealthBar"]);
   c.server("sxhud:conf", conf({ hideAllNative: false, hideNativeHealth: false }));
-  assert.strictEqual(c.hud.hidden.size, 0);
+  assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"], "no switch: old false values are ignored");
 });
 
 test("re-hides groups the game brings back", () => {
@@ -101,7 +99,7 @@ test("re-hides groups the game brings back", () => {
   c.server("sxhud:conf", conf({ hideAllNative: false }));
   c.hud.hidden.clear();
   c.tick();
-  assert.ok(c.hud.hidden.has("HealthBar"));
+  assert.ok(c.hud.hidden.has("HealthBar") && c.hud.hidden.has("Minimap"));
 });
 
 test("edit mode focuses view; done unfocuses; layout goes to server", () => {
