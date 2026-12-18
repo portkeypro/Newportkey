@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_Fishing (ฝั่งผู้เล่น)  v1.2.0
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟ (เซิร์ฟตัดสินเองว่าเหวี่ยงเบ็ด / ดึงปลา / ใช้คาถาโบนัส)
 // - หน้า ui/hud.html: ป้าย "จุดตกปลา" ตอนยืนใกล้ · "รอปลา..." · "ปลากินเหยื่อ! ร่ายเลย!" · การ์ดได้ปลา · ข้อความต่าง ๆ (ภาษาไทย)
 // - ได้ปลา = เล่นท่า Accio ปลา 3 วินาที (ถ้าเกมเล่นได้)
@@ -76,7 +76,7 @@
     on("pkfish:leap", (raw) => emit("fish:leap", parse(raw) || {}));
     on("pkfish:revelio", (raw) => emit("fish:revelio", parse(raw) || {}));
     on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
-    on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap) emit("fish:leap", { tier: d.tier, icon: d.icon }); playCatch(d.anim); });
+    on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim); });
     on("resourceStop", (name) => { if (name === RES) endFight(); if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
     toServer("pkfish:hello", {});
