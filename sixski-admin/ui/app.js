@@ -680,7 +680,11 @@ function renderHudCfg() {
     `<div class="sec h">🖥 HUD บนจอผู้เล่น</div><div class="sec">ID · เลือด · มานา · อาหาร · น้ำ · พื้นหลังใส · ผู้เล่นกด H ซ่อน/แสดง</div>`,
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
     row('data-hd="scale"', `<span class="ic">🔍</span>`, "ขนาด", "100% = กว้างประมาณ 420px บนจอ 1920", `<span class="v">${u.scale}%</span><span class="ch">›</span>`),
-    row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายเหนือหลอด EXP", sw(u.showId !== false, 'data-hdsw="showId"'), false),
+    row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายมุมบนซ้ายของจอ", sw(u.showId !== false, 'data-hdsw="showId"'), false),
+    // v1.9.6: ค่าจัดวางเริ่มต้นของทุกคน (sixski-hud v2.2.6 · ตั้งในเกมด้วย /hudsetdefault)
+    h.cfg.defLayout
+      ? row('data-hd="defLayout"', `<span class="ic">🧩</span>`, "จัดวางเริ่มต้นของทุกคน", "ใช้แบบที่แอดมินตั้งด้วย /hudsetdefault", `<span class="v">ล้าง</span><span class="ch">›</span>`)
+      : row("", `<span class="ic">🧩</span>`, "จัดวางเริ่มต้นของทุกคน", "ค่าของโค้ด · จัดใน /hudedit แล้วพิมพ์ /hudsetdefault", "", false),
     // v1.9.5: sixski-hud v2.2.1+ ซ่อน UI เกมเสมอ ไม่มีสวิตช์แล้ว
     row("", `<span class="ic">🙈</span>`, "UI เกมถูกซ่อนเสมอ", "มินิแมพ แถบพลัง ช่องไอเทม เข็มทิศ · เหลือเวลา", "", false));
   return out.join("");
@@ -699,6 +703,7 @@ function hudPick(k) {
   if (k === "defaultCost") return numberPick("ร่ายเวท 1 ครั้งใช้มานา (ค่ากลาง)", [5, 10, 15, 20, 30], m.defaultCost, "", (n) => setM({ defaultCost: n }, `ร่ายเวทใช้ ${n}`));
   if (k === "unblockAt") return numberPick("ร่ายได้อีกครั้งเมื่อฟื้นถึง", [5, 10, 20, 30, 50], m.unblockAt, "", (n) => setM({ unblockAt: Math.max(1, n) }, `ปลดบล็อกที่ ${n}`));
   if (k === "spells") { S.spellList = !S.spellList; return renderAll(); }
+  if (k === "defLayout") return pickList("ล้างจัดวางเริ่มต้นของทุกคน?", [["clear", "ล้าง กลับไปใช้ค่าของโค้ด"]], "", () => emit("hdSet", { patch: { defLayout: null }, what: "ล้างจัดวางเริ่มต้น HUD" }));
   if (k === "pos") return openSheet(`<h4>ตำแหน่ง HUD</h4>${[["bl", "↙ ล่างซ้าย"], ["tl", "↖ บนซ้าย"], ["br", "↘ ล่างขวา"], ["bc", "⬇ ล่างกลาง"]].map(([v, l]) => `<div class="op" data-pick="${v}"><div>${l}</div>${u.pos === v ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
     <div class="fl">หรือกำหนดเอง (% ของจอ · มุมซ้ายบนของ HUD)</div><div class="r2"><input id="px-in" class="in" placeholder="x %" value="${u.x}" /><input id="py-in" class="in" placeholder="y %" value="${u.y}" /></div><div class="ba"><button class="btn p" data-ok>ใช้ค่ากำหนดเอง${u.pos === "custom" ? " ✓" : ""}</button></div>`,
     (v) => { if (v != null) return emit("hdSet", { patch: { hud: { pos: v } }, what: "ตำแหน่ง HUD" }); const x = Number($("px-in").value), y = Number($("py-in").value); if (!(x >= 0 && x <= 100)) { $("px-in").classList.add("bad"); return false; } if (!(y >= 0 && y <= 100)) { $("py-in").classList.add("bad"); return false; } emit("hdSet", { patch: { hud: { pos: "custom", x, y } }, what: `ตำแหน่ง HUD x ${x}% y ${y}%` }); });

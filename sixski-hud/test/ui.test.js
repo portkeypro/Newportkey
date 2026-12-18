@@ -63,13 +63,12 @@ const shot = process.argv[2];
     assert.ok(exp.y >= hp.y + hp.h - 1, "EXP under vials");
     assert.ok(Math.abs(hp.x - 69) < 1 && Math.abs(mp.x - 264) < 1, `hp ${hp.x} mp ${mp.x}`);
   });
-  await check("EXP is thin and ID / Lv row sits just above it, below the vials", async () => {
+  await check("EXP is thin, Lv sits just above it, ID is at the top-left of the screen", async () => {
     const [, hp, , , , exp] = await rects();
     assert.ok(exp.h <= 5, `EXP height ${exp.h}`);
     const row = await page.$$eval(".info", (n) => n.map((x) => { const b = x.getBoundingClientRect(); return { x: b.x, r: b.right, y: b.y, bottom: b.bottom }; }));
-    for (const r of row) { assert.ok(r.bottom <= exp.y + 1 && r.y >= hp.y + hp.h - 1, JSON.stringify(r)); }
-    assert.ok(Math.abs(row[0].x - exp.x) < 1, "ID starts at the left of EXP");
-    assert.ok(row[1].x > row[0].r && row[1].r <= exp.x + exp.w + 1, `Lv on the right: ${JSON.stringify(row)}`);
+    assert.ok(row[1].bottom <= exp.y + 1 && row[1].y >= hp.y + hp.h - 1 && row[1].r <= exp.x + exp.w + 1, `Lv above EXP: ${JSON.stringify(row[1])}`);
+    assert.ok(Math.abs(row[0].x - 16) < 1 && Math.abs(row[0].y - 10.8) < 1, `ID top-left: ${JSON.stringify(row[0])}`);
     assert.ok(exp.y + exp.h <= 900, "on screen");
     assert.strictEqual(await page.$("#idtag"), null, "no tag above HP");
   });
@@ -87,6 +86,8 @@ const shot = process.argv[2];
     await emit("v:conf", { version: "2.2.5", hud: { scale: 100, showId: true, pos: "bl" } });
     const [logo, hp, , , food, exp] = await rects();
     assert.ok(food.x < 1600 * 0.02 && exp.y + exp.h > 900 * 0.97, `food x ${food.x} exp bottom ${exp.y + exp.h}`);
+    const id = await page.$eval(".info", (x) => { const b = x.getBoundingClientRect(); return { x: b.x, y: b.y }; });
+    assert.ok(Math.abs(id.x - 16) < 1 && Math.abs(id.y - 10.8) < 1, `ID stays top-left whatever the HUD position: ${JSON.stringify(id)}`);
     await emit("v:conf", { version: "2.0.0", hud: { pos: "bc", scale: 100, showId: true } });
   });
   if (shot) await page.screenshot({ path: shot });
@@ -178,6 +179,16 @@ const shot = process.argv[2];
     await page.mouse.move(r.x + r.w / 2 + 200, r.y + r.h / 2 - 100, { steps: 4 }); await page.mouse.up();
     const r2 = (await rects())[1];
     assert.ok(Math.abs(r2.x - r.x - 200) < 1.5 && Math.abs(r2.y - r.y + 100) < 1.5, `${r.x},${r.y} -> ${r2.x},${r2.y}`);
+    await page.click("#reset"); await emit("v:edit", { on: false }); await emit("v:layout", null);
+  });
+  await check("ID tag drags 1:1 with the mouse even when the HUD is scaled", async () => {
+    await emit("v:edit", { on: true });
+    const b = await page.$eval(".info", (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+    await page.mouse.move(b.x + b.w / 2, b.y + b.h / 2); await page.mouse.down();
+    await page.mouse.move(b.x + b.w / 2 + 120, b.y + b.h / 2 + 50, { steps: 4 }); await page.mouse.up();
+    const b2 = await page.$eval(".info", (x) => { const r = x.getBoundingClientRect(); return { x: r.x, y: r.y }; });
+    assert.ok(Math.abs(b2.x - b.x - 120) < 1.5 && Math.abs(b2.y - b.y - 50) < 1.5, `${JSON.stringify(b)} -> ${JSON.stringify(b2)}`);
+    assert.ok(Math.abs((await lastLayout()).layout.pos.idtag.x - (b2.x / 1600)) < 0.002, "saved as screen position");
     await page.click("#reset"); await emit("v:edit", { on: false }); await emit("v:layout", null);
   });
   await check("admin position bl moves default cluster", async () => {

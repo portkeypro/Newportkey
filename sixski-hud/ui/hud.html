@@ -125,13 +125,16 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   }
   const scaleOf = () => (lay && lay.scale != null ? lay.scale : DEF_SCALE);
   const factor = () => (scaleOf() / DEF_SCALE) * ((Number(conf.hud && conf.hud.scale) || 100) / 100);
+  // v2.2.6: ป้าย ID อยู่มุมบนซ้ายของจอ แยกจากกลุ่มหลอด (ไม่เลื่อนตามตำแหน่ง HUD และไม่ย่อเข้าหาจุดยึด)
+  const FREE = { idtag: { x: 0.01, y: 0.012 } };
   function posOf(id) {
     const p = lay && lay.pos && lay.pos[id];
     if (p) return p;
+    if (FREE[id]) return { ...FREE[id] };
     const s = clusterShift();
     return { x: DEF_PX[id].x / BW + s.dx, y: DEF_PX[id].y / BH + s.dy };
   }
-  function screenPos(id) { const p = posOf(id), a = anchor(), f = factor(); return { x: a.x + (p.x - a.x) * f, y: a.y + (p.y - a.y) * f }; }
+  function screenPos(id) { const p = posOf(id), a = anchor(), f = factor(); if (FREE[id]) return p; return { x: a.x + (p.x - a.x) * f, y: a.y + (p.y - a.y) * f }; }
   const szOf = (id) => (lay && lay.sz && lay.sz[id] != null ? lay.sz[id] : DEF_SZ[id] || 100);
   const lenOf = (id) => (lay && lay.len && lay.len[id] != null ? lay.len[id] : DEF_LEN[id] || 100);
   function curLayout() {
@@ -224,7 +227,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
     lay = curLayout();
     const p = posOf(id);
-    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, f: factor() || 1 };
+    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, f: FREE[id] ? 1 : factor() || 1 };
     render();
   }
   window.addEventListener("pointermove", (e) => {
