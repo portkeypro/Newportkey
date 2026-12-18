@@ -60,8 +60,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.2.5 ready")));
-  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["hud", "knownSpells", "mana"]);
+  assert.ok(w.logs.some((l) => l.includes("v2.2.6 ready")));
+  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana"]);
 });
 
 test("hello sends conf, layout and full state from every source", () => {
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.2.5");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.2.6");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -257,6 +257,47 @@ test("/hudedit and /hudreset; other commands ignored", () => {
   const n = p.chat.length;
   w.command(p, "tp");
   assert.strictEqual(p.chat.length, n, "does not answer other resources' commands");
+});
+
+test("/hudsetdefault: admin layout becomes everyone's default, survives restart, admin menu can clear it", () => {
+  const dir = tmp();
+  let allow = false;
+  const apis = { "sixski-admin": { can: (p, perm) => allow && perm === "needsCfg" } };
+  const w = makeWorld(dir, { apis });
+  const admin = w.addPlayer(makePlayer(1, "a1", "Admin")), other = w.addPlayer(makePlayer(2, "a2", "Ron")), own = w.addPlayer(makePlayer(3, "a3", "Mine"));
+  w.client("sxhud:layout", own, { layout: { v: 3, pos: { hp: { x: 0.5, y: 0.5 } } } });
+  const lay = { v: 3, pos: { hp: { x: 0.2, y: 0.8 }, idtag: { x: 0.01, y: 0.01 } }, sz: { lvtag: 120 }, len: { exp: 90 }, scale: 30 };
+  w.command(admin, "hudsetdefault");
+  assert.ok(/No permission/.test(admin.chat.pop()), "non-admin refused");
+  assert.strictEqual(w.api().getConfig().defLayout, null);
+  allow = true;
+  w.command(admin, "hudsetdefault");
+  assert.ok(/no saved layout/.test(admin.chat.pop()), "needs a saved layout first");
+  w.client("sxhud:layout", admin, { layout: lay });
+  w.command(admin, "hudsetdefault");
+  assert.ok(/default layout for everyone/.test(admin.chat.pop()));
+  assert.deepStrictEqual(other.last("sxhud:layout").pos.hp, { x: 0.2, y: 0.8 }, "online player without own layout gets it now");
+  assert.deepStrictEqual(own.last("sxhud:layout").pos.hp, { x: 0.5, y: 0.5 }, "own layout kept");
+  w.command(own, "hudreset");
+  assert.deepStrictEqual(own.last("sxhud:layout").pos.hp, { x: 0.2, y: 0.8 }, "/hudreset falls back to the server default");
+  w.flush();
+  const w2 = makeWorld(dir, { apis });
+  const late = w2.addPlayer(makePlayer(4, "a4", "Late"));
+  w2.client("sxhud:hello", late);
+  assert.strictEqual(late.last("sxhud:layout").sz.lvtag, 120, "survives restart");
+  w2.api().setConfig({ hud: { scale: 80 } });
+  assert.ok(w2.api().getConfig().defLayout, "other settings keep it");
+  w2.api().setConfig({ defLayout: null });
+  assert.strictEqual(w2.api().getConfig().defLayout, null);
+  assert.strictEqual(late.last("sxhud:layout"), null, "cleared and pushed");
+});
+
+test("/hudsetdefault without sixski-admin says why", () => {
+  const w = makeWorld(tmp());
+  const p = w.addPlayer(makePlayer(1, "a", "Lee"));
+  w.command(p, "hudsetdefault");
+  assert.ok(/sixski-admin not running/.test(p.chat.pop()));
+  assert.ok(w.errors.some((e) => e.includes("denied")), "logged");
 });
 
 test("hidden flag saved per character", () => {

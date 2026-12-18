@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.5 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.6 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.2.5";
+const VERSION = "2.2.6";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -58,6 +58,8 @@ function cleanConfig(c) {
       hideNativeHealth: true,
     },
     knownSpells: Array.isArray(c && c.knownSpells) ? c.knownSpells.map((s) => String(s).slice(0, 160)).filter(Boolean).slice(0, 300) : [],
+    // v2.2.6: ค่าจัดวางเริ่มต้นของทุกคน (ตั้งด้วย /hudsetdefault) · null = ใช้ค่าเริ่มต้นของโค้ด
+    defLayout: c && c.defLayout && c.defLayout.v === 3 ? cleanLayout(c.defLayout) : null,
   };
 }
 let config = cleanConfig(readJson(FILES.config, DEFAULT_CONFIG));
@@ -166,7 +168,7 @@ function pushState(p, force) {
   try { p.emit("sxhud:state", js); } catch (e) { warnOnce("emit:state", `send state failed: ${e && e.message}`); }
 }
 function pushConf(p) { send(p, "sxhud:conf", confView()); }
-function pushLayout(p) { send(p, "sxhud:layout", rec(p).layout || null); }
+function pushLayout(p) { send(p, "sxhud:layout", rec(p).layout || config.defLayout || null); }
 
 // ---------------------------------------------------------------------
 // มานา
@@ -265,11 +267,26 @@ function checkLines(p) {
   out.push(`House (Portkey_Dormitory): ${s.house ? `OK ${s.house}` : (api("Portkey_Dormitory", "houseOf") ? "OK (no house yet)" : "FAIL - Portkey_Dormitory not running")}`);
   out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
   out.push(`Spells seen: ${config.knownSpells.length}`);
+  out.push(`Layout: ${rec(p).layout ? "your own (/hudreset to drop)" : config.defLayout ? "server default (/hudsetdefault)" : "built-in default"}`);
   return out;
 }
 const COMMANDS = {
   checkhud: (p) => { for (const l of checkLines(p)) say(p, l); send(p, "sxhud:diag", {}); },
   hudedit: (p) => { send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen."); },
+  hudsetdefault: (p) => {
+    const a = api("sixski-admin", "can");
+    let ok = false;
+    try { ok = !!(a && a.can(p, "needsCfg")); } catch (e) { console.error(`[${RES}] sixski-admin can failed: ${e && e.message}`); }
+    if (!ok) { console.error(`[${RES}] /hudsetdefault denied for ${nameOf(p)}`); return say(p, a ? "No permission (needs the Mana / HUD admin permission)." : "FAIL - sixski-admin not running, cannot check permission."); }
+    const r = rec(p);
+    if (!r.layout || r.layout.v !== 3) return say(p, "You have no saved layout. Use /hudedit, arrange, press DONE, then /hudsetdefault.");
+    config.defLayout = cleanLayout(JSON.parse(JSON.stringify(r.layout)));
+    save("config");
+    let n = 0;
+    for (const q of all()) if (!rec(q).layout) { pushLayout(q); n++; }
+    console.log(`[${RES}] default layout set by ${nameOf(p)}`);
+    say(p, `Saved as the default layout for everyone (${n} online player(s) updated). Players with their own layout: /hudreset`);
+  },
   hudreset: (p) => { const r = rec(p); delete r.layout; save("players"); pushLayout(p); say(p, "HUD layout reset to default."); },
 };
 Events.on("chatCommand", (player, message, command) => {
@@ -295,10 +312,11 @@ const hudApi = {
   setConfig(patch) {
     try {
       patch = patch || {};
-      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), knownSpells: config.knownSpells });
+      const def = patch.defLayout === null ? null : config.defLayout; // v2.2.6: ล้างได้จากเมนูแอดมิน ตั้งได้ด้วย /hudsetdefault เท่านั้น
+      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), knownSpells: config.knownSpells, defLayout: def });
       config = next;
       save("config");
-      for (const p of all()) { const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); }
+      for (const p of all()) { const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (patch.defLayout === null) pushLayout(p); }
       return { ok: true };
     } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
   },
