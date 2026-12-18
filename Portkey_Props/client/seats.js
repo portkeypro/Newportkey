@@ -1,5 +1,6 @@
 // =====================================================================
 // Portkey_Props (ฝั่งผู้เล่น)  v1.6.3 — 🪑 จุดนั่ง
+// v1.6.8 ก่อนเล่นท่านั่งส่ง Events.emit("portkey:clipStart") ให้ Portkey_Emote เก็บของในมือที่ค้าง
 // v1.6.3 นั่งในพิธี (lock): ไม่มีแถบท่านั่ง · เปลี่ยนท่าไม่ได้ · ลุกเองไม่ได้ (E / เดิน) จนเซิร์ฟสั่งลุก
 // v1.4.1 กันพังตอนโหลด: ทุกอย่างอยู่ใน try · ไม่ผูก event ของเกมตอนโหลด (เช็กการนั่งด้วย getAnchor แทน)
 //        เริ่มทำงานหลังโหลดเสร็จ 3 วินาที · ถ้าเครื่องไหนไม่มีคำสั่งนั่ง ระบบนี้ปิดตัวเองเงียบ ๆ ไม่กระทบอย่างอื่น
@@ -65,8 +66,10 @@
   const every = (fn, ms, label) => { try { setInterval(safe(label, fn), ms); } catch { /* ไม่เป็นไร */ } };
 
   // ---------------- นั่ง / ลุก ----------------
+  // v1.6.8 บอกระบบอื่น (Portkey_Emote) ว่ากำลังจะเล่นท่านั่ง ให้เก็บของในมือที่ค้าง
   function playPose(id) {
     const p = poses.get(id); if (!p) return;
+    try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
     try { LocalPlayer.playClip(p.path, { loop: true }); } catch (e) { console.warn(`[${RES}] playClip`, e); }
   }
   function doAnchor(s) {

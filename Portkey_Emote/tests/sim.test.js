@@ -50,19 +50,17 @@ function loadServer(existingEmotes) {
   return { handlers, logs, chats, ctx, dir };
 }
 
-function fakePlayer(id, { twoHands = true } = {}) {
+// จำลองเกม: ถือได้หลายชิ้น · clearProp เก็บทีละชิ้น (ในเกมจริงเก็บครั้งเดียวแล้วมีดยังค้าง)
+function fakePlayer(id) {
   const sent = [];
-  const hands = {};
+  const items = [];
   const calls = [];
   return {
-    id, nickname: "p" + id, accountId: "acc" + id, sent, hands, calls,
+    id, nickname: "p" + id, accountId: "acc" + id, sent, items, calls,
+    get hands() { const h = {}; for (const [prop, socket] of items) h[socket] = prop; return h; },
     emit(event, data) { sent.push({ event, data: JSON.parse(data) }); },
-    equipProp(prop, opt) {
-      calls.push(["equip", prop, opt.socket]);
-      if (!twoHands) for (const k of Object.keys(hands)) delete hands[k];
-      hands[opt.socket] = prop;
-    },
-    clearProp() { calls.push(["clear"]); for (const k of Object.keys(hands)) delete hands[k]; },
+    equipProp(prop, opt) { calls.push(["equip", prop, opt.socket]); items.push([prop, opt.socket]); },
+    clearProp() { calls.push(["clear"]); items.pop(); },
   };
 }
 const menuOf = (sv, p) => { sv.handlers.onClient["pkemote:open"](p); return p.sent.filter((m) => m.event === "pkemote:ui").pop().data; };
@@ -84,7 +82,7 @@ test("ท่าใหม่ใช้พาธท่าที่มีจริ�
   const anims = fs.readFileSync(path.join(RES_SRC, "gamedata", "anims.tsv"), "utf8");
   const e = def.list.find((x) => x.id === "eat20");
   assert.ok(anims.includes("\t" + e.path + "\n") || anims.includes("\t" + e.path + "\r\n"), "พาธท่าต้องอยู่ใน anims.tsv");
-  assert.deepEqual(e.hold.map((h) => h.prop), [SAUSAGE, KNIFE], "มีดอยู่หลังสุด ถ้าถือได้ชิ้นเดียวจะเหลือมีด");
+  assert.deepEqual(e.hold, [{ hand: "r", prop: KNIFE }], "v1.3.2 ถือแค่มีดมือขวา (มือซ้ายใช้ไม่ได้ในเกม)");
 });
 
 test("เซิร์ฟที่ลงเวอร์ชันเก่า (ข้อมูล v2): restart แล้วได้ท่าใหม่ ท่าที่แอดมินเพิ่มเองไม่หาย", () => {
@@ -101,26 +99,47 @@ test("เซิร์ฟที่ลงเวอร์ชันเก่า (ข
   // restart อีกรอบ ไม่เพิ่มซ้ำ
   sv.handlers.on["resourceStop"].forEach((fn) => fn("Portkey_Emote"));
   const saved = JSON.parse(fs.readFileSync(path.join(sv.dir.root, "data", "Portkey_Emote", "emotes.json"), "utf8"));
-  assert.equal(saved.version, 3);
+  assert.equal(saved.version, 4);
   const sv2 = loadServer(saved);
   assert.equal(menuOf(sv2, fakePlayer(2)).list.filter((x) => x.id === "eat20").length, 1);
 });
 
-test("เล่นท่า: ถือส้อมไส้กรอกมือซ้าย มีดมือขวา · หยุดท่า: เก็บของ", () => {
+test("เล่นท่า: ถือมีดมือขวา · หยุดท่า: เก็บของหมด", () => {
   const sv = loadServer(null);
   const p = fakePlayer(1);
   sv.handlers.onClient["pkemote:hold"](p, { id: "eat20" });
-  assert.equal(p.hands.SKT_LeftHandSocket, SAUSAGE);
-  assert.equal(p.hands.SKT_RightHandSocket, KNIFE);
+  assert.deepEqual(p.hands, { SKT_RightHandSocket: KNIFE });
   sv.handlers.onClient["pkemote:unhold"](p);
-  assert.deepEqual(p.hands, {});
+  assert.deepEqual(p.items, []);
 });
 
-test("เกมถือได้ทีละชิ้น: เหลือมีดในมือขวา", () => {
-  const sv = loadServer(null);
-  const p = fakePlayer(1, { twoHands: false });
+test("v1.3.2 ท่าที่ถือ 2 ชิ้น: เก็บครบทั้ง 2 ชิ้น (เดิมเก็บชิ้นเดียว มีดค้าง)", () => {
+  const def = JSON.parse(fs.readFileSync(path.join(RES_SRC, "defaults", "emotes.json"), "utf8"));
+  const two = { version: 4, list: def.list.map((x) => (x.id === "eat20" ? { ...x, hold: [{ hand: "l", prop: SAUSAGE }, { hand: "r", prop: KNIFE }] } : x)) };
+  const sv = loadServer(two);
+  const p = fakePlayer(1);
+  sv.handlers.onClient["pkemote:hold"](p, { id: "eat20" });
+  assert.equal(p.items.length, 2);
+  sv.handlers.onClient["pkemote:hold"](p, { id: "eat17" });   // เปลี่ยนเป็นท่าไม่มีของ
+  assert.deepEqual(p.items, [], "ต้องไม่มีของค้าง");
+  sv.handlers.onClient["pkemote:hold"](p, { id: "eat20" });
+  sv.handlers.onClient["pkemote:unhold"](p);
+  assert.deepEqual(p.items, []);
+});
+
+test("v1.3.2 เซิร์ฟที่มีข้อมูล v3 (มีดกับไส้กรอก): restart แล้ว eat20 เหลือแค่มีด ท่าอื่นไม่เปลี่ยน", () => {
+  const def = JSON.parse(fs.readFileSync(path.join(RES_SRC, "defaults", "emotes.json"), "utf8"));
+  const v3 = { version: 3, list: def.list.map((x) => (x.id === "eat20" ? { ...x, name: "ชื่อที่แอดมินแก้", hold: [{ hand: "l", prop: SAUSAGE }, { hand: "r", prop: KNIFE }] } : { ...x })) };
+  v3.list.push({ id: "amine", name: "ท่าแอดมิน", cat: "other", path: "/Game/X/Y.Y" });
+  const sv = loadServer(v3);
+  const p = fakePlayer(1);
+  const menu = menuOf(sv, p);
+  assert.equal(menu.list.find((x) => x.id === "eat20").name, "ชื่อที่แอดมินแก้", "ชื่อที่แก้ไว้ไม่หาย");
+  assert.ok(menu.list.some((x) => x.id === "amine"));
+  assert.equal(menu.list.length, def.list.length + 1, "ไม่เพิ่มท่าซ้ำ");
   sv.handlers.onClient["pkemote:hold"](p, { id: "eat20" });
   assert.deepEqual(p.hands, { SKT_RightHandSocket: KNIFE });
+  assert.equal(p.items.length, 1);
 });
 
 test("เปลี่ยนเป็นท่าที่ไม่มีของ: เก็บของ · ท่าที่ไม่มีของ / รหัสมั่ว ไม่ถือของและไม่ล้มเหลว", () => {
@@ -166,14 +185,14 @@ test("แก้ชื่อท่าใน F6 ไม่ทำให้ของ�
 // ฝั่งผู้เล่น
 // ---------------------------------------------------------------------
 function loadClient() {
-  const handlers = {}, web = {}, toServer = [], played = [];
+  const handlers = {}, web = {}, toServer = [], played = [], keys = {};
   let viewId = 0;
   const ctx = {
     console: { log() {}, warn() {}, error() {} },
     setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
     Events: { on: (n, f) => { (handlers[n] ||= []).push(f); }, emit() {}, emitServer: (n, d) => toServer.push(JSON.parse(JSON.stringify([n, d]))) },
     Web: { createView: () => ++viewId, destroyView() {}, on: (id, n, f) => { web[n] = f; }, emit() {} },
-    Key: { bind() {}, unbind() {}, isDown: () => false },
+    Key: { bind: (k, h) => { keys[k] = h; }, unbind() {}, isDown: () => false },
     Game: { notify() {} },
     LocalPlayer: { playClip: (c) => { played.push(c); return true; }, stopEmote() {}, releaseAnchor() {}, getAnchor: () => null },
   };
@@ -181,7 +200,7 @@ function loadClient() {
   const file = path.join(RES_SRC, "client", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   const fire = (n, d) => (handlers[n] || []).forEach((f) => f(d));
-  return { fire, web, toServer, played };
+  return { fire, web, toServer, played, keys };
 }
 
 test("ผู้เล่น: เล่นท่ามีของ = ขอถือของ · เปลี่ยนท่า = ขอให้เก็บ · หยุด = เก็บ", () => {
@@ -214,13 +233,13 @@ test("package.json ไม่บังคับ resource ที่ไม่มี
   for (const d of (pkg.mafiahub && pkg.mafiahub.resourceDependencies) || []) {
     assert.ok(fs.existsSync(path.join(repo, d.name, "package.json")), `ต้องมี ${d.name} ใน Newportkey`);
   }
-  assert.equal(pkg.version, "1.3.1");
+  assert.ok(/^1\.3\.\d+$/.test(pkg.version));
 });
 
 test("ไม่มี Portkey_Admin: เปิดได้ ไม่มี error · F3 เมนู ท่าโปรด และของในมือใช้ได้", () => {
   const sv = loadServer(null);
   assert.ok(!sv.logs.some((l) => /error|not found! Install/i.test(l)), sv.logs.join("\n"));
-  assert.ok(sv.logs.some((l) => l.includes("v1.3.1 ready")));
+  assert.ok(sv.logs.some((l) => /v1\.3\.\d+ ready/.test(l)));
   const p = fakePlayer(1);
   sv.handlers.onClient["pkemote:hello"](p);
   assert.ok(p.sent.some((m) => m.event === "pkemote:me"));
@@ -239,8 +258,50 @@ test("คำสั่งแชท /emote ตอบเวอร์ชันแล
   assert.equal(sv.chats.length, 0);
   sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/emote", "EMOTE"));
   const text = sv.chats.map((c) => c.text).join("\n");
-  assert.match(text, /Portkey_Emote v1\.3\.1 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
+  assert.match(text, /Portkey_Emote v1\.3\.2 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
   assert.match(text, /F3 เมนู · X หยุด · G ปรับตำแหน่ง/);
   assert.match(text, /ปิด \(ไม่มี Portkey_Admin\)/);
   assert.ok(sv.chats.every((c) => c.p === p), "ตอบเฉพาะคนที่พิมพ์");
+});
+
+// ---------------------------------------------------------------------
+// v1.3.2 ระบบอื่นเล่นท่าทับ (เช่น Portkey_Props กด E นั่ง)
+// ---------------------------------------------------------------------
+function clientWithMenu() {
+  const c = loadClient();
+  c.fire("pkemote:ui", JSON.stringify({ cats: [], favs: [], list: [
+    { id: "eat20", name: "นั่งกินไส้กรอก", cat: "eat", path: "/Game/A.A", hold: true },
+    { id: "eat17", name: "นั่งกินที่โต๊ะ", cat: "eat", path: "/Game/B.B", hold: false },
+  ] }));
+  c.web["pk:ready"]();
+  c.toServer.length = 0;
+  return c;
+}
+test("ผู้เล่น: ระบบอื่นส่ง portkey:clipStart = เก็บของในมือ ครั้งเดียว · สัญญาณของตัวเองไม่สน", () => {
+  const c = clientWithMenu();
+  c.web["pk:play"](JSON.stringify({ id: "eat20" }));
+  c.toServer.length = 0;
+  c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Emote" }));
+  assert.deepEqual(c.toServer, []);
+  c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" }));
+  assert.deepEqual(c.toServer, [["pkemote:unhold", {}]]);
+  c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" }));
+  assert.equal(c.toServer.length, 1, "ไม่ได้ถืออะไรแล้ว ไม่ส่งซ้ำ");
+});
+test("ผู้เล่น: กด X หรือ F3 ตอนไม่ได้เล่นท่า = ขอเก็บของที่ค้าง", () => {
+  const c = clientWithMenu();
+  c.fire("pkemote:me", JSON.stringify({ keys: { menu: "f3", stop: "x", place: "g" }, placeMaxCm: 200 }));
+  c.web["pk:close"]();
+  c.toServer.length = 0;
+  c.keys.x();
+  assert.deepEqual(c.toServer, [["pkemote:unhold", {}]]);
+  c.keys.f3();
+  assert.deepEqual(c.toServer.slice(1), [["pkemote:unhold", {}], ["pkemote:open", {}]]);
+});
+test("Portkey_Props นั่งด้วย E: ส่ง portkey:clipStart ก่อนเล่นท่านั่ง", () => {
+  const src = fs.readFileSync(path.join(RES_SRC, "..", "Portkey_Props", "client", "seats.js"), "utf8");
+  const fn = src.slice(src.indexOf("function playPose"), src.indexOf("function doAnchor"));
+  const a = fn.indexOf('Events.emit("portkey:clipStart"'), b = fn.indexOf("LocalPlayer.playClip");
+  assert.ok(a > 0 && b > a, "ต้องส่งสัญญาณก่อน playClip");
+  assert.match(fn, /by: RES/);
 });

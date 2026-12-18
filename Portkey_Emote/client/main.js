@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.2
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.3.2 ระบบอื่นส่ง "portkey:clipStart" ก่อนเล่นท่า (เช่น Portkey_Props นั่งด้วย E) = เลิกท่าและเก็บของในมือ
 // v1.3.0 ท่าที่มีของในมือ: บอกเซิร์ฟให้ถือของตอนเล่น และเก็บของตอนหยุดท่า
 // =====================================================================
 
@@ -58,6 +59,16 @@ function stopAll() {
   if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   pushState();
 }
+
+// v1.3.2 ระบบอื่นกำลังเล่นท่าของมันเอง: เลิกท่าของเมนูนี้และเก็บของในมือ (ไม่ปล่อย anchor เพราะระบบนั้นใช้ต่อ)
+Events.on("portkey:clipStart", (raw) => {
+  const d = parse(raw) || {};
+  if (d.by === RES) return;
+  if (place) endPlace(false);
+  anchored = false; anchorOrigin = null;
+  if (current) { dropHold(); current = null; }
+  pushState();
+});
 
 // เดิน / กระโดด = เลิกท่าเอง ไม่ต้องกด X (ท่าเล่นวนซ้ำ เกมไม่หยุดให้เอง)
 setInterval(() => {
@@ -212,9 +223,16 @@ Events.on("pkemote:previewStop", () => {
 const onMenu = () => {
   if (view) { closeView(); return; }
   if (adminOpen || place) return;
+  if (!(current && current.hold)) { try { Events.emitServer("pkemote:unhold", {}); } catch { /* ไม่เป็นไร */ } }
   Events.emitServer("pkemote:open", {});
 };
-const onStop = () => { if (!view) stopAll(); };
+// v1.3.2 X = หยุดท่า และเก็บของในมือที่ค้าง แม้ไม่ได้เล่นท่าอยู่ (เซิร์ฟเก็บเฉพาะของที่เมนูนี้ให้ถือ)
+const onStop = () => {
+  if (view) return;
+  const stale = !(current && current.hold);
+  stopAll();
+  if (stale) { try { Events.emitServer("pkemote:unhold", {}); } catch { /* ไม่เป็นไร */ } }
+};
 const onPlace = () => {
   if (view) return;
   if (place) endPlace(true); else startPlace();

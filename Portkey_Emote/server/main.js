@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.1
+// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.2
 // เมนูท่าทางของผู้เล่น (F3): รายชื่อท่า / ท่าโปรด
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
+// v1.3.2: มีดค้างตอนเปลี่ยนท่า: เก็บของครบทุกชิ้น · ท่านั่งกินไส้กรอกถือแค่มีด (มือซ้ายใช้ไม่ได้ในเกม)
 // v1.3.1: ไม่บังคับต้องมี Portkey_Admin (ไม่มีก็ใช้ F3 ได้ แค่ไม่มีแท็บใน F6) · คำสั่งแชท /emote เช็คสถานะ
 // v1.3.0: ท่าที่มีของในมือ (hold) เซิร์ฟให้ถือของตอนเล่นท่า และเก็บของตอนหยุด · ท่าใหม่ "นั่งกินไส้กรอก"
 // v1.2.0: เดินแล้วหยุดท่าเอง / โหมด G ใช้ W/A/S/D, Space/Ctrl แทนลูกศร (จอไม่หมุน)
@@ -13,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -102,6 +103,11 @@ if (!Array.isArray(emotes.list)) emotes.list = [];
     emotes.list.splice(at < 0 ? emotes.list.length : at + 1, 0, { ...e });
     added++;
   }
+  // v1.3.2 ท่าเริ่มต้นที่แก้ของในมือ (เช่น eat20 เหลือแค่มีด) ทับค่าเดิมบนเซิร์ฟ
+  for (const id of def.updateHold || []) {
+    const d = def.list.find((x) => x.id === id), cur = emotes.list.find((x) => x.id === id);
+    if (d && cur) cur.hold = d.hold ? JSON.parse(JSON.stringify(d.hold)) : undefined;
+  }
   delete emotes.props;
   emotes.version = def.version;
   save("emotes");
@@ -155,7 +161,7 @@ Events.onClient("pkemote:fav", (player, p) => {
 // holding เก็บเฉพาะตอนออนไลน์ (ไม่บันทึกลงไฟล์) จึงใช้ player.id ได้
 // ---------------------------------------------------------------------
 const HOLD_SOCKET = { r: "SKT_RightHandSocket", l: "SKT_LeftHandSocket" };
-const holding = new Set();
+const holding = new Map();   // player.id -> จำนวนชิ้นที่ถือจากเมนูนี้
 function holdOf(e) {
   if (!e || !Array.isArray(e.hold)) return [];
   return e.hold
@@ -163,10 +169,12 @@ function holdOf(e) {
     .slice(0, 2)
     .map((h) => ({ prop: h.prop, hand: h.hand === "l" ? "l" : "r", scale: Math.max(0.1, Math.min(5, Number(h.scale) || 1)) }));
 }
+// v1.3.2 เกมเก็บของทีละชิ้น จึงสั่งเก็บเท่าจำนวนที่ถือ
 function clearHold(player) {
-  if (!holding.has(player.id)) return;
+  const n = holding.get(player.id);
+  if (!n) return;
   holding.delete(player.id);
-  try { player.clearProp(); } catch { /* ออกไปแล้ว / ไม่มีของในมือ */ }
+  for (let i = 0; i < n; i++) { try { player.clearProp(); } catch { /* ออกไปแล้ว / ไม่มีของในมือ */ } }
 }
 // ถือตามลำดับในรายการ ถ้าเกมถือได้ทีละชิ้น ชิ้นหลังจะแทนชิ้นแรก จึงใส่ชิ้นสำคัญ (มีด) ไว้หลังสุด
 function equipHold(player, list) {
@@ -183,7 +191,8 @@ Events.onClient("pkemote:hold", (player, p) => {
   const list = holdOf(emotes.list.find((x) => x.id === id));
   clearHold(player);
   if (!list.length) return;
-  if (equipHold(player, list) > 0) holding.add(player.id);
+  const n = equipHold(player, list);
+  if (n > 0) holding.set(player.id, n);
 });
 Events.onClient("pkemote:unhold", (player) => { clearHold(player); });
 Events.on("playerDisconnect", (player) => { if (player) holding.delete(player.id); });
