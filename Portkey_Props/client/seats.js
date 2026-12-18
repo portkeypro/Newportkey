@@ -1,5 +1,6 @@
 // =====================================================================
 // Portkey_Props (ฝั่งผู้เล่น)  v1.6.3 — 🪑 จุดนั่ง
+// v1.6.9 ท่า "หั่นไส้กรอก" (โต๊ะอาหาร) ถือมีด: เซิร์ฟจัดการของในมือ · ส่ง clipStart ตั้งแต่กด E ด้วย
 // v1.6.8 ก่อนเล่นท่านั่งส่ง Events.emit("portkey:clipStart") ให้ Portkey_Emote เก็บของในมือที่ค้าง
 // v1.6.3 นั่งในพิธี (lock): ไม่มีแถบท่านั่ง · เปลี่ยนท่าไม่ได้ · ลุกเองไม่ได้ (E / เดิน) จนเซิร์ฟสั่งลุก
 // v1.4.1 กันพังตอนโหลด: ทุกอย่างอยู่ใน try · ไม่ผูก event ของเกมตอนโหลด (เช็กการนั่งด้วย getAnchor แทน)
@@ -96,6 +97,8 @@
     if (!near) return;
     if (busy.has(near.id)) return notify("มีคนนั่งแล้ว");
     waitUntil = Date.now() + 800;
+    // v1.6.9 ให้ Portkey_Emote เก็บของในมือก่อนเซิร์ฟให้ถือมีดของท่านั่ง (ไม่ให้เก็บผิดชิ้น)
+    try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
     Events.emitServer("pkprops:sit", { id: near.id });
   }
   function switchPose(dir) {

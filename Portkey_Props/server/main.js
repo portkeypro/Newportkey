@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.7";
+const VERSION = "1.6.9";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -774,6 +774,7 @@ const POSES = [ // [id, กลุ่ม, ชื่อไทย, path ท่า]
   ["table_look", "table", "กินไปมองไป", "/Game/Animation/Human/Stations/Sitting/STUM_STN_SIT_TableBench_Eat_Look_V01_anm.STUM_STN_SIT_TableBench_Eat_Look_V01_anm"],
   ["table_drink", "table", "ดื่ม", "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Table_Drinking_v01_anm.HU_STN_SIT_Table_Drinking_v01_anm"],
   ["tavern_eat", "table", "กินแบบโรงเตี๊ยม", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Eating_ANM.HUM_STN_SIT_TavernTable_Eating_ANM"],
+  ["table_sausage", "table", "หั่นไส้กรอก", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Eating_ANM.HUM_STN_SIT_TavernTable_Eating_ANM"],   // v1.6.9 ถือมีด (POSE_HOLD)
   ["tavern_drink", "table", "ดื่มแบบโรงเตี๊ยม", "/Game/Animation/Human/Stations/Sitting/HUM_STN_SIT_TavernTable_Drinking_ANM.HUM_STN_SIT_TavernTable_Drinking_ANM"],
   ["desk_idle", "desk", "นั่งโต๊ะเรียน", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_Idle_Standard_ANM.STU_STN_SIT_Desk_Idle_Standard_ANM"],
   ["desk_study", "desk", "ตั้งใจเรียน", "/Game/Animation/Human/Stations/Sitting/STU_STN_SIT_Desk_MMI_Study_Idle_ANM.STU_STN_SIT_Desk_MMI_Study_Idle_ANM"],
@@ -799,6 +800,23 @@ const POSES = [ // [id, กลุ่ม, ชื่อไทย, path ท่า]
   ["lean_bar", "lean", "ยืนพิงบาร์", "/Game/Animation/Human/Stations/Standing/HUM_STN_STND_Bar_Lean_v01_anm.HUM_STN_STND_Bar_Lean_v01_anm"]
 ];
 const POSE = new Map(POSES.map(([id, group, th, path]) => [id, { id, group, th, path }]));
+// v1.6.9 ของในมือของท่านั่ง: เซิร์ฟให้ถือตอนนั่ง/เปลี่ยนเป็นท่านี้ เก็บตอนเปลี่ยนท่า ลุก ออกเกม (คนอื่นเห็นด้วย)
+// เกมไม่รู้จักจุดมือซ้าย (ลองแล้วของไปกองมือขวา) จึงใช้มือขวาอย่างเดียว
+const POSE_HOLD = {
+  table_sausage: [{ socket: "SKT_RightHandSocket", prop: "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_Knife_Cprop.SM_HW_Dishes_Knife_Cprop" }],
+};
+const seatHolding = new Map();   // player.id -> จำนวนชิ้นที่ถือจากท่านั่ง (เก็บแค่ตอนออนไลน์)
+function seatUnhold(player) {
+  const n = seatHolding.get(player.id); if (!n) return;
+  seatHolding.delete(player.id);
+  for (let i = 0; i < n; i++) { try { player.clearProp(); } catch { /* ออกไปแล้ว */ } }   // เกมเก็บทีละชิ้น
+}
+function seatHold(player, poseId) {
+  seatUnhold(player);
+  let n = 0;
+  for (const h of POSE_HOLD[poseId] || []) { try { player.equipProp(h.prop, { socket: h.socket }); n++; } catch (e) { console.warn(`[${RES}] equipProp failed: ${e && e.message}`); } }
+  if (n) seatHolding.set(player.id, n);
+}
 const SEAT_GROUPS = [["bench", "🪑 ม้านั่ง / เก้าอี้"], ["table", "🍽 โต๊ะอาหาร"], ["desk", "📖 โต๊ะเรียน"], ["couch", "🛋 โซฟา / อาร์มแชร์"], ["floor", "🧘 พื้น / บันได"], ["lean", "🧱 พิง / นอน"]];
 const firstPose = (g) => (POSES.find((p) => p[1] === g) || POSES[0])[0];
 // จุดนั่งอัตโนมัติของเก้าอี้ / ม้านั่ง ในหมวด ✨ แนะนำ: [ox, oy] หน่วย ซม. (หน้า = +X ของพร็อพ)
@@ -884,6 +902,7 @@ saveHooks.seats = schedulePushSeats;
 function standUp(player, reason) {
   const v = sitting.get(player.id); if (!v) return false;
   sitting.delete(player.id);
+  seatUnhold(player);
   if (riting.has(player.id)) riteEnd(player, "stand");   // v1.5.0 ลุกจากจุดพิธี = ถอดหมวก
   if (reason !== "client") send(player, "pkprops:sitend", { reason: reason || "server" });
   schedulePushSeats();
@@ -905,6 +924,7 @@ function sitDown(player, s, opts = {}) {
   const pose = POSE.has(opts.pose) && POSE.get(opts.pose).group === s.group ? opts.pose : s.pose;
   const lock = !!opts.rite;
   sitting.set(player.id, { seatId: s.id, pose, at: Date.now(), lock });
+  seatHold(player, pose);
   lastSeatPos.set(s.id, `${w.x},${w.y},${w.z},${w.yaw}`);
   send(player, "pkprops:sitok", { ...seatPayload(s), pose, again: !!(mine && mine.seatId === s.id), lock });
   schedulePushSeats();
@@ -921,9 +941,9 @@ Events.onClient("pkprops:sitpose", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const v = sitting.get(player.id); if (!v || v.lock) return;
   const s = seatById(v.seatId); const p = POSE.get(String(d.pose || ""));
-  if (s && p && p.group === s.group) v.pose = p.id;
+  if (s && p && p.group === s.group && v.pose !== p.id) { v.pose = p.id; seatHold(player, p.id); }
 });
-Events.on("playerDisconnect", (player) => { sitting.delete(player.id); schedulePushSeats(); });
+Events.on("playerDisconnect", (player) => { sitting.delete(player.id); seatHolding.delete(player.id); schedulePushSeats(); });
 // ข้อมูลหน้า 💺 จุดนั่ง
 function seatsState(player, opts) {
   const at = posOf(player);
@@ -1537,6 +1557,7 @@ Events.on("resourceStop", (name) => {
   for (const [pid] of [...scenes]) { const pl = onlineById(pid); if (pl) { sceneStop(pl, true); send(pl, "pkprops:scene", { on: false }); release(pl, false); } else scenes.delete(pid); }
   for (const [pid, ed] of [...edits]) { const pl = onlineById(pid); if (pl) { endEdit(pl, "gone"); release(pl, false); } else { if (ed.kind === "new") dropObject(ed.key); edits.delete(pid); } }
   for (const [pid] of [...riting]) { const pl = onlineById(pid); if (pl) riteEnd(pl, "fail"); else riting.delete(pid); }
+  for (const [pid] of [...seatHolding]) { const pl = onlineById(pid); if (pl) seatUnhold(pl); else seatHolding.delete(pid); }   // v1.6.9 ไม่ให้มีดค้าง
   flushAll();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   started = false; stopped = true;
