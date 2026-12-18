@@ -10,9 +10,9 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
 .tag{position:fixed;display:none;transform:translate(-50%,-100%);white-space:nowrap;background:rgba(15,20,36,.9);border:1px solid #5a4a22;border-radius:10px;padding:4px 10px}
 .tag.me{border-color:#e0b04f;color:#e0b04f;font-weight:700}
 /* ป้ายคิว: ม้วนกระดาษ (คำว่า "คิว" อยู่ในรูป) + เลขคิว 2 หลัก เอียงตามป้าย */
-.qtag{position:fixed;display:block;transform:translate(-50%,-100%);width:128px;aspect-ratio:406/194;background:url("img/queue-tag.png") center/100% 100% no-repeat}
+.qtag{position:fixed;display:block;transform:translate(-50%,-100%);width:calc(128px * var(--s,1));aspect-ratio:406/194;background:url("img/queue-tag.png") center/100% 100% no-repeat}
 .qtag.me{filter:drop-shadow(0 0 6px rgba(255,214,120,.85))}
-.qtag b{position:absolute;left:49.3%;top:24.3%;font:700 28px/1 'Times New Roman',Times,serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
+.qtag b{position:absolute;left:49.3%;top:24.3%;font:700 calc(28px * var(--s,1))/1 'Times New Roman',Times,serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
 /* ป้ายลงทะเบียน: ม้วนกระดาษ + ปุ่ม F แบบเดียวกับปุ่มในเกม */
 #prompt{--w:40vh;position:fixed;display:none;transform:translate(-50%,-100%);flex-direction:column;align-items:center;gap:calc(var(--w)*.014)}
 #prompt img{width:var(--w);display:block}
@@ -45,6 +45,7 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
       if (n > 0) {
         // คิวที่รออยู่: ม้วนกระดาษ + เลข 2 หลัก (01, 02 ...)
         s.className = "qtag" + (t.me ? " me" : "");
+        s.style.setProperty("--s", String(Number(t.s) || 1));   // v0.3.28 ขนาดตามระยะ
         const b = document.createElement("b");
         b.textContent = String(n).padStart(2, "0");
         s.appendChild(b);

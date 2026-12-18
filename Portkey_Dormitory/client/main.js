@@ -183,6 +183,10 @@ setInterval(() => {
   }
   if (pos && Date.now() - tagsAt < 1500) {
     const now = Date.now();
+    // v0.3.28 ป้ายคนอื่นขนาดตามระยะจริง: เทียบความสูงบนจอของ 100 ซม. ที่ตัวเขา กับที่ตัวเรา
+    // ยืนห่างจากกล้องเท่าตัวเรา = ขนาดเท่าป้ายบนหัวเรา · ไกลกว่า = เล็กลง
+    const cmVh = (w) => { const a = project({ x: w.x, y: w.y, z: w.z + tagLift }), b = project({ x: w.x, y: w.y, z: w.z + tagLift + 100 }); return a && b && Number.isFinite(a.y) && Number.isFinite(b.y) ? Math.abs(a.y - b.y) : 0; };
+    const ref = cmVh(pos);
     for (const t of tagList) {
       if (!t || !Number.isFinite(Number(t.x))) continue;
       // v0.3.22 ป้ายตัวเอง = ตำแหน่งจากเครื่องตัวเองทุกรอบ · คนอื่น = ตำแหน่งล่าสุด + ความเร็ว × เวลาที่ผ่านไป
@@ -191,7 +195,10 @@ setInterval(() => {
       else { const k = t.id && tagTrack.get(t.id); if (k) { const dt = Math.min(MAX_AHEAD_MS, now - k.t); w = { x: k.x + k.vx * dt, y: k.y + k.vy * dt, z: k.z + k.vz * dt }; } }
       if (!t.me && dist3(pos, w) > tagRangeCm) continue;
       const at = project({ x: w.x, y: w.y, z: w.z + tagLift });
-      if (onScreen(at)) st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me });
+      if (!onScreen(at)) continue;
+      let s = 1;
+      if (!t.me && ref > 0) { const v = cmVh(w); s = v > 0 ? Math.min(1.5, v / ref) : 1; if (s < 0.16) continue; }   // เล็กจนอ่านไม่ออก = ซ่อน
+      st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me, s: Math.round(s * 100) / 100 });
     }
   }
   sendOverlay(st);
@@ -241,6 +248,7 @@ function fitStop() {
   fitGender("");
   if (!fit.on) return;
   fit.on = false;
+  Events.emitServer("dorm:fitEnd", {});
   try { CreatorPreview.restoreCamera(); } catch { /* ไม่เป็นไร */ }
   if (fit.at) { try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
   fit.at = null;
@@ -297,7 +305,8 @@ function fitGender(g) {
 Events.on("dorm:fit", (raw) => {
   const d = parse(raw);
   if (d.on === false) { fitStop(); return; }
-  if (d.on === true) fitStart();
+  // v0.3.28 กดหมุน / สลับเพศ ตอนยังไม่เริ่มโหมดลองชุด (เช่น หลัง restart) = เริ่มให้เอง
+  if (d.on === true || ((d.turn || d.g !== undefined) && !fit.on)) fitStart();
   if (d.turn) fitTurn(Number(d.turn) || 0);
   if (d.g !== undefined) fitGender(d.g === "F" || d.g === "M" ? d.g : "");
 });
