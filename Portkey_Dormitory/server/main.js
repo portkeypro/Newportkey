@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.21";
+const VERSION = "0.3.22";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -38,7 +38,7 @@ const DEFAULTS = {
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
   points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่
   pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
-  queueTagHeightCm: 60,          // v0.3.20 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. (เดิม 120)
+  queueTagHeightCm: 105,         // v0.3.22 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. ให้อยู่ใต้ชื่อพอดี (เดิม 60)
   queueTagRangeM: 40,            // v0.3.0 เห็นป้ายคิวของคนอื่นได้ไกลสุดกี่เมตร
   hatLines: {
     normal: "หมวกนิ่งคิดอยู่ครู่หนึ่ง… \"เจ้าเป็นคน{t1}และ{t2} ข้ารู้แล้วว่าเจ้าควรอยู่ที่ไหน\"",
@@ -79,6 +79,8 @@ const SERVER_DIR = path.resolve(RES_DIR, "..", "..");
 const DATA_DIR = path.join(SERVER_DIR, "data", RES);
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const RECORDS_FILE = path.join(DATA_DIR, "sortings.json");
+const OUTFITS_FILE = path.join(DATA_DIR, "outfits.json");          // v0.3.22 ชุดประจำบ้าน (แอดมินตั้ง)
+const OUTFIT_PENDING_FILE = path.join(DATA_DIR, "outfit-pending.json"); // v0.3.22 ล้างบ้านตอนออฟไลน์ เปลี่ยนชุดตอนเข้าเกม
 
 function readJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; }
@@ -96,7 +98,7 @@ function loadConfig() {
   let saved = null;
   try { if (fs.existsSync(CONFIG_FILE)) saved = readJson(CONFIG_FILE, null); } catch { saved = null; }
   const s = saved && typeof saved === "object" ? saved : {};
-  if (s.queueTagHeightCm === 100 || s.queueTagHeightCm === 120) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.20 ย้ายค่าเริ่มต้นเดิม (100, 120) → 60 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
+  if ([60, 100, 120].includes(s.queueTagHeightCm)) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.22 ย้ายค่าเริ่มต้นเดิม (60, 100, 120) → 105 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
   cfg = { ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) }, points: { ...DEFAULTS.points, ...(s.points || {}) } };
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
   try { writeJson(CONFIG_FILE, cfg); } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); }
@@ -507,6 +509,7 @@ function publishHouse(p, s) {
   const now = Date.now();
   records[accKey(p)] = { name: who, house: r.house, scores: r.scores, traits: r.traits, top: r.top, tied: r.tied, rule: r.rule, answers: r.answers, at: now, lastSeen: now };
   saveRecords();
+  outfitOnSorted(p, r.house);   // v0.3.22 ชุดประจำบ้าน
   for (const [name, fn] of sortedListeners) { try { fn(p, r.house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
@@ -564,6 +567,7 @@ function resetRecord(key) {
   waiting.delete(key);
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
+  outfitOnReset(key, r, t);   // v0.3.22 ถอดชุดบ้านเดิม ใส่ชุด "ไม่มีบ้าน"
   if (t) {
     // v0.3.14 ล้างสถานะในเครื่องของตัวละครนั้นด้วย (ไม่ต้องรีสตาร์ต)
     sessions.delete(sk(t));
@@ -576,10 +580,124 @@ function resetRecord(key) {
 }
 
 // ---------------------------------------------------------------------
+// v0.3.22 ชุดประจำบ้าน (ย้ายมาจาก Portkey_character v1.2.4 เฉพาะส่วนนี้)
+// ใส่ด้วย gear ของเกม: player.inventory.give แล้ว player.gear.equip
+// outfits.json: { Gryffindor|Slytherin|Ravenclaw|Hufflepuff|None: { M: { Outfit: "Outfit_..." , ... }, F: {...} } }
+// ---------------------------------------------------------------------
+const NO_HOUSE = "None";
+const OUTFIT_SETS = [...HOUSES, NO_HOUSE];
+const OUTFIT_SLOTS = [["Outfit", "ชุด", "🧥"], ["Back", "ผ้าคลุม", "🧙"], ["Head", "หมวก", "🎩"], ["Neck", "ผ้าพันคอ", "🧣"], ["Hand", "ถุงมือ", "🧤"], ["Face", "แว่นตา", "👓"]];
+const OUTFIT_SLOT_IDS = OUTFIT_SLOTS.map((s) => s[0]);
+const slotTh = (slot) => (OUTFIT_SLOTS.find((s) => s[0] === slot) || [slot, slot])[1];
+const GEAR_RX = /^[A-Za-z0-9][A-Za-z0-9-]{0,40}_[A-Za-z0-9_-]{1,60}$/;
+// ชุดจากม็อด Stylish Slytherin Uniforms อยู่ช่องชุด (Outfit) ทั้งหมด (เหมือน Portkey_character)
+const MOD_OUTFIT_IDS = new Set(["Casual-vest1_Common", "Casual-vest2_Common", "Jacket-pants1_Common", "Jacket-pants2_Common", "Jacket-skirt_Common", "Jacket1_Common", "Jacket2_Common", "Vest-pants_Common", "Vest-skirt1_Common", "Vest-skirt2_Common", "Vest1_Common", "Vest2_Common"]);
+function slotOf(id) { if (MOD_OUTFIT_IDS.has(String(id || ""))) return "Outfit"; const p = String(id || "").split("_")[0].toLowerCase(); return OUTFIT_SLOT_IDS.find((s) => s.toLowerCase() === p) || ""; }
+const isGear = (id) => GEAR_RX.test(String(id || "")) && !!slotOf(id);
+
+function cleanSet(v) { const o = {}; for (const slot of OUTFIT_SLOT_IDS) { const id = String((v && v[slot]) || ""); if (isGear(id) && slotOf(id) === slot) o[slot] = id; } return o; }
+function loadOutfits() {
+  let raw = readJson(OUTFITS_FILE, null), imported = false;
+  if (!raw) {
+    // ครั้งแรก: ดึงชุดประจำบ้านเดิมของ Portkey_character ถ้ายังมีไฟล์อยู่ (เฉพาะชุดที่ใส่ทันที ไม่รวมชุดเสริม)
+    const old = readJson(path.join(SERVER_DIR, "data", "Portkey_character", "houseOutfits.json"), null);
+    if (old && typeof old === "object") { raw = {}; for (const h of HOUSES) raw[h] = { M: ((old[h] || {}).M || {}).main, F: ((old[h] || {}).F || {}).main }; imported = true; }
+  }
+  const out = {};
+  for (const k of OUTFIT_SETS) out[k] = { M: cleanSet(((raw || {})[k] || {}).M), F: cleanSet(((raw || {})[k] || {}).F) };
+  if (imported) console.log(`[${RES}] ดึงชุดประจำบ้านจาก data/Portkey_character/houseOutfits.json มาแล้ว`);
+  try { writeJson(OUTFITS_FILE, out); } catch (e) { console.warn(`[${RES}] เขียน outfits.json ไม่ได้: ${e.message}`); }
+  return out;
+}
+let outfits = loadOutfits();
+function saveOutfits() { try { writeJson(OUTFITS_FILE, outfits); return true; } catch (e) { console.warn(`[${RES}] เขียน outfits.json ไม่ได้: ${e.message}`); return false; } }
+let outfitPending = readJson(OUTFIT_PENDING_FILE, {});   // accKey -> { remove: [gear] }
+function savePending() { try { writeJson(OUTFIT_PENDING_FILE, outfitPending); } catch (e) { console.warn(`[${RES}] เขียน outfit-pending.json ไม่ได้: ${e.message}`); } }
+const gearLists = new Map();   // accKey ของแอดมิน -> { slot: [gear] } (ปุ่มดึงรหัสชุดที่ฉันมี)
+
+const genderOf = (p) => { try { return String(p.gender || "") === "female" ? "F" : "M"; } catch { return "M"; } };
+const setIds = (set, g) => OUTFIT_SLOT_IDS.map((s) => ((outfits[set] || {})[g] || {})[s]).filter(isGear);
+const errText = (e) => (e && (e.code || e.message)) || String(e || "");
+function nativeOf(p, slot) { try { return p.gear.available(slot) || []; } catch { return []; } }
+function equippedMap(p) { try { return p.gear.equipped() || {}; } catch { return {}; } }
+function wornId(p, slot) { const m = equippedMap(p); const k = Object.keys(m).find((x) => x.toLowerCase() === slot.toLowerCase()); const g = k ? m[k] : null; return g && g.itemId ? String(g.itemId) : ""; }
+const gearReady = (p) => { try { return !!p.gear && p.gear.slots().length > 0; } catch { return false; } };
+const ownsNative = (p, id) => nativeOf(p, slotOf(id)).some((g) => g && g.itemId === id);
+function giveNative(p, id) {
+  return new Promise((resolve, reject) => {
+    try { p.inventory.give(id, 1, { identified: true }, async (e, r) => { if (e) return reject(e); try { if (r && r.revision) await p.inventory.waitForRevision(r.revision); } catch { /* ใส่ต่อได้ */ } resolve(); }); }
+    catch (e) { reject(e); }
+  });
+}
+function equipP(p, id) { return new Promise((resolve, reject) => { try { p.gear.equip(id, {}, (e) => (e ? reject(e) : resolve())); } catch (e) { reject(e); } }); }
+function unequipP(p, slot) { return new Promise((resolve, reject) => { try { p.gear.unequip(slot, (e) => (e && e.code !== "GEAR_SLOT_EMPTY" ? reject(e) : resolve())); } catch (e) { reject(e); } }); }
+function removeOne(p, id) { return new Promise((resolve) => { try { p.inventory.remove(id, 1, {}, () => resolve()); } catch { resolve(); } }); }
+/** ใส่ชิ้นนี้ · คืน true ถ้าเราเป็นคนให้ของชิ้นนี้ (ผู้เล่นยังไม่มีมาก่อน) */
+async function wear(p, id) { let gave = false; if (!ownsNative(p, id)) { await giveNative(p, id); gave = true; } await equipP(p, id); return gave; }
+// งานใส่/ถอดชุดของแต่ละคน ทำทีละงานตามลำดับ
+const chains = new Map();
+function queued(p, fn) {
+  const k = accKey(p);
+  const next = (chains.get(k) || Promise.resolve()).then(fn, fn);
+  chains.set(k, next);
+  next.finally(() => { if (chains.get(k) === next) chains.delete(k); }).catch(() => {});
+  return next;
+}
+/** รอให้ระบบชุดของผู้เล่นพร้อม (เพิ่งเข้าเกม) สูงสุดราว 30 วินาที */
+function whenGearReady(p, fn, tries = 0) {
+  if (!online.has(p)) return;
+  if (gearReady(p)) { fn(); return; }
+  if (tries >= 30) { console.warn(`[${RES}] ชุดของ ${nameOf(p)} ยังไม่พร้อม ข้ามการเปลี่ยนชุด`); return; }
+  setTimeout(() => whenGearReady(p, fn, tries + 1), 1000);
+}
+async function wearSet(p, set) {
+  const g = genderOf(p), ids = setIds(set, g), given = [];
+  for (const id of ids) { try { if (await wear(p, id)) given.push(id); } catch (e) { console.warn(`[${RES}] ใส่ ${id} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); } }
+  return { ids, given };
+}
+async function stripGiven(p, ids) {
+  for (const id of ids || []) {
+    if (!isGear(id)) continue;
+    try { if (wornId(p, slotOf(id)) === id) await unequipP(p, slotOf(id)); } catch (e) { console.warn(`[${RES}] ถอด ${id} ไม่ได้: ${errText(e)}`); }
+    await removeOne(p, id);
+  }
+}
+/** ได้บ้านแล้ว: เอฟเฟกต์ แล้วใส่ชุดของบ้าน · จดชิ้นที่เราให้ไว้ ไว้เอาคืนตอนล้างบ้าน */
+function outfitOnSorted(p, house) {
+  if (!p || p.fake || !setIds(house, genderOf(p)).length) return;
+  whenGearReady(p, () => queued(p, async () => {
+    playWarpFx(posOf(p), "robe");
+    const { ids, given } = await wearSet(p, house);
+    const r = records[accKey(p)];
+    if (r && r.house === house) { r.gave = given; saveRecords(); }
+    if (ids.length) say(p, `ได้รับชุดประจำบ้าน${HOUSE_TH[house]}แล้ว`);
+  }));
+}
+/** ล้างบ้าน: ถอดและเอาชิ้นที่ให้ไปคืน แล้วใส่ชุด "ไม่มีบ้าน" · ออฟไลน์อยู่ = ทำตอนเข้าเกมครั้งหน้า */
+function outfitOnReset(key, r, t) {
+  const remove = Array.isArray(r && r.gave) ? r.gave.slice() : [];
+  if (!t) { outfitPending[key] = { remove }; savePending(); return; }
+  whenGearReady(t, () => queued(t, async () => {
+    await stripGiven(t, remove);
+    const { ids } = await wearSet(t, NO_HOUSE);
+    say(t, ids.length ? "ล้างบ้านแล้ว เปลี่ยนเป็นชุดของคนที่ยังไม่มีบ้าน" : "ล้างบ้านแล้ว ถอดชุดประจำบ้านออกแล้ว");
+  }));
+}
+function outfitOnJoin(p) {
+  const key = accKey(p), job = outfitPending[key];
+  if (!job || currentHouse(p)) { if (job) { delete outfitPending[key]; savePending(); } return; }
+  whenGearReady(p, () => queued(p, async () => {
+    await stripGiven(p, job.remove);
+    await wearSet(p, NO_HOUSE);
+    delete outfitPending[key]; savePending();
+  }));
+}
+
+// ---------------------------------------------------------------------
 // หน้า "คัดสรรบ้าน" ในเมนู ADMIN ของ sixski-admin (v1.9.1+)
 // สิทธิ์อยู่ที่ จัดการยศ > หัวข้อ "คัดสรรบ้าน" · Head ใช้ได้ทุกอย่าง
 // ---------------------------------------------------------------------
-const PERMS = [["view", "ดูผลคัดสรรและคิว"], ["setpoint", "กำหนดจุดลงทะเบียน / จุดหมวก"], ["open", "เปิดปิดรับลงทะเบียน"], ["reset", "ล้างผลคัดสรร"]];
+const PERMS = [["view", "ดูผลคัดสรรและคิว"], ["setpoint", "กำหนดจุดลงทะเบียน / จุดหมวก"], ["open", "เปิดปิดรับลงทะเบียน"], ["reset", "ล้างผลคัดสรร"], ["outfit", "ตั้งชุดประจำบ้าน"]];
 let hostApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
@@ -607,6 +725,12 @@ function pageState(p) {
     out.now = ceremony ? { name: nameOf(ceremony.player), stage: ceremony.stage } : null;
     out.queue = queue.map((x) => nameOf(x));
     out.testing = [...sessions.values()].filter((s) => s.phase === "quiz").length;
+  }
+  if (perms.outfit) {
+    out.outfits = outfits;
+    out.outfitSlots = OUTFIT_SLOTS;
+    out.outfitSets = OUTFIT_SETS.map((k) => [k, k === NO_HOUSE ? "ไม่มีบ้าน" : HOUSE_TH[k]]);
+    out.gearList = gearLists.get(accKey(p)) || null;
   }
   return out;
 }
@@ -665,6 +789,38 @@ const ADMIN = {
     hostLog("dormOpen", a, null, { from: cfg.openFrom, to: cfg.openTo });
     return `เปิดรับลงทะเบียน ${cfg.openFrom} ถึง ${cfg.openTo} ในเกม`;
   },
+  // v0.3.22 ชุดประจำบ้าน
+  outfitSet(a, d) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const set = String(d.set || ""), g = d.g === "F" ? "F" : "M", slot = String(d.slot || ""), id = String(d.id || "").trim();
+    if (!OUTFIT_SETS.includes(set)) return err("ไม่รู้จักชุดนี้");
+    if (!OUTFIT_SLOT_IDS.includes(slot)) return err("ไม่รู้จักช่องนี้");
+    if (id && !isGear(id)) return err("รหัสชุดไม่ถูกต้อง (ตัวอย่าง Outfit_001_Basic)");
+    if (id && slotOf(id) !== slot) return err(`รหัสนี้เป็นของช่อง ${slotTh(slotOf(id))} ไม่ใช่ช่อง ${slotTh(slot)}`);
+    if (id) outfits[set][g][slot] = id; else delete outfits[set][g][slot];
+    if (!saveOutfits()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    hostLog("dormOutfit", a, `${set}/${g}/${slot}`, { id });
+    return id ? `ตั้งช่อง${slotTh(slot)}แล้ว` : `ลบช่อง${slotTh(slot)}แล้ว`;
+  },
+  outfitList(a) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    if (!gearReady(a)) return err("เซิร์ฟอ่านรายการชุดของคุณไม่ได้ในตอนนี้ ใส่รหัสเองได้");
+    const lists = {};
+    let n = 0;
+    for (const slot of OUTFIT_SLOT_IDS) { lists[slot] = [...new Set(nativeOf(a, slot).map((x) => String((x && x.itemId) || "")).filter(isGear))].sort().slice(0, 300); n += lists[slot].length; }
+    gearLists.set(accKey(a), lists);
+    return n ? `ดึงรายการชุดที่คุณมีแล้ว ${n} ชิ้น เลือกได้จากช่องด้านล่าง` : err("ไม่พบชุดในตัวคุณ ใส่รหัสเองได้");
+  },
+  outfitTry(a, d) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const set = String(d.set || ""), g = d.g === "F" ? "F" : "M";
+    if (!OUTFIT_SETS.includes(set)) return err("ไม่รู้จักชุดนี้");
+    const ids = setIds(set, g);
+    if (!ids.length) return err("ชุดนี้ยังไม่ได้ตั้งสักช่อง");
+    if (!gearReady(a)) return err("เซิร์ฟใส่ชุดให้คุณไม่ได้ในตอนนี้");
+    queued(a, async () => { for (const id of ids) { try { await wear(a, id); } catch (e) { say(a, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } } });
+    return `กำลังใส่ชุด ${ids.length} ชิ้นให้คุณ (ของที่ยังไม่มีจะเข้ากระเป๋าคุณด้วย)`;
+  },
   reset(a, d) {
     if (!can(a, "reset")) return err("คุณไม่มีสิทธิ์ล้างผลคัดสรร");
     const r = resetRecord(String(d.key || ""));
@@ -712,11 +868,11 @@ let tagsShown = false;
 /** ตำแหน่งและข้อความของทุกคนที่รอคิว ส่งให้ทุกคนที่ออนไลน์ (เครื่องผู้เล่นวาดป้ายเหนือหัวเอง) */
 function syncTags() {
   const ahead = ceremony ? 1 : 0;
-  const entries = queue.map((p, i) => ({ p, n: i + 1 + ahead, text: `คิว ${i + 1 + ahead}` }));
+  const entries = queue.map((p, i) => ({ p, n: i + 1 + ahead, text: `คิว ${i + 1 + ahead}` }));   // v0.3.22 id = ชื่อตัวละคร ให้เครื่องผู้เล่นคำนวณความเร็วต่อคน
   // v0.3.20: ไม่แสดงป้าย "ถึงคิวแล้ว" (มีคำพูดหมวกและกล่องลำดับคิวบอกอยู่แล้ว)
   if (!entries.length && !tagsShown) return;
   tagsShown = entries.length > 0;
-  const lift = Number(cfg.queueTagHeightCm) || 60;
+  const lift = Number(cfg.queueTagHeightCm) || 105;
   const placed = entries.map((e) => ({ ...e, at: posOf(e.p) })).filter((e) => e.at);
   for (const q of online) {
     const me = posOf(q);
@@ -724,7 +880,7 @@ function syncTags() {
     for (const e of placed) {
       const mine = e.p === q;
       if (!mine && (!e.at || (me && me.areaId && e.at.areaId && me.areaId !== e.at.areaId))) continue;
-      list.push({ x: e.at ? e.at.x : 0, y: e.at ? e.at.y : 0, z: e.at ? e.at.z : 0, t: e.text, n: e.n || 0, me: mine });
+      list.push({ x: e.at ? e.at.x : 0, y: e.at ? e.at.y : 0, z: e.at ? e.at.z : 0, t: e.text, n: e.n || 0, id: sk(e.p), me: mine });
     }
     send(q, "dorm:tags", { list, lift, rangeCm: (Number(cfg.queueTagRangeM) || 40) * 100 });
   }
@@ -805,6 +961,7 @@ Events.on("playerConnect", (p) => {
   confSent.delete(p);
   const r = records[accKey(p)];
   if (r) { r.lastSeen = Date.now(); saveRecords(); }
+  outfitOnJoin(p);   // v0.3.22 ล้างบ้านตอนออฟไลน์ → เปลี่ยนชุดตอนเข้าเกม
 });
 Events.on("playerDisconnect", (p) => {
   online.delete(p);
@@ -867,7 +1024,7 @@ function startUp() {
   // v0.3.0 คนที่ออนไลน์อยู่ตอนเปิด resource (เช่นหลัง restart) ให้นับว่าออนไลน์เลย ไม่ต้องรอเข้าเกมใหม่
   try { for (const p of PlayerManager.getAll()) online.add(p); } catch { /* ไม่มีรายชื่อ */ }
   confTimer = setInterval(() => { try { syncConf(); } catch (e) { console.warn(`[${RES}] conf: ${e && e.message}`); } }, 1000);
-  tagTimer = setInterval(() => { try { syncTags(); } catch (e) { console.warn(`[${RES}] tags: ${e && e.message}`); } }, 200);
+  tagTimer = setInterval(() => { try { syncTags(); } catch (e) { console.warn(`[${RES}] tags: ${e && e.message}`); } }, 100);   // v0.3.22 เดิม 200
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   walkTimer = setInterval(() => { try { sendWalk(); } catch (e) { console.warn(`[${RES}] walk: ${e && e.message}`); } }, 1000);
   console.log(`[${RES}] v${VERSION} ready: คำถาม ${ok ? BANK.categories.reduce((n, c) => n + c.questions.length, 0) : 0} ข้อ ${BANK.categories.length} หมวด · เปิดรับ ${cfg.openFrom}-${cfg.openTo} ในเกม · เวลาในเกมตอนนี้ ${fmtMin(gameMinutes())} · กด F ที่จุดลงทะเบียน หรือพิมพ์ /${cfg.command} (data: ${DATA_DIR})`);
@@ -892,5 +1049,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }

@@ -1,6 +1,6 @@
 // =====================================================================
 // Portkey_Dormitory v0.3.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
-// แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เปิดปิดรับ) · 🎩 ผลคัดสรร (คิว · ผล · ล้างผล)
+// แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เปิดปิดรับ) · 🎩 ผลคัดสรร (คิว · ผล · ล้างผล) · 🧥 ชุดประจำบ้าน (v0.3.22)
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 (() => {
@@ -8,7 +8,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "set", find = "";
+  let X = null, tab = "set", find = "", oSet = "Gryffindor", oG = "M";
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
   const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
@@ -17,7 +17,7 @@
   const when = (ms) => { if (!ms) return ""; const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
   function tabs() {
-    const T = [["set", "📍 จุดและเวลา", P("setpoint") || P("open")], ["res", "🎩 ผลคัดสรร", P("view") || P("reset")]].filter((t) => t[2]);
+    const T = [["set", "📍 จุดและเวลา", P("setpoint") || P("open")], ["res", "🎩 ผลคัดสรร", P("view") || P("reset")], ["fit", "🧥 ชุดประจำบ้าน", P("outfit")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "set";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pd="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -64,9 +64,25 @@
     }).join("") || `<div class="empty">${f ? "ไม่พบ" : "ยังไม่มีใครผ่านการคัดสรร"}</div>`);
     return out.join("");
   }
+  // v0.3.22 ชุดประจำบ้าน: เลือกบ้าน (หรือ ไม่มีบ้าน) · ชาย/หญิง · ช่องละหนึ่งชิ้น
+  function fitTab() {
+    const sets = X.outfitSets || [], slots = X.outfitSlots || [], cur = (((X.outfits || {})[oSet] || {})[oG]) || {}, lists = X.gearList || null;
+    const out = [];
+    out.push(`<div class="pd-tip">หมวกประกาศบ้านแล้ว ผู้เล่นได้ชุดของบ้านนั้นและใส่ให้ทันที · ล้างผลคัดสรรแล้ว ถอดชุดบ้านคืน แล้วใส่ชุด "ไม่มีบ้าน" · ช่องที่ว่าง = ไม่เปลี่ยนช่องนั้น</div>`);
+    out.push(`<div class="tabs">${sets.map(([k, th]) => `<button class="${oSet === k ? "on" : ""}" data-pd="oset" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
+    out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
+    out.push(`<div class="sec"><span class="grow">ช่องชุด</span><button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button><button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button></div>`);
+    for (const [slot, th, icon] of slots) {
+      const id = cur[slot] || "";
+      const opts = lists && lists[slot] && lists[slot].length ? `<select class="in" data-pdslot="${slot}"><option value="">เลือกจากชุดที่คุณมี (${lists[slot].length})</option>${lists[slot].map((x) => `<option value="${esc(x)}" ${x === id ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>` : "";
+      const right = `<div class="pd-acts">${opts}${id ? `<button class="btn sm d" data-pd="oclr" data-v="${slot}">ลบ</button>` : ""}<button class="btn sm" data-pd="oedit" data-v="${slot}">✏️ ใส่รหัส</button></div>`;
+      out.push(SX.row("", `<span class="ic">${icon}</span>`, th, id ? esc(id) : `<span class="pd-mu">ว่าง</span>`, right, false));
+    }
+    return out.join("");
+  }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="pdg">${tabs()}${tab === "res" ? resTab() : setTab()}</div>`;
+    return `<div class="pdg">${tabs()}${tab === "res" ? resTab() : tab === "fit" ? fitTab() : setTab()}</div>`;
   }
   function click(e) {
     const el = e.target.closest("[data-pd]");
@@ -87,9 +103,24 @@
       }, { value: `${X.from}-${X.to}`, max: 20, ok: "บันทึก" });
       return true;
     }
+    if (a === "oset") { oSet = d.v; SX.renderAll(); return true; }
+    if (a === "og") { oG = d.v; SX.renderAll(); return true; }
+    if (a === "olist") { act("outfitList", {}); return true; }
+    if (a === "otry") { act("outfitTry", { set: oSet, g: oG }); return true; }
+    if (a === "oclr") { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: "" }); return true; }
+    if (a === "oedit") {
+      const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[d.v] || "";
+      SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic (ต้องขึ้นต้นด้วยชื่อช่องนี้)", cur, (v) => { act("outfitSet", { set: oSet, g: oG, slot: d.v, id: String(v || "").trim() }); }, { value: cur, max: 100, ok: "บันทึก" });
+      return true;
+    }
     if (a === "reset") { SX.askText("ล้างผลคัดสรร", `ล้างผลของ ${d.name} คนนี้จะไม่มีบ้าน และลงทะเบียนคัดสรรใหม่ได้`, null, () => act("reset", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
     return true;
   }
-  function input(e) { if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); return true; } return false; }
+  function input(e) {
+    if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); return true; }
+    const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
+    if (slot && e.target.value) { act("outfitSet", { set: oSet, g: oG, slot, id: e.target.value }); return true; }
+    return false;
+  }
   SX.registerPage(ID, { render, click, input, data(d) { X = d; return true; } });
 })();

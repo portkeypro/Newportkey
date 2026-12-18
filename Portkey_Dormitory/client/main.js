@@ -9,7 +9,7 @@ const RES = "Portkey_Dormitory";
 const PANEL_UI = `fw://resources/${RES}/ui/panel.html`;
 const HUD_UI = `fw://resources/${RES}/ui/hud.html`;
 const OVERLAY_UI = `fw://resources/${RES}/ui/overlay.html`;
-const TAG_LIFT_CM = 60;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
+const TAG_LIFT_CM = 105;  // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
 const REG_WIDTH_CM = 150;   // v0.3.21 ความกว้างป้ายลงทะเบียนในโลก (ซม.) ประมาณหนังสือที่กางอยู่
 const REG_MIN_VH = 14, REG_MAX_VH = 90; // ขนาดเล็กสุด/ใหญ่สุดบนจอ (หน่วย % ของความสูงจอ)
 
@@ -91,10 +91,23 @@ let conf = { show: false, key: "F", radiusCm: 500, point: null };
 Events.on("dorm:conf", (raw) => { const d = parse(raw); if (d) conf = { ...conf, ...d }; });
 
 let tagList = [], tagsAt = 0, tagRangeCm = 4000, tagLift = TAG_LIFT_CM;
+// v0.3.22 ป้ายลื่นตามตัว: จำตำแหน่ง 2 ครั้งล่าสุดของแต่ละคน แล้วเดาตำแหน่งปัจจุบันจากความเร็ว
+const tagTrack = new Map();   // id -> { x, y, z, t, vx, vy, vz }
+const MAX_AHEAD_MS = 250;     // เดาไปข้างหน้าได้ไม่เกินนี้ (กันป้ายพุ่งเลยตอนหยุด)
 Events.on("dorm:tags", (raw) => {
   const d = parse(raw);
   tagList = Array.isArray(d.list) ? d.list : [];
   tagsAt = Date.now();
+  const seen = new Set();
+  for (const t of tagList) {
+    if (!t || !t.id || !Number.isFinite(Number(t.x))) continue;
+    seen.add(t.id);
+    const prev = tagTrack.get(t.id), now = tagsAt, x = Number(t.x), y = Number(t.y), z = Number(t.z);
+    let vx = 0, vy = 0, vz = 0;
+    if (prev && now - prev.t > 20 && now - prev.t < 1000) { const dt = now - prev.t; vx = (x - prev.x) / dt; vy = (y - prev.y) / dt; vz = (z - prev.z) / dt; }
+    tagTrack.set(t.id, { x, y, z, t: now, vx, vy, vz });
+  }
+  for (const k of [...tagTrack.keys()]) if (!seen.has(k)) tagTrack.delete(k);
   if (d.rangeCm) tagRangeCm = Number(d.rangeCm) || tagRangeCm;
   if (d.lift != null) tagLift = Number(d.lift) || TAG_LIFT_CM;
 });
@@ -142,7 +155,7 @@ function sendOverlay(state) {
   try { Web.emit(ovId, "ov:state", state); } catch { /* ไม่เป็นไร */ }
 }
 
-// ---------------- วนทุก 50 มิลลิวินาที: ป้าย F และป้ายคิว ----------------
+// ---------------- วนทุก 33 มิลลิวินาที: ป้าย F และป้ายคิว ----------------
 let promptOk = false;
 ensureOverlay();
 setInterval(() => {
@@ -169,15 +182,20 @@ setInterval(() => {
     }
   }
   if (pos && Date.now() - tagsAt < 1500) {
+    const now = Date.now();
     for (const t of tagList) {
       if (!t || !Number.isFinite(Number(t.x))) continue;
-      if (!t.me && dist3(pos, t) > tagRangeCm) continue;
-      const at = project({ x: t.x, y: t.y, z: t.z + tagLift });
+      // v0.3.22 ป้ายตัวเอง = ตำแหน่งจากเครื่องตัวเองทุกรอบ · คนอื่น = ตำแหน่งล่าสุด + ความเร็ว × เวลาที่ผ่านไป
+      let w = { x: Number(t.x), y: Number(t.y), z: Number(t.z) };
+      if (t.me) w = { x: pos.x, y: pos.y, z: pos.z };
+      else { const k = t.id && tagTrack.get(t.id); if (k) { const dt = Math.min(MAX_AHEAD_MS, now - k.t); w = { x: k.x + k.vx * dt, y: k.y + k.vy * dt, z: k.z + k.vz * dt }; } }
+      if (!t.me && dist3(pos, w) > tagRangeCm) continue;
+      const at = project({ x: w.x, y: w.y, z: w.z + tagLift });
       if (onScreen(at)) st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me });
     }
   }
   sendOverlay(st);
-}, 50);
+}, 33);   // v0.3.22 เดิม 50 ms ให้ป้ายลื่นขึ้น
 
 // ---------------- กด F = เปิดลงทะเบียน (เซิร์ฟตรวจระยะและสิทธิ์อีกครั้ง) ----------------
 let lastF = 0;
