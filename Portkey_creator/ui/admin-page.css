@@ -1,0 +1,11 @@
+/* Portkey_creator: หน้า "หน้าสร้างตัวละคร" ในเมนู sixski-admin */
+.pkc-card { background: #202024; border-radius: 12px; padding: 4px 6px; margin: 0 0 10px; }
+.pkc-h { font-weight: 700; font-size: 13px; padding: 10px 8px 4px; }
+.pkc-h .mu { font-weight: 400; font-size: 11px; margin-left: 6px; }
+.pkc-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; }
+.pkc-row .l { flex: 1; min-width: 0; }
+.pkc-row .l small { display: block; color: #8d8d94; font-size: 11px; }
+.pkc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.pkc-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.pkc-range { flex: 1; accent-color: #ececee; }
+.pkc-btns { display: flex; gap: 6px; flex-wrap: wrap; padding: 4px 8px 10px; }

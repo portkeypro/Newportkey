@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Portkey · สร้างตัวละคร</title>
+<style>
+@font-face { font-family: "Taviraj"; src: url("fonts/Taviraj-Bold.ttf") format("truetype"); font-weight: 700; }
+:root { --bg: #0c1a26; --panel: #132636; --panel-2: #1b3446; --tile: #0f2130; --line: #2c4658; --gold: #f3d58e; --gold-frame: #d9b46a; --gold-dark: #6d5a34; --text: #e9e2cf; --muted: #8fa3ad; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; color: var(--text); font-family: "Leelawadee UI", "Segoe UI", sans-serif; font-size: 14px; user-select: none; overflow: hidden; }
+button { font: inherit; color: inherit; cursor: pointer; }
+#stage { position: fixed; inset: 0; }
+#panel { position: fixed; left: 28px; top: 28px; bottom: 28px; width: 520px; background: linear-gradient(180deg, rgba(19,38,54,.97), rgba(12,26,38,.97)); border: 1px solid var(--gold-dark); border-radius: 10px; box-shadow: 0 10px 40px rgba(0,0,0,.5), inset 0 0 0 1px rgba(243,213,142,.08); display: flex; flex-direction: column; }
+#head { padding: 16px 20px 8px; text-align: center; }
+#head h1 { margin: 0; font-family: "Taviraj", serif; font-size: 26px; color: var(--gold); letter-spacing: .5px; }
+#head .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+#tabs { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 12px 4px; }
+.arrow { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--gold-dark); background: var(--bg); color: var(--gold-frame); font-size: 13px; padding: 0; }
+.tab { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--gold-dark); background: var(--tile); color: var(--gold-frame); font-family: "Taviraj", serif; font-size: 16px; padding: 0; transition: box-shadow .15s; }
+.tab.on { border: 3px solid var(--gold); color: var(--gold); box-shadow: 0 0 14px rgba(243,213,142,.45); background: var(--panel-2); }
+.tab.empty { opacity: .35; }
+#tabTitle { text-align: center; font-family: "Taviraj", serif; color: var(--gold); font-size: 17px; padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin: 0 20px; }
+#body { flex: 1; overflow-y: auto; padding: 8px 20px 12px; }
+#body::-webkit-scrollbar { width: 8px; } #body::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+.sec { margin: 12px 0 4px; }
+.sec .th { display: flex; justify-content: space-between; align-items: baseline; color: var(--gold-frame); font-weight: 700; font-size: 13px; margin-bottom: 7px; }
+.sec .th .v { color: var(--muted); font-weight: 400; font-size: 12px; }
+.sws { display: grid; grid-template-columns: repeat(10, 1fr); gap: 7px; }
+.sw { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); background: var(--tile); padding: 0; overflow: hidden; font-size: 11px; color: var(--muted); }
+.sw.on { border: 3px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.5); }
+.sw img, .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 7px; }
+.cards.big { grid-template-columns: repeat(5, 1fr); }
+.card { aspect-ratio: 4 / 5; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2); padding: 0; overflow: hidden; position: relative; }
+.card.on { border: 2px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.45); }
+.card .n { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: linear-gradient(transparent, rgba(12,26,38,.9)); color: var(--text); padding: 6px 0 3px; }
+.card .num { display: flex; align-items: center; justify-content: center; height: 100%; font-family: "Taviraj", serif; font-size: 18px; color: var(--gold-frame); }
+.field { margin: 14px 0 4px; }
+.field label { display: block; color: var(--gold-frame); font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.field .ro { background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; }
+.field input { width: 100%; background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; color: var(--text); font: inherit; outline: none; user-select: text; }
+.field input:focus { border-color: var(--gold-frame); }
+.field input.bad { border-color: #d9534f; }
+.field .hint { color: var(--muted); font-size: 11px; margin-top: 5px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.choice { background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 10px 0; color: var(--gold-frame); font-family: "Taviraj", serif; }
+.choice.on { border: 2px solid var(--gold); color: var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.35); }
+.pitch { width: 100%; accent-color: var(--gold-frame); }
+.none { color: var(--muted); text-align: center; padding: 30px 0; }
+#foot { display: flex; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+#foot button { flex: 1; border-radius: 6px; padding: 10px 0; font-weight: 700; }
+#prev, #skip { background: var(--tile); border: 1px solid var(--gold-dark); color: var(--gold-frame); }
+#next { background: var(--gold-frame); border: 1px solid var(--gold); color: #1a1408; }
+#next:disabled { opacity: .5; cursor: default; }
+#time { position: fixed; top: 28px; right: 28px; width: 300px; background: rgba(12,26,38,.9); border: 1px solid var(--gold-dark); border-radius: 10px; padding: 12px 14px; }
+#time .row { display: flex; justify-content: space-between; align-items: baseline; }
+#time b { color: var(--gold); font-family: "Taviraj", serif; font-size: 18px; }
+#time input { width: 100%; accent-color: var(--gold-frame); margin: 8px 0 2px; }
+#time .hint { color: var(--muted); font-size: 11px; }
+#help { position: fixed; right: 28px; bottom: 28px; color: var(--muted); font-size: 12px; background: rgba(12,26,38,.75); border-radius: 8px; padding: 7px 12px; }
+.toast { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%) translateY(20px); background: #173a2b; color: #a8f0c6; border: 1px solid #2b6b4c; border-radius: 8px; padding: 10px 18px; opacity: 0; transition: all .2s; pointer-events: none; }
+.toast.bad { background: #3a1715; color: #ff9a8d; border-color: #6b2a24; }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+#saving { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); font-family: "Taviraj", serif; color: var(--gold); font-size: 22px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="panel">
+  <div id="head"><h1>สร้างตัวละคร</h1><div class="sub">เลือกได้ทุกหมวด กด "บันทึก" ที่ขั้นสุดท้าย</div></div>
+  <div id="tabs"></div>
+  <div id="tabTitle"></div>
+  <div id="body"><div class="none">กำลังโหลดตัวเลือกจากเกม…</div></div>
+  <div id="foot"><button id="prev">ย้อนกลับ</button><button id="next">ถัดไป</button></div>
+</div>
+<div id="time" hidden>
+  <div class="row"><span>เวลาบนจอเรา</span><b id="hourText">12:00</b></div>
+  <input id="hour" type="range" min="0" max="23" step="1" value="12">
+  <div class="hint">เปลี่ยนแค่บนจอเรา · ตอนนี้อยู่มิติของตัวเอง ไม่เห็นคนอื่น</div>
+</div>
+<div id="help">ลากเมาส์ / A D = หมุนตัว · ลูกกลิ้ง = ซูม</div>
+<div id="saving">กำลังบันทึก…</div>
+<script>
+"use strict";
+function send(name, payload) { if (typeof callEvent === "function") callEvent(name, payload == null ? null : JSON.stringify(payload)); }
+function on(name, fn) { window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความธรรมดา */ } } fn(d); }); }
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
+const roman = (n) => ROMAN[n - 1] || String(n);
+let D = null, tab = 0, thai = "", first = "", last = "", pronoun = "", voice = { tone: 0, pitch: 0 };
+const NAME_RE = /^[\p{L}\p{M}' -]+$/u;
+const thumbs = {};      // "key|i" -> src
+const asked = new Set();
+let toastTimer = 0;
+function toast(msg, ok = true) {
+  let t = $("pk-toast");
+  if (!t) { t = document.createElement("div"); t.id = "pk-toast"; t.className = "toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.toggle("bad", !ok); t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
+}
+const isLast = () => D && tab === D.tabs.length - 1;
+function label(sec, i) { return sec.emptyFirst && i === 0 ? "ไม่มี" : String(sec.emptyFirst ? i : i + 1); }
+function renderTabs() {
+  $("tabs").innerHTML = `<button class="arrow" data-step="-1" aria-label="หมวดก่อนหน้า">‹</button>` +
+    D.tabs.map((t, i) => `<button class="tab${i === tab ? " on" : ""}${t.sections.length || t.id === "final" ? "" : " empty"}" data-tab="${i}" title="${esc(t.th)}">${esc(t.roman)}</button>`).join("") +
+    `<button class="arrow" data-step="1" aria-label="หมวดถัดไป">›</button>`;
+  const t = D.tabs[tab];
+  $("tabTitle").textContent = `${t.roman} · ${t.th}`;
+  $("prev").textContent = tab === 0 ? (D.create ? "ย้อนกลับ" : "ข้าม") : "ย้อนกลับ";
+  $("prev").disabled = tab === 0 && D.create;
+  $("next").textContent = isLast() ? "บันทึก" : "ถัดไป";
+}
+function secHtml(sec) {
+  const picked = sec.index >= 0 ? label(sec, sec.index) : "ค่าที่ตั้งเอง";
+  const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${sec.count}</span></div>`;
+  let items = "";
+  for (let i = 0; i < sec.count; i++) {
+    const src = thumbs[`${sec.key}|${i}`];
+    const img = src ? `<img src="${src}" alt="">` : "";
+    if (sec.color) items += `<button class="sw${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(label(sec, i))}">${img || esc(label(sec, i))}</button>`;
+    else items += `<button class="card${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(label(sec, i))}">${img || `<span class="num">${esc(sec.group === "preset" ? roman(i + 1) : label(sec, i))}</span>`}${img ? `<span class="n">${esc(sec.group === "preset" ? roman(i + 1) : label(sec, i))}</span>` : ""}</button>`;
+  }
+  return `<div class="sec">${th}<div class="${sec.color ? "sws" : sec.group === "preset" ? "cards big" : "cards"}">${items}</div></div>`;
+}
+function renderBody() {
+  const t = D.tabs[tab];
+  let html = t.sections.map(secHtml).join("");
+  if (t.id === "final") {
+    if (D.create) {
+      html += `<div class="field"><label>ชื่อตัวละคร (ภาษาอังกฤษ) *</label><div class="two"><input id="first" maxlength="32" placeholder="ชื่อ เช่น Harry" value="${esc(first)}"><input id="last" maxlength="32" placeholder="นามสกุล เช่น Potter" value="${esc(last)}"></div><div class="hint">ใช้ได้แค่ตัวอักษร ช่องว่าง - และ ' · เปลี่ยนทีหลังไม่ได้</div></div>`;
+      if (D.pronoun) html += `<div class="field"><label>หอนอน *</label><div class="two"><button class="choice${pronoun === "witch" ? " on" : ""}" data-pronoun="witch">แม่มด (Witch)</button><button class="choice${pronoun === "wizard" ? " on" : ""}" data-pronoun="wizard">พ่อมด (Wizard)</button></div></div>`;
+    } else {
+      html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>`;
+    }
+    if (D.voice) html += `<div class="field"><label>เสียง</label><div class="two"><button class="choice${voice.tone === 0 ? " on" : ""}" data-tone="0">เสียงที่ 1</button><button class="choice${voice.tone === 1 ? " on" : ""}" data-tone="1">เสียงที่ 2</button></div><label style="margin-top:10px">ระดับเสียง <span class="hint" id="pitchText">${voice.pitch + 3} / 5</span></label><input class="pitch" id="pitch" type="range" min="-2" max="2" step="1" value="${voice.pitch}"></div>`;
+    if (D.thai) html += `<div class="field"><label>คำอ่านภาษาไทย${D.thaiRequired ? " *" : ""}</label><input id="thai" maxlength="40" placeholder="เช่น แฮร์รี่ พอตเตอร์" value="${esc(thai)}"><div class="hint">ชื่ออังกฤษใช้ในเกม · คำอ่านไทยไว้ให้คนอื่นอ่านชื่อเราถูก</div></div>`;
+  }
+  if (!html) html = `<div class="none">แถบนี้ไม่มีตัวเลือก</div>`;
+  const keep = $("body").scrollTop;
+  $("body").innerHTML = html;
+  $("body").scrollTop = keep;
+  for (const sec of t.sections) {
+    if (asked.has(sec.key)) continue;
+    asked.add(sec.key);
+    for (let from = 0; from < sec.count; from += 80) send("ck:thumbs", { key: sec.key, from, to: from + 80 });
+  }
+}
+function render() { if (!D) return; renderTabs(); renderBody(); }
+function go(i) { if (!D) return; tab = Math.max(0, Math.min(D.tabs.length - 1, i)); $("body").scrollTop = 0; render(); }
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || !D) return;
+  if (b.dataset.tab) return go(+b.dataset.tab);
+  if (b.dataset.step) return go(tab + +b.dataset.step);
+  if (b.dataset.key) return send("ck:opt", { key: b.dataset.key, index: +b.dataset.i });
+  if (b.dataset.pronoun) { pronoun = b.dataset.pronoun; return renderBody(); }
+  if (b.dataset.tone) { voice.tone = +b.dataset.tone; send("ck:voice", voice); return renderBody(); }
+  if (b.id === "prev") { if (tab === 0) return D.create ? null : send("ck:skip", {}); return go(tab - 1); }
+  if (b.id === "next") {
+    if (!isLast()) return go(tab + 1);
+    if (D.create) {
+      if (!NAME_RE.test(first.trim()) || !NAME_RE.test(last.trim())) { const el = $(!NAME_RE.test(first.trim()) ? "first" : "last"); if (el) { el.classList.add("bad"); el.focus(); } return toast("ใส่ชื่อและนามสกุลเป็นตัวอักษรภาษาอังกฤษ", false); }
+      if (D.pronoun && !pronoun) return toast("เลือกแม่มดหรือพ่อมดก่อนนะ", false);
+    }
+    if (D.thai && D.thaiRequired && !thai.trim()) { const el = $("thai"); if (el) { el.classList.add("bad"); el.focus(); } return toast("กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false); }
+    $("next").disabled = true; setTimeout(() => { $("next").disabled = false; }, 3000);
+    return send("ck:save", { thai: thai.trim(), first: first.trim(), last: last.trim(), pronoun });
+  }
+});
+document.addEventListener("change", (e) => { if (e.target.id === "pitch") send("ck:voice", voice); });
+document.addEventListener("input", (e) => {
+  if (e.target.id === "thai") { thai = e.target.value; e.target.classList.remove("bad"); }
+  if (e.target.id === "first") { first = e.target.value; e.target.classList.remove("bad"); }
+  if (e.target.id === "last") { last = e.target.value; e.target.classList.remove("bad"); }
+  if (e.target.id === "pitch") { voice.pitch = +e.target.value; $("pitchText").textContent = `${voice.pitch + 3} / 5`; }
+  if (e.target.id === "hour") { const h = +e.target.value; $("hourText").textContent = `${String(h).padStart(2, "0")}:00`; send("ck:hour", { hour: h }); }
+});
+// หมุนตัว / ซูม บนพื้นที่ว่าง
+let drag = null;
+$("stage").addEventListener("mousedown", (e) => { drag = e.clientX; });
+window.addEventListener("mouseup", () => { drag = null; });
+window.addEventListener("mousemove", (e) => { if (drag === null) return; const dx = e.clientX - drag; if (Math.abs(dx) >= 2) { send("ck:rotate", { yaw: -dx * 0.6 }); drag = e.clientX; } });
+$("stage").addEventListener("wheel", (e) => { send("ck:zoom", { d: e.deltaY > 0 ? 20 : -20 }); }, { passive: true });
+
+on("ck:data", (d) => {
+  if (!d || !Array.isArray(d.tabs)) return;
+  const first = !D;
+  D = d;
+  if (first) {
+    thai = d.thaiName || "";
+    if (d.voice) voice = { tone: d.voice.tone ? 1 : 0, pitch: Math.max(-2, Math.min(2, d.voice.pitch | 0)) };
+    $("head").querySelector(".sub").textContent = d.create ? "ตัวละครใหม่ · ตั้งชื่อที่ขั้นสุดท้าย (VI) แล้วกด \"บันทึก\"" : "เลือกได้ทุกหมวด กด \"บันทึก\" ที่ขั้นสุดท้าย";
+    $("time").hidden = !d.selfTime;
+    $("hour").value = d.hour; $("hourText").textContent = `${String(d.hour).padStart(2, "0")}:00`;
+    const startAt = d.tabs.findIndex((t) => t.sections.length);
+    tab = startAt >= 0 ? startAt : d.tabs.length - 1;
+  }
+  render();
+});
+on("ck:thumb", (d) => {
+  if (!d || !d.id || !d.src) return;
+  thumbs[d.id] = d.src;
+  const [key, i] = String(d.id).split("|");
+  const el = document.querySelector(`[data-key="${CSS.escape(key)}"][data-i="${CSS.escape(i)}"]`);
+  if (!el || el.querySelector("img")) return;
+  const isCard = el.classList.contains("card");
+  const text = el.textContent;
+  el.innerHTML = `<img src="${d.src}" alt="">${isCard ? `<span class="n">${esc(text)}</span>` : ""}`;
+});
+on("ck:toast", (d) => { if (d && d.msg) toast(d.msg, d.ok !== false); if (d && d.ok === false) { $("saving").style.display = "none"; $("next").disabled = false; } });
+on("ck:saving", () => { $("saving").style.display = "flex"; });
+send("ck:ready", {});
+</script>
+</body>
+</html>

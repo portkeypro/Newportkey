@@ -1,0 +1,432 @@
+// เทสจำลองเซิร์ฟ: node test/server.test.js
+"use strict";
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkcreator-"));
+process.env.PKCREATOR_DATA_DIR = DATA;
+process.env.PKCREATOR_TEST = "1";
+const FND = fs.mkdtempSync(path.join(os.tmpdir(), "pkcreator-fnd-"));
+process.env.PKCREATOR_FOUNDATIONS_DIR = FND;
+
+// ---- ของปลอมจากเกม ----
+const errors = [];
+const origError = console.error;
+console.error = (...a) => { errors.push(a.join(" ")); };
+console.log = () => {};
+const handlers = new Map(), client = new Map(), exportsMap = new Map();
+global.Events = { on: (n, f) => handlers.set(n, f), onClient: (n, f) => client.set(n, f), emit() {} };
+global.Exports = {
+  register: (n, v) => exportsMap.set(n, v),
+  get: (res, n) => (res === "sixski-admin" && n === "api" ? sixski : null),
+};
+const metaCalls = [];
+let metaFail = false;
+// Foundations จำลอง: บัญชี -> ตัวละคร
+const accounts = new Map();   // player.id -> { id, chars: [], last }
+let nextChar = 900;
+const selects = [], uiOpens = [];
+const core = {
+  metadata: {
+    setCharacter: async (cid, key, val) => { if (metaFail) throw new Error("db down"); metaCalls.push([cid, key, val]); },
+    getAccount: async (aid, key) => { const a = [...accounts.values()].find((x) => x.id === aid); return key === "hmp-characters:last" && a ? a.last : undefined; },
+    setAccount: async (aid, key, v) => { const a = [...accounts.values()].find((x) => x.id === aid); if (a && key === "hmp-characters:last") a.last = v; return v; },
+  },
+  sessions: { get: (p) => (accounts.has(p.id) ? { player: p, account: { id: accounts.get(p.id).id } } : null) },
+  characters: {
+    active: (p) => (accounts.get(p.id) || {}).active || null,
+    list: async (p) => (accounts.get(p.id) || { chars: [] }).chars,
+    create: async (p, input) => { const c = { id: ++nextChar, name: input.name, updatedAt: new Date().toISOString() }; accounts.get(p.id).chars.push(c); return c; },
+    select: async (p, id) => { const a = accounts.get(p.id); const c = a.chars.find((x) => x.id === id); if (!c) throw new Error("not found"); a.active = c; selects.push([p.id, id]); return c; },
+  },
+};
+const memberships = new Map([[11, "ravenclaw"], [902, "gryffindor"]]);
+const houses = { membership: { get: async (cid) => (memberships.has(cid) ? { house: memberships.get(cid) } : null) } };
+const hmpChars = { ui: { open: async (p, o) => { uiOpens.push([p.id, o.mode]); } } };
+global.Imports = { get: (n) => (n === "hmp-core" ? core : n === "hmp-houses" ? houses : n === "hmp-characters" ? hmpChars : null) };
+const players = [];
+const chat = [];
+global.Chat = { sendToPlayer: (p, text) => chat.push([p.id, text]) };
+global.PlayerManager = { getAll: () => players };
+function mkPlayer(id) {
+  const p = { id, nickname: `P${id}`, connected: true, virtualWorld: 0, position: { x: 10, y: 20, z: 395 }, sent: [], teleports: [],
+    emit(ev, json) { this.sent.push([ev, JSON.parse(json)]); },
+    setVirtualWorld(w) { this.virtualWorld = w; },
+    teleport(x, y, z, o) { this.teleports.push({ x, y, z, yaw: o && o.yaw }); this.position = { x, y, z }; } };
+  players.push(p);
+  return p;
+}
+const last = (p, ev) => [...p.sent].reverse().find((s) => s[0] === ev);
+const perms = new Map();   // player.id -> Set(perm)
+const pages = new Map(), notes = [];
+const sixski = {
+  registerPerms: (res, list, grp) => { sixski.permList = { res, list, grp }; return list.length; },
+  registerPage: (def) => { pages.set(def.id, def); return true; },
+  refreshPage() {}, notify: (p, msg, ok) => notes.push([p.id, msg, ok]), log() {},
+  can: (p, perm) => !!(perms.get(p.id) && perms.get(p.id).has(perm)),
+  playerList: () => players.map((p) => ({ id: String(p.id), nickname: p.nickname })),
+  findPlayer: (id) => players.find((p) => String(p.id) === String(id)) || null,
+};
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+// ---- โหลด ----
+const before = Date.now();
+const S = require(path.join(__dirname, "..", "server", "main.js"));
+const loaded = (p, cid, createdAt) => handlers.get("hmp:character:loaded")({ session: { player: p }, character: { id: cid, name: `Char ${cid}`, createdAt } });
+const spawn = (p) => handlers.get("hmp:spawn:complete")({ session: { player: p } });
+
+test("เริ่มทำงาน: สร้างไฟล์ตั้งค่า ลงทะเบียนหน้าแอดมินและสิทธิ์ ส่ง api", () => {
+  const s = JSON.parse(fs.readFileSync(path.join(DATA, "settings.json"), "utf8"));
+  assert.ok(s.installedAt >= before);
+  assert.ok(pages.has("pkcreator"));
+  assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.0.0");
+});
+
+test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
+  const admin = mkPlayer(1);
+  const page = pages.get("pkcreator");
+  assert.strictEqual(page.show(admin), false);
+  assert.ok(page.act(admin, "toggle", { key: "isolate" }).error);
+  perms.set(1, new Set(["Portkey_creator.settings"]));
+  assert.strictEqual(page.show(admin), true);
+  page.act(admin, "spotHere", { name: "ห้องโถงใหญ่" });
+  assert.ok(last(admin, "pkcreator:where"));
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 1180.4, y: -3402, z: 845, yaw: -90 }));
+  assert.deepStrictEqual(S.settings().spot, { x: 1180, y: -3402, z: 845, yaw: 270, name: "ห้องโถงใหญ่" });
+  assert.ok(notes.some((n) => n[0] === 1 && n[2] !== false));
+  // ส่งตำแหน่งมาเองโดยไม่ได้กดปุ่ม = ไม่สน
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 0, y: 0, z: 0 }));
+  assert.strictEqual(S.settings().spot.x, 1180);
+});
+
+test("ตั้งค่าผิดรูปแบบถูกปฏิเสธ", () => {
+  const admin = players.find((p) => p.id === 1);
+  const page = pages.get("pkcreator");
+  assert.ok(page.act(admin, "hour", { hour: 30 }).error);
+  assert.ok(page.act(admin, "toggle", { key: "installedAt" }).error);
+  assert.ok(page.act(admin, "hide", { group: "nope" }).error);
+  assert.ok(page.act(admin, "camera", { camera: "top" }).error);
+  assert.strictEqual(page.act(admin, "hour", { hour: 18 }), null);
+  assert.strictEqual(S.settings().hour, 18);
+  page.act(admin, "hide", { group: "glasses" });
+  assert.deepStrictEqual(S.settings().hidden, ["glasses"]);
+  page.act(admin, "hide", { group: "glasses" });
+  assert.deepStrictEqual(S.settings().hidden, []);
+});
+
+test("ตัวละครเดิม (สร้างก่อนติดตั้ง) เกิดแล้วไม่เด้ง", async () => {
+  const p = mkPlayer(2);
+  loaded(p, 77, "2020-01-01T00:00:00Z");
+  spawn(p);
+  await wait(2700);
+  assert.ok(!last(p, "pkcreator:open"));
+});
+
+test("ตัวละครใหม่ (เห็นหน้าสร้างของ Foundations) เกิดแล้วเปิดหน้าของเรา + แยกมิติ + วาร์ปไปจุด", async () => {
+  const p = mkPlayer(3);
+  loaded(p, 101, null);
+  client.get("pkcreator:sawCreator")(p);
+  spawn(p);
+  await wait(2700);
+  const o = last(p, "pkcreator:open");
+  assert.ok(o, "should open");
+  assert.strictEqual(o[1].hour, 18);
+  assert.strictEqual(o[1].name, "Char 101");
+  assert.strictEqual(p.virtualWorld, 5000003);
+  assert.deepStrictEqual(p.teleports[0], { x: 1180, y: -3402, z: 845 + 95, yaw: 270 });
+  assert.ok(S.sessions.has(3));
+});
+
+test("บันทึก: เก็บคำอ่านไทย + หน้าตาติดเลขตัวละคร แล้วคืนมิติและพากลับ", async () => {
+  const p = players.find((x) => x.id === 3);
+  client.get("pkcreator:save")(p, JSON.stringify({ thai: "  แฮร์รี่<b>  " }));
+  assert.ok(last(p, "pkcreator:commit"));
+  handlers.get("playerAppearanceChanged")(p, { presets: { hairStyle: "H2" } });
+  await wait(20);
+  assert.deepStrictEqual(metaCalls.find((c) => c[1] === "look"), [101, "look", { presets: { hairStyle: "H2" } }]);
+  assert.deepStrictEqual(metaCalls.find((c) => c[1] === "nameTh"), [101, "nameTh", "แฮร์รี่b"]);
+  assert.ok(last(p, "pkcreator:close"));
+  assert.strictEqual(p.virtualWorld, 0);
+  assert.deepStrictEqual(p.teleports[1], { x: 10, y: 20, z: 395, yaw: 0 });
+  assert.ok(!S.sessions.has(3));
+  const saved = JSON.parse(fs.readFileSync(path.join(DATA, "characters.json"), "utf8"));
+  assert.strictEqual(saved["101"].thai, "แฮร์รี่b");
+  assert.strictEqual(exportsMap.get("api").thaiName(101), "แฮร์รี่b");
+  assert.strictEqual(exportsMap.get("api").thaiName(p), "แฮร์รี่b");
+});
+
+test("ตัวละครเดียวกันเข้าใหม่ (player.id ใหม่) ไม่เด้งซ้ำ", async () => {
+  handlers.get("playerDisconnect")(players.find((x) => x.id === 3));
+  const p = mkPlayer(9);
+  loaded(p, 101, null);
+  client.get("pkcreator:sawCreator")(p);
+  spawn(p);
+  await wait(2700);
+  assert.ok(!last(p, "pkcreator:open"));
+});
+
+test("บังคับคำอ่านไทย: บันทึก/ข้ามแบบว่างไม่ได้", () => {
+  const admin = players.find((p) => p.id === 1);
+  pages.get("pkcreator").act(admin, "toggle", { key: "thaiRequired" });
+  const p = mkPlayer(4);
+  loaded(p, 202, Date.now());
+  assert.strictEqual(typeof S.openFor(p, null), "string");
+  client.get("pkcreator:save")(p, JSON.stringify({ thai: "   " }));
+  assert.ok(!last(p, "pkcreator:commit"));
+  assert.strictEqual(last(p, "pkcreator:toast")[1].ok, false);
+  client.get("pkcreator:skip")(p);
+  assert.ok(S.sessions.has(4));
+  pages.get("pkcreator").act(admin, "toggle", { key: "thaiRequired" });
+  client.get("pkcreator:skip")(p);
+  assert.ok(!S.sessions.has(4));
+  assert.ok(S.chars()["202"] && S.chars()["202"].t);
+});
+
+test("บันทึกลง Foundations ไม่สำเร็จ: ขึ้น error ไม่นับว่าแต่งแล้ว", async () => {
+  const p = mkPlayer(5);
+  loaded(p, 303, Date.now());
+  S.openFor(p, null);
+  metaFail = true;
+  errors.length = 0;
+  client.get("pkcreator:save")(p, JSON.stringify({ thai: "" }));
+  handlers.get("playerAppearanceChanged")(p, { presets: {} });
+  await wait(20);
+  metaFail = false;
+  assert.ok(errors.some((e) => e.includes("save look of character 303 failed")));
+  assert.ok(!S.chars()["303"] || !S.chars()["303"].t);
+  assert.ok(!S.sessions.has(5));
+  assert.strictEqual(p.virtualWorld, 0);
+});
+
+test("หลุดกลางคัน: ไม่ค้าง ไม่นับว่าแต่งแล้ว", () => {
+  const p = mkPlayer(6);
+  loaded(p, 404, Date.now());
+  S.openFor(p, null);
+  handlers.get("playerDisconnect")(p);
+  assert.ok(!S.sessions.has(6));
+  assert.ok(!S.chars()["404"]);
+});
+
+test("เห็นหน้าสร้างตัวละครหลังเกิดแล้ว (เช่น ร้านตัดผม) ไม่นับเป็นตัวละครใหม่", () => {
+  const p = mkPlayer(7);
+  loaded(p, 505, null);
+  spawn(p);
+  client.get("pkcreator:sawCreator")(p);
+  assert.strictEqual(S.isNewCharacter(7), false);
+});
+
+test("แอดมินเปิดให้ผู้เล่นแต่งใหม่ได้ (ต้องมีสิทธิ์ open)", () => {
+  const helper = mkPlayer(8);
+  const page = pages.get("pkcreator");
+  assert.ok(page.act(helper, "openFor", { id: "7" }).error);
+  perms.set(8, new Set(["Portkey_creator.open"]));
+  assert.strictEqual(typeof page.act(helper, "openFor", { id: "7" }), "string");
+  assert.ok(page.act(helper, "openFor", { id: "7" }).error, "already open");
+  assert.ok(page.act(helper, "openFor", { id: "999" }).error);
+  assert.ok(page.act(helper, "toggle", { key: "isolate" }).error, "open perm cannot change settings");
+  client.get("pkcreator:cancel")(players.find((p) => p.id === 7));
+  assert.ok(!S.sessions.has(7));
+});
+
+test("ไม่มีข้อมูลตัวละคร: เปิดไม่ได้และขึ้น error", () => {
+  const p = mkPlayer(10);
+  errors.length = 0;
+  assert.ok(S.openFor(p, null).error);
+  assert.ok(errors.some((e) => e.includes("no Foundations character loaded")));
+  handlers.get("hmp:character:loaded")({ session: { player: p }, character: {} });
+  assert.ok(errors.some((e) => e.includes("without character id")));
+});
+
+test("client เปิดหน้าไม่ได้ / commit ไม่ได้: ขึ้น error และคืนมิติ", () => {
+  const p = mkPlayer(11);
+  loaded(p, 606, Date.now());
+  S.openFor(p, null);
+  errors.length = 0;
+  client.get("pkcreator:openFailed")(p, JSON.stringify({ reason: "Creator API missing" }));
+  assert.ok(errors.some((e) => e.includes("Creator API missing")));
+  assert.strictEqual(p.virtualWorld, 0);
+  S.openFor(p, null);
+  client.get("pkcreator:save")(p, "{}");
+  client.get("pkcreator:commitFailed")(p, JSON.stringify({ reason: "commit false" }));
+  assert.ok(errors.some((e) => e.includes("commit false")));
+  assert.ok(!S.sessions.has(11));
+});
+
+test("คำสั่งแชต /checkcreator: ผู้เล่นเห็นสถานะตัวเอง แอดมินเห็นการตั้งค่าด้วย", () => {
+  const p = mkPlayer(12);
+  loaded(p, 707, Date.now());
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
+  const mine = chat.filter((c) => c[0] === 12).map((c) => c[1]);
+  assert.strictEqual(mine.length, 3);
+  assert.ok(mine[1].includes("เลข 707"));
+  assert.ok(!mine.some((l) => l.includes("[แอดมิน]")));
+  const admin = players.find((x) => x.id === 1);
+  chat.length = 0;
+  handlers.get("chatCommand")(admin, "/checkcreator", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 1 && c[1].includes("[แอดมิน]") && c[1].includes("ห้องโถงใหญ่")));
+});
+
+test("คำสั่งแชต /แต่งตัวใหม่ <ID>: ต้องมีสิทธิ์ · เปิดให้ผู้เล่น", () => {
+  const p = players.find((x) => x.id === 12);
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/แต่งตัวใหม่ 12", "แต่งตัวใหม่");
+  assert.ok(chat[0][1].includes("ไม่มีสิทธิ์"));
+  const helper = players.find((x) => x.id === 8);
+  handlers.get("chatCommand")(helper, "/แต่งตัวใหม่", "แต่งตัวใหม่");
+  assert.ok(chat[1][1].includes("พิมพ์ /แต่งตัวใหม่"));
+  handlers.get("chatCommand")(helper, "/แต่งตัวใหม่ 12", "แต่งตัวใหม่");
+  assert.ok(S.sessions.has(12));
+  assert.ok(last(p, "pkcreator:open"));
+  client.get("pkcreator:cancel")(p);
+});
+
+test("ไฟล์ตั้งค่าเสีย: ใช้ค่าเริ่มต้นและเก็บไฟล์เดิมเป็น .bad", () => {
+  const c = S.cleanSettings({ hour: "x", camera: "zzz", hidden: ["face", "bad", "face"], thai: false, thaiRequired: true, spot: { x: "a" } });
+  assert.strictEqual(c.hour, 12);
+  assert.strictEqual(c.camera, "mid");
+  assert.deepStrictEqual(c.hidden, ["face"]);
+  assert.strictEqual(c.thaiRequired, false);
+  assert.strictEqual(c.spot, null);
+  assert.strictEqual(S.cleanThai("a\u0000<b>c"), "abc");
+});
+
+const joinReady = (p) => { handlers.get("hmp:session:ready")({ player: p }); handlers.get("worldReady")(p); handlers.get("loadingFinished")(p); };
+
+test("เข้าเกม: Foundations ยังเปิดหน้าเลือกตัวละครอยู่ = ระบบเราไม่ทำงาน + ขึ้น error", async () => {
+  const p = mkPlayer(20);
+  accounts.set(20, { id: 500, chars: [{ id: 11, name: "Lyn Nora", updatedAt: "2026-01-01" }], last: 11 });
+  errors.length = 0;
+  joinReady(p);
+  await wait(30);
+  assert.ok(!selects.some((x) => x[0] === 20));
+  assert.ok(errors.some((e) => e.includes("autoOpenOnJoin")));
+  assert.strictEqual(S.foundationsSelectorOff(), false);
+});
+
+test("เข้าเกม: มีตัวละคร = เข้าตัวล่าสุด + ตั้งจุดเกิดเป็นห้องนั่งเล่นบ้าน", async () => {
+  fs.writeFileSync(path.join(FND, "hmp-characters.json"), JSON.stringify({ autoOpenOnJoin: false }));
+  fs.writeFileSync(path.join(FND, "hmp-spawn.json"), JSON.stringify({ showSelector: false }));
+  assert.strictEqual(S.foundationsSelectorOff(), true);
+  assert.strictEqual(S.spawnSelectorOff(), true);
+  // แอดมินตั้งห้องนั่งเล่น Ravenclaw
+  const admin = players.find((x) => x.id === 1);
+  admin.location = () => ({ areaId: "Overland", regionId: "HOG_RavenclawCommonRoom", position: admin.position });
+  pages.get("pkcreator").act(admin, "roomHere", { house: "ravenclaw" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 100, y: 200, z: 300, yaw: 10 }));
+  assert.deepStrictEqual(S.settings().commonRooms.ravenclaw, { x: 100, y: 200, z: 300, yaw: 10, name: "ravenclaw", areaId: "Overland" });
+  const p = mkPlayer(21);
+  accounts.set(21, { id: 501, chars: [{ id: 10, name: "Old", updatedAt: "2025-01-01" }, { id: 11, name: "Lyn Nora", updatedAt: "2026-01-01" }], last: 11 });
+  metaCalls.length = 0;
+  joinReady(p);
+  await wait(30);
+  assert.deepStrictEqual(selects.pop(), [21, 11]);
+  assert.deepStrictEqual(metaCalls.find((c) => c[1] === "hmp-spawn:last-location"), [11, "hmp-spawn:last-location", { x: 100, y: 200, z: 395, yaw: 10, areaId: "Overland" }]);
+  // ส่งซ้ำไม่เลือกซ้ำ
+  joinReady(p);
+  await wait(10);
+  assert.ok(!selects.some((x) => x[0] === 21));
+});
+
+test("เข้าเกม: ยังไม่มีตัวละคร = เปิดหน้าของเราแบบสร้างใหม่ · บันทึก = สร้างตัวละคร + เข้าเกม", async () => {
+  const p = mkPlayer(22);
+  p.appearanceRevision = 3;
+  accounts.set(22, { id: 502, chars: [], last: undefined });
+  joinReady(p);
+  await wait(30);
+  const o = last(p, "pkcreator:open");
+  assert.ok(o && o[1].create === true);
+  assert.strictEqual(o[1].name, "");
+  // ข้ามไม่ได้
+  client.get("pkcreator:skip")(p);
+  assert.ok(S.sessions.has(22));
+  // ชื่อไม่ครบ / ไม่เลือกหอ
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry", last: "" }));
+  assert.ok(!last(p, "pkcreator:commit"));
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry", last: "Potter", needPronoun: true }));
+  assert.ok(!last(p, "pkcreator:commit"));
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry1 ", last: "Potter", pronoun: "wizard", needPronoun: true, thai: "แฮร์รี่" }));
+  assert.deepStrictEqual(last(p, "pkcreator:commit")[1], { first: "Harry", last: "Potter" });
+  // revision เก่าไม่นับ
+  handlers.get("playerAppearanceChanged")(p, { version: 5, presets: { a: 1 }, gear: [] }, 3);
+  await wait(10);
+  assert.strictEqual(accounts.get(22).chars.length, 0);
+  memberships.set(nextChar + 1, "gryffindor");
+  errors.length = 0;
+  handlers.get("playerAppearanceChanged")(p, { version: 5, presets: { a: 1 }, gear: [] }, 4);
+  await wait(30);
+  const made = accounts.get(22).chars[0];
+  assert.strictEqual(made.name, "Harry Potter");
+  assert.deepStrictEqual(metaCalls.find((c) => c[0] === made.id && c[1] === "look")[2], { version: 5, presets: { a: 1 }, gear: [], pronoun: "wizard" });
+  assert.deepStrictEqual(metaCalls.find((c) => c[0] === made.id && c[1] === "nameTh")[2], "แฮร์รี่");
+  assert.deepStrictEqual(selects.pop(), [22, made.id]);
+  assert.strictEqual(accounts.get(22).last, made.id);
+  assert.ok(S.chars()[String(made.id)].t);
+  assert.ok(errors.some((e) => e.includes("common room spot for gryffindor is not set")), "warns once when the house room is missing");
+  assert.ok(!S.sessions.has(22));
+  assert.strictEqual(p.virtualWorld, 0);
+});
+
+test("เข้าเกม: สร้างตัวละครไม่สำเร็จ / ปิดหน้ากลางคัน = เปิดหน้าเลือกตัวละครของ Foundations ให้", async () => {
+  const p = mkPlayer(23);
+  accounts.set(23, { id: 503, chars: [] });
+  joinReady(p);
+  await wait(30);
+  uiOpens.length = 0; errors.length = 0;
+  const create = core.characters.create;
+  core.characters.create = async () => { throw new Error("slots full"); };
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "A", last: "B" }));
+  handlers.get("playerAppearanceChanged")(p, { version: 5, presets: {}, gear: [] }, 9);
+  await wait(30);
+  core.characters.create = create;
+  assert.ok(errors.some((e) => e.includes("slots full")));
+  assert.deepStrictEqual(uiOpens.pop(), [23, "join"]);
+  assert.ok(!S.sessions.has(23));
+  const q = mkPlayer(24);
+  accounts.set(24, { id: 504, chars: [] });
+  joinReady(q);
+  await wait(30);
+  client.get("pkcreator:cancel")(q);
+  await wait(10);
+  assert.deepStrictEqual(uiOpens.pop(), [24, "join"]);
+});
+
+test("เปลี่ยนตัวละครทาง /characters: ตั้งจุดเกิดห้องนั่งเล่นตอนโหลด · ไม่มีบ้าน = ไม่ยุ่ง", async () => {
+  metaCalls.length = 0;
+  handlers.get("hmp:character:loading")({ session: { player: players[0] }, character: { id: 11 } });
+  handlers.get("hmp:character:loading")({ session: { player: players[0] }, character: { id: 12345 } });
+  await wait(20);
+  const spawns = metaCalls.filter((c) => c[1] === "hmp-spawn:last-location");
+  assert.deepStrictEqual(spawns.map((c) => c[0]), [11]);
+  assert.strictEqual(await S.prepareSpawn(902), false, "gryffindor room not set");
+});
+
+(async () => {
+  let failed = 0;
+  for (const [name, fn] of tests) {
+    try { await fn(); process.stdout.write(`✓ ${name}\n`); }
+    catch (e) { failed++; process.stdout.write(`✗ ${name}\n  ${e && e.stack}\n`); }
+  }
+  // ไฟล์เสียตอนเปิด resource
+  const bad = path.join(DATA, "settings.json");
+  fs.writeFileSync(bad, "{oops");
+  errors.length = 0;
+  delete require.cache[require.resolve(path.join(__dirname, "..", "server", "main.js"))];
+  const S2 = require(path.join(__dirname, "..", "server", "main.js"));
+  try {
+    assert.ok(errors.some((e) => e.includes("read settings.json failed")));
+    assert.ok(fs.existsSync(bad + ".bad"));
+    assert.strictEqual(S2.settings().hour, 12);
+    process.stdout.write("✓ ไฟล์ settings.json เสียตอนเปิด: ขึ้น error + เก็บ .bad\n");
+  } catch (e) { failed++; process.stdout.write(`✗ ไฟล์เสียตอนเปิด\n  ${e.stack}\n`); }
+  console.error = origError;
+  fs.rmSync(DATA, { recursive: true, force: true });
+  fs.rmSync(FND, { recursive: true, force: true });
+  process.stdout.write(`\nserver: ${tests.length + 1 - failed}/${tests.length + 1} passed\n`);
+  process.exit(failed ? 1 : 0);
+})();
