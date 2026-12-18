@@ -1,8 +1,8 @@
 // =====================================================================
-// sixski-hud (ฝั่งผู้เล่น)  v2.2.3
+// sixski-hud (ฝั่งผู้เล่น)  v2.2.4
 // - หน้า HUD เต็มจอ โปร่งใส (ui/hud.html) ไม่รับเมาส์ ยกเว้นตอนจัดวาง (/hudedit)
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟให้หักมานา · มานาหมด = ปิดการร่ายไว้ก่อน (Spells.blockCasts)
-// - ซ่อน UI ของเกมตามที่แอดมินตั้ง และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
+// - ซ่อน UI ของเกมเสมอ (ไม่มีสวิตช์) เริ่มทันทีตอนโหลด และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
 // - กด H ซ่อน/แสดง HUD
 // =====================================================================
 (() => {
@@ -71,7 +71,7 @@ function setEdit(on) {
 // ---------------------------------------------------------------------
 // ค่าจากเซิร์ฟ
 // ---------------------------------------------------------------------
-Events.on("sxhud:conf", (raw) => { const d = parse(raw); if (!d) return; conf = d; applyNative(); if (view === null) openView(); ui("v:conf", conf); });
+Events.on("sxhud:conf", (raw) => { const d = parse(raw); if (!d) return; conf = d; safeApply(); if (view === null) openView(); ui("v:conf", conf); });
 Events.on("sxhud:layout", (raw) => { layout = parse(raw) || null; ui("v:layout", layout, true); });
 Events.on("sxhud:state", (raw) => { const d = parse(raw); if (!d) return; state = d; setBlock(!!d.blocked); if (view === null) openView(); ui("v:state", state); });
 Events.on("sxhud:edit", (raw) => { const d = parse(raw) || {}; if (view === null) openView(); setEdit(d.on !== false); });
@@ -127,7 +127,9 @@ function hideAll() {
     allHidden = true; return true;
   } catch (e) { noteErr("Hud.setVisible", e); return false; }
 }
+let nativeRuns = 0;
 function applyNative() {
+  nativeRuns++;
   const gs = groups();
   let ok = 0, fail = 0;
   for (const g of gs) {
@@ -142,7 +144,16 @@ function applyNative() {
   if (ok === 0 && (fail > 0 || gs.length === 0)) { hideMode = hideAll() ? "all (Hud.setVisible)" : "FAIL"; }
   else if (ok > 0) hideMode = fail ? `groups (${fail} failed)` : "groups";
 }
-const nativeTimer = setInterval(() => { if (conf) applyNative(); }, 3000);
+// v2.2.4: ไม่ต้องรอค่าจากเซิร์ฟ (ไม่มีสวิตช์แล้ว) · เริ่มซ่อนทันทีและซ้ำทุก 3 วินาที
+// ถ้า setInterval ใช้ไม่ได้ ใช้ setTimeout ต่อกันเป็นวงแทน
+const safeApply = () => { try { applyNative(); } catch (e) { noteErr("applyNative", e); } };
+let nativeTimer = null, nativeLoop = null, stopped = false;
+try { nativeTimer = setInterval(safeApply, 3000); } catch (e) { noteErr("setInterval", e); }
+if (nativeTimer === null || nativeTimer === undefined) {
+  const loop = () => { if (stopped) return; safeApply(); try { nativeLoop = setTimeout(loop, 3000); } catch (e) { noteErr("setTimeout", e); } };
+  loop();
+}
+safeApply();
 
 // ---------------------------------------------------------------------
 // H = ซ่อน/แสดง HUD
@@ -158,19 +169,21 @@ try { Key.bind("h", "down", toggleHidden); } catch (e) { try { Key.bind("h", tog
 
 // /checkhud: รายงานฝั่งผู้เล่นกลับไปให้เซิร์ฟพิมพ์ในแชท
 Events.on("sxhud:diag", () => {
+  safeApply(); // สั่งซ่อนทันทีหนึ่งรอบก่อนรายงาน
   const gs = groups();
   toServer("sxhud:diag", { lines: [
     `HUD page: ${view !== null ? (ready ? "OK" : "loading") : "FAIL - cannot open ui/hud.html"}`,
     `Game HUD groups: ${gs.length} found, ${hiddenGroups.length} hidden - mode: ${hideMode}`,
     `Game HUD names: ${rawSample.length ? rawSample.join(", ").slice(0, 150) : "-"}`,
-    `Game HUD error: ${hideErr || "none"}`,
+    `Game HUD error: ${hideErr || "none"} - hide runs: ${nativeRuns} - server conf: ${conf ? "received" : "NOT received"}`,
     `Spell block: ${blocking ? "ON (out of mana)" : "off"}`,
   ] });
 });
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  clearInterval(nativeTimer);
+  stopped = true;
+  try { if (nativeTimer !== null && nativeTimer !== undefined) clearInterval(nativeTimer); if (nativeLoop) clearTimeout(nativeLoop); } catch (e) { err("clear timer", e); }
   if (blocking) setBlock(false);
   for (const g of hiddenGroups) { try { Hud.showGroup(g); } catch (e) { err(`Hud.showGroup ${g}`, e); } }
   hiddenGroups = [];

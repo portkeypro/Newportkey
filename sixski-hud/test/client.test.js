@@ -15,7 +15,7 @@ function makeClient(opts = {}) {
   const ctx = {
     JSON, Math, Number, String, Object, Array, Date,
     console: { log: () => {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
-    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
+    setInterval: (fn) => { if (opts.noInterval) return undefined; intervals.push(fn); return intervals.length; }, clearInterval: () => {},
     setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
     Events: { on: (n, fn) => { (on[n] = on[n] || []).push(fn); }, emitServer: (n, d) => toServer.push([n, JSON.parse(d)]) },
     Web: {
@@ -47,6 +47,7 @@ function makeClient(opts = {}) {
     server: (n, d) => (on[n] || []).forEach((fn) => fn(JSON.stringify(d))),
     ready: () => webOn["v:ready"](),
     tick: () => intervals.forEach((f) => f()),
+    runTimeouts: () => { const t = timeouts.splice(0); t.forEach((f) => f()); },
     lastView: (n) => { for (let i = toView.length - 1; i >= 0; i--) if (toView[i][0] === n) return toView[i][1]; return undefined; },
   };
 }
@@ -99,6 +100,28 @@ test("always hides all game UI except time, even if config says not to", () => {
   assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"], "no switch: old false values are ignored");
 });
 
+test("hides game UI right away, without waiting for the server config", () => {
+  const c = makeClient();
+  assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"], "hidden on load");
+  c.hud.hidden.clear();
+  c.tick();
+  assert.deepStrictEqual([...c.hud.hidden].sort(), ["Compass", "HealthBar", "Minimap"], "timer runs without conf");
+  c.hud.hidden.clear();
+  c.fire("sxhud:diag");
+  assert.strictEqual(c.hud.hidden.size, 3, "/checkhud hides once before reporting");
+  const lines = c.toServer.filter((m) => m[0] === "sxhud:diag").pop()[1].lines;
+  assert.ok(lines.some((l) => l.includes("3 hidden - mode: groups")), lines.join(" | "));
+  assert.ok(lines.some((l) => /hide runs: \d+ - server conf: NOT received/.test(l)), lines.join(" | "));
+});
+
+test("falls back to a setTimeout loop when setInterval is unavailable", () => {
+  const c = makeClient({ noInterval: true });
+  assert.strictEqual(c.hud.hidden.size, 3);
+  c.hud.hidden.clear();
+  c.runTimeouts();
+  assert.strictEqual(c.hud.hidden.size, 3, "loop keeps hiding");
+});
+
 test("groups given as objects are hidden by their name", () => {
   const c = makeClient({ groups: [{ name: "HealthBar" }, { name: "Minimap" }, { name: "TimeOfDay" }] });
   c.server("sxhud:conf", conf());
@@ -109,9 +132,10 @@ test("groups given as objects are hidden by their name", () => {
 test("if the game refuses to hide groups, the whole game HUD is hidden and /checkhud says why", () => {
   const c = makeClient({ hideThrows: true });
   c.server("sxhud:conf", conf()); c.ready();
-  assert.deepStrictEqual(c.hud.visible, [false]);
+  const n = c.hud.visible.length;
+  assert.ok(n >= 1 && c.hud.visible.every((v) => v === false), JSON.stringify(c.hud.visible));
   c.tick();
-  assert.deepStrictEqual(c.hud.visible, [false, false], "repeated every round");
+  assert.strictEqual(c.hud.visible.length, n + 1, "repeated every round");
   c.fire("sxhud:diag");
   const lines = c.toServer.filter((m) => m[0] === "sxhud:diag").pop()[1].lines;
   assert.ok(lines.some((l) => l.includes("mode: all (Hud.setVisible)")), lines.join(" | "));
