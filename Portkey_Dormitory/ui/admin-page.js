@@ -184,7 +184,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "otry") { setDock(true); act("outfitTry", { set: oSet, g: oG }); SX.renderAll(); return true; }
     if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
     if (a === "opick") {
-      const slot = d.v, hit = gearFor(slot).slice(0, 500);
+      const slot = d.v, q = oFind.trim(), hit = gearFor(slot).slice(0, 500);
       const cur = ((((X.outfits || {})[oSet] || {})[oG]) || {})[slot] || "";
       SX.pickList(`เลือก${(X.outfitSlots || []).filter((s) => s[0] === slot).map((s) => s[1])[0] || "ชุด"}${q ? ` (ค้น "${oFind.trim()}")` : ""} · ↑↓ เลือกและใส่ · ←→ หมุน · Delete ซ่อนชิ้นที่มองไม่เห็น · Esc คืนชิ้นเดิม`, hit.map((x) => [x, x]), cur, (v) => { pk = null; pickGear(slot, v); });
       pk = { slot, i: Math.max(-1, hit.indexOf(cur)), orig: cur, tried: "", timer: 0 };
