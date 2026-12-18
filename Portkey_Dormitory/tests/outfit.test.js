@@ -181,3 +181,44 @@ test("v0.3.31 ล้างผล: ถอดชุดนักเรียนท�
   assert.equal(worn.Outfit, undefined);
   assert.equal(worn.Back, undefined);
 });
+
+test("v0.3.32 ออกจากคิว: เอาออกจากคิว และไม่วนกลับมาอีก", () => {
+  const { m } = loadServer();
+  const { p } = gearPlayer("neville");
+  const sent = []; p.emit = (n) => sent.push(n);
+  m._online().add(p);
+  m._queue().push(p);
+  assert.equal(m.leaveQueue(p, false), true);
+  assert.equal(m._queue().length, 0);
+  assert.ok(sent.includes("dorm:left"));
+  assert.equal(m.leaveQueue(p, false), false);
+});
+
+test("v0.3.32 ชุดเริ่มต้น: ยังไม่มีบ้าน ได้ชุดไม่มีบ้านครั้งแรกครั้งเดียว", async () => {
+  const { m } = loadServer();
+  m._outfits().None.M = { Outfit: "Outfit_001_Basic" };
+  const { p, worn } = gearPlayer("dean");
+  m._online().add(p);
+  m.outfitStarterOnJoin(p);
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Basic");
+  assert.ok(m._starter()["acc-dean"]);
+  delete worn.Outfit;
+  m.outfitStarterOnJoin(p);   // เข้าเกมรอบสอง: ไม่ใส่ซ้ำ
+  await flush(); await flush();
+  assert.equal(worn.Outfit, undefined);
+});
+
+test("v0.3.32 ชุดเริ่มต้น: มีบ้านแล้วไม่แตะ · ล้างผลแล้วลบบันทึก", async () => {
+  const { m } = loadServer();
+  m._outfits().None.M = { Outfit: "Outfit_001_Basic" };
+  const { p, worn } = gearPlayer("seamus");
+  m._online().add(p);
+  m._records()["acc-seamus"] = { name: "seamus", house: "Gryffindor", at: 1 };
+  m.outfitStarterOnJoin(p);
+  await flush(); await flush();
+  assert.equal(worn.Outfit, undefined);
+  m._starter()["acc-seamus"] = 1;
+  m.resetRecord("acc-seamus");
+  assert.equal(m._starter()["acc-seamus"], undefined);
+});

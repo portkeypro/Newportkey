@@ -28,6 +28,7 @@ function panelShow(screen, data) {
     Web.on(panelId, "d:answer", (raw) => Events.emitServer("dorm:answer", parse(raw)));
     Web.on(panelId, "d:go", () => { panelClose(); Events.emitServer("dorm:ready", {}); });
     Web.on(panelId, "d:close", () => { panelClose(); Events.emitServer("dorm:cancel", {}); });
+    Web.on(panelId, "d:leave", () => { panelClose(); Events.emitServer("dorm:leave", {}); });   // v0.3.32 ออกจากคิว
   }
   if (panelReady) Web.emit(panelId, "d:show", msg); else panelPending = msg;
 }
@@ -53,6 +54,7 @@ function hud(event, data) {
 Events.on("dorm:register", (raw) => { const d = parse(raw); panelShow(d.open ? "register" : "closed", d); });
 Events.on("dorm:question", (raw) => panelShow("quiz", parse(raw)));
 Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
+Events.on("dorm:left", () => { panelClose(); hud("h:queue", { off: true }); });
 Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
 const SIT_CLIP = "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/Player/YF/SitChair/Idle/HU_YF_SitChair_Idle_anm.HU_YF_SitChair_Idle_anm";
 let seated = false;

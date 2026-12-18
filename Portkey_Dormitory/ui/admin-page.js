@@ -133,6 +133,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const q = X.queue || [];
     out.push(`<div class="sec h">🪑 พิธีตอนนี้</div>`);
     out.push(`<div class="pd-tip">${X.now ? `${X.now.stage === "turn" ? "ถึงคิวของ" : "หมวกกำลังพิจารณา"} <b>${esc(X.now.name)}</b>` : "ไม่มีใครอยู่ในพิธี"} · รอคิว ${q.length} คน${q.length ? `: ${q.map(esc).join(", ")}` : ""} · กำลังทำแบบทดสอบ ${Number(X.testing) || 0} คน</div>`);
+    // v0.3.32 เอาออกจากคิว (ต้องลงทะเบียนใหม่)
+    if (P("reset")) for (const w of X.queueList || []) out.push(SX.row("", `<span class="ic">${w.turn ? "🪑" : "⏳"}</span>`, esc(w.name), w.turn ? "ถึงคิวอยู่" : "รอคิว", `<div class="pd-acts"><button class="btn sm d" data-pd="qleave" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ออกจากคิว</button></div>`, false));
     const all = X.records || [], f = find.trim().toLowerCase();
     const list = f ? all.filter((r) => String(r.name || "").toLowerCase().includes(f) || String(r.houseTh || "").includes(f) || String(r.house || "").toLowerCase().includes(f)) : all;
     out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน${all.length < (Number(X.total) || 0) ? ` (แสดง ${all.length} คนล่าสุด)` : ""}</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>`);
@@ -223,6 +225,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic (ต้องขึ้นต้นด้วยชื่อช่องนี้)", cur, (v) => { delete draft[dk(d.v)]; act("outfitSet", { set: oSet, g: oG, slot: d.v, id: String(v || "").trim() }); }, { value: cur, max: 100, ok: "บันทึก" });
       return true;
     }
+    if (a === "qleave") { act("leaveQueue", { key: d.key }); return true; }
     if (a === "reset") { SX.askText("ล้างผลคัดสรร", `ล้างผลของ ${d.name} คนนี้จะไม่มีบ้าน และลงทะเบียนคัดสรรใหม่ได้`, null, () => act("reset", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
     return true;
   }
