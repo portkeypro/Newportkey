@@ -205,3 +205,97 @@ function onF() {
   Events.emitServer("dorm:open", {});
 }
 try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
+
+// ---------------------------------------------------------------------
+// v0.3.25 ลองชุดในเมนูแอดมิน: กล้องถอยดูทั้งตัว หมุนตัวได้ (แบบตู้เสื้อผ้าของ Portkey_character)
+// และสลับเพศชั่วคราวผ่านหน้าสร้างตัวละคร (Creator.begin → applyPatch → cancel = คืนร่างเดิม ไม่บันทึก)
+// ปิดเมนู ADMIN (portkey:uiOpen false) = คืนทุกอย่าง
+// ---------------------------------------------------------------------
+const fit = { on: false, at: null, yaw: 0, locked: false, swapped: false };
+const FIT_CAM = { dist: 300, height: 55, pitch: -4, fov: 36, shift: 0 };
+function fitLock(on) {
+  if (on === fit.locked) return;
+  fit.locked = on;
+  try { Game.lockControls(on); } catch { /* ไม่เป็นไร */ }
+  try { if (on) LocalPlayer.stopPlayerInput(); else LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
+}
+function fitAnchor() {
+  if (!fit.at) return false;
+  try { return LocalPlayer.anchor({ x: fit.at.x, y: fit.at.y, z: fit.at.z, yaw: fit.yaw }) !== false; } catch { return false; }
+}
+function fitCam() { try { CreatorPreview.setCamera(FIT_CAM); } catch (e) { console.warn(`[${RES}] fit camera failed`, e); } }
+function fitStart() {
+  if (fit.on) { fitCam(); return; }
+  fit.on = true;
+  try {
+    const p = LocalPlayer.getPosition(), r = LocalPlayer.getRotation();
+    fit.at = p ? { x: p.x, y: p.y, z: p.z - 95 } : null;
+    fit.yaw = r && Number.isFinite(r.yaw) ? r.yaw : 0;
+  } catch { fit.at = null; }
+  fitLock(true);
+  fitAnchor();
+  fitCam();
+  setTimeout(() => { if (fit.on) fitCam(); }, 400);
+}
+function fitStop() {
+  fitGender("");
+  if (!fit.on) return;
+  fit.on = false;
+  try { CreatorPreview.restoreCamera(); } catch { /* ไม่เป็นไร */ }
+  if (fit.at) { try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
+  fit.at = null;
+  fitLock(false);
+}
+function fitTurn(deg) {
+  if (!fit.on || !deg) return;
+  fit.yaw = (((fit.yaw + deg) % 360) + 360) % 360;
+  if (fitAnchor()) return;
+  try { if (typeof CreatorPreview.rotate === "function") CreatorPreview.rotate(deg); } catch { /* ไม่เป็นไร */ }
+}
+// เพศของร่างตอนนี้: "F" | "M" | ""
+function lookGender() {
+  try { const p = (Creator.exportLook() || {}).pronoun; return p === "witch" ? "F" : p === "wizard" ? "M" : ""; } catch { return ""; }
+}
+// หาตัวเลือกเพศ/รูปร่างในหน้าสร้างตัวละคร คืน { key, value } ของเพศที่ต้องการ
+function genderPatch(g) {
+  let schema = null;
+  try { schema = Creator.getSchema(); } catch { return null; }
+  const cats = (schema && schema.categories) || {};
+  const want = g === "F" ? /female|woman|witch|girl|^f$/i : /^(?!.*fe)(male|man|wizard|boy|m)$|^male/i;
+  for (const key of Object.keys(cats)) {
+    if (!/gender|sex|pronoun|bodytype|body_type|bodyshape/i.test(key)) continue;
+    const opts = (cats[key] && cats[key].options) || [];
+    const hit = opts.find((o) => want.test(String(o)));
+    if (hit !== undefined) return { key, value: hit };
+    if (opts.length === 2) return { key, value: opts[g === "F" ? 1 : 0] };
+  }
+  return null;
+}
+function fitNote(text) { Events.emitServer("dorm:fitNote", { text }); }
+function fitGender(g) {
+  // g = "" คืนร่างเดิม
+  if (!g) {
+    if (fit.swapped) { fit.swapped = false; try { if (Creator.isActive()) Creator.cancel(); } catch (e) { console.warn(`[${RES}] Creator.cancel failed`, e); } }
+    return;
+  }
+  if (!fit.swapped && lookGender() === g) return;
+  if (fit.swapped) { fitGender(""); if (lookGender() === g) return; }
+  let began = false;
+  try { if (!Creator.isActive()) began = Creator.begin({ preserveCurrent: true }); } catch (e) { console.warn(`[${RES}] Creator.begin failed`, e); }
+  if (!began) { fitNote("สลับเพศชั่วคราวไม่ได้ (เปิดโหมดแก้หน้าตาไม่ได้)"); return; }
+  fit.swapped = true;
+  const p = genderPatch(g);
+  let n = 0;
+  if (p) { try { n = Creator.applyPatch({ [p.key]: p.value }); } catch (e) { console.warn(`[${RES}] applyPatch gender failed`, e); } }
+  if (!p || n < 1) { fitGender(""); fitNote("เกมไม่มีตัวเลือกสลับเพศให้ใช้ชั่วคราว ลองชุดได้เฉพาะเพศของตัวละครนี้"); return; }
+  if (fit.on) setTimeout(fitCam, 300);
+}
+Events.on("dorm:fit", (raw) => {
+  const d = parse(raw);
+  if (d.on === false) { fitStop(); return; }
+  if (d.on === true) fitStart();
+  if (d.turn) fitTurn(Number(d.turn) || 0);
+  if (d.g !== undefined) fitGender(d.g === "F" || d.g === "M" ? d.g : "");
+});
+Events.on("portkey:uiOpen", (open) => { if (open === false || open === "false") fitStop(); });
+Events.on("resourceStop", (name) => { if (name === RES) fitStop(); });

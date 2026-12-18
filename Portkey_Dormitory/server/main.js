@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.24";
+const VERSION = "0.3.25";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -827,6 +827,16 @@ const ADMIN = {
     gearLists.set(accKey(a), lists);
     return n ? `ดึงรายการชุดที่คุณมีแล้ว ${n} ชิ้น เลือกได้จากช่องด้านล่าง` : err("ไม่พบชุดในตัวคุณ ใส่รหัสเองได้");
   },
+  // v0.3.25 กล้องลองชุดบนเครื่องแอดมินเอง: on / หมุน / สลับเพศชั่วคราว
+  fitView(a, d) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const m = {};
+    if (d.on === true || d.on === false) m.on = d.on;
+    const t = Number(d.turn); if (Number.isFinite(t) && t) m.turn = Math.max(-180, Math.min(180, t));
+    if (d.g !== undefined) m.g = d.g === "F" || d.g === "M" ? d.g : "";
+    try { a.emit("dorm:fit", m); } catch { /* ไม่เป็นไร */ }
+    return null;
+  },
   outfitWear(a, d) {
     if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
     const id = String(d.id || "").trim();
@@ -915,6 +925,7 @@ function syncTags() {
 // ---------------------------------------------------------------------
 Events.onClient("dorm:open", (p) => { online.add(p); openRegistration(p); });
 Events.onClient("dorm:start", (p) => startQuiz(p));
+Events.onClient("dorm:fitNote", (p, raw) => { if (can(p, "outfit")) say(p, String(parse(raw).text || "").slice(0, 160)); });
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
 // ผู้เล่นนั่งที่เก้าอี้หมวกแล้ว (client เรียกหลัง anchor สำเร็จ) = ถึงหมวก

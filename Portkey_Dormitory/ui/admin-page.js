@@ -16,7 +16,14 @@ body.pd-dock .app .side{display:none!important}
 body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   document.head.appendChild(st);
   function pickGear(slot, id) { act("outfitSet", { set: oSet, g: oG, slot, id }); act("outfitWear", { id }); if (!dock) setDock(true); SX.renderAll(); }
-  function setDock(on) { dock = !!on; document.body.classList.toggle("pd-dock", dock); }
+  function setDock(on) {
+    on = !!on;
+    if (on === dock) return;
+    dock = on;
+    document.body.classList.toggle("pd-dock", dock);
+    // v0.3.25 หดแล้ว: กล้องถอยดูทั้งตัว ตัวละครถูกตรึง สลับเพศตามปุ่มที่เลือก · ขยายกลับ = คืนทุกอย่าง
+    act("fitView", dock ? { on: true, g: oG } : { on: false });
+  }
   setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
@@ -82,7 +89,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="tabs">${sets.map(([k, th]) => `<button class="${oSet === k ? "on" : ""}" data-pd="oset" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
     out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
     if (lists) out.push(`<div class="rw"><input id="pd-ofind" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(oFind)}" /></div>`);
-    out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button><button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
+    out.push(`<div class="sec"><span class="grow">ช่องชุด</span>${X.gearAll ? "" : `<button class="btn sm" data-pd="olist">📥 ดึงรหัสชุดที่ฉันมี</button>`}<button class="btn sm p" data-pd="otry">👕 ลองใส่ชุดนี้</button>${dock ? `<button class="btn sm" data-pd="oturn" data-v="-45" title="หมุนซ้าย">⟲</button><button class="btn sm" data-pd="oturn" data-v="45" title="หมุนขวา">⟳</button>` : ""}<button class="btn sm" data-pd="odock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
     for (const [slot, th, icon] of slots) {
       const id = cur[slot] || "";
       const all = (lists && lists[slot]) || [], hit = q ? all.filter((x) => x.toLowerCase().includes(q)) : all;
@@ -117,7 +124,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       return true;
     }
     if (a === "oset") { oSet = d.v; SX.renderAll(); return true; }
-    if (a === "og") { oG = d.v; SX.renderAll(); return true; }
+    if (a === "og") { oG = d.v; if (dock) act("fitView", { g: oG }); SX.renderAll(); return true; }
+    if (a === "oturn") { act("fitView", { turn: Number(d.v) || 0 }); return true; }
     if (a === "olist") { act("outfitList", {}); return true; }
     if (a === "otry") { setDock(true); act("outfitTry", { set: oSet, g: oG }); SX.renderAll(); return true; }
     if (a === "odock") { setDock(!dock); SX.renderAll(); return true; }
