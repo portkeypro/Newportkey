@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.17";
+const VERSION = "0.3.18";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -169,6 +169,13 @@ function distToPoint(p, which) {
 /** อยู่ที่จุดไหม · ยังไม่ตั้งจุดหรืออ่านตำแหน่งไม่ได้ = ผ่าน (ไม่กันผู้เล่นเพราะระบบอ่านตำแหน่งไม่ได้) */
 function atPoint(p, which) { const d = distToPoint(p, which); return d === null || d <= radiusM(); }
 /** v0.3.0 วาร์ปผู้เล่นไปที่จุด (วิธีเดียวกับ sixski-admin) · คืน true ถ้าสำเร็จ */
+// v0.3.18 เอฟเฟกต์วาร์ป (ผงฟลู): ตั้งพาธด้วย /dormfx <พาธ> · /dormfx off ปิด · /dormfx เปล่า ดูค่าปัจจุบัน
+let warpFxPath = "";
+function playWarpFx(pos) {
+  if (!warpFxPath || !pos) return;
+  try { Fx.create("dorm_warp", warpFxPath, { x: pos.x, y: pos.y, z: pos.z + 0.5, scale: 1, ttl: 3000, streamRange: 8000 }); }
+  catch (e) { console.warn(`[${RES}] เล่นเอฟเฟกต์วาร์ปไม่สำเร็จ: ${e && e.message}`); }
+}
 function teleportTo(p, pt) {
   if (!pt) return false;
   try { p.teleport(pt.x, pt.y, pt.z, { snapToGround: true }); return true; }
@@ -373,7 +380,9 @@ function pump() {
   s.phase = "turn";
   // v0.3.0 ตั้งจุดเริ่มเดินไว้: วาร์ปผู้เล่นมาเริ่มที่จุดนั้นก่อน
   const start = pointOf("start");
-  if (start && !teleportTo(p, start)) console.warn(`[${RES}] วาร์ป ${nameOf(p)} ไปจุดเริ่มเดินไม่สำเร็จ`);
+  playWarpFx(posOf(p));
+  if (start && teleportTo(p, start)) playWarpFx(start);
+  else if (start) console.warn(`[${RES}] วาร์ป ${nameOf(p)} ไปจุดเริ่มเดินไม่สำเร็จ`);
   const sec = Number(cfg.turnTimeoutSec) || 60;
   const hatSet = !!pointOf("hat");
   const posKnown = !!posOf(p);
@@ -727,6 +736,18 @@ Events.on("chatCommand", (player, message, command) => {
   if (s && !(s.phase === "register" || s.phase === "closed")) why.push(`สถานะ ${s.phase} ยังไม่จบ`);
   if (BANK.categories.length === 0) why.push("ยังไม่มีคำถาม");
   say(player, `ป้าย F: ${c.show ? "แสดงอยู่" : "ซ่อนอยู่"}${why.length ? " · เพราะ " + why.join(", ") : ""}`);
+});
+
+// v0.3.18 /dormfx ตั้ง/ดู/ปิดเอฟเฟกต์วาร์ป และเล่นทดสอบที่ตำแหน่งตัวเอง (ต้องมีสิทธิ์เปิดปิดรับ)
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "dormfx") return;
+  if (!can(player, "open")) return say(player, "คุณไม่มีสิทธิ์ตั้งเอฟเฟกต์วาร์ป");
+  const arg = String(message || "").trim().split(/\s+/).slice(1).join(" ").trim();
+  if (!arg) return say(player, `เอฟเฟกต์วาร์ปตอนนี้: ${warpFxPath || "ปิดอยู่"}`);
+  if (arg.toLowerCase() === "off") { warpFxPath = ""; return say(player, "ปิดเอฟเฟกต์วาร์ปแล้ว"); }
+  warpFxPath = arg;
+  playWarpFx(posOf(player));
+  say(player, `ตั้งเอฟเฟกต์วาร์ปเป็น ${arg} แล้ว และเล่นให้ดูที่ตำแหน่งของคุณ`);
 });
 
 // v0.3.17 /fakequeue เพิ่มคนจำลองเข้าคิว · /fakeclear ลบคนจำลองทั้งหมดออกจากคิว (ต้องมีสิทธิ์เปิดปิดรับ)
