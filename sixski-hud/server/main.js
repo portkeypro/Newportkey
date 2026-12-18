@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.4 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.5 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.2.4";
+const VERSION = "2.2.5";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -36,7 +36,7 @@ function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true
 
 const DEFAULT_CONFIG = {
   mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 },
-  hud: { pos: "bc", x: 50, y: 100, scale: 70, showId: true, hideAllNative: true, hideNativeHealth: true },
+  hud: { pos: "bl", x: 50, y: 100, scale: 70, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -134,7 +134,7 @@ function needsOf(p) {
 function expOf(p) {
   const a = api("sixski-dungeon", "expOf");
   if (!a) return null;
-  try { const e = a.expOf(p); if (e && Number.isFinite(Number(e.exp))) return { lv: Number(e.lv) || 1, cur: Math.round(e.exp), max: Math.max(1, Math.round(e.need)) }; }
+  try { const e = a.expOf(p); if (e && Number.isFinite(Number(e.exp))) return { lv: Number(e.lv) || 1, cur: Math.round(e.exp), max: Math.max(1, Math.round(e.need)), top: e.max === true }; }
   catch (e) { warnOnce("exp", `sixski-dungeon expOf failed: ${e && e.message}`); }
   return null;
 }
@@ -223,7 +223,7 @@ Events.onClient("sxhud:cast", (p, raw) => {
 });
 function cleanLayout(l) {
   if (!l || typeof l !== "object") return null;
-  const IDS = ["logo", "hp", "mp", "food", "water", "exp"];
+  const IDS = ["logo", "hp", "mp", "food", "water", "exp", "idtag", "lvtag"];
   const out = { pos: {}, sz: {}, len: {} }; // v2.2.0: หลอดแก้วไม่มีกลับฝั่ง · ปรับความยาวได้เฉพาะ EXP
   if (l.v === 3) out.v = 3; // v2.2.0: ค่าจัดวางของหลอดแก้ว (ค่าของหลอดนอน v2 ใช้ไม่ได้)
   for (const id of IDS) {

@@ -1,4 +1,4 @@
-# sixski-hud v2.2.4
+# sixski-hud v2.2.5
 
 HUD ของ HOGWHAT บนจอผู้เล่น + ระบบมานา
 
@@ -9,7 +9,7 @@ HUD ของ HOGWHAT บนจอผู้เล่น + ระบบมาน�
 | MP (หลอดแก้วน้ำเงิน) | มานาของ sixski-hud |
 | FOOD / WATER (หลอดแก้วเล็ก) | rp-needs |
 | EXP (หลอดยาวสีเทาใส) | sixski-dungeon |
-| ป้าย ID + ชื่อ (ซ้าย เหนือหลอด EXP) · Lv/EXP (ขวา) | sixski-admin · sixski-dungeon |
+| ป้าย ID + ชื่อ (ซ้าย เหนือหลอด EXP) · Lv + % EXP (ขวา) · ลากแยกได้ | sixski-admin · sixski-dungeon |
 
 ## ติดตั้ง / อัปเดต
 1. Merge PR แล้วบนเซิร์ฟ: `git checkout main` และ `git pull` แล้วดับเบิลคลิก `update-all.bat`
