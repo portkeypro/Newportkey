@@ -10,7 +10,7 @@ const HTML = fs.readFileSync(path.join(__dirname, "..", "ui", "hud.html"), "utf8
 
 function makeClient(opts = {}) {
   const on = {}, webOn = {}, toServer = [], toView = [], errors = [], intervals = [], timeouts = [], clips = [];
-  let pos = opts.pos || { x: 0, y: 0, z: 0 }, stopped = 0;
+  let pos = opts.pos || { x: 0, y: 0, z: 0 }, stopped = 0, focus = null;
   const ctx = {
     JSON, Math, Number, String, Object, Array, Date,
     console: { log: () => {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
@@ -21,6 +21,7 @@ function makeClient(opts = {}) {
       createView: () => (opts.viewFails ? -1 : 9),
       on: (id, n, fn) => { webOn[n] = fn; },
       emit: (id, n, d) => toView.push([n, JSON.parse(JSON.stringify(d))]),
+      focusView: (id, f) => { focus = f; },
       destroyView: () => {},
     },
     LocalPlayer: {
@@ -35,6 +36,7 @@ function makeClient(opts = {}) {
   return {
     toServer, toView, errors, clips, webOn, timeouts,
     get stopped() { return stopped; },
+    get focus() { return focus; },
     setPos: (p) => { pos = p; },
     fire: (n, ...a) => (on[n] || []).forEach((fn) => fn(...a)),
     server: (n, d) => (on[n] || []).forEach((fn) => fn(JSON.stringify(d))),
@@ -96,6 +98,42 @@ test("phase + revelio go to the page; catch plays the Accio clip for 3s", () => 
   assert.strictEqual(c.stopped, 1);
 });
 
+test("minigame: fight takes the mouse, plays Accio loop; result goes to server and frees the mouse", () => {
+  const c = makeClient();
+  c.ready();
+  c.server("pkfish:phase", { phase: "fight" });
+  c.server("pkfish:fight", { tier: "rare", secs: 15, zone: 0.21, anim: "/Game/X_AccioFish" });
+  assert.strictEqual(c.lastView("fish:fight").tier, "rare");
+  assert.strictEqual(c.focus, true);
+  assert.strictEqual(JSON.stringify(c.clips[0]), JSON.stringify(["/Game/X_AccioFish", { loop: true }]));
+  c.webOn["fish:result"](JSON.stringify({ win: true }));
+  assert.deepStrictEqual(c.toServer[c.toServer.length - 1], ["pkfish:fightEnd", { win: true }]);
+  assert.strictEqual(c.focus, false);
+  assert.strictEqual(c.stopped, 1);
+});
+
+test("minigame closes when the server ends it (walked away / timeout)", () => {
+  const c = makeClient();
+  c.ready();
+  c.server("pkfish:fight", { tier: "common" });
+  c.server("pkfish:phase", { phase: "idle" });
+  assert.ok(c.lastView("fish:fightStop"));
+  assert.strictEqual(c.focus, false);
+  c.server("pkfish:phase", { phase: "idle" });
+  assert.strictEqual(c.toView.filter((v) => v[0] === "fish:fightStop").length, 1);
+});
+
+test("catch with leap flag shows the screen leap; /fishleap event too", () => {
+  const c = makeClient();
+  c.ready();
+  c.server("pkfish:caught", { label: "x", tier: "legend", leap: true });
+  assert.strictEqual(c.lastView("fish:leap").tier, "legend");
+  c.server("pkfish:caught", { label: "x", tier: "rare", leap: false });
+  assert.strictEqual(c.toView.filter((v) => v[0] === "fish:leap").length, 1);
+  c.server("pkfish:leap", { tier: "rare" });
+  assert.strictEqual(c.toView.filter((v) => v[0] === "fish:leap").length, 2);
+});
+
 test("view that cannot open does not crash", () => {
   const c = makeClient({ viewFails: true });
   c.server("pkfish:notify", { msg: "x" });
@@ -108,8 +146,89 @@ test("hud.html: script parses, has every element it uses and signals ready", () 
   new vm.Script(script); // ไม่มี syntax error
   const ids = [...script.matchAll(/\$\("([a-zA-Z]+)"\)/g)].map((m) => m[1]);
   for (const id of new Set(ids)) assert.ok(HTML.includes(`id="${id}"`), `element #${id} exists`);
-  for (const ev of ["fish:near", "fish:phase", "fish:caught", "fish:revelio", "fish:toast", "fish:hide"]) assert.ok(script.includes(`on("${ev}"`), `page listens ${ev}`);
+  for (const ev of ["fish:near", "fish:phase", "fish:caught", "fish:revelio", "fish:toast", "fish:hide", "fish:fight", "fish:fightStop", "fish:leap"]) assert.ok(script.includes(`on("${ev}"`), `page listens ${ev}`);
   assert.ok(script.includes('callEvent("fish:ready"'));
+  assert.ok(script.includes('send("fish:result"'));
+});
+
+// ---------------- เล่นมินิเกมในหน้า hud.html จริง ด้วย DOM จำลอง ----------------
+function makePage(rand) {
+  const els = {}, winOn = {}, events = [];
+  let rafs = [];
+  const el = (id) => {
+    if (els[id]) return els[id];
+    const cls = new Set(), on = {}, attrs = {};
+    const e = els[id] = {
+      id, style: {}, textContent: "", className: "", attrs, on, offsetWidth: 1,
+      classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle: (c, v) => (v ? cls.add(c) : cls.delete(c)), contains: (c) => cls.has(c) },
+      setAttribute: (k, v) => { attrs[k] = v; }, append: () => {},
+      querySelector: () => el(id + ">path"),
+      addEventListener: (n, f) => { on[n] = f; },
+      setPointerCapture: () => {},
+      getBoundingClientRect: () => ({ left: 100, width: 600 }),
+    };
+    return e;
+  };
+  const M = Object.create(Math); M.random = rand;
+  const w = {
+    Math: M, JSON, Number, String, Object, Array, Date,
+    document: { getElementById: el, createElement: () => el("tmp" + Math.random()), body: el("body") },
+    addEventListener: (n, f) => { (winOn[n] = winOn[n] || []).push(f); },
+    requestAnimationFrame: (f) => { rafs.push(f); return rafs.length; },
+    cancelAnimationFrame: () => { rafs = []; },
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    CustomEvent: function () {},
+    callEvent: (n, d) => events.push([n, d == null ? null : JSON.parse(d)]),
+  };
+  w.window = w;
+  vm.createContext(w);
+  vm.runInContext(HTML.match(/<script>([\s\S]*)<\/script>/)[1], w);
+  let t = 0;
+  return {
+    els, events,
+    send: (n, d) => (winOn[n] || []).forEach((f) => f({ detail: JSON.stringify(d) })),
+    frame: (ms = 50) => { t += ms; const q = rafs; rafs = []; q.forEach((f) => f(t)); },
+    pointer: (n, x) => { if (n === "pointerdown") els.track.on.pointerdown({ clientX: x, pointerId: 1, preventDefault: () => {} }); else (winOn[n] || []).forEach((f) => f({ clientX: x })); },
+    key: (n, k) => (winOn[n] || []).forEach((f) => f({ key: k, preventDefault: () => {} })),
+    fishX: () => parseFloat(els.gFish.style.left) / 100,
+    pct: () => parseInt(els.gPct.textContent, 10),
+  };
+}
+const FIGHT = { tier: "common", secs: 15, start: 0.3, speed: 0.35, turnMin: 0.9, turnMax: 1.8, zone: 0.26, gain: 0.3, loss: 0.2, dart: 0 };
+
+test("page minigame: following the fish with the mouse fills the bar and wins", () => {
+  let r = 0.1;
+  const pg = makePage(() => (r = (r * 9301 + 49297) % 233280 / 233280));
+  pg.send("fish:fight", FIGHT);
+  assert.ok(pg.els.game.className.includes("show"));
+  pg.pointer("pointerdown", 400);
+  for (let i = 0; i < 400 && !pg.events.some((e) => e[0] === "fish:result"); i++) { pg.frame(50); pg.pointer("pointermove", 100 + pg.fishX() * 600); }
+  const res = pg.events.find((e) => e[0] === "fish:result");
+  assert.deepStrictEqual(res, ["fish:result", { win: true }]);
+  assert.ok(!pg.els.game.className.includes("show"), "panel closed");
+});
+
+test("page minigame: leaving the zone away from the fish drains the bar and loses", () => {
+  const pg = makePage(() => 0.99); // ปลาว่ายไปทางขวาสุด
+  pg.send("fish:fight", FIGHT);
+  pg.pointer("pointerdown", 100); // วงแสงชิดซ้าย
+  pg.pointer("pointerup", 100);
+  for (let i = 0; i < 400 && !pg.events.some((e) => e[0] === "fish:result"); i++) pg.frame(50);
+  assert.deepStrictEqual(pg.events.find((e) => e[0] === "fish:result"), ["fish:result", { win: false }]);
+});
+
+test("page minigame: arrow keys move the zone, Esc gives up, fightStop closes silently", () => {
+  const pg = makePage(() => 0.5);
+  pg.send("fish:fight", FIGHT);
+  const z0 = parseFloat(pg.els.zone.style.left);
+  pg.key("keydown", "ArrowRight"); for (let i = 0; i < 10; i++) pg.frame(50); pg.key("keyup", "ArrowRight");
+  assert.ok(parseFloat(pg.els.zone.style.left) > z0, "zone moved right");
+  pg.key("keydown", "Escape");
+  assert.deepStrictEqual(pg.events.find((e) => e[0] === "fish:result"), ["fish:result", { win: false }]);
+  pg.send("fish:fight", FIGHT);
+  pg.send("fish:fightStop", {});
+  for (let i = 0; i < 5; i++) pg.frame(50);
+  assert.strictEqual(pg.events.filter((e) => e[0] === "fish:result").length, 1);
 });
 
 let failed = 0;
