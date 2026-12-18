@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.28";
+const VERSION = "0.3.29";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -80,6 +80,7 @@ const DATA_DIR = path.join(SERVER_DIR, "data", RES);
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const RECORDS_FILE = path.join(DATA_DIR, "sortings.json");
 const OUTFITS_FILE = path.join(DATA_DIR, "outfits.json");          // v0.3.22 ชุดประจำบ้าน (แอดมินตั้ง)
+const GEAR_HIDDEN_FILE = path.join(DATA_DIR, "gear-hidden.json");     // v0.3.29 ชุดที่ใส่แล้วไม่ขึ้น แยกเพศ { M: [], F: [] }
 const OUTFIT_PENDING_FILE = path.join(DATA_DIR, "outfit-pending.json"); // v0.3.22 ล้างบ้านตอนออฟไลน์ เปลี่ยนชุดตอนเข้าเกม
 
 function readJson(file, fallback) {
@@ -645,7 +646,18 @@ function gameGear() {
   for (const id of list) by[slotOf(id)].push(id);
   gearCatalog = by;
   console.log(`[${RES}] อ่านรายชื่อชุดของเกมได้ ${list.length} ชิ้น`);
+  logCatalogSample();
   return gearCatalog;
+}
+// v0.3.29 ชุดที่ซ่อนจากรายการ (ใส่แล้วเกมไม่รับ / ใส่แล้วมองไม่เห็น) แยกตามเพศของตัวที่ลอง
+let gearHidden = (() => { const r = readJson(GEAR_HIDDEN_FILE, {}) || {}; const o = { M: [], F: [] }; for (const g of ["M", "F"]) o[g] = [...new Set((Array.isArray(r[g]) ? r[g] : []).filter(isGear))]; return o; })();
+function saveHidden() { try { writeJson(GEAR_HIDDEN_FILE, gearHidden); } catch (e) { console.warn(`[${RES}] เขียน gear-hidden.json ไม่ได้: ${e.message}`); } }
+function hideGear(g, id) { if (!isGear(id) || gearHidden[g].includes(id)) return false; gearHidden[g].push(id); saveHidden(); return true; }
+let catalogLogged = false;
+function logCatalogSample() {
+  if (catalogLogged) return; catalogLogged = true;
+  // ดูว่าเกมให้ข้อมูลอะไรมากับชุดแต่ละชิ้นบ้าง (หาข้อมูลเพศไว้กรองอัตโนมัติ)
+  try { const all = InventoryCatalog.list({ kind: "gear" }) || []; const x = all.find((d) => d && isGear(d.itemId)); if (x) console.log(`[${RES}] ตัวอย่างข้อมูลชุดจากเกม: ${JSON.stringify(x).slice(0, 600)}`); } catch { /* ไม่เป็นไร */ }
 }
 function nativeOf(p, slot) { try { return p.gear.available(slot) || []; } catch { return []; } }
 function equippedMap(p) { try { return p.gear.equipped() || {}; } catch { return {}; } }
@@ -805,6 +817,7 @@ function pageState(p) {
     out.colorHouses = [...HOUSES.map((h) => [h, HOUSE_TH[h]]), [NO_HOUSE, "ไม่มีบ้าน"]];
     out.gearList = gameGear() || gearLists.get(accKey(p)) || null;
     out.gearAll = !!gameGear();
+    out.gearHidden = gearHidden;
   }
   return out;
 }
@@ -908,6 +921,7 @@ const ADMIN = {
     const t = Number(d.turn); if (Number.isFinite(t) && t) m.turn = Math.max(-180, Math.min(180, t));
     if (d.g !== undefined) m.g = d.g === "F" || d.g === "M" ? d.g : "";
     const me = selfOf(a);
+    if (m.turn || m.on !== undefined) console.log(`[${RES}] ลองชุด ${nameOf(me)}: ${JSON.stringify(m)} ${me === a ? "(ใช้ตัวที่ admin ส่งมา)" : ""}`);   // v0.3.29 ตามรอยปุ่มหมุน
     // v0.3.28 ดูสีบ้าน: เปลี่ยน player.house ของแอดมินชั่วคราว (เกมเปลี่ยนสีชุดให้) · ปิดโหมด = คืนบ้านเดิม
     if (d.house !== undefined) previewHouse(me, String(d.house || ""));
     if (m.on === false) previewHouse(me, null);
@@ -919,8 +933,26 @@ const ADMIN = {
     const id = String(d.id || "").trim();
     if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
     if (!gearReady(a)) return err("เซิร์ฟใส่ชุดให้คุณไม่ได้ในตอนนี้");
-    queued(a, async () => { try { await wear(a, id); } catch (e) { say(a, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } });
+    const me = selfOf(a), g = genderOf(me);
+    // v0.3.29 ใส่ไม่ได้ / ใส่แล้วไม่ติดตัว = ซ่อนชิ้นนี้จากรายการของเพศนี้
+    queued(me, async () => {
+      let bad = "";
+      try { await wear(me, id); await new Promise((r) => setTimeout(r, 400)); if (wornId(me, slotOf(id)) !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
+      if (bad && hideGear(g, id)) { say(me, `ซ่อน ${id} จากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว (${bad})`); }   // รายการอัปเดตตอนกดครั้งถัดไป
+    });
     return null;
+  },
+  gearHide(a, d) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const id = String(d.id || "").trim(), g = genderOf(selfOf(a));
+    if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
+    return hideGear(g, id) ? `ซ่อน ${id} จากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว` : null;
+  },
+  gearUnhide(a, d) {
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const g = d.g === "F" ? "F" : "M", n = gearHidden[g].length;
+    gearHidden[g] = []; saveHidden();
+    return `คืนชุดที่ซ่อนไว้ ${n} ชิ้นในรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว`;
   },
   outfitTry(a, d) {
     if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
