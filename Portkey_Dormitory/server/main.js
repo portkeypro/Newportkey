@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.11";
+const VERSION = "0.3.12";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -364,6 +364,23 @@ function pump() {
   const hatSet = !!pointOf("hat");
   const posKnown = !!posOf(p);
   // ตั้งจุดหมวกแล้ว = ให้เดินไปที่หมวก ไม่ต้องกดปุ่ม (ถ้าอ่านตำแหน่งไม่ได้ตอนเริ่ม ยังเข้าโหมดเดินและให้ระบบอ่านใหม่ทุกวินาที)
+  // v0.3.12 ถ้า Portkey_Props มีจุดหมวกคัดสรร ให้ Props พาไปนั่งและใส่หมวก (เดินไปนั่ง นั่ง หมวก)
+  const pr = propsHat();
+  if (pr) {
+    ceremony = { player: p, stage: "turn", timer: null, walk: false, props: true, until: Date.now() + (sec + 120) * 1000 };
+    const dec = decideHouse(s.result.scores, activeCounts());
+    const err = pr.startRite(p, { house: dec.house, onEnd: (why) => propsEnded(p, why) });
+    if (!err) {
+      if (ceremony && ceremony.player === p) {
+        ceremony.timer = setTimeout(() => propsEnded(p, "timeout"), (sec + 120) * 1000);
+        say(p, "ถึงคิวของคุณแล้ว ตัวละครจะไปนั่งที่เก้าอี้หมวกคัดสรร");
+      }
+      pushQueue();
+      return;
+    }
+    console.warn(`[${RES}] Props ไม่รับเทิร์น: ${err} · ใช้โหมดเดินเองแทน`);
+    clearCeremony();
+  }
   const walk = hatSet;
   console.log(`[${RES}] เทิร์น ${nameOf(p)}: จุดหมวก=${hatSet ? "ตั้งแล้ว" : "ยังไม่ตั้ง"} · อ่านตำแหน่งได้=${posKnown} · โหมด=${walk ? "เดินไปหมวก" : "ปุ่มพร้อมแล้ว"}`);
   ceremony = { player: p, stage: "turn", timer: null, walk, until: Date.now() + sec * 1000 };
@@ -389,6 +406,24 @@ function sendWalk() {
   if (d !== null && d <= radiusM()) { ready(p, true); return; }   // ถึงหมวกแล้ว
   // อ่านตำแหน่งไม่ได้ (d = null): ยังไม่ข้ามขั้นเดิน ให้รอจนกว่าจะอ่านได้ หรือหมดเวลาแล้วไปต่อท้ายคิว
   send(p, "dorm:walk", { dist: d !== null && Number.isFinite(d) ? Math.round(d) : null, sec: Math.max(0, Math.ceil((ceremony.until - Date.now()) / 1000)) });
+}
+
+/** v0.3.12 Props แจ้งว่าพิธีจบ: "stand" = นั่งครบแล้ว ไปประกาศบ้าน · อื่นๆ = ไปต่อท้ายคิว */
+function propsEnded(p, why) {
+  if (!ceremony || ceremony.player !== p || !ceremony.props) return;
+  if (why === "stand") { ready(p, true); return; }
+  clearCeremony();
+  const s = sessions.get(sk(p));
+  if (online.has(p) && s) { s.phase = "queue"; queue.push(p); say(p, "คุณยังไม่ได้ไปถึงที่นั่งพิธี จึงไปต่อท้ายคิว"); }
+  pushQueue(); pump();
+}
+
+/** v0.3.12 คืน API ของ Portkey_Props ถ้ามีจุดหมวกคัดสรรตั้งไว้ · ไม่มีคืน null */
+function propsHat() {
+  let api = null;
+  try { api = Exports.get("Portkey_Props", "api"); } catch { return null; }
+  if (!api || typeof api.startRite !== "function" || typeof api.hatRite !== "function") return null;
+  try { return api.hatRite() ? api : null; } catch { return null; }
 }
 
 function ready(p, arrived) {
