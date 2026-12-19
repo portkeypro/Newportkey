@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>sixski-pets labels</title>
+<!-- v1.2.0: ป้ายภาษาไทยลอยบนหัว NPC ฟาร์ม (หน้าโปร่งใส ไม่รับเมาส์) -->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; }
+  body { font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; }
+  .lb { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; text-align: center; white-space: nowrap; will-change: transform, opacity; }
+  .bx { display: inline-block; border-radius: 10px; padding: 6px 13px 7px; border: 1.5px solid; text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  .t { font-size: 17px; font-weight: 700; line-height: 1.25; }
+  .s { font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .f { display: none; margin-top: 5px; border-radius: 6px; font-size: 13px; font-weight: 700; padding: 2px 9px; color: #fff; text-shadow: none; }
+  .f b { border-radius: 4px; padding: 0 6px; margin: 0 2px; }
+  .shop .bx { background: rgba(14, 28, 18, .82); border-color: #5DCAA5; }
+  .shop .t { color: #E1F5EE; } .shop .s { color: #9FE1CB; }
+  .shop .f { background: #1D9E75; } .shop .f b { background: #04342C; }
+  .buyer .bx { background: rgba(40, 26, 6, .82); border-color: #EF9F27; }
+  .buyer .t { color: #FAEEDA; } .buyer .s { color: #FAC775; }
+  .buyer .f { background: #BA7517; } .buyer .f b { background: #412402; }
+  .near .bx { border-width: 2px; }
+  .near.shop .bx { background: rgba(14, 28, 18, .93); border-color: #9FE1CB; }
+  .near.buyer .bx { background: rgba(40, 26, 6, .93); border-color: #FAC775; }
+  .near .t { color: #fff; }
+  .near .f { display: block; }
+</style>
+</head>
+<body>
+<script>
+  // ข้อมูลจากเกม: labels:defs = [{ id, kind, name }] · labels:frame = [{ id, x, y (0..1 ของจอ), s, a, near }]
+  const els = {};
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
+  const SUB = { shop: "ขายลูกสัตว์ · อาหาร · น้ำ", buyer: "รับซื้อสัตว์โตเต็มวัย" };
+  const ICON = { shop: "🏡", buyer: "💰" };
+  function defs(list) {
+    const keep = new Set();
+    for (const n of Array.isArray(list) ? list : []) {
+      if (!n || !n.id) continue;
+      keep.add(n.id);
+      const kind = n.kind === "buyer" ? "buyer" : "shop";
+      let el = els[n.id];
+      if (!el) { el = document.createElement("div"); el.style.opacity = "0"; document.body.appendChild(el); els[n.id] = el; }
+      el.className = "lb " + kind;
+      el.innerHTML = `<div class="bx"><div class="t">${ICON[kind]} ${esc(n.name || (kind === "buyer" ? "รับซื้อสัตว์" : "ร้านสัตว์เลี้ยง"))}</div><div class="s">${SUB[kind]}</div><div class="f">กด <b>F</b> ${kind === "buyer" ? "ขายสัตว์" : "เปิดร้าน"}</div></div>`;
+      el._w = 0;
+    }
+    for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }
+  }
+  function frame(list) {
+    const W = window.innerWidth, H = window.innerHeight, seen = new Set();
+    for (const f of Array.isArray(list) ? list : []) {
+      const el = els[f.id]; if (!el) continue;
+      seen.add(f.id);
+      el.classList.toggle("near", !!f.near);
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - h)}px) scale(${f.s})`;
+      el.style.opacity = String(f.a);
+    }
+    for (const id of Object.keys(els)) if (!seen.has(id)) els[id].style.opacity = "0";
+  }
+  function bind() {
+    window.addEventListener("labels:defs", (e) => defs(parse(e.detail)));
+    window.addEventListener("labels:frame", (e) => frame(parse(e.detail)));
+    if (typeof callEvent === "function") callEvent("labels:ready", null);
+  }
+  bind();
+</script>
+</body>
+</html>
