@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.8";
+const VERSION = "1.9.9";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -47,6 +47,19 @@ const bans = readJson(BANS_FILE, {}); // { accountId: { name, reason, by, at } }
 const UIPOS_FILE = path.join(DATA_DIR, "uipos.json");
 const uiPos = readJson(UIPOS_FILE, {});
 let uiPosTimer = null;
+// v1.9.9 ตำแหน่ง / ขนาด / ซูม / ย่อเก็บ ของหน้าต่าง ADMIN ต่อบัญชี · คืน null = ค่าเริ่มต้นทั้งหมด
+function cleanWin(d) {
+  if (!d || typeof d !== "object") return null;
+  const n = (v, lo, hi) => { const x = Number(v); return v != null && v !== "" && Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : null; };
+  const o = {};
+  const x = n(d.x, 0, 100), y = n(d.y, 0, 100);
+  if (x != null && y != null) { o.x = Math.round(x * 10) / 10; o.y = Math.round(y * 10) / 10; }
+  const w = n(d.w, 640, 4000), h = n(d.h, 420, 3000);
+  if (w != null && h != null) { o.w = Math.round(w); o.h = Math.round(h); }
+  const z = n(d.zoom, 70, 130); if (z != null && Math.round(z) !== 100) o.zoom = Math.round(z / 10) * 10;
+  if (d.mini === true) o.mini = true;
+  return Object.keys(o).length ? o : null;
+}
 const saveUiPos = () => { if (uiPosTimer) return; uiPosTimer = setTimeout(() => { uiPosTimer = null; try { writeJson(UIPOS_FILE, uiPos); } catch (e) { console.warn(`[${RES}] uipos: ${e.message}`); } }, 1500); };
 const saveBans = () => { try { writeJson(BANS_FILE, bans); } catch (e) { console.error(`[${RES}] save bans failed: ${e.message}`); } };
 const saveConfig = () => { try { writeJson(CONFIG_FILE, config); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); } };
@@ -855,11 +868,11 @@ const MENU_ACTIONS = {
     watchers.get(id).set(player.id, opts);
     extPush(player, id, opts);
   }],
-  // v1.9.2 จำตำแหน่งหน้าต่าง (x == null = กลางจอ)
+  // v1.9.2 จำตำแหน่งหน้าต่าง (x == null = กลางจอ) · v1.9.9 + ขนาด (w/h px) ซูม (70–130%) ย่อเก็บ · reset = คืนค่าเริ่มต้นทั้งหมด
   uiPos: [false, (player, d) => {
     const acc = accOf(player); if (!acc) return;
-    if (d.x == null) delete uiPos[acc];
-    else { const x = Number(d.x), y = Number(d.y); if (!Number.isFinite(x) || !Number.isFinite(y)) return; uiPos[acc] = { x: Math.round(Math.min(100, Math.max(0, x)) * 10) / 10, y: Math.round(Math.min(100, Math.max(0, y)) * 10) / 10 }; }
+    const w = cleanWin(d);
+    if (d.reset || !w) delete uiPos[acc]; else uiPos[acc] = w;
     saveUiPos();
   }],
   xAct: [false, (player, d) => {
