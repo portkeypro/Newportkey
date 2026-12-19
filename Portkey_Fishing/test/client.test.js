@@ -9,7 +9,7 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "ut
 const HTML = fs.readFileSync(path.join(__dirname, "..", "ui", "hud.html"), "utf8");
 
 function makeClient(opts = {}) {
-  const on = {}, webOn = {}, toServer = [], toView = [], errors = [], intervals = [], timeouts = [], clips = [], keys = {};
+  const on = {}, webOn = {}, toServer = [], toView = [], errors = [], intervals = [], timeouts = [], clips = [], keys = {}, lp = [];
   let pos = opts.pos || { x: 0, y: 0, z: 0 }, stopped = 0, focus = null;
   const ctx = {
     JSON, Math, Number, String, Object, Array, Date,
@@ -25,7 +25,13 @@ function makeClient(opts = {}) {
       destroyView: () => {},
     },
     Key: { bind: (k, a, f) => { keys[k] = typeof a === "function" ? a : f; } },
+    Game: { lockControls: (v) => lp.push(["lockControls", v]) },
     LocalPlayer: {
+      anchor: (a) => { lp.push(["anchor", a]); return opts.anchorFails ? false : true; },
+      releaseAnchor: () => lp.push(["release"]),
+      stopPlayerInput: () => lp.push(["stopInput"]),
+      restorePlayerInput: () => lp.push(["restoreInput"]),
+      getRotation: () => ({ pitch: 0, yaw: 33, roll: 0 }),
       getPosition: () => pos,
       playClip: (c, o) => { clips.push([c, o]); return true; },
       stopEmote: () => { stopped++; },
@@ -35,7 +41,7 @@ function makeClient(opts = {}) {
   vm.runInContext(SRC, ctx, { filename: "client/main.js" });
   timeouts.shift()(); // start() หลังรอ 3 วินาที
   return {
-    toServer, toView, errors, clips, webOn, timeouts, keys,
+    toServer, toView, errors, clips, webOn, timeouts, keys, lp,
     get stopped() { return stopped; },
     get focus() { return focus; },
     setPos: (p) => { pos = p; },
@@ -364,6 +370,94 @@ test("page: catch card + screen leap show the fish picture; broken picture falls
   assert.ok(im && im.src === IMG, "leap shows the picture");
   pg.send("fish:leap", { tier: "rare", image: IMG, sound: 0 });
   assert.strictEqual((fl.kids || []).filter((k) => k.tag === "img").length, 1, "old picture replaced, not stacked");
+});
+
+// ---------------- v1.5.0 ล็อกขา / X เลิก / มินิเกมล็อกการเดิน + เมาส์ตามเอง ----------------
+test("v1.5 lock legs: cast anchors the player facing the water, idle releases; lock off = no anchor", () => {
+  const c = makeClient({ pos: { x: 100, y: 200, z: 395 } });
+  c.server("pkfish:phase", { phase: "wait", lock: true, yaw: 135 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.lp[0])), ["anchor", { x: 100, y: 200, z: 300, yaw: 135 }]);
+  c.server("pkfish:phase", { phase: "bite", secs: 3 });
+  assert.strictEqual(c.lp.length, 1, "stays locked through the bite");
+  c.server("pkfish:phase", { phase: "idle" });
+  assert.deepStrictEqual(c.lp[1], ["release"]);
+  c.server("pkfish:phase", { phase: "wait", lock: false, yaw: 10 });
+  c.server("pkfish:phase", { phase: "idle" });
+  assert.strictEqual(c.lp.length, 2, "lock off: nothing anchored or released");
+  c.server("pkfish:phase", { phase: "wait", lock: true });
+  assert.strictEqual(c.lp[2][1].yaw, 33, "no water direction = current facing");
+  const c2 = makeClient({ anchorFails: true });
+  c2.server("pkfish:phase", { phase: "wait", lock: true, yaw: 0 });
+  c2.server("pkfish:phase", { phase: "idle" });
+  assert.ok(!c2.lp.some((x) => x[0] === "release"), "anchor refused = nothing to release");
+});
+test("v1.5 X quits fishing (only while fishing, not in a shop); resourceStop unlocks", () => {
+  const c = makeClient();
+  assert.strictEqual(typeof c.keys.x, "function");
+  c.keys.x();
+  assert.ok(!c.toServer.some((x) => x[0] === "pkfish:quit"), "idle: X does nothing");
+  c.server("pkfish:phase", { phase: "wait", lock: true, yaw: 0 });
+  c.keys.x();
+  assert.deepStrictEqual(c.toServer[c.toServer.length - 1], ["pkfish:quit", {}]);
+  c.fire("resourceStop", "Portkey_Fishing");
+  assert.ok(c.lp.some((x) => x[0] === "release"), "unlocked on stop");
+});
+test("v1.5 minigame stops walking / camera (A D and mouse go to the page), gives them back after", () => {
+  const c = makeClient();
+  c.ready();
+  c.server("pkfish:phase", { phase: "wait", lock: true, yaw: 0 });
+  c.server("pkfish:phase", { phase: "fight" });
+  c.server("pkfish:fight", { tier: "common", secs: 30 });
+  assert.ok(c.lp.some((x) => x[0] === "stopInput") && c.lp.some((x) => x[0] === "lockControls" && x[1] === true));
+  assert.strictEqual(c.focus, true);
+  c.webOn["fish:result"](JSON.stringify({ win: true }));
+  assert.ok(c.lp.some((x) => x[0] === "restoreInput") && c.lp.some((x) => x[0] === "lockControls" && x[1] === false));
+  assert.strictEqual(c.focus, false);
+  c.server("pkfish:phase", { phase: "idle" });
+  assert.strictEqual(c.lp[c.lp.length - 1][0], "release");
+});
+test("v1.5 page minigame: the zone follows the mouse without holding; X gives up", () => {
+  const pg = makePage(() => 0.5);
+  pg.send("fish:fight", FIGHT);
+  pg.pointer("pointermove", 280); pg.frame(16);
+  assert.strictEqual(Math.round(parseFloat(pg.els.zone.style.left)), 17, "zone centre at 30% without a click (left edge 17%)");
+  pg.pointer("pointermove", 9999); pg.frame(16);
+  assert.strictEqual(Math.round(parseFloat(pg.els.zone.style.left)), 74, "mouse past the bar = end of the bar");
+  pg.key("keydown", "x");
+  assert.deepStrictEqual(pg.events.find((e) => e[0] === "fish:result"), ["fish:result", { win: false }]);
+  pg.pointer("pointermove", 100); // ไม่มีเกม = ไม่สนเมาส์ (ไม่พัง)
+});
+test("v1.5 admin-page.js: ⏱ tab draws times + leap turn and sends timing actions; 🧭 sets water direction", () => {
+  const SRC_PAGE = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
+  const acts = [], sheets = [];
+  let page = null;
+  const SX = { esc: (t) => String(t), act: (id, t, d) => acts.push([id, t, d]), row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b || ""}${r || ""}</div>`, sw: (on, at) => `<button ${at}></button>`,
+    toast: () => {}, renderAll: () => {}, askText: (...a) => sheets.push(a), pickList: () => {}, registerPage: (id, def) => { page = def; } };
+  const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
+  vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
+  page.data({ spots: [{ id: "s1", name: "Lake", r: 8, d: 1, faced: false }], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [],
+    timing: { lockLegs: true, waitMin: 15, waitMax: 30, biteWindow: 3, mgSecs: 30, start: 15, pull: { common: 7.1, rare: 10, legend: 13.1 }, leap: { secs: 2.5, heightCm: 300, hang: 80, pitch: 0, roll: 90, yawOff: 0 } } });
+  const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
+  click({ pf: "tab", v: "spot" });
+  assert.ok(page.render().includes("ยังไม่ตั้งทิศน้ำ"));
+  click({ pf: "sface", id: "s1" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "spotEdit", { id: "s1", faceHere: true }]);
+  click({ pf: "tab", v: "time" });
+  const h = page.render();
+  for (const t of ["ล็อกขา", "15 วิ", "7.1 วิ", "13.1 วิ", "2.5 วิ", "ตะแคง (90°)"]) assert.ok(h.includes(t), t);
+  click({ pf: "tm", k: "pull.rare" });
+  const [, , cur, fn] = sheets.pop();
+  assert.strictEqual(cur, "10");
+  fn("12");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { pull: { rare: 12 } }]);
+  click({ pf: "tm", k: "waitMin" }); sheets.pop()[3]("20");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { waitMin: 20 }]);
+  click({ pf: "lturn", k: "roll", v: "-15" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { leap: { nudge: { roll: -15 } } }]);
+  click({ pf: "lock" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { lockLegs: false }]);
+  click({ pf: "ltest" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { leap: { test: true } }]);
 });
 
 let failed = 0;

@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Fishing v1.4.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
-// แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา
+// Portkey_Fishing v1.5.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา · ⏱ เวลา (v1.5.0: เวลารอ/มินิเกม ปลาเด้ง ล็อกขา)
 // =====================================================================
 (() => {
   const ID = "fishing";
@@ -17,7 +17,7 @@
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
 
   function tabs() {
-    const T = [["shop", "🏪 ร้าน"], ["price", "💰 ราคา"], ["spot", "📍 จุดตกปลา"]];
+    const T = [["shop", "🏪 ร้าน"], ["price", "💰 ราคา"], ["spot", "📍 จุดตกปลา"], ["time", "⏱ เวลา"]];
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pf="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function warns() {
@@ -66,16 +66,50 @@
   }
   // ---------------- 📍 จุดตกปลา ----------------
   function spotTab() {
-    const rows = X.spots.map((s) => `<div class="rw pf-row"><span class="ic">🎣</span><div class="t"><div class="a">${esc(s.name)}</div><div class="b">รัศมี ${s.r} ม.${s.custom ? "" : " (ค่ากลาง)"} · ${dm(s.d)}</div></div>
-      <button class="btn sm" data-pf="sname" data-id="${esc(s.id)}">✎</button><button class="btn sm" data-pf="sr" data-id="${esc(s.id)}">📏</button><button class="btn sm" data-pf="sgo" data-id="${esc(s.id)}">📍</button><button class="btn sm d" data-pf="sdel" data-id="${esc(s.id)}">🗑</button></div>`).join("");
-    return `<div class="pf-tip">ไปยืนริมน้ำแล้วกด ＋ · ผู้เล่นยืนในรัศมีแล้วร่ายเวทใส่น้ำ = เหวี่ยงเบ็ด</div>
+    const rows = X.spots.map((s) => `<div class="rw pf-row"><span class="ic">🎣</span><div class="t"><div class="a">${esc(s.name)}</div><div class="b">รัศมี ${s.r} ม.${s.custom ? "" : " (ค่ากลาง)"} · ${dm(s.d)} · ${s.faced ? "🧭 ตั้งทิศน้ำแล้ว" : "⚠️ ยังไม่ตั้งทิศน้ำ"}</div></div>
+      <button class="btn sm" data-pf="sface" data-id="${esc(s.id)}" title="ตั้งทิศน้ำ = ทิศที่ฉันหัน">🧭</button><button class="btn sm" data-pf="sname" data-id="${esc(s.id)}">✎</button><button class="btn sm" data-pf="sr" data-id="${esc(s.id)}">📏</button><button class="btn sm" data-pf="sgo" data-id="${esc(s.id)}">📍</button><button class="btn sm d" data-pf="sdel" data-id="${esc(s.id)}">🗑</button></div>`).join("");
+    return `<div class="pf-tip">ไปยืนริมน้ำ <b>หันหน้าเข้าน้ำ</b> แล้วกด ＋ · ผู้เล่นยืนในรัศมีแล้วร่ายเวทใส่น้ำ = เหวี่ยงเบ็ด ตัวละครจะหันเข้าน้ำเอง · จุดเก่า: ยืนหันเข้าน้ำแล้วกด 🧭</div>
       <div class="pf-chips"><span class="pf-chip on" data-pf="sadd">＋ จุดตกปลาตรงที่ฉันยืน</span></div>
       ${rows || `<div class="empty">ยังไม่มีจุดตกปลา</div>`}
       <div class="sec h">⚙️ ตั้งค่า</div>${SX.row(`data-pf="srad"`, `<span class="ic">📏</span>`, "รัศมีค่ากลาง", `${X.spotRadiusM} ม.`, `<span class="ch">›</span>`)}`;
   }
+  // ---------------- ⏱ เวลา (v1.5.0) ----------------
+  function timeTab() {
+    const T = X.timing || {}, P = T.pull || {}, L = T.leap || {};
+    const row = (k, ic, a, b) => SX.row(`data-pf="tm" data-k="${k}"`, `<span class="ic">${ic}</span>`, a, b, `<span class="ch">›</span>`);
+    const turn = (k, l) => `<div class="pf-nudge"><span>${l} (${L[k] || 0}°)</span>${[-90, -15, 15, 90].map((v) => `<button class="btn sm" data-pf="lturn" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}°</button>`).join("")}</div>`;
+    return `<div class="sec h">🦵 ตอนตกปลา</div>
+      ${SX.row("", `<span class="ic">🔒</span>`, "ล็อกขาตอนตกปลา", T.lockLegs ? "เปิด · เหวี่ยงเบ็ดแล้วเดินไม่ได้ หันหน้าเข้าน้ำ กด X เลิก" : "ปิด · เดินได้ (เดินออกนอกจุด = เลิกตก)", SX.sw(T.lockLegs, `data-pf="lock"`), false)}
+      <div class="pf-tip">ถ้าเปิดล็อกขาแล้วร่ายเวทดึงปลาไม่ได้ ให้ปิดตัวนี้</div>
+      <div class="sec h">⏳ รอปลากินเหยื่อ</div>
+      ${row("waitMin", "⏳", "รอน้อยสุด", `${T.waitMin} วิ`)}
+      ${row("waitMax", "⌛", "รอนานสุด", `${T.waitMax} วิ`)}
+      ${row("biteWindow", "⚡", "เวลาให้ร่ายตอนปลากินเหยื่อ", `${T.biteWindow} วิ`)}
+      <div class="sec h">🎮 มินิเกมดึงปลา</div>
+      <div class="pf-tip">เวลาด้านล่าง = ถ้าครอบปลาไว้ตลอดจะได้ปลาในกี่วิ · ปล่อยหลุดบ่อย = นานขึ้น</div>
+      ${row("pull.common", "🐟", "ปลาธรรมดา", `${P.common} วิ`)}
+      ${row("pull.rare", "✨", "ปลาหายาก", `${P.rare} วิ`)}
+      ${row("pull.legend", "🌟", "ปลาตำนาน", `${P.legend} วิ`)}
+      ${row("start", "📊", "แถบดึงขึ้นตอนเริ่ม", `${T.start}%`)}
+      ${row("mgSecs", "⏰", "ให้เวลาสูงสุด (หมดเวลา = ปลาหลุด)", `${T.mgSecs} วิ`)}
+      <div class="sec h">🐟 ปลาเด้งขึ้นจากน้ำ</div>
+      ${row("leap.secs", "🐢", "เวลาลอยจากน้ำถึงมือ", `${L.secs} วิ`)}
+      ${row("leap.heightCm", "⤴️", "ความสูงที่ลอย", `${L.heightCm} ซม.`)}
+      ${row("leap.hang", "⏸", "ค้างกลางอากาศ", `${L.hang}%`)}
+      <div class="pf-tip">ปลาเอียงหรือนอนตะแคง: กดหมุนทีละนิด ปลาจะเด้งให้ดูตรงหน้าทุกครั้งที่กด</div>
+      ${turn("roll", "ตะแคง")}${turn("pitch", "ก้ม/เงย")}${turn("yawOff", "หันซ้าย/ขวา")}
+      <div class="pf-chips"><span class="pf-chip on" data-pf="ltest">🐟 ลองปลาเด้ง</span><span class="pf-chip" data-pf="lreset">↩ ค่าปลาเด้งเริ่มต้น</span></div>`;
+  }
+  const TM = {
+    waitMin: ["รอปลาน้อยสุด", "วินาที", 1, 600], waitMax: ["รอปลานานสุด", "วินาที", 1, 600], biteWindow: ["เวลาให้ร่ายตอนปลากินเหยื่อ", "วินาที", 0.5, 30],
+    "pull.common": ["ปลาธรรมดา: ดึงกี่วิ", "วินาที", 1, 120], "pull.rare": ["ปลาหายาก: ดึงกี่วิ", "วินาที", 1, 120], "pull.legend": ["ปลาตำนาน: ดึงกี่วิ", "วินาที", 1, 120],
+    start: ["แถบดึงขึ้นตอนเริ่ม", "%", 5, 95], mgSecs: ["ให้เวลามินิเกมสูงสุด", "วินาที", 3, 120],
+    "leap.secs": ["เวลาปลาลอยจากน้ำถึงมือ", "วินาที", 0.3, 8], "leap.heightCm": ["ความสูงที่ปลาลอย", "ซม.", 0, 2000], "leap.hang": ["ค้างกลางอากาศ", "% (0 = ไม่ค้าง)", 0, 95],
+  };
+  function curOf(k) { const T = X.timing || {}; const [a, b] = k.split("."); return b ? (T[a] || {})[b] : T[a]; }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="pf">${tabs()}${tab === "price" ? priceTab() : tab === "spot" ? spotTab() : shopTab()}</div>`;
+    return `<div class="pf">${tabs()}${tab === "price" ? priceTab() : tab === "spot" ? spotTab() : tab === "time" ? timeTab() : shopTab()}</div>`;
   }
   // ---------------- คลิก ----------------
   function click(e) {
@@ -108,9 +142,19 @@
     if (sp) {
       if (a === "sname") { SX.askText("ชื่อจุดตกปลา", "", sp.name, (t) => { if (!t) return false; act("spotEdit", { id: sp.id, name: t }); }, { value: sp.name, max: 30, ok: "บันทึก" }); return true; }
       if (a === "sr") { askNum(`รัศมี ${sp.name}`, sp.r, "เมตร (0 = ใช้ค่ากลาง)", 0, 100, (n) => act("spotEdit", { id: sp.id, r: n })); return true; }
+      if (a === "sface") { act("spotEdit", { id: sp.id, faceHere: true }); return true; }
       if (a === "sgo") { act("spotGo", { id: sp.id }); return true; }
       if (a === "sdel") { SX.askText("ลบจุดตกปลา", `ลบ "${sp.name}"?`, null, () => act("spotDel", { id: sp.id }), { ok: "ลบ", danger: true }); return true; }
     }
+    if (a === "tm" && TM[d0.k]) {
+      const [title, unit, lo, hi] = TM[d0.k], [g, k2] = d0.k.split(".");
+      askNum(title, curOf(d0.k), unit, lo, hi, (n) => act("timing", k2 ? { [g]: { [k2]: n } } : { [g]: n }));
+      return true;
+    }
+    if (a === "lock") { act("timing", { lockLegs: !(X.timing || {}).lockLegs }); return true; }
+    if (a === "lturn") { act("timing", { leap: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
+    if (a === "ltest") { act("timing", { leap: { test: true } }); return true; }
+    if (a === "lreset") { act("timing", { leap: { reset: true, test: true } }); return true; }
     if (a === "srad") { askNum("รัศมีค่ากลาง", X.spotRadiusM, "เมตร", 1, 100, (n) => act("settings", { spotRadiusM: n })); return true; }
     return true;
   }
