@@ -283,7 +283,7 @@ const actRow = (a) => row("", "", `<span style="font-weight:500"><b>${esc(a.by)}
 // หน้าต่างเลือก / ถาม / แจ้งเตือน
 // ---------------------------------------------------------------------
 let sheetFn = null;
-function openSheet(html, fn) { $("sheet-box").innerHTML = html; sheetFn = fn || null; $("sheet").classList.remove("hidden"); const f = $("sheet-box").querySelector("input,textarea"); if (f) f.focus(); }
+function openSheet(html, fn) { $("sheet-box").classList.remove("wide"); $("sheet-box").innerHTML = html; sheetFn = fn || null; $("sheet").classList.remove("hidden"); const f = $("sheet-box").querySelector("input,textarea"); if (f) f.focus(); }
 function closeSheet() { $("sheet").classList.add("hidden"); sheetFn = null; }
 $("sheet").addEventListener("click", (e) => {
   if (e.target.id === "sheet" || e.target.closest("[data-cancel]")) return closeSheet();
@@ -309,7 +309,81 @@ function toast(msg, ok = true) { const t = $("toast"); t.textContent = msg; t.cl
 const PLAYER_ACTS = [
   ["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าวาร์ป"],
   ["goto", "🏃 ไปหา", "ไปยืนข้าง ๆ"], ["bring", "🧲 ดึงมา", "มาข้าง ๆ เรา"], ["kick", "👢 เตะ", "ใส่เหตุผลได้"], ["ban", "🚫 แบน", "ใส่เหตุผล", "dg"],
+  ["giveItem", "🎁 ให้ไอเทม", "เลือกจากรูป"], ["giveMoney", "💰 ให้เงิน", "ซิกเกิ้ล / เกลเลียน"],
 ];
+// v1.9.14 ให้ไอเทม / เงิน (ผ่าน Portkey_Bag · สิทธิ์ของกระเป๋า)
+const GIVE_PERM = { giveItem: "bagItems", giveMoney: "bagMoney" };
+const giveImg = (p) => (!p ? "" : /^(https?:|\/|data:)/.test(p) ? p : typeof window.PKBagImg === "function" ? window.PKBagImg(p) : `/Portkey_Bag/ui/${p}`);
+const giveThumb = (it) => (it.image ? `<img src="${esc(giveImg(it.image))}" alt="" data-fb="${esc(it.icon || "📦")}">` : `<span class="gi-ic">${esc(it.icon || "📦")}</span>`);
+const GV = { cat: "", q: "", pending: null };
+function giveOpen(kind, p) {
+  GV.pending = { kind, id: p.id, name: p.nickname };
+  if (kind === "giveMoney") return giveMoneySheet();
+  if (S.give && S.give.available) giveItemSheet();
+  else openSheet(`<h4>🎁 ให้ไอเทม</h4><div class="empty">กำลังโหลดรายการไอเทม…</div>`, () => false);
+  emit("giveList");
+}
+function giveGrid() {
+  const g = S.give || {}, q = GV.q.trim().toLowerCase();
+  const list = (g.items || []).filter((it) => (!GV.cat || it.category === GV.cat) && (!q || `${it.label} ${it.id}`.toLowerCase().includes(q)));
+  return list.map((it) => `<div class="gi" data-pick="it:${esc(it.id)}" title="${esc(it.id)}">${giveThumb(it)}<span>${esc(it.label)}</span></div>`).join("") || `<div class="empty" style="grid-column:1/-1">ไม่พบไอเทม</div>`;
+}
+function giveTabs() {
+  const g = S.give || {};
+  const used = new Set((g.items || []).map((it) => it.category));
+  const cats = (g.cats || []).filter((c) => used.has(c.id));
+  return [["", "ทั้งหมด", ""]].concat(cats.map((c) => [c.id, c.label, c.icon])).map(([id, l, ic]) => `<button class="gt${GV.cat === id ? " on" : ""}" data-pick="cat:${esc(id)}">${esc(ic ? `${ic} ${l}` : l)}</button>`).join("");
+}
+function giveFb() { $("sheet-box").querySelectorAll("img[data-fb]").forEach((im) => im.addEventListener("error", () => { const s = document.createElement("span"); s.className = "gi-ic"; s.textContent = im.dataset.fb; im.replaceWith(s); }, { once: true })); }
+function giveItemSheet() {
+  const g = S.give || {}, t = GV.pending; if (!t) return;
+  if (!g.available) return openSheet(`<h4>🎁 ให้ไอเทม</h4><div class="empty">ไม่พบระบบกระเป๋า (Portkey_Bag)<br><span class="mu">resource อาจยังไม่เปิด</span></div><div class="ba"><button class="btn" data-cancel>ปิด</button></div>`, () => false);
+  openSheet(`<h4>🎁 ให้ไอเทม · [${esc(t.id)}] ${esc(t.name)}</h4>
+    <input id="give-q" class="in" placeholder="ค้นหาชื่อไอเทม" value="${esc(GV.q)}" style="width:100%;margin-bottom:7px" autocomplete="off" />
+    <div class="gtabs">${giveTabs()}</div>
+    <div class="ggrid" id="give-grid">${giveGrid()}</div>`,
+    (v) => {
+      if (v == null) return false;
+      if (v.startsWith("cat:")) { GV.cat = v.slice(4); $("sheet-box").querySelector(".gtabs").innerHTML = giveTabs(); $("give-grid").innerHTML = giveGrid(); giveFb(); return false; }
+      if (v.startsWith("it:")) { giveQtySheet(v.slice(3)); return false; }
+      return false;
+    });
+  $("sheet-box").classList.add("wide");
+  giveFb();
+  $("give-q").addEventListener("input", (e) => { GV.q = e.target.value; $("give-grid").innerHTML = giveGrid(); giveFb(); });
+}
+function giveQtySheet(itemId) {
+  const it = ((S.give || {}).items || []).find((x) => x.id === itemId), t = GV.pending; if (!it || !t) return;
+  openSheet(`<h4>🎁 ${esc(it.label)} → [${esc(t.id)}] ${esc(t.name)}</h4>
+    <div class="gsel">${giveThumb(it)}<div><b>${esc(it.label)}</b><div class="mu" style="font-size:11px">${esc(it.id)}</div></div></div>
+    <div class="gq">${[1, 5, 10, 50].map((n) => `<button class="gt" data-pick="n:${n}">${n}</button>`).join("")}<input id="give-n" class="in" value="1" style="width:80px;text-align:center" inputmode="numeric" /></div>
+    <div class="ba"><button class="btn" data-pick="back">‹ กลับ</button><button class="btn d" data-pick="take">หัก</button><button class="btn p" data-ok>ให้</button></div>`,
+    (v) => {
+      if (v === "back") { giveItemSheet(); return false; }
+      if (v && v.startsWith("n:")) { $("give-n").value = v.slice(2); return false; }
+      const n = Math.trunc(Number($("give-n").value));
+      if (!(n >= 1 && n <= 999)) { $("give-n").classList.add("bad"); return false; }
+      emit("giveItem", { targetId: t.id, itemId, qty: v === "take" ? -n : n });
+    });
+  giveFb();
+}
+function giveMoneySheet() {
+  const g = S.give || {}, t = GV.pending; if (!t) return;
+  GV.cur = GV.cur === "g" ? "g" : "s";
+  const nm = (c) => (c === "g" ? g.galleonName || "เกลเลียน" : g.currency || "ซิกเกิ้ล");
+  openSheet(`<h4>💰 ให้เงิน · [${esc(t.id)}] ${esc(t.name)}</h4>
+    <div class="gq">${["s", "g"].map((c) => `<button class="gt${GV.cur === c ? " on" : ""}" data-pick="cur:${c}">${c === "g" ? "🟡" : "⚪"} ${esc(nm(c))}</button>`).join("")}</div>
+    <div class="gq">${[10, 100, 1000].map((n) => `<button class="gt" data-pick="n:${n}">${n.toLocaleString()}</button>`).join("")}<input id="give-amt" class="in" value="100" style="width:110px;text-align:center" inputmode="numeric" /></div>
+    <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn d" data-pick="take">หัก</button><button class="btn p" data-ok>ให้</button></div>`,
+    (v) => {
+      if (v && v.startsWith("cur:")) { GV.cur = v.slice(4); const keep = $("give-amt").value; giveMoneySheet(); $("give-amt").value = keep; return false; }
+      if (v && v.startsWith("n:")) { $("give-amt").value = v.slice(2); return false; }
+      const n = Math.trunc(Number(String($("give-amt").value).replace(/[, ]/g, "")));
+      if (!(n >= 1 && n <= 1e9)) { $("give-amt").classList.add("bad"); return false; }
+      emit("giveMoney", { targetId: t.id, cur: GV.cur, amount: v === "take" ? -n : n });
+    });
+  if (!S.give) emit("giveList"); // เอาชื่อเงินจริงของเซิร์ฟ
+}
 const RENDER = {
   self() {
     const st = S.state || {}, si = S.selfInfo || {};
@@ -348,7 +422,7 @@ const RENDER = {
     const p = S.players.find((x) => String(x.id) === String(S.sel));
     const self = p && String(p.id) === String(S.me.id);
     const lower = p && !self && (S.head ? p.lv > 0 : S.lv < (p.lv ?? 99));
-    const off = (k) => !p || !can(k) || ((k === "goto" || k === "bring") && self) || ((k === "kick" || k === "ban" || k === "bring") && !lower);
+    const off = (k) => !p || !can(GIVE_PERM[k] || k) || (GIVE_PERM[k] && !self && !lower) || ((k === "goto" || k === "bring") && self) || ((k === "kick" || k === "ban" || k === "bring") && !lower);
     return `<div class="card">
       <div class="who">${p ? `${av(p.nickname, p.color)}<div><div class="n">[${esc(p.id)}] ${esc(p.nickname)}${rankTag(p.rank, p.color)}</div><div class="s">${self ? "คุณเอง" : "เป้าหมายที่เลือก"}</div></div>` : `${av("?")}<div><div class="n">ยังไม่ได้เลือกผู้เล่น</div><div class="s">กดชื่อด้านล่างก่อน</div></div>`}</div>
       <div class="acts">${PLAYER_ACTS.map(([k, l, s, cls]) => `<button class="ab ${cls || ""}" data-pa="${k}" ${off(k) ? "disabled" : ""}>${l}<small>${s}</small></button>`).join("")}</div>
@@ -598,6 +672,7 @@ $("content").addEventListener("click", (e) => {
   if (d.pa) {
     const p = S.players.find((x) => String(x.id) === String(S.sel)); if (!p) return;
     if (d.pa === "warp") { S.warpTarget = String(p.id) === String(S.me.id) ? "" : String(p.id); return go("warp"); }
+    if (GIVE_PERM[d.pa]) return giveOpen(d.pa, p);
     if (d.pa === "kick") return askText("เตะผู้เล่น", `เตะ [${p.id}] ${p.nickname} ออกจากเซิร์ฟ`, "เหตุผล (ไม่ใส่ก็ได้)", (reason) => emit("kick", { targetId: p.id, reason }), { ok: "เตะ", danger: true });
     if (d.pa === "ban") return askText("แบนผู้เล่น", `แบน [${p.id}] ${p.nickname} ถาวร (ปลดได้ในหน้ารายชื่อแบน)`, "เหตุผลที่แบน", (reason) => emit("ban", { targetId: p.id, reason }), { ok: "แบน", danger: true });
     return emit(d.pa, { targetId: p.id });
@@ -938,6 +1013,13 @@ onEvent("ui:data", (msg) => {
     return;
   }
   S[msg.kind] = msg.data;
+  if (msg.kind === "give") { // v1.9.14 รายการไอเทมมาแล้ว: วาดหน้าต่างที่เปิดค้างอยู่ใหม่
+    const box = $("sheet-box"), open = !$("sheet").classList.contains("hidden");
+    if (open && GV.pending && GV.pending.kind === "giveItem" && box && (box.querySelector("#give-grid") || /กำลังโหลดรายการไอเทม/.test(box.textContent))) {
+      if (box.querySelector("#give-grid")) { box.querySelector(".gtabs").innerHTML = giveTabs(); $("give-grid").innerHTML = giveGrid(); giveFb(); } else giveItemSheet();
+    }
+    return;
+  }
   if (msg.kind === "bans") S.bansCount = (msg.data || []).length;
   if (msg.kind === "overview" && msg.data) { S.bansCount = msg.data.bans; if (msg.data.clock) { S.clock = msg.data.clock; S.clockAt = Date.now(); } }
   if (msg.kind === "settings" && msg.data) { S.clock = msg.data; S.clockAt = Date.now(); }
