@@ -1,0 +1,7 @@
+/* Portkey_Mounts v1.0.0 — หน้า 🐎 พาหนะ ในเมนู ADMIN */
+.mt-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.mt-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.mt-tip code { background: #0f1a2a; border-radius: 5px; padding: 0 5px; }
+.mt-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.mt-chip { background: #2f6fde; color: #fff; border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.mt-chip:hover { filter: brightness(1.1); }
