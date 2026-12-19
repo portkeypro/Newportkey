@@ -1,0 +1,164 @@
+// =====================================================================
+// Portkey_studenid v1.1.0: หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
+//   🎓 จัดชั้นปี   : รายชื่อนักเรียนทั้งหมด (รวมออฟไลน์) ค้นหา/กรอง ติ๊กหลายคน แล้วตั้งชั้นปีทีเดียว
+//   🪪 บัตรทั้งหมด : แจกบัตรซ้ำ (คนที่ทำบัตรหาย) · ลบรูปบนบัตร
+//   ⚙️ ตั้งค่าบัตร : ตำแหน่ง 9 ช่อง · ขนาดบัตร · 👁 ลองดูบนจอ · ระยะโชว์บัตร · แจกบัตรอัตโนมัติ
+// หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
+// =====================================================================
+(() => {
+  const ID = "studenid";
+  const SX = window.SX; if (!SX) return;
+  const { esc } = SX;
+  const act = (t, d) => SX.act(ID, t, d);
+  const PAGE = 15;
+  const CLS = { Gryffindor: "gry", Ravenclaw: "rav", Hufflepuff: "huf", Slytherin: "sly" };
+  const yearLabel = (y) => (Number(y) >= 8 ? "จบแล้ว" : `Year ${y}`);
+  const tag = (h) => (h ? `<span class="sid-tag sid-${CLS[h] || "none"}">${esc(h)}</span>` : `<span class="sid-tag sid-none">ยังไม่มีบ้าน</span>`);
+  const POS = [["tl", "↖ ซ้ายบน"], ["tc", "⬆ บนกลาง"], ["tr", "↗ ขวาบน"], ["ml", "⬅ ซ้ายกลาง"], ["mc", "⏺ กลางจอ"], ["mr", "➡ ขวากลาง"], ["bl", "↙ ซ้ายล่าง"], ["bc", "⬇ ล่างกลาง"], ["br", "↘ ขวาล่าง"]];
+
+  let X = null, tab = "year", q = "", fHouse = "", fYear = "", page = 0, target = 2, q2 = "";
+  let selPos = null, selSize = null, dockTimer = 0;
+  const picked = new Set();
+
+  // ตอนลองดูบัตร: หน้าต่างเมนูหดชิดขวา 8 วินาที ให้เห็นบัตรบนจอ
+  const st = document.createElement("style");
+  st.textContent = `body.sid-dock .app{position:fixed!important;left:auto!important;right:16px!important;top:50%!important;transform:translateY(-50%)!important;width:430px!important;max-width:40vw!important;height:auto!important;max-height:86vh!important;grid-template-columns:1fr!important}
+body.sid-dock .app .side{display:none!important}`;
+  document.head.appendChild(st);
+  function dock(on) {
+    clearTimeout(dockTimer);
+    document.body.classList.toggle("sid-dock", !!on);
+    if (on) dockTimer = setTimeout(() => { document.body.classList.remove("sid-dock"); act("previewStop", {}); }, 8000);
+  }
+
+  function filtered() {
+    const s = q.trim().toLowerCase();
+    return X.list.filter((c) => (!fHouse || c.house === fHouse) && (!fYear || String(c.year) === fYear)
+      && (!s || c.name.toLowerCase().includes(s) || String(c.owl).startsWith(s)));
+  }
+  function tabs() {
+    const T = [["year", "🎓 จัดชั้นปี"], ["cards", "🪪 บัตรทั้งหมด"], ["set", "⚙️ ตั้งค่าบัตร"]];
+    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sid="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+  }
+
+  function yearTab() {
+    const keys = new Set(X.list.map((c) => c.key));
+    for (const k of [...picked]) if (!keys.has(k)) picked.delete(k);
+    const list = filtered();
+    const pages = Math.max(1, Math.ceil(list.length / PAGE));
+    if (page >= pages) page = pages - 1;
+    const part = list.slice(page * PAGE, page * PAGE + PAGE);
+    const allOn = part.length > 0 && part.every((c) => picked.has(c.key));
+    const body = part.map((c) => `<tr class="${picked.has(c.key) ? "sid-ck" : ""}">
+      <td><input type="checkbox" data-sid-pick="${esc(c.key)}" ${picked.has(c.key) ? "checked" : ""}></td>
+      <td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${esc(c.owl)}</td><td>${yearLabel(c.year)}</td>
+      <td>${c.online ? `<span class="sid-on">● ออนไลน์</span>` : `<span class="sid-mu">○ ออฟไลน์</span>`}</td></tr>`).join("")
+      || `<tr><td colspan="6" class="sid-mu">ไม่พบนักเรียน</td></tr>`;
+    const nav = pages > 1 ? `<button class="btn sm" data-sid="page" data-v="-1" ${page ? "" : "disabled"}>◀</button> หน้า ${page + 1} / ${pages} <button class="btn sm" data-sid="page" data-v="1" ${page < pages - 1 ? "" : "disabled"}>▶</button>` : "";
+    const counts = {};
+    for (const c of X.list) counts[c.year] = (counts[c.year] || 0) + 1;
+    const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
+    const houses = ["", "Gryffindor", "Ravenclaw", "Hufflepuff", "Slytherin"];
+    const years = ["", "1", "2", "3", "4", "5", "6", "7", "8"];
+    const yb = [1, 2, 3, 4, 5, 6, 7, 8].map((y) => `<button class="sid-yb ${target === y ? "on" : ""}" data-sid="target" data-v="${y}">${yearLabel(y)}</button>`).join("");
+    const cnt = [1, 2, 3, 4, 5, 6, 7, 8].map((y) => `<div>${yearLabel(y)}<b>${counts[y] || 0}</b></div>`).join("");
+    return `<div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${X.list.length} คน</div>
+        <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อหรือ OWL POST" value="${esc(q)}" autocomplete="off">
+          <select id="sid-fh">${houses.map((h) => opt(h, fHouse, h ? `บ้าน: ${h}` : "บ้าน: ทั้งหมด")).join("")}</select>
+          <select id="sid-fy">${years.map((y) => opt(y, fYear, y ? `ปี: ${yearLabel(y)}` : "ปี: ทั้งหมด")).join("")}</select></div>
+        <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>OWL POST</th><th>ปีตอนนี้</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
+        <div class="sid-bar"><span class="sid-mu">พบ ${list.length} คน · เลือกไว้ ${picked.size} คน</span><span>${nav}</span></div></div>
+      <div class="sid-card"><div class="sid-h">ตั้งชั้นปีให้คนที่เลือก (${picked.size} คน)</div>
+        <div class="sid-years">${yb}</div>
+        <div class="sid-acts"><button class="btn p" data-sid="apply">🎓 ตั้งเป็น ${yearLabel(target)} (${picked.size} คน)</button><button class="btn" data-sid="none">ล้างที่เลือก</button></div>
+        <div class="sid-mu" style="margin-top:6px">คนที่ออฟไลน์จะเห็นปีใหม่ตอนเข้าเกมครั้งหน้า · ทุกครั้งลง Log</div>
+        <div class="sid-h" style="margin-top:10px">จำนวนนักเรียนแต่ละปี</div><div class="sid-cnt">${cnt}</div></div>`;
+  }
+
+  function cardsTab() {
+    const s = q2.trim().toLowerCase();
+    const list = X.list.filter((c) => !s || c.name.toLowerCase().includes(s) || String(c.owl).startsWith(s)).slice(0, 200);
+    const r = list.map((c) => `<tr><td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${esc(c.owl)}</td><td>${yearLabel(c.year)}</td>
+      <td>${c.given ? "✅" : `<span class="sid-mu">ยังไม่ได้</span>`}</td><td>${c.photo ? "🖼️" : `<span class="sid-mu">-</span>`}</td>
+      <td class="sid-acts">${c.online ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
+        ${c.photo ? `<button class="btn sm d" data-sid="clear" data-key="${esc(c.key)}" data-name="${esc(c.name)}">ลบรูป</button>` : ""}</td></tr>`).join("");
+    return `<div class="sid-card"><div class="sid-h">🪪 บัตรทั้งหมด ${X.list.length} ใบ</div>
+      <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อหรือ OWL POST" value="${esc(q2)}" autocomplete="off">
+      <table class="sid-t"><tr><th>ชื่อ</th><th>บ้าน</th><th>OWL POST</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="7" class="sid-mu">ไม่มี</td></tr>`}</table>
+      <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น</div></div>`;
+  }
+
+  function setTab() {
+    const s = X.settings;
+    if (selPos === null) selPos = s.pos || "tr";
+    if (selSize === null) selSize = s.size || 34;
+    const mn = X.sizeMin || 15, mx = X.sizeMax || 70;
+    const grid = POS.map(([id, label]) => `<button class="sid-pos ${selPos === id ? "on" : ""}" data-sid="pos" data-v="${id}">${esc(label)}</button>`).join("");
+    return `<div class="sid-card"><div class="sid-h">⚙️ ตั้งค่าบัตรนักเรียน</div>
+      <div class="sid-lb">📍 ตำแหน่งบัตรบนจอ (ตอนกด "ใช้" ทั้งเจ้าของและคนที่เห็น)</div>
+      <div class="sid-grid">${grid}</div>
+      <div class="sid-lb">📏 ขนาดบัตร: <b id="sid-size-v">${selSize}</b>% ของความกว้างจอ</div>
+      <div class="sid-size"><input type="range" id="sid-size" min="${mn}" max="${mx}" step="1" value="${selSize}"></div>
+      <div class="sid-acts" style="margin:6px 0 12px"><button class="btn" data-sid="preview">👁 ลองดูบนจอ</button><span class="sid-mu">เมนูหดไปทางขวา เห็นบัตรตัวอย่าง 8 วินาที (ยังไม่บันทึก)</span></div>
+      <div class="sid-lb">ระยะที่คนอื่นเห็นบัตรตอนกด "ใช้" (เมตร)</div>
+      <input id="sid-range" class="in" type="number" min="0.5" max="10" step="0.5" value="${s.range / 100}" style="width:120px">
+      <div class="sid-lb"><label><input type="checkbox" id="sid-auto" ${s.autoGive ? "checked" : ""}> แจกบัตรเข้ากระเป๋าอัตโนมัติตอนถูกคัดสรรบ้าน</label></div>
+      <div class="sid-acts" style="margin-top:10px"><button class="btn p" data-sid="save">💾 บันทึก</button><button class="btn" data-sid="giveAll">🪪 แจกบัตรให้คนที่ยังไม่มี</button></div>
+      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / สัญชาติ / ตำแหน่ง บนบัตรเป็น Unknown ไว้ก่อน · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>`;
+  }
+
+  function render() {
+    if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    return `<div class="sid">${tabs()}${tab === "cards" ? cardsTab() : tab === "set" ? setTab() : yearTab()}</div>`;
+  }
+  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+
+  function click(e) {
+    const el = e.target.closest("[data-sid]");
+    if (!el || el.disabled) return false;
+    const d = el.dataset, a = d.sid;
+    if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
+    if (a === "page") { page = Math.max(0, page + Number(d.v)); SX.renderAll(); return true; }
+    if (a === "target") { target = Number(d.v); SX.renderAll(); return true; }
+    if (a === "none") { picked.clear(); SX.renderAll(); return true; }
+    if (a === "apply") {
+      if (!picked.size) { SX.toast("ติ๊กเลือกนักเรียนก่อน", false); return true; }
+      const keys = [...picked], y = target;
+      SX.askText("ตั้งชั้นปี", `ตั้งนักเรียน ${keys.length} คนเป็น ${yearLabel(y)}?`, null, () => { act("setYear", { keys, year: y }); picked.clear(); SX.renderAll(); }, { ok: "ตั้งชั้นปี" });
+      return true;
+    }
+    if (a === "give") { SX.askText("แจกบัตร", `แจกบัตรนักเรียนให้ ${d.name} อีกใบ? (ถ้ามีในกระเป๋าอยู่แล้วจะไม่แจกซ้ำ)`, null, () => act("give", { key: d.key }), { ok: "แจกบัตร" }); return true; }
+    if (a === "clear") { SX.askText("ลบรูปบนบัตร", `ลบรูปบนบัตรของ ${d.name}?`, null, () => act("clearPhoto", { key: d.key }), { ok: "ลบรูป", danger: true }); return true; }
+    if (a === "giveAll") { SX.askText("แจกบัตร", "แจกบัตรให้ทุกคนที่ออนไลน์ มีบ้าน แต่ยังไม่เคยได้บัตร?", null, () => act("giveAll", {}), { ok: "แจกบัตร" }); return true; }
+    if (a === "pos") { selPos = d.v; SX.renderAll(); return true; }
+    if (a === "preview") { dock(true); act("preview", { pos: selPos, size: selSize }); return true; }
+    if (a === "save") {
+      const m = Number((document.getElementById("sid-range") || {}).value);
+      act("settings", { range: Math.round((Number.isFinite(m) && m > 0 ? m : 1) * 100), autoGive: !!(document.getElementById("sid-auto") || {}).checked, pos: selPos, size: selSize });
+      return true;
+    }
+    return false;
+  }
+  function change(e) {
+    const t = e.target;
+    if (!t || !X) return false;
+    if (t.dataset && t.dataset.sidPick) { if (t.checked) picked.add(t.dataset.sidPick); else picked.delete(t.dataset.sidPick); SX.renderAll(); return true; }
+    if (t.dataset && t.dataset.sidAll) {
+      const r = filtered().slice(page * PAGE, page * PAGE + PAGE);
+      for (const c of r) { if (t.checked) picked.add(c.key); else picked.delete(c.key); }
+      SX.renderAll(); return true;
+    }
+    if (t.id === "sid-fh") { fHouse = t.value; page = 0; SX.renderAll(); return true; }
+    if (t.id === "sid-fy") { fYear = t.value; page = 0; SX.renderAll(); return true; }
+    return false;
+  }
+  function input(e) {
+    const t = e.target;
+    if (!t) return false;
+    if (t.id === "sid-size") { selSize = Math.round(Number(t.value) || 34); const v = document.getElementById("sid-size-v"); if (v) v.textContent = selSize; return true; }
+    if (t.id === "sid-q") { q = t.value; page = 0; SX.renderAll(); caretEnd("sid-q"); return true; }
+    if (t.id === "sid-q2") { q2 = t.value; SX.renderAll(); caretEnd("sid-q2"); return true; }
+    return false;
+  }
+  SX.registerPage(ID, { render, click, change, input, data(d) { X = d; return true; } });
+})();

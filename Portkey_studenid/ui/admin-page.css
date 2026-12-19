@@ -1,0 +1,24 @@
+/* Portkey_studenid v1.1.0: หน้า บัตรนักเรียน ในเมนู Home (คลาสขึ้นต้น sid- ไม่ชนกับ style.css ของ sixski-admin) */
+.sid-card { background: #18181b; border-radius: 12px; padding: 10px; margin: 6px 4px; }
+.sid-h { font-weight: 700; margin-bottom: 6px; }
+.sid-lb { margin: 8px 0 4px; font-size: 12px; }
+.sid-mu { font-size: 11px; color: #8d8d94; }
+.sid-row { display: flex; gap: 6px; margin-bottom: 8px; }
+.sid-row input { flex: 1; min-width: 0; }
+.sid-row select, .sid select { background: #232327; color: inherit; border: 1px solid #2c2c31; border-radius: 8px; padding: 4px 6px; }
+.sid-t { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.sid-t th, .sid-t td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #26262b; }
+.sid-t tr.sid-ck td { background: rgba(95, 212, 232, .10); }
+.sid-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; color: #fff; }
+.sid-gry { background: #7a1a1a; } .sid-rav { background: #1d3470; } .sid-huf { background: #8a6d10; } .sid-sly { background: #145a3c; } .sid-none { background: #3a3127; }
+.sid-on { color: #7ee2a8; }
+.sid-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
+.sid-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.sid-years { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; }
+.sid-yb, .sid-pos { padding: 8px 4px; border-radius: 8px; border: 1px solid #2c2c31; background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
+.sid-yb.on, .sid-pos.on { border: 2px solid #e3b93c; color: #f3d36b; font-weight: 700; background: rgba(243, 213, 142, .08); }
+.sid-cnt { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.sid-cnt div { border: 1px solid #2c2c31; border-radius: 6px; padding: 4px; text-align: center; font-size: 11px; }
+.sid-cnt b { display: block; font-size: 16px; color: #f3d36b; }
+.sid-grid { display: grid; grid-template-columns: repeat(3, 110px); gap: 6px; padding: 8px; border: 1px dashed #2c2c31; border-radius: 8px; width: max-content; }
+.sid-size input[type=range] { width: 100%; max-width: 420px; }

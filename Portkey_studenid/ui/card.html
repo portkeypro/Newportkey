@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- Portkey_studenid v1.0.2 : หน้าบัตรนักเรียน (โชว์ / แก้ไขรูป) · v1.0.2 บัตรตอนใช้อยู่มุมขวาบน -->
+<style>
+  @font-face { font-family: "PKGaramond"; src: url("fonts/EBGaramond.ttf") format("truetype"); font-weight: 400 800; }
+  @font-face { font-family: "PKSign"; src: url("fonts/GreatVibes-Regular.ttf") format("truetype"); }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "Leelawadee UI", "Segoe UI", Tahoma, sans-serif; user-select: none; }
+  #root { position: fixed; inset: 0; display: none; }
+  #root.on { display: block; }
+  #root.edit { background: rgba(0,0,0,.45); }
+  /* บัตรขนาดจริง 1200x800 แล้วย่อด้วย transform ให้พอดีจอ */
+  #card { position: absolute; left: 0; top: 0; width: 1200px; height: 800px; transform-origin: top left; animation: pop .18s ease-out; }
+  @keyframes pop { from { opacity: 0; } to { opacity: 1; } }
+  #bg { position: absolute; inset: 0; width: 1200px; height: 800px; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #photoBox { position: absolute; left: 70px; top: 178px; width: 336px; height: 486px; border-radius: 4px; overflow: hidden; background: rgba(120,100,80,.12); }
+  #photo { width: 100%; height: 100%; object-fit: cover; display: none; }
+  #noPhoto { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: rgba(60,40,20,.45); font: 600 26px/1.5 "Leelawadee UI", Tahoma, sans-serif; }
+  .f { position: absolute; font-family: "PKGaramond", Georgia, serif; font-weight: 500; font-size: 31px; color: #2a1a10; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  #owl { position: absolute; left: 74px; top: 126px; font-family: "PKGaramond", Georgia, serif; font-weight: 600; font-size: 19px; letter-spacing: 1px; color: #5a2a1a; font-variant-numeric: lining-nums; white-space: nowrap; }
+  #owl b { font-size: 34px; font-weight: 700; margin-left: 6px; }
+  #sig { position: absolute; left: 530px; top: 608px; width: 350px; text-align: center; font-family: "PKSign", cursive; font-size: 46px; color: #1e2a5a; white-space: nowrap; }
+  .hint { position: fixed; left: 0; top: 0; color: #fff; font-size: 15px; background: rgba(0,0,0,.6); padding: 5px 16px; border-radius: 30px; white-space: nowrap; }
+  .hint b { background: #eee; color: #222; border-radius: 6px; padding: 1px 10px; margin: 0 4px; font-size: 16px; }
+  /* แผงแก้ไข (โหมด edit) */
+  #panel { position: fixed; right: 2vw; top: 50%; transform: translateY(-50%); width: 420px; background: #1b1f26; border: 1px solid #3a4250; border-radius: 16px; color: #e8e8e8; padding: 20px 22px; box-shadow: 0 10px 40px rgba(0,0,0,.6); display: none; user-select: text; }
+  #root.edit #panel { display: block; }
+  #panel h2 { font-size: 24px; margin-bottom: 2px; }
+  #panel .sub { color: #9aa3b2; font-size: 15px; margin-bottom: 12px; }
+  #panel label { display: block; font-size: 15px; color: #b8c0cc; margin: 10px 0 4px; }
+  #url { width: 100%; background: #0f1217; border: 1px solid #4a8cff; border-radius: 8px; padding: 9px 12px; font-size: 16px; color: #fff; outline: none; }
+  .lock { background: #171a20; border: 1px solid #3a4250; border-radius: 8px; padding: 8px 12px; font-size: 16px; color: #8a93a0; min-height: 38px; }
+  .btns { display: flex; gap: 10px; margin-top: 16px; }
+  .btn { flex: 1; text-align: center; padding: 11px; border-radius: 10px; font-size: 18px; font-weight: 700; cursor: pointer; border: 0; color: #fff; }
+  .ok { background: #2e8b57; } .ok:hover { background: #36a065; }
+  .no { background: #3a4250; } .no:hover { background: #465062; }
+  .mini { background: none; border: 1px solid #5a3a3a; color: #e0a0a0; font-size: 14px; padding: 5px 10px; border-radius: 8px; cursor: pointer; margin-top: 8px; }
+  #msg { margin-top: 10px; font-size: 15px; color: #8fd6a4; min-height: 20px; }
+  #msg.bad { color: #ff9a9a; }
+  .muted { color: #8a93a0; font-size: 13px; margin-top: 6px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="card">
+    <img id="bg" alt="">
+    <div id="photoBox"><img id="photo" alt="" referrerpolicy="no-referrer"><div id="noPhoto">ยังไม่มีรูป</div></div>
+    <div id="owl">OWL POST <b id="owlNo"></b></div>
+    <div class="f" id="fName" style="left:510px;top:242px" data-w="420"></div>
+    <div class="f" id="fHouse" style="left:516px;top:292px" data-w="410"></div>
+    <div class="f" id="fDob" style="left:585px;top:347px" data-w="345"></div>
+    <div class="f" id="fNat" style="left:568px;top:402px" data-w="360"></div>
+    <div class="f" id="fPos" style="left:540px;top:458px" data-w="390"></div>
+    <div class="f" id="fYear" style="left:504px;top:518px" data-w="425"></div>
+    <div id="sig"></div>
+  </div>
+  <div class="hint" id="hint"></div>
+  <div id="panel">
+    <h2>✏️ แก้ไขบัตรนักเรียน</h2>
+    <div class="sub">เปลี่ยนได้แค่รูป ข้อมูลอื่นระบบใส่ให้เอง</div>
+    <label>📷 ลิงก์รูป (เช่นคลิกขวาที่รูปใน Discord > คัดลอกลิงก์)</label>
+    <input id="url" placeholder="https://..." autocomplete="off" spellcheck="false">
+    <button class="mini" id="b-clear">ลบรูป</button>
+    <label>🔒 ข้อมูลบนบัตร</label>
+    <div class="lock" id="lockInfo"></div>
+    <div class="btns"><button class="btn no" id="b-close">ปิด</button><button class="btn ok" id="b-save">💾 บันทึก</button></div>
+    <div id="msg"></div>
+    <div class="muted">พิมพ์หรือวางลิงก์แล้วรูปบนบัตรเปลี่ยนให้ดูทันที กดบันทึกเพื่อใช้จริง · Esc = ปิด</div>
+  </div>
+</div>
+<script>
+(() => {
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
+  const $ = (id) => document.getElementById(id);
+  const act = (op, extra) => send("sid:act", Object.assign({ op }, extra || {}));
+  const CARD = { Gryffindor: "gryffindor", Ravenclaw: "ravenclaw", Hufflepuff: "hufflepuff", Slytherin: "slytherin" };
+  const SIG_COLOR = { Gryffindor: "#1e2a5a", Ravenclaw: "#1e2a5a", Hufflepuff: "#2a1e10", Slytherin: "#1a3a2a" };
+  let mode = "", cur = null;
+  let pos = "tr", size = 34;   // v1.0.2 ตำแหน่ง (9 ช่อง) และขนาด (% ความกว้างจอ) ที่แอดมินตั้งใน F6
+
+  // ลายเซ็น: มีชื่อกลาง = ย่อชื่อกลาง (Arthur J. Pendleworth) · ไม่มี = ย่อนามสกุล (Arthur P.) · ชื่อเดียว = ตามชื่อ
+  function signature(name) {
+    const w = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (w.length <= 1) return w[0] || "";
+    if (w.length === 2) return `${w[0]} ${w[1][0].toUpperCase()}.`;
+    return [w[0], ...w.slice(1, -1).map((x) => x[0].toUpperCase() + "."), w[w.length - 1]].join(" ");
+  }
+  // ย่อตัวหนังสือให้พอดีเส้นบนบัตร
+  function fit(el, maxW, size) {
+    el.style.fontSize = size + "px";
+    let s = size;
+    while (el.scrollWidth > maxW && s > 14) { s -= 1; el.style.fontSize = s + "px"; }
+  }
+  function setPhoto(url) {
+    const img = $("photo"), none = $("noPhoto");
+    if (!url) { img.style.display = "none"; img.removeAttribute("src"); none.textContent = "ยังไม่มีรูป"; none.style.display = "flex"; return; }
+    none.textContent = "กำลังโหลดรูป…"; none.style.display = "flex";
+    img.onload = () => { img.style.display = "block"; none.style.display = "none"; };
+    img.onerror = () => { img.style.display = "none"; none.textContent = "โหลดรูปไม่ได้"; none.style.display = "flex"; };
+    img.src = url;
+  }
+  function layout() {
+    const W = window.innerWidth, H = window.innerHeight;
+    const card = $("card");
+    let s, x, y;
+    if (mode === "edit") {
+      const room = Math.max(300, W - 480 - W * 0.04);
+      s = Math.min(room / 1200, (H * 0.86) / 800);
+      x = Math.max(10, (room - 1200 * s) / 2 + W * 0.01); y = (H - 800 * s) / 2;
+    } else {
+      // v1.0.2 ขนาด = % ความกว้างจอ (สูงไม่เกิน 85% ของจอ) · ตำแหน่ง = แถว t/m/b + คอลัมน์ l/c/r
+      const pct = Math.max(10, Math.min(90, Number(size) || 34)) / 100;
+      s = Math.min((W * pct) / 1200, (H * 0.85) / 800);
+      const cw = 1200 * s, ch = 800 * s, mx = W * 0.02, my = H * 0.03, gap = 44;
+      const row = String(pos || "tr")[0], col = String(pos || "tr")[1];
+      x = col === "l" ? mx : col === "c" ? (W - cw) / 2 : W - cw - mx;
+      y = row === "t" ? my : row === "m" ? (H - ch) / 2 - gap / 2 : H - ch - my - gap;
+      const h = $("hint");
+      if (h.style.display !== "none") {
+        const hw = h.offsetWidth, hy = y + ch + 8;
+        h.style.transform = `translate(${Math.max(4, Math.min(W - hw - 4, x + (cw - hw) / 2))}px, ${hy}px)`;
+      }
+    }
+    card.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+  }
+  function render(d) {
+    const c = d.card || {};
+    const changed = mode !== d.mode;
+    mode = d.mode; cur = c;
+    if (d.pos) pos = String(d.pos);
+    if (d.size) size = Number(d.size);
+    const root = $("root");
+    root.className = "on" + (mode === "edit" ? " edit" : "");
+    $("bg").src = `img/card-${CARD[c.house] || "gryffindor"}.jpg`;
+    $("owlNo").textContent = c.owl || "";
+    const set = (id, v, size) => { const el = $(id); el.textContent = v || "Unknown"; fit(el, Number(el.dataset.w) || 380, size || 31); };
+    set("fName", c.name); set("fHouse", c.house); set("fDob", c.dob); set("fNat", c.nationality); set("fPos", c.position); set("fYear", c.year);
+    const sig = $("sig"); sig.textContent = signature(c.name); sig.style.color = SIG_COLOR[c.house] || "#1e2a5a"; fit(sig, 350, 46);
+    if (mode === "edit") {
+      if (changed) { $("url").value = c.photo || ""; setTimeout(() => $("url").focus(), 50); }
+      setPhoto($("url").value.trim() || "");
+      $("lockInfo").textContent = `${c.name} · ${c.house} · ${c.year} · OWL POST ${c.owl}`;
+      const m = $("msg"); m.textContent = d.msg || ""; m.classList.toggle("bad", d.ok === false);
+      $("hint").style.display = "none";
+    } else {
+      setPhoto(c.photo || "");
+      const h = $("hint"); h.style.display = "block";
+      h.innerHTML = d.preview ? `👁 ตัวอย่างตำแหน่งและขนาดบัตร` : mode === "own"
+        ? `กด <b>Backspace</b> เพื่อปิดบัตร` + (d.seen ? ` · คนใกล้ๆ ${Number(d.seen)} คนเห็นบัตรนี้` : "")
+        : `บัตรของ ${escapeHtml(d.by || c.name || "")} · กด <b>Backspace</b> เพื่อปิด`;
+    }
+    layout();
+  }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])); }
+
+  $("url").addEventListener("input", () => setPhoto($("url").value.trim()));
+  $("b-save").onclick = () => act("photo", { url: $("url").value.trim() });
+  $("b-clear").onclick = () => { $("url").value = ""; setPhoto(""); act("photo", { url: "" }); };
+  $("b-close").onclick = () => act("close");
+  $("url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); act("photo", { url: $("url").value.trim() }); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); act("close"); return; }
+    const t = e.target;
+    if (e.key === "Backspace" && !(t && t.tagName === "INPUT")) { e.preventDefault(); act("close"); }
+  });
+  window.addEventListener("resize", layout);
+  on("sid:show", render);
+  send("sid:ready", null);
+})();
+</script>
+</body>
+</html>
