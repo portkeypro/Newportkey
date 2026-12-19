@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Portkey_Potion</title>
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #f3ead6; }
+  body.hidehud .hint { display: none !important; }
+  .hint { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(24, 18, 10, .85); border: 1.5px solid #c9a24f; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
+  .hint.show { display: block; }
+  .hint kbd { display: inline-block; min-width: 18px; padding: 1px 6px; margin-right: 6px; border-radius: 5px; background: #f3ead6; color: #2a1d0c; font-family: inherit; font-weight: 900; text-align: center; text-shadow: none; }
+  .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); background: rgba(30, 22, 12, .93); border: 1.5px solid #c9a24f; border-radius: 12px; padding: 8px 18px; font-weight: 700; font-size: 16px; display: none; white-space: nowrap; z-index: 5; }
+  .toast.show { display: block; }
+  .toast.good { background: rgba(20, 40, 24, .93); border-color: #5DCAA5; }
+  .toast.bad { background: rgba(48, 16, 14, .93); border-color: #E24B4A; }
+  .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 820px; max-height: 82vh; box-sizing: border-box; display: none; flex-direction: column; pointer-events: auto;
+    background: linear-gradient(180deg, #2b2114, #1b140b); border: 2px solid #c9a24f; border-radius: 16px; box-shadow: 0 0 30px rgba(0,0,0,.7), inset 0 0 40px rgba(201,162,79,.12); }
+  .panel.show { display: flex; }
+  .head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 10px; border-bottom: 1px solid rgba(201,162,79,.35); }
+  .head h1 { margin: 0; font-size: 22px; color: #f1cf7a; font-weight: 800; }
+  .head small { color: #cdbb93; font-size: 13px; margin-left: 8px; font-weight: 600; }
+  .x { cursor: pointer; font-size: 20px; color: #e8d7ae; border: 1px solid rgba(201,162,79,.5); border-radius: 8px; width: 32px; height: 32px; line-height: 30px; text-align: center; }
+  .x:hover { background: rgba(201,162,79,.2); }
+  .body { display: flex; gap: 14px; padding: 14px 20px 18px; overflow: hidden; min-height: 0; }
+  .list { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; padding-right: 4px; }
+  .rc { border: 1.5px solid rgba(201,162,79,.35); border-radius: 12px; padding: 10px 12px; background: rgba(0,0,0,.25); }
+  .rc.ok { border-color: #9ccf7a; }
+  .rc .t { display: flex; align-items: center; gap: 8px; }
+  .rc .ic { font-size: 26px; }
+  .rc .nm { font-weight: 800; font-size: 16px; }
+  .rc .en { font-size: 12px; color: #bfae88; }
+  .rc .meta { font-size: 12px; color: #d9c79d; margin: 6px 0; }
+  .ing { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
+  .ing.miss b { color: #ff8a80; }
+  .ing b { color: #a6e39a; }
+  .btn { margin-top: 8px; width: 100%; padding: 7px 0; border-radius: 9px; border: 1.5px solid #c9a24f; background: #6b4f1d; color: #fff3d6; font-weight: 800; font-size: 14px; cursor: pointer; font-family: inherit; }
+  .btn:hover:not([disabled]) { background: #87652a; }
+  .btn[disabled] { opacity: .45; cursor: default; }
+  .side { width: 230px; flex: none; display: flex; flex-direction: column; gap: 8px; }
+  .side h2 { margin: 0; font-size: 15px; color: #f1cf7a; }
+  .pot { border: 1.5px solid rgba(201,162,79,.35); border-radius: 10px; padding: 8px 10px; background: rgba(0,0,0,.25); }
+  .pot .row { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; }
+  .bar { height: 8px; margin-top: 6px; background: rgba(0,0,0,.5); border-radius: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #7bd389, #d6f5a1); }
+  .pot.done { border-color: #9ccf7a; }
+  .empty { font-size: 13px; color: #bfae88; }
+  .help { font-size: 12px; color: #bfae88; margin-top: auto; }
+</style>
+</head>
+<body>
+<div class="hint" id="hint"></div>
+<div class="toast" id="toast"></div>
+<div class="panel" id="panel">
+  <div class="head"><div><h1>🧪 โต๊ะปรุงยา<small id="stname"></small></h1></div><div class="x" id="x" title="ปิด">✕</div></div>
+  <div class="body">
+    <div class="list" id="list"></div>
+    <div class="side">
+      <h2 id="slots">หม้อที่กำลังปรุง</h2>
+      <div id="brews"></div>
+      <button class="btn" id="collect" disabled>เก็บยาที่ปรุงเสร็จ</button>
+      <div class="help">เลือกสูตรแล้วกด "ปรุง" วัตถุดิบจะถูกหักจากกระเป๋า (F5) ปรุงเสร็จกลับมาเก็บที่โต๊ะไหนก็ได้<br>ยาในกระเป๋า คลิกขวา › ดื่ม<br>Esc หรือ F = ปิด</div>
+    </div>
+  </div>
+</div>
+<script>
+  const $ = (i) => document.getElementById(i);
+  const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
+  const on = (n, f) => window.addEventListener(n, (e) => f(parse(e.detail)));
+  const send = (n, d) => { if (typeof callEvent === "function") callEvent(n, JSON.stringify(d || {})); };
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (s) => { s = Math.max(0, Math.ceil(s)); const m = Math.floor(s / 60), x = s % 60; return m ? `${m}:${String(x).padStart(2, "0")}` : `${x} วิ`; };
+  let D = null, shownAt = 0, tt = null, nearInfo = null, open = false;
+
+  function drawHint() {
+    const h = $("hint");
+    if (nearInfo && !open) { h.innerHTML = `<kbd>${esc(nearInfo.key || "F")}</kbd>ปรุงยา${nearInfo.name ? ` · ${esc(nearInfo.name)}` : ""}`; h.classList.add("show"); }
+    else h.classList.remove("show");
+  }
+  function toast(msg, kind) {
+    const t = $("toast");
+    t.textContent = msg; t.className = `toast show ${kind || ""}`;
+    clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3500);
+  }
+  function draw() {
+    if (!D) return;
+    $("stname").textContent = D.station && D.station.name ? ` · ${D.station.name}` : "";
+    const full = (D.brews || []).length >= (D.max || 1);
+    $("list").innerHTML = (D.recipes || []).map((r) => `
+      <div class="rc ${r.can ? "ok" : ""}">
+        <div class="t"><span class="ic">${esc(r.icon)}</span><div><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div></div></div>
+        <div class="meta">⏱ ${fmt(r.secs)} · ได้ ${r.yield} ขวด${r.fx ? ` · ${esc(r.fx)}` : ""}</div>
+        ${(r.ings || []).map((g) => `<div class="ing ${g.have >= g.need ? "" : "miss"}"><span>${esc(g.icon)} ${esc(g.label)}</span><b>${g.have}/${g.need}</b></div>`).join("")}
+        <button class="btn" data-r="${esc(r.id)}" ${r.can && !full ? "" : "disabled"}>${full ? "หม้อเต็ม" : r.can ? "ปรุง" : "วัตถุดิบไม่พอ"}</button>
+      </div>`).join("");
+    drawBrews();
+  }
+  function drawBrews() {
+    if (!D) return;
+    const passed = (Date.now() - shownAt) / 1000;
+    const list = D.brews || [];
+    $("slots").textContent = `หม้อที่กำลังปรุง (${list.length}/${D.max || 1})`;
+    let ready = 0;
+    $("brews").innerHTML = list.length ? list.map((b) => {
+      const left = Math.max(0, b.left - passed), done = left <= 0;
+      if (done) ready++;
+      const pct = Math.min(100, Math.round(((b.total - left) / b.total) * 100));
+      return `<div class="pot ${done ? "done" : ""}"><div class="row"><span>${esc(b.icon)} ${esc(b.label)} x${b.qty}</span><span>${done ? "เสร็จแล้ว" : fmt(left)}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+    }).join("") : `<div class="empty">ยังไม่มีหม้อที่ปรุงอยู่</div>`;
+    $("collect").disabled = !ready;
+    $("collect").textContent = ready ? `เก็บยา (${ready})` : "เก็บยาที่ปรุงเสร็จ";
+  }
+  function hide(tell) { open = false; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
+
+  $("list").addEventListener("click", (e) => { const b = e.target.closest("button[data-r]"); if (b && !b.disabled) { b.disabled = true; send("pot:brew", { recipe: b.dataset.r }); } });
+  $("collect").addEventListener("click", () => { if (!$("collect").disabled) { $("collect").disabled = true; send("pot:collect"); } });
+  $("x").addEventListener("click", () => hide(true));
+  addEventListener("keydown", (e) => { const k = (e.key || "").toLowerCase(); if (open && (k === "escape" || k === "f")) { e.preventDefault(); hide(true); } });
+  setInterval(() => { if (open) drawBrews(); }, 1000);
+
+  on("pot:near", (d) => { nearInfo = d && d.near ? d : null; drawHint(); });
+  on("pot:ui", (d) => { if (!d) return; D = d; shownAt = Date.now(); open = true; $("panel").classList.add("show"); drawHint(); draw(); });
+  on("pot:hide", () => hide(false));
+  on("pot:toast", (d) => { if (d && d.msg) toast(d.msg, d.kind); });
+  on("pot:hidehud", (d) => document.body.classList.toggle("hidehud", !!(d && d.hide)));
+  if (typeof callEvent === "function") callEvent("pot:ready", null);
+</script>
+</body>
+</html>
