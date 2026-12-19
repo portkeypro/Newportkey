@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.6 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.7 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.2.6";
+const VERSION = "2.2.7";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -111,19 +111,26 @@ function api(res, fn) {
 // ---------------------------------------------------------------------
 // ค่าที่ส่งให้ HUD
 // ---------------------------------------------------------------------
+// ผู้เล่นที่เพิ่งเข้าเซิร์ฟ เกมยังไม่ส่งค่าเลือดมา: รอเงียบ ๆ HP_GRACE_MS ก่อน ถ้ายังอ่านไม่ได้ค่อยเตือน
+// ใช้ p.id ตรงนี้โดยตั้งใจ (เป็นค่าชั่วคราวของรอบที่ออนไลน์อยู่) ออกแล้วเข้าใหม่ = เริ่มนับใหม่
+const HP_GRACE_MS = 30000;
+const hpMissSince = new Map();
 function hpOf(p) {
   // ArcaneMP: เลือดผู้เล่นอ่านจาก Pvp.getVitals (ที่เกมของผู้เล่นรายงานมา) · สำรอง: player.health
   try {
     if (typeof Pvp !== "undefined" && Pvp && typeof Pvp.getVitals === "function") {
       const v = Pvp.getVitals(p.id);
-      if (v && Number.isFinite(Number(v.hp)) && Number(v.max) > 0) return { cur: Math.max(0, Math.round(v.hp)), max: Math.round(v.max) };
+      if (v && Number.isFinite(Number(v.hp)) && Number(v.max) > 0) { hpMissSince.delete(p.id); return { cur: Math.max(0, Math.round(v.hp)), max: Math.round(v.max) }; }
     }
   } catch (e) { warnOnce("vitals", `Pvp.getVitals failed: ${e && e.message}`); }
   try {
     const h = Number(p.health), mx = Number(p.maxHealth);
-    if (Number.isFinite(h) && mx > 0) return { cur: Math.max(0, Math.round(h)), max: Math.round(mx) };
+    if (Number.isFinite(h) && mx > 0) { hpMissSince.delete(p.id); return { cur: Math.max(0, Math.round(h)), max: Math.round(mx) }; }
   } catch (e) { warnOnce("hp", `read player.health failed: ${e && e.message}`); }
-  warnOnce(`hp:${p.id}`, `cannot read health of ${nameOf(p)} (Pvp.getVitals gave nothing yet, player.health=${p.health})`);
+  const now = Date.now();
+  if (!hpMissSince.has(p.id)) hpMissSince.set(p.id, now);
+  const waited = now - hpMissSince.get(p.id);
+  if (waited >= HP_GRACE_MS) warnOnce(`hp:${p.id}`, `cannot read health of ${nameOf(p)} after ${Math.round(waited / 1000)}s (Pvp.getVitals gave nothing, player.health=${p.health})`);
   return null;
 }
 function needsOf(p) {
@@ -331,7 +338,7 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); });
+Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }
