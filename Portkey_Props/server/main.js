@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.14";
+const VERSION = "1.6.15";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1581,6 +1581,15 @@ const api = {
     const e = riteStart(player, rite, { far: true, house: String(opts.house || ""), silent: !!opts.silent });
     if (e) { riteHooks.delete(player.id); riteHatHooks.delete(player.id); return e; }
     return null;
+  },
+  /** v1.6.15 เลิกพิธีของผู้เล่นคนนี้ (เช่น แอดมินเอาออกจากคิว): ลุกจากเก้าอี้ ถอดหมวก · ไม่เรียก onEnd · คืน true ถ้ามีพิธีอยู่ */
+  stopRite(player) {
+    if (!player || !riting.has(player.id)) return false;
+    riteHooks.delete(player.id); riteHatHooks.delete(player.id);
+    const v = riting.get(player.id);
+    if (v && v.phase === "sit") standUp(player, "server"); else riteEnd(player, "fail");
+    if (riting.has(player.id)) riteEnd(player, "fail");
+    return true;
   },
 };
 Exports.register("api", api);
