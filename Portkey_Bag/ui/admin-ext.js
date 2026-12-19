@@ -478,6 +478,25 @@
   }
   // v2.3.0 แผงไล่ดู: เลือกจากรายการ (ค้นหาได้) · เปลี่ยนหมวด · ค้นหา · ⭐ เก็บเข้าคลัง ได้ในแผงเลย
   let brName = "", brQ = null;   // ที่กำลังพิมพ์ในแผง (แผงวาดใหม่ทุกครั้งที่เปลี่ยนชิ้น)
+  // v2.4.0 ปรับการถือในแผงไล่ดูของในมือ (ก่อนเก็บเข้าคลัง)
+  const BR_SL = [["scale", "ขนาด", 0.1, 5, 0.05, 1], ["ox", "เลื่อน X", -50, 50, 0.5, 0], ["oy", "เลื่อน Y", -50, 50, 0.5, 0], ["rp", "หมุน X (ก้ม-เงย)", -180, 180, 1, 0], ["ry", "หมุน Y (ซ้าย-ขวา)", -180, 180, 1, 0]];
+  const brHoldDefault = () => ({ hand: "r", scale: 1, ox: 0, oy: 0, rp: 0, ry: 0 });
+  let brHold = brHoldDefault(), brPose = "", brSig = "", brHoldTimer = 0;
+  const brSigNow = () => { const it = browse && browse.list[browse.i]; return [it && it.key, !!brEnt(), (B().library.anims || []).length, (B().library[browse.src] || []).length].join("|"); };
+  const brEnt = () => { const it = browse && browse.list[browse.i]; return it ? (B().library[browse.src] || []).find((x) => x.path === it.key) : null; };
+  const brHoldOut = () => (brHold.hand === "b" ? { ...brHold, l2: { prop: "", scale: brHold.scale, ox: brHold.ox, oy: brHold.oy, rp: brHold.rp, ry: brHold.ry } } : { ...brHold });
+  function brHoldSend() {   // ลากแถบ: ส่งถี่สุดทุก 120ms (ค่าล่าสุดถึงเซิร์ฟเสมอ)
+    if (brHoldTimer) return;
+    brHoldTimer = setTimeout(() => { brHoldTimer = 0; const it = browse && browse.list[browse.i]; if (it && browse.src === "props") act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, reequip: true }); }, 120);
+  }
+  function brHoldHtml() {
+    const fmt = (k, v) => (k === "rp" || k === "ry" ? `${v}°` : k === "scale" ? `×${v}` : `${v}`);
+    return `<div class="pf hold">
+      <div class="pr"><select data-bag-brhand="1">${[["r", "✋ มือขวา"], ["l", "🤚 มือซ้าย"], ["b", "🙌 สองมือ"]].map(([v, t]) => `<option value="${v}" ${brHold.hand === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <select data-bag-brpose="1">${poseOpts(brPose, "🖐️ ท่าถือ: ท่าตั้งต้น")}</select>
+      ${BR_SL.map(([k, t, mn, mx, st]) => `<label class="sl"><span>${t}</span><b data-bag-brhv="${k}">${fmt(k, brHold[k])}</b><input type="range" data-bag-brh="${k}" min="${mn}" max="${mx}" step="${st}" value="${brHold[k]}" title="ดับเบิลคลิก = กลับค่าตั้งต้น"></label>`).join("")}
+    </div>`;
+  }
   const brLibKind = () => browse && (browse.src === "anims" || browse.src === "props");
   function brBody() {
     if (!browse) return "";
@@ -490,11 +509,12 @@
         <select data-bag-brcat="1"><option value="">ทุกหมวด</option>${cats.map((c) => `<option value="${esc(c)}" ${c === lib.cat[src] ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <input class="pq" data-bag-brq="1" placeholder="🔍 พิมพ์คำค้น แล้วกด Enter" value="${esc(brQ ?? lib.q[src])}" autocomplete="off">`;
     }
-    h += `<select data-bag-brsel="1">${browse.list.map((x, i) => `<option value="${i}" ${i === browse.i ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+    h += `<select data-bag-brsel="1" data-live="bag-brsel">${browse.list.map((x, i) => `<option value="${i}" ${i === browse.i ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
     if (browse.game && browse.total > browse.list.length) h += `<div class="i">รายการนี้ ${(browse.base + 1).toLocaleString()}–${(browse.base + browse.list.length).toLocaleString()} จาก ${browse.total.toLocaleString()} · ◀ ▶ ที่ปลายรายการ = หน้าถัดไป</div>`;
+    if (src === "props" && it && P("library")) h += brHoldHtml();
     if (brLibKind() && it && P("library")) {
       const inLib = (B().library[src] || []).some((x) => x.path === it.key);
-      h += inLib ? `<div class="okx">✓ อยู่ในคลังแล้ว</div>`
+      h += inLib ? `<div class="okx">✓ อยู่ในคลังแล้ว</div>${src === "props" ? `<button class="pall" data-bag-brsavehold="1">💾 บันทึกตำแหน่ง</button>` : ""}`
         : `<div class="pr"><input class="pq" data-bag-brname="1" placeholder="ชื่อไทย เช่น ดื่มน้ำ" maxlength="40" autocomplete="off" value="${esc(brName)}"><button data-bag-brsave="1">⭐ เก็บ</button></div>`;
     }
     return h;
@@ -510,26 +530,50 @@
     if (!browse) return;
     const el = e.target, src = browse.src;
     if (e.type === "click") {
+      if (el.dataset && el.dataset.bagBrh !== undefined && e.detail === 2) {   // ดับเบิลคลิกแถบ = กลับค่าตั้งต้น
+        const k = el.dataset.bagBrh, d = brHoldDefault()[k];
+        el.value = d; brHold[k] = d; brHoldLabel(k); brHoldSend(); return;
+      }
+      if (el.closest && el.closest("[data-bag-brsavehold]")) {
+        const ent = brEnt();
+        if (ent) act("libSave", { kind: "props", id: ent.id, hold: brHoldOut(), pose: brPose });
+        return;
+      }
       if (!(el.closest && el.closest("[data-bag-brsave]"))) return;
       const it = browse.list[browse.i], inp = document.querySelector("#pkb-shrink [data-bag-brname]");
       const name = inp ? inp.value.trim() : "";
       if (!name) { A.toast("ตั้งชื่อไทยก่อนเก็บ", false); if (inp) inp.focus(); return; }
-      act("libAdd", { kind: src, path: it.key, name }); brName = "";
+      act("libAdd", { kind: src, path: it.key, name, ...(src === "props" ? { hold: brHoldOut(), pose: brPose } : {}) }); brName = "";
       return;
     }
-    if (e.type === "input") { if (el.dataset.bagBrname !== undefined) brName = el.value; if (el.dataset.bagBrq !== undefined) brQ = el.value; return; }
+    if (e.type === "input") {
+      if (el.dataset.bagBrh !== undefined) { const k = el.dataset.bagBrh; brHold[k] = Number(el.value); brHoldLabel(k); brHoldSend(); return; }
+      if (el.dataset.bagBrname !== undefined) brName = el.value; if (el.dataset.bagBrq !== undefined) brQ = el.value; return;
+    }
     if (e.type !== "change") return;
+    if (el.dataset.bagBrh !== undefined) return;
+    if (el.dataset.bagBrhand !== undefined) { brHold.hand = el.value === "l" || el.value === "b" ? el.value : "r"; brHoldSend(); return; }
+    if (el.dataset.bagBrpose !== undefined) { brPose = el.value; brShow(true); return; }
     if (el.dataset.bagBrsel !== undefined) { const i = Number(el.value); if (i >= 0 && i < browse.list.length) { browse.i = i; brShow(); } return; }
     if (el.dataset.bagBrcat !== undefined && brLibKind()) { lib.cat[src] = el.value; if (lib.mode[src] === "game") lib.res[src] = null; brRestart(); return; }
     if (el.dataset.bagBrq !== undefined && brLibKind()) { brQ = null; if (el.value === lib.q[src]) return; lib.q[src] = el.value; brRestart(); }
   }
-  function brShow() {
+  function brHoldLabel(k) {
+    const b = document.querySelector(`#pkb-shrink [data-bag-brhv="${k}"]`);
+    if (b) b.textContent = k === "rp" || k === "ry" ? `${brHold[k]}°` : k === "scale" ? `×${brHold[k]}` : `${brHold[k]}`;
+  }
+  function brShow(keepHold) {   // keepHold = เปลี่ยนท่าถือ ไม่เปลี่ยนชิ้น (ค่าที่ปรับไว้ยังอยู่)
     const it = browse.list[browse.i];
-    brName = "";
+    if (!keepHold) brName = "";
     if (browse.src === "anims") act("preview", { clips: [it.key], seconds: 30, browse: true });
-    else if (browse.src === "props") { const ent = (B().library.props || []).find((x) => x.path === it.key); act("preview", { prop: it.key, seconds: 30, browse: true, ...(ent && ent.pose ? { clips: [ent.pose] } : {}) }); }
+    else if (browse.src === "props") {
+      const ent = (B().library.props || []).find((x) => x.path === it.key);
+      if (!keepHold) { brHold = ent && ent.hold ? { ...brHoldDefault(), ...ent.hold } : brHoldDefault(); delete brHold.l2; brPose = (ent && ent.pose) || ""; }
+      act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, ...(brPose ? { clips: [brPose] } : {}) });
+    }
     else brOverlay(it);
     if (typeof A.miniUpdate === "function") A.miniUpdate({ label: it.name, info: brInfo() });
+    brSig = brSigNow();
   }
   function brOverlay(it) {
     if (!browsePv) { browsePv = document.createElement("div"); browsePv.className = "wgame"; document.body.appendChild(browsePv); }
@@ -1172,7 +1216,10 @@
   // ข้อมูลใหม่จากเซิร์ฟ
   function onData() {
     if (!B()) return;
-    if (browse && A.isMini && typeof A.miniUpdate === "function") A.miniUpdate({});   // v2.3.0 เก็บเข้าคลังแล้ว -> ✓ ในแผง
+    if (browse && A.isMini && typeof A.miniUpdate === "function") {   // v2.3.0 เก็บเข้าคลังแล้ว -> ✓ ในแผง
+      const sig = brSigNow();   // v2.4.0 วาดใหม่เฉพาะตอนมีอะไรเปลี่ยน (ไม่ตัดการลากแถบ / ไม่ปิดรายการที่เปิดอยู่)
+      if (sig !== brSig) { brSig = sig; A.miniUpdate({}); }
+    }
     if (pendingOpenCat && catOf(pendingOpenCat)) { const id = pendingOpenCat; pendingOpenCat = ""; setTimeout(() => openCat(id), 0); }
     if (pendingOpenItem && B().catalog[pendingOpenItem]) { const id = pendingOpenItem; pendingOpenItem = ""; setTimeout(() => openItem(id), 0); }
     if (catDraft && !catOf(catDraft.id)) catDraft = null;
