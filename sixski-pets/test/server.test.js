@@ -53,7 +53,7 @@ function makeWorld(opts = {}) {
   // v1.7.0 โมเดลของในโลก + ไฟ (จำลอง)
   const objs = new Map(), lights = new Map();
   const WorldObject = { create: (key, model, o) => { const ob = { key, model, o, vw: null, setVirtualWorld(a, b) { this.vw = b; } }; objs.set(key, ob); return ob; }, destroy: (key) => { objs.delete(key); } };
-  const Light = { create: (key, type, o) => { lights.set(key, { type, ...o }); }, destroy: (key) => { lights.delete(key); } };
+  const Light = { create: (key, type, o) => { if (opts.lightError) throw new Error(opts.lightError); lights.set(key, { type, ...o }); }, destroy: (key) => { lights.delete(key); } };
   const MathX = opts.random ? Object.assign(Object.create(Math), { random: opts.random }) : Math;
   const players = [];
   const ctx = {
@@ -116,7 +116,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.7\.1 ready .* pictures 13 · drop pictures 13 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.7\.2 ready .* pictures 13 · drop pictures 13 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -162,7 +162,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.7\.1 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.7\.2 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
@@ -385,7 +385,7 @@ test("ดรอป: โตถึง % ที่สุ่ม = ของหล่
   assert.strictEqual(ob.o.collision, false);
   const d = Math.hypot(ob.o.x - w.beastsMade[0].position.x, ob.o.y - w.beastsMade[0].position.y);
   assert.ok(d >= 60 && d <= 120, `ห่างสัตว์ ${d} ซม.`);
-  const li = [...w.lights.values()][0]; assert.ok(li, "มีไฟ"); assert.strictEqual(li.color, "#ffffff"); assert.strictEqual(li.z, ob.o.z + 40);
+  const li = [...w.lights.values()][0]; assert.ok(li, "มีไฟ"); assert.strictEqual(li.color, "#ffffff"); assert.strictEqual(li.z, ob.o.z + 80); assert.strictEqual(li.intensity, 400); assert.strictEqual(li.radius, 400); assert.strictEqual(li.ttl, 185);
   assert.ok(w.notes(u).some((n) => /ทำ ขนพัฟสกีน หล่นไว้! ✨ ไปกด F เก็บภายใน 3 นาที/.test(n.msg)), JSON.stringify(w.notes(u)));
   const ds = dropsNow(); assert.strictEqual(ds.length, 1); assert.strictEqual(ds[0].kind, "drop"); assert.strictEqual(ds[0].name, "ขนพัฟสกีน"); assert.ok(ds[0].img.endsWith("/drop_puffskein.webp"));
   assert.ok(!a.events.some(([e, x]) => e === "pets:drops" && x.length), "คนอื่นไม่เห็นป้าย");
@@ -431,7 +431,7 @@ test("ดรอป: สุ่มไม่ได้ = ไม่มีของ ·
   assert.strictEqual(w.objs.size, 0);
   u.chat = []; w.fire("chatCommand", u, "/petcheck", "petcheck");
   const line = u.chat.find((l) => l.startsWith("[pets] Drops:"));
-  assert.strictEqual(line, "[pets] Drops: chance 60% · 3 min · pictures 13/13 · model OK · light OK · on ground 0 · your pet: no drop this time");
+  assert.strictEqual(line, "[pets] Drops: chance 60% · 3 min · pictures 13/13 · model OK · light made 0 failed 0 · on ground 0 · your pet: no drop this time");
 });
 
 test("ดรอป: เกมไม่มีคำสั่งวางโมเดล/ไฟ = ยังมีป้ายให้เก็บได้ ไม่พัง", () => {
@@ -575,6 +575,32 @@ test("despawn ลองทุกวิธี: สัตว์ที่ไม่�
   const b = w.beastsMade[0]; delete b.destroy; let killed = 0; b.kill = () => { killed++; };
   w.fire("playerDisconnect", u);
   assert.strictEqual(killed, 1, "ไม่มีคำสั่งลบเลย = kill แทน");
+});
+
+// ---------------- v1.7.2 แสงของดรอป ----------------
+test("แสง: ส่งสีตามความหายากไปฝั่งผู้เล่น · /petcheck บอกสร้างไฟสำเร็จกี่ดวง", () => {
+  const { w, u, dropsNow, grow } = dropWorld();
+  grow(() => w.objs.size > 0);
+  assert.strictEqual(dropsNow()[0].color, "#ffffff");
+  u.chat = []; w.fire("chatCommand", u, "/petcheck", "petcheck");
+  assert.ok(u.chat.some((l) => /light made 1 failed 0 · on ground 1/.test(l)), u.chat.join("\n"));
+});
+test("แสง: เกมสร้างไฟไม่ได้ = /petcheck บอก error · ของยังหล่นและเก็บได้", () => {
+  // จำลองเกมที่ Light.create โยน error
+  const w2 = makeWorld({ host: true, perms: ADMIN, random: () => 0.1, lightError: "need ttl" });
+  const u2 = w2.player(2); w2.clientHandlers["pets:hello"](u2, "{}");
+  w2.bagApi.give(u2, "pet_baby_puffskein", 1); w2.bagApi.give(u2, "pet_food", 1); w2.bagApi.give(u2, "pet_water", 1); w2.release(u2);
+  w2.clientHandlers["pets:card"](u2, JSON.stringify({ type: "feed", kind: "food" })); w2.clientHandlers["pets:card"](u2, JSON.stringify({ type: "feed", kind: "water" }));
+  for (let i = 0; i < 500 && !w2.objs.size; i++) w2.tickFast(10000);
+  assert.strictEqual(w2.objs.size, 1); assert.strictEqual(w2.lights.size, 0);
+  u2.chat = []; w2.fire("chatCommand", u2, "/petcheck", "petcheck");
+  assert.ok(u2.chat.some((l) => /light made 0 failed 1 \(need ttl \/ need ttl\)/.test(l)), u2.chat.join("\n"));
+});
+test("แสง: ตั้งความสว่าง 0 = ไม่สร้างไฟ (ยังมีวงแสงบนจอ)", () => {
+  const { w, a, dropsNow, grow } = dropWorld();
+  w.admin(a, "dropCfg", { glow: 0 });
+  grow(() => w.objs.size > 0);
+  assert.strictEqual(w.lights.size, 0); assert.ok(dropsNow()[0].color);
 });
 
 console.log(`\n${pass}/${pass + fail} ผ่าน`);

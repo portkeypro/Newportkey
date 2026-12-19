@@ -1,6 +1,7 @@
 // =====================================================================
 // sixski-pets (ฝั่งผู้เล่น)  v1.7.0
 // - v1.7.0 ของดรอปบนพื้น: ป้าย 🎁 ลอยเหนือของ · เข้าใกล้แล้วกด F เก็บ
+// - v1.7.2 วงแสงเรืองบนจอตรงของดรอป (สีตามความหายาก) · เห็นทั้งกลางวัน/กลางคืน ไม่ต้องพึ่งไฟของเกม
 // - การ์ดสถานะลอยบนหัวสัตว์ของเรา (v1.3.0) · กด Z = จัดการ: ตามฉัน · นั่งรอ · 📦 เก็บ (ตัวโต)
 //   สัตว์ยังไม่ออกมา / ไกลเกิน 30 ม. / อ่านตำแหน่งไม่ได้ = การ์ดกลับไปมุมจอ
 // - ป้ายภาษาไทยลอยบนหัว NPC ฟาร์มตลอด (v1.2.0) · เข้าใกล้ = ขึ้น "กด F" · กด F เปิดร้าน / รับซื้อ
@@ -119,7 +120,8 @@
   let lView = null, lReady = false, lTimer = null, lFail = 0;
   const lSeen = {};
   on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; });
-  function labelsDefs() { if (lView !== null && lReady) { try { Web.emit(lView, "labels:defs", npcs.concat(zones, drops).map((n) => ({ id: n.id, kind: n.kind, name: n.name, r: n.r, img: n.img }))); } catch { /* ไม่เป็นไร */ } } }
+  const glows = () => drops.map((d) => ({ ...d, id: `${d.id}_g`, kind: "glow" }));  // v1.7.2 วงแสงที่พื้นตรงของดรอป
+  function labelsDefs() { if (lView !== null && lReady) { try { Web.emit(lView, "labels:defs", npcs.concat(zones, drops, glows()).map((n) => ({ id: n.id, kind: n.kind, name: n.name, r: n.r, img: n.img, color: n.color }))); } catch { /* ไม่เป็นไร */ } } }
   function labelsStop() {
     if (lTimer !== null) { try { clearInterval(lTimer); } catch { /* ไม่เป็นไร */ } lTimer = null; }
     if (lView !== null) { try { Web.destroyView(lView); } catch { /* ไม่เป็นไร */ } lView = null; lReady = false; }
@@ -149,8 +151,8 @@
       try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ใช้ค่าเริ่มต้น */ }
       const focal = (W / 2) / Math.tan((fovDeg * RAD) / 2);
       const maxCm = label.rangeM * 100, fadeCm = maxCm * (label.fade / 100), now = Date.now();
-      for (const n of npcs.concat(zones, drops)) {
-        const p = { x: n.x, y: n.y, z: n.z + (n.kind === "drop" ? 45 : HEAD_CM + label.heightCm) };
+      for (const n of npcs.concat(zones, drops, glows())) {
+        const p = { x: n.x, y: n.y, z: n.z + (n.kind === "glow" ? 10 : n.kind === "drop" ? 45 : HEAD_CM + label.heightCm) };
         const d = { x: p.x - cam.x, y: p.y - cam.y, z: p.z - cam.z };
         const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
         if (depth < 30) continue;
@@ -160,13 +162,14 @@
         const sy2 = H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth;
         if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) continue;
         const seen = lSeen[n.id] || (lSeen[n.id] = { visible: true, t: 0 });
-        if (now - seen.t > 250) {
+        if (n.kind === "glow") seen.visible = true;  // วงแสงติดพื้น: ไม่ต้องเช็กว่ามีอะไรบัง (เช็กแล้วโดนพื้นตลอด)
+        else if (now - seen.t > 250) {
           seen.t = now;
           try { const hit = World.lineTrace(cam, p, { objectTypes: ["worldStatic"] }); seen.visible = !hit || hit.distance >= dist - 60; } catch { seen.visible = true; }
         }
         if (!seen.visible) continue;
         const isNear = !!(near && near.id === n.id);
-        const scale = Math.max(0.45, Math.min(1.15, 1.25 - dist / 2200));
+        const scale = n.kind === "glow" ? Math.max(0.2, Math.min(1.6, 500 / Math.max(1, dist))) : Math.max(0.45, Math.min(1.15, 1.25 - dist / 2200));  // วงแสงย่อตามระยะจริง
         const alpha = dist > fadeCm ? Math.max(0, 1 - (dist - fadeCm) / (maxCm - fadeCm)) : 1;
         out.push({ id: n.id, x: sx / W, y: sy2 / H, s: scale, a: alpha, near: isNear });
       }
