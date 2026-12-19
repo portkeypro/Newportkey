@@ -5,24 +5,24 @@
   --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
 }
 .pkb { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 12px; color: var(--text); font-size: 13px; }
-.pkb .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
-.pkb .btn:hover:not(:disabled) { background: #333339; }
-.pkb .btn.alt { background: #232327; }
-.pkb .btn.bad { background: #3a1715; color: #ff9a8d; }
-.pkb .btn.blue { background: #2f6fde; color: #fff; }
-.pkb .btn:disabled { opacity: .35; cursor: default; }
-.pkb input, .pkb select, .pkb textarea { font-family: inherit; font-size: 13px; background: #0f0f11; color: var(--text); border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
-.pkb input:focus, .pkb select:focus, .pkb textarea:focus { border-color: #2f6fde; }
-.pkb textarea { width: 100%; min-height: 60px; resize: vertical; }
-.pkb label { color: var(--muted); font-size: 12px; }
-.pkb .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.pkb .col { display: flex; flex-direction: column; gap: 4px; }
-.pkb .muted { color: var(--muted); }
-.pkb .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
-.pkb .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; margin: 0; }
-.pkb .card.empty { opacity: .3; min-height: 120px; justify-content: center; }
-.pkb .icon { font-size: 38px; line-height: 1; }
-.pkb .pic { width: 52px; height: 52px; object-fit: contain; }
+.pkb .btn, .modal .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
+.pkb .btn:hover:not(:disabled), .modal .btn:hover:not(:disabled) { background: #333339; }
+.pkb .btn.alt, .modal .btn.alt { background: #232327; }
+.pkb .btn.bad, .modal .btn.bad { background: #3a1715; color: #ff9a8d; }
+.pkb .btn.blue, .modal .btn.blue { background: #2f6fde; color: #fff; }
+.pkb .btn:disabled, .modal .btn:disabled { opacity: .35; cursor: default; }
+.pkb input, .pkb select, .pkb textarea, .modal input, .modal select, .modal textarea { font-family: inherit; font-size: 13px; background: #0f0f11; color: var(--text); border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
+.pkb input:focus, .pkb select:focus, .pkb textarea:focus, .modal input:focus, .modal select:focus, .modal textarea:focus { border-color: #2f6fde; }
+.pkb textarea, .modal textarea { width: 100%; min-height: 60px; resize: vertical; }
+.pkb label, .modal label { color: var(--muted); font-size: 12px; }
+.pkb .row, .modal .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pkb .col, .modal .col { display: flex; flex-direction: column; gap: 4px; }
+.pkb .muted, .modal .muted { color: var(--muted); }
+.pkb .grid, .modal .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.pkb .card, .modal .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; margin: 0; }
+.pkb .card.empty, .modal .card.empty { opacity: .3; min-height: 120px; justify-content: center; }
+.pkb .icon, .modal .icon { font-size: 38px; line-height: 1; }
+.pkb .pic, .modal .pic { width: 52px; height: 52px; object-fit: contain; }
 .pkb table { width: 100%; border-collapse: collapse; }
 .pkb th, .pkb td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #26262b; vertical-align: middle; }
 .pkb th { color: var(--muted); font-weight: 600; font-size: 12px; }
@@ -38,12 +38,12 @@
 .pkb .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
 .pkb .split.wide { grid-template-columns: 1fr 1.5fr; }
 .pkb .box { width: auto; max-height: none; overflow: visible; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.pkb .box h3 { margin: 0; color: #fff; font-size: 15px; }
+.pkb .box h3, .modal .box h3 { margin: 0; color: #fff; font-size: 15px; }
 .pkb .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid currentColor; color: inherit; margin-left: 0; }
 .pkb td input[type=number] { width: 64px; }
 .pkb td select { max-width: 170px; }
 .pkb td .icon { font-size: 20px; }
-.pkb kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+.pkb kbd, .modal kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
 .pkb-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; }
 .pkb-modal.show { display: flex; }
 .pkb-mbox { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; color: #ececee; font-size: 13px; }
@@ -73,3 +73,11 @@ html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibilit
 #pkb-shrink .pr input { width: 70px; flex: none; }
 #pkb-shrink .pr button, #pkb-shrink .pall { margin-left: auto; padding: 5px 10px; border-radius: 8px; border: none; background: #2f6fde; color: #fff; cursor: pointer; font-weight: 700; }
 #pkb-shrink .pall { margin: 0; width: 100%; }
+
+/* v2.2.1 กล่องลอยของหน้ากระเป๋า (➕ เพิ่ม ไอเท็ม/หมวด · เลือกรูป · ดูรูปจากเว็บ) อยู่นอก .pkb
+   ก่อนหน้านี้ไม่มีสไตล์ในเมนู ADMIN เลยไปโผล่ท้ายหน้า (มองไม่เห็น) = กด ➕ เพิ่ม แล้วเหมือนไม่มีอะไรเกิดขึ้น */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 85; color: var(--text); font: 13px var(--font); }
+.modal.show { display: flex; }
+.modal > .box { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(420px, 90vw); display: flex; flex-direction: column; gap: 12px; }
+.modal .err { color: var(--bad); min-height: 1em; }
+.modal .row { flex-wrap: wrap; }
