@@ -32,21 +32,22 @@ function makeBag(opts = {}) {
 }
 
 function makeWorld(dataDir, opts = {}) {
-  const handlers = {}, clientHandlers = {}, exportsReg = {}, intervals = [], errors = [], logs = [];
+  const handlers = {}, clientHandlers = {}, exportsReg = {}, intervals = [], errors = [], logs = [], timeouts = [];
   const players = [];
   const clock = opts.clock || { t: 1000000 };
   const perms = opts.perms || {};
   const objects = {};
   const apis = { ...(opts.apis || {}) };
   if (opts.bag !== false) apis.Portkey_Bag = opts.bagApi || makeBag(opts.bagOpts);
-  if (opts.host !== false) apis["sixski-admin"] = { can: (p, perm) => !!(perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; }, log: () => {} };
+  if (opts.host !== false) apis["sixski-admin"] = { can: (p, perm) => !!(perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; }, log: () => {},
+    registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: (id) => { apis["sixski-admin"].unreg = id; return true; }, refreshPage: () => {} };
   const D = { now: () => clock.t };
   const ctx = {
     require, process, JSON, Math, Number, String, Object, Array, Date: D, Map, Set, Error,
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
     setInterval: (fn) => { intervals.push(fn); return intervals.length; },
     clearInterval: () => {},
-    setTimeout: () => 0, clearTimeout: () => {},
+    setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
     Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { clientHandlers[n] = fn; } },
     Exports: { register: (name, api) => { exportsReg[name] = api; }, get: (res) => apis[res] || null },
     PlayerManager: { getAll: () => players.slice() },
@@ -73,6 +74,10 @@ function makeWorld(dataDir, opts = {}) {
     client(p, ev, d) { clientHandlers[ev](p, JSON.stringify(d || {})); },
     last(p, ev) { const x = p.sent.filter((s) => s[0] === ev); return x.length ? x[x.length - 1][1] : null; },
     stop() { for (const fn of handlers.resourceStop || []) fn("Portkey_Potion"); },
+    started(name) { for (const fn of handlers.resourceStart || []) fn(name); },
+    flush() { while (timeouts.length) timeouts.shift()(); },
+    page: () => apis["sixski-admin"].page,
+    admin(p, type, data) { return apis["sixski-admin"].page.act(p, type, data || {}); },
   };
   return W;
 }
@@ -89,7 +94,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.0.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.1.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -97,19 +102,32 @@ test("เหยื่อตกปลาที่มีอยู่แล้ว �
   assert.strictEqual(W.bag().catalog.bait_lacewing.category, "fishbait");
 });
 
-test("แอดมินวางโต๊ะ (โมเดลโต๊ะปรุงยาของเกม) · คนไม่มีสิทธิ์วางไม่ได้", () => {
+test("แอดมินวางโต๊ะ (ค่าเริ่มต้น = โต๊ะธรรมดา + หม้อทองแดง) · สลับโต๊ะของเกม · คนไม่มีสิทธิ์วางไม่ได้", () => {
   const W = makeWorld(tmp(), { perms: { a1: ["Portkey_Potion.potionAdmin"] } });
   const adm = W.player(1, "a1", "Admin", { x: 1000, y: 0, z: 100 }), u = W.player(2, "u1", "User");
   W.cmd(u, "/potionstation");
   assert.ok(u.chat.some((c) => c.includes("No permission")));
   W.cmd(adm, "/potionstation Lab");
   const o = W.objects.pkpot_st1;
-  assert.ok(o && o.model.includes("BP_PotionStation.BP_PotionStation_C"), "spawned BP");
+  assert.ok(o && o.model.includes("SM_HW_PotionTableBasic1"), "table");
   assert.strictEqual(o.x, 1120); // หน้าผู้เล่น 1.2 ม.
+  assert.ok(W.objects.pkpot_st1_cauldron.model.includes("SM_Sanc_CauldronCopper_01A"), "copper cauldron");
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.z, o.z + 92, "cauldron on table top");
+  assert.ok(!W.objects.pkpot_st1_rack, "rack off by default");
   assert.strictEqual(W.api().stations()[0].name, "Lab");
-  assert.ok(W.last(u, "pkpot:stations").list.length === 1, "stations pushed to everyone");
+  const pushed = W.last(u, "pkpot:stations");
+  assert.ok(pushed.list.length === 1, "stations pushed to everyone");
+  assert.ok(pushed.anims.loop.includes("Hu_PotionStation_01_Loop"), "anims pushed");
+  W.cmd(adm, "/potionmodel game");
+  assert.ok(W.objects.pkpot_st1.model.includes("BP_PotionStation.BP_PotionStation_C"), "respawn as game station");
+  assert.ok(!W.objects.pkpot_st1_cauldron, "game station has its own cauldron");
   W.cmd(adm, "/potionmodel table");
-  assert.ok(W.objects.pkpot_st1.model.includes("SM_HW_PotionTableBasic1"), "respawn as table");
+  W.cmd(adm, "/potioncauldron gold");
+  assert.ok(W.objects.pkpot_st1_cauldron.model.includes("Gold"));
+  W.cmd(adm, "/potionpart cauldron z -4");
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.z, o.z + 88);
+  W.cmd(adm, "/potionpart rack on");
+  assert.ok(W.objects.pkpot_st1_rack.model.includes("PotionTable_Rack_A"));
   W.cmd(adm, "/potionstationdel");
   assert.strictEqual(W.api().stations().length, 0);
   assert.ok(!W.objects.pkpot_st1, "despawned");
@@ -263,7 +281,7 @@ test("config เสีย / ค่าแปลก ถูกแก้เป็น
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
   assert.strictEqual(cfg.key, "f");
   assert.strictEqual(cfg.maxBrews, 10);
-  assert.strictEqual(cfg.model, "game");
+  assert.strictEqual(cfg.model, "table");
   assert.deepStrictEqual(cfg.stations.map((s) => s.id), ["lab", "lab_2"]);
   assert.deepStrictEqual(cfg.recipes.map((r) => r.id), ["x2"]);
   assert.strictEqual(cfg.recipes[0].secs, 0);
@@ -279,6 +297,123 @@ test("/potioncheck ทำงานครบ ไม่มี error", () => {
   assert.ok(p.chat.length >= 5);
   assert.ok(p.chat.some((c) => c.includes("Stations: 1")));
   assert.ok(!p.chat.some((c) => c.includes("failed")));
+});
+
+test("Portkey_Bag restart: ไม่ขึ้น error ตัวเก่า ใช้กระเป๋าตัวใหม่ (ลงทะเบียนไอเท็ม/เมนูใหม่เอง)", () => {
+  const { W, p } = setup();
+  W.cmd(p, "/potionkit");
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.cmd(p, "/potiondone");
+  // กระเป๋าตัวเก่าหยุด: ทุกคำสั่งโยน error แบบ ArcaneMP
+  const old = W.bag(), dead = () => { throw new Error("The function belongs to a resource that has stopped"); };
+  for (const k of Object.keys(old)) if (typeof old[k] === "function") old[k] = dead;
+  const fresh = makeBag({ accts: old.accts, catalog: old.catalog });
+  W.apis.Portkey_Bag = fresh;
+  // ยังไม่ได้รับ resourceStart (เช่น restart ก่อนเราโหลด): เจอ error แล้วลองใหม่เอง
+  W.client(p, "pkpot:collect");
+  assert.strictEqual(fresh.count(p, "potion_wiggenweld"), 1, "collected via new bag");
+  assert.ok(fresh.menus.Portkey_Potion, "menu re-registered");
+  // resourceStart แบบปกติ
+  const fresh2 = makeBag({ accts: fresh.accts, catalog: fresh.catalog });
+  W.apis.Portkey_Bag = fresh2;
+  W.started("Portkey_Bag"); W.flush();
+  assert.ok(fresh2.menus.Portkey_Potion, "menu registered on resourceStart");
+  W.cmd(p, "/potionkit 1");
+  assert.ok(p.chat[p.chat.length - 1].includes("Gave 1"), p.chat[p.chat.length - 1]);
+});
+
+test("sixski-admin restart: ลงทะเบียนหน้า + สิทธิ์ใหม่", () => {
+  const { W } = setup();
+  const H = W.apis["sixski-admin"];
+  H.page = null; H.perms = null;
+  W.started("sixski-admin"); W.flush();
+  assert.ok(H.page && H.page.id === "potion", "page");
+  assert.ok(H.perms, "perms");
+});
+
+test("config v1.0.0 เดิม (โต๊ะของเกม + stirAnims): ย้ายเป็นโต๊ะธรรมดา + หม้อ และย้ายท่าเข้า anims", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ model: "game", stirAnims: ["/Game/X/MyStir.MyStir"], drinkAnim: "", stations: [{ id: "st1", name: "Old", x: 1, y: 2, z: 3, yaw: 0 }] }));
+  const W = makeWorld(dir);
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.strictEqual(cfg.model, "table");
+  assert.strictEqual(cfg.stations[0].model, "table");
+  assert.strictEqual(cfg.stations[0].cauldron, "copper");
+  assert.strictEqual(cfg.anims.add, "/Game/X/MyStir.MyStir");
+  assert.strictEqual(cfg.anims.drink, "");
+  assert.ok(cfg.anims.enter.includes("Hu_PotionStation_01_Enter"));
+  assert.ok(!("stirAnims" in cfg) && !("drinkAnim" in cfg));
+  assert.ok(W.objects.pkpot_st1_cauldron, "cauldron spawned");
+  // รอบสองไม่เปลี่ยนแล้ว (ตั้งโต๊ะของเกมเองได้)
+  cfg.model = "game"; cfg.stations[0].model = "game";
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(cfg));
+  const W2 = makeWorld(dir);
+  assert.strictEqual(W2.api().stations()[0].model, "game");
+});
+
+test("หน้า 🧪 ปรุงยา ในเมนู ADMIN: สิทธิ์ · วาง/แก้/ขยับ/ลบโต๊ะ · ท่าทาง ค้น/ลอง/ตั้ง · เวลา", () => {
+  const { W, p } = setup();
+  const u = W.player(2, "u1", "User", { x: 0, y: 0, z: 0 });
+  const pg = W.page();
+  assert.strictEqual(pg.name, "🧪 ปรุงยา");
+  assert.strictEqual(pg.show(u), false);
+  assert.strictEqual(pg.show(p), true);
+  assert.ok(W.admin(u, "stationAdd", {}).error, "no perm");
+  let st = pg.state(p);
+  assert.strictEqual(st.stations.length, 1);
+  assert.strictEqual(st.stations[0].cauldron, "copper");
+  assert.strictEqual(st.anims.length, 5);
+  // วางโต๊ะที่ 2 · ตั้งชื่อ · เปลี่ยนหม้อ · ขยับ · ชั้นวาง
+  p.position = { x: 5000, y: 0, z: 100 };
+  assert.ok(typeof W.admin(p, "stationAdd", { name: "ห้องปรุง" }) === "string");
+  st = pg.state(p);
+  const id = st.stations[1].id;
+  assert.strictEqual(st.stations[1].name, "ห้องปรุง");
+  W.admin(p, "stationEdit", { id, cauldron: "brass" });
+  assert.ok(W.objects[`pkpot_${id}_cauldron`].model.includes("Brass"));
+  W.admin(p, "stationEdit", { id, part: "cauldron", nudge: { z: 5, yaw: 200 } });
+  assert.strictEqual(pg.state(p).stations[1].parts.cauldron.z, 97);
+  assert.strictEqual(pg.state(p).stations[1].parts.cauldron.yaw, -160, "yaw wraps");
+  W.admin(p, "stationEdit", { id, part: "pipes", on: true });
+  assert.ok(W.objects[`pkpot_${id}_pipes`]);
+  W.admin(p, "stationEdit", { id, part: "cauldron", reset: true });
+  assert.strictEqual(pg.state(p).stations[1].parts.cauldron.z, 92);
+  W.admin(p, "stationEdit", { id, cauldron: "none" });
+  assert.ok(!W.objects[`pkpot_${id}_cauldron`], "no cauldron");
+  assert.ok(W.admin(p, "stationEdit", { id, cauldron: "../x" }).error);
+  // ท่าทาง (อ่านรายชื่อท่าจาก Portkey_Bag/gamedata ใน repo)
+  const r = W.admin(p, "animSearch", { q: "potionstation loop" });
+  assert.ok(/เจอ [1-9]/.test(r), r);
+  const hit = pg.state(p).search.list[0][0];
+  assert.ok(hit.includes("PotionStation"));
+  W.admin(p, "animTry", { path: hit });
+  assert.strictEqual(W.last(p, "pkpot:anim").clips[0], hit);
+  W.admin(p, "animSet", { slot: "loop", path: "/Game/A/B.B" });
+  assert.strictEqual(W.last(u, "pkpot:stations").anims.loop, "/Game/A/B.B", "pushed to players");
+  assert.ok(W.admin(p, "animSet", { slot: "loop", path: "C:\\x" }).error);
+  W.admin(p, "animSet", { slot: "enter", off: true });
+  assert.strictEqual(W.last(u, "pkpot:stations").anims.enter, "");
+  W.admin(p, "animSet", { slot: "loop", reset: true });
+  assert.ok(W.last(u, "pkpot:stations").anims.loop.includes("Hu_PotionStation_01_Loop"));
+  W.admin(p, "secs", { stirSec: 6, enterSec: 99 });
+  assert.strictEqual(pg.state(p).secs.stirSec, 6);
+  assert.strictEqual(pg.state(p).secs.enterSec, 15);
+  // ลบ
+  W.admin(p, "stationDel", { id });
+  assert.strictEqual(pg.state(p).stations.length, 1);
+  assert.ok(!W.objects[`pkpot_${id}`] && !W.objects[`pkpot_${id}_pipes`], "all parts removed");
+  W.stop();
+  assert.strictEqual(W.apis["sixski-admin"].unreg, "potion");
+});
+
+test("กดปรุง: ท่าใส่วัตถุดิบ แล้วกลับไปคนหม้อ (back)", () => {
+  const { W, p } = setup();
+  W.cmd(p, "/potionkit");
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  const a = W.last(p, "pkpot:anim");
+  assert.ok(a.clips[0].includes("AddIngredients") && a.back === true);
 });
 
 let pass = 0;

@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Potion (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Potion (ฝั่งผู้เล่น)  v1.1.0
 // - ยืนใกล้โต๊ะปรุงยา: ขึ้นป้าย "กด F ปรุงยา" · กด F = ขอเปิดหน้าปรุงยา (เซิร์ฟตรวจระยะเอง)
 // - หน้า ui/hud.html: ป้าย · ข้อความ · หน้าปรุงยา (รับเมาส์ตอนเปิด) · Esc / F / ปุ่ม ✕ = ปิด
 // - เซิร์ฟสั่งท่า (ใส่วัตถุดิบ / ดื่มยา) ผ่าน pkpot:anim
+// - v1.1.0 ท่าที่โต๊ะ: เปิดหน้า = เดินเข้าโต๊ะ แล้วยืนคนหม้อวน · ใส่วัตถุดิบเสร็จกลับมาคนหม้อต่อ · ปิดหน้า = ออกจากโต๊ะ
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -15,7 +16,7 @@
   const toServer = (ev, d) => { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { console.warn(`[${RES}] emitServer ${ev}:`, e && e.message ? e.message : e); } };
 
   let view = null, ready = false, queue = [];
-  let stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null;
+  let anims = {}, stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 
   function emit(ev, d) {
@@ -41,6 +42,7 @@
   function close(tellServer) {
     if (!isOpen) return;
     isOpen = false; closedAt = Date.now();
+    leaveAnim();
     emit("pot:hide", {});
     focus(false);
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
@@ -68,17 +70,34 @@
     try { Key.bind(k, "down", f); bound = { k, f }; return; } catch { /* ลองแบบเก่า */ }
     try { Key.bind(k, f); bound = { k, f }; } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e && e.message ? e.message : e); }
   }
-  // ท่า: เล่นวนทีละท่าในรายการ ครบเวลาแล้วหยุด
+  const clip = (c, loop) => { if (!c) return false; try { LocalPlayer.playClip(c, { loop: !!loop }); return true; } catch { return false; } };
+  const stopClip = () => { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } };
+  const clearAnim = () => { if (animTimer) { clearTimeout(animTimer); animTimer = null; } };
+  // ยืนคนหม้อวน (ระหว่างเปิดหน้าปรุงยา)
+  function loopAnim() { clearAnim(); if (isOpen && anims.loop) clip(anims.loop, true); }
+  // เปิดหน้า: เดินเข้าโต๊ะ แล้วคนหม้อ
+  function enterAnim() {
+    clearAnim();
+    if (anims.enter && clip(anims.enter, false)) animTimer = setTimeout(() => { animTimer = null; loopAnim(); }, Math.max(200, Number(anims.enterMs) || 1500));
+    else loopAnim();
+  }
+  // ปิดหน้า: ออกจากโต๊ะ แล้วหยุด
+  function leaveAnim() {
+    clearAnim();
+    if (anims.exit && clip(anims.exit, false)) animTimer = setTimeout(() => { animTimer = null; stopClip(); }, Math.max(200, Number(anims.exitMs) || 1500));
+    else if (anims.loop || anims.enter) stopClip();
+  }
+  // ท่าที่เซิร์ฟสั่ง (ใส่วัตถุดิบ / ดื่ม): ครบเวลาแล้ว back = กลับไปคนหม้อ (ถ้ายังเปิดหน้าอยู่) ไม่งั้นหยุด
   function playAnim(d) {
     const clips = (Array.isArray(d.clips) ? d.clips : []).filter((x) => typeof x === "string" && x);
     if (!clips.length) return;
-    if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+    clearAnim();
     const end = Date.now() + Math.max(500, Number(d.ms) || 3000);
     let i = 0;
     const step = () => {
       animTimer = null;
-      if (Date.now() >= end) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } return; }
-      try { LocalPlayer.playClip(clips[i % clips.length], { loop: false }); } catch { /* ข้าม */ }
+      if (Date.now() >= end) { if (d.back && isOpen && anims.loop) loopAnim(); else stopClip(); return; }
+      clip(clips[i % clips.length], false);
       i++;
       animTimer = setTimeout(step, Math.min(end - Date.now(), clips.length > 1 ? 1500 : 60000));
     };
@@ -91,6 +110,7 @@
     on("pkpot:stations", (raw) => {
       const d = parse(raw) || {};
       stations = Array.isArray(d.list) ? d.list : [];
+      if (d.anims && typeof d.anims === "object") anims = d.anims;
       const k = /^[a-z0-9]$/.test(String(d.key || "")) ? String(d.key) : "f";
       if (k !== key || !bound) { key = k; bindKey(k); }
       near = undefined; scan();
@@ -98,7 +118,7 @@
     on("pkpot:ui", (raw) => {
       const d = parse(raw) || {};
       ensureView();
-      if (!isOpen) { isOpen = true; focus(true); try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ } }
+      if (!isOpen) { isOpen = true; focus(true); try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ } enterAnim(); }
       emit("pot:ui", d);
     });
     on("pkpot:close", () => close(false));
@@ -107,8 +127,8 @@
     on("resourceStop", (name) => {
       if (name !== RES) return;
       if (bound) { try { Key.unbind(bound.k, "down", bound.f); } catch { /* ไม่เป็นไร */ } bound = null; }
-      if (animTimer) { clearTimeout(animTimer); animTimer = null; }
-      if (isOpen) { isOpen = false; focus(false); try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ } }
+      clearAnim();
+      if (isOpen) { isOpen = false; focus(false); stopClip(); try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ } }
       if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
     });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }

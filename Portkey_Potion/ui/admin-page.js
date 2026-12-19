@@ -1,0 +1,123 @@
+// =====================================================================
+// Portkey_Potion v1.1.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 🧪 โต๊ะ (วาง/ชื่อ/ย้าย/วาร์ป/ลบ/แบบโต๊ะ) · 🍯 หม้อ (เลือกหม้อ ชั้นวาง ท่อ + ขยับ) · 🧍 ท่าทาง (5 จังหวะ ค้นจากไฟล์เกม ลองบนตัวเอง)
+// =====================================================================
+(() => {
+  const ID = "potion";
+  const SX = window.SX; if (!SX) return;
+  const { esc } = SX;
+  const act = (t, d) => SX.act(ID, t, d);
+  let X = null, tab = "table", sel = "", part = "cauldron", slot = "";
+  const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
+  const lbl = (list, k) => { const t = (list || []).find(([x]) => x === k); return t ? t[1] : k; };
+  const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
+  const ok = (v) => v === "ok";
+  const stOf = () => (X.stations || []).find((s) => s.id === sel) || (X.stations || [])[0] || null;
+
+  function tabs() {
+    const T = [["table", "🧪 โต๊ะ"], ["pot", "🍯 หม้อ"], ["anim", "🧍 ท่าทาง"]];
+    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+  }
+  function warns() {
+    return [!X.bag ? "ไม่พบ Portkey_Bag · ปรุงยาไม่ได้" : "", !X.objApi ? "เซิร์ฟไม่มีคำสั่งวางของ (WorldObject) · โต๊ะไม่ขึ้นในเกม" : ""]
+      .filter(Boolean).map((w) => `<div class="pp-warn">⚠️ ${esc(w)}</div>`).join("");
+  }
+  // ---------------- 🧪 โต๊ะ ----------------
+  function tableTab() {
+    const rows = (X.stations || []).map((s) => {
+      const st = s.status || {};
+      return `<div class="rw pp-row"><span class="ic">🧪</span><div class="t"><div class="a">${esc(s.name)}</div><div class="b">${esc(lbl(X.models, s.model))}${s.model === "table" ? ` · ${esc(lbl(X.cauldrons, s.cauldron))}` : ""} · ${dm(s.d)} · ${ok(st.table) ? "✅ ขึ้นแล้ว" : `⚠️ ${esc(st.table || "ยังไม่ขึ้น")}`}</div></div>
+        <button class="btn sm" data-pp="pot" data-id="${esc(s.id)}" title="หม้อ / ขยับ">🍯</button><button class="btn sm" data-pp="model" data-id="${esc(s.id)}" title="แบบโต๊ะ">🪵</button><button class="btn sm" data-pp="name" data-id="${esc(s.id)}" title="ชื่อ">✎</button><button class="btn sm" data-pp="move" data-id="${esc(s.id)}" title="ย้ายมาตรงที่ฉันยืน">📌</button><button class="btn sm" data-pp="go" data-id="${esc(s.id)}" title="วาร์ป">📍</button><button class="btn sm d" data-pp="del" data-id="${esc(s.id)}">🗑</button></div>`;
+    }).join("");
+    return `${warns()}<div class="pp-tip">ไปยืนตรงที่จะวาง <b>หันหน้าไปทางที่อยากให้โต๊ะอยู่</b> แล้วกด ＋ · โต๊ะขึ้นตรงหน้า 1.2 ม. · ผู้เล่นเดินใกล้แล้วกด <b>${esc(X.key)}</b> เปิดหน้าปรุงยา<br>🪵 แบบโต๊ะ: <b>โต๊ะธรรมดา</b> วางหม้อได้ · <b>โต๊ะของเกม</b> สวยกว่าแต่หน้าปรุงยาของเกมจะเด้งขึ้นมาด้วย (ใช้วัตถุดิบในกระเป๋าเกม ไม่ใช่ F5)</div>
+      <div class="pp-chips"><span class="pp-chip on" data-pp="add">＋ วางโต๊ะปรุงยาตรงหน้าฉัน</span></div>
+      ${rows || `<div class="empty">ยังไม่มีโต๊ะปรุงยา</div>`}
+      <div class="sec h">⚙️ ตั้งค่า</div>
+      ${SX.row(`data-pp="radius"`, `<span class="ic">📏</span>`, `ระยะกด ${esc(X.key)} ที่โต๊ะ`, `${X.radiusM} ม.`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="maxb"`, `<span class="ic">🍯</span>`, "ปรุงพร้อมกันได้กี่หม้อ (ต่อตัวละคร)", `${X.maxBrews} หม้อ`, `<span class="ch">›</span>`)}`;
+  }
+  // ---------------- 🍯 หม้อ ----------------
+  function potTab() {
+    const s = stOf();
+    if (!s) return `<div class="empty">ยังไม่มีโต๊ะปรุงยา · ไปแท็บ 🧪 โต๊ะ แล้วกด ＋</div>`;
+    sel = s.id;
+    const st = s.status || {}, o = s.parts[part] || {};
+    const pick = (X.stations || []).length > 1 ? `<div class="pp-chips">${X.stations.map((x) => `<span class="pp-chip ${x.id === s.id ? "on" : ""}" data-pp="sel" data-id="${esc(x.id)}">${esc(x.name)} · ${dm(x.d)}</span>`).join("")}</div>` : "";
+    const nudge = (k, vals, l, unit) => `<div class="pp-nudge"><span>${l} (${o[k]}${unit})</span>${vals.map((v) => `<button class="btn sm" data-pp="nudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}${unit}</button>`).join("")}</div>`;
+    if (s.model !== "table") return `${pick}<div class="pp-tip">"${esc(s.name)}" เป็นโต๊ะของเกม มีหม้อในตัวแล้ว · ถ้าจะเลือกหม้อเอง เปลี่ยนเป็นโต๊ะธรรมดาก่อน</div><div class="pp-chips"><span class="pp-chip on" data-pp="totable">🪵 เปลี่ยนเป็นโต๊ะธรรมดา</span></div>`;
+    return `${pick}<div class="pp-head"><b>🧪 ${esc(s.name)}</b><button class="btn sm" data-pp="go" data-id="${esc(s.id)}">📍 วาร์ปไปดู</button></div>
+      <div class="sec h">🍯 หม้อ</div>
+      <div class="pp-chips">${X.cauldrons.map(([k, l]) => `<span class="pp-chip ${s.cauldron === k ? "on" : ""}" data-pp="caul" data-v="${k}">${esc(l)}</span>`).join("")}</div>
+      <div class="sec h">🧰 ของบนโต๊ะ</div>
+      ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${k === "rack" ? "🗄" : "🔧"}</span>`, `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
+      <div class="sec h">↔️ ขยับ (ถ้าลอย จม หรือเบี้ยว)</div>
+      <div class="pp-chips">${X.parts.map(([k, l]) => `<span class="pp-chip ${part === k ? "on" : ""}" data-pp="part" data-v="${k}">${esc(l)}</span>`).join("")}</div>
+      ${o.on ? `${nudge("z", [-20, -5, -1, 1, 5, 20], "สูง/ต่ำ", "")}${nudge("fwd", [-20, -5, 5, 20], "หน้า/หลัง", "")}${nudge("side", [-20, -5, 5, 20], "ซ้าย/ขวา", "")}${nudge("yaw", [-90, -15, 15, 90], "หมุน", "°")}
+      <div class="pp-tip">หน่วยเป็นซม. · กดแล้ว${esc(lbl(X.parts, part))}ขยับในเกมทันที · หน้า = ฝั่งที่คนยืนปรุง</div>
+      <div class="pp-chips"><span class="pp-chip" data-pp="preset">↩ ตำแหน่งเริ่มต้น</span><span class="pp-chip" data-pp="respawn">🔄 วางใหม่</span></div>` : `<div class="pp-tip">${esc(lbl(X.parts, part))}ปิดอยู่</div>`}`;
+  }
+  // ---------------- 🧍 ท่าทาง ----------------
+  function animTab() {
+    const rows = (X.anims || []).map((a) => `<div class="rw pp-row ${slot === a.k ? "pp-sel" : ""}"><span class="ic">🧍</span><div class="t"><div class="a">${esc(a.label)}</div><div class="b">${a.path ? esc(a.name) : "ไม่เล่นท่า"}${a.isDef ? " (ค่าเริ่มต้น)" : ""}</div></div>
+      <button class="btn sm" data-pp="atry" data-k="${a.k}" title="ลองบนตัวฉัน" ${a.path ? "" : "disabled"}>▶</button><button class="btn sm" data-pp="apick" data-k="${a.k}" title="เลือกท่าใหม่">🔍</button><button class="btn sm" data-pp="adef" data-k="${a.k}" title="ค่าเริ่มต้น">↩</button><button class="btn sm d" data-pp="aoff" data-k="${a.k}" title="ไม่เล่นท่า">✕</button></div>`).join("");
+    const S = X.search || { q: "", list: [] }, sl = (X.anims || []).find((a) => a.k === slot);
+    const res = S.list.map(([p, n]) => `<div class="rw pp-row"><span class="ic">🎞</span><div class="t"><div class="a">${esc(n)}</div><div class="b pp-path">${esc(p)}</div></div><button class="btn sm" data-pp="rtry" data-p="${esc(p)}">▶</button>${sl ? `<button class="btn sm pp-use" data-pp="ruse" data-p="${esc(p)}">ใช้</button>` : ""}</div>`).join("");
+    const secs = X.secs || {};
+    return `<div class="pp-tip">กด ▶ ลองท่าบนตัวเอง · 🔍 เลือกจังหวะแล้วค้นท่าจากไฟล์เกม (เช่น <b>potion</b>, <b>stir</b>, <b>cauldron</b>, <b>drink</b>) แล้วกด "ใช้" · ผู้เล่นเห็นท่าใหม่ทันที</div>
+      ${rows}
+      <div class="sec h">🔍 ค้นท่าจากไฟล์เกม${sl ? ` · กำลังเลือก: ${esc(sl.label)}` : ""}</div>
+      <div class="pp-chips"><span class="pp-chip on" data-pp="search">🔍 ${S.q ? `ค้น "${esc(S.q)}" ใหม่` : "พิมพ์คำค้น"}</span>${["potion", "stir", "cauldron", "drink"].map((q) => `<span class="pp-chip" data-pp="q" data-v="${q}">${q}</span>`).join("")}</div>
+      ${S.q ? res || `<div class="empty">ไม่เจอท่าที่มีคำว่า "${esc(S.q)}"</div>` : `<div class="empty">มีท่าในเกม ${S.total || 0} ท่า</div>`}
+      <div class="sec h">⏱ เวลาท่า</div>
+      ${SX.row(`data-pp="sec" data-k="enterSec"`, `<span class="ic">🚶</span>`, "เดินเข้าโต๊ะนานกี่วิ (แล้วเริ่มคนหม้อ)", `${secs.enterSec} วิ`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="sec" data-k="stirSec"`, `<span class="ic">🥄</span>`, "ใส่วัตถุดิบนานกี่วิ", `${secs.stirSec} วิ`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="sec" data-k="exitSec"`, `<span class="ic">🚪</span>`, "ออกจากโต๊ะนานกี่วิ", `${secs.exitSec} วิ`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="sec" data-k="drinkSec"`, `<span class="ic">🧪</span>`, "ดื่มยานานกี่วิ", `${secs.drinkSec} วิ`, `<span class="ch">›</span>`)}`;
+  }
+  const SECS = { enterSec: ["เวลาเดินเข้าโต๊ะ", 0, 15], stirSec: ["เวลาใส่วัตถุดิบ", 0, 30], exitSec: ["เวลาออกจากโต๊ะ", 0, 15], drinkSec: ["เวลาดื่มยา", 0.5, 15] };
+  function render() {
+    if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    return `<div class="pp">${tabs()}${tab === "pot" ? potTab() : tab === "anim" ? animTab() : tableTab()}</div>`;
+  }
+  // ---------------- คลิก ----------------
+  function click(e) {
+    const el = e.target.closest && e.target.closest("[data-pp]");
+    if (!el || !X) return false;
+    const a = el.dataset.pp, d0 = el.dataset;
+    const s = (X.stations || []).find((x) => x.id === d0.id);
+    if (a === "tab") { tab = d0.v; SX.renderAll(); return true; }
+    if (a === "add") { SX.askText("วางโต๊ะปรุงยา", "ตั้งชื่อโต๊ะ (เว้นว่างได้) · โต๊ะจะขึ้นตรงหน้าคุณ", "", (t) => act("stationAdd", { name: t }), { max: 30, ok: "วางตรงนี้" }); return true; }
+    if (a === "radius") { askNum("ระยะกดปุ่มที่โต๊ะ", X.radiusM, "เมตร", 1, 20, (n) => act("settings", { radiusM: n })); return true; }
+    if (a === "maxb") { askNum("ปรุงพร้อมกันได้กี่หม้อ", X.maxBrews, "หม้อ", 1, 10, (n) => act("settings", { maxBrews: n })); return true; }
+    if (s) {
+      if (a === "pot") { sel = s.id; tab = "pot"; SX.renderAll(); return true; }
+      if (a === "model") { SX.pickList("แบบโต๊ะ", X.models.map(([k, l]) => [k, l, ""]), s.model, (v) => act("stationEdit", { id: s.id, model: v })); return true; }
+      if (a === "name") { SX.askText("ชื่อโต๊ะ", "", s.name, (t) => { if (!t) return false; act("stationEdit", { id: s.id, name: t }); }, { value: s.name, max: 30, ok: "บันทึก" }); return true; }
+      if (a === "move") { SX.askText("ย้ายโต๊ะ", `ย้าย "${s.name}" มาตรงหน้าคุณ?`, null, () => act("stationEdit", { id: s.id, moveHere: true }), { ok: "ย้ายมาตรงนี้" }); return true; }
+      if (a === "go") { act("stationGo", { id: s.id }); return true; }
+      if (a === "del") { SX.askText("ลบโต๊ะปรุงยา", `ลบ "${s.name}"? (ยาที่ผู้เล่นปรุงอยู่ไม่หาย เก็บที่โต๊ะอื่นได้)`, null, () => act("stationDel", { id: s.id }), { ok: "ลบ", danger: true }); return true; }
+      if (a === "sel") { sel = s.id; SX.renderAll(); return true; }
+    }
+    const cur = stOf();
+    if (cur) {
+      if (a === "caul") { act("stationEdit", { id: cur.id, cauldron: d0.v }); return true; }
+      if (a === "pon") { act("stationEdit", { id: cur.id, part: d0.k, on: !cur.parts[d0.k].on }); return true; }
+      if (a === "part") { part = d0.v; SX.renderAll(); return true; }
+      if (a === "nudge") { act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: Number(d0.v) } }); return true; }
+      if (a === "preset") { act("stationEdit", { id: cur.id, part, reset: true }); return true; }
+      if (a === "respawn") { act("stationEdit", { id: cur.id, respawn: true }); return true; }
+      if (a === "totable") { act("stationEdit", { id: cur.id, model: "table" }); return true; }
+    }
+    if (a === "atry") { act("animTry", { slot: d0.k }); return true; }
+    if (a === "apick") { slot = d0.k; SX.renderAll(); if (!(X.search || {}).q) SX.askText("ค้นท่าจากไฟล์เกม", "พิมพ์ภาษาอังกฤษ เช่น potion, stir, cauldron, drink", "", (t) => { if (!t) return false; act("animSearch", { q: t }); }, { max: 60, ok: "ค้น" }); return true; }
+    if (a === "adef") { act("animSet", { slot: d0.k, reset: true }); return true; }
+    if (a === "aoff") { act("animSet", { slot: d0.k, off: true }); return true; }
+    if (a === "search") { SX.askText("ค้นท่าจากไฟล์เกม", "พิมพ์ภาษาอังกฤษ เช่น potion, stir, cauldron, drink", (X.search || {}).q || "", (t) => { if (!t) return false; act("animSearch", { q: t }); }, { value: (X.search || {}).q || "", max: 60, ok: "ค้น" }); return true; }
+    if (a === "q") { act("animSearch", { q: d0.v }); return true; }
+    if (a === "rtry") { act("animTry", { path: d0.p }); return true; }
+    if (a === "ruse") { if (!slot) { SX.toast("กด 🔍 ที่จังหวะที่จะเปลี่ยนก่อน", false); return true; } act("animSet", { slot, path: d0.p }); return true; }
+    if (a === "sec" && SECS[d0.k]) { const [t, lo, hi] = SECS[d0.k]; askNum(t, (X.secs || {})[d0.k], "วินาที", lo, hi, (n) => act("secs", { [d0.k]: n })); return true; }
+    return true;
+  }
+  SX.registerPage(ID, { render, click, data(d) { X = d; return true; } });
+})();

@@ -1,0 +1,14 @@
+/* Portkey_Potion v1.1.0 — หน้า 🧪 ปรุงยา ในเมนู ADMIN */
+.pp-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pp-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.pp-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
+.pp-chip.on { background: #8a5a12; color: #fff; }
+.pp-head { display: flex; align-items: center; gap: 6px; padding: 4px; flex-wrap: wrap; }
+.pp-head b { flex: 1; font-size: 15px; min-width: 120px; }
+.pp-row .t { min-width: 0; }
+.pp-row.pp-sel { outline: 1.5px solid #c9a24f; border-radius: 10px; }
+.pp-path { font-size: 10px; opacity: .6; word-break: break-all; }
+.pp-use { background: #8a5a12 !important; color: #fff !important; }
+.pp-nudge { display: flex; align-items: center; gap: 6px; padding: 3px 4px; flex-wrap: wrap; }
+.pp-nudge span { width: 110px; font-size: 12px; color: #a9a9b0; }
