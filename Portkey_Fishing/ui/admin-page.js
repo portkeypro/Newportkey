@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing v1.5.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Fishing v1.6.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา · ⏱ เวลา (v1.5.0: เวลารอ/มินิเกม ปลาเด้ง ล็อกขา)
 // =====================================================================
 (() => {
@@ -59,10 +59,10 @@
   function priceTab() {
     const baits = X.baits.map((b) => SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, pic(b.image, b.icon), esc(b.label), esc(b.note), `<b class="pf-price">${b.price}</b><span class="ch">›</span>`)).join("");
     const TN = { common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" };
-    const fish = X.fish.map((f) => SX.row(`data-pf="fprice" data-id="${esc(f.id)}"`, pic(f.image, f.icon), `${esc(f.label)} <span class="pf-bp ${esc(f.tier)}">${TN[f.tier] || ""}</span>`, `แช่แข็ง ${Math.round(f.price * 1.2)} · ย่าง ${Math.round(f.price * 1.5)} · ไหม้ ${Math.round(f.price * 0.5)}`, `<b class="pf-price">${f.price}</b><span class="ch">›</span>`)).join("");
+    const fish = X.fish.map((f) => SX.row(`data-pf="fprice" data-id="${esc(f.id)}"`, pic(f.image, f.icon), `${esc(f.label)} <span class="pf-bp ${esc(f.tier)}">${TN[f.tier] || ""}</span>`, `แช่แข็ง ${Math.round(f.price * 1.2)} · ย่าง ${Math.round(f.price * 1.5)} · ไหม้ ${Math.round(f.price * 0.5)}`, `${f.model ? `<button class="btn sm" data-pf="fmodel" data-id="${esc(f.id)}" title="โมเดลปลาในเกม (กดเพื่อเปลี่ยน แล้วปลาเด้งให้ดู)">🐟 แบบ ${esc(f.model)}</button>` : ""}<b class="pf-price">${f.price}</b><span class="ch">›</span>`)).join("");
     return `${warns()}<div class="sec h">🪱 ราคาเหยื่อที่ร้าน (${esc(X.currency)})</div>${baits}
       ${SX.row("", `<span class="ic">🚫</span>`, "ไม่มีเหยื่อ = เหวี่ยงเบ็ดไม่ได้", X.baitNeed ? "เปิด · ต้องซื้อเหยื่อก่อนตก" : "ปิด · ไม่มีเหยื่อก็ตกได้ (ไม่มีโบนัส)", SX.sw(X.baitNeed, `data-pf="need"`), false)}
-      <div class="sec h">🐟 ราคารับซื้อปลา (ตัวละ · ${esc(X.currency)})</div>${fish}`;
+      <div class="sec h">🐟 ราคารับซื้อปลา (ตัวละ · ${esc(X.currency)})</div><div class="pf-tip">ปุ่ม 🐟 แบบ A/B/C = โมเดลปลาของเกมที่ลอยจากน้ำและอยู่ในมือ · กดเพื่อเปลี่ยน แล้วปลาจะเด้งให้ดูตรงหน้า</div>${fish}`;
   }
   // ---------------- 📍 จุดตกปลา ----------------
   function spotTab() {
@@ -77,6 +77,9 @@
   function timeTab() {
     const T = X.timing || {}, P = T.pull || {}, L = T.leap || {};
     const row = (k, ic, a, b) => SX.row(`data-pf="tm" data-k="${k}"`, `<span class="ic">${ic}</span>`, a, b, `<span class="ch">›</span>`);
+    const HD = T.hand || {};
+    const hmove = (k, l) => `<div class="pf-nudge"><span>${l}</span>${[-10, -2, 2, 10].map((v) => `<button class="btn sm" data-pf="hnudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}</button>`).join("")}</div>`;
+    const hturn = (k, l) => `<div class="pf-nudge"><span>${l} (${HD[k] || 0}°)</span>${[-90, -15, 15, 90].map((v) => `<button class="btn sm" data-pf="hnudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}°</button>`).join("")}</div>`;
     const turn = (k, l) => `<div class="pf-nudge"><span>${l} (${L[k] || 0}°)</span>${[-90, -15, 15, 90].map((v) => `<button class="btn sm" data-pf="lturn" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}°</button>`).join("")}</div>`;
     return `<div class="sec h">🦵 ตอนตกปลา</div>
       ${SX.row("", `<span class="ic">🔒</span>`, "ล็อกขาตอนตกปลา", T.lockLegs ? "เปิด · เหวี่ยงเบ็ดแล้วเดินไม่ได้ หันหน้าเข้าน้ำ กด X เลิก" : "ปิด · เดินได้ (เดินออกนอกจุด = เลิกตก)", SX.sw(T.lockLegs, `data-pf="lock"`), false)}
@@ -93,18 +96,27 @@
       ${row("start", "📊", "แถบดึงขึ้นตอนเริ่ม", `${T.start}%`)}
       ${row("mgSecs", "⏰", "ให้เวลาสูงสุด (หมดเวลา = ปลาหลุด)", `${T.mgSecs} วิ`)}
       <div class="sec h">🐟 ปลาเด้งขึ้นจากน้ำ</div>
+      ${SX.row("", `<span class="ic">🪽</span>`, "ปลาลอยจากน้ำมาหาตัว", L.fly ? "เปิด · ปลาลอยโค้งมาถึงมือ" : "ปิด · น้ำกระเซ็นแล้วปลาโผล่ในมือเลย", SX.sw(L.fly, `data-pf="fly"`), false)}
       ${row("leap.secs", "🐢", "เวลาลอยจากน้ำถึงมือ", `${L.secs} วิ`)}
       ${row("leap.heightCm", "⤴️", "ความสูงที่ลอย", `${L.heightCm} ซม.`)}
       ${row("leap.hang", "⏸", "ค้างกลางอากาศ", `${L.hang}%`)}
       <div class="pf-tip">ปลาเอียงหรือนอนตะแคง: กดหมุนทีละนิด ปลาจะเด้งให้ดูตรงหน้าทุกครั้งที่กด</div>
       ${turn("roll", "ตะแคง")}${turn("pitch", "ก้ม/เงย")}${turn("yawOff", "หันซ้าย/ขวา")}
-      <div class="pf-chips"><span class="pf-chip on" data-pf="ltest">🐟 ลองปลาเด้ง</span><span class="pf-chip" data-pf="lreset">↩ ค่าปลาเด้งเริ่มต้น</span></div>`;
+      <div class="pf-chips"><span class="pf-chip on" data-pf="ltest">🐟 ลองปลาเด้ง</span><span class="pf-chip" data-pf="lreset">↩ ค่าปลาเด้งเริ่มต้น</span></div>
+      <div class="sec h">✋ ปลาในมือ (ท่าตกปลา Accio ของเกม)</div>
+      ${SX.row("", `<span class="ic">✋</span>`, "ถือปลาในมือตอนได้ปลา", HD.on ? `เปิด · ถือ ${HD.secs} วิ แล้วเก็บ` : "ปิด", SX.sw(HD.on, `data-pf="hon"`), false)}
+      ${row("hand.secs", "⏱", "ถือปลานานกี่วิ", `${HD.secs} วิ`)}
+      ${row("hand.scale", "🔍", "ขนาดปลาในมือ", `×${HD.scale}`)}
+      <div class="pf-tip">ปลาเลยมือหรือเอียง: กดขยับทีละนิด ปลาจะขึ้นในมือให้ดูทุกครั้งที่กด · ตอนนี้ ซ้ายขวา ${HD.x} · หน้าหลัง ${HD.y} · ขึ้นลง ${HD.z} ซม.</div>
+      ${hmove("x", "ซ้าย/ขวา")}${hmove("y", "หน้า/หลัง")}${hmove("z", "ขึ้น/ลง")}
+      ${hturn("roll", "ตะแคง")}${hturn("pitch", "ก้ม/เงย")}${hturn("yaw", "หันซ้าย/ขวา")}
+      <div class="pf-chips"><span class="pf-chip on" data-pf="htest">✋ ลองปลาในมือ</span><span class="pf-chip" data-pf="hreset">↩ ค่าปลาในมือเริ่มต้น</span></div>`;
   }
   const TM = {
     waitMin: ["รอปลาน้อยสุด", "วินาที", 1, 600], waitMax: ["รอปลานานสุด", "วินาที", 1, 600], biteWindow: ["เวลาให้ร่ายตอนปลากินเหยื่อ", "วินาที", 0.5, 30],
     "pull.common": ["ปลาธรรมดา: ดึงกี่วิ", "วินาที", 1, 120], "pull.rare": ["ปลาหายาก: ดึงกี่วิ", "วินาที", 1, 120], "pull.legend": ["ปลาตำนาน: ดึงกี่วิ", "วินาที", 1, 120],
     start: ["แถบดึงขึ้นตอนเริ่ม", "%", 5, 95], mgSecs: ["ให้เวลามินิเกมสูงสุด", "วินาที", 3, 120],
-    "leap.secs": ["เวลาปลาลอยจากน้ำถึงมือ", "วินาที", 0.3, 8], "leap.heightCm": ["ความสูงที่ปลาลอย", "ซม.", 0, 2000], "leap.hang": ["ค้างกลางอากาศ", "% (0 = ไม่ค้าง)", 0, 95],
+    "leap.secs": ["เวลาปลาลอยจากน้ำถึงมือ", "วินาที", 0.3, 8], "hand.secs": ["ถือปลานานกี่วิ", "วินาที", 0.5, 15], "hand.scale": ["ขนาดปลาในมือ", "เท่า", 0.1, 10], "leap.heightCm": ["ความสูงที่ปลาลอย", "ซม.", 0, 2000], "leap.hang": ["ค้างกลางอากาศ", "% (0 = ไม่ค้าง)", 0, 95],
   };
   function curOf(k) { const T = X.timing || {}; const [a, b] = k.split("."); return b ? (T[a] || {})[b] : T[a]; }
   function render() {
@@ -136,6 +148,7 @@
     }
     if (a === "bprice") { const b = X.baits.find((x) => x.id === d0.id); if (b) askNum(`ราคา${b.label}`, b.price, X.currency, 0, 1000000, (n) => act("baitPrice", { id: b.id, price: n })); return true; }
     if (a === "fprice") { const f = X.fish.find((x) => x.id === d0.id); if (f) askNum(`ราคารับซื้อ${f.label}`, f.price, `${X.currency} ต่อตัว`, 0, 1000000, (n) => act("fishPrice", { id: f.id, price: n })); return true; }
+    if (a === "fmodel") { act("fishModel", { id: d0.id }); return true; }
     if (a === "need") { act("settings", { baitNeed: !X.baitNeed }); return true; }
     if (a === "sadd") { SX.askText("จุดตกปลาใหม่", "ตั้งชื่อ (เว้นว่างได้)", "", (t) => act("spotAdd", { name: t }), { max: 30, ok: "เพิ่มตรงนี้" }); return true; }
     const sp = X.spots.find((s) => s.id === d0.id);
@@ -153,6 +166,11 @@
     }
     if (a === "lock") { act("timing", { lockLegs: !(X.timing || {}).lockLegs }); return true; }
     if (a === "lturn") { act("timing", { leap: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
+    if (a === "fly") { act("timing", { leap: { fly: !((X.timing || {}).leap || {}).fly } }); return true; }
+    if (a === "hon") { act("timing", { hand: { on: !((X.timing || {}).hand || {}).on } }); return true; }
+    if (a === "hnudge") { act("timing", { hand: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
+    if (a === "htest") { act("timing", { hand: { test: true } }); return true; }
+    if (a === "hreset") { act("timing", { hand: { reset: true, test: true } }); return true; }
     if (a === "ltest") { act("timing", { leap: { test: true } }); return true; }
     if (a === "lreset") { act("timing", { leap: { reset: true, test: true } }); return true; }
     if (a === "srad") { askNum("รัศมีค่ากลาง", X.spotRadiusM, "เมตร", 1, 100, (n) => act("settings", { spotRadiusM: n })); return true; }

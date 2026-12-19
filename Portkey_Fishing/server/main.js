@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.6.0 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const TICK_MS = 250;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -61,6 +61,10 @@ const FORMS = {
   grilled: { suffix: "_grilled", label: " (ย่าง)", icon: "🍢", mult: 1.5 },
   burnt: { suffix: "_burnt", label: " (ไหม้)", icon: "⚫", mult: 0.5 },
 };
+// v1.6.0 โมเดลปลาในเกม 3 แบบ (ปลาจากค่ายโทรลล์) · ปลาแต่ละชนิดใช้คนละแบบ (ตั้งในหน้าแอดมิน › 💰 ราคา)
+const TROLL_FISH = "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_";
+const FISH_MODELS = ["A", "B", "C"];
+const fishModelPath = (letter) => `${TROLL_FISH}${letter}.SM_Troll_Camp_Fish_${letter}`;
 const DEFAULT_FISH = [
   { id: "carp", label: "ปลาคาร์พ", en: "Carp", tier: "common", price: 10, icon: "🐟" },
   { id: "perch", label: "ปลาเพิร์ช", en: "Perch", tier: "common", price: 12, icon: "🐟" },
@@ -115,6 +119,8 @@ const FX_LIST = [
 ];
 const FX_SLOTS = ["splash", "trail", "hand", "rare"];
 const isGamePath = (x) => /^\/Game\/[A-Za-z0-9_/.\-]+$/.test(String(x || ""));
+const ANIM_FS = "/Game/Animation/Human/Stations/Silver/Hamlets/";
+const HAND_KEY = "pkfish_fish";
 const DEFAULT_CONFIG = {
   spots: [],
   spotRadiusM: 8,
@@ -140,7 +146,15 @@ const DEFAULT_CONFIG = {
     legend: { speed: 0.85, turnMin: 0.3, turnMax: 0.8, zone: 0.15, gain: 0.065, loss: 0.12, dart: 0.25 },
   },
   // ปลาเด้งขึ้นจากน้ำตอนได้ปลา: world = โมเดลปลาในโลกเกม (ทุกคนเห็น) · screen = ภาพปลาเด้งบนหน้าจอผู้ได้
-  leap: { world: true, screen: true, sound: true, volume: 0.6, model: "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_A.SM_Troll_Camp_Fish_A", aheadCm: 400, heightCm: 300, scale: 1.5, ms: 2500, hang: 0.8, pitch: 0, roll: 90, yawOff: 0 },
+  leap: { world: true, screen: true, sound: true, volume: 0.6, model: "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_A.SM_Troll_Camp_Fish_A", aheadCm: 400, heightCm: 300, scale: 1.5, ms: 2500, hang: 0.8, pitch: 0, roll: 90, yawOff: 0, fly: true, stepMs: 33 },
+  // v1.6.0 fly = ปลาลอยจากน้ำมาหาตัว (false = น้ำกระเซ็นแล้วปลาโผล่ในมือเลย) · stepMs = ขยับปลาทุกกี่มิลลิวินาที (น้อย = ลื่นขึ้น)
+  // v1.6.0 ปลาในมือ (ของในมือแบบหมวก · ทุกคนเห็น) + ท่าตกปลา Accio ของเกม: in = ดึงปลาเข้ามือ · hold = ถือปลา (วน) · out = เก็บปลา
+  hand: {
+    on: true, socket: "SKT_RightHandSocket", ms: 3000, scale: 1, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0,
+    in: `${ANIM_FS}HUM_STN_STND_FS_AccioFish_Tr_Base2Fish_anm.HUM_STN_STND_FS_AccioFish_Tr_Base2Fish_anm`, inMs: 700,
+    hold: `${ANIM_FS}HUM_STN_STND_FS_AccioFish_v01_anm.HUM_STN_STND_FS_AccioFish_v01_anm`,
+    out: `${ANIM_FS}HUM_STN_STND_FS_AccioFish_Tr_Fish2Base_anm.HUM_STN_STND_FS_AccioFish_Tr_Fish2Base_anm`, outMs: 900,
+  },
   // v1.5.0 ms = เวลาปลาลอยจากน้ำถึงมือ · hang = ค้างกลางอากาศตอนอยู่สูงสุด (0 = ไม่ค้าง, 0.9 = ค้างนาน) · pitch/roll/yawOff = หมุนโมเดลปลา (องศา) ให้ตั้งตรง
   // เอฟเฟกต์ปลาเด้ง (path เอฟเฟกต์ของเกม · "" = ปิด): splash = ตอนโผล่จากน้ำ · trail = ตามทางที่ปลาลอย · hand = ตอนถึงตัว · rare = เพิ่มตอนได้ปลาหายาก/ตำนาน (ตำนานใหญ่กว่า)
   fx: { splash: FX_DUST, trail: "", hand: FX_APPARITION, rare: FX_APPARITION, scale: 1 },
@@ -162,7 +176,8 @@ function cleanFish(list) {
     const id = str(f && f.id, 30).toLowerCase();
     if (!/^[a-z0-9_]{2,30}$/.test(id) || seen.has(id) || !TIERS.includes(f.tier)) continue;
     seen.add(id);
-    out.push({ id, label: str(f.label, 30) || id, en: str(f.en, 30) || id, tier: f.tier, price: Math.round(num(f.price, 0, 1e7, 1)), icon: str(f.icon, 8) || "🐟" });
+    const di = DEFAULT_FISH.findIndex((x) => x.id === id), auto = FISH_MODELS[(di >= 0 ? di : out.length) % FISH_MODELS.length];
+    out.push({ id, label: str(f.label, 30) || id, en: str(f.en, 30) || id, tier: f.tier, price: Math.round(num(f.price, 0, 1e7, 1)), icon: str(f.icon, 8) || "🐟", model: FISH_MODELS.includes(f.model) ? f.model : auto });
   }
   return out;
 }
@@ -202,7 +217,18 @@ function cleanLeap(l) {
   const D = DEFAULT_CONFIG.leap;
   const model = l.model === "" ? "" : (/^\/Game\/.+\..+$/.test(String(l.model || "")) ? String(l.model).slice(0, 300) : D.model);
   return { world: bool(l.world, D.world), screen: bool(l.screen, D.screen), sound: bool(l.sound, D.sound), volume: num(l.volume, 0, 1, D.volume), model, aheadCm: num(l.aheadCm, 50, 3000, D.aheadCm), heightCm: num(l.heightCm, 0, 2000, D.heightCm), scale: num(l.scale, 0.1, 10, D.scale), ms: num(l.ms, 300, 8000, D.ms),
-    hang: num(l.hang, 0, 0.95, D.hang), pitch: num(l.pitch, -360, 360, D.pitch), roll: num(l.roll, -360, 360, D.roll), yawOff: num(l.yawOff, -360, 360, D.yawOff) };
+    hang: num(l.hang, 0, 0.95, D.hang), pitch: num(l.pitch, -360, 360, D.pitch), roll: num(l.roll, -360, 360, D.roll), yawOff: num(l.yawOff, -360, 360, D.yawOff),
+    fly: bool(l.fly, D.fly), stepMs: Math.round(num(l.stepMs, 16, 200, D.stepMs)) };
+}
+function cleanHand(h) {
+  h = h && typeof h === "object" ? h : {};
+  const D = DEFAULT_CONFIG.hand, anim = (v, d) => (v === "" ? "" : isGamePath(v) ? String(v).slice(0, 300) : d);
+  return {
+    on: bool(h.on, D.on), socket: /^[A-Za-z0-9_]{1,64}$/.test(String(h.socket || "")) ? String(h.socket) : D.socket,
+    ms: Math.round(num(h.ms, 500, 15000, D.ms)), scale: num(h.scale, 0.1, 10, D.scale),
+    x: num(h.x, -200, 200, 0), y: num(h.y, -200, 200, 0), z: num(h.z, -200, 200, 0), pitch: num(h.pitch, -360, 360, 0), yaw: num(h.yaw, -360, 360, 0), roll: num(h.roll, -360, 360, 0),
+    in: anim(h.in, D.in), inMs: Math.round(num(h.inMs, 0, 5000, D.inMs)), hold: anim(h.hold, D.hold), out: anim(h.out, D.out), outMs: Math.round(num(h.outMs, 0, 5000, D.outMs)),
+  };
 }
 function cleanFx(f) {
   f = f && typeof f === "object" ? f : {};
@@ -259,6 +285,7 @@ function cleanConfig(c) {
     catchAnim: str(c.catchAnim, 300, D.catchAnim) || "",
     minigame: cleanMinigame(c.minigame),
     leap: cleanLeap(c.leap),
+    hand: cleanHand(c.hand),
     fx: cleanFx(c.fx),
     fxList: cleanFxList(c.fxList),
     spells: { revelio: words(sp.revelio, D.spells.revelio), levioso: words(sp.levioso, D.spells.levioso), glacius: words(sp.glacius, D.spells.glacius), incendio: words(sp.incendio, D.spells.incendio) },
@@ -544,7 +571,35 @@ function fxAt(path, at, scale = 1, ms = 3000) {
 const fxOk = (r) => typeof r === "string" && r.startsWith("pkfish_fx_");
 // v1.5.0 ช้าลง (ms) + ค้างกลางอากาศ (hang) + หมุนโมเดลให้ตั้งตรง (pitch/roll/yawOff) · yaw = ทิศน้ำตอนตกปลา (ไม่ส่ง = ทิศที่หันอยู่)
 const leapEase = (t, hang) => t + (hang * Math.sin(2 * Math.PI * t)) / (2 * Math.PI); // ช้าตรงกลาง (จุดสูงสุด) เร็วตอนต้น/ปลาย
-function worldLeap(p, tier = "common", yaw = null) {
+// v1.6.0 + ค่อย ๆ ช้าลงตอนใกล้ถึงมือ (ผสม ease-out ครึ่งหนึ่ง)
+const leapK = (t, hang) => { const k = leapEase(t, hang); return k * 0.5 + (1 - Math.pow(1 - k, 3)) * 0.5; };
+// v1.6.0 ปลาในมือ: ของในมือ (equipProp ใต้ชื่อ pkfish_fish) + บอกเครื่องผู้เล่นให้เล่นท่าดึงปลาเข้ามือ → ถือ → เก็บ · ครบเวลาแล้วเอาออก
+const handTimers = new Map(); // player.id -> timeout
+function clearHand(p) {
+  const t = handTimers.get(p.id);
+  if (t) { clearTimeout(t); handTimers.delete(p.id); }
+  if (!t) return false; // ไม่ได้ถือปลาอยู่
+  for (const m of ["clearProp", "unequipProp", "removeProp"]) { try { if (typeof p[m] === "function") { p[m](HAND_KEY); return true; } } catch { /* ลองอันถัดไป */ } }
+  return false;
+}
+// โมเดลของปลาตัวนั้น (ปิดโมเดล leap.model = "" → ไม่มีปลาในโลก/ในมือ) · ไม่ระบุปลา = leap.model (ไว้ลอง)
+function modelFor(fish) {
+  if (!config.leap.model) return "";
+  return fish && fish.model ? fishModelPath(fish.model) : config.leap.model;
+}
+function handFish(p, model = modelFor(null)) {
+  const H = config.hand;
+  if (!H.on || !model) return "off";
+  if (typeof p.equipProp !== "function") { warnOnce("hand", "player.equipProp not found: fish in hand skipped"); return "no equipProp"; }
+  clearHand(p);
+  try { p.equipProp(model, { key: HAND_KEY, socket: H.socket, offset: { x: H.x, y: H.y, z: H.z, pitch: H.pitch, yaw: H.yaw, roll: H.roll, scale: H.scale } }); }
+  catch (e) { warnOnce("handEq", `equipProp fish failed: ${e && e.message}`); return `failed: ${e && e.message}`; }
+  send(p, "pkfish:hand", { in: H.in, inMs: H.inMs, hold: H.hold, holdMs: Math.max(0, H.ms - H.inMs - H.outMs), out: H.out, outMs: H.outMs });
+  const timer = setTimeout(() => { if (handTimers.get(p.id) === timer) clearHand(p); }, H.ms);
+  handTimers.set(p.id, timer);
+  return "ok";
+}
+function worldLeap(p, tier = "common", yaw = null, model = modelFor(null)) {
   const L = config.leap, F = config.fx;
   const at0 = locOf(p);
   if (!at0) return "no position";
@@ -555,34 +610,38 @@ function worldLeap(p, tier = "common", yaw = null) {
   const big = tier === "legend" ? 2 : tier === "rare" ? 1.4 : 1;
   // เอฟเฟกต์: น้ำกระเซ็นตอนโผล่ · ถึงตัว (+ ชั้นพิเศษของปลาหายาก/ตำนาน)
   fxAt(F.splash, { x: from.x, y: from.y, z: from.z + 40 }, F.scale * big);
+  const flyMs = L.fly && L.world && model ? L.ms : 300; // ไม่ลอย = โผล่ในมือหลังน้ำกระเซ็นแป๊บเดียว
   setTimeout(() => {
     fxAt(F.hand, to, F.scale);
     if (tier !== "common") fxAt(F.rare, to, F.scale * big);
-  }, L.ms);
-  if (!L.world || !L.model) return "off";
+    handFish(p, model);
+  }, flyMs);
+  if (!L.world || !model) return "off";
+  if (!L.fly) return "ok";
   if (typeof WorldObject === "undefined" || !WorldObject || typeof WorldObject.create !== "function") return "no WorldObject API";
   const old = leaping.get(p.id);
   if (old) { clearInterval(old.timer); try { WorldObject.destroy(old.key); } catch { /* ไม่มีแล้ว */ } }
   const key = `pkfish_leap_${p.id}_${++leapSeq}`;
   let o = null;
   const fyaw = at.yaw + 90 + L.yawOff;
-  try { o = WorldObject.create(key, L.model, { x: from.x, y: from.y, z: from.z, yaw: fyaw, scale: L.scale, collision: false, streamRange: 30000 }); }
+  try { o = WorldObject.create(key, model, { x: from.x, y: from.y, z: from.z, yaw: fyaw, scale: L.scale, collision: false, streamRange: 30000 }); }
   catch (e) { return `create failed: ${e && e.message}`; }
   if (!o) return "create gave nothing";
   if (L.pitch || L.roll) { try { o.rotation = vec(L.pitch, fyaw, L.roll); } catch (e) { warnOnce("leapRot", `turn leap fish failed: ${e && e.message}`); } }
   try { if (at.areaId && at.areaId !== "Overland" && typeof o.setVirtualWorld === "function") o.setVirtualWorld(0, at.areaId); } catch { /* ไม่เป็นไร */ }
-  const steps = Math.max(4, Math.round(L.ms / 100));
+  const steps = Math.max(4, Math.round(L.ms / L.stepMs));
+  const linger = config.hand.on ? 0 : Math.round(600 / L.stepMs); // ปลาไปอยู่ในมือ = หายทันทีที่ถึงตัว · ไม่ถือ = ค้างไว้ครู่หนึ่ง
   let i = 0;
   const timer = setInterval(() => {
     i++;
-    if (i > steps + 6) { clearInterval(timer); leaping.delete(p.id); try { WorldObject.destroy(key); } catch { /* ไม่มีแล้ว */ } return; }
+    if (i > steps + linger) { clearInterval(timer); leaping.delete(p.id); try { WorldObject.destroy(key); } catch { /* ไม่มีแล้ว */ } return; }
     if (i > steps) return; // ค้างไว้ครู่หนึ่งตรงหน้าตัว
-    const k = leapEase(i / steps, L.hang);
+    const k = leapK(i / steps, L.hang);
     const x = from.x + (to.x - from.x) * k, y = from.y + (to.y - from.y) * k;
     const z = from.z + (to.z - from.z) * k + Math.sin(Math.PI * k) * L.heightCm;
     try { o.position = vec(x, y, z); } catch (e) { warnOnce("leapMove", `move leap fish failed: ${e && e.message}`); }
-    if (F.trail && i % 3 === 0 && i < steps) fxAt(F.trail, { x, y, z }, F.scale * 0.6, 1200); // ประกายตามทาง
-  }, 100);
+    if (F.trail && i % Math.max(1, Math.round(300 / L.stepMs)) === 0 && i < steps) fxAt(F.trail, { x, y, z }, F.scale * 0.6, 1200); // ประกายตามทาง
+  }, L.stepMs);
   leaping.set(p.id, { timer, key });
   return "ok";
 }
@@ -604,9 +663,9 @@ function landFish(p, s, fish, tier) {
   save("players");
   s.last = { itemId, until: now() + config.timing.afterCatch * 1000 };
   log("fishCatch", p, null, { fish: fish.id, tier });
-  const leap = worldLeap(p, tier, lockYaw);
+  const leap = worldLeap(p, tier, lockYaw, modelFor(fish));
   if (leap !== "ok" && leap !== "off") warnOnce(`leap:${leap}`, `fish leap in world: ${leap}`);
-  send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, image: imageOf(itemId), tier, price: priceOf(itemId), first, anim: config.catchAnim, leap: config.leap.screen, sound: config.leap.sound ? config.leap.volume : 0 });
+  send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, image: imageOf(itemId), tier, price: priceOf(itemId), first, anim: config.catchAnim, animMs: (config.leap.fly && config.leap.world ? config.leap.ms : 300) + (config.hand.on ? 1000 : 3000), leap: config.leap.screen, sound: config.leap.sound ? config.leap.volume : 0 });
   if (tier !== "common") for (const o of all()) if (o !== p) notify(o, `${tier === "legend" ? "🌟" : "✨"} ${nameOf(p)} ตกได้ ${fish.label}!`, "good");
   return { fish, tier, itemId };
 }
@@ -809,7 +868,7 @@ Events.onClient("pkfish:fightEnd", (p, raw) => {
   const d = parse(raw);
   try { fightEnd(p, st(p), d.win === true); } catch (e) { console.error(`[${RES}] fightEnd failed for ${nameOf(p)}: ${e && e.message}`); }
 });
-Events.on("playerDisconnect", (p) => { if (p) { states.delete(p.id); openShops.delete(p.id); } });
+Events.on("playerDisconnect", (p) => { if (p) { states.delete(p.id); openShops.delete(p.id); const t = handTimers.get(p.id); if (t) { clearTimeout(t); handTimers.delete(p.id); } } });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชท (ภาษาอังกฤษ: แชทเกมไม่มีฟอนต์ไทย)
@@ -833,6 +892,7 @@ function checkLines(p) {
   out.push(`State: ${s.phase}${now() < s.revelioUntil ? ` - Revelio ${Math.ceil((s.revelioUntil - now()) / 1000)}s` : ""}`);
   out.push(`Timing: wait ${config.timing.waitMin}-${config.timing.waitMax}s - pull common ${pullSecs("common")}s, rare ${pullSecs("rare")}s, legend ${pullSecs("legend")}s (max ${config.minigame.secs}s) - leap ${r1(config.leap.ms / 1000)}s, turn pitch ${config.leap.pitch} roll ${config.leap.roll} yaw ${config.leap.yawOff} - lock legs ${config.lockLegs ? "ON" : "off"}`);
   { const sp = spotNear(p); if (sp) out.push(`Here: "${sp.name}" - water direction ${Number.isFinite(sp.yaw) ? `${sp.yaw} deg` : "NOT SET (uses where you face)"}`); }
+  out.push(`Hand: ${config.hand.on ? (typeof p.equipProp === "function" ? `ON - ${config.hand.socket}, ${r1(config.hand.ms / 1000)}s` : "FAIL - no equipProp") : "off"} - fly ${config.leap.fly ? `ON (${config.leap.stepMs}ms steps)` : "off"}`);
   out.push(`Minigame: ${config.minigame.on ? "ON" : "off"} - fish leap: world ${config.leap.world && config.leap.model ? (typeof WorldObject !== "undefined" ? "ON" : "FAIL - no WorldObject API") : "off"}, screen ${config.leap.screen ? "ON" : "off"}`);
   out.push(`FX: ${typeof Fx !== "undefined" && Fx && typeof Fx.create === "function" ? "OK" : "FAIL - no Fx API"} - ${FX_SLOTS.map((k) => `${k} ${config.fx[k] ? fxName(config.fx[k]) : "off"}`).join(", ")}`);
   out.push(`Caught: ${R.caught || 0} fish - earned ${R.earned || 0}`);
@@ -956,7 +1016,8 @@ function timingView() {
   return {
     lockLegs: config.lockLegs, waitMin: T.waitMin, waitMax: T.waitMax, biteWindow: T.biteWindow,
     mgSecs: M.secs, start: Math.round(M.start * 100), pull: Object.fromEntries(TIERS.map((t) => [t, pullSecs(t)])),
-    leap: { secs: r1(L.ms / 1000), heightCm: L.heightCm, hang: Math.round(L.hang * 100), pitch: L.pitch, roll: L.roll, yawOff: L.yawOff },
+    leap: { secs: r1(L.ms / 1000), heightCm: L.heightCm, hang: Math.round(L.hang * 100), pitch: L.pitch, roll: L.roll, yawOff: L.yawOff, fly: L.fly },
+    hand: (() => { const H = config.hand; return { on: H.on, secs: r1(H.ms / 1000), scale: H.scale, x: H.x, y: H.y, z: H.z, pitch: H.pitch, yaw: H.yaw, roll: H.roll }; })(),
   };
 }
 function setTiming(p, d) {
@@ -980,10 +1041,28 @@ function setTiming(p, d) {
       if (lp[k] !== undefined) L[k] = wrap(num(lp[k], -360, 360, L[k]));
       if (lp.nudge && lp.nudge[k] !== undefined) L[k] = wrap(L[k] + num(lp.nudge[k], -180, 180, 0));
     }
-    if (lp.reset) { const D = DEFAULT_CONFIG.leap; Object.assign(L, { ms: D.ms, heightCm: D.heightCm, hang: D.hang, pitch: D.pitch, roll: D.roll, yawOff: D.yawOff }); }
+    if (lp.fly !== undefined) L.fly = !!lp.fly;
+    if (lp.reset) { const D = DEFAULT_CONFIG.leap; Object.assign(L, { ms: D.ms, heightCm: D.heightCm, hang: D.hang, pitch: D.pitch, roll: D.roll, yawOff: D.yawOff, fly: D.fly }); }
+  }
+  // v1.6.0 ปลาในมือ: on · secs · scale · nudge { x, y, z, pitch, yaw, roll } · reset · test
+  const hd = d.hand && typeof d.hand === "object" ? d.hand : null;
+  if (hd) {
+    const H = config.hand, D = DEFAULT_CONFIG.hand;
+    const wrapA = (v) => { let n = ((Math.round(v) % 360) + 360) % 360; if (n > 180) n -= 360; return n; };
+    if (hd.on !== undefined) H.on = !!hd.on;
+    if (hd.secs !== undefined) H.ms = Math.round(num(Number(hd.secs) * 1000, 500, 15000, H.ms));
+    if (hd.scale !== undefined) H.scale = num(hd.scale, 0.1, 10, H.scale);
+    const nd = hd.nudge && typeof hd.nudge === "object" ? hd.nudge : {};
+    for (const k of ["x", "y", "z"]) if (nd[k] !== undefined) H[k] = num(H[k] + num(nd[k], -100, 100, 0), -200, 200, H[k]);
+    for (const k of ["pitch", "yaw", "roll"]) if (nd[k] !== undefined) H[k] = wrapA(H[k] + num(nd[k], -180, 180, 0));
+    if (hd.reset) Object.assign(H, { ms: D.ms, scale: D.scale, x: D.x, y: D.y, z: D.z, pitch: D.pitch, yaw: D.yaw, roll: D.roll });
   }
   save("config");
   log("fishTiming", p, null, d);
+  if (hd && (hd.test || hd.nudge || hd.scale !== undefined)) {
+    const r = handFish(p);
+    return r === "ok" ? `บันทึกแล้ว · ดูปลาในมือ ${r1(config.hand.ms / 1000)} วิ` : r === "off" ? "บันทึกแล้ว (ปลาในมือปิดอยู่)" : `บันทึกแล้ว แต่ใส่ปลาในมือไม่ได้: ${r}`;
+  }
   if (lp && (lp.test || lp.nudge)) { const r = worldLeap(p, "rare"); send(p, "pkfish:leap", { tier: "rare", sound: L.sound ? L.volume : 0 }); return r === "ok" ? "บันทึกแล้ว · ดูปลาเด้งตรงหน้า" : `บันทึกแล้ว แต่ปลาเด้งในโลกเกมไม่ขึ้น: ${r}`; }
   return "บันทึกแล้ว";
 }
@@ -996,7 +1075,7 @@ function pageState(p) {
     shops: config.shops.map((x) => ({ id: x.id, name: x.name, type: x.type, npc: x.npc, stall: { ...x.stall }, d: mOf(p, x), status: shopStatus.get(x.id) || null })),
     types: Object.entries(SHOP_TYPES), stalls: Object.entries(STALLS).map(([k, v]) => [k, v.label]), npcs: npcChoices(),
     baits: BAITS.map((b) => ({ id: b.id, label: b.label, icon: b.icon, image: imageOf(baitItemOf(b.id)), note: b.note, price: config.bait.prices[b.id] })),
-    fish: config.fish.map((f) => ({ id: f.id, label: f.label, tier: f.tier, icon: f.icon, image: imageOf(itemIdOf(f.id)), price: f.price })),
+    fish: config.fish.map((f) => ({ id: f.id, label: f.label, tier: f.tier, icon: f.icon, image: imageOf(itemIdOf(f.id)), price: f.price, model: f.model })),
   };
 }
 const afterConfig = (what) => {
@@ -1097,6 +1176,15 @@ const ADMIN = {
     return `${f.label} รับซื้อ ${f.price} ${currency()} (แช่แข็ง ×1.2 · ย่าง ×1.5 · ไหม้ ×0.5)`;
   },
   timing(p, d) { return setTiming(p, d); },
+  fishModel(p, d) {
+    const f = config.fish.find((x) => x.id === d.id);
+    if (!f) return err("ไม่พบปลานี้");
+    f.model = FISH_MODELS.includes(d.model) ? d.model : FISH_MODELS[(FISH_MODELS.indexOf(f.model) + 1) % FISH_MODELS.length];
+    save("config");
+    const r = worldLeap(p, f.tier, null, modelFor(f));
+    send(p, "pkfish:leap", { tier: f.tier, sound: 0 });
+    return `${f.label} ใช้โมเดลแบบ ${f.model}${r === "ok" ? " · ดูปลาเด้งตรงหน้า" : ""}`;
+  },
   settings(p, d) {
     if (d.baitNeed !== undefined) config.bait.need = !!d.baitNeed;
     if (d.shopRangeM !== undefined) { config.shopRangeM = num(d.shopRangeM, 1, 20, config.shopRangeM); pushShopsAll(); }
@@ -1159,6 +1247,9 @@ Events.on("resourceStop", (name) => {
   clearInterval(tickTimer); clearInterval(permTimer);
   for (const v of leaping.values()) { clearInterval(v.timer); try { WorldObject.destroy(v.key); } catch { /* ไม่มีแล้ว */ } }
   leaping.clear();
+  for (const p of all()) if (handTimers.has(p.id)) clearHand(p);
+  for (const t of handTimers.values()) clearTimeout(t);
+  handTimers.clear();
   for (const sh of config.shops) despawnShop(sh.id);
   try { const H = host(); if (pageDone && H && typeof H.unregisterPage === "function") H.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   try { const B = bag(); if (B && typeof B.unregisterItemMenu === "function") B.unregisterItemMenu(RES); } catch { /* ไม่เป็นไร */ }
