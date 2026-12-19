@@ -1,0 +1,54 @@
+/* Portkey_Bag v1.4.0 — หน้า 🎒 กระเป๋า ในเมนู ADMIN (sixski-admin) · ธีมเดิมของเมนู F6 ปรับเป็นโทนเมนู ADMIN */
+:root {
+  --bg: #0c0c0e; --panel: #18181b; --panel-2: #1f1f23; --line: #2c2c31;
+  --gold: #7bb6ff; --text: #ececee; --muted: #9a9aa2; --ok: #34c759; --bad: #ff8a7a; --accent: #2f6fde; --radius: 12px;
+  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
+}
+.pkb { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 12px; color: var(--text); font-size: 13px; }
+.pkb .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
+.pkb .btn:hover:not(:disabled) { background: #333339; }
+.pkb .btn.alt { background: #232327; }
+.pkb .btn.bad { background: #3a1715; color: #ff9a8d; }
+.pkb .btn.blue { background: #2f6fde; color: #fff; }
+.pkb .btn:disabled { opacity: .35; cursor: default; }
+.pkb input, .pkb select, .pkb textarea { font-family: inherit; font-size: 13px; background: #0f0f11; color: var(--text); border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
+.pkb input:focus, .pkb select:focus, .pkb textarea:focus { border-color: #2f6fde; }
+.pkb textarea { width: 100%; min-height: 60px; resize: vertical; }
+.pkb label { color: var(--muted); font-size: 12px; }
+.pkb .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pkb .col { display: flex; flex-direction: column; gap: 4px; }
+.pkb .muted { color: var(--muted); }
+.pkb .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.pkb .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; margin: 0; }
+.pkb .card.empty { opacity: .3; min-height: 120px; justify-content: center; }
+.pkb .icon { font-size: 38px; line-height: 1; }
+.pkb .pic { width: 52px; height: 52px; object-fit: contain; }
+.pkb table { width: 100%; border-collapse: collapse; }
+.pkb th, .pkb td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #26262b; vertical-align: middle; }
+.pkb th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.pkb tr[data-pick] { cursor: pointer; }
+.pkb tr[data-pick]:hover { background: #202024; }
+.pkb tr.sel { background: #1d2a3d; }
+.pkb .subwrap { display: flex; gap: 12px; align-items: flex-start; }
+.pkb .side { width: 140px; flex: none; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; }
+.pkb .side button { text-align: left; padding: 8px 10px; border-radius: 9px; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
+.pkb .side button:hover { color: var(--text); background: #202024; }
+.pkb .side button.on { background: #1d2a3d; color: #7bb6ff; }
+.pkb .subpage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.pkb .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+.pkb .split.wide { grid-template-columns: 1fr 1.5fr; }
+.pkb .box { width: auto; max-height: none; overflow: visible; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.pkb .box h3 { margin: 0; color: #fff; font-size: 15px; }
+.pkb .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid currentColor; color: inherit; margin-left: 0; }
+.pkb td input[type=number] { width: 64px; }
+.pkb td select { max-width: 170px; }
+.pkb td .icon { font-size: 20px; }
+.pkb kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+.pkb-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; }
+.pkb-modal.show { display: flex; }
+.pkb-mbox { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; color: #ececee; font-size: 13px; }
+.pkb-mrow { display: flex; justify-content: flex-end; gap: 7px; }
+/* หน้าต่างดูกระเป๋าผู้เล่น (ลอยทับเมนู) */
+.pkbv-back .x { background: #2a2a2f; border: none; color: #ececee; width: 30px; height: 30px; border-radius: 8px; font-size: 18px; cursor: pointer; }
+.pkbv-back .x:hover { background: #3a1715; color: #ff9a8d; }
+.pkbv-back .chip { background: #1f1f23; border: 1px solid #2c2c31; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }

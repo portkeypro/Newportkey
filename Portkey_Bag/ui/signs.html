@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>signs</title>
+  <link rel="stylesheet" href="signs.css">
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; pointer-events: none; }
+    .slot { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; will-change: transform, opacity; }
+  </style>
+</head>
+<body>
+<script src="signs-render.js"></script>
+<script>
+  // หน้านี้ไม่รับเมาส์/คีย์บอร์ด แค่วาดป้ายตามตำแหน่งที่ client/main.js คำนวณส่งมา
+  const slots = {};
+  let defs = {};
+  let key = "E";
+  const parse = (d) => { if (typeof d === "string") { try { return JSON.parse(d); } catch { return null; } } return d; };
+
+  window.addEventListener("signs:defs", (e) => {
+    const d = parse(e.detail) || {};
+    defs = {};
+    key = d.key || "E";
+    for (const s of d.shops || []) defs[s.id] = s.sign;
+    for (const id of Object.keys(slots)) { slots[id].remove(); delete slots[id]; }
+  });
+
+  window.addEventListener("signs:frame", (e) => {
+    const list = parse(e.detail) || [];
+    const W = window.innerWidth, H = window.innerHeight;
+    const seen = new Set();
+    for (const f of list) {
+      if (!defs[f.id]) continue;
+      seen.add(f.id);
+      let el = slots[f.id];
+      if (!el) {
+        el = document.createElement("div");
+        el.className = "slot";
+        el.innerHTML = PKSign.html(defs[f.id], key);
+        document.body.appendChild(el);
+        slots[f.id] = el;
+      }
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.transform = `translate(${(f.x * W - w / 2).toFixed(1)}px, ${(f.y * H - h).toFixed(1)}px) scale(${f.s.toFixed(3)})`;
+      el.style.opacity = f.a.toFixed(2);
+      el.firstChild && el.firstChild.classList.toggle("pk-near", !!f.near);
+      el.style.display = "";
+    }
+    for (const id of Object.keys(slots)) if (!seen.has(id)) slots[id].style.display = "none";
+  });
+
+  if (typeof callEvent === "function") callEvent("signs:ready", null);
+</script>
+</body>
+</html>

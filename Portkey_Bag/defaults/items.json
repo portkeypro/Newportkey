@@ -1,0 +1,34 @@
+{
+  "rice": {
+    "label": "กะหรี่ปั๊บ",
+    "icon": "🥟",
+    "image": "img/wy_pumpkin_pasty.webp",
+    "useText": "Eat Eat งั่มๆๆๆ",
+    "maxStack": 10,
+    "anim": [
+      "/Game/Animation/Human/Stations/Standing/HU_STN_STND_FS_EatSnacks_Generic_v01_anm.HU_STN_STND_FS_EatSnacks_Generic_v01_anm",
+      "/Game/Animation/Human/Human_F/HuF_Env_InterAct_Apple_Eat_anm.HuF_Env_InterAct_Apple_Eat_anm"
+    ],
+    "animSeconds": 4,
+    "prop": "",
+    "desc": "พายฟักทองอบใหม่ หอมกรุ่น กินแล้วอิ่มท้อง",
+    "category": "food",
+    "weight": 1
+  },
+  "water": {
+    "label": "บัตเตอร์เบียร์",
+    "icon": "🍺",
+    "image": "img/wy_hot_butterbeer.webp",
+    "useText": "Eat Butterbeer",
+    "maxStack": 10,
+    "anim": [
+      "/Game/Animation/Human/Human_F/HuF_Env_InterAct_Drink_Beer_anm.HuF_Env_InterAct_Drink_Beer_anm",
+      "/Game/Animation/Human/Stations/Standing/HU_STN_STND_Bar_Drinking_v01_anm.HU_STN_STND_Bar_Drinking_v01_anm"
+    ],
+    "animSeconds": 4,
+    "prop": "/Game/Gameplay/InventoryObjects/Food/Meshes/SM_HM_ButterBeer.SM_HM_ButterBeer",
+    "desc": "เครื่องดื่มยอดนิยมของฮอกส์มี้ด หวานหอมกลิ่นเนย ดื่มแล้วอุ่นไปทั้งตัว",
+    "category": "drink",
+    "weight": 1
+  }
+}

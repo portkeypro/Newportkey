@@ -9,9 +9,13 @@ Copy-Item $script $repo
 
 function global:robocopy {
     $src = $args[0]; $dst = $args[1]; $code = 0
+    # /XD name ...: folders with these names are not copied and not purged (like real robocopy)
+    $xd = @(); $i = [array]::IndexOf($args, "/XD")
+    if ($i -ge 0) { for ($j = $i + 1; $j -lt $args.Count -and -not "$($args[$j])".StartsWith("/"); $j++) { $xd += $args[$j] } }
+    $skip = { param($rel) foreach ($n in $xd) { if ($rel -match ("(^|[\\/])" + [regex]::Escape($n) + "([\\/]|$)")) { return $true } }; return $false }
     if (-not (Test-Path $dst)) { New-Item -ItemType Directory $dst | Out-Null }
     $srcFiles = @{}
-    Get-ChildItem $src -Recurse -File | ForEach-Object { $srcFiles[$_.FullName.Substring($src.Length)] = $_ }
+    Get-ChildItem $src -Recurse -File | ForEach-Object { $r = $_.FullName.Substring($src.Length); if (-not (& $skip $r)) { $srcFiles[$r] = $_ } }
     foreach ($rel in $srcFiles.Keys) {
         $s = $srcFiles[$rel]; $d = Join-Path $dst $rel
         if (-not (Test-Path $d) -or (Get-Item $d).Length -ne $s.Length -or (Get-Item $d).LastWriteTimeUtc -ne $s.LastWriteTimeUtc) {
@@ -20,7 +24,8 @@ function global:robocopy {
         }
     }
     Get-ChildItem $dst -Recurse -File | ForEach-Object {
-        if (-not $srcFiles.ContainsKey($_.FullName.Substring($dst.Length))) { Remove-Item $_.FullName; $code = $code -bor 2 }
+        $r = $_.FullName.Substring($dst.Length)
+        if (-not (& $skip $r) -and -not $srcFiles.ContainsKey($r)) { Remove-Item $_.FullName; $code = $code -bor 2 }
     }
     if ($global:FailRes -and $src.EndsWith($global:FailRes)) { $code = 16 }
     $global:LASTEXITCODE = $code
@@ -83,7 +88,25 @@ $global:FailRes = $null
 Check "copy failure reported" ($o -match "\[X\] Copy failed: hmp-houses")
 Check "failed one has no command" (-not ($o -match "restart hmp-houses"))
 
-# 7) missing resources folder
+# 7) Portkey_Bag picture library on the server survives /MIR
+Write-Pkg "Portkey_Bag" '{ "name": "Portkey_Bag", "version": "1.5.0" }'
+New-Item -ItemType Directory (Join-Path $repo "Portkey_Bag\ui\img\items") -Force | Out-Null
+[IO.File]::WriteAllText((Join-Path $repo "Portkey_Bag\ui\img\items\_README.txt"), "r")
+[IO.File]::WriteAllText((Join-Path $repo "Portkey_Bag\ui\bag.js"), "b")
+$o = Run
+$up = Join-Path $res "Portkey_Bag\ui\img\items\uploaded.png"
+New-Item -ItemType Directory (Split-Path $up) -Force | Out-Null
+[IO.File]::WriteAllText($up, "png")
+[IO.File]::WriteAllText((Join-Path $repo "Portkey_Bag\ui\bag.js"), "bb")
+$o = Run
+Check "Portkey_Bag code still updated" ((Get-Content (Join-Path $res "Portkey_Bag\ui\bag.js") -Raw) -eq "bb")
+Check "uploaded picture kept on server" (Test-Path $up)
+Remove-Item (Join-Path $repo "Portkey_Bag\ui\bag.js")
+$o = Run
+Check "other Portkey_Bag files still mirrored" (-not (Test-Path (Join-Path $res "Portkey_Bag\ui\bag.js")))
+Check "uploaded picture kept after delete run" (Test-Path $up)
+
+# 8) missing resources folder
 $o = (& (Join-Path $repo "update-all.ps1") -ResourcesDir (Join-Path $root "nope") -NoPull *>&1 | Out-String)
 Check "missing resources folder reported" ($o -match "\[X\] Folder not found")
 

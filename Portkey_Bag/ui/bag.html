@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>กระเป๋า</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="bag.css">
+</head>
+<body>
+  <!-- กระเป๋าแบบลอย: ลากที่แถบหัวเพื่อย้าย (จำตำแหน่งไว้) -->
+  <section class="bagwin" id="win">
+    <header class="hd" id="drag">
+      <h1>กระเป๋า</h1>
+      <span class="idchip" id="sid">ID 000</span>
+      <span class="chip" id="who">-</span>
+      <div class="wt">
+        <div class="wt-top"><span>⚖️ น้ำหนัก</span><b id="wt-text">0 / 200</b></div>
+        <div class="bar"><i id="wt-bar"></i></div>
+      </div>
+      <span class="chip" id="money">💰 0</span>
+      <button class="x" id="close" title="ปิด">&times;</button>
+    </header>
+    <div class="body">
+      <div class="left">
+        <nav class="cats" id="cats"></nav>
+        <div class="grid2" id="grid"></div>
+        <div class="hot">
+          <b class="hot-title">ช่องลัด</b>
+          <div class="hot-slots" id="hot"></div>
+          <span class="muted hot-hint">คลิกขวาที่ไอเท็ม → ตั้งปุ่มลัด</span>
+        </div>
+      </div>
+      <aside class="det">
+        <div id="detail" class="detail"></div>
+        <div class="msgbox"><b>ข้อความ</b><div id="msgs"></div></div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="ctx" id="ctx"></div>
+  <div class="modal" id="dlg"><div class="box" id="dlg-box"></div></div>
+
+  <script src="common.js"></script>
+  <script src="bag.js"></script>
+</body>
+</html>

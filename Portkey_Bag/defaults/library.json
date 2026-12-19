@@ -1,0 +1,360 @@
+{
+  "anims": [
+    {
+      "id": "a1",
+      "name": "กินขนม (ยืน)",
+      "cat": "กิน",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_STND_FS_EatSnacks_Generic_v01_anm.HU_STN_STND_FS_EatSnacks_Generic_v01_anm"
+    },
+    {
+      "id": "a2",
+      "name": "กินขนมแบบผู้ดี",
+      "cat": "กิน",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_STND_FS_EatSnacks_Refined_v01_anm.HU_STN_STND_FS_EatSnacks_Refined_v01_anm"
+    },
+    {
+      "id": "a3",
+      "name": "กินแบบตะกละ",
+      "cat": "กิน",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_STND_FS_EatSnacks_Glutton_v01_anm.HU_STN_STND_FS_EatSnacks_Glutton_v01_anm"
+    },
+    {
+      "id": "a4",
+      "name": "กัดแอปเปิล",
+      "cat": "กิน",
+      "path": "/Game/Animation/Human/Human_F/HuF_Env_InterAct_Apple_Eat_anm.HuF_Env_InterAct_Apple_Eat_anm"
+    },
+    {
+      "id": "a5",
+      "name": "กัดแอปเปิล 2",
+      "cat": "กิน",
+      "path": "/Game/Animation/Human/Hu_Env_InterAct_Apple_Eat_anm.Hu_Env_InterAct_Apple_Eat_anm"
+    },
+    {
+      "id": "a6",
+      "name": "นั่งกินบนม้านั่ง",
+      "cat": "กิน",
+      "path": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Conversation_Eating_A1_anm.HU_STN_SIT_Bench_Conversation_Eating_A1_anm"
+    },
+    {
+      "id": "a7",
+      "name": "ดื่มเบียร์ (ยืน)",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Human_F/HuF_Env_InterAct_Drink_Beer_anm.HuF_Env_InterAct_Drink_Beer_anm"
+    },
+    {
+      "id": "a8",
+      "name": "ดื่มเบียร์ 2",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Hu_Env_IntrAct_Drink_Beer_anm.Hu_Env_IntrAct_Drink_Beer_anm"
+    },
+    {
+      "id": "a9",
+      "name": "ดื่มที่บาร์",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_STND_Bar_Drinking_v01_anm.HU_STN_STND_Bar_Drinking_v01_anm"
+    },
+    {
+      "id": "a10",
+      "name": "จิบชา",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_DrinkTea_Loop_ANM.HU_STN_DrinkTea_Loop_ANM"
+    },
+    {
+      "id": "a11",
+      "name": "นั่งจิบชา",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Stations/Sitting/HU_STN_Sit_DrinkTea_Loop_V2_ANM.HU_STN_Sit_DrinkTea_Loop_V2_ANM"
+    },
+    {
+      "id": "a12",
+      "name": "ดื่มชา",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Hu_Env_IntrAct_Drink_Tea_anm.Hu_Env_IntrAct_Drink_Tea_anm"
+    },
+    {
+      "id": "a13",
+      "name": "เดินจิบชา",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Hu_Env_IntrAct_Drink_Tea_Walk_anm.Hu_Env_IntrAct_Drink_Tea_Walk_anm"
+    },
+    {
+      "id": "a14",
+      "name": "ดื่มน้ำ",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Human_F/HuF_Env_IntrAct_Drink_Water_anm.HuF_Env_IntrAct_Drink_Water_anm"
+    },
+    {
+      "id": "a15",
+      "name": "ดื่มน้ำ 2",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Hu_Env_IntrAct_Drink_Water_anm.Hu_Env_IntrAct_Drink_Water_anm"
+    },
+    {
+      "id": "a16",
+      "name": "นั่งดื่มที่โต๊ะ",
+      "cat": "ดื่ม",
+      "path": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Table_Drinking_v01_anm.HU_STN_SIT_Table_Drinking_v01_anm"
+    },
+    {
+      "id": "a17",
+      "name": "นั่งม้านั่ง",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM"
+    },
+    {
+      "id": "a18",
+      "name": "นั่งอ่านหนังสือ (ม้านั่ง)",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_Reading_ANM.HU_STN_SIT_Bench_Idle_Reading_ANM"
+    },
+    {
+      "id": "a19",
+      "name": "นั่งอ่านหนังสือ (เก้าอี้)",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/NPC/Weasley/Idle/HU_Weasley_SitChair_ReadBook_Idle_anm.HU_Weasley_SitChair_ReadBook_Idle_anm"
+    },
+    {
+      "id": "a20",
+      "name": "นั่งเขียนหนังสือ",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_TableChair_Study_Writing_anm.HU_STN_SIT_TableChair_Study_Writing_anm"
+    },
+    {
+      "id": "a21",
+      "name": "นั่งเขียน (หญิง)",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/Stations/Sitting/HUF_STN_SIT_TableChair_WritIng_v01_anm.HUF_STN_SIT_TableChair_WritIng_v01_anm"
+    },
+    {
+      "id": "a22",
+      "name": "นั่งท่องคาถา",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/Stations/Sitting/STUF_STN_SIT_Bench_StudySpell_v01_anm.STUF_STN_SIT_Bench_StudySpell_v01_anm"
+    },
+    {
+      "id": "a23",
+      "name": "นั่งพักบนพื้น",
+      "cat": "นั่ง",
+      "path": "/Game/Animation/Human/Hu_Sit_RelaxOnFloor_ForFloo_anm.Hu_Sit_RelaxOnFloor_ForFloo_anm"
+    },
+    {
+      "id": "a24",
+      "name": "นอนหลับบนพื้น",
+      "cat": "นอน",
+      "path": "/Game/Animation/Human/DarkWizard/Stations/Sitting/DW_STN_Grnd_Sleeping_Loop_v01_anm.DW_STN_Grnd_Sleeping_Loop_v01_anm"
+    },
+    {
+      "id": "a25",
+      "name": "นอนหลับบนพื้น 2",
+      "cat": "นอน",
+      "path": "/Game/Animation/Human/DarkWizard/Stations/Sitting/DW_STN_Grnd_Sleeping_Loop_v02_anm.DW_STN_Grnd_Sleeping_Loop_v02_anm"
+    },
+    {
+      "id": "a26",
+      "name": "ปรบมือเชียร์",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Stations/Standing/HUF_STN_STND_FS_Cheering_Low_Clap_v01_anm.HUF_STN_STND_FS_Cheering_Low_Clap_v01_anm"
+    },
+    {
+      "id": "a27",
+      "name": "เชียร์สุดตัว",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Stations/Standing/HUF_STN_STND_FS_Cheering_High_v01_anm.HUF_STN_STND_FS_Cheering_High_v01_anm"
+    },
+    {
+      "id": "a28",
+      "name": "เชียร์ (ชาย)",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Stations/Standing/HUM_STN_STND_FS_Cheering_High_v02_anm.HUM_STN_STND_FS_Cheering_High_v02_anm"
+    },
+    {
+      "id": "a29",
+      "name": "โบกมือทักทาย",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Stations/Active/HUM_STN_ACT_Passby_HandWave_Gesture_A1_ANM.HUM_STN_ACT_Passby_HandWave_Gesture_A1_ANM"
+    },
+    {
+      "id": "a30",
+      "name": "เต้นรำ",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Ghosts/Stations/Silver/Katherine_Sanctuary/KATH_STN_STND_Dance_anm.KATH_STN_STND_Dance_anm"
+    },
+    {
+      "id": "a31",
+      "name": "เต้นตามคาถา",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Hu_Rct_Spell_Dance_v01_anm.Hu_Rct_Spell_Dance_v01_anm"
+    },
+    {
+      "id": "a32",
+      "name": "หัวเราะ",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/AnimForge/Body/PoseGroups/_Portraits/Ferdinand/Dramatic_Ferdinand/Layered_Animation/Laugh/HU_FOP_CONV_Dramatic_Laugh_MidInt_v01_anm.HU_FOP_CONV_Dramatic_Laugh_MidInt_v01_anm"
+    },
+    {
+      "id": "a33",
+      "name": "ร้องไห้",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/AnimForge/Body/PoseGroups/_Emotion_Groups/Crying/YF_SlightlyCrying/Idles/HU_YF_CONV_SlightyCrying_Loop_v01_anm.HU_YF_CONV_SlightyCrying_Loop_v01_anm"
+    },
+    {
+      "id": "a34",
+      "name": "ร้องไห้หนัก",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/AnimForge/Body/PoseGroups/_Emotion_Groups/Crying/YF_HarderCrying/Idles/HU_YF_CONV_HarderCrying_Loop_anm.HU_YF_CONV_HarderCrying_Loop_anm"
+    },
+    {
+      "id": "a35",
+      "name": "ยักไหล่",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsFold/LayeredAnimations/Shrugs/HU_CONV_HndsFold_Shrug_LowInt_v01_anm.HU_CONV_HndsFold_Shrug_LowInt_v01_anm"
+    },
+    {
+      "id": "a36",
+      "name": "กอดอก",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/AnimForge/Body/PoseGroups/HndsFold/Idles/HU_CONV_HndsFold_Idle_anm.HU_CONV_HndsFold_Idle_anm"
+    },
+    {
+      "id": "a37",
+      "name": "ครุ่นคิดหน้าเตาผิง",
+      "cat": "อารมณ์",
+      "path": "/Game/Animation/Human/Stations/Silver/Sanctum_Fig/FIG_STN_STND_FirePlace_Thinking_anm.FIG_STN_STND_FirePlace_Thinking_anm"
+    },
+    {
+      "id": "a38",
+      "name": "กวาดพื้นด้วยมือ",
+      "cat": "ทำงาน",
+      "path": "/Game/Animation/Human/Stations/Standing/AD_STN_STND_SweepWithHands_Loop_ANM.AD_STN_STND_SweepWithHands_Loop_ANM"
+    },
+    {
+      "id": "a39",
+      "name": "กวาดด้วยเวทมนตร์",
+      "cat": "ทำงาน",
+      "path": "/Game/Animation/Human/Stations/Standing/AD_STN_Sweep_Magic_ANM.AD_STN_Sweep_Magic_ANM"
+    },
+    {
+      "id": "a40",
+      "name": "ยืนอ่านหนังสือ",
+      "cat": "ทำงาน",
+      "path": "/Game/Animation/Human/Stations/Standing/AD_STN_STND_Reading_Loop_ANM.AD_STN_STND_Reading_Loop_ANM"
+    },
+    {
+      "id": "a41",
+      "name": "คนหม้อยา",
+      "cat": "ทำงาน",
+      "path": "/Game/Animation/Human/Stations/Sitting/AD_STN_STND_Stove_Potion_Stir_ANM.AD_STN_STND_Stove_Potion_Stir_ANM"
+    },
+    {
+      "id": "a42",
+      "name": "เช็ดแก้ว",
+      "cat": "ทำงาน",
+      "path": "/Game/Animation/Human/Stations/Silver/Hogsmeade/Vendor/HUM_STN_STND_FS_CleanMug_anm.HUM_STN_STND_FS_CleanMug_anm"
+    },
+    {
+      "id": "a43",
+      "name": "ยืนพิงอยากรู้",
+      "cat": "ยืน",
+      "path": "/Game/Animation/Human/Hu_Env_IntrAct_Curious_Lean_Loop_anm.Hu_Env_IntrAct_Curious_Lean_Loop_anm"
+    },
+    {
+      "id": "a44",
+      "name": "ยืนพิงราวคุยกัน",
+      "cat": "ยืน",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_STND_3P_Rail_ConversationLean_v01_A1_anm.HU_STN_STND_3P_Rail_ConversationLean_v01_A1_anm"
+    },
+    {
+      "id": "a45",
+      "name": "ยืนอ่านที่ราว",
+      "cat": "ยืน",
+      "path": "/Game/Animation/Human/Stations/Standing/HU_STN_STND_Rail_Reading_anm.HU_STN_STND_Rail_Reading_anm"
+    },
+    {
+      "id": "a46",
+      "name": "ล้วงค้นของ",
+      "cat": "ทำงาน",
+      "path": "/Game/Animation/Human/Hu_BM_Loot_PickPocket_Loop_anm.Hu_BM_Loot_PickPocket_Loop_anm"
+    }
+  ],
+  "props": [
+    {
+      "id": "p1",
+      "name": "แก้วบัตเตอร์เบียร์",
+      "cat": "อาหาร",
+      "path": "/Game/Gameplay/InventoryObjects/Food/Meshes/SM_HM_ButterBeer.SM_HM_ButterBeer"
+    },
+    {
+      "id": "p2",
+      "name": "ยาเพิ่มพลัง (Wiggenweld)",
+      "cat": "ยา",
+      "path": "/Game/Gameplay/InventoryObjects/Potions/Meshes/SM_Potion_Wiggenweld.SM_Potion_Wiggenweld"
+    },
+    {
+      "id": "p3",
+      "name": "ยาเอดูรัส",
+      "cat": "ยา",
+      "path": "/Game/Gameplay/InventoryObjects/Potions/Meshes/SM_Potion_Edurus.SM_Potion_Edurus"
+    },
+    {
+      "id": "p4",
+      "name": "ยาเปปเปอร์อัพ",
+      "cat": "ยา",
+      "path": "/Game/Gameplay/InventoryObjects/Potions/Meshes/SM_Potion_Pepperup.SM_Potion_Pepperup"
+    },
+    {
+      "id": "p5",
+      "name": "หนังสือเวทโบราณ (เปิด)",
+      "cat": "หนังสือ",
+      "path": "/Game/Gameplay/InventoryObjects/QuestItems/Meshes/SM_AncientMagicBook_Open.SM_AncientMagicBook_Open"
+    },
+    {
+      "id": "p6",
+      "name": "พลุซองโก้",
+      "cat": "ของเล่น",
+      "path": "/Game/Gameplay/InventoryObjects/Pranks/Meshes/SM_Zonkos_Firework_09.SM_Zonkos_Firework_09"
+    },
+    {
+      "id": "p7",
+      "name": "คริสตัล",
+      "cat": "ของมีค่า",
+      "path": "/Game/Gameplay/InventoryObjects/Loot/Meshes/SM_Loot_Crystal01.SM_Loot_Crystal01"
+    },
+    {
+      "id": "p100",
+      "name": "แก้วบัตเตอร์เบียร์ (ใหญ่)",
+      "cat": "อาหาร",
+      "path": "/Game/Cinematics/Props/Meshes/SM_ButterBeerStein2.SM_ButterBeerStein2"
+    },
+    {
+      "id": "p101",
+      "name": "ถ้วยชา",
+      "cat": "อาหาร",
+      "path": "/Game/Environment/Hogsmeade/Common/Meshes/KitchenWare/SM_HM_TeaShop_TeaCup_A_wTea.SM_HM_TeaShop_TeaCup_A_wTea"
+    },
+    {
+      "id": "p102",
+      "name": "ถ้วยโกเบลต์",
+      "cat": "อาหาร",
+      "path": "/Game/Environment/Hogwarts/Meshes/Food/SM_HW_Dishes_Goblet_A.SM_HW_Dishes_Goblet_A"
+    },
+    {
+      "id": "p103",
+      "name": "ขวดยา",
+      "cat": "ยา",
+      "path": "/Game/Gameplay/InventoryObjects/Potions/Meshes/SM_DrinkBottleA.SM_DrinkBottleA"
+    },
+    {
+      "id": "p104",
+      "name": "แอปเปิล",
+      "cat": "อาหาร",
+      "path": "/Game/Environment/BanditCamps/Bandit_Camp_Shared_Props/Food/SM_BCProps_Apple_A_2bite.SM_BCProps_Apple_A_2bite"
+    },
+    {
+      "id": "p105",
+      "name": "คัพเค้ก",
+      "cat": "อาหาร",
+      "path": "/Game/Gameplay/Stations/ChildProps/Food/SM_HW_Food_Singles_Cupcake_CProp.SM_HW_Food_Singles_Cupcake_CProp"
+    }
+  ]
+}
