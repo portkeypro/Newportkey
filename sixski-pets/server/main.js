@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.7.1";
+const VERSION = "1.7.2";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -47,7 +47,7 @@ if (!farm.species || typeof farm.species !== "object") farm.species = {};
 if (!Number.isFinite(farm.foodPrice)) farm.foodPrice = 5;
 if (!Number.isFinite(farm.waterPrice)) farm.waterPrice = 3;
 // v1.7.0 ของดรอประหว่างเลี้ยง: chance (%) · lifeSec (วิ ก่อนหาย) · glow (ความสว่างไฟ) · zCm (ยก/ลดของจากพื้น)
-farm.drop = { chance: 60, lifeSec: 180, glow: 40, zCm: 0, ...(farm.drop && typeof farm.drop === "object" ? farm.drop : {}) };
+farm.drop = { chance: 60, lifeSec: 180, glow: 400, zCm: 0, ...(farm.drop && typeof farm.drop === "object" ? farm.drop : {}) };
 const raise = readJson(FILES.raise, {});
 if (!raise.byAcc || typeof raise.byAcc !== "object") raise.byAcc = {};
 if (!raise.cardPos || typeof raise.cardPos !== "object") raise.cardPos = {};
@@ -393,19 +393,23 @@ function dropShow(dr) {
     const o = WorldObject.create(dr.key, D[1], { x: dr.x, y: dr.y, z: dr.z, yaw: Math.round(Math.random() * 360), scale: D[2], collision: false, streamRange: 5000 });
     if (o && dr.areaId && dr.areaId !== "Overland") o.setVirtualWorld(0, dr.areaId);
   });
-  if (typeof Light !== "undefined") {
-    const base = { color: TIERS[D[3]].color, intensity: num(farm.drop.glow, 0, 1000, 40), radius: 250, sourceRadius: 10, shadows: false, streamRange: 5000 };  // ไม่ใส่ ttl: ลบเองตอนเก็บ / หมดเวลา
-    const at = { x: dr.x, y: dr.y, z: dr.z + 40 };
-    try { Light.create(`${dr.key}-l`, "point", { ...base, ...at }); }
-    catch { tryCall("drop light", () => Light.create(`${dr.key}-l`, "point", { ...base, position: at })); }
+  // v1.7.2 ใส่ ttl (วิ) กลับเหมือนระบบพร็อพ · วางไฟสูงขึ้น · จำผลไว้บอกใน /petcheck
+  if (typeof Light !== "undefined" && num(farm.drop.glow, 0, 1000, 400) > 0) {
+    const base = { color: TIERS[D[3]].color, intensity: num(farm.drop.glow, 0, 1000, 400), radius: 400, sourceRadius: 20, shadows: false, ttl: num(farm.drop.lifeSec, 10, 3600, 180) + 5, streamRange: 5000 };
+    const at = { x: dr.x, y: dr.y, z: dr.z + 80 };
+    let err1 = "";
+    try { Light.create(`${dr.key}-l`, "point", { ...base, ...at }); lightStat.ok++; return; } catch (e) { err1 = e && e.message ? e.message : String(e); }
+    try { Light.create(`${dr.key}-l`, "point", { ...base, position: at }); lightStat.ok++; }
+    catch (e) { lightStat.fail++; lightStat.err = `${err1} / ${e && e.message ? e.message : e}`.slice(0, 160); console.warn(`[${RES}] drop light: ${lightStat.err}`); }
   }
 }
+const lightStat = { ok: 0, fail: 0, err: "" };  // v1.7.2 ผลสร้างไฟของดรอป (ตั้งแต่เปิดระบบ)
 function dropHide(dr) {
   try { if (typeof WorldObject !== "undefined") WorldObject.destroy(dr.key); } catch { /* ไม่มีอยู่แล้ว */ }
   try { if (typeof Light !== "undefined") Light.destroy(`${dr.key}-l`); } catch { /* ไม่มีอยู่แล้ว */ }
 }
 const dropsOf = (acc) => [...drops.values()].filter((d) => d.acc === acc);
-const pushDrops = (p) => send(p, "pets:drops", dropsOf(accOf(p)).map((d) => ({ id: `drop_${d.id}`, kind: "drop", name: DROPS[d.sp][0], x: d.x, y: d.y, z: d.z, areaId: d.areaId, img: dropImg(d.sp), leftSec: Math.max(0, Math.round((d.until - Date.now()) / 1000)) })));
+const pushDrops = (p) => send(p, "pets:drops", dropsOf(accOf(p)).map((d) => ({ id: `drop_${d.id}`, kind: "drop", name: DROPS[d.sp][0], x: d.x, y: d.y, z: d.z, areaId: d.areaId, img: dropImg(d.sp), color: TIERS[DROPS[d.sp][3]].color, leftSec: Math.max(0, Math.round((d.until - Date.now()) / 1000)) })));
 function dropRoll(r) { r.dropAt = Math.random() * 100 < num(farm.drop.chance, 0, 100, 60) ? Math.round(20 + Math.random() * 60) : -1; }
 function dropCheck(p, r) {
   if (!DROPS[r.sp]) return;
@@ -712,7 +716,7 @@ function distLine(p) {
 function dropLine(p) {
   const ds = Object.keys(DROPS), missD = ds.filter((sp) => !dropImg(sp)).map((sp) => sp.toLowerCase()), r = recOf(p);
   const mine = r ? (!DROPS[r.sp] ? "no drop for this pet" : r.dropped ? "your pet already dropped" : r.dropAt > 0 ? `your pet drops at ${r.dropAt}%` : r.dropAt === -1 ? "your pet: no drop this time" : "your pet: not rolled yet") : "not raising";
-  return `Drops: chance ${num(farm.drop.chance, 0, 100, 60)}% · ${Math.round(num(farm.drop.lifeSec, 10, 3600, 180) / 60 * 10) / 10} min · pictures ${ds.length - missD.length}/${ds.length}${missD.length ? ` (no picture: ${missD.join(", ")})` : ""} · model ${typeof WorldObject !== "undefined" ? "OK" : "MISSING"} · light ${typeof Light !== "undefined" ? "OK" : "MISSING"} · on ground ${dropsOf(accOf(p)).length} · ${mine}`;
+  return `Drops: chance ${num(farm.drop.chance, 0, 100, 60)}% · ${Math.round(num(farm.drop.lifeSec, 10, 3600, 180) / 60 * 10) / 10} min · pictures ${ds.length - missD.length}/${ds.length}${missD.length ? ` (no picture: ${missD.join(", ")})` : ""} · model ${typeof WorldObject !== "undefined" ? "OK" : "MISSING"} · light ${typeof Light === "undefined" ? "MISSING" : `made ${lightStat.ok} failed ${lightStat.fail}${lightStat.err ? ` (${lightStat.err})` : ""}`} · on ground ${dropsOf(accOf(p)).length} · ${mine}`;
 }
 // v1.5.0 บรรทัดเขตเลี้ยงสัตว์ของผู้เล่นคนนี้
 function zoneLine(p) {

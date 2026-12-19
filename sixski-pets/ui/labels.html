@@ -32,6 +32,14 @@
   .drop .bx { background: rgba(40, 30, 6, .80); border-color: #FAC775; padding: 4px 10px 5px; }
   .drop .t { color: #FFF4D6; font-size: 15px; } .drop .s { color: #FAC775; }
   .drop .f { background: #BA7517; } .drop .f b { background: #412402; }
+  /* v1.7.2 วงแสงเรืองที่พื้นตรงของดรอป (สีจาก --c) */
+  .glow { transform-origin: 50% 50%; }
+  .glow .g { position: relative; width: 150px; height: 150px; }
+  .glow .h { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, var(--c) 0%, var(--c) 12%, transparent 66%); filter: blur(4px); mix-blend-mode: screen; animation: pulse 1.6s ease-in-out infinite; }
+  .glow .sp { position: absolute; left: 50%; bottom: 45%; font-size: 16px; color: var(--c); text-shadow: 0 0 6px var(--c); opacity: 0; animation: rise 2.4s linear infinite; }
+  .glow .sp:nth-child(3) { left: 30%; animation-delay: .8s; } .glow .sp:nth-child(4) { left: 66%; animation-delay: 1.6s; }
+  @keyframes pulse { 0%, 100% { transform: scale(.8); opacity: .65; } 50% { transform: scale(1.08); opacity: 1; } }
+  @keyframes rise { 0% { transform: translateY(10px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-55px); opacity: 0; } }
   .drop img { width: 26px; height: 26px; object-fit: contain; vertical-align: middle; margin-right: 4px; }
 </style>
 </head>
@@ -48,11 +56,12 @@
     for (const n of Array.isArray(list) ? list : []) {
       if (!n || !n.id) continue;
       keep.add(n.id);
-      const kind = n.kind === "buyer" ? "buyer" : n.kind === "zone" ? "zone" : n.kind === "drop" ? "drop" : "shop";
+      const kind = n.kind === "buyer" ? "buyer" : n.kind === "zone" ? "zone" : n.kind === "drop" ? "drop" : n.kind === "glow" ? "glow" : "shop";
       const ic = kind === "drop" && /^fw:\/\/resources\/[\w-]+\/ui\/img\/[a-z_]+\.(webp|png)$/.test(n.img || "") ? `<img src="${esc(n.img)}">` : ICON[kind];
       let el = els[n.id];
       if (!el) { el = document.createElement("div"); el.style.opacity = "0"; document.body.appendChild(el); els[n.id] = el; }
       el.className = "lb " + kind;
+      if (kind === "glow") { el.style.setProperty("--c", /^#[0-9a-fA-F]{6}$/.test(n.color || "") ? n.color : "#ffd98a"); el.innerHTML = `<div class="g"><div class="h"></div><span class="sp">✦</span><span class="sp">✦</span><span class="sp">✦</span></div>`; el._w = 0; continue; }
       el.innerHTML = `<div class="bx"><div class="t">${ic} ${esc(n.name || (kind === "buyer" ? "รับซื้อสัตว์" : kind === "zone" ? "เขตเลี้ยงสัตว์" : kind === "drop" ? "ของจากสัตว์" : "ร้านสัตว์เลี้ยง"))}</div><div class="s">${SUB[kind]}${kind === "zone" && n.r ? ` · รัศมี ${esc(n.r)} ม.` : ""}</div><div class="f">กด <b>F</b> ${kind === "buyer" ? "ขายสัตว์" : kind === "drop" ? "เก็บ" : "เปิดร้าน"}</div></div>`;
       el._w = 0;
     }
@@ -65,7 +74,8 @@
       seen.add(f.id);
       el.classList.toggle("near", !!f.near);
       const w = el.offsetWidth, h = el.offsetHeight;
-      el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - h)}px) scale(${f.s})`;
+      const cy = el.classList.contains("glow") ? h / 2 : h;  // วงแสง = ตรงกลางอยู่ที่ของ · ป้าย = ฐานป้ายอยู่ที่จุด
+      el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - cy)}px) scale(${f.s})`;
       el.style.opacity = String(f.a);
     }
     for (const id of Object.keys(els)) if (!seen.has(id)) els[id].style.opacity = "0";

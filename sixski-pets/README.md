@@ -1,11 +1,11 @@
-# sixski-pets v1.7.1 — 🐾 ฟาร์มสัตว์เลี้ยง
+# sixski-pets v1.7.2 — 🐾 ฟาร์มสัตว์เลี้ยง
 
 ต้องมี **sixski-admin v1.9.0+** (หน้าแอดมิน) และ **Portkey_Bag v1.3.1+** (กระเป๋า F5 + เงิน ซิกเกิ้ล)
 
 ## ติดตั้ง (ตามลำดับ)
 1. `stop Portkey_Bag` → วาง Portkey_Bag v1.3.1 ทับ (ไม่ต้องลบ data) → `ensure Portkey_Bag`
 2. `stop sixski-pets` → วางโฟลเดอร์ใหม่ทับ → `refresh` → `ensure sixski-pets`
-3. console ต้องขึ้น `[sixski-pets] v1.7.1 ready · … · pictures 13 · drop pictures 13 · Beast API OK · Bag OK`
+3. console ต้องขึ้น `[sixski-pets] v1.7.2 ready · … · pictures 13 · drop pictures 13 · Beast API OK · Bag OK`
 
 ## แอดมิน (Home › เซิร์ฟเวอร์ › 🐾 สัตว์เลี้ยง)
 - 🏡 ฟาร์ม: ยืนตรงที่จะวาง → ＋ 🏡 ร้านขาย / ＋ 💰 รับซื้อ · ✎ ชื่อป้าย / หน้าตา / ย้าย / ชนิดที่รับซื้อ · 📍 · 🗑

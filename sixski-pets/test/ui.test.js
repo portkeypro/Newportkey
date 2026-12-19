@@ -62,7 +62,7 @@ test("shop.html: แถวอาหาร / น้ำ ใช้รูป (ไม
 // v1.7.0
 function domRun(file) {
   const els = [], listeners = {};
-  const mk = () => ({ style: {}, classList: { toggle() {}, add() {}, remove() {} }, remove() {}, offsetWidth: 10, offsetHeight: 10, innerHTML: "", className: "" });
+  const mk = () => ({ style: { props: {}, setProperty(k, v) { this.props[k] = v; } }, classList: { toggle() {}, add() {}, remove() {} }, remove() {}, offsetWidth: 10, offsetHeight: 10, innerHTML: "", className: "" });
   const ctx = { window: { innerWidth: 1920, innerHeight: 1080, addEventListener: (n, f) => { listeners[n] = f; } }, document: { body: { appendChild: (e) => els.push(e) }, createElement: () => mk() }, JSON, String, Array, Object, Number, Math, RegExp, Set };
   vm.createContext(ctx); vm.runInContext(scriptOf(file), ctx);
   return { els, fire: (n, d) => listeners[n]({ detail: JSON.stringify(d) }) };
@@ -102,6 +102,19 @@ test("hud.html: หลอดเหลือแค่ % · ไม่มีคำ�
 test("admin-page.js: ตั้งระยะห่างสูงสุดของสัตว์ได้ (0 = ปิด)", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   assert.ok(s.includes('r("maxDistM"') && s.includes('act("settings", { maxDistM: n })'));
+});
+// v1.7.2
+test("labels.html: วงแสงของดรอป = สีตามที่ส่งมา · สีแปลกใช้สีสำรอง · มีประกาย", () => {
+  const L = domRun("labels.html");
+  L.fire("labels:defs", [{ id: "drop_a_g", kind: "glow", color: "#c58bff" }, { id: "drop_b_g", kind: "glow", color: "red;}" }]);
+  assert.strictEqual(L.els[0].className, "lb glow");
+  assert.ok(L.els[0].innerHTML.includes('class="h"') && (L.els[0].innerHTML.match(/class="sp"/g) || []).length === 3);
+  assert.strictEqual(L.els[0].style.props["--c"], "#c58bff"); assert.strictEqual(L.els[1].style.props["--c"], "#ffd98a");
+});
+test("client: ส่งวงแสงไปหน้าเว็บ · ไม่เช็กว่าพื้นบัง · ย่อตามระยะ", () => {
+  const c = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
+  assert.ok(c.includes('drops.map((d) => ({ ...d, id: `${d.id}_g`, kind: "glow" }))') && c.includes("npcs.concat(zones, drops, glows())"));
+  assert.ok(c.includes('if (n.kind === "glow") seen.visible = true;') && c.includes("500 / Math.max(1, dist)"));
 });
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);
