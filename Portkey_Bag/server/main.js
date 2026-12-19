@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.2.2";
+const VERSION = "2.2.3";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -54,7 +54,7 @@ const adapter = {
     const perms = (p) => Object.fromEntries(BAG_PERMS.map(([k]) => [k, adapter.can(p, k)]));
     return host().registerPage({
       id: PAGE_ID, name: "กระเป๋า", resource: RES,
-      script: `/${RES}/ui/sixski-bridge.js`, style: `/${RES}/ui/sixski-bridge.css`,
+      script: `/${RES}/ui/sixski-bridge.js?v=${VERSION}`, style: `/${RES}/ui/sixski-bridge.css?v=${VERSION}`,
       show: (p) => BAG_PERMS.some(([k]) => adapter.can(p, k)),
       state: (p) => ({ ext: def.state(p), perms: perms(p), me: adapter.session(p), players: allOnline().map((x) => ({ sid: sidOfP(x), name: String(x.nickname || ""), self: x === p })).sort((a, b) => a.sid - b.sid), buildKeys: adapter.buildKeys(), menuKey: host().menuKey() }),
       act(p, type, data) {

@@ -27,9 +27,9 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Home") window.menuClosed = (window.menuClosed || 0) + 1; });
   for (const ev of ["click", "input", "change", "keydown"]) document.addEventListener(ev, (e) => { const x = window.PAGE; if (x && x[ev] && document.getElementById("content").contains(e.target)) { if (x[ev](e) === true) e.stopImmediatePropagation(); } }, true);
   // โหลดสไตล์ของหน้า (แบบ setExts ของ sixski-admin)
-  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/Portkey_Farm/ui/sixski-bridge.css?v=3.0.0"; document.head.appendChild(l);
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/Portkey_Farm/ui/sixski-bridge.css?v=3.0.1"; document.head.appendChild(l);
 </script>
-<script src="/Portkey_Farm/ui/sixski-bridge.js?v=3.0.0"></script></body></html>`;
+<script src="/Portkey_Farm/ui/sixski-bridge.js?v=3.0.1"></script></body></html>`;
 
 (async () => {
   const state = serverState();

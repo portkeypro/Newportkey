@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const BASE = "/Portkey_Bag/ui/";
-  const A = window.PKAdmin;
+  const A = window.PKBagAdmin || window.PKAdmin;   // v2.2.3 ไม่ใช้ของหน้าฟาร์มที่อาจโหลดทับ
   const esc = A.esc, $ = A.$, val = A.val, P = A.P;
   const B = () => (A.S && A.S.ext && A.S.ext.bag) || null;
   const act = (type, data) => A.act(`bag.${type}`, data);

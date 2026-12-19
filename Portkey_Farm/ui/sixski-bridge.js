@@ -160,6 +160,8 @@
     act, P, esc, $, val, render, fmtTime, toast: SX.toast, confirm: confirmBox,
     registerExt(def) { if (!def || !def.id || exts.some((x) => x.id === def.id)) return; exts.push(def); render(); },
   };
+  // v3.0.1 ชื่อของฟาร์มเอง: หน้ากระเป๋าก็ตั้ง window.PKAdmin ทับได้
+  window.PKFarmAdmin = window.PKAdmin;
 
   // ---------------- ปุ่ม / พิมพ์ ----------------
   async function onClick(e) {
@@ -262,6 +264,6 @@
     const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
   }, true);
   // โหลดหน้าเดิมของฟาร์ม
-  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + "admin-ext.css?v=3.0.0"; document.head.appendChild(l);
-  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js?v=3.0.0"; sc.onerror = () => SX.toast("โหลดหน้าฟาร์มไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + "admin-ext.css?v=3.0.1"; document.head.appendChild(l);
+  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js?v=3.0.1"; sc.onerror = () => SX.toast("โหลดหน้าฟาร์มไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
 })();

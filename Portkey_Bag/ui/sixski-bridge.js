@@ -6,6 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
+  const V = "2.2.3";   // v2.2.3 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -173,6 +174,8 @@
     P, esc, $, val, render, fmtTime, toast: SX.toast, confirm: confirmBox,
     registerExt(def) { if (!def || !def.id || exts.some((x) => x.id === def.id)) return; exts.push(def); render(); },
   };
+  // v2.2.3 ชื่อของกระเป๋าเอง: หน้าฟาร์มก็ตั้ง window.PKAdmin ทับได้ (โหลดทีหลัง = หน้ากระเป๋าว่าง)
+  window.PKBagAdmin = window.PKAdmin;
 
   // ---------------- ปุ่ม / พิมพ์ ----------------
   async function onClick(e) {
@@ -208,6 +211,6 @@
     const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
   }, true);
   // โหลดหน้าเดิมของกระเป๋า
-  for (const css of ["admin-ext.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css; document.head.appendChild(l); }
-  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js"; sc.onerror = () => SX.toast("โหลดหน้ากระเป๋าไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
+  for (const css of ["admin-ext.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css + "?v=" + V; document.head.appendChild(l); }
+  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js?v=" + V; sc.onerror = () => SX.toast("โหลดหน้ากระเป๋าไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
 })();
