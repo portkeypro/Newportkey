@@ -96,8 +96,8 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     sFit(); sSet(0, 0); sc.classList.add("on");
     try { const a = $("s-sfx"); a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ }
     sTween(1500, (x) => sSet(easeOut(x), 0), () => sTween(700, (x) => sSet(1, x)));
-    const hold = Math.max(3, Number(d.holdSec) || 8) * 1000;
-    sHide = setTimeout(() => sTween(500, (x) => sSet(1, 1 - x), () => sTween(800, (x) => sSet(1 - easeIn(x), 0), () => sc.classList.remove("on"))), 2200 + hold);
+    // v0.3.38 ค้างแค่ 2.5 วินาทีหลังตัวหนังสือขึ้นครบ แล้วม้วนเก็บเร็วขึ้น (จะได้เห็นตอนเปลี่ยนชุด) · รวมราว 5 วินาที
+    sHide = setTimeout(() => sTween(300, (x) => sSet(1, 1 - x), () => sTween(600, (x) => sSet(1 - easeIn(x), 0), () => sc.classList.remove("on"))), 2200 + 2500);
   }
   addEventListener("resize", sFit);
 
