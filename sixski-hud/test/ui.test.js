@@ -63,11 +63,12 @@ const shot = process.argv[2];
     assert.ok(exp.y >= hp.y + hp.h - 1, "EXP under vials");
     assert.ok(Math.abs(hp.x - 69) < 1 && Math.abs(mp.x - 264) < 1, `hp ${hp.x} mp ${mp.x}`);
   });
-  await check("EXP is thin, Lv sits just above it, ID is at the top-left of the screen", async () => {
+  await check("EXP is thin, Lv sits in the middle of EXP, ID is at the top-left of the screen", async () => {
     const [, hp, , , , exp] = await rects();
     assert.ok(exp.h <= 5, `EXP height ${exp.h}`);
     const row = await page.$$eval(".info", (n) => n.map((x) => { const b = x.getBoundingClientRect(); return { x: b.x, r: b.right, y: b.y, bottom: b.bottom }; }));
-    assert.ok(row[1].bottom <= exp.y + 1 && row[1].y >= hp.y + hp.h - 1 && row[1].r <= exp.x + exp.w + 1, `Lv above EXP: ${JSON.stringify(row[1])}`);
+    const lvCx = (row[1].x + row[1].r) / 2, lvCy = (row[1].y + row[1].bottom) / 2;
+    assert.ok(Math.abs(lvCx - (exp.x + exp.w / 2)) < 2 && Math.abs(lvCy - (exp.y + exp.h / 2)) < 2, `Lv centered on EXP: ${JSON.stringify(row[1])} exp ${JSON.stringify(exp)}`);
     assert.ok(Math.abs(row[0].x - 16) < 1 && Math.abs(row[0].y - 10.8) < 1, `ID top-left: ${JSON.stringify(row[0])}`);
     assert.ok(exp.y + exp.h <= 900, "on screen");
     assert.strictEqual(await page.$("#idtag"), null, "no tag above HP");
@@ -122,7 +123,7 @@ const shot = process.argv[2];
   });
   await check("edit mode: EXP length slider", async () => {
     const r = (await rects())[5];
-    await page.mouse.move(r.x + r.w / 2, r.y + r.h / 2); await page.mouse.down(); await page.mouse.up();
+    await page.mouse.move(r.x + 6, r.y + r.h / 2); await page.mouse.down(); await page.mouse.up(); // กลางหลอดมีป้าย Lv ทับอยู่ กดที่ปลายหลอดแทน
     assert.ok(await page.$eval("#lenRow", (s) => s.style.display === ""), "length slider for EXP");
     await page.$eval("#len", (s) => { s.value = 162; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
     assert.strictEqual((await lastLayout()).layout.len.exp, 162);
