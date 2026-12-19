@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.4.1 — ⚔️ ดันเจียน + เลเวล
+// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.4.2 — ⚔️ ดันเจียน + เลเวล
 // ⚔️ ดันเจียน: เขต (กลาง + รัศมี) · จุดเกิดมอน (NPC.create ของ ArcaneMP) · บอส (เกิดตามเวลา) · ทางเข้ากด F วาร์ป
 //    มอนเกิดเฉพาะตอนมีผู้เล่นใกล้ · ไม่มีใครนานเกินกำหนด = เก็บมอนทิ้ง (เซิร์ฟไม่หน่วง)
 // 🏆 รางวัล: รางวัลปกติของเกม + EXP ของเรา (แบ่งตามดาเมจ) + ของดรอปเข้ากระเป๋า F5 (สุ่มคนได้ตามดาเมจ)
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "dungeon";
@@ -425,26 +425,69 @@ function dropTick() {
   for (const x of [...ground.values()]) if (now >= x.until) removeDrop(x, true);
   flushDrops();
 }
+// v1.4.2 เก็บไม่ได้ = บอกเหตุจริง "ไม่สามารถเก็บได้ · …" + log console ทุกครั้ง
+const PICK_FAIL = "ไม่สามารถเก็บได้";
+const pickFail = (p, why, logWhy) => { console.warn(`[${RES}] pick failed for ${nameOf(p)}: ${logWhy || why}`); notify(p, `${PICK_FAIL} · ${why}`, false); };
+function pickRadius() { return (num(settings.pickRangeM, 0.5, 10, 2) + 1) * 100; }
+function nearDrops(at) { return [...ground.values()].filter((x) => sameArea(at, x)).map((x) => ({ x, d: Math.hypot(at.x - x.x, at.y - x.y), dz: at.z - 95 - x.z })).sort((a, b) => a.d - b.d); }
+function bagWhy(B, p, x) {
+  // เหตุที่ใส่กระเป๋าไม่ได้ (ไทย, อังกฤษ) · ใช้ canAdd ของ Portkey_Bag ถ้ามี
+  if (x.item === MONEY) return null;
+  const known = typeof B.items === "function" ? B.items().some((i) => i.id === x.item) : true;
+  if (!known) return ["ไม่มีไอเทมนี้ในระบบกระเป๋า (ถูกลบหรือเปลี่ยนรหัส)", `item "${x.item}" is not in the Portkey_Bag catalog`];
+  if (typeof B.canAdd === "function") { try { const r = B.canAdd(p, x.item, x.n); if (r && r.ok === false) return [r.msg || "กระเป๋าเต็ม", `canAdd: ${r.full || "?"} ${r.msg || ""}`.trim()]; } catch (e) { return ["ระบบกระเป๋าผิดพลาด", `canAdd threw: ${e.message}`]; } }
+  return null;
+}
 function pick(p) {
-  const at = posOf(p); if (!at) return;
-  const R = (num(settings.pickRangeM, 0.5, 10, 2) + 1) * 100, now = Date.now();
-  const near = [...ground.values()].filter((x) => sameArea(at, x) && Math.hypot(at.x - x.x, at.y - x.y) <= R && Math.abs(at.z - 95 - x.z) < 400)
-    .sort((a, b) => Math.hypot(at.x - a.x, at.y - a.y) - Math.hypot(at.x - b.x, at.y - b.y));
-  if (!near.length) return;
+  const at = posOf(p); if (!at) return pickFail(p, "อ่านตำแหน่งตัวละครไม่ได้", "cannot read player position");
+  const R = pickRadius(), now = Date.now();
+  const all0 = nearDrops(at);
+  const near = all0.filter((o) => o.d <= R && Math.abs(o.dz) < 400).map((o) => o.x);
+  if (!near.length) {
+    const c = all0[0];
+    return pickFail(p, "ไม่มีของอยู่ใกล้พอ", c ? `nearest drop #${c.x.id} is ${(c.d / 100).toFixed(1)} m away, height diff ${Math.round(c.dz)} cm (limit ${(R / 100).toFixed(1)} m / 400 cm)` : `no drops in area ${at.areaId}`);
+  }
   const PT = partyApi(), myParty = PT ? PT.partyIdOf(p) : null;
   const mine = (x) => x.owner === p.id || now >= x.ownerUntil || (x.party != null && myParty != null && x.party === myParty);
   const x = near.find(mine);
   if (!x) { const l = near[0]; return notify(p, `🔒 ของ ${l.ownerName} · อีก ${Math.ceil((l.ownerUntil - now) / 1000)} วิ`, false); }
-  const B = bag(); if (!B) return notify(p, "ระบบกระเป๋า (Portkey_Bag) ไม่ทำงาน", false);
+  const B = bag(); if (!B) return pickFail(p, "ระบบกระเป๋า (Portkey_Bag) ไม่ทำงาน", "Portkey_Bag api not found");
+  const why = bagWhy(B, p, x);
+  if (why) return pickFail(p, why[0], `${why[1]} (drop #${x.id} ${x.item} x${x.n})`);
   let r = null;
   try { r = x.item === MONEY ? B.addMoney(p, x.n, `ดันเจียน ${x.dun}`) : B.give(p, x.item, x.n); } catch (err) { r = { ok: false, msg: err.message }; }
-  if (!r || r.ok === false) return notify(p, x.item === MONEY ? (r && r.msg) || "เก็บไม่ได้" : "กระเป๋าเต็ม", false);
+  if (!r || r.ok === false) return pickFail(p, (r && r.msg) || "ระบบกระเป๋าไม่ตอบ", `${x.item === MONEY ? "addMoney" : "give"} returned ${JSON.stringify(r)} (drop #${x.id} ${x.item} x${x.n})`);
   removeDrop(x, false);
   flushDrops();
   if (settings.pickSound !== false) { try { if (typeof Audio !== "undefined" && typeof Audio.playSoundForPlayer === "function") Audio.playSoundForPlayer(p, "ui_loot_pickup"); } catch (err) { dbg("sound:", err.message); } }
   const it = itemInfo(x.item);
+  dbg(`pick ${nameOf(p)} <- ${x.item} x${x.n} (drop #${x.id})`);
   send(p, "pkdun:picked", { icon: it.icon, label: it.label, n: x.n, money: x.item === MONEY });
 }
+// /duncheck ในแชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): ของดรอปใกล้ตัว + ติดอะไร
+function sayChat(p, t) { try { p.sendChat(`[DUN] ${t}`); } catch (e) { console.warn(`[${RES}] sendChat failed: ${e && e.message}`); } }
+function dunCheck(p) {
+  const at = posOf(p), B = bag(), R = pickRadius(), now = Date.now();
+  sayChat(p, `sixski-dungeon v${VERSION} - bag: ${B ? "OK" : "FAIL (Portkey_Bag not running)"} - pick range ${(R / 100).toFixed(1)} m - beam: ${settings.beam || "game"} - ground drops: ${settings.groundOn !== false ? "on" : "off"}`);
+  if (!at) return sayChat(p, "FAIL - cannot read your position");
+  const list = nearDrops(at).slice(0, 5);
+  sayChat(p, `Area ${at.areaId}: ${ground.size} drop(s) on the server, ${list.length ? `nearest ${list.length}:` : "none in your area"}`);
+  const PT = partyApi(), myParty = PT ? PT.partyIdOf(p) : null;
+  for (const o of list) {
+    const x = o.x, it = itemInfo(x.item);
+    const probs = [];
+    if (o.d > R) probs.push(`too far (${(o.d / 100).toFixed(1)} m)`);
+    if (Math.abs(o.dz) >= 400) probs.push(`height diff ${Math.round(o.dz)} cm`);
+    const mine = x.owner === p.id || now >= x.ownerUntil || (x.party != null && myParty != null && x.party === myParty);
+    if (!mine) probs.push(`locked to another player for ${Math.ceil((x.ownerUntil - now) / 1000)} s`);
+    if (B) { const w = bagWhy(B, p, x); if (w) probs.push(w[1]); }
+    sayChat(p, `#${x.id} ${x.item === MONEY ? "money" : x.item} x${x.n} (${it.label === x.item ? "unknown item" : "ok item"}) - ${(o.d / 100).toFixed(1)} m - expires ${Math.max(0, Math.ceil((x.until - now) / 1000))} s - ${probs.length ? `PROBLEM: ${probs.join("; ")}` : "can pick (press F)"}`);
+  }
+}
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "duncheck") return;
+  try { dunCheck(player); } catch (e) { console.error(`[${RES}] /duncheck failed: ${e && e.message}`); }
+});
 Events.on("npcDied", (npcId, enemyId, killerId, damagerIds) => {
   if (testMobs.delete(Number(npcId))) dbg(`died #${npcId} (ลองเสก)`);
   if (live.has(Number(npcId))) dbg(`died #${npcId} ${enemyId || ""}`);

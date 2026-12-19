@@ -1,9 +1,9 @@
-# sixski-dungeon v1.4.1 — ⚔️ ดันเจียน + เลเวล
+# sixski-dungeon v1.4.2 — ⚔️ ดันเจียน + เลเวล
 
 ## ติดตั้ง
 1. วางโฟลเดอร์ `sixski-dungeon` ใน `resources\`
 2. ต้องมี **sixski-admin v1.9.1+** และ **Portkey_Bag v1.4.0+** (ของดรอปเข้ากระเป๋า F5) · ระยะป้ายตั้งที่ Portkey_Props v1.6.5+
-3. รีสตาร์ทเซิร์ฟ → console ต้องขึ้น `[sixski-dungeon] v1.4.1 ready · … · NPC API OK · Bag OK`
+3. รีสตาร์ทเซิร์ฟ → console ต้องขึ้น `[sixski-dungeon] v1.4.2 ready · … · NPC API OK · Bag OK`
 4. ADMIN (Home) › ⚔️ ดันเจียน · สิทธิ์อยู่ที่ 👑 จัดการยศ › หัวข้อ "ดันเจียน"
 
 ## สร้างดันเจียน
