@@ -83,6 +83,18 @@ const shot = process.argv[2];
     assert.strictEqual((await page.$$eval(".info", (n) => n.map((x) => x.textContent)))[1], "Lv 50 · MAX");
     await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
   });
+  await check("hunger banner and collapse countdown (v2.3.0)", async () => {
+    const base = { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 0, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } };
+    const txt = () => page.$eval("#sxstatus", (e) => (getComputedStyle(e).display === "none" ? "" : e.textContent));
+    assert.strictEqual(await txt(), "", "hidden when fine");
+    await emit("v:state", { ...base, starve: "food" });
+    assert.ok((await txt()).includes("หิว"), await txt());
+    await emit("v:state", { ...base, hidden: true, down: 125 });
+    assert.ok((await txt()).includes("ฟื้นในอีก 2:05"), await txt());
+    if (shot) await page.screenshot({ path: shot.replace(/\.png$/, "-down.png") });
+    await emit("v:state", { ...base, needs: { food: 88, water: 30 } });
+    assert.strictEqual(await txt(), "");
+  });
   await check("default position (no admin setting) is bottom-left", async () => {
     await emit("v:conf", { version: "2.2.5", hud: { scale: 100, showId: true, pos: "bl" } });
     const [logo, hp, , , food, exp] = await rects();

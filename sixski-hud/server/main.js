@@ -5,6 +5,7 @@
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
 // - /checkhud ในแชท: บอกว่าดึงค่าอะไรได้/ไม่ได้ (ภาษาอังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย)
 // - API ให้ sixski-admin: getConfig() / setConfig(patch) (หน้า "มานา / HUD" เดิม)
+// - v2.3.0 หิว/กระหาย: อาหารหรือน้ำหมด = เลือดลดทีละนิด · เลือดหมด = ล้มลง (ragdoll) รอ 5 นาที แล้วฟื้นที่โรงพยาบาล (/sethospital)
 // ข้อมูล: data\sixski-hud\ (config.json, players.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้าพัง จะเขียน log ใน console แทนการหยุดทำงาน
 // =====================================================================
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.2.8";
+const VERSION = "2.3.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -38,6 +39,8 @@ const DEFAULT_CONFIG = {
   mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 },
   hud: { pos: "bl", x: 50, y: 100, scale: 70, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
+  // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
+  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, reviveHpPct: 50, reviveFood: 30, reviveWater: 30, hospital: null },
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const POS = ["bl", "tl", "br", "bc", "custom"];
@@ -57,9 +60,21 @@ function cleanConfig(c) {
       hideAllNative: true,
       hideNativeHealth: true,
     },
+    starve: cleanStarve(c && c.starve),
     knownSpells: Array.isArray(c && c.knownSpells) ? c.knownSpells.map((s) => String(s).slice(0, 160)).filter(Boolean).slice(0, 300) : [],
     // v2.2.6: ค่าจัดวางเริ่มต้นของทุกคน (ตั้งด้วย /hudsetdefault) · null = ใช้ค่าเริ่มต้นของโค้ด
     defLayout: c && c.defLayout && c.defLayout.v === 3 ? cleanLayout(c.defLayout) : null,
+  };
+}
+function cleanStarve(v) {
+  const t = v && typeof v === "object" ? v : {}, D = DEFAULT_CONFIG.starve, h = t.hospital;
+  const okH = h && ["x", "y", "z"].every((k) => Number.isFinite(Number(h[k])));
+  return {
+    on: typeof t.on === "boolean" ? t.on : D.on,
+    everySec: num(t.everySec, 1, 600, D.everySec), foodPct: num(t.foodPct, 0, 100, D.foodPct), waterPct: num(t.waterPct, 0, 100, D.waterPct),
+    downMin: num(t.downMin, 0, 120, D.downMin), reviveHpPct: num(t.reviveHpPct, 1, 100, D.reviveHpPct),
+    reviveFood: num(t.reviveFood, 0, 100, D.reviveFood), reviveWater: num(t.reviveWater, 0, 100, D.reviveWater),
+    hospital: okH ? { x: Number(h.x), y: Number(h.y), z: Number(h.z), yaw: num(h.yaw, -360, 360, 0) } : null,
   };
 }
 let config = cleanConfig(readJson(FILES.config, DEFAULT_CONFIG));
@@ -163,6 +178,8 @@ function stateOf(p) {
     name: nameOf(p), id: sidOf(p), house: houseOf(p),
     hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: config.mana.max }, needs: needsOf(p), exp: expOf(p),
     blocked: !!r.blocked, hidden: !!r.hidden,
+    // v2.3.0 ล้มอยู่ = down (วินาทีที่เหลือ) · หิว/กระหายอยู่ = starve ("food" / "water" / "both")
+    down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "",
   };
 }
 function confView() { return { version: VERSION, hud: config.hud }; }
@@ -207,6 +224,100 @@ function cast(p, spell) {
   pushState(p);
   return { cost, mana: r.mana, blocked: !!r.blocked };
 }
+// ---------------------------------------------------------------------
+// v2.3.0 หิว / กระหาย → เลือดลด → ล้มลง → ฟื้นที่โรงพยาบาล
+// สถานะล้ม (r.down.leftMs) เก็บกับตัวละคร: ออกเกมแล้วเข้าใหม่ต้องรอต่อจนครบ
+// ---------------------------------------------------------------------
+const OVERLAND = "/Game/Levels/Overland/Overland";
+const starving = new Map(); // p.id → "food" | "water" | "both" (สถานะรอบที่ออนไลน์อยู่)
+function gameCall(p, what, fn) {
+  try { const r = fn(); return r === undefined ? true : r; }
+  catch (e) { console.error(`[${RES}] ${what} failed for ${nameOf(p)}: ${e && e.message}`); return false; }
+}
+function hasFn(p, name) {
+  if (typeof p[name] === "function") return true;
+  warnOnce(`nofn:${name}`, `player.${name} is not available in this ArcaneMP version (hunger / down feature needs it)`);
+  return false;
+}
+function setRecovery(p, on) { if (hasFn(p, "setHealthRecovery")) gameCall(p, `setHealthRecovery(${on})`, () => p.setHealthRecovery(on)); }
+function needsAdd(p, kind, target) {
+  const a = api("rp-needs", "add") || (globalThis.rpNeeds && typeof globalThis.rpNeeds.add === "function" ? globalThis.rpNeeds : null);
+  if (!a) { console.error(`[${RES}] cannot give ${kind} to ${nameOf(p)} on revive: rp-needs not running or no api.add`); return; }
+  const n = needsOf(p);
+  const cur = n ? Number(n[kind]) || 0 : 0;
+  if (target > cur) gameCall(p, `rp-needs add ${kind}`, () => a.add(p, kind, target - cur));
+}
+function goDown(p, r) {
+  const st = config.starve;
+  r.down = { leftMs: st.downMin * 60000 };
+  save("players");
+  starving.delete(p.id);
+  if (hasFn(p, "setHealth")) gameCall(p, "setHealth(1)", () => p.setHealth(1));
+  if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true)", () => p.setRagdoll(true));
+  console.log(`[${RES}] ${nameOf(p)} collapsed from hunger/thirst (${st.downMin} min)`);
+  say(p, `You collapsed from hunger/thirst. You will wake up at the hospital in ${st.downMin} min.`);
+  pushState(p, true);
+}
+function revive(p, r) {
+  const st = config.starve;
+  delete r.down;
+  save("players");
+  if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
+  const h = st.hospital;
+  const after = () => {
+    if (!p.connected && p.connected !== undefined) return;
+    if (h) {
+      let area = "";
+      try { const l = p.location && p.location(); area = (l && l.areaId) || ""; } catch (e) { console.error(`[${RES}] location() failed for ${nameOf(p)}: ${e && e.message}`); }
+      if (area === "Overland" || !hasFn(p, "travelToMap")) gameCall(p, "teleport to hospital", () => p.teleport(h.x, h.y, h.z, { yaw: h.yaw, snapToGround: true }));
+      else gameCall(p, "travelToMap to hospital", () => p.travelToMap(OVERLAND, { position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw }));
+    } else console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
+    const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
+    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.reviveHpPct / 100)) : "max"));
+    needsAdd(p, "food", st.reviveFood);
+    needsAdd(p, "water", st.reviveWater);
+    setRecovery(p, true);
+    say(p, h ? "You woke up at the hospital." : "You woke up.");
+    pushState(p, true);
+  };
+  setTimeout(after, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่ก่อนวาร์ป
+  console.log(`[${RES}] ${nameOf(p)} revived after collapsing`);
+}
+function starveTick(p, r, doDamage) {
+  const st = config.starve;
+  if (r.down) {
+    r.down.leftMs -= TICK_MS;
+    if (r.down.leftMs <= 0) return revive(p, r);
+    if (ticks % 5 === 0) { // ragdoll หลุดเมื่อเปลี่ยนแมพ/เกิดใหม่/เข้าเกมใหม่: ใส่กลับ
+      let lying = true;
+      try { lying = typeof p.isRagdoll === "function" ? !!p.isRagdoll() : true; } catch (e) { warnOnce("isRagdoll", `isRagdoll failed: ${e && e.message}`); }
+      if (!lying && hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true) again", () => p.setRagdoll(true));
+    }
+    if (ticks % 15 === 0) save("players");
+    return;
+  }
+  if (!st.on || !doDamage) return;
+  const n = needsOf(p);
+  if (!n) return; // ไม่มี rp-needs: ไม่ทำอะไร (บอกไว้แล้วใน needsOf)
+  const food = n.food <= 0, water = n.water <= 0;
+  const pct = (food ? st.foodPct : 0) + (water ? st.waterPct : 0);
+  const was = starving.get(p.id) || "";
+  if (pct <= 0) {
+    if (was) { starving.delete(p.id); setRecovery(p, true); say(p, "You are no longer starving."); }
+    return;
+  }
+  const kind = food && water ? "both" : food ? "food" : "water";
+  if (kind !== was) {
+    starving.set(p.id, kind);
+    say(p, `You are ${kind === "both" ? "starving and thirsty" : kind === "food" ? "starving" : "thirsty"}: you lose health until you ${kind === "both" ? "eat and drink" : kind === "food" ? "eat" : "drink"}.`);
+  }
+  setRecovery(p, false);
+  const hp = hpOf(p);
+  if (!hp) return; // ยังอ่านเลือดไม่ได้: รอบหน้า (hpOf เตือนเองถ้านานเกิน)
+  const next = hp.cur - Math.max(1, Math.round(hp.max * pct / 100));
+  if (next <= 0) return goDown(p, r);
+  if (hasFn(p, "setHealth")) gameCall(p, "setHealth (hunger)", () => p.setHealth(next));
+}
 let ticks = 0, regenDirty = false;
 function tick() {
   const regen = config.mana.regen * (TICK_MS / 1000);
@@ -216,6 +327,7 @@ function tick() {
       const r = rec(p);
       if (regen > 0 && r.mana < config.mana.max) { r.mana = Math.min(config.mana.max, r.mana + regen); regenDirty = true; }
       updateBlock(r);
+      starveTick(p, r, ticks % Math.max(1, Math.round(config.starve.everySec * 1000 / TICK_MS)) === 0);
       pushState(p);
     } catch (e) { warnOnce("tick", `tick failed for ${nameOf(p)}: ${e && e.message}`); }
   }
@@ -225,7 +337,15 @@ const tickTimer = setInterval(tick, TICK_MS);
 // ---------------------------------------------------------------------
 // จากฝั่งผู้เล่น
 // ---------------------------------------------------------------------
-Events.onClient("sxhud:hello", (p) => { pushConf(p); pushLayout(p); pushState(p, true); });
+Events.onClient("sxhud:hello", (p) => {
+  pushConf(p); pushLayout(p); pushState(p, true);
+  // v2.3.0 ยังล้มอยู่ตอนเข้าเกม: ให้นอนต่อ (ตัวละครต้องโหลดเสร็จก่อน)
+  if (rec(p).down) {
+    setRecovery(p, false);
+    setTimeout(() => { if (rec(p).down && hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true) on join", () => p.setRagdoll(true)); }, 3000);
+    say(p, `You are still unconscious: ${Math.ceil(rec(p).down.leftMs / 60000)} min left.`);
+  }
+});
 Events.onClient("sxhud:cast", (p, raw) => {
   const d = parse(raw);
   try { cast(p, d.spell); } catch (e) { console.error(`[${RES}] cast failed for ${nameOf(p)}: ${e && e.message}`); }
@@ -274,17 +394,36 @@ function checkLines(p) {
   out.push(`House (Portkey_Dormitory): ${s.house ? `OK ${s.house}` : (api("Portkey_Dormitory", "houseOf") ? "OK (no house yet)" : "FAIL - Portkey_Dormitory not running")}`);
   out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
   out.push(`Spells seen: ${config.knownSpells.length}`);
+  const st = config.starve, r = rec(p);
+  out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
+  out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.reviveHpPct}% HP`);
   out.push(`Layout: ${rec(p).layout ? "your own (/hudreset to drop)" : config.defLayout ? "server default (/hudsetdefault)" : "built-in default"}`);
   return out;
 }
+function isAdmin(p, what) {
+  const a = api("sixski-admin", "can");
+  let ok = false;
+  try { ok = !!(a && a.can(p, "needsCfg")); } catch (e) { console.error(`[${RES}] sixski-admin can failed: ${e && e.message}`); }
+  if (!ok) { console.error(`[${RES}] /${what} denied for ${nameOf(p)}`); say(p, a ? "No permission (needs the Mana / HUD admin permission)." : "FAIL - sixski-admin not running, cannot check permission."); }
+  return ok;
+}
 const COMMANDS = {
+  sethospital: (p) => {
+    if (!isAdmin(p, "sethospital")) return;
+    let l = null;
+    try { l = p.location && p.location(); } catch (e) { console.error(`[${RES}] location() failed: ${e && e.message}`); }
+    const at = l || p.position;
+    if (!at || !Number.isFinite(Number(at.x))) { console.error(`[${RES}] /sethospital: cannot read position of ${nameOf(p)}`); return say(p, "FAIL - cannot read your position."); }
+    if (l && l.areaId && l.areaId !== "Overland") return say(p, `The hospital must be in the open world / castle (Overland). You are in ${l.areaId}.`);
+    config.starve.hospital = { x: Number(at.x), y: Number(at.y), z: Number(at.z), yaw: Number(l && l.yaw) || 0 };
+    save("config");
+    console.log(`[${RES}] hospital set by ${nameOf(p)} at ${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(at.z)}`);
+    say(p, `Hospital saved: x ${Math.round(at.x)}, y ${Math.round(at.y)}, z ${Math.round(at.z)}`);
+  },
   checkhud: (p) => { for (const l of checkLines(p)) say(p, l); send(p, "sxhud:diag", {}); },
   hudedit: (p) => { send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen."); },
   hudsetdefault: (p) => {
-    const a = api("sixski-admin", "can");
-    let ok = false;
-    try { ok = !!(a && a.can(p, "needsCfg")); } catch (e) { console.error(`[${RES}] sixski-admin can failed: ${e && e.message}`); }
-    if (!ok) { console.error(`[${RES}] /hudsetdefault denied for ${nameOf(p)}`); return say(p, a ? "No permission (needs the Mana / HUD admin permission)." : "FAIL - sixski-admin not running, cannot check permission."); }
+    if (!isAdmin(p, "hudsetdefault")) return;
     const r = rec(p);
     if (!r.layout || r.layout.v !== 3) return say(p, "You have no saved layout. Use /hudedit, arrange, press DONE, then /hudsetdefault.");
     config.defLayout = cleanLayout(JSON.parse(JSON.stringify(r.layout)));
@@ -320,10 +459,16 @@ const hudApi = {
     try {
       patch = patch || {};
       const def = patch.defLayout === null ? null : config.defLayout; // v2.2.6: ล้างได้จากเมนูแอดมิน ตั้งได้ด้วย /hudsetdefault เท่านั้น
-      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), knownSpells: config.knownSpells, defLayout: def });
+      // v2.3.0 จุดโรงพยาบาลตั้งได้ด้วย /sethospital เท่านั้น · เมนูแอดมินล้างได้ (hospital: null)
+      const sp = { ...(patch.starve || {}) };
+      sp.hospital = sp.hospital === null ? null : config.starve.hospital;
+      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), starve: { ...config.starve, ...sp }, knownSpells: config.knownSpells, defLayout: def });
       config = next;
       save("config");
-      for (const p of all()) { const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (patch.defLayout === null) pushLayout(p); }
+      for (const p of all()) {
+        const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (patch.defLayout === null) pushLayout(p);
+        if (!config.starve.on && starving.has(p.id)) { starving.delete(p.id); setRecovery(p, true); } // ปิดระบบ: คืนการฟื้นเลือด
+      }
       return { ok: true };
     } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
   },
@@ -332,13 +477,16 @@ const hudApi = {
   addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   take(p, n) { const r = rec(p); n = Number(n) || 0; if (r.mana < n) return false; r.mana -= n; updateBlock(r); save("players"); pushState(p); return true; },
   refill(p) { const r = rec(p); r.mana = config.mana.max; updateBlock(r); save("players"); pushState(p); return true; },
+  // v2.3.0 ให้แอดมินปลุกคนที่ล้มจากความหิว (ฟื้นทันที ที่โรงพยาบาล)
+  isDown: (p) => !!rec(p).down,
+  wake(p) { const r = rec(p); if (!r.down) return false; revive(p, r); return true; },
 };
 try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] register api failed: ${e && e.message}`); }
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); });
+Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); if (rec(p).down) save("players"); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }

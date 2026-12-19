@@ -557,7 +557,7 @@ $("content").addEventListener("click", (e) => {
   // มานา / HUD
   if (d.hd) return hudPick(d.hd);
   if (d.hdspell) return hudSpellPick(d.hdspell);
-  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
+  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
   if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: d.ndsw === "freeConsume" ? "กินฟรีด้วยคำสั่ง" : "หยุดลดตอนออฟไลน์" });
@@ -677,6 +677,7 @@ function renderHudCfg() {
   }
   out.push(row("", `<span class="ic">⛔</span>`, "มานาหมดแล้วร่ายไม่ได้", "ร่ายได้อีกเมื่อฟื้นถึงค่าที่ตั้ง", sw(m.block, 'data-hdsw="block"'), false),
     row('data-hd="unblockAt"', `<span class="ic">🔓</span>`, "ร่ายได้อีกครั้งเมื่อฟื้นถึง", "", `<span class="v">${m.unblockAt}</span><span class="ch">›</span>`),
+    ...starveRows(h.cfg.starve),
     `<div class="sec h">🖥 HUD บนจอผู้เล่น</div><div class="sec">ID · เลือด · มานา · อาหาร · น้ำ · พื้นหลังใส · ผู้เล่นกด H ซ่อน/แสดง</div>`,
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
     row('data-hd="scale"', `<span class="ic">🔍</span>`, "ขนาด", "100% = กว้างประมาณ 420px บนจอ 1920", `<span class="v">${u.scale}%</span><span class="ch">›</span>`),
@@ -688,6 +689,21 @@ function renderHudCfg() {
     // v1.9.5: sixski-hud v2.2.1+ ซ่อน UI เกมเสมอ ไม่มีสวิตช์แล้ว
     row("", `<span class="ic">🙈</span>`, "UI เกมถูกซ่อนเสมอ", "มินิแมพ แถบพลัง ช่องไอเทม เข็มทิศ · เหลือเวลา", "", false));
   return out.join("");
+}
+// v1.9.8 หิว / กระหาย → เลือดลด → ล้ม → ฟื้นที่โรงพยาบาล (sixski-hud v2.3.0)
+function starveRows(t) {
+  if (!t) return [`<div class="sec h">🍞 หิว / กระหาย</div>`, row("", `<span class="ic">⚠️</span>`, "ต้องใช้ sixski-hud v2.3.0 ขึ้นไป", "อัปเดต sixski-hud แล้ว restart", "", false)];
+  const hp = t.hospital;
+  return [`<div class="sec h">🍞 หิว / กระหาย</div><div class="sec">อาหารหรือน้ำหมด = เลือดลด · เลือดหมด = ล้มลงรอ แล้วฟื้นที่โรงพยาบาล</div>`,
+    row("", `<span class="ic">🩸</span>`, "หิว/กระหายแล้วเลือดลด", "ปิด = อาหาร/น้ำหมดไม่มีผลกับเลือด", sw(t.on, 'data-hdsw="starveOn"'), false),
+    row('data-hd="stEvery"', `<span class="ic">⏱</span>`, "ลดเลือดทุก", "", `<span class="v">${t.everySec} วินาที</span><span class="ch">›</span>`),
+    row('data-hd="stFood"', `<span class="ic">🍗</span>`, "อาหารหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม", `<span class="v">${t.foodPct}%</span><span class="ch">›</span>`),
+    row('data-hd="stWater"', `<span class="ic">💧</span>`, "น้ำหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม · หมดทั้งคู่ลดรวมกัน", `<span class="v">${t.waterPct}%</span><span class="ch">›</span>`),
+    row('data-hd="stDown"', `<span class="ic">😵</span>`, "ล้มลงนาน", "ขยับไม่ได้ ร่ายเวทไม่ได้ · ออกเกมแล้วเวลาไม่เดิน", `<span class="v">${t.downMin} นาที</span><span class="ch">›</span>`),
+    row('data-hd="stHp"', `<span class="ic">❤️</span>`, "ฟื้นมาพร้อมเลือด", "% ของเลือดเต็ม", `<span class="v">${t.reviveHpPct}%</span><span class="ch">›</span>`),
+    row('data-hd="stNeeds"', `<span class="ic">🥖</span>`, "ฟื้นมาพร้อมอาหาร / น้ำ", "ไม่ให้ล้มซ้ำทันที", `<span class="v">${t.reviveFood} / ${t.reviveWater}</span><span class="ch">›</span>`),
+    hp ? row('data-hd="stHospital"', `<span class="ic">🏥</span>`, "จุดโรงพยาบาล", `x ${Math.round(hp.x)} · y ${Math.round(hp.y)} · z ${Math.round(hp.z)} · ตั้งใหม่ด้วย /sethospital`, `<span class="v">ล้าง</span><span class="ch">›</span>`)
+      : row("", `<span class="ic">🏥</span>`, "จุดโรงพยาบาล", "ยังไม่ได้ตั้ง (ฟื้นตรงที่ล้ม) · ไปยืนในห้องพยาบาลแล้วพิมพ์ /sethospital", "", false)];
 }
 function numberPick(title, opts, cur, unit, fn) {
   openSheet(`<h4>${esc(title)}</h4>${opts.map((v) => `<div class="op" data-pick="${v}"><div>${v}${unit}</div>${Number(cur) === v ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
@@ -703,6 +719,14 @@ function hudPick(k) {
   if (k === "defaultCost") return numberPick("ร่ายเวท 1 ครั้งใช้มานา (ค่ากลาง)", [5, 10, 15, 20, 30], m.defaultCost, "", (n) => setM({ defaultCost: n }, `ร่ายเวทใช้ ${n}`));
   if (k === "unblockAt") return numberPick("ร่ายได้อีกครั้งเมื่อฟื้นถึง", [5, 10, 20, 30, 50], m.unblockAt, "", (n) => setM({ unblockAt: Math.max(1, n) }, `ปลดบล็อกที่ ${n}`));
   if (k === "spells") { S.spellList = !S.spellList; return renderAll(); }
+  const t = h.starve, setT = (patch, what) => emit("hdSet", { patch: { starve: patch }, what });
+  if (t && k === "stEvery") return numberPick("ลดเลือดทุกกี่วินาที", [5, 10, 15, 30, 60], t.everySec, " วินาที", (n) => setT({ everySec: Math.max(1, n) }, `ลดเลือดทุก ${n} วินาที`));
+  if (t && k === "stFood") return numberPick("อาหารหมด ลดเลือดครั้งละ (% ของเลือดเต็ม)", [1, 2, 3, 5, 10], t.foodPct, "%", (n) => setT({ foodPct: n }, `อาหารหมดลดเลือด ${n}%`));
+  if (t && k === "stWater") return numberPick("น้ำหมด ลดเลือดครั้งละ (% ของเลือดเต็ม)", [1, 2, 3, 5, 10], t.waterPct, "%", (n) => setT({ waterPct: n }, `น้ำหมดลดเลือด ${n}%`));
+  if (t && k === "stDown") return numberPick("ล้มลงนานกี่นาที", [1, 3, 5, 10, 15], t.downMin, " นาที", (n) => setT({ downMin: n }, `ล้มนาน ${n} นาที`));
+  if (t && k === "stHp") return numberPick("ฟื้นมาพร้อมเลือด (% ของเลือดเต็ม)", [10, 25, 50, 75, 100], t.reviveHpPct, "%", (n) => setT({ reviveHpPct: Math.max(1, Math.min(100, n)) }, `ฟื้นพร้อมเลือด ${n}%`));
+  if (t && k === "stNeeds") return numberPick("ฟื้นมาพร้อมอาหารและน้ำ (อย่างละ)", [10, 20, 30, 50, 100], t.reviveFood, "", (n) => setT({ reviveFood: Math.min(100, n), reviveWater: Math.min(100, n) }, `ฟื้นพร้อมอาหาร/น้ำ ${n}`));
+  if (t && k === "stHospital") return pickList("ล้างจุดโรงพยาบาล?", [["clear", "ล้าง (ฟื้นตรงที่ล้ม)"]], "", () => setT({ hospital: null }, "ล้างจุดโรงพยาบาล"));
   if (k === "defLayout") return pickList("ล้างจัดวางเริ่มต้นของทุกคน?", [["clear", "ล้าง กลับไปใช้ค่าของโค้ด"]], "", () => emit("hdSet", { patch: { defLayout: null }, what: "ล้างจัดวางเริ่มต้น HUD" }));
   if (k === "pos") return openSheet(`<h4>ตำแหน่ง HUD</h4>${[["bl", "↙ ล่างซ้าย"], ["tl", "↖ บนซ้าย"], ["br", "↘ ล่างขวา"], ["bc", "⬇ ล่างกลาง"]].map(([v, l]) => `<div class="op" data-pick="${v}"><div>${l}</div>${u.pos === v ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
     <div class="fl">หรือกำหนดเอง (% ของจอ · มุมซ้ายบนของ HUD)</div><div class="r2"><input id="px-in" class="in" placeholder="x %" value="${u.x}" /><input id="py-in" class="in" placeholder="y %" value="${u.y}" /></div><div class="ba"><button class="btn p" data-ok>ใช้ค่ากำหนดเอง${u.pos === "custom" ? " ✓" : ""}</button></div>`,
