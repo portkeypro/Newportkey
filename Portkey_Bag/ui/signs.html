@@ -7,9 +7,19 @@
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; pointer-events: none; }
     .slot { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; will-change: transform, opacity; }
+    /* v2.0.1 แผงเล็กตอนสร้าง/ย้ายร้าน */
+    #build { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 250px; display: none; flex-direction: column; gap: 6px; padding: 12px 14px;
+      background: rgba(18, 18, 21, .9); border: 1px solid #2c2c31; border-radius: 14px; color: #ececee; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; }
+    #build.on { display: flex; }
+    #build .t { font-weight: 700; color: #7bb6ff; font-size: 14px; }
+    #build .n { font-size: 16px; font-weight: 700; word-break: break-word; }
+    #build .i { color: #9a9aa2; font-size: 12px; }
+    #build .k { display: flex; flex-direction: column; gap: 4px; }
+    #build kbd { display: inline-block; min-width: 18px; text-align: center; background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; margin-right: 4px; color: #fff; font-family: inherit; }
   </style>
 </head>
 <body>
+<div id="build"></div>
 <script src="signs-render.js"></script>
 <script>
   // หน้านี้ไม่รับเมาส์/คีย์บอร์ด แค่วาดป้ายตามตำแหน่งที่ client/main.js คำนวณส่งมา
@@ -48,6 +58,22 @@
       el.style.display = "";
     }
     for (const id of Object.keys(slots)) if (!seen.has(id)) slots[id].style.display = "none";
+  });
+
+  // v2.0.1 แผงเล็กตอนสร้าง/ย้ายร้าน { on, mode: create|move, name, keys: { add, rotL, rotR } }
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const kl = (k) => { k = String(k || ""); if (/^num(pad)?\d$/i.test(k)) return "Num" + k.slice(-1); return k.charAt(0).toUpperCase() + k.slice(1); };
+  window.addEventListener("signs:build", (e) => {
+    const d = parse(e.detail) || {}, el = document.getElementById("build");
+    if (!d.on) { el.classList.remove("on"); el.innerHTML = ""; return; }
+    const k = d.keys || {}, move = d.mode === "move";
+    el.innerHTML = `<div class="t">🏪 ${move ? "กำลังย้ายร้าน" : "กำลังสร้างร้าน"}</div><div class="n">${esc(d.name)}</div>
+      <div class="i">เงา NPC อยู่ตรงหน้า เดินไปจุดที่ต้องการ</div>
+      <div class="k"><div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> เดิน</div>
+        <div><kbd>${esc(kl(k.rotL || "num4"))}</kbd><kbd>${esc(kl(k.rotR || "num6"))}</kbd> หมุน NPC</div>
+        <div><kbd>${esc(kl(k.add || "num0"))}</kbd> ${move ? "ย้ายมาตรงเงา" : "วางร้านตรงเงา"}</div>
+        <div><kbd>${esc(kl(d.menuKey || "home"))}</kbd> ยกเลิก</div></div>`;
+    el.classList.add("on");
   });
 
   if (typeof callEvent === "function") callEvent("signs:ready", null);

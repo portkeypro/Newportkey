@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.0.0";
+const VERSION = "2.0.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1384,7 +1384,7 @@ function startShopBuild(player, b) {
   shopBuilds.set(player.id, b);
   updateShopGhost(player, true);
   b.timer = setInterval(() => updateShopGhost(player, false), 400);
-  send(player, "pkbag:build", { on: true, keys: buildKeys() });
+  send(player, "pkbag:build", { on: true, keys: buildKeys(), mode: b.mode, name: b.name, menuKey: (() => { try { return String(host().menuKey() || "home"); } catch { return "home"; } })() });   // v2.0.1 mode/name = แผงเล็กมุมขวาจอ
 }
 function stopShopBuild(player) {
   const b = shopBuilds.get(player.id); if (!b) return;

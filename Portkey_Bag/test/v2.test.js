@@ -74,7 +74,8 @@ t("registers page 🎒 กระเป๋า in sixski-admin with bridge script"
 t("no Portkey_Admin mention in console", () => {
   const w = world(); w.run(`startUp()`);
   yes(!w.logs.some((l) => /Portkey_Admin/.test(l)), w.logs.join("\n"));
-  yes(w.logs.some((l) => /v2\.0\.0 ready/.test(l)), "ready line");
+  const ver = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+  yes(w.logs.some((l) => l.includes(`v${ver} ready`)), "ready line");
 });
 t("browse in game: preview does not bind game arrow keys (page handles ← → ↑)", () => {
   const w = world(); const p = w.mkP(1);

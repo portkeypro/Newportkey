@@ -139,7 +139,7 @@ function ensureSignView() {
   try {
     signView = Web.createView(UI("signs"), { focus: false, zIndex: 5 });
   } catch (e) { console.warn(`[${RES}] สร้างหน้าป้ายไม่ได้`, e); signView = null; return; }
-  Web.on(signView, "signs:ready", () => { signReady = true; sendSignDefs(); });
+  Web.on(signView, "signs:ready", () => { signReady = true; sendSignDefs(); sendBuildPanel(); });
   signTimer = setInterval(signFrame, 33);
 }
 
@@ -199,9 +199,15 @@ function viewIsOpen() { return !!view || adminOpen; }
 // ---------------------------------------------------------------------
 const buildBound = [];
 function buildUnbind() { for (const [k, h] of buildBound) { try { Key.unbind(k, "down", h); } catch { /* ไม่เป็นไร */ } } buildBound.length = 0; }
+// v2.0.1 แผงเล็กมุมขวาจอระหว่างวางร้าน (วาดในหน้าป้าย ซึ่งไม่รับเมาส์/คีย์บอร์ด เกมจึงยังเดินได้)
+let buildPanel = { on: false };
+function sendBuildPanel() { if (signView !== null && signReady) Web.emit(signView, "signs:build", buildPanel); }
 Events.on("pkbag:build", (raw) => {
   const d = parse(raw) || {};
   buildUnbind();
+  buildPanel = d.on ? { on: true, mode: d.mode || "create", name: d.name || "", keys: d.keys || {}, menuKey: d.menuKey || "home" } : { on: false };
+  ensureSignView();
+  sendBuildPanel();
   if (!d.on) return;
   const k = d.keys || {};
   const add = (key, op) => { key = String(key || "").toLowerCase(); if (!key) return; const h = () => Events.emitServer("pkbag:buildOp", { op }); try { Key.bind(key, h); buildBound.push([key, h]); } catch (e) { console.warn(`[${RES}] bind ${key} failed`, e); } };
