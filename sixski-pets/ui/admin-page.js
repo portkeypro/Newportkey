@@ -49,6 +49,8 @@
     const D = X.drop || {};
     return `<div class="sec h">🎁 ของดรอประหว่างเลี้ยง (สุ่ม 1 ครั้งต่อตัว · หล่นข้างสัตว์ มีไฟเรือง · เจ้าของกด F เก็บ)${D.onGround ? ` · บนพื้นตอนนี้ ${D.onGround} ชิ้น` : ""}</div>
       ${SX.row('data-pt="drop" data-v="chance"', `<span class="ic">🎲</span>`, "โอกาสได้ของ", "ต่อสัตว์ 1 ตัว · 0 = ปิด", `<span class="v">${D.chance}%</span><span class="ch">›</span>`)}
+      ${SX.row('data-pt="drop" data-v="good"', `<span class="ic">🌟</span>`, "โอกาสเป็นของดี", "ราคา x3 ของธรรมดา", `<span class="v">${D.good}%</span><span class="ch">›</span>`)}
+      ${SX.row('data-pt="drop" data-v="rare"', `<span class="ic">💎</span>`, "โอกาสเป็นของหายาก", "ราคา x10 ของธรรมดา", `<span class="v">${D.rare}%</span><span class="ch">›</span>`)}
       ${SX.row('data-pt="drop" data-v="lifeSec"', `<span class="ic">⏳</span>`, "หายไปถ้าไม่เก็บใน", "", `<span class="v">${D.lifeSec} วิ</span><span class="ch">›</span>`)}
       ${SX.row('data-pt="drop" data-v="glow"', `<span class="ic">✨</span>`, "ความสว่างไฟ", "0 = ไม่มีไฟ · สีตามความหายาก", `<span class="v">${D.glow}</span><span class="ch">›</span>`)}
       ${SX.row('data-pt="drop" data-v="zCm"', `<span class="ic">↕</span>`, "ยกของจากพื้น (ซม.)", "ของจมดิน = ใส่ค่าบวก · ลอย = ค่าลบ", `<span class="v">${D.zCm}</span><span class="ch">›</span>`)}`;
@@ -143,6 +145,8 @@
     if (a === "drop") {
       const D = X.drop || {};
       if (d.v === "chance") askNum("โอกาสได้ของ", D.chance, "%", 0, 100, (n) => act("dropCfg", { chance: n }));
+      if (d.v === "good") askNum("โอกาสเป็นของดี", D.good, "%", 0, 100, (n) => act("dropCfg", { good: n }));
+      if (d.v === "rare") askNum("โอกาสเป็นของหายาก", D.rare, "%", 0, 100, (n) => act("dropCfg", { rare: n }));
       if (d.v === "lifeSec") askNum("หายไปถ้าไม่เก็บใน", D.lifeSec, "วิ", 10, 3600, (n) => act("dropCfg", { lifeSec: n }));
       if (d.v === "glow") askNum("ความสว่างไฟ", D.glow, "", 0, 1000, (n) => act("dropCfg", { glow: n }));
       if (d.v === "zCm") askNum("ยกของจากพื้น", D.zCm, "ซม.", -300, 300, (n) => act("dropCfg", { zCm: n }));

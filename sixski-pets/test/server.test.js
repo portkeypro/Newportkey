@@ -116,7 +116,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.7\.3 ready .* pictures 13 · drop pictures 13 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.8\.0 ready .* pictures 13 · drop pictures 39 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -162,7 +162,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.7\.3 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.8\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
@@ -350,7 +350,7 @@ test("โตเต็มวัย = การ์ดสถานะใช้ร�
 // ---------------- v1.7.0 ของดรอป ----------------
 const DROP_SP = SPECIES.map((s) => s.toLowerCase());
 function dropWorld(opts = {}) {
-  const w = makeWorld({ host: true, perms: ADMIN, random: () => 0.1, ...opts });  // 0.1 = ได้ของ (10 < 60) ที่ 26%
+  const w = makeWorld({ host: true, perms: ADMIN, random: () => 0.1, farm: { npcs: [], drop: { good: 0, rare: 0 } }, ...opts });  // 0.1 = ได้ของ (10 < 60) ที่ 26% · ปิดของดี/หายาก (เทส v1.7)
   const a = w.player(1), u = w.player(2);
   w.clientHandlers["pets:hello"](u, "{}");
   w.bagApi.give(u, "pet_baby_puffskein", 1); w.bagApi.give(u, "pet_food", 2); w.bagApi.give(u, "pet_water", 2);
@@ -431,7 +431,7 @@ test("ดรอป: สุ่มไม่ได้ = ไม่มีของ ·
   assert.strictEqual(w.objs.size, 0);
   u.chat = []; w.fire("chatCommand", u, "/petcheck", "petcheck");
   const line = u.chat.find((l) => l.startsWith("[pets] Drops:"));
-  assert.strictEqual(line, "[pets] Drops: chance 60% · 3 min · pictures 13/13 · model OK · light made 0 failed 0 · on ground 0 · your pet: no drop this time");
+  assert.strictEqual(line, "[pets] Drops: chance 60% (good 0% · rare 0%) · 3 min · pictures 39/39 · model OK · light made 0 failed 0 · on ground 0 · your pet: no drop this time");
 });
 
 test("ดรอป: เกมไม่มีคำสั่งวางโมเดล/ไฟ = ยังมีป้ายให้เก็บได้ ไม่พัง", () => {
@@ -476,7 +476,7 @@ test("แอดมิน: ใช้ราคาแนะนำ (โต 10 นา
   assert.ok(/12 Sickles/.test(w.bagApi.catalog.pet_drop_puffskein.desc));
   assert.ok(/บันทึกแล้ว/.test(w.admin(a, "dropCfg", { chance: 100, lifeSec: 5, glow: 80, zCm: -20 })));
   u.chat = []; w.fire("chatCommand", u, "/petcheck", "petcheck");
-  assert.ok(u.chat.some((l) => /Drops: chance 100% · 0.2 min/.test(l)), u.chat.join("\n"));
+  assert.ok(u.chat.some((l) => /Drops: chance 100% \(good 25% · rare 5%\) · 0.2 min/.test(l)), u.chat.join("\n"));
   assert.ok(w.admin(u, "dropCfg", { chance: 0 }).error);
 });
 
@@ -601,6 +601,75 @@ test("แสง: ตั้งความสว่าง 0 = ไม่สร้�
   w.admin(a, "dropCfg", { glow: 0 });
   grow(() => w.objs.size > 0);
   assert.strictEqual(w.lights.size, 0); assert.ok(dropsNow()[0].color);
+});
+
+// ---------------- v1.8.0 ของดรอป 3 ระดับ ----------------
+const VAR_SP = DROP_SP;
+test("ของดี / ของหายาก: มีรูปครบ 26 ชิ้น (webp 256x256 พื้นใส) · ลงทะเบียนไอเท็มครบ 39 พร้อมรูปและราคา", () => {
+  for (const n of VAR_SP) for (const suf of ["_good", "_rare"]) {
+    const b = fs.readFileSync(path.join(RES_DIR, "ui", "img", `drop_${n}${suf}.webp`));
+    assert.strictEqual(b.slice(12, 16).toString(), "VP8X", n + suf); assert.strictEqual(b.readUIntLE(24, 3) + 1, 256);
+  }
+  const w = makeWorld();
+  for (const n of VAR_SP) for (const suf of ["", "_good", "_rare"]) assert.strictEqual(w.bagApi.catalog[`pet_drop_${n}${suf}`].image, `fw://resources/sixski-pets/ui/img/drop_${n}${suf}.webp`, n + suf);
+  const g = w.bagApi.catalog.pet_drop_niffler_good, r = w.bagApi.catalog.pet_drop_niffler_rare;
+  assert.deepStrictEqual([g.label, r.label, r.icon], ["แหวนทองที่ขุดเจอ", "มงกุฎทองประดับพลอย", "💎"]);
+  assert.ok(/ของดี · .* 60 Sickles/.test(g.desc) && /ของหายาก · .* 200 Sickles/.test(r.desc), g.desc + " | " + r.desc);
+});
+function varWorld(rnd) {
+  const w = makeWorld({ host: true, perms: ADMIN, random: () => rnd });
+  const u = w.player(2); w.clientHandlers["pets:hello"](u, "{}");
+  w.bagApi.give(u, "pet_baby_puffskein", 1); w.bagApi.give(u, "pet_food", 1); w.bagApi.give(u, "pet_water", 1); w.release(u);
+  w.clientHandlers["pets:card"](u, JSON.stringify({ type: "feed", kind: "food" })); w.clientHandlers["pets:card"](u, JSON.stringify({ type: "feed", kind: "water" }));
+  for (let i = 0; i < 500 && !w.objs.size; i++) w.tickFast(10000);
+  const ds = (u.events.filter(([e]) => e === "pets:drops").pop() || [0, []])[1];
+  return { w, u, ds };
+}
+test("สุ่มได้ของดี (25%): ชื่อ/รูป/แสงของดี · แจ้ง 🌟 · เก็บแล้วได้ไอเท็มของดี", () => {
+  const { w, u, ds } = varWorld(0.1);  // สุ่มระดับ = 10 → ของดี (5 ≤ 10 < 30)
+  assert.strictEqual(ds.length, 1);
+  assert.deepStrictEqual([ds[0].name, ds[0].v, ds[0].color], ["ขนพัฟสกีนสีทอง", 1, "#7fd0ff"]);
+  assert.ok(ds[0].img.endsWith("/drop_puffskein_good.webp"));
+  assert.strictEqual([...w.lights.values()][0].color, "#7fd0ff");
+  assert.ok(w.notes(u).some((n) => /^🌟 ของดี! ลูกพัฟสกีนทำ ขนพัฟสกีนสีทอง หล่นไว้!/.test(n.msg)));
+  pick(w, u, ds[0].id);
+  assert.strictEqual(w.bagApi.items.pet_drop_puffskein_good, 1); assert.ok(!w.bagApi.items.pet_drop_puffskein);
+  assert.ok(/เก็บ ขนพัฟสกีนสีทอง แล้ว · ขายได้ที่ NPC รับซื้อ 💰 30/.test(w.notes(u).pop().msg));
+});
+test("สุ่มได้ของหายาก (5%): แสงทอง · แจ้ง 💎", () => {
+  const { w, u, ds } = varWorld(0.02);
+  assert.deepStrictEqual([ds[0].name, ds[0].v, ds[0].color], ["ลูกแก้วขนพัฟสกีน", 2, "#ffcf4a"]);
+  assert.ok(w.notes(u).some((n) => /^💎 ของหายาก! /.test(n.msg)));
+  pick(w, u, ds[0].id); assert.strictEqual(w.bagApi.items.pet_drop_puffskein_rare, 1);
+});
+test("สุ่มได้ของธรรมดา (70%)", () => {
+  const { ds } = varWorld(0.5);
+  assert.deepStrictEqual([ds[0].name, ds[0].v], ["ขนพัฟสกีน", 0]);
+});
+test("ร้านรับซื้อ: ของดี/หายากโชว์เมื่อมี · ขายตามไอเท็ม · ขายทั้งหมดรวมทุกระดับ · ไอเท็มแปลกขายไม่ได้", () => {
+  const farm = { npcs: [{ id: "b1", kind: "buyer", name: "รับซื้อ", look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] }] };
+  const w = makeWorld({ farm }), p = w.player(1);
+  const open = () => { w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "b1" })); return p.events.filter(([e]) => e === "pets:shop").pop()[1]; };
+  assert.ok(!open().drops.some((x) => x.v > 0), "ไม่มีของดี/หายาก = ไม่โชว์");
+  w.bagApi.give(p, "pet_drop_niffler_good", 2); w.bagApi.give(p, "pet_drop_niffler_rare", 1); w.bagApi.give(p, "pet_drop_niffler", 1);
+  const sh = open().drops.filter((x) => x.sp === "Niffler");
+  assert.deepStrictEqual(sh.map((x) => [x.item, x.th, x.price, x.have]), [["pet_drop_niffler", "เหรียญเก่าที่ขุดเจอ", 20, 1], ["pet_drop_niffler_good", "แหวนทองที่ขุดเจอ", 60, 2], ["pet_drop_niffler_rare", "มงกุฎทองประดับพลอย", 200, 1]]);
+  const act = (d) => w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id: "b1", ...d })); const msg = () => p.events.filter(([e]) => e === "pets:shopMsg").pop()[1];
+  act({ type: "sellDrop", item: "pet_drop_niffler_good", qty: 1 });
+  assert.deepStrictEqual([w.bagApi.items.pet_drop_niffler_good, msg().msg], [1, "ขายของ 1 ชิ้น ได้ 60 Sickles"]);
+  act({ type: "sellDrop", item: "pet_drop_niffler_x", qty: 1 }); assert.strictEqual(msg().ok, false);
+  act({ type: "sellAll" });
+  assert.deepStrictEqual([w.bagApi.items.pet_drop_niffler, w.bagApi.items.pet_drop_niffler_good, w.bagApi.items.pet_drop_niffler_rare], [0, 0, 0]);
+  assert.strictEqual(msg().msg, "ขายของ 3 ชิ้น ได้ 280 Sickles");
+});
+test("แอดมิน: ตั้งโอกาสของดี/หายาก · รวมเกิน 100% ถูกปรับ · /petcheck บอก", () => {
+  const w = makeWorld({ host: true, perms: ADMIN }), a = w.player(1);
+  w.admin(a, "dropCfg", { good: 40, rare: 10 });
+  a.chat = []; w.fire("chatCommand", a, "/petcheck", "petcheck");
+  assert.ok(a.chat.some((l) => /Drops: chance 60% \(good 40% · rare 10%\) · 3 min · pictures 39\/39/.test(l)), a.chat.join("\n"));
+  w.admin(a, "dropCfg", { good: 95, rare: 10 });
+  a.chat = []; w.fire("chatCommand", a, "/petcheck", "petcheck");
+  assert.ok(a.chat.some((l) => /good 90% · rare 10%/.test(l)));
 });
 
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
