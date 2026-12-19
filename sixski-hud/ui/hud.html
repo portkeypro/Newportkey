@@ -61,7 +61,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const BW = 1600, BH = 900;
   // หลอดแก้ว (v2.2.0): ภาพ 168x494 · ช่องของเหลวอยู่ที่ x 46-122, y 118-353 (โค้งมุม 37) · ตัวเลขอยู่บนป้ายช่วง y ~430
   // vial_*_empty.png = ภาพเดียวกันแต่ช่องของเหลวมืด · VK = ขนาดหลอดเทียบกับโลโก้
-  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 438, VK = 1.25;
+  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 236, VK = 1.25; // v2.2.8: NUM_Y = กลางหลอดแก้ว (เดิม 438 = บนแป้นใต้หลอด)
   const VIALS = [
     { id: "hp", label: "HP", c: "255,110,100", wave: 1.6, caus: 4 },
     { id: "mp", label: "MP", c: "130,190,255", wave: 1.6, caus: 5 },
@@ -184,7 +184,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       e.fx1.style.cssText = `position:absolute;left:-30%;top:-10%;width:160%;height:120%;background:radial-gradient(ellipse 30% 12% at 30% 30%,rgba(${b.c},.55),transparent 70%),radial-gradient(ellipse 25% 10% at 70% 55%,rgba(255,255,255,.35),transparent 70%),radial-gradient(ellipse 35% 14% at 40% 80%,rgba(${b.c},.45),transparent 70%);mix-blend-mode:screen;filter:blur(${Math.max(1, 2 * k)}px);animation:vcaus ${b.caus}s ease-in-out infinite`;
       e.fx3.style.cssText = `position:absolute;left:-10%;top:${Math.max(0, cut - TY0 * k) - 1}px;width:120%;height:${Math.max(2, 5 * k)}px;background:linear-gradient(rgba(255,255,255,.5),rgba(${b.c},0));transform-origin:50% 50%;animation:vslosh 2.6s ease-in-out infinite`;
       // ตัวเลข: โชว์แค่ค่าปัจจุบัน (ค่าเต็มคือ 100 อยู่แล้ว) · ไม่มีค่า = "-"
-      const fs = Math.max(12, 34 * k);
+      const fs = Math.max(9, Math.min(34 * k, (TX1 - TX0) * k * 0.5)); // ไม่ให้เลขกว้างเกินหลอด
       e.num.textContent = v ? `${Math.round(v.cur)}` : "-";
       e.num.style.cssText = `left:-20px;top:${NUM_Y * k - fs / 2}px;width:${Wd + 40}px;height:${fs}px;font-size:${fs}px`;
     }
