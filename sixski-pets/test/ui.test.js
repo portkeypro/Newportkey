@@ -59,5 +59,38 @@ test("hud.html: ไม่บอกรอบให้อาหารตอนก�
 test("shop.html: แถวอาหาร / น้ำ ใช้รูป (ไม่มีรูป = อีโมจิ)", () => {
   assert.ok(scriptOf("shop.html").includes('icon({ img: o.img, em: k === "food" ? "🥕" : "💧" })'));
 });
+// v1.7.0
+function domRun(file) {
+  const els = [], listeners = {};
+  const mk = () => ({ style: {}, classList: { toggle() {}, add() {}, remove() {} }, remove() {}, offsetWidth: 10, offsetHeight: 10, innerHTML: "", className: "" });
+  const ctx = { window: { innerWidth: 1920, innerHeight: 1080, addEventListener: (n, f) => { listeners[n] = f; } }, document: { body: { appendChild: (e) => els.push(e) }, createElement: () => mk() }, JSON, String, Array, Object, Number, Math, RegExp, Set };
+  vm.createContext(ctx); vm.runInContext(scriptOf(file), ctx);
+  return { els, fire: (n, d) => listeners[n]({ detail: JSON.stringify(d) }) };
+}
+test("labels.html: ป้ายของดรอป = รูป + ชื่อ + กด F เก็บ · รูปแปลกไม่ใส่", () => {
+  const L = domRun("labels.html");
+  L.fire("labels:defs", [{ id: "drop_a", kind: "drop", name: "ขนพัฟสกีน", img: "fw://resources/sixski-pets/ui/img/drop_puffskein.webp" }, { id: "drop_b", kind: "drop", name: "x", img: '"><script>' }]);
+  assert.strictEqual(L.els[0].className, "lb drop");
+  assert.ok(L.els[0].innerHTML.includes('<img src="fw://resources/sixski-pets/ui/img/drop_puffskein.webp">'), L.els[0].innerHTML);
+  assert.ok(L.els[0].innerHTML.includes("ขนพัฟสกีน") && L.els[0].innerHTML.includes("<b>F</b> เก็บ"));
+  assert.ok(!L.els[1].innerHTML.includes("<script>") && L.els[1].innerHTML.includes("🎁"));
+});
+test("shop.html: หมวดของจากสัตว์ + ปุ่มขายทีละชิ้น (sellDrop)", () => {
+  const sc = scriptOf("shop.html");
+  assert.ok(sc.includes('data-selld="${esc(s.sp)}"') && sc.includes('send("sellDrop", { sp: sd.dataset.selld, qty: 1 })'));
+  assert.ok(sc.includes("ของจากสัตว์") && sc.includes("(D.sell || []).concat(D.drops || [])"));
+});
+test("client: ของดรอปอยู่ในป้าย + หาของใกล้ตัว · กด F ใกล้ของ = pets:pick", () => {
+  const c = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
+  new vm.Script(c);
+  assert.ok(c.includes('Events.emitServer(near.kind === "drop" ? "pets:pick" : "pets:npc", { id: near.id })'));
+  assert.ok(c.includes("for (const n of npcs.concat(drops))") && c.includes('on("pets:drops"'));
+});
+test("admin-page.js: ปุ่มใช้ราคาแนะนำ + ตั้งค่าดรอป + คอลัมน์ราคาของดรอป", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
+  assert.ok(s.includes('a === "preset"') && s.includes('act("preset", {})'));
+  for (const k of ["chance", "lifeSec", "glow", "zCm"]) assert.ok(s.includes(`act("dropCfg", { ${k}: n })`), k);
+  assert.ok(s.includes('"sell", "dropPrice", "weight"'));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

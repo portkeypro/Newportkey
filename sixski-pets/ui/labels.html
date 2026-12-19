@@ -28,6 +28,11 @@
   .zone .bx { background: rgba(10, 22, 34, .78); border-color: #85B7EB; }
   .zone .t { color: #E6F1FB; } .zone .s { color: #B5D4F4; }
   .zone .f { display: none !important; }
+  /* v1.7.0 ของดรอปบนพื้น */
+  .drop .bx { background: rgba(40, 30, 6, .80); border-color: #FAC775; padding: 4px 10px 5px; }
+  .drop .t { color: #FFF4D6; font-size: 15px; } .drop .s { color: #FAC775; }
+  .drop .f { background: #BA7517; } .drop .f b { background: #412402; }
+  .drop img { width: 26px; height: 26px; object-fit: contain; vertical-align: middle; margin-right: 4px; }
 </style>
 </head>
 <body>
@@ -36,18 +41,19 @@
   const els = {};
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
-  const SUB = { shop: "ขายลูกสัตว์ · อาหาร · น้ำ", buyer: "รับซื้อสัตว์โตเต็มวัย", zone: "เขตเลี้ยงสัตว์ · ปล่อยสัตว์ได้ในเขตนี้" };
-  const ICON = { shop: "🏡", buyer: "💰", zone: "📍" };
+  const SUB = { shop: "ขายลูกสัตว์ · อาหาร · น้ำ", buyer: "รับซื้อสัตว์โตเต็มวัย", zone: "เขตเลี้ยงสัตว์ · ปล่อยสัตว์ได้ในเขตนี้", drop: "ของจากสัตว์เลี้ยง ✨" };
+  const ICON = { shop: "🏡", buyer: "💰", zone: "📍", drop: "🎁" };
   function defs(list) {
     const keep = new Set();
     for (const n of Array.isArray(list) ? list : []) {
       if (!n || !n.id) continue;
       keep.add(n.id);
-      const kind = n.kind === "buyer" ? "buyer" : n.kind === "zone" ? "zone" : "shop";
+      const kind = n.kind === "buyer" ? "buyer" : n.kind === "zone" ? "zone" : n.kind === "drop" ? "drop" : "shop";
+      const ic = kind === "drop" && /^fw:\/\/resources\/[\w-]+\/ui\/img\/[a-z_]+\.(webp|png)$/.test(n.img || "") ? `<img src="${esc(n.img)}">` : ICON[kind];
       let el = els[n.id];
       if (!el) { el = document.createElement("div"); el.style.opacity = "0"; document.body.appendChild(el); els[n.id] = el; }
       el.className = "lb " + kind;
-      el.innerHTML = `<div class="bx"><div class="t">${ICON[kind]} ${esc(n.name || (kind === "buyer" ? "รับซื้อสัตว์" : kind === "zone" ? "เขตเลี้ยงสัตว์" : "ร้านสัตว์เลี้ยง"))}</div><div class="s">${SUB[kind]}${kind === "zone" && n.r ? ` · รัศมี ${esc(n.r)} ม.` : ""}</div><div class="f">กด <b>F</b> ${kind === "buyer" ? "ขายสัตว์" : "เปิดร้าน"}</div></div>`;
+      el.innerHTML = `<div class="bx"><div class="t">${ic} ${esc(n.name || (kind === "buyer" ? "รับซื้อสัตว์" : kind === "zone" ? "เขตเลี้ยงสัตว์" : kind === "drop" ? "ของจากสัตว์" : "ร้านสัตว์เลี้ยง"))}</div><div class="s">${SUB[kind]}${kind === "zone" && n.r ? ` · รัศมี ${esc(n.r)} ม.` : ""}</div><div class="f">กด <b>F</b> ${kind === "buyer" ? "ขายสัตว์" : kind === "drop" ? "เก็บ" : "เปิดร้าน"}</div></div>`;
       el._w = 0;
     }
     for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }

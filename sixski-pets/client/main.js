@@ -1,5 +1,6 @@
 // =====================================================================
-// sixski-pets (ฝั่งผู้เล่น)  v1.3.2
+// sixski-pets (ฝั่งผู้เล่น)  v1.7.0
+// - v1.7.0 ของดรอปบนพื้น: ป้าย 🎁 ลอยเหนือของ · เข้าใกล้แล้วกด F เก็บ
 // - การ์ดสถานะลอยบนหัวสัตว์ของเรา (v1.3.0) · กด Z = จัดการ: ตามฉัน · นั่งรอ · 📦 เก็บ (ตัวโต)
 //   สัตว์ยังไม่ออกมา / ไกลเกิน 30 ม. / อ่านตำแหน่งไม่ได้ = การ์ดกลับไปมุมจอ
 // - ป้ายภาษาไทยลอยบนหัว NPC ฟาร์มตลอด (v1.2.0) · เข้าใกล้ = ขึ้น "กด F" · กด F เปิดร้าน / รับซื้อ
@@ -16,7 +17,7 @@
   const bindKey = (k, fn) => { try { Key.bind(k, "down", fn); return true; } catch { try { Key.bind(k, fn); return true; } catch (e) { console.warn(`[${RES}] bind ${k}:`, e && e.message ? e.message : e); return false; } } };
   const unbindKey = (k, fn) => { try { Key.unbind(k, "down", fn); } catch { try { Key.unbind(k, fn); } catch { /* ไม่เป็นไร */ } } };
 
-  let status = { has: false }, npcs = [], zones = [], rangeM = 3, near = null;  // v1.5.0 zones = ป้ายเขตเลี้ยงสัตว์
+  let status = { has: false }, npcs = [], zones = [], drops = [], rangeM = 3, near = null;  // v1.7.0 drops = ของดรอปของเรา  // v1.5.0 zones = ป้ายเขตเลี้ยงสัตว์
   let label = { on: true, rangeM: 30, fade: 72, heightCm: 0 };   // ป้ายบนหัว NPC (v1.2.0)
   let otherUi = false;                                  // มีหน้าต่างอื่นเปิดอยู่ (เมนู ADMIN / กระเป๋า / พร็อพ)
   // ---------------- HUD (การ์ด + ป้าย NPC) ----------------
@@ -110,7 +111,7 @@
     shop = null; shopReady = false;
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
   }
-  const pressF = () => { if (near && shop === null && !hudInteractive) Events.emitServer("pets:npc", { id: near.id }); };
+  const pressF = () => { if (near && shop === null && !hudInteractive) Events.emitServer(near.kind === "drop" ? "pets:pick" : "pets:npc", { id: near.id }); };
 
   // ---------------- ป้ายบนหัว NPC (v1.2.0) ----------------
   // คำนวณตำแหน่งหัว NPC บนจอจากกล้อง แล้ววาดในหน้าเว็บโปร่งใส (ฟอนต์เกมไม่มีภาษาไทย)
@@ -118,13 +119,13 @@
   let lView = null, lReady = false, lTimer = null, lFail = 0;
   const lSeen = {};
   on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; });
-  function labelsDefs() { if (lView !== null && lReady) { try { Web.emit(lView, "labels:defs", npcs.concat(zones).map((n) => ({ id: n.id, kind: n.kind, name: n.name, r: n.r }))); } catch { /* ไม่เป็นไร */ } } }
+  function labelsDefs() { if (lView !== null && lReady) { try { Web.emit(lView, "labels:defs", npcs.concat(zones, drops).map((n) => ({ id: n.id, kind: n.kind, name: n.name, r: n.r, img: n.img }))); } catch { /* ไม่เป็นไร */ } } }
   function labelsStop() {
     if (lTimer !== null) { try { clearInterval(lTimer); } catch { /* ไม่เป็นไร */ } lTimer = null; }
     if (lView !== null) { try { Web.destroyView(lView); } catch { /* ไม่เป็นไร */ } lView = null; lReady = false; }
   }
   function labelsSync() {
-    if (!label.on || !(npcs.length + zones.length) || lFail > 3) return labelsStop();
+    if (!label.on || !(npcs.length + zones.length + drops.length) || lFail > 3) return labelsStop();
     if (lView === null) {
       try { lView = Web.createView(URL("labels"), { focus: false, zIndex: 4 }); } catch (e) { lFail++; console.warn(`[${RES}] labels`, e && e.message ? e.message : e); lView = null; return; }
       const id = lView;
@@ -148,8 +149,8 @@
       try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ใช้ค่าเริ่มต้น */ }
       const focal = (W / 2) / Math.tan((fovDeg * RAD) / 2);
       const maxCm = label.rangeM * 100, fadeCm = maxCm * (label.fade / 100), now = Date.now();
-      for (const n of npcs.concat(zones)) {
-        const p = { x: n.x, y: n.y, z: n.z + HEAD_CM + label.heightCm };
+      for (const n of npcs.concat(zones, drops)) {
+        const p = { x: n.x, y: n.y, z: n.z + (n.kind === "drop" ? 45 : HEAD_CM + label.heightCm) };
         const d = { x: p.x - cam.x, y: p.y - cam.y, z: p.z - cam.z };
         const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
         if (depth < 30) continue;
@@ -177,7 +178,7 @@
   function scan() {
     let best = null, bd = Infinity;
     let at = null; try { at = LocalPlayer.getPosition(); } catch { at = null; }
-    if (at) for (const n of npcs) { const d = Math.hypot(n.x - at.x, n.y - at.y, n.z - at.z); if (d < rangeM * 100 && d < bd) { bd = d; best = n; } }
+    if (at) for (const n of npcs.concat(drops)) { const d = Math.hypot(n.x - at.x, n.y - at.y, n.z - at.z); if (d < rangeM * 100 && d < bd) { bd = d; best = n; } }
     if ((best && best.id) !== (near && near.id)) { near = best; hudSync(); }
     if (shop !== null && !near) shopClose();
   }
@@ -193,6 +194,7 @@
     on("pets:npcs", (raw) => { const d = parse(raw) || {}; npcs = Array.isArray(d.list) ? d.list : []; zones = Array.isArray(d.zones) ? d.zones : []; rangeM = Number(d.rangeM) || 3;
       if (d.label) { label = { on: d.label.on !== false, rangeM: Number(d.label.rangeM) || 30, fade: Number.isFinite(Number(d.label.fade)) ? Number(d.label.fade) : 72, heightCm: Number(d.label.heightCm) || 0 }; PET_MAX_CM = (Number(d.label.petM) || 30) * 100; }
       scan(); labelsSync(); hudSync(); });
+    on("pets:drops", (raw) => { const d = parse(raw); drops = Array.isArray(d) ? d : []; scan(); labelsSync(); });
     on("pets:shop", (raw) => shopOpen(parse(raw) || {}));
     on("pets:shopMsg", (raw) => { const d = parse(raw) || {}; if (shop !== null && shopReady) Web.emit(shop, "shop:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`); });
     on("pets:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) notify(`🐾 ${d.msg}`); if (hud !== null && hudReady) Web.emit(hud, "hud:toast", d); });
