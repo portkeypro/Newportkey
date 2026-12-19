@@ -60,10 +60,14 @@
     $("title").textContent = `${D.kind === "buyer" ? "💰" : "🏡"} ${D.name}`;
     $("money").textContent = `${Number(D.money || 0).toLocaleString()} ${D.currency}`;
     if (D.kind === "buyer") {
-      const has = (D.sell || []).filter((s) => s.have > 0);
-      $("sub").textContent = "รับซื้อสัตว์ตัวโตในกระเป๋า · เลี้ยงให้โตแล้วกด 📦 เก็บเข้ากระเป๋าก่อน";
-      $("list").innerHTML = (D.sell || []).map((s) => `<div class="row"><div class="ic">${icon(s)}</div><div class="t"><b>${esc(s.th)}</b><small>รับซื้อตัวละ ${s.price} ${esc(D.currency)} · <span class="have">มี ${s.have} ตัว</span></small></div>
-        <button class="btn g" data-sell="${esc(s.sp)}" ${s.have ? "" : "disabled"}>ขาย 1 ตัว</button></div>`).join("") || `<div class="empty">NPC นี้ยังไม่รับซื้อสัตว์ชนิดใด</div>`;
+      const has = (D.sell || []).concat(D.drops || []).filter((s) => s.have > 0);
+      $("sub").textContent = "รับซื้อสัตว์ตัวโต และของจากสัตว์ในกระเป๋า";
+      const pets = (D.sell || []).map((s) => `<div class="row"><div class="ic">${icon(s)}</div><div class="t"><b>${esc(s.th)}</b><small>รับซื้อตัวละ ${s.price} ${esc(D.currency)} · <span class="have">มี ${s.have} ตัว</span></small></div>
+        <button class="btn g" data-sell="${esc(s.sp)}" ${s.have ? "" : "disabled"}>ขาย 1 ตัว</button></div>`).join("");
+      // v1.7.0 ของจากสัตว์ (ของดรอป)
+      const drops = (D.drops || []).map((s) => `<div class="row"><div class="ic">${icon(s)}</div><div class="t"><b>${esc(s.th)}</b><small>รับซื้อชิ้นละ ${s.price} ${esc(D.currency)} · <span class="have">มี ${s.have} ชิ้น</span></small></div>
+        <button class="btn g" data-selld="${esc(s.sp)}" ${s.have ? "" : "disabled"}>ขาย 1 ชิ้น</button></div>`).join("");
+      $("list").innerHTML = pets || drops ? `${pets ? `<div class="sec">สัตว์ตัวโต</div>${pets}` : ""}${drops ? `<div class="sec">ของจากสัตว์</div>${drops}` : ""}` : `<div class="empty">NPC นี้ยังไม่รับซื้อสัตว์ชนิดใด</div>`;
       const total = has.reduce((t, s) => t + s.price * s.have, 0);
       $("extra").innerHTML = has.length ? `<button class="btn g" data-a="sellAll">ขายทั้งหมด (${total.toLocaleString()} ${esc(D.currency)})</button>` : "";
       return;
@@ -81,6 +85,7 @@
     const qb = e.target.closest("[data-q]"); if (qb) { Q[qb.dataset.q] = Math.max(1, Math.min(20, q(qb.dataset.q) + Number(qb.dataset.d))); return render(); }
     const b = e.target.closest("[data-buy]"); if (b) return send("buy", { what: b.dataset.buy, qty: q(b.dataset.buy) });
     const s = e.target.closest("[data-sell]"); if (s && !s.disabled) return send("sell", { sp: s.dataset.sell, qty: 1 });
+    const sd = e.target.closest("[data-selld]"); if (sd && !sd.disabled) return send("sellDrop", { sp: sd.dataset.selld, qty: 1 });
     const a = e.target.closest("[data-a]"); if (a) return send(a.dataset.a);
     if (e.target.closest("[data-r]")) { setPos(null); return send("pos", { x: null }); }
   });

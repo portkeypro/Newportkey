@@ -32,16 +32,26 @@
     const spRows = X.species.map((s) => `<tr class="${s.on ? "" : "off"}">
       <td><span style="font-size:18px">${icon(s)}</span></td><td><b>${esc(s.th)}</b></td>
       <td>${SX.sw(s.on, `data-pt="spOn" data-sp="${esc(s.sp)}"`)}</td>
-      ${["price", "growMin", "feedMin", "sell", "weight"].map((k) => `<td><input class="in pt-num" type="number" min="0" step="${k === "weight" ? "0.1" : "1"}" value="${s[k]}" data-sp="${esc(s.sp)}" data-k="${k}"></td>`).join("")}</tr>`).join("");
+      ${["price", "growMin", "feedMin", "sell", "dropPrice", "weight"].map((k) => `<td><input class="in pt-num" type="number" min="0" step="${k === "weight" ? "0.1" : "1"}" value="${s[k]}" data-sp="${esc(s.sp)}" data-k="${k}"></td>`).join("")}</tr>`).join("");
     return `${X.bag ? "" : `<div class="pt-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1 · ร้านและไอเทมใช้ไม่ได้จนกว่าจะติดตั้ง</div>`}
       <div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
       <div class="pt-chips"><span class="pt-chip on" data-pt="npcAdd" data-v="shop">＋ 🏡 ร้านขาย ตรงนี้</span><span class="pt-chip on" data-pt="npcAdd" data-v="buyer">＋ 💰 รับซื้อ ตรงนี้</span></div>
       ${npcRows || `<div class="empty">ยังไม่มี NPC</div>`}
-      <div class="sec h">ชนิดที่ขาย · แก้ตัวเลขแล้วกดออกจากช่อง = บันทึก</div>
-      <div class="pt-tw"><table class="pt-t"><tr><th></th><th>ชนิด</th><th>ขาย</th><th>ราคา</th><th>โตใน (นาที)</th><th>ให้อาหารภายใน (นาที)</th><th>รับซื้อ</th><th>น้ำหนัก</th></tr>${spRows}</table></div>
+      <div class="sec h"><span class="grow">ชนิดที่ขาย · แก้ตัวเลขแล้วกดออกจากช่อง = บันทึก</span><button class="btn sm" data-pt="preset">⚡ ใช้ราคาแนะนำ</button></div>
+      <div class="pt-tw"><table class="pt-t"><tr><th></th><th>ชนิด</th><th>ขาย</th><th>ราคา</th><th>โตใน (นาที)</th><th>ให้อาหารภายใน (นาที)</th><th>รับซื้อ</th><th title="ราคารับซื้อของดรอป 1 ชิ้น">ของดรอป</th><th>น้ำหนัก</th></tr>${spRows}</table></div>
       <div class="sec h">อาหาร / น้ำ (${esc(X.currency)})</div>
       ${SX.row('data-pt="price" data-v="foodPrice"', `<span class="ic">🥕</span>`, "ราคาอาหารสัตว์", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.foodPrice}</span><span class="ch">›</span>`)}
-      ${SX.row('data-pt="price" data-v="waterPrice"', `<span class="ic">💧</span>`, "ราคาน้ำสะอาด", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.waterPrice}</span><span class="ch">›</span>`)}`;
+      ${SX.row('data-pt="price" data-v="waterPrice"', `<span class="ic">💧</span>`, "ราคาน้ำสะอาด", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.waterPrice}</span><span class="ch">›</span>`)}
+      ${dropRows()}`;
+  }
+  // v1.7.0 🎁 ของดรอประหว่างเลี้ยง
+  function dropRows() {
+    const D = X.drop || {};
+    return `<div class="sec h">🎁 ของดรอประหว่างเลี้ยง (สุ่ม 1 ครั้งต่อตัว · หล่นข้างสัตว์ มีไฟเรือง · เจ้าของกด F เก็บ)${D.onGround ? ` · บนพื้นตอนนี้ ${D.onGround} ชิ้น` : ""}</div>
+      ${SX.row('data-pt="drop" data-v="chance"', `<span class="ic">🎲</span>`, "โอกาสได้ของ", "ต่อสัตว์ 1 ตัว · 0 = ปิด", `<span class="v">${D.chance}%</span><span class="ch">›</span>`)}
+      ${SX.row('data-pt="drop" data-v="lifeSec"', `<span class="ic">⏳</span>`, "หายไปถ้าไม่เก็บใน", "", `<span class="v">${D.lifeSec} วิ</span><span class="ch">›</span>`)}
+      ${SX.row('data-pt="drop" data-v="glow"', `<span class="ic">✨</span>`, "ความสว่างไฟ", "0 = ไม่มีไฟ · สีตามความหายาก", `<span class="v">${D.glow}</span><span class="ch">›</span>`)}
+      ${SX.row('data-pt="drop" data-v="zCm"', `<span class="ic">↕</span>`, "ยกของจากพื้น (ซม.)", "ของจมดิน = ใส่ค่าบวก · ลอย = ค่าลบ", `<span class="v">${D.zCm}</span><span class="ch">›</span>`)}`;
   }
   // v1.5.0 📍 เขตเลี้ยงสัตว์
   function zonesTab() {
@@ -128,6 +138,15 @@
     if (a === "zoneEdit") { const z = (X.zones || []).find((x) => x.id === d.id); if (z) zoneEdit({ ...z }); return true; }
     if (a === "zoneGoto") { act("zoneGoto", { id: d.id }); return true; }
     if (a === "zoneDel") { SX.askText("ลบเขต", "ลบเขตนี้? สัตว์ที่เลี้ยงในเขตนี้จะย้ายไปเขตที่ใกล้ที่สุด", null, () => act("zoneDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "preset") { SX.askText("ใช้ราคาแนะนำ", "ทุกตัวโต 10 นาที · ลูก/รับซื้อ: ธรรมดา 40/85 · กลาง 80/145 · หายาก 200/285 · ตำนาน 500/615 · ของดรอป 10/20/35/60 · อาหาร 5 น้ำ 3 (ไม่เปลี่ยนการเปิด/ปิดขาย)", null, () => act("preset", {}), { ok: "ใช้ราคานี้" }); return true; }
+    if (a === "drop") {
+      const D = X.drop || {};
+      if (d.v === "chance") askNum("โอกาสได้ของ", D.chance, "%", 0, 100, (n) => act("dropCfg", { chance: n }));
+      if (d.v === "lifeSec") askNum("หายไปถ้าไม่เก็บใน", D.lifeSec, "วิ", 10, 3600, (n) => act("dropCfg", { lifeSec: n }));
+      if (d.v === "glow") askNum("ความสว่างไฟ", D.glow, "", 0, 1000, (n) => act("dropCfg", { glow: n }));
+      if (d.v === "zCm") askNum("ยกของจากพื้น", D.zCm, "ซม.", -300, 300, (n) => act("dropCfg", { zCm: n }));
+      return true;
+    }
     if (a === "spOn") { act("species", { sp: d.sp, on: !el.classList.contains("on") }); return true; }
     if (a === "price") { askNum(d.v === "foodPrice" ? "ราคาอาหารสัตว์" : "ราคาน้ำสะอาด", X[d.v], X.currency, 0, 1000000, (n) => act("prices", { [d.v]: n })); return true; }
     if (a === "wsp") { wildSp = d.v; wildBaby = false; SX.renderAll(); return true; }

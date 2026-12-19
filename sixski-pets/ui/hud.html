@@ -117,7 +117,7 @@
     }
     const n = $("npc");
     n.classList.toggle("show", !!S.near);
-    if (S.near) n.innerHTML = `<kbd>F</kbd> ${S.near.kind === "buyer" ? "💰" : "🏡"} ${esc(S.near.name)}`;
+    if (S.near) n.innerHTML = `<kbd>F</kbd> ${S.near.kind === "buyer" ? "💰" : S.near.kind === "drop" ? "🎁 เก็บ" : "🏡"} ${esc(S.near.name)}`;
   }
   let drag = null;
   document.addEventListener("mousedown", (e) => {
