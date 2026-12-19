@@ -22,7 +22,13 @@ function makeClient(opts = {}) {
     addPoints: (n) => { tree.points += n; return true; },
   };
   const policyCalls = [];
-  const Spells = opts.noSpells ? {} : { setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
+  const loadouts = opts.loadouts || null, slotCalls = [];
+  const slotApi = loadouts ? {
+    loadout: (i) => (loadouts[i] ? { index: i, current: opts.current || 0, source: "quick-actions", slots: loadouts[i].slice() } : null),
+    currentLoadout: () => opts.current || 0,
+    setLoadoutSlot: (slot, name, i) => { slotCalls.push([slot, name, i]); loadouts[i][slot] = name; return true; },
+  } : {};
+  const Spells = opts.noSpells ? {} : { ...slotApi, setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
   const ctx = {
     JSON, Math, Number, String, Object, Array, Set, Map, Error,
     console: { warn: () => {}, log: () => {} },
@@ -36,7 +42,7 @@ function makeClient(opts = {}) {
   const apply = (policy) => handlers["pkskills:apply"](JSON.stringify(policy));
   const reports = () => sent.filter(([e]) => e === "pkskills:report").map(([, d]) => d);
   const tick = (ms) => intervals.filter((i) => i.ms === ms && !i.dead).forEach((i) => i.fn());
-  return { handlers, sent, tree, apply, reports, policyCalls, tick, notes };
+  return { handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls };
 }
 const T = (key, en, own, id = null) => ({ key, en, own, id });
 
@@ -125,6 +131,24 @@ test("ชื่อคาถาที่เกมไม่รู้จักท�
   assert.strictEqual(r.policy, true);
   assert.match(r.policyErr, /retried/);
   assert.strictEqual(JSON.stringify(c.policyCalls[0]), JSON.stringify([["Spell_Stupefy", "Spell_Accio"], 0, ["Spell_Expulso"]]));
+});
+
+test("ช่องคาถา: ล้างคาถาที่ถูกล็อก (วงกลมห้าม) แล้วใส่คาถาที่มีลงช่องว่างของชุดที่เลือก", () => {
+  const c = makeClient({ loadouts: [["Confringo", "Lumos", "Crucio", null], [null, "Glacius", null, null], [null, null, null, null], [null, null, null, null]] });
+  c.apply({ lockIds: [], relockIds: [], talents: [], zeroPoints: true, ownNames: ["Stupefy", "Lumos", "Accio"], slotNames: ["Lumos", "Accio"] });
+  assert.strictEqual(JSON.stringify(c.loadouts[0]), JSON.stringify(["Accio", "Lumos", null, null]));
+  assert.strictEqual(JSON.stringify(c.loadouts[1]), JSON.stringify([null, null, null, null]));
+  const r = c.reports()[0];
+  assert.strictEqual(r.slots.cleared, 3); assert.strictEqual(r.slots.filled, 1);
+  // รอบสอง: ไม่มีอะไรให้แก้
+  c.apply({ lockIds: [], relockIds: [], talents: [], zeroPoints: true, ownNames: ["Stupefy", "Lumos", "Accio"], slotNames: ["Lumos", "Accio"] });
+  assert.strictEqual(c.reports()[1].slots.cleared, 0); assert.strictEqual(c.reports()[1].slots.filled, 0);
+});
+
+test("รายงานชื่อ Talent คู่ id (ไว้ใช้ /skillids)", () => {
+  const c = makeClient({ list: [{ id: "Talent_Core_DodgeFast", displayName: "Swift" }, { id: "X" }] });
+  c.apply({ lockIds: [], relockIds: [], talents: [], zeroPoints: true });
+  assert.strictEqual(JSON.stringify(c.reports()[0].talentNames), JSON.stringify(["Talent_Core_DodgeFast=Swift", "X"]));
 });
 
 test("ข้อความแจ้งเตือนจากเซิร์ฟขึ้นจอ", () => {
