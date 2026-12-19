@@ -40,7 +40,8 @@ function loadServer() {
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
-  return { m: mod.exports, handlers, root };
+  const runTimers = () => { for (const fn of timers.splice(0)) { try { fn(); } catch { /* ไม่เป็นไร */ } } };
+  return { m: mod.exports, handlers, root, runTimers };
 }
 
 function gearPlayer(name, gender = "male") {
@@ -63,6 +64,8 @@ function gearPlayer(name, gender = "male") {
   return { p, inv, worn };
 }
 const flush = () => new Promise((r) => setImmediate(r));
+// v0.3.35 งานที่รอเวลา (ล้างบ้านก่อนแล้วค่อยเปลี่ยนชุด) ให้ทำจนหมด
+async function settle(runTimers) { for (let i = 0; i < 5; i++) { await flush(); await flush(); runTimers(); } await flush(); await flush(); }
 
 test("ได้บ้าน: ใส่ชุดของบ้าน และจดชิ้นที่ให้ไว้", async () => {
   const { m } = loadServer();
@@ -78,7 +81,7 @@ test("ได้บ้าน: ใส่ชุดของบ้าน และ�
 });
 
 test("ล้างบ้านตอนออนไลน์: ถอดและเอาชุดบ้านคืน แล้วใส่ชุดไม่มีบ้าน", async () => {
-  const { m } = loadServer();
+  const { m, runTimers } = loadServer();
   m._outfits().School.F = { Outfit: "Outfit_001_Gryf" };
   m._outfits().None.F = { Outfit: "Outfit_009_Plain" };
   const { p, inv, worn } = gearPlayer("hermione", "female");
@@ -87,13 +90,13 @@ test("ล้างบ้านตอนออนไลน์: ถอดและ
   m.outfitOnSorted(p, "Gryffindor");
   await flush(); await flush();
   m.resetRecord("acc-hermione");
-  await flush(); await flush();
+  await settle(runTimers);
   assert.equal(worn.Outfit.itemId, "Outfit_009_Plain");
   assert.equal(inv.get("Outfit_001_Gryf"), 0, "ชุดบ้านเดิมต้องถูกเอาออกจากกระเป๋า");
 });
 
 test("ล้างบ้านตอนออฟไลน์: เปลี่ยนชุดตอนเข้าเกมครั้งหน้า", async () => {
-  const { m, handlers } = loadServer();
+  const { m, handlers, runTimers } = loadServer();
   m._outfits().None.M = { Outfit: "Outfit_009_Plain" };
   m._records()["acc-ron"] = { name: "ron", house: "Gryffindor", at: 1, gave: ["Outfit_001_Gryf"] };
   m.resetRecord("acc-ron");
@@ -101,7 +104,7 @@ test("ล้างบ้านตอนออฟไลน์: เปลี่ย
   const { p, inv, worn } = gearPlayer("ron");
   inv.set("Outfit_001_Gryf", 1); worn.Outfit = { itemId: "Outfit_001_Gryf" };
   for (const fn of handlers.on.playerConnect) fn(p);
-  await flush(); await flush();
+  await settle(runTimers);
   assert.equal(worn.Outfit.itemId, "Outfit_009_Plain");
   assert.equal(inv.get("Outfit_001_Gryf"), 0);
   assert.equal(m._pending()["acc-ron"], undefined);
@@ -167,7 +170,7 @@ test("v0.3.31 ออกจากโหมดลองชุด: ใส่ชุ�
 });
 
 test("v0.3.31 ล้างผล: ถอดชุดนักเรียนที่มีอยู่ก่อนแล้วด้วย (ไม่ใช่แค่ชิ้นที่ให้ไป)", async () => {
-  const { m } = loadServer();
+  const { m, runTimers } = loadServer();
   m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
   const { p, inv, worn } = gearPlayer("ron");
   m._online().add(p);
@@ -177,7 +180,7 @@ test("v0.3.31 ล้างผล: ถอดชุดนักเรียนท�
   await flush(); await flush();
   assert.equal(m._records()["acc-ron"].gave.length, 0);
   m.resetRecord("acc-ron");
-  await flush(); await flush(); await flush();
+  await settle(runTimers);
   assert.equal(worn.Outfit, undefined);
   assert.equal(worn.Back, undefined);
 });
@@ -255,4 +258,35 @@ test("v0.3.34 ใส่ชุดไม่มีบ้าน: ถอดของ�
   await flush(); await flush();
   assert.equal(worn.Outfit.itemId, "Outfit_001_Basic");
   assert.ok(!worn.Back || !worn.Back.itemId);
+});
+
+test("v0.3.35 ล้างผลตอนออนไลน์: ล้างบ้านในเกมก่อน แล้วค่อยเปลี่ยนชุด", async () => {
+  const { m, runTimers } = loadServer();
+  HOUSES_MOCK.calls.length = 0;
+  m._outfits().None.M = { Outfit: "Outfit_009_Plain" };
+  const { p, worn } = gearPlayer("dean");
+  m._online().add(p);
+  worn.Outfit = { itemId: "Outfit_001_Gryf" };
+  m._records()["acc-dean"] = { name: "dean", house: "Gryffindor", at: 1 };
+  m.resetRecord("acc-dean");
+  await flush(); await flush();
+  assert.deepEqual(HOUSES_MOCK.calls.at(-1), ["clear", p.cid]);
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Gryf", "ยังไม่เปลี่ยนชุดจนกว่าเกมล้างบ้านเสร็จ");
+  await settle(runTimers);
+  assert.equal(worn.Outfit.itemId, "Outfit_009_Plain");
+});
+
+test("v0.3.35 เข้าเกมใหม่: เติมชุดนักเรียนเฉพาะช่องที่ว่าง (ผ้าคลุมหลุด)", async () => {
+  const { m, handlers, runTimers } = loadServer();
+  m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  const { p, inv, worn } = gearPlayer("oliver");
+  HOUSES_MOCK.byChar.set(p.cid, "gryffindor");
+  m._records()["acc-oliver"] = { name: "oliver", house: "Gryffindor", at: 1, gave: ["Outfit_001_Gryf"] };
+  inv.set("Outfit_001_Gryf", 1);
+  worn.Outfit = { itemId: "Outfit_777_Own" };   // ผู้เล่นเปลี่ยนชุดเอง ต้องไม่ถูกทับ
+  for (const fn of handlers.on.playerConnect) fn(p);
+  await settle(runTimers);
+  assert.equal(worn.Outfit.itemId, "Outfit_777_Own");
+  assert.equal(worn.Back.itemId, "Back_002_Gryf");
+  assert.ok(m._records()["acc-oliver"].gave.includes("Back_002_Gryf"), "จดชิ้นที่ให้ไว้ เอาคืนตอนล้างบ้าน");
 });

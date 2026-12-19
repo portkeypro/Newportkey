@@ -3,126 +3,357 @@
 <head>
 <meta charset="utf-8">
 <title>คัดสรรบ้าน</title>
+<!-- Portkey_Dormitory v0.3.35: กระดาษเก่า ฟอนต์ Pridi เคอร์เซอร์ขนนก · หน้าแรกเลือกมาคนเดียว/มาเป็นกลุ่ม · ลงนามด้วยลายเซ็น · โหมดกลุ่ม -->
 <style>
-:root{--bg2:#171e34;--card:#1d2540;--ink:#f3ecd9;--mut:#b9b29d;--soft:#d6cfba;--gold:#e0b04f;--line:#2e3858;--edge:#5a4a22}
-*{box-sizing:border-box}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600 700}
+@font-face{font-family:Sig;src:url("fonts/HomemadeApple-Regular.ttf")}
+:root{--ink:#3a2412;--mut:#7a5a3a;--soft:#4f3420;--red:#8a2a1c;--maroon:#7a1f2b;--green:#2f6b2a;--line:rgba(110,70,30,.28);--card:rgba(255,246,222,.45)}
+*{box-sizing:border-box;cursor:none!important}
 html,body{height:100%;margin:0}
-body{background:rgba(8,9,16,.55);color:var(--ink);font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
-h1{margin:0;font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;line-height:1.25}
-button{font:inherit;cursor:pointer}
-button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-.panel{display:none;width:640px;max-width:calc(100vw - 32px);background:var(--bg2);border:1px solid var(--edge);border-radius:18px;padding:36px 40px;flex-direction:column;gap:20px;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+body{background:rgba(8,9,16,.55);color:var(--ink);font:17px/1.6 Pridi,'Leelawadee UI',Tahoma,serif;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
+body.lock *{pointer-events:none!important}
+h1{margin:0;font-family:Pridi,serif;font-weight:700;line-height:1.25;color:#2e1a0c}
+button,input{font:inherit;font-family:Pridi,serif}
+button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+.panel{display:none;width:700px;max-width:calc(100vw - 32px);background:url("img/parchment.webp") center/100% 100% no-repeat;filter:drop-shadow(0 18px 40px rgba(0,0,0,.6));padding:64px 80px 96px;flex-direction:column;gap:18px}
 .panel.on{display:flex}
-#quiz{width:760px;gap:18px}
-#closed,#turn{width:600px}
+.c{text-align:center}
 .head{display:flex;flex-direction:column;gap:6px}
-.eye{font-size:15px;font-weight:600;color:var(--gold)}
-.eye.mut{color:var(--mut)}
+.eye{font-size:15px;font-weight:600;color:var(--red)}
+.eye.ok{font-size:18px;color:var(--green)}
 .row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--line);font-size:17px}
 .row span:first-child{color:var(--mut)}
 .row span:last-child{font-weight:600;text-align:right}
-.row .gold{color:var(--gold)}
 p{margin:0;font-size:18px;color:var(--soft)}
 .btns{display:flex;gap:12px;flex-wrap:wrap}
-.go{background:var(--gold);color:#1a1405;border:0;border-radius:12px;padding:14px 26px;font-weight:600;font-size:18px;min-height:52px}
-.ghost{background:none;border:1px solid #46527a;color:var(--ink);border-radius:12px;padding:14px 22px;font-size:18px;min-height:52px}
-.bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden}
-.bar i{display:block;height:100%;background:var(--gold);transition:width .3s}
-.meta{display:flex;justify-content:space-between;gap:16px}
-.meta .cat{font-size:15px;color:var(--mut)}
+.btns.r{justify-content:flex-end}
+.btns.mid{justify-content:center}
+.go{background:var(--red);color:#fbecd0;border:0;border-radius:12px;padding:14px 26px;font-weight:600;font-size:18px;min-height:52px}
+.go:disabled{opacity:.5}
+.ghost{background:none;border:1px solid rgba(90,55,25,.5);color:var(--ink);border-radius:12px;padding:14px 22px;font-size:18px;min-height:52px}
+.ghost:hover,.go:hover{filter:brightness(1.08)}
+.warn{font-size:16px;font-weight:600;color:var(--maroon)}
+.final{font-size:16px;font-weight:600;color:#9a2618;text-align:center;border-top:1px solid var(--line);padding-top:14px}
+/* หน้าแรก: เลือกรูปแบบ */
+.modes{display:flex;gap:14px}
+.mode{flex:1;text-align:center;border:1px solid rgba(110,70,30,.35);border-radius:14px;padding:18px 16px;background:rgba(255,246,222,.35);color:var(--ink);font-size:21px;font-weight:600}
+.mode small{display:block;font-size:15px;font-weight:400;color:var(--mut)}
+.mode:hover,.mode:focus-visible{border:2px solid var(--red);background:rgba(255,246,222,.8);padding:17px 15px}
+/* ลงนาม */
+.sigbox{display:flex;align-items:flex-end;gap:18px}
+.siglab{font-size:16px;color:var(--mut);padding-bottom:8px}
+.sigline{position:relative;flex:1;height:70px;border-bottom:2px dashed rgba(90,55,25,.55);background:none;border-top:0;border-left:0;border-right:0;padding:0;text-align:left;color:inherit}
+.sigline:hover{border-bottom-color:var(--red)}
+.sig{position:absolute;left:10px;bottom:4px;font:36px Sig,cursive;color:#2a1608;white-space:nowrap;clip-path:inset(0 0 0 0)}
+.sighint{position:absolute;left:12px;bottom:10px;font-size:16px;color:var(--mut)}
+/* แบบทดสอบ */
+#quiz{width:760px;gap:18px}
+.bar{height:6px;background:rgba(110,70,30,.2);border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--red);transition:width .3s}
 .opts{display:flex;flex-direction:column;gap:12px}
-.opt{text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px 20px;min-height:60px;display:flex;gap:14px;align-items:flex-start;font-size:19px;line-height:1.5}
-.opt b{color:var(--gold);flex:none}
-.opt:hover{border-color:var(--gold)}
-.opt:disabled{opacity:.55;cursor:default}
+.opt{text-align:left;background:var(--card);color:var(--ink);border:1px solid rgba(110,70,30,.35);border-radius:14px;padding:16px 20px;min-height:60px;display:flex;gap:14px;align-items:flex-start;font-size:19px;line-height:1.5}
+.opt b{color:var(--red);flex:none}
+.opt:hover{border-color:var(--red);background:rgba(255,246,222,.75)}
+.opt:disabled{opacity:.55}
 .hint{font-size:15px;color:var(--mut)}
+/* กลุ่ม */
+#lobby{width:760px;gap:14px;padding:60px 80px 140px}
+.mem{display:flex;flex-direction:column;gap:8px}
+.m{display:flex;align-items:center;gap:12px;border:1px solid rgba(110,70,30,.3);border-radius:12px;padding:8px 16px;background:rgba(255,246,222,.4);font-size:17px;min-height:46px}
+.m.me{border:2px solid var(--red);background:rgba(255,246,222,.75);padding:7px 15px}
+.m .n{flex:0 0 190px;font-weight:600}
+.m.wide .n{flex:1}
+.m .sl{position:relative;flex:1;height:44px;border-bottom:2px dashed rgba(90,55,25,.5);background:none;border-top:0;border-left:0;border-right:0;padding:0;text-align:left;color:inherit}
+.m .sl.mine{border-bottom-color:var(--red)}
+.m .sl .sig{font-size:24px;left:6px;bottom:2px}
+.m .sl .sighint{font-size:14px;left:6px;bottom:6px}
+.m .sl.off .sighint{color:rgba(122,90,58,.6)}
+.m .st{flex:none;font-size:14px;color:var(--mut)}
+.m .st.ok{color:var(--green);font-weight:600}
+.m .st.wait{color:#9a6a12}
+.m .st.bad{color:#9a2618;font-weight:600}
+.m.empty{border-style:dashed;background:none;color:var(--mut)}
+.tag{font-size:12px;background:var(--red);color:#fbecd0;border-radius:6px;padding:1px 8px;font-weight:600;margin-left:6px;white-space:nowrap}
+.sub{font-size:15px;font-weight:600;color:var(--mut);margin-top:4px}
+.idrow{display:flex;gap:8px}
+.idrow input{flex:1;font-size:16px;border:1px solid rgba(110,70,30,.45);border-radius:10px;padding:9px 12px;background:rgba(255,250,235,.7);color:var(--ink);outline:none}
+.idrow input:focus{border-color:var(--red)}
+.sm{font-weight:600;font-size:15px;border-radius:9px;padding:6px 14px;min-height:auto}
+.pbar{flex:0 0 120px;height:6px;background:rgba(110,70,30,.2);border-radius:9px;overflow:hidden}
+.pbar i{display:block;height:100%;background:var(--red)}
+.alert{border:2px solid #9a2618;border-radius:12px;padding:14px 18px;background:rgba(154,38,24,.07)}
+.alert b{color:#9a2618}
+.msg{min-height:22px;font-size:15px;font-weight:600;color:#9a2618}
+#cur{position:fixed;left:-200px;top:-200px;width:63px;height:84px;pointer-events:none;filter:drop-shadow(1px 3px 3px rgba(0,0,0,.45));z-index:9}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
 <body>
 
-<div class="panel" id="register">
-  <div class="head"><div class="eye">เปิดรับอยู่ ปิดรับ <span id="r-to"></span> ในเกม</div><h1 style="font-size:34px">โต๊ะลงทะเบียนคัดสรรบ้าน</h1></div>
-  <div>
-    <div class="row"><span>ชื่อตัวละคร</span><span id="r-name"></span></div>
-    <div class="row"><span>แบบทดสอบ</span><span><span id="r-total"></span> ข้อ ไม่มีคำตอบถูกหรือผิด</span></div>
-  </div>
-  <div class="btns"><button class="go" id="r-start">ลงทะเบียนและเริ่มทำแบบทดสอบ</button><button class="ghost" id="r-later">ไว้ทีหลัง</button></div>
+<!-- หน้าแรก: เลือกรูปแบบการคัดสรร -->
+<div class="panel" id="mode">
+  <div class="head c"><div class="eye ok">เปิดรับอยู่ ปิดรับ <span id="m-to"></span></div><h1 style="font-size:34px">โต๊ะลงทะเบียนคัดสรรบ้าน</h1></div>
+  <div class="c" style="font-size:18px">เลือกรูปแบบการคัดสรรบ้าน</div>
+  <div class="modes"><button class="mode" id="m-solo">มาคนเดียว<small>หมวกตัดสินจากคำตอบของคุณ</small></button><button class="mode" id="m-group">มาเป็นกลุ่ม<small>ไม่เกิน <span id="m-max">4</span> คน ไปบ้านเดียวกัน</small></button></div>
+  <div class="final">ผลการคัดสรรของหมวกถือเป็นที่สิ้นสุด ไม่สามารถเปลี่ยนบ้านได้ภายหลัง</div>
+  <div class="btns mid"><button class="ghost" id="m-later">ขอคิดดูก่อน</button></div>
 </div>
 
+<!-- นอกเวลา -->
 <div class="panel" id="closed">
-  <div class="head"><div class="eye mut">ยังไม่เปิดรับ</div><h1 style="font-size:34px">โต๊ะลงทะเบียนปิดอยู่</h1></div>
-  <p>โต๊ะเปิดรับลงทะเบียนช่วง <span id="c-range"></span> ในเกม ของทุกวันในเกม</p>
+  <div class="head c"><h1 style="font-size:34px;color:var(--maroon)">โต๊ะลงทะเบียนปิดอยู่</h1></div>
+  <p class="c" style="color:var(--ink)">กรุณากลับมาลงทะเบียนตามเวลาที่กำหนดอีกครั้ง</p>
   <div>
     <div class="row"><span>เวลาในเกมตอนนี้</span><span id="c-now"></span></div>
-    <div class="row"><span>เวลาเปิดลงทะเบียน</span><span class="gold" id="c-open"></span></div>
+    <div class="row"><span>เวลาเปิดลงทะเบียน</span><span id="c-open" style="color:var(--green)"></span></div>
   </div>
-  <div class="btns"><button class="ghost" id="c-close">ปิด</button></div>
+  <div class="btns mid" style="padding-top:6px"><button class="ghost" id="c-close">แล้วฉันจะกลับมาภายหลัง</button></div>
 </div>
 
+<!-- มาคนเดียว: ลงนาม -->
+<div class="panel" id="register">
+  <div class="head"><h1 style="font-size:34px">โต๊ะลงทะเบียนคัดสรรบ้าน</h1></div>
+  <div>
+    <div class="row"><span>ชื่อตัวละคร</span><span id="r-name"></span></div>
+    <div class="row"><span>แบบทดสอบ</span><span><span id="r-total"></span> ข้อ</span></div>
+  </div>
+  <div class="sigbox"><div class="siglab">ลงนาม</div><button class="sigline" id="r-sign"><span class="sighint">กดเซ็นตรงนี้เพื่อลงนาม</span></button></div>
+  <div class="warn">เมื่อลงนามแล้วจะไม่สามารถออกจากการทำแบบสอบถามกลางคันได้</div>
+  <div class="btns r"><button class="ghost" id="r-later">ฉันยังไม่พร้อม</button></div>
+</div>
+
+<!-- แบบทดสอบ -->
 <div class="panel" id="quiz">
   <div class="bar"><i id="q-bar" style="width:0%"></i></div>
-  <div class="meta"><div class="eye" id="q-step"></div><div class="cat" id="q-cat"></div></div>
+  <div class="eye" id="q-step"></div>
   <h1 style="font-size:30px" id="q-text"></h1>
   <div class="opts" id="q-opts"></div>
   <div class="hint">กดเลือกคำตอบเพื่อไปข้อถัดไป</div>
 </div>
 
-<div class="panel" id="turn">
-  <div class="head"><div class="eye">ถึงคิวของคุณแล้ว</div><h1 style="font-size:34px">พิธีสวมหมวกคัดสรร</h1></div>
-  <p>เดินไปนั่งที่เก้าอี้หน้าโพเดียมอาจารย์ใหญ่ แล้วกดพร้อมแล้วเพื่อให้หมวกประกาศบ้าน</p>
-  <div class="btns"><button class="ghost" id="t-leave">ออกจากคิว</button><button class="go" id="t-go">พร้อมแล้ว</button></div>
+<!-- ถึงคิว (ทางสำรอง เมื่อระบบพาไปนั่งเองไม่ได้) -->
+<div class="panel" id="turn" style="width:840px;padding-bottom:100px">
+  <div class="head c"><div class="eye ok">ถึงคิวของคุณแล้ว</div><h1 style="font-size:34px">พิธีสวมหมวกคัดสรร</h1></div>
+  <p class="c">เดินไปนั่งที่เก้าอี้หน้าโพเดียมอาจารย์ใหญ่ แล้วกด "พร้อมแล้ว" เพื่อให้หมวกประกาศบ้าน</p>
+  <div class="btns mid" style="padding-top:6px"><button class="ghost" id="t-leave">ออกจากคิว</button><button class="go" id="t-go">พร้อมแล้ว</button></div>
 </div>
+
+<!-- กลุ่ม: รวมกลุ่ม (หัวหน้าและสมาชิกใช้หน้าเดียวกัน) -->
+<div class="panel" id="lobby">
+  <div class="head"><div class="eye" id="l-eye"></div><h1 style="font-size:32px">รวมกลุ่มก่อนเริ่มแบบทดสอบ</h1></div>
+  <div class="mem" id="l-mem"></div>
+  <div id="l-inv">
+    <div class="sub" id="l-invlab">เชิญเพื่อนด้วยไอดีผู้เล่น</div>
+    <div class="idrow" style="margin-top:8px"><input id="l-id" inputmode="numeric" maxlength="8" placeholder="กรอกไอดีผู้เล่น เช่น 12"><button class="go sm" id="l-invite">เชิญ</button></div>
+  </div>
+  <div class="msg" id="l-msg"></div>
+  <div class="warn">เมื่อลงนามแล้วจะไม่สามารถออกจากการทำแบบสอบถามกลางคันได้</div>
+  <div class="btns r"><button class="ghost" id="l-leave">ยกเลิกกลุ่ม</button></div>
+</div>
+
+<!-- กลุ่ม: คำเชิญ (คนที่ถูกเชิญเห็น) -->
+<div class="panel" id="invite" style="width:680px">
+  <div class="head"><div class="eye">คำเชิญเข้ากลุ่มคัดสรร · เหลือ <span id="i-sec">60</span> วินาที</div><h1 style="font-size:32px"><span id="i-from"></span> ชวนคุณมาเป็นกลุ่ม</h1></div>
+  <p>ทุกคนในกลุ่มตอบแบบทดสอบของตัวเอง แล้วหมวกจะรวมคะแนนของทุกคน ส่งทั้งกลุ่มไปบ้านเดียวกัน</p>
+  <div class="mem" id="i-mem"></div>
+  <div class="btns r"><button class="ghost" id="i-no">ไม่เข้า</button><button class="go" id="i-yes">เข้ากลุ่ม</button></div>
+</div>
+
+<!-- กลุ่ม: รอเพื่อนตอบให้ครบ / คนหลุด -->
+<div class="panel" id="gwait">
+  <div class="head"><div class="eye">ตอบครบแล้ว · รอเพื่อนในกลุ่ม</div><h1 style="font-size:32px">รอให้ทุกคนตอบให้ครบ</h1></div>
+  <div class="mem" id="w-mem"></div>
+  <div id="w-vote" style="display:none;flex-direction:column;gap:14px">
+    <div class="alert"><b id="w-who"></b><br>จะไปต่อโดยไม่รอ <span id="w-who2"></span> หรือยกเลิกแล้วเริ่มใหม่ทั้งกลุ่ม ทุกคนที่เหลือต้องเลือกเหมือนกัน</div>
+    <div class="msg" id="w-msg" style="color:var(--mut)"></div>
+    <div class="btns r"><button class="ghost" id="w-restart">ยกเลิกแล้วเริ่มใหม่</button><button class="go" id="w-go">ไปต่อโดยไม่รอ</button></div>
+  </div>
+  <div class="hint c" id="w-hint">เมื่อทุกคนตอบครบ กลุ่มจะเข้าคิวพิธีสวมหมวกคัดสรรพร้อมกัน</div>
+</div>
+
+<img id="cur" src="img/quill.png" alt="">
 
 <script>
 (() => {
   const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
   const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
   const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const LETTERS = ["ก", "ข", "ค", "ง"];
   const dots = (t) => String(t || "").replace(":", ".");
+  let current = "";
+  function show(id) { current = id; for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
 
-  function show(id) { for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
+  // ---------------- เคอร์เซอร์ขนนก (ปลายปากกา = มุมซ้ายล่างของรูป) ----------------
+  const cur = $("cur");
+  let locked = false, mx = -200, my = -200;
+  function place(x, y) { cur.style.left = x + "px"; cur.style.top = (y - 84) + "px"; }
+  window.addEventListener("mousemove", (e) => { mx = e.clientX; my = e.clientY; if (!locked) place(mx, my); }, true);
+  // ระหว่างเซ็น: กดอะไรไม่ได้ และขยับเมาส์แล้วขนนกไม่ตาม
+  for (const ev of ["mousedown", "mouseup", "click", "keydown"]) window.addEventListener(ev, (e) => { if (locked) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+  /** ลายเซ็นค่อยๆ เขียนจากซ้ายไปขวา ขนนกวิ่งตามปลายเส้น ล็อกเมาส์จนเสร็จ แล้วเรียก done */
+  function signInto(box, name, done) {
+    if (locked) return;
+    locked = true; document.body.classList.add("lock");
+    box.textContent = "";
+    const s = el("span", "sig", name || "?");
+    s.style.clipPath = "inset(0 100% 0 0)";
+    box.append(s);
+    const r = s.getBoundingClientRect();
+    const MS = 1000, t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / MS);
+      s.style.clipPath = `inset(0 ${(1 - k) * 100}% 0 0)`;
+      place(r.left + r.width * k, r.top + r.height * 0.72 - Math.sin(k * Math.PI * 9) * r.height * 0.18);
+      if (k < 1) { requestAnimationFrame(step); return; }
+      s.style.clipPath = "none";
+      locked = false; document.body.classList.remove("lock");   // ขนนกค้างที่ปลายลายเซ็น จนกว่าจะขยับเมาส์
+      setTimeout(done, 250);
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ---------------- หน้าแรก / มาคนเดียว ----------------
+  let reg = {};
+  $("m-solo").onclick = () => {
+    $("r-name").textContent = reg.name || "";
+    $("r-total").textContent = reg.total || 10;
+    const box = $("r-sign"); box.disabled = false; box.textContent = ""; box.append(el("span", "sighint", "กดเซ็นตรงนี้เพื่อลงนาม"));
+    $("r-later").disabled = false;
+    show("register");
+  };
+  $("m-group").onclick = () => { $("m-group").disabled = true; send("d:group"); };
+  $("m-later").onclick = () => send("d:close");
+  $("c-close").onclick = () => send("d:close");
+  $("r-later").onclick = () => send("d:close");
+  $("r-sign").onclick = () => {
+    const box = $("r-sign"); if (box.disabled) return;
+    box.disabled = true; $("r-later").disabled = true;
+    signInto(box, reg.name, () => send("d:start"));
+  };
+  $("t-go").onclick = () => { $("t-go").disabled = true; send("d:go"); };
+  $("t-leave").onclick = () => send("d:leave");
+
+  // ---------------- กลุ่ม ----------------
+  let grp = null, signing = false;
+  function memberRow(x, g) {
+    const row = el("div", "m" + (x.me ? " me" : ""));
+    const n = el("span", "n", x.name + (x.me && !g.lead ? " (คุณ)" : ""));
+    if (x.leader) n.append(el("span", "tag", "หัวหน้า"));
+    row.append(n);
+    const sl = el("button", "sl" + (x.me ? " mine" : ""));
+    sl.tabIndex = x.me ? 0 : -1;
+    if (x.signed) { sl.append(el("span", "sig", x.name)); sl.disabled = true; }
+    else if (x.leader) {
+      const can = x.me && g.leaderCanSign && !signing;
+      sl.classList.toggle("off", !can);
+      sl.append(el("span", "sighint", x.me ? (g.leaderCanSign ? "กดเซ็นตรงนี้เพื่อลงนาม แล้วเริ่มทันที" : "เซ็นได้เมื่อทุกคนลงนามครบ แล้วเริ่มทันที") : "หัวหน้าจะลงนามเป็นคนสุดท้าย แล้วเริ่มทันที"));
+      if (can) sl.onclick = () => doSign(sl, x.name);
+    } else if (x.me) {
+      sl.append(el("span", "sighint", "กดเซ็นตรงนี้เพื่อลงนาม"));
+      if (!signing) sl.onclick = () => doSign(sl, x.name);
+    } else sl.append(el("span", "sighint", `รอ ${x.name.split(" ")[0]} ลงนาม`));
+    row.append(sl);
+    if (!x.leader) row.append(el("span", "st " + (x.signed ? "ok" : "wait"), x.signed ? "ลงนามแล้ว" : "ยังไม่ลงนาม"));
+    return row;
+  }
+  function doSign(box, name) {
+    if (signing) return;
+    signing = true;
+    signInto(box, name, () => { send("d:gsign"); setTimeout(() => { signing = false; }, 1500); });
+  }
+  function renderLobby(g) {
+    $("l-eye").textContent = g.lead ? "มาเป็นกลุ่ม · คุณเป็นหัวหน้า" : `มาเป็นกลุ่ม · หัวหน้ากลุ่ม ${g.leaderName}`;
+    const box = $("l-mem"); box.textContent = "";
+    const list = g.members || [];
+    const leader = list.find((x) => x.leader);
+    for (const x of list) if (!x.leader) box.append(memberRow(x, g));
+    for (const iv of g.invites || []) { const r = el("div", "m wide"); r.append(el("span", "n", iv.name), el("span", "st wait", `รอตอบรับ ${iv.sec} วิ`)); box.append(r); }
+    if (g.free > 0) { const r = el("div", "m empty wide"); r.append(el("span", "n", `ว่าง ${g.free} ที่`)); r.firstChild.style.fontWeight = "400"; box.append(r); }
+    if (leader) box.append(memberRow(leader, g));
+    $("l-inv").style.display = g.lead && g.free > 0 ? "" : "none";
+    $("l-invlab").textContent = "เชิญเพื่อนด้วยไอดีผู้เล่น (ต้องอยู่ใกล้โต๊ะในระยะ 2 เมตรและยังไม่มีบ้าน)";
+    $("l-leave").textContent = g.lead ? "ยกเลิกกลุ่ม" : "ฉันยังไม่พร้อม";
+    $("l-leave").disabled = false;
+  }
+  function renderWait(g) {
+    const box = $("w-mem"); box.textContent = "";
+    for (const x of g.members || []) {
+      const r = el("div", "m wide" + (x.me ? " me" : ""));
+      r.append(el("span", "n", x.name + (x.me ? " (คุณ)" : "")));
+      if (x.done) r.append(el("span", "st ok", "ตอบครบแล้ว"));
+      else if (x.prog) { const b = el("span", "pbar"); const i = el("i"); i.style.width = `${(x.prog.no / x.prog.total) * 100}%`; b.append(i); r.append(b, el("span", "st", `ข้อ ${x.prog.no + 1}/${x.prog.total}`)); }
+      if (g.vote && x.vote) r.append(el("span", "st", x.vote === "go" ? "· เลือกไปต่อ" : "· เลือกเริ่มใหม่"));
+      box.append(r);
+    }
+    for (const n of g.dropped || []) { const r = el("div", "m wide"); r.append(el("span", "n", n), el("span", "st bad", "หลุดจากเกม")); box.append(r); }
+    const v = !!g.vote;
+    $("w-vote").style.display = v ? "flex" : "none";
+    $("w-hint").style.display = v ? "none" : "";
+    const who = (g.dropped || []).join(", ");
+    $("w-who").textContent = `${who} หลุดจากเกม`;
+    $("w-who2").textContent = who;
+    $("w-msg").textContent = g.myVote ? `คุณเลือก "${g.myVote === "go" ? "ไปต่อโดยไม่รอ" : "ยกเลิกแล้วเริ่มใหม่"}" แล้ว รอคนอื่นเลือกให้ตรงกัน (เปลี่ยนใจได้)` : "";
+    const me = (g.members || []).find((x) => x.me);
+    $("w-hint").textContent = me && me.done ? "เมื่อทุกคนตอบครบ กลุ่มจะเข้าคิวพิธีสวมหมวกคัดสรรพร้อมกัน" : "";
+  }
+  $("l-invite").onclick = () => { const id = $("l-id").value.trim(); if (!id) { $("l-msg").textContent = "กรอกไอดีผู้เล่นก่อน"; return; } $("l-msg").textContent = ""; send("d:ginvite", { id }); $("l-id").value = ""; };
+  $("l-id").addEventListener("keydown", (e) => { if (e.key === "Enter") $("l-invite").click(); });
+  $("l-leave").onclick = () => { $("l-leave").disabled = true; send("d:gleave"); };
+  $("w-go").onclick = () => send("d:gvote", { choice: "go" });
+  $("w-restart").onclick = () => send("d:gvote", { choice: "restart" });
+  // คำเชิญ
+  let ivTimer = null, ivLeft = 0;
+  $("i-yes").onclick = () => { $("i-yes").disabled = true; $("i-no").disabled = true; send("d:ganswer", { accept: true }); };
+  $("i-no").onclick = () => { $("i-yes").disabled = true; $("i-no").disabled = true; send("d:ganswer", { accept: false }); };
 
   on("d:show", (m) => {
     const d = m.data || {};
     if (m.screen === "register") {
-      $("r-to").textContent = d.to || "";
-      $("r-name").textContent = d.name || "";
-      $("r-total").textContent = d.total || 10;
-      $("r-start").disabled = false;
-      show("register"); $("r-start").focus();
+      reg = d;
+      $("m-to").textContent = dots(d.to);
+      $("m-max").textContent = d.groupMax || 4;
+      $("m-group").disabled = false;
+      show("mode");
     } else if (m.screen === "closed") {
-      $("c-range").textContent = `${d.from || ""}–${d.to || ""}`;
       $("c-now").textContent = d.now || "";
       $("c-open").textContent = `${dots(d.from)} - ${dots(d.to)}`;
-      show("closed"); $("c-close").focus();
+      show("closed");
     } else if (m.screen === "quiz") {
       $("q-bar").style.width = `${((d.no - 1) / d.total) * 100}%`;
       $("q-step").textContent = `ข้อ ${d.no} จาก ${d.total}`;
-      $("q-cat").textContent = d.category ? `หมวด: ${d.category}` : "";
       $("q-text").textContent = d.q || "";
       const box = $("q-opts"); box.textContent = "";
       (d.options || []).forEach((text, i) => {
-        const b = document.createElement("button"); b.className = "opt";
-        const l = document.createElement("b"); l.textContent = `${LETTERS[i] || i + 1}.`;
-        const s = document.createElement("span"); s.textContent = text;
-        b.append(l, s);
+        const b = el("button", "opt");
+        b.append(el("b", "", `${LETTERS[i] || i + 1}.`), el("span", "", text));
         b.onclick = () => { for (const x of box.children) x.disabled = true; send("d:answer", { no: d.no, pick: i }); };
         box.append(b);
       });
       show("quiz");
     } else if (m.screen === "turn") {
       $("t-go").disabled = false;
-      show("turn"); $("t-go").focus();
+      show("turn");
+    } else if (m.screen === "group") {
+      grp = d;
+      if (d.phase === "lobby") { if (current !== "lobby") $("l-msg").textContent = ""; renderLobby(d); show("lobby"); }
+      else { renderWait(d); show("gwait"); }
+    } else if (m.screen === "invite") {
+      $("i-from").textContent = d.from || "";
+      const box = $("i-mem"); box.textContent = "";
+      for (const x of d.members || []) { const r = el("div", "m wide"); const n = el("span", "n", x.name); if (x.leader) n.append(el("span", "tag", "หัวหน้า")); r.append(n, el("span", "st ok", x.leader ? "" : "อยู่ในกลุ่ม")); box.append(r); }
+      const meRow = el("div", "m wide me"); meRow.append(el("span", "n", `${d.me || ""} (คุณ)`), el("span", "st wait", "รอคุณตอบ")); box.append(meRow);
+      $("i-yes").disabled = false; $("i-no").disabled = false;
+      ivLeft = Number(d.sec) || 60; $("i-sec").textContent = ivLeft;
+      clearInterval(ivTimer); ivTimer = setInterval(() => { ivLeft = Math.max(0, ivLeft - 1); $("i-sec").textContent = ivLeft; if (!ivLeft) clearInterval(ivTimer); }, 1000);
+      show("invite");
+    } else if (m.screen === "groupMsg") {
+      $("l-msg").textContent = d.text || "";
+      if (grp) renderLobby(grp);
     }
   });
-
-  $("r-start").onclick = () => { $("r-start").disabled = true; send("d:start"); };
-  $("r-later").onclick = () => send("d:close");
-  $("c-close").onclick = () => send("d:close");
-  $("t-go").onclick = () => { $("t-go").disabled = true; send("d:go"); };
-  $("t-leave").onclick = () => send("d:leave");
   send("d:ready");
 })();
 </script>
