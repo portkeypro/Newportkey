@@ -25,12 +25,18 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #selbox{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid #e9c46a;background:rgba(233,196,106,.08)}
 #hint{font-size:12px;line-height:1.5;color:#cbb98a}
 .num{font-family:system-ui,"Segoe UI",sans-serif;font-weight:800;letter-spacing:.5px;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
+/* v2.3.0 ป้ายหิว / ล้ม (กลางจอด้านบน · แสดงแม้ซ่อน HUD) */
+#sxstatus{position:fixed;left:50%;top:14%;transform:translateX(-50%);display:none;padding:10px 22px;border-radius:12px;background:rgba(15,8,8,.72);border:1px solid rgba(201,162,74,.7);color:#fff;font:700 20px system-ui,"Segoe UI",sans-serif;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+#sxstatus.warn{top:auto;bottom:22%;font-size:15px;padding:6px 14px;background:rgba(60,20,10,.6);animation:sxpulse 1.6s ease-in-out infinite}
+#sxstatus small{display:block;font-size:13px;font-weight:600;color:#f3e3b5;margin-top:4px}
+@keyframes sxpulse{0%,100%{opacity:.75}50%{opacity:1}}
 @keyframes vsurf{from{-webkit-mask-position:0 0,0 0;mask-position:0 0,0 0}to{-webkit-mask-position:calc(var(--w) * -1) 0,0 0;mask-position:calc(var(--w) * -1) 0,0 0}}
 @keyframes vcaus{0%{transform:translate(-8%,4%) scale(1.05)}50%{transform:translate(8%,-6%) scale(1.15)}100%{transform:translate(-8%,4%) scale(1.05)}}
 @keyframes vslosh{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
 </style>
 </head>
 <body>
+<div id="sxstatus"></div>
 <div id="root" class="hide">
   <div id="panel">
     <b>จัดวาง HUD</b>
@@ -159,7 +165,24 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     if (id === "exp") return st.exp;
     return null;
   }
+  // v2.3.0 ป้ายสถานะ: ล้มอยู่ (นับถอยหลัง) / หิว-กระหาย (เลือดกำลังลด)
+  function renderStatus() {
+    const box = $("sxstatus");
+    if (!box) return;
+    const down = st && Number(st.down) > 0 ? Number(st.down) : 0, sv = st && st.starve;
+    box.className = "";
+    if (down) {
+      const m = Math.floor(down / 60), sec = String(down % 60).padStart(2, "0");
+      box.innerHTML = `หมดสติ · ฟื้นในอีก ${m}:${sec}<small>จะไปฟื้นที่โรงพยาบาล</small>`;
+      box.style.display = "block";
+    } else if (sv) {
+      box.className = "warn";
+      box.textContent = sv === "both" ? "หิวและกระหาย · เลือดกำลังลด" : sv === "food" ? "หิว · เลือดกำลังลด กินอาหารด่วน" : "กระหาย · เลือดกำลังลด ดื่มน้ำด่วน";
+      box.style.display = "block";
+    } else box.style.display = "none";
+  }
   function render() {
+    renderStatus();
     root.classList.toggle("hide", !st || (!!st.hidden && !edit));
     root.classList.toggle("edit", edit);
     const W = sw(), H = sh(), u = W / BW, s = (DEF_SCALE / 100) * factor() * u;

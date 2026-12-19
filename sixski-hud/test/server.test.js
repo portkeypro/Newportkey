@@ -60,8 +60,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.2.8 ready")));
-  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana"]);
+  assert.ok(w.logs.some((l) => l.includes("v2.3.0 ready")));
+  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
 test("hello sends conf, layout and full state from every source", () => {
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.2.8");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.3.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -375,6 +375,203 @@ test("api take/addMana/refill", () => {
   assert.strictEqual(w.api().addMana(p, 500), 100);
   w.api().setMana(p, 0); w.api().refill(p);
   assert.strictEqual(w.api().getMana(p), 100);
+});
+
+// ---------------------------------------------------------------------
+// v2.3.0 หิว / กระหาย → เลือดลด → ล้ม → ฟื้นที่โรงพยาบาล
+// ---------------------------------------------------------------------
+function starveWorld(dir, needs, opts = {}) {
+  const added = [];
+  const apis = {
+    "rp-needs": { get: () => ({ ...needs }), add: (p, kind, n) => { added.push([kind, n]); needs[kind] += n; } },
+    "sixski-admin": { can: () => opts.admin !== false },
+  };
+  const w = makeWorld(dir, { apis });
+  w.added = added;
+  return w;
+}
+function bodyPlayer(id, acc, name, extra = {}) {
+  const p = makePlayer(id, acc, name, { health: 1000, maxHealth: 1000, connected: true, ...extra });
+  p.calls = [];
+  p.rag = false;
+  p.setHealth = (n) => { p.calls.push(["setHealth", n]); p.health = n === "max" ? p.maxHealth : n; };
+  p.setHealthRecovery = (on) => p.calls.push(["recovery", on]);
+  p.setRagdoll = (on) => { p.calls.push(["ragdoll", on]); p.rag = on; };
+  p.isRagdoll = () => p.rag;
+  p.teleport = (x, y, z, o) => { p.calls.push(["teleport", Math.round(x), Math.round(y), Math.round(z)]); return 1; };
+  p.travelToMap = (m, o) => { p.calls.push(["travelToMap", m]); return 1; };
+  p.area = "Overland";
+  p.location = () => ({ x: 100, y: 200, z: 300, yaw: 90, areaId: p.area });
+  p.has = (...c) => p.calls.some((x) => JSON.stringify(x) === JSON.stringify(c));
+  return p;
+}
+const seconds = (w, n) => { for (let i = 0; i < n; i++) w.tick(); };
+
+test("food at 0 takes 2% max HP every 10s and stops health recovery", () => {
+  const needs = { food: 0, water: 50 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron"));
+  seconds(w, 10);
+  assert.ok(p.has("setHealth", 980), JSON.stringify(p.calls));
+  assert.ok(p.has("recovery", false));
+  assert.ok(p.chat.some((c) => c.includes("starving")), "warned in chat");
+  assert.strictEqual(p.last("sxhud:state").starve, "food");
+  seconds(w, 10);
+  assert.ok(p.has("setHealth", 960));
+});
+
+test("food and water both at 0 take 4%, eating gives recovery back", () => {
+  const needs = { food: 0, water: 0 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron"));
+  seconds(w, 10);
+  assert.ok(p.has("setHealth", 960));
+  needs.food = 40; needs.water = 40;
+  seconds(w, 10);
+  assert.ok(p.has("recovery", true), "recovery back on");
+  assert.strictEqual(p.last("sxhud:state").starve, "");
+});
+
+test("full needs never touch health", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Neville"));
+  seconds(w, 60);
+  assert.ok(!p.calls.some((c) => c[0] === "setHealth"), JSON.stringify(p.calls));
+});
+
+test("health running out: ragdoll for 5 min, then hospital with 50% HP and food/water 30", () => {
+  const needs = { food: 0, water: 0 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Seamus", { health: 30 }));
+  p.location = () => ({ x: 5000, y: 6000, z: 700, yaw: 45, areaId: "Overland" });
+  w.command(p, "sethospital");
+  assert.ok(p.chat.some((c) => c.includes("Hospital saved: x 5000, y 6000, z 700")), p.chat.join("|"));
+  p.location = () => ({ x: 1, y: 2, z: 3, yaw: 0, areaId: "Overland" });
+  seconds(w, 10);
+  assert.ok(p.has("ragdoll", true) && p.has("setHealth", 1), JSON.stringify(p.calls));
+  assert.strictEqual(p.last("sxhud:state").down, 300);
+  p.rag = false; // หลุดเอง (เช่นเปลี่ยนแมพ) ต้องถูกใส่กลับ
+  seconds(w, 5);
+  assert.strictEqual(p.rag, true, "ragdoll put back");
+  const before = p.calls.filter((c) => c[0] === "setHealth").length;
+  seconds(w, 120);
+  assert.strictEqual(p.calls.filter((c) => c[0] === "setHealth").length, before, "no hunger damage while down");
+  seconds(w, 174);
+  assert.ok(!p.has("ragdoll", false), "still down before 5 min");
+  seconds(w, 1);
+  assert.ok(p.has("ragdoll", false), "stood up at 5 min");
+  w.flush();
+  assert.ok(p.has("teleport", 5000, 6000, 700), JSON.stringify(p.calls));
+  assert.ok(p.has("setHealth", 500));
+  assert.deepStrictEqual(w.added, [["food", 30], ["water", 30]]);
+  assert.ok(p.has("recovery", true));
+  assert.strictEqual(p.last("sxhud:state").down, 0);
+});
+
+test("down time is kept with the character across a rejoin", () => {
+  const dir = tmp();
+  const needs = { food: 0, water: 0 };
+  const w = starveWorld(dir, needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Dean", { health: 10 }));
+  seconds(w, 10);
+  seconds(w, 60);
+  (w.handlers.playerDisconnected || []).forEach((h) => h(p));
+  w.stop();
+  const w2 = starveWorld(dir, needs);
+  const q = w2.addPlayer(bodyPlayer(99, "acc1", "Dean"));
+  w2.client("sxhud:hello", q);
+  assert.ok(Math.abs(q.last("sxhud:state").down - 240) <= 1, `left ${q.last("sxhud:state").down}`);
+  assert.ok(q.has("recovery", false));
+  w2.flush();
+  assert.ok(q.has("ragdoll", true), "lies down again after joining");
+});
+
+test("no hospital set: wakes where they fell and logs it", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 0 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Lavender", { health: 10 }));
+  w.api().setConfig({ starve: { downMin: 1 } });
+  seconds(w, 10);
+  seconds(w, 60);
+  w.flush();
+  assert.ok(p.has("ragdoll", false));
+  assert.ok(!p.calls.some((c) => c[0] === "teleport" || c[0] === "travelToMap"));
+  assert.ok(w.errors.some((e) => e.includes("hospital point is not set")), w.errors.join("|"));
+});
+
+test("hospital from a dungeon uses map travel to Overland", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 0 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Parvati", { health: 10 }));
+  w.command(p, "sethospital");
+  w.api().setConfig({ starve: { downMin: 1 } });
+  p.area = "Azkaban_Dungeon";
+  seconds(w, 70);
+  w.flush();
+  assert.ok(p.has("travelToMap", "/Game/Levels/Overland/Overland"), JSON.stringify(p.calls));
+});
+
+test("/sethospital needs admin and the open world", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 }, { admin: false });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Crabbe"));
+  w.command(p, "sethospital");
+  assert.strictEqual(w.api().getConfig().starve.hospital, null);
+  assert.ok(w.errors.some((e) => e.includes("/sethospital denied")));
+  const w2 = starveWorld(tmp(), { food: 50, water: 50 });
+  const q = w2.addPlayer(bodyPlayer(1, "acc1", "Goyle"));
+  q.area = "Azkaban_Dungeon";
+  w2.command(q, "sethospital");
+  assert.strictEqual(w2.api().getConfig().starve.hospital, null);
+  assert.ok(q.chat.some((c) => c.includes("must be in the open world")));
+});
+
+test("admin settings: change numbers, keep hospital, clear hospital, turn off", () => {
+  const needs = { food: 0, water: 50 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Katie"));
+  w.command(p, "sethospital");
+  w.api().setConfig({ starve: { foodPct: 5, everySec: 5 } });
+  const c = w.api().getConfig().starve;
+  assert.strictEqual(c.foodPct, 5); assert.strictEqual(c.everySec, 5);
+  assert.ok(c.hospital && c.hospital.x === 100, "hospital kept");
+  w.api().setConfig({ starve: { hospital: { x: 1, y: 1, z: 1 } } });
+  assert.strictEqual(w.api().getConfig().starve.hospital.x, 100, "menu cannot move the hospital");
+  w.api().setConfig({ starve: { hospital: null } });
+  assert.strictEqual(w.api().getConfig().starve.hospital, null);
+  seconds(w, 5);
+  assert.ok(p.has("setHealth", 950));
+  w.api().setConfig({ starve: { on: false } });
+  assert.ok(p.has("recovery", true), "turning off gives recovery back");
+  const n = p.calls.length;
+  seconds(w, 20);
+  assert.ok(!p.calls.slice(n).some((x) => x[0] === "setHealth"));
+});
+
+test("api.wake revives a downed player now", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 0 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Oliver", { health: 10 }));
+  seconds(w, 10);
+  assert.strictEqual(w.api().isDown(p), true);
+  assert.strictEqual(w.api().wake(p), true);
+  assert.strictEqual(w.api().isDown(p), false);
+  assert.ok(p.has("ragdoll", false));
+});
+
+test("old ArcaneMP without setRagdoll logs instead of crashing", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 0 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Cormac", { health: 10 }));
+  delete p.setRagdoll;
+  seconds(w, 10);
+  assert.ok(w.errors.some((e) => e.includes("player.setRagdoll is not available")), w.errors.join("|"));
+  assert.strictEqual(w.api().isDown(p), true);
+});
+
+/** /checkhud shows hunger and hospital lines */
+test("/checkhud shows hunger and hospital lines", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ginny"));
+  seconds(w, 10);
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((c) => c.includes("Hunger damage: ON every 10s") && c.includes("losing HP (food)")), p.chat.join("|"));
+  assert.ok(p.chat.some((c) => c.includes("Hospital: NOT SET")));
 });
 
 let fail = 0;
