@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.0.0";
+const VERSION = "3.0.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น

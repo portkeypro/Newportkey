@@ -7,7 +7,7 @@
 // =====================================================================
 (() => {
   const BASE = "/Portkey_Farm/ui/";
-  const A = window.PKAdmin;
+  const A = window.PKFarmAdmin || window.PKAdmin;   // v3.0.1 ไม่ใช้ของหน้ากระเป๋าที่อาจโหลดทับ
   const esc = A.esc, $ = A.$, val = A.val, P = A.P;
   const F = () => (A.S && A.S.ext && A.S.ext.farm) || null;
   // v2.4.2 ชุดจาก 🎬 คลังเอฟเฟกต์ (Portkey_Effects) · inherit = ต่อพืช ("" ตามค่ากลาง, "-" ไม่ใช้)
