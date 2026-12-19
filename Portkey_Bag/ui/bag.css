@@ -60,6 +60,7 @@ html, body { background: transparent; overflow: hidden; }
 .cell .pic { position: absolute; left: 22px; top: 12px; width: 92px; height: 92px; object-fit: contain; filter: drop-shadow(0 3px 4px rgba(0,0,0,.6)); }
 .cell .icon { position: absolute; left: 0; right: 0; top: 22px; text-align: center; font-size: 54px; line-height: 1; }
 .cell .q { position: absolute; right: 6px; bottom: 5px; min-width: 40px; height: 30px; padding: 0 6px; border-radius: 6px; background: #1d1412; color: #fff; font-family: var(--serif); font-size: 24px; line-height: 32px; text-align: center; text-shadow: 0 2px 3px #000; }
+.cell .q small { font-size: 16px; opacity: .8; }   /* v2.1.0 จำนวน/สแตค เช่น 7/10 */
 .cell .fav { position: absolute; left: 7px; top: 5px; font-size: 18px; color: var(--gold); text-shadow: 0 0 6px #000; }
 .anim .cell.has { animation: pk-slot .32s ease both; }
 /* v1.7.3 ลากไอเท็ม: ช่องต้นทางเป็นช่องว่าง · ช่องปลายทางมีกรอบทอง · รูปลอยตามเมาส์ */

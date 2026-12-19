@@ -39,6 +39,9 @@ function bagData(house) {
   ok("all skin pictures load", broken.length === 0, broken.join(", "));
   ok("no 404 for skin files", !bad.some((u) => u.includes("/skin/")), bad.join(", "));
   ok("items shown", (await page.textContent("body")).includes("น้ำ") || (await page.$$(".cell img, .cell .ic")).length > 0);
+  const qs = await page.$$eval(".cell .q", (x) => x.map((y) => y.textContent.trim()));
+  ok("v2.1.0 slot shows count/stack (3/10)", qs.includes("3/10") && qs.includes("1/10"), JSON.stringify(qs));
+  ok("v2.1.0 weight bar is a whole number", /^\d+ \/ \d+$/.test((await page.textContent("#wt-text")).trim()), await page.textContent("#wt-text"));
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);

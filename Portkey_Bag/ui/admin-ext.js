@@ -1,6 +1,6 @@
 // =====================================================================
 // Portkey_Bag: ส่วนขยายเมนู F6 (โหลดเข้าไปในหน้าเมนูของ Portkey_Admin)  v1.3.0
-// แท็บ 🏪 ร้านค้า   : ร้านค้า / เติมสต็อก
+// (v2.1.0 ร้านค้าย้ายไปหน้า 🏪 ร้านค้า ของ Portkey_Shop)
 // แท็บ 📦 ไอเท็ม    : ตั้งค่าหมวด / จัดหมวดหมู่ / ตั้งค่าไอเท็ม (คำสั่งคลิกขวา)
 // แท็บ 📚 คลัง      : ท่าทาง / ของในมือ / รูป / 🌐 รูปจากเว็บ (v1.8.0) · v1.9.0 ▶ ไล่ดูในจอเกม ← → ↑ · ติ๊กหลายรูปตั้งชื่อ/ลบ · ลบไอเท็มหลายชิ้น
 // ⚙️ ตั้งค่า > 🎒 กระเป๋าและร้าน  + ปุ่ม ดูกระเป๋า / เงิน / ไอเท็ม ในแท็บผู้เล่น
@@ -21,7 +21,7 @@
   };
   window.PKBagImg = U;   // v1.9.1 ให้ส่วนขยายอื่นในเมนู (เช่น ฟาร์ม) แสดงรูปแบบเดียวกับกระเป๋า (รูปใหม่ที่ยังไม่ ensure ก็เห็น)
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const TAB_SHOP = "bag-shop", TAB_ITEMS = "bag-items", TAB_LIB = "bag-lib";
+  const TAB_ITEMS = "bag-items", TAB_LIB = "bag-lib";
   const WEB = "https://cdn.tools.deniz.cyou/";
   // v1.8.1 หน้าเมนูในเกมเปิดรูปจากเว็บตรง ๆ ไม่ขึ้น (fetch ได้ แต่ <img src=เว็บ> ไม่ได้)
   // → ดึงรูปด้วย fetch แล้วแปลงเป็นรูปในเครื่อง (blob/data URL) ค่อยใส่ให้ <img> · จำไว้ไม่โหลดซ้ำ · โหลดพร้อมกันทีละ 6
@@ -58,7 +58,6 @@
   if (typeof MutationObserver === "function" && document.body) new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { wScan(n); if (n.tagName === "IMG" && n.parentNode) wScan(n.parentNode); } }))).observe(document.body, { childList: true, subtree: true });
 
   // ---------------- สถานะของหน้า ----------------
-  let shopDraft = null, reloadShop = false;
   let imgCat = "items", picker = null, viewedBag = null, bagSel = "", bagCat = "all";
   let catSel = "", catDraft = null, itemSel = "", itemDraft = null;
   let editCmd = -1;                       // คำสั่งที่กางแก้อยู่ (ลำดับในร่าง)
@@ -89,15 +88,6 @@
     return `${px}_${String(n + 1).padStart(3, "0")}`;
   }
   const itemOptions = (sel) => Object.entries(B().catalog).map(([id, it]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(it.icon || "")} ${esc(it.label)} (${esc(id)})</option>`).join("");
-  const npcLabel = (id) => { const f = B().npcList.find(([x]) => x === id); return f ? f[1] : id; };
-  function npcSelect(id, current, disabled = false) {
-    const known = B().npcList.some(([x]) => x === current);
-    return `<select id="${id}" data-bag-npc="${id}" ${disabled ? "disabled" : ""}>
-      ${B().npcList.map(([x, label]) => `<option value="${esc(x)}" ${x === current ? "selected" : ""}>${esc(label)}</option>`).join("")}
-      <option value="__custom" ${current && !known ? "selected" : ""}>กำหนดเอง...</option></select>
-      <input id="${id}-custom" placeholder="รหัสตัวละคร เช่น T3TownspersonMale3" value="${current && !known ? esc(current) : ""}" style="${current && !known ? "" : "display:none"}" ${disabled ? "disabled" : ""}>`;
-  }
-  const npcValue = (id) => { const v = val(id); return v === "__custom" ? val(id + "-custom").trim() : v; };
   const blurActive = () => { const a = document.activeElement; if (a && a.blur) a.blur(); };
 
   // จำรายการที่แก้ล่าสุด (เฉพาะเครื่องนี้)
@@ -217,11 +207,7 @@
   }
   const acBox = (id, ph) => `<div class="ac"><input id="${id}" placeholder="${ph}" autocomplete="off"><div class="ac-dd" id="${id}-dd"></div></div>`;
 
-  // ---------------- ตัวอย่างป้าย / การ์ด ----------------
-  function signPreviewHtml(sign) {
-    return `<div class="sprev"><span class="lbl">ตัวอย่าง · ยังไม่บันทึก</span><div>${PKSign.html(sign, B().settings.keys.shop, BASE).replace('class="pk-sign"', 'class="pk-sign pk-near"')}</div></div>`;
-  }
-  const refreshSignPreview = () => { const el = $("bag-sign-preview"); if (el && shopDraft) el.innerHTML = signPreviewHtml(shopDraft.sign); };
+  // ---------------- ตัวอย่างการ์ด ----------------
   function itemPreviewHtml(d) {
     const pic = d.image ? `<img class="pic" src="${esc(U(d.image))}" data-fb="${esc(d.icon || "📦")}">` : `<div class="icon">${esc(d.icon || "📦")}</div>`;
     const cur = esc(B().settings.currency);
@@ -233,70 +219,6 @@
   // คำสั่งที่ผู้เล่นจะเห็น: ของไอเท็ม + ของหมวด
   function cmdList(d) { return [...(d.cmds || []), ...((catOf(d.category) || {}).cmds || [])]; }
   const refreshItemPreview = () => { const el = $("bag-item-preview"); if (el && itemDraft) el.innerHTML = itemPreviewHtml(itemDraft); };
-
-  // =====================================================================
-  // แท็บร้านค้า
-  // =====================================================================
-  function shopsPage() {
-    if (shopDraft) return shopPanel();
-    const list = B().shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.stock.length} รายการ</td>
-      <td style="text-align:right"><button class="btn" data-bag-editshop="${esc(s.id)}">แก้ไข</button></td></tr>`).join("");
-    return `<div class="box"><h3>ร้านค้าทั้งหมด</h3>
-        <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
-      ${P("shopManage") ? `<div class="box"><h3>สร้างร้านตรงที่ยืนอยู่</h3>
-          <div class="two"><div class="col"><label>ชื่อร้าน</label><input id="bag-new-shop-name" value="ร้านค้าป้าแมว"></div>
-          <div class="col"><label>NPC คนขาย</label>${npcSelect("bag-new-shop-npc", "AlbieWeekes")}</div></div>
-          <div class="row"><button class="btn" data-bag-shopbuild="create">🎮 สร้างร้านในเกม (ย่อหน้าต่าง มีเงา NPC ให้ดู)</button></div></div>` : ""}`;
-  }
-  function shopPanel() {
-    const d = shopDraft, g = d.sign, manage = P("shopManage"), dis = manage ? "" : "disabled";
-    const cat = B().catalog;
-    const lines = d.stock.map((l, i) => `<tr><td>${thumb(cat[l.itemId]?.image, cat[l.itemId]?.icon, 28)}</td><td><select data-bag-sl="${i}:itemId" ${dis}>${itemOptions(l.itemId)}</select></td>
-      <td><input type="number" min="0" data-bag-sl="${i}:price" value="${l.price}" ${dis}></td>
-      <td><input type="checkbox" data-bag-sl="${i}:limited" ${l.limited ? "checked" : ""} ${dis}></td>
-      <td>${l.limited ? `<input type="number" min="0" data-bag-sl="${i}:qty" value="${l.qty}" ${dis}>` : "∞"}</td>
-      <td>${manage ? `<button class="btn bad" data-bag-delline="${i}">×</button>` : ""}</td></tr>`).join("");
-    // v1.6.0 รายการรับซื้อ (ผู้เล่นขายของให้ร้าน)
-    d.buy = d.buy || [];
-    const buyLines = d.buy.map((l, i) => `<tr><td>${thumb(cat[l.itemId]?.image, cat[l.itemId]?.icon, 28)}</td><td><select data-bag-bl="${i}:itemId" ${dis}>${itemOptions(l.itemId)}</select></td>
-      <td><input type="number" min="0" data-bag-bl="${i}:price" value="${l.price}" ${dis}></td>
-      <td><input type="number" min="0" data-bag-bl="${i}:dayLimit" value="${l.dayLimit || 0}" title="0 = ไม่จำกัด" ${dis}></td>
-      <td>${manage ? `<button class="btn bad" data-bag-delbuy="${i}">×</button>` : ""}</td></tr>`).join("");
-    return `<div class="box"><div class="row"><button class="btn alt" data-bag-shopback="1">← ร้านทั้งหมด</button><h3 style="flex:1">แก้ร้าน: ${esc(d.name)}</h3></div>
-      <div class="two"><div class="col"><label>ชื่อร้าน (หน้าต่างร้าน)</label><input id="bag-shop-name" value="${esc(d.name)}" ${dis}></div>
-        <div class="col"><label>NPC คนขาย</label>${npcSelect("bag-shop-npc", d.npc, !manage)}</div></div></div>
-      <div class="box"><h3>ป้ายเหนือหัว NPC</h3>
-      <div class="col"><label>สไตล์ป้าย</label><div class="styles">
-        <button class="st ${g.style === "plain" ? "on" : ""}" data-bag-sgstyle="plain" ${dis}>ป้ายธรรมดา</button>
-        <button class="st ${g.style === "image" ? "on" : ""}" data-bag-sgstyle="image" ${dis}>นำเข้าป้าย (เลือกรูป)</button></div></div>
-      ${g.style === "image" ? `<div class="col"><label>รูปป้าย</label>${pickField("sign.image", "signs", g.image, "🪧", false)}</div>
-        <label class="perm" style="font-size:13px"><input type="checkbox" data-bag-sg="overlay" ${g.overlay ? "checked" : ""} ${dis}> เขียนข้อความทับบนรูปป้าย</label>` : ""}
-      <div class="two"><div class="col"><label>ข้อความบนป้าย</label><input data-bag-sg="text" value="${esc(g.text)}" maxlength="40" ${dis}></div>
-        <div class="col"><label>บรรทัดล่าง (ขึ้นตอนเข้าใกล้)</label><input data-bag-sg="sub" value="${esc(g.sub)}" maxlength="40" ${dis}></div></div>
-      <div class="col"><label>ไอคอน (ไม่ใส่ก็ได้)</label>${pickField("sign.icon", "icons", g.icon, "➕", true)}</div>
-      <div class="two"><div class="col"><label>สีตัวอักษร</label><input type="color" data-bag-sg="color" value="${esc(g.color)}" ${dis}></div>
-        <div class="col"><label>ความสูงเหนือหัว (ซม.)</label><input type="number" data-bag-sg="height" value="${esc(g.height)}" min="0" max="300" ${dis}></div></div>
-      <div id="bag-sign-preview">${signPreviewHtml(g)}</div></div>
-      <div class="box"><h3>สินค้าในร้าน</h3>
-      <table><tr><th></th><th>สินค้า</th><th>ราคา</th><th>จำกัด</th><th>เหลือ</th><th></th></tr>${lines || `<tr><td colspan="6" class="muted">ยังไม่มีสินค้า</td></tr>`}</table>
-      ${manage ? `<div class="row"><button class="btn alt" data-bag-addline="1">+ เพิ่มสินค้าเข้าร้าน</button></div>` : ""}
-      <div class="muted">ต้องการเติมของที่จำกัดจำนวน ใช้เมนู "เติมสต็อก" ทางซ้าย</div></div>
-      <div class="box"><h3>💰 รับซื้อ</h3><div class="muted">ของที่ร้านนี้รับซื้อจากผู้เล่น (ราคาแยกจากราคาขาย) · ผู้เล่นขายได้ที่แท็บ 💰 ขาย ในหน้าร้าน</div>
-      <table><tr><th></th><th>ไอเท็ม</th><th>ราคารับซื้อ (ต่อชิ้น)</th><th>จำกัดต่อวันต่อคน (0 = ไม่จำกัด)</th><th></th></tr>${buyLines || `<tr><td colspan="5" class="muted">ร้านนี้ยังไม่รับซื้ออะไร</td></tr>`}</table>
-      ${manage ? `<div class="row"><button class="btn alt" data-bag-addbuy="1">+ เพิ่มของที่รับซื้อ</button></div>` : ""}</div>
-      ${manage ? `<div class="row"><button class="btn" data-bag-saveshop="1">บันทึกร้าน</button><button class="btn alt" data-bag-shopbuild="move">🎮 ย้ายร้านในเกม</button>
-      <span style="flex:1"></span><button class="btn bad" data-bag-a="shopDelete" data-id="${esc(d.id)}" data-confirm="ลบร้าน ${esc(d.name)}?">ลบร้าน</button></div>` : ""}`;
-  }
-  function stockPage() {
-    const rows = B().shops.flatMap((s) => (s.stock || []).map((l, i) => ({ s, l, i }))).filter((x) => x.l.limited);
-    const cat = B().catalog;
-    return `<div class="box"><h3>เติมสต็อก</h3><div class="muted">ของที่จำกัดจำนวนจากทุกร้าน · สีแดง = หมดแล้ว · ทุกครั้งที่เติมจะบันทึกลง log</div>
-      <table><tr><th>ร้าน</th><th></th><th>สินค้า</th><th>เหลือ</th><th>เติม</th></tr>${rows.map(({ s, l }) => `<tr>
-        <td>${esc(s.name)}</td><td>${thumb(cat[l.itemId]?.image, cat[l.itemId]?.icon, 28)}</td><td>${esc(cat[l.itemId]?.label || l.itemId)}</td>
-        <td class="${l.qty <= 0 ? "out" : ""}">${l.qty}</td>
-        <td><div class="row" style="flex-wrap:nowrap"><input type="number" min="1" value="10" id="bag-rs-${esc(s.id)}-${esc(l.itemId)}" style="width:70px"><button class="btn" data-bag-restock="${esc(s.id)}|${esc(l.itemId)}">เติม</button></div></td></tr>`).join("")
-        || `<tr><td colspan="5" class="muted">ยังไม่มีสินค้าที่จำกัดจำนวน (ติ๊ก "จำกัด" ในหน้าแก้ร้าน)</td></tr>`}</table></div>`;
-  }
 
   // =====================================================================
   // แท็บไอเท็ม: ตั้งค่าหมวด / จัดหมวดหมู่ / ตั้งค่าไอเท็ม
@@ -353,7 +275,7 @@
     const f = (k, label, type = "text", extra = "") => `<div class="col"><label>${label}</label><input data-bag-it="${k}" type="${type}" value="${esc(d[k] ?? "")}" ${extra}></div>`;
     return `<div class="row toprow">${acBox("bag-iq", "🔍 ค้นหาไอเท็ม (ชื่อ รหัส หรือหมวด)")}</div>
       <div class="box"><div class="row"><h3 style="flex:1">${esc(d.icon || "📦")} <span id="bag-it-title">${esc(d.label || d.id)}</span> <span class="muted" style="font-weight:normal">${esc(d.id)} · หมวด ${esc(c ? c.label : "-")}</span></h3><button class="btn bad" data-bag-cdel="${esc(d.id)}">🗑️ ลบไอเท็มนี้</button></div>
-        <div class="three"><div class="col"><label>ชื่อที่แสดง</label><input data-bag-it="label" value="${esc(d.label && d.label !== d.id ? d.label : "")}" maxlength="40" placeholder="ยังไม่ได้ตั้งชื่อ (จะแสดงเป็น ${esc(d.id)})"></div>${f("weight", "น้ำหนักต่อชิ้น", "number", 'min="0" step="0.5"')}${f("maxStack", "ถือได้สูงสุด (ชิ้น)", "number", 'min="1"')}</div>
+        <div class="three"><div class="col"><label>ชื่อที่แสดง</label><input data-bag-it="label" value="${esc(d.label && d.label !== d.id ? d.label : "")}" maxlength="40" placeholder="ยังไม่ได้ตั้งชื่อ (จะแสดงเป็น ${esc(d.id)})"></div>${f("weight", "น้ำหนักต่อชิ้น (เลขเต็ม · 0 = ไม่นับ)", "number", 'min="0" step="1"')}${f("maxStack", "สแตค (ชิ้น)", "number", 'min="1" step="1"')}</div>
         <div class="two"><div class="col"><label>รูป</label>${pickField("item.image", "items", d.image, d.icon || "📦", true)}</div>
           <div class="col"><label>อีโมจิ (ใช้แทนเมื่อไม่มีรูป)</label><input data-bag-it="icon" value="${esc(d.icon || "")}" maxlength="8"></div></div>
         <div class="col"><label>คำอธิบาย (แสดงตอนชี้ที่ไอเท็ม)</label><textarea data-bag-it="desc" maxlength="400">${esc(d.desc || "")}</textarea></div></div>
@@ -771,20 +693,19 @@
   }
 
   // =====================================================================
-  // ⚙️ ตั้งค่า > กระเป๋าและร้าน
+  // ⚙️ ตั้งค่า > กระเป๋า (ตั้งค่าร้านอยู่ที่ 🏪 ร้านค้า › ⚙️ ตั้งค่าร้าน)
   // =====================================================================
   function settingsPage() {
     const s = B().settings;
     const f = (id, label, v, type = "text") => `<div class="col"><label>${label}</label><input id="bag-set-${id}" type="${type}" value="${esc(v)}"></div>`;
-    return `<div class="box"><h3>ตั้งค่ากระเป๋าและร้านค้า</h3>
+    return `<div class="box"><h3>ตั้งค่ากระเป๋า</h3>
       <div class="perms">${f("maxWeight", "น้ำหนักกระเป๋าสูงสุด", s.maxWeight, "number")}${f("startMoney", "เงินเริ่มต้นผู้เล่นใหม่", s.startMoney, "number")}
       ${f("currency", "ชื่อเงิน", s.currency)}
-      ${f("shopRangeM", "ระยะซื้อของที่ร้าน (เมตร)", s.shopRangeM, "number")}
       ${f("galleonName", "ชื่อเงินสกุลที่ 2", s.galleonName ?? "เกลเลียน")}${f("moneyRangeM", "ระยะให้เงิน/ให้ของ (เมตร)", s.moneyRangeM ?? 1, "number")}
       ${f("bagScale", "ขนาดกระเป๋า (% ของจอ 30-100)", s.bagScale ?? 60, "number")}
       <div class="col"><label>สีกระเป๋า</label><select id="bag-set-bagTone"><option value="dark" ${(s.bagTone || "dark") === "dark" ? "selected" : ""}>น้ำตาลเข้มทุกบ้าน</option><option value="house" ${s.bagTone === "house" ? "selected" : ""}>สีประจำบ้าน</option></select></div>
       <label class="perm" style="align-self:end"><input type="checkbox" id="bag-set-openAnim" ${s.openAnim ? "checked" : ""}> แอนิเมชันตอนเปิดกระเป๋า</label>
-      ${f("key-bag", "ปุ่มเปิดกระเป๋า", s.keys.bag)}${f("key-shop", "ปุ่มเปิดร้าน", s.keys.shop)}
+      ${f("key-bag", "ปุ่มเปิดกระเป๋า", s.keys.bag)}
       ${s.keys.hot.map((k, i) => f(`key-hot${i}`, `ปุ่มลัดช่อง ${i + 1}`, k)).join("")}</div>
       <div class="muted">ชื่อปุ่ม: a-z, 0-9, f1-f12, numpad0-numpad9 (ห้ามใช้ปุ่มที่เกมใช้อยู่ เช่น F10, P, L, I, J, M, Tab, F1-F4, 1-8)</div>
       <button class="btn" data-bag-a="settingsSave">บันทึก</button></div>
@@ -914,40 +835,9 @@
     if (!Object.keys(d).some((k) => k.startsWith("bag"))) return false;
     if (d.confirm && !(await A.confirm(d.confirm))) return true;
 
-    // ---- ร้านค้า ----
-    if (d.bagEditshop) { shopDraft = clone(B().shops.find((x) => x.id === d.bagEditshop)); A.render(); return true; }
-    if (d.bagShopback) { shopDraft = null; A.render(); return true; }
-    if (d.bagShopbuild) {
-      if (typeof A.miniPlay !== "function") { A.toast("ต้องใช้ Portkey_Admin v1.4.0 ขึ้นไป", false); return true; }
-      const move = d.bagShopbuild === "move";
-      const name = move ? shopDraft.name : val("bag-new-shop-name").trim() || "ร้านค้า";
-      act("shopBuild", move ? { mode: "move", id: shopDraft.id } : { mode: "create", name, npc: npcValue("bag-new-shop-npc") });
-      const k = (A.S.settings && A.S.settings.buildKeys) || {};
-      const kl = A.keyLabel || ((x) => x);
-      A.miniPlay({ persistent: true, title: move ? "🏪 กำลังย้ายร้าน" : "🏪 กำลังสร้างร้าน", label: name, info: "เงา NPC อยู่ตรงหน้า เดินไปจุดที่ต้องการ",
-        lines: [[kl(k.add || "num0"), move ? "ย้ายมาตรงเงา" : "สร้างร้านตรงเงา"], [`${kl(k.rotL || "num4")} / ${kl(k.rotR || "num6")}`, "หมุน NPC"]],
-        onStop: () => act("buildStop", {}) });
-      return true;
-    }
-    if (d.bagAddline) { const first = Object.keys(B().catalog)[0]; if (!first) { A.toast("ยังไม่มีไอเท็ม สร้างที่แท็บ 📦 ไอเท็ม ก่อน", false); return true; } shopDraft.stock.push({ itemId: first, price: 10, limited: false, qty: 0 }); A.render(); return true; }
-    if (d.bagAddbuy) {
-      const used = new Set((shopDraft.buy || []).map((x) => x.itemId));
-      const first = Object.keys(B().catalog).find((k) => !used.has(k));
-      if (!first) { A.toast("ไม่มีไอเท็มเหลือให้เพิ่ม", false); return true; }
-      (shopDraft.buy = shopDraft.buy || []).push({ itemId: first, price: 5, dayLimit: 0 }); A.render(); return true;
-    }
-    if (d.bagDelbuy) { shopDraft.buy.splice(Number(d.bagDelbuy), 1); A.render(); return true; }
-    if (d.bagDelline) { shopDraft.stock.splice(Number(d.bagDelline), 1); A.render(); return true; }
-    if (d.bagSaveshop) { reloadShop = true; act("shopEdit", { id: shopDraft.id, name: val("bag-shop-name"), signCfg: shopDraft.sign, npc: npcValue("bag-shop-npc"), stock: shopDraft.stock, buy: shopDraft.buy || [], moveHere: d.bagSaveshop === "move" }); return true; }
-    if (d.bagSgstyle && shopDraft) { shopDraft.sign.style = d.bagSgstyle; A.render(); return true; }
-    if (d.bagRestock) {
-      const [sid, itemId] = d.bagRestock.split("|");
-      act("shopRestock", { id: sid, itemId, add: Number(val(`bag-rs-${sid}-${itemId}`)) });
-      return true;
-    }
     if (d.bagPick) {
       const [obj, k] = d.bagPick.split(".");
-      const target = obj === "sign" ? shopDraft.sign : itemDraft;
+      const target = itemDraft;
       openPicker(d.cat, target[k], (v) => {
         target[k] = v;
         // v1.9.1 เลือกรูปไอเท็มแล้วเติมชื่อจากชื่อรูปในคลัง (เฉพาะช่องชื่อที่ยังว่าง / ยังเป็นรหัส / ยังเป็นชื่อที่เติมให้รอบก่อน)
@@ -959,7 +849,7 @@
       });
       return true;
     }
-    if (d.bagClear) { const [obj, k] = d.bagClear.split("."); (obj === "sign" ? shopDraft.sign : itemDraft)[k] = ""; A.render(); return true; }
+    if (d.bagClear) { const k = d.bagClear.split(".")[1]; itemDraft[k] = ""; A.render(); return true; }
 
     // ---- หมวด / ไอเท็ม ----
     if (d.bagNewcat) { createDialog("cat"); return true; }
@@ -1065,8 +955,6 @@
       case "viewBag": bagSel = ""; bagCat = "all"; act(a, { sid }); break;
       case "money": act(a, { sid, amount: Number(val("bag-money-amt")), cur: val("bag-money-cur") }); break;
       case "item": act(a, { sid, itemId: val("bag-item-id"), qty: Number(val("bag-item-qty")) }); break;
-      case "shopCreate": act(a, { name: val("bag-new-shop-name"), npc: npcValue("bag-new-shop-npc") }); break;
-      case "shopDelete": shopDraft = null; act(a, { id: d.id }); break;
       case "catDelete": catDraft = null; catSel = ""; act(a, { id: d.id }); break;
       case "catalogDelete": itemDraft = null; itemSel = ""; act(a, { id: d.id }); break;
       case "libDelete": act(a, { kind: d.kind, id: d.id }); break;
@@ -1076,7 +964,7 @@
         const s = B().settings;
         act(a, {
           maxWeight: val("bag-set-maxWeight"), startMoney: val("bag-set-startMoney"), currency: val("bag-set-currency"),
-          shopRangeM: val("bag-set-shopRangeM"), openAnim: $("bag-set-openAnim").checked,
+          openAnim: $("bag-set-openAnim").checked,
           galleonName: val("bag-set-galleonName"), moneyRangeM: val("bag-set-moneyRangeM"), bagScale: val("bag-set-bagScale"), bagTone: val("bag-set-bagTone"),
           look: {
             posMode: val("bag-look-posMode"), itemDrag: $("bag-look-itemDrag").checked,
@@ -1084,7 +972,7 @@
             dSize: val("bag-look-dSize"), dHead: val("bag-look-dHead"), dBody: val("bag-look-dBody"),
             mSize: val("bag-look-mSize"), mHead: val("bag-look-mHead"), mBody: val("bag-look-mBody"),
           },
-          keys: { bag: val("bag-set-key-bag"), shop: val("bag-set-key-shop"), hot: s.keys.hot.map((_, i) => val(`bag-set-key-hot${i}`)) },
+          keys: { bag: val("bag-set-key-bag"), hot: s.keys.hot.map((_, i) => val(`bag-set-key-hot${i}`)) },
         });
         break;
       }
@@ -1151,13 +1039,6 @@
     if (el.dataset.bagImgnm !== undefined) { imgPick.set(el.dataset.bagImgnm, el.value); return; }   // v1.9.0
     if (el.dataset.bagWnm !== undefined) { web.picked.set(el.dataset.bagWnm, el.value); return; }
     if (el.id === "bag-img-q") { imgQ = el.value; const g = $("bag-img-grid"); if (g) g.innerHTML = imgGrid(); return; }
-    if (el.dataset.bagSg && shopDraft) {
-      const k = el.dataset.bagSg;
-      shopDraft.sign[k] = el.type === "checkbox" ? el.checked : (k === "height" ? Number(el.value) : el.value);
-      refreshSignPreview();
-    }
-    if (el.id === "bag-shop-name" && shopDraft) shopDraft.name = el.value;
-    if (el.id === "bag-shop-npc-custom" && shopDraft) shopDraft.npc = el.value.trim();
     setDraftField(el);
   }
   function onChange(e) {
@@ -1165,18 +1046,6 @@
     if (el.id === "bag-holdpose") { act("holdPoseSave", { pose: el.value }); return true; }   // v1.9.0
     if (el.dataset.bagHl2prop !== undefined && lib.hold) { lib.hold.l2 = lib.hold.l2 || { ...L2_DEF }; lib.hold.l2.prop = el.value; return true; }
     if (el.id === "bag-web-dir") { web.dir = el.value; A.render(); return true; }
-    if (el.dataset.bagSl && shopDraft) {
-      const [i, k] = el.dataset.bagSl.split(":");
-      shopDraft.stock[Number(i)][k] = el.type === "checkbox" ? el.checked : (k === "itemId" ? el.value : Number(el.value));
-      if (k === "limited" || k === "itemId") A.render();
-    }
-    if (el.dataset.bagBl && shopDraft) {   // v1.6.0 รับซื้อ
-      const [i, k] = el.dataset.bagBl.split(":");
-      shopDraft.buy[Number(i)][k] = k === "itemId" ? el.value : Number(el.value);
-      if (k === "itemId") A.render();
-    }
-    if (el.dataset.bagSg === "overlay" && shopDraft) { shopDraft.sign.overlay = el.checked; refreshSignPreview(); }
-    if (el.dataset.bagNpc) { const c = $(el.dataset.bagNpc + "-custom"); if (c) c.style.display = el.value === "__custom" ? "" : "none"; if (el.id === "bag-shop-npc" && shopDraft && el.value !== "__custom") shopDraft.npc = el.value; }
     if (el.dataset.bagAddfx !== undefined && el.value) {
       const owner = draftOwner(); const cmd = owner && owner.cmds && owner.cmds[editCmd];
       if (cmd) { cmd.effects.push(newEffect(el.value)); blurActive(); A.render(); }
@@ -1190,11 +1059,6 @@
   // ข้อมูลใหม่จากเซิร์ฟ
   function onData() {
     if (!B()) return;
-    if (shopDraft) {
-      const s = B().shops.find((x) => x.id === shopDraft.id);
-      if (!s) shopDraft = null; else if (reloadShop) shopDraft = clone(s);
-      reloadShop = false;
-    }
     if (pendingOpenCat && catOf(pendingOpenCat)) { const id = pendingOpenCat; pendingOpenCat = ""; setTimeout(() => openCat(id), 0); }
     if (pendingOpenItem && B().catalog[pendingOpenItem]) { const id = pendingOpenItem; pendingOpenItem = ""; setTimeout(() => openItem(id), 0); }
     if (catDraft && !catOf(catDraft.id)) catDraft = null;
@@ -1247,24 +1111,20 @@
     A.registerExt({
       id: "bag",
       tabs: [
-        { id: TAB_SHOP, label: "🏪 ร้านค้า", show: () => has("shopManage", "restock"), subs: [
-          { id: "shops", label: "🏪 ร้านค้า", show: () => has("shopManage", "restock"), render: shopsPage },
-          { id: "stock", label: "📦 เติมสต็อก", show: () => has("restock"), render: stockPage },
-        ] },
         { id: TAB_ITEMS, label: "📦 ไอเท็ม", show: () => has("catalog"), subs: [
           { id: "cat", label: "🗂️ ตั้งค่าหมวด", show: () => has("catalog"), render: catPage },
           { id: "sort", label: "🧩 จัดหมวดหมู่", show: () => has("catalog"), render: sortPage },
           { id: "item", label: "🔧 ตั้งค่าไอเท็ม", show: () => has("catalog"), render: itemPage },
         ] },
-        { id: TAB_LIB, label: "🔍 ค้นหาคลัง", show: () => has("library", "catalog", "images", "shopManage"), subs: [
+        { id: TAB_LIB, label: "🔍 ค้นหาคลัง", show: () => has("library", "catalog", "images"), subs: [
           { id: "anims", label: "🎬 ท่าทาง", show: () => has("library", "catalog"), render: () => libPage("anims") },
           { id: "props", label: "✋ ของในมือ", show: () => has("library", "catalog"), render: () => libPage("props") },
-          { id: "img", label: "🖼️ รูป", show: () => has("images", "catalog", "shopManage"), render: imagesPage },
+          { id: "img", label: "🖼️ รูป", show: () => has("images", "catalog"), render: imagesPage },
           { id: "webimg", label: "🌐 รูปจากเว็บ", show: () => has("images"), render: webPage },   // v1.8.0
         ] },
       ],
-      subs: { settings: [{ id: "bag", label: "🎒 กระเป๋าและร้าน", show: () => has("bagSettings"), render: settingsPage }] },
-      logTypes: ["money", "giveMoney", "item", "give", "buy", "sell", "use", "drop", "viewBag", "shop", "restock", "catalog", "category", "library", "images"],
+      subs: { settings: [{ id: "bag", label: "🎒 กระเป๋า", show: () => has("bagSettings"), render: settingsPage }] },
+      logTypes: ["money", "giveMoney", "item", "give", "use", "drop", "viewBag", "catalog", "category", "library", "images"],
       playerPanel, onClick, onInput, onChange, onKeyDown, onData, onEvent,
       onPickPlayer() { viewedBag = null; drawBagView(); },
       afterRender(tab, sub) {
@@ -1274,10 +1134,5 @@
     });
     window.PKBagExt = true;   // ให้ส่วนขยายอื่น (เช่น ฟาร์ม) รู้ว่าแท็บของกระเป๋าลงทะเบียนแล้ว
   }
-  // โหลดตัววาดป้ายก่อน แล้วค่อยลงทะเบียน
-  const sc = document.createElement("script");
-  sc.src = BASE + "signs-render.js";
-  sc.onload = register;
-  sc.onerror = register;
-  document.head.appendChild(sc);
+  register();
 })();

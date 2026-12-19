@@ -41,12 +41,11 @@ function world(data = {}, opts = {}) {
 const last = (p, ev) => { const x = p.out.filter((e) => e[0] === ev).pop(); return x && x[1]; };
 
 // ---------------- ข้อมูลเดิมของเซิร์ฟ (Portkey_Bag 1.5.0) ----------------
-t("old 1.5.0 buy-back lines (shop.buyback) move to shop.buy with day limit", () => {
-  const w = world({ "shops.json": { list: [{ id: "s1", name: "Shop", npc: "X", x: 0, y: 0, z: 0, stock: [], buyback: [{ itemId: "water", price: 3, dayLimit: 5 }] }] } });
-  eq(w.run(`JSON.stringify(shopsData.list[0].buy)`), JSON.stringify([{ itemId: "water", price: 3, dayLimit: 5 }]));
-  eq(w.run(`shopsData.list[0].buyback`), undefined);
-  const saved = JSON.parse(fs.readFileSync(path.join(w.dataDir, "shops.json"), "utf8"));
-  eq(saved.list[0].buy[0].dayLimit, 5, "saved to disk");
+t("v2.1.0: bag leaves shops.json alone (Portkey_Shop copies it)", () => {
+  const old = { list: [{ id: "s1", name: "Shop", npc: "X", x: 0, y: 0, z: 0, stock: [], buyback: [{ itemId: "water", price: 3, dayLimit: 5 }] }] };
+  const w = world({ "shops.json": old }); w.run(`startUp()`);
+  eq(JSON.parse(fs.readFileSync(path.join(w.dataDir, "shops.json"), "utf8")), old);
+  eq(w.run(`typeof shopsData`), "undefined");
 });
 t("old players keep money / items; galleon starts at 0", () => {
   const w = world({ "players.json": { acc1: { name: "P1", money: 77, items: { water: 2 } } }, "items.json": { water: { label: "น้ำ", icon: "💧", category: "other", weight: 1, maxStack: 10, cmds: [] } } });
@@ -85,12 +84,6 @@ t("browse in game: preview does not bind game arrow keys (page handles ← → �
   w.run(`extActions.browseKeys`)(p, {});
   yes(!p.out.some((e) => e[0] === "pkbag:browse"), "browseKeys sent bind");
 });
-t("shop build Num0 still hands the menu back (release)", () => {
-  const w = world(); const p = w.mkP(1);
-  w.run(`adapter.miniDone`)(p);
-  eq(w.released, [1]);
-});
-
 // ---------------- ให้เงิน / ให้ของ คนที่ยืนใกล้ ----------------
 t("nearby list uses sixski-admin IDs and skips self", () => {
   const w = world(); const a = w.mkP(1); w.mkP(2, { x: 50, y: 0, z: 0 }); w.mkP(3, { x: 9999, y: 0, z: 0 });
@@ -125,6 +118,7 @@ t("registerItem + ensureCategory (dungeon loot)", () => {
   yes(B.ensureCategory({ id: "dungeon", label: "ดันเจียน", icon: "⚔️" }));
   yes(B.registerItem("spider_fang", { label: "เขี้ยวแมงมุม", icon: "🦷", category: "dungeon", weight: 0.2, maxStack: 99 }));
   eq(w.run(`catalog.spider_fang.category`), "dungeon");
+  eq(w.run(`catalog.spider_fang.weight`), 1, "0.2 → 1 (v2.1.0 whole numbers)");
   eq(w.run(`settings.categories.map((c) => c.id).slice(-2)`), ["dungeon", "other"]);
 });
 t("money / addMoney / currency / msg / count / take / give / canAdd", () => {
@@ -138,10 +132,16 @@ t("money / addMoney / currency / msg / count / take / give / canAdd", () => {
   eq(typeof B.currency(), "string"); B.msg(p, "hi");
   yes(B.canAdd(p, "fish_carp", 1).ok !== false);
 });
-t("setShopBuyItem (API) keeps a day limit set by admin", () => {
-  const w = world({ "shops.json": { list: [{ id: "s1", name: "S", npc: "X", x: 0, y: 0, z: 0, stock: [], buy: [{ itemId: "water", price: 3, dayLimit: 4 }] }] } });
-  w.api().setShopBuyItem("s1", "water", 9, "test");
-  eq(w.run(`JSON.stringify(shopsData.list[0].buy)`), JSON.stringify([{ itemId: "water", price: 9, dayLimit: 4 }]));
+t("v2.1.0: shops() / setShopItem / setShopBuyItem are passed to Portkey_Shop", () => {
+  const calls = [];
+  const shop = { dropItems: () => 0, shops: () => [{ id: "s1" }], setShopItem: (...a) => { calls.push(["sell", ...a]); return true; }, setShopBuyItem: (...a) => { calls.push(["buy", ...a]); return true; } };
+  const w = world({}, { exports: { Portkey_Shop: shop } });
+  eq(w.api().shops(), [{ id: "s1" }]);
+  eq(w.api().setShopBuyItem("s1", "water", 9, "test"), true);
+  eq(w.api().setShopItem("s1", "water", 2), true);
+  eq(calls, [["buy", "s1", "water", 9, "test"], ["sell", "s1", "water", 2, null]]);
+  const w2 = world();
+  eq([w2.api().shops(), w2.api().setShopItem("s1", "water", 1)], [[], false]);
 });
 
 // ---------------- บ้าน (สีกระเป๋า) ----------------
@@ -153,9 +153,13 @@ t("house colour from hmp-houses (player.house)", () => {
 });
 
 // ---------------- ลบไอเท็ม ----------------
-t("delete one item: removed from stock and buy list, id remembered", () => {
-  const w = world({ "shops.json": { list: [{ id: "s1", name: "S", npc: "X", x: 0, y: 0, z: 0, stock: [{ itemId: "water", price: 1, limited: false, qty: 0 }], buy: [{ itemId: "water", price: 1, dayLimit: 0 }] }] } });
+t("delete items: Portkey_Shop drops them from every shop, ids remembered", () => {
+  const dropped = [];
+  const w = world({}, { exports: { Portkey_Shop: { dropItems: (ids) => { dropped.push(ids); return 1; }, itemUses: (id) => (id === "rice" ? ["ขายในร้าน S"] : []), imageUses: () => [] } } });
   w.run(`extActions.catalogDelete`)(w.mkP(1), { id: "water" });
-  eq(w.run(`[shopsData.list[0].stock.length, shopsData.list[0].buy.length, settings.goneIds.includes("water")]`), [0, 0, true]);
+  eq(w.run(`itemUses(["rice"])`), ["ข้าว: ขายในร้าน S"].map((x) => x.replace("ข้าว", w.run(`catalog.rice.label`))));
+  w.run(`extActions.catalogDeleteMany`)(w.mkP(2), { ids: ["rice"] });
+  eq(dropped, [["water"], ["rice"]]);
+  eq(w.run(`["water", "rice"].map((x) => settings.goneIds.includes(x))`), [true, true]);
 });
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

@@ -18,7 +18,7 @@ function serverState() {
     Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: (r) => { if (r !== "sixski-admin") throw new Error("no"); return host; }, register() {} },
     PlayerManager: { getAll: () => [p] }, Character: { create: () => ({}), destroy() {} } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
-  vm.runInContext(`startUp(); shopsData.list.push({ id: "s1", name: "ร้านรับซื้อ", npc: "X", x: 0, y: 0, z: 0, stock: [], buy: [{ itemId: "water", price: 4, dayLimit: 2 }], signCfg: {} });`, ctx);
+  vm.runInContext(`startUp();`, ctx);
   return pages[0].state(p);
 }
 
@@ -52,16 +52,13 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate((st) => { window.PAGE.data(st); document.getElementById("content").innerHTML = window.PAGE.render(); }, state);
   await page.waitForFunction(() => document.querySelector("#content .tabs"), null, { timeout: 5000 });
   const tabs = await page.$$eval("#content .tabs button", (x) => x.map((y) => y.textContent));
-  ok("tabs: ร้านค้า ไอเท็ม ค้นหาคลัง ผู้เล่น ตั้งค่า", ["🏪 ร้านค้า", "📦 ไอเท็ม", "🔍 ค้นหาคลัง", "👥 ผู้เล่น", "⚙️ ตั้งค่า"].every((t) => tabs.includes(t)), JSON.stringify(tabs));
-
-  // ร้านค้า › แก้ไข: กล่องรับซื้อมีจำกัดต่อวัน
-  await page.click('[data-bag-editshop="s1"]');
-  ok("shop editor shows buy box with day limit", (await page.$('[data-bag-bl="0:dayLimit"]')) && (await page.inputValue('[data-bag-bl="0:dayLimit"]')) === "2");
+  ok("tabs: ไอเท็ม ค้นหาคลัง ผู้เล่น ตั้งค่า (ร้านค้าย้ายไป Portkey_Shop)", ["📦 ไอเท็ม", "🔍 ค้นหาคลัง", "👥 ผู้เล่น", "⚙️ ตั้งค่า"].every((t) => tabs.includes(t)) && !tabs.some((t) => /ร้าน/.test(t)), JSON.stringify(tabs));
 
   // ⚙️ ตั้งค่า: มีหน้าตากระเป๋า / สีกระเป๋า / เกลเลียน
   await page.click('#content .tabs button:has-text("ตั้งค่า")');
   const set = await page.textContent("#pkb-page");
   ok("settings page has bag look + colour + galleon", /หน้าตากระเป๋า/.test(set) && /สีกระเป๋า/.test(set) && /ชื่อเงินสกุลที่ 2/.test(set), set.replace(/\s+/g, " ").slice(0, 600));
+  ok("settings page has no shop fields any more", !/ปุ่มเปิดร้าน|ระยะซื้อของ/.test(set));
 
   // 🔍 ค้นหาคลัง › ท่าทาง › ▶ = ไล่ดูในจอเกม (เมนูหด ไม่ปิด)
   await page.click('#content .tabs button:has-text("ค้นหาคลัง")');
@@ -93,9 +90,6 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate(() => window.PKAdmin.miniPlay({ label: "x", seconds: 30, onStop() { window.stopped++; } }));
   await page.keyboard.press("Escape");
   ok("try: Esc stops early", (await page.evaluate(() => window.stopped)) === 1 && !(await page.$("#pkb-shrink")));
-  // ร้านค้า › สร้างร้าน ยังใช้แบบปิดเมนูชั่วคราว (ต้องเดินในเกม)
-  await page.evaluate(() => { window.acts.length = 0; window.PKAdmin.miniPlay({ persistent: true, title: "🏪 กำลังสร้างร้าน", onStop() {} }); });
-  ok("shop build still uses server hold", await page.evaluate(() => window.acts.some((a) => a[0] === "__mini" && a[1].stop === "buildStop")));
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
 })();
