@@ -16,16 +16,17 @@
   .bite b { display: block; font-size: 42px; font-weight: 900; color: #ffd75e; text-shadow: 0 2px 6px #000, 0 0 18px rgba(255, 180, 0, .7); animation: shake .25s linear infinite; }
   .bite .bar { width: 260px; height: 8px; margin: 10px auto 0; background: rgba(0,0,0,.55); border-radius: 5px; overflow: hidden; }
   .bite .bar i { display: block; height: 100%; width: 100%; background: #ffd75e; }
-  .card { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); min-width: 240px; text-align: center; background: rgba(12, 28, 36, .94); border: 2px solid #5fb7c9; border-radius: 14px; padding: 12px 22px; display: none; }
+  /* v1.7.1 การ์ดได้ปลา: พื้นใส ไม่มีกรอบ · ตัวอักษรมีเงาดำ อ่านออกทั้งบนฟ้าและบนน้ำ */
+  .card { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); min-width: 240px; text-align: center; background: transparent; border: 0; padding: 12px 22px; display: none; text-shadow: 0 2px 4px #000, 0 0 10px rgba(0,0,0,.85); }
   .card.show { display: block; animation: pop .35s ease-out; }
-  .card.rare { border-color: #6aa8ff; box-shadow: 0 0 18px rgba(106, 168, 255, .55); }
-  .card.legend { border-color: #ffcc4d; box-shadow: 0 0 26px rgba(255, 204, 77, .75); }
+  .card.rare .tr { color: #8fc0ff; }
+  .card.legend .tr { color: #ffd75e; }
+  .card .ic img { filter: drop-shadow(0 2px 6px rgba(0,0,0,.8)); }
   .card .ic { font-size: 38px; }
   .card .ic img { width: 64px; height: 64px; object-fit: contain; display: block; }
   .leapbox .fl img { width: 120px; height: 120px; object-fit: contain; margin-top: -22px; }
   .card .nm { font-size: 20px; font-weight: 800; margin-top: 2px; }
   .card .tr { font-size: 13px; font-weight: 700; opacity: .9; margin-top: 2px; }
-  .card .pr { font-size: 13px; margin-top: 6px; color: #f2d27a; }
   .card .new { display: inline-block; margin-left: 6px; font-size: 11px; background: #e0485a; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
   .rev { position: fixed; right: 18px; top: 38%; background: rgba(30, 20, 50, .85); border: 1.5px solid #b48cff; border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: 14px; display: none; }
   .rev.show { display: block; }
@@ -112,7 +113,7 @@
 <div class="shop" id="shop"><div class="hd"><h2 id="shName"></h2><span class="money" id="shMoney"></span><button class="x" data-sh="close">✕</button></div><div class="tabs" id="shTabs"></div><div class="list" id="shList"></div><div class="ft" id="shFt"></div></div>
 <div class="wait" id="wait">🎣 รอปลากินเหยื่อ... <small>· กด X เลิกตกปลา</small></div>
 <div class="bite" id="bite"><b>ปลากินเหยื่อ! ร่ายเลย!</b><div class="bar"><i id="biteBar"></i></div></div>
-<div class="card" id="card"><div class="ic" id="cIc"></div><div class="nm" id="cNm"></div><div class="tr" id="cTr"></div><div class="pr" id="cPr"></div></div>
+<div class="card" id="card"><div class="ic" id="cIc"></div><div class="nm" id="cNm"></div><div class="tr" id="cTr"></div></div>
 <div class="rev" id="rev"></div>
 <div class="toast" id="toast"></div>
 <div class="game" id="game">
@@ -173,7 +174,6 @@
     $("cNm").append(document.createTextNode(`ได้${d.label || "ปลา"}!`));
     if (d.first) { const n = document.createElement("span"); n.className = "new"; n.textContent = "ตัวแรก!"; $("cNm").append(n); }
     $("cTr").textContent = TIER[d.tier] || "";
-    $("cPr").textContent = `ขายได้ ${d.price || 0} · Glacius / Incendio ภายใน 10 วิ เพิ่มราคา`;
     c.className = `card show ${d.tier || ""}`;
     clearTimeout(ct); ct = setTimeout(() => { c.className = "card"; }, 4000);
   });

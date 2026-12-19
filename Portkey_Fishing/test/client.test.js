@@ -562,6 +562,18 @@ test("v1.7 admin-page.js: ⏱ tab shows the wait move and picks another", () => 
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { waitAnim: "twirl" }]);
 });
 
+// ---------------- v1.7.1 การ์ดได้ปลา พื้นใส ไม่มีบรรทัดราคา ----------------
+test("v1.7.1 caught card: picture + name + tier only, no price line, see-through background", () => {
+  assert.ok(!HTML.includes('id="cPr"') && !HTML.includes("Glacius / Incendio ภายใน"), "price / spell line removed");
+  const css = HTML.match(/\.card \{[^}]*\}/)[0];
+  assert.ok(css.includes("background: transparent") && css.includes("border: 0") && css.includes("text-shadow"), css);
+  const pg = makePage(() => 0.5);
+  pg.send("fish:caught", { label: "ปลาไหล", icon: "🐍", tier: "rare", price: 18 });
+  assert.ok(pg.els.card.className.includes("show") && pg.els.card.className.includes("rare"));
+  assert.strictEqual(pg.els.cTr.textContent, "✨ ปลาหายาก");
+  assert.ok(!pg.els.cPr || !pg.els.cPr.textContent, "nothing written to a price line");
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok - ${name}`); } catch (e) { failed++; console.log(`FAIL - ${name}\n  ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n  ") : e}`); }
