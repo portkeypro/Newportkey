@@ -64,3 +64,12 @@ html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibilit
 #pkb-shrink .b { display: flex; gap: 5px; }
 #pkb-shrink .b button { flex: 1; padding: 6px 0; border-radius: 8px; border: none; background: #2a2a2f; color: #ececee; cursor: pointer; font-weight: 700; }
 #pkb-shrink .b button:hover { background: #333339; }
+/* v2.2.0 แผงหดแบบมีตัวตั้งค่า (▶ ลองทั้งคำสั่ง) */
+#pkb-shrink.wide { width: 290px; max-height: 92vh; overflow-y: auto; }
+#pkb-shrink .pb { display: flex; flex-direction: column; gap: 8px; }
+#pkb-shrink .pf { display: flex; flex-direction: column; gap: 5px; background: #1d1d21; border: 1px solid #2c2c31; border-radius: 10px; padding: 8px; }
+#pkb-shrink select, #pkb-shrink input { width: 100%; box-sizing: border-box; background: #0f0f11; border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; color: #ececee; font: inherit; }
+#pkb-shrink .pr { display: flex; align-items: center; gap: 6px; }
+#pkb-shrink .pr input { width: 70px; flex: none; }
+#pkb-shrink .pr button, #pkb-shrink .pall { margin-left: auto; padding: 5px 10px; border-radius: 8px; border: none; background: #2f6fde; color: #fff; cursor: pointer; font-weight: 700; }
+#pkb-shrink .pall { margin: 0; width: 100%; }

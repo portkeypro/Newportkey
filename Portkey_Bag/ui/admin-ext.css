@@ -145,3 +145,5 @@ td.out { color: #f87171; font-weight: 700; }
 .icard.sel { border-color: #d9b46a; background: #2a2114; box-shadow: 0 0 0 2px #d9b46a inset; }
 .brlast { outline: 2px solid #4fa3ff; outline-offset: 1px; border-radius: 8px; }
 kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; font-size: 11px; text-align: center; background: #1d1710; }
+/* v2.2.0 เตือนเมื่อ resource ของผลยังไม่เปิด */
+.pkb .warnx { color: #ffb020; font-size: 12px; }
