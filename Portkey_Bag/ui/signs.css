@@ -1,0 +1,75 @@
+/* =====================================================================
+   ป้ายเหนือหัว NPC ร้านค้า
+   แก้ไฟล์นี้เพื่อเปลี่ยนหน้าตาป้ายทุกร้าน แล้วพิมพ์ ensure AdminandBag
+   (หน้าตัวอย่างในเมนู F6 ใช้ไฟล์นี้ด้วย จะเห็นผลตรงกัน)
+   ===================================================================== */
+
+/* ตัวป้ายทั้งก้อน (ป้าย + บรรทัดล่าง) */
+.pk-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-family: "Leelawadee UI", "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ---------- แบบ "ป้ายธรรมดา" ---------- */
+.pk-plate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;                                     /* ระยะขอบในป้าย */
+  background: linear-gradient(#3a2c1c, #211810);         /* สีพื้นป้าย */
+  border: 2px solid #c9a24a;                             /* สีกรอบ */
+  border-radius: 8px;                                    /* ความมนของมุม */
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .6);              /* เงาใต้ป้าย */
+  color: var(--sign-color, #f3d98a);                     /* สีตัวอักษร (ตั้งในเมนู F6) */
+  font-size: 24px;                                       /* ขนาดตัวอักษรชื่อร้าน */
+  font-weight: 700;
+}
+
+/* ---------- แบบ "นำเข้าป้าย" ---------- */
+.pk-board {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 260px;                 /* ความกว้างป้ายรูป */
+  min-height: 80px;                 /* ความสูงป้ายรูป */
+  padding: 12px 22px 8px;           /* ระยะข้อความจากขอบรูป */
+  background-size: 100% 100%;       /* ยืดรูปให้เต็มป้าย (เปลี่ยนเป็น contain ถ้าไม่อยากให้รูปยืด) */
+  background-repeat: no-repeat;
+  background-position: center;
+  color: var(--sign-color, #ffe9b8);
+  font-size: 22px;
+  font-weight: 700;
+  text-shadow: 0 2px 2px #000;
+}
+.pk-board.only-image { min-width: 240px; min-height: 90px; }   /* ป้ายรูปล้วน ไม่เขียนข้อความทับ */
+
+/* ไอคอนข้างชื่อร้าน */
+.pk-icon { width: 30px; height: 30px; object-fit: contain; }
+
+/* ---------- บรรทัดล่าง "[E] ซื้อของ" (ขึ้นตอนเดินเข้าใกล้) ---------- */
+.pk-sub {
+  color: #f1e6c8;
+  font-size: 18px;
+  text-shadow: 0 2px 3px #000, 0 0 2px #000;
+  opacity: 0;
+  transition: opacity .2s;
+}
+.pk-near .pk-sub, .pk-sub.show { opacity: 1; }
+.pk-key {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid #c9a24a;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, .55);
+  color: #f3d98a;
+  text-align: center;
+}

@@ -1,0 +1,88 @@
+/* =========================================================
+   หน้ากระเป๋า (ลอยกลางจอ)
+   สีหลักอยู่ใน theme.css / ขนาดและการจัดวางอยู่ที่นี่
+   ========================================================= */
+html, body { background: transparent; overflow: hidden; }
+
+/* หน้าต่างกระเป๋า */
+.bagwin {
+  position: fixed; left: 50%; top: 50%;
+  width: 1080px; height: 640px; max-width: 96vw; max-height: 92vh;
+  transform: translate(-50%, -50%);
+  display: flex; flex-direction: column;
+  background: linear-gradient(var(--panel), var(--bg));
+  border: 2px solid #b8913f; border-radius: var(--radius);
+  box-shadow: 0 24px 70px rgba(0,0,0,.75), 0 0 0 1px rgba(0,0,0,.4);
+}
+.bagwin.placed { transform: none; }              /* หลังลากย้ายแล้ว ใช้ตำแหน่งที่จำไว้ */
+.bagwin.anim { animation: pk-open .42s cubic-bezier(.2,.9,.3,1.2) both; }
+.bagwin.placed.anim { animation-name: pk-open-placed; }
+@keyframes pk-open { from { opacity: 0; transform: translate(-50%, -46%) scale(.86); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes pk-open-placed { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+
+/* แถบหัว */
+.hd { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: move; }
+.hd h1 { margin: 0 auto 0 0; font-size: 20px; color: var(--gold); }
+.idchip { background: #1e3a66; border: 1px solid #3b82f6; color: #dbeafe; padding: 4px 10px; border-radius: 999px; font-weight: 700; letter-spacing: .5px; }
+.wt { display: flex; flex-direction: column; gap: 3px; min-width: 170px; }
+.wt-top { display: flex; justify-content: space-between; font-size: 12px; }
+.bar { height: 8px; background: #15110c; border: 1px solid #5a4626; border-radius: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: #4ade80; transition: width .3s, background .3s; }
+.x { cursor: pointer; }
+
+.body { display: grid; grid-template-columns: 1fr 300px; flex: 1; min-height: 0; }
+.left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+
+/* แท็บหมวด */
+.cats { display: flex; gap: 6px; padding: 10px 14px 0; flex-wrap: wrap; }
+.cats button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; cursor: pointer; }
+.cats button.on { border-color: var(--gold); color: var(--gold); background: #3a2c18; }
+
+/* ช่องไอเท็ม (แสดงเฉพาะช่องที่มีของ) */
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; padding: 12px 14px; align-content: start; overflow: auto; flex: 1; }
+.slot { position: relative; aspect-ratio: 1; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.slot:hover, .slot.sel { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232,198,106,.25); }
+.slot .icon { font-size: 42px; }
+.slot .pic { width: 64px; height: 64px; }
+.slot .q { position: absolute; right: 7px; bottom: 4px; font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.slot .fav { position: absolute; left: 5px; top: 3px; font-size: 14px; }
+.slot .hk { position: absolute; right: 5px; top: 4px; font-size: 11px; background: #1e3a66; border: 1px solid #3b82f6; color: #dbeafe; border-radius: 4px; padding: 0 4px; }
+.anim .slot { animation: pk-slot .32s ease both; }
+@keyframes pk-slot { from { opacity: 0; transform: translateY(8px) scale(.9); } to { opacity: 1; transform: none; } }
+.empty-note { grid-column: 1 / -1; color: var(--muted); padding: 30px; text-align: center; }
+
+/* ช่องลัด */
+.hot { border-top: 1px solid var(--line); padding: 10px 14px; display: flex; gap: 10px; align-items: center; }
+.hot-title { color: var(--gold); font-size: 13px; width: 64px; }
+.hot-slots { display: flex; gap: 10px; }
+.hs { width: 62px; height: 62px; border: 1px dashed #8a6a2e; border-radius: 10px; position: relative; display: flex; align-items: center; justify-content: center; background: #15110c; }
+.hs .icon { font-size: 30px; }
+.hs .pic { width: 40px; height: 40px; }
+.hs .k { position: absolute; left: 4px; top: 2px; font-size: 10px; color: var(--muted); }
+.hs .q { position: absolute; right: 4px; bottom: 2px; font-size: 11px; font-weight: 700; }
+.hot-hint { font-size: 12px; margin-left: 6px; }
+
+/* แผงรายละเอียด + กล่องข้อความ */
+.det { padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.detail { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
+.big { height: 150px; border-radius: 10px; background: radial-gradient(circle, #3a2c1c, #15110c); display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); }
+.big .icon { font-size: 84px; }
+.big .pic { width: 120px; height: 120px; }
+.detail h2 { margin: 0; color: var(--gold); font-size: 20px; }
+.desc { font-size: 13px; line-height: 1.55; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.kv span:nth-child(odd) { color: var(--muted); }
+.msgbox { margin-top: auto; font-size: 12px; background: #15110c; border: 1px solid #3a2e1e; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 3px; min-height: 96px; }
+.msgbox b { color: var(--gold); }
+.msgbox .ok { color: #bbf7d0; }
+.msgbox .bad { color: #fca5a5; }
+
+/* เมนูคลิกขวา */
+.ctx { position: fixed; min-width: 190px; background: #1b150f; border: 1px solid #b8913f; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.6); padding: 4px; z-index: 30; display: none; }
+.ctx.show { display: block; }
+.ctx button { display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 6px; font-size: 14px; background: none; border: none; color: var(--text); cursor: pointer; }
+.ctx button:hover { background: #3a2c18; color: var(--gold); }
+.ctx button.danger { color: #f87171; }
+.ctx hr { border: none; border-top: 1px solid #3a2e1e; margin: 4px 0; }
+.ctx .sub { display: flex; gap: 4px; padding: 4px 8px 6px; }
+.ctx .sub button { width: auto; flex: 1; text-align: center; border: 1px solid var(--line); padding: 4px 0; }
