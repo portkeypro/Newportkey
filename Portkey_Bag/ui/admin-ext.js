@@ -288,7 +288,8 @@
 
   // ---------------- ตัวแก้คำสั่งคลิกขวา (ใช้ทั้งหมวดและไอเท็ม) ----------------
   const FX = {
-    anim: ["🎬", "ท่าทาง + ของในมือ"], heal: ["❤️", "ฮีล"], give: ["🎁", "ให้ไอเท็ม"],
+    anim: ["🎬", "ท่าทาง + ของในมือ"], eat: ["🍗", "กิน (หลอดอาหาร)"], drink: ["🥤", "ดื่ม (หลอดน้ำ)"],
+    heal: ["❤️", "ฮีล (เลือด)"], mana: ["🔮", "มานา"], give: ["🎁", "ให้ไอเท็ม"],
     money: ["💰", "เงิน"], msg: ["💬", "ข้อความ / ป๊อปอัป"], warp: ["📍", "วาร์ป"],
   };
   // ผลทั้งหมด: ของ Portkey_Bag + ที่ resource อื่นเพิ่มเข้ามา (v1.2.0)
@@ -313,6 +314,8 @@
     return `<option value="">${noneLabel}</option>${!known ? `<option value="${esc(cur)}" selected>(เดิม) ${esc(libName(kind, cur))}</option>` : ""}
       ${list.map((x) => `<option value="${esc(x.path)}" ${x.path === cur ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
   }
+  // v2.2.0 กิน / ดื่ม / มานา: [หน่วย, ต่ำสุด, สูงสุด, ช่องเช็กใน fxReady, resource]
+  const NEED_FX = { eat: ["อาหาร", -100, 100, "needs", "rp-needs"], drink: ["น้ำ", -100, 100, "needs", "rp-needs"], mana: ["มานา", -100000, 100000, "mana", "sixski-hud"] };
   function fxRow(e, i) {
     const h = fxDefs()[e.type] || ["⚠", `${e.type} (ต้องเปิด resource ที่เป็นเจ้าของ)`];
     let f = "";
@@ -331,6 +334,10 @@
         <select data-bag-ef="${i}:prop">${libOptions("props", e.prop || "", "(ไม่ถือของ)")}</select>
         <input type="number" data-bag-ef="${i}:seconds" value="${esc(e.seconds ?? 3)}" min="0.5" max="30" step="0.5" style="width:60px"><span class="muted">วิ</span>
         <button class="btn alt" data-bag-tryfx="${i}">▶ ลอง</button>`;
+    } else if (NEED_FX[e.type]) {
+      const [unit, lo, hi, ready, who] = NEED_FX[e.type];
+      f = `<span class="muted">+</span><input type="number" data-bag-ef="${i}:amount" value="${esc(e.amount ?? 20)}" min="${lo}" max="${hi}" step="1" style="width:80px"><span class="muted">${unit} (ติดลบ = ลด)</span>`
+        + (B().fxReady && !B().fxReady[ready] ? `<span class="warnx">⚠ ${who} ยังไม่ได้เปิด หลอดจะไม่ขยับ</span>` : "");
     } else if (e.type === "heal") f = `<input type="number" data-bag-ef="${i}:amount" value="${esc(e.amount ?? 100)}" min="1" style="width:80px"><span class="muted">HP</span>`;
     else if (e.type === "give") f = `<select data-bag-ef="${i}:itemId">${itemOptions(e.itemId)}</select><input type="number" data-bag-ef="${i}:qty" value="${esc(e.qty ?? 1)}" min="1" style="width:60px"><span class="muted">ชิ้น</span>`;
     else if (e.type === "money") f = `<input type="number" data-bag-ef="${i}:amount" value="${esc(e.amount ?? 50)}" style="width:90px"><span class="muted">${esc(B().settings.currency)} (ติดลบ = หัก)</span>`;
@@ -370,7 +377,7 @@
       return e;
     }
     const firstItem = Object.keys(B().catalog)[0] || "";
-    return { anim: { type, clips: [], prop: "", seconds: 3 }, heal: { type, amount: 100 }, give: { type, itemId: firstItem, qty: 1 },
+    return { anim: { type, clips: [], prop: "", seconds: 3 }, eat: { type, amount: 20 }, drink: { type, amount: 20 }, mana: { type, amount: 20 }, heal: { type, amount: 100 }, give: { type, itemId: firstItem, qty: 1 },
       money: { type, amount: 50 }, msg: { type, text: "", mode: "chat" }, warp: { type, warp: (B().warps || [])[0] || "" } }[type];
   }
 
@@ -887,7 +894,7 @@
           return true;
         }
         if (d.bagTryfx !== undefined) { const fx = cmd.effects[Number(d.bagTryfx)]; tryAnim(fx); return true; }
-        if (d.bagTrycmd) { const fx = cmd.effects.find((x) => x.type === "anim"); if (!fx) A.toast("คำสั่งนี้ไม่มีท่าทางให้ลอง", false); else tryAnim(fx); return true; }
+        if (d.bagTrycmd) { if (!cmd.effects.some((x) => x.type === "anim")) A.toast("คำสั่งนี้ไม่มีท่าทางให้ลอง", false); else tryCmd(cmd); return true; }
       }
     }
 
@@ -979,6 +986,62 @@
       default: return false;
     }
     return true;
+  }
+  // v2.2.0 ▶ ลองทั้งคำสั่ง: เมนูหดเป็นแผงขวา + ตั้งค่าท่า / ของในมือ / วินาที ในแผงได้เลย (ค่าแก้ลงคำสั่งที่กำลังแก้)
+  let tc = null;   // { cmd, timer }
+  const tcAnims = () => (tc ? tc.cmd.effects.map((fx, j) => [fx, j]).filter(([fx]) => fx.type === "anim") : []);
+  function tcPlay(list) {
+    if (!tc) return;
+    clearTimeout(tc.timer);
+    const steps = list.filter((fx) => (fx.clips || []).length || fx.prop);
+    if (!steps.length) { A.toast("เลือกท่าหรือของในมือก่อน", false); return; }
+    let n = 0;
+    const next = () => {
+      if (!tc) return;
+      const fx = steps[n++]; if (!fx) return;
+      const seconds = Math.max(1, Number(fx.seconds) || 3);
+      act("preview", { clips: fx.clips || [], prop: fx.prop || "", seconds });
+      if (n < steps.length) tc.timer = setTimeout(next, seconds * 1000 + 300);
+    };
+    next();
+  }
+  function tcBody() {
+    if (!tc) return "";
+    const defs = fxDefs();
+    const others = [...new Set(tc.cmd.effects.filter((fx) => fx.type !== "anim").map((fx) => (defs[fx.type] ? defs[fx.type][1] : fx.type)))];
+    const list = tcAnims();
+    return list.map(([fx, j], n) => `<div class="pf">${list.length > 1 ? `<div class="i">🎬 ท่าที่ ${n + 1}</div>` : ""}
+        <select data-bag-pf="${j}:clip">${libOptions("anims", (fx.clips || [])[0] || "", "(ไม่มีท่า)")}</select>
+        <select data-bag-pf="${j}:prop">${libOptions("props", fx.prop || "", "(ไม่ถือของ)")}</select>
+        <div class="pr"><input type="number" data-bag-pf="${j}:seconds" value="${esc(fx.seconds ?? 3)}" min="0.5" max="30" step="0.5"><span>วิ</span><button data-bag-pplay="${j}">▶ ลอง</button></div></div>`).join("")
+      + (list.length > 1 ? `<button class="pall" data-bag-pplay="all">▶ ลองทุกท่าตามลำดับ</button>` : "")
+      + (others.length ? `<div class="i">ผลอื่นไม่ทำงานตอนลอง: ${esc(others.join(", "))}</div>` : "");
+  }
+  function tcPanel(e) {
+    if (!tc) return;
+    const el = e.target;
+    if (e.type === "click") {
+      const b = el.closest && el.closest("[data-bag-pplay]"); if (!b) return;
+      const v = b.dataset.bagPplay;
+      tcPlay(v === "all" ? tcAnims().map(([fx]) => fx) : [tc.cmd.effects[Number(v)]].filter(Boolean));
+      return;
+    }
+    if (el.dataset.bagPf === undefined) return;
+    const [j, k] = el.dataset.bagPf.split(":");
+    const fx = tc.cmd.effects[Number(j)]; if (!fx || fx.type !== "anim") return;
+    if (k === "clip") fx.clips = el.value ? [el.value] : [];
+    else if (k === "prop") fx.prop = el.value;
+    else if (k === "seconds") { const v = Number(el.value); if (Number.isFinite(v) && v > 0) fx.seconds = Math.max(0.5, Math.min(30, v)); }
+    if (e.type === "change" && k !== "seconds") tcPlay([fx]);   // เปลี่ยนท่า / ของ = เล่นให้ดูทันที
+  }
+  function tryCmd(cmd) {
+    if (typeof A.miniPlay !== "function") { const fx = cmd.effects.find((x) => x.type === "anim"); tryAnim(fx); return; }
+    blurActive();
+    tc = { cmd, timer: 0 };
+    const end = () => { if (tc) clearTimeout(tc.timer); tc = null; act("previewStop", {}); };
+    A.miniPlay({ persistent: true, wide: true, title: "▶ ลองทั้งคำสั่ง", label: cmd.name || "", body: tcBody, onPanel: tcPanel,
+      lines: [], stopLabel: "✓ เสร็จ กลับเมนู", onStop: end });
+    tcPlay(tcAnims().map(([fx]) => fx));
   }
   function tryAnim(fx) {
     if (!fx || fx.type !== "anim" || (!(fx.clips || []).length && !fx.prop)) { A.toast("เลือกท่าหรือของในมือก่อน", false); return; }

@@ -48,9 +48,12 @@
     let el = $("pkb-shrink");
     if (!el) { el = document.createElement("div"); el.id = "pkb-shrink"; document.body.appendChild(el); }
     const o = shrink.opts;
-    el.innerHTML = `<div class="t">${esc(o.title || "ไล่ดู")}</div><div class="l">${esc(o.label || "")}</div><div class="i">${esc(o.info || "")}</div>
-      <div class="k">${(o.lines || []).map(([k, t]) => `<div><kbd>${esc(k)}</kbd> ${esc(t)}</div>`).join("")}<div><kbd>Esc</kbd> หยุด</div></div>
-      <div class="b">${o.onEnd ? `<button data-pkb-shrink="prev">◀</button><button data-pkb-shrink="next">▶</button><button data-pkb-shrink="search">🔍</button>` : ""}<button data-pkb-shrink="stop">■ หยุด</button></div>`;
+    el.className = o.wide ? "wide" : "";
+    let body = "";
+    if (typeof o.body === "function") { try { body = `<div class="pb">${o.body()}</div>`; } catch (e) { console.error(e); } }   // v2.2.0 แผงตั้งค่าในตัว (ลองทั้งคำสั่ง)
+    el.innerHTML = `<div class="t">${esc(o.title || "ไล่ดู")}</div><div class="l">${esc(o.label || "")}</div>${o.info ? `<div class="i">${esc(o.info)}</div>` : ""}${body}
+      <div class="k">${(o.lines || []).map(([k, t]) => `<div><kbd>${esc(k)}</kbd> ${esc(t)}</div>`).join("")}<div><kbd>Esc</kbd> ${o.body ? "กลับเมนู" : "หยุด"}</div></div>
+      <div class="b">${o.onEnd ? `<button data-pkb-shrink="prev">◀</button><button data-pkb-shrink="next">▶</button><button data-pkb-shrink="search">🔍</button>` : ""}<button data-pkb-shrink="stop">${esc(o.stopLabel || "■ หยุด")}</button></div>`;
   }
   function shrinkStart(opts) {
     if (shrink) { const o = shrink.opts; shrink = null; try { if (o.onEnd) o.onEnd(); } catch { /* ไม่เป็นไร */ } }
@@ -72,6 +75,9 @@
   const shrinkOp = (op) => { if (op === "stop") return shrinkEnd(true); for (const x of exts) { try { x.onEvent && x.onEvent("bag.browse", { op }); } catch { /* ไม่เป็นไร */ } } };
   window.addEventListener("keydown", (e) => {
     if (!shrink) return;
+    if (window.SXdd && window.SXdd.isOpen()) return;   // รายการ dropdown เปิดอยู่: ให้มันจัดการปุ่มเอง
+    const t = e.target, inPanel = t && t.closest && t.closest("#pkb-shrink");
+    if (inPanel && /INPUT|SELECT|TEXTAREA/.test(t.tagName) && e.key !== "Escape") return;   // พิมพ์ในช่องของแผง
     const op = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "search", Escape: "stop" }[e.key]
       || (e.key === "Home" || (X && String(X.menuKey || "").toLowerCase() === String(e.key || "").toLowerCase()) ? "stop" : "");
     e.preventDefault(); e.stopImmediatePropagation();
@@ -81,13 +87,22 @@
     const b = shrink && e.target.closest && e.target.closest("[data-pkb-shrink]");
     if (b) { e.preventDefault(); e.stopImmediatePropagation(); shrinkOp(b.dataset.pkbShrink); }
   }, true);
+  // v2.2.0 ช่อง / ปุ่มในแผง -> ส่งให้เจ้าของแผง (แผงอยู่นอก #content เลยไม่ผ่านตัวจัดการปกติของเมนู)
+  for (const ev of ["click", "input", "change"]) {
+    document.addEventListener(ev, (e) => {
+      if (!shrink || typeof shrink.opts.onPanel !== "function") return;
+      const t = e.target;
+      if (!t || !t.closest || !t.closest("#pkb-shrink") || t.closest("[data-pkb-shrink]")) return;
+      try { shrink.opts.onPanel(e); } catch (err) { console.error(err); }
+    });
+  }
 
   // ---------------- ย่อหน้าต่าง (วางร้าน / ลองท่า): ปิดเมนูชั่วคราว ----------------
   function miniPlay(opts) {
     opts = opts || {};
     // v2.0.0 ไล่ดูในจอเกม (v1.9.0) และ ▶ ลองท่า/ลองถือ: เมนูหด ไม่ปิด (ค่าที่แก้ค้างไว้ไม่หาย)
     // เหลือแค่ วางร้าน/ย้ายร้าน ที่ต้องปิดเมนูให้เดินในเกมได้
-    if (typeof opts.onEnd === "function" || !opts.persistent) return shrinkStart(opts);
+    if (typeof opts.onEnd === "function" || typeof opts.body === "function" || !opts.persistent) return shrinkStart(opts);
     const persistent = !!opts.persistent;
     SX.toast(persistent ? `${opts.title || "โหมดวาง"} · กด ${keyLabel(X && X.menuKey)} = ยกเลิก` : `▶ ${opts.label || "กำลังลอง"} · กด ${keyLabel(X && X.menuKey)} = หยุด`);
     SX.act(ID, "__mini", { seconds: persistent ? 0 : Math.max(1, Math.min(60, Number(opts.seconds) || 5)), stop: persistent ? "buildStop" : "previewStop" });
@@ -151,7 +166,7 @@
   const setSub = (t, s) => { tab = t; subSel[t] = s; render(); };
 
   window.PKAdmin = {
-    version: "2.0.0", keyLabel, miniPlay, miniEnd() { shrinkEnd(false); }, miniUpdate: shrinkUpdate,
+    version: "2.2.0", keyLabel, miniPlay, miniEnd() { shrinkEnd(false); }, miniUpdate: shrinkUpdate,
     get isMini() { return !!shrink; }, get S() { return SProxy; }, get tab() { return tab; }, get selSid() { return selSid; },
     sub(t) { return subSel[t || tab] || ""; }, setSub,
     act: (type, data) => SX.act(ID, String(type).replace(/^bag\./, ""), data || {}),

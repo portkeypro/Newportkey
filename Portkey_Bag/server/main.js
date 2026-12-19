@@ -4,6 +4,7 @@
 // v1.1.0: คำสั่งคลิกขวา (action builder) / หมวดหมู่ / คลังท่าทางและของในมือ
 // v2.0.0: ย้ายกระเป๋า v1.9.1 จาก PortkeyProj มาใช้กับเมนู ADMIN ของ sixski-admin (v1.9.1+) หน้า 🎒 กระเป๋า · ไม่ต้องมี Portkey_Admin
 // v2.1.0: แยกร้านค้าไป Portkey_Shop · น้ำหนักต่อชิ้นเป็นเลขเต็ม (ค่าเริ่มต้น 1) · ช่องในกระเป๋าโชว์ จำนวน/สแตค
+// v2.2.0: ผลคำสั่งคลิกขวา กิน / ดื่ม (หลอดอาหาร / น้ำ ของ rp-needs) · มานา (sixski-hud) · ▶ ลองทั้งคำสั่ง = แผงหดที่ตั้งค่าท่า / ของในมือได้
 // เซิร์ฟเวอร์เป็นคนตัดสินทุกอย่าง ฝั่งผู้เล่นแค่แสดงผลและส่งคำขอมา
 // =====================================================================
 
@@ -11,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.1.0";
+const VERSION = "2.2.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -469,9 +470,16 @@ function shopApi() { try { const a = Exports.get("Portkey_Shop", "api"); return 
 // ---------------------------------------------------------------------
 // คำสั่งคลิกขวา (action builder)
 // ไอเท็มหนึ่งชิ้นมีคำสั่งของตัวเอง (key "i:<id>") + คำสั่งของหมวด (key "c:<id>")
-// ผลแต่ละอย่าง: anim (ท่า + ของในมือ) / heal / give / money / msg / warp
+// ผลแต่ละอย่าง: anim (ท่า + ของในมือ) / eat / drink / heal / mana / give / money / msg / warp
 // ---------------------------------------------------------------------
 const MAX_CMDS = 8, MAX_EFFECTS = 10;
+// v2.2.0 กิน / ดื่ม -> หลอดอาหาร / น้ำ (rp-needs) · มานา -> sixski-hud
+const BUILTIN_FX = ["anim", "eat", "drink", "heal", "mana", "give", "money", "msg", "warp"];
+const NEED_OF = { eat: "food", drink: "water" };
+function needsApi() { try { const a = Exports.get("rp-needs", "api"); return a && typeof a.add === "function" ? a : null; } catch { return null; } }
+function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a && typeof a.addMana === "function" ? a : null; } catch { return null; } }
+const fxWarned = new Set();
+const fxWarn = (k, text) => { if (fxWarned.has(k)) return; fxWarned.add(k); console.warn(`[${RES}] ${text}`); };
 const isGamePath = (p) => /^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(String(p || ""));
 const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 
@@ -485,6 +493,8 @@ function cleanEffect(e) {
       return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)) };
     }
     case "heal": return { type: "heal", amount: clampInt(e.amount, 1, 1000000, 100) };
+    case "eat": case "drink": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
+    case "mana": { const amount = clampInt(e.amount, -100000, 100000, 20); return amount ? { type: "mana", amount } : null; }
     case "give": return catalog[e.itemId] ? { type: "give", itemId: String(e.itemId), qty: clampInt(e.qty, 1, 999, 1) } : null;
     case "money": { const amount = clampInt(e.amount, -1e9, 1e9, 0); return amount ? { type: "money", amount } : null; }
     case "msg": { const text = String(e.text || "").trim().slice(0, 200); return text ? { type: "msg", text, mode: e.mode === "popup" ? "popup" : "chat" } : null; }
@@ -601,7 +611,7 @@ function runCmd(player, itemId, key) {
       try { why = cdef.check(player, e, { itemId, cmd: cmd.name }); } catch (ex) { why = `ใช้ไม่ได้: ${ex.message}`; }
       if (why) return msg(player, why, false);
     }
-    if (!customEffects.has(e.type) && !["anim", "heal", "give", "money", "msg", "warp"].includes(e.type)) {
+    if (!customEffects.has(e.type) && !BUILTIN_FX.includes(e.type)) {
       return msg(player, "คำสั่งนี้ต้องใช้ resource ที่ยังไม่ได้เปิด (แจ้งแอดมิน)", false);
     }
   }
@@ -617,6 +627,12 @@ function runCmd(player, itemId, key) {
         const cur = Number(player.health);
         // อ่านเลือดปัจจุบันไม่ได้ -> ฮีลเต็ม (กันไม่ให้เลือดลดลง)
         player.setHealth(Number.isFinite(cur) && cur > 0 ? Math.min(max, cur + e.amount) : max);
+      } else if (NEED_OF[e.type]) {
+        const n = needsApi();
+        if (n) n.add(player, NEED_OF[e.type], e.amount); else fxWarn("needs", `item ${itemId}: rp-needs is not running, ${e.type} effect skipped`);
+      } else if (e.type === "mana") {
+        const h = hudApi();
+        if (h) h.addMana(player, e.amount); else fxWarn("mana", `item ${itemId}: sixski-hud is not running, mana effect skipped`);
       } else if (e.type === "give") {
         addItem(a, e.itemId, e.qty);
         chat(player, `ได้รับ ${catalog[e.itemId]?.label || e.itemId} x${e.qty}`, true);
@@ -689,6 +705,7 @@ function extState(player) {
     catalog, categories: settings.categories,
     images: imageList, library, warps, webImg: webImgOf(), webBase: WEB_IMG, holdPose: settings.holdPose || "", idCount: settings.idCount || {}, goneIds: settings.goneIds || [],
     customEffects: customEffectsForUI(),
+    fxReady: { needs: !!needsApi(), mana: !!hudApi() },
     gameTotals: { anims: game.anims.length, props: game.props.length },
     gameCats: { anims: gameCats("anims"), props: gameCats("props") },
     imgFolder: `resources\\${RES}\\ui\\img`, base: `/${RES}/ui/`,
@@ -1334,7 +1351,7 @@ const bagApi = {
   poseOf(path) { return poseOf(path); },
   equip(player, prop, override) { equipWith(player, prop, { ...holdOf(prop), ...(override || {}) }); },
   /** เพิ่มผลแบบใหม่ให้ตัวแก้คำสั่งคลิกขวา */
-  registerEffect(def) { if (def && def.type && !["anim", "heal", "give", "money", "msg", "warp"].includes(def.type)) { customEffects.set(def.type, def); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } } },
+  registerEffect(def) { if (def && def.type && !BUILTIN_FX.includes(def.type)) { customEffects.set(def.type, def); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } } },
   unregisterEffect(type) { customEffects.delete(type); },
   /** เพิ่มเมนูคลิกขวาที่ขึ้นตามสถานะ: { list(player, itemId) -> [{ key, name }], run(player, itemId, key) } */
   // ---------------- v1.3.1 ให้ resource อื่นสร้างไอเท็ม / ใช้เงิน ----------------
