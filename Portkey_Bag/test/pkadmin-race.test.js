@@ -1,4 +1,4 @@
-// v2.2.3 หน้า ไอเท็ม (กระเป๋า) กับหน้า ฟาร์ม โหลดพร้อมกันในเมนู ADMIN: ห้ามแย่ง window.PKAdmin กัน
+// v2.3.1 หน้า ไอเท็ม (กระเป๋า) กับหน้า ฟาร์ม โหลดพร้อมกันในเมนู ADMIN: ห้ามแย่ง window.PKAdmin กัน
 // รัน: node Portkey_Bag/test/pkadmin-race.test.js (ต้องมี Portkey_Farm และ sixski-admin ใน repo เดียวกัน)
 const http = require("http");
 const fs = require("fs");

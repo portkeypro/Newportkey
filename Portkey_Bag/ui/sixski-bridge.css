@@ -81,3 +81,6 @@ html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibilit
 .modal > .box { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(420px, 90vw); display: flex; flex-direction: column; gap: 12px; }
 .modal .err { color: var(--bad); min-height: 1em; }
 .modal .row { flex-wrap: wrap; }
+/* v2.3.0 แผงไล่ดู: ช่องค้นหา / ชื่อ เต็มความกว้าง */
+#pkb-shrink input.pq { width: 100%; flex: 1; }
+#pkb-shrink .okx { color: #34c759; font-weight: 700; }

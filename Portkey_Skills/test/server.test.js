@@ -288,6 +288,33 @@ test("/myskills และ /skillcheck", () => {
   assert.ok(p.chat.some((l) => /Talent points: 0/.test(l)));
 });
 
+test("v1.1.0 ส่งชื่อคาถาที่มี + คาถาที่วางช่องได้ (ไม่รวมคาถาพื้นฐาน)", () => {
+  const w = makeWorld();
+  const p = w.player(2);
+  w.clientHandlers["pkskills:hello"](p);
+  const a = w.lastApply(p);
+  assert.strictEqual(JSON.stringify([...a.ownNames].sort()), JSON.stringify(["Lumos", "Protego", "Revelio", "Stupefy"]));
+  assert.strictEqual(JSON.stringify(a.slotNames), JSON.stringify(["Lumos"]));
+});
+
+test("/skillids: โชว์ชื่อคาถาและ Talent ของเกมในแชท", () => {
+  const w = makeWorld();
+  const p = w.player(2);
+  w.fire("chatCommand", p, "/skillids", "skillids");
+  assert.ok(/ยังไม่มีข้อมูล/.test(p.chat[0]));
+  p.chat.length = 0;
+  const tn = Array.from({ length: 56 }, (_, i) => `Talent_${i}=Name ${i}`);
+  w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, incantations: ["Accio", "Stupefy"], talentIds: tn.map((x) => x.split("=")[0]), talentNames: tn, slots: { cleared: 2, filled: 1 } }));
+  w.fire("chatCommand", p, "/skillids", "skillids");
+  assert.ok(p.chat.some((l) => /spells the game knows \(2\)/.test(l)));
+  assert.ok(p.chat.some((l) => l === "Accio, Stupefy"));
+  assert.ok(p.chat.some((l) => /game talents \(56\)/.test(l)));
+  assert.strictEqual(p.chat.filter((l) => /Talent_\d+=Name/.test(l)).length, 10);   // 56 / 6 ต่อบรรทัด
+  p.chat.length = 0;
+  w.fire("chatCommand", p, "/skillcheck", "skillcheck");
+  assert.ok(p.chat.some((l) => /slots cleared 2 · filled 1/.test(l)));
+});
+
 test("หน้าแอดมิน: รายชื่อผู้เล่น + สกิลของคนที่เลือก", () => {
   const w = makeWorld({ perms: { acc1: ["Portkey_Skills.skillsGrant"] } });
   const adm = w.player(1), p = w.player(2, 600, 12);

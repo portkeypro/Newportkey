@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.1.0
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
 // - ส่งรายงานกลับเซิร์ฟ (ไว้ใช้ /skillcheck): ชื่อคาถาที่เกมรู้จัก · id Talent ที่หาเจอ
@@ -65,6 +65,35 @@
     return out;
   }
 
+  // ---------------- ช่องคาถา (4 ช่อง x 4 ชุด) ----------------
+  // ล้างช่องที่มีคาถาที่ถูกล็อก (ขึ้นวงกลมห้าม) · ชุดที่เลือกอยู่ว่าง = ใส่คาถาที่มีให้
+  function fixSlots() {
+    if (typeof Spells === "undefined" || !has(Spells, "loadout") || !has(Spells, "setLoadoutSlot")) return null;
+    const own = new Set((policy.ownNames || []).map(norm));
+    const out = { cleared: 0, filled: 0 };
+    const placed = new Set();
+    for (let i = 0; i < 4; i++) {
+      let lo = null; try { lo = Spells.loadout(i); } catch { lo = null; }
+      if (!lo || !Array.isArray(lo.slots)) continue;
+      lo.slots.forEach((sp, slot) => {
+        if (sp == null) return;
+        if (own.has(norm(sp))) { if (i === lo.current) placed.add(norm(sp)); return; }
+        try { if (Spells.setLoadoutSlot(slot, null, i, false)) out.cleared++; } catch (e) { warn(`clear slot ${i}/${slot}`, e); }
+      });
+    }
+    let cur = 0; try { const c = Spells.currentLoadout(); if (Number.isInteger(c)) cur = c; } catch { /* ไม่มี */ }
+    const lo = Spells.loadout(cur);
+    if (lo && Array.isArray(lo.slots)) {
+      const left = (policy.slotNames || []).filter((n) => !placed.has(norm(n)));
+      lo.slots.forEach((sp, slot) => {
+        if (sp != null && own.has(norm(sp))) return;
+        const n = left.shift(); if (!n) return;
+        try { if (Spells.setLoadoutSlot(slot, n, cur, false)) out.filled++; } catch (e) { warn(`fill slot ${slot}`, e); }
+      });
+    }
+    return out;
+  }
+
   // ---------------- นำไปใช้ ----------------
   function applyNow() {
     if (!policy) return;
@@ -84,12 +113,15 @@
         try { Spells.setPolicy((policy.lockIds || []).filter(ok), Number(policy.bonusLoadouts) || 0, (policy.relockIds || []).filter(ok)); rep.policy = true; rep.policyErr += " (retried with known names only)"; } catch (e2) { warn("setPolicy retry", e2); }
       }
     }
+    try { rep.slots = fixSlots(); } catch (e) { warn("slots", e); }
     // Talent
     let list = null;
     try { list = gameTalents(); } catch (e) { warn("Talents.list", e); }
     if (list) {
       rep.talentsReady = true;
       rep.talentIds = list.map(entryId).filter(Boolean);
+      // ชื่อที่โชว์คู่กับ id (ไว้ใช้ /skillids จับคู่เอง)
+      rep.talentNames = list.map((e) => { const id = entryId(e); if (!id || !e || typeof e !== "object") return id; const nm = Object.entries(e).find(([k, v]) => typeof v === "string" && v && v !== id && /name|title|display|label/i.test(k)); return nm ? `${id}=${nm[1]}` : id; }).filter(Boolean);
       resolved = resolve(policy.talents || [], list);
       rep.resolved = resolved;
       for (const t of policy.talents || []) {

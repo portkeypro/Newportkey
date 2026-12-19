@@ -8,7 +8,7 @@
 // =====================================================================
 (() => {
   const BASE = "/Portkey_Bag/ui/";
-  const A = window.PKBagAdmin || window.PKAdmin;   // v2.2.3 ไม่ใช้ของหน้าฟาร์มที่อาจโหลดทับ
+  const A = window.PKBagAdmin || window.PKAdmin;   // v2.3.1 ไม่ใช้ของหน้าฟาร์มที่อาจโหลดทับ
   const esc = A.esc, $ = A.$, val = A.val, P = A.P;
   const B = () => (A.S && A.S.ext && A.S.ext.bag) || null;
   const act = (type, data) => A.act(`bag.${type}`, data);
@@ -467,15 +467,65 @@
     if (typeof A.miniPlay !== "function") { A.toast("ต้องใช้ Portkey_Admin ที่ย่อหน้าต่างได้", false); return; }
     if (!list.length) { A.toast("ไม่มีรายการให้ดู", false); return; }
     meta = meta || {};
+    if (browse) endBrowse();   // v2.3.0 เริ่มใหม่จากในแผง (เปลี่ยนหมวด / ค้นหา): ปิดรอบเก่าก่อน ไม่ให้มันล้างรอบใหม่
     browse = { src, list, i: Math.max(0, Math.min(list.length - 1, i || 0)), base: meta.base || 0, total: meta.total || list.length, game: !!meta.game, wait: 0 };
     resumeBrowse = ""; lib.previewing = "";
-    const it = browse.list[browse.i];
-    A.miniPlay({ persistent: true, title: BR_TITLE[src], label: it.name, info: brInfo(), lines: [["←", "ชิ้นก่อนหน้า"], ["→", "ชิ้นถัดไป"], ["↑", "ค้นหา"]], onStop: endBrowse, onEnd: endBrowse });
+    const it = browse.list[browse.i], me = browse;
+    const brEnd = () => { if (browse === me) endBrowse(); };   // แผงของรอบเก่าปิด ไม่ล้างรอบใหม่
+    A.miniPlay({ persistent: true, wide: true, title: BR_TITLE[src], label: it.name, info: brInfo(), lines: [["←", "ชิ้นก่อนหน้า"], ["→", "ชิ้นถัดไป"], ["↑", "ค้นหา"]], body: brBody, onPanel: brPanel, onStop: brEnd, onEnd: brEnd });
     if (src === "img" || src === "web") act("browseKeys", {});
     brShow();
   }
+  // v2.3.0 แผงไล่ดู: เลือกจากรายการ (ค้นหาได้) · เปลี่ยนหมวด · ค้นหา · ⭐ เก็บเข้าคลัง ได้ในแผงเลย
+  let brName = "", brQ = null;   // ที่กำลังพิมพ์ในแผง (แผงวาดใหม่ทุกครั้งที่เปลี่ยนชิ้น)
+  const brLibKind = () => browse && (browse.src === "anims" || browse.src === "props");
+  function brBody() {
+    if (!browse) return "";
+    const src = browse.src, it = browse.list[browse.i];
+    let h = "";
+    if (brLibKind()) {
+      const game = lib.mode[src] === "game";
+      const cats = game ? ((B().gameCats || {})[src] || []) : [...new Set((B().library[src] || []).map((x) => x.cat || "อื่น ๆ"))];
+      h += `<div class="i">${game ? "ค้นจากไฟล์เกม" : "คลังของเรา"}</div>
+        <select data-bag-brcat="1"><option value="">ทุกหมวด</option>${cats.map((c) => `<option value="${esc(c)}" ${c === lib.cat[src] ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
+        <input class="pq" data-bag-brq="1" placeholder="🔍 พิมพ์คำค้น แล้วกด Enter" value="${esc(brQ ?? lib.q[src])}" autocomplete="off">`;
+    }
+    h += `<select data-bag-brsel="1">${browse.list.map((x, i) => `<option value="${i}" ${i === browse.i ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+    if (browse.game && browse.total > browse.list.length) h += `<div class="i">รายการนี้ ${(browse.base + 1).toLocaleString()}–${(browse.base + browse.list.length).toLocaleString()} จาก ${browse.total.toLocaleString()} · ◀ ▶ ที่ปลายรายการ = หน้าถัดไป</div>`;
+    if (brLibKind() && it && P("library")) {
+      const inLib = (B().library[src] || []).some((x) => x.path === it.key);
+      h += inLib ? `<div class="okx">✓ อยู่ในคลังแล้ว</div>`
+        : `<div class="pr"><input class="pq" data-bag-brname="1" placeholder="ชื่อไทย เช่น ดื่มน้ำ" maxlength="40" autocomplete="off" value="${esc(brName)}"><button data-bag-brsave="1">⭐ เก็บ</button></div>`;
+    }
+    return h;
+  }
+  function brRestart() {
+    const src = browse.src;
+    if (lib.mode[src] === "game") { lib.browseAfter = src; libSearch(src); return; }
+    const rows = libRows(src);
+    if (!rows.length) { A.toast("ไม่เจอในคลัง ลองคำอื่น", false); return; }
+    startBrowse(src, rows, 0);
+  }
+  function brPanel(e) {
+    if (!browse) return;
+    const el = e.target, src = browse.src;
+    if (e.type === "click") {
+      if (!(el.closest && el.closest("[data-bag-brsave]"))) return;
+      const it = browse.list[browse.i], inp = document.querySelector("#pkb-shrink [data-bag-brname]");
+      const name = inp ? inp.value.trim() : "";
+      if (!name) { A.toast("ตั้งชื่อไทยก่อนเก็บ", false); if (inp) inp.focus(); return; }
+      act("libAdd", { kind: src, path: it.key, name }); brName = "";
+      return;
+    }
+    if (e.type === "input") { if (el.dataset.bagBrname !== undefined) brName = el.value; if (el.dataset.bagBrq !== undefined) brQ = el.value; return; }
+    if (e.type !== "change") return;
+    if (el.dataset.bagBrsel !== undefined) { const i = Number(el.value); if (i >= 0 && i < browse.list.length) { browse.i = i; brShow(); } return; }
+    if (el.dataset.bagBrcat !== undefined && brLibKind()) { lib.cat[src] = el.value; if (lib.mode[src] === "game") lib.res[src] = null; brRestart(); return; }
+    if (el.dataset.bagBrq !== undefined && brLibKind()) { brQ = null; if (el.value === lib.q[src]) return; lib.q[src] = el.value; brRestart(); }
+  }
   function brShow() {
     const it = browse.list[browse.i];
+    brName = "";
     if (browse.src === "anims") act("preview", { clips: [it.key], seconds: 30, browse: true });
     else if (browse.src === "props") { const ent = (B().library.props || []).find((x) => x.path === it.key); act("preview", { prop: it.key, seconds: 30, browse: true, ...(ent && ent.pose ? { clips: [ent.pose] } : {}) }); }
     else brOverlay(it);
@@ -1122,6 +1172,7 @@
   // ข้อมูลใหม่จากเซิร์ฟ
   function onData() {
     if (!B()) return;
+    if (browse && A.isMini && typeof A.miniUpdate === "function") A.miniUpdate({});   // v2.3.0 เก็บเข้าคลังแล้ว -> ✓ ในแผง
     if (pendingOpenCat && catOf(pendingOpenCat)) { const id = pendingOpenCat; pendingOpenCat = ""; setTimeout(() => openCat(id), 0); }
     if (pendingOpenItem && B().catalog[pendingOpenItem]) { const id = pendingOpenItem; pendingOpenItem = ""; setTimeout(() => openItem(id), 0); }
     if (catDraft && !catOf(catDraft.id)) catDraft = null;

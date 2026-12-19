@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.2.3";   // v2.2.3 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.3.1";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -174,7 +174,7 @@
     P, esc, $, val, render, fmtTime, toast: SX.toast, confirm: confirmBox,
     registerExt(def) { if (!def || !def.id || exts.some((x) => x.id === def.id)) return; exts.push(def); render(); },
   };
-  // v2.2.3 ชื่อของกระเป๋าเอง: หน้าฟาร์มก็ตั้ง window.PKAdmin ทับได้ (โหลดทีหลัง = หน้ากระเป๋าว่าง)
+  // v2.3.1 ชื่อของกระเป๋าเอง: หน้าฟาร์มก็ตั้ง window.PKAdmin ทับได้ (โหลดทีหลัง = หน้ากระเป๋าว่าง)
   window.PKBagAdmin = window.PKAdmin;
 
   // ---------------- ปุ่ม / พิมพ์ ----------------

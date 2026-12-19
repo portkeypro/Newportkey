@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.0.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -7,7 +7,7 @@
 // - Talent ใช้เลเวลจาก sixski-dungeon (ตัวเดียวกับที่โชว์ใน HUD) · ขั้นเลเวล 5 / 16 / 22
 // - แต้ม Talent ของเกมถูกตั้งเป็น 0 เสมอ (ได้ Talent จากแอดมิน/คัมภีร์เท่านั้น)
 // - คาถาต้องห้าม (Avada Kedavra, Crucio, Imperio) ให้ได้เฉพาะแอดมิน (คัมภีร์ก็มีแต่แอดมินเป็นคนแจก)
-// - /myskills ดูสกิลของตัวเอง · /skillcheck เช็กระบบ
+// - /myskills ดูสกิลของตัวเอง · /skillcheck เช็กระบบ · /skillids ชื่อคาถา/Talent ในโค้ดเกม (v1.1.0)
 // ข้อมูล: data\Portkey_Skills\ (skills.json, config.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
 // =====================================================================
@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -222,8 +222,11 @@ function policyOf(r) {
   const lockIds = SPELLS.filter((s) => s.game && own.has(s.key)).map(lockIdOf);
   const relockIds = SPELLS.filter((s) => s.game && !own.has(s.key)).map(lockIdOf);
   const tal = new Set(talentsOf(r));
+  const owned = SPELLS.filter((s) => s.game && own.has(s.key));
   return {
     lockIds, relockIds,
+    ownNames: owned.map((s) => s.game),
+    slotNames: owned.filter((s) => s.cat !== "essential").map((s) => s.game),   // คาถาพื้นฐานใช้ปุ่มของตัวเอง ไม่ต้องวางช่อง
     bonusLoadouts: SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
     talents: TALENTS.map((t) => ({ key: t.key, en: t.en, id: config.talentIds[t.key] || null, own: tal.has(t.key) })),
     zeroPoints: config.zeroTalentPoints !== false,
@@ -337,6 +340,8 @@ Events.onClient("pkskills:report", (p, raw) => {
     incantations: Array.isArray(d.incantations) ? d.incantations.map((x) => String(x).slice(0, 40)).slice(0, 200) : null,
     resolved: d.resolved && typeof d.resolved === "object" ? d.resolved : {},
     talentIds: Array.isArray(d.talentIds) ? d.talentIds.map((x) => String(x).slice(0, 80)).slice(0, 300) : [],
+    talentNames: Array.isArray(d.talentNames) ? d.talentNames.map((x) => String(x).slice(0, 140)).slice(0, 300) : [],
+    slots: d.slots && typeof d.slots === "object" ? { cleared: Number(d.slots.cleared) || 0, filled: Number(d.slots.filled) || 0 } : null,
     granted: Number(d.granted) || 0, removed: Number(d.removed) || 0, points: Number.isFinite(Number(d.points)) ? Number(d.points) : null,
     talentsReady: d.talentsReady === true,
   };
@@ -375,7 +380,7 @@ function checkLines(p) {
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
   out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"}`);
   if (!rep) { out.push("Game report: none yet (wait a few seconds after joining)"); return out; }
-  out.push(`Spell policy: ${rep.policy ? "OK" : `FAILED ${rep.policyErr}`}`);
+  out.push(`Spell policy: ${rep.policy ? "OK" : `FAILED ${rep.policyErr}`}${rep.slots ? ` · slots cleared ${rep.slots.cleared} · filled ${rep.slots.filled}` : ""}`);
   if (rep.incantations) {
     const known = new Set(rep.incantations.map((x) => x.toLowerCase().replace(/[^a-z]/g, "")));
     const miss = SPELLS.filter((s) => s.game && !config.lockIds[s.key] && known.size && !known.has(s.game.toLowerCase())).map((s) => s.game);
@@ -388,9 +393,22 @@ function checkLines(p) {
   out.push(`Talent points: ${rep.points == null ? "?" : rep.points} (should be 0) · granted ${rep.granted} · removed ${rep.removed}`);
   return out;
 }
+// /skillids: ชื่อในโค้ดเกม (ส่งรูปให้ทีมจับคู่ Talent / แก้ชื่อคาถา)
+function chunk(list, n) { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; }
+function idsLines(p) {
+  const rep = lastReport.get(p.id);
+  if (!rep) return ["[skills] ยังไม่มีข้อมูลจากเกม รอสักครู่แล้วพิมพ์ใหม่"];
+  const out = [`[skills] spells the game knows (${(rep.incantations || []).length}):`];
+  for (const c of chunk(rep.incantations || [], 12)) out.push(c.join(", "));
+  const tl = rep.talentNames.length ? rep.talentNames : rep.talentIds;
+  out.push(`[skills] game talents (${tl.length}):`);
+  for (const c of chunk(tl, 6)) out.push(c.join(" | "));
+  return out;
+}
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "myskills") { for (const l of mySkillsLines(player)) chat(player, l); return; }
+  if (cmd === "skillids") { for (const l of idsLines(player)) chat(player, l); return; }
   if (cmd === "skillcheck") { apply(player); for (const l of checkLines(player)) chat(player, l); return; }
 });
 Events.on("consoleCommand", (command, args) => {
