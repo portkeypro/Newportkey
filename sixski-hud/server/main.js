@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.3.0";
+const VERSION = "2.3.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -40,7 +40,8 @@ const DEFAULT_CONFIG = {
   hud: { pos: "bl", x: 50, y: 100, scale: 70, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
   // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
-  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, reviveHpPct: 50, reviveFood: 30, reviveWater: 30, hospital: null },
+  // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
+  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const POS = ["bl", "tl", "br", "bc", "custom"];
@@ -72,7 +73,7 @@ function cleanStarve(v) {
   return {
     on: typeof t.on === "boolean" ? t.on : D.on,
     everySec: num(t.everySec, 1, 600, D.everySec), foodPct: num(t.foodPct, 0, 100, D.foodPct), waterPct: num(t.waterPct, 0, 100, D.waterPct),
-    downMin: num(t.downMin, 0, 120, D.downMin), reviveHpPct: num(t.reviveHpPct, 1, 100, D.reviveHpPct),
+    downMin: num(t.downMin, 0, 120, D.downMin), wakeHpPct: num(t.wakeHpPct, 1, 100, D.wakeHpPct),
     reviveFood: num(t.reviveFood, 0, 100, D.reviveFood), reviveWater: num(t.reviveWater, 0, 100, D.reviveWater),
     hospital: okH ? { x: Number(h.x), y: Number(h.y), z: Number(h.z), yaw: num(h.yaw, -360, 360, 0) } : null,
   };
@@ -273,7 +274,7 @@ function revive(p, r) {
       else gameCall(p, "travelToMap to hospital", () => p.travelToMap(OVERLAND, { position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw }));
     } else console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
     const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
-    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.reviveHpPct / 100)) : "max"));
+    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
     needsAdd(p, "food", st.reviveFood);
     needsAdd(p, "water", st.reviveWater);
     setRecovery(p, true);
@@ -396,7 +397,7 @@ function checkLines(p) {
   out.push(`Spells seen: ${config.knownSpells.length}`);
   const st = config.starve, r = rec(p);
   out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
-  out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.reviveHpPct}% HP`);
+  out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
   out.push(`Layout: ${rec(p).layout ? "your own (/hudreset to drop)" : config.defLayout ? "server default (/hudsetdefault)" : "built-in default"}`);
   return out;
 }
