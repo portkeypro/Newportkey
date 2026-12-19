@@ -37,10 +37,18 @@
     h += `<div class="pkc-card"><div class="pkc-h">✍️ ชื่อตัวละคร</div>${tg("thai", "แสดงช่องคำอ่านภาษาไทย")}${tg("thaiRequired", "บังคับกรอกคำอ่านภาษาไทย", "", !s.thai)}</div>`;
     if (D.canOpen) {
       h += `<div class="pkc-card"><div class="pkc-h">🧙 ให้ผู้เล่นแต่งตัวใหม่ <span class="mu">เปิดหน้าสร้างตัวละครให้ผู้เล่นที่ออนไลน์</span></div>
-        <div class="pkc-row"><select id="pkc-target" class="in" style="flex:1">${D.players.map((p) => `<option value="${esc(p.id)}">[${esc(p.id)}] ${esc(p.nickname)}</option>`).join("")}</select><button class="btn p" data-pkc="openFor" ${D.players.length ? "" : "disabled"}>เปิดให้</button></div></div>`;
+        <div class="pkc-row"><input id="pkc-q" class="in" style="flex:1" placeholder="ค้นหาชื่อหรือ ID" value="${esc(q)}" data-pkc-q></div>
+        <div class="pkc-pills" id="pkc-plist" style="flex-wrap:wrap;max-height:220px;overflow-y:auto">${plist()}</div></div>`;
     }
     if (D.canSet) h += `<div class="pkc-btns"><button class="btn d" data-pkc="reset">↺ กลับเป็นค่าเริ่มต้น</button><span class="mu" style="font-size:11px;align-self:center">บันทึกทันทีที่กด · สิทธิ์อยู่หัวข้อ "หน้าสร้างตัวละคร" ในหน้าจัดการยศ</span></div>`;
     return h;
+  }
+  let q = "";
+  function plist() {
+    const k = q.trim().toLowerCase();
+    const list = (D.players || []).filter((p) => !k || String(p.id) === k || String(p.nickname || "").toLowerCase().includes(k));
+    if (!list.length) return `<span class="mu">${(D.players || []).length ? "ไม่พบผู้เล่นที่ค้นหา" : "ไม่มีผู้เล่นออนไลน์"}</span>`;
+    return list.slice(0, 60).map((p) => `<button class="btn sm" data-pkc-for="${esc(p.id)}">[${esc(p.id)}] ${esc(p.nickname)}</button>`).join("");
   }
   SX.registerPage(ID, {
     render,
@@ -56,10 +64,10 @@
       if (a === "spotHere") { SX.askText("ตั้งจุดสร้างตัวละคร", "ใช้ตำแหน่งและทิศที่คุณยืนหันอยู่ตอนนี้ (ตัวละครจะหันหน้าไปทางนี้)", "ชื่อจุด เช่น ห้องโถงใหญ่", (name) => SX.act(ID, "spotHere", { name }), { ok: "ตั้งจุด", max: 40, value: D.s.spot ? D.s.spot.name : "" }); return true; }
       if (a === "spotGo") { SX.act(ID, "spotGo", {}); return true; }
       if (a === "reset") { SX.askText("กลับเป็นค่าเริ่มต้น", "ตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้น (จุดสร้างตัวละครยังอยู่)", null, () => SX.act(ID, "reset", {}), { ok: "กลับค่าเริ่มต้น", danger: true }); return true; }
-      if (a === "openFor") { const sel = document.getElementById("pkc-target"); const p = sel && D.players.find((x) => x.id === sel.value); if (!p) return true; SX.askText("ให้แต่งตัวใหม่", `เปิดหน้าสร้างตัวละครให้ [${p.id}] ${p.nickname} ? ผู้เล่นจะถูกพาไปจุดสร้างตัวละคร`, null, () => SX.act(ID, "openFor", { id: p.id }), { ok: "เปิดให้" }); return true; }
+      if (b.dataset.pkcFor !== undefined) { const p = (D.players || []).find((x) => String(x.id) === String(b.dataset.pkcFor)); if (!p) return true; SX.askText("ให้แต่งตัวใหม่", `เปิดหน้าสร้างตัวละครให้ [${p.id}] ${p.nickname} ? ผู้เล่นแต่งตรงที่ยืนอยู่ ไม่ถูกวาร์ป`, null, () => SX.act(ID, "openFor", { id: String(p.id) }), { ok: "เปิดให้" }); return true; }
       return false;
     },
-    input(e) { if (e.target.dataset && "pkcHour" in e.target.dataset) { const t = document.querySelector("[data-pkc-hourtext]"); if (t) t.textContent = `${pad(e.target.value)}:00`; return true; } return false; },
+    input(e) { if (e.target.dataset && "pkcQ" in e.target.dataset) { q = e.target.value; const el = document.getElementById("pkc-plist"); if (el) el.innerHTML = plist(); return true; } if (e.target.dataset && "pkcHour" in e.target.dataset) { const t = document.querySelector("[data-pkc-hourtext]"); if (t) t.textContent = `${pad(e.target.value)}:00`; return true; } return false; },
     change(e) { if (e.target.dataset && "pkcHour" in e.target.dataset) { SX.act(ID, "hour", { hour: +e.target.value }); return true; } return false; },
   });
 })();

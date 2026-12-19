@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.2.2");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.2.3");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -423,6 +423,51 @@ test("เปลี่ยนตัวละครทาง /characters: ตั้
   const spawns = metaCalls.filter((c) => c[1] === "hmp-spawn:last-location");
   assert.deepStrictEqual(spawns.map((c) => c[0]), [11]);
   assert.strictEqual(await S.prepareSpawn(902), false, "gryffindor room not set");
+});
+
+test("รีสกินตัวละครเดิม (แอดมิน id เป็นข้อความ): แต่งตรงที่ยืน ไม่วาร์ปไป ไม่วาร์ปกลับ · ตกแมปหลังปิด = พากลับ", async () => {
+  const p = mkPlayer(31);
+  loaded(p, 3101, "2020-01-01T00:00:00Z");
+  const admin = mkPlayer(32);
+  perms.set(32, new Set(["Portkey_creator.open"]));
+  const r = pages.get("pkcreator").act(admin, "openFor", { id: "31" });
+  assert.strictEqual(typeof r, "string");
+  assert.strictEqual(p.teleports.length, 0, "ไม่วาร์ปไปจุดสร้าง");
+  assert.strictEqual(last(p, "pkcreator:open")[1].spot, null);
+  client.get("pkcreator:skip")(p, JSON.stringify({ thai: "ทดสอบ" }));
+  assert.ok(last(p, "pkcreator:close"));
+  assert.strictEqual(p.teleports.length, 0, "ไม่วาร์ปกลับ");
+  // ตกแมป: ขอให้พากลับภายในเวลา
+  chat.length = 0;
+  client.get("pkcreator:fell")(p, JSON.stringify({ x: 12, y: 22, z: 400, yaw: 90 }));
+  assert.deepStrictEqual(p.teleports[0], { x: 12, y: 22, z: 400, yaw: 90 });
+  assert.ok(chat.some((c) => c[0] === 31 && /ตกแมป/.test(c[1])));
+  // ขอซ้ำ = ไม่ทำ (ใช้ได้ครั้งเดียวต่อการปิด)
+  client.get("pkcreator:fell")(p, JSON.stringify({ x: 12, y: 22, z: 400 }));
+  assert.strictEqual(p.teleports.length, 1);
+});
+
+test("ตกแมป: ไม่ได้เพิ่งปิดหน้า / จุดไกลเกิน 10 ม. = ไม่พากลับ", () => {
+  const p = mkPlayer(33);
+  loaded(p, 3301, "2020-01-01T00:00:00Z");
+  client.get("pkcreator:fell")(p, JSON.stringify({ x: 10, y: 20, z: 400 }));
+  assert.strictEqual(p.teleports.length, 0, "ไม่ได้เปิดหน้าแต่งตัวมาก่อน");
+  S.openFor(p, null);
+  client.get("pkcreator:cancel")(p);
+  errors.length = 0;
+  client.get("pkcreator:fell")(p, JSON.stringify({ x: 5000, y: 20, z: 400 }));
+  assert.strictEqual(p.teleports.length, 0);
+  assert.ok(errors.some((e) => e.includes("too far")));
+});
+
+test("ตัวละครใหม่ (fresh) ยังวาร์ปไปจุดสร้าง แล้วพากลับที่เดิม", () => {
+  const p = mkPlayer(34);
+  loaded(p, 3401, null);
+  S.openFor(p, null, { fresh: true });
+  assert.deepStrictEqual(p.teleports[0], { x: 1180, y: -3402, z: 845 + 95, yaw: 270 });
+  assert.ok(last(p, "pkcreator:open")[1].spot);
+  client.get("pkcreator:cancel")(p);
+  assert.deepStrictEqual(p.teleports[1], { x: 10, y: 20, z: 395, yaw: 0 });
 });
 
 (async () => {

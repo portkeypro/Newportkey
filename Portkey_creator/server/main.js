@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.2.2
+// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.2.3
 // หน้าสร้างตัวละครของ Portkey
 // - ตัวละครใหม่: สร้างใน Foundations ก่อน พอเกิดในโลกครั้งแรก พาไปจุดสร้างตัวละครแล้วเปิดหน้าของเรา
 // - ระหว่างแต่ง: อยู่มิติของตัวเอง · ผู้เล่นปรับเวลาบนจอตัวเองได้ · บันทึก = เก็บหน้าตาติดตัวละคร (Foundations)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.2.2";
+const VERSION = "1.2.3";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -288,19 +288,22 @@ function openFor(player, by, opts) {
   if (sessions.has(player.id)) return { error: "ผู้เล่นคนนี้เปิดหน้าสร้างตัวละครอยู่แล้ว" };
   const cid = create ? null : charOf.get(player.id);
   if (!cid && !create) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no Foundations character loaded`); return { error: "ยังไม่ได้โหลดตัวละครของผู้เล่นคนนี้ (Foundations)" }; }
-  const back = posOf(player);
-  const sess = { cid, create, back: back && !create ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
+  // วาร์ปไปจุดสร้างตัวละคร: เฉพาะตัวละครใหม่ (สร้างใหม่ / เพิ่งเกิดครั้งแรก) · รีสกินตัวละครเดิม = แต่งตรงที่ยืน
+  const warp = !!settings.spot && (create || !!(opts && opts.fresh));
+  const here = posOf(player);
+  const back = warp && !create ? here : null;
+  const sess = { cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
   if (settings.isolate) {
     const cur = worldOf(player);
     if (cur === 0) { const w = WORLD_BASE + (Number(player.id) || 0); if (setWorld(player, w)) sess.world = w; }
   }
-  if (settings.spot) moveTo(player, settings.spot);
-  else console.error(`[${RES}] no creation spot set: player ${player.id} customises where they stand (set it in admin menu > หน้าสร้างตัวละคร)`);
+  if (warp) moveTo(player, settings.spot);
+  else if (!settings.spot && (create || (opts && opts.fresh))) console.error(`[${RES}] no creation spot set: player ${player.id} customises where they stand (set it in admin menu > หน้าสร้างตัวละคร)`);
   sess.timer = setTimeout(() => { console.error(`[${RES}] creator session of player ${player.id} timed out after 30 min`); finish(player, false); }, SESSION_MAX_MS);
   sessions.set(player.id, sess);
   const info = charInfo.get(player.id) || {};
   send(player, "pkcreator:open", {
-    spot: settings.spot, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
+    spot: warp ? settings.spot : null, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
     hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired,
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
   });
@@ -317,8 +320,28 @@ function finish(player, keep) {
   if (sess.create) pendingCreate.delete(player.id);
   if (!player.connected) return;
   if (sess.world !== null && worldOf(player) === sess.world) setWorld(player, 0);
-  if (sess.back && settings.spot) moveTo(player, sess.back);
+  if (sess.warp && sess.back) moveTo(player, sess.back);
+  else lastClose.set(player.id, { at: Date.now(), here: sess.here });   // แต่งตรงที่ยืน: ผู้เล่นขอพากลับได้ถ้าตกแมป (pkcreator:fell)
   send(player, "pkcreator:close", {});
+}
+// กันตกแมป: หลังปิดหน้า (แต่งตรงที่ยืน) client เห็นตัวตกลงไปเกิน 3 ม. = ขอให้วางกลับบนพื้นตรงที่ยืนก่อนเปิด
+const lastClose = new Map();   // player.id -> เวลาที่ปิดหน้า
+const FELL_WINDOW_MS = 6000, FELL_MAX_XY = 1000;   // ภายใน 6 วิ · ห่างจากจุดตอนเปิดไม่เกิน 10 ม.
+function onFell(player, raw) {
+  if (!player) return;
+  const lc = lastClose.get(player.id);
+  if (!lc || Date.now() - lc.at > FELL_WINDOW_MS) return;
+  lastClose.delete(player.id);
+  const d = parse(raw);
+  const x = Number(d.x), y = Number(d.y), z = Number(d.z);
+  if (![x, y, z].every(Number.isFinite)) return;
+  // จุดที่ขอต้องใกล้ตำแหน่งตอนเปิดหน้าแต่งตัว (ฝั่งเซิร์ฟ) ไม่เกิน 10 ม. กันขอวาร์ปไปที่อื่น
+  const ref = lc.here || posOf(player);
+  if (ref && Math.hypot(ref.x - x, ref.y - y, ref.z - z) > FELL_MAX_XY) { console.error(`[${RES}] fall rescue for player ${player.id} refused: asked point too far from where the creator opened`); return; }
+  if (moveTo(player, { x, y, z: z - FEET, yaw: Number(d.yaw) || 0 })) {
+    console.error(`[${RES}] player ${player.id} fell after the creator closed: put back at ${Math.round(x)}, ${Math.round(y)}, ${Math.round(z)}`);
+    say(player, "ตัวละครตกแมปหลังปิดหน้าแต่งตัว ระบบพากลับมาที่เดิมให้แล้ว");
+  }
 }
 function cleanThai(t) { return String(t == null ? "" : t).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40); }
 
@@ -344,7 +367,7 @@ function onSpawnComplete(payload) {
   if (!isNew) return;
   setTimeout(() => {
     if (!player.connected || sessions.has(player.id)) return;
-    const r = openFor(player, null);
+    const r = openFor(player, null, { fresh: true });
     if (r && r.error) console.error(`[${RES}] auto-open for player ${player.id} failed: ${r.error}`);
   }, 2500);
 }
@@ -358,7 +381,7 @@ function onDisconnect(player) {
   if (!player) return;
   const sess = sessions.get(player.id);
   if (sess) { clearTimeout(sess.timer); sessions.delete(player.id); }
-  charOf.delete(player.id); charInfo.delete(player.id); spawned.delete(player.id); sawCreator.delete(player.id); pendingLook.delete(player.id);
+  charOf.delete(player.id); charInfo.delete(player.id); spawned.delete(player.id); sawCreator.delete(player.id); pendingLook.delete(player.id); lastClose.delete(player.id);
   ready.delete(player.id); loginDone.delete(player.id); pendingCreate.delete(player.id);
 }
 
@@ -639,6 +662,7 @@ Events.onClient("pkcreator:skip", onSkip);
 Events.onClient("pkcreator:cancel", onCancel);
 Events.onClient("pkcreator:openFailed", onOpenFailed);
 Events.onClient("pkcreator:where", onWhere);
+Events.onClient("pkcreator:fell", onFell);
 // หน้าแต่งตัวฝั่งผู้เล่นพัง: บอกในแชตเกม + console
 const clientErrAt = new Map();   // player.id -> เวลาแจ้งล่าสุด (กันสแปม)
 Events.onClient("pkcreator:clientError", (player, raw) => {
