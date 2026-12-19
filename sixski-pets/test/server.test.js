@@ -34,6 +34,7 @@ function makeWorld(opts = {}) {
   fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
   fs.mkdirSync(path.join(dir, "ui", "img"), { recursive: true });
   for (const f of fs.readdirSync(path.join(RES_DIR, "ui", "img"))) if (!(opts.dropImg || []).includes(f)) fs.copyFileSync(path.join(RES_DIR, "ui", "img", f), path.join(dir, "ui", "img", f));
+  if (opts.settings) { fs.mkdirSync(path.join(root, "data", "sixski-pets"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "sixski-pets", "settings.json"), JSON.stringify(opts.settings)); }
   if (opts.farm) { fs.mkdirSync(path.join(root, "data", "sixski-pets"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "sixski-pets", "farm.json"), JSON.stringify(opts.farm)); }
   const handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [], intervals = [];
   const bagApi = makeBag();
@@ -115,7 +116,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.7\.0 ready .* pictures 13 · drop pictures 13 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.7\.1 ready .* pictures 13 · drop pictures 13 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -161,7 +162,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.7\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.7\.1 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
@@ -178,9 +179,9 @@ test("/pet ยังต้องมีสิทธิ์เหมือนเด
 });
 
 // ---------------- v1.5.0 เขตเลี้ยงสัตว์ ----------------
-const ADMIN = { acc1: ["sixski-pets.petsFarm", "sixski-pets.petsManage"] };
-function zoneWorld() {
-  const w = makeWorld({ host: true, perms: ADMIN });
+const ADMIN = { acc1: ["sixski-pets.petsFarm", "sixski-pets.petsManage", "sixski-pets.petsSettings"] };
+function zoneWorld(settings = { maxDistM: 0 }) {  // เทสเขตแบบเดิม (รอในเขต) = ปิดกฎระยะห่าง v1.7.1
+  const w = makeWorld({ host: true, perms: ADMIN, settings });
   const a = w.player(1), u = w.player(2);
   w.clientHandlers["pets:hello"](u, "{}");
   w.bagApi.give(u, "pet_baby_puffskein", 2);
@@ -477,6 +478,103 @@ test("แอดมิน: ใช้ราคาแนะนำ (โต 10 นา
   u.chat = []; w.fire("chatCommand", u, "/petcheck", "petcheck");
   assert.ok(u.chat.some((l) => /Drops: chance 100% · 0.2 min/.test(l)), u.chat.join("\n"));
   assert.ok(w.admin(u, "dropCfg", { chance: 0 }).error);
+});
+
+// ---------------- v1.7.1 ระยะห่าง + ออกเกม ----------------
+function distWorld(settings) {
+  const w = makeWorld({ host: true, perms: ADMIN, random: () => 0.9, ...(settings ? { settings } : {}) });
+  const a = w.player(1), u = w.player(2);
+  w.clientHandlers["pets:hello"](u, "{}");
+  w.bagApi.give(u, "pet_baby_puffskein", 1); w.bagApi.give(u, "pet_food", 4); w.bagApi.give(u, "pet_water", 4);
+  w.release(u);
+  const card = (t) => w.clientHandlers["pets:card"](u, JSON.stringify(t));
+  card({ type: "feed", kind: "food" }); card({ type: "feed", kind: "water" });
+  const raising = () => { u.chat = []; w.fire("chatCommand", u, "/petcheck", "petcheck"); return u.chat; };
+  return { w, a, u, card, raising, b: w.beastsMade[0] };
+}
+const lastStatus = (u) => u.events.filter(([e]) => e === "pets:status").pop()[1];
+
+test("ระยะห่าง: เกิน 75% = เตือนครั้งเดียว · เกินระยะ = ลูกสัตว์ตายหายไป", () => {
+  const { w, u, b } = distWorld();
+  assert.deepStrictEqual(b.calls.find((c) => c[0] === "follow"), ["follow", 2]);
+  u.at.x = b.position.x + 3200; w.tick(); w.tick();
+  const warn = w.notes(u).filter((n) => /กลับไปหาลูกพัฟสกีน! ห่างแล้ว 32 ม. เกิน 40 ม. จะหายไปเลย/.test(n.msg));
+  assert.strictEqual(warn.length, 1, JSON.stringify(w.notes(u)));
+  assert.strictEqual(lastStatus(u).has, true);
+  u.at.x = b.position.x + 4100; w.tick();
+  assert.strictEqual(lastStatus(u).has, false);
+  assert.ok(/ถูกทิ้งไว้ไกลเกินไป ตายแล้ว/.test(w.notes(u).pop().msg));
+});
+
+test("ระยะห่าง: ไปคนละ area (เข้าบ้าน) = นับว่าไกลเกิน", () => {
+  const { w, u } = distWorld();
+  u.at = { ...u.at, areaId: "House1" }; w.tick();
+  assert.strictEqual(lastStatus(u).has, false);
+});
+
+test("ระยะห่าง: นั่งรอก็ใช้กฎเดียวกัน · ใกล้ ๆ ไม่เป็นไร", () => {
+  const { w, u, b, card } = distWorld();
+  card({ type: "mode", mode: "stay" });
+  u.at.x = b.position.x + 2000; w.tick();
+  assert.strictEqual(lastStatus(u).has, true);
+  u.at.x = b.position.x + 4500; w.tick();
+  assert.strictEqual(lastStatus(u).has, false);
+});
+
+test("ระยะห่าง: ตัวโตเต็มวัย = แค่ถูกเก็บ ไม่ตาย แล้วกลับมาข้างตัว", () => {
+  const { w, u, card } = distWorld();
+  for (let i = 0; i < 500 && lastStatus(u).stage < 2; i++) w.tickFast(10000);
+  card({ type: "feed", kind: "food" }); card({ type: "feed", kind: "water" });
+  for (let i = 0; i < 500 && lastStatus(u).stage < 4; i++) w.tickFast(10000);
+  const adult = w.beastsMade[w.beastsMade.length - 1];
+  u.at.x = adult.position.x + 5000; w.tick();
+  assert.strictEqual(lastStatus(u).stage, 4, JSON.stringify(w.notes(u).slice(-3))); assert.strictEqual(lastStatus(u).has, true, JSON.stringify(w.notes(u).slice(-3))); assert.strictEqual(lastStatus(u).out, false); assert.ok(adult.dead);
+  assert.ok(/ถูกเก็บไว้ จะกลับมาข้างตัวคุณ/.test(w.notes(u).pop().msg));
+  const n = w.beastsMade.length; w.tickFast(10000); w.tickFast(10000); w.tickFast(10000); w.tickFast(10000);
+  assert.strictEqual(w.beastsMade.length, n + 1, "โผล่ใหม่ข้างเจ้าของ");
+  assert.strictEqual(lastStatus(u).out, true);
+});
+
+test("ระยะห่าง: มีเขตเลี้ยง = ออกนอกเขตเตือน · เกิน 10 วิ ลูกสัตว์ตาย · กลับทันไม่เป็นไร", () => {
+  const w = makeWorld({ host: true, perms: ADMIN, random: () => 0.9 }), a = w.player(1), u = w.player(2);
+  a.at = { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" }; w.admin(a, "zoneAdd", { r: 10 });
+  w.clientHandlers["pets:hello"](u, "{}"); w.bagApi.give(u, "pet_baby_puffskein", 1); w.release(u);
+  u.at.y = 1500; w.tickFast(2000);
+  assert.ok(/ออกนอกเขต "เขตเลี้ยงสัตว์ 1" แล้ว! กลับเข้าเขตภายใน 10 วิ/.test(w.notes(u).pop().msg));
+  w.tickFast(4000); u.at.y = 0; w.tickFast(2000); w.tickFast(9000);
+  assert.strictEqual(lastStatus(u).has, true, "กลับทัน");
+  u.at.y = 1500; w.tickFast(2000); w.tickFast(6000); w.tickFast(6000);
+  assert.strictEqual(lastStatus(u).has, false);
+  assert.ok(/ถูกทิ้งไว้นอกเขต ตายแล้ว/.test(w.notes(u).pop().msg));
+});
+
+test("ระยะห่าง: แอดมินตั้งได้ · 0 = ปิด (เดินไกลแค่ไหนก็ไม่ตาย) · /petcheck บอก", () => {
+  const { w, a, u, b, raising } = distWorld();
+  assert.ok(raising().includes("[pets] Distance: max 40 m (warn 30 m) · pet in world · 2 m away"), raising().join("\n"));
+  assert.ok(w.admin(u, "settings", { maxDistM: 0 }).error);
+  w.admin(a, "settings", { maxDistM: 0 });
+  assert.deepStrictEqual(b.calls.filter((c) => c[0] === "follow").length >= 2, true);
+  u.at.x = 900000; w.tick();
+  assert.strictEqual(lastStatus(u).has, true);
+  assert.ok(raising().some((l) => l.startsWith("[pets] Distance: off")));
+  w.admin(a, "settings", { maxDistM: 3 });
+  assert.ok(raising().some((l) => l.startsWith("[pets] Distance: max 10 m")), "ต่ำสุด 10 ม.");
+});
+
+test("ออกเกม = ลบสัตว์ออกจากโลกทันที (ไม่ตาย) · เข้าใหม่ = โผล่ข้างตัว", () => {
+  const { w, u, b } = distWorld();
+  w.fire("playerDisconnect", u);
+  assert.ok(b.dead, "สั่งลบแล้ว");
+  w.clientHandlers["pets:hello"](u, "{}");
+  assert.strictEqual(lastStatus(u).has, true);
+});
+
+test("despawn ลองทุกวิธี: สัตว์ที่ไม่มี destroy ใช้ Beast.destroy / kill แทน", () => {
+  const w = makeWorld({ host: true, perms: ADMIN });
+  const u = w.player(2); w.clientHandlers["pets:hello"](u, "{}"); w.bagApi.give(u, "pet_baby_puffskein", 1); w.release(u);
+  const b = w.beastsMade[0]; delete b.destroy; let killed = 0; b.kill = () => { killed++; };
+  w.fire("playerDisconnect", u);
+  assert.strictEqual(killed, 1, "ไม่มีคำสั่งลบเลย = kill แทน");
 });
 
 console.log(`\n${pass}/${pass + fail} ผ่าน`);

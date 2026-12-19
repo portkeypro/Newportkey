@@ -92,5 +92,16 @@ test("admin-page.js: ปุ่มใช้ราคาแนะนำ + ตั�
   for (const k of ["chance", "lifeSec", "glow", "zCm"]) assert.ok(s.includes(`act("dropCfg", { ${k}: n })`), k);
   assert.ok(s.includes('"sell", "dropPrice", "weight"'));
 });
+// v1.7.1
+test("hud.html: หลอดเหลือแค่ % · ไม่มีคำว่าการเจริญเติบโต / เวลา · แถวรอบเหลือแค่ 🥕 💧", () => {
+  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
+  assert.ok(h.includes('<div class="bl"><span></span><span>${st.pct}%</span></div>'));
+  for (const x of ["การเจริญเติบโต", "หยุดโต", "ตายใน", "totalLeftMs", "รอบ ${st.round}:"]) assert.ok(!h.includes(x), x);
+  assert.ok(h.includes('🥕 ${st.food ? "✔" : "✖"}') && h.includes('💧 ${st.water ? "✔" : "✖"}'));
+});
+test("admin-page.js: ตั้งระยะห่างสูงสุดของสัตว์ได้ (0 = ปิด)", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
+  assert.ok(s.includes('r("maxDistM"') && s.includes('act("settings", { maxDistM: n })'));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);
