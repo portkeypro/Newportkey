@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "2.0.0";
+const VERSION = "2.1.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -130,6 +130,13 @@ const KINDS = {
 const MOVES = ["still", "bob", "spin", "tilt", "grow"];   // นิ่ง · ลอยขึ้นลง · หมุน · เอียงหัวลง (แบบบัว) · โผล่ขึ้นจากพื้น
 const MOVE_AMT = { still: 0, bob: 5, spin: 90, tilt: 35, grow: 60 };   // ซม. · องศา/วิ · องศา · ซม.
 const COMBO_KINDS = ["anim", "snd", "fx", "hand", "obj", "st"];
+const LIB_PRE = "lib:", LIB_SEC = 3;   // v2.1.0
+const LIB_KINDS = ["anim", "snd", "fx", "hand"];
+function libOk(kind, v) {
+  if (!LIB_KINDS.includes(kind) || !v) return false;
+  if (kind === "snd") return isSound(v);
+  return typeof v === "string" && v.length <= 300 && isGamePath(v);
+}
 const isBp = (p) => /\/BP_[^/]*$/.test(String(p || "")) || /_C$/.test(String(p || ""));
 const ang = (v, lim) => num(v, -lim, lim, 0);
 const ST_KINDS = ["anim", "hp", "blur", "shake", "msg"];   // 🎞️ เล่นท่า · 💔 ลดเลือด · 🌀 จอมัว · 📳 จอสั่น · 💬 ข้อความ
@@ -162,7 +169,10 @@ function cleanItem(kind, x) {
       att: (Array.isArray(x.att) ? x.att : []).slice(0, 3).map(cleanAtt).filter(Boolean),
     };
   }
-  if (kind === "combo") return { k: COMBO_KINDS.includes(x.k) ? x.k : "snd", id: str(x.id, 40), d };
+  if (kind === "combo") {   // v2.1.0 id "lib:<ของในคลัง>" = เลือกจาก 📚 คลังตรงๆ ไม่ต้องสร้างชุดก่อน
+    const k = COMBO_KINDS.includes(x.k) ? x.k : "snd", id = String(x.id || "");
+    return { k, id: id.startsWith(LIB_PRE) ? (libOk(k, id.slice(LIB_PRE.length)) ? id : "") : str(id, 40), d };
+  }
   if (kind === "hand") {
     const it = { prop: isGamePath(x.prop) ? x.prop : "", hand: HANDS.includes(x.hand) ? x.hand : "r", scale: num(x.scale, 0.1, 5, 1), sec: num(x.sec, 0.3, 30, 3), d };
     // v1.2.0 ปรับการถือเฉพาะชุดนี้ (ไม่ตั้ง = ใช้ค่าจาก 📚 คลังหลักของ Portkey_Bag)
@@ -294,7 +304,20 @@ function soundList() {
 // ---------------------------------------------------------------------
 // เล่นชุด
 // ---------------------------------------------------------------------
-const setById = (kind, id) => (KINDS[kind] && id ? data[kind].find((s) => s.id === id) : null) || null;
+// v2.1.0 ชุดรวมเลือกของจาก 📚 คลังได้เลย = ชุดชั่วคราว 1 ชิ้น ค่าตั้งต้น
+function libSet(kind, v) {
+  if (!libOk(kind, v)) return null;
+  const items = kind === "snd" ? [{ file: v, vol: 70, from: 0, to: 0, d: 0 }]
+    : kind === "fx" ? [{ path: v, scale: 1, sec: 2, where: "me", d: 0 }]
+    : kind === "anim" ? [{ clip: v, sec: LIB_SEC, loop: 1, d: 0 }]
+    : [{ prop: v, hand: "r", scale: 1, sec: LIB_SEC, d: 0 }];
+  return { id: LIB_PRE + v, name: v, items, ...(kind === "snd" ? { hear: "me", range: 15 } : {}) };
+}
+const setById = (kind, id) => {
+  if (!KINDS[kind] || !id) return null;
+  if (String(id).startsWith(LIB_PRE)) return libSet(kind, String(id).slice(LIB_PRE.length));
+  return data[kind].find((s) => s.id === id) || null;
+};
 function posOf(player) {
   let loc = null, p = null;
   try { loc = player.location(); } catch { /* ยังไม่พร้อม */ }

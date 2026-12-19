@@ -1,4 +1,4 @@
-// เทสเซิร์ฟจำลอง Portkey_Effects v2.0.0: node Portkey_Effects/test/server.test.js
+// เทสเซิร์ฟจำลอง Portkey_Effects v2.1.0: node Portkey_Effects/test/server.test.js
 // หน้า ADMIN (sixski-admin) · สิทธิ์ · ชุดท่าทางซ้อน ของ/เอฟเฟกต์/เสียง · ผล 🎬 เล่นชุด ในกระเป๋า · api ที่ฟาร์มใช้
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const ROOT = path.join(__dirname, "..");
@@ -45,7 +45,7 @@ function boot(opts) {
 // ---- หน้า ADMIN / สิทธิ์ ----
 let S = boot();
 const pg = S.pages[0];
-ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.0\.0$/.test(pg.script), pg && pg.script);
+ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.1\.0$/.test(pg.script), pg && pg.script);
 ok("perm fxLib under group ชุดเอฟเฟกต์", S.perms.some(([r, l, g]) => r === "Portkey_Effects" && l[0][0] === "fxLib" && g === "ชุดเอฟเฟกต์"));
 const st = pg.state(S.p);
 ok("state: sets + library anims/props + sounds", st.ext && st.ext.sets && st.ext.anims.length === 2 && st.ext.props.length === 2 && st.ext.sounds.length >= 7 && st.perms.fxLib === true);
@@ -112,6 +112,29 @@ S.act("editStart", { kind: "snd", set: { name: "x", items: [{ file: "pop.mp3" }]
 ok("edit opens in-game panel", S.sent.some((x) => x[1] === "pkfx:edit" && x[2].kind === "snd"));
 S.host.held.onMenuKey(S.p);
 ok("menu key during edit: closes panel and reopens page", S.sent.some((x) => x[1] === "pkfx:edit" && x[2].close) && S.host.released === "effects");
+// ---- v2.1.0 🧩 ชุดรวมเลือกจาก 📚 คลังได้ ----
+{
+  const L = boot();
+  const r = L.act("setSave", { kind: "combo", set: { name: "ลองคลัง", items: [
+    { k: "anim", id: "lib:/Game/A/Drink.Drink", d: 0 }, { k: "snd", id: "lib:pop.mp3", d: 0.5 }, { k: "hand", id: "lib:/Game/P/Bottle.Bottle", d: 0 },
+    { k: "fx", id: "lib:/Game/FX/Glow.Glow", d: 1 }, { k: "obj", id: "lib:/Game/X/Y.Y", d: 0 } ] } });
+  const c = L.R(`JSON.stringify(data.combo.find((x) => x.name === "ลองคลัง"))`);
+  const cs = JSON.parse(c || "null");
+  ok("combo saves lib: ids for anim/snd/hand/fx", cs && cs.items.length === 5 && cs.items[0].id === "lib:/Game/A/Drink.Drink" && cs.items[1].id === "lib:pop.mp3" && cs.items[3].id === "lib:/Game/FX/Glow.Glow", c);
+  ok("lib: not allowed for ของโผล่ (cleared)", cs && cs.items[4].id === "");
+  L.act("setSave", { kind: "combo", set: { name: "แย่", items: [{ k: "snd", id: "lib:../../evil.mp3" }, { k: "anim", id: "lib:C:/x" }] } });
+  ok("bad lib: ids cleared", JSON.parse(L.R(`JSON.stringify(data.combo.find((x) => x.name === "แย่").items.map((x) => x.id))`)).every((x) => x === ""));
+  L.sent.length = 0; L.equips.length = 0;
+  const len = L.R(`api.play(PlayerManager.getAll()[0], { combo: ${JSON.stringify(cs.id)} })`);
+  L.run(5);
+  ok("play: lib anim sent", L.sent.some((x) => x[1] === "pkfx:anim" && x[2].steps.some((y) => y.clip === "/Game/A/Drink.Drink")));
+  ok("play: lib sound sent at 0.5s", L.sent.some((x) => x[1] === "pkfx:snd" && x[0] === 500 && JSON.stringify(x[2]).includes("pop.mp3")), L.sent.filter((x) => x[1] === "pkfx:snd"));
+  ok("play: lib prop held then cleared", L.equips.some((x) => x[1] === "/Game/P/Bottle.Bottle") && L.equips.some((x) => x[1] === "(clear)"));
+  ok("combo length counts lib parts (3s)", len >= 3, len);
+  L.sent.length = 0;
+  L.act("setTry", { kind: "combo", set: { name: "x", items: [{ k: "anim", id: "lib:/Game/A/Open.Open", d: 0 }] } });
+  ok("▶ ลองส่วนเดียว (setTry combo with one lib part)", L.sent.some((x) => x[1] === "pkfx:anim" && x[2].steps.some((y) => y.clip === "/Game/A/Open.Open")));
+}
 // ---- ไม่มีกระเป๋า / ไม่มี sixski-admin ----
 const S3 = boot({ noBag: true });
 ok("no Portkey_Bag: still starts, page works, no libraries", S3.pages.length === 1 && S3.pages[0].state(S3.p).ext.anims.length === 0);

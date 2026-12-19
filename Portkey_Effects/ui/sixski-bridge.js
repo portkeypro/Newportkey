@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Effects v2.0.0: ตัวเชื่อมหน้า 🎬 ชุดเอฟเฟกต์ เข้ากับเมนู ADMIN ของ sixski-admin (ปุ่ม Home)
+// Portkey_Effects v2.1.0: ตัวเชื่อมหน้า 🎬 ชุดเอฟเฟกต์ เข้ากับเมนู ADMIN ของ sixski-admin (ปุ่ม Home)
 // จำลอง window.PKAdmin (แบบเมนู F6 ของ Portkey_Admin เดิม) แล้วโหลด admin-ext.js เข้ามา (แบบเดียวกับหน้า 🌱 ฟาร์ม)
 // ▶ ลองกับตัวเอง = เมนูหดเป็นแผงเล็กด้านขวา (ไม่ปิดเมนู) · 🎛️ ตั้งค่าชุดในเกม = ปิดเมนูชั่วคราว (ใช้เมาส์ในเกม)
 // ช่องเลือก (dropdown) ใช้ของ sixski-admin (dd.js)
 // =====================================================================
 (() => {
   const SX = window.SX; if (!SX) return;
-  const ID = "effects", BASE = "/Portkey_Effects/ui/", V = "2.0.0";
+  const ID = "effects", BASE = "/Portkey_Effects/ui/", V = "2.1.0";
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, menuKey, events }
