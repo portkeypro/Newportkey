@@ -31,7 +31,7 @@ function stopAnim() {
   if (!animating) return;
   animating = false;
   try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
-  try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
+  if (!cam.on) { try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ } }
 }
 function playAnim(clips, seconds, keep) {   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
   stopAnim();
@@ -69,6 +69,58 @@ Events.on("pkbag:browse", (raw) => {
   }
 });
 Events.on("pkbag:previewStop", () => stopAnim());
+
+// ---------------------------------------------------------------------
+// v2.5.0 กล้องตอนไล่ดูท่าทาง / ของในมือ (แบบลองชุดของ Portkey_Dormitory: กล้องพรีวิวหันหน้าตัวละคร)
+// ไม่เปิดโหมดแก้หน้าตา (Creator) กันท่าทางเล่นไม่ได้ · ปิดเมนู ADMIN = คืนกล้อง
+// ---------------------------------------------------------------------
+const CAM_MODES = { full: { dist: 470, height: 40, pitch: -2, fov: 40, shift: 0 }, half: { dist: 230, height: 70, pitch: -6, fov: 40, shift: 0 } };
+const cam = { on: false, mode: "full", zoom: 1, at: null, yaw: 0 };
+function camApply() {
+  const base = CAM_MODES[cam.mode] || CAM_MODES.full;
+  try { CreatorPreview.setCamera({ ...base, dist: Math.round(base.dist * cam.zoom) }); } catch (e) { console.warn(`[${RES}] camera failed`, e); }
+}
+function camAnchor() {
+  if (!cam.at) return false;
+  try { return LocalPlayer.anchor({ x: cam.at.x, y: cam.at.y, z: cam.at.z, yaw: cam.yaw }) !== false; } catch { return false; }
+}
+function camStart() {
+  if (cam.on) { camApply(); return; }
+  cam.on = true;
+  try {
+    const p = LocalPlayer.getPosition(), r = LocalPlayer.getRotation();
+    cam.at = p ? { x: p.x, y: p.y, z: p.z - 95 } : null;
+    cam.yaw = r && Number.isFinite(r.yaw) ? r.yaw : 0;
+  } catch { cam.at = null; }
+  try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ }   // หยุดเดินระหว่างไล่ดู (เหมือนลองชุด)
+  camApply();
+  setTimeout(() => { if (cam.on) camApply(); }, 400);
+  for (const ms of [300, 900]) setTimeout(() => { if (cam.on) { try { Events.emit("sixski:focus"); } catch { /* ไม่มี sixski-admin */ } } }, ms);
+}
+function camStop() {
+  if (!cam.on) return;
+  cam.on = false;
+  try { CreatorPreview.restoreCamera(); } catch { /* ไม่เป็นไร */ }
+  if (cam.anchored) { try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
+  cam.anchored = false; cam.at = null;
+  if (!animating) { try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ } }
+}
+function camTurn(deg) {
+  if (!cam.on || !deg) return;
+  cam.yaw = (((cam.yaw + deg) % 360) + 360) % 360;
+  if (camAnchor()) { cam.anchored = true; return; }
+  try { if (typeof CreatorPreview.rotate === "function") CreatorPreview.rotate(deg); } catch (e) { console.warn(`[${RES}] rotate failed`, e); }
+}
+Events.on("pkbag:cam", (raw) => {
+  const d = parse(raw) || {};
+  if (d.on === false) { camStop(); return; }
+  if (d.mode && CAM_MODES[d.mode]) cam.mode = d.mode;
+  if (Number.isFinite(Number(d.zoom)) && d.zoom !== undefined) cam.zoom = Math.max(0.4, Math.min(2, Number(d.zoom)));
+  camStart();
+  if (d.turn) camTurn(Number(d.turn) || 0);
+});
+Events.on("portkey:uiOpen", (open) => { if (open === false || open === "false") camStop(); });
+Events.on("resourceStop", (name) => { if (name === RES) camStop(); });
 // ผล "ข้อความแบบป๊อปอัป" ของคำสั่งคลิกขวา
 Events.on("pkbag:popup", (raw) => { const d = parse(raw) || {}; if (d.text) notify(d.text); });
 

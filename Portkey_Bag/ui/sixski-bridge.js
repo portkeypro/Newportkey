@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.4.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.5.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -161,8 +161,24 @@
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && c.contains(a)) { pending = true; return; }
     pending = false;
     const scroll = c.scrollTop, key = tab + ":" + (subSel[tab] || "");
+    // v2.5.0 กล่องที่เลื่อนได้ในหน้า (เช่น รายการรูปจากเว็บ) จำตำแหน่งเลื่อนไว้ด้วย ไม่งั้นกด ☐ เลือก แล้วเด้งกลับบนสุด
+    const inner = [];
+    if (c.dataset.pkbKey === key) {
+      const seen = {};
+      for (const el of c.querySelectorAll("*")) {
+        const id = el.id || el.className || el.tagName; seen[id] = (seen[id] || 0) + 1;
+        if (el.scrollTop > 0) inner.push([id, seen[id], el.scrollTop]);
+      }
+    }
     c.innerHTML = pageHtml();
     c.scrollTop = c.dataset.pkbKey === key ? scroll : 0;
+    if (inner.length) {
+      const seen = {}, want = new Map(inner.map(([id, n, t]) => [id + "#" + n, t]));
+      for (const el of c.querySelectorAll("*")) {
+        const id = el.id || el.className || el.tagName; seen[id] = (seen[id] || 0) + 1;
+        const t = want.get(id + "#" + seen[id]); if (t) el.scrollTop = t;
+      }
+    }
     c.dataset.pkbKey = key;
     afterRender();
   }

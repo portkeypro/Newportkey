@@ -402,8 +402,8 @@
       <div class="muted">${mode === "mine" ? `ท่าทางและของในมือที่อยู่ในคลังของเซิร์ฟเท่านั้น ที่เลือกได้ตอนตั้งค่าคำสั่งคลิกขวา` : `ท่าไหนเล่นกับตัวละครผู้เล่นได้จริง ต้องกด ▶ ลองก่อน (บางท่าเป็นของ NPC เฉพาะ)`}</div>`;
   }
   // v1.5.0 🖐️ ท่าตอนถือ: เลือกจากท่าในคลังของเซิร์ฟ
-  const poseOpts = (sel, none) => `<option value="">${esc(none)}</option>${(B().library.anims || []).map((a) => `<option value="${esc(a.path)}" ${a.path === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("")}`;
-  const poseName = (p) => { const a = (B().library.anims || []).find((x) => x.path === p); return a ? a.name : p ? p.slice(p.lastIndexOf("/") + 1).split(".")[0] : ""; };
+  const poseOpts = (sel, none) => `<option value="">${esc(none)}</option><option value="none" ${sel === "none" ? "selected" : ""}>🖐️ มือเปล่า (ไม่เล่นท่า)</option>${(B().library.anims || []).map((a) => `<option value="${esc(a.path)}" ${a.path === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("")}`;
+  const poseName = (p) => { if (p === "none") return "มือเปล่า (ไม่เล่นท่า)"; const a = (B().library.anims || []).find((x) => x.path === p); return a ? a.name : p ? p.slice(p.lastIndexOf("/") + 1).split(".")[0] : ""; };
   function libMine(kind) {
     const q = lib.q[kind].trim().toLowerCase(), cat = lib.cat[kind];
     return (B().library[kind] || []).filter((x) => (!cat || x.cat === cat) && (!q || `${x.name} ${x.path}`.toLowerCase().includes(q)));
@@ -437,13 +437,13 @@
     return head + (rows || `<div class="muted">ไม่พบ ลองคำค้นอื่น (ชื่อในเกมเป็นภาษาอังกฤษ)</div>`) + pager;
   }
   // v1.7.5 🖐️ ปรับการถือ (ใช้ทุกที่ที่ถือของชิ้นนี้: คำสั่งไอเท็ม คลังเอฟเฟกต์ ฟาร์ม)
-  const HOLD_DEF = { hand: "r", scale: 1, ox: 0, oy: 0, rp: 0, ry: 0 };
-  const L2_DEF = { prop: "", scale: 1, ox: 0, oy: 0, rp: 0, ry: 0 };   // v1.9.0 🙌 มือซ้าย
+  const HOLD_DEF = { hand: "r", scale: 1, ox: 0, oy: 0, oz: 0, rp: 0, ry: 0, rr: 0 };
+  const L2_DEF = { prop: "", scale: 1, ox: 0, oy: 0, oz: 0, rp: 0, ry: 0, rr: 0 };   // v1.9.0 🙌 มือซ้าย
   function holdEditor(x) {
     const h = lib.hold || { ...HOLD_DEF };
     const rngOf = (o, pre) => (k, t, lo, hi, st, unit) => `<label class="hold-r"><span>${t}</span><input type="range" min="${lo}" max="${hi}" step="${st}" data-bag-hv="${pre}${k}" value="${o[k]}"><input type="number" min="${lo}" max="${hi}" step="${st}" data-bag-hv="${pre}${k}" value="${o[k]}" style="width:70px"><small>${unit}</small></label>`;
-    const sliders = (r) => `${r("scale", "ขนาด", 0.1, 5, 0.05, "เท่า")}${r("ox", "เลื่อน X (หน้า/หลัง)", -50, 50, 0.5, "ซม.")}${r("oy", "เลื่อน Y (ซ้าย/ขวา)", -50, 50, 0.5, "ซม.")}
-      ${r("rp", "หมุน ก้ม/เงย", -180, 180, 1, "องศา")}${r("ry", "หมุน ซ้าย/ขวา", -180, 180, 1, "องศา")}`;
+    const sliders = (r) => `${r("scale", "ขนาด", 0.1, 5, 0.05, "เท่า")}${r("ox", "เลื่อน X (หน้า/หลัง)", -50, 50, 0.5, "ซม.")}${r("oy", "เลื่อน Y (ซ้าย/ขวา)", -50, 50, 0.5, "ซม.")}${r("oz", "เลื่อน Z (ขึ้น/ลง)", -50, 50, 0.5, "ซม.")}
+      ${r("rp", "หมุน ก้ม/เงย", -180, 180, 1, "องศา")}${r("ry", "หมุน ซ้าย/ขวา", -180, 180, 1, "องศา")}${r("rr", "หมุน ตะแคง", -180, 180, 1, "องศา")}`;
     const l2 = h.hand === "b" ? { ...L2_DEF, ...(h.l2 || {}) } : null;
     return `<div class="lrow edit" style="flex-direction:column;align-items:stretch;gap:6px">
       <div class="row"><b>🖐️ ปรับการถือ: ${esc(x.name)}</b><span class="muted">มือ</span>${[["r", "✋ ขวา"], ["l", "🤚 ซ้าย"], ["b", "🙌 สองมือ"]].map(([v, t]) => `<button class="pill ${h.hand === v ? "on" : ""}" data-bag-hhand="${v}">${t}</button>`).join("")}</div>
@@ -479,24 +479,30 @@
   // v2.3.0 แผงไล่ดู: เลือกจากรายการ (ค้นหาได้) · เปลี่ยนหมวด · ค้นหา · ⭐ เก็บเข้าคลัง ได้ในแผงเลย
   let brName = "", brQ = null;   // ที่กำลังพิมพ์ในแผง (แผงวาดใหม่ทุกครั้งที่เปลี่ยนชิ้น)
   // v2.4.0 ปรับการถือในแผงไล่ดูของในมือ (ก่อนเก็บเข้าคลัง)
-  const BR_SL = [["scale", "ขนาด", 0.1, 5, 0.05, 1], ["ox", "เลื่อน X", -50, 50, 0.5, 0], ["oy", "เลื่อน Y", -50, 50, 0.5, 0], ["rp", "หมุน X (ก้ม-เงย)", -180, 180, 1, 0], ["ry", "หมุน Y (ซ้าย-ขวา)", -180, 180, 1, 0]];
-  const brHoldDefault = () => ({ hand: "r", scale: 1, ox: 0, oy: 0, rp: 0, ry: 0 });
+  const BR_SL = [["scale", "ขนาด", 0.1, 5, 0.05, 1], ["ox", "เลื่อน X", -50, 50, 0.5, 0], ["oy", "เลื่อน Y", -50, 50, 0.5, 0], ["oz", "เลื่อน Z (ขึ้น-ลง)", -50, 50, 0.5, 0], ["rp", "หมุน X (ก้ม-เงย)", -180, 180, 1, 0], ["ry", "หมุน Y (ซ้าย-ขวา)", -180, 180, 1, 0], ["rr", "หมุน Z (ตะแคง)", -180, 180, 1, 0]];
+  const brHoldDefault = () => ({ hand: "r", scale: 1, ox: 0, oy: 0, oz: 0, rp: 0, ry: 0, rr: 0 });
   let brHold = brHoldDefault(), brPose = "", brSig = "", brHoldTimer = 0;
   const brSigNow = () => { const it = browse && browse.list[browse.i]; return [it && it.key, !!brEnt(), (B().library.anims || []).length, (B().library[browse.src] || []).length].join("|"); };
   const brEnt = () => { const it = browse && browse.list[browse.i]; return it ? (B().library[browse.src] || []).find((x) => x.path === it.key) : null; };
-  const brHoldOut = () => (brHold.hand === "b" ? { ...brHold, l2: { prop: "", scale: brHold.scale, ox: brHold.ox, oy: brHold.oy, rp: brHold.rp, ry: brHold.ry } } : { ...brHold });
+  const brHoldOut = () => (brHold.hand === "b" ? { ...brHold, l2: { prop: "", scale: brHold.scale, ox: brHold.ox, oy: brHold.oy, oz: brHold.oz, rp: brHold.rp, ry: brHold.ry, rr: brHold.rr } } : { ...brHold });
   function brHoldSend() {   // ลากแถบ: ส่งถี่สุดทุก 120ms (ค่าล่าสุดถึงเซิร์ฟเสมอ)
     if (brHoldTimer) return;
     brHoldTimer = setTimeout(() => { brHoldTimer = 0; const it = browse && browse.list[browse.i]; if (it && browse.src === "props") act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, reequip: true }); }, 120);
   }
   function brHoldHtml() {
-    const fmt = (k, v) => (k === "rp" || k === "ry" ? `${v}°` : k === "scale" ? `×${v}` : `${v}`);
+    const fmt = (k, v) => (k === "rp" || k === "ry" || k === "rr" ? `${v}°` : k === "scale" ? `×${v}` : `${v}`);
     return `<div class="pf hold">
       <div class="pr"><select data-bag-brhand="1">${[["r", "✋ มือขวา"], ["l", "🤚 มือซ้าย"], ["b", "🙌 สองมือ"]].map(([v, t]) => `<option value="${v}" ${brHold.hand === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       <select data-bag-brpose="1">${poseOpts(brPose, "🖐️ ท่าถือ: ท่าตั้งต้น")}</select>
       ${BR_SL.map(([k, t, mn, mx, st]) => `<label class="sl"><span>${t}</span><b data-bag-brhv="${k}">${fmt(k, brHold[k])}</b><input type="range" data-bag-brh="${k}" min="${mn}" max="${mx}" step="${st}" value="${brHold[k]}" title="ดับเบิลคลิก = กลับค่าตั้งต้น"></label>`).join("")}
     </div>`;
   }
+  // v2.5.0 🎥 กล้องหันหน้าตัวละคร (แบบลองชุด) ตอนไล่ดูท่าทาง / ของในมือ
+  let brCam = { mode: "full", zoom: 1 };
+  const brCamHtml = () => `<div class="pf cam">
+      <div class="pr"><span>🎥</span>${[["full", "ทั้งตัว"], ["half", "ครึ่งตัว"]].map(([v, t]) => `<button class="${brCam.mode === v ? "on" : ""}" data-bag-brcam="${v}">${t}</button>`).join("")}<button data-bag-brturn="-30" title="หมุนตัวซ้าย">⟲</button><button data-bag-brturn="30" title="หมุนตัวขวา">⟳</button></div>
+      <label class="sl"><span>ซูม</span><b data-bag-brzv="1">×${brCam.zoom}</b><input type="range" data-bag-brzoom="1" min="0.4" max="2" step="0.05" value="${brCam.zoom}" title="ดับเบิลคลิก = กลับค่าตั้งต้น"></label>
+    </div>`;
   const brLibKind = () => browse && (browse.src === "anims" || browse.src === "props");
   function brBody() {
     if (!browse) return "";
@@ -511,6 +517,7 @@
     }
     h += `<select data-bag-brsel="1" data-live="bag-brsel">${browse.list.map((x, i) => `<option value="${i}" ${i === browse.i ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
     if (browse.game && browse.total > browse.list.length) h += `<div class="i">รายการนี้ ${(browse.base + 1).toLocaleString()}–${(browse.base + browse.list.length).toLocaleString()} จาก ${browse.total.toLocaleString()} · ◀ ▶ ที่ปลายรายการ = หน้าถัดไป</div>`;
+    if ((src === "anims" || src === "props") && it) h += brCamHtml();
     if (src === "props" && it && P("library")) h += brHoldHtml();
     if (brLibKind() && it && P("library")) {
       const inLib = (B().library[src] || []).some((x) => x.path === it.key);
@@ -530,6 +537,13 @@
     if (!browse) return;
     const el = e.target, src = browse.src;
     if (e.type === "click") {
+      const cb = el.closest && el.closest("[data-bag-brcam], [data-bag-brturn]");
+      if (cb) {
+        if (cb.dataset.bagBrcam) { brCam.mode = cb.dataset.bagBrcam; document.querySelectorAll("#pkb-shrink [data-bag-brcam]").forEach((b) => b.classList.toggle("on", b === cb)); act("cam", { mode: brCam.mode }); }
+        else act("cam", { turn: Number(cb.dataset.bagBrturn) || 0 });
+        return;
+      }
+      if (el.dataset && el.dataset.bagBrzoom !== undefined && e.detail === 2) { brCam.zoom = 1; el.value = 1; brZoomLabel(); act("cam", { zoom: 1 }); return; }
       if (el.dataset && el.dataset.bagBrh !== undefined && e.detail === 2) {   // ดับเบิลคลิกแถบ = กลับค่าตั้งต้น
         const k = el.dataset.bagBrh, d = brHoldDefault()[k];
         el.value = d; brHold[k] = d; brHoldLabel(k); brHoldSend(); return;
@@ -547,20 +561,24 @@
       return;
     }
     if (e.type === "input") {
+      if (el.dataset.bagBrzoom !== undefined) { brCam.zoom = Number(el.value) || 1; brZoomLabel(); brZoomSend(); return; }
       if (el.dataset.bagBrh !== undefined) { const k = el.dataset.bagBrh; brHold[k] = Number(el.value); brHoldLabel(k); brHoldSend(); return; }
       if (el.dataset.bagBrname !== undefined) brName = el.value; if (el.dataset.bagBrq !== undefined) brQ = el.value; return;
     }
     if (e.type !== "change") return;
-    if (el.dataset.bagBrh !== undefined) return;
+    if (el.dataset.bagBrh !== undefined || el.dataset.bagBrzoom !== undefined) return;
     if (el.dataset.bagBrhand !== undefined) { brHold.hand = el.value === "l" || el.value === "b" ? el.value : "r"; brHoldSend(); return; }
     if (el.dataset.bagBrpose !== undefined) { brPose = el.value; brShow(true); return; }
     if (el.dataset.bagBrsel !== undefined) { const i = Number(el.value); if (i >= 0 && i < browse.list.length) { browse.i = i; brShow(); } return; }
     if (el.dataset.bagBrcat !== undefined && brLibKind()) { lib.cat[src] = el.value; if (lib.mode[src] === "game") lib.res[src] = null; brRestart(); return; }
     if (el.dataset.bagBrq !== undefined && brLibKind()) { brQ = null; if (el.value === lib.q[src]) return; lib.q[src] = el.value; brRestart(); }
   }
+  let brZoomTimer = 0;
+  function brZoomSend() { if (brZoomTimer) return; brZoomTimer = setTimeout(() => { brZoomTimer = 0; act("cam", { zoom: brCam.zoom }); }, 120); }
+  function brZoomLabel() { const b = document.querySelector("#pkb-shrink [data-bag-brzv]"); if (b) b.textContent = `×${brCam.zoom}`; }
   function brHoldLabel(k) {
     const b = document.querySelector(`#pkb-shrink [data-bag-brhv="${k}"]`);
-    if (b) b.textContent = k === "rp" || k === "ry" ? `${brHold[k]}°` : k === "scale" ? `×${brHold[k]}` : `${brHold[k]}`;
+    if (b) b.textContent = k === "rp" || k === "ry" || k === "rr" ? `${brHold[k]}°` : k === "scale" ? `×${brHold[k]}` : `${brHold[k]}`;
   }
   function brShow(keepHold) {   // keepHold = เปลี่ยนท่าถือ ไม่เปลี่ยนชิ้น (ค่าที่ปรับไว้ยังอยู่)
     const it = browse.list[browse.i];
@@ -569,7 +587,7 @@
     else if (browse.src === "props") {
       const ent = (B().library.props || []).find((x) => x.path === it.key);
       if (!keepHold) { brHold = ent && ent.hold ? { ...brHoldDefault(), ...ent.hold } : brHoldDefault(); delete brHold.l2; brPose = (ent && ent.pose) || ""; }
-      act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, ...(brPose ? { clips: [brPose] } : {}) });
+      act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, ...(brPose === "none" ? { pose: "none" } : brPose ? { clips: [brPose] } : {}) });
     }
     else brOverlay(it);
     if (typeof A.miniUpdate === "function") A.miniUpdate({ label: it.name, info: brInfo() });
@@ -771,7 +789,13 @@
     if (d.bagWclose) { web.view = -1; drawWebView(); return true; }
     if (d.bagWstep) { web.view = Math.max(0, web.view + Number(d.bagWstep)); drawWebView(); return true; }
     const wname = (rel) => ((web.all || []).find((x) => x.rel === rel) || {}).name || "";
-    if (d.bagWpick) { if (web.picked.has(d.bagWpick)) web.picked.delete(d.bagWpick); else if (web.picked.size < 50) web.picked.set(d.bagWpick, wname(d.bagWpick)); else A.toast("เลือกได้ครั้งละ 50 รูป", false); A.render(); return true; }
+    if (d.bagWpick) {
+      const rel = d.bagWpick;
+      if (web.picked.has(rel)) web.picked.delete(rel); else if (web.picked.size < 50) web.picked.set(rel, wname(rel)); else A.toast("เลือกได้ครั้งละ 50 รูป", false);
+      A.render();
+      if (web.picked.has(rel)) { const inp = document.querySelector(`[data-bag-wnm="${CSS.escape(rel)}"]`); if (inp) { inp.focus({ preventScroll: true }); inp.select(); } }   // v2.5.0 พิมพ์ชื่อได้ทันที
+      return true;
+    }
     if (d.bagWall) {
       for (const x of webHits().slice(0, WEB_MAX)) { if (web.picked.size >= 50) break; if (!webIn(x.rel) && !web.picked.has(x.rel)) web.picked.set(x.rel, x.name); }
       if (web.picked.size >= 50) A.toast("เลือกได้ครั้งละ 50 รูป", false);

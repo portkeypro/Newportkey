@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ตั้งค่าชุดในเกม</title>
+<style>
+  /* v1.2.0 🎛️ ตั้งค่าชุดในเกม: แผงขวา + แถบเวลาล่าง · ปรับทีละชิ้นแล้วลองบนตัวเองได้ทันที */
+  html, body { background: transparent; overflow: hidden; margin: 0; font-family: Sarabun, "Leelawadee UI", Tahoma, sans-serif; }
+  .gp { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); width: 350px; max-height: 92vh; overflow: auto; padding: 14px; box-sizing: border-box;
+    background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
+    display: flex; flex-direction: column; gap: 9px; color: #e9e2cf; font-size: 14px; }
+  .gp h2 { margin: 0; font-family: Taviraj, serif; font-weight: 600; font-size: 19px; color: #f3d58e; }
+  .m { color: #8fa3ad; font-size: 12px; line-height: 1.5; }
+  .hr { border-top: 1px solid #2c4658; }
+  .lab { color: #f3d58e; font-size: 13px; }
+  button { font-family: inherit; }
+  .b { padding: 7px 8px; border-radius: 4px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font-size: 13px; }
+  .b:hover { border-color: #d9b46a; }
+  .b.on { border-color: #d9b46a; background: #3a2f16; color: #f3d58e; font-weight: 700; }
+  .b.blue { border-color: #5fd4e8; background: #10303b; color: #bff3fb; font-weight: 700; }
+  .b.ok { border-color: #d9b46a; background: #d9b46a; color: #1a1408; font-weight: 700; }
+  .items { display: flex; flex-direction: column; gap: 4px; }
+  .items .b { text-align: left; display: flex; justify-content: space-between; gap: 8px; }
+  .items .b small { color: #8fa3ad; }
+  .pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .num { display: grid; grid-template-columns: 1fr 30px 70px 30px 42px; gap: 4px; align-items: center; }
+  .num input { width: 100%; box-sizing: border-box; padding: 5px 6px; border-radius: 4px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; text-align: center; font: inherit; }
+  .num .b { padding: 4px 0; }
+  .num small { color: #8fa3ad; font-size: 11.5px; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dirty { color: #f3d58e; font-size: 12px; }
+  .tl { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(760px, 60vw); padding: 10px 14px; box-sizing: border-box;
+    background: rgba(15, 37, 57, .92); border: 1px solid #d9b46a; border-radius: 4px; color: #e9e2cf; font-size: 12.5px; }
+  .tl .hd { display: flex; justify-content: space-between; color: #f3d58e; margin-bottom: 6px; }
+  .tl .row { display: grid; grid-template-columns: 140px 1fr; gap: 8px; align-items: center; margin: 3px 0; }
+  .tl .bar { position: relative; height: 14px; background: #0a1520; border: 1px solid #1c3142; border-radius: 3px; }
+  .tl .bar i { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: #d9b46a; }
+  .tl .row.sel .bar i { background: #5fd4e8; }
+  /* v1.3.0 วงแหวนหมุน 2 แกน */
+  #rings { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #rings path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 2px rgba(0,0,0,.8)); }
+  #rings path.yaw { stroke: #4fd27a; } #rings path.pitch { stroke: #ff5a5a; }
+  #rings path.hot { stroke: #ffe27a; stroke-width: 5; }
+  #rings text { font: 700 13px Sarabun, sans-serif; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+  body.drag { cursor: grabbing; }
+  .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 4px; background: rgba(15,37,57,.92); border: 1px solid #d9b46a; color: #f3d58e; display: none; }
+</style>
+</head>
+<body>
+<svg id="rings"></svg>
+<div class="gp" id="gp"></div>
+<div class="tl" id="tl"></div>
+<div class="toast" id="toast"></div>
+<script>
+  // ข้อมูลจากเซิร์ฟ: { kind, kindTh, set, names: { path: ชื่อ }, bagHold: { path: {hand,scale,ox,oy,rp,ry} }, sounds: { file: ชื่อ } }
+  let S = null, sel = 0, dirty = false, part = "obj";
+  const KTH = { anim: "🎞️ ท่าทาง", snd: "🔊 เสียง", fx: "✨ เอฟเฟกต์", hand: "✋ ของในมือ", obj: "📦 ของโผล่", st: "🩸 สถานะ" };
+  const MOVE = [["still", "นิ่ง"], ["bob", "ลอยขึ้นลง"], ["spin", "หมุน"], ["tilt", "เอียงหัวลง"], ["grow", "โผล่จากพื้น"]];
+  const AMT = { still: null, bob: ["แรงลอย", 0, 100, 1, "ซม."], spin: ["หมุนเร็ว", 0, 720, 10, "°/วิ"], tilt: ["เอียงลง", 0, 90, 5, "°"], grow: ["โผล่จากลึก", 0, 300, 5, "ซม."] };
+  const AMT_DEF = { still: 0, bob: 5, spin: 90, tilt: 35, grow: 60 };
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const op = (o) => callEvent("se:op", JSON.stringify(o));
+  const short = (p) => { const s = String(p || ""); const t = s.slice(s.lastIndexOf("/") + 1).split(".")[0]; return t || "(ยังไม่เลือก)"; };
+  const nameOf = (it) => {
+    const k = S.kind, n = S.names || {};
+    if (k === "anim") return n[it.clip] || short(it.clip);
+    if (k === "hand") return n[it.prop] || short(it.prop);
+    if (k === "fx") return n[it.path] || short(it.path);
+    if (k === "snd") return (S.sounds || {})[it.file] || it.file || "(ยังไม่เลือก)";
+    if (k === "obj") return (it.bp ? "⚙️ " : "🗿 ") + (n[it.model] || short(it.model));
+    if (k === "combo") return `${KTH[it.k] || it.k}: ${n[`${it.k}:${it.id}`] || "(ยังไม่เลือก)"}`;
+    return { msg: "💬 ข้อความ", blur: "🌫️ จอมัว", shake: "📳 จอสั่น", hp: "❤️ ลดเลือด", stun: "💫 ล้ม", anim: "🎬 ท่า" }[it.k] || it.k;
+  };
+  const HAND = { r: "✋ ขวา", l: "🤚 ซ้าย", both: "🙌 2 มือ" };
+  // ช่องตัวเลขของแต่ละชนิด: [key, ชื่อ, ต่ำ, สูง, ทีละ, หน่วย]
+  const FIELDS = {
+    anim: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"], ["sec", "เล่นนาน", 0.2, 15, 0.1, "วิ"], ["loop", "เล่นซ้ำ", 1, 5, 1, "รอบ"]],
+    snd: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"], ["vol", "ดัง", 0, 100, 5, "%"], ["from", "ตัดหัว", 0, 60, 0.1, "วิ"], ["to", "จบที่", 0, 60, 0.1, "วิ"]],
+    fx: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"], ["sec", "นาน", 0.3, 15, 0.1, "วิ"], ["scale", "ขนาด", 0.1, 5, 0.1, "เท่า"], ["yaw", "🟢 หมุนซ้าย/ขวา", -180, 180, 5, "°"], ["pitch", "🔴 ก้ม/เงย", -90, 90, 5, "°"]],
+    obj: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"], ["sec", "อยู่นาน", 0.3, 60, 0.1, "วิ"], ["scale", "ขนาด", 0.05, 10, 0.05, "เท่า"], ["u", "สูงจากจุด", -300, 500, 5, "ซม."], ["f", "เลื่อนหน้า/หลัง", -500, 1000, 5, "ซม."], ["yaw", "🟢 หมุนซ้าย/ขวา", -180, 180, 5, "°"], ["pitch", "🔴 ก้ม/เงย", -90, 90, 5, "°"]],
+    combo: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"]],
+    hand: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"], ["sec", "ถือนาน", 0.3, 30, 0.1, "วิ"], ["scale", "ขนาด", 0.1, 5, 0.05, "เท่า"]],
+    st: [["d", "เริ่มที่", 0, 15, 0.1, "วิ"]],
+  };
+  const HOLD = [["ox", "เลื่อน X หน้า/หลัง", -50, 50, 0.5, "ซม."], ["oy", "เลื่อน Y ซ้าย/ขวา", -50, 50, 0.5, "ซม."], ["rp", "หมุน ก้ม/เงย", -180, 180, 5, "°"], ["ry", "หมุน ซ้าย/ขวา", -180, 180, 5, "°"]];
+  // ของที่ติดกับของโผล่: [key, ชื่อ, ต่ำ, สูง, ทีละ, หน่วย]
+  const ATT = {
+    fx: [["d", "เริ่มหลังของโผล่", 0, 60, 0.1, "วิ"], ["scale", "ขนาด", 0.1, 5, 0.1, "เท่า"], ["fo", "เลื่อนหน้า/หลัง", -300, 300, 2, "ซม."], ["fr", "เลื่อนขวา/ซ้าย", -300, 300, 2, "ซม."], ["fu", "เลื่อนบน/ล่าง", -300, 300, 2, "ซม."], ["yaw", "🟢 หมุนซ้าย/ขวา", -180, 180, 5, "°"], ["pitch", "🔴 ก้ม/เงย", -90, 90, 5, "°"]],
+    snd: [["d", "เริ่มหลังของโผล่", 0, 60, 0.1, "วิ"], ["vol", "ดัง", 0, 100, 5, "%"]],
+  };
+  const hasRing = () => S && (S.kind === "obj" || S.kind === "fx");
+  const curAtt = () => { const it = S.set.items[sel]; return it && S.kind === "obj" && part[0] === "a" ? (it.att || [])[Number(part.slice(1))] : null; };
+  const lenOf = (it) => S.kind === "combo" ? 2 : S.kind === "obj" ? (it.sec || 3) : S.kind === "anim" ? (it.sec || 2) * (it.loop || 1) : S.kind === "snd" ? Math.max(0.5, (it.to || 0) > (it.from || 0) ? it.to - it.from : 2) : S.kind === "st" ? 1.5 : (it.sec || 2);
+  function numRow(it, f, key) {
+    const [k, t, lo, hi, st, u] = f, v = Number(it[k]) || 0;
+    return `<div class="num"><span>${t}</span><button class="b" data-dec="${key}">−</button><input data-in="${key}" value="${+v.toFixed(2)}"><button class="b" data-inc="${key}">+</button><small>${u}</small></div>`;
+  }
+  function holdOf(it) { const b = (S.bagHold || {})[it.prop] || {}; return { ox: Number(b.ox) || 0, oy: Number(b.oy) || 0, rp: Number(b.rp) || 0, ry: Number(b.ry) || 0 }; }
+  function render() {
+    if (!S) return;
+    const set = S.set, items = set.items || [];
+    if (sel >= items.length) sel = Math.max(0, items.length - 1);
+    const it = items[sel];
+    let edit = `<div class="m">ชุดนี้ยังไม่มีของ · เพิ่มในเมนู ADMIN ก่อน</div>`;
+    if (it) {
+      edit = `<div class="lab">${esc(nameOf(it))}</div>`;
+      const a = curAtt();
+      if (S.kind === "obj") {
+        const att = it.att || [];
+        edit += `<div class="pills"><button class="b ${part === "obj" ? "on" : ""}" data-part="obj">📦 ตัวของ</button>${att.map((x, i) => `<button class="b ${part === "a" + i ? "on" : ""}" data-part="a${i}">${x.t === "snd" ? "🔊" : "✨"} ติดชิ้นที่ ${i + 1}</button>`).join("")}</div>`;
+      }
+      if (a) {
+        edit += `<div class="m">${a.t === "snd" ? `🔊 ${esc((S.sounds || {})[a.file] || a.file || "(ยังไม่เลือก)")} · ดังจากตำแหน่งของ` : `✨ ${esc((S.names || {})[a.path] || short(a.path))} · ขยับตามของ`}</div>` + ATT[a.t === "snd" ? "snd" : "fx"].map((f) => numRow(a, f, "a:" + f[0])).join("");
+      } else {
+        edit += FIELDS[S.kind].map((f) => numRow(it, f, f[0])).join("");
+        if (S.kind === "obj") {
+          edit += `<div class="lab">ท่าขยับ</div><div class="pills">${MOVE.map(([v, t]) => `<button class="b ${it.move === v ? "on" : ""}" data-move="${v}">${t}</button>`).join("")}</div>`;
+          if (AMT[it.move]) edit += numRow(it, ["amt", ...AMT[it.move]], "amt");
+        }
+      }
+      if (hasRing() && !(a && a.t === "snd")) edit += `<div class="m">🖱️ ลากวงแหวนในเกมเพื่อหมุน: <b style="color:#4fd27a">วงเขียว</b> = หมุนซ้าย/ขวา · <b style="color:#ff5a5a">วงแดง</b> = ก้ม/เงย</div>`;
+      if (S.kind === "hand") {
+        const own = !!it.own, h = own ? it : holdOf(it);
+        edit += `<div class="pills">${Object.entries(HAND).map(([v, t]) => `<button class="b ${it.hand === v ? "on" : ""}" data-hand="${v}">${t}</button>`).join("")}</div>
+          <div class="lab">ปรับการถือเฉพาะชุดนี้ ${own ? "" : `<span class="m">(ตอนนี้ใช้ค่าจาก 📚 คลังหลัก)</span>`}</div>
+          ${HOLD.map((f) => numRow(h, f, "h:" + f[0])).join("")}
+          ${own ? `<button class="b" data-uselib="1">↺ ใช้ค่าการถือจาก 📚 คลังหลัก</button>` : ""}
+          <div class="m">ปรับแล้วของในมือขยับให้ดูทันที · ถ้าเกมไม่รับการเลื่อน/หมุน จะเห็นแค่มือกับขนาด</div>`;
+      }
+    }
+    document.getElementById("gp").innerHTML = `<h2>🎛️ ตั้งค่าชุดในเกม</h2>
+      <div class="m">${esc(S.kindTh)} · กำลังตั้ง: <b style="color:#e9e2cf">${esc(set.name)}</b>${dirty ? ` · <span class="dirty">● ยังไม่บันทึก</span>` : ""}</div>
+      <div class="hr"></div><div class="lab">ของในชุด (กดเลือกเพื่อปรับ)</div>
+      <div class="items">${items.map((x, i) => `<button class="b ${i === sel ? "on" : ""}" data-sel="${i}"><span>${i + 1}. ${esc(nameOf(x))}</span><small>${S.kind === "hand" ? HAND[x.hand] || "" : `${+(Number(x.d) || 0).toFixed(1)} วิ`}</small></button>`).join("")}</div>
+      <div class="hr"></div>${edit}<div class="hr"></div>
+      <div class="acts"><button class="b blue" data-play="one" ${it ? "" : "disabled"}>▶ เล่นอันนี้</button><button class="b blue" data-play="all">▶ เล่นทั้งชุด</button></div>
+      <div class="acts"><button class="b" data-cancel="1">ยกเลิก</button><button class="b ok" data-save="1">✔ บันทึก</button></div>
+      <div class="m">กดปุ่มเปิดเมนู ADMIN (Home) เพื่อปิดหน้าต่างนี้ (ไม่บันทึก)</div>`;
+    const total = Math.max(0.5, ...items.map((x) => (Number(x.d) || 0) + lenOf(x)));
+    document.getElementById("tl").innerHTML = `<div class="hd"><span>⏱ แถบเวลา</span><span>รวม ${total.toFixed(1)} วิ</span></div>` + items.map((x, i) =>
+      `<div class="row ${i === sel ? "sel" : ""}"><span>${i + 1}. ${esc(nameOf(x))}</span><div class="bar"><i style="left:${((Number(x.d) || 0) / total) * 100}%;width:${(lenOf(x) / total) * 100}%"></i></div></div>`).join("");
+  }
+  function toast(t) { const el = document.getElementById("toast"); el.textContent = t; el.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => { el.style.display = "none"; }, 2200); }
+  function findField(key) {
+    if (key.startsWith("h:")) return HOLD.find((f) => f[0] === key.slice(2));
+    if (key === "amt") { const it = S.set.items[sel]; return it && AMT[it.move] ? ["amt", ...AMT[it.move]] : null; }
+    if (key.startsWith("a:")) { const a = curAtt(); return a ? ATT[a.t === "snd" ? "snd" : "fx"].find((f) => f[0] === key.slice(2)) : null; }
+    return FIELDS[S.kind].find((f) => f[0] === key);
+  }
+  function setVal(key, v) {
+    const it = S.set.items[sel]; if (!it) return;
+    const f = findField(key); if (!f) return;
+    v = Math.min(f[3], Math.max(f[2], Math.round(v / f[4]) * f[4]));
+    if (key.startsWith("h:")) {
+      if (!it.own) Object.assign(it, holdOf(it), { own: true });
+      it[key.slice(2)] = +v.toFixed(2);
+      op({ op: "hold", item: it });
+    } else if (key.startsWith("a:")) { const a = curAtt(); if (a) a[key.slice(2)] = +v.toFixed(2); }
+    else it[f[0]] = +v.toFixed(2);
+    dirty = true; render(); pose();
+  }
+  // v1.3.0 บอกเซิร์ฟให้ขยับของตัวอย่าง (เฉพาะ 📦 ของโผล่ · ✨ เอฟเฟกต์)
+  let poseT = 0, poseLater = null;
+  function pose(now) {
+    if (!hasRing()) return;
+    const go = () => { poseT = Date.now(); poseLater = null; op({ op: "pose", set: S.set, i: sel, part }); };
+    if (now || Date.now() - poseT > 90) go(); else if (!poseLater) poseLater = setTimeout(go, 90);
+  }
+  const selOp = () => { if (hasRing()) op({ op: "sel", set: S.set, i: sel, part }); };
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || !S) return;
+    const d = b.dataset, it = S.set.items[sel];
+    if (d.sel !== undefined) { sel = Number(d.sel); part = "obj"; render(); if (S.kind === "hand") op({ op: "hold", item: S.set.items[sel] }); selOp(); return; }
+    if (d.dec || d.inc) { const key = d.dec || d.inc, f = findField(key); if (!f) return; const cur = key.startsWith("h:") ? (it.own ? it : holdOf(it))[key.slice(2)] : key.startsWith("a:") ? (curAtt() || {})[key.slice(2)] : it[key]; setVal(key, (Number(cur) || 0) + (d.dec ? -f[4] : f[4])); return; }
+    if (d.part) { part = d.part; render(); selOp(); return; }
+    if (d.move && it) { it.move = d.move; it.amt = AMT_DEF[d.move]; dirty = true; render(); pose(true); return; }
+    if (d.hand && it) {
+      if (d.hand === "both") S.set.items = [Object.assign(it, { hand: "both" })];
+      else { const o = S.set.items.find((x) => x !== it && x.hand === d.hand); if (o) o.hand = d.hand === "r" ? "l" : "r"; it.hand = d.hand; }
+      dirty = true; sel = S.set.items.indexOf(it); render(); op({ op: "hold", item: it }); return;
+    }
+    if (d.uselib && it) { it.own = false; delete it.ox; delete it.oy; delete it.rp; delete it.ry; dirty = true; render(); op({ op: "hold", item: it }); return; }
+    if (d.play) { op({ op: "play", set: S.set, only: d.play === "one" ? sel : -1 }); toast("▶ กำลังเล่น"); return; }
+    if (d.cancel) { op({ op: "cancel" }); return; }
+    if (d.save) { op({ op: "save", set: S.set }); return; }
+  });
+  document.addEventListener("change", (e) => { const k = e.target.dataset.in; if (k) setVal(k, Number(e.target.value) || 0); });
+  window.addEventListener("se:state", (e) => { const d = typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail; if (!d) return; if (d.toast) { toast(d.toast); if (!d.set) return; } S = d; dirty = false; render(); });
+
+  // ---------------- v1.3.0 วงแหวนหมุน: วาด + ลาก ----------------
+  // R = { c: [x,y], yaw: [[x,y]|null...], pitch: [...] } ตำแหน่งบนจอแบบ 0-1 (จากฝั่งเกม)
+  let R = null, drag = null, hot = "";
+  const W = () => window.innerWidth, H = () => window.innerHeight;
+  const px = (p) => (p ? [p[0] * W(), p[1] * H()] : null);
+  function drawRings() {
+    const svg = document.getElementById("rings");
+    if (!R || R.off || !hasRing() || (curAtt() && curAtt().t === "snd")) { svg.innerHTML = ""; return; }
+    const path = (pts) => { let d = "", pen = false; for (const p of pts.map(px)) { if (!p) { pen = false; continue; } d += `${pen ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`; pen = true; } return d; };
+    const lab = (pts, t, cls) => { const p = px(pts.filter(Boolean).sort((a, b) => a[1] - b[1])[0]); return p ? `<text x="${p[0] + 6}" y="${p[1] - 6}" fill="${cls === "yaw" ? "#4fd27a" : "#ff5a5a"}">${t}</text>` : ""; };
+    svg.innerHTML = ["yaw", "pitch"].map((k) => `<path class="${k} ${hot === k || (drag && drag.k === k) ? "hot" : ""}" d="${path(R[k] || [])}"/>`).join("")
+      + lab(R.yaw || [], "🟢 หมุนซ้าย/ขวา", "yaw") + lab(R.pitch || [], "🔴 ก้ม/เงย", "pitch");
+  }
+  window.addEventListener("se:ring", (e) => { R = typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail; drawRings(); });
+  function nearRing(mx, my) {
+    if (!R || R.off) return "";
+    let best = "", bd = 14;
+    for (const k of ["yaw", "pitch"]) {
+      const pts = (R[k] || []).map(px);
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i]; if (!a || !b) continue;
+        const vx = b[0] - a[0], vy = b[1] - a[1], l2 = vx * vx + vy * vy;
+        const t = l2 ? Math.max(0, Math.min(1, ((mx - a[0]) * vx + (my - a[1]) * vy) / l2)) : 0;
+        const dd = Math.hypot(mx - (a[0] + vx * t), my - (a[1] + vy * t));
+        if (dd < bd) { bd = dd; best = k; }
+      }
+    }
+    return best;
+  }
+  // ทิศของวงบนจอ (ตามเข็ม/ทวนเข็ม) จะได้ลากแล้วหมุนไปทางเดียวกับเมาส์
+  function ringSign(k) {
+    const pts = (R[k] || []).map(px).filter(Boolean); let a = 0;
+    for (let i = 1; i < pts.length; i++) a += pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1];
+    return Math.abs(a) < 200 ? 0 : a > 0 ? 1 : -1;
+  }
+  const target = () => { const it = S.set.items[sel]; return curAtt() || it; };
+  document.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || !hasRing() || e.target.closest(".gp, .tl")) return;
+    const k = nearRing(e.clientX, e.clientY); if (!k || !target()) return;
+    const c = px(R.c) || [e.clientX, e.clientY];
+    drag = { k, c, last: Math.atan2(e.clientY - c[1], e.clientX - c[0]), lx: e.clientX, sign: ringSign(k) };
+    document.body.classList.add("drag"); drawRings(); e.preventDefault();
+  });
+  document.addEventListener("mousemove", (e) => {
+    if (!drag) { if (!hasRing() || e.target.closest(".gp, .tl")) { if (hot) { hot = ""; drawRings(); } return; } const k = nearRing(e.clientX, e.clientY); if (k !== hot) { hot = k; drawRings(); } return; }
+    const t = target(); if (!t) return;
+    let deg;
+    if (drag.sign) { const a = Math.atan2(e.clientY - drag.c[1], e.clientX - drag.c[0]); let da = a - drag.last; if (da > Math.PI) da -= Math.PI * 2; if (da < -Math.PI) da += Math.PI * 2; drag.last = a; deg = (da * 180) / Math.PI * drag.sign; }
+    else { deg = (e.clientX - drag.lx) * 0.5; drag.lx = e.clientX; }   // วงเห็นเป็นเส้นตรง: ลากซ้าย/ขวาแทน
+    const lim = drag.k === "yaw" ? 180 : 90;
+    let v = (Number(t[drag.k]) || 0) + deg;
+    if (drag.k === "yaw") { while (v > 180) v -= 360; while (v < -180) v += 360; } else v = Math.max(-lim, Math.min(lim, v));
+    t[drag.k] = Math.round(v * 10) / 10;
+    dirty = true; pose();
+    clearTimeout(drag.rt); drag.rt = setTimeout(render, 60);
+  });
+  document.addEventListener("mouseup", () => {
+    if (!drag) return;
+    const t = target(); if (t) t[drag.k] = Math.round(Number(t[drag.k]) || 0);
+    drag = null; document.body.classList.remove("drag"); render(); pose(true); drawRings();
+  });
+  callEvent("se:ready", "{}");
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.4.0";
+const VERSION = "2.5.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -727,10 +727,12 @@ const ID_RX = /^[a-z0-9_]{2,30}$/;
 const ID_MSG = "รหัสต้องเป็นภาษาอังกฤษตัวเล็ก ตัวเลข หรือ _ (2-30 ตัว)";
 const previewTimers = new Map();   // player.id -> timer ลองถือของ
 const browsing = new Set();        // v1.9.0 player.id ที่กำลังไล่ดูในจอเกม
+const camOn = new Set();           // v2.5.0 player.id ที่กล้องไล่ดูเปิดอยู่ (ชั่วคราว ไม่ผูกตัวละคร)
 // v1.7.5 🖐️ ปรับการถือ: มือ ขนาด เลื่อน X/Y (ซม.) หมุน 2 แกน (องศา) · ต่อชิ้นในคลัง
 const HOLD_SOCKET = { r: "SKT_RightHandSocket", l: "SKT_LeftHandSocket" };
 const hnum = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-const holdNums = (h) => ({ scale: hnum(h.scale, 0.1, 5, 1), ox: hnum(h.ox, -50, 50, 0), oy: hnum(h.oy, -50, 50, 0), rp: hnum(h.rp, -180, 180, 0), ry: hnum(h.ry, -180, 180, 0) });
+// v2.5.0 + oz เลื่อน Z (ขึ้น-ลง) · rr หมุน Z (ตะแคง)
+const holdNums = (h) => ({ scale: hnum(h.scale, 0.1, 5, 1), ox: hnum(h.ox, -50, 50, 0), oy: hnum(h.oy, -50, 50, 0), oz: hnum(h.oz, -50, 50, 0), rp: hnum(h.rp, -180, 180, 0), ry: hnum(h.ry, -180, 180, 0), rr: hnum(h.rr, -180, 180, 0) });
 // v1.9.0 hand "b" = 🙌 สองมือ · l2 = มือซ้าย { prop: "" (ชิ้นเดียวกัน) หรือพาธของอีกชิ้น, ขนาด/เลื่อน/หมุน แยก }
 function cleanHold(h) {
   h = h || {};
@@ -740,11 +742,16 @@ function cleanHold(h) {
   return out;
 }
 // v1.9.0 ท่าตอนถือ: ท่าของชิ้นนั้น หรือ 🖐️ ท่าถือเริ่มต้น
-// v2.4.0 ยังไม่ได้ตั้งท่าถือเลย: ไล่ดู/ลองถือใช้ท่ายืนถือแก้วจากไฟล์เกม (ไม่ยืนมือห้อย)
-const DEFAULT_HOLD_POSE = "/Game/Animation/Human/Stations/Silver/NTR_Conv_01/POP_STN_STND_FS_Fireplace_Holding_anm.POP_STN_STND_FS_Fireplace_Holding_anm";
+// v2.4.0 ยังไม่ได้ตั้งท่าถือเลย: ไล่ดู/ลองถือใช้ท่าตั้งต้น (ไม่ยืนมือห้อย)
+// v2.5.0 เปลี่ยนจากท่ายืนถือแก้ว (มีแก้วติดมากับท่า) เป็นท่ายื่นมือของตัวละครผู้เล่น
+const DEFAULT_HOLD_POSE = "/Game/Animation/Human/Hu_BM_Inv_Mallowsweet_Offer_anm.Hu_BM_Inv_Mallowsweet_Offer_anm";
+const NO_POSE = "none";   // v2.5.0 🖐️ มือเปล่า: ถือของโดยไม่เล่นท่า
+const poseOk = (v) => v === NO_POSE || isGamePath(v);
 const poseOf = (path) => { const e = (library.props || []).find((x) => x.path === path); return (e && e.pose) || settings.holdPose || ""; };
 const holdOf = (path) => { const e = (library.props || []).find((x) => x.path === path); return cleanHold(e && e.hold); };
-// เกมอาจไม่รับ offset/rotation: ลองแบบเต็มก่อน ถ้าไม่ได้ ถือแบบมือ + ขนาดอย่างเดียว
+// v2.5.0 ส่งตำแหน่ง/องศา/ขนาดรวมใน offset ช่องเดียว (แบบ Portkey_Fishing / หมวกของ Portkey_Props ที่หมุนได้จริงในเกม)
+//        เดิมส่งองศาแยกในช่อง rotation เกมไม่อ่าน ของเลยไม่หมุน
+// เกมไม่รับ offset: ถือแบบมือ + ขนาดอย่างเดียว
 function equipWith(pl, prop, hold) {
   const h = cleanHold(hold);
   if (h.hand === "b") {   // v1.9.0 🙌 สองมือ: ขวาก่อน แล้วซ้าย (ถ้าเกมถือได้ทีละชิ้น ชิ้นซ้ายจะแทนที่ชิ้นขวา)
@@ -756,9 +763,10 @@ function equipWith(pl, prop, hold) {
 }
 function equipOne(pl, prop, h, hand) {
   const base = { socket: HOLD_SOCKET[hand] };
-  if (h.scale !== 1) base.scale = h.scale;
-  if (h.ox || h.oy || h.rp || h.ry) {
-    try { pl.equipProp(prop, { ...base, offset: { x: h.ox, y: h.oy, z: 0 }, rotation: { pitch: h.rp, yaw: h.ry, roll: 0 } }); return; } catch { /* ใช้แบบพื้นฐาน */ }
+  const scale = h.scale || 1;
+  if (h.ox || h.oy || h.oz || h.rp || h.ry || h.rr || scale !== 1) {
+    try { pl.equipProp(prop, { ...base, offset: { x: h.ox || 0, y: h.oy || 0, z: h.oz || 0, pitch: h.rp || 0, yaw: h.ry || 0, roll: h.rr || 0, scale } }); return; } catch { /* ใช้แบบพื้นฐาน */ }
+    if (scale !== 1) base.scale = scale;
   }
   pl.equipProp(prop, base);
 }
@@ -977,7 +985,7 @@ const extActions = {
     const g = game[kind].find((x) => x.path === pth);
     const entry = { id: kind[0] + Date.now().toString(36), name, cat: String(p.cat || (g && g.cat) || "อื่น ๆ").slice(0, 20), path: pth };
     if (kind === "props" && p.hold) entry.hold = cleanHold(p.hold);   // v2.4.0 เก็บพร้อมตำแหน่ง/องศาที่ปรับในแผงไล่ดู
-    if (kind === "props" && isGamePath(p.pose)) entry.pose = p.pose;
+    if (kind === "props" && poseOk(p.pose)) entry.pose = p.pose;
     library[kind].push(entry);
     save("library");
     log("library", actor, null, { add: kind, name, path: pth });
@@ -990,7 +998,7 @@ const extActions = {
     if (!e) return err("ไม่พบรายการนี้");
     if (p.name !== undefined) e.name = String(p.name).trim().slice(0, 40) || e.name;
     if (p.cat !== undefined) e.cat = String(p.cat).trim().slice(0, 20) || e.cat;
-    if (kind === "props" && p.pose !== undefined) e.pose = isGamePath(p.pose) ? p.pose : "";   // v1.5.0 🖐️ ท่าตอนถือ
+    if (kind === "props" && p.pose !== undefined) e.pose = poseOk(p.pose) ? p.pose : "";   // v1.5.0 🖐️ ท่าตอนถือ · v2.5.0 "none" = มือเปล่า
     if (kind === "props" && p.hold !== undefined) { if (p.hold === null) delete e.hold; else e.hold = cleanHold(p.hold); }   // v1.7.5 🖐️ ปรับการถือ
     save("library");
     return `บันทึก "${e.name}"`;
@@ -1012,7 +1020,7 @@ const extActions = {
     const prop = isGamePath(p.prop) ? p.prop : "";
     const seconds = Math.max(1, Math.min(30, Number(p.seconds) || 6));
     if (!clips.length && !prop) return err("ไม่มีอะไรให้ลอง");
-    if (prop && !clips.length) { const pose = (isGamePath(p.pose) && p.pose) || poseOf(prop) || DEFAULT_HOLD_POSE; if (isGamePath(pose)) clips.push(pose); }   // v1.9.0 ของในมือ = อยู่ในท่าถือเสมอ · v2.4.0 ไม่มีท่า = ท่าตั้งต้น
+    if (prop && !clips.length) { const pose = (poseOk(p.pose) && p.pose) || poseOf(prop) || DEFAULT_HOLD_POSE; if (pose !== NO_POSE && isGamePath(pose)) clips.push(pose); }   // v1.9.0 ของในมือ = อยู่ในท่าถือเสมอ · v2.4.0 ไม่มีท่า = ท่าตั้งต้น
     // v2.4.0 ลากแถบปรับการถือในแผงไล่ดู: ถือใหม่อย่างเดียว ไม่เริ่มท่าใหม่ (ท่าไม่กระตุก)
     if (prop && p.reequip && browsing.has(actor.id)) {
       try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
@@ -1024,6 +1032,7 @@ const extActions = {
     try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
     if (prop) { try { equipWith(actor, prop, p.hold || holdOf(prop)); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); } }
     if (clips.length) send(actor, "pkbag:preview", { clips, seconds, keep: browse }); else send(actor, "pkbag:previewStop", {});
+    if (browse && !camOn.has(actor.id)) { camOn.add(actor.id); send(actor, "pkbag:cam", { on: true }); }   // v2.5.0 กล้องหันหน้าตัวละคร
     if (browse) browsing.add(actor.id);   // v2.0.0 ปุ่ม ← → ↑ กดที่หน้าเมนู ADMIN (เมนูหดอยู่ ไม่ได้ปิด) ไม่ต้องผูกปุ่มในเกม
     else previewTimers.set(actor.id, setTimeout(() => { previewTimers.delete(actor.id); try { actor.clearProp(); } catch { /* ไม่เป็นไร */ } }, seconds * 1000 + 300));
     return null;
@@ -1039,12 +1048,25 @@ const extActions = {
     try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
     send(actor, "pkbag:previewStop", {});
     if (browsing.delete(actor.id)) send(actor, "pkbag:browse", { on: false });
+    if (camOn.delete(actor.id)) send(actor, "pkbag:cam", { on: false });
+    return null;
+  },
+  // v2.5.0 🎥 กล้องในแผงไล่ดู: ทั้งตัว / ครึ่งตัว · ซูม · หมุนตัว
+  cam(actor, p) {
+    if (!(can(actor, "library") || can(actor, "catalog"))) return err("คุณไม่มีสิทธิ์");
+    const d = {};
+    if (p.mode === "full" || p.mode === "half") d.mode = p.mode;
+    if (Number.isFinite(Number(p.zoom)) && p.zoom !== undefined && p.zoom !== "") d.zoom = Math.max(0.4, Math.min(2, Number(p.zoom)));
+    const turn = Number(p.turn) || 0;
+    if (turn) d.turn = Math.max(-90, Math.min(90, turn));
+    camOn.add(actor.id);
+    send(actor, "pkbag:cam", { on: true, ...d });
     return null;
   },
   // v1.9.0 🖐️ ท่าถือเริ่มต้น (ใช้กับของในมือที่ยังไม่ได้ตั้งท่าถือ)
   holdPoseSave(actor, p) {
     if (!can(actor, "library")) return err("คุณไม่มีสิทธิ์");
-    settings.holdPose = isGamePath(p.pose) ? p.pose : "";
+    settings.holdPose = poseOk(p.pose) ? p.pose : "";
     save("settings");
     return settings.holdPose ? "ตั้งท่าถือเริ่มต้นแล้ว" : "ไม่ใช้ท่าถือเริ่มต้น";
   },
@@ -1360,7 +1382,7 @@ const bagApi = {
   /** v1.7.5 ค่าการถือของชิ้นนี้ในคลัง { hand, scale, ox, oy, rp, ry } และถือตามค่านั้น (override ทับได้) */
   holdOf(path) { return holdOf(path); },
   /** v1.9.0 ท่าตอนถือของชิ้นนี้ (ของชิ้นนั้น หรือท่าถือเริ่มต้น) · "" = ไม่มี */
-  poseOf(path) { return poseOf(path); },
+  poseOf(path) { const v = poseOf(path); return v === NO_POSE ? "" : v; },
   equip(player, prop, override) { equipWith(player, prop, { ...holdOf(prop), ...(override || {}) }); },
   /** เพิ่มผลแบบใหม่ให้ตัวแก้คำสั่งคลิกขวา */
   registerEffect(def) { if (def && def.type && !BUILTIN_FX.includes(def.type)) { customEffects.set(def.type, def); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } } },
@@ -1510,7 +1532,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("playerDisconnect", (player) => {
-  openBags.delete(player.id); browsing.delete(player.id);
+  openBags.delete(player.id); browsing.delete(player.id); camOn.delete(player.id);
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
