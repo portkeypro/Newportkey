@@ -33,13 +33,13 @@ function stopAnim() {
   try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
   if (!cam.on) { try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ } }
 }
-function playAnim(clips, seconds, keep) {   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
+function playAnim(clips, seconds, keep, freeze) {   // v2.5.1 freeze = เล่นรอบเดียวแล้วค้างท่าสุดท้าย (แบบฟาร์ม)   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
   stopAnim();
   if (!clips || !clips.length) return;
   setTimeout(() => {
     let played = "";
     for (const clip of clips) {
-      try { if (LocalPlayer.playClip(clip, { loop: true })) { played = clip; break; } } catch { /* ลองท่าถัดไป */ }
+      try { if (LocalPlayer.playClip(clip, freeze ? { loop: false, hold: true } : { loop: true })) { played = clip; break; } } catch { /* ลองท่าถัดไป */ }
     }
     if (!played) { console.warn(`[${RES}] cannot play: ${clips.join(", ")}`); return; }
     animating = true;
@@ -54,7 +54,7 @@ Events.on("pkbag:used", (raw) => {
   playAnim(d.clips, d.seconds);
 });
 // ลองเล่นท่าจากเมนูแอดมิน (คลัง / ตั้งค่าคำสั่ง)
-Events.on("pkbag:preview", (raw) => { const d = parse(raw) || {}; playAnim(d.clips, d.seconds, !!d.keep); });
+Events.on("pkbag:preview", (raw) => { const d = parse(raw) || {}; playAnim(d.clips, d.seconds, !!d.keep, !!d.freeze); });
 // v1.9.0 ไล่ดูในจอเกม: ← ก่อนหน้า · → ถัดไป · ↑ ค้นหา (ชื่อปุ่มลองหลายแบบ เหมือน Portkey_Fish)
 const BROWSE_KEYS = { prev: ["left", "arrowleft"], next: ["right", "arrowright"], search: ["up", "arrowup"] };
 const browseBound = [];

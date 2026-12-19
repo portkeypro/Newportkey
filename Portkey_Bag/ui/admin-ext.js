@@ -481,7 +481,7 @@
   // v2.4.0 ปรับการถือในแผงไล่ดูของในมือ (ก่อนเก็บเข้าคลัง)
   const BR_SL = [["scale", "ขนาด", 0.1, 5, 0.05, 1], ["ox", "เลื่อน X", -50, 50, 0.5, 0], ["oy", "เลื่อน Y", -50, 50, 0.5, 0], ["oz", "เลื่อน Z (ขึ้น-ลง)", -50, 50, 0.5, 0], ["rp", "หมุน X (ก้ม-เงย)", -180, 180, 1, 0], ["ry", "หมุน Y (ซ้าย-ขวา)", -180, 180, 1, 0], ["rr", "หมุน Z (ตะแคง)", -180, 180, 1, 0]];
   const brHoldDefault = () => ({ hand: "r", scale: 1, ox: 0, oy: 0, oz: 0, rp: 0, ry: 0, rr: 0 });
-  let brHold = brHoldDefault(), brPose = "", brSig = "", brHoldTimer = 0;
+  let brHold = brHoldDefault(), brPose = "", brSig = "", brHoldTimer = 0, brFreeze = true;   // v2.5.1 ⏸ ค้างท่า (เปิดไว้ตั้งแต่แรก)
   const brSigNow = () => { const it = browse && browse.list[browse.i]; return [it && it.key, !!brEnt(), (B().library.anims || []).length, (B().library[browse.src] || []).length].join("|"); };
   const brEnt = () => { const it = browse && browse.list[browse.i]; return it ? (B().library[browse.src] || []).find((x) => x.path === it.key) : null; };
   const brHoldOut = () => (brHold.hand === "b" ? { ...brHold, l2: { prop: "", scale: brHold.scale, ox: brHold.ox, oy: brHold.oy, oz: brHold.oz, rp: brHold.rp, ry: brHold.ry, rr: brHold.rr } } : { ...brHold });
@@ -493,7 +493,7 @@
     const fmt = (k, v) => (k === "rp" || k === "ry" || k === "rr" ? `${v}°` : k === "scale" ? `×${v}` : `${v}`);
     return `<div class="pf hold">
       <div class="pr"><select data-bag-brhand="1">${[["r", "✋ มือขวา"], ["l", "🤚 มือซ้าย"], ["b", "🙌 สองมือ"]].map(([v, t]) => `<option value="${v}" ${brHold.hand === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
-      <select data-bag-brpose="1">${poseOpts(brPose, "🖐️ ท่าถือ: ท่าตั้งต้น")}</select>
+      <div class="pr"><select data-bag-brpose="1" style="flex:1">${poseOpts(brPose, "🖐️ ท่าถือ: ท่าตั้งต้น")}</select><button class="frz ${brFreeze ? "on" : ""}" data-bag-brfreeze="1" title="ค้างท่านิ่ง / เล่นวน">${brFreeze ? "⏸ ค้างท่า" : "▶ เล่นวน"}</button></div>
       ${BR_SL.map(([k, t, mn, mx, st]) => `<label class="sl"><span>${t}</span><b data-bag-brhv="${k}">${fmt(k, brHold[k])}</b><input type="range" data-bag-brh="${k}" min="${mn}" max="${mx}" step="${st}" value="${brHold[k]}" title="ดับเบิลคลิก = กลับค่าตั้งต้น"></label>`).join("")}
     </div>`;
   }
@@ -537,6 +537,7 @@
     if (!browse) return;
     const el = e.target, src = browse.src;
     if (e.type === "click") {
+      if (el.closest && el.closest("[data-bag-brfreeze]")) { brFreeze = !brFreeze; const fb = el.closest("[data-bag-brfreeze]"); fb.classList.toggle("on", brFreeze); fb.textContent = brFreeze ? "⏸ ค้างท่า" : "▶ เล่นวน"; brShow(true); return; }
       const cb = el.closest && el.closest("[data-bag-brcam], [data-bag-brturn]");
       if (cb) {
         if (cb.dataset.bagBrcam) { brCam.mode = cb.dataset.bagBrcam; document.querySelectorAll("#pkb-shrink [data-bag-brcam]").forEach((b) => b.classList.toggle("on", b === cb)); act("cam", { mode: brCam.mode }); }
@@ -587,7 +588,7 @@
     else if (browse.src === "props") {
       const ent = (B().library.props || []).find((x) => x.path === it.key);
       if (!keepHold) { brHold = ent && ent.hold ? { ...brHoldDefault(), ...ent.hold } : brHoldDefault(); delete brHold.l2; brPose = (ent && ent.pose) || ""; }
-      act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, ...(brPose === "none" ? { pose: "none" } : brPose ? { clips: [brPose] } : {}) });
+      act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, freeze: brFreeze, ...(brPose === "none" ? { pose: "none" } : brPose ? { clips: [brPose] } : {}) });
     }
     else brOverlay(it);
     if (typeof A.miniUpdate === "function") A.miniUpdate({ label: it.name, info: brInfo() });

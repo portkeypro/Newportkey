@@ -91,3 +91,6 @@ html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibilit
 /* v2.5.0 🎥 กล้องในแผงไล่ดู */
 #pkb-shrink .cam .pr button { margin: 0; flex: 1; background: #2a2a2f; padding: 5px 6px; white-space: nowrap; }
 #pkb-shrink .cam .pr button.on { background: #2f6fde; }
+/* v2.5.1 ⏸ ค้างท่า */
+#pkb-shrink .hold .pr button.frz { margin: 0; flex: none; white-space: nowrap; background: #2a2a2f; }
+#pkb-shrink .hold .pr button.frz.on { background: #2f6fde; }
