@@ -84,7 +84,7 @@ test("labels.html: ป้าย NPC ยังมีไอคอนเหมื�
 });
 test("shop.html: หมวดของจากสัตว์ + ปุ่มขายทีละชิ้น (sellDrop)", () => {
   const sc = scriptOf("shop.html");
-  assert.ok(sc.includes('data-selld="${esc(s.sp)}"') && sc.includes('send("sellDrop", { sp: sd.dataset.selld, qty: 1 })'));
+  assert.ok(sc.includes('data-selld="${esc(s.item || s.sp)}"') && sc.includes('send("sellDrop", { item: sd.dataset.selld, qty: 1 })'));
   assert.ok(sc.includes("ของจากสัตว์") && sc.includes("(D.sell || []).concat(D.drops || [])"));
 });
 test("client: ของดรอปอยู่ในป้าย + หาของใกล้ตัว · กด F ใกล้ของ = pets:pick", () => {
@@ -122,6 +122,10 @@ test("client: ส่งวงแสงไปหน้าเว็บ · ไม�
   const c = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
   assert.ok(c.includes('drops.map((d) => ({ ...d, id: `${d.id}_g`, kind: "glow" }))') && c.includes("npcs.concat(zones, drops, glows())"));
   assert.ok(c.includes('if (n.kind === "glow") seen.visible = true;') && c.includes("500 / Math.max(1, dist)"));
+});
+test("admin-page.js: ตั้งโอกาสของดี / ของหายาก", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
+  assert.ok(s.includes('act("dropCfg", { good: n })') && s.includes('act("dropCfg", { rare: n })'));
 });
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);
