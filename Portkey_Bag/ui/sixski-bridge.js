@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Bag v1.4.0: ตัวเชื่อมหน้า 🎒 กระเป๋า เข้ากับเมนู ADMIN ของ sixski-admin (v1.9.1+)
+// Portkey_Bag v1.4.0 (v2.0.0): ตัวเชื่อมหน้า 🎒 กระเป๋า เข้ากับเมนู ADMIN ของ sixski-admin (v1.9.1+)
 // จำลอง window.PKAdmin (แบบเมนู F6 ของ Portkey_Admin เดิม) แล้วโหลด admin-ext.js ตัวเดิมเข้ามา
 // แท็บ: 🏪 ร้านค้า · 📦 ไอเท็ม · 📚 คลัง · 👥 ผู้เล่น (ดูกระเป๋า / เงิน / ไอเท็ม) · ⚙️ ตั้งค่า
 // =====================================================================
@@ -41,9 +41,53 @@
     });
   }
 
+  // ---------------- v2.0.0 ไล่ดูในจอเกม: เมนูหดเป็นแผงเล็กด้านขวา (ไม่ปิดเมนู) ----------------
+  // ← → ↑ กดที่หน้านี้เลย · Esc / ปุ่มเมนู / ■ หยุด = หยุดแล้วกลับเมนูเต็ม
+  let shrink = null;   // { opts }
+  function shrinkPanel() {
+    let el = $("pkb-shrink");
+    if (!el) { el = document.createElement("div"); el.id = "pkb-shrink"; document.body.appendChild(el); }
+    const o = shrink.opts;
+    el.innerHTML = `<div class="t">${esc(o.title || "ไล่ดู")}</div><div class="l">${esc(o.label || "")}</div><div class="i">${esc(o.info || "")}</div>
+      <div class="k">${(o.lines || []).map(([k, t]) => `<div><kbd>${esc(k)}</kbd> ${esc(t)}</div>`).join("")}<div><kbd>Esc</kbd> หยุด</div></div>
+      <div class="b">${o.onEnd ? `<button data-pkb-shrink="prev">◀</button><button data-pkb-shrink="next">▶</button><button data-pkb-shrink="search">🔍</button>` : ""}<button data-pkb-shrink="stop">■ หยุด</button></div>`;
+  }
+  function shrinkStart(opts) {
+    if (shrink) { const o = shrink.opts; shrink = null; try { if (o.onEnd) o.onEnd(); } catch { /* ไม่เป็นไร */ } }
+    const me = shrink = { opts: { title: "▶ กำลังลอง", ...opts } };
+    // ลองท่า / ลองถือ: หมดเวลาแล้วกลับเมนูเต็มเอง (ค่าที่กำลังแก้ในหน้ายังอยู่ เพราะไม่ได้ปิดเมนู)
+    if (!opts.persistent && !opts.onEnd) setTimeout(() => { if (shrink === me) shrinkEnd(false); }, Math.max(1, Math.min(60, Number(opts.seconds) || 5)) * 1000 + 200);
+    document.documentElement.classList.add("pkb-shrunk");
+    shrinkPanel();
+  }
+  function shrinkUpdate(o) { if (!shrink) return; Object.assign(shrink.opts, o || {}); shrinkPanel(); }
+  function shrinkEnd(callStop) {
+    if (!shrink) return;
+    const o = shrink.opts; shrink = null;
+    document.documentElement.classList.remove("pkb-shrunk");
+    const el = $("pkb-shrink"); if (el) el.remove();
+    try { if (callStop && o.onStop) o.onStop(); else if (o.onEnd) o.onEnd(); } catch (e) { console.error(e); }
+    render();
+  }
+  const shrinkOp = (op) => { if (op === "stop") return shrinkEnd(true); for (const x of exts) { try { x.onEvent && x.onEvent("bag.browse", { op }); } catch { /* ไม่เป็นไร */ } } };
+  window.addEventListener("keydown", (e) => {
+    if (!shrink) return;
+    const op = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "search", Escape: "stop" }[e.key]
+      || (e.key === "Home" || (X && String(X.menuKey || "").toLowerCase() === String(e.key || "").toLowerCase()) ? "stop" : "");
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (op) shrinkOp(op);
+  }, true);
+  document.addEventListener("click", (e) => {
+    const b = shrink && e.target.closest && e.target.closest("[data-pkb-shrink]");
+    if (b) { e.preventDefault(); e.stopImmediatePropagation(); shrinkOp(b.dataset.pkbShrink); }
+  }, true);
+
   // ---------------- ย่อหน้าต่าง (วางร้าน / ลองท่า): ปิดเมนูชั่วคราว ----------------
   function miniPlay(opts) {
     opts = opts || {};
+    // v2.0.0 ไล่ดูในจอเกม (v1.9.0) และ ▶ ลองท่า/ลองถือ: เมนูหด ไม่ปิด (ค่าที่แก้ค้างไว้ไม่หาย)
+    // เหลือแค่ วางร้าน/ย้ายร้าน ที่ต้องปิดเมนูให้เดินในเกมได้
+    if (typeof opts.onEnd === "function" || !opts.persistent) return shrinkStart(opts);
     const persistent = !!opts.persistent;
     SX.toast(persistent ? `${opts.title || "โหมดวาง"} · กด ${keyLabel(X && X.menuKey)} = ยกเลิก` : `▶ ${opts.label || "กำลังลอง"} · กด ${keyLabel(X && X.menuKey)} = หยุด`);
     SX.act(ID, "__mini", { seconds: persistent ? 0 : Math.max(1, Math.min(60, Number(opts.seconds) || 5)), stop: persistent ? "buildStop" : "previewStop" });
@@ -107,8 +151,8 @@
   const setSub = (t, s) => { tab = t; subSel[t] = s; render(); };
 
   window.PKAdmin = {
-    version: "1.4.0", keyLabel, miniPlay, miniEnd() {}, miniUpdate() {},
-    get isMini() { return false; }, get S() { return SProxy; }, get tab() { return tab; }, get selSid() { return selSid; },
+    version: "2.0.0", keyLabel, miniPlay, miniEnd() { shrinkEnd(false); }, miniUpdate: shrinkUpdate,
+    get isMini() { return !!shrink; }, get S() { return SProxy; }, get tab() { return tab; }, get selSid() { return selSid; },
     sub(t) { return subSel[t || tab] || ""; }, setSub,
     act: (type, data) => SX.act(ID, String(type).replace(/^bag\./, ""), data || {}),
     P, esc, $, val, render, fmtTime, toast: SX.toast, confirm: confirmBox,

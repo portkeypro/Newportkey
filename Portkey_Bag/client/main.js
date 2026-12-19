@@ -31,7 +31,7 @@ function stopAnim() {
   try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
   try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
 }
-function playAnim(clips, seconds) {
+function playAnim(clips, seconds, keep) {   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
   stopAnim();
   if (!clips || !clips.length) return;
   setTimeout(() => {
@@ -42,7 +42,7 @@ function playAnim(clips, seconds) {
     if (!played) { console.warn(`[${RES}] cannot play: ${clips.join(", ")}`); return; }
     animating = true;
     try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ }  // หยุดเดินระหว่างกิน ไม่งั้นท่าเดินทับท่ากิน
-    animTimer = setTimeout(stopAnim, Math.max(0.5, Math.min(30, Number(seconds) || 3)) * 1000);
+    if (!keep) animTimer = setTimeout(stopAnim, Math.max(0.5, Math.min(30, Number(seconds) || 3)) * 1000);
   }, 250);
 }
 Events.on("pkbag:used", (raw) => {
@@ -52,7 +52,20 @@ Events.on("pkbag:used", (raw) => {
   playAnim(d.clips, d.seconds);
 });
 // ลองเล่นท่าจากเมนูแอดมิน (คลัง / ตั้งค่าคำสั่ง)
-Events.on("pkbag:preview", (raw) => { const d = parse(raw) || {}; playAnim(d.clips, d.seconds); });
+Events.on("pkbag:preview", (raw) => { const d = parse(raw) || {}; playAnim(d.clips, d.seconds, !!d.keep); });
+// v1.9.0 ไล่ดูในจอเกม: ← ก่อนหน้า · → ถัดไป · ↑ ค้นหา (ชื่อปุ่มลองหลายแบบ เหมือน Portkey_Fish)
+const BROWSE_KEYS = { prev: ["left", "arrowleft"], next: ["right", "arrowright"], search: ["up", "arrowup"] };
+const browseBound = [];
+function browseUnbind() { for (const [k, h] of browseBound) { try { Key.unbind(k, "down", h); } catch { /* ไม่เป็นไร */ } } browseBound.length = 0; }
+Events.on("pkbag:browse", (raw) => {
+  const d = parse(raw) || {};
+  browseUnbind();
+  if (!d.on) return;
+  for (const [op, names] of Object.entries(BROWSE_KEYS)) {
+    const h = () => Events.emitServer("pkbag:browseOp", { op });
+    for (const k of names) { try { Key.bind(k, "down", h); browseBound.push([k, h]); break; } catch { /* ลองชื่อถัดไป */ } }
+  }
+});
 Events.on("pkbag:previewStop", () => stopAnim());
 // ผล "ข้อความแบบป๊อปอัป" ของคำสั่งคลิกขวา
 Events.on("pkbag:popup", (raw) => { const d = parse(raw) || {}; if (d.text) notify(d.text); });
@@ -60,8 +73,9 @@ Events.on("pkbag:popup", (raw) => { const d = parse(raw) || {}; if (d.text) noti
 // ---------------------------------------------------------------------
 // หน้าต่าง (กระเป๋า / ร้าน) เปิดได้ทีละหน้า
 // ---------------------------------------------------------------------
-const UI_EVENTS = { bag: ["use", "drop", "give", "fav", "hot"], shop: ["buy", "sell"] };
+const UI_EVENTS = { bag: ["use", "drop", "give", "fav", "hot", "nearby", "giveMoney", "move"], shop: ["buy", "sell"] };
 
+let bagPos = null;   // ตำแหน่งกระเป๋าที่ลากไว้ (null = กลางจอ)
 function setUiOpen(open) { Events.emit("portkey:uiOpen", open); }
 function closeView(tellServer = true) {
   if (!view) return;
@@ -82,10 +96,12 @@ function openView(name, data) {
   setUiOpen(true);
   Web.on(id, "pk:ready", () => {
     if (!view || view.id !== id) return;
-    Web.emit(id, "pk:boot", { closeKey: name === "bag" && me ? me.keys.bag : "", openAnim: !me || me.openAnim !== false });
+    Web.emit(id, "pk:boot", { closeKey: name === "bag" && me ? me.keys.bag : "", openAnim: !me || me.openAnim !== false, pos: name === "bag" ? bagPos : null });
     Web.emit(id, "pk:data", view.data);
   });
   Web.on(id, "pk:close", () => closeView(true));
+  // จำตำแหน่งกระเป๋าไว้ระหว่างเล่น (ใช้เมื่อ F6 ตั้งเป็น "จำจนออกเกม")
+  Web.on(id, "pk:pos", (p) => { bagPos = p && typeof p.x === "number" && typeof p.y === "number" ? { x: p.x, y: p.y } : null; });
   for (const ev of UI_EVENTS[name] || []) {
     Web.on(id, `pk:${ev}`, (payload) => Events.emitServer(`pkbag:${ev}`, payload && typeof payload === "object" ? payload : {}));
   }
@@ -96,6 +112,8 @@ Events.on("pkbag:msg", (raw) => {
   const d = parse(raw); if (!d) return;
   if (view) Web.emit(view.id, "pk:msg", d); else notify(d.msg);
 });
+// v1.7.0 รายชื่อคนที่ยืนใกล้ (สำหรับหน้าต่างให้เงิน / ให้ของ)
+Events.on("pkbag:nearby", (raw) => { const d = parse(raw); if (d && view) Web.emit(view.id, "pk:nearby", d); });
 Events.on("pkbag:alert", (raw) => {
   const d = parse(raw); if (!d) return;
   if (view) Web.emit(view.id, "pk:alert", d); else notify(`${d.title}: ${d.text}`);
