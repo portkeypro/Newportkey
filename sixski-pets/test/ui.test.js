@@ -49,5 +49,15 @@ test("admin-page.js: มีแท็บ 📍 เขตเลี้ยง แล�
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   for (const k of ["zoneAdd", "zoneEdit", "zoneGoto", "zoneDel"]) assert.ok(s.includes(`a === "${k}"`), k);
 });
+// v1.6.0
+test("hud.html: ไม่บอกรอบให้อาหารตอนกำลังโต · ปุ่มให้อาหาร/น้ำมีรูป", () => {
+  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
+  assert.ok(!h.includes("ให้อาหารรอบ ${st.round"), "ลบบรรทัด ให้อาหารรอบ 1 ✓ · รอบ 2 ตอน 50%");
+  assert.ok(!h.includes("ปุ่มจะขึ้นตอนถึงรอบ"));
+  assert.ok(h.includes("st.foodImg") && h.includes("st.waterImg"));
+});
+test("shop.html: แถวอาหาร / น้ำ ใช้รูป (ไม่มีรูป = อีโมจิ)", () => {
+  assert.ok(scriptOf("shop.html").includes('icon({ img: o.img, em: k === "food" ? "🥕" : "💧" })'));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

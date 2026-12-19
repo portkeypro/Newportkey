@@ -8,7 +8,7 @@ const assert = require("assert");
 
 const RES_DIR = path.join(__dirname, "..");
 const SRC = fs.readFileSync(path.join(RES_DIR, "server", "main.js"), "utf8");
-const SPECIES = ["Puffskein", "Niffler", "Kneazle", "Mooncalf", "Diricawl", "Fwooper", "Jobberknoll", "Phoenix", "Hippogriff", "Thestral", "Graphorn", "Unicorn"];
+const SPECIES = ["Puffskein", "Niffler", "Kneazle", "Mooncalf", "Diricawl", "Fwooper", "Jobberknoll", "Phoenix", "Hippogriff", "Thestral", "Graphorn", "Unicorn", "GiantPurpleToad"];
 
 function makeBag() {
   const catalog = {}, menus = {}, items = {};
@@ -42,6 +42,8 @@ function makeWorld(opts = {}) {
   if (opts.host) apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: () => 1, log: () => {}, sidOf: (p) => p.id,
     registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: () => true, refreshPage: () => {} };
   // สัตว์จำลอง (Beast API ของ ArcaneMP)
+  const clock = { t: 1700000000000 };
+  const FakeDate = { now: () => clock.t };
   const beastsMade = [];
   const Beast = { create: (sp, o) => { const b = { sp, spawn: { ...o }, position: { x: o.x, y: o.y, z: o.z }, area: undefined, calls: [], dead: false,
     follow(p, f) { this.calls.push(["follow", p.id]); }, stop(m) { this.calls.push(["stop", m]); }, react(m) { this.calls.push(["react", m]); }, kill() {}, destroy() { this.dead = true; } };
@@ -49,7 +51,7 @@ function makeWorld(opts = {}) {
   const noop = new Proxy(function () {}, { get: () => noop, apply: () => undefined });
   const players = [];
   const ctx = {
-    require, process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error, Promise, RegExp,
+    require, process, JSON, Math, Number, String, Object, Array, Date: FakeDate, Map, Set, Error, Promise, RegExp,
     __dirname: path.join(dir, "server"),
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => warns.push(a.join(" ")), error: (...a) => warns.push(a.join(" ")) },
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: () => {},
@@ -71,10 +73,11 @@ function makeWorld(opts = {}) {
     players.push(p); return p;
   };
   const tick = () => intervals.filter((i) => i.ms === 2000).forEach((i) => i.fn());
+  const tickFast = (ms) => { clock.t += ms; tick(); };  // tick จำกัด dt ที่ 10 วิ/รอบ
   const admin = (p, type, data) => apis["sixski-admin"].page.act(p, type, data);
   const notes = (p) => p.events.filter(([e]) => e === "pets:notify").map(([, d]) => d);
   const release = (p, sp = "puffskein") => bagApi.menus.sixskipets.run(p, `pet_baby_${sp}`, "release");
-  return { root, bagApi, logs, warns, fire, clientHandlers, player, tick, admin, notes, release, beastsMade };
+  return { root, bagApi, logs, warns, fire, clientHandlers, player, tick, tickFast, admin, notes, release, beastsMade };
 }
 
 let pass = 0, fail = 0;
@@ -82,9 +85,11 @@ function test(name, fn) { try { fn(); pass++; console.log(`  ✓ ${name}`); } ca
 
 console.log("sixski-pets server");
 
-test("มีไฟล์รูปครบ 12 ชนิด และเป็น webp 256x256", () => {
-  for (const s of SPECIES) {
-    const f = path.join(RES_DIR, "ui", "img", `pet_${s.toLowerCase()}.webp`);
+test("มีไฟล์รูปครบ ลูก 12 + ตัวโต 12 + อาหาร + น้ำ และเป็น webp 256x256 พื้นใส", () => {
+  const files = SPECIES.map((s) => `pet_${s.toLowerCase()}`).concat(SPECIES.map((s) => `pet_adult_${s.toLowerCase()}`), ["pet_food", "pet_water"]);
+  assert.strictEqual(files.length, 28);
+  for (const n of files) {
+    const f = path.join(RES_DIR, "ui", "img", `${n}.webp`);
     assert.ok(fs.existsSync(f), f);
     const b = fs.readFileSync(f);
     assert.strictEqual(b.slice(0, 4).toString(), "RIFF"); assert.strictEqual(b.slice(8, 12).toString(), "WEBP");
@@ -99,12 +104,21 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   for (const s of SPECIES) {
     const url = `fw://resources/sixski-pets/ui/img/pet_${s.toLowerCase()}.webp`;
     assert.strictEqual(w.bagApi.catalog[`pet_baby_${s.toLowerCase()}`].image, url, s);
-    assert.strictEqual(w.bagApi.catalog[`pet_adult_${s.toLowerCase()}`].image, url, s);
+    assert.strictEqual(w.bagApi.catalog[`pet_adult_${s.toLowerCase()}`].image, `fw://resources/sixski-pets/ui/img/pet_adult_${s.toLowerCase()}.webp`, s);
     assert.ok(w.bagApi.catalog[`pet_baby_${s.toLowerCase()}`].icon, "ยังมีอีโมจิสำรอง");
   }
-  assert.strictEqual(w.bagApi.catalog.pet_food.image, undefined);
-  assert.ok(w.logs.some((l) => /v1\.5\.0 ready .* pictures 12 /.test(l)), w.logs.join("\n"));
+  assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
+  assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
+  assert.ok(w.logs.some((l) => /v1\.6\.0 ready .* pictures 13 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
+});
+
+test("ตัวโตไม่มีรูปของตัวเอง = ใช้รูปตัวลูก · /petcheck บอกตัวที่ขาด", () => {
+  const w = makeWorld({ dropImg: ["pet_adult_niffler.webp", "pet_water.webp"] }), p = w.player(9);
+  assert.strictEqual(w.bagApi.catalog.pet_adult_niffler.image, "fw://resources/sixski-pets/ui/img/pet_niffler.webp");
+  assert.strictEqual(w.bagApi.catalog.pet_water.image, "");
+  w.fire("chatCommand", p, "/petcheck", "petcheck");
+  assert.ok(p.chat.includes("[pets] Adult pictures: 12/13 - no picture: niffler · Food/water pictures: 1/2 - no picture: water"), p.chat.join("\n"));
 });
 
 test("ไม่มีไฟล์รูป = ใช้อีโมจิ (image ว่าง) ไม่พัง", () => {
@@ -125,22 +139,30 @@ test("หน้าร้าน NPC ขาย และรับซื้อ ส�
   for (const x of pets) assert.ok(/^fw:\/\/resources\/sixski-pets\/ui\/img\/pet_[a-z]+\.webp$/.test(x.img), x.img);
   w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "b1" }));
   shop = p.events.filter(([e]) => /shop/i.test(e)).pop();
-  assert.strictEqual(shop[1].sell.length, 12);
-  assert.ok(shop[1].sell.every((x) => x.img.endsWith(".webp")));
+  assert.deepStrictEqual(shop[1].sell.map((x) => x.sp).sort(), ["Kneazle", "Mooncalf", "Niffler", "Puffskein"], "ร้านรับซื้อโชว์เฉพาะชนิดที่เปิดขาย");
+  w.bagApi.give(p, "pet_adult_unicorn", 1);
+  w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "b1" }));
+  shop = p.events.filter(([e]) => /shop/i.test(e)).pop();
+  assert.strictEqual(shop[1].sell.length, 5, "มียูนิคอร์นตัวโตในกระเป๋า (ปิดขาย) = ยังโชว์ให้ขายได้");
+  assert.ok(shop[1].sell.every((x) => /\/pet_adult_[a-z]+\.webp$/.test(x.img)), "ร้านรับซื้อใช้รูปตัวโต");
+  w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "s1" }));
+  shop = p.events.filter(([e]) => /shop/i.test(e)).pop();
+  assert.ok(shop[1].food.img.endsWith("/pet_food.webp")); assert.ok(shop[1].water.img.endsWith("/pet_water.webp"));
 });
 
-test("/petcheck บอก Pictures: 12/12 (ใครก็พิมพ์ได้)", () => {
+test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได้)", () => {
   const w = makeWorld(), p = w.player(2);
   w.fire("chatCommand", p, "/petcheck", "petcheck");
-  assert.ok(p.chat.some((m) => m === "[pets] Pictures: 12/12"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.5\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
-  const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 12/12");
+  assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
+  assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.6\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
 test("/petcheck บอกชื่อตัวที่ไม่มีรูป", () => {
   const w = makeWorld({ dropImg: ["pet_unicorn.webp", "pet_phoenix.webp"] }), p = w.player(3);
   w.fire("chatCommand", p, "/petcheck", "petcheck");
-  assert.ok(p.chat.includes("[pets] Pictures: 10/12 - no picture: phoenix, unicorn"), p.chat.join("\n"));
+  assert.ok(p.chat.includes("[pets] Pictures: 11/13 - no picture: phoenix, unicorn"), p.chat.join("\n"));
 });
 
 test("/pet ยังต้องมีสิทธิ์เหมือนเดิม", () => {
@@ -287,6 +309,7 @@ test("การ์ด Z: ให้อาหาร + น้ำ ได้เลย
   assert.ok(/อิ่มแล้ว! เริ่มโต/.test(w.notes(u).pop().msg));
   st = u.events.filter(([e]) => e === "pets:status").pop()[1];
   assert.strictEqual(st.stage, 1); assert.strictEqual(st.waiting, false);
+  assert.ok(st.img.endsWith("/pet_puffskein.webp")); assert.ok(st.foodImg.endsWith("/pet_food.webp")); assert.ok(st.waterImg.endsWith("/pet_water.webp"));
   assert.deepStrictEqual(w.beastsMade[0].calls.filter((c) => c[0] === "react").map((c) => c[1]), ["forage", "groom"]);
 });
 
@@ -302,6 +325,19 @@ test("การ์ด Z: ไม่ได้เลี้ยงสัตว์ ก
   w.bagApi.give(u, "pet_food", 1);
   w.clientHandlers["pets:card"](u, JSON.stringify({ type: "feed", kind: "food" }));
   assert.strictEqual(w.bagApi.items.pet_food, 1);
+});
+
+test("โตเต็มวัย = การ์ดสถานะใช้รูปตัวโต", () => {
+  const { w, u } = zoneWorld();
+  w.release(u); w.bagApi.give(u, "pet_food", 2); w.bagApi.give(u, "pet_water", 2);
+  const card = (t) => w.clientHandlers["pets:card"](u, JSON.stringify(t));
+  card({ type: "feed", kind: "food" }); card({ type: "feed", kind: "water" });
+  // เร่งนาฬิกา (tick นับได้ทีละไม่เกิน 10 วิ)
+  for (let i = 0; i < 2000 && !(u.events.filter(([e]) => e === "pets:status").pop()[1].stage >= 2); i++) { w.tickFast(10000); }
+  card({ type: "feed", kind: "food" }); card({ type: "feed", kind: "water" });
+  for (let i = 0; i < 2000 && !(u.events.filter(([e]) => e === "pets:status").pop()[1].stage >= 4); i++) { w.tickFast(10000); }
+  const st = u.events.filter(([e]) => e === "pets:status").pop()[1];
+  assert.strictEqual(st.stage, 4); assert.ok(st.img.endsWith("/pet_adult_puffskein.webp"), st.img);
 });
 
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
