@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.3.1";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.4.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -78,7 +78,10 @@
     if (!shrink) return;
     if (window.SXdd && window.SXdd.isOpen()) return;   // รายการ dropdown เปิดอยู่: ให้มันจัดการปุ่มเอง
     const t = e.target, inPanel = t && t.closest && t.closest("#pkb-shrink");
-    if (inPanel && /INPUT|SELECT|TEXTAREA/.test(t.tagName) && e.key !== "Escape") return;   // พิมพ์ในช่องของแผง
+    if (inPanel && /INPUT|TEXTAREA/.test(t.tagName) && t.type !== "range" && e.key !== "Escape") return;   // พิมพ์ในช่องของแผง
+    // v2.4.0 ช่องเลือก/แถบเลื่อนในแผงที่ยังโฟกัสอยู่: ← → ยังเปลี่ยนชิ้น · ↑ ↓ ให้ช่องจัดการเอง
+    if (inPanel && (t.tagName === "SELECT" || t.type === "range") && (e.key === "ArrowUp" || e.key === "ArrowDown")) return;
+    if (inPanel && t.type === "range" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     const op = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "search", Escape: "stop" }[e.key]
       || (e.key === "Home" || (X && String(X.menuKey || "").toLowerCase() === String(e.key || "").toLowerCase()) ? "stop" : "");
     e.preventDefault(); e.stopImmediatePropagation();

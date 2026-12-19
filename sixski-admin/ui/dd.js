@@ -1,4 +1,5 @@
 // SIXSKI_Admin v1.9.13 — dropdown วาดเอง
+// v1.9.15 data-live="ชื่อ" บน <select>: กด ↑ ↓ ในรายการ = เลือกทันที (รายการยังเปิด) ใช้กับแผงไล่ดูท่า/ของ
 // หน้าจอในเกมวาดรายการที่เด้งลงของ <select> แบบมาตรฐานไม่ได้ (กดแล้วไม่มีอะไรขึ้น)
 // ไฟล์นี้ดักการกดที่ <select> ทุกช่องในเมนู ADMIN (รวมหน้าเสริมจาก resource อื่น) แล้ววาดรายการเอง
 // <select> ตัวจริงยังอยู่ที่เดิม: เลือกแล้วตั้งค่า value + ยิง input/change ให้โค้ดเดิมทำงานเหมือนผู้ใช้เลือกเอง
@@ -70,6 +71,29 @@
       if (!cur.items[i]._opt.disabled) break;
     }
     setHi(i);
+    if (cur.sel.dataset.live) livePick(cur.items[i]);
+  }
+  // v1.9.15 เลือกสดตอนกดลูกศร: ตั้งค่า + ยิง change แต่ไม่ปิดรายการ
+  // เจ้าของช่องมักวาดช่องใหม่หลัง change -> ผูกรายการกับช่องใหม่ที่มี data-live เดียวกัน
+  function livePick(d) {
+    if (!cur || !d || d._opt.disabled) return;
+    const key = cur.sel.dataset.live, v = d._opt.value;
+    if (cur.sel.value === v) return;
+    cur.sel.value = v;
+    cur.sel.dispatchEvent(new Event("input", { bubbles: true }));
+    cur.sel.dispatchEvent(new Event("change", { bubbles: true }));
+    rebind(key);
+    if (cur) cur.items.forEach((x) => x.classList.toggle("on", x === d));
+  }
+  function rebind(key) {
+    if (!cur) return false;
+    if (document.body.contains(cur.sel)) return true;
+    if (!key) return false;
+    const n = Array.from(document.querySelectorAll("select[data-live]")).find((x) => x.dataset.live === key);
+    if (!n) return false;
+    cur.sel = n; n.classList.add("dd-open");
+    for (const it of cur.items) { const o = Array.from(n.options).find((x) => x.value === it._opt.value); if (o) it._opt = o; }
+    return true;
   }
 
   function open(sel) {
@@ -142,7 +166,7 @@
   document.addEventListener("scroll", (e) => { if (cur && !cur.box.contains(e.target)) close(); }, true);
   window.addEventListener("resize", close);
   window.addEventListener("blur", close);
-  setInterval(() => { if (cur && !document.body.contains(cur.sel)) close(); }, 300);
+  setInterval(() => { if (cur && !document.body.contains(cur.sel) && !rebind(cur.sel.dataset.live)) close(); }, 300);
 
   window.SXdd = { close, isOpen: () => !!cur };
 })();

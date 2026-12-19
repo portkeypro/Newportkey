@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.3.1";
+const VERSION = "2.4.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -740,6 +740,8 @@ function cleanHold(h) {
   return out;
 }
 // v1.9.0 ท่าตอนถือ: ท่าของชิ้นนั้น หรือ 🖐️ ท่าถือเริ่มต้น
+// v2.4.0 ยังไม่ได้ตั้งท่าถือเลย: ไล่ดู/ลองถือใช้ท่ายืนถือแก้วจากไฟล์เกม (ไม่ยืนมือห้อย)
+const DEFAULT_HOLD_POSE = "/Game/Animation/Human/Stations/Silver/NTR_Conv_01/POP_STN_STND_FS_Fireplace_Holding_anm.POP_STN_STND_FS_Fireplace_Holding_anm";
 const poseOf = (path) => { const e = (library.props || []).find((x) => x.path === path); return (e && e.pose) || settings.holdPose || ""; };
 const holdOf = (path) => { const e = (library.props || []).find((x) => x.path === path); return cleanHold(e && e.hold); };
 // เกมอาจไม่รับ offset/rotation: ลองแบบเต็มก่อน ถ้าไม่ได้ ถือแบบมือ + ขนาดอย่างเดียว
@@ -974,6 +976,8 @@ const extActions = {
     if (!name) return err("ต้องตั้งชื่อก่อน");
     const g = game[kind].find((x) => x.path === pth);
     const entry = { id: kind[0] + Date.now().toString(36), name, cat: String(p.cat || (g && g.cat) || "อื่น ๆ").slice(0, 20), path: pth };
+    if (kind === "props" && p.hold) entry.hold = cleanHold(p.hold);   // v2.4.0 เก็บพร้อมตำแหน่ง/องศาที่ปรับในแผงไล่ดู
+    if (kind === "props" && isGamePath(p.pose)) entry.pose = p.pose;
     library[kind].push(entry);
     save("library");
     log("library", actor, null, { add: kind, name, path: pth });
@@ -1008,7 +1012,13 @@ const extActions = {
     const prop = isGamePath(p.prop) ? p.prop : "";
     const seconds = Math.max(1, Math.min(30, Number(p.seconds) || 6));
     if (!clips.length && !prop) return err("ไม่มีอะไรให้ลอง");
-    if (prop && !clips.length) { const pose = poseOf(prop); if (isGamePath(pose)) clips.push(pose); }   // v1.9.0 ของในมือ = อยู่ในท่าถือเสมอ
+    if (prop && !clips.length) { const pose = (isGamePath(p.pose) && p.pose) || poseOf(prop) || DEFAULT_HOLD_POSE; if (isGamePath(pose)) clips.push(pose); }   // v1.9.0 ของในมือ = อยู่ในท่าถือเสมอ · v2.4.0 ไม่มีท่า = ท่าตั้งต้น
+    // v2.4.0 ลากแถบปรับการถือในแผงไล่ดู: ถือใหม่อย่างเดียว ไม่เริ่มท่าใหม่ (ท่าไม่กระตุก)
+    if (prop && p.reequip && browsing.has(actor.id)) {
+      try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
+      try { equipWith(actor, prop, p.hold || holdOf(prop)); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); }
+      return null;
+    }
     const browse = !!p.browse;   // v1.9.0 ไล่ดูในจอเกม: ค้างไว้จนกว่าจะสั่งหยุด
     clearTimeout(previewTimers.get(actor.id)); previewTimers.delete(actor.id);
     try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
