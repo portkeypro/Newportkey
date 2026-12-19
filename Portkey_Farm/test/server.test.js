@@ -1,0 +1,204 @@
+// เทสฝั่งเซิร์ฟ Portkey_Farm v3.0.0 (เซิร์ฟจำลอง): node Portkey_Farm/test/server.test.js
+// เมนู ADMIN (sixski-admin) · สิทธิ์ · มานา (sixski-hud) · ผูกตัวละคร · ย้ายข้อมูลเก่า · โหมดวางในเกม · /farmcheck
+const { world, last, runner, eq, yes } = require("./world.js");
+const { t, done } = runner();
+
+const TYPE = { id: "t1", name: "มะเขือ", enabled: true, size: "m", seed: "seed_test", stages: [{ model: "", scale: 1, sec: 60 }, { model: "", scale: 1, sec: 0 }], yields: [{ itemId: "crop_test", min: 2, max: 2 }], seedReturnPct: 0, maxPerPlayer: 0 };
+const POINT = { id: "pt1", name: "กระถางทดสอบ", propId: "", model: "", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", slots: { s: [], m: [{ r: -20, f: 0, u: 30 }, { r: 20, f: 0, u: 30 }], l: [] } };
+const OLD_PLANT = { id: "pOld", type: "t1", owner: "acc5", ownerName: "Hermione", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", stage: 1, stageAt: 0, plantedAt: 0, ripe: true, ripeAt: Date.now(), fert: null, point: { id: "pt1", size: "m", slot: 0 } };
+const base = (extra = {}) => ({ "types.json": { list: [TYPE] }, "points.json": { list: [POINT] }, ...extra });
+const call = (w, p, ev, d) => w.farm.client[ev](p, d);
+const page = (w) => w.pages.find((x) => x.id === "farm");
+const items = (w) => { const B = w.B(); B.ensureItem("seed_test", { label: "เมล็ดทดสอบ" }); B.ensureItem("crop_test", { label: "ผลทดสอบ" }); };
+const noFert = (w) => page(w).act(w.mkP(99, "Admin"), "settingsSave", { ferts: [] });
+
+t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเมนู ADMIN (sixski-admin) + สคริปต์ตัวเชื่อม", () => {
+  const w = world();
+  const pg = page(w);
+  yes(pg, "no farm page");
+  eq(pg.name, "ฟาร์ม");
+  yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
+  yes(/sixski-bridge\.css/.test(pg.style), pg.style);
+  yes(w.logs.some((l) => /v3\.0\.0 ready/.test(l)), w.logs.join("\n"));
+});
+t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
+  const asked = [];
+  const w = world({ perms: (p, k) => { asked.push(k); return k === "Portkey_Farm.farmView"; } });
+  const pr = w.perms.find((x) => x[0] === "Portkey_Farm");
+  eq(pr[1], ["farmTypes", "farmPoints", "farmView", "farmRemove", "farmSettings"]);
+  eq(pr[2], "ฟาร์ม");
+  const p = w.mkP(1);
+  const st = page(w).state(p);
+  eq(st.perms.farmView, true); eq(st.perms.farmTypes, false);
+  yes(page(w).show(p), "show with farmView");
+  const r = page(w).act(p, "settingsSave", { maxTotal: 5 });
+  yes(r && r.error, "settingsSave must be denied: " + JSON.stringify(r));
+  yes(asked.every((k) => k.startsWith("Portkey_Farm.")), asked.join(","));
+});
+t("คนไม่มียศ ไม่เห็นหน้าฟาร์ม", () => {
+  const w = world({ perms: () => false });
+  eq(page(w).show(w.mkP(1)), false);
+});
+t("ปลูก: หักเมล็ดจากกระเป๋า + หักมานาจาก sixski-hud + เจ้าของ = ตัวละคร (บัญชี|ชื่อ)", () => {
+  const w = world({ farmData: base() });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry");
+  w.B().give(p, "seed_test", 5);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(w.B().count(p, "seed_test"), 3, "seeds");
+  const cost = w.farm.run("manaCost(\"m\")");
+  eq(w.mana.get(p.id), 100 - 2 * cost, "mana");
+  const pl = w.readData("plants.json").list;
+  eq(pl.length, 2);
+  eq(pl[0].owner, "acc1|Harry");
+  eq(pl[0].ownerName, "Harry");
+});
+t("ไม่มี sixski-hud = ปลูกได้โดยไม่ใช้มานา", () => {
+  const w = world({ farmData: base(), noHud: true });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry");
+  w.B().give(p, "seed_test", 2);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(w.readData("plants.json").list.length, 2);
+});
+t("มานาไม่พอ = ไม่ปลูก ไม่เสียเมล็ด", () => {
+  const w = world({ farmData: base(), mana: 0 });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry");
+  w.B().give(p, "seed_test", 2);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(w.readData("plants.json").list.length, 0);
+  eq(w.B().count(p, "seed_test"), 2);
+});
+t("ข้อมูลเก่า: เจ้าของต้นไม้แบบบัญชี → ตัวละคร (บัญชี|ชื่อตัวละคร)", () => {
+  const w = world({ farmData: base({ "plants.json": { list: [OLD_PLANT, { ...OLD_PLANT, id: "pNick", owner: "nick:Ron", ownerName: "Ron", point: { id: "pt1", size: "m", slot: 1 } }] } }) });
+  const pl = w.readData("plants.json").list;
+  eq(pl.find((x) => x.id === "pOld").owner, "acc5|Hermione");
+  eq(pl.find((x) => x.id === "pNick").owner, "noacc|Ron");
+  yes(w.logs.some((l) => /updated \d+ old records/.test(l)), "migration log");
+});
+t("ข้อมูลเก่า: จุดปลูก ชนิดพืช ยังอยู่ครบ + ย้ายซ้ำไม่เปลี่ยนอีก", () => {
+  const w = world({ farmData: base({ "plants.json": { list: [OLD_PLANT] } }) });
+  eq(w.readData("points.json").list.map((x) => x.id), ["pt1"]);
+  eq(w.readData("types.json").list.map((x) => x.id), ["t1"]);
+  const fs = require("fs"), path = require("path");
+  const w2 = world({ farmData: Object.fromEntries(fs.readdirSync(w.dataDir("Portkey_Farm")).filter((f) => f.endsWith(".json")).map((f) => [f, JSON.parse(fs.readFileSync(path.join(w.dataDir("Portkey_Farm"), f), "utf8"))])) });
+  eq(w2.readData("plants.json").list[0].owner, "acc5|Hermione");
+});
+t("เก็บเกี่ยว: เจ้าของ (ตัวละครเดียวกัน) เก็บได้ · ตัวละครอื่นในบัญชีเดียวกันถูกนับเป็นคนอื่น", () => {
+  const w = world({ farmData: base({ "plants.json": { list: [OLD_PLANT] } }), perms: (p) => p.id === 99 });
+  items(w);
+  page(w).act(w.mkP(99, "Admin"), "settingsSave", { harvest: { who: "owner" } });
+  w.farm.run('settings.harvest.mode = "tap"');
+  const alt = w.mkP(2, "Ginny", undefined, "acc5");
+  const me = w.mkP(3, "Hermione", undefined, "acc5");
+  call(w, alt, "pkfarm:harvestBegin", { id: "pt1" });
+  yes(/เป็นของ Hermione/.test(JSON.stringify(alt.out)), "alt char must be denied: " + JSON.stringify(alt.out.slice(-2)));
+  call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
+  call(w, me, "pkfarm:harvest", { id: "pt1" });
+  eq(w.B().count(me, "crop_test"), 2, "crop");
+  eq(w.readData("plants.json").list.length, 0);
+});
+t("ของค้างส่งจากเวอร์ชันเก่า (เก็บตามเลขบัญชี) ส่งให้ตัวละครของบัญชีนั้นตอนเข้าเกม", () => {
+  const w = world({ farmData: base({ "steal.json": { byOwner: { acc7: [{ msg: "ถูกเก็บ", at: 1 }] }, refund: { acc7: { seed_test: 3 } } } }) });
+  items(w);
+  const p = w.mkP(7, "Luna");
+  call(w, p, "pkfarm:hello", {});
+  eq(w.B().count(p, "seed_test"), 3);
+  const s = w.readData("steal.json");
+  eq(s.refund, {}); eq(s.byOwner, {});
+});
+t("แจ้งถูกขโมยตอนออฟไลน์: เก็บตามตัวละคร", () => {
+  const w = world({ farmData: base({ "plants.json": { list: [OLD_PLANT] } }) });
+  items(w);
+  page(w).act(w.mkP(99, "Admin"), "settingsSave", { harvest: { who: "all", steal: { on: true, offline: true } } });
+  w.farm.run('settings.harvest.mode = "tap"; settings.harvest.who = "all"; settings.harvest.steal.on = true; settings.harvest.steal.offline = true');
+  const thief = w.mkP(2, "Draco");
+  call(w, thief, "pkfarm:harvestBegin", { id: "pt1" });
+  call(w, thief, "pkfarm:harvest", { id: "pt1" });
+  const s = w.readData("steal.json");
+  yes(s.byOwner["acc5|Hermione"] && s.byOwner["acc5|Hermione"].length === 1, JSON.stringify(s));
+});
+t("โหมดวางในเกม: ปิดเมนู (hold) · ปุ่ม Home = สั่ง buildStop แล้วเปิดหน้าฟาร์มกลับ", () => {
+  const w = world({ farmData: base() });
+  const p = w.mkP(1);
+  const acts = [];
+  const pg = page(w);
+  w.farm.run("extActions.buildStop = ((f) => function (a, d) { globalThis.__stops = (globalThis.__stops || 0) + 1; return f(a, d); })(extActions.buildStop)");
+  pg.act(p, "__mini", { stop: { type: "farm.buildStop", data: {} }, title: "🚚 ย้าย", lines: [["Enter", "เสร็จ"]] });
+  eq(w.held.length, 1);
+  const mini = last(p, "pkfarm:mini");
+  eq(mini.on, true); eq(mini.title, "🚚 ย้าย"); eq(mini.key, "home");
+  w.held[0][1].onMenuKey(p);
+  eq(w.farm.run("globalThis.__stops"), 1, "buildStop called");
+  eq(w.released.pop(), [1, "farm"]);
+  eq(last(p, "pkfarm:mini").on, false);
+  void acts;
+});
+t("โหมดวางในเกม: วางเสร็จ (miniDone) = เปิดหน้าฟาร์มกลับ + เหตุการณ์ที่ค้างส่งตอนเปิดเมนู", () => {
+  const w = world({ farmData: base() });
+  const p = w.mkP(1);
+  const pg = page(w);
+  pg.act(p, "__mini", { stop: { type: "farm.buildStop", data: {} } });
+  w.farm.run("admin().sendToAdminUI");
+  w.farm.run(`admin().sendToAdminUI(PlayerManager.getAll()[0], "farm.open", { kind: "point", id: "pt1" })`);
+  eq(w.pageEvents.length, 0, "not sent while menu closed");
+  w.farm.run(`admin().miniDone(PlayerManager.getAll()[0])`);
+  eq(w.released.pop(), [1, "farm"]);
+  const st = pg.state(p);
+  eq(st.events, [["farm.open", { kind: "point", id: "pt1" }]]);
+  eq(pg.state(p).events, [], "events sent once");
+  w.farm.run(`admin().sendToAdminUI(PlayerManager.getAll()[0], "farm.open", { kind: "tpl", id: "x" })`);
+  eq(w.pageEvents.length, 1, "menu open = page event");
+});
+t("โหมดลองแบบมีเวลา: หมดเวลา = สั่ง end แล้วเปิดเมนูกลับ", () => {
+  const w = world({ farmData: base() });
+  const p = w.mkP(1);
+  w.farm.run("extActions.previewStop = function () { globalThis.__pv = (globalThis.__pv || 0) + 1; return null; }");
+  page(w).act(p, "__mini", { stop: { type: "farm.previewStop" }, end: { type: "farm.previewStop" }, seconds: 5 });
+  w.runTimers(5000);
+  eq(w.farm.run("globalThis.__pv"), 1);
+  eq(w.released.pop(), [1, "farm"]);
+});
+t("ออกเกมระหว่างโหมดวาง: ล้างค่าที่ค้าง", () => {
+  const w = world({ farmData: base() });
+  const p = w.mkP(1);
+  page(w).act(p, "__mini", { stop: { type: "farm.buildStop" } });
+  w.farm.fire("playerDisconnect", p);
+  eq(w.farm.run("minis.size"), 0);
+});
+t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดปลูก/ต้น (ภาษาไทยผ่านแจ้งเตือน)", () => {
+  const w = world({ farmData: base({ "plants.json": { list: [OLD_PLANT] } }) });
+  const p = w.mkP(1);
+  w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
+  call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
+  const txt = w.notes.map((x) => x[1]).join("\n");
+  yes(/ฟาร์ม v3\.0\.0/.test(txt), txt);
+  yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
+});
+t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
+  const w = world({ farmData: base() });
+  page(w).act(w.mkP(99, "Admin"), "settingsSave", { ferts: [{ itemId: "fert_test", label: "ปุ๋ยทดสอบ" }] });
+  w.farm.run("registerWithBag()");
+  const it = w.B().items().find((x) => x.id === "fert_test");
+  yes(it, "fert item");
+  eq(it.category, "farm");
+});
+t("ไม่มี sixski-admin: ปลูก/เก็บยังทำงาน (แค่ไม่มีหน้าแอดมิน)", () => {
+  const w = world({ farmData: base(), noHost: true });
+  items(w);
+  w.farm.run("settings.ferts = []");
+  const p = w.mkP(1, "Harry");
+  w.B().give(p, "seed_test", 1);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(w.readData("plants.json").list.length, 1);
+  yes(w.logs.some((l) => /sixski-admin v1\.9\.1\+ not found/.test(l)), w.logs.join("\n"));
+});
+t("หน้าแอดมิน: state ส่งข้อมูลฟาร์ม + ปุ่มเมนู", () => {
+  const w = world({ farmData: base() });
+  const st = page(w).state(w.mkP(1));
+  yes(st.ext && Array.isArray(st.ext.types) && Array.isArray(st.ext.points), Object.keys(st.ext || {}).join(","));
+  eq(st.menuKey, "home");
+  eq(st.ext.statusOn, true);
+});
+done();

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ตำแหน่งการ์ดแจ้งเตือน</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="labels.css">
+<style>
+  /* v2.6.3 หน้าต่างในเกม: ลากการ์ด "ได้รับ" และแถบถูกขโมยไปวางบนจอ · ล้อเมาส์ = ขนาด */
+  html, body { margin: 0; overflow: hidden; background: rgba(0, 0, 0, .18); font-family: Sarabun, "Leelawadee UI", sans-serif; color: #e9e2cf; }
+  #got, #steal { cursor: grab; outline: 2px dashed rgba(217, 180, 106, .75); outline-offset: 6px; border-radius: 4px; }
+  #got.on, #steal.on { outline-color: #f3d58e; outline-style: solid; }
+  #got.drag, #steal.drag { cursor: grabbing; }
+  #got .card, #steal .sb { animation: none; pointer-events: none; }
+  .tag { position: absolute; top: -30px; left: 0; white-space: nowrap; font-size: 12px; padding: 2px 8px; border-radius: 4px; background: #3a2f12; border: 1px solid #d9b46a; color: #f3d58e; pointer-events: none; }
+  #steal .tag { left: 50%; transform: translateX(-50%); }
+  .bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 10px 14px; z-index: 5;
+    background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  .bar h2 { margin: 0 6px 0 0; font-family: Taviraj, serif; font-weight: 600; font-size: 18px; color: #f3d58e; white-space: nowrap; }
+  .bar .m { color: #8fa3ad; font-size: 12px; line-height: 1.5; max-width: 330px; }
+  .bar .v { font-size: 12.5px; color: #c8d3d9; white-space: nowrap; }
+  .bar button { font-family: inherit; font-size: 13.5px; padding: 7px 14px; border-radius: 4px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; white-space: nowrap; }
+  .bar button:hover { filter: brightness(1.15); }
+  .bar button.gold { border-color: #d9b46a; background: #3a2f12; color: #f3d58e; font-weight: 700; }
+  .bar button.blue { border-color: #5fd4e8; background: #10303b; color: #bff3fb; }
+</style>
+</head>
+<body>
+  <div id="got"><span class="tag">🎁 การ์ด "ได้รับ" · ล้อเมาส์ = ขนาดการ์ด · Shift+ล้อ = ขนาดรูป</span></div>
+  <div id="steal"><span class="tag">🚨 แถบถูกขโมย · ล้อเมาส์ = ขนาด</span></div>
+  <div class="bar">
+    <h2>📐 ตำแหน่งการ์ดแจ้งเตือน</h2>
+    <div class="m">ลากการ์ดไปวางตรงไหนก็ได้บนจอ<br>ล้อเมาส์บนการ์ด = ย่อ/ขยาย</div>
+    <span class="v" id="vals"></span>
+    <button class="blue" id="b-try">▶ ลองขึ้นจริง</button>
+    <button id="b-reset">↺ ใช้ค่าตั้งต้น</button>
+    <button id="b-cancel">ยกเลิก</button>
+    <button class="gold" id="b-save">✓ บันทึก</button>
+  </div>
+<script>
+const DEF = { got: { x: 0.015, y: 0.5, s: 1, img: 1 }, steal: { x: 0.5, y: 0.06, s: 1 } };
+let pos = JSON.parse(JSON.stringify(DEF)), sample = [], stealMsg = "แมนเดรก 2 ต้นของคุณที่ \"เรือนกระจก 3\" ถูก Ron เก็บไปแล้ว", drag = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function send(name, payload) { if (typeof callEvent === "function") callEvent(name, payload == null ? null : JSON.stringify(payload)); }
+function on(name, fn) { window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); }); }
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const round = (v, n = 3) => Math.round(v * 10 ** n) / 10 ** n;
+function cards() {
+  const g = $("got"), keep = g.querySelector(".tag");
+  g.innerHTML = ""; g.appendChild(keep);
+  for (const it of sample) {
+    const c = document.createElement("div"); c.className = "card";
+    c.innerHTML = `<span class="ic">${it.img ? `<img src="${esc(it.img)}" alt="">` : "<b>🌿</b>"}</span><span class="tx"><span class="q">+${Number(it.qty) || 1}</span> ${esc(it.label)}${it.note ? `<small>${esc(it.note)}</small>` : ""}</span>`;
+    g.appendChild(c);
+  }
+  const s = $("steal"), k2 = s.querySelector(".tag");
+  s.innerHTML = ""; s.appendChild(k2);
+  const b = document.createElement("div"); b.className = "sb"; b.innerHTML = `<b>🚨</b><span>${esc(stealMsg)}</span>`; s.appendChild(b);
+}
+function place() {
+  const g = $("got"), s = $("steal"), p = pos.got, q = pos.steal;
+  g.style.left = `${p.x * 100}%`; g.style.top = `${p.y * 100}%`; g.style.transform = `translateY(-50%) scale(${p.s})`; g.style.setProperty("--gi", String(p.img));
+  s.style.left = `${q.x * 100}%`; s.style.top = `${q.y * 100}%`; s.style.transform = `translateX(-50%) scale(${q.s})`;
+  $("vals").textContent = `🎁 ×${p.s.toFixed(2)} · รูป ×${p.img.toFixed(2)}   🚨 ×${q.s.toFixed(2)}`;
+}
+for (const k of ["got", "steal"]) {
+  const el = $(k);
+  el.addEventListener("mousedown", (e) => {
+    if (e.button !== 0) return;
+    drag = { k, sx: e.clientX, sy: e.clientY, x: pos[k].x, y: pos[k].y };
+    el.classList.add("drag", "on"); $(k === "got" ? "steal" : "got").classList.remove("on");
+    e.preventDefault();
+  });
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const d = e.deltaY < 0 ? 0.05 : -0.05;
+    if (k === "got" && e.shiftKey) pos.got.img = round(clamp(pos.got.img + d, 0.5, 3), 2);
+    else pos[k].s = round(clamp(pos[k].s + d, 0.5, 2.5), 2);
+    place();
+  }, { passive: false });
+}
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return;
+  const W = window.innerWidth || 1920, H = window.innerHeight || 1080;
+  pos[drag.k].x = round(clamp(drag.x + (e.clientX - drag.sx) / W, 0, 1));
+  pos[drag.k].y = round(clamp(drag.y + (e.clientY - drag.sy) / H, 0, 1));
+  place();
+});
+window.addEventListener("mouseup", () => { if (!drag) return; $(drag.k).classList.remove("drag"); drag = null; });
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") send("gp:cancel");
+  else if (e.key === "Enter") send("gp:save", pos);
+});
+$("b-save").onclick = () => send("gp:save", pos);
+$("b-cancel").onclick = () => send("gp:cancel");
+$("b-reset").onclick = () => { pos = JSON.parse(JSON.stringify(DEF)); place(); };
+$("b-try").onclick = () => {
+  // เล่นแบบตอนเก็บจริง: การ์ดเลื่อนเข้า แล้วจางหายตามเวลาที่ตั้ง
+  for (const el of document.querySelectorAll("#got .card, #steal .sb")) { el.style.animation = "none"; void el.offsetWidth; el.style.animation = "gotIn .25s ease-out"; }
+};
+on("gp:init", (d) => {
+  if (!d) return;
+  if (d.got) pos.got = { ...DEF.got, ...d.got };
+  if (d.steal) pos.steal = { ...DEF.steal, ...d.steal };
+  if (Array.isArray(d.sample) && d.sample.length) sample = d.sample;
+  else sample = [{ label: "ใบแมนเดรก", qty: 3 }, { label: "เมล็ดแมนเดรก", qty: 1, note: "เมล็ดคืน" }];
+  if (d.stealMsg) stealMsg = d.stealMsg;
+  cards(); place();
+});
+cards(); place();
+send("gp:ready");
+</script>
+</body>
+</html>

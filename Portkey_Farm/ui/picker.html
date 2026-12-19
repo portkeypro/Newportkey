@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>ปลูก</title>
+  <link rel="stylesheet" href="/Portkey_Bag/ui/theme.css">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="picker.css">
+</head>
+<body>
+  <!-- v2.9.1 หน้าต่างปลูกกรอบม่วงตามภาพ POTTING TABLE: ภาพกรอบอยู่บน ช่องเมล็ดหรือปุ๋ยวางทับช่องในภาพ
+       ขั้นตอน ช่องรายละเอียด และปุ่มอยู่ใต้กรอบ · ลอจิก (1 เมล็ด 2 ปุ๋ย 3 สรุป แล้วกดปลูก) เหมือนเดิม -->
+  <section class="pwin anim" id="win">
+    <div class="art">
+      <div id="p1">
+        <div class="step"><b>เลือกเมล็ด</b><span class="muted">เมล็ดสีเทาปลูกในกระถางนี้ไม่ได้ · กดเลข 1–9 ได้</span></div>
+        <div class="grid" id="seeds"></div>
+      </div>
+      <div id="p2" hidden>
+        <div class="step"><b>เลือกปุ๋ย</b><span class="muted">ใช้ 1 ถุงต่อ 1 ต้น · ต้องใส่ปุ๋ยอย่างใดอย่างหนึ่ง</span></div>
+        <div class="grid" id="ferts"></div>
+      </div>
+      <div id="p3" hidden>
+        <div class="sum" id="sum"></div>
+      </div>
+    </div>
+    <header>
+      <h1 id="title">🌱 ปลูก</h1>
+      <span class="mana" id="mana"></span>
+      <button class="x" id="close" title="ปิด (Esc)">&times;</button>
+    </header>
+    <nav class="steps"><span data-s="1">1 เมล็ด</span><i>›</i><span data-s="2">2 ปุ๋ย</span><i>›</i><span data-s="3">3 สรุป</span></nav>
+    <aside class="detail" id="detail" hidden></aside>
+    <footer>
+      <button class="btn alt" id="back" hidden>‹ ย้อนกลับ</button>
+      <span class="muted" id="hint">Esc ปิด · ยังไม่เสียอะไรจนกว่าจะกดปลูก</span>
+      <button class="btn alt" id="cancel">ยกเลิก</button>
+      <button class="btn ok" id="go" hidden>🌱 ปลูก</button>
+    </footer>
+  </section>
+  <script src="picker.js"></script>
+</body>
+</html>

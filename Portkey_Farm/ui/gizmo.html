@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>กำหนดจุดปลูก</title>
+<link rel="stylesheet" href="/Portkey_Bag/ui/theme.css">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  html, body { background: transparent; overflow: hidden; margin: 0; font-family: Sarabun, "Leelawadee UI", sans-serif; }
+  #stage { position: fixed; inset: 0; cursor: crosshair; }
+  #stage.hot { cursor: grab; }
+  #stage.drag { cursor: grabbing; }
+  body.walk #stage { display: none; }
+  .gp { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); width: 330px; max-height: 92vh; overflow: auto; padding: 14px; z-index: 5; box-sizing: border-box;
+    background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
+    display: flex; flex-direction: column; gap: 9px; cursor: default; color: #e9e2cf; font-size: 14px; }
+  body.walk .gp { opacity: .92; }
+  .gp h2 { margin: 0; font-family: Taviraj, serif; font-weight: 600; font-size: 19px; color: #f3d58e; word-break: break-word; }
+  .t { color: #c8d3d9; font-size: 12.5px; line-height: 1.55; }
+  .m { color: #8fa3ad; font-size: 12px; }
+  .hr { border-top: 1px solid #2c4658; }
+  button { font-family: inherit; }
+  .mode { padding: 10px; border-radius: 8px; font-weight: 700; font-size: 14px; cursor: pointer; border: 2px solid #d9b46a; background: #3a2f12; color: #f3d58e; }
+  body.walk .mode { border-color: #5fd4e8; background: #10303b; color: #bff3fb; }
+  .steps { display: flex; gap: 5px; }
+  .steps button { flex: 1; padding: 6px 4px; border-radius: 999px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font-size: 12.5px; }
+  .steps button.on, [data-ctarget].on, .pills button.on, .counts button.on, .types button.on, .tog.on { border-color: #d9b46a; background: #3a2f12; color: #f3d58e; }
+  .pills, .types { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pills button.off { opacity: .55; text-decoration: line-through; }
+  .pills button, .types button { padding: 6px 12px; border-radius: 999px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font-size: 13px; }
+  .counts { display: flex; gap: 5px; }
+  .counts button { width: 42px; height: 36px; border-radius: 6px; font-weight: 700; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font-size: 15px; }
+  .b { padding: 8px; border-radius: 6px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font-size: 13px; }
+  .b.gold { border-color: #d9b46a; background: #3a2f12; color: #f3d58e; font-weight: 700; }
+  .b.bad { border-color: #6b2f2f; background: #2a1414; color: #f0b4b4; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .acts .b { padding: 9px; font-size: 14px; }
+  .acts .ok { border-color: #d9b46a; background: #d9b46a; color: #1a1408; font-weight: 700; }
+  .warn { background: #2a1d10; border: 1px solid #8a6a2e; border-radius: 6px; padding: 6px 8px; font-size: 12.5px; color: #f3d58e; }
+  .val { color: #f3d58e; font-weight: 700; }
+  .keys { font-size: 12px; border-top: 1px solid #2c4658; padding-top: 8px; line-height: 1.8; }
+  kbd { background: #0a1520; border: 1px solid #2c4658; border-radius: 4px; padding: 0 6px; color: #f3d58e; font-family: inherit; }
+  .camtip { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px; background: rgba(15,37,57,.9); border: 1px solid #d9b46a; color: #f3d58e; display: none; }
+  body.cam .camtip { display: block; }
+  [data-show] { display: none !important; }
+  .sh { display: flex !important; flex-direction: column; gap: 9px; }
+  /* v2.2.0 */
+  .fin { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(5,12,18,.55); }
+  body.finon .fin { display: flex; }
+  .fin .box { width: 380px; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); color: #e9e2cf; }
+  .fin h3 { margin: 0; font-family: Taviraj, serif; font-weight: 600; color: #f3d58e; font-size: 18px; }
+  .fin .b { text-align: left; padding: 10px 12px; font-size: 14px; }
+  .fin input[type=text] { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font-family: inherit; font-size: 14px; }
+  .fin label { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #c8d3d9; }
+  .fxrow { display: grid; grid-template-columns: 40px 1fr 40px; gap: 6px; align-items: center; }
+  .fxrow .nm { text-align: center; color: #f3d58e; font-size: 13px; word-break: break-all; }
+  .cset { display: flex; flex-direction: column; gap: 6px; }
+  .cset label { color: #f3d58e; font-size: 13px; }
+  .cset input[type=text], .cset select, .fin select { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font-family: inherit; font-size: 13px; }
+  .cset select option { background: #0f2539; color: #e9e2cf; }
+  /* v2.3.1 dropdown ทำเอง (dropdown ของเกมเป็นพื้นขาว อ่านไม่ออก) */
+  .cset select { display: none !important; }
+  .ddb { width: 100%; box-sizing: border-box; text-align: left; padding: 6px 26px 6px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font: inherit; font-size: 13px; cursor: pointer; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .ddb::after { content: "▾"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: #d9b46a; }
+  .ddl { position: fixed; z-index: 50; background: #0f2539; border: 1px solid #d9b46a; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: flex; flex-direction: column; max-height: 320px; overflow: hidden; }
+  .ddl input { margin: 6px; padding: 5px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font: inherit; font-size: 13px; }
+  .ddl .its { overflow-y: auto; }
+  .ddl .it { padding: 6px 10px; font-size: 13px; color: #e9e2cf; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ddl .it:hover { background: #1d3a52; color: #f3d58e; }
+  .ddl .it.on { background: #3a2f12; color: #f3d58e; box-shadow: inset 3px 0 0 #d9b46a; }
+  .row2 { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .num { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .num .b { width: 30px; padding: 4px 0; }
+  .num b { min-width: 38px; text-align: center; color: #f3d58e; }
+  .num span:first-child { flex: 1; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="camtip">🎥 กำลังหมุนกล้อง · ปล่อยคลิกขวาเพื่อกลับมาคลิก/ลาก</div>
+<div class="gp">
+  <div class="m" id="crumb">-</div>
+  <h2 id="title">-</h2>
+  <div data-show="setup"><button class="mode" data-op="walk" id="mode">-</button><div class="t" id="modeHelp">-</div>
+    <div class="steps"><button data-op="step" data-v="1">1 · กระถาง</button><button data-op="step" data-v="2">2 · ช่องปลูก</button><button data-op="step" data-v="3">3 · ลากพืช</button></div></div>
+  <div data-show="canmove"><button class="b" data-op="move">🚚 ย้าย / หมุนกระถาง (ลากลูกศร)</button></div>
+  <div data-show="pointonly"><div class="m">✏️ แก้จุดปลูกนี้ · กด Enter บันทึกแค่จุดนี้ (แม่แบบไม่เปลี่ยน)</div></div>
+  <div class="hr"></div>
+  <div data-show="s1">
+    <div class="t">เดินไปใกล้โต๊ะหรือกระถาง จะมี<b class="val">วงเรือง</b> แล้วกด <kbd>F</kbd> · หรือกด <kbd>Tab</kbd> เป็นโหมดคลิก แล้วคลิกที่พร็อพ (คลิกชิ้นไหนของกลุ่มก็ได้)</div>
+    <button class="b gold" data-op="pickNear">F · เลือกอันที่มีวงเรือง</button>
+    <div>เลือกอยู่: <b class="val" id="pot">-</b></div>
+  </div>
+  <div data-show="s2">
+    <div class="m">ขนาดต้นที่กระถางนี้ปลูกได้ (กดเพื่อเปิด/ปิด)</div>
+    <div class="pills" id="sizeOn"></div>
+    <div class="pills" id="sizes"></div>
+    <div class="warn" id="lock" style="display:none">🔒 กระถางนี้ปลูกอยู่ · แก้ช่องไม่ได้จนกว่าจะเก็บเกี่ยว</div>
+    <div>จำนวนช่อง<span id="sizeTh"></span></div>
+    <div class="counts" id="counts"></div>
+    <div class="m">กดตัวเลข = จัดเรียงให้อัตโนมัติ พร้อมต้นตัวอย่างบนดิน</div>
+    <div class="two" id="spread"><button class="b" data-op="spread" data-v="-1">↘↖ หุบเข้า</button><button class="b" data-op="spread" data-v="1">↖↘ กางออก</button></div>
+    <div class="m" id="spreadHelp">กางออก/หุบเข้า = ขยับทุกช่องออกจากจุดกลาง (ล้อเมาส์ก็ได้)</div>
+    <button class="b tog" data-op="one" id="one">✋ วางทีละต้น</button>
+    <div class="t">คลิกดินที่ว่าง = เพิ่มช่อง · คลิกวง = เลือก แล้วคลิกที่ใหม่ = ย้าย</div>
+    <button class="b bad" data-op="del">Delete · ลบช่องที่เลือก</button>
+    <div>ช่องตอนนี้: <b class="val" id="sum">-</b></div>
+  </div>
+  <div data-show="s3">
+    <div>เลือกพืชที่จะปรับ (ขึ้นตัวอย่างโตเต็มที่ทุกช่อง)</div>
+    <div class="types" id="types"></div>
+    <div class="t">ลากลูกศร <b style="color:#ff6b6b">แดง</b> / <b style="color:#5dff70">เขียว</b> = ขยับ · <b style="color:#6f9bff">น้ำเงิน</b> = สูง/ต่ำ · วงทอง = หมุน · ล้อเมาส์ = ย่อ/ขยาย</div>
+    <div class="two"><button class="b" data-sc="-0.05">🖱️ เล็กลง</button><button class="b" data-sc="0.05">🖱️ ใหญ่ขึ้น</button></div>
+    <div class="m" id="scale">ขนาด ×1</div>
+    <div class="two"><button class="b" data-op="scaleReset">↺ ขนาดเดิม (×1)</button><button class="b" data-op="reset">↺ ค่าเดิมทั้งหมด</button></div>
+    <button class="b tog" data-op="ghost" id="ghost">👻 ซ่อนต้นตัวอย่าง (H)</button>
+    <div class="t">ต้นบังลูกศร กด H ซ่อนต้นไว้ก่อน ลากเสร็จแล้วกด H อีกครั้งเพื่อดูผล</div>
+  </div>
+  <div data-show="can">
+    <div class="two"><button class="b" data-ctarget="can" id="tgCan">🫖 ย้ายบัว</button><button class="b" data-ctarget="water" id="tgWater">💧 ย้ายสายน้ำ</button></div>
+    <div class="t" id="canHelp">ลากลูกศร = ขยับบัว · วงทอง = หมุนซ้ายขวา · วงฟ้า = เอียงหัวบัว · วงชมพู = เอียงข้าง · ล้อเมาส์ = ย่อ/ขยาย · น้ำไหลวนให้ดูตลอด</div>
+    <div class="cset">
+      <label>โมเดลบัว</label>
+      <select id="canSel"></select>
+      <div class="row2"><input type="text" id="canModel" placeholder="หรือวาง path เอง /Game/…" spellcheck="false" autocomplete="off"><button class="b" data-cset="model">ใช้</button></div>
+      <button class="b" data-cdef="1" id="canDef">↺ บัวค่าเริ่มต้น</button>
+      <div class="m" id="canScale">ขนาดบัว ×1 (ล้อเมาส์)</div>
+      <div class="num"><span>เอียงหัวบัว</span><button class="b" data-cstep="tilt:-5">−</button><b id="cTilt">-</b><button class="b" data-cstep="tilt:5">+</button><span>องศา</span></div>
+      <div class="num"><span>เอียงข้าง</span><button class="b" data-cstep="roll:-5">−</button><b id="cRoll">-</b><button class="b" data-cstep="roll:5">+</button><span>องศา</span></div>
+      <div class="hr"></div>
+      <label>เอฟเฟกต์น้ำ (เล่นวน)</label>
+      <div class="fxrow"><button class="b" data-op="fxPrev">◀</button><select id="fxSel"></select><button class="b" data-op="fxNext">▶</button></div>
+      <div class="row2"><input type="text" id="fxPath" placeholder="หรือวาง path เอง /Game/…/NS_…" spellcheck="false" autocomplete="off"><button class="b" data-cset="fxPath">ใช้</button></div>
+      <div class="num"><span>ขนาดสายน้ำ</span><button class="b" data-cstep="fxScale:-0.1">−</button><b id="cFxs">-</b><button class="b" data-cstep="fxScale:0.1">+</button></div>
+      <div class="num"><span>เอียงสายน้ำ</span><button class="b" data-cstep="wTilt:-5">−</button><b id="cWTilt">-</b><button class="b" data-cstep="wTilt:5">+</button><span>องศา</span></div>
+      <div class="m">ย้าย/หมุนสายน้ำ: กด 💧 ย้ายสายน้ำ ด้านบน แล้วลากลูกศรในเกม</div>
+      <button class="b tog" data-cnowater="1" id="cNoWater">💧 ใช้สายน้ำ</button>
+      <div class="hr"></div>
+      <label>⏱ เวลา</label>
+      <div class="num"><span>รดนาน</span><button class="b" data-cstep="sec:-0.5">−</button><b id="cSec">-</b><button class="b" data-cstep="sec:0.5">+</button><span>วินาที</span></div>
+      <div class="num"><span>เพิ่มต่อต้น</span><button class="b" data-cstep="per:-0.5">−</button><b id="cPer">-</b><button class="b" data-cstep="per:0.5">+</button><span>วินาที</span></div>
+      <div class="m" id="cTotal"></div>
+      <div class="hr"></div>
+      <label>🎬 ชุดจากคลังเอฟเฟกต์</label>
+      <div id="setsOff" class="m">ต้องเปิด Portkey_Effects ก่อน จึงเลือกชุดได้</div>
+      <div id="setsOn">
+        <div class="m">ท่าทางตอนปลูก</div><select id="setAnim" data-cset2="anim"></select>
+        <div class="m">ชุดเสียง</div><select id="setSnd" data-cset2="snd"></select>
+        <div class="m">✨ เอฟเฟกต์ตอนปลูกเสร็จ</div><select id="setDone" data-cset2="done"></select>
+        <div class="m">✋ ชุดของในมือ</div><select id="setHand" data-cset2="hand"></select>
+        <div class="m">📦 ชุดของโผล่ (ขึ้นที่กระถาง)</div><select id="setObj" data-cset2="obj"></select>
+        <div class="m">🧩 ชุดรวม (เลือกแล้วช่องแยกด้านบนไม่ถูกใช้)</div><select id="setCombo" data-cset2="combo"></select>
+        <div class="m">ถ้าเลือกชุดท่าทาง จะใช้แทนท่าด้านล่าง · สร้างหรือแก้ชุดได้ใน F6 › 🎬 คลังเอฟเฟกต์</div>
+      </div>
+      <div class="hr"></div>
+      <label>ท่าผู้เล่นตอนปลูก (แบบเดิม)</label>
+      <select id="clipSel"></select>
+      <div class="num"><span>ท่านาน</span><button class="b" data-cstep="clipSec:-0.5">−</button><b id="cClipSec">-</b><button class="b" data-cstep="clipSec:0.5">+</button><span>วินาที</span></div>
+      <div class="two"><button class="b" data-op="tryClip">👁 ลองท่า</button><button class="b" data-op="tryRun">▶ ลองรดจริง</button></div>
+      <button class="b" data-op="reset">↺ ตำแหน่งเริ่มต้น</button>
+    </div>
+  </div>
+  <div data-show="hp">
+    <div class="t">กระถางตัวอย่างอยู่ตรงหน้า · เลือกของที่จะปรับ แล้ว<b class="val">ลากขึ้น/ลงบนจอ</b> = ความสูง · <b class="val">ล้อเมาส์</b> = ขนาด (หรือกด − / +)</div>
+    <div class="pills" id="hpTg"><button data-hpk="harvest">🧺 ปุ่มเก็บ</button><button data-hpk="label">🏷️ ป้าย</button><button data-hpk="plant">🌱 ปุ่มปลูก</button></div>
+    <div class="cset">
+      <label>🧺 ปุ่ม F เก็บเกี่ยว</label>
+      <div class="num"><span>ความสูงเหนือต้น</span><button class="b" data-hstep="harvestZ:-1">−</button><b id="hZ">-</b><button class="b" data-hstep="harvestZ:1">+</button><span>ซม.</span></div>
+      <div class="num"><span>ขนาด</span><button class="b" data-hstep="harvestScale:-1">−</button><b id="hS">-</b><button class="b" data-hstep="harvestScale:1">+</button><span>เท่า</span></div>
+      <div class="hr"></div>
+      <label>🏷️ ป้ายสถานะ (ดูคู่กัน ไม่ให้ทับกัน)</label>
+      <div class="num"><span>ความสูง</span><button class="b" data-hstep="labelZ:-1">−</button><b id="lZ">-</b><button class="b" data-hstep="labelZ:1">+</button><span>ซม.</span></div>
+      <div class="num"><span>ขนาด</span><button class="b" data-hstep="labelScale:-1">−</button><b id="lS">-</b><button class="b" data-hstep="labelScale:1">+</button><span>เท่า</span></div>
+      <div class="hr"></div>
+      <label>🌱 ปุ่ม F ปลูก (กระถางว่าง)</label>
+      <div class="num"><span>สูงจากผิวดิน</span><button class="b" data-hstep="plantZ:-1">−</button><b id="pZ">-</b><button class="b" data-hstep="plantZ:1">+</button><span>ซม.</span></div>
+      <div class="num"><span>ขนาด</span><button class="b" data-hstep="plantScale:-1">−</button><b id="pS">-</b><button class="b" data-hstep="plantScale:1">+</button><span>เท่า</span></div>
+      <div class="m" id="hpView"></div>
+      <button class="b" data-op="reset">↺ ค่าก่อนเปิดหน้านี้</button>
+    </div>
+  </div>
+  <div data-show="place">
+    <div class="t">เดินและหมุนกล้องได้ตามปกติ · <b class="val">มองไปที่พื้น</b> กระถางจะตามจุดที่มอง</div>
+    <div class="keys" style="border:none;padding:0">
+      <kbd>Q</kbd> / <kbd>E</kbd> หมุน (ค้าง <kbd>Shift</kbd> = หมุนช้า)<br>
+      <kbd>G</kbd> วางลงพื้น แล้วค่อยลากลูกศรปรับละเอียด<br>
+      <kbd>Backspace</kbd> ยกเลิก
+      <span data-show="ground"><br><kbd>V</kbd> ค้างไว้ = ดูต้นตัวอย่างจริง · สี่เหลี่ยม <b style="color:#5dff70">เขียว</b> = วางได้ · <b style="color:#ff6b6b">แดง</b> = มองไม่เจอพื้น</span>
+    </div>
+  </div>
+  <div data-show="tpledit"><div class="warn" id="tplEditNote">-</div></div>
+  <div data-show="pot">
+    <div class="t">ลากลูกศร = ขยับกระถาง · วงทอง = หมุน</div>
+    <span class="t" data-show="ground2">สี่เหลี่ยมทอง = ขอบเขตต้นไม้ · <kbd>V</kbd> ค้างไว้ = ดูต้นตัวอย่างจริง</span>
+    <div class="m" data-show="back">Enter = ย้ายแล้วกลับไปตั้งช่องปลูกต่อ · Backspace = ไม่ย้าย กลับไปตั้งช่องต่อ</div>
+    <button class="b" data-op="reset">↺ กลับไปที่เดิม</button>
+  </div>
+  <span style="flex:1"></span>
+  <div class="acts" id="acts"><button class="b" data-op="cancel">Backspace · ยกเลิก</button><button class="b ok" data-op="done">Enter · เสร็จ</button></div>
+  <div class="keys">
+    <span data-show="setup"><kbd>Tab</kbd> สลับ 🚶 เดิน / 🖱️ คลิก-ลาก<br></span>
+    <kbd>คลิกขวาค้าง</kbd> หมุนกล้องดูรอบ ๆ (โหมดคลิก)<br>
+    <span data-show="drag"><kbd>Shift</kbd> ค้างไว้ = ขยับละเอียด<br></span>
+    <kbd>Enter</kbd> / <kbd>Home</kbd> เสร็จ · <kbd>Backspace</kbd> ยกเลิก
+  </div>
+</div>
+<div class="fin" id="fin"><div class="box">
+  <h3 id="finTitle">เสร็จแล้ว จะบันทึกแม่แบบไหม</h3>
+  <div id="finNormal" style="display:flex;flex-direction:column;gap:8px">
+    <button class="b gold" data-fin="none">✅ เสร็จ ไม่บันทึกแม่แบบ</button>
+    <button class="b" data-fin="update" id="finUpd">📋 เสร็จ + อัปเดตแม่แบบเดิม</button>
+    <div class="hr"></div>
+    <input type="text" id="finName" maxlength="40" placeholder="ชื่อแม่แบบใหม่">
+    <button class="b" data-fin="new">📋 เสร็จ + บันทึกเป็นแม่แบบใหม่</button>
+  </div>
+  <div id="finTpl" style="display:flex;flex-direction:column;gap:8px">
+    <input type="text" id="finNewName" maxlength="40" placeholder="ชื่อแม่แบบใหม่">
+    <label id="finApplyRow"><input type="checkbox" id="finApply"> <span id="finApplyTxt">อัปเดตกระถางที่ใช้แม่แบบนี้ด้วย</span></label>
+    <button class="b gold" data-fin="tpl">💾 บันทึกแม่แบบ</button>
+  </div>
+  <button class="b" data-fin="back">← กลับไปแก้ต่อ (Backspace)</button>
+</div></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
+  const SIZE_TH = { s: "ต้นเล็ก", m: "ต้นกลาง", l: "ต้นใหญ่" };
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  let st = { pose: { scale: 1 }, step: 0, setup: false };
+  function show(key, yes) { for (const el of document.querySelectorAll(`[data-show="${key}"]`)) el.classList.toggle("sh", !!yes), el.style.setProperty("display", yes ? (el.tagName === "SPAN" ? "inline" : "flex") : "none", "important"); }
+  function render() {
+    const step = Number(st.step) || 0, setup = !!st.setup;
+    document.body.classList.toggle("walk", !!st.walk);
+    document.body.classList.toggle("cam", !!st.cam);
+    const can = !setup && st.mode === "can", place = !setup && st.mode === "place", hp = !setup && st.mode === "hp";
+    show("hp", hp);
+    if (hp && st.hp) {
+      $("pZ").textContent = st.hp.plantZ ?? 45; $("pS").textContent = "×" + (st.hp.plantScale ?? 1);
+      if (st.hp.view === "plant") hpSel = "plant"; else if (hpSel === "plant") hpSel = "harvest";
+      for (const el of document.querySelectorAll("[data-hpk]")) el.classList.toggle("on", el.dataset.hpk === hpSel);
+      $("hpView").textContent = st.hp.view === "plant" ? "กำลังดู: ปุ่มปลูก (ป้ายและปุ่มเก็บซ่อนไว้)" : "กำลังดู: ป้าย + ปุ่มเก็บ (กด 🌱 ปุ่มปลูก เพื่อดูปุ่มปลูก)";
+    }
+    if (hp && st.hp) { $("hZ").textContent = st.hp.harvestZ; $("hS").textContent = "×" + st.hp.harvestScale; $("lZ").textContent = st.hp.labelZ; $("lS").textContent = "×" + st.hp.labelScale; }
+    show("place", place);
+    $("acts").style.display = place ? "none" : "";
+    show("setup", setup); show("s1", setup && step === 1); show("s2", setup && step === 2); show("s3", setup && step === 3); show("pot", !setup && !can && !place && !hp); show("can", can); show("drag", (!setup && !hp) || step === 3);
+    show("tpledit", setup && !!st.tplEdit);
+    show("ground", place && !!st.ground); show("ground2", !setup && !can && !place && !!st.ground); show("back", !setup && !can && !place && !!st.back);
+    show("canmove", setup && step > 1 && !!st.canMove && !st.tplNew); show("pointonly", setup && !!st.pointOnly);
+    if (st.tplEdit) $("tplEditNote").textContent = st.tplNew ? "➕ กำลังสร้างแม่แบบใหม่ · เสร็จแล้วกระถางนี้อยู่ในรายการจุดปลูก (ยกเลิก = เอาออก)" : `✏️ กำลังแก้แม่แบบ "${st.tplEdit}" · เสร็จแล้วกระถางนี้อยู่ในรายการจุดปลูก (ยกเลิก = เอาออก)`;
+    if ($("fxName")) $("fxName").textContent = st.fxName || "(ไม่มีเอฟเฟกต์)";
+    $("canScale").textContent = st.target === "water" ? "ขนาดสายน้ำ: ล้อเมาส์ หรือปุ่ม − / + ด้านล่าง" : `ขนาดบัว ×${(st.pose && st.pose.scale) || 1} (ล้อเมาส์)`;
+    if (can && st.can) {
+      const c = st.can;
+      if (document.activeElement !== $("canModel") && (st.models || []).some((x) => x.path === c.model)) $("canModel").value = "";
+      $("canDef").style.display = c.isDefault ? "none" : "";
+      $("cPer").textContent = c.per || 0;
+      const tot = (n) => Math.min(15, Math.round((Number(c.sec) + Number(c.per || 0) * (n - 1)) * 10) / 10);
+      const noCan = !c.model, noW = !!c.noWater;
+      $("cNoWater").textContent = noW ? "🚫 ไม่ใช้สายน้ำ (กดเพื่อเปิด)" : "💧 ใช้สายน้ำ (กดเพื่อปิด)"; $("cNoWater").classList.toggle("on", !noW);
+      $("cTotal").textContent = noCan && noW ? "ไม่ใช้ทั้งบัวและสายน้ำ = ปลูกทันที ไม่มีอะไรลอย" : `ปลูก 1 ต้น ${tot(1)} วิ · 4 ต้น ${tot(4)} วิ · 9 ต้น ${tot(9)} วิ (รวมสูงสุด 15 วิ)`;
+      const fs = st.fxSets;
+      $("setsOff").style.display = fs ? "none" : ""; $("setsOn").style.display = fs ? "" : "none";
+      if (fs) for (const [id, k] of [["setAnim", "anim"], ["setSnd", "snd"], ["setDone", "done"], ["setHand", "hand"], ["setObj", "obj"], ["setCombo", "combo"]]) {
+        const li = fs[k] || [], cur = (c.sets || {})[k] || "", key = li.map((x) => x.id + x.name).join("|") + "#" + cur;
+        if ($(id)._k !== key) { $(id)._k = key; $(id).innerHTML = `<option value="">(ไม่ใช้)</option>${cur && !li.some((x) => x.id === cur) ? `<option value="${esc(cur)}">(ชุดที่ถูกลบ)</option>` : ""}${li.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.len ? ` · ${x.len} วิ` : ""}</option>`).join("")}`; }
+        $(id).value = cur;
+      }
+      $("cTilt").textContent = c.tilt; if ($("cRoll")) $("cRoll").textContent = c.roll || 0; $("cSec").textContent = c.sec; $("cFxs").textContent = c.fxScale; $("cClipSec").textContent = c.clipSec; $("cWTilt").textContent = c.wTilt || 0;
+      const wt = st.target === "water";
+      $("tgCan").classList.toggle("on", !wt); $("tgWater").classList.toggle("on", wt);
+      $("canHelp").textContent = wt ? "ลากลูกศร = ขยับสายน้ำ · วงทอง = หมุนสายน้ำ · วงฟ้า = เอียงสายน้ำ · ล้อเมาส์ = ขนาดสายน้ำ · สายน้ำผูกกับบัว ย้ายบัวแล้วน้ำตามไปด้วย" : "ลากลูกศร = ขยับบัว · วงทอง = หมุนซ้ายขวา · วงฟ้า = เอียงหัวบัว · วงชมพู = เอียงข้าง · ล้อเมาส์ = ย่อ/ขยาย · น้ำไหลวนให้ดูตลอด";
+      const ml = st.models || [], mk = ml.map((x) => x.path).join("|") + "#" + c.model;
+      if ($("canSel")._k !== mk) { $("canSel")._k = mk; const known = ml.some((x) => x.path === c.model);
+        $("canSel").innerHTML = `<option value="-">🚫 (ไม่ใช้บัว)</option>${known || !c.model ? "" : `<option value="${esc(c.model)}">(path เอง) ${esc(String(c.model).split("/").pop().split(".")[0])}</option>`}${ml.map((x) => `<option value="${esc(x.path)}">🫖 ${esc(x.name)}</option>`).join("")}`; }
+      $("canSel").value = c.model || "-";
+      const fl = st.fxList || [], fk = fl.map((x) => x.path).join("|");
+      if ($("fxSel")._k !== fk) { $("fxSel")._k = fk; $("fxSel").innerHTML = fl.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join("") || `<option value="">(ไม่พบเอฟเฟกต์น้ำ)</option>`; }
+      $("fxSel").value = String(st.fxIdx || 0);
+      const an = st.anims || [], ak = an.map((x) => x.path).join("|") + "#" + c.clip;
+      if ($("clipSel")._k !== ak) { $("clipSel")._k = ak; const known = !c.clip || an.some((x) => x.path === c.clip);
+        $("clipSel").innerHTML = `<option value="">(ไม่มีท่า)</option>${known ? "" : `<option value="${esc(c.clip)}">(เดิม) ${esc(String(c.clip).split("/").pop().split(".")[0])}</option>`}${an.map((x) => `<option value="${esc(x.path)}">${esc(x.name)}</option>`).join("")}`; }
+      $("clipSel").value = c.clip || "";
+    }
+    for (const el of document.querySelectorAll('[data-op="spread"]')) el.disabled = !!st.one || !!st.locked;
+    $("spread").style.display = st.one ? "none" : "";
+    $("spreadHelp").style.display = st.one ? "none" : "";
+    $("finNormal").style.display = st.tplEdit ? "none" : "flex";
+    $("finTpl").style.display = st.tplEdit ? "flex" : "none";
+    $("finTitle").textContent = st.tplNew ? "บันทึกแม่แบบใหม่" : st.tplEdit ? `บันทึกแม่แบบ "${st.tplEdit}"` : "เสร็จแล้ว จะบันทึกแม่แบบไหม";
+    $("finNewName").style.display = st.tplNew ? "" : "none";
+    $("finApplyRow").style.display = st.tplNew ? "none" : "";
+    $("finUpd").style.display = st.tplName ? "" : "none";
+    $("finUpd").textContent = `📋 เสร็จ + อัปเดตแม่แบบ "${st.tplName || ""}"`;
+    $("finApplyTxt").textContent = `อัปเดตกระถางที่ใช้แม่แบบนี้ด้วย (${Number(st.tplUses) || 0} จุด)`;
+    $("title").textContent = st.title || "-";
+    $("crumb").textContent = setup ? `${st.tplNew ? "แม่แบบใหม่" : st.tplEdit ? "แก้แม่แบบ" : "กำหนดจุดปลูก"}${st.pot ? " · " + st.pot : ""}` : st.mode === "can" ? "ตั้งบัวรดน้ำ" : st.mode === "hp" ? "ตั้งค่าฟาร์ม" : st.mode === "place" ? "วางกระถาง" : "ย้ายกระถาง";
+    $("mode").textContent = st.walk ? "🚶 โหมดเดิน · กด Tab เพื่อคลิก/ลาก" : "🖱️ โหมดคลิก/ลาก · กด Tab เพื่อเดิน";
+    $("modeHelp").textContent = st.walk ? "เดินด้วย W/A/S/D และหมุนกล้องได้ปกติ · ปุ่มในหน้าต่างนี้กดไม่ได้จนกว่าจะกด Tab" : "ตัวละครหยุดอยู่กับที่ · เมาส์ใช้คลิก/ลากในฉาก · กด Tab เมื่ออยากเดินไปดูมุมอื่น";
+    for (const b of document.querySelectorAll(".steps button")) b.classList.toggle("on", Number(b.dataset.v) === step);
+    $("pot").textContent = st.pot || "(ยังไม่ได้เลือก)";
+    const c = st.counts || { s: 0, m: 0, l: 0 }, max = Number(st.max) || 6, cur = c[st.size] || 0;
+    $("sizeOn").innerHTML = ["l", "m", "s"].map((z) => `<button class="${c[z] ? "on" : "off"}" data-op="sizeOn" data-v="${z}">${c[z] ? "✅" : "🚫"} ${SIZE_TH[z]}</button>`).join("");
+    $("sizes").innerHTML = ["s", "m", "l"].filter((z) => c[z] || st.size === z).map((z) => `<button class="${st.size === z ? "on" : ""}" data-op="size" data-v="${z}">${SIZE_TH[z]} ${c[z] || "ปิด"}</button>`).join("");
+    $("sizeTh").textContent = `${SIZE_TH[st.size] || ""} (1–${max})`;
+    $("counts").innerHTML = Array.from({ length: max }, (_, i) => i + 1).map((n) => `<button class="${!st.one && cur === n ? "on" : ""}" data-op="count" data-v="${n}">${n}</button>`).join("");
+    if ($("ghost")) { $("ghost").classList.toggle("on", !!st.noGhost); $("ghost").textContent = st.noGhost ? "👻 ซ่อนต้นอยู่ · กด H เพื่อดู" : "👻 ซ่อนต้นตัวอย่าง (H)"; }
+    $("one").classList.toggle("on", !!st.one); $("one").textContent = st.one ? "✋ วางทีละต้น (เปิดอยู่)" : "✋ วางทีละต้น";
+    $("lock").style.display = st.locked ? "block" : "none";
+    $("sum").textContent = ["l", "m", "s"].map((z) => `${SIZE_TH[z]} ${c[z] || 0}`).join(" · ") + (Number(st.sel) >= 0 ? ` · เลือกช่อง ${Number(st.sel) + 1}` : "");
+    $("types").innerHTML = (st.types || []).map((t) => `<button class="${t.id === st.typeId || (st.title || "").includes(t.name) ? "on" : ""}" data-op="type" data-v="${esc(t.id)}">${esc(t.name)}${t.set ? " ✏️" : ""}</button>`).join("") || `<span class="m">ยังไม่มีพืชที่เปิดให้ปลูกที่มีช่องในกระถางนี้</span>`;
+    $("scale").textContent = `ขนาด ×${(st.pose && st.pose.scale) || 1}`;
+    $("stage").classList.toggle("hot", !!st.hover && !st.drag);
+    $("stage").classList.toggle("drag", !!st.drag);
+  }
+  const stage = $("stage");
+  let pending = null, raf = 0, down = false, lastWheel = 0;
+  const finOpen = () => document.body.classList.contains("finon");
+  function openFin() {
+    if (!st.setup || !st.pot || st.pointOnly) return send("g:op", { op: "done" });
+    document.body.classList.add("finon");
+    $("finName").value = $("finName").value || st.pot || "";
+    if (st.tplNew && !$("finNewName").value) $("finNewName").value = st.newName || st.pot || "";
+    $("finApply").checked = false;
+  }
+  const closeFin = () => document.body.classList.remove("finon");
+  function pickFin(k) {
+    if (k === "back") return closeFin();
+    closeFin();
+    if (k === "tpl") return send("g:op", { op: "done", v: { tpl: "edit", apply: $("finApply").checked, name: $("finNewName").value.trim() } });
+    if (k === "new") return send("g:op", { op: "done", v: { tpl: "new", name: $("finName").value.trim() || st.pot } });
+    send("g:op", { op: "done", v: { tpl: k } });
+  }
+  const frac = (e) => ({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight, shift: e.shiftKey });
+  const flush = () => { raf = 0; if (pending) { send("g:move", pending); pending = null; } };
+  stage.addEventListener("mousemove", (e) => { pending = frac(e); if (!raf) raf = requestAnimationFrame(flush); });
+  window.addEventListener("mousemove", (e) => { if (down && e.target !== stage) { pending = frac(e); if (!raf) raf = requestAnimationFrame(flush); } });
+  // v2.6.5 ปรับปุ่ม/ป้าย: ลากขึ้นลงบนจอ = ความสูง (1 px = 0.5 ซม.) · ล้อเมาส์ = ขนาด
+  let hpSel = "harvest", hpDrag = null, hpT = 0;
+  const HPK = { harvest: ["harvestZ", "harvestScale", -100, 300], label: ["labelZ", "labelScale", 0, 300], plant: ["plantZ", "plantScale", -100, 300] };
+  const hpMode = () => !st.setup && st.mode === "hp" && st.hp;
+  window.addEventListener("mousemove", (e) => {
+    if (!hpDrag) return;
+    const [zk, , lo, hi] = HPK[hpSel], val = Math.round(Math.min(hi, Math.max(lo, hpDrag.v0 + (hpDrag.y0 - e.clientY) * 0.5)));
+    if (val === hpDrag.last) return; hpDrag.last = val; st.hp[zk] = val; render();
+    const now = Date.now(); if (now - hpT > 90) { hpT = now; send("g:op", { op: "set", v: { k: zk, val } }); } else { clearTimeout(hpDrag.tm); hpDrag.tm = setTimeout(() => send("g:op", { op: "set", v: { k: zk, val } }), 100); }
+  });
+  window.addEventListener("mouseup", () => { if (hpDrag) { const [zk] = HPK[hpSel]; clearTimeout(hpDrag.tm); send("g:op", { op: "set", v: { k: zk, val: st.hp[zk] } }); hpDrag = null; stage.classList.remove("drag"); } });
+  stage.addEventListener("mousedown", (e) => { e.preventDefault();
+    if (hpMode() && e.button === 0) { const [zk] = HPK[hpSel]; hpDrag = { y0: e.clientY, v0: Number(st.hp[zk]) || 0, last: null }; stage.classList.add("drag"); return; }
+    if (e.button === 0) down = true; send("g:down", { ...frac(e), button: e.button }); });
+  window.addEventListener("mouseup", (e) => { if (e.button === 0 && down) { down = false; send("g:up", {}); } });
+  window.addEventListener("blur", () => { if (down) { down = false; send("g:up", {}); } });
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp")) return; e.preventDefault();
+    if (finOpen()) return;
+    if (hpMode()) { const [, sk] = HPK[hpSel], val = Math.round(Math.min(3, Math.max(0.5, (Number(st.hp[sk]) || 1) + (e.deltaY > 0 ? -0.05 : 0.05))) * 100) / 100; st.hp[sk] = val; render(); return send("g:op", { op: "set", v: { k: sk, val } }); }
+    if ((st.setup && Number(st.step) === 3) || (!st.setup && st.mode === "can")) send("g:scale", { v: (e.deltaY > 0 ? -0.05 : 0.05) * (e.shiftKey ? 0.2 : 1) });
+    else if (st.setup && Number(st.step) === 2 && !st.one) { const now = Date.now(); if (now - lastWheel > 120) { lastWheel = now; send("g:op", { op: "spread", v: e.deltaY > 0 ? -1 : 1 }); } }
+  }, { passive: false });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.fin) return pickFin(b.dataset.fin);
+    if (b.dataset.ctarget) return send("g:op", { op: "target", v: b.dataset.ctarget });
+    if (b.dataset.cset === "model") return send("g:op", { op: "set", v: { k: "model", val: $("canModel").value.trim() } });
+    if (b.dataset.cset === "fxPath") { const v = $("fxPath").value.trim(); $("fxPath").value = ""; return send("g:op", { op: "fxPath", v }); }
+    if (b.dataset.cnowater && st.can) return send("g:op", { op: "set", v: { k: "noWater", val: !st.can.noWater } });
+    if (b.dataset.cdef) return send("g:op", { op: "set", v: { k: "model", val: "" } });
+    if (b.dataset.hpk) { hpSel = b.dataset.hpk; send("g:op", { op: "view", v: hpSel === "plant" ? "plant" : "harvest" }); render(); return; }
+    if (b.dataset.hstep) { const [k, d] = b.dataset.hstep.split(":"); return send("g:op", { op: "step", v: { k, d: Number(d) } }); }
+    if (b.dataset.cstep && st.can) { const [k, d] = b.dataset.cstep.split(":"); const v = Math.round((Number(st.can[k]) + Number(d)) * 100) / 100; return send("g:op", { op: "set", v: { k, val: v } }); }
+    if (b.dataset.op === "done" && st.setup) return openFin();
+    if (b.dataset.sc) return send("g:scale", { v: Number(b.dataset.sc) });
+    if (b.dataset.op) {
+      if (b.dataset.op === "type") st.typeId = b.dataset.v;
+      return send("g:op", { op: b.dataset.op, v: b.dataset.v });
+    }
+  });
+  let vOn = false;
+  const vKey = (e, on) => { if (e.code !== "KeyV" || st.setup || !st.ground || st.mode === "place") return false; const typing = e.target && e.target.tagName === "INPUT"; if (typing) return false; if (vOn !== on) { vOn = on; send("g:op", { op: "plants", v: on }); } return true; };
+  window.addEventListener("keyup", (e) => { vKey(e, false); });
+  window.addEventListener("keydown", (e) => {
+    if (vKey(e, true)) return;
+    const map = { Enter: "done", NumpadEnter: "done", F6: "done", Home: "done", Escape: "cancel", Backspace: "cancel", Tab: "walk", Delete: "del", KeyF: "pickNear", KeyH: "ghost" };
+    const o = map[e.code]; if (!o) return;
+    const typing = e.target && (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type === "text"));
+    if (typing && !finOpen()) {
+      if (o === "done" && e.target.id === "canModel") { e.preventDefault(); return send("g:op", { op: "set", v: { k: "model", val: e.target.value.trim() } }); }
+      if (o === "done" && e.target.id === "fxPath") { e.preventDefault(); const v = e.target.value.trim(); e.target.value = ""; return send("g:op", { op: "fxPath", v }); }
+      if (o !== "done" && o !== "walk") return;
+    }
+    if (finOpen()) {
+      if (e.target && e.target.tagName === "INPUT" && e.target.type === "text" && o !== "done" && e.code !== "Escape") return;
+      e.preventDefault();
+      if (o === "cancel") closeFin();
+      else if (o === "done") pickFin(e.target && e.target.id === "finName" ? "new" : st.tplEdit ? "tpl" : "none");
+      return;
+    }
+    e.preventDefault();
+    if (o === "done" && st.setup) return openFin();
+    if (o === "del" && !(st.setup && Number(st.step) === 2)) return;
+    if (o === "pickNear" && !(st.setup && Number(st.step) === 1)) return;
+    if (o === "walk" && !st.setup) return;
+    if (o === "ghost" && !(st.setup && Number(st.step) === 3)) return;
+    send("g:op", { op: o });
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "fxSel" && e.target.value !== "") send("g:op", { op: "fxPick", v: Number(e.target.value) });
+    if (e.target.id === "canSel" && e.target.value) send("g:op", { op: "set", v: { k: "model", val: e.target.value } });
+    if (e.target.dataset && e.target.dataset.cset2) send("g:op", { op: "set", v: { k: `set:${e.target.dataset.cset2}`, val: e.target.value } });
+    if (e.target.id === "clipSel") send("g:op", { op: "set", v: { k: "clip", val: e.target.value } });
+  });
+  // ---- dropdown ทำเอง: ซ่อน <select> แล้วใช้ปุ่ม + รายการ (ค้นหาได้) แทน ----
+  let ddOpen = null;
+  function ddClose() { if (ddOpen) { ddOpen.remove(); ddOpen = null; } }
+  function ddSync() {
+    for (const sel of document.querySelectorAll(".cset select")) {
+      let b = sel._ddb;
+      if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "ddb"; sel.after(b); sel._ddb = b; b.addEventListener("click", (e) => { e.stopPropagation(); ddShow(sel); }); }
+      const o = sel.options[sel.selectedIndex]; b.textContent = o ? o.textContent : "-";
+    }
+  }
+  function ddShow(sel) {
+    if (ddOpen && ddOpen._sel === sel) return ddClose();
+    ddClose();
+    const r = sel._ddb.getBoundingClientRect(), box = document.createElement("div");
+    box.className = "ddl"; box._sel = sel;
+    box.style.left = r.left + "px"; box.style.width = Math.max(r.width, 220) + "px";
+    const below = window.innerHeight - r.bottom;
+    const above = r.top;
+    if (below < 240 && above > below) { box.style.bottom = (window.innerHeight - r.top + 4) + "px"; box.style.maxHeight = Math.min(320, above - 12) + "px"; }
+    else { box.style.top = (r.bottom + 4) + "px"; box.style.maxHeight = Math.min(320, below - 12) + "px"; }
+    box.innerHTML = `<input placeholder="🔍 ค้นหา" autocomplete="off"><div class="its"></div>`;
+    const list = box.querySelector(".its"), q = box.querySelector("input");
+    const fill = () => { const t = q.value.trim().toLowerCase();
+      list.innerHTML = [...sel.options].map((o, i) => (!t || o.textContent.toLowerCase().includes(t)) ? `<div class="it ${i === sel.selectedIndex ? "on" : ""}" data-i="${i}">${esc(o.textContent)}</div>` : "").join("") || `<div class="it" style="opacity:.6">ไม่พบ</div>`; };
+    fill();
+    q.addEventListener("input", fill);
+    q.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape" || e.key === "Backspace" && !q.value) { e.preventDefault(); ddClose(); } });
+    list.addEventListener("click", (e) => { const it = e.target.closest("[data-i]"); if (!it) return; e.stopPropagation(); sel.selectedIndex = Number(it.dataset.i); sel.dispatchEvent(new Event("change", { bubbles: true })); ddClose(); ddSync(); });
+    box.addEventListener("click", (e) => e.stopPropagation());
+    document.body.appendChild(box); ddOpen = box; q.focus();
+    const on = list.querySelector(".on"); if (on) on.scrollIntoView({ block: "center" });
+  }
+  document.addEventListener("click", () => ddClose());
+  on("g:state", (d) => { if (!d) return; st = { ...st, ...d }; render(); ddSync(); });
+  render(); ddSync();
+  send("g:ready", null);
+})();
+</script>
+</body>
+</html>

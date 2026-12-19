@@ -1,0 +1,86 @@
+/* Portkey_Farm v3.0.0 — หน้า 🌱 ฟาร์ม ในเมนู ADMIN (sixski-admin) · ธีมเดิมของเมนู F6 ปรับเป็นโทนเมนู ADMIN */
+.pkf, #pkf-shrink, .pkf-dd, .pkf-modal {
+  --bg: #0c0c0e; --panel: #18181b; --panel-2: #1f1f23; --line: #2c2c31;
+  --gold: #7bb6ff; --text: #ececee; --muted: #9a9aa2; --ok: #34c759; --bad: #ff8a7a; --accent: #2f6fde; --radius: 12px;
+  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; --good: #34c759; --title-font: Taviraj, serif;
+}
+.pkf { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 12px; color: var(--text); font-size: 13px; }
+.pkf .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
+.pkf .btn:hover:not(:disabled) { background: #333339; }
+.pkf .btn.alt { background: #232327; }
+.pkf .btn.bad { background: #3a1715; color: #ff9a8d; }
+.pkf .btn.blue { background: #2f6fde; color: #fff; }
+.pkf .btn:disabled { opacity: .35; cursor: default; }
+.pkf input, .pkf select, .pkf textarea { font-family: inherit; font-size: 13px; background: #0f0f11; color: var(--text); border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
+.pkf input:focus, .pkf select:focus, .pkf textarea:focus { border-color: #2f6fde; }
+.pkf textarea { width: 100%; min-height: 60px; resize: vertical; }
+.pkf label { color: var(--muted); font-size: 12px; }
+.pkf .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pkf .col { display: flex; flex-direction: column; gap: 4px; }
+.pkf .muted { color: var(--muted); }
+.pkf .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.pkf .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; margin: 0; }
+.pkf .card.empty { opacity: .3; min-height: 120px; justify-content: center; }
+.pkf .icon { font-size: 38px; line-height: 1; }
+.pkf .pic { width: 52px; height: 52px; object-fit: contain; }
+.pkf table { width: 100%; border-collapse: collapse; }
+.pkf th, .pkf td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #26262b; vertical-align: middle; }
+.pkf th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.pkf tr[data-pick] { cursor: pointer; }
+.pkf tr[data-pick]:hover { background: #202024; }
+.pkf tr.sel { background: #1d2a3d; }
+.pkf .subwrap { display: flex; gap: 12px; align-items: flex-start; }
+.pkf .side { width: 140px; flex: none; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; }
+.pkf .side button { text-align: left; padding: 8px 10px; border-radius: 9px; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
+.pkf .side button:hover { color: var(--text); background: #202024; }
+.pkf .side button.on { background: #1d2a3d; color: #7bb6ff; }
+.pkf .subpage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.pkf .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+.pkf .split.wide { grid-template-columns: 1fr 1.5fr; }
+.pkf .box { width: auto; max-height: none; overflow: visible; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.pkf .box h3 { margin: 0; color: #fff; font-size: 15px; }
+.pkf .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid currentColor; color: inherit; margin-left: 0; }
+.pkf td input[type=number] { width: 64px; }
+.pkf td select { max-width: 170px; }
+.pkf td .icon { font-size: 20px; }
+.pkf kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+.pkf-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; }
+.pkf-modal.show { display: flex; }
+.pkf-mbox { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; color: #ececee; font-size: 13px; }
+.pkf-mrow { display: flex; justify-content: flex-end; gap: 7px; }
+/* หน้าต่างดูกระเป๋าผู้เล่น (ลอยทับเมนู) */
+
+/* v2.0.0 ไล่ดูในจอเกม: ซ่อนเมนูทั้งหมด เหลือแผงเล็กด้านขวา + ภาพตัวอย่างรูป */
+html.pkf-shrunk #app, html.pkf-shrunk .sheet, html.pkf-shrunk #sheet { visibility: hidden !important; }
+#pkf-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: rgba(18,18,21,.92); border: 1px solid #2c2c31; border-radius: 14px; padding: 12px; color: #ececee; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
+#pkf-shrink .t { font-weight: 700; color: #7bb6ff; }
+#pkf-shrink .l { font-size: 15px; font-weight: 700; word-break: break-word; }
+#pkf-shrink .i { color: #9a9aa2; font-size: 12px; }
+#pkf-shrink .k { display: flex; flex-direction: column; gap: 3px; color: #c9c9cf; font-size: 12px; }
+#pkf-shrink kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+#pkf-shrink .b { display: flex; gap: 5px; }
+#pkf-shrink .b button { flex: 1; padding: 6px 0; border-radius: 8px; border: none; background: #2a2a2f; color: #ececee; cursor: pointer; font-weight: 700; }
+#pkf-shrink .b button:hover { background: #333339; }
+
+/* แท็บย่อยของฟาร์ม (แถวบน) */
+.pkf .pkf-tabs { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.pkf .pkf-tabs:empty { display: none; }
+.pkf .pkf-tabs button { padding: 7px 12px; border-radius: 9px; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
+.pkf .pkf-tabs button:hover { color: var(--text); background: #202024; }
+.pkf .pkf-tabs button.on { background: #1d2a3d; color: #7bb6ff; }
+.pkf .pkf-page { display: flex; flex-direction: column; gap: 12px; }
+.pkf .btn.blue, .pkf .btn.gold { background: #2f6fde; color: #fff; border-color: #2f6fde; }
+.pkf .btn.ok { background: #1e3a24; color: #6ee38a; }
+.pkf h2, .pkf h3, .pkf h4 { color: #fff; margin: 0; }
+.pkf .empty, .pkf + .empty { color: var(--muted); padding: 20px; }
+/* ช่องเลือกแบบวาดเอง */
+.pkf-dd { position: fixed; z-index: 210; display: flex; flex-direction: column; background: #1d1d21; border: 1px solid #3a3a3f; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow: hidden; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; }
+.pkf-ddq { margin: 6px; flex: none; background: #0f0f11; color: #ececee; border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
+.pkf-ddl { overflow: auto; padding: 4px 0; }
+.pkf-ddg { padding: 6px 10px 3px; border-top: 1px solid #2c2c31; font-size: 11px; color: #7bb6ff; }
+.pkf-ddo { padding: 6px 12px; cursor: pointer; color: #ececee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkf-ddo:hover { background: #26324a; }
+.pkf-ddo.on { background: #1d2a3d; color: #7bb6ff; box-shadow: inset 3px 0 0 #2f6fde; }
+.pkf-ddo.off { opacity: .4; cursor: default; }
+.pkf-modal .btn { padding: 6px 12px; border-radius: 9px; border: none; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
+.pkf-modal .btn.bad { background: #3a1715; color: #ff9a8d; }

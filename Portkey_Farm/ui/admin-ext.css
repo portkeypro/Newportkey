@@ -1,0 +1,521 @@
+/* แท็บ 🌱 ฟาร์ม v1.4.0 ในเมนู F6 (โหลดเข้าไปในหน้าของ Portkey_Admin)
+   ใช้สีจากตัวแปรธีมของ Admin (--panel, --line, --gold ...) เพื่อให้เข้ากับธีมเมนู */
+.pkf .fp-g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pkf .fp-g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.pkf .btn.mini { padding: 3px 8px; font-size: 12px; }
+.pkf .btn.gold { background: var(--gold); color: #1a1408; border-color: var(--gold); font-weight: 700; }
+.pkf .btn.gold:hover { filter: brightness(1.08); }
+.pkf .pill { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; cursor: pointer; }
+.pkf .pill.on { border-color: var(--gold); color: var(--gold); background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--gold); }
+.pkf .fp-warn { border: 1px solid #a16207; background: rgba(161, 98, 7, .18); color: #fde68a; border-radius: 4px; padding: 7px 10px; font-size: 13px; }
+.pkf .ok { color: var(--ok); }
+.pkf .toprow { margin-bottom: 10px; }
+
+/* รูปเล็ก */
+.pkf .fp-thumb { width: 30px; height: 30px; object-fit: contain; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); flex: none; }
+.pkf .fp-ph { width: 30px; height: 30px; border-radius: 4px; border: 1px dashed var(--line); color: var(--muted); font-size: 8px; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.1; flex: none; }
+.pkf .fp-imgsel { display: flex; gap: 8px; align-items: center; }
+.pkf .fp-imgsel select { flex: 1; min-width: 0; }
+.pkf .fp-time { display: inline-flex; gap: 4px; align-items: center; }
+.pkf .fp-time input { width: 70px; }
+
+/* ชนิดพืช: 2 กล่อง อนุญาต/ไม่อนุญาต */
+.pkf .fp-two { display: grid; grid-template-columns: 1fr 64px 1fr; gap: 10px; align-items: stretch; }
+.pkf .fp-col { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 10px; min-height: 260px; display: flex; flex-direction: column; gap: 5px; }
+.pkf .fp-col h4 { margin: 0 0 4px; color: var(--muted); font-size: 14px; }
+.pkf .fp-col h4.ok { color: var(--ok); }
+.pkf .fp-col.over { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.pkf .fp-mid { display: flex; flex-direction: column; gap: 8px; justify-content: center; align-items: center; }
+.pkf .fp-mid .btn { width: 48px; font-size: 18px; }
+.pkf .fp-it { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid transparent; border-radius: 4px; background: var(--panel); cursor: grab; }
+.pkf .fp-it b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.pkf .fp-it:hover { border-color: var(--line); }
+.pkf .fp-it.sel { border-color: var(--gold); background: var(--bg); }
+.pkf .fp-sz { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+
+/* หน้าต่างลอย (ตั้งค่าพืช, เลือกพร็อพ) */
+.pkf .fp-modal { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.pkf .fp-win { width: min(880px, 94%); max-height: 92%; background: var(--panel); border: 1px solid var(--gold); border-radius: var(--radius); display: flex; flex-direction: column; box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+.pkf .fp-win header { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.pkf .fp-win header h2 { margin: 0; font-size: 17px; color: var(--gold); }
+.pkf .fp-win header .x { margin-left: auto; }
+.pkf .fp-body { padding: 12px 14px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.pkf .fp-win footer { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-top: 1px solid var(--line); }
+
+/* ขั้นการโต */
+.pkf .fp-stages { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pkf .fp-stage { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 7px; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pkf .fp-stage b { color: var(--gold); font-size: 12px; }
+.pkf .fp-stage select, .pkf .fp-stage input { width: 100%; font-size: 11px; min-width: 0; }
+.pkf .fp-stage .fp-time input { width: 54px; }
+.pkf .fp-stage label { font-size: 11px; }
+
+/* ตัวอย่างป้ายเหนือต้น */
+.pkf .fp-scene { position: relative; height: 170px; border-radius: 4px; background: linear-gradient(#2a3550, #3b4f66); display: flex; flex-direction: column; align-items: center; padding-top: 18px; overflow: hidden; }
+.pkf .fp-scene:after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 28%; background: #34402a; }
+.pkf .fp-dia { position: relative; width: 62px; height: 62px; z-index: 1; }
+.pkf .fp-dia .in { position: absolute; inset: 8px; transform: rotate(45deg); background: radial-gradient(#3b2752, #1c1029); border: 2px solid #e8c66a; box-shadow: 0 0 0 2px #6d3fa0, 0 0 10px rgba(168, 85, 247, .55); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pkf .fp-dia .in img { width: 130%; height: 130%; object-fit: contain; transform: rotate(-45deg); }
+.pkf .fp-dia .in b { transform: rotate(-45deg); color: #f3d58e; font-size: 18px; }
+.pkf .fp-t { z-index: 1; margin-top: 4px; color: #f3d58e; font-size: 13px; font-weight: 700; text-shadow: 0 1px 2px #000; }
+.pkf .fp-n { z-index: 1; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000; }
+.pkf .fp-pl { position: relative; z-index: 1; width: 180px; height: fit-content; padding: 9px 12px; text-align: center; }
+.pkf .fp-pl .n { font-size: 15px; font-weight: 700; margin-bottom: 5px; }
+.pkf .fp-pl .bar { height: 6px; overflow: hidden; background: rgba(0, 0, 0, .4); }
+.pkf .fp-pl .bar i { display: block; height: 100%; background: #e8c66a; }
+.pkf .fp-pl .s { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; }
+.pkf .fp-pl.gold { background: rgba(12, 9, 6, .8); border: 1px solid #c9a24c; outline: 1px solid rgba(201, 162, 76, .35); outline-offset: 3px; color: #f3e3b5; }
+.pkf .fp-pl.gold .n { font-family: Taviraj, Georgia, "Leelawadee UI", serif; }
+.pkf .fp-pl.image { background-size: 100% 100%; border-radius: 4px; padding: 14px 18px; color: #fff; }
+.pkf .fp-pl.image .n, .pkf .fp-pl.image .s { text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
+
+/* จุดปลูก */
+.pkf .fp-plist { display: flex; flex-direction: column; gap: 5px; max-height: 420px; overflow: auto; }
+.pkf .fp-prow { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: pointer; }
+.pkf .fp-prow small { display: block; color: var(--muted); font-size: 12px; }
+.pkf .fp-prow:hover { border-color: var(--gold); }
+.pkf .fp-prow.on { border-color: var(--gold); background: var(--bg); box-shadow: inset 3px 0 0 var(--gold); }
+.pkf .fp-prow.off { opacity: .55; cursor: default; }
+.pkf .fp-slots { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.pkf .fp-top { position: relative; width: 170px; height: 170px; flex: none; border-radius: 50%; background: radial-gradient(#3a2c1c, #1d1610); border: 2px solid var(--line); }
+.pkf .fp-top:before { content: "หน้า ▲"; position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 10px; color: var(--muted); }
+.pkf .fp-top i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #4d7c3a; border: 2px solid #9bd37c; color: #fff; font-style: normal; font-size: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pkf .fp-top i.sel { background: var(--gold); border-color: #fff; color: #1a1408; box-shadow: 0 0 8px var(--gold); }
+.pkf .fp-slots table { flex: 1; min-width: 260px; }
+.pkf .fp-slots td input[type=number] { width: 62px; }
+
+/* ตั้งค่าฟาร์ม */
+.pkf .fp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pkf .fp-mode { display: flex; gap: 10px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); cursor: pointer; }
+.pkf .fp-mode small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.pkf .fp-mode .ic { font-size: 26px; }
+.pkf .fp-mode .rad { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
+.pkf .fp-mode.on { border-color: var(--gold); background: var(--bg); box-shadow: inset 0 0 0 1px var(--gold); }
+.pkf .fp-mode.on .rad { border-color: var(--gold); background: radial-gradient(var(--gold) 45%, transparent 50%); }
+
+@media (max-width: 900px) {
+.pkf .fp-two { grid-template-columns: 1fr; }
+.pkf .fp-mid { flex-direction: row; }
+.pkf .fp-modes { grid-template-columns: 1fr; }
+}
+
+/* v1.4.2: รายการที่เด้งลงมาของช่องเลือก (ในเกมพื้นเป็นสีขาว) */
+.pkf select option, .pkf select optgroup { background: var(--bg); color: var(--text); }
+.pkf select optgroup { color: var(--gold); font-style: normal; }
+
+/* ช่องรูป + หน้าต่างตารางรูป */
+.pkf .fp-imgf { display: flex; gap: 8px; align-items: center; min-height: 34px; }
+.pkf .fp-imgf .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkf .fp-modal2 { z-index: 60; }
+.pkf .fp-imggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.pkf .fp-ig { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border: 2px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); cursor: pointer; font-size: 11px; min-width: 0; }
+.pkf .fp-ig img { width: 64px; height: 64px; object-fit: contain; }
+.pkf .fp-ig span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkf .fp-ig:hover { border-color: var(--gold); }
+.pkf .fp-ig.on { border-color: var(--gold); box-shadow: 0 0 0 1px var(--gold); }
+
+/* ร้านค้าเมล็ด */
+
+/* ปุ่ม 👁 เล็กในกล่องขั้น */
+.pkf .fp-stage .row { gap: 4px; }
+.pkf .fp-sum { font-size: 13px; }
+.pkf .fp-sum b { color: var(--gold); }
+
+.pkf select { color-scheme: dark; }
+/* v1.4.4 */
+
+/* ---- v2.0.0 ตั้งค่าพืช: ช่องพืชแบบไอคอน ---- */
+.pkf .fp-two2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pkf .fp-tbox { min-height: 220px; }
+.pkf .fp-tbox h3 .muted { font-weight: 400; }
+.pkf .fp-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin: 6px 0; }
+.pkf .fp-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); cursor: pointer; text-align: center; }
+.pkf .fp-tile:hover { border-color: var(--gold); }
+.pkf .fp-tile.on { background: var(--bg); }
+.pkf .fp-tile img, .pkf .fp-tile .ic { width: 46px; height: 46px; object-fit: contain; font-size: 30px; line-height: 46px; }
+.pkf .fp-tile b { font-size: 12px; font-weight: 600; line-height: 1.2; }
+.pkf .fp-tile small { font-size: 11px; color: var(--muted); }
+.pkf .fp-tile .x { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; border: none; border-radius: 50%; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.pkf .fp-tile .x:hover { background: var(--bad); color: #fff; }
+.pkf .fp-tile .x.eye:hover { background: var(--accent); }
+/* ร้านค้า: ช่องเลือกร้านแบบค้นหาได้ สีตามธีม */
+.pkf .fp-sdd { position: relative; }
+.pkf .fp-sddb { min-width: 260px; display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--gold); border-radius: 4px; cursor: pointer; text-align: left; }
+.pkf .fp-sddb .car { margin-left: auto; color: var(--gold); }
+.pkf .fp-sddl { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; min-width: 100%; max-height: 260px; overflow: auto; display: flex; flex-direction: column; padding: 6px; background: var(--bg); border: 1px solid var(--gold); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
+.pkf .fp-sddl input { margin-bottom: 4px; background: var(--panel); color: var(--text); }
+.pkf .fp-sddo { padding: 6px 10px; border: none; border-radius: 4px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.pkf .fp-sddo:hover { background: var(--panel-2); color: var(--gold); }
+.pkf .fp-sddo.on { color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+.pkf .fp-shopt { width: 100%; margin: 8px 0; }
+.pkf .fp-shopt tr.chg td { background: rgba(232, 198, 106, .12); }
+.pkf .fp-mini { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
+.pkf .fp-chg { color: var(--gold); font-size: 13px; }
+/* ---- จุดปลูก: การ์ดพืช + แม่แบบ ---- */
+.pkf .fp-pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 10px; }
+.pkf .fp-pcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px; border: 1px dashed var(--line); border-radius: 4px; background: var(--panel-2); text-align: center; }
+.pkf .fp-pcard.set { border-style: solid; border-color: var(--ok); }
+.pkf .fp-pcard img, .pkf .fp-pcard .ic { width: 40px; height: 40px; object-fit: contain; font-size: 26px; line-height: 40px; }
+.pkf .fp-pcard small, .pkf .fp-pcard .st { font-size: 11px; color: var(--muted); }
+.pkf .fp-pcard.set .st { color: var(--ok); }
+.pkf .fp-tplrow { display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); margin-bottom: 6px; }
+.pkf .fp-tplrow input { width: 100%; }
+.pkf .fp-tplrow small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+/* ---- ตั้งค่าฟาร์ม ---- */
+.pkf .fp-fert { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.pkf .fp-fert b { color: var(--gold); }
+.pkf .pill .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.pkf .fp-holdbox { display: flex; align-items: center; justify-content: center; min-height: 120px; border-radius: 4px; background: radial-gradient(#3b4a3a, #141a14); }
+.pkf .fp-hold { display: inline-block; padding: 7px 14px; color: #fff; font-size: 14px; }
+.pkf .fp-hold kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1.5px solid; border-radius: 5px; font: 700 13px var(--font); text-align: center; background: rgba(0, 0, 0, .4); }
+.pkf .fp-hold.hb-game { background: rgba(10, 14, 20, .72); border: 1px solid rgba(255, 255, 255, .12); border-radius: 18px; }
+.pkf .fp-hold.hb-gold { background: linear-gradient(#173a57, #0f2539); border: 1.5px solid #d9b46a; border-radius: 4px; }
+.pkf .fp-hold.hb-image { background-size: 100% 100%; background-repeat: no-repeat; padding: 10px 18px; text-shadow: 0 1px 2px #000; }
+.pkf .fp-hold .kr { position: relative; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.pkf .fp-hold .kr svg { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%) rotate(-90deg); overflow: visible; }
+.pkf .fp-hold .kr circle { fill: none; stroke-width: 2.5; }
+.pkf .fp-hold .kr .bg { stroke: rgba(255, 255, 255, .18); }
+.pkf .fp-hold .kr .fg { stroke: var(--hc); stroke-linecap: round; }
+.pkf .fp-hold .hold { height: 6px; margin-top: 5px; border-radius: 3px; background: rgba(0, 0, 0, .5); overflow: hidden; }
+.pkf .fp-hold .hold i { display: block; height: 100%; }
+.pkf .fp-fxp { width: 100%; margin-top: 4px; font-size: 12px; }
+
+/* ---- v2.1.0 ฟอนต์ + หน้ากำหนดจุดปลูกแบบใหม่ ---- */
+.pkf .fp-root { font-family: Sarabun, "Leelawadee UI", "Segoe UI", sans-serif; display: flex; flex-direction: column; gap: 12px; }
+.pkf .fp-root input, .pkf .fp-root select, .pkf .fp-root textarea, .pkf .fp-root button { font-family: inherit; }
+.pkf .fp-root h2, .pkf .fp-root h3, .pkf .fp-root .fp-win header h2 { font-family: Taviraj, serif; font-weight: 600; letter-spacing: .2px; }
+.pkf .fp-hero { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid #8a6a2e; border-radius: 4px; background: linear-gradient(90deg, rgba(58,47,18,.55), rgba(15,29,42,.4)); }
+.pkf .fp-ttl { margin: 0 0 2px; font-size: 22px; color: var(--gold, #f3d58e); }
+.pkf .btn.big { padding: 10px 18px; font-size: 15px; font-weight: 700; }
+.pkf .fp-plist2 { max-height: calc(88vh - 230px); overflow: auto; }
+.pkf .fp-detail { display: flex; flex-direction: column; gap: 10px; }
+.pkf .fp-empty { display: flex; align-items: center; justify-content: center; min-height: 240px; }
+.pkf .fp-name { font-size: 17px; font-weight: 600; width: 260px; }
+.pkf .fp-ov { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-top: 18px; }
+.pkf .fp-top2 { position: relative; width: 180px; height: 180px; flex: none; border-radius: 50%; border: 8px solid #b0653a; background: radial-gradient(circle, #4a3a2c, #2f241b); box-sizing: border-box; }
+.pkf .fp-top2 i { position: absolute; border-radius: 50%; border: 2px solid; box-sizing: border-box; }
+.pkf .fp-top2 i.zs { border-color: #5fd4e8; background: rgba(95,212,232,.18); }
+.pkf .fp-top2 i.zm { border-color: #7ee08a; background: rgba(126,224,138,.18); }
+.pkf .fp-top2 i.zl { border-color: #f3d58e; background: rgba(243,213,142,.18); }
+.pkf .fp-front { position: absolute; left: 50%; top: -26px; transform: translateX(-50%); font-size: 11px; color: #8fa3ad; white-space: nowrap; }
+.pkf .fp-dotk { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid; margin: 0 4px 0 2px; vertical-align: -1px; }
+.pkf .fp-dotk.zs { border-color: #5fd4e8; } .fp-dotk.zm { border-color: #7ee08a; } .fp-dotk.zl { border-color: #f3d58e; }
+.pkf .fp-steps { display: flex; gap: 8px; flex-wrap: wrap; }
+.pkf .fp-steps .btn { padding: 9px 14px; font-size: 14px; }
+
+/* v2.1.2 ตอนเปิดแท็บฟาร์ม ทั้งหน้าต่าง F6 ใช้ Sarabun / Taviraj (หัวเมนู แถบแท็บ เมนูซ้าย แถบย่อ กล่องยืนยัน) */
+body.fp-on { --font: Sarabun, "Leelawadee UI", "Segoe UI", sans-serif; --title-font: Taviraj, "Palatino Linotype", Georgia, serif; font-family: var(--font); }
+body.fp-on button, body.fp-on input, body.fp-on select, body.fp-on textarea { font-family: inherit; }
+body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family: var(--title-font); }
+/* v2.2.0 ตัวอย่างป้ายสถานะ + ขนาดป้ายปุ่ม F */
+.pkf .fp-scalebox { min-height: 170px; overflow: hidden; }
+.pkf .fp-lblpv { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 16px; background: rgba(12,9,6,.8); border: 1px solid #c9a24c; transform-origin: 50% 50%; }
+.pkf .fp-lblpv b { font-family: var(--title-font, Taviraj, serif); color: #f3d98a; font-size: 15px; }
+.pkf .fp-lblpv span { color: #fff; font-weight: 600; font-size: 14px; }
+
+/* v2.2.0 ตัวอย่างป้ายปุ่มแบบ Herb */
+.pkf .fp-hold kbd { min-width: 30px; height: 30px; line-height: 27px; padding: 0 7px; box-sizing: border-box; border-radius: 4px; background: rgba(38,38,40,.88); border: 1.5px solid rgba(210,210,210,.75) !important; color: #fff !important; font: 600 16px "Segoe UI", Tahoma, sans-serif; }
+.pkf .fp-hold { font-family: var(--title-font, Taviraj, serif); font-size: 20px; font-weight: 600; letter-spacing: 1px; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
+.pkf .fp-hold.hb-game { background: none; border: none; }
+.pkf .fp-hold .kr svg { width: 42px; height: 42px; }
+/* v2.3.0 รายการจุดปลูก */
+.pkf .fp-plist3 { display: flex; flex-direction: column; gap: 6px; }
+.pkf .fp-prow3 { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line, #2c4658); border-radius: 4px; background: rgba(10, 21, 32, .5); }
+.pkf .fp-prow3.on { border-color: var(--gold, #d9b46a); }
+.pkf .fp-prow3 .nm { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pkf .fp-prow3 .nm input { max-width: 320px; font-weight: 600; }
+.pkf .fp-prow3 .nm small { color: var(--muted, #8fa3ad); font-size: 12px; }
+.pkf button.fp-mrow { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); color: inherit; font: inherit; cursor: pointer; }
+.pkf button.fp-mrow:hover { background: rgba(255,255,255,.05); }
+.pkf button.fp-mrow.on { background: rgba(214,178,94,.16); box-shadow: inset 3px 0 0 var(--gold); }
+
+/* v2.3.4 ตั้งค่าฟาร์ม: แท็บย่อย · ตารางปุ๋ย · แถบบันทึกติดล่างจอ */
+.pkf .fp-subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.pkf .fp-g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.pkf .fp-lab { color: var(--muted); font-size: 13px; min-width: 110px; }
+.pkf .fp-zone { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; margin: 6px 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.pkf .fp-zone > b { color: var(--gold); }
+.pkf .fp-ftable { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.pkf .fp-frow { display: grid; grid-template-columns: 64px 190px minmax(0, 1fr) 220px 44px; gap: 8px; align-items: center; padding: 6px 8px; min-height: 64px; border-bottom: 1px solid #1c3142; }
+.pkf .fp-frow.odd { background: #0e1c28; }
+.pkf .fp-frow.head { min-height: 0; color: var(--muted); font-size: 12px; background: var(--panel-2); }
+.pkf .fp-frow .col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pkf .fp-frow select { width: 100%; }
+.pkf .fp-fnum { display: flex; align-items: center; gap: 4px; color: var(--gold); font-weight: 700; }
+.pkf .fp-ord { display: flex; flex-direction: column; gap: 2px; }
+.pkf .fp-ord .btn.mini { padding: 0 5px; font-size: 10px; line-height: 14px; }
+.pkf .fp-abs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.pkf .fp-abbox { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px 12px 80px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.pkf .fp-abbox > b { color: var(--gold); }
+.pkf .fp-abrow { display: grid; grid-template-columns: 200px 140px minmax(0, 1fr) 34px; gap: 8px; align-items: center; }
+.pkf .row .fp-warn { padding: 2px 8px; font-size: 12px; }
+.pkf .fp-stealpv { margin-top: 6px; padding: 8px 12px; border: 1.5px solid #e06b6b; border-radius: 4px; background: rgba(61, 23, 23, .9); font-size: 13px; }
+.pkf .fp-gotpv { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pkf .fp-gotpv .card { display: flex; gap: 8px; align-items: center; padding: 5px 12px 5px 6px; border-left: 3px solid #d9b46a; border-radius: 4px; background: linear-gradient(90deg, rgba(18, 30, 44, .94), rgba(18, 30, 44, .5)); font-size: 13px; }
+.pkf .fp-gotpv .ic { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; background: radial-gradient(#3b2752, #1c1029); border: 1px solid #c9a24c; border-radius: 4px; }
+.pkf .fp-gotpv small { color: var(--muted); margin-left: 6px; }
+.pkf .fp-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 4px; background: linear-gradient(#173a57, #0f2539); box-shadow: 0 -6px 16px rgba(0, 0, 0, .45); }
+
+/* v2.4.0 🌿 ตั้งค่าพืช: การ์ด · ตาราง · ร้านค้า (ตามหน้าจำลอง) */
+.pkf .fp-ttop { gap: 8px; flex-wrap: wrap; align-items: center; }
+.pkf .pill.big { padding: 7px 16px; font-size: 14px; }
+.pkf .fp-search { min-width: 220px; flex: 1; max-width: 340px; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text, #e9eef2); }
+.pkf .fp-search:focus { outline: none; border-color: var(--gold); }
+.pkf .fp-tbox h3 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pkf .fp-tile.sel { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); background: var(--bg); }
+.pkf .fp-tile .fp-ck { position: absolute; top: 4px; left: 6px; font-size: 14px; color: var(--gold); }
+.pkf .fp-tile .fp-badge { position: absolute; top: 3px; left: 5px; font-size: 12px; }
+.pkf .fp-tile.noimg { border-style: dashed; }
+.pkf .fp-ttable { border: 1px solid var(--line); border-radius: 4px; overflow: hidden; margin: 8px 0; }
+.pkf .fp-trow { display: grid; grid-template-columns: 40px 70px minmax(0, 1.3fr) 110px 170px 140px 190px; gap: 6px; align-items: center; padding: 6px 8px; min-height: 52px; border-bottom: 1px solid var(--line); }
+.pkf .fp-trow:last-child { border-bottom: none; }
+.pkf .fp-trow.odd { background: var(--panel-2); }
+.pkf .fp-trow.head { min-height: 0; background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; }
+.pkf .fp-trow.open { box-shadow: inset 3px 0 0 var(--gold); }
+.pkf .fp-trow.chg { box-shadow: inset 3px 0 0 var(--accent, #5fd4e8); }
+.pkf .fp-trow .col { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.pkf .fp-trow .col input { width: 100%; box-sizing: border-box; }
+.pkf .fp-trow .row { gap: 4px; flex-wrap: nowrap; }
+.pkf .fp-trow select { width: 100%; }
+.pkf .fp-texp { padding: 10px 12px 12px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.pkf .fp-tbody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-bottom: 8px; align-items: start; }
+.pkf .fp-tbody > .fp-g2 { display: contents; }
+.pkf .fp-tbody > .box { margin: 0; }
+.pkf .fp-tbody > .box:nth-child(3) { grid-column: 1 / -1; }
+.pkf .fp-imgcell { width: 44px; height: 44px; padding: 0; border-radius: 4px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; }
+.pkf .fp-imgcell img { width: 38px; height: 38px; object-fit: contain; }
+.pkf .fp-imgcell.none { border-style: dashed; border-color: var(--bad); }
+.pkf .fp-imgcell:hover { border-color: var(--gold); }
+.pkf .fp-ckb { width: 26px; height: 26px; padding: 0; border: none; background: transparent; color: var(--gold); font-size: 16px; cursor: pointer; }
+.pkf .fp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 4px; background: rgba(232, 184, 74, .08); }
+.pkf .fp-bulk label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.pkf .fp-shmodes { gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0 8px; }
+.pkf .fp-mx { border: 1px solid var(--line); border-radius: 4px; overflow-x: auto; }
+.pkf .fp-mxrow { display: grid; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); min-width: max-content; }
+.pkf .fp-mxrow:last-child { border-bottom: none; }
+.pkf .fp-mxrow.odd { background: var(--panel-2); }
+.pkf .fp-mxrow.head { background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; }
+.pkf .fp-mxcell { padding: 5px 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--good, #7ed49a); cursor: pointer; font-size: 13px; }
+.pkf .fp-mxcell.none { color: var(--muted); }
+.pkf .fp-mxcell:hover { border-color: var(--gold); }
+
+/* v2.4.0 📋 แม่แบบกระถาง · 🪴 จุดปลูก · 🌱 ต้นที่ปลูกอยู่ (ตามหน้าจำลอง) */
+.pkf .fp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pkf .fp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text, #e9eef2); font-size: 12px; white-space: nowrap; }
+.pkf .fp-chip.gold { border-color: var(--gold); color: var(--gold); }
+.pkf .fp-chip.bad { border-color: var(--bad); color: #ffb4b4; background: rgba(170, 30, 30, .18); }
+.pkf button.fp-chip { cursor: pointer; }
+.pkf .fp-link { background: none; border: none; padding: 0; color: var(--accent, #5fd4e8); cursor: pointer; font: inherit; text-align: left; }
+.pkf button.fp-chip.fp-link { padding: 3px 10px; border: 1px solid var(--line); color: var(--text, #e9eef2); }
+.pkf .fp-link:hover { text-decoration: underline; }
+.pkf .fp-x { background: none; border: none; color: inherit; cursor: pointer; padding: 0 0 0 4px; }
+.pkf .fp-zcount { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.pkf .fp-zcount span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
+.pkf .fp-zcount b { color: var(--gold); margin-left: 8px; }
+.pkf .fp-note { padding: 8px 12px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.pkf .fp-foot { gap: 8px; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--line); }
+.pkf .fp-hint { margin: 6px 0; font-size: 12px; }
+.pkf .fp-prow3.head { background: transparent; border-style: dashed; padding: 6px 10px; }
+.pkf .fp-prow3.bad { border-color: var(--bad); }
+.pkf .fp-prow3.paused { opacity: .75; }
+.pkf .fp-prow3 .row { gap: 6px; flex-wrap: wrap; align-items: center; }
+.pkf .fp-ck { font-size: 17px; color: var(--gold); cursor: pointer; user-select: none; }
+.pkf .fp-area { width: 170px; font-size: 12px; padding: 3px 8px; }
+.pkf .fp-more { position: relative; }
+.pkf .fp-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-direction: column; gap: 4px; padding: 6px; min-width: 170px; border: 1px solid var(--gold); border-radius: 4px; background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+.pkf .fp-menu .btn { text-align: left; }
+.pkf .fp-stats { display: grid; grid-template-columns: 110px repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.pkf .fp-stat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); color: var(--text, #e9eef2); cursor: pointer; text-align: left; }
+.pkf .fp-stat small { color: var(--muted); font-size: 12px; }
+.pkf .fp-stat b { font-size: 20px; }
+.pkf .fp-stat.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.pkf .fp-stat.warn { border-color: #8a2a2a; background: rgba(140, 30, 30, .22); }
+.pkf .fp-stat.warn.on { border-color: #ff8a8a; box-shadow: inset 0 0 0 1px #ff8a8a; }
+.pkf .fp-pltab tr.near td { background: rgba(140, 30, 30, .12); }
+.pkf .fp-pltab td.warn { color: #ff9a9a; font-weight: 600; }
+
+/* =====================================================================
+   v2.5.0 ชุดหน้าตาเดียวกับหน้าจำลอง (ใช้ทุกหน้าในแท็บฟาร์ม)
+   ===================================================================== */
+.pkf .fp-root { --m-line: #2c4658; --m-line2: #1c3142; --m-in: #0a1520; --m-mut: #8fa3ad; --m-gold: #f3d58e; --m-txt: #e9e2cf; font-size: 13px; }
+.pkf .fp-root .ob { background: rgba(19, 38, 54, .75); border: 1px solid var(--m-line); border-radius: 4px; padding: 12px 14px; margin-bottom: 10px; }
+.pkf .fp-root .ob h3 { margin: 0 0 8px; font-size: 16px; color: var(--m-gold); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pkf .fp-root .ob h3 small { font-size: 13px; color: var(--m-mut); font-weight: 400; }
+.pkf .fp-root .obtn { padding: 6px 12px; border-radius: 4px; border: 1px solid #6d5a34; background: #1b3446; color: var(--m-txt); font-size: 13px; cursor: pointer; font-family: inherit; }
+.pkf .fp-root .obtn:hover { filter: brightness(1.12); }
+.pkf .fp-root .obtn.alt { background: #132636; }
+.pkf .fp-root .obtn.gold { background: linear-gradient(#e8c87a, #b8913f); color: #1a1206; border-color: #d9b46a; font-weight: 700; }
+.pkf .fp-root .obtn.blue { background: #12303d; border-color: #5fd4e8; color: #cff4fa; }
+.pkf .fp-root .obtn.bad { background: #3d1717; border-color: #a14a4a; color: #f3c4c4; }
+.pkf .fp-root .obtn.mini { padding: 3px 9px; font-size: 12px; }
+.pkf .fp-root .obtn.big { padding: 9px 18px; font-size: 15px; }
+.pkf .fp-root .omut { color: var(--m-mut); font-size: 12.5px; margin-top: 6px; line-height: 1.55; }
+.pkf .fp-root .orow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.pkf .fp-root .oin { padding: 5px 8px; border-radius: 4px; border: 1px solid var(--m-line); background: var(--m-in); color: var(--m-txt); text-align: center; font-size: 13px; width: 64px; box-shadow: none; }
+.pkf .fp-root .oinL { padding: 6px 9px; border-radius: 4px; border: 1px solid var(--m-line); background: var(--m-in); color: var(--m-txt); font-size: 13px; box-sizing: border-box; }
+.pkf .fp-root .olab { font-size: 13px; color: #cfd8dc; display: inline-flex; align-items: center; gap: 6px; }
+.pkf .fp-root .onote { border: 1px dashed #d9b46a; border-radius: 4px; background: #221c0d; color: var(--m-gold); padding: 8px 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.6; }
+/* แท็บย่อยแบบแฟ้ม */
+.pkf .fp-root .mtabs { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--m-line); flex-wrap: wrap; }
+.pkf .fp-root .mtabs button { padding: 8px 16px; font-size: 14px; border: 1px solid transparent; background: transparent; color: var(--m-mut); border-radius: 4px 8px 0 0; margin-bottom: -1px; cursor: pointer; font-family: inherit; }
+.pkf .fp-root .mtabs button.on { border-color: #d9b46a; border-bottom-color: #0f1d2a; background: #0f1d2a; color: var(--m-gold); font-weight: 700; }
+/* ตาราง grid */
+.pkf .fp-root .mgrid { display: grid; gap: 0; align-items: stretch; font-size: 13px; }
+.pkf .fp-root .mgrid > .h { padding: 8px 4px; color: var(--m-mut); border-bottom: 1px solid var(--m-line); height: 40px; box-sizing: border-box; line-height: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkf .fp-root .mgrid > .h.c, .pkf .fp-root .mgrid > .c { text-align: center; justify-content: center; }
+.pkf .fp-root .mgrid > .d { padding: 6px 4px; border-bottom: 1px solid var(--m-line2); display: flex; align-items: center; gap: 6px; min-height: 44px; box-sizing: border-box; }
+.pkf .fp-root .mgrid > .d.odd { background: #0e1c28; }
+.pkf .fp-root .mgrid > .d.w { flex-direction: column; align-items: flex-start; justify-content: center; }
+.pkf .fp-root .mgrid > .x { grid-column: 1 / -1; background: #0a1621; border-bottom: 1px solid #d9b46a; border-left: 3px solid #d9b46a; padding: 8px 12px 10px 48px; }
+.pkf .fp-root .mgrid input:not([type=checkbox]), .pkf .fp-root .mgrid select { box-shadow: none; }
+.pkf .fp-root .mpill { padding: 3px 12px; border-radius: 999px; border: 1px solid var(--m-line); background: #0f1d2a; color: #c9d4da; white-space: nowrap; }
+.pkf .fp-root .min { padding: 5px 6px; border-radius: 4px; border: 1px solid var(--m-line); background: var(--m-in); color: var(--m-txt); box-sizing: border-box; }
+.pkf .fp-root .min.name { width: 100%; color: var(--m-gold); font-weight: 700; }
+.pkf .fp-root .min.num { text-align: center; width: 64px; }
+.pkf .fp-root .mopen { flex: none; width: 118px; height: 28px; border-radius: 4px; padding: 0 8px; font-size: 12px; white-space: nowrap; border: 1px solid var(--m-line); background: #132636; color: var(--m-gold); cursor: pointer; font-family: inherit; }
+.pkf .fp-root .mopen.on { border-color: #d9b46a; background: #3a2f12; }
+.pkf .fp-root .mopen.bad { border-color: #e0574b; background: #2a1212; color: #ffb4ab; }
+.pkf .fp-root .mdel { width: 34px; height: 30px; padding: 0; border-radius: 4px; border: 1px solid #6b2a24; background: #2a1414; color: #ffb4ab; cursor: pointer; }
+.pkf .fp-root .mimg { width: 38px; height: 38px; padding: 0; border-radius: 4px; border: 1px dashed #5f7480; background: var(--m-in); font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; }
+.pkf .fp-root .mimg.has { border-style: solid; border-color: var(--m-line); }
+.pkf .fp-root .mimg img { width: 100%; height: 100%; object-fit: contain; }
+.pkf .fp-root .msum { flex: 1; min-width: 0; color: #c9f7d6; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pkf .fp-root .mord { display: inline-flex; flex-direction: column; gap: 2px; margin-left: 4px; }
+.pkf .fp-root .mord button { width: 20px; height: 16px; padding: 0; font-size: 9px; line-height: 1; border-radius: 4px; border: 1px solid var(--m-line); background: #132636; color: var(--m-mut); cursor: pointer; }
+/* กล่องการ์ด (ตั้งค่าเป็นกลุ่ม) */
+.pkf .fp-root .mcard { padding: 14px 16px; border: 1px solid var(--m-line); border-radius: 4px; background: var(--m-in); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.pkf .fp-root .mcard.dim { background: #0d1b26; }
+.pkf .fp-root .mcard > .t { color: var(--m-gold); font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.pkf .fp-root .mcard .st { color: var(--m-gold); font-weight: 700; font-size: 14px; }
+.pkf .fp-root .mcard .sep { border-top: 1px dashed var(--m-line2); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pkf .fp-root .mkv { display: grid; grid-template-columns: 120px 1fr; gap: 10px; align-items: center; }
+.pkf .fp-root .mkv.w { grid-template-columns: 170px 1fr; }
+.pkf .fp-root .mkv > .k { color: var(--m-mut); font-size: 13px; }
+.pkf .fp-root .mzone { padding: 10px 12px; border: 1px solid #20384a; border-radius: 4px; background: #0d1b26; display: flex; flex-direction: column; gap: 8px; }
+.pkf .fp-root .mzone > b { font-size: 13px; color: var(--m-gold); }
+.pkf .fp-root .mzone > b.g { color: #7ee08a; }
+.pkf .fp-root .msel { flex: 1; min-width: 0; text-align: left; padding: 6px 10px; border-radius: 4px; border: 1px solid var(--m-line); background: var(--m-in); color: var(--m-txt); }
+.pkf .fp-root .mg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: stretch; }
+.pkf .fp-root .mflex { display: flex; gap: 10px; flex-wrap: wrap; }
+.pkf .fp-root .mflex > * { flex: 1; min-width: 200px; }
+/* การ์ดสรุปค่า (ดูอย่างเดียว) */
+.pkf .fp-root .msum-card { padding: 12px 14px; border: 1px solid var(--m-line); border-radius: 4px; background: var(--m-in); }
+.pkf .fp-root .msum-card > .t { color: var(--m-gold); font-weight: 700; margin-bottom: 8px; }
+.pkf .fp-root .msum-card > .r { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 13px; border-bottom: 1px dashed var(--m-line2); }
+.pkf .fp-root .msum-card > .r > span { color: var(--m-mut); }
+.pkf .fp-root .msum-card > .r > b { color: var(--m-txt); font-weight: 600; text-align: right; }
+/* ปุ่มเลือก (pill) แบบหน้าจำลอง */
+.pkf .fp-root .mp { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--m-line); background: var(--m-in); color: #cfd8dc; font-size: 13px; cursor: pointer; font-family: inherit; }
+.pkf .fp-root .mp.on { border-color: #d9b46a; background: #3a2f12; color: var(--m-gold); font-weight: 700; }
+/* แถบบันทึกติดล่าง */
+.pkf .fp-root .msave { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 8px; margin: 12px -14px 0; padding: 10px 18px; background: #2a2212; border-top: 1px solid #d9b46a; box-shadow: 0 -6px 14px rgba(0, 0, 0, .4); flex-wrap: wrap; }
+.pkf .fp-root .msave > b { color: var(--m-gold); }
+.pkf .fp-root .msave.clean { background: #0f1d2a; border-top-color: var(--m-line); }
+.pkf .fp-root .msave.clean > b { color: var(--m-mut); font-weight: 400; }
+
+/* v2.5.0 ให้ทุกหน้าฟาร์มใช้สไตล์เดียวกับหน้าจำลอง (กล่อง ปุ่ม ป้าย ช่องกรอก ตาราง) */
+.pkf .fp-root .box {background:rgba(19,38,54,.75);border:1px solid #2c4658;border-radius: 4px;padding:12px 14px;margin-bottom:10px}
+.pkf .fp-root .box h3, .pkf .fp-root .fp-ttl {font-size:16px;color:#f3d58e;margin:0 0 8px}
+.pkf .fp-root .btn {padding:6px 12px;border-radius: 4px;border:1px solid #6d5a34;background:#1b3446;color:#e9e2cf;font-size:13px;box-shadow:none}
+.pkf .fp-root .btn.alt {background:#132636}
+.pkf .fp-root .btn.gold {background:linear-gradient(#e8c87a,#b8913f);color:#1a1206;border-color:#d9b46a;font-weight:700}
+.pkf .fp-root .btn.blue {background:#12303d;border-color:#5fd4e8;color:#cff4fa}
+.pkf .fp-root .btn.bad {background:#3d1717;border-color:#a14a4a;color:#f3c4c4}
+.pkf .fp-root .btn.mini {padding:3px 9px;font-size:12px}
+.pkf .fp-root .pill {padding:4px 12px;border-radius:999px;border:1px solid #2c4658;background:#0a1520;color:#cfd8dc;font-size:13px;box-shadow:none}
+.pkf .fp-root .pill.on {border-color:#d9b46a;background:#2a2212;color:#f3d58e;font-weight:700}
+.pkf .fp-root .pill.big {padding:6px 14px;font-size:13.5px}
+.pkf .fp-root .muted {color:#8fa3ad;font-size:12.5px}
+.pkf .fp-root input[type=text], .pkf .fp-root input[type=number], .pkf .fp-root input:not([type]) {padding:5px 8px;border-radius: 4px;border:1px solid #6d5a34;background:#0a1520;color:#e9e2cf;font-size:13px}
+.pkf .fp-root select {padding:6px 9px;border-radius: 4px;border:1px solid #d9b46a;background:linear-gradient(#173a57,#0f2539);color:#e9e2cf;font-size:13px}
+.pkf .fp-root select option {background:#0f2539;color:#e9e2cf}
+.pkf .fp-root .fp-search {border:1px solid #2c4658;background:#0a1520;border-radius: 4px}
+.pkf .fp-root .fp-tile {border:1px solid #2c4658;border-radius: 4px;background:#0f1d2a}
+.pkf .fp-root .fp-tile.on {border-color:#d9b46a;background:#1a2a1e}
+.pkf .fp-root table {border-collapse:collapse;font-size:13px}
+.pkf .fp-root th {text-align:left;color:#8fa3ad;padding:7px 6px;border-bottom:1px solid #2c4658;font-weight:600}
+.pkf .fp-root td {padding:7px 6px;border-bottom:1px solid #1f3547}
+.pkf .fp-root .fp-ttable {border:1px solid #2c4658;border-radius: 4px;overflow:hidden}
+.pkf .fp-root .fp-trow.odd {background:#0e1c28}
+.pkf .fp-root .fp-mxcell {background:transparent;border:0}
+/* v2.5.1 มุมกล่องเหลี่ยมขึ้นแบบหน้าจำลอง (เฉพาะหน้าฟาร์ม) */
+.pkf .fp-root .box, .pkf .fp-root .card, .pkf .fp-root .btn, .pkf .fp-root input, .pkf .fp-root select, .pkf .fp-root textarea, .pkf .fp-root .fp-tile, .pkf .fp-root .fp-search {border-radius:4px}
+/* v2.6.1 ภาพแม่แบบเป็นกริดสี่เหลี่ยมแบบหน้าจำลอง */
+.pkf .fp-root .fp-gridv { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; }
+.pkf .fp-root .fp-top2 { width: 200px; height: 200px; border-radius: 4px; border: 1px solid #2c4658; background-color: #0a1520;
+  background-image: linear-gradient(rgba(217,180,106,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(217,180,106,.14) 1px, transparent 1px);
+  background-size: 20px 20px; background-position: -1px -1px; }
+.pkf .fp-root .fp-top2 .fp-front { top: 4px; font-size: 10.5px; color: #d9b46a; }
+.pkf .fp-root .fp-gridcap { font-size: 11.5px; color: #8fa3ad; }
+
+/* v2.6.2 ช่องติ๊กเป็นกล่องจริงแบบหน้าจำลอง (เดิมเป็นตัวอักษร ☐ เล็กไป) */
+.pkf .fp-root .fp-ck, .pkf .fp-root .fp-ckb { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; padding: 0; box-sizing: border-box; border: 1px solid var(--gold); border-radius: 4px; background: #0a1520; color: #f3d58e; font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; user-select: none; vertical-align: middle; }
+.pkf .fp-root .fp-ck:hover, .pkf .fp-root .fp-ckb:hover { background: #2a230f; }
+.pkf .fp-root .fp-tile .fp-ck { position: absolute; top: 5px; left: 6px; }
+.pkf .fp-root .fp-tile.sel .fp-ck { background: #2a230f; }
+
+/* v2.6.5 ป้าย & ปุ่ม: ขนาดวง · ความหนาวง · แถบสี */
+.pkf .fp-hold .kr svg { width: calc(42px * var(--rs, 1)); height: calc(42px * var(--rs, 1)); }
+.pkf .fp-hold .kr circle { stroke-width: var(--rw, 2.5); }
+.pkf .fp-root .fp-hue { display: flex; height: 22px; min-height: 22px; box-sizing: border-box; width: 100%; border: 1px solid var(--m-line); border-radius: 4px; overflow: hidden; min-width: 240px; flex: 1; }
+.pkf .fp-root .fp-hue button { flex: 1 1 0; display: block; height: 20px; min-height: 20px; padding: 0; border: 0; border-radius: 0; min-width: 0; cursor: pointer; }
+.pkf .fp-root .fp-hue button.on { box-shadow: inset 0 0 0 2px #fff; }
+.pkf .fp-root .fp-sw { display: inline-block; width: 26px; height: 26px; border-radius: 4px; border: 1px solid #6d5a34; }
+.pkf .fp-root .fp-fav { width: 20px; height: 20px; padding: 0; border-radius: 50%; cursor: pointer; border: 2px solid #2c4658; }
+.pkf .fp-root .fp-fav.on { border-color: #fff; }
+
+/* v2.6.8 ป้ายเตือนในแถว */
+.pkf .fp-root .fp-badge.bad { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 4px; background: rgba(224, 82, 82, .18); color: #ff8a8a; font-size: 12px; white-space: nowrap; }
+
+/* v2.6.9 หน้าต่างซ่อมจุดปลูก */
+.pkf .fp-root .fp-fixopt { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid #2c4658; border-radius: 4px; background: #0e1c28; color: #e9e2cf; cursor: pointer; }
+.pkf .fp-root .fp-fixopt:hover { border-color: #d9b46a; background: #15283a; }
+.pkf .fp-root .fp-fixopt b { color: #f3d58e; }
+
+/* v2.8.0 หน้าต่างเลือกโมเดลของขั้น */
+.pkf .fp-root .fp-mbtn, .pkf .fp-mbtn { width: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkf .fp-mgrp { color: var(--gold); font-size: 13px; }
+.pkf .fp-mlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; max-height: 260px; overflow: auto; }
+.pkf .fp-mitem { text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, .03); color: inherit; font: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkf .fp-mitem:hover { border-color: var(--gold); }
+.pkf .fp-mitem.on { border-color: var(--gold); color: var(--gold); background: rgba(231, 196, 106, .1); }
+
+/* v2.8.0 หน้าต่างเลือกโมเดล: รูปไอเท็มของพืช + ปุ่มดูในเกม */
+.pkf .fp-root .fp-mitem { display: flex; align-items: center; gap: 6px; padding: 4px 6px; text-align: left; }
+.pkf .fp-root .fp-mitem .fp-mpic { width: 40px; height: 40px; flex: none; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; }
+.pkf .fp-root .fp-mitem .fp-mpic img { width: 100%; height: 100%; object-fit: contain; }
+.pkf .fp-root .fp-mitem .fp-mname { flex: 1; min-width: 0; background: none; border: none; color: inherit; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: inherit; padding: 0; }
+.pkf .fp-root .fp-trow .row select { width: auto; flex: none; }
+.pkf .fp-root .fp-sep { border-top: 1px dashed var(--line); margin: 8px 0 2px; }
+.pkf .fp-root .fp-tbody > .box.fp-full { grid-column: 1 / -1; }
+.pkf .fp-root span.fp-imgcell { cursor: default; }
+
+/* v2.8.0 ปุ่มกรองหมวดไอเท็ม */
+.pkf .fp-root .fp-catpills { gap: 4px; flex-wrap: wrap; margin: 4px 0 2px; }
+.pkf .fp-root .fp-catpills .pill { padding: 2px 10px; font-size: 12px; }
+.pkf .fp-root .fp-size { color: var(--text); font-size: 13px; padding-left: 4px; }
+.pkf .fp-root .fp-trow > span:nth-child(4) { text-align: center; justify-content: center; }
+.pkf .fp-root .fp-trow > span:nth-child(4) .fp-size { padding-left: 0; }
+.pkf .fp-root .fp-trow > span:nth-child(2) { text-align: center; display: flex; justify-content: center; }
+.pkf .fp-root .fp-plantg { align-items: stretch; }
+.pkf .fp-root .fp-plantg > .col { justify-content: flex-start; }
+.pkf .fp-root .fp-plantg > .col { gap: 6px; min-width: 0; }
+.pkf .fp-root .fp-plantg > .col + .col { border-left: 1px dashed var(--line); padding-left: 14px; }
+
+/* v2.8.0 กล่องเอฟเฟกต์และแจ้งเตือนตอนเก็บ เต็มแถว · 3 คอลัมน์ */
+.pkf .fp-root .fp-fxwide { margin-bottom: 12px; }
+.pkf .fp-root .fp-fxcols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
+.pkf .fp-root .fp-fxcols > .col + .col { border-left: 1px dashed var(--line); padding-left: 14px; }
+.pkf .fp-root .fp-fxright { gap: 12px; min-width: 0; }
+.pkf .fp-root .fp-fxcols > .fp-zone { min-width: 0; }
+
+/* v2.8.0 ตารางพืช: จัดคอลัมน์ให้สมดุล · ชื่อเต็มช่อง · เวลา/ผลผลิตอยู่กลาง · ปุ่มชิดขวา */
+.pkf .fp-root .fp-trow { grid-template-columns: 36px 56px minmax(140px, 1fr) 90px 170px 130px 186px; gap: 8px; }
+.pkf .fp-root .fp-trow > span:nth-child(3) input { flex: 1 1 auto; width: 100%; max-width: none; min-width: 0; }
+.pkf .fp-root .fp-trow > span:nth-child(5),
+.pkf .fp-root .fp-trow > span:nth-child(6) { justify-content: center; text-align: center; }
+.pkf .fp-root .fp-trow > span:nth-child(7) { justify-content: flex-end; gap: 6px; }
+.pkf .fp-root .fp-trow.head > span:nth-child(7) { text-align: right; }
+.pkf .fp-root .fp-trow.head > span:nth-child(1) { display: flex; justify-content: center; }
+.pkf .fp-root .fp-trow > span:nth-child(1) { display: flex; justify-content: center; }
+.pkf .fp-root .fp-defwarn { margin-top: 8px; padding: 8px 12px; border: 1px dashed var(--gold, #d9b46a); border-radius: 4px; color: var(--gold, #d9b46a); background: rgba(217, 180, 106, .06); font-size: 13px; }
