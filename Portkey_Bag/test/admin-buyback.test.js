@@ -1,4 +1,4 @@
-// เทสหน้าแอดมิน › ร้านค้า › 💰 รับซื้อของ (v1.5.0): node Portkey_Bag/test/admin-buyback.test.js
+// เทสหน้าแอดมิน › ร้านค้า › 💰 รับซื้อ (v2.0.0): node Portkey_Bag/test/admin-buyback.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-ext.js"), "utf8");
 let pass = 0, fail = 0;
@@ -6,8 +6,8 @@ const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { f
 let ext = null, acts = [], renders = 0;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const S = { ext: { bag: { catalog: { fang: { label: "เขี้ยวแมงมุม", icon: "🦷" }, silk: { label: "ใยแมงมุม", icon: "🕸️" } }, categories: [], images: [], settings: { keys: { shop: "e" } }, npcList: [["X", "X"]],
-  shops: [{ id: "s1", name: "ร้าน", npc: "X", sign: { style: "plain", text: "ร้าน", sub: "", color: "#ffffff", height: 40 }, stock: [], buyback: [{ itemId: "fang", price: 5, dayLimit: 0 }] }] } } };
-const A = { esc, $: () => null, val: () => "", P: () => true, S, act: (t, d) => acts.push([t, d]), registerExt: (d) => { ext = d; }, sub: () => "", keyLabel: (x) => x, render: () => { renders++; }, toast: () => {} };
+  shops: [{ id: "s1", name: "ร้าน", npc: "X", sign: { style: "plain", text: "ร้าน", sub: "", color: "#ffffff", height: 40 }, stock: [], buy: [{ itemId: "fang", price: 5, dayLimit: 0 }] }] } } };
+const A = { setSub: () => {}, confirm: async () => true, miniPlay: () => {}, miniUpdate: () => {}, miniEnd: () => {}, esc, $: () => null, val: () => "", P: () => true, S, act: (t, d) => acts.push([t, d]), registerExt: (d) => { ext = d; }, sub: () => "", keyLabel: (x) => x, render: () => { renders++; }, toast: () => {} };
 const sc = {};
 const ctx = { PKSign: { html: () => "<div class=\"pk-sign\"></div>" }, window: { PKAdmin: A }, document: { createElement: () => sc, head: { appendChild: () => {} }, addEventListener: () => {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }, console, setTimeout: () => 0, clearTimeout: () => {}, JSON, Math, Number, String, Object, Array };
 vm.runInNewContext(SRC, ctx);
@@ -16,16 +16,16 @@ ok("ext registered", !!ext);
 const shopTab = ext.tabs.find((t) => t.id === "bag-shop"); const shopSub = shopTab.subs[0];
 ext.onClick({}, {}, { bagEditshop: "s1" });
 let html = shopSub.render();
-ok("buyback section shown", html.includes("💰 รับซื้อของ") && html.includes('data-bag-bl="0:price" value="5"'), html.slice(0, 200));
-ext.onClick({}, {}, { bagAddbl: "1" });
+ok("buyback section shown", html.includes("💰 รับซื้อ") && html.includes('data-bag-bl="0:dayLimit" value="0"') && html.includes('data-bag-bl="0:price" value="5"'), html.slice(0, 200));
+ext.onClick({}, {}, { bagAddbuy: "1" });
 html = shopSub.render();
 ok("add picks an item not yet bought (silk)", /data-bag-bl="1:itemId"[^]*?<option value="silk" selected/.test(html));
 ext.onChange({ target: { dataset: { bagBl: "1:price" }, value: "8", type: "number" } });
 ext.onChange({ target: { dataset: { bagBl: "1:dayLimit" }, value: "4", type: "number" } });
 ext.onClick({}, {}, { bagSaveshop: "1" });
-const save = acts.find((a) => a[0] === "bag.shopEdit");
-ok("save sends buyback", save && JSON.stringify(save[1].buyback) === JSON.stringify([{ itemId: "fang", price: 5, dayLimit: 0 }, { itemId: "silk", price: 8, dayLimit: 4 }]), JSON.stringify(save && save[1]));
-ext.onClick({}, {}, { bagDelbl: "0" });
+const save = acts.find((a) => a[0] === "bag.shopEdit" || a[0] === "shopEdit");
+ok("save sends buyback", save && JSON.stringify(save[1].buy) === JSON.stringify([{ itemId: "fang", price: 5, dayLimit: 0 }, { itemId: "silk", price: 8, dayLimit: 4 }]), JSON.stringify(save && save[1]));
+ext.onClick({}, {}, { bagDelbuy: "0" });
 ok("delete row", JSON.stringify(shopSub.render().match(/data-bag-bl="\d:itemId"/g)) === JSON.stringify(['data-bag-bl="0:itemId"']));
 ok("sell is a log type", ext.logTypes.includes("sell"));
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

@@ -52,3 +52,15 @@
 .pkbv-back .x { background: #2a2a2f; border: none; color: #ececee; width: 30px; height: 30px; border-radius: 8px; font-size: 18px; cursor: pointer; }
 .pkbv-back .x:hover { background: #3a1715; color: #ff9a8d; }
 .pkbv-back .chip { background: #1f1f23; border: 1px solid #2c2c31; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+
+/* v2.0.0 ไล่ดูในจอเกม: ซ่อนเมนูทั้งหมด เหลือแผงเล็กด้านขวา + ภาพตัวอย่างรูป */
+html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibility: hidden !important; }
+#pkb-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: rgba(18,18,21,.92); border: 1px solid #2c2c31; border-radius: 14px; padding: 12px; color: #ececee; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
+#pkb-shrink .t { font-weight: 700; color: #7bb6ff; }
+#pkb-shrink .l { font-size: 15px; font-weight: 700; word-break: break-word; }
+#pkb-shrink .i { color: #9a9aa2; font-size: 12px; }
+#pkb-shrink .k { display: flex; flex-direction: column; gap: 3px; color: #c9c9cf; font-size: 12px; }
+#pkb-shrink kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+#pkb-shrink .b { display: flex; gap: 5px; }
+#pkb-shrink .b button { flex: 1; padding: 6px 0; border-radius: 8px; border: none; background: #2a2a2f; color: #ececee; cursor: pointer; font-weight: 700; }
+#pkb-shrink .b button:hover { background: #333339; }

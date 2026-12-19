@@ -109,3 +109,39 @@ td.out { color: #f87171; font-weight: 700; }
 .pkbv-det .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; }
 .pkbv-det .kv span:nth-child(odd) { color: var(--muted); }
 .pkbv-det .foot { margin-top: auto; font-size: 12px; }
+
+/* v1.7.5 ปรับการถือ */
+.hold-r { display: grid; grid-template-columns: 150px 1fr 80px 40px; align-items: center; gap: 8px; }
+.hold-r input[type=range] { width: 100%; accent-color: #d9b46a; }
+
+/* v1.8.0 🌐 รูปจากเว็บ */
+.wgal { max-height: 58vh; border-top: 0; padding: 10px 0; }
+.wcell { position: relative; border: 2px solid transparent; border-radius: 10px; padding: 4px; background: #1d1710; cursor: pointer; }
+.wcell.sel { border-color: #d9b46a; background: #2a2114; }
+.wcell .nm { font-size: 11px; margin-top: 4px; word-break: break-all; line-height: 1.25; }
+.wopen { border: 0; padding: 0; cursor: zoom-in; }
+.new.inl { position: static; display: inline-block; margin-left: 4px; background: #2f6f3e; }
+.wtag { display: inline-block; font-size: 10px; padding: 0 5px; border-radius: 6px; margin-right: 4px; }
+.wtag.wy { background: #2f6f3e; color: #fff; }
+.wtag.ui { background: #5b4a7a; color: #fff; }
+.wview .wbig { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 14px; border-top: 1px solid var(--line); }
+.wview .wbig img { width: min(420px, 60vh); height: min(420px, 60vh); object-fit: contain; background: #15110c; border-radius: 10px; }
+.wcredit { font-size: 11px; margin-top: 8px; }
+.wgame { position: fixed; left: 32%; top: 50%; transform: translate(-50%, -50%); z-index: 99999; display: flex; align-items: center; gap: 24px; padding: 18px; background: rgba(15, 11, 7, .82); border: 2px solid #b8913f; border-radius: 14px; pointer-events: none; }
+.wgame .slot { width: 96px; height: 96px; border-radius: 10px; background: #2a2114; display: flex; align-items: center; justify-content: center; }
+.wgame .slot img { width: 84px; height: 84px; object-fit: contain; }
+.wgame .big img { width: 256px; height: 256px; object-fit: contain; }
+.wgame .cap { position: absolute; left: 0; right: 0; bottom: -26px; text-align: center; font-size: 12px; color: #f3e6c8; text-shadow: 0 1px 2px #000; }
+
+/* v1.9.0 เลือกหลายชิ้น / ลบ / ไล่ดูในจอเกม */
+.selbar { background: #2a2114; border: 1px solid #b8913f; border-radius: 8px; padding: 6px 10px; gap: 8px; align-items: center; }
+.libcell.sel { outline: 2px solid #d9b46a; background: #2a2114; }
+.libcell input[data-bag-imgnm], .wcell input[data-bag-wnm] { font-size: 12px; padding: 3px 6px; margin-top: 4px; }
+.icard { position: relative; }
+.icard .cdel { position: absolute; top: 1px; right: 1px; border: 0; background: rgba(0,0,0,.55); border-radius: 6px; font-size: 11px; line-height: 1; padding: 2px 3px; cursor: pointer; opacity: 0; transition: opacity .12s; z-index: 2; }
+.icard:hover .cdel { opacity: 1; }
+.icard .cdel:hover { background: #8b1d1d; }
+.icard .ck { position: absolute; top: 2px; left: 4px; font-size: 13px; }
+.icard.sel { border-color: #d9b46a; background: #2a2114; box-shadow: 0 0 0 2px #d9b46a inset; }
+.brlast { outline: 2px solid #4fa3ff; outline-offset: 1px; border-radius: 8px; }
+kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; font-size: 11px; text-align: center; background: #1d1710; }

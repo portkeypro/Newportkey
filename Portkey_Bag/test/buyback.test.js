@@ -1,4 +1,4 @@
-// เทสร้านรับซื้อของ (v1.5.0): node Portkey_Bag/test/buyback.test.js
+// เทสร้านรับซื้อของ (v1.5.0 · ปรับเป็นข้อมูล shop.buy ของ v2.0.0): node Portkey_Bag/test/buyback.test.js
 // จำลองเซิร์ฟด้วย vm · DATA_DIR ชี้ไปโฟลเดอร์ชั่วคราว ไม่แตะข้อมูลจริง
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const ROOT = path.join(__dirname, "..");
@@ -38,7 +38,7 @@ function setup(buyback, opts = {}) {
   const w = world();
   const admin = w.mkP(1, { x: 0, y: 0, z: 0 });
   w.run(`shopsData.list.push({ id: "s1", name: "Shop", npc: "X", x: 0, y: 0, z: 0, areaId: "Overland", stock: ${JSON.stringify(opts.stock || [])}, signCfg: {} })`);
-  const msg = w.run(`extActions.shopEdit`)(admin, { id: "s1", buyback });
+  const msg = w.run(`extActions.shopEdit`)(admin, { id: "s1", buy: buyback });
   const p = w.mkP(2, opts.far ? { x: 99999, y: 0, z: 0 } : { x: 50, y: 0, z: 0 });
   const a = w.run(`acct`)(p); a.money = 0; a.items = { fang: 10, silk: 3 };
   return { w, p, a, msg };
@@ -47,7 +47,7 @@ function setup(buyback, opts = {}) {
 t("shopEdit saves cleaned buyback (unknown item dropped, duplicates dropped, numbers clamped)", () => {
   const { w, msg } = setup([{ itemId: "fang", price: 12.7, dayLimit: -3 }, { itemId: "ghost", price: 5 }, { itemId: "fang", price: 99 }, { itemId: "silk", price: "8", dayLimit: "4" }]);
   eq(msg, "บันทึกร้าน Shop");
-  eq(w.run(`JSON.stringify(shopsData.list[0].buyback)`), JSON.stringify([{ itemId: "fang", price: 12, dayLimit: 0 }, { itemId: "silk", price: 8, dayLimit: 4 }]));
+  eq(w.run(`JSON.stringify(shopsData.list[0].buy)`), JSON.stringify([{ itemId: "fang", price: 12, dayLimit: 0 }, { itemId: "silk", price: 8, dayLimit: 4 }]));
 });
 t("sell 3 → items taken, money added, log written, shop view refreshed", () => {
   const { w, p, a } = setup([{ itemId: "fang", price: 5 }]);
@@ -55,19 +55,19 @@ t("sell 3 → items taken, money added, log written, shop view refreshed", () =>
   w.client["pkbag:sell"](p, { shopId: "s1", itemId: "fang", qty: 3 });
   eq(a.items.fang, 7); eq(a.money, 15);
   eq(last(p, "pkbag:msg").msg, "ขายFang x3 (+15 ซิกเกิ้ล)");
-  const lg = w.adminLog.find((x) => x.type === "sell"); eq(lg.d.qty, 3); eq(lg.d.got, 15);
-  const ui = last(p, "pkbag:ui"); eq(ui.view, "shop"); eq(ui.data.buyback[0].have, 7);
+  const lg = w.adminLog.find((x) => x.type === "sell"); eq(lg.d.qty, 3); eq(lg.d.gain, 15);
+  const ui = last(p, "pkbag:ui"); eq(ui.view, "shop"); eq(ui.data.buy[0].owned, 7);
 });
 t("sell all", () => {
   const { w, p, a } = setup([{ itemId: "fang", price: 2 }]);
   w.client["pkbag:sell"](p, { shopId: "s1", itemId: "fang", qty: "all" });
   eq(a.items.fang, undefined); eq(a.money, 20);
 });
-t("sell more than you have → sells what you have, says so", () => {
+t("sell more than you have → alert, nothing sold", () => {
   const { w, p, a } = setup([{ itemId: "silk", price: 1 }]);
   w.client["pkbag:sell"](p, { shopId: "s1", itemId: "silk", qty: 9 });
-  eq(a.items.silk, undefined); eq(a.money, 3);
-  if (!/ขายได้แค่ 3 ชิ้น/.test(last(p, "pkbag:msg").msg)) throw new Error(last(p, "pkbag:msg").msg);
+  eq(a.items.silk, 3); eq(a.money, 0);
+  eq(last(p, "pkbag:alert").title, "ของไม่พอ");
 });
 t("day limit caps and then blocks", () => {
   const { w, p, a } = setup([{ itemId: "fang", price: 1, dayLimit: 4 }]);
@@ -77,7 +77,7 @@ t("day limit caps and then blocks", () => {
   if (!/ครบจำนวนต่อวัน/.test(last(p, "pkbag:msg").msg)) throw new Error(last(p, "pkbag:msg").msg);
   w.client["pkbag:sell"](p, { shopId: "s1", itemId: "fang", qty: 1 });
   eq(last(p, "pkbag:alert").title, "ขายครบแล้ววันนี้"); eq(a.items.fang, 6);
-  eq(w.run(`shopView`)(w.run(`shopsData.list[0]`), p).buyback[0].left, 0);
+  eq(w.run(`shopView`)(w.run(`shopsData.list[0]`), p).buy[0].left, 0);
 });
 t("day limit resets on a new day", () => {
   const { w, p, a } = setup([{ itemId: "fang", price: 1, dayLimit: 2 }]);
@@ -94,7 +94,7 @@ t("too far from shop → refused, nothing changes", () => {
 t("item the shop does not buy → refused", () => {
   const { w, p, a } = setup([{ itemId: "fang", price: 5 }]);
   w.client["pkbag:sell"](p, { shopId: "s1", itemId: "silk", qty: 1 });
-  eq(last(p, "pkbag:msg").msg, "ร้านนี้ไม่รับซื้อของนี้"); eq(a.items.silk, 3);
+  eq(last(p, "pkbag:msg").msg, "ร้านนี้ไม่รับซื้อของชิ้นนี้"); eq(a.items.silk, 3);
 });
 t("none in bag → alert", () => {
   const { w, p, a } = setup([{ itemId: "fang", price: 5 }]);
@@ -111,7 +111,7 @@ t("unknown shop → message + console warn", () => {
 t("deleting an item removes it from buyback", () => {
   const { w } = setup([{ itemId: "fang", price: 5 }, { itemId: "silk", price: 1 }]);
   w.run(`extActions.catalogDelete`)(w.run(`PlayerManager.getAll()[0]`), { id: "fang" });
-  eq(w.run(`shopsData.list[0].buyback.map((x) => x.itemId)`), ["silk"]);
+  eq(w.run(`shopsData.list[0].buy.map((x) => x.itemId)`), ["silk"]);
 });
 t("sign under-line says รับซื้อของ for a buy-only shop", () => {
   const { w } = setup([{ itemId: "fang", price: 5 }]);

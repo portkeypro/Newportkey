@@ -8,10 +8,11 @@
     box-shadow: 0 24px 70px rgba(0,0,0,.75); animation: pk-open .35s cubic-bezier(.2,.9,.3,1.2) both; }
   @keyframes pk-open { from { opacity: 0; transform: translate(-50%, -46%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
   .desc { font-size: 12px; color: var(--muted); min-height: 32px; }
-  .tabs { display: flex; gap: 6px; padding: 8px 16px 0; }
-  .tabs[hidden] { display: none; }
-  .tabs button { flex: 0 0 auto; padding: 6px 16px; border-radius: 8px 8px 0 0; border: 1px solid #b8913f; border-bottom: none; background: transparent; color: var(--muted); cursor: pointer; font: inherit; }
-  .tabs button.on { background: #b8913f; color: #1b1408; font-weight: 700; }
+  /* v1.6.0 แท็บ ซื้อ / ขาย */
+  .tabs { display: flex; gap: 6px; padding: 10px 16px 0; }
+  .tabs button { padding: 7px 16px; border-radius: 8px 8px 0 0; border: 1px solid #8a6a2e; border-bottom: none; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 14px; font-weight: 600; }
+  .tabs button.on { background: #4a3820; color: var(--gold); }
+  .sellp { color: #86efac; }
 </style></head>
 <body>
 <section class="shopwin">
@@ -21,7 +22,10 @@
     <span class="chip" id="money">💰 0</span>
     <button class="x" id="close">&times;</button>
   </header>
-  <nav class="tabs" id="tabs" hidden><button data-tab="buy" class="on">🛒 ซื้อ</button><button data-tab="sell">💰 ขาย</button></nav>
+  <nav class="tabs" id="tabs" style="display:none">
+    <button data-tab="buy" class="on">🛒 ซื้อ</button>
+    <button data-tab="sell">💰 ขาย</button>
+  </nav>
   <main><div class="grid" id="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))"></div></main>
   <div class="hint">กด Esc เพื่อปิด</div>
 </section>

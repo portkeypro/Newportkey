@@ -1,9 +1,10 @@
-// หน้าร้านค้า: ซื้อของ / ขายของให้ร้าน (v1.5.0) · เซิร์ฟเวอร์ตรวจเงิน ระยะ น้ำหนัก สต็อก และจำนวนต่อวันเอง
-let data = null, tab = "buy";
+// หน้าร้านค้า: ซื้อของ และขายของให้ร้าน (v1.6.0) · เซิร์ฟเวอร์ตรวจเงิน ระยะ น้ำหนัก สต็อก และจำนวนของเอง
+let data = null;
+let tab = "buy";
 const $ = (id) => document.getElementById(id);
 
-function buyCards() {
-  if (!data.stock.length) return `<div class="muted">ร้านนี้ไม่มีของขาย</div>`;
+function renderBuy() {
+  if (!data.stock.length) return `<div class="muted">ร้านนี้ไม่มีของขาย${data.buy.length ? " ลองดูแท็บ 💰 ขาย" : ""}</div>`;
   return data.stock.map((it) => {
     const out = it.limited && it.qty <= 0;
     const full = it.owned >= it.maxStack;
@@ -21,38 +22,38 @@ function buyCards() {
     </div>`;
   }).join("");
 }
-function sellCards() {
-  const list = data.buyback || [];
-  if (!list.length) return `<div class="muted">ร้านนี้ไม่รับซื้อของ</div>`;
-  return list.map((it) => {
-    const none = it.have <= 0, capped = it.left === 0;
-    const can = Math.min(it.have, it.left == null ? it.have : it.left);
-    return `
+
+function renderSell() {
+  const list = data.buy.filter((it) => it.owned > 0);
+  if (!list.length) return `<div class="muted">ในกระเป๋ายังไม่มีของที่ร้านนี้รับซื้อ</div>`
+    + `<div class="muted" style="margin-top:6px">ร้านรับซื้อ: ${data.buy.map((it) => `${PK.esc(it.label)} (${it.price} ${PK.esc(data.currency)})`).join(" · ")}</div>`;
+  return list.map((it) => `
     <div class="card">
       ${PK.iconHtml(it)}
       <b>${PK.esc(it.label)}</b>
-      <span>รับซื้อ ${it.price} ${PK.esc(data.currency)}</span>
+      <span class="sellp">รับซื้อชิ้นละ ${it.price} ${PK.esc(data.currency)}</span>
       <div class="desc">${PK.esc(it.desc || "")}</div>
-      <span class="muted">มีอยู่ ${it.have}${it.left != null ? ` · ขายได้อีกวันนี้ ${it.left}/${it.dayLimit}` : ""}</span>
+      <span class="muted">มีอยู่ ${it.owned} ชิ้น${it.left !== null && it.left !== undefined ? ` · วันนี้ขายได้อีก ${it.left} ชิ้น` : ""}</span>
       <div class="row" style="justify-content:center">
-        <input type="number" min="1" value="1" style="width:56px" id="s-${PK.esc(it.itemId)}">
-        <button class="btn" data-sell="${PK.esc(it.itemId)}" ${none || capped ? "disabled" : ""}>${none ? "ไม่มี" : capped ? "ครบวันนี้" : "ขาย"}</button>
+        <input type="number" min="1" max="${it.owned}" value="1" style="width:56px" id="s-${PK.esc(it.itemId)}">
+        <button class="btn" data-sell="${PK.esc(it.itemId)}" ${it.left === 0 ? "disabled" : ""}>ขาย</button>
+        <button class="btn alt" data-sellall="${PK.esc(it.itemId)}" title="ขายทั้งหมดที่ขายได้" ${it.left === 0 ? "disabled" : ""}>ทั้งหมด</button>
       </div>
-      <button class="btn alt" data-sellall="${PK.esc(it.itemId)}" ${none || capped ? "disabled" : ""}>ขายทั้งหมด${can > 0 ? ` (${can} = ${can * it.price})` : ""}</button>
-    </div>`;
-  }).join("");
+    </div>`).join("");
 }
+
 function render() {
   if (!data) return;
+  data.stock = data.stock || []; data.buy = data.buy || [];
+  // ร้านที่ไม่รับซื้อ ไม่ต้องมีแท็บ · ร้านที่รับซื้ออย่างเดียว เปิดแท็บขายให้เลย
+  $("tabs").style.display = data.buy.length && data.stock.length ? "" : "none";   // v2.0.0 มีทั้งซื้อและขายถึงจะขึ้นแท็บ
+  if (!data.buy.length) tab = "buy";
+  else if (!data.stock.length) tab = "sell";
+  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   $("title").textContent = data.name;
   $("money").textContent = `💰 ${data.money} ${data.currency}`;
   $("weight").textContent = `⚖️ ${data.weight} / ${data.maxWeight}`;
-  const hasBuy = data.stock.length > 0, hasSell = (data.buyback || []).length > 0;
-  if (!hasBuy && hasSell) tab = "sell";
-  if (!hasSell) tab = "buy";
-  $("tabs").hidden = !(hasBuy && hasSell);
-  for (const b of $("tabs").querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === tab);
-  $("grid").innerHTML = tab === "sell" ? sellCards() : buyCards();
+  $("grid").innerHTML = tab === "sell" ? renderSell() : renderBuy();
 }
 
 document.addEventListener("click", (e) => {
@@ -70,7 +71,10 @@ document.addEventListener("click", (e) => {
     PK.send("pk:sell", { shopId: data.id, itemId: b.dataset.sell, qty });
     return;
   }
-  if (b.dataset.sellall) PK.send("pk:sell", { shopId: data.id, itemId: b.dataset.sellall, qty: "all" });
+  if (b.dataset.sellall) {
+    const it = data.buy.find((x) => x.itemId === b.dataset.sellall);
+    if (it && it.owned > 0) PK.send("pk:sell", { shopId: data.id, itemId: it.itemId, qty: "all" });
+  }
 });
 
 PK.on("pk:data", (d) => { data = d; render(); });
