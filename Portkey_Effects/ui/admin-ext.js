@@ -55,7 +55,7 @@
     return `<option value="">${esc(none)}</option>${known ? "" : opt(sel0, `(เดิม) ${shortName(sel0)}`, sel0)}${cats.length > 1 ? cats.map((c) => `<optgroup label="${esc(c || "อื่น ๆ")}">${list.filter((x) => (x.cat || "") === c).map(one).join("")}</optgroup>`).join("") : list.map(one).join("")}`;
   };
   const itemLen = (k, it) => (k === "combo" ? comboLen(it) : k === "anim" ? it.sec * it.loop : k === "snd" ? (it.to > it.from ? it.to - it.from : 1.5) : k === "st" ? (it.k === "blur" || it.k === "shake" ? Number(it.v) || 1 : 1) : it.sec || 1);
-  function comboLen(it) { if (it.k === "st") return 1; const l = (((X() || {}).lens || {})[it.k] || {})[it.id]; return Number(l) || 1; }
+  function comboLen(it) { if (it.k === "st") return 1; if (String(it.id || "").startsWith("lib:")) return it.k === "snd" ? 1.5 : it.k === "fx" ? 2 : 3; const l = (((X() || {}).lens || {})[it.k] || {})[it.id]; return Number(l) || 1; }
   function timeline(k, d) {
     let t = 0;
     const blocks = d.items.map((it, i) => {
@@ -83,6 +83,34 @@
   }
   const num = (attr, v, w, step, extra) => `<input type="number" ${attr} value="${esc(v)}" step="${step || 0.1}" min="0" style="width:${w || 64}px" ${extra || ""}>`;
 
+  // v2.1.0 🧩 ชุดรวม: ชุดที่สร้างไว้ + 📚 จากคลัง (เสียง เอฟเฟกต์ ท่า ของในมือ) ไม่ต้องสร้างชุดก่อน
+  const LIB_PRE = "lib:";
+  function libOf(k) {
+    const x = X() || {};
+    if (k === "snd") return (x.sounds || []).map((s) => ({ v: s.file, n: s.name }));
+    if (k === "fx") return (x.fx || []).map((s) => ({ v: s.path, n: s.name }));
+    if (k === "anim") return (x.anims || []).map((s) => ({ v: s.path, n: s.name }));
+    if (k === "hand") return (x.props || []).map((s) => ({ v: s.path, n: s.name }));
+    return [];
+  }
+  function comboOpts(it) {
+    const mine = sets(it.k), lib = libOf(it.k);
+    const a = mine.map((s) => opt(s.id, s.name, it.id)).join("");
+    const b = lib.map((e) => opt(LIB_PRE + e.v, `📚 ${e.n}`, it.id)).join("");
+    if (!lib.length) return a;
+    return `${mine.length ? `<optgroup label="ชุดที่สร้างไว้">${a}</optgroup>` : ""}<optgroup label="📚 จากคลัง">${b}</optgroup>`;
+  }
+  function comboTry(i, menuOnly) {   // ▶ ลองส่วนเดียวของชุดรวม · เสียงจากคลัง = ฟังในเมนู
+    const it = draft && draft.items[Number(i)]; if (!it || !it.id) return;
+    if (it.k === "snd" && it.id.startsWith(LIB_PRE)) {
+      try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + it.id.slice(LIB_PRE.length)); audio.volume = 0.7; audio.play().catch(() => {}); } catch { /* ไม่เป็นไร */ }
+      return;
+    }
+    const set = { name: draft.name, items: [{ k: it.k, id: it.id, d: 0 }] };
+    if (!menuOnly && it.k !== "snd" && typeof A.miniPlay === "function") A.miniPlay({ seconds: Math.max(2, Math.ceil(comboLen(it)) + 1), title: "▶ ลองส่วนนี้บนตัวคุณ", label: draft.name, onStop: () => act("stopTry", {}) });
+    act("setTry", { kind: "combo", set });
+  }
+
   // ---------------- แถวของแต่ละชนิด ----------------
   function rowCells(k, it, i) {
     const x = X(), f = (field) => `data-fx-f="${i}:${field}"`;
@@ -106,7 +134,7 @@
     if (k === "combo") {
       const used = new Set(draft.items.filter((y, j) => j !== i).map((y) => y.k));
       return `<span><select ${f("k")}>${CK.filter(([v]) => v === it.k || !used.has(v)).map(([v, t]) => opt(v, t, it.k)).join("")}</select></span>
-      <span><select ${f("id")} data-search="1"><option value="">(เลือกชุด)</option>${sets(it.k).map((s) => opt(s.id, s.name, it.id)).join("")}</select></span>
+      <span class="row" style="min-width:0"><select ${f("id")} data-search="1" data-live="fx-combo-${i}" style="flex:1;min-width:0"><option value="">(เลือกชุด)</option>${comboOpts(it)}</select>${it.id ? `<button class="btn alt mini" data-fx-ctry="${i}" title="ลองส่วนนี้">▶</button>` : ""}</span>
       <span>${it.k === "st" ? `<span class="muted">หลังงานจบ</span>` : num(f("d"), it.d, 60)}</span>`;
     }
     // st
@@ -299,6 +327,7 @@
     }
     if (d.fxSet) { const [k, v] = d.fxSet.split(":"); draft[k] = k === "noDie" ? v === "1" : v; touch(); A.render(); return true; }
     if (d.fxAuto) { draft.auto = !draft.auto; touch(); A.render(); return true; }
+    if (d.fxCtry !== undefined) { comboTry(d.fxCtry); return true; }   // v2.1.0
     if (d.fxHears !== undefined) {   // v2.0.0 ฟังเสียงของขั้นในชุดท่าทาง
       const it = draft.items[Number(d.fxHears)]; if (!it || !it.snd) return true;
       try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + it.snd); audio.volume = Math.min(1, (it.vol ?? 70) / 100); audio.play().catch(() => {}); } catch { /* ไม่เป็นไร */ }
@@ -367,8 +396,11 @@
     const el = e.target;
     if (!(el.dataset && (el.dataset.fxF || el.dataset.fxS || el.dataset.fxA))) return false;
     setVal(el);
+    // v2.1.0 ชุดรวม: เลือก (หรือกด ↑ ↓ ในรายการ) = ลองส่วนนั้นทันที ไม่หดเมนู
+    const live = el.dataset.live && /^fx-combo-/.test(el.dataset.live) && kind === "combo";
     const a = document.activeElement; if (a && a.blur && a.tagName === "SELECT") a.blur();
     A.render();
+    if (live) { const [i] = el.dataset.fxF.split(":"); if (draft && draft.items[Number(i)] && draft.items[Number(i)].id) comboTry(i, true); }
     return true;
   }
   function onEvent(name, data) {
