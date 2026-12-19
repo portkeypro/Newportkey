@@ -135,6 +135,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="pd-tip">${X.now ? `${X.now.stage === "turn" ? "ถึงคิวของ" : "หมวกกำลังพิจารณา"} <b>${esc(X.now.name)}</b>` : "ไม่มีใครอยู่ในพิธี"} · รอคิว ${q.length} คน${q.length ? `: ${q.map(esc).join(", ")}` : ""} · กำลังทำแบบทดสอบ ${Number(X.testing) || 0} คน</div>`);
     // v0.3.32 เอาออกจากคิว (ต้องลงทะเบียนใหม่)
     if (P("reset")) for (const w of X.queueList || []) out.push(SX.row("", `<span class="ic">${w.turn ? "🪑" : "⏳"}</span>`, esc(w.name), w.turn ? "ถึงคิวอยู่" : "รอคิว", `<div class="pd-acts"><button class="btn sm d" data-pd="qleave" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ออกจากคิว</button></div>`, false));
+    // v0.3.36 คนที่กำลังทำแบบทดสอบ / รวมกลุ่ม (ยังไม่เข้าคิว)
+    for (const w of X.testingList || []) out.push(SX.row("", `<span class="ic">📝</span>`, esc(w.name) + (w.online ? "" : " (ออฟไลน์)"), esc(w.note), P("reset") ? `<div class="pd-acts"><button class="btn sm d" data-pd="tcancel" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ยกเลิก</button></div>` : "", false));
     const all = X.records || [], f = find.trim().toLowerCase();
     const list = f ? all.filter((r) => String(r.name || "").toLowerCase().includes(f) || String(r.houseTh || "").includes(f) || String(r.house || "").toLowerCase().includes(f)) : all;
     out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน${all.length < (Number(X.total) || 0) ? ` (แสดง ${all.length} คนล่าสุด)` : ""}</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>`);
@@ -226,6 +228,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       return true;
     }
     if (a === "qleave") { act("leaveQueue", { key: d.key }); return true; }
+    if (a === "tcancel") { SX.askText("ยกเลิกการลงทะเบียน", `ยกเลิกแบบทดสอบของ ${d.name} ต้องลงทะเบียนใหม่ ถ้าอยู่ในกลุ่ม คนที่เหลือในกลุ่มจะได้รับแจ้ง`, null, () => act("cancelTest", { key: d.key }), { ok: "ยกเลิก", danger: true }); return true; }
     if (a === "reset") { SX.askText("ล้างผลคัดสรร", `ล้างผลของ ${d.name} คนนี้จะไม่มีบ้าน และลงทะเบียนคัดสรรใหม่ได้`, null, () => act("reset", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
     return true;
   }
