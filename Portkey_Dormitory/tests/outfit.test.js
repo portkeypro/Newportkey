@@ -244,3 +244,15 @@ test("v0.3.33 ตัวละครใหม่ในบัญชีเดิม
   await flush(); await flush();
   assert.equal(m._records()["acc-percy"], undefined);
 });
+
+test("v0.3.34 ใส่ชุดไม่มีบ้าน: ถอดของเดิมในช่องที่ชุดไม่ได้ตั้ง (เช่น ผ้าคลุมสีน้ำตาล)", async () => {
+  const { m } = loadServer();
+  m._outfits().None.M = { Outfit: "Outfit_001_Basic" };
+  const { p, worn } = gearPlayer("neville");
+  worn.Back = { itemId: "Back_Brown_Cloak" };
+  m._online().add(p);
+  m.outfitStarterOnJoin(p);
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Basic");
+  assert.ok(!worn.Back || !worn.Back.itemId);
+});

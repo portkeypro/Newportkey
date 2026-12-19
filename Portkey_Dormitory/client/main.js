@@ -9,7 +9,7 @@ const RES = "Portkey_Dormitory";
 const PANEL_UI = `fw://resources/${RES}/ui/panel.html`;
 const HUD_UI = `fw://resources/${RES}/ui/hud.html`;
 const OVERLAY_UI = `fw://resources/${RES}/ui/overlay.html`;
-const TAG_LIFT_CM = 105;  // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
+const TAG_LIFT_CM = 85;   // ค่าเริ่มต้นความสูงป้ายคิวเหนือจุดยืน (เซิร์ฟส่งค่าจริงมาทับ)
 const REG_WIDTH_CM = 150;   // v0.3.21 ความกว้างป้ายลงทะเบียนในโลก (ซม.) ประมาณหนังสือที่กางอยู่
 const REG_MIN_VH = 14, REG_MAX_VH = 90; // ขนาดเล็กสุด/ใหญ่สุดบนจอ (หน่วย % ของความสูงจอ)
 
@@ -92,7 +92,7 @@ function claim(d) { try { Events.emit("portkey:fClaim", { res: RES, d }); } catc
 let conf = { show: false, key: "F", radiusCm: 500, point: null };
 Events.on("dorm:conf", (raw) => { const d = parse(raw); if (d) conf = { ...conf, ...d }; });
 
-let tagList = [], tagsAt = 0, tagRangeCm = 4000, tagLift = TAG_LIFT_CM;
+let tagList = [], tagsAt = 0, tagRangeCm = 800, tagClearCm = 500, tagLift = TAG_LIFT_CM;
 // v0.3.22 ป้ายลื่นตามตัว: จำตำแหน่ง 2 ครั้งล่าสุดของแต่ละคน แล้วเดาตำแหน่งปัจจุบันจากความเร็ว
 const tagTrack = new Map();   // id -> { x, y, z, t, vx, vy, vz }
 const MAX_AHEAD_MS = 250;     // เดาไปข้างหน้าได้ไม่เกินนี้ (กันป้ายพุ่งเลยตอนหยุด)
@@ -111,6 +111,7 @@ Events.on("dorm:tags", (raw) => {
   }
   for (const k of [...tagTrack.keys()]) if (!seen.has(k)) tagTrack.delete(k);
   if (d.rangeCm) tagRangeCm = Number(d.rangeCm) || tagRangeCm;
+  if (d.clearCm != null) tagClearCm = Number(d.clearCm) || 0;
   if (d.lift != null) tagLift = Number(d.lift) || TAG_LIFT_CM;
 });
 
@@ -185,22 +186,23 @@ setInterval(() => {
   }
   if (pos && Date.now() - tagsAt < 1500) {
     const now = Date.now();
-    // v0.3.28 ป้ายคนอื่นขนาดตามระยะจริง: เทียบความสูงบนจอของ 100 ซม. ที่ตัวเขา กับที่ตัวเรา
-    // ยืนห่างจากกล้องเท่าตัวเรา = ขนาดเท่าป้ายบนหัวเรา · ไกลกว่า = เล็กลง
-    const cmVh = (w) => { const a = project({ x: w.x, y: w.y, z: w.z + tagLift }), b = project({ x: w.x, y: w.y, z: w.z + tagLift + 100 }); return a && b && Number.isFinite(a.y) && Number.isFinite(b.y) ? Math.abs(a.y - b.y) : 0; };
-    const ref = cmVh(pos);
+    // v0.3.34 ป้ายคนอื่นขนาดคงที่ (เท่าป้ายบนหัวเรา) · ไกลเกิน tagRangeCm = ไม่เห็น · ระหว่าง tagRangeCm ถึง tagClearCm ค่อยๆ ชัดขึ้น
     for (const t of tagList) {
       if (!t || !Number.isFinite(Number(t.x))) continue;
       // v0.3.22 ป้ายตัวเอง = ตำแหน่งจากเครื่องตัวเองทุกรอบ · คนอื่น = ตำแหน่งล่าสุด + ความเร็ว × เวลาที่ผ่านไป
       let w = { x: Number(t.x), y: Number(t.y), z: Number(t.z) };
       if (t.me) w = { x: pos.x, y: pos.y, z: pos.z };
       else { const k = t.id && tagTrack.get(t.id); if (k) { const dt = Math.min(MAX_AHEAD_MS, now - k.t); w = { x: k.x + k.vx * dt, y: k.y + k.vy * dt, z: k.z + k.vz * dt }; } }
-      if (!t.me && dist3(pos, w) > tagRangeCm) continue;
+      let a = 1;
+      if (!t.me) {
+        const d = dist3(pos, w);
+        if (d > tagRangeCm) continue;
+        if (d > tagClearCm && tagRangeCm > tagClearCm) a = (tagRangeCm - d) / (tagRangeCm - tagClearCm);
+        if (a < 0.03) continue;
+      }
       const at = project({ x: w.x, y: w.y, z: w.z + tagLift });
       if (!onScreen(at)) continue;
-      let s = 1;
-      if (!t.me && ref > 0) { const v = cmVh(w); s = v > 0 ? Math.min(1.5, v / ref) : 1; if (s < 0.16) continue; }   // เล็กจนอ่านไม่ออก = ซ่อน
-      st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me, s: Math.round(s * 100) / 100 });
+      st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me, s: 1, a: Math.round(a * 100) / 100 });
     }
   }
   sendOverlay(st);

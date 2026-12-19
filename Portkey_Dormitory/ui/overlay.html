@@ -57,6 +57,7 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
       }
       s.style.left = (t.x * 100) + "vw";
       s.style.top = (t.y * 100) + "vh";
+      s.style.opacity = String(t.a == null ? 1 : Number(t.a));   // v0.3.34 ค่อยๆ ชัดเมื่อเดินเข้าใกล้
       box.appendChild(s);
     }
   });
