@@ -81,7 +81,7 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     sl.style.left = (575 - v / 2) + "px"; sr.style.left = (709 + v / 2) + "px";
     st.style.opacity = String(a);
   }
-  function sFit() { sc.style.setProperty("--k", String(Math.min(innerWidth * 0.57 / 1400, innerHeight * 0.62 / 887))); }
+  function sFit() { sc.style.setProperty("--k", String(Math.min(innerWidth * 0.285 / 1400, innerHeight * 0.31 / 887))); }   // v0.3.38 เล็กลง 50%
   function sTween(ms, fn, done) {
     const id = ++sAnim, t0 = performance.now();
     const step = (t) => { if (id !== sAnim) return; const x = Math.min(1, (t - t0) / ms); fn(x); if (x < 1) requestAnimationFrame(step); else if (done) done(); };
