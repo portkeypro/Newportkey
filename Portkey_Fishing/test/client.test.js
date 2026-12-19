@@ -514,6 +514,54 @@ test("v1.6 admin-page.js: fly / hand toggles, hand nudges, fish model button", (
   click({ pf: "hreset" }); assert.deepStrictEqual(last(), ["fishing", "timing", { hand: { reset: true, test: true } }]);
 });
 
+// ---------------- v1.7.0 ท่าระหว่างรอปลา ----------------
+test("v1.7 wait moves: loop, swap every swapMs, keep through the bite, fight takes over, idle stops", () => {
+  const c = makeClient();
+  c.ready();
+  const last = () => JSON.parse(JSON.stringify(c.clips[c.clips.length - 1]));
+  const n = c.timeouts.length;
+  c.server("pkfish:phase", { phase: "wait", lock: false, anims: ["L1", "L2"], swapMs: 6000 });
+  assert.deepStrictEqual(last(), ["L1", { loop: true }]);
+  c.timeouts.splice(n).forEach((f) => f());
+  assert.deepStrictEqual(last(), ["L2", { loop: true }]);
+  c.server("pkfish:phase", { phase: "bite", secs: 3 });
+  c.timeouts.splice(n).forEach((f) => f());
+  assert.deepStrictEqual(last(), ["L1", { loop: true }], "still swapping during the bite");
+  c.server("pkfish:phase", { phase: "fight" });
+  c.server("pkfish:fight", { tier: "common", anim: "ACCIO" });
+  assert.deepStrictEqual(last(), ["ACCIO", { loop: true }]);
+  c.timeouts.splice(n).forEach((f) => f());
+  assert.deepStrictEqual(last(), ["ACCIO", { loop: true }], "wait moves stopped for the minigame");
+  const k = c.clips.length;
+  c.server("pkfish:phase", { phase: "wait", anims: ["L1"] });
+  assert.strictEqual(c.timeouts.length, n, "one move = no swap timer");
+  const stops = c.stopped;
+  c.server("pkfish:phase", { phase: "idle" });
+  assert.strictEqual(c.stopped, stops + 1, "quit / escape stops the move");
+  c.server("pkfish:phase", { phase: "wait", anims: [] });
+  assert.strictEqual(c.clips.length, k + 1, "off = nothing played");
+});
+
+test("v1.7 admin-page.js: ⏱ tab shows the wait move and picks another", () => {
+  const SRC_PAGE = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
+  const acts = [], picks = [];
+  let page = null;
+  const SX = { esc: (t) => String(t), act: (id, t, d) => acts.push([id, t, d]), row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b || ""}${r || ""}</div>`, sw: (on, at) => `<button ${at}></button>`,
+    toast: () => {}, renderAll: () => {}, askText: () => {}, pickList: (...a) => picks.push(a), registerPage: (id, def) => { page = def; } };
+  const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
+  vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
+  page.data({ spots: [], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [],
+    timing: { waitAnim: "looking", waitStyles: [["looking", "ส่องหาปลา"], ["twirl", "ตวัดไม้"], ["off", "ปิด"]], pull: {}, leap: {}, hand: {} } });
+  const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
+  click({ pf: "tab", v: "time" });
+  assert.ok(page.render().includes("ท่าระหว่างรอปลา") && page.render().includes("ส่องหาปลา"));
+  click({ pf: "wanim" });
+  const [title, list, cur, fn] = picks.pop();
+  assert.strictEqual(cur, "looking"); assert.strictEqual(list.length, 3);
+  fn("twirl");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { waitAnim: "twirl" }]);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok - ${name}`); } catch (e) { failed++; console.log(`FAIL - ${name}\n  ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n  ") : e}`); }

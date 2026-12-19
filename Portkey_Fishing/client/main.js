@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งผู้เล่น)  v1.6.0
+// Portkey_Fishing (ฝั่งผู้เล่น)  v1.7.0
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟ (เซิร์ฟตัดสินเองว่าเหวี่ยงเบ็ด / ดึงปลา / ใช้คาถาโบนัส)
 // - หน้า ui/hud.html: ป้าย "จุดตกปลา" ตอนยืนใกล้ · "รอปลา..." · "ปลากินเหยื่อ! ร่ายเลย!" · การ์ดได้ปลา · ข้อความต่าง ๆ (ภาษาไทย)
 // - ได้ปลา = เล่นท่า Accio ปลา 3 วินาที (ถ้าเกมเล่นได้)
@@ -8,6 +8,7 @@
 // - v1.5.0 ล็อกขา: เหวี่ยงเบ็ดแล้วตรึงตัว (LocalPlayer.anchor) หันหน้าเข้าน้ำ จนจบ · กด X = เลิกตกปลา
 //          มินิเกม: ปิดการเดิน/หมุนกล้องของเกม (stopPlayerInput) ระหว่างเล่น · วงแสงตามเมาส์เอง หรือ A / D
 // - v1.6.0 ปลาเข้ามือ: เซิร์ฟส่ง pkfish:hand ตอนปลาถึงตัว → เล่นท่าของเกม ดึงปลาเข้ามือ → ถือปลา (วน) → เก็บปลา แล้วหยุด
+// - v1.7.0 ระหว่างรอปลา: เล่นท่าของเกม (ส่องหาปลา / ตวัดไม้) วนสลับ จนเข้ามินิเกม / เลิกตก
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -92,6 +93,28 @@
     next(0);
   }
 
+  // ---------------- v1.7.0 ท่าระหว่างรอปลา ----------------
+  let waitTimer = null, waiting = false;
+  function waitStop(stopClipToo) {
+    if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; }
+    if (waiting && stopClipToo) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+    waiting = false;
+  }
+  function waitStart(anims, swapMs) {
+    const list = (Array.isArray(anims) ? anims : []).filter((x) => typeof x === "string" && x);
+    if (!list.length || uiBusy()) return;
+    waitStop(false);
+    waiting = true;
+    let i = 0;
+    const play = () => {
+      waitTimer = null;
+      if (!waiting) return;
+      try { LocalPlayer.playClip(list[i % list.length], { loop: true }); } catch { /* ข้าม */ }
+      i++;
+      if (list.length > 1) waitTimer = setTimeout(play, Math.max(1000, Number(swapMs) || 6000));
+    };
+    play();
+  }
   // ---------------- v1.5.0 ล็อกขา ----------------
   let locked = false, inputOff = false;
   function lockOn(yaw) {
@@ -148,7 +171,9 @@
       phase = String(d.phase || "idle");
       if (phase !== "fight" && fighting) { endFight(); emit("fish:fightStop", {}); }
       if (phase === "wait" && d.lock) lockOn(d.yaw);
-      if (phase === "idle") lockOff();
+      if (phase === "wait") waitStart(d.anims, d.swapMs);
+      if (phase === "fight") waitStop(false); // ท่า Accio ดึงปลาเล่นแทน
+      if (phase === "idle") { waitStop(true); lockOff(); }
       emit("fish:phase", d);
     });
     on("pkfish:fight", (raw) => { if (shopOpen) { closeShop(true); } startFight(parse(raw) || {}); });
@@ -160,7 +185,7 @@
     on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
     on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim, d.animMs); });
     on("pkfish:hand", (raw) => { const d = parse(raw) || {}; if (uiBusy() || fighting) return; playSeq([[d.in, false, d.inMs], [d.hold, true, d.holdMs], [d.out, false, d.outMs]]); });
-    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { endFight(); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
+    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { endFight(); waitStop(true); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
     bindE();
     bindX();
