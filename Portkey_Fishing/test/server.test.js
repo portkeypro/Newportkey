@@ -131,7 +131,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.6.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.7.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -389,7 +389,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.6.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.7.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -591,7 +591,7 @@ test("bad minigame/leap config falls back to safe values", () => {
   assert.strictEqual(f.turnMax, 3);
 });
 
-// ---------------- v1.6.0 เอฟเฟกต์ + /fishfx ----------------
+// ---------------- v1.2.0 เอฟเฟกต์ + /fishfx ----------------
 function makeFx(opts = {}) {
   const made = [], gone = [];
   return { made, gone, create: (key, path, o) => { if (opts.throws) throw new Error("asset not found"); made.push({ key, path, o }); return {}; }, destroy: (key) => gone.push(key) };
@@ -700,7 +700,7 @@ test("bad fx config values fall back; old config without fx gets defaults", () =
 });
 
 
-// ---------------- v1.6.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
+// ---------------- v1.4.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
 function makeCharacter(opts = {}) {
   const made = {}, destroyed = [];
   return { made, destroyed,
@@ -888,7 +888,7 @@ test("shops survive restart; /fishcheck shows shops; stop removes NPC, stall and
   assert.strictEqual(p.last("pkfish:shops").list[0].type, "both");
 });
 
-// ---------------- v1.6.0 ล็อกขา + หันหน้าเข้าน้ำ + เวลานานขึ้น + ปลาเด้งช้า/ตั้งตรง ----------------
+// ---------------- v1.5.0 ล็อกขา + หันหน้าเข้าน้ำ + เวลานานขึ้น + ปลาเด้งช้า/ตั้งตรง ----------------
 test("v1.5 old config file: old default times become the new ones, admin-changed values are kept", () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], timing: { waitMin: 5, waitMax: 20, quickWaitMin: 2, quickWaitMax: 6 },
@@ -1116,6 +1116,28 @@ test("v1.6 resourceStop takes the fish out of hands; disconnect drops the timer"
   (w2.handlers.playerDisconnect || []).forEach((h) => h(p2));
   w2.stop();
   assert.deepStrictEqual(p2.cleared, [], "left player is not touched");
+});
+
+// ---------------- v1.7.0 ท่าระหว่างรอปลา ----------------
+test("v1.7 cast sends the game's fish-looking moves for the wait; admin picks twirl / off; /fishcheck shows it", () => {
+  const w = makeWorld(withSpotNew(tmp()), { perms: ADMIN_PERMS });
+  const p = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  w.cast(p);
+  const ph = p.last("pkfish:phase");
+  assert.strictEqual(ph.anims.length, 2); assert.ok(ph.anims[0].includes("AccioFish_Looking_v01") && ph.anims[1].includes("AccioFish_Looking_v02"));
+  assert.strictEqual(ph.swapMs, 6000);
+  const T = () => w.page().state(p).timing;
+  assert.strictEqual(T().waitAnim, "looking"); assert.strictEqual(T().waitStyles.length, 3);
+  w.admin(p, "timing", { waitAnim: "twirl" });
+  w.client("pkfish:quit", p, {}); w.cast(p);
+  assert.deepStrictEqual(p.last("pkfish:phase").anims.map((a) => a.includes("MagicSignTwirl")), [true]);
+  w.admin(p, "timing", { waitAnim: "bogus" });
+  assert.strictEqual(T().waitAnim, "twirl", "unknown style ignored");
+  w.admin(p, "timing", { waitAnim: "off" });
+  w.client("pkfish:quit", p, {}); w.cast(p);
+  assert.deepStrictEqual(p.last("pkfish:phase").anims, []);
+  w.command(p, "fishcheck");
+  assert.ok(p.chat.some((l) => l.includes("wait moves off")), p.chat.join("\n"));
 });
 
 let failed = 0;

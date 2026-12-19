@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.6.0 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.7.0 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const TICK_MS = 250;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -121,6 +121,12 @@ const FX_SLOTS = ["splash", "trail", "hand", "rare"];
 const isGamePath = (x) => /^\/Game\/[A-Za-z0-9_/.\-]+$/.test(String(x || ""));
 const ANIM_FS = "/Game/Animation/Human/Stations/Silver/Hamlets/";
 const HAND_KEY = "pkfish_fish";
+// v1.7.0 ท่าระหว่างรอปลา (ท่าของเกม · วนสลับกันทุก swapMs)
+const WAIT_STYLES = {
+  looking: { label: "ส่องหาปลา (ท่าตกปลาของเกม)", anims: [`${ANIM_FS}HUM_STN_STND_FS_AccioFish_Looking_v01_anm.HUM_STN_STND_FS_AccioFish_Looking_v01_anm`, `${ANIM_FS}HUM_STN_STND_FS_AccioFish_Looking_v02_anm.HUM_STN_STND_FS_AccioFish_Looking_v02_anm`] },
+  twirl: { label: "ตวัดไม้กายสิทธิ์ไปมา", anims: ["/Game/Animation/Human/Stations/Standing/HU_STN_STND_Freestanding_MagicSignTwirl_v02_anm.HU_STN_STND_Freestanding_MagicSignTwirl_v02_anm"] },
+  off: { label: "ปิด (ยืนเฉย ๆ)", anims: [] },
+};
 const DEFAULT_CONFIG = {
   spots: [],
   spotRadiusM: 8,
@@ -131,6 +137,8 @@ const DEFAULT_CONFIG = {
   bait: { need: true, prices: Object.fromEntries(BAITS.map((b) => [b.id, b.price])) },
   // v1.5.0 ล็อกขา: เหวี่ยงเบ็ดแล้วตัวละครถูกตรึงที่เดิม หันหน้าเข้าน้ำ จนจบ (กด X = เลิก) · false = ปิด (ถ้าตรึงแล้วร่ายเวทดึงปลาไม่ได้)
   lockLegs: true,
+  // v1.7.0 ท่าระหว่างรอปลา: looking | twirl | off · swapMs = สลับท่าทุกกี่มิลลิวินาที
+  waitAnim: { style: "looking", swapMs: 6000 },
   timing: { waitMin: 15, waitMax: 30, quickWaitMin: 6, quickWaitMax: 12, biteWindow: 3, afterCatch: 10, revelio: 30, castGap: 0.4 },
   chances: { common: 80, rare: 18, legend: 2 },
   revelioBoost: { rare: 2, legend: 3 },
@@ -272,6 +280,7 @@ function cleanConfig(c) {
   return {
     v: 2,
     lockLegs: bool(c.lockLegs, D.lockLegs),
+    waitAnim: (() => { const w = c.waitAnim && typeof c.waitAnim === "object" ? c.waitAnim : {}; return { style: WAIT_STYLES[w.style] ? w.style : D.waitAnim.style, swapMs: Math.round(num(w.swapMs, 1000, 60000, D.waitAnim.swapMs)) }; })(),
     spots: (Array.isArray(c.spots) ? c.spots : []).map(cleanSpot).filter(Boolean).slice(0, 200),
     spotRadiusM: num(c.spotRadiusM, 1, 100, D.spotRadiusM),
     shops: (() => { const out = [], ids = new Set(); (Array.isArray(c.shops) ? c.shops : []).forEach((x, i) => { const v = cleanShop(x, i); if (v && !ids.has(v.id)) { ids.add(v.id); out.push(v); } }); return out.slice(0, 50); })(),
@@ -512,7 +521,7 @@ function startCast(p, s, spot, quick) {
   // v1.5.0 หันหน้าเข้าน้ำ: จุดที่ตั้งทิศน้ำไว้ใช้ทิศนั้น · ไม่ได้ตั้ง = ทิศที่ผู้เล่นหันอยู่
   const at = locOf(p);
   s.lockYaw = Number.isFinite(spot.yaw) ? spot.yaw : at ? at.yaw : null;
-  send(p, "pkfish:phase", { phase: "wait", quick, lock: !!config.lockLegs, yaw: s.lockYaw });
+  send(p, "pkfish:phase", { phase: "wait", quick, lock: !!config.lockLegs, yaw: s.lockYaw, anims: WAIT_STYLES[config.waitAnim.style].anims, swapMs: config.waitAnim.swapMs });
   const left = B ? ` · ${B.icon} ${B.label} เหลือ ${baitCount(p, B.id)}` : "";
   notify(p, `${quick ? "🪶 เหวี่ยงเบ็ดเบา ๆ (Levioso) รอปลาเล็กกินเหยื่อ..." : "🎣 เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ... (อย่าเพิ่งร่ายนะ)"}${left}`);
 }
@@ -890,7 +899,7 @@ function checkLines(p) {
   out.push(`Position: ${at ? "OK" : "FAIL - server cannot read your position"}`);
   out.push(`Spots: ${config.spots.length}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m (range ${Math.round(radiusCm(nearest.s) / 100)}m)` : ""} - here: ${spot ? `YES "${spot.name}"` : "NO"}`);
   out.push(`State: ${s.phase}${now() < s.revelioUntil ? ` - Revelio ${Math.ceil((s.revelioUntil - now()) / 1000)}s` : ""}`);
-  out.push(`Timing: wait ${config.timing.waitMin}-${config.timing.waitMax}s - pull common ${pullSecs("common")}s, rare ${pullSecs("rare")}s, legend ${pullSecs("legend")}s (max ${config.minigame.secs}s) - leap ${r1(config.leap.ms / 1000)}s, turn pitch ${config.leap.pitch} roll ${config.leap.roll} yaw ${config.leap.yawOff} - lock legs ${config.lockLegs ? "ON" : "off"}`);
+  out.push(`Timing: wait ${config.timing.waitMin}-${config.timing.waitMax}s - pull common ${pullSecs("common")}s, rare ${pullSecs("rare")}s, legend ${pullSecs("legend")}s (max ${config.minigame.secs}s) - leap ${r1(config.leap.ms / 1000)}s, turn pitch ${config.leap.pitch} roll ${config.leap.roll} yaw ${config.leap.yawOff} - lock legs ${config.lockLegs ? "ON" : "off"} - wait moves ${config.waitAnim.style}`);
   { const sp = spotNear(p); if (sp) out.push(`Here: "${sp.name}" - water direction ${Number.isFinite(sp.yaw) ? `${sp.yaw} deg` : "NOT SET (uses where you face)"}`); }
   out.push(`Hand: ${config.hand.on ? (typeof p.equipProp === "function" ? `ON - ${config.hand.socket}, ${r1(config.hand.ms / 1000)}s` : "FAIL - no equipProp") : "off"} - fly ${config.leap.fly ? `ON (${config.leap.stepMs}ms steps)` : "off"}`);
   out.push(`Minigame: ${config.minigame.on ? "ON" : "off"} - fish leap: world ${config.leap.world && config.leap.model ? (typeof WorldObject !== "undefined" ? "ON" : "FAIL - no WorldObject API") : "off"}, screen ${config.leap.screen ? "ON" : "off"}`);
@@ -1014,7 +1023,7 @@ const pullSecs = (t) => r1((1 - config.minigame.start) / config.minigame[t].gain
 function timingView() {
   const T = config.timing, M = config.minigame, L = config.leap;
   return {
-    lockLegs: config.lockLegs, waitMin: T.waitMin, waitMax: T.waitMax, biteWindow: T.biteWindow,
+    lockLegs: config.lockLegs, waitAnim: config.waitAnim.style, waitStyles: Object.entries(WAIT_STYLES).map(([k, v]) => [k, v.label]), waitMin: T.waitMin, waitMax: T.waitMax, biteWindow: T.biteWindow,
     mgSecs: M.secs, start: Math.round(M.start * 100), pull: Object.fromEntries(TIERS.map((t) => [t, pullSecs(t)])),
     leap: { secs: r1(L.ms / 1000), heightCm: L.heightCm, hang: Math.round(L.hang * 100), pitch: L.pitch, roll: L.roll, yawOff: L.yawOff, fly: L.fly },
     hand: (() => { const H = config.hand; return { on: H.on, secs: r1(H.ms / 1000), scale: H.scale, x: H.x, y: H.y, z: H.z, pitch: H.pitch, yaw: H.yaw, roll: H.roll }; })(),
@@ -1024,6 +1033,7 @@ function setTiming(p, d) {
   const T = config.timing, M = config.minigame, L = config.leap;
   const before = Object.fromEntries(TIERS.map((t) => [t, (1 - M.start) / M[t].gain]));
   if (d.lockLegs !== undefined) config.lockLegs = !!d.lockLegs;
+  if (d.waitAnim !== undefined && WAIT_STYLES[d.waitAnim]) config.waitAnim.style = String(d.waitAnim);
   if (d.waitMin !== undefined) T.waitMin = num(d.waitMin, 1, 600, T.waitMin);
   if (d.waitMax !== undefined) T.waitMax = num(d.waitMax, 1, 600, T.waitMax);
   if (T.waitMax < T.waitMin) { if (d.waitMax !== undefined) T.waitMin = T.waitMax; else T.waitMax = T.waitMin; }

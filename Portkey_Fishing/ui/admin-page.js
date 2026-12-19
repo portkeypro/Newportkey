@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing v1.6.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Fishing v1.7.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา · ⏱ เวลา (v1.5.0: เวลารอ/มินิเกม ปลาเด้ง ล็อกขา)
 // =====================================================================
 (() => {
@@ -84,6 +84,7 @@
     return `<div class="sec h">🦵 ตอนตกปลา</div>
       ${SX.row("", `<span class="ic">🔒</span>`, "ล็อกขาตอนตกปลา", T.lockLegs ? "เปิด · เหวี่ยงเบ็ดแล้วเดินไม่ได้ หันหน้าเข้าน้ำ กด X เลิก" : "ปิด · เดินได้ (เดินออกนอกจุด = เลิกตก)", SX.sw(T.lockLegs, `data-pf="lock"`), false)}
       <div class="pf-tip">ถ้าเปิดล็อกขาแล้วร่ายเวทดึงปลาไม่ได้ ให้ปิดตัวนี้</div>
+      ${SX.row(`data-pf="wanim"`, `<span class="ic">🪄</span>`, "ท่าระหว่างรอปลา", esc(((T.waitStyles || []).find(([k]) => k === T.waitAnim) || [0, T.waitAnim || ""])[1]), `<span class="ch">›</span>`)}
       <div class="sec h">⏳ รอปลากินเหยื่อ</div>
       ${row("waitMin", "⏳", "รอน้อยสุด", `${T.waitMin} วิ`)}
       ${row("waitMax", "⌛", "รอนานสุด", `${T.waitMax} วิ`)}
@@ -166,6 +167,7 @@
     }
     if (a === "lock") { act("timing", { lockLegs: !(X.timing || {}).lockLegs }); return true; }
     if (a === "lturn") { act("timing", { leap: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
+    if (a === "wanim") { const T = X.timing || {}; SX.pickList("ท่าระหว่างรอปลา", (T.waitStyles || []).map(([k, l]) => [k, l, ""]), T.waitAnim, (v) => act("timing", { waitAnim: v })); return true; }
     if (a === "fly") { act("timing", { leap: { fly: !((X.timing || {}).leap || {}).fly } }); return true; }
     if (a === "hon") { act("timing", { hand: { on: !((X.timing || {}).hand || {}).on } }); return true; }
     if (a === "hnudge") { act("timing", { hand: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
