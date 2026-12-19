@@ -125,8 +125,8 @@ const shot = process.argv[2];
     const r = (await rects())[5];
     await page.mouse.move(r.x + 6, r.y + r.h / 2); await page.mouse.down(); await page.mouse.up(); // กลางหลอดมีป้าย Lv ทับอยู่ กดที่ปลายหลอดแทน
     assert.ok(await page.$eval("#lenRow", (s) => s.style.display === ""), "length slider for EXP");
-    await page.$eval("#len", (s) => { s.value = 162; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
-    assert.strictEqual((await lastLayout()).layout.len.exp, 162);
+    await page.$eval("#len", (s) => { s.value = 80; s.dispatchEvent(new Event("input")); s.dispatchEvent(new Event("change")); });
+    assert.strictEqual((await lastLayout()).layout.len.exp, 80);
     const w1 = (await rects())[5].w;
     assert.ok(Math.abs(w1 / r.w - 2) < 0.02, `${r.w} -> ${w1}`);
   });

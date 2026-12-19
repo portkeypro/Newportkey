@@ -72,9 +72,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
   const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP", idtag: "ป้าย ID", lvtag: "ตัวเลข Lv / EXP" };
   // ค่าเริ่มต้นตามหน้าตัวอย่าง: อาหาร | เลือด | โลโก้ | มานา | น้ำ ชิดกันที่มุมซ้ายล่าง · EXP ยาวเท่าแผงอยู่ใต้
-  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 882 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 } };
+  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 119, y: 878 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 } };
   const DEF_SZ = { logo: 90, hp: 80, mp: 80, water: 55, food: 55, exp: 103, idtag: 100, lvtag: 100 };
-  const DEF_LEN = { exp: 81 };
+  const DEF_LEN = { exp: 40 }; // v2.2.9: หลอด EXP สั้นเท่าโลโก้ อยู่ใต้โลโก้
   const LAYOUT_V = 3; // ค่าจัดวางของหลอดนอน (v2) ใช้กับหลอดแก้วไม่ได้ → ใช้ค่าเริ่มต้นแทน
   const DEF_SCALE = 26;
   const CLUSTER = { x0: 45, x1: 332, y0: 747, y1: 896 }; // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)

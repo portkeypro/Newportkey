@@ -1,6 +1,6 @@
 {
   "name": "sixski-hud",
-  "version": "2.2.8",
+  "version": "2.2.9",
   "description": "🖥 HUD HOGWHAT: โลโก้ตามบ้าน + หลอด HP / MP / FOOD / WATER + EXP หลอดยาว · ผู้เล่นจัดวางเองได้ (/hudedit) · ✨ มานา (ร่ายเวทใช้มานา · หมดแล้วร่ายไม่ได้) · ตั้งค่าในเมนู sixski-admin หน้า มานา / HUD · /checkhud เช็กการเชื่อมต่อ",
   "mafiahub": {
     "serverScripts": [
