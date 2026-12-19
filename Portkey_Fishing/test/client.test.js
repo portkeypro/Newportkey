@@ -460,6 +460,60 @@ test("v1.5 admin-page.js: ⏱ tab draws times + leap turn and sends timing actio
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "timing", { leap: { test: true } }]);
 });
 
+// ---------------- v1.6.0 ท่าปลาเข้ามือ ----------------
+test("v1.6 catch loops Accio for animMs; hand event plays in -> hold (loop) -> out, then stops", () => {
+  const c = makeClient();
+  c.server("pkfish:caught", { label: "x", tier: "common", anim: "ACCIO", animMs: 3500 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.clips[c.clips.length - 1])), ["ACCIO", { loop: true }]);
+  const n = c.timeouts.length;
+  c.server("pkfish:hand", { in: "IN", inMs: 700, hold: "HOLD", holdMs: 1400, out: "OUT", outMs: 900 });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(c.clips[c.clips.length - 1])), ["IN", { loop: false }]);
+  c.timeouts.splice(n).forEach((f) => f()); // ท่าดึงปลาเข้ามือจบ (ตัว 3500 ms เดิมถูกยกเลิกไปแล้ว)
+  const last = () => JSON.parse(JSON.stringify(c.clips[c.clips.length - 1]));
+  assert.deepStrictEqual(last(), ["HOLD", { loop: true }]);
+  c.timeouts.splice(n).forEach((f) => f());
+  assert.deepStrictEqual(last(), ["OUT", { loop: false }]);
+  const stops = c.stopped;
+  c.timeouts.splice(n).forEach((f) => f());
+  assert.strictEqual(c.stopped, stops + 1, "stops after putting the fish away");
+});
+test("v1.6 hand moves skip empty steps and are ignored during a minigame", () => {
+  const c = makeClient();
+  c.server("pkfish:hand", { in: "", hold: "HOLD", holdMs: 100, out: "", outMs: 0 });
+  assert.strictEqual(c.clips[c.clips.length - 1][0], "HOLD");
+  c.ready();
+  c.server("pkfish:phase", { phase: "fight" }); c.server("pkfish:fight", { tier: "common" });
+  const k = c.clips.length;
+  c.server("pkfish:hand", { in: "IN", inMs: 1, hold: "H", holdMs: 1, out: "O", outMs: 1 });
+  assert.strictEqual(c.clips.length, k, "busy with the minigame");
+});
+test("v1.6 admin-page.js: fly / hand toggles, hand nudges, fish model button", () => {
+  const SRC_PAGE = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
+  const acts = [];
+  let page = null;
+  const SX = { esc: (t) => String(t), act: (id, t, d) => acts.push([id, t, d]), row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b || ""}${r || ""}</div>`, sw: (on, at) => `<button ${at}></button>`,
+    toast: () => {}, renderAll: () => {}, askText: () => {}, pickList: () => {}, registerPage: (id, def) => { page = def; } };
+  const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
+  vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
+  page.data({ spots: [], shops: [], baits: [], types: [], stalls: [], npcs: [], currency: "S",
+    fish: [{ id: "carp", label: "คาร์พ", tier: "common", icon: "🐟", image: "", price: 10, model: "A" }],
+    timing: { lockLegs: true, pull: {}, leap: { fly: true, secs: 2.5 }, hand: { on: true, secs: 3, scale: 1, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 } } });
+  const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
+  const last = () => JSON.parse(JSON.stringify(acts.pop()));
+  click({ pf: "tab", v: "price" });
+  assert.ok(page.render().includes("🐟 แบบ A"));
+  click({ pf: "fmodel", id: "carp" });
+  assert.deepStrictEqual(last(), ["fishing", "fishModel", { id: "carp" }]);
+  click({ pf: "tab", v: "time" });
+  const h = page.render();
+  assert.ok(h.includes("ปลาในมือ") && h.includes("ปลาลอยจากน้ำมาหาตัว"));
+  click({ pf: "fly" }); assert.deepStrictEqual(last(), ["fishing", "timing", { leap: { fly: false } }]);
+  click({ pf: "hon" }); assert.deepStrictEqual(last(), ["fishing", "timing", { hand: { on: false } }]);
+  click({ pf: "hnudge", k: "z", v: "-2" }); assert.deepStrictEqual(last(), ["fishing", "timing", { hand: { nudge: { z: -2 } } }]);
+  click({ pf: "htest" }); assert.deepStrictEqual(last(), ["fishing", "timing", { hand: { test: true } }]);
+  click({ pf: "hreset" }); assert.deepStrictEqual(last(), ["fishing", "timing", { hand: { reset: true, test: true } }]);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok - ${name}`); } catch (e) { failed++; console.log(`FAIL - ${name}\n  ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n  ") : e}`); }

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งผู้เล่น)  v1.5.0
+// Portkey_Fishing (ฝั่งผู้เล่น)  v1.6.0
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟ (เซิร์ฟตัดสินเองว่าเหวี่ยงเบ็ด / ดึงปลา / ใช้คาถาโบนัส)
 // - หน้า ui/hud.html: ป้าย "จุดตกปลา" ตอนยืนใกล้ · "รอปลา..." · "ปลากินเหยื่อ! ร่ายเลย!" · การ์ดได้ปลา · ข้อความต่าง ๆ (ภาษาไทย)
 // - ได้ปลา = เล่นท่า Accio ปลา 3 วินาที (ถ้าเกมเล่นได้)
@@ -7,6 +7,7 @@
 // - v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา: เดินใกล้ NPC ขึ้นป้าย "กด E" · กด E เปิดหน้าร้านใน hud.html (รับเมาส์) · เดินออกห่าง = ปิดร้าน
 // - v1.5.0 ล็อกขา: เหวี่ยงเบ็ดแล้วตรึงตัว (LocalPlayer.anchor) หันหน้าเข้าน้ำ จนจบ · กด X = เลิกตกปลา
 //          มินิเกม: ปิดการเดิน/หมุนกล้องของเกม (stopPlayerInput) ระหว่างเล่น · วงแสงตามเมาส์เอง หรือ A / D
+// - v1.6.0 ปลาเข้ามือ: เซิร์ฟส่ง pkfish:hand ตอนปลาถึงตัว → เล่นท่าของเกม ดึงปลาเข้ามือ → ถือปลา (วน) → เก็บปลา แล้วหยุด
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -71,11 +72,24 @@
     try { Key.bind("e", "down", f); eKey = f; return; } catch { /* ลองแบบเก่า */ }
     try { Key.bind("e", f); eKey = f; } catch (e) { console.warn(`[${RES}] bind e failed`, e && e.message ? e.message : e); }
   }
-  function playCatch(anim) {
+  function playCatch(anim, ms) {
     if (!anim || uiBusy()) return;
     try { LocalPlayer.playClip(anim, { loop: true }); } catch { return; }
     if (animTimer) clearTimeout(animTimer);
-    animTimer = setTimeout(() => { animTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, 3000);
+    animTimer = setTimeout(() => { animTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, Math.max(500, Number(ms) || 3000));
+  }
+  // ลำดับท่า: [[ท่า, วน?, มิลลิวินาที], ...] แล้วหยุด · ท่าที่เกมเล่นไม่ได้ข้ามไป
+  function playSeq(list) {
+    if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+    const steps = list.filter((x) => x[0]);
+    const next = (i) => {
+      animTimer = null;
+      if (i >= steps.length) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } return; }
+      const [clip, loop, ms] = steps[i];
+      try { LocalPlayer.playClip(clip, { loop: !!loop }); } catch { /* ข้าม */ }
+      animTimer = setTimeout(() => next(i + 1), Math.max(0, Number(ms) || 0));
+    };
+    next(0);
   }
 
   // ---------------- v1.5.0 ล็อกขา ----------------
@@ -144,7 +158,8 @@
     on("pkfish:leap", (raw) => emit("fish:leap", parse(raw) || {}));
     on("pkfish:revelio", (raw) => emit("fish:revelio", parse(raw) || {}));
     on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
-    on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim); });
+    on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim, d.animMs); });
+    on("pkfish:hand", (raw) => { const d = parse(raw) || {}; if (uiBusy() || fighting) return; playSeq([[d.in, false, d.inMs], [d.hold, true, d.holdMs], [d.out, false, d.outMs]]); });
     on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { endFight(); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
     bindE();

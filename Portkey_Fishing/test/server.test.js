@@ -106,7 +106,8 @@ const SPOT = { id: "s1", name: "Lake", x: 0, y: 0, z: 0 };
 const LEGACY = {
   timing: { waitMin: 5, waitMax: 15, quickWaitMin: 2, quickWaitMax: 6 },
   minigame: { secs: 15, start: 0.3, quickSecs: 8, common: { gain: 0.3, loss: 0.2 }, rare: { gain: 0.24, loss: 0.24 }, legend: { gain: 0.2, loss: 0.28 } },
-  leap: { ms: 1200, heightCm: 250, hang: 0, roll: 0 },
+  leap: { ms: 1200, heightCm: 250, hang: 0, roll: 0, stepMs: 100 },
+  hand: { on: false },
 };
 function withSpot(dir, extra = {}) {
   const c = { v: 2, lockLegs: false, spots: [SPOT], ...extra };
@@ -130,7 +131,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.5.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.6.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -388,7 +389,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.5.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.6.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -547,7 +548,7 @@ test("catch makes a fish leap out of the water in the world, then it is removed"
   const keys = Object.keys(WO.objs);
   assert.strictEqual(keys.length, 1);
   const ob = WO.objs[keys[0]];
-  assert.ok(ob.model.includes("SM_Troll_Camp_Fish_A"));
+  assert.ok(/SM_Troll_Camp_Fish_[ABC]/.test(ob.model));
   assert.strictEqual(ob.o.x, 400); assert.strictEqual(ob.o.z, 40);
   assert.strictEqual(ob.o.collision, false);
   const leapTimer = w.ctx.__intervals[w.ctx.__intervals.length - 1];
@@ -590,7 +591,7 @@ test("bad minigame/leap config falls back to safe values", () => {
   assert.strictEqual(f.turnMax, 3);
 });
 
-// ---------------- v1.5.0 เอฟเฟกต์ + /fishfx ----------------
+// ---------------- v1.6.0 เอฟเฟกต์ + /fishfx ----------------
 function makeFx(opts = {}) {
   const made = [], gone = [];
   return { made, gone, create: (key, path, o) => { if (opts.throws) throw new Error("asset not found"); made.push({ key, path, o }); return {}; }, destroy: (key) => gone.push(key) };
@@ -699,7 +700,7 @@ test("bad fx config values fall back; old config without fx gets defaults", () =
 });
 
 
-// ---------------- v1.5.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
+// ---------------- v1.6.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
 function makeCharacter(opts = {}) {
   const made = {}, destroyed = [];
   return { made, destroyed,
@@ -887,7 +888,7 @@ test("shops survive restart; /fishcheck shows shops; stop removes NPC, stall and
   assert.strictEqual(p.last("pkfish:shops").list[0].type, "both");
 });
 
-// ---------------- v1.5.0 ล็อกขา + หันหน้าเข้าน้ำ + เวลานานขึ้น + ปลาเด้งช้า/ตั้งตรง ----------------
+// ---------------- v1.6.0 ล็อกขา + หันหน้าเข้าน้ำ + เวลานานขึ้น + ปลาเด้งช้า/ตั้งตรง ----------------
 test("v1.5 old config file: old default times become the new ones, admin-changed values are kept", () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], timing: { waitMin: 5, waitMax: 20, quickWaitMin: 2, quickWaitMax: 6 },
@@ -956,7 +957,7 @@ test("v1.5 X = quit fishing at any step; idle X does nothing", () => {
 });
 test("v1.5 leap: slower (2.5s), hangs at the top, fish turned upright, flies from the water direction", () => {
   const WO = makeWO();
-  const w = makeWorld(withSpotNew(tmp(), { spots: [{ ...SPOT, yaw: 90 }], minigame: { on: false } }), { worldObject: WO });
+  const w = makeWorld(withSpotNew(tmp(), { spots: [{ ...SPOT, yaw: 90 }], minigame: { on: false }, leap: { stepMs: 100 } }), { worldObject: WO });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   p.location = () => ({ x: 0, y: 0, z: 100, yaw: 0, areaId: "Overland" });
   w.cast(p); w.wait(23); w.cast(p);
@@ -1006,6 +1007,115 @@ test("v1.5 admin ⏱ tab: wait / pull seconds / start / leap turn + test; lock t
   w.command(adm, "fishcheck");
   assert.ok(adm.chat.some((l) => l.startsWith("[Fishing] Timing: wait 40-40s") && l.includes("lock legs off")), adm.chat.join("\n"));
   assert.ok(adm.chat.some((l) => l.includes('Here: "Lake" - water direction 45 deg')), adm.chat.join("\n"));
+});
+
+// ---------------- v1.6.0 ปลาลอยลื่น + ปลาในมือ + โมเดลปลาแต่ละชนิด ----------------
+function withHands(p) {
+  p.props = []; p.cleared = [];
+  p.equipProp = (path, o) => p.props.push([path, JSON.parse(JSON.stringify(o))]);
+  p.clearProp = (k) => p.cleared.push(k);
+  return p;
+}
+test("v1.6 catch: fish flies in small steps, vanishes at the hand, then is held with the game's Accio fish moves", () => {
+  const WO = makeWO();
+  const w = makeWorld(withSpotNew(tmp(), { minigame: { on: false } }), { worldObject: WO });
+  const p = withHands(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  p.location = () => ({ x: 0, y: 0, z: 100, yaw: 0, areaId: "Overland" });
+  w.cast(p); w.wait(23); w.cast(p);
+  const caught = p.last("pkfish:caught");
+  assert.strictEqual(caught.label, "ปลาเทราต์");
+  assert.strictEqual(caught.animMs, 3500, "Accio loop covers the flight (2.5s) + 1s");
+  const ob = Object.values(WO.objs)[0];
+  assert.ok(ob.model.endsWith("SM_Troll_Camp_Fish_C"), `trout uses model C (${ob.model})`);
+  const leapTimer = w.ctx.__intervals[w.ctx.__intervals.length - 1];
+  for (let i = 0; i < 76; i++) leapTimer();
+  assert.strictEqual(ob.moves.length, 76, "2.5s in 33ms steps");
+  const d = (i) => Math.hypot(ob.moves[i].x - ob.moves[i - 1].x, ob.moves[i].z - ob.moves[i - 1].z);
+  assert.ok(d(75) < d(5), "slows down near the hand");
+  leapTimer();
+  assert.strictEqual(WO.destroyed.length, 1, "gone right when it reaches the hand");
+  assert.strictEqual(p.props.length, 0, "not in hand before it arrives");
+  w.timeouts.splice(0).forEach((f) => f()); // ถึงมือ
+  assert.strictEqual(p.props.length, 1);
+  const [path, o] = p.props[0];
+  assert.ok(path.endsWith("SM_Troll_Camp_Fish_C")); assert.strictEqual(o.key, "pkfish_fish"); assert.strictEqual(o.socket, "SKT_RightHandSocket");
+  const h = p.last("pkfish:hand");
+  assert.ok(h.in.includes("AccioFish_Tr_Base2Fish") && h.hold.includes("AccioFish_v01") && h.out.includes("AccioFish_Tr_Fish2Base"));
+  assert.strictEqual(h.holdMs, 3000 - 700 - 900);
+  assert.deepStrictEqual(p.cleared, []);
+  w.flush();
+  assert.deepStrictEqual(p.cleared, ["pkfish_fish"], "taken out of the hand after 3s");
+});
+test("v1.6 fly off: splash then straight into the hand; no equipProp = catch still fine, /fishcheck says FAIL", () => {
+  const WO = makeWO();
+  const w = makeWorld(withSpotNew(tmp(), { minigame: { on: false }, leap: { fly: false } }), { worldObject: WO });
+  const p = withHands(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w.cast(p); w.wait(23); w.cast(p);
+  assert.strictEqual(Object.keys(WO.objs).length, 0, "nothing flies");
+  assert.strictEqual(p.last("pkfish:caught").animMs, 1300);
+  w.timeouts.splice(0).forEach((f) => f());
+  assert.strictEqual(p.props.length, 1, "in the hand");
+  const w2 = makeWorld(withSpotNew(tmp(), { minigame: { on: false } }), { worldObject: makeWO() });
+  const p2 = w2.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w2.cast(p2); w2.wait(23); w2.cast(p2); w2.flush();
+  assert.ok(p2.last("pkfish:caught"), "caught");
+  assert.ok(!p2.last("pkfish:hand"), "no hand moves without equipProp");
+  w2.command(p2, "fishcheck");
+  assert.ok(p2.chat.some((l) => l.includes("Hand: FAIL - no equipProp")), p2.chat.join("\n"));
+});
+test("v1.6 each fish has its own game model (A/B/C); old config fish get one; admin cycles it and sees a leap", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], fish: [{ id: "carp", label: "ปลาคาร์พ", tier: "common", price: 10 }, { id: "perch", label: "เพิร์ช", tier: "common", price: 12 }, { id: "koi", label: "คอย", tier: "rare", price: 9 }] }));
+  const WO = makeWO();
+  const w = makeWorld(dir, { perms: ADMIN_PERMS, worldObject: WO });
+  const adm = withHands(w.addPlayer(makePlayer(1, "adm", "Admin")));
+  const st = () => w.page().state(adm).fish.map((f) => `${f.id}:${f.model}`).join(",");
+  assert.strictEqual(st(), "carp:A,perch:B,koi:C");
+  const r = w.admin(adm, "fishModel", { id: "carp" });
+  assert.ok(/แบบ B/.test(r), r);
+  assert.ok(Object.values(WO.objs)[0].model.endsWith("SM_Troll_Camp_Fish_B"), "shows the new model");
+  w.admin(adm, "fishModel", { id: "carp", model: "C" }); w.flush();
+  assert.strictEqual(st(), "carp:C,perch:B,koi:C");
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).fish[0].model, "C", "saved");
+  assert.ok(w.admin(adm, "fishModel", { id: "nope" }).error);
+});
+test("v1.6 admin ⏱: fly toggle, hand on/off, move/turn/size the fish in the hand (shows it), reset", () => {
+  const w = makeWorld(withSpotNew(tmp()), { perms: ADMIN_PERMS, worldObject: makeWO() });
+  const adm = withHands(w.addPlayer(makePlayer(1, "adm", "Admin")));
+  const T = () => w.page().state(adm).timing;
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(T().hand)), { on: true, secs: 3, scale: 1, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 });
+  assert.strictEqual(T().leap.fly, true);
+  w.admin(adm, "timing", { leap: { fly: false } });
+  assert.strictEqual(T().leap.fly, false);
+  const r = w.admin(adm, "timing", { hand: { nudge: { x: 10 } } });
+  assert.ok(/ดูปลาในมือ/.test(r), r);
+  assert.strictEqual(T().hand.x, 10); assert.strictEqual(adm.props[adm.props.length - 1][1].offset.x, 10, "shown in hand with the new offset");
+  for (let i = 0; i < 3; i++) w.admin(adm, "timing", { hand: { nudge: { roll: 90 } } });
+  assert.strictEqual(T().hand.roll, -90);
+  w.admin(adm, "timing", { hand: { scale: 0.6, secs: 5 } });
+  assert.strictEqual(T().hand.scale, 0.6); assert.strictEqual(T().hand.secs, 5);
+  w.admin(adm, "timing", { hand: { reset: true } });
+  assert.strictEqual(T().hand.x, 0); assert.strictEqual(T().hand.roll, 0); assert.strictEqual(T().hand.secs, 3);
+  w.admin(adm, "timing", { hand: { on: false } });
+  assert.ok(/ปิดอยู่/.test(w.admin(adm, "timing", { hand: { test: true } })));
+  w.command(adm, "fishcheck");
+  assert.ok(adm.chat.some((l) => l.includes("Hand: off - fly off")), adm.chat.join("\n"));
+});
+test("v1.6 resourceStop takes the fish out of hands; disconnect drops the timer", () => {
+  const w = makeWorld(withSpotNew(tmp(), { minigame: { on: false }, leap: { fly: false } }), { worldObject: makeWO() });
+  const p = withHands(w.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w.cast(p); w.wait(23); w.cast(p);
+  w.timeouts.splice(0).forEach((f) => f());
+  assert.strictEqual(p.props.length, 1);
+  w.stop();
+  assert.deepStrictEqual(p.cleared, ["pkfish_fish"]);
+  const w2 = makeWorld(withSpotNew(tmp(), { minigame: { on: false }, leap: { fly: false } }), { worldObject: makeWO() });
+  const p2 = withHands(w2.addPlayer(makePlayer(1, "acc1", "Harry")));
+  w2.cast(p2); w2.wait(23); w2.cast(p2);
+  w2.timeouts.splice(0).forEach((f) => f());
+  (w2.handlers.playerDisconnect || []).forEach((h) => h(p2));
+  w2.stop();
+  assert.deepStrictEqual(p2.cleared, [], "left player is not touched");
 });
 
 let failed = 0;
