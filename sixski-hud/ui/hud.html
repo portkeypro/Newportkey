@@ -72,7 +72,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
   const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP", idtag: "ป้าย ID", lvtag: "ตัวเลข Lv / EXP" };
   // ค่าเริ่มต้นตามหน้าตัวอย่าง: อาหาร | เลือด | โลโก้ | มานา | น้ำ ชิดกันที่มุมซ้ายล่าง · EXP ยาวเท่าแผงอยู่ใต้
-  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 892 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 } };
+  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 882 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 } };
   const DEF_SZ = { logo: 90, hp: 80, mp: 80, water: 55, food: 55, exp: 103, idtag: 100, lvtag: 100 };
   const DEF_LEN = { exp: 81 };
   const LAYOUT_V = 3; // ค่าจัดวางของหลอดนอน (v2) ใช้กับหลอดแก้วไม่ได้ → ใช้ค่าเริ่มต้นแทน
@@ -127,9 +127,13 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const factor = () => (scaleOf() / DEF_SCALE) * ((Number(conf.hud && conf.hud.scale) || 100) / 100);
   // v2.2.6: ป้าย ID อยู่มุมบนซ้ายของจอ แยกจากกลุ่มหลอด (ไม่เลื่อนตามตำแหน่ง HUD และไม่ย่อเข้าหาจุดยึด)
   const FREE = { idtag: { x: 0.01, y: 0.012 } };
+  // v2.2.8: ป้าย Lv · % อยู่กลางหลอด EXP เอง (ตามหลอด EXP ไปทุกที่) จนกว่าจะลากย้ายเองใน /hudedit
+  const autoPos = {};
+  const custom = (id) => !!(lay && lay.pos && lay.pos[id]);
   function posOf(id) {
     const p = lay && lay.pos && lay.pos[id];
     if (p) return p;
+    if (autoPos[id]) return { ...autoPos[id] };
     if (FREE[id]) return { ...FREE[id] };
     const s = clusterShift();
     return { x: DEF_PX[id].x / BW + s.dx, y: DEF_PX[id].y / BH + s.dy };
@@ -139,7 +143,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const lenOf = (id) => (lay && lay.len && lay.len[id] != null ? lay.len[id] : DEF_LEN[id] || 100);
   function curLayout() {
     const out = { v: LAYOUT_V, pos: {}, sz: {}, len: { exp: lenOf("exp") }, scale: scaleOf() };
-    for (const id of Object.keys(els)) { out.pos[id] = posOf(id); out.sz[id] = szOf(id); }
+    for (const id of Object.keys(els)) { if (id !== "lvtag" || custom(id)) out.pos[id] = posOf(id); out.sz[id] = szOf(id); }
     return out;
   }
   function saveLayout() { lay = curLayout(); send("v:layout", { layout: lay }); }
@@ -159,6 +163,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     root.classList.toggle("hide", !st || (!!st.hidden && !edit));
     root.classList.toggle("edit", edit);
     const W = sw(), H = sh(), u = W / BW, s = (DEF_SCALE / 100) * factor() * u;
+    let expGeom = null;
     // โลโก้
     const lp = screenPos("logo"), lw = 700 * s * szOf("logo") / 100;
     const src = LOGOS[st && LOGOS[st.house] ? st.house : ""];
@@ -194,6 +199,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       const L = 1300 * k * lenOf("exp") / 100, h = Math.max(4, 15 * k);
       e.box.classList.toggle("sel", edit && sel === "exp");
       Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${L}px`, height: `${h}px` });
+      expGeom = { x: p.x * W, y: p.y * H, L, h };
       e.track.style.cssText = `position:absolute;inset:0;border-radius:${h / 2}px;background:rgba(10,10,12,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(201,162,74,.35)`;
       e.fill.style.cssText = `position:absolute;left:0;top:0;width:${L * pct}px;height:${h}px;border-radius:${h / 2}px;transition:width .25s;background:linear-gradient(rgba(240,240,240,.55),rgba(170,170,170,.45) 45%,rgba(120,120,120,.4) 55%,rgba(150,150,150,.45))`;
     }
@@ -206,6 +212,12 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       e.box.textContent = txt;
       e.box.classList.toggle("sel", edit && sel === id);
       e.box.style.cssText = `left:${p.x * W}px;top:${p.y * H}px;height:${fs + 2}px;font-size:${fs}px;display:${txt ? "flex" : "none"}`;
+      if (id === "lvtag" && !custom(id) && txt && expGeom) {
+        const left = expGeom.x + expGeom.L / 2 - e.box.offsetWidth / 2, top = expGeom.y + expGeom.h / 2 - (fs + 2) / 2;
+        e.box.style.left = `${left}px`; e.box.style.top = `${top}px`;
+        const a = anchor(), f = factor() || 1;
+        autoPos.lvtag = { x: a.x + (left / W - a.x) / f, y: a.y + (top / H - a.y) / f };
+      }
     }
     // แผงจัดวาง
     if (edit) {
