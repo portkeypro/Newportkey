@@ -67,13 +67,20 @@ function domRun(file) {
   vm.createContext(ctx); vm.runInContext(scriptOf(file), ctx);
   return { els, fire: (n, d) => listeners[n]({ detail: JSON.stringify(d) }) };
 }
-test("labels.html: ป้ายของดรอป = รูป + ชื่อ + กด F เก็บ · รูปแปลกไม่ใส่", () => {
+test("labels.html: ป้ายของดรอป (v1.7.3) = ชื่อ + กด F เก็บ · ไม่มีรูปถุง/ไอคอน · พื้นใส · ซ่อนบรรทัดคำอธิบาย", () => {
   const L = domRun("labels.html");
-  L.fire("labels:defs", [{ id: "drop_a", kind: "drop", name: "ขนพัฟสกีน", img: "fw://resources/sixski-pets/ui/img/drop_puffskein.webp" }, { id: "drop_b", kind: "drop", name: "x", img: '"><script>' }]);
+  L.fire("labels:defs", [{ id: "drop_a", kind: "drop", name: "ขนพัฟสกีน", img: "fw://resources/sixski-pets/ui/img/drop_puffskein.webp" }, { id: "drop_b", kind: "drop", name: "<b>x", img: '"><script>' }]);
   assert.strictEqual(L.els[0].className, "lb drop");
-  assert.ok(L.els[0].innerHTML.includes('<img src="fw://resources/sixski-pets/ui/img/drop_puffskein.webp">'), L.els[0].innerHTML);
-  assert.ok(L.els[0].innerHTML.includes("ขนพัฟสกีน") && L.els[0].innerHTML.includes("<b>F</b> เก็บ"));
-  assert.ok(!L.els[1].innerHTML.includes("<script>") && L.els[1].innerHTML.includes("🎁"));
+  assert.ok(!L.els[0].innerHTML.includes("<img") && !L.els[0].innerHTML.includes("🎁"), L.els[0].innerHTML);
+  assert.ok(L.els[0].innerHTML.includes('<div class="t">ขนพัฟสกีน</div>') && L.els[0].innerHTML.includes("<b>F</b> เก็บ"), L.els[0].innerHTML);
+  assert.ok(!L.els[1].innerHTML.includes("<script>") && L.els[1].innerHTML.includes("&lt;b&gt;x"));
+  const h = fs.readFileSync(path.join(UI, "labels.html"), "utf8");
+  assert.ok(h.includes(".drop .bx { background: transparent; border: 0;") && h.includes(".drop .s { display: none; }"));
+});
+test("labels.html: ป้าย NPC ยังมีไอคอนเหมือนเดิม", () => {
+  const L = domRun("labels.html");
+  L.fire("labels:defs", [{ id: "n1", kind: "buyer", name: "รับซื้อ" }, { id: "z1", kind: "zone", name: "เขต" }]);
+  assert.ok(L.els[0].innerHTML.includes('<div class="t">💰 รับซื้อ</div>') && L.els[1].innerHTML.includes("📍 เขต"));
 });
 test("shop.html: หมวดของจากสัตว์ + ปุ่มขายทีละชิ้น (sellDrop)", () => {
   const sc = scriptOf("shop.html");
