@@ -1,0 +1,120 @@
+// =====================================================================
+// Portkey_Potion (ฝั่งผู้เล่น)  v1.0.0
+// - ยืนใกล้โต๊ะปรุงยา: ขึ้นป้าย "กด F ปรุงยา" · กด F = ขอเปิดหน้าปรุงยา (เซิร์ฟตรวจระยะเอง)
+// - หน้า ui/hud.html: ป้าย · ข้อความ · หน้าปรุงยา (รับเมาส์ตอนเปิด) · Esc / F / ปุ่ม ✕ = ปิด
+// - เซิร์ฟสั่งท่า (ใส่วัตถุดิบ / ดื่มยา) ผ่าน pkpot:anim
+// ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
+// =====================================================================
+(() => {
+ try {
+  const RES = "Portkey_Potion";
+  const URL = `fw://resources/${RES}/ui/hud.html`;
+  const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
+  const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e); return undefined; } };
+  const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { console.warn(`[${RES}] listen ${name}:`, e && e.message ? e.message : e); } };
+  const toServer = (ev, d) => { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { console.warn(`[${RES}] emitServer ${ev}:`, e && e.message ? e.message : e); } };
+
+  let view = null, ready = false, queue = [];
+  let stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null;
+  const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
+
+  function emit(ev, d) {
+    if (view !== null && ready) { try { Web.emit(view, ev, d); } catch { /* ไม่เป็นไร */ } }
+    else { queue.push([ev, d]); if (queue.length > 30) queue.shift(); }
+  }
+  function flush(id) { ready = true; const q = queue; queue = []; for (const [ev, d] of q) { try { Web.emit(id, ev, d); } catch { /* ไม่เป็นไร */ } } }
+  function ensureView() {
+    if (view !== null) return;
+    let id = null;
+    try { id = Web.createView(URL, { focus: false, zIndex: 7 }); } catch (e) { console.warn(`[${RES}] hud`, e && e.message ? e.message : e); id = null; }
+    if (id === null || id === undefined || (typeof id === "number" && id < 0)) { view = null; return; }
+    view = id; ready = false;
+    const hook = (ev, fn) => { try { Web.on(id, ev, safe(ev, fn)); } catch (e) { console.warn(`[${RES}] Web.on ${ev}`, e && e.message ? e.message : e); } };
+    hook("pot:ready", () => { if (view === id) flush(id); });
+    hook("pot:brew", (raw) => { const d = parse(raw) || {}; if (isOpen) toServer("pkpot:brew", { recipe: String(d.recipe || "") }); });
+    hook("pot:collect", () => { if (isOpen) toServer("pkpot:collect", {}); });
+    hook("pot:close", () => close(true));
+    // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
+    setTimeout(() => { if (view === id && !ready) flush(id); }, 2000);
+  }
+  function focus(v) { if (view === null) return; try { Web.focusView(view, !!v); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
+  function close(tellServer) {
+    if (!isOpen) return;
+    isOpen = false; closedAt = Date.now();
+    emit("pot:hide", {});
+    focus(false);
+    try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
+    if (tellServer) toServer("pkpot:close", {});
+  }
+  function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
+  function scan() {
+    const at = myPos();
+    let best = null;
+    if (at) for (const s of stations) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
+    const n = best ? best.s.id : null;
+    if (n !== near) { near = n; emit("pot:near", { near: !!best, name: best ? best.s.name : "", key: key.toUpperCase() }); }
+    if (isOpen && !near) close(true);
+  }
+  function onKey() {
+    if (isOpen) { close(true); return; }
+    // กด F ในหน้าปรุงยา (หน้าเว็บปิดเอง) แล้วปุ่มเกมรับซ้ำ = อย่าเปิดกลับ
+    if (!near || uiBusy() || Date.now() - closedAt < 500) return;
+    toServer("pkpot:open", { id: near });
+  }
+  let bound = null;
+  function bindKey(k) {
+    if (bound) { try { Key.unbind(bound.k, "down", bound.f); } catch { /* ไม่เป็นไร */ } bound = null; }
+    const f = safe(`key ${k}`, onKey);
+    try { Key.bind(k, "down", f); bound = { k, f }; return; } catch { /* ลองแบบเก่า */ }
+    try { Key.bind(k, f); bound = { k, f }; } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e && e.message ? e.message : e); }
+  }
+  // ท่า: เล่นวนทีละท่าในรายการ ครบเวลาแล้วหยุด
+  function playAnim(d) {
+    const clips = (Array.isArray(d.clips) ? d.clips : []).filter((x) => typeof x === "string" && x);
+    if (!clips.length) return;
+    if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+    const end = Date.now() + Math.max(500, Number(d.ms) || 3000);
+    let i = 0;
+    const step = () => {
+      animTimer = null;
+      if (Date.now() >= end) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } return; }
+      try { LocalPlayer.playClip(clips[i % clips.length], { loop: false }); } catch { /* ข้าม */ }
+      i++;
+      animTimer = setTimeout(step, Math.min(end - Date.now(), clips.length > 1 ? 1500 : 60000));
+    };
+    step();
+  }
+
+  function start() {
+    ensureView();
+    on("portkey:uiOpen", (v) => { if (isOpen) return; otherUi = !!v && v !== "false"; otherUiAt = Date.now(); emit("pot:hidehud", { hide: otherUi }); });
+    on("pkpot:stations", (raw) => {
+      const d = parse(raw) || {};
+      stations = Array.isArray(d.list) ? d.list : [];
+      const k = /^[a-z0-9]$/.test(String(d.key || "")) ? String(d.key) : "f";
+      if (k !== key || !bound) { key = k; bindKey(k); }
+      near = undefined; scan();
+    });
+    on("pkpot:ui", (raw) => {
+      const d = parse(raw) || {};
+      ensureView();
+      if (!isOpen) { isOpen = true; focus(true); try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ } }
+      emit("pot:ui", d);
+    });
+    on("pkpot:close", () => close(false));
+    on("pkpot:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("pot:toast", d); });
+    on("pkpot:anim", (raw) => playAnim(parse(raw) || {}));
+    on("resourceStop", (name) => {
+      if (name !== RES) return;
+      if (bound) { try { Key.unbind(bound.k, "down", bound.f); } catch { /* ไม่เป็นไร */ } bound = null; }
+      if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+      if (isOpen) { isOpen = false; focus(false); try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ } }
+      if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
+    });
+    try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
+    bindKey(key);
+    toServer("pkpot:hello", {});
+  }
+  setTimeout(safe("start", start), 3000);
+ } catch (e) { try { console.error("[Portkey_Potion] client disabled:", e && e.message ? e.message : e); } catch { /* ไม่เป็นไร */ } }
+})();
