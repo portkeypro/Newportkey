@@ -1,0 +1,121 @@
+// เทส Portkey_Mounts/client/main.js กับ Broom / FlyingMount / GroundMount จำลอง
+// รัน: node Portkey_Mounts/test/client.test.js
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
+const J = (v) => JSON.parse(JSON.stringify(v));
+
+function mountApi(opts = {}) {
+  const m = { calls: [], mounted: false, equipped: null, settleAfter: opts.settleAfter ?? 1, mountCalls: 0,
+    equip(id) { this.calls.push(["equip", id]); this.equipped = id; return true; },
+    mount() { this.calls.push(["mount"]); this.mountCalls++; if (opts.never) return false; if (this.mountCalls >= this.settleAfter) this.mounted = true; return true; },
+    dismount(graceful) { this.calls.push(["dismount", !!graceful]); if (opts.noGraceful && graceful) return false; this.mounted = false; return true; },
+    isMounted() { return this.mounted; }, canMount() { return opts.canMount ?? true; }, isEquipped() { return !!this.equipped; }, summoning() { return false; },
+    state() { return { mountSettled: this.mounted }; } };
+  return m;
+}
+function makeClient(opts = {}) {
+  const handlers = {}, intervals = [], toServer = [], notes = [], wheel = [];
+  const A = { Broom: mountApi(opts.broom), FlyingMount: mountApi(opts.fly), GroundMount: mountApi(opts.ground) };
+  const ctx = {
+    JSON, Number, String, Object, Array, Math,
+    console: { log() {}, warn() {} },
+    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: (i) => { intervals[i - 1] = null; },
+    Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (n, d) => toServer.push([n, d]) },
+    Game: { notify: (t) => notes.push(t), setToolWheelEnabled: (on) => wheel.push(on) },
+    ...(opts.noFly ? { Broom: A.Broom, GroundMount: A.GroundMount } : A),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx);
+  const fire = (n, d) => handlers[n](JSON.stringify(d));
+  const tick = (n = 1) => { for (let k = 0; k < n; k++) intervals.forEach((fn) => fn && fn()); };
+  return { A, fire, tick, toServer, notes, wheel, handlers };
+}
+
+let pass = 0, fail = 0;
+function test(name, fn) { try { fn(); pass++; console.log(`  ✓ ${name}`); } catch (e) { fail++; console.log(`  ✗ ${name}\n    ${e.stack.split("\n").slice(0, 4).join("\n    ")}`); } }
+console.log("Portkey_Mounts client");
+
+test("ขี่ฮิปโปกริฟฟ์: equip + mount แล้วแจ้งเมื่อขึ้นแล้ว", () => {
+  const c = makeClient();
+  c.fire("pkmount:ride", { id: "HippogriffMount", kind: "fly", name: "ฮิปโปกริฟฟ์" });
+  c.tick(2);
+  assert.deepStrictEqual(J(c.A.FlyingMount.calls), [["equip", "HippogriffMount"], ["equip", "HippogriffMount"], ["mount"]]);
+  assert.strictEqual(c.notes[0], "ขี่ฮิปโปกริฟฟ์แล้ว · ใช้ไอเทมอีกครั้งเพื่อลง");
+});
+
+test("กำลังขี่อยู่ ใช้อีกครั้ง = ลง (ลงแบบปกติ)", () => {
+  const c = makeClient();
+  c.A.Broom.mounted = true;
+  c.fire("pkmount:ride", { id: "HippogriffMount", kind: "fly", name: "ฮิปโปกริฟฟ์" });
+  assert.deepStrictEqual(J(c.A.Broom.calls), [["dismount", true]]);
+  assert.deepStrictEqual(c.A.FlyingMount.calls, []);
+  assert.strictEqual(c.notes[0], "ลงจากพาหนะแล้ว");
+});
+
+test("ลงแบบปกติไม่ได้ = ลงทันที", () => {
+  const c = makeClient({ ground: { noGraceful: true } });
+  c.A.GroundMount.mounted = true;
+  c.fire("pkmount:ride", { id: "GraphornMount", kind: "ground" });
+  assert.deepStrictEqual(J(c.A.GroundMount.calls), [["dismount", true], ["dismount", false]]);
+});
+
+test("ที่นี่ขี่ไม่ได้ (canMount false) = แจ้ง + ส่งเหตุผลให้เซิร์ฟ", () => {
+  const c = makeClient({ fly: { canMount: false } });
+  c.fire("pkmount:ride", { id: "HippogriffMount", kind: "fly" });
+  assert.strictEqual(c.notes[0], "ขี่พาหนะตรงนี้ไม่ได้ ลองไปที่โล่ง ๆ");
+  assert.deepStrictEqual(J(c.toServer), [["pkmount:fail", { id: "HippogriffMount", reason: "canMount false" }]]);
+});
+
+test("เรียกไม่ขึ้น 8 วิ = เลิกลอง + บอกว่าต้องมี DLC (ตัวที่ต้องมี)", () => {
+  const c = makeClient({ fly: { never: true } });
+  c.fire("pkmount:ride", { id: "ThestralMount", kind: "fly", name: "เทสตรัล" });
+  c.tick(20);
+  assert.strictEqual(c.notes[0], "เรียกเทสตรัลไม่ขึ้น (ตัวนี้ต้องมี DLC ของเกม)");
+  assert.deepStrictEqual(J(c.toServer), [["pkmount:fail", { id: "ThestralMount", reason: "mount timeout" }]]);
+  const n = c.A.FlyingMount.mountCalls; c.tick(5);
+  assert.strictEqual(c.A.FlyingMount.mountCalls, n, "หยุดลองแล้ว");
+});
+
+test("ไม่มี API ของพาหนะชนิดนั้น = แจ้ง ไม่พัง", () => {
+  const c = makeClient({ noFly: true });
+  c.fire("pkmount:ride", { id: "HippogriffMount", kind: "fly" });
+  assert.strictEqual(c.notes[0], "เซิร์ฟนี้ยังเรียกพาหนะแบบนี้ไม่ได้");
+});
+
+test("เข้าเขตห้ามขี่: ลง + ปิดวงล้อ · ออกเขต: เปิดวงล้อ", () => {
+  const c = makeClient();
+  c.A.FlyingMount.mounted = true;
+  c.fire("pkmount:zone", { in: true, name: "Castle" });
+  assert.strictEqual(c.A.FlyingMount.mounted, false);
+  assert.deepStrictEqual(c.wheel, [false]);
+  assert.strictEqual(c.notes[0], 'เขต "Castle" ห้ามขี่พาหนะ · ลงจากพาหนะแล้ว');
+  c.fire("pkmount:zone", { in: false, name: "Castle" });
+  assert.deepStrictEqual(c.wheel, [false, true]);
+});
+
+test("revoke: ลงเฉพาะชนิดนั้น", () => {
+  const c = makeClient();
+  c.A.Broom.mounted = true;
+  c.fire("pkmount:revoke", { kind: "fly", why: "item" });
+  assert.strictEqual(c.A.Broom.mounted, true);
+  c.fire("pkmount:revoke", { kind: "broom", why: "item" });
+  assert.strictEqual(c.A.Broom.mounted, false);
+  assert.strictEqual(c.notes[0], "ไม่มีไอเทมพาหนะแล้ว ลงจากพาหนะ");
+});
+
+test("/checkmount: ตอบสถานะกลับเซิร์ฟ · ปิด resource คืนวงล้อ", () => {
+  const c = makeClient();
+  c.A.Broom.mounted = true;
+  c.fire("pkmount:zone", { in: true, name: "X" });
+  c.fire("pkmount:check", {});
+  assert.deepStrictEqual(J(c.toServer[0]), ["pkmount:state", { broom: false, fly: false, ground: false, canMount: true, wheel: false }]);
+  c.handlers.resourceStop("Portkey_Mounts");
+  assert.deepStrictEqual(c.wheel, [false, true]);
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
