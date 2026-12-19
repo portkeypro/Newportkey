@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>rp-needs HUD v1.1.0</title>
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; user-select: none;
+               font-family: "Segoe UI", Tahoma, sans-serif; }
+  /* มุมซ้ายบน — เปลี่ยนตำแหน่งได้ที่ top / left */
+  #hud { position: fixed; top: 24px; left: 24px; display: flex; flex-direction: column; gap: 8px;
+         padding: 10px 12px; border-radius: 10px; background: rgba(14,17,25,.55);
+         border: 1px solid rgba(243,234,214,.15); transition: opacity .3s; }
+  #hud.hidden { opacity: 0; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row svg { width: 18px; height: 18px; flex: none; }
+  .row svg path { transition: fill .4s; }
+  .bar { position: relative; width: 150px; height: 10px; border-radius: 5px; overflow: hidden;
+         background: rgba(255,255,255,.12); }
+  .fill { position: absolute; inset: 0 auto 0 0; width: 100%; border-radius: 5px;
+          transition: width 2s linear, background-color .4s; }
+  .pct { width: 38px; text-align: right; font-size: 12px; font-weight: 600; color: #F3EAD6;
+         text-shadow: 0 1px 2px rgba(0,0,0,.8); font-variant-numeric: tabular-nums; }
+  .crit .fill, .crit svg { animation: blink 1s ease-in-out infinite; }
+  @keyframes blink { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+  body.demo { background: #3a3f4a; height: 100vh; }
+</style>
+</head>
+<body>
+<div id="hud"></div>
+
+<script>
+(function () {
+  'use strict';
+  var WARN = 30, CRIT = 10;
+  var STATS = [
+    { id: 'food',   label: 'อาหาร',   base: '#E08A3C',
+      d: 'M15.5 2.5a6 6 0 0 0-5.6 8.1l-5 5a2.2 2.2 0 1 0-2 3.6 2.2 2.2 0 1 0 3.6-2l5-5A6 6 0 1 0 15.5 2.5z' },
+    { id: 'water',  label: 'น้ำ',     base: '#3C9BE8',
+      d: 'M12 2s-7 7.8-7 13a7 7 0 0 0 14 0c0-5.2-7-13-7-13z' },
+    { id: 'energy', label: 'พลังงาน', base: '#F2C744',
+      d: 'M13.5 1.5 4 14h7l-1.5 8.5L20 10h-7z' }
+  ];
+  var hud = document.getElementById('hud');
+  var els = {};
+
+  STATS.forEach(function (s) {
+    var row = document.createElement('div');
+    row.className = 'row';
+    row.setAttribute('role', 'img');
+    row.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + s.d + '"/></svg>' +
+      '<div class="bar"><div class="fill"></div></div>' +
+      '<div class="pct">100%</div>';
+    hud.appendChild(row);
+    els[s.id] = { row: row, fill: row.querySelector('.fill'), path: row.querySelector('path'),
+                  pct: row.querySelector('.pct'), def: s };
+  });
+
+  function clamp(v) { v = Math.round(Number(v)); return isFinite(v) ? Math.max(0, Math.min(100, v)) : 100; }
+
+  function setOne(id, v) {
+    var e = els[id]; if (!e) return;
+    v = clamp(v);
+    var crit = v < CRIT, warn = v < WARN;
+    var color = crit ? '#E5483B' : warn ? '#E0B020' : e.def.base;
+    e.fill.style.width = v + '%';
+    e.fill.style.backgroundColor = color;
+    e.path.style.fill = color;
+    e.pct.textContent = v + '%';
+    e.row.classList.toggle('crit', crit);
+    e.row.setAttribute('aria-label', e.def.label + ' ' + v + '%');
+  }
+
+  // ===== API ที่ client/main.js เรียก =====
+  window.rpNeeds = {
+    update: function (data) {
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch (_) { return; } }
+      if (typeof data === 'string') { try { data = JSON.parse(data); } catch (_) { return; } } // กันกรณีถูกแปลง 2 ชั้น
+      if (!data) return;
+      STATS.forEach(function (s) { if (data[s.id] !== undefined) setOne(s.id, data[s.id]); });
+    },
+    setVisible: function (on) { hud.classList.toggle('hidden', !on); }
+  };
+
+  window.addEventListener('message', function (ev) {
+    var m = ev.data || {};
+    if (typeof m === 'string') { try { m = JSON.parse(m); } catch (_) { return; } }
+    if (m.type === 'rp-needs:update') window.rpNeeds.update(m.data);
+    if (m.type === 'rp-needs:setVisible') window.rpNeeds.setVisible(m.data);
+  });
+
+  window.rpNeeds.update({ food: 100, water: 100, energy: 100 });
+
+  // ดูตัวอย่างในเบราว์เซอร์: เปิด hud.html?demo
+  if (/[?&]demo/.test(location.search)) {
+    document.body.classList.add('demo');
+    var n = { food: 100, water: 100, energy: 100 };
+    setInterval(function () {
+      n.food -= 3; n.water -= 4; n.energy -= 2;
+      ['food', 'water', 'energy'].forEach(function (k) { if (n[k] < 0) n[k] = 100; });
+      window.rpNeeds.update(n);
+    }, 2000);
+  }
+})();
+</script>
+</body>
+</html>

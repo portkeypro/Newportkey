@@ -1,0 +1,13 @@
+{
+  "name": "rp-needs",
+  "version": "1.5.0",
+  "description": "ระบบอาหาร น้ำ พลังงาน + HUD ไอคอน สำหรับเซิร์ฟเวอร์ RP บน ArcaneMP",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "priority": 10,
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}

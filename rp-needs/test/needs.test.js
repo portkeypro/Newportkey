@@ -1,0 +1,120 @@
+'use strict';
+// rp-needs v1.0.0 — ทดสอบด้วย: node --test test/
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const core = require('../server/needs-core.js');
+const { start } = require('../server/needs-server.js');
+const { createStorage } = require('../server/storage.js');
+
+const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config.json'), 'utf8'));
+
+test('ลดค่าตามเวลา และไม่ต่ำกว่า 0', () => {
+  const n = core.tick(core.createNeeds(), 10, cfg);
+  assert.strictEqual(n.food, 90);
+  assert.strictEqual(n.water, 86);
+  assert.strictEqual(core.tick(n, 1000, cfg).food, 0);
+});
+
+test('พักแล้วพลังงานเพิ่ม และอาหารลดช้าลง', () => {
+  const n = core.tick({ food: 50, water: 50, energy: 20 }, 2, cfg, { resting: true });
+  assert.strictEqual(n.energy, 36);
+  assert.strictEqual(n.food, 49);
+});
+
+test('ระดับ ok / warn / crit / out', () => {
+  assert.deepStrictEqual([50, 29, 9, 0].map((v) => core.level(v, cfg)), ['ok', 'warn', 'crit', 'out']);
+});
+
+test('กินของแล้วไม่เกิน 100', () => {
+  assert.strictEqual(core.applyItem({ food: 90, water: 10, energy: 10 }, cfg.items.pumpkin_pie).food, 100);
+});
+
+function sim(extra = {}) {
+  const handlers = {};
+  const sent = [];
+  const chats = [];
+  let clock = 0;
+  const bridge = {
+    onJoin: (f) => (handlers.join = f),
+    onLeave: (f) => (handlers.leave = f),
+    onCommand: (f) => (handlers.cmd = f),
+    chat: (p, m) => chats.push(m),
+    name: (p) => p.nickname,
+    key: (p) => p.accountId,
+    toClient: (p, e, d) => sent.push({ e, d }),
+    setSlow: () => {},
+    faint: () => {}
+  };
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rpn-')), 'players.json');
+  const storage = createStorage(file);
+  const api = start({
+    bridge, cfg: { ...cfg, admins: ['admin1'], hudMode: 'hud', ...extra }, storage,
+    now: () => clock, setIntervalFn: () => 0
+  });
+  return { handlers, sent, chats, api, storage, advance: (min) => (clock += min * 60000), file };
+}
+
+test('เซิร์ฟเวอร์จำลอง: เข้า → ลด → เตือน → กิน → ออกแล้วบันทึก', () => {
+  const s = sim();
+  const p = { accountId: 'acc-1', nickname: 'Luna' };
+  s.handlers.join(p);
+  assert.deepStrictEqual(s.sent.at(-1).d, { food: 100, water: 100, energy: 100 });
+
+  s.advance(55); s.api._tickAll();
+  assert.ok(s.chats.some((m) => m.includes('คอแห้ง')), 'ควรเตือนน้ำ');
+  assert.strictEqual(s.sent.at(-1).d.water, 23);
+
+  s.handlers.cmd(p, 'drink', ['butterbeer']);
+  assert.strictEqual(s.sent.at(-1).d.water, 48);
+
+  s.handlers.leave(p);
+  const saved = JSON.parse(fs.readFileSync(s.file, 'utf8'))['acc-1'];
+  assert.strictEqual(saved.water, 48);
+  s.api._stop();
+});
+
+test('เซิร์ฟเวอร์จำลอง: ค่าเป็น 0 แล้วหมดสติ ฟื้นที่ 30', () => {
+  const s = sim();
+  const p = { accountId: 'acc-2', nickname: 'Neville' };
+  s.handlers.join(p);
+  s.advance(80); s.api._tickAll();
+  assert.ok(s.chats.some((m) => m.includes('หมดสติ')));
+  assert.strictEqual(s.sent.at(-1).d.water, 30);
+});
+
+test('/setneeds ใช้ได้เฉพาะแอดมิน', () => {
+  const s = sim();
+  const a = { accountId: 'admin1', nickname: 'Admin' };
+  const p = { accountId: 'acc-3', nickname: 'Ginny' };
+  s.handlers.join(a); s.handlers.join(p);
+  s.handlers.cmd(p, 'setneeds', ['Ginny', '1', '1', '1']);
+  assert.ok(s.chats.at(-1).includes('แอดมิน'));
+  s.handlers.cmd(a, 'setneeds', ['Ginny', '50', '40', '30']);
+  assert.deepStrictEqual(s.sent.at(-1).d, { food: 50, water: 40, energy: 30 });
+});
+
+test('โหมด chat: ไม่ส่งไป HUD แต่แจ้งสถานะในแชท', () => {
+  const s = sim({ hudMode: 'chat', chatStatusMinutes: 5, chatStatusOnlyLow: false });
+  const p = { accountId: 'acc-4', nickname: 'Hermione' };
+  s.handlers.join(p);
+  assert.strictEqual(s.sent.length, 0, 'ไม่ควรส่งอะไรไป client');
+  assert.ok(s.chats.at(-1).includes('อาหาร 100%'));
+  s.advance(20); s.api._tickAll(); s.api._statusAll();
+  assert.ok(s.chats.at(-1).includes('น้ำ 72%'));
+  s.handlers.cmd(p, 'needs', []);
+  assert.ok(s.chats.at(-1).startsWith('🍗'));
+});
+
+test('โหมด chat + chatStatusOnlyLow: แจ้งเฉพาะตอนค่าต่ำ', () => {
+  const s = sim({ hudMode: 'chat', chatStatusOnlyLow: true });
+  const p = { accountId: 'acc-5', nickname: 'Draco' };
+  s.handlers.join(p);
+  const before = s.chats.length;
+  s.api._statusAll();
+  assert.strictEqual(s.chats.length, before, 'ค่ายังสูง ไม่ควรแจ้ง');
+  s.advance(55); s.api._tickAll(); s.api._statusAll();
+  assert.ok(s.chats.at(-1).startsWith('🍗'));
+});
