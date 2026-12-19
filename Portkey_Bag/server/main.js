@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.5.1";
+const VERSION = "2.5.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -29,6 +29,8 @@ const allOnline = () => { try { return PlayerManager.getAll(); } catch { return 
 const sidOfP = (p) => { try { return host() ? Number(host().sidOf(p)) : p.id; } catch { return p.id; } };
 const BAG_DEFAULT_BUILD_KEYS = { add: "num0", undo: "backspace", rotL: "num4", rotR: "num6" };
 let pageDef = null;
+// v2.5.2 ผู้เล่นคนเดียวกันอาจเป็นคนละตัวแปร (findPlayer / getAll คืนตัวใหม่) -> เทียบด้วย id ไม่ใช่ ===
+const samePlayer = (a, b) => !!(a && b && (a === b || (a.id != null && a.id === b.id)));
 const adapter = {
   session: (p) => (p ? { name: String(p.nickname || ""), accountId: String(p.accountId || p.nickname || ""), sid: sidOfP(p) } : null),
   can: (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } },
@@ -41,7 +43,7 @@ const adapter = {
   bySid(sid) { const p = host() && host().findPlayer(sid); return p ? { player: p, sid: sidOfP(p), name: String(p.nickname || ""), accountId: String(p.accountId || p.nickname || "") } : null; },
   outranks(actor, accountId) {
     const t = allOnline().find((x) => String(x.accountId || x.nickname || "") === String(accountId));
-    if (!t || t === actor) return true;
+    if (!t || samePlayer(t, actor)) return true;
     try { return !!host().outranks(actor, t); } catch { return false; }
   },
   sendToAdminUI: (p, event, data) => { try { host() && host().pageEvent(p, PAGE_ID, event, data); } catch { /* ไม่เป็นไร */ } },
@@ -720,7 +722,7 @@ function target(actor, sid, perm) {
   if (!can(actor, perm)) return err("คุณไม่มีสิทธิ์ทำสิ่งนี้");
   const t = admin().bySid(sid);
   if (!t) return err(`ไม่พบผู้เล่น ID ${sid}`);
-  if (t.player !== actor && !admin().outranks(actor, t.accountId)) return err("จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้");
+  if (!samePlayer(t.player, actor) && !admin().outranks(actor, t.accountId)) return err("จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้");
   return t;
 }
 const ID_RX = /^[a-z0-9_]{2,30}$/;
