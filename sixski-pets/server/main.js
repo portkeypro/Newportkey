@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-pets (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — 🐾 ฟาร์มสัตว์เลี้ยง
+// sixski-pets (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — 🐾 ฟาร์มสัตว์เลี้ยง
 // 🏡 NPC ร้านขาย (กด F): ซื้อลูกสัตว์ / อาหารสัตว์ / น้ำสะอาด → เข้ากระเป๋า F5 (Portkey_Bag v1.3.1+)
 // 🐾 คลิกขวาลูกสัตว์ > ปล่อยออกมาเลี้ยง (ทีละ 1 ตัว · เก็บกลับไม่ได้จนกว่าจะโต)
 // 🥕💧 ให้อาหาร + น้ำ 2 รอบ (ตอนเกิด · ตอน 50%) ไม่ให้ภายในเวลา = ตาย หายไป
@@ -7,6 +7,7 @@
 // 🌿 แอดมิน: /pet spawn <ชนิด> [จำนวน] เสกสัตว์ป่า · /pet clear · /pet clearall · /pet list
 // เวลาโตและเวลารอให้อาหาร นับเฉพาะตอนผู้เล่นออนไลน์
 // ข้อมูล: data\sixski-pets\ (farm.json, raise.json, settings.json)
+// v1.5.0 📍 เขตเลี้ยงสัตว์: มีเขต = ปล่อยได้เฉพาะในเขต · เจ้าของออกนอกเขต สัตว์รอเดินเล่นในเขต · ไม่มีเขต = ตามได้ทุกที่
 // v1.4.0 รูปสัตว์อ้วนกลม (ui/img/pet_<ชนิด>.webp) ใช้ในกระเป๋า ร้าน NPC การ์ดสถานะ และหน้าแอดมิน ไม่มีไฟล์ = ใช้อีโมจิ · /petcheck
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
 // =====================================================================
@@ -14,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -40,6 +41,7 @@ const settings = { ...DEFAULT_SETTINGS, ...readJson(FILES.settings, {}) };
 if (!settings.keyZ) { if (String(settings.cardKey).toLowerCase() === "p") settings.cardKey = "z"; settings.keyZ = true; try { writeJson(FILES.settings, settings); } catch { /* ไม่เป็นไร */ } }
 const farm = readJson(FILES.farm, {});
 if (!Array.isArray(farm.npcs)) farm.npcs = [];
+if (!Array.isArray(farm.zones)) farm.zones = [];  // v1.5.0 เขตเลี้ยงสัตว์ [{ id, name, x, y, z, areaId, r (ม.) }]
 if (!farm.species || typeof farm.species !== "object") farm.species = {};
 if (!Number.isFinite(farm.foodPrice)) farm.foodPrice = 5;
 if (!Number.isFinite(farm.waterPrice)) farm.waterPrice = 3;
@@ -172,14 +174,36 @@ const spawnFail = new Map();  // player.id -> เวลาล่าสุดท�
 const ready = new Set();      // player.id ที่ฝั่งเกมโหลดเสร็จแล้ว (ส่ง pets:hello มาแล้ว)
 const recOf = (p) => raise.byAcc[accOf(p)] || null;
 function pctOf(r) { const c = cfgOf(r.sp); return Math.min(100, (r.growMs / (Math.max(1, c.growMin) * 60000)) * 100); }
+// ---------------------------------------------------------------------
+// v1.5.0 📍 เขตเลี้ยงสัตว์ (ไม่มีเขตเลย = แบบเดิม ตามได้ทุกที่)
+// ---------------------------------------------------------------------
+const zonesOn = () => farm.zones.length > 0;
+const sameArea = (a, b) => !a.areaId || !b.areaId || a.areaId === b.areaId;
+const zoneDistCm = (z, at) => (at && sameArea(z, at) ? Math.hypot(at.x - z.x, at.y - z.y) : Infinity);
+const inZone = (z, at, padCm = 0) => zoneDistCm(z, at) <= z.r * 100 + padCm;
+const zoneAt = (at) => farm.zones.filter((z) => inZone(z, at)).sort((a, b) => zoneDistCm(a, at) - zoneDistCm(b, at))[0] || null;
+const nearestZone = (at) => farm.zones.slice().sort((a, b) => zoneDistCm(a, at) - zoneDistCm(b, at))[0] || null;
+const away = new Map();  // player.id -> true = เจ้าของอยู่นอกเขต สัตว์รอในเขต
+// เขตของสัตว์ตัวนี้ (เขตที่ปล่อย) · เขตถูกลบ / สัตว์เก่าก่อน v1.5.0 = ใช้เขตที่เจ้าของยืนอยู่ หรือเขตที่ใกล้ที่สุด
+function zoneOfPet(p, r) {
+  if (!zonesOn()) return null;
+  let z = farm.zones.find((x) => x.id === r.zone);
+  if (!z) { const at = posOf(p); z = (at && zoneAt(at)) || nearestZone(at) || farm.zones[0]; r.zone = z.id; save("raise"); }
+  return z;
+}
+// เจ้าของอยู่นอกเขตของสัตว์ไหม (ไม่มีเขต = ไม่นับ)
+function ownerAway(p, r) { const z = zoneOfPet(p, r); if (!z) return false; const at = posOf(p); return !!at && !inZone(z, at, 200); }
 function spawnPet(p, r) {
   if (!hasBeastApi()) return "เซิร์ฟนี้ไม่มีระบบสัตว์ (Beast) ของ ArcaneMP";
   const s = spInfo(r.sp); if (!s) return "ไม่รู้จักสัตว์ชนิดนี้";
   const at = posOf(p); if (!at) return "อ่านตำแหน่งไม่ได้";
   const rad = (at.yaw * Math.PI) / 180;
   const sp = r.stage >= 4 ? s.sp : s.baby;
+  // เจ้าของอยู่นอกเขต = สัตว์โผล่กลางเขตของมันแทนข้างตัวเจ้าของ
+  const z = ownerAway(p, r) ? zoneOfPet(p, r) : null;
+  const spot = z ? { x: z.x, y: z.y, z: z.z, yaw: 0 } : { x: at.x - Math.cos(rad) * 150, y: at.y - Math.sin(rad) * 150, z: at.z, yaw: at.yaw };
   let b = null;
-  try { b = Beast.create(sp, { x: at.x - Math.cos(rad) * 150, y: at.y - Math.sin(rad) * 150, z: at.z, yaw: at.yaw, preferredOwnerId: p.id }); }
+  try { b = Beast.create(sp, { ...spot, preferredOwnerId: p.id }); }
   catch (e) { return `เรียกสัตว์ไม่ได้: ${e.message}`; }
   if (!b) return "เรียกสัตว์ไม่ได้";
   tryCall("capturable", () => { b.capturable = false; });
@@ -189,10 +213,26 @@ function spawnPet(p, r) {
 }
 function applyMode(p, r) {
   const b = beasts.get(p.id); if (!b) return;
+  const out = ownerAway(p, r); away.set(p.id, out);
   if (r.mode === "stay") tryCall("stop", () => b.stop("relax"));
+  else if (out) { const z = zoneOfPet(p, r); tryCall("area", () => { b.area = { x: z.x, y: z.y, z: z.z, radius: z.r * 100 }; }); tryCall("wander", () => b.stop("wander")); }
   else { tryCall("area", () => { b.area = null; }); tryCall("follow", () => b.follow(p, { teleportBeyond: 40 })); }
 }
-function unspawnPet(p) { const b = beasts.get(p.id); if (b) { despawn(b); beasts.delete(p.id); } }
+// v1.5.0 เช็กเข้า/ออกเขต (ทุก 2 วิ จาก tick)
+function zoneCheck(p, r) {
+  const b = beasts.get(p.id); if (!b || !zonesOn()) { if (!zonesOn() && away.get(p.id)) { away.delete(p.id); applyMode(p, r); } return; }
+  const out = ownerAway(p, r), z = zoneOfPet(p, r);
+  if (out && r.mode !== "stay") {
+    // สัตว์หลุดออกนอกเขต (เช่น วาร์ปตามเจ้าของ) = เรียกกลับมากลางเขต
+    const bp = beastPos(b);
+    if (bp && !inZone(z, { ...bp, areaId: z.areaId }, 300)) { unspawnPet(p); spawnPet(p, r); }
+  }
+  if (out === !!away.get(p.id)) return;
+  applyMode(p, r);
+  notify(p, out ? `ออกนอกเขต "${z.name}" แล้ว · สัตว์รอเดินเล่นในเขต กลับเข้าเขตแล้วจะเดินตามคุณ` : `กลับเข้าเขต "${z.name}" แล้ว · สัตว์เดินตามคุณ`, !out);
+  pushStatus(p);
+}
+function unspawnPet(p) { const b = beasts.get(p.id); if (b) { despawn(b); beasts.delete(p.id); } away.delete(p.id); }
 function statusOf(p) {
   const r = recOf(p); if (!r) return { has: false, cardPos: raise.cardPos[accOf(p)] || null, key: settings.cardKey };
   const s = spInfo(r.sp) || { th: r.sp, em: "🐾", img: "" }, c = cfgOf(r.sp);
@@ -203,6 +243,8 @@ function statusOf(p) {
     leftMs: waiting ? Math.max(0, c.feedMin * 60000 - r.waitMs) : Math.max(0, (r.stage === 1 ? 50 : 100) / 100 * c.growMin * 60000 - r.growMs),
     totalLeftMs: Math.max(0, c.growMin * 60000 - r.growMs), mode: r.mode || "follow", sell: c.sell, currency: bag() ? bag().currency() : "ซิกเกิ้ล",
     out: beasts.has(p.id), cardPos: raise.cardPos[accOf(p)] || null, key: settings.cardKey, head: headOf(r),
+    zone: zonesOn() ? (zoneOfPet(p, r) || {}).name || "" : "", away: !!away.get(p.id),
+    haveFood: bag() ? bag().count(p, ITEM_FOOD) : 0, haveWater: bag() ? bag().count(p, ITEM_WATER) : 0,  // v1.5.0 ปุ่มให้อาหาร/น้ำในการ์ด Z
   };
 }
 const pushStatus = (p) => send(p, "pets:status", statusOf(p));
@@ -221,6 +263,7 @@ function tick() {
   for (const p of all()) {
     const r = recOf(p); if (!r) continue;
     if (!beasts.has(p.id) && hasBeastApi() && now - (spawnFail.get(p.id) || 0) > 30000 && ready.has(p.id)) { const e = spawnPet(p, r); if (e) { spawnFail.set(p.id, now); console.warn(`[${RES}] respawn for ${nameOf(p)}: ${e}`); } }
+    tryCall("zone", () => zoneCheck(p, r));
     if (r.stage >= 4) continue;
     const c = cfgOf(r.sp);
     if (r.stage === 0 || r.stage === 2) {
@@ -307,8 +350,14 @@ function itemMenuRun(p, itemId, key) {
   if (key === "release") {
     if (recOf(p)) return say("เลี้ยงได้ทีละ 1 ตัว · เลี้ยงตัวนี้ให้โตแล้วเก็บเข้ากระเป๋าก่อน", false);
     if (!hasBeastApi()) return say("เซิร์ฟนี้ไม่มีระบบสัตว์ (Beast) ของ ArcaneMP", false);
+    let zone = null;
+    if (zonesOn()) {
+      const at = posOf(p); zone = at && zoneAt(at);
+      if (!zone) { const nz = nearestZone(at), d = nz ? zoneDistCm(nz, at) : Infinity; return say(`ปล่อยได้เฉพาะในเขตเลี้ยงสัตว์${nz ? ` · ใกล้สุด "${nz.name}"${Number.isFinite(d) ? ` อีก ${Math.max(1, Math.round((d - nz.r * 100) / 100))} ม.` : ""}` : ""}`, false); }
+    }
     if (!B.take(p, itemBaby(s.sp), 1)) return say("ไม่มีลูกสัตว์ในกระเป๋า", false);
     const r = { sp: s.sp, stage: 0, food: false, water: false, growMs: 0, waitMs: 0, mode: "follow", at: Date.now() };
+    if (zone) r.zone = zone.id;
     raise.byAcc[accOf(p)] = r; save("raise");
     ready.add(p.id);
     const e = spawnPet(p, r);
@@ -328,6 +377,15 @@ Events.onClient("pets:card", (p, d) => {
   if (d.type === "pos") { const x = num(d.x, 0, 100, 2), y = num(d.y, 0, 100, 70); raise.cardPos[accOf(p)] = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }; save("raise"); return; }
   if (!r) return;
   if (d.type === "mode") { r.mode = d.mode === "stay" ? "stay" : "follow"; applyMode(p, r); save("raise"); pushStatus(p); return notify(p, r.mode === "stay" ? "นั่งรอตรงนี้" : "เดินตามคุณแล้ว"); }
+  // v1.5.0 กด Z แล้วให้อาหาร / น้ำได้เลย ไม่ต้องเปิดกระเป๋า
+  if (d.type === "feed") {
+    const kind = d.kind === "water" ? "water" : "food";
+    const e = feed(p, kind); if (e) return notify(p, e, false);
+    const B = bag(); if (!B) return notify(p, "ไม่พบกระเป๋า (Portkey_Bag)", false);
+    if (!B.take(p, kind === "food" ? ITEM_FOOD : ITEM_WATER, 1)) return notify(p, kind === "food" ? "ไม่มีอาหารสัตว์ 🥕 ในกระเป๋า · ซื้อที่ NPC 🏡" : "ไม่มีน้ำสะอาด 💧 ในกระเป๋า · ซื้อที่ NPC 🏡", false);
+    log("pets", p, null, { feed: kind, via: "card" });
+    return afterFeed(p, r, kind);
+  }
   if (d.type === "store") {
     if (r.stage < 4) return notify(p, "ยังไม่โต เก็บไม่ได้", false);
     const B = bag(); if (!B) return notify(p, "ไม่พบกระเป๋า (Portkey_Bag)", false);
@@ -379,7 +437,8 @@ function lookNow() {
   };
 }
 setInterval(() => { const n = readPropsLook(); if (JSON.stringify(n) !== JSON.stringify(propsLook)) { propsLook = n; pushNpcs(); } }, 5000);
-const pushNpcs = (p) => { const L = lookNow(); const d = { list: npcsForClient(), rangeM: settings.npcRangeM, label: { on: settings.labelOn !== false, rangeM: L.npcM, fade: L.fade, petM: L.petM, heightCm: num(settings.labelHeightCm, -100, 300, 0) } }; if (p) send(p, "pets:npcs", d); else for (const pl of all()) send(pl, "pets:npcs", d); };
+const zonesForClient = () => farm.zones.map((z) => ({ id: `zone_${z.id}`, kind: "zone", name: z.name, r: z.r, x: z.x, y: z.y, z: z.z, areaId: z.areaId }));
+const pushNpcs = (p) => { const L = lookNow(); const d = { list: npcsForClient(), zones: zonesForClient(), rangeM: settings.npcRangeM, label: { on: settings.labelOn !== false, rangeM: L.npcM, fade: L.fade, petM: L.petM, heightCm: num(settings.labelHeightCm, -100, 300, 0) } }; if (p) send(p, "pets:npcs", d); else for (const pl of all()) send(pl, "pets:npcs", d); };
 function shopData(p, n) {
   const B = bag(), cur = B ? B.currency() : "ซิกเกิ้ล";
   const base = { id: n.id, kind: n.kind, name: n.name, money: B ? B.money(p) : 0, currency: cur, raising: !!recOf(p), bagOk: !!B, pos: raise.shopPos[accOf(p)] || null };
@@ -490,9 +549,17 @@ function checkLines() {
   return [`sixski-pets v${VERSION} · Bag ${bag() ? "OK" : "MISSING"} · items ${itemsReady ? "OK" : "not ready"}`,
     `Pictures: ${list.length - miss.length}/${list.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`];
 }
+// v1.5.0 บรรทัดเขตเลี้ยงสัตว์ของผู้เล่นคนนี้
+function zoneLine(p) {
+  if (!zonesOn()) return "Zones: none (pets follow anywhere)";
+  const at = posOf(p), z = at && zoneAt(at), r = recOf(p);
+  const here = z ? `you are in zone "${z.name}"` : (() => { const nz = nearestZone(at); return `you are outside all zones${nz && Number.isFinite(zoneDistCm(nz, at)) ? ` (nearest "${nz.name}" ${Math.max(1, Math.round((zoneDistCm(nz, at) - nz.r * 100) / 100))} m)` : ""}`; })();
+  const pet = r ? ` · pet zone "${(zoneOfPet(p, r) || {}).name || "-"}"${away.get(p.id) ? " (pet waiting in zone)" : ""}` : "";
+  return `Zones: ${farm.zones.length} · ${here}${pet}`;
+}
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petcheck") return;
-  const L = checkLines();
+  const L = checkLines().concat(zoneLine(player));
   for (const l of L) tryCall("chat", () => player.sendChat(`[pets] ${l}`));
   notify(player, L[1]);
 });
@@ -554,6 +621,7 @@ function pageState(p) {
     npcs: farm.npcs.map((n) => ({ ...n, d: dist(n), lookName: (NPC_CANDIDATES.find(([id]) => id === n.look) || [0, n.look])[1] })),
     looks: npcLooks(),
     species: speciesList().map((s) => ({ ...s, ...cfgOf(s.sp) })), foodPrice: farm.foodPrice, waterPrice: farm.waterPrice,
+    zones: farm.zones.map((z) => ({ ...z, d: dist(z), pets: Object.values(raise.byAcc).filter((r) => r.zone === z.id).length })),
     wild: [...wild.entries()].map(([id, w]) => ({ id, th: w.th, em: w.em, img: w.img || "", by: w.by, d: dist(w) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9)),
     settings, look: lookNow(),
   };
@@ -569,6 +637,36 @@ const ADMIN_ACTS = {
     farm.npcs.push(n); save("farm"); spawnNpc(n); pushNpcs();
     log("pets", a, null, { npcAdd: kind });
     return `วาง NPC ${kind === "buyer" ? "💰 รับซื้อ" : "🏡 ร้านขาย"} แล้ว · เดินออกมาให้พ้นตัว NPC`;
+  },
+  // v1.5.0 📍 เขตเลี้ยงสัตว์
+  zoneAdd(a, d) {
+    if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
+    const at = posOf(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    const z = { id: newId(), name: clip(d.name, 30) || `เขตเลี้ยงสัตว์ ${farm.zones.length + 1}`, x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), areaId: at.areaId, r: num(d.r, 3, 300, 20) };
+    farm.zones.push(z); save("farm"); pushNpcs();
+    log("pets", a, null, { zoneAdd: z.name });
+    return `สร้าง "${z.name}" รัศมี ${z.r} ม. แล้ว · ตอนนี้ปล่อยสัตว์ได้เฉพาะในเขต`;
+  },
+  zoneSet(a, d) {
+    if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
+    const z = farm.zones.find((x) => x.id === d.id); if (!z) return err("ไม่พบเขต");
+    if (d.name !== undefined) z.name = clip(d.name, 30) || z.name;
+    if (d.r !== undefined) z.r = num(d.r, 3, 300, z.r);
+    if (d.here) { const at = posOf(a); if (at) Object.assign(z, { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), areaId: at.areaId }); }
+    save("farm"); pushNpcs();
+    return "บันทึกเขตแล้ว";
+  },
+  zoneDel(a, d) {
+    if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
+    const z = farm.zones.find((x) => x.id === d.id); if (!z) return err("ไม่พบเขต");
+    farm.zones = farm.zones.filter((x) => x !== z); save("farm"); pushNpcs();
+    log("pets", a, null, { zoneDel: z.name });
+    return farm.zones.length ? `ลบ "${z.name}" แล้ว · สัตว์ในเขตนี้ย้ายไปเขตที่ใกล้ที่สุด` : `ลบ "${z.name}" แล้ว · ไม่มีเขตเหลือ สัตว์ตามได้ทุกที่`;
+  },
+  zoneGoto(a, d) {
+    const z = farm.zones.find((x) => x.id === d.id); if (!z) return err("ไม่พบเขต");
+    try { a.teleport(z.x, z.y, z.z, { snapToGround: true }); } catch (e) { return err(e.message); }
+    return null;
   },
   npcSet(a, d) {
     if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");

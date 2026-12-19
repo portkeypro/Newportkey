@@ -1,6 +1,6 @@
 // =====================================================================
-// sixski-pets v1.1.0: หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN (sixski-admin v1.9.0+)
-// แท็บ: 🐾 กำลังเลี้ยง · 🏡 ฟาร์ม (NPC + ชนิด/ราคา/เวลา) · 🌿 สัตว์ป่า · ⚙️ ตั้งค่า
+// sixski-pets v1.5.0: หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN (sixski-admin v1.9.0+)
+// แท็บ: 🐾 กำลังเลี้ยง · 🏡 ฟาร์ม (NPC + ชนิด/ราคา/เวลา) · 📍 เขตเลี้ยง · 🌿 สัตว์ป่า · ⚙️ ตั้งค่า
 // =====================================================================
 (() => {
   const ID = "pets";
@@ -14,7 +14,7 @@
   const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} น.` : ""}` : `${m} นาที`);
 
   function tabs() {
-    const T = [["raise", `🐾 กำลังเลี้ยง (${X.raising.length})`, P("petsManage")], ["farm", "🏡 ฟาร์ม", P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
+    const T = [["raise", `🐾 กำลังเลี้ยง (${X.raising.length})`, P("petsManage")], ["farm", "🏡 ฟาร์ม", P("petsFarm")], ["zones", `📍 เขตเลี้ยง (${(X.zones || []).length})`, P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "raise";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -42,6 +42,28 @@
       <div class="sec h">อาหาร / น้ำ (${esc(X.currency)})</div>
       ${SX.row('data-pt="price" data-v="foodPrice"', `<span class="ic">🥕</span>`, "ราคาอาหารสัตว์", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.foodPrice}</span><span class="ch">›</span>`)}
       ${SX.row('data-pt="price" data-v="waterPrice"', `<span class="ic">💧</span>`, "ราคาน้ำสะอาด", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.waterPrice}</span><span class="ch">›</span>`)}`;
+  }
+  // v1.5.0 📍 เขตเลี้ยงสัตว์
+  function zonesTab() {
+    const Z = X.zones || [];
+    const rows = Z.map((z) => SX.row("", `<span class="ic">📍</span>`, esc(z.name), `รัศมี ${z.r} ม. · เลี้ยงอยู่ ${z.pets} ตัว${z.d != null ? ` · ห่าง ${z.d} ม.` : ""}`,
+      `<button class="btn sm" data-pt="zoneEdit" data-id="${esc(z.id)}">✎</button><button class="btn sm" data-pt="zoneGoto" data-id="${esc(z.id)}">📍</button><button class="btn sm d" data-pt="zoneDel" data-id="${esc(z.id)}">🗑</button>`, false)).join("");
+    return `<div class="pt-tip">${Z.length ? "มีเขตแล้ว: ผู้เล่นปล่อยสัตว์ได้เฉพาะในเขต · เจ้าของเดินออกนอกเขต สัตว์จะเดินเล่นรอในเขต กลับเข้าเขตแล้วเดินตามต่อ" : "ยังไม่มีเขต: สัตว์เดินตามผู้เล่นได้ทุกที่ (แบบเดิม)"}<br>ผู้เล่นเช็กได้ด้วยแชต <code>/petcheck</code></div>
+      <div class="pt-chips"><span class="pt-chip on" data-pt="zoneAdd">＋ 📍 เขตใหม่ ตรงที่ฉันยืน (รัศมี 20 ม.)</span></div>
+      ${rows || `<div class="empty">ยังไม่มีเขต</div>`}`;
+  }
+  function zoneEdit(z) {
+    SX.openSheet(`<h4>📍 แก้เขตเลี้ยงสัตว์</h4>
+      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:#8d8d94">${esc(z.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:#8d8d94">${z.r} ม.</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="here"><div>📍 ย้ายกลางเขตมาตรงที่ฉันยืน</div></div>
+      <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
+      if (v == null) return false;
+      if (v === "name") { SX.askText("ชื่อเขต", "ขึ้นบนป้ายลอยกลางเขต (ไม่เกิน 30 ตัว)", z.name, (t) => { if (!t.trim()) return false; act("zoneSet", { id: z.id, name: t.trim() }); }, { value: z.name, max: 30, ok: "บันทึก" }); return false; }
+      if (v === "r") { askNum("รัศมีเขต", z.r, "ม.", 3, 300, (n) => act("zoneSet", { id: z.id, r: n })); return false; }
+      if (v === "here") { act("zoneSet", { id: z.id, here: true }); return; }
+      return false;
+    });
   }
   function wildTab() {
     const sp = X.species.find((s) => s.sp === wildSp);
@@ -73,7 +95,7 @@
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     const warn = X.api ? "" : `<div class="pt-warn">⚠️ เซิร์ฟไม่มีระบบสัตว์ (Beast) ของ ArcaneMP: เรียกสัตว์ออกมาไม่ได้</div>`;
-    return `<div class="pt">${warn}${tabs()}${tab === "farm" ? farmTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : raiseTab()}</div>`;
+    return `<div class="pt">${warn}${tabs()}${tab === "farm" ? farmTab() : tab === "zones" ? zonesTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : raiseTab()}</div>`;
   }
   function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
   function npcEdit(n) {
@@ -102,6 +124,10 @@
     if (a === "npcEdit") { const n = X.npcs.find((x) => x.id === d.id); if (n) npcEdit({ ...n, buys: [...(n.buys || [])] }); return true; }
     if (a === "npcGoto") { act("npcGoto", { id: d.id }); return true; }
     if (a === "npcDel") { SX.askText("ลบ NPC", "ลบ NPC นี้?", null, () => act("npcDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "zoneAdd") { act("zoneAdd", {}); return true; }
+    if (a === "zoneEdit") { const z = (X.zones || []).find((x) => x.id === d.id); if (z) zoneEdit({ ...z }); return true; }
+    if (a === "zoneGoto") { act("zoneGoto", { id: d.id }); return true; }
+    if (a === "zoneDel") { SX.askText("ลบเขต", "ลบเขตนี้? สัตว์ที่เลี้ยงในเขตนี้จะย้ายไปเขตที่ใกล้ที่สุด", null, () => act("zoneDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     if (a === "spOn") { act("species", { sp: d.sp, on: !el.classList.contains("on") }); return true; }
     if (a === "price") { askNum(d.v === "foodPrice" ? "ราคาอาหารสัตว์" : "ราคาน้ำสะอาด", X[d.v], X.currency, 0, 1000000, (n) => act("prices", { [d.v]: n })); return true; }
     if (a === "wsp") { wildSp = d.v; wildBaby = false; SX.renderAll(); return true; }
