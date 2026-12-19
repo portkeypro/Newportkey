@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>เอฟเฟกต์บนจอ</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; font-family: "Sarabun", "Leelawadee UI", sans-serif; }
+    #haze { position: fixed; inset: -40px; opacity: 0; transition: opacity .35s; background: radial-gradient(ellipse at center, rgba(230, 236, 240, .18) 0%, rgba(200, 210, 220, .45) 55%, rgba(20, 28, 36, .85) 100%); backdrop-filter: blur(6px); }
+    #haze.on { opacity: 1; }
+    #msg { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%) scale(.9); opacity: 0; transition: opacity .25s, transform .25s; padding: 14px 26px; border-radius: 12px;
+      background: rgba(12, 22, 32, .88); border: 2px solid #f3d58e; color: #fff4d6; font-size: 26px; font-weight: 700; text-align: center; text-shadow: 0 2px 6px #000; max-width: 70vw; }
+    #msg.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .shake { animation: shake .09s linear infinite; }
+    @keyframes shake { 0% { translate: 0 0; } 25% { translate: -14px 6px; } 50% { translate: 10px -8px; } 75% { translate: -6px -10px; } 100% { translate: 12px 8px; } }
+    #edge { position: fixed; inset: 0; opacity: 0; box-shadow: inset 0 0 120px 40px rgba(170, 20, 20, .55); transition: opacity .2s; }
+    #edge.on { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="haze"></div><div id="edge"></div><div id="msg"></div>
+  <script src="overlay.js"></script>
+</body>
+</html>

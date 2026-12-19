@@ -72,7 +72,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   ok("server: 🖐️ ท่าถือเริ่มต้น still wins over default", S.run(`(() => { let got; const p = PlayerManager.getAll()[0]; p.emit = (e, d) => { if (e === "pkbag:preview") got = JSON.parse(d); }; extActions.preview(p, { prop: ${JSON.stringify(prop0)}, seconds: 5 }); return got && got.clips[0]; })()`) === S.run("game.anims[5].path"));
   S.run(`settings.holdPose = ""`);
   ok("server: reequip outside browse is ignored (normal preview)", S.run(`(() => { let n = 0; const p = PlayerManager.getAll()[0]; p.emit = (e) => { if (e === "pkbag:preview") n++; }; extActions.preview(p, { prop: ${JSON.stringify(prop0)}, reequip: true }); return n; })()`) === 1);
-  ok("server: reequip while browsing = hold again, no new anim", S.run(`(() => { let n = 0; const p = PlayerManager.getAll()[0]; p.emit = (e) => { if (e === "pkbag:preview") n++; }; extActions.preview(p, { prop: ${JSON.stringify(prop0)}, browse: true }); n = 0; p.equips = []; extActions.preview(p, { prop: ${JSON.stringify(prop0)}, browse: true, reequip: true, hold: { hand: "l", scale: 2, ox: 3, oy: 0, rp: 45, ry: 0 } }); return n === 0 && p.equips.length === 1 && p.equips[0][1].scale === 2 && p.equips[0][1].rotation.pitch === 45; })()`));
+  ok("server: reequip while browsing = hold again, no new anim", S.run(`(() => { let n = 0; const p = PlayerManager.getAll()[0]; p.emit = (e) => { if (e === "pkbag:preview") n++; }; extActions.preview(p, { prop: ${JSON.stringify(prop0)}, browse: true }); n = 0; p.equips = []; extActions.preview(p, { prop: ${JSON.stringify(prop0)}, browse: true, reequip: true, hold: { hand: "l", scale: 2, ox: 3, oy: 0, rp: 45, ry: 0 } }); return n === 0 && p.equips.length === 1 && p.equips[0][1].offset.scale === 2 && p.equips[0][1].offset.pitch === 45 && p.equips[0][1].offset.x === 3; })()`));
   S.run(`extActions.previewStop(PlayerManager.getAll()[0])`);
 
   // ---- แผงไล่ดูของในมือ (ไฟล์เกม) ----
@@ -83,7 +83,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.waitForSelector("[data-bag-try]");
   let k = await page.$eval("[data-bag-try]", (x) => x.dataset.bagTry);
   await page.click(`[data-bag-try="${k}"]`); await settle();
-  ok("browse prop: panel has hand / pose / 5 sliders", !!(await page.$("#pkb-shrink [data-bag-brhand]")) && !!(await page.$("#pkb-shrink [data-bag-brpose]")) && (await page.$$("#pkb-shrink input[type=range][data-bag-brh]")).length === 5);
+  ok("browse prop: panel has hand / pose / 7 sliders", !!(await page.$("#pkb-shrink [data-bag-brhand]")) && !!(await page.$("#pkb-shrink [data-bag-brpose]")) && (await page.$$("#pkb-shrink input[type=range][data-bag-brh]")).length === 7);
   let p1 = await lastPv();
   ok("browse prop: sends prop + hold, no pose -> server fills default", p1.prop === k && p1.hold && !p1.clips);
   const slider = await page.$('#pkb-shrink [data-bag-brh="rp"]');
