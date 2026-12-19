@@ -53,6 +53,9 @@
   .b.feedb { background: #3a2a12; color: #ffcf8a; } .b.feedb.w { background: #12283a; color: #8fd0ff; }
   .b:disabled { opacity: .4; cursor: not-allowed; }
   .zn { font-size: 11px; color: #9fe1cb; margin-top: 4px; } .zn.away { color: #ffcf8a; }
+  /* v1.5.0: รูปสัตว์ใหญ่ขึ้น · หลอดบางลง */
+  .ch .ic img.pi, .card.pet .ch .ic img.pi { width: 56px; height: 56px; }
+  .card .bar { height: 5px; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -97,9 +100,9 @@
       const adult = st.stage >= 4, wait = st.waiting;
       const state = adult ? "โตเต็มวัย · พร้อมขาย" : wait ? `ถึงรอบ ${st.round}: ให้อาหารและน้ำ` : st.mode === "stay" ? "นั่งรอ · กำลังโต" : "เดินตามคุณ · กำลังโต";
       c.innerHTML = `<div class="ch"><span class="ic">${icon(st)}</span><div><b>${esc(st.th)}</b><small>${state}</small></div><span class="grip">⠿ ลาก</span></div>
-        <div class="bl"><span>🌱 การเจริญเติบโต</span><span>${st.pct}%${adult ? "" : wait ? " · ⏸ หยุดโต" : ` · อีก ${mmss(st.totalLeftMs)}`}</span></div>
+        <div class="bl"><span>การเจริญเติบโต</span><span>${st.pct}%${adult ? "" : wait ? " · ⏸ หยุดโต" : ` · อีก ${mmss(st.totalLeftMs)}`}</span></div>
         <div class="bar"><i class="${wait ? "wait" : ""}" style="width:${st.pct}%"></i></div>
-        ${adult ? `<div class="feed"><span>💰 ขายได้ ${esc(st.sell)} ${esc(st.currency)} ที่ NPC รับซื้อ</span></div>`
+        ${adult ? ""
           : wait ? `<div class="feed"><span>รอบ ${st.round}:</span><span class="pill ${st.food ? "ok" : "no"}">🥕 ${st.food ? "✔" : "✖"}</span><span class="pill ${st.water ? "ok" : "no"}">💧 ${st.water ? "✔" : "✖"}</span><span class="left ${st.leftMs < 180000 ? "bad" : ""}">⏳ ตายใน ${mmss(st.leftMs)}</span></div>`
           : `<div class="feed"><span>ให้อาหารรอบ ${st.round === 1 ? "1 ✔" : "1 ✔ · 2 ✔"}</span>${st.stage === 1 ? `<span class="left">รอบ 2 ตอน 50% (อีก ${mmss(st.leftMs)})</span>` : ""}</div>`}
         ${st.zone ? `<div class="zn ${st.away ? "away" : ""}">📍 ${esc(st.zone)}${st.away ? " · รอในเขต (คุณอยู่นอกเขต)" : ""}</div>` : ""}

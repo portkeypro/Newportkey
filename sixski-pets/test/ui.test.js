@@ -35,6 +35,12 @@ test("hud.html: การ์ดพื้นใส + ปุ่มให้อา�
   assert.ok(h.includes('data-f="food"') && h.includes('data-f="water"'));
   assert.ok(h.includes('send("feed", { kind: f.dataset.f })'));
 });
+test("hud.html: รูปสัตว์ 56px · ไม่มีไอคอนพืช · หลอดบาง · ไม่มีบรรทัดขายได้ที่ NPC", () => {
+  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
+  assert.ok(h.includes(".card.pet .ch .ic img.pi { width: 56px; height: 56px; }"));
+  assert.ok(!h.includes("🌱 การเจริญเติบโต")); assert.ok(h.includes(".card .bar { height: 5px;"));
+  assert.ok(!h.includes("ที่ NPC รับซื้อ</span>"));
+});
 test("labels.html: ป้ายเขตไม่มีบรรทัดกด F", () => {
   const h = fs.readFileSync(path.join(UI, "labels.html"), "utf8");
   assert.ok(h.includes('.zone .f { display: none !important; }')); assert.ok(h.includes('zone: "📍"'));
