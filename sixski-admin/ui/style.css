@@ -168,3 +168,18 @@ body.sizing, body.sizing * { cursor: nwse-resize !important; user-select: none; 
 .app.mini { grid-template-columns: 1fr; width: 360px; height: auto; max-height: none; padding: 6px; }
 .app.mini .side, .app.mini .content, .app.mini .viewbar, .app.mini .grip, .app.mini #top-clock { display: none !important; }
 .app.mini .hd { padding: 6px 10px; }
+
+/* v1.9.13 dropdown วาดเอง (ui/dd.js) — หน้าจอในเกมไม่วาดรายการของ <select> แบบเดิม */
+select.dd-open { border-color: #2f6fde !important; }
+.dd-box { position: fixed; z-index: 9999; background: #1d1d21; border: 1px solid #2f6fde; border-radius: 10px; padding: 4px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6); max-width: 420px; color: #eee; font-size: 13px; }
+.dd-search { width: 100%; box-sizing: border-box; background: #0f0f11; border: 1px solid #2c2c31; border-radius: 8px; padding: 6px 9px; margin-bottom: 4px; outline: none; color: inherit; font: inherit; }
+.dd-search:focus { border-color: #2f6fde; }
+.dd-list { max-height: 280px; overflow-y: auto; }
+.dd-item { padding: 6px 10px; border-radius: 7px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd-item.hi { background: #2a2a30; }
+.dd-item:hover { background: #2f6fde; color: #fff; }
+.dd-item.on { font-weight: 700; color: #8fb6ff; }
+.dd-item.on:hover { color: #fff; }
+.dd-item.off { opacity: 0.4; cursor: default; }
+.dd-group { padding: 6px 10px 2px; font-size: 11px; color: #8d8d94; font-weight: 700; }
+.dd-empty { padding: 8px 10px; color: #8d8d94; }
