@@ -1,10 +1,12 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_Fishing (ฝั่งผู้เล่น)  v1.5.0
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟ (เซิร์ฟตัดสินเองว่าเหวี่ยงเบ็ด / ดึงปลา / ใช้คาถาโบนัส)
 // - หน้า ui/hud.html: ป้าย "จุดตกปลา" ตอนยืนใกล้ · "รอปลา..." · "ปลากินเหยื่อ! ร่ายเลย!" · การ์ดได้ปลา · ข้อความต่าง ๆ (ภาษาไทย)
 // - ได้ปลา = เล่นท่า Accio ปลา 3 วินาที (ถ้าเกมเล่นได้)
 // - v1.1.0 มินิเกมดึงปลา: หน้า hud.html รับเมาส์ระหว่างเล่น (Web.focusView) · ตัวละครเล่นท่า Accio ปลาค้างไว้ · จบแล้วส่งผลให้เซิร์ฟ
 // - v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา: เดินใกล้ NPC ขึ้นป้าย "กด E" · กด E เปิดหน้าร้านใน hud.html (รับเมาส์) · เดินออกห่าง = ปิดร้าน
+// - v1.5.0 ล็อกขา: เหวี่ยงเบ็ดแล้วตรึงตัว (LocalPlayer.anchor) หันหน้าเข้าน้ำ จนจบ · กด X = เลิกตกปลา
+//          มินิเกม: ปิดการเดิน/หมุนกล้องของเกม (stopPlayerInput) ระหว่างเล่น · วงแสงตามเมาส์เอง หรือ A / D
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -76,6 +78,34 @@
     animTimer = setTimeout(() => { animTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, 3000);
   }
 
+  // ---------------- v1.5.0 ล็อกขา ----------------
+  let locked = false, inputOff = false;
+  function lockOn(yaw) {
+    if (locked) return;
+    const p = myPos();
+    if (!p) return;
+    let ry = Number(yaw);
+    if (!Number.isFinite(ry)) { try { const r = LocalPlayer.getRotation(); ry = r && Number.isFinite(r.yaw) ? r.yaw : 0; } catch { ry = 0; } }
+    try { locked = LocalPlayer.anchor({ x: p.x, y: p.y, z: p.z - 95, yaw: ry }) !== false; } catch (e) { locked = false; console.warn(`[${RES}] anchor`, e && e.message ? e.message : e); }
+  }
+  function lockOff() {
+    if (!locked) return;
+    locked = false;
+    try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ }
+  }
+  function input(off) {
+    if (off === inputOff) return;
+    inputOff = off;
+    try { Game.lockControls(off); } catch { /* ไม่มีในเกมนี้ */ }
+    try { if (off) LocalPlayer.stopPlayerInput(); else LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
+  }
+  function onX() { if (phase === "idle" || shopOpen || uiBusy()) return; toServer("pkfish:quit", {}); }
+  let xKey = null;
+  function bindX() {
+    const f = safe("key x", onX);
+    try { Key.bind("x", "down", f); xKey = f; return; } catch { /* ลองแบบเก่า */ }
+    try { Key.bind("x", f); xKey = f; } catch (e) { console.warn(`[${RES}] bind x failed`, e && e.message ? e.message : e); }
+  }
   function focus(on) { if (view === null) return; try { Web.focusView(view, !!on); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
   function stopClip() { if (animTimer) { clearTimeout(animTimer); animTimer = null; } try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   function startFight(d) {
@@ -83,12 +113,14 @@
     fighting = true;
     emit("fish:fight", d);
     focus(true);
+    input(true);
     if (d.anim) { if (animTimer) { clearTimeout(animTimer); animTimer = null; } try { LocalPlayer.playClip(d.anim, { loop: true }); } catch { /* ไม่เป็นไร */ } }
   }
   function endFight() {
     if (!fighting) return;
     fighting = false;
     focus(false);
+    input(false);
     stopClip();
   }
 
@@ -97,7 +129,14 @@
     on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); emit("fish:hide", { hide: otherUi }); });
     on("localSpellCast", (spell) => { if (uiBusy()) return; toServer("pkfish:cast", { spell: String(spell || "") }); });
     on("pkfish:spots", (raw) => { const d = parse(raw) || {}; spots = Array.isArray(d.list) ? d.list : []; near = undefined; scan(); });
-    on("pkfish:phase", (raw) => { const d = parse(raw) || {}; phase = String(d.phase || "idle"); if (phase !== "fight" && fighting) { endFight(); emit("fish:fightStop", {}); } emit("fish:phase", d); });
+    on("pkfish:phase", (raw) => {
+      const d = parse(raw) || {};
+      phase = String(d.phase || "idle");
+      if (phase !== "fight" && fighting) { endFight(); emit("fish:fightStop", {}); }
+      if (phase === "wait" && d.lock) lockOn(d.yaw);
+      if (phase === "idle") lockOff();
+      emit("fish:phase", d);
+    });
     on("pkfish:fight", (raw) => { if (shopOpen) { closeShop(true); } startFight(parse(raw) || {}); });
     on("pkfish:shops", (raw) => { const d = parse(raw) || {}; shops = Array.isArray(d.list) ? d.list : []; nearShop = undefined; scan(); });
     on("pkfish:shop", (raw) => { const d = parse(raw) || {}; if (!d.id || fighting) return; ensureView(); shopOpen = d.id; emit("fish:shop", d); focus(true); });
@@ -106,9 +145,10 @@
     on("pkfish:revelio", (raw) => emit("fish:revelio", parse(raw) || {}));
     on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
     on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim); });
-    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES) endFight(); if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
+    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { endFight(); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
     bindE();
+    bindX();
     toServer("pkfish:hello", {});
   }
   setTimeout(safe("start", start), 3000);

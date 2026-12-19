@@ -102,7 +102,22 @@ function makePlayer(id, accountId, nickname, pos = { x: 0, y: 0, z: 0 }) {
   return p;
 }
 const SPOT = { id: "s1", name: "Lake", x: 0, y: 0, z: 0 };
+// เทสเดิม (ก่อน 1.5.0) เขียนไว้กับเวลาแบบเก่า: ตั้งเวลาเก่าไว้เหมือนแอดมินตั้งเอง (v: 2 = ไม่แปลงเป็นค่าใหม่) · เทสของ 1.5.0 ใช้ withSpotNew
+const LEGACY = {
+  timing: { waitMin: 5, waitMax: 15, quickWaitMin: 2, quickWaitMax: 6 },
+  minigame: { secs: 15, start: 0.3, quickSecs: 8, common: { gain: 0.3, loss: 0.2 }, rare: { gain: 0.24, loss: 0.24 }, legend: { gain: 0.2, loss: 0.28 } },
+  leap: { ms: 1200, heightCm: 250, hang: 0, roll: 0 },
+};
 function withSpot(dir, extra = {}) {
+  const c = { v: 2, lockLegs: false, spots: [SPOT], ...extra };
+  for (const k of Object.keys(LEGACY)) {
+    c[k] = { ...LEGACY[k], ...(extra[k] || {}) };
+    if (k === "minigame") for (const t of ["common", "rare", "legend"]) c[k][t] = { ...LEGACY[k][t], ...((extra[k] || {})[t] || {}) };
+  }
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(c));
+  return dir;
+}
+function withSpotNew(dir, extra = {}) {
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], ...extra }));
   return dir;
 }
@@ -115,7 +130,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.4.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.5.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -373,7 +388,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.4.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.5.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -418,7 +433,7 @@ test("config cleaning: bad fish/spots dropped, timing bounds fixed", () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({
     spots: [SPOT, { x: "a" }], fish: [{ id: "Bad Id!", tier: "common" }, { id: "koi", label: "ปลาคอย", tier: "rare", price: 99 }, { id: "koi", tier: "common" }],
-    timing: { waitMin: 9, waitMax: 3, biteWindow: 0 },
+    timing: { waitMin: 9, waitMax: 3, biteWindow: 0 }, minigame: { on: false },
   }));
   const w = makeWorld(dir);
   assert.strictEqual(w.api().spots().length, 1);
@@ -570,12 +585,12 @@ test("bad minigame/leap config falls back to safe values", () => {
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.cast(p); w.wait(10); w.cast(p);
   const f = p.last("pkfish:fight");
-  assert.strictEqual(f.secs, 15);
+  assert.strictEqual(f.secs, 30, "bad secs = default 30");
   assert.strictEqual(f.zone, 0.9);
   assert.strictEqual(f.turnMax, 3);
 });
 
-// ---------------- v1.4.0 เอฟเฟกต์ + /fishfx ----------------
+// ---------------- v1.5.0 เอฟเฟกต์ + /fishfx ----------------
 function makeFx(opts = {}) {
   const made = [], gone = [];
   return { made, gone, create: (key, path, o) => { if (opts.throws) throw new Error("asset not found"); made.push({ key, path, o }); return {}; }, destroy: (key) => gone.push(key) };
@@ -684,7 +699,7 @@ test("bad fx config values fall back; old config without fx gets defaults", () =
 });
 
 
-// ---------------- v1.4.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
+// ---------------- v1.5.0 เหยื่อ + ร้าน + หน้าแอดมิน ----------------
 function makeCharacter(opts = {}) {
   const made = {}, destroyed = [];
   return { made, destroyed,
@@ -870,6 +885,127 @@ test("shops survive restart; /fishcheck shows shops; stop removes NPC, stall and
   const p = w2.addPlayer(makePlayer(5, "acc5", "Neville"));
   w2.client("pkfish:hello", p, {});
   assert.strictEqual(p.last("pkfish:shops").list[0].type, "both");
+});
+
+// ---------------- v1.5.0 ล็อกขา + หันหน้าเข้าน้ำ + เวลานานขึ้น + ปลาเด้งช้า/ตั้งตรง ----------------
+test("v1.5 old config file: old default times become the new ones, admin-changed values are kept", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], timing: { waitMin: 5, waitMax: 20, quickWaitMin: 2, quickWaitMax: 6 },
+    minigame: { secs: 15, start: 0.3, common: { gain: 0.3, loss: 0.2 }, rare: { gain: 0.5 } }, leap: { ms: 1200, heightCm: 250 } }));
+  const w = makeWorld(dir, { perms: ADMIN_PERMS });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  const T = w.page().state(adm).timing;
+  assert.strictEqual(T.waitMin, 15, "old default 5 -> 15"); assert.strictEqual(T.waitMax, 20, "admin value kept");
+  assert.strictEqual(T.mgSecs, 30); assert.strictEqual(T.start, 15);
+  assert.strictEqual(T.pull.common, 7.1, "common ~7s"); assert.strictEqual(T.pull.rare, 1.7, "admin rare gain kept"); assert.strictEqual(T.pull.legend, 13.1);
+  assert.strictEqual(T.leap.secs, 2.5); assert.strictEqual(T.leap.heightCm, 300); assert.strictEqual(T.leap.roll, 90);
+  assert.strictEqual(T.lockLegs, true);
+  w.admin(adm, "timing", { waitMax: 25 }); w.flush();
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.strictEqual(saved.v, 2); assert.strictEqual(saved.timing.waitMin, 15);
+  const w2 = makeWorld(dir, { perms: ADMIN_PERMS });
+  assert.strictEqual(w2.page().state(adm).timing.waitMax, 25, "saved v2 file is not converted again");
+});
+test("v1.5 new times: wait 15-30s, minigame starts at 15% with 30s, a 5s win is too fast, 7s is fine", () => {
+  const w = makeWorld(withSpotNew(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.cast(p); w.wait(21);
+  assert.strictEqual(p.last("pkfish:phase").phase, "wait", "rand 0.5 -> 22.5s wait");
+  w.wait(2);
+  assert.strictEqual(p.last("pkfish:phase").phase, "bite");
+  w.cast(p);
+  const f = p.last("pkfish:fight");
+  assert.strictEqual(f.secs, 30); assert.strictEqual(f.start, 0.15); assert.strictEqual(f.gain, 0.12);
+  w.clock.t += 5000; w.fightEnd(p, true);
+  assert.ok(!p.last("pkfish:caught"), "5s win rejected (needs ~6s)");
+  w.cast(p); w.wait(23); w.cast(p);
+  w.clock.t += 7000; w.fightEnd(p, true);
+  assert.ok(p.last("pkfish:caught"), "7s win counts");
+});
+test("v1.5 lock legs: cast tells the client to lock + face the water direction of the spot", () => {
+  const w = makeWorld(withSpotNew(tmp(), { spots: [{ ...SPOT, yaw: 135 }] }));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  p.location = () => ({ x: 0, y: 0, z: 0, yaw: 10, areaId: "Overland" });
+  w.cast(p);
+  const ph = p.last("pkfish:phase");
+  assert.strictEqual(ph.phase, "wait"); assert.strictEqual(ph.lock, true); assert.strictEqual(ph.yaw, 135);
+  const w2 = makeWorld(withSpotNew(tmp(), { lockLegs: false }));
+  const p2 = w2.addPlayer(makePlayer(1, "acc1", "Harry"));
+  p2.location = () => ({ x: 0, y: 0, z: 0, yaw: 10, areaId: "Overland" });
+  w2.cast(p2);
+  assert.strictEqual(p2.last("pkfish:phase").lock, false, "lockLegs off");
+  assert.strictEqual(p2.last("pkfish:phase").yaw, 10, "spot without water direction = where the player faces");
+});
+test("v1.5 X = quit fishing at any step; idle X does nothing", () => {
+  const w = makeWorld(withSpotNew(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.client("pkfish:quit", p, {});
+  assert.ok(!p.toasts().some((m) => m.includes("เลิกตกปลา")));
+  w.cast(p);
+  w.client("pkfish:quit", p, {});
+  assert.strictEqual(p.last("pkfish:phase").phase, "idle");
+  assert.ok(p.toasts().some((m) => m.includes("เลิกตกปลาแล้ว")));
+  w.wait(40);
+  assert.strictEqual(p.last("pkfish:phase").phase, "idle", "no bite after quitting");
+  w.cast(p); w.wait(23); w.cast(p);
+  assert.ok(p.last("pkfish:fight"));
+  w.client("pkfish:quit", p, {});
+  assert.strictEqual(p.last("pkfish:phase").phase, "idle");
+  w.clock.t += 8000; w.fightEnd(p, true);
+  assert.ok(!p.last("pkfish:caught"), "late win after quitting is ignored");
+});
+test("v1.5 leap: slower (2.5s), hangs at the top, fish turned upright, flies from the water direction", () => {
+  const WO = makeWO();
+  const w = makeWorld(withSpotNew(tmp(), { spots: [{ ...SPOT, yaw: 90 }], minigame: { on: false } }), { worldObject: WO });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  p.location = () => ({ x: 0, y: 0, z: 100, yaw: 0, areaId: "Overland" });
+  w.cast(p); w.wait(23); w.cast(p);
+  const ob = Object.values(WO.objs)[0];
+  assert.ok(Math.abs(ob.o.x) < 1e-6 && Math.abs(ob.o.y - 400) < 1e-6, "comes from the water side (spot yaw 90), not where the player faced");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ob.rotation)), { x: 0, y: 180, z: 90 }, "roll 90 = upright");
+  const leapTimer = w.ctx.__intervals[w.ctx.__intervals.length - 1];
+  for (let i = 0; i < 25; i++) leapTimer();
+  assert.strictEqual(ob.moves.length, 25, "2.5s at 100ms");
+  const dz = (i) => Math.hypot(ob.moves[i].y - ob.moves[i - 1].y, ob.moves[i].z - ob.moves[i - 1].z);
+  assert.ok(dz(12) < dz(2) * 0.5, "moves slower at the top (hang)");
+  assert.ok(Math.abs(ob.moves[24].y - 70) < 1e-6, "ends in front of the player");
+});
+test("v1.5 admin ⏱ tab: wait / pull seconds / start / leap turn + test; lock toggle; spot water direction", () => {
+  const WO = makeWO();
+  const dir = withSpotNew(tmp());
+  const w = makeWorld(dir, { perms: ADMIN_PERMS, worldObject: WO });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  adm.location = () => ({ x: 0, y: 0, z: 0, yaw: 45, areaId: "Overland" });
+  const pg = w.page();
+  w.admin(adm, "timing", { pull: { common: 10 } });
+  assert.strictEqual(pg.state(adm).timing.pull.common, 10);
+  w.admin(adm, "timing", { start: 30 });
+  assert.strictEqual(pg.state(adm).timing.start, 30);
+  assert.strictEqual(pg.state(adm).timing.pull.common, 10, "pull seconds kept when start changes");
+  w.admin(adm, "timing", { waitMin: 40 });
+  assert.strictEqual(pg.state(adm).timing.waitMax, 40, "max follows min");
+  w.admin(adm, "timing", { lockLegs: false });
+  assert.strictEqual(pg.state(adm).timing.lockLegs, false);
+  const r = w.admin(adm, "timing", { leap: { nudge: { roll: -15 } } });
+  assert.ok(/ดูปลาเด้ง/.test(r), r);
+  assert.strictEqual(pg.state(adm).timing.leap.roll, 75);
+  assert.strictEqual(Object.keys(WO.objs).length, 1, "nudge shows a test leap");
+  for (let i = 0; i < 3; i++) w.admin(adm, "timing", { leap: { nudge: { yawOff: 90 } } });
+  assert.strictEqual(pg.state(adm).timing.leap.yawOff, -90, "angles wrap to -180..180");
+  w.admin(adm, "timing", { leap: { secs: 4, hang: 50 } });
+  assert.strictEqual(pg.state(adm).timing.leap.secs, 4); assert.strictEqual(pg.state(adm).timing.leap.hang, 50);
+  w.admin(adm, "timing", { leap: { reset: true } });
+  assert.strictEqual(pg.state(adm).timing.leap.roll, 90); assert.strictEqual(pg.state(adm).timing.leap.secs, 2.5);
+  assert.strictEqual(pg.state(adm).spots[0].faced, false);
+  assert.ok(/45°/.test(w.admin(adm, "spotEdit", { id: "s1", faceHere: true })));
+  assert.strictEqual(pg.state(adm).spots[0].faced, true);
+  w.admin(adm, "spotAdd", { name: "Dock" }); w.flush();
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).spots[1].yaw, 45, "new spot remembers the water direction");
+  const nob = w.addPlayer(makePlayer(2, "acc2", "Ron"));
+  assert.ok(w.admin(nob, "timing", { waitMin: 1 }).error, "no permission");
+  w.command(adm, "fishcheck");
+  assert.ok(adm.chat.some((l) => l.startsWith("[Fishing] Timing: wait 40-40s") && l.includes("lock legs off")), adm.chat.join("\n"));
+  assert.ok(adm.chat.some((l) => l.includes('Here: "Lake" - water direction 45 deg')), adm.chat.join("\n"));
 });
 
 let failed = 0;

@@ -9,6 +9,7 @@
   .hint { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(10, 30, 40, .82); border: 1.5px solid #5fb7c9; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
   .hint.show { display: block; }
   .wait { position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%); font-size: 18px; font-weight: 800; color: #bfe6ef; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.6); display: none; }
+  .wait small { font-size: 13px; font-weight: 700; color: #9fc6cf; }
   .wait.show { display: block; animation: bob 1.6s ease-in-out infinite; }
   .bite { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; display: none; }
   .bite.show { display: block; }
@@ -109,7 +110,7 @@
 <div class="hint" id="hint"></div>
 <div class="shint" id="shint"></div>
 <div class="shop" id="shop"><div class="hd"><h2 id="shName"></h2><span class="money" id="shMoney"></span><button class="x" data-sh="close">✕</button></div><div class="tabs" id="shTabs"></div><div class="list" id="shList"></div><div class="ft" id="shFt"></div></div>
-<div class="wait" id="wait">🎣 รอปลากินเหยื่อ...</div>
+<div class="wait" id="wait">🎣 รอปลากินเหยื่อ... <small>· กด X เลิกตกปลา</small></div>
 <div class="bite" id="bite"><b>ปลากินเหยื่อ! ร่ายเลย!</b><div class="bar"><i id="biteBar"></i></div></div>
 <div class="card" id="card"><div class="ic" id="cIc"></div><div class="nm" id="cNm"></div><div class="tr" id="cTr"></div><div class="pr" id="cPr"></div></div>
 <div class="rev" id="rev"></div>
@@ -124,7 +125,7 @@
   <div class="plabel"><span>แถบดึงขึ้น</span><span id="gPct">30%</span></div>
   <div class="pbar"><i id="gBar"></i></div>
   <div class="gmsg" id="gMsg"></div>
-  <div class="ghelp">กดเมาส์ค้างบนหลอด ลากซ้ายขวาให้วงแสงครอบปลา (หรือปุ่มลูกศร / A D) · Esc = ปล่อยปลา</div>
+  <div class="ghelp">เลื่อนเมาส์ซ้ายขวา วงแสงจะตามเอง ให้ครอบปลาไว้ (หรือกด A / D) · X หรือ Esc = ปล่อยปลา</div>
 </div>
 <div class="flash" id="flash"></div>
 <div class="leapbox" id="leap"><div class="sp"></div><div class="sp sp2"></div><div class="dr d1"></div><div class="dr d2"></div><div class="dr d3"></div><div class="dr d4"></div><div class="dr d5"></div><div class="dr d6"></div><div class="spark"></div><div class="fl"><svg width="120" height="76" viewBox="0 0 56 36" aria-hidden="true"><path id="leapPath" d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg></div></div>
@@ -246,12 +247,13 @@
   const track = $("track");
   function zoneAt(e) { const r = track.getBoundingClientRect(); if (G && r.width) G.zone = clamp((e.clientX - r.left) / r.width, 0, 1); }
   track.addEventListener("pointerdown", (e) => { if (!G) return; dragging = true; track.classList.add("drag"); try { track.setPointerCapture(e.pointerId); } catch {} zoneAt(e); e.preventDefault(); });
-  addEventListener("pointermove", (e) => { if (dragging) zoneAt(e); });
+  // v1.5.0 วงแสงตามเมาส์เอง ไม่ต้องกดค้าง (ขยับเมาส์ตรงไหนของจอก็ได้) · กด A / D ก็ได้
+  addEventListener("pointermove", (e) => { if (G) zoneAt(e); });
   addEventListener("pointerup", () => { dragging = false; track.classList.remove("drag"); });
   addEventListener("keydown", (e) => {
     if (!G) return;
     const k = e.key.toLowerCase();
-    if (k === "escape") { e.preventDefault(); finish(false); return; }
+    if (k === "escape" || k === "x") { e.preventDefault(); finish(false); return; }
     if (k === "arrowleft" || k === "a") { keys.l = true; e.preventDefault(); }
     if (k === "arrowright" || k === "d") { keys.r = true; e.preventDefault(); }
   });
