@@ -100,40 +100,96 @@ $("nav").addEventListener("click", (e) => { const el = e.target.closest("[data-n
 $("btn-back").addEventListener("click", () => { if (S.back.length) go(S.back.pop(), true); });
 $("btn-close").addEventListener("click", () => emit("close"));
 // ---------------------------------------------------------------------
-// v1.9.2 ลากหน้าต่างเมนูด้วยเมาส์ (จับแถบบน / หัว ADMIN) · จำตำแหน่งต่อคน · ไม่หลุดจอ · ⟲ = กลางจอ
+// v1.9.2 ลากหน้าต่างเมนูด้วยเมาส์ (จับแถบบน / หัว ADMIN) · จำตำแหน่งต่อคน · ไม่หลุดจอ · ⟲ = ค่าเริ่มต้น
+// v1.9.9 ลากมุมขวาล่าง = ปรับขนาด · − / + = ซูม 70–130% · ▁ = ย่อเก็บเหลือแถบหัว · จำทั้งหมดต่อคน
 // ---------------------------------------------------------------------
-let winPos = null, winDrag = null;
-function clampWin() {
-  const a = $("app"); if (!winPos) return;
-  const maxX = Math.max(0, 100 - (a.offsetWidth / innerWidth) * 100), maxY = Math.max(0, 100 - (a.offsetHeight / innerHeight) * 100);
-  winPos = { x: Math.max(0, Math.min(maxX, winPos.x)), y: Math.max(0, Math.min(maxY, winPos.y)) };
+const ZOOMS = [70, 80, 90, 100, 110, 120, 130];
+const MIN_W = 640, MIN_H = 420;
+let win = { x: null, y: null, w: null, h: null, zoom: 100, mini: false }, winDrag = null, winSize = null;
+const winZ = () => win.zoom / 100;
+function applyWin() {
+  const a = $("app"), moved = win.x != null, sized = win.w != null && !win.mini, z = winZ();
+  a.classList.toggle("moved", moved);
+  a.classList.toggle("sized", sized);
+  a.classList.toggle("mini", !!win.mini);
+  a.classList.toggle("custom", moved || sized || z !== 1 || !!win.mini);
+  a.style.transform = z !== 1 ? `scale(${z})` : "";
+  a.style.transformOrigin = moved ? "top left" : "center";
+  if (sized) {
+    // ไม่ให้ใหญ่เกินจอ (คิดรวมซูม)
+    a.style.width = `${Math.max(MIN_W, Math.min(win.w, innerWidth / z))}px`;
+    a.style.height = `${Math.max(MIN_H, Math.min(win.h, innerHeight / z))}px`;
+  } else { a.style.width = ""; a.style.height = ""; }
+  if (moved) {
+    const maxX = Math.max(0, 100 - ((a.offsetWidth * z) / innerWidth) * 100), maxY = Math.max(0, 100 - ((a.offsetHeight * z) / innerHeight) * 100);
+    win.x = Math.max(0, Math.min(maxX, win.x)); win.y = Math.max(0, Math.min(maxY, win.y));
+    a.style.left = `${win.x}%`; a.style.top = `${win.y}%`;
+  } else { a.style.left = ""; a.style.top = ""; }
+  $("btn-mini").textContent = win.mini ? "▢" : "▁";
+  $("btn-mini").title = win.mini ? "กางหน้าต่างคืน" : "ย่อเก็บ (เหลือแถบหัว)";
+  $("btn-zoom-out").disabled = win.zoom <= ZOOMS[0];
+  $("btn-zoom-in").disabled = win.zoom >= ZOOMS[ZOOMS.length - 1];
+  $("btn-zoom-out").title = `ซูมออก (ตอนนี้ ${win.zoom}%)`;
+  $("btn-zoom-in").title = `ซูมเข้า (ตอนนี้ ${win.zoom}%)`;
 }
-function setWinPos(p) {
-  const a = $("app");
-  winPos = p && Number.isFinite(Number(p.x)) && Number.isFinite(Number(p.y)) ? { x: Number(p.x), y: Number(p.y) } : null;
-  a.classList.toggle("moved", !!winPos);
-  if (!winPos) { a.style.left = ""; a.style.top = ""; return; }
-  clampWin(); a.style.left = `${winPos.x}%`; a.style.top = `${winPos.y}%`;
+const r1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
+function saveWin() { emit("uiPos", { x: r1(win.x), y: r1(win.y), w: win.w == null ? null : Math.round(win.w), h: win.h == null ? null : Math.round(win.h), zoom: win.zoom, mini: !!win.mini }); }
+function loadWin(p) {
+  p = p || {};
+  const num = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
+  win = { x: num(p.x), y: num(p.y), w: num(p.w), h: num(p.h), zoom: ZOOMS.includes(Number(p.zoom)) ? Number(p.zoom) : 100, mini: p.mini === true };
+  if (win.x == null || win.y == null) win.x = win.y = null;
+  if (win.w == null || win.h == null) win.w = win.h = null;
+  applyWin();
+}
+// เปลี่ยนเป็นวางด้วยมุมซ้ายบน (ก่อนลาก / ปรับขนาด / ซูม) ให้หน้าต่างไม่กระโดด
+function pinWin() {
+  if (win.x != null) return;
+  const r = $("app").getBoundingClientRect();
+  win.x = (r.left / innerWidth) * 100; win.y = (r.top / innerHeight) * 100;
 }
 document.addEventListener("mousedown", (e) => {
   if (e.button !== 0) return;
+  if (e.target.closest("#grip")) {
+    pinWin(); applyWin();
+    const a = $("app");
+    winSize = { x0: e.clientX, y0: e.clientY, w0: a.offsetWidth, h0: a.offsetHeight };
+    document.body.classList.add("sizing"); e.preventDefault(); return;
+  }
   const h = e.target.closest(".hd, .brand");
   if (!h || e.target.closest("button, input, select, textarea, a")) return;
+  pinWin(); applyWin();
   const r = $("app").getBoundingClientRect();
-  if (!winPos) setWinPos({ x: (r.left / innerWidth) * 100, y: (r.top / innerHeight) * 100 });
   winDrag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
   document.body.classList.add("dragging"); e.preventDefault();
 });
 document.addEventListener("mousemove", (e) => {
+  if (winSize) {
+    const z = winZ();
+    win.w = Math.max(MIN_W, winSize.w0 + (e.clientX - winSize.x0) / z);
+    win.h = Math.max(MIN_H, winSize.h0 + (e.clientY - winSize.y0) / z);
+    applyWin(); return;
+  }
   if (!winDrag) return;
-  setWinPos({ x: ((e.clientX - winDrag.dx) / innerWidth) * 100, y: ((e.clientY - winDrag.dy) / innerHeight) * 100 });
+  win.x = ((e.clientX - winDrag.dx) / innerWidth) * 100; win.y = ((e.clientY - winDrag.dy) / innerHeight) * 100;
+  applyWin();
 });
 document.addEventListener("mouseup", () => {
+  if (winSize) { winSize = null; document.body.classList.remove("sizing"); saveWin(); return; }
   if (!winDrag) return; winDrag = null; document.body.classList.remove("dragging");
-  if (winPos) emit("uiPos", { x: Math.round(winPos.x * 10) / 10, y: Math.round(winPos.y * 10) / 10 });
+  saveWin();
 });
-addEventListener("resize", () => { if (winPos) setWinPos(winPos); });
-$("btn-center").addEventListener("click", () => { setWinPos(null); emit("uiPos", { x: null }); });
+addEventListener("resize", () => applyWin());
+function zoomStep(d) {
+  const i = ZOOMS.indexOf(win.zoom), n = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? 3 : i) + d))];
+  if (n === win.zoom) return;
+  pinWin(); win.zoom = n; applyWin(); saveWin();
+  toast(`ขนาดหน้าต่าง ${n}%`);
+}
+$("btn-zoom-out").addEventListener("click", () => zoomStep(-1));
+$("btn-zoom-in").addEventListener("click", () => zoomStep(1));
+$("btn-mini").addEventListener("click", () => { win.mini = !win.mini; applyWin(); saveWin(); });
+$("btn-center").addEventListener("click", () => { loadWin(null); emit("uiPos", { reset: true }); });
 
 function renderAll() {
   renderNav();
@@ -841,7 +897,7 @@ function applyMe() {
 }
 onEvent("ui:boot", (d) => {
   d = d || {};
-  setWinPos(d.pos || null);
+  loadWin(d.pos || null);
   S.perms = d.perms || {}; S.head = !!d.head; S.rank = d.rank || null; S.lv = d.lv ?? 99;
   S.me = d.me || S.me; S.state = d.state || {}; S.players = d.players || [];
   S.bansCount = d.bans || 0; S.openKey = String(d.key || "home").toLowerCase();

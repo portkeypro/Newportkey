@@ -6,7 +6,7 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- SIXSKI_Admin v1.9.3 — แผงดำมุมมน: เมนูซ้าย + เนื้อหา · ลากแถบบนเพื่อย้าย -->
+  <!-- SIXSKI_Admin v1.9.9 — แผงดำมุมมน: เมนูซ้าย + เนื้อหา · ลากแถบบนเพื่อย้าย · ลากมุมขวาล่างปรับขนาด · − / + ซูม · ▁ ย่อเก็บ -->
   <div id="app" class="app">
     <aside class="side">
       <div class="brand">ADMIN<small id="me-line" class="mu">-</small></div>
@@ -19,12 +19,16 @@
         <button id="btn-back" class="hb" title="ย้อนกลับ">‹</button>
         <b id="page-title">คำสั่งตัวเอง</b>
         <span id="top-clock" class="pill"></span>
-        <button id="btn-center" class="xb ctr" title="กลับไปกลางจอ">⟲</button>
+        <button id="btn-zoom-out" class="xb zb" title="ซูมออก">−</button>
+        <button id="btn-zoom-in" class="xb zb" title="ซูมเข้า">+</button>
+        <button id="btn-mini" class="xb" title="ย่อเก็บ (เหลือแถบหัว)">▁</button>
+        <button id="btn-center" class="xb ctr" title="คืนขนาด ซูม และตำแหน่งเริ่มต้น (กลางจอ)">⟲</button>
         <button id="btn-close" class="xb" title="ปิดเมนู (Home / Esc)">✕</button>
       </header>
       <section id="content" class="content"></section>
     </main>
 
+    <div id="grip" class="grip" title="ลากเพื่อปรับขนาด"></div>
     <!-- หน้าต่างเลือก / ถาม -->
     <div id="sheet" class="sheet hidden"><div id="sheet-box" class="box"></div></div>
     <div id="toast" class="toast hidden"></div>

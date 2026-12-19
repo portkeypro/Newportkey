@@ -156,4 +156,15 @@ select.in { cursor: pointer; }
 body.dragging, body.dragging .hd, body.dragging .brand { cursor: grabbing; }
 body.dragging { user-select: none; }
 .app.moved { position: fixed; margin: 0; }
-.xb.ctr { display: none; } .app.moved .xb.ctr { display: inline-block; }
+.xb.ctr { display: none; } .app.custom .xb.ctr { display: inline-block; }
+/* v1.9.9 ปรับขนาด / ซูม / ย่อเก็บ */
+.app.sized { max-width: none; max-height: none; }
+.grip { position: absolute; right: 3px; bottom: 3px; width: 16px; height: 16px; cursor: nwse-resize; z-index: 5; border-radius: 0 0 14px 0;
+  background: linear-gradient(135deg, transparent 50%, #3a3a3f 50%, #3a3a3f 58%, transparent 58%, transparent 70%, #3a3a3f 70%, #3a3a3f 78%, transparent 78%); }
+.grip:hover { filter: brightness(1.6); }
+body.sizing, body.sizing * { cursor: nwse-resize !important; user-select: none; }
+.xb.zb { padding: 3px 8px; font-weight: 700; }
+.xb:disabled { opacity: .35; cursor: default; }
+.app.mini { grid-template-columns: 1fr; width: 360px; height: auto; max-height: none; padding: 6px; }
+.app.mini .side, .app.mini .content, .app.mini .viewbar, .app.mini .grip, .app.mini #top-clock { display: none !important; }
+.app.mini .hd { padding: 6px 10px; }
