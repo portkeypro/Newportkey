@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.13";
+const VERSION = "1.9.14";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -240,6 +240,17 @@ function wakeDown(p) {
   if (!hd || typeof hd.wake !== "function") return false;
   try { return hd.wake(p, { here: true }) === true; } catch (e) { console.error(`[${RES}] sixski-hud wake ${nameOf(p)} failed: ${e && e.message}`); return false; }
 }
+// ไม่เก็บไว้: Portkey_Bag รีสตาร์ทแล้วจะได้ตัวใหม่เสมอ
+function bagApi() { try { return Exports.get("Portkey_Bag", "api") || null; } catch { return null; } }
+// เรียกคำสั่งแอดมินของกระเป๋า (หน้าเสริม "bag") แล้วแจ้งผลกลับ
+function bagAct(player, type, data) {
+  const x = exts.get("bag");
+  if (!x || typeof x.act !== "function") return notify(player, "ไม่พบระบบกระเป๋า (Portkey_Bag)", false);
+  let r;
+  try { r = x.act(player, type, data); } catch (e) { console.error(`[${RES}] Portkey_Bag ${type} failed: ${e && e.message}`); return notify(player, `เกิดข้อผิดพลาด: ${e && e.message}`, false); }
+  if (r && typeof r === "object" && r.error) return notify(player, String(r.error), false);
+  if (typeof r === "string") return notify(player, r);
+}
 function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch (e) { console.error(`[${RES}] revive ${nameOf(p)} failed: ${e && e.message}`); return false; } }
 function setGod(p, on) { try { p.setDamageTakenMultiplier(on ? 0 : 1); } catch { try { p.setInvulnerable(on); } catch { return false; } } st(p).god = on; return true; }
 function setInvisible(p, on) { try { p.setVisible(!on); } catch { return false; } st(p).invisible = on; return true; }
@@ -317,6 +328,24 @@ const ACTIONS = {
     log("bring", player, t, {});
     notify(t, `แอดมิน ${nameOf(player)} ดึงคุณมาหา`);
     notify(player, `ดึง ${nameOf(t)} มาหาแล้ว`);
+  },
+  // v1.9.14 ให้ไอเทม / เงิน จากหน้า ผู้เล่น: ส่งต่อให้ Portkey_Bag ทำ (สิทธิ์ · ยศสูงกว่า · log · ข้อความผู้รับ ของกระเป๋าเหมือนเดิม)
+  giveList(player) {
+    const b = bagApi();
+    if (!b || typeof b.items !== "function") return sendData(player, "give", { available: false });
+    let items = [], cats = [];
+    try { items = b.items(); } catch (e) { console.error(`[${RES}] Portkey_Bag items() failed: ${e && e.message}`); }
+    try { cats = typeof b.categories === "function" ? b.categories() : []; } catch (e) { console.error(`[${RES}] Portkey_Bag categories() failed: ${e && e.message}`); }
+    const cur = (fn, dflt) => { try { return typeof b[fn] === "function" ? b[fn]() : dflt; } catch { return dflt; } };
+    sendData(player, "give", { available: true, items, cats, currency: cur("currency", "ซิกเกิ้ล"), galleonName: cur("galleonName", "เกลเลียน") });
+  },
+  giveItem(player, d) {
+    const t = target(player, d, "give", true); if (!t) return;
+    bagAct(player, "item", { sid: sidOf(t), itemId: String(d.itemId || ""), qty: Math.trunc(Number(d.qty) || 0) });
+  },
+  giveMoney(player, d) {
+    const t = target(player, d, "give", true); if (!t) return;
+    bagAct(player, "money", { sid: sidOf(t), cur: d.cur === "g" ? "g" : "s", amount: Math.trunc(Number(d.amount) || 0) });
   },
   revive(player, d) {
     const t = target(player, d, "revive", true); if (!t) return;
@@ -397,6 +426,9 @@ function rankData() {
 function permsFor(player) {
   const perms = {};
   for (const [k] of OWN) perms[k] = can(player, k);
+  // v1.9.14 ปุ่ม 🎁 ให้ไอเทม / 💰 ให้เงิน ในหน้า ผู้เล่น ใช้สิทธิ์ของกระเป๋า
+  perms.bagItems = can(player, "Portkey_Bag.items");
+  perms.bagMoney = can(player, "Portkey_Bag.money");
   const lv = levelOf(player);
   return { perms, head: isHead(player), lv: Number.isFinite(lv) ? lv : 99, rank: rankOf(player) ? { name: rankOf(player).name, color: rankOf(player).color } : null };
 }
@@ -1025,7 +1057,7 @@ const MENU_ACTIONS = {
   }],
 };
 
-const NEED = { players: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", announce: "announce", warp: "warp" };
+const NEED = { players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", announce: "announce", warp: "warp" };
 
 Events.onClient("sixski:act", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};

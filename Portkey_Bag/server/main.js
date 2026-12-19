@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.2.1";
+const VERSION = "2.2.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1314,6 +1314,8 @@ const bagApi = {
   version: VERSION,
   /** ไอเท็มทั้งหมด [{ id, label, icon, image, category }] */
   items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category })); },
+  /** v2.2.2 หมวดไอเท็ม [{ id, label, icon }] (หน้า ผู้เล่น › 🎁 ให้ไอเทม ของ sixski-admin ใช้ทำแท็บ) */
+  categories() { return settings.categories.map((c) => ({ id: c.id, label: c.label, icon: c.icon || "" })); },
   itemLabel(id) { return catalog[id] ? catalog[id].label : id; },
   count(player, id) { return acct(player).items[id] || 0; },
   /** หักไอเท็ม คืน true ถ้าสำเร็จ */

@@ -126,6 +126,18 @@ select.in { cursor: pointer; }
 .box { width: 360px; max-height: 86%; overflow-y: auto; background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 10px; }
 .box h4 { margin: 4px 6px 10px; font-size: 15px; }
 .box p { margin: 0 6px 10px; color: #8d8d94; }
+/* v1.9.14 ให้ไอเทม / เงิน */
+.box.wide { width: 560px; }
+.gtabs, .gq { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 2px 8px; align-items: center; }
+.gt { background: #2a2a2f; border: 1px solid transparent; border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+.gt:hover { background: #333339; } .gt.on { background: #1d3a6b; border-color: #2f6fde; }
+.ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; max-height: 330px; overflow-y: auto; padding: 2px; }
+.gi { background: #26262b; border: 1px solid transparent; border-radius: 11px; padding: 7px 4px; text-align: center; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.gi:hover { border-color: #2f6fde; background: #2c2c33; }
+.gi img, .gsel img { width: 48px; height: 48px; object-fit: contain; }
+.gi span:last-child { font-size: 11px; line-height: 1.25; word-break: break-word; }
+.gi-ic { font-size: 30px; line-height: 48px; height: 48px; }
+.gsel { display: flex; gap: 10px; align-items: center; margin: 0 4px 10px; }
 .op { display: flex; align-items: center; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
 .op:hover { background: #26262b; }
 .op .ck { margin-left: auto; color: #34c759; font-weight: 700; }
