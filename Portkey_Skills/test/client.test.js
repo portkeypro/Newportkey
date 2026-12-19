@@ -1,0 +1,137 @@
+// เทสจำลองฝั่งผู้เล่น (ArcaneMP client) สำหรับ Portkey_Skills/client/main.js
+// รัน: node Portkey_Skills/test/client.test.js
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
+const NAMES = ["Basic Cast Mastery", "Swift", "Sense of Secrecy I", "Sense of Secrecy II", "Spell Knowledge I", "Spell Knowledge II", "Spell Knowledge III", "Protego Mastery"];
+
+function makeClient(opts = {}) {
+  const handlers = {}, sent = [], intervals = [], notes = [];
+  const tree = { ready: opts.ready !== false, points: 3, owned: new Set(opts.owned || []) };
+  const list = opts.list || NAMES.map((n, i) => ({ id: `Perk_${i}`, name: n, state: "available" }));
+  const Talents = {
+    available: () => tree.ready,
+    list: () => (tree.ready ? list : null),
+    has: (id) => tree.owned.has(id),
+    grant: (id) => { tree.owned.add(id); return true; },
+    remove: (id) => { const h = tree.owned.delete(id); return h; },
+    getPoints: () => tree.points,
+    addPoints: (n) => { tree.points += n; return true; },
+  };
+  const policyCalls = [];
+  const Spells = opts.noSpells ? {} : { setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
+  const ctx = {
+    JSON, Math, Number, String, Object, Array, Set, Map, Error,
+    console: { warn: () => {}, log: () => {} },
+    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: (i) => { if (intervals[i - 1]) intervals[i - 1].dead = true; },
+    Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
+    Game: { notify: (t) => notes.push(t) },
+    Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
+  };
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx);
+  const apply = (policy) => handlers["pkskills:apply"](JSON.stringify(policy));
+  const reports = () => sent.filter(([e]) => e === "pkskills:report").map(([, d]) => d);
+  const tick = (ms) => intervals.filter((i) => i.ms === ms && !i.dead).forEach((i) => i.fn());
+  return { handlers, sent, tree, apply, reports, policyCalls, tick, notes };
+}
+const T = (key, en, own, id = null) => ({ key, en, own, id });
+
+let pass = 0, fail = 0;
+function test(name, fn) { try { fn(); pass++; console.log(`  ✓ ${name}`); } catch (e) { fail++; console.log(`  ✗ ${name}\n    ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n    ") : e}`); } }
+
+console.log("Portkey_Skills client");
+
+test("เริ่มต้นส่ง hello ให้เซิร์ฟ", () => {
+  const c = makeClient();
+  assert.strictEqual(c.sent[0][0], "pkskills:hello");
+});
+
+test("ปลด/ล็อกคาถาตามเซิร์ฟ (setPolicy)", () => {
+  const c = makeClient();
+  c.apply({ lockIds: ["Spell_Stupefy", "Spell_Accio"], relockIds: ["Spell_Crucio"], bonusLoadouts: 1, talents: [], zeroPoints: true });
+  assert.strictEqual(c.policyCalls.length, 1);
+  assert.strictEqual(JSON.stringify(c.policyCalls[0]), JSON.stringify([["Spell_Stupefy", "Spell_Accio"], 1, ["Spell_Crucio"]]));
+  const r = c.reports()[0];
+  assert.strictEqual(r.policy, true);
+  assert.strictEqual(r.incantations.length, 3);
+});
+
+test("Talent: จับชื่อถูกตัว (I ไม่ไปจับ II) · ให้ที่มี · ถอนที่ไม่มี · แต้มเป็น 0", () => {
+  const c = makeClient({ owned: ["Perk_7"] });   // เดิมมี Protego Mastery ในเซฟ
+  c.apply({ lockIds: [], relockIds: [], bonusLoadouts: 0, zeroPoints: true, talents: [
+    T("secrecy_1", "Sense of Secrecy I", true), T("secrecy_2", "Sense of Secrecy II", false),
+    T("spell_knowledge_1", "Spell Knowledge I", false), T("spell_knowledge_3", "Spell Knowledge III", true),
+    T("swift", "Swift", true), T("protego_mastery", "Protego Mastery", false), T("headache", "Headache", true) ] });
+  const r = c.reports()[0];
+  assert.strictEqual(r.resolved.secrecy_1, "Perk_2");
+  assert.strictEqual(r.resolved.secrecy_2, "Perk_3");
+  assert.strictEqual(r.resolved.spell_knowledge_1, "Perk_4");
+  assert.strictEqual(r.resolved.spell_knowledge_3, "Perk_6");
+  assert.strictEqual(r.resolved.headache, undefined);
+  assert.ok(c.tree.owned.has("Perk_2") && c.tree.owned.has("Perk_6") && c.tree.owned.has("Perk_1"));
+  assert.ok(!c.tree.owned.has("Perk_3") && !c.tree.owned.has("Perk_7"));
+  assert.strictEqual(r.granted, 3); assert.strictEqual(r.removed, 1);
+  assert.strictEqual(c.tree.points, 0); assert.strictEqual(r.points, 0);
+  assert.strictEqual(r.talentIds.length, 8);
+});
+
+test("id ที่เซิร์ฟจำไว้ใช้ก่อนชื่อ", () => {
+  const c = makeClient({ list: [{ id: "Talent_Core_DodgeFast", name: "Something Else" }] });
+  c.apply({ lockIds: [], relockIds: [], talents: [T("swift", "Swift", true, "Talent_Core_DodgeFast")], zeroPoints: false });
+  assert.ok(c.tree.owned.has("Talent_Core_DodgeFast"));
+  assert.strictEqual(c.tree.points, 3, "zeroPoints ปิด = ไม่แตะแต้ม");
+});
+
+test("ต้นไม้ Talent ยังไม่พร้อม: ลองใหม่ทุก 3 วิ จนพร้อม", () => {
+  const c = makeClient({ ready: false });
+  c.apply({ lockIds: [], relockIds: [], talents: [T("swift", "Swift", true)], zeroPoints: true });
+  assert.strictEqual(c.reports()[0].talentsReady, false);
+  c.tick(3000);
+  assert.strictEqual(c.reports().length, 1);
+  c.tree.ready = true;
+  c.tick(3000);
+  assert.strictEqual(c.reports().length, 2);
+  assert.ok(c.tree.owned.has("Perk_1"));
+});
+
+test("เลเวลขึ้นได้แต้มใหม่ / Talent หาย: ทุก 15 วิ แก้กลับ", () => {
+  const c = makeClient();
+  c.apply({ lockIds: [], relockIds: [], talents: [T("swift", "Swift", true)], zeroPoints: true });
+  const n = c.reports().length;
+  c.tick(15000);
+  assert.strictEqual(c.reports().length, n, "ไม่มีอะไรเปลี่ยน = ไม่ทำซ้ำ");
+  c.tree.points = 1; c.tree.owned.delete("Perk_1");
+  c.tick(15000);
+  assert.strictEqual(c.tree.points, 0);
+  assert.ok(c.tree.owned.has("Perk_1"));
+});
+
+test("เกมไม่มี Spells.setPolicy: ไม่พัง รายงานว่าพลาด", () => {
+  const c = makeClient({ noSpells: true });
+  c.apply({ lockIds: ["Spell_Accio"], relockIds: [], talents: [], zeroPoints: true });
+  const r = c.reports()[0];
+  assert.strictEqual(r.policy, false);
+  assert.match(r.policyErr, /setPolicy/);
+});
+
+test("ชื่อคาถาที่เกมไม่รู้จักทำให้พัง: ลองใหม่เฉพาะชื่อที่เกมรู้จัก", () => {
+  const c = makeClient({ strict: true });
+  c.apply({ lockIds: ["Spell_Stupefy", "Spell_Accio"], relockIds: ["Spell_Expulso", "Spell_BeastFeed"], talents: [], zeroPoints: true });
+  const r = c.reports()[0];
+  assert.strictEqual(r.policy, true);
+  assert.match(r.policyErr, /retried/);
+  assert.strictEqual(JSON.stringify(c.policyCalls[0]), JSON.stringify([["Spell_Stupefy", "Spell_Accio"], 0, ["Spell_Expulso"]]));
+});
+
+test("ข้อความแจ้งเตือนจากเซิร์ฟขึ้นจอ", () => {
+  const c = makeClient();
+  c.handlers["pkskills:notify"](JSON.stringify({ msg: "hi", ok: true }));
+  assert.deepStrictEqual(c.notes, ["hi"]);
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+if (fail) process.exit(1);
