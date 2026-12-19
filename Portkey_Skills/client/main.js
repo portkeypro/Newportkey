@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.2.0
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
 // - ส่งรายงานกลับเซิร์ฟ (ไว้ใช้ /skillcheck): ชื่อคาถาที่เกมรู้จัก · id Talent ที่หาเจอ
+// - v1.2.0 กด T (หน้าวางคาถา) = ซ่อนแชท · Esc / T อีกครั้ง = แชทกลับมา
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -156,6 +157,32 @@
     for (const t of policy.talents || []) { const id = resolved[t.key]; if (id && t.own && !Talents.has(id)) { dirty = true; break; } }
     if (dirty) applyNow();
   }), 15000);
+
+  // ---------------- v1.2.0 ปุ่ม T: หน้าวางคาถาของเกม ชนกับปุ่มเปิดแชทของ ArcaneMP ----------------
+  // กด T = ปิดช่องพิมพ์แชท + ซ่อนกล่องแชท · Esc / T อีกครั้ง / ครบ 2 นาที = แชทกลับมา · พิมพ์แชทใช้ Enter
+  const HIDE_MS = 120000;
+  let chatHidden = false, hideTimer = null;
+  const hasChat = () => typeof Chat !== "undefined" && Chat && has(Chat, "setUIVisible");
+  function showChat() {
+    if (!chatHidden) return;
+    chatHidden = false;
+    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+    try { Chat.setUIVisible(true); } catch (e) { warn("chat show", e); }
+  }
+  function hideChat() {
+    if (!hasChat()) return;
+    try { if (has(Chat, "isOpen") && Chat.isOpen() && has(Chat, "close")) Chat.close(); } catch (e) { warn("chat close", e); }
+    try { Chat.setUIVisible(false); } catch (e) { warn("chat hide", e); return; }
+    chatHidden = true;
+    if (hideTimer) clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => { hideTimer = null; showChat(); }, HIDE_MS);
+    // ช่องพิมพ์แชทอาจเปิดหลังปุ่มนี้นิดหน่อย: ปิดซ้ำอีกที
+    setTimeout(safe("chat close later", () => { if (chatHidden && has(Chat, "isOpen") && Chat.isOpen()) Chat.close(); }), 60);
+  }
+  const onT = safe("key t", () => { if (chatHidden) showChat(); else hideChat(); });
+  const onEsc = safe("key esc", () => showChat());
+  const bindKey = (k, fn) => { try { Key.bind(k, "down", fn); return true; } catch { try { Key.bind(k, fn); return true; } catch (e) { warn(`bind ${k}`, e); return false; } } };
+  if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
 
   toServer("pkskills:hello");
  } catch (e) {
