@@ -21,12 +21,27 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 #speech{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-size:22px;line-height:1.6;color:#d6cfba}
 #house{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;font-size:56px;line-height:1.2;display:none}
 #house.on{display:block}
+/* v0.3.37 ประกาศบ้าน: ม้วนกระดาษคลี่กลางจอ (เห็นเฉพาะคนที่ได้บ้าน) */
+@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:500}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600}
+#scroll{position:fixed;left:50%;top:44%;width:1400px;height:887px;display:none;transform:translate(-50%,-50%) scale(var(--k,.5))}
+#scroll.on{display:block}
+#scroll img{position:absolute;top:0;height:887px;display:block}
+#scroll .paper{left:140px}
+#scroll .l,#scroll .r{z-index:2;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
+#s-txt{position:absolute;left:140px;width:1150px;top:250px;height:400px;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Pridi,serif;text-align:center;opacity:0}
+#s-top{font-size:54px;font-weight:500;color:#5a3a1e}
+#s-house{font-size:150px;font-weight:600;line-height:1.25;text-shadow:0 2px 0 rgba(255,240,200,.5)}
+#s-name{font-size:40px;font-weight:500;color:#7a5a3a;margin-top:6px}
 </style>
 </head>
 <body>
 <div id="queue"><small>คิวพิธีสวมหมวก</small><b id="q-pos"></b><small id="q-size"></small></div>
 <div id="walk"><small>ถึงคิวของคุณแล้ว</small><b>เดินไปที่หมวกคัดสรร</b><small id="w-info"></small></div>
 <div id="center"><div id="who"></div><div id="speech"></div><div id="house"></div></div>
+<div id="scroll"><img class="paper" src="img/scroll/paper.webp" alt=""><img class="l" src="img/scroll/roll-left.webp" alt=""><img class="r" src="img/scroll/roll-right.webp" alt="">
+  <div id="s-txt"><div id="s-top">ยินดีต้อนรับเข้าสู่บ้าน</div><div id="s-house"></div><div id="s-name"></div></div></div>
+<audio id="s-sfx" preload="auto"><source src="sfx/house-announce.ogg" type="audio/ogg"><source src="sfx/house-announce.mp3" type="audio/mpeg"></audio>
 <script>
 (() => {
   const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
@@ -56,8 +71,40 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     $("center").classList.add("on");
     hide = setTimeout(() => $("center").classList.remove("on"), 30000);   // กันค้าง ถ้าประกาศไม่มา
   });
+  // ---------- v0.3.37 ม้วนกระดาษประกาศบ้าน ----------
+  const INK = { Gryffindor: "#8e1b1b", Slytherin: "#1f5e3a", Ravenclaw: "#1e3f7a", Hufflepuff: "#8a6200" };
+  const PW = 1150, sc = $("scroll"), sp = sc.querySelector(".paper"), sl = sc.querySelector(".l"), sr = sc.querySelector(".r"), st = $("s-txt");
+  let sAnim = 0, sHide = null;
+  function sSet(p, a) {   // p = คลี่ไปแล้วเท่าไร (0-1) · a = ความชัดของตัวหนังสือ
+    const v = PW * p, cut = (PW - v) / 2;
+    sp.style.clipPath = st.style.clipPath = `inset(0 ${cut}px 0 ${cut}px)`;
+    sl.style.left = (575 - v / 2) + "px"; sr.style.left = (709 + v / 2) + "px";
+    st.style.opacity = String(a);
+  }
+  function sFit() { sc.style.setProperty("--k", String(Math.min(innerWidth * 0.57 / 1400, innerHeight * 0.62 / 887))); }
+  function sTween(ms, fn, done) {
+    const id = ++sAnim, t0 = performance.now();
+    const step = (t) => { if (id !== sAnim) return; const x = Math.min(1, (t - t0) / ms); fn(x); if (x < 1) requestAnimationFrame(step); else if (done) done(); };
+    requestAnimationFrame(step);
+  }
+  const easeOut = (x) => 1 - Math.pow(1 - x, 3), easeIn = (x) => x * x * x;
+  function scrollShow(d) {
+    clearTimeout(sHide);
+    $("s-house").textContent = `${d.houseTh || d.house || ""}!`;
+    $("s-house").style.color = INK[d.house] || "#5a3a1e";
+    $("s-name").textContent = d.name || "";
+    sFit(); sSet(0, 0); sc.classList.add("on");
+    try { const a = $("s-sfx"); a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ }
+    sTween(1500, (x) => sSet(easeOut(x), 0), () => sTween(700, (x) => sSet(1, x)));
+    const hold = Math.max(3, Number(d.holdSec) || 8) * 1000;
+    sHide = setTimeout(() => sTween(500, (x) => sSet(1, 1 - x), () => sTween(800, (x) => sSet(1 - easeIn(x), 0), () => sc.classList.remove("on"))), 2200 + hold);
+  }
+  addEventListener("resize", sFit);
+
   on("h:announce", (d) => {
     clearTimeout(hide);
+    // v0.3.37 เห็นเฉพาะคนที่ได้บ้าน: ม้วนกระดาษกลางจอ (คนอื่นไม่ได้รับประกาศนี้แล้ว)
+    if (d.mine) { $("center").classList.remove("on"); scrollShow(d); return; }
     $("who").textContent = d.mine ? "บ้านของคุณคือ" : `${d.name || ""} ได้อยู่บ้าน`;
     const h = $("house"); h.textContent = d.text || d.houseTh || ""; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on");
     $("center").classList.add("on");
