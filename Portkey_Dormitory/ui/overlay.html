@@ -27,6 +27,7 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
   const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
   const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
   const $ = (id) => document.getElementById(id);
+  const tagEls = new Map();
   on("ov:state", (d) => {
     const el = $("prompt"), pr = d.prompt;
     if (!pr) { el.style.display = "none"; }
@@ -37,29 +38,30 @@ body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
       el.style.top = (pr.y * 100) + "vh";
       el.style.display = "flex";
     }
-    const box = $("tags");
-    box.innerHTML = "";
+    // v0.3.35 ใช้ป้ายเดิมซ้ำ (เดิมลบแล้วสร้างใหม่ทุกรอบ ทำให้ป้ายกระตุกตอนขยับเร็ว)
+    const box = $("tags"), seen = new Set();
     for (const t of (d.tags || [])) {
-      const s = document.createElement("div");
+      const key = String(t.k || "");
       const n = Number(t.n) || 0;
-      if (n > 0) {
-        // คิวที่รออยู่: ม้วนกระดาษ + เลข 2 หลัก (01, 02 ...)
-        s.className = "qtag" + (t.me ? " me" : "");
-        s.style.setProperty("--s", String(Number(t.s) || 1));   // v0.3.28 ขนาดตามระยะ
-        const b = document.createElement("b");
-        b.textContent = String(n).padStart(2, "0");
-        s.appendChild(b);
-      } else {
-        // คนที่ถึงคิวแล้ว: ป้ายข้อความแบบเดิม
-        s.className = "tag" + (t.me ? " me" : "");
-        s.textContent = t.t;
-        s.style.display = "block";
+      const kind = (n > 0 ? "qtag" : "tag") + (t.me ? " me" : "");
+      let s = tagEls.get(key);
+      if (!s) { s = document.createElement("div"); tagEls.set(key, s); box.appendChild(s); }
+      seen.add(key);
+      if (s.className !== kind) { s.className = kind; s.textContent = ""; s._v = null; }
+      const v = n > 0 ? String(n).padStart(2, "0") : String(t.t || "");
+      if (s._v !== v) {
+        s._v = v;
+        if (n > 0) {
+          // คิวที่รออยู่: ม้วนกระดาษ + เลข 2 หลัก (01, 02 ...)
+          s.textContent = ""; const b = document.createElement("b"); b.textContent = v; s.appendChild(b);
+        } else { s.textContent = v; s.style.display = "block"; }   // คนที่ถึงคิวแล้ว: ป้ายข้อความแบบเดิม
       }
+      s.style.setProperty("--s", String(Number(t.s) || 1));
       s.style.left = (t.x * 100) + "vw";
       s.style.top = (t.y * 100) + "vh";
       s.style.opacity = String(t.a == null ? 1 : Number(t.a));   // v0.3.34 ค่อยๆ ชัดเมื่อเดินเข้าใกล้
-      box.appendChild(s);
     }
+    for (const [key, s] of tagEls) if (!seen.has(key)) { s.remove(); tagEls.delete(key); }
   });
   send("ov:ready", null);
 })();

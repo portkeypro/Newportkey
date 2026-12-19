@@ -16,9 +16,10 @@ const REG_MIN_VH = 14, REG_MAX_VH = 90; // ขนาดเล็กสุด/ใ
 const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
 
 // ---------------- แผงกลางจอ ----------------
-let panelId = null, panelReady = false, panelPending = null;
+let panelId = null, panelReady = false, panelPending = null, panelScreen = "";
 function panelShow(screen, data) {
   const msg = { screen, data: data || {} };
+  if (screen !== "groupMsg") panelScreen = screen;
   if (panelId === null) {
     panelReady = false;
     try { panelId = Web.createView(PANEL_UI, { focus: true, zIndex: 135 }); }
@@ -29,13 +30,20 @@ function panelShow(screen, data) {
     Web.on(panelId, "d:go", () => { panelClose(); Events.emitServer("dorm:ready", {}); });
     Web.on(panelId, "d:close", () => { panelClose(); Events.emitServer("dorm:cancel", {}); });
     Web.on(panelId, "d:leave", () => { panelClose(); Events.emitServer("dorm:leave", {}); });   // v0.3.32 ออกจากคิว
+    // v0.3.35 โหมดกลุ่ม
+    Web.on(panelId, "d:group", () => Events.emitServer("dorm:group", {}));
+    Web.on(panelId, "d:ginvite", (raw) => Events.emitServer("dorm:ginvite", parse(raw)));
+    Web.on(panelId, "d:ganswer", (raw) => { const d = parse(raw); if (!d.accept) panelClose(); Events.emitServer("dorm:ganswer", d); });
+    Web.on(panelId, "d:gsign", () => Events.emitServer("dorm:gsign", {}));
+    Web.on(panelId, "d:gleave", () => { panelClose(); Events.emitServer("dorm:gleave", {}); });
+    Web.on(panelId, "d:gvote", (raw) => Events.emitServer("dorm:gvote", parse(raw)));
   }
   if (panelReady) Web.emit(panelId, "d:show", msg); else panelPending = msg;
 }
 function panelClose() {
   if (panelId === null) return;
   try { Web.destroyView(panelId); } catch { /* ปิดไปแล้ว */ }
-  panelId = null; panelReady = false; panelPending = null;
+  panelId = null; panelReady = false; panelPending = null; panelScreen = "";
 }
 
 // ---------------- ป้ายลอย ----------------
@@ -53,6 +61,11 @@ function hud(event, data) {
 // ---------------- รับจากเซิร์ฟ ----------------
 Events.on("dorm:register", (raw) => { const d = parse(raw); panelShow(d.open ? "register" : "closed", d); });
 Events.on("dorm:question", (raw) => panelShow("quiz", parse(raw)));
+// v0.3.35 โหมดกลุ่ม
+Events.on("dorm:group", (raw) => panelShow("group", parse(raw)));
+Events.on("dorm:invite", (raw) => panelShow("invite", parse(raw)));
+Events.on("dorm:inviteEnd", () => { if (panelScreen === "invite") panelClose(); });
+Events.on("dorm:groupMsg", (raw) => { if (panelId !== null) panelShow("groupMsg", parse(raw)); });
 Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
 Events.on("dorm:left", () => { panelClose(); hud("h:queue", { off: true }); });
 Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
@@ -93,9 +106,11 @@ let conf = { show: false, key: "F", radiusCm: 500, point: null };
 Events.on("dorm:conf", (raw) => { const d = parse(raw); if (d) conf = { ...conf, ...d }; });
 
 let tagList = [], tagsAt = 0, tagRangeCm = 800, tagClearCm = 500, tagLift = TAG_LIFT_CM;
-// v0.3.22 ป้ายลื่นตามตัว: จำตำแหน่ง 2 ครั้งล่าสุดของแต่ละคน แล้วเดาตำแหน่งปัจจุบันจากความเร็ว
-const tagTrack = new Map();   // id -> { x, y, z, t, vx, vy, vz }
-const MAX_AHEAD_MS = 250;     // เดาไปข้างหน้าได้ไม่เกินนี้ (กันป้ายพุ่งเลยตอนหยุด)
+// v0.3.35 ป้ายลื่นตามตัว: เซิร์ฟส่งตำแหน่งพร้อมความเร็วทุก 50 ms · เครื่องผู้เล่นเดาตำแหน่งปัจจุบัน
+// บวกเวลาเดินทางของข้อมูล (LEAD_MS) แล้วค่อยๆ ไล่ตาม ไม่กระตุก
+const tagTrack = new Map();   // id -> { x, y, z, t, vx, vy, vz, sx, sy, sz }
+const LEAD_MS = 90;           // ข้อมูลจากเซิร์ฟช้ากว่าตัวละครที่เห็นบนจอประมาณนี้
+const MAX_AHEAD_MS = 400;     // เดาไปข้างหน้าได้ไม่เกินนี้ (ข้อมูลขาดหาย = หยุดเดา)
 Events.on("dorm:tags", (raw) => {
   const d = parse(raw);
   tagList = Array.isArray(d.list) ? d.list : [];
@@ -105,9 +120,10 @@ Events.on("dorm:tags", (raw) => {
     if (!t || !t.id || !Number.isFinite(Number(t.x))) continue;
     seen.add(t.id);
     const prev = tagTrack.get(t.id), now = tagsAt, x = Number(t.x), y = Number(t.y), z = Number(t.z);
-    let vx = 0, vy = 0, vz = 0;
-    if (prev && now - prev.t > 20 && now - prev.t < 1000) { const dt = now - prev.t; vx = (x - prev.x) / dt; vy = (y - prev.y) / dt; vz = (z - prev.z) / dt; }
-    tagTrack.set(t.id, { x, y, z, t: now, vx, vy, vz });
+    const vx = Number(t.vx) || 0, vy = Number(t.vy) || 0, vz = Number(t.vz) || 0;
+    // sx/sy/sz = ตำแหน่งที่วาดอยู่ตอนนี้ (ไล่ตามตำแหน่งที่เดา) · คนใหม่หรือวาร์ปไกล = วางทันที
+    const far = !prev || Math.hypot(x - prev.sx, y - prev.sy, z - prev.sz) > 600;
+    tagTrack.set(t.id, { x, y, z, t: now, vx, vy, vz, sx: far ? x : prev.sx, sy: far ? y : prev.sy, sz: far ? z : prev.sz });
   }
   for (const k of [...tagTrack.keys()]) if (!seen.has(k)) tagTrack.delete(k);
   if (d.rangeCm) tagRangeCm = Number(d.rangeCm) || tagRangeCm;
@@ -158,7 +174,7 @@ function sendOverlay(state) {
   try { Web.emit(ovId, "ov:state", state); } catch { /* ไม่เป็นไร */ }
 }
 
-// ---------------- วนทุก 33 มิลลิวินาที: ป้าย F และป้ายคิว ----------------
+// ---------------- วนทุก 16 มิลลิวินาที (v0.3.35 เดิม 33): ป้าย F และป้ายคิว ----------------
 let promptOk = false;
 ensureOverlay();
 setInterval(() => {
@@ -192,7 +208,18 @@ setInterval(() => {
       // v0.3.22 ป้ายตัวเอง = ตำแหน่งจากเครื่องตัวเองทุกรอบ · คนอื่น = ตำแหน่งล่าสุด + ความเร็ว × เวลาที่ผ่านไป
       let w = { x: Number(t.x), y: Number(t.y), z: Number(t.z) };
       if (t.me) w = { x: pos.x, y: pos.y, z: pos.z };
-      else { const k = t.id && tagTrack.get(t.id); if (k) { const dt = Math.min(MAX_AHEAD_MS, now - k.t); w = { x: k.x + k.vx * dt, y: k.y + k.vy * dt, z: k.z + k.vz * dt }; } }
+      else {
+        const k = t.id && tagTrack.get(t.id);
+        if (k) {
+          const dt = Math.min(MAX_AHEAD_MS, now - k.t + LEAD_MS);
+          const gx = k.x + k.vx * dt, gy = k.y + k.vy * dt, gz = k.z + k.vz * dt;
+          // ไล่ตามเร็วตามเวลาที่ผ่านไปจากรอบก่อน (ราว 16 ms ไล่ 55%)
+          const f = 1 - Math.pow(0.45, Math.min(4, (now - (k.drawAt || now - 16)) / 16));
+          k.drawAt = now;
+          k.sx += (gx - k.sx) * f; k.sy += (gy - k.sy) * f; k.sz += (gz - k.sz) * f;
+          w = { x: k.sx, y: k.sy, z: k.sz };
+        }
+      }
       let a = 1;
       if (!t.me) {
         const d = dist3(pos, w);
@@ -202,11 +229,11 @@ setInterval(() => {
       }
       const at = project({ x: w.x, y: w.y, z: w.z + tagLift });
       if (!onScreen(at)) continue;
-      st.tags.push({ x: at.x, y: at.y, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me, s: 1, a: Math.round(a * 100) / 100 });
+      st.tags.push({ k: t.me ? "me" : String(t.id || st.tags.length), x: Math.round(at.x * 10000) / 10000, y: Math.round(at.y * 10000) / 10000, t: String(t.t || ""), n: Number(t.n) || 0, me: !!t.me, s: 1, a: Math.round(a * 100) / 100 });
     }
   }
   sendOverlay(st);
-}, 33);   // v0.3.22 เดิม 50 ms ให้ป้ายลื่นขึ้น
+}, 16);   // v0.3.35 ประมาณ 60 รอบ/วินาที ให้ป้ายตามทันตอนวิ่งเร็ว
 
 // ---------------- กด F = เปิดลงทะเบียน (เซิร์ฟตรวจระยะและสิทธิ์อีกครั้ง) ----------------
 let lastF = 0;
