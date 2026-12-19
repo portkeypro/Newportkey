@@ -89,6 +89,55 @@ test("สคริปต์ใน ui/hud.html ไม่มี syntax error แ�
   for (const n of ["pot:near", "pot:ui", "pot:hide", "pot:toast", "pot:hidehud", "pot:ready", "pot:brew", "pot:collect", "pot:close"]) assert.ok(js.includes(`"${n}"`), n);
 });
 
+test("v1.1.0 ท่าที่โต๊ะ: เปิดหน้า = เข้าโต๊ะ → คนหม้อ · ใส่วัตถุดิบแล้วกลับมาคน · ปิด = ออกจากโต๊ะ → หยุด", () => {
+  const C = makeClient();
+  C.fire("pkpot:stations", { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "/Game/E.E", loop: "/Game/L.L", exit: "/Game/X.X", enterMs: 1, exitMs: 1 } });
+  C.move({ x: 0, y: 0, z: 0 });
+  C.fire("pkpot:ui", { recipes: [], brews: [], max: 2 });
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/E.E");
+  C.flushTimers();
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/L.L");
+  C.fire("pkpot:anim", { clips: ["/Game/Add.Add"], ms: 1, back: true });
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/Add.Add");
+  C.flushTimers(); C.flushTimers();
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/L.L", "back to stirring");
+  C.web["pot:close"]();
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/X.X");
+  C.flushTimers();
+  assert.strictEqual(C.clips[C.clips.length - 1], "stop");
+});
+
+test("ไม่ได้ตั้งท่าเข้าโต๊ะ: เปิดหน้าแล้วคนหม้อเลย · ไม่มีท่าเลย = ไม่ยุ่งกับตัวละคร", () => {
+  const C = makeClient();
+  C.fire("pkpot:stations", { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "", loop: "/Game/L.L", exit: "" } });
+  C.move({ x: 0, y: 0, z: 0 });
+  C.fire("pkpot:ui", { recipes: [], brews: [], max: 2 });
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/L.L");
+  const C2 = makeClient();
+  C2.fire("pkpot:stations", { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "", loop: "", exit: "" } });
+  C2.move({ x: 0, y: 0, z: 0 });
+  C2.fire("pkpot:ui", { recipes: [], brews: [], max: 2 });
+  C2.web["pot:close"]();
+  assert.strictEqual(C2.clips.length, 0);
+});
+
+test("ui/admin-page.js ไม่มี syntax error และลงทะเบียนหน้า potion", () => {
+  const js = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
+  const reg = {};
+  const ctx = { window: { SX: { esc: (x) => String(x), act: () => {}, registerPage: (id, def) => { reg[id] = def; }, row: (...a) => a.join(""), sw: () => "", renderAll: () => {} } } };
+  vm.createContext(ctx); vm.runInContext(js, ctx);
+  assert.ok(reg.potion, "registered");
+  assert.ok(reg.potion.render().includes("กำลังโหลด"));
+  reg.potion.data({ bag: true, objApi: true, key: "F", radiusM: 2.5, maxBrews: 2, stations: [{ id: "st1", name: "Lab", model: "table", cauldron: "copper", parts: { cauldron: { on: true, z: 92, fwd: 0, side: 0, yaw: 0 }, rack: { on: false }, pipes: { on: false } }, d: 1, status: { table: "ok" } }],
+    models: [["table", "t"], ["game", "g"]], cauldrons: [["copper", "c"]], parts: [["cauldron", "หม้อ"], ["rack", "ชั้นวาง"], ["pipes", "ท่อ"]], anims: [{ k: "loop", label: "l", path: "/Game/L.L", name: "L", isDef: true }], secs: { enterSec: 1, stirSec: 4, exitSec: 1, drinkSec: 2 }, search: { q: "x", list: [["/Game/A.A", "A"]], total: 1 } });
+  assert.ok(reg.potion.render().includes("Lab"));
+  const ev = (pp, ds) => ({ target: { closest: () => ({ dataset: { pp, ...(ds || {}) } }) } });
+  reg.potion.click(ev("tab", { v: "pot" }));
+  assert.ok(reg.potion.render().includes("ขยับ"), "pot tab");
+  reg.potion.click(ev("tab", { v: "anim" }));
+  assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
+});
+
 let pass = 0;
 for (const [name, fn] of tests) {
   try { fn(); pass++; console.log(`  ✓ ${name}`); }
