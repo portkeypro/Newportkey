@@ -28,5 +28,26 @@ test("admin-page.js: ใช้ icon() ทุกจุดที่เคยโช
 test("shop.html / hud.html: ใช้ icon() แทนอีโมจิสัตว์", () => {
   assert.ok(!/esc\(s\.em\)/.test(scriptOf("shop.html"))); assert.ok(!/esc\(st\.em\)/.test(scriptOf("hud.html")));
 });
+// v1.5.0
+test("hud.html: การ์ดพื้นใส + ปุ่มให้อาหาร/น้ำ ส่ง feed ไปเซิร์ฟ", () => {
+  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
+  assert.ok(/\.card, \.card\.pet \{ background: transparent;/.test(h));
+  assert.ok(h.includes('data-f="food"') && h.includes('data-f="water"'));
+  assert.ok(h.includes('send("feed", { kind: f.dataset.f })'));
+});
+test("hud.html: รูปสัตว์ 56px · ไม่มีไอคอนพืช · หลอดบาง · ไม่มีบรรทัดขายได้ที่ NPC", () => {
+  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
+  assert.ok(h.includes(".card.pet .ch .ic img.pi { width: 56px; height: 56px; }"));
+  assert.ok(!h.includes("🌱 การเจริญเติบโต")); assert.ok(h.includes(".card .bar { height: 5px;"));
+  assert.ok(!h.includes("ที่ NPC รับซื้อ</span>"));
+});
+test("labels.html: ป้ายเขตไม่มีบรรทัดกด F", () => {
+  const h = fs.readFileSync(path.join(UI, "labels.html"), "utf8");
+  assert.ok(h.includes('.zone .f { display: none !important; }')); assert.ok(h.includes('zone: "📍"'));
+});
+test("admin-page.js: มีแท็บ 📍 เขตเลี้ยง และปุ่ม เพิ่ม/แก้/ไป/ลบ", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
+  for (const k of ["zoneAdd", "zoneEdit", "zoneGoto", "zoneDel"]) assert.ok(s.includes(`a === "${k}"`), k);
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

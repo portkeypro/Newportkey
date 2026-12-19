@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>สัตว์เลี้ยง</title>
 <style>
-  /* sixski-pets v1.3.0 — การ์ดสัตว์ (ลอยบนหัวสัตว์) + ป้าย NPC (เฉพาะตอนปิดป้ายบนหัว) · ใสทั้งจอ (ไม่รับเมาส์ ยกเว้นตอนกดปุ่มการ์ด Z) */
+  /* sixski-pets v1.5.0 (การ์ดพื้นใส · ปุ่มให้อาหาร/น้ำ) · v1.3.0 — การ์ดสัตว์ (ลอยบนหัวสัตว์) + ป้าย NPC (เฉพาะตอนปิดป้ายบนหัว) · ใสทั้งจอ (ไม่รับเมาส์ ยกเว้นตอนกดปุ่มการ์ด Z) */
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", Tahoma, sans-serif; color: #ececee; font-size: 13px; user-select: none; }
   body:not(.int) { pointer-events: none; }
@@ -44,6 +44,18 @@
   .card.pet .feed { font-size: 11px; margin-top: 6px; } .card.pet .hint { font-size: 10px; margin-top: 4px; }
   .card.pet.off { opacity: 0 !important; }
   .card.pet .hx { display: none; }
+  /* v1.5.0: การ์ดพื้นใส (ไม่มีกล่อง · ตัวหนังสือมีเงาให้อ่านออก) */
+  .card, .card.pet { background: transparent; border-color: transparent; box-shadow: none; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 6px rgba(0,0,0,.8); }
+  body.int .card { border-color: transparent; box-shadow: none; }
+  .card.pet::after { display: none; }
+  .card .bar { background: rgba(0,0,0,.45); box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
+  .card .pill, .card .b { text-shadow: none; }
+  .b.feedb { background: #3a2a12; color: #ffcf8a; } .b.feedb.w { background: #12283a; color: #8fd0ff; }
+  .b:disabled { opacity: .4; cursor: not-allowed; }
+  .zn { font-size: 11px; color: #9fe1cb; margin-top: 4px; } .zn.away { color: #ffcf8a; }
+  /* v1.5.0: รูปสัตว์ใหญ่ขึ้น · หลอดบางลง */
+  .ch .ic img.pi, .card.pet .ch .ic img.pi { width: 56px; height: 56px; }
+  .card .bar { height: 5px; border-radius: 3px; }
 </style>
 </head>
 <body>
@@ -88,15 +100,17 @@
       const adult = st.stage >= 4, wait = st.waiting;
       const state = adult ? "โตเต็มวัย · พร้อมขาย" : wait ? `ถึงรอบ ${st.round}: ให้อาหารและน้ำ` : st.mode === "stay" ? "นั่งรอ · กำลังโต" : "เดินตามคุณ · กำลังโต";
       c.innerHTML = `<div class="ch"><span class="ic">${icon(st)}</span><div><b>${esc(st.th)}</b><small>${state}</small></div><span class="grip">⠿ ลาก</span></div>
-        <div class="bl"><span>🌱 การเจริญเติบโต</span><span>${st.pct}%${adult ? "" : wait ? " · ⏸ หยุดโต" : ` · อีก ${mmss(st.totalLeftMs)}`}</span></div>
+        <div class="bl"><span>การเจริญเติบโต</span><span>${st.pct}%${adult ? "" : wait ? " · ⏸ หยุดโต" : ` · อีก ${mmss(st.totalLeftMs)}`}</span></div>
         <div class="bar"><i class="${wait ? "wait" : ""}" style="width:${st.pct}%"></i></div>
-        ${adult ? `<div class="feed"><span>💰 ขายได้ ${esc(st.sell)} ${esc(st.currency)} ที่ NPC รับซื้อ</span></div>`
+        ${adult ? ""
           : wait ? `<div class="feed"><span>รอบ ${st.round}:</span><span class="pill ${st.food ? "ok" : "no"}">🥕 ${st.food ? "✔" : "✖"}</span><span class="pill ${st.water ? "ok" : "no"}">💧 ${st.water ? "✔" : "✖"}</span><span class="left ${st.leftMs < 180000 ? "bad" : ""}">⏳ ตายใน ${mmss(st.leftMs)}</span></div>`
           : `<div class="feed"><span>ให้อาหารรอบ ${st.round === 1 ? "1 ✔" : "1 ✔ · 2 ✔"}</span>${st.stage === 1 ? `<span class="left">รอบ 2 ตอน 50% (อีก ${mmss(st.leftMs)})</span>` : ""}</div>`}
+        ${st.zone ? `<div class="zn ${st.away ? "away" : ""}">📍 ${esc(st.zone)}${st.away ? " · รอในเขต (คุณอยู่นอกเขต)" : ""}</div>` : ""}
         <div class="btns">${adult ? "" : `<button class="b ${st.mode !== "stay" ? "on" : ""}" data-m="follow">🐾 ตามฉัน</button><button class="b ${st.mode === "stay" ? "on" : ""}" data-m="stay">🪑 นั่งรอ</button>`}
+          ${wait ? `<button class="b feedb" data-f="food" ${st.food || !st.haveFood ? "disabled" : ""}>🥕 ให้อาหาร${st.food ? " ✔" : ` (มี ${Number(st.haveFood) || 0})`}</button><button class="b feedb w" data-f="water" ${st.water || !st.haveWater ? "disabled" : ""}>💧 ให้น้ำ${st.water ? " ✔" : ` (มี ${Number(st.haveWater) || 0})`}</button>` : ""}
           ${adult ? `<button class="b store" data-a="store">📦 เก็บเข้ากระเป๋า (ไปขาย)</button>` : ""}</div>
-        <div class="hint p">กด <kbd>${esc(String(st.key || "z").toUpperCase())}</kbd> จัดการ<span class="hx">${adult ? " · เก็บเข้ากระเป๋า" : " · ให้อาหาร: คลิกขวาในกระเป๋า F5"}</span></div>
-        <div class="hint i">${adult ? "" : "ให้อาหาร/น้ำ: เปิดกระเป๋า F5 แล้วคลิกขวา"}</div>`;
+        <div class="hint p">กด <kbd>${esc(String(st.key || "z").toUpperCase())}</kbd> จัดการ<span class="hx">${adult ? " · เก็บเข้ากระเป๋า" : " · ให้อาหาร / น้ำ"}</span></div>
+        <div class="hint i">${adult || wait ? "" : "ให้อาหาร/น้ำ: ปุ่มจะขึ้นตอนถึงรอบ"}</div>`;
       if (!placed || !drag) place(); placed = true;
     }
     const n = $("npc");
@@ -124,6 +138,7 @@
     if (!S.interactive) return;
     const m = e.target.closest("[data-m]"); if (m) return send("mode", { mode: m.dataset.m });
     const a = e.target.closest("[data-a]"); if (a) return send(a.dataset.a);
+    const f = e.target.closest("[data-f]"); if (f && !f.disabled) return send("feed", { kind: f.dataset.f });
   });
   document.addEventListener("keydown", (e) => {
     if (!S.interactive) return;
