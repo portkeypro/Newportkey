@@ -29,7 +29,11 @@ function makeClient(opts = {}) {
     setLoadoutSlot: (slot, name, i) => { slotCalls.push([slot, name, i]); loadouts[i][slot] = name; return true; },
   } : {};
   const Spells = opts.noSpells ? {} : { ...slotApi, setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
+  const keys = {}, chat = { visible: true, open: false, closes: 0 }, timers = [];
   const ctx = {
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].dead = true; },
+    Key: { bind: (k, st, fn) => { keys[k] = fn; return true; } },
+    Chat: { setUIVisible: (v) => { chat.visible = v; }, isOpen: () => chat.open, close: () => { chat.open = false; chat.closes++; } },
     JSON, Math, Number, String, Object, Array, Set, Map, Error,
     console: { warn: () => {}, log: () => {} },
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: (i) => { if (intervals[i - 1]) intervals[i - 1].dead = true; },
@@ -42,7 +46,8 @@ function makeClient(opts = {}) {
   const apply = (policy) => handlers["pkskills:apply"](JSON.stringify(policy));
   const reports = () => sent.filter(([e]) => e === "pkskills:report").map(([, d]) => d);
   const tick = (ms) => intervals.filter((i) => i.ms === ms && !i.dead).forEach((i) => i.fn());
-  return { handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls };
+  const runTimers = (ms) => timers.filter((t) => !t.dead && (ms == null || t.ms === ms)).forEach((t) => { t.dead = true; t.fn(); });
+  return { handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
 }
 const T = (key, en, own, id = null) => ({ key, en, own, id });
 
@@ -149,6 +154,21 @@ test("รายงานชื่อ Talent คู่ id (ไว้ใช้ /sk
   const c = makeClient({ list: [{ id: "Talent_Core_DodgeFast", displayName: "Swift" }, { id: "X" }] });
   c.apply({ lockIds: [], relockIds: [], talents: [], zeroPoints: true });
   assert.strictEqual(JSON.stringify(c.reports()[0].talentNames), JSON.stringify(["Talent_Core_DodgeFast=Swift", "X"]));
+});
+
+test("v1.2.0 กด T: ปิดช่องพิมพ์แชท + ซ่อนแชท · Esc / T อีกครั้ง / 2 นาที = กลับมา", () => {
+  const c = makeClient();
+  c.chat.open = true;
+  c.keys.t();
+  assert.strictEqual(c.chat.visible, false); assert.strictEqual(c.chat.open, false);
+  c.chat.open = true; c.runTimers(60);   // ช่องแชทเปิดตามมาทีหลัง: ปิดซ้ำ
+  assert.strictEqual(c.chat.open, false);
+  c.keys.escape();
+  assert.strictEqual(c.chat.visible, true);
+  c.keys.t(); assert.strictEqual(c.chat.visible, false);
+  c.keys.t(); assert.strictEqual(c.chat.visible, true);
+  c.keys.t(); c.runTimers(120000); assert.strictEqual(c.chat.visible, true);
+  c.keys.escape(); assert.strictEqual(c.chat.visible, true, "Esc ตอนแชทโชว์อยู่ ไม่ทำอะไร");
 });
 
 test("ข้อความแจ้งเตือนจากเซิร์ฟขึ้นจอ", () => {

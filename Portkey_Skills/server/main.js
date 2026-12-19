@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -119,6 +119,21 @@ const TALENTS = [
   ["curse_sapper", "Curse Sapper", "ฆ่าตัวติดสาปแล้วได้เลือดคืน", "dark", 22],
 ].map(([key, en, th, cat, lv, needs]) => ({ key, en, th, cat, lv, needs: needs || null }));
 
+// v1.2.0 id ของ Talent ในโค้ดเกม (จากรูป /skillids บนเซิร์ฟจริง) · ที่ยังไม่รู้ ระบบเดาจากชื่อเหมือนเดิม
+// แก้ / เพิ่มเองได้ที่ data\Portkey_Skills\config.json › talentIds (ชนะค่าในนี้)
+const DEFAULT_TALENT_IDS = {
+  swift: "INF_Swift",
+  secrecy_1: "Talent_Infil_Evasion1",
+  secrecy_2: "Talent_Infil_Evasion2",
+  petrificus_mastery: "Talent_Infil_PetrificusTotalus",
+  edurus_potency: "Talent_Sanc_EdurusPotion",
+  invisibility_potency: "Talent_Sanc_InvisibilityPotion",
+  fertiliser: "Talent_Sanc_Cabbage",
+  maxima_potency: "Talent_Sanc_MaximaPotion",
+  headache: "Talent_Sanc_Mandrake",
+  thunderbrew_potency: "Talent_Sanc_AutoDamagePotion",
+  noxious: "Talent_Sanc_Venomous",
+};
 const SPELL = new Map(SPELLS.map((s) => [s.key, s]));
 const TALENT = new Map(TALENTS.map((t) => [t.key, t]));
 const DEFAULT_STARTER = ["basic_cast", "protego", "stupefy", "revelio", "lumos"];
@@ -154,7 +169,11 @@ const config = readJson(FILES.config, {});
 config.starter = Array.isArray(config.starter) ? config.starter.filter((k) => SPELL.has(k)) : DEFAULT_STARTER.slice();
 if (!config.starter.includes("stupefy")) config.starter.push("stupefy");   // ล็อก Stupefy = ร่ายพื้นฐาน (คลิกซ้าย) หายไปด้วย
 if (!config.lockIds || typeof config.lockIds !== "object") config.lockIds = {};       // { spellKey: "Spell_xxx" } แก้ชื่อในโค้ดเกมเอง
-if (!config.talentIds || typeof config.talentIds !== "object") config.talentIds = {}; // { talentKey: "<id ในเกม>" } แก้เองได้
+if (!config.talentIds || typeof config.talentIds !== "object") config.talentIds = {}; // { talentKey: "<id ในเกม>" } แก้เองได้ (ชนะทุกอย่าง)
+if (!config.autoTalentIds || typeof config.autoTalentIds !== "object") config.autoTalentIds = {}; // ที่ฝั่งเกมเดาจากชื่อได้ (จำไว้อัตโนมัติ)
+// v1.2.0: v1.0–1.1 เก็บค่าที่เดาเองไว้ใน talentIds (อาจผิด) › ย้ายไป autoTalentIds ครั้งเดียว
+if (!config.v120) { Object.assign(config.autoTalentIds, config.talentIds); config.talentIds = {}; config.v120 = true; try { writeJson(FILES.config, config); } catch { /* ไม่เป็นไร */ } }
+const talentIdOf = (key) => config.talentIds[key] || DEFAULT_TALENT_IDS[key] || config.autoTalentIds[key] || null;
 if (config.zeroTalentPoints === undefined) config.zeroTalentPoints = true;
 const timers = {};
 function save(name) {
@@ -228,7 +247,7 @@ function policyOf(r) {
     ownNames: owned.map((s) => s.game),
     slotNames: owned.filter((s) => s.cat !== "essential").map((s) => s.game),   // คาถาพื้นฐานใช้ปุ่มของตัวเอง ไม่ต้องวางช่อง
     bonusLoadouts: SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
-    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, id: config.talentIds[t.key] || null, own: tal.has(t.key) })),
+    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key) })),
     zeroPoints: config.zeroTalentPoints !== false,
   };
 }
@@ -350,7 +369,7 @@ Events.onClient("pkskills:report", (p, raw) => {
   // จำ id Talent ที่ฝั่งเกมหาเจอ (ครั้งหน้าส่งตรง ๆ ไม่ต้องเดาจากชื่อ)
   let changed = false;
   for (const [k, id] of Object.entries(rep.resolved)) {
-    if (TALENT.has(k) && typeof id === "string" && id && !config.talentIds[k]) { config.talentIds[k] = id.slice(0, 80); changed = true; }
+    if (TALENT.has(k) && typeof id === "string" && id && !config.talentIds[k] && !DEFAULT_TALENT_IDS[k] && config.autoTalentIds[k] !== id) { config.autoTalentIds[k] = id.slice(0, 80); changed = true; }
   }
   if (changed) save("config");
 });
@@ -408,7 +427,7 @@ function idsLines(p) {
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "myskills") { for (const l of mySkillsLines(player)) chat(player, l); return; }
-  if (cmd === "skillids") { for (const l of idsLines(player)) chat(player, l); return; }
+  if (cmd === "skillids") { apply(player); chat(player, "[skills] กำลังขอข้อมูลจากเกม รอ 3 วินาที…"); setTimeout(() => { if (all().includes(player)) for (const l of idsLines(player)) chat(player, l); }, 3000); return; }
   if (cmd === "skillcheck") { apply(player); for (const l of checkLines(player)) chat(player, l); return; }
 });
 Events.on("consoleCommand", (command, args) => {

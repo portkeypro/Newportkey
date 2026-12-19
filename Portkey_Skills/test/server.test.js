@@ -263,10 +263,17 @@ test("รายงานจากเกม: จำ id Talent ที่หาเ�
   w.clientHandlers["pkskills:hello"](p);
   w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, resolved: { swift: "Talent_Core_DodgeFast", bogus: "x" }, talentIds: ["Talent_Core_DodgeFast"], points: 0, talentsReady: true }));
   w.runTimers();
-  assert.strictEqual(w.dataFile("config").talentIds.swift, "Talent_Core_DodgeFast");
-  assert.ok(!w.dataFile("config").talentIds.bogus);
+  // swift มี id จริงในโค้ดแล้ว (INF_Swift) ไม่จำค่าที่เดา
+  assert.ok(!w.dataFile("config").autoTalentIds.swift);
+  w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, resolved: { blood_curse: "Talent_DA_Blood" }, talentIds: [], talentsReady: true }));
+  w.runTimers();
+  assert.strictEqual(w.dataFile("config").autoTalentIds.blood_curse, "Talent_DA_Blood");
+  assert.ok(!w.dataFile("config").autoTalentIds.bogus);
   w.clientHandlers["pkskills:hello"](p);
-  assert.strictEqual(w.lastApply(p).talents.find((t) => t.key === "swift").id, "Talent_Core_DodgeFast");
+  const T = w.lastApply(p).talents;
+  assert.strictEqual(T.find((t) => t.key === "swift").id, "INF_Swift");
+  assert.strictEqual(T.find((t) => t.key === "blood_curse").id, "Talent_DA_Blood");
+  assert.strictEqual(T.find((t) => t.key === "noxious").id, "Talent_Sanc_Venomous");
 });
 
 test("/myskills และ /skillcheck", () => {
@@ -297,15 +304,31 @@ test("v1.1.0 ส่งชื่อคาถาที่มี + คาถาท�
   assert.strictEqual(JSON.stringify(a.slotNames), JSON.stringify(["Lumos"]));
 });
 
+test("v1.2.0 config เก่า: ค่าที่เคยเดาใน talentIds ย้ายไป autoTalentIds · talentIds ที่แอดมินใส่เองชนะ", () => {
+  const w = makeWorld({ config: { talentIds: { swift: "Wrong_Guess", headache: "Old" } } });
+  const p = w.player(2);
+  w.clientHandlers["pkskills:hello"](p);
+  let T = w.lastApply(p).talents;
+  assert.strictEqual(T.find((t) => t.key === "swift").id, "INF_Swift");
+  const c = w.dataFile("config");
+  assert.strictEqual(c.autoTalentIds.swift, "Wrong_Guess"); assert.strictEqual(Object.keys(c.talentIds).length, 0); assert.strictEqual(c.v120, true);
+  const w2 = makeWorld({ config: { v120: true, talentIds: { swift: "Manual_Swift" } } });
+  const q = w2.player(3); w2.clientHandlers["pkskills:hello"](q);
+  assert.strictEqual(w2.lastApply(q).talents.find((t) => t.key === "swift").id, "Manual_Swift");
+});
+
 test("/skillids: โชว์ชื่อคาถาและ Talent ของเกมในแชท", () => {
   const w = makeWorld();
   const p = w.player(2);
   w.fire("chatCommand", p, "/skillids", "skillids");
-  assert.ok(/ยังไม่มีข้อมูล/.test(p.chat[0]));
+  assert.ok(/กำลังขอข้อมูล/.test(p.chat[0]));
+  assert.ok(w.lastApply(p), "ขอข้อมูลจากเกมเอง");
+  w.runTimers();
+  assert.ok(p.chat.some((l) => /ยังไม่มีข้อมูล/.test(l)));
   p.chat.length = 0;
   const tn = Array.from({ length: 56 }, (_, i) => `Talent_${i}=Name ${i}`);
   w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, incantations: ["Accio", "Stupefy"], talentIds: tn.map((x) => x.split("=")[0]), talentNames: tn, slots: { cleared: 2, filled: 1 } }));
-  w.fire("chatCommand", p, "/skillids", "skillids");
+  w.fire("chatCommand", p, "/skillids", "skillids"); w.runTimers();
   assert.ok(p.chat.some((l) => /spells the game knows \(2\)/.test(l)));
   assert.ok(p.chat.some((l) => l === "Accio, Stupefy"));
   assert.ok(p.chat.some((l) => /game talents \(56\)/.test(l)));
