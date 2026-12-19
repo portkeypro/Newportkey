@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Shop (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Shop (ฝั่งเซิร์ฟเวอร์)  v1.0.1
 // ร้านค้า NPC + ป้ายภาษาไทยเหนือหัว + ซื้อ / ขาย (รับซื้อ จำกัดต่อวัน) + โหมดวางร้านในเกม
 // แยกออกมาจาก Portkey_Bag 2.0.1 · เงิน ไอเท็ม น้ำหนัก สแตค ยังเป็นของ Portkey_Bag (ต้องมี Portkey_Bag 2.1.0+)
 // หน้าแอดมิน: เมนู ADMIN (sixski-admin) › 🏪 ร้านค้า
@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
 const PAGE_ID = "shop";
@@ -439,7 +439,8 @@ const actions = {
     const npcChanged = p.npc && p.npc !== shop.npc;
     if (p.npc) shop.npc = String(p.npc).slice(0, 60);
     if (Array.isArray(p.stock)) {
-      shop.stock = p.stock.filter((x) => x && itemOf(x.itemId)).map((x) => ({
+      const seen = new Set();   // v1.0.1 ของเดียวกันในร้านเดียว = เก็บแถวแรก
+      shop.stock = p.stock.filter((x) => x && itemOf(x.itemId) && !seen.has(x.itemId) && seen.add(x.itemId)).map((x) => ({
         itemId: String(x.itemId), price: Math.max(0, Math.trunc(Number(x.price) || 0)), limited: !!x.limited, qty: Math.max(0, Math.trunc(Number(x.qty) || 0)),
       }));
     }
