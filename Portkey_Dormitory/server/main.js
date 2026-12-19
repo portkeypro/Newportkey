@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.36";
+const VERSION = "0.3.37";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -880,7 +880,8 @@ function publishHouse(p, s) {
   for (const [name, fn] of sortedListeners) { try { fn(p, r.house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
-  for (const q of online) send(q, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], text, holdSec: Number(cfg.announceSec) || 8, mine: q === p });
+  // v0.3.37 ประกาศเฉพาะคนที่ได้บ้าน (ม้วนกระดาษกลางจอ) · คนอื่นไม่เห็น (ประกาศแบบแจ้งเตือนสำหรับคนอื่นจะทำทีหลัง)
+  send(p, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], text, holdSec: Number(cfg.announceSec) || 8, mine: true });
 }
 /** v0.3.16 จบเทิร์น: ลบสถานะ แล้วดึงคนถัดไป */
 function finishTurn(p) {
