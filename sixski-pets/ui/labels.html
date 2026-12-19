@@ -29,8 +29,9 @@
   .zone .t { color: #E6F1FB; } .zone .s { color: #B5D4F4; }
   .zone .f { display: none !important; }
   /* v1.7.0 ของดรอปบนพื้น */
-  .drop .bx { background: rgba(40, 30, 6, .80); border-color: #FAC775; padding: 4px 10px 5px; }
-  .drop .t { color: #FFF4D6; font-size: 15px; } .drop .s { color: #FAC775; }
+  /* v1.7.3 ป้ายของดรอป: พื้นใส ไม่มีกรอบ · ชื่ออย่างเดียว (ตัวหนังสือมีเงาให้อ่านออก) */
+  .drop .bx { background: transparent; border: 0; padding: 2px 6px; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); }
+  .drop .t { color: #FFE6A8; font-size: 15px; } .drop .s { display: none; }
   .drop .f { background: #BA7517; } .drop .f b { background: #412402; }
   /* v1.7.2 วงแสงเรืองที่พื้นตรงของดรอป (สีจาก --c) */
   .glow { transform-origin: 50% 50%; }
@@ -40,7 +41,6 @@
   .glow .sp:nth-child(3) { left: 30%; animation-delay: .8s; } .glow .sp:nth-child(4) { left: 66%; animation-delay: 1.6s; }
   @keyframes pulse { 0%, 100% { transform: scale(.8); opacity: .65; } 50% { transform: scale(1.08); opacity: 1; } }
   @keyframes rise { 0% { transform: translateY(10px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-55px); opacity: 0; } }
-  .drop img { width: 26px; height: 26px; object-fit: contain; vertical-align: middle; margin-right: 4px; }
 </style>
 </head>
 <body>
@@ -57,12 +57,12 @@
       if (!n || !n.id) continue;
       keep.add(n.id);
       const kind = n.kind === "buyer" ? "buyer" : n.kind === "zone" ? "zone" : n.kind === "drop" ? "drop" : n.kind === "glow" ? "glow" : "shop";
-      const ic = kind === "drop" && /^fw:\/\/resources\/[\w-]+\/ui\/img\/[a-z_]+\.(webp|png)$/.test(n.img || "") ? `<img src="${esc(n.img)}">` : ICON[kind];
+      const ic = kind === "drop" ? "" : ICON[kind];  // v1.7.3 ป้ายของดรอปไม่มีไอคอน
       let el = els[n.id];
       if (!el) { el = document.createElement("div"); el.style.opacity = "0"; document.body.appendChild(el); els[n.id] = el; }
       el.className = "lb " + kind;
       if (kind === "glow") { el.style.setProperty("--c", /^#[0-9a-fA-F]{6}$/.test(n.color || "") ? n.color : "#ffd98a"); el.innerHTML = `<div class="g"><div class="h"></div><span class="sp">✦</span><span class="sp">✦</span><span class="sp">✦</span></div>`; el._w = 0; continue; }
-      el.innerHTML = `<div class="bx"><div class="t">${ic} ${esc(n.name || (kind === "buyer" ? "รับซื้อสัตว์" : kind === "zone" ? "เขตเลี้ยงสัตว์" : kind === "drop" ? "ของจากสัตว์" : "ร้านสัตว์เลี้ยง"))}</div><div class="s">${SUB[kind]}${kind === "zone" && n.r ? ` · รัศมี ${esc(n.r)} ม.` : ""}</div><div class="f">กด <b>F</b> ${kind === "buyer" ? "ขายสัตว์" : kind === "drop" ? "เก็บ" : "เปิดร้าน"}</div></div>`;
+      el.innerHTML = `<div class="bx"><div class="t">${ic ? ic + " " : ""}${esc(n.name || (kind === "buyer" ? "รับซื้อสัตว์" : kind === "zone" ? "เขตเลี้ยงสัตว์" : kind === "drop" ? "ของจากสัตว์" : "ร้านสัตว์เลี้ยง"))}</div><div class="s">${SUB[kind]}${kind === "zone" && n.r ? ` · รัศมี ${esc(n.r)} ม.` : ""}</div><div class="f">กด <b>F</b> ${kind === "buyer" ? "ขายสัตว์" : kind === "drop" ? "เก็บ" : "เปิดร้าน"}</div></div>`;
       el._w = 0;
     }
     for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }
