@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.2.6 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.2.7 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.2.6");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.2.7");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -95,13 +95,53 @@ test("health comes from Pvp.getVitals first", () => {
   assert.deepStrictEqual(q.last("sxhud:state").hp, { cur: 800, max: 1000 }, "falls back to player.health");
 });
 
+function fakeClock(w, start) {
+  const real = Date; let t = start;
+  function FD(...a) { return a.length ? new real(...a) : new real(t); }
+  FD.now = () => t; FD.prototype = real.prototype;
+  w.ctx.Date = FD;
+  return { advance: (ms) => { t += ms; } };
+}
+
 test("missing resources give null values and log, never throw", () => {
   const w = makeWorld(tmp());
+  const clock = fakeClock(w, 1000000);
   const p = w.addPlayer(makePlayer(1, "acc1", "Ron", { health: undefined }));
   w.client("sxhud:hello", p);
   const s = p.last("sxhud:state");
   assert.strictEqual(s.hp, null); assert.strictEqual(s.needs, null); assert.strictEqual(s.exp, null);
-  assert.ok(w.errors.some((e) => e.includes("cannot read health")), "health problem logged");
+  assert.ok(!w.errors.some((e) => e.includes("cannot read health")), "no health error right after joining");
+  clock.advance(31000);
+  w.client("sxhud:hello", p);
+  assert.ok(w.errors.some((e) => e.includes("cannot read health of Ron after 31s")), "health problem logged after 30s");
+});
+
+test("health that arrives within 30s never logs an error", () => {
+  const vitals = {};
+  const w = makeWorld(tmp(), { vitals });
+  const clock = fakeClock(w, 1000000);
+  const p = w.addPlayer(makePlayer(7, "acc7", "tnwkt", { health: undefined, maxHealth: undefined }));
+  w.client("sxhud:hello", p);
+  clock.advance(5000);
+  vitals[7] = { hp: 900, max: 1000 };
+  w.client("sxhud:hello", p);
+  assert.deepStrictEqual(p.last("sxhud:state").hp, { cur: 900, max: 1000 });
+  clock.advance(60000);
+  w.client("sxhud:hello", p);
+  assert.ok(!w.errors.some((e) => e.includes("cannot read health")), "no health error at all");
+});
+
+test("leaving and rejoining restarts the 30s wait", () => {
+  const w = makeWorld(tmp());
+  const clock = fakeClock(w, 1000000);
+  const p = w.addPlayer(makePlayer(8, "acc8", "Luna", { health: undefined }));
+  w.client("sxhud:hello", p);
+  clock.advance(25000);
+  (w.handlers.playerDisconnected || []).forEach((h) => h(p));
+  w.client("sxhud:hello", p);
+  clock.advance(10000);
+  w.client("sxhud:hello", p);
+  assert.ok(!w.errors.some((e) => e.includes("cannot read health")), "wait restarted after rejoin");
 });
 
 test("casting spends default and per-spell cost, remembers spells", () => {
