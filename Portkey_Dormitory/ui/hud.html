@@ -33,6 +33,15 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 #s-top{font-size:54px;font-weight:500;color:#5a3a1e}
 #s-house{font-size:150px;font-weight:600;line-height:1.25;text-shadow:0 2px 0 rgba(255,240,200,.5)}
 #s-name{font-size:40px;font-weight:500;color:#7a5a3a;margin-top:6px}
+/* v0.3.39 ประกาศสำหรับคนอื่น: ริบบิ้นด้านบนกลางจอ (คนที่ได้บ้านไม่เห็น) */
+#rib{position:fixed;left:50%;top:14px;width:542px;height:118px;display:none;transform-origin:50% 0;transform:translate(-50%,0) scale(var(--k,1))}
+#rib.on{display:block}
+#rib img{position:absolute;top:0;height:118px;display:block}
+#rib .l{left:0;z-index:2}#rib .r{left:444px;z-index:2}
+#r-band{position:absolute;left:100px;top:0;width:348px;height:118px;overflow:hidden;z-index:1}
+#r-band img{left:0}
+#r-txt{position:absolute;left:100px;top:0;width:348px;height:56px;z-index:1;overflow:hidden;display:flex;align-items:center;justify-content:center;font:600 19px Pridi,serif;color:#4a2e16;white-space:nowrap;opacity:0}
+#r-txt span{display:inline-block;transform-origin:50% 50%}
 </style>
 </head>
 <body>
@@ -41,6 +50,8 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 <div id="center"><div id="who"></div><div id="speech"></div><div id="house"></div></div>
 <div id="scroll"><img class="paper" src="img/scroll/paper.webp" alt=""><img class="l" src="img/scroll/roll-left.webp" alt=""><img class="r" src="img/scroll/roll-right.webp" alt="">
   <div id="s-txt"><div id="s-top">ยินดีต้อนรับเข้าสู่บ้าน</div><div id="s-house"></div><div id="s-name"></div></div></div>
+<div id="rib"><img class="l" src="img/ribbon/left.png" alt=""><div id="r-band"><img src="img/ribbon/band.png" alt=""></div>
+  <div id="r-txt"><span><span id="r-name"></span> ได้อยู่บ้าน <b id="r-house"></b></span></div><img class="r" src="img/ribbon/right.png" alt=""></div>
 <audio id="s-sfx" preload="auto"><source src="sfx/house-announce.ogg" type="audio/ogg"><source src="sfx/house-announce.mp3" type="audio/mpeg"></audio>
 <script>
 (() => {
@@ -101,10 +112,52 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
   }
   addEventListener("resize", sFit);
 
+  // ---------- v0.3.39 ริบบิ้นประกาศสำหรับคนอื่น ----------
+  // เข้า: เลื่อนลงจากขอบบน (เด้งนิดๆ) แล้วตัวหนังสือชัดขึ้น · ออก: ปลายสองข้างม้วนเข้ากลางจนหุบหมดแล้วหาย
+  // มีหลายคนได้บ้านติดกัน = ต่อคิวขึ้นทีละอัน
+  const rb = $("rib"), rl = rb.querySelector(".l"), rr = rb.querySelector(".r"), rband = $("r-band"), rbImg = rband.querySelector("img"), rt = $("r-txt");
+  const ribQ = []; let ribBusy = false, ribAnim = 0;
+  const clamp = (x) => Math.max(0, Math.min(1, x)), smooth = (x) => x * x * (3 - 2 * x);
+  const backOut = (x) => { const c = 1.4; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+  function rFit() { rb.style.setProperty("--k", String(Math.max(0.6, Math.min(innerWidth * 0.34 / 542, innerHeight * 0.14 / 118)))); }
+  function rSet(y, d, sx, op, ta) {   // y = เลื่อนลง (px) · d = ม้วนเข้ามาแล้วกี่ px (0-174) · sx = หุบปลาย · op = ความชัดทั้งอัน · ta = ความชัดตัวหนังสือ
+    rb.style.transform = `translate(-50%,${y}px) scale(var(--k,1))`; rb.style.opacity = String(op);
+    const sy = 1 - 0.15 * (d / 174) - 0.1 * (1 - sx);
+    rl.style.left = (d - 7 * (d / 174)) + "px"; rr.style.left = (444 - d + d / 174) + "px";
+    rl.style.transformOrigin = "100% 50%"; rr.style.transformOrigin = "0% 50%";
+    rl.style.transform = rr.style.transform = `scale(${sx},${sy})`;
+    const w = Math.max(0, 348 - 2 * d) + "px";
+    rband.style.left = rt.style.left = (100 + d) + "px"; rband.style.width = rt.style.width = w; rbImg.style.left = (-d) + "px";
+    rt.style.opacity = String(ta);
+  }
+  function rRun(ms, fn, done) {
+    const id = ++ribAnim, t0 = performance.now();
+    const step = (t) => { if (id !== ribAnim) return; const x = Math.min(1, (t - t0) / ms); fn(x); if (x < 1) requestAnimationFrame(step); else if (done) done(); };
+    requestAnimationFrame(step);
+  }
+  function ribNext() {
+    const d = ribQ.shift();
+    if (!d) { ribBusy = false; rb.classList.remove("on"); return; }
+    ribBusy = true;
+    $("r-name").textContent = d.name || "";
+    const h = $("r-house"); h.textContent = d.houseTh || d.house || ""; h.style.color = INK[d.house] || "#5a3a1e";
+    rFit(); rSet(-160, 0, 1, 0, 0); rb.classList.add("on");
+    const inner = rt.firstElementChild; inner.style.transform = "";
+    const fit = 324 / Math.max(1, inner.offsetWidth); if (fit < 1) inner.style.transform = `scale(${fit})`;   // ชื่อยาวก็ไม่ล้นแถบ
+    const hold = Math.max(1, Number(d.holdSec) || 4) * 1000;
+    rRun(700, (x) => rSet(-160 + 160 * backOut(x), 0, 1, clamp(x / 0.35), 0), () =>
+      rRun(400, (x) => rSet(0, 0, 1, 1, x), () =>
+        setTimeout(() => rRun(600, (x) => { const k = smooth(x); rSet(0, 174 * k, 1, 1, 1 - clamp(x / 0.55)); }, () =>
+          rRun(300, (x) => rSet(0, 174, 1 - smooth(x), x > 0.7 ? 1 - (x - 0.7) / 0.3 : 1, 0), () => { rb.classList.remove("on"); setTimeout(ribNext, 250); })), hold)));
+  }
+  function ribShow(d) { if (ribQ.length < 10) ribQ.push(d); if (!ribBusy) ribNext(); }
+  addEventListener("resize", rFit);
+
   on("h:announce", (d) => {
     clearTimeout(hide);
     // v0.3.37 เห็นเฉพาะคนที่ได้บ้าน: ม้วนกระดาษกลางจอ (คนอื่นไม่ได้รับประกาศนี้แล้ว)
     if (d.mine) { $("center").classList.remove("on"); scrollShow(d); return; }
+    if (d.ribbon) { ribShow(d); return; }   // v0.3.39 คนอื่น: ริบบิ้นด้านบน
     $("who").textContent = d.mine ? "บ้านของคุณคือ" : `${d.name || ""} ได้อยู่บ้าน`;
     const h = $("house"); h.textContent = d.text || d.houseTh || ""; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on");
     $("center").classList.add("on");

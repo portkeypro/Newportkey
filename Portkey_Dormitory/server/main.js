@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.38";
+const VERSION = "0.3.39";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -35,6 +35,7 @@ const DEFAULTS = {
   turnTimeoutSec: 60,            // ถึงคิวแล้วไม่กด "พร้อมแล้ว" ภายในกี่วินาที ไปต่อท้ายคิว
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
+  ribbonSec: 4,                  // v0.3.39 ริบบิ้นประกาศบ้านสำหรับคนอื่น ค้างกี่วินาที
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
   points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่
   pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
@@ -880,8 +881,14 @@ function publishHouse(p, s) {
   for (const [name, fn] of sortedListeners) { try { fn(p, r.house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
-  // v0.3.37 ประกาศเฉพาะคนที่ได้บ้าน (ม้วนกระดาษกลางจอ) · คนอื่นไม่เห็น (ประกาศแบบแจ้งเตือนสำหรับคนอื่นจะทำทีหลัง)
+  // v0.3.37 คนที่ได้บ้าน: ม้วนกระดาษกลางจอ
   send(p, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], text, holdSec: Number(cfg.announceSec) || 8, mine: true });
+  // v0.3.39 คนอื่นที่ออนไลน์ทั้งเซิร์ฟ: ริบบิ้นด้านบนกลางจอ (คนที่ได้บ้านไม่เห็นริบบิ้น)
+  const others = livePlayers() || [];
+  for (const q of others) {
+    if (q === p || (String(q.id) === String(p.id) && same(q, p))) continue;
+    send(q, "dorm:announce", { name: who, house: r.house, houseTh: HOUSE_TH[r.house], holdSec: Number(cfg.ribbonSec) || 4, ribbon: true });
+  }
 }
 /** v0.3.16 จบเทิร์น: ลบสถานะ แล้วดึงคนถัดไป */
 function finishTurn(p) {
@@ -1742,5 +1749,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { testingList, cancelTest, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }
