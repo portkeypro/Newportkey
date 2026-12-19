@@ -1,11 +1,11 @@
-# sixski-pets v1.5.0 — 🐾 ฟาร์มสัตว์เลี้ยง
+# sixski-pets v1.6.0 — 🐾 ฟาร์มสัตว์เลี้ยง
 
 ต้องมี **sixski-admin v1.9.0+** (หน้าแอดมิน) และ **Portkey_Bag v1.3.1+** (กระเป๋า F5 + เงิน ซิกเกิ้ล)
 
 ## ติดตั้ง (ตามลำดับ)
 1. `stop Portkey_Bag` → วาง Portkey_Bag v1.3.1 ทับ (ไม่ต้องลบ data) → `ensure Portkey_Bag`
 2. `stop sixski-pets` → วางโฟลเดอร์ใหม่ทับ → `refresh` → `ensure sixski-pets`
-3. console ต้องขึ้น `[sixski-pets] v1.5.0 ready · … · pictures 12 · Beast API OK · Bag OK`
+3. console ต้องขึ้น `[sixski-pets] v1.6.0 ready · … · pictures 13 · Beast API OK · Bag OK`
 
 ## แอดมิน (Home › เซิร์ฟเวอร์ › 🐾 สัตว์เลี้ยง)
 - 🏡 ฟาร์ม: ยืนตรงที่จะวาง → ＋ 🏡 ร้านขาย / ＋ 💰 รับซื้อ · ✎ ชื่อป้าย / หน้าตา / ย้าย / ชนิดที่รับซื้อ · 📍 · 🗑
@@ -29,5 +29,5 @@
 ข้อมูล: `data\sixski-pets\farm.json` · `raise.json` · `settings.json`
 
 ## รูปสัตว์ (v1.4.0)
-- `ui/img/pet_<ชนิด>.webp` เช่น `pet_niffler.webp` · ลูกกับตัวโตใช้รูปเดียวกัน · ไม่มีไฟล์ = อีโมจิ
-- เช็กในเกม: พิมพ์ `/petcheck` ต้องขึ้น `Pictures: 12/12`
+- ตัวลูก `ui/img/pet_<ชนิด>.webp` · ตัวโต `ui/img/pet_adult_<ชนิด>.webp` (ไม่มี = ใช้รูปตัวลูก) · อาหาร `pet_food.webp` · น้ำ `pet_water.webp` · ไม่มีไฟล์ = อีโมจิ
+- เช็กในเกม: พิมพ์ `/petcheck` ต้องขึ้น `Pictures: 13/13`

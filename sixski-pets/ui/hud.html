@@ -56,6 +56,8 @@
   /* v1.5.0: รูปสัตว์ใหญ่ขึ้น · หลอดบางลง */
   .ch .ic img.pi, .card.pet .ch .ic img.pi { width: 56px; height: 56px; }
   .card .bar { height: 5px; border-radius: 3px; }
+  /* v1.6.0 รูปอาหาร / น้ำ ในปุ่ม */
+  .b.feedb { display: flex; align-items: center; justify-content: center; gap: 5px; } .b .fi { width: 26px; height: 26px; object-fit: contain; }
 </style>
 </head>
 <body>
@@ -104,13 +106,13 @@
         <div class="bar"><i class="${wait ? "wait" : ""}" style="width:${st.pct}%"></i></div>
         ${adult ? ""
           : wait ? `<div class="feed"><span>รอบ ${st.round}:</span><span class="pill ${st.food ? "ok" : "no"}">🥕 ${st.food ? "✔" : "✖"}</span><span class="pill ${st.water ? "ok" : "no"}">💧 ${st.water ? "✔" : "✖"}</span><span class="left ${st.leftMs < 180000 ? "bad" : ""}">⏳ ตายใน ${mmss(st.leftMs)}</span></div>`
-          : `<div class="feed"><span>ให้อาหารรอบ ${st.round === 1 ? "1 ✔" : "1 ✔ · 2 ✔"}</span>${st.stage === 1 ? `<span class="left">รอบ 2 ตอน 50% (อีก ${mmss(st.leftMs)})</span>` : ""}</div>`}
+          : ""}
         ${st.zone ? `<div class="zn ${st.away ? "away" : ""}">📍 ${esc(st.zone)}${st.away ? " · รอในเขต (คุณอยู่นอกเขต)" : ""}</div>` : ""}
         <div class="btns">${adult ? "" : `<button class="b ${st.mode !== "stay" ? "on" : ""}" data-m="follow">🐾 ตามฉัน</button><button class="b ${st.mode === "stay" ? "on" : ""}" data-m="stay">🪑 นั่งรอ</button>`}
-          ${wait ? `<button class="b feedb" data-f="food" ${st.food || !st.haveFood ? "disabled" : ""}>🥕 ให้อาหาร${st.food ? " ✔" : ` (มี ${Number(st.haveFood) || 0})`}</button><button class="b feedb w" data-f="water" ${st.water || !st.haveWater ? "disabled" : ""}>💧 ให้น้ำ${st.water ? " ✔" : ` (มี ${Number(st.haveWater) || 0})`}</button>` : ""}
+          ${wait ? `<button class="b feedb" data-f="food" ${st.food || !st.haveFood ? "disabled" : ""}>${st.foodImg ? `<img class="fi" src="${esc(st.foodImg)}" alt="">` : "🥕"} ให้อาหาร${st.food ? " ✔" : ` (มี ${Number(st.haveFood) || 0})`}</button><button class="b feedb w" data-f="water" ${st.water || !st.haveWater ? "disabled" : ""}>${st.waterImg ? `<img class="fi" src="${esc(st.waterImg)}" alt="">` : "💧"} ให้น้ำ${st.water ? " ✔" : ` (มี ${Number(st.haveWater) || 0})`}</button>` : ""}
           ${adult ? `<button class="b store" data-a="store">📦 เก็บเข้ากระเป๋า (ไปขาย)</button>` : ""}</div>
         <div class="hint p">กด <kbd>${esc(String(st.key || "z").toUpperCase())}</kbd> จัดการ<span class="hx">${adult ? " · เก็บเข้ากระเป๋า" : " · ให้อาหาร / น้ำ"}</span></div>
-        <div class="hint i">${adult || wait ? "" : "ให้อาหาร/น้ำ: ปุ่มจะขึ้นตอนถึงรอบ"}</div>`;
+        <div class="hint i"></div>`;
       if (!placed || !drag) place(); placed = true;
     }
     const n = $("npc");

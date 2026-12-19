@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-pets (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — 🐾 ฟาร์มสัตว์เลี้ยง
+// sixski-pets (ฝั่งเซิร์ฟเวอร์)  v1.6.0 — 🐾 ฟาร์มสัตว์เลี้ยง
 // 🏡 NPC ร้านขาย (กด F): ซื้อลูกสัตว์ / อาหารสัตว์ / น้ำสะอาด → เข้ากระเป๋า F5 (Portkey_Bag v1.3.1+)
 // 🐾 คลิกขวาลูกสัตว์ > ปล่อยออกมาเลี้ยง (ทีละ 1 ตัว · เก็บกลับไม่ได้จนกว่าจะโต)
 // 🥕💧 ให้อาหาร + น้ำ 2 รอบ (ตอนเกิด · ตอน 50%) ไม่ให้ภายในเวลา = ตาย หายไป
@@ -7,6 +7,7 @@
 // 🌿 แอดมิน: /pet spawn <ชนิด> [จำนวน] เสกสัตว์ป่า · /pet clear · /pet clearall · /pet list
 // เวลาโตและเวลารอให้อาหาร นับเฉพาะตอนผู้เล่นออนไลน์
 // ข้อมูล: data\sixski-pets\ (farm.json, raise.json, settings.json)
+// v1.6.0 รูปตัวโตแยกจากตัวลูก (ui/img/pet_adult_<ชนิด>.webp) · รูปอาหาร / น้ำ (pet_food / pet_water) · การ์ดไม่บอกรอบให้อาหารตอนกำลังโต
 // v1.5.0 📍 เขตเลี้ยงสัตว์: มีเขต = ปล่อยได้เฉพาะในเขต · เจ้าของออกนอกเขต สัตว์รอเดินเล่นในเขต · ไม่มีเขต = ตามได้ทุกที่
 // v1.4.0 รูปสัตว์อ้วนกลม (ui/img/pet_<ชนิด>.webp) ใช้ในกระเป๋า ร้าน NPC การ์ดสถานะ และหน้าแอดมิน ไม่มีไฟล์ = ใช้อีโมจิ · /petcheck
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -95,6 +96,7 @@ const TH = {
   Puffskein: ["พัฟสกีน", "🟣"], Niffler: ["นิฟเฟลอร์", "🦡"], Kneazle: ["นีซเซิล", "🐈"], Mooncalf: ["มูนคาล์ฟ", "🌙"],
   Diricawl: ["ไดริคอล", "🐦"], Fwooper: ["ฟวูเปอร์", "🦜"], Jobberknoll: ["จ็อบเบอร์นอลล์", "🐤"], Phoenix: ["ฟีนิกซ์", "🔥"],
   Hippogriff: ["ฮิปโปกริฟฟ์", "🦅"], Thestral: ["เทสตรัล", "🐴"], Graphorn: ["กราฟอร์น", "🦏"], Unicorn: ["ยูนิคอร์น", "🦄"],
+  GiantPurpleToad: ["คางคกม่วงยักษ์", "🐸"],  // v1.6.0 มีในเกม (Beast.catalog) แต่เดิมไม่มีชื่อไทย
 };
 // ค่าเริ่มต้นของฟาร์ม: [ราคาซื้อ, เวลาโต (นาที), ราคารับซื้อ, เปิดขาย]
 const FARM_DEFAULTS = {
@@ -110,16 +112,21 @@ const HEAD_CM = {
 const headOf = (r) => { const h = HEAD_CM[r.sp] || [60, 120]; return (r.stage >= 4 ? h[1] : h[0]) + num(settings.petCardHeightCm, -100, 300, 0); };
 // v1.4.0 รูปสัตว์: ui/img/pet_<ชนิด>.webp หรือ .png (ไม่มีไฟล์ = ใช้อีโมจิแทน) · ลูกกับตัวโตใช้รูปเดียวกัน
 const imageCache = new Map();
-function imageOf(sp) {
-  const key = String(sp || "").toLowerCase();
+// v1.6.0: base = ชื่อไฟล์ไม่มีนามสกุล เช่น pet_niffler (ลูก) · pet_adult_niffler (ตัวโต) · pet_food
+function fileImg(base) {
+  const key = String(base || "").toLowerCase();
   if (imageCache.has(key)) return imageCache.get(key);
   let url = "";
   for (const ext of [".webp", ".png"]) {
-    try { if (/^[a-z]+$/.test(key) && fs.existsSync(path.join(IMG_DIR, `pet_${key}${ext}`))) { url = `fw://resources/${RES}/ui/img/pet_${key}${ext}`; break; } } catch { /* ไม่มี */ }
+    try { if (/^[a-z_]+$/.test(key) && fs.existsSync(path.join(IMG_DIR, key + ext))) { url = `fw://resources/${RES}/ui/img/${key}${ext}`; break; } } catch { /* ไม่มี */ }
   }
   imageCache.set(key, url);
   return url;
 }
+const imageOf = (sp) => fileImg(`pet_${String(sp || "").toLowerCase()}`);
+// v1.6.0 ตัวโตมีรูปของตัวเอง (ไม่มีไฟล์ = ใช้รูปตัวลูก)
+const adultImageOf = (sp) => fileImg(`pet_adult_${String(sp || "").toLowerCase()}`) || imageOf(sp);
+const FOOD_IMG = () => fileImg("pet_food"), WATER_IMG = () => fileImg("pet_water");
 let catalogCache = null;
 function speciesList() {
   if (catalogCache) return catalogCache;
@@ -130,7 +137,7 @@ function speciesList() {
   const adults = [...names].filter((s) => !s.endsWith("Offspring"));
   catalogCache = adults.map((sp) => {
     const t = TH[sp] || [sp, "🐾"];
-    return { sp, th: t[0], em: t[1], img: imageOf(sp), baby: names.has(sp + "Offspring") ? sp + "Offspring" : sp };
+    return { sp, th: t[0], em: t[1], img: imageOf(sp), imgAdult: adultImageOf(sp), baby: names.has(sp + "Offspring") ? sp + "Offspring" : sp };
   });
   return catalogCache;
 }
@@ -155,10 +162,10 @@ function registerItems() {
     for (const s of speciesList()) {
       const c = cfgOf(s.sp);
       B.registerItem(itemBaby(s.sp), { label: `ลูก${s.th}`, icon: s.em, image: s.img, category: "pets", weight: c.weight, maxStack: 10, noGive: true, noDrop: true, managedBy: RES, desc: `คลิกขวา > ปล่อยออกมาเลี้ยง · ให้อาหารและน้ำตอนเกิดกับตอน 50% · โตใน ${c.growMin} นาที (นับตอนออนไลน์)` });
-      B.registerItem(itemAdult(s.sp), { label: `${s.th}ตัวโต`, icon: s.em, image: s.img, category: "pets", weight: c.weight, maxStack: 10, noGive: true, noDrop: true, managedBy: RES, desc: `ขายได้ที่ NPC รับซื้อสัตว์ ${c.sell} ${B.currency()}` });
+      B.registerItem(itemAdult(s.sp), { label: `${s.th}ตัวโต`, icon: s.em, image: s.imgAdult, category: "pets", weight: c.weight, maxStack: 10, noGive: true, noDrop: true, managedBy: RES, desc: `ขายได้ที่ NPC รับซื้อสัตว์ ${c.sell} ${B.currency()}` });
     }
-    B.registerItem(ITEM_FOOD, { label: "อาหารสัตว์", icon: "🥕", category: "pets", weight: 0.2, maxStack: 50, managedBy: RES, desc: "คลิกขวา > ให้อาหาร (ตอนสัตว์ถึงรอบ)" });
-    B.registerItem(ITEM_WATER, { label: "น้ำสะอาด", icon: "💧", category: "pets", weight: 0.2, maxStack: 50, managedBy: RES, desc: "คลิกขวา > ให้น้ำ (ตอนสัตว์ถึงรอบ)" });
+    B.registerItem(ITEM_FOOD, { label: "อาหารสัตว์", icon: "🥕", image: FOOD_IMG(), category: "pets", weight: 0.2, maxStack: 50, managedBy: RES, desc: "คลิกขวา > ให้อาหาร (ตอนสัตว์ถึงรอบ)" });
+    B.registerItem(ITEM_WATER, { label: "น้ำสะอาด", icon: "💧", image: WATER_IMG(), category: "pets", weight: 0.2, maxStack: 50, managedBy: RES, desc: "คลิกขวา > ให้น้ำ (ตอนสัตว์ถึงรอบ)" });
     if (typeof B.registerItemMenu === "function") B.registerItemMenu("sixskipets", { list: itemMenuList, run: itemMenuRun });
     itemsReady = true;
     return true;
@@ -235,15 +242,16 @@ function zoneCheck(p, r) {
 function unspawnPet(p) { const b = beasts.get(p.id); if (b) { despawn(b); beasts.delete(p.id); } away.delete(p.id); }
 function statusOf(p) {
   const r = recOf(p); if (!r) return { has: false, cardPos: raise.cardPos[accOf(p)] || null, key: settings.cardKey };
-  const s = spInfo(r.sp) || { th: r.sp, em: "🐾", img: "" }, c = cfgOf(r.sp);
+  const s = spInfo(r.sp) || { th: r.sp, em: "🐾", img: "", imgAdult: "" }, c = cfgOf(r.sp);
   const waiting = r.stage === 0 || r.stage === 2;
   return {
-    has: true, th: r.stage >= 4 ? `${s.th}ตัวโต` : `ลูก${s.th}`, em: s.em, img: s.img, stage: r.stage, pct: Math.floor(pctOf(r)),
+    has: true, th: r.stage >= 4 ? `${s.th}ตัวโต` : `ลูก${s.th}`, em: s.em, img: r.stage >= 4 ? s.imgAdult : s.img, stage: r.stage, pct: Math.floor(pctOf(r)),
     food: !!r.food, water: !!r.water, round: r.stage <= 1 ? 1 : 2, waiting,
     leftMs: waiting ? Math.max(0, c.feedMin * 60000 - r.waitMs) : Math.max(0, (r.stage === 1 ? 50 : 100) / 100 * c.growMin * 60000 - r.growMs),
     totalLeftMs: Math.max(0, c.growMin * 60000 - r.growMs), mode: r.mode || "follow", sell: c.sell, currency: bag() ? bag().currency() : "ซิกเกิ้ล",
     out: beasts.has(p.id), cardPos: raise.cardPos[accOf(p)] || null, key: settings.cardKey, head: headOf(r),
     zone: zonesOn() ? (zoneOfPet(p, r) || {}).name || "" : "", away: !!away.get(p.id),
+    foodImg: FOOD_IMG(), waterImg: WATER_IMG(),
     haveFood: bag() ? bag().count(p, ITEM_FOOD) : 0, haveWater: bag() ? bag().count(p, ITEM_WATER) : 0,  // v1.5.0 ปุ่มให้อาหาร/น้ำในการ์ด Z
   };
 }
@@ -443,12 +451,15 @@ function shopData(p, n) {
   const B = bag(), cur = B ? B.currency() : "ซิกเกิ้ล";
   const base = { id: n.id, kind: n.kind, name: n.name, money: B ? B.money(p) : 0, currency: cur, raising: !!recOf(p), bagOk: !!B, pos: raise.shopPos[accOf(p)] || null };
   if (n.kind === "buyer") {
-    const list = speciesList().filter((s) => !n.buys || !n.buys.length || n.buys.includes(s.sp)).map((s) => ({ sp: s.sp, th: `${s.th}ตัวโต`, em: s.em, img: s.img, price: cfgOf(s.sp).sell, have: B ? B.count(p, itemAdult(s.sp)) : 0 }));
+    // v1.6.0 โชว์เฉพาะชนิดที่เปิดขายในร้านฟาร์ม (ชนิดที่ปิดขายแล้วแต่ผู้เล่นยังมีตัวโตอยู่ ยังโชว์ให้ขายได้)
+    const list = speciesList().filter((s) => !n.buys || !n.buys.length || n.buys.includes(s.sp))
+      .map((s) => ({ sp: s.sp, th: `${s.th}ตัวโต`, em: s.em, img: s.imgAdult, price: cfgOf(s.sp).sell, have: B ? B.count(p, itemAdult(s.sp)) : 0, on: !!cfgOf(s.sp).on }))
+      .filter((x) => x.on || x.have > 0).map(({ on, ...x }) => x);
     return { ...base, sell: list };
   }
   return { ...base,
     pets: speciesList().filter((s) => cfgOf(s.sp).on).map((s) => { const c = cfgOf(s.sp); return { sp: s.sp, th: `ลูก${s.th}`, em: s.em, img: s.img, price: c.price, growMin: c.growMin, feedMin: c.feedMin, sell: c.sell, have: B ? B.count(p, itemBaby(s.sp)) : 0 }; }),
-    food: { price: farm.foodPrice, have: B ? B.count(p, ITEM_FOOD) : 0 }, water: { price: farm.waterPrice, have: B ? B.count(p, ITEM_WATER) : 0 } };
+    food: { price: farm.foodPrice, img: FOOD_IMG(), have: B ? B.count(p, ITEM_FOOD) : 0 }, water: { price: farm.waterPrice, img: WATER_IMG(), have: B ? B.count(p, ITEM_WATER) : 0 } };
 }
 function nearNpc(p, id) {
   const n = farm.npcs.find((x) => x.id === id); if (!n) return null;
@@ -526,7 +537,7 @@ function spawnWild(actor, at, s, count) {
       tryCall("capturable", () => { b.capturable = false; });
       tryCall("area", () => { b.area = { x, y, z: at.z, radius: num(settings.wildRadiusM, 1, 100, 8) * 100 }; });
       tryCall("wander", () => b.stop("wander"));
-      wild.set(newId(), { beast: b, sp: s.use, th: (s.use === s.baby && s.baby !== s.sp ? "ลูก" : "") + s.th, em: s.em, img: s.img, x, y, z: at.z, areaId: at.areaId, by: actor ? nameOf(actor) : "console", at: Date.now() });
+      wild.set(newId(), { beast: b, sp: s.use, th: (s.use === s.baby && s.baby !== s.sp ? "ลูก" : "") + s.th, em: s.em, img: s.use === s.baby && s.baby !== s.sp ? s.img : s.imgAdult, x, y, z: at.z, areaId: at.areaId, by: actor ? nameOf(actor) : "console", at: Date.now() });
       ok++;
     } catch (e) { lastErr = e.message; }
   }
@@ -546,8 +557,10 @@ const speciesHelp = () => speciesList().map((s) => s.sp.toLowerCase()).join(", "
 // v1.4.0 /petcheck: ใครก็พิมพ์ได้ · บอกเวอร์ชัน กระเป๋า และรูปสัตว์ครบไหม
 function checkLines() {
   const list = speciesList(), miss = list.filter((s) => !s.img).map((s) => s.sp.toLowerCase());
+  const missA = list.filter((s) => !fileImg(`pet_adult_${s.sp.toLowerCase()}`)).map((s) => s.sp.toLowerCase()), missF = [["food", FOOD_IMG()], ["water", WATER_IMG()]].filter((x) => !x[1]).map((x) => x[0]);
   return [`sixski-pets v${VERSION} · Bag ${bag() ? "OK" : "MISSING"} · items ${itemsReady ? "OK" : "not ready"}`,
-    `Pictures: ${list.length - miss.length}/${list.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`];
+    `Pictures: ${list.length - miss.length}/${list.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`,
+    `Adult pictures: ${list.length - missA.length}/${list.length}${missA.length ? ` - no picture: ${missA.join(", ")}` : ""} · Food/water pictures: ${2 - missF.length}/2${missF.length ? ` - no picture: ${missF.join(", ")}` : ""}`];
 }
 // v1.5.0 บรรทัดเขตเลี้ยงสัตว์ของผู้เล่นคนนี้
 function zoneLine(p) {
@@ -611,8 +624,8 @@ const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 function pageState(p) {
   if (!anyPerm(p)) return null;
   const me = posOf(p), B = bag();
-  const raising = all().map((pl) => { const r = recOf(pl); if (!r) return null; const s = spInfo(r.sp) || { th: r.sp, em: "🐾", img: "" }; const c = cfgOf(r.sp);
-    return { sid: String(sidOf(pl)), player: nameOf(pl), th: (r.stage >= 4 ? "" : "ลูก") + s.th, em: s.em, img: s.img, stage: r.stage, pct: Math.floor(pctOf(r)), food: !!r.food, water: !!r.water, leftMin: (r.stage === 0 || r.stage === 2) ? Math.ceil((c.feedMin * 60000 - r.waitMs) / 60000) : null, out: beasts.has(pl.id) }; }).filter(Boolean);
+  const raising = all().map((pl) => { const r = recOf(pl); if (!r) return null; const s = spInfo(r.sp) || { th: r.sp, em: "🐾", img: "", imgAdult: "" }; const c = cfgOf(r.sp);
+    return { sid: String(sidOf(pl)), player: nameOf(pl), th: (r.stage >= 4 ? "" : "ลูก") + s.th, em: s.em, img: r.stage >= 4 ? s.imgAdult : s.img, stage: r.stage, pct: Math.floor(pctOf(r)), food: !!r.food, water: !!r.water, leftMin: (r.stage === 0 || r.stage === 2) ? Math.ceil((c.feedMin * 60000 - r.waitMs) / 60000) : null, out: beasts.has(pl.id) }; }).filter(Boolean);
   const dist = (o) => (me && o && (!o.areaId || o.areaId === me.areaId) ? Math.round(Math.hypot(o.x - me.x, o.y - me.y) / 10) / 10 : null);
   return {
     version: VERSION, api: hasBeastApi(), bag: !!B, currency: B ? B.currency() : "ซิกเกิ้ล",
