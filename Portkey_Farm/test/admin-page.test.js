@@ -1,0 +1,121 @@
+// เทสหน้า ADMIN › 🌱 ฟาร์ม (Playwright) v3.0.0: node Portkey_Farm/test/admin-page.test.js [ภาพ.png]
+// จำลองเมนู ADMIN ของ sixski-admin (window.SX) แล้วโหลด sixski-bridge.js + admin-ext.js จริง · ข้อมูลหน้าเอาจากเซิร์ฟจำลอง (vm)
+// ต้องมี playwright (npm i playwright) · ถ้าไม่มี chromium ของ playwright จะลองใช้ Chrome ของเครื่อง (CHROME=พาธ)
+let chromium;
+try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(require.resolve("playwright", { paths: [process.env.PW_PATH || "/tmp/pw/node_modules"] }))); }
+const fs = require("fs"), path = require("path");
+const { world } = require("./world.js");
+const ROOT = path.join(__dirname, "..");
+
+const TYPE = { id: "t1", name: "มะเขือ", enabled: true, size: "m", seed: "seed_test", stages: [{ model: "", scale: 1, sec: 60 }, { model: "", scale: 1, sec: 0 }], yields: [{ itemId: "crop_test", min: 1, max: 2 }] };
+const POINT = { id: "pt1", name: "กระถางทดสอบ", propId: "", model: "", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", slots: { s: [], m: [{ r: 0, f: 0, u: 30 }], l: [] } };
+const TPL = { id: "tp1", name: "กระถางไม้", model: "/Game/Test/SM_Pot.SM_Pot", scale: 1, slots: { s: [], m: [{ r: 0, f: 0, u: 30 }], l: [] }, adj: {} };
+function serverState() {
+  const w = world({ farmData: { "types.json": { list: [TYPE] }, "points.json": { list: [POINT] }, "templates.json": { list: [TPL] } } });
+  const p = w.mkP(7, "Admin");
+  return w.pages.find((x) => x.id === "farm").state(p);
+}
+
+const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body style="background:#345">
+<div id="app" class="app"><main><section id="content" class="content" style="height:760px;overflow:auto"></section></main></div>
+<script>
+  window.acts = [];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  window.SX = { esc, S: { page: "farm" }, toast: (m, ok) => (window.toasts = (window.toasts || []).concat([[m, ok]])), act: (id, t, d) => window.acts.push([id, t, d]),
+    registerPage: (id, def) => { window.PAGE = def; } };
+  // ปุ่ม Esc / Home ของเมนู ADMIN = ปิดเมนู (แบบ sixski-admin ui/app.js)
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Home") window.menuClosed = (window.menuClosed || 0) + 1; });
+  for (const ev of ["click", "input", "change", "keydown"]) document.addEventListener(ev, (e) => { const x = window.PAGE; if (x && x[ev] && document.getElementById("content").contains(e.target)) { if (x[ev](e) === true) e.stopImmediatePropagation(); } }, true);
+  // โหลดสไตล์ของหน้า (แบบ setExts ของ sixski-admin)
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/Portkey_Farm/ui/sixski-bridge.css?v=3.0.0"; document.head.appendChild(l);
+</script>
+<script src="/Portkey_Farm/ui/sixski-bridge.js?v=3.0.0"></script></body></html>`;
+
+(async () => {
+  const state = serverState();
+  let b;
+  try { b = await chromium.launch(); } catch { b = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome" }); }
+  const page = await b.newPage({ viewport: { width: 1280, height: 820 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.route("http://sx.test/**", (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === "/") return route.fulfill({ body: SHELL, contentType: "text/html" });
+    const f = path.join(ROOT, decodeURIComponent(u.pathname).replace(/^\/Portkey_Farm\//, ""));
+    if (!u.pathname.startsWith("/Portkey_Farm/") || !fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
+    const type = f.endsWith(".css") ? "text/css" : f.endsWith(".js") ? "application/javascript" : f.endsWith(".png") ? "image/png" : "application/octet-stream";
+    return route.fulfill({ body: fs.readFileSync(f), contentType: type });
+  });
+  await page.goto("http://sx.test/");
+  let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
+  // ส่งข้อมูลแบบ sixski-admin: data() ครั้งแรกคืน true = เมนูวาดหน้าใหม่ (เรียก render)
+  const feed = (st) => page.evaluate((s) => { const c = document.getElementById("content"); if (window.PAGE.data(s) === true) c.innerHTML = window.PAGE.render(); }, st);
+  await page.waitForFunction(() => !!window.PAGE && !!window.PKAdmin);
+  await feed(state);
+  await page.waitForFunction(() => document.querySelector(".pkf-tabs button"), null, { timeout: 8000 }).catch(() => {});
+  await page.evaluate(() => { const c = document.getElementById("content"); c.innerHTML = window.PAGE.render(); });
+  const subs = await page.$$eval(".pkf-tabs button", (bs) => bs.map((x) => x.textContent.trim()));
+  ok("แท็บย่อยครบ 5 หน้า", subs.length === 5 && /แม่แบบ/.test(subs[0]) && subs.some((s) => /ตั้งค่าพืช/.test(s)) && subs.some((s) => /จุดปลูก/.test(s)) && subs.some((s) => /ตั้งค่าฟาร์ม/.test(s)) && subs.some((s) => /ต้นที่ปลูก/.test(s)), JSON.stringify(subs));
+  for (let i = 0; i < subs.length; i++) {
+    await page.click(`.pkf-tabs button:nth-child(${i + 1})`);
+    await page.waitForTimeout(80);
+    const html = await page.$eval("#pkf-page", (e) => e.innerHTML);
+    ok(`เปิดหน้า ${subs[i]} ได้ ไม่มี error`, html.length > 200 && !/แสดงหน้านี้ไม่ได้/.test(html) && !errs.length, errs.join(" | ") || html.slice(0, 200));
+    if (process.argv[2] && i === 0) await page.screenshot({ path: process.argv[2] });
+  }
+  // แม่แบบ › 📍 วางกระถางจากแม่แบบ = สั่งวาง แล้วขอให้เซิร์ฟปิดเมนูชั่วคราว (buildStop)
+  await page.click(".pkf-tabs button:nth-child(1)");
+  await page.evaluate(() => { window.acts = []; });
+  const place = await page.$("[data-fp-tplplace='tp1']:not([disabled])");
+  if (!place) { const sel = await page.$("[data-fp-tplsel='tp1'], [data-fp-tpl='tp1']"); if (sel) await sel.click(); }
+  await page.click("[data-fp-tplplace='tp1']:not([disabled])");
+  const a1 = await page.evaluate(() => window.acts);
+  ok("วางจากแม่แบบ: ส่ง templatePlace ก่อน แล้ว __mini (stop = buildStop)", a1.length >= 2 && a1[0][0] === "farm" && a1[0][1] === "templatePlace" && a1.some((a) => a[1] === "__mini" && a[2].stop && a[2].stop.type === "farm.buildStop"), JSON.stringify(a1));
+  const mini = a1.find((a) => a[1] === "__mini");
+  ok("__mini มีหัวข้อ + คำแนะนำปุ่มให้แผงในเกม", mini && /วางกระถาง/.test(mini[2].title) && mini[2].lines.length > 0 && mini[2].seconds === 0, JSON.stringify(mini));
+  ok("ตอนเก็บคำสั่ง buildStop ไม่ได้ส่ง buildStop จริงออกไป", !a1.some((a) => a[1] === "buildStop"), JSON.stringify(a1));
+  // 👁 ดูแม่แบบตรงหน้า = เมนูหด (ไม่ปิด) · Esc = หยุด (previewStop) ไม่ปิดเมนู
+  await page.evaluate(() => { window.acts = []; window.menuClosed = 0; });
+  const pv = await page.$("[data-fp-tplpv='tp1']");
+  if (pv) {
+    await pv.click();
+    ok("ดูตัวอย่าง: เมนูหดเป็นแผงขวา ไม่ขอปิดเมนู", !!(await page.$("#pkf-shrink")) && !(await page.evaluate(() => window.acts.some((a) => a[1] === "__mini"))), JSON.stringify(await page.evaluate(() => window.acts)));
+    ok("ดูตัวอย่าง: เนื้อหาเมนูถูกซ่อน", await page.evaluate(() => getComputedStyle(document.getElementById("app")).visibility === "hidden"));
+    await page.keyboard.press("Escape");
+    const a2 = await page.evaluate(() => window.acts);
+    const st2 = { stop: a2.some((a) => a[1] === "previewStop"), panel: !!(await page.$("#pkf-shrink")), closed: await page.evaluate(() => window.menuClosed) };
+    ok("Esc = หยุดดู (previewStop) แผงหาย เมนูไม่ปิด", st2.stop && !st2.panel && !st2.closed, JSON.stringify(st2));
+  } else ok("มีปุ่ม 👁 ดูแม่แบบ", false);
+  // เหตุการณ์ค้างตอนเมนูปิด (วางเสร็จ → เปิดจุดปลูก) มากับข้อมูลรอบถัดไป
+  await feed({ ...state, events: [["farm.open", { kind: "point", id: "pt1" }]] });
+  await page.waitForTimeout(80);
+  const on = await page.$eval(".pkf-tabs button.on", (e) => e.textContent);
+  ok("เหตุการณ์ farm.open ที่ค้างไว้ → เปิดหน้าจุดปลูก", /จุดปลูก/.test(on), on);
+  // ช่องเลือกแบบวาดเอง (ไม่ใช้ dropdown พื้นขาวของเกม)
+  await page.click(".pkf-tabs button:nth-child(4)");
+  await page.waitForTimeout(80);
+  const sel = await page.$("#pkf-page select");
+  if (sel) {
+    await sel.dispatchEvent("mousedown");
+    ok("กดช่องเลือก = รายการแบบวาดเองโผล่", !!(await page.$(".pkf-dd .pkf-ddo")));
+    await page.keyboard.press("Escape");
+    const st3 = { dd: !!(await page.$(".pkf-dd")), closed: await page.evaluate(() => window.menuClosed) };
+    ok("Esc ปิดรายการ ไม่ปิดเมนู", !st3.dd && !st3.closed, JSON.stringify(st3));
+  } else ok("หน้าตั้งค่าฟาร์มมีช่องเลือก", false);
+  // คำสั่งไปหน้ากระเป๋า (สแกนรูป) ส่งเข้าหน้า bag
+  await page.evaluate(() => { window.acts = []; window.PKAdmin.act("bag.imagesRescan", {}); window.PKAdmin.act("farm.settingsSave", { a: 1 }); });
+  const a3 = await page.evaluate(() => window.acts);
+  ok("คำสั่ง bag.xxx ไปหน้า bag · farm.xxx ไปหน้า farm (ตัดคำนำหน้า)", a3[0][0] === "bag" && a3[0][1] === "imagesRescan" && a3[1][0] === "farm" && a3[1][1] === "settingsSave", JSON.stringify(a3));
+  // เมนูถูกปิด-เปิดใหม่ (วางในเกมเสร็จ) = กลับมาแท็บย่อยเดิม
+  await page.click(".pkf-tabs button:nth-child(3)");
+  await page.reload();
+  await page.waitForFunction(() => !!window.PAGE && !!window.PKAdmin);
+  await feed(state);
+  await page.waitForFunction(() => document.querySelector(".pkf-tabs button.on"), null, { timeout: 8000 }).catch(() => {});
+  await page.evaluate(() => { document.getElementById("content").innerHTML = window.PAGE.render(); });
+  const on2 = await page.$eval(".pkf-tabs button.on", (e) => e.textContent).catch(() => "");
+  ok("เปิดเมนูใหม่ = อยู่แท็บย่อยเดิม (จุดปลูก)", /จุดปลูก/.test(on2), on2);
+  ok("ไม่มี error ในหน้า", !errs.length, errs.join(" | "));
+  await b.close();
+  console.log(`${pass}/${pass + fail} passed`);
+  if (fail) process.exit(1);
+})().catch((e) => { console.error(e); process.exit(1); });

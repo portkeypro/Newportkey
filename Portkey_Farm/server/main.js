@@ -1,0 +1,2850 @@
+// =====================================================================
+// Portkey_Farm (ฝั่งเซิร์ฟเวอร์)  v3.0.0 (ย้ายมา Newportkey)
+// ปลูกพืชที่ "จุดปลูก" (ผูกกับพร็อพกระถาง) · วิธีปลูกเหลือแบบเดียว:
+//   กด F ที่กระถางว่าง → เลือกเมล็ด → เลือกปุ๋ย → ปลูกทุกช่องพร้อมกัน (ใช้มานา + เมล็ด + ปุ๋ย ต่อต้น)
+//   บัวรดน้ำลอยมารดน้ำ · กระถางล็อกจนกว่าจะเก็บเกี่ยว · กด F ค้างเก็บทั้งกระถาง (ใครก็เก็บได้)
+// v3.0.0 ต้องมี sixski-admin v1.9.1+ (หน้า 🌱 ฟาร์ม ในเมนู ADMIN) และ Portkey_Bag 2.1.0+ · Portkey_Props 1.6+ (กระถาง/แม่แบบ) · sixski-hud (มานา ถ้ามี)
+// ข้อมูลผู้เล่น (เจ้าของต้นไม้ แจ้งถูกขโมย เมล็ดคืน) ผูกกับตัวละคร = บัญชี + ชื่อตัวละคร
+// เวลาโตนับตามเวลาจริง แม้ผู้เล่นออฟไลน์หรือเซิร์ฟปิด
+// =====================================================================
+
+const fs = require("fs");
+const path = require("path");
+
+const RES = "Portkey_Farm";
+const VERSION = "3.0.0";
+
+// ---------------------------------------------------------------------
+// เชื่อมกับ resource อื่น
+// ---------------------------------------------------------------------
+// v2.7.6 ไม่จำ api ของ resource อื่นไว้ถาวร: ขอใหม่ทุกครั้ง (ensure ตัวไหนก่อนหลังก็ได้ ไม่ค้างตัวที่ปิดไปแล้ว)
+const apiOf = (res) => { try { return Exports.get(res, "api") || null; } catch { return null; } };
+// v3.0.0 เมนูแอดมินย้ายจาก Portkey_Admin (F6) ไปเป็นหน้า 🌱 ฟาร์ม ในเมนู ADMIN ของ sixski-admin (ปุ่ม Home)
+// admin() คืนตัวแปลงที่มีคำสั่งชุดเดียวกับ Portkey_Admin เดิม โค้ดส่วนอื่นจึงแทบไม่ต้องเปลี่ยน
+const HOST = "sixski-admin";
+const PAGE_ID = "farm";
+function host() { const h = apiOf(HOST); return h && typeof h.registerPage === "function" ? h : null; }
+const allOnline = () => { try { return PlayerManager.getAll(); } catch { return []; } };
+const nameOf = (p) => { try { return String(p.nickname || p.name || p.id || "?"); } catch { return "?"; } };
+// v3.0.0 ข้อมูลผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) แบบเดียวกับ sixski-hud / Portkey_Fishing ไม่ใช้เลข id ที่เซิร์ฟแจก
+const charKey = (p) => { let a = ""; try { a = String(p.accountId || ""); } catch { /* ไม่มี */ } return `${a || "noacc"}|${nameOf(p)}`; };
+const minis = new Map();      // player.id -> { timer } กำลังยืมจอเมนู ADMIN (โหมดวาง/ลองในเกม)
+const uiQueue = new Map();    // player.id -> [[event, data]] เหตุการณ์ที่ส่งไม่ทันตอนเมนูปิดอยู่ ส่งตอนเปิดเมนูอีกครั้ง
+function miniOff(p, reopen) {
+  const m = minis.get(p.id); if (!m) return false;
+  clearTimeout(m.timer); minis.delete(p.id);
+  send(p, "pkfarm:mini", { on: false });
+  try { host() && host().release(p, reopen ? PAGE_ID : undefined); } catch { /* ไม่เป็นไร */ }
+  return true;
+}
+const adapter = {
+  session: (p) => (p ? { name: nameOf(p), accountId: String(p.accountId || ""), sid: (() => { try { return host() ? Number(host().sidOf(p)) : p.id; } catch { return p.id; } })() } : null),
+  can: (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } },
+  log: (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } },
+  say: (p, text, ok = true) => { try { if (host()) host().notify(p, text, ok); else p.sendChatMessage && p.sendChatMessage(String(text)); } catch { /* ไม่เป็นไร */ } },
+  online: () => allOnline().map((player) => ({ player })),
+  sendToAdminUI(p, event, data) {
+    if (event === "farm.build") send(p, "pkfarm:mini", { on: true, info: data && data.info });
+    if (minis.has(p.id)) { const q = uiQueue.get(p.id) || []; q.push([event, data]); uiQueue.set(p.id, q.slice(-20)); return; }
+    try { host() && host().pageEvent(p, PAGE_ID, event, data); } catch { /* ไม่เป็นไร */ }
+  },
+  miniDone: (p) => { miniOff(p, true); },
+  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } },
+  registerPerms(list) { try { host().registerPerms(RES, (list || []).map(([k, l]) => [k, l]), "ฟาร์ม"); } catch (e) { console.warn(`[${RES}] perms: ${e.message}`); } },
+  registerExtension(def) {
+    const perms = (p) => Object.fromEntries(FARM_PERMS.map(([k]) => [k, adapter.can(p, k)]));
+    const run = (p, a) => { if (!a || !a.type) return; try { def.act(p, String(a.type).replace(/^farm\./, ""), a.data || {}); } catch (e) { console.warn(`[${RES}] mini stop: ${e.message}`); } };
+    return host().registerPage({
+      id: PAGE_ID, name: "ฟาร์ม", resource: RES,
+      script: `/${RES}/ui/sixski-bridge.js?v=${VERSION}`, style: `/${RES}/ui/sixski-bridge.css?v=${VERSION}`,
+      show: (p) => FARM_PERMS.some(([k]) => adapter.can(p, k)),
+      state(p) {
+        const q = uiQueue.get(p.id) || []; uiQueue.delete(p.id);
+        let cats = []; try { const b = bag(); cats = b && typeof b.categories === "function" ? b.categories() : []; } catch { cats = []; }
+        return { ext: def.state(p), perms: perms(p), bagCats: cats, menuKey: host().menuKey(), events: q };
+      },
+      act(p, type, data) {
+        // โหมดวาง/ลองในเกม: ปิดเมนูชั่วคราว ปุ่มเปิดเมนู = เสร็จ/หยุด แล้วเปิดหน้าฟาร์มกลับมา
+        if (type === "__mini") {
+          const d = data || {};
+          miniOff(p, false);
+          const m = { timer: null };
+          minis.set(p.id, m);
+          host().hold(p, { onMenuKey: (pl) => { run(pl, d.stop); miniOff(pl, true); } });
+          const sec = Number(d.seconds) || 0;
+          if (sec > 0) m.timer = setTimeout(() => { if (minis.get(p.id) !== m) return; run(p, d.end); miniOff(p, true); }, Math.min(300, sec) * 1000);
+          send(p, "pkfarm:mini", { on: true, title: String(d.title || ""), label: String(d.label || ""), info: String(d.info || ""), lines: Array.isArray(d.lines) ? d.lines.slice(0, 8) : [], seconds: sec, key: host().menuKey() });
+          return null;
+        }
+        return def.act(p, type, data);
+      },
+    });
+  },
+  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } },
+};
+function admin() { return host() ? adapter : null; }
+function bag() { return apiOf("Portkey_Bag"); }
+function props() { return apiOf("Portkey_Props"); }
+function effects() { return apiOf("Portkey_Effects"); }
+const effOk = () => { const e = effects(); return !!(e && typeof e.play === "function"); };
+// v3.0.0 มานาจากหลอดมานาของ sixski-hud (ไม่มี = ปลูกได้โดยไม่ใช้มานา)
+function status() {
+  const h = apiOf("sixski-hud");
+  if (!h || typeof h.getMana !== "function" || typeof h.take !== "function") return null;
+  return { get: (p, stat) => (stat === "mana" ? h.getMana(p) : null), take: (p, stat, n) => (stat === "mana" ? h.take(p, n) : true) };
+}
+const can = (player, perm) => adapter.can(player, perm);
+const sessionOf = (player) => adapter.session(player);
+const log = (type, actor, target, detail) => adapter.log(type, actor, target, detail);
+function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+function toast(player, text, ok = true) { send(player, "pkfarm:toast", { msg: text, ok }); }
+function onlinePlayers() { return allOnline(); }
+function acctKey(player) { return charKey(player); }
+const bagOk = () => { const b = bag(); return !!(b && typeof b.ensureItem === "function"); };
+
+// ---------------------------------------------------------------------
+// ที่เก็บไฟล์
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const RES_DIR = findResDir();
+const SERVER_DIR = path.resolve(RES_DIR, "..", "..");
+const DATA_DIR = path.join(SERVER_DIR, "data", RES);
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return fallback; } }
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+const stores = {};
+function store(name, fallback) {
+  const file = path.join(DATA_DIR, name + ".json");
+  if (!fs.existsSync(file)) writeJson(file, fallback);
+  stores[name] = { file, data: readJson(file, fallback), timer: null };
+  return stores[name].data;
+}
+function save(name) {
+  const s = stores[name];
+  if (!s || s.timer) return;
+  s.timer = setTimeout(() => { s.timer = null; writeJson(s.file, s.data); }, 1500);
+}
+function flushAll() { for (const s of Object.values(stores)) { if (s.timer) { clearTimeout(s.timer); s.timer = null; } writeJson(s.file, s.data); } }
+
+// ---------------------------------------------------------------------
+// ตัวช่วย
+// ---------------------------------------------------------------------
+const isGamePath = (p) => /^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(String(p || ""));
+const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+// v2.6.3 ตำแหน่งการ์ด "ได้รับ" / แถบถูกขโมย บนจอ (สัดส่วน 0–1 ของจอ) · ตั้งได้ในหน้าต่างในเกมเท่านั้น
+const gotPos = (g) => ({ x: num(g && g.x, 0, 1, 0.015), y: num(g && g.y, 0, 1, 0.5), s: num(g && g.s, 0.5, 2.5, 1), img: num(g && g.img, 0.5, 3, 1) });
+const stealPos = (g) => ({ x: num(g && g.x, 0, 1, 0.5), y: num(g && g.y, 0, 1, 0.06), s: num(g && g.s, 0.5, 2.5, 1) });
+const STEAL_TEXT = '{พืช}ของคุณที่ "{จุด}" ถูก{คน}เก็บไปแล้ว';   // v2.6.3 ข้อความแจ้งถูกขโมย (แก้ได้ใน F6)
+const stealText = (tpl, plants, point, who) => String(tpl || STEAL_TEXT).replace(/\{พืช\}/g, plants).replace(/\{จุด\}/g, point).replace(/\{คน\}/g, who);
+const POS_KEYS = { got: ["x", "y", "s", "img"], steal: ["x", "y", "s"] };
+const int = (v, lo, hi, d) => Math.trunc(num(v, lo, hi, d));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const newId = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+const ID_RX = /^[a-z0-9_]{2,30}$/;
+const SIZES = ["s", "m", "l"];
+const SIZE_TH = { s: "ต้นเล็ก", m: "ต้นกลาง", l: "ต้นใหญ่" };
+const cleanImg = (v) => (typeof v === "string" && /^img\/[A-Za-z0-9_\-./]+\.(png|webp|jpe?g|gif)$/i.test(v) && !v.includes("..") ? v : "");
+const gamedata = readJson(path.join(RES_DIR, "gamedata", "plants.json"), { families: [], pots: [], meshes: [] });
+const POT_MODELS = new Set(gamedata.pots || []);
+
+// พืชที่ปลูกได้ในเกมหลัก (ที่มีโมเดลในไฟล์ของเรา) · ขนาด + รูปผลผลิตเริ่มต้น (ถ้ามีในคลังรูปของกระเป๋า)
+const GAME_PLANTS = [
+  { key: "Mandrake", size: "m", yieldImage: "img/items/herbs_mandrake_mature.webp", yieldName: "ใบแมนเดรก" },
+  { key: "DittanyPlant", size: "s", yieldImage: "img/items/herbs_dittany_mature.webp", yieldName: "ใบดิตตานี" },
+  { key: "Fluxweed", size: "s", yieldImage: "", yieldName: "ลำต้นฟลักซ์วีด" },
+  { key: "Knotgrass", size: "s", yieldImage: "", yieldName: "น็อตกราส" },
+  { key: "Mallowsweet", size: "s", yieldImage: "img/items/herbs_mallowsweet_mature.webp", yieldName: "ใบมัลโลว์สวีท" },
+  { key: "Shrivelfig", size: "m", yieldImage: "img/items/herbs_shrivelfig_mature.webp", yieldName: "ผลชริเวลฟิก" },
+  { key: "ChompingCabbage", size: "m", yieldImage: "", yieldName: "กะหล่ำปลีกัดได้" },
+  { key: "VenomousTentacula", size: "l", yieldImage: "", yieldName: "ใบเทนทาคูล่าพิษ" },
+  // v2.0.0: พืชที่เกมหลักมีแค่โมเดล (2–4 ขั้น)
+  { key: "Asphodel", size: "m", yieldImage: "", yieldName: "รากแอสโฟเดล" },
+  { key: "Babotuber", size: "m", yieldImage: "", yieldName: "หนองบาโบทูเบอร์" },
+  { key: "Belladonna", size: "m", yieldImage: "", yieldName: "ผลเบลลาดอนน่า" },
+  { key: "Daisies", size: "s", yieldImage: "img/items/herbs_daisy_mature.webp", yieldName: "ดอกเดซี่" },
+  { key: "Flitterbloom", size: "s", yieldImage: "", yieldName: "ดอกฟลิตเตอร์บลูม" },
+  { key: "LadysMantle", size: "s", yieldImage: "", yieldName: "ใบเลดี้แมนเทิล" },
+  { key: "NifflersFancy", size: "s", yieldImage: "", yieldName: "ใบนิฟเฟลอร์แฟนซี" },
+  { key: "PungousOnion", size: "s", yieldImage: "", yieldName: "หัวหอมกลิ่นฉุน" },
+  { key: "Roses", size: "s", yieldImage: "img/items/herbs_rose_mature.webp", yieldName: "ดอกกุหลาบ" },
+  { key: "Starthistle", size: "m", yieldImage: "", yieldName: "ดอกสตาร์ทิสเซิล" },
+  { key: "WitchesGanglion", size: "m", yieldImage: "", yieldName: "ปมวิชเชสแกงเลียน" },
+  { key: "Wolfsbane", size: "m", yieldImage: "", yieldName: "ดอกวูล์ฟสเบน" },
+];
+const famByKey = (k) => (gamedata.families || []).find((f) => f.key === k) || null;
+// v2.8.0 ขนาดของพืชจากเกม (แก้ใน F6 ไม่ได้) · พืชที่สร้างเองคืน ""
+function gameSize(t) { const g = GAME_PLANTS.find((x) => (t.gameKey && x.key === t.gameKey) || gameKeyId(x.key) === t.id); return g ? g.size : ""; }
+const gameKeyId = (key) => key.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 24);
+
+// ---------------------------------------------------------------------
+// ตั้งค่าฟาร์ม v2.0.0
+// ---------------------------------------------------------------------
+const isFxPath = (v) => typeof v === "string" && /^\/Game\/[A-Za-z0-9_\-./]+$/.test(v) && !v.includes("..");
+const FRAMES = ["game", "gold", "image"];
+const CAN_MODEL = "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WateringCan_01A.SM_Sanc_WateringCan_01A";
+// v2.3.3 บัวในไฟล์เกมให้เลือกใน dropdown
+const CAN_MODELS = [
+  { path: CAN_MODEL, name: "บัวห้องต้องประสงค์ (ค่าเริ่มต้น)" },
+  { path: "/Game/Environment/WorldEvents/SelfWateringPlants/Meshes/SM_WE_WateringCan_01.SM_WE_WateringCan_01", name: "บัวลอยหมู่บ้าน 1" },
+  { path: "/Game/Environment/WorldEvents/SelfWateringPlants/Meshes/SM_WE_WateringCan_02.SM_WE_WateringCan_02", name: "บัวลอยหมู่บ้าน 2" },
+  { path: "/Game/Gameplay/Stations/ChildProps/Hamlet/SM_WE_WateringCan_01.SM_WE_WateringCan_01", name: "บัวสถานี" },
+];
+// v2.3.3 ตำแหน่งสายน้ำเทียบกับบัว (ตอนเอียงรดน้ำ): f = ไปทางหัวบัว, r = ขวา, u = สูง, rot = หมุน, tilt = เอียงก้มลง (องศา)
+function waterDefault(off, fxU, fxF) {
+  const o = { f: 45, r: 0, u: 60, rot: 0, ...(off || {}) }, D = Math.hypot(o.f, o.r);
+  return { f: Math.round(D * 0.6 + (Number(fxF) || 0)), r: 0, u: Math.round(Math.max(10, o.u - 15) + (Number(fxU) || 0) - o.u), rot: 0, tilt: 0 };
+}
+const cleanW = (w, d) => ({ f: int(w.f, -300, 300, d.f), r: int(w.r, -300, 300, d.r), u: int(w.u, -300, 300, d.u), rot: int(w.rot, -180, 180, d.rot), tilt: int(w.tilt, -90, 90, d.tilt) });
+const CAST_CLIP = "/Game/Animation/Human/AnimForge/Body/PoseGroups/_Female/HndsDown/Silver/HU_AF_YF_STND_HoldWand_Cast_anm.HU_AF_YF_STND_HoldWand_Cast_anm";
+const FERT_DEFAULT = [{ itemId: "fert_basic", label: "ปุ๋ยธรรมดา", image: "", ab: {}, mult: 1 }, { itemId: "fert_magic", label: "ปุ๋ยวิเศษ", image: "", ab: { yield: 1.5 }, mult: 1.5 }];
+// v2.3.4 ความสามารถปุ๋ย (ใส่ได้หลายอย่างต่อปุ๋ย 1 ชนิด) · [ต่ำสุด, สูงสุด, ค่าที่ไม่มีผล]
+const FERT_AB = { yield: [0.1, 10, 1], speed: [0, 90, 0], seed: [0, 100, 0], keep: [0, 10080, 0] };
+const FERT_MAX = 30;
+// v2.6.6 ความสามารถแบบเอฟเฟกต์: path = เอฟเฟกต์ของเกม (/Game/…) · set = ชุดจาก 🎬 คลังเอฟเฟกต์
+const FERT_FX = { water: "path", done: "set", stage: "path", glow: "path" };
+function cleanAb(a) {
+  const out = {};
+  for (const [k, kind] of Object.entries(FERT_FX)) {
+    const v = String((a && a[k]) || "").trim();
+    if (kind === "path" ? /^\/Game\//.test(v) && v.length < 300 : v && setRef(v, false)) out[k] = kind === "path" ? v : setRef(v, false);
+  }
+  for (const [k, [lo, hi, none]] of Object.entries(FERT_AB)) {
+    if (!a || a[k] === undefined || a[k] === null || a[k] === "") continue;
+    const v = Math.round(num(a[k], lo, hi, none) * 100) / 100;
+    if (v !== none) out[k] = v;
+  }
+  return out;
+}
+// สรุปความสามารถเป็นข้อความสั้น เช่น "🌾 ×1.5 · ⏩ 20%"
+function abText(ab) {
+  ab = ab || {};
+  const t = [];
+  if (ab.yield) t.push(`🌾 ผลผลิต ×${ab.yield}`);
+  if (ab.speed) t.push(`⏩ โตเร็วขึ้น ${ab.speed}%`);
+  if (ab.seed) t.push(`🌱 คืนเมล็ด +${ab.seed}%`);
+  if (ab.keep) t.push(`⏳ อยู่นานขึ้น ${ab.keep} นาที`);
+  if (ab.water) t.push("💧 สายน้ำพิเศษ");
+  if (ab.done) t.push("✨ เอฟเฟกต์ตอนปลูก");
+  if (ab.stage) t.push("🌟 ประกายตอนโต");
+  if (ab.glow) t.push("💡 เรืองแสง");
+  return t.join(" · ");
+}
+const HV_WHO = ["all", "owner", "grace"], HV_MODES = ["hold", "tap"];
+const HOLD_STYLES = ["bar", "ring"], HOLD_COLORS = ["gold", "green", "blue", "white"], HOLD_BGS = ["game", "gold", "image"];
+const SETTINGS_DEFAULT = {
+  keys: { act: "f", plant: "f", harvest: "f" }, reachM: 2, labelRangeM: 8, previewCm: 120, maxTotal: 300, ripeGoneMin: 60, frame: "game",
+  manaBySize: { s: 5, m: 10, l: 20 },
+  ferts: FERT_DEFAULT,
+  can: { model: CAN_MODEL, scale: 1, fx: "", fxScale: 1, zCm: 60, tilt: 35, sec: 4, clip: CAST_CLIP, clipSec: 3, off: { f: 45, r: 0, u: 60, rot: 0 }, noWater: false, per: 0, sets: { anim: "", snd: "", done: "" } },
+  label: { zCm: 40, scale: 1, soil: true },     // v2.2.0 ป้ายสถานะ 1 อันต่อกระถาง · v2.3.4 วัดความสูงจากผิวดิน
+  prompt: { scale: 1, harvestScale: 1, harvestZ: 45, plantZ: 45, plantText: "ปลูก" },   // v2.2.0 ขนาดป้ายปุ่ม F · v2.3.1 ปุ่มเก็บเกี่ยวแยก (ขนาด / สูงเหนือต้น ซม.)
+  harvest: { holdSec: 3, style: "ring", color: "gold", bg: "game", bgImage: "", text: "เก็บ {ชื่อ}", fx: "",
+    mode: "hold", who: "all", whoMin: 30, steal: { on: true, name: "show", offline: true, text: STEAL_TEXT, x: 0.5, y: 0.06, s: 1 }, got: { on: true, sec: 4, x: 0.015, y: 0.5, s: 1, img: 1 } },   // v2.3.4 · v2.6.3 ตำแหน่ง/ขนาดบนจอ
+};
+function cleanFert(f, d) {
+  f = f || {}; d = d || {};
+  // v2.3.4 ปุ๋ยเก่ามีแค่ "ผลผลิต ×" (mult) → ย้ายเป็นความสามารถ yield
+  let ab = f.ab && typeof f.ab === "object" ? f.ab : null;
+  if (!ab) { const m = Number(f.mult ?? d.mult); ab = Number.isFinite(m) && m !== 1 ? { yield: m } : d.ab || {}; }
+  ab = cleanAb(ab);
+  return { itemId: String(f.itemId ?? d.itemId ?? "").slice(0, 40), label: String(f.label ?? d.label ?? "").slice(0, 30), image: f.image !== undefined ? cleanImg(f.image) : d.image || "", ab, mult: ab.yield || 1 };
+}
+const CAN_SET_KINDS = ["anim", "snd", "done", "hand", "obj", "combo"];   // done = ชุดเอฟเฟกต์ (fx) ตอนปลูกเสร็จ · v2.7.0 + ของในมือ · 📦 ของโผล่ · 🧩 ชุดรวม
+const canTotal = (c, n) => Math.min(15, Number(c.sec || 4) + Number(c.per || 0) * Math.max(0, (n || 1) - 1));
+// v2.7.0 + 📦 ของโผล่ (obj) · 🧩 ชุดรวม (combo: เลือกแล้วช่องแยกแต่ละแบบไม่ถูกใช้)
+const FX_HV_KINDS = ["anim", "snd", "fx", "hand", "obj", "combo"], FX_TYPE_KINDS = ["anim", "snd", "fx", "hand", "obj", "st", "combo"];
+// id ชุด · ต่อพืช "" = ตามค่ากลาง, "-" = ไม่ใช้
+// v2.9.7 ท่าเดี่ยวจาก 📚 คลัง: "clip:<path>" (ใช้ได้ในช่องท่า)
+const CLIP_REF = /^clip:\/[\w/.\- ]{1,300}$/;
+const setRef = (v, allowDash) => { if (CLIP_REF.test(String(v ?? "").trim())) return String(v).trim(); const x = String(v ?? "").trim().slice(0, 40); return allowDash && x === "-" ? "-" : /^[\w-]*$/.test(x) ? x : ""; };
+function cleanSettings(p, prev) {
+  const s = clone(prev || SETTINGS_DEFAULT);
+  p = p || {};
+  {   // v2.3.4 ปุ่มปลูก / ปุ่มเก็บ แยกกัน (เดิมมีปุ่มเดียว act ใช้เป็นค่าเริ่มต้นของทั้งคู่)
+    const k0 = s.keys || {}, kp = p.keys || {};
+    const key = (v, d) => String(v ?? d ?? "f").trim().toLowerCase().slice(0, 20) || "f";
+    const act = key(kp.act, k0.act);
+    s.keys = { act, plant: key(kp.plant ?? (kp.act !== undefined ? kp.act : undefined), k0.plant ?? act), harvest: key(kp.harvest ?? (kp.act !== undefined ? kp.act : undefined), k0.harvest ?? act) };
+    s.keys.act = s.keys.plant;
+  }
+  s.reachM = num(p.reachM ?? s.reachM, 0.5, 10, 2);
+  s.labelRangeM = num(p.labelRangeM ?? s.labelRangeM, 1, 50, 8);
+  s.previewCm = int(p.previewCm ?? s.previewCm, 50, 1000, 120);   // v2.1.0 ระยะตัวอย่างพืชตรงหน้า
+  s.maxTotal = int(p.maxTotal ?? s.maxTotal, 0, 10000, 300);   // 0 = ไม่จำกัด
+  s.ripeGoneMin = num(p.ripeGoneMin ?? s.ripeGoneMin, 1, 525600, 60);
+  s.frame = FRAMES.includes(p.frame ?? s.frame) ? (p.frame ?? s.frame) : "game";
+  const mb = { ...SETTINGS_DEFAULT.manaBySize, ...(s.manaBySize || {}), ...(p.manaBySize || {}) };
+  s.manaBySize = { s: int(mb.s, 0, 100000, 5), m: int(mb.m, 0, 100000, 10), l: int(mb.l, 0, 100000, 20) };
+  // v2.3.4 ปุ๋ยไม่จำกัดชนิด (สูงสุด 30) · แถวที่ไม่มีทั้งไอเท็มและชื่อตัดทิ้ง
+  const fs0 = Array.isArray(p.ferts) ? p.ferts : Array.isArray(s.ferts) ? s.ferts : FERT_DEFAULT;
+  const fsPrev = Array.isArray(s.ferts) ? s.ferts : [];
+  s.ferts = fs0.slice(0, FERT_MAX).map((f, i) => cleanFert(f, (Array.isArray(p.ferts) ? fsPrev.find((x) => f && x.itemId && x.itemId === f.itemId) : fsPrev[i]) || FERT_DEFAULT[i] || {}))
+    .filter((f) => f.itemId || f.label);
+  const c = { ...SETTINGS_DEFAULT.can, ...(s.can || {}), ...(p.can || {}) };
+  s.can = { model: c.model === "" ? "" : isGamePath(c.model) ? c.model : CAN_MODEL, scale: num(c.scale, 0.05, 10, 1), fx: c.fx === "" ? "" : isFxPath(c.fx) ? c.fx : "", fxScale: num(c.fxScale, 0.05, 20, 1),
+    zCm: int(c.zCm, 0, 1000, 60), tilt: int(c.tilt, -90, 90, 35), roll: int(c.roll, -90, 90, 0), sec: num(c.sec, 1, 30, 4), clip: c.clip === "" ? "" : isGamePath(c.clip) ? c.clip : CAST_CLIP, clipSec: num(c.clipSec, 0.5, 15, 3),
+    fxU: int(c.fxU, -200, 200, 0), fxF: int(c.fxF, -200, 200, 0),
+    // v2.6.3 ไม่ใช้สายน้ำ · วินาทีเพิ่มต่อต้น (รวมไม่เกิน 15 วิ) · ชุดจากคลังเอฟเฟกต์ (ท่า · เสียง · เอฟเฟกต์ตอนปลูกเสร็จ)
+    noWater: !!c.noWater, per: num(c.per, 0, 5, 0), sets: Object.fromEntries(CAN_SET_KINDS.map((k) => [k, setRef((c.sets || {})[k], false)])) };
+  // v2.3.1 fxU/fxF = เลื่อนสายน้ำ สูง/ต่ำ · หน้า/หลัง (ซม.)
+  // v2.2.0 ตำแหน่งบัวเทียบกับกระถาง: f = ไปทางคนปลูก, r = ขวา, u = สูง, rot = หมุนเพิ่ม (องศา)
+  const oldOff = (prev && prev.can && prev.can.off) || null, newOff = (p.can && p.can.off) || {};
+  const co = { ...SETTINGS_DEFAULT.can.off, u: oldOff ? oldOff.u : s.can.zCm, ...(oldOff || {}), ...(p.can && p.can.zCm !== undefined ? { u: s.can.zCm } : {}), ...newOff };
+  s.can.off = { f: int(co.f, -500, 500, 45), r: int(co.r, -500, 500, 0), u: int(co.u, -200, 1000, 60), rot: int(co.rot, -180, 180, 0) };
+  s.can.zCm = s.can.off.u;
+  {   // v2.3.3 สายน้ำ: ค่าเก่า (fxU/fxF) ย้ายมาเป็นค่าเริ่มต้น
+    const wd = waterDefault(s.can.off, s.can.fxU, s.can.fxF), w0 = c.w && typeof c.w === "object" ? c.w : null;
+    s.can.w = w0 ? cleanW(w0, wd) : wd;
+  }
+  const lb = { ...SETTINGS_DEFAULT.label, ...(s.label || {}), ...(p.label || {}) };
+  // v2.3.4 ป้ายสถานะวัดจากผิวดิน (ทุกกระถางระดับเดียวกัน) · ค่าเก่าวัดจากยอดต้น → เปลี่ยนเป็น 40 ซม. จากผิวดินให้ครั้งเดียว
+  const soilNow = !!((s.label || {}).soil);
+  s.label = { zCm: soilNow || (p.label && p.label.soil) ? int(lb.zCm, 0, 1000, 40) : 40, scale: num(lb.scale, 0.3, 3, 1), soil: true };
+  const pr = { ...SETTINGS_DEFAULT.prompt, ...(s.prompt || {}), ...(p.prompt || {}) };
+  s.prompt = { scale: num(pr.scale, 0.5, 3, 1), harvestScale: num(pr.harvestScale === undefined ? pr.scale : pr.harvestScale, 0.5, 3, 1), harvestZ: int(pr.harvestZ, -100, 300, 45), plantZ: int(pr.plantZ, -100, 300, 45),   // v2.6.5 ปุ่ม F ปลูก สูงจากผิวดิน (ซม.)
+    plantText: String(pr.plantText ?? "").trim().slice(0, 30) || "ปลูก" };
+  const h = { ...SETTINGS_DEFAULT.harvest, ...(s.harvest || {}), ...(p.harvest || {}) };
+  if (p.harvestHoldSec !== undefined) h.holdSec = p.harvestHoldSec;
+  if (String(h.text || "").trim() === "F ค้าง 🌾 เก็บเกี่ยว") h.text = "เก็บ {ชื่อ}";   // v2.2.0 แบบ Herb
+  s.harvest = { holdSec: num(h.holdSec, 0, 30, 3), style: HOLD_STYLES.includes(h.style) ? h.style : "ring", color: HOLD_COLORS.includes(h.color) ? h.color : "gold",
+    bg: HOLD_BGS.includes(h.bg) ? h.bg : "game", bgImage: cleanImg(h.bgImage),
+    // v2.6.5 ขนาดวง · ความหนาวง (1 บาง 2 กลาง 3 หนา) · สีเอง #RRGGBB ("" = ใช้สีที่เลือก)
+    ringSz: num(h.ringSz, 0.6, 2, 1), ringW: int(h.ringW, 1, 3, 2), hex: /^#[0-9a-f]{6}$/i.test(String(h.hex || "")) ? String(h.hex).toLowerCase() : "", text: String(h.text ?? "").trim().slice(0, 40) || SETTINGS_DEFAULT.harvest.text, fx: h.fx === "" ? "" : isFxPath(h.fx) ? h.fx : "" };
+  {   // v2.3.4 วิธีกด · ใครเก็บได้ · แจ้งเตือนถูกขโมย · การ์ด "ได้รับ"
+    const d = SETTINGS_DEFAULT.harvest, st = { ...d.steal, ...(h.steal || {}) }, g = { ...d.got, ...(h.got || {}) };
+    Object.assign(s.harvest, { mode: HV_MODES.includes(h.mode) ? h.mode : "hold", who: HV_WHO.includes(h.who) ? h.who : "all", whoMin: int(h.whoMin, 1, 1440, 30),
+      steal: { on: st.on !== false, name: st.name === "hide" ? "hide" : "show", offline: st.offline !== false, text: String(st.text ?? "").trim().slice(0, 120) || STEAL_TEXT, ...stealPos(st) }, got: { on: g.on !== false, sec: num(g.sec, 1, 30, 4), ...gotPos(g) } });
+    // v2.4.1 ชุดจาก 🎬 คลังเอฟเฟกต์ (ค่ากลางตอนเก็บ) · "" = ไม่ใช้
+    const hs = h.sets || {};
+    s.harvest.sets = Object.fromEntries(FX_HV_KINDS.map((k) => [k, setRef(hs[k], false)]));
+  }
+  for (const k of ["mode", "item", "spell", "plantClip", "deadGoneMin", "harvestHoldSec"]) delete s[k];   // ของระบบดูแลเดิม (v1.4.x)
+  return s;
+}
+const settings = store("settings", {});
+const typesData = store("types", { list: [] });
+const pointsData = store("points", { list: [] });
+const tplData = store("templates", { list: [] });   // v2.0.0 แม่แบบกระถาง (ตั้งชื่อเอง) · byModel / adjByModel ของ v1.4.x ย้ายเข้ามาตอนเปิด
+const plantsData = store("plants", { list: [] });
+const stealBox = store("steal", { byOwner: {} });
+const potData = store("pottables", { list: [] });   // v2.8.0 โต๊ะปลูกของเกมที่แอดมินตั้งด้วย /pottable (ทดสอบ)
+if (!stealBox.refund) stealBox.refund = {};   // v2.4.0 เมล็ดที่คืนให้เจ้าของที่ไม่ได้ออนไลน์ (ตอนแอดมินลบต้น) · ให้ตอนเข้าเกมครั้งถัดไป   // v2.3.4 แจ้งเตือนถูกขโมยที่รอส่งให้เจ้าของตอนเข้าเกมครั้งถัดไป
+const fertOf = (itemId) => (settings.ferts || []).find((f) => f.itemId && f.itemId === itemId) || null;
+const manaCost = (size) => (settings.manaBySize || {})[size] || 0;
+
+// ---------------------------------------------------------------------
+// ชนิดพืช
+// stages = [{ model, scale, sec }] (อันสุดท้าย = โตเต็มที่ ไม่มีเวลา)
+// ---------------------------------------------------------------------
+function cleanLabel(l) { l = l || {}; return { frame: FRAMES.includes(l.frame) ? l.frame : "", image: cleanImg(l.image) }; }
+function cleanType(p, prev) {
+  const t = prev ? clone(prev) : {};
+  p = p || {};
+  if (p.name !== undefined) t.name = String(p.name).trim().slice(0, 30) || t.name || "พืช";
+  if (p.enabled !== undefined) t.enabled = !!p.enabled;
+  if (p.size !== undefined) t.size = SIZES.includes(p.size) ? p.size : "m";
+  if (p.seed !== undefined) t.seed = String(p.seed || "").slice(0, 40);
+  if (p.seedImage !== undefined) t.seedImage = cleanImg(p.seedImage);
+  if (p.yieldImage !== undefined) t.yieldImage = cleanImg(p.yieldImage);
+  if (Array.isArray(p.stages)) {
+    const st = p.stages.slice(0, 8).map((s) => ({ model: isGamePath((s || {}).model) ? s.model : "", scale: num((s || {}).scale, 0.05, 10, 1), sec: int((s || {}).sec, 0, 31536000, 300) }));
+    while (st.length < 2) st.push({ model: "", scale: 1, sec: 300 });
+    st[st.length - 1].sec = 0;
+    t.stages = st;
+  }
+  if (Array.isArray(p.yields)) t.yields = p.yields.filter((y) => y && y.itemId).slice(0, 8).map((y) => { const lo = int(y.min, 0, 999, 1); return { itemId: String(y.itemId).slice(0, 40), min: lo, max: Math.max(lo, int(y.max, 0, 999, lo)) }; });
+  if (p.seedReturnPct !== undefined) t.seedReturnPct = num(p.seedReturnPct, 0, 100, 30);
+  if (p.maxPerPlayer !== undefined) t.maxPerPlayer = int(p.maxPerPlayer, 0, 10000, 10);
+  if (p.harvestClip !== undefined) t.harvestClip = isGamePath(p.harvestClip) ? p.harvestClip : "";
+  if (p.fxSets !== undefined) { const f = p.fxSets || {}; t.fxSets = Object.fromEntries(FX_TYPE_KINDS.map((k) => [k, setRef(f[k], k !== "st")])); }
+  if (p.plantSets !== undefined) { const f = p.plantSets || {}; t.plantSets = Object.fromEntries(CAN_SET_KINDS.map((k) => [k, setRef(f[k], true)])); }   // v2.7.0 ชุดตอนปลูกเฉพาะพืช ("" ตามค่ากลาง, "-" ไม่ใช้)
+  if (p.label !== undefined) t.label = cleanLabel(p.label);
+  if (p.hvMsg !== undefined) t.hvMsg = String(p.hvMsg || "").trim().slice(0, 80);   // v2.3.4 ข้อความพิเศษตอนเก็บ
+  if (p.evOff !== undefined) t.evOff = !!p.evOff;                                   // v2.8.0 ไม่มีเหตุการณ์พิเศษ (จำข้อความ/ท่าไว้)
+  if (p.fxDef !== undefined) t.fxDef = !!p.fxDef;                                   // v2.8.0 ใช้ค่ากลาง (เก็บค่าเฉพาะไว้)
+  if (p.hvAnim !== undefined) t.hvAnim = setRef(p.hvAnim, false);                 // v2.8.0 ท่าตอนเกิดเหตุการณ์พิเศษ (ชุดท่าทางจากคลังเอฟเฟกต์)
+  if (p.noSteal !== undefined) t.noSteal = !!p.noSteal;                            // v2.3.4 ไม่แจ้งถูกขโมยสำหรับพืชนี้
+  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, enabled: true, size: "m", seed: "", seedImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
+  return t;
+}
+const typeById = (id) => typesData.list.find((t) => t.id === id) || null;
+const growStages = (t) => Math.max(1, t.stages.length - 1);     // จำนวนขั้นที่ต้องโต (ไม่นับโตเต็มที่)
+const stageMs = (t, s) => (s < growStages(t) ? Math.max(0, Number((t.stages[s] || {}).sec) || 0) * 1000 : 0);
+// v2.3.4 ความสามารถปุ๋ยที่ติดอยู่กับต้น (จำไว้ตอนปลูก แก้ปุ๋ยทีหลังไม่กระทบต้นเดิม)
+const plantAb = (p) => (p && p.fert && p.fert.ab) || (p && p.fert && Number(p.fert.mult) !== 1 && p.fert.mult ? { yield: Number(p.fert.mult) } : {});
+const plantStageMs = (p, t, s) => Math.round(stageMs(t, s) * (1 - Math.min(90, Math.max(0, Number(plantAb(p).speed) || 0)) / 100));
+const keepMs = (p) => (settings.ripeGoneMin + (Number(plantAb(p).keep) || 0)) * 60000;
+function stageModel(t, s) { for (let i = Math.min(s, t.stages.length - 1); i >= 0; i--) if ((t.stages[i] || {}).model) return t.stages[i].model; for (const st of t.stages) if (st.model) return st.model; return ""; }
+const stageScale = (t, s) => num((t.stages[Math.min(s, t.stages.length - 1)] || {}).scale, 0.05, 10, 1);
+
+// สร้างชนิดพืชจากพืชในเกม (ครั้งแรกที่ย้ายไปฝั่ง "อนุญาต") + ไอเท็มเมล็ด/ผลผลิตในกระเป๋า
+function typeFromGame(gp) {
+  const fam = famByKey(gp.key);
+  const id = gameKeyId(gp.key);
+  const models = fam ? fam.stages.filter(Boolean) : [];
+  const n = Math.max(2, models.length);
+  const growN = n - 1, each = Math.round((30 * 60) / growN);
+  const stages = Array.from({ length: n }, (_, i) => ({ model: models[i] || models[models.length - 1] || "", scale: 1, sec: i < growN ? each : 0 }));
+  const name = fam ? fam.th : gp.key;
+  const seed = `seed_${id}`, crop = `herb_${id}`;
+  const b = bag();
+  b.ensureItem(seed, { label: `เมล็ด${name}`, icon: "🌱", category: "farm", desc: `ปลูกที่จุดปลูก (เดินไปที่กระถางแล้วกด F)` });
+  b.ensureItem(crop, { label: gp.yieldName || name, icon: "🌿", image: gp.yieldImage || "", category: "farm" });
+  return cleanType({ name, enabled: true, size: gp.size, seed, seedImage: "", yieldImage: gp.yieldImage || "", stages, yields: [{ itemId: crop, min: 1, max: 3 }],
+    seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", label: { frame: "", image: "" } }, { id, gameKey: gp.key });
+}
+
+// ---------------------------------------------------------------------
+// จุดปลูก: ผูกกับพร็อพ (propId) หรือมีโมเดลของตัวเอง (กระถางเก่าจาก v1.2.0)
+// ช่องปลูกแยกตามขนาด slots = { s: [...], m: [...], l: [...] } แต่ละช่อง { u, r, f, rot, types: null | [typeId] }
+// ---------------------------------------------------------------------
+const pointById = (id) => pointsData.list.find((x) => x.id === id) || null;
+function cleanSlot(s) { s = s || {}; return { u: int(s.u, -500, 1000, 30), r: int(s.r, -1000, 1000, 0), f: int(s.f, -1000, 1000, 0), rot: int(s.rot, -360, 360, 0), types: Array.isArray(s.types) ? s.types.filter((x) => typeof x === "string").slice(0, 50) : null }; }
+function defaultSlots() {
+  return {
+    s: [{ r: -18, f: 18 }, { r: 18, f: 18 }, { r: -18, f: -18 }, { r: 18, f: -18 }].map(cleanSlot),
+    m: [{ r: -20, f: 0 }, { r: 20, f: 0 }].map(cleanSlot),
+    l: [{ r: 0, f: 0 }].map(cleanSlot),
+  };
+}
+function cleanSlots(sl) { const out = {}; for (const z of SIZES) out[z] = (Array.isArray((sl || {})[z]) ? sl[z] : []).slice(0, 16).map(cleanSlot); return out; }
+// ตำแหน่งฐานของจุด (ตามพร็อพ ณ ตอนนี้)
+function basePose(pt) {
+  if (pt.propId && props()) {
+    let pr = null; try { pr = props().get(pt.propId); } catch { pr = null; }
+    if (!pr) return null;
+    return { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0, areaId: pr.areaId || "Overland", model: pr.model, name: pr.name };
+  }
+  if (pt.propId) return { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0, areaId: pt.areaId || "Overland" };   // Props ยังไม่เปิด: ใช้ตำแหน่งล่าสุด
+  return { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0, areaId: pt.areaId || "Overland" };
+}
+// จุดกลางของทุกช่องปลูก (f หน้า/หลัง · r ซ้าย/ขวา) เทียบกับจุดหมุนของกระถาง
+function slotsMid(slots) {
+  let n = 0, f = 0, r = 0;
+  for (const z of SIZES) for (const sl of (slots && slots[z]) || []) { f += Number(sl.f) || 0; r += Number(sl.r) || 0; n++; }
+  return n ? { f: f / n, r: r / n } : { f: 0, r: 0 };
+}
+function slotPos(base, slot) {
+  const yaw = ((base.yaw || 0) * Math.PI) / 180, c = Math.cos(yaw), s = Math.sin(yaw);
+  return { x: base.x + slot.f * c - slot.r * s, y: base.y + slot.f * s + slot.r * c, z: base.z + slot.u, yaw: (base.yaw || 0) + (slot.rot || 0), areaId: base.areaId };
+}
+// v2.3.1 ขอบเขตต้นไม้ (สี่เหลี่ยมแบนบนพื้น) เทียบกับจุดกลางกระถาง: f หน้า/หลัง · r ซ้าย/ขวา
+const FOOT_R = { s: 15, m: 25, l: 40 };
+function areaOf(slots) {
+  let f0 = Infinity, f1 = -Infinity, r0 = Infinity, r1 = -Infinity, u = Infinity;
+  for (const z of SIZES) for (const sl of (slots && slots[z]) || []) {
+    const R = FOOT_R[z];
+    f0 = Math.min(f0, sl.f - R); f1 = Math.max(f1, sl.f + R); r0 = Math.min(r0, sl.r - R); r1 = Math.max(r1, sl.r + R); u = Math.min(u, sl.u || 0);
+  }
+  if (!Number.isFinite(f0)) return { f0: -40, f1: 40, r0: -40, r1: 40, u: 0 };
+  return { f0: Math.round(f0), f1: Math.round(f1), r0: Math.round(r0), r1: Math.round(r1), u: Math.round(u) };
+}
+const isGround = (pt) => !!pt && !pt.propId && !isGamePath(pt.model);
+// v1.4.4 ปรับตามชนิดพืช: เลื่อน/หมุน/ย่อขยาย เพิ่มจากตำแหน่งช่อง (ทุกช่องของจุดขยับเท่ากัน)
+function cleanAdj(a) { a = a || {}; return { u: int(a.u, -500, 500, 0), r: int(a.r, -500, 500, 0), f: int(a.f, -500, 500, 0), rot: int(a.rot, -360, 360, 0), scale: Math.round(num(a.scale, 0.1, 5, 1) * 100) / 100 }; }
+const adjEmpty = (a) => !a.u && !a.r && !a.f && !a.rot && a.scale === 1;
+function cleanAdjMap(m) {
+  const out = {};
+  if (m && typeof m === "object") for (const [k, v] of Object.entries(m).slice(0, 200)) { if (k.length > 64) continue; const c = cleanAdj(v); if (!adjEmpty(c)) out[k] = c; }
+  return out;
+}
+const adjOf = (pt, typeId) => (pt && pt.adj && pt.adj[typeId]) || null;
+const withAdj = (slot, a) => (a ? { u: slot.u + a.u, r: slot.r + a.r, f: slot.f + a.f, rot: (slot.rot || 0) + a.rot } : slot);
+const plantsAt = (pt) => plantsData.list.filter((p) => p.point && p.point.id === pt.id);
+// v2.0.0 กระถางล็อก: ปลูก 1 ชนิด 1 ครั้ง จนกว่าจะเก็บเกี่ยวหมด
+function sizeInUse(pt) { const p = plantsAt(pt)[0]; return p ? p.point.size : ""; }
+function slotAllows(slot, t) { return t.size && (!slot.types || !slot.types.length || slot.types.includes(t.id)); }
+function freeSlots(pt, t) {
+  if (pt.paused || plantsAt(pt).length) return [];   // v2.4.0 ⏸ ปิดจุดชั่วคราว: ปลูกใหม่ไม่ได้ ต้นเดิมโตและเก็บได้
+  return (pt.slots[t.size] || []).map((s, i) => ({ s, i })).filter(({ s }) => slotAllows(s, t));
+}
+const hasFree = (pt) => !pt.paused && !plantsAt(pt).length && SIZES.some((z) => (pt.slots[z] || []).length);
+
+// ---------------------------------------------------------------------
+// การเติบโต v2.0.0: นับเวลาอย่างเดียว (ไม่มีขั้นตอนดูแล ต้นไม่ตาย)
+// ต้นหนึ่ง: stage, stageAt (เวลาที่เริ่มขั้นนี้), ripe, ripeAt
+// ---------------------------------------------------------------------
+function advance(p, now) {
+  const t = typeById(p.type);
+  const out = { gone: false, changed: false };
+  if (!t) { out.gone = true; return out; }
+  for (let guard = 0; guard < 60; guard++) {
+    if (p.ripe) { if (now >= p.ripeAt + keepMs(p)) out.gone = true; return out; }
+    const end = p.stageAt + plantStageMs(p, t, p.stage);
+    if (end > now) return out;
+    p.stage++; p.stageAt = end; out.changed = true;
+    if (p.stage >= growStages(t)) { p.stage = growStages(t); p.ripe = true; p.ripeAt = end; }
+  }
+  return out;
+}
+// ข้อมูลสำหรับป้าย: total = เวลาโตทั้งหมด, done = ขั้นที่ผ่านมาแล้ว, from = เริ่มขั้นนี้ตอนไหน, cur = เวลาของขั้นนี้
+function growInfo(p) {
+  const t = typeById(p.type);
+  if (!t) return { total: 0, done: 0, cur: 0, from: null, ripe: false, stage: 0, stages: 1 };
+  let total = 0, done = 0;
+  for (let s = 0; s < growStages(t); s++) { const ms = plantStageMs(p, t, s); total += ms; if (s < p.stage) done += ms; }
+  return { total, done, cur: p.ripe ? 0 : plantStageMs(p, t, p.stage), from: p.ripe ? null : p.stageAt, ripe: !!p.ripe, stage: Math.min(p.stage + 1, growStages(t)), stages: growStages(t) };
+}
+
+// ---------------------------------------------------------------------
+// วัตถุในโลก
+// ---------------------------------------------------------------------
+let warnedWO = false;
+function worldObject(key, model, opts, areaId) {
+  if (typeof WorldObject === "undefined") { if (!warnedWO) { warnedWO = true; console.error(`[${RES}] WorldObject API not found: plants cannot be shown`); } return null; }
+  if (!isGamePath(model)) return null;
+  try {
+    const o = WorldObject.create(key, model, opts);
+    try { if (o && areaId && areaId !== "Overland") o.setVirtualWorld(0, areaId); } catch { /* ไม่เป็นไร */ }
+    return o;
+  } catch (e) { console.warn(`[${RES}] cannot place ${model}: ${e.message}`); return null; }
+}
+const dropObject = (key) => { try { WorldObject.destroy(key); } catch { /* ไม่มีอยู่แล้ว */ } };
+const plantKey = (p) => `${RES}-plant-${p.id}`;
+const ownPotKey = (pt) => `${RES}-pot-${pt.id}`;
+function showPlant(p) {
+  const t = typeById(p.type); if (!t) return;
+  const a = p.point ? adjOf(pointById(p.point.id), p.type) : null;
+  worldObject(plantKey(p), stageModel(t, p.stage), { x: p.x, y: p.y, z: p.z, yaw: p.yaw || 0, scale: stageScale(t, p.stage) * (p.dead ? 0.85 : 1) * (a ? a.scale : 1), collision: false, streamRange: 15000 }, p.areaId);
+}
+function showOwnPot(pt) { if (!pt.propId && isGamePath(pt.model)) worldObject(ownPotKey(pt), pt.model, { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0, scale: num(pt.scale, 0.05, 10, 1), collision: true, streamRange: 20000 }, pt.areaId); }
+// วางต้นให้ตรงช่องของจุด (เรียกตอนพร็อพย้าย / แก้ช่อง)
+function placeOnPoint(p) {
+  if (!p.point) return false;
+  const pt = pointById(p.point.id); if (!pt) return false;
+  const base = basePose(pt); if (!base) return false;
+  const slot = (pt.slots[p.point.size] || [])[p.point.slot]; if (!slot) return false;
+  const at = slotPos(base, withAdj(slot, adjOf(pt, p.type)));
+  const moved = Math.abs(at.x - p.x) > 1 || Math.abs(at.y - p.y) > 1 || Math.abs(at.z - p.z) > 1 || Math.abs((at.yaw || 0) - (p.yaw || 0)) > 0.5 || at.areaId !== p.areaId;
+  Object.assign(p, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, areaId: at.areaId });
+  return moved;
+}
+
+// ---------------------------------------------------------------------
+// เอฟเฟกต์ของเกม (Fx / Niagara) + บัวรดน้ำลอย (v2.0.0)
+// ---------------------------------------------------------------------
+let fxSeq = 0, warnedFx = false, fxCache = null;
+const fxOk = () => typeof Fx !== "undefined" && Fx && typeof Fx.create === "function";
+const vec3 = (x, y, z) => { try { if (typeof Vector3 === "function") return new Vector3(x, y, z); } catch { /* ใช้แบบ object */ } return { x, y, z }; };
+// v2.7.1 ค่าหมุนตามโหมดที่ตั้งใน Portkey_Props (เดิมส่ง pitch,yaw,roll ตรงๆ ถ้าเกมอ่านลำดับอื่น วงทองจะหมุนบัวแนวตั้งแทนแนวนอน)
+const rot3 = (pitch, yaw, roll) => { try { const p = props(); if (p && typeof p.rot === "function") return p.rot(pitch, yaw, roll); } catch { /* ใช้แบบเดิม */ } return vec3(pitch, yaw, roll); };
+/** รายการเอฟเฟกต์ของเกม [{ cat, name, path }] */
+function fxCatalog() {
+  if (fxCache && fxCache.length) return fxCache;
+  const out = [];
+  try {
+    const raw = fxOk() && typeof Fx.catalog === "function" ? Fx.catalog() : null;
+    const push = (cat, x) => { if (!x) return; const path = typeof x === "string" ? x : x.path || x.asset || ""; if (!isFxPath(path)) return; out.push({ cat: String(cat || x.category || x.cat || "other").toLowerCase(), name: String((typeof x === "object" && (x.name || x.label)) || shortPath(path)), path }); };
+    const walk = (cat, v) => { if (Array.isArray(v)) v.forEach((x) => (x && (x.items || x.effects) ? walk(x.category || x.name || cat, x.items || x.effects) : push(cat, x))); else if (v && typeof v === "object") { if (v.path) push(cat, v); else for (const [k, x] of Object.entries(v)) walk(k, x); } };
+    walk("", raw);
+  } catch (e) { console.warn(`[${RES}] Fx.catalog failed: ${e.message}`); }
+  fxCache = out;
+  return out;
+}
+const shortPath = (p) => String(p || "").split("/").pop().split(".")[0];
+// แยกเป็นคำ (NS_WaterSplash → ns, water, splash) กันคำที่อยู่ข้างในคำอื่น
+const fxWords = (x) => (x.name + " " + x.path).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+/** สายน้ำอัตโนมัติ: ชื่อที่เกี่ยวกับน้ำ (aguamenti / pour / splash / water) */
+function autoWaterFx() {
+  const list = fxCatalog();
+  const score = (x) => { const w = fxWords(x); return w.includes("aguamenti") ? 4 : w.some((v) => /^(pour|pouring|stream|sprinkle|watering)$/.test(v)) ? 3 : w.includes("water") && w.some((v) => /^(splash|drip|drops|spray|fall)$/.test(v)) ? 2 : w.includes("water") ? 1 : 0; };
+  let best = null, bs = 0;
+  for (const x of list) { const s = score(x); if (s > bs) { bs = s; best = x; } }
+  return best ? best.path : "";
+}
+function spawnFx(key, path, at, opts) {
+  if (!fxOk()) { if (!warnedFx) { warnedFx = true; console.error(`[${RES}] Fx API not found: effects need a newer ArcaneMP`); } return null; }
+  if (!isFxPath(path)) return null;
+  try {
+    const e = Fx.create(key, path, { x: at.x, y: at.y, z: at.z, yaw: at.yaw || 0, ...(at.pitch ? { pitch: at.pitch, roll: 0 } : {}), scale: opts.scale || 1, ttl: opts.ttl, streamRange: 15000 });
+    if (at.pitch && e) { try { e.rotation = rot3(at.pitch, at.yaw || 0, 0); } catch { /* ArcaneMP บางรุ่นเอียงเอฟเฟกต์ไม่ได้ */ } }
+    try { if (e && at.areaId && at.areaId !== "Overland" && typeof e.setVirtualWorld === "function") e.setVirtualWorld(0, at.areaId); } catch { /* ไม่เป็นไร */ }
+    return e;
+  } catch (err) { console.warn(`[${RES}] cannot play effect ${path}: ${err.message}`); return null; }
+}
+const dropFx = (key) => { try { if (fxOk() && typeof Fx.destroy === "function") Fx.destroy(key); } catch { /* หมดเวลาไปแล้ว */ } };
+const fxOnce = (path, at, scale, ttl) => spawnFx(`${RES}-fx-${(fxSeq++).toString(36)}${Date.now().toString(36)}`, path, at, { scale: scale || 1, ttl: ttl || 6 });
+
+// บัวรดน้ำลอย: เสกโมเดลบัวเหนือกระถาง ค่อย ๆ เอียงหัวลง โยกขึ้นลงเบา ๆ มีสายน้ำ แล้วหายไป
+// (ขยับด้วยการส่งตำแหน่งใหม่ทุก 0.1 วินาที อาจกระตุกบ้าง)
+const cans = new Map();
+// v2.2.0 ตำแหน่งบัวเทียบกับกระถาง: แกน f ชี้จากกลางกระถางไปหาคนปลูก (ไม่ขึ้นกับการหมุนของพร็อพ)
+// บัวลอยฝั่งคนปลูกเสมอ และหันหัวบัวเข้ากลางกระถาง
+function canPose(pot, from, off) {
+  const o = { ...SETTINGS_DEFAULT.can.off, ...(off || {}) };
+  // v2.7.8 ปลูกจริง (pot.potFrame) = ผูกกับทิศของกระถาง ไม่ขึ้นกับว่าคนปลูกยืนทางไหน
+  // (หน้าต่างตั้งค่า: กระถางตัวอย่างหันหน้าเข้าหาคนตั้ง ทิศกระถางกับทิศคนจึงเป็นทิศเดียวกัน ค่าที่ตั้งไว้ใช้ได้เลย)
+  let fx = from && !pot.potFrame ? from.x - pot.x : 0, fy = from && !pot.potFrame ? from.y - pot.y : 0, L = Math.hypot(fx, fy);
+  if (L < 1) { const y = ((pot.yaw || 0) * Math.PI) / 180; fx = Math.cos(y); fy = Math.sin(y); L = 1; }
+  fx /= L; fy /= L;
+  const rx = -fy, ry = fx;
+  const x = pot.x + fx * o.f + rx * o.r, y = pot.y + fy * o.f + ry * o.r;
+  const face = (Math.atan2(pot.y - y, pot.x - x) * 180) / Math.PI;   // หันเข้ากลางกระถาง
+  return { x, y, z: pot.z + o.u, yaw: face + o.rot, fx, fy };
+}
+function waterAt(P, c) {
+  const w = c.w || waterDefault(c.off, c.fxU, c.fxF), yr = ((P.yaw || 0) * Math.PI) / 180, cs = Math.cos(yr), sn = Math.sin(yr);
+  return { x: P.x + cs * w.f - sn * w.r, y: P.y + sn * w.f + cs * w.r, z: P.z + w.u, yaw: (P.yaw || 0) + (w.rot || 0), pitch: -(w.tilt || 0) };
+}
+function playCan(pos, cfg, from, opts) {
+  const c = { ...SETTINGS_DEFAULT.can, ...(cfg || settings.can || {}) };
+  opts = opts || {};
+  const id = opts.id || `${RES}-can-${(fxSeq++).toString(36)}${Date.now().toString(36)}`;
+  const area = pos.areaId || "Overland";
+  const job = { obj: null, fx: "", timer: null, end: null, fxTimer: null, pose: null, c, pos, from, area, water: "" };
+  cans.set(id, job);
+  const place = () => { job.pose = canPose(job.pos, job.from, job.c.off); return job.pose; };
+  place();
+  if (c.model) job.obj = worldObject(id, c.model, { x: job.pose.x, y: job.pose.y, z: job.pose.z, yaw: job.pose.yaw, scale: c.scale, collision: false, streamRange: 15000, ...(opts.loop ? {} : { ttl: c.sec + 3 }) }, area);
+  job.water = opts.water !== undefined ? opts.water : c.fx || autoWaterFx();
+  // v2.3.3 สายน้ำผูกกับบัว: ตำแหน่ง/หมุน/เอียง เทียบกับบัวตอนเอียงรดน้ำ
+  const spray = () => {
+    if (!job.water || !cans.has(id)) return;
+    const W = waterAt(job.pose, job.c);
+    const k = `${id}-w${(fxSeq++).toString(36)}`;
+    if (spawnFx(k, job.water, { ...W, areaId: area }, { scale: job.c.fxScale, ttl: opts.loop ? 4 : Math.max(0.5, c.sec - 0.4) })) {
+      if (job.fx) dropFx(job.fx);
+      job.fx = k;
+    }
+  };
+  if (opts.loop || !job.obj) spray(); else setTimeout(spray, 650);   // รอบัวเอียงลงก่อนแล้วน้ำค่อยไหล
+  if (opts.loop) job.fxTimer = setInterval(spray, 3500);
+  job.respray = spray;
+  job.replace = place;
+  const t0 = Date.now(), ms = c.sec * 1000;
+  if (job.obj) job.timer = setInterval(() => {
+    const e = Date.now() - t0;
+    const k = opts.loop ? 1 : Math.min(1, e / 700, Math.max(0, (ms - e) / 500));   // เอียงลงตอนเริ่ม · เอียงกลับก่อนหาย
+    const P = job.pose;
+    try { job.obj.position = vec3(P.x, P.y, P.z + Math.sin(e / 300) * 4); job.obj.rotation = rot3(-job.c.tilt * k, P.yaw, (Number(job.c.roll) || 0) * k); } catch { clearInterval(job.timer); job.timer = null; }
+  }, 100);
+  if (!opts.loop) job.end = setTimeout(() => stopCan(id), ms + 200);
+  return { id, water: job.water, job };
+}
+const SAMPLE_POT = "/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_PlantingPotMedium_01A.SM_Sanc_PlantingPotMedium_01A";
+// รายการเอฟเฟกต์น้ำสำหรับปุ่ม ◀ ▶ (ตัวที่ตั้งไว้ก่อน แล้วตามคะแนนชื่อ)
+function waterFxList(cur) {
+  const words = (x) => fxWords(x);
+  const score = (x) => { const w = words(x); return w.includes("aguamenti") ? 4 : w.some((v) => /^(pour|pouring|stream|sprinkle|watering)$/.test(v)) ? 3 : w.includes("water") ? 2 : w.some((v) => /^(splash|drip|drops|spray|rain)$/.test(v)) ? 1 : 0; };
+  const list = fxCatalog().map((x) => ({ p: x.path, s: score(x) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).map((x) => x.p);
+  const out = [];
+  if (cur) out.push(cur);
+  for (const p of list) if (!out.includes(p)) out.push(p);
+  if (!out.length) { const a = autoWaterFx(); if (a) out.push(a); }
+  return out.slice(0, 200);
+}
+function stopCan(id) { const j = cans.get(id); if (!j) return; clearInterval(j.timer); clearInterval(j.fxTimer); clearTimeout(j.end); dropObject(id); if (j.fx) dropFx(j.fx); cans.delete(id); }
+
+// 👁 ดูเอฟเฟกต์ (แอดมิน): เล่นวนจนกว่าจะกดหยุด · ตรงหน้า หรือ เหนือหัว · ขยาย ×1 ×2 ×5
+const fxPreviews = new Map();   // player.id -> { timer, keys }
+function stopFxPreview(player) { const j = fxPreviews.get(player.id); if (!j) return; clearInterval(j.timer); for (const k of j.keys) dropFx(k); fxPreviews.delete(player.id); send(player, "pkfarm:mark", null); }
+
+// ---------------------------------------------------------------------
+// ตำแหน่ง
+// ---------------------------------------------------------------------
+function posOf(player) {
+  let loc = null, p = null;
+  try { loc = player.location(); } catch { /* ยังไม่พร้อม */ }
+  try { p = player.position; } catch { /* ยังไม่พร้อม */ }
+  const src = p || loc;
+  if (!src || typeof src.x !== "number") return null;
+  return { x: src.x, y: src.y, z: src.z, yaw: (loc && loc.yaw) || 0, areaId: (loc && loc.areaId) || "Overland" };
+}
+const FEET = 95;
+const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const nearPos = (player, pos, extraCm = 0) => { const at = posOf(player); return !!at && (pos.areaId || "Overland") === at.areaId && Math.hypot(pos.x - at.x, pos.y - at.y, pos.z - (at.z - FEET)) <= settings.reachM * 100 + 150 + extraCm; };
+// จุดตรงหน้าผู้เล่น (ใช้ดูตัวอย่าง)
+function frontOf(at, cm) { const y = (at.yaw * Math.PI) / 180; return { x: at.x + Math.cos(y) * cm, y: at.y + Math.sin(y) * cm, z: at.z - FEET, yaw: at.yaw + 180, areaId: at.areaId }; }
+
+// ---------------------------------------------------------------------
+// ส่งข้อมูลให้ผู้เล่น
+// ---------------------------------------------------------------------
+function labelFor(t) { const l = (t && t.label) || {}; return { frame: l.frame || settings.frame || "game", image: l.image || "" }; }
+function clientState() {
+  const styles = {};
+  // v2.8.0 รูปบนป้าย = รูปที่เลือกจากคลัง (คอลัมน์รูปในตารางพืช) · ถ้าไม่เลือก ใช้รูปของไอเท็มผลผลิตแถวแรก
+  let bagItems = []; try { bagItems = bag() ? bag().items() : []; } catch { bagItems = []; }
+  const itemPic = (id) => ((bagItems.find((i) => i.id === id) || {}).image) || "";
+  for (const t of typesData.list) styles[t.id] = { ...labelFor(t), yieldImage: t.yieldImage || itemPic(((t.yields || [])[0] || {}).itemId) || "" };   // v2.9.5 รูปต้นที่เลือกมาก่อน ไม่ได้เลือกใช้รูปไอเท็มผลผลิต
+  // กระถาง: free = ว่าง กด F ปลูกได้ · grow = กำลังโต · ripe = โตเต็มที่ทุกต้น กด F ค้างเก็บ
+  const pots = [];
+  const sizesOn = new Set(typesData.list.filter((t) => t.enabled && t.seed).map((t) => t.size));
+  for (const pt of pointsData.list) {
+    if (pt.temp) continue;
+    const b = basePose(pt); if (!b) continue;
+    const inside = plantsAt(pt);
+    if (inside.length) { pots.push({ id: pt.id, name: pt.name, x: b.x, y: b.y, z: b.z, areaId: b.areaId, state: inside.every((p) => p.ripe) ? "ripe" : "grow", slots: [] }); continue; }
+    if (pt.paused) continue;   // v2.4.0 ⏸ จุดที่ปิดชั่วคราว: ไม่ขึ้นปุ่มปลูก
+    const slots = [];
+    for (const z of SIZES) { if (!sizesOn.has(z)) continue; for (const sl of pt.slots[z] || []) { const w = slotPos(b, sl); slots.push({ x: Math.round(w.x), y: Math.round(w.y), z: Math.round(w.z) }); } }
+    if (slots.length) pots.push({ id: pt.id, name: pt.name, x: b.x, y: b.y, z: b.z, areaId: b.areaId, state: "free", slots });
+  }
+  const fl = {}; for (const f of settings.ferts || []) if (f.itemId) fl[f.itemId] = f.label || (bag() ? bag().itemLabel(f.itemId) : f.itemId);
+  return {
+    now: Date.now(), potKeys: potKeys(), potPts: potPts(), imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/", keys: settings.keys, plantText: settings.prompt.plantText,
+    reachCm: settings.reachM * 100, labelRangeCm: settings.labelRangeM * 100, harvestHoldMs: settings.harvest.holdSec * 1000, hv: settings.harvest, styles, pots,
+    labelZ: settings.label.zCm, labelSoil: true, labelScale: settings.label.scale, promptScale: settings.prompt.scale, harvestScale: settings.prompt.harvestScale, harvestZ: settings.prompt.harvestZ, plantZ: settings.prompt.plantZ,
+    plants: plantsData.list.map((p) => {
+      const t = typeById(p.type);
+      return { id: p.id, type: p.type, name: t ? t.name : "?", pot: p.point ? p.point.id : "", fert: p.fert ? fl[p.fert.itemId] || "" : "", x: p.x, y: p.y, z: p.z, areaId: p.areaId, h: 40 + 60 * (t ? stageScale(t, p.stage) : 1), ...growInfo(p) };
+    }),
+  };
+}
+let pushTimer = null;
+function pushAll() {
+  if (pushTimer) return;
+  pushTimer = setTimeout(() => { pushTimer = null; const st = clientState(); for (const pl of onlinePlayers()) send(pl, "pkfarm:state", st); }, 300);
+}
+
+// ---------------------------------------------------------------------
+// ปลูก v2.0.0: กด F ที่กระถางว่าง → เลือกเมล็ด → เลือกปุ๋ย → สรุป → ปลูก
+// ตรวจตามลำดับ มานา > เมล็ด > ปุ๋ย · กดยกเลิกไม่เสียอะไร · กดปลูกจึงหักเมล็ด ปุ๋ย มานา
+// ---------------------------------------------------------------------
+function createPlant(player, t, pt, slotIdx, fert, now) {
+  const s = sessionOf(player);
+  const p = { id: newId("p"), type: t.id, owner: acctKey(player), ownerName: s ? s.name : String(player.nickname || ""), x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland",
+    point: { id: pt.id, size: t.size, slot: slotIdx }, stage: 0, stageAt: now, ripe: false, plantedAt: now, fert: fert ? { itemId: fert.itemId, mult: fert.mult, ab: clone(fert.ab || {}) } : null };
+  placeOnPoint(p);
+  plantsData.list.push(p);
+  advance(p, now);
+  showPlant(p);
+  return p;
+}
+function removePlant(p, reason) {
+  plantsData.list = plantsData.list.filter((x) => x !== p);
+  dropObject(plantKey(p));
+  save("plants");
+  pushAll();
+  if (reason) log("farmGone", null, null, { plant: typeById(p.type)?.name || p.type, id: p.id, reason, owner: p.ownerName });
+}
+function itemViews() {
+  const base = bag().imageBase, map = new Map();
+  for (const it of bag().items()) map.set(it.id, it);
+  return (id, count) => {
+    const it = map.get(id) || {};
+    const img = it.image ? (/^(https?:|\/|fw:)/.test(it.image) ? it.image : base + it.image) : "";
+    return { itemId: id, label: it.label || id, icon: it.icon || "📦", image: img, count };
+  };
+}
+function checkPoint(player, id) {
+  const pt = pointById(id); if (!pt) return { msg: "ไม่พบจุดปลูกนี้" };
+  const b = basePose(pt); if (!b) return { msg: "ไม่พบกระถางนี้แล้ว" };
+  if (!nearPos(player, b, 100)) return { msg: "อยู่ไกลเกินไป เดินเข้าไปใกล้อีกนิด" };
+  return { pt, b };
+}
+// มานาจาก sixski-hud (null = ไม่มีระบบมานา → ปลูกได้โดยไม่ใช้มานา)
+function manaOf(player) {
+  const st = status();
+  if (!st || typeof st.get !== "function") return null;
+  let v = null; try { v = Number(st.get(player, "mana")); } catch { v = null; }
+  return Number.isFinite(v) ? v : null;
+}
+function takeMana(player, n) {
+  if (n <= 0) return true;
+  const st = status();
+  if (!st || typeof st.take !== "function") return true;
+  try { return st.take(player, "mana", n) !== false; } catch { return false; }
+}
+const ownedOf = (player, t) => { const acc = acctKey(player); return plantsData.list.filter((p) => p.owner === acc && p.type === t.id).length; };
+// จำนวนที่ปลูกได้จริง + เหตุผลถ้าปลูกไม่ได้
+function plantPlan(player, pt, t, fert, mana) {
+  const free = freeSlots(pt, t).length;
+  const seeds = bag().count(player, t.seed);
+  const cost = manaCost(t.size);
+  const byMana = mana === null || cost <= 0 ? Infinity : Math.floor(mana / cost);
+  const byOwn = t.maxPerPlayer > 0 ? Math.max(0, t.maxPerPlayer - ownedOf(player, t)) : Infinity;
+  const byTotal = settings.maxTotal > 0 ? Math.max(0, settings.maxTotal - plantsData.list.length) : Infinity;
+  const ferts = fert ? bag().count(player, fert.itemId) : Infinity;
+  const n = Math.min(free, seeds, byMana, byOwn, byTotal, ferts);
+  let why = "";
+  if (!free) why = "กระถางนี้ปลูกไม่ได้";
+  else if (byMana < 1) why = "มานาไม่พอ";
+  else if (seeds < 1) why = "ไม่มีเมล็ด";
+  else if (byOwn < 1) why = `ปลูกได้สูงสุด ${t.maxPerPlayer} ต้นต่อคน`;
+  else if (byTotal < 1) why = "ต้นไม้ในเซิร์ฟเต็มแล้ว";
+  else if (fert && ferts < 1) why = "ไม่มีปุ๋ยนี้";
+  return { n: Math.max(0, n), free, seeds, cost, why };
+}
+function fertViews(player) {
+  const view = itemViews();
+  return (settings.ferts || []).filter((f) => f.itemId).map((f) => {
+    const v = view(f.itemId, bag().count(player, f.itemId));
+    if (f.image) v.image = /^(https?:|\/|fw:)/.test(f.image) ? f.image : bag().imageBase + f.image;
+    return { ...v, label: f.label || v.label, mult: f.mult, ab: f.ab || {}, abText: abText(f.ab) };
+  });
+}
+Events.onClient("pkfarm:open", (player, d) => {
+  if (!bag() || !d) return;
+  const r = checkPoint(player, String(d.id || ""));
+  if (!r.pt) return toast(player, r.msg, false);
+  const inside = plantsAt(r.pt);
+  if (inside.length) return toast(player, inside.every((p) => p.ripe) ? `กด ${String(settings.keys.harvest).toUpperCase()}${settings.harvest.mode === "tap" ? "" : " ค้าง"}เพื่อเก็บเกี่ยว` : `${r.pt.name} กำลังปลูกอยู่ เก็บเกี่ยวก่อนจึงปลูกใหม่ได้`, false);
+  // 1) มานา: ไม่พอแม้แต่ต้นเดียว (ขนาดที่ถูกที่สุดที่กระถางนี้ปลูกได้) → เตือน ไม่เปิดหน้าต่าง
+  const mana = manaOf(player);
+  const sizes = SIZES.filter((z) => (r.pt.slots[z] || []).length && typesData.list.some((t) => t.enabled && t.seed && t.size === z));
+  if (!sizes.length) return toast(player, `${r.pt.name} ยังไม่มีพืชที่ปลูกได้`, false);
+  const minCost = Math.min(...sizes.map(manaCost));
+  if (mana !== null && mana < minCost) return toast(player, `มานาไม่พอ ต้องใช้อย่างน้อย ${minCost} (มี ${Math.floor(mana)})`, false);
+  // 2) เมล็ดที่มีในกระเป๋า · ปลูกในกระถางนี้ไม่ได้ / มานาไม่พอ = เทา
+  const view = itemViews();
+  const seeds = [];
+  for (const t of typesData.list) {
+    if (!t.enabled || !t.seed) continue;
+    const n = bag().count(player, t.seed);
+    if (n < 1) continue;
+    const pl = plantPlan(player, r.pt, t, null, mana);
+    seeds.push({ key: t.id, name: t.name, size: t.size, sizeTh: SIZE_TH[t.size], ...view(t.seed, n), image: view(t.seed, n).image || (t.seedImage ? bag().imageBase + t.seedImage : ""),
+      free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, stages: growStages(t), sec: Math.round(t.stages.reduce((a, s) => a + (s.sec || 0), 0)) });
+  }
+  seeds.sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0));
+  const fv = fertViews(player);
+  send(player, "pkfarm:picker", { id: r.pt.id, name: r.pt.name, mana, manaOn: mana !== null, ferts: fv, fertOn: fv.length > 0, seeds });
+});
+Events.onClient("pkfarm:plant", (player, d) => {
+  if (!bag() || !d) return;
+  const r = checkPoint(player, String(d.id || ""));
+  if (!r.pt) return toast(player, r.msg, false);
+  if (plantsAt(r.pt).length) return toast(player, `${r.pt.name} ปลูกอยู่แล้ว`, false);
+  const t = typeById(String(d.type || ""));
+  if (!t || !t.enabled || !t.seed) return toast(player, "เลือกเมล็ดก่อน", false);
+  // v2.3.4 ถ้าไม่ได้ตั้งปุ๋ยไว้เลย ปลูกได้โดยไม่ใช้ปุ๋ย
+  const fertOn = (settings.ferts || []).some((f) => f.itemId);
+  const fert = fertOf(String(d.fert || ""));
+  if (fertOn && !fert) return toast(player, "เลือกปุ๋ยก่อน", false);
+  const mana = manaOf(player);
+  const plan = plantPlan(player, r.pt, t, fert, mana);
+  if (plan.n < 1) return toast(player, plan.why || "ปลูกไม่ได้", false);
+  const n = plan.n, manaUse = n * plan.cost;
+  if (!bag().take(player, t.seed, n)) return toast(player, "เมล็ดไม่พอแล้ว", false);
+  if (fert && !bag().take(player, fert.itemId, n)) { bag().give(player, t.seed, n); return toast(player, "ปุ๋ยไม่พอแล้ว", false); }
+  if (mana !== null && !takeMana(player, manaUse)) { bag().give(player, t.seed, n); if (fert) bag().give(player, fert.itemId, n); return toast(player, "มานาไม่พอแล้ว", false); }
+  const now = Date.now();
+  const free = freeSlots(r.pt, t).sort((a, b) => a.i - b.i).slice(0, n);
+  for (const f of free) createPlant(player, t, r.pt, f.i, fert, now);
+  save("plants");
+  // บัวลอยรดน้ำเหนือกระถาง + ผู้เล่นโบกไม้กายสิทธิ์
+  const sum = free.reduce((a, f) => { const w = slotPos(r.b, f.s); a.x += w.x; a.y += w.y; a.z = Math.max(a.z, w.z); return a; }, { x: 0, y: 0, z: -Infinity });
+  const me = posOf(player);
+  // v2.7.8 บัวผูกกับกระถาง: ตำแหน่ง ความสูง และทิศ เทียบกับจุดหมุนของกระถาง เหมือนกระถางตัวอย่างในหน้าต่างตั้งค่า
+  // (กระถางต่างแบบ เช่นโต๊ะปลูก ให้ตั้ง 🫖 บัวเฉพาะแม่แบบ)
+  const cs = canOf(r.pt), spot = { x: r.b.x, y: r.b.y, z: r.b.z, yaw: r.b.yaw || 0, areaId: r.b.areaId, potFrame: true };
+  const useCan = !!cs.model, useWater = !cs.noWater, total = canTotal(cs, n), fab = (fert && fert.ab) || {};
+  const sets = plantSetsOf(t, cs);   // v2.7.0 ชุดตอนปลูกเฉพาะพืช ทับค่าของบัว
+  // v2.6.3 ไม่ใช้บัวและไม่ใช้สายน้ำ = ปลูกทันที ไม่มีอะไรลอย
+  if (useCan || useWater) setTimeout(() => playCan(spot, { ...cs, sec: total }, me, useWater ? (fab.water ? { water: fab.water } : {}) : { water: "" }), 400);   // 💧 สายน้ำพิเศษของปุ๋ย
+  const fx = plantFx(player, sets, spot, useCan || useWater ? 400 + total * 1000 : 200, fab.done);   // v2.6.6 ปุ๋ยมี ✨ เอฟเฟกต์ตอนปลูกเสร็จ = ใช้แทน
+  if (cs.clip && (useCan || useWater) && !fx.anim) send(player, "pkfarm:clip", { clip: cs.clip, seconds: Math.max(cs.clipSec, Math.min(total, 15)) });
+  const fl = fert ? fert.label || bag().itemLabel(fert.itemId) : "";
+  toast(player, `ปลูก${t.name} ${n} ต้น · ใช้เมล็ด ${n}${fert ? ` ${fl} ${n}` : ""}${mana !== null && manaUse ? ` มานา ${manaUse}` : ""}${n < plan.free ? ` (ปลูกได้ ${n} จาก ${plan.free} ช่อง)` : ""}`);
+  log("farmPlant", player, null, { plant: t.name, type: t.id, point: r.pt.name, n, fert: fert ? fert.itemId : "", mana: mana !== null ? manaUse : 0 });
+  pushAll();
+});
+
+// ---------------------------------------------------------------------
+// เก็บเกี่ยว: กด F ค้างที่กระถาง เก็บทุกต้นพร้อมกัน (ใครก็เก็บได้)
+// ผลผลิต × ตัวคูณของปุ๋ย · กระเป๋าต้องรับได้ทั้งหมด ไม่งั้นไม่ได้อะไรและต้นยังอยู่
+// ---------------------------------------------------------------------
+function randInt(lo, hi) { lo = Math.trunc(lo); hi = Math.trunc(hi); if (hi < lo) [lo, hi] = [hi, lo]; return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+const harvesting = new Map();   // player.id -> { id, t }
+function ripePot(player, id) {
+  const r = checkPoint(player, id);
+  if (!r.pt) return r;
+  const now = Date.now();
+  for (const p of plantsAt(r.pt)) { const a = advance(p, now); if (a.gone) removePlant(p, "timeout"); else if (a.changed) showPlant(p); }
+  const inside = plantsAt(r.pt);
+  if (!inside.length) return { msg: "กระถางนี้ว่างอยู่" };
+  if (!inside.every((p) => p.ripe)) return { msg: "ยังไม่โตเต็มที่" };
+  const deny = whoDeny(player, inside, now);
+  if (deny) return { msg: deny };
+  return { ...r, inside };
+}
+// v2.3.4 ใครเก็บได้: all = ทุกคน · owner = เฉพาะคนปลูก · grace = คนปลูกก่อน สุกเกิน X นาทีแล้วคนอื่นเก็บได้ · แอดมิน (ลบต้นได้) เก็บได้เสมอ
+function whoDeny(player, inside, now) {
+  const hv = settings.harvest, who = hv.who || "all";
+  if (who === "all" || anyPerm(player, "farmRemove")) return "";
+  const me = acctKey(player), other = inside.find((p) => p.owner && p.owner !== me);
+  if (!other) return "";
+  const nm = other.ownerName || "คนอื่น";
+  if (who === "owner") return `ต้นนี้เป็นของ ${nm}`;
+  const open = Math.max(...inside.map((p) => (p.ripeAt || now) + hv.whoMin * 60000));
+  if (now >= open) return "";
+  return `ต้นนี้เป็นของ ${nm} · คนอื่นเก็บได้อีก ${Math.max(1, Math.ceil((open - now) / 60000))} นาที`;
+}
+// v2.3.4 แจ้งเจ้าของเมื่อต้นถูกคนอื่นเก็บ (ออฟไลน์อยู่ = เก็บไว้บอกตอนเข้าเกมครั้งถัดไป)
+function tellStolen(player, inside, pt) {
+  const st = settings.harvest.steal || {};
+  if (!st.on || settings.harvest.who === "owner") return;
+  const me = acctKey(player), byOwner = new Map();
+  for (const p of inside) {
+    if (!p.owner || p.owner === me) continue;
+    const t = fxT(typeById(p.type)); if (t && t.noSteal) continue;
+    const o = byOwner.get(p.owner) || { name: p.ownerName, plants: new Map() };
+    const nm = t ? t.name : "ต้นไม้";
+    o.plants.set(nm, (o.plants.get(nm) || 0) + 1);
+    byOwner.set(p.owner, o);
+  }
+  if (!byOwner.size) return;
+  const s = sessionOf(player), who = st.name === "hide" ? "คนอื่น" : ` ${(s && s.name) || String(player.nickname || "ใครบางคน")} `;
+  for (const [owner, o] of byOwner) {
+    const what = [...o.plants].map(([nm, n]) => `${nm} ${n} ต้น`).join(", ");
+    const msg = stealText(st.text, what, pt.name, who);
+    const pl = onlinePlayers().find((x) => acctKey(x) === owner);
+    if (pl) send(pl, "pkfarm:steal", { msg, pos: stealPos(settings.harvest.steal) });
+    else if (st.offline) { const box = (stealBox.byOwner[owner] = stealBox.byOwner[owner] || []); box.push({ msg, at: Date.now() }); if (box.length > 20) box.splice(0, box.length - 20); save("steal"); }
+  }
+}
+function refundSeed(owner, itemId, n) {
+  if (!bag() || !itemId || n < 1) return false;
+  const pl = onlinePlayers().find((x) => acctKey(x) === owner);
+  if (pl) { const r = bag().give(pl, itemId, n); if (r && r.ok) { toast(pl, `ได้เมล็ดคืน ${n} เมล็ด (แอดมินลบต้นของคุณ)`, true); return true; } }
+  const box = (stealBox.refund[owner] = stealBox.refund[owner] || {});
+  box[itemId] = (box[itemId] || 0) + n; save("steal");
+  return true;
+}
+// v3.0.0 คีย์เจ้าของแบบเก่า (เลขบัญชี / "nick:ชื่อ") → คีย์ตัวละคร "บัญชี|ชื่อตัวละคร"
+function ownerToChar(owner, name) {
+  const o = String(owner || "");
+  if (!o || o.includes("|")) return o;
+  if (o.startsWith("nick:")) return `noacc|${o.slice(5)}`;
+  return name ? `${o}|${name}` : o;
+}
+// ของที่ค้างส่งจากเวอร์ชันเก่า (เก็บตามเลขบัญชี ไม่รู้ชื่อตัวละคร): ให้ตัวละครแรกของบัญชีนั้นที่เข้าเกม
+function claimOldBox(player) {
+  const k = acctKey(player), acc = k.split("|")[0];
+  let moved = false;
+  for (const box of [stealBox.refund, stealBox.byOwner]) {
+    for (const old of [acc, `nick:${nameOf(player)}`]) {
+      if (!old || old === "noacc" || !box[old]) continue;
+      if (Array.isArray(box[old])) box[k] = (box[k] || []).concat(box[old]);
+      else { const t = box[k] || {}; for (const [id, n] of Object.entries(box[old])) t[id] = (t[id] || 0) + n; box[k] = t; }
+      delete box[old]; moved = true;
+    }
+  }
+  if (moved) save("steal");
+}
+function deliverStolen(player) {
+  claimOldBox(player);
+  const k = acctKey(player), rf = stealBox.refund[k];
+  if (rf && bag()) {
+    const left = {};
+    for (const [id, n] of Object.entries(rf)) { const r = bag().give(player, id, n); if (!r || !r.ok) left[id] = n; }
+    if (Object.keys(left).length) stealBox.refund[k] = left; else delete stealBox.refund[k];
+    save("steal");
+    if (Object.keys(left).length < Object.keys(rf).length) setTimeout(() => toast(player, "ได้เมล็ดคืนจากต้นที่แอดมินลบตอนคุณไม่อยู่", true), 1500);
+  }
+  const box = stealBox.byOwner[k];
+  if (!box || !box.length) return;
+  delete stealBox.byOwner[k]; save("steal");
+  box.slice(-5).forEach((x, i) => setTimeout(() => send(player, "pkfarm:steal", { msg: `ตอนคุณไม่อยู่: ${x.msg}`, pos: stealPos(settings.harvest.steal) }), 2500 + i * 3500));
+}
+Events.onClient("pkfarm:harvestBegin", (player, d) => {
+  if (!d) return;
+  const r = ripePot(player, String(d.id || ""));
+  if (!r.pt) { harvesting.delete(player.id); return toast(player, r.msg, false); }
+  harvesting.set(player.id, { id: r.pt.id, t: Date.now() });
+  const t = typeById(r.inside[0].type);
+  // v2.4.1 เล่นชุดจากคลังเอฟเฟกต์ (ท่า · เสียง · เอฟเฟกต์ · ของในมือ) · ไม่มี Portkey_Effects → ท่าตอนเก็บแบบเดิม
+  const refs = hvSets(t);
+  if ((effOk() || String(refs.anim || "").startsWith("clip:")) && Object.values(refs).some(Boolean)) {
+    try { fxPlay(player, refs, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, (settings.harvest.mode === "tap" ? 1.5 : settings.harvest.holdSec) + 0.5); harvesting.get(player.id).fx = true; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
+    if (refsHasAnim(refs)) return;
+  }
+  if (t && !t.fxDef && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (settings.harvest.mode === "tap" ? 1.5 : settings.harvest.holdSec) + 0.5 });
+});
+// ชุดที่ใช้ตอนเก็บ: ต่อพืช ("" = ตามค่ากลาง, "-" = ไม่ใช้) แล้วค่อยค่ากลาง
+// v2.8.0 "ใช้ค่ากลาง" ของพืช: ไม่ลบค่าที่ตั้งไว้ แค่ไม่ใช้ (กดตั้งเฉพาะพืชนี้อีกครั้ง ค่าเดิมกลับมา)
+const fxT = (t) => (t && t.fxDef ? { ...t, fxSets: {}, plantSets: {}, hvMsg: "", hvAnim: "", noSteal: false, harvestClip: "" } : t && t.evOff ? { ...t, hvMsg: "", hvAnim: "" } : t);
+function hvSets(t) {
+  t = fxT(t);
+  const d = settings.harvest.sets || {}, own = (t && t.fxSets) || {};
+  return Object.fromEntries(FX_HV_KINDS.map((k) => { const v = own[k] || ""; return [k, v === "-" ? "" : v || d[k] || ""]; }));
+}
+// v2.7.0 🧩 ชุดรวมมีท่าทางไหม (มี = ไม่ต้องเล่นท่าแบบเดิม) · ชุดสถานะในชุดรวม
+function comboHas(id, kind) { if (!id || !effOk()) return false; try { const c = effects().get("combo", id); return !!(c && c.items.some((x) => x.k === kind && x.id)); } catch { return false; } }
+// v2.9.7 เล่นชุด: ท่าเดี่ยวจากคลัง (clip:) เล่นเองที่เครื่องผู้เล่น · ที่เหลือส่งให้ Portkey_Effects
+function libClips() { let L = []; try { L = ((bag() && bag().library()) || {}).anims || []; } catch { L = []; } return L.filter((x) => x && x.path && CLIP_REF.test(`clip:${x.path}`)).slice(0, 300).map((x) => ({ id: `clip:${x.path}`, name: `🎞️ ${x.name || String(x.path).split("/").pop()}`, len: 0 })); }
+function fxPlay(player, refs, opts, sec) {
+  const r = { ...(refs || {}) }; let len = 0;
+  for (const k of Object.keys(r)) {
+    if (typeof r[k] !== "string" || !r[k].startsWith("clip:")) continue;
+    if (k === "anim") { len = Math.max(0.5, Math.min(15, Number(sec) || 3)); send(player, "pkfarm:clip", { clip: r[k].slice(5), seconds: len }); }
+    delete r[k];
+  }
+  if (effOk() && Object.values(r).some(Boolean)) len = Math.max(len, Number(effects().play(player, r, opts)) || 0);
+  return len;
+}
+const refsHasAnim = (refs) => (refs.combo ? comboHas(refs.combo, "anim") : !!refs.anim);
+function comboSt(id) { if (!id || !effOk()) return ""; try { return typeof effects().comboStatus === "function" ? effects().comboStatus(id) || "" : ""; } catch { return ""; } }
+// v2.7.0 ชุดตอนปลูก: เฉพาะพืช ("" ตามบัว/ค่ากลาง · "-" ไม่ใช้) แล้วค่อยของบัว
+function plantSetsOf(t, cs) {
+  t = fxT(t);
+  const d = (cs && cs.sets) || {}, own = (t && t.plantSets) || {};
+  return Object.fromEntries(CAN_SET_KINDS.map((k) => { const v = own[k] || ""; return [k, v === "-" ? "" : v || d[k] || ""]; }));
+}
+/**
+ * v2.7.0 เล่นชุดตอนปลูก: ท่า · เสียง · ของในมือ · ของโผล่ เริ่มเลย · ✨ ตอนปลูกเสร็จ เมื่อครบ endMs
+ * 🧩 ชุดรวม = ใช้แทนช่องแยกทั้งหมด (สถานะในชุดรวมเล่นตอนปลูกเสร็จ) · fertDone = ✨ ของปุ๋ย ใช้แทนตอนปลูกเสร็จ
+ * คืน { anim } = มีท่าจากชุดแล้ว ไม่ต้องเล่นท่าแบบเดิม
+ */
+function plantFx(player, sets, spot, endMs, fertDone) {
+  if (!effOk()) {   // v2.9.7 ไม่มี Portkey_Effects ยังเล่นท่าเดี่ยวจากคลังได้
+    if (String(sets.anim || "").startsWith("clip:")) { fxPlay(player, { anim: sets.anim }, {}, endMs / 1000); return { anim: true }; }
+    return { anim: false };
+  }
+  const at = { x: spot.x, y: spot.y, z: spot.z, areaId: spot.areaId };
+  const done = fertDone || (sets.combo ? "" : sets.done);
+  if (done) setTimeout(() => { try { effects().play(player, { fx: done }, { at: { ...at, z: at.z + 20 } }); } catch { /* ไม่เป็นไร */ } }, endMs);
+  if (sets.combo) {
+    try { effects().play(player, { combo: sets.combo }, { at }); } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
+    const st = comboSt(sets.combo); if (st) setTimeout(() => { try { effects().status(player, st); } catch { /* ไม่เป็นไร */ } }, endMs + 200);
+    return { anim: comboHas(sets.combo, "anim") };
+  }
+  const start = { anim: sets.anim, snd: sets.snd, hand: sets.hand, obj: sets.obj };
+  if (Object.values(start).some(Boolean)) { try { fxPlay(player, start, { at }, endMs / 1000); } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); } }
+  return { anim: !!sets.anim };
+}
+function stopFx(player, h) { if (h && h.fx && effOk()) { try { effects().stop(player); } catch { /* ไม่เป็นไร */ } } }
+Events.onClient("pkfarm:harvestCancel", (player) => { const h = harvesting.get(player.id); if (harvesting.delete(player.id)) { send(player, "pkfarm:clipStop", {}); stopFx(player, h); } });
+Events.onClient("pkfarm:harvest", (player, d) => {
+  const h = harvesting.get(player.id);
+  harvesting.delete(player.id);
+  if (!d || !h || h.id !== d.id || !bag()) return;
+  if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) return toast(player, "กดค้างให้ครบเวลาก่อน", false);
+  const r = ripePot(player, h.id);
+  if (!r.pt) return toast(player, r.msg, false);
+  const sum = new Map(), seedIds = new Set();
+  const names = new Set();
+  for (const p of r.inside) {
+    const t = typeById(p.type); if (!t) continue;
+    names.add(t.name);
+    const ab = plantAb(p), mult = num(ab.yield || 1, 0.1, 10, 1), seedPct = Math.min(100, (Number(t.seedReturnPct) || 0) + (Number(ab.seed) || 0));
+    for (const y of t.yields || []) { const n = Math.round(randInt(y.min, y.max) * mult); if (n > 0) sum.set(y.itemId, (sum.get(y.itemId) || 0) + n); }
+    if (t.seed && seedPct > 0 && Math.random() * 100 < seedPct) { sum.set(t.seed, (sum.get(t.seed) || 0) + 1); seedIds.add(t.seed); }
+  }
+  const gets = [...sum].map(([itemId, qty]) => ({ itemId, qty }));
+  if (gets.length) {
+    const g = bag().giveMany(player, gets);
+    if (!g.ok) { send(player, "pkfarm:got", { items: [], bad: `กระเป๋าเต็ม เก็บไม่ได้${g.msg ? ` (${g.msg})` : ""}`, pos: gotPos(settings.harvest.got) }); return; }
+  }
+  tellStolen(player, r.inside, r.pt);
+  for (const p of r.inside) removePlant(p, null);
+  // v2.3.4 ข้อความพิเศษตอนเก็บ (ตั้งแยกต่อพืช)
+  const msgs = [...new Set(r.inside.map((p) => (fxT(typeById(p.type)) || {}).hvMsg).filter(Boolean))];
+  msgs.forEach((m, i) => setTimeout(() => toast(player, m), 300 + i * 900));
+  // v2.8.0 ท่าตอนเกิดเหตุการณ์พิเศษ: เล่นหลังเก็บเสร็จ (ชุดแรกที่ตั้งไว้)
+  const hvA = r.inside.map((p) => (fxT(typeById(p.type)) || {}).hvAnim).find(Boolean);
+  if (hvA && (effOk() || String(hvA).startsWith("clip:"))) setTimeout(() => { try { fxPlay(player, { anim: hvA }, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, 3); } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); } }, 300);
+  if (settings.harvest.fx) fxOnce(settings.harvest.fx, { x: r.b.x, y: r.b.y, z: r.b.z + 40, areaId: r.b.areaId }, 1, 4);
+  // v2.2.0 การ์ด "ได้รับ" ชิดซ้ายกลางจอ (ผลผลิตก่อน เมล็ดคืนแยกการ์ด)
+  let cat = {}; try { for (const it of bag().items() || []) cat[it.id] = it; } catch { cat = {}; }
+  const imgOf = (id) => { const it = cat[id]; if (it && it.image) return it.image; const ty = typesData.list.find((t) => (t.yields || []).some((y) => y.itemId === id)); if (ty && ty.yieldImage) return ty.yieldImage; const ts = typesData.list.find((t) => t.seed === id); return ts && ts.seedImage ? ts.seedImage : ""; };
+  const cards = gets.slice().sort((a, b) => (seedIds.has(a.itemId) ? 1 : 0) - (seedIds.has(b.itemId) ? 1 : 0))
+    .map((g) => ({ label: bag().itemLabel(g.itemId), qty: g.qty, img: imgOf(g.itemId), note: seedIds.has(g.itemId) ? "เมล็ดคืน" : "" }));
+  const gc = settings.harvest.got || {};
+  send(player, "pkfarm:got", { items: gc.on === false ? [] : cards, bad: cards.length ? "" : "ไม่ได้อะไรเลย", sec: gc.sec || 4, pos: gotPos(gc) });
+  log("farmHarvest", player, null, { plant: [...names].join(", "), n: r.inside.length, got: gets, point: r.pt.name });
+  // v2.4.1 🩸 ชุดสถานะ (ตั้งแยกต่อพืช) เริ่มหลังเก็บเสร็จเท่านั้น
+  if (effOk()) {
+    const sts = [...new Set(r.inside.flatMap((p) => { const t = fxT(typeById(p.type)) || {}; return [(t.fxSets || {}).st, comboSt(hvSets(t).combo)]; }).filter(Boolean))];   // v2.7.0 + สถานะในชุดรวม
+    sts.forEach((id, i) => setTimeout(() => { try { effects().status(player, id); } catch { /* ไม่เป็นไร */ } }, 200 + i * 600));
+  }
+});
+// v2.6.10 /farmcheck: เช็กว่าทำไมป้าย/ปุ่ม F ไม่ขึ้น (พิมพ์ในแชต ผลขึ้นในแชตและ console)
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "farmcheck") return;
+  // v2.9.6 บอกค่าบัวของจุดปลูกที่ใกล้ที่สุด เพื่อหาว่าทำไมตอนปลูกจริงบัวไม่ตรงกับตอนปรับ
+  try {
+    const at = posOf(player);
+    let best = null, bd = 800;
+    for (const q of pointsData.list) { const bq = basePose(q); if (!at || !bq) continue; const d = Math.hypot(bq.x - at.x, bq.y - at.y, bq.z - at.z); if (d < bd) { bd = d; best = { q, bq }; } }
+    if (best) {
+      const tp = best.q.tpl ? tplById(best.q.tpl) : null, c = canOf(best.q), o = c.off || {};
+      const su = []; for (const z of SIZES) for (const sl of ((best.q.slots || (tp && tp.slots) || {})[z] || [])) su.push(Number(sl.u) || 0);
+      const line = `บัว: จุด "${best.q.name || best.q.id}" ห่าง ${Math.round(bd)} ซม. · แม่แบบ ${tp ? `"${tp.name}"` : "-"} · ใช้${tp && tp.can ? "บัวเฉพาะแม่แบบ" : "ค่ารวม"} · สูง ${o.u} หน้า ${o.f} ข้าง ${o.r} · จุดหมุนสูงกว่าเท้า ${Math.round(best.bq.z - (at.z - FEET))} ซม. · ช่องปลูกสูง ${su.length ? `${Math.min(...su)}–${Math.max(...su)}` : "-"} ซม.`;
+      admin().say(player, `🫖 ${line}`, true);
+      console.log(`[${RES}] farmcheck can ${player.nickname || player.id}: ${line} | ${JSON.stringify({ pt: { x: best.bq.x, y: best.bq.y, z: best.bq.z, yaw: best.bq.yaw }, at, can: c.off, tplCan: !!(tp && tp.can) })}`);
+    }
+  } catch (e) { console.warn(`[${RES}] farmcheck can: ${e.message}`); }
+  send(player, "pkfarm:state", clientState());
+  setTimeout(() => send(player, "pkfarm:diag", {}), 500);
+});
+Events.onClient("pkfarm:diagRes", (player, raw) => {
+  let c = raw; if (typeof c === "string") { try { c = JSON.parse(c); } catch { c = {}; } }
+  c = c || {};
+  let propsN = -1; try { propsN = props() ? (props().list() || []).length : -1; } catch { propsN = -2; }
+  const noBase = pointsData.list.filter((pt) => !pt.temp && !basePose(pt)).length;
+  const srv = `ฟาร์ม v${VERSION} · ชนิดพืช ${typesData.list.length} · แม่แบบ ${tplData.list.length} · จุดปลูก ${pointsData.list.length} (หาพร็อพไม่เจอ ${noBase}) · ต้น ${plantsData.list.length} · พร็อพในระบบ ${propsN < 0 ? "ไม่พร้อม" : propsN}`;
+  const why = !c.st ? "ยังไม่ได้รับข้อมูลฟาร์ม" : !c.view || !c.viewReady ? "หน้าป้ายยังไม่โหลด" : c.otherUi ? "มีหน้าต่างอื่นค้างว่าเปิดอยู่" : c.adminUi ? "เมนูแอดมินค้างว่าเปิดอยู่" : c.picker ? "หน้าต่างปลูกค้าง" : !c.pots ? "ไม่มีกระถางในข้อมูล" : c.nearPot > c.reach + 100 ? `อยู่ห่างกระถาง ${c.nearPot} ซม. (ต้องใกล้กว่า ${c.reach + 100})` : "ปกติ";
+  const cli = `เครื่องคุณ: ข้อมูล ${c.st ? "✓" : "✗"} · หน้าป้าย ${c.viewReady ? "✓" : "✗"} · หน้าต่างอื่น ${c.otherUi ? "ค้าง" : "-"} · แอดมิน ${c.adminUi ? "ค้าง" : "-"} · กระถาง ${c.pots} · ต้น ${c.plants} · ใกล้สุด ${c.nearPot} ซม. · F ${c.goal || "-"}`;
+  try { admin().say(player, `🌱 farmcheck · ${srv}`, true); admin().say(player, `🌱 ${cli}`, true); admin().say(player, `🌱 สรุป: ${why}`, why === "ปกติ"); } catch { /* ไม่เป็นไร */ }
+  console.log(`[${RES}] farmcheck ${player.nickname || player.id}: ${srv} | ${JSON.stringify(c)}`);
+});
+Events.onClient("pkfarm:hello", (player) => { send(player, "pkfarm:state", clientState()); deliverStolen(player); });
+// v2.8.0 ทดสอบ: /seedtest เสกเมล็ดกับปุ๋ยเข้ากระเป๋าตัวเอง · /pottable ตั้งโต๊ะปลูกของเกมจากที่เล็งอยู่ (แอดมินฟาร์ม)
+// แผงเมล็ด/ปุ๋ยในกระเป๋าขึ้นใต้หน้าต่างของเกมเมื่อกด F ตรงโต๊ะเหล่านี้ (ฝั่งผู้เล่นอยู่ที่ client/main.js)
+const SEED_TEST_N = 3, FERT_TEST_N = 5;
+function normKey(k) { return String(k || "").replace(/\.[^.:]+#\d+$/, "").slice(0, 200); }   // ตัดเลข #N ท้ายชื่อออก ให้ตรงกับฝั่ง client
+function potKeys() { return (potData.list || []).map((x) => x.key); }
+// v2.8.3 ตำแหน่งโต๊ะที่ตั้งจากสิ่งของเกม (ใช้เช็กตอนกด F ว่าเล็งใกล้โต๊ะไหม)
+function potPts() { return (potData.list || []).filter((x) => Number.isFinite(x.x)).map((x) => ({ x: x.x, y: x.y, z: x.z })); }
+function potDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
+const PT_NEAR_CM = 100;   // ใกล้กว่านี้ (ซม.) ถือว่าเป็นโต๊ะเดิม
+function farmSay(player, text, ok = true) { try { admin() && admin().say(player, text, ok); } catch { /* ไม่เป็นไร */ } }
+function seedTest(player) {
+  if (!can(player, "farmPoints")) return farmSay(player, "🌱 เสกเมล็ดทดสอบได้เฉพาะแอดมินฟาร์ม", false);
+  if (!bagOk()) return farmSay(player, "🌱 กระเป๋ายังไม่พร้อม", false);
+  let seeds = 0, ferts = 0;
+  for (const t of typesData.list) {
+    if (!t.enabled || !t.seed) continue;
+    const r = bag().give(player, t.seed, SEED_TEST_N);
+    if (r && r.ok !== false) seeds++;
+  }
+  for (const f of settings.ferts || []) {
+    if (!f.itemId) continue;
+    const r = bag().give(player, f.itemId, FERT_TEST_N);
+    if (r && r.ok !== false) ferts++;
+  }
+  farmSay(player, `🌱 เสกทดสอบแล้ว: เมล็ด ${seeds} ชนิด (ชนิดละ ${SEED_TEST_N}) · ปุ๋ย ${ferts} ชนิด (ชนิดละ ${FERT_TEST_N})`, true);
+}
+function potSet(player, arg) {
+  if (!can(player, "farmPoints")) return farmSay(player, "🪴 ตั้งโต๊ะปลูกได้เฉพาะแอดมินฟาร์ม", false);
+  if (arg === "clear") { potData.list = []; save("pottables"); pushAll(); return farmSay(player, "🪴 ล้างโต๊ะปลูกทั้งหมดแล้ว", true); }
+  send(player, "pkfarm:aimReq", {});   // เครื่องแอดมินบอกว่ากำลังเล็งโต๊ะไหน แล้วค่อยบันทึกที่ pkfarm:aimRes
+}
+function panelData(player) {
+  const view = itemViews(), seeds = [];
+  for (const t of typesData.list) {
+    if (!t.enabled || !t.seed) continue;
+    const n = bag().count(player, t.seed);
+    if (n < 1) continue;
+    const v = view(t.seed, n);
+    seeds.push({ label: v.label, icon: v.icon, image: v.image || (t.seedImage ? bag().imageBase + t.seedImage : ""), count: n });
+  }
+  const ferts = fertViews(player).filter((f) => f.count >= 1).map((f) => ({ label: f.label, icon: f.icon, image: f.image, count: f.count }));
+  return { seeds, ferts };
+}
+Events.on("chatCommand", (player, message, command) => {
+  const c = String(command || "").toLowerCase();
+  if (c === "seedtest") return seedTest(player);
+  if (c === "pottable") return potSet(player, String(message || "").trim().split(/\s+/).pop());
+});
+// v2.8.2 รับเฉพาะโต๊ะปลูก: ชื่อหรือโมเดลต้องเป็นโต๊ะปลูก (มีคำว่า Potting หรือเป็นโมเดลในรายการปลูก)
+function isPotLike(key, name) {
+  const s = `${key} ${name}`;
+  if (/pott/i.test(s)) return true;
+  for (const m of POT_MODELS) if (m && s.includes(String(m))) return true;
+  return false;
+}
+Events.onClient("pkfarm:aimRes", (player, raw) => {
+  if (!can(player, "farmPoints")) return;   // ผู้เล่นทั่วไปส่งคีย์โต๊ะมาเองไม่ได้
+  let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+  d = d || {};
+  const seen = String(d.info || "").slice(0, 160) || "ไม่มีอะไรโดนเลย";   // v2.8.2 บอกว่าจุดกลางจอโดนอะไร
+  const L = d.loc, P = L && [L.x, L.y, L.z].every((v) => Number.isFinite(Number(v))) ? { x: Math.round(Number(L.x)), y: Math.round(Number(L.y)), z: Math.round(Number(L.z)) } : null;
+  // v2.8.3 สิ่งของเกมที่ไม่ใช่วัตถุของแมพ: จดตำแหน่งจุดที่เล็งโดนแทนชื่อ
+  if (!d.key && d.ent) {
+    if (!P) return farmSay(player, `🪴 เล็งโดนสิ่งของเกมแต่อ่านตำแหน่งไม่ได้ (จุดกลางจอโดน: ${seen}) จึงยังไม่ได้บันทึก`, false);
+    if (potData.list.some((x) => Number.isFinite(x.x) && potDist(x, P) <= PT_NEAR_CM)) return farmSay(player, "🪴 โต๊ะนี้ตั้งไว้แล้ว (ตำแหน่งใกล้กับที่เคยตั้ง)", true);
+    if (potData.list.length >= 50) return farmSay(player, "🪴 ตั้งโต๊ะได้สูงสุด 50 โต๊ะ ล้างก่อนด้วย /pottable clear", false);
+    const nm = seen.slice(0, 60);
+    potData.list.push({ key: `pt:${P.x},${P.y},${P.z}`, name: nm, at: Date.now(), x: P.x, y: P.y, z: P.z });
+    save("pottables"); pushAll();
+    return farmSay(player, `🪴 ตั้งโต๊ะปลูกแล้ว: ${nm} ที่ตำแหน่ง ${P.x}, ${P.y}, ${P.z} (รวม ${potData.list.length} โต๊ะ)`, true);
+  }
+  const key = normKey(d.key), name = String(d.name || "").slice(0, 60) || key;
+  if (!key) return farmSay(player, `🪴 ไม่เจอโต๊ะที่เล็งอยู่ (จุดกลางจอโดน: ${seen}) เล็งให้ตรงตัวโต๊ะแล้วพิมพ์ /pottable ใหม่`, false);
+  if (!isPotLike(key, name)) return farmSay(player, `🪴 นี่ไม่ใช่โต๊ะปลูก: ${name} (จุดกลางจอโดน: ${seen}) จึงไม่ได้บันทึก`, false);
+  if (potData.list.some((x) => x.key === key)) return farmSay(player, `🪴 โต๊ะนี้ตั้งไว้แล้ว: ${name}`, true);
+  if (potData.list.length >= 50) return farmSay(player, "🪴 ตั้งโต๊ะได้สูงสุด 50 โต๊ะ ล้างก่อนด้วย /pottable clear", false);
+  potData.list.push({ key, name, at: Date.now() });
+  save("pottables"); pushAll();
+  farmSay(player, `🪴 ตั้งโต๊ะปลูกแล้ว: ${name} (รวม ${potData.list.length} โต๊ะ)`, true);
+});
+Events.onClient("pkfarm:panelReq", (player) => { if (bagOk()) send(player, "pkfarm:panel", panelData(player)); });
+Events.on("playerDisconnect", (player) => { harvesting.delete(player.id); });
+// v2.4.1 บอกคลังเอฟเฟกต์ว่าฟาร์มใช้ชุดไหนอยู่ที่ไหน (ขึ้นในบรรทัด "ใช้อยู่ที่")
+function registerFxUsage() {
+  const e = effects(); if (!e || typeof e.registerUsage !== "function") return false;
+  e.registerUsage(RES, () => {
+    const out = [], hv = settings.harvest.sets || {};
+    for (const k of FX_HV_KINDS) if (hv[k]) out.push({ kind: k, id: hv[k], where: "ฟาร์ม › เก็บเกี่ยว (ค่ากลาง)" });
+    for (const t of typesData.list) for (const [k, v] of Object.entries(t.fxSets || {})) if (v && v !== "-") out.push({ kind: k, id: v, where: `ฟาร์ม › ${t.name}` });
+    // v2.7.0 ชุดตอนปลูก (บัวรดน้ำ · แม่แบบ · เฉพาะพืช)
+    const pk = (k) => (k === "done" ? "fx" : k);
+    for (const [k, v] of Object.entries((settings.can || {}).sets || {})) if (v) out.push({ kind: pk(k), id: v, where: "ฟาร์ม › ปลูก (บัวรดน้ำ)" });
+    for (const tp of tplData.list) for (const [k, v] of Object.entries((tp.can || {}).sets || {})) if (v) out.push({ kind: pk(k), id: v, where: `ฟาร์ม › ปลูก (แม่แบบ ${tp.name})` });
+    for (const t of typesData.list) for (const [k, v] of Object.entries(t.plantSets || {})) if (v && v !== "-") out.push({ kind: pk(k), id: v, where: `ฟาร์ม › ปลูก › ${t.name}` });
+    return out;
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// กระเป๋า: ไอเท็มปุ๋ย 2 ชนิด (สร้างให้ถ้ายังไม่มี) · เอาเมนู ถือ/เก็บ ของระบบเดิมออก
+// ---------------------------------------------------------------------
+const FARM_CATEGORY = { id: "farm", label: "ฟาร์ม", icon: "🌱" };
+function registerWithBag() {
+  const b = bag();
+  if (!b || typeof b.ensureItem !== "function") { console.error(`[${RES}] Portkey_Bag not found! Install Portkey_Bag first.`); return false; }
+  try { if (typeof b.unregisterItemMenu === "function") b.unregisterItemMenu("farm"); } catch { /* ไม่เป็นไร */ }
+  try { if (typeof b.ensureCategory === "function") b.ensureCategory(FARM_CATEGORY); } catch { /* ไม่เป็นไร */ }   // v3.0.0 หมวด 🌱 ฟาร์ม ในกระเป๋า
+  for (const f of settings.ferts || []) {
+    if (!f.itemId) continue;
+    const d = FERT_DEFAULT.find((x) => x.itemId === f.itemId);
+    const at = abText(f.ab);
+    b.ensureItem(f.itemId, { label: f.label || (d ? d.label : f.itemId), icon: "🧪", category: "farm", desc: `ใส่ตอนปลูกที่กระถาง${at ? ` · ${at}` : ""}` });
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// เมนู F6: แท็บ 🌱 ฟาร์ม
+// ---------------------------------------------------------------------
+const FARM_PERMS = [
+  ["farmTypes", "ฟาร์ม: ตั้งค่าพืช", ["perm:farmManage"]],
+  ["farmPoints", "ฟาร์ม: กำหนดจุดปลูก", ["perm:farmManage", "perm:farmPots"]],
+  ["farmView", "ฟาร์ม: ดูต้นที่ปลูกอยู่และวาร์ปไปดู", ["admin", "perm:farmManage", "perm:farmPlants"]],
+  ["farmRemove", "ฟาร์ม: ลบต้นไม้ของผู้เล่น", ["perm:farmManage", "perm:farmPlants"]],
+  ["farmSettings", "ฟาร์ม: ตั้งค่าฟาร์ม", ["perm:farmManage"]],
+];
+const anyPerm = (player, ...k) => k.some((x) => can(player, x));
+const err = (e) => ({ error: e });
+const need = (player, perm) => (can(player, perm) ? null : err("คุณไม่มีสิทธิ์"));
+// v2.4.1 รายการชุดจาก 🎬 คลังเอฟเฟกต์ ให้หน้า F6 เลือก (null = ยังไม่ได้ติดตั้ง Portkey_Effects)
+function fxLists() {
+  const e = effects();
+  if (!e || typeof e.list !== "function") return null;
+  // v2.7.6 หมวดไหนเรียกไม่ได้ ให้เป็นรายการว่าง (ไม่ทำให้ทุกช่องขึ้น "ติดตั้ง Portkey_Effects ก่อน")
+  return Object.fromEntries(FX_TYPE_KINDS.map((k) => { try { return [k, e.list(k) || []]; } catch (ex) { console.warn(`[${RES}] effects.list(${k}): ${ex && ex.message}`); return [k, []]; } }));
+}
+function goneAt(p) { return p.ripe ? p.ripeAt + keepMs(p) : 0; }
+function extState(player) {
+  let propList = [];
+  if (props() && anyPerm(player, "farmPoints")) { try { propList = props().list().map((x) => ({ id: x.id, name: x.name, model: x.model, x: x.x, y: x.y, z: x.z, areaId: x.areaId || "Overland", pot: POT_MODELS.has(x.model) })); } catch { propList = []; } }
+  return {
+    fxSets: fxLists(), version: VERSION, gamePlants: GAME_PLANTS.map((g) => { const f = famByKey(g.key); return { key: g.key, id: gameKeyId(g.key), name: f ? f.th : g.key, stages: f ? f.stages.filter(Boolean).length : 0, size: g.size, image: g.yieldImage }; }),
+    types: typesData.list, points: pointsData.list.map((pt) => { const b = basePose(pt); return { ...pt, base: b, used: plantsAt(pt).length, sizeInUse: sizeInUse(pt), model: (b && b.model) || pt.model || "" }; }),
+    templates: tplData.list,
+    plants: can(player, "farmView") ? plantsData.list.map((p) => { const t = typeById(p.type); const pt = p.point ? pointById(p.point.id) : null; const f = p.fert ? fertOf(p.fert.itemId) : null; return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: p.ownerName, ownerKey: p.owner, point: pt ? pt.name : "", pointId: pt ? pt.id : "", area: pt ? pt.area || "" : "", fert: f ? f.label : p.fert ? p.fert.itemId : "", plantedAt: p.plantedAt, x: p.x, y: p.y, z: p.z, ...growInfo(p), goneAt: goneAt(p) }; }) : [],
+    settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"),
+    items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
+    library: bag() ? bag().library() : { anims: [], props: [] }, now: Date.now(), me: posOf(player),
+    fx: fxCatalog(), fxOn: fxOk(), waterAuto: autoWaterFx(), canDefault: CAN_MODEL, canModels: CAN_MODELS, castDefault: CAST_CLIP, potModels: [...new Set([SAMPLE_POT, ...POT_MODELS])],
+    shops: bag() && typeof bag().shops === "function" ? bag().shops() : null, currency: bag() && bag().currency ? bag().currency() : "",
+  };
+}
+const previewKeys = new Map();   // player.id -> { keys: [], timer }
+function clearPreview(player) { const p = previewKeys.get(player.id); if (!p) return; clearTimeout(p.timer); if (p.tick) clearInterval(p.tick); for (const k of p.keys) dropObject(k); previewKeys.delete(player.id); }
+function syncPlantsOf(pt) { for (const p of plantsAt(pt)) { if (placeOnPoint(p)) showPlant(p); } save("plants"); pushAll(); }
+function deletePoint(pt, reason) {
+  const inside = plantsAt(pt);
+  for (const x of inside) removePlant(x, null);
+  pointsData.list = pointsData.list.filter((x) => x !== pt);
+  dropObject(ownPotKey(pt));
+  save("points"); pushAll();
+  if (reason) log("farmPoint", null, null, { delete: pt.name, reason, removedPlants: inside.length });
+  return inside.length;
+}
+function propModel(pt) { if (!pt.propId || !props()) return ""; let pr = null; try { pr = props().get(pt.propId); } catch { pr = null; } return (pr && pr.model) || ""; }
+function propScale(pt) { if (!pt.propId || !props()) return 1; let pr = null; try { pr = props().get(pt.propId); } catch { pr = null; } return (pr && Number(pr.scale)) || 1; }
+function groundSlots() { const d = defaultSlots(); for (const z of SIZES) for (const sl of d[z]) sl.u = 0; return d; }
+function pointFromProp(actor, pr, tpl) {
+  if (pointsData.list.some((x) => x.propId === pr.id)) return null;
+  // v2.0.0 แม่แบบที่ตรงกับทรงพร็อพนี้ (ล่าสุด) ใช้ให้เลย
+  const tp = tpl || [...tplData.list].reverse().find((x) => x.model && x.model === pr.model) || null;
+  const pt = { id: newId("k"), name: String(pr.name || "จุดปลูก").slice(0, 30), propId: pr.id, model: "", x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0, areaId: pr.areaId || "Overland",
+    slots: tp ? cleanSlots(tp.slots) : defaultSlots(), adj: tp ? cleanAdjMap(tp.adj) : {}, tpl: tp ? tp.id : "" };
+  pointsData.list.push(pt);
+  save("points");
+  log("farmPoint", actor, null, { create: pt.name, prop: pr.id, template: tp ? tp.name : "" });
+  return pt;
+}
+function cleanTpl(p, prev) {
+  const t = prev ? clone(prev) : { id: newId("t") };
+  if (p.name !== undefined) t.name = String(p.name).trim().slice(0, 40) || t.name || "แม่แบบ";
+  if (p.model !== undefined) t.model = isGamePath(p.model) ? p.model : "";
+  if (p.scale !== undefined) t.scale = num(p.scale, 0.05, 10, 1);
+  if (p.slots !== undefined) t.slots = cleanSlots(p.slots);
+  if (p.adj !== undefined) t.adj = cleanAdjMap(p.adj);
+  if (p.can === null) delete t.can;   // v2.6.9 บัวเฉพาะแม่แบบ (ไม่มี = ใช้ค่ารวม)
+  else if (p.can && typeof p.can === "object") t.can = cleanSettings({ can: p.can }, settings).can;
+  for (const [k, v] of Object.entries({ name: "แม่แบบ", model: "", scale: 1, slots: defaultSlots(), adj: {} })) if (t[k] === undefined) t[k] = clone(v);
+  return t;
+}
+const tplById = (id) => tplData.list.find((x) => x.id === id) || null;
+function canOf(pt) { const tp = pt && pt.tpl ? tplById(pt.tpl) : null; return (tp && tp.can) || settings.can; }
+function applyTpl(pt, tp) {
+  const slots = cleanSlots(tp.slots);
+  // ช่องที่มีต้นปลูกอยู่ต้องยังมีอยู่ในแม่แบบ (ต้นจะย้ายตามช่องใหม่ ไม่หาย)
+  if (plantsAt(pt).some((pl) => !slots[pl.point.size][pl.point.slot])) return false;
+  pt.slots = slots; pt.adj = cleanAdjMap(tp.adj); pt.tpl = tp.id;
+  syncPlantsOf(pt); for (const pl of plantsAt(pt)) showPlant(pl);
+  return true;
+}
+
+const extActions = {
+  // ---- ตั้งค่าพืช ----
+  typeAllow(actor, p) {
+    const e = need(actor, "farmTypes"); if (e) return e;
+    const on = !!p.on;
+    let t = typeById(String(p.id || ""));
+    if (!t && on) {
+      const gp = GAME_PLANTS.find((g) => gameKeyId(g.key) === p.id);
+      if (!gp) return err("ไม่พบพืชนี้");
+      if (!bagOk()) return err("ต้องอัปเดต Portkey_Bag เป็น v1.4.1 ก่อน (ใช้สร้างเมล็ดและผลผลิต)");
+      t = typeFromGame(gp);
+      typesData.list.push(t);
+      save("types");
+      log("farmType", actor, null, { create: t.id });
+      pushAll();
+      return `เปิดให้ปลูก${t.name} · สร้างไอเท็ม "${bag().itemLabel(t.seed)}" และผลผลิตในกระเป๋าแล้ว`;
+    }
+    if (!t) return null;
+    t.enabled = on;
+    save("types"); pushAll();
+    log("farmType", actor, null, { [on ? "enable" : "disable"]: t.id });
+    return on ? `เปิดให้ปลูก${t.name}` : `ปิด${t.name} (ต้นที่ปลูกอยู่โตต่อได้)`;
+  },
+  // v2.0.0 ขายเมล็ดในร้าน: บันทึกทีละร้าน rows = [{ itemId, price | null }]
+  seedShopSave(actor, p) {
+    const e = need(actor, "farmTypes"); if (e) return e;
+    if (!bag() || typeof bag().setShopItem !== "function") return err("ต้องอัปเดต Portkey_Bag เป็น v1.4.1 ก่อน");
+    const shop = (bag().shops() || []).find((x) => x.id === String(p.shopId || ""));
+    if (!shop) return err("ไม่พบร้าน");
+    const seeds = new Set(typesData.list.map((t) => t.seed).filter(Boolean));
+    const by = (sessionOf(actor) || {}).name || actor.nickname;
+    let on = 0, off = 0, bad = 0;
+    for (const r of (Array.isArray(p.rows) ? p.rows : []).slice(0, 200)) {
+      const itemId = String((r || {}).itemId || "");
+      if (!seeds.has(itemId)) { bad++; continue; }
+      const price = r.price === null || r.price === undefined || r.price === "" ? null : Math.max(0, Math.trunc(Number(r.price) || 0));
+      if (bag().setShopItem(shop.id, itemId, price, by)) { if (price === null) off++; else on++; } else bad++;
+    }
+    log("farmShop", actor, null, { shop: shop.name, on, off });
+    return `บันทึกร้าน ${shop.name} · ขาย ${on} อย่าง${off ? ` · เอาออก ${off} อย่าง` : ""}${bad ? ` · ข้าม ${bad}` : ""}`;
+  },
+  // v2.6.0 ร้านรับซื้อผลผลิต (Portkey_Bag v1.6.0): rows = [{ itemId, price | null }] · null = เลิกรับซื้อ
+  yieldShopSave(actor, p) {
+    const e = need(actor, "farmTypes"); if (e) return e;
+    if (!bag() || typeof bag().setShopBuyItem !== "function") return err("ต้องอัปเดต Portkey_Bag เป็น v1.6.0 ก่อน");
+    const shop = (bag().shops() || []).find((x) => x.id === String(p.shopId || ""));
+    if (!shop) return err("ไม่พบร้าน");
+    const crops = new Set(typesData.list.flatMap((t) => (t.yields || []).map((y) => y.itemId)).filter(Boolean));
+    const by = (sessionOf(actor) || {}).name || actor.nickname;
+    let on = 0, off = 0, bad = 0;
+    for (const r of (Array.isArray(p.rows) ? p.rows : []).slice(0, 200)) {
+      const itemId = String((r || {}).itemId || "");
+      if (!crops.has(itemId)) { bad++; continue; }
+      const price = r.price === null || r.price === undefined || r.price === "" ? null : Math.max(0, Math.trunc(Number(r.price) || 0));
+      if (bag().setShopBuyItem(shop.id, itemId, price, by)) { if (price === null) off++; else on++; } else bad++;
+    }
+    log("farmShopBuy", actor, null, { shop: shop.name, on, off });
+    return `บันทึกร้าน ${shop.name} · รับซื้อ ${on} อย่าง${off ? ` · เลิกรับซื้อ ${off} อย่าง` : ""}${bad ? ` · ข้าม ${bad}` : ""}`;
+  },
+  typeSave(actor, p) {
+    const e = need(actor, "farmTypes"); if (e) return e;
+    const i = typesData.list.findIndex((t) => t.id === p.id);
+    if (i < 0) return err("ไม่พบชนิดพืช");
+    const before = typesData.list[i];
+    const t = cleanType({ ...p, id: undefined, gameKey: undefined }, before);
+    t.id = before.id; t.gameKey = before.gameKey || "";
+    { const gs = gameSize(t); if (gs) t.size = gs; }   // v2.8.0 พืชจากเกมใช้ขนาดตามเกมเสมอ
+    typesData.list[i] = t;
+    // v2.9.5 ไม่เอารูปต้นไปทับรูปไอเท็มในกระเป๋าแล้ว (รูปเมล็ด/ผลผลิตใช้รูปของไอเท็มที่เลือก รูปต้นแยกต่างหาก)
+    if (bagOk()) {
+      // ชื่อที่โชว์ในกระเป๋า (เว้นว่าง = ไม่เปลี่ยน)
+      const lb = (x) => (typeof x === "string" ? x.trim().slice(0, 40) : "");
+      if (t.seed && lb(p.seedLabel)) bag().setItem(t.seed, { label: lb(p.seedLabel) });
+      if (crop && lb(p.yieldLabel)) bag().setItem(crop, { label: lb(p.yieldLabel) });
+    }
+    save("types");
+    for (const pl of plantsData.list) if (pl.type === t.id) { if (pl.point && pl.point.size !== t.size) continue; showPlant(pl); }
+    log("farmType", actor, null, { edit: t.id, before, after: t });
+    pushAll();
+    return `บันทึก ${t.name}`;
+  },
+  typeDelete(actor, p) {
+    const e = need(actor, "farmTypes"); if (e) return e;
+    const t = typeById(p.id); if (!t) return err("ไม่พบชนิดพืช");
+    const gone = plantsData.list.filter((x) => x.type === t.id);
+    for (const x of gone) removePlant(x, null);
+    typesData.list = typesData.list.filter((x) => x !== t);
+    save("types");
+    log("farmType", actor, null, { delete: t.id, removedPlants: gone.length });
+    return `ลบค่าที่ตั้งของ${t.name}${gone.length ? ` (ต้นที่ปลูกอยู่ ${gone.length} ต้นหายไปด้วย)` : ""} · ไอเท็มในกระเป๋ายังอยู่`;
+  },
+  // 👁 วางโมเดลตรงหน้า 20 วินาที · only = ดูเฉพาะขั้นนั้น (ค่าเริ่มต้น = ตอนโตเต็มที่)
+  previewStages(actor, p) {
+    if (!anyPerm(actor, "farmTypes")) return err("คุณไม่มีสิทธิ์");
+    const all = (Array.isArray(p.stages) ? p.stages : []).slice(0, 8);
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    clearPreview(actor);
+    let idx = p.only === undefined || p.only === null || p.only === "" ? all.length - 1 : int(p.only, 0, all.length - 1, all.length - 1);
+    let model = ""; for (let i = idx; i >= 0 && !model; i--) if (isGamePath((all[i] || {}).model)) model = all[i].model;
+    if (!model) return err("ยังไม่ได้เลือกโมเดล");
+    const s = frontOf(at, settings.previewCm || 120), key = `${RES}-preview-${actor.id}-${(fxSeq++).toString(36)}`;
+    if (!worldObject(key, model, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale: num((all[idx] || {}).scale, 0.05, 10, 1), collision: false, ttl: 25 }, s.areaId)) return err("วางโมเดลไม่ได้");
+    previewKeys.set(actor.id, { keys: [key], timer: setTimeout(() => clearPreview(actor), 20500) });
+    return null;
+  },
+  // v2.8.0 ▶ ดูการเติบโต: วางโมเดลทีละขั้นตรงหน้า ขั้นละ 2 วินาที วนจนหยุด (ไม่เกิน 30 วินาที)
+  previewGrow(actor, p) {
+    if (!anyPerm(actor, "farmTypes")) return err("คุณไม่มีสิทธิ์");
+    const st = (Array.isArray(p.stages) ? p.stages : []).slice(0, 8).map((x, i, a) => { let m = ""; for (let j = i; j >= 0 && !m; j--) if (isGamePath((a[j] || {}).model)) m = a[j].model; return { model: m, scale: num((x || {}).scale, 0.05, 10, 1) }; }).filter((x) => x.model);
+    if (!st.length) return err("ยังไม่ได้เลือกโมเดล");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    clearPreview(actor);
+    const s = frontOf(at, settings.previewCm || 120), stepMs = int(p.stepSec, 1, 10, 2) * 1000;
+    // v2.9.3 วางโมเดลทุกขั้นไว้ใต้ดินตั้งแต่แรก ให้เกมโหลดรอไว้ แล้วยกขึ้นมาทีละขั้นด้วย setPosition
+    // (เดิมสร้างใหม่ทุก 2 วิ โมเดลยังโหลดไม่ทันก็ถูกลบ เลยไม่เห็นต้น)
+    const HIDE = 5000, rec = { keys: [], timer: null, tick: null }, objs = [];
+    st.forEach((x, k) => {
+      const key = `${RES}-preview-${actor.id}-${(fxSeq++).toString(36)}`;
+      const o = worldObject(key, x.model, { x: s.x, y: s.y, z: s.z - HIDE, yaw: s.yaw, scale: x.scale, collision: false, ttl: 35 }, s.areaId);
+      if (o) rec.keys.push(key);
+      objs.push({ o, key, x });
+    });
+    if (!rec.keys.length) return err("วางโมเดลไม่ได้");
+    const canMove = objs.every((e) => !e.o || typeof e.o.setPosition === "function");
+    let i = 0, cur = null;
+    const show = () => {
+      const e = objs[i % objs.length];
+      if (canMove) {
+        if (cur && cur !== e && cur.o) { try { cur.o.setPosition(s.x, s.y, s.z - HIDE); } catch { /* ไม่เป็นไร */ } }
+        if (e.o) { try { e.o.setPosition(s.x, s.y, s.z); } catch { /* ไม่เป็นไร */ } }
+      } else {   // ไม่มี setPosition: สร้างใหม่ที่ตำแหน่งจริง (โมเดลโหลดรอไว้แล้วจากใต้ดิน)
+        if (cur && cur.vis) { dropObject(cur.vis); rec.keys = rec.keys.filter((k) => k !== cur.vis); cur.vis = ""; }
+        const key = `${RES}-preview-${actor.id}-${(fxSeq++).toString(36)}`;
+        if (worldObject(key, e.x.model, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale: e.x.scale, collision: false, ttl: 35 }, s.areaId)) { rec.keys.push(key); e.vis = key; }
+      }
+      cur = e;
+      try { toast(actor, i % st.length === st.length - 1 ? `🌳 โตเต็มที่ (${st.length}/${st.length})` : `🌱 ขั้น ${(i % st.length) + 1}/${st.length}`); } catch { /* ไม่เป็นไร */ }
+      i++;
+    };
+    show();
+    rec.tick = setInterval(show, stepMs);
+    rec.timer = setTimeout(() => clearPreview(actor), 30500);
+    previewKeys.set(actor.id, rec);
+    return null;
+  },
+  // v2.6.4 ▶ ลองเก็บตรงหน้า: เล่นชุดตอนเก็บ (ค่ากลางจาก F6 ที่ยังไม่บันทึก) ที่พื้นตรงหน้า
+  hvTry(actor, p) {
+    if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+    if (!effOk()) return err("ต้องเปิด Portkey_Effects ก่อน");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    const refs = Object.fromEntries(FX_HV_KINDS.map((k) => [k, setRef(((p && p.sets) || settings.harvest.sets || {})[k], false)]));
+    if (!Object.values(refs).some(Boolean)) return err("ยังไม่ได้เลือกชุดเลย");
+    const spot = frontOf(at, 150);
+    try { effects().stop(actor); fxPlay(actor, refs, { at: spot }, 3); } catch (e) { return err("เล่นชุดไม่ได้"); }
+    return null;
+  },
+  previewStop(actor) { clearPreview(actor); try { effOk() && effects().stop(actor); } catch { /* ไม่เป็นไร */ } stopFxPreview(actor); try { actor.clearProp(); } catch { /* ไม่เป็นไร */ } send(actor, "pkfarm:clipStop", {}); return null; },
+  // 👁 ลองท่าบนตัวเอง
+  previewClip(actor, p) {
+    if (!anyPerm(actor, "farmSettings", "farmTypes")) return err("คุณไม่มีสิทธิ์");
+    if (!isGamePath(p.clip)) return err("ยังไม่ได้เลือกท่า");
+    send(actor, "pkfarm:clip", { clip: p.clip, seconds: num(p.seconds, 1, 15, 4), hold: !!p.hold });
+    return null;
+  },
+  // 👁 ดูเอฟเฟกต์: เล่นวนจนกว่าจะกดหยุด · where "front" ตรงหน้า / "head" เหนือหัว · scale ×1 ×2 ×5 · มีวงทองบอกจุด
+  previewFx(actor, p) {
+    if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+    if (!fxOk()) return err("ArcaneMP เวอร์ชันนี้ยังไม่มีระบบเอฟเฟกต์ (Fx)");
+    const path = String(p.fx || "");
+    if (!isFxPath(path)) return err("ยังไม่ได้เลือกเอฟเฟกต์");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    stopFxPreview(actor);
+    const spot = p.where === "head" ? { x: at.x, y: at.y, z: at.z + 120, areaId: at.areaId } : { ...frontOf(at, 300), z: at.z - FEET + 30 };
+    const scale = [1, 2, 5].includes(Number(p.scale)) ? Number(p.scale) : 1;
+    const job = { keys: [], timer: null };
+    const play = () => { const k = `${RES}-pv-${actor.id}-${(fxSeq++).toString(36)}`; if (spawnFx(k, path, spot, { scale, ttl: 4 })) { job.keys.push(k); if (job.keys.length > 3) dropFx(job.keys.shift()); } };
+    play(); job.timer = setInterval(play, 3500);
+    fxPreviews.set(actor.id, job);
+    send(actor, "pkfarm:mark", { ...spot, r: 40 * scale, h: 10 });
+    return null;
+  },
+  // 👁 ลองบัวลอยรดน้ำตรงหน้า (ค่าที่กำลังแก้ ยังไม่ต้องบันทึก)
+  previewCan(actor, p) {
+    if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    const c = cleanSettings({ can: p.can || {} }, settings).can;
+    const spot = frontOf(at, 200), sets = c.sets || {}, total = canTotal(c, 1);
+    if (!c.model && c.noWater && !CAN_SET_KINDS.some((k) => sets[k])) return err("ไม่ใช้ทั้งบัวและสายน้ำ = ปลูกทันที ไม่มีอะไรให้ดู");
+    if (c.model || !c.noWater) playCan(spot, { ...c, sec: total }, at, c.noWater ? { water: "" } : {});
+    const fx = plantFx(actor, sets, spot, total * 1000 + 200);   // v2.6.3 ชุดจากคลังเอฟเฟกต์ · v2.7.0 + ของในมือ ของโผล่ ชุดรวม
+    if (c.clip && !fx.anim) send(actor, "pkfarm:clip", { clip: c.clip, seconds: Math.max(c.clipSec, total) });
+    return null;
+  },
+  // ---- จุดปลูก ----
+  pointFromProps(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    if (!props()) return err("ต้องเปิด Portkey_Props ก่อน");
+    let n = 0;
+    for (const id of (Array.isArray(p.ids) ? p.ids : []).slice(0, 100)) { let pr = null; try { pr = props().get(String(id)); } catch { pr = null; } if (pr && pointFromProp(actor, pr)) n++; }
+    pushAll();
+    return n ? `สร้างจุดปลูก ${n} จุด` : err("ไม่มีพร็อพที่สร้างได้ (เป็นจุดปลูกอยู่แล้ว)");
+  },
+  pointSave(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const pt = pointById(p.id); if (!pt) return err("ไม่พบจุดปลูก");
+    if (p.name !== undefined) pt.name = String(p.name).trim().slice(0, 30) || pt.name;
+    if (p.slots) {
+      const next = cleanSlots(p.slots);
+      // ช่องที่ถูกลบ: ต้นในช่องนั้นหายไป
+      for (const pl of plantsAt(pt)) if (!next[pl.point.size][pl.point.slot]) removePlant(pl, "slot removed");
+      pt.slots = next;
+    }
+    if (p.adj) pt.adj = cleanAdjMap(p.adj);
+    save("points"); syncPlantsOf(pt); for (const pl of plantsAt(pt)) showPlant(pl);
+    return `บันทึก ${pt.name}`;
+  },
+  pointHere(actor) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    const n = pointsData.list.filter((x) => x.ground).length + 1;
+    const pt = { id: newId("k"), name: `จุดปลูกพื้นดิน ${n}`, propId: "", model: "", ground: true, x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z - FEET), yaw: Math.round(at.yaw || 0), areaId: at.areaId || "Overland", slots: groundSlots(), adj: {} };
+    pointsData.list.push(pt);
+    save("points"); pushAll();
+    log("farmPoint", actor, null, { create: pt.name, ground: true });
+    try { admin().sendToAdminUI(actor, "farm.open", { kind: "point", id: pt.id }); } catch { /* ไม่เป็นไร */ }
+    return `สร้าง ${pt.name} ตรงที่ยืนแล้ว`;
+  },
+  pointDelete(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const ids = Array.isArray(p.ids) ? p.ids.slice(0, 500) : [p.id];
+    let pts = 0, n = 0, last = "";
+    for (const id of ids) { const pt = pointById(String(id || "")); if (!pt) continue; const k = deletePoint(pt, null); n += k; pts++; last = pt.name; log("farmPoint", actor, null, { delete: pt.name, removedPlants: k }); }
+    if (!pts) return err("ไม่พบจุดปลูก");
+    return `ลบ${pts > 1 ? ` ${pts} จุด` : `จุดปลูก ${last}`}${n ? ` (ต้นที่ปลูกอยู่ ${n} ต้นหายไปด้วย)` : ""} · พร็อพยังอยู่`;
+  },
+  // v2.4.0 ⏸ ปิด/▶ เปิดจุดชั่วคราว และ 📍 ตั้งชื่อพื้นที่ (เลือกหลายจุดได้)
+  pointsSet(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const ids = Array.isArray(p.ids) ? p.ids.slice(0, 500) : [p.id];
+    let n = 0;
+    for (const id of ids) {
+      const pt = pointById(String(id || "")); if (!pt || pt.temp) continue;
+      if (p.paused !== undefined) pt.paused = !!p.paused;
+      if (p.area !== undefined) pt.area = String(p.area || "").trim().slice(0, 30);
+      n++;
+    }
+    if (!n) return err("ไม่พบจุดปลูก");
+    save("points"); pushAll();
+    log("farmPoint", actor, null, { set: n, paused: p.paused, area: p.area });
+    return p.paused !== undefined ? `${p.paused ? "⏸ ปิด" : "▶ เปิด"}จุดปลูก ${n} จุดแล้ว${p.paused ? " · ต้นเดิมยังโตและเก็บได้" : ""}` : `ตั้งพื้นที่ "${String(p.area || "").trim() || "(ไม่มี)"}" ให้ ${n} จุดแล้ว`;
+  },
+  // v2.4.0 🔧 ซ่อมจุดที่ไม่พบพร็อพ: วางกระถางของฟาร์มเองแทนที่ตำแหน่งเดิม (ต้นที่ปลูกอยู่ยังอยู่)
+  pointRepair(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดปลูก");
+    if (basePose(pt)) return err("จุดนี้ไม่มีปัญหา");
+    const tp = pt.tpl ? tplById(pt.tpl) : null;
+    const mode = ["aim", "ground"].includes(p.mode) ? p.mode : "own";
+    if (mode === "aim") {
+      if (!props()) return err("ต้องเปิด Portkey_Props ก่อน");
+      const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+      const taken = new Set(pointsData.list.filter((x) => x !== pt && x.propId).map((x) => x.propId));
+      let best = null, bd = 500;
+      for (const pr of (props().list() || [])) {
+        if (taken.has(pr.id) || (pr.areaId || "Overland") !== (at.areaId || "Overland")) continue;
+        const d = Math.hypot(pr.x - at.x, pr.y - at.y, (pr.z - at.z) * 0.5);
+        if (d < bd) { bd = d; best = pr; }
+      }
+      if (!best) return err("ไม่เจอพร็อพที่ยังไม่ได้ใช้ในระยะ 5 เมตร · ไปยืนข้างพร็อพก่อน");
+      pt.propId = best.id; pt.model = ""; pt.ground = false;
+      pt.x = best.x; pt.y = best.y; pt.z = best.z; pt.yaw = best.yaw || 0; pt.areaId = best.areaId || "Overland";
+      missProp.delete(pt.id);
+      syncPlantsOf(pt); save("points"); pushAll();
+      log("farmPoint", actor, null, { repair: pt.name, prop: best.id });
+      return `ผูก ${pt.name} กับพร็อพ "${best.name || best.id}" แล้ว`;
+    }
+    const model = mode === "ground" ? "" : (tp && tp.model) || (isGamePath(pt.model) ? pt.model : "");
+    pt.propId = ""; pt.model = model; pt.ground = !model;
+    if (tp && tp.scale) pt.scale = tp.scale;
+    showOwnPot(pt);
+    syncPlantsOf(pt);
+    save("points");
+    log("farmPoint", actor, null, { repair: pt.name });
+    return model ? `ซ่อม ${pt.name} แล้ว · วางกระถางใหม่ที่ตำแหน่งเดิม` : `ซ่อม ${pt.name} แล้ว · ใช้เป็นช่องปลูกบนพื้น (ไม่รู้โมเดลกระถางเดิม)`;
+  },
+  // ---- แม่แบบกระถาง (พร็อพ + ช่องปลูก + ค่าปรับของทุกพืช) ----
+  templateSave(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const pt = pointById(p.id); if (!pt) return err("ไม่พบจุดปลูก");
+    const model = propModel(pt) || (isGamePath(pt.model) ? pt.model : "");
+    const prev = p.tplId ? tplById(String(p.tplId)) : null;
+    const tp = cleanTpl({ name: p.name || pt.name, model, scale: pt.propId ? propScale(pt) : num(pt.scale, 0.05, 10, 1), slots: pt.slots, adj: pt.adj || {} }, prev);
+    if (prev) Object.assign(prev, tp); else { if (tplData.list.length >= 200) return err("แม่แบบได้สูงสุด 200 อัน"); tplData.list.push(tp); }
+    pt.tpl = tp.id;
+    save("templates"); save("points");
+    log("farmTemplate", actor, null, { [prev ? "update" : "create"]: tp.name, from: pt.name });
+    return `${prev ? "อัปเดต" : "บันทึก"}แม่แบบ "${tp.name}" แล้ว`;
+  },
+  templateCanReset(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.id || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    delete tp.can; save("templates"); pushAll();
+    return `แม่แบบ "${tp.name}" กลับไปใช้บัวค่ารวมแล้ว`;
+  },
+  templateRename(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.id || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    tp.name = String(p.name || "").trim().slice(0, 40) || tp.name;
+    save("templates");
+    return `เปลี่ยนชื่อเป็น "${tp.name}"`;
+  },
+  // v2.4.0 📄 ทำสำเนาแม่แบบ
+  templateCopy(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.id || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    if (tplData.list.length >= 200) return err("แม่แบบได้สูงสุด 200 อัน");
+    const cp = cleanTpl({ name: `${tp.name} (สำเนา)`.slice(0, 40), model: tp.model, scale: tp.scale, slots: clone(tp.slots), adj: clone(tp.adj || {}) });
+    tplData.list.splice(tplData.list.indexOf(tp) + 1, 0, cp);
+    save("templates");
+    log("farmTemplate", actor, null, { copy: tp.name });
+    try { admin().sendToAdminUI(actor, "farm.open", { kind: "tpl", id: cp.id }); } catch { /* ไม่เป็นไร */ }
+    return `ทำสำเนา "${tp.name}" แล้ว`;
+  },
+  templateDelete(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.id || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    tplData.list = tplData.list.filter((x) => x !== tp);
+    save("templates");
+    log("farmTemplate", actor, null, { delete: tp.name });
+    return `ลบแม่แบบ "${tp.name}" · กระถางที่วางไปแล้วยังอยู่`;
+  },
+  // ใช้แม่แบบกับกระถางที่เลือก (ids = จุดปลูกหลายจุดก็ได้)
+  templateApply(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.tplId || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    const ids = Array.isArray(p.ids) ? p.ids : [p.id];
+    let done = 0, skipped = 0;
+    for (const id of ids.slice(0, 200)) { const pt = pointById(String(id || "")); if (!pt) continue; if (applyTpl(pt, tp)) done++; else skipped++; }
+    save("points"); pushAll();
+    log("farmTemplate", actor, null, { apply: tp.name, done, skipped });
+    return done ? `ใช้แม่แบบ "${tp.name}" กับ ${done} จุด${skipped ? ` · ข้าม ${skipped} จุดที่มีต้นปลูกอยู่ในช่องที่แม่แบบไม่มี` : ""}` : err("ใช้ไม่ได้: มีต้นปลูกอยู่ในช่องที่แม่แบบไม่มี");
+  },
+  // v2.3.0 วางกระถางจากแม่แบบแบบวางพร็อพ (กระถางตามจุดที่มอง · Q/E หมุน · G วาง · Backspace ยกเลิก) แล้วลากปรับละเอียด
+  templatePlace(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.tplId || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    return startPlace(actor, { model: tp.model || "", scale: tp.scale || 1, tplId: tp.id, then: "giz", title: tp.model ? `📍 วางกระถาง · ${tp.name}` : `📍 วางช่องปลูก · ${tp.name}` });
+  },
+  // ✏️ แก้แม่แบบในเกม: วางกระถางจากแม่แบบ แล้วเข้าขั้น 2/3 · เสร็จแล้วกระถางนี้อยู่ในรายการจุดปลูก (ยกเลิก = ลบทิ้ง)
+  templateEdit(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.tplId || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    return startPlace(actor, { model: tp.model || "", scale: tp.scale || 1, tplId: tp.id, then: "edit", title: `✏️ วางกระถางเพื่อแก้แม่แบบ · ${tp.name}` });
+  },
+  // ➕ สร้างแม่แบบใหม่จากโมเดลกระถาง: วาง › ตั้งช่องปลูก › ลากพืช › บันทึกเป็นแม่แบบ
+  templateNew(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const noProp = !!p.noProp, model = noProp ? "" : String(p.model || "").trim();
+    if (!noProp && !isGamePath(model)) return err("เลือกโมเดลกระถางก่อน (path ขึ้นต้นด้วย /Game/)");
+    return startPlace(actor, { model, scale: num(p.scale, 0.05, 10, 1), tplId: "", then: "new", name: String(p.name || "").trim().slice(0, 40), title: noProp ? "➕ วางช่องปลูกสำหรับแม่แบบใหม่ (ไม่มีพร็อพ)" : "➕ วางกระถางสำหรับแม่แบบใหม่" });
+  },
+  // 👁 ดูแม่แบบ: กระถาง + ต้นตัวอย่างโตเต็มที่ทุกช่องตรงหน้า
+  templatePreview(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.tplId || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    clearPreview(actor);
+    const base = { ...frontOf(at, 260), yaw: at.yaw + 180 };
+    const keys = [];
+    const put = (model, o) => { const key = `${RES}-tpv-${actor.id}-${(ghostSeq++).toString(36)}`; if (worldObject(key, model, { ...o, collision: false, streamRange: 8000 }, base.areaId)) keys.push(key); };
+    if (tp.model) put(tp.model, { x: base.x, y: base.y, z: base.z, yaw: base.yaw, scale: tp.scale || 1 });
+    let n = 0;
+    for (const z of SIZES) {
+      const t = typesData.list.find((x) => x.size === z && x.enabled && stageModel(x, x.stages.length - 1)) || typesData.list.find((x) => x.size === z && stageModel(x, x.stages.length - 1));
+      if (!t) continue;
+      const a = (tp.adj || {})[t.id] ? cleanAdj(tp.adj[t.id]) : null;
+      for (const sl of tp.slots[z] || []) { const w = slotPos(base, withAdj(sl, a)); put(stageModel(t, t.stages.length - 1), { x: w.x, y: w.y, z: w.z, yaw: w.yaw, scale: stageScale(t, t.stages.length - 1) * (a ? a.scale : 1) }); n++; }
+    }
+    previewKeys.set(actor.id, { keys, timer: setTimeout(() => clearPreview(actor), 120500) });
+    return keys.length ? null : err("ดูไม่ได้ (ไม่มีโมเดลกระถาง/พืช)");
+  },
+  // 📦 ย้ายกระถางมาตรงที่ยืน
+  pointMoveHere(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดปลูก");
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    const pos = { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z - FEET), yaw: Math.round(at.yaw || 0) };
+    if (pt.propId) {
+      if (!props()) return err("ต้องเปิด Portkey_Props ก่อน");
+      let pr = null; try { pr = props().get(pt.propId); } catch { pr = null; }
+      if (!pr) return err("ไม่พบพร็อพของจุดนี้");
+      if ((pr.areaId || "Overland") !== at.areaId) return err("อยู่คนละพื้นที่กับกระถาง (ย้ายข้ามพื้นที่ไม่ได้)");
+      movePot(pt, pos);
+    } else {
+      Object.assign(pt, pos, { areaId: at.areaId });
+      dropObject(ownPotKey(pt)); showOwnPot(pt); syncPlantsOf(pt);
+    }
+    save("points"); pushAll();
+    log("farmPoint", actor, null, { moveHere: pt.name });
+    return `ย้าย ${pt.name} มาตรงที่ยืนแล้ว · เดินออกมาก่อนจะเห็นชัด`;
+  },
+  // ---- โหมดย่อหน้าต่างแล้วทำในโลก ----
+  buildStart(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    if (p.kind === "setup") {
+      const pt = p.id ? pointById(String(p.id)) : null;
+      if (p.id && !pt) return err("ไม่พบจุดปลูก");
+      if (pt && !basePose(pt)) return err("ไม่พบพร็อพของจุดนี้");
+      if (!pt && !props()) return err("ต้องเปิด Portkey_Props ก่อน");
+      const step = pt ? int(p.step, 2, 3, 2) : 1;
+      const b = { kind: "setup", step, pointId: pt ? pt.id : "", size: pt ? (SIZES.find((z) => (pt.slots[z] || []).length) || "s") : "s", sel: -1, one: false, typeId: "", undo: pt ? { slots: clone(pt.slots), adj: clone(pt.adj || {}) } : null };
+      if (pt && SIZES.includes(p.size)) b.size = p.size;
+      if (pt && step === 3) { const ts = setupTypes(pt); b.typeId = (p.typeId && ts.some((t) => t.id === p.typeId)) ? p.typeId : ts[0] ? ts[0].id : ""; }
+      if (pt && p.edit) {   // v2.3.1 ✏️ แก้จุดปลูก: วาร์ปไปที่จุด · บันทึกแค่จุดนี้ (ไม่แตะแม่แบบ)
+        b.pointOnly = true;
+        const bp = basePose(pt);
+        try { actor.teleport(bp.x - 150, bp.y, bp.z + 120); } catch { try { actor.setPosition(bp.x - 150, bp.y, bp.z + 120); } catch { /* ไม่เป็นไร */ } }
+      }
+      startBuild(actor, b);
+      return null;
+    }
+    if (p.kind === "pot") {
+      const pt = pointById(p.id); if (!pt) return err("ไม่พบจุดปลูก");
+      const b = basePose(pt); if (!b) return err("ไม่พบพร็อพของจุดนี้");
+      startBuild(actor, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: b.x, y: b.y, z: b.z, yaw: b.yaw || 0 } });
+      return null;
+    }
+    if (p.kind === "hp") {   // v2.3.1 👁 ปรับปุ่มเก็บเกี่ยวในเกม: กระถาง + ต้นโตเต็มที่ตัวอย่าง + ปุ่ม/ป้ายจริง
+      if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+      const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+      const t = typesData.list.find((x) => x.enabled && stageModel(x, x.stages.length - 1)) || typesData.list.find((x) => stageModel(x, x.stages.length - 1));
+      if (!t) return err("ยังไม่มีพืชที่มีโมเดล (เปิดพืชในหน้าตั้งค่าพืชก่อน)");
+      const spot = frontOf(at, 220), key = `${RES}-hp-${actor.id}`;
+      if (SAMPLE_POT) worldObject(key + "-pot", SAMPLE_POT, { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, scale: 1, collision: false, streamRange: 15000 }, spot.areaId);
+      const sc = stageScale(t, t.stages.length - 1), pz = spot.z + soilU({ slots: defaultSlots() });
+      worldObject(key + "-plant", stageModel(t, t.stages.length - 1), { x: spot.x, y: spot.y, z: pz, yaw: spot.yaw, scale: sc, collision: false, streamRange: 15000 }, spot.areaId);
+      const cfg = { harvestZ: settings.prompt.harvestZ, harvestScale: settings.prompt.harvestScale, labelZ: settings.label.zCm, labelScale: settings.label.scale, plantZ: settings.prompt.plantZ, plantScale: settings.prompt.scale, view: "harvest", ...(p.cfg || {}) };
+      startBuild(actor, { kind: "hp", key, cfg, start: { ...cfg }, plant: { x: spot.x, y: spot.y, z: pz, h: 40 + 60 * sc, type: t.id, name: t.name } });
+      return null;
+    }
+    if (p.kind === "hva") {   // v2.6.4 🎬 ตั้งค่าแอนิเมชั่นตอนเก็บในเกม: กระถาง + ต้นโตเต็มที่ตรงหน้า
+      if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+      if (!effOk()) return err("ต้องเปิด Portkey_Effects ก่อน");
+      const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+      const spot = frontOf(at, 220), key = `${RES}-hva-${actor.id}`;
+      const b = { kind: "hva", key, spot, target: "", draft: {}, types: typesData.list.filter((t) => stageModel(t, t.stages.length - 1)) };
+      const tid = String(p.typeId || "");
+      if (tid && typeById(tid)) b.target = tid;
+      if (p.sets && !b.target) {   // ค่าที่แก้ใน F6 แต่ยังไม่บันทึก
+        const ds = Object.fromEntries(FX_HV_KINDS.map((k) => [k, setRef(p.sets[k], false)]));
+        if (FX_HV_KINDS.some((k) => ds[k] !== ((settings.harvest.sets || {})[k] || ""))) b.draft[""] = ds;
+      }
+      if (SAMPLE_POT) worldObject(key + "-pot", SAMPLE_POT, { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, scale: 1, collision: false, streamRange: 15000 }, spot.areaId);
+      startBuild(actor, b);
+      return null;
+    }
+    if (p.kind === "got") {   // v2.6.3 📐 ตั้งตำแหน่งการ์ดแจ้งเตือนบนจอ (ลากในเกม)
+      if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+      const c = p.cfg || {}, h = settings.harvest;
+      startBuild(actor, { kind: "got", got: gotPos({ ...h.got, ...(c.got || {}) }), steal: stealPos({ ...h.steal, ...(c.steal || {}) }), stealTpl: String((c.steal && c.steal.text) || h.steal.text || STEAL_TEXT) });
+      return null;
+    }
+    if (p.kind === "can") {
+      if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
+      const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+      // v2.7.9 ปรับบัวที่กระถางจริง (pointId): ใช้ตำแหน่งและทิศของกระถางนั้น บันทึกเป็นบัวของแม่แบบที่จุดนี้ใช้
+      const ptAt = p.pointId ? pointById(String(p.pointId)) : null;
+      if (p.pointId && !ptAt) return err("ไม่พบจุดปลูก");
+      const ptBase = ptAt ? basePose(ptAt) : null;
+      if (ptAt && !ptBase) return err("หากระถางของจุดนี้ไม่เจอ");
+      if (ptAt && !ptAt.tpl) return err("จุดนี้ไม่ได้ใช้แม่แบบ · ปรับได้ที่ 🫖 บัวรดน้ำ (ค่ารวม)");
+      if (ptAt && !tplById(ptAt.tpl)) return err("ไม่พบแม่แบบของจุดนี้");
+      if (ptAt) p.tplId = ptAt.tpl;
+      let tp = p.tplId ? tplById(String(p.tplId)) : null;
+      if (p.tplId && !tp) return err("ไม่พบแม่แบบ");
+      // v2.9.2 เปิดจากแม่แบบหรือค่ารวม: ถ้ายืนใกล้จุดปลูกจริงที่ใช้บัวชุดนี้ (ไม่เกิน 8 ม.) ปรับที่กระถางจริงเลย
+      // เดิมใช้กระถางตัวอย่างที่พื้น แม่แบบที่วางบนโต๊ะ/รางเอง (ไม่มีพร็อพ) จึงตั้งความสูงเทียบพื้น ตอนปลูกจริงบัวลอยสูงเกิน
+      let auto = null;
+      if (!ptAt) {
+        let bd = 800;
+        for (const q of pointsData.list) {
+          const qt = q.tpl ? tplById(q.tpl) : null;
+          if (tp ? q.tpl !== tp.id : (qt && qt.can)) continue;
+          const b = basePose(q); if (!b || (b.areaId || "Overland") !== (at.areaId || "Overland")) continue;
+          const d = Math.hypot(b.x - at.x, b.y - at.y, b.z - at.z);
+          if (d < bd) { bd = d; auto = { pt: q, b }; }
+        }
+      }
+      const refBase = ptBase || (auto && auto.b) || null;
+      const spot = refBase ? { ...refBase, potFrame: true } : frontOf(at, 220);
+      if (auto) toast(actor, `🫖 ปรับบัวที่กระถางจริง: ${auto.pt.name || "จุดปลูกใกล้ ๆ"}`);
+      else if (!ptAt && (!tp || !tp.model)) toast(actor, "⚠️ ไม่มีกระถางจริงใกล้ ๆ · ความสูงจะเทียบกับพื้น ถ้ากระถางอยู่บนโต๊ะ/ราง ให้ยืนใกล้จุดปลูกนั้น (ไม่เกิน 8 ม.) แล้วเปิดใหม่", false);
+      const c = cleanSettings({ can: tp ? (tp.can || settings.can) : (p.can || {}) }, settings).can;
+      const fxs = waterFxList(c.fx);
+      const pot = { x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, areaId: spot.areaId, ...(refBase ? { potFrame: true } : {}) };
+      const potKey = `${RES}-cansample-${actor.id}`;
+      const potModel = tp ? tp.model : SAMPLE_POT || [...POT_MODELS][0] || "";
+      if (potModel && !refBase) worldObject(potKey, potModel, { x: pot.x, y: pot.y, z: pot.z, yaw: pot.yaw, scale: tp ? num(tp.scale, 0.05, 10, 1) : 1, collision: false, streamRange: 15000 }, pot.areaId);
+      const from = { x: at.x, y: at.y };
+      const cfg = { ...c, off: { ...c.off } };
+      const r = playCan(pot, cfg, from, { loop: true, id: `${RES}-canset-${actor.id}`, water: fxs[0] || "" });
+      startBuild(actor, { kind: "can", pot, from, cfg, fxList: fxs, fxIdx: 0, canId: r.id, potKey, tplId: tp ? tp.id : "" });
+      return null;
+    }
+    return err("ไม่รู้จักโหมดนี้");
+  },
+  buildStop(actor) { stopBuild(actor); return null; },
+  // ---- ต้นที่ปลูกอยู่ ----
+  plantRemove(actor, p) {
+    const e = need(actor, "farmRemove"); if (e) return e;
+    const ids = Array.isArray(p.ids) ? p.ids.slice(0, 1000) : [p.id];
+    let n = 0, back = 0;
+    for (const id of ids) {
+      const pl = plantsData.list.find((x) => x.id === id); if (!pl) continue;
+      const t = typeById(pl.type);
+      removePlant(pl, null); n++;
+      if (p.refund && t && t.seed && refundSeed(pl.owner, t.seed, 1)) back++;   // v2.4.0 เลือกคืนเมล็ดได้
+      log("farmRemove", actor, null, { plant: t ? t.name : pl.type, owner: pl.ownerName, refund: !!p.refund });
+    }
+    if (!n) return err("ไม่พบต้นนี้");
+    return `ลบต้นไม้ ${n} ต้นแล้ว${p.refund ? ` · คืนเมล็ด ${back} เมล็ด (คนที่ไม่ได้ออนไลน์จะได้ตอนเข้าเกม)` : " (ไม่คืนเมล็ด)"}`;
+  },
+  goTo(actor, p) {
+    if (!anyPerm(actor, "farmView", "farmPoints")) return err("คุณไม่มีสิทธิ์");
+    const x = Number(p.x), y = Number(p.y), z = Number(p.z);
+    if (![x, y, z].every(Number.isFinite)) return err("ตำแหน่งไม่ถูกต้อง");
+    try { actor.teleport(x + 120, y, z + 120); } catch { try { actor.setPosition(x + 120, y, z + 120); } catch { return err("วาร์ปไม่ได้"); } }
+    return null;
+  },
+  // ---- ตั้งค่าฟาร์ม ----
+  gotPosReset(actor) {   // v2.6.3 ↺ ตำแหน่งการ์ดแจ้งเตือนกลับค่าตั้งต้น
+    const e = need(actor, "farmSettings"); if (e) return e;
+    Object.assign(settings.harvest.got, gotPos({})); Object.assign(settings.harvest.steal, stealPos({}));
+    save("settings"); pushAll();
+    log("farmSettings", actor, null, { got: settings.harvest.got, steal: settings.harvest.steal });
+    try { admin().sendToAdminUI(actor, "farm.gotSaved", { got: settings.harvest.got, steal: settings.harvest.steal }); } catch { /* ไม่เป็นไร */ }
+    toast(actor, "ใช้ตำแหน่งตั้งต้นแล้ว");
+    return null;
+  },
+  settingsSave(actor, p) {
+    const e = need(actor, "farmSettings"); if (e) return e;
+    const before = clone(settings);
+    const next = cleanSettings(p, settings);
+    // v2.6.3 ตำแหน่งการ์ดบนจอตั้งในเกมเท่านั้น · บันทึกจาก F6 ไม่ทับค่าที่ตั้งไว้
+    for (const [k, keys] of Object.entries(POS_KEYS)) for (const x of keys) next.harvest[k][x] = settings.harvest[k][x];
+    for (const k of Object.keys(settings)) delete settings[k];
+    Object.assign(settings, next, { version: VERSION });
+    save("settings");
+    // รูปปุ๋ยใส่ให้ไอเท็มในกระเป๋าด้วย · ปุ๋ยใหม่ที่ยังไม่มีในกระเป๋าสร้างให้
+    if (bagOk()) {
+      registerWithBag();
+      settings.ferts.forEach((f, i) => { const old = (before.ferts || [])[i] || {}; if (f.itemId && f.image && (f.image !== old.image || f.itemId !== old.itemId)) bag().setItem(f.itemId, { image: f.image }); });
+    }
+    log("farmSettings", actor, null, { before, after: settings });
+    pushAll();
+    // v2.3.4 เตือนถ้าปุ่มชนกับปุ่มของสคริปต์อื่น (ดูตารางปุ่มใน Portkey_SIXSKI/README.md)
+    const clash = [...new Set([settings.keys.plant, settings.keys.harvest].filter((k) => ["t", "pageup", "page_up", "prior"].includes(k)))];
+    return clash.length ? `บันทึกแล้ว · ⚠ ปุ่ม ${clash.map((k) => k.toUpperCase()).join(", ")} ชนกับปุ่มของสคริปต์อื่น` : "บันทึกตั้งค่าฟาร์มแล้ว";
+  },
+};
+
+// ---------------------------------------------------------------------
+// v2.1.0 โหมดทำในโลก (หน้าต่างแอดมินย่อไปชิดขวาทุกครั้ง)
+//  setup = กำหนดจุดปลูกในเกม 3 ขั้น: 1 เลือกกระถาง (วงเรือง + F / คลิก) › 2 ช่องปลูก (วงบนดิน) › 3 ลากพืช
+//          Tab สลับ 🚶 เดิน / 🖱️ คลิก-ลาก (ฝั่งผู้เล่น)
+//  giz / pot = ลากย้ายกระถาง (ลูกศร)
+// ---------------------------------------------------------------------
+const builds = new Map();
+const MAXN = { s: 6, m: 3, l: 2 };
+const RING_R = { s: 12, m: 18, l: 26 };
+const ARRANGE_R = { s: 20, m: 22, l: 26 };
+// ---- v2.3.0 วางกระถางแบบวางพร็อพ (kind "place") ----
+function startPlace(actor, o) {
+  if (o.model && (!props() || typeof props().spawn !== "function")) return err("ต้องเปิด Portkey_Props v1.3.0 ก่อน");
+  const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+  const f = frontOf(at, 250), yaw = at.yaw || 0;
+  // v2.4.1 จุดกลางของช่องปลูกในแม่แบบอยู่ตรงหน้าพอดี (จุดหมุนของพร็อพบางอันไม่ได้อยู่กลางโต๊ะ)
+  const tp0 = o.tplId ? tplById(o.tplId) : null, mid = slotsMid(tp0 && tp0.slots);
+  const off = slotPos({ x: 0, y: 0, z: 0, yaw }, { f: mid.f, r: mid.r, u: 0 });
+  const b = { kind: "place", model: o.model, scale: o.scale || 1, tplId: o.tplId || "", then: o.then, name: o.name || "", title: o.title,
+    pos: { x: f.x - off.x, y: f.y - off.y, z: f.z, yaw, areaId: at.areaId }, key: `${RES}-place-${actor.id}` };
+  if (!b.model) { const tp = b.tplId ? tplById(b.tplId) : null; b.slots = tp ? cleanSlots(tp.slots) : groundSlots(); }
+  startBuild(actor, b);
+  return null;
+}
+// v2.3.0 แม่แบบไม่มีพร็อพ: โชว์ต้นตัวอย่างโตเต็มที่ตามช่องปลูกแทนกระถาง
+function placeSlotGhosts(b) {
+  const P = b.pos; b.pg = b.pg || [];
+  let i = 0;
+  for (const z of SIZES) {
+    const t = typesData.list.find((x) => x.size === z && x.enabled && stageModel(x, x.stages.length - 1)) || typesData.list.find((x) => x.size === z && stageModel(x, x.stages.length - 1));
+    for (const sl of b.slots[z] || []) {
+      const w = slotPos(P, sl), key = `${b.key}-g${i}`;
+      const g = b.pg[i];
+      if (g && g.obj) { try { g.obj.position = vec3(w.x, w.y, w.z); g.obj.rotation = rot3(0, w.yaw, 0); i++; continue; } catch { dropObject(key); } }
+      const model = t ? stageModel(t, t.stages.length - 1) : SAMPLE_POT;
+      b.pg[i] = { key, obj: worldObject(key, model, { x: w.x, y: w.y, z: w.z, yaw: w.yaw, scale: t ? stageScale(t, t.stages.length - 1) : 0.2, collision: false, streamRange: 8000 }, P.areaId) };
+      i++;
+    }
+  }
+}
+function placeDropGhosts(b) { for (const g of b.pg || []) dropObject(g.key); b.pg = []; dropObject(b.key); b.obj = null; }
+// V ค้าง = ดูต้นตัวอย่างจริงตามช่อง (ปล่อย = ซ่อน) · ใช้ตอนวางและตอนลากปรับจุดพื้นดิน
+function samplePlants(player, b, on, base, slots) {
+  for (const g of b.vg || []) dropObject(g); b.vg = [];
+  if (!on || !base) return;
+  let i = 0;
+  for (const z of SIZES) {
+    const t = typesData.list.find((x) => x.size === z && x.enabled && stageModel(x, x.stages.length - 1)) || typesData.list.find((x) => x.size === z && stageModel(x, x.stages.length - 1));
+    if (!t) continue;
+    for (const sl of (slots && slots[z]) || []) {
+      const w = slotPos(base, sl), key = `${RES}-vg-${player.id}-${i++}`;
+      if (worldObject(key, stageModel(t, t.stages.length - 1), { x: w.x, y: w.y, z: w.z, yaw: w.yaw, scale: stageScale(t, t.stages.length - 1), collision: false, streamRange: 8000 }, base.areaId)) b.vg.push(key);
+    }
+  }
+}
+function placeShow(b) {
+  if (!b.model) { if (b.showPlants) placeSlotGhosts(b); return; }
+  const P = b.pos;
+  if (b.obj) { try { b.obj.position = vec3(P.x, P.y, P.z); b.obj.rotation = rot3(0, P.yaw, 0); return; } catch { dropObject(b.key); b.obj = null; } }
+  b.obj = worldObject(b.key, b.model, { x: P.x, y: P.y, z: P.z, yaw: P.yaw, scale: b.scale, collision: false, streamRange: 8000 }, P.areaId);
+}
+function placeDrop(player, b) {
+  const P = b.pos, tp = b.tplId ? tplById(b.tplId) : null;
+  if (!b.model) return placeDropGround(player, b, tp);
+  let id = null;
+  try { id = props().spawn({ model: b.model, x: Math.round(P.x), y: Math.round(P.y), z: Math.round(P.z), yaw: Math.round(P.yaw), scale: b.scale, areaId: P.areaId, name: tp ? tp.name : b.name || "กระถาง", tag: "farm" }); } catch (x) { return toast(player, `วางกระถางไม่ได้: ${x.message}`, false); }
+  let pr = null; try { pr = id && props().get(id); } catch { pr = null; }
+  if (!pr) return toast(player, "วางกระถางไม่ได้", false);
+  const pt = pointFromProp(player, pr, tp);
+  if (!pt) { try { props().remove(id); } catch { /* ไม่เป็นไร */ } return toast(player, "สร้างจุดปลูกไม่ได้", false); }
+  if (b.then === "new") { pt.slots = defaultSlots(); pt.adj = {}; pt.tpl = ""; if (b.name) pt.name = b.name.slice(0, 30); }
+  if (b.then !== "giz") pt.temp = true;   // ยังไม่บันทึก: ผู้เล่นยังไม่เห็น · บันทึกแล้วเป็นจุดปลูกจริง
+  // จุดที่ตั้งชื่อซ้ำ: ต่อเลขท้าย
+  const same = pointsData.list.filter((x) => x !== pt && x.name === pt.name).length;
+  if (same) pt.name = `${pt.name} ${same + 1}`.slice(0, 30);
+  save("points"); pushAll();
+  const fresh = { propId: id, pointId: pt.id };
+  if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0 }, placed: pr.id }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
+  const size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
+  startBuild(player, { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
+    tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: fresh });
+}
+// วางแม่แบบไม่มีพร็อพ: จุดปลูกพื้นดินตรงที่มอง (ไม่มีกระถาง)
+function placeDropGround(player, b, tp) {
+  const P = b.pos;
+  const pt = { id: newId("k"), name: String((tp ? tp.name : b.name) || "จุดปลูก").slice(0, 30), propId: "", model: "", ground: true,
+    x: Math.round(P.x), y: Math.round(P.y), z: Math.round(P.z), yaw: Math.round(P.yaw), areaId: P.areaId || "Overland",
+    slots: tp ? cleanSlots(tp.slots) : groundSlots(), adj: tp ? cleanAdjMap(tp.adj) : {}, tpl: tp && b.then !== "new" ? tp.id : "" };
+  const same = pointsData.list.filter((x) => x.name === pt.name).length;
+  if (same) pt.name = `${pt.name} ${same + 1}`.slice(0, 30);
+  if (b.then !== "giz") pt.temp = true;
+  pointsData.list.push(pt);
+  save("points"); pushAll();
+  log("farmPoint", player, null, { create: pt.name, ground: true, template: tp ? tp.name : "" });
+  if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 }, placedGround: true }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
+  const size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
+  startBuild(player, { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
+    tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: { propId: "", pointId: pt.id } });
+}
+Events.onClient("pkfarm:placeAim", (player, d) => {
+  const b = builds.get(player.id); if (!b || b.kind !== "place" || !d) return;
+  const x = Number(d.x), y = Number(d.y), z = Number(d.z), yaw = Number(d.yaw);
+  if (![x, y, z].every(Number.isFinite)) return;
+  const at = posOf(player);
+  if (at && Math.hypot(x - at.x, y - at.y) > 3000) return;
+  b.pos = { ...b.pos, x, y, z, yaw: Number.isFinite(yaw) ? yaw : b.pos.yaw, areaId: at ? at.areaId : b.pos.areaId };
+  placeShow(b);
+});
+Events.onClient("pkfarm:placeOp", (player, d) => {
+  const b = builds.get(player.id); if (!b || b.kind !== "place" || !d) return;
+  if (!can(player, "farmPoints")) return stopBuild(player);
+  const op = String(d.op || "");
+  if (op === "cancel") { toast(player, "ยกเลิก ไม่วางกระถาง"); return finish(player); }
+  if (op === "drop") { placeDropGhosts(b); return placeDrop(player, b); }
+  if (op === "plants" && !b.model) { b.showPlants = !!d.v; if (b.showPlants) placeSlotGhosts(b); else { for (const g of b.pg || []) dropObject(g.key); b.pg = []; } }
+});
+function buildInfo(player, b) {
+  if (b.kind === "giz") { const pt = pointById(b.pointId); return pt ? `ลากย้ายกระถาง ${pt.name}` : "จุดปลูกถูกลบแล้ว"; }
+  if (b.kind === "place") return `${b.title} · มองที่พื้น · Q/E หมุน · G วาง · Backspace ยกเลิก`;
+  if (b.kind === "hva") return "ตั้งค่าแอนิเมชั่นตอนเก็บ · เลือกชุดในหน้าต่างขวามือ · ▶ ลองเก็บจริง";
+  if (b.kind === "got") return "ลากการ์ดแจ้งเตือนบนจอ · ล้อเมาส์ = ขนาด · Enter บันทึก · Esc ยกเลิก";
+  if (b.kind === "hp") return "ปรับป้ายและปุ่ม F · ลากขึ้นลงบนจอ = ความสูง · ล้อเมาส์ = ขนาด · Enter บันทึก";
+  if (b.kind === "can") return `ตั้งบัวรดน้ำ · ${b.fxList[b.fxIdx] ? shortPath(b.fxList[b.fxIdx]) : "ไม่มีเอฟเฟกต์"}`;
+  const pt = b.pointId ? pointById(b.pointId) : null;
+  if (b.step === 1) return `ขั้น 1 · เลือกกระถาง${pt ? ` (เลือกอยู่: ${pt.name})` : ""}`;
+  if (!pt) return "จุดปลูกถูกลบแล้ว";
+  if (b.step === 2) return `ขั้น 2 · ช่อง${SIZE_TH[b.size]} ${(pt.slots[b.size] || []).length}/${MAXN[b.size]} · ${pt.name}`;
+  const t = typeById(b.typeId); return `ขั้น 3 · ลาก${t ? t.name : "พืช"} · ${pt.name}`;
+}
+const tellAdmin = (player, b) => { try { admin().sendToAdminUI(player, "farm.build", { info: buildInfo(player, b) }); } catch { /* ไม่เป็นไร */ } };
+function sampleModel(pt, size) {
+  const t = typesData.list.find((x) => x.size === size && x.enabled) || typesData.list.find((x) => x.size === size) || typesData.list[0];
+  return t ? { model: stageModel(t, t.stages.length - 1), scale: stageScale(t, t.stages.length - 1) } : null;
+}
+
+// ---- ต้นตัวอย่าง: สร้างครั้งเดียวแล้วเลื่อน (v2.0.0 ลบแล้วสร้างทับชื่อเดิมเร็วเกินไป ต้นเลยไม่ขึ้น) ----
+let ghostSeq = 0;
+function syncGhosts(player, b, want) {
+  const old = b.ghosts instanceof Map ? b.ghosts : new Map();
+  const next = new Map();
+  want.forEach((g, i) => {
+    const prev = old.get(i);
+    const sig = `${g.model}|${g.scale}|${Math.round(g.yaw)}|${g.areaId}`;
+    if (prev && prev.sig === sig && prev.obj) {
+      try { prev.obj.position = vec3(g.x, g.y, g.z); next.set(i, prev); old.delete(i); return; } catch { /* สร้างใหม่ */ }
+    }
+    const key = `${RES}-gh-${player.id}-${(ghostSeq++).toString(36)}`;
+    const obj = worldObject(key, g.model, { x: g.x, y: g.y, z: g.z, yaw: g.yaw, scale: g.scale, collision: false, streamRange: 5000 }, g.areaId);
+    if (obj) next.set(i, { key, sig, obj });
+  });
+  for (const v of old.values()) dropObject(v.key);   // ลบของเก่าหลังสร้างของใหม่แล้ว
+  b.ghosts = next;
+  return next.size;
+}
+function dropGhosts(b) { if (b.ghosts instanceof Map) for (const v of b.ghosts.values()) dropObject(v.key); b.ghosts = new Map(); }
+function ghostsFor(b, pt) {
+  const base = basePose(pt); if (!base) return [];
+  const used = new Set(plantsAt(pt).map((pl) => `${pl.point.size}:${pl.point.slot}`));
+  if (b.step === 2) {
+    const sm = sampleModel(pt, b.size); if (!sm || !sm.model) return [];
+    return (pt.slots[b.size] || []).map((s, i) => (used.has(`${b.size}:${i}`) ? null : { ...slotPos(base, s), model: sm.model, scale: sm.scale })).filter(Boolean);
+  }
+  if (b.step === 3) {
+    if (b.noGhost) return [];   // v2.4.2 H = ซ่อนต้นตัวอย่างชั่วคราว (ไม่ให้บังลูกศร)
+    const t = typeById(b.typeId); if (!t) return [];
+    const model = stageModel(t, t.stages.length - 1); if (!model) return [];
+    const a = adjOf(pt, t.id), scale = stageScale(t, t.stages.length - 1) * (a ? a.scale : 1);
+    return (pt.slots[t.size] || []).map((s, i) => (used.has(`${t.size}:${i}`) ? null : { ...slotPos(base, withAdj(s, a)), model, scale })).filter(Boolean);
+  }
+  return [];
+}
+const setupTypes = (pt) => typesData.list.filter((t) => t.enabled && (pt.slots[t.size] || []).length);
+function setupState(player, b) {
+  const pt = b.pointId ? pointById(b.pointId) : null;
+  const base = pt ? basePose(pt) : null;
+  const d = { on: true, setup: true, step: b.step, typeId: b.typeId || "", size: b.size, sel: b.sel, one: !!b.one, noGhost: !!b.noGhost, max: MAXN[b.size], info: buildInfo(player, b), pot: pt ? pt.name : "", locked: !!(pt && plantsAt(pt).length) };
+  const tp = b.tplEdit ? tplById(b.tplEdit) : pt && pt.tpl ? tplById(pt.tpl) : null;
+  d.tplEdit = b.tplNew ? "(แม่แบบใหม่)" : b.tplEdit && tp ? tp.name : "";
+  d.tplNew = !!b.tplNew; d.newName = b.newName || (pt ? pt.name : "");
+  d.pointOnly = !!b.pointOnly; d.canMove = !!pt;
+  d.tplName = !b.tplEdit && tp ? tp.name : "";
+  d.tplUses = tp ? pointsData.list.filter((x) => !x.temp && x.tpl === tp.id).length : 0;
+  d.title = b.step === 1 ? "🪴 เลือกกระถาง" : b.step === 2 ? `🪴 ช่องปลูก · ${SIZE_TH[b.size]}` : `🌿 ลากพืช · ${(typeById(b.typeId) || {}).name || "เลือกพืช"}`;
+  if (pt) d.counts = { s: (pt.slots.s || []).length, m: (pt.slots.m || []).length, l: (pt.slots.l || []).length };
+  if (pt && base && b.step === 2) d.rings = (pt.slots[b.size] || []).map((s) => { const w = slotPos(base, s); return { x: w.x, y: w.y, z: w.z, r: RING_R[b.size] }; });
+  if (pt && b.step === 3) {
+    d.types = setupTypes(pt).map((t) => ({ id: t.id, name: t.name, size: SIZE_TH[t.size], set: !!adjOf(pt, t.id) }));
+    const t = typeById(b.typeId);
+    const first = t ? (pt.slots[t.size] || [])[0] : null;
+    if (t && first && base) { d.base = { x: base.x, y: base.y, z: base.z, yaw: base.yaw || 0 }; d.anchor = { u: first.u, r: first.r, f: first.f }; d.pose = cleanAdj(adjOf(pt, t.id) || {}); }
+  }
+  return d;
+}
+function sendSetup(player, b) {
+  const pt = b.pointId ? pointById(b.pointId) : null;
+  if (pt && b.step > 1) { const n = syncGhosts(player, b, ghostsFor(b, pt)); if (b.step === 3 && b.typeId && !n && !b.noGhost) toast(player, "พืชนี้ยังไม่ได้เลือกโมเดล (ตั้งในหน้าต่างตั้งค่าพืช)", false); }
+  else dropGhosts(b);
+  send(player, "pkfarm:setup", setupState(player, b));
+  if (b.step !== 1) send(player, "pkfarm:mark", null);
+  tellAdmin(player, b);
+}
+// กลุ่มพร็อพ (Portkey_Props ที่มีระบบกลุ่ม): คลิกชิ้นไหนของกลุ่มก็ได้ ผูกกับชิ้นหลัก
+function groupMain(pr) {
+  try { const api = props(); const g = api && typeof api.groupOf === "function" ? api.groupOf(pr.id) : null; if (g && g.main && g.main !== pr.id) return api.get(g.main) || pr; } catch { /* ยังไม่มีระบบกลุ่ม */ }
+  return pr;
+}
+function propNear(hit, areaId, maxCm) {
+  let list = []; try { list = props().list(); } catch { list = []; }
+  let best = null;
+  for (const pr of list) {
+    if ((pr.areaId || "Overland") !== (areaId || "Overland")) continue;
+    const d = Math.hypot(pr.x - hit.x, pr.y - hit.y, (pr.z - hit.z) * 0.5) - (POT_MODELS.has(pr.model) ? 30 : 0);
+    if (d > maxCm) continue;
+    if (!best || d < best.d) best = { d, pr };
+  }
+  return best ? best.pr : null;
+}
+// ขั้น 1 เลือกพร็อพ -> จุดปลูก (มีอยู่แล้วก็ใช้อันเดิม) แล้วไปขั้น 2
+function setupPick(player, b, pr) {
+  pr = groupMain(pr);
+  let pt = pointsData.list.find((x) => x.propId === pr.id) || null;
+  if (!pt) { pt = pointFromProp(player, pr); if (!pt) return toast(player, "สร้างจุดปลูกไม่ได้", false); b.created = b.created || []; b.created.push(pt.id); toast(player, `ผูกจุดปลูกกับ ${pt.name} แล้ว`); }
+  else toast(player, `เลือก ${pt.name} (เป็นจุดปลูกอยู่แล้ว)`);
+  b.pointId = pt.id; b.step = 2; b.sel = -1; b.one = false;
+  b.size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
+  b.undo = { slots: clone(pt.slots), adj: clone(pt.adj || {}) };
+  clearInterval(b.nearTimer); b.nearTimer = null; b.near = "";
+  pushAll(); sendSetup(player, b);
+}
+// วงเรืองที่พร็อพใกล้ตัว (ขั้น 1)
+function nearTick(player, b) {
+  if (b.step !== 1 || !props()) return;
+  const at = posOf(player); if (!at) return;
+  const pr = propNear({ x: at.x, y: at.y, z: at.z - FEET }, at.areaId, 400);
+  const id = pr ? pr.id : "";
+  if (id === b.near) return;
+  b.near = id;
+  send(player, "pkfarm:mark", pr ? { x: pr.x, y: pr.y, z: pr.z, r: 70, h: 160 } : null);
+}
+function arrange(n, size, u) {
+  const R = ARRANGE_R[size];
+  if (n <= 1) return [cleanSlot({ u, r: 0, f: 0 })];
+  return Array.from({ length: n }, (_, i) => { const a = (i * 2 * Math.PI) / n; return cleanSlot({ u, r: Math.round(Math.sin(a) * R), f: Math.round(Math.cos(a) * R) }); });
+}
+const soilU = (pt) => { for (const z of SIZES) { const s = (pt.slots[z] || [])[0]; if (s) return s.u; } return pt.ground ? 0 : 30; };
+function slotsLocked(player, pt) { if (!plantsAt(pt).length) return false; toast(player, "กระถางนี้ปลูกอยู่ แก้ช่องไม่ได้จนกว่าจะเก็บเกี่ยว", false); return true; }
+function slotsChanged(pt) { save("points"); }
+
+function startBuild(player, b) {
+  stopBuild(player, true);
+  b.ghosts = new Map();
+  builds.set(player.id, b);
+  if (b.kind === "giz") sendGiz(player, b);
+  else if (b.kind === "can") sendCan(player, b);
+  else if (b.kind === "hp") sendHp(player, b);
+  else if (b.kind === "got") sendGotPos(player, b);
+  else if (b.kind === "hva") { hvaPlant(b); sendHva(player, b); }
+  else if (b.kind === "place") { placeShow(b); send(player, "pkfarm:place", { on: true, title: b.title, yaw: b.pos.yaw, area: b.model ? null : areaOf(b.slots), ground: !b.model }); }
+  else {
+    if (b.step === 1) { b.near = ""; b.nearTimer = setInterval(() => nearTick(player, b), 400); nearTick(player, b); }
+    sendSetup(player, b);
+  }
+  tellAdmin(player, b);
+}
+// swap = เปลี่ยนโหมดต่อเลย (ไม่ปิดหน้าต่างย่อ)
+function stopBuild(player, swap = false) {
+  const b = builds.get(player.id); if (!b) return;
+  clearInterval(b.timer); clearInterval(b.nearTimer);
+  dropGhosts(b); for (const g of b.vg || []) dropObject(g); b.vg = [];
+  builds.delete(player.id);
+  if (b.temp) dropTemp(b);
+  if (b.back && b.back.temp) dropTemp(b.back);
+  if (b.kind === "can") { stopCan(b.canId); dropObject(b.potKey); }
+  if (b.kind === "hp") { dropObject(b.key + "-pot"); dropObject(b.key + "-plant"); send(player, "pkfarm:hpPreview", { on: false }); }
+  if (b.kind === "place") { placeDropGhosts(b); send(player, "pkfarm:place", { on: false }); }
+  if (b.kind === "hva") { dropObject(b.key + "-pot"); dropObject(b.key + "-plant"); try { effects().stop(player); } catch { /* ไม่เป็นไร */ } send(player, "pkfarm:clipStop", {}); send(player, "pkfarm:hva", { on: false }); }
+  else if (b.kind === "got") send(player, "pkfarm:gotpos", { on: false });
+  else if (b.kind === "giz" || b.kind === "can" || b.kind === "hp") send(player, "pkfarm:giz", { on: false });
+  else send(player, "pkfarm:setup", { on: false });
+  const pt = b.pointId && pointById(b.pointId);
+  if (pt) { save("points"); syncPlantsOf(pt); for (const pl of plantsAt(pt)) showPlant(pl); }
+  send(player, "pkfarm:mark", null);
+  if (!swap) { try { admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } }
+}
+// v2.2.0 แก้แม่แบบในเกม: กระถางชั่วคราว (ลบทิ้งเมื่อเสร็จ/ยกเลิก)
+function dropTemp(b) {
+  const t = b.temp; b.temp = null; if (!t) return;
+  const pt = pointById(t.pointId); if (pt) deletePoint(pt, null);
+  try { if (t.propId && props()) props().remove(t.propId); } catch { /* ไม่เป็นไร */ }
+}
+function finishTplEdit(player, b, apply, name) {
+  const pt = pointById(b.pointId);
+  if (!pt) { toast(player, "ไม่พบจุดปลูก", false); return finish(player); }
+  let tp = b.tplEdit ? tplById(b.tplEdit) : null;
+  if (!tp && !b.tplNew) { toast(player, "ไม่พบแม่แบบ", false); return finish(player); }
+  if (b.tplNew) {
+    if (tplData.list.length >= 200) { toast(player, "แม่แบบได้สูงสุด 200 อัน", false); return; }
+    tp = cleanTpl({ name: name || b.newName || pt.name, model: propModel(pt) || pt.model || "", scale: pt.propId ? propScale(pt) : 1, slots: pt.slots, adj: pt.adj || {} });
+    tplData.list.push(tp);
+  } else { tp.slots = cleanSlots(pt.slots); tp.adj = cleanAdjMap(pt.adj || {}); }
+  save("templates");
+  pt.tpl = tp.id; pt.temp = false;
+  if (pt.name.startsWith("✏️ ")) pt.name = tp.name.slice(0, 30);
+  b.temp = null;   // กระถางนี้อยู่ต่อในรายการจุดปลูก
+  save("points");
+  let done = 0, skipped = 0;
+  if (apply && !b.tplNew) for (const x of pointsData.list) { if (x === pt || x.temp || x.tpl !== tp.id) continue; if (applyTpl(x, tp)) done++; else skipped++; }
+  pushAll();
+  log("farmTemplate", player, null, { [b.tplNew ? "create" : "edit"]: tp.name, applied: done, skipped });
+  toast(player, `${b.tplNew ? "สร้าง" : "บันทึก"}แม่แบบ "${tp.name}" แล้ว · กระถางนี้อยู่ในรายการจุดปลูก${apply && !b.tplNew ? ` · อัปเดต ${done} จุด${skipped ? ` (ข้าม ${skipped} จุดที่มีต้นปลูกอยู่ในช่องที่หายไป)` : ""}` : ""}`);
+  return finish(player);
+}
+const finish = (player) => { stopBuild(player); try { admin().miniDone(player); } catch { /* ไม่เป็นไร */ } };
+
+// ---- ลากย้ายกระถาง (giz / pot) ----
+function gizPose(pt, b) {
+  const c = basePose(pt) || b.start, s = b.start, y = (s.yaw * Math.PI) / 180, dx = c.x - s.x, dy = c.y - s.y;
+  return { f: Math.round(dx * Math.cos(y) + dy * Math.sin(y)), r: Math.round(-dx * Math.sin(y) + dy * Math.cos(y)), u: Math.round(c.z - s.z), rot: Math.round((c.yaw || 0) - s.yaw) };
+}
+function sendGiz(player, b) {
+  const pt = pointById(b.pointId); if (!pt) return;
+  send(player, "pkfarm:giz", { on: true, mode: "pot", base: { x: b.start.x, y: b.start.y, z: b.start.z, yaw: b.start.yaw || 0 }, anchor: { u: 0, r: 0, f: 0 }, pose: gizPose(pt, b),
+    title: isGround(pt) ? `🟢 ย้ายแปลงปลูก · ${pt.name}` : `🪴 ย้ายกระถาง · ${pt.name}`, area: isGround(pt) ? areaOf(pt.slots) : null, ground: isGround(pt), back: !!b.back });
+}
+function movePot(pt, pose) {
+  if (!pt.propId) { Object.assign(pt, { x: Math.round(pose.x), y: Math.round(pose.y), z: Math.round(pose.z), yaw: Math.round(pose.yaw) }); dropObject(ownPotKey(pt)); showOwnPot(pt); syncPlantsOf(pt); return; }
+  if (!props()) return;
+  try { props().move(pt.propId, { x: Math.round(pose.x), y: Math.round(pose.y), z: Math.round(pose.z), yaw: Math.round(pose.yaw) }); } catch { return; }
+  Object.assign(pt, { x: Math.round(pose.x), y: Math.round(pose.y), z: Math.round(pose.z), yaw: Math.round(pose.yaw) });
+  syncPlantsOf(pt);
+}
+let gizSaveTimer = null;
+function canSetLists() {   // v2.6.3 ชุดจาก 🎬 คลังเอฟเฟกต์ให้เลือกในหน้าต่างบัว
+  if (!effOk()) return null;
+  try { return { anim: [...effects().list("anim"), ...libClips()], snd: effects().list("snd"), done: effects().list("fx"), hand: effects().list("hand"), obj: effects().list("obj"), combo: effects().list("combo") }; } catch { return null; }
+}
+function sendCan(player, b) {
+  const o = b.cfg.off, c = b.cfg, yaw = b.pot.potFrame ? b.pot.yaw || 0 : (Math.atan2(b.from.y - b.pot.y, b.from.x - b.pot.x) * 180) / Math.PI;
+  let anims = []; try { anims = ((bag() && bag().library()) || {}).anims || []; } catch { anims = []; }
+  if (!b.sentLists) b.sentLists = true;
+  const water = b.target === "water", j = cans.get(b.canId), P = (j && j.pose) || canPose(b.pot, b.from, o), w = c.w || waterDefault(o);
+  send(player, "pkfarm:giz", { on: true, mode: "can", target: water ? "water" : "can",
+    base: water ? { x: P.x, y: P.y, z: P.z, yaw: P.yaw } : { x: b.pot.x, y: b.pot.y, z: b.pot.z, yaw }, anchor: { u: 0, r: 0, f: 0 },
+    pose: water ? { f: w.f, r: w.r, u: w.u, rot: w.rot, scale: c.fxScale } : { f: o.f, r: o.r, u: o.u, rot: o.rot, scale: c.scale },
+    title: water ? "💧 ตั้งสายน้ำ" : "🫖 ตั้งบัวรดน้ำ", fxName: b.fxList[b.fxIdx] ? shortPath(b.fxList[b.fxIdx]) : "", fxIdx: b.fxIdx,
+    can: { model: c.model, tilt: c.tilt, roll: c.roll || 0, sec: c.sec, fxScale: c.fxScale, clip: c.clip, clipSec: c.clipSec, wTilt: w.tilt || 0, isDefault: c.model === CAN_MODEL, noWater: !!c.noWater, per: c.per || 0, sets: c.sets || {} }, models: CAN_MODELS,
+    fxSets: canSetLists(),
+    fxList: b.fxList.map((pth) => ({ path: pth, name: shortPath(pth) })), anims: anims.slice(0, 300).map((x) => ({ path: x.path, name: x.name })) });
+  tellAdmin(player, b);
+}
+function canSet(player, b, ps) {
+  if (b.target === "water") {   // v2.3.3 ลากลูกศรย้ายสายน้ำ
+    const w0 = b.cfg.w || waterDefault(b.cfg.off), pk = (k, lo, hi) => (ps[k] === undefined ? w0[k] : int(ps[k], lo, hi, w0[k]));
+    b.cfg.w = { f: pk("f", -300, 300), r: pk("r", -300, 300), u: pk("u", -300, 300), rot: pk("rot", -180, 180), tilt: w0.tilt || 0 };
+    if (ps.scale !== undefined) b.cfg.fxScale = Math.round(num(ps.scale, 0.05, 20, b.cfg.fxScale) * 100) / 100;
+    const jw = cans.get(b.canId); if (!jw) return;
+    jw.c = { ...jw.c, w: b.cfg.w, fxScale: b.cfg.fxScale };
+    clearTimeout(b.sprayT); b.sprayT = setTimeout(() => { const jj = cans.get(b.canId); if (jj) jj.respray(); }, 250);
+    return;
+  }
+  const o = b.cfg.off, pick = (k, lo, hi) => (ps[k] === undefined ? o[k] : int(ps[k], lo, hi, o[k]));
+  b.cfg.off = { f: pick("f", -500, 500), r: pick("r", -500, 500), u: pick("u", -200, 1000), rot: pick("rot", -180, 180) };
+  if (ps.scale !== undefined) b.cfg.scale = num(ps.scale, 0.05, 10, b.cfg.scale);
+  const j = cans.get(b.canId); if (!j) return;
+  const oldScale = j.c.scale;
+  j.c = { ...j.c, off: b.cfg.off, scale: b.cfg.scale };
+  const P = j.replace();
+  try { if (j.obj) { j.obj.position = vec3(P.x, P.y, P.z); j.obj.rotation = rot3(-j.c.tilt, P.yaw, Number(j.c.roll) || 0); } } catch { /* ไม่เป็นไร */ }
+  if (oldScale !== b.cfg.scale && j.obj) {   // ขนาดเปลี่ยน: เสกบัวใหม่
+    dropObject(b.canId);
+    j.obj = worldObject(b.canId, j.c.model, { x: j.pose.x, y: j.pose.y, z: j.pose.z, yaw: j.pose.yaw, scale: j.c.scale, collision: false, streamRange: 15000 }, j.area);
+  }
+  clearTimeout(b.sprayT); b.sprayT = setTimeout(() => { const jj = cans.get(b.canId); if (jj) jj.respray(); }, 250);
+}
+function canOp(player, b, op, v) {
+  const j = cans.get(b.canId);
+  if (op === "target") { b.target = v === "water" ? "water" : "can"; return sendCan(player, b); }
+  if (op === "fxPick") {
+    const i = int(v, 0, Math.max(0, b.fxList.length - 1), 0);
+    if (!b.fxList[i]) return;
+    b.fxIdx = i; if (j) { j.water = b.fxList[i]; j.respray(); }
+    return sendCan(player, b);
+  }
+  if (op === "fxPath") {   // วาง path เอง
+    const pth = String(v || "").trim();
+    if (!isFxPath(pth)) return toast(player, "path เอฟเฟกต์ต้องขึ้นต้นด้วย /Game/", false);
+    if (!b.fxList.includes(pth)) b.fxList.unshift(pth);
+    b.fxIdx = b.fxList.indexOf(pth); if (j) { j.water = pth; j.respray(); }
+    return sendCan(player, b);
+  }
+  if (op === "set" && v && typeof v === "object") {
+    const k = String(v.k || ""), c = b.cfg;
+    if (k === "model" && String(v.val) === "-") { c.model = ""; if (j) { j.c = { ...j.c, model: "" }; dropObject(b.canId); j.obj = null; } }   // v2.6.3 ไม่ใช้บัว
+    else if (k === "noWater") { c.noWater = !!v.val; if (j) { if (c.noWater) { if (j.fx) dropFx(j.fx); j.fx = ""; j.water = ""; } else { j.water = b.fxList[b.fxIdx] || autoWaterFx(); j.respray(); } } }
+    else if (k === "per") c.per = num(v.val, 0, 5, c.per || 0);
+    else if (k.startsWith("set:") && CAN_SET_KINDS.includes(k.slice(4))) c.sets = { ...(c.sets || {}), [k.slice(4)]: setRef(v.val, false) };
+    else if (k === "model") { const m = String(v.val || "").trim() || CAN_MODEL; if (!isGamePath(m)) return toast(player, "path โมเดลต้องขึ้นต้นด้วย /Game/", false); c.model = m;
+      if (j) { j.c = { ...j.c, model: m }; dropObject(b.canId); j.obj = worldObject(b.canId, m, { x: j.pose.x, y: j.pose.y, z: j.pose.z, yaw: j.pose.yaw, scale: c.scale, collision: false, streamRange: 15000 }, j.area); } }
+    else if (k === "tilt") { c.tilt = int(v.val, -90, 90, c.tilt); if (j) j.c = { ...j.c, tilt: c.tilt }; }
+    else if (k === "roll") { c.roll = int(v.val, -90, 90, c.roll || 0); if (j) j.c = { ...j.c, roll: c.roll }; }   // v2.7.8 เอียงข้าง
+    else if (k === "sec") c.sec = num(v.val, 1, 30, c.sec);
+    else if (k === "fxScale") { c.fxScale = Math.round(num(v.val, 0.05, 20, c.fxScale) * 100) / 100; if (j) { j.c = { ...j.c, fxScale: c.fxScale }; j.respray(); } }
+    else if (k === "clip") c.clip = String(v.val || "") === "" ? "" : isGamePath(String(v.val)) ? String(v.val) : c.clip;
+    else if (k === "clipSec") c.clipSec = num(v.val, 0.5, 15, c.clipSec);
+    else if (k === "wTilt") { c.w = { ...(c.w || waterDefault(c.off)), tilt: int(v.val, -90, 90, 0) }; if (j) { j.c = { ...j.c, w: c.w }; j.respray(); } }
+    else return;
+    return sendCan(player, b);
+  }
+  if (op === "tryClip") { if (!b.cfg.clip) return toast(player, "ยังไม่ได้เลือกท่า", false); send(player, "pkfarm:clip", { clip: b.cfg.clip, seconds: b.cfg.clipSec }); return; }
+  if (op === "tryRun") {   // ลองรดจริง (บัวเอียงลงแล้วกลับ ตามเวลาที่ตั้ง)
+    const c = b.cfg, sets = c.sets || {}, n = Math.max(1, int(v, 1, 30, 1)), total = canTotal(c, n);
+    if (c.model || !c.noWater) playCan(b.pot, { ...c, off: { ...c.off }, sec: total }, b.from, { water: c.noWater ? "" : b.fxList[b.fxIdx] || "" });
+    const fx = plantFx(player, sets, b.pot, total * 1000 + 200);
+    if (c.clip && !fx.anim) send(player, "pkfarm:clip", { clip: c.clip, seconds: Math.max(c.clipSec, total) });
+    return;
+  }
+  if (op === "fxNext" || op === "fxPrev") {
+    if (!b.fxList.length) return toast(player, "ไม่พบเอฟเฟกต์น้ำในเกม", false);
+    b.fxIdx = (b.fxIdx + (op === "fxNext" ? 1 : -1) + b.fxList.length) % b.fxList.length;
+    if (j) { j.water = b.fxList[b.fxIdx]; j.respray(); }
+    return sendCan(player, b);
+  }
+  if (op === "reset") {
+    if (b.target === "water") { b.cfg.w = waterDefault(b.cfg.off); b.cfg.fxScale = 1; if (j) { j.c = { ...j.c, w: b.cfg.w, fxScale: 1 }; j.respray(); } return sendCan(player, b); }
+    b.cfg.off = { ...SETTINGS_DEFAULT.can.off }; canSet(player, b, { scale: 1 }); return sendCan(player, b);
+  }
+  if (op === "cancel") { toast(player, "ยกเลิก ตำแหน่งบัวไม่เปลี่ยน"); return finish(player); }
+  if (op === "done") {
+    if (!anyPerm(player, "farmSettings")) return finish(player);
+    const c = b.cfg;
+    const next = cleanSettings({ can: { off: c.off, scale: c.scale, fx: b.fxList[b.fxIdx] || "", model: c.model, tilt: c.tilt, roll: c.roll || 0, sec: c.sec, fxScale: c.fxScale, clip: c.clip, clipSec: c.clipSec, w: c.w, noWater: !!c.noWater, per: c.per || 0, sets: c.sets || {} } }, settings);
+    if (b.tplId) {   // v2.6.9 บันทึกเป็นบัวเฉพาะแม่แบบ ค่ารวมไม่เปลี่ยน
+      const tp = tplById(b.tplId); if (!tp) { toast(player, "ไม่พบแม่แบบแล้ว", false); return finish(player); }
+      tp.can = next.can; save("templates"); pushAll();
+      log("farmTemplate", player, null, { can: tp.name });
+      toast(player, `บันทึกบัวเฉพาะแม่แบบ "${tp.name}" แล้ว`);
+      return finish(player);
+    }
+    for (const k of Object.keys(settings)) delete settings[k];
+    Object.assign(settings, next, { version: VERSION });
+    save("settings");
+    log("farmSettings", player, null, { can: settings.can });
+    toast(player, "บันทึกค่าบัวรดน้ำแล้ว");
+    try { admin().sendToAdminUI(player, "farm.canSaved", { can: settings.can }); } catch { /* ไม่เป็นไร */ }
+    return finish(player);
+  }
+}
+Events.onClient("pkfarm:gizSet", (player, d) => {
+  const b = builds.get(player.id); if (!b || !d) return;
+  if (b.kind === "can") return canSet(player, b, d.pose || {});
+  if (!can(player, "farmPoints")) return stopBuild(player);
+  const pt = pointById(b.pointId); if (!pt) return stopBuild(player);
+  const ps = d.pose || {};
+  if (b.kind === "giz") {
+    const cur = gizPose(pt, b), pick = (k) => (ps[k] === undefined ? cur[k] : ps[k]);
+    movePot(pt, slotPos({ ...b.start, areaId: pt.areaId }, { u: num(pick("u"), -5000, 5000, 0), r: num(pick("r"), -5000, 5000, 0), f: num(pick("f"), -5000, 5000, 0), rot: num(pick("rot"), -360, 360, 0) }));
+  } else if (b.kind === "setup" && b.step === 3 && b.typeId) {
+    const cur = cleanAdj(adjOf(pt, b.typeId) || {}), pick = (k) => (ps[k] === undefined ? cur[k] : ps[k]);
+    const a = cleanAdj({ u: pick("u"), r: pick("r"), f: pick("f"), rot: pick("rot"), scale: pick("scale") });
+    pt.adj = pt.adj || {};
+    if (adjEmpty(a)) delete pt.adj[b.typeId]; else pt.adj[b.typeId] = a;
+    const t = typeById(b.typeId);
+    for (const pl of plantsAt(pt)) if (t && pl.point.size === t.size && pl.type === t.id) { placeOnPoint(pl); showPlant(pl); }
+    syncGhosts(player, b, ghostsFor(b, pt));
+  } else return;
+  clearTimeout(gizSaveTimer); gizSaveTimer = setTimeout(() => { save("points"); save("plants"); }, 800);
+});
+// ---- v2.6.4 🎬 ตั้งค่าแอนิเมชั่นตอนเก็บในเกม ----
+// target "" = ค่ากลาง (ทุกพืช) · id พืช = เฉพาะพืชนั้น ("" ในช่อง = ตามค่ากลาง, "-" = ไม่ใช้)
+function hvaSets(b, tid) {
+  if (b.draft[tid]) return b.draft[tid];
+  if (!tid) return { ...(settings.harvest.sets || {}) };
+  const t = typeById(tid); return { ...((t && t.fxSets) || {}) };
+}
+function hvaPlant(b) {   // ต้นตัวอย่างโตเต็มที่ = พืชที่เลือก (ค่ากลาง = พืชแรกที่มีโมเดล)
+  dropObject(b.key + "-plant");
+  const t = (b.target && typeById(b.target)) || b.types[0]; if (!t) return;
+  const sp = b.spot, sc = stageScale(t, t.stages.length - 1), pz = sp.z + soilU({ slots: defaultSlots() });
+  worldObject(b.key + "-plant", stageModel(t, t.stages.length - 1), { x: sp.x, y: sp.y, z: pz, yaw: sp.yaw, scale: sc, collision: false, streamRange: 15000 }, sp.areaId);
+}
+function sendHva(player, b) {
+  const lists0 = fxLists() || {}, lists = { ...lists0, anim: [...(lists0.anim || []), ...libClips()] }, cur = hvaSets(b, b.target);   // v2.9.7 ท่าเดี่ยวจากคลังด้วย
+  const len = (k, id) => { const x = (lists[k] || []).find((y) => y.id === id); return x ? x.len || 0 : 0; };
+  const eff = b.target ? hvSets({ fxSets: cur }) : cur;   // เฉพาะพืช: ช่องที่ "ตามค่ากลาง" ใช้ค่ากลาง
+  send(player, "pkfarm:hva", { on: true, target: b.target, types: b.types.map((t) => ({ id: t.id, name: t.name })), sets: cur, eff,
+    lists, hold: settings.harvest.mode === "tap" ? 0 : settings.harvest.holdSec, dirty: Object.keys(b.draft),
+    tl: FX_HV_KINDS.map((k) => ({ k, id: eff[k] || "", sec: eff[k] ? len(k, eff[k]) : 0 })) });
+  tellAdmin(player, b);
+}
+Events.onClient("pkfarm:hvaOp", (player, d) => {
+  const b = builds.get(player.id); if (!b || b.kind !== "hva" || !d) return;
+  const op = String(d.op || "");
+  if (op === "target") { const t = String(d.v || ""); b.target = t && typeById(t) ? t : ""; hvaPlant(b); return sendHva(player, b); }
+  if (op === "set") {
+    const k = String(d.k || ""); if (!(b.target ? FX_TYPE_KINDS : FX_HV_KINDS).includes(k)) return;
+    b.draft[b.target] = { ...hvaSets(b, b.target), [k]: setRef(d.v, !!b.target && k !== "st") };
+    return sendHva(player, b);
+  }
+  if (op === "try") {   // เล่นครบเหมือนตอนเก็บจริง (ของไม่เข้ากระเป๋า ต้นไม่หาย)
+    const cur = hvaSets(b, b.target), refs = b.target ? hvSets({ fxSets: cur }) : cur, at = { x: b.spot.x, y: b.spot.y, z: b.spot.z, areaId: b.spot.areaId };
+    try { effects().stop(player); } catch { /* ไม่เป็นไร */ }
+    let len = 0; try { len = fxPlay(player, refs, { at }, (settings.harvest.holdSec || 3) + 0.5) || 0; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
+    const t = (b.target && typeById(b.target)) || null;
+    if (!refs.anim && t && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (settings.harvest.holdSec || 3) + 0.5 });
+    if (b.target && cur.st) setTimeout(() => { try { effects().status(player, cur.st); } catch { /* ไม่เป็นไร */ } }, Math.max(len, settings.harvest.holdSec || 3) * 1000 + 300);
+    return;
+  }
+  if (op === "cancel") { toast(player, "ยกเลิก ชุดตอนเก็บไม่เปลี่ยน"); return finish(player); }
+  if (op === "save") {
+    if (!anyPerm(player, "farmSettings")) return finish(player);
+    let n = 0;
+    for (const [tid, sets] of Object.entries(b.draft)) {
+      if (!tid) { settings.harvest.sets = Object.fromEntries(FX_HV_KINDS.map((k) => [k, setRef(sets[k], false)])); save("settings"); n++; continue; }
+      const t = typeById(tid); if (!t) continue;
+      t.fxSets = Object.fromEntries(FX_TYPE_KINDS.map((k) => [k, setRef(sets[k], k !== "st")])); n++;
+    }
+    if (Object.keys(b.draft).some(Boolean)) save("types");
+    pushAll();
+    log("farmSettings", player, null, { harvestSets: b.draft });
+    toast(player, n ? "บันทึกชุดตอนเก็บแล้ว" : "ไม่มีอะไรเปลี่ยน");
+    try { admin().sendToAdminUI(player, "farm.hvaSaved", { sets: settings.harvest.sets }); } catch { /* ไม่เป็นไร */ }
+    return finish(player);
+  }
+});
+// ---- v2.6.3 📐 ตำแหน่งการ์ดแจ้งเตือนบนจอ ----
+function sendGotPos(player, b) {
+  let cat = {}; try { for (const it of bag().items() || []) cat[it.id] = it; } catch { cat = {}; }
+  const t = typesData.list.find((x) => x.enabled && (x.yields || []).length) || typesData.list.find((x) => (x.yields || []).length);
+  const sample = [];
+  if (t) {
+    const y = t.yields[0], lb = (id) => { try { return bag().itemLabel(id); } catch { return id; } };
+    sample.push({ label: lb(y.itemId), qty: Math.max(1, Number(y.max || y.qty || y.min) || 3), img: (cat[y.itemId] && cat[y.itemId].image) || t.yieldImage || "" });
+    if (t.seed) sample.push({ label: lb(t.seed), qty: 1, img: (cat[t.seed] && cat[t.seed].image) || t.seedImage || "", note: "เมล็ดคืน" });
+  }
+  const nm = t ? t.name : "แมนเดรก";
+  send(player, "pkfarm:gotpos", { on: true, got: b.got, steal: b.steal, sample, stealMsg: stealText(b.stealTpl, `${nm} 2 ต้น`, "เรือนกระจก 3", " Ron ") });
+  tellAdmin(player, b);
+}
+Events.onClient("pkfarm:gotposSave", (player, d) => {
+  const b = builds.get(player.id); if (!b || b.kind !== "got") return;
+  if (!anyPerm(player, "farmSettings")) return finish(player);
+  const g = gotPos((d && d.got) || b.got), st = stealPos((d && d.steal) || b.steal);
+  Object.assign(settings.harvest.got, g); Object.assign(settings.harvest.steal, st);
+  save("settings"); pushAll();
+  log("farmSettings", player, null, { got: settings.harvest.got, steal: settings.harvest.steal });
+  toast(player, "บันทึกตำแหน่งการ์ดแจ้งเตือนแล้ว");
+  try { admin().sendToAdminUI(player, "farm.gotSaved", { got: settings.harvest.got, steal: settings.harvest.steal }); } catch { /* ไม่เป็นไร */ }
+  finish(player);
+});
+Events.onClient("pkfarm:gotposCancel", (player) => {
+  const b = builds.get(player.id); if (!b || b.kind !== "got") return;
+  toast(player, "ยกเลิก ตำแหน่งไม่เปลี่ยน"); finish(player);
+});
+// ---- v2.3.1 ปรับปุ่มเก็บเกี่ยว / ป้ายสถานะในเกม ----
+const HP_LIM = { harvestZ: [-100, 300, 5], harvestScale: [0.5, 3, 0.1], labelZ: [0, 300, 5], labelScale: [0.5, 3, 0.1], plantZ: [-100, 300, 5], plantScale: [0.5, 3, 0.1] };
+function sendHp(player, b) {
+  const P = b.plant;
+  send(player, "pkfarm:hpPreview", { on: true, x: P.x, y: P.y, z: P.z, h: P.h, type: P.type, name: P.name, cfg: b.cfg });
+  send(player, "pkfarm:giz", { on: true, mode: "hp", base: { x: P.x, y: P.y, z: P.z, yaw: 0 }, anchor: { u: 0, r: 0, f: 0 }, pose: {}, title: "🏷️ ปรับป้ายและปุ่ม F", hp: b.cfg });
+  tellAdmin(player, b);
+}
+function hpOp(player, b, op, v) {
+  if (op === "step" && v && HP_LIM[v.k]) {
+    const [lo, hi, st] = HP_LIM[v.k], n = Number(v.d) || 0;
+    b.cfg[v.k] = Math.round(Math.min(hi, Math.max(lo, (Number(b.cfg[v.k]) || 0) + Math.sign(n) * st)) * 100) / 100;
+    return sendHp(player, b);
+  }
+  if (op === "set" && v && HP_LIM[v.k]) {   // v2.6.5 ลากขึ้นลงบนจอ = ตั้งค่าตรงๆ
+    const [lo, hi] = HP_LIM[v.k];
+    b.cfg[v.k] = Math.round(Math.min(hi, Math.max(lo, Number(v.val) || 0)) * 100) / 100;
+    return sendHp(player, b);
+  }
+  if (op === "view") { b.cfg.view = v === "plant" ? "plant" : "harvest"; return sendHp(player, b); }
+  if (op === "reset") { b.cfg = { ...b.start, view: b.cfg.view }; return sendHp(player, b); }
+  if (op === "cancel") { toast(player, "ยกเลิก ค่าไม่เปลี่ยน"); return finish(player); }
+  if (op === "done") {
+    if (!anyPerm(player, "farmSettings")) return finish(player);
+    const c = b.cfg;
+    const next = cleanSettings({ prompt: { ...settings.prompt, harvestZ: c.harvestZ, harvestScale: c.harvestScale, plantZ: c.plantZ, scale: c.plantScale }, label: { ...settings.label, zCm: c.labelZ, scale: c.labelScale } }, settings);
+    for (const k of Object.keys(settings)) delete settings[k];
+    Object.assign(settings, next, { version: VERSION });
+    save("settings"); pushAll();
+    log("farmSettings", player, null, { prompt: settings.prompt, label: settings.label });
+    toast(player, "บันทึกปุ่มเก็บเกี่ยวและป้ายสถานะแล้ว");
+    try { admin().sendToAdminUI(player, "farm.hpSaved", { prompt: settings.prompt, label: settings.label }); } catch { /* ไม่เป็นไร */ }
+    return finish(player);
+  }
+}
+Events.onClient("pkfarm:gizOp", (player, d) => {
+  const b = builds.get(player.id); if (!b || !d) return;
+  if (b.kind === "can") return canOp(player, b, String(d.op || ""), d.v);
+  if (b.kind === "hp") return hpOp(player, b, String(d.op || ""), d.v);
+  if (b.kind === "setup") return setupOp(player, b, String(d.op || ""), d.v);
+  const pt = pointById(b.pointId); if (!pt) return stopBuild(player);
+  const op = String(d.op || "");
+  if (op === "reset") { movePot(pt, b.start); sendGiz(player, b); return; }
+  if (op === "plants") { b.showPlants = !!d.v; samplePlants(player, b, b.showPlants, basePose(pt), pt.slots); return; }
+  if (b.back && (op === "cancel" || op === "done")) {   // ✏️ แก้จุดปลูก: กลับไปหน้าช่องปลูก
+    if (op === "cancel") movePot(pt, b.start);
+    save("points"); toast(player, op === "cancel" ? "ยกเลิกการย้าย" : "ย้ายแล้ว · กลับไปตั้งช่องปลูกต่อ");
+    const back = b.back; back.ghosts = new Map();
+    startBuild(player, back); return;
+  }
+  if (op === "cancel") {
+    if (b.placedGround) { deletePoint(pt, null); save("points"); pushAll(); toast(player, "ยกเลิก ไม่วางแปลงนี้"); return finish(player); }
+    if (b.placed) { try { props().remove(b.placed); } catch { /* ไม่เป็นไร */ } deletePoint(pt, null); toast(player, "ยกเลิก ไม่วางกระถางนี้"); return finish(player); }
+    movePot(pt, b.start); toast(player, "ยกเลิก กลับไปที่เดิมแล้ว");
+  } else if (op === "done") { save("points"); pushAll(); toast(player, b.placed || b.placedGround ? `วาง ${pt.name} แล้ว · ขึ้นใน 🪴 จุดปลูกแล้ว` : `บันทึก ${pt.name} แล้ว`); }
+  else return;
+  finish(player);
+});
+
+// ---- ปุ่ม/คีย์ในโหมดกำหนดจุดปลูก ----
+function setupOp(player, b, op, v) {
+  if (!can(player, "farmPoints")) return stopBuild(player);
+  const pt = b.pointId ? pointById(b.pointId) : null;
+  if (op === "done") {
+    const o = v && typeof v === "object" ? v : {};
+    if (b.tplEdit || b.tplNew) return finishTplEdit(player, b, !!o.apply, String(o.name || "").trim().slice(0, 40));
+    if (pt) {
+      save("points");
+      let msg = `บันทึก ${pt.name} แล้ว`;
+      const old = pt.tpl ? tplById(pt.tpl) : null;
+      if (o.tpl === "new" || (o.tpl === "update" && old)) {
+        const r = extActions.templateSave(player, { id: pt.id, name: o.tpl === "new" ? String(o.name || pt.name) : old.name, tplId: o.tpl === "update" ? old.id : "" });
+        if (typeof r === "string") msg += ` · ${r}`; else if (r && r.error) toast(player, r.error, false);
+      }
+      toast(player, msg);
+    }
+    return finish(player);
+  }
+  if (op === "cancel") {
+    if (pt && b.undo) {
+      pt.slots = cleanSlots(b.undo.slots); pt.adj = cleanAdjMap(b.undo.adj);
+      for (const pl of plantsAt(pt)) if (!pt.slots[pl.point.size][pl.point.slot]) removePlant(pl, "slot removed");
+    }
+    for (const id of b.created || []) { const c = pointById(id); if (c && !plantsAt(c).length) deletePoint(c, null); }
+    save("points"); pushAll();
+    toast(player, b.tplEdit || b.tplNew ? "ยกเลิก แม่แบบไม่เปลี่ยน · เอากระถางที่วางออกแล้ว" : "ยกเลิก กลับค่าเดิมแล้ว");
+    return finish(player);
+  }
+  if (op === "pickNear") {
+    if (b.step !== 1) return;
+    if (!props()) return toast(player, "ต้องเปิด Portkey_Props ก่อน", false);
+    const pr = b.near ? props().get(b.near) : null;
+    if (!pr) return toast(player, "ไม่มีกระถางใกล้ตัว เดินเข้าไปใกล้อีกนิด", false);
+    return setupPick(player, b, pr);
+  }
+  if (op === "step") {
+    const n = int(v, 1, 3, 1);
+    if (n === 1 && (b.tplEdit || b.tplNew)) return toast(player, "กำลังแก้แม่แบบ เปลี่ยนกระถางไม่ได้", false);
+    if (n > 1 && !pt) return toast(player, "เลือกกระถางก่อน", false);
+    if (n === 1) { b.step = 1; b.near = ""; clearInterval(b.nearTimer); b.nearTimer = setInterval(() => nearTick(player, b), 400); nearTick(player, b); }
+    else { clearInterval(b.nearTimer); b.nearTimer = null; b.step = n; }
+    if (n === 3) { const ts = setupTypes(pt); if (!ts.some((t) => t.id === b.typeId)) b.typeId = ts[0] ? ts[0].id : ""; if (!ts.length) toast(player, "ยังไม่มีพืชที่เปิดให้ปลูกที่มีช่องในกระถางนี้", false); }
+    b.sel = -1;
+    return sendSetup(player, b);
+  }
+  if (!pt) return;
+  if (op === "ghost" && b.step === 3) { b.noGhost = !b.noGhost; toast(player, b.noGhost ? "ซ่อนต้นตัวอย่างแล้ว · กด H อีกครั้งเพื่อดู" : "แสดงต้นตัวอย่าง"); return sendSetup(player, b); }
+  if (op === "type" && b.step === 3) { const t = typeById(String(v || "")); if (t) b.typeId = t.id; return sendSetup(player, b); }
+  if (op === "scaleReset" && b.step === 3 && b.typeId) {
+    const a = cleanAdj(adjOf(pt, b.typeId) || {}); a.scale = 1;
+    pt.adj = pt.adj || {};
+    if (adjEmpty(a)) delete pt.adj[b.typeId]; else pt.adj[b.typeId] = a;
+    for (const pl of plantsAt(pt)) if (pl.type === b.typeId) { placeOnPoint(pl); showPlant(pl); }
+    save("points"); toast(player, "กลับเป็นขนาดเดิม (×1)"); return sendSetup(player, b);
+  }
+  if (op === "reset" && b.step === 3) {
+    if (pt.adj && b.typeId) delete pt.adj[b.typeId];
+    for (const pl of plantsAt(pt)) if (pl.type === b.typeId) { placeOnPoint(pl); showPlant(pl); }
+    save("points"); return sendSetup(player, b);
+  }
+  if (op === "move") {   // 🚚 ย้าย/หมุนกระถางหรือแปลง แล้วกลับมาที่ขั้นเดิม
+    const bp = basePose(pt); if (!bp) return toast(player, "ไม่พบพร็อพของจุดนี้", false);
+    clearInterval(b.nearTimer); b.nearTimer = null;
+    const back = { ...b }; delete back.ghosts; dropGhosts(b); b.temp = null;
+    const keep = builds.get(player.id); if (keep === b) builds.delete(player.id);
+    send(player, "pkfarm:setup", { on: false });
+    startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: bp.x, y: bp.y, z: bp.z, yaw: bp.yaw || 0 }, back });
+    return;
+  }
+  if (b.step !== 2) return;
+  const list = pt.slots[b.size] = pt.slots[b.size] || [];
+  if (op === "sizeOn") {   // v2.3.1 เปิด/ปิดขนาดต้นในกระถางนี้ (ปิด = ไม่มีช่อง = ผู้เล่นปลูกขนาดนี้ไม่ได้)
+    if (!SIZES.includes(v)) return;
+    if (slotsLocked(player, pt)) return;
+    const on = !(pt.slots[v] || []).length;
+    pt.slots[v] = on ? arrange(Math.min(MAXN[v], (defaultSlots()[v] || []).length || 1), v, soilU(pt)) : [];
+    if (on) b.size = v; b.sel = -1; b.one = false;
+    slotsChanged(pt); toast(player, on ? `เปิด${SIZE_TH[v]}แล้ว` : `ปิด${SIZE_TH[v]}แล้ว · ผู้เล่นปลูก${SIZE_TH[v]}ในกระถางนี้ไม่ได้`);
+    return sendSetup(player, b);
+  }
+  if (op === "size") { if (SIZES.includes(v)) { b.size = v; b.sel = -1; b.one = false; } return sendSetup(player, b); }
+  if (op === "count") {
+    if (slotsLocked(player, pt)) return;
+    const n = int(v, 1, MAXN[b.size], 1);
+    pt.slots[b.size] = arrange(n, b.size, soilU(pt)); b.sel = -1; b.one = false;
+    slotsChanged(pt); toast(player, `จัด${SIZE_TH[b.size]} ${n} ช่องให้แล้ว · ลากย้ายได้ด้วยการคลิกวง`);
+    return sendSetup(player, b);
+  }
+  if (op === "spread") {
+    if (b.one || !list.length) return;
+    if (slotsLocked(player, pt)) return;
+    const k = Number(v) < 0 ? 1 / 1.12 : 1.12;
+    const c = list.reduce((a, q) => ({ r: a.r + q.r / list.length, f: a.f + q.f / list.length }), { r: 0, f: 0 });
+    const far = Math.max(...list.map((q) => Math.hypot(q.r - c.r, q.f - c.f)));
+    if (k < 1 && far < 4) return toast(player, "หุบจนชิดกันแล้ว", false);
+    if (k > 1 && far > 400) return toast(player, "กางได้ไม่เกิน 4 ม.", false);
+    pt.slots[b.size] = list.map((q) => ({ ...q, r: Math.round(c.r + (q.r - c.r) * k), f: Math.round(c.f + (q.f - c.f) * k) }));
+    slotsChanged(pt);
+    return sendSetup(player, b);
+  }
+  if (op === "one") {
+    if (slotsLocked(player, pt)) return;
+    b.one = !b.one; b.sel = -1;
+    if (b.one) { pt.slots[b.size] = []; slotsChanged(pt); toast(player, `วางทีละต้น: คลิกบนดินทีละจุด (สูงสุด ${MAXN[b.size]})`); }
+    return sendSetup(player, b);
+  }
+  if (op === "del") {
+    if (b.sel < 0 || !list[b.sel]) return toast(player, "คลิกวงเพื่อเลือกช่องก่อน", false);
+    if (slotsLocked(player, pt)) return;
+    list.splice(b.sel, 1); b.sel = -1;
+    slotsChanged(pt); toast(player, `ลบช่องแล้ว เหลือ ${list.length} ช่อง`);
+    return sendSetup(player, b);
+  }
+}
+Events.onClient("pkfarm:setupOp", (player, d) => { const b = builds.get(player.id); if (b && b.kind === "setup" && d) setupOp(player, b, String(d.op || ""), d.v); });
+
+// ---- คลิกในฉาก (ยิงเส้นจากกล้อง) ----
+Events.onClient("pkfarm:aimHit", (player, d) => {
+  const b = builds.get(player.id); if (!b || b.kind !== "setup" || !d) return;
+  if (!can(player, "farmPoints")) return stopBuild(player);
+  const hit = { x: Number(d.x), y: Number(d.y), z: Number(d.z) };
+  if (![hit.x, hit.y, hit.z].every(Number.isFinite)) return toast(player, "คลิกไม่โดนอะไร ลองคลิกที่พื้นหรือกระถาง", false);
+  const at = posOf(player);
+  if (b.step === 1) {
+    if (!props()) return toast(player, "ต้องเปิด Portkey_Props ก่อน", false);
+    const pr = propNear(hit, at && at.areaId, 250);
+    if (!pr) return toast(player, "ไม่เจอพร็อพตรงที่คลิก", false);
+    return setupPick(player, b, pr);
+  }
+  if (b.step !== 2) return;
+  const pt = pointById(b.pointId); if (!pt) return stopBuild(player);
+  const base = basePose(pt); if (!base) return stopBuild(player);
+  if (Math.hypot(hit.x - base.x, hit.y - base.y) > 1200) return toast(player, "ไกลจากกระถางเกินไป (เกิน 12 ม.)", false);
+  const y = ((base.yaw || 0) * Math.PI) / 180, dx = hit.x - base.x, dy = hit.y - base.y;
+  const local = { f: Math.round(dx * Math.cos(y) + dy * Math.sin(y)), r: Math.round(-dx * Math.sin(y) + dy * Math.cos(y)), u: Math.round(hit.z - base.z) };
+  const list = pt.slots[b.size] = pt.slots[b.size] || [];
+  // คลิกโดนวง = เลือก / ยกเลิกเลือก
+  const near = list.map((s, i) => ({ i, d: Math.hypot(s.r - local.r, s.f - local.f) })).filter((x) => x.d <= RING_R[b.size] + 4).sort((a, c) => a.d - c.d)[0];
+  if (near) { b.sel = b.sel === near.i ? -1 : near.i; if (b.sel >= 0) toast(player, `เลือกช่อง ${near.i + 1} · คลิกดินที่ใหม่เพื่อย้าย · Delete = ลบ`); return sendSetup(player, b); }
+  if (slotsLocked(player, pt)) return;
+  if (b.sel >= 0 && list[b.sel]) {
+    Object.assign(list[b.sel], cleanSlot({ ...list[b.sel], ...local }));
+    toast(player, `ย้ายช่อง ${b.sel + 1} แล้ว`); b.sel = -1;
+  } else {
+    if (list.length >= MAXN[b.size]) return toast(player, `${SIZE_TH[b.size]}ครบ ${MAXN[b.size]} ช่องแล้ว · คลิกวงเพื่อเลือกแล้วย้าย`, false);
+    list.push(cleanSlot({ ...local, rot: 0 }));
+    toast(player, `เพิ่มช่อง${SIZE_TH[b.size]}ที่ ${list.length}`);
+  }
+  slotsChanged(pt);
+  sendSetup(player, b);
+});
+
+Events.on("playerDisconnect", (player) => {
+  { const m = minis.get(player.id); if (m) clearTimeout(m.timer); minis.delete(player.id); uiQueue.delete(player.id); }
+  const b = builds.get(player.id); if (b) { clearInterval(b.timer); clearInterval(b.nearTimer); dropGhosts(b); builds.delete(player.id); }
+  clearPreview(player); stopFxPreview(player);
+});
+
+function registerWithAdmin() {
+  const api = admin();
+  if (!api) { console.error(`[${RES}] ${HOST} v1.9.1+ not found: admin page off (planting / harvest still work)`); return false; }
+  api.registerPerms(FARM_PERMS);
+  api.registerExtension({
+    id: "farm", resource: RES, script: `/${RES}/ui/admin-ext.js?v=${VERSION}`, styles: [`/${RES}/ui/admin-ext.css?v=${VERSION}`],   // v2.3.5 ?v= กันเกมใช้ไฟล์หน้าจอเก่าที่จำไว้
+    state: extState,
+    act(player, type, data) { const fn = extActions[type]; return fn ? fn(player, data || {}) : null; },
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// ย้ายข้อมูลจากเวอร์ชันเก่า (ทำครั้งเดียวตอนเปิด)
+// ---------------------------------------------------------------------
+function migrate() {
+  let n = 0;
+  // ตั้งค่า: v1.4.x มีระบบดูแล 2 แบบ → เหลือแบบเดียว (ท่าร่ายคาถาเดิมใช้เป็นท่าปลูก · เวลากดค้างเก็บเดิมใช้ต่อ)
+  const old = clone(settings);
+  const from = { };
+  if (old.spell && isGamePath(old.spell.clip)) from.can = { clip: old.spell.clip };
+  else if (isGamePath(old.plantClip)) from.can = { clip: old.plantClip };
+  if (old.harvestHoldSec !== undefined && !old.harvest) from.harvestHoldSec = old.harvestHoldSec;
+  const next = cleanSettings(from, Object.keys(old).length ? old : null);
+  if (Object.keys(old).length && old.version !== VERSION) n++;
+  for (const k of Object.keys(settings)) delete settings[k];
+  Object.assign(settings, next, { version: VERSION });
+  save("settings");
+  // ชนิดพืชแบบเก่า (5 ขั้น เวลาเป็นนาที)
+  typesData.list = typesData.list.map((t) => {
+    if (t.stages && t.stages.some((s) => s && s.minutes !== undefined)) {
+      n++;
+      const stages = t.stages.map((s, i) => ({ model: s.model || "", scale: s.scale || 1, sec: i < t.stages.length - 1 ? Math.round((Number(s.minutes) || 0) * 60) : 0 }));
+      let label = { frame: "", image: "" };
+      if (t.label && t.label.style) label = { frame: t.label.style === "image" ? "image" : "gold", image: t.label.image || "" };
+      return cleanType({ name: t.name, enabled: true, size: t.size || "m", seed: t.seed, stages, yields: t.yields || [], seedReturnPct: t.seedReturnPct, maxPerPlayer: t.maxPerPlayer, harvestClip: t.harvestClip, label }, { id: t.id, gameKey: "" });
+    }
+    const c = cleanType(t, t); c.id = t.id; c.gameKey = t.gameKey || ""; { const gs = gameSize(c); if (gs) c.size = gs; } return c;
+  });
+  // กระถางเก่า (ก่อน v1.3.0) → จุดปลูก (มีโมเดลของตัวเอง)
+  const oldPots = readJson(path.join(DATA_DIR, "pots.json"), null);
+  if (oldPots && Array.isArray(oldPots.list) && oldPots.list.length && !pointsData.migratedPots) {
+    for (const pot of oldPots.list) {
+      if (pointById(pot.id)) continue;
+      const nSlots = Math.max(1, pot.slots || 1), cols = Math.ceil(Math.sqrt(nSlots)), rows = Math.ceil(nSlots / cols), gap = pot.gapCm || 40;
+      const grid = [];
+      for (let i = 0; i < nSlots; i++) grid.push({ r: ((i % cols) - (cols - 1) / 2) * gap, f: (Math.floor(i / cols) - (rows - 1) / 2) * gap, u: pot.soilCm ?? 20 });
+      pointsData.list.push({ id: pot.id, name: String(pot.name || "กระถาง").slice(0, 30), propId: "", model: pot.point ? "" : pot.model || "", scale: pot.scale || 1, x: pot.x, y: pot.y, z: pot.z, yaw: pot.yaw || 0, areaId: pot.areaId || "Overland",
+        slots: { s: grid.map(cleanSlot), m: grid.map(cleanSlot), l: grid.map(cleanSlot) } });
+      n++;
+    }
+    pointsData.migratedPots = true;
+  }
+  for (const pt of pointsData.list) pt.adj = cleanAdjMap(pt.adj);
+  save("points");
+  // v1.4.x "จำค่าตามทรงพร็อพ" → แม่แบบที่ตั้งชื่อได้
+  if (!Array.isArray(tplData.list)) tplData.list = [];
+  if (tplData.byModel && typeof tplData.byModel === "object") {
+    for (const [m, slots] of Object.entries(tplData.byModel)) {
+      if (!isGamePath(m) || tplData.list.some((x) => x.model === m)) continue;
+      tplData.list.push(cleanTpl({ name: shortPath(m).replace(/^SM_/, ""), model: m, scale: 1, slots, adj: (tplData.adjByModel || {})[m] || {} }));
+      n++;
+    }
+    delete tplData.byModel; delete tplData.adjByModel;
+  }
+  tplData.list = tplData.list.map((x) => cleanTpl(x, x));
+  save("templates");
+  // ต้นไม้: ระบบดูแลเดิม → นับเวลาอย่างเดียว (เวลาที่โตไปแล้วยังอยู่ · ต้นที่ตาย/หยุดโต กลับมาโตต่อ)
+  const now = Date.now();
+  for (const p of plantsData.list) {
+    if (p.done === undefined && p.runFrom === undefined && p.grown === undefined && p.dead === undefined) continue;
+    const t = typeById(p.type);
+    if (p.pot && !p.point) { const pt = pointById(p.pot.id); if (pt) p.point = { id: pt.id, size: t ? t.size : "m", slot: p.pot.slot }; }
+    if (!p.ripe) {
+      const grown = (Number(p.grown) || 0) + (p.runFrom != null && !p.dead ? Math.max(0, now - p.runFrom) : 0);
+      p.stageAt = now - grown;
+    }
+    if (t && p.stage >= growStages(t) && !p.ripe) { p.stage = growStages(t); p.ripe = true; p.ripeAt = now; }
+    if (p.fert === undefined || typeof p.fert !== "object") p.fert = null;
+    for (const k of ["runFrom", "grown", "done", "late", "prog", "dead", "deadAt", "careOkAt", "water", "pot", "easy"]) delete p[k];
+    n++;
+  }
+  // v3.0.0 เจ้าของต้นไม้: บัญชี → ตัวละคร (บัญชี|ชื่อตัวละคร) ใช้ชื่อตัวละครที่จำไว้ตอนปลูก
+  for (const p of plantsData.list) { const k = ownerToChar(p.owner, p.ownerName); if (k !== p.owner) { p.owner = k; n++; } }
+  // แหล่งน้ำไม่ใช้แล้ว (ไฟล์ areas.json ยังอยู่ ไม่ลบ)
+  save("types"); save("plants");
+  return n;
+}
+
+// ---------------------------------------------------------------------
+// นาฬิกา: ทุก 5 วินาที เดินเวลา + เช็กว่าพร็อพย้าย/ถูกลบไหม
+// ---------------------------------------------------------------------
+let lastPropsReady = false;
+let refreshN = 0;
+const missProp = new Map();   // pointId -> จำนวนรอบที่หาพร็อพไม่เจอ
+function tick() {
+  const now = Date.now();
+  let dirty = false;
+  // v2.6.7 ระบบพร็อพยังไม่พร้อม (เพิ่งเปิดเซิร์ฟ / รายการว่าง) = ข้ามรอบนี้ ไม่ลบจุดปลูก
+  let propsReady = false; try { propsReady = !!props() && (props().list() || []).length > 0; } catch { propsReady = false; }
+  // v2.6.10 ระบบพร็อพเพิ่งพร้อมหลังฟาร์ม (เปิดเซิร์ฟใหม่): ส่งข้อมูลกระถางให้ทุกคนใหม่ ปุ่ม F จะขึ้นเอง
+  if (propsReady !== lastPropsReady) { lastPropsReady = propsReady; if (propsReady) { for (const p of plantsData.list) if (p.point && placeOnPoint(p)) showPlant(p); pushAll(); } }
+  for (const pt of [...pointsData.list]) {
+    if (!pt.propId || !propsReady) continue;
+    let pr = null; try { pr = props().get(pt.propId); } catch { pr = null; }
+    // ต้องหายติดกัน 3 รอบ (~15 วิ) ถึงจะถือว่าพร็อพถูกลบจริง
+    if (!pr) { missProp.set(pt.id, (missProp.get(pt.id) || 0) + 1); if (missProp.get(pt.id) >= 3) { missProp.delete(pt.id); deletePoint(pt, "prop deleted"); dirty = true; } continue; }
+    missProp.delete(pt.id);
+    if (pr.x !== pt.x || pr.y !== pt.y || pr.z !== pt.z || (pr.yaw || 0) !== pt.yaw || (pr.areaId || "Overland") !== pt.areaId) {
+      Object.assign(pt, { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0, areaId: pr.areaId || "Overland" });
+      save("points"); syncPlantsOf(pt); dirty = true;
+    }
+  }
+  for (const p of [...plantsData.list]) {
+    const r = advance(p, now);
+    const fab = (p.fert && p.fert.ab) || {}, at = { x: p.x, y: p.y, z: p.z + 20, areaId: p.areaId };
+    if (r.gone) { removePlant(p, "timeout"); dirty = true; continue; }
+    if (r.changed) { showPlant(p); dirty = true; if (fab.stage && !p.dead) fxOnce(fab.stage, at, 1, 3); }   // v2.6.6 🌟 ประกายตอนโตขึ้นขั้น
+    if (fab.glow && !p.dead) fxOnce(fab.glow, at, 1, 6);   // 💡 เรืองแสงค้าง (ขึ้นใหม่ทุก 5 วิ จนเก็บ)
+  }
+  if (dirty) { save("plants"); pushAll(); }
+  // v2.7.2 ส่งข้อมูลกระถางให้ทุกคนใหม่ทุก ~15 วิ แม้ไม่มีอะไรเปลี่ยน
+  // (เดิมถ้าต้นโตเต็มที่หมดแล้ว จะไม่ส่งอีกเลย ผู้เล่นที่ได้ข้อมูลไม่ครบตอนเข้าเซิร์ฟจะไม่เห็นป้าย/ปุ่ม F จนกว่าต้นจะตาย)
+  if (++refreshN >= 3) { refreshN = 0; if (!dirty) pushAll(); }
+}
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+let started = false, tickTimer = null;
+function startUp() {
+  if (started) return;
+  started = true;
+  const migrated = migrate();
+  for (const pt of pointsData.list.filter((x) => x.temp)) { const pid = pt.propId; deletePoint(pt, null); try { if (pid && props()) props().remove(pid); } catch { /* ไม่เป็นไร */ } }
+  registerWithAdmin();
+  registerWithBag();
+  registerFxUsage();
+  const now = Date.now();
+  let gone = 0;
+  for (const p of [...plantsData.list]) {
+    if (p.point) placeOnPoint(p);
+    if (advance(p, now).gone) { plantsData.list = plantsData.list.filter((x) => x !== p); gone++; }
+  }
+  save("plants");
+  pointsData.list.forEach(showOwnPot);
+  plantsData.list.forEach(showPlant);
+  tickTimer = setInterval(tick, 5000);
+  for (const pl of onlinePlayers()) send(pl, "pkfarm:state", clientState());
+  console.log(`[${RES}] v${VERSION} ready: ${typesData.list.length} plant types, ${pointsData.list.length} planting points, ${tplData.list.length} templates, ${plantsData.list.length} plants (${gone} gone while offline)${migrated ? `, updated ${migrated} old records` : ""}${status() ? "" : ", no sixski-hud mana (planting uses no mana)"} (data: ${DATA_DIR})`);
+}
+// ---------------------------------------------------------------------
+// v2.1.1 API ให้ resource อื่นใช้ (Portkey_Delete): Exports.get("Portkey_Farm", "api")
+// ---------------------------------------------------------------------
+const farmApi = {
+  version: VERSION,
+  /** v2.7.6 ไอเท็มนี้เป็นเมล็ด/ผลผลิตของพืชไหน (Portkey_Bag ใช้เตือนก่อนลบไอเท็ม) -> ["เมล็ดของ ดอกเดซี่", ...] */
+  itemUses(itemId) {
+    const out = [];
+    for (const t of typesData.list) {
+      if (t.seed === itemId) out.push(`เมล็ดของ ${t.name}`);
+      if ((t.yields || []).some((y) => y && y.itemId === itemId)) out.push(`ผลผลิตของ ${t.name}`);
+    }
+    return out;
+  },
+  /** v2.7.6 รูปนี้เป็นรูปเมล็ด/ผลผลิต/ป้ายของพืชไหน */
+  imageUses(path) {
+    const out = [];
+    for (const t of typesData.list) {
+      if (t.seedImage === path) out.push(`รูปเมล็ด ${t.name}`);
+      if (t.yieldImage === path) out.push(`รูปผลผลิต ${t.name}`);
+      if (t.label && t.label.image === path) out.push(`ป้าย ${t.name}`);
+    }
+    return out;
+  },
+  /** ต้นไม้ทั้งหมด (ข้อมูลย่อ) */
+  plants() {
+    return plantsData.list.map((p) => { const t = typeById(p.type); return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: p.ownerName || "", x: p.x, y: p.y, z: p.z, areaId: p.areaId }; });
+  },
+  /** ลบต้นไม้ (ไม่คืนเมล็ด ไม่ลง Log) คืนสำเนาข้อมูลต้นไม้ไว้ใช้ restore หรือ null */
+  remove(id) {
+    const p = plantsData.list.find((x) => x.id === id); if (!p) return null;
+    const copy = JSON.parse(JSON.stringify(p));
+    removePlant(p, null);
+    return copy;
+  },
+  /** คืนต้นไม้ที่ลบด้วย remove() · ช่องปลูกถูกใช้ไปแล้ว / กระถางหายไปแล้ว = false */
+  restore(rec) {
+    if (!rec || !rec.id || plantsData.list.some((x) => x.id === rec.id) || !typeById(rec.type)) return false;
+    if (rec.point) {
+      if (!pointById(rec.point.id)) return false;
+      if (plantsData.list.some((x) => x.point && x.point.id === rec.point.id && x.point.size === rec.point.size && x.point.slot === rec.point.slot)) return false;
+    }
+    const p = JSON.parse(JSON.stringify(rec));
+    if (p.point) placeOnPoint(p);
+    if (advance(p, Date.now()).gone) return false;
+    plantsData.list.push(p);
+    showPlant(p);
+    save("plants");
+    pushAll();
+    return true;
+  },
+};
+Exports.register("api", farmApi);
+
+Events.on("resourceStart", (name) => {
+  if (name === RES) startUp();
+  if (started && name === HOST) setTimeout(registerWithAdmin, 500);
+  if (started && name === "Portkey_Bag") setTimeout(registerWithBag, 500);
+  if (name === "Portkey_Effects" && started) setTimeout(() => { registerFxUsage(); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } }, 500);
+});
+setTimeout(startUp, 2000);
+Events.on("resourceStop", (name) => {
+  if (name !== RES) return;
+  try { effects() && effects().unregisterUsage(RES); } catch { /* ไม่เป็นไร */ }
+  clearInterval(tickTimer);
+  for (const id of [...cans.keys()]) stopCan(id);
+  for (const [pid, b] of builds) { clearInterval(b.timer); clearInterval(b.nearTimer); dropGhosts(b); if (b.kind === "place") placeDropGhosts(b); if (b.potKey) dropObject(b.potKey); if (b.temp) dropTemp(b); builds.delete(pid); }
+  for (const pl of onlinePlayers()) { clearPreview(pl); stopFxPreview(pl); }
+  flushAll();
+  for (const pl of onlinePlayers()) miniOff(pl, false);
+  try { admin() && admin().unregisterExtension("farm"); } catch { /* ไม่เป็นไร */ }
+  started = false;
+});

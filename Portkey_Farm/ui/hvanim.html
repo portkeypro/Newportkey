@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ตั้งค่าแอนิเมชั่นตอนเก็บ</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  /* v2.6.4 หน้าต่างในเกม: เลือกชุดตอนเก็บ (ค่ากลางหรือเฉพาะพืช) แล้ว ▶ ลองเก็บจริงที่กระถางตรงหน้า */
+  html, body { background: transparent; overflow: hidden; margin: 0; font-family: Sarabun, "Leelawadee UI", sans-serif; }
+  .gp { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); width: 340px; max-height: 92vh; overflow: auto; padding: 14px; z-index: 5; box-sizing: border-box;
+    background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
+    display: flex; flex-direction: column; gap: 9px; color: #e9e2cf; font-size: 14px; }
+  .gp h2 { margin: 0; font-family: Taviraj, serif; font-weight: 600; font-size: 19px; color: #f3d58e; }
+  .m { color: #8fa3ad; font-size: 12px; line-height: 1.5; }
+  .hr { border-top: 1px solid #2c4658; }
+  button { font-family: inherit; }
+  .b { padding: 8px; border-radius: 4px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font-size: 13px; }
+  .b.blue { border-color: #5fd4e8; background: #10303b; color: #bff3fb; font-weight: 700; }
+  .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .acts .ok { border-color: #d9b46a; background: #d9b46a; color: #1a1408; font-weight: 700; }
+  .new { padding: 0 6px; border-radius: 999px; background: #16351f; color: #7ee08a; border: 1px solid #2f6b3d; font-size: 10.5px; }
+  .dirty { color: #f3d58e; font-size: 12px; }
+  /* แถบเวลา */
+  .tl { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); width: min(760px, 60vw); padding: 10px 14px; box-sizing: border-box; z-index: 4;
+    background: rgba(15, 37, 57, .92); border: 1px solid #d9b46a; border-radius: 4px; color: #e9e2cf; font-size: 12.5px; }
+  .tl .hd { display: flex; justify-content: space-between; color: #f3d58e; margin-bottom: 6px; }
+  .tl .row { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: center; margin: 3px 0; }
+  .tl .bar { position: relative; height: 14px; background: #0a1520; border: 1px solid #1c3142; border-radius: 3px; }
+  .tl .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; }
+  .tl .bar .hold { position: absolute; top: -3px; bottom: -3px; border-left: 2px dashed #f3d58e; }
+  .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 6px 14px; border-radius: 4px; background: rgba(15,37,57,.92); border: 1px solid #d9b46a; color: #f3d58e; display: none; }
+  .cset { display: flex; flex-direction: column; gap: 6px; }
+  .cset label { color: #f3d58e; font-size: 13px; }
+  .cset input[type=text], .cset select, .fin select { width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font-family: inherit; font-size: 13px; }
+  .cset select option { background: #0f2539; color: #e9e2cf; }
+  /* v2.3.1 dropdown ทำเอง (dropdown ของเกมเป็นพื้นขาว อ่านไม่ออก) */
+  .cset select { display: none !important; }
+  .ddb { width: 100%; box-sizing: border-box; text-align: left; padding: 6px 26px 6px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font: inherit; font-size: 13px; cursor: pointer; position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+  .ddb::after { content: "▾"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); color: #d9b46a; }
+  .ddl { position: fixed; z-index: 50; background: #0f2539; border: 1px solid #d9b46a; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.6); display: flex; flex-direction: column; max-height: 320px; overflow: hidden; }
+  .ddl input { margin: 6px; padding: 5px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font: inherit; font-size: 13px; }
+  .ddl .its { overflow-y: auto; }
+  .ddl .it { padding: 6px 10px; font-size: 13px; color: #e9e2cf; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ddl .it:hover { background: #1d3a52; color: #f3d58e; }
+  .ddl .it.on { background: #3a2f12; color: #f3d58e; box-shadow: inset 3px 0 0 #d9b46a; }
+  .row2 { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+  .num { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .num .b { width: 30px; padding: 4px 0; }
+  .num b { min-width: 38px; text-align: center; color: #f3d58e; }
+</style>
+</head>
+<body>
+  <div class="gp">
+    <h2>🎬 ตั้งค่าแอนิเมชั่นตอนเก็บ</h2>
+    <div class="m">กระถางตัวอย่างอยู่ตรงหน้า · เลือกชุดแล้วกด ▶ ลองเก็บจริง ดูได้ทันที</div>
+    <div class="cset">
+      <label>กำลังตั้ง</label>
+      <select id="tgt"></select>
+      <div class="m" id="tgtNote"></div>
+      <div class="hr"></div>
+      <label>🎬 ท่าทาง</label><select data-k="anim"></select>
+      <label>🔊 ชุดเสียง</label><select data-k="snd"></select>
+      <label>✨ ชุดเอฟเฟกต์</label><select data-k="fx"></select>
+      <label>✋ ชุดของในมือ</label><select data-k="hand"></select>
+      <label>📦 ชุดของโผล่ <span class="new">ใหม่</span></label><select data-k="obj"></select>
+      <label>🧩 ชุดรวม <span class="new">ใหม่</span></label><select data-k="combo"></select>
+      <div class="m">ถ้าเลือกชุดรวม ช่องแยกด้านบนจะไม่ถูกใช้</div>
+      <div id="stRow" class="cset"><label>🩸 ชุดสถานะ <span class="new">เฉพาะพืช</span></label><select data-k="st"></select></div>
+      <div class="m">สร้างหรือแก้ชุดได้ที่ F6 › 🎬 คลังเอฟเฟกต์ · ปรับตำแหน่งของในมือที่ 📚 คลัง › ✋ ของในมือ</div>
+    </div>
+    <button class="b blue" id="b-try">▶ ลองเก็บจริง</button>
+    <div class="m">เล่นครบเหมือนกด F เก็บ: ท่า + ของในมือ + เสียง + เอฟเฟกต์ + สถานะ · ของไม่เข้ากระเป๋า ต้นไม่หาย</div>
+    <div class="dirty" id="dirty"></div>
+    <div class="acts"><button class="b" id="b-cancel">Esc · ยกเลิก</button><button class="b ok" id="b-save">✓ บันทึก</button></div>
+  </div>
+  <div class="tl" id="tl"></div>
+  <div class="toast" id="toast"></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  function send(name, payload) { if (typeof callEvent === "function") callEvent(name, payload == null ? null : JSON.stringify(payload)); }
+  function on(name, fn) { window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); }); }
+  const LK = { anim: "anim", snd: "snd", fx: "fx", hand: "hand", obj: "obj", st: "st", combo: "combo" };
+  const NAME = { anim: "🎬 ท่าทาง", snd: "🔊 เสียง", fx: "✨ เอฟเฟกต์", hand: "✋ ของในมือ", obj: "📦 ของโผล่", combo: "🧩 ชุดรวม" };
+  const COL = { anim: "#d9b46a", snd: "#5fd4e8", fx: "#b48cff", hand: "#7ee08a", obj: "#ff9f5a", combo: "#f3d58e" };
+  let st = null;
+  function render() {
+    if (!st) return;
+    const tg = $("tgt"), tk = (st.types || []).map((t) => t.id + t.name).join("|");
+    if (tg._k !== tk) { tg._k = tk; tg.innerHTML = `<option value="">🌐 ค่ากลาง (ทุกพืช)</option>${(st.types || []).map((t) => `<option value="${esc(t.id)}">🌿 ${esc(t.name)}</option>`).join("")}`; }
+    tg.value = st.target || "";
+    $("tgtNote").textContent = st.target ? 'เฉพาะพืชนี้ · "ตามค่ากลาง" = ใช้ชุดเดียวกับค่ากลาง' : "ใช้กับทุกพืช · พืชไหนอยากต่าง เลือกพืชนั้นด้านบน";
+    $("stRow").style.display = st.target ? "" : "none";
+    for (const sel of document.querySelectorAll("select[data-k]")) {
+      const k = sel.dataset.k, li = (st.lists || {})[LK[k]] || [], cur = (st.sets || {})[k] || "";
+      const head = st.target ? (k === "st" ? [["", "(ไม่ใช้)"]] : [["", "ตามค่ากลาง"], ["-", "(ไม่ใช้)"]]) : [["", "(ไม่ใช้)"]];
+      const key = `${st.target}#${cur}#${li.map((x) => x.id + x.name).join("|")}`;
+      if (sel._k !== key) { sel._k = key;
+        sel.innerHTML = head.map(([v, t]) => `<option value="${v}">${t}</option>`).join("") + (cur && cur !== "-" && !li.some((x) => x.id === cur) ? `<option value="${esc(cur)}">⚠ ชุดที่ถูกลบไปแล้ว</option>` : "") +
+          li.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.len ? ` · ${x.len} วิ` : ""}</option>`).join(""); }
+      sel.value = cur;
+    }
+    $("dirty").textContent = (st.dirty || []).length ? `แก้แล้ว ${(st.dirty || []).length} ชุด · ยังไม่บันทึก` : "";
+    const tl = st.tl || [], hold = Number(st.hold) || 0, end = Math.max(hold, ...tl.map((x) => x.sec || 0), 1);
+    $("tl").innerHTML = `<div class="hd"><span>⏱ ลำดับตอนเก็บ${hold ? ` (กด F ค้าง ${hold} วิ)` : " (กดทีเดียว)"}</span><span>${Math.round(end * 10) / 10} วิ</span></div>` +
+      tl.map((x) => `<div class="row"><span>${NAME[x.k]}</span><div class="bar">${x.id ? `<i style="width:${Math.max(2, (x.sec || 0.3) / end * 100)}%;background:${COL[x.k]}"></i>` : `<span class="m" style="padding-left:6px;line-height:14px">(ไม่ใช้)</span>`}${hold ? `<span class="hold" style="left:${hold / end * 100}%"></span>` : ""}</div></div>`).join("");
+  }
+  // ---- dropdown ทำเอง (dropdown ของเกมเป็นพื้นขาว อ่านไม่ออก) ----
+  let ddOpen = null;
+  function ddClose() { if (ddOpen) { ddOpen.remove(); ddOpen = null; } }
+  function ddSync() {
+    for (const sel of document.querySelectorAll(".cset select")) {
+      let b = sel._ddb;
+      if (!b) { b = document.createElement("button"); b.type = "button"; b.className = "ddb"; sel.after(b); sel._ddb = b; b.addEventListener("click", (e) => { e.stopPropagation(); ddShow(sel); }); }
+      const o = sel.options[sel.selectedIndex]; b.textContent = o ? o.textContent : "-";
+    }
+  }
+  function ddShow(sel) {
+    if (ddOpen && ddOpen._sel === sel) return ddClose();
+    ddClose();
+    const r = sel._ddb.getBoundingClientRect(), box = document.createElement("div");
+    box.className = "ddl"; box._sel = sel;
+    box.style.left = r.left + "px"; box.style.width = Math.max(r.width, 220) + "px";
+    const below = window.innerHeight - r.bottom, above = r.top;
+    if (below < 240 && above > below) { box.style.bottom = (window.innerHeight - r.top + 4) + "px"; box.style.maxHeight = Math.min(320, above - 12) + "px"; }
+    else { box.style.top = (r.bottom + 4) + "px"; box.style.maxHeight = Math.min(320, below - 12) + "px"; }
+    box.innerHTML = `<input placeholder="🔍 ค้นหา" autocomplete="off"><div class="its"></div>`;
+    const list = box.querySelector(".its"), q = box.querySelector("input");
+    const fill = () => { const t = q.value.trim().toLowerCase();
+      list.innerHTML = [...sel.options].map((o, i) => (!t || o.textContent.toLowerCase().includes(t)) ? `<div class="it ${i === sel.selectedIndex ? "on" : ""}" data-i="${i}">${esc(o.textContent)}</div>` : "").join("") || `<div class="it" style="color:#8fa3ad">ไม่พบ</div>`; };
+    fill();
+    q.addEventListener("input", fill);
+    q.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); ddClose(); } });
+    list.addEventListener("click", (e) => { const it = e.target.closest("[data-i]"); if (!it) return; e.stopPropagation(); sel.selectedIndex = Number(it.dataset.i); sel.dispatchEvent(new Event("change", { bubbles: true })); ddClose(); ddSync(); });
+    box.addEventListener("click", (e) => e.stopPropagation());
+    document.body.appendChild(box); ddOpen = box; q.focus();
+  }
+  document.addEventListener("click", () => ddClose());
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.id === "tgt") return send("hva:op", { op: "target", v: el.value });
+    if (el.dataset && el.dataset.k) send("hva:op", { op: "set", k: el.dataset.k, v: el.value });
+  });
+  let toastT = 0;
+  $("b-try").onclick = () => { send("hva:op", { op: "try" }); const t = $("toast"); t.textContent = "▶ กำลังเล่น…"; t.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => { t.style.display = "none"; }, 2500); };
+  $("b-save").onclick = () => send("hva:op", { op: "save" });
+  $("b-cancel").onclick = () => send("hva:op", { op: "cancel" });
+  window.addEventListener("keydown", (e) => { if (ddOpen) return; if (e.key === "Escape") send("hva:op", { op: "cancel" }); });
+  on("hva:state", (d) => { if (!d) return; st = d; render(); ddSync(); });
+  send("hva:ready", null);
+})();
+</script>
+</body>
+</html>

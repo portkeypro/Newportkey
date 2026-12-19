@@ -1,0 +1,141 @@
+/* ป้ายเหนือกระถางของฟาร์ม v2.2.0 (หน้าเว็บใสทั้งจอ ไม่รับเมาส์) */
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none;
+  font-family: Sarabun, "Leelawadee UI", Tahoma, "Segoe UI", sans-serif; color: #f1e6c8; user-select: none; }
+#layer { position: fixed; inset: 0; }
+.pl { position: absolute; transform-origin: 50% 100%; box-sizing: border-box; text-align: center; }
+.pl.target { filter: drop-shadow(0 0 6px rgba(95,212,232,.9)); }
+/* กรอบแบบในเกม: ข้าวหลามตัดม่วง-ทอง รูปผลผลิตตรงกลาง เวลาข้างล่าง */
+.pl.game { width: 140px; display: flex; flex-direction: column; align-items: center; }
+.pl.game .dia { position: relative; width: 58px; height: 58px; margin-bottom: 8px; }
+.pl.game .in { position: absolute; inset: 8px; transform: rotate(45deg); background: radial-gradient(#3b2752, #1c1029); border: 2px solid #e8c66a; box-shadow: 0 0 0 2px #6d3fa0, 0 0 10px rgba(168,85,247,.55); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pl.game .in img { width: 130%; height: 130%; object-fit: contain; transform: rotate(-45deg); }
+.pl.game .in b { transform: rotate(-45deg); color: #f3d58e; font-size: 18px; }
+.pl.game .ring { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); overflow: visible; }
+.pl.game .ring path { fill: none; stroke: #f3d58e; stroke-width: 2; stroke-linecap: round; filter: drop-shadow(0 0 3px #f3d58e); }
+.pl.game .t { font-size: 15px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; }
+.pl.game .nm { font-size: 11px; color: #e9e2cf; text-shadow: 0 1px 2px #000; white-space: nowrap; opacity: .85; }
+.pl.game.ripe .in { box-shadow: 0 0 0 2px #6d3fa0, 0 0 16px rgba(243,213,142,.9); }
+.pl.game.need .t { color: #fde68a; }
+.pl.game.late .t { color: #fca5a5; }
+.pl.game.dead { filter: grayscale(1) brightness(.7); }
+/* กรอบทอง / รูปของฉัน */
+.pl.gold, .pl.image { width: 180px; padding: 9px 12px; }
+.pl .n { font-size: 15px; font-weight: 700; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f3d98a; }
+.pl .bar { height: 5px; overflow: hidden; background: rgba(0,0,0,.4); position: relative; }
+.pl .bar i { display: block; height: 100%; background: #e8c66a; }
+.pl .s { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; gap: 6px; white-space: nowrap; color: #c9b48a; }
+.pl.gold { background: rgba(12,9,6,.8); border: 1px solid #c9a24c; outline: 1px solid rgba(201,162,76,.35); outline-offset: 3px; }
+.pl.gold .n { font-family: Taviraj, Georgia, "Leelawadee UI", serif; letter-spacing: .5px; }
+.pl.gold .d { position: absolute; width: 7px; height: 7px; background: #c9a24c; transform: rotate(45deg); }
+.pl.image { background-size: 100% 100%; background-repeat: no-repeat; border-radius: 6px; padding: 14px 18px; }
+.pl.image .n, .pl.image .s { text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.pl.need .s span:last-child { color: #fde68a; }
+.pl.late .s span:last-child { color: #fca5a5; }
+.pl.dead { filter: grayscale(1) brightness(.7); }
+
+#hud { position: fixed; right: 20px; bottom: 120px; display: none; background: rgba(12,26,38,.88); border: 1px solid #d9b46a; border-radius: 6px; padding: 8px 12px; font-size: 13px; line-height: 1.6; }
+#hud .w { display: flex; gap: 3px; margin-top: 2px; }
+#hud .w i { width: 10px; height: 14px; border: 1px solid #6b9bd1; border-radius: 3px; }
+#hud .w i.on { background: #4a90e2; }
+#hud .tip { color: #8fa3ad; font-size: 12px; }
+#prompt { position: fixed; left: 50%; bottom: 22%; transform: translateX(-50%); display: none; background: rgba(12,26,38,.88); border: 1px solid #d9b46a; border-radius: 6px; padding: 6px 14px; font-size: 15px; }
+#prompt kbd, #hud kbd, .fprompt kbd { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; border: 1.5px solid #5fd4e8; color: #5fd4e8; font-family: inherit; font-weight: 700; text-align: center; box-shadow: 0 0 6px rgba(95,212,232,.4); }
+#toasts { position: fixed; left: 50%; top: 12%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#toasts div { background: rgba(18,48,61,.92); border: 1px solid #5fd4e8; border-radius: 6px; padding: 7px 16px; font-size: 14px; transition: opacity .4s; }
+#toasts div.bad { background: rgba(61,23,23,.92); border-color: #e06b6b; }
+/* ป้ายลอยปุ่ม F */
+.fprompt { position: absolute; transform: translate(-50%, -100%); background: rgba(12,26,38,.88); border: 1px solid #d9b46a; border-radius: 6px; padding: 5px 12px; font-size: 15px; white-space: nowrap; text-align: center; box-shadow: 0 0 8px rgba(0,0,0,.5); }
+.fprompt.harvest { border-color: #86efac; }
+.fprompt.care { border-color: #5fd4e8; }
+.fprompt .hold { height: 6px; margin-top: 5px; border-radius: 3px; background: rgba(0,0,0,.5); overflow: hidden; }
+.fprompt .hold i { display: block; height: 100%; background: #4ade80; box-shadow: 0 0 6px #4ade80; }
+/* v2.0.0 ปุ่มกดค้างเก็บเกี่ยว: สไตล์ / สี / พื้นหลัง */
+.fprompt.hb-game { background: rgba(10,14,20,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 18px; }
+.fprompt.hb-gold { background: linear-gradient(#173a57, #0f2539); border: 1.5px solid #d9b46a; border-radius: 6px; }
+.fprompt.hb-image { background-color: transparent; border: none; background-size: 100% 100%; background-repeat: no-repeat; padding: 10px 18px; text-shadow: 0 1px 2px #000; }
+.fprompt .kr { position: relative; display: inline-block; vertical-align: middle; }
+.fprompt .kr svg { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%) rotate(-90deg); overflow: visible; }
+.fprompt .kr circle { fill: none; stroke-width: 2.5; }
+.fprompt .kr .bg { stroke: rgba(255,255,255,.18); }
+.fprompt .kr .fg { stroke: var(--hc); stroke-linecap: round; filter: drop-shadow(0 0 3px var(--hc)); }
+.fprompt.hv-ring { padding-left: 14px; }
+.fprompt.hc-gold { --hc: #f3d58e; } .fprompt.hc-green { --hc: #4ade80; } .fprompt.hc-blue { --hc: #5fd4e8; } .fprompt.hc-white { --hc: #ffffff; }
+.fprompt.harvest .hold i { background: var(--hc, #4ade80); box-shadow: 0 0 6px var(--hc, #4ade80); }
+.fprompt.harvest kbd { border-color: var(--hc, #5fd4e8); color: var(--hc, #5fd4e8); }
+
+/* v2.2.0 ป้ายสถานะ: ชื่อ + เวลา */
+.pl .tm { font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.pl.ripe .tm, .pl.game.ripe .t { color: #86efac; }
+.pl.game .nm { font-size: 13px; opacity: 1; font-weight: 600; color: #f3d98a; }
+.pl.gold, .pl.image { width: auto; min-width: 120px; }
+.fprompt { transform-origin: 50% 100%; }
+/* v2.2.0 การ์ดได้รับของ: ชิดซ้าย กลางจอ */
+#got { position: fixed; left: 28px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+#got .card { display: flex; align-items: center; gap: 10px; min-width: 210px; max-width: 360px; padding: 7px 16px 7px 8px; background: linear-gradient(90deg, rgba(18,30,44,.94), rgba(18,30,44,.6)); border-left: 3px solid #d9b46a; border-radius: 4px; font-size: 15px; box-shadow: 0 2px 10px rgba(0,0,0,.45); animation: gotIn .25s ease-out; transition: opacity .4s, transform .4s; }
+#got .card.out { opacity: 0; transform: translateX(-20px); }
+#got .card.bad { border-left-color: #e06b6b; background: linear-gradient(90deg, rgba(61,23,23,.94), rgba(61,23,23,.6)); }
+#got .ic { width: 42px; height: 42px; flex: none; display: flex; align-items: center; justify-content: center; background: radial-gradient(#3b2752, #1c1029); border: 1px solid #c9a24c; border-radius: 4px; overflow: hidden; }
+#got .ic img { width: 100%; height: 100%; object-fit: contain; }
+#got .ic b { font-size: 22px; }
+#got .q { color: #f3d58e; font-weight: 700; }
+#got small { display: block; font-size: 11px; color: #c9b48a; }
+@keyframes gotIn { from { opacity: 0; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
+
+/* v2.2.0 ป้ายปุ่มแบบ Herb: ปุ่มเหลี่ยมเทา + ตัวหนังสือขาวมีเงา ไม่มีกรอบ */
+.fprompt .row { display: inline-flex; align-items: center; gap: 11px; }
+.fprompt .key { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 9px; box-sizing: border-box; border-radius: 6px;
+  background: rgba(38,38,40,.88); border: 1.5px solid rgba(210,210,210,.75); box-shadow: 0 2px 8px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.5);
+  color: #fff; font: 600 20px "Segoe UI", Tahoma, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.fprompt .lbl { font-family: Taviraj, "Leelawadee UI", serif; font-size: 25px; font-weight: 600; letter-spacing: 1.5px; line-height: 1; padding-top: 3px; color: #fff;
+  text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 12px rgba(0,0,0,.85); }
+.fprompt.hb-game, .fprompt.plant { background: none; border: none; box-shadow: none; padding: 0; }
+.fprompt .kr svg { width: 50px; height: 50px; }
+.fprompt.harvest .key { border-color: var(--hc, rgba(210,210,210,.75)); color: #fff; }
+.fprompt.hb-gold .lbl, .fprompt.hb-image .lbl { font-size: 20px; }
+.fprompt .hold { width: 100%; }
+
+/* v2.2.0 กรอบแบบในเกม (เหมือนป้ายของในเกม): ข้าวหลามตัดเทาเข้ม ขอบทอง */
+.pl.game { width: 150px; }
+.pl.game .dia { position: relative; width: 96px; height: 96px; margin-bottom: 4px; }
+.pl.game .in { position: absolute; inset: 14px; transform: rotate(45deg); border-radius: 2px; box-sizing: border-box;
+  background: radial-gradient(circle at 50% 35%, #4a4a4d 0%, #2a2a2c 55%, #161617 100%);
+  border: 1.5px solid #d7b465; box-shadow: 0 0 0 1.5px rgba(10,10,10,.85), 0 0 0 3px rgba(215,180,101,.35), 0 4px 12px rgba(0,0,0,.6); display: block; }
+.pl.game .pic { position: absolute; left: 50%; top: 18px; width: 46px; height: 46px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; }
+.pl.game .pic img { width: 100%; height: 100%; object-fit: contain; transform: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.pl.game .pic b { transform: none; color: #f3d58e; font-size: 22px; font-family: Taviraj, serif; }
+.pl.game .t { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-family: Taviraj, Georgia, serif; font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; }
+.pl.game .orn { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; }
+.pl.game .orn i { width: 3px; height: 3px; background: #d7b465; transform: rotate(45deg); }
+.pl.game .orn b { width: 22px; height: 1px; background: #d7b465; }
+.pl.game .nm { font-family: Taviraj, "Leelawadee UI", serif; font-size: 16px; font-weight: 600; color: #fff; opacity: 1; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); }
+.pl.game.ripe .in { box-shadow: 0 0 0 1.5px rgba(10,10,10,.85), 0 0 0 3px rgba(215,180,101,.35), 0 0 18px 4px rgba(168,85,247,.75), 0 0 34px 8px rgba(168,85,247,.35); }
+.pl.game.ripe .t { color: #e9d5ff; font-size: 11.5px; }
+.pl.game .dia { width: 112px; height: 112px; }
+.pl.game .in { inset: 16px; }
+.pl.game .pic { top: 22px; width: 50px; height: 50px; }
+.pl.game .t { top: 72px; font-size: 14px; }
+.pl.game .orn { top: 92px; }
+
+/* v2.3.4 แถบแจ้งเตือนถูกขโมย (บนกลางจอ) */
+#steal { position: fixed; left: 50%; top: 6%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; }
+#steal .sb { display: flex; align-items: center; gap: 10px; max-width: 560px; padding: 9px 18px; background: linear-gradient(rgba(61,23,23,.95), rgba(40,14,14,.9)); border: 1.5px solid #e06b6b; border-radius: 6px; font-size: 15px; box-shadow: 0 2px 12px rgba(0,0,0,.5); animation: gotIn .25s ease-out; transition: opacity .4s; }
+#steal .sb.out { opacity: 0; }
+#steal .sb b { font-size: 20px; }
+
+/* v2.6.3 ปรับตำแหน่ง/ขนาดได้ในเกม: ย่อขยายจากจุดยึด · รูปบนการ์ดขยายแยกได้ */
+#got { transform-origin: 0 50%; }
+#got .ic { width: calc(42px * var(--gi, 1)); height: calc(42px * var(--gi, 1)); }
+#steal { transform-origin: 50% 0; }
+
+/* v2.6.5 ขนาดวง (--rs) · ความหนาวง (--rw) · สีเอง (--hc จาก inline style) */
+.fprompt .kr svg { width: calc(50px * var(--rs, 1)); height: calc(50px * var(--rs, 1)); }
+.fprompt .kr circle { stroke-width: var(--rw, 2.5); }
+
+/* v3.0.0 แผงคำแนะนำตอนวาง/ลองในเกม */
+#mini { display: none; position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 240px; background: rgba(18,18,21,.92); border: 1px solid #2c2c31; border-radius: 14px; padding: 12px; color: #ececee; font-size: 13px; flex-direction: column; gap: 5px; }
+#mini.on { display: flex; }
+#mini .t { font-weight: 700; color: #7bb6ff; }
+#mini .l { font-size: 15px; font-weight: 700; word-break: break-word; }
+#mini .i { color: #9a9aa2; font-size: 12px; }
+#mini .k { color: #c9c9cf; font-size: 12px; }
+#mini kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
