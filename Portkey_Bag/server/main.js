@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.5.0";
+const VERSION = "2.5.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1031,7 +1031,8 @@ const extActions = {
     clearTimeout(previewTimers.get(actor.id)); previewTimers.delete(actor.id);
     try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
     if (prop) { try { equipWith(actor, prop, p.hold || holdOf(prop)); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); } }
-    if (clips.length) send(actor, "pkbag:preview", { clips, seconds, keep: browse }); else send(actor, "pkbag:previewStop", {});
+    // v2.5.1 ⏸ ค้างท่า (freeze) = ท่าถือเล่นรอบเดียวแล้วค้าง
+    if (clips.length) send(actor, "pkbag:preview", { clips, seconds, keep: browse, ...(prop && p.freeze ? { freeze: true } : {}) }); else send(actor, "pkbag:previewStop", {});
     if (browse && !camOn.has(actor.id)) { camOn.add(actor.id); send(actor, "pkbag:cam", { on: true }); }   // v2.5.0 กล้องหันหน้าตัวละคร
     if (browse) browsing.add(actor.id);   // v2.0.0 ปุ่ม ← → ↑ กดที่หน้าเมนู ADMIN (เมนูหดอยู่ ไม่ได้ปิด) ไม่ต้องผูกปุ่มในเกม
     else previewTimers.set(actor.id, setTimeout(() => { previewTimers.delete(actor.id); try { actor.clearProp(); } catch { /* ไม่เป็นไร */ } }, seconds * 1000 + 300));

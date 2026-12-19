@@ -71,7 +71,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const prop0 = S.run("game.props[0].path");
 
   // ---- server: ส่งค่าหมุน/เลื่อนแบบตกปลา (offset) ----
-  ok("version 2.5.0", S.run("VERSION") === "2.5.0" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.5.0");
+  ok("version 2.5.1", S.run("VERSION") === "2.5.1" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.5.1");
   S.run(`PlayerManager.getAll()[0].equips = []`);
   S.run(`extActions.preview(PlayerManager.getAll()[0], { prop: ${JSON.stringify(prop0)}, seconds: 5, hold: { hand: "r", scale: 1.5, ox: 2, oy: -3, oz: 4, rp: 10, ry: 20, rr: 30 } })`);
   const eq0 = S.run(`JSON.stringify(PlayerManager.getAll()[0].equips[0][1])`);
@@ -94,6 +94,13 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   S.act("libAdd", { kind: "props", path: prop0, name: "ของทดสอบ", pose: "none" });
   ok("library prop saved with pose none", S.run(`library.props.find((x) => x.path === ${JSON.stringify(prop0)}).pose`) === "none");
   ok("api poseOf hides none (other resources see no pose)", S.run(`bagApi.poseOf(${JSON.stringify(prop0)})`) === "", S.run(`typeof bagApi`));
+
+  // ---- v2.5.1 ⏸ ค้างท่า ----
+  ev = JSON.parse(emits(`extActions.preview(p, { prop: ${JSON.stringify(prop0)}, seconds: 30, browse: true, freeze: true, clips: [game.anims[0].path] })`));
+  ok("freeze with prop -> preview freeze:true", (ev.find(([e]) => e === "pkbag:preview") || [])[1].freeze === true);
+  ev = JSON.parse(emits(`extActions.preview(p, { seconds: 30, browse: true, freeze: true, clips: [game.anims[0].path] })`));
+  ok("freeze ignored for anim-only browse", !(ev.find(([e]) => e === "pkbag:preview") || [])[1].freeze);
+  S.run(`extActions.previewStop(PlayerManager.getAll()[0])`);
 
   // ---- server: กล้อง ----
   ev = JSON.parse(emits(`extActions.preview(p, { clips: [game.anims[0].path], seconds: 30, browse: true }); extActions.preview(p, { clips: [game.anims[1].path], seconds: 30, browse: true })`));
@@ -127,6 +134,10 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   cli.handlers["pkbag:cam"](JSON.stringify({ on: true, turn: 30 }));
   ok("client turn = anchor with new yaw", cli.calls.some((c) => c[0] === "anchor" && c[1].yaw === 40));
   cli.handlers["pkbag:preview"](JSON.stringify({ clips: ["/Game/A.A"], seconds: 3, keep: true }));
+  ok("client: normal preview loops", cli.calls.some((c) => c[0] === "playClip" && c[2].loop === true));
+  cli.calls.length = 0;
+  cli.handlers["pkbag:preview"](JSON.stringify({ clips: ["/Game/A.A"], seconds: 3, keep: true, freeze: true }));
+  ok("client: ⏸ ค้างท่า = play once + hold last frame", cli.calls.some((c) => c[0] === "playClip" && c[2].loop === false && c[2].hold === true));
   cli.calls.length = 0;
   cli.handlers["pkbag:previewStop"]();
   ok("anim stop while camera on: still can't walk", !cli.calls.some((c) => c[0] === "restoreInput"));
@@ -153,6 +164,12 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await settle(400);
   let pv = await last("preview");
   ok("drag Z sliders -> sent", pv.hold.rr === 45 && pv.hold.oz === 6 && (await page.textContent('#pkb-shrink [data-bag-brhv="rr"]')) === "45°");
+  ok("⏸ ค้างท่า on by default", (await actsOf("preview")).filter((x) => !x.reequip).pop().freeze === true && (await page.textContent("#pkb-shrink [data-bag-brfreeze]")).includes("ค้างท่า"));
+  await page.click("#pkb-shrink [data-bag-brfreeze]"); await settle();
+  pv = await last("preview");
+  ok("click -> ▶ เล่นวน, resend without freeze, keeps values", pv.freeze === false && pv.hold.rr === 45 && !pv.reequip && (await page.textContent("#pkb-shrink [data-bag-brfreeze]")).includes("เล่นวน"));
+  await page.click("#pkb-shrink [data-bag-brfreeze]"); await settle();
+  ok("click again -> ⏸ ค้างท่า", (await last("preview")).freeze === true);
   ok("pose list has มือเปล่า", await page.$eval('#pkb-shrink [data-bag-brpose]', (s) => [...s.options].some((o) => o.value === "none" && /มือเปล่า/.test(o.textContent))));
   await page.selectOption("#pkb-shrink [data-bag-brpose]", "none"); await settle();
   pv = await last("preview");
