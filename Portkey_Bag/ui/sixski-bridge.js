@@ -1,7 +1,7 @@
 // =====================================================================
 // Portkey_Bag v1.4.0 (v2.0.0): ตัวเชื่อมหน้า 🎒 กระเป๋า เข้ากับเมนู ADMIN ของ sixski-admin (v1.9.1+)
 // จำลอง window.PKAdmin (แบบเมนู F6 ของ Portkey_Admin เดิม) แล้วโหลด admin-ext.js ตัวเดิมเข้ามา
-// แท็บ: 🏪 ร้านค้า · 📦 ไอเท็ม · 📚 คลัง · 👥 ผู้เล่น (ดูกระเป๋า / เงิน / ไอเท็ม) · ⚙️ ตั้งค่า
+// แท็บ: 📦 ไอเท็ม · 📚 คลัง · 👥 ผู้เล่น (ดูกระเป๋า / เงิน / ไอเท็ม) · ⚙️ ตั้งค่า
 // =====================================================================
 (() => {
   const SX = window.SX; if (!SX) return;
@@ -193,6 +193,6 @@
     const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
   }, true);
   // โหลดหน้าเดิมของกระเป๋า
-  for (const css of ["signs.css", "admin-ext.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css; document.head.appendChild(l); }
+  for (const css of ["admin-ext.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css; document.head.appendChild(l); }
   const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js"; sc.onerror = () => SX.toast("โหลดหน้ากระเป๋าไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
 })();

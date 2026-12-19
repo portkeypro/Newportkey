@@ -193,7 +193,7 @@ function render() {
     const it = cells[i];
     html += it
       ? `<button class="cell has ${it.id === selId ? "sel" : ""}" data-item="${esc(it.id)}" data-idx="${i}" aria-label="${esc(it.label)}" style="animation-delay:${Math.min(i, 20) * 25}ms">
-          ${pic(it)}${it.fav ? `<span class="fav">★</span>` : ""}<span class="q">${it.count}</span></button>`
+          ${pic(it)}${it.fav ? `<span class="fav">★</span>` : ""}<span class="q">${it.count}<small>/${it.max}</small></span></button>`
       : `<div class="cell" data-idx="${i}"></div>`;
   }
   $("grid").innerHTML = html;
@@ -236,7 +236,7 @@ function renderDetail() {
   const on = (k) => S[k] !== false;
   const kv = [
     on("cat") ? `<span>หมวด</span><span>${c ? esc(c.label) : "-"}</span>` : "",
-    on("count") ? `<span>จำนวน</span><span>${it.count} / ${it.max}</span>` : "",
+    on("count") ? `<span>จำนวน/สแตค</span><span>${it.count} / ${it.max}</span>` : "",
     on("weight") ? `<span>น้ำหนัก</span><span>${it.weight} ต่อชิ้น (รวม ${it.weight * it.count})</span>` : "",
     on("cmds") ? `<span>คลิกขวา</span><span>${esc(cmds)}</span>` : "",
   ].join("");

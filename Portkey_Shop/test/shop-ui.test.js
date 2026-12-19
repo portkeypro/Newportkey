@@ -1,4 +1,4 @@
-// เทสหน้าร้าน (Playwright) v2.0.0: node Portkey_Bag/test/shop-ui.test.js [ภาพ.png]
+// เทสหน้าร้าน (Playwright) Portkey_Shop v1.0.0 (ย้ายจาก Portkey_Bag 2.0.0): node Portkey_Shop/test/shop-ui.test.js [ภาพ.png]
 const { chromium } = require("playwright");
 const path = require("path");
 (async () => {
