@@ -222,3 +222,25 @@ test("v0.3.32 ชุดเริ่มต้น: มีบ้านแล้ว�
   m.resetRecord("acc-seamus");
   assert.equal(m._starter()["acc-seamus"], undefined);
 });
+
+test("v0.3.33 ชุดเริ่มต้นจดตามตัวละคร: ลบแล้วสร้างตัวใหม่ในบัญชีเดิม ได้อีกครั้ง", async () => {
+  const { m } = loadServer();
+  m._outfits().None.M = { Outfit: "Outfit_001_Basic" };
+  const { p, worn } = gearPlayer("ginny");
+  m._online().add(p);
+  m._starter()["acc-ginny"] = { at: 1, cid: 999 };   // ตัวเก่า
+  m.outfitStarterOnJoin(p);
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Basic");
+  assert.equal(m._starter()["acc-ginny"].cid, p.cid);
+});
+
+test("v0.3.33 ตัวละครใหม่ในบัญชีเดิม: ล้างผลคัดสรรของตัวเก่า", async () => {
+  const { m } = loadServer();
+  const { p } = gearPlayer("percy");
+  m._online().add(p);
+  m._records()["acc-percy"] = { name: "percy", house: "Gryffindor", at: 1, cid: 7 };
+  m.outfitStarterOnJoin(p);
+  await flush(); await flush();
+  assert.equal(m._records()["acc-percy"], undefined);
+});
