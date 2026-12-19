@@ -18,6 +18,16 @@ button,input{font:inherit;font-family:Pridi,serif}
 button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
 .panel{display:none;width:700px;max-width:calc(100vw - 32px);background:url("img/parchment.webp") center/100% 100% no-repeat;filter:drop-shadow(0 18px 40px rgba(0,0,0,.6));padding:64px 80px 96px;flex-direction:column;gap:18px}
 .panel.on{display:flex}
+/* v0.3.40 เอฟเฟกต์แบบทดสอบ: เปิดครั้งแรก = กระดาษคลี่ลง แล้วหมึกซึม ตัวเลือกทยอยขึ้น · ข้อถัดไป = หมึกซึม ตัวเลือกทยอยขึ้น */
+#quiz.fx-open{animation:qOpen .6s cubic-bezier(.2,.8,.2,1) both;transform-origin:50% 0}
+@keyframes qOpen{from{opacity:0;transform:translateY(-24px) scaleY(.55)}to{opacity:1;transform:none}}
+#quiz.fx-open #q-text,#quiz.fx-next #q-text{animation:qInk .9s ease-out both}
+#quiz.fx-open #q-text{animation-delay:.45s}
+@keyframes qInk{from{clip-path:inset(-10% 100% -10% 0);opacity:.2;filter:blur(2px)}to{clip-path:inset(-10% 0 -10% 0);opacity:1;filter:none}}
+#quiz.fx-open .opt,#quiz.fx-next .opt{animation:qUp .45s ease-out both}
+@keyframes qUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+#quiz.fx-open .opt:nth-child(1){animation-delay:1.15s}#quiz.fx-open .opt:nth-child(2){animation-delay:1.27s}#quiz.fx-open .opt:nth-child(3){animation-delay:1.39s}#quiz.fx-open .opt:nth-child(4){animation-delay:1.51s}
+#quiz.fx-next .opt:nth-child(1){animation-delay:.55s}#quiz.fx-next .opt:nth-child(2){animation-delay:.67s}#quiz.fx-next .opt:nth-child(3){animation-delay:.79s}#quiz.fx-next .opt:nth-child(4){animation-delay:.91s}
 .c{text-align:center}
 .head{display:flex;flex-direction:column;gap:6px}
 .eye{font-size:15px;font-weight:600;color:var(--red)}
@@ -124,6 +134,7 @@ p{margin:0;font-size:18px;color:var(--soft)}
 </div>
 
 <!-- แบบทดสอบ -->
+<audio id="q-sfx" preload="auto"><source src="sfx/page-flip.ogg" type="audio/ogg"><source src="sfx/page-flip.mp3" type="audio/mpeg"></audio>
 <div class="panel" id="quiz">
   <div class="bar"><i id="q-bar" style="width:0%"></i></div>
   <div class="eye" id="q-step"></div>
@@ -183,7 +194,16 @@ p{margin:0;font-size:18px;color:var(--soft)}
   const LETTERS = ["ก", "ข", "ค", "ง"];
   const dots = (t) => String(t || "").replace(":", ".");
   let current = "";
-  function show(id) { current = id; for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
+  // v0.3.40 เล่นเอฟเฟกต์แบบทดสอบใหม่ทุกข้อ (ถอดคลาสแล้วใส่คืน)
+  function quizFx(first) {
+    const q = $("quiz");
+    q.classList.remove("fx-open", "fx-next"); void q.offsetWidth;
+    q.classList.add(first ? "fx-open" : "fx-next");
+  }
+  // v0.3.40 เสียงพลิกกระดาษตอนเปลี่ยนหน้า (ไปหน้าอื่น หรือไปข้อถัดไป) · ตอนเพิ่งเปิดหน้าต่างไม่มีเสียง
+  function flip() { try { const a = $("q-sfx"); a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ } }
+  function show(id) {
+    if (current && (current !== id || id === "quiz")) flip(); current = id; for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
 
   // ---------------- เคอร์เซอร์ขนนก (ปลายปากกา = มุมซ้ายล่างของรูป) ----------------
   const cur = $("cur");
@@ -332,7 +352,9 @@ p{margin:0;font-size:18px;color:var(--soft)}
         b.onclick = () => { for (const x of box.children) x.disabled = true; send("d:answer", { no: d.no, pick: i }); };
         box.append(b);
       });
+      const first = current !== "quiz";
       show("quiz");
+      quizFx(first);
     } else if (m.screen === "turn") {
       $("t-go").disabled = false;
       show("turn");
