@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.33";
+const VERSION = "0.3.34";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -38,8 +38,9 @@ const DEFAULTS = {
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
   points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่
   pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
-  queueTagHeightCm: 105,         // v0.3.22 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. ให้อยู่ใต้ชื่อพอดี (เดิม 60)
-  queueTagRangeM: 40,            // v0.3.0 เห็นป้ายคิวของคนอื่นได้ไกลสุดกี่เมตร
+  queueTagHeightCm: 85,          // v0.3.34 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. ให้อยู่ใต้ชื่อ (เดิม 105)
+  queueTagRangeM: 8,             // v0.3.34 ป้ายคิวของคนอื่นเริ่มโผล่ที่กี่เมตร (เดิม 40)
+  queueTagClearM: 5,             // v0.3.34 ใกล้กว่ากี่เมตร ป้ายคิวของคนอื่นชัดเต็มที่ (ระหว่างนี้ค่อยๆ ชัดขึ้น)
   hatLines: {
     normal: "หมวกนิ่งคิดอยู่ครู่หนึ่ง… \"เจ้าเป็นคน{t1}และ{t2} ข้ารู้แล้วว่าเจ้าควรอยู่ที่ไหน\"",
     tie: "หมวกลังเลนานกว่าปกติ… \"เจ้าเป็นคน{t1}และ{t2} เจ้าเหมาะทั้ง{tied}… แต่{house}ต้องการคนอย่างเจ้ามากกว่า\"",
@@ -101,7 +102,8 @@ function loadConfig() {
   let saved = null;
   try { if (fs.existsSync(CONFIG_FILE)) saved = readJson(CONFIG_FILE, null); } catch { saved = null; }
   const s = saved && typeof saved === "object" ? saved : {};
-  if ([60, 100, 120].includes(s.queueTagHeightCm)) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.22 ย้ายค่าเริ่มต้นเดิม (60, 100, 120) → 105 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
+  if ([60, 100, 105, 120].includes(s.queueTagHeightCm)) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.34 ย้ายค่าเริ่มต้นเดิม (60, 100, 105, 120) → 85 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
+  if (s.queueTagRangeM === 40) s.queueTagRangeM = DEFAULTS.queueTagRangeM; // v0.3.34 ค่าเริ่มต้นเดิม 40 → 8
   cfg = { ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) }, points: { ...DEFAULTS.points, ...(s.points || {}) } };
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
   try { writeJson(CONFIG_FILE, cfg); } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); }
@@ -742,8 +744,16 @@ function whenGearReady(p, fn, tries = 0) {
   if (tries >= 30) { console.warn(`[${RES}] ชุดของ ${nameOf(p)} ยังไม่พร้อม ข้ามการเปลี่ยนชุด`); return; }
   setTimeout(() => whenGearReady(p, fn, tries + 1), 1000);
 }
-async function wearSet(p, set) {
+async function wearSet(p, set, strict) {
   const g = genderOf(p), ids = setIds(set, g), given = [];
+  // v0.3.34 strict = ถอดของเดิมในช่องที่ชุดนี้ไม่ได้ตั้ง (เช่น ผ้าคลุมสีน้ำตาล) เกมจะได้ไม่ดึงของเก่ากลับมา · ผู้เล่นเปลี่ยนเองทีหลังได้
+  if (strict && ids.length) {
+    const have = new Set(ids.map(slotOf));
+    for (const slot of OUTFIT_SLOT_IDS) {
+      if (have.has(slot)) continue;
+      try { if (wornId(p, slot)) await unequipP(p, slot); } catch (e) { console.warn(`[${RES}] ถอดช่อง ${slot} ของ ${nameOf(p)} ไม่ได้: ${errText(e)}`); }
+    }
+  }
   for (const id of ids) { try { if (await wear(p, id)) given.push(id); } catch (e) { console.warn(`[${RES}] ใส่ ${id} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); } }
   return { ids, given };
 }
@@ -765,7 +775,7 @@ function outfitOnSorted(p, house) {
   if (!p || p.fake || !setIds(SCHOOL, genderOf(p)).length) return;
   whenGearReady(p, () => queued(p, async () => {
     playWarpFx(posOf(p), "robe");
-    const { ids, given } = await wearSet(p, SCHOOL);
+    const { ids, given } = await wearSet(p, SCHOOL, true);
     const r = records[accKey(p)];
     if (r && r.house === house) { r.gave = given; saveRecords(); }
     if (ids.length) say(p, `ได้รับชุดประจำบ้าน${HOUSE_TH[house]}แล้ว`);
@@ -778,7 +788,7 @@ function outfitOnReset(key, r, t) {
   whenGearReady(t, () => queued(t, async () => {
     await stripGiven(t, remove);
     await stripSchool(t);
-    const { ids } = await wearSet(t, NO_HOUSE);
+    const { ids } = await wearSet(t, NO_HOUSE, true);
     if (ids.length) markStarter(key, t);
     say(t, ids.length ? "ล้างบ้านแล้ว เปลี่ยนเป็นชุดของคนที่ยังไม่มีบ้าน" : "ล้างบ้านแล้ว ถอดชุดประจำบ้านออกแล้ว");
   }));
@@ -860,7 +870,7 @@ function outfitStarterOnJoin(p) {
   whenCharReady(p, () => queued(p, async () => {
     if (dropIfRecreated(p)) return;   // ล้างผลแล้วใส่ชุดไม่มีบ้านให้เอง
     if (trySnap.has(key) || hasStarter(p) || currentHouse(p) || !setIds(NO_HOUSE, genderOf(p)).length) return;   // ยังไม่ได้ตั้งชุด = ไว้ให้ทีหลัง
-    const { ids } = await wearSet(p, NO_HOUSE);
+    const { ids } = await wearSet(p, NO_HOUSE, true);
     if (!ids.length) return;
     markStarter(key, p);
     say(p, "ได้รับชุดเริ่มต้นของนักเรียนที่ยังไม่มีบ้านแล้ว");
@@ -875,7 +885,7 @@ function outfitOnJoin(p) {
   whenGearReady(p, () => queued(p, async () => {
     await stripGiven(p, job.remove);
     await stripSchool(p);
-    if ((await wearSet(p, NO_HOUSE)).ids.length) markStarter(key, p);
+    if ((await wearSet(p, NO_HOUSE, true)).ids.length) markStarter(key, p);
     delete outfitPending[key]; savePending();
   }));
 }
@@ -1129,7 +1139,7 @@ function syncTags() {
   // v0.3.20: ไม่แสดงป้าย "ถึงคิวแล้ว" (มีคำพูดหมวกและกล่องลำดับคิวบอกอยู่แล้ว)
   if (!entries.length && !tagsShown) return;
   tagsShown = entries.length > 0;
-  const lift = Number(cfg.queueTagHeightCm) || 105;
+  const lift = Number(cfg.queueTagHeightCm) || 85;
   const placed = entries.map((e) => ({ ...e, at: posOf(e.p) })).filter((e) => e.at);
   for (const q of online) {
     const me = posOf(q);
@@ -1139,7 +1149,7 @@ function syncTags() {
       if (!mine && (!e.at || (me && me.areaId && e.at.areaId && me.areaId !== e.at.areaId))) continue;
       list.push({ x: e.at ? e.at.x : 0, y: e.at ? e.at.y : 0, z: e.at ? e.at.z : 0, t: e.text, n: e.n || 0, id: sk(e.p), me: mine });
     }
-    send(q, "dorm:tags", { list, lift, rangeCm: (Number(cfg.queueTagRangeM) || 40) * 100 });
+    send(q, "dorm:tags", { list, lift, rangeCm: (Number(cfg.queueTagRangeM) || 8) * 100, clearCm: (Number(cfg.queueTagClearM) || 0) * 100 });
   }
 }
 
