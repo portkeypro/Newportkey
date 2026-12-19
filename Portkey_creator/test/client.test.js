@@ -208,6 +208,28 @@ test("แอดมินตั้งจุด: ส่งตำแหน่งเ
   assert.deepStrictEqual(toServer.pop(), ["pkcreator:where", { x: 1, y: 2, z: 100, yaw: 45 }]);
 });
 
+test("รีสกินตรงที่ยืน (ไม่มีจุด): ตรึงทันทีตรงที่ยืน · ปิดแล้วตกเกิน 3 ม. = ขอเซิร์ฟพากลับ", async () => {
+  anchors.length = 0;
+  handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Harry" }));
+  assert.deepStrictEqual(anchors[0], { x: 1, y: 2, z: 100, yaw: 45 }, "anchor at once where we stand");
+  handlers.get("pkcreator:close")("{}");
+  const orig = LocalPlayer.getPosition;
+  LocalPlayer.getPosition = () => ({ x: 1, y: 2, z: -500 });
+  await wait(450);
+  LocalPlayer.getPosition = orig;
+  const f = toServer.filter((x) => x[0] === "pkcreator:fell");
+  assert.strictEqual(f.length, 1);
+  assert.deepStrictEqual(f[0][1], { x: 1, y: 2, z: 195, yaw: 45 });
+});
+
+test("ปิดแล้วยืนปกติ = ไม่ขอพากลับ", async () => {
+  toServer.length = 0;
+  handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Harry" }));
+  handlers.get("pkcreator:close")("{}");
+  await wait(450);
+  assert.ok(!toServer.some((x) => x[0] === "pkcreator:fell"));
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

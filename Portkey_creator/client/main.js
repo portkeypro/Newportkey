@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.2.2
+// Portkey_creator (ฝั่งผู้เล่น)  v1.2.3
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
 // - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · Space / Ctrl = กล้องขึ้น / ลง · ลูกกลิ้ง = ซูม
@@ -136,6 +136,7 @@ function openFailed(reason) {
 }
 function open(cfg) {
   if (sess) { fail("open requested while already open"); return; }
+  stopFallWatch();
   const c = caps();
   if (!c || !c.session || !c.schema || !c.state || !c.patch) return openFailed("Creator API missing (update ArcaneMP)");
   let active = false;
@@ -151,7 +152,9 @@ function open(cfg) {
   if (!at) { try { const p = LocalPlayer.getPosition(); const r = LocalPlayer.getRotation(); if (p) at = { x: p.x, y: p.y, z: p.z - 95, yaw: r && Number.isFinite(r.yaw) ? r.yaw : 0 }; } catch (e) { fail("read position failed", e); } }
   sess.at = at || null;
   if (at) sess.yaw = at.yaw || 0;
-  setTimeout(anchor, 600);
+  // ตำแหน่งก่อนเปิด (กลางตัว) ไว้กันตกแมปตอนปิด · แต่งตรงที่ยืน = ตรึงทันทีแบบร้านตัดผม / วาร์ปไปจุด = รอวาร์ปเสร็จก่อน
+  if (!cfg.spot && at) sess.start = { x: at.x, y: at.y, z: at.z + 95, yaw: at.yaw || 0 };
+  if (cfg.spot) setTimeout(anchor, 600); else anchor();
   lockControls(true);
   applyTime();   // กล้องตั้งตอนหน้าต่างพร้อม (ck:ready) แบบร้านตัดผม
   let id;
@@ -195,7 +198,27 @@ function close(keep) {
   try { World.clearLocalOverride(); } catch (e) { fail("clear local time failed", e); }
   try { LocalPlayer.releaseAnchor(); } catch (e) { fail("release anchor failed", e); }
   lockControls(false);
+  if (s.start) watchFall(s.start);
   if (s.view !== null) { try { Web.destroyView(s.view); } catch { /* ปิดไปแล้ว */ } uiOpen(false); }
+}
+// กันตกแมป: 3 วินาทีหลังปิด ถ้าตัวต่ำกว่าตอนเปิดเกิน 3 ม. = ขอเซิร์ฟวางกลับบนพื้นที่เดิม
+const FALL_CM = 300, FALL_WATCH_MS = 3000;
+let fallTimer = null;   // ตัวเฝ้าตกแมปมีได้ตัวเดียว (เปิดใหม่ = หยุดตัวเก่า)
+function stopFallWatch() { if (fallTimer) { clearInterval(fallTimer); fallTimer = null; } }
+function watchFall(start) {
+  stopFallWatch();
+  const until = Date.now() + FALL_WATCH_MS;
+  const t = fallTimer = setInterval(() => {
+    let p = null;
+    try { p = LocalPlayer.getPosition(); } catch { p = null; }
+    if (p && Number.isFinite(p.z) && p.z < start.z - FALL_CM) {
+      stopFallWatch();
+      console.error(`[${RES}] fell ${Math.round(start.z - p.z)} cm after closing the creator: asking the server to put us back`);
+      Events.emitServer("pkcreator:fell", start);
+      return;
+    }
+    if (Date.now() > until && fallTimer === t) stopFallWatch();
+  }, 200);
 }
 function anchor() {
   if (!sess || !sess.at) return;
