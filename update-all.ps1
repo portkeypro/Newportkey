@@ -1,4 +1,4 @@
-# update-all 0.3.1
+# update-all 0.3.2
 # Run by update-all.bat. Pulls the latest code, then mirrors every folder
 # that has a package.json into the server's resources folder.
 # Only folders whose files really changed are listed, with old -> new version
@@ -9,7 +9,7 @@ param(
 )
 
 $ErrorActionPreference = "Continue"
-$Version = "0.3.1"
+$Version = "0.3.2"
 $RepoDir = $PSScriptRoot
 
 function Get-ResVersion([string]$dir) {
@@ -45,6 +45,8 @@ $resources = Get-ChildItem -LiteralPath $RepoDir -Directory |
 
 # Picture library that admins upload in-game (ADMIN > Bag > library). Not in git, so /MIR must not delete it.
 $KeepOnServer = @{ "Portkey_Bag" = @("img") }
+# Files that admins change in-game (saved by the resource itself). Copied only on first install, then kept.
+$KeepFilesOnServer = @{ "rp-needs" = @("config.json") }
 
 $changed = @()
 $failed = @()
@@ -59,6 +61,10 @@ foreach ($res in $resources) {
     # Folders in $KeepOnServer are skipped (not copied, never deleted): files the server makes itself.
     $xd = @()
     if ($KeepOnServer.ContainsKey($name)) { $xd = @("/XD") + $KeepOnServer[$name] }
+    if ($KeepFilesOnServer.ContainsKey($name)) {
+        $keep = @($KeepFilesOnServer[$name] | Where-Object { Test-Path -LiteralPath (Join-Path $dst $_) })
+        if ($keep.Count) { $xd += @("/XF") + $keep }
+    }
     & robocopy $res.FullName $dst /MIR @xd /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
     $code = $LASTEXITCODE
     if ($code -ge 8) { $failed += $name; continue }

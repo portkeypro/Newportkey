@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.3.1";
+const VERSION = "2.3.2";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -319,9 +319,20 @@ function starveTick(p, r, doDamage) {
   if (next <= 0) return goDown(p, r);
   if (hasFn(p, "setHealth")) gameCall(p, "setHealth (hunger)", () => p.setHealth(next));
 }
+// v2.3.2 ระบบหิว/กระหายเปิดอยู่: ขอให้ rp-needs ไม่หมดสติเอง (เดิมพอถึง 0 มันตั้งกลับ 30 ทันที ค่าเลยไม่ค้างที่ 0 ให้เราลดเลือด)
+// เรียกซ้ำทุก 5 วินาที เผื่อ rp-needs รีสตาร์ท (ค่านี้ไม่บันทึกฝั่ง rp-needs)
+let faintSync = "";
+function syncFaint() {
+  const a = api("rp-needs", "setFaintSuppressed");
+  if (!a) { faintSync = api("rp-needs", "get") ? "old" : "missing"; return; }
+  const want = !!config.starve.on;
+  try { a.setFaintSuppressed(want, RES); faintSync = want ? "off" : "on"; }
+  catch (e) { faintSync = "error"; warnOnce("faint", `rp-needs setFaintSuppressed failed: ${e && e.message}`); }
+}
 let ticks = 0, regenDirty = false;
 function tick() {
   const regen = config.mana.regen * (TICK_MS / 1000);
+  if (ticks % 5 === 0) syncFaint();
   if (++ticks % 15 === 0 && regenDirty) { regenDirty = false; save("players"); } // มานาที่ฟื้น บันทึกทุก 15 วินาที (ไม่เขียนไฟล์ทุกวินาที)
   for (const p of all()) {
     try {
@@ -397,6 +408,7 @@ function checkLines(p) {
   out.push(`Spells seen: ${config.knownSpells.length}`);
   const st = config.starve, r = rec(p);
   out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
+  out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
   out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
   out.push(`Layout: ${rec(p).layout ? "your own (/hudreset to drop)" : config.defLayout ? "server default (/hudsetdefault)" : "built-in default"}`);
   return out;
@@ -466,6 +478,7 @@ const hudApi = {
       const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), starve: { ...config.starve, ...sp }, knownSpells: config.knownSpells, defLayout: def });
       config = next;
       save("config");
+      syncFaint();
       for (const p of all()) {
         const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (patch.defLayout === null) pushLayout(p);
         if (!config.starve.on && starving.has(p.id)) { starving.delete(p.id); setRecovery(p, true); } // ปิดระบบ: คืนการฟื้นเลือด
@@ -492,7 +505,9 @@ Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] 
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }
   clearInterval(tickTimer);
+  try { const a = api("rp-needs", "setFaintSuppressed"); if (a) a.setFaintSuppressed(false, RES); } catch (e) { console.error(`[${RES}] release rp-needs faint failed: ${e && e.message}`); }
   saveAllNow();
 });
+syncFaint();
 for (const p of all()) { pushConf(p); pushLayout(p); pushState(p, true); }
 console.log(`[${RES}] v${VERSION} ready`);

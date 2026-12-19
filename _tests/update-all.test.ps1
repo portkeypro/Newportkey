@@ -12,7 +12,10 @@ function global:robocopy {
     # /XD name ...: folders with these names are not copied and not purged (like real robocopy)
     $xd = @(); $i = [array]::IndexOf($args, "/XD")
     if ($i -ge 0) { for ($j = $i + 1; $j -lt $args.Count -and -not "$($args[$j])".StartsWith("/"); $j++) { $xd += $args[$j] } }
-    $skip = { param($rel) foreach ($n in $xd) { if ($rel -match ("(^|[\\/])" + [regex]::Escape($n) + "([\\/]|$)")) { return $true } }; return $false }
+    # /XF name ...: files with these names are not copied and not purged
+    $xf = @(); $k = [array]::IndexOf($args, "/XF")
+    if ($k -ge 0) { for ($j = $k + 1; $j -lt $args.Count -and -not "$($args[$j])".StartsWith("/"); $j++) { $xf += $args[$j] } }
+    $skip = { param($rel) foreach ($n in $xd) { if ($rel -match ("(^|[\\/])" + [regex]::Escape($n) + "([\\/]|$)")) { return $true } }; foreach ($n in $xf) { if ((Split-Path $rel -Leaf) -eq $n) { return $true } }; return $false }
     if (-not (Test-Path $dst)) { New-Item -ItemType Directory $dst | Out-Null }
     $srcFiles = @{}
     Get-ChildItem $src -Recurse -File | ForEach-Object { $r = $_.FullName.Substring($src.Length); if (-not (& $skip $r)) { $srcFiles[$r] = $_ } }
@@ -105,6 +108,19 @@ Remove-Item (Join-Path $repo "Portkey_Bag\ui\bag.js")
 $o = Run
 Check "other Portkey_Bag files still mirrored" (-not (Test-Path (Join-Path $res "Portkey_Bag\ui\bag.js")))
 Check "uploaded picture kept after delete run" (Test-Path $up)
+
+# 7b) rp-needs config.json: copied on first install, then the server's admin-edited copy is kept
+Write-Pkg "rp-needs" '{ "name": "rp-needs", "version": "1.6.0" }'
+[IO.File]::WriteAllText((Join-Path $repo "rp-needs\config.json"), '{"a":1}')
+[IO.File]::WriteAllText((Join-Path $repo "rp-needs\main.js"), "m")
+$o = Run
+$cfgS = Join-Path $res "rp-needs\config.json"
+Check "rp-needs config copied on first install" ((Get-Content $cfgS -Raw) -eq '{"a":1}')
+[IO.File]::WriteAllText($cfgS, '{"a":2,"edited":true}')
+[IO.File]::WriteAllText((Join-Path $repo "rp-needs\main.js"), "mm")
+$o = Run
+Check "rp-needs code still updated" ((Get-Content (Join-Path $res "rp-needs\main.js") -Raw) -eq "mm")
+Check "rp-needs admin-edited config kept" ((Get-Content $cfgS -Raw) -eq '{"a":2,"edited":true}')
 
 # 8) missing resources folder
 $o = (& (Join-Path $repo "update-all.ps1") -ResourcesDir (Join-Path $root "nope") -NoPull *>&1 | Out-String)
