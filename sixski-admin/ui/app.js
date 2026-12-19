@@ -756,7 +756,7 @@ function starveRows(t) {
     row('data-hd="stFood"', `<span class="ic">🍗</span>`, "อาหารหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม", `<span class="v">${t.foodPct}%</span><span class="ch">›</span>`),
     row('data-hd="stWater"', `<span class="ic">💧</span>`, "น้ำหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม · หมดทั้งคู่ลดรวมกัน", `<span class="v">${t.waterPct}%</span><span class="ch">›</span>`),
     row('data-hd="stDown"', `<span class="ic">😵</span>`, "ล้มลงนาน", "ขยับไม่ได้ ร่ายเวทไม่ได้ · ออกเกมแล้วเวลาไม่เดิน", `<span class="v">${t.downMin} นาที</span><span class="ch">›</span>`),
-    row('data-hd="stHp"', `<span class="ic">❤️</span>`, "ฟื้นมาพร้อมเลือด", "% ของเลือดเต็ม", `<span class="v">${t.reviveHpPct}%</span><span class="ch">›</span>`),
+    row('data-hd="stHp"', `<span class="ic">❤️</span>`, "ฟื้นมาพร้อมเลือด", "% ของเลือดเต็ม", `<span class="v">${t.wakeHpPct}%</span><span class="ch">›</span>`),
     row('data-hd="stNeeds"', `<span class="ic">🥖</span>`, "ฟื้นมาพร้อมอาหาร / น้ำ", "ไม่ให้ล้มซ้ำทันที", `<span class="v">${t.reviveFood} / ${t.reviveWater}</span><span class="ch">›</span>`),
     hp ? row('data-hd="stHospital"', `<span class="ic">🏥</span>`, "จุดโรงพยาบาล", `x ${Math.round(hp.x)} · y ${Math.round(hp.y)} · z ${Math.round(hp.z)} · ตั้งใหม่ด้วย /sethospital`, `<span class="v">ล้าง</span><span class="ch">›</span>`)
       : row("", `<span class="ic">🏥</span>`, "จุดโรงพยาบาล", "ยังไม่ได้ตั้ง (ฟื้นตรงที่ล้ม) · ไปยืนในห้องพยาบาลแล้วพิมพ์ /sethospital", "", false)];
@@ -780,7 +780,7 @@ function hudPick(k) {
   if (t && k === "stFood") return numberPick("อาหารหมด ลดเลือดครั้งละ (% ของเลือดเต็ม)", [1, 2, 3, 5, 10], t.foodPct, "%", (n) => setT({ foodPct: n }, `อาหารหมดลดเลือด ${n}%`));
   if (t && k === "stWater") return numberPick("น้ำหมด ลดเลือดครั้งละ (% ของเลือดเต็ม)", [1, 2, 3, 5, 10], t.waterPct, "%", (n) => setT({ waterPct: n }, `น้ำหมดลดเลือด ${n}%`));
   if (t && k === "stDown") return numberPick("ล้มลงนานกี่นาที", [1, 3, 5, 10, 15], t.downMin, " นาที", (n) => setT({ downMin: n }, `ล้มนาน ${n} นาที`));
-  if (t && k === "stHp") return numberPick("ฟื้นมาพร้อมเลือด (% ของเลือดเต็ม)", [10, 25, 50, 75, 100], t.reviveHpPct, "%", (n) => setT({ reviveHpPct: Math.max(1, Math.min(100, n)) }, `ฟื้นพร้อมเลือด ${n}%`));
+  if (t && k === "stHp") return numberPick("ฟื้นมาพร้อมเลือด (% ของเลือดเต็ม)", [10, 25, 30, 50, 75, 100], t.wakeHpPct, "%", (n) => setT({ wakeHpPct: Math.max(1, Math.min(100, n)) }, `ฟื้นพร้อมเลือด ${n}%`));
   if (t && k === "stNeeds") return numberPick("ฟื้นมาพร้อมอาหารและน้ำ (อย่างละ)", [10, 20, 30, 50, 100], t.reviveFood, "", (n) => setT({ reviveFood: Math.min(100, n), reviveWater: Math.min(100, n) }, `ฟื้นพร้อมอาหาร/น้ำ ${n}`));
   if (t && k === "stHospital") return pickList("ล้างจุดโรงพยาบาล?", [["clear", "ล้าง (ฟื้นตรงที่ล้ม)"]], "", () => setT({ hospital: null }, "ล้างจุดโรงพยาบาล"));
   if (k === "defLayout") return pickList("ล้างจัดวางเริ่มต้นของทุกคน?", [["clear", "ล้าง กลับไปใช้ค่าของโค้ด"]], "", () => emit("hdSet", { patch: { defLayout: null }, what: "ล้างจัดวางเริ่มต้น HUD" }));

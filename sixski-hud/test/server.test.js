@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.3.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.3.1 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.3.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.3.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -378,7 +378,7 @@ test("api take/addMana/refill", () => {
 });
 
 // ---------------------------------------------------------------------
-// v2.3.0 หิว / กระหาย → เลือดลด → ล้ม → ฟื้นที่โรงพยาบาล
+// v2.3.1 หิว / กระหาย → เลือดลด → ล้ม → ฟื้นที่โรงพยาบาล
 // ---------------------------------------------------------------------
 function starveWorld(dir, needs, opts = {}) {
   const added = [];
@@ -439,7 +439,7 @@ test("full needs never touch health", () => {
   assert.ok(!p.calls.some((c) => c[0] === "setHealth"), JSON.stringify(p.calls));
 });
 
-test("health running out: ragdoll for 5 min, then hospital with 50% HP and food/water 30", () => {
+test("health running out: ragdoll for 5 min, then hospital with 30% HP and food/water 30", () => {
   const needs = { food: 0, water: 0 };
   const w = starveWorld(tmp(), needs);
   const p = w.addPlayer(bodyPlayer(1, "acc1", "Seamus", { health: 30 }));
@@ -462,7 +462,7 @@ test("health running out: ragdoll for 5 min, then hospital with 50% HP and food/
   assert.ok(p.has("ragdoll", false), "stood up at 5 min");
   w.flush();
   assert.ok(p.has("teleport", 5000, 6000, 700), JSON.stringify(p.calls));
-  assert.ok(p.has("setHealth", 500));
+  assert.ok(p.has("setHealth", 300), "v2.3.1: wake with 30% HP");
   assert.deepStrictEqual(w.added, [["food", 30], ["water", 30]]);
   assert.ok(p.has("recovery", true));
   assert.strictEqual(p.last("sxhud:state").down, 0);
@@ -543,6 +543,17 @@ test("admin settings: change numbers, keep hospital, clear hospital, turn off", 
   const n = p.calls.length;
   seconds(w, 20);
   assert.ok(!p.calls.slice(n).some((x) => x[0] === "setHealth"));
+});
+
+test("v2.3.1: old saved reviveHpPct 50 is ignored, wake at 30% HP", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ starve: { reviveHpPct: 50 } }));
+  const w = starveWorld(dir, { food: 0, water: 0 });
+  assert.strictEqual(w.api().getConfig().starve.wakeHpPct, 30);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Seamus", { health: 30 }));
+  seconds(w, 10); seconds(w, 300); w.flush();
+  assert.ok(p.has("setHealth", 300), JSON.stringify(p.calls));
+  assert.deepStrictEqual(w.added, [["food", 30], ["water", 30]]);
 });
 
 test("api.wake revives a downed player now", () => {
