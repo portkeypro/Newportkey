@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.4.2 — ⚔️ ดันเจียน + เลเวล
+// sixski-dungeon (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — ⚔️ ดันเจียน + เลเวล
 // ⚔️ ดันเจียน: เขต (กลาง + รัศมี) · จุดเกิดมอน (NPC.create ของ ArcaneMP) · บอส (เกิดตามเวลา) · ทางเข้ากด F วาร์ป
 //    มอนเกิดเฉพาะตอนมีผู้เล่นใกล้ · ไม่มีใครนานเกินกำหนด = เก็บมอนทิ้ง (เซิร์ฟไม่หน่วง)
 // 🏆 รางวัล: รางวัลปกติของเกม + EXP ของเรา (แบ่งตามดาเมจ) + ของดรอปเข้ากระเป๋า F5 (สุ่มคนได้ตามดาเมจ)
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.4.2";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "dungeon";
@@ -53,6 +53,7 @@ const DEFAULT_SETTINGS = {
   beam: "game",           // ลำแสง: "game" = ลำแสงของดรอปในเกม · "fx" = เอฟเฟกต์ที่ใส่ path เอง · "none" = ไม่มี
   beamFx: "",
   dropZCm: 0,             // ปรับความสูงของบนพื้น (ซม.) ถ้าลอย / จม
+  autoLoot: true,         // v1.5.0 จุดเกิดที่ยังไม่ตั้งของดรอป = ใช้ของดรอปเริ่มต้นตามชนิดมอน (LOOT_DEFAULTS)
   gameDropOff: true,      // ปิดของดรอปจากเกมของมอนดันเจียน (gameReward: false)
   dropModels: {},         // itemId -> { path, scale } · ไม่ตั้ง = ถุง / กองเหรียญ
 };
@@ -214,6 +215,42 @@ function mobDefaults(o) {
     scale: num(o.scale, 0.2, 5, 1), hpMult: num(o.hpMult, 0.1, 50, 1), dmgMult: num(o.dmgMult, 0.1, 50, 1), exp: int(o.exp, 0, 1e6, 20), drops: cleanDrops(o.drops),
   };
 }
+// ---------------------------------------------------------------------
+// v1.5.0 🕷️ ไอเทมของดรอปจากมอน: ลงทะเบียนเข้า Portkey_Bag เอง (หมวด ⚔️ ดันเจียน)
+// ---------------------------------------------------------------------
+const LOOT_CAT = { id: "dungeon", label: "ดันเจียน", icon: "⚔️" };
+const LOOT_ITEMS = {
+  dun_spider_fang: { label: "เขี้ยวแมงมุม", icon: "🦷", weight: 0.2, maxStack: 50, desc: "ของดรอปจากแมงมุม · เอาไปขายที่ร้านรับซื้อ" },
+  dun_spider_silk: { label: "ใยแมงมุม", icon: "🕸️", weight: 0.1, maxStack: 50, desc: "ของดรอปจากแมงมุม · เอาไปขายที่ร้านรับซื้อ" },
+  dun_acromantula_venom: { label: "พิษอะโครแมนทูลา", icon: "🧪", weight: 0.3, maxStack: 20, desc: "ของหายากจากแมงมุมยักษ์อะโครแมนทูลา · ราคาสูง" },
+};
+// ของดรอปเริ่มต้นตามรหัสมอน (ใช้เมื่อจุดเกิดยังไม่ได้ตั้งของดรอปเอง และเปิด autoLoot)
+const SPIDERS = ENEMY_GROUPS.find((g) => /แมงมุม/.test(g[0]))[1];
+const LOOT_DEFAULTS = Object.fromEntries(SPIDERS.map((id) => [id, id === "SpiderAccromantula"
+  ? [{ item: "dun_spider_fang", min: 2, max: 4, chance: 100 }, { item: "dun_acromantula_venom", min: 1, max: 1, chance: 15 }]
+  : id === "SpiderEggsac" ? [{ item: "dun_spider_silk", min: 1, max: 2, chance: 60 }]
+  : [{ item: "dun_spider_fang", min: 1, max: 2, chance: 50 }, { item: "dun_spider_silk", min: 1, max: 2, chance: 40 }]]));
+let lootRegistered = false;
+function registerLoot() {
+  if (lootRegistered) return true;
+  const B = bag(); if (!B) return false;
+  if (typeof B.registerItem !== "function") { console.error(`[${RES}] Portkey_Bag has no registerItem (needs v1.3.1+): monster loot items are not created`); lootRegistered = true; return true; }
+  try {
+    if (typeof B.ensureCategory === "function") B.ensureCategory(LOOT_CAT);
+    let n = 0;
+    for (const [id, d] of Object.entries(LOOT_ITEMS)) { if (B.registerItem(id, { ...d, category: LOOT_CAT.id, managedBy: RES })) n++; else console.error(`[${RES}] registerItem ${id} failed`); }
+    lootRegistered = true;
+    console.log(`[${RES}] loot items registered in Portkey_Bag: ${n}/${Object.keys(LOOT_ITEMS).length}`);
+    return true;
+  } catch (e) { console.error(`[${RES}] registerLoot failed: ${e.message}`); return false; }
+}
+/** ของดรอปของจุดเกิด / บอส: ตั้งเอง > ค่าเริ่มต้นตามชนิดมอน */
+function dropsFor(def) {
+  if (def && Array.isArray(def.drops) && def.drops.length) return def.drops;
+  if (settings.autoLoot === false || !def) return [];
+  return LOOT_DEFAULTS[def.enemy] || [];
+}
+
 // ---------------------------------------------------------------------
 // ดันเจียน: มอนที่เกิดอยู่
 // ---------------------------------------------------------------------
@@ -541,7 +578,7 @@ Events.on("npcDied", (npcId, enemyId, killerId, damagerIds) => {
     // ของดรอป: ทอยทีละรายการ · สุ่มกลุ่มที่ได้ตามดาเมจ
     const B = bag();
     const ground = settings.groundOn !== false && !!B;
-    for (const dr of def.drops || []) {
+    for (const dr of dropsFor(def)) {
       if (Math.random() * 100 >= dr.chance) continue;
       const n = dr.min + Math.floor(Math.random() * (dr.max - dr.min + 1));
       if (ground) { const g = pickWeighted(got.slice()); const top = g.ps.slice().sort((a, b) => (share.get(b.id) || 0) - (share.get(a.id) || 0))[0]; dropOnGround(d, dr.item, n, top, corpse, isBoss ? d.boss : def, g.party); continue; }
@@ -703,7 +740,7 @@ function pageState(p, opts) {
     version: VERSION, npcApi: hasNpcApi(), bag: !!B, currency: B && typeof B.currency === "function" ? B.currency() : "ซิกเกิ้ล",
     perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
     list: dun.list.map((d) => ({ ...d, d: (d.map || null) === mapOf(p) ? dm(d) : null, st: statusFor(d), spawns: d.spawns.map((s) => ({ ...s, icon: iconOf(s.enemy), alive: slotOf(d, "s:" + s.id).ids.size, d: dm(s) })), boss: d.boss ? { ...d.boss, icon: iconOf(d.boss.enemy), d: dm(d.boss) } : null, entrances: (d.entrances || []).map((e) => ({ ...e, d: (e.map || null) === mapOf(p) ? dm(e) : null })) })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
-    groups: ENEMY_GROUPS, items: B && typeof B.items === "function" ? B.items().map((x) => ({ id: x.id, label: x.label, icon: x.icon })) : [],
+    lootDefaults: LOOT_DEFAULTS, groups: ENEMY_GROUPS, items: B && typeof B.items === "function" ? B.items().map((x) => ({ id: x.id, label: x.label, icon: x.icon })) : [],
     settings, levels, maxLv: maxLv(), live: live.size, groundN: ground.size,
     modelDef: { item: DROP_MODELS_DEF.item[0], money: DROP_MODELS_DEF.money[0] },
     game: GAME_DUNGEONS.map((g) => { const real = gp.real[g[0]] || null; const w = webXY(g); return { tag: g[0], name: g[1], region: g[2], web: w, enemies: g[4], mobs: g[5], inner: !!GAME_DUN_MAPS[g[0]], real, d: real ? dm(real) : at && sameArea(at, { areaId: "Overland" }) ? Math.round(Math.hypot(at.x - w.x, at.y - w.y) / 100) : null }; }),
@@ -903,7 +940,7 @@ const ADMIN = {
     const e = need(a, "dunSettings"); if (e) return e;
     const s = settings;
     for (const [k, lo, hi] of [["maxMobs", 1, 1000], ["spawnRangeM", 0, 500], ["idleDespawnSec", 10, 86400], ["minSharePct", 0, 100], ["expMult", 0, 100], ["hpPerLevel", 0, 1000], ["dmgPerLevelPct", 0, 100], ["dmgCapPct", 0, 1000], ["enterRangeM", 1, 20]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
-    for (const k of ["hpOn", "dmgOn", "groundOn", "pickSound", "gameDropOff"]) if (p[k] !== undefined) s[k] = !!p[k];
+    for (const k of ["hpOn", "dmgOn", "groundOn", "pickSound", "gameDropOff", "autoLoot"]) if (p[k] !== undefined) s[k] = !!p[k];
     for (const [k, lo, hi] of [["groundSec", 5, 600], ["ownerSec", 0, 600], ["pickRangeM", 0.5, 10], ["dropZCm", -500, 500]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
     if (p.beam !== undefined && ["game", "fx", "none"].includes(p.beam)) s.beam = p.beam;
     if (p.beamFx !== undefined) { if (p.beamFx && !isGamePath(p.beamFx)) return err("path ต้องขึ้นต้นด้วย /Game/"); s.beamFx = String(p.beamFx || "").slice(0, 300); }
@@ -983,6 +1020,7 @@ function startUp() {
   dropTimer = setInterval(() => { try { dropTick(); } catch (e) { console.warn(`[${RES}] drops: ${e.message}`); } }, 500);
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(() => { if (started) refreshAdmin(); }, 5000);
+  if (!registerLoot()) { let k = 0; const t = setInterval(() => { if (registerLoot()) clearInterval(t); else if (++k > 30) { clearInterval(t); console.error(`[${RES}] Portkey_Bag not found after 60 s: monster loot items are not created`); } }, 2000); }
   for (const p of all()) { pushMe(p); pushEntrances(p); applyPerks(p); }
   console.log(`[${RES}] v${VERSION} ready · ${dun.list.length} dungeon(s) · NPC API ${hasNpcApi() ? "OK" : "MISSING"} · Bag ${bag() ? "OK" : "missing"}`);
 }

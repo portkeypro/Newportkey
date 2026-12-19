@@ -89,7 +89,7 @@
     const drops = (s.drops || []).map((x) => ({ ...x }));
     const save = () => act("dropSet", { id: d.id, spawn: sid, drops });
     SX.openSheet(`<h4>🎁 ของดรอป · ${esc(boss ? s.name || "บอส" : s.enemy)}</h4><p>ทอยทีละรายการ · ได้แล้วสุ่มว่าใครได้ตามดาเมจ · ${X.settings.groundOn !== false ? "หล่นลงพื้น เจ้าของกด F เก็บเข้ากระเป๋า F5" : "เข้ากระเป๋า F5"}</p>
-      ${drops.map((x, i) => `<div class="op" data-pick="e:${i}"><div>${esc(itemName(x.item))}<small style="display:block;color:#8d8d94">×${x.min === x.max ? x.min : `${x.min}–${x.max}`} · โอกาส ${x.chance}%</small></div><span class="ch">✎</span></div>`).join("") || `<div class="empty">ยังไม่มีของดรอป</div>`}
+      ${drops.map((x, i) => `<div class="op" data-pick="e:${i}"><div>${esc(itemName(x.item))}<small style="display:block;color:#8d8d94">×${x.min === x.max ? x.min : `${x.min}–${x.max}`} · โอกาส ${x.chance}%</small></div><span class="ch">✎</span></div>`).join("") || (() => { const def = X.settings.autoLoot !== false && (X.lootDefaults || {})[s.enemy]; return def && def.length ? `<div class="empty">ยังไม่ได้ตั้งเอง · ใช้ของดรอปเริ่มต้น: ${def.map((x) => `${esc(itemName(x.item))} ×${x.min === x.max ? x.min : `${x.min}–${x.max}`} (${x.chance}%)`).join(" · ")}<br><small>เพิ่มของดรอปเอง = ไม่ใช้ค่าเริ่มต้น</small></div>` : `<div class="empty">ยังไม่มีของดรอป</div>`; })()}
       ${drops.length < 20 ? `<div class="op" data-pick="add"><div>＋ เพิ่มของดรอป</div></div>` : ""}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -175,6 +175,7 @@
       ${sw("pickSound", "🔊", "เสียงตอนเก็บ", "ได้ยินแค่คนเก็บ", s.pickSound !== false)}
       ${r("beam", "✨", "ลำแสง", s.beam === "fx" ? esc(s.beamFx || "ยังไม่ได้ใส่ path") : "", { game: "ลำแสงของเกม", fx: "เอฟเฟกต์เอง", none: "ไม่มี" }[s.beam] || s.beam)}
       ${r("dropZCm", "↕️", "ปรับความสูงของบนพื้น", "ถ้าลอย ใส่ติดลบ · ถ้าจม ใส่บวก", `${s.dropZCm > 0 ? "+" : ""}${s.dropZCm} ซม.`)}
+      ${sw("autoLoot", "🕷️", "ของดรอปเริ่มต้นตามชนิดมอน", "จุดเกิดที่ยังไม่ตั้งของดรอป: แมงมุมดรอปเขี้ยว / ใย / พิษอะโครแมนทูลา", s.autoLoot !== false)}
       ${sw("gameDropOff", "🚫", "ปิดของดรอปจากเกม", "ของที่เกมดรอปเองเก็บไม่ได้ จึงปิดไว้ (มีผลกับมอนที่เกิดใหม่)", s.gameDropOff !== false)}
       ${r("dropTest", "🧪", "ทิ้งของทดสอบตรงหน้า", "ดูโมเดล + ลำแสง แล้วลองกด F เก็บ", "")}
       <div class="sec h">🎨 โมเดลบนพื้นแยกตามไอเทม ตั้งได้ที่ 🎁 ตารางดรอป › กดที่ไอเทม</div>
