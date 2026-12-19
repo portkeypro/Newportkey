@@ -1,0 +1,26 @@
+/* sixski-pets v1.0.0 — หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN */
+.pt-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px 2px; }
+.pt-sp { background: #1f1f23; border: 1px solid #2a2a2f; border-radius: 12px; padding: 8px 4px; text-align: center; cursor: pointer; }
+.pt-sp:hover { background: #26262b; }
+.pt-sp span { display: block; font-size: 20px; }
+.pt-sp b { display: block; font-size: 11px; margin-top: 2px; }
+.pt-sp small { display: block; font-size: 10px; color: #7bb6ff; }
+.pt-sp.on { border-color: #2f6fde; background: #1d2a3d; }
+.pt-sp.off { opacity: .4; }
+.pt-name { display: flex; gap: 6px; padding: 8px 4px; }
+.pt-name .in { flex: 1; }
+/* v1.1.0 ฟาร์ม */
+.pt-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pt-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.pt-tip code { background: #0f1a2a; border-radius: 5px; padding: 0 5px; }
+.pt-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.pt-chip { background: #232327; border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
+.pt-chip.on { background: #2f6fde; color: #fff; }
+.pt-name { align-items: center; }
+.pt-name .grow { flex: 1; }
+.pt-tw { overflow-x: auto; padding: 0 2px; }
+.pt-t { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pt-t th { color: #8d8d94; font-weight: 500; text-align: left; padding: 4px; white-space: nowrap; font-size: 11px; }
+.pt-t td { padding: 3px 4px; }
+.pt-t tr.off td:not(:nth-child(3)) { opacity: .45; }
+.pt-t .in { width: 64px; padding: 4px 6px; }

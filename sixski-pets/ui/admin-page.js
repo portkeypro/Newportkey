@@ -1,0 +1,137 @@
+// =====================================================================
+// sixski-pets v1.1.0: หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN (sixski-admin v1.9.0+)
+// แท็บ: 🐾 กำลังเลี้ยง · 🏡 ฟาร์ม (NPC + ชนิด/ราคา/เวลา) · 🌿 สัตว์ป่า · ⚙️ ตั้งค่า
+// =====================================================================
+(() => {
+  const ID = "pets";
+  const SX = window.SX; if (!SX) return;
+  const { esc } = SX;
+  const act = (t, d) => SX.act(ID, t, d);
+  let X = null, tab = "raise", wildSp = "", wildBaby = false, wildN = 1;
+  const P = (k) => !!(X && X.perms && X.perms[k]);
+  const STAGE = ["⏸ รอให้อาหาร รอบ 1", "🌱 กำลังโต", "⏸ รอให้อาหาร รอบ 2", "🌱 กำลังโต", "✅ โตแล้ว"];
+  const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} น.` : ""}` : `${m} นาที`);
+
+  function tabs() {
+    const T = [["raise", `🐾 กำลังเลี้ยง (${X.raising.length})`, P("petsManage")], ["farm", "🏡 ฟาร์ม", P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
+    if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "raise";
+    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+  }
+  function raiseTab() {
+    const rows = X.raising.map((r) => SX.row("", `<span class="ic">${esc(r.em)}</span>`, `${esc(r.th)} <span class="mu" style="font-weight:500">ของ [${esc(r.sid)}] ${esc(r.player)}</span>`,
+      `${STAGE[r.stage] || ""} · ${r.pct}%${r.leftMin != null ? ` · ตายใน ${r.leftMin} นาที (🥕${r.food ? "✔" : "✖"} 💧${r.water ? "✔" : "✖"})` : ""}${r.out ? "" : " · ยังไม่โผล่"}`,
+      `<button class="btn sm d" data-pt="kill" data-sid="${esc(r.sid)}">ลบ</button>`, false)).join("");
+    return `<div class="sec"><span class="grow">ผู้เล่นออนไลน์ที่กำลังเลี้ยงสัตว์${X.offlineRaising > 0 ? ` · ออฟไลน์อีก ${X.offlineRaising} คน (เวลาหยุดนับ)` : ""}</span><button class="btn sm" data-pt="reload">↻</button></div>
+      ${rows || `<div class="empty">ยังไม่มีใครเลี้ยงสัตว์<br><span class="mu">ผู้เล่นซื้อลูกสัตว์ที่ NPC 🏡 แล้วคลิกขวาในกระเป๋า F5 > ปล่อยออกมาเลี้ยง</span></div>`}`;
+  }
+  function farmTab() {
+    const npcRows = X.npcs.map((n) => SX.row("", `<span class="ic">${n.kind === "buyer" ? "💰" : "🏡"}</span>`, esc(n.name),
+      `${n.kind === "buyer" ? `รับซื้อ: ${n.buys && n.buys.length ? n.buys.length + " ชนิด" : "ทุกชนิด"}` : "ร้านขาย"} · ${esc(n.lookName)}${n.d != null ? ` · ${n.d} ม.` : ""}`,
+      `<button class="btn sm" data-pt="npcEdit" data-id="${esc(n.id)}">✎</button><button class="btn sm" data-pt="npcGoto" data-id="${esc(n.id)}">📍</button><button class="btn sm d" data-pt="npcDel" data-id="${esc(n.id)}">🗑</button>`, false)).join("");
+    const spRows = X.species.map((s) => `<tr class="${s.on ? "" : "off"}">
+      <td><span style="font-size:18px">${esc(s.em)}</span></td><td><b>${esc(s.th)}</b></td>
+      <td>${SX.sw(s.on, `data-pt="spOn" data-sp="${esc(s.sp)}"`)}</td>
+      ${["price", "growMin", "feedMin", "sell", "weight"].map((k) => `<td><input class="in pt-num" type="number" min="0" step="${k === "weight" ? "0.1" : "1"}" value="${s[k]}" data-sp="${esc(s.sp)}" data-k="${k}"></td>`).join("")}</tr>`).join("");
+    return `${X.bag ? "" : `<div class="pt-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1 · ร้านและไอเทมใช้ไม่ได้จนกว่าจะติดตั้ง</div>`}
+      <div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
+      <div class="pt-chips"><span class="pt-chip on" data-pt="npcAdd" data-v="shop">＋ 🏡 ร้านขาย ตรงนี้</span><span class="pt-chip on" data-pt="npcAdd" data-v="buyer">＋ 💰 รับซื้อ ตรงนี้</span></div>
+      ${npcRows || `<div class="empty">ยังไม่มี NPC</div>`}
+      <div class="sec h">ชนิดที่ขาย · แก้ตัวเลขแล้วกดออกจากช่อง = บันทึก</div>
+      <div class="pt-tw"><table class="pt-t"><tr><th></th><th>ชนิด</th><th>ขาย</th><th>ราคา</th><th>โตใน (นาที)</th><th>ให้อาหารภายใน (นาที)</th><th>รับซื้อ</th><th>น้ำหนัก</th></tr>${spRows}</table></div>
+      <div class="sec h">อาหาร / น้ำ (${esc(X.currency)})</div>
+      ${SX.row('data-pt="price" data-v="foodPrice"', `<span class="ic">🥕</span>`, "ราคาอาหารสัตว์", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.foodPrice}</span><span class="ch">›</span>`)}
+      ${SX.row('data-pt="price" data-v="waterPrice"', `<span class="ic">💧</span>`, "ราคาน้ำสะอาด", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.waterPrice}</span><span class="ch">›</span>`)}`;
+  }
+  function wildTab() {
+    const sp = X.species.find((s) => s.sp === wildSp);
+    const rows = X.wild.map((w) => SX.row("", `<span class="ic">${esc(w.em)}</span>`, esc(w.th), `โดย ${esc(w.by)}${w.d != null ? ` · ${w.d} ม.` : ""}`,
+      `<button class="btn sm" data-pt="wildGoto" data-id="${esc(w.id)}">📍</button><button class="btn sm d" data-pt="wildDel" data-id="${esc(w.id)}">🗑</button>`, false)).join("");
+    return `<div class="pt-tip">คำสั่งแชต: <code>/pet spawn niffler 3</code> · <code>/pet spawn puff baby</code> · <code>/pet clear</code> (ใกล้ตัว 50 ม.) · <code>/pet clearall</code> · <code>/pet list</code><br>สัตว์ป่าไม่มีเจ้าของ จับไม่ได้ หายเมื่อรีสตาร์ทเซิร์ฟ · สูงสุด ${X.settings.maxWild} ตัวทั้งเซิร์ฟ</div>
+      <div class="pt-grid">${X.species.map((s) => `<div class="pt-sp${wildSp === s.sp ? " on" : ""}" data-pt="wsp" data-v="${esc(s.sp)}"><span>${esc(s.em)}</span><b>${esc(s.th)}</b></div>`).join("")}</div>
+      ${sp ? `<div class="pt-name"><span class="pt-chip${wildBaby ? "" : " on"}" data-pt="wbaby" data-v="0">ตัวโต</span>${sp.baby !== sp.sp ? `<span class="pt-chip${wildBaby ? " on" : ""}" data-pt="wbaby" data-v="1">ตัวลูก</span>` : ""}
+        <span class="grow"></span><button class="btn sm" data-pt="wn" data-v="-1">−</button><b style="min-width:22px;text-align:center">${wildN}</b><button class="btn sm" data-pt="wn" data-v="1">＋</button>
+        <button class="btn p" data-pt="wildSpawn">🌿 เสกตรงหน้า</button></div>` : `<div class="empty">เลือกชนิดที่จะเสก</div>`}
+      <div class="sec h"><span class="grow">สัตว์ป่าที่เสกไว้ (${X.wild.length})</span>${X.wild.length ? `<button class="btn sm d" data-pt="wildClear">ลบทั้งหมด</button>` : ""}</div>
+      ${rows || `<div class="empty">ยังไม่มี</div>`}`;
+  }
+  function settingsTab() {
+    const s = X.settings;
+    const r = (k, i, a, b, v) => SX.row(`data-pt="set" data-v="${k}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
+    return `${r("cardKey", "⌨️", "ปุ่มจัดการสัตว์ (ผู้เล่น)", "ตามฉัน · นั่งรอ · เก็บตัวโต (การ์ดลอยบนหัวสัตว์)", esc(String(s.cardKey).toUpperCase()))}
+      ${r("npcRangeM", "📡", "ระยะขึ้นป้าย \"F\" ที่ NPC", "", `${s.npcRangeM} ม.`)}
+      <div class="sec h">🪧 ป้ายบนหัว NPC ฟาร์ม (ภาษาไทย)</div>
+      ${SX.row("", `<span class="ic">🪧</span>`, "แสดงป้ายบนหัว NPC", "ร้านขาย 🏡 และรับซื้อ 💰 · ขึ้นตลอด ซ่อนตอนเปิดหน้าต่าง", SX.sw(s.labelOn !== false, 'data-pt="labelOn"'), false)}
+      ${X.look && X.look.props ? SX.row("", `<span class="ic">🔭</span>`, "ระยะมองเห็นป้าย / การ์ดบนหัวสัตว์", "ตั้งที่ ADMIN › 🪑 พร็อพ › ⚙️ ตั้งค่า › 👁 ระยะมองเห็นป้าย", `<span class="v">ป้าย ${X.look.npcM} ม. · การ์ด ${X.look.petM} ม.</span>`, false) : r("labelRangeM", "🔭", "ระยะที่ยังเห็นป้าย", "ไกลกว่านี้ป้ายจางหาย (ลง Portkey_Props v1.6.4+ เพื่อตั้งรวมที่หน้าพร็อพ)", `${s.labelRangeM} ม.`)}
+      ${r("labelHeightCm", "↕️", "ความสูงป้าย", "0 = เหนือหัวพอดี · บวก = สูงขึ้น", `${s.labelHeightCm > 0 ? "+" : ""}${s.labelHeightCm} ซม.`)}
+      <div class="sec h">🐾 การ์ดสถานะบนหัวสัตว์ (ผู้เล่น)</div>
+      ${r("petCardHeightCm", "↕️", "ความสูงการ์ดบนหัวสัตว์", "0 = ค่าตามชนิดสัตว์ · บวก = สูงขึ้น", `${s.petCardHeightCm > 0 ? "+" : ""}${s.petCardHeightCm || 0} ซม.`)}
+      <div class="sec h">อื่น ๆ</div>
+      ${r("maxWild", "🌿", "สัตว์ป่าสูงสุดทั้งเซิร์ฟ", "กันเซิร์ฟหน่วง", `${s.maxWild} ตัว`)}
+      <div class="sec h">สิทธิ์อยู่ที่ 👑 จัดการยศ › หัวข้อ "สัตว์เลี้ยง"</div>`;
+  }
+  function render() {
+    if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    const warn = X.api ? "" : `<div class="pt-warn">⚠️ เซิร์ฟไม่มีระบบสัตว์ (Beast) ของ ArcaneMP: เรียกสัตว์ออกมาไม่ได้</div>`;
+    return `<div class="pt">${warn}${tabs()}${tab === "farm" ? farmTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : raiseTab()}</div>`;
+  }
+  function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
+  function npcEdit(n) {
+    const looks = X.looks.map(([id, l]) => `<div class="op" data-pick="look:${esc(id)}"><div>${esc(l)}</div>${id === n.look ? '<span class="ck">✓</span>' : ""}</div>`).join("");
+    const buys = n.kind === "buyer" ? `<h4 style="margin-top:12px">รับซื้อชนิด (ไม่เลือก = ทุกชนิด)</h4><div class="pt-grid">${X.species.map((s) => `<div class="pt-sp${n.buys && n.buys.includes(s.sp) ? " on" : ""}" data-pick="buy:${esc(s.sp)}"><span>${esc(s.em)}</span><b>${esc(s.th)}</b></div>`).join("")}</div>` : "";
+    SX.openSheet(`<h4>${n.kind === "buyer" ? "💰" : "🏡"} แก้ NPC</h4>
+      <div class="op" data-pick="name"><div>ชื่อป้าย<small style="display:block;color:#8d8d94">${esc(n.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="here"><div>📍 ย้ายมาตรงที่ฉันยืน</div></div>
+      <h4 style="margin-top:12px">หน้าตา NPC</h4><div style="max-height:180px;overflow-y:auto">${looks}</div>${buys}
+      <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
+      if (v == null) return false;
+      if (v === "name") { SX.askText("ชื่อร้าน / ชื่อป้าย NPC", "ขึ้นบนป้ายเหนือหัว NPC (ภาษาไทยได้ · ไม่เกิน 30 ตัว)", n.name, (t) => { if (!t.trim()) return false; act("npcSet", { id: n.id, name: t.trim() }); }, { value: n.name, max: 30, ok: "บันทึก" }); return false; }
+      if (v === "here") { act("npcSet", { id: n.id, here: true }); return; }
+      if (v.startsWith("look:")) { n.look = v.slice(5); act("npcSet", { id: n.id, look: n.look }); npcEdit(n); return false; }
+      if (v.startsWith("buy:")) { const sp = v.slice(4); n.buys = n.buys || []; n.buys = n.buys.includes(sp) ? n.buys.filter((x) => x !== sp) : n.buys.concat(sp); act("npcSet", { id: n.id, buys: n.buys }); npcEdit(n); return false; }
+      return false;
+    });
+  }
+  function click(e) {
+    const el = e.target.closest("[data-pt]"); if (!el || el.disabled) return !!e.target.closest(".pt");
+    const d = el.dataset, a = d.pt;
+    if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
+    if (a === "reload") { SX.get(ID); return true; }
+    if (a === "kill") { SX.askText("ลบสัตว์ที่กำลังเลี้ยง", "ลบถาวร ผู้เล่นจะไม่ได้ของคืน?", null, () => act("kill", { sid: d.sid }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "npcAdd") { act("npcAdd", { kind: d.v }); return true; }
+    if (a === "npcEdit") { const n = X.npcs.find((x) => x.id === d.id); if (n) npcEdit({ ...n, buys: [...(n.buys || [])] }); return true; }
+    if (a === "npcGoto") { act("npcGoto", { id: d.id }); return true; }
+    if (a === "npcDel") { SX.askText("ลบ NPC", "ลบ NPC นี้?", null, () => act("npcDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "spOn") { act("species", { sp: d.sp, on: !el.classList.contains("on") }); return true; }
+    if (a === "price") { askNum(d.v === "foodPrice" ? "ราคาอาหารสัตว์" : "ราคาน้ำสะอาด", X[d.v], X.currency, 0, 1000000, (n) => act("prices", { [d.v]: n })); return true; }
+    if (a === "wsp") { wildSp = d.v; wildBaby = false; SX.renderAll(); return true; }
+    if (a === "wbaby") { wildBaby = d.v === "1"; SX.renderAll(); return true; }
+    if (a === "wn") { wildN = Math.max(1, Math.min(10, wildN + Number(d.v))); SX.renderAll(); return true; }
+    if (a === "wildSpawn") { act("wildSpawn", { sp: wildSp, baby: wildBaby, count: wildN }); return true; }
+    if (a === "wildGoto") { act("wildGoto", { id: d.id }); return true; }
+    if (a === "wildDel") { act("wildDel", { id: d.id }); return true; }
+    if (a === "wildClear") { SX.askText("ลบสัตว์ป่าทั้งหมด", "ลบสัตว์ป่าที่เสกไว้ทั้งเซิร์ฟ?", null, () => act("wildClear", {}), { ok: "ลบทั้งหมด", danger: true }); return true; }
+    if (a === "labelOn") { act("settings", { labelOn: !(X.settings.labelOn !== false) }); return true; }
+    if (a === "set") {
+      const s = X.settings;
+      if (d.v === "maxWild") askNum("สัตว์ป่าสูงสุดทั้งเซิร์ฟ", s.maxWild, "ตัว", 0, 500, (n) => act("settings", { maxWild: n }));
+      if (d.v === "petCardHeightCm") askNum("ความสูงการ์ดบนหัวสัตว์ (ซม.)", s.petCardHeightCm || 0, "ซม.", -100, 300, (n) => act("settings", { petCardHeightCm: n }));
+      if (d.v === "labelRangeM") askNum("ระยะที่ยังเห็นป้าย", s.labelRangeM, "ม.", 1, 200, (n) => act("settings", { labelRangeM: n }));
+      if (d.v === "labelHeightCm") askNum("ความสูงป้าย (ซม.)", s.labelHeightCm, "ซม.", -100, 300, (n) => act("settings", { labelHeightCm: n }));
+      if (d.v === "npcRangeM") askNum("ระยะขึ้นป้าย F", s.npcRangeM, "ม.", 1, 20, (n) => act("settings", { npcRangeM: n }));
+      if (d.v === "cardKey") SX.askText("ปุ่มจัดการสัตว์", "a-z, 0-9, f1-f12, insert, end, pageup, pagedown (ห้ามซ้ำ F, F5, Home)", String(s.cardKey), (v) => { v = String(v).trim().toLowerCase(); if (!/^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(v) || ["f", "f5", "e"].includes(v)) { SX.toast("ใช้ปุ่มนี้ไม่ได้", false); return false; } act("settings", { cardKey: v }); }, { value: String(s.cardKey), ok: "บันทึก" });
+      return true;
+    }
+    return true;
+  }
+  function change(e) {
+    const t = e.target; if (!t.classList || !t.classList.contains("pt-num")) return false;
+    const v = Number(t.value); if (!Number.isFinite(v) || v < 0) { SX.toast("ตัวเลขไม่ถูกต้อง", false); return true; }
+    act("species", { sp: t.dataset.sp, [t.dataset.k]: v });
+    return true;
+  }
+  function input(e) { return !!(e.target.classList && e.target.classList.contains("pt-num")); }
+  SX.registerPage(ID, { render, click, change, input, data(d) {
+    const typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains("pt-num");
+    X = d; return !typing;
+  } });
+})();
