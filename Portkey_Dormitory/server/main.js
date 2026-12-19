@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.32";
+const VERSION = "0.3.33";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -81,6 +81,7 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const RECORDS_FILE = path.join(DATA_DIR, "sortings.json");
 const OUTFITS_FILE = path.join(DATA_DIR, "outfits.json");          // v0.3.22 ชุดประจำบ้าน (แอดมินตั้ง)
 const GEAR_HIDDEN_FILE = path.join(DATA_DIR, "gear-hidden.json");     // v0.3.29 ชุดที่ใส่แล้วไม่ขึ้น แยกเพศ { M: [], F: [] }
+const TRYSNAP_FILE = path.join(DATA_DIR, "try-snapshot.json");   // v0.3.33 ชุดเดิมก่อนลองชุด (คืนได้แม้ restart/หลุด)
 const STARTER_FILE = path.join(DATA_DIR, "outfit-starter.json");   // v0.3.32 ตัวละครที่ได้ชุดเริ่มต้น (ไม่มีบ้าน) ไปแล้ว
 const OUTFIT_PENDING_FILE = path.join(DATA_DIR, "outfit-pending.json"); // v0.3.22 ล้างบ้านตอนออฟไลน์ เปลี่ยนชุดตอนเข้าเกม
 
@@ -693,17 +694,24 @@ function equipP(p, id) { return new Promise((resolve, reject) => { try { p.gear.
 function unequipP(p, slot) { return new Promise((resolve, reject) => { try { p.gear.unequip(slot, (e) => (e && e.code !== "GEAR_SLOT_EMPTY" ? reject(e) : resolve())); } catch (e) { reject(e); } }); }
 function removeOne(p, id) { return new Promise((resolve) => { try { p.inventory.remove(id, 1, {}, () => resolve()); } catch { resolve(); } }); }
 // v0.3.31 ลองชุด: จดชุดที่ใส่อยู่ก่อนลอง และชิ้นที่ให้ไปตอนลอง · ออกจากโหมดลองชุด = ใส่ชุดเดิมคืน เอาชิ้นที่ลองออกจากกระเป๋า
+// v0.3.33 เก็บลงไฟล์: restart Dormitory หรือหลุดระหว่างลอง = เข้าเกมครั้งหน้าคืนชุดเดิมให้
 const trySnap = new Map();   // accKey -> { worn: { slot: id }, gave: Set }
+(() => { const raw = readJson(TRYSNAP_FILE, {}) || {}; for (const [k, v] of Object.entries(raw)) if (v && v.worn) trySnap.set(k, { worn: v.worn, gave: new Set(Array.isArray(v.gave) ? v.gave : []) }); })();
+function saveTrySnap() {
+  const o = {}; for (const [k, v] of trySnap) o[k] = { worn: v.worn, gave: [...v.gave] };
+  try { writeJson(TRYSNAP_FILE, o); } catch (e) { console.warn(`[${RES}] เขียน try-snapshot.json ไม่ได้: ${e.message}`); }
+}
 function trySnapOf(p) {
   const k = accKey(p);
-  if (!trySnap.has(k)) { const worn = {}; for (const s of OUTFIT_SLOT_IDS) worn[s] = wornId(p, s); trySnap.set(k, { worn, gave: new Set() }); }
+  if (!trySnap.has(k)) { const worn = {}; for (const s of OUTFIT_SLOT_IDS) worn[s] = wornId(p, s); trySnap.set(k, { worn, gave: new Set() }); saveTrySnap(); }
   return trySnap.get(k);
 }
+function tryGave(snap, id) { snap.gave.add(id); saveTrySnap(); }
 function tryRestore(p) {
   const k = accKey(p), s = trySnap.get(k);
   if (!s) return;
-  trySnap.delete(k);
-  if (!online.has(p) || !gearReady(p)) return;
+  if (!online.has(p) || !gearReady(p)) return;   // ยังคืนไม่ได้ = เก็บไว้คืนตอนเข้าเกมครั้งหน้า
+  trySnap.delete(k); saveTrySnap();
   queued(p, async () => {
     for (const slot of OUTFIT_SLOT_IDS) {
       const was = s.worn[slot] || "";
@@ -771,7 +779,7 @@ function outfitOnReset(key, r, t) {
     await stripGiven(t, remove);
     await stripSchool(t);
     const { ids } = await wearSet(t, NO_HOUSE);
-    if (ids.length) markStarter(key);
+    if (ids.length) markStarter(key, t);
     say(t, ids.length ? "ล้างบ้านแล้ว เปลี่ยนเป็นชุดของคนที่ยังไม่มีบ้าน" : "ล้างบ้านแล้ว ถอดชุดประจำบ้านออกแล้ว");
   }));
 }
@@ -790,6 +798,14 @@ function houses() {
   return housesApi;
 }
 const HOUSE_KEY = (h) => String(h || "").toLowerCase();
+// v0.3.33 ตัวละครใหม่ในบัญชีเดิม (ลบแล้วสร้างใหม่): ผลคัดสรรของตัวเก่าไม่ใช่ของตัวนี้ = ล้างทิ้ง นับเป็นคนไม่มีบ้าน
+function dropIfRecreated(p) {
+  const key = accKey(p), r = records[key], cid = characterIdOf(p);
+  if (!r || !r.cid || !cid || r.cid === cid) return false;
+  console.log(`[${RES}] ${nameOf(p)} เป็นตัวละครใหม่ (เดิม ${r.cid} ตอนนี้ ${cid}) ล้างผลคัดสรรของตัวเก่า`);
+  resetRecord(key);
+  return true;
+}
 function characterIdOf(p) { try { const c = Imports.get("hmp-core"); const ch = c && c.characters && c.characters.active(p); return ch && Number(ch.id) ? Number(ch.id) : null; } catch { return null; } }
 async function houseSet(p, house, why) {
   const H = houses(); if (!H || !p || p.fake) return;
@@ -812,6 +828,7 @@ async function houseSyncNow(p, clearPending) {
   const H = houses(); if (!H || !online.has(p)) return;
   const r = records[accKey(p)];
   if (r && !r.cid) { const cid = characterIdOf(p); if (cid) { r.cid = cid; saveRecords(); } }
+  if (dropIfRecreated(p)) return;
   let cur = null;
   try { const m = await H.membership.get(p); cur = m && m.house ? HOUSE_KEY(m.house) : null; } catch { return; }
   const want = r && HOUSES.includes(r.house) ? HOUSE_KEY(r.house) : null;
@@ -819,27 +836,46 @@ async function houseSyncNow(p, clearPending) {
   else if (!want && cur && clearPending) await houseClear(p, null, "Dormitory: ล้างผลคัดสรรตอนออฟไลน์");
 }
 // v0.3.32 ชุดเริ่มต้น: ตัวละครที่ยังไม่มีบ้าน ได้ชุด "ไม่มีบ้าน" ตอนเข้าเกม ครั้งแรกครั้งเดียว (เปลี่ยนเองทีหลังได้)
-let starterGiven = readJson(STARTER_FILE, {}) || {};
+// v0.3.33 จดรหัสตัวละครไว้ด้วย: ลบตัวละครแล้วสร้างใหม่ในบัญชีเดิม = ตัวใหม่ ได้ชุดเริ่มต้นอีกครั้ง
+let starterGiven = readJson(STARTER_FILE, {}) || {};   // accKey -> { at, cid } (ของเก่า v0.3.32 = ตัวเลขเวลา ไม่มี cid)
 function saveStarter() { try { writeJson(STARTER_FILE, starterGiven); } catch (e) { console.warn(`[${RES}] เขียน outfit-starter.json ไม่ได้: ${e.message}`); } }
-function markStarter(key) { starterGiven[key] = Date.now(); saveStarter(); }
+function markStarter(key, p) { starterGiven[key] = { at: Date.now(), cid: (p && characterIdOf(p)) || null }; saveStarter(); }
+function hasStarter(p) {
+  const v = starterGiven[accKey(p)];
+  if (!v) return false;
+  const cid = characterIdOf(p);
+  if (!cid) return true;                           // ยังไม่รู้ว่าตัวไหน: ถือว่าได้แล้วไปก่อน
+  return !!(v && typeof v === "object" && v.cid === cid);   // คนละตัว (หรือของเก่าไม่มี cid) = ยังไม่ได้
+}
+/** รอจนตัวละครโหลดเสร็จจริง (hmp-core + ระบบชุดพร้อม) ไม่จำกัดเวลาตราบที่ยังออนไลน์ (เช่น อยู่หน้าสร้างตัวละครนาน ๆ) */
+function whenCharReady(p, fn) {
+  if (!online.has(p)) return;
+  const core = (() => { try { return !!Imports.get("hmp-core"); } catch { return false; } })();
+  if ((!core || characterIdOf(p)) && gearReady(p)) { fn(); return; }
+  setTimeout(() => whenCharReady(p, fn), 2000);
+}
 function outfitStarterOnJoin(p) {
   const key = accKey(p);
-  if (p.fake || starterGiven[key] || currentHouse(p) || outfitPending[key]) return;
-  whenGearReady(p, () => queued(p, async () => {
-    if (starterGiven[key] || currentHouse(p) || !setIds(NO_HOUSE, genderOf(p)).length) return;   // ยังไม่ได้ตั้งชุด = ไว้ให้ทีหลัง
+  if (!p || p.fake || outfitPending[key]) return;
+  whenCharReady(p, () => queued(p, async () => {
+    if (dropIfRecreated(p)) return;   // ล้างผลแล้วใส่ชุดไม่มีบ้านให้เอง
+    if (trySnap.has(key) || hasStarter(p) || currentHouse(p) || !setIds(NO_HOUSE, genderOf(p)).length) return;   // ยังไม่ได้ตั้งชุด = ไว้ให้ทีหลัง
     const { ids } = await wearSet(p, NO_HOUSE);
     if (!ids.length) return;
-    markStarter(key);
+    markStarter(key, p);
     say(p, "ได้รับชุดเริ่มต้นของนักเรียนที่ยังไม่มีบ้านแล้ว");
   }));
 }
+// v0.3.33 แอดมินบันทึกชุดไม่มีบ้าน: ใส่ให้คนที่ออนไลน์ ยังไม่มีบ้าน และยังไม่เคยได้ ทันที (รอ 2 วินาที ให้บันทึกครบทุกช่องก่อน)
+let starterSweep = null;
+function starterSweepSoon() { clearTimeout(starterSweep); starterSweep = setTimeout(() => { for (const p of online) outfitStarterOnJoin(p); }, 2000); }
 function outfitOnJoin(p) {
   const key = accKey(p), job = outfitPending[key];
   if (!job || currentHouse(p)) { if (job) { delete outfitPending[key]; savePending(); } return; }
   whenGearReady(p, () => queued(p, async () => {
     await stripGiven(p, job.remove);
     await stripSchool(p);
-    if ((await wearSet(p, NO_HOUSE)).ids.length) markStarter(key);
+    if ((await wearSet(p, NO_HOUSE)).ids.length) markStarter(key, p);
     delete outfitPending[key]; savePending();
   }));
 }
@@ -971,6 +1007,7 @@ const ADMIN = {
     if (id) outfits[set][g][slot] = id; else delete outfits[set][g][slot];
     if (!saveOutfits()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormOutfit", a, `${set}/${g}/${slot}`, { id });
+    if (set === NO_HOUSE && id) starterSweepSoon();   // v0.3.33
     return id ? `ตั้งช่อง${slotTh(slot)}แล้ว` : `ลบช่อง${slotTh(slot)}แล้ว`;
   },
   outfitList(a) {
@@ -1006,7 +1043,7 @@ const ADMIN = {
     // v0.3.29 ใส่ไม่ได้ / ใส่แล้วไม่ติดตัว = ซ่อนชิ้นนี้จากรายการของเพศนี้
     queued(me, async () => {
       let bad = "";
-      try { if (await wear(me, id)) snap.gave.add(id); await new Promise((r) => setTimeout(r, 400)); if (wornId(me, slotOf(id)) !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
+      try { if (await wear(me, id)) tryGave(snap, id); await new Promise((r) => setTimeout(r, 400)); if (wornId(me, slotOf(id)) !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
       if (bad && hideGear(g, id)) { say(me, `ซ่อน ${id} จากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว (${bad})`); }   // รายการอัปเดตตอนกดครั้งถัดไป
     });
     return null;
@@ -1031,7 +1068,7 @@ const ADMIN = {
     if (!ids.length) return err("ชุดนี้ยังไม่ได้ตั้งสักช่อง");
     if (!gearReady(a)) return err("เซิร์ฟใส่ชุดให้คุณไม่ได้ในตอนนี้");
     const me = selfOf(a), snap = trySnapOf(me);
-    queued(me, async () => { for (const id of ids) { try { if (await wear(me, id)) snap.gave.add(id); } catch (e) { say(me, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } } });
+    queued(me, async () => { for (const id of ids) { try { if (await wear(me, id)) tryGave(snap, id); } catch (e) { say(me, `ใส่ ${id} ไม่ได้: ${errText(e)}`); } } });
     return `กำลังใส่ชุด ${ids.length} ชิ้นให้คุณ (ของที่ยังไม่มีจะเข้ากระเป๋าคุณด้วย)`;
   },
   leaveQueue(a, d) {   // v0.3.32 เอาออกจากคิว
@@ -1185,12 +1222,12 @@ Events.on("playerConnect", (p) => {
   const r = records[accKey(p)];
   if (r) { r.lastSeen = Date.now(); saveRecords(); }
   houseSyncOnJoin(p);   // v0.3.28 บ้านในเกมให้ตรงกับผลคัดสรร (อ่านงานค้างก่อน outfitOnJoin ลบ)
+  if (trySnap.has(accKey(p))) whenCharReady(p, () => tryRestore(p));   // v0.3.33 หลุด/restart ระหว่างลองชุด = คืนชุดเดิม
   outfitStarterOnJoin(p);   // v0.3.32 ชุดเริ่มต้น (ยังไม่มีบ้าน ครั้งแรก)
   outfitOnJoin(p);   // v0.3.22 ล้างบ้านตอนออฟไลน์ → เปลี่ยนชุดตอนเข้าเกม
 });
 Events.on("playerDisconnect", (p) => {
   previewOrig.delete(accKey(p));
-  trySnap.delete(accKey(p));
   online.delete(p);
   confSent.delete(p);
   const s = sessions.get(sk(p));
@@ -1250,6 +1287,8 @@ function startUp() {
   const ok = loadBank();
   // v0.3.0 คนที่ออนไลน์อยู่ตอนเปิด resource (เช่นหลัง restart) ให้นับว่าออนไลน์เลย ไม่ต้องรอเข้าเกมใหม่
   try { for (const p of PlayerManager.getAll()) online.add(p); } catch { /* ไม่มีรายชื่อ */ }
+  // v0.3.33 restart ระหว่างมีคนลองชุดอยู่: คืนชุดเดิมให้ (เครื่องผู้เล่นออกจากโหมดลองชุดเองตอน resource หยุด)
+  setTimeout(() => { for (const p of online) if (trySnap.has(accKey(p))) whenCharReady(p, () => tryRestore(p)); }, 3000);
   confTimer = setInterval(() => { try { syncConf(); } catch (e) { console.warn(`[${RES}] conf: ${e && e.message}`); } }, 1000);
   tagTimer = setInterval(() => { try { syncTags(); } catch (e) { console.warn(`[${RES}] tags: ${e && e.message}`); } }, 100);   // v0.3.22 เดิม 200
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
