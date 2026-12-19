@@ -72,7 +72,6 @@
   const send = (type, extra) => { if (typeof callEvent === "function") callEvent("hud:act", JSON.stringify({ type, ...(extra || {}) })); };
   let S = { status: { has: false }, near: null, interactive: false }, placed = false, tt = null;
   let A = null;   // v1.3.0: ตำแหน่งหัวสัตว์บนจอ { x, y (0..1), s, a } · { off } = อยู่นอกจอ · null = ใช้มุมจอ
-  const mmss = (ms) => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60; return h ? `${h}:${String(m).padStart(2, "0")} ชม.` : `${m}:${String(ss).padStart(2, "0")} นาที`; };
   function place() {
     const c = $("card");
     const pet = !!(A && S.status && S.status.has);
@@ -100,12 +99,12 @@
     c.classList.toggle("show", !!st.has);
     if (st.has) {
       const adult = st.stage >= 4, wait = st.waiting;
-      const state = adult ? "โตเต็มวัย · พร้อมขาย" : wait ? `ถึงรอบ ${st.round}: ให้อาหารและน้ำ` : st.mode === "stay" ? "นั่งรอ · กำลังโต" : "เดินตามคุณ · กำลังโต";
+      const state = adult ? "โตเต็มวัย · พร้อมขาย" : wait ? "ถึงเวลาให้อาหารและน้ำ" : st.mode === "stay" ? "นั่งรอ · กำลังโต" : "เดินตามคุณ · กำลังโต";
       c.innerHTML = `<div class="ch"><span class="ic">${icon(st)}</span><div><b>${esc(st.th)}</b><small>${state}</small></div><span class="grip">⠿ ลาก</span></div>
-        <div class="bl"><span>การเจริญเติบโต</span><span>${st.pct}%${adult ? "" : wait ? " · ⏸ หยุดโต" : ` · อีก ${mmss(st.totalLeftMs)}`}</span></div>
+        <div class="bl"><span></span><span>${st.pct}%</span></div>
         <div class="bar"><i class="${wait ? "wait" : ""}" style="width:${st.pct}%"></i></div>
         ${adult ? ""
-          : wait ? `<div class="feed"><span>รอบ ${st.round}:</span><span class="pill ${st.food ? "ok" : "no"}">🥕 ${st.food ? "✔" : "✖"}</span><span class="pill ${st.water ? "ok" : "no"}">💧 ${st.water ? "✔" : "✖"}</span><span class="left ${st.leftMs < 180000 ? "bad" : ""}">⏳ ตายใน ${mmss(st.leftMs)}</span></div>`
+          : wait ? `<div class="feed"><span class="pill ${st.food ? "ok" : "no"}">🥕 ${st.food ? "✔" : "✖"}</span><span class="pill ${st.water ? "ok" : "no"}">💧 ${st.water ? "✔" : "✖"}</span></div>`
           : ""}
         ${st.zone ? `<div class="zn ${st.away ? "away" : ""}">📍 ${esc(st.zone)}${st.away ? " · รอในเขต (คุณอยู่นอกเขต)" : ""}</div>` : ""}
         <div class="btns">${adult ? "" : `<button class="b ${st.mode !== "stay" ? "on" : ""}" data-m="follow">🐾 ตามฉัน</button><button class="b ${st.mode === "stay" ? "on" : ""}" data-m="stay">🪑 นั่งรอ</button>`}

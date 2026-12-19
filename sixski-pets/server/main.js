@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -36,7 +36,7 @@ const IMG_DIR = path.join(findResDir(), "ui", "img");
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return fallback; } }
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { farm: path.join(DATA_DIR, "farm.json"), raise: path.join(DATA_DIR, "raise.json"), settings: path.join(DATA_DIR, "settings.json") };
-const DEFAULT_SETTINGS = { cardKey: "z", npcRangeM: 3, maxWild: 30, wildRadiusM: 8, labelOn: true, labelRangeM: 30, labelHeightCm: 0, petCardHeightCm: 0 };
+const DEFAULT_SETTINGS = { cardKey: "z", npcRangeM: 3, maxWild: 30, wildRadiusM: 8, labelOn: true, labelRangeM: 30, labelHeightCm: 0, petCardHeightCm: 0, maxDistM: 40 };  // v1.7.1 maxDistM: เดินห่างสัตว์เกินนี้ = สัตว์ตาย (0 = ปิด)
 const settings = { ...DEFAULT_SETTINGS, ...readJson(FILES.settings, {}) };
 // v1.2.1: ปุ่มการ์ดสัตว์ค่าเริ่ม P → Z (ถ้าเคยตั้งเป็นปุ่มอื่นเอง คงไว้)
 if (!settings.keyZ) { if (String(settings.cardKey).toLowerCase() === "p") settings.cardKey = "z"; settings.keyZ = true; try { writeJson(FILES.settings, settings); } catch { /* ไม่เป็นไร */ } }
@@ -86,9 +86,14 @@ function posOf(p) {
   return null;
 }
 const hasBeastApi = () => typeof Beast !== "undefined" && Beast && typeof Beast.create === "function";
+// v1.7.1 ลบสัตว์ออกจากโลกให้หายจริง: ลองทุกวิธีที่มี (บางเวอร์ชันของเกมมีแค่บางคำสั่ง)
 function despawn(beast) {
-  if (!beast) return;
-  for (const m of ["destroy", "despawn", "remove"]) { try { if (typeof beast[m] === "function") { beast[m](); return; } } catch { /* ลองอันถัดไป */ } }
+  if (!beast) return false;
+  let ok = false;
+  for (const m of ["destroy", "despawn", "remove", "dispose"]) { try { if (typeof beast[m] === "function") { beast[m](); ok = true; } } catch { /* ลองอันถัดไป */ } }
+  if (typeof Beast !== "undefined" && Beast) for (const m of ["destroy", "remove", "despawn"]) { try { if (typeof Beast[m] === "function") { Beast[m](beast); ok = true; } } catch { /* ลองอันถัดไป */ } }
+  if (!ok) tryCall("despawn kill", () => { if (typeof beast.kill === "function") { beast.kill({}); ok = true; } });
+  return ok;
 }
 
 // ---------------------------------------------------------------------
@@ -230,26 +235,28 @@ function spawnPet(p, r) {
   const rad = (at.yaw * Math.PI) / 180;
   const sp = r.stage >= 4 ? s.sp : s.baby;
   // เจ้าของอยู่นอกเขต = สัตว์โผล่กลางเขตของมันแทนข้างตัวเจ้าของ
-  const z = ownerAway(p, r) ? zoneOfPet(p, r) : null;
+  const z = !distOn() && ownerAway(p, r) ? zoneOfPet(p, r) : null;
   const spot = z ? { x: z.x, y: z.y, z: z.z, yaw: 0 } : { x: at.x - Math.cos(rad) * 150, y: at.y - Math.sin(rad) * 150, z: at.z, yaw: at.yaw };
   let b = null;
   try { b = Beast.create(sp, { ...spot, preferredOwnerId: p.id }); }
   catch (e) { return `เรียกสัตว์ไม่ได้: ${e.message}`; }
   if (!b) return "เรียกสัตว์ไม่ได้";
   tryCall("capturable", () => { b.capturable = false; });
-  beasts.set(p.id, b);
+  beasts.set(p.id, b); petArea.set(p.id, at.areaId);
   applyMode(p, r);
   return null;
 }
 function applyMode(p, r) {
   const b = beasts.get(p.id); if (!b) return;
-  const out = ownerAway(p, r); away.set(p.id, out);
+  const out = !distOn() && ownerAway(p, r); away.set(p.id, out);
   if (r.mode === "stay") tryCall("stop", () => b.stop("relax"));
   else if (out) { const z = zoneOfPet(p, r); tryCall("area", () => { b.area = { x: z.x, y: z.y, z: z.z, radius: z.r * 100 }; }); tryCall("wander", () => b.stop("wander")); }
-  else { tryCall("area", () => { b.area = null; }); tryCall("follow", () => b.follow(p, { teleportBeyond: 40 })); }
+  else { tryCall("area", () => { b.area = null; }); tryCall("follow", () => b.follow(p, { teleportBeyond: distOn() ? 100000 : 40 })); }  // v1.7.1 กฎระยะเปิด = ไม่วาร์ปตาม
 }
 // v1.5.0 เช็กเข้า/ออกเขต (ทุก 2 วิ จาก tick)
+const distOn = () => num(settings.maxDistM, 0, 500, 40) > 0;
 function zoneCheck(p, r) {
+  if (distOn()) return;  // v1.7.1 กฎระยะห่างเปิดอยู่: ออกนอกเขต = เตือนแล้วตาย (distCheck) ไม่ใช่รอในเขต
   const b = beasts.get(p.id); if (!b || !zonesOn()) { if (!zonesOn() && away.get(p.id)) { away.delete(p.id); applyMode(p, r); } return; }
   const out = ownerAway(p, r), z = zoneOfPet(p, r);
   if (out && r.mode !== "stay") {
@@ -262,7 +269,36 @@ function zoneCheck(p, r) {
   notify(p, out ? `ออกนอกเขต "${z.name}" แล้ว · สัตว์รอเดินเล่นในเขต กลับเข้าเขตแล้วจะเดินตามคุณ` : `กลับเข้าเขต "${z.name}" แล้ว · สัตว์เดินตามคุณ`, !out);
   pushStatus(p);
 }
-function unspawnPet(p) { const b = beasts.get(p.id); if (b) { despawn(b); beasts.delete(p.id); } away.delete(p.id); }
+function unspawnPet(p) { const b = beasts.get(p.id); if (b) { despawn(b); beasts.delete(p.id); } away.delete(p.id); petArea.delete(p.id); }
+// ---------------------------------------------------------------------
+// v1.7.1 กฎระยะห่าง: เจ้าของห่างสัตว์เกิน settings.maxDistM (ไปคนละ area / ออกนอกเขตเลี้ยงเกิน 10 วิ ก็นับ)
+// ลูกสัตว์ = ตาย หายไปเลย · ตัวโตเต็มวัย = แค่ซ่อน แล้วโผล่ข้างเจ้าของใหม่ · เตือนก่อนที่ 75%
+// ---------------------------------------------------------------------
+const petArea = new Map();  // player.id -> areaId ตอนเสกสัตว์
+const ZONE_GRACE_MS = 10000;
+function distOf(p) {
+  const b = beasts.get(p.id), at = posOf(p); if (!b || !at) return null;
+  if (petArea.get(p.id) && at.areaId !== petArea.get(p.id)) return Infinity;
+  const v = beastPos(b); if (!v) return null;
+  return Math.hypot(at.x - v.x, at.y - v.y, at.z - v.z) / 100;
+}
+function distCheck(p, r) {
+  if (!distOn() || !beasts.has(p.id)) return;
+  const max = num(settings.maxDistM, 0, 500, 40), d = distOf(p);
+  const z = zonesOn() && r.stage < 4 ? zoneOfPet(p, r) : null, outZone = !!z && ownerAway(p, r);  // ตัวโตไม่ใช้กฎเขต (กันซ่อน/โผล่วนไปมา)
+  const s = spInfo(r.sp) || { th: r.sp };
+  if (outZone) { if (!r.zoneOutAt) { r.zoneOutAt = Date.now(); notify(p, `ออกนอกเขต "${z.name}" แล้ว! กลับเข้าเขตภายใน ${ZONE_GRACE_MS / 1000} วิ ไม่งั้น${r.stage >= 4 ? "สัตว์จะถูกเก็บ" : "ลูกสัตว์จะหายไป"}`, false); } }
+  else r.zoneOutAt = 0;
+  const tooFar = (d !== null && d > max) || (outZone && Date.now() - r.zoneOutAt >= ZONE_GRACE_MS);
+  if (tooFar) {
+    r.zoneOutAt = 0; r.distWarned = false;
+    if (r.stage >= 4) { unspawnPet(p); spawnFail.set(p.id, Date.now()); notify(p, `อยู่ห่าง${s.th}เกินไป · ${s.th}ถูกเก็บไว้ จะกลับมาข้างตัวคุณ`, false); log("pets", p, null, { tooFarAdult: r.sp }); pushStatus(p); return; }
+    dies(p, r, outZone ? "ถูกทิ้งไว้นอกเขต" : "ถูกทิ้งไว้ไกลเกินไป");
+    return "dead";
+  }
+  if (d !== null && Number.isFinite(d) && d > max * 0.75) { if (!r.distWarned) { r.distWarned = true; notify(p, `กลับไปหา${r.stage >= 4 ? "" : "ลูก"}${s.th}! ห่างแล้ว ${Math.round(d)} ม. เกิน ${max} ม. ${r.stage >= 4 ? "จะถูกเก็บ" : "จะหายไปเลย"}`, false); } }
+  else if (d !== null && d < max * 0.6) r.distWarned = false;
+}
 function statusOf(p) {
   const r = recOf(p); if (!r) return { has: false, cardPos: raise.cardPos[accOf(p)] || null, key: settings.cardKey };
   const s = spInfo(r.sp) || { th: r.sp, em: "🐾", img: "", imgAdult: "" }, c = cfgOf(r.sp);
@@ -293,8 +329,9 @@ function tick() {
   const now = Date.now(), dt = Math.min(10000, now - lastTick); lastTick = now;
   for (const p of all()) {
     const r = recOf(p); if (!r) continue;
-    if (!beasts.has(p.id) && hasBeastApi() && now - (spawnFail.get(p.id) || 0) > 30000 && ready.has(p.id)) { const e = spawnPet(p, r); if (e) { spawnFail.set(p.id, now); console.warn(`[${RES}] respawn for ${nameOf(p)}: ${e}`); } }
+    if (!beasts.has(p.id) && hasBeastApi() && now - (spawnFail.get(p.id) || 0) > 30000 && ready.has(p.id)) { const e = spawnPet(p, r); if (e) { spawnFail.set(p.id, now); console.warn(`[${RES}] respawn for ${nameOf(p)}: ${e}`); } else pushStatus(p); }
     tryCall("zone", () => zoneCheck(p, r));
+    if (tryCall("dist", () => distCheck(p, r)) === "dead") continue;
     if (r.stage >= 4) continue;
     const c = cfgOf(r.sp);
     tryCall("drop", () => dropCheck(p, r));
@@ -665,6 +702,12 @@ function checkLines() {
     `Pictures: ${list.length - miss.length}/${list.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`,
     `Adult pictures: ${list.length - missA.length}/${list.length}${missA.length ? ` - no picture: ${missA.join(", ")}` : ""} · Food/water pictures: ${2 - missF.length}/2${missF.length ? ` - no picture: ${missF.join(", ")}` : ""}`];
 }
+// v1.7.1 บรรทัดระยะห่าง
+function distLine(p) {
+  const r = recOf(p), max = num(settings.maxDistM, 0, 500, 40), d = r ? distOf(p) : null;
+  const pet = !r ? "not raising" : !beasts.has(p.id) ? "pet not in world" : `pet in world · ${d === null ? "distance ?" : Number.isFinite(d) ? `${Math.round(d)} m away` : "other area"}`;
+  return `Distance: ${max > 0 ? `max ${max} m (warn ${Math.round(max * 0.75)} m)` : "off"} · ${pet}`;
+}
 // v1.7.0 บรรทัดของดรอป
 function dropLine(p) {
   const ds = Object.keys(DROPS), missD = ds.filter((sp) => !dropImg(sp)).map((sp) => sp.toLowerCase()), r = recOf(p);
@@ -681,7 +724,7 @@ function zoneLine(p) {
 }
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petcheck") return;
-  const L = checkLines().concat(zoneLine(player), dropLine(player));
+  const L = checkLines().concat(zoneLine(player), dropLine(player), distLine(player));
   for (const l of L) tryCall("chat", () => player.sendChat(`[pets] ${l}`));
   notify(player, L[1]);
 });
@@ -876,6 +919,7 @@ const ADMIN_ACTS = {
   settings(a, d) {
     if (!can(a, "petsSettings")) return err("คุณไม่มีสิทธิ์");
     if (d.maxWild !== undefined) settings.maxWild = int(d.maxWild, 0, 500, 30);
+    if (d.maxDistM !== undefined) { settings.maxDistM = int(d.maxDistM, 0, 500, 40); if (settings.maxDistM > 0 && settings.maxDistM < 10) settings.maxDistM = 10; for (const pl of all()) { const r = recOf(pl); if (r) applyMode(pl, r); } }
     if (d.npcRangeM !== undefined) { settings.npcRangeM = num(d.npcRangeM, 1, 20, 3); pushNpcs(); }
     if (d.labelOn !== undefined) { settings.labelOn = !!d.labelOn; pushNpcs(); }
     if (d.labelRangeM !== undefined) { settings.labelRangeM = num(d.labelRangeM, 1, 200, 30); pushNpcs(); }

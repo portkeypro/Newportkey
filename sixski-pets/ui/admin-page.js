@@ -99,6 +99,7 @@
       <div class="sec h">🐾 การ์ดสถานะบนหัวสัตว์ (ผู้เล่น)</div>
       ${r("petCardHeightCm", "↕️", "ความสูงการ์ดบนหัวสัตว์", "0 = ค่าตามชนิดสัตว์ · บวก = สูงขึ้น", `${s.petCardHeightCm > 0 ? "+" : ""}${s.petCardHeightCm || 0} ซม.`)}
       <div class="sec h">อื่น ๆ</div>
+      ${r("maxDistM", "📏", "ระยะห่างสูงสุดของสัตว์", "เจ้าของเดินห่างเกินนี้ = ลูกสัตว์ตาย (ตัวโตแค่ถูกเก็บ) · เตือนที่ 75% · 0 = ปิด", s.maxDistM > 0 ? `${s.maxDistM} ม.` : "ปิด")}
       ${r("maxWild", "🌿", "สัตว์ป่าสูงสุดทั้งเซิร์ฟ", "กันเซิร์ฟหน่วง", `${s.maxWild} ตัว`)}
       <div class="sec h">สิทธิ์อยู่ที่ 👑 จัดการยศ › หัวข้อ "สัตว์เลี้ยง"</div>`;
   }
@@ -159,6 +160,7 @@
     if (a === "labelOn") { act("settings", { labelOn: !(X.settings.labelOn !== false) }); return true; }
     if (a === "set") {
       const s = X.settings;
+      if (d.v === "maxDistM") askNum("ระยะห่างสูงสุดของสัตว์ (0 = ปิด)", s.maxDistM ?? 40, "ม.", 0, 500, (n) => act("settings", { maxDistM: n }));
       if (d.v === "maxWild") askNum("สัตว์ป่าสูงสุดทั้งเซิร์ฟ", s.maxWild, "ตัว", 0, 500, (n) => act("settings", { maxWild: n }));
       if (d.v === "petCardHeightCm") askNum("ความสูงการ์ดบนหัวสัตว์ (ซม.)", s.petCardHeightCm || 0, "ซม.", -100, 300, (n) => act("settings", { petCardHeightCm: n }));
       if (d.v === "labelRangeM") askNum("ระยะที่ยังเห็นป้าย", s.labelRangeM, "ม.", 1, 200, (n) => act("settings", { labelRangeM: n }));
