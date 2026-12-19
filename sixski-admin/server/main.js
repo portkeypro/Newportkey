@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.11";
+const VERSION = "1.9.12";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -234,7 +234,13 @@ const st = (p) => { if (!state.has(p.id)) state.set(p.id, { god: false, invisibl
 function pushState(p) { send(p, "sixski:state", st(p)); }
 
 function fullHeal(p) { try { p.setHealth(Number(p.maxHealth) || 1000); return true; } catch { return false; } }
-function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch { return false; } }
+// v1.9.12 ล้มเพราะหิว/กระหาย (sixski-hud) ไม่ได้ตายในเกม p.revive จึงใช้ไม่ได้: ปลุกผ่าน sixski-hud ให้ลุกตรงนั้นพร้อมเลือดเต็ม
+function wakeDown(p) {
+  const hd = hudApi();
+  if (!hd || typeof hd.wake !== "function") return false;
+  try { return hd.wake(p, { here: true }) === true; } catch (e) { console.error(`[${RES}] sixski-hud wake ${nameOf(p)} failed: ${e && e.message}`); return false; }
+}
+function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch (e) { console.error(`[${RES}] revive ${nameOf(p)} failed: ${e && e.message}`); return false; } }
 function setGod(p, on) { try { p.setDamageTakenMultiplier(on ? 0 : 1); } catch { try { p.setInvulnerable(on); } catch { return false; } } st(p).god = on; return true; }
 function setInvisible(p, on) { try { p.setVisible(!on); } catch { return false; } st(p).invisible = on; return true; }
 function setFly(p, on) { st(p).fly = on; send(p, "sixski:fly", { on }); return true; }
@@ -274,7 +280,7 @@ const ACTIONS = {
   // v1.5.0 ฮีล = ชุบถ้าตาย + เลือดเต็ม (ไม่ปิดอมตะ/ล่องหน/บิน)
   heal(player, d) {
     const t = target(player, d, "heal", true); if (!t) return;
-    doRevive(t);
+    if (!wakeDown(t)) doRevive(t);
     if (!fullHeal(t)) return notify(player, "ฮีลไม่ได้", false);
     log("heal", player, t, {});
     if (t !== player) notify(t, "แอดมินฮีลให้คุณแล้ว");
@@ -314,6 +320,10 @@ const ACTIONS = {
   },
   revive(player, d) {
     const t = target(player, d, "revive", true); if (!t) return;
+    if (wakeDown(t)) {
+      log("revive", player, t, { down: true });
+      return notify(player, t === player ? "ปลุกจากการล้ม (หิว/กระหาย) แล้ว" : `ปลุก ${nameOf(t)} จากการล้ม (หิว/กระหาย) แล้ว`);
+    }
     if (!doRevive(t)) return notify(player, "ชุบไม่ได้ (ยังไม่ตาย หรือกำลังเกิดใหม่อยู่)", false);
     log("revive", player, t, {});
     notify(player, t === player ? "ชุบชีวิตเรียบร้อย" : `ชุบชีวิต ${nameOf(t)} เรียบร้อย`);

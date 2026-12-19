@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.3.2";
+const VERSION = "2.3.3";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -259,12 +259,13 @@ function goDown(p, r) {
   say(p, `You collapsed from hunger/thirst. You will wake up at the hospital in ${st.downMin} min.`);
   pushState(p, true);
 }
-function revive(p, r) {
+// v2.3.3 opts.here = แอดมินชุบ: ลุกตรงที่ล้ม เลือดเต็ม (ไม่วาร์ปไปโรงพยาบาล)
+function revive(p, r, opts = {}) {
   const st = config.starve;
   delete r.down;
   save("players");
   if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
-  const h = st.hospital;
+  const h = opts.here ? null : st.hospital;
   const after = () => {
     if (!p.connected && p.connected !== undefined) return;
     if (h) {
@@ -272,17 +273,17 @@ function revive(p, r) {
       try { const l = p.location && p.location(); area = (l && l.areaId) || ""; } catch (e) { console.error(`[${RES}] location() failed for ${nameOf(p)}: ${e && e.message}`); }
       if (area === "Overland" || !hasFn(p, "travelToMap")) gameCall(p, "teleport to hospital", () => p.teleport(h.x, h.y, h.z, { yaw: h.yaw, snapToGround: true }));
       else gameCall(p, "travelToMap to hospital", () => p.travelToMap(OVERLAND, { position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw }));
-    } else console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
+    } else if (!opts.here) console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
     const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
-    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
+    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(opts.here ? (max > 0 ? max : "max") : max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
     needsAdd(p, "food", st.reviveFood);
     needsAdd(p, "water", st.reviveWater);
     setRecovery(p, true);
-    say(p, h ? "You woke up at the hospital." : "You woke up.");
+    say(p, opts.here ? "An admin revived you." : h ? "You woke up at the hospital." : "You woke up.");
     pushState(p, true);
   };
   setTimeout(after, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่ก่อนวาร์ป
-  console.log(`[${RES}] ${nameOf(p)} revived after collapsing`);
+  console.log(`[${RES}] ${nameOf(p)} revived after collapsing${opts.here ? " (admin, in place)" : ""}`);
 }
 function starveTick(p, r, doDamage) {
   const st = config.starve;
@@ -492,8 +493,8 @@ const hudApi = {
   take(p, n) { const r = rec(p); n = Number(n) || 0; if (r.mana < n) return false; r.mana -= n; updateBlock(r); save("players"); pushState(p); return true; },
   refill(p) { const r = rec(p); r.mana = config.mana.max; updateBlock(r); save("players"); pushState(p); return true; },
   // v2.3.0 ให้แอดมินปลุกคนที่ล้มจากความหิว (ฟื้นทันที ที่โรงพยาบาล)
+  wake(p, opts) { const r = rec(p); if (!r.down) return false; revive(p, r, opts && opts.here ? { here: true } : {}); return true; },
   isDown: (p) => !!rec(p).down,
-  wake(p) { const r = rec(p); if (!r.down) return false; revive(p, r); return true; },
 };
 try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] register api failed: ${e && e.message}`); }
 

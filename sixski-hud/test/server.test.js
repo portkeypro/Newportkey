@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.3.2 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.3.3 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.3.2");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.3.3");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -586,6 +586,20 @@ test("api.wake revives a downed player now", () => {
   assert.strictEqual(w.api().wake(p), true);
   assert.strictEqual(w.api().isDown(p), false);
   assert.ok(p.has("ragdoll", false));
+});
+
+test("v2.3.3: admin wake (here) stands up in place with full HP, no hospital warp", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 0 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Oliver", { health: 10 }));
+  p.location = () => ({ x: 1, y: 2, z: 3, yaw: 0, areaId: "Overland" });
+  w.command(p, "sethospital");
+  seconds(w, 10);
+  assert.strictEqual(w.api().wake(p, { here: true }), true);
+  w.flush();
+  assert.ok(!p.has("teleport", 1, 2, 3), "no hospital warp");
+  assert.ok(p.has("setHealth", 1000), JSON.stringify(p.calls));
+  assert.ok(p.chat.some((c) => c.includes("An admin revived you.")));
+  assert.strictEqual(w.api().wake(p, { here: true }), false, "not down any more");
 });
 
 test("old ArcaneMP without setRagdoll logs instead of crashing", () => {
