@@ -314,7 +314,8 @@ t("/clothescheck prints the state in chat", async () => {
   open(); cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
   w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
   const text = w.chat.filter((x) => x[0] === 2).map((x) => x[1]).join("\n");
-  yes(/clothescheck · Portkey_Clothes v1\.0\.0/.test(text), text);
+  const ver = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version;
+  yes(text.includes(`clothescheck · Portkey_Clothes v${ver}`), text);
   yes(/ตัวละคร #1002 ✅/.test(text), text);
   yes(/ชุดที่ซื้อแล้ว 1 ชิ้น/.test(text), text);
   yes(/ร้านชุด 1 ร้าน \(ชุดที่ขายรวม 2\)/.test(text), text);

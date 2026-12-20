@@ -1,4 +1,4 @@
-# Portkey_Clothes v1.0.0
+# Portkey_Clothes v1.0.1
 
 ร้านชุด + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม · ย้ายมาจาก Portkey_character 1.2.4 (ไม่เอาชุดประจำบ้าน / ชุดผู้เล่นใหม่มา เพราะหอพักกับหน้าสร้างตัวละครทำอยู่แล้ว)
 ต้องมี **Portkey_Bag 2.7.0+** (เงิน · เซตในกระเป๋า) · **Portkey_Shop 1.1.0+** (NPC ร้านชุด) · **sixski-admin v1.9.1+** (เมนู ADMIN) · **Portkey_Dormitory 0.3.43+** (รายชื่อชุดร่วมกัน ไม่มีก็อ่านจากเกมเอง)
@@ -7,7 +7,7 @@
 1. รัน `update-all.bat`
 2. พิมพ์ `restart Portkey_Shop` · `restart Portkey_Dormitory` · `refresh` · `ensure Portkey_Clothes`
 3. ถ้าเซิร์ฟเปิด resource ตามรายชื่อในไฟล์ตั้งค่า ให้เพิ่ม Portkey_Clothes ต่อจาก Portkey_Shop
-4. console ขึ้น `[Portkey_Clothes] v1.0.0 ready: ...`
+4. console ขึ้น `[Portkey_Clothes] v1.0.1 ready: ...`
 
 ## ผู้เล่น
 - **ร้านชุด:** เดินไปที่ NPC ร้านชุด กด E · หน้าร้านอยู่ซ้าย ตัวละครอยู่ขวา · 👁 ลองใส่ (ปิดร้าน = กลับชุดเดิม) · ซื้อด้วยเงินในกระเป๋า · A / D หมุนตัว
@@ -29,4 +29,4 @@
 - `data\Portkey_Clothes\` (settings · points · lines = ชุดที่ขายแยกตามร้าน · pics · players = ของต่อตัวละคร · sets)
 
 ## เทส
-- `node Portkey_Clothes/test/clothes.test.js` (เซิร์ฟจำลอง: Bag + Shop + Clothes จริง) · `client.test.js` · `admin-page.test.js` (Playwright)
+- `node Portkey_Clothes/test/clothes.test.js` (เซิร์ฟจำลอง: Bag + Shop + Clothes จริง) · `client.test.js` · `admin-page.test.js` · `ui.test.js` (Playwright)
