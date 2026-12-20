@@ -1,4 +1,4 @@
-// เทสหน้า ADMIN › 👗 ร้านชุด (Playwright) Portkey_Clothes v1.1.0: node Portkey_Clothes/test/admin-page.test.js [ภาพ.png]
+// เทสหน้า ADMIN › 👗 ร้านชุด (Playwright) Portkey_Clothes v1.2.0: node Portkey_Clothes/test/admin-page.test.js [ภาพ.png]
 // จำลองเมนู ADMIN ของ sixski-admin (window.SX) แล้วโหลด admin-clothes.js จริง · ข้อมูลหน้าเอาจากเซิร์ฟจำลอง (Bag + Shop + Clothes)
 // แล้วเทสปุ่ม ประเภทร้าน ในหน้า 🏪 ร้านค้า ของ Portkey_Shop ด้วย
 const { chromium } = require("playwright");
@@ -63,7 +63,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("page id = clothes", (await page.evaluate(() => window.PAGE_ID)) === "clothes");
   await load(PAGE.state(admin));
   const tabs = await page.$$eval("#content .pkc > .tabs:first-child button", (x) => x.map((y) => y.textContent));
-  ok("tabs: ชุดที่ขาย · ตู้ / ร้านตัดผม · ตั้งค่า", JSON.stringify(tabs) === JSON.stringify(["👗 ชุดที่ขาย", "🎓 ชุดประจำปี", "📍 ตู้ / ร้านตัดผม", "⚙️ ตั้งค่า"]), JSON.stringify(tabs));
+  ok("tabs: ชุดที่ขาย · ตู้ / ร้านตัดผม · ตั้งค่า", JSON.stringify(tabs) === JSON.stringify(["👗 ชุดที่ขาย", "🎓 ชุดประจำปี", "🧹 ชุดการบิน", "📍 ตู้ / ร้านตัดผม", "⚙️ ตั้งค่า"]), JSON.stringify(tabs));
   ok("only clothes shops listed (ร้านของชำ is not)", (await text()).includes("ร้านชุดมาดาม") && !(await text()).includes("ร้านของชำ"));
   ok("lines shown with price + houses", (await text()).includes("ชุดนักเรียนฤดูหนาว") && (await text()).includes("450") && (await text()).includes("สลิธีริน"), await text());
   ok("pictures try the gear web first", asked.some((s) => /cdn\.tools\.deniz\.cyou\/icons\/items\/gear\/UI_T_GA_Outfit_014/.test(s)));
@@ -74,15 +74,18 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   const pickBtns = await page.$$eval('[data-pkc="pick"]', (x) => x.map((y) => y.textContent));
   ok("picker buttons per slot (game list, sold ones left out)", pickBtns.length >= 4 && pickBtns.some((t) => /ชุด/.test(t)), JSON.stringify(pickBtns));
   await page.click('[data-pkc="pick"][data-v="Head"]');
-  ok("pick list opens", !(await page.$eval("#sheet", (e) => e.classList.contains("hidden"))));
+  ok("picture grid opens (not the text list)", !!(await page.$("#pkc-grid .pkc-gt")) && (await page.$eval("#sheet", (e) => e.classList.contains("hidden"))));
+  ok("grid tiles try the gear web pictures", (await page.$$("#pkc-grid .pkc-gt img[data-pkc-chain]")).length > 0 || (await page.$$("#pkc-grid .pkc-gt .ic")).length > 0);
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(350);
   const tried = (await acts()).find((a) => a[1] === "tryOn");
   ok("↓ in the list tries the piece on (menu docks right)", tried && /^Head_/.test(tried[2].id) && (await acts()).some((a) => a[1] === "fitView" && a[2].on === true) && (await page.evaluate(() => document.body.classList.contains("pkc-dock"))), JSON.stringify(await acts()));
-  await page.keyboard.press("ArrowRight");
-  ok("→ turns the character", (await acts()).some((a) => a[1] === "fitView" && a[2].turn === 45));
+  await page.keyboard.press("e");
+  ok("E turns the character", (await acts()).some((a) => a[1] === "fitView" && a[2].turn === 45));
+  if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
+  ok("grid follows the docked menu (3 columns)", (await page.$eval("#pkc-grid", (e) => e.style.getPropertyValue("--cols"))) === "3");
   await page.keyboard.press("Enter");
-  ok("Enter picks it → draft box", !!(await page.$("#pkc-dprice")));
+  ok("Enter picks it → draft box, grid closed", !!(await page.$("#pkc-dprice")) && !(await page.$("#pkc-grid")));
   await page.fill("#pkc-dprice", "250"); await page.dispatchEvent("#pkc-dprice", "input");
   await page.fill("#pkc-dname", "หมวกพ่อมด"); await page.dispatchEvent("#pkc-dname", "input");
   await page.click('[data-pkc="dhouse"][data-v="Gryffindor"]');
@@ -127,6 +130,19 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("year tab shows the piece + count on the year button", (await text()).includes(ys[2].id) && (await page.textContent('[data-pkc="yy"][data-v="2"]')).includes("(1)"));
   await page.click('[data-pkc="yclear"][data-v="Outfit"]');
   ok("clear sends yearSet with no id", (await acts()).some((a) => a[1] === "yearSet" && a[2].id === "" && a[2].slot === "Outfit"));
+  // ชุดการบิน
+  await page.click('[data-pkc="tab"][data-v="fly"]');
+  ok("fly tab: male/female + slots + item note", (await page.$$('[data-pkc="fg"]')).length === 2 && (await page.$$('[data-pkc="fpick"]')).length === 6 && (await text()).includes("clothes_flying"));
+  await page.click('[data-pkc="fg"][data-v="M"]');
+  await page.click('[data-pkc="fpick"][data-v="Back"]');
+  await page.click("#pkc-grid .pkc-gt");
+  await page.waitForTimeout(350);
+  await page.click("#pkc-grid [data-gok]");
+  const fs1 = (await acts()).find((a) => a[1] === "flySet");
+  ok("click a picture + เลือกชิ้นนี้ = flySet male Back", fs1 && fs1[2].g === "M" && /^Back_/.test(fs1[2].id), JSON.stringify(fs1));
+  ok("server saves the flying piece", /ชุดการบินผู้ชาย/.test(PAGE.act(admin, "flySet", fs1[2])));
+  await load(PAGE.state(admin));
+  ok("fly tab shows it", (await text()).includes(fs1[2].id));
   // จุด
   await page.click('[data-pkc="tab"][data-v="pt"]');
   await page.click('[data-pkc="here"][data-v="wardrobe"]');
