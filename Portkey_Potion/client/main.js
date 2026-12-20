@@ -51,6 +51,45 @@
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
     if (tellServer) toServer("pkpot:close", {});
   }
+  // v1.8.0 ป้าย "กำลังปรุง" เหนือหม้อ: เซิร์ฟส่งรายการ (ตำแหน่งหม้อ + ยาในหม้อ) · ที่นี่ฉายลงจอทุก 100 มิลลิวินาที · ซ่อนตอนเปิดหน้าการ์ด
+  let tags = { list: [], range: 1500, at: 0 }, tagsShown = false;
+  function project(pt) {
+    try {
+      if (typeof Camera !== "undefined" && typeof Camera.worldToScreen === "function") {
+        const f = Camera.worldToScreen(pt);
+        if (f && Number.isFinite(f.x) && Number.isFinite(f.y)) return { x: f.x, y: f.y };
+        if (f === null) return null;
+      }
+    } catch { /* ใช้วิธีคำนวณเอง */ }
+    let cam = null, W = 1920, H = 1080;
+    try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ค่าเริ่มต้น */ }
+    try { cam = Camera.capture(); } catch { cam = null; }
+    if (!cam || !cam.position || !cam.rotation) return null;
+    const R = Math.PI / 180, yaw = cam.rotation.yaw * R, pitch = cam.rotation.pitch * R;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const fwd = { x: cp * cy, y: cp * sy, z: sp }, right = { x: -sy, y: cy, z: 0 }, up = { x: -sp * cy, y: -sp * sy, z: cp };
+    const d = { x: pt.x - cam.position.x, y: pt.y - cam.position.y, z: pt.z - cam.position.z };
+    const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
+    if (depth < 30) return null;
+    const focal = (W / 2) / Math.tan((((cam.lens && cam.lens.fov) || 90) * R) / 2);
+    return { x: (W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth) / W, y: (H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth) / H };
+  }
+  function drawTags() {
+    const at = myPos(), out = [];
+    if (at && !isOpen && !uiBusy()) {
+      const gone = Math.floor((Date.now() - tags.at) / 1000);
+      for (const T of tags.list) {
+        const dist = Math.hypot(T.x - at.x, T.y - at.y, T.z - at.z);
+        if (dist > tags.range) continue;
+        const sp = project({ x: T.x, y: T.y, z: T.z });
+        if (!sp || sp.x < -0.1 || sp.x > 1.1 || sp.y < -0.1 || sp.y > 1.1) continue;
+        out.push({ st: T.st, x: sp.x, y: sp.y, k: Math.max(0.6, Math.min(1, 1.15 - dist / 1500)), more: T.more || 0, items: (T.items || []).map((it) => ({ ...it, left: Math.max(0, it.left - gone) })) });
+      }
+    }
+    if (!out.length && !tagsShown) return;
+    tagsShown = out.length > 0;
+    emit("pot:tags", { list: out });
+  }
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
   function scan() {
     const at = myPos();
@@ -131,7 +170,8 @@
       if (!isOpen) { isOpen = true; focus(true); try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ } enterAnim(); }
       emit("pot:ui", d);
     });
-    on("pkpot:close", () => close(false));
+    on("pkpot:close", (raw) => { const d = parse(raw) || {}; if (d.brewed && isOpen) emit("pot:quiet", {}); close(false); });
+    on("pkpot:tags", (raw) => { const d = parse(raw) || {}; tags = { list: Array.isArray(d.list) ? d.list : [], range: Number(d.range) || 1500, at: Date.now() }; drawTags(); });
     on("pkpot:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("pot:toast", d); });
     on("pkpot:anim", (raw) => playAnim(parse(raw) || {}));
     on("resourceStop", (name) => {
@@ -142,6 +182,7 @@
       if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
     });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
+    try { setInterval(safe("tags", drawTags), 100); } catch { /* ไม่เป็นไร */ }
     bindKey(key);
     toServer("pkpot:hello", {});
   }

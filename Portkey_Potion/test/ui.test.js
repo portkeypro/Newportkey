@@ -177,6 +177,27 @@ const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
     assert.deepStrictEqual(e2, []);
     await p2.close();
   });
+  await check("v1.8.0 brewing tags over the cauldron: see-through, picture, name, who, timer, bar · ready text · moved without rebuilding · removed", async () => {
+    const it = { label: "ยาวิกเกนเวลด์", icon: "🧪", img: `${IMG}pot_wiggenweld.webp`, who: "Mira", left: 65, total: 90 };
+    await emit("pot:tags", { list: [{ st: "st1", x: 0.5, y: 0.4, k: 1, items: [it, { ...it, label: "ยาโฟกัส", left: 0 }], more: 1 }] });
+    const tag = await page.$('.ptag[data-st="st1"]');
+    assert.ok(tag);
+    const t = await tag.textContent();
+    assert.ok(t.includes("กำลังปรุง · ยาวิกเกนเวลด์") && t.includes("Mira") && t.includes("1:05"), t);
+    assert.ok(t.includes("เสร็จแล้ว · ยาโฟกัส") && t.includes("รอ Mira มาเก็บ") && t.includes("อีก 1 หม้อ"), t);
+    const bg = await page.$eval(".ptag .it", (e) => getComputedStyle(e).backgroundColor);
+    const a = Number((bg.match(/rgba\([^)]*,\s*([\d.]+)\)/) || [])[1]);
+    assert.ok(a > 0 && a < 0.7, `see-through ${bg}`);
+    const b = await tag.boundingBox();
+    assert.ok(Math.abs(b.x + b.width / 2 - 960) < 3 && Math.abs(b.y + b.height - 432) < 3, JSON.stringify(b));
+    await page.evaluate(() => { document.querySelector(".ptag img").dataset.keep = "1"; });
+    await emit("pot:tags", { list: [{ st: "st1", x: 0.3, y: 0.4, k: 1, items: [it, { ...it, label: "ยาโฟกัส", left: 0 }], more: 1 }] });
+    assert.strictEqual(await page.$eval(".ptag img", (e) => e.dataset.keep), "1", "same picture element (no flicker)");
+    assert.ok(Math.abs((await tag.boundingBox()).x + b.width / 2 - 576) < 3);
+    if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
+    await emit("pot:tags", { list: [] });
+    assert.strictEqual(await page.$$eval(".ptag", (e) => e.length), 0);
+  });
   await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
   await browser.close();
   console.log(fail ? `\n${fail} failed` : "\nall passed");
