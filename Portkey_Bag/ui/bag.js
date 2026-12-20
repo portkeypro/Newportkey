@@ -89,7 +89,7 @@ let canDrag = false, drag = null, justDragged = false;
 $("grid").addEventListener("mousedown", (e) => {
   if (e.button !== 0 || !canDrag || dlgState) return;
   const cell = e.target.closest(".cell[data-item]");
-  if (!cell) return;
+  if (!cell || cell.dataset.item.startsWith("v:")) return;   // v2.7.0 ไอเท็มเฉพาะชิ้นลากย้ายช่องไม่ได้
   e.preventDefault();
   drag = { id: cell.dataset.item, cell, x: e.clientX, y: e.clientY, ghost: null };
 });
@@ -193,7 +193,7 @@ function render() {
     const it = cells[i];
     html += it
       ? `<button class="cell has ${it.id === selId ? "sel" : ""}" data-item="${esc(it.id)}" data-idx="${i}" aria-label="${esc(it.label)}" style="animation-delay:${Math.min(i, 20) * 25}ms">
-          ${pic(it)}${it.fav ? `<span class="fav">★</span>` : ""}<span class="q">${it.count}<small>/${it.max}</small></span></button>`
+          ${pic(it)}${it.fav ? `<span class="fav">★</span>` : ""}${it.virtual ? "" : `<span class="q">${it.count}<small>/${it.max}</small></span>`}</button>`
       : `<div class="cell" data-idx="${i}"></div>`;
   }
   $("grid").innerHTML = html;
@@ -236,8 +236,8 @@ function renderDetail() {
   const on = (k) => S[k] !== false;
   const kv = [
     on("cat") ? `<span>หมวด</span><span>${c ? esc(c.label) : "-"}</span>` : "",
-    on("count") ? `<span>จำนวน/สแตค</span><span>${it.count} / ${it.max}</span>` : "",
-    on("weight") ? `<span>น้ำหนัก</span><span>${it.weight} ต่อชิ้น (รวม ${it.weight * it.count})</span>` : "",
+    on("count") && !it.virtual ? `<span>จำนวน/สแตค</span><span>${it.count} / ${it.max}</span>` : "",
+    on("weight") && !it.virtual ? `<span>น้ำหนัก</span><span>${it.weight} ต่อชิ้น (รวม ${it.weight * it.count})</span>` : "",
     on("cmds") ? `<span>คลิกขวา</span><span>${esc(cmds)}</span>` : "",
   ].join("");
   $("detail").innerHTML = `<div class="card">
@@ -284,12 +284,12 @@ function showCtx(it, clientX, clientY) {
   const m = $("ctx");
   m.innerHTML = `<div class="mt">${esc(it.label)}</div>
     ${(it.cmds || []).map((c) => `<button data-cmd="${esc(c.key)}">${svg(iconFor(c.name))}<span>${esc(c.name)}</span></button>`).join("")}
-    <button data-c="give">${svg(GIFT)}<span>ให้…</span></button>
+    ${it.virtual ? "" : `<button data-c="give">${svg(GIFT)}<span>ให้…</span></button>
     <button data-c="fav">${svg(STAR_O)}<span>${it.fav ? "เอาออกจากไอเท็มโปรด" : "ไอเท็มโปรด"}</span></button>
     ${it.usable ? `<div class="hotrow"><span>ช่องลัด</span>${[0, 1, 2, 3, 4].map((i) => `<button data-hot="${i}" class="${it.hot === i ? "on" : ""}" title="${esc((data.hot && data.hot[i] && data.hot[i].key) || "")}">${i + 1}</button>`).join("")}${it.hot >= 0 ? `<button data-hot="-1" title="เอาออก">✕</button>` : ""}</div>` : ""}
     ${canDrag && data.custom ? `<button data-c="autosort">${svg(SORT)}<span>เรียงอัตโนมัติ</span></button>` : ""}
     <div class="sep"></div>
-    <button data-c="drop" class="danger">${svg(BIN, "#ffc2b0")}<span>ทิ้ง…</span></button>`;
+    <button data-c="drop" class="danger">${svg(BIN, "#ffc2b0")}<span>ทิ้ง…</span></button>`}`;
   m.classList.add("show");
   // ตำแหน่งบนจอ (เมนูขนาดคงที่ ไม่ย่อตามกระเป๋า) ไม่ล้นขอบจอ
   const w = m.offsetWidth * ui, h = m.offsetHeight * ui;

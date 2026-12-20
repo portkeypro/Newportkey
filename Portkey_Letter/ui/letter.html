@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>Portkey_Letter</title>
+<style>
+@font-face { font-family: "FCMeeSakul"; src: url("fonts/fc-mee-sakul-serif-loop-bold.woff2") format("woff2"); font-display: block; }
+* { box-sizing: border-box; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "FCMeeSakul", "Sarabun", serif; user-select: none; }
+#dim { position: fixed; inset: 0; background: rgba(10, 8, 5, .55); }
+#wrap { position: absolute; left: 50%; top: 50%; width: 1900px; height: 1580px; transform-origin: 0 0; opacity: 0; transition: opacity .25s; }
+#wrap.show { opacity: 1; }
+#paper { position: absolute; inset: 0; background: url("img/paper.webp") no-repeat 0 0 / 100% 100%; }
+.lab { position: absolute; color: #9b1414; font-size: 30px; }
+.nm { position: absolute; color: #1d1812; font-size: 31px; white-space: nowrap; }
+#from-lab { left: 555px; top: 505px; } #from { left: 555px; top: 540px; }
+#body { position: absolute; left: 555px; top: 630px; width: 1225px; height: 600px; color: #1d1812; font-size: 27px; line-height: 1.55; overflow-y: auto; outline: none;
+  padding: 10px 14px; border-radius: 6px; word-break: break-word; user-select: text; scrollbar-width: thin; }
+#body > div { min-height: 1.55em; }
+#body > div.e { min-height: 0; height: .55em; }
+.write #body { box-shadow: inset 0 0 0 2px rgba(120, 80, 30, .18); cursor: text; }
+.write #body:empty::before { content: attr(data-ph); color: rgba(60, 45, 25, .45); }
+#count { position: absolute; left: 560px; top: 1250px; font-size: 20px; color: #8a6b3e; }
+#count.over { color: #b3261e; }
+#to-lab { right: 150px; top: 1240px; }
+#to-box { position: absolute; right: 120px; top: 1278px; text-align: right; }
+#to { font-family: inherit; font-size: 31px; color: #1d1812; background: transparent; border: 0; border-bottom: 2px dashed rgba(120, 80, 30, .55); width: 520px; text-align: right; outline: none; padding: 0 4px 2px; }
+#to.picked { border-bottom-color: transparent; }
+#to-name { font-size: 31px; color: #1d1812; white-space: nowrap; }
+#dd { position: absolute; right: 120px; top: 1325px; width: 560px; background: #f4ead8; border: 2px solid #b58d55; border-radius: 8px; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); font-size: 26px; color: #2b2116; display: none; z-index: 3; }
+#dd.show { display: block; }
+#dd div { padding: 8px 16px; cursor: pointer; }
+#dd div.on, #dd div:hover { background: #e3cfa6; }
+#dd small { color: #8a6b3e; font-size: 20px; float: right; margin-top: 5px; }
+#dd .none { color: #8a6b3e; cursor: default; }
+#time { position: absolute; right: 120px; top: 1335px; font-size: 20px; color: #3a3127; }
+.write #time { top: 1395px; }
+#seal { position: absolute; left: 380px; top: 1340px; width: 196px; height: 196px; border-radius: 50%; cursor: pointer; transition: transform .15s, filter .15s; }
+#seal:hover { transform: scale(1.04); filter: brightness(1.08); }
+#hint { position: absolute; left: 598px; top: 1442px; font-size: 22px; color: #9b1414; white-space: nowrap; }
+.read #seal, .read #hint, .read #count, .read #to-box .w, .read #dd { display: none; }
+.write #to-name { display: none; }
+#stamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg) scale(.6); font-size: 70px; color: #8b1a1a; border: 6px solid #8b1a1a; border-radius: 14px; padding: 6px 30px; opacity: 0; transition: all .3s; background: rgba(244, 234, 216, .7); }
+#stamp.show { opacity: .95; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+.bar { position: fixed; top: 24px; display: flex; gap: 10px; }
+#bar-l { left: 40px; } #bar-r { right: 40px; }
+.chip, .btn { font-family: inherit; font-size: 22px; color: #f3e6c8; text-shadow: 0 2px 4px #000; }
+.btn { background: rgba(40, 28, 15, .85); border: 1px solid #b58d55; border-radius: 8px; padding: 8px 18px; cursor: pointer; text-shadow: none; }
+.btn:hover { background: rgba(70, 48, 22, .95); }
+.btn.warn { border-color: #d0705a; }
+.write #discard { display: none; }
+.read #left { display: none; }
+#note { position: fixed; left: 50%; top: 22px; transform: translateX(-50%); font-size: 24px; padding: 10px 24px; border-radius: 10px; background: rgba(40, 28, 15, .92); color: #f3e6c8; border: 1px solid #b58d55; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#note.show { opacity: 1; } #note.bad { border-color: #d0705a; color: #ffd2c4; }
+</style></head>
+<body class="write">
+<div id="dim"></div>
+<div id="wrap">
+  <div id="paper"></div>
+  <div class="lab" id="from-lab">จาก</div>
+  <div class="nm" id="from"></div>
+  <div id="body" spellcheck="false" data-ph="เขียนข้อความตรงนี้…"></div>
+  <div id="count"></div>
+  <div class="lab" id="to-lab">ส่งถึง</div>
+  <div id="to-box"><input id="to" class="w" autocomplete="off" spellcheck="false" placeholder="พิมพ์ชื่อผู้รับ"><span id="to-name"></span></div>
+  <div id="dd"></div>
+  <div id="time"></div>
+  <div id="seal" title="กดเพื่อส่งจดหมาย"></div>
+  <div id="hint">‹ กดตรงนี้เพื่อส่งจดหมาย</div>
+  <div id="stamp">ส่งแล้ว</div>
+</div>
+<div class="bar" id="bar-l"><span class="chip" id="left"></span></div>
+<div class="bar" id="bar-r"><button class="btn warn" id="discard">🗑 ทิ้งจดหมาย</button><button class="btn" id="close">✕ ปิด (Esc)</button></div>
+<div id="note"></div>
+<script>
+(() => {
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
+  const $ = (id) => document.getElementById(id);
+  const act = (op, extra) => send("pl:act", Object.assign({ op }, extra || {}));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  let mode = "write", maxLen = 800, picked = null, list = [], sel = 0, letterId = "", sending = false, done = false, discardArm = 0, findTimer = 0, clock = 0, noteTimer = 0;
+
+  function layout() {
+    const s = Math.min(window.innerWidth * 0.92 / 1900, window.innerHeight * 0.9 / 1580);
+    $("wrap").style.transform = `scale(${s}) translate(-950px, -790px)`;
+    const ui = Math.max(0.6, Math.min(1.4, window.innerHeight / 1080));
+    for (const id of ["bar-l", "bar-r", "note"]) $(id).style.zoom = ui;
+  }
+  function note(text, ok) {
+    const n = $("note"); n.textContent = text; n.classList.toggle("bad", ok === false); n.classList.add("show");
+    clearTimeout(noteTimer); noteTimer = setTimeout(() => n.classList.remove("show"), 3200);
+  }
+  // เวลาไทยตอนนี้ (เขียนอยู่) · ส่งจริงใช้เวลาของเซิร์ฟตอนกดส่ง
+  const p2 = (n) => String(n).padStart(2, "0");
+  function thaiNow() { const d = new Date(Date.now() + 7 * 3600e3); return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}:${p2(d.getUTCSeconds())} | ${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
+
+  // ---- เนื้อความ: แต่ละบรรทัดเป็น <div> · บรรทัดว่างเตี้ยลงครึ่งหนึ่ง ----
+  function bodyText() {
+    const b = $("body"), out = [];
+    if (!b.children.length) return b.textContent;
+    for (const n of b.childNodes) out.push(n.nodeType === 3 ? n.textContent : n.textContent.replace(/\n/g, ""));
+    return out.join("\n");
+  }
+  const lenOf = (s) => Array.from(s).length;
+  function setBody(text, editable) {
+    $("body").innerHTML = String(text || "").split("\n").map((l) => (l ? `<div>${esc(l)}</div>` : `<div class="e"><br></div>`)).join("");
+    $("body").contentEditable = editable ? "true" : "false";
+  }
+  function tidy() {
+    const b = $("body");
+    for (const n of [...b.childNodes]) if (n.nodeType === 3 && n.textContent) { const d = document.createElement("div"); d.textContent = n.textContent; b.replaceChild(d, n); placeEnd(d); }
+    for (const d of b.children) d.classList.toggle("e", !d.textContent);
+    if (b.children.length === 1 && !b.textContent) b.innerHTML = "";
+    const n = lenOf(bodyText().trim());
+    $("count").textContent = `${n} / ${maxLen} ตัวอักษร`;
+    $("count").classList.toggle("over", n > maxLen);
+  }
+  function placeEnd(el) { try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); } catch { /* ไม่เป็นไร */ } }
+  $("body").addEventListener("input", tidy);
+  $("body").addEventListener("paste", (e) => {
+    e.preventDefault();
+    const t = (e.clipboardData && e.clipboardData.getData("text/plain")) || "";
+    document.execCommand("insertText", false, t.replace(/\r\n?/g, "\n"));
+  });
+  $("body").addEventListener("drop", (e) => e.preventDefault());
+
+  // ---- ผู้รับ ----
+  function drawDd() {
+    const dd = $("dd");
+    if (picked || !$("to").value.trim()) { dd.classList.remove("show"); return; }
+    dd.innerHTML = list.length
+      ? list.map((x, i) => `<div data-i="${i}" class="${i === sel ? "on" : ""}">${esc(x.name)} <small>${x.online ? "● ออนไลน์" : "ออฟไลน์"}</small></div>`).join("")
+      : `<div class="none">ไม่พบชื่อนี้ (ผู้รับต้องเคยเข้าเกมแล้ว)</div>`;
+    dd.classList.add("show");
+  }
+  function pick(x) {
+    if (!x) return;
+    picked = x; $("to").value = x.name; $("to").classList.add("picked"); $("dd").classList.remove("show");
+  }
+  $("to").addEventListener("input", () => {
+    picked = null; $("to").classList.remove("picked"); sel = 0;
+    clearTimeout(findTimer);
+    const q = $("to").value.trim();
+    if (!q) { list = []; drawDd(); return; }
+    findTimer = setTimeout(() => act("find", { q }), 180);
+  });
+  $("to").addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { sel = Math.min(list.length - 1, sel + 1); drawDd(); e.preventDefault(); }
+    else if (e.key === "ArrowUp") { sel = Math.max(0, sel - 1); drawDd(); e.preventDefault(); }
+    else if (e.key === "Enter") { e.preventDefault(); if (!picked && list[sel]) pick(list[sel]); }
+  });
+  $("dd").addEventListener("mousedown", (e) => { const d = e.target.closest("[data-i]"); if (d) { e.preventDefault(); pick(list[Number(d.dataset.i)]); } });
+
+  // ---- ส่ง ----
+  $("seal").addEventListener("click", () => {
+    if (mode !== "write" || sending || done) return;
+    const body = bodyText().trim();
+    if (!picked) { note("เลือกชื่อผู้รับจากรายชื่อก่อนนะ", false); $("to").focus(); return; }
+    if (!body) { note("ยังไม่ได้เขียนข้อความ", false); $("body").focus(); return; }
+    if (lenOf(body) > maxLen) { note(`ข้อความยาวเกิน ${maxLen} ตัวอักษร`, false); return; }
+    sending = true; note("กำลังส่ง…");
+    act("send", { to: picked.cid, body });
+  });
+
+  // ---- ปุ่ม ----
+  $("close").addEventListener("click", () => act("close"));
+  $("discard").addEventListener("click", () => {
+    if (mode !== "read" || !letterId) return;
+    if (Date.now() < discardArm) { act("discard", { id: letterId }); return; }
+    discardArm = Date.now() + 3000; note("กดอีกครั้งเพื่อทิ้งจดหมายฉบับนี้", false);
+    $("discard").textContent = "🗑 กดอีกครั้งเพื่อยืนยัน";
+    setTimeout(() => { $("discard").textContent = "🗑 ทิ้งจดหมาย"; }, 3000);
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); act("close"); } });
+
+  function show() { layout(); $("wrap").classList.add("show"); }
+  on("pl:write", (d) => {
+    mode = "write"; document.body.className = "write"; done = false; sending = false; picked = null; list = [];
+    maxLen = Number(d.maxLen) || 800;
+    $("from").textContent = d.me || ""; $("left").textContent = `✉ จดหมายในกระเป๋า: ${Number(d.blanks) || 0} ใบ · ส่ง 1 ฉบับใช้ 1 ใบ`;
+    setBody("", true); $("to").value = ""; $("to").classList.remove("picked"); $("stamp").classList.remove("show");
+    clearInterval(clock); $("time").textContent = thaiNow(); clock = setInterval(() => { $("time").textContent = thaiNow(); }, 1000);
+    tidy(); show(); setTimeout(() => $("body").focus(), 60);
+  });
+  on("pl:read", (d) => {
+    const l = d.letter || {};
+    mode = "read"; document.body.className = "read"; letterId = l.id || ""; clearInterval(clock);
+    $("from").textContent = l.fromName || ""; $("to-name").textContent = l.toName || ""; $("time").textContent = l.time || "";
+    setBody(l.body || "", false); show();
+  });
+  on("pl:found", (d) => {
+    if (picked || String(d.q || "").trim() !== $("to").value.trim()) return;
+    list = Array.isArray(d.list) ? d.list : []; sel = 0; drawDd();
+  });
+  on("pl:result", (d) => {
+    if (!d) return;
+    if (mode === "write" && sending) {
+      sending = false;
+      if (d.ok) { done = true; $("stamp").classList.add("show"); note(d.msg || "ส่งแล้ว"); setTimeout(() => act("close"), 1400); return; }
+    }
+    note(d.msg || "", d.ok !== false);
+  });
+  window.addEventListener("resize", layout);
+  layout();
+  send("pl:ready", null);
+  window.__pl = { bodyText, tidy, layout, state: () => ({ mode, picked, list, done, sending }) };
+})();
+</script>
+</body></html>
