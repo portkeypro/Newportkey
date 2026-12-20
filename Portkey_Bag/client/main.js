@@ -180,16 +180,30 @@ const canAct = () => !view && !adminOpen && !shopOpen;
 const onBag = () => { if (canAct()) Events.emitServer("pkbag:open", {}); };
 const onHot = (i) => () => { if (canAct() && !animating) Events.emitServer("pkbag:useHot", { slot: i }); };
 
+// v2.6.1 ปุ่มคู่ "ctrl+1" / "shift+1": กดค้าง Ctrl แล้วกด 1 · ระหว่างกด Ctrl ค้าง เกมไม่เห็นปุ่ม 1 (ไม่ร่ายเวท) ปล่อย Ctrl แล้วคืนให้เกม
+// (Alt ใช้ไม่ได้: ArcaneMP ไม่ส่งปุ่มที่กดตอนกด Alt ค้าง)
+const swallowed = new Set();
+function swallow(k, on) {
+  try { Game.setKeySwallowed(k, on); if (on) swallowed.add(k); else swallowed.delete(k); } catch (e) { console.warn(`[${RES}] setKeySwallowed ${k} failed`, e); }
+}
 function bindKeys(keys) {
-  for (const [k, h] of bound) { try { Key.unbind(k, "down", h); } catch { /* ไม่เป็นไร */ } }
+  for (const [k, st, h] of bound) { try { Key.unbind(k, st, h); } catch { /* ไม่เป็นไร */ } }
   bound.length = 0;
+  for (const k of [...swallowed]) swallow(k, false);
+  const combos = {}; // mod -> [key]
+  const bind = (k, st, h) => { try { Key.bind(k, st, h); bound.push([k, st, h]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e); } };
   const add = (k, h) => {
-    k = String(k || "").toLowerCase();
+    k = String(k || "").toLowerCase().replace(/\s+/g, "");
     if (!k) return;
-    try { Key.bind(k, h); bound.push([k, h]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e); }
+    const m = /^(ctrl|shift)\+([a-z0-9]+)$/.exec(k);
+    if (!m) return bind(k, "down", h);
+    const mod = m[1], key = m[2];
+    (combos[mod] = combos[mod] || []).push(key);
+    bind(key, "down", () => { let held = false; try { held = Key.isDown(mod); } catch { held = false; } if (held) h(); });
   };
   add(keys.bag, onBag);
   (keys.hot || []).forEach((k, i) => add(k, onHot(i)));
+  for (const [mod, list] of Object.entries(combos)) bind(mod, "both", (_, state) => { for (const k of list) swallow(k, state === "down"); });
 }
 
 Events.on("pkbag:me", (raw) => {
@@ -203,7 +217,7 @@ Events.on("pkbag:me", (raw) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-bindKeys({ bag: "f5", hot: ["numpad1", "numpad2", "numpad3", "numpad4", "numpad5"] });
+bindKeys({ bag: "f5", hot: ["ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5"] });
 let helloTries = 0;
 const helloTimer = setInterval(() => {
   if (me || helloTries++ > 20) return clearInterval(helloTimer);

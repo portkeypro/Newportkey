@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.6.0";
+const VERSION = "2.6.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -165,7 +165,7 @@ const SETTINGS_DEFAULT = {
   maxWeight: 200, startMoney: 500, currency: "ซิกเกิ้ล", giveRangeM: 3,
   // v1.7.0: เงินสกุลที่ 2 (เกลเลียน) / ระยะให้เงิน / ขนาดหน้ากระเป๋า (% ของจอสูง 1080)
   galleonName: "เกลเลียน", moneyRangeM: 1, bagScale: 60, bagTone: "dark",
-  keys: { bag: "f5", hot: ["numpad1", "numpad2", "numpad3", "numpad4", "numpad5"] },
+  keys: { bag: "f5", hot: ["ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5"] }, // v2.6.1 เดิม numpad1-5
   openAnim: true,
   // v2.6.0 กดช่องลัดแล้วรอกี่วินาทีก่อนกดช่องลัดได้อีก (ทุกช่องรวมกัน · 0 = ไม่รอ) · HUD ของ sixski-hud แสดงวงนับถอยหลัง
   hotCd: 3,
@@ -181,6 +181,12 @@ const SETTINGS_DEFAULT = {
 for (const [k, v] of Object.entries(SETTINGS_DEFAULT)) if (settings[k] === undefined) settings[k] = JSON.parse(JSON.stringify(v));
 if (!settings.keys.bag) settings.keys.bag = "f5";
 if (!Array.isArray(settings.keys.hot) || settings.keys.hot.length !== HOT_SLOTS) settings.keys.hot = [...SETTINGS_DEFAULT.keys.hot];
+// v2.6.1 ปุ่มช่องลัดเริ่มต้นเปลี่ยนเป็น Ctrl+1-5 · เซิร์ฟที่ยังใช้ค่าเริ่มต้นเดิม (numpad1-5) เปลี่ยนให้ครั้งเดียว · ที่แอดมินตั้งเองไม่แตะ
+if (!settings.hotKeysV261) {
+  if (settings.keys.hot.join(",") === "numpad1,numpad2,numpad3,numpad4,numpad5") { settings.keys.hot = [...SETTINGS_DEFAULT.keys.hot]; console.log(`[${RES}] hotbar keys changed to Ctrl+1..5 (was the old default numpad1..5)`); }
+  settings.hotKeysV261 = true;
+  save("settings");
+}
 
 const catalog = store("items", {});
 // v1.4.2: เติมไอเท็มจากค่าเริ่มต้นที่ยังไม่มีในเซิร์ฟ โดยไม่ทับของเดิม
@@ -1197,7 +1203,7 @@ const extActions = {
     if (p.look && typeof p.look === "object") { settings.look = p.look; settings.look = lookOf(); }
     settings.openAnim = p.openAnim !== false;
     if (p.hotCd !== undefined) settings.hotCd = num(p.hotCd, 0, 600, settings.hotCd);
-    const okKey = (v) => /^[a-z0-9]{1,10}$/.test(v);
+    const okKey = (v) => /^((ctrl|shift)\+)?[a-z0-9]{1,10}$/.test(v); // v2.6.1 ปุ่มคู่ ctrl+1 / shift+1
     if (p.keys && typeof p.keys === "object") {
       for (const k of ["bag"]) { const v = String(p.keys[k] || "").trim().toLowerCase(); if (okKey(v)) settings.keys[k] = v; }
       if (Array.isArray(p.keys.hot)) {

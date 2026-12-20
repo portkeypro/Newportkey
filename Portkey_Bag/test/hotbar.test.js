@@ -45,8 +45,8 @@ t("ใส่ของลงช่องลัด แล้ว hotView ส่ง�
   w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 1 });
   const v = w.api.hotView(w.me);
   eq(v.length, 5);
-  eq(v[0], { slot: 0, key: "numpad1", itemId: null });
-  eq([v[1].itemId, v[1].label, v[1].icon, v[1].count, v[1].key], ["hot_potion", "ยาเลือด", "🧪", 3, "numpad2"]);
+  eq(v[0], { slot: 0, key: "ctrl+1", itemId: null });
+  eq([v[1].itemId, v[1].label, v[1].icon, v[1].count, v[1].key], ["hot_potion", "ยาเลือด", "🧪", 3, "ctrl+2"]);
   eq(v[1].image, "fw://resources/Portkey_Bag/ui/img/items/potion.png", "รูปในกระเป๋า → ที่อยู่เต็มให้ HUD");
   eq([v[1].cdLeft, v[1].cdTotal], [0, 0]);
 });
@@ -94,6 +94,41 @@ t("คูลดาวน์ของไอเทมเองนานกว่�
   w.client["pkbag:useHot"](w.me, { slot: 4 });
   const v = w.api.hotView(w.me)[4];
   eq([v.cdLeft, v.cdTotal], [10000, 10000]);
+});
+t("v2.6.1 ปุ่มเริ่มต้น Ctrl+1-5 · เซิร์ฟที่ใช้ numpad ค่าเริ่มเดิมเปลี่ยนให้ครั้งเดียว · ที่ตั้งเองไม่แตะ · บันทึก ctrl+1 ได้", () => {
+  const w = world();
+  eq(w.run("settings.keys.hot"), ["ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5"]);
+  w.page.act(w.me, "settingsSave", { ...w.run("JSON.parse(JSON.stringify(settings))"), keys: { bag: "f5", hot: ["shift+1", "Ctrl+9", "alt+1", "z", "numpad5"] } });
+  eq(w.run("settings.keys.hot"), ["shift+1", "ctrl+9", "ctrl+3", "z", "numpad5"], "alt+1 ไม่รับ คงค่าเดิม");
+  const mig = (hot, flag) => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "baghk-")), resDir = path.join(tmp, "resources", "Portkey_Bag"), data = path.join(tmp, "data", "Portkey_Bag");
+    fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true }); fs.mkdirSync(data, { recursive: true });
+    fs.writeFileSync(path.join(resDir, "package.json"), "{}");
+    fs.copyFileSync(path.join(ROOT, "defaults", "items.json"), path.join(resDir, "defaults", "items.json"));
+    fs.writeFileSync(path.join(data, "settings.json"), JSON.stringify({ keys: { bag: "f5", hot }, ...(flag ? { hotKeysV261: true } : {}) }));
+    const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, Math, JSON,
+      Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: () => { throw new Error("no"); }, register() {} }, PlayerManager: { getAll: () => [] }, Character: { create: () => ({}), destroy() {} } };
+    vm.runInNewContext(SRC, ctx);
+    return vm.runInContext("settings.keys.hot", ctx);
+  };
+  eq(mig(["numpad1", "numpad2", "numpad3", "numpad4", "numpad5"]), ["ctrl+1", "ctrl+2", "ctrl+3", "ctrl+4", "ctrl+5"], "ค่าเริ่มเดิม → Ctrl");
+  eq(mig(["z", "x", "c", "v", "b"]), ["z", "x", "c", "v", "b"], "ที่แอดมินตั้งเองไม่แตะ");
+  eq(mig(["numpad1", "numpad2", "numpad3", "numpad4", "numpad5"], true), ["numpad1", "numpad2", "numpad3", "numpad4", "numpad5"], "เปลี่ยนแล้วครั้งเดียว แอดมินตั้งกลับ numpad ได้");
+});
+t("v2.6.1 client: Ctrl+1 ใช้ช่อง 1 · กด 1 เฉยๆ ไม่ใช้ · กด Ctrl ค้าง = เกมไม่เห็นปุ่ม 1-5 · ปล่อยแล้วคืน", () => {
+  const binds = [], swallowedNow = new Set(), sent = []; let ctrl = false;
+  const ctx = { console: { log() {}, warn() {}, error() {} }, JSON, Math, Date, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
+    Key: { bind: (k, st, h) => binds.push([k, typeof st === "function" ? "down" : st, typeof st === "function" ? st : h]), unbind() {}, isDown: (k) => (k === "ctrl" ? ctrl : false) },
+    Game: { setKeySwallowed: (k, on) => (on ? swallowedNow.add(k) : swallowedNow.delete(k)), notify() {} },
+    Events: { on() {}, emitServer: (n, d) => sent.push([n, d]) }, Web: {}, Camera: {}, LocalPlayer: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "client", "main.js"), "utf8"), ctx);
+  const press = (k, st = "down") => binds.filter((b) => b[0] === k && (b[1] === st || b[1] === "both")).forEach((b) => b[2](k, st));
+  press("1"); eq(sent.filter((x) => x[0] === "pkbag:useHot"), [], "1 เฉยๆ");
+  ctrl = true; press("ctrl", "down");
+  eq([...swallowedNow].sort(), ["1", "2", "3", "4", "5"]);
+  press("3"); eq(sent.filter((x) => x[0] === "pkbag:useHot"), [["pkbag:useHot", { slot: 2 }]]);
+  ctrl = false; press("ctrl", "up");
+  eq([...swallowedNow], [], "ปล่อย Ctrl คืนปุ่มให้เกม");
 });
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

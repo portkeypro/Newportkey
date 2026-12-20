@@ -834,7 +834,7 @@
       ${f("key-bag", "ปุ่มเปิดกระเป๋า", s.keys.bag)}
       ${f("hotCd", "กดช่องลัดแล้วรอ (วินาที · 0 = ไม่รอ)", s.hotCd ?? 3, "number")}
       ${s.keys.hot.map((k, i) => f(`key-hot${i}`, `ปุ่มลัดช่อง ${i + 1}`, k)).join("")}</div>
-      <div class="muted">ชื่อปุ่ม: a-z, 0-9, f1-f12, numpad0-numpad9 (ห้ามใช้ปุ่มที่เกมใช้อยู่ เช่น F10, P, L, I, J, M, Tab, F1-F4, 1-8)</div>
+      <div class="muted">ชื่อปุ่ม: a-z, 0-9, f1-f12, numpad0-numpad9 · ปุ่มคู่ ctrl+1 หรือ shift+1 ได้ (กด Ctrl ค้างอยู่ เกมจะไม่ร่ายเวทจากปุ่มนั้น) · Alt ใช้ไม่ได้ · ห้ามใช้ปุ่มเดี่ยวที่เกมใช้อยู่ เช่น F10, P, L, I, J, M, Tab, F1-F4, 1-8</div>
       <button class="btn" data-bag-a="settingsSave">บันทึก</button></div>
     ${lookBox(s.look || {})}`;
   }

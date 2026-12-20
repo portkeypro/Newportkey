@@ -252,11 +252,11 @@ const shot = process.argv[2];
     const disp = () => page.$eval(".hotbar", (b) => getComputedStyle(b).display);
     assert.strictEqual(await disp(), "none", "no bag = no bar");
     await emit("v:state", { name: "Harry", id: 7, house: "", hp: { cur: 50, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 50, water: 50 }, exp: null,
-      hot: [{ key: "numpad1", label: "ยาเลือด", icon: "🧪", image: "img/logo.png", count: 5, cdLeft: 2500, cdTotal: 3000 }, { key: "numpad2", label: "ยามานา", icon: "💧", image: "", count: 0 }, { key: "numpad3" }, { key: "f6" }, { key: "" }] });
+      hot: [{ key: "numpad1", label: "ยาเลือด", icon: "🧪", image: "img/logo.png", count: 5, cdLeft: 2500, cdTotal: 3000 }, { key: "numpad2", label: "ยามานา", icon: "💧", image: "", count: 0 }, { key: "numpad3" }, { key: "ctrl+4" }, { key: "" }] });
     await page.waitForTimeout(150);
     assert.notStrictEqual(await disp(), "none");
     const v = await page.$$eval(".hs", (h) => h.map((x) => ({ key: x.querySelector(".hkey").textContent, cnt: x.querySelector(".hcnt").textContent, ico: x.querySelector(".hico").textContent, cls: x.className, cd: x.querySelector(".hcd").style.background, img: x.querySelector("img").getAttribute("src"), r: x.getBoundingClientRect() })));
-    assert.deepStrictEqual(v.map((x) => x.key), ["N1", "N2", "N3", "F6", ""]);
+    assert.deepStrictEqual(v.map((x) => x.key), ["N1", "N2", "N3", "Ctrl+4", ""]);
     assert.deepStrictEqual(v.map((x) => x.cnt), ["5", "0", "", "", ""]);
     assert.strictEqual(v[0].img, "img/logo.png");
     assert.strictEqual(v[1].ico, "💧", "no picture = emoji");

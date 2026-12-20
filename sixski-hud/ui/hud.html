@@ -302,7 +302,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   }
 
   // v2.5.0 ช่องลัด
-  const keyText = (k) => { k = String(k || "").toLowerCase(); const m = /^(?:numpad|num)(\d)$/.exec(k); return m ? `N${m[1]}` : k.length === 1 ? k.toUpperCase() : k.replace(/^f(\d+)$/, "F$1").replace(/^mouse(\d)$/, "M$1").toUpperCase().slice(0, 5); };
+  const keyText = (k) => { k = String(k || "").toLowerCase(); const c = /^(ctrl|shift)\+(.+)$/.exec(k); if (c) return `${c[1] === "ctrl" ? "Ctrl" : "Shift"}+${keyText(c[2])}`; const m = /^(?:numpad|num)(\d)$/.exec(k); return m ? `N${m[1]}` : k.length === 1 ? k.toUpperCase() : k.replace(/^f(\d+)$/, "F$1").replace(/^mouse(\d)$/, "M$1").toUpperCase().slice(0, 5); };
   let hotRaf = 0;
   function drawCd() {
     hotRaf = 0;
