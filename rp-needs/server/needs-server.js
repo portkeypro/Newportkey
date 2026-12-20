@@ -193,7 +193,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
       }
       cfg.items = items;
     }
-    try { if (saveCfg) saveCfg(); } catch (e) { return { ok: false, error: 'บันทึก config.json ไม่ได้: ' + e.message }; }
+    try { if (saveCfg) saveCfg(); } catch (e) { return { ok: false, error: 'บันทึกค่าไม่ได้: ' + e.message }; }
     return { ok: true };
   }
   api.getConfig = getConfig;

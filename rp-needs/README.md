@@ -69,7 +69,7 @@ rpNeeds.setResting(player, true)       // เช่น ตอนนอนใน�
 ```
 
 ตั้งแต่ v1.2.0 เรียกผ่าน `Exports.get("rp-needs", "api")` ได้ด้วย (มี `refill`, และ v1.3.0 มี `getConfig` / `setConfig`)
-ตั้งค่าในเกมได้จากเมนู ADMIN (sixski-admin v1.6.0) หน้า "อาหาร / น้ำ" — ค่าที่แก้จะถูกบันทึกลง `config.json`
+ตั้งค่าในเกมได้จากเมนู ADMIN หน้า "สถานะตัวละคร" — ค่าที่แก้บันทึกที่ `data/rp-needs/settings.json` (v1.7.0) ไม่โดนอัปเดตทับ และใช้ทับค่าใน `config.json` ตอนเริ่ม resource
 
 ## การจัดเวอร์ชัน
 
