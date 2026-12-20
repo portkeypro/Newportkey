@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Potion v1.2.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
-// แท็บ: 🧪 โต๊ะ (วาง/ชื่อ/ย้าย/วาร์ป/ลบ/แบบโต๊ะ) · 🍯 หม้อ (เลือกหม้อ ชั้นวาง ท่อ + ขยับ) · 🧍 ท่าทาง (5 จังหวะ ค้นจากไฟล์เกม ลองบนตัวเอง) · 🫧 เอฟเฟค (v1.2.0 น้ำเดือดในหม้อ / ตอนใส่วัตถุดิบ)
+// Portkey_Potion v1.3.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 🧪 โต๊ะ (วาง/ชื่อ/ย้าย/วาร์ป/ลบ/แบบโต๊ะ) · 🍯 โต๊ะ+หม้อ (v1.3.0 เลือกแบบโต๊ะ/หม้อหลายแบบ ค้นโมเดลเอง · ชั้นวาง ท่อ + ขยับ) · 🧍 ท่าทาง (5 จังหวะ ค้นจากไฟล์เกม ลองบนตัวเอง) · 🫧 เอฟเฟค (v1.2.0 น้ำเดือดในหม้อ / ตอนใส่วัตถุดิบ)
 // =====================================================================
 (() => {
   const ID = "potion";
@@ -12,10 +12,18 @@
   const lbl = (list, k) => { const t = (list || []).find(([x]) => x === k); return t ? t[1] : k; };
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
   const ok = (v) => v === "ok";
+  const mName = (s) => (s.model === "custom" ? `🔍 ${s.modelName}` : lbl(X.models, s.model));
+  const cName = (s) => (s.cauldron === "custom" ? `🔍 ${s.cauldronName}` : lbl(X.cauldrons, s.cauldron));
+  // ชิปแบ่งกลุ่ม [k, label, group] · ข้าม custom (เลือกผ่านการค้น)
+  const groupChips = (list, cur, pp) => {
+    const groups = [];
+    for (const [k, l, g] of list || []) { if (k === "custom") continue; let G = groups.find((x) => x[0] === (g || "")); if (!G) groups.push((G = [g || "", []])); G[1].push([k, l]); }
+    return groups.map(([g, items]) => `${g ? `<div class="pp-tip"><b>${esc(g)}</b></div>` : ""}<div class="pp-chips">${items.map(([k, l]) => `<span class="pp-chip ${cur === k ? "on" : ""}" data-pp="${pp}" data-v="${esc(k)}">${esc(l)}</span>`).join("")}</div>`).join("");
+  };
   const stOf = () => (X.stations || []).find((s) => s.id === sel) || (X.stations || [])[0] || null;
 
   function tabs() {
-    const T = [["table", "🧪 โต๊ะ"], ["pot", "🍯 หม้อ"], ["fx", "🫧 เอฟเฟค"], ["anim", "🧍 ท่าทาง"]];
+    const T = [["table", "🧪 โต๊ะ"], ["pot", "🍯 โต๊ะ+หม้อ"], ["fx", "🫧 เอฟเฟค"], ["anim", "🧍 ท่าทาง"]];
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function warns() {
@@ -26,10 +34,10 @@
   function tableTab() {
     const rows = (X.stations || []).map((s) => {
       const st = s.status || {};
-      return `<div class="rw pp-row"><span class="ic">🧪</span><div class="t"><div class="a">${esc(s.name)}</div><div class="b">${esc(lbl(X.models, s.model))}${s.model === "table" ? ` · ${esc(lbl(X.cauldrons, s.cauldron))}` : ""} · ${dm(s.d)} · ${ok(st.table) ? "✅ ขึ้นแล้ว" : `⚠️ ${esc(st.table || "ยังไม่ขึ้น")}`}</div></div>
-        <button class="btn sm" data-pp="pot" data-id="${esc(s.id)}" title="หม้อ / ขยับ">🍯</button><button class="btn sm" data-pp="model" data-id="${esc(s.id)}" title="แบบโต๊ะ">🪵</button><button class="btn sm" data-pp="name" data-id="${esc(s.id)}" title="ชื่อ">✎</button><button class="btn sm" data-pp="move" data-id="${esc(s.id)}" title="ย้ายมาตรงที่ฉันยืน">📌</button><button class="btn sm" data-pp="go" data-id="${esc(s.id)}" title="วาร์ป">📍</button><button class="btn sm d" data-pp="del" data-id="${esc(s.id)}">🗑</button></div>`;
+      return `<div class="rw pp-row"><span class="ic">🧪</span><div class="t"><div class="a">${esc(s.name)}</div><div class="b">${esc(mName(s))}${!s.game ? ` · ${esc(cName(s))}` : ""} · ${dm(s.d)} · ${ok(st.table) ? "✅ ขึ้นแล้ว" : `⚠️ ${esc(st.table || "ยังไม่ขึ้น")}`}</div></div>
+        <button class="btn sm" data-pp="pot" data-id="${esc(s.id)}" title="หม้อ / ขยับ">🍯</button><button class="btn sm" data-pp="pot" data-id="${esc(s.id)}" title="แบบโต๊ะ">🪵</button><button class="btn sm" data-pp="name" data-id="${esc(s.id)}" title="ชื่อ">✎</button><button class="btn sm" data-pp="move" data-id="${esc(s.id)}" title="ย้ายมาตรงที่ฉันยืน">📌</button><button class="btn sm" data-pp="go" data-id="${esc(s.id)}" title="วาร์ป">📍</button><button class="btn sm d" data-pp="del" data-id="${esc(s.id)}">🗑</button></div>`;
     }).join("");
-    return `${warns()}<div class="pp-tip">ไปยืนตรงที่จะวาง <b>หันหน้าไปทางที่อยากให้โต๊ะอยู่</b> แล้วกด ＋ · โต๊ะขึ้นตรงหน้า 1.2 ม. · ผู้เล่นเดินใกล้แล้วกด <b>${esc(X.key)}</b> เปิดหน้าปรุงยา<br>🪵 แบบโต๊ะ: <b>โต๊ะธรรมดา</b> วางหม้อได้ · <b>โต๊ะของเกม</b> สวยกว่าแต่หน้าปรุงยาของเกมจะเด้งขึ้นมาด้วย (ใช้วัตถุดิบในกระเป๋าเกม ไม่ใช่ F5)</div>
+    return `${warns()}<div class="pp-tip">ไปยืนตรงที่จะวาง <b>หันหน้าไปทางที่อยากให้โต๊ะอยู่</b> แล้วกด ＋ · โต๊ะขึ้นตรงหน้า 1.2 ม. · ผู้เล่นเดินใกล้แล้วกด <b>${esc(X.key)}</b> เปิดหน้าปรุงยา<br>🍯 / 🪵 เลือกแบบโต๊ะและหม้อ · <b>โต๊ะของเกม</b> หน้าปรุงยาของเกมจะเด้งขึ้นมาด้วย (ใช้วัตถุดิบในกระเป๋าเกม ไม่ใช่ F5)</div>
       <div class="pp-chips"><span class="pp-chip on" data-pp="add">＋ วางโต๊ะปรุงยาตรงหน้าฉัน</span></div>
       ${rows || `<div class="empty">ยังไม่มีโต๊ะปรุงยา</div>`}
       <div class="sec h">⚙️ ตั้งค่า</div>
@@ -44,17 +52,28 @@
     const st = s.status || {}, o = s.parts[part] || {};
     const pick = (X.stations || []).length > 1 ? `<div class="pp-chips">${X.stations.map((x) => `<span class="pp-chip ${x.id === s.id ? "on" : ""}" data-pp="sel" data-id="${esc(x.id)}">${esc(x.name)} · ${dm(x.d)}</span>`).join("")}</div>` : "";
     const nudge = (k, vals, l, unit) => `<div class="pp-nudge"><span>${l} (${o[k]}${unit})</span>${vals.map((v) => `<button class="btn sm" data-pp="nudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}${unit}</button>`).join("")}</div>`;
-    if (s.model !== "table") return `${pick}<div class="pp-tip">"${esc(s.name)}" เป็นโต๊ะของเกม มีหม้อในตัวแล้ว · ถ้าจะเลือกหม้อเอง เปลี่ยนเป็นโต๊ะธรรมดาก่อน</div><div class="pp-chips"><span class="pp-chip on" data-pp="totable">🪵 เปลี่ยนเป็นโต๊ะธรรมดา</span></div>`;
-    return `${pick}<div class="pp-head"><b>🧪 ${esc(s.name)}</b><button class="btn sm" data-pp="go" data-id="${esc(s.id)}">📍 วาร์ปไปดู</button></div>
-      <div class="sec h">🍯 หม้อ</div>
-      <div class="pp-chips">${X.cauldrons.map(([k, l]) => `<span class="pp-chip ${s.cauldron === k ? "on" : ""}" data-pp="caul" data-v="${k}">${esc(l)}</span>`).join("")}</div>
+    const M = X.msearch || { q: "", list: [], total: 0 };
+    const head = `${pick}<div class="pp-head"><b>🧪 ${esc(s.name)}</b><button class="btn sm" data-pp="go" data-id="${esc(s.id)}">📍 วาร์ปไปดู</button></div>
+      <div class="sec h">🪵 แบบโต๊ะ · ตอนนี้: ${esc(mName(s))}${st.table && !ok(st.table) ? ` · ⚠️ ${esc(st.table)}` : ""}</div>
+      ${groupChips(X.models, s.model, "mdl")}`;
+    const find = `<div class="sec h">🔍 ค้นโมเดลอื่นจากไฟล์เกม${M.total ? ` (${M.total} ตัว)` : ""}</div>
+      <div class="pp-chips"><span class="pp-chip on" data-pp="msearch">🔍 ${M.q ? `ค้น "${esc(M.q)}" ใหม่` : "พิมพ์คำค้น"}</span>${["table", "potion", "cauldron", "desk", "bench"].map((q) => `<span class="pp-chip ${M.q === q ? "on" : ""}" data-pp="mq" data-v="${q}">${q}</span>`).join("")}</div>
+      ${M.q ? (M.list.length ? M.list.map(([pth, n]) => `<div class="rw pp-row"><span class="ic">📦</span><div class="t"><div class="a">${esc(n)}</div><div class="b pp-path">${esc(pth)}</div></div>
+        <button class="btn sm pp-use" data-pp="muse" data-k="modelPath" data-p="${esc(pth)}">ใช้เป็นโต๊ะ</button>${!s.game ? `<button class="btn sm pp-use" data-pp="muse" data-k="cauldronPath" data-p="${esc(pth)}">ใช้เป็นหม้อ</button>` : ""}</div>`).join("") : `<div class="empty">ไม่เจอโมเดลชื่อนี้</div>`) : ""}
+      <div class="pp-tip">ค้นจากรายชื่อพร็อพ (Portkey_Props) เฉพาะโมเดลเปล่า SM_ · กดแล้วเปลี่ยนในเกมทันที ถ้าไม่ขึ้นแปลว่าโมเดลนี้วางไม่ได้</div>`;
+    if (s.game) return `${head}<div class="pp-tip">"${esc(s.name)}" เป็นโต๊ะของเกม มีหม้อในตัวแล้ว · ถ้าจะเลือกหม้อเอง เลือกโต๊ะแบบอื่นก่อน</div>${find}`;
+    return `${head}
+      <div class="sec h">🍯 หม้อ · ตอนนี้: ${esc(cName(s))}</div>
+      ${groupChips(X.cauldrons, s.cauldron, "caul")}
+      <div class="pp-tip">โต๊ะแต่ละแบบสูงไม่เท่ากัน ถ้าหม้อลอยหรือจม ใช้ ↔️ ขยับ ด้านล่าง · โต๊ะห้องต้องประสงค์บางแบบอาจมีหม้อในตัวแล้ว เลือก "ไม่มีหม้อ" ได้</div>
       <div class="sec h">🧰 ของบนโต๊ะ</div>
       ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${{ rack: "🗄", pipes: "🔧", liquid: "💧" }[k] || "🔧"}</span>`, k === "liquid" ? `${l} (โมเดลของเกม ยังไม่แน่ใจว่าพอดีหม้อ)` : `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
       <div class="sec h">↔️ ขยับ (ถ้าลอย จม หรือเบี้ยว)</div>
       <div class="pp-chips">${X.parts.map(([k, l]) => `<span class="pp-chip ${part === k ? "on" : ""}" data-pp="part" data-v="${k}">${esc(l)}</span>`).join("")}</div>
       ${o.on ? `${nudge("z", [-20, -5, -1, 1, 5, 20], "สูง/ต่ำ", "")}${nudge("fwd", [-20, -5, 5, 20], "หน้า/หลัง", "")}${nudge("side", [-20, -5, 5, 20], "ซ้าย/ขวา", "")}${nudge("yaw", [-90, -15, 15, 90], "หมุน", "°")}
       <div class="pp-tip">หน่วยเป็นซม. · กดแล้ว${esc(lbl(X.parts, part))}ขยับในเกมทันที · หน้า = ฝั่งที่คนยืนปรุง</div>
-      <div class="pp-chips"><span class="pp-chip" data-pp="preset">↩ ตำแหน่งเริ่มต้น</span><span class="pp-chip" data-pp="respawn">🔄 วางใหม่</span></div>` : `<div class="pp-tip">${esc(lbl(X.parts, part))}ปิดอยู่</div>`}`;
+      <div class="pp-chips"><span class="pp-chip" data-pp="preset">↩ ตำแหน่งเริ่มต้น</span><span class="pp-chip" data-pp="respawn">🔄 วางใหม่</span></div>` : `<div class="pp-tip">${esc(lbl(X.parts, part))}ปิดอยู่</div>`}
+      ${find}`;
   }
   // ---------------- 🧍 ท่าทาง ----------------
   function animTab() {
@@ -113,7 +132,6 @@
     if (a === "maxb") { askNum("ปรุงพร้อมกันได้กี่หม้อ", X.maxBrews, "หม้อ", 1, 10, (n) => act("settings", { maxBrews: n })); return true; }
     if (s) {
       if (a === "pot") { sel = s.id; tab = "pot"; SX.renderAll(); return true; }
-      if (a === "model") { SX.pickList("แบบโต๊ะ", X.models.map(([k, l]) => [k, l, ""]), s.model, (v) => act("stationEdit", { id: s.id, model: v })); return true; }
       if (a === "name") { SX.askText("ชื่อโต๊ะ", "", s.name, (t) => { if (!t) return false; act("stationEdit", { id: s.id, name: t }); }, { value: s.name, max: 30, ok: "บันทึก" }); return true; }
       if (a === "move") { SX.askText("ย้ายโต๊ะ", `ย้าย "${s.name}" มาตรงหน้าคุณ?`, null, () => act("stationEdit", { id: s.id, moveHere: true }), { ok: "ย้ายมาตรงนี้" }); return true; }
       if (a === "go") { act("stationGo", { id: s.id }); return true; }
@@ -128,7 +146,8 @@
       if (a === "nudge") { act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: Number(d0.v) } }); return true; }
       if (a === "preset") { act("stationEdit", { id: cur.id, part, reset: true }); return true; }
       if (a === "respawn") { act("stationEdit", { id: cur.id, respawn: true }); return true; }
-      if (a === "totable") { act("stationEdit", { id: cur.id, model: "table" }); return true; }
+      if (a === "mdl") { act("stationEdit", { id: cur.id, model: d0.v }); return true; }
+      if (a === "muse") { act("stationEdit", { id: cur.id, [d0.k === "cauldronPath" ? "cauldronPath" : "modelPath"]: d0.p }); return true; }
     }
     if (a === "atry") { act("animTry", { slot: d0.k }); return true; }
     if (a === "apick") { slot = d0.k; SX.renderAll(); if (!(X.search || {}).q) SX.askText("ค้นท่าจากไฟล์เกม", "พิมพ์ภาษาอังกฤษ เช่น potion, stir, cauldron, drink", "", (t) => { if (!t) return false; act("animSearch", { q: t }); }, { max: 60, ok: "ค้น" }); return true; }
@@ -136,6 +155,8 @@
     if (a === "aoff") { act("animSet", { slot: d0.k, off: true }); return true; }
     if (a === "search") { SX.askText("ค้นท่าจากไฟล์เกม", "พิมพ์ภาษาอังกฤษ เช่น potion, stir, cauldron, drink", (X.search || {}).q || "", (t) => { if (!t) return false; act("animSearch", { q: t }); }, { value: (X.search || {}).q || "", max: 60, ok: "ค้น" }); return true; }
     if (a === "q") { act("animSearch", { q: d0.v }); return true; }
+    if (a === "msearch") { SX.askText("ค้นโมเดลจากไฟล์เกม", "พิมพ์ภาษาอังกฤษ เช่น table, potion, cauldron, desk", (X.msearch || {}).q || "", (t) => { if (!t) return false; act("modelSearch", { q: t }); }, { value: (X.msearch || {}).q || "", max: 60, ok: "ค้น" }); return true; }
+    if (a === "mq") { act("modelSearch", { q: d0.v }); return true; }
     if (a === "rtry") { act("animTry", { path: d0.p }); return true; }
     if (a === "ruse") { if (!slot) { SX.toast("กด 🔍 ที่จังหวะที่จะเปลี่ยนก่อน", false); return true; } act("animSet", { slot, path: d0.p }); return true; }
     if (a === "ftry") { act("fxTry", { slot: d0.k }); return true; }
