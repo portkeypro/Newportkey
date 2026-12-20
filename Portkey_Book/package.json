@@ -1,0 +1,15 @@
+{
+  "name": "Portkey_Book",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "สมุดเวทมนตร์: ไอเท็มเฉพาะตัวในกระเป๋า สีตามบ้าน · ข้อมูลนักเรียน การเรียน (ตราประทับ) ภารกิจบ้าน โน้ต · ADMIN › ภารกิจ / หน้าอาจารย์ / ตั้งค่าสมุด · ผูกกับตัวละคร · ต้องมี Portkey_Bag 2.7.0+ และ sixski-admin · /book /checkbook",
+  "scripts": {
+    "test": "node test/server.test.js && node test/client.test.js && node test/ui.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "errorBehavior": "continue"
+  }
+}

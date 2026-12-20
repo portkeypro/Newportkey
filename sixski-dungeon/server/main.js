@@ -11,7 +11,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
+// v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
 // v1.5.1 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkdun:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -523,6 +525,7 @@ function pick(p) {
   flushDrops();
   if (settings.pickSound !== false) { try { if (typeof Audio !== "undefined" && typeof Audio.playSoundForPlayer === "function") Audio.playSoundForPlayer(p, "ui_loot_pickup"); } catch (err) { dbg("sound:", err.message); } }
   const it = itemInfo(x.item);
+  if (x.item !== MONEY) questEvent(p, "loot", { id: x.item, name: it.label, dungeon: x.dun, n: x.n });   // v1.6.0 ภารกิจ: เก็บไอเทมได้เอง (ของดรอปจากมอนสเตอร์)
   dbg(`pick ${nameOf(p)} <- ${x.item} x${x.n} (drop #${x.id})`);
   send(p, "pkdun:picked", { icon: it.icon, label: it.label, n: x.n, money: x.item === MONEY });
 }

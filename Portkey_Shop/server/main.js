@@ -10,7 +10,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.0.2";
+const VERSION = "1.1.0";
+// v1.1.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
 // v1.0.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkshop:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -328,6 +330,7 @@ onClient("pkshop:buy", (player, p) => {
   if (line.limited) line.qty -= qty;
   save("shops");
   log("buy", player, null, { shop: shop.name, itemId: line.itemId, label: d.label, qty, cost });
+  questEvent(player, "buy", { id: line.itemId, name: d.label, shop: shop.name, n: qty });   // v1.1.0 ภารกิจ: ซื้อของ
   msg(player, `ซื้อ${d.label} x${qty} (-${cost} ${cur})`);
   refreshShop(player);
 });
@@ -353,6 +356,7 @@ onClient("pkshop:sell", (player, p) => {
   if (gain > 0) B.addMoney(player, gain, `ขายให้ร้าน ${shop.name}`, true);
   if (line.dayLimit) { book.n[key] = (book.n[key] || 0) + qty; save("sold"); }
   log("sell", player, null, { shop: shop.name, itemId: line.itemId, label: d.label, qty, gain });
+  questEvent(player, "sell", { id: line.itemId, name: d.label, shop: shop.name, n: qty });  // v1.1.0 ภารกิจ: ขายของ
   msg(player, `ขาย${d.label} x${qty} (+${gain} ${currency()})${qty < want ? ` · ขายได้แค่ ${qty} ชิ้น (ครบจำนวนต่อวัน)` : ""}`);
   refreshShop(player);
 });

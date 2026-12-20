@@ -1,0 +1,450 @@
+// เทสจำลองเซิร์ฟ: node test/server.test.js
+"use strict";
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkbook-"));
+process.env.PKBOOK_DATA_DIR = DATA;
+process.env.PKBOOK_DATA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "pkbook-root-"));
+
+// ---- ตัวจับเวลา: เก็บไว้ แล้วสั่งรันเอง ----
+let timers = [];
+const intervals = [];
+global.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+global.clearTimeout = () => {};
+global.setInterval = (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; };
+global.clearInterval = () => {};
+const flush = () => { for (let i = 0; i < 10 && timers.length; i++) { const t = timers; timers = []; t.forEach((f) => f()); } };
+console.log = () => {}; console.warn = () => {};
+const errors = []; console.error = (...a) => errors.push(a.join(" "));
+
+// ---- ของปลอมจากเกม ----
+const handlers = new Map(), client = new Map();
+global.Events = { on: (n, f) => { if (!handlers.has(n)) handlers.set(n, []); handlers.get(n).push(f); }, onClient: (n, f) => client.set(n, f) };
+const fire = (n, ...a) => (handlers.get(n) || []).forEach((f) => f(...a));
+let players = [];
+global.PlayerManager = { getAll: () => players };
+const chat = [];
+global.Chat = { sendToPlayer: (p, text) => chat.push([p.id, text]) };
+const active = new Map();   // player.id -> character id
+let awards = [];
+const housePoints = { award: (h, n, o) => { awards.push([h, n, o.reference]); return Promise.resolve(); } };
+global.Imports = { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => (active.has(p.id) ? { id: active.get(p.id) } : null) } } : n === "hmp-houses" ? { points: housePoints } : null) };
+
+function mkPlayer(id, nick, cid, extra = {}) {
+  const p = { id, nickname: nick, connected: true, sent: [], position: { x: 0, y: 0, z: 0 }, virtualWorld: 0, emit(ev, data) { this.sent.push([ev, JSON.parse(data)]); }, ...extra };
+  if (cid) active.set(id, cid);
+  return p;
+}
+const last = (p, ev) => { for (let i = p.sent.length - 1; i >= 0; i--) if (p.sent[i][0] === ev) return p.sent[i][1]; return null; };
+const msgs = (p) => p.sent.filter(([e]) => e === "pkbook:msg").map(([, d]) => d.msg);
+// sixski-admin
+const perms = new Set(), pages = new Map(); let refreshed = 0; const pageEvents = [];
+const sixski = { registerPerms: (res, list) => { for (const [k] of list) perms.add(`${res}.${k}`); return 1; },
+  registerPage: (def) => { pages.set(def.id, def); return true; }, unregisterPage: (id) => pages.delete(id),
+  can: (p, perm) => (p.perms || []).includes("*") || (p.perms || []).includes(perm.split(".")[1]),
+  log() {}, refreshPage: () => { refreshed++; }, sidOf: (p) => p.id, pageEvent: (p, id, ev, d) => pageEvents.push([p.id, id, ev, d]), rate: () => true };
+// Portkey_Bag
+const inv = new Map(); let virt = null; let money = [];
+const bagInv = (p) => { const k = active.get(p.id); if (!inv.has(k)) inv.set(k, {}); return inv.get(k); };
+let bagFull = false;
+const bagApi = {
+  registerVirtualItems: (id, prov) => { virt = prov; return true; }, unregisterVirtualItems: () => { virt = null; },
+  count: (p, id) => bagInv(p)[id] || 0,
+  take: (p, id, n) => { const b = bagInv(p); if ((b[id] || 0) < n) return false; b[id] -= n; return true; },
+  give: (p, id, n) => { if (bagFull) return { ok: false }; const b = bagInv(p); b[id] = (b[id] || 0) + n; return { ok: true }; },
+  addMoney: (p, n) => { if (bagFull) return { ok: false }; money.push([p.id, "sickle", n]); return { ok: true }; },
+  addGalleon: (p, n) => { money.push([p.id, "galleon", n]); return true; },
+  items: () => [{ id: "fish_trout", label: "ปลาเทราต์" }, { id: "mint", label: "ใบมินต์" }],
+  itemLabel: (id) => ({ fish_trout: "ปลาเทราต์", mint: "ใบมินต์" })[id] || id,
+  currency: () => "ซิกเกิ้ล", galleonName: () => "เกลเลียน", closeBag() {}, refreshBag() {},
+};
+// Portkey_Dormitory
+const houses = new Map();
+const dormApi = { houseOf: (p) => houses.get(active.get(p.id)) || "", sortedAt: () => 1 };
+let exported = null;
+global.Exports = { register: (n, a) => { exported = a; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null };
+
+const S = require("../server/main.js");
+let pass = 0;
+function test(name, fn) { fn(); pass++; process.stdout.write(`ok - ${name}\n`); }
+const act = (page, p, type, data) => pages.get(page).act(p, type, data);
+const state = (page, p, o = {}) => pages.get(page).state(p, o);
+
+// ---- คน ----
+const admin = mkPlayer(1, "Head", 900, { perms: ["*"] });
+const prof = mkPlayer(2, "Prof Grey", 800, { perms: ["teacher"] });
+const harry = mkPlayer(3, "Harry", 101);
+const ron = mkPlayer(4, "Ron", 102);
+const luna = mkPlayer(5, "Luna", 103);
+const newbie = mkPlayer(6, "Newbie", 104);
+houses.set(101, "Gryffindor"); houses.set(102, "Gryffindor"); houses.set(103, "Ravenclaw");
+players = [admin, prof, harry, ron, luna, newbie];
+
+test("เปิด resource: หน้า Home 3 หน้า, สิทธิ์ 4 อย่าง, สมุดในกระเป๋า, api", () => {
+  flush();
+  assert.ok(pages.has("bookQuest") && pages.has("bookTeach") && pages.has("bookSet"));
+  for (const k of ["quests", "teacher", "admin", "settings"]) assert.ok(perms.has(`Portkey_Book.${k}`));
+  assert.ok(virt && exported && typeof exported.event === "function");
+  assert.deepStrictEqual(S.linkState(), { adminOk: true, bagOk: true });
+  assert.strictEqual(errors.length, 0, errors.join("\n"));
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
+  assert.strictEqual(pkg.version, S.VERSION);
+});
+test("ค่าเริ่มต้น: แท็บ 5 (ของสะสม/อื่นๆ ปิด) · ดอง 2 บท · 10 บทต่อวิชา", () => {
+  assert.deepStrictEqual(S.settings.tabs.map((t) => [t.t, t.on]), [["info", true], ["study", true], ["hq", true], ["coll", false], ["other", false]]);
+  assert.strictEqual(S.settings.limit, 2);
+  const v = S.bookView(harry);
+  assert.ok(v.subjects.every((s) => s.total === 10));
+});
+test("สมุดในกระเป๋า: สีตามบ้าน · ยังไม่มีบ้าน = ปกเดิม · คลิกขวาเปิด", () => {
+  assert.match(virt.list(harry)[0].image, /closed-gryffindor\.webp$/);
+  assert.match(virt.list(newbie)[0].image, /closed\.webp$/);
+  assert.deepStrictEqual(virt.list(mkPlayer(99, "Ghost", null)), []);
+  virt.run(harry, "book", "open");
+  const v = last(harry, "pkbook:open");
+  assert.ok(v && v.house === "Gryffindor" && v.houseTh === "กริฟฟินดอร์");
+  for (const f of ["ui/img/closed-gryffindor.webp", "ui/img/open-wm-gryffindor.webp", "ui/book.html"]) assert.ok(fs.existsSync(path.join(__dirname, "..", f)), f);
+});
+test("ยังไม่มีบ้าน: เห็นแค่แท็บข้อมูลนักเรียน ไม่มีวิชา/ภารกิจ", () => {
+  const v = S.bookView(newbie);
+  assert.deepStrictEqual(v.tabs.map((t) => t.t), ["info"]);
+  assert.deepStrictEqual(v.subjects, []);
+  assert.deepStrictEqual(v.solo, []);
+});
+test("ตัวละครยังโหลดไม่เสร็จ: ไม่สร้างข้อมูล ไม่เปิดสมุด", () => {
+  const ghost = mkPlayer(98, "Ghost", null);
+  assert.strictEqual(S.bookView(ghost), null);
+  S.openBook(ghost);
+  assert.ok(!last(ghost, "pkbook:open"));
+  assert.ok(!Object.keys(S.PL).some((k) => k === "cnull" || k === "cundefined"));
+});
+
+// ---- ภารกิจ ----
+let fishQ, giveQ, manQ, teamQ;
+test("แอดมินสร้างภารกิจ: ตกปลา / ส่งของ / ยืนยันเอง / ร่วมของบ้าน", () => {
+  assert.match(act("bookQuest", admin, "save", { kind: "solo", name: "ตกปลาเทราต์", cond: { type: "fish", v: "fish_trout", n: 2 }, rw: [{ t: "hp", n: 10 }, { t: "sickle", n: 50 }] }), /บันทึก/);
+  assert.match(act("bookQuest", admin, "save", { kind: "solo", name: "ส่งใบมินต์", cond: { type: "give", v: "mint", n: 3 }, rw: [] }), /บันทึก/);
+  assert.match(act("bookQuest", admin, "save", { kind: "solo", name: "ช่วยฮากริด", cond: { type: "manual" }, rw: [{ t: "item", id: "mint", n: 1 }] }), /บันทึก/);
+  assert.match(act("bookQuest", admin, "save", { kind: "team", name: "บ้านตกปลา 3 ตัว", cond: { type: "fish", n: 3 }, rw: [{ t: "hp", n: 30 }, { t: "galleon", n: 1 }], teamRw: "helpers" }), /บันทึก/);
+  const qs = Object.values(S.QDB.list);
+  [fishQ, giveQ, manQ, teamQ] = qs.map((q) => q.id);
+  assert.strictEqual(qs.length, 4);
+  assert.deepStrictEqual(S.QDB.list[giveQ].rw, [], "รางวัลไม่ใส่ก็ได้");
+  assert.ok(pageEvents.some(([, id, ev]) => id === "bookQuest" && ev === "saved"));
+});
+test("ตรวจข้อมูลภารกิจ: ส่งของต้องเลือกไอเทม · ไปถึงสถานที่ต้องตั้งจุด · คนไม่มีสิทธิ์ทำไม่ได้", () => {
+  assert.ok(act("bookQuest", admin, "save", { name: "x", cond: { type: "give", n: 1 } }).error);
+  assert.ok(act("bookQuest", admin, "save", { name: "x", cond: { type: "place", n: 1 } }).error);
+  assert.ok(act("bookQuest", harry, "save", { name: "x", cond: { type: "manual" } }).error);
+  assert.strictEqual(state("bookQuest", harry), null);
+  assert.strictEqual(Object.keys(S.QDB.list).length, 4);
+});
+test("นับเฉพาะสัญญาณที่ตรงเงื่อนไข: ปลาตัวอื่นไม่นับภารกิจเดี่ยว แต่นับภารกิจร่วม", () => {
+  exported.event(harry, "fish", { id: "fish_carp", n: 1 });
+  assert.strictEqual((S.PL.c101.sq[fishQ] || { c: 0 }).c, 0);
+  const t = S.ST.team[Object.keys(S.ST.team).find((k) => k.startsWith(teamQ + "|") && k.endsWith("|Gryffindor"))];
+  assert.strictEqual(t.c, 1);
+});
+test("ของที่ได้มาจากทางอื่น (มีในกระเป๋า/ซื้อ/คนให้) ไม่นับ: ภารกิจตกปลาไม่ดูกระเป๋า", () => {
+  bagInv(harry).fish_trout = 10;
+  exported.event(harry, "buy", { id: "fish_trout", n: 5 });
+  assert.strictEqual((S.PL.c101.sq[fishQ] || { c: 0 }).c, 0);
+});
+test("ตกปลาครบ: สำเร็จ · ได้แต้มบ้าน + เงิน · ลงบันทึก · แจ้งในสมุด", () => {
+  exported.event(harry, "fish", { id: "fish_trout", n: 1 });
+  exported.event(harry, "fish", { id: "fish_trout", n: 1 });
+  flush();
+  const s = S.PL.c101.sq[fishQ];
+  assert.ok(s.done && s.c === 2);
+  assert.ok(awards.some(([h, n]) => h === "gryffindor" && n === 10));
+  assert.ok(money.some(([id, t, n]) => id === 3 && t === "sickle" && n === 50));
+  assert.strictEqual(S.PL.c101.pts, 10);
+  assert.ok(S.LOG().some((l) => l.key === "c101" && l.st === "done" && l.q === "ตกปลาเทราต์"));
+  assert.ok(msgs(harry).some((m) => /ภารกิจสำเร็จ: ตกปลาเทราต์/.test(m)));
+  exported.event(harry, "fish", { id: "fish_trout", n: 1 });
+  assert.strictEqual(S.LOG().filter((l) => l.q === "ตกปลาเทราต์").length, 1, "ไม่ได้ซ้ำ");
+});
+test("ภารกิจร่วม: ปลาของทุกคนในบ้านรวมกัน ครบ 3 = บ้านได้แต้ม · คนช่วยได้เกลเลียน · บ้านอื่นนับแยก", () => {
+  // แฮร์รี่ตกไปแล้ว 3 ตัว (คาร์พ 1 + เทราต์ 2) ภารกิจร่วมไม่กำหนดชนิดปลา
+  assert.ok(awards.some(([h, n]) => h === "gryffindor" && n === 30));
+  assert.ok(money.some(([id, t]) => id === 3 && t === "galleon"));
+  exported.event(ron, "fish", { id: "fish_carp", n: 1 });
+  assert.ok(!money.some(([id, t]) => id === 4 && t === "galleon"), "รอนไม่ได้ช่วย (สำเร็จไปก่อนแล้ว)");
+  exported.event(luna, "fish", { id: "fish_carp", n: 1 });
+  const rk = Object.keys(S.ST.team).find((k) => k.endsWith("|Ravenclaw"));
+  assert.ok(rk && S.ST.team[rk].c === 1 && !S.ST.team[rk].done);
+  assert.ok(S.LOG().some((l) => l.kind === "team" && l.st === "done" && l.h === "Gryffindor"));
+});
+test("ส่งของ: หักจากกระเป๋าไม่เกินที่ขาด · ไม่มีของ = แจ้ง", () => {
+  client.get("pkbook:act")(ron, JSON.stringify({ op: "give", qid: giveQ }));
+  assert.ok(msgs(ron).some((m) => /ไม่มี ใบมินต์/.test(m)));
+  bagInv(ron).mint = 5;
+  client.get("pkbook:act")(ron, JSON.stringify({ op: "give", qid: giveQ }));
+  assert.strictEqual(bagInv(ron).mint, 2);
+  assert.ok(S.PL.c102.sq[giveQ].done);
+});
+test("แจ้งว่าทำเสร็จ › กล่องรอยืนยัน › แอดมินกด ✓ ได้รางวัล (แจ้งซ้ำไม่ได้)", () => {
+  client.get("pkbook:act")(harry, { op: "ask", qid: manQ });
+  client.get("pkbook:act")(harry, { op: "ask", qid: manQ });
+  assert.strictEqual(S.ST.pend.length, 1);
+  const st = state("bookQuest", admin);
+  assert.strictEqual(st.pend.length, 1);
+  assert.match(act("bookQuest", admin, "approve", { id: st.pend[0].id }), /Harry/);
+  assert.strictEqual(bagInv(harry).mint, 1);
+  assert.ok(S.PL.c101.sq[manQ].done);
+  assert.ok(act("bookQuest", admin, "approve", { id: st.pend[0].id }).error, "กดซ้ำไม่ได้");
+});
+test("ไม่ผ่าน: บันทึกว่าไม่สำเร็จ · บันทึกมีแค่ สำเร็จ / ไม่สำเร็จ", () => {
+  client.get("pkbook:act")(ron, { op: "ask", qid: manQ });
+  act("bookQuest", admin, "reject", { id: S.ST.pend[0].id });
+  assert.ok(S.LOG().some((l) => l.key === "c102" && l.st === "fail"));
+  assert.ok(S.LOG().every((l) => l.st === "done" || l.st === "fail"));
+  const st = state("bookQuest", admin, { lf: "fail" });
+  assert.ok(st.log.length >= 1 && st.log.every((l) => l.st === "fail"));
+  assert.ok(state("bookQuest", admin, { q: "#4" }).log.every((l) => l.key === "c102"), "ค้นด้วยเลข ID");
+});
+test("รางวัลตอนกระเป๋าเต็ม: เก็บไว้ให้ทีหลัง", () => {
+  act("bookQuest", admin, "save", { kind: "solo", name: "ตกปลาอะไรก็ได้", cond: { type: "fish", n: 1 }, rw: [{ t: "item", id: "mint", n: 2 }] });
+  bagFull = true;
+  exported.event(luna, "fish", { id: "fish_x" });
+  assert.strictEqual(S.PL.c103.owed.length, 1);
+  bagFull = false;
+  S.payOwed(luna);
+  assert.strictEqual(S.PL.c103.owed.length, 0);
+  assert.strictEqual(bagInv(luna).mint, 2);
+});
+test("ตกปลาได้ = นับ \"เก็บไอเทมได้เอง\" ด้วย", () => {
+  act("bookQuest", admin, "save", { kind: "solo", name: "เก็บปลาเทราต์เอง", cond: { type: "loot", v: "fish_trout", n: 1 }, rw: [] });
+  const id = Object.values(S.QDB.list).find((q) => q.name === "เก็บปลาเทราต์เอง").id;
+  exported.event(luna, "fish", { id: "fish_trout" });
+  assert.ok(S.PL.c103.sq[id].done);
+});
+test("สุ่มภารกิจ: เลือกจากคลังที่ติ๊กให้สุ่มได้ · สุ่มใหม่ไม่ซ้ำรอบก่อน", () => {
+  const ids = [];
+  for (let i = 0; i < 6; i++) { act("bookQuest", admin, "save", { kind: "solo", name: `สุ่ม ${i}`, cond: { type: "letter", n: 1 }, pool: true, rw: [] }); }
+  for (const q of Object.values(S.QDB.list)) if (q.pool) ids.push(q.id);
+  act("bookQuest", admin, "rnd", { k: "solo", n: 3, same: true });
+  act("bookQuest", admin, "reroll", { k: "solo" });
+  const a = S.ST.rnd.solo.cur.slice();
+  assert.strictEqual(a.length, 3);
+  assert.ok(a.every((id) => ids.includes(id)));
+  act("bookQuest", admin, "reroll", { k: "solo" });
+  assert.ok(S.ST.rnd.solo.cur.every((id) => !a.includes(id)), "ไม่ซ้ำรอบก่อน");
+  const seen = S.activeSolo(S.PL.c101, "Gryffindor", 1).filter((q) => q.pool).map((q) => q.id).sort();
+  assert.deepStrictEqual(seen, S.ST.rnd.solo.cur.slice().sort());
+});
+test("ขึ้นวันใหม่: ภารกิจรายวันที่ทำค้าง = ไม่สำเร็จ แล้วเริ่มใหม่", () => {
+  act("bookQuest", admin, "save", { kind: "solo", name: "ส่งจดหมาย 3 ฉบับ", time: "daily", cond: { type: "letter", n: 3 }, rw: [] });
+  const id = Object.values(S.QDB.list).find((q) => q.name === "ส่งจดหมาย 3 ฉบับ").id;
+  exported.event(harry, "letter", {});
+  assert.strictEqual(S.PL.c101.sq[id].c, 1);
+  S.PL.c101.sq[id].r = "d1";   // ทำเป็นว่าเป็นของเมื่อวาน
+  S.rollover(true);
+  assert.ok(!S.PL.c101.sq[id]);
+  assert.ok(S.LOG().some((l) => l.key === "c101" && l.q === "ส่งจดหมาย 3 ฉบับ" && l.st === "fail"));
+});
+test("เวลารอบ: วันใหม่ตอน 06:00 เวลาไทย · สัปดาห์ขึ้นวันจันทร์", () => {
+  const t = (s) => Date.parse(s);
+  assert.strictEqual(S.dayRound(t("2026-12-20T22:59:00Z")), S.dayRound(t("2026-12-19T23:00:00Z")));   // 05:59 กับ 06:00 เมื่อวาน
+  assert.notStrictEqual(S.dayRound(t("2026-12-20T23:00:00Z")), S.dayRound(t("2026-12-20T22:59:00Z")));
+  // จันทร์ 21 ธ.ค. 2026 06:00 (ไทย) = 20 ธ.ค. 23:00Z
+  assert.notStrictEqual(S.weekRound(t("2026-12-20T23:00:00Z")), S.weekRound(t("2026-12-20T22:59:00Z")));
+  assert.strictEqual(S.weekRound(t("2026-12-20T23:00:00Z")), S.weekRound(t("2026-12-27T22:59:00Z")));
+  assert.strictEqual(S.endOf("2026-12-31"), t("2026-12-31T17:00:00Z"));
+});
+test("ไปถึงสถานที่: เดินเข้ารัศมีแล้วสำเร็จ", () => {
+  act("bookQuest", admin, "save", { kind: "solo", name: "ไปหอคอย", cond: { type: "place", n: 1, place: { x: 1000, y: 0, z: 0, r: 5, label: "หอคอย" } }, rw: [] });
+  const id = Object.values(S.QDB.list).find((q) => q.name === "ไปหอคอย").id;
+  S.placeTick();
+  assert.ok(!(S.PL.c101.sq[id] || {}).done);
+  harry.position = { x: 1300, y: 0, z: 0 };
+  S.placeTick();
+  assert.ok(S.PL.c101.sq[id].done);
+  harry.position = { x: 0, y: 0, z: 0 };
+});
+
+// ---- อาจารย์ ----
+test("ตั้งอาจารย์ประจำวิชาด้วยเลข ID", () => {
+  assert.match(act("bookSet", admin, "teacher", { sid: "#2" }), /บันทึก/);
+  assert.match(act("bookSet", admin, "teacher", { key: "c800", subjects: ["ปรุงยา", "ไม่มีวิชานี้"] }), /บันทึก/);
+  assert.deepStrictEqual(S.settings.teachers.c800.subjects, ["ปรุงยา"]);
+  assert.ok(act("bookSet", prof, "teacher", { key: "c800", subjects: ["คาถา"] }).error, "อาจารย์ตั้งเองไม่ได้");
+});
+test("อาจารย์เห็นแค่วิชาตัวเอง · ทำวิชาอื่นไม่ได้", () => {
+  const st = state("bookTeach", prof, { as: "c900" });
+  assert.deepStrictEqual(st.subs, ["ปรุงยา"]);
+  assert.strictEqual(st.admin, false);
+  assert.deepStrictEqual(st.teachers, []);
+  assert.ok(act("bookTeach", prof, "chapters", { sub: "คาถา", n: 5 }).error);
+  assert.strictEqual(state("bookTeach", harry), null);
+});
+test("อาจารย์ตั้งจำนวนบท: สมุดขึ้นตราเท่าจำนวนบท", () => {
+  assert.match(act("bookTeach", prof, "chapters", { sub: "ปรุงยา", n: 6 }), /6 บท/);
+  const v = S.bookView(harry);
+  assert.strictEqual(v.subjects.find((s) => s.name === "ปรุงยา").total, 6);
+  assert.strictEqual(v.subjects.find((s) => s.name === "คาถา").total, 10);
+});
+let brewQ, herbQ;
+test("มอบภารกิจบทเรียนได้หลายภารกิจต่อบท · รางวัลอาจารย์ติดเพดาน", () => {
+  assert.match(act("bookTeach", prof, "lessonAdd", { sub: "ปรุงยา", ch: 1, quest: { name: "ปรุงยาแก้พิษ", cond: { type: "brew", v: "antidote", n: 1 }, rw: [{ t: "hp", n: 500 }] } }), /มอบภารกิจ/);
+  assert.match(act("bookTeach", prof, "lessonAdd", { sub: "ปรุงยา", ch: 1, quest: { name: "ส่งใบมินต์ให้อาจารย์", cond: { type: "give", v: "mint", n: 1 }, rw: [] } }), /มอบภารกิจ/);
+  const ids = S.QDB.lessons["ปรุงยา|1"];
+  assert.strictEqual(ids.length, 2);
+  [brewQ, herbQ] = ids;
+  assert.strictEqual(S.QDB.list[brewQ].rw[0].n, 20, "เพดานแต้มบ้าน 20");
+  assert.strictEqual(S.QDB.list[brewQ].lesson, true);
+  assert.ok(!S.activeSolo(S.PL.c101, "Gryffindor", 1).some((q) => q.id === brewQ), "ภารกิจบทเรียนไม่โผล่ในภารกิจบ้าน");
+});
+test("ประทับตรา: ต้องเรียงบท · ได้ตราแล้วมีภารกิจบทเรียนในสมุด", () => {
+  assert.ok(act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 2, keys: ["c101"] }).error, "ข้ามบทไม่ได้");
+  assert.match(act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 1, keys: ["c101", "c102", "c104"] }), /2 คน.*ข้าม 1/);
+  assert.strictEqual(S.PL.c101.stamps["ปรุงยา"], 1);
+  assert.ok(!S.PL.c104.stamps["ปรุงยา"], "ยังไม่มีบ้าน ประทับไม่ได้");
+  const s = S.bookView(harry).subjects.find((x) => x.name === "ปรุงยา");
+  assert.deepStrictEqual(s.pend, [1]);
+  assert.strictEqual(s.quests.length, 2);
+  assert.strictEqual(s.passed, 0);
+  assert.ok(S.LOG().some((l) => l.kind === "stamp" && l.key === "c101" && l.by === "Prof Grey"));
+});
+test("ดองได้ไม่เกิน 2 บท: บท 3 ประทับไม่ได้จนกว่าจะทำภารกิจบทเก่า", () => {
+  assert.match(act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 2, keys: ["c101"] }), /1 คน/);
+  assert.deepStrictEqual(S.pendingOf(S.PL.c101, "ปรุงยา"), [1], "บท 2 ไม่มีภารกิจ = ผ่านเลย");
+  act("bookTeach", prof, "lessonAdd", { sub: "ปรุงยา", ch: 3, quest: { name: "ปรุงยาอะไรก็ได้", cond: { type: "brew", n: 1 }, rw: [] } });
+  act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 3, keys: ["c101"] });
+  assert.deepStrictEqual(S.pendingOf(S.PL.c101, "ปรุงยา"), [1, 3]);
+  const err = act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 4, keys: ["c101"] });
+  assert.ok(err.error, "ค้าง 2 บทแล้ว");
+  const st = state("bookTeach", prof, { sub: "ปรุงยา", ch: 4, all: true });
+  assert.strictEqual(st.list.find((x) => x.key === "c101").st, "full");
+});
+test("ทำภารกิจบทเรียน: ผ่านบท = 1 หน่วยกิต · ยาแก้พิษนับเฉพาะปรุงยาเอง", () => {
+  exported.event(harry, "brew", { id: "antidote" });   // นับทั้งบท 1 (ยาแก้พิษ) และบท 3 (ยาอะไรก็ได้)
+  assert.deepStrictEqual(S.pendingOf(S.PL.c101, "ปรุงยา"), [1]);
+  bagInv(harry).mint = 1;
+  client.get("pkbook:act")(harry, { op: "give", qid: herbQ, lesson: "ปรุงยา|1" });
+  assert.deepStrictEqual(S.pendingOf(S.PL.c101, "ปรุงยา"), []);
+  assert.strictEqual(S.passedOf(S.PL.c101, "ปรุงยา"), 3);
+  assert.strictEqual(exported.creditsOf(harry), 3);
+  assert.ok(msgs(harry).some((m) => /ผ่าน ปรุงยา บท 1 แล้ว/.test(m)));
+  assert.deepStrictEqual(exported.progressOf(harry)["ปรุงยา"], { passed: 3, stamped: 3, total: 6, pending: 0 });
+});
+test("อาจารย์กดให้ผ่านเอง (ภารกิจยืนยันเอง)", () => {
+  assert.match(act("bookTeach", prof, "pass", { sub: "ปรุงยา", ch: 1, key: "c102", id: brewQ }), /Ron/);
+  assert.ok(S.PL.c102.lq[`ปรุงยา|1|${brewQ}`].done);
+});
+test("ลดจำนวนบทต่ำกว่าบทที่มีคนได้ตราไม่ได้", () => {
+  assert.ok(act("bookTeach", prof, "chapters", { sub: "ปรุงยา", n: 2 }).error);
+  assert.match(act("bookTeach", prof, "chapters", { sub: "ปรุงยา", n: 3 }), /3 บท/);
+});
+test("ยกเลิกตราล่าสุด: ตราและภารกิจบทนั้นหายไป", () => {
+  act("bookTeach", prof, "chapters", { sub: "ปรุงยา", n: 6 });
+  act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 2, keys: ["c102"] });
+  const h = state("bookTeach", prof).hist[0];
+  assert.strictEqual(h.ch, 2);
+  assert.match(act("bookTeach", prof, "undo", { id: h.id }), /1 คน/);
+  assert.strictEqual(S.PL.c102.stamps["ปรุงยา"], 1);
+  assert.ok(!S.LOG().some((l) => l.key === "c102" && l.q === "ตราประทับ ปรุงยา บทที่ 2"));
+});
+test("แอดมินเข้าใช้เป็นอาจารย์: ทำได้เฉพาะวิชาของอาจารย์คนนั้น · บันทึกว่า (แทน …)", () => {
+  const st = state("bookTeach", admin, { as: "c800" });
+  assert.deepStrictEqual(st.subs, ["ปรุงยา"]);
+  assert.ok(st.teachers.some((t) => t.key === "c800"));
+  assert.ok(act("bookTeach", admin, "stamp", { as: "c800", sub: "คาถา", ch: 1, keys: ["c103"] }).error);
+  act("bookTeach", admin, "stamp", { as: "c800", sub: "ปรุงยา", ch: 1, keys: ["c103"] });
+  assert.ok(S.LOG().some((l) => l.key === "c103" && l.kind === "stamp" && l.by === "Head (แทน Prof Grey)"));
+  assert.ok(state("bookTeach", admin, {}).subs.length >= 8, "แอดมินไม่เลือก = ทุกวิชา");
+});
+test("ระบบลงทะเบียนเรียน: วิชาในสมุดตามที่ลงทะเบียน · ชั้นปี · ไม้กายสิทธิ์ · ยังไม่ลงทะเบียน = ประทับไม่ได้", () => {
+  const reg = { c101: ["ปรุงยา", "คาถา"], c102: ["คาถา"] };
+  exported.setSource("school", {
+    subjects: () => ["ปรุงยา", "คาถา", "ดาราศาสตร์"], subjectsOf: (p) => reg[S.keyOf(p)] || [], yearOf: (p) => (S.keyOf(p) === "c101" ? 2 : 1), wandOf: () => "ไม้ฮอลลี่ 11 นิ้ว",
+  });
+  const v = S.bookView(harry);
+  assert.deepStrictEqual(v.subjects.map((s) => s.name), ["ปรุงยา", "คาถา"]);
+  assert.strictEqual(v.year, "ปี 2");
+  assert.strictEqual(v.wand, "ไม้ฮอลลี่ 11 นิ้ว");
+  assert.ok(v.registered);
+  assert.ok(act("bookTeach", prof, "stamp", { sub: "ปรุงยา", ch: 2, keys: ["c102"] }).error, "รอนไม่ได้ลงปรุงยา");
+  assert.ok(act("bookSet", admin, "subjects", { list: ["a"] }).error, "รายวิชามาจากระบบลงทะเบียน");
+  assert.deepStrictEqual(exported.finishedOf(harry), []);
+});
+test("ผ่านครบทุกบท = finishedOf ส่งชื่อวิชาให้ระบบลงทะเบียน", () => {
+  act("bookTeach", prof, "chapters", { sub: "ปรุงยา", n: 3 });
+  assert.deepStrictEqual(exported.finishedOf(harry), ["ปรุงยา"]);
+  exported.setSource("school", null);
+});
+
+// ---- ตั้งค่าสมุด ----
+test("ตั้งแท็บ: สูงสุด 6 · เปลี่ยนชื่อ/ปิดแท็บ สมุดเปลี่ยนตาม", () => {
+  const tabs = S.settings.tabs.map((t) => ({ ...t }));
+  tabs[2].n = "ภารกิจ"; tabs[0].on = true; tabs.push({ n: "โน้ต", t: "notes", on: true, who: "all" });
+  assert.match(act("bookSet", admin, "tabs", { tabs }), /บันทึก/);
+  assert.deepStrictEqual(S.bookView(harry).tabs.map((t) => t.n), ["ข้อมูลนักเรียน", "การเรียน", "ภารกิจ", "โน้ต"]);
+  assert.ok(act("bookSet", admin, "tabs", { tabs: tabs.concat(tabs) }).error);
+  assert.ok(act("bookSet", prof, "tabs", { tabs }).error);
+});
+test("กติกา: ดองได้กี่บทปรับได้", () => {
+  act("bookSet", admin, "rules", { limit: 3, caps: { hp: 50 } });
+  assert.strictEqual(S.settings.limit, 3);
+  assert.strictEqual(S.settings.caps.hp, 50);
+  assert.strictEqual(S.bookView(harry).limit, 3);
+});
+test("โน้ตส่วนตัวบันทึกได้", () => {
+  client.get("pkbook:act")(harry, { op: "notes", text: "จำ: ต้องไปห้องปรุงยา" });
+  assert.strictEqual(S.PL.c101.notes, "จำ: ต้องไปห้องปรุงยา");
+  assert.strictEqual(S.bookView(harry).notes, "จำ: ต้องไปห้องปรุงยา");
+});
+test("ระบบอื่นเพิ่มเงื่อนไขเองได้", () => {
+  assert.ok(exported.registerCondition("quidditch", { n: "ชนะควิดดิช", tgt: "none", unit: "นัด" }));
+  assert.ok(state("bookQuest", admin).conds.some((c) => c.k === "quidditch"));
+  act("bookQuest", admin, "save", { kind: "solo", name: "ชนะควิดดิช", cond: { type: "quidditch", n: 1 }, rw: [] });
+  const id = Object.values(S.QDB.list).find((q) => q.name === "ชนะควิดดิช").id;
+  exported.event(harry, "quidditch", {});
+  assert.ok(S.PL.c101.sq[id].done);
+  assert.ok(!exported.registerCondition("bad name", { n: "x" }));
+});
+
+// ---- ผูกกับตัวละคร ----
+test("ออกแล้วเข้าใหม่ได้ player id ใหม่: ยังเป็นข้อมูลเดิม", () => {
+  fire("playerDisconnect", harry);
+  active.delete(3);
+  const again = mkPlayer(33, "Harry", null);
+  players = players.filter((p) => p !== harry).concat(again);
+  fire("hmp:character:loaded", { player: again, character: { id: 101, firstName: "Harry", lastName: "Potter" } });
+  active.set(33, 101);
+  flush();
+  assert.strictEqual(S.keyOf(again), "c101");
+  assert.strictEqual(S.PL.c101.name, "Harry Potter");
+  assert.strictEqual(S.bookView(again).credits, 3);
+});
+test("/checkbook บอกสถานะ · /book เปิดสมุด", () => {
+  const p = players.find((x) => x.id === 33);
+  S.onChat(p, "/checkbook", "checkbook");
+  const t = chat.filter(([id]) => id === 33).map(([, s]) => s).join("\n");
+  assert.ok(t.includes(`Portkey_Book v${S.VERSION}`));
+  assert.ok(/กระเป๋า ✅/.test(t) && /เมนู Home ✅/.test(t) && /หน่วยกิต 3/.test(t));
+  S.onChat(admin, "/checkbook", "checkbook");
+  assert.ok(chat.some(([id, s]) => id === 1 && /\[แอดมิน\]/.test(s) && /ตกปลา/.test(s)));
+  S.onChat(p, "/book", "book");
+  assert.ok(last(p, "pkbook:open"));
+});
+test("บันทึกไฟล์ลง data/Portkey_Book", () => {
+  S.flushAll();
+  for (const f of ["settings", "quests", "state", "players", "log"]) assert.ok(fs.existsSync(path.join(DATA, f + ".json")), f);
+  const pl = JSON.parse(fs.readFileSync(path.join(DATA, "players.json"), "utf8"));
+  assert.ok(pl.c101 && !pl["3"] && !pl["33"], "เก็บตามตัวละคร ไม่ใช่ player id");
+});
+test("ไม่มี error ใน console", () => assert.strictEqual(errors.length, 0, errors.join("\n")));
+
+// ui.test.js ใช้ข้อมูลจริงจากเซิร์ฟจำลองนี้ไปเปิดหน้าจอ
+if (process.env.PKBOOK_DUMP) {
+  const p = players.find((x) => x.id === 33);
+  fs.writeFileSync(process.env.PKBOOK_DUMP, JSON.stringify({
+    quest: state("bookQuest", admin), teach: state("bookTeach", prof, { sub: "ปรุงยา", ch: 2, all: true }), teachAdm: state("bookTeach", admin, { as: "c800", all: true }), set: state("bookSet", admin),
+    book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
+  }));
+}
+console.info(`\n${pass} passed`);

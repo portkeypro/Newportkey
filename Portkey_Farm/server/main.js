@@ -12,7 +12,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.0.2";
+const VERSION = "3.1.0";
+// v3.1.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
 // v3.0.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfarm:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -857,6 +859,7 @@ onClient("pkfarm:plant", (player, d) => {
   const free = freeSlots(r.pt, t).sort((a, b) => a.i - b.i).slice(0, n);
   for (const f of free) createPlant(player, t, r.pt, f.i, fert, now);
   save("plants");
+  questEvent(player, "plant", { id: t.seed, name: t.name, n });   // v3.1.0 ภารกิจ: ปลูกพืช
   // บัวลอยรดน้ำเหนือกระถาง + ผู้เล่นโบกไม้กายสิทธิ์
   const sum = free.reduce((a, f) => { const w = slotPos(r.b, f.s); a.x += w.x; a.y += w.y; a.z = Math.max(a.z, w.z); return a; }, { x: 0, y: 0, z: -Infinity });
   const me = posOf(player);
@@ -1064,6 +1067,7 @@ onClient("pkfarm:harvest", (player, d) => {
     const g = bag().giveMany(player, gets);
     if (!g.ok) { send(player, "pkfarm:got", { items: [], bad: `กระเป๋าเต็ม เก็บไม่ได้${g.msg ? ` (${g.msg})` : ""}`, pos: gotPos(settings.harvest.got) }); return; }
   }
+  for (const g of gets) if (!seedIds.has(g.itemId)) questEvent(player, "farm", { id: g.itemId, name: bag().itemLabel(g.itemId), n: g.qty });   // v3.1.0 ภารกิจ: เก็บผลผลิต (+ เก็บไอเทมได้เอง)
   tellStolen(player, r.inside, r.pt);
   for (const p of r.inside) removePlant(p, null);
   // v2.3.4 ข้อความพิเศษตอนเก็บ (ตั้งแยกต่อพืช)

@@ -21,7 +21,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
+// v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
 // v1.7.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfish:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -722,6 +724,7 @@ function landFish(p, s, fish, tier) {
   R.byFish[fish.id] = (R.byFish[fish.id] || 0) + 1;
   const first = R.byFish[fish.id] === 1;
   save("players");
+  questEvent(p, "fish", { id: itemId, name: fish.label, n: 1 });   // v1.10.0 ภารกิจ: ตกปลา (+ เก็บไอเทมได้เอง)
   s.last = { itemId, until: now() + config.timing.afterCatch * 1000 };
   log("fishCatch", p, null, { fish: fish.id, tier });
   const leap = worldLeap(p, tier, lockYaw, modelFor(fish));

@@ -14,7 +14,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Letter";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
+// v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 const VID = "letter";                       // รหัสในกระเป๋า v:letter:<id>
 const BLANK_LABEL = "จดหมาย";
 const BLANK_ID = "letter_paper";            // ใช้ตอนเซิร์ฟยังไม่มีไอเท็มชื่อ "จดหมาย"
@@ -243,6 +245,7 @@ function sendLetter(player, raw) {
   letters.pending[to].push(letter);
   save("letters");
   lastSend.set(me, Date.now());
+  questEvent(player, "letter", { id: to, name: letter.toName, n: 1 });   // v1.2.0 ภารกิจ: ส่งจดหมาย
   const rp = playerOfCid(to);
   if (rp) pushOwl(rp);
   return result(true, `ส่งจดหมายถึง ${letter.toName} แล้ว`);

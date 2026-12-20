@@ -23,7 +23,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
+// v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -683,6 +685,8 @@ function collect(p) {
     const res = B.give(p, potionItemOf(r.id), b.qty);
     if (res && res.ok === false) { full = res.msg || "กระเป๋าเต็ม"; return true; }
     got.push(`${r.icon} ${r.label} x${b.qty}`);
+    questEvent(p, "brew", { id: potionItemOf(r.id), name: r.label, n: b.qty });   // v1.11.0 ภารกิจ: ปรุงยา
+    questEvent(p, "craft", { id: potionItemOf(r.id), name: r.label, n: b.qty });  // คราฟจากหม้อปรุงยา
     R.brewed = (R.brewed || 0) + b.qty;
     R.byRecipe[r.id] = (R.byRecipe[r.id] || 0) + b.qty;
     return false;
