@@ -12,7 +12,32 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.0.1";
+const VERSION = "3.0.2";
+
+// v3.0.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfarm:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
+// เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
+const guardApi = () => { try { const g = Exports.get("sixski-admin", "api"); return g && typeof g.report === "function" ? g : null; } catch { return null; } };
+function watch(player, what, pts, detail) {
+  const g = guardApi();
+  try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
+  console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
+}
+const RATE = { "pkfarm:gizSet": [400, 5000], "pkfarm:placeAim": [400, 5000], "pkfarm:gizOp": [200, 5000], "pkfarm:placeOp": [200, 5000], "pkfarm:setupOp": [200, 5000], "pkfarm:hvaOp": [200, 5000], "pkfarm:plant": [30, 10000], "pkfarm:harvest": [20, 10000], "pkfarm:harvestBegin": [30, 10000] };
+const rateSeen = new Map();
+function rateOk(player, name) {
+  const [max, ms] = RATE[name] || [60, 5000];
+  const g = guardApi();
+  try { if (g && typeof g.rate === "function") return g.rate(player, name, max, ms, { res: RES }); } catch (e) { console.error(`[${RES}] rate failed: ${e && e.message}`); }
+  const k = `${player && player.id}|${name}`, t = Date.now(), a = (rateSeen.get(k) || []).filter((x) => x > t - ms); a.push(t); rateSeen.set(k, a);
+  if (a.length === max + 1) watch(player, `ส่ง "${name}" ถี่ผิดปกติ`, 1);
+  return a.length <= max;
+}
+function onClient(name, fn) {
+  Events.onClient(name, (player, ...rest) => {
+    try { if (!rateOk(player, name)) return; } catch (e) { console.error(`[${RES}] guard ${name} failed: ${e && e.message}`); }
+    return fn(player, ...rest);
+  });
+}
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -783,7 +808,7 @@ function fertViews(player) {
     return { ...v, label: f.label || v.label, mult: f.mult, ab: f.ab || {}, abText: abText(f.ab) };
   });
 }
-Events.onClient("pkfarm:open", (player, d) => {
+onClient("pkfarm:open", (player, d) => {
   if (!bag() || !d) return;
   const r = checkPoint(player, String(d.id || ""));
   if (!r.pt) return toast(player, r.msg, false);
@@ -810,7 +835,7 @@ Events.onClient("pkfarm:open", (player, d) => {
   const fv = fertViews(player);
   send(player, "pkfarm:picker", { id: r.pt.id, name: r.pt.name, mana, manaOn: mana !== null, ferts: fv, fertOn: fv.length > 0, seeds });
 });
-Events.onClient("pkfarm:plant", (player, d) => {
+onClient("pkfarm:plant", (player, d) => {
   if (!bag() || !d) return;
   const r = checkPoint(player, String(d.id || ""));
   if (!r.pt) return toast(player, r.msg, false);
@@ -947,7 +972,7 @@ function deliverStolen(player) {
   delete stealBox.byOwner[k]; save("steal");
   box.slice(-5).forEach((x, i) => setTimeout(() => send(player, "pkfarm:steal", { msg: `ตอนคุณไม่อยู่: ${x.msg}`, pos: stealPos(settings.harvest.steal) }), 2500 + i * 3500));
 }
-Events.onClient("pkfarm:harvestBegin", (player, d) => {
+onClient("pkfarm:harvestBegin", (player, d) => {
   if (!d) return;
   const r = ripePot(player, String(d.id || ""));
   if (!r.pt) { harvesting.delete(player.id); return toast(player, r.msg, false); }
@@ -1014,12 +1039,15 @@ function plantFx(player, sets, spot, endMs, fertDone) {
   return { anim: !!sets.anim };
 }
 function stopFx(player, h) { if (h && h.fx && effOk()) { try { effects().stop(player); } catch { /* ไม่เป็นไร */ } } }
-Events.onClient("pkfarm:harvestCancel", (player) => { const h = harvesting.get(player.id); if (harvesting.delete(player.id)) { send(player, "pkfarm:clipStop", {}); stopFx(player, h); } });
-Events.onClient("pkfarm:harvest", (player, d) => {
+onClient("pkfarm:harvestCancel", (player) => { const h = harvesting.get(player.id); if (harvesting.delete(player.id)) { send(player, "pkfarm:clipStop", {}); stopFx(player, h); } });
+onClient("pkfarm:harvest", (player, d) => {
   const h = harvesting.get(player.id);
   harvesting.delete(player.id);
   if (!d || !h || h.id !== d.id || !bag()) return;
-  if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) return toast(player, "กดค้างให้ครบเวลาก่อน", false);
+  if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) {
+    if (Date.now() - h.t < settings.harvest.holdSec * 500) watch(player, "เก็บผลผลิตเร็วกว่าเวลากดค้างมาก", 1, `${Date.now() - h.t}ms`); // v3.0.2
+    return toast(player, "กดค้างให้ครบเวลาก่อน", false);
+  }
   const r = ripePot(player, h.id);
   if (!r.pt) return toast(player, r.msg, false);
   const sum = new Map(), seedIds = new Set();
@@ -1078,7 +1106,7 @@ Events.on("chatCommand", (player, message, command) => {
   send(player, "pkfarm:state", clientState());
   setTimeout(() => send(player, "pkfarm:diag", {}), 500);
 });
-Events.onClient("pkfarm:diagRes", (player, raw) => {
+onClient("pkfarm:diagRes", (player, raw) => {
   let c = raw; if (typeof c === "string") { try { c = JSON.parse(c); } catch { c = {}; } }
   c = c || {};
   let propsN = -1; try { propsN = props() ? (props().list() || []).length : -1; } catch { propsN = -2; }
@@ -1089,7 +1117,7 @@ Events.onClient("pkfarm:diagRes", (player, raw) => {
   try { admin().say(player, `🌱 farmcheck · ${srv}`, true); admin().say(player, `🌱 ${cli}`, true); admin().say(player, `🌱 สรุป: ${why}`, why === "ปกติ"); } catch { /* ไม่เป็นไร */ }
   console.log(`[${RES}] farmcheck ${player.nickname || player.id}: ${srv} | ${JSON.stringify(c)}`);
 });
-Events.onClient("pkfarm:hello", (player) => { send(player, "pkfarm:state", clientState()); deliverStolen(player); });
+onClient("pkfarm:hello", (player) => { send(player, "pkfarm:state", clientState()); deliverStolen(player); });
 // v2.8.0 ทดสอบ: /seedtest เสกเมล็ดกับปุ๋ยเข้ากระเป๋าตัวเอง · /pottable ตั้งโต๊ะปลูกของเกมจากที่เล็งอยู่ (แอดมินฟาร์ม)
 // แผงเมล็ด/ปุ๋ยในกระเป๋าขึ้นใต้หน้าต่างของเกมเมื่อกด F ตรงโต๊ะเหล่านี้ (ฝั่งผู้เล่นอยู่ที่ client/main.js)
 const SEED_TEST_N = 3, FERT_TEST_N = 5;
@@ -1145,7 +1173,7 @@ function isPotLike(key, name) {
   for (const m of POT_MODELS) if (m && s.includes(String(m))) return true;
   return false;
 }
-Events.onClient("pkfarm:aimRes", (player, raw) => {
+onClient("pkfarm:aimRes", (player, raw) => {
   if (!can(player, "farmPoints")) return;   // ผู้เล่นทั่วไปส่งคีย์โต๊ะมาเองไม่ได้
   let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
   d = d || {};
@@ -1170,7 +1198,7 @@ Events.onClient("pkfarm:aimRes", (player, raw) => {
   save("pottables"); pushAll();
   farmSay(player, `🪴 ตั้งโต๊ะปลูกแล้ว: ${name} (รวม ${potData.list.length} โต๊ะ)`, true);
 });
-Events.onClient("pkfarm:panelReq", (player) => { if (bagOk()) send(player, "pkfarm:panel", panelData(player)); });
+onClient("pkfarm:panelReq", (player) => { if (bagOk()) send(player, "pkfarm:panel", panelData(player)); });
 Events.on("playerDisconnect", (player) => { harvesting.delete(player.id); });
 // v2.4.1 บอกคลังเอฟเฟกต์ว่าฟาร์มใช้ชุดไหนอยู่ที่ไหน (ขึ้นในบรรทัด "ใช้อยู่ที่")
 function registerFxUsage() {
@@ -1952,7 +1980,7 @@ function placeDropGround(player, b, tp) {
   startBuild(player, { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
     tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: { propId: "", pointId: pt.id } });
 }
-Events.onClient("pkfarm:placeAim", (player, d) => {
+onClient("pkfarm:placeAim", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "place" || !d) return;
   const x = Number(d.x), y = Number(d.y), z = Number(d.z), yaw = Number(d.yaw);
   if (![x, y, z].every(Number.isFinite)) return;
@@ -1961,7 +1989,7 @@ Events.onClient("pkfarm:placeAim", (player, d) => {
   b.pos = { ...b.pos, x, y, z, yaw: Number.isFinite(yaw) ? yaw : b.pos.yaw, areaId: at ? at.areaId : b.pos.areaId };
   placeShow(b);
 });
-Events.onClient("pkfarm:placeOp", (player, d) => {
+onClient("pkfarm:placeOp", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "place" || !d) return;
   if (!can(player, "farmPoints")) return stopBuild(player);
   const op = String(d.op || "");
@@ -2300,7 +2328,7 @@ function canOp(player, b, op, v) {
     return finish(player);
   }
 }
-Events.onClient("pkfarm:gizSet", (player, d) => {
+onClient("pkfarm:gizSet", (player, d) => {
   const b = builds.get(player.id); if (!b || !d) return;
   if (b.kind === "can") return canSet(player, b, d.pose || {});
   if (!can(player, "farmPoints")) return stopBuild(player);
@@ -2342,7 +2370,7 @@ function sendHva(player, b) {
     tl: FX_HV_KINDS.map((k) => ({ k, id: eff[k] || "", sec: eff[k] ? len(k, eff[k]) : 0 })) });
   tellAdmin(player, b);
 }
-Events.onClient("pkfarm:hvaOp", (player, d) => {
+onClient("pkfarm:hvaOp", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "hva" || !d) return;
   const op = String(d.op || "");
   if (op === "target") { const t = String(d.v || ""); b.target = t && typeById(t) ? t : ""; hvaPlant(b); return sendHva(player, b); }
@@ -2391,7 +2419,7 @@ function sendGotPos(player, b) {
   send(player, "pkfarm:gotpos", { on: true, got: b.got, steal: b.steal, sample, stealMsg: stealText(b.stealTpl, `${nm} 2 ต้น`, "เรือนกระจก 3", " Ron ") });
   tellAdmin(player, b);
 }
-Events.onClient("pkfarm:gotposSave", (player, d) => {
+onClient("pkfarm:gotposSave", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "got") return;
   if (!anyPerm(player, "farmSettings")) return finish(player);
   const g = gotPos((d && d.got) || b.got), st = stealPos((d && d.steal) || b.steal);
@@ -2402,7 +2430,7 @@ Events.onClient("pkfarm:gotposSave", (player, d) => {
   try { admin().sendToAdminUI(player, "farm.gotSaved", { got: settings.harvest.got, steal: settings.harvest.steal }); } catch { /* ไม่เป็นไร */ }
   finish(player);
 });
-Events.onClient("pkfarm:gotposCancel", (player) => {
+onClient("pkfarm:gotposCancel", (player) => {
   const b = builds.get(player.id); if (!b || b.kind !== "got") return;
   toast(player, "ยกเลิก ตำแหน่งไม่เปลี่ยน"); finish(player);
 });
@@ -2441,7 +2469,7 @@ function hpOp(player, b, op, v) {
     return finish(player);
   }
 }
-Events.onClient("pkfarm:gizOp", (player, d) => {
+onClient("pkfarm:gizOp", (player, d) => {
   const b = builds.get(player.id); if (!b || !d) return;
   if (b.kind === "can") return canOp(player, b, String(d.op || ""), d.v);
   if (b.kind === "hp") return hpOp(player, b, String(d.op || ""), d.v);
@@ -2580,10 +2608,10 @@ function setupOp(player, b, op, v) {
     return sendSetup(player, b);
   }
 }
-Events.onClient("pkfarm:setupOp", (player, d) => { const b = builds.get(player.id); if (b && b.kind === "setup" && d) setupOp(player, b, String(d.op || ""), d.v); });
+onClient("pkfarm:setupOp", (player, d) => { const b = builds.get(player.id); if (b && b.kind === "setup" && d) setupOp(player, b, String(d.op || ""), d.v); });
 
 // ---- คลิกในฉาก (ยิงเส้นจากกล้อง) ----
-Events.onClient("pkfarm:aimHit", (player, d) => {
+onClient("pkfarm:aimHit", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "setup" || !d) return;
   if (!can(player, "farmPoints")) return stopBuild(player);
   const hit = { x: Number(d.x), y: Number(d.y), z: Number(d.z) };

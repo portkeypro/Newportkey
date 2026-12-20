@@ -10,7 +10,32 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.0.1";
+const VERSION = "1.0.2";
+
+// v1.0.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkshop:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
+// เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
+const guardApi = () => { try { const g = Exports.get("sixski-admin", "api"); return g && typeof g.report === "function" ? g : null; } catch { return null; } };
+function watch(player, what, pts, detail) {
+  const g = guardApi();
+  try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
+  console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
+}
+const RATE = { "pkshop:buildOp": [400, 5000], "pkshop:buy": [20, 10000], "pkshop:sell": [20, 10000] };
+const rateSeen = new Map();
+function rateOk(player, name) {
+  const [max, ms] = RATE[name] || [60, 5000];
+  const g = guardApi();
+  try { if (g && typeof g.rate === "function") return g.rate(player, name, max, ms, { res: RES }); } catch (e) { console.error(`[${RES}] rate failed: ${e && e.message}`); }
+  const k = `${player && player.id}|${name}`, t = Date.now(), a = (rateSeen.get(k) || []).filter((x) => x > t - ms); a.push(t); rateSeen.set(k, a);
+  if (a.length === max + 1) watch(player, `ส่ง "${name}" ถี่ผิดปกติ`, 1);
+  return a.length <= max;
+}
+function onClient(name, fn) {
+  Events.onClient(name, (player, ...rest) => {
+    try { if (!rateOk(player, name)) return; } catch (e) { console.error(`[${RES}] guard ${name} failed: ${e && e.message}`); }
+    return fn(player, ...rest);
+  });
+}
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
 const PAGE_ID = "shop";
@@ -270,8 +295,8 @@ function refreshShopFor(shopId) { for (const pl of allOnline()) if (openShops.ge
 // ผู้เล่น: เปิดร้าน / ซื้อ / ขาย
 // ---------------------------------------------------------------------
 const inRange = (player, shop) => dist(posOf(player), shop) <= settings.shopRangeM * 100;
-Events.onClient("pkshop:hello", (player) => pushMe(player));
-Events.onClient("pkshop:open", (player, p) => {
+onClient("pkshop:hello", (player) => pushMe(player));
+onClient("pkshop:open", (player, p) => {
   const shop = p && findShop(p.id);
   if (!shop) return;
   if (!bag()) return msg(player, "ร้านปิดอยู่ (ไม่พบ Portkey_Bag 2.1.0)", false);
@@ -279,8 +304,8 @@ Events.onClient("pkshop:open", (player, p) => {
   openShops.set(player.id, shop.id);
   send(player, "pkshop:ui", { data: shopView(shop, player) });
 });
-Events.onClient("pkshop:closed", (player) => { openShops.delete(player.id); });
-Events.onClient("pkshop:buy", (player, p) => {
+onClient("pkshop:closed", (player) => { openShops.delete(player.id); });
+onClient("pkshop:buy", (player, p) => {
   if (!p) return;
   const B = bag(); if (!B) return msg(player, "ร้านปิดอยู่", false);
   const shop = findShop(p.shopId);
@@ -306,7 +331,7 @@ Events.onClient("pkshop:buy", (player, p) => {
   msg(player, `ซื้อ${d.label} x${qty} (-${cost} ${cur})`);
   refreshShop(player);
 });
-Events.onClient("pkshop:sell", (player, p) => {
+onClient("pkshop:sell", (player, p) => {
   if (!p) return;
   const B = bag(); if (!B) return msg(player, "ร้านปิดอยู่", false);
   const shop = findShop(p.shopId);
@@ -372,7 +397,7 @@ function stopBuild(player, reopen) {
   send(player, "pkshop:build", { on: false });
   if (reopen) { try { host().release(player, PAGE_ID); } catch { /* ไม่เป็นไร */ } }
 }
-Events.onClient("pkshop:buildOp", (player, d) => {
+onClient("pkshop:buildOp", (player, d) => {
   const b = shopBuilds.get(player.id); if (!b || !d) return;
   if (!can(player, "shopManage")) return stopBuild(player, true);
   if (d.op === "rotL" || d.op === "rotR") { b.rot += d.op === "rotL" ? -15 : 15; updateGhost(player, true); return; }

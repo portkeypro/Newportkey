@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.6.1";
+const VERSION = "2.6.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -189,6 +189,39 @@ if (!settings.hotKeysV261) {
 }
 
 const catalog = store("items", {});
+// v2.6.2 กันโกง: ทุกคำสั่งจากเครื่องผู้เล่น (pkbag:*) ผ่านด่านนี้ก่อน
+// - itemId ต้องเป็นข้อความธรรมดา ไม่ใช่ชื่อพิเศษของ JavaScript (__proto__ constructor ...) ที่ทำให้ข้อมูลกระเป๋าเสีย
+// - จำกัดความถี่ต่อคำสั่ง · เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
+const ownKey = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const BAD_KEYS = new Set(Object.getOwnPropertyNames(Object.prototype).concat(["prototype"]));
+const okItemId = (id) => typeof id === "string" && id.length > 0 && id.length <= 80 && !BAD_KEYS.has(id);
+const guardApi = () => { try { const g = Exports.get("sixski-admin", "api"); return g && typeof g.report === "function" ? g : null; } catch { return null; } };
+function watch(player, what, pts, detail) {
+  const g = guardApi();
+  try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
+  console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
+}
+const RATE = { "pkbag:give": [10, 10000], "pkbag:giveMoney": [10, 10000], "pkbag:drop": [20, 10000], "pkbag:use": [15, 5000], "pkbag:useHot": [15, 5000] };
+const rateSeen = new Map();
+function rateOk(player, name) {
+  const [max, ms] = RATE[name] || [60, 5000];
+  const g = guardApi();
+  try { if (g && typeof g.rate === "function") return g.rate(player, name, max, ms, { res: RES }); } catch (e) { console.error(`[${RES}] rate failed: ${e && e.message}`); }
+  const k = `${player.id}|${name}`, t = Date.now(), a = (rateSeen.get(k) || []).filter((x) => x > t - ms); a.push(t); rateSeen.set(k, a);
+  if (a.length === max + 1) watch(player, `ส่ง "${name}" ถี่ผิดปกติ`, 1);
+  return a.length <= max;
+}
+function onClient(name, fn) {
+  Events.onClient(name, (player, p, ...rest) => {
+    try {
+      if (!rateOk(player, name)) return;
+      if (p && typeof p === "object" && ownKey(p, "itemId") && !okItemId(p.itemId)) {
+        return watch(player, `ส่งรหัสไอเท็มผิดรูปแบบมาที่ "${name}"`, 3, JSON.stringify(p.itemId).slice(0, 60));
+      }
+    } catch (e) { console.error(`[${RES}] guard ${name} failed: ${e && e.message}`); }
+    return fn(player, p, ...rest);
+  });
+}
 // v1.4.2: เติมไอเท็มจากค่าเริ่มต้นที่ยังไม่มีในเซิร์ฟ โดยไม่ทับของเดิม
 // v2.0.0: เติมแต่ละรหัสแค่ครั้งเดียว (จำไว้ที่ settings.seededIds) · ของที่แอดมินลบแล้วไม่เติมกลับ
 //         เซิร์ฟที่มีไอเท็มอยู่แล้วตอนอัปเป็น 2.0.0: ถือว่าเติมครบแล้ว (ไม่ปลุกของที่เคยลบไปกลับมา)
@@ -285,7 +318,7 @@ const itemWeight = (id) => intWeight(catalog[id]?.weight);
 function weightOf(a) { return Object.entries(a.items).reduce((t, [id, n]) => t + n * itemWeight(id), 0); }
 // เช็กว่าใส่ไอเท็มเพิ่มได้ไหม (ทั้งหมดหรือไม่ได้เลย)
 function canAdd(a, id, n) {
-  const def = catalog[id];
+  const def = okItemId(id) && ownKey(catalog, id) ? catalog[id] : null; // v2.6.2
   if (!def) return { ok: false, msg: "ไม่มีไอเท็มนี้" };
   const max = Math.max(1, Number(def.maxStack) || 10);
   const have = a.items[id] || 0;
@@ -307,7 +340,7 @@ function addItem(a, id, n) {
   return { ok: true };
 }
 function takeItem(a, id, n) {
-  if (!a.items[id] || a.items[id] < n) return false;
+  if (!okItemId(id) || !ownKey(a.items, id) || !(a.items[id] >= n)) return false; // v2.6.2
   a.items[id] -= n;
   if (a.items[id] <= 0) {
     delete a.items[id];
@@ -1218,20 +1251,20 @@ const extActions = {
 };
 
 // v1.9.0 ปุ่ม ← → ↑ ระหว่างไล่ดูในจอเกม → ส่งต่อให้หน้าเมนู
-Events.onClient("pkbag:browseOp", (player, d) => {
+onClient("pkbag:browseOp", (player, d) => {
   if (!browsing.has(player.id) || !d || !["prev", "next", "search"].includes(d.op)) return;
   try { admin().sendToAdminUI(player, "bag.browse", { op: d.op }); } catch { /* ไม่เป็นไร */ }
 });
 // ---------------------------------------------------------------------
 // คำขอจากฝั่งผู้เล่น
 // ---------------------------------------------------------------------
-Events.onClient("pkbag:hello", (player) => { acct(player); pushBag(player); });
-Events.onClient("pkbag:open", (player) => { openBags.add(player.id); openBag(player); });
-Events.onClient("pkbag:closed", (player) => { openBags.delete(player.id); });
+onClient("pkbag:hello", (player) => { acct(player); pushBag(player); });
+onClient("pkbag:open", (player) => { openBags.add(player.id); openBag(player); });
+onClient("pkbag:closed", (player) => { openBags.delete(player.id); });
 
 // ใช้คำสั่งคลิกขวา { itemId, cmd: "i:use" } (ไม่ส่ง cmd = คำสั่งแรก)
-Events.onClient("pkbag:use", (player, p) => { if (p && typeof p.itemId === "string") runCmd(player, p.itemId, typeof p.cmd === "string" ? p.cmd : ""); });
-Events.onClient("pkbag:useHot", (player, p) => {
+onClient("pkbag:use", (player, p) => { if (p && typeof p.itemId === "string") runCmd(player, p.itemId, typeof p.cmd === "string" ? p.cmd : ""); });
+onClient("pkbag:useHot", (player, p) => {
   const slot = Math.trunc(Number(p && p.slot));
   if (!(slot >= 0 && slot < HOT_SLOTS)) return;
   const a = acct(player);
@@ -1261,7 +1294,7 @@ function hotView(player) {
   });
 }
 
-Events.onClient("pkbag:drop", (player, p) => {
+onClient("pkbag:drop", (player, p) => {
   if (!p) return;
   if (catalog[p.itemId] && catalog[p.itemId].noDrop) return msg(player, `${catalog[p.itemId].label} ทิ้งไม่ได้`, false);
   const a = acct(player);
@@ -1273,7 +1306,7 @@ Events.onClient("pkbag:drop", (player, p) => {
   refreshBag(player);
 });
 
-Events.onClient("pkbag:give", (player, p) => {
+onClient("pkbag:give", (player, p) => {
   if (!p) return;
   if (catalog[p.itemId] && catalog[p.itemId].noGive) return msg(player, `${catalog[p.itemId].label} ให้คนอื่นไม่ได้`, false);
   const t = admin() && admin().bySid(p.sid);
@@ -1306,13 +1339,13 @@ function nearbyPlayers(player, rangeM) {
   }
   return out.sort((x, y) => x.distM - y.distM);
 }
-Events.onClient("pkbag:nearby", (player, p) => {
+onClient("pkbag:nearby", (player, p) => {
   const kind = p && p.kind === "item" ? "item" : "money";
   const rangeM = settings.moneyRangeM;
   send(player, "pkbag:nearby", { kind, rangeM, list: nearbyPlayers(player, rangeM) });
 });
 // v1.7.0: ให้เงินผู้เล่นที่ยืนใกล้ { cur: "s" ซิกเกิ้ล | "g" เกลเลียน, sid, amount }
-Events.onClient("pkbag:giveMoney", (player, p) => {
+onClient("pkbag:giveMoney", (player, p) => {
   if (!p) return;
   const cur = p.cur === "g" ? "g" : "s";
   const field = cur === "g" ? "galleon" : "money";
@@ -1337,7 +1370,7 @@ Events.onClient("pkbag:giveMoney", (player, p) => {
 });
 
 // v1.7.3: ลากจัดเรียงไอเท็ม { itemId, to: เลขช่องในแท็บทั้งหมด } หรือ { itemId, swap: itemId } · { reset: true } = เรียงอัตโนมัติ
-Events.onClient("pkbag:move", (player, p) => {
+onClient("pkbag:move", (player, p) => {
   const a = acct(player);
   if (!p) return;
   if (p.reset) { delete a.slots; save("players"); return refreshBag(player); }
@@ -1356,14 +1389,14 @@ Events.onClient("pkbag:move", (player, p) => {
   refreshBag(player);
 });
 
-Events.onClient("pkbag:fav", (player, p) => {
+onClient("pkbag:fav", (player, p) => {
   const a = acct(player);
   if (!p || !a.items[p.itemId]) return;
   a.fav = a.fav.includes(p.itemId) ? a.fav.filter((x) => x !== p.itemId) : [...a.fav, p.itemId];
   save("players");
   refreshBag(player);
 });
-Events.onClient("pkbag:hot", (player, p) => {
+onClient("pkbag:hot", (player, p) => {
   const a = acct(player);
   if (!p) return;
   const slot = Math.trunc(Number(p.slot));

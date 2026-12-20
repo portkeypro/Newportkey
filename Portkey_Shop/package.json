@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Shop",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "author": "Portkey",
   "description": "ร้านค้า NPC + ป้ายภาษาไทยเหนือหัว + ซื้อ/ขาย (รับซื้อ จำกัดต่อวัน) · หน้า 🏪 ร้านค้า ในเมนู ADMIN (ต้องมี Portkey_Bag 2.1.0+ และ sixski-admin v1.9.1+)",
   "mafiahub": {
