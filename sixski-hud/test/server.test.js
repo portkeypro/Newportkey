@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.6.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.6.1 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.6.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.6.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -621,6 +621,22 @@ test("v2.6 faint takes EXP (default 50), stops at 0 and keeps level, 0 = off, no
   const q = w5.addPlayer(bodyPlayer(1, "acc1", "Ginny", { health: 10 })); seconds(w5, 10);
   assert.ok(q.has("ragdoll", true), "still faints");
   assert.ok(w5.errors.some((e) => e.includes("cannot take 50 EXP")), w5.errors.join("|"));
+});
+
+test("v2.6.1 chat off: no [HUD] hunger / faint / EXP messages, still faints; /checkhud still answers", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 0 });
+  assert.strictEqual(w.api().getConfig().starve.chat, true, "on by default");
+  w.api().setConfig({ starve: { chat: false } });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Luna", { health: 10 }));
+  seconds(w, 10);
+  assert.ok(p.has("ragdoll", true), "still faints");
+  assert.ok(!p.chat.some((c) => /thirsty|collapsed|EXP/.test(c)), p.chat.join("|"));
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((c) => c.includes("chat messages OFF")));
+  const w2 = starveWorld(tmp(), { food: 50, water: 0 });
+  const q = w2.addPlayer(bodyPlayer(1, "acc1", "Cho", { health: 1000 }));
+  seconds(w2, 10);
+  assert.ok(q.chat.some((c) => c.includes("thirsty")), "on = message shown");
 });
 
 test("no hospital set: wakes where they fell and logs it", () => {
