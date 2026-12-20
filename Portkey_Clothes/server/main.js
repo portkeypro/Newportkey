@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.0.1
 // ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
 // ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
 // - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory";
 const PAGE_ID = "clothes";
 
