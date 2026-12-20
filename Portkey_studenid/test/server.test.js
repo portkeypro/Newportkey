@@ -1,4 +1,4 @@
-// เทสจำลองเซิร์ฟ: node test/server.test.js
+// เทสจำลองเซิร์ฟ: node test/server.test.js · กระเป๋าเก่ากว่า 2.7.0 (บัตรแบบเดิม ไอเท็มธรรมดา) · รูปตามบ้านอยู่ใน test/bagicon.test.js
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -7,6 +7,7 @@ const path = require("node:path");
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pksid-"));
 process.env.PKSID_DATA_DIR = DATA;
+process.env.PKSID_BAG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "pksid-bag-"));   // ไม่คัดลอกรูปเข้า Portkey_Bag ของ repo
 // บัตรเวอร์ชันเก่า (ผูกกับ accountId) ต้องย้ายมาเป็นของตัวละคร
 fs.writeFileSync(path.join(DATA, "cards.json"), JSON.stringify({ "acc-legacy": { name: "Old Timer", owl: "4321", year: 3, photo: "", house: "Ravenclaw", given: true, at: 1 } }));
 
@@ -44,7 +45,7 @@ const catalog = {}, inv = new Map(); const menus = new Map();
 const bagInv = (p) => { if (!inv.has(p.accountId)) inv.set(p.accountId, {}); return inv.get(p.accountId); };
 const bagApi = {
   registerItem: (id, def) => { catalog[id] = { ...def }; return true; },
-  ensureItem: () => { throw new Error("should use registerItem"); },
+  ensureItem: (id, def) => { if (id === "student_id_card") throw new Error("should use registerItem"); if (!catalog[id]) catalog[id] = { ...def }; return true; },
   item: (id) => (catalog[id] ? { id, label: catalog[id].label } : null),
   count: (p, id) => bagInv(p)[id] || 0,
   give: (p, id, n) => { const b = bagInv(p); if ((b[id] || 0) + n > (catalog[id].maxStack || 10)) return { ok: false, msg: "เต็ม" }; b[id] = (b[id] || 0) + n; return { ok: true }; },
@@ -209,8 +210,9 @@ test("/checkid บอกสถานะบัตรในแชท", () => {
   assert.match(text, /ตัวละคร: เลข 101/);
   assert.ok(!/OWL/i.test(text), "/checkid ไม่มี OWL POST");
   assert.match(text, /บัตรของคุณ: (Year \d|Graduated) · ได้บัตรแล้ว/);
-  assert.match(text, /ในกระเป๋า 1 ใบ/);
-  assert.match(text, /ล็อกไม่ให้ให้คนอื่น\/ทิ้ง ✅/);
+  assert.match(text, /อยู่ในกระเป๋า ✅/);
+  assert.match(text, /บัตรในกระเป๋า: แบบเดิม/);
+  assert.match(text, /ให้คนอื่น\/ทิ้งไม่ได้ ✅/);
   assert.ok(!/\[แอดมิน\]/.test(text), "คนทั่วไปไม่เห็นบรรทัดแอดมิน");
   chat.length = 0;
   fire("chatCommand", players.find((p) => p.id === 11), "/checkid", "checkid");

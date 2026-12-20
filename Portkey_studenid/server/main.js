@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.3.0
 // 🪪 บัตรนักเรียน (IDENTITY CARD) เป็นไอเท็มในกระเป๋า Portkey_Bag
 // - ได้บัตรอัตโนมัติตอนหมวกคัดสรรบ้าน (Portkey_Dormitory) หรือตอนเข้าเกมถ้ามีบ้านแล้วแต่ยังไม่เคยได้บัตร
 // - คลิกขวาที่บัตร: "🪪 ใช้" = โชว์บัตร (คนที่ยืนใกล้ในระยะ 1 เมตรเห็นด้วย) · "✏️ แก้ไขบัตร" = เปลี่ยนรูป
@@ -8,6 +8,8 @@
 //   ชั้นปี (แอดมินตั้งในเมนู Home) · ลายเซ็นสร้างจากชื่อ · v1.2.0 ไม่มี OWL POST แล้ว
 // - เมนู Home (sixski-admin) หน้า 🪪 บัตรนักเรียน: จัดชั้นปีทีละหลายคน / บัตรทั้งหมด / ตั้งค่าบัตร
 // - คำสั่งแชท /checkid ตรวจบัตรของตัวเองและการเชื่อมต่อ
+// v1.3.0 รูปบัตรในกระเป๋าตามบ้านของเจ้าของ (ไอเท็มเฉพาะตัวของ Portkey_Bag 2.7.0+) แอดมินเลือกรูปแต่ละบ้านจากคลังรูปกระเป๋าได้
+//        บัตรแบบเดิมในกระเป๋าเปลี่ยนเป็นแบบใหม่ให้เอง
 // v1.1.1 เปิดก่อน sixski-admin / Portkey_Bag / Portkey_Dormitory ได้: ลองเชื่อมซ้ำทุก 2 วินาทีจนได้ (สูงสุด 2 นาที)
 // v1.1.0 ย้ายมาจาก PortkeyProj: Portkey_Admin -> sixski-admin · Portkey_house -> Portkey_Dormitory
 //        ข้อมูลบัตรผูกกับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช่ player id
@@ -17,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -28,6 +30,20 @@ const POSITIONS = ["tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"];   // �
 const SIZE_MIN = 15, SIZE_MAX = 70;   // ขนาดบัตร (% ความกว้างจอ)
 const ITEM_DEF = { label: "บัตรนักเรียน", icon: "🪪", desc: "IDENTITY CARD · คลิกขวา > ใช้ เพื่อโชว์ (คนใกล้ๆ เห็นด้วย) · แก้ไขบัตร เพื่อเปลี่ยนรูป · ให้คนอื่นหรือทิ้งไม่ได้",
   maxStack: 1, weight: 0, noGive: true, noDrop: true, managedBy: RES };
+// v1.3.0 บัตรในกระเป๋าเป็นไอเท็มเฉพาะตัว (Portkey_Bag 2.7.0+) รูปตามบ้านของเจ้าของ
+//   รหัสในกระเป๋า v:studenid:card · ไอเท็มแม่แบบ 4 บ้าน ไว้ตั้งรูป/ชื่อ/คำอธิบาย (ไม่มีใครได้รับจริง)
+//   รูปเริ่มต้นคัดลอกไปไว้ในคลังรูปกระเป๋า img/items/studenid-<บ้าน>.png
+const VID = "studenid";
+const CARD_KEY = "card";
+const TPL_ID = {}, BAG_IMG = {}, OWN_IMG = {};
+for (const h of HOUSES) {
+  const l = h.toLowerCase();
+  TPL_ID[h] = `${ITEM_ID}_${l}`;
+  BAG_IMG[h] = `img/items/studenid-${l}.png`;
+  OWN_IMG[h] = `fw://resources/${RES}/ui/img/bag-${l}.png`;   // ใช้ระหว่างที่กระเป๋ายังไม่ได้ restart (ยังไม่เห็นรูปในคลัง)
+}
+const OLD_IDS = [ITEM_ID, ...HOUSES.map((h) => TPL_ID[h])];
+const CARD_CMDS = [{ key: "use", name: "🪪 ใช้" }, { key: "edit", name: "✏️ แก้ไขบัตร" }];
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -186,6 +202,14 @@ function giveCard(player, force) {
   if (!b || !ensureItem()) return { ok: false, msg: "ไม่พบ Portkey_Bag" };
   const c = cardOf(player, true);
   touch(player);
+  if (useVirtual()) {   // v1.3.0 บัตรเฉพาะตัว: หายไม่ได้ ให้/ทิ้งไม่ได้ มีใบเดียวเสมอ
+    migrate(player);
+    if (c.given) return { ok: false, msg: force ? "มีบัตรในกระเป๋าอยู่แล้ว" : "เคยได้บัตรแล้ว" };
+    c.given = true; save("cards");
+    try { b.refreshBag(player); } catch { /* ไม่เป็นไร */ }
+    toast(player, "🪪 ได้รับบัตรนักเรียนแล้ว (ดูในกระเป๋า)");
+    return { ok: true };
+  }
   if (!force && c.given) return { ok: false, msg: "เคยได้บัตรแล้ว" };
   if (b.count(player, ITEM_ID) > 0) { if (!c.given) { c.given = true; save("cards"); } return { ok: false, msg: "มีบัตรในกระเป๋าอยู่แล้ว" }; }
   const r = b.give(player, ITEM_ID, 1);
@@ -193,6 +217,13 @@ function giveCard(player, force) {
   c.given = true; save("cards");
   toast(player, "🪪 ได้รับบัตรนักเรียนแล้ว (ดูในกระเป๋า)");
   return { ok: true };
+}
+/** มีบัตรอยู่ในกระเป๋าไหม */
+function hasCard(player) {
+  const b = bag();
+  if (!b) return false;
+  if (useVirtual()) { const c = cardOf(player, false); return !!(c && c.given && houseOf(player)); }
+  try { return b.count(player, ITEM_ID) > 0; } catch { return false; }
 }
 function autoGive(player) {
   if (!settings.autoGive || !player) return;
@@ -256,7 +287,7 @@ function onPhoto(player, raw) {
   const c = cardOf(player, false);
   if (!c) return toast(player, "ยังไม่มีบัตร", false);
   const b = bag();
-  if (!b || !(b.count(player, ITEM_ID) > 0)) return toast(player, "ต้องมีบัตรนักเรียนในกระเป๋า", false);
+  if (!b || !hasCard(player)) return toast(player, "ต้องมีบัตรนักเรียนในกระเป๋า", false);
   const url = cleanPhoto(p && p.url);
   if (url === null) return toast(player, "ลิงก์รูปต้องขึ้นต้นด้วย http:// หรือ https://", false);
   c.photo = url; c.at = Date.now(); save("cards");
@@ -271,10 +302,10 @@ Events.onClient("pksid:photo", onPhoto);
 // ---------------------------------------------------------------------
 // กระเป๋า: คลิกขวาที่บัตร
 // ---------------------------------------------------------------------
-const itemMenu = {
-  list(player, itemId) { return itemId === ITEM_ID ? [{ key: "use", name: "🪪 ใช้" }, { key: "edit", name: "✏️ แก้ไขบัตร" }] : []; },
+const itemMenu = {   // บัตรแบบเดิม (ไอเท็มธรรมดา) ใช้ตอนกระเป๋าเก่ากว่า 2.7.0 / บัตรที่ยังไม่ได้ย้าย
+  list(player, itemId) { return OLD_IDS.includes(itemId) ? CARD_CMDS : []; },
   run(player, itemId, key) {
-    if (itemId !== ITEM_ID) return;
+    if (!OLD_IDS.includes(itemId)) return;
     const b = bag();
     try { b && b.closeBag(player); } catch { /* ไม่เป็นไร */ }
     if (!cardOf(player, false)) cardOf(player, true);
@@ -282,14 +313,103 @@ const itemMenu = {
     else if (key === "edit") openEdit(player);
   },
 };
-let bagOk = false;
+// ---------------------------------------------------------------------
+// v1.3.0 บัตรเฉพาะตัว รูปตามบ้าน
+// ---------------------------------------------------------------------
+function useVirtual() { const b = bag(); return !!(b && typeof b.registerVirtualItems === "function" && virtualOk); }
+const BAG_DIR = process.env.PKSID_BAG_DIR || path.resolve(RES_DIR, "..", "Portkey_Bag");
+let copiedImages = 0;
+/** คัดลอกรูปเริ่มต้น 4 บ้านไปไว้ในคลังรูปกระเป๋า (มีอยู่แล้ว = ไม่ทับ) */
+function copyImagesToBag() {
+  copiedImages = 0;
+  for (const h of HOUSES) {
+    try {
+      const from = path.join(RES_DIR, "ui", "img", `bag-${h.toLowerCase()}.png`), to = path.join(BAG_DIR, "ui", ...BAG_IMG[h].split("/"));
+      if (!fs.existsSync(path.join(BAG_DIR, "package.json")) || !fs.existsSync(from) || fs.existsSync(to)) continue;
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+      copiedImages++;
+    } catch (e) { console.warn(`[${RES}] copy card image ${h} to Portkey_Bag failed: ${e.message}`); }
+  }
+  if (copiedImages) console.log(`[${RES}] copied ${copiedImages} card image(s) to Portkey_Bag/ui/img/items · type "restart Portkey_Bag" once so they show in the picture library`);
+  return copiedImages;
+}
+/** ไอเท็มแม่แบบ 4 บ้าน (ตั้งรูปได้ที่ ADMIN › 🎒 กระเป๋า › ไอเท็ม หรือหน้าบัตรนักเรียน) */
+function setupTemplates() {
+  const b = bag();
+  if (!b || typeof b.ensureItem !== "function") return false;
+  for (const h of HOUSES) {
+    try { b.ensureItem(TPL_ID[h], { label: `บัตรนักเรียน ${h}`, icon: "🪪", image: BAG_IMG[h], desc: ITEM_DEF.desc, maxStack: 1, weight: 0 }); } catch { /* ไม่เป็นไร */ }
+  }
+  return true;
+}
+const inLib = (b, p) => { try { return typeof b.images === "function" && (b.images() || []).some((x) => x && x.path === p); } catch { return false; } };
+/** รูป/ชื่อของบัตรบ้านนี้: { label, icon, desc, category, path, url, custom } */
+function tplOf(h) {
+  const b = bag();
+  let it = null;
+  try { it = b && typeof b.item === "function" ? b.item(TPL_ID[h]) : null; } catch { it = null; }
+  const p = String((it && it.image) || "").trim() || BAG_IMG[h];
+  const url = p === BAG_IMG[h] && !(b && inLib(b, p)) ? OWN_IMG[h] : p;
+  return {
+    label: String((it && it.label) || "").trim() || "บัตรนักเรียน",
+    icon: (it && it.icon) || "🪪",
+    desc: String((it && it.desc) || ITEM_DEF.desc),
+    category: (it && it.category) || "",
+    path: p, url, custom: p !== BAG_IMG[h],
+  };
+}
+/** ย้ายบัตรแบบเดิม (ไอเท็มธรรมดา) ออกจากกระเป๋า แล้วให้เป็นบัตรเฉพาะตัวแทน */
+function migrate(player) {
+  const b = bag();
+  if (!b || !useVirtual() || typeof b.take !== "function" || !cardKey(player) || !houseOf(player)) return false;
+  let moved = 0;
+  for (const id of OLD_IDS) {
+    let n = 0;
+    try { n = Number(b.count(player, id)) || 0; } catch { n = 0; }
+    if (n > 0) { try { if (b.take(player, id, n)) moved += n; } catch { /* ไม่เป็นไร */ } }
+  }
+  if (!moved) return false;
+  const c = cardOf(player, true);
+  if (c && !c.given) { c.given = true; save("cards"); }
+  return true;
+}
+function oldInBag(b, player) {
+  let n = 0;
+  for (const id of OLD_IDS) { try { n += Number(b.count(player, id)) || 0; } catch { /* ไม่เป็นไร */ } }
+  return n;
+}
+const virtualProvider = {
+  list(player) {
+    const b = bag();
+    if (b && oldInBag(b, player) > 0) setTimeout(() => { try { migrate(player); } catch { /* ไม่เป็นไร */ } }, 0);
+    const h = houseOf(player), c = cardOf(player, false);
+    if (!h || !c || !c.given) return [];
+    const t = tplOf(h);
+    return [{ key: CARD_KEY, label: t.label, icon: t.icon, image: t.url, desc: t.desc, category: t.category, cmds: CARD_CMDS }];
+  },
+  run(player, key, cmd) {
+    if (key !== CARD_KEY) return false;
+    return itemMenu.run(player, ITEM_ID, cmd) !== false;
+  },
+};
+let bagOk = false, virtualOk = false;
 function registerWithBag(quiet) {
   const b = bag();
-  if (!b || typeof b.registerItemMenu !== "function") { bagOk = false; if (!quiet) console.error(`[${RES}] Portkey_Bag not found! Start Portkey_Bag first.`); return false; }
+  if (!b || typeof b.registerItemMenu !== "function") { bagOk = false; virtualOk = false; if (!quiet) console.error(`[${RES}] Portkey_Bag not found! Start Portkey_Bag first.`); return false; }
   ensureItem();
+  copyImagesToBag();
+  setupTemplates();
   try { b.unregisterItemMenu("studenid"); } catch { /* ไม่เป็นไร */ }
   b.registerItemMenu("studenid", itemMenu);
+  virtualOk = false;
+  if (typeof b.registerVirtualItems === "function") {
+    try { if (typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems(VID); } catch { /* ไม่เป็นไร */ }
+    try { virtualOk = !!b.registerVirtualItems(VID, virtualProvider); } catch { virtualOk = false; }
+  }
+  if (!virtualOk) console.warn(`[${RES}] Portkey_Bag is older than 2.7.0: card image per house off (using the old card item)`);
   bagOk = true;
+  for (const p of onlinePlayers()) { try { migrate(p); } catch { /* ไม่เป็นไร */ } }
   return true;
 }
 
@@ -312,7 +432,21 @@ function pageState(player) {
     return { key: k, name: c.name || "?", house: (o && houseOf(o)) || c.house || "", year: Number(c.year) || 1,
       online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  return { version: VERSION, list, settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
+  return { version: VERSION, list, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
+}
+/** รูปบัตร 4 บ้าน + คลังรูปของกระเป๋า สำหรับหน้าแอดมิน */
+function bagView() {
+  const b = bag();
+  if (!b) return { ok: false, virtual: false, houses: [], lib: [], base: "/Portkey_Bag/ui/" };
+  const base = String(b.imageBase || "/Portkey_Bag/ui/");
+  const houses = HOUSES.map((h) => {
+    const t = tplOf(h);
+    const url = t.url.startsWith("fw://") ? `/${RES}/ui/img/bag-${h.toLowerCase()}.png` : /^(https?:|data:|\/)/.test(t.url) ? t.url : base + t.url;
+    return { house: h, path: t.path, url, custom: t.custom, label: t.label, item: TPL_ID[h] };
+  });
+  let lib = [];
+  try { lib = (typeof b.images === "function" ? b.images() || [] : []).slice(0, 600).map((x) => ({ path: x.path, name: x.name || x.file || "", cat: x.cat || "" })); } catch { lib = []; }
+  return { ok: true, virtual: useVirtual(), houses, lib, base };
 }
 const keyOk = (k) => (Object.prototype.hasOwnProperty.call(cards, String(k || "")) ? String(k) : null);
 function playerByKey(k) { return onlinePlayers().find((p) => cardKey(p) === k) || null; }
@@ -345,6 +479,21 @@ const ADMIN = {
     log("studentCard", actor, pl, { give: "admin" });
     refreshPage();
     return `🪪 แจกบัตรให้ ${nameOf(pl)} แล้ว`;
+  },
+  // v1.3.0 รูปบัตรในกระเป๋าของบ้านนี้ (path ว่าง = รูปเริ่มต้น)
+  setBagImage(actor, p) {
+    const h = HOUSES.includes(String(p.house)) ? String(p.house) : "";
+    if (!h) return err("ไม่รู้จักบ้านนี้");
+    const b = bag();
+    if (!b || typeof b.setItem !== "function") return err("ไม่พบ Portkey_Bag");
+    setupTemplates();
+    const want = String(p.path || "").trim();
+    if (want && !inLib(b, want)) return err("ไม่พบรูปนี้ในคลังรูปของกระเป๋า");
+    if (!b.setItem(TPL_ID[h], { image: want || BAG_IMG[h] })) return err("ตั้งรูปไม่ได้");
+    log("studentCard", actor, null, { bagImage: `${h}: ${want || "default"}` });
+    for (const pl of onlinePlayers()) { if (houseOf(pl) === h) { try { b.refreshBag(pl); } catch { /* ไม่เป็นไร */ } } }
+    refreshPage();
+    return want ? `🖼️ ตั้งรูปบัตร ${h} ในกระเป๋าแล้ว` : `↩️ บัตร ${h} กลับไปใช้รูปเริ่มต้นแล้ว`;
   },
   clearPhoto(actor, p) {
     const k = keyOk(p.key);
@@ -422,7 +571,7 @@ function onCharacterLoaded(payload) {
   if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") charId.set(player.id, String(ch.id));
   const n = nameFromCharacter(ch);
   if (n) charName.set(player.id, n);
-  setTimeout(() => { touch(player); autoGive(player); }, 4000);
+  setTimeout(() => { touch(player); try { migrate(player); } catch { /* ไม่เป็นไร */ } autoGive(player); }, 4000);
 }
 Events.on("hmp:character:loaded", onCharacterLoaded);
 Events.on("playerConnect", (player) => { setTimeout(() => { if (player && player.connected !== false) { touch(player); autoGive(player); } }, 8000); });
@@ -435,6 +584,7 @@ function onSorted(player, h) {
     const c = cardOf(player, true);
     if (c && c.house !== h) { c.house = h; save("cards"); }
     autoGive(player);
+    try { const b = bag(); if (b) b.refreshBag(player); } catch { /* ไม่เป็นไร */ }
     refreshPage();
   }, 500);
 }
@@ -453,17 +603,17 @@ const yn = (v) => (v ? "✅" : "❌");
 function checkLines(p) {
   const b = bag();
   const k = cardKey(p), c = k ? cards[k] : null, h = houseOf(p);
-  let inBag = 0;
-  try { inBag = b ? b.count(p, ITEM_ID) : 0; } catch { inBag = 0; }
-  const it = b && typeof b.item === "function" ? b.item(ITEM_ID) : null;
+  const have = hasCard(p), virt = useVirtual();
+  const t = h && b ? tplOf(h) : null;
   const lines = [
     `Portkey_studenid v${VERSION} · กระเป๋า ${yn(!!b)} · หอพัก (บ้าน) ${yn(!!dorm())} ${houseHooked ? "" : "(ยังไม่เชื่อมตอนคัดสรร)"} · เมนู Home ${yn(adminOk)}`,
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ชื่อ ${nameOf(p) || "-"} · บ้าน ${h || "ยังไม่มี"}`,
-    c ? `บัตรของคุณ: ${yearText(c.year)} · ${c.given ? "ได้บัตรแล้ว" : "ยังไม่ได้บัตร"} · ในกระเป๋า ${inBag} ใบ · รูป ${c.photo ? "มี" : "ไม่มี"}`
+    c ? `บัตรของคุณ: ${yearText(c.year)} · ${c.given ? "ได้บัตรแล้ว" : "ยังไม่ได้บัตร"} · อยู่ในกระเป๋า ${yn(have)} · รูปบนบัตร ${c.photo ? "มี" : "ไม่มี"}`
       : `บัตรของคุณ: ยังไม่มี${h ? "" : " (ต้องมีบ้านก่อน)"}`,
-    `ไอเท็มบัตร: ${it ? "มีในระบบ" : "ยังไม่มี"} · ล็อกไม่ให้ให้คนอื่น/ทิ้ง ${yn(!!(b && typeof b.registerItem === "function"))}`,
+    `บัตรในกระเป๋า: ${virt ? "รูปตามบ้าน ✅" : "แบบเดิม รูปเดียวทุกบ้าน (ต้องใช้ Portkey_Bag 2.7.0+)"}${t ? ` · รูปบ้าน ${h}: ${t.custom ? "แอดมินตั้งเอง" : "รูปเริ่มต้น"}` : ""} · ให้คนอื่น/ทิ้งไม่ได้ ${yn(!!b)}`,
   ];
   if (can(p, "studentCard")) {
+    if (b) lines.push(`[แอดมิน] รูปบัตรในกระเป๋า: ${HOUSES.map((x) => `${x} ${tplOf(x).custom ? "ตั้งเอง" : "เริ่มต้น"}`).join(" · ")}${copiedImages ? " · มีรูปใหม่ในคลัง พิมพ์ restart Portkey_Bag ใน console หนึ่งครั้ง" : ""}`);
     lines.push(`[แอดมิน] บัตรทั้งหมด ${Object.keys(cards).length} ใบ · แจกอัตโนมัติ ${yn(settings.autoGive)} · ระยะเห็นบัตร ${settings.range / 100} เมตร · ตำแหน่ง ${settings.pos} · ขนาด ${settings.size}%`);
   }
   return lines;
@@ -556,7 +706,7 @@ setTimeout(startUp, 1500);
 
 Events.on("resourceStop", (name) => {
   if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
-  if (name === "Portkey_Bag") { bagOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name === "Portkey_Bag") { bagOk = false; virtualOk = false; if (started && !retryTimer) startRetry(); return; }
   if (name === "Portkey_Dormitory") { houseHooked = false; if (started && !retryTimer) startRetry(); return; }
   if (name !== RES) return;
   stopRetry();
@@ -564,6 +714,7 @@ Events.on("resourceStop", (name) => {
   for (const id of [...showing.keys()]) { const pl = onlinePlayers().find((p) => p.id === id); if (pl) hideCard(pl); }
   try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   try { bag() && bag().unregisterItemMenu("studenid"); } catch { /* ไม่เป็นไร */ }
+  try { const b = bag(); if (b && typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems(VID); } catch { /* ไม่เป็นไร */ }
   try { const d = dorm(); if (d && typeof d.offSorted === "function") d.offSorted(RES); } catch { /* ไม่เป็นไร */ }
   started = false;
 });
@@ -571,5 +722,6 @@ Events.on("resourceStop", (name) => {
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
-    pageState, ADMIN, linkMissing, linkState: () => ({ adminOk, bagOk, houseHooked, retrying: !!retryTimer }), registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
+    pageState, ADMIN, linkMissing, linkState: () => ({ adminOk, bagOk, virtualOk, houseHooked, retrying: !!retryTimer }),
+    VID, TPL_ID, BAG_IMG, OWN_IMG, OLD_IDS, virtualProvider, migrate, hasCard, tplOf, bagView, copyImagesToBag, registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
 }

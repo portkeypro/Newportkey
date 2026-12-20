@@ -40,6 +40,35 @@ assert.deepStrictEqual(acts.pop(), ["studenid", "preview", { pos: "bl", size: 34
 els["sid-range"] = { value: "2" }; els["sid-auto"] = { checked: false };
 def.click(btn({ sid: "save" }));
 assert.deepStrictEqual(acts.pop(), ["studenid", "settings", { range: 200, autoGive: false, pos: "bl", size: 34 }]);
+// v1.3.0 รูปบัตรในกระเป๋า 4 บ้าน: เห็นรูปปัจจุบัน · เลือกจากคลังรูป · ใช้รูปเริ่มต้น
+assert.match(def.render(), /ไม่พบ Portkey_Bag/);
+const H = ["Gryffindor", "Ravenclaw", "Hufflepuff", "Slytherin"];
+def.data({ list: [], settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, bag: { ok: true, virtual: true, base: "/Portkey_Bag/ui/",
+  houses: H.map((h) => ({ house: h, path: `img/items/studenid-${h.toLowerCase()}.png`, url: `/Portkey_Bag/ui/img/items/studenid-${h.toLowerCase()}.png`, custom: h === "Ravenclaw" })),
+  lib: [{ path: "img/items/apple.png", name: "แอปเปิล" }, { path: "img/items/\"x.png", name: "<i>bad</i>" }] } });
+html = def.render();
+assert.match(html, /รูปบัตรในกระเป๋า/);
+assert.strictEqual((html.match(/data-sid="pickH"/g) || []).length, 4);
+assert.ok(html.includes("/Portkey_Bag/ui/img/items/studenid-slytherin.png"));
+assert.match(html, /ตั้งเอง/);
+assert.ok(!html.includes("sid-ims"), "ยังไม่เปิดตัวเลือกรูป");
+def.click(btn({ sid: "pickH", v: "Slytherin" }));
+html = def.render();
+assert.match(html, /เลือกรูปบัตร Slytherin/);
+assert.ok(html.includes('src="/Portkey_Bag/ui/img/items/apple.png"'));
+assert.ok(!html.includes("<i>bad</i>") && !html.includes('"x.png'), "ชื่อ/พาธรูปถูก escape");
+els["sid-q3"] = { value: "แอป", focus() {}, setSelectionRange() {} };
+def.input({ target: { id: "sid-q3", value: "แอป" } });
+html = def.render();
+assert.ok(html.includes("apple.png") && !html.includes("x.png"), "ค้นหารูป");
+def.click(btn({ sid: "setImg", v: "img/items/apple.png" }));
+assert.deepStrictEqual(acts.pop(), ["studenid", "setBagImage", { house: "Slytherin", path: "img/items/apple.png" }]);
+def.click(btn({ sid: "setImg", v: "" }));
+assert.deepStrictEqual(acts.pop(), ["studenid", "setBagImage", { house: "Slytherin", path: "" }]);
+def.click(btn({ sid: "pickH", v: "Slytherin" }));
+assert.ok(!def.render().includes("sid-ims"), "กดอีกครั้ง = ปิด");
+def.data({ list: [], settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, bag: { ok: true, virtual: false, houses: [], lib: [] } });
+assert.match(def.render(), /ต้องใช้ Portkey_Bag 2\.7\.0/);
 process.stdout.write("admin page: all checks passed\n");
 // หน้าบัตร (card.html) ไม่มี OWL POST
 {

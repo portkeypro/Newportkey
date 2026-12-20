@@ -22,3 +22,15 @@
 .sid-cnt b { display: block; font-size: 16px; color: #f3d36b; }
 .sid-grid { display: grid; grid-template-columns: repeat(3, 110px); gap: 6px; padding: 8px; border: 1px dashed #2c2c31; border-radius: 8px; width: max-content; }
 .sid-size input[type=range] { width: 100%; max-width: 420px; }
+/* v1.3.0 รูปบัตรในกระเป๋า 4 บ้าน */
+.sid-hs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.sid-hb { border: 1px solid #2c2c31; border-radius: 10px; padding: 8px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.sid-hb.on { border: 2px solid #e3b93c; }
+.sid-hb img { width: 72px; height: 72px; object-fit: contain; }
+.sid-pick { margin-top: 8px; border: 1px dashed #2c2c31; border-radius: 10px; padding: 8px; }
+.sid-pick .sid-row { align-items: center; }
+.sid-ims { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; max-height: 320px; overflow: auto; margin: 6px 0; }
+.sid-im { border: 1px solid #2c2c31; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sid-im.on { border: 2px solid #e3b93c; background: rgba(243, 213, 142, .08); }
+.sid-im img { width: 64px; height: 64px; object-fit: contain; }
+.sid-im span { font-size: 10px; color: #8d8d94; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
