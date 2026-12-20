@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.10.3";
+const VERSION = "1.11.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -33,6 +33,8 @@ function writeJson(file, value) {
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 // v1.10.0 ความปลอดภัย: Discord webhook + ตัวเฝ้าระวังโกง (ไฟล์ data/sixski-admin/security.json)
 const { createSecurity } = require(path.join(RES_DIR, "server", "security.js"));
+const { createSnapshots } = require(path.join(RES_DIR, "server", "snapshots.js"));
+const snaps = createSnapshots({ dataRoot: path.dirname(DATA_DIR), keep: 10, err: (m) => console.error(m) });
 const sec = createSecurity({
   dataDir: DATA_DIR, res: RES, log: (m) => console.log(m), err: (m) => console.error(m),
   fetchFn: typeof fetch === "function" ? (...a) => fetch(...a) : null,
@@ -201,7 +203,7 @@ function log(type, actor, target, detail) {
 }
 // v1.10.0 กิจกรรมแอดมิน -> Discord (เลือกหัวข้อได้ในหน้า ความปลอดภัย)
 const LOG_KIND = { ban: "ban", unban: "ban", kick: "kick", rank: "rank", ranks: "rank" };
-const LOG_ICON = { ban: "🚫 แบน", unban: "✅ ปลดแบน", kick: "👢 เตะ", rank: "🎖 ตั้งยศ", ranks: "🎖 แก้ยศ", heal: "💚 ฮีล", revive: "💫 ชุบ", needs: "🍞 ฟื้นฟู", goto: "🏃 ไปหา", bring: "🧲 ดึงมา", bringAll: "🧲 ดึงทุกคน", teleport: "🌀 วาร์ป", announce: "📢 ประกาศ", time: "🕒 เวลา", day: "🕒 ความยาววัน", freeze: "🕒 หยุดเวลา", weather: "🌦 อากาศ", season: "🍂 ฤดู", tags: "🏷 ป้าย", menu: "🗂 เมนู", needsCfg: "⚙️ สถานะตัวละคร", preset: "⚙️ ค่าสำเร็จรูป", self: "🪄 คำสั่งตัวเอง" };
+const LOG_ICON = { ban: "🚫 แบน", unban: "✅ ปลดแบน", kick: "👢 เตะ", rank: "🎖 ตั้งยศ", ranks: "🎖 แก้ยศ", heal: "💚 ฮีล", revive: "💫 ชุบ", needs: "🍞 ฟื้นฟู", goto: "🏃 ไปหา", bring: "🧲 ดึงมา", bringAll: "🧲 ดึงทุกคน", teleport: "🌀 วาร์ป", announce: "📢 ประกาศ", time: "🕒 เวลา", day: "🕒 ความยาววัน", freeze: "🕒 หยุดเวลา", weather: "🌦 อากาศ", season: "🍂 ฤดู", tags: "🏷 ป้าย", menu: "🗂 เมนู", snapSave: "💾 บันทึกค่าทั้งเซิร์ฟ", snapRestore: "↩ คืนค่าทั้งเซิร์ฟ", needsCfg: "⚙️ สถานะตัวละคร", preset: "⚙️ ค่าสำเร็จรูป", self: "🪄 คำสั่งตัวเอง" };
 function discordLog(type, actor, target, detail) {
   const kind = LOG_KIND[type] || "admin";
   const who = actor ? nameOf(actor) : "console";
@@ -552,6 +554,22 @@ const RANK_ACTIONS = {
     const t = allPlayers().find((p) => accOf(p) === acc);
     if (t) { notify(t, "คุณถูกถอดยศแล้ว"); send(t, "sixski:close", {}); }
     rankChanged(player, `ถอดยศ ${m.name || acc.slice(0, 8)} แล้ว`);
+  },
+  // v1.11.0 💾 บันทึก / ↩ คืนค่า ตั้งค่าทุกระบบ (เฉพาะ Head_Admin · ไม่รวมข้อมูลผู้เล่น)
+  snapList(player) { sendData(player, "snaps", { list: snaps.list(), keep: 10 }); },
+  snapSave(player, d) {
+    const s = snaps.save(nameOf(player), d.label);
+    console.log(`[${RES}] snapshot ${s.id} saved by ${nameOf(player)} (${s.count} files)`);
+    log("snapSave", player, null, { msg: `${s.label ? s.label + " · " : ""}${s.count} ไฟล์ จาก ${s.res.length} ระบบ` });
+    notify(player, `บันทึกค่าแล้ว (${s.count} ไฟล์ จาก ${s.res.length} ระบบ)`);
+    for (const p of allPlayers()) if (isHead(p)) sendData(p, "snaps", { list: snaps.list(), keep: 10 });
+  },
+  snapRestore(player, d) {
+    const r = snaps.restore(d.id, nameOf(player));
+    console.log(`[${RES}] snapshot ${r.id} restored by ${nameOf(player)} (${r.count} files) · restart: ${r.res.join(", ")}${r.failed.length ? ` · FAILED: ${r.failed.join(", ")}` : ""}`);
+    log("snapRestore", player, null, { msg: `ชุด ${r.meta.label || r.id} · ${r.count} ไฟล์${r.failed.length ? ` · เขียนไม่ได้ ${r.failed.length}` : ""}` });
+    notify(player, r.failed.length ? `คืนค่าแล้วบางส่วน เขียนไม่ได้ ${r.failed.length} ไฟล์ (ดู console)` : `คืนค่าแล้ว ${r.count} ไฟล์ · restart ระบบตามรายการ`, !r.failed.length);
+    for (const p of allPlayers()) if (isHead(p)) sendData(p, "snaps", { list: snaps.list(), keep: 10, restored: { id: r.id, res: r.res, failed: r.failed, backup: r.backup } });
   },
 };
 
@@ -1119,7 +1137,10 @@ Events.onClient("sixski:act", (player, d) => {
     return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
   }
   if (RANK_ACTIONS[type]) {
-    if (!isHead(player)) return notify(player, "เฉพาะ Head_Admin เท่านั้น", false);
+    if (!isHead(player)) {
+      if (type.startsWith("snap")) sec.report(player, `เรียกคำสั่งบันทึก/คืนค่า "${type}" โดยไม่ใช่ Head_Admin`, { res: RES, pts: 3 });
+      return notify(player, "เฉพาะ Head_Admin เท่านั้น", false);
+    }
     try { RANK_ACTIONS[type](player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
     return;
   }
