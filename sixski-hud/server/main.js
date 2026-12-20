@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.4.1";
+const VERSION = "2.4.2";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
