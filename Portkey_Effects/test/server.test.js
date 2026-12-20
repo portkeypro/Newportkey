@@ -45,7 +45,7 @@ function boot(opts) {
 // ---- หน้า ADMIN / สิทธิ์ ----
 let S = boot();
 const pg = S.pages[0];
-ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.1\.0$/.test(pg.script), pg && pg.script);
+ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.1\.1$/.test(pg.script), pg && pg.script);
 ok("perm fxLib under group ชุดเอฟเฟกต์", S.perms.some(([r, l, g]) => r === "Portkey_Effects" && l[0][0] === "fxLib" && g === "ชุดเอฟเฟกต์"));
 const st = pg.state(S.p);
 ok("state: sets + library anims/props + sounds", st.ext && st.ext.sets && st.ext.anims.length === 2 && st.ext.props.length === 2 && st.ext.sounds.length >= 7 && st.perms.fxLib === true);
