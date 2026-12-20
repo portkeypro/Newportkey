@@ -88,6 +88,20 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await shot(rb, "book-ron.png");
   await rb.close();
 
+  // v1.0.1 จอใหญ่: สมุดขยายตามความสูงจอ (เดิมหยุดที่ 1030px)
+  const big = await b.newPage({ viewport: { width: 2560, height: 1440 } });
+  big.on("pageerror", (e) => errs.push(`book-big: ${e.message}`));
+  await big.addInitScript(() => { window.callEvent = () => {}; });
+  await big.goto("file://" + path.join(ROOT, "ui", "book.html"));
+  await big.evaluate((d) => window.dispatchEvent(new CustomEvent("book:open", { detail: JSON.stringify(d) })), X.book);
+  await big.waitForTimeout(2200);
+  const bw = await big.evaluate(() => document.getElementById("book").getBoundingClientRect());
+  ok("จอ 2560×1440: สมุดสูงเกือบเต็มจอ ไม่ล้นจอ", bw.height > 1250 && bw.height <= 1440 && bw.width <= 2560, JSON.stringify(bw));
+  const fs2 = await big.evaluate(() => document.querySelector("#pl .zone").getBoundingClientRect().height);
+  ok("จอใหญ่: หน้ากระดาษขยายตาม", fs2 > 600, fs2);
+  await big.waitForTimeout(1500); await shot(big, "book-2560.png");
+  await big.close();
+
   const nb = await openBook(X.bookNew);
   ok("ยังไม่มีบ้าน: ปกสีม่วงเดิม · เห็นเฉพาะแท็บที่ทุกคนเห็น", await nb.evaluate((n) => document.getElementById("bookimg").src.endsWith("open-wm.webp") && document.querySelectorAll(".bm").length === n, X.bookNew.tabs.length) && !X.bookNew.tabs.some((t) => t.t === "study" || t.t === "hq"));
   ok("ยังไม่มีบ้าน: ข้อมูลล็อกไว้", /ยังไม่ปลดล็อค/.test(await txt(nb)));

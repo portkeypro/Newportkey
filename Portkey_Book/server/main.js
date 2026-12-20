@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.0.1
 // 📖 สมุดเวทมนตร์ + ภารกิจบ้าน + ตราประทับการเรียน + หน้าอาจารย์
 // - สมุดเป็นไอเท็มเฉพาะตัวในกระเป๋า (Portkey_Bag 2.7.0+) คลิกขวา "📖 เปิด" หรือพิมพ์ /book
 //   ปกและที่คั่นเป็นสีบ้านของเจ้าของ (ยังไม่มีบ้าน = สีม่วงเดิม)
@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
@@ -256,8 +256,17 @@ function yearOf(player) {
 }
 const yearText = (y) => (Number(y) >= 8 ? "จบการศึกษา" : `ปี ${Number(y) || 1}`);
 function subjects() { const v = srcCall("subjects"); return Array.isArray(v) && v.length ? v.map(String) : settings.subjects; }
+/** v1.0.1 ดึงข้อมูลจาก Portkey_School เองด้วย (เผื่อเปิดกันคนละลำดับ) */
+function linkSchool() {
+  if (sources.school) return true;
+  const s = getApi("Portkey_School");
+  if (!s || typeof s.subjectsOf !== "function") return false;
+  sources.school = { subjects: s.subjects, subjectsOf: s.subjectsOf, yearOf: s.yearOf, wandOf: s.wandOf };
+  return true;
+}
+/** วิชาที่ลงทะเบียนแล้ว · ยังไม่มีระบบลงทะเบียน = ยังไม่มีวิชา */
 function subjectsOf(player) {
-  if (!hasSrc("subjectsOf")) return subjects();
+  if (!hasSrc("subjectsOf") && !linkSchool()) return [];
   const v = srcCall("subjectsOf", player);
   return Array.isArray(v) ? v.map(String) : [];
 }
@@ -923,7 +932,7 @@ function stuStatus(r, sub, ch, registered) {
   return "ok";
 }
 function regOf(key, player, sub) {
-  if (!hasSrc("subjectsOf")) return true;
+  if (!hasSrc("subjectsOf") && !linkSchool()) return false;
   if (!player) { const r = PL[key]; return r && Array.isArray(r.reg) ? r.reg.includes(sub) : null; }
   const list = subjectsOf(player);
   const r = PL[key]; if (r) r.reg = list;
@@ -1198,7 +1207,7 @@ const yn = (v) => (v ? "✅" : "❌");
 function checkLines(p) {
   const k = keyOf(p), r = k ? PL[k] : null, h = houseOf(p);
   const lines = [
-    `Portkey_Book v${VERSION} · กระเป๋า ${yn(bagOk)} · หอพัก ${yn(!!dorm())} · เมนู Home ${yn(adminOk)} · แต้มบ้าน (hmp-houses) ${yn(!!housesPts())} · ระบบลงทะเบียน ${yn(hasSrc("subjectsOf"))}`,
+    `Portkey_Book v${VERSION} · กระเป๋า ${yn(bagOk)} · หอพัก ${yn(!!dorm())} · เมนู Home ${yn(adminOk)} · แต้มบ้าน (hmp-houses) ${yn(!!housesPts())} · ระบบลงทะเบียน (Portkey_School) ${yn(hasSrc("subjectsOf") || linkSchool())}`,
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ${nameOf(p)} · บ้าน ${h ? HOUSE_TH[h] : "ยังไม่มี"} · ${yearText(yearOf(p))}`,
   ];
   if (r) {
@@ -1254,7 +1263,7 @@ let started = false, retryTimer = null, placeTimer = null, minTimer = null, roll
 const RETRY_MS = 2000, RETRY_MAX = 60;
 const linkText = () => `bag ${bagOk ? "ok" : "MISSING"}, dormitory ${dorm() ? "ok" : "MISSING"}, admin pages ${adminOk ? "ok" : "MISSING"}, house points ${housesPts() ? "ok" : "off"}`;
 const allLinked = () => adminOk && bagOk;
-function linkMissing(quiet) { if (!adminOk) registerWithAdmin(quiet); if (!bagOk) registerWithBag(quiet); return allLinked(); }
+function linkMissing(quiet) { linkSchool(); if (!adminOk) registerWithAdmin(quiet); if (!bagOk) registerWithBag(quiet); return allLinked(); }
 function stopRetry() { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
 function startRetry() {
   stopRetry();
@@ -1282,10 +1291,12 @@ Events.on("resourceStart", (name) => {
   if (!started) return;
   if (name === HOST) setTimeout(registerWithAdmin, 500);
   if (name === "Portkey_Bag") setTimeout(registerWithBag, 500);
+  if (name === "Portkey_School") setTimeout(() => { delete sources.school; if (linkSchool()) { for (const p of onlinePlayers()) pushBook(p); refreshAll(); } }, 1000);
 });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name === "Portkey_School") { delete sources.school; return; }
   if (name === "Portkey_Bag") { bagOk = false; if (started && !retryTimer) startRetry(); return; }
   if (name !== RES) return;
   stopRetry();
