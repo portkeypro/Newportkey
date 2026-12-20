@@ -234,5 +234,28 @@ test("ข้อความแจ้งเตือนจากเซิร์�
   assert.deepStrictEqual(c.notes, ["hi"]);
 });
 
+test("ตาย/เกิดใหม่: ส่งค่าเดิมกลับไปให้เกมทันที (0.5 วิ + 3 วิ) และเติมช่องว่าง", () => {
+  const c = makeClient({ loadouts: [[null, null, null, null]] });
+  c.apply({ ...P0, lockIds: ["Spell_Accio"], bar: false, slotNames: ["Accio"], ownNames: ["Accio"] });
+  const n = c.policyCalls.length;
+  c.loadouts[0] = [null, null, null, null];           // เกมล้างช่องตอนเกิดใหม่
+  c.handlers.localDownedEnded({ wasDead: true });
+  c.runTimers(500); c.runTimers(3000);
+  assert.strictEqual(c.policyCalls.length, n + 2);
+  assert.strictEqual(JSON.stringify(c.policyCalls[n][0]), JSON.stringify(["Spell_Accio"]));
+  assert.strictEqual(c.loadouts[0][0], "Accio");
+});
+
+test("ทุก 30 วิ: ส่งค่าเดิมซ้ำ แต่ไม่เติมช่องที่ผู้เล่นเว้นไว้", () => {
+  const c = makeClient({ loadouts: [["Accio", null, null, null]] });
+  c.apply({ ...P0, lockIds: ["Spell_Accio", "Spell_Expulso"], bar: false, slotNames: ["Accio", "Expulso"], ownNames: ["Accio", "Expulso"] });
+  c.loadouts[0][1] = null;
+  const n = c.policyCalls.length, r = c.reports().length;
+  c.tick(30000);
+  assert.strictEqual(c.policyCalls.length, n + 1);
+  assert.strictEqual(c.reports().length, r + 1);      // ฝั่งเกมตอบกลับทุกครั้ง (/skillcheck ไม่ขึ้น none yet)
+  assert.strictEqual(c.loadouts[0][1], null);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

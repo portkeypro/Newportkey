@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.4.0
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
 // - ส่งรายงานกลับเซิร์ฟ (ไว้ใช้ /skillcheck): ชื่อคาถาที่เกมรู้จัก · id Talent ที่หาเจอ
@@ -69,7 +69,7 @@
 
   // ---------------- ช่องคาถา (4 ช่อง x 4 ชุด) ----------------
   // ล้างช่องที่มีคาถาที่ถูกล็อก (ขึ้นวงกลมห้าม) · ชุดที่เลือกอยู่ว่าง = ใส่คาถาที่มีให้
-  function fixSlots() {
+  function fixSlots(fill = true) {
     if (typeof Spells === "undefined" || !has(Spells, "loadout") || !has(Spells, "setLoadoutSlot")) return null;
     const own = new Set((policy.ownNames || []).map(norm));
     const out = { cleared: 0, filled: 0 };
@@ -85,7 +85,7 @@
     }
     let cur = 0; try { const c = Spells.currentLoadout(); if (Number.isInteger(c)) cur = c; } catch { /* ไม่มี */ }
     const lo = Spells.loadout(cur);
-    if (lo && Array.isArray(lo.slots)) {
+    if (fill && lo && Array.isArray(lo.slots)) {
       const left = (policy.slotNames || []).filter((n) => !placed.has(norm(n)));
       lo.slots.forEach((sp, slot) => {
         if (sp != null && own.has(norm(sp))) return;
@@ -97,7 +97,7 @@
   }
 
   // ---------------- นำไปใช้ ----------------
-  function applyNow() {
+  function applyNow(fill = true) {
     if (!policy) return;
     const rep = { policy: false, policyErr: "", resolved: {}, talentIds: [], granted: 0, removed: 0, points: null, talentsReady: false, incantations: null };
     // คาถา
@@ -115,7 +115,7 @@
         try { Spells.setPolicy((policy.lockIds || []).filter(ok), Number(policy.bonusLoadouts) || 0, (policy.relockIds || []).filter(ok)); rep.policy = true; rep.policyErr += " (retried with known names only)"; } catch (e2) { warn("setPolicy retry", e2); }
       }
     }
-    try { rep.slots = fixSlots(); } catch (e) { warn("slots", e); }
+    try { rep.slots = fixSlots(fill); } catch (e) { warn("slots", e); }
     // Talent
     let list = null;
     try { list = gameTalents(); } catch (e) { warn("Talents.list", e); }
@@ -205,6 +205,12 @@
   try { Events.on("resourceStop", (name) => { if (name === RES) barClose(); }); } catch { /* ไม่มี */ }
 
   on("pkskills:apply", (raw) => { const d = parse(raw); if (!d) return; policy = d; applyNow(); barSync(); });
+  // v1.4.0 ตาย/เกิดใหม่ เกมล้างคาถาที่ปลดไว้: ส่งค่าเดิมกลับไปทับทันที + อีกรอบหลัง 3 วิ · และทุก 30 วิ กันกรณีอื่น (วาร์ป/โหลดฉาก)
+  // ทุก 30 วิ: ไม่เติมช่องว่างให้ (ผู้เล่นอาจตั้งใจเว้นช่องไว้) · หลังเกิดใหม่: เติมให้
+  const reapply = (fill) => safe("reapply", () => { if (policy) { applyNow(fill); barLast = ""; } });
+  const onRespawn = safe("respawn", () => { setTimeout(reapply(true), 500); setTimeout(reapply(true), 3000); });
+  try { Events.on("localDownedEnded", onRespawn); } catch (e) { warn("localDownedEnded", e); }
+  setInterval(reapply(false), 30000);
   on("pkskills:notify", (raw) => { const d = parse(raw); if (d && d.msg) notify(d.msg); });
 
   // เลเวลขึ้นแล้วเกมแจกแต้ม Talent: ตั้งกลับเป็น 0 · Talent หายหลังเกิดใหม่: ใส่กลับ

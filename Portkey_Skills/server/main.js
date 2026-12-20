@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.3.1 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -8,6 +8,7 @@
 // - แต้ม Talent ของเกมถูกตั้งเป็น 0 เสมอ (ได้ Talent จากแอดมิน/คัมภีร์เท่านั้น)
 // - คาถาต้องห้าม (Avada Kedavra, Crucio, Imperio) ให้ได้เฉพาะแอดมิน (คัมภีร์ก็มีแต่แอดมินเป็นคนแจก)
 // - /myskills ดูสกิลของตัวเอง · /skillcheck เช็กระบบ · /skillids ชื่อคาถา/Talent ในโค้ดเกม (v1.1.0)
+// - v1.4.0 💾 บันทึกค่า / ↩️ คืนค่า (เฉพาะ Head_Admin) · ตาย/เกิดใหม่ ส่งคาถาให้เกมใหม่
 // - v1.3.0 แถบคาถาแบบเกม (ui/skillbar.html) + ตัวเลขคูลดาวน์ · /skillbar สลับกลับแถบเดิมของเกม
 // ข้อมูล: data\Portkey_Skills\ (skills.json, config.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.3.1";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -165,6 +166,7 @@ const DATA_DIR = path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; } }
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { skills: path.join(DATA_DIR, "skills.json"), config: path.join(DATA_DIR, "config.json") };
+const SNAP_FILE = path.join(DATA_DIR, "snapshot.json");   // v1.4.0 ค่าที่ Head_Admin กดบันทึก
 // skills.byChar["<character id>"] = { name, spells: [key], talents: [key], at }
 const skills = readJson(FILES.skills, {});
 if (!skills.byChar || typeof skills.byChar !== "object") skills.byChar = {};
@@ -477,6 +479,30 @@ Events.on("consoleCommand", (command, args) => {
 // ---------------------------------------------------------------------
 const PERMS = [["skillsGrant", "ให้ / ถอน สกิลผู้เล่น"], ["skillsScroll", "แจกคัมภีร์สกิล"], ["skillsSettings", "ตั้งค่าระบบสกิล (คาถาเริ่มต้น)"]];
 const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
+// v1.4.0 💾 บันทึกค่า / ↩️ คืนค่า (เฉพาะ Head_Admin)
+const isHead = (p) => { try { const h = host(); return !!(h && typeof h.isHead === "function" && h.isHead(p)); } catch { return false; } };
+const SNAP_CONFIG = ["starter", "zeroTalentPoints", "lockIds", "talentIds"];
+let snapshot = readJson(SNAP_FILE, null);
+if (!snapshot || typeof snapshot !== "object" || !snapshot.byChar) snapshot = null;
+const snapInfo = () => (snapshot ? { at: snapshot.at, by: snapshot.by, chars: Object.keys(snapshot.byChar).length } : null);
+function takeSnapshot(by) {
+  const cfg = {}; for (const k of SNAP_CONFIG) cfg[k] = JSON.parse(JSON.stringify(config[k]));
+  snapshot = { at: Date.now(), by, version: VERSION, byChar: JSON.parse(JSON.stringify(skills.byChar)), config: cfg };
+  writeJson(SNAP_FILE, snapshot);
+  return snapshot;
+}
+function restoreSnapshot() {
+  if (!snapshot) return 0;
+  skills.byChar = JSON.parse(JSON.stringify(snapshot.byChar));
+  const c = snapshot.config || {};
+  if (Array.isArray(c.starter)) { config.starter = c.starter.filter((k) => SPELL.has(k)); if (!config.starter.includes("stupefy")) config.starter.push("stupefy"); }
+  if (typeof c.zeroTalentPoints === "boolean") config.zeroTalentPoints = c.zeroTalentPoints;
+  if (c.lockIds && typeof c.lockIds === "object") config.lockIds = c.lockIds;
+  if (c.talentIds && typeof c.talentIds === "object") config.talentIds = c.talentIds;
+  saveAllNow();
+  for (const pl of all()) apply(pl);
+  return Object.keys(skills.byChar).length;
+}
 const findOnline = (sid) => all().find((x) => String(sidOf(x)) === String(sid)) || null;
 function pageState(p, opts) {
   if (!anyPerm(p)) return null;
@@ -495,6 +521,7 @@ function pageState(p, opts) {
     spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s) })),
     talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: t.th, cat: t.cat, lv: t.lv, needs: t.needs })),
     players, target, starter: config.starter, zeroTalentPoints: config.zeroTalentPoints !== false,
+    head: isHead(p), snapshot: snapInfo(),
   };
 }
 const ADMIN_ACTS = {
@@ -548,6 +575,22 @@ const ADMIN_ACTS = {
     save("config");
     for (const pl of all()) apply(pl);
     return null;
+  },
+  // 💾 บันทึกค่าทั้งหมด (เฉพาะ Head_Admin)
+  snapSave(a) {
+    if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
+    saveAllNow();
+    let sn; try { sn = takeSnapshot(nameOf(a)); } catch (e) { return err(`บันทึกไม่ได้: ${e.message}`); }
+    log("skills", a, null, { snapshot: "save", chars: Object.keys(sn.byChar).length });
+    return `💾 บันทึกค่าแล้ว (${Object.keys(sn.byChar).length} ตัวละคร)`;
+  },
+  // ↩️ คืนค่าตามที่บันทึกไว้ (เฉพาะ Head_Admin)
+  snapRestore(a) {
+    if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
+    if (!snapshot) return err("ยังไม่มีค่าที่บันทึกไว้");
+    const n = restoreSnapshot();
+    log("skills", a, null, { snapshot: "restore", chars: n });
+    return `↩️ คืนค่าตามที่บันทึกไว้แล้ว (${n} ตัวละคร)`;
   },
   zeroPoints(a, d) {
     if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");

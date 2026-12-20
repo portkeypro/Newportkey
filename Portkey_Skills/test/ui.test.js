@@ -18,6 +18,17 @@ clickOn({ sk: "tab", v: "players" }); clickOn({ sk: "pick", v: "2" }); clickOn({
 assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["set", { sid: "2", kind: "spell", key: "accio", on: true }]); pass++;
 assert.ok(page.render().includes('data-k="stupefy"  disabled') || /data-k="stupefy"[^>]*disabled/.test(page.render()), "starter locked"); pass++;
 assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); pass++;
+// 💾 บันทึกค่า: เห็นเฉพาะ Head_Admin
+{
+  page.data({ ...X, head: false, snapshot: null });
+  assert.ok(!page.render().includes('data-v="snap"'), "no snap tab"); pass++;
+  page.data({ ...X, head: true, snapshot: { at: 1766250000000, by: "<b>Head</b>", chars: 3 } });
+  assert.ok(page.render().includes('data-v="snap"')); clickOn({ sk: "tab", v: "snap" });
+  const h = page.render(); assert.ok(h.includes('data-sk="snapSave"') && h.includes('data-sk="snapRestore"') && !h.includes("<b>Head</b>")); pass++;
+  clickOn({ sk: "snapSave" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["snapSave", {}]); pass++;
+  clickOn({ sk: "snapRestore" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["snapRestore", {}]); pass++;
+  page.data(X); clickOn({ sk: "tab", v: "players" });
+}
 // แถบคาถา (ui/skillbar.html)
 {
   const html = fs.readFileSync(path.join(__dirname, "..", "ui", "skillbar.html"), "utf8");
