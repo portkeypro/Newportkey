@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.5.1 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.6.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -249,6 +249,69 @@ test("ยาที่ปรุงผูกกับตัวละคร: ออ
   assert.ok(W2.objects.pkpot_st1, "station respawned");
 });
 
+test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบเข้ากระเป๋า · เสร็จแล้วยกเลิกไม่ได้ · ไกลโต๊ะยกเลิกไม่ได้ · หม้อเก่า (ไม่มี ings) คืนตามสูตร", () => {
+  const { W, p, dir } = setup();
+  W.cmd(p, "/potionkit 2");
+  const B = W.bag();
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.strictEqual(B.count(p, "ing_dittany"), 1);
+  W.client(p, "pkpot:cancel", { i: 0 });
+  assert.strictEqual(W.api().brewsOf(p).length, 0);
+  assert.strictEqual(B.count(p, "ing_dittany"), 2, "refunded");
+  assert.strictEqual(B.count(p, "bait_horklump"), 2);
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("คืนวัตถุดิบ"));
+  assert.strictEqual(W.last(p, "pkpot:ui").brews.length, 0, "ui refreshed");
+  // เสร็จแล้ว = ยกเลิกไม่ได้ (ต้องเก็บ)
+  W.clock.t += 5000;
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.wait(61);
+  W.client(p, "pkpot:cancel", { i: 0 });
+  assert.strictEqual(W.api().brewsOf(p).length, 1);
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("เสร็จแล้ว"));
+  W.client(p, "pkpot:collect");
+  // ไกลโต๊ะ
+  W.clock.t += 5000;
+  W.client(p, "pkpot:brew", { recipe: "edurus" });
+  p.position = { x: 9000, y: 0, z: 0 };
+  W.client(p, "pkpot:cancel", { i: 0 });
+  assert.strictEqual(W.api().brewsOf(p).length, 1);
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("ไกล"));
+  // หม้อเก่าก่อน v1.6.0 (ไม่มี ings) คืนตามสูตร
+  W.stop();
+  const f = require("path").join(dir, "players.json"), J = JSON.parse(require("fs").readFileSync(f, "utf8"));
+  for (const r of Object.values(J)) for (const b of r.brews || []) delete b.ings;
+  require("fs").writeFileSync(f, JSON.stringify(J));
+  const W2 = makeWorld(dir, { clock: W.clock, bagApi: W.bag() });
+  const q = W2.player(77, "a1", "Mira"); q.position = { x: 120, y: 0, z: 10 };
+  const before = W2.bag().count(q, "ing_ashwinder");
+  W2.client(q, "pkpot:open", { id: "st1" });
+  W2.client(q, "pkpot:cancel", { i: 0 });
+  assert.strictEqual(W2.api().brewsOf(q).length, 0);
+  assert.strictEqual(W2.bag().count(q, "ing_ashwinder"), before + 1, "refunded by recipe");
+});
+
+test("v1.6.0 หมวดสูตร (แท็บ) + ตำแหน่งหน้าต่างผูกกับตัวละคร จำหลังรีสตาร์ท · reset ล้าง · ค่าเสียไม่บันทึก", () => {
+  const { W, p, dir } = setup();
+  W.client(p, "pkpot:open", { id: "st1" });
+  const cats = Object.fromEntries(W.last(p, "pkpot:ui").recipes.map((r) => [r.id, r.cat]));
+  assert.deepStrictEqual(cats, { wiggenweld: "heal", edurus: "fight", maxima: "fight", focus: "heal", invisibility: "sp", thunderbrew: "fight", felix: "sp" });
+  assert.strictEqual(W.last(p, "pkpot:ui").pos, null);
+  W.client(p, "pkpot:pos", { x: 0.3, y: 0.7 });
+  W.client(p, "pkpot:pos", { x: "junk" });
+  W.stop();
+  const W2 = makeWorld(dir, { clock: W.clock });
+  const q = W2.player(77, "a1", "Mira"); q.position = { x: 120, y: 0, z: 10 };
+  W2.client(q, "pkpot:open", { id: "st1" });
+  assert.deepStrictEqual(W2.last(q, "pkpot:ui").pos, { x: 0.3, y: 0.7 }, "kept, junk ignored");
+  const alt = W2.player(78, "a1", "Other"); alt.position = { x: 120, y: 0, z: 10 };
+  W2.client(alt, "pkpot:open", { id: "st1" });
+  assert.strictEqual(W2.last(alt, "pkpot:ui").pos, null, "other character has own position");
+  W2.client(q, "pkpot:pos", { reset: true });
+  W2.client(q, "pkpot:open", { id: "st1" });
+  assert.strictEqual(W2.last(q, "pkpot:ui").pos, null, "reset");
+});
+
 test("ดื่มยา (คลิกขวา): ฮีล + มานา + พลังงาน · หักยา 1 ขวด · เล่นท่าดื่ม · คูลดาวน์", () => {
   const mana = [], energy = [];
   const { W, p } = setup({ apis: { "sixski-hud": { addMana: (pl, n) => mana.push(n) }, "rp-needs": { add: (pl, s, n) => energy.push([s, n]) } } });
@@ -304,6 +367,7 @@ test("/potioncheck ทำงานครบ ไม่มี error", () => {
   W.cmd(p, "/potioncheck");
   assert.ok(p.chat.length >= 5);
   assert.ok(p.chat.some((c) => c.includes("Stations: 1")));
+  assert.ok(p.chat.some((c) => c.includes("Station card: OK")), p.chat.join("\n"));
   assert.ok(!p.chat.some((c) => c.includes("failed")));
 });
 

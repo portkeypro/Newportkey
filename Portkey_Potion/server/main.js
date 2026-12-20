@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -529,11 +529,15 @@ function itemImages() {
 function ingView(p, r, imgs) {
   return Object.entries(r.ings).map(([id, need]) => { const g = ingById(id); return { id, label: g ? g.label : id, en: g ? g.en : id, icon: g ? g.icon : "🌿", img: g && imgs ? imgs.get(g.item) || "" : "", need, have: g ? countOf(p, g.item) : 0 }; });
 }
+// v1.6.0 หมวดในหน้าโต๊ะปรุงยา (แท็บ): ฟื้นฟู · ต่อสู้ · พิเศษ · สูตรที่แอดมินเพิ่มเอง: มีเลือด/มานา = ฟื้นฟู ไม่งั้น พิเศษ
+const CAT = { wiggenweld: "heal", focus: "heal", edurus: "fight", maxima: "fight", thunderbrew: "fight", invisibility: "sp", felix: "sp" };
+const catOf = (r) => (["heal", "fight", "sp"].includes(r.cat) ? r.cat : CAT[r.id] || (r.effects && (r.effects.heal || r.effects.mana) ? "heal" : "sp"));
+function cleanPos(v) { return v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)) ? { x: Math.min(1, Math.max(0, +v.x)), y: Math.min(1, Math.max(0, +v.y)) } : null; }
 function uiData(p, st) {
   const R = rec(p), t = now(), imgs = itemImages();
   return {
-    station: st ? { id: st.id, name: st.name } : null, max: config.maxBrews,
-    recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r, imgs); return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", desc: r.desc, secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
+    station: st ? { id: st.id, name: st.name } : null, max: config.maxBrews, pos: cleanPos(R.uiPos),
+    recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r, imgs); return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", desc: r.desc, cat: catOf(r), secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
     brews: R.brews.map((b, i) => { const r = recipeById(b.recipe); return { i, recipe: b.recipe, label: r ? r.label : b.recipe, icon: r ? r.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", qty: b.qty, left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) }; }),
   };
 }
@@ -572,7 +576,7 @@ function brew(p, recipeId) {
     return { ok: false, why: "take" };
   }
   const t = now();
-  R.brews.push({ recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0 });
+  R.brews.push({ recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: Object.fromEntries(need.map((x) => [x.g.item, x.n])) }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
   save("players");
   busy.set(p.id, t + config.stirSec * 1000);
   if (config.stirSec > 0 && config.anims.add) send(p, "pkpot:anim", { clips: [config.anims.add], ms: config.stirSec * 1000, back: true });
@@ -608,6 +612,27 @@ function collect(p) {
   pushUi(p);
   return { ok: got.length > 0, n: got.length };
 }
+// v1.6.0 ยกเลิกหม้อที่ยังปรุงไม่เสร็จ: คืนวัตถุดิบที่หักไปเข้ากระเป๋า (หม้อเก่าก่อน v1.6.0 คืนตามสูตร)
+function cancel(p, i) {
+  const stId = openUi.get(p.id);
+  if (!stId || !stationNear(p, stId)) { notify(p, "อยู่ไกลโต๊ะปรุงยาเกินไป", "bad"); return { ok: false }; }
+  const B = bag();
+  if (!B) { notify(p, "ระบบกระเป๋าไม่ทำงาน", "bad"); return { ok: false }; }
+  const R = rec(p), b = R.brews[Number(i)];
+  if (!b) { pushUi(p); return { ok: false }; }
+  if (b.end <= now()) { notify(p, "หม้อนี้ปรุงเสร็จแล้ว กดเก็บยาได้เลย", "bad"); pushUi(p); return { ok: false }; }
+  const r = recipeById(b.recipe);
+  let back = b.ings && typeof b.ings === "object" ? b.ings : null;
+  if (!back && r) back = Object.fromEntries(Object.entries(r.ings).map(([id, n]) => { const g = ingById(id); return [g ? g.item : "", n]; }).filter((x) => x[0]));
+  R.brews.splice(Number(i), 1);
+  save("players");
+  const fail = [];
+  for (const [item, n] of Object.entries(back || {})) { let res = null; try { res = B.give(p, item, n); } catch { res = { ok: false }; } if (res && res.ok === false) fail.push(item); }
+  notify(p, `ยกเลิก${r ? r.label : "หม้อ"}แล้ว${fail.length ? " · คืนวัตถุดิบไม่ได้บางอย่าง (กระเป๋าเต็ม)" : " · คืนวัตถุดิบเข้ากระเป๋า"}`, fail.length ? "bad" : "good");
+  log("potionCancel", p, null, { potion: b.recipe, fail });
+  pushUi(p);
+  return { ok: true };
+}
 // ปรุงเสร็จ → บอกผู้เล่น (ครั้งเดียว) · หน้าปรุงยาที่เปิดอยู่อัปเดตเวลา
 function tick() {
   const t = now();
@@ -636,6 +661,9 @@ Events.onClient("pkpot:open", (p, raw) => { const d = parse(raw); withRetry("ope
 Events.onClient("pkpot:brew", (p, raw) => { const d = parse(raw); const r = withRetry("brew", p, () => brew(p, d.recipe)); if (!r || !r.ok) withRetry("ui", p, () => pushUi(p)); });
 Events.onClient("pkpot:collect", (p) => { withRetry("collect", p, () => collect(p)); });
 Events.onClient("pkpot:close", (p) => { openUi.delete(p.id); });
+Events.onClient("pkpot:cancel", (p, raw) => { const d = parse(raw); withRetry("cancel", p, () => cancel(p, d.i)); });
+// v1.6.0 ตำแหน่งหน้าต่างโต๊ะปรุงยา (ผูกกับตัวละคร)
+Events.onClient("pkpot:pos", (p, raw) => { const d = parse(raw); const v = d.reset ? null : cleanPos(d); if (!d.reset && !v) return; const R = rec(p); if (JSON.stringify(R.uiPos || null) === JSON.stringify(v)) return; if (v) R.uiPos = v; else delete R.uiPos; save("players"); });
 Events.on("playerDisconnect", (p) => { if (p) { openUi.delete(p.id); busy.delete(p.id); animSearch.delete(p.id); fxSearch.delete(p.id); modelSearch.delete(p.id); } });
 
 // ---------------------------------------------------------------------
@@ -647,6 +675,7 @@ function checkLines(p) {
   if (at) for (const s of config.stations) { const d = dist(at, s); if (!nearest || d < nearest.d) nearest = { s, d }; }
   const out = [`Portkey_Potion v${VERSION} - character: ${nameOf(p)}`];
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, right-click drink: ${menuReady ? "OK" : "FAIL"}`);
+  { let ok = false; try { ok = fs.existsSync(path.join(findResDir(), "ui", "img", "station_frame.webp")) && fs.existsSync(path.join(findResDir(), "ui", "fonts", "sarabun-600-thai.woff2")); } catch { ok = false; } out.push(`Station card: ${ok ? "OK new frame (drag header to move, Esc close, F brew)" : "FAIL - ui/img/station_frame.webp or ui/fonts missing (run update-all)"}`); }
   { const I = installIcons(); out.push(`Icons: ${I.ok ? `OK ${I.ok} game pictures in ${BAG}/ui/img/items` : "FAIL"}${I.failed ? ` - ${I.failed} failed` : ""}${I.why ? ` (${I.why})` : ""}`); }
   out.push(`Admin (sixski-admin): ${host() ? "OK" : "FAIL - not running"} - you can place stations: ${can(p, "potionAdmin") ? "YES" : "NO"}`);
   out.push(`Stations: ${config.stations.length} - ${hasWorldObject() ? "WorldObject OK" : "FAIL - no WorldObject API"}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m, ${nearest.s.model}${!isGameStation(nearest.s) ? ` + ${nearest.s.cauldron}` : ""} (${Object.entries(spawned.get(nearest.s.id) || {}).filter(([k]) => k !== "keys").map(([k, v]) => `${k} ${v}`).join(", ") || "not spawned"})` : ""} - here: ${stationNear(p) ? "YES" : "NO"}`);

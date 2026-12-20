@@ -13,60 +13,95 @@
   .toast.show { display: block; }
   .toast.good { background: rgba(20, 40, 24, .93); border-color: #5DCAA5; }
   .toast.bad { background: rgba(48, 16, 14, .93); border-color: #E24B4A; }
-  .panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 820px; max-height: 82vh; box-sizing: border-box; display: none; flex-direction: column; pointer-events: auto;
-    background: linear-gradient(180deg, #2b2114, #1b140b); border: 2px solid #c9a24f; border-radius: 16px; box-shadow: 0 0 30px rgba(0,0,0,.7), inset 0 0 40px rgba(201,162,79,.12); }
-  .panel.show { display: flex; }
-  .head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px 10px; border-bottom: 1px solid rgba(201,162,79,.35); }
-  .head h1 { margin: 0; font-size: 22px; color: #f1cf7a; font-weight: 800; }
-  .head small { color: #cdbb93; font-size: 13px; margin-left: 8px; font-weight: 600; }
-  .x { cursor: pointer; font-size: 20px; color: #e8d7ae; border: 1px solid rgba(201,162,79,.5); border-radius: 8px; width: 32px; height: 32px; line-height: 30px; text-align: center; }
-  .x:hover { background: rgba(201,162,79,.2); }
-  .body { display: flex; gap: 14px; padding: 14px 20px 18px; overflow: hidden; min-height: 0; }
-  .list { flex: 1; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-content: start; padding-right: 4px; }
-  .rc { border: 1.5px solid rgba(201,162,79,.35); border-radius: 12px; padding: 10px 12px; background: rgba(0,0,0,.25); }
-  .rc.ok { border-color: #9ccf7a; }
-  .rc .t { display: flex; align-items: center; gap: 8px; }
-  .rc .ic { font-size: 26px; }
-  img.ic { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }
-  img.gi { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; }
-  img.pi { width: 20px; height: 20px; object-fit: contain; vertical-align: -5px; }
-  .pot { display: flex; gap: 8px; align-items: center; }
-  .pot .cd { width: 38px; height: 54px; object-fit: contain; flex: none; }
+  /* v1.6.0 หน้าโต๊ะปรุงยาแบบใหม่: กรอบจากรูป station_frame.webp (1672x941) · ของในกรอบวางตามพิกัดรูป · ลากหัวหน้าต่างย้ายได้ */
+  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-thai.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
+  @font-face { font-family: PkS; font-weight: 600 800; src: url(fonts/sarabun-600-thai.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
+  @font-face { font-family: PkS; font-weight: 600 800; src: url(fonts/sarabun-600-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
+  .panel { position: fixed; left: 0; top: 0; width: 1672px; height: 941px; transform-origin: 0 0; display: none; pointer-events: auto; font-family: PkS, "Leelawadee UI", Tahoma, sans-serif; color: #f3e3b5;
+    background: url(img/station_frame.webp) 0 0 / 1672px 941px no-repeat; box-shadow: 0 0 40px rgba(0,0,0,.8); border-radius: 6px; }
+  .panel.show { display: block; }
+  .ab { position: absolute; box-sizing: border-box; }
+  .drag { left: 90px; top: 0; width: 520px; height: 100px; cursor: move; }
+  .stn { left: 420px; top: 76px; font-size: 15px; color: #e0b764; white-space: nowrap; }
+  .tab { width: 64px; height: 64px; top: 102px; border-radius: 50%; cursor: pointer; }
+  .tab:hover { box-shadow: 0 0 12px rgba(233,196,106,.5); }
+  .tab.on { box-shadow: 0 0 0 2px #e9c46a, 0 0 18px rgba(170,110,255,.7); }
+  .tabl { left: 700px; top: 120px; font-size: 15px; color: #e0b764; white-space: nowrap; }
+  .pg { top: 114px; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #a8843f; background: rgba(20,14,9,.85); text-align: center; line-height: 36px; font-size: 18px; cursor: pointer; }
+  .pg[hidden] { display: none; }
+  .card { height: 142px; cursor: pointer; }
+  .card:hover { background: rgba(233,196,106,.05); }
+  .card.sel { box-shadow: inset 0 0 0 2px rgba(233,196,106,.85), inset 0 0 22px rgba(233,196,106,.18); border-radius: 4px; }
+  .card .bt { position: absolute; left: 14px; top: 6px; width: 100px; height: 130px; object-fit: contain; filter: drop-shadow(0 4px 8px #000); }
+  .card span.bt { font-size: 64px; text-align: center; line-height: 130px; }
+  .cb { position: absolute; left: 140px; right: 12px; top: 4px; }
+  .nm { font-weight: 800; font-size: 21px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .en { font-size: 15.5px; color: #e0b764; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mt { font-size: 14px; margin: 4px 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ig { display: flex; align-items: center; gap: 6px; font-size: 13.5px; height: 19px; }
+  .ig img, .ig .ie { width: 19px; height: 19px; object-fit: contain; flex: none; font-size: 14px; line-height: 19px; text-align: center; }
+  .ig span.n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ig b { font-weight: 700; color: #8fe07a; }
+  .ig.miss b { color: #ff6a5a; }
+  .cbtn { height: 26px; text-align: center; font-weight: 700; font-size: 15px; line-height: 26px; color: #e8d29c; text-shadow: 0 1px 2px #000; cursor: pointer; border-radius: 4px; }
+  .cbtn:hover { color: #fff; background: rgba(233,196,106,.12); }
+  .cbtn.on { color: #ffe08a; }
+  .slots { left: 1293px; top: 86px; font-weight: 700; font-size: 20px; }
+  .pots { left: 1124px; top: 114px; width: 431px; height: 96px; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 18px; }
+  .pot { display: flex; align-items: center; gap: 12px; }
+  .pot .pi { width: 34px; height: 40px; object-fit: contain; flex: none; font-size: 26px; text-align: center; }
   .pot .pm { flex: 1; min-width: 0; }
-  .rc .nm { font-weight: 800; font-size: 16px; }
-  .rc .en { font-size: 12px; color: #bfae88; }
-  .rc .meta { font-size: 12px; color: #d9c79d; margin: 6px 0; }
-  .ing { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; }
-  .ing.miss b { color: #ff8a80; }
-  .ing b { color: #a6e39a; }
-  .btn { margin-top: 8px; width: 100%; padding: 7px 0; border-radius: 9px; border: 1.5px solid #c9a24f; background: #6b4f1d; color: #fff3d6; font-weight: 800; font-size: 14px; cursor: pointer; font-family: inherit; }
-  .btn:hover:not([disabled]) { background: #87652a; }
-  .btn[disabled] { opacity: .45; cursor: default; }
-  .side { width: 230px; flex: none; display: flex; flex-direction: column; gap: 8px; }
-  .side h2 { margin: 0; font-size: 15px; color: #f1cf7a; }
-  .pot { border: 1.5px solid rgba(201,162,79,.35); border-radius: 10px; padding: 8px 10px; background: rgba(0,0,0,.25); }
-  .pot .row { display: flex; justify-content: space-between; font-weight: 700; font-size: 14px; }
-  .bar { height: 8px; margin-top: 6px; background: rgba(0,0,0,.5); border-radius: 5px; overflow: hidden; }
-  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #7bd389, #d6f5a1); }
-  .pot.done { border-color: #9ccf7a; }
-  .empty { font-size: 13px; color: #bfae88; }
-  .help { font-size: 12px; color: #bfae88; margin-top: auto; }
+  .pot .row { display: flex; justify-content: space-between; font-weight: 700; font-size: 17px; white-space: nowrap; }
+  .pot .row i { font-style: normal; font-size: 14px; color: #e0b764; }
+  .pot.done .row i { color: #8fe07a; }
+  .pot .cd { width: 34px; height: 34px; object-fit: contain; flex: none; }
+  .pots.one .pot .pi { width: 50px; height: 76px; } .pots.one .pot .row { font-size: 20px; } .pots.one .pot .cd { width: 42px; height: 42px; }
+  .bar { height: 8px; margin-top: 5px; background: #2a2116; border: 1px solid #6b5a33; border-radius: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #3fae4a, #8ef07a); box-shadow: 0 0 8px #6f6; }
+  .empty { font-size: 15px; color: #cbb98a; text-align: center; }
+  .potbtn { left: 1188px; top: 230px; width: 308px; height: 38px; text-align: center; font-weight: 700; font-size: 19px; line-height: 38px; cursor: pointer; border-radius: 6px; }
+  .potbtn:hover { color: #fff; background: rgba(233,196,106,.12); }
+  .potbtn.off { opacity: .45; cursor: default; background: none; }
+  .det { left: 1140px; top: 306px; width: 404px; height: 516px; text-align: center; }
+  .det .nm { font-size: 27px; } .det .en { font-size: 18px; }
+  .det .big { width: 190px; height: 170px; object-fit: contain; margin: 6px auto; display: block; filter: drop-shadow(0 0 22px rgba(90,230,110,.55)); }
+  .det span.big { font-size: 110px; line-height: 170px; }
+  .ds { font-size: 17px; }
+  .hr { height: 1px; background: linear-gradient(90deg, transparent, #a8843f, transparent); margin: 9px 0; }
+  .kv { text-align: left; padding-left: 92px; font-size: 17px; line-height: 1.7; }
+  .sub { font-weight: 700; font-size: 18px; color: #e0b764; margin-bottom: 2px; }
+  .dig { width: 300px; margin: 0 auto; text-align: left; }
+  .dig .ig { font-size: 16px; height: 27px; } .dig .ig img, .dig .ig .ie { width: 25px; height: 25px; font-size: 18px; line-height: 25px; }
+  .why { font-size: 14px; color: #ff8a7a; margin-top: 6px; min-height: 18px; }
+  .go { left: 1240px; top: 832px; width: 212px; height: 42px; text-align: center; font-weight: 800; font-size: 22px; line-height: 42px; color: #fff; text-shadow: 0 0 8px #a06cff; cursor: pointer; border-radius: 8px; }
+  .go:hover { text-shadow: 0 0 14px #c9a0ff, 0 0 4px #fff; }
+  .go.off { opacity: .45; cursor: default; text-shadow: none; }
+  .escz { left: 1462px; top: 896px; width: 78px; height: 40px; cursor: pointer; }
+  .rst { left: 1330px; top: 902px; font-size: 15px; color: #cbb98a; cursor: pointer; padding: 4px 8px; }
+  .rst:hover { color: #fff; }
 </style>
 </head>
 <body>
 <div class="hint" id="hint"></div>
 <div class="toast" id="toast"></div>
 <div class="panel" id="panel">
-  <div class="head"><div><h1>🧪 โต๊ะปรุงยา<small id="stname"></small></h1></div><div class="x" id="x" title="ปิด">✕</div></div>
-  <div class="body">
-    <div class="list" id="list"></div>
-    <div class="side">
-      <h2 id="slots">หม้อที่กำลังปรุง</h2>
-      <div id="brews"></div>
-      <button class="btn" id="collect" disabled>เก็บยาที่ปรุงเสร็จ</button>
-      <div class="help">เลือกสูตรแล้วกด "ปรุง" วัตถุดิบจะถูกหักจากกระเป๋า (F5) ปรุงเสร็จกลับมาเก็บที่โต๊ะไหนก็ได้<br>ยาในกระเป๋า คลิกขวา › ดื่ม<br>Esc หรือ F = ปิด</div>
-    </div>
-  </div>
+  <div class="ab drag" id="drag" title="ลากเพื่อย้ายหน้าต่าง"></div>
+  <div class="ab stn" id="stname"></div>
+  <div class="ab tab" data-tab="all" style="left:302px" title="ทั้งหมด"></div>
+  <div class="ab tab" data-tab="heal" style="left:420px" title="ฟื้นฟู"></div>
+  <div class="ab tab" data-tab="fight" style="left:521px" title="ต่อสู้"></div>
+  <div class="ab tab" data-tab="sp" style="left:620px" title="พิเศษ"></div>
+  <div class="ab tabl" id="tabl"></div>
+  <div class="ab pg" id="prev" style="left:960px" hidden>◀</div><div class="ab pg" id="next" style="left:1008px" hidden>▶</div>
+  <div id="cards"></div>
+  <div class="ab slots" id="slots">(0/2)</div>
+  <div class="ab pots" id="brews"></div>
+  <div class="ab potbtn off" id="potbtn"></div>
+  <div class="ab det" id="det"></div>
+  <div class="ab go off" id="go">ปรุงยา (F)</div>
+  <div class="ab rst" id="rst" title="ย้ายหน้าต่างกลับกลางจอ">↺ กลางจอ</div>
+  <div class="ab escz" id="x" title="ปิด"></div>
 </div>
 <script>
   const $ = (i) => document.getElementById(i);
@@ -88,46 +123,117 @@
     clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3500);
   }
   // v1.4.0 รูปจากเกม (ไม่มีรูป/โหลดไม่ได้ = อีโมจิเหมือนเดิม)
-  const pic = (x, cls) => (x.img ? `<img class="${cls}" src="${esc(x.img)}" data-fb="${esc(x.icon || "")}" alt="">` : cls === "ic" ? `<span class="ic">${esc(x.icon)}</span>` : esc(x.icon));
-  document.addEventListener("error", (e) => { const t = e.target; if (!t || t.tagName !== "IMG" || t.dataset.fb === undefined) return; const sp = document.createElement("span"); if (t.classList.contains("ic")) sp.className = "ic"; sp.textContent = t.dataset.fb; t.replaceWith(sp); }, true);
+  const pic = (x, cls) => (x && x.img ? `<img class="${cls}" src="${esc(x.img)}" data-fb="${esc(x.icon || "")}" alt="">` : `<span class="${cls}">${esc((x && x.icon) || "🧪")}</span>`);
+  document.addEventListener("error", (e) => { const t = e.target; if (!t || t.tagName !== "IMG" || t.dataset.fb === undefined) return; const sp = document.createElement("span"); sp.className = t.className; sp.textContent = t.dataset.fb; t.replaceWith(sp); }, true);
+
+  // ---- v1.6.0 ตำแหน่งในกรอบ (พิกัดของรูป 1672x941) ----
+  const W0 = 1672, H0 = 941;
+  const SLOTS = [[181, 183, 411], [633, 183, 411], [181, 381, 411], [633, 381, 411], [181, 583, 411], [633, 583, 411], [181, 779, 519]];
+  const BTNS = [[195, 330, 386], [647, 330, 386], [195, 534, 386], [647, 534, 386], [195, 739, 386], [647, 739, 386], [292, 894, 388]];
+  const TABS = { all: "ทั้งหมด", heal: "ฟื้นฟู", fight: "ต่อสู้", sp: "พิเศษ" };
+  let tab = "all", page = 0, sel = null, pos = null, drag = null, sentBrew = 0;
+  const fit = () => Math.min(innerWidth / W0, innerHeight / H0) * 0.94;
+  function place() {
+    const k = fit(), w = W0 * k, h = H0 * k, P = $("panel");
+    let cx = pos ? pos.x : 0.5, cy = pos ? pos.y : 0.5;
+    let x = cx * innerWidth - w / 2, y = cy * innerHeight - h / 2;
+    x = Math.min(Math.max(x, 60 - w), innerWidth - 60); y = Math.min(Math.max(y, 0), innerHeight - 60);
+    P.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+  }
+  addEventListener("resize", place);
+  $("drag").addEventListener("pointerdown", (e) => {
+    const k = fit(), w = W0 * k, h = H0 * k, c = pos || { x: 0.5, y: 0.5 };
+    drag = { sx: e.clientX, sy: e.clientY, cx: c.x * innerWidth, cy: c.y * innerHeight, w, h };
+    try { $("drag").setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
+  });
+  $("drag").addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    pos = { x: (drag.cx + e.clientX - drag.sx) / innerWidth, y: (drag.cy + e.clientY - drag.sy) / innerHeight };
+    place();
+  });
+  const endDrag = () => { if (!drag) return; drag = null; if (pos) send("pot:pos", { x: +pos.x.toFixed(4), y: +pos.y.toFixed(4) }); };
+  $("drag").addEventListener("pointerup", endDrag); $("drag").addEventListener("pointercancel", endDrag);
+  $("rst").addEventListener("click", () => { pos = null; place(); send("pot:pos", { reset: true }); });
+
+  const inTab = (r) => tab === "all" || r.cat === tab;
+  const shown = () => (D && D.recipes ? D.recipes.filter(inTab) : []);
+  const selected = () => (D && D.recipes ? D.recipes.find((r) => r.id === sel) : null) || null;
+  const isFull = () => !!D && (D.brews || []).length >= (D.max || 1);
+  const ingRows = (r) => (r.ings || []).map((g) => `<div class="ig ${g.have >= g.need ? "" : "miss"}">${g.img ? `<img src="${esc(g.img)}" data-fb="${esc(g.icon || "")}" alt="">` : `<span class="ie">${esc(g.icon || "🌿")}</span>`}<span class="n">${esc(g.label)}</span><b>${g.have}/${g.need}</b></div>`).join("");
   function draw() {
     if (!D) return;
-    $("stname").textContent = D.station && D.station.name ? ` · ${D.station.name}` : "";
-    const full = (D.brews || []).length >= (D.max || 1);
-    $("list").innerHTML = (D.recipes || []).map((r) => `
-      <div class="rc ${r.can ? "ok" : ""}">
-        <div class="t">${pic(r, "ic")}<div><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div></div></div>
-        <div class="meta">⏱ ${fmt(r.secs)} · ได้ ${r.yield} ขวด${r.fx ? ` · ${esc(r.fx)}` : ""}</div>
-        ${(r.ings || []).map((g) => `<div class="ing ${g.have >= g.need ? "" : "miss"}"><span>${pic(g, "gi")} ${esc(g.label)}</span><b>${g.have}/${g.need}</b></div>`).join("")}
-        <button class="btn" data-r="${esc(r.id)}" ${r.can && !full ? "" : "disabled"}>${full ? "หม้อเต็ม" : r.can ? "ปรุง" : "วัตถุดิบไม่พอ"}</button>
-      </div>`).join("");
-    drawBrews();
+    $("stname").textContent = D.station && D.station.name ? D.station.name : "";
+    for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.dataset.tab === tab);
+    $("tabl").textContent = TABS[tab] || "";
+    const list = shown(), pages = Math.max(1, Math.ceil(list.length / 7));
+    if (page >= pages) page = pages - 1;
+    $("prev").hidden = $("next").hidden = pages <= 1;
+    if (!sel || !D.recipes.some((r) => r.id === sel)) { const c = list.find((r) => r.can) || list[0] || D.recipes[0]; sel = c ? c.id : null; }
+    $("cards").innerHTML = list.slice(page * 7, page * 7 + 7).map((r, i) => {
+      const [x, y, w] = SLOTS[i], [bx, by, bw] = BTNS[i], on = r.id === sel;
+      return `<div class="ab card ${on ? "sel" : ""}" data-r="${esc(r.id)}" style="left:${x}px;top:${y}px;width:${w}px">${pic(r, "bt")}<div class="cb"><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div><div class="mt">⏱ ${fmtT(r.secs)} &nbsp;⌛ ${r.yield} ขวด${r.fx ? ` · ${esc(r.fx)}` : ""}</div>${ingRows(r)}</div></div>
+        <div class="ab cbtn ${on ? "on" : ""}" data-r="${esc(r.id)}" style="left:${bx}px;top:${by}px;width:${bw}px">${on ? "✓ เลือกอยู่" : "เลือก"}</div>`;
+    }).join("") || `<div class="ab empty" style="left:181px;top:240px;width:862px">ไม่มีสูตรในหมวดนี้</div>`;
+    drawDet(); drawBrews();
+  }
+  function drawDet() {
+    const r = selected();
+    if (!r) { $("det").innerHTML = `<div class="empty" style="margin-top:200px">ยังไม่มีสูตรยา</div>`; $("go").classList.add("off"); return; }
+    const why = whyNot(r);
+    $("det").innerHTML = `<div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div>${pic(r, "big")}
+      <div class="ds">${esc(r.desc || "")}</div><div class="hr"></div>
+      <div class="kv">⏱ ระยะเวลา : ${fmtT(r.secs)}<br>⌛ จำนวน : ${r.yield} ขวด<br>❤️ ผลตอนดื่ม : ${esc(r.fx || "-")}</div><div class="hr"></div>
+      <div class="sub">วัตถุดิบที่ต้องใช้</div><div class="dig">${ingRows(r)}</div><div class="why">${why}</div>`;
+    $("go").classList.toggle("off", !!why);
   }
   function drawBrews() {
     if (!D) return;
-    const passed = (Date.now() - shownAt) / 1000;
-    const list = D.brews || [];
-    $("slots").textContent = `หม้อที่กำลังปรุง (${list.length}/${D.max || 1})`;
+    const passed = (Date.now() - shownAt) / 1000, list = D.brews || [];
+    $("slots").textContent = `(${list.length}/${D.max || 1})`;
     let ready = 0;
-    $("brews").innerHTML = list.length ? list.map((b) => {
+    const rows = list.map((b) => {
       const left = Math.max(0, b.left - passed), done = left <= 0;
       if (done) ready++;
       const pct = Math.min(100, Math.round(((b.total - left) / b.total) * 100));
-      return `<div class="pot ${done ? "done" : ""}"><img class="cd" src="img/cauldron_${done ? "ready" : "brewing"}.webp" data-fb="" alt=""><div class="pm"><div class="row"><span>${pic(b, "pi")} ${esc(b.label)} x${b.qty}</span><span>${done ? "เสร็จแล้ว" : fmt(left)}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
-    }).join("") : `<div class="empty">ยังไม่มีหม้อที่ปรุงอยู่</div>`;
-    $("collect").disabled = !ready;
-    $("collect").textContent = ready ? `เก็บยา (${ready})` : "เก็บยาที่ปรุงเสร็จ";
+      return `<div class="pot ${done ? "done" : ""}">${b.img ? `<img class="pi" src="${esc(b.img)}" data-fb="${esc(b.icon || "")}" alt="">` : `<span class="pi">${esc(b.icon || "🧪")}</span>`}<div class="pm"><div class="row"><span>${esc(b.label)}${b.qty > 1 ? ` x${b.qty}` : ""}</span><i>${done ? "เสร็จแล้ว" : `เหลือ ${fmtT(left)}`}</i></div><div class="bar"><i style="width:${pct}%"></i></div></div><img class="cd" src="img/cauldron_${done ? "ready" : "brewing"}.webp" alt=""></div>`;
+    });
+    const B = $("brews");
+    B.classList.toggle("one", rows.length <= 1);
+    B.innerHTML = rows.length ? rows.slice(0, 2).join("") + (rows.length > 2 ? `<div class="empty">และอีก ${rows.length - 2} หม้อ</div>` : "") : `<div class="empty">ยังไม่มีหม้อที่ปรุงอยู่</div>`;
+    const btn = $("potbtn"), brewing = list.filter((b) => b.left - passed > 0);
+    if (ready) { btn.textContent = `เก็บยา (${ready})`; btn.dataset.act = "collect"; btn.classList.remove("off"); }
+    else if (brewing.length) { btn.textContent = "ยกเลิก (คืนวัตถุดิบ)"; btn.dataset.act = "cancel"; btn.dataset.i = String(brewing[brewing.length - 1].i); btn.classList.remove("off"); }
+    else { btn.textContent = "ยังไม่มีหม้อ"; btn.dataset.act = ""; btn.classList.add("off"); }
   }
-  function hide(tell) { open = false; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
+  const fmtT = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  function hide(tell) { open = false; drag = null; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
+  const whyNot = (r) => (isFull() ? "หม้อเต็ม รอให้เสร็จแล้วเก็บก่อน" : !r.can ? "วัตถุดิบไม่พอ" : "");
+  // ส่งแล้วรอเซิร์ฟตอบ (ไม่ส่งซ้ำระหว่างรอ) · เซิร์ฟตอบกลับด้วย pot:ui ใหม่เสมอ
+  function brewNow() {
+    const r = selected();
+    if (!r || whyNot(r) || Date.now() - sentBrew < 1500) return;
+    sentBrew = Date.now(); $("go").classList.add("off");
+    send("pot:brew", { recipe: r.id });
+  }
 
-  $("list").addEventListener("click", (e) => { const b = e.target.closest("button[data-r]"); if (b && !b.disabled) { b.disabled = true; send("pot:brew", { recipe: b.dataset.r }); } });
-  $("collect").addEventListener("click", () => { if (!$("collect").disabled) { $("collect").disabled = true; send("pot:collect"); } });
+  $("cards").addEventListener("click", (e) => { const c = e.target.closest("[data-r]"); if (!c) return; sel = c.dataset.r; draw(); });
+  for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => { tab = t.dataset.tab; page = 0; draw(); });
+  $("prev").addEventListener("click", () => { page = Math.max(0, page - 1); draw(); });
+  $("next").addEventListener("click", () => { page += 1; draw(); });
+  $("go").addEventListener("click", brewNow);
+  $("potbtn").addEventListener("click", () => {
+    const b = $("potbtn"); if (b.classList.contains("off")) return;
+    if (b.dataset.act === "collect") send("pot:collect");
+    else if (b.dataset.act === "cancel") send("pot:cancel", { i: Number(b.dataset.i) });
+    b.classList.add("off");
+  });
   $("x").addEventListener("click", () => hide(true));
-  addEventListener("keydown", (e) => { const k = (e.key || "").toLowerCase(); if (open && (k === "escape" || k === "f")) { e.preventDefault(); hide(true); } });
+  // v1.6.0 Esc = ปิด · F = ปรุงยาสูตรที่เลือก
+  addEventListener("keydown", (e) => { if (!open) return; const k = (e.key || "").toLowerCase(); if (k === "escape") { e.preventDefault(); hide(true); } else if (k === "f" && !e.repeat) { e.preventDefault(); brewNow(); } });
   setInterval(() => { if (open) drawBrews(); }, 1000);
 
   on("pot:near", (d) => { nearInfo = d && d.near ? d : null; drawHint(); });
-  on("pot:ui", (d) => { if (!d) return; D = d; shownAt = Date.now(); open = true; $("panel").classList.add("show"); drawHint(); draw(); });
+  on("pot:ui", (d) => { if (!d) return; D = d; sentBrew = 0; shownAt = Date.now(); if (!open) pos = d.pos && Number.isFinite(d.pos.x) ? d.pos : null; open = true; $("panel").classList.add("show"); place(); drawHint(); draw(); });
   on("pot:hide", () => hide(false));
   on("pot:toast", (d) => { if (d && d.msg) toast(d.msg, d.kind); });
   on("pot:hidehud", (d) => document.body.classList.toggle("hidehud", !!(d && d.hide)));

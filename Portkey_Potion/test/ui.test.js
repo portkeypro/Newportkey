@@ -1,0 +1,118 @@
+// v1.6.0 เทสหน้าโต๊ะปรุงยา (ui/hud.html) ด้วย Chromium: กรอบ · การ์ด 7 ช่อง · แท็บหมวด · หน้าถัดไป · รายละเอียด · ปุ่มปรุง/เก็บ/ยกเลิก · F / Esc · ลากย้าย · รูปเสีย = อีโมจิ
+// รัน: node Portkey_Potion/test/ui.test.js [ภาพผลลัพธ์.png]
+const path = require("path");
+const assert = require("assert");
+const { chromium } = require("playwright");
+const FILE = "file://" + path.join(__dirname, "..", "ui", "hud.html");
+const IMG = "img/";
+const R = (id, label, cat, can, ings, extra) => ({ id, label, en: `${id} Potion`, icon: "🧪", img: `${IMG}pot_${id}.webp`, desc: `desc ${id}`, cat, secs: 90, yield: 1, fx: "เลือด +40", can, ings, ...(extra || {}) });
+const ing = (id, label, have) => ({ id, label, icon: "🌿", img: `${IMG}ing_${id}.webp`, have, need: 1 });
+const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
+  recipes: [R("wiggenweld", "ยาวิกเกนเวลด์", "heal", false, [ing("horklump", "น้ำฮอร์คลัมป์", 0), ing("dittany", "ใบดิตตานี", 0)]),
+    R("edurus", "ยาอีดูรัส", "fight", true, [ing("ashwinder", "ไข่", 3)]), R("maxima", "ยาแม็กซิมา", "fight", true, []), R("focus", "ยาโฟกัส", "heal", true, []),
+    R("invisibility", "ยาล่องหน", "sp", true, []), R("thunderbrew", "ยาธันเดอร์บรูว์", "fight", true, []), R("felix", "ยาเฟลิกซ์", "sp", true, []),
+    { ...R("custom", "ยาพิเศษ", "sp", true, [{ id: "q", label: "Q", icon: "❓", img: "", have: 0, need: 1 }]), img: "/broken/x.webp", icon: "🧫" }],
+  brews: [{ i: 0, recipe: "focus", label: "ยาโฟกัส", icon: "🔮", img: `${IMG}pot_focus.webp`, qty: 1, left: 30, total: 150 }] };
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript(() => { window.__sent = []; window.callEvent = (n, p) => window.__sent.push([n, p == null ? null : JSON.parse(p)]); });
+  await page.goto(FILE);
+  const emit = (n, d) => page.evaluate(([n, d]) => window.dispatchEvent(new CustomEvent(n, { detail: JSON.stringify(d) })), [n, d]);
+  const sent = () => page.evaluate(() => window.__sent);
+  const last = async (n) => (await sent()).filter((s) => s[0] === n).pop();
+  const txt = (sel) => page.$eval(sel, (e) => e.textContent);
+  let fail = 0;
+  const check = async (name, fn) => { try { await fn(); console.log(`ok   - ${name}`); } catch (e) { fail++; console.log(`FAIL - ${name}\n       ${e.message}`); } };
+
+  await emit("pot:ui", DATA);
+  await page.waitForTimeout(500);
+  await check("frame shown, scaled to fit, centred", async () => {
+    const b = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    assert.ok(b.width > 1500 && b.width <= 1920 && Math.abs(b.x + b.width / 2 - 960) < 2, JSON.stringify(b));
+    assert.ok(await page.evaluate(() => getComputedStyle(document.getElementById("panel")).backgroundImage.includes("station_frame.webp")));
+  });
+  await check("7 cards in the frame, page arrows for the 8th, first brewable selected", async () => {
+    assert.strictEqual(await page.$$eval(".card", (e) => e.length), 7);
+    assert.strictEqual(await page.$eval("#next", (e) => e.hidden), false);
+    assert.strictEqual(await page.$eval(".card.sel", (e) => e.dataset.r), "edurus");
+    assert.ok((await txt("#det")).includes("ยาอีดูรัส"));
+    await page.click("#next");
+    assert.deepStrictEqual(await page.$$eval(".card", (e) => e.map((x) => x.dataset.r)), ["custom"]);
+    await page.click("#prev");
+  });
+  await check("ingredient counts coloured, game pictures load", async () => {
+    await page.click('.card[data-r="wiggenweld"]');
+    assert.strictEqual(await page.$$eval('#det .ig.miss', (e) => e.length), 2);
+    assert.ok((await txt("#det .why")).includes("วัตถุดิบไม่พอ"));
+    assert.ok(await page.$eval("#go", (e) => e.classList.contains("off")), "brew disabled");
+    const ok = await page.$$eval("img", (a) => a.filter((i) => i.src.includes("/img/")).every((i) => i.complete && i.naturalWidth > 0));
+    assert.ok(ok, "all game images loaded");
+  });
+  await check("tabs filter by category", async () => {
+    await page.click('.tab[data-tab="fight"]');
+    assert.deepStrictEqual(await page.$$eval(".card", (e) => e.map((x) => x.dataset.r)), ["edurus", "maxima", "thunderbrew"]);
+    assert.strictEqual(await txt("#tabl"), "ต่อสู้");
+    await page.click('.tab[data-tab="all"]');
+  });
+  await check("brew button + F key send pot:brew for the selected recipe", async () => {
+    await page.click('.cbtn[data-r="maxima"]');
+    await page.click("#go");
+    assert.deepStrictEqual((await last("pot:brew"))[1], { recipe: "maxima" });
+    await emit("pot:ui", DATA); // เซิร์ฟตอบกลับ
+    await page.waitForTimeout(1600);
+    await page.keyboard.press("f");
+    assert.strictEqual((await sent()).filter((s) => s[0] === "pot:brew").length, 2);
+  });
+  await check("pots: progress + cancel (refund) when brewing, collect when ready", async () => {
+    assert.strictEqual(await txt("#slots"), "(1/2)");
+    assert.ok((await txt("#brews")).includes("ยาโฟกัส") && (await txt("#brews")).includes("เหลือ 0:"));
+    assert.ok((await txt("#potbtn")).includes("ยกเลิก"));
+    await page.click("#potbtn");
+    assert.deepStrictEqual((await last("pot:cancel"))[1], { i: 0 });
+    await emit("pot:ui", { ...DATA, brews: [{ ...DATA.brews[0], left: 0 }, { i: 1, recipe: "felix", label: "ยาเฟลิกซ์", icon: "🍀", img: "", qty: 2, left: 99, total: 300 }] });
+    assert.ok((await txt("#potbtn")).includes("เก็บยา (1)"));
+    await page.click("#potbtn");
+    assert.ok(await last("pot:collect"));
+    assert.ok((await txt("#brews")).includes("เสร็จแล้ว") && (await txt("#brews")).includes("x2"));
+  });
+  await check("broken picture falls back to emoji", async () => {
+    await page.click("#next");
+    await page.waitForTimeout(300);
+    assert.strictEqual(await page.$eval('.card[data-r="custom"] .bt', (e) => e.tagName + e.textContent), "SPAN🧫");
+    assert.ok((await txt('.card[data-r="custom"]')).includes("❓"));
+    await page.click("#prev");
+  });
+  await check("drag header moves the window and saves position; reset centres", async () => {
+    const b0 = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    const d = await page.$eval("#drag", (e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(d.x + 50, d.y + 30); await page.mouse.down(); await page.mouse.move(d.x - 50, d.y + 80, { steps: 4 }); await page.mouse.up();
+    const b1 = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    assert.ok(Math.abs(b1.x - b0.x + 100) < 2 && Math.abs(b1.y - b0.y - 50) < 2, `${b0.x},${b0.y} -> ${b1.x},${b1.y}`);
+    const p = (await last("pot:pos"))[1];
+    assert.ok(Math.abs(p.x - (0.5 - 100 / 1920)) < 0.002 && Math.abs(p.y - (0.5 + 50 / 1080)) < 0.002, JSON.stringify(p));
+    await page.click("#rst");
+    assert.deepStrictEqual((await last("pot:pos"))[1], { reset: true });
+    const b2 = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    assert.ok(Math.abs(b2.x - b0.x) < 2);
+  });
+  await check("saved position from server is used when opening", async () => {
+    await emit("pot:hide", {});
+    await emit("pot:ui", { ...DATA, pos: { x: 0.4, y: 0.5 } });
+    const b = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    assert.ok(Math.abs(b.x + b.width / 2 - 768) < 2, String(b.x + b.width / 2));
+  });
+  if (process.argv[2]) { await emit("pot:hide", {}); await emit("pot:ui", { ...DATA, brews: [DATA.brews[0]] }); await page.waitForTimeout(500); await page.screenshot({ path: process.argv[2] }); }
+  await check("Esc closes and tells the client", async () => {
+    await page.keyboard.press("Escape");
+    assert.strictEqual(await page.$eval("#panel", (e) => e.classList.contains("show")), false);
+    assert.ok(await last("pot:close"));
+  });
+  await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
+  await browser.close();
+  console.log(fail ? `\n${fail} failed` : "\nall passed");
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
