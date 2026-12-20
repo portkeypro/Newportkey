@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Letter (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Letter (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // ✉️ จดหมายส่งหากัน (ผูกกับตัวละคร ไม่ใช่ player id)
 // - คลิกขวาไอเท็ม "จดหมาย" (จดหมายเปล่า) ในกระเป๋า › เขียนจดหมาย = เปิดหน้าเขียน
 // - กดตราครั่ง = ส่ง · หักจดหมายเปล่า 1 ใบต่อ 1 ฉบับ (หักเฉพาะตอนส่งสำเร็จ)
@@ -14,11 +14,18 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Letter";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const VID = "letter";                       // รหัสในกระเป๋า v:letter:<id>
 const BLANK_LABEL = "จดหมาย";
 const BLANK_ID = "letter_paper";            // ใช้ตอนเซิร์ฟยังไม่มีไอเท็มชื่อ "จดหมาย"
-const IMG = `fw://resources/${RES}/ui/img`;
+const IMG = `fw://resources/${RES}/ui/img`;   // รูปเดิม v1.0.0 (เปลี่ยนเป็นรูปในคลังกระเป๋าให้อัตโนมัติ)
+// v1.1.0 รูปจดหมาย 3 แบบอยู่ในคลังรูปของกระเป๋า แอดมินเปลี่ยนเองได้ที่ ADMIN › 🎒 กระเป๋า › ตั้งค่าไอเท็ม
+const BAG_IMG = { blank: "img/items/letter-blank.webp", sealed: "img/items/letter-sealed.webp", open: "img/items/letter-open.webp" };
+// ไอเท็มแม่แบบ (ไว้ตั้งรูป/ไอคอน/ชื่อ/คำอธิบายของจดหมายที่ได้รับ ไม่มีใครได้รับจริง)
+const TPL = {
+  sealed: { id: "letter_sealed", label: "จดหมายที่ยังไม่เปิด", image: BAG_IMG.sealed },
+  open: { id: "letter_open", label: "จดหมายที่เปิดแล้ว", image: BAG_IMG.open },
+};
 const TZ_OFFSET_MS = 7 * 3600 * 1000;       // เวลาไทย (UTC+7)
 const DEF_SETTINGS = { itemId: "", maxInBag: 20, maxPending: 30, maxLen: 800, cooldownSec: 5 };
 
@@ -156,7 +163,7 @@ function blankId() {
     if (settings.itemId && typeof b.item === "function" && b.item(settings.itemId)) return settings.itemId;
     const found = (typeof b.items === "function" ? b.items() : []).find((x) => String(x.label || "").trim() === BLANK_LABEL);
     if (found) { settings.itemId = found.id; save("settings"); return found.id; }
-    if (typeof b.ensureItem === "function" && b.ensureItem(BLANK_ID, { label: BLANK_LABEL, icon: "✉️", image: `${IMG}/letter-sealed.webp`, desc: "คลิกขวา › เขียนจดหมาย ส่งหาเพื่อน (ส่ง 1 ฉบับใช้ 1 ใบ)", maxStack: 20, weight: 0 })) {
+    if (typeof b.ensureItem === "function" && b.ensureItem(BLANK_ID, { label: BLANK_LABEL, icon: "✉️", image: BAG_IMG.blank, desc: "คลิกขวา › เขียนจดหมาย ส่งหาเพื่อน (ส่ง 1 ฉบับใช้ 1 ใบ)", maxStack: 20, weight: 0 })) {
       settings.itemId = BLANK_ID; save("settings"); return BLANK_ID;
     }
   } catch (e) { console.warn(`[${RES}] find blank letter failed: ${e.message}`); }
@@ -298,19 +305,66 @@ function discard(player, raw) {
   send(player, "pkletter:close", {});
   try { bag() && bag().refreshBag(player); } catch { /* ไม่เป็นไร */ }
 }
+// ---------------------------------------------------------------------
+// v1.1.0 รูปจดหมายในคลังรูปกระเป๋า + ไอเท็มแม่แบบ
+// ---------------------------------------------------------------------
+const BAG_DIR = process.env.PKLETTER_BAG_DIR || path.resolve(RES_DIR, "..", "Portkey_Bag");
+let copiedImages = 0;
+function copyImagesToBag() {
+  copiedImages = 0;
+  for (const [file, rel] of [["letter-blank.webp", BAG_IMG.blank], ["letter-sealed.webp", BAG_IMG.sealed], ["letter-open.webp", BAG_IMG.open]]) {
+    try {
+      const from = path.join(RES_DIR, "ui", "img", file), to = path.join(BAG_DIR, "ui", ...rel.split("/"));
+      if (!fs.existsSync(path.join(BAG_DIR, "package.json")) || !fs.existsSync(from) || fs.existsSync(to)) continue;   // มีอยู่แล้ว = ไม่ทับ
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+      copiedImages++;
+    } catch (e) { console.warn(`[${RES}] copy ${file} to Portkey_Bag failed: ${e.message}`); }
+  }
+  if (copiedImages) console.log(`[${RES}] copied ${copiedImages} letter image(s) to Portkey_Bag/ui/img/items · type "restart Portkey_Bag" once so players see them`);
+  return copiedImages;
+}
+function setupItems() {
+  const b = bag();
+  if (!b) return;
+  try {
+    for (const t of Object.values(TPL)) {
+      if (typeof b.ensureItem === "function") b.ensureItem(t.id, { label: t.label, icon: "✉️", image: t.image, desc: "ทิ้งได้ในหน้าอ่าน", category: blankCategory() || "other", maxStack: 1, weight: 0 });
+    }
+    // จดหมายเปล่าที่ยังใช้รูปเดิมจาก Portkey_Letter (หน้าตั้งค่าไอเท็มเปิดไม่ได้) › เปลี่ยนเป็นรูปในคลัง · รูปที่แอดมินตั้งเองไม่แตะ
+    const id = blankId(), it = id && typeof b.item === "function" ? b.item(id) : null;
+    if (it && String(it.image || "").startsWith(IMG) && typeof b.setItem === "function") b.setItem(id, { image: BAG_IMG.blank });
+  } catch (e) { console.warn(`[${RES}] setup letter items failed: ${e.message}`); }
+}
+function tplOf(kind) {
+  const t = TPL[kind], b = bag();
+  let it = null;
+  try { it = b && typeof b.item === "function" ? b.item(t.id) : null; } catch { /* ไม่เป็นไร */ }
+  return {
+    label: String((it && it.label) || t.label).trim() || t.label,
+    icon: (it && it.icon) || "✉️",
+    image: it ? String(it.image || "") : t.image,
+    desc: it ? String(it.desc || "") : "ทิ้งได้ในหน้าอ่าน",
+  };
+}
+
 // ช่องจดหมายในกระเป๋า (ใหม่สุดขึ้นก่อน)
 const virtualProvider = {
   list(player) {
     const cid = characterIdOf(player);
     if (!cid) return [];
     const cat = blankCategory();
-    return listOf("inbox", cid).slice().reverse().map((l) => ({
-      key: l.id,
-      label: `${l.opened ? "จดหมายที่เปิดแล้ว" : "จดหมายที่ยังไม่เปิด"} จาก ${l.fromName}`,
-      icon: "✉️", image: `${IMG}/${l.opened ? "letter-open" : "letter-sealed"}.webp`,
-      desc: `ส่งเมื่อ ${timeText(l.at)} · ทิ้งได้ในหน้าอ่าน`, category: cat,
-      cmds: [{ key: "read", name: "อ่าน" }],
-    }));
+    const tp = { sealed: tplOf("sealed"), open: tplOf("open") };
+    return listOf("inbox", cid).slice().reverse().map((l) => {
+      const t = l.opened ? tp.open : tp.sealed;
+      return {
+        key: l.id,
+        label: `${t.label} จาก ${l.fromName}`,
+        icon: t.icon, image: t.image,
+        desc: `ส่งเมื่อ ${timeText(l.at)}${t.desc ? ` · ${t.desc}` : ""}`, category: cat,
+        cmds: [{ key: "read", name: "อ่าน" }],
+      };
+    });
   },
   run(player, key, cmd) { if (cmd === "read") return readLetter(player, key); return false; },
 };
@@ -332,6 +386,7 @@ function registerWithBag() {
     virtualOk = typeof b.registerVirtualItems === "function" && b.registerVirtualItems(VID, virtualProvider) !== false;
     if (!virtualOk) console.error(`[${RES}] Portkey_Bag ${b.version || "?"} has no registerVirtualItems: update Portkey_Bag to 2.7.0+ so received letters show in the bag`);
     blankId();
+    setupItems();
     bagOk = true;
   } catch (e) { console.warn(`[${RES}] bag link failed: ${e.message}`); bagOk = false; }
   return bagOk;
@@ -390,7 +445,8 @@ function checkLines(p) {
   return [
     `Portkey_Letter v${VERSION} · กระเป๋า ${yn(!!b)}${b && b.version ? ` v${b.version}` : ""} · โชว์จดหมายฉบับละช่อง ${yn(virtualOk)}`,
     `ตัวละคร: ${cid ? `เลข ${cid}` : "ยังโหลดไม่เสร็จ"} · ชื่อ ${nameOf(p) || "-"}`,
-    `จดหมายเปล่า: ${id ? `"${BLANK_LABEL}" (${id}) มี ${blankCount(p)} ใบ` : "ยังไม่พบในกระเป๋า"}`,
+    `จดหมายเปล่า: ${id ? `"${(b && typeof b.item === "function" && b.item(id) && b.item(id).label) || BLANK_LABEL}" (${id}) มี ${blankCount(p)} ใบ` : "ยังไม่พบในกระเป๋า"}`,
+    `รูปจดหมาย: ${["blank", "sealed", "open"].map((k) => `${k === "blank" ? "เปล่า" : k === "sealed" ? "ยังไม่เปิด" : "เปิดแล้ว"} ${yn(fs.existsSync(path.join(BAG_DIR, "ui", ...BAG_IMG[k].split("/"))))}`).join(" · ")} · แม่แบบ ${yn(!!(b && typeof b.item === "function" && b.item(TPL.sealed.id) && b.item(TPL.open.id)))} (ตั้งรูปได้ที่ ADMIN › 🎒 กระเป๋า › ตั้งค่าไอเท็ม)`,
     `จดหมายของคุณ: รอกด G ${pend.length} ฉบับ · ในกระเป๋า ${box.length}/${settings.maxInBag} ฉบับ (ยังไม่เปิด ${unread})`,
     `ทั้งเซิร์ฟ: รายชื่อตัวละคร ${Object.keys(book).length} คน · รอรับ ${total(letters.pending)} ฉบับ · ในกระเป๋า ${total(letters.inbox)} ฉบับ`,
   ];
@@ -420,8 +476,9 @@ function startRetry() {
 function startUp() {
   if (started) return;
   started = true;
+  copyImagesToBag();
   registerWithBag();
-  console.log(`[${RES}] v${VERSION} ready: bag ${bagOk ? "ok" : "waiting"}, letters in bag ${virtualOk ? "ok" : "NEED Portkey_Bag 2.7.0+"}, blank item "${blankId() || "-"}" (data: ${DATA_DIR})`);
+  console.log(`[${RES}] v${VERSION} ready: bag ${bagOk ? "ok" : "waiting"}, letters in bag ${virtualOk ? "ok" : "NEED Portkey_Bag 2.7.0+"}, blank item "${blankId() || "-"}", images ${copiedImages ? `copied ${copiedImages} (restart Portkey_Bag)` : "ok"} (data: ${DATA_DIR})`);
   if (!bagOk) startRetry();
   for (const p of onlinePlayers()) { try { remember(p); pushOwl(p); } catch { /* ไม่เป็นไร */ } }
 }
@@ -441,6 +498,6 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { VERSION, letters, book, settings, timeText, blankId, openWrite, find, sendLetter, claim, readLetter, discard, virtualProvider, blankMenu,
+  module.exports = { VERSION, letters, book, settings, timeText, blankId, openWrite, find, sendLetter, claim, readLetter, discard, virtualProvider, blankMenu, copyImagesToBag, setupItems, TPL, BAG_IMG,
     onCharacterLoaded, onChat, checkLines, registerWithBag, startUp, flushAll, cleanBody, linkState: () => ({ bagOk, virtualOk, retrying: !!retryTimer }) };
 }
