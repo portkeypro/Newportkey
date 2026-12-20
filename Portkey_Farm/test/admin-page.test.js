@@ -29,7 +29,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
   // โหลดสไตล์ของหน้า (แบบ setExts ของ sixski-admin)
   const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "/Portkey_Farm/ui/sixski-bridge.css?v=3.0.1"; document.head.appendChild(l);
 </script>
-<script src="/Portkey_Farm/ui/sixski-bridge.js?v=3.0.1"></script></body></html>`;
+<script src="/Portkey_Farm/ui/sixski-bridge.js?v=9.9.9"></script></body></html>`;
 
 (async () => {
   const state = serverState();
@@ -114,6 +114,33 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
   await page.evaluate(() => { document.getElementById("content").innerHTML = window.PAGE.render(); });
   const on2 = await page.$eval(".pkf-tabs button.on", (e) => e.textContent).catch(() => "");
   ok("เปิดเมนูใหม่ = อยู่แท็บย่อยเดิม (จุดปลูก)", /จุดปลูก/.test(on2), on2);
+  // v3.2.1 คลิกการ์ด/แถว (ไม่ใช่ปุ่ม) ต้องติด แม้เมนู Home รับคลิกก่อน (ตัวจับคลิกแบบ capture ใน SHELL)
+  ok("หน้าแอดมินโหลดด้วยเลขเวอร์ชันจริง (ไม่ใช่ 3.0.1 ตายตัว)", await page.evaluate(() => [...document.scripts].some((x) => /admin-ext\.js\?v=9\.9\.9$/.test(x.src)) && [...document.querySelectorAll("link")].some((x) => /admin-ext\.css\?v=9\.9\.9$/.test(x.href))));
+  const tabIdx = async (re) => (await page.$$eval(".pkf-tabs button", (bs) => bs.map((x) => x.textContent))).findIndex((t) => re.test(t)) + 1;
+  await page.click(`.pkf-tabs button:nth-child(${await tabIdx(/ตั้งค่าพืช/)})`);
+  await page.waitForTimeout(80);
+  if (await page.$("[data-fp-tview='cards']")) await page.click("[data-fp-tview='cards']");
+  await page.waitForTimeout(80);
+  const tile = await page.$("[data-fp-tick]");
+  if (tile) {
+    const id = await tile.getAttribute("data-fp-tick");
+    await page.click(`[data-fp-tick="${id}"] .fp-ck`);
+    await page.waitForTimeout(80);
+    const st4 = await page.evaluate((i) => ({ sel: !!document.querySelector(`[data-fp-tick="${i}"].sel`), btn: (document.querySelector("[data-fp-allowsel]") || {}).textContent || "" }), id);
+    ok("ติ๊กการ์ดพืชที่ยังไม่เปิด = ติ๊กติด + ปุ่มอนุญาตนับ 1", st4.sel && /\(1\)/.test(st4.btn), JSON.stringify(st4));
+    await page.click(`[data-fp-tick="${id}"] b`);
+    await page.waitForTimeout(80);
+    ok("คลิกซ้ำ = เอาติ๊กออก", !(await page.$(`[data-fp-tick="${id}"].sel`)));
+  } else ok("มีการ์ดพืชที่ยังไม่เปิด", false);
+  await page.click(`.pkf-tabs button:nth-child(${await tabIdx(/จุดปลูก/)})`);
+  await page.waitForTimeout(80);
+  const row = await page.$("[data-fp-pt]:not(button)");
+  if (row) { await row.click(); await page.waitForTimeout(80); ok("คลิกแถวจุดปลูก = เปิดจุดนั้น ไม่มี error", !errs.length && (await page.$eval("#pkf-page", (e) => e.innerHTML)).includes("กระถางทดสอบ"), errs.join(" | ")); }
+  const all = await page.$("[data-fp-ptickall]");
+  if (all) {
+    await all.click(); await page.waitForTimeout(80);
+    ok("ช่องติ๊กทั้งหมดบนหัวรายการจุดปลูก กดแล้วติ๊กทุกแถว", await page.evaluate(() => { const r = [...document.querySelectorAll("[data-fp-ptick]")]; return r.length > 0 && r.every((x) => /✓/.test(x.textContent)); }));
+  } else console.log("skip  ไม่มีช่องติ๊กทั้งหมดของจุดปลูกในข้อมูลเทส");
   ok("ไม่มี error ในหน้า", !errs.length, errs.join(" | "));
   await b.close();
   console.log(`${pass}/${pass + fail} passed`);

@@ -8,6 +8,8 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "farm", BASE = "/Portkey_Farm/ui/";
+  // v3.2.1 เลขเวอร์ชันจริงจาก ?v= ของไฟล์นี้ (เซิร์ฟใส่ให้) · เดิมเขียนตายตัว 3.0.1 = เกมอาจใช้หน้าแอดมินเก่าที่จำไว้
+  const V = (() => { try { return new URL(document.currentScript.src, location.href).searchParams.get("v") || String(Date.now()); } catch { return String(Date.now()); } })();
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, bagCats, menuKey, events }
@@ -264,6 +266,6 @@
     const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
   }, true);
   // โหลดหน้าเดิมของฟาร์ม
-  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + "admin-ext.css?v=3.0.1"; document.head.appendChild(l);
-  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js?v=3.0.1"; sc.onerror = () => SX.toast("โหลดหน้าฟาร์มไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
+  const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + "admin-ext.css?v=" + V; document.head.appendChild(l);
+  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js?v=" + V; sc.onerror = () => SX.toast("โหลดหน้าฟาร์มไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
 })();
