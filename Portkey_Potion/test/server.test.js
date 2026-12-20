@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.6.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.6.1 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -297,13 +297,17 @@ test("v1.6.0 หมวดสูตร (แท็บ) + ตำแหน่งห�
   const cats = Object.fromEntries(W.last(p, "pkpot:ui").recipes.map((r) => [r.id, r.cat]));
   assert.deepStrictEqual(cats, { wiggenweld: "heal", edurus: "fight", maxima: "fight", focus: "heal", invisibility: "sp", thunderbrew: "fight", felix: "sp" });
   assert.strictEqual(W.last(p, "pkpot:ui").pos, null);
-  W.client(p, "pkpot:pos", { x: 0.3, y: 0.7 });
+  W.client(p, "pkpot:pos", { x: 0.3, y: 0.7, z: 0.6 });
+  W.client(p, "pkpot:pos", { x: 0.3, y: 0.7, z: 0.6 });
   W.client(p, "pkpot:pos", { x: "junk" });
   W.stop();
   const W2 = makeWorld(dir, { clock: W.clock });
   const q = W2.player(77, "a1", "Mira"); q.position = { x: 120, y: 0, z: 10 };
   W2.client(q, "pkpot:open", { id: "st1" });
-  assert.deepStrictEqual(W2.last(q, "pkpot:ui").pos, { x: 0.3, y: 0.7 }, "kept, junk ignored");
+  assert.deepStrictEqual(W2.last(q, "pkpot:ui").pos, { x: 0.3, y: 0.7, z: 0.6 }, "kept with size, junk ignored");
+  W2.client(q, "pkpot:pos", { x: 0.3, y: 0.7, z: 9 });
+  W2.client(q, "pkpot:open", { id: "st1" });
+  assert.strictEqual(W2.last(q, "pkpot:ui").pos.z, 1, "size clamped");
   const alt = W2.player(78, "a1", "Other"); alt.position = { x: 120, y: 0, z: 10 };
   W2.client(alt, "pkpot:open", { id: "st1" });
   assert.strictEqual(W2.last(alt, "pkpot:ui").pos, null, "other character has own position");

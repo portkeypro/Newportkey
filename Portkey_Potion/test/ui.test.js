@@ -99,6 +99,37 @@ const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
     const b2 = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
     assert.ok(Math.abs(b2.x - b0.x) < 2);
   });
+  await check("v1.6.1 resize: corner handle, + / - buttons, wheel on header · saved with z · reset = default size", async () => {
+    const box = () => page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    const b0 = await box();
+    const h = await page.$eval("#rsz", (e) => e.getBoundingClientRect().toJSON());
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2); await page.mouse.down();
+    await page.mouse.move(b0.x + (h.x + h.width / 2 - b0.x) * 0.6, b0.y + (h.y + h.height / 2 - b0.y) * 0.6, { steps: 5 }); await page.mouse.up();
+    const b1 = await box();
+    assert.ok(Math.abs(b1.width / b0.width - 0.6) < 0.03, `ratio ${b1.width / b0.width}`);
+    assert.ok(Math.abs(b1.x - b0.x) < 2 && Math.abs(b1.y - b0.y) < 2, "top-left kept");
+    assert.ok(Math.abs(b1.width / b1.height - 1672 / 941) < 0.01, "aspect kept");
+    const p1 = (await last("pot:pos"))[1];
+    assert.ok(Math.abs(p1.z - 0.94 * 0.6) < 0.02, JSON.stringify(p1));
+    await page.click("#zin");
+    const b2 = await box();
+    assert.ok(b2.width > b1.width, "zoom in");
+    assert.ok(Math.abs((await last("pot:pos"))[1].z - (p1.z + 0.1)) < 0.01);
+    await page.click("#zout"); await page.click("#zout"); await page.click("#zout"); await page.click("#zout"); await page.click("#zout");
+    assert.ok(Math.abs((await box()).width - 1672 * 0.4 * (1080 / 941)) < 2, "min 40%");
+    for (let i = 0; i < 40; i++) { const d = await page.$eval("#drag", (e) => e.getBoundingClientRect().toJSON()); await page.mouse.move(d.x + d.width / 2, d.y + d.height / 2); await page.mouse.wheel(0, -100); }
+    await page.waitForTimeout(500);
+    assert.ok(Math.abs((await box()).width - 1672 * (1080 / 941)) < 2, "max = full screen");
+    assert.ok(Math.abs((await last("pot:pos"))[1].z - 1) < 0.001, "wheel saved");
+    await page.click("#rst");
+    assert.ok(Math.abs((await box()).width - b0.width) < 2, "reset size");
+  });
+  await check("saved size from server is used when opening", async () => {
+    await emit("pot:hide", {});
+    await emit("pot:ui", { ...DATA, pos: { x: 0.5, y: 0.5, z: 0.5 } });
+    const b = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
+    assert.ok(Math.abs(b.width - 1672 * 0.5 * (1080 / 941)) < 2, String(b.width));
+  });
   await check("saved position from server is used when opening", async () => {
     await emit("pot:hide", {});
     await emit("pot:ui", { ...DATA, pos: { x: 0.4, y: 0.5 } });

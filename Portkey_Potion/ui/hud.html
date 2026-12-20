@@ -80,6 +80,9 @@
   .escz { left: 1462px; top: 896px; width: 78px; height: 40px; cursor: pointer; }
   .rst { left: 1330px; top: 902px; font-size: 15px; color: #cbb98a; cursor: pointer; padding: 4px 8px; }
   .rst:hover { color: #fff; }
+  .zb { top: 900px; width: 36px; height: 32px; border: 1px solid #a8843f; border-radius: 6px; background: rgba(20,14,9,.85); text-align: center; line-height: 30px; font-size: 14px; cursor: pointer; }
+  .zb:hover { background: rgba(233,196,106,.18); }
+  .rsz { left: 1632px; top: 901px; width: 40px; height: 40px; text-align: right; font-size: 26px; line-height: 40px; color: #e9c46a; cursor: nwse-resize; text-shadow: 0 0 6px #000; }
 </style>
 </head>
 <body>
@@ -100,7 +103,9 @@
   <div class="ab potbtn off" id="potbtn"></div>
   <div class="ab det" id="det"></div>
   <div class="ab go off" id="go">ปรุงยา (F)</div>
-  <div class="ab rst" id="rst" title="ย้ายหน้าต่างกลับกลางจอ">↺ กลางจอ</div>
+  <div class="ab zb" id="zout" style="left:1236px" title="ย่อหน้าต่าง">➖</div><div class="ab zb" id="zin" style="left:1280px" title="ขยายหน้าต่าง">➕</div>
+  <div class="ab rst" id="rst" title="กลับกลางจอ ขนาดเริ่มต้น">↺ กลางจอ</div>
+  <div class="ab rsz" id="rsz" title="ลากเพื่อย่อ/ขยาย">◢</div>
   <div class="ab escz" id="x" title="ปิด"></div>
 </div>
 <script>
@@ -132,27 +137,58 @@
   const BTNS = [[195, 330, 386], [647, 330, 386], [195, 534, 386], [647, 534, 386], [195, 739, 386], [647, 739, 386], [292, 894, 388]];
   const TABS = { all: "ทั้งหมด", heal: "ฟื้นฟู", fight: "ต่อสู้", sp: "พิเศษ" };
   let tab = "all", page = 0, sel = null, pos = null, drag = null, sentBrew = 0;
-  const fit = () => Math.min(innerWidth / W0, innerHeight / H0) * 0.94;
+  // v1.6.1 ขนาด z = สัดส่วนของ "เต็มจอ" (0.4–1 · ค่าเริ่ม 0.94) · pos = { x, y (กลางหน้าต่าง เป็นสัดส่วนจอ), z }
+  const Z_MIN = 0.4, Z_MAX = 1, Z_DEF = 0.94;
+  const full = () => Math.min(innerWidth / W0, innerHeight / H0);
+  const zOf = () => (pos && Number.isFinite(pos.z) ? Math.min(Z_MAX, Math.max(Z_MIN, pos.z)) : Z_DEF);
+  const fit = () => full() * zOf();
   function place() {
     const k = fit(), w = W0 * k, h = H0 * k, P = $("panel");
     let cx = pos ? pos.x : 0.5, cy = pos ? pos.y : 0.5;
     let x = cx * innerWidth - w / 2, y = cy * innerHeight - h / 2;
     x = Math.min(Math.max(x, 60 - w), innerWidth - 60); y = Math.min(Math.max(y, 0), innerHeight - 60);
     P.style.transform = `translate(${x}px, ${y}px) scale(${k})`;
+    return { x, y, w, h, k };
+  }
+  const savePos = () => { if (pos) send("pot:pos", { x: +pos.x.toFixed(4), y: +pos.y.toFixed(4), z: +zOf().toFixed(3) }); };
+  const cur = () => pos || { x: 0.5, y: 0.5, z: Z_DEF };
+  // ย่อ/ขยายโดยคงมุมซ้ายบนไว้ที่เดิม
+  function setZ(z, keep) {
+    const b = keep || place(), nz = Math.min(Z_MAX, Math.max(Z_MIN, z)), k = full() * nz;
+    pos = { x: (b.x + (W0 * k) / 2) / innerWidth, y: (b.y + (H0 * k) / 2) / innerHeight, z: nz };
+    place();
   }
   addEventListener("resize", place);
   $("drag").addEventListener("pointerdown", (e) => {
-    const k = fit(), w = W0 * k, h = H0 * k, c = pos || { x: 0.5, y: 0.5 };
-    drag = { sx: e.clientX, sy: e.clientY, cx: c.x * innerWidth, cy: c.y * innerHeight, w, h };
+    const c = cur();
+    drag = { sx: e.clientX, sy: e.clientY, cx: c.x * innerWidth, cy: c.y * innerHeight };
     try { $("drag").setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
   });
   $("drag").addEventListener("pointermove", (e) => {
     if (!drag) return;
-    pos = { x: (drag.cx + e.clientX - drag.sx) / innerWidth, y: (drag.cy + e.clientY - drag.sy) / innerHeight };
+    pos = { x: (drag.cx + e.clientX - drag.sx) / innerWidth, y: (drag.cy + e.clientY - drag.sy) / innerHeight, z: zOf() };
     place();
   });
-  const endDrag = () => { if (!drag) return; drag = null; if (pos) send("pot:pos", { x: +pos.x.toFixed(4), y: +pos.y.toFixed(4) }); };
+  const endDrag = () => { if (!drag) return; drag = null; savePos(); };
   $("drag").addEventListener("pointerup", endDrag); $("drag").addEventListener("pointercancel", endDrag);
+  // มุมจับ ◢: ลากแล้วย่อ/ขยายตามระยะจากมุมซ้ายบน
+  let rsz = null;
+  $("rsz").addEventListener("pointerdown", (e) => {
+    e.stopPropagation(); const b = place();
+    rsz = { b, sx: e.clientX, sy: e.clientY, z: zOf() };
+    try { $("rsz").setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
+  });
+  $("rsz").addEventListener("pointermove", (e) => {
+    if (!rsz) return;
+    const f = Math.max((e.clientX - rsz.b.x) / Math.max(1, rsz.sx - rsz.b.x), (e.clientY - rsz.b.y) / Math.max(1, rsz.sy - rsz.b.y));
+    setZ(rsz.z * f, rsz.b);
+  });
+  const endRsz = () => { if (!rsz) return; rsz = null; savePos(); };
+  $("rsz").addEventListener("pointerup", endRsz); $("rsz").addEventListener("pointercancel", endRsz);
+  $("zin").addEventListener("click", () => { setZ(zOf() + 0.1); savePos(); });
+  $("zout").addEventListener("click", () => { setZ(zOf() - 0.1); savePos(); });
+  let wheelT = null;
+  $("drag").addEventListener("wheel", (e) => { e.preventDefault(); setZ(zOf() * (e.deltaY < 0 ? 1.06 : 1 / 1.06)); clearTimeout(wheelT); wheelT = setTimeout(savePos, 400); }, { passive: false });
   $("rst").addEventListener("click", () => { pos = null; place(); send("pot:pos", { reset: true }); });
 
   const inTab = (r) => tab === "all" || r.cat === tab;
@@ -206,7 +242,7 @@
     else { btn.textContent = "ยังไม่มีหม้อ"; btn.dataset.act = ""; btn.classList.add("off"); }
   }
   const fmtT = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  function hide(tell) { open = false; drag = null; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
+  function hide(tell) { open = false; drag = null; rsz = null; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
   const whyNot = (r) => (isFull() ? "หม้อเต็ม รอให้เสร็จแล้วเก็บก่อน" : !r.can ? "วัตถุดิบไม่พอ" : "");
   // ส่งแล้วรอเซิร์ฟตอบ (ไม่ส่งซ้ำระหว่างรอ) · เซิร์ฟตอบกลับด้วย pot:ui ใหม่เสมอ
   function brewNow() {
@@ -233,7 +269,7 @@
   setInterval(() => { if (open) drawBrews(); }, 1000);
 
   on("pot:near", (d) => { nearInfo = d && d.near ? d : null; drawHint(); });
-  on("pot:ui", (d) => { if (!d) return; D = d; sentBrew = 0; shownAt = Date.now(); if (!open) pos = d.pos && Number.isFinite(d.pos.x) ? d.pos : null; open = true; $("panel").classList.add("show"); place(); drawHint(); draw(); });
+  on("pot:ui", (d) => { if (!d) return; D = d; sentBrew = 0; shownAt = Date.now(); if (!open) pos = d.pos && Number.isFinite(d.pos.x) ? { x: d.pos.x, y: d.pos.y, z: Number.isFinite(d.pos.z) ? d.pos.z : Z_DEF } : null; open = true; $("panel").classList.add("show"); place(); drawHint(); draw(); });
   on("pot:hide", () => hide(false));
   on("pot:toast", (d) => { if (d && d.msg) toast(d.msg, d.kind); });
   on("pot:hidehud", (d) => document.body.classList.toggle("hidehud", !!(d && d.hide)));
