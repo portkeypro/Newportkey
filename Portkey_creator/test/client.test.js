@@ -230,6 +230,50 @@ test("ปิดแล้วยืนปกติ = ไม่ขอพากล�
   assert.ok(!toServer.some((x) => x[0] === "pkcreator:fell"));
 });
 
+test("v1.3.0 ตัวละครใหม่ (letter): จดหมายขึ้นก่อน ยังไม่ begin · กด ✕ แล้วค่อยเปิดหน้าสร้างตัวละคร", () => {
+  active = false;
+  const before = views.size;
+  handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], create: true, letter: true }));
+  const [lid, lv] = [...views.entries()].pop();
+  assert.strictEqual(views.size, before + 1);
+  assert.match(lv.url, /ui\/letter\.html$/);
+  assert.strictEqual(active, false, "ยังไม่เปิด Creator ระหว่างอ่านจดหมาย");
+  lv.on.get("lt:close")("{}");
+  assert.ok(!views.has(lid), "ปิดหน้าจดหมายแล้ว");
+  assert.strictEqual(active, true, "เปิดหน้าสร้างตัวละครต่อ");
+  const [, cv] = [...views.entries()].pop();
+  assert.match(cv.url, /ui\/creator\.html$/);
+  lv.on.get("lt:close")("{}");   // กดซ้ำไม่เปิดซ้อน
+  assert.strictEqual([...views.values()].filter((v) => /creator\.html$/.test(v.url)).length, 1);
+  handlers.get("pkcreator:close")("{}");
+});
+test("v1.3.0 ไม่มี letter (แอดมินสั่งแต่งตัวใหม่): เปิดหน้าสร้างตัวละครเลย", () => {
+  handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], name: "Harry" }));
+  const [, v] = [...views.entries()].pop();
+  assert.match(v.url, /creator\.html$/);
+  assert.ok(![...views.values()].some((x) => /letter\.html$/.test(x.url)));
+  handlers.get("pkcreator:close")("{}");
+});
+test("v1.3.0 เซิร์ฟสั่งปิดระหว่างอ่านจดหมาย: ปิดจดหมาย ไม่เปิดหน้าสร้าง", () => {
+  active = false;
+  handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], create: true, letter: true }));
+  handlers.get("pkcreator:close")("{}");
+  assert.ok(![...views.values()].some((x) => /letter\.html$/.test(x.url)));
+  assert.strictEqual(active, false);
+});
+test("v1.3.0 สร้างหน้าจดหมายไม่ได้: ข้ามไปหน้าสร้างตัวละครเลย (ไม่ค้าง)", () => {
+  active = false;
+  const orig = Web.createView;
+  let n = 0;
+  Web.createView = (url) => { if (/letter/.test(url)) { n++; throw new Error("no view"); } return orig(url); };
+  handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], create: true, letter: true }));
+  Web.createView = orig;
+  assert.strictEqual(n, 1);
+  assert.strictEqual(active, true);
+  handlers.get("pkcreator:close")("{}");
+  errors.length = 0;
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

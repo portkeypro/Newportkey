@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.2.3
+// Portkey_creator (ฝั่งผู้เล่น)  v1.3.0
+// - v1.3.0 ตัวละครใหม่: จดหมายตอบรับเข้าโรงเรียน (ui/letter.html) ขึ้นก่อน · กด ✕ หรือ Esc แล้วค่อยเปิดหน้าสร้างตัวละคร
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
 // - เวลาบนจอเราคนเดียว (World.setLocalOverride) · A / D หรือลากเมาส์ = หมุนตัว · Space / Ctrl = กล้องขึ้น / ลง · ลูกกลิ้ง = ซูม
@@ -8,6 +9,7 @@
 // =====================================================================
 const RES = "Portkey_creator";
 const UI = `fw://resources/${RES}/ui/creator.html`;
+const LETTER_UI = `fw://resources/${RES}/ui/letter.html`;
 
 function parse(p) { if (typeof p !== "string") return p && typeof p === "object" ? p : {}; try { const v = JSON.parse(p); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
 function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
@@ -266,8 +268,45 @@ function pick(d) {
 // ---------------------------------------------------------------------
 // จากเซิร์ฟ
 // ---------------------------------------------------------------------
-Events.on("pkcreator:open", (raw) => open(parse(raw)));
-Events.on("pkcreator:close", () => close(false));
+// ---------------------------------------------------------------------
+// v1.3.0 จดหมายตอบรับ: ขึ้นก่อนหน้าสร้างตัวละคร (cfg.letter) · ปิดแล้วค่อย open(cfg)
+// เปิดจดหมายไม่ได้ = ข้ามไปหน้าสร้างตัวละครเลย (ไม่ให้ผู้เล่นค้าง)
+// ---------------------------------------------------------------------
+let letter = null;   // { view, cfg, timer }
+const LETTER_MAX_MS = 10 * 60 * 1000;   // กันค้าง: 10 นาทีไม่กดปิด = ไปหน้าสร้างตัวละครเอง
+function dropLetter() {
+  if (!letter) return null;
+  const l = letter;
+  letter = null;
+  clearTimeout(l.timer);
+  try { Web.focusView(l.view, false); } catch { /* ไม่เป็นไร */ }
+  try { Web.destroyView(l.view); } catch { /* ปิดไปแล้ว */ }
+  return l;
+}
+function letterDone() {
+  const l = dropLetter();
+  if (!l) return;
+  uiOpen(false);
+  open(l.cfg);
+}
+function showLetter(cfg) {
+  if (letter || sess) return false;
+  let id = null;
+  try { id = Web.createView(LETTER_UI, { focus: true, zIndex: 140 }); } catch (e) { fail("create letter view failed", e); return false; }
+  if (id === null || id === undefined || (typeof id === "number" && id < 0)) { fail("create letter view failed"); return false; }
+  letter = { view: id, cfg, timer: setTimeout(letterDone, LETTER_MAX_MS) };
+  uiOpen(true);
+  try { Web.focusView(id, true); } catch { /* ไม่เป็นไร */ }
+  try { Web.on(id, "lt:close", () => { if (letter && letter.view === id) letterDone(); }); } catch (e) { fail("letter events failed", e); dropLetter(); uiOpen(false); return false; }
+  return true;
+}
+function onOpen(cfg) {
+  if (cfg && cfg.letter && showLetter(cfg)) return;
+  open(cfg);
+}
+
+Events.on("pkcreator:open", (raw) => onOpen(parse(raw)));
+Events.on("pkcreator:close", () => { if (dropLetter()) uiOpen(false); close(false); });
 Events.on("pkcreator:commit", (raw) => {
   if (!sess) return;
   const d = parse(raw);
@@ -336,7 +375,9 @@ setInterval(() => {
 }, 30);
 
 Events.on("resourceStop", (name) => {
-  if (name !== RES || !sess) return;
+  if (name !== RES) return;
+  if (dropLetter()) { uiOpen(false); Events.emitServer("pkcreator:cancel", {}); return; }
+  if (!sess) return;
   Events.emitServer("pkcreator:cancel", {});
   close(false);
 });

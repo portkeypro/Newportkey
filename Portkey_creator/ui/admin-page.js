@@ -19,7 +19,7 @@
     const s = D.s, dis = !D.canSet;
     const spot = s.spot ? `<b>${esc(s.spot.name || "จุดที่ตั้งไว้")}</b> <span class="mu">x ${s.spot.x} · y ${s.spot.y} · z ${s.spot.z} · หัน ${s.spot.yaw}°</span>` : `<span style="color:#ff9a8d">ยังไม่ได้ตั้ง (ผู้เล่นจะแต่งตรงที่ยืนอยู่)</span>`;
     let h = "";
-    h += `<div class="pkc-card"><div class="pkc-h">⚙️ ทั่วไป <span class="mu">v${esc(D.version)} · แต่งอยู่ตอนนี้ ${D.open} คน · แต่งแล้ว ${D.done} ตัวละคร</span></div>${tg("enabled", "เปิดหน้าของเราให้ตัวละครใหม่", "หลังสร้างตัวละครใน Foundations แล้วเกิดในโลกครั้งแรก")}</div>`;
+    h += `<div class="pkc-card"><div class="pkc-h">⚙️ ทั่วไป <span class="mu">v${esc(D.version)} · แต่งอยู่ตอนนี้ ${D.open} คน · แต่งแล้ว ${D.done} ตัวละคร</span></div>${tg("enabled", "เปิดหน้าของเราให้ตัวละครใหม่", "หลังสร้างตัวละครใน Foundations แล้วเกิดในโลกครั้งแรก")}${tg("letter", "จดหมายตอบรับเข้าโรงเรียนก่อนสร้างตัวละคร", "ขึ้นเฉพาะตัวละครใหม่ · ผู้เล่นกด ✕ หรือ Esc แล้วไปหน้าสร้างตัวละคร")}</div>`;
     const f = D.foundations || {};
     const warn = (ok, text) => (ok ? "" : `<small style="color:#ff9a8d">${esc(text)}</small>`);
     h += `<div class="pkc-card"><div class="pkc-h">🚪 ตอนเข้าเกม</div>

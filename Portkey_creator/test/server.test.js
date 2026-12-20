@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.2.3");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.3.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -137,6 +137,7 @@ test("ตัวละครใหม่ (เห็นหน้าสร้าง
   assert.ok(o, "should open");
   assert.strictEqual(o[1].hour, 18);
   assert.strictEqual(o[1].name, "Char 101");
+  assert.strictEqual(o[1].letter, true, "v1.3.0 ตัวละครใหม่ได้จดหมายตอบรับ");
   assert.strictEqual(p.virtualWorld, 5000003);
   assert.deepStrictEqual(p.teleports[0], { x: 1180, y: -3402, z: 845 + 95, yaw: 270 });
   assert.ok(S.sessions.has(3));
@@ -468,6 +469,26 @@ test("ตัวละครใหม่ (fresh) ยังวาร์ปไป�
   assert.ok(last(p, "pkcreator:open")[1].spot);
   client.get("pkcreator:cancel")(p);
   assert.deepStrictEqual(p.teleports[1], { x: 10, y: 20, z: 395, yaw: 0 });
+});
+
+test("v1.3.0 จดหมายตอบรับ: แต่งตัวใหม่ (แอดมิน) ไม่ขึ้น · ตัวละครใหม่ขึ้น · แอดมินปิดได้ · /checkcreator บอกสถานะ", () => {
+  const admin = players.find((p) => p.id === 1);
+  const p = mkPlayer(35);
+  loaded(p, 3501, Date.now());
+  S.openFor(p, null);
+  assert.strictEqual(last(p, "pkcreator:open")[1].letter, false, "รีสกินตัวเดิม = ไม่มีจดหมาย");
+  client.get("pkcreator:cancel")(p);
+  S.openFor(p, null, { fresh: true });
+  assert.strictEqual(last(p, "pkcreator:open")[1].letter, true);
+  client.get("pkcreator:cancel")(p);
+  assert.strictEqual(S.settings().letter, true, "ค่าเริ่มต้นเปิด");
+  pages.get("pkcreator").act(admin, "toggle", { key: "letter" });
+  assert.strictEqual(S.settings().letter, false);
+  S.openFor(p, null, { fresh: true });
+  assert.strictEqual(last(p, "pkcreator:open")[1].letter, false, "แอดมินปิดแล้ว = ไม่มีจดหมาย");
+  client.get("pkcreator:cancel")(p);
+  pages.get("pkcreator").act(admin, "toggle", { key: "letter" });
+  assert.strictEqual(S.settings().letter, true);
 });
 
 (async () => {
