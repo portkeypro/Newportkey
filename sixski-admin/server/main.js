@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.17";
+const VERSION = "1.9.18";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1048,7 +1048,7 @@ const MENU_ACTIONS = {
     if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
     const h = hudApi();
     if (!h) return notify(player, "ไม่พบ sixski-hud", false);
-    const r = h.setConfig(d.patch || {});
+    const r = h.setConfig(d.patch || {}, player); // v1.9.18 ส่งแอดมินที่กดไปด้วย (ปุ่ม "ใช้จัดวางของฉัน")
     if (!r || r.ok === false) return notify(player, (r && r.error) || "บันทึกไม่ได้", false);
     log("needsCfg", player, null, { what: clip(d.what, 60) || "ตั้งค่ามานา / HUD" });
     notify(player, "บันทึกแล้ว");

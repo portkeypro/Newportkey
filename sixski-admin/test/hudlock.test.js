@@ -1,0 +1,37 @@
+// เทสหน้า ADMIN › สถานะตัวละคร: ปุ่มใช้จัดวางของฉัน + สวิตช์ล็อกจัดวาง (v1.9.18 · sixski-hud 2.5.1) · node sixski-admin/test/hudlock.test.js [ภาพ.png]
+const { chromium } = require("playwright");
+const path = require("path"), fs = require("fs");
+(async () => {
+  let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, i || ""); } };
+  const src = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
+  ok("server: hdSet passes the admin to setConfig", src.includes("h.setConfig(d.patch || {}, player)"));
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
+  await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
+  const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
+  await fire("ui:boot", { pos: null, perms: { needsCfg: true }, me: { name: "A", id: "1" }, state: {}, players: [] });
+  const cfg = (extra) => ({ mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 }, hud: { pos: "bottom-left", scale: 100, labelPct: 200, showId: true }, starve: null, knownSpells: [], defLayout: null, ...extra });
+  await page.evaluate(() => go("needscfg"));
+  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: cfg({ lockLayout: false }) } });
+  const txt = () => page.$eval("#content", (e) => e.textContent);
+  ok("rows shown", /ใช้จัดวางของฉันเป็นของทุกคน/.test(await txt()) && /ล็อกจัดวางทุกคนตามแอดมิน/.test(await txt()));
+  await page.click('[data-hdsw="lockLayout"]');
+  let s = (await page.evaluate(() => window.sent)).filter((x) => x.action === "hdSet").pop();
+  ok("lock switch sends lockLayout:true", s && s.patch.lockLayout === true && !s.patch.hud, JSON.stringify(s));
+  await page.click('[data-hd="layoutFromMe"]');
+  const sheet = await page.$eval("#sheet-box", (e) => e.textContent);
+  ok("confirm sheet opens", /ใช้จัดวางของคุณเป็นของทุกคน/.test(sheet), sheet);
+  await page.click("#sheet-box [data-pick='me']");
+  s = (await page.evaluate(() => window.sent)).filter((x) => x.action === "hdSet").pop();
+  ok("button sends defLayoutFrom:me", s && s.patch.defLayoutFrom === "me", JSON.stringify(s));
+  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: cfg({ lockLayout: true, defLayout: { v: 3, pos: {} } }) } });
+  ok("switch shows on", await page.$eval('[data-hdsw="lockLayout"]', (e) => e.classList.contains("on")));
+  ok("admin layout row offers clear", /จัดวางของแอดมิน/.test(await txt()) && !!(await page.$('[data-hd="defLayout"]')));
+  if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
+  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: cfg({}) } });
+  ok("old sixski-hud: says needs 2.5.1", /ต้องใช้ sixski-hud v2\.5\.1/.test(await txt()) && !(await page.$('[data-hdsw="lockLayout"]')));
+  ok("no page errors", errs.length === 0, errs.join(" | "));
+  await b.close();
+  console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
