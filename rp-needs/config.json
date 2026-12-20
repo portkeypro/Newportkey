@@ -5,8 +5,8 @@
   "chatStatusOnlyLow": false,
   "tickSeconds": 2,
   "decayPerMinute": {
-    "food": 5,
-    "water": 10,
+    "food": 2,
+    "water": 3,
     "energy": 0
   },
   "restRegenPerMinute": 8,

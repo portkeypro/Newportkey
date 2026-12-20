@@ -131,7 +131,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.8.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.9.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -333,7 +333,7 @@ test("/fishbag lists fish in English (game chat has no Thai font)", () => {
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.bag().give(p, "fish_salmon_frozen", 2);
   w.command(p, "fishbag");
-  assert.ok(p.chat.some((l) => l.includes("Salmon (frozen) [Rare] x2 = 132")));
+  assert.ok(p.chat.some((l) => l.includes("Salmon (frozen) [Rare] x2 = 68")));
   for (const l of p.chat) assert.ok(!/[\u0E00-\u0E7F]/.test(l), `no Thai in chat: ${l}`);
 });
 
@@ -389,7 +389,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.8.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.9.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -824,13 +824,13 @@ test("bait shop: open with E near, buy bait (money checked), pick bait; far away
   const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
   w.admin(adm, "shopAdd", { type: "bait" });
   const p = w.addPlayer(makePlayer(2, "acc2", "Ron", { x: 150, y: 0, z: 0 }));
-  w.bag().accts.acc2.money = 30;
+  w.bag().accts.acc2.money = 15;
   w.client("pkfish:shopOpen", p, { id: "p1" });
   const v = p.last("pkfish:shop");
-  assert.strictEqual(v.type, "bait"); assert.strictEqual(v.baits.length, 5); assert.strictEqual(v.fish.length, 0); assert.strictEqual(v.money, 30);
+  assert.strictEqual(v.type, "bait"); assert.strictEqual(v.baits.length, 5); assert.strictEqual(v.fish.length, 0); assert.strictEqual(v.money, 15);
   assert.ok(v.baits[0].image.endsWith("bait_lacewing.webp"));
   w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "flobber", n: 2 });
-  assert.strictEqual(w.bag().count(p, "bait_flobber"), 2); assert.strictEqual(w.bag().accts.acc2.money, 6);
+  assert.strictEqual(w.bag().count(p, "bait_flobber"), 2); assert.strictEqual(w.bag().accts.acc2.money, 5);
   w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "murtlap", n: 1 });
   assert.strictEqual(w.bag().count(p, "bait_murtlap"), 0);
   assert.ok(p.toasts().some((m) => m.includes("เงินไม่พอ")));
@@ -841,7 +841,7 @@ test("bait shop: open with E near, buy bait (money checked), pick bait; far away
   p.position = { x: 5000, y: 0, z: 0 };
   w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "lacewing", n: 1 });
   assert.ok(p.last("pkfish:shopClose"));
-  assert.strictEqual(w.bag().accts.acc2.money, 6);
+  assert.strictEqual(w.bag().accts.acc2.money, 5);
 });
 
 test("fish buyer shop: sell one / all, prices follow form; price change from the page updates shop + bag text", () => {
@@ -854,18 +854,18 @@ test("fish buyer shop: sell one / all, prices follow form; price change from the
   w.client("pkfish:shopOpen", p, { id: "p1" });
   let v = p.last("pkfish:shop");
   assert.strictEqual(v.baits.length, 0);
-  assert.deepStrictEqual(v.fish.map((f) => [f.itemId, f.price, f.n]), [["fish_pike_grilled", 68, 1], ["fish_carp", 10, 3]]);
+  assert.deepStrictEqual(v.fish.map((f) => [f.itemId, f.price, f.n]), [["fish_pike_grilled", 33, 1], ["fish_carp", 5, 3]]);
   w.client("pkfish:shopAct", p, { id: "p1", op: "sell", itemId: "fish_carp", n: 1 });
-  assert.strictEqual(b.count(p, "fish_carp"), 2); assert.strictEqual(b.accts.acc2.money, 10);
+  assert.strictEqual(b.count(p, "fish_carp"), 2); assert.strictEqual(b.accts.acc2.money, 5);
   w.admin(adm, "fishPrice", { id: "carp", price: 25 });
   assert.ok(b.catalog.fish_carp.desc.includes("25"));
   assert.strictEqual(p.last("pkfish:shop").fish.find((f) => f.itemId === "fish_carp").price, 25, "open shop refreshed");
   w.client("pkfish:shopAct", p, { id: "p1", op: "sellAll" });
   assert.strictEqual(b.count(p, "fish_carp"), 0); assert.strictEqual(b.count(p, "fish_pike_grilled"), 0);
-  assert.strictEqual(b.accts.acc2.money, 10 + 50 + 68);
-  assert.strictEqual(w.api().statsOf(p).earned, 128);
-  w.admin(adm, "baitPrice", { id: "lacewing", price: 3 });
-  assert.strictEqual(w.page().state(adm).baits[0].price, 3);
+  assert.strictEqual(b.accts.acc2.money, 5 + 50 + 33);
+  assert.strictEqual(w.api().statsOf(p).earned, 88);
+  w.admin(adm, "baitPrice", { id: "lacewing", price: 4 });
+  assert.strictEqual(w.page().state(adm).baits[0].price, 4);
 });
 
 test("shops survive restart; /fishcheck shows shops; stop removes NPC, stall and admin page", () => {
@@ -905,9 +905,28 @@ test("v1.5 old config file: old default times become the new ones, admin-changed
   assert.strictEqual(T.lockLegs, true);
   w.admin(adm, "timing", { waitMax: 25 }); w.flush();
   const saved = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
-  assert.strictEqual(saved.v, 2); assert.strictEqual(saved.timing.waitMin, 15);
+  assert.strictEqual(saved.v, 3); assert.strictEqual(saved.timing.waitMin, 15);
   const w2 = makeWorld(dir, { perms: ADMIN_PERMS });
-  assert.strictEqual(w2.page().state(adm).timing.waitMax, 25, "saved v2 file is not converted again");
+  assert.strictEqual(w2.page().state(adm).timing.waitMax, 25, "saved file is not converted again");
+});
+test("v1.9 price balance: old default fish/bait prices in a saved file become the new ones, admin prices kept, once only", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ v: 2, spots: [SPOT],
+    fish: [{ id: "carp", label: "ปลาคาร์พ", tier: "common", price: 10 }, { id: "pike", label: "ปลาไพค์", tier: "rare", price: 60 }, { id: "koi", label: "คอย", tier: "rare", price: 10 }],
+    bait: { need: true, prices: { lacewing: 5, flobber: 12, horklump: 20, leech: 40, murtlap: 80 } } }));
+  const w = makeWorld(dir, { perms: ADMIN_PERMS });
+  assert.strictEqual(w.api().priceOf("fish_carp"), 5, "old default 10 -> 5");
+  assert.strictEqual(w.api().priceOf("fish_pike"), 60, "admin price kept");
+  assert.strictEqual(w.api().priceOf("fish_koi"), 10, "custom fish untouched");
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  const bp = Object.fromEntries(w.page().state(adm).baits.map((b) => [b.id, b.price]));
+  assert.deepStrictEqual(bp, { lacewing: 3, flobber: 5, horklump: 6, leech: 40, murtlap: 12 });
+  assert.ok(w.logs.some((l) => l.includes("price balance") && l.includes("carp 10->5")));
+  w.admin(adm, "fishPrice", { id: "carp", price: 10 }); w.flush();
+  const w2 = makeWorld(dir, { perms: ADMIN_PERMS });
+  assert.strictEqual(w2.api().priceOf("fish_carp"), 10, "admin sets 10 again after the change = kept");
+  const fresh = makeWorld(tmp(), { perms: ADMIN_PERMS });
+  assert.strictEqual(fresh.api().priceOf("fish_squidling"), 225);
 });
 test("v1.5 new times: wait 15-30s, minigame starts at 15% with 30s, a 5s win is too fast, 7s is fine", () => {
   const w = makeWorld(withSpotNew(tmp()), { autoWin: false });
