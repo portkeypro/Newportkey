@@ -26,10 +26,10 @@ function makeBag() {
 }
 
 function makeWorld(opts = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "skills-"));
+  const root = opts.root || fs.mkdtempSync(path.join(os.tmpdir(), "skills-"));
   const dir = path.join(root, "resources", "Portkey_Skills");
   fs.mkdirSync(path.join(dir, "server"), { recursive: true });
-  fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
+  if (!opts.root || !fs.existsSync(path.join(dir, "package.json"))) fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
   if (opts.img) { fs.mkdirSync(path.join(dir, "ui", "img"), { recursive: true }); for (const k of opts.img) fs.writeFileSync(path.join(dir, "ui", "img", `spell_${k}.png`), "x"); }
   if (opts.config) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "config.json"), JSON.stringify(opts.config)); }
   if (opts.skills) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "skills.json"), JSON.stringify(opts.skills)); }
@@ -41,7 +41,8 @@ function makeWorld(opts = {}) {
   if (!opts.noBag) apis.Portkey_Bag = bagApi;
   const perms = opts.perms || {};
   const adminLogs = [];
-  apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: () => 1, log: (...a) => adminLogs.push(a), sidOf: (p) => p.id,
+  const heads = opts.heads || [];
+  apis["sixski-admin"] = { isHead: (p) => heads.includes(p.accountId), can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: () => 1, log: (...a) => adminLogs.push(a), sidOf: (p) => p.id,
     registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: () => true, refreshPage: () => {} };
   let exported = null;
   const players = [];
@@ -403,6 +404,39 @@ test("ข้อมูลเดิมในไฟล์โหลดกลับ�
   const a = w.lastApply(p);
   assert.ok(a.lockIds.includes("Spell_Confringo"));
   assert.ok(a.talents.find((t) => t.key === "swift").own);
+});
+
+test("💾 บันทึกค่า / ↩️ คืนค่า: เฉพาะ Head_Admin", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN, acc3: ADMIN }, heads: ["acc1"] });
+  const head = w.player(1), adm = w.player(3), p = w.player(2, 777);
+  assert.strictEqual(w.state(head).head, true); assert.strictEqual(w.state(adm).head, false);
+  assert.strictEqual(w.state(head).snapshot, null);
+  w.admin(adm, "set", { sid: 2, kind: "spell", key: "accio", on: true });
+  assert.match(JSON.stringify(w.admin(adm, "snapSave", {})), /Head_Admin/);
+  assert.match(w.admin(head, "snapSave", {}), /บันทึกค่าแล้ว \(1 ตัวละคร\)/);
+  const snap = JSON.parse(fs.readFileSync(path.join(w.root, "data", "Portkey_Skills", "snapshot.json"), "utf8"));
+  assert.deepStrictEqual(snap.byChar["777"].spells, ["accio"]);
+  assert.strictEqual(w.state(head).snapshot.by, "P1");
+  // แอดมินอื่นแก้หลังบันทึก: มีผลทันที
+  w.admin(adm, "set", { sid: 2, kind: "spell", key: "glacius", on: true });
+  w.admin(adm, "starter", { key: "accio", on: true });
+  assert.ok(w.lastApply(p).lockIds.includes("Spell_Glacius"));
+  assert.match(String(JSON.stringify(w.admin(adm, "snapRestore", {}))), /Head_Admin/);
+  // Head คืนค่า: กลับไปตามที่บันทึก และส่งให้เกมทันที
+  assert.match(w.admin(head, "snapRestore", {}), /คืนค่า/);
+  assert.ok(!w.lastApply(p).lockIds.includes("Spell_Glacius"));
+  assert.ok(w.lastApply(p).lockIds.includes("Spell_Accio"));
+  assert.ok(!w.state(head).starter.includes("accio"));
+  assert.deepStrictEqual(w.dataFile("skills").byChar["777"].spells, ["accio"]);
+});
+
+test("💾 คืนค่าตอนยังไม่เคยบันทึก = แจ้งเตือน · ไฟล์บันทึกโหลดกลับหลัง restart", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN }, heads: ["acc1"] });
+  const head = w.player(1);
+  assert.match(JSON.stringify(w.admin(head, "snapRestore", {})), /ยังไม่มี/);
+  w.admin(head, "snapSave", {});
+  const again = makeWorld({ perms: { acc1: ADMIN }, heads: ["acc1"], root: w.root });
+  assert.ok(again.state(again.player(1)).snapshot);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

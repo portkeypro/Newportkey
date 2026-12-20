@@ -11,7 +11,7 @@
   const P = (k) => !!(X && X.perms && X.perms[k]);
 
   function tabs() {
-    const T = [["players", "👥 ผู้เล่น", P("skillsGrant")], ["scroll", "📜 คัมภีร์", P("skillsScroll")], ["settings", "⚙️ ตั้งค่า", P("skillsSettings")]].filter((t) => t[2]);
+    const T = [["players", "👥 ผู้เล่น", P("skillsGrant")], ["scroll", "📜 คัมภีร์", P("skillsScroll")], ["settings", "⚙️ ตั้งค่า", P("skillsSettings")], ["snap", "💾 บันทึกค่า", !!(X && X.head)]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "players";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sk="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -69,9 +69,17 @@
       ${SX.row("", `<span class="ic">0️⃣</span>`, "ตั้งแต้ม Talent ของเกมเป็น 0", "เปิด = ผู้เล่นกด Talent ในเมนูเกมเองไม่ได้ ได้จากแอดมิน / คัมภีร์เท่านั้น", SX.sw(X.zeroTalentPoints, `data-sk="zero"`), false)}
       <div class="sec h">คาถาเริ่มต้น (ทุกตัวละครมีตั้งแต่แรก)</div>${rows}`;
   }
+  // v1.4.0 💾 บันทึกค่า / ↩️ คืนค่า (เฉพาะ Head_Admin)
+  function snapTab() {
+    const sn = X.snapshot;
+    const when = sn ? new Date(sn.at).toLocaleString("th-TH") : "";
+    return `<div class="sec h">💾 บันทึกค่า (เฉพาะ Head_Admin)</div>
+      ${SX.row("", `<span class="ic">💾</span>`, "บันทึกค่าตอนนี้", "เก็บคาถา / Talent ของทุกตัวละคร + คาถาเริ่มต้น + ค่าตั้ง ไว้เป็นค่าที่ยืนยันแล้ว", `<button class="btn sm" data-sk="snapSave">บันทึก</button>`, false)}
+      ${SX.row("", `<span class="ic">↩️</span>`, "คืนค่าตามที่บันทึกไว้", sn ? `บันทึกล่าสุด ${esc(when)} โดย ${esc(sn.by)} · ${sn.chars} ตัวละคร` : "ยังไม่มีค่าที่บันทึกไว้", sn ? `<button class="btn sm d" data-sk="snapRestore">คืนค่า</button>` : "", false)}`;
+  }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="sk">${tabs()}${tab === "scroll" ? scrollTab() : tab === "settings" ? settingsTab() : playersTab()}</div>`;
+    return `<div class="sk">${tabs()}${tab === "scroll" ? scrollTab() : tab === "settings" ? settingsTab() : tab === "snap" ? snapTab() : playersTab()}</div>`;
   }
   function click(e) {
     const el = e.target.closest("[data-sk]"); if (!el) return false;
@@ -88,6 +96,8 @@
     }
     if (a === "give") { act("scroll", { sid, kind, key: d.k, count }); return true; }
     if (a === "starter") { if (el.disabled) return true; act("starter", { key: d.k, on: !el.classList.contains("on") }); return true; }
+    if (a === "snapSave") { SX.askText("บันทึกค่า", "บันทึกค่าสกิลทั้งหมดตอนนี้ทับของเดิม?", null, () => act("snapSave", {}), { ok: "บันทึก" }); return true; }
+    if (a === "snapRestore") { SX.askText("คืนค่า", "คืนค่าสกิลทุกตัวละครตามที่บันทึกไว้? ที่แก้หลังจากนั้นจะหายหมด", null, () => act("snapRestore", {}), { ok: "คืนค่า", danger: true }); return true; }
     if (a === "zero") { act("zeroPoints", { on: !el.classList.contains("on") }); return true; }
     return true;
   }
