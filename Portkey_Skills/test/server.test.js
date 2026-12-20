@@ -30,6 +30,7 @@ function makeWorld(opts = {}) {
   const dir = path.join(root, "resources", "Portkey_Skills");
   fs.mkdirSync(path.join(dir, "server"), { recursive: true });
   fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
+  if (opts.img) { fs.mkdirSync(path.join(dir, "ui", "img"), { recursive: true }); for (const k of opts.img) fs.writeFileSync(path.join(dir, "ui", "img", `spell_${k}.png`), "x"); }
   if (opts.config) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "config.json"), JSON.stringify(opts.config)); }
   if (opts.skills) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "skills.json"), JSON.stringify(opts.skills)); }
   const handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [];
@@ -66,7 +67,9 @@ function makeWorld(opts = {}) {
     levels[id] = lv;
     players.push(p); return p;
   };
-  const runTimers = () => { while (timeouts.length) timeouts.shift()(); };
+  const runTimers = () => { let n = 0; while (timeouts.length && n++ < 1000) timeouts.shift()(); };
+  const runOne = () => { const fn = timeouts.shift(); if (fn) fn(); };
+  const pending = () => timeouts.length;
   const admin = (p, type, data) => apis["sixski-admin"].page.act(p, type, data);
   const state = (p, o) => apis["sixski-admin"].page.state(p, o || {});
   const applies = (p) => p.events.filter(([e]) => e === "pkskills:apply").map(([, d]) => d);
@@ -74,7 +77,7 @@ function makeWorld(opts = {}) {
   const notes = (p) => p.events.filter(([e]) => e === "pkskills:notify").map(([, d]) => d);
   const learn = (p, item) => bagApi.menus.pkskills.run(p, item, "learn");
   const dataFile = (n) => JSON.parse(fs.readFileSync(path.join(root, "data", "Portkey_Skills", `${n}.json`), "utf8"));
-  return { root, bagApi, logs, warns, fire, clientHandlers, player, runTimers, admin, state, applies, lastApply, notes, learn, levels, chars, players, dataFile, adminLogs, get api() { return exported; } };
+  return { runOne, pending, root, bagApi, logs, warns, fire, clientHandlers, player, runTimers, admin, state, applies, lastApply, notes, learn, levels, chars, players, dataFile, adminLogs, get api() { return exported; } };
 }
 
 let pass = 0, fail = 0;
@@ -108,7 +111,7 @@ test("เข้าเกม: ได้แค่คาถาเริ่มต้
   const a = w.lastApply(p);
   assert.deepStrictEqual([...a.lockIds].sort(), ["Spell_Lumos", "Spell_Protego", "Spell_Revelio", "Spell_Stupefy"]);
   assert.ok(a.relockIds.includes("Spell_Accio") && a.relockIds.includes("Spell_AvadaKedavra") && a.relockIds.includes("Spell_Expulso"));
-  assert.strictEqual(a.lockIds.length + a.relockIds.length, 31);
+  assert.strictEqual(a.lockIds.length + a.relockIds.length, 35);   // 31 + ชื่อสำรอง Transformation 4 ชื่อ
   assert.strictEqual(a.bonusLoadouts, 0);
   assert.strictEqual(a.talents.length, 48);
   assert.ok(a.talents.every((t) => !t.own));
@@ -120,9 +123,44 @@ test("ตัวละครยังโหลดไม่เสร็จ: รอ
   const p = w.player(2, null);
   w.clientHandlers["pkskills:hello"](p);
   assert.strictEqual(w.applies(p).length, 0);
+  // อยู่หน้าเลือกตัวละครนาน (เกิน 60 วิ) ก็ยังรอต่อ
+  for (let i = 0; i < 40; i++) w.runOne();
+  assert.strictEqual(w.applies(p).length, 0);
+  assert.strictEqual(w.pending(), 1);                       // รอแค่ตัวเดียว ไม่ซ้อน
+  w.clientHandlers["pkskills:hello"](p);
+  assert.strictEqual(w.pending(), 1);
   w.chars[2] = { id: 555, name: "Late" };
   w.runTimers();
-  assert.strictEqual(w.applies(p).length, 1);
+  assert.strictEqual(w.applies(p).length, 2);               // ส่งทันที + ส่งซ้ำอีกรอบหลัง 5 วิ
+});
+
+test("ออกเกมระหว่างรอ: เลิกรอ", () => {
+  const w = makeWorld();
+  const p = w.player(3, null);
+  w.clientHandlers["pkskills:hello"](p);
+  w.players.splice(w.players.indexOf(p), 1); w.fire("playerDisconnect", p);
+  w.runTimers();
+  assert.strictEqual(w.applies(p).length, 0);
+});
+
+test("แถบคาถา: ส่ง barMap + รูป · /skillbar ปิด/เปิด ผูกกับตัวละคร", () => {
+  const w = makeWorld({ img: ["accio"] });
+  const p = w.player(2, 321);
+  w.clientHandlers["pkskills:hello"](p);
+  const a = w.lastApply(p);
+  assert.strictEqual(a.bar, true);
+  assert.strictEqual(a.barMap.accio.en, "Accio");
+  assert.match(a.barMap.accio.img, /^fw:\/\/resources\/Portkey_Skills\/ui\/img\/spell_accio\.png$/);
+  assert.strictEqual(a.barMap.expulso.img, "");               // ไม่มีไฟล์รูป = ว่าง (ใช้ตัวย่อแทน)
+  assert.strictEqual(a.barMap.transfiguration.key, "transformation");  // ชื่อสำรองก็หาเจอ
+  w.fire("chatCommand", p, "/skillbar", "skillbar");
+  assert.strictEqual(w.lastApply(p).bar, false);
+  w.runTimers();
+  assert.strictEqual(w.dataFile("skills").byChar["321"].bar, false);
+  w.fire("chatCommand", p, "/skillbar", "skillbar");
+  assert.strictEqual(w.lastApply(p).bar, true);
+  assert.strictEqual(w.bagApi.catalog.skl_s_accio.image, "fw://resources/Portkey_Skills/ui/img/spell_accio.png");
+  assert.strictEqual(w.bagApi.catalog.skl_s_bombarda.image, "");
 });
 
 test("แอดมินปลดคาถา: ผูกกับตัวละคร ออกแล้วเข้าใหม่ (player id ใหม่) ยังอยู่", () => {
@@ -186,7 +224,7 @@ test("ให้ทั้งหมวด / ถอนทั้งหมวด", ()
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: true }), /ให้แล้ว/);
   const a = w.lastApply(p);
   assert.strictEqual(a.relockIds.length, 0);
-  assert.strictEqual(a.lockIds.length, 31);
+  assert.strictEqual(a.lockIds.length, 35);
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: false }), /ถอนแล้ว 27 อัน/);  // 31 - 4 คาถาเริ่มต้น
   assert.strictEqual(w.lastApply(p).lockIds.length, 4);
 });

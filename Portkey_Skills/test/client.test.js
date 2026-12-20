@@ -29,6 +29,14 @@ function makeClient(opts = {}) {
     setLoadoutSlot: (slot, name, i) => { slotCalls.push([slot, name, i]); loadouts[i][slot] = name; return true; },
   } : {};
   const Spells = opts.noSpells ? {} : { ...slotApi, setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
+  const views = [], hud = { spell: true, calls: [] };
+  const Web = opts.noWeb ? undefined : {
+    createView: (url, o) => { const v = { id: views.length + 1, url, o, on: {}, emits: [], dead: false }; views.push(v); return v.id; },
+    on: (id, ev, fn) => { views[id - 1].on[ev] = fn; }, emit: (id, ev, d) => views[id - 1].emits.push([ev, JSON.parse(d)]),
+    destroyView: (id) => { views[id - 1].dead = true; }, focusView: () => true, getScreenSize: () => ({ width: 2560, height: 1440 }),
+  };
+  const Settings = { getHud: () => ({ spell: hud.spell }), setHud: (o) => { hud.calls.push(o); if ("spell" in o) hud.spell = o.spell; } };
+  if (loadouts && !opts.noSpells) { Spells.cooldowns = () => opts.cds || []; }
   const keys = {}, chat = { visible: true, open: false, closes: 0 }, timers = [];
   const ctx = {
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].dead = true; },
@@ -39,7 +47,7 @@ function makeClient(opts = {}) {
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: (i) => { if (intervals[i - 1]) intervals[i - 1].dead = true; },
     Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
     Game: { notify: (t) => notes.push(t) },
-    Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
+    Web, Settings, Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
@@ -47,7 +55,7 @@ function makeClient(opts = {}) {
   const reports = () => sent.filter(([e]) => e === "pkskills:report").map(([, d]) => d);
   const tick = (ms) => intervals.filter((i) => i.ms === ms && !i.dead).forEach((i) => i.fn());
   const runTimers = (ms) => timers.filter((t) => !t.dead && (ms == null || t.ms === ms)).forEach((t) => { t.dead = true; t.fn(); });
-  return { handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
+  return { views, hud, intervals, handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
 }
 const T = (key, en, own, id = null) => ({ key, en, own, id });
 
@@ -55,6 +63,55 @@ let pass = 0, fail = 0;
 function test(name, fn) { try { fn(); pass++; console.log(`  ✓ ${name}`); } catch (e) { fail++; console.log(`  ✗ ${name}\n    ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n    ") : e}`); } }
 
 console.log("Portkey_Skills client");
+
+const BARMAP = { accio: { key: "accio", en: "Accio", cat: "control", img: "fw://resources/Portkey_Skills/ui/img/spell_accio.png" },
+  expulso: { key: "bombarda", en: "Bombarda", cat: "damage", img: "" } };
+const P0 = { lockIds: [], relockIds: [], bonusLoadouts: 1, talents: [], zeroPoints: false, barMap: BARMAP };
+
+test("แถบคาถา: เปิดแถบใหม่ ซ่อนแถบเกม · โชว์ชื่อ/สี/รูป/คูลดาวน์ · ชุดคาถา", () => {
+  const c = makeClient({ loadouts: [["Accio", "Expulso", null, "Lumos"], [null, null, null, null]], current: 0,
+    cds: [{ spell: "Expulso", remaining: 4.25, total: 8 }, { spell: "Lumos", remaining: 0, total: 0 }] });
+  c.apply({ ...P0, bar: true, slotNames: [], ownNames: ["Accio", "Expulso", "Lumos"] });
+  assert.strictEqual(c.views.length, 1);
+  assert.strictEqual(c.views[0].url, "fw://resources/Portkey_Skills/ui/skillbar.html");
+  assert.strictEqual(c.views[0].o.focus, false);
+  assert.strictEqual(c.hud.spell, false);                       // แถบเดิมของเกมซ่อน
+  c.views[0].on["bar:ready"]();
+  const st = c.views[0].emits.pop()[1];
+  assert.strictEqual(st.sets, 2); assert.strictEqual(st.set, 0);
+  assert.strictEqual(st.slots[0].en, "Accio"); assert.strictEqual(st.slots[0].cat, "control"); assert.match(st.slots[0].img, /spell_accio/);
+  assert.strictEqual(st.slots[1].en, "Bombarda"); assert.strictEqual(JSON.stringify(st.slots[1].cd), JSON.stringify({ left: 4.25, total: 8 }));
+  assert.strictEqual(st.slots[2], null);
+  assert.strictEqual(st.slots[3].en, "Lumos"); assert.strictEqual(st.slots[3].cd, null);  // ไม่รู้จัก = ชื่อเดิม ไม่มีสี
+  // ไม่เปลี่ยน = ไม่ส่งซ้ำ · เปลี่ยน = ส่ง
+  const n = c.views[0].emits.length; c.tick(150); assert.strictEqual(c.views[0].emits.length, n);
+  c.loadouts[0][2] = "Accio"; c.tick(150); assert.strictEqual(c.views[0].emits.length, n + 1);
+  // apply ซ้ำ ไม่เปิดแถบซ้อน
+  c.apply({ ...P0, bar: true, slotNames: [], ownNames: ["Accio", "Expulso", "Lumos"] });
+  assert.strictEqual(c.views.length, 1);
+  assert.strictEqual(c.reports().pop().bar, "ok");
+});
+
+test("/skillbar ปิด: ปิดแถบใหม่ คืนแถบเดิมของเกม · เปิดใหม่ได้", () => {
+  const c = makeClient({ loadouts: [["Accio", null, null, null]] });
+  c.apply({ ...P0, bar: true, slotNames: [], ownNames: ["Accio"] });
+  c.apply({ ...P0, bar: false, slotNames: [], ownNames: ["Accio"] });
+  assert.strictEqual(c.views[0].dead, true);
+  assert.strictEqual(c.hud.spell, true);
+  assert.strictEqual(c.intervals.filter((i) => i.ms === 150 && !i.dead).length, 0);
+  assert.strictEqual(c.reports().pop().bar, "off");
+  c.apply({ ...P0, bar: true, slotNames: [], ownNames: ["Accio"] });
+  assert.strictEqual(c.views.length, 2); assert.strictEqual(c.hud.spell, false);
+  c.handlers.resourceStop("Portkey_Skills");
+  assert.strictEqual(c.views[1].dead, true); assert.strictEqual(c.hud.spell, true);
+});
+
+test("ไม่มี Web (เกมเก่า): ไม่พัง แถบเดิมของเกมยังอยู่", () => {
+  const c = makeClient({ noWeb: true, loadouts: [["Accio", null, null, null]] });
+  c.apply({ ...P0, bar: true, slotNames: [], ownNames: ["Accio"] });
+  assert.strictEqual(c.hud.spell, true);
+  assert.strictEqual(c.policyCalls.length, 1);
+});
 
 test("เริ่มต้นส่ง hello ให้เซิร์ฟ", () => {
   const c = makeClient();

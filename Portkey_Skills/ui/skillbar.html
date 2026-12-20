@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- Portkey_Skills v1.3.0 แถบคาถาแบบเกม Hogwarts Legacy + ตัวเลขคูลดาวน์ -->
+<style>
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif; }
+  #bar { position: absolute; right: 3.2vw; bottom: 4.5vh; display: flex; align-items: flex-end; gap: 6px; transform-origin: right bottom; }
+  .keys { position: absolute; right: 0; top: -44px; display: flex; gap: 16px; align-items: center; }
+  .key { display: flex; align-items: center; gap: 6px; color: #e8e2d4; font-size: 13px; }
+  .key b { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; background: #e9e6df; color: #1d1b18; border-radius: 4px; font-size: 14px; font-weight: 800; box-shadow: 0 1px 3px #0008; }
+  .slots { display: flex; gap: 14px; }
+  .slot { position: relative; width: 74px; height: 74px; }
+  .dia { position: absolute; inset: 9px; transform: rotate(45deg); border: 2px solid #b9955a; border-radius: 5px; overflow: hidden; background: #2a2620; box-shadow: 0 0 0 1px #0009, 0 3px 10px #000a; }
+  .dia .art { position: absolute; inset: -30%; transform: rotate(-45deg); background-size: cover; background-position: center; }
+  .dia .ph { position: absolute; inset: 0; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 15px; text-shadow: 0 1px 2px #000; }
+  .dia .cd { position: absolute; inset: -30%; transform: rotate(-45deg); }
+  .empty .dia { background: #1b1916cc; border-color: #6d5b3e; }
+  .num { position: absolute; left: -2px; top: -6px; width: 22px; height: 22px; background: #2b2b2b; border: 1px solid #8a8a8a; border-radius: 4px; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 2; }
+  .sec { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 19px; font-weight: 800; text-shadow: 0 0 4px #000, 0 0 8px #000; z-index: 3; }
+  .slot.cooling .art { filter: grayscale(.6) brightness(.55); }
+  .dots { display: flex; flex-direction: column; gap: 7px; margin-left: 8px; margin-bottom: 8px; }
+  .dot { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid #b9955a; background: #3a3024; }
+  .dot.on { width: 13px; height: 13px; margin-left: -2px; background: #f4efe4; border-color: #f0c674; box-shadow: 0 0 6px #f0c67488; }
+  .dot.off { opacity: .3; }
+  .c-control { background: #9c7a14 !important; } .c-force { background: #5a2f86 !important; } .c-damage { background: #7c1712 !important; }
+  .c-utility { background: #4f7391 !important; } .c-transfig { background: #5f7a4c !important; } .c-unforgivable { background: #135c45 !important; } .c-essential { background: #8a6a2a !important; }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  let S = null;
+  const short = (en) => { const w = String(en || "").replace(/[^A-Za-z ]/g, " ").split(" ").filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2)).toUpperCase(); };
+  function slotHtml(s, i) {
+    if (!s) return `<div class="slot empty"><div class="dia"></div><div class="num">${i + 1}</div></div>`;
+    const cd = s.cd && s.cd.left > 0.05 && s.cd.total > 0 ? s.cd : null;
+    const pct = cd ? Math.min(100, (cd.left / cd.total) * 100) : 0;
+    const art = s.img ? `<div class="art" style="background-image:url('${esc(s.img)}')"></div>` : `<div class="ph c-${esc(s.cat)}">${esc(short(s.en))}</div>`;
+    const over = cd ? `<div class="cd" style="background:conic-gradient(#000a ${pct}%, transparent ${pct}%)"></div>` : "";
+    const sec = cd ? `<div class="sec">${cd.left >= 10 ? Math.ceil(cd.left) : cd.left.toFixed(1)}</div>` : "";
+    return `<div class="slot${cd ? " cooling" : ""}" title="${esc(s.en)}"><div class="dia c-${esc(s.cat)}">${art}${over}</div><div class="num">${i + 1}</div>${sec}</div>`;
+  }
+  function render() {
+    if (!S) { $("bar").innerHTML = ""; return; }
+    const slots = (S.slots || [null, null, null, null]).slice(0, 4);
+    while (slots.length < 4) slots.push(null);
+    const dots = [0, 1, 2, 3].map((i) => `<div class="dot${i === S.set ? " on" : ""}${i >= (S.sets || 1) ? " off" : ""}"></div>`).join("");
+    $("bar").innerHTML = `<div class="keys"><span class="key">👁 <b>R</b></span><span class="key">⁞⁞ <b>T</b></span></div><div class="slots">${slots.map(slotHtml).join("")}</div><div class="dots">${dots}</div>`;
+  }
+  let got = false;
+  window.addEventListener("bar:state", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } got = true; S = d; render(); });
+  render();
+  // บอกฝั่งเกมว่าพร้อม · ส่งซ้ำทุก 1 วิ จนได้ข้อมูลแรก (กันกรณีหน้าโหลดเสร็จก่อนฝั่งเกมฟัง)
+  const ready = () => { if (!got && typeof callEvent === "function") callEvent("bar:ready", null); };
+  ready(); const readyTimer = setInterval(() => { if (got) clearInterval(readyTimer); else ready(); }, 1000);
+</script>
+</body>
+</html>
