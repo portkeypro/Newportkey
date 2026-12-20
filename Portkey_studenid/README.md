@@ -1,4 +1,4 @@
-# Portkey_studenid v1.1.0
+# Portkey_studenid v1.1.1
 
 🪪 บัตรนักเรียน (IDENTITY CARD) เป็นไอเท็มในกระเป๋า (ใช้คู่กับ Portkey_Bag, Portkey_Dormitory และ sixski-admin)
 
@@ -20,7 +20,7 @@
 ## ติดตั้ง
 1. Merge PR แล้วดับเบิลคลิก `C:\Portkey\Newportkey\update-all.bat` บนเซิร์ฟ
 2. ใน console พิมพ์ `ensure Portkey_studenid` (เปิดหลัง sixski-admin, Portkey_Bag, Portkey_Dormitory)
-3. console ต้องขึ้น `[Portkey_studenid] v1.1.0 ready: ... bag ok, dormitory ok, admin page ok`
+3. console ต้องขึ้น `[Portkey_studenid] v1.1.1 ready: ... bag ok, dormitory ok, admin page ok` หรือถ้าเปิดก่อนตัวอื่นจะขึ้น `linked after ...s: bag ok, dormitory ok, admin page ok` ตามมาภายในไม่กี่วินาที
 
 ## แอดมิน (เมนู Home > 🪪 บัตรนักเรียน)
 ต้องให้สิทธิ์ "บัตรนักเรียน" กับยศก่อน (Head_Admin มีอยู่แล้ว)

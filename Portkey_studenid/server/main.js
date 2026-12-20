@@ -8,6 +8,7 @@
 //   ชั้นปี (แอดมินตั้งในเมนู Home) · OWL POST เลข 4 หลักไม่ซ้ำ · ลายเซ็นสร้างจากชื่อ
 // - เมนู Home (sixski-admin) หน้า 🪪 บัตรนักเรียน: จัดชั้นปีทีละหลายคน / บัตรทั้งหมด / ตั้งค่าบัตร
 // - คำสั่งแชท /checkid ตรวจบัตรของตัวเองและการเชื่อมต่อ
+// v1.1.1 เปิดก่อน sixski-admin / Portkey_Bag / Portkey_Dormitory ได้: ลองเชื่อมซ้ำทุก 2 วินาทีจนได้ (สูงสุด 2 นาที)
 // v1.1.0 ย้ายมาจาก PortkeyProj: Portkey_Admin -> sixski-admin · Portkey_house -> Portkey_Dormitory
 //        ข้อมูลบัตรผูกกับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช่ player id
 // =====================================================================
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -284,12 +285,14 @@ const itemMenu = {
     else if (key === "edit") openEdit(player);
   },
 };
-function registerWithBag() {
+let bagOk = false;
+function registerWithBag(quiet) {
   const b = bag();
-  if (!b || typeof b.registerItemMenu !== "function") { console.error(`[${RES}] Portkey_Bag not found! Start Portkey_Bag first.`); return false; }
+  if (!b || typeof b.registerItemMenu !== "function") { bagOk = false; if (!quiet) console.error(`[${RES}] Portkey_Bag not found! Start Portkey_Bag first.`); return false; }
   ensureItem();
   try { b.unregisterItemMenu("studenid"); } catch { /* ไม่เป็นไร */ }
   b.registerItemMenu("studenid", itemMenu);
+  bagOk = true;
   return true;
 }
 
@@ -385,9 +388,9 @@ const ADMIN = {
 };
 
 let adminOk = false;
-function registerWithAdmin() {
+function registerWithAdmin(quiet) {
   const a = admin();
-  if (!a) { adminOk = false; console.error(`[${RES}] ${HOST} not found! Start ${HOST} first (admin page off).`); return false; }
+  if (!a) { adminOk = false; if (!quiet) console.error(`[${RES}] ${HOST} not found! Start ${HOST} first (admin page off).`); return false; }
   try {
     a.registerPerms(RES, PERMS, "บัตรนักเรียน");
     adminOk = !!a.registerPage({
@@ -509,13 +512,40 @@ Events.on("consoleCommand", (cmd, args) => {
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 let started = false;
+const RETRY_MS = 2000, RETRY_MAX = 60;   // v1.1.1 ลองเชื่อมซ้ำทุก 2 วินาที สูงสุด 2 นาที
+let retryTimer = null;
+const linkText = () => `bag ${bagOk ? "ok" : "MISSING"}, dormitory ${houseHooked ? "ok" : "MISSING"}, admin page ${adminOk ? "ok" : "MISSING"}`;
+const allLinked = () => adminOk && bagOk && houseHooked;
+/** ลองเชื่อมตัวที่ยังไม่ได้ (quiet = ไม่ขึ้น error ระหว่างรอ) */
+function linkMissing(quiet) {
+  if (!adminOk) registerWithAdmin(quiet);
+  if (!bagOk) registerWithBag(quiet);
+  if (!houseHooked) hookHouse();
+  return allLinked();
+}
+function stopRetry() { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
+function startRetry() {
+  stopRetry();
+  let tries = 0;
+  retryTimer = setInterval(() => {
+    tries++;
+    const last = tries >= RETRY_MAX;
+    if (linkMissing(!last)) {
+      stopRetry();
+      console.log(`[${RES}] linked after ${Math.round((tries * RETRY_MS) / 1000)}s: ${linkText()}`);
+      for (const p of onlinePlayers()) { try { touch(p); autoGive(p); } catch { /* ไม่เป็นไร */ } }
+    } else if (last) {
+      stopRetry();
+      console.error(`[${RES}] still not linked after ${Math.round((RETRY_MAX * RETRY_MS) / 1000)}s: ${linkText()} · start the missing resource, then: restart ${RES}`);
+    }
+  }, RETRY_MS);
+}
 function startUp() {
   if (started) return;
   started = true;
-  registerWithAdmin();
-  const bagOk = registerWithBag();
-  hookHouse();
-  console.log(`[${RES}] v${VERSION} ready: ${Object.keys(cards).length} cards, bag ${bagOk ? "ok" : "MISSING"}, dormitory ${houseHooked ? "ok" : "MISSING"}, admin page ${adminOk ? "ok" : "MISSING"} (data: ${DATA_DIR})`);
+  linkMissing(true);
+  console.log(`[${RES}] v${VERSION} ready: ${Object.keys(cards).length} cards, ${linkText()}${allLinked() ? "" : " (waiting for the missing ones, retry every 2s)"} (data: ${DATA_DIR})`);
+  if (!allLinked()) startRetry();
   for (const p of onlinePlayers()) { try { touch(p); autoGive(p); } catch { /* ไม่เป็นไร */ } }
 }
 Events.on("resourceStart", (name) => {
@@ -528,9 +558,11 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("resourceStop", (name) => {
-  if (name === HOST) { adminOk = false; return; }
-  if (name === "Portkey_Dormitory") { houseHooked = false; return; }
+  if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name === "Portkey_Bag") { bagOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name === "Portkey_Dormitory") { houseHooked = false; if (started && !retryTimer) startRetry(); return; }
   if (name !== RES) return;
+  stopRetry();
   flushAll();
   for (const id of [...showing.keys()]) { const pl = onlinePlayers().find((p) => p.id === id); if (pl) hideCard(pl); }
   try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
@@ -542,5 +574,5 @@ Events.on("resourceStop", (name) => {
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
-    pageState, ADMIN, registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
+    pageState, ADMIN, linkMissing, linkState: () => ({ adminOk, bagOk, houseHooked, retrying: !!retryTimer }), registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
 }

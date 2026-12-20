@@ -204,7 +204,7 @@ test("/checkid บอกสถานะบัตรในแชท", () => {
   chat.length = 0;
   fire("chatCommand", me, "/checkid", "checkid");
   const text = chat.filter(([id]) => id === 7).map(([, t]) => t).join("\n");
-  assert.match(text, /Portkey_studenid v1\.1\.0/);
+  assert.ok(text.includes(`Portkey_studenid v${S.VERSION}`));
   assert.match(text, /ตัวละคร: เลข 101/);
   assert.match(text, /OWL POST \d{4}/);
   assert.match(text, /ในกระเป๋า 1 ใบ/);
