@@ -444,7 +444,7 @@
     pl = { d, yaw: Number(d.yaw) || 0, view: null, timer: null, keys: [], q: false, e: false, shift: false, sent: 0, last: null };
     try { pl.view = Web.createView(UI, { focus: false, zIndex: 160 }); Events.emit("pkfarm:gzPanel", true); } catch { pl.view = null; }
     const id = pl.view;
-    if (id !== null) Web.on(id, "g:ready", () => { if (pl && pl.view === id) Web.emit(id, "g:state", { setup: false, mode: "place", walk: true, ground: !!d.ground, title: d.title || "📍 วางกระถาง", pose: {} }); });
+    if (id !== null) Web.on(id, "g:ready", () => { if (pl && pl.view === id) Web.emit(id, "g:state", { setup: false, mode: "place", walk: true, ground: !!d.ground, title: d.title || "📍 วางกระถาง", pose: {}, multi: d.multi || null }); });
     const isDown = (s) => s === "down" || s === true || s === 1;
     const bind = (k, fn) => { try { Key.bind(k, "both", fn); pl.keys.push([k, fn]); } catch { /* ไม่เป็นไร */ } };
     bind("q", (k, s) => { if (pl) pl.q = isDown(s); });
@@ -453,6 +453,11 @@
     bind("leftshift", (k, s) => { if (pl) pl.shift = isDown(s); });
     bind("g", (k, s) => { if (!pl || !isDown(s)) return; if (pl.d.area && !pl.ok) return notify("มองไม่เจอพื้น (สี่เหลี่ยมสีแดง) · มองลงที่พื้นหรือโต๊ะก่อนกด G"); Events.emitServer("pkfarm:placeOp", { op: "drop" }); });
     bind("backspace", (k, s) => { if (pl && isDown(s)) Events.emitServer("pkfarm:placeOp", { op: "cancel" }); });
+    if (d.multi) {   // v3.3.0 🔁 วางหลายจุด: Z/C เปลี่ยนแม่แบบ · X ข้ามขั้นลากปรับ
+      bind("z", (k, s) => { if (pl && isDown(s)) Events.emitServer("pkfarm:placeOp", { op: "tpl", v: -1 }); });
+      bind("c", (k, s) => { if (pl && isDown(s)) Events.emitServer("pkfarm:placeOp", { op: "tpl", v: 1 }); });
+      bind("x", (k, s) => { if (pl && isDown(s)) Events.emitServer("pkfarm:placeOp", { op: "skip" }); });
+    }
     bind("v", (k, s) => { if (pl && pl.d.ground) { const on = isDown(s); if (on !== pl.vOn) { pl.vOn = on; Events.emitServer("pkfarm:placeOp", { op: "plants", v: on }); } } });
     pl.timer = setInterval(() => {
       if (!pl) return;
@@ -475,6 +480,7 @@
     }, 33);
   }
   Events.on("pkfarm:place", (raw) => { const d = parse(raw) || {}; if (d.on) placeStart(d); else placeStop(); });
+  Events.on("pkfarm:placeMulti", (raw) => { const m = parse(raw); if (pl && m) { pl.d.multi = m; if (pl.view !== null) Web.emit(pl.view, "g:state", { multi: m }); } });   // v3.3.0
   Events.on("pkfarm:giz", (raw) => { const d = parse(raw) || {}; if (d.on && d.base) start(d, false); else if (gz && !gz.setup) stop(); });
   Events.on("pkfarm:setup", (raw) => { const d = parse(raw) || {}; if (d.on) start(d, true); else if (gz && gz.setup) stop(); });
   Events.on("resourceStop", (name) => { if (name === RES) { stop(); placeStop(); } });

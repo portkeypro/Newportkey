@@ -141,6 +141,14 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     await all.click(); await page.waitForTimeout(80);
     ok("ช่องติ๊กทั้งหมดบนหัวรายการจุดปลูก กดแล้วติ๊กทุกแถว", await page.evaluate(() => { const r = [...document.querySelectorAll("[data-fp-ptick]")]; return r.length > 0 && r.every((x) => /✓/.test(x.textContent)); }));
   } else console.log("skip  ไม่มีช่องติ๊กทั้งหมดของจุดปลูกในข้อมูลเทส");
+  // v3.3.0 🔁 วางหลายจุด: ส่ง templateMulti แล้วขอปิดเมนู (__mini stop = buildStop)
+  await page.click(".pkf-tabs button:nth-child(1)");
+  await page.waitForTimeout(80);
+  await page.evaluate(() => { window.acts = []; });
+  if (!(await page.$("[data-fp-tplmulti='tp1']"))) { const sel = await page.$("[data-fp-tplsel='tp1'], [data-fp-tpl='tp1']"); if (sel) await sel.click(); }
+  await page.click("[data-fp-tplmulti='tp1']");
+  const am = await page.evaluate(() => window.acts);
+  ok("ปุ่ม 🔁 วางหลายจุด: templateMulti + __mini ปิดเมนู", am[0] && am[0][1] === "templateMulti" && am[0][2].tplId === "tp1" && am.some((a) => a[1] === "__mini" && a[2].stop && /buildStop$/.test(a[2].stop.type) && /วางหลายจุด/.test(a[2].title)), JSON.stringify(am));
   ok("ไม่มี error ในหน้า", !errs.length, errs.join(" | "));
   await b.close();
   console.log(`${pass}/${pass + fail} passed`);
