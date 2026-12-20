@@ -282,7 +282,7 @@ function iconFor(name) {
 function showCtx(it, clientX, clientY) {
   ctxItem = it;
   const m = $("ctx");
-  m.innerHTML = `<div class="mt">${esc(it.label)}</div>
+  m.innerHTML = `
     ${(it.cmds || []).map((c) => `<button data-cmd="${esc(c.key)}">${svg(iconFor(c.name))}<span>${esc(c.name)}</span></button>`).join("")}
     ${it.virtual ? "" : `<button data-c="give">${svg(GIFT)}<span>ให้…</span></button>
     <button data-c="fav">${svg(STAR_O)}<span>${it.fav ? "เอาออกจากไอเท็มโปรด" : "ไอเท็มโปรด"}</span></button>

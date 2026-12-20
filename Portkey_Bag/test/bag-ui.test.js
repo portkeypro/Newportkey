@@ -49,12 +49,23 @@ function bagData(house) {
     const cell = await page.$(`.cell[data-item="${usable.id}"]`);
     const bx = await cell.boundingBox();
     await page.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2, { button: "right" });
+    ok("v2.7.1 right-click menu has no item name row", !(await page.$("#ctx .mt")) && (await page.$eval("#ctx", (m) => m.firstElementChild.tagName)) === "BUTTON");
     const n = await page.$$eval("#ctx .hotrow button", (x) => x.map((b) => b.textContent));
     ok("v2.6.0 right-click menu has hotbar slots 1-5", JSON.stringify(n) === JSON.stringify(["1", "2", "3", "4", "5"]), JSON.stringify(n));
     await page.click('#ctx .hotrow button[data-hot="2"]');
     const s = await page.evaluate(() => window.__sent.filter((x) => x[0] === "pk:hot"));
     ok("v2.6.0 picking slot 3 sends pk:hot", s.length === 1 && s[0][1].slot === 2 && s[0][1].itemId === usable.id, JSON.stringify(s));
   } else ok("v2.6.0 a usable item exists in the test bag", false);
+  // v2.7.1 แผงรายละเอียด: ข้อมูลอยู่กลางแผง · บรรทัดคำแนะนำติดล่าง
+  await page.keyboard.press("Escape"); await page.mouse.click(5, 5);
+  const c0 = await page.$(`.cell[data-item="${data.items[0].id}"]`); const b0 = await c0.boundingBox();
+  await page.mouse.move(b0.x + b0.width / 2, b0.y + b0.height / 2); await page.mouse.click(b0.x + b0.width / 2, b0.y + b0.height / 2); await page.waitForTimeout(200);
+  const g = await page.evaluate(() => { const d = document.querySelector("#detail").getBoundingClientRect(), h = document.querySelector("#detail h2"), hint = document.querySelector("#detail .hint"); if (!h) return null; const r = h.getBoundingClientRect(), q = hint.getBoundingClientRect(); return { mid: (r.top + r.bottom) / 2 - d.top, H: d.height, hintGap: d.bottom - q.bottom }; });
+  ok("v2.7.1 detail content centred, hint at bottom", g && g.mid > g.H * 0.3 && g.mid < g.H * 0.7 && g.hintGap < 40, JSON.stringify(g));
+  for (const h of ["gryffindor", "hufflepuff", "ravenclaw", "slytherin", "none"]) {
+    const sz = await page.evaluate((h) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = `skin/crest-${h}.png`; }), h);
+    ok(`v2.7.1 crest ${h} = HUD logo, same canvas 380x322`, sz && sz[0] === 380 && sz[1] === 322, JSON.stringify(sz));
+  }
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
