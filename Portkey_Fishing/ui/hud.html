@@ -36,25 +36,50 @@
   .toast.show { display: block; }
   .toast.good { background: rgba(20, 40, 24, .92); border-color: #5DCAA5; }
   .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
-  .game { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); width: 720px; box-sizing: border-box; padding: 20px 26px 18px; border-radius: 18px; background: rgba(10, 26, 34, .93); border: 2px solid #5fb7c9; box-shadow: 0 0 26px rgba(95, 183, 201, .3); display: none; pointer-events: auto; }
+  /* v1.8.0 มินิเกมดึงปลา โฉมใหม่: ใช้กรอบลายทองจากรูปตัวอย่าง (img/frame_*.webp) · ทุกขนาดเป็นสัดส่วนของจอ */
+  .game { position: fixed; inset: 0; display: none; pointer-events: none; --glow: rgba(176, 120, 255, .45); }
   .game.show { display: block; }
-  .game.rare { border-color: #6aa8ff; box-shadow: 0 0 26px rgba(106, 168, 255, .45); }
-  .game.legend { border-color: #ffcc4d; box-shadow: 0 0 30px rgba(255, 204, 77, .55); }
-  .game .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
-  .game h1 { margin: 0; font-size: 26px; font-weight: 800; color: #ffd75e; }
-  .game .tl { font-size: 15px; font-weight: 700; color: #cfe6ec; }
-  .track { position: relative; height: 80px; border-radius: 40px; background: linear-gradient(180deg, #0e3b4a, #0a2a36); border: 2px solid #3e7f91; overflow: hidden; cursor: grab; touch-action: none; }
+  .game.rare { --glow: rgba(106, 168, 255, .55); }
+  .game.legend { --glow: rgba(255, 204, 77, .6); }
+  .gpanel { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 61.6vw; aspect-ratio: 1030 / 340; background: url(img/frame_panel.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 0 0.837vw var(--glow)); pointer-events: auto; }
+  .gpanel > * { position: absolute; box-sizing: border-box; }
+  .medal { left:8.252%;top:43.529%;width:8.155%;height:24.706%; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1c3644, #070f14 72%); font-size: 2.392vw; overflow: hidden; }
+  .medal img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.25); filter: drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
+  .track { left:19.515%;top:45.588%;width:61.845%;height:21.765%; border-radius: 2.213vw; background: radial-gradient(ellipse at 50% 50%, rgba(150, 235, 255, .28), rgba(0,0,0,0) 62%), linear-gradient(180deg, #0f6f8c, #0a4258 50%, #0d5a73); box-shadow: inset 0 0 0.837vw rgba(0,0,0,.65), inset 0 0 0.179vw rgba(160,235,255,.7); overflow: hidden; cursor: grab; touch-action: none; }
+  .track::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: linear-gradient(90deg, rgba(190,240,255,0), rgba(190,240,255,.6), rgba(190,240,255,0)); }
   .track.drag { cursor: grabbing; }
-  .zone { position: absolute; top: 8px; bottom: 8px; border-radius: 32px; background: rgba(120, 215, 240, .18); border: 2px solid #9fe6f7; box-shadow: 0 0 16px rgba(140, 225, 245, .7); }
-  .zone.in { background: rgba(120, 215, 240, .4); }
-  .shadow { position: absolute; top: 28px; width: 44px; height: 24px; margin-left: -22px; border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
+  .zone { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.12) 35%, rgba(255,226,140,.12) 65%, rgba(255,226,140,0)); }
+  .zone::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 0.179vw; margin-left: -0.090vw; background: linear-gradient(180deg, rgba(255,240,180,.2), #fff1b8 30%, #fff1b8 70%, rgba(255,240,180,.2)); box-shadow: 0 0 0.598vw #ffd75e, 0 0 0.239vw #fff; }
+  .zone.in { background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.3) 35%, rgba(255,226,140,.3) 65%, rgba(255,226,140,0)); }
+  .shadow { position: absolute; top: 30%; width: 2.631vw; height: 40%; margin-left: -1.316vw; border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
   .shadow.show { display: block; }
-  .fishsvg { position: absolute; top: 22px; width: 56px; height: 36px; margin-left: -28px; }
-  .plabel { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: #cfe6ec; margin: 12px 0 5px; }
-  .pbar { height: 14px; border-radius: 8px; background: rgba(0, 0, 0, .45); overflow: hidden; }
-  .pbar i { display: block; height: 100%; width: 30%; background: #ffd75e; }
-  .gmsg { margin-top: 10px; text-align: center; font-size: 18px; font-weight: 800; min-height: 26px; }
-  .ghelp { margin-top: 6px; text-align: center; font-size: 12px; color: #a9c6cf; }
+  .fishsvg { position: absolute; top: 22%; height: 56%; width: 4.665vw; margin-left: -2.332vw; filter: drop-shadow(0 0 0.299vw rgba(200, 240, 255, .8)); }
+  .fishimg { position: absolute; top: -4%; height: 108%; width: 14%; margin-left: -7%; object-fit: contain; display: none; filter: drop-shadow(0 0 5px rgba(200, 240, 255, .7)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .fishimg.show { display: block; }
+  .diff { left:82.718%;top:44.118%;width:11.942%;height:27.941%; text-align: center; text-shadow: 0 2px 4px #000; }
+  .diff small { display: block; font-size: 0.897vw; font-weight: 700; color: #efe2bf; }
+  .diff b { display: block; font-size: 1.495vw; font-weight: 900; color: #fff7e2; margin: 0.239vw 0 0.120vw; }
+  .stars { font-size: 1.376vw; letter-spacing: 0.299vw; color: #45413a; }
+  .stars i { font-style: normal; color: #ffcc4d; text-shadow: 0 0 0.478vw rgba(255, 204, 77, .9); }
+  .plabel { left:23.107%;top:70.588%;width:56.311%;height:6.471%; display: flex; justify-content: space-between; align-items: center; font-size: 0.837vw; font-weight: 700; color: #efe2bf; text-shadow: 0 1px 2px #000; }
+  .pbar { left:22.913%;top:78.235%;width:55.922%;height:3.529%; border-radius: 0.359vw; background: #12100c; box-shadow: inset 0 0 0 1px rgba(217,180,90,.55); }
+  .pbar i { display: block; height: 100%; width: 30%; border-radius: 0.359vw; background: #ffd75e; box-shadow: 0 0 0.478vw rgba(255, 215, 94, .6); }
+  .pbar em { position: absolute; top: 50%; width: 1.435vw; height: 1.435vw; margin: -0.718vw 0 0 -0.718vw; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff3c4, #d7a64a 55%, #6b4a14); border: 1px solid #2a1c06; box-shadow: 0 0 0.478vw #ffd75e; }
+  .ghelp { left:20.583%;top:85.882%;width:57.087%;height:11.765%; display: flex; justify-content: center; align-items: center; gap: 0.957vw; font-size: 0.897vw; font-weight: 700; color: #f6ecd2; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  .ghelp .sep { width: 1px; height: 55%; background: #d9b45a; opacity: .8; }
+  .ghelp kbd, .gesc kbd { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-right: .25em; border-radius: .3em; border: 1px solid #d9b45a; background: #1b150d; color: #ffe29a; font: inherit; font-weight: 900; text-align: center; }
+  .gmsg { left:20.583%;top:99.412%;width:57.087%;height:8.824%; text-align: center; font-size: 0.957vw; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .gtarget { position: absolute; left: 84.33vw; top: 26.6vh; width: 14.35vw; aspect-ratio: 240 / 310; background: url(img/frame_target.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 0 0.598vw var(--glow)); text-align: center; text-shadow: 0 2px 4px #000; }
+  .gtarget > * { position: absolute; left: 10%; right: 10%; }
+  .gtarget .tpic { top: 22%; height: 26%; display: flex; align-items: center; justify-content: center; font-size: 2.631vw; }
+  .gtarget .tpic img { height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
+  .gtarget b { top: 51%; font-size: 1.016vw; color: #fff7e2; }
+  .gtarget .ttier { top: 59.5%; font-size: 0.777vw; font-weight: 700; color: #efe2bf; }
+  .game.rare .gtarget .ttier { color: #8fc0ff; } .game.legend .gtarget .ttier { color: #ffd75e; }
+  .gtarget .tl { top: 69%; padding-top: 5%; border-top: 1px solid rgba(217,180,90,.55); font-size: 0.777vw; font-weight: 700; color: #efe2bf; }
+  .gtarget .tl span { display: block; font-size: 1.196vw; font-weight: 900; color: #fff7e2; margin-top: 3%; font-variant-numeric: tabular-nums; }
+  .gtarget .tl.low span { color: #ff9a8a; }
+  .gesc { position: absolute; left: 1.2vw; bottom: 2.7vh; width: 10.17vw; aspect-ratio: 170 / 85; background: url(img/frame_esc.webp) center / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; font-size: 1.2vw; font-weight: 800; color: #fff7e2; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; }
   .leapbox { position: fixed; left: 50%; top: 46%; width: 0; height: 0; display: none; }
   .leapbox.show { display: block; }
   .leapbox .fl { position: absolute; left: -60px; top: -120px; animation: leap 1.4s cubic-bezier(.3, .7, .4, 1) both; }
@@ -119,16 +144,22 @@
 <div class="rev" id="rev"></div>
 <div class="toast" id="toast"></div>
 <div class="game" id="game">
-  <div class="top"><h1>ดึงปลาขึ้นมา!</h1><div class="tl" id="gTime"></div></div>
-  <div class="track" id="track">
-    <div class="zone" id="zone"></div>
-    <div class="shadow" id="shadow"></div>
-    <svg class="fishsvg" id="gFish" viewBox="0 0 56 36" aria-hidden="true"><path d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg>
+  <div class="gpanel">
+    <div class="medal" id="gMedal">🐟</div>
+    <div class="track" id="track">
+      <div class="zone" id="zone"></div>
+      <div class="shadow" id="shadow"></div>
+      <img class="fishimg" id="gFishImg" alt="">
+      <svg class="fishsvg" id="gFish" viewBox="0 0 56 36" aria-hidden="true"><path d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg>
+    </div>
+    <div class="diff"><small>ระดับความยาก</small><b id="gDiff">ปกติ</b><div class="stars" id="gStars"></div></div>
+    <div class="plabel"><span>แรงดึงสาย</span><span id="gPct">30%</span></div>
+    <div class="pbar"><i id="gBar"></i><em id="gKnob"></em></div>
+    <div class="ghelp"><span>🖱 เลื่อนเมาส์ซ้ายขวา เพื่อครอบปลาไว้ในวงแสง</span><span class="sep"></span><span><kbd>A</kbd><kbd>D</kbd> ขยับวงแสง</span></div>
+    <div class="gmsg" id="gMsg"></div>
   </div>
-  <div class="plabel"><span>แถบดึงขึ้น</span><span id="gPct">30%</span></div>
-  <div class="pbar"><i id="gBar"></i></div>
-  <div class="gmsg" id="gMsg"></div>
-  <div class="ghelp">เลื่อนเมาส์ซ้ายขวา วงแสงจะตามเอง ให้ครอบปลาไว้ (หรือกด A / D) · X หรือ Esc = ปล่อยปลา</div>
+  <div class="gtarget"><div class="tpic" id="gTPic">🐟</div><b id="gTName">ปลาปริศนา</b><div class="ttier" id="gTTier"></div><div class="tl" id="gTl">⏱ จับให้ได้ภายในเวลา<span id="gTime"></span></div></div>
+  <div class="gesc" id="gEsc"><kbd>Esc</kbd> ยกเลิก</div>
 </div>
 <div class="flash" id="flash"></div>
 <div class="leapbox" id="leap"><div class="sp"></div><div class="sp sp2"></div><div class="dr d1"></div><div class="dr d2"></div><div class="dr d3"></div><div class="dr d4"></div><div class="dr d5"></div><div class="dr d6"></div><div class="spark"></div><div class="fl"><svg width="120" height="76" viewBox="0 0 56 36" aria-hidden="true"><path id="leapPath" d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg></div></div>
@@ -195,6 +226,7 @@
   });
   // ---------------- มินิเกมดึงปลา ----------------
   const COLOR = { common: "#e8f6f9", rare: "#6aa8ff", legend: "#ffcc4d" };
+  const DIFF = { common: { name: "ปกติ", stars: 1, tier: "ระดับธรรมดา" }, rare: { name: "ยาก", stars: 2, tier: "ระดับหายาก" }, legend: { name: "ตำนาน", stars: 3, tier: "ระดับตำนาน" } };
   const send = (n, d) => { if (typeof callEvent === "function") callEvent(n, JSON.stringify(d)); };
   let G = null, raf = 0, keys = { l: false, r: false };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -206,10 +238,13 @@
     z.classList.toggle("in", G.inside);
     $("gFish").style.left = `${G.f * 100}%`;
     $("gFish").style.transform = `scaleX(${G.vel < 0 ? -1 : 1})`;
+    const fi = $("gFishImg"); fi.style.left = `${G.f * 100}%`; fi.style.transform = `scaleX(${G.vel < 0 ? 1 : -1})`; // รูปปลาหันซ้าย: ว่ายขวา = กลับด้าน
     $("shadow").style.left = `${G.target * 100}%`;
     $("gPct").textContent = `${Math.round(G.p * 100)}%`;
-    const b = $("gBar"); b.style.width = `${G.p * 100}%`; b.style.background = G.p > 0.66 ? "#7fe0a0" : G.p > 0.33 ? "#ffd75e" : "#ff8a7a";
-    $("gTime").textContent = `เหลือเวลา ${Math.ceil(G.t)} วิ`;
+    const b = $("gBar"), col = G.p > 0.66 ? "#7fe0a0" : G.p > 0.33 ? "#ffd75e" : "#ff8a7a"; b.style.width = `${G.p * 100}%`; b.style.background = col;
+    $("gKnob").style.left = `${G.p * 100}%`;
+    const sec = Math.ceil(G.t); $("gTime").textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+    $("gTl").className = sec <= 5 ? "tl low" : "tl";
     const m = $("gMsg"); m.textContent = G.inside ? "ดีมาก ครอบไว้!" : "ปลาหนีออกจากวง!"; m.style.color = G.inside ? "#8ff0b0" : "#ffb0a4";
   }
   function finish(win) {
@@ -246,6 +281,16 @@
     cancelAnimationFrame(raf);
     G = { cfg, f: 0.5, zone: 0.5, p: clamp(num(d.start, 0.3), 0.05, 0.95), t: Math.max(1, num(d.secs, 15)), target: 0.5, vel: 0, nextTurn: 0, last: 0, inside: true };
     $("game").className = `game show ${d.tier || ""}`;
+    const tier = DIFF[d.tier] ? d.tier : "common", D = DIFF[tier];
+    $("gDiff").textContent = D.name;
+    $("gStars").innerHTML = "<i>★</i>".repeat(D.stars) + "★".repeat(3 - D.stars);
+    $("gTTier").textContent = `(${D.tier})`;
+    $("gTName").textContent = d.label ? String(d.label) : "ปลาปริศนา";
+    const pic = (box) => { const ic = d.icon ? String(d.icon) : "🐟"; box.textContent = ic; if (!d.image) return; const im = document.createElement("img"); im.alt = ""; im.src = String(d.image); im.onerror = () => { box.textContent = ic; }; box.textContent = ""; box.append(im); };
+    pic($("gMedal")); pic($("gTPic"));
+    const fimg = $("gFishImg"), fsvg = $("gFish");
+    const useSvg = () => { fimg.classList.remove("show"); fsvg.style.display = ""; };
+    if (d.image) { fimg.onerror = useSvg; fimg.src = String(d.image); fimg.classList.add("show"); fsvg.style.display = "none"; } else useSvg();
     $("gFish").querySelector("path").setAttribute("fill", COLOR[d.tier] || COLOR.common);
     $("shadow").classList.toggle("show", !!d.revelio);
     keys = { l: false, r: false };
@@ -253,6 +298,7 @@
     raf = requestAnimationFrame(step);
   });
   on("fish:fightStop", () => stopGame());
+  $("gEsc").addEventListener("click", () => { if (G) finish(false); });
   let dragging = false;
   const track = $("track");
   function zoneAt(e) { const r = track.getBoundingClientRect(); if (G && r.width) G.zone = clamp((e.clientX - r.left) / r.width, 0, 1); }
