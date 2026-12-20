@@ -1412,13 +1412,15 @@
     if (ds.fpTc || ds.fpTfx1 || ds.fpTps1 || ds.fpHvfx1 || ds.fpYitem || ds.fpKey || ds.fpFab || ds.fpHv === "whoMin" || ds.fpU !== undefined || ds.fpT === "seed" || ds.fpSt || ds.fpSprice || ds.fpCan === "model" || ds.fpCan === "fx" || ds.fpHv === "fx" || (ds.fpY && /:(min|max|itemId)$/.test(ds.fpY))) rerender();
   }
   // เมนูแอดมินส่งคลิกให้เฉพาะ <button> · ช่องพืช/แถวจุดปลูก/จุดช่อง จัดการเองตรงนี้
-  const CLICKABLE = "[data-fp-allow],[data-fp-openr],[data-fp-pt],[data-fp-tick],[data-fp-oncard],[data-fp-applytick],[data-fp-ptick],[data-fp-pltick]";
-  document.addEventListener("click", (e) => {
+  // v3.2.1 ฟังที่ window (ก่อนเมนู Home) · เดิมฟังที่ document แล้วเมนู Home หยุดคลิกไว้ก่อนถึง = ติ๊กการ์ด/แถวไม่ได้
+  // + ช่องติ๊กทั้งหมดบนหัวรายการจุดปลูก/รายการพืช (ptickall/pltickall) ที่ไม่เคยถูกลงทะเบียน
+  const CLICKABLE = "[data-fp-allow],[data-fp-openr],[data-fp-pt],[data-fp-tick],[data-fp-oncard],[data-fp-applytick],[data-fp-ptick],[data-fp-pltick],[data-fp-ptickall],[data-fp-pltickall]";
+  window.addEventListener("click", (e) => {
     const t = e.target;
     if (!t || !t.closest || !F() || t.closest("button, input, select, textarea, label")) return;
     const el = t.closest(CLICKABLE);
     if (el) onClick(e, el, el.dataset);
-  });
+  }, true);
   // ปิดช่องเลือกร้านเมื่อคลิกข้างนอก
   document.addEventListener("mousedown", (e) => {
     if (!shopDD || !e.target.closest || e.target.closest(".fp-sdd")) return;

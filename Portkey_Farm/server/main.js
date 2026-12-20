@@ -12,7 +12,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.2.0";
+const VERSION = "3.2.1";
+// v3.2.1 หน้าแอดมิน: คลิกการ์ด/แถว (ไม่ใช่ปุ่ม) ติดแล้ว · ช่องติ๊กทั้งหมดบนหัวรายการ · โหลดหน้าแอดมินด้วยเลขเวอร์ชันจริง
 // v3.2.0 กด G แล้วเข้าขั้นลากปรับ (ลูกศร + วงหมุน) ทุกแบบ · วงหมุนตอนเล็ง · ป้าย F แบบจุดลงทะเบียนเรียน (ปุ่ม F สีเขียว)
 // v3.1.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
