@@ -134,6 +134,17 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   const ev = (pp, ds) => ({ target: { closest: () => ({ dataset: { pp, ...(ds || {}) } }) } });
   reg.potion.click(ev("tab", { v: "pot" }));
   assert.ok(reg.potion.render().includes("ขยับ"), "pot tab");
+  reg.potion.data({ bag: true, objApi: true, key: "F", radiusM: 2.5, maxBrews: 2,
+    stations: [{ id: "st1", name: "Lab", model: "custom", modelName: "SM_Desk", cauldron: "platinum", game: false, parts: { cauldron: { on: true, z: 92, fwd: 0, side: 0, yaw: 0 }, rack: { on: false }, pipes: { on: false } }, d: 1, status: { table: "ok" } }],
+    models: [["table", "ธรรมดา", "ธรรมดา"], ["dwiz1", "สายมืด ระดับ 1", "ห้องต้องประสงค์"], ["custom", "ค้นเอง", "ค้นเอง"]], cauldrons: [["platinum", "หม้อแพลทินัม", "ห้องต้องประสงค์"], ["none", "ไม่มีหม้อ", ""]],
+    parts: [["cauldron", "หม้อ"]], anims: [{ k: "loop", label: "l", path: "/Game/L.L", name: "L", isDef: true }], secs: { enterSec: 1, stirSec: 4, exitSec: 1, drinkSec: 2 }, search: { q: "x", list: [["/Game/A.A", "A"]], total: 1 }, msearch: { q: "desk", list: [["/Game/X/SM_Desk.SM_Desk", "SM_Desk"]], total: 9 } });
+  const h2 = reg.potion.render();
+  assert.ok(h2.includes("สายมืด ระดับ 1") && h2.includes("ห้องต้องประสงค์") && h2.includes("🔍 SM_Desk") && h2.includes("ใช้เป็นหม้อ") && h2.includes("/Game/X/SM_Desk.SM_Desk"), "model chips + search");
+  assert.ok(!h2.includes('data-v="custom"'), "custom not a chip");
+  const acts = []; ctx.window.SX.act = (id, t, d) => acts.push([t, d]);
+  reg.potion.click(ev("mdl", { v: "dwiz1" }));
+  reg.potion.click(ev("muse", { k: "cauldronPath", p: "/Game/X/SM_Desk.SM_Desk" }));
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", model: "dwiz1" }], ["stationEdit", { id: "st1", cauldronPath: "/Game/X/SM_Desk.SM_Desk" }]]));
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
   reg.potion.click(ev("tab", { v: "fx" }));

@@ -99,7 +99,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.2.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.3.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -536,6 +536,69 @@ test("v1.2.0 /potionfx: ลองทีละตัว · ค้น · use · bu
   W.cmd(u, "/potionfx");
   assert.ok(!u.chat.some((t) => /shown/.test(t)), "no perm");
   assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.3.0 เลือกโต๊ะ/หม้อหลายแบบ: ห้องต้องประสงค์ · หม้อแพลทินัม · ร้านขายหม้อ · ไม่มีหม้อ · โต๊ะของเกม", () => {
+  const { W, p } = setup();
+  const pg = W.page(), st = () => pg.state(p);
+  const keys = st().models.map((m) => m[0]);
+  for (const k of ["table", "sanc", "brew", "dwiz1", "hbgst3", "potnr2", "mzoo1", "game"]) assert.ok(keys.includes(k), k);
+  assert.ok(st().models.every((m) => m.length === 3), "label + group");
+  W.admin(p, "stationEdit", { id: "st1", model: "potnr3" });
+  assert.ok(W.objects.pkpot_st1.model.endsWith("SM_Sanc_PotionStationPotnr_03.SM_Sanc_PotionStationPotnr_03"), W.objects.pkpot_st1.model);
+  assert.ok(W.objects.pkpot_st1_cauldron, "cauldron still on");
+  W.admin(p, "stationEdit", { id: "st1", cauldron: "platinum" });
+  assert.ok(W.objects.pkpot_st1_cauldron.model.includes("CauldronPlatinum"));
+  W.admin(p, "stationEdit", { id: "st1", cauldron: "shop_m" });
+  assert.ok(W.objects.pkpot_st1_cauldron.model.includes("Cauldrons/SM_HM_Cauldron_Cauldron_M"));
+  assert.ok(W.fx.pkpot_st1_boil, "boils on any cauldron");
+  W.admin(p, "stationEdit", { id: "st1", cauldron: "none" });
+  assert.ok(!W.objects.pkpot_st1_cauldron && !W.fx.pkpot_st1_boil);
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", model: "nope" }).error);
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", model: "custom" }).error, "custom needs a path");
+  W.admin(p, "stationEdit", { id: "st1", model: "game" });
+  assert.ok(W.objects.pkpot_st1.model.includes("BP_PotionStation") && !W.objects.pkpot_st1_cauldron);
+  assert.ok(W.fx.pkpot_st1_boil, "game station has its own cauldron");
+  assert.strictEqual(st().stations[0].game, true);
+  W.cmd(p, "/potionmodel hbgst2");
+  assert.ok(W.objects.pkpot_st1.model.includes("Hbgst_02"));
+  W.cmd(p, "/potioncauldron hw");
+  assert.ok(W.objects.pkpot_st1_cauldron.model.includes("SM_HW_Cauldron_A.SM_HW_Cauldron_A"));
+  W.cmd(p, "/potionmodel custom");
+  assert.ok(p.chat.some((t) => /Use \/potionmodel table \| sanc/.test(t)));
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.3.0 ค้นโมเดลเอง (Portkey_Props): ใช้เป็นโต๊ะ / หม้อ · จำไว้หลังรีสตาร์ท · path เสีย = กลับค่าเริ่มต้น", () => {
+  const { W, p, dir } = setup();
+  const pg = W.page();
+  W.admin(p, "modelSearch", { q: "potiontablebasic" });
+  const M = pg.state(p).msearch;
+  assert.ok(M.total > 1000, "props catalog loaded: " + M.total);
+  assert.ok(M.list.some(([x]) => x.endsWith("SM_Sanc_PotionTableBasic.SM_Sanc_PotionTableBasic")), JSON.stringify(M.list));
+  assert.ok(M.list.every(([x]) => /\/SM_[^/]*$/.test(x)), "only SM_");
+  const tbl = M.list.find(([x]) => x.includes("SM_Sanc_PotionTableBasic"))[0];
+  W.admin(p, "stationEdit", { id: "st1", modelPath: tbl });
+  assert.strictEqual(W.objects.pkpot_st1.model, tbl);
+  W.admin(p, "modelSearch", { q: "chess rook cauldron" });
+  const pot = pg.state(p).msearch.list[0][0];
+  W.admin(p, "stationEdit", { id: "st1", cauldronPath: pot });
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.model, pot);
+  const s0 = pg.state(p).stations[0];
+  assert.strictEqual(s0.model, "custom"); assert.strictEqual(s0.modelName, "SM_Sanc_PotionTableBasic"); assert.ok(s0.cauldronName.includes("Rook"));
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", modelPath: "C:/bad" }).error);
+  W.stop();
+  const W2 = makeWorld(dir, { perms: { a1: ["Portkey_Potion.potionAdmin"] } });
+  assert.strictEqual(W2.objects.pkpot_st1.model, tbl, "kept after restart");
+  // path เสียในไฟล์
+  const cfgFile = path.join(dir, "config.json"), cfg = JSON.parse(fs.readFileSync(cfgFile, "utf8"));
+  cfg.stations[0].modelPath = "bad"; cfg.stations[0].cauldronPath = "";
+  fs.writeFileSync(cfgFile, JSON.stringify(cfg));
+  W2.stop();
+  const W3 = makeWorld(dir, {});
+  assert.ok(W3.objects.pkpot_st1.model.includes("SM_HW_PotionTableBasic1"), "fallback table");
+  assert.ok(W3.objects.pkpot_st1_cauldron.model.includes("CauldronCopper"), "fallback cauldron");
+  assert.deepStrictEqual(W.errors.concat(W2.errors, W3.errors), []);
 });
 
 let pass = 0;
