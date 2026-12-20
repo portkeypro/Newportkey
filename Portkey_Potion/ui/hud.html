@@ -241,26 +241,70 @@
     else if (brewing.length) { btn.textContent = "ยกเลิก (คืนวัตถุดิบ)"; btn.dataset.act = "cancel"; btn.dataset.i = String(brewing[brewing.length - 1].i); btn.classList.remove("off"); }
     else { btn.textContent = "ยังไม่มีหม้อ"; btn.dataset.act = ""; btn.classList.add("off"); }
   }
+  // v1.7.0 เสียงหน้าโต๊ะปรุงยา · สังเคราะห์ด้วย WebAudio + ไฟล์ใน ui/sfx · ปิดได้/ปรับระดับในแอดมิน
+  const Sfx = (() => {
+    let ctx = null, loop = null;
+    const cfg = () => (D && D.sfx) || { on: true, vol: 70 };
+    const vol = () => (cfg().on ? Math.max(0, Math.min(100, Number(cfg().vol) || 0)) / 100 : 0);
+    const ac = () => {
+      if (ctx) return ctx;
+      try { const C = window.AudioContext || window.webkitAudioContext; ctx = C ? new C() : null; } catch (e) { ctx = null; }
+      return ctx;
+    };
+    const tone = (type, f0, f1, dur, g, at) => {
+      const c = ac(), v = vol(); if (!c || !v) return;
+      try {
+        if (c.state === "suspended" && c.resume) c.resume();
+        const t = c.currentTime + (at || 0), o = c.createOscillator(), a = c.createGain();
+        o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+        a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(g * v, t + Math.min(0.03, dur / 3)); a.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(a); a.connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+      } catch (e) {}
+    };
+    const noise = (dur, g, fc, at) => {
+      const c = ac(), v = vol(); if (!c || !v) return;
+      try {
+        const t = c.currentTime + (at || 0), n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+        const src = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain();
+        f.type = "bandpass"; f.frequency.value = fc; a.gain.value = g * v;
+        src.buffer = b; src.connect(f); f.connect(a); a.connect(c.destination); src.start(t);
+      } catch (e) {}
+    };
+    const file = (name, g) => { const v = vol(); if (!v) return; try { const a = new Audio(`sfx/${name}.mp3`); a.volume = Math.min(1, g * v); const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} };
+    const blub = () => { const f = 180 + Math.random() * 260; tone("sine", f, f * 2.2, 0.09 + Math.random() * 0.06, 0.05); };
+    return {
+      open() { tone("sine", 320, 1400, 0.45, 0.12); tone("triangle", 660, 2200, 0.35, 0.05, 0.08); noise(0.35, 0.05, 2400); this.loopOn(); },
+      close() { this.loopOff(); tone("sine", 900, 260, 0.3, 0.09); },
+      tick() { tone("triangle", 1500, 1100, 0.05, 0.06); },
+      brew() { file("drip", 0.9); noise(0.6, 0.08, 1200, 0.12); for (let i = 0; i < 4; i++) setTimeout(blub, 150 + i * 110); },
+      collect() { file("chime", 0.8); file("sparkle", 0.5); },
+      cancel() { tone("sawtooth", 500, 140, 0.35, 0.05); },
+      loopOn() { if (loop || !vol()) return; loop = setInterval(() => { if (!vol()) return this.loopOff(); if (Math.random() < 0.7) blub(); }, 260); },
+      loopOff() { if (loop) clearInterval(loop); loop = null; },
+      apply() { if (!vol()) this.loopOff(); else if (open) this.loopOn(); },
+    };
+  })();
   const fmtT = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-  function hide(tell) { open = false; drag = null; rsz = null; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
+  function hide(tell) { if (open) Sfx.close(); open = false; drag = null; rsz = null; $("panel").classList.remove("show"); drawHint(); if (tell) send("pot:close"); }
   const whyNot = (r) => (isFull() ? "หม้อเต็ม รอให้เสร็จแล้วเก็บก่อน" : !r.can ? "วัตถุดิบไม่พอ" : "");
   // ส่งแล้วรอเซิร์ฟตอบ (ไม่ส่งซ้ำระหว่างรอ) · เซิร์ฟตอบกลับด้วย pot:ui ใหม่เสมอ
   function brewNow() {
     const r = selected();
     if (!r || whyNot(r) || Date.now() - sentBrew < 1500) return;
     sentBrew = Date.now(); $("go").classList.add("off");
-    send("pot:brew", { recipe: r.id });
+    send("pot:brew", { recipe: r.id }); Sfx.brew();
   }
 
-  $("cards").addEventListener("click", (e) => { const c = e.target.closest("[data-r]"); if (!c) return; sel = c.dataset.r; draw(); });
-  for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => { tab = t.dataset.tab; page = 0; draw(); });
+  $("cards").addEventListener("click", (e) => { const c = e.target.closest("[data-r]"); if (!c) return; sel = c.dataset.r; Sfx.tick(); draw(); });
+  for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => { tab = t.dataset.tab; page = 0; Sfx.tick(); draw(); });
   $("prev").addEventListener("click", () => { page = Math.max(0, page - 1); draw(); });
   $("next").addEventListener("click", () => { page += 1; draw(); });
   $("go").addEventListener("click", brewNow);
   $("potbtn").addEventListener("click", () => {
     const b = $("potbtn"); if (b.classList.contains("off")) return;
-    if (b.dataset.act === "collect") send("pot:collect");
-    else if (b.dataset.act === "cancel") send("pot:cancel", { i: Number(b.dataset.i) });
+    if (b.dataset.act === "collect") { send("pot:collect"); Sfx.collect(); }
+    else if (b.dataset.act === "cancel") { send("pot:cancel", { i: Number(b.dataset.i) }); Sfx.cancel(); }
     b.classList.add("off");
   });
   $("x").addEventListener("click", () => hide(true));
@@ -269,7 +313,7 @@
   setInterval(() => { if (open) drawBrews(); }, 1000);
 
   on("pot:near", (d) => { nearInfo = d && d.near ? d : null; drawHint(); });
-  on("pot:ui", (d) => { if (!d) return; D = d; sentBrew = 0; shownAt = Date.now(); if (!open) pos = d.pos && Number.isFinite(d.pos.x) ? { x: d.pos.x, y: d.pos.y, z: Number.isFinite(d.pos.z) ? d.pos.z : Z_DEF } : null; open = true; $("panel").classList.add("show"); place(); drawHint(); draw(); });
+  on("pot:ui", (d) => { if (!d) return; D = d; sentBrew = 0; shownAt = Date.now(); if (!open) Sfx.open(); if (!open) pos = d.pos && Number.isFinite(d.pos.x) ? { x: d.pos.x, y: d.pos.y, z: Number.isFinite(d.pos.z) ? d.pos.z : Z_DEF } : null; open = true; $("panel").classList.add("show"); place(); drawHint(); draw(); Sfx.apply(); });
   on("pot:hide", () => hide(false));
   on("pot:toast", (d) => { if (d && d.msg) toast(d.msg, d.kind); });
   on("pot:hidehud", (d) => document.body.classList.toggle("hidehud", !!(d && d.hide)));
