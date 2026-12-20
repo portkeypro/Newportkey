@@ -1,0 +1,5 @@
+รูปไอคอนยา วัตถุดิบ และหม้อ มาจาก Hogwarts Icons (github.com/denizwp/hogwarts-icons · cdn.tools.deniz.cyou)
+ไฟล์ที่มาจาก UI_T_* เป็นรูปจากในเกม Hogwarts Legacy ลิขสิทธิ์เป็นของเจ้าของเกม (ไม่ได้อยู่ใต้ license ของโปรเจกต์นั้น)
+pot_wiggenweld = UI_T_WoundCleaning · pot_focus = UI_T_AMFillPotion · pot_thunderbrew = UI_T_AutoDamagePotion
+ing_mongrel = UI_T_Wolf_Byproduct · ing_stench = UI_T_Skull (ไม่มีรูปของจริง ใช้ใกล้เคียง)
+cauldron_brewing / cauldron_ready = icons/cauldron/copper (ย่อขนาด)

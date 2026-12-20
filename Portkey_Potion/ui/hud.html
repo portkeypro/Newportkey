@@ -27,6 +27,12 @@
   .rc.ok { border-color: #9ccf7a; }
   .rc .t { display: flex; align-items: center; gap: 8px; }
   .rc .ic { font-size: 26px; }
+  img.ic { width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }
+  img.gi { width: 18px; height: 18px; object-fit: contain; vertical-align: -4px; }
+  img.pi { width: 20px; height: 20px; object-fit: contain; vertical-align: -5px; }
+  .pot { display: flex; gap: 8px; align-items: center; }
+  .pot .cd { width: 38px; height: 54px; object-fit: contain; flex: none; }
+  .pot .pm { flex: 1; min-width: 0; }
   .rc .nm { font-weight: 800; font-size: 16px; }
   .rc .en { font-size: 12px; color: #bfae88; }
   .rc .meta { font-size: 12px; color: #d9c79d; margin: 6px 0; }
@@ -81,15 +87,18 @@
     t.textContent = msg; t.className = `toast show ${kind || ""}`;
     clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3500);
   }
+  // v1.4.0 รูปจากเกม (ไม่มีรูป/โหลดไม่ได้ = อีโมจิเหมือนเดิม)
+  const pic = (x, cls) => (x.img ? `<img class="${cls}" src="${esc(x.img)}" data-fb="${esc(x.icon || "")}" alt="">` : cls === "ic" ? `<span class="ic">${esc(x.icon)}</span>` : esc(x.icon));
+  document.addEventListener("error", (e) => { const t = e.target; if (!t || t.tagName !== "IMG" || t.dataset.fb === undefined) return; const sp = document.createElement("span"); if (t.classList.contains("ic")) sp.className = "ic"; sp.textContent = t.dataset.fb; t.replaceWith(sp); }, true);
   function draw() {
     if (!D) return;
     $("stname").textContent = D.station && D.station.name ? ` · ${D.station.name}` : "";
     const full = (D.brews || []).length >= (D.max || 1);
     $("list").innerHTML = (D.recipes || []).map((r) => `
       <div class="rc ${r.can ? "ok" : ""}">
-        <div class="t"><span class="ic">${esc(r.icon)}</span><div><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div></div></div>
+        <div class="t">${pic(r, "ic")}<div><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div></div></div>
         <div class="meta">⏱ ${fmt(r.secs)} · ได้ ${r.yield} ขวด${r.fx ? ` · ${esc(r.fx)}` : ""}</div>
-        ${(r.ings || []).map((g) => `<div class="ing ${g.have >= g.need ? "" : "miss"}"><span>${esc(g.icon)} ${esc(g.label)}</span><b>${g.have}/${g.need}</b></div>`).join("")}
+        ${(r.ings || []).map((g) => `<div class="ing ${g.have >= g.need ? "" : "miss"}"><span>${pic(g, "gi")} ${esc(g.label)}</span><b>${g.have}/${g.need}</b></div>`).join("")}
         <button class="btn" data-r="${esc(r.id)}" ${r.can && !full ? "" : "disabled"}>${full ? "หม้อเต็ม" : r.can ? "ปรุง" : "วัตถุดิบไม่พอ"}</button>
       </div>`).join("");
     drawBrews();
@@ -104,7 +113,7 @@
       const left = Math.max(0, b.left - passed), done = left <= 0;
       if (done) ready++;
       const pct = Math.min(100, Math.round(((b.total - left) / b.total) * 100));
-      return `<div class="pot ${done ? "done" : ""}"><div class="row"><span>${esc(b.icon)} ${esc(b.label)} x${b.qty}</span><span>${done ? "เสร็จแล้ว" : fmt(left)}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+      return `<div class="pot ${done ? "done" : ""}"><img class="cd" src="img/cauldron_${done ? "ready" : "brewing"}.webp" data-fb="" alt=""><div class="pm"><div class="row"><span>${pic(b, "pi")} ${esc(b.label)} x${b.qty}</span><span>${done ? "เสร็จแล้ว" : fmt(left)}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div></div>`;
     }).join("") : `<div class="empty">ยังไม่มีหม้อที่ปรุงอยู่</div>`;
     $("collect").disabled = !ready;
     $("collect").textContent = ready ? `เก็บยา (${ready})` : "เก็บยาที่ปรุงเสร็จ";

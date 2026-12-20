@@ -15,9 +15,11 @@ function makeBag(opts = {}) {
   return {
     version: "2.4.0", accts, catalog, menus, cats, closed: 0,
     currency: () => "Sickles",
-    items: () => Object.keys(catalog).map((id) => ({ id, label: catalog[id].label })),
+    imageBase: "/Portkey_Bag/ui/",
+    items: () => Object.keys(catalog).map((id) => ({ id, label: catalog[id].label, image: catalog[id].image || "" })),
+    setItem: (id, p) => { if (!catalog[id]) return false; Object.assign(catalog[id], p); return true; },
     ensureCategory: (c) => { if (!cats.some((x) => x.id === c.id)) cats.push(c); return true; },
-    registerItem: (id, def) => { catalog[id] = def; return true; },
+    registerItem: (id, def) => { const old = catalog[id] || {}; catalog[id] = { ...def, image: def.image || old.image || "" }; return true; },
     registerItemMenu: (id, m) => { menus[id] = m; },
     unregisterItemMenu: (id) => { delete menus[id]; },
     closeBag() { this.closed++; },
@@ -60,6 +62,7 @@ function makeWorld(dataDir, opts = {}) {
     catalog: () => (opts.fxCat !== undefined ? opts.fxCat : FXCAT) };
   ctx.globalThis = ctx;
   ctx.__PKPOT_DATA_DIR = dataDir;
+  ctx.__PKPOT_BAG_IMG = opts.bagImg || path.join(dataDir, "bagimg");
   ctx.__dirname = path.join(__dirname, "..", "server");
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "server/main.js" });
@@ -99,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.3.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.4.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -599,6 +602,45 @@ test("v1.3.0 ค้นโมเดลเอง (Portkey_Props): ใช้เป�
   assert.ok(W3.objects.pkpot_st1.model.includes("SM_HW_PotionTableBasic1"), "fallback table");
   assert.ok(W3.objects.pkpot_st1_cauldron.model.includes("CauldronCopper"), "fallback cauldron");
   assert.deepStrictEqual(W.errors.concat(W2.errors, W3.errors), []);
+});
+
+test("v1.4.0 รูปจากเกม: คัดลอกไปคลังรูปกระเป๋า · ยา/วัตถุดิบ/เหยื่อตกปลาได้รูป · แอดมินเปลี่ยนรูปเองไม่ทับ · หน้าปรุงยาส่งรูปไป", () => {
+  const dir = tmp(), img = path.join(dir, "bagimg");
+  const B = makeBag({ catalog: { bait_lacewing: { label: "เหยื่อ", category: "bait" }, potion_maxima: { label: "x", image: "img/items/my_maxima.png" } } });
+  const W = makeWorld(dir, { bagApi: B, perms: { a1: ["Portkey_Potion.potionAdmin"] } });
+  const files = fs.readdirSync(img);
+  assert.strictEqual(files.filter((f) => /^pkpot_(pot|ing)_.*\.webp$/.test(f)).length, 21, files.join(","));
+  assert.strictEqual(B.catalog.potion_wiggenweld.image, "img/items/pkpot_pot_wiggenweld.webp");
+  assert.strictEqual(B.catalog.ing_dittany.image, "img/items/pkpot_ing_dittany.webp");
+  assert.strictEqual(B.catalog.bait_lacewing.image, "img/items/pkpot_ing_lacewing.webp", "fishing bait gets a picture");
+  assert.strictEqual(B.catalog.bait_lacewing.label, "เหยื่อ", "bait name untouched");
+  assert.strictEqual(B.catalog.potion_maxima.image, "img/items/my_maxima.png", "admin picture kept");
+  // หน้าปรุงยา
+  const p = W.player(1, "a1", "Mira", { x: 0, y: 0, z: 100 });
+  W.cmd(p, "/potionstation"); p.position = { x: 120, y: 0, z: 10 };
+  W.cmd(p, "/potionkit");
+  W.client(p, "pkpot:open", { id: "st1" });
+  const ui = W.last(p, "pkpot:ui");
+  const wig = ui.recipes.find((r) => r.id === "wiggenweld");
+  assert.strictEqual(wig.img, "/Portkey_Bag/ui/img/items/pkpot_pot_wiggenweld.webp");
+  assert.ok(wig.ings.every((g) => g.img.startsWith("/Portkey_Bag/ui/img/items/pkpot_ing_")), JSON.stringify(wig.ings));
+  assert.strictEqual(ui.recipes.find((r) => r.id === "maxima").img, "/Portkey_Bag/ui/img/items/my_maxima.png");
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.ok(W.last(p, "pkpot:ui").brews[0].img.endsWith("pkpot_pot_wiggenweld.webp"));
+  W.cmd(p, "/potioncheck");
+  assert.ok(p.chat.some((t) => /Icons: OK 21 game pictures/.test(t)), p.chat.join("\n"));
+  // รีสตาร์ท: ไม่คัดลอกซ้ำ ไฟล์ยังอยู่
+  W.stop();
+  const W2 = makeWorld(dir, { bagApi: B });
+  assert.ok(!W2.logs.some((l) => /copied \d+ game icons/.test(l)), "no re-copy");
+  assert.deepStrictEqual(W.errors.concat(W2.errors), []);
+});
+
+test("v1.4.0 รูปหม้อในหน้าปรุงยามีไฟล์ · รูปใน ui/img ครบทุกสูตร/วัตถุดิบ", () => {
+  const dir = path.join(__dirname, "..", "ui", "img");
+  for (const f of ["cauldron_brewing.webp", "cauldron_ready.webp"]) assert.ok(fs.statSync(path.join(dir, f)).size > 1000, f);
+  for (const id of ["wiggenweld", "edurus", "maxima", "focus", "invisibility", "thunderbrew", "felix"]) assert.ok(fs.existsSync(path.join(dir, `pot_${id}.webp`)), id);
+  for (const id of ["horklump", "lacewing", "leech", "dittany", "ashwinder", "mongrel", "spiderfang", "toadstool", "knotgrass", "trollbogey", "fluxweed", "dugbog", "shrivelfig", "stench"]) assert.ok(fs.existsSync(path.join(dir, `ing_${id}.webp`)), id);
 });
 
 let pass = 0;

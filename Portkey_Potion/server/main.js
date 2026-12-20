@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Potion (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — ปรุงยาแบบเกม Hogwarts Legacy
+// Portkey_Potion (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — ปรุงยาแบบเกม Hogwarts Legacy
 // - โต๊ะปรุงยา: แอดมินยืนตรงที่อยากวางแล้วพิมพ์ /potionstation (วางโต๊ะปรุงยาของเกม BP_PotionStation ให้ทุกคนเห็น)
 // - เดินไปที่โต๊ะ กด F = เปิดหน้าปรุงยา · เลือกสูตร → หักวัตถุดิบในกระเป๋า → ตัวละครใส่วัตถุดิบลงหม้อ → รอเวลาปรุง
 // - ปรุงเสร็จ: ขึ้นข้อความบอก · กลับไปที่โต๊ะปรุงยาโต๊ะไหนก็ได้ กด F › เก็บยา → ยาเข้ากระเป๋า Portkey_Bag
@@ -9,6 +9,7 @@
 // - ยาที่กำลังปรุงผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟแจก ออกเกมแล้วเข้าใหม่ยังอยู่ เวลายังเดินต่อ
 // - คำสั่งแชทเป็นภาษาอังกฤษ (แชทเกมไม่มีฟอนต์ไทย):
 //   /potioncheck · /potionstation [ชื่อ] · /potionstationdel · /potionstations · /potionmodel [game|table] · /potionkit · /potiondone
+// - v1.4.0 รูปยา/วัตถุดิบจากเกม (ui/img → คัดลอกไป Portkey_Bag/ui/img/items/pkpot_*) ขึ้นในกระเป๋า F5 และหน้าปรุงยา · รูปหม้อกำลังปรุง/เสร็จ
 // - v1.3.0 เลือกโต๊ะได้หลายแบบ (ธรรมดา 3 · ห้องต้องประสงค์ 4 สไตล์ × 3 ระดับ · ของเกม) หม้อหลายแบบ และค้นโมเดลเองจาก Portkey_Props
 // - v1.1.0 หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin): โต๊ะ · หม้อ (+ ชั้นวาง/ท่อ ขยับได้) · ท่าทาง (เข้าโต๊ะ/คนหม้อ/ใส่วัตถุดิบ/ออก/ดื่ม)
 //   ค่าเริ่มต้นเป็นโต๊ะธรรมดา + หม้อทองแดง (โต๊ะของเกมมีหน้าปรุงยาของเกมเด้งมาแย่งปุ่ม F)
@@ -21,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -292,6 +293,35 @@ function effectText(e) {
   if (e.energy) out.push(`พลังงาน ${e.energy > 0 ? "+" : ""}${e.energy}`);
   return out.join(" · ");
 }
+// v1.4.0 รูปจากเกม: ไฟล์อยู่ที่ ui/img ของเรา คัดลอกไปคลังรูปของกระเป๋า (Portkey_Bag/ui/img/items ไม่ถูก update-all ลบ)
+// ตั้งรูปให้ไอเท็มเฉพาะตอนที่ยังไม่มีรูป หรือเป็นรูปของเราเอง (แอดมินเปลี่ยนรูปเองแล้ว ไม่ทับ)
+const ICON_PREFIX = "img/items/pkpot_";
+const iconFile = (kind, id) => `${kind}_${id}.webp`;
+let iconsDone = null; // { ok, copied, failed, why }
+function installIcons() {
+  if (iconsDone) return iconsDone;
+  const src = path.join(RES_DIR, "ui", "img");
+  const dst = (typeof globalThis.__PKPOT_BAG_IMG === "string" && globalThis.__PKPOT_BAG_IMG) || path.join(RES_DIR, "..", BAG, "ui", "img", "items");
+  const out = { ok: 0, copied: 0, failed: 0, why: "", have: new Set() };
+  try {
+    if (!fs.existsSync(src)) { out.why = "no ui/img"; return (iconsDone = out); }
+    fs.mkdirSync(dst, { recursive: true });
+    for (const f of fs.readdirSync(src)) {
+      if (!/^(pot|ing)_[a-z0-9_]+\.webp$/.test(f)) continue;
+      try {
+        const a = path.join(src, f), b = path.join(dst, `pkpot_${f}`);
+        const same = fs.existsSync(b) && fs.statSync(b).size === fs.statSync(a).size;
+        if (!same) { fs.copyFileSync(a, b); out.copied++; }
+        out.ok++; out.have.add(f);
+      } catch (e) { out.failed++; out.why = e.message; }
+    }
+  } catch (e) { out.why = e.message; warnOnce("icons", `copy icons to ${BAG} failed: ${e.message}`); }
+  if (out.copied) console.log(`[${RES}] copied ${out.copied} game icons to ${BAG}/ui/img/items`);
+  return (iconsDone = out);
+}
+const ourIcon = (kind, id) => (installIcons().have.has(iconFile(kind, id)) ? `${ICON_PREFIX}${iconFile(kind, id)}` : "");
+// รูปที่จะตั้ง: ไม่มีรูป หรือรูปเป็นของเรา → ของเรา · แอดมินตั้งเองไว้ → undefined (ไม่แตะ)
+const pickIcon = (cur, mine) => (mine && (!cur || cur.startsWith(ICON_PREFIX)) && cur !== mine ? mine : undefined);
 function registerItems() {
   const B = bag();
   if (!B) return false;
@@ -300,14 +330,16 @@ function registerItems() {
       if (typeof B.ensureCategory === "function") { B.ensureCategory(ING_CATEGORY); B.ensureCategory(POTION_CATEGORY); }
       for (const g of config.ingredients) {
         // ของที่ resource อื่นสร้างไว้แล้ว (เช่น เหยื่อตกปลา) ไม่ทับชื่อ/หมวดของเขา
-        const exists = typeof B.items === "function" && B.items().some((x) => x.id === g.item);
-        if (exists) continue;
-        B.registerItem(g.item, { label: g.label, icon: g.icon, category: ING_CATEGORY.id, weight: config.ingWeight, maxStack: 99,
+        const cur = typeof B.items === "function" ? B.items().find((x) => x.id === g.item) : null;
+        const img = pickIcon(cur ? cur.image : "", ourIcon("ing", g.id));
+        if (cur) { if (img && typeof B.setItem === "function") B.setItem(g.item, { image: img }); continue; }
+        B.registerItem(g.item, { label: g.label, icon: g.icon, image: img, category: ING_CATEGORY.id, weight: config.ingWeight, maxStack: 99,
           desc: `วัตถุดิบปรุงยา (${g.en}) · ใช้ที่โต๊ะปรุงยา กด F`, managedBy: RES });
       }
       for (const r of config.recipes) {
         const fx = effectText(r.effects);
-        B.registerItem(potionItemOf(r.id), { label: r.label, icon: r.icon, category: POTION_CATEGORY.id, weight: config.potionWeight, maxStack: 20,
+        const cur = typeof B.items === "function" ? B.items().find((x) => x.id === potionItemOf(r.id)) : null;
+        B.registerItem(potionItemOf(r.id), { label: r.label, icon: r.icon, image: pickIcon(cur ? cur.image : "", ourIcon("pot", r.id)), category: POTION_CATEGORY.id, weight: config.potionWeight, maxStack: 20,
           desc: `${r.en}${r.desc ? ` · ${r.desc}` : ""}${fx ? ` · ดื่มแล้ว ${fx}` : ""} (คลิกขวา › ดื่ม)`.slice(0, 200), managedBy: RES });
       }
       itemsReady = true;
@@ -474,15 +506,21 @@ function pushStationsAll() { for (const p of all()) pushStations(p); }
 // ---------------------------------------------------------------------
 // ปรุงยา
 // ---------------------------------------------------------------------
-function ingView(p, r) {
-  return Object.entries(r.ings).map(([id, need]) => { const g = ingById(id); return { id, label: g ? g.label : id, en: g ? g.en : id, icon: g ? g.icon : "🌿", need, have: g ? countOf(p, g.item) : 0 }; });
+// รูปของไอเท็มตามที่ตั้งในกระเป๋า (แอดมินเปลี่ยนรูปในกระเป๋า หน้าปรุงยาเปลี่ยนตาม)
+function itemImages() {
+  const B = bag(), out = new Map();
+  try { if (B && typeof B.items === "function") { const base = B.imageBase || `/${BAG}/ui/`; for (const x of B.items()) if (x.image) out.set(x.id, /^(https?:|\/)/.test(x.image) ? x.image : base + x.image); } } catch { /* ไม่มีรูป */ }
+  return out;
+}
+function ingView(p, r, imgs) {
+  return Object.entries(r.ings).map(([id, need]) => { const g = ingById(id); return { id, label: g ? g.label : id, en: g ? g.en : id, icon: g ? g.icon : "🌿", img: g && imgs ? imgs.get(g.item) || "" : "", need, have: g ? countOf(p, g.item) : 0 }; });
 }
 function uiData(p, st) {
-  const R = rec(p), t = now();
+  const R = rec(p), t = now(), imgs = itemImages();
   return {
     station: st ? { id: st.id, name: st.name } : null, max: config.maxBrews,
-    recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r); return { id: r.id, label: r.label, en: r.en, icon: r.icon, desc: r.desc, secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
-    brews: R.brews.map((b, i) => { const r = recipeById(b.recipe); return { i, recipe: b.recipe, label: r ? r.label : b.recipe, icon: r ? r.icon : "🧪", qty: b.qty, left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) }; }),
+    recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r, imgs); return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", desc: r.desc, secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
+    brews: R.brews.map((b, i) => { const r = recipeById(b.recipe); return { i, recipe: b.recipe, label: r ? r.label : b.recipe, icon: r ? r.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", qty: b.qty, left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) }; }),
   };
 }
 const openUi = new Map(); // player.id -> station.id
@@ -595,6 +633,7 @@ function checkLines(p) {
   if (at) for (const s of config.stations) { const d = dist(at, s); if (!nearest || d < nearest.d) nearest = { s, d }; }
   const out = [`Portkey_Potion v${VERSION} - character: ${nameOf(p)}`];
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, right-click drink: ${menuReady ? "OK" : "FAIL"}`);
+  { const I = installIcons(); out.push(`Icons: ${I.ok ? `OK ${I.ok} game pictures in ${BAG}/ui/img/items` : "FAIL"}${I.failed ? ` - ${I.failed} failed` : ""}${I.why ? ` (${I.why})` : ""}`); }
   out.push(`Admin (sixski-admin): ${host() ? "OK" : "FAIL - not running"} - you can place stations: ${can(p, "potionAdmin") ? "YES" : "NO"}`);
   out.push(`Stations: ${config.stations.length} - ${hasWorldObject() ? "WorldObject OK" : "FAIL - no WorldObject API"}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m, ${nearest.s.model}${!isGameStation(nearest.s) ? ` + ${nearest.s.cauldron}` : ""} (${Object.entries(spawned.get(nearest.s.id) || {}).filter(([k]) => k !== "keys").map(([k, v]) => `${k} ${v}`).join(", ") || "not spawned"})` : ""} - here: ${stationNear(p) ? "YES" : "NO"}`);
   out.push(`FX: ${fxOk() ? `OK (${fxCatalog().length} in game)` : "FAIL - no Fx API"} - boiling ${config.fx.boil ? fxShort(config.fx.boil) : "off"}${config.fx.boil && nearest ? ` (${(boiling.get(nearest.s.id) || {}).ok || "not shown"})` : ""} - burst ${config.fx.burst ? fxShort(config.fx.burst) : "off"}`);
