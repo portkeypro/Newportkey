@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.4.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.5.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -561,7 +561,7 @@ test("v1.3.0 เลือกโต๊ะ/หม้อหลายแบบ: ห�
   assert.ok(W.admin(p, "stationEdit", { id: "st1", model: "custom" }).error, "custom needs a path");
   W.admin(p, "stationEdit", { id: "st1", model: "game" });
   assert.ok(W.objects.pkpot_st1.model.includes("BP_PotionStation") && !W.objects.pkpot_st1_cauldron);
-  assert.ok(W.fx.pkpot_st1_boil, "game station has its own cauldron");
+  assert.ok(!W.fx.pkpot_st1_boil, "v1.5.0: game station uses the game's own liquid, our boil off by default");
   assert.strictEqual(st().stations[0].game, true);
   W.cmd(p, "/potionmodel hbgst2");
   assert.ok(W.objects.pkpot_st1.model.includes("Hbgst_02"));
@@ -641,6 +641,53 @@ test("v1.4.0 รูปหม้อในหน้าปรุงยามีไ�
   for (const f of ["cauldron_brewing.webp", "cauldron_ready.webp"]) assert.ok(fs.statSync(path.join(dir, f)).size > 1000, f);
   for (const id of ["wiggenweld", "edurus", "maxima", "focus", "invisibility", "thunderbrew", "felix"]) assert.ok(fs.existsSync(path.join(dir, `pot_${id}.webp`)), id);
   for (const id of ["horklump", "lacewing", "leech", "dittany", "ashwinder", "mongrel", "spiderfang", "toadstool", "knotgrass", "trollbogey", "fluxweed", "dugbog", "shrivelfig", "stench"]) assert.ok(fs.existsSync(path.join(dir, `ing_${id}.webp`)), id);
+});
+
+test("v1.5.0 หม้อของเกม (blueprint): วางเป็น BP_..._C · น้ำเดือดของเราปิดเอง · เปิด/ปิด/อัตโนมัติทีละโต๊ะ · จำหลังรีสตาร์ท", () => {
+  const { W, p, dir } = setup();
+  const pg = W.page();
+  const keys = pg.state(p).cauldrons.filter((c) => c[2] === "ของเกม (มีน้ำยาในตัว)").map((c) => c[0]);
+  assert.deepStrictEqual(keys, ["hw_filled", "desk", "brewsite", "brewsite_potnr", "brewsite_dwiz", "brewsite_hbgst", "brewsite_mzoo"]);
+  assert.ok(W.fx.pkpot_st1_boil, "copper: our boil on");
+  W.admin(p, "stationEdit", { id: "st1", cauldron: "hw_filled" });
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.model, "/Game/Environment/Hogwarts/Blueprints/Interatables_PhysicalResponse/BP_HW_K_PR_Cauldron_A_Filled.BP_HW_K_PR_Cauldron_A_Filled_C");
+  assert.ok(!W.fx.pkpot_st1_boil, "game cauldron: our boil off");
+  let st = pg.state(p).stations[0];
+  assert.strictEqual(st.bpCauldron, true); assert.strictEqual(st.boil, "auto"); assert.strictEqual(st.boilOn, false);
+  W.admin(p, "stationEdit", { id: "st1", boil: "on" });
+  assert.ok(W.fx.pkpot_st1_boil, "forced on");
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", boil: "x" }).error);
+  W.admin(p, "stationEdit", { id: "st1", cauldron: "brewsite_potnr" });
+  assert.ok(W.objects.pkpot_st1_cauldron.model.endsWith("/Gameplay/Nurturing/Brewing/BP_BrewingSite_Potnr.BP_BrewingSite_Potnr_C"));
+  assert.ok(W.fx.pkpot_st1_boil, "still forced on");
+  W.stop();
+  const W2 = makeWorld(dir, { perms: { a1: ["Portkey_Potion.potionAdmin"] } });
+  assert.ok(W2.fx.pkpot_st1_boil, "boil=on kept after restart");
+  const p2 = W2.player(1, "a1", "Mira", { x: 120, y: 0, z: 10 });
+  W2.admin(p2, "stationEdit", { id: "st1", boil: "auto" });
+  assert.ok(!W2.fx.pkpot_st1_boil);
+  W2.admin(p2, "stationEdit", { id: "st1", cauldron: "copper" });
+  assert.ok(W2.fx.pkpot_st1_boil, "back to plain cauldron = boil on");
+  W2.admin(p2, "stationEdit", { id: "st1", boil: "off" });
+  assert.ok(!W2.fx.pkpot_st1_boil, "forced off");
+  assert.deepStrictEqual(W.errors.concat(W2.errors), []);
+});
+
+test("v1.5.0 ค้นโมเดลได้ทั้ง BP_ (ต่อท้าย _C) · ใช้ BP ที่ค้นเป็นหม้อ = ปิดน้ำเดือดของเรา", () => {
+  const { W, p } = setup();
+  const pg = W.page();
+  W.admin(p, "modelSearch", { q: "cauldron filled" });
+  const L = pg.state(p).msearch.list.map((x) => x[0]);
+  assert.ok(L.includes("/Game/Environment/Hogwarts/Blueprints/Interatables_PhysicalResponse/BP_HW_K_PR_Cauldron_A_Filled.BP_HW_K_PR_Cauldron_A_Filled_C"), JSON.stringify(L));
+  W.admin(p, "modelSearch", { q: "bubblering" });
+  const bub = pg.state(p).msearch.list[0][0];
+  assert.ok(bub.endsWith("BP_BubbleRingFX.BP_BubbleRingFX_C"), bub);
+  W.admin(p, "stationEdit", { id: "st1", cauldronPath: bub });
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.model, bub);
+  assert.ok(!W.fx.pkpot_st1_boil);
+  assert.strictEqual(pg.state(p).stations[0].bpCauldron, true);
+  W.admin(p, "modelSearch", { q: "SM_HW_Cauldron_A_Inside" });
+  assert.ok(pg.state(p).msearch.list.some(([x]) => x.endsWith("SM_HW_Cauldron_A_Inside.SM_HW_Cauldron_A_Inside")), "SM still found");
 });
 
 let pass = 0;

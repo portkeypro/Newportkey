@@ -164,7 +164,9 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   const h2 = reg.potion.render();
   assert.ok(h2.includes("สายมืด ระดับ 1") && h2.includes("ห้องต้องประสงค์") && h2.includes("🔍 SM_Desk") && h2.includes("ใช้เป็นหม้อ") && h2.includes("/Game/X/SM_Desk.SM_Desk"), "model chips + search");
   assert.ok(!h2.includes('data-v="custom"'), "custom not a chip");
+  assert.ok(h2.includes("น้ำเดือดที่เราใส่เอง") && h2.includes("📦"), "boil row + SM icon");
   const acts = []; ctx.window.SX.act = (id, t, d) => acts.push([t, d]);
+  reg.potion.click(ev("boil", { v: "on" })); acts.length = 0;
   reg.potion.click(ev("mdl", { v: "dwiz1" }));
   reg.potion.click(ev("muse", { k: "cauldronPath", p: "/Game/X/SM_Desk.SM_Desk" }));
   assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", model: "dwiz1" }], ["stationEdit", { id: "st1", cauldronPath: "/Game/X/SM_Desk.SM_Desk" }]]));
