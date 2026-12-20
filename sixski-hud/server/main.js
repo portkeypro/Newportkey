@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.5.2";
+const VERSION = "2.6.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -42,7 +42,7 @@ const DEFAULT_CONFIG = {
   knownSpells: [],
   // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
   // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
-  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
+  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const POS = ["bl", "tl", "br", "bc", "custom"];
@@ -78,7 +78,7 @@ function cleanStarve(v) {
   return {
     on: typeof t.on === "boolean" ? t.on : D.on,
     everySec: num(t.everySec, 1, 600, D.everySec), foodPct: num(t.foodPct, 0, 100, D.foodPct), waterPct: num(t.waterPct, 0, 100, D.waterPct),
-    downMin: num(t.downMin, 0, 120, D.downMin), wakeHpPct: num(t.wakeHpPct, 1, 100, D.wakeHpPct),
+    downMin: num(t.downMin, 0, 120, D.downMin), expLoss: Math.round(num(t.expLoss, 0, 1e6, D.expLoss)), wakeHpPct: num(t.wakeHpPct, 1, 100, D.wakeHpPct),
     reviveFood: num(t.reviveFood, 0, 100, D.reviveFood), reviveWater: num(t.reviveWater, 0, 100, D.reviveWater),
     hospital: okH ? { x: Number(h.x), y: Number(h.y), z: Number(h.z), yaw: num(h.yaw, -360, 360, 0) } : null,
   };
@@ -288,6 +288,20 @@ function needsAdd(p, kind, target) {
   const cur = n ? Number(n[kind]) || 0 : 0;
   if (target > cur) gameCall(p, `rp-needs add ${kind}`, () => a.add(p, kind, target - cur));
 }
+// v2.6.0 สลบแล้วหัก EXP ในระบบเลเวลของ sixski-dungeon · หยุดที่ 0 ไม่ลดเลเวล
+let expSync = "";
+function takeExp(p, n) {
+  if (!(n > 0)) { expSync = "off"; return 0; }
+  const D = api("sixski-dungeon", "addExp");
+  if (!D || typeof D.expOf !== "function") { expSync = "missing"; console.error(`[${RES}] cannot take ${n} EXP from ${nameOf(p)} on faint: sixski-dungeon not running or no api.addExp / expOf`); return 0; }
+  try {
+    const cur = Math.max(0, Math.floor(Number((D.expOf(p) || {}).exp) || 0)), take = Math.min(n, cur);
+    if (take > 0) D.addExp(p, -take, "faint");
+    expSync = "ok";
+    console.log(`[${RES}] ${nameOf(p)} lost ${take} EXP on faint (had ${cur}, setting ${n})`);
+    return take;
+  } catch (e) { expSync = "error"; console.error(`[${RES}] take EXP on faint failed for ${nameOf(p)}: ${e && e.message}`); return 0; }
+}
 function goDown(p, r) {
   const st = config.starve;
   r.down = { leftMs: st.downMin * 60000 };
@@ -297,6 +311,8 @@ function goDown(p, r) {
   if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true)", () => p.setRagdoll(true));
   console.log(`[${RES}] ${nameOf(p)} collapsed from hunger/thirst (${st.downMin} min)`);
   say(p, `You collapsed from hunger/thirst. You will wake up at the hospital in ${st.downMin} min.`);
+  const lost = takeExp(p, st.expLoss);
+  if (lost > 0) say(p, `Fainting cost you ${lost} EXP.`);
   pushState(p, true);
 }
 // v2.3.3 opts.here = แอดมินชุบ: ลุกตรงที่ล้ม เลือดเต็ม (ไม่วาร์ปไปโรงพยาบาล)
@@ -481,7 +497,8 @@ function checkLines(p) {
   const st = config.starve, r = rec(p);
   out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
   out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
-  out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
+  out.push(`Faint EXP loss (sixski-dungeon): ${!st.expLoss ? "OFF" : api("sixski-dungeon", "addExp") ? (expSync === "error" ? "FAIL - see server console" : `OK -${st.expLoss}`) : "FAIL - sixski-dungeon not running, EXP is not taken"}`);
+  out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, EXP loss ${st.expLoss ? `${st.expLoss} (stops at 0, keeps level)` : "OFF"}, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
   out.push(`Settings file: ${FILES.config} - ${cfgSave.ok === true ? `saved OK ${new Date(cfgSave.at).toISOString().slice(11, 19)} UTC` : cfgSave.ok === false ? `FAIL ${cfgSave.err}` : fs.existsSync(FILES.config) ? "loaded, no change since start" : "not saved yet (defaults)"}`);
   out.push(`Layout: ${layoutSource(p)}`);
   out.push(`Layout lock: ${config.lockLayout ? "ON - everyone sees the admin layout" : "off - players can arrange their own"}`);

@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.5.2 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.6.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.5.2");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.6.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -496,6 +496,7 @@ function starveWorld(dir, needs, opts = {}) {
   const apis = {
     "rp-needs": { get: () => ({ ...needs }), add: (p, kind, n) => { added.push([kind, n]); needs[kind] += n; } },
     "sixski-admin": { can: () => opts.admin !== false },
+    ...(opts.apis || {}),
   };
   const w = makeWorld(dir, { apis });
   w.added = added;
@@ -595,6 +596,31 @@ test("down time is kept with the character across a rejoin", () => {
   assert.ok(q.has("recovery", false));
   w2.flush();
   assert.ok(q.has("ragdoll", true), "lies down again after joining");
+});
+
+test("v2.6 faint takes EXP (default 50), stops at 0 and keeps level, 0 = off, no dungeon = logged", () => {
+  const mk = (exp) => { const lv = { exp, calls: [] }; return { lv, api: { "sixski-dungeon": { expOf: () => ({ lv: 3, exp: lv.exp, need: 500, max: false }), addExp: (p, n, why) => { lv.calls.push([n, why]); lv.exp += n; } } } }; };
+  const a = mk(300), w = starveWorld(tmp(), { food: 0, water: 0 }, { apis: a.api });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Neville", { health: 10 }));
+  assert.strictEqual(w.api().getConfig().starve.expLoss, 50);
+  seconds(w, 10);
+  assert.deepStrictEqual(a.lv.calls, [[-50, "faint"]]);
+  assert.ok(p.chat.some((c) => c.includes("cost you 50 EXP")));
+  const b = mk(20), w2 = starveWorld(tmp(), { food: 0, water: 0 }, { apis: b.api });
+  w2.api().setConfig({ starve: { expLoss: 100 } });
+  w2.addPlayer(bodyPlayer(1, "acc1", "Seamus", { health: 10 })); seconds(w2, 10);
+  assert.deepStrictEqual(b.lv.calls, [[-20, "faint"]], "only what is left in this level");
+  const c = mk(0), w3 = starveWorld(tmp(), { food: 0, water: 0 }, { apis: c.api });
+  w3.addPlayer(bodyPlayer(1, "acc1", "Dean", { health: 10 })); seconds(w3, 10);
+  assert.deepStrictEqual(c.lv.calls, [], "0 EXP = nothing to take");
+  const d = mk(300), w4 = starveWorld(tmp(), { food: 0, water: 0 }, { apis: d.api });
+  w4.api().setConfig({ starve: { expLoss: 0 } });
+  w4.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 10 })); seconds(w4, 10);
+  assert.deepStrictEqual(d.lv.calls, [], "0 = off");
+  const w5 = starveWorld(tmp(), { food: 0, water: 0 });
+  const q = w5.addPlayer(bodyPlayer(1, "acc1", "Ginny", { health: 10 })); seconds(w5, 10);
+  assert.ok(q.has("ragdoll", true), "still faints");
+  assert.ok(w5.errors.some((e) => e.includes("cannot take 50 EXP")), w5.errors.join("|"));
 });
 
 test("no hospital set: wakes where they fell and logs it", () => {
