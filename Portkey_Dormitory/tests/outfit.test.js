@@ -290,3 +290,20 @@ test("v0.3.35 เข้าเกมใหม่: เติมชุดนัก�
   assert.equal(worn.Back.itemId, "Back_002_Gryf");
   assert.ok(m._records()["acc-oliver"].gave.includes("Back_002_Gryf"), "จดชิ้นที่ให้ไว้ เอาคืนตอนล้างบ้าน");
 });
+
+// v0.3.43 api ให้ Portkey_Clothes: รายชื่อชุดของเกม + ชุดที่ซ่อน (ใช้ร่วมกัน)
+test("api: gearCatalog / gearHidden / hideGear / unhideGear", () => {
+  const { m } = loadServer();
+  const cat = m.api.gearCatalog();
+  assert.ok(cat && cat.Outfit.includes("Outfit_001_Gryf") && cat.Back.includes("Back_002_Gryf"));
+  assert.ok(!Object.values(cat).flat().includes("Wand_Oak"), "not gear");
+  cat.Outfit.push("X"); assert.ok(!m.api.gearCatalog().Outfit.includes("X"), "copy, not the real list");
+  assert.equal(JSON.stringify(m.api.gearHidden("M")), JSON.stringify([]));
+  assert.equal(m.api.hideGear("M", "Outfit_001_Gryf"), true);
+  assert.equal(m.api.hideGear("M", "Outfit_001_Gryf"), false, "already hidden");
+  assert.equal(m.api.hideGear("M", "Wand_Oak"), false, "not gear");
+  assert.equal(JSON.stringify(m.api.gearHidden("M")), JSON.stringify(["Outfit_001_Gryf"]));
+  assert.equal(JSON.stringify(m.api.gearHidden("F")), JSON.stringify([]));
+  assert.equal(m.api.unhideGear("M"), 1);
+  assert.equal(JSON.stringify(m.api.gearHidden("M")), JSON.stringify([]));
+});

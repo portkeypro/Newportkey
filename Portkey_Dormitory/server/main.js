@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.42";
+const VERSION = "0.3.43";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -941,6 +941,15 @@ const api = {
   /** v0.3.42 เพิ่มเงื่อนไขก่อนลงทะเบียนคัดสรร fn(player) คืนข้อความบอกเหตุผล หรือ "" = ผ่าน */
   addGate(name, fn) { if (name && typeof fn === "function") gates.set(String(name), fn); },
   removeGate(name) { gates.delete(String(name)); },
+  // v0.3.43 รายชื่อชุดของเกม + ชุดที่ซ่อนไว้ ให้ Portkey_Clothes (ร้านชุด) ใช้รายการเดียวกับเมนูชุดประจำบ้าน
+  /** ชุดทั้งหมดของเกม แยกตามช่อง { Outfit: [...], Back: [...], ... } หรือ null (เกมยังไม่ส่งรายการมา) */
+  gearCatalog() { const c = gameGear(); if (!c) return null; const o = {}; for (const k of Object.keys(c)) o[k] = c[k].slice(); return o; },
+  /** ชุดที่ซ่อนไว้ (ใส่แล้วไม่ขึ้น) ของเพศนี้ ("M" / "F") */
+  gearHidden(g) { return (gearHidden[g === "F" ? "F" : "M"] || []).slice(); },
+  /** ซ่อนชุดนี้จากรายการของเพศนี้ คืน true ถ้าเพิ่งซ่อน */
+  hideGear(g, id) { return hideGear(g === "F" ? "F" : "M", String(id || "")); },
+  /** คืนชุดที่ซ่อนไว้ทั้งหมดของเพศนี้ คืนจำนวนที่คืน */
+  unhideGear(g) { const k = g === "F" ? "F" : "M", n = gearHidden[k].length; gearHidden[k] = []; saveHidden(); return n; },
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
 

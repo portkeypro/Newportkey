@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ร้านตัดผม / แต่งหน้า</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  /* v1.1.0 หน้าต่างชิดซ้ายแบบหน้าสร้างตัวละคร ตัวละครนั่งอยู่ขวา กล้องซูมหน้า */
+  .panel { left: 28px; top: 28px; bottom: 28px; width: min(440px, 40vw); }
+  .body { flex: 1; overflow: auto; padding: 8px 18px 14px; }
+  .sec { border: 1px solid var(--line); border-radius: 6px; background: var(--tile); padding: 10px 12px; margin-top: 12px; }
+  .sec .lb { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .sec .lb b { flex: 1; color: var(--gold); font-weight: 600; letter-spacing: .5px; }
+  .sec .num { color: var(--muted); font-size: 12.5px; }
+  .slide { display: flex; align-items: center; gap: 8px; }
+  .slide input[type=range] { flex: 1; accent-color: var(--cyan); padding: 0; background: transparent; border: none; }
+  .arrow { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--gold-dark); background: transparent; color: var(--gold); font-size: 16px; line-height: 1; }
+  .arrow:hover { border-color: var(--gold-frame); }
+  .note { color: var(--muted); font-size: 12px; margin-top: 12px; line-height: 1.6; }
+  .foot { display: flex; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .foot .btn { flex: 1; padding: 9px 0; font-size: 14px; }
+  .hint { padding: 0 18px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+  <span class="gem t"></span><span class="gem b"></span><span class="gem l"></span><span class="gem r"></span>
+  <header><h1 id="title"></h1><button class="x" id="x" title="ยกเลิก (Esc)">✕</button></header>
+  <div class="pills" id="tabs"></div>
+  <div class="body" id="body"></div>
+  <div class="foot"><button class="btn" id="cancel">↩ ยกเลิก</button><button class="btn gold" id="save">✂️ บันทึก</button></div>
+  <div class="hint">เลื่อนแถบหรือกด ‹ › เพื่อเปลี่ยนแบบ เห็นบนหน้าทันที · ลูกกลิ้ง = ซูม · <kbd>W</kbd> <kbd>S</kbd> = กล้องขึ้นลง · <kbd>A</kbd> <kbd>D</kbd> ค้าง = หมุนตัว · <kbd>Esc</kbd> = ยกเลิก กลับเป็นแบบเดิม</div>
+</div>
+<script src="common.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = PK.esc;
+  let D = null, tab = "";
+  // มุมกล้องของแต่ละแท็บ (ตอนนั่ง หัวต่ำกว่าตอนยืน) · ผู้เล่นปรับเพิ่มได้ด้วยลูกกลิ้ง / W S
+  const FRAMES = { beard: { dist: 130, height: 34, pitch: -2, fov: 28 }, hair: { dist: 150, height: 35, pitch: -3, fov: 30 }, makeup: { dist: 115, height: 32, pitch: -2, fov: 26 }, brow: { dist: 115, height: 34, pitch: -2, fov: 26 } };
+  const adj = { zoom: 0, up: 0, side: 0 };
+  function pushCam() {
+    const f = FRAMES[tab] || FRAMES.hair;
+    PK.camera({ dist: Math.max(70, Math.min(400, f.dist + adj.zoom)), height: f.height + adj.up, pitch: f.pitch, fov: f.fov }, document.querySelector(".panel"), adj.side);
+  }
+
+  function section(s) {
+    const n = s.index >= 0 ? s.index + 1 : 0;
+    return `<div class="sec"><div class="lb"><b>${esc(s.th)}</b><span class="num" id="n-${esc(s.key)}">${n ? `${n} / ${s.count}` : `กำหนดเอง / ${s.count}`}</span></div>
+      <div class="slide"><button class="arrow" data-step="-1" data-key="${esc(s.key)}">‹</button>
+      <input type="range" min="1" max="${s.count}" value="${Math.max(1, n)}" data-range="${esc(s.key)}">
+      <button class="arrow" data-step="1" data-key="${esc(s.key)}">›</button></div></div>`;
+  }
+  function render() {
+    if (!D) return;
+    $("title").textContent = "✂️ " + (D.title || "ร้านตัดผม");
+    if (!D.tabs.some((t) => t.id === tab)) { tab = D.tabs.length ? D.tabs[0].id : ""; pushCam(); }
+    $("tabs").innerHTML = D.tabs.map((t) => `<button class="${t.id === tab ? "on" : ""}" data-tab="${esc(t.id)}">${esc(t.icon)} ${esc(t.th)}</button>`).join("");
+    const t = D.tabs.find((x) => x.id === tab);
+    $("body").innerHTML = t ? t.sections.map(section).join("") + (tab === "makeup" ? `<div class="note">ม็อดเครื่องสำอางที่เพิ่มแบบในหมวดเหล่านี้ จะขึ้นให้เลือกที่นี่เอง</div>` : "")
+      : `<div class="note">ตัวเกมไม่มีหมวดให้แก้ตรงนี้</div>`;
+  }
+  // อัปเดตเฉพาะตัวเลข ไม่วาดใหม่ทั้งหน้า (ไม่ให้แถบกระตุกตอนลาก)
+  function refresh() {
+    const t = D && D.tabs.find((x) => x.id === tab);
+    if (!t) return render();
+    for (const s of t.sections) {
+      const el = $(`n-${s.key}`), r = document.querySelector(`[data-range="${CSS.escape(s.key)}"]`);
+      if (!el || !r) return render();
+      el.textContent = s.index >= 0 ? `${s.index + 1} / ${s.count}` : `กำหนดเอง / ${s.count}`;
+      if (document.activeElement !== r) r.value = String(Math.max(1, s.index + 1));
+    }
+  }
+  function find(key) { for (const t of D.tabs) for (const s of t.sections) if (s.key === key) return s; return null; }
+  function pick(key, index) {
+    const s = find(key); if (!s) return;
+    const i = ((index % s.count) + s.count) % s.count;
+    s.index = i; refresh();
+    PK.send("pk:opt", { key, index: i });
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const d = b.dataset;
+    if (b.id === "x" || b.id === "cancel") return PK.send("pk:close", null);
+    if (b.id === "save") { b.disabled = true; return PK.send("pk:save", null); }
+    if (d.tab) { tab = d.tab; render(); pushCam(); return; }
+    if (d.step) { const s = find(d.key); if (s) pick(d.key, Math.max(0, s.index) + Number(d.step)); }
+  });
+  let rangeTimer = 0;
+  document.addEventListener("input", (e) => {
+    const k = e.target.dataset && e.target.dataset.range; if (!k) return;
+    const v = Number(e.target.value) - 1;
+    clearTimeout(rangeTimer);
+    rangeTimer = setTimeout(() => pick(k, v), 90);
+  });
+  document.addEventListener("wheel", (e) => { if (e.target.closest(".panel")) return; adj.zoom = Math.max(-60, Math.min(200, adj.zoom + (e.deltaY > 0 ? 15 : -15))); pushCam(); }, { passive: true });
+  document.addEventListener("keydown", (e) => {
+    const k = e.key.toLowerCase();
+    if (e.key === "Escape") { e.preventDefault(); PK.send("pk:close", null); return; }
+    if (k === "w") { adj.up = Math.min(60, adj.up + 4); pushCam(); }
+    if (k === "s") { adj.up = Math.max(-60, adj.up - 4); pushCam(); }
+    // v1.1.2 กด A / D ค้าง = หมุนตัวไปพร้อมเก้าอี้ได้รอบ 360°
+    if (k === "a") setSpin(-1);
+    if (k === "d") setSpin(1);
+  });
+  let spinDir = 0;
+  function setSpin(d) { if (d !== spinDir) { spinDir = d; PK.send("pk:spin", { dir: d }); } }
+  document.addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if ((k === "a" && spinDir < 0) || (k === "d" && spinDir > 0)) setSpin(0); });
+  window.addEventListener("blur", () => setSpin(0));
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("resize", pushCam);
+
+  PK.on("pk:data", (d) => { if (!d) return; const first = !D; D = d; if (first) render(); else refresh(); });
+  PK.on("pk:boot", () => {});
+  PK.ready();
+})();
+</script>
+</body>
+</html>

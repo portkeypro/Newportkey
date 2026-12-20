@@ -1,0 +1,81 @@
+// เทสฝั่งผู้เล่น Portkey_Clothes v1.0.0: node Portkey_Clothes/test/client.test.js
+// F ที่ตู้ = เปิด · หน้าต่างร้าน/ตู้บอก resource อื่นว่าเปิดอยู่ (กระเป๋าไม่ซ้อน) · F4 วงล้อ · โหมดลองชุดของแอดมิน
+const vm = require("vm"), fs = require("fs"), path = require("path");
+const DIR = path.join(__dirname, "..");
+let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
+
+const h = {}, keys = {}, sent = [], views = [], webOn = {}, webEmits = [], local = [], cams = [], timers = [];
+let pos = { x: 5000, y: 0, z: 95 };
+const ctx = {
+  console: { log() {}, warn() {}, error() {} }, JSON, Math, Date, Number, String, Object, Array, Promise,
+  setInterval: (f) => { timers.push(f); return timers.length; }, clearInterval() {}, setTimeout: (f) => { f(); return 0; }, clearTimeout() {},
+  Events: { on: (n, f) => { (h[n] = h[n] || []).push(f); }, emit: (n, d) => { local.push([n, d]); (h[n] || []).forEach((f) => f(d)); }, emitServer: (n, d) => sent.push([n, d]) },
+  Web: { createView: (url, o) => { views.push([url, o]); return views.length; }, emit: (id, n, d) => webEmits.push([id, n, d]), on: (id, n, f) => { webOn[`${id}:${n}`] = f; }, destroyView() {}, getScreenSize: () => ({ width: 1920, height: 1080 }) },
+  Key: { bind: (k, f) => { keys[k] = f; }, unbind: (k) => { delete keys[k]; }, isDown: () => false },
+  LocalPlayer: { getPosition: () => pos, getRotation: () => ({ yaw: 0 }), anchor: () => true, releaseAnchor() {}, stopPlayerInput() {}, restorePlayerInput() {} },
+  CreatorPreview: { setCamera: (c) => { cams.push(["set", c]); return true; }, restoreCamera: () => cams.push(["restore"]) },
+  Game: { notify() {}, lockControls() {} },
+};
+vm.runInNewContext(fs.readFileSync(path.join(DIR, "client", "main.js"), "utf8"), ctx);
+const fire = (n, d) => (h[n] || []).forEach((f) => f(typeof d === "string" ? d : JSON.stringify(d)));
+const tick = () => timers.forEach((f) => { try { f(); } catch { /* บาง timer ต้องมีหน้าต่าง */ } });
+
+ok("says hello to the server on start", sent.some((x) => x[0] === "pkclo:hello"));
+fire("pkclo:me", { keys: { use: "f", wheel: "f4" }, rangeCm: 200, points: [{ id: "w1", kind: "wardrobe", name: "ตู้", x: 0, y: 0, z: 0, r: 200 }] });
+ok("binds F and F4", !!keys.f && !!keys.f4, Object.keys(keys).join(","));
+tick(); keys.f();
+ok("F far from the wardrobe does nothing", !sent.some((x) => x[0] === "pkclo:open"));
+pos = { x: 50, y: 0, z: 95 }; tick(); keys.f();
+ok("F near the wardrobe asks the server to open it", JSON.stringify(sent[sent.length - 1]) === JSON.stringify(["pkclo:open", { id: "w1" }]), JSON.stringify(sent));
+
+// หน้าร้านชุด (มาจาก NPC ของ Portkey_Shop) = หน้าต่าง wardrobe.html
+fire("pkclo:ui", { mode: "shop", title: "ร้านชุด", items: [] });
+const v = views.find((x) => /wardrobe\.html$/.test(x[0]));
+ok("shop window opens Portkey_Clothes/ui/wardrobe.html", v && v[0] === "fw://resources/Portkey_Clothes/ui/wardrobe.html", JSON.stringify(views));
+ok("tells others a window is open (uiOpen + shopOpen → bag stays closed)", local.some((x) => x[0] === "portkey:uiOpen" && x[1] === true) && local.some((x) => x[0] === "portkey:shopOpen" && x[1] === true));
+const vid = views.indexOf(v) + 1;
+webOn[`${vid}:pk:camera`]({ dist: 300, height: 60 });
+ok("camera moves to show the whole body", cams.some((x) => x[0] === "set"));
+webOn[`${vid}:pk:try`](JSON.stringify({ id: "Outfit_014_Common" }));
+webOn[`${vid}:pk:buy`]({ id: "Outfit_014_Common" });
+ok("try / buy go to the server", JSON.stringify(sent.slice(-2)) === JSON.stringify([["pkclo:try", { id: "Outfit_014_Common" }], ["pkclo:buy", { id: "Outfit_014_Common" }]]), JSON.stringify(sent.slice(-2)));
+const n = sent.length; keys.f();
+ok("F does nothing while the window is open", sent.length === n);
+keys.f4();
+ok("F4 does nothing while the shop is open", sent.length === n);
+webOn[`${vid}:pk:close`]();
+ok("closing tells the server + others", sent[sent.length - 1][0] === "pkclo:closed" && local.some((x) => x[0] === "portkey:shopOpen" && x[1] === false));
+ok("camera back after closing", cams[cams.length - 1][0] === "restore");
+
+// วงล้อ F4
+keys.f4();
+ok("F4 asks the server for the wheel", sent[sent.length - 1][0] === "pkclo:wheelOpen");
+fire("pkclo:wheel", { slots: [] });
+const wv = views.find((x) => /wheel\.html$/.test(x[0]));
+ok("wheel window opens", !!wv);
+const wid = views.indexOf(wv) + 1;
+webOn[`${wid}:pk:off`]({ slot: "Head" });
+ok("wheel click = take off (pkclo:off)", JSON.stringify(sent[sent.length - 1]) === JSON.stringify(["pkclo:off", { slot: "Head" }]));
+const m = sent.length; keys.f4();
+ok("F4 again closes the wheel (no server call)", sent.length === m);
+
+// อีก resource เปิดหน้าต่าง → F ไม่เปิดตู้
+fire("portkey:uiOpen", "true");
+const k = sent.length; tick(); keys.f();
+ok("F blocked while another window is open", sent.length === k);
+fire("portkey:uiOpen", "false"); tick(); keys.f();
+ok("F works again after that window closes", sent[sent.length - 1][0] === "pkclo:open");
+fire("pkclo:closed", {});
+
+// โหมดลองชุดของแอดมิน
+const c0 = cams.length;
+fire("pkclo:fit", { on: true });
+ok("admin fit mode moves the camera", cams.slice(c0).some((x) => x[0] === "set"));
+const f = sent.length; tick(); keys.f();
+ok("F blocked during admin fit mode", sent.length === f);
+fire("portkey:uiOpen", "false");
+ok("closing the ADMIN menu ends fit mode (pkclo:fitEnd)", sent[sent.length - 1][0] === "pkclo:fitEnd" && cams[cams.length - 1][0] === "restore");
+fire("pkclo:fit", { on: true }); fire("pkclo:fit", { on: false });
+ok("fit off from the page also ends it", sent[sent.length - 1][0] === "pkclo:fitEnd");
+
+console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
