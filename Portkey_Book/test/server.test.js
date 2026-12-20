@@ -65,7 +65,8 @@ const bagApi = {
 const houses = new Map();
 const dormApi = { houseOf: (p) => houses.get(active.get(p.id)) || "", sortedAt: () => 1 };
 let exported = null;
-global.Exports = { register: (n, a) => { exported = a; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null };
+let schoolUp = false, schoolApi = null;
+global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null) };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -92,6 +93,24 @@ test("เปิด resource: หน้า Home 3 หน้า, สิทธิ�
   assert.strictEqual(errors.length, 0, errors.join("\n"));
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
   assert.strictEqual(pkg.version, S.VERSION);
+});
+test("v1.0.1 ยังไม่มีระบบลงทะเบียน / ยังไม่ลงเรียน = ไม่มีวิชาในสมุด", () => {
+  const v = S.bookView(harry);
+  assert.deepStrictEqual(v.subjects, []);
+  assert.strictEqual(v.registered, false);
+});
+const ALL = ["คาถา", "ปรุงยา", "สมุนไพรศาสตร์", "การป้องกันตัวจากศาสตร์มืด", "แปลงร่าง", "ดาราศาสตร์", "การดูแลสัตว์วิเศษ", "การบินด้วยไม้กวาด"];
+const regAll = { c101: ALL, c102: ALL, c103: ALL };
+schoolApi = { version: "1.0.0", subjects: () => ALL, subjectsOf: (p) => regAll[S.keyOf(p)] || [], yearOf: () => 1, wandOf: () => "" };
+test("v1.0.1 สมุดดึง Portkey_School เองได้ (เปิดคนละลำดับ) · ลงทะเบียนแล้วถึงมีวิชา", () => {
+  schoolUp = true;
+  assert.strictEqual(S.bookView(newbie).subjects.length, 0, "ยังไม่ลงทะเบียน");
+  assert.strictEqual(S.bookView(harry).subjects.length, 8);
+  assert.ok(S.bookView(harry).registered);
+  fire("resourceStop", "Portkey_School"); schoolUp = false;
+  assert.deepStrictEqual(S.bookView(harry).subjects, []);
+  schoolUp = true; fire("resourceStart", "Portkey_School"); flush();
+  assert.strictEqual(S.bookView(harry).subjects.length, 8);
 });
 test("ค่าเริ่มต้น: แท็บ 5 (ของสะสม/อื่นๆ ปิด) · ดอง 2 บท · 10 บทต่อวิชา", () => {
   assert.deepStrictEqual(S.settings.tabs.map((t) => [t.t, t.on]), [["info", true], ["study", true], ["hq", true], ["coll", false], ["other", false]]);
@@ -374,7 +393,7 @@ test("ระบบลงทะเบียนเรียน: วิชาใน
 test("ผ่านครบทุกบท = finishedOf ส่งชื่อวิชาให้ระบบลงทะเบียน", () => {
   act("bookTeach", prof, "chapters", { sub: "ปรุงยา", n: 3 });
   assert.deepStrictEqual(exported.finishedOf(harry), ["ปรุงยา"]);
-  exported.setSource("school", null);
+  exported.setSource("school", schoolApi);
 });
 
 // ---- ตั้งค่าสมุด ----
@@ -391,6 +410,16 @@ test("กติกา: ดองได้กี่บทปรับได้", 
   assert.strictEqual(S.settings.limit, 3);
   assert.strictEqual(S.settings.caps.hp, 50);
   assert.strictEqual(S.bookView(harry).limit, 3);
+});
+test("v1.0.2 ตั้งขนาดสมุด / ความดังเสียงพลิกหน้า (มีขอบเขต)", () => {
+  assert.deepStrictEqual(S.bookView(harry).look, { size: 100, sfx: 60 }, "ค่าเริ่มต้น");
+  act("bookSet", admin, "rules", { look: { size: 80, sfx: 0 } });
+  assert.deepStrictEqual(S.bookView(harry).look, { size: 80, sfx: 0 });
+  assert.deepStrictEqual(state("bookSet", admin).look, { size: 80, sfx: 0 });
+  act("bookSet", admin, "rules", { look: { size: 10, sfx: 500 } });
+  assert.deepStrictEqual(S.settings.look, { size: 50, sfx: 100 });
+  assert.ok(act("bookSet", prof, "rules", { look: { size: 70 } }).error, "อาจารย์ตั้งไม่ได้");
+  act("bookSet", admin, "rules", { look: { size: 100, sfx: 60 } });
 });
 test("โน้ตส่วนตัวบันทึกได้", () => {
   client.get("pkbook:act")(harry, { op: "notes", text: "จำ: ต้องไปห้องปรุงยา" });

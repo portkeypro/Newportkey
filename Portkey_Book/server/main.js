@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.0.2
 // 📖 สมุดเวทมนตร์ + ภารกิจบ้าน + ตราประทับการเรียน + หน้าอาจารย์
 // - สมุดเป็นไอเท็มเฉพาะตัวในกระเป๋า (Portkey_Bag 2.7.0+) คลิกขวา "📖 เปิด" หรือพิมพ์ /book
 //   ปกและที่คั่นเป็นสีบ้านของเจ้าของ (ยังไม่มีบ้าน = สีม่วงเดิม)
@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.0.0";
+const VERSION = "1.0.2";
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
@@ -154,6 +154,9 @@ function fixSettings() {
   s.weeklyDay = clampInt(s.weeklyDay, 0, 6, 1);
   s.weeklyAt = timeOk(s.weeklyAt) ? s.weeklyAt : "06:00";
   s.classRadius = clampInt(s.classRadius, 3, 100, 15);
+  // v1.0.2 หน้าตาสมุด: ขนาด (% ของสูงสุดที่จอรับได้) · ความดังเสียงพลิกหน้า (0 = ปิด)
+  if (!s.look || typeof s.look !== "object") s.look = {};
+  s.look = { size: clampInt(s.look.size, 50, 100, 100), sfx: clampInt(s.look.sfx, 0, 100, 60) };
   if (!s.caps || typeof s.caps !== "object") s.caps = {};
   s.caps = { hp: clampInt(s.caps.hp, 0, 1000, 20), sickle: clampInt(s.caps.sickle, 0, 100000, 100), galleon: clampInt(s.caps.galleon, 0, 1000, 0), item: clampInt(s.caps.item, 0, 99, 5) };
   if (!Array.isArray(s.subjects) || !s.subjects.length) s.subjects = DEFAULT_SUBJECTS.slice();
@@ -256,8 +259,17 @@ function yearOf(player) {
 }
 const yearText = (y) => (Number(y) >= 8 ? "จบการศึกษา" : `ปี ${Number(y) || 1}`);
 function subjects() { const v = srcCall("subjects"); return Array.isArray(v) && v.length ? v.map(String) : settings.subjects; }
+/** v1.0.1 ดึงข้อมูลจาก Portkey_School เองด้วย (เผื่อเปิดกันคนละลำดับ) */
+function linkSchool() {
+  if (sources.school) return true;
+  const s = getApi("Portkey_School");
+  if (!s || typeof s.subjectsOf !== "function") return false;
+  sources.school = { subjects: s.subjects, subjectsOf: s.subjectsOf, yearOf: s.yearOf, wandOf: s.wandOf };
+  return true;
+}
+/** วิชาที่ลงทะเบียนแล้ว · ยังไม่มีระบบลงทะเบียน = ยังไม่มีวิชา */
 function subjectsOf(player) {
-  if (!hasSrc("subjectsOf")) return subjects();
+  if (!hasSrc("subjectsOf") && !linkSchool()) return [];
   const v = srcCall("subjectsOf", player);
   return Array.isArray(v) ? v.map(String) : [];
 }
@@ -670,7 +682,7 @@ function bookView(player) {
     v: VERSION,
     tabs: settings.tabs.filter((t) => tabSees(t, ctx)).map((t) => ({ n: t.n, t: t.t })),
     name: rec.name || nameOf(player), house: h, houseTh: h ? HOUSE_TH[h] : "", year: yearText(y), wand: wandOf(player), pts: rec.pts, credits: creditsOf(rec),
-    password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, notes: rec.notes, limit: settings.limit,
+    password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, notes: rec.notes, limit: settings.limit, look: settings.look,
   };
 }
 const openBooks = new Set();   // player.id ที่เปิดสมุดอยู่
@@ -923,7 +935,7 @@ function stuStatus(r, sub, ch, registered) {
   return "ok";
 }
 function regOf(key, player, sub) {
-  if (!hasSrc("subjectsOf")) return true;
+  if (!hasSrc("subjectsOf") && !linkSchool()) return false;
   if (!player) { const r = PL[key]; return r && Array.isArray(r.reg) ? r.reg.includes(sub) : null; }
   const list = subjectsOf(player);
   const r = PL[key]; if (r) r.reg = list;
@@ -1086,7 +1098,7 @@ function setState(player) {
   const on = onlineByKey();
   const cands = onlinePlayers().filter((p) => isTeacher(p) && keyOf(p)).map((p) => ({ key: keyOf(p), name: nameOf(p), sid: sidOf(p) }));
   return {
-    version: VERSION, tabs: settings.tabs, types: TAB_TYPES, who: WHO, max: MAX_TABS, limit: settings.limit, caps: settings.caps, classRadius: settings.classRadius, tz: settings.tz,
+    version: VERSION, tabs: settings.tabs, types: TAB_TYPES, who: WHO, max: MAX_TABS, limit: settings.limit, caps: settings.caps, classRadius: settings.classRadius, tz: settings.tz, look: settings.look,
     subjects: subjects(), fromSchool: hasSrc("subjects"), chapters: Object.fromEntries(subjects().map((s) => [s, nCh(s)])),
     teachers: Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, subjects: t.subjects, online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0 })), cands,
     money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
@@ -1106,9 +1118,10 @@ const SET_ACTS = {
     if (p.limit !== undefined) settings.limit = clampInt(p.limit, 0, 10, settings.limit);
     if (p.classRadius !== undefined) settings.classRadius = clampInt(p.classRadius, 3, 100, settings.classRadius);
     if (p.tz !== undefined) settings.tz = clampNum(p.tz, -12, 14, settings.tz);
+    if (p.look && typeof p.look === "object") settings.look = { ...settings.look, ...p.look };
     if (p.caps && typeof p.caps === "object") settings.caps = { ...settings.caps, ...p.caps };
     fixSettings(); save("settings");
-    alog("bookSet", actor, null, { msg: `กติกา: ดองได้ ${settings.limit} บท · ห้องเรียน ${settings.classRadius} ม. · เพดานรางวัลอาจารย์ ${settings.caps.hp} แต้ม ${settings.caps.sickle}/${settings.caps.galleon} เงิน ไอเทม ${settings.caps.item}` });
+    alog("bookSet", actor, null, { msg: `กติกา: ดองได้ ${settings.limit} บท · ห้องเรียน ${settings.classRadius} ม. · เพดานรางวัลอาจารย์ ${settings.caps.hp} แต้ม ${settings.caps.sickle}/${settings.caps.galleon} เงิน ไอเทม ${settings.caps.item} · สมุด ${settings.look.size}% เสียง ${settings.look.sfx}%` });
     for (const pl of onlinePlayers()) pushBook(pl);
     return "บันทึกกติกาแล้ว";
   },
@@ -1198,7 +1211,7 @@ const yn = (v) => (v ? "✅" : "❌");
 function checkLines(p) {
   const k = keyOf(p), r = k ? PL[k] : null, h = houseOf(p);
   const lines = [
-    `Portkey_Book v${VERSION} · กระเป๋า ${yn(bagOk)} · หอพัก ${yn(!!dorm())} · เมนู Home ${yn(adminOk)} · แต้มบ้าน (hmp-houses) ${yn(!!housesPts())} · ระบบลงทะเบียน ${yn(hasSrc("subjectsOf"))}`,
+    `Portkey_Book v${VERSION} · กระเป๋า ${yn(bagOk)} · หอพัก ${yn(!!dorm())} · เมนู Home ${yn(adminOk)} · แต้มบ้าน (hmp-houses) ${yn(!!housesPts())} · ระบบลงทะเบียน (Portkey_School) ${yn(hasSrc("subjectsOf") || linkSchool())}`,
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ${nameOf(p)} · บ้าน ${h ? HOUSE_TH[h] : "ยังไม่มี"} · ${yearText(yearOf(p))}`,
   ];
   if (r) {
@@ -1254,7 +1267,7 @@ let started = false, retryTimer = null, placeTimer = null, minTimer = null, roll
 const RETRY_MS = 2000, RETRY_MAX = 60;
 const linkText = () => `bag ${bagOk ? "ok" : "MISSING"}, dormitory ${dorm() ? "ok" : "MISSING"}, admin pages ${adminOk ? "ok" : "MISSING"}, house points ${housesPts() ? "ok" : "off"}`;
 const allLinked = () => adminOk && bagOk;
-function linkMissing(quiet) { if (!adminOk) registerWithAdmin(quiet); if (!bagOk) registerWithBag(quiet); return allLinked(); }
+function linkMissing(quiet) { linkSchool(); if (!adminOk) registerWithAdmin(quiet); if (!bagOk) registerWithBag(quiet); return allLinked(); }
 function stopRetry() { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
 function startRetry() {
   stopRetry();
@@ -1282,10 +1295,12 @@ Events.on("resourceStart", (name) => {
   if (!started) return;
   if (name === HOST) setTimeout(registerWithAdmin, 500);
   if (name === "Portkey_Bag") setTimeout(registerWithBag, 500);
+  if (name === "Portkey_School") setTimeout(() => { delete sources.school; if (linkSchool()) { for (const p of onlinePlayers()) pushBook(p); refreshAll(); } }, 1000);
 });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name === "Portkey_School") { delete sources.school; return; }
   if (name === "Portkey_Bag") { bagOk = false; if (started && !retryTimer) startRetry(); return; }
   if (name !== RES) return;
   stopRetry();
