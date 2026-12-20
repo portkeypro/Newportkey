@@ -135,6 +135,30 @@ ok("menu key during edit: closes panel and reopens page", S.sent.some((x) => x[1
   L.act("setTry", { kind: "combo", set: { name: "x", items: [{ k: "anim", id: "lib:/Game/A/Open.Open", d: 0 }] } });
   ok("▶ ลองส่วนเดียว (setTry combo with one lib part)", L.sent.some((x) => x[1] === "pkfx:anim" && x[2].steps.some((y) => y.clip === "/Game/A/Open.Open")));
 }
+// ---- v2.1.1 ✋ ของในมือจากคลังในชุดรวม เลือกมือได้ ----
+{
+  const L = boot();
+  const P = "lib:/Game/P/Bottle.Bottle";
+  const save = (name, hand) => { L.act("setSave", { kind: "combo", set: { name, items: [{ k: "hand", id: P, d: 0, ...(hand === undefined ? {} : { hand }) }] } }); return JSON.parse(L.R(`JSON.stringify(data.combo.find((x) => x.name === ${JSON.stringify(name)}))`)); };
+  const handOf = (c) => { L.equips.length = 0; L.R(`api.play(PlayerManager.getAll()[0], { combo: ${JSON.stringify(c.id)} })`); L.run(1); const e = L.equips.find((x) => x[1] === "/Game/P/Bottle.Bottle"); return e ? e[2] : "(none)"; };
+  const c0 = save("ตามคลัง"), cL = save("ซ้าย", "l"), cB = save("สองมือ", "both"), cX = save("แปลก", "zzz");
+  ok("saved hand: default = '' (ตามคลัง)", c0.items[0].hand === "", c0.items[0]);
+  ok("saved hand: l / both kept, bad value -> ''", cL.items[0].hand === "l" && cB.items[0].hand === "both" && cX.items[0].hand === "");
+  ok("ตามคลัง: no hand override sent to bag (bag uses library hand)", handOf(c0) === undefined, handOf(c0));
+  ok("มือซ้าย: bag.equip gets hand l", handOf(cL) === "l");
+  ok("สองมือ: bag.equip gets hand b", handOf(cB) === "b");
+  L.act("setSave", { kind: "combo", set: { name: "ชุดเอง", items: [{ k: "snd", id: "lib:pop.mp3", d: 0, hand: "l" }] } });
+  ok("hand field only kept on ✋ lib rows", JSON.parse(L.R(`JSON.stringify(data.combo.find((x) => x.name === "ชุดเอง").items[0])`)).hand === undefined);
+  L.equips.length = 0;
+  L.act("setTry", { kind: "combo", set: { name: "x", items: [{ k: "hand", id: P, d: 0, hand: "l" }] } });
+  L.run(1);
+  ok("▶ ลองส่วนนี้ uses chosen hand", L.equips.some((x) => x[1] === "/Game/P/Bottle.Bottle" && x[2] === "l"), L.equips);
+  // ชุดของในมือที่สร้างเอง ตั้งสองมือ = ส่ง b ให้กระเป๋า (เดิมกลายเป็นมือขวา)
+  L.act("setSave", { kind: "hand", set: { name: "ถือสองมือ", items: [{ prop: "/Game/P/Box.Box", hand: "both", sec: 2, d: 0 }] } });
+  const hs = JSON.parse(L.R(`JSON.stringify(data.hand.find((x) => x.name === "ถือสองมือ"))`));
+  L.equips.length = 0; L.R(`api.play(PlayerManager.getAll()[0], { hand: ${JSON.stringify(hs.id)} })`); L.run(1);
+  ok("hand set with 🙌 สองมือ -> bag hand b", L.equips.some((x) => x[1] === "/Game/P/Box.Box" && x[2] === "b"), L.equips);
+}
 // ---- ไม่มีกระเป๋า / ไม่มี sixski-admin ----
 const S3 = boot({ noBag: true });
 ok("no Portkey_Bag: still starts, page works, no libraries", S3.pages.length === 1 && S3.pages[0].state(S3.p).ext.anims.length === 0);
