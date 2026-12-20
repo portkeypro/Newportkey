@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Potion v1.3.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Potion v1.5.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🧪 โต๊ะ (วาง/ชื่อ/ย้าย/วาร์ป/ลบ/แบบโต๊ะ) · 🍯 โต๊ะ+หม้อ (v1.3.0 เลือกแบบโต๊ะ/หม้อหลายแบบ ค้นโมเดลเอง · ชั้นวาง ท่อ + ขยับ) · 🧍 ท่าทาง (5 จังหวะ ค้นจากไฟล์เกม ลองบนตัวเอง) · 🫧 เอฟเฟค (v1.2.0 น้ำเดือดในหม้อ / ตอนใส่วัตถุดิบ)
 // =====================================================================
 (() => {
@@ -57,14 +57,17 @@
       <div class="sec h">🪵 แบบโต๊ะ · ตอนนี้: ${esc(mName(s))}${st.table && !ok(st.table) ? ` · ⚠️ ${esc(st.table)}` : ""}</div>
       ${groupChips(X.models, s.model, "mdl")}`;
     const find = `<div class="sec h">🔍 ค้นโมเดลอื่นจากไฟล์เกม${M.total ? ` (${M.total} ตัว)` : ""}</div>
-      <div class="pp-chips"><span class="pp-chip on" data-pp="msearch">🔍 ${M.q ? `ค้น "${esc(M.q)}" ใหม่` : "พิมพ์คำค้น"}</span>${["table", "potion", "cauldron", "desk", "bench"].map((q) => `<span class="pp-chip ${M.q === q ? "on" : ""}" data-pp="mq" data-v="${q}">${q}</span>`).join("")}</div>
-      ${M.q ? (M.list.length ? M.list.map(([pth, n]) => `<div class="rw pp-row"><span class="ic">📦</span><div class="t"><div class="a">${esc(n)}</div><div class="b pp-path">${esc(pth)}</div></div>
+      <div class="pp-chips"><span class="pp-chip on" data-pp="msearch">🔍 ${M.q ? `ค้น "${esc(M.q)}" ใหม่` : "พิมพ์คำค้น"}</span>${["cauldron", "filled", "brewing", "potion", "table", "desk"].map((q) => `<span class="pp-chip ${M.q === q ? "on" : ""}" data-pp="mq" data-v="${q}">${q}</span>`).join("")}</div>
+      ${M.q ? (M.list.length ? M.list.map(([pth, n]) => `<div class="rw pp-row"><span class="ic">${/_C$/.test(pth) ? "🧩" : "📦"}</span><div class="t"><div class="a">${esc(n)}</div><div class="b pp-path">${esc(pth)}</div></div>
         <button class="btn sm pp-use" data-pp="muse" data-k="modelPath" data-p="${esc(pth)}">ใช้เป็นโต๊ะ</button>${!s.game ? `<button class="btn sm pp-use" data-pp="muse" data-k="cauldronPath" data-p="${esc(pth)}">ใช้เป็นหม้อ</button>` : ""}</div>`).join("") : `<div class="empty">ไม่เจอโมเดลชื่อนี้</div>`) : ""}
-      <div class="pp-tip">ค้นจากรายชื่อพร็อพ (Portkey_Props) เฉพาะโมเดลเปล่า SM_ · กดแล้วเปลี่ยนในเกมทันที ถ้าไม่ขึ้นแปลว่าโมเดลนี้วางไม่ได้</div>`;
+      <div class="pp-tip">ค้นจากรายชื่อพร็อพ (Portkey_Props) · 📦 = โมเดลเปล่า SM_ · 🧩 = blueprint BP_ ของเกม (มีระบบ/เอฟเฟคในตัว บางตัวอาจมีหน้าของเกมเด้ง) · กดแล้วเปลี่ยนในเกมทันที ถ้าไม่ขึ้นแปลว่าวางนอกด่านของมันไม่ได้</div>`;
     if (s.game) return `${head}<div class="pp-tip">"${esc(s.name)}" เป็นโต๊ะของเกม มีหม้อในตัวแล้ว · ถ้าจะเลือกหม้อเอง เลือกโต๊ะแบบอื่นก่อน</div>${find}`;
     return `${head}
       <div class="sec h">🍯 หม้อ · ตอนนี้: ${esc(cName(s))}</div>
       ${groupChips(X.cauldrons, s.cauldron, "caul")}
+      ${SX.row("", `<span class="ic">🫧</span>`, "น้ำเดือดที่เราใส่เอง (แท็บ 🫧 เอฟเฟค)", s.boil === "auto" ? `อัตโนมัติ · ${s.boilOn ? "เปิด" : s.bpCauldron ? "ปิด (หม้อของเกมมีน้ำยาในตัว)" : "ปิด"}` : s.boil === "on" ? "เปิดเสมอ" : "ปิดเสมอ", SX.sw(!!s.boilOn, `data-pp="boil" data-v="${s.boilOn ? "off" : "on"}"`), false)}
+      ${s.boil !== "auto" ? `<div class="pp-chips"><span class="pp-chip" data-pp="boil" data-v="auto">↩ อัตโนมัติ</span></div>` : ""}
+      <div class="pp-tip">หม้อกลุ่ม <b>ของเกม (มีน้ำยาในตัว)</b> ใช้น้ำยา/น้ำเดือดของเกมเอง (ยังไม่แน่ใจว่าทุกตัวเดือดขยับ) · จุดปรุงยาห้องต้องประสงค์อาจมีหน้าของเกมเด้งตอนกด F</div>
       <div class="pp-tip">โต๊ะแต่ละแบบสูงไม่เท่ากัน ถ้าหม้อลอยหรือจม ใช้ ↔️ ขยับ ด้านล่าง · โต๊ะห้องต้องประสงค์บางแบบอาจมีหม้อในตัวแล้ว เลือก "ไม่มีหม้อ" ได้</div>
       <div class="sec h">🧰 ของบนโต๊ะ</div>
       ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${{ rack: "🗄", pipes: "🔧", liquid: "💧" }[k] || "🔧"}</span>`, k === "liquid" ? `${l} (โมเดลของเกม ยังไม่แน่ใจว่าพอดีหม้อ)` : `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
@@ -146,6 +149,7 @@
       if (a === "nudge") { act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: Number(d0.v) } }); return true; }
       if (a === "preset") { act("stationEdit", { id: cur.id, part, reset: true }); return true; }
       if (a === "respawn") { act("stationEdit", { id: cur.id, respawn: true }); return true; }
+      if (a === "boil") { act("stationEdit", { id: cur.id, boil: d0.v }); return true; }
       if (a === "mdl") { act("stationEdit", { id: cur.id, model: d0.v }); return true; }
       if (a === "muse") { act("stationEdit", { id: cur.id, [d0.k === "cauldronPath" ? "cauldronPath" : "modelPath"]: d0.p }); return true; }
     }

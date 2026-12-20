@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Potion (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — ปรุงยาแบบเกม Hogwarts Legacy
+// Portkey_Potion (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — ปรุงยาแบบเกม Hogwarts Legacy
 // - โต๊ะปรุงยา: แอดมินยืนตรงที่อยากวางแล้วพิมพ์ /potionstation (วางโต๊ะปรุงยาของเกม BP_PotionStation ให้ทุกคนเห็น)
 // - เดินไปที่โต๊ะ กด F = เปิดหน้าปรุงยา · เลือกสูตร → หักวัตถุดิบในกระเป๋า → ตัวละครใส่วัตถุดิบลงหม้อ → รอเวลาปรุง
 // - ปรุงเสร็จ: ขึ้นข้อความบอก · กลับไปที่โต๊ะปรุงยาโต๊ะไหนก็ได้ กด F › เก็บยา → ยาเข้ากระเป๋า Portkey_Bag
@@ -9,6 +9,7 @@
 // - ยาที่กำลังปรุงผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟแจก ออกเกมแล้วเข้าใหม่ยังอยู่ เวลายังเดินต่อ
 // - คำสั่งแชทเป็นภาษาอังกฤษ (แชทเกมไม่มีฟอนต์ไทย):
 //   /potioncheck · /potionstation [ชื่อ] · /potionstationdel · /potionstations · /potionmodel [game|table] · /potionkit · /potiondone
+// - v1.5.0 หม้อของเกม (blueprint) ที่มีน้ำยา/น้ำเดือดในตัว · โต๊ะที่ใช้หม้อพวกนี้ปิดน้ำเดือดที่เราใส่เองให้ (เปิดกลับได้ทีละโต๊ะ) · ค้นโมเดลได้ทั้ง BP_
 // - v1.4.0 รูปยา/วัตถุดิบจากเกม (ui/img → คัดลอกไป Portkey_Bag/ui/img/items/pkpot_*) ขึ้นในกระเป๋า F5 และหน้าปรุงยา · รูปหม้อกำลังปรุง/เสร็จ
 // - v1.3.0 เลือกโต๊ะได้หลายแบบ (ธรรมดา 3 · ห้องต้องประสงค์ 4 สไตล์ × 3 ระดับ · ของเกม) หม้อหลายแบบ และค้นโมเดลเองจาก Portkey_Props
 // - v1.1.0 หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin): โต๊ะ · หม้อ (+ ชั้นวาง/ท่อ ขยับได้) · ท่าทาง (เข้าโต๊ะ/คนหม้อ/ใส่วัตถุดิบ/ออก/ดื่ม)
@@ -22,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -85,8 +86,20 @@ const CAULDRONS = {
 for (const c of "ABCDEFGHIJKLM") CAULDRONS[`shop_${c.toLowerCase()}`] = { group: "ร้านขายหม้อ", label: `แบบ ${c}`, path: sm(HMCAUL, `SM_HM_Cauldron_Cauldron_${c}`) };
 CAULDRONS.camp1 = { group: "ค่ายโจร", label: "หม้อค่าย 1", path: sm("/Game/Environment/BanditCamps/Interactables/", "SM_Int_BCProps_Cauldron_001") };
 CAULDRONS.camp2 = { group: "ค่ายโจร", label: "หม้อค่าย 2", path: sm("/Game/Environment/BanditCamps/Interactables/", "SM_Int_BCProps_Cauldron_002") };
+// v1.5.0 หม้อของเกมแบบ blueprint (มีน้ำยา/น้ำเดือด/ไอน้ำของเกมในตัว) · bp = ปิดน้ำเดือดที่เราใส่เองให้อัตโนมัติ
+const bpc = (dir, n) => `${dir}${n}.${n}_C`;
+const BREW = "/Game/Gameplay/Nurturing/Brewing/";
+CAULDRONS.hw_filled = { group: "ของเกม (มีน้ำยาในตัว)", label: "หม้อฮอกวอตส์มีน้ำยา", path: bpc("/Game/Environment/Hogwarts/Blueprints/Interatables_PhysicalResponse/", "BP_HW_K_PR_Cauldron_A_Filled"), bp: true };
+CAULDRONS.desk = { group: "ของเกม (มีน้ำยาในตัว)", label: "หม้อโต๊ะปรุงยาห้องเรียน", path: bpc("/Game/Gameplay/Stations/Stand/PotionsDesk/", "BP_PotionDesk_Cauldron"), bp: true };
+CAULDRONS.brewsite = { group: "ของเกม (มีน้ำยาในตัว)", label: "จุดปรุงยาห้องต้องประสงค์", path: bpc(BREW, "BP_BrewingSite"), bp: true };
+for (const [k, l] of [["Potnr", "นักปรุงยา"], ["Dwiz", "สายมืด"], ["Hbgst", "นักสมุนไพร"], ["Mzoo", "สัตว์วิเศษ"]])
+  CAULDRONS[`brewsite_${k.toLowerCase()}`] = { group: "ของเกม (มีน้ำยาในตัว)", label: `จุดปรุงยา ${l}`, path: bpc(BREW, `BP_BrewingSite_${k}`), bp: true };
 CAULDRONS.custom = { group: "ค้นเอง", label: "หม้อที่ค้นเอง", path: "" };
 CAULDRONS.none = { group: "", label: "ไม่มีหม้อ", path: "" };
+const isBpPath = (pth) => /_C$/.test(String(pth || ""));
+const bpCauldron = (s) => (s.cauldron === "custom" ? isBpPath(s.cauldronPath) : !!(CAULDRONS[s.cauldron] || {}).bp);
+// น้ำเดือดที่เราใส่เอง: auto = เปิด ยกเว้นหม้อของเกม/โต๊ะของเกม (มีของตัวเองแล้ว)
+const ownBoil = (s) => (s.boil === "on" ? true : s.boil === "off" ? false : !bpCauldron(s) && !isGameStation(s));
 const isGameStation = (s) => !!(MODELS[s.model] && MODELS[s.model].game);
 const tablePath = (s) => (s.model === "custom" ? s.modelPath : MODELS[s.model].path);
 const cauldronPath = (s) => (s.cauldron === "custom" ? s.cauldronPath : (CAULDRONS[s.cauldron] || {}).path || "");
@@ -162,6 +175,7 @@ function cleanStation(s, i, c) {
   const o = { id: ID_RX.test(String(s.id || "")) ? String(s.id) : `st${i + 1}`, name: str(s.name, 30, `Station ${i + 1}`), x: Math.round(+s.x), y: Math.round(+s.y), z: Math.round(+s.z), yaw: num(s.yaw, -360, 360, 0), areaId: str(s.areaId, 40, "Overland"),
     model: MODELS[s.model] ? String(s.model) : c.model, cauldron: CAULDRONS[s.cauldron] ? String(s.cauldron) : c.cauldron,
     modelPath: isGamePath(s.modelPath) ? String(s.modelPath) : "", cauldronPath: isGamePath(s.cauldronPath) ? String(s.cauldronPath) : "",
+    boil: ["on", "off"].includes(s.boil) ? s.boil : "auto",
     parts: Object.fromEntries(Object.keys(PARTS).map((k) => [k, cleanPart(k, parts[k])])) };
   // ค้นเองแต่ไม่มี path = กลับเป็นค่าเริ่มต้น
   if (o.model === "custom" && !o.modelPath) o.model = "table";
@@ -447,7 +461,7 @@ const dropFx = (key) => { try { if (fxOk() && typeof Fx.destroy === "function") 
 function boilOff(s) { if (boiling.has(s.id)) { boiling.delete(s.id); dropFx(boilKey(s)); } }
 function boilOn(s) {
   boilOff(s);
-  if (!config.fx.boil || !hasCauldron(s)) return;
+  if (!config.fx.boil || !hasCauldron(s) || !ownBoil(s)) return;
   const at = cauldronAt(s);
   const r = makeFx(boilKey(s), config.fx.boil, { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }, config.fx.boilScale, 0);
   boiling.set(s.id, { at: now(), ok: r });
@@ -809,7 +823,7 @@ function propCatalog() {
   const dir = path.join(RES_DIR, "..", "Portkey_Props", "ui", "catalog");
   try {
     if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
-      if (!/^c_.*\.js$/.test(f) || /_bp\.js$/.test(f)) continue;
+      if (!/^c_.*\.js$/.test(f)) continue;
       try {
         const txt = fs.readFileSync(path.join(dir, f), "utf8"), i = txt.indexOf("= {");
         if (i < 0) continue;
@@ -817,7 +831,7 @@ function propCatalog() {
         const dirs = Array.isArray(j.dirs) ? j.dirs : [];
         const walk = (v) => {
           if (!Array.isArray(v)) { if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) if (k !== "dirs") walk(x); return; }
-          if (v.length >= 2 && Number.isInteger(v[0]) && typeof v[1] === "string") { const n = v[1]; if (/^SM_/.test(n) && dirs[v[0]]) { const pth = `/Game/${dirs[v[0]]}/${n}.${n}`; if (isGamePath(pth)) out.push(pth); } return; }
+          if (v.length >= 2 && Number.isInteger(v[0]) && typeof v[1] === "string") { const n = v[1]; if (/^(SM|BP)_/.test(n) && dirs[v[0]]) { const pth = `/Game/${dirs[v[0]]}/${n}.${n}${n.startsWith("BP_") ? "_C" : ""}`; if (isGamePath(pth)) out.push(pth); } return; }
           for (const x of v) walk(x);
         };
         walk(j);
@@ -841,7 +855,7 @@ function pageState(p) {
   const S = animSearch.get(p.id) || { q: "", list: [] };
   return {
     bag: !!bag(), objApi: hasWorldObject(), key: config.key.toUpperCase(), radiusM: config.stationRadiusM, maxBrews: config.maxBrews,
-    stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, cauldron: s.cauldron, game: isGameStation(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
+    stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, cauldron: s.cauldron, game: isGameStation(s), bpCauldron: bpCauldron(s), boil: s.boil, boilOn: ownBoil(s) && hasCauldron(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
     models: Object.entries(MODELS).map(([k, v]) => [k, v.label, v.group]), cauldrons: Object.entries(CAULDRONS).map(([k, v]) => [k, v.label, v.group]),
     msearch: (() => { const M = modelSearch.get(p.id) || { q: "", list: [] }; return { q: M.q, list: M.list.map((x) => [x, propName(x)]), total: propCatalog().length }; })(), parts: Object.entries(PARTS).map(([k, v]) => [k, v.label]),
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
@@ -861,6 +875,7 @@ function editStation(p, s, d) {
   if (d.name !== undefined) { const n = String(d.name).trim().slice(0, 30); if (!n) return err("ชื่อว่างไม่ได้"); s.name = n; }
   if (d.model !== undefined) { if (!MODELS[d.model] || (d.model === "custom" && !s.modelPath)) return err("ไม่มีแบบโต๊ะนี้"); s.model = String(d.model); respawn = true; }
   if (d.cauldron !== undefined) { if (!CAULDRONS[d.cauldron] || (d.cauldron === "custom" && !s.cauldronPath)) return err("ไม่มีหม้อแบบนี้"); s.cauldron = String(d.cauldron); if (d.cauldron !== "none") s.parts.cauldron.on = true; respawn = true; }
+  if (d.boil !== undefined) { if (!["on", "off", "auto"].includes(d.boil)) return err("ค่าน้ำเดือดไม่ถูก"); s.boil = d.boil; respawn = true; }
   // v1.3.0 โมเดลที่ค้นเอง (จากรายชื่อพร็อพของเกม)
   if (d.modelPath !== undefined) { if (!isGamePath(d.modelPath)) return err("path โมเดลต้องขึ้นต้นด้วย /Game/"); s.model = "custom"; s.modelPath = String(d.modelPath); respawn = true; }
   if (d.cauldronPath !== undefined) { if (!isGamePath(d.cauldronPath)) return err("path โมเดลต้องขึ้นต้นด้วย /Game/"); s.cauldron = "custom"; s.cauldronPath = String(d.cauldronPath); s.parts.cauldron.on = true; respawn = true; }
