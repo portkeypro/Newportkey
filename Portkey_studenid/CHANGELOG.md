@@ -1,5 +1,10 @@
 # Portkey_studenid – บันทึกการเปลี่ยนแปลง
 
+## v1.1.1 (จาก v1.1.0) · 2026-12-20
+- แก้: เปิดเซิร์ฟแล้วหน้า 🪪 บัตรนักเรียน ไม่ขึ้นในเมนู Home (console ขึ้น `sixski-admin not found`) เพราะเซิร์ฟเปิด Portkey_studenid ก่อน sixski-admin
+- ตอนนี้ลองเชื่อม sixski-admin / Portkey_Bag / Portkey_Dormitory ซ้ำทุก 2 วินาทีจนได้ (สูงสุด 2 นาที) ระหว่างรอไม่ขึ้น error · เชื่อมได้แล้วขึ้น `linked after ...s`
+- ถ้า sixski-admin / กระเป๋า / หอพัก ถูก restart ทีหลัง ก็เชื่อมกลับเอง
+
 ## v1.1.0 (จาก v1.0.2) · 2026-12-19
 - ย้ายมาจาก repo PortkeyProj เข้า Newportkey ให้ทำงานกับเซิร์ฟใหม่
 - บ้าน: อ่านจาก Portkey_Dormitory (เดิม Portkey_house) และได้บัตรทันทีตอนหมวกประกาศบ้าน
