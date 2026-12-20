@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.16";
+const VERSION = "1.6.17";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1135,6 +1135,7 @@ if (!housesData.byAcc || typeof housesData.byAcc !== "object") housesData.byAcc 
 const accOf = (pl) => String((pl && (pl.accountId || pl.nickname)) || "");
 const houseOf = (pl) => { const h = housesData.byAcc[accOf(pl)]; return h && HOUSES.includes(h.house) ? h.house : ""; };
 function applyHouse(pl) {
+  if (dormOn()) return;   // v1.6.17 มี Portkey_Dormitory = บ้านมาจาก Dormitory (ผ่าน hmp-houses) ที่เดียว · ไม่ตั้งบ้านเก่าจากไฟล์ของ Props ทับ
   const h = houseOf(pl); if (!h) return;
   try { if (pl.house !== h) pl.house = h; } catch (e) { console.warn(`[${RES}] house: ${e.message}`); }
 }
@@ -1293,8 +1294,10 @@ function riteStart(player, rite, opts = {}) {
   const s = seatById(rite.seatId); if (!s) return "จุดนี้ยังไม่ได้เลือกเก้าอี้";
   // หมวกคัดสรร: มีบ้านแล้ว = ประกาศบ้านเดิม · ยังไม่มี = ต้องเลือกก่อน (หรือให้หมวกสุ่ม)
   let house = "";
+  // v1.6.17 Dormitory ส่งบ้านมา = ใช้บ้านนั้นเสมอ (ไม่ใช้บ้านเก่าที่ Props จดไว้)
+  const fromDorm = !!(opts.silent && HOUSES.includes(opts.house));
   if (rite.hat.kind === "sorting") {
-    house = houseOf(player);
+    house = fromDorm ? opts.house : houseOf(player);
     if (!house) {
       if (opts.house === "random") house = HOUSES[Math.floor(Math.random() * HOUSES.length)];
       else if (HOUSES.includes(opts.house)) house = opts.house;
@@ -1313,7 +1316,7 @@ function riteStart(player, rite, opts = {}) {
   if ((taker != null && onlineById(taker)) || riteReserved(s.id, player.id)) return "มีคนนั่งอยู่ รอสักครู่";
   const f = frontOf(s); if (!f) return "ไม่พบเก้าอี้";
   if (at.areaId && f.areaId && at.areaId !== f.areaId) return "เก้าอี้อยู่คนละแผนที่";
-  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !!houseOf(player), silent: !!opts.silent };
+  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !fromDorm && !!houseOf(player), silent: !!opts.silent };
   riting.set(player.id, v);
   schedulePushRites();
   const dist = Math.hypot(at.x - f.x, at.y - f.y);
@@ -1453,7 +1456,7 @@ Object.assign(riteActions, {
     const h = housesData.byAcc[String(p.acc || "")]; if (!h) return err("ไม่พบ");
     delete housesData.byAcc[String(p.acc)]; save("houses");
     const pl = PlayerManager.getAll().find((x) => accOf(x) === String(p.acc));
-    if (pl) { try { pl.house = "Unaffiliated"; } catch { /* ไม่เป็นไร */ } }
+    if (pl && !dormOn()) { try { pl.house = "Unaffiliated"; } catch { /* ไม่เป็นไร */ } }   // v1.6.17 มี Dormitory = บ้านในเกมเป็นของ Dormitory ไม่แตะ
     log("props", actor, pl || null, { houseReset: h.name });
     return `รีเซ็ตบ้านของ ${h.name} แล้ว · คัดใหม่ได้`;
   },
@@ -1569,6 +1572,13 @@ const api = {
   houseOf(player) { return houseOf(player); },
   /** ตั้งบ้านให้ผู้เล่น (บันทึก + ตั้งในเกม) */
   setHouse(player, house) { return setHouse(player, house, "api"); },
+  /** v1.6.17 ลบบ้านที่ Props จดไว้ (Portkey_Dormitory ใช้ตอนล้างผลคัดสรร) · รับตัวผู้เล่นหรือรหัสบัญชี · คืน true ถ้ามีให้ลบ */
+  clearHouse(who) {
+    const acc = who && typeof who === "object" ? accOf(who) : String(who || "");
+    if (!acc || !housesData.byAcc[acc]) return false;
+    delete housesData.byAcc[acc]; save("houses");
+    return true;
+  },
   /** v1.6.4 ระยะมองเห็นป้าย (ม.): { rite, say, npc (null = ค่าของระบบนั้นเอง), pet, shop, fade (%) } */
   labelRanges() { return labelLook(); },
   /** v1.6.7 เก้าอี้หมวกคัดสรรตัวแรกที่ตั้งไว้ (Portkey_Dormitory ใช้) · คืน { id, name } หรือ null */
