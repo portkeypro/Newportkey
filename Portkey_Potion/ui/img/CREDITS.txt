@@ -3,3 +3,4 @@
 pot_wiggenweld = UI_T_WoundCleaning · pot_focus = UI_T_AMFillPotion · pot_thunderbrew = UI_T_AutoDamagePotion
 ing_mongrel = UI_T_Wolf_Byproduct · ing_stench = UI_T_Skull (ไม่มีรูปของจริง ใช้ใกล้เคียง)
 cauldron_brewing / cauldron_ready = icons/cauldron/copper (ย่อขนาด)
+station_frame.webp = กรอบหน้าโต๊ะปรุงยา v1.6.0 จากรูปที่เจ้าของเซิร์ฟส่งมา (ลบของข้างในกรอบออก)

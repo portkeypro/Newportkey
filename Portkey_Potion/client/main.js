@@ -1,7 +1,7 @@
 // =====================================================================
 // Portkey_Potion (ฝั่งผู้เล่น)  v1.1.0
 // - ยืนใกล้โต๊ะปรุงยา: ขึ้นป้าย "กด F ปรุงยา" · กด F = ขอเปิดหน้าปรุงยา (เซิร์ฟตรวจระยะเอง)
-// - หน้า ui/hud.html: ป้าย · ข้อความ · หน้าปรุงยา (รับเมาส์ตอนเปิด) · Esc / F / ปุ่ม ✕ = ปิด
+// - หน้า ui/hud.html: ป้าย · ข้อความ · หน้าปรุงยา (รับเมาส์ตอนเปิด) · v1.6.0 Esc = ปิด · F = ปรุงยาสูตรที่เลือก
 // - เซิร์ฟสั่งท่า (ใส่วัตถุดิบ / ดื่มยา) ผ่าน pkpot:anim
 // - v1.1.0 ท่าที่โต๊ะ: เปิดหน้า = เดินเข้าโต๊ะ แล้วยืนคนหม้อวน · ใส่วัตถุดิบเสร็จกลับมาคนหม้อต่อ · ปิดหน้า = ออกจากโต๊ะ
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
@@ -35,6 +35,8 @@
     hook("pot:brew", (raw) => { const d = parse(raw) || {}; if (isOpen) toServer("pkpot:brew", { recipe: String(d.recipe || "") }); });
     hook("pot:collect", () => { if (isOpen) toServer("pkpot:collect", {}); });
     hook("pot:close", () => close(true));
+    hook("pot:cancel", (raw) => { const d = parse(raw) || {}; if (isOpen) toServer("pkpot:cancel", { i: Number(d.i) }); });
+    hook("pot:pos", (raw) => { const d = parse(raw) || {}; toServer("pkpot:pos", d.reset ? { reset: true } : { x: Number(d.x), y: Number(d.y) }); });
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
     setTimeout(() => { if (view === id && !ready) flush(id); }, 2000);
   }
@@ -59,7 +61,7 @@
     if (isOpen && !near) close(true, true);
   }
   function onKey() {
-    if (isOpen) { close(true); return; }
+    if (isOpen) return; // v1.6.0 F ในหน้าโต๊ะปรุงยา = ปรุงยา (หน้าเว็บจัดการเอง) · ปิดด้วย Esc
     // กด F ในหน้าปรุงยา (หน้าเว็บปิดเอง) แล้วปุ่มเกมรับซ้ำ = อย่าเปิดกลับ
     if (!near || uiBusy() || Date.now() - closedAt < 500) return;
     toServer("pkpot:open", { id: near });
