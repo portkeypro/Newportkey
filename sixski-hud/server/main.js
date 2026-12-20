@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.4.0";
+const VERSION = "2.4.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -81,6 +81,14 @@ function cleanStarve(v) {
   };
 }
 let config = cleanConfig(readJson(FILES.config, DEFAULT_CONFIG));
+// v2.4.1 ผลการบันทึกค่าตั้ง (ดูใน /checkhud) · ค่าจากเมนูแอดมินเขียนลงไฟล์ทันที ไม่รอ
+const cfgSave = { ok: null, at: 0, err: "" };
+console.log(`[${RES}] settings file: ${FILES.config} (${fs.existsSync(FILES.config) ? "loaded" : "not saved yet, using defaults"})`);
+function saveConfigNow() {
+  if (timers.config) { clearTimeout(timers.config); timers.config = null; }
+  try { writeJson(FILES.config, config); cfgSave.ok = true; cfgSave.at = Date.now(); cfgSave.err = ""; return null; }
+  catch (e) { cfgSave.ok = false; cfgSave.at = Date.now(); cfgSave.err = e.message; console.error(`[${RES}] save config failed: ${FILES.config} - ${e.message}`); return e.message; }
+}
 const players = (() => { const d = readJson(FILES.players, {}); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; })();
 
 const timers = {};
@@ -88,7 +96,8 @@ function save(name) {
   if (timers[name]) return;
   timers[name] = setTimeout(() => {
     timers[name] = null;
-    try { writeJson(FILES[name], name === "config" ? config : players); } catch (e) { console.error(`[${RES}] save ${name} failed: ${e.message}`); }
+    if (name === "config") { saveConfigNow(); return; }
+    try { writeJson(FILES[name], players); } catch (e) { console.error(`[${RES}] save ${name} failed: ${e.message}`); }
   }, 1000);
 }
 function saveAllNow() {
@@ -442,6 +451,7 @@ function checkLines(p) {
   out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
   out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
   out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
+  out.push(`Settings file: ${FILES.config} - ${cfgSave.ok === true ? `saved OK ${new Date(cfgSave.at).toISOString().slice(11, 19)} UTC` : cfgSave.ok === false ? `FAIL ${cfgSave.err}` : fs.existsSync(FILES.config) ? "loaded, no change since start" : "not saved yet (defaults)"}`);
   out.push(`Layout: ${rec(p).layout ? "your own (/hudreset to drop)" : config.defLayout ? "server default (/hudsetdefault)" : "built-in default"}`);
   return out;
 }
@@ -509,12 +519,13 @@ const hudApi = {
       sp.hospital = sp.hospital === null ? null : config.starve.hospital;
       const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), starve: { ...config.starve, ...sp }, knownSpells: config.knownSpells, defLayout: def });
       config = next;
-      save("config");
+      const err = saveConfigNow();
       syncFaint();
       for (const p of all()) {
         const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (patch.defLayout === null) pushLayout(p);
         if (!config.starve.on && starving.has(p.id)) { starving.delete(p.id); setRecovery(p, true); } // ปิดระบบ: คืนการฟื้นเลือด
       }
+      if (err) return { ok: false, error: "บันทึกไฟล์ไม่ได้: " + err }; // ค่าใช้ได้จนถึง restart แต่ต้องแจ้งแอดมิน
       return { ok: true };
     } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
   },

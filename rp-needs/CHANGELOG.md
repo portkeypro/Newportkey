@@ -1,5 +1,11 @@
 # CHANGELOG — rp-needs
 
+## v1.7.0 — 2026-12-20
+- ค่าที่ตั้งจาก ADMIN › สถานะตัวละคร (ความเร็วที่ลด · เตือน/วิกฤต · หมดสติ · ห้องพยาบาล · กินฟรี · หยุดลดตอนออฟไลน์ · รายการของกิน) เก็บที่ `data/rp-needs/settings.json` นอกโฟลเดอร์ resource
+  - ไม่โดน update-all หรือ git เขียนทับแล้ว · ตอนเริ่ม resource เอาค่าในไฟล์นี้ทับ config.json
+  - console บอกที่อยู่ไฟล์และช่องที่โหลด: `[rp-needs] admin settings: ...`
+- บันทึกไม่ได้ = เมนูแอดมินขึ้น "บันทึกค่าไม่ได้" + console บอกเหตุ · ไฟล์เสีย = ย้ายทิ้ง แจ้งใน console แล้วใช้ config.json
+
 ## v1.6.0 — 2026-12-20
 - `setFaintSuppressed(on, by)` ให้ resource อื่นปิดการหมดสติของ rp-needs ชั่วคราว (sixski-hud 2.3.2 ใช้): อาหาร/น้ำค้างที่ 0 ได้ ไม่เด้งกลับ 30 แล้ว sixski-hud ลดเลือดจนล้มเอง · ไม่บันทึกลง config
 - `getConfig().faint.suppressedBy` บอกว่าใครปิดอยู่

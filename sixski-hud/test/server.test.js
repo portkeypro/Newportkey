@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.4.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.4.1 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.4.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.4.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -255,6 +255,33 @@ test("default HUD size is 70% and an admin-set size survives a restart", () => {
   const p = w2.addPlayer(makePlayer(3, "acc", "Luna"));
   w2.client("sxhud:hello", p);
   assert.strictEqual(p.last("sxhud:conf").hud.scale, 85, "sent to the player on join");
+});
+
+test("v2.4.1 admin settings are written at once (no stop needed), errors come back, /checkhud shows the file", () => {
+  const dir = tmp();
+  const w = makeWorld(dir);
+  const r = w.api().setConfig({ starve: { downMin: 7, foodPct: 4 }, mana: { max: 150 } });
+  assert.strictEqual(r.ok, true);
+  const onDisk = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.strictEqual(onDisk.starve.downMin, 7, "on disk before any timer or stop");
+  const w2 = makeWorld(dir); // server killed without resourceStop
+  assert.strictEqual(w2.api().getConfig().starve.foodPct, 4);
+  assert.strictEqual(w2.api().getConfig().mana.max, 150);
+  const p = w2.addPlayer(makePlayer(3, "acc", "Luna"));
+  w2.api().setConfig({ starve: { downMin: 3 } });
+  w2.command(p, "checkhud");
+  assert.ok(p.chat.some((l) => l.includes("Settings file:") && l.includes("saved OK")), p.chat.join("\n"));
+  // บันทึกไม่ได้: config.json เป็นโฟลเดอร์
+  const bad = tmp();
+  fs.mkdirSync(path.join(bad, "config.json"));
+  const w3 = makeWorld(bad);
+  const r3 = w3.api().setConfig({ starve: { downMin: 9 } });
+  assert.strictEqual(r3.ok, false);
+  assert.match(r3.error, /บันทึกไฟล์ไม่ได้/);
+  assert.ok(w3.errors.some((l) => l.includes("save config failed")));
+  const q = w3.addPlayer(makePlayer(4, "acc2", "Neville"));
+  w3.command(q, "checkhud");
+  assert.ok(q.chat.some((l) => l.includes("Settings file:") && l.includes("FAIL")));
 });
 
 test("max level is flagged so the HUD shows MAX", () => {
