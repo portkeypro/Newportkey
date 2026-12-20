@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.8.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.9.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -840,6 +840,80 @@ test("v1.8.0 ป้ายแสดงไม่เกิน 4 หม้อต่�
   assert.strictEqual(L.length, 1);
   assert.strictEqual(L[0].items.length, 4); assert.strictEqual(L[0].more, 2);
   assert.ok(L[0].items[0].left <= L[0].items[3].left, "soonest first");
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.9.0 ขยับ/หมุนทั้งโต๊ะ: หน้า/หลัง ซ้าย/ขวา สูง/ต่ำ ตามทิศโต๊ะ · หมุน · หันหน้าเข้าหาฉัน · หม้อและน้ำเดือดตาม · จำกัดต่อครั้ง · หน้าแอดมิน + แชท", () => {
+  const { W, p } = setup();
+  let st = W.page().state(p).stations[0];
+  assert.strictEqual(JSON.stringify(st.pose), JSON.stringify({ x: 120, y: 0, z: 10, yaw: -180 }));
+  const c0 = { ...W.objects.pkpot_st1_cauldron };
+  W.admin(p, "stationEdit", { id: "st1", move: { fwd: 20 } }); // หน้า = ทิศ yaw (-180) = -x
+  st = W.page().state(p).stations[0];
+  assert.strictEqual(st.pose.x, 100); assert.strictEqual(st.pose.y, 0);
+  assert.strictEqual(W.objects.pkpot_st1.x, 100, "table respawned");
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.x, c0.x - 20, "cauldron follows");
+  W.admin(p, "stationEdit", { id: "st1", move: { side: 5, z: -1 } });
+  st = W.page().state(p).stations[0];
+  assert.strictEqual(st.pose.y, -5); assert.strictEqual(st.pose.z, 9);
+  W.admin(p, "stationEdit", { id: "st1", move: { fwd: 99999 } });
+  assert.strictEqual(W.page().state(p).stations[0].pose.x, -400, "max 500 cm a step");
+  W.admin(p, "stationEdit", { id: "st1", move: { fwd: 500 } });
+  W.admin(p, "stationEdit", { id: "st1", turn: 90 });
+  assert.strictEqual(W.page().state(p).stations[0].pose.yaw, -90);
+  assert.strictEqual(W.objects.pkpot_st1.yaw, -90);
+  W.admin(p, "stationEdit", { id: "st1", turn: -270 });
+  assert.strictEqual(W.page().state(p).stations[0].pose.yaw, 0, "-90 - 270 = 0");
+  // หันหน้าเข้าหาฉัน: ฉันอยู่ทาง +y ของโต๊ะ
+  const P0 = W.page().state(p).stations[0].pose;
+  p.position = { x: P0.x, y: P0.y + 200, z: 100 };
+  W.admin(p, "stationEdit", { id: "st1", faceMe: true });
+  assert.strictEqual(W.page().state(p).stations[0].pose.yaw, 90);
+  assert.ok(W.fx.pkpot_st1_boil === undefined || Math.abs(W.fx.pkpot_st1_boil.x - W.objects.pkpot_st1_cauldron.x) < 2, "boil follows");
+  // แชท
+  p.position = { x: P0.x + 50, y: P0.y, z: 100 };
+  W.cmd(p, "/potionmove หน้า 10");
+  assert.strictEqual(W.page().state(p).stations[0].pose.y, P0.y + 10, "front is +y after facing");
+  W.cmd(p, "/potionmove ซ้าย 4");
+  assert.strictEqual(W.page().state(p).stations[0].pose.x, P0.x + 4, "left of a +y-facing table is +x");
+  W.cmd(p, "/potionmove สูง 3");
+  assert.strictEqual(W.page().state(p).stations[0].pose.z, P0.z + 3);
+  W.cmd(p, "/potionrotate 15");
+  assert.strictEqual(W.page().state(p).stations[0].pose.yaw, 105);
+  W.cmd(p, "/potionmove xx 5");
+  assert.ok(p.chat[p.chat.length - 1].includes("Use /potionmove"));
+  W.cmd(p, "/potionrotate me");
+  assert.ok(p.chat[p.chat.length - 1].includes("yaw"));
+  const u = W.player(2, "u1", "User", { ...p.position });
+  W.cmd(u, "/potionmove หน้า 10");
+  assert.ok(u.chat.some((c) => c.toLowerCase().includes("permission") || c.includes("สิทธิ์")), u.chat.join("|"));
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.9.0 หม้ออย่างเดียว (ไม่มีโต๊ะ): ไม่มีโมเดลโต๊ะ · หม้อลงพื้นและชนได้ · ใช้ปรุงได้ · กลับมามีโต๊ะ หม้อขึ้นโต๊ะ · /potionpot", () => {
+  const { W, p } = setup();
+  W.admin(p, "stationEdit", { id: "st1", model: "none" });
+  assert.ok(!W.objects.pkpot_st1, "no table object");
+  const c = W.objects.pkpot_st1_cauldron;
+  assert.ok(c && c.collision === true, "cauldron solid");
+  assert.strictEqual(c.z, 10, "cauldron on the floor");
+  let st = W.page().state(p).stations[0];
+  assert.strictEqual(st.noTable, true); assert.strictEqual(st.status.table, "ok");
+  W.cmd(p, "/potionkit");
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.strictEqual(W.api().brewsOf(p).length, 1, "brew works without a table");
+  W.admin(p, "stationEdit", { id: "st1", model: "table" });
+  assert.ok(W.objects.pkpot_st1, "table back");
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.z, 102, "cauldron back on the table");
+  // /potionpot
+  p.position = { x: 3000, y: 0, z: 100 };
+  W.cmd(p, "/potionpot หม้อสนาม");
+  const s2 = W.page().state(p).stations.find((x) => x.name === "หม้อสนาม");
+  assert.ok(s2 && s2.noTable && s2.model === "none");
+  assert.ok(!W.objects[`pkpot_${s2.id}`] && W.objects[`pkpot_${s2.id}_cauldron`]);
+  W.cmd(p, "/potioncheck");
+  assert.ok(!p.chat.some((c) => c.includes("failed")));
   assert.deepStrictEqual(W.errors, []);
 });
 
