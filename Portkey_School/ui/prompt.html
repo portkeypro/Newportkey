@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>prompt</title>
+<!-- Portkey_School v1.0.0: ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียน / ร้านไม้ (ไม่รับเมาส์/คีย์บอร์ด) -->
+<style>
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;pointer-events:none}
+#p{position:fixed;left:50%;bottom:18vh;transform:translateX(-50%);display:none;align-items:center;gap:12px;
+  background:url("img/parchment.webp") center/100% 100% no-repeat;padding:14px 30px;font:600 20px Pridi,'Leelawadee UI',Tahoma,serif;color:#3a2412;filter:drop-shadow(0 8px 18px rgba(0,0,0,.55))}
+#p.on{display:flex}
+#k{min-width:34px;height:34px;border-radius:8px;background:#8a2a1c;color:#fbecd0;display:grid;place-items:center;font-size:18px}
+</style></head><body>
+<div id="p"><div id="k">F</div><div id="t"></div></div>
+<script>
+(() => {
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  window.addEventListener("pr:state", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+    d = d || {};
+    document.getElementById("k").textContent = String(d.key || "F").toUpperCase();
+    document.getElementById("t").textContent = String(d.label || "");
+    document.getElementById("p").classList.toggle("on", !!d.label);
+  });
+  send("pr:ready", {});
+})();
+</script>
+</body></html>

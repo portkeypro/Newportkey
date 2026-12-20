@@ -54,7 +54,8 @@ const bagApi = {
 // Portkey_Dormitory
 const houses = new Map(); let sortedFn = null;
 const dormApi = { houseOf: (p) => houses.get(active.get(p.id)) || "", onSorted: (n, fn) => { sortedFn = fn; }, offSorted: () => { sortedFn = null; } };
-global.Exports = { register() {}, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null };
+const exported = {};
+global.Exports = { register: (n, v) => { exported[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -220,6 +221,19 @@ test("/checkid บอกสถานะบัตรในแชท", () => {
   chat.length = 0;
   fire("chatCommand", me, "/other", "other");
   assert.strictEqual(chat.length, 0);
+});
+test("v1.4.0 api: อ่าน/ตั้งชั้นปีด้วยกุญแจตัวละคร (Portkey_School ใช้เลื่อนชั้น)", () => {
+  const api = exported.api;
+  assert.ok(api && api === S.api);
+  const back = mkPlayer(77, "Alice J. Smith", "acc-a", 101);   // เข้าเกมใหม่ player id ใหม่ ตัวละครเดิม
+  assert.strictEqual(api.keyOf(back), "c101");
+  const before = api.yearOfKey("c101");
+  assert.strictEqual(api.yearOf(back), before);
+  assert.strictEqual(api.setYearKey("c101", 9), false, "ปีเกิน 8 ไม่ได้");
+  assert.strictEqual(api.setYearKey("c999", 2), false, "ไม่มีบัตร ไม่มีคนออนไลน์ = ไม่ได้");
+  assert.strictEqual(api.setYearKey("c101", before >= 7 ? 2 : before + 1), true);
+  assert.strictEqual(api.yearOfKey("c101"), before >= 7 ? 2 : before + 1);
+  assert.strictEqual(api.yearOfKey("c999"), 1);
 });
 test("บันทึกไฟล์ cards.json ได้", () => {
   S.flushAll();

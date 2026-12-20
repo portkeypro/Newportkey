@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.4.0
+// v1.4.0 มี api ให้ resource อื่นอ่าน/ตั้งชั้นปี (Portkey_School เลื่อนชั้นที่จุดลงทะเบียน)
 // 🪪 บัตรนักเรียน (IDENTITY CARD) เป็นไอเท็มในกระเป๋า Portkey_Bag
 // - ได้บัตรอัตโนมัติตอนหมวกคัดสรรบ้าน (Portkey_Dormitory) หรือตอนเข้าเกมถ้ามีบ้านแล้วแต่ยังไม่เคยได้บัตร
 // - คลิกขวาที่บัตร: "🪪 ใช้" = โชว์บัตร (คนที่ยืนใกล้ในระยะ 1 เมตรเห็นด้วย) · "✏️ แก้ไขบัตร" = เปลี่ยนรูป
@@ -19,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -597,6 +598,35 @@ function hookHouse() {
 }
 
 // ---------------------------------------------------------------------
+// v1.4.0 api ให้ resource อื่น (Portkey_School ใช้เลื่อนชั้น): Exports.get("Portkey_studenid", "api")
+// กุญแจ = "c<เลขตัวละคร>" (ตัวเดียวกับในไฟล์ cards.json)
+// ---------------------------------------------------------------------
+const api = {
+  version: VERSION,
+  keyOf(player) { return cardKey(player); },
+  /** ชั้นปี 1-7 (8 = จบแล้ว) · ยังไม่มีบัตร = 1 */
+  yearOfKey(k) { const c = cards[String(k || "")]; return c ? Math.max(1, Math.min(GRADUATED, Number(c.year) || 1)) : 1; },
+  yearOf(player) { const k = cardKey(player); return k ? api.yearOfKey(k) : 1; },
+  /** ตั้งชั้นปี (ผู้เล่นออฟไลน์ก็ได้ ถ้ามีบัตรแล้ว) คืน true ถ้าสำเร็จ */
+  setYearKey(k, y, by) {
+    k = String(k || ""); y = Math.trunc(Number(y));
+    if (!(y >= 1 && y <= GRADUATED)) return false;
+    if (!cards[k]) { const pl = playerByKey(k); if (pl) cardOf(pl, true); }
+    const c = cards[k];
+    if (!c) return false;
+    if (Number(c.year) !== y) {
+      c.year = y; save("cards");
+      const pl = playerByKey(k);
+      if (pl) toast(pl, `🎓 ชั้นปีบนบัตรของคุณเปลี่ยนเป็น ${yearText(y)}`);
+      log("studentCard", by || null, pl, { name: c.name, year: yearText(y), by: by ? "admin" : "Portkey_School" });
+      refreshPage();
+    }
+    return true;
+  },
+};
+try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
+
+// ---------------------------------------------------------------------
 // คำสั่งแชท /checkid : ตรวจบัตรของตัวเอง (แอดมินเห็นการตั้งค่าด้วย)
 // ---------------------------------------------------------------------
 const yn = (v) => (v ? "✅" : "❌");
@@ -722,6 +752,6 @@ Events.on("resourceStop", (name) => {
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
-    pageState, ADMIN, linkMissing, linkState: () => ({ adminOk, bagOk, virtualOk, houseHooked, retrying: !!retryTimer }),
+    pageState, ADMIN, api, linkMissing, linkState: () => ({ adminOk, bagOk, virtualOk, houseHooked, retrying: !!retryTimer }),
     VID, TPL_ID, BAG_IMG, OWN_IMG, OLD_IDS, virtualProvider, migrate, hasCard, tplOf, bagView, copyImagesToBag, registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
 }
