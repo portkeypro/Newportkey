@@ -61,12 +61,12 @@ test("ค่าตั้งต้น: เปิดทั้งเซิร์ฟ
   const w = makeWorld(); w.start();
   const p = w.player(1);
   w.clientHandlers["pknpc:hello"](p);
-  eq(w.last(p, "pknpc:cfg"), { cfg: { on: true, hide: ["vendors"], areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [] }, zone: null });
+  eq(w.last(p, "pknpc:cfg"), { cfg: { on: true, hide: ["vendors"], areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [] }, zone: null, area: "hogwarts" });
   const host = w.apis["sixski-admin"];
   assert.strictEqual(host.page.id, "npc");
-  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.0.0");
+  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.0.1");
   eq(host.perms, ["Portkey_NPC", [["npcManage", "ตั้งค่าคนในเกม (เปิด/ปิด พื้นที่ ความหนาแน่น กลุ่มคน)"]], "คนในเกม"]);
-  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.0\.0 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.0\.1 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
 });
 
 test("ไม่มีสิทธิ์: ไม่เห็นหน้า และสั่งอะไรไม่ได้", () => {
@@ -120,24 +120,24 @@ test("พื้นที่ย่อย: สร้างตรงที่ยื
   assert.strictEqual(w.admin(a, "zoneAdd", {}), 'สร้าง "พื้นที่ย่อย 1" รัศมี 30 ม. แล้ว (ตั้งต้น 0% แก้ได้)');
   const z1 = w.saved !== null && w.last(a, "pknpc:cfg").cfg.zones[0];
   eq(z1, { id: z1.id, on: true, d: 0 });
-  eq(w.sent(a, "pknpc:zone"), [{ id: z1.id }], "แอดมินยืนในเขตที่เพิ่งสร้าง");
-  eq(w.sent(b, "pknpc:zone"), [], "คนไกล 100 ม. ไม่อยู่ในเขต");
+  eq(w.sent(a, "pknpc:zone"), [{ id: z1.id, area: "hogwarts" }], "แอดมินยืนในเขตที่เพิ่งสร้าง");
+  eq(w.sent(b, "pknpc:zone"), [{ id: null, area: "hogwarts" }], "คนไกล 100 ม. ไม่อยู่ในเขต (ได้แค่พื้นที่หลัก)");
   w.tick(1000);
   eq(w.sent(a, "pknpc:zone").length, 1, "ยังอยู่เขตเดิม ไม่ส่งซ้ำ");
   // วงเล็กกว่าที่จุดเดียวกัน ชนะ
   w.admin(a, "zoneAdd", { r: 5 });
   const z2 = w.last(a, "pknpc:cfg").cfg.zones[1];
-  eq(w.last(a, "pknpc:zone"), { id: z2.id });
+  eq(w.last(a, "pknpc:zone").id, z2.id);
   a.at = { ...a.at, x: 1000 };   // 10 ม.: พ้นวงเล็ก ยังอยู่วงใหญ่
   w.tick(1000);
-  eq(w.last(a, "pknpc:zone"), { id: z1.id });
+  eq(w.last(a, "pknpc:zone").id, z1.id);
   a.at = { ...a.at, x: 5000 };
   w.tick(1000);
-  eq(w.last(a, "pknpc:zone"), { id: null });
+  eq(w.last(a, "pknpc:zone"), { id: null, area: "hogwarts" });
   // แผนที่อื่น (areaId ต่าง) ไม่นับ
-  a.at = { ...a.at, x: 0, areaId: "DeathlyHallows_Dungeon" };
+  a.at = { ...a.at, x: 0, areaId: "DeathlyHallows_Dungeon", regionId: "" };
   w.tick(1000);
-  eq(w.last(a, "pknpc:zone"), { id: null });
+  eq(w.last(a, "pknpc:zone"), { id: null, area: null });
 });
 
 test("แก้พื้นที่ย่อย: ชื่อ รัศมี สวิตช์ % ย้ายมาที่ยืน · วาร์ป · ลบ · บันทึก", () => {
@@ -202,15 +202,15 @@ test("/npccheck: แสดงสถานะเซิร์ฟ แล้วต�
   w.tick(1000);
   w.fire("chatCommand", p, "/npccheck", "npccheck");
   eq(p.chat, [
-    "[npc] Portkey_NPC v1.0.0 · master ON · admin page OK",
+    "[npc] Portkey_NPC v1.0.1 · master ON · admin page OK",
     "[npc] Areas: hogwarts 30%, hogsmeade off, overland off · hidden groups: vendors",
-    "[npc] You: region HOG_GreatHall · sub-zone #1 (0%, r 30m)",
+    "[npc] You: region HOG_GreatHall → area hogwarts · sub-zone #1 (0%, r 30m)",
   ]);
   eq(w.sent(p, "pknpc:check"), [{ zone: "z1" }]);
-  w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: true, map: "hogwarts", ambient: true, density: 0, types: ["vendors"], bad: [], nearCount: 2,
+  w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: true, map: "hogwarts", src: "region", ambient: true, density: 0, types: ["vendors"], bad: [], nearCount: 2,
     near: [{ name: "NearlyHeadlessNick", type: "Ghost" }, { name: "<script>", type: "T3Student" }] }));
   eq(p.chat.slice(3), [
-    "[npc] Client: crowd API OK · map hogwarts · crowd ON · density 0% · hidden types: vendors",
+    "[npc] Client: crowd API OK · area hogwarts (region) · crowd ON · density 0% · hidden types: vendors",
     "[npc] Nearby 20m: 2 NPC · NearlyHeadlessNick(Ghost), script(T3Student)",
   ]);
   w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: true }));
@@ -227,6 +227,21 @@ test("/npccheck: เกมไม่รับชนิดที่ซ่อน = 
   w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: false, bad: ["Professor"], nearCount: 0 }));
   assert.ok(p.chat.includes("[npc] Client: game refused hide types: Professor"), p.chat.join("\n"));
   assert.ok(p.chat.some((l) => /crowd API MISSING/.test(l)));
+});
+
+test("v1.0.1 ชื่อพื้นที่ของเกม: HOG_ = ปราสาท · HM_ = ฮอกส์มี้ด · อื่น = ให้ client ดูแผนที่มุมจอ · เปลี่ยนแล้วส่งทันที", () => {
+  const w = makeWorld(); w.start();
+  const p = w.player(1);
+  w.clientHandlers["pknpc:hello"](p);
+  assert.strictEqual(w.last(p, "pknpc:cfg").area, "hogwarts", "ห้องโถงใหญ่ (HOG_GreatHall) = ปราสาท");
+  w.tick(1000);
+  eq(w.sent(p, "pknpc:zone"), [], "พื้นที่เดิม ไม่ส่งซ้ำ");
+  p.at = { ...p.at, regionId: "HM_ThreeBroomsticks" }; w.tick(1000);
+  eq(w.last(p, "pknpc:zone"), { id: null, area: "hogsmeade" });
+  p.at = { ...p.at, regionId: "Overland_NorthFord" }; w.tick(1000);
+  eq(w.last(p, "pknpc:zone"), { id: null, area: null });
+  p.at = { ...p.at, regionId: "" }; w.fire("chatCommand", p, "/npccheck", "npccheck");
+  assert.ok(p.chat.some((l) => /region \? → area from minimap/.test(l)), p.chat.join("\n"));
 });
 
 test("restart ตอนมีคนออนไลน์: ส่งค่าให้ทุกคนทันที", () => {

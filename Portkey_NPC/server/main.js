@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_NPC (ฝั่งเซิร์ฟเวอร์)  v1.0.1
 // 🧑‍🎓 คนในเกม: นักเรียน ชาวบ้าน ศาสตราจารย์ ผี ของ Hogwarts Legacy เดินตามตารางของเกมเอง
 // - ใช้ระบบ Crowds ของ ArcaneMP (World.setAmbientPopulation ฯลฯ ฝั่งผู้เล่น)
 //   คนพวกนี้เกิดในเกมของผู้เล่นแต่ละคนแยกกัน ยืนข้างกันอาจเห็นคนละคน
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -101,15 +101,27 @@ function zoneAt(at) {
   for (const z of cfg.zones) if (z.areaId === (at.areaId || "Overland") && distCm(z, at) <= z.r * 100 && (!best || z.r < best.r)) best = z;
   return best;
 }
+// v1.0.1 พื้นที่หลักจากชื่อพื้นที่ของเกม (แผนที่มุมจอในห้องโถงใหญ่บอกว่า overland)
+// HOG_ = ปราสาท · HM_ = ฮอกส์มี้ด · อื่น ๆ = null (ให้ฝั่งผู้เล่นดูแผนที่มุมจอเอง)
+function areaOfRegion(regionId) {
+  const r = String(regionId || "");
+  if (/^(HOG_|Hogwarts)/i.test(r)) return "hogwarts";
+  if (/^(HM_|Hogsmeade)/i.test(r)) return "hogsmeade";
+  return null;
+}
 const inZone = new Map();   // player.id -> zone id
-const where = new Map();    // player.id -> พื้นที่หลักที่ฝั่งผู้เล่นบอกมา (hogwarts / hogsmeade / overland / อื่น)
+const areaSent = new Map(); // player.id -> พื้นที่หลักที่เซิร์ฟบอกไปล่าสุด (จากชื่อพื้นที่)
+const where = new Map();    // player.id -> พื้นที่หลักที่ฝั่งผู้เล่นใช้อยู่ (hogwarts / hogsmeade / overland / อื่น)
 function checkZones() {
   for (const p of all()) {
-    const z = zoneAt(posOf(p));
+    const at = posOf(p);
+    const z = zoneAt(at);
     const id = z ? z.id : null;
-    if ((inZone.get(p.id) || null) === id) continue;
+    const area = at ? areaOfRegion(at.regionId) : null;
+    if ((inZone.get(p.id) || null) === id && (areaSent.get(p.id) || null) === area) continue;
     if (id) inZone.set(p.id, id); else inZone.delete(p.id);
-    send(p, "pknpc:zone", { id });
+    if (area) areaSent.set(p.id, area); else areaSent.delete(p.id);
+    send(p, "pknpc:zone", { id, area });
   }
 }
 
@@ -124,7 +136,7 @@ function clientCfg() {
     zones: cfg.zones.map((z) => ({ id: z.id, on: z.on, d: z.d })),
   };
 }
-const pushTo = (p) => send(p, "pknpc:cfg", { cfg: clientCfg(), zone: inZone.get(p.id) || null });
+const pushTo = (p) => { const at = posOf(p); const area = at ? areaOfRegion(at.regionId) : null; if (area) areaSent.set(p.id, area); else areaSent.delete(p.id); send(p, "pknpc:cfg", { cfg: clientCfg(), zone: inZone.get(p.id) || null, area }); };
 const pushAll = () => { for (const p of all()) pushTo(p); };
 
 // ---------------------------------------------------------------------
@@ -225,7 +237,7 @@ function checkLines(p) {
   return [
     `Portkey_NPC v${VERSION} · master ${cfg.on ? "ON" : "OFF"} · admin page ${host() ? "OK" : "MISSING"}`,
     `Areas: ${areas} · hidden groups: ${hidden}`,
-    `You: region ${(at && at.regionId) || "?"} · ${z ? `sub-zone #${zi + 1} (${z.on ? `${z.d}%` : "off"}, r ${z.r}m)` : `no sub-zone (${cfg.zones.length} set)`}`,
+    `You: region ${(at && at.regionId) || "?"} → area ${(at && areaOfRegion(at.regionId)) || "from minimap"} · ${z ? `sub-zone #${zi + 1} (${z.on ? `${z.d}%` : "off"}, r ${z.r}m)` : `no sub-zone (${cfg.zones.length} set)`}`,
   ];
 }
 Events.on("chatCommand", (p, message, command) => {
@@ -241,7 +253,7 @@ Events.onClient("pknpc:state", (p, raw) => {
   clearTimeout(checks.get(p.id)); checks.delete(p.id);
   const yn = (v) => (v === true ? "ON" : v === false ? "OFF" : "?");
   const names = (Array.isArray(d.near) ? d.near : []).slice(0, 6).map((n) => `${clip(n.name, 40)}(${clip(n.type, 20)})`).join(", ");
-  chat(p, `Client: crowd API ${d.api ? "OK" : "MISSING"} · map ${clip(d.map, 20) || "?"} · crowd ${yn(d.ambient)} · density ${d.density == null ? "?" : `${Math.round(d.density * 100)}%`} · hidden types: ${(Array.isArray(d.types) ? d.types.map((t) => clip(t, 20)).join(", ") : "") || "none"}`);
+  chat(p, `Client: crowd API ${d.api ? "OK" : "MISSING"} · area ${clip(d.map, 20) || "?"} (${clip(d.src, 12) || "?"}) · crowd ${yn(d.ambient)} · density ${d.density == null ? "?" : `${Math.round(d.density * 100)}%`} · hidden types: ${(Array.isArray(d.types) ? d.types.map((t) => clip(t, 20)).join(", ") : "") || "none"}`);
   if (Array.isArray(d.bad) && d.bad.length) chat(p, `Client: game refused hide types: ${d.bad.map((t) => clip(t, 20)).join(", ")}`);
   chat(p, `Nearby 20m: ${Number(d.nearCount) || 0} NPC${names ? ` · ${names}` : ""}`);
 });
@@ -249,7 +261,7 @@ Events.onClient("pknpc:state", (p, raw) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { inZone.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
+Events.on("playerDisconnected", (p) => { inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
 let started = false, zoneTimer = null;
 function startUp() {
   if (started) return; started = true;

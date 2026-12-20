@@ -143,6 +143,28 @@ test("/npccheck: ส่งสถานะ + NPC รอบตัว 20 ม. · �
   assert.strictEqual(c.notes[c.notes.length - 1], "คนในเกม: ปราสาทฮอกวอตส์ · เปิด 30% · รอบตัว 2 คน");
 });
 
+test("v1.0.1 เซิร์ฟบอกปราสาท แต่แผนที่มุมจอบอก overland (ห้องโถงใหญ่) = ใช้ค่าปราสาท", () => {
+  const c = makeClient({ map: "overland" });
+  c.fire("pknpc:cfg", { cfg: CFG(), zone: null, area: "hogwarts" });
+  assert.strictEqual(c.W.ambient, true); assert.strictEqual(c.W.density, 0.3);
+  c.fire("pknpc:check", "{}");
+  const st = c.toServer.find(([n]) => n === "pknpc:state")[1];
+  eq([st.map, st.src], ["hogwarts", "region"]);
+  // ออกนอกปราสาท: เซิร์ฟบอก area null = กลับไปดูแผนที่มุมจอ (นอกเมือง ปิดอยู่)
+  c.fire("pknpc:zone", { id: null, area: null });
+  assert.strictEqual(c.W.ambient, false);
+  c.fire("pknpc:zone", { id: null, area: "hogwarts" });
+  assert.strictEqual(c.W.ambient, true);
+});
+
+test("v1.0.1 ชื่อพื้นที่จาก playerRegionChanged ชนะแผนที่มุมจอ", () => {
+  const c = makeClient({ map: "overland" });
+  c.cfg(CFG());
+  assert.strictEqual(c.W.ambient, false);
+  c.fire("playerRegionChanged", "HOG_GreatHall");
+  assert.strictEqual(c.W.ambient, true);
+});
+
 test("ไม่มี Minimap: ใช้ชื่อพื้นที่จาก playerRegionChanged (HOG_ / HM_)", () => {
   const c = makeClient({ noMinimap: true });
   c.cfg(CFG({ areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: true, d: 50 }, overland: { on: false, d: 60 } } }));
