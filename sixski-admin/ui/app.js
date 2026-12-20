@@ -131,7 +131,7 @@ function applyWin() {
     a.style.left = `${win.x}%`; a.style.top = `${win.y}%`;
   } else { a.style.left = ""; a.style.top = ""; }
   $("btn-mini").textContent = win.mini ? "▢" : "▁";
-  $("btn-mini").title = win.mini ? "กางหน้าต่างคืน" : "ย่อเก็บ (เหลือแถบหัว)";
+  $("btn-mini").title = win.mini ? `กด ${String(S.openKey || "home").toUpperCase()} เพื่อกางคืน` : "ย่อเก็บ (เหลือแถบหัว · ตัวละครเดินได้)";
   $("btn-zoom-out").disabled = win.zoom <= ZOOMS[0];
   $("btn-zoom-in").disabled = win.zoom >= ZOOMS[ZOOMS.length - 1];
   $("btn-zoom-out").title = `ซูมออก (ตอนนี้ ${win.zoom}%)`;
@@ -193,7 +193,14 @@ function zoomStep(d) {
 }
 $("btn-zoom-out").addEventListener("click", () => zoomStep(-1));
 $("btn-zoom-in").addEventListener("click", () => zoomStep(1));
-$("btn-mini").addEventListener("click", () => { win.mini = !win.mini; applyWin(); saveWin(); });
+// v1.11.3 ย่อแล้วตัวละครเดินได้ (เมนูปล่อยคีย์บอร์ด/เมาส์) · กดปุ่มเปิดเมนูเพื่อกางคืน
+function setMiniWin(on) {
+  win.mini = !!on; applyWin(); saveWin();
+  emit("mini", { on: win.mini });
+  if (win.mini) toast(`ย่อแล้ว · เดินได้ · กด ${String(S.openKey || "home").toUpperCase()} เพื่อกางคืน`);
+}
+$("btn-mini").addEventListener("click", () => setMiniWin(!win.mini));
+onEvent("ui:unmini", () => { if (win.mini) { win.mini = false; applyWin(); saveWin(); } });
 $("btn-center").addEventListener("click", () => { loadWin(null); emit("uiPos", { reset: true }); });
 
 function renderAll() {
@@ -1049,6 +1056,7 @@ function settle() {
 }
 onEvent("ui:boot", (d) => {
   d = d || {};
+  if (d.pos && d.pos.mini) d.pos = { ...d.pos, mini: false }; // เปิดเมนูใหม่ = กางเต็มเสมอ (เมนูจับคีย์บอร์ดอยู่)
   if (d.menu && Array.isArray(d.menu.items) && !S.viewAs) S.menu = { items: d.menu.items || [], shortcuts: d.menu.shortcuts || {} };
   S.want = d.page ? String(d.page) : null;
   loadWin(d.pos || null);
