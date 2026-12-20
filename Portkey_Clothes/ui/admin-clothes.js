@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_Clothes v1.1.0: หน้า "👗 ร้านชุด" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Clothes v1.2.0: หน้า "👗 ร้านชุด" ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 👗 ชุดที่ขาย (เลือกชุดจากรายการของเกมแบบเมนูชุดประจำบ้าน · ลองใส่ก่อน · ใส่ราคา · วางขาย)
 //       🎓 ชุดประจำปี (ชุดของปี 1-7 / จบแล้ว แยกบ้านได้ · เข้าตู้ให้เอง · เลื่อนชั้นแล้วเปลี่ยนให้)
+//       🧹 ชุดการบิน (แยกชาย/หญิง · ใส่จากไอเท็มในกระเป๋า)
 //       📍 ตู้ / ร้านตัดผม (วางจุดตรงที่ยืน · จัดที่นั่ง) · ⚙️ ตั้งค่า
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -63,47 +64,77 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     document.body.classList.toggle("pkc-dock", dock);
     act("fitView", { on: dock });   // ขยายกลับ = เซิร์ฟคืนชุดเดิมให้
   }
-  setInterval(() => { if (dock && (SX.S.page !== ID || (tab !== "shop" && tab !== "year"))) setDock(false); }, 300);
+  setInterval(() => { if (gp && SX.S.page !== ID) gpClose(); }, 500);
+  setInterval(() => { if (dock && (SX.S.page !== ID || (tab !== "shop" && tab !== "year" && tab !== "fly"))) setDock(false); }, 300);
   function tryGear(id) {
     if (!id) return;
     if (!dock) setDock(true);
     act("tryOn", { id });
   }
-  // หน้าต่างเลือกชุด: ↑↓ เลื่อนและลองใส่ · ←→ หมุนตัว · Enter เลือก · Delete ซ่อนชิ้นที่มองไม่เห็น · Esc ปิด
-  let pk = null;   // { i, timer }
-  const sheetOpen = () => { const s = document.getElementById("sheet"); return !!s && !s.classList.contains("hidden"); };
-  function pkOps() { const b = document.getElementById("sheet-box"); return b ? [...b.querySelectorAll(".op[data-pick]")] : []; }
-  function pkMark(ops) {
-    ops.forEach((o, k) => { o.style.background = k === pk.i ? "#2f6fdb" : ""; });
-    const o = ops[pk.i]; if (o) o.scrollIntoView({ block: "nearest" });
+  // v1.2.0 หน้าต่างเลือกชุดแบบตารางรูป (แทนรายการตัวหนังสือ): คลิก / ↑↓←→ = เลื่อนและลองใส่ · Enter / ดับเบิลคลิก = เลือก
+  // Q / E = หมุนตัว · Delete = ซ่อนชิ้นที่ใส่แล้วมองไม่เห็น · Esc = ปิด · รูปจากเว็บตามเพศที่เลือก (👦/👧)
+  let gp = null;   // { ids, i, cur, fn, timer, title }
+  const GCOLS = () => (dock ? 3 : 5);
+  function gpBox() { return document.getElementById("pkc-grid"); }
+  function gpPlace() {
+    const box = gpBox(); if (!box) return;
+    const app = document.querySelector(".app"), r = app ? app.getBoundingClientRect() : null;
+    if (r && r.width > 200) Object.assign(box.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+    else Object.assign(box.style, { left: "10vw", top: "7vh", width: "80vw", height: "86vh" });
+    box.style.setProperty("--cols", String(GCOLS()));
   }
-  function pkMove(step) {
-    const ops = pkOps(); if (!ops.length) return;
-    pk.i = pk.i < 0 ? (step > 0 ? 0 : ops.length - 1) : Math.max(0, Math.min(ops.length - 1, pk.i + step));
-    pkMark(ops);
-    const id = ops[pk.i].dataset.pick;
-    const h = document.querySelector("#sheet-box h4");
-    if (h) { if (!h.dataset.base) h.dataset.base = h.textContent; h.textContent = `${h.dataset.base} · กำลังลอง: ${id}`; }
-    clearTimeout(pk.timer);
-    pk.timer = setTimeout(() => { if (pk && id) tryGear(id); }, 250);
+  function gpDraw() {
+    const box = gpBox(); if (!box || !gp) return;
+    const tiles = gp.ids.map((id, k) => `<button class="pkc-gt${k === gp.i ? " on" : ""}${id === gp.cur ? " cur" : ""}" data-gi="${k}" title="${esc(id)}">${pic(id, "")}<span>${esc(id)}</span></button>`).join("");
+    box.innerHTML = `<div class="pkc-gh"><b>${esc(gp.title)}</b><span class="grow"></span><button class="btn sm" data-gturn="-45" title="หมุนซ้าย (Q)">⟲</button><button class="btn sm" data-gturn="45" title="หมุนขวา (E)">⟳</button><button class="btn sm" data-gclose>✕</button></div>
+      <div class="pkc-gb">${tiles || `<div class="empty">ไม่มีชุดในช่องนี้</div>`}</div>
+      <div class="pkc-gf"><span class="pkc-mu grow">${gp.i >= 0 ? `กำลังลอง: ${esc(gp.ids[gp.i])}` : "คลิกรูป หรือกดลูกศร เพื่อลองใส่"} · Enter เลือก · Q/E หมุน · Delete ซ่อน · Esc ปิด</span><button class="btn sm" data-ghide ${gp.i >= 0 ? "" : "disabled"}>🙈 ซ่อน</button><button class="btn sm p" data-gok ${gp.i >= 0 ? "" : "disabled"}>✔ เลือกชิ้นนี้</button></div>`;
+    const on = box.querySelector(".pkc-gt.on"); if (on) on.scrollIntoView({ block: "nearest" });
   }
+  function gpClose() { const box = gpBox(); if (box) box.remove(); if (gp) clearTimeout(gp.timer); gp = null; }
+  function gpOpen(title, ids, cur, fn) {
+    gpClose();
+    gp = { ids: ids.slice(), i: -1, cur: cur || "", fn, timer: 0, title };
+    const box = document.createElement("div"); box.id = "pkc-grid"; document.body.appendChild(box);
+    box.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-gi],[data-gturn],[data-gclose],[data-gok],[data-ghide]"); if (!t || !gp) return;
+      if (t.dataset.gclose !== undefined) return gpClose();
+      if (t.dataset.gturn) return act("fitView", { turn: Number(t.dataset.gturn) || 0 });
+      if (t.dataset.gok !== undefined) return gpPick();
+      if (t.dataset.ghide !== undefined) return gpHide();
+      gpGo(Number(t.dataset.gi));
+    });
+    box.addEventListener("dblclick", (e) => { const t = e.target.closest("[data-gi]"); if (t && gp) { gp.i = Number(t.dataset.gi); gpPick(); } });
+    gpPlace(); gpDraw();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  function gpGo(k) {
+    if (!gp || !gp.ids.length) return;
+    gp.i = Math.max(0, Math.min(gp.ids.length - 1, k));
+    const id = gp.ids[gp.i];
+    gpDraw();
+    clearTimeout(gp.timer);
+    gp.timer = setTimeout(() => { if (gp && gp.ids[gp.i] === id) { tryGear(id); setTimeout(gpPlace, 50); } }, 250);
+  }
+  function gpPick() { if (!gp || gp.i < 0) return; const id = gp.ids[gp.i], fn = gp.fn; gpClose(); fn(id); }
+  function gpHide() {
+    if (!gp || gp.i < 0) return;
+    act("gearHide", { id: gp.ids[gp.i] });
+    gp.ids.splice(gp.i, 1);
+    if (!gp.ids.length) { gp.i = -1; gpDraw(); return; }
+    gpGo(Math.min(gp.i, gp.ids.length - 1));
+  }
+  window.addEventListener("resize", gpPlace);
   document.addEventListener("keydown", (e) => {
-    if (!pk) return;
-    if (!sheetOpen()) { pk = null; return; }
-    const k = e.key;
-    if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); pkMove(k === "ArrowDown" ? 1 : -1); return; }
-    if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); e.stopImmediatePropagation(); if (dock) act("fitView", { turn: k === "ArrowLeft" ? -45 : 45 }); return; }
-    if (k === "Enter") { const o = pkOps()[pk.i]; if (o) { e.preventDefault(); e.stopImmediatePropagation(); clearTimeout(pk.timer); pk = null; o.click(); } return; }
-    if (k === "Delete") {
-      e.preventDefault(); e.stopImmediatePropagation();
-      const ops = pkOps(), o = ops[pk.i]; if (!o) return;
-      act("gearHide", { id: o.dataset.pick });
-      o.remove();
-      const rest = pkOps(); if (!rest.length) { pk.i = -1; return; }
-      pk.i = Math.min(pk.i, rest.length - 1) - 1; pkMove(1);
-      return;
-    }
-    if (k === "Escape") { const p = pk; pk = null; clearTimeout(p.timer); }
+    if (!gp) return;
+    if (!gpBox()) { gp = null; return; }
+    const k = e.key, c = GCOLS(), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: c, ArrowUp: -c }[k];
+    if (mv) { stop(); gpGo(gp.i < 0 ? 0 : gp.i + mv); return; }
+    if (k === "q" || k === "Q" || k === "e" || k === "E") { stop(); act("fitView", { turn: /q/i.test(k) ? -45 : 45 }); return; }
+    if (k === "Enter") { stop(); gpPick(); return; }
+    if (k === "Delete") { stop(); gpHide(); return; }
+    if (k === "Escape") { stop(); gpClose(); }
   }, true);
 
   // ---------------- ข้อมูลที่ใช้บ่อย ----------------
@@ -200,6 +231,31 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="pkc-mu" style="padding:6px 10px">กดเลือกแล้วใช้ ↑↓ ลองใส่ทีละชิ้น · ←→ หมุน · Delete ซ่อน · Enter เลือก</div>`);
     return out.join("");
   }
+  // =====================================================================
+  // แท็บ 🧹 ชุดการบิน: แยกชาย / หญิง · ตั้งทีละช่อง (ช่องที่ไม่ตั้ง = ไม่เปลี่ยนตอนใส่)
+  // =====================================================================
+  let fG = "";   // เพศที่กำลังตั้ง ("" = ตามเพศที่ลองอยู่)
+  const flyG = () => fG || myG();
+  function flyTab() {
+    const out = [], g = flyG(), m = ((X.flying || {})[g]) || {};
+    if (!X.bagOk) out.push(`<div class="pkc-tip off">ไม่พบ Portkey_Bag · ไอเท็มชุดการบินยังไม่ขึ้นในกระเป๋า</div>`);
+    out.push(`<div class="pkc-tip">ไอเท็ม <b>🧹 ชุดการบิน</b> อยู่ในกระเป๋า หมวด 👔 ชุด (รหัส <b>${esc(X.flyItem || "clothes_flying")}</b>) · ให้ผู้เล่นได้ หรือวางขายในร้านขายของ · ผู้เล่นคลิกขวา > ใส่ชุดการบิน = เปลี่ยน <b>เฉพาะช่องที่ตั้งไว้</b> · อีกครั้ง = ถอด ใส่ชุดเดิมคืน · ระบบเลือกชุดตามเพศของตัวละครเอง</div>`);
+    out.push(`<div class="tabs">${[["M", "👦 ชุดผู้ชาย"], ["F", "👧 ชุดผู้หญิง"]].map(([k, l]) => `<button class="${g === k ? "on" : ""}" data-pkc="fg" data-v="${k}">${l} (${Object.keys(((X.flying || {})[k]) || {}).length})</button>`).join("")}</div>`);
+    out.push(fitBar());
+    if (X.gear) out.push(`<div class="rw"><input id="pkc-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(find)}" /></div>`);
+    out.push(`<div class="sec h"><span class="grow">ชุดการบิน${g === "F" ? "ผู้หญิง" : "ผู้ชาย"}</span></div>`);
+    for (const s of X.slots || []) {
+      const id = m[s.id] || "", n = gearForG(s.id, g).length;
+      const right = `<div class="pkc-acts">${id ? `<button class="btn sm" data-pkc="try" data-v="${esc(id)}">${X.trying === id ? "👁 ลองอยู่" : "👁"}</button>` : ""}<button class="btn sm" data-pkc="fpick" data-v="${esc(s.id)}" ${X.gear ? (n ? "" : "disabled") : ""}>${id ? "เปลี่ยน" : "เลือก"}</button>${X.gear ? "" : `<button class="btn sm" data-pkc="ftype" data-v="${esc(s.id)}">✏️ รหัส</button>`}${id ? `<button class="btn sm d" data-pkc="fclear" data-v="${esc(s.id)}">ล้าง</button>` : ""}</div>`;
+      out.push(SX.row("", id ? pic(id, "") : `<span class="ic">${esc(s.icon)}</span>`, esc(s.th), id ? esc(id) : "ไม่ได้ตั้ง (ไม่เปลี่ยนช่องนี้)", right, false));
+    }
+    return out.join("");
+  }
+  // รายชื่อชุดของช่องนี้ ไม่เอาชิ้นที่ซ่อนไว้ของเพศนี้
+  function gearForG(slot, g) {
+    const all = ((X && X.gear) || {})[slot] || [], hid = new Set(((X && X.hidden) || {})[g] || []), q = find.trim().toLowerCase();
+    return all.filter((x) => !hid.has(x) && (!q || x.toLowerCase().includes(q)));
+  }
   const HOUSES_OF = () => ((X && X.houses) || []).map((x) => x[0]);
 
   // =====================================================================
@@ -248,10 +304,10 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     if (!P()) return `<div class="empty">คุณไม่มีสิทธิ์ในหน้านี้</div>`;
-    const T = [["shop", "👗 ชุดที่ขาย"], ["year", "🎓 ชุดประจำปี"], ["pt", "📍 ตู้ / ร้านตัดผม"], ["set", "⚙️ ตั้งค่า"]];
+    const T = [["shop", "👗 ชุดที่ขาย"], ["year", "🎓 ชุดประจำปี"], ["fly", "🧹 ชุดการบิน"], ["pt", "📍 ตู้ / ร้านตัดผม"], ["set", "⚙️ ตั้งค่า"]];
     const tabs = `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pkc="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
     let body = "";
-    try { body = tab === "pt" ? pointsTab() : tab === "set" ? settingsTab() : tab === "year" ? yearTab() : shopTab(); } catch (e) { body = `<div class="empty">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
+    try { body = tab === "pt" ? pointsTab() : tab === "set" ? settingsTab() : tab === "year" ? yearTab() : tab === "fly" ? flyTab() : shopTab(); } catch (e) { body = `<div class="empty">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
     return `<div class="pkc">${tabs}${body}</div>`;
   }
   function newDraft(id) {
@@ -275,9 +331,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "unhide") { act("gearUnhide", { g: myG() }); return true; }
     if (a === "pick") {
       const slot = d.v, hit = gearFor(slot).slice(0, 500), s = slotInfo(slot);
-      SX.pickList(`เลือก${s.th}${find.trim() ? ` (ค้น "${find.trim()}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Delete ซ่อน · Enter เลือก`, hit.map((x) => [x, x]), draft ? draft.id : "", (v) => { pk = null; newDraft(v); });
-      pk = { i: -1, timer: 0 };
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      gpOpen(`เลือก${s.th}${find.trim() ? ` (ค้น "${find.trim()}")` : ""} · ${hit.length} ชิ้น`, hit, draft ? draft.id : "", (v) => newDraft(v));
       return true;
     }
     if (a === "typeid") { SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic หรือ Back_003_Common", "", (v) => { newDraft(v); }, { max: 100, ok: "ต่อไป" }); return true; }
@@ -293,6 +347,15 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
       SX.renderAll(); return true;
     }
     if (a === "fitg") { act("fitGender", { g: d.v }); return true; }
+    if (a === "fg") { fG = d.v === "F" ? "F" : "M"; if (dock && fG !== myG()) act("fitGender", { g: fG }); SX.renderAll(); return true; }
+    if (a === "fclear") { act("flySet", { g: flyG(), slot: d.v, id: "" }); return true; }
+    if (a === "ftype") { const slot = d.v, g = flyG(); SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic", "", (v) => { if (v) act("flySet", { g, slot, id: v }); }, { max: 100, ok: "บันทึก" }); return true; }
+    if (a === "fpick") {
+      const slot = d.v, g = flyG(), hit = gearForG(slot, g).slice(0, 500), s = slotInfo(slot), cur = (((X.flying || {})[g]) || {})[slot] || "";
+      if (g !== myG()) act("fitGender", { g });
+      gpOpen(`ชุดการบิน${g === "F" ? "ผู้หญิง" : "ผู้ชาย"} · ${s.th} · ${hit.length} ชิ้น`, hit, cur, (v) => act("flySet", { g, slot, id: v }));
+      return true;
+    }
     if (a === "yy") { yYear = Number(d.v) || 1; SX.renderAll(); return true; }
     if (a === "yh") { yHouse = d.v || ""; SX.renderAll(); return true; }
     if (a === "yclear") { act("yearSet", { year: yYear, house: yHouse, slot: d.v, id: "" }); return true; }
@@ -300,9 +363,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "ypick") {
       const slot = d.v, hit = gearFor(slot).slice(0, 500), s = slotInfo(slot), cur = yearMap(yYear, yHouse)[slot] || "";
       yPick = { year: yYear, house: yHouse, slot };
-      SX.pickList(`ชุดประจำ${yearTh(yYear)} · ${s.th}${find.trim() ? ` (ค้น "${find.trim()}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Delete ซ่อน · Enter เลือก`, hit.map((x) => [x, x]), cur, (v) => { pk = null; const yp = yPick; yPick = null; if (yp) act("yearSet", { ...yp, id: v }); });
-      pk = { i: -1, timer: 0 };
-      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      gpOpen(`ชุดประจำ${yearTh(yYear)} · ${s.th}${find.trim() ? ` (ค้น "${find.trim()}")` : ""} · ${hit.length} ชิ้น`, hit, cur, (v) => { const yp = yPick; yPick = null; if (yp) act("yearSet", { ...yp, id: v }); });
       return true;
     }
     if (a === "dcancel") { draft = null; SX.renderAll(); return true; }

@@ -457,4 +457,68 @@ t("/clothescheck shows the year + year outfit", async () => {
   yes(/ลงทะเบียนเรียน ✅/.test(text));
 });
 
+// ---------------- v1.2.0 ชุดการบิน ----------------
+const useFly = (w, pl) => w.bag.client["pkbag:use"](pl, { itemId: "clothes_flying", cmd: "x:pkclothes_fly:fly" });
+t("flying outfit: item made in the bag; admin sets male/female; use = wear only the set slots, again = old clothes back", async () => {
+  const { w, p, act, admin } = setup({ lines: {} });
+  const cat = w.bag.run("catalog");
+  yes(cat.clothes_flying && cat.clothes_flying.category === "clothes" && cat.clothes_flying.label === "ชุดการบิน", JSON.stringify(cat.clothes_flying));
+  yes(/ชุดการบินผู้ชาย/.test(act("flySet", { g: "M", id: "Outfit_022_Common" })));
+  act("flySet", { g: "M", id: "Hand_002_Common" });
+  act("flySet", { g: "F", id: "Outfit_014_Common" });
+  yes(act("flySet", { g: "M", id: "Wand_Oak" }).error);
+  eq(w.page("clothes").state(admin).flying.M, { Outfit: "Outfit_022_Common", Hand: "Hand_002_Common" });
+  // ผู้เล่นใส่ชุดของตัวเองอยู่: หมวก + ชุด
+  p.inv.set("Outfit_001_Basic", 1); p.inv.set("Head_010_Common", 1); p.worn.Outfit = "Outfit_001_Basic"; p.worn.Head = "Head_010_Common";
+  w.clo.run("rec")(p).owned.push("Outfit_001_Basic", "Head_010_Common");
+  w.bag.run("acct")(p).items.clothes_flying = 1;
+  const menu = w.bag.run("dynamicCmds")(p, "clothes_flying");
+  eq(menu.map((x) => x.name), ["🧹 ใส่ชุดการบิน"]);
+  useFly(w, p); await flush(); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common"); eq(p.worn.Hand, "Hand_002_Common");
+  eq(p.worn.Head, "Head_010_Common", "slot not set = not changed");
+  yes(!w.clo.run("wardrobeItems")(p).some((x) => x.id === "Outfit_022_Common"), "flying pieces not in the wardrobe");
+  eq(w.bag.run("dynamicCmds")(p, "clothes_flying").map((x) => x.name), ["🧹 ถอดชุดการบิน"]);
+  eq(w.bag.run("acct")(p).items.clothes_flying, 1, "item not used up");
+  useFly(w, p); await flush(); await flush();
+  eq(p.worn.Outfit, "Outfit_001_Basic"); eq(p.worn.Hand, undefined, "empty slot before = empty again"); eq(p.worn.Head, "Head_010_Common");
+  yes(!p.inv.has("Outfit_022_Common") && !p.inv.has("Hand_002_Common"), "lent pieces taken back");
+  yes(w.adminLog.some((x) => x.type === "clothesFly" && x.d.on === true));
+});
+t("flying outfit: female character gets the female outfit; nothing set = says so; survives rejoin (character), item gone = taken off", async () => {
+  const { w, act } = setup({ lines: {} });
+  const f = w.mkP(6, { name: "Hermione", gender: "female", cid: 2006 });
+  w.bag.run("acct")(f).items.clothes_flying = 1;
+  useFly(w, f); await flush();
+  yes(/ยังไม่ได้ตั้งชุดการบินของผู้หญิง/.test(last(f, "pkclo:toast").msg), last(f, "pkclo:toast").msg);
+  act("flySet", { g: "F", id: "Outfit_014_Common" });
+  useFly(w, f); await flush(); await flush();
+  eq(f.worn.Outfit, "Outfit_014_Common");
+  // เข้าเกมใหม่ เลข player ใหม่ ตัวละครเดิม = ยังใส่อยู่ กดอีกครั้งถอดได้
+  const f2 = w.mkP(16, { name: "Hermione", gender: "female", cid: 2006 });
+  f2.inv.set("Outfit_014_Common", 1); f2.worn.Outfit = "Outfit_014_Common";
+  w.bag.run("acct")(f2).items.clothes_flying = 1;
+  eq(w.clo.run("flying")(f2), true);
+  // ไอเท็มหาย (ให้คนอื่น) = ถอดให้เอง
+  w.bag.run("acct")(f2).items.clothes_flying = 0;
+  for (const p of [f2]) if (w.clo.run("flying")(p) && w.clo.run("flyCount")(p) <= 0) await w.clo.run("flyOff")(p, "item");
+  await flush();
+  eq(f2.worn.Outfit, undefined); yes(!f2.inv.has("Outfit_014_Common"));
+  yes(/ไม่มีไอเท็มชุดการบินแล้ว/.test(last(f2, "pkclo:toast").msg));
+});
+t("flying outfit: effect for other items + /clothescheck line", async () => {
+  const { w, p, act } = setup({ lines: {} });
+  const fx = w.bag.run("customEffects").get("clothesFly");
+  yes(fx && fx.label === "ใส่ / ถอดชุดการบิน");
+  yes(/ยังไม่ได้ตั้ง/.test(fx.check(p) || ""));
+  act("flySet", { g: "M", id: "Back_003_Common" });
+  eq(fx.check(p), null);
+  w.bag.run("acct")(p).items.clothes_flying = 1;
+  fx.run(p, {}, {}); await flush(); await flush();
+  eq(p.worn.Back, "Back_003_Common");
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  const text = w.chat.filter((c) => c[0] === p.id).map((c) => c[1]).join("\n");
+  yes(/ชุดการบิน: ไอเท็มในกระเป๋า 1 ชิ้น · ใส่อยู่ 🧹 · ชุดของผู้ชาย 1 ช่อง/.test(text), text);
+});
+
 done();

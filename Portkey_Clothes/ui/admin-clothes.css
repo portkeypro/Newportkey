@@ -1,4 +1,4 @@
-/* Portkey_Clothes v1.0.0: หน้า 👗 ร้านชุด ในเมนู ADMIN (คลาสขึ้นต้น pkc- ไม่ชนกับ style.css ของ sixski-admin) */
+/* Portkey_Clothes v1.2.0: หน้า 👗 ร้านชุด ในเมนู ADMIN (คลาสขึ้นต้น pkc- ไม่ชนกับ style.css ของ sixski-admin) */
 .pkc-tip { margin: 6px 4px; background: #0f2e1f55; border: 1px solid #1d5a3a; color: #cff3dd; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.5; }
 .pkc-tip.off { background: #3d2a10; border-color: #a86b1f; color: #ffd9a3; }
 .pkc-mu { font-size: 11px; color: #8d8d94; }
@@ -12,3 +12,15 @@
 .pkc-f .tabs { padding: 0; }
 .pkc-pic { overflow: hidden; padding: 0; background: #0f2130; }
 .pkc-pic img { width: 100%; height: 100%; object-fit: cover; }
+/* v1.2.0 หน้าต่างเลือกชุดแบบตารางรูป (ทับหน้าต่างเมนู ADMIN พอดี) */
+#pkc-grid { position: fixed; z-index: 9999; display: flex; flex-direction: column; background: #121215; border: 1px solid #3a3a40; border-radius: 14px; box-shadow: 0 10px 40px #000a; overflow: hidden; --cols: 5; }
+#pkc-grid .pkc-gh, #pkc-grid .pkc-gf { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid #2c2c31; font-size: 13px; color: #e8e8ea; }
+#pkc-grid .pkc-gf { border-bottom: 0; border-top: 1px solid #2c2c31; }
+#pkc-grid .grow { flex: 1; }
+#pkc-grid .pkc-gb { flex: 1; overflow-y: auto; padding: 8px; display: grid; grid-template-columns: repeat(var(--cols), 1fr); gap: 6px; align-content: start; }
+#pkc-grid .pkc-gt { display: flex; flex-direction: column; gap: 4px; padding: 4px; background: #1b1b1f; border: 2px solid #2c2c31; border-radius: 10px; cursor: pointer; color: #c9c9cf; font-size: 10px; text-align: center; }
+#pkc-grid .pkc-gt .ic { width: 100%; aspect-ratio: 1; height: auto; display: flex; align-items: center; justify-content: center; font-size: 28px; border-radius: 8px; background: #0f2130; overflow: hidden; }
+#pkc-grid .pkc-gt .ic img { width: 100%; height: 100%; object-fit: cover; }
+#pkc-grid .pkc-gt span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pkc-grid .pkc-gt.on { border-color: #2f6fdb; background: #1d2a44; color: #fff; }
+#pkc-grid .pkc-gt.cur { box-shadow: inset 0 0 0 1px #e0b04f; }
