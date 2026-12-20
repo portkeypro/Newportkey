@@ -36,56 +36,48 @@
   .toast.show { display: block; }
   .toast.good { background: rgba(20, 40, 24, .92); border-color: #5DCAA5; }
   .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
-  /* v1.8.0 มินิเกมดึงปลา โฉมใหม่: กรอบทองดำ · เหรียญรูปปลา · ระดับความยาก · กล่องเป้าหมาย · ปุ่ม Esc */
-  .game { position: fixed; inset: 0; display: none; pointer-events: none; --gold: #d9b45a; --glow: rgba(176, 120, 255, .55); }
+  /* v1.8.0 มินิเกมดึงปลา โฉมใหม่: ใช้กรอบลายทองจากรูปตัวอย่าง (img/frame_*.webp) · ทุกขนาดเป็นสัดส่วนของจอ */
+  .game { position: fixed; inset: 0; display: none; pointer-events: none; --glow: rgba(176, 120, 255, .45); }
   .game.show { display: block; }
-  .game.rare { --glow: rgba(106, 168, 255, .6); }
-  .game.legend { --glow: rgba(255, 204, 77, .7); }
-  .gpanel { position: absolute; isolation: isolate; left: 50%; top: 3%; transform: translateX(-50%); width: 980px; max-width: 94vw; box-sizing: border-box; padding: 54px 34px 16px; pointer-events: auto; }
-  .gframe { position: absolute; z-index: -1; inset: 34px 0 0; border-radius: 22px; background: linear-gradient(180deg, rgba(22, 18, 14, .95), rgba(10, 9, 8, .93)); border: 2px solid var(--gold); box-shadow: 0 0 0 4px rgba(0,0,0,.55), 0 0 0 5px rgba(217,180,90,.45), 0 0 28px var(--glow), inset 0 0 30px rgba(0,0,0,.7); }
-  .gframe::before, .gframe::after { content: ""; position: absolute; top: 50%; width: 22px; height: 22px; margin-top: -11px; background: var(--gold); transform: rotate(45deg); box-shadow: 0 0 10px var(--glow); }
-  .gframe::before { left: -12px; } .gframe::after { right: -12px; }
-  .gtitle { position: absolute; left: 50%; top: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 8px 30px 8px 12px; border-radius: 16px; background: linear-gradient(180deg, #1d1710, #0d0b08); border: 2px solid var(--gold); box-shadow: 0 0 18px var(--glow); white-space: nowrap; }
-  .crest { width: 52px; height: 60px; flex: none; display: flex; align-items: center; justify-content: center; font: 900 30px Georgia, serif; color: #2a1c06; background: linear-gradient(180deg, #f6dc8e, #b4872e); clip-path: polygon(50% 0, 100% 14%, 100% 62%, 50% 100%, 0 62%, 0 14%); }
-  .gtitle h1 { margin: 0; font-size: 30px; font-weight: 900; color: #ffe29a; text-shadow: 0 2px 4px #000, 0 0 12px rgba(255, 210, 120, .45); line-height: 1.05; }
-  .gtitle small { display: block; text-align: center; font: 700 13px Georgia, serif; letter-spacing: 2px; color: #e9d7a8; margin-top: 2px; }
-  .grow { position: relative; display: flex; align-items: center; gap: 18px; }
-  .medal { width: 104px; height: 104px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1f3a48, #08141a 70%); border: 3px solid var(--gold); box-shadow: 0 0 0 4px rgba(0,0,0,.6), 0 0 16px var(--glow); font-size: 46px; overflow: hidden; }
-  .medal img { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
-  .track { position: relative; flex: 1; height: 84px; border-radius: 42px; background: radial-gradient(ellipse at 50% 50%, rgba(120, 230, 255, .35), rgba(0,0,0,0) 60%), linear-gradient(180deg, #0d5a72, #07303f 55%, #0a4458); border: 2px solid var(--gold); box-shadow: inset 0 0 18px rgba(0,0,0,.7), 0 0 10px rgba(110, 220, 255, .35); overflow: hidden; cursor: grab; touch-action: none; }
-  .track::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: linear-gradient(90deg, rgba(190,240,255,0), rgba(190,240,255,.55), rgba(190,240,255,0)); }
+  .game.rare { --glow: rgba(106, 168, 255, .55); }
+  .game.legend { --glow: rgba(255, 204, 77, .6); }
+  .gpanel { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 61.6vw; aspect-ratio: 1030 / 340; background: url(img/frame_panel.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 0 0.837vw var(--glow)); pointer-events: auto; }
+  .gpanel > * { position: absolute; box-sizing: border-box; }
+  .medal { left:8.252%;top:43.529%;width:8.155%;height:24.706%; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1c3644, #070f14 72%); font-size: 2.392vw; overflow: hidden; }
+  .medal img { width: 100%; height: 100%; object-fit: contain; transform: scale(1.25); filter: drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
+  .track { left:19.515%;top:45.588%;width:61.845%;height:21.765%; border-radius: 2.213vw; background: radial-gradient(ellipse at 50% 50%, rgba(150, 235, 255, .28), rgba(0,0,0,0) 62%), linear-gradient(180deg, #0f6f8c, #0a4258 50%, #0d5a73); box-shadow: inset 0 0 0.837vw rgba(0,0,0,.65), inset 0 0 0.179vw rgba(160,235,255,.7); overflow: hidden; cursor: grab; touch-action: none; }
+  .track::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: linear-gradient(90deg, rgba(190,240,255,0), rgba(190,240,255,.6), rgba(190,240,255,0)); }
   .track.drag { cursor: grabbing; }
-  .zone { position: absolute; top: 6px; bottom: 6px; border-radius: 30px; background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.14) 35%, rgba(255,226,140,.14) 65%, rgba(255,226,140,0)); border-left: 3px solid #ffe08a; border-right: 3px solid #ffe08a; box-shadow: 0 0 14px rgba(255, 214, 110, .55); }
-  .zone::after { content: ""; position: absolute; left: 50%; top: -6px; bottom: -6px; width: 3px; margin-left: -1.5px; background: linear-gradient(180deg, rgba(255,240,180,0), #fff1b8, rgba(255,240,180,0)); box-shadow: 0 0 10px #ffd75e; }
-  .zone.in { background: linear-gradient(90deg, rgba(255,226,140,.05), rgba(255,226,140,.32) 35%, rgba(255,226,140,.32) 65%, rgba(255,226,140,.05)); }
-  .shadow { position: absolute; top: 30px; width: 44px; height: 24px; margin-left: -22px; border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
+  .zone { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.12) 35%, rgba(255,226,140,.12) 65%, rgba(255,226,140,0)); }
+  .zone::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 0.179vw; margin-left: -0.090vw; background: linear-gradient(180deg, rgba(255,240,180,.2), #fff1b8 30%, #fff1b8 70%, rgba(255,240,180,.2)); box-shadow: 0 0 0.598vw #ffd75e, 0 0 0.239vw #fff; }
+  .zone.in { background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.3) 35%, rgba(255,226,140,.3) 65%, rgba(255,226,140,0)); }
+  .shadow { position: absolute; top: 30%; width: 2.631vw; height: 40%; margin-left: -1.316vw; border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
   .shadow.show { display: block; }
-  .fishsvg { position: absolute; top: 24px; width: 56px; height: 36px; margin-left: -28px; filter: drop-shadow(0 0 6px rgba(200, 240, 255, .8)); }
-  .diff { width: 130px; flex: none; text-align: center; }
-  .diff small { display: block; font-size: 14px; font-weight: 700; color: #e9d7a8; }
-  .diff b { display: block; font-size: 26px; font-weight: 900; color: #fff3d2; text-shadow: 0 2px 4px #000; margin: 2px 0; }
-  .stars { font-size: 24px; letter-spacing: 4px; color: #4d473c; }
-  .stars i { font-style: normal; color: #ffcc4d; text-shadow: 0 0 8px rgba(255, 204, 77, .8); }
-  .pwrap { margin: 8px 140px 0 122px; }
-  .plabel { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: #e9d7a8; margin-bottom: 4px; }
-  .pbar { position: relative; height: 12px; border-radius: 7px; background: linear-gradient(90deg, #5b1c18, #3a3214 50%, #173a1c); border: 1px solid rgba(217,180,90,.6); overflow: visible; }
-  .pbar i { display: block; height: 100%; width: 30%; border-radius: 7px; background: #ffd75e; box-shadow: 0 0 8px rgba(255, 215, 94, .6); }
-  .pbar em { position: absolute; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: radial-gradient(circle, #fff3c4, #c99a43); border: 2px solid #2a1c06; box-shadow: 0 0 8px #ffd75e; }
-  .gmsg { margin-top: 8px; text-align: center; font-size: 17px; font-weight: 800; min-height: 24px; text-shadow: 0 1px 3px #000; }
-  .ghelp { margin-top: 4px; display: flex; justify-content: center; align-items: center; gap: 16px; font-size: 14px; font-weight: 700; color: #f1e6c8; text-shadow: 0 1px 2px #000; }
-  .ghelp .sep { width: 1px; height: 18px; background: var(--gold); opacity: .7; }
-  .ghelp kbd, .gesc kbd { display: inline-block; min-width: 20px; padding: 1px 6px; margin-right: 4px; border-radius: 5px; border: 1px solid var(--gold); background: #1b150d; color: #ffe29a; font: inherit; font-weight: 900; text-align: center; }
-  .gtarget { position: absolute; right: 2.5%; top: 32%; width: 200px; box-sizing: border-box; padding: 12px 14px 14px; text-align: center; border-radius: 14px; background: linear-gradient(180deg, rgba(22, 18, 14, .93), rgba(10, 9, 8, .9)); border: 2px solid var(--gold); box-shadow: 0 0 0 3px rgba(0,0,0,.5), 0 0 18px var(--glow); }
-  .gtarget h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(217,180,90,.5); font-size: 19px; font-weight: 900; color: #ffe29a; }
-  .gtarget .tpic { height: 76px; display: flex; align-items: center; justify-content: center; font-size: 46px; }
-  .gtarget .tpic img { width: 96px; height: 76px; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
-  .gtarget b { display: block; font-size: 18px; color: #fff3d2; margin-top: 4px; }
-  .gtarget .ttier { font-size: 13px; font-weight: 700; color: #e9d7a8; }
+  .fishsvg { position: absolute; top: 22%; height: 56%; width: 4.665vw; margin-left: -2.332vw; filter: drop-shadow(0 0 0.299vw rgba(200, 240, 255, .8)); }
+  .diff { left:82.718%;top:44.118%;width:11.942%;height:27.941%; text-align: center; text-shadow: 0 2px 4px #000; }
+  .diff small { display: block; font-size: 0.897vw; font-weight: 700; color: #efe2bf; }
+  .diff b { display: block; font-size: 1.495vw; font-weight: 900; color: #fff7e2; margin: 0.239vw 0 0.120vw; }
+  .stars { font-size: 1.376vw; letter-spacing: 0.299vw; color: #45413a; }
+  .stars i { font-style: normal; color: #ffcc4d; text-shadow: 0 0 0.478vw rgba(255, 204, 77, .9); }
+  .plabel { left:23.107%;top:70.588%;width:56.311%;height:6.471%; display: flex; justify-content: space-between; align-items: center; font-size: 0.837vw; font-weight: 700; color: #efe2bf; text-shadow: 0 1px 2px #000; }
+  .pbar { left:22.913%;top:78.235%;width:55.922%;height:3.529%; border-radius: 0.359vw; background: #12100c; box-shadow: inset 0 0 0 1px rgba(217,180,90,.55); }
+  .pbar i { display: block; height: 100%; width: 30%; border-radius: 0.359vw; background: #ffd75e; box-shadow: 0 0 0.478vw rgba(255, 215, 94, .6); }
+  .pbar em { position: absolute; top: 50%; width: 1.435vw; height: 1.435vw; margin: -0.718vw 0 0 -0.718vw; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff3c4, #d7a64a 55%, #6b4a14); border: 1px solid #2a1c06; box-shadow: 0 0 0.478vw #ffd75e; }
+  .ghelp { left:20.583%;top:85.882%;width:57.087%;height:11.765%; display: flex; justify-content: center; align-items: center; gap: 0.957vw; font-size: 0.897vw; font-weight: 700; color: #f6ecd2; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+  .ghelp .sep { width: 1px; height: 55%; background: #d9b45a; opacity: .8; }
+  .ghelp kbd, .gesc kbd { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-right: .25em; border-radius: .3em; border: 1px solid #d9b45a; background: #1b150d; color: #ffe29a; font: inherit; font-weight: 900; text-align: center; }
+  .gmsg { left:20.583%;top:99.412%;width:57.087%;height:8.824%; text-align: center; font-size: 0.957vw; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .gtarget { position: absolute; left: 84.33vw; top: 26.6vh; width: 14.35vw; aspect-ratio: 240 / 310; background: url(img/frame_target.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 0 0.598vw var(--glow)); text-align: center; text-shadow: 0 2px 4px #000; }
+  .gtarget > * { position: absolute; left: 10%; right: 10%; }
+  .gtarget .tpic { top: 22%; height: 26%; display: flex; align-items: center; justify-content: center; font-size: 2.631vw; }
+  .gtarget .tpic img { height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
+  .gtarget b { top: 51%; font-size: 1.016vw; color: #fff7e2; }
+  .gtarget .ttier { top: 59.5%; font-size: 0.777vw; font-weight: 700; color: #efe2bf; }
   .game.rare .gtarget .ttier { color: #8fc0ff; } .game.legend .gtarget .ttier { color: #ffd75e; }
-  .gtarget .tl { margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(217,180,90,.5); font-size: 13px; font-weight: 700; color: #e9d7a8; }
-  .gtarget .tl span { display: block; font-size: 22px; font-weight: 900; color: #fff3d2; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .gtarget .tl { top: 69%; padding-top: 5%; border-top: 1px solid rgba(217,180,90,.55); font-size: 0.777vw; font-weight: 700; color: #efe2bf; }
+  .gtarget .tl span { display: block; font-size: 1.196vw; font-weight: 900; color: #fff7e2; margin-top: 3%; font-variant-numeric: tabular-nums; }
   .gtarget .tl.low span { color: #ff9a8a; }
-  .gesc { position: absolute; left: 2.5%; bottom: 5%; padding: 8px 16px; border-radius: 12px; background: rgba(14, 11, 8, .88); border: 2px solid var(--gold); font-size: 18px; font-weight: 800; color: #fff3d2; pointer-events: auto; cursor: pointer; }
+  .gesc { position: absolute; left: 1.2vw; bottom: 2.7vh; width: 10.17vw; aspect-ratio: 170 / 85; background: url(img/frame_esc.webp) center / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; font-size: 1.2vw; font-weight: 800; color: #fff7e2; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; }
   .leapbox { position: fixed; left: 50%; top: 46%; width: 0; height: 0; display: none; }
   .leapbox.show { display: block; }
   .leapbox .fl { position: absolute; left: -60px; top: -120px; animation: leap 1.4s cubic-bezier(.3, .7, .4, 1) both; }
@@ -151,25 +143,19 @@
 <div class="toast" id="toast"></div>
 <div class="game" id="game">
   <div class="gpanel">
-    <div class="gframe"></div>
-    <div class="gtitle"><span class="crest">H</span><div><h1>ดึงปลาขึ้นมา!</h1><small>FISHING MINIGAME</small></div></div>
-    <div class="grow">
-      <div class="medal" id="gMedal">🐟</div>
-      <div class="track" id="track">
-        <div class="zone" id="zone"></div>
-        <div class="shadow" id="shadow"></div>
-        <svg class="fishsvg" id="gFish" viewBox="0 0 56 36" aria-hidden="true"><path d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg>
-      </div>
-      <div class="diff"><small>ระดับความยาก</small><b id="gDiff">ปกติ</b><div class="stars" id="gStars"></div></div>
+    <div class="medal" id="gMedal">🐟</div>
+    <div class="track" id="track">
+      <div class="zone" id="zone"></div>
+      <div class="shadow" id="shadow"></div>
+      <svg class="fishsvg" id="gFish" viewBox="0 0 56 36" aria-hidden="true"><path d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg>
     </div>
-    <div class="pwrap">
-      <div class="plabel"><span>แรงดึงสาย</span><span id="gPct">30%</span></div>
-      <div class="pbar"><i id="gBar"></i><em id="gKnob"></em></div>
-    </div>
-    <div class="gmsg" id="gMsg"></div>
+    <div class="diff"><small>ระดับความยาก</small><b id="gDiff">ปกติ</b><div class="stars" id="gStars"></div></div>
+    <div class="plabel"><span>แรงดึงสาย</span><span id="gPct">30%</span></div>
+    <div class="pbar"><i id="gBar"></i><em id="gKnob"></em></div>
     <div class="ghelp"><span>🖱 เลื่อนเมาส์ซ้ายขวา เพื่อครอบปลาไว้ในวงแสง</span><span class="sep"></span><span><kbd>A</kbd><kbd>D</kbd> ขยับวงแสง</span></div>
+    <div class="gmsg" id="gMsg"></div>
   </div>
-  <div class="gtarget"><h3>➶ เป้าหมาย</h3><div class="tpic" id="gTPic">🐟</div><b id="gTName">ปลาปริศนา</b><div class="ttier" id="gTTier"></div><div class="tl" id="gTl">⏱ จับให้ได้ภายในเวลา<span id="gTime"></span></div></div>
+  <div class="gtarget"><div class="tpic" id="gTPic">🐟</div><b id="gTName">ปลาปริศนา</b><div class="ttier" id="gTTier"></div><div class="tl" id="gTl">⏱ จับให้ได้ภายในเวลา<span id="gTime"></span></div></div>
   <div class="gesc" id="gEsc"><kbd>Esc</kbd> ยกเลิก</div>
 </div>
 <div class="flash" id="flash"></div>
