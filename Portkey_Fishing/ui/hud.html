@@ -54,6 +54,8 @@
   .shadow { position: absolute; top: 30%; width: 2.631vw; height: 40%; margin-left: -1.316vw; border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
   .shadow.show { display: block; }
   .fishsvg { position: absolute; top: 22%; height: 56%; width: 4.665vw; margin-left: -2.332vw; filter: drop-shadow(0 0 0.299vw rgba(200, 240, 255, .8)); }
+  .fishimg { position: absolute; top: -4%; height: 108%; width: 14%; margin-left: -7%; object-fit: contain; display: none; filter: drop-shadow(0 0 5px rgba(200, 240, 255, .7)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .fishimg.show { display: block; }
   .diff { left:82.718%;top:44.118%;width:11.942%;height:27.941%; text-align: center; text-shadow: 0 2px 4px #000; }
   .diff small { display: block; font-size: 0.897vw; font-weight: 700; color: #efe2bf; }
   .diff b { display: block; font-size: 1.495vw; font-weight: 900; color: #fff7e2; margin: 0.239vw 0 0.120vw; }
@@ -147,6 +149,7 @@
     <div class="track" id="track">
       <div class="zone" id="zone"></div>
       <div class="shadow" id="shadow"></div>
+      <img class="fishimg" id="gFishImg" alt="">
       <svg class="fishsvg" id="gFish" viewBox="0 0 56 36" aria-hidden="true"><path d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg>
     </div>
     <div class="diff"><small>ระดับความยาก</small><b id="gDiff">ปกติ</b><div class="stars" id="gStars"></div></div>
@@ -235,6 +238,7 @@
     z.classList.toggle("in", G.inside);
     $("gFish").style.left = `${G.f * 100}%`;
     $("gFish").style.transform = `scaleX(${G.vel < 0 ? -1 : 1})`;
+    const fi = $("gFishImg"); fi.style.left = `${G.f * 100}%`; fi.style.transform = `scaleX(${G.vel < 0 ? 1 : -1})`; // รูปปลาหันซ้าย: ว่ายขวา = กลับด้าน
     $("shadow").style.left = `${G.target * 100}%`;
     $("gPct").textContent = `${Math.round(G.p * 100)}%`;
     const b = $("gBar"), col = G.p > 0.66 ? "#7fe0a0" : G.p > 0.33 ? "#ffd75e" : "#ff8a7a"; b.style.width = `${G.p * 100}%`; b.style.background = col;
@@ -284,6 +288,9 @@
     $("gTName").textContent = d.label ? String(d.label) : "ปลาปริศนา";
     const pic = (box) => { const ic = d.icon ? String(d.icon) : "🐟"; box.textContent = ic; if (!d.image) return; const im = document.createElement("img"); im.alt = ""; im.src = String(d.image); im.onerror = () => { box.textContent = ic; }; box.textContent = ""; box.append(im); };
     pic($("gMedal")); pic($("gTPic"));
+    const fimg = $("gFishImg"), fsvg = $("gFish");
+    const useSvg = () => { fimg.classList.remove("show"); fsvg.style.display = ""; };
+    if (d.image) { fimg.onerror = useSvg; fimg.src = String(d.image); fimg.classList.add("show"); fsvg.style.display = "none"; } else useSvg();
     $("gFish").querySelector("path").setAttribute("fill", COLOR[d.tier] || COLOR.common);
     $("shadow").classList.toggle("show", !!d.revelio);
     keys = { l: false, r: false };

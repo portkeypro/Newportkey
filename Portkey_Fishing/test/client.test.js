@@ -327,6 +327,9 @@ test("v1.8 page minigame: difficulty stars, target box name + picture, mm:ss tim
   assert.strictEqual(pg.els.gTTier.textContent, "(ระดับหายาก)");
   assert.ok((pg.els.gTPic.kids || []).some((k) => k.tag === "img" && k.src === "img/fish_trout.webp"));
   assert.strictEqual(pg.els.gTime.textContent, "01:30");
+  assert.strictEqual(pg.els.gFishImg.src, "img/fish_trout.webp", "real fish picture swims in the bar");
+  assert.ok(pg.els.gFishImg.classList.contains("show"));
+  assert.strictEqual(pg.els.gFish.style.display, "none", "plain svg fish hidden");
   pg.frame(50); pg.frame(50);
   assert.ok(parseFloat(pg.els.gKnob.style.left) >= 0, "pull knob follows the bar");
   pg.els.gEsc.on.click();
