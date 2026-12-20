@@ -1,0 +1,37 @@
+// เทสหน้า ADMIN › จัดการยศ › 💾 บันทึก / คืนค่า (v1.11.0) · node sixski-admin/test/snapui.test.js [ภาพ.png]
+const { chromium } = require("playwright");
+const path = require("path");
+(async () => {
+  let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, i || ""); } };
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
+  await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
+  const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
+  await fire("ui:boot", { pos: null, perms: {}, head: true, me: { name: "H", id: "1" }, state: {}, players: [] });
+  await fire("ui:perms", { perms: {}, head: true, lv: 0 });
+  await fire("ui:ranks", { head: { id: "head", name: "Head_Admin", color: "#fc0" }, colors: ["#fc0", "#0cf"], ranks: [], topics: [], members: [], players: [] });
+  await page.evaluate(() => go("ranks"));
+  await page.click('[data-rtab="snap"]');
+  const last = (a) => page.evaluate((x) => window.sent.filter((s) => s.action === x).pop(), a);
+  ok("tab asks for list", !!(await last("snapList")));
+  await fire("ui:data", { kind: "snaps", data: { keep: 10, list: [{ id: "20261220-100000-000", at: "2026-12-20T10:00:00Z", by: "Head", label: "ก่อนเบต้า", count: 25, res: ["sixski-hud", "Portkey_Fishing"] }] } });
+  const txt = () => page.$eval("#content", (e) => e.textContent);
+  ok("list shown", /ก่อนเบต้า/.test(await txt()) && /25 ไฟล์ จาก 2 ระบบ/.test(await txt()), await txt());
+  await page.fill("#snap-label", "ชุดใหม่");
+  await page.click('[data-do="snapSave"]');
+  const sv = await last("snapSave");
+  ok("save sends label", sv && sv.label === "ชุดใหม่", JSON.stringify(sv));
+  await page.click('[data-snapr="20261220-100000-000"]');
+  ok("restore asks first", /คืนค่าทุกระบบ/.test(await page.$eval("#sheet-box", (e) => e.textContent)));
+  ok("not sent before confirm", !(await last("snapRestore")));
+  await page.click("#sheet-box [data-ok]");
+  const rs = await last("snapRestore");
+  ok("restore sends id", rs && rs.id === "20261220-100000-000", JSON.stringify(rs));
+  await fire("ui:data", { kind: "snaps", data: { keep: 10, list: [], restored: { id: "x", res: ["sixski-hud", "Portkey_Fishing"], failed: [], backup: "y" } } });
+  ok("restart list shown", /ensure sixski-hud/.test(await txt()) && /ensure Portkey_Fishing/.test(await txt()));
+  if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
+  ok("no page errors", !errs.length, errs.join(" | "));
+  await b.close();
+  console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();

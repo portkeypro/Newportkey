@@ -526,8 +526,8 @@ const RENDER = {
   },
 
   ranks() {
-    const tabs = `<div class="tabs"><button class="${S.rankTab === "ranks" ? "on" : ""}" data-rtab="ranks">ยศ & สิทธิ์</button><button class="${S.rankTab === "menu" ? "on" : ""}" data-rtab="menu">เมนูซ้าย</button></div>`;
-    return tabs + (S.rankTab === "menu" ? renderMenuEditor() : renderRankEditor());
+    const tabs = `<div class="tabs"><button class="${S.rankTab === "ranks" ? "on" : ""}" data-rtab="ranks">ยศ & สิทธิ์</button><button class="${S.rankTab === "menu" ? "on" : ""}" data-rtab="menu">เมนูซ้าย</button><button class="${S.rankTab === "snap" ? "on" : ""}" data-rtab="snap">💾 บันทึก / คืนค่า</button></div>`;
+    return tabs + (S.rankTab === "menu" ? renderMenuEditor() : S.rankTab === "snap" ? renderSnaps() : renderRankEditor());
   },
 
   activity() {
@@ -558,6 +558,21 @@ function presetText(b) {
 }
 const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ""}` : `${m} นาที`);
 const dayLabel = (min) => (min % 60 === 0 ? `${min / 60} ชม.` : `${min} นาที`);
+
+// ---------- 💾 บันทึก / คืนค่า ตั้งค่าทุกระบบ (v1.11.0 · เฉพาะ Head_Admin) ----------
+const snapWhen = (iso) => { const d = new Date(iso); return isNaN(d) ? "-" : d.toLocaleString("th-TH", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" }); };
+function renderSnaps() {
+  const D = S.snaps;
+  if (!D) return `<div class="empty">กำลังโหลด…</div>`;
+  const out = [`<div class="sec">เก็บค่าตั้งของทุกระบบในเมนูแอดมิน (ไม่รวมข้อมูลผู้เล่น) · เก็บ ${D.keep || 10} ชุดล่าสุด</div>`,
+    `<div class="rw"><input id="snap-label" class="in" style="flex:1" maxlength="40" placeholder="ชื่อชุด (ไม่ใส่ก็ได้) เช่น ก่อนเปิด Close Beta" data-keep="no" /><button class="btn p" data-do="snapSave">💾 บันทึกค่าตอนนี้</button></div>`];
+  const R = D.restored;
+  if (R) out.push(`<div class="sec h">↩ คืนค่าแล้ว · restart ระบบเหล่านี้ใน console</div>`,
+    `<div class="rw"><div class="t"><div class="a" style="user-select:text;font-family:monospace">${R.res.map((r) => `ensure ${esc(r)}`).join("<br>")}</div>${R.failed && R.failed.length ? `<div class="b" style="color:#e66">เขียนไม่ได้: ${esc(R.failed.join(", "))}</div>` : ""}<div class="b">ค่าก่อนคืนถูกบันทึกเป็นชุด "ก่อนคืนค่า" ไว้แล้ว</div></div></div>`);
+  out.push(`<div class="sec h"><span class="grow">ชุดที่บันทึกไว้ (${D.list.length})</span><button class="btn sm" data-do="snapList">↻ รีเฟรช</button></div>`);
+  out.push(D.list.map((x) => row("", `<span class="ic">💾</span>`, esc(x.label || snapWhen(x.at)), `${x.label ? esc(snapWhen(x.at)) + " · " : ""}โดย ${esc(x.by)} · ${x.count} ไฟล์ จาก ${(x.res || []).length} ระบบ`, `<button class="btn sm d" data-snapr="${esc(x.id)}" data-name="${esc(x.label || snapWhen(x.at))}">↩ คืนค่า</button>`, false)).join("") || `<div class="empty">ยังไม่มีชุดที่บันทึก</div>`);
+  return out.join("");
+}
 
 // ---------- 👑 ยศ & สิทธิ์ ----------
 function renderRankEditor() {
@@ -724,7 +739,10 @@ $("content").addEventListener("click", (e) => {
   if (d.sc) return shortcutEdit(d.sc);
   if (d.scmv || d.sced || d.scdel) return shortcutBtn(d);
   // ยศ
-  if (d.rtab) { S.rankTab = d.rtab; if (d.rtab === "menu") S.menuDraft = null; return renderAll(); }
+  if (d.rtab) { S.rankTab = d.rtab; if (d.rtab === "menu") S.menuDraft = null; if (d.rtab === "snap") emit("snapList"); return renderAll(); }
+  if (d.do === "snapList") return emit("snapList");
+  if (d.do === "snapSave") { const inp = $("snap-label"); emit("snapSave", { label: inp ? inp.value.trim() : "" }); if (inp) inp.value = ""; return; }
+  if (d.snapr) return askText("คืนค่า", `คืนค่าทุกระบบเป็นชุด "${d.name}" ? ค่าตอนนี้จะถูกบันทึกเป็นชุด "ก่อนคืนค่า" ก่อน แล้วต้อง restart ระบบตามรายการ`, null, () => emit("snapRestore", { id: d.snapr }), { ok: "↩ คืนค่า", danger: true });
   if (d.rank) { S.selRank = d.rank; S.editColor = null; S.renaming = null; return renderAll(); }
   if (d.rmove) { e.stopPropagation(); return emit("rkMove", { id: d.rmove, dir: Number(d.dir) }); }
   if (d.color) { S.editColor = d.color; return renderAll(); }
@@ -1071,7 +1089,7 @@ onEvent("ui:data", (msg) => {
   if (msg.kind === "bans") S.bansCount = (msg.data || []).length;
   if (msg.kind === "overview" && msg.data) { S.bansCount = msg.data.bans; if (msg.data.clock) { S.clock = msg.data.clock; S.clockAt = Date.now(); } }
   if (msg.kind === "settings" && msg.data) { S.clock = msg.data; S.clockAt = Date.now(); }
-  if (S.page === msg.kind || ((msg.kind === "needsCfg" || msg.kind === "hudCfg") && S.page === "needscfg") || (msg.kind === "selfInfo" && S.page === "self") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
+  if (S.page === msg.kind || (msg.kind === "snaps" && S.page === "ranks") || ((msg.kind === "needsCfg" || msg.kind === "hudCfg") && S.page === "needscfg") || (msg.kind === "selfInfo" && S.page === "self") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
 });
 onEvent("ui:clock", (c) => { if (c) { S.clock = c; S.clockAt = Date.now(); } tickClock(); });
 onEvent("ui:pos", (p) => {

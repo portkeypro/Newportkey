@@ -95,7 +95,7 @@ function sec(o = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "adm-"));
     const resDir = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
     fs.copyFileSync(path.join(__dirname, "..", "package.json"), path.join(resDir, "package.json"));
-    fs.copyFileSync(path.join(__dirname, "..", "server", "security.js"), path.join(resDir, "server", "security.js"));
+    fs.copyFileSync(path.join(__dirname, "..", "server", "security.js"), path.join(resDir, "server", "security.js")); fs.copyFileSync(path.join(__dirname, "..", "server", "snapshots.js"), path.join(resDir, "server", "snapshots.js"));
     fs.mkdirSync(path.join(root, "data", "sixski-admin"), { recursive: true });
     fs.writeFileSync(path.join(root, "data", "sixski-admin", "security.json"), JSON.stringify({ discord: { url: URL, on: { join: true } } }));
     const f = fakeFetch([204]); const errors = [], logs = [], players = [], on = {}, cl = {}, timers = [];
