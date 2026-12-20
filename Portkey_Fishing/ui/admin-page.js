@@ -71,7 +71,7 @@
     return `<div class="pf-tip">ไปยืนริมน้ำ <b>หันหน้าเข้าน้ำ</b> แล้วกด ＋ · ผู้เล่นยืนในรัศมีแล้วร่ายเวทใส่น้ำ = เหวี่ยงเบ็ด ตัวละครจะหันเข้าน้ำเอง · จุดเก่า: ยืนหันเข้าน้ำแล้วกด 🧭</div>
       <div class="pf-chips"><span class="pf-chip on" data-pf="sadd">＋ จุดตกปลาตรงที่ฉันยืน</span></div>
       ${rows || `<div class="empty">ยังไม่มีจุดตกปลา</div>`}
-      <div class="sec h">⚙️ ตั้งค่า</div>${SX.row(`data-pf="srad"`, `<span class="ic">📏</span>`, "รัศมีค่ากลาง", `${X.spotRadiusM} ม.`, `<span class="ch">›</span>`)}`;
+      <div class="sec h">⚙️ ตั้งค่า</div>${SX.row(`data-pf="srad"`, `<span class="ic">📏</span>`, "รัศมีค่ากลาง", `${X.spotRadiusM} ม.`, `<span class="ch">›</span>`)}${X.hintFadeSec === undefined ? "" : SX.row(`data-pf="hfade"`, `<span class="ic">⏳</span>`, "ป้ายจุดตกปลาจางหายหลัง", X.hintFadeSec ? `${X.hintFadeSec} วิ` : "โชว์ตลอด", `<span class="ch">›</span>`)}`;
   }
   // ---------------- ⏱ เวลา (v1.5.0) ----------------
   function timeTab() {
@@ -175,6 +175,7 @@
     if (a === "hreset") { act("timing", { hand: { reset: true, test: true } }); return true; }
     if (a === "ltest") { act("timing", { leap: { test: true } }); return true; }
     if (a === "lreset") { act("timing", { leap: { reset: true, test: true } }); return true; }
+    if (a === "hfade") { askNum("ป้ายจุดตกปลาจางหายหลัง (0 = โชว์ตลอด)", X.hintFadeSec, "วินาที", 0, 120, (n) => act("settings", { hintFadeSec: n })); return true; }
     if (a === "srad") { askNum("รัศมีค่ากลาง", X.spotRadiusM, "เมตร", 1, 100, (n) => act("settings", { spotRadiusM: n })); return true; }
     return true;
   }

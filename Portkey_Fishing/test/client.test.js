@@ -88,7 +88,9 @@ test("shows 'near spot' hint when standing inside a spot range", () => {
   assert.strictEqual(c.lastView("fish:near").near, false);
   c.setPos({ x: 300, y: 0, z: 0 });
   c.tick();
-  assert.deepStrictEqual(c.lastView("fish:near"), { near: true, name: "Lake" });
+  assert.deepStrictEqual(c.lastView("fish:near"), { near: true, name: "Lake", fade: 5 });
+  c.server("pkfish:spots", { list: [{ id: "s1", name: "Lake", x: 0, y: 0, z: 0, r: 800 }], hintFadeSec: 0 }); // v1.7.3 แอดมินตั้ง 0 = โชว์ตลอด
+  assert.deepStrictEqual(c.lastView("fish:near"), { near: true, name: "Lake", fade: 0 });
 });
 
 test("phase + revelio go to the page; catch plays the Accio clip for 3s", () => {

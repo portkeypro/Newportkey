@@ -131,7 +131,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.7.2 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.7.3 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -389,7 +389,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.7.2"));
+  assert.ok(t.includes("Portkey_Fishing v1.7.3"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1140,6 +1140,23 @@ test("v1.7 cast sends the game's fish-looking moves for the wait; admin picks tw
   assert.ok(p.chat.some((l) => l.includes("wait moves off")), p.chat.join("\n"));
 });
 
+test("v1.7.3 spot hint fades: default 5 s sent with spots, admin sets 0-120 (0 = always), saved", () => {
+  const dir = tmp();
+  const w = makeWorld(withSpotNew(dir), { perms: ADMIN_PERMS });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  w.client("pkfish:hello", adm);
+  assert.strictEqual(adm.last("pkfish:spots").hintFadeSec, 5);
+  assert.strictEqual(w.page().state(adm).hintFadeSec, 5);
+  w.admin(adm, "settings", { hintFadeSec: 0 });
+  assert.strictEqual(adm.last("pkfish:spots").hintFadeSec, 0);
+  w.admin(adm, "settings", { hintFadeSec: 500 });
+  assert.strictEqual(adm.last("pkfish:spots").hintFadeSec, 120);
+  w.flush();
+  const w2 = makeWorld(dir);
+  const p = w2.addPlayer(makePlayer(2, "acc2", "Ron"));
+  w2.client("pkfish:hello", p);
+  assert.strictEqual(p.last("pkfish:spots").hintFadeSec, 120, "kept after restart");
+});
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok - ${name}`); } catch (e) { failed++; console.log(`FAIL - ${name}\n  ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n  ") : e}`); }
