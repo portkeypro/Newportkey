@@ -8,7 +8,7 @@
 // - ยาในกระเป๋า คลิกขวา › ดื่ม = ฮีล / มานา / พลังงาน ตามที่ตั้งในสูตร
 // - ยาที่กำลังปรุงผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟแจก ออกเกมแล้วเข้าใหม่ยังอยู่ เวลายังเดินต่อ
 // - คำสั่งแชทเป็นภาษาอังกฤษ (แชทเกมไม่มีฟอนต์ไทย):
-//   /potioncheck · /potionstation [ชื่อ] · /potionstationdel · /potionstations · /potionmodel [game|table] · /potionkit · /potiondone
+//   /potioncheck · /potionstation [ชื่อ] · /potionpot [ชื่อ] · /potionmove หน้า 10 · /potionrotate 15|me · /potionstationdel · /potionstations · /potionmodel [game|table] · /potionkit · /potiondone
 // - v1.5.0 หม้อของเกม (blueprint) ที่มีน้ำยา/น้ำเดือดในตัว · โต๊ะที่ใช้หม้อพวกนี้ปิดน้ำเดือดที่เราใส่เองให้ (เปิดกลับได้ทีละโต๊ะ) · ค้นโมเดลได้ทั้ง BP_
 // - v1.4.0 รูปยา/วัตถุดิบจากเกม (ui/img → คัดลอกไป Portkey_Bag/ui/img/items/pkpot_*) ขึ้นในกระเป๋า F5 และหน้าปรุงยา · รูปหม้อกำลังปรุง/เสร็จ
 // - v1.3.0 เลือกโต๊ะได้หลายแบบ (ธรรมดา 3 · ห้องต้องประสงค์ 4 สไตล์ × 3 ระดับ · ของเกม) หม้อหลายแบบ และค้นโมเดลเองจาก Portkey_Props
@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -72,6 +72,8 @@ for (const [k, g, en] of [["dwiz", "สายมืด", "Dark wizard"], ["hbgst
   for (const i of [1, 2, 3]) MODELS[`${k}${i}`] = { group: "ห้องต้องประสงค์", label: `${g} ระดับ ${i}`, en: `${en} station ${i}`, path: sm(SANC, `SM_Sanc_PotionStation${k[0].toUpperCase()}${k.slice(1)}_0${i}`) };
 MODELS.game = { group: "ของเกม", label: "โต๊ะปรุงยาของเกม (มีหน้าของเกมเด้งตอนกด F)", en: "Game potion station (BP_PotionStation)", path: "/Game/Gameplay/Sanctuary/Blueprints/Props/BP_PotionStation.BP_PotionStation_C", game: true };
 MODELS.custom = { group: "ค้นเอง", label: "โมเดลที่ค้นเอง", en: "Custom model", path: "" };
+// v1.9.0 ไม่มีโต๊ะ = วางแต่หม้อบนพื้น (หม้อชนได้ · ชั้นวาง/ท่อปิด)
+MODELS.none = { group: "ไม่มีโต๊ะ", label: "ไม่มีโต๊ะ (หม้ออย่างเดียว)", en: "No table (cauldron only)", path: "", none: true };
 const CAULDRONS = {
   copper: { group: "ห้องต้องประสงค์", label: "หม้อทองแดง", path: sm(SANC, "SM_Sanc_CauldronCopper_01A") },
   brass: { group: "ห้องต้องประสงค์", label: "หม้อทองเหลือง", path: sm(SANC, "SM_Sanc_CauldronBrass_01A") },
@@ -101,6 +103,7 @@ const bpCauldron = (s) => (s.cauldron === "custom" ? isBpPath(s.cauldronPath) : 
 // น้ำเดือดที่เราใส่เอง: auto = เปิด ยกเว้นหม้อของเกม/โต๊ะของเกม (มีของตัวเองแล้ว)
 const ownBoil = (s) => (s.boil === "on" ? true : s.boil === "off" ? false : !bpCauldron(s) && !isGameStation(s));
 const isGameStation = (s) => !!(MODELS[s.model] && MODELS[s.model].game);
+const noTable = (s) => !!(MODELS[s.model] && MODELS[s.model].none);
 const tablePath = (s) => (s.model === "custom" ? s.modelPath : MODELS[s.model].path);
 const cauldronPath = (s) => (s.cauldron === "custom" ? s.cauldronPath : (CAULDRONS[s.cauldron] || {}).path || "");
 const PARTS = {
@@ -484,10 +487,10 @@ function partPose(s, o) {
   return { x: Math.round(s.x + Math.cos(yr) * o.fwd - Math.sin(yr) * o.side), y: Math.round(s.y + Math.sin(yr) * o.fwd + Math.cos(yr) * o.side), z: Math.round(s.z + o.z), yaw: s.yaw + o.yaw, scale: o.scale };
 }
 function partsOf(s) {
-  const out = [["table", tablePath(s), { x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale: 1 }, true]];
+  const out = noTable(s) ? [] : [["table", tablePath(s), { x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale: 1 }, true]];
   if (!isGameStation(s)) {
     const c = cauldronPath(s);
-    if (c && s.parts.cauldron.on) out.push(["cauldron", c, partPose(s, s.parts.cauldron), false]);
+    if (c && s.parts.cauldron.on) out.push(["cauldron", c, partPose(s, s.parts.cauldron), noTable(s)]);
     for (const k of ["rack", "pipes", "liquid"]) if (s.parts[k].on) out.push([k, PARTS[k].path, partPose(s, s.parts[k]), false]);
   }
   return out;
@@ -497,6 +500,7 @@ function spawn(s) {
   const st = { keys: [] };
   spawned.set(s.id, st);
   if (!hasWorldObject()) { st.table = "no WorldObject API"; return; }
+  if (noTable(s)) st.table = "ok";
   for (const [part, model, pose, collision] of partsOf(s)) {
     const key = objKey(s, part === "table" ? "" : part);
     try {
@@ -759,6 +763,37 @@ const COMMANDS = {
   potioncheck: (p) => { for (const l of checkLines(p)) say(p, l); },
   potionstation: stationAdd,
   potionstationdel: stationDel,
+  // v1.9.0 /potionpot [ชื่อ]  วางหม้ออย่างเดียว (ไม่มีโต๊ะ) ตรงหน้า
+  potionpot: (p, args) => {
+    if (!can(p, "potionAdmin")) return say(p, NO_PERM);
+    const before = config.stations.length;
+    stationAdd(p, args);
+    const s = config.stations[config.stations.length - 1];
+    if (config.stations.length === before || !s) return;
+    editStation(p, s, { model: "none" });
+    say(p, `"${s.name}" is cauldron only (no table). Move it: /potionmove · turn: /potionrotate`);
+  },
+  // v1.9.0 /potionmove หน้า|หลัง|ซ้าย|ขวา|สูง|ต่ำ <ซม.>  ขยับโต๊ะที่ใกล้ที่สุด (หม้อและของบนโต๊ะตามไปด้วย)
+  potionmove: (p, args) => {
+    if (!can(p, "potionAdmin")) return say(p, NO_PERM);
+    const s = nearestStation(p), a = (args || []).map((x) => String(x).toLowerCase());
+    if (!s) return say(p, "No potion station within 10m.");
+    const DIR = { "หน้า": ["fwd", 1], fwd: ["fwd", 1], front: ["fwd", 1], "หลัง": ["fwd", -1], back: ["fwd", -1], "ขวา": ["side", 1], right: ["side", 1], "ซ้าย": ["side", -1], left: ["side", -1], "สูง": ["z", 1], "ขึ้น": ["z", 1], up: ["z", 1], "ต่ำ": ["z", -1], "ลง": ["z", -1], down: ["z", -1] };
+    const dir = DIR[a[0]], n = Number(a[1]);
+    if (!dir || !Number.isFinite(n) || !n) return say(p, `Use /potionmove หน้า|หลัง|ซ้าย|ขวา|สูง|ต่ำ <cm> (max ${MOVE_MAX}) e.g. /potionmove หน้า 10 · "${s.name}" at ${s.x}, ${s.y}, ${s.z} yaw ${s.yaw}`);
+    const r = editStation(p, s, { move: { [dir[0]]: dir[1] * n } });
+    say(p, typeof r === "string" ? `"${s.name}" moved ${a[0]} ${Math.min(Math.abs(n), MOVE_MAX)} cm -> ${s.x}, ${s.y}, ${s.z} yaw ${s.yaw}` : r.error);
+  },
+  // v1.9.0 /potionrotate <องศา> | me   หมุนโต๊ะที่ใกล้ที่สุด · me = หันหน้าโต๊ะเข้าหาฉัน
+  potionrotate: (p, args) => {
+    if (!can(p, "potionAdmin")) return say(p, NO_PERM);
+    const s = nearestStation(p), a = String((args || [])[0] || "").toLowerCase();
+    if (!s) return say(p, "No potion station within 10m.");
+    const me = a === "me" || a === "ฉัน", n = Number(a);
+    if (!me && (!Number.isFinite(n) || !n)) return say(p, `Use /potionrotate <degrees> (e.g. 15, -90) or /potionrotate me · "${s.name}" yaw ${s.yaw}`);
+    const r = editStation(p, s, me ? { faceMe: true } : { turn: n });
+    say(p, typeof r === "string" ? `"${s.name}" yaw ${s.yaw}°` : r.error);
+  },
   potionstations: (p) => {
     if (!config.stations.length) return say(p, "No potion stations yet. Admin: stand where you want it and type /potionstation");
     const at = posOf(p);
@@ -927,7 +962,7 @@ function pageState(p) {
   const S = animSearch.get(p.id) || { q: "", list: [] };
   return {
     bag: !!bag(), objApi: hasWorldObject(), key: config.key.toUpperCase(), radiusM: config.stationRadiusM, maxBrews: config.maxBrews,
-    stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, cauldron: s.cauldron, game: isGameStation(s), bpCauldron: bpCauldron(s), boil: s.boil, boilOn: ownBoil(s) && hasCauldron(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
+    stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, noTable: noTable(s), pose: { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, cauldron: s.cauldron, game: isGameStation(s), bpCauldron: bpCauldron(s), boil: s.boil, boilOn: ownBoil(s) && hasCauldron(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
     models: Object.entries(MODELS).map(([k, v]) => [k, v.label, v.group]), cauldrons: Object.entries(CAULDRONS).map(([k, v]) => [k, v.label, v.group]),
     msearch: (() => { const M = modelSearch.get(p.id) || { q: "", list: [] }; return { q: M.q, list: M.list.map((x) => [x, propName(x)]), total: propCatalog().length }; })(), parts: Object.entries(PARTS).map(([k, v]) => [k, v.label]),
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
@@ -943,10 +978,18 @@ function pageState(p) {
   };
 }
 const afterStations = () => { save("config"); saveAllNow(); pushStationsAll(); };
+const MOVE_MAX = 500; // ซม. ต่อครั้ง
+const normYaw = (v) => Math.round(((((Math.round(v) % 360) + 540) % 360) - 180)) || 0;
+// เปลี่ยนเป็น/จาก "ไม่มีโต๊ะ": หม้อลงพื้น (สูง 0) · กลับมามีโต๊ะ หม้อขึ้นบนโต๊ะ (สูงเริ่มต้น) · แตะเฉพาะค่าที่ยังเป็นค่าเริ่มต้น
+function fitNoTable(s, was) {
+  const now = noTable(s), c = s.parts.cauldron, def = PARTS.cauldron.def.z;
+  if (now && !was) { if (c.z === def) c.z = 0; c.on = true; if (s.cauldron === "none") s.cauldron = "copper"; s.parts.rack.on = false; s.parts.pipes.on = false; }
+  if (!now && was && c.z === 0) c.z = def;
+}
 function editStation(p, s, d) {
   let respawn = false;
   if (d.name !== undefined) { const n = String(d.name).trim().slice(0, 30); if (!n) return err("ชื่อว่างไม่ได้"); s.name = n; }
-  if (d.model !== undefined) { if (!MODELS[d.model] || (d.model === "custom" && !s.modelPath)) return err("ไม่มีแบบโต๊ะนี้"); s.model = String(d.model); respawn = true; }
+  if (d.model !== undefined) { if (!MODELS[d.model] || (d.model === "custom" && !s.modelPath)) return err("ไม่มีแบบโต๊ะนี้"); const was = noTable(s); s.model = String(d.model); fitNoTable(s, was); respawn = true; }
   if (d.cauldron !== undefined) { if (!CAULDRONS[d.cauldron] || (d.cauldron === "custom" && !s.cauldronPath)) return err("ไม่มีหม้อแบบนี้"); s.cauldron = String(d.cauldron); if (d.cauldron !== "none") s.parts.cauldron.on = true; respawn = true; }
   if (d.boil !== undefined) { if (!["on", "off", "auto"].includes(d.boil)) return err("ค่าน้ำเดือดไม่ถูก"); s.boil = d.boil; respawn = true; }
   // v1.3.0 โมเดลที่ค้นเอง (จากรายชื่อพร็อพของเกม)
@@ -964,6 +1007,14 @@ function editStation(p, s, d) {
     if (d.reset) { s.parts[part] = cleanPart(part, null); respawn = true; }
   }
   if (d.moveHere) { const loc = locOf(p); if (!loc) return err("อ่านตำแหน่งคุณไม่ได้"); Object.assign(s, stationAt(loc), { areaId: loc.areaId || "Overland" }); respawn = true; }
+  // v1.9.0 ขยับ/หมุนทั้งโต๊ะ (หม้อ ชั้นวาง ท่อ น้ำเดือด ป้าย ตามไปด้วย) · fwd = ไปทางหน้าโต๊ะ (ฝั่งคนยืนปรุง) · side = ขวา
+  if (d.move && typeof d.move === "object") {
+    const f = num(d.move.fwd, -MOVE_MAX, MOVE_MAX, 0), sd = num(d.move.side, -MOVE_MAX, MOVE_MAX, 0), z = num(d.move.z, -MOVE_MAX, MOVE_MAX, 0), yr = (s.yaw * Math.PI) / 180;
+    s.x = Math.round(s.x + Math.cos(yr) * f - Math.sin(yr) * sd) || 0; s.y = Math.round(s.y + Math.sin(yr) * f + Math.cos(yr) * sd) || 0; s.z = Math.round(s.z + z) || 0;
+    respawn = true;
+  }
+  if (d.turn !== undefined && Number.isFinite(Number(d.turn))) { s.yaw = normYaw(s.yaw + num(d.turn, -360, 360, 0)); respawn = true; }
+  if (d.faceMe) { const loc = locOf(p); if (!loc) return err("อ่านตำแหน่งคุณไม่ได้"); s.yaw = normYaw(Math.atan2(loc.y - s.y, loc.x - s.x) * 180 / Math.PI); respawn = true; }
   afterStations();
   if (respawn || d.respawn) spawn(s);
   log("potionStationEdit", p, null, { id: s.id, ...d });

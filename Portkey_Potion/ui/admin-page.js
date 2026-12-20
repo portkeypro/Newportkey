@@ -44,6 +44,16 @@
       ${SX.row(`data-pp="radius"`, `<span class="ic">📏</span>`, `ระยะกด ${esc(X.key)} ที่โต๊ะ`, `${X.radiusM} ม.`, `<span class="ch">›</span>`)}
       ${SX.row(`data-pp="maxb"`, `<span class="ic">🍯</span>`, "ปรุงพร้อมกันได้กี่หม้อ (ต่อตัวละคร)", `${X.maxBrews} หม้อ`, `<span class="ch">›</span>`)}`;
   }
+  // v1.9.0 ขยับ/หมุนทั้งโต๊ะ (หม้อและของบนโต๊ะตามไปด้วย)
+  function placeRows(s) {
+    const P = s.pose || {};
+    const mv = (k, l) => `<div class="pp-nudge"><span>${l}</span>${[-20, -5, -1, 1, 5, 20].map((v) => `<button class="btn sm" data-pp="tmove" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}</button>`).join("")}</div>`;
+    return `<div class="sec h">🪵 ตำแหน่ง${s.noTable ? "หม้อ" : "โต๊ะ"} · x ${P.x} · y ${P.y} · z ${P.z} · หัน ${P.yaw}°</div>
+      ${mv("fwd", "หน้า/หลัง")}${mv("side", "ซ้าย/ขวา")}${mv("z", "สูง/ต่ำ")}
+      <div class="pp-nudge"><span>หมุน</span>${[-90, -15, -5, 5, 15, 90].map((v) => `<button class="btn sm" data-pp="tturn" data-v="${v}">${v > 0 ? "+" : ""}${v}°</button>`).join("")}</div>
+      <div class="pp-chips"><span class="pp-chip" data-pp="tface">🧭 หันหน้าเข้าหาฉัน</span><span class="pp-chip" data-pp="move" data-id="${esc(s.id)}">📌 ย้ายมาตรงที่ฉันยืน</span></div>
+      <div class="pp-tip">หน่วยเป็นซม. · หน้า = ฝั่งที่คนยืนปรุง · หม้อ ชั้นวาง ท่อ น้ำเดือด และป้ายกำลังปรุง ขยับตามไปด้วย · คำสั่งแชท: /potionmove หน้า 10 · /potionrotate 15 · /potionrotate me</div>`;
+  }
   // ---------------- 🍯 หม้อ ----------------
   function potTab() {
     const s = stOf();
@@ -55,7 +65,9 @@
     const M = X.msearch || { q: "", list: [], total: 0 };
     const head = `${pick}<div class="pp-head"><b>🧪 ${esc(s.name)}</b><button class="btn sm" data-pp="go" data-id="${esc(s.id)}">📍 วาร์ปไปดู</button></div>
       <div class="sec h">🪵 แบบโต๊ะ · ตอนนี้: ${esc(mName(s))}${st.table && !ok(st.table) ? ` · ⚠️ ${esc(st.table)}` : ""}</div>
-      ${groupChips(X.models, s.model, "mdl")}`;
+      ${groupChips(X.models, s.model, "mdl")}
+      ${s.noTable ? `<div class="pp-tip">ไม่มีโต๊ะ: หม้อวางบนพื้น · ถ้าหม้อจมหรือลอย ใช้ ↔️ ขยับ › หม้อ › สูง/ต่ำ</div>` : ""}
+      ${placeRows(s)}`;
     const find = `<div class="sec h">🔍 ค้นโมเดลอื่นจากไฟล์เกม${M.total ? ` (${M.total} ตัว)` : ""}</div>
       <div class="pp-chips"><span class="pp-chip on" data-pp="msearch">🔍 ${M.q ? `ค้น "${esc(M.q)}" ใหม่` : "พิมพ์คำค้น"}</span>${["cauldron", "filled", "brewing", "potion", "table", "desk"].map((q) => `<span class="pp-chip ${M.q === q ? "on" : ""}" data-pp="mq" data-v="${q}">${q}</span>`).join("")}</div>
       ${M.q ? (M.list.length ? M.list.map(([pth, n]) => `<div class="rw pp-row"><span class="ic">${/_C$/.test(pth) ? "🧩" : "📦"}</span><div class="t"><div class="a">${esc(n)}</div><div class="b pp-path">${esc(pth)}</div></div>
@@ -157,6 +169,9 @@
       if (a === "preset") { act("stationEdit", { id: cur.id, part, reset: true }); return true; }
       if (a === "respawn") { act("stationEdit", { id: cur.id, respawn: true }); return true; }
       if (a === "boil") { act("stationEdit", { id: cur.id, boil: d0.v }); return true; }
+      if (a === "tmove") { act("stationEdit", { id: cur.id, move: { [d0.k]: Number(d0.v) } }); return true; }
+      if (a === "tturn") { act("stationEdit", { id: cur.id, turn: Number(d0.v) }); return true; }
+      if (a === "tface") { act("stationEdit", { id: cur.id, faceMe: true }); return true; }
       if (a === "mdl") { act("stationEdit", { id: cur.id, model: d0.v }); return true; }
       if (a === "muse") { act("stationEdit", { id: cur.id, [d0.k === "cauldronPath" ? "cauldronPath" : "modelPath"]: d0.p }); return true; }
     }

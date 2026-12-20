@@ -236,6 +236,13 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   reg.potion.click(ev("mdl", { v: "dwiz1" }));
   reg.potion.click(ev("muse", { k: "cauldronPath", p: "/Game/X/SM_Desk.SM_Desk" }));
   assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", model: "dwiz1" }], ["stationEdit", { id: "st1", cauldronPath: "/Game/X/SM_Desk.SM_Desk" }]]));
+  // v1.9.0 ตำแหน่งโต๊ะ: ปุ่มขยับ/หมุน/หันเข้าหาฉัน
+  assert.ok(h2.includes("🪵 ตำแหน่งโต๊ะ") && h2.includes('data-pp="tmove"') && h2.includes('data-pp="tturn"') && h2.includes("หันหน้าเข้าหาฉัน"), "place rows");
+  acts.length = 0;
+  reg.potion.click(ev("tmove", { k: "fwd", v: "5" }));
+  reg.potion.click(ev("tturn", { v: "-15" }));
+  reg.potion.click(ev("tface"));
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", move: { fwd: 5 } }], ["stationEdit", { id: "st1", turn: -15 }], ["stationEdit", { id: "st1", faceMe: true }]]));
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
   reg.potion.click(ev("tab", { v: "fx" }));
