@@ -1,0 +1,24 @@
+/* Portkey_School v1.0.0: หน้า ลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ ในเมนู Home (คลาสขึ้นต้น sch- ไม่ชนกับ style.css ของ sixski-admin) */
+.sch-card { background: #18181b; border-radius: 12px; padding: 10px; margin: 6px 4px; }
+.sch-h { font-weight: 700; margin-bottom: 6px; }
+.sch-mu { font-size: 11px; color: #8d8d94; }
+.sch-lb { font-size: 12px; color: #a9a9b0; min-width: 70px; }
+.sch-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.sch select, .sch-row select { background: #232327; color: inherit; border: 1px solid #2c2c31; border-radius: 8px; padding: 4px 6px; }
+.sch-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 8px; font-size: 11px; background: #2a2a2f; }
+.sch-ok { background: #173a2b; color: #7ee2a8; }
+.sch-on { color: #7ee2a8; }
+.sch-subs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; margin: 4px 0; }
+.sch-ck { display: flex; gap: 6px; align-items: center; background: #202024; border-radius: 8px; padding: 5px 8px; font-size: 12px; cursor: pointer; }
+.sch-ln { display: flex; gap: 6px; align-items: center; margin: 6px 0; font-size: 12px; cursor: pointer; }
+.sch-years { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 8px; }
+.sch-yb { padding: 6px 2px; border-radius: 8px; border: 1px solid #2c2c31; background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
+.sch-yb.on { border: 2px solid #e3b93c; color: #f3d36b; font-weight: 700; }
+.sch-t { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+.sch-t th, .sch-t td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #26262b; vertical-align: top; }
+.sch-acts { display: flex; gap: 4px; flex-wrap: wrap; }
+.sch-x { background: none; border: none; color: #ff9a8d; cursor: pointer; padding: 0 2px; font-size: 11px; }
+.sch-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px; }
+.sch-wand { display: flex; gap: 8px; align-items: center; background: #202024; border-radius: 10px; padding: 6px 8px; margin-bottom: 5px; cursor: pointer; border: 1px solid transparent; }
+.sch-wand.on { border-color: #e3b93c; }
+.sch-wand img, .sch-ic { width: 34px; height: 34px; border-radius: 8px; object-fit: contain; background: #2b2118; display: grid; place-items: center; }

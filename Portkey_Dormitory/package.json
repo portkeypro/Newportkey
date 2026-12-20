@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Dormitory",
-  "version": "0.3.41",
+  "version": "0.3.42",
   "author": "Portkey",
   "description": "คัดสรรบ้าน (ตัวทดสอบ คนเดียว): ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน มีหน้า คัดสรรบ้าน ในเมนู sixski-admin v1.9.1+ (ตั้งจุด ดูผล ล้างผล) · ไม่มี sixski-admin ก็ทำงานได้",
   "mafiahub": {

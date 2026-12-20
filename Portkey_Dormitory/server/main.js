@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.41";
+const VERSION = "0.3.42";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -319,6 +319,7 @@ function openRegistration(p) {
   if (!BANK.categories.length) { say(p, "ระบบคัดสรรยังไม่พร้อม แจ้งแอดมินให้ตรวจ console"); return; }
   const have = currentHouse(p);
   if (have) { say(p, `คุณอยู่บ้าน${HOUSE_TH[have]}แล้ว ลงทะเบียนคัดสรรซ้ำไม่ได้`); return; }
+  { const why = gateWhy(p); if (why) { say(p, why); return; } }   // v0.3.42 เงื่อนไขจาก resource อื่น (เช่น ต้องมีไม้กายสิทธิ์ก่อน)
   const s = sessions.get(sk(p));
   if (s && s.gid && groups.has(s.gid)) { const g = groups.get(s.gid); if (s.phase === "quiz" && !g.vote) send(p, "dorm:question", questionPayload(s)); else pushGroup(g); return; }   // v0.3.35 อยู่ในกลุ่ม
   if (s && s.phase === "quiz") { send(p, "dorm:question", questionPayload(s)); return; }
@@ -919,6 +920,14 @@ function propsHatOn(p, house) {
 // API ให้ resource อื่นถามผล (ไม่บังคับใช้): Exports.get("Portkey_Dormitory", "api")
 // ---------------------------------------------------------------------
 const sortedListeners = new Map();        // ชื่อ -> fn(player, house) ("" = ล้างผล)
+// v0.3.42 เงื่อนไขก่อนลงทะเบียนคัดสรร: ชื่อ -> fn(player) คืนข้อความเหตุผล ("" = ผ่าน)
+const gates = new Map();
+function gateWhy(p) {
+  for (const [name, fn] of gates) {
+    try { const why = fn(p); if (why) return String(why); } catch (e) { console.warn(`[${RES}] gate ${name} failed: ${e && e.message}`); }
+  }
+  return "";
+}
 const api = {
   version: VERSION,
   houses: HOUSES.slice(),
@@ -929,6 +938,9 @@ const api = {
   sortedAt(player) { try { const r = records[accKey(player)]; return r ? Number(r.at) || 0 : 0; } catch { return 0; } },
   onSorted(name, fn) { if (name && typeof fn === "function") sortedListeners.set(String(name), fn); },
   offSorted(name) { sortedListeners.delete(String(name)); },
+  /** v0.3.42 เพิ่มเงื่อนไขก่อนลงทะเบียนคัดสรร fn(player) คืนข้อความบอกเหตุผล หรือ "" = ผ่าน */
+  addGate(name, fn) { if (name && typeof fn === "function") gates.set(String(name), fn); },
+  removeGate(name) { gates.delete(String(name)); },
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
 

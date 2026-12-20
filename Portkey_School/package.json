@@ -1,0 +1,15 @@
+{
+  "name": "Portkey_School",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "ลงทะเบียนเรียนทีละวิชาที่จุดลงทะเบียน (หลักสูตรตามชั้นปี เปิดเป็นช่วง ถอนไม่ได้) · เลื่อนชั้นที่จุดเดียวกัน · ร้านไม้กายสิทธิ์ (1 อันต่อตัวละคร) · หน้าตั้งค่าในเมนู Home (sixski-admin) · /checkschool ตรวจ",
+  "scripts": {
+    "test": "node test/server.test.js && node test/ui.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "errorBehavior": "continue"
+  }
+}
