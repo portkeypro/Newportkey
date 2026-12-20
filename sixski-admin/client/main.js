@@ -30,7 +30,7 @@
     Events.emit("portkey:uiOpen", true);
     pending = d;
     const id = view;
-    Web.on(id, "ui:ready", () => { if (view !== id) return; ready = true; ui("ui:boot", { ...pending, key: boundKey, page: reopenPage || lastPage }); reopenPage = ""; if (lastMenu) ui("ui:menu", lastMenu); if (tagView) ui("ui:tags", tagView); });
+    Web.on(id, "ui:ready", () => { if (view !== id) return; ready = true; ui("ui:boot", { ...pending, key: boundKey, page: reopenPage || lastPage, menu: lastMenu }); reopenPage = ""; if (lastMenu) ui("ui:menu", lastMenu); if (tagView) ui("ui:tags", tagView); });
     Web.on(id, "sixski:action", (raw) => {
       const p = parse(raw) || {};
       const a = String(p.action || "");
