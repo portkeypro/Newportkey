@@ -28,7 +28,7 @@
 `data\Portkey_Letter\` · letters.json (จดหมาย) · book.json (รายชื่อตัวละคร) · settings.json (`maxInBag` 20, `maxPending` 30, `maxLen` 800, `cooldownSec` 5)
 
 ## ฟอนต์
-FC Mee Sakul Serif Loop Bold (Fontcraft) รุ่นใช้ฟรีแบบไม่หาเงิน · ถ้าเซิร์ฟมีรายได้ ต้องซื้อสิทธิ์ที่ fontcraftstudio.com (ไฟล์เงื่อนไขอยู่ใน `ui/fonts`)
+Pridi (Cadson Demak, ใช้ฟรีรวมถึงเชิงพาณิชย์ ตามสัญญา SIL OFL ใน `ui/fonts/Pridi-OFL.txt`) · ชื่อ/หัวข้อ = SemiBold · เนื้อความ = Regular
 
 ## เทส
 `node test/server.test.js` · `node test/bag-link.test.js` (ต่อกับกระเป๋าจริง) · `node test/ui.test.js` (ต้องมี playwright)

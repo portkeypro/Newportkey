@@ -2,40 +2,41 @@
 <html lang="th"><head><meta charset="utf-8">
 <title>Portkey_Letter</title>
 <style>
-@font-face { font-family: "FCMeeSakul"; src: url("fonts/fc-mee-sakul-serif-loop-bold.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "PridiBody"; src: url("fonts/pridi-regular.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "PridiHead"; src: url("fonts/pridi-semibold.woff2") format("woff2"); font-display: block; }
 * { box-sizing: border-box; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "FCMeeSakul", "Sarabun", serif; user-select: none; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "PridiHead", "Sarabun", serif; user-select: none; }
 #dim { position: fixed; inset: 0; background: rgba(10, 8, 5, .55); }
-#wrap { position: absolute; left: 50%; top: 50%; width: 1900px; height: 1580px; transform-origin: 0 0; opacity: 0; transition: opacity .25s; }
+#wrap { position: absolute; left: 50%; top: 50%; width: 1970px; height: 1630px; transform-origin: 0 0; opacity: 0; transition: opacity .25s; }
 #wrap.show { opacity: 1; }
 #paper { position: absolute; inset: 0; background: url("img/paper.webp") no-repeat 0 0 / 100% 100%; }
-.lab { position: absolute; color: #9b1414; font-size: 30px; }
-.nm { position: absolute; color: #1d1812; font-size: 31px; white-space: nowrap; }
-#from-lab { left: 555px; top: 505px; } #from { left: 555px; top: 540px; }
-#body { position: absolute; left: 555px; top: 630px; width: 1225px; height: 600px; color: #1d1812; font-size: 27px; line-height: 1.55; overflow-y: auto; outline: none;
+.lab { position: absolute; color: #9b1414; font-size: 36px; }
+.nm { position: absolute; color: #1d1812; font-size: 40px; white-space: nowrap; }
+#from-lab { left: 555px; top: 490px; } #from { left: 555px; top: 532px; }
+#body { font-family: "PridiBody", "Sarabun", serif; position: absolute; left: 555px; top: 615px; width: 1278px; height: 652px; color: #1d1812; font-size: 36px; line-height: 1.55; overflow-y: auto; outline: none;
   padding: 10px 14px; border-radius: 6px; word-break: break-word; user-select: text; scrollbar-width: thin; }
 #body > div { min-height: 1.55em; }
 #body > div.e { min-height: 0; height: .55em; }
 .write #body { box-shadow: inset 0 0 0 2px rgba(120, 80, 30, .18); cursor: text; }
 .write #body:empty::before { content: attr(data-ph); color: rgba(60, 45, 25, .45); }
-#count { position: absolute; left: 560px; top: 1250px; font-size: 20px; color: #8a6b3e; }
+#count { position: absolute; left: 560px; top: 1274px; font-size: 24px; color: #8a6b3e; }
 #count.over { color: #b3261e; }
-#to-lab { right: 150px; top: 1240px; }
-#to-box { position: absolute; right: 120px; top: 1278px; text-align: right; }
-#to { font-family: inherit; font-size: 31px; color: #1d1812; background: transparent; border: 0; border-bottom: 2px dashed rgba(120, 80, 30, .55); width: 520px; text-align: right; outline: none; padding: 0 4px 2px; }
+#to-lab { right: 167px; top: 1316px; }
+#to-box { position: absolute; right: 137px; top: 1358px; text-align: right; }
+#to { font-family: inherit; font-size: 40px; color: #1d1812; background: transparent; border: 0; border-bottom: 2px dashed rgba(120, 80, 30, .55); width: 520px; text-align: right; outline: none; padding: 0 4px 2px; }
 #to.picked { border-bottom-color: transparent; }
-#to-name { font-size: 31px; color: #1d1812; white-space: nowrap; }
-#dd { position: absolute; right: 120px; top: 1325px; width: 560px; background: #f4ead8; border: 2px solid #b58d55; border-radius: 8px; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); font-size: 26px; color: #2b2116; display: none; z-index: 3; }
+#to-name { font-size: 40px; color: #1d1812; white-space: nowrap; }
+#dd { position: absolute; right: 137px; bottom: 330px; width: 620px; background: #f4ead8; border: 2px solid #b58d55; border-radius: 8px; box-shadow: 0 8px 20px rgba(0, 0, 0, .35); font-size: 32px; color: #2b2116; display: none; z-index: 3; }
 #dd.show { display: block; }
 #dd div { padding: 8px 16px; cursor: pointer; }
 #dd div.on, #dd div:hover { background: #e3cfa6; }
-#dd small { color: #8a6b3e; font-size: 20px; float: right; margin-top: 5px; }
+#dd small { color: #8a6b3e; font-size: 24px; float: right; margin-top: 5px; }
 #dd .none { color: #8a6b3e; cursor: default; }
-#time { position: absolute; right: 120px; top: 1335px; font-size: 20px; color: #3a3127; }
-.write #time { top: 1395px; }
+#time { position: absolute; right: 137px; top: 1418px; font-size: 26px; color: #3a3127; }
+
 #seal { position: absolute; left: 380px; top: 1340px; width: 196px; height: 196px; border-radius: 50%; cursor: pointer; transition: transform .15s, filter .15s; }
 #seal:hover { transform: scale(1.04); filter: brightness(1.08); }
-#hint { position: absolute; left: 598px; top: 1442px; font-size: 22px; color: #9b1414; white-space: nowrap; }
+#hint { position: absolute; left: 598px; top: 1438px; font-size: 28px; color: #9b1414; white-space: nowrap; }
 .read #seal, .read #hint, .read #count, .read #to-box .w, .read #dd { display: none; }
 .write #to-name { display: none; }
 #stamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg) scale(.6); font-size: 70px; color: #8b1a1a; border: 6px solid #8b1a1a; border-radius: 14px; padding: 6px 30px; opacity: 0; transition: all .3s; background: rgba(244, 234, 216, .7); }
@@ -80,8 +81,8 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background:
   let mode = "write", maxLen = 800, picked = null, list = [], sel = 0, letterId = "", sending = false, done = false, discardArm = 0, findTimer = 0, clock = 0, noteTimer = 0;
 
   function layout() {
-    const s = Math.min(window.innerWidth * 0.92 / 1900, window.innerHeight * 0.9 / 1580);
-    $("wrap").style.transform = `scale(${s}) translate(-950px, -790px)`;
+    const s = Math.min(window.innerWidth * 0.92 / 1970, window.innerHeight * 0.9 / 1630);
+    $("wrap").style.transform = `scale(${s}) translate(-985px, -815px)`;
     const ui = Math.max(0.6, Math.min(1.4, window.innerHeight / 1080));
     for (const id of ["bar-l", "bar-r", "note"]) $(id).style.zoom = ui;
   }
