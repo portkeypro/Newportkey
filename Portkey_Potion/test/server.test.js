@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.9.1 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.10.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -373,6 +373,7 @@ test("/potioncheck ทำงานครบ ไม่มี error", () => {
   assert.ok(p.chat.some((c) => c.includes("Stations: 1")));
   assert.ok(p.chat.some((c) => c.includes("Station card: OK")), p.chat.join("\n"));
   assert.ok(p.chat.some((c) => c.includes("Brewing tags: 0 pots")), p.chat.join("\n"));
+  assert.ok(p.chat.some((c) => /Cauldrons: \d+ on \d+ station/.test(c)), p.chat.join("\n"));
   assert.ok(!p.chat.some((c) => c.includes("failed")));
 });
 
@@ -947,6 +948,62 @@ test("v1.9.1 ขยับ/หมุนละเอียด 0.1: โต๊ะ ·
   const W2 = makeWorld(dir);
   const s2 = W2.api().stations()[0];
   assert.strictEqual(s2.z, 10.8); assert.strictEqual(s2.yaw, -90);
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.10.0 หลายหม้อต่อโต๊ะ: เพิ่ม/เปลี่ยนแบบ/ขยับ/ลบ · สูงสุด 4 · น้ำเดือดทุกใบ · ปรุงได้ใบที่ว่าง · ป้ายเหนือใบนั้น · แชท · โหลดใหม่", () => {
+  const { W, p, dir } = setup();
+  const S = () => W.page().state(p).stations[0];
+  assert.strictEqual(S().pots.length, 0);
+  W.admin(p, "stationEdit", { id: "st1", addPot: true });
+  W.admin(p, "stationEdit", { id: "st1", addPot: true });
+  W.admin(p, "stationEdit", { id: "st1", addPot: true });
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", addPot: true }).error, "max 4");
+  assert.strictEqual(S().pots.length, 3);
+  assert.strictEqual(JSON.stringify(S().pots.map((x) => x.side)), "[45,-45,90]", "placed beside the first");
+  for (const n of [2, 3, 4]) { assert.ok(W.objects[`pkpot_st1_pot${n}`], `pot ${n} spawned`); assert.ok(W.fx[`pkpot_st1_boil${n}`], `pot ${n} boils`); }
+  assert.ok(W.fx.pkpot_st1_boil, "first still boils");
+  W.admin(p, "stationEdit", { id: "st1", pot: 2, cauldron: "brass" });
+  assert.ok(W.objects.pkpot_st1_pot2.model.includes("Brass"));
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", pot: 2, cauldron: "none" }).error, "use delete instead");
+  W.admin(p, "stationEdit", { id: "st1", pot: 3, cauldron: "hw_filled" });
+  assert.ok(!W.fx.pkpot_st1_boil3, "game cauldron has its own liquid");
+  W.admin(p, "stationEdit", { id: "st1", part: "pot2", nudge: { z: 0.5, fwd: -10 } });
+  assert.strictEqual(S().pots[0].z, 92.5); assert.strictEqual(S().pots[0].fwd, -10);
+  W.cmd(p, "/potionpart cauldron2 side 5");
+  assert.strictEqual(S().pots[0].side, 50);
+  W.cmd(p, "/potionpart pot9 z 1");
+  assert.ok(p.chat[p.chat.length - 1].includes("Use /potionpart"));
+  // ปรุง: คนแรกได้ใบ 1 คนต่อไปได้ใบ 2 ...
+  W.cmd(p, "/potionkit 5");
+  const q = W.player(2, "b2", "Ron", { x: 120, y: 0, z: 10 });
+  const qa = W.player(3, "c3", "Neville", { x: 120, y: 0, z: 10 });
+  void qa;
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "edurus" });
+  W.clock.t += 6000;
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "maxima" });
+  const T = W.last(q, "pkpot:tags").list;
+  assert.strictEqual(JSON.stringify(T.map((x) => x.st).sort()), '["st1","st1#2"]');
+  const t2 = T.find((x) => x.st === "st1#2");
+  assert.strictEqual(t2.x, W.objects.pkpot_st1_pot2.x, "tag over pot 2");
+  assert.strictEqual(t2.items[0].label, "ยาแม็กซิมา");
+  // ลบหม้อ 2: ป้ายย้ายไปใบแรก ไม่ error
+  W.admin(p, "stationEdit", { id: "st1", delPot: 2 });
+  assert.ok(!W.objects.pkpot_st1_pot4, "renumbered after delete");
+  assert.strictEqual(S().pots.length, 2);
+  W.client(q, "pkpot:hello");
+  assert.strictEqual(W.last(q, "pkpot:tags").list.length, 1, "orphan pot falls back to pot 1");
+  assert.strictEqual(W.last(q, "pkpot:tags").list[0].items.length, 2);
+  // โต๊ะของเกม: เพิ่มไม่ได้ · ไม่มีโต๊ะ: หม้อเพิ่มลงพื้นด้วย
+  W.admin(p, "stationEdit", { id: "st1", model: "none" });
+  assert.strictEqual(S().pots[0].z, 0);
+  W.admin(p, "stationEdit", { id: "st1", model: "game" });
+  assert.ok(W.admin(p, "stationEdit", { id: "st1", addPot: true }).error);
+  assert.ok(!W.objects.pkpot_st1_pot2, "game station shows no extra pots");
+  W.admin(p, "stationEdit", { id: "st1", model: "table" });
+  assert.strictEqual(S().pots[0].z, 92, "back on the table");
+  const W2 = makeWorld(dir);
+  assert.strictEqual(W2.api().stations()[0].pots.length, 2, "kept after restart");
   assert.deepStrictEqual(W.errors, []);
 });
 

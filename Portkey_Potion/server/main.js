@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.9.1";
+const VERSION = "1.10.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -186,6 +186,16 @@ function cleanStation(s, i, c) {
   // ค้นเองแต่ไม่มี path = กลับเป็นค่าเริ่มต้น
   if (o.model === "custom" && !o.modelPath) o.model = "table";
   if (o.cauldron === "custom" && !o.cauldronPath) o.cauldron = "copper";
+  // v1.10.0 หม้อเพิ่ม (ใบที่ 2–4) · ใบแรก = cauldron + parts.cauldron เหมือนเดิม
+  o.pots = (Array.isArray(s.pots) ? s.pots : []).slice(0, POTS_MAX - 1).map((x) => cleanPot(x)).filter(Boolean);
+  return o;
+}
+const POTS_MAX = 4;
+function cleanPot(x) {
+  if (!x || typeof x !== "object") return null;
+  const o = { ...cleanPart("cauldron", x), cauldron: CAULDRONS[x.cauldron] && x.cauldron !== "none" ? String(x.cauldron) : "copper", cauldronPath: isGamePath(x.cauldronPath) ? String(x.cauldronPath) : "" };
+  if (o.cauldron === "custom" && !o.cauldronPath) o.cauldron = "copper";
+  o.on = true;
   return o;
 }
 function cleanConfig(raw) {
@@ -454,7 +464,18 @@ function autoPickFx() {
 const hasCauldron = (s) => isGameStation(s) || (!!cauldronPath(s) && s.parts.cauldron.on);
 // จุดกลางหม้อ (โต๊ะของเกมใช้กลางโต๊ะ)
 const cauldronAt = (s) => partPose(s, !isGameStation(s) ? s.parts.cauldron : { ...PARTS.cauldron.def });
-const boilKey = (s) => `pkpot_${s.id}_boil`;
+// v1.10.0 หม้อทุกใบของโต๊ะ: [{ i (0 = ใบแรก), path, o (ตำแหน่งเทียบโต๊ะ), bp }] · โต๊ะของเกม = ใบเดียวกลางโต๊ะ
+const potPath = (x) => (x.cauldron === "custom" ? x.cauldronPath : (CAULDRONS[x.cauldron] || {}).path || "");
+function potsOf(s) {
+  if (isGameStation(s)) return [{ i: 0, path: "", o: { ...PARTS.cauldron.def }, bp: true }];
+  const out = [];
+  if (hasCauldron(s)) out.push({ i: 0, path: cauldronPath(s), o: s.parts.cauldron, bp: bpCauldron(s) });
+  (s.pots || []).forEach((x, k) => { const pth = potPath(x); if (pth) out.push({ i: k + 1, path: pth, o: x, bp: x.cauldron === "custom" ? isBpPath(x.cauldronPath) : !!(CAULDRONS[x.cauldron] || {}).bp }); });
+  return out;
+}
+const potAt = (s, i) => { const L = potsOf(s), x = L.find((y) => y.i === i) || L[0]; return partPose(s, x ? x.o : s.parts.cauldron); };
+const potBoils = (x, s) => (s.boil === "on" ? true : s.boil === "off" ? false : !x.bp && !isGameStation(s));
+const boilKey = (s, i) => `pkpot_${s.id}_boil${i ? i + 1 : ""}`;
 const boiling = new Map(); // station.id -> { at: เวลาที่สร้าง, ok }
 function makeFx(key, pth, at, scale, ttl) {
   if (!fxOk()) return "no Fx API";
@@ -466,13 +487,18 @@ function makeFx(key, pth, at, scale, ttl) {
   } catch (e) { return `failed: ${e && e.message}`; }
 }
 const dropFx = (key) => { try { if (fxOk() && typeof Fx.destroy === "function") Fx.destroy(key); } catch { /* หมดเวลาไปแล้ว */ } };
-function boilOff(s) { if (boiling.has(s.id)) { boiling.delete(s.id); dropFx(boilKey(s)); } }
+function boilOff(s) { if (boiling.has(s.id)) { boiling.delete(s.id); for (let i = 0; i < POTS_MAX; i++) dropFx(boilKey(s, i)); } }
 function boilOn(s) {
   boilOff(s);
-  if (!config.fx.boil || !hasCauldron(s) || !ownBoil(s)) return;
-  const at = cauldronAt(s);
-  const r = makeFx(boilKey(s), config.fx.boil, { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }, config.fx.boilScale, 0);
-  boiling.set(s.id, { at: now(), ok: r });
+  if (!config.fx.boil) return;
+  let r = "";
+  for (const x of potsOf(s)) {
+    if (isGameStation(s) || !potBoils(x, s)) continue;
+    const at = partPose(s, x.o);
+    const ri = makeFx(boilKey(s, x.i), config.fx.boil, { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }, config.fx.boilScale, 0);
+    if (!r || ri !== "ok") r = ri;
+  }
+  if (r) boiling.set(s.id, { at: now(), ok: r });
 }
 // เอฟเฟคแวบเดียว (ตอนใส่วัตถุดิบ / ลอง) แล้วลบเอง
 let fxSeq = 0;
@@ -482,7 +508,7 @@ function fxOnce(pth, at, scale, sec) {
   if (r === "ok") setTimeout(() => dropFx(key), sec * 1000 + 300);
   return r;
 }
-const fxAtStation = (s) => { const at = cauldronAt(s); return { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }; };
+const fxAtStation = (s, i) => { const at = i ? potAt(s, i) : cauldronAt(s); return { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }; };
 // ชิ้นส่วนบนโต๊ะ: ตำแหน่งเทียบกับโต๊ะ (fwd = ไปทางหน้าโต๊ะ/ฝั่งคนยืน · side = ขวา · z = สูงจากพื้น)
 function partPose(s, o) {
   const yr = (s.yaw * Math.PI) / 180;
@@ -494,6 +520,7 @@ function partsOf(s) {
     const c = cauldronPath(s);
     if (c && s.parts.cauldron.on) out.push(["cauldron", c, partPose(s, s.parts.cauldron), noTable(s)]);
     for (const k of ["rack", "pipes", "liquid"]) if (s.parts[k].on) out.push([k, PARTS[k].path, partPose(s, s.parts[k]), false]);
+    (s.pots || []).forEach((x, k) => { const pth = potPath(x); if (pth) out.push([`pot${k + 2}`, pth, partPose(s, x), noTable(s)]); });
   }
   return out;
 }
@@ -527,6 +554,18 @@ function pushStations(p) { send(p, "pkpot:stations", { list: stationList(), key:
 function pushStationsAll() { for (const p of all()) pushStations(p); }
 // v1.8.0 ป้าย "กำลังปรุง" เหนือหม้อ (ทุกคนเห็น · คนปรุงออกเกมแล้วก็ยังอยู่จนกว่าจะเก็บ) · ส่ง left เป็นวินาที ให้หน้าเว็บนับถอยหลังเอง
 const TAG_MAX = 4;
+// หม้อของการปรุงนี้ (ใบที่ถูกลบไปแล้ว = ใบแรก)
+const potOfBrew = (st, b) => { const i = Number(b.pot) || 0; return potsOf(st).some((x) => x.i === i) ? i : 0; };
+// v1.10.0 ปรุงใหม่ = ใบที่ว่าง (ไม่มีหม้อของใครค้างอยู่) ใบแรกก่อน · ทุกใบไม่ว่าง = ใบที่มีน้อยที่สุด
+function freePot(st) {
+  const L = potsOf(st).map((x) => x.i);
+  if (L.length <= 1) return 0;
+  const n = new Map(L.map((i) => [i, 0]));
+  for (const r of Object.values(players)) for (const b of (r && Array.isArray(r.brews) ? r.brews : [])) if (b && b.st === st.id) { const i = potOfBrew(st, b); n.set(i, (n.get(i) || 0) + 1); }
+  let best = L[0];
+  for (const i of L) if (n.get(i) < n.get(best)) best = i;
+  return best;
+}
 function tagList() {
   const t = now(), by = new Map(), imgs = itemImages();
   for (const r of Object.values(players)) {
@@ -536,16 +575,17 @@ function tagList() {
       const st = config.stations.find((x) => x.id === b.st);
       if (!st) continue;
       const x = recipeById(b.recipe);
-      const L = by.get(st.id) || [];
+      const key = `${st.id}#${potOfBrew(st, b)}`, L = by.get(key) || [];
       L.push({ label: x ? x.label : String(b.recipe), icon: x ? x.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", who: String(r.name || ""), left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) });
-      by.set(st.id, L);
+      by.set(key, L);
     }
   }
   const list = [];
-  for (const [id, L] of by) {
-    const st = config.stations.find((x) => x.id === id), at = cauldronAt(st);
+  for (const [key, L] of by) {
+    const [id, pi] = key.split("#"), i = Number(pi) || 0;
+    const st = config.stations.find((x) => x.id === id), at = i ? potAt(st, i) : cauldronAt(st);
     L.sort((a, b) => a.left - b.left);
-    list.push({ st: id, x: at.x, y: at.y, z: at.z + 70, items: L.slice(0, TAG_MAX), more: Math.max(0, L.length - TAG_MAX) });
+    list.push({ st: i ? `${id}#${i + 1}` : id, x: at.x, y: at.y, z: at.z + 70, items: L.slice(0, TAG_MAX), more: Math.max(0, L.length - TAG_MAX) });
   }
   return { list, range: TAG_RANGE };
 }
@@ -615,12 +655,12 @@ function brew(p, recipeId) {
     notify(p, "หักวัตถุดิบไม่สำเร็จ ลองใหม่อีกครั้ง", "bad");
     return { ok: false, why: "take" };
   }
-  const t = now();
-  R.brews.push({ st: st.id, recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: Object.fromEntries(need.map((x) => [x.g.item, x.n])) }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
+  const t = now(), pot = freePot(st);
+  R.brews.push({ st: st.id, pot, recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: Object.fromEntries(need.map((x) => [x.g.item, x.n])) }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
   save("players");
   busy.set(p.id, t + config.stirSec * 1000);
   if (config.stirSec > 0 && config.anims.add) send(p, "pkpot:anim", { clips: [config.anims.add], ms: config.stirSec * 1000, back: true });
-  if (config.fx.burst && hasCauldron(st)) fxOnce(config.fx.burst, fxAtStation(st), config.fx.burstScale, config.fx.burstSec);
+  if (config.fx.burst && hasCauldron(st)) fxOnce(config.fx.burst, fxAtStation(st, pot), config.fx.burstScale, config.fx.burstSec);
   notify(p, `${r.icon} เริ่มปรุง${r.label} · เสร็จใน ${fmtSec(r.secs)}`, "good");
   log("potionBrew", p, null, { potion: r.id });
   // v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์ดเอง (ท่าใส่วัตถุดิบเล่นต่อจนจบแล้วค่อยออกจากโต๊ะ) · ไม่สำเร็จ = หน้ายังเปิดอยู่
@@ -723,6 +763,7 @@ function checkLines(p) {
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, right-click drink: ${menuReady ? "OK" : "FAIL"}`);
   { let ok = false; try { ok = fs.existsSync(path.join(findResDir(), "ui", "img", "station_frame.webp")) && fs.existsSync(path.join(findResDir(), "ui", "fonts", "sarabun-600-thai.woff2")); } catch { ok = false; } out.push(`Station card: ${ok ? "OK new frame (drag header to move, Esc close, F brew)" : "FAIL - ui/img/station_frame.webp or ui/fonts missing (run update-all)"}`); }
   { let n = 0; try { n = ["drip", "chime", "sparkle"].filter((f) => fs.existsSync(path.join(findResDir(), "ui", "sfx", `${f}.mp3`))).length; } catch { n = 0; } out.push(`Sounds: ${config.sfx.on ? `on ${config.sfx.vol}%` : "off"} · files ${n}/3${n < 3 ? " (run update-all)" : ""}`); }
+  out.push(`Cauldrons: ${config.stations.reduce((n, s) => n + potsOf(s).length, 0)} on ${config.stations.length} station(s) (max ${POTS_MAX} per station)`);
   { const T = tagList(); out.push(`Brewing tags: ${T.list.reduce((n, x) => n + x.items.length + x.more, 0)} pots over ${T.list.length} station(s) - seen within ${T.range / 100} m by everyone`); }
   { const I = installIcons(); out.push(`Icons: ${I.ok ? `OK ${I.ok} game pictures in ${BAG}/ui/img/items` : "FAIL"}${I.failed ? ` - ${I.failed} failed` : ""}${I.why ? ` (${I.why})` : ""}`); }
   out.push(`Admin (sixski-admin): ${host() ? "OK" : "FAIL - not running"} - you can place stations: ${can(p, "potionAdmin") ? "YES" : "NO"}`);
@@ -818,14 +859,14 @@ const COMMANDS = {
     const r = editStation(p, s, { cauldron: k });
     say(p, typeof r === "string" ? `"${s.name}": cauldron ${k}${isGameStation(s) ? " (not shown on the game station: /potionmodel table)" : ""}` : r.error);
   },
-  // /potionpart cauldron z 5  ขยับชิ้นส่วนของโต๊ะที่ใกล้ที่สุด (fwd / side / z ซม. · yaw องศา) · /potionpart rack on|off
+  // /potionpart cauldron z 5 · /potionpart cauldron2 side 5  ขยับชิ้นส่วนของโต๊ะที่ใกล้ที่สุด (fwd / side / z ซม. · yaw องศา) · /potionpart rack on|off
   potionpart: (p, args) => {
     if (!can(p, "potionAdmin")) return say(p, NO_PERM);
     const s = nearestStation(p), a = (args || []).map((x) => String(x).toLowerCase());
     if (!s) return say(p, "No potion station within 10m.");
-    const part = PARTS[a[0]] ? a[0] : "";
-    if (!part) return say(p, "Use /potionpart cauldron|rack|pipes fwd|side|z|yaw <number>  or  /potionpart rack on|off");
-    const o = s.parts[part];
+    const pm = /^(?:cauldron|pot)([2-4])$/.exec(a[0] || ""), part = PARTS[a[0]] ? a[0] : pm && s.pots[Number(pm[1]) - 2] ? `pot${pm[1]}` : "";
+    if (!part) return say(p, `Use /potionpart cauldron|cauldron2..${POTS_MAX}|rack|pipes fwd|side|z|yaw <number>  or  /potionpart rack on|off${s.pots.length ? "" : " (add cauldrons in ADMIN > Potion)"}`);
+    const o = pm ? s.pots[Number(pm[1]) - 2] : s.parts[part];
     if (a[1] === "on" || a[1] === "off") editStation(p, s, { part, on: a[1] === "on" });
     else if (PART_LIM[a[1]] !== undefined && Number.isFinite(Number(a[2]))) editStation(p, s, { part, nudge: { [a[1]]: Number(a[2]) } });
     else if (a[1] !== undefined) return say(p, "Use /potionpart cauldron|rack|pipes fwd|side|z|yaw <number>  or  /potionpart rack on|off");
@@ -964,7 +1005,7 @@ function pageState(p) {
   const S = animSearch.get(p.id) || { q: "", list: [] };
   return {
     bag: !!bag(), objApi: hasWorldObject(), key: config.key.toUpperCase(), radiusM: config.stationRadiusM, maxBrews: config.maxBrews,
-    stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, noTable: noTable(s), pose: { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, cauldron: s.cauldron, game: isGameStation(s), bpCauldron: bpCauldron(s), boil: s.boil, boilOn: ownBoil(s) && hasCauldron(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
+    stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, noTable: noTable(s), pose: { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, cauldron: s.cauldron, game: isGameStation(s), bpCauldron: bpCauldron(s), boil: s.boil, boilOn: ownBoil(s) && hasCauldron(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), pots: s.pots.map((x, k) => ({ n: k + 2, cauldron: x.cauldron, name: x.cauldron === "custom" ? propName(x.cauldronPath) : "", fwd: x.fwd, side: x.side, z: x.z, yaw: x.yaw, on: true })), potsMax: POTS_MAX, d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
     models: Object.entries(MODELS).map(([k, v]) => [k, v.label, v.group]), cauldrons: Object.entries(CAULDRONS).map(([k, v]) => [k, v.label, v.group]),
     msearch: (() => { const M = modelSearch.get(p.id) || { q: "", list: [] }; return { q: M.q, list: M.list.map((x) => [x, propName(x)]), total: propCatalog().length }; })(), parts: Object.entries(PARTS).map(([k, v]) => [k, v.label]),
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
@@ -987,6 +1028,7 @@ function fitNoTable(s, was) {
   const now = noTable(s), c = s.parts.cauldron, def = PARTS.cauldron.def.z;
   if (now && !was) { if (c.z === def) c.z = 0; c.on = true; if (s.cauldron === "none") s.cauldron = "copper"; s.parts.rack.on = false; s.parts.pipes.on = false; }
   if (!now && was && c.z === 0) c.z = def;
+  for (const x of s.pots || []) { if (now && !was && x.z === def) x.z = 0; if (!now && was && x.z === 0) x.z = def; }
 }
 function editStation(p, s, d) {
   let respawn = false;
@@ -997,16 +1039,41 @@ function editStation(p, s, d) {
   // v1.3.0 โมเดลที่ค้นเอง (จากรายชื่อพร็อพของเกม)
   if (d.modelPath !== undefined) { if (!isGamePath(d.modelPath)) return err("path โมเดลต้องขึ้นต้นด้วย /Game/"); s.model = "custom"; s.modelPath = String(d.modelPath); respawn = true; }
   if (d.cauldronPath !== undefined) { if (!isGamePath(d.cauldronPath)) return err("path โมเดลต้องขึ้นต้นด้วย /Game/"); s.cauldron = "custom"; s.cauldronPath = String(d.cauldronPath); s.parts.cauldron.on = true; respawn = true; }
-  const part = PARTS[d.part] ? d.part : "";
+  // v1.10.0 หม้อเพิ่ม: addPot · delPot (2–4) · pot (2–4) + cauldron/cauldronPath · part "pot2".."pot4" = ขยับใบนั้น
+  if (d.addPot) {
+    if (isGameStation(s)) return err("โต๊ะของเกมเพิ่มหม้อไม่ได้ · เลือกโต๊ะแบบอื่นก่อน");
+    if (s.pots.length >= POTS_MAX - 1) return err(`มีหม้อครบ ${POTS_MAX} ใบแล้ว`);
+    const m = s.parts.cauldron, k = s.pots.length + 1;
+    s.pots.push(cleanPot({ cauldron: s.cauldron !== "none" ? s.cauldron : "copper", cauldronPath: s.cauldronPath, fwd: m.fwd, side: m.side + (k % 2 ? 45 : -45) * Math.ceil(k / 2), z: m.z, yaw: 0, scale: m.scale }));
+    respawn = true;
+  }
+  if (d.delPot !== undefined) {
+    const k = Number(d.delPot) - 2; if (!s.pots[k]) return err("ไม่มีหม้อใบนี้");
+    s.pots.splice(k, 1); respawn = true;
+    // ยาที่ปรุงในใบที่ลบ ย้ายไปใบแรก · ใบหลังจากนั้นเลื่อนเลขตาม (ป้ายอยู่เหนือหม้อใบเดิม)
+    for (const r of Object.values(players)) for (const b of (r && Array.isArray(r.brews) ? r.brews : [])) if (b && b.st === s.id && b.pot) { if (b.pot === k + 1) b.pot = 0; else if (b.pot > k + 1) b.pot -= 1; }
+    save("players");
+  }
+  if (d.pot !== undefined && (d.cauldron !== undefined || d.cauldronPath !== undefined)) {
+    const x = s.pots[Number(d.pot) - 2];
+    if (!x) return err("ไม่มีหม้อใบนี้");
+    if (d.cauldronPath !== undefined) { if (!isGamePath(d.cauldronPath)) return err("path โมเดลต้องขึ้นต้นด้วย /Game/"); x.cauldron = "custom"; x.cauldronPath = String(d.cauldronPath); }
+    else { if (!CAULDRONS[d.cauldron] || d.cauldron === "none" || (d.cauldron === "custom" && !x.cauldronPath)) return err("ไม่มีหม้อแบบนี้ (ลบหม้อใช้ 🗑)"); x.cauldron = String(d.cauldron); }
+    afterStations(); spawn(s);
+    log("potionStationEdit", p, null, { id: s.id, ...d });
+    return `บันทึก "${s.name}" หม้อ ${d.pot}`;
+  }
+  const potPart = /^pot[2-4]$/.test(String(d.part || "")) && s.pots[Number(String(d.part)[3]) - 2] ? String(d.part) : "";
+  const part = PARTS[d.part] ? d.part : potPart;
   if (part) {
-    const o = s.parts[part];
+    const o = potPart ? s.pots[Number(part[3]) - 2] : s.parts[part];
     if (d.on !== undefined) { o.on = !!d.on; respawn = true; }
     if (d.nudge && typeof d.nudge === "object") for (const k of Object.keys(PART_LIM)) if (Number.isFinite(Number(d.nudge[k]))) {
       let v = o[k] + Number(d.nudge[k]);
       if (k === "yaw") { v = r1((((r1(v) % 360) + 540) % 360) - 180); } else v = r1(num(v, -PART_LIM[k], PART_LIM[k], o[k]));
       o[k] = v; respawn = true;
     }
-    if (d.reset) { s.parts[part] = cleanPart(part, null); respawn = true; }
+    if (d.reset) { if (potPart) { const m = PARTS.cauldron.def, k = Number(part[3]) - 1; Object.assign(o, { fwd: s.parts.cauldron.fwd, side: s.parts.cauldron.side + (k % 2 ? 45 : -45) * Math.ceil(k / 2), z: s.parts.cauldron.z, yaw: m.yaw, scale: m.scale }); } else s.parts[part] = cleanPart(part, null); respawn = true; }
   }
   if (d.moveHere) { const loc = locOf(p); if (!loc) return err("อ่านตำแหน่งคุณไม่ได้"); Object.assign(s, stationAt(loc), { areaId: loc.areaId || "Overland" }); respawn = true; }
   // v1.9.0 ขยับ/หมุนทั้งโต๊ะ (หม้อ ชั้นวาง ท่อ น้ำเดือด ป้าย ตามไปด้วย) · fwd = ไปทางหน้าโต๊ะ (ฝั่งคนยืนปรุง) · side = ขวา

@@ -59,7 +59,13 @@
     const s = stOf();
     if (!s) return `<div class="empty">ยังไม่มีโต๊ะปรุงยา · ไปแท็บ 🧪 โต๊ะ แล้วกด ＋</div>`;
     sel = s.id;
-    const st = s.status || {}, o = s.parts[part] || {};
+    // v1.10.0 part "pot2".."pot4" = หม้อใบที่เพิ่ม
+    const pots = s.pots || [], potN = /^pot[2-4]$/.test(part) ? Number(part[3]) : 0;
+    if (potN && !pots.some((x) => x.n === potN)) part = "cauldron";
+    const curPot = /^pot[2-4]$/.test(part) ? pots.find((x) => x.n === Number(part[3])) : null;
+    const st = s.status || {}, o = curPot || s.parts[part] || {};
+    const partList = [...X.parts.map(([k, l]) => [k, k === "cauldron" && pots.length ? "หม้อ 1" : l]), ...pots.map((x) => [`pot${x.n}`, `หม้อ ${x.n}`])];
+    const pName = (x) => (x.cauldron === "custom" ? `🔍 ${x.name}` : lbl(X.cauldrons, x.cauldron));
     const pick = (X.stations || []).length > 1 ? `<div class="pp-chips">${X.stations.map((x) => `<span class="pp-chip ${x.id === s.id ? "on" : ""}" data-pp="sel" data-id="${esc(x.id)}">${esc(x.name)} · ${dm(x.d)}</span>`).join("")}</div>` : "";
     const nudge = (k, vals, l, unit) => `<div class="pp-nudge"><span>${l} (${o[k]}${unit})</span>${vals.map((v) => `<button class="btn sm" data-pp="nudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}${unit}</button>`).join("")}<button class="btn sm" data-pp="nudgeask" data-k="${k}" data-l="${esc(l)}" title="พิมพ์ค่าเอง">✎</button></div>`;
     const M = X.msearch || { q: "", list: [], total: 0 };
@@ -75,8 +81,14 @@
       <div class="pp-tip">ค้นจากรายชื่อพร็อพ (Portkey_Props) · 📦 = โมเดลเปล่า SM_ · 🧩 = blueprint BP_ ของเกม (มีระบบ/เอฟเฟคในตัว บางตัวอาจมีหน้าของเกมเด้ง) · กดแล้วเปลี่ยนในเกมทันที ถ้าไม่ขึ้นแปลว่าวางนอกด่านของมันไม่ได้</div>`;
     if (s.game) return `${head}<div class="pp-tip">"${esc(s.name)}" เป็นโต๊ะของเกม มีหม้อในตัวแล้ว · ถ้าจะเลือกหม้อเอง เลือกโต๊ะแบบอื่นก่อน</div>${find}`;
     return `${head}
-      <div class="sec h">🍯 หม้อ · ตอนนี้: ${esc(cName(s))}</div>
-      ${groupChips(X.cauldrons, s.cauldron, "caul")}
+      <div class="sec h">🍯 หม้อบนโต๊ะ (${(s.cauldron !== "none" ? 1 : 0) + pots.length}/${s.potsMax || 4})</div>
+      ${SX.row(`data-pp="part" data-v="cauldron"`, `<span class="ic">${part === "cauldron" ? "👉" : "🍯"}</span>`, "หม้อ 1", cName(s), `<span class="ch">›</span>`)}
+      ${pots.map((x) => `<div class="rw pp-row"><span class="ic">${curPot && curPot.n === x.n ? "👉" : "🍯"}</span><div class="t" data-pp="part" data-v="pot${x.n}"><div class="a">หม้อ ${x.n}</div><div class="b">${esc(pName(x))}${st[`pot${x.n}`] && !ok(st[`pot${x.n}`]) ? ` · ⚠️ ${esc(st[`pot${x.n}`])}` : ""}</div></div>
+        <button class="btn sm" data-pp="part" data-v="pot${x.n}" title="เลือก / ขยับ">↔️</button><button class="btn sm d" data-pp="pdel" data-v="${x.n}" title="ลบหม้อใบนี้">🗑</button></div>`).join("")}
+      ${pots.length < (s.potsMax || 4) - 1 ? `<div class="pp-chips"><span class="pp-chip on" data-pp="padd">＋ เพิ่มหม้อ</span></div>` : ""}
+      <div class="pp-tip">กดหม้อใบไหน = เลือกแบบหม้อ/ขยับใบนั้น · หม้อที่เพิ่มขึ้นวางข้างใบแรก แล้วขยับไปวางบนเตาช่องอื่นด้วย ↔️ ขยับ · ปรุงยาแล้วได้ใบที่ว่าง</div>
+      <div class="sec h">🍯 แบบหม้อ · ${curPot ? `หม้อ ${curPot.n}` : pots.length ? "หม้อ 1" : "หม้อ"} · ตอนนี้: ${esc(curPot ? pName(curPot) : cName(s))}</div>
+      ${groupChips(curPot ? X.cauldrons.filter(([k]) => k !== "none") : X.cauldrons, curPot ? curPot.cauldron : s.cauldron, "caul")}
       ${SX.row("", `<span class="ic">🫧</span>`, "น้ำเดือดที่เราใส่เอง (แท็บ 🫧 เอฟเฟค)", s.boil === "auto" ? `อัตโนมัติ · ${s.boilOn ? "เปิด" : s.bpCauldron ? "ปิด (หม้อของเกมมีน้ำยาในตัว)" : "ปิด"}` : s.boil === "on" ? "เปิดเสมอ" : "ปิดเสมอ", SX.sw(!!s.boilOn, `data-pp="boil" data-v="${s.boilOn ? "off" : "on"}"`), false)}
       ${s.boil !== "auto" ? `<div class="pp-chips"><span class="pp-chip" data-pp="boil" data-v="auto">↩ อัตโนมัติ</span></div>` : ""}
       <div class="pp-tip">หม้อกลุ่ม <b>ของเกม (มีน้ำยาในตัว)</b> ใช้น้ำยา/น้ำเดือดของเกมเอง (ยังไม่แน่ใจว่าทุกตัวเดือดขยับ) · จุดปรุงยาห้องต้องประสงค์อาจมีหน้าของเกมเด้งตอนกด F</div>
@@ -84,10 +96,10 @@
       <div class="sec h">🧰 ของบนโต๊ะ</div>
       ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${{ rack: "🗄", pipes: "🔧", liquid: "💧" }[k] || "🔧"}</span>`, k === "liquid" ? `${l} (โมเดลของเกม ยังไม่แน่ใจว่าพอดีหม้อ)` : `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
       <div class="sec h">↔️ ขยับ (ถ้าลอย จม หรือเบี้ยว)</div>
-      <div class="pp-chips">${X.parts.map(([k, l]) => `<span class="pp-chip ${part === k ? "on" : ""}" data-pp="part" data-v="${k}">${esc(l)}</span>`).join("")}</div>
+      <div class="pp-chips">${partList.map(([k, l]) => `<span class="pp-chip ${part === k ? "on" : ""}" data-pp="part" data-v="${k}">${esc(l)}</span>`).join("")}</div>
       ${o.on ? `${nudge("z", [-20, -5, -1, -0.1, 0.1, 1, 5, 20], "สูง/ต่ำ", "")}${nudge("fwd", [-20, -5, -1, -0.1, 0.1, 1, 5, 20], "หน้า/หลัง", "")}${nudge("side", [-20, -5, -1, -0.1, 0.1, 1, 5, 20], "ซ้าย/ขวา", "")}${nudge("yaw", [-90, -15, -1, -0.1, 0.1, 1, 15, 90], "หมุน", "°")}
-      <div class="pp-tip">หน่วยเป็นซม. · กดแล้ว${esc(lbl(X.parts, part))}ขยับในเกมทันที · หน้า = ฝั่งที่คนยืนปรุง</div>
-      <div class="pp-chips"><span class="pp-chip" data-pp="preset">↩ ตำแหน่งเริ่มต้น</span><span class="pp-chip" data-pp="respawn">🔄 วางใหม่</span></div>` : `<div class="pp-tip">${esc(lbl(X.parts, part))}ปิดอยู่</div>`}
+      <div class="pp-tip">หน่วยเป็นซม. · กดแล้ว${esc(lbl(partList, part))}ขยับในเกมทันที · หน้า = ฝั่งที่คนยืนปรุง</div>
+      <div class="pp-chips"><span class="pp-chip" data-pp="preset">↩ ตำแหน่งเริ่มต้น</span><span class="pp-chip" data-pp="respawn">🔄 วางใหม่</span></div>` : `<div class="pp-tip">${esc(lbl(partList, part))}ปิดอยู่</div>`}
       ${find}`;
   }
   // ---------------- 🧍 ท่าทาง ----------------
@@ -162,7 +174,10 @@
     }
     const cur = stOf();
     if (cur) {
-      if (a === "caul") { act("stationEdit", { id: cur.id, cauldron: d0.v }); return true; }
+      const pn = /^pot[2-4]$/.test(part) ? Number(part[3]) : 0;
+      if (a === "caul") { act("stationEdit", pn ? { id: cur.id, pot: pn, cauldron: d0.v } : { id: cur.id, cauldron: d0.v }); return true; }
+      if (a === "padd") { act("stationEdit", { id: cur.id, addPot: true }); return true; }
+      if (a === "pdel") { const n = Number(d0.v); SX.askText("ลบหม้อ", `ลบหม้อ ${n} ของ "${cur.name}"?`, null, () => { if (part === `pot${n}`) part = "cauldron"; act("stationEdit", { id: cur.id, delPot: n }); }, { ok: "ลบ" }); return true; }
       if (a === "pon") { act("stationEdit", { id: cur.id, part: d0.k, on: !cur.parts[d0.k].on }); return true; }
       if (a === "part") { part = d0.v; SX.renderAll(); return true; }
       if (a === "nudge") { act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: Number(d0.v) } }); return true; }
@@ -172,11 +187,11 @@
       if (a === "tmove") { act("stationEdit", { id: cur.id, move: { [d0.k]: Number(d0.v) } }); return true; }
       if (a === "tmoveask") { askNum(`ขยับโต๊ะ ${d0.l}`, 0, "ซม. (ลบ = อีกทาง · ทศนิยมได้ เช่น 0.3)", -500, 500, (n) => act("stationEdit", { id: cur.id, move: { [d0.k]: n } })); return true; }
       if (a === "tturnask") { askNum("หมุนโต๊ะ", 0, "องศา (ลบ = หมุนอีกทาง · ทศนิยมได้)", -360, 360, (n) => act("stationEdit", { id: cur.id, turn: n })); return true; }
-      if (a === "nudgeask") { const isYaw = d0.k === "yaw"; askNum(`ขยับ${lbl(X.parts, part)} ${d0.l}`, 0, isYaw ? "องศา (ทศนิยมได้)" : "ซม. (ทศนิยมได้)", isYaw ? -360 : -500, isYaw ? 360 : 500, (n) => act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: n } })); return true; }
+      if (a === "nudgeask") { const isYaw = d0.k === "yaw"; askNum(`ขยับ${/^pot[2-4]$/.test(part) ? `หม้อ ${part[3]}` : lbl(X.parts, part)} ${d0.l}`, 0, isYaw ? "องศา (ทศนิยมได้)" : "ซม. (ทศนิยมได้)", isYaw ? -360 : -500, isYaw ? 360 : 500, (n) => act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: n } })); return true; }
       if (a === "tturn") { act("stationEdit", { id: cur.id, turn: Number(d0.v) }); return true; }
       if (a === "tface") { act("stationEdit", { id: cur.id, faceMe: true }); return true; }
       if (a === "mdl") { act("stationEdit", { id: cur.id, model: d0.v }); return true; }
-      if (a === "muse") { act("stationEdit", { id: cur.id, [d0.k === "cauldronPath" ? "cauldronPath" : "modelPath"]: d0.p }); return true; }
+      if (a === "muse") { act("stationEdit", d0.k === "cauldronPath" && pn ? { id: cur.id, pot: pn, cauldronPath: d0.p } : { id: cur.id, [d0.k === "cauldronPath" ? "cauldronPath" : "modelPath"]: d0.p }); return true; }
     }
     if (a === "atry") { act("animTry", { slot: d0.k }); return true; }
     if (a === "apick") { slot = d0.k; SX.renderAll(); if (!(X.search || {}).q) SX.askText("ค้นท่าจากไฟล์เกม", "พิมพ์ภาษาอังกฤษ เช่น potion, stir, cauldron, drink", "", (t) => { if (!t) return false; act("animSearch", { q: t }); }, { max: 60, ok: "ค้น" }); return true; }
