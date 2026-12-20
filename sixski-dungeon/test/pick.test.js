@@ -81,7 +81,7 @@ t("/duncheck lists drops and problems in English", () => {
   drop(w, "ghost", 1, p, { x: 0, y: 0, z: 95 });
   drop(w, "fur", 1, p, { x: 3000, y: 0, z: 95 });
   for (const f of w.handlers.chatCommand) f(p, "/duncheck", "duncheck");
-  has(p.out.chat, /^\[DUN\] sixski-dungeon v1\.5\.1 - bag: OK/);
+  has(p.out.chat, /^\[DUN\] sixski-dungeon v1\.6\.0 - bag: OK/);
   has(p.out.chat, /ghost x1 .*PROBLEM: item "ghost" is not in the Portkey_Bag catalog/);
   has(p.out.chat, /fur x1 .*PROBLEM: too far/);
   if (p.out.chat.some((l) => /[\u0E00-\u0E7F]/.test(l))) throw new Error("Thai in chat");

@@ -1,0 +1,152 @@
+// เทสหน้าจอ (Playwright): node test/ui.test.js [โฟลเดอร์เก็บภาพ]
+// สมุด (ui/book.html) + หน้า ADMIN 3 หน้า (ui/admin.js ในเมนูจำลองของ sixski-admin) · ข้อมูลเอาจากเซิร์ฟจำลอง (test/server.test.js)
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
+const ROOT = path.join(__dirname, "..");
+const SHOT = process.argv[2] || "";
+
+const dump = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pkbook-ui-")), "state.json");
+execFileSync(process.execPath, [path.join(__dirname, "server.test.js")], { env: { ...process.env, PKBOOK_DUMP: dump }, stdio: "ignore" });
+const X = JSON.parse(fs.readFileSync(dump, "utf8"));
+
+const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/Portkey_Book/ui/admin.css"></head><body style="background:#18181b;color:#eee;font-family:sans-serif">
+<div id="content"></div>
+<script>
+  window.acts = []; window.gets = []; window.toasts = [];
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  window.PAGES = {}; window.CUR = "";
+  window.SX = { esc, toast: (m, ok) => window.toasts.push([m, ok]), act: (id, t, d) => window.acts.push([id, t, d]), get: (id) => window.gets.push(id),
+    askText: (t, m, fn) => fn && fn(""), sw: (on, attrs) => '<span class="sw' + (on ? ' on' : '') + '" ' + (attrs || '') + '></span>',
+    renderAll: () => { const P = window.PAGES[window.CUR]; if (P) document.getElementById("content").innerHTML = P.render(); },
+    registerPage: (id, def) => { window.PAGES[id] = def; } };
+  for (const ev of ["click", "input", "change", "keydown"]) document.getElementById("content").addEventListener(ev, (e) => { const P = window.PAGES[window.CUR]; P && P[ev] && P[ev](e); });
+  window.show = (id, d) => { window.CUR = id; window.PAGES[id].data(d); window.SX.renderAll(); };
+</script>
+<script src="/Portkey_Book/ui/admin.js"></script></body></html>`;
+
+(async () => {
+  const b = await chromium.launch();
+  let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
+  const errs = [];
+  const shot = async (page, name) => { if (SHOT) await page.screenshot({ path: path.join(SHOT, name) }); };
+
+  // ================= สมุด =================
+  async function openBook(d) {
+    const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
+    page.on("pageerror", (e) => errs.push(`book: ${e.message}`));
+    page.on("requestfailed", (r) => errs.push(`book: failed ${r.url()}`));
+    await page.addInitScript(() => { window.__sent = []; window.callEvent = (n, p) => window.__sent.push([n, p == null ? null : JSON.parse(p)]); });
+    await page.goto("file://" + path.join(ROOT, "ui", "book.html"));
+    await page.evaluate((d) => window.dispatchEvent(new CustomEvent("book:open", { detail: JSON.stringify(d) })), d);
+    await page.waitForTimeout(2200);
+    return page;
+  }
+  const sent = (page, op) => page.evaluate((op) => window.__sent.filter((x) => x[0] === "book:act" && (!op || x[1].op === op)).map((x) => x[1]), op);
+  const txt = (page) => page.evaluate(() => document.getElementById("pl").innerText + "\n" + document.getElementById("pr").innerText);
+  const goTab = async (page, n) => { await page.click(`.bm:has-text("${n}")`); await page.waitForTimeout(1400); };
+
+  const bk = await openBook(X.book);
+  ok("หน้าสมุดบอกว่าพร้อม", await bk.evaluate(() => window.__sent.some((x) => x[0] === "book:ready")));
+  const bms = await bk.$$eval(".bm em", (x) => x.map((e) => e.textContent));
+  ok("ที่คั่นตามแท็บที่แอดมินตั้ง", JSON.stringify(bms) === JSON.stringify(X.book.tabs.map((t) => t.n)), JSON.stringify(bms));
+  ok("ปกและที่คั่นสีบ้าน (กริฟฟินดอร์)", await bk.evaluate(() => document.getElementById("bookimg").src.endsWith("open-wm-gryffindor.webp") && [...document.querySelectorAll(".bm img")].every((i) => /tab4-gryffindor/.test(i.src))));
+  let t = await txt(bk);
+  ok("หน้าข้อมูลนักเรียน: ชื่อ บ้าน หน่วยกิต", /Harry Potter/.test(t) && /กริฟฟินดอร์/.test(t) && /3 หน่วยกิต/.test(t), t.slice(0, 300));
+  await shot(bk, "book-info.png");
+
+  await goTab(bk, "การเรียน");
+  const potion = X.book.subjects.findIndex((s) => s.name === "ปรุงยา");
+  await bk.click(`[data-subj="${potion}"]`); await bk.waitForTimeout(200);
+  const st = await bk.$$eval("#pr .stamp", (x) => ({ n: x.length, on: x.filter((e) => e.classList.contains("on")).length }));
+  const ps = X.book.subjects[potion];
+  ok("ตราประทับเท่าจำนวนบทที่อาจารย์ตั้ง", st.n === ps.total && st.on === ps.stamps, JSON.stringify([st, ps.total, ps.stamps]));
+  await bk.click(`[data-subj="${X.book.subjects.findIndex((s) => s.name === "คาถา")}"]`); await bk.waitForTimeout(200);
+  ok("วิชาที่ยังไม่ตั้ง = 10 บท", (await bk.$$eval("#pr .stamp", (x) => x.length)) === 10);
+  await shot(bk, "book-study.png");
+
+  await goTab(bk, "ภารกิจ");
+  t = await txt(bk);
+  ok("ภารกิจบ้าน: ภารกิจเดี่ยว + ภารกิจร่วม", /ภารกิจเดี่ยว/.test(t) && /ภารกิจร่วมของบ้าน/.test(t) && /บ้านตกปลา 3 ตัว/.test(t), t.slice(0, 400));
+  await shot(bk, "book-hq.png");
+
+  await goTab(bk, "โน้ต");
+  await bk.fill("#notes", "ทดสอบโน้ต");
+  await bk.click("#nsave");
+  const nt = await sent(bk, "notes");
+  ok("บันทึกโน้ตส่งไปเซิร์ฟ", nt.length && nt[nt.length - 1].text === "ทดสอบโน้ต", JSON.stringify(nt));
+  await bk.keyboard.press("Escape"); await bk.waitForTimeout(900);
+  ok("Esc ปิดสมุด", (await sent(bk, "close")).length === 1);
+  await bk.close();
+
+  // สมุดของรอน: มีภารกิจส่งของในบทเรียน
+  const rb = await openBook(X.bookRon);
+  await goTab(rb, "การเรียน");
+  await rb.click(`[data-subj="${X.bookRon.subjects.findIndex((s) => s.name === "ปรุงยา")}"]`); await rb.waitForTimeout(200);
+  const gb = await rb.$("#pr [data-give]");
+  ok("ภารกิจส่งของมีปุ่มส่งของ", !!gb);
+  if (gb) { await gb.click(); const g = await sent(rb, "give"); ok("กดส่งของ = ส่งรหัสภารกิจ + บท", g.length === 1 && g[0].lesson === "ปรุงยา|1", JSON.stringify(g)); }
+  await shot(rb, "book-ron.png");
+  await rb.close();
+
+  const nb = await openBook(X.bookNew);
+  ok("ยังไม่มีบ้าน: ปกสีม่วงเดิม · เห็นเฉพาะแท็บที่ทุกคนเห็น", await nb.evaluate((n) => document.getElementById("bookimg").src.endsWith("open-wm.webp") && document.querySelectorAll(".bm").length === n, X.bookNew.tabs.length) && !X.bookNew.tabs.some((t) => t.t === "study" || t.t === "hq"));
+  ok("ยังไม่มีบ้าน: ข้อมูลล็อกไว้", /ยังไม่ปลดล็อค/.test(await txt(nb)));
+  await shot(nb, "book-nohouse.png");
+  await nb.close();
+
+  // ================= หน้า ADMIN =================
+  const page = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on("pageerror", (e) => errs.push(`admin: ${e.message}`));
+  await page.route("http://sx.test/**", (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === "/") return route.fulfill({ body: SHELL, contentType: "text/html" });
+    const f = path.join(ROOT, u.pathname.replace(/^\/Portkey_Book\//, ""));
+    if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : "application/javascript" });
+  });
+  await page.goto("http://sx.test/");
+  await page.waitForFunction(() => window.PAGES && window.PAGES.bookQuest && window.PAGES.bookTeach && window.PAGES.bookSet);
+  ok("ลงหน้า 3 หน้าในเมนู", true);
+  const content = () => page.textContent("#content");
+
+  await page.evaluate((d) => window.show("bookQuest", d), X.quest);
+  let c = await content();
+  ok("ภารกิจ: เห็นคลังภารกิจ", /ตกปลาเทราต์/.test(c), c.slice(0, 300));
+  await shot(page, "admin-quest.png");
+  const clicks = await page.$$eval("#content [data-bk]", (x) => [...new Set(x.map((e) => e.dataset.bk))]);
+  ok("ภารกิจ: มีปุ่มสร้าง / แท็บต่างๆ", clicks.length > 3, JSON.stringify(clicks));
+  for (const k of ["qnew"]) { const el = await page.$(`#content [data-bk="${k}"]`); if (el) { await el.click(); await page.waitForTimeout(100); } }
+  c = await content();
+  ok("กดสร้างภารกิจใหม่ = เปิดฟอร์ม", /เงื่อนไข/.test(c), c.slice(0, 400));
+  // เปิดดูทุกแท็บย่อยของหน้า
+  for (const v of await page.$$eval('#content [data-bk="qp"]', (x) => x.map((e) => e.dataset.v))) {
+    await page.click(`#content [data-bk="qp"][data-v="${v}"]`); await page.waitForTimeout(100);
+    await shot(page, `admin-quest-${v}.png`);
+  }
+  c = await content();
+
+  await page.evaluate((d) => window.show("bookTeach", d), X.teach);
+  c = await content();
+  ok("หน้าอาจารย์: วิชาตัวเอง + จำนวนบท + รายชื่อนักเรียน", /ปรุงยา/.test(c) && /Harry/.test(c) && !/เข้าใช้เป็น/.test(c), c.slice(0, 400));
+  await shot(page, "admin-teach.png");
+  const pick = await page.$('#content [data-bk="tpick"]:not([disabled])');
+  if (pick) { await pick.click(); await page.waitForTimeout(100); }
+  const stampBtn = await page.$('#content [data-bk="tgo"]');
+  if (stampBtn) { await stampBtn.click(); }
+  const a = await page.evaluate(() => window.acts.filter((x) => x[1] === "stamp"));
+  ok("หน้าอาจารย์: เลือกนักเรียนแล้วกดประทับ = ส่งไปเซิร์ฟ", a.length === 1 && a[0][2].sub === "ปรุงยา" && Array.isArray(a[0][2].keys), JSON.stringify(a));
+  await page.evaluate((d) => window.show("bookTeach", d), X.teachAdm);
+  c = await content();
+  ok("แอดมิน: มีช่องเข้าใช้เป็นอาจารย์", /เข้าใช้เป็น/.test(c) && /Prof Grey/.test(c), c.slice(0, 300));
+  await shot(page, "admin-teach-as.png");
+
+  await page.evaluate((d) => window.show("bookSet", d), X.set);
+  c = await content();
+  ok("ตั้งค่าสมุด: แท็บ กติกา อาจารย์", /ข้อมูลนักเรียน/.test(c) && /Prof Grey/.test(c), c.slice(0, 300));
+  await shot(page, "admin-set.png");
+
+  ok("ไม่มี error ในหน้า", errs.length === 0, errs.join("\n"));
+  await b.close();
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
