@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.6.1";
+const VERSION = "1.7.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -156,6 +156,7 @@ const DEFAULT_CONFIG = {
   key: "f", stationRadiusM: 2.5, model: "table", cauldron: "copper", maxBrews: 2, potionWeight: 1, ingWeight: 0,
   anims: Object.fromEntries(Object.entries(ANIM_SLOTS).map(([k, v]) => [k, v.def])), enterSec: 1.5, stirSec: 4, exitSec: 1.5, drinkSec: 2.5,
   stations: [], ingredients: DEFAULT_INGS, recipes: DEFAULT_RECIPES, fx: FX_DEF,
+  sfx: { on: true, vol: 70 }, // v1.7.0 เสียงหน้าโต๊ะปรุงยา (เปิด/เดือด/คลิก/ปรุง/เก็บ/ปิด)
 };
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
@@ -205,6 +206,8 @@ function cleanConfig(raw) {
   const f = c.fx && typeof c.fx === "object" ? c.fx : {};
   c.fx = { boil: isFxPath(f.boil) ? f.boil : "", boilZ: Math.round(num(f.boilZ, -200, 300, FX_DEF.boilZ)), boilScale: num(f.boilScale, 0.1, 10, 1), repeatSec: num(f.repeatSec, 0, 600, 0),
     burst: isFxPath(f.burst) ? f.burst : "", burstScale: num(f.burstScale, 0.1, 10, 1), burstSec: num(f.burstSec, 0.5, 30, 3), auto: f.auto === undefined ? true : !!f.auto };
+  const sf = c.sfx && typeof c.sfx === "object" ? c.sfx : {};
+  c.sfx = { on: sf.on === undefined ? true : !!sf.on, vol: Math.round(num(sf.vol, 0, 100, 70)) };
   c.stations = (Array.isArray(c.stations) ? c.stations : []).filter((s) => s && Number.isFinite(Number(s.x)) && Number.isFinite(Number(s.y)) && Number.isFinite(Number(s.z)))
     .map((s, i) => cleanStation(s, i, c));
   const ings = (Array.isArray(c.ingredients) && c.ingredients.length ? c.ingredients : DEFAULT_INGS).filter((g) => g && ID_RX.test(String(g.id || "")) && ID_RX.test(String(g.item || "")));
@@ -541,7 +544,7 @@ function cleanPos(v) {
 function uiData(p, st) {
   const R = rec(p), t = now(), imgs = itemImages();
   return {
-    station: st ? { id: st.id, name: st.name } : null, max: config.maxBrews, pos: cleanPos(R.uiPos),
+    station: st ? { id: st.id, name: st.name } : null, max: config.maxBrews, pos: cleanPos(R.uiPos), sfx: config.sfx,
     recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r, imgs); return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", desc: r.desc, cat: catOf(r), secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
     brews: R.brews.map((b, i) => { const r = recipeById(b.recipe); return { i, recipe: b.recipe, label: r ? r.label : b.recipe, icon: r ? r.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", qty: b.qty, left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) }; }),
   };
@@ -681,6 +684,7 @@ function checkLines(p) {
   const out = [`Portkey_Potion v${VERSION} - character: ${nameOf(p)}`];
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, right-click drink: ${menuReady ? "OK" : "FAIL"}`);
   { let ok = false; try { ok = fs.existsSync(path.join(findResDir(), "ui", "img", "station_frame.webp")) && fs.existsSync(path.join(findResDir(), "ui", "fonts", "sarabun-600-thai.woff2")); } catch { ok = false; } out.push(`Station card: ${ok ? "OK new frame (drag header to move, Esc close, F brew)" : "FAIL - ui/img/station_frame.webp or ui/fonts missing (run update-all)"}`); }
+  { let n = 0; try { n = ["drip", "chime", "sparkle"].filter((f) => fs.existsSync(path.join(findResDir(), "ui", "sfx", `${f}.mp3`))).length; } catch { n = 0; } out.push(`Sounds: ${config.sfx.on ? `on ${config.sfx.vol}%` : "off"} · files ${n}/3${n < 3 ? " (run update-all)" : ""}`); }
   { const I = installIcons(); out.push(`Icons: ${I.ok ? `OK ${I.ok} game pictures in ${BAG}/ui/img/items` : "FAIL"}${I.failed ? ` - ${I.failed} failed` : ""}${I.why ? ` (${I.why})` : ""}`); }
   out.push(`Admin (sixski-admin): ${host() ? "OK" : "FAIL - not running"} - you can place stations: ${can(p, "potionAdmin") ? "YES" : "NO"}`);
   out.push(`Stations: ${config.stations.length} - ${hasWorldObject() ? "WorldObject OK" : "FAIL - no WorldObject API"}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m, ${nearest.s.model}${!isGameStation(nearest.s) ? ` + ${nearest.s.cauldron}` : ""} (${Object.entries(spawned.get(nearest.s.id) || {}).filter(([k]) => k !== "keys").map(([k, v]) => `${k} ${v}`).join(", ") || "not spawned"})` : ""} - here: ${stationNear(p) ? "YES" : "NO"}`);
@@ -893,6 +897,7 @@ function pageState(p) {
     models: Object.entries(MODELS).map(([k, v]) => [k, v.label, v.group]), cauldrons: Object.entries(CAULDRONS).map(([k, v]) => [k, v.label, v.group]),
     msearch: (() => { const M = modelSearch.get(p.id) || { q: "", list: [] }; return { q: M.q, list: M.list.map((x) => [x, propName(x)]), total: propCatalog().length }; })(), parts: Object.entries(PARTS).map(([k, v]) => [k, v.label]),
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
+    sfx: clone(config.sfx),
     secs: { enterSec: config.enterSec, stirSec: config.stirSec, exitSec: config.exitSec, drinkSec: config.drinkSec },
     search: { q: S.q, list: S.list.map((x) => [x, animName(x)]), total: gameAnims().length },
     fx: (() => {
@@ -1021,6 +1026,14 @@ const ADMIN = {
     save("config"); saveAllNow();
     for (const s of config.stations) boilOn(s);
     return `น้ำเดือด สูง ${config.fx.boilZ} ซม. · ขนาด ×${config.fx.boilScale}${config.fx.repeatSec ? ` · เล่นซ้ำทุก ${config.fx.repeatSec} วิ` : ""}`;
+  },
+  // v1.7.0 เสียงหน้าโต๊ะปรุงยา
+  sfx(p, d) {
+    if (d.on !== undefined) config.sfx.on = !!d.on;
+    if (d.vol !== undefined) config.sfx.vol = Math.round(num(d.vol, 0, 100, config.sfx.vol));
+    save("config"); saveAllNow();
+    for (const pl of all()) if (openUi.has(pl.id)) pushUi(pl);
+    return `เสียง${config.sfx.on ? `เปิด · ${config.sfx.vol}%` : "ปิด"}`;
   },
   secs(p, d) {
     const L = { enterSec: [0, 15], stirSec: [0, 30], exitSec: [0, 15], drinkSec: [0.5, 15] };

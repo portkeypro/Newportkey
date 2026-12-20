@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Potion",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "author": "Portkey",
   "description": "🧪 ปรุงยาแบบเกม Hogwarts Legacy (รูปยา/วัตถุดิบจากเกม): โต๊ะปรุงยาของเกม · สูตรและวัตถุดิบเหมือนเกม (Wiggenweld, Edurus, Maxima, Focus, Invisibility, Thunderbrew, Felix Felicis) · ใส่วัตถุดิบแล้วรอเวลา กลับมาเก็บยา · วัตถุดิบและยาอยู่ใน Portkey_Bag ผูกกับตัวละคร · หน้า 🧪 ปรุงยา ในเมนู ADMIN (โต๊ะและหม้อหลายแบบ เอฟเฟคน้ำเดือด ท่าทาง) · /potioncheck เช็กระบบ (ต้องมี Portkey_Bag และ sixski-admin)",
   "mafiahub": {

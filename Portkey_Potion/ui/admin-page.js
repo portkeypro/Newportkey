@@ -97,9 +97,15 @@
       ${SX.row(`data-pp="sec" data-k="drinkSec"`, `<span class="ic">🧪</span>`, "ดื่มยานานกี่วิ", `${secs.drinkSec} วิ`, `<span class="ch">›</span>`)}`;
   }
   // ---------------- 🫧 เอฟเฟค (v1.2.0) ----------------
+  function sfxRows() {
+    const Z = X.sfx || { on: true, vol: 70 };
+    return `<div class="sec h">🔊 เสียงหน้าโต๊ะปรุงยา (ทุกคนได้ยินในเครื่องตัวเอง)</div>
+      ${SX.row("", `<span class="ic">🔊</span>`, "เสียงเปิดโต๊ะ / น้ำเดือด / คลิก / ปรุง / เก็บ / ปิด", Z.on ? `เปิด · ${Z.vol}%` : "ปิด", SX.sw(!!Z.on, `data-pp="sfxon" data-v="${Z.on ? "off" : "on"}"`), false)}
+      ${SX.row(`data-pp="sfxvol"`, `<span class="ic">🎚</span>`, "ระดับเสียง", `${Z.vol}%`, `<span class="ch">›</span>`)}`;
+  }
   function fxTab() {
     const F = X.fx || {};
-    if (!F.on) return `<div class="pp-warn">⚠️ เซิร์ฟไม่มีระบบเอฟเฟค (Fx) · ต้องใช้ ArcaneMP รุ่นใหม่</div>`;
+    if (!F.on) return `${sfxRows()}<div class="pp-warn">⚠️ เซิร์ฟไม่มีระบบเอฟเฟค (Fx) · ต้องใช้ ArcaneMP รุ่นใหม่</div>`;
     const slotRow = (k, ic, title, path, name) => `<div class="rw pp-row"><span class="ic">${ic}</span><div class="t"><div class="a">${title}</div><div class="b">${path ? esc(name) : "ไม่มี"}</div></div>
       <button class="btn sm" data-pp="ftry" data-k="${k}" ${path ? "" : "disabled"} title="ลองตรงหม้อ">▶</button><button class="btn sm d" data-pp="foff" data-k="${k}" ${path ? "" : "disabled"} title="ปิด">✕</button></div>`;
     const res = (F.list || []).map(([p, n], i) => `<div class="rw pp-row"><span class="ic">✨</span><div class="t"><div class="a">${i + 1}. ${esc(n)}</div><div class="b pp-path">${esc(p)}</div></div>
@@ -115,7 +121,8 @@
       ${SX.row(`data-pp="fnum" data-k="burstSec"`, `<span class="ic">⏱</span>`, "ตอนใส่วัตถุดิบ นานกี่วิ", `${F.burstSec} วิ`, `<span class="ch">›</span>`)}
       <div class="sec h">🔍 ${F.q ? `ค้น "${esc(F.q)}"` : "ชื่อเกี่ยวกับหม้อ / น้ำเดือด"}</div>
       <div class="pp-chips"><span class="pp-chip on" data-pp="fsearch">🔍 พิมพ์คำค้น</span>${["", "bubble", "boil", "cauldron", "potion", "steam", "smoke", "green"].map((q) => `<span class="pp-chip ${(F.q || "") === q ? "on" : ""}" data-pp="fq" data-v="${q}">${q || "แนะนำ"}</span>`).join("")}</div>
-      ${res || `<div class="empty">ไม่เจอเอฟเฟคที่ตรงคำค้น</div>`}`;
+      ${res || `<div class="empty">ไม่เจอเอฟเฟคที่ตรงคำค้น</div>`}
+      ${sfxRows()}`;
   }
   const FXN = { boilScale: ["ขนาดน้ำเดือด", "เท่า", 0.1, 10], repeatSec: ["เล่นน้ำเดือดซ้ำทุกกี่วิ", "วินาที (0 = ไม่ซ้ำ)", 0, 600], burstScale: ["ขนาดตอนใส่วัตถุดิบ", "เท่า", 0.1, 10], burstSec: ["ตอนใส่วัตถุดิบ นานกี่วิ", "วินาที", 0.5, 30] };
   const SECS = { enterSec: ["เวลาเดินเข้าโต๊ะ", 0, 15], stirSec: ["เวลาใส่วัตถุดิบ", 0, 30], exitSec: ["เวลาออกจากโต๊ะ", 0, 15], drinkSec: ["เวลาดื่มยา", 0.5, 15] };
@@ -169,6 +176,8 @@
     if (a === "fuse") { act("fxSet", { slot: d0.k, path: d0.p }); return true; }
     if (a === "fz") { act("fxNum", { nudgeZ: Number(d0.v) }); return true; }
     if (a === "fnum" && FXN[d0.k]) { const [t, u, lo, hi] = FXN[d0.k]; askNum(t, (X.fx || {})[d0.k], u, lo, hi, (n) => act("fxNum", { [d0.k]: n })); return true; }
+    if (a === "sfxon") { act("sfx", { on: d0.v === "on" }); return true; }
+    if (a === "sfxvol") { askNum("ระดับเสียงหน้าโต๊ะปรุงยา", (X.sfx || {}).vol, "% (0–100)", 0, 100, (n) => act("sfx", { vol: n })); return true; }
     if (a === "fq") { act("fxSearch", { q: d0.v }); return true; }
     if (a === "fsearch") { SX.askText("ค้นเอฟเฟคของเกม", "พิมพ์ภาษาอังกฤษ เช่น bubble, boil, steam, smoke, green", (X.fx || {}).q || "", (t) => { if (!t) return false; act("fxSearch", { q: t }); }, { value: (X.fx || {}).q || "", max: 60, ok: "ค้น" }); return true; }
     if (a === "sec" && SECS[d0.k]) { const [t, lo, hi] = SECS[d0.k]; askNum(t, (X.secs || {})[d0.k], "วินาที", lo, hi, (n) => act("secs", { [d0.k]: n })); return true; }

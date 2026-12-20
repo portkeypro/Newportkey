@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.6.1 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.7.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -756,6 +756,27 @@ test("v1.5.0 ค้นโมเดลได้ทั้ง BP_ (ต่อท้�
   assert.strictEqual(pg.state(p).stations[0].bpCauldron, true);
   W.admin(p, "modelSearch", { q: "SM_HW_Cauldron_A_Inside" });
   assert.ok(pg.state(p).msearch.list.some(([x]) => x.endsWith("SM_HW_Cauldron_A_Inside.SM_HW_Cauldron_A_Inside")), "SM still found");
+});
+
+test("v1.7.0 เสียง: ค่าเริ่มต้นเปิด 70% · แอดมินปิด/ปรับ (0–100) · ส่งไปหน้าปรุงยาที่เปิดอยู่ · จำหลังรีสตาร์ท · /potioncheck", () => {
+  const { W, p, dir } = setup();
+  p.position = { x: 120, y: 0, z: 10 };
+  W.client(p, "pkpot:open", { id: "st1" });
+  assert.deepStrictEqual(W.last(p, "pkpot:ui").sfx, { on: true, vol: 70 });
+  const pg = W.page();
+  assert.deepStrictEqual(pg.state(p).sfx, { on: true, vol: 70 });
+  const u = W.player(2, "u1", "User", { x: 0, y: 0, z: 0 });
+  assert.ok(W.admin(u, "sfx", { on: false }).error, "no perm");
+  assert.strictEqual(W.admin(p, "sfx", { vol: 250 }), "เสียงเปิด · 100%");
+  assert.strictEqual(W.admin(p, "sfx", { vol: -3 }), "เสียงเปิด · 0%");
+  assert.strictEqual(W.admin(p, "sfx", { vol: "abc" }), "เสียงเปิด · 0%", "junk keeps old");
+  W.admin(p, "sfx", { vol: 42.6 });
+  assert.strictEqual(W.admin(p, "sfx", { on: false }), "เสียงปิด");
+  assert.deepStrictEqual(W.last(p, "pkpot:ui").sfx, { on: false, vol: 43 }, "pushed to open window");
+  W.cmd(p, "/potioncheck");
+  assert.ok(p.chat.some((c) => c.includes("Sounds: off · files 3/3")), p.chat.join("\n"));
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.deepStrictEqual(cfg.sfx, { on: false, vol: 43 });
 });
 
 let pass = 0;
