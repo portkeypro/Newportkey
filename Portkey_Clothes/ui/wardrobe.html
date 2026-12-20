@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ร้านชุด / ตู้เสื้อผ้า</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  /* หน้าต่างชิดซ้าย ตัวละครอยู่ขวาไม่โดนบัง · ลองใส่แล้วเห็นบนตัวจริง */
+  .panel { left: 28px; top: 28px; bottom: 28px; width: min(560px, 44vw); }
+  .grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px 18px; align-content: start; }
+  .tile { position: relative; border: 1px solid var(--line); border-radius: 6px; background: var(--tile); overflow: hidden; cursor: pointer; text-align: left; padding: 0; color: var(--text); }
+  .tile:hover { border-color: var(--gold-dark); }
+  .tile.sel { border: 2px solid var(--cyan); box-shadow: 0 0 14px rgba(95, 212, 232, .35); }
+  .tile.dim { opacity: .5; }
+  .ph { height: 150px; display: flex; align-items: center; justify-content: center; font-size: 54px; border-bottom: 1px solid var(--line);
+    background: radial-gradient(circle at 50% 40%, #1f3b50, #0b1823 70%); }
+  .ph img { width: 100%; height: 100%; object-fit: cover; }
+  .ph.wait { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  .nm { font-size: 13px; padding: 7px 9px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pr { font-size: 13px; padding: 2px 9px 8px; color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge { position: absolute; top: 7px; left: 7px; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #12303d; border: 1px solid var(--cyan); color: #cff4fa; }
+  .badge.own { border-color: var(--ok); color: #bbf7d0; background: #123322; }
+  .badge.hs { left: auto; right: 7px; border-color: #a78bfa; color: #ddd6fe; background: #241a3d; }
+  .badge.wear { border-color: var(--gold-frame); color: var(--gold); background: #2a2412; }
+  .empty { grid-column: 1 / -1; color: var(--muted); padding: 30px 0; text-align: center; }
+  .foot { display: flex; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); align-items: center; }
+  .foot .btn { flex: 1; padding: 9px 0; font-size: 14px; }
+  .hint { padding: 0 18px 12px; color: var(--muted); font-size: 12px; }
+  .setrow { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--tile); }
+  .setrow .ic { font-size: 22px; }
+  .setrow b { flex: 1; font-weight: 600; }
+  .namebar { display: flex; gap: 8px; padding: 10px 18px 0; }
+  .namebar input { flex: 1; }
+</style>
+</head>
+<body>
+<div class="panel">
+  <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
+  <span class="gem t"></span><span class="gem b"></span><span class="gem l"></span><span class="gem r"></span>
+  <header><h1 id="title"></h1><span class="chip gold" id="money"></span><button class="x" id="x" title="ปิด (Esc)">✕</button></header>
+  <div class="pills" id="tabs"></div>
+  <div class="namebar hide" id="namebar"><input id="setname" maxlength="24" placeholder="ตั้งชื่อเซต เช่น ชุดไปเรียน"><button class="btn gold" id="setok">💾 บันทึก</button><button class="btn" id="setcancel">ยกเลิก</button></div>
+  <div class="grid" id="grid"></div>
+  <div class="foot" id="foot"></div>
+  <div class="hint" id="hint"></div>
+</div>
+<script src="common.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = PK.esc;
+  let D = null, tab = "", sel = "", naming = false, namemode = "bag", delAsk = "";
+  const thumbs = {};          // gear id -> src ("" = ไม่มีรูป)
+  const asked = new Set();
+  const slotOf = (id) => { const p = String(id || "").split("_")[0].toLowerCase(); return D ? (D.slots.find((s) => s.id.toLowerCase() === p) || null) : null; };
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+
+  function tabs() {
+    if (!D) return [];
+    if (D.mode === "shop") return [{ id: "", label: "ทั้งหมด" }, ...D.slots.map((s) => ({ id: s.id, label: s.th }))];
+    const n = (sid) => D.items.filter((x) => x.slot === sid).length;
+    return [...D.slots.map((s) => ({ id: s.id, label: `${s.th} (${n(s.id)})` })), { id: "sets", label: `💾 เซต (${(D.sets || []).length})` }];
+  }
+  function shown() { return D.items.filter((x) => !tab || x.slot === tab); }
+  function tile(x) {
+    const s = slotOf(x.id) || { icon: "👕", th: "" };
+    // v1.1.2 รูปจากเว็บก่อน (ลิงก์ที่แอดมินวาง / เดาจากรหัสชุด) ไม่มีค่อยใช้รูปที่เกมถ่าย
+    // v1.1.3 แอดมินเห็นชุดของบ้านอื่น = ใช้รูปแบบบ้านนั้น + ป้ายชื่อบ้าน
+    const hs = x.other && x.houses && x.houses.length ? x.houses : null;
+    const web = PK.webPic(x.id, x.pic, hs ? { ...(D.who || {}), house: hs[0] } : D.who);
+    const src = thumbs[x.id];
+    const ph = web || (src ? `<img src="${esc(src)}" alt="">` : esc(s.icon));
+    let badge = "", pr = "", dim = false;
+    if (D.mode === "shop") {
+      if (x.owned) badge = `<span class="badge own">มีแล้ว</span>`;
+      else if (D.trying === x.id) badge = `<span class="badge">กำลังลองใส่</span>`;
+      if (hs) badge += `<span class="badge hs" title="ขายเฉพาะ ${esc(hs.join(", "))} (แอดมินเห็นทุกบ้าน)">${esc(hs.join(" / "))}</span>`;
+      pr = x.owned ? "ซื้อแล้ว" : `${fmt(x.price)}${D.currency ? " " + esc(D.currency) : ""}`;
+      dim = !x.owned && x.price > D.money;
+      if (dim) pr += " · เงินไม่พอ";
+    } else {
+      if (x.worn) badge = `<span class="badge wear">ใส่อยู่</span>`;
+      pr = esc(s.th);
+    }
+    return `<button class="tile ${sel === x.id ? "sel" : ""} ${dim ? "dim" : ""}" data-pick="${esc(x.id)}">
+      <div class="ph ${!web && src === undefined ? "wait" : ""}" data-ph="${esc(x.id)}">${ph}</div>${badge}<div class="nm" title="${esc(x.name)}">${esc(x.name)}</div><div class="pr">${pr}</div></button>`;
+  }
+  function setsGrid() {
+    const list = D.sets || [];
+    if (!list.length) return `<div class="empty">ยังไม่มีเซต<br>ใส่ชุดที่ชอบ แล้วกด "💾 บันทึกที่ใส่อยู่เป็นเซต"</div>`;
+    return list.map((s) => `<div class="setrow"><span class="ic">👔</span><b>${esc(s.name)}</b><span class="muted">${s.count} ชิ้น${s.inBag ? "" : " · ไม่อยู่ในกระเป๋า"}</span>
+      <button class="btn" data-setwear="${esc(s.id)}">ใส่</button>
+      <button class="btn bad" data-setdel="${esc(s.id)}">${delAsk === s.id ? "ยืนยันลบ?" : "ลบ"}</button></div>`).join("");
+  }
+  function foot() {
+    const cur = D.items.find((x) => x.id === sel);
+    if (D.mode === "shop") {
+      if (!cur) return `<span class="muted" style="flex:1;text-align:center">คลิกรูปชุดเพื่อเลือก</span>`;
+      const trying = D.trying === cur.id;
+      return `<button class="btn" data-try="${esc(cur.id)}" ${cur.owned ? "disabled" : ""}>${trying ? "↩ เลิกลอง" : "👁 ลองใส่"}</button>
+        <button class="btn gold" data-buy="${esc(cur.id)}" ${cur.owned || cur.price > D.money ? "disabled" : ""}>${cur.owned ? "มีแล้ว" : `ซื้อ ${fmt(cur.price)}${D.currency ? " " + esc(D.currency) : ""}`}</button>`;
+    }
+    const full = (D.sets || []).length >= D.maxSets ? "disabled" : "";
+    const saveBtns = `<button class="btn" data-save="plain" ${full}>💾 บันทึก</button><button class="btn" data-save="bag" ${full}>🧺 บันทึกชุดเซต</button>`;
+    if (tab === "sets") return saveBtns;
+    const wearBtn = cur ? (cur.worn ? `<button class="btn bad" data-off="${esc(cur.slot)}">ถอดออก</button>` : `<button class="btn gold" data-wear="${esc(cur.id)}">ใส่ชุดนี้</button>`) : `<span class="muted" style="flex:1;text-align:center">คลิกรูปชุดเพื่อเลือก</span>`;
+    return `${saveBtns}${wearBtn}`;
+  }
+  function render() {
+    if (!D) return;
+    $("title").textContent = (D.mode === "shop" ? "👗 " : "🚪 ") + (D.title || "");
+    $("money").textContent = D.mode === "shop" ? `💰 ${fmt(D.money)}${D.currency ? " " + D.currency : ""}` : `มี ${D.items.length} ชิ้น`;
+    const t = tabs();
+    if (!t.some((x) => x.id === tab)) tab = t[0].id;
+    $("tabs").innerHTML = t.map((x) => `<button class="${x.id === tab ? "on" : ""}" data-tab="${esc(x.id)}">${esc(x.label)}</button>`).join("");
+    $("namebar").classList.toggle("hide", !naming);
+    if (tab === "sets") $("grid").innerHTML = setsGrid();
+    else {
+      const list = shown();
+      if (sel && !list.some((x) => x.id === sel)) sel = "";
+      $("grid").innerHTML = list.length ? list.map(tile).join("") : `<div class="empty">${D.mode === "shop" ? "ร้านยังไม่มีชุดหมวดนี้" : "ยังไม่มีชุดหมวดนี้ · ซื้อได้ที่ร้านชุด"}</div>`;
+      const need = list.filter((x) => !PK.webPic(x.id, x.pic, D.who)).map((x) => x.id).filter((id) => !asked.has(id));
+      if (need.length) { need.forEach((id) => asked.add(id)); PK.send("pk:thumbs", need); }
+    }
+    $("foot").innerHTML = foot();
+    $("hint").innerHTML = D.mode === "shop"
+      ? "คลิกรูปเพื่อเลือก · ลองใส่แล้วเห็นบนตัวจริง ปิดร้านแล้วถอดให้เอง · ชุดเดียวกันซื้อได้ครั้งเดียว · <kbd>Esc</kbd> ปิด"
+      : "คลิกรูปเพื่อเลือก · ใส่แล้วทุกคนเห็นทันที · "🧺 บันทึกชุดเซต" เก็บเซตเข้ากระเป๋าด้วย คลิกขวา > ใส่ชุดนี้ · <kbd>Esc</kbd> ปิด";
+    $("hint").innerHTML += " · กด <kbd>A</kbd> <kbd>D</kbd> ค้าง หรือลากเมาส์ด้านขวา = หมุนตัว" + (camOn ? " · ลูกกลิ้ง ซูม" : "");
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const d = b.dataset;
+    if (b.id === "x") return PK.send("pk:close", null);
+    if (d.tab !== undefined) { tab = d.tab; sel = ""; delAsk = ""; render(); return; }
+    if (d.pick) { sel = sel === d.pick ? "" : d.pick; render(); return; }
+    if (d.try) return PK.send("pk:try", { id: d.try });
+    if (d.buy) return PK.send("pk:buy", { id: d.buy });
+    if (d.wear) return PK.send("pk:wear", { id: d.wear });
+    if (d.off) return PK.send("pk:off", { slot: d.off });
+    // v1.2.2 💾 บันทึก: เก็บทันทีโดยตั้งชื่ออัตโนมัติ ไม่ขึ้นช่องตั้งชื่อ
+    if (d.save === "plain") return PK.send("pk:setSave", { name: `ชุดที่ ${(D.sets || []).length + 1}`, bag: false });
+    if (d.save === "bag") { namemode = "bag"; naming = true; render(); setTimeout(() => $("setname").focus(), 30); return; }
+    if (d.setwear) return PK.send("pk:setWear", { id: d.setwear });
+    if (d.setdel) { if (delAsk === d.setdel) { delAsk = ""; PK.send("pk:setDel", { id: d.setdel }); } else { delAsk = d.setdel; render(); } return; }
+  });
+  function saveSet() { const n = $("setname").value.trim(); if (!n) return PK.toast("ตั้งชื่อเซตก่อน", false); PK.send("pk:setSave", { name: n, bag: namemode === "bag" }); naming = false; $("setname").value = ""; tab = "sets"; render(); }
+  $("setok").addEventListener("click", saveSet);
+  $("setcancel").addEventListener("click", () => { naming = false; render(); });
+  $("setname").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); saveSet(); } e.stopPropagation(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); if (naming) { naming = false; render(); } else PK.send("pk:close", null); } });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  PK.on("pk:data", (d) => { if (!d) return; const modeChanged = !D || D.mode !== d.mode; D = d; if (modeChanged) { tab = ""; sel = ""; } render(); });
+  PK.on("pk:thumb", (d) => {
+    if (!d || !d.id) return;
+    thumbs[d.id] = d.src || "";
+    const el = document.querySelector(`.tile[data-pick="${CSS.escape(d.id)}"] .ph`);
+    if (el && !el.querySelector("img.web")) { el.classList.remove("wait"); if (d.src) el.innerHTML = `<img src="${esc(d.src)}" alt="">`; }
+  });
+  // รูปจากเว็บไม่มี = ขอให้เกมถ่ายรูปแทน
+  PK.onWebFail((id, ph) => {
+    if (ph) { if (thumbs[id]) ph.innerHTML = `<img src="${esc(thumbs[id])}" alt="">`; else { const s = slotOf(id); ph.textContent = s ? s.icon : "👕"; if (thumbs[id] === undefined) ph.classList.add("wait"); } }
+    if (thumbs[id] === undefined && !asked.has(id)) { asked.add(id); PK.send("pk:thumbs", [id]); }
+  });
+  // v1.1.0 กล้อง: หันมาด้านหน้าเห็นทั้งตัว · ลากเมาส์ (นอกหน้าต่าง) หรือ A / D = หมุนตัว · ลูกกลิ้ง = ซูม
+  const CAM = { dist: 330, height: 45, pitch: -4, fov: 36 };
+  let camOn = false, drag = null;
+  const pushCam = () => { if (camOn) PK.camera(CAM, document.querySelector(".panel")); };
+  PK.on("pk:boot", (b) => {
+    camOn = !!(b && b.camera);
+    if (!camOn) return;
+    pushCam();
+    window.addEventListener("resize", pushCam);
+    render();
+  });
+  const inPanel = (e) => !!e.target.closest(".panel");
+  document.addEventListener("mousedown", (e) => { if (e.button === 0 && !inPanel(e)) drag = e.clientX; });
+  document.addEventListener("mousemove", (e) => { if (drag === null) return; const dx = e.clientX - drag; if (Math.abs(dx) >= 3) { PK.send("pk:rotate", { yaw: dx * 0.4 }); drag = e.clientX; } });
+  document.addEventListener("mouseup", () => { drag = null; });
+  document.addEventListener("wheel", (e) => { if (!camOn || inPanel(e)) return; CAM.dist = Math.max(160, Math.min(520, CAM.dist + (e.deltaY > 0 ? 25 : -25))); pushCam(); }, { passive: true });
+  // v1.1.2 กด A / D ค้าง = หมุนตัวต่อเนื่องได้รอบ 360° (ปล่อยปุ่ม = หยุด)
+  let spinDir = 0;
+  const setSpin = (d) => { if (d !== spinDir) { spinDir = d; PK.send("pk:spin", { dir: d }); } };
+  document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
+    const k = e.key.toLowerCase();
+    if (k === "a") setSpin(-1);
+    if (k === "d") setSpin(1);
+  });
+  document.addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if ((k === "a" && spinDir < 0) || (k === "d" && spinDir > 0)) setSpin(0); });
+  window.addEventListener("blur", () => setSpin(0));
+  PK.ready();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>วงล้อถอดชุด</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+  body { background: radial-gradient(circle at 50% 50%, rgba(0,0,0,.1), rgba(0,0,0,.55)); }
+  #wrap { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; transform: translate(-50%, -50%); }
+  svg { position: absolute; inset: 0; overflow: visible; }
+  .seg { fill: rgba(12, 26, 38, .85); stroke: var(--gold-frame); stroke-width: 1.5; cursor: pointer; transition: fill .12s; }
+  .seg.on { fill: rgba(95, 212, 232, .28); stroke: var(--cyan); stroke-width: 3; }
+  .seg.off { opacity: .4; cursor: default; }
+  .seg.back { opacity: .7; }
+  .lb { position: absolute; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+  .lb .i { font-size: 34px; line-height: 1.1; }
+  .lb .c { font-size: 14px; color: var(--gold); font-weight: 600; }
+  .lb.off { opacity: .4; }
+  .lb.back { opacity: .7; }
+  #mid { position: absolute; left: 50%; top: 50%; width: 176px; height: 176px; transform: translate(-50%, -50%); border-radius: 50%;
+    background: rgba(12, 26, 38, .94); border: 2px solid var(--gold-frame); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 14px; box-shadow: 0 0 0 5px rgba(12, 26, 38, .7), 0 0 0 6px rgba(217, 180, 106, .5); pointer-events: none; }
+  #mid b { color: var(--cyan); font-size: 15px; }
+  #mid .n { font-size: 13.5px; margin: 5px 0; word-break: break-word; }
+  #tip { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: rgba(12, 26, 38, .9); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 16px; font-size: 13.5px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="wrap"><svg id="svg" viewBox="0 0 560 560"></svg><div id="labels"></div><div id="mid"></div></div>
+<div id="tip"></div>
+<script src="common.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = PK.esc;
+  const C = 280, R = 270, r = 100;
+  let D = null, hover = -1, wheelKey = "f4";
+  function arc(i, n) {
+    const step = (Math.PI * 2) / n, a0 = -Math.PI / 2 - step / 2 + i * step + 0.03, a1 = a0 + step - 0.06;
+    const P = (rad, a) => `${C + rad * Math.cos(a)},${C + rad * Math.sin(a)}`;
+    return `M${P(R, a0)} A${R},${R} 0 0 1 ${P(R, a1)} L${P(r, a1)} A${r},${r} 0 0 0 ${P(r, a0)} Z`;
+  }
+  function mid() {
+    const s = D && D.slots[hover];
+    $("mid").innerHTML = s
+      ? `<b>${esc(s.icon)} ${esc(s.th)}</b><div class="n">${s.item ? esc(s.item.name) + (s.item.back ? " (ถอดไว้)" : "") : "ไม่ได้ใส่"}</div><div class="muted">${s.item ? (s.item.back ? "คลิกเพื่อใส่คืน" : "คลิกเพื่อถอด") : ""}</div>`
+      : `<b>👗 ถอดชุด</b><div class="muted">ชี้ที่ช่อง แล้วคลิกเพื่อถอดชิ้นนั้น</div>`;
+  }
+  function render() {
+    if (!D) return;
+    const n = D.slots.length;
+    $("svg").innerHTML = D.slots.map((s, i) => `<path class="seg ${s.item ? (s.item.back ? "back" : "") : "off"} ${i === hover && s.item ? "on" : ""}" data-i="${i}" d="${arc(i, n)}"/>`).join("")
+      + `<circle cx="${C}" cy="${C}" r="${R + 6}" fill="none" stroke="rgba(217,180,106,.5)" stroke-width="1"/>`;
+    $("labels").innerHTML = D.slots.map((s, i) => {
+      const a = -Math.PI / 2 + i * ((Math.PI * 2) / n), m = (R + r) / 2;
+      return `<div class="lb ${s.item ? (s.item.back ? "back" : "") : "off"}" style="left:${C + m * Math.cos(a)}px;top:${C + m * Math.sin(a)}px"><div class="i">${esc(s.icon)}</div><div class="c">${esc(s.th)}</div></div>`;
+    }).join("");
+    mid();
+    $("tip").innerHTML = `คลิกช่องเพื่อถอดชิ้นนั้น · ช่องจาง = ไม่ได้ใส่ · ช่องที่เพิ่งถอดคลิกอีกครั้งเพื่อใส่คืน · <kbd>${esc(PK.keyLabel(wheelKey))}</kbd> / <kbd>Esc</kbd> / คลิกขวา = ปิด`;
+  }
+  $("svg").addEventListener("mousemove", (e) => { const p = e.target.closest(".seg"); const i = p ? Number(p.dataset.i) : -1; if (i !== hover) { hover = i; render(); } });
+  $("svg").addEventListener("mouseleave", () => { hover = -1; render(); });
+  $("svg").addEventListener("click", (e) => {
+    const p = e.target.closest(".seg"); if (!p || !D) return;
+    const s = D.slots[Number(p.dataset.i)];
+    if (s && s.item) PK.send(s.item.back ? "pk:on" : "pk:off", { slot: s.id });
+  });
+  document.addEventListener("contextmenu", (e) => { e.preventDefault(); PK.send("pk:close", null); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" || (PK.keyToCode(wheelKey) && e.code === PK.keyToCode(wheelKey))) { e.preventDefault(); PK.send("pk:close", null); }
+  });
+  PK.on("pk:boot", (d) => { if (d && d.wheelKey) wheelKey = d.wheelKey; render(); });
+  PK.on("pk:data", (d) => { if (!d || !Array.isArray(d.slots)) return; D = d; render(); });
+  PK.ready();
+})();
+</script>
+</body>
+</html>

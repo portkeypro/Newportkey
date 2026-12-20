@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>ป้ายร้านชุด / ตู้เสื้อผ้า</title>
+  <style>
+    /* ป้ายแบบตัวเกม เหมือน Portkey_Animation: ปุ่มสี่เหลี่ยมสีเทาเข้ม + ข้อความตัวหนาสีขาว (ฟอนต์ Taviraj Bold, OFL อยู่ใน ui/fonts) */
+    @font-face { font-family: "PKTaviraj"; src: url("fonts/Taviraj-Bold.ttf") format("truetype"); font-weight: 700; font-style: normal; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none;
+      font-family: "PKTaviraj", "Leelawadee UI", "Segoe UI", Tahoma, serif; color: #fff; }
+    #use { position: absolute; display: none; align-items: center; gap: 11px; white-space: nowrap; transform: translate(-19px, -50%); }
+    .key { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 9px; border-radius: 6px;
+      background: rgba(38, 38, 40, .88); border: 1.5px solid rgba(210, 210, 210, .75);
+      box-shadow: 0 2px 8px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.5);
+      color: #fff; font: 600 20px "Segoe UI", Tahoma, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+    .lbl { font-size: 25px; font-weight: 700; letter-spacing: 1.5px; line-height: 1; padding-top: 3px;
+      text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 12px rgba(0,0,0,.85); }
+    .lbl small { font-family: "Leelawadee UI", "Segoe UI", sans-serif; font-size: 14px; font-weight: 400; letter-spacing: 0; color: #e6e6e6; margin-left: 10px; }
+  </style>
+</head>
+<body>
+  <div id="use"></div>
+  <script src="common.js"></script>
+  <script>
+    const use = document.getElementById("use");
+    PK.on("pr:show", (d) => {
+      d = d || {};
+      if (!d.show) { use.style.display = "none"; return; }
+      use.innerHTML = `<span class="key">${PK.esc(PK.keyLabel(d.key))}</span><span class="lbl">${PK.esc(d.label)}${d.sub ? `<small>${PK.esc(d.sub)}</small>` : ""}</span>`;
+      use.style.left = `${d.x * 100}%`; use.style.top = `${d.y * 100}%`;
+      use.style.display = "flex";
+    });
+    PK.send("pr:ready", null);
+  </script>
+</body>
+</html>

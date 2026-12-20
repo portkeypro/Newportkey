@@ -1,0 +1,140 @@
+// เทสหน้า ADMIN › 👗 ร้านชุด (Playwright) Portkey_Clothes v1.0.0: node Portkey_Clothes/test/admin-page.test.js [ภาพ.png]
+// จำลองเมนู ADMIN ของ sixski-admin (window.SX) แล้วโหลด admin-clothes.js จริง · ข้อมูลหน้าเอาจากเซิร์ฟจำลอง (Bag + Shop + Clothes)
+// แล้วเทสปุ่ม ประเภทร้าน ในหน้า 🏪 ร้านค้า ของ Portkey_Shop ด้วย
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path");
+const { world } = require("./world");
+const REPO = path.join(__dirname, "..", "..");
+
+const SHOPS = [
+  { id: "s1", name: "ร้านชุดมาดาม", npc: "X", x: 0, y: 0, z: 0, areaId: "Overland", stock: [], buy: [], signCfg: {}, kind: "clothes" },
+  { id: "s2", name: "ร้านของชำ", npc: "X", x: 9, y: 0, z: 0, areaId: "Overland", stock: [], buy: [], signCfg: {} },
+];
+const LINES = { s1: [{ id: "Outfit_014_Common", name: "ชุดนักเรียนฤดูหนาว", price: 450, houses: [] }, { id: "Back_003_Common", name: "ผ้าคลุมขนสัตว์", price: 300, houses: ["Slytherin"] }] };
+const W = world({ shops: SHOPS, clothesData: { "lines.json": LINES } });
+const admin = W.mkP(7, { name: "Admin" });
+const PAGE = W.page("clothes");
+const SPAGE = W.pages.find((x) => x.id === "shop");
+
+const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/${res}/ui/${file}.css"></head><body style="background:#18181b">
+<div id="app" class="app"><main class="main"><div id="content"></div></main></div>
+<div id="sheet" class="hidden"><div id="sheet-box"></div></div>
+<script>
+  window.acts = []; window.toasts = [];
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const row = (attrs, icon, a, b, right, click = true) => '<div class="rw' + (click ? " click" : "") + '" ' + attrs + '>' + (icon || "") + '<div class="t"><div class="a">' + a + '</div>' + (b ? '<div class="b">' + b + '</div>' : "") + '</div>' + (right == null ? "" : right) + '</div>';
+  const sw = (on, attrs) => '<button class="sw' + (on ? " on" : "") + '" ' + attrs + '></button>';
+  let sheetFn = null;
+  const openSheet = (html, fn) => { $("sheet-box").innerHTML = html; sheetFn = fn; $("sheet").classList.remove("hidden"); };
+  const closeSheet = () => { $("sheet").classList.add("hidden"); sheetFn = null; };
+  $("sheet").addEventListener("click", (e) => { const el = e.target.closest("[data-pick],[data-ok]"); if (!el || !sheetFn) return; if (sheetFn(el.dataset.pick !== undefined ? el.dataset.pick : null) !== false) closeSheet(); });
+  window.SX = { esc, row, sw, S: { page: "${id}" },
+    toast: (m) => window.toasts.push(m), act: (pid, t, d) => window.acts.push([pid, t, d]),
+    renderAll: () => { $("content").innerHTML = window.PAGE.render(); },
+    pickList: (title, opts, cur, fn) => openSheet("<h4>" + esc(title) + "</h4>" + opts.map(([v, l]) => '<div class="op" data-pick="' + esc(v) + '">' + esc(l) + "</div>").join(""), (v) => (v == null ? false : fn(v))),
+    askText: (title, text, ph, fn, o = {}) => openSheet("<h4>" + esc(title) + "</h4>" + (ph != null ? '<input id="ask-in" value="' + esc(o.value || "") + '">' : "") + '<button data-ok>ok</button>', () => fn(ph != null ? $("ask-in").value.trim() : "")),
+    registerPage: (pid, def) => { window.PAGE = def; window.PAGE_ID = pid; } };
+  for (const ev of ["click", "input", "change", "keydown"]) $("content").addEventListener(ev, (e) => window.PAGE && window.PAGE[ev] && window.PAGE[ev](e));
+</script>
+<script src="/${res}/ui/${file}.js"></script></body></html>`;
+
+(async () => {
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  const errs = [], bad = []; page.on("pageerror", (e) => errs.push(e.message));
+  page.on("response", (r) => { if (r.status() >= 400 && !/deniz/.test(r.url())) bad.push(r.url()); });
+  const asked = []; page.on("request", (q) => asked.push(q.url()));
+  let html = shell("Portkey_Clothes", "admin-clothes", "clothes");
+  await page.route("https://cdn.tools.deniz.cyou/**", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.route("http://sx.test/**", (route) => {
+    const u = new URL(route.request().url());
+    if (u.pathname === "/") return route.fulfill({ body: html, contentType: "text/html" });
+    const f = path.join(REPO, decodeURIComponent(u.pathname));
+    if (!f.startsWith(REPO) || !fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
+    return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".js") ? "application/javascript" : "application/octet-stream" });
+  });
+  let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
+  const load = (st) => page.evaluate((st) => { if (window.PAGE.data(st)) document.getElementById("content").innerHTML = window.PAGE.render(); }, st);
+  const acts = () => page.evaluate(() => window.acts);
+  const text = () => page.textContent("#content");
+
+  await page.goto("http://sx.test/");
+  await page.waitForFunction(() => window.PAGE);
+  ok("page id = clothes", (await page.evaluate(() => window.PAGE_ID)) === "clothes");
+  await load(PAGE.state(admin));
+  const tabs = await page.$$eval("#content .pkc > .tabs:first-child button", (x) => x.map((y) => y.textContent));
+  ok("tabs: ชุดที่ขาย · ตู้ / ร้านตัดผม · ตั้งค่า", JSON.stringify(tabs) === JSON.stringify(["👗 ชุดที่ขาย", "📍 ตู้ / ร้านตัดผม", "⚙️ ตั้งค่า"]), JSON.stringify(tabs));
+  ok("only clothes shops listed (ร้านของชำ is not)", (await text()).includes("ร้านชุดมาดาม") && !(await text()).includes("ร้านของชำ"));
+  ok("lines shown with price + houses", (await text()).includes("ชุดนักเรียนฤดูหนาว") && (await text()).includes("450") && (await text()).includes("สลิธีริน"), await text());
+  ok("pictures try the gear web first", asked.some((s) => /cdn\.tools\.deniz\.cyou\/icons\/items\/gear\/UI_T_GA_Outfit_014/.test(s)));
+  await page.waitForTimeout(300);
+  ok("no picture on the web → slot icon instead", (await page.$$("img[data-pkc-chain]")).length === 0);
+
+  // เลือกชุดจากรายการของเกม → ลองใส่ → วางขาย
+  const pickBtns = await page.$$eval('[data-pkc="pick"]', (x) => x.map((y) => y.textContent));
+  ok("picker buttons per slot (game list, sold ones left out)", pickBtns.length >= 4 && pickBtns.some((t) => /ชุด/.test(t)), JSON.stringify(pickBtns));
+  await page.click('[data-pkc="pick"][data-v="Head"]');
+  ok("pick list opens", !(await page.$eval("#sheet", (e) => e.classList.contains("hidden"))));
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(350);
+  const tried = (await acts()).find((a) => a[1] === "tryOn");
+  ok("↓ in the list tries the piece on (menu docks right)", tried && /^Head_/.test(tried[2].id) && (await acts()).some((a) => a[1] === "fitView" && a[2].on === true) && (await page.evaluate(() => document.body.classList.contains("pkc-dock"))), JSON.stringify(await acts()));
+  await page.keyboard.press("ArrowRight");
+  ok("→ turns the character", (await acts()).some((a) => a[1] === "fitView" && a[2].turn === 45));
+  await page.keyboard.press("Enter");
+  ok("Enter picks it → draft box", !!(await page.$("#pkc-dprice")));
+  await page.fill("#pkc-dprice", "250"); await page.dispatchEvent("#pkc-dprice", "input");
+  await page.fill("#pkc-dname", "หมวกพ่อมด"); await page.dispatchEvent("#pkc-dname", "input");
+  await page.click('[data-pkc="dhouse"][data-v="Gryffindor"]');
+  await page.click('[data-pkc="dsave"]');
+  const save = (await acts()).find((a) => a[1] === "lineSave");
+  ok("วางขาย sends shop + gear + name + price + houses", save && save[2].shop === "s1" && save[2].id === tried[2].id && save[2].name === "หมวกพ่อมด" && save[2].price === 250 && JSON.stringify(save[2].houses) === '["Gryffindor"]', JSON.stringify(save));
+  const r = PAGE.act(admin, "lineSave", save[2]);
+  await load(PAGE.state(admin));
+  ok("server accepts it and the list shows it", typeof r === "string" && (await text()).includes("หมวกพ่อมด"), String(r));
+  await page.click('[data-pkc="dock"]');
+  ok("ขยายกลับ ends try-on (fitView off)", (await acts()).some((a) => a[1] === "fitView" && a[2].on === false) && !(await page.evaluate(() => document.body.classList.contains("pkc-dock"))));
+  if (process.argv[2]) await page.screenshot({ path: process.argv[2], fullPage: true });
+
+  // ลบ / เลื่อน
+  await page.click('[data-pkc="down"][data-v="Outfit_014_Common"]');
+  ok("↓ moves a line", (await acts()).some((a) => a[1] === "lineMove" && a[2].dir === "down" && a[2].id === "Outfit_014_Common"));
+  await page.click('[data-pkc="del"][data-v="Back_003_Common"]'); await page.click("[data-ok]");
+  ok("ลบ asks then sends lineDel", (await acts()).some((a) => a[1] === "lineDel" && a[2].id === "Back_003_Common"));
+
+  // จุด
+  await page.click('[data-pkc="tab"][data-v="pt"]');
+  await page.click('[data-pkc="here"][data-v="wardrobe"]');
+  ok("➕ ตู้เสื้อผ้าตรงนี้ → here(wardrobe)", (await acts()).some((a) => a[1] === "here" && a[2].kind === "wardrobe"));
+  // ตั้งค่า
+  await page.click('[data-pkc="tab"][data-v="set"]');
+  ok("settings show keys F / F4", (await text()).includes("F4") && (await text()).includes("/clothescheck"));
+  await page.click('[data-pkc="setcam"]');
+  ok("camera switch sends settingsSave", (await acts()).some((a) => a[1] === "settingsSave" && a[2].camera === false));
+  // ไม่มีสิทธิ์
+  await load({ ...PAGE.state(admin), perms: { manage: false } });
+  ok("no permission → says so", (await text()).includes("ไม่มีสิทธิ์"));
+  // ไม่มีร้านชุด
+  await load({ ...PAGE.state(admin), perms: { manage: true }, shops: [] });
+  await page.click('[data-pkc="tab"][data-v="shop"]');
+  ok("no clothes shop yet → tells where to set the shop type", (await text()).includes("ประเภทร้าน"));
+
+  // ---------- หน้า 🏪 ร้านค้า ของ Portkey_Shop: ปุ่มประเภทร้าน ----------
+  html = shell("Portkey_Shop", "admin-shop", "shop");
+  await page.goto("http://sx.test/");
+  await page.waitForFunction(() => window.PAGE);
+  await load(SPAGE.state(admin));
+  ok("shop list marks the clothes shop", (await text()).includes("👗 ร้านชุด") && (await text()).includes("ชุด"), await text());
+  await page.click('[data-shop-edit="s2"]');
+  ok("editor has shop kind buttons", !!(await page.$('[data-shop-kind="clothes"]')) && !!(await page.$('[data-shop-kind="items"]')));
+  await page.click('[data-shop-kind="clothes"]');
+  await page.click('[data-shop-save="1"]');
+  const se = (await acts()).find((a) => a[1] === "shopEdit");
+  ok("save sends kind = clothes", se && se[2].kind === "clothes", JSON.stringify(se));
+  SPAGE.act(admin, "shopEdit", se[2]);
+  ok("server saved the kind", W.S().shops().find((s) => s.id === "s2").kind === "clothes");
+
+  ok("no missing files", !bad.length, bad.join(", "));
+  ok("no page errors", errs.length === 0, errs.join(" | "));
+  console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
+})();
