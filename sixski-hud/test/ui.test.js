@@ -39,7 +39,7 @@ const shot = process.argv[2];
   await check("house logo used", async () => { assert.ok((await page.$eval(".el img", (i) => i.getAttribute("src"))).includes("house_gryffindor")); });
   await check("images load (vials + empty vials)", async () => {
     const imgs = await page.$$eval("img", (i) => i.map((x) => ({ src: x.getAttribute("src"), ok: x.complete && x.naturalWidth > 0 })));
-    assert.deepStrictEqual(imgs.filter((i) => !i.ok), []);
+    assert.deepStrictEqual(imgs.filter((i) => !i.ok && i.src), []); // v2.5.0 รูปช่องลัดว่างไม่มี src
     for (const id of ["hp", "mp", "water", "food"]) { assert.ok(imgs.some((i) => i.src === `img/vial_${id}.png`)); assert.ok(imgs.some((i) => i.src === `img/vial_${id}_empty.png`)); }
   });
   await check("HP liquid level follows value", async () => {
@@ -174,7 +174,7 @@ const shot = process.argv[2];
     const [logo1, hp1, , , , exp1] = await rects();
     assert.ok(Math.abs(logo1.w / logo0.w - 0.5) < 0.01, "half size");
     assert.ok(Math.abs((logo1.x - hp1.x) / (logo0.x - hp0.x) - 0.5) < 0.02, "gap halves too");
-    assert.ok(Math.abs((logo1.x + logo1.w / 2) - (188.5 + (logo0.x + logo0.w / 2 - 188.5) * 0.5)) < 1, "moves toward cluster center");
+    assert.ok(Math.abs((logo1.x + logo1.w / 2) - (303.5 + (logo0.x + logo0.w / 2 - 303.5) * 0.5)) < 1, "moves toward cluster center");
     assert.ok(exp1.y > exp0.y, "stays at the bottom");
     await emit("v:layout", null);
   });
@@ -206,7 +206,7 @@ const shot = process.argv[2];
   });
   await check("admin position bl moves default cluster", async () => {
     await emit("v:conf", { version: "2.2.0", hud: { pos: "bl", scale: 100, showId: true } });
-    const x = Math.min(...(await rects()).map((r) => r.x));
+    const x = Math.min(...(await rects()).filter((r) => r.w > 0).map((r) => r.x));
     assert.ok(x < 40 && x > 0, `leftmost x ${x}`);
   });
   await check("old layout (v2 horizontal bars) is ignored", async () => {
@@ -246,6 +246,42 @@ const shot = process.argv[2];
       return { name: l.textContent, w: m.width, plate: v.width * 118 / 168, dy: ink - (v.y + v.height * 422 / 494) };
     }));
     for (const r of res) { assert.ok(r.w <= r.plate + 0.5, `${r.name} wider than plate: ${r.w} > ${r.plate}`); assert.ok(Math.abs(r.dy) < 1.5, `${r.name} off centre by ${r.dy}px`); }
+  });
+  await check("v2.5.0 hotbar: hidden without bag data, 5 round slots with key, count, icon fallback, cooldown", async () => {
+    await emit("v:conf", { version: "2.5.0", hud: { pos: "bl", scale: 100, showId: true } });
+    const disp = () => page.$eval(".hotbar", (b) => getComputedStyle(b).display);
+    assert.strictEqual(await disp(), "none", "no bag = no bar");
+    await emit("v:state", { name: "Harry", id: 7, house: "", hp: { cur: 50, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 50, water: 50 }, exp: null,
+      hot: [{ key: "numpad1", label: "ยาเลือด", icon: "🧪", image: "img/logo.png", count: 5, cdLeft: 2500, cdTotal: 3000 }, { key: "numpad2", label: "ยามานา", icon: "💧", image: "", count: 0 }, { key: "numpad3" }, { key: "ctrl+4" }, { key: "" }] });
+    await page.waitForTimeout(150);
+    assert.notStrictEqual(await disp(), "none");
+    const v = await page.$$eval(".hs", (h) => h.map((x) => ({ key: x.querySelector(".hkey").textContent, cnt: x.querySelector(".hcnt").textContent, ico: x.querySelector(".hico").textContent, cls: x.className, cd: x.querySelector(".hcd").style.background, img: x.querySelector("img").getAttribute("src"), r: x.getBoundingClientRect() })));
+    assert.deepStrictEqual(v.map((x) => x.key), ["N1", "N2", "N3", "Ctrl+4", ""]);
+    assert.deepStrictEqual(v.map((x) => x.cnt), ["5", "0", "", "", ""]);
+    assert.strictEqual(v[0].img, "img/logo.png");
+    assert.strictEqual(v[1].ico, "💧", "no picture = emoji");
+    assert.ok(v[0].cls.includes("cool") && v[0].cd.includes("conic-gradient"), "cooldown ring on slot 1");
+    assert.ok(v[1].cls.includes("none"), "count 0 = greyed");
+    assert.ok(v[2].cls.includes("empty"));
+    assert.ok(v.every((x) => Math.abs(x.r.width - x.r.height) < 0.5), "round");
+    for (let i = 1; i < 5; i++) assert.ok(v[i].r.x > v[i - 1].r.x + v[i - 1].r.width, "left to right, no overlap");
+    const water = (await rects())[3];
+    assert.ok(v[0].r.x > water.x + water.w, "right of the water vial");
+  });
+  await check("v2.5.0 hotbar is draggable in /hudedit and saved in the layout", async () => {
+    await emit("v:edit", { on: true });
+    const b = await page.$eval(".hotbar", (x) => { const r = x.getBoundingClientRect(); return { x: r.x + 10, y: r.y + 10 }; });
+    await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.mouse.move(b.x + 100, b.y - 50, { steps: 4 }); await page.mouse.up();
+    const lay = (await lastLayout()).layout;
+    assert.ok(lay.pos.hot && lay.sz.hot === 100, JSON.stringify(lay.pos.hot));
+    await emit("v:edit", { on: false }); await emit("v:layout", null);
+  });
+  await check("v2.5.0 broken item picture falls back to the emoji", async () => {
+    await emit("v:state", { name: "Harry", id: 7, house: "", hp: { cur: 50, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 50, water: 50 }, exp: null, hot: [{ key: "numpad1", label: "x", icon: "🧪", image: "img/nope.png", count: 1 }, {}, {}, {}, {}] });
+    await page.waitForTimeout(300);
+    const r = await page.$eval(".hs", (x) => ({ img: getComputedStyle(x.querySelector("img")).display, ico: getComputedStyle(x.querySelector(".hico")).display }));
+    assert.deepStrictEqual(r, { img: "none", ico: "flex" });
+    errors.splice(0, errors.length, ...errors.filter((e) => !e.includes("ERR_FILE_NOT_FOUND")));
   });
   await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
 

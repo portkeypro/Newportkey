@@ -119,6 +119,11 @@ html, body { background: transparent; overflow: hidden; }
 .menu button span { font-family: var(--mbody, var(--serif)); font-weight: 600; font-size: 18px; color: #fbe7c0; }
 .menu button.danger span { color: #ffc2b0; }
 .menu .sep { height: 0; margin: 4px 14px; border-top: 2px dashed #c49a6888; }
+/* v2.6.0 ใส่ช่องลัด 1-5 */
+.menu .hotrow { display: flex; align-items: center; gap: 4px; padding: 6px 12px; }
+.menu .hotrow > span { font-family: var(--mbody, var(--serif)); font-weight: 600; font-size: 16px; color: #fbe7c0; margin-right: 4px; white-space: nowrap; }
+.menu .hotrow button { width: 28px; height: 28px; padding: 0; justify-content: center; border-radius: 50%; border: 2px solid #c49a68aa; color: #fbe7c0; font-weight: 700; font-size: 14px; }
+.menu .hotrow button.on { background: #c49a68; color: #2a1a0c; }
 
 /* หน้าต่างให้เงิน / ให้ของ / ทิ้ง / แจ้งเตือน */
 .dlg { position: fixed; inset: 0; display: none; z-index: 40; }

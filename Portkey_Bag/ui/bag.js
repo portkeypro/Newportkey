@@ -286,6 +286,7 @@ function showCtx(it, clientX, clientY) {
     ${(it.cmds || []).map((c) => `<button data-cmd="${esc(c.key)}">${svg(iconFor(c.name))}<span>${esc(c.name)}</span></button>`).join("")}
     <button data-c="give">${svg(GIFT)}<span>ให้…</span></button>
     <button data-c="fav">${svg(STAR_O)}<span>${it.fav ? "เอาออกจากไอเท็มโปรด" : "ไอเท็มโปรด"}</span></button>
+    ${it.usable ? `<div class="hotrow"><span>ช่องลัด</span>${[0, 1, 2, 3, 4].map((i) => `<button data-hot="${i}" class="${it.hot === i ? "on" : ""}" title="${esc((data.hot && data.hot[i] && data.hot[i].key) || "")}">${i + 1}</button>`).join("")}${it.hot >= 0 ? `<button data-hot="-1" title="เอาออก">✕</button>` : ""}</div>` : ""}
     ${canDrag && data.custom ? `<button data-c="autosort">${svg(SORT)}<span>เรียงอัตโนมัติ</span></button>` : ""}
     <div class="sep"></div>
     <button data-c="drop" class="danger">${svg(BIN, "#ffc2b0")}<span>ทิ้ง…</span></button>`;
@@ -439,6 +440,7 @@ document.addEventListener("click", (e) => {
     const it = ctxItem;
     hideCtx();
     if (c.dataset.cmd) return PK.send("pk:use", { itemId: it.id, cmd: c.dataset.cmd });
+    if (c.dataset.hot !== undefined) return PK.send("pk:hot", { itemId: it.id, slot: Number(c.dataset.hot) }); // v2.6.0 ใส่ / เอาออกจากช่องลัด
     if (c.dataset.c === "fav") return PK.send("pk:fav", { itemId: it.id });
     if (c.dataset.c === "autosort") return PK.send("pk:move", { reset: true });
     if (c.dataset.c === "give") return openGive({ kind: "item", itemId: it.id });
