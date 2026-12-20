@@ -353,7 +353,7 @@
     if (gz) { apply(d, setup); panel(); draw(); return; }
     gz = { setup, step: 0, walk: false, view: null, ready: false, drag: null, hover: "", camLook: false, L: 60, timer: null, sentAt: 0, dirty: false, camKey: null, keys: [], lastToggle: 0 };
     Events.emit("portkey:uiOpen", true);
-    try { gz.view = Web.createView(UI, { focus: true, zIndex: 160 }); } catch (e) {
+    try { gz.view = Web.createView(UI, { focus: true, zIndex: 160 }); Events.emit("pkfarm:gzPanel", true); } catch (e) {
       notify(`[${RES}] เปิดหน้าลากไม่ได้: ${e && e.message ? e.message : e}`);
       Events.emitServer(setup ? "pkfarm:setupOp" : "pkfarm:gizOp", { op: "done" });
       gz = null; return;
@@ -411,7 +411,7 @@
     clearInterval(g.timer);
     for (const [k, fn] of g.keys) { try { Key.unbind(k, "both", fn); } catch { /* ไม่เป็นไร */ } }
     if (g.camKey) { try { Key.unbind("mouse2", "both", g.camKey); } catch { /* ไม่เป็นไร */ } }
-    if (g.view !== null) { try { Web.destroyView(g.view); } catch { /* ปิดไปแล้ว */ } }
+    if (g.view !== null) { try { Web.destroyView(g.view); } catch { /* ปิดไปแล้ว */ } Events.emit("pkfarm:gzPanel", false); }
     clearShapes(); setLock(false);
     try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
     Events.emit("portkey:uiOpen", false);
@@ -424,14 +424,25 @@
     const p = pl; pl = null;
     clearInterval(p.timer);
     for (const [k, fn] of p.keys) { try { Key.unbind(k, "both", fn); } catch { /* ไม่เป็นไร */ } }
-    if (p.view !== null) { try { Web.destroyView(p.view); } catch { /* ปิดไปแล้ว */ } }
+    if (p.view !== null) { try { Web.destroyView(p.view); } catch { /* ปิดไปแล้ว */ } Events.emit("pkfarm:gzPanel", false); }
     dropTag("pa");
+  }
+  // v3.2.0 วงหมุนตอนเล็งก่อนกด G: วงทองรอบจุดกลาง + เส้นชี้ทิศหน้า · กด Q/E อยู่ = สีสว่าง
+  function drawPlaceRing(cur, area, hot) {
+    const a = area || { f0: -40, f1: 40, r0: -40, r1: 40, u: 0 };
+    const y = cur.yaw * R2, cs = Math.cos(y), sn = Math.sin(y);
+    const fm = (a.f0 + a.f1) / 2, rm = (a.r0 + a.r1) / 2;
+    const c = { x: cur.x + fm * cs - rm * sn, y: cur.y + fm * sn + rm * cs, z: cur.z + (a.u || 0) + 6 };
+    const R = Math.max(40, Math.hypot(a.f1 - a.f0, a.r1 - a.r0) / 2 + 20), col = hot ? HOT : GOLD, th = hot ? 4 : 3;
+    for (let i = 0; i < SEG; i++) line(`pa:ring:${i}`, ringPt(c, R, (i / SEG) * Math.PI * 2), ringPt(c, R, ((i + 1) / SEG) * Math.PI * 2), col, th);
+    line("pa:face", c, { x: c.x + cs * R, y: c.y + sn * R, z: c.z }, col, th);
+    shapeSet("pa:knob", { type: "sphere", center: { x: c.x + cs * R, y: c.y + sn * R, z: c.z }, radius: 5, color: col, fill: { ...col, a: 0.85 }, thickness: 1, segments: 12 });
   }
   function placeStart(d) {
     if (gz) stop();
     placeStop();
     pl = { d, yaw: Number(d.yaw) || 0, view: null, timer: null, keys: [], q: false, e: false, shift: false, sent: 0, last: null };
-    try { pl.view = Web.createView(UI, { focus: false, zIndex: 160 }); } catch { pl.view = null; }
+    try { pl.view = Web.createView(UI, { focus: false, zIndex: 160 }); Events.emit("pkfarm:gzPanel", true); } catch { pl.view = null; }
     const id = pl.view;
     if (id !== null) Web.on(id, "g:ready", () => { if (pl && pl.view === id) Web.emit(id, "g:state", { setup: false, mode: "place", walk: true, ground: !!d.ground, title: d.title || "📍 วางกระถาง", pose: {} }); });
     const isDown = (s) => s === "down" || s === true || s === 1;
@@ -456,6 +467,7 @@
       if (!at) { let me = null; try { me = LocalPlayer.getPosition(); } catch { me = null; } if (!me) return; const L = Math.hypot(r.d.x, r.d.y) || 1; at = { x: me.x + (r.d.x / L) * 300, y: me.y + (r.d.y / L) * 300, z: me.z - 95 }; }
       const now = Date.now(), cur = { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(pl.yaw) };
       if (pl.d.area) drawArea("pa", cur, cur.yaw, pl.d.area, pl.ok ? GREEN : RED);   // วาดที่เครื่องเรา: ตามที่มองทันที ไม่ต้องรอเซิร์ฟ
+      drawPlaceRing(cur, pl.d.area, pl.q || pl.e);   // v3.2.0 วงหมุนสีทอง + เส้นชี้ทิศหน้า (หมุนตาม Q/E)
       const same = pl.last && cur.x === pl.last.x && cur.y === pl.last.y && cur.z === pl.last.z && cur.yaw === pl.last.yaw;
       if (same || now - pl.sent < 80) return;
       pl.sent = now; pl.last = cur;

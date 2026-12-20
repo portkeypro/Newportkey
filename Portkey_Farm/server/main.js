@@ -12,7 +12,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.1.0";
+const VERSION = "3.2.0";
+// v3.2.0 กด G แล้วเข้าขั้นลากปรับ (ลูกศร + วงหมุน) ทุกแบบ · วงหมุนตอนเล็ง · ป้าย F แบบจุดลงทะเบียนเรียน (ปุ่ม F สีเขียว)
 // v3.1.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -1964,8 +1965,11 @@ function placeDrop(player, b) {
   const fresh = { propId: id, pointId: pt.id };
   if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0 }, placed: pr.id }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
   const size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
-  startBuild(player, { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
-    tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: fresh });
+  // v3.2.0 กด G แล้วเข้าขั้นลากปรับก่อน (ลูกศร 3 แกน + วงหมุนสีทอง) · Enter = ไปขั้นตั้งช่องปลูกต่อ
+  const setup = { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
+    tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: fresh };
+  startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0 }, back: setup });
+  toast(player, `วาง ${pt.name} แล้ว · ลากลูกศร/วงทองปรับ แล้วกด Enter ไปตั้งช่องปลูก`);
 }
 // วางแม่แบบไม่มีพร็อพ: จุดปลูกพื้นดินตรงที่มอง (ไม่มีกระถาง)
 function placeDropGround(player, b, tp) {
@@ -1981,8 +1985,11 @@ function placeDropGround(player, b, tp) {
   log("farmPoint", player, null, { create: pt.name, ground: true, template: tp ? tp.name : "" });
   if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 }, placedGround: true }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
   const size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
-  startBuild(player, { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
-    tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: { propId: "", pointId: pt.id } });
+  // v3.2.0 กด G แล้วเข้าขั้นลากปรับก่อน (ลูกศร 3 แกน + วงหมุนสีทอง) · Enter = ไปขั้นตั้งช่องปลูกต่อ
+  const setup = { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
+    tplEdit: b.then === "edit" ? b.tplId : "", tplNew: b.then === "new", newName: b.name || "", temp: { propId: "", pointId: pt.id } };
+  startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 }, back: setup });
+  toast(player, `วาง ${pt.name} แล้ว · ลากลูกศร/วงทองปรับ แล้วกด Enter ไปตั้งช่องปลูก`);
 }
 onClient("pkfarm:placeAim", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "place" || !d) return;
@@ -2486,6 +2493,7 @@ onClient("pkfarm:gizOp", (player, d) => {
     if (op === "cancel") movePot(pt, b.start);
     save("points"); toast(player, op === "cancel" ? "ยกเลิกการย้าย" : "ย้ายแล้ว · กลับไปตั้งช่องปลูกต่อ");
     const back = b.back; back.ghosts = new Map();
+    b.back = null;   // v3.2.0 ปลดก่อน ไม่งั้นตอนปิดขั้นลากปรับจะลบกระถางชั่วคราวของขั้นถัดไปทิ้ง
     startBuild(player, back); return;
   }
   if (op === "cancel") {

@@ -139,3 +139,15 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #mini .i { color: #9a9aa2; font-size: 12px; }
 #mini .k { color: #c9c9cf; font-size: 12px; }
 #mini kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+
+/* v3.2.0 ป้าย F แบบจุดลงทะเบียนเรียน: กระดาษ parchment + ฟอนต์ Pridi + ปุ่ม F สีเขียว (พื้นหลัง "game" = ค่าเริ่มต้น) */
+@font-face { font-family: PKFPridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+.fprompt.hb-game, .fprompt.plant { background: url("img/parchment.webp") center/100% 100% no-repeat; border: none; border-radius: 0; box-shadow: none;
+  padding: 14px 30px; filter: drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
+.fprompt.hb-game .row, .fprompt.plant .row { gap: 12px; }
+.fprompt.hb-game .lbl, .fprompt.plant .lbl { font-family: PKFPridi, "Leelawadee UI", Tahoma, serif; font-size: 20px; font-weight: 600; letter-spacing: 0; color: #3a2412; text-shadow: none; padding-top: 0; }
+.fprompt.hb-game .key, .fprompt.plant .key { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 8px; border: none; background: #1f7a3a; color: #eafff0;
+  box-shadow: 0 0 8px rgba(47,168,86,.55); font: 600 18px PKFPridi, "Segoe UI", Tahoma, sans-serif; text-shadow: none; }
+.fprompt.harvest.hb-game { --hc: #2fa856; }
+.fprompt.hb-game .kr .bg { stroke: rgba(58,36,18,.25); }
+.fprompt.hb-game .hold { background: rgba(58,36,18,.2); }

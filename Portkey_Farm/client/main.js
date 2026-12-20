@@ -49,6 +49,8 @@ Events.on("pkfarm:got", (raw) => { const d = parse(raw); if (d && view !== null 
 Events.on("pkfarm:steal", (raw) => { const d = parse(raw); if (!d) return; if (view !== null && viewReady) Web.emit(view, "labels:steal", d); else notify(d.msg); });   // v2.3.4
 // v3.0.0 แผงคำแนะนำปุ่มตอนวาง/ลองในเกม (เมนู ADMIN ปิดชั่วคราว) แทนแถบย่อของเมนู F6 เดิม
 Events.on("pkfarm:mini", (raw) => { const d = parse(raw); if (d && view !== null && viewReady) Web.emit(view, "labels:mini", d); });
+// v3.2.0 หน้าต่างวาง/ลากของฟาร์ม (gizmo.js) มีแผงบอกปุ่มของตัวเองอยู่ขวาจอ: ซ่อนแผงนี้ไม่ให้ซ้อนกัน
+Events.on("pkfarm:gzPanel", (open) => { if (view !== null && viewReady) Web.emit(view, "labels:miniHide", { hide: !!open && open !== "false" }); });
 Events.on("pkfarm:toast", (raw) => { const d = parse(raw); if (!d) return; if (view !== null && viewReady) Web.emit(view, "labels:toast", d); else notify(d.msg); });
 
 // ---------------------------------------------------------------------

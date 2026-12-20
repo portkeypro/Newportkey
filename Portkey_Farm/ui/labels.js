@@ -149,11 +149,11 @@ on("labels:toast", (d) => {
   setTimeout(() => { t.style.opacity = "0"; setTimeout(() => t.remove(), 450); }, 2600);
 });
 // v3.0.0 แผงคำแนะนำตอนวาง/ลองในเกม (ขวากลางจอ) · on:false = ซ่อน · ส่งแค่ info = อัปเดตบรรทัดสถานะ
-const mini = { on: false, d: {}, end: 0, timer: 0 };
+const mini = { on: false, hide: false, d: {}, end: 0, timer: 0 };
 const kName = (k) => { k = String(k || ""); return k ? k.charAt(0).toUpperCase() + k.slice(1) : ""; };
 function miniDraw() {
   const box = document.getElementById("mini"); if (!box) return;
-  if (!mini.on) { box.className = ""; box.textContent = ""; return; }
+  if (!mini.on || mini.hide) { box.className = ""; box.textContent = ""; return; }
   const d = mini.d, left = mini.end ? Math.max(0, Math.ceil((mini.end - Date.now()) / 1000)) : 0;
   box.className = "on"; box.textContent = "";
   const add = (cls, text) => { const el = document.createElement("div"); el.className = cls; el.textContent = text; box.appendChild(el); return el; };
@@ -164,6 +164,7 @@ function miniDraw() {
   const r = add("k", ""); const kb = document.createElement("kbd"); kb.textContent = kName(d.key) || "Home"; r.appendChild(kb); r.appendChild(document.createTextNode(d.seconds ? " หยุด แล้วกลับเมนู" : " เสร็จ กลับเมนู"));
   if (left) add("i", `อีก ${left} วินาที`);
 }
+on("labels:miniHide", (d) => { mini.hide = !!(d && d.hide); miniDraw(); });   // v3.2.0 หน้าต่างวางกระถางเปิดอยู่ = ซ่อน (มีแผงของตัวเอง)
 on("labels:mini", (d) => {
   if (!d) return;
   if (d.on === false) { mini.on = false; clearInterval(mini.timer); mini.timer = 0; return miniDraw(); }
