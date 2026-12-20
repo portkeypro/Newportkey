@@ -44,6 +44,9 @@ Horklump Juice, Lacewing Flies, Leech Juice ใช้ชิ้นเดียว
 - แอดมิน: `/potionkit [จำนวน]` รับวัตถุดิบทุกอย่างไว้ลอง · `/potiondone` ยาที่ตัวเองปรุงอยู่เสร็จทันที
 - แอดมิน: `/potionfx` ลองเอฟเฟคทีละตัวตรงหม้อ · `/potionfx find <คำ>` · `/potionfx use <เลข>` (น้ำเดือด) · `/potionfx burst <เลข>` (ตอนใส่) · `/potionfx off [burst]`
 
+## รูป (v1.4.0)
+รูปยา/วัตถุดิบ/หม้อจากชุด Hogwarts Icons อยู่ที่ `ui/img` · เปิด resource แล้วคัดลอกไป `Portkey_Bag/ui/img/items/pkpot_*` และตั้งให้ไอเท็มที่ยังไม่มีรูป · เปลี่ยนรูปได้ในเมนูกระเป๋าตามปกติ
+
 ## ข้อมูล
 `data\Portkey_Potion\config.json` (โต๊ะ สูตร วัตถุดิบ เวลา ผลตอนดื่ม แก้แล้ว restart Portkey_Potion) · `players.json` (ยาที่กำลังปรุงของแต่ละตัวละคร)
 

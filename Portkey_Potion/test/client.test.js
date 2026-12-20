@@ -89,6 +89,29 @@ test("สคริปต์ใน ui/hud.html ไม่มี syntax error แ�
   for (const n of ["pot:near", "pot:ui", "pot:hide", "pot:toast", "pot:hidehud", "pot:ready", "pot:brew", "pot:collect", "pot:close"]) assert.ok(js.includes(`"${n}"`), n);
 });
 
+test("v1.4.0 hud: รูปยา/วัตถุดิบ/หม้อ · ไม่มีรูป = อีโมจิ · รูปเสีย = กลับเป็นอีโมจิ", () => {
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "hud.html"), "utf8");
+  const js = html.split("<script>")[1].split("</script>")[0];
+  const els = {}, winL = {}, docL = {};
+  const el = (id) => (els[id] = els[id] || { id, innerHTML: "", textContent: "", disabled: false, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, addEventListener() {} });
+  const ctx = { window: null, document: { getElementById: el, body: { classList: { toggle() {} } }, addEventListener: (n, f) => { docL[n] = f; }, createElement: () => ({ textContent: "" }) },
+    addEventListener: (n, f) => { winL[n] = f; }, setInterval: () => 0, setTimeout: () => 0, clearTimeout() {}, Date, JSON, String, Math };
+  ctx.window = ctx; vm.createContext(ctx); vm.runInContext(js, ctx);
+  winL["pot:ui"]({ detail: JSON.stringify({ station: { name: "Lab" }, max: 2,
+    recipes: [{ id: "w", label: "W", en: "We", icon: "🧪", img: "/Portkey_Bag/ui/img/items/pkpot_pot_w.webp", secs: 60, yield: 1, ings: [{ label: "D", icon: "🌿", img: "/x/d.webp", have: 1, need: 1 }, { label: "Q", icon: "❓", img: "", have: 0, need: 1 }], can: true },
+      { id: "n", label: "N", en: "Ne", icon: "🧫", img: "", secs: 60, yield: 1, ings: [], can: false }],
+    brews: [{ label: "W", icon: "🧪", img: "/x/w.webp", qty: 1, left: 0, total: 60 }, { label: "N", icon: "🧫", img: "", qty: 1, left: 30, total: 60 }] }) });
+  const L = els.list.innerHTML, Bw = els.brews.innerHTML;
+  assert.ok(L.includes('<img class="ic" src="/Portkey_Bag/ui/img/items/pkpot_pot_w.webp" data-fb="🧪"'), L);
+  assert.ok(L.includes('<img class="gi" src="/x/d.webp"') && L.includes("❓ Q") && L.includes('<span class="ic">🧫</span>'));
+  assert.ok(Bw.includes('src="img/cauldron_ready.webp"') && Bw.includes('src="img/cauldron_brewing.webp"') && Bw.includes('<img class="pi" src="/x/w.webp"'), Bw);
+  // รูปโหลดไม่ได้
+  let rep = null;
+  const img = { tagName: "IMG", dataset: { fb: "🧪" }, classList: { contains: (c) => c === "ic" }, replaceWith: (x) => { rep = x; } };
+  docL.error({ target: img });
+  assert.strictEqual(rep.textContent, "🧪"); assert.strictEqual(rep.className, "ic");
+});
+
 test("v1.1.0 ท่าที่โต๊ะ: เปิดหน้า = เข้าโต๊ะ → คนหม้อ · ใส่วัตถุดิบแล้วกลับมาคน · ปิด = ออกจากโต๊ะ → หยุด", () => {
   const C = makeClient();
   C.fire("pkpot:stations", { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "/Game/E.E", loop: "/Game/L.L", exit: "/Game/X.X", enterMs: 1, exitMs: 1 } });
