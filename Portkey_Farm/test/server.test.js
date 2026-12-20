@@ -19,7 +19,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.1\.0 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.2\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -173,7 +173,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.1\.0/.test(txt), txt);
+  yes(/ฟาร์ม v3\.2\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -200,5 +200,37 @@ t("หน้าแอดมิน: state ส่งข้อมูลฟาร์
   yes(st.ext && Array.isArray(st.ext.types) && Array.isArray(st.ext.points), Object.keys(st.ext || {}).join(","));
   eq(st.menuKey, "home");
   eq(st.ext.statusOn, true);
+});
+t("v3.2.0 สร้างแม่แบบใหม่: กด G แล้วเข้าขั้นลากปรับ (วงหมุน) ก่อน · Enter = ไปตั้งช่องปลูก จุดชั่วคราวยังอยู่", () => {
+  const w = world({ farmData: base() });
+  const p = w.mkP(1, "Admin");
+  const r = page(w).act(p, "templateNew", { noProp: true, name: "แปลงใหม่" });
+  yes(!(r && r.error), JSON.stringify(r));
+  eq(w.farm.run(`builds.get(${p.id}).kind`), "place");
+  call(w, p, "pkfarm:placeOp", { op: "drop" });
+  eq(w.farm.run(`builds.get(${p.id}).kind`), "giz", "G → ขั้นลากปรับ");
+  eq(last(p, "pkfarm:giz").on !== false, true, "เปิดลูกศร/วงหมุน");
+  const ptId = w.farm.run(`builds.get(${p.id}).pointId`);
+  yes(w.farm.run(`!!pointById("${ptId}")`), "temp point exists");
+  call(w, p, "pkfarm:gizOp", { op: "done" });
+  eq(w.farm.run(`builds.get(${p.id}).kind`), "setup", "Enter → ตั้งช่องปลูก");
+  eq(w.farm.run(`builds.get(${p.id}).step`), 2);
+  yes(w.farm.run(`!!pointById("${ptId}")`), "จุดชั่วคราวต้องไม่ถูกลบตอนเปลี่ยนขั้น");
+  eq(w.farm.run(`builds.get(${p.id}).temp.pointId`), ptId);
+});
+t("v3.2.0 ขั้นลากปรับ: ยกเลิก = กลับไปตั้งช่องปลูก · ปิดโหมดกลางทาง = ลบจุดชั่วคราว", () => {
+  const w = world({ farmData: base() });
+  const p = w.mkP(1, "Admin");
+  page(w).act(p, "templateNew", { noProp: true, name: "แปลง2" });
+  call(w, p, "pkfarm:placeOp", { op: "drop" });
+  call(w, p, "pkfarm:gizOp", { op: "cancel" });
+  eq(w.farm.run(`builds.get(${p.id}).kind`), "setup");
+  const w2 = world({ farmData: base() });
+  const p2 = w2.mkP(1, "Admin");
+  page(w2).act(p2, "templateNew", { noProp: true, name: "แปลง3" });
+  call(w2, p2, "pkfarm:placeOp", { op: "drop" });
+  const id = w2.farm.run(`builds.get(${p2.id}).pointId`);
+  w2.farm.run(`stopBuild(PlayerManager.getAll()[0])`);
+  eq(w2.farm.run(`!!pointById("${id}")`), false, "temp point removed");
 });
 done();

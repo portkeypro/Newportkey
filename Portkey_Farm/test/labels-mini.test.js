@@ -1,4 +1,4 @@
-// เทสแผงคำแนะนำตอนวางในเกม (ui/labels.html) v3.0.0: node Portkey_Farm/test/labels-mini.test.js
+// เทสแผงคำแนะนำตอนวางในเกม + ป้าย F (ui/labels.html) v3.2.0: node Portkey_Farm/test/labels-mini.test.js
 let chromium;
 try { ({ chromium } = require("playwright")); } catch { ({ chromium } = require(require.resolve("playwright", { paths: [process.env.PW_PATH || "/tmp/pw/node_modules"] }))); }
 const fs = require("fs"), path = require("path");
@@ -11,7 +11,7 @@ const UI = path.join(__dirname, "..", "ui");
   await page.route("http://ui.test/**", (route) => {
     const f = path.join(UI, new URL(route.request().url()).pathname.slice(1));
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".js") ? "application/javascript" : "text/html" });
+    return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".js") ? "application/javascript" : f.endsWith(".webp") ? "image/webp" : f.endsWith(".ttf") ? "font/ttf" : "text/html" });
   });
   await page.goto("http://ui.test/labels.html");
   let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
@@ -29,6 +29,25 @@ const UI = path.join(__dirname, "..", "ui");
   ok("ส่งแค่สถานะตอนแผงปิด = ไม่โผล่", await page.$eval("#mini", (e) => getComputedStyle(e).display === "none"));
   await fire({ on: true, title: "▶ ลอง", seconds: 5, key: "home" });
   ok("แบบมีเวลา: บอกเวลาที่เหลือ + Home หยุด", /อีก \d วินาที/.test(await page.$eval("#mini", (e) => e.innerText)) && /Home หยุด/.test(await page.$eval("#mini", (e) => e.innerText)));
+  // v3.2.0 หน้าต่างวางกระถางเปิด = ซ่อนแผงนี้ ปิดแล้วกลับมา
+  await fire({ on: true, title: "วาง", lines: [["G", "วาง"]] });
+  const hide = (h) => page.evaluate((x) => window.dispatchEvent(new CustomEvent("labels:miniHide", { detail: JSON.stringify({ hide: x }) })), h);
+  await hide(true);
+  ok("หน้าต่างวางกระถางเปิด = ซ่อนแผง", await page.$eval("#mini", (e) => getComputedStyle(e).display === "none"));
+  await hide(false);
+  ok("หน้าต่างปิด = แผงกลับมา", await page.$eval("#mini", (e) => getComputedStyle(e).display === "flex"));
+  await fire({ on: false });
+  // v3.2.0 ป้าย F แบบจุดลงทะเบียนเรียน (กระดาษ + Pridi + ปุ่มเขียว)
+  const ev = (n, d) => page.evaluate(([a, b]) => window.dispatchEvent(new CustomEvent(a, { detail: JSON.stringify(b) })), [n, d]);
+  await ev("labels:defs", { offset: 0, styles: {}, plants: [], imageBase: "/Portkey_Bag/ui/", hv: { style: "ring", color: "gold", bg: "game", text: "เก็บ {ชื่อ}" } });
+  await ev("labels:frame", { items: [], prompts: [{ kind: "plant", key: "F", text: "ปลูกพืช", x: 0.4, y: 0.5, s: 1 }, { kind: "harvest", key: "F", name: "แมนเดรก", prog: 0.5, x: 0.6, y: 0.5, s: 1 }] });
+  await page.waitForTimeout(300);
+  const st = await page.$$eval(".fprompt", (els) => els.map((e) => { const k = e.querySelector(".key"), l = e.querySelector(".lbl"), fg = e.querySelector(".kr .fg");
+    return { bg: getComputedStyle(e).backgroundImage, key: getComputedStyle(k).backgroundColor, font: getComputedStyle(l).fontFamily, col: getComputedStyle(l).color, txt: l.textContent, ring: fg ? getComputedStyle(fg).stroke : "" }; }));
+  ok("ป้ายปลูก: พื้นกระดาษ + ปุ่ม F เขียว + Pridi สีน้ำตาล", st[0] && /parchment\.webp/.test(st[0].bg) && st[0].key === "rgb(31, 122, 58)" && /PKFPridi/.test(st[0].font) && st[0].col === "rgb(58, 36, 18)", JSON.stringify(st[0]));
+  ok("ป้ายเก็บ: กระดาษ + ปุ่มเขียว + วงกดค้างสีเขียว + ชื่อพืช", st[1] && /parchment\.webp/.test(st[1].bg) && st[1].key === "rgb(31, 122, 58)" && st[1].ring === "rgb(47, 168, 86)" && /แมนเดรก/.test(st[1].txt), JSON.stringify(st[1]));
+  ok("ฟอนต์ Pridi โหลดได้", await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.includes("PKFPridi") && f.status === "loaded"); }));
+  await page.screenshot({ path: process.env.SHOT || "/tmp/farm-prompt.png", clip: { x: 340, y: 240, width: 600, height: 160 } });
   ok("ไม่มี error", !errs.length, errs.join(" | "));
   await b.close();
   console.log(`${pass}/${pass + fail} passed`);
