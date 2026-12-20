@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book v1.0.1: หน้าในเมนู Home (sixski-admin)
+// Portkey_Book v1.0.2: หน้าในเมนู Home (sixski-admin)
 //   📜 ภารกิจ (bookQuest)           : คลังภารกิจ · สุ่มภารกิจ · บันทึกภารกิจ + รอยืนยัน
 //   👩‍🏫 การเรียน (อาจารย์) (bookTeach): จำนวนบท · ภารกิจบทเรียน · ประทับตรา · ยกเลิก · แอดมิน "เข้าใช้เป็น"
 //   📖 สมุดเวทมนตร์ (bookSet)        : แท็บในสมุด · กติกา · อาจารย์ประจำวิชา
@@ -332,6 +332,8 @@
         <div class="bk-row"><label class="bk-wl">ระยะ "ในห้องเรียน"</label><input type="number" min="3" max="100" id="bk-cr" value="${X.classRadius}"><span class="bk-mu">เมตร จากอาจารย์</span></div>
         <div class="bk-row"><label class="bk-wl">เพดานรางวัลที่อาจารย์ให้ได้</label><input type="number" min="0" id="bk-chp" value="${X.caps.hp}"><span class="bk-mu">แต้มบ้าน</span><input type="number" min="0" id="bk-cs" value="${X.caps.sickle}"><span class="bk-mu">${esc(X.money.sickle)}</span><input type="number" min="0" id="bk-cg" value="${X.caps.galleon}"><span class="bk-mu">${esc(X.money.galleon)}</span><input type="number" min="0" id="bk-ci" value="${X.caps.item}"><span class="bk-mu">ไอเทม/ชิ้น</span></div>
         <div class="bk-row"><label class="bk-wl">เขตเวลา (รีเซ็ตภารกิจ)</label><input type="number" min="-12" max="14" step="0.5" id="bk-tz" value="${X.tz}"><span class="bk-mu">ชั่วโมงจาก UTC (ไทย = 7)</span></div>
+        <div class="bk-row"><label class="bk-wl">ขนาดสมุด</label><input type="number" min="50" max="100" step="5" id="bk-lsz" value="${(X.look || {}).size ?? 100}"><span class="bk-mu">% (100 = ใหญ่สุดที่จอรับได้)</span></div>
+        <div class="bk-row"><label class="bk-wl">เสียงพลิกหน้า</label><input type="number" min="0" max="100" step="5" id="bk-lsf" value="${(X.look || {}).sfx ?? 60}"><span class="bk-mu">% (0 = ปิดเสียง)</span></div>
         <div class="bk-foot"><button class="btn p" data-bk="rsave">บันทึกกติกา</button></div></div>
 
       <div class="bk-sec"><div class="bk-t">👩‍🏫 อาจารย์ประจำวิชา</div><div class="bk-hint" style="margin:0 0 6px">อาจารย์ต้องมียศที่ติ๊กสิทธิ์ "อาจารย์" (หน้า ยศ &amp; สิทธิ์ › สมุดเวทมนตร์) และตั้งวิชาที่สอนที่นี่ · อาจารย์เห็นแค่หน้าของตัวเอง</div>
@@ -353,7 +355,7 @@
     if (k === "tadd") { if (TABS.length < SXD.max) { TABS.push({ n: "แท็บใหม่", t: "notes", on: false, who: "all" }); dirty = true; SX.renderAll(); } return true; }
     if (k === "treset") { TABS = null; dirty = false; SX.renderAll(); return true; }
     if (k === "tsave") { sAct("tabs", { tabs: TABS }); dirty = false; return true; }
-    if (k === "rsave") { sAct("rules", { limit: num(val("bk-lim"), 2), classRadius: num(val("bk-cr"), 15), tz: num(val("bk-tz"), 7), caps: { hp: num(val("bk-chp")), sickle: num(val("bk-cs")), galleon: num(val("bk-cg")), item: num(val("bk-ci")) } }); return true; }
+    if (k === "rsave") { sAct("rules", { limit: num(val("bk-lim"), 2), classRadius: num(val("bk-cr"), 15), tz: num(val("bk-tz"), 7), look: { size: num(val("bk-lsz"), 100), sfx: num(val("bk-lsf"), 60) }, caps: { hp: num(val("bk-chp")), sickle: num(val("bk-cs")), galleon: num(val("bk-cg")), item: num(val("bk-ci")) } }); return true; }
     if (k === "tcadd") { const v = val("bk-tid").replace(/^#/, "").trim(); if (!v) return SX.toast("ใส่ #ID ของผู้เล่นที่ออนไลน์", false), true; sAct("teacher", { sid: v }); return true; }
     if (k === "tcquick") { sAct("teacher", { sid: el.dataset.v }); return true; }
     if (k === "tcdel") { const t = SXD.teachers.find((x) => x.key === el.dataset.v); SX.askText("เอาอาจารย์ออก", `เอา ${t ? t.name : ""} ออกจากอาจารย์ประจำวิชา? (ตราที่ประทับไปแล้วยังอยู่)`, null, () => sAct("teacherDel", { key: el.dataset.v }), { ok: "เอาออก", danger: true }); return true; }

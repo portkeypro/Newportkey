@@ -411,6 +411,16 @@ test("กติกา: ดองได้กี่บทปรับได้", 
   assert.strictEqual(S.settings.caps.hp, 50);
   assert.strictEqual(S.bookView(harry).limit, 3);
 });
+test("v1.0.2 ตั้งขนาดสมุด / ความดังเสียงพลิกหน้า (มีขอบเขต)", () => {
+  assert.deepStrictEqual(S.bookView(harry).look, { size: 100, sfx: 60 }, "ค่าเริ่มต้น");
+  act("bookSet", admin, "rules", { look: { size: 80, sfx: 0 } });
+  assert.deepStrictEqual(S.bookView(harry).look, { size: 80, sfx: 0 });
+  assert.deepStrictEqual(state("bookSet", admin).look, { size: 80, sfx: 0 });
+  act("bookSet", admin, "rules", { look: { size: 10, sfx: 500 } });
+  assert.deepStrictEqual(S.settings.look, { size: 50, sfx: 100 });
+  assert.ok(act("bookSet", prof, "rules", { look: { size: 70 } }).error, "อาจารย์ตั้งไม่ได้");
+  act("bookSet", admin, "rules", { look: { size: 100, sfx: 60 } });
+});
 test("โน้ตส่วนตัวบันทึกได้", () => {
   client.get("pkbook:act")(harry, { op: "notes", text: "จำ: ต้องไปห้องปรุงยา" });
   assert.strictEqual(S.PL.c101.notes, "จำ: ต้องไปห้องปรุงยา");

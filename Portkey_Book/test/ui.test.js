@@ -100,6 +100,14 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const fs2 = await big.evaluate(() => document.querySelector("#pl .zone").getBoundingClientRect().height);
   ok("จอใหญ่: หน้ากระดาษขยายตาม", fs2 > 600, fs2);
   await big.waitForTimeout(1500); await shot(big, "book-2560.png");
+  // v1.0.2 แอดมินตั้งขนาด 60% + ปิดเสียง
+  await big.evaluate((d) => window.dispatchEvent(new CustomEvent("book:data", { detail: JSON.stringify({ ...d, look: { size: 60, sfx: 0 } }) })), X.book);
+  await big.waitForTimeout(300);
+  const sm = await big.evaluate(() => ({ h: document.getElementById("book").getBoundingClientRect().height, v: document.getElementById("sfx").volume }));
+  ok("ตั้งขนาด 60% = สมุดเล็กลงตาม · เสียง 0 = ปิด", Math.abs(sm.h / bw.height - 0.6) < 0.02 && sm.v === 0, JSON.stringify(sm));
+  await big.evaluate((d) => window.dispatchEvent(new CustomEvent("book:data", { detail: JSON.stringify({ ...d, look: { size: 100, sfx: 40 } }) })), X.book);
+  await big.waitForTimeout(300);
+  ok("เสียง 40% = ความดัง 0.4", (await big.evaluate(() => document.getElementById("sfx").volume)) === 0.4);
   await big.close();
 
   const nb = await openBook(X.bookNew);
@@ -157,6 +165,10 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate((d) => window.show("bookSet", d), X.set);
   c = await content();
   ok("ตั้งค่าสมุด: แท็บ กติกา อาจารย์", /ข้อมูลนักเรียน/.test(c) && /Prof Grey/.test(c), c.slice(0, 300));
+  await page.fill("#bk-lsz", "75"); await page.fill("#bk-lsf", "20");
+  await page.click('#content [data-bk="rsave"]');
+  const rs = await page.evaluate(() => window.acts.filter((x) => x[1] === "rules").pop());
+  ok("ตั้งค่าสมุด: ช่องขนาดสมุด / เสียงพลิกหน้า ส่งไปเซิร์ฟ", rs && rs[2].look.size === 75 && rs[2].look.sfx === 20, JSON.stringify(rs));
   await shot(page, "admin-set.png");
 
   ok("ไม่มี error ในหน้า", errs.length === 0, errs.join("\n"));
