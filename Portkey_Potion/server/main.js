@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -532,7 +532,12 @@ function ingView(p, r, imgs) {
 // v1.6.0 หมวดในหน้าโต๊ะปรุงยา (แท็บ): ฟื้นฟู · ต่อสู้ · พิเศษ · สูตรที่แอดมินเพิ่มเอง: มีเลือด/มานา = ฟื้นฟู ไม่งั้น พิเศษ
 const CAT = { wiggenweld: "heal", focus: "heal", edurus: "fight", maxima: "fight", thunderbrew: "fight", invisibility: "sp", felix: "sp" };
 const catOf = (r) => (["heal", "fight", "sp"].includes(r.cat) ? r.cat : CAT[r.id] || (r.effects && (r.effects.heal || r.effects.mana) ? "heal" : "sp"));
-function cleanPos(v) { return v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)) ? { x: Math.min(1, Math.max(0, +v.x)), y: Math.min(1, Math.max(0, +v.y)) } : null; }
+function cleanPos(v) {
+  if (!(v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)))) return null;
+  const o = { x: Math.min(1, Math.max(0, +v.x)), y: Math.min(1, Math.max(0, +v.y)) };
+  if (v.z != null && Number.isFinite(Number(v.z))) o.z = Math.min(1, Math.max(0.4, +v.z)); // v1.6.1 ขนาดหน้าต่าง
+  return o;
+}
 function uiData(p, st) {
   const R = rec(p), t = now(), imgs = itemImages();
   return {

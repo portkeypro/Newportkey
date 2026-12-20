@@ -36,7 +36,7 @@
     hook("pot:collect", () => { if (isOpen) toServer("pkpot:collect", {}); });
     hook("pot:close", () => close(true));
     hook("pot:cancel", (raw) => { const d = parse(raw) || {}; if (isOpen) toServer("pkpot:cancel", { i: Number(d.i) }); });
-    hook("pot:pos", (raw) => { const d = parse(raw) || {}; toServer("pkpot:pos", d.reset ? { reset: true } : { x: Number(d.x), y: Number(d.y) }); });
+    hook("pot:pos", (raw) => { const d = parse(raw) || {}; toServer("pkpot:pos", d.reset ? { reset: true } : { x: Number(d.x), y: Number(d.y), z: Number(d.z) }); });
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
     setTimeout(() => { if (view === id && !ready) flush(id); }, 2000);
   }
