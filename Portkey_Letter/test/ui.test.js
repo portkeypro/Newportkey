@@ -141,7 +141,7 @@ const BG = process.env.PKLETTER_BG || "";   // รูปฉากเกมไว
   ok("bag: detail shows sender name", (await g.textContent("#detail")).includes("จดหมายที่ยังไม่เปิด จาก Monela Bellavors Madevir"));
   await g.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2, { button: "right" });
   const menu = await g.$$eval("#ctx button", (x) => x.map((y) => y.textContent.trim()));
-  ok("bag: letter right-click = อ่าน only (no give / drop / hotbar)", JSON.stringify(menu) === JSON.stringify(["อ่าน"]), JSON.stringify(menu));
+  ok("bag: letter right-click = อ่าน + ไอเท็มโปรด (no give / drop / hotbar) · Portkey_Bag 2.8.0", JSON.stringify(menu) === JSON.stringify(["อ่าน", "ไอเท็มโปรด"]), JSON.stringify(menu));
   await shot(g, "5-bag.png");
   await g.click('#ctx button[data-cmd="v:read"]');
   const used = await g.evaluate(() => window.__sent.filter((x) => x[0] === "pk:use").map((x) => x[1]));
@@ -151,9 +151,9 @@ const BG = process.env.PKLETTER_BG || "";   // รูปฉากเกมไว
   const menu2 = await g.$$eval("#ctx button", (x) => x.map((y) => y.textContent.trim()));
   ok("bag: blank letter menu has เขียนจดหมาย + normal buttons", menu2[0] === "เขียนจดหมาย" && menu2.some((m) => m.startsWith("ให้")) && menu2.some((m) => m.startsWith("ทิ้ง")), JSON.stringify(menu2));
   await g.mouse.click(5, 5);
-  // ลากช่องจดหมายไม่ได้
+  // Portkey_Bag 2.8.0 ลากช่องจดหมายย้ายได้
   await g.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await g.mouse.down(); await g.mouse.move(bx.x + 200, bx.y + 10, { steps: 5 }); await g.mouse.up();
-  ok("bag: letter slot cannot be dragged", (await g.evaluate(() => window.__sent.filter((x) => x[0] === "pk:move").length)) === 0);
+  ok("bag: letter slot can be dragged (Portkey_Bag 2.8.0)", (await g.evaluate(() => window.__sent.filter((x) => x[0] === "pk:move" && x[1].itemId === "v:letter:aaa").length)) === 1, await g.evaluate(() => window.__sent.filter((x) => x[0] === "pk:move")));
 
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`);

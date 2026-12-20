@@ -104,12 +104,12 @@ test("someone else cannot use my letter id", () => {
   A.sent.length = 0; bagClient.get("pkbag:use")(A, { itemId: vid, cmd: "v:read" });
   assert.ok(!last(A, "pkletter:read"));
 });
-test("custom slot layout: letters still shown after the arranged slots", () => {
+test("custom slot layout: letters keep a slot (Portkey_Bag 2.8.0: letters are arranged like other items)", () => {
   bag.give(B, "water", 1);
   bagClient.get("pkbag:move")(B, { itemId: "water", to: 3 });
   const d = view(B);
   const v = d.items.find((x) => x.virtual);
-  if (d.custom) assert.ok(v.slot < 9999 && v.slot >= 4, JSON.stringify(v));
+  if (d.custom) assert.ok(v.slot < 9999 && v.slot !== d.items.find((x) => x.id === "water").slot, JSON.stringify(v));
   else assert.ok(v);
 });
 test("bag still works when Portkey_Letter stops (provider removed)", () => {

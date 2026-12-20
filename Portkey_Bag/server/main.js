@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.7.1";
+const VERSION = "2.8.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -454,15 +454,26 @@ function lookOf() {
 }
 // v1.7.3: ลำดับช่องไอเท็มที่ผู้เล่นลากจัดไว้ (a.slots = [itemId|null...]) · ไม่มี = เรียงอัตโนมัติ
 const MAX_SLOTS = 240;
-function autoOrder(a) {
-  return Object.keys(a.items).sort((x, y) => ((a.fav.includes(y) ? 1 : 0) - (a.fav.includes(x) ? 1 : 0))
-    || String((catalog[x] || {}).label || x).localeCompare(String((catalog[y] || {}).label || y), "th"));
+// v2.8.0 ของที่อยู่ช่องแรกเสมอเวลาเรียง (ไม่ต้องกดไอเท็มโปรด): 📖 สมุดเวทมนตร์ (Portkey_Book) แล้ว 🪪 บัตรนักเรียน (Portkey_studenid)
+const PIN_PREFIX = ["v:book:", "v:studenid:"];
+const pinRank = (id) => { const i = PIN_PREFIX.findIndex((p) => String(id).startsWith(p)); return i < 0 ? 99 : i; };
+/** v2.8.0 เรียงอัตโนมัติ (ปุ่ม 🧹 จัดกระเป๋า): สมุด/บัตร → ไอเท็มโปรด → ตามลำดับหมวด → ตามชื่อ · vmap = ของเฉพาะตัว { id: { label, category } } */
+function autoOrder(a, vmap) {
+  vmap = vmap || {};
+  const info = (id) => vmap[id] || { label: (catalog[id] || {}).label || id, category: (catalog[id] || {}).category };
+  const catIx = (c) => { const i = settings.categories.findIndex((x) => x.id === c); return i < 0 ? settings.categories.length : i; };
+  return [...Object.keys(a.items), ...Object.keys(vmap)].sort((x, y) => (pinRank(x) - pinRank(y))
+    || ((a.fav.includes(y) ? 1 : 0) - (a.fav.includes(x) ? 1 : 0))
+    || (catIx(info(x).category) - catIx(info(y).category))
+    || String(info(x).label).localeCompare(String(info(y).label), "th"));
 }
-function slotsOf(a) {
+const hasId = (a, vmap, id) => !!id && (!!a.items[id] || !!(vmap && vmap[id]));
+function vmapOf(player) { const m = {}; if (player) for (const x of virtualView(player)) m[x.id] = { label: x.label, category: x.category }; return m; }
+function slotsOf(a, vmap) {
   if (!lookOf().itemDrag || !Array.isArray(a.slots)) return null;
   const seen = new Set();
-  const slots = a.slots.slice(0, MAX_SLOTS).map((id) => (id && a.items[id] && !seen.has(id) ? (seen.add(id), id) : null));
-  for (const id of autoOrder(a)) if (!seen.has(id)) slots.push(id);   // ของใหม่ต่อท้าย
+  const slots = a.slots.slice(0, MAX_SLOTS).map((id) => (hasId(a, vmap, id) && !seen.has(id) ? (seen.add(id), id) : null));
+  for (const id of autoOrder(a, vmap)) if (!seen.has(id)) slots.push(id);   // ของใหม่ต่อท้าย (ไม่แทรกช่องที่จัดไว้)
   while (slots.length && slots[slots.length - 1] == null) slots.pop();
   return slots;
 }
@@ -476,7 +487,7 @@ function bagView(player) {
     money: a.money, currency: settings.currency, weight: weightOf(a), maxWeight: settings.maxWeight, giveRangeM: settings.giveRangeM,
     galleon: a.galleon || 0, galleonName: settings.galleonName, moneyRangeM: settings.moneyRangeM, bagScale: settings.bagScale, bagTone: settings.bagTone || "dark",
     house: houseKey(player),
-    look: lookOf(), custom: !!slotsOf(a),
+    look: lookOf(), custom: Array.isArray(a.slots) && lookOf().itemDrag,
     categories: cats,
     hot: a.hot.map((id, i) => ({ slot: i, key: settings.keys.hot[i], itemId: id && a.items[id] ? id : null })),
     items: Object.entries(a.items).map(([id, n]) => {
@@ -488,16 +499,21 @@ function bagView(player) {
         cmds: catalog[id] ? [...dynamicCmds(player, id), ...cmdsFor(id).map((c) => ({ key: c.key, name: c.name }))] : [],
         usable: !!catalog[id] && (cmdsFor(id).length > 0 || dynamicCmds(player, id).length > 0), fav: a.fav.includes(id), hot: a.hot.indexOf(id),
       };
-    }).sort((x, y) => (y.fav - x.fav) || x.label.localeCompare(y.label, "th")).concat(virtualView(player)),
+    }).concat(virtualView(player).map((x) => ({ ...x, fav: a.fav.includes(x.id) }))),
   };
 }
 // เรียงตามที่ผู้เล่นจัดไว้ + ใส่เลขช่อง (slot) ให้แต่ละไอเท็ม
+// v2.8.0 ของเฉพาะตัว (สมุด/บัตร/จดหมาย/ชุด) อยู่ในช่องที่จัดไว้ได้เหมือนของทั่วไป · ไม่ได้จัดเอง = เรียงตาม autoOrder
 function withSlots(view, a) {
-  const slots = slotsOf(a);
-  if (!slots) return view;
+  const vmap = {}; for (const x of view.items) if (x.virtual) vmap[x.id] = { label: x.label, category: x.category };
+  const slots = slotsOf(a, vmap);
+  if (!slots) {
+    const ix = new Map(autoOrder(a, vmap).map((id, i) => [id, i]));
+    view.items.sort((x, y) => (ix.has(x.id) ? ix.get(x.id) : 9999) - (ix.has(y.id) ? ix.get(y.id) : 9999));
+    return view;
+  }
   const pos = new Map(slots.map((id, i) => [id, i]));
-  let next = slots.length;   // v2.7.0 ไอเท็มเฉพาะชิ้นต่อท้ายช่องที่จัดไว้
-  view.items.forEach((x) => { x.slot = pos.has(x.id) ? pos.get(x.id) : x.virtual && next < MAX_SLOTS ? next++ : 9999; });
+  view.items.forEach((x) => { x.slot = pos.has(x.id) ? pos.get(x.id) : 9999; });
   view.items.sort((x, y) => x.slot - y.slot);
   return view;
 }
@@ -1409,12 +1425,13 @@ onClient("pkbag:move", (player, p) => {
   const a = acct(player);
   if (!p) return;
   if (p.reset) { delete a.slots; save("players"); return refreshBag(player); }
-  if (!lookOf().itemDrag || !a.items[p.itemId]) return;
-  const slots = Array.isArray(a.slots) ? slotsOf(a) : autoOrder(a);
+  const vmap = vmapOf(player);   // v2.8.0 ของเฉพาะตัวลากย้ายได้
+  if (!lookOf().itemDrag || !hasId(a, vmap, p.itemId)) return;
+  const slots = Array.isArray(a.slots) ? slotsOf(a, vmap) : autoOrder(a, vmap);
   const from = slots.indexOf(p.itemId);
   if (from < 0) return;
   let to = -1;
-  if (p.swap && a.items[p.swap]) to = slots.indexOf(p.swap);
+  if (p.swap && hasId(a, vmap, p.swap)) to = slots.indexOf(p.swap);
   else if (Number.isInteger(p.to) && p.to >= 0 && p.to < MAX_SLOTS) to = p.to;
   if (to < 0 || to === from) return refreshBag(player);
   while (slots.length <= to) slots.push(null);
@@ -1426,7 +1443,7 @@ onClient("pkbag:move", (player, p) => {
 
 onClient("pkbag:fav", (player, p) => {
   const a = acct(player);
-  if (!p || !a.items[p.itemId]) return;
+  if (!p || !hasId(a, String(p.itemId || "").startsWith("v:") ? vmapOf(player) : null, p.itemId)) return;   // v2.8.0 ของเฉพาะตัวกดโปรดได้
   a.fav = a.fav.includes(p.itemId) ? a.fav.filter((x) => x !== p.itemId) : [...a.fav, p.itemId];
   save("players");
   refreshBag(player);

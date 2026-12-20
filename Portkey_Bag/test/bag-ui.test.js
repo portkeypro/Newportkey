@@ -66,6 +66,26 @@ function bagData(house) {
     const sz = await page.evaluate((h) => new Promise((res) => { const i = new Image(); i.onload = () => res([i.naturalWidth, i.naturalHeight]); i.onerror = () => res(null); i.src = `skin/crest-${h}.png`; }), h);
     ok(`v2.7.1 crest ${h} = HUD logo, same canvas 380x322`, sz && sz[0] === 380 && sz[1] === 322, JSON.stringify(sz));
   }
+  // v2.8.0 ปุ่ม 🧹 จัดกระเป๋า
+  await page.keyboard.press("Escape");
+  ok("v2.8.0 sort button shown", await page.isVisible("#sortbtn"));
+  await page.evaluate(() => { window.__sent = []; });
+  await page.click("#sortbtn");
+  ok("v2.8.0 sort button sends pk:move reset", await page.evaluate(() => window.__sent.some((x) => x[0] === "pk:move" && x[1].reset === true)));
+  // ของเฉพาะตัว: เมนูมีไอเท็มโปรด ไม่มีให้/ทิ้ง
+  const vd = JSON.parse(JSON.stringify(data)); vd.items.unshift({ id: "v:book:book", count: 1, label: "สมุดเวทมนตร์", icon: "📖", image: "", desc: "", weight: 0, max: 1, category: data.items[0].category, cmds: [], usable: false, fav: false, hot: -1, virtual: true });
+  await send("pk:data", vd); await page.waitForTimeout(300);
+  const vc = await page.$('.cell[data-item="v:book:book"]'); const vb = await vc.boundingBox();
+  await page.mouse.click(vb.x + vb.width / 2, vb.y + vb.height / 2, { button: "right" });
+  const vm2 = await page.$$eval("#ctx button", (x) => x.map((b) => b.dataset.c || b.dataset.cmd || ""));
+  ok("v2.8.0 virtual item menu: ไอเท็มโปรด yes, ให้/ทิ้ง no", vm2.includes("fav") && !vm2.includes("give") && !vm2.includes("drop"), vm2);
+  await page.keyboard.press("Escape"); await page.mouse.click(5, 5);
+  await page.evaluate(() => { window.__sent = []; });
+  const vb2 = await (await page.$('.cell[data-item="v:book:book"]')).boundingBox();
+  const tgt = await (await page.$$(".cell"))[8].boundingBox();
+  await page.mouse.move(vb2.x + vb2.width / 2, vb2.y + vb2.height / 2); await page.mouse.down();
+  await page.mouse.move(tgt.x + tgt.width / 2, tgt.y + tgt.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150);
+  ok("v2.8.0 virtual item can be dragged (pk:move sent)", await page.evaluate(() => window.__sent.some((x) => x[0] === "pk:move" && x[1].itemId === "v:book:book")), await page.evaluate(() => window.__sent));
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);

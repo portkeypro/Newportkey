@@ -66,7 +66,7 @@ t("brand-new server: default items are added once", () => {
 t("registers page 🎒 กระเป๋า in sixski-admin with bridge script", () => {
   const w = world(); w.run(`startUp()`);
   const pg = w.pages[0]; yes(pg, "no page");
-  eq([pg.id, pg.name, pg.script], ["bag", "กระเป๋า", "/Portkey_Bag/ui/sixski-bridge.js?v=2.7.1"]);
+  eq([pg.id, pg.name, pg.script], ["bag", "กระเป๋า", "/Portkey_Bag/ui/sixski-bridge.js?v=2.8.0"]);
   const p = w.mkP(1); const st = pg.state(p);
   yes(st.ext && st.ext.catalog && st.perms.catalog === true && st.me.sid === 101, JSON.stringify(st.me));
 });
