@@ -89,7 +89,7 @@ let canDrag = false, drag = null, justDragged = false;
 $("grid").addEventListener("mousedown", (e) => {
   if (e.button !== 0 || !canDrag || dlgState) return;
   const cell = e.target.closest(".cell[data-item]");
-  if (!cell || cell.dataset.item.startsWith("v:")) return;   // v2.7.0 ไอเท็มเฉพาะชิ้นลากย้ายช่องไม่ได้
+  if (!cell) return;   // v2.8.0 ของเฉพาะตัว (สมุด/บัตร/จดหมาย) ลากย้ายได้แล้ว
   e.preventDefault();
   drag = { id: cell.dataset.item, cell, x: e.clientX, y: e.clientY, ghost: null };
 });
@@ -284,10 +284,9 @@ function showCtx(it, clientX, clientY) {
   const m = $("ctx");
   m.innerHTML = `
     ${(it.cmds || []).map((c) => `<button data-cmd="${esc(c.key)}">${svg(iconFor(c.name))}<span>${esc(c.name)}</span></button>`).join("")}
-    ${it.virtual ? "" : `<button data-c="give">${svg(GIFT)}<span>ให้…</span></button>
+    ${it.virtual ? "" : `<button data-c="give">${svg(GIFT)}<span>ให้…</span></button>`}
     <button data-c="fav">${svg(STAR_O)}<span>${it.fav ? "เอาออกจากไอเท็มโปรด" : "ไอเท็มโปรด"}</span></button>
-    ${it.usable ? `<div class="hotrow"><span>ช่องลัด</span>${[0, 1, 2, 3, 4].map((i) => `<button data-hot="${i}" class="${it.hot === i ? "on" : ""}" title="${esc((data.hot && data.hot[i] && data.hot[i].key) || "")}">${i + 1}</button>`).join("")}${it.hot >= 0 ? `<button data-hot="-1" title="เอาออก">✕</button>` : ""}</div>` : ""}
-    ${canDrag && data.custom ? `<button data-c="autosort">${svg(SORT)}<span>เรียงอัตโนมัติ</span></button>` : ""}
+    ${it.virtual ? "" : `${it.usable ? `<div class="hotrow"><span>ช่องลัด</span>${[0, 1, 2, 3, 4].map((i) => `<button data-hot="${i}" class="${it.hot === i ? "on" : ""}" title="${esc((data.hot && data.hot[i] && data.hot[i].key) || "")}">${i + 1}</button>`).join("")}${it.hot >= 0 ? `<button data-hot="-1" title="เอาออก">✕</button>` : ""}</div>` : ""}
     <div class="sep"></div>
     <button data-c="drop" class="danger">${svg(BIN, "#ffc2b0")}<span>ทิ้ง…</span></button>`}`;
   m.classList.add("show");
@@ -487,3 +486,6 @@ PK.on("pk:data", (d) => {
 PK.on("pk:msg", (d) => d && note(d.msg, d.ok !== false));
 layout();
 PK.ready();
+
+// v2.8.0 ปุ่ม 🧹 จัดกระเป๋า: เรียงใหม่ทั้งหมด (ล้างช่องที่ลากจัดไว้)
+$("sortbtn").addEventListener("click", () => { hideCtx(); PK.send("pk:move", { reset: true }); note("จัดกระเป๋าแล้ว"); });
