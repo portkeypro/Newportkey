@@ -1,7 +1,7 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_NPC (ฝั่งผู้เล่น)  v1.0.1
 // เปิด/ปิด คนในเกม (World.setAmbientPopulation) ตามพื้นที่ที่ยืนอยู่ + ความหนาแน่น + กลุ่มที่ซ่อน
-// พื้นที่หลักอ่านจากแผนที่มุมจอ (Minimap.state().map) · พื้นที่ย่อยเซิร์ฟบอกมา · ตอบ /npccheck
+// พื้นที่หลัก: เซิร์ฟบอกจากชื่อพื้นที่ของเกม (HOG_ / HM_) ก่อน ไม่มีค่อยดูแผนที่มุมจอ · พื้นที่ย่อยเซิร์ฟบอกมา · ตอบ /npccheck
 // =====================================================================
 
 const RES = "Portkey_NPC";
@@ -13,6 +13,7 @@ const AREA_TH = { hogwarts: "ปราสาทฮอกวอตส์", hogsme
 
 let cfg = null;          // ค่าจากเซิร์ฟ { on, hide: [types], areas: { k: { on, d } }, zones: [{ id, on, d }] }
 let zone = null;         // id พื้นที่ย่อยที่ยืนอยู่ (เซิร์ฟบอก)
+let srvArea = null;      // พื้นที่หลักที่เซิร์ฟบอกจากชื่อพื้นที่ (v1.0.1)
 let region = "";         // ชื่อพื้นที่ล่าสุดจาก playerRegionChanged (ใช้เมื่อไม่มี Minimap)
 let lastMap = null;      // พื้นที่หลักล่าสุดที่บอกเซิร์ฟ
 let applied = null;      // "on:density" ที่ตั้งไว้ล่าสุด
@@ -21,14 +22,17 @@ let ourTypes = [];       // ชนิดที่เราใส่ในรา�
 let badTypes = [];       // ชนิดที่เกมไม่รับ
 let touched = false;     // เคยเปิดคนในเกมแล้ว (หยุด resource = ปิดคืน)
 
-// พื้นที่หลักตอนนี้: hogwarts / hogsmeade / overland / อื่น ("none" ตอนโหลด)
-function mapNow() {
+// พื้นที่หลักตอนนี้: { map: hogwarts / hogsmeade / overland / อื่น ("none" ตอนโหลด), src: ที่มา }
+// v1.0.1: แผนที่มุมจอในห้องโถงใหญ่บอกว่า overland จึงเชื่อชื่อพื้นที่ (HOG_ / HM_) ก่อน
+function areaNow() {
+  if (srvArea) return { map: srvArea, src: "region" };
+  if (/^(HOG_|Hogwarts)/i.test(region)) return { map: "hogwarts", src: "region" };
+  if (/^(HM_|Hogsmeade)/i.test(region)) return { map: "hogsmeade", src: "region" };
   const m = safe(() => (typeof Minimap !== "undefined" && Minimap && typeof Minimap.state === "function" ? Minimap.state() : null), null);
-  if (m && typeof m.map === "string" && m.map) return m.map;
-  if (/^(HOG_|Hogwarts)/i.test(region)) return "hogwarts";
-  if (/^(HM_|Hogsmeade)/i.test(region)) return "hogsmeade";
-  return region ? "overland" : "none";
+  if (m && typeof m.map === "string" && m.map) return { map: m.map, src: "minimap" };
+  return { map: region ? "overland" : "none", src: region ? "region" : "none" };
 }
+const mapNow = () => areaNow().map;
 
 // ค่าที่ควรใช้ตรงนี้: { on, d (0-1), where }
 function wanted() {
@@ -81,9 +85,10 @@ Events.on("pknpc:cfg", (raw) => {
   const d = parse(raw);
   if (d.cfg && typeof d.cfg === "object") { cfg = d.cfg; appliedHide = null; }
   if (d.zone !== undefined) zone = d.zone || null;
+  if (d.area !== undefined) srvArea = d.area || null;
   apply();
 });
-Events.on("pknpc:zone", (raw) => { const d = parse(raw); zone = d.id || null; apply(); });
+Events.on("pknpc:zone", (raw) => { const d = parse(raw); zone = d.id || null; if (d.area !== undefined) srvArea = d.area || null; apply(); });
 Events.on("playerRegionChanged", (r) => { region = String(r || ""); apply(); });
 Events.on("minimapChanged", () => apply());
 setInterval(apply, 1000);
@@ -100,7 +105,8 @@ Events.on("pknpc:check", () => {
     }
   }
   const ex = w ? safe(() => w.populationExclusions(), null) : null;
-  const st = { api: !!w, map: mapNow(), ambient: w ? safe(() => !!w.ambientPopulation(), null) : null, density: w ? safe(() => Number(w.populationDensity()), null) : null,
+  const an = areaNow();
+  const st = { api: !!w, map: an.map, src: an.src, ambient: w ? safe(() => !!w.ambientPopulation(), null) : null, density: w ? safe(() => Number(w.populationDensity()), null) : null,
     types: ex && Array.isArray(ex.types) ? ex.types : [], bad: badTypes, nearCount: near.length, near: near.slice(0, 6) };
   safe(() => Events.emitServer("pknpc:state", st));
   const x = wanted();
