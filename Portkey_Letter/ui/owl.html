@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8">
+<title>Portkey_Letter owl</title>
+<style>
+@font-face { font-family: "PridiHead"; src: url("fonts/pridi-semibold.woff2") format("woff2"); font-display: block; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; font-family: "PridiHead", "Sarabun", serif; }
+/* ขนาดออกแบบที่จอสูง 1080 · ใต้นาฬิกามุมขวาบนของ sixski-hud */
+#owl { position: absolute; right: 24px; top: 70px; width: 230px; text-align: center; white-space: nowrap; transform-origin: 100% 0; opacity: 0; transform: translateX(80px); transition: opacity .5s, transform .5s ease-out; }
+#owl.show { opacity: 1; transform: none; }
+#owl img { width: 140px; display: block; margin: 0 auto; animation: flap 2.6s ease-in-out infinite; }
+@keyframes flap { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+.card { display: inline-block; margin-top: -10px; background: linear-gradient(#f4ead8, #e6d6b6); border: 2px solid #b58d55; border-radius: 7px; padding: 3px 9px; color: #2b2116; box-shadow: 0 4px 12px rgba(0, 0, 0, .5); }
+.t { font-size: 12px; color: #7c1010; }
+.f { font-size: 10px; margin-top: 2px; }
+.g { font-size: 10px; margin-top: 2px; }
+.key { display: inline-block; background: #2b2116; color: #f3e6c8; border-radius: 6px; padding: 0 5px; margin-right: 4px; font-family: sans-serif; font-weight: bold; font-size: 9px; }
+</style></head>
+<body>
+<div id="owl"><img src="img/owl.webp" alt=""><div class="card"><div class="t" id="t">มีจดหมายส่งมาถึงคุณ</div><div class="f" id="f"></div><div class="g"><span class="key">G</span>กดเพื่อรับจดหมาย</div></div></div>
+<script>
+(() => {
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const $ = (id) => document.getElementById(id);
+  function layout() { const s = Math.max(0.7, Math.min(2, window.innerHeight / 1080)); $("owl").style.zoom = s; }
+  window.addEventListener("pl:owl", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+    const n = Math.max(0, Number(d && d.count) || 0);
+    $("t").textContent = n > 1 ? `มีจดหมาย ${n} ฉบับส่งมาถึงคุณ` : "มีจดหมายส่งมาถึงคุณ";
+    $("f").textContent = d && d.from ? `${n > 1 ? "ล่าสุด " : ""}จาก ${d.from}` : "";
+    $("owl").classList.toggle("show", n > 0);
+  });
+  window.addEventListener("resize", layout);
+  layout();
+  send("pl:ready", null);
+})();
+</script>
+</body></html>

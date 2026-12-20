@@ -5,6 +5,7 @@
 // v2.0.0: ย้ายกระเป๋า v1.9.1 จาก PortkeyProj มาใช้กับเมนู ADMIN ของ sixski-admin (v1.9.1+) หน้า 🎒 กระเป๋า · ไม่ต้องมี Portkey_Admin
 // v2.1.0: แยกร้านค้าไป Portkey_Shop · น้ำหนักต่อชิ้นเป็นเลขเต็ม (ค่าเริ่มต้น 1) · ช่องในกระเป๋าโชว์ จำนวน/สแตค
 // v2.2.0: ผลคำสั่งคลิกขวา กิน / ดื่ม (หลอดอาหาร / น้ำ ของ rp-needs) · มานา (sixski-hud) · ▶ ลองทั้งคำสั่ง = แผงหดที่ตั้งค่าท่า / ของในมือได้
+// v2.7.0: ไอเท็มเฉพาะชิ้น (ช่องละชิ้น ชื่อของตัวเอง) จาก resource อื่น เช่น จดหมายของ Portkey_Letter · registerVirtualItems()
 // เซิร์ฟเวอร์เป็นคนตัดสินทุกอย่าง ฝั่งผู้เล่นแค่แสดงผลและส่งคำขอมา
 // =====================================================================
 
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.6.2";
+const VERSION = "2.7.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -487,7 +488,7 @@ function bagView(player) {
         cmds: catalog[id] ? [...dynamicCmds(player, id), ...cmdsFor(id).map((c) => ({ key: c.key, name: c.name }))] : [],
         usable: !!catalog[id] && (cmdsFor(id).length > 0 || dynamicCmds(player, id).length > 0), fav: a.fav.includes(id), hot: a.hot.indexOf(id),
       };
-    }).sort((x, y) => (y.fav - x.fav) || x.label.localeCompare(y.label, "th")),
+    }).sort((x, y) => (y.fav - x.fav) || x.label.localeCompare(y.label, "th")).concat(virtualView(player)),
   };
 }
 // เรียงตามที่ผู้เล่นจัดไว้ + ใส่เลขช่อง (slot) ให้แต่ละไอเท็ม
@@ -495,7 +496,8 @@ function withSlots(view, a) {
   const slots = slotsOf(a);
   if (!slots) return view;
   const pos = new Map(slots.map((id, i) => [id, i]));
-  view.items.forEach((x) => { x.slot = pos.has(x.id) ? pos.get(x.id) : 9999; });
+  let next = slots.length;   // v2.7.0 ไอเท็มเฉพาะชิ้นต่อท้ายช่องที่จัดไว้
+  view.items.forEach((x) => { x.slot = pos.has(x.id) ? pos.get(x.id) : x.virtual && next < MAX_SLOTS ? next++ : 9999; });
   view.items.sort((x, y) => x.slot - y.slot);
   return view;
 }
@@ -586,6 +588,36 @@ const catById = (id) => settings.categories.find((c) => c.id === id) || null;
 // ---------------------------------------------------------------------
 const customEffects = new Map();   // type -> { type, label, icon, resource, fields:[{key,label,kind,options(),default}], check(player,e,ctx), run(player,e,ctx) }
 const itemMenus = new Map();       // id -> { list(player, itemId) -> [{ key, name }], run(player, itemId, key) }
+// v2.7.0 ไอเท็มเฉพาะชิ้น: resource อื่นเก็บของเอง กระเป๋าแค่โชว์ช่องละชิ้นและส่งคำสั่งคลิกขวากลับไป
+//   id -> { list(player) -> [{ key, label, icon, image, desc, category, cmds: [{ key, name }] }], run(player, key, cmdKey) }
+//   รหัสในกระเป๋า = "v:<id>:<key>" · ไม่มีน้ำหนัก / สแตค / ช่องลัด · ให้คนอื่นและทิ้งผ่านกระเป๋าไม่ได้
+const virtualItems = new Map();
+const VKEY_RX = /^[A-Za-z0-9_-]{1,40}$/;
+function virtualView(player) {
+  const out = [];
+  for (const [vid, prov] of virtualItems) {
+    let list = [];
+    try { list = prov.list(player) || []; } catch (e) { console.warn(`[${RES}] virtual items ${vid} failed: ${e.message}`); continue; }
+    for (const x of list.slice(0, 100)) {
+      if (!x || !VKEY_RX.test(String(x.key || ""))) continue;
+      const cat = catById(x.category) ? x.category : (settings.categories[settings.categories.length - 1] || {}).id || "";
+      const cmds = (Array.isArray(x.cmds) ? x.cmds : []).filter((c) => c && VKEY_RX.test(String(c.key || ""))).slice(0, 6).map((c) => ({ key: `v:${c.key}`, name: String(c.name || c.key).slice(0, 20) }));
+      out.push({ id: `v:${vid}:${x.key}`, count: 1, label: String(x.label || "").slice(0, 60) || vid, icon: String(x.icon || "📦").slice(0, 8), image: String(x.image || "").slice(0, 300),
+        desc: String(x.desc || "").slice(0, 200), weight: 0, max: 1, category: cat, cmds, usable: false, fav: false, hot: -1, virtual: true });
+    }
+  }
+  return out;
+}
+function runVirtual(player, itemId, key) {
+  const m = /^v:([a-z0-9_]{2,40}):([A-Za-z0-9_-]{1,40})$/.exec(itemId);
+  const prov = m && virtualItems.get(m[1]);
+  const cmd = String(key || "").replace(/^v:/, "");
+  if (!prov || !VKEY_RX.test(cmd)) return msg(player, "ใช้ไม่ได้แล้ว", false);
+  let r;
+  try { r = prov.run(player, m[2], cmd); } catch (e) { console.warn(`[${RES}] virtual items ${m[1]} run failed: ${e.message}`); r = false; }
+  refreshBag(player);
+  return r !== false;
+}
 function customEffectsForUI() {
   return [...customEffects.values()].map((d) => ({
     type: d.type, label: d.label, icon: d.icon || "✨", resource: d.resource || "",
@@ -614,6 +646,7 @@ function cmdsFor(itemId) {
 
 const cooldowns = new Map();   // "บัญชี|ไอเท็ม|คำสั่ง" -> เวลาที่ใช้ได้อีกครั้ง
 function runCmd(player, itemId, key) {
+  if (typeof itemId === "string" && itemId.startsWith("v:")) return runVirtual(player, itemId, key);
   const a = acct(player);
   const def = catalog[itemId];
   if (!def) return msg(player, "ไอเท็มนี้ใช้ไม่ได้แล้ว", false);
@@ -1296,6 +1329,7 @@ function hotView(player) {
 
 onClient("pkbag:drop", (player, p) => {
   if (!p) return;
+  if (String(p.itemId).startsWith("v:")) return msg(player, "ของชิ้นนี้ทิ้งจากกระเป๋าไม่ได้ (คลิกขวาดูคำสั่งของมัน)", false);   // v2.7.0
   if (catalog[p.itemId] && catalog[p.itemId].noDrop) return msg(player, `${catalog[p.itemId].label} ทิ้งไม่ได้`, false);
   const a = acct(player);
   const n = Math.max(1, Math.trunc(Number(p.qty) || 1));
@@ -1308,6 +1342,7 @@ onClient("pkbag:drop", (player, p) => {
 
 onClient("pkbag:give", (player, p) => {
   if (!p) return;
+  if (String(p.itemId).startsWith("v:")) return msg(player, "ของชิ้นนี้ให้คนอื่นไม่ได้", false);   // v2.7.0
   if (catalog[p.itemId] && catalog[p.itemId].noGive) return msg(player, `${catalog[p.itemId].label} ให้คนอื่นไม่ได้`, false);
   const t = admin() && admin().bySid(p.sid);
   if (!t || !t.player) return msg(player, "ไม่พบผู้เล่น ID นี้", false);
@@ -1491,6 +1526,9 @@ const bagApi = {
   /** ข้อความแจ้งในหน้าต่างกระเป๋า / บนจอ */
   msg(player, text, ok = true) { msg(player, text, ok); },
   registerItemMenu(id, m) { if (id && m) itemMenus.set(id, m); },
+  /** v2.7.0 ไอเท็มเฉพาะชิ้น (ช่องละชิ้น ชื่อของตัวเอง): registerVirtualItems("letter", { list(player) -> [{ key, label, icon, image, desc, category, cmds }], run(player, key, cmdKey) }) */
+  registerVirtualItems(id, p) { if (/^[a-z0-9_]{2,40}$/.test(String(id || "")) && p && typeof p.list === "function" && typeof p.run === "function") { virtualItems.set(id, p); return true; } return false; },
+  unregisterVirtualItems(id) { virtualItems.delete(id); },
   unregisterItemMenu(id) { itemMenus.delete(id); },
   // ---- v1.4.0 ให้ resource อื่นสร้าง/แก้ไอเท็มเอง (เช่น ฟาร์มสร้างเมล็ดและผลผลิตให้อัตโนมัติ) ----
   /** สร้างไอเท็มถ้ายังไม่มี: def = { label, image?, icon?, desc?, category?, maxStack?, weight? } คืน true ถ้ามีอยู่แล้วหรือสร้างได้ */
