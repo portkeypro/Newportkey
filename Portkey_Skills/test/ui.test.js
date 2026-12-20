@@ -32,6 +32,7 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); p
   assert.ok(h.includes("spell_accio.png") && h.includes("c-damage") && h.includes(">BO<"), "slots"); pass++;
   assert.ok(h.includes(">4.3<") || h.includes(">4.2<"), "cd tenths"); assert.ok(h.includes(">13<"), "cd seconds"); pass++;
   assert.ok(!h.includes("<img onerror"), "escaped"); pass++;
+  assert.ok(!h.includes("<b>R</b>") && !h.includes("<b>T</b>"), "no R/T labels"); pass++;
   assert.strictEqual((h.match(/class="dot on/g) || []).length, 1); assert.strictEqual((h.match(/ off"/g) || []).length, 2); pass++;
   iv[0] && iv[0](); assert.strictEqual(calls.length, 2, "stop ready after data"); pass++;
 }
