@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.8.1";
+const VERSION = "1.9.0";
 
 // v1.7.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfish:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -91,23 +91,23 @@ const TROLL_FISH = "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fi
 const FISH_MODELS = ["A", "B", "C"];
 const fishModelPath = (letter) => `${TROLL_FISH}${letter}.SM_Troll_Camp_Fish_${letter}`;
 const DEFAULT_FISH = [
-  { id: "carp", label: "ปลาคาร์พ", en: "Carp", tier: "common", price: 10, icon: "🐟" },
-  { id: "perch", label: "ปลาเพิร์ช", en: "Perch", tier: "common", price: 12, icon: "🐟" },
-  { id: "trout", label: "ปลาเทราต์", en: "Trout", tier: "common", price: 15, icon: "🐟" },
-  { id: "eel", label: "ปลาไหล", en: "Eel", tier: "common", price: 18, icon: "🐍" },
-  { id: "pike", label: "ปลาไพค์", en: "Pike", tier: "rare", price: 45, icon: "🐠" },
-  { id: "salmon", label: "ปลาแซลมอน", en: "Salmon", tier: "rare", price: 55, icon: "🐠" },
-  { id: "goldfish", label: "ปลาทองเวทมนตร์", en: "Magic Goldfish", tier: "rare", price: 70, icon: "🐠" },
-  { id: "moonfish", label: "ปลาแสงจันทร์", en: "Moonfish", tier: "legend", price: 300, icon: "🐡" },
-  { id: "squidling", label: "ลูกหมึกยักษ์ทะเลสาบดำ", en: "Black Lake Squidling", tier: "legend", price: 450, icon: "🦑" },
+  { id: "carp", label: "ปลาคาร์พ", en: "Carp", tier: "common", price: 5, icon: "🐟" },
+  { id: "perch", label: "ปลาเพิร์ช", en: "Perch", tier: "common", price: 6, icon: "🐟" },
+  { id: "trout", label: "ปลาเทราต์", en: "Trout", tier: "common", price: 8, icon: "🐟" },
+  { id: "eel", label: "ปลาไหล", en: "Eel", tier: "common", price: 9, icon: "🐍" },
+  { id: "pike", label: "ปลาไพค์", en: "Pike", tier: "rare", price: 22, icon: "🐠" },
+  { id: "salmon", label: "ปลาแซลมอน", en: "Salmon", tier: "rare", price: 28, icon: "🐠" },
+  { id: "goldfish", label: "ปลาทองเวทมนตร์", en: "Magic Goldfish", tier: "rare", price: 35, icon: "🐠" },
+  { id: "moonfish", label: "ปลาแสงจันทร์", en: "Moonfish", tier: "legend", price: 150, icon: "🐡" },
+  { id: "squidling", label: "ลูกหมึกยักษ์ทะเลสาบดำ", en: "Black Lake Squidling", tier: "legend", price: 225, icon: "🦑" },
 ];
 // เหยื่อ (ส่วนผสมยาของเกม) · wait = ตัวคูณเวลารอปลา · rare / legend = ตัวคูณโอกาส · easy = มินิเกมง่ายขึ้น
 const BAITS = [
-  { id: "lacewing", label: "แมลงปีกลูกไม้", en: "Lacewing Flies", icon: "🪰", price: 5, note: "เหยื่อพื้นฐาน" },
-  { id: "flobber", label: "เมือกหนอนฟลอบเบอร์", en: "Flobberworm Mucus", icon: "🐛", price: 12, note: "ปลากินเหยื่อเร็วขึ้น", wait: 0.5 },
-  { id: "horklump", label: "น้ำฮอร์คลัมป์", en: "Horklump Juice", icon: "🍄", price: 20, note: "มินิเกมง่ายขึ้น ปลาว่ายช้าลง", easy: true },
-  { id: "leech", label: "น้ำปลิง", en: "Leech Juice", icon: "🩸", price: 35, note: "ได้ปลาหายากบ่อยขึ้น", rare: 2.5 },
-  { id: "murtlap", label: "หนวดเมิร์ทแลป", en: "Murtlap Tentacles", icon: "🐙", price: 80, note: "ได้ปลาตำนานบ่อยขึ้น", rare: 1.5, legend: 4 },
+  { id: "lacewing", label: "แมลงปีกลูกไม้", en: "Lacewing Flies", icon: "🪰", price: 3, note: "เหยื่อพื้นฐาน" },
+  { id: "flobber", label: "เมือกหนอนฟลอบเบอร์", en: "Flobberworm Mucus", icon: "🐛", price: 5, note: "ปลากินเหยื่อเร็วขึ้น", wait: 0.5 },
+  { id: "horklump", label: "น้ำฮอร์คลัมป์", en: "Horklump Juice", icon: "🍄", price: 6, note: "มินิเกมง่ายขึ้น ปลาว่ายช้าลง", easy: true },
+  { id: "leech", label: "น้ำปลิง", en: "Leech Juice", icon: "🩸", price: 6, note: "ได้ปลาหายากบ่อยขึ้น", rare: 2.5 },
+  { id: "murtlap", label: "หนวดเมิร์ทแลป", en: "Murtlap Tentacles", icon: "🐙", price: 12, note: "ได้ปลาตำนานบ่อยขึ้น", rare: 1.5, legend: 4 },
 ];
 const BAIT_BEST_FIRST = ["murtlap", "leech", "horklump", "flobber", "lacewing"];
 const baitById = (id) => BAITS.find((b) => b.id === id) || null;
@@ -284,15 +284,38 @@ const OLD_DEFAULTS = {
   tiers: { common: { gain: 0.3, loss: 0.2 }, rare: { gain: 0.24, loss: 0.24 }, legend: { gain: 0.2, loss: 0.28 } },
   leap: { ms: 1200, heightCm: 250 },
 };
+// v1.9.0 ปรับสมดุลเศรษฐกิจ Close Beta: ราคาปลา/เหยื่อที่ยังเป็นค่าเริ่มต้นเดิม = เปลี่ยนเป็นราคาใหม่ (ราคาที่แอดมินตั้งเองไม่แตะ)
+const OLD_PRICES = {
+  fish: { carp: 10, perch: 12, trout: 15, eel: 18, pike: 45, salmon: 55, goldfish: 70, moonfish: 300, squidling: 450 },
+  bait: { lacewing: 5, flobber: 12, horklump: 20, leech: 35, murtlap: 80 },
+};
+function migratePrices(c) {
+  if (!c || typeof c !== "object" || Number(c.v) >= 3) return c;
+  const out = { ...c }, changed = [];
+  if (Array.isArray(c.fish)) out.fish = c.fish.map((f) => {
+    const d = f && DEFAULT_FISH.find((x) => x.id === f.id), o = f && OLD_PRICES.fish[f.id];
+    if (d && o !== undefined && Number(f.price) === o) { changed.push(`${f.id} ${o}->${d.price}`); return { ...f, price: d.price }; }
+    return f;
+  });
+  const bp = c.bait && c.bait.prices && typeof c.bait.prices === "object" ? c.bait.prices : null;
+  if (bp) {
+    const np = { ...bp };
+    for (const b of BAITS) if (Number(bp[b.id]) === OLD_PRICES.bait[b.id]) { np[b.id] = b.price; changed.push(`bait ${b.id} ${OLD_PRICES.bait[b.id]}->${b.price}`); }
+    out.bait = { ...c.bait, prices: np };
+  }
+  if (changed.length) console.log(`[${RES}] v1.9.0 price balance: ${changed.join(", ")}`);
+  return out;
+}
 function migrate(c) {
-  if (!c || typeof c !== "object" || Number(c.v) >= 2) return c;
+  if (!c || typeof c !== "object") return c;
+  if (Number(c.v) >= 2) return migratePrices(c);
   const D = DEFAULT_CONFIG, O = OLD_DEFAULTS, out = { ...c };
   const fix = (cur, old, def) => { const x = cur && typeof cur === "object" ? { ...cur } : {}; for (const k of Object.keys(old)) if (x[k] === undefined || Number(x[k]) === old[k]) x[k] = def[k]; return x; };
   out.timing = fix(c.timing, O.timing, D.timing);
   out.minigame = fix(c.minigame, O.minigame, D.minigame);
   for (const t of TIERS) out.minigame[t] = fix(c.minigame && c.minigame[t], O.tiers[t], D.minigame[t]);
   out.leap = fix(c.leap, O.leap, D.leap);
-  return out;
+  return migratePrices(out);
 }
 function cleanConfig(c) {
   c = migrate(c && typeof c === "object" ? c : {});
@@ -305,7 +328,7 @@ function cleanConfig(c) {
   timing.biteWindow = Math.max(0.5, timing.biteWindow);
   const fish = cleanFish(c.fish);
   return {
-    v: 2,
+    v: 3,
     lockLegs: bool(c.lockLegs, D.lockLegs),
     waitAnim: (() => { const w = c.waitAnim && typeof c.waitAnim === "object" ? c.waitAnim : {}; return { style: WAIT_STYLES[w.style] ? w.style : D.waitAnim.style, swapMs: Math.round(num(w.swapMs, 1000, 60000, D.waitAnim.swapMs)) }; })(),
     spots: (Array.isArray(c.spots) ? c.spots : []).map(cleanSpot).filter(Boolean).slice(0, 200),
