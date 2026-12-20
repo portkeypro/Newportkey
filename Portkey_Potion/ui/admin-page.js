@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Potion v1.1.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
-// แท็บ: 🧪 โต๊ะ (วาง/ชื่อ/ย้าย/วาร์ป/ลบ/แบบโต๊ะ) · 🍯 หม้อ (เลือกหม้อ ชั้นวาง ท่อ + ขยับ) · 🧍 ท่าทาง (5 จังหวะ ค้นจากไฟล์เกม ลองบนตัวเอง)
+// Portkey_Potion v1.2.0: หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 🧪 โต๊ะ (วาง/ชื่อ/ย้าย/วาร์ป/ลบ/แบบโต๊ะ) · 🍯 หม้อ (เลือกหม้อ ชั้นวาง ท่อ + ขยับ) · 🧍 ท่าทาง (5 จังหวะ ค้นจากไฟล์เกม ลองบนตัวเอง) · 🫧 เอฟเฟค (v1.2.0 น้ำเดือดในหม้อ / ตอนใส่วัตถุดิบ)
 // =====================================================================
 (() => {
   const ID = "potion";
@@ -15,7 +15,7 @@
   const stOf = () => (X.stations || []).find((s) => s.id === sel) || (X.stations || [])[0] || null;
 
   function tabs() {
-    const T = [["table", "🧪 โต๊ะ"], ["pot", "🍯 หม้อ"], ["anim", "🧍 ท่าทาง"]];
+    const T = [["table", "🧪 โต๊ะ"], ["pot", "🍯 หม้อ"], ["fx", "🫧 เอฟเฟค"], ["anim", "🧍 ท่าทาง"]];
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function warns() {
@@ -49,7 +49,7 @@
       <div class="sec h">🍯 หม้อ</div>
       <div class="pp-chips">${X.cauldrons.map(([k, l]) => `<span class="pp-chip ${s.cauldron === k ? "on" : ""}" data-pp="caul" data-v="${k}">${esc(l)}</span>`).join("")}</div>
       <div class="sec h">🧰 ของบนโต๊ะ</div>
-      ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${k === "rack" ? "🗄" : "🔧"}</span>`, `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
+      ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${{ rack: "🗄", pipes: "🔧", liquid: "💧" }[k] || "🔧"}</span>`, k === "liquid" ? `${l} (โมเดลของเกม ยังไม่แน่ใจว่าพอดีหม้อ)` : `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
       <div class="sec h">↔️ ขยับ (ถ้าลอย จม หรือเบี้ยว)</div>
       <div class="pp-chips">${X.parts.map(([k, l]) => `<span class="pp-chip ${part === k ? "on" : ""}" data-pp="part" data-v="${k}">${esc(l)}</span>`).join("")}</div>
       ${o.on ? `${nudge("z", [-20, -5, -1, 1, 5, 20], "สูง/ต่ำ", "")}${nudge("fwd", [-20, -5, 5, 20], "หน้า/หลัง", "")}${nudge("side", [-20, -5, 5, 20], "ซ้าย/ขวา", "")}${nudge("yaw", [-90, -15, 15, 90], "หมุน", "°")}
@@ -74,10 +74,32 @@
       ${SX.row(`data-pp="sec" data-k="exitSec"`, `<span class="ic">🚪</span>`, "ออกจากโต๊ะนานกี่วิ", `${secs.exitSec} วิ`, `<span class="ch">›</span>`)}
       ${SX.row(`data-pp="sec" data-k="drinkSec"`, `<span class="ic">🧪</span>`, "ดื่มยานานกี่วิ", `${secs.drinkSec} วิ`, `<span class="ch">›</span>`)}`;
   }
+  // ---------------- 🫧 เอฟเฟค (v1.2.0) ----------------
+  function fxTab() {
+    const F = X.fx || {};
+    if (!F.on) return `<div class="pp-warn">⚠️ เซิร์ฟไม่มีระบบเอฟเฟค (Fx) · ต้องใช้ ArcaneMP รุ่นใหม่</div>`;
+    const slotRow = (k, ic, title, path, name) => `<div class="rw pp-row"><span class="ic">${ic}</span><div class="t"><div class="a">${title}</div><div class="b">${path ? esc(name) : "ไม่มี"}</div></div>
+      <button class="btn sm" data-pp="ftry" data-k="${k}" ${path ? "" : "disabled"} title="ลองตรงหม้อ">▶</button><button class="btn sm d" data-pp="foff" data-k="${k}" ${path ? "" : "disabled"} title="ปิด">✕</button></div>`;
+    const res = (F.list || []).map(([p, n], i) => `<div class="rw pp-row"><span class="ic">✨</span><div class="t"><div class="a">${i + 1}. ${esc(n)}</div><div class="b pp-path">${esc(p)}</div></div>
+      <button class="btn sm" data-pp="rfx" data-p="${esc(p)}" title="ลองตรงหม้อ">▶</button><button class="btn sm pp-use" data-pp="fuse" data-k="boil" data-p="${esc(p)}">น้ำเดือด</button><button class="btn sm pp-use" data-pp="fuse" data-k="burst" data-p="${esc(p)}">ตอนใส่</button></div>`).join("");
+    return `<div class="pp-tip">เอฟเฟคใช้รายชื่อจากตัวเกม (${F.total || 0} ตัว) · ไปยืนใกล้โต๊ะ${F.near ? ` (ใกล้สุดตอนนี้: <b>${esc(F.near)}</b>)` : " <b>(ตอนนี้ไม่มีโต๊ะใกล้ ▶ จะยังไม่ขึ้น)</b>"} แล้วกด ▶ เอฟเฟคขึ้นตรงหม้อ 5 วิ · ชอบตัวไหนกด "น้ำเดือด" หรือ "ตอนใส่"</div>
+      ${slotRow("boil", "🫧", "น้ำเดือดในหม้อ (ตลอดเวลา ทุกคนเห็น)", F.boil, F.boilName)}
+      ${slotRow("burst", "💥", "ตอนใส่วัตถุดิบ (พุ่งแวบเดียว)", F.burst, F.burstName)}
+      <div class="sec h">↕️ ตำแหน่ง / ขนาด</div>
+      <div class="pp-nudge"><span>สูงจากหม้อ (${F.boilZ})</span>${[-20, -5, 5, 20].map((v) => `<button class="btn sm" data-pp="fz" data-v="${v}">${v > 0 ? "+" : ""}${v}</button>`).join("")}</div>
+      ${SX.row(`data-pp="fnum" data-k="boilScale"`, `<span class="ic">🔍</span>`, "ขนาดน้ำเดือด", `×${F.boilScale}`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="fnum" data-k="repeatSec"`, `<span class="ic">🔁</span>`, "เล่นซ้ำทุกกี่วิ (ถ้าเดือดแป๊บเดียวแล้วหาย)", F.repeatSec ? `${F.repeatSec} วิ` : "ไม่เล่นซ้ำ (0)", `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="fnum" data-k="burstScale"`, `<span class="ic">💥</span>`, "ขนาดตอนใส่วัตถุดิบ", `×${F.burstScale}`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-pp="fnum" data-k="burstSec"`, `<span class="ic">⏱</span>`, "ตอนใส่วัตถุดิบ นานกี่วิ", `${F.burstSec} วิ`, `<span class="ch">›</span>`)}
+      <div class="sec h">🔍 ${F.q ? `ค้น "${esc(F.q)}"` : "ชื่อเกี่ยวกับหม้อ / น้ำเดือด"}</div>
+      <div class="pp-chips"><span class="pp-chip on" data-pp="fsearch">🔍 พิมพ์คำค้น</span>${["", "bubble", "boil", "cauldron", "potion", "steam", "smoke", "green"].map((q) => `<span class="pp-chip ${(F.q || "") === q ? "on" : ""}" data-pp="fq" data-v="${q}">${q || "แนะนำ"}</span>`).join("")}</div>
+      ${res || `<div class="empty">ไม่เจอเอฟเฟคที่ตรงคำค้น</div>`}`;
+  }
+  const FXN = { boilScale: ["ขนาดน้ำเดือด", "เท่า", 0.1, 10], repeatSec: ["เล่นน้ำเดือดซ้ำทุกกี่วิ", "วินาที (0 = ไม่ซ้ำ)", 0, 600], burstScale: ["ขนาดตอนใส่วัตถุดิบ", "เท่า", 0.1, 10], burstSec: ["ตอนใส่วัตถุดิบ นานกี่วิ", "วินาที", 0.5, 30] };
   const SECS = { enterSec: ["เวลาเดินเข้าโต๊ะ", 0, 15], stirSec: ["เวลาใส่วัตถุดิบ", 0, 30], exitSec: ["เวลาออกจากโต๊ะ", 0, 15], drinkSec: ["เวลาดื่มยา", 0.5, 15] };
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="pp">${tabs()}${tab === "pot" ? potTab() : tab === "anim" ? animTab() : tableTab()}</div>`;
+    return `<div class="pp">${tabs()}${tab === "pot" ? potTab() : tab === "fx" ? fxTab() : tab === "anim" ? animTab() : tableTab()}</div>`;
   }
   // ---------------- คลิก ----------------
   function click(e) {
@@ -116,6 +138,14 @@
     if (a === "q") { act("animSearch", { q: d0.v }); return true; }
     if (a === "rtry") { act("animTry", { path: d0.p }); return true; }
     if (a === "ruse") { if (!slot) { SX.toast("กด 🔍 ที่จังหวะที่จะเปลี่ยนก่อน", false); return true; } act("animSet", { slot, path: d0.p }); return true; }
+    if (a === "ftry") { act("fxTry", { slot: d0.k }); return true; }
+    if (a === "foff") { act("fxSet", { slot: d0.k, off: true }); return true; }
+    if (a === "rfx") { act("fxTry", { path: d0.p }); return true; }
+    if (a === "fuse") { act("fxSet", { slot: d0.k, path: d0.p }); return true; }
+    if (a === "fz") { act("fxNum", { nudgeZ: Number(d0.v) }); return true; }
+    if (a === "fnum" && FXN[d0.k]) { const [t, u, lo, hi] = FXN[d0.k]; askNum(t, (X.fx || {})[d0.k], u, lo, hi, (n) => act("fxNum", { [d0.k]: n })); return true; }
+    if (a === "fq") { act("fxSearch", { q: d0.v }); return true; }
+    if (a === "fsearch") { SX.askText("ค้นเอฟเฟคของเกม", "พิมพ์ภาษาอังกฤษ เช่น bubble, boil, steam, smoke, green", (X.fx || {}).q || "", (t) => { if (!t) return false; act("fxSearch", { q: t }); }, { value: (X.fx || {}).q || "", max: 60, ok: "ค้น" }); return true; }
     if (a === "sec" && SECS[d0.k]) { const [t, lo, hi] = SECS[d0.k]; askNum(t, (X.secs || {})[d0.k], "วินาที", lo, hi, (n) => act("secs", { [d0.k]: n })); return true; }
     return true;
   }

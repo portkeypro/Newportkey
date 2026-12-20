@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Potion (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — ปรุงยาแบบเกม Hogwarts Legacy
+// Portkey_Potion (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — ปรุงยาแบบเกม Hogwarts Legacy
 // - โต๊ะปรุงยา: แอดมินยืนตรงที่อยากวางแล้วพิมพ์ /potionstation (วางโต๊ะปรุงยาของเกม BP_PotionStation ให้ทุกคนเห็น)
 // - เดินไปที่โต๊ะ กด F = เปิดหน้าปรุงยา · เลือกสูตร → หักวัตถุดิบในกระเป๋า → ตัวละครใส่วัตถุดิบลงหม้อ → รอเวลาปรุง
 // - ปรุงเสร็จ: ขึ้นข้อความบอก · กลับไปที่โต๊ะปรุงยาโต๊ะไหนก็ได้ กด F › เก็บยา → ยาเข้ากระเป๋า Portkey_Bag
@@ -12,13 +12,15 @@
 // - v1.1.0 หน้า 🧪 ปรุงยา ในเมนู ADMIN (sixski-admin): โต๊ะ · หม้อ (+ ชั้นวาง/ท่อ ขยับได้) · ท่าทาง (เข้าโต๊ะ/คนหม้อ/ใส่วัตถุดิบ/ออก/ดื่ม)
 //   ค่าเริ่มต้นเป็นโต๊ะธรรมดา + หม้อทองแดง (โต๊ะของเกมมีหน้าปรุงยาของเกมเด้งมาแย่งปุ่ม F)
 //   restart Portkey_Bag / sixski-admin แล้วหาตัวใหม่เอง (เดิมขึ้น "function belongs to a resource that has stopped")
+// - v1.2.0 เอฟเฟคหม้อ (Fx ของเกม ทุกคนเห็น): น้ำเดือดในหม้อตลอดเวลา · เอฟเฟคพุ่งตอนใส่วัตถุดิบ · ผิวน้ำในหม้อ (โมเดล)
+//   รายชื่อเอฟเฟคดึงจากเกม (Fx.catalog) เลือกในแท็บ 🫧 เอฟเฟค หรือ /potionfx · ถ้ายังไม่เลือก เลือกตัวที่ชื่อเกี่ยวกับหม้อ/น้ำเดือดให้เอง
 // ข้อมูล: data\Portkey_Potion\ (config.json, players.json)
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -69,7 +71,11 @@ const PARTS = {
   cauldron: { label: "หม้อ", def: { on: true, fwd: 0, side: 0, z: 92, yaw: 0, scale: 1 } },
   rack: { label: "ชั้นวาง", path: sm(PCKIT, "SM_HW_PC_PotionTable_Rack_A"), def: { on: false, fwd: -35, side: 0, z: 92, yaw: 0, scale: 1 } },
   pipes: { label: "ท่อ", path: sm(PCKIT, "SM_HW_PC_PotionTable_Pipes_A"), def: { on: false, fwd: -35, side: 0, z: 92, yaw: 0, scale: 1 } },
+  // v1.2.0 ผิวน้ำในหม้อ (โมเดลน้ำในหม้อห้องเรียนปรุงยาของเกม)
+  liquid: { label: "ผิวน้ำในหม้อ", path: sm("/Game/Environment/Hogwarts/Meshes/Props/", "SM_HW_Cauldron_A_Inside"), def: { on: false, fwd: 0, side: 0, z: 110, yaw: 0, scale: 1 } },
 };
+// v1.2.0 เอฟเฟคหม้อ: boil = น้ำเดือดตลอด (ตรงหม้อ + z) · burst = ตอนใส่วัตถุดิบ
+const FX_DEF = { boil: "", boilZ: 30, boilScale: 1, repeatSec: 0, burst: "", burstScale: 1, burstSec: 3, auto: true };
 const PART_LIM = { fwd: 500, side: 500, z: 500, yaw: 180 };
 // วัตถุดิบ (ชื่อตามเกม) · item = id ไอเท็มในกระเป๋า
 const DEFAULT_INGS = [
@@ -113,13 +119,14 @@ const ANIM_SLOTS = {
 const DEFAULT_CONFIG = {
   key: "f", stationRadiusM: 2.5, model: "table", cauldron: "copper", maxBrews: 2, potionWeight: 1, ingWeight: 0,
   anims: Object.fromEntries(Object.entries(ANIM_SLOTS).map(([k, v]) => [k, v.def])), enterSec: 1.5, stirSec: 4, exitSec: 1.5, drinkSec: 2.5,
-  stations: [], ingredients: DEFAULT_INGS, recipes: DEFAULT_RECIPES,
+  stations: [], ingredients: DEFAULT_INGS, recipes: DEFAULT_RECIPES, fx: FX_DEF,
 };
 const clone = (v) => JSON.parse(JSON.stringify(v));
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 const int = (v, lo, hi, d) => Math.trunc(num(v, lo, hi, d));
 const ID_RX = /^[a-z0-9_]{2,40}$/;
 const isGamePath = (p) => /^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(String(p || ""));
+const isFxPath = (v) => typeof v === "string" && isGamePath(v) && !v.includes("..");
 const str = (v, n, d = "") => (String(v ?? "").trim().slice(0, n) || d);
 
 function cleanPart(k, v) {
@@ -153,6 +160,9 @@ function cleanConfig(raw) {
   c.stirSec = num(c.stirSec, 0, 30, 4);
   c.exitSec = num(c.exitSec, 0, 15, 1.5);
   c.drinkSec = num(c.drinkSec, 0.5, 15, 2.5);
+  const f = c.fx && typeof c.fx === "object" ? c.fx : {};
+  c.fx = { boil: isFxPath(f.boil) ? f.boil : "", boilZ: Math.round(num(f.boilZ, -200, 300, FX_DEF.boilZ)), boilScale: num(f.boilScale, 0.1, 10, 1), repeatSec: num(f.repeatSec, 0, 600, 0),
+    burst: isFxPath(f.burst) ? f.burst : "", burstScale: num(f.burstScale, 0.1, 10, 1), burstSec: num(f.burstSec, 0.5, 30, 3), auto: f.auto === undefined ? true : !!f.auto };
   c.stations = (Array.isArray(c.stations) ? c.stations : []).filter((s) => s && Number.isFinite(Number(s.x)) && Number.isFinite(Number(s.y)) && Number.isFinite(Number(s.z)))
     .map((s, i) => cleanStation(s, i, c));
   const ings = (Array.isArray(c.ingredients) && c.ingredients.length ? c.ingredients : DEFAULT_INGS).filter((g) => g && ID_RX.test(String(g.id || "")) && ID_RX.test(String(g.item || "")));
@@ -318,7 +328,80 @@ const spawned = new Map(); // station.id -> { table: "ok" | ข้อควา�
 function despawn(s) {
   const st = spawned.get(s.id); if (!st) return; spawned.delete(s.id);
   for (const k of st.keys) { try { WorldObject.destroy(k); } catch { /* ไม่มีแล้ว */ } }
+  boilOff(s);
 }
+// ---------------- v1.2.0 เอฟเฟคหม้อ (Fx) ----------------
+const fxOk = () => typeof Fx !== "undefined" && Fx && typeof Fx.create === "function";
+let fxCache = null;
+/** รายชื่อเอฟเฟคของเกม [{ cat, name, path }] (Fx.catalog แบบเดียวกับ Portkey_Effects / Portkey_Farm) */
+function fxCatalog() {
+  if (fxCache && fxCache.length) return fxCache;
+  const out = [];
+  try {
+    const raw = fxOk() && typeof Fx.catalog === "function" ? Fx.catalog() : null;
+    const push = (cat, x) => { if (!x) return; const pth = typeof x === "string" ? x : x.path || x.asset || ""; if (!isFxPath(pth)) return; out.push({ cat: String(cat || x.category || x.cat || "other").toLowerCase(), name: String((typeof x === "object" && (x.name || x.label)) || fxShort(pth)), path: pth }); };
+    const walk = (cat, v) => { if (Array.isArray(v)) v.forEach((x) => (x && (x.items || x.effects) ? walk(x.category || x.name || cat, x.items || x.effects) : push(cat, x))); else if (v && typeof v === "object") { if (v.path) push(cat, v); else for (const [k, x] of Object.entries(v)) walk(k, x); } };
+    walk("", raw);
+  } catch (e) { warnOnce("fxcat", `Fx.catalog failed: ${e && e.message}`); }
+  fxCache = out;
+  return out;
+}
+const fxShort = (pth) => String(pth || "").split("/").pop().split(".")[0];
+const fxWords = (x) => `${x.name} ${x.path}`.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+// ชื่อที่เกี่ยวกับหม้อ / น้ำเดือด (cauldron bubble > potion boil > bubble/boil)
+function fxScore(x) {
+  const w = fxWords(x), has = (re) => w.some((v) => re.test(v));
+  const boil = has(/^(bubble|bubbles|bubbling|boil|boiling|brew|brewing|simmer|fizz)$/), pot = has(/^(cauldron|cauldrons|potion|potions)$/);
+  return boil && pot ? 4 : pot && has(/^(liquid|steam|smoke|green)$/) ? 3 : boil ? 2 : pot ? 1 : 0;
+}
+function fxMatches(q) {
+  const list = fxCatalog();
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
+  if (!words.length) return list.map((x) => [x, fxScore(x)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([x]) => x).slice(0, 60);
+  return list.filter((x) => { const l = `${x.name} ${x.path}`.toLowerCase(); return words.some((w) => l.includes(w)); }).slice(0, 60);
+}
+function autoPickFx() {
+  if (!config.fx.auto || config.fx.boil) return false;
+  const list = fxCatalog(); if (!list.length) return false;
+  let best = null, bs = 1;
+  for (const x of list) { const n = fxScore(x); if (n > bs) { bs = n; best = x; } }
+  config.fx.auto = false;
+  if (best) { config.fx.boil = best.path; console.log(`[${RES}] boiling effect picked: ${best.path} (change in ADMIN > Potion > Effects)`); }
+  save("config");
+  return !!best;
+}
+const hasCauldron = (s) => s.model === "game" || (s.cauldron !== "none" && s.parts.cauldron.on);
+// จุดกลางหม้อ (โต๊ะของเกมใช้กลางโต๊ะ)
+const cauldronAt = (s) => partPose(s, s.model === "table" ? s.parts.cauldron : { ...PARTS.cauldron.def });
+const boilKey = (s) => `pkpot_${s.id}_boil`;
+const boiling = new Map(); // station.id -> { at: เวลาที่สร้าง, ok }
+function makeFx(key, pth, at, scale, ttl) {
+  if (!fxOk()) return "no Fx API";
+  if (!isFxPath(pth)) return "no effect";
+  try {
+    const e = Fx.create(key, pth, { x: at.x, y: at.y, z: at.z, yaw: at.yaw || 0, scale: scale || 1, ...(ttl ? { ttl } : {}), streamRange: 15000 });
+    try { if (e && at.areaId && at.areaId !== "Overland" && typeof e.setVirtualWorld === "function") e.setVirtualWorld(0, at.areaId); } catch { /* ไม่เป็นไร */ }
+    return "ok";
+  } catch (e) { return `failed: ${e && e.message}`; }
+}
+const dropFx = (key) => { try { if (fxOk() && typeof Fx.destroy === "function") Fx.destroy(key); } catch { /* หมดเวลาไปแล้ว */ } };
+function boilOff(s) { if (boiling.has(s.id)) { boiling.delete(s.id); dropFx(boilKey(s)); } }
+function boilOn(s) {
+  boilOff(s);
+  if (!config.fx.boil || !hasCauldron(s)) return;
+  const at = cauldronAt(s);
+  const r = makeFx(boilKey(s), config.fx.boil, { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }, config.fx.boilScale, 0);
+  boiling.set(s.id, { at: now(), ok: r });
+}
+// เอฟเฟคแวบเดียว (ตอนใส่วัตถุดิบ / ลอง) แล้วลบเอง
+let fxSeq = 0;
+function fxOnce(pth, at, scale, sec) {
+  const key = `pkpot_fx_${++fxSeq}`;
+  const r = makeFx(key, pth, at, scale, sec);
+  if (r === "ok") setTimeout(() => dropFx(key), sec * 1000 + 300);
+  return r;
+}
+const fxAtStation = (s) => { const at = cauldronAt(s); return { ...at, z: at.z + config.fx.boilZ, areaId: s.areaId }; };
 // ชิ้นส่วนบนโต๊ะ: ตำแหน่งเทียบกับโต๊ะ (fwd = ไปทางหน้าโต๊ะ/ฝั่งคนยืน · side = ขวา · z = สูงจากพื้น)
 function partPose(s, o) {
   const yr = (s.yaw * Math.PI) / 180;
@@ -329,7 +412,7 @@ function partsOf(s) {
   if (s.model === "table") {
     const c = CAULDRONS[s.cauldron];
     if (c && c.path && s.parts.cauldron.on) out.push(["cauldron", c.path, partPose(s, s.parts.cauldron), false]);
-    for (const k of ["rack", "pipes"]) if (s.parts[k].on) out.push([k, PARTS[k].path, partPose(s, s.parts[k]), false]);
+    for (const k of ["rack", "pipes", "liquid"]) if (s.parts[k].on) out.push([k, PARTS[k].path, partPose(s, s.parts[k]), false]);
   }
   return out;
 }
@@ -346,6 +429,7 @@ function spawn(s) {
       st.keys.push(key); st[part] = "ok";
     } catch (e) { st[part] = `create failed: ${e && e.message}`; warnOnce(`spawn:${s.id}:${part}`, `spawn station ${s.id} ${part} failed: ${e && e.message}`); }
   }
+  boilOn(s);
 }
 const stationStatus = (s) => { const st = spawned.get(s.id); return st ? st.table || "?" : "not spawned"; };
 function spawnAll() { for (const s of config.stations) spawn(s); }
@@ -413,6 +497,7 @@ function brew(p, recipeId) {
   save("players");
   busy.set(p.id, t + config.stirSec * 1000);
   if (config.stirSec > 0 && config.anims.add) send(p, "pkpot:anim", { clips: [config.anims.add], ms: config.stirSec * 1000, back: true });
+  if (config.fx.burst && hasCauldron(st)) fxOnce(config.fx.burst, fxAtStation(st), config.fx.burstScale, config.fx.burstSec);
   notify(p, `${r.icon} เริ่มปรุง${r.label} · เสร็จใน ${fmtSec(r.secs)}`, "good");
   log("potionBrew", p, null, { potion: r.id });
   pushUi(p);
@@ -460,6 +545,9 @@ function tick() {
     // เดินออกห่างโต๊ะ = ปิดหน้าปรุงยา (เวลานับถอยหลังหน้าเว็บนับเอง ไม่ต้องส่งซ้ำทุกรอบ)
     if (openUi.has(p.id) && !stationNear(p, openUi.get(p.id))) { openUi.delete(p.id); send(p, "pkpot:close", {}); }
   }
+  // v1.2.0 เอฟเฟคน้ำเดือดที่เล่นครั้งเดียวแล้วจบ: สร้างใหม่ทุก repeatSec วินาที
+  if (config.fx.repeatSec > 0 && config.fx.boil) for (const s of config.stations) { const b = boiling.get(s.id); if (!b || t - b.at >= config.fx.repeatSec * 1000) boilOn(s); }
+  if (config.fx.auto && !config.fx.boil && autoPickFx()) for (const s of config.stations) boilOn(s);
   if (dirty.size) saveAllNow();
 }
 const tickTimer = setInterval(() => { try { tick(); } catch (e) { warnOnce("tick", `tick failed: ${e && e.message}`); } }, TICK_MS);
@@ -469,7 +557,7 @@ Events.onClient("pkpot:open", (p, raw) => { const d = parse(raw); withRetry("ope
 Events.onClient("pkpot:brew", (p, raw) => { const d = parse(raw); const r = withRetry("brew", p, () => brew(p, d.recipe)); if (!r || !r.ok) withRetry("ui", p, () => pushUi(p)); });
 Events.onClient("pkpot:collect", (p) => { withRetry("collect", p, () => collect(p)); });
 Events.onClient("pkpot:close", (p) => { openUi.delete(p.id); });
-Events.on("playerDisconnect", (p) => { if (p) { openUi.delete(p.id); busy.delete(p.id); animSearch.delete(p.id); } });
+Events.on("playerDisconnect", (p) => { if (p) { openUi.delete(p.id); busy.delete(p.id); animSearch.delete(p.id); fxSearch.delete(p.id); } });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชท (ภาษาอังกฤษ: แชทเกมไม่มีฟอนต์ไทย)
@@ -482,6 +570,7 @@ function checkLines(p) {
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, right-click drink: ${menuReady ? "OK" : "FAIL"}`);
   out.push(`Admin (sixski-admin): ${host() ? "OK" : "FAIL - not running"} - you can place stations: ${can(p, "potionAdmin") ? "YES" : "NO"}`);
   out.push(`Stations: ${config.stations.length} - ${hasWorldObject() ? "WorldObject OK" : "FAIL - no WorldObject API"}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m, ${nearest.s.model}${nearest.s.model === "table" ? ` + ${nearest.s.cauldron}` : ""} (${Object.entries(spawned.get(nearest.s.id) || {}).filter(([k]) => k !== "keys").map(([k, v]) => `${k} ${v}`).join(", ") || "not spawned"})` : ""} - here: ${stationNear(p) ? "YES" : "NO"}`);
+  out.push(`FX: ${fxOk() ? `OK (${fxCatalog().length} in game)` : "FAIL - no Fx API"} - boiling ${config.fx.boil ? fxShort(config.fx.boil) : "off"}${config.fx.boil && nearest ? ` (${(boiling.get(nearest.s.id) || {}).ok || "not shown"})` : ""} - burst ${config.fx.burst ? fxShort(config.fx.burst) : "off"}`);
   out.push(`Anims: ${Object.keys(ANIM_SLOTS).map((k) => `${k} ${config.anims[k] ? config.anims[k].split("/").pop().split(".")[0] : "off"}`).join(", ")} - admin page: ${pageDone ? "OK" : "FAIL"}`);
   out.push(`Recipes: ${config.recipes.length} - brewing ${R.brews.length}/${config.maxBrews}${R.brews.length ? ": " + R.brews.map((b) => `${(recipeById(b.recipe) || {}).en || b.recipe} ${b.end > t ? `${Math.ceil((b.end - t) / 1000)}s left` : "READY"}`).join(", ") : ""}`);
   out.push(`Brewed total: ${R.brewed || 0} - heal OK, mana ${hudApi() ? "OK" : "OFF (sixski-hud)"}, energy ${needsApi() ? "OK" : "OFF (rp-needs)"}`);
@@ -554,6 +643,30 @@ const COMMANDS = {
     else if (a[1] !== undefined) return say(p, "Use /potionpart cauldron|rack|pipes fwd|side|z|yaw <number>  or  /potionpart rack on|off");
     say(p, `"${s.name}" ${part}: ${o.on ? "on" : "off"} - fwd ${o.fwd}, side ${o.side}, z ${o.z}, yaw ${o.yaw}`);
   },
+  // v1.2.0 /potionfx           ลองเอฟเฟคตัวถัดไป (ชื่อเกี่ยวกับหม้อ/น้ำเดือด) ตรงหม้อที่ใกล้ที่สุด
+  //        /potionfx 3         ลองตัวที่ 3 · /potionfx find steam  ค้นคำอื่น
+  //        /potionfx use 3     ตั้งตัวที่ 3 เป็นน้ำเดือด · /potionfx burst 3  ตั้งเป็นตอนใส่วัตถุดิบ · /potionfx off [burst]
+  potionfx: (p, args) => {
+    if (!can(p, "potionAdmin")) return say(p, NO_PERM);
+    if (!fxOk()) return say(p, "No Fx API on this server (effects need a newer ArcaneMP).");
+    const a = (args || []).map(String), st = nearestStation(p, 3000);
+    const S = fxSearch.get(p.id) || { q: "", list: fxMatches("").map((x) => x.path) };
+    if (a[0] === "find") { const q = a.slice(1).join(" "); S.q = q; S.list = fxMatches(q).map((x) => x.path); S.i = 0; fxSearch.set(p.id, S); return say(p, `${S.list.length} effects match "${q}". Type /potionfx to try them one by one.`); }
+    if (a[0] === "off") { const r = ADMIN.fxSet(p, { slot: a[1] === "burst" ? "burst" : "boil", off: true }); return say(p, typeof r === "string" ? `${a[1] === "burst" ? "Burst" : "Boiling"} effect off.` : r.error); }
+    if (a[0] === "use" || a[0] === "burst") {
+      const n = Math.trunc(Number(a[1]));
+      if (!(n >= 1 && n <= S.list.length)) return say(p, `Number must be 1-${S.list.length}.`);
+      const r = ADMIN.fxSet(p, { slot: a[0] === "burst" ? "burst" : "boil", path: S.list[n - 1] });
+      return say(p, typeof r === "string" ? `Saved #${n} ${fxShort(S.list[n - 1])} as ${a[0] === "burst" ? "add-ingredient burst" : "boiling effect"}.` : r.error);
+    }
+    if (!S.list.length) return say(p, `No effect name has cauldron/bubble/boil/potion (${fxCatalog().length} effects in game). Try /potionfx find steam`);
+    if (!st) return say(p, "Stand near a potion station (within 30m) first.");
+    const n = a[0] && Number(a[0]) >= 1 ? Math.min(S.list.length, Math.trunc(Number(a[0]))) : ((S.i || 0) % S.list.length) + 1;
+    S.i = n; fxSearch.set(p.id, S);
+    const r = fxOnce(S.list[n - 1], fxAtStation(st), config.fx.boilScale, 5);
+    say(p, `#${n}/${S.list.length} ${fxShort(S.list[n - 1])} - ${r === "ok" ? `shown at "${st.name}" cauldron for 5s` : `NOT shown: ${r}`}`);
+    say(p, `Like it? /potionfx use ${n} (boiling) or /potionfx burst ${n} (when adding ingredients)`);
+  },
   // แอดมิน: ให้วัตถุดิบทุกอย่างกับตัวเอง ไว้ลองปรุง
   potionkit: (p, args) => {
     if (!can(p, "potionAdmin")) return say(p, NO_PERM);
@@ -622,6 +735,7 @@ function searchAnims(q) {
   return out;
 }
 const animSearch = new Map(); // player.id -> { q, list }
+const fxSearch = new Map();   // player.id -> { q, list: [path] }
 function pageState(p) {
   const S = animSearch.get(p.id) || { q: "", list: [] };
   return {
@@ -631,6 +745,12 @@ function pageState(p) {
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
     secs: { enterSec: config.enterSec, stirSec: config.stirSec, exitSec: config.exitSec, drinkSec: config.drinkSec },
     search: { q: S.q, list: S.list.map((x) => [x, animName(x)]), total: gameAnims().length },
+    fx: (() => {
+      const F = config.fx, FS = fxSearch.get(p.id) || { q: "", list: fxMatches("").map((x) => x.path) }, nameOf = (pth) => { const x = fxCatalog().find((y) => y.path === pth); return x ? x.name : fxShort(pth); };
+      return { on: fxOk(), total: fxCatalog().length, boil: F.boil, boilName: F.boil ? nameOf(F.boil) : "", burst: F.burst, burstName: F.burst ? nameOf(F.burst) : "",
+        boilZ: F.boilZ, boilScale: F.boilScale, repeatSec: F.repeatSec, burstScale: F.burstScale, burstSec: F.burstSec,
+        q: FS.q, list: FS.list.map((pth) => [pth, nameOf(pth)]), near: (() => { const n = nearestStation(p, 3000); return n ? n.name : ""; })() };
+    })(),
   };
 }
 const afterStations = () => { save("config"); saveAllNow(); pushStationsAll(); };
@@ -704,6 +824,42 @@ const ADMIN = {
     animSearch.set(p.id, { q, list });
     if (!gameAnims().length) return err("หารายชื่อท่าไม่เจอ (ต้องมี Portkey_Bag หรือ Portkey_Emote ในเซิร์ฟ)");
     return `เจอ ${list.length}${list.length >= 60 ? "+" : ""} ท่า`;
+  },
+  // v1.2.0 เอฟเฟคหม้อ
+  fxSet(p, d) {
+    const slot = d.slot === "burst" ? "burst" : d.slot === "boil" ? "boil" : "";
+    if (!slot) return err("ไม่มีช่องนี้");
+    const v = d.off ? "" : String(d.path || "");
+    if (v && !isFxPath(v)) return err("path เอฟเฟคต้องขึ้นต้นด้วย /Game/");
+    config.fx[slot] = v; config.fx.auto = false;
+    save("config"); saveAllNow();
+    if (slot === "boil") for (const s of config.stations) boilOn(s);
+    else if (v) { const n = nearestStation(p, 3000); if (n) fxOnce(v, fxAtStation(n), config.fx.burstScale, config.fx.burstSec); }
+    log("potionFx", p, null, { slot, path: v });
+    return v ? `${slot === "boil" ? "น้ำเดือด" : "ตอนใส่วัตถุดิบ"}: ${fxShort(v)}` : `ปิดเอฟเฟค${slot === "boil" ? "น้ำเดือด" : "ตอนใส่วัตถุดิบ"}`;
+  },
+  fxTry(p, d) {
+    const pth = d.slot === "boil" ? config.fx.boil : d.slot === "burst" ? config.fx.burst : String(d.path || "");
+    if (!isFxPath(pth)) return err("ยังไม่ได้เลือกเอฟเฟค");
+    const n = nearestStation(p, 3000);
+    if (!n) return err("ไปยืนใกล้โต๊ะปรุงยาก่อน (ไม่เกิน 30 ม.) เอฟเฟคจะขึ้นตรงหม้อ");
+    const r = fxOnce(pth, fxAtStation(n), d.slot === "burst" ? config.fx.burstScale : config.fx.boilScale, 5);
+    return r === "ok" ? `▶ ${fxShort(pth)} ตรงหม้อ "${n.name}" 5 วิ (ถ้าไม่เห็นอะไร แปลว่าเกมไม่มีเอฟเฟคนี้ หรือเล็ก/สูงเกิน)` : err(`เล่นไม่ได้: ${r}`);
+  },
+  fxSearch(p, d) {
+    const q = String(d.q || "").trim().slice(0, 60);
+    const list = fxMatches(q).map((x) => x.path);
+    fxSearch.set(p.id, { q, list });
+    if (!fxOk()) return err("เซิร์ฟไม่มีระบบเอฟเฟค (Fx)");
+    return `เจอ ${list.length}${list.length >= 60 ? "+" : ""} เอฟเฟค`;
+  },
+  fxNum(p, d) {
+    const L = { boilZ: [-200, 300], boilScale: [0.1, 10], repeatSec: [0, 600], burstScale: [0.1, 10], burstSec: [0.5, 30] };
+    for (const [k, [lo, hi]] of Object.entries(L)) if (d[k] !== undefined) config.fx[k] = k === "boilZ" ? Math.round(num(d[k], lo, hi, config.fx[k])) : num(d[k], lo, hi, config.fx[k]);
+    if (d.nudgeZ !== undefined) config.fx.boilZ = Math.round(num(config.fx.boilZ + Number(d.nudgeZ), -200, 300, config.fx.boilZ));
+    save("config"); saveAllNow();
+    for (const s of config.stations) boilOn(s);
+    return `น้ำเดือด สูง ${config.fx.boilZ} ซม. · ขนาด ×${config.fx.boilScale}${config.fx.repeatSec ? ` · เล่นซ้ำทุก ${config.fx.repeatSec} วิ` : ""}`;
   },
   secs(p, d) {
     const L = { enterSec: [0, 15], stirSec: [0, 30], exitSec: [0, 15], drinkSec: [0.5, 15] };
@@ -794,6 +950,7 @@ Events.on("resourceStop", (name) => {
 });
 
 registerItems();
+autoPickFx();
 spawnAll();
 saveAllNow();
 console.log(`[${RES}] v${VERSION} ready - ${config.stations.length} stations, ${config.recipes.length} recipes, bag ${bag() ? "OK" : "not found yet"}`);
