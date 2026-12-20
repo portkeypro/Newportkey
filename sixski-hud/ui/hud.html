@@ -37,6 +37,17 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 @keyframes vsurf{from{-webkit-mask-position:0 0,0 0;mask-position:0 0,0 0}to{-webkit-mask-position:calc(var(--w) * -1) 0,0 0;mask-position:calc(var(--w) * -1) 0,0 0}}
 @keyframes vcaus{0%{transform:translate(-8%,4%) scale(1.05)}50%{transform:translate(8%,-6%) scale(1.15)}100%{transform:translate(-8%,4%) scale(1.05)}}
 @keyframes vslosh{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
+/* v2.5.0 ช่องลัด: วงกลมทองแบบในเกม */
+.hotbar{display:flex}
+.hs{position:absolute;border-radius:50%;box-sizing:border-box;background:radial-gradient(circle at 50% 40%,rgba(40,32,24,.78),rgba(8,6,4,.85));border:2px solid rgba(214,178,98,.9);box-shadow:0 0 0 1px rgba(0,0,0,.7),inset 0 0 6px rgba(0,0,0,.8),0 2px 6px rgba(0,0,0,.5);overflow:visible}
+.hs.empty{background:rgba(10,8,6,.35);border-color:rgba(214,178,98,.4)}
+.hs img{position:absolute;left:14%;top:14%;width:72%;height:72%;object-fit:contain}
+.hico{position:absolute;inset:0;display:none;align-items:center;justify-content:center;line-height:1}
+.hcd{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+.hcnt{position:absolute;right:-2%;bottom:-4%;color:#fff;font-weight:700;font-family:system-ui,"Segoe UI",sans-serif;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000}
+.hkey{position:absolute;left:50%;top:0;transform:translate(-50%,-55%);padding:0 .35em;border-radius:.6em;background:rgba(20,14,8,.92);border:1px solid rgba(214,178,98,.85);color:#f3e3b5;font-weight:700;font-family:system-ui,"Segoe UI",sans-serif;white-space:nowrap;line-height:1.25}
+.hs.cool img,.hs.cool .hico{filter:grayscale(.6) brightness(.7)}
+.hs.none img,.hs.none .hico{filter:grayscale(1) brightness(.5)}
 </style>
 </head>
 <body>
@@ -80,14 +91,16 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   ];
   const WAVE = 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'><path d='M0 5 Q10 0 20 5 T40 5 V10 H0Z' fill='black'/></svg>") + '")';
   const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
-  const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP", idtag: "ป้าย ID", lvtag: "ตัวเลข Lv / EXP" };
+  const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP", idtag: "ป้าย ID", lvtag: "ตัวเลข Lv / EXP", hot: "ช่องลัด" };
   // ค่าเริ่มต้นตามหน้าตัวอย่าง: อาหาร | เลือด | โลโก้ | มานา | น้ำ ชิดกันที่มุมซ้ายล่าง · EXP ยาวเท่าแผงอยู่ใต้
-  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 882 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 } };
-  const DEF_SZ = { logo: 90, hp: 80, mp: 80, water: 55, food: 55, exp: 103, idtag: 100, lvtag: 100 };
+  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 882 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 }, hot: { x: 340, y: 836 } };
+  const DEF_SZ = { logo: 90, hp: 80, mp: 80, water: 55, food: 55, exp: 103, idtag: 100, lvtag: 100, hot: 100 };
+  // v2.5.0 ช่องลัด 5 ช่อง (ไอเทมจากกระเป๋า): วงกลม HD ช่องละ HD หน่วย ห่าง HG · อยู่ขวาของหลอดน้ำ
+  const HD = 150, HG = 22, HN = 5;
   const DEF_LEN = { exp: 81 };
   const LAYOUT_V = 3; // ค่าจัดวางของหลอดนอน (v2) ใช้กับหลอดแก้วไม่ได้ → ใช้ค่าเริ่มต้นแทน
   const DEF_SCALE = 26;
-  const CLUSTER = { x0: 45, x1: 332, y0: 747, y1: 896 }; // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)
+  const CLUSTER = { x0: 45, x1: 562, y0: 747, y1: 896 }; // v2.5.0 รวมช่องลัดด้วย (x1 เดิม 332) // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)
 
   let conf = { hud: { pos: "bl", x: 50, y: 100, scale: 70, showId: true } };
   let st = null, lay = null, edit = false, sel = null, drag = null;
@@ -113,6 +126,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   }
   // v2.2.5: ป้าย ID และตัวเลข Lv / EXP เป็นชิ้นของตัวเอง · ลาก/ย่อได้ใน /hudedit
   for (const id of ["idtag", "lvtag"]) els[id] = { box: mk("div", "el info", root) };
+  {
+    const box = mk("div", "el hotbar", root), slots = [];
+    for (let i = 0; i < HN; i++) {
+      const w = mk("div", "hs", box), img = mk("img", "", w), ico = mk("div", "hico", w), cd = mk("div", "hcd", w), cnt = mk("div", "hcnt", w), key = mk("div", "hkey", w);
+      img.alt = ""; img.addEventListener("error", () => { img.dataset.bad = img.getAttribute("src") || ""; img.style.display = "none"; ico.style.display = "flex"; });
+      slots.push({ w, img, ico, cd, cnt, key, end: 0, total: 0 });
+    }
+    els.hot = { box, slots };
+  }
   for (const id of Object.keys(els)) els[id].box.addEventListener("pointerdown", (e) => startDrag(id, e));
 
   // ---------- ค่าจัดวาง ----------
@@ -265,6 +287,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
         autoPos.lvtag = { x: a.x + (left / W - a.x) / f, y: a.y + (top / H - a.y) / f };
       }
     }
+    renderHot(s, W, H);
     // แผงจัดวาง
     if (edit) {
       $("scale").value = scaleOf(); $("scaleShow").textContent = `${scaleOf()}%`;
@@ -276,6 +299,54 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
         if (sel === "exp") { $("len").value = lenOf("exp"); $("lenShow").textContent = `${lenOf("exp")}%`; }
       }
     }
+  }
+
+  // v2.5.0 ช่องลัด
+  const keyText = (k) => { k = String(k || "").toLowerCase(); const m = /^(?:numpad|num)(\d)$/.exec(k); return m ? `N${m[1]}` : k.length === 1 ? k.toUpperCase() : k.replace(/^f(\d+)$/, "F$1").replace(/^mouse(\d)$/, "M$1").toUpperCase().slice(0, 5); };
+  let hotRaf = 0;
+  function drawCd() {
+    hotRaf = 0;
+    const now = performance.now();
+    let more = false;
+    for (const h of els.hot.slots) {
+      const left = h.end - now;
+      if (left > 0 && h.total > 0) {
+        const f = Math.min(1, left / h.total);
+        h.cd.style.background = `conic-gradient(rgba(0,0,0,.62) ${f * 360}deg, transparent 0)`;
+        h.w.classList.add("cool"); more = true;
+      } else if (h.end) { h.end = 0; h.cd.style.background = ""; h.w.classList.remove("cool"); }
+    }
+    if (more) hotRaf = requestAnimationFrame(drawCd);
+  }
+  function renderHot(s, W, H) {
+    const e = els.hot, list = st && Array.isArray(st.hot) ? st.hot : null;
+    e.box.classList.toggle("sel", edit && sel === "hot");
+    if (!list && !edit) { e.box.style.display = "none"; return; }
+    const p = screenPos("hot"), k = s * szOf("hot") / 100, d = HD * k, g = HG * k;
+    Object.assign(e.box.style, { display: "block", left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${HN * d + (HN - 1) * g}px`, height: `${d}px` });
+    const now = performance.now();
+    e.slots.forEach((h, i) => {
+      const v = (list && list[i]) || {}, has = !!v.label;
+      h.w.style.cssText = `left:${i * (d + g)}px;top:0;width:${d}px;height:${d}px;border-width:${Math.max(1, 3 * k)}px`;
+      h.w.classList.toggle("empty", !has);
+      h.w.classList.toggle("none", has && !(v.count > 0));
+      h.w.title = has ? v.label : "";
+      const src = has && v.image ? v.image : "";
+      if (src && h.img.dataset.bad !== src) { if (h.img.getAttribute("src") !== src) h.img.src = src; h.img.style.display = "block"; h.ico.style.display = "none"; }
+      else { h.img.removeAttribute("src"); h.img.style.display = "none"; h.ico.style.display = has ? "flex" : "none"; }
+      h.ico.textContent = has ? v.icon || "📦" : "";
+      h.ico.style.fontSize = `${d * 0.52}px`;
+      h.cnt.textContent = has ? String(v.count) : "";
+      h.cnt.style.fontSize = `${Math.max(8, d * 0.28)}px`;
+      h.key.textContent = keyText(v.key);
+      h.key.style.fontSize = `${Math.max(7, d * 0.22)}px`;
+      h.key.style.display = v.key ? "block" : "none";
+      // คูลดาวน์: เซิร์ฟส่งเวลาที่เหลือ · เก็บเวลาจบในเครื่อง ไม่เริ่มวงใหม่ถ้าต่างกันไม่ถึง 0.4 วิ
+      const left = has ? Number(v.cdLeft) || 0 : 0;
+      if (left > 0 && v.cdTotal > 0) { const end = now + left; if (Math.abs(end - h.end) > 400 || !h.total) { h.end = end; h.total = Number(v.cdTotal); } }
+      else if (h.end && h.end - now > 400) { h.end = now; }
+    });
+    if (!hotRaf) hotRaf = requestAnimationFrame(drawCd);
   }
 
   // ---------- ลาก ----------

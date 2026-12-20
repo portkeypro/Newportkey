@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.4.2 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.5.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.4.2");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.5.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -282,6 +282,29 @@ test("v2.4.1 admin settings are written at once (no stop needed), errors come ba
   const q = w3.addPlayer(makePlayer(4, "acc2", "Neville"));
   w3.command(q, "checkhud");
   assert.ok(q.chat.some((l) => l.includes("Settings file:") && l.includes("FAIL")));
+});
+
+test("v2.5.0 hotbar: bag slots go to the HUD, /checkhotbar lists them, layout keeps the bar position", () => {
+  const view = [{ slot: 0, key: "numpad1", itemId: "potion", label: "Potion", icon: "🧪", image: "fw://resources/Portkey_Bag/ui/img/p.png", count: 3, cdLeft: 1200, cdTotal: 3000 }, { slot: 1, key: "numpad2", itemId: null }, { slot: 2, key: "numpad3", itemId: null }, { slot: 3, key: "numpad4", itemId: null }, { slot: 4, key: "numpad5", itemId: null }];
+  const w = makeWorld(tmp(), { apis: { Portkey_Bag: { hotView: () => view, count: () => 0 } } });
+  const p = w.addPlayer(makePlayer(3, "acc", "Luna"));
+  w.client("sxhud:hello", p);
+  const hot = p.last("sxhud:state").hot;
+  assert.strictEqual(hot.length, 5);
+  assert.deepStrictEqual(hot[0], { key: "numpad1", label: "Potion", icon: "🧪", image: "fw://resources/Portkey_Bag/ui/img/p.png", count: 3, cdLeft: 1200, cdTotal: 3000 });
+  assert.deepStrictEqual(hot[1], { key: "numpad2" });
+  w.command(p, "checkhotbar");
+  assert.ok(p.chat.some((l) => l.includes("Slot 1 [numpad1]: item x3 - ready in 2s")), p.chat.join("\n"));
+  assert.ok(p.chat.some((l) => l.includes("Slot 2 [numpad2]: empty")));
+  w.client("sxhud:layout", p, { layout: { v: 3, pos: { hot: { x: 0.5, y: 0.9 } }, sz: { hot: 120 }, len: {}, scale: 26 } });
+  assert.deepStrictEqual(p.last("sxhud:layout").pos.hot, { x: 0.5, y: 0.9 });
+  assert.strictEqual(p.last("sxhud:layout").sz.hot, 120);
+  const w2 = makeWorld(tmp());
+  const q = w2.addPlayer(makePlayer(4, "acc2", "Ron"));
+  w2.client("sxhud:hello", q);
+  assert.strictEqual(q.last("sxhud:state").hot, null, "no bag = null (bar hidden)");
+  w2.command(q, "checkhotbar");
+  assert.ok(q.chat.some((l) => l.includes("Hotbar: FAIL - Portkey_Bag not running")));
 });
 
 test("max level is flagged so the HUD shows MAX", () => {

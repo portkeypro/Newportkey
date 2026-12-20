@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.5.2";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.6.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }

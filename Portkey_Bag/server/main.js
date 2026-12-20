@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.5.2";
+const VERSION = "2.6.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -167,6 +167,8 @@ const SETTINGS_DEFAULT = {
   galleonName: "เกลเลียน", moneyRangeM: 1, bagScale: 60, bagTone: "dark",
   keys: { bag: "f5", hot: ["numpad1", "numpad2", "numpad3", "numpad4", "numpad5"] },
   openAnim: true,
+  // v2.6.0 กดช่องลัดแล้วรอกี่วินาทีก่อนกดช่องลัดได้อีก (ทุกช่องรวมกัน · 0 = ไม่รอ) · HUD ของ sixski-hud แสดงวงนับถอยหลัง
+  hotCd: 3,
   // v1.7.3: หน้าตากระเป๋า (ADMIN › 🎒 กระเป๋า › ⚙️ ตั้งค่า › หน้าตากระเป๋า)
   look: {},
   categories: [
@@ -580,9 +582,9 @@ function runCmd(player, itemId, key) {
     const parts = key.split(":"), id = parts[1], sub = parts.slice(2).join(":");
     const m = itemMenus.get(id);
     if (!m || !(a.items[itemId] > 0)) return msg(player, "ใช้ไม่ได้แล้ว", false);
-    try { m.run(player, itemId, sub); } catch (e) { console.warn(`[${RES}] item menu ${id} run failed: ${e.message}`); }
+    try { m.run(player, itemId, sub); } catch (e) { console.warn(`[${RES}] item menu ${id} run failed: ${e.message}`); refreshBag(player); return false; }
     refreshBag(player);
-    return;
+    return true;
   }
   const list = cmdsFor(itemId);
   // v1.3.1 ไม่มีคำสั่งของตัวเอง แต่มีเมนูจาก resource อื่น (เช่น สัตว์เลี้ยง): กดใช้/ช่องลัด = เมนูแรกนั้น
@@ -660,6 +662,7 @@ function runCmd(player, itemId, key) {
   if (cmd.closeBag) openBags.delete(player.id);
   send(player, "pkbag:used", { label: def.label, cmd: cmd.name, clips: anim ? anim.clips : [], seconds: anim ? anim.seconds : 0, close: cmd.closeBag });
   if (!cmd.closeBag) refreshBag(player);
+  return true; // v2.6.0 ใช้สำเร็จ (ช่องลัดเริ่มนับคูลดาวน์)
 }
 
 // ---------------------------------------------------------------------
@@ -1193,6 +1196,7 @@ const extActions = {
     if (p.bagTone === "dark" || p.bagTone === "house") settings.bagTone = p.bagTone;
     if (p.look && typeof p.look === "object") { settings.look = p.look; settings.look = lookOf(); }
     settings.openAnim = p.openAnim !== false;
+    if (p.hotCd !== undefined) settings.hotCd = num(p.hotCd, 0, 600, settings.hotCd);
     const okKey = (v) => /^[a-z0-9]{1,10}$/.test(v);
     if (p.keys && typeof p.keys === "object") {
       for (const k of ["bag"]) { const v = String(p.keys[k] || "").trim().toLowerCase(); if (okKey(v)) settings.keys[k] = v; }
@@ -1227,8 +1231,29 @@ Events.onClient("pkbag:useHot", (player, p) => {
   const a = acct(player);
   const id = a.hot[slot];
   if (!id || !a.items[id]) return msg(player, `ช่องลัด ${slot + 1} ว่าง`, false);
-  runCmd(player, id, "");
+  // v2.6.0 คูลดาวน์ของช่องลัด (รวมทุกช่อง)
+  const k = acctKey(player), wait = (hotReady.get(k) || 0) - Date.now();
+  if (wait > 0) return msg(player, `ช่องลัดใช้ได้อีกครั้งใน ${Math.ceil(wait / 1000)} วินาที`, false);
+  if (runCmd(player, id, "") === true && settings.hotCd > 0) hotReady.set(k, Date.now() + settings.hotCd * 1000);
+  hudRefresh(player);
 });
+// v2.6.0 บอก HUD (sixski-hud 2.5.0+) ให้วาดช่องลัดใหม่ทันที
+function hudRefresh(player) { try { const h = hudApi(); if (h && typeof h.refresh === "function") h.refresh(player); } catch (e) { console.warn(`[${RES}] HUD refresh failed: ${e.message}`); } }
+const hotReady = new Map(); // "บัญชี" -> เวลาที่กดช่องลัดได้อีก
+// v2.6.0 ข้อมูลช่องลัดให้ HUD (sixski-hud): รูป จำนวน ปุ่ม และเวลาคูลดาวน์ที่เหลือ
+function imgUrl(p) { return !p ? "" : /^(https?:|data:|fw:)/.test(p) ? p : `fw://resources/${RES}/ui/${String(p).replace(/^\/+/, "")}`; }
+function hotView(player) {
+  const a = acct(player), k = acctKey(player), now = Date.now();
+  const hotLeft = Math.max(0, (hotReady.get(k) || 0) - now);
+  return a.hot.map((id, i) => {
+    const key = settings.keys.hot[i] || "";
+    if (!id || !(a.items[id] > 0)) return { slot: i, key, itemId: null };
+    const d = catalog[id] || {}, cmd = cmdsFor(id)[0];
+    const own = cmd && cmd.cooldown > 0 ? Math.max(0, (cooldowns.get(`${k}|${id}|${cmd.key}`) || 0) - now) : 0;
+    const left = Math.max(hotLeft, own), total = own > hotLeft ? cmd.cooldown * 1000 : settings.hotCd * 1000;
+    return { slot: i, key, itemId: id, label: d.label || id, icon: d.icon || "📦", image: imgUrl(d.image), count: a.items[id], cdLeft: Math.ceil(left / 100) * 100, cdTotal: left ? total : 0 };
+  });
+}
 
 Events.onClient("pkbag:drop", (player, p) => {
   if (!p) return;
@@ -1340,6 +1365,7 @@ Events.onClient("pkbag:hot", (player, p) => {
   if (slot >= 0 && slot < HOT_SLOTS && a.items[p.itemId]) a.hot[slot] = p.itemId;
   save("players");
   refreshBag(player);
+  hudRefresh(player);
 });
 
 // ---------------------------------------------------------------------
@@ -1390,6 +1416,8 @@ const bagApi = {
   /** เพิ่มผลแบบใหม่ให้ตัวแก้คำสั่งคลิกขวา */
   registerEffect(def) { if (def && def.type && !BUILTIN_FX.includes(def.type)) { customEffects.set(def.type, def); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } } },
   unregisterEffect(type) { customEffects.delete(type); },
+  /** v2.6.0 ช่องลัด 5 ช่องของผู้เล่น: [{ slot, key, itemId, label, icon, image, count, cdLeft, cdTotal }] (ช่องว่าง = itemId null) */
+  hotView(player) { return hotView(player); },
   /** เพิ่มเมนูคลิกขวาที่ขึ้นตามสถานะ: { list(player, itemId) -> [{ key, name }], run(player, itemId, key) } */
   // ---------------- v1.3.1 ให้ resource อื่นสร้างไอเท็ม / ใช้เงิน ----------------
   /** สร้างหรืออัปเดตไอเท็ม: registerItem("pet_food", { label, icon, category, weight, maxStack, desc, noGive, noDrop, managedBy }) */

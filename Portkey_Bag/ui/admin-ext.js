@@ -832,6 +832,7 @@
       <div class="col"><label>สีกระเป๋า</label><select id="bag-set-bagTone"><option value="dark" ${(s.bagTone || "dark") === "dark" ? "selected" : ""}>น้ำตาลเข้มทุกบ้าน</option><option value="house" ${s.bagTone === "house" ? "selected" : ""}>สีประจำบ้าน</option></select></div>
       <label class="perm" style="align-self:end"><input type="checkbox" id="bag-set-openAnim" ${s.openAnim ? "checked" : ""}> แอนิเมชันตอนเปิดกระเป๋า</label>
       ${f("key-bag", "ปุ่มเปิดกระเป๋า", s.keys.bag)}
+      ${f("hotCd", "กดช่องลัดแล้วรอ (วินาที · 0 = ไม่รอ)", s.hotCd ?? 3, "number")}
       ${s.keys.hot.map((k, i) => f(`key-hot${i}`, `ปุ่มลัดช่อง ${i + 1}`, k)).join("")}</div>
       <div class="muted">ชื่อปุ่ม: a-z, 0-9, f1-f12, numpad0-numpad9 (ห้ามใช้ปุ่มที่เกมใช้อยู่ เช่น F10, P, L, I, J, M, Tab, F1-F4, 1-8)</div>
       <button class="btn" data-bag-a="settingsSave">บันทึก</button></div>
@@ -1090,7 +1091,7 @@
         const s = B().settings;
         act(a, {
           maxWeight: val("bag-set-maxWeight"), startMoney: val("bag-set-startMoney"), currency: val("bag-set-currency"),
-          openAnim: $("bag-set-openAnim").checked,
+          openAnim: $("bag-set-openAnim").checked, hotCd: val("bag-set-hotCd"),
           galleonName: val("bag-set-galleonName"), moneyRangeM: val("bag-set-moneyRangeM"), bagScale: val("bag-set-bagScale"), bagTone: val("bag-set-bagTone"),
           look: {
             posMode: val("bag-look-posMode"), itemDrag: $("bag-look-itemDrag").checked,

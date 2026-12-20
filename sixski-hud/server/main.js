@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.4.2";
+const VERSION = "2.5.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -174,6 +174,16 @@ function expOf(p) {
   catch (e) { warnOnce("exp", `sixski-dungeon expOf failed: ${e && e.message}`); }
   return null;
 }
+// v2.5.0 ช่องลัด 5 ช่องจากกระเป๋า (Portkey_Bag 2.6.0+) · null = ไม่มีกระเป๋า → HUD ไม่แสดงแถบ
+function hotOf(p) {
+  const a = api("Portkey_Bag", "hotView");
+  if (!a) return null;
+  try {
+    const v = a.hotView(p);
+    if (!Array.isArray(v)) return null;
+    return v.slice(0, 5).map((h) => (h && h.itemId ? { key: String(h.key || ""), label: String(h.label || ""), icon: String(h.icon || ""), image: String(h.image || ""), count: Number(h.count) || 0, cdLeft: Number(h.cdLeft) || 0, cdTotal: Number(h.cdTotal) || 0 } : { key: String((h && h.key) || "") }));
+  } catch (e) { warnOnce("hot", `Portkey_Bag hotView failed: ${e && e.message}`); return null; }
+}
 function houseOf(p) {
   const a = api("Portkey_Dormitory", "houseOf");
   if (!a) return "";
@@ -188,7 +198,7 @@ function stateOf(p) {
   const r = rec(p);
   return {
     name: nameOf(p), id: sidOf(p), house: houseOf(p),
-    hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: config.mana.max }, needs: needsOf(p), exp: expOf(p),
+    hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: config.mana.max }, needs: needsOf(p), exp: expOf(p), hot: hotOf(p),
     blocked: !!r.blocked, hidden: !!r.hidden,
     // v2.3.0 ล้มอยู่ = down (วินาทีที่เหลือ) · หิว/กระหายอยู่ = starve ("food" / "water" / "both")
     down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "",
@@ -404,7 +414,7 @@ Events.onClient("sxhud:cast", (p, raw) => {
 });
 function cleanLayout(l) {
   if (!l || typeof l !== "object") return null;
-  const IDS = ["logo", "hp", "mp", "food", "water", "exp", "idtag", "lvtag"];
+  const IDS = ["logo", "hp", "mp", "food", "water", "exp", "idtag", "lvtag", "hot"]; // v2.5.0 hot = แถบช่องลัด
   const out = { pos: {}, sz: {}, len: {} }; // v2.2.0: หลอดแก้วไม่มีกลับฝั่ง · ปรับความยาวได้เฉพาะ EXP
   if (l.v === 3) out.v = 3; // v2.2.0: ค่าจัดวางของหลอดแก้ว (ค่าของหลอดนอน v2 ใช้ไม่ได้)
   for (const id of IDS) {
@@ -475,6 +485,12 @@ const COMMANDS = {
     console.log(`[${RES}] hospital set by ${nameOf(p)} at ${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(at.z)}`);
     say(p, `Hospital saved: x ${Math.round(at.x)}, y ${Math.round(at.y)}, z ${Math.round(at.z)}`);
   },
+  checkhotbar: (p) => {
+    const h = hotOf(p);
+    if (!h) return say(p, api("Portkey_Bag", "count") ? "Hotbar: FAIL - Portkey_Bag is older than 2.6.0 (update + restart Portkey_Bag)" : "Hotbar: FAIL - Portkey_Bag not running");
+    h.forEach((x, i) => say(p, `Slot ${i + 1} [${x.key || "no key"}]: ${x.label ? `item x${x.count}${x.cdLeft ? ` - ready in ${Math.ceil(x.cdLeft / 1000)}s` : " - ready"}` : "empty"}`));
+    say(p, "Put items in slots from the bag (right click > hotbar). Keys: ADMIN > items > settings.");
+  },
   checkhud: (p) => { for (const l of checkLines(p)) say(p, l); send(p, "sxhud:diag", {}); },
   hudedit: (p) => { send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen."); },
   hudsetdefault: (p) => {
@@ -533,6 +549,8 @@ const hudApi = {
   setMana(p, n) { const r = rec(p); r.mana = num(n, 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   take(p, n) { const r = rec(p); n = Number(n) || 0; if (r.mana < n) return false; r.mana -= n; updateBlock(r); save("players"); pushState(p); return true; },
+  // v2.5.0 ให้กระเป๋าสั่งอัปเดต HUD ทันที (ช่องลัดเปลี่ยน / เพิ่งกดใช้) ไม่ต้องรอรอบ 1 วินาที
+  refresh(p) { try { pushState(p); } catch (e) { console.error(`[${RES}] refresh failed: ${e && e.message}`); } return true; },
   refill(p) { const r = rec(p); r.mana = config.mana.max; updateBlock(r); save("players"); pushState(p); return true; },
   // v2.3.0 ให้แอดมินปลุกคนที่ล้มจากความหิว (ฟื้นทันที ที่โรงพยาบาล)
   wake(p, opts) { const r = rec(p); if (!r.down) return false; revive(p, r, opts && opts.here ? { here: true } : {}); return true; },

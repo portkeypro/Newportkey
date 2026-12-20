@@ -42,6 +42,19 @@ function bagData(house) {
   const qs = await page.$$eval(".cell .q", (x) => x.map((y) => y.textContent.trim()));
   ok("v2.1.0 slot shows count/stack (3/10)", qs.includes("3/10") && qs.includes("1/10"), JSON.stringify(qs));
   ok("v2.1.0 weight bar is a whole number", /^\d+ \/ \d+$/.test((await page.textContent("#wt-text")).trim()), await page.textContent("#wt-text"));
+  // v2.6.0 คลิกขวาไอเทมที่ใช้ได้ → แถว "ช่องลัด 1-5" · กดแล้วส่ง pk:hot
+  await page.evaluate(() => { window.__sent = []; window.callEvent = (n, p) => window.__sent.push([n, p == null ? null : JSON.parse(p)]); });
+  const usable = data.items.find((x) => x.usable);
+  if (usable) {
+    const cell = await page.$(`.cell[data-item="${usable.id}"]`);
+    const bx = await cell.boundingBox();
+    await page.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2, { button: "right" });
+    const n = await page.$$eval("#ctx .hotrow button", (x) => x.map((b) => b.textContent));
+    ok("v2.6.0 right-click menu has hotbar slots 1-5", JSON.stringify(n) === JSON.stringify(["1", "2", "3", "4", "5"]), JSON.stringify(n));
+    await page.click('#ctx .hotrow button[data-hot="2"]');
+    const s = await page.evaluate(() => window.__sent.filter((x) => x[0] === "pk:hot"));
+    ok("v2.6.0 picking slot 3 sends pk:hot", s.length === 1 && s[0][1].slot === 2 && s[0][1].itemId === usable.id, JSON.stringify(s));
+  } else ok("v2.6.0 a usable item exists in the test bag", false);
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);

@@ -1,0 +1,99 @@
+// v2.6.0 ช่องลัด: ใส่ของลงช่อง · ส่งข้อมูลให้ HUD (hotView) · คูลดาวน์ของช่องลัด · ตั้งเวลาได้ในเมนูแอดมิน
+// รัน: node Portkey_Bag/test/hotbar.test.js
+const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
+const ROOT = path.join(__dirname, "..");
+const SRC = fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8");
+let pass = 0, fail = 0;
+const t = (name, fn) => { try { fn(); pass++; console.log("ok  ", name); } catch (e) { fail++; console.log("FAIL", name, "-", e.message); } };
+const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m || ""} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); };
+
+function world() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "baghot-"));
+  const resDir = path.join(tmp, "resources", "Portkey_Bag");
+  fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true });
+  fs.writeFileSync(path.join(resDir, "package.json"), "{}");
+  fs.copyFileSync(path.join(ROOT, "defaults", "items.json"), path.join(resDir, "defaults", "items.json"));
+  const pages = [], client = {}, sent = [];
+  const host = {
+    registerPage: (d) => { pages.push(d); return true; }, can: () => true, log: () => {}, notify: () => {}, sidOf: (p) => p.id + 100,
+    findPlayer: () => null, outranks: () => true, pageEvent: () => {}, release: () => {}, hold: () => {}, refreshPage: () => {}, registerPerms: () => {}, menuKey: () => "home",
+  };
+  let now = 1_000_000;
+  const FakeDate = class extends Date { static now() { return now; } };
+  const ctx = {
+    require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"),
+    console: { log() {}, warn() {}, error() {} },
+    setInterval: () => 0, clearInterval: () => {}, setTimeout: () => 0, clearTimeout: () => {}, Date: FakeDate, Math, JSON,
+    Events: { on: () => {}, onClient: (n, f) => { client[n] = f; }, emit: () => {} },
+    Exports: { get: (r) => { if (r !== "sixski-admin") throw new Error("no " + r); return host; }, register: (n, v) => { ctx.__api = v; }, set: () => {} },
+    PlayerManager: { getAll: () => [me] },
+    Character: { create: () => ({ setVirtualWorld() {} }), destroy: () => {}, isAllowed: () => true },
+  };
+  const me = { id: 1, nickname: "Luna", accountId: "acc1", health: 500, maxHealth: 1000, location: () => ({ x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" }),
+    emit: (ev, d) => sent.push([ev, typeof d === "string" ? JSON.parse(d) : d]), sendChat: (m) => sent.push(["chat", m]), setHealth(h) { this.health = h; }, clearProp() {} };
+  vm.runInNewContext(SRC, ctx, { filename: "main.js" });
+  vm.runInContext("startUp()", ctx);
+  const api = ctx.__api;
+  const healer = api.registerItem("hot_potion", { label: "ยาเลือด", icon: "🧪", image: "img/items/potion.png", category: "other" });
+  vm.runInContext(`catalog.hot_potion.cmds = [{ id: "use", name: "ใช้", effects: [{ type: "heal", amount: 100 }], consume: 1, cooldown: 0, closeBag: false }];`, ctx);
+  return { me, api, client, sent, ctx, healer, page: pages[0], tick: (ms) => { now += ms; }, run: (c) => vm.runInContext(c, ctx) };
+}
+
+t("ใส่ของลงช่องลัด แล้ว hotView ส่งรูป จำนวน ปุ่ม", () => {
+  const w = world();
+  w.api.give(w.me, "hot_potion", 3);
+  w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 1 });
+  const v = w.api.hotView(w.me);
+  eq(v.length, 5);
+  eq(v[0], { slot: 0, key: "numpad1", itemId: null });
+  eq([v[1].itemId, v[1].label, v[1].icon, v[1].count, v[1].key], ["hot_potion", "ยาเลือด", "🧪", 3, "numpad2"]);
+  eq(v[1].image, "fw://resources/Portkey_Bag/ui/img/items/potion.png", "รูปในกระเป๋า → ที่อยู่เต็มให้ HUD");
+  eq([v[1].cdLeft, v[1].cdTotal], [0, 0]);
+});
+t("กดช่องลัด: ใช้ได้ ลด 1 ชิ้น แล้วรอ 3 วินาทีก่อนกดได้อีก", () => {
+  const w = world();
+  w.api.give(w.me, "hot_potion", 3);
+  w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 0 });
+  w.client["pkbag:useHot"](w.me, { slot: 0 });
+  eq(w.api.count(w.me, "hot_potion"), 2);
+  eq(w.me.health, 600, "ฮีล");
+  const v = w.api.hotView(w.me)[0];
+  eq([v.cdLeft, v.cdTotal], [3000, 3000]);
+  w.client["pkbag:useHot"](w.me, { slot: 0 });
+  eq(w.api.count(w.me, "hot_potion"), 2, "ยังไม่ครบเวลา ไม่ใช้ซ้ำ");
+  w.tick(3001);
+  w.client["pkbag:useHot"](w.me, { slot: 0 });
+  eq(w.api.count(w.me, "hot_potion"), 1, "ครบเวลาแล้วใช้ได้");
+});
+t("ใช้ไม่สำเร็จ (ของหมด / ช่องว่าง) ไม่เริ่มคูลดาวน์", () => {
+  const w = world();
+  w.client["pkbag:useHot"](w.me, { slot: 2 });
+  eq(w.api.hotView(w.me)[2].cdLeft, undefined, "ช่องว่าง");
+  w.api.give(w.me, "hot_potion", 1);
+  w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 2 });
+  w.run(`catalog.hot_potion.cmds[0].effects = [{ type: "money", amount: -999999 }];`);
+  w.client["pkbag:useHot"](w.me, { slot: 2 });
+  eq(w.api.hotView(w.me)[2].cdLeft, 0, "เงินไม่พอ = ไม่ได้ใช้ ไม่นับคูลดาวน์");
+});
+t("แอดมินตั้งเวลาช่องลัดได้ (0 = ไม่รอ) · ค่าเริ่ม 3", () => {
+  const w = world();
+  eq(w.run("settings.hotCd"), 3);
+  const r = w.page.act(w.me, "settingsSave", { ...w.run("JSON.parse(JSON.stringify(settings))"), hotCd: 0 });
+  eq(w.run("settings.hotCd"), 0, JSON.stringify(r));
+  w.api.give(w.me, "hot_potion", 2);
+  w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 0 });
+  w.client["pkbag:useHot"](w.me, { slot: 0 });
+  w.client["pkbag:useHot"](w.me, { slot: 0 });
+  eq(w.api.count(w.me, "hot_potion"), 0, "กดติดกันได้");
+});
+t("คูลดาวน์ของไอเทมเองนานกว่า → HUD แสดงเวลาของไอเทม", () => {
+  const w = world();
+  w.run(`catalog.hot_potion.cmds[0].cooldown = 10;`);
+  w.api.give(w.me, "hot_potion", 2);
+  w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 4 });
+  w.client["pkbag:useHot"](w.me, { slot: 4 });
+  const v = w.api.hotView(w.me)[4];
+  eq([v.cdLeft, v.cdTotal], [10000, 10000]);
+});
+console.log(`${pass}/${pass + fail} passed`);
+process.exit(fail ? 1 : 0);
