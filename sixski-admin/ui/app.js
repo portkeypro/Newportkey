@@ -297,7 +297,7 @@ function pickList(title, options, current, fn) {
   openSheet(`<h4>${esc(title)}</h4>` + options.map(([v, label, sub]) => `<div class="op" data-pick="${esc(v)}"><div>${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ""}</div>${String(v) === String(current) ? '<span class="ck">✓</span>' : ""}</div>`).join(""), (v) => (v == null ? false : fn(v)));
 }
 function askText(title, text, placeholder, fn, opts = {}) {
-  openSheet(`<h4>${esc(title)}</h4>${text ? `<p>${esc(text)}</p>` : ""}${placeholder != null ? `<input id="ask-in" class="in" data-keep="no" placeholder="${esc(placeholder)}" value="${esc(opts.value || "")}" maxlength="${opts.max || 200}" />` : ""}<div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn ${opts.danger ? "d" : "p"}" data-ok>${esc(opts.ok || "ตกลง")}</button></div>`,
+  openSheet(`<h4>${esc(title)}</h4>${text ? `<p>${esc(text)}</p>` : ""}${placeholder != null ? `<input id="ask-in" class="in" data-keep="no" placeholder="${esc(placeholder)}" value="${esc(opts.value || "")}" maxlength="${opts.max || 200}" />` : ""}${opts.check ? `<label class="askchk" style="display:flex;gap:8px;align-items:center;margin:10px 2px 0;font-size:13px;cursor:pointer"><input type="checkbox" id="${esc(opts.check.id)}" />${esc(opts.check.label)}</label>` : ""}<div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn ${opts.danger ? "d" : "p"}" data-ok>${esc(opts.ok || "ตกลง")}</button></div>`,
     () => fn(placeholder != null ? $("ask-in").value.trim() : ""));
 }
 let toastTimer = null;
@@ -448,7 +448,7 @@ const RENDER = {
   bans() {
     const list = S.bans || [];
     return `<div class="sec"><span class="grow">ถูกแบน ${list.length} คน · ปลดแล้วเข้าได้ทันที</span><button class="btn sm" data-refresh="bans">↻ รีเฟรช</button></div>
-      ${list.map((b) => row("", `<span class="ic">🚫</span>`, `${esc(b.name)} <span class="mu" style="font-size:11px;font-weight:500">${esc(b.acc.slice(0, 8))}…</span>`, `เหตุผล: ${esc(b.reason || "-")} · โดย ${esc(b.by || "-")} · ${b.at ? fmtAt(b.at) : "-"}`, `<button class="btn sm" data-unban="${esc(b.acc)}" data-name="${esc(b.name)}">ปลดแบน</button>`, false)).join("") || `<div class="empty">ไม่มีคนถูกแบน</div>`}`;
+      ${list.map((b) => row("", `<span class="ic">🚫</span>`, `${esc(b.name)} <span class="mu" style="font-size:11px;font-weight:500">${esc(b.acc.slice(0, 8))}…</span>`, `เหตุผล: ${esc(b.reason || "-")} · โดย ${esc(b.by || "-")} · ${b.at ? fmtAt(b.at) : "-"}<br><span class="mu">แบน: บัญชี${(b.has || []).map((k) => " · " + ({ steam: "Steam", epic: "Epic", hw: "เครื่อง", ip: "IP" }[k] || k)).join("")}${b.ipBan && !(b.has || []).includes("ip") ? " · IP (รอเก็บ)" : ""}${b.alts ? ` · บัญชีอื่น ${b.alts}` : ""}${b.tries ? ` · พยายามเข้า ${b.tries} ครั้ง` : ""}</span>`, `<button class="btn sm" data-unban="${esc(b.acc)}" data-name="${esc(b.name)}">ปลดแบน</button>`, false)).join("") || `<div class="empty">ไม่มีคนถูกแบน</div>`}`;
   },
 
   settings() {
@@ -674,7 +674,8 @@ $("content").addEventListener("click", (e) => {
     if (d.pa === "warp") { S.warpTarget = String(p.id) === String(S.me.id) ? "" : String(p.id); return go("warp"); }
     if (GIVE_PERM[d.pa]) return giveOpen(d.pa, p);
     if (d.pa === "kick") return askText("เตะผู้เล่น", `เตะ [${p.id}] ${p.nickname} ออกจากเซิร์ฟ`, "เหตุผล (ไม่ใส่ก็ได้)", (reason) => emit("kick", { targetId: p.id, reason }), { ok: "เตะ", danger: true });
-    if (d.pa === "ban") return askText("แบนผู้เล่น", `แบน [${p.id}] ${p.nickname} ถาวร (ปลดได้ในหน้ารายชื่อแบน)`, "เหตุผลที่แบน", (reason) => emit("ban", { targetId: p.id, reason }), { ok: "แบน", danger: true });
+    // v1.9.20 แบนทุกช่องทาง: บัญชี + Steam + Epic + เครื่อง · IP เลือกได้
+    if (d.pa === "ban") return askText("แบนผู้เล่น", `แบน [${p.id}] ${p.nickname} ถาวร ทั้งบัญชี Steam Epic และเครื่อง (ปลดได้ในหน้ารายชื่อแบน)`, "เหตุผลที่แบน", (reason) => emit("ban", { targetId: p.id, reason, ip: !!($("ask-ip") && $("ask-ip").checked) }), { ok: "แบน", danger: true, check: { id: "ask-ip", label: "แบน IP ด้วย (คนที่ใช้เน็ตเดียวกันจะเข้าไม่ได้ด้วย)" } });
     return emit(d.pa, { targetId: p.id });
   }
   // วาร์ป

@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.19";
+const VERSION = "1.9.20";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -42,7 +42,7 @@ if (!fs.existsSync(CONFIG_FILE)) writeJson(CONFIG_FILE, DEFAULT_CONFIG);
 const config = { ...DEFAULT_CONFIG, ...readJson(CONFIG_FILE, DEFAULT_CONFIG) };
 if (!Array.isArray(config.admins)) config.admins = [];
 config.key = String(config.key || "home").toLowerCase();
-const bans = readJson(BANS_FILE, {}); // { accountId: { name, reason, by, at } }
+const bans = readJson(BANS_FILE, {}); // { accountId: { name, reason, by, at, ids?: { steam, epic, hw, ip }, alts?: [accountId] } }
 // v1.9.2 ตำแหน่งหน้าต่างเมนูที่ลากไว้ (% ของจอ) ต่อบัญชี
 const UIPOS_FILE = path.join(DATA_DIR, "uipos.json");
 const uiPos = readJson(UIPOS_FILE, {});
@@ -371,15 +371,18 @@ const ACTIONS = {
   },
   ban(player, d) {
     const t = target(player, d, "ban", false); if (!t) return;
-    if (t === player) return notify(player, "แบนตัวเองไม่ได้", false);
+    if (t === player || (accOf(t) && accOf(t) === accOf(player))) return notify(player, "แบนตัวเองไม่ได้", false);
     const acc = accOf(t);
     if (!acc) return notify(player, "ผู้เล่นนี้ไม่มี accountId แบนไม่ได้", false);
     const reason = String(d.reason || "").trim().slice(0, 200) || "ถูกแบนโดยแอดมิน";
-    bans[acc] = { name: nameOf(t), reason, by: nameOf(player), at: new Date().toISOString() };
+    // v1.9.20 แบนทุกช่องทาง: Steam / Epic / เครื่อง (+ IP ถ้าเลือก) · ค่าที่ไม่มีข้ามไป
+    const ids = idsOf(t, !!d.ip);
+    bans[acc] = { name: nameOf(t), reason, by: nameOf(player), at: new Date().toISOString(), ids, ipBan: !!d.ip };
     saveBans();
     log("ban", player, t, { reason });
+    console.log(`[${RES}] ban ${nameOf(t)} (${acc}) by ${nameOf(player)} - ${idsText(ids) || "account only (no other ids reported)"}`);
     setTimeout(() => { try { t.kick(`คุณถูกแบน: ${reason}`); } catch { /* ออกไปแล้ว */ } }, 50);
-    notify(player, `แบน ${nameOf(t)} แล้ว (เหตุผล: ${reason})`);
+    notify(player, `แบน ${nameOf(t)} แล้ว (เหตุผล: ${reason}) · ${idsText(ids, true) || "แบนบัญชีอย่างเดียว (ไม่มีค่าอื่น)"}`);
     setTimeout(() => ACTIONS.players(player), 400);
   },
   // v1.2.0 วาร์ปไปพิกัด (ตัวเอง หรือผู้เล่นที่เลือก) แล้ววางลงพื้น
@@ -747,7 +750,7 @@ function trackPeak() {
 setInterval(trackPeak, 30000);
 const isToday = (iso) => { const d = new Date(iso); const n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
 function banList() {
-  return Object.entries(bans).map(([acc, b]) => ({ acc, name: b.name || acc.slice(0, 8), reason: b.reason || "", by: b.by || "", at: b.at || null })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return Object.entries(bans).map(([acc, b]) => ({ acc, name: b.name || acc.slice(0, 8), reason: b.reason || "", by: b.by || "", at: b.at || null, has: Object.keys(b.ids || {}), alts: (b.alts || []).length, ipBan: !!b.ipBan, tries: b.tries || 0 })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 function overview(player) {
   trackPeak();
@@ -1106,9 +1109,45 @@ Events.onClient("sixski:hello", (player) => { send(player, "sixski:config", { ke
 // ---------------------------------------------------------------------
 // แบน: ปฏิเสธตอนเข้าเซิร์ฟ
 // ---------------------------------------------------------------------
+// v1.9.20 แบนทุกช่องทาง: ตรง accountId / Steam / Epic / เครื่อง / IP (ถ้าแบน IP ไว้) อย่างใดอย่างหนึ่ง = ไม่ให้เข้า
+const ID_NAMES = { steam: "Steam", epic: "Epic", hw: "เครื่อง", ip: "IP" };
+const okId = (v) => { v = String(v == null ? "" : v).trim(); return v.length >= 3 && !/^0+$/.test(v) ? v.slice(0, 128) : ""; };
+function idsOf(x, withIp) {
+  const read = (k) => { try { return okId(x[k]); } catch { return ""; } };
+  const ip = withIp ? (read("ip") || (() => { try { return okId(typeof x.getIP === "function" ? x.getIP() : ""); } catch { return ""; } })()) : "";
+  const o = { steam: read("steamId"), epic: read("epicId"), hw: read("hardwareId"), ip };
+  for (const k of Object.keys(o)) if (!o[k]) delete o[k];
+  return o;
+}
+const idsText = (ids, th) => Object.keys(ids || {}).map((k) => (th ? ID_NAMES[k] : k)).join(th ? " · " : ", ");
+function findBan(acc, ids) {
+  if (acc && bans[acc]) return { acc, b: bans[acc], by: "account" };
+  for (const [a, b] of Object.entries(bans)) {
+    if (acc && (b.alts || []).includes(acc)) return { acc: a, b, by: "account (alt)" };
+    const bi = b.ids || {};
+    for (const k of ["steam", "epic", "hw"]) if (ids[k] && bi[k] === ids[k]) return { acc: a, b, by: k };
+    if (b.ipBan && bi.ip && ids.ip === bi.ip) return { acc: a, b, by: "ip" };
+  }
+  return null;
+}
 Events.on("playerConnecting", (connection) => {
-  const b = bans[String(connection.accountId || "")];
-  if (b) connection.reject(`คุณถูกแบนจากเซิร์ฟนี้\nเหตุผล: ${b.reason}`);
+  try {
+    const acc = String(connection.accountId || "");
+    const ids = idsOf(connection, true);
+    const hit = findBan(acc, ids);
+    if (!hit) return;
+    const b = hit.b;
+    let changed = false;
+    // บัญชีใหม่ของคนที่โดนแบน: จำไว้ด้วย · แบนเก่าที่ยังไม่มีค่า Steam/Epic/เครื่อง: เก็บเพิ่มตอนนี้
+    if (acc && acc !== hit.acc && !(b.alts || []).includes(acc)) { b.alts = [...(b.alts || []), acc].slice(-20); changed = true; }
+    b.ids = b.ids || {};
+    for (const k of ["steam", "epic", "hw"]) if (ids[k] && !b.ids[k]) { b.ids[k] = ids[k]; changed = true; }
+    if (b.ipBan && ids.ip && !b.ids.ip) { b.ids.ip = ids.ip; changed = true; }
+    b.tries = (b.tries || 0) + 1; b.lastTry = new Date().toISOString();
+    saveBans();
+    console.log(`[${RES}] refused ${connection.nickname || "?"} (${acc || "no account"}): banned as ${b.name} - matched by ${hit.by}${changed ? " - saved new ids/account for this ban" : ""}`);
+    connection.reject(`คุณถูกแบนจากเซิร์ฟนี้\nเหตุผล: ${b.reason}`);
+  } catch (e) { console.error(`[${RES}] ban check failed: ${e && e.message}`); }
 });
 Events.on("playerConnect", (player) => { sidOf(player); setTimeout(() => applyTag(player), 1500); });
 Events.on("playerDisconnect", (player) => { state.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
@@ -1163,7 +1202,7 @@ Events.on("consoleCommand", (command, args) => {
     const key = String((args && args[0]) || "");
     const acc = key.length >= 8 ? Object.keys(bans).find((a) => a.startsWith(key)) : null;
     if (!acc) { console.log(`[${RES}] usage: sixski-unban <accountId (8+ chars)>`); console.log(`[${RES}] banned: ${Object.entries(bans).map(([a, b]) => `${b.name}=${a}`).join(", ") || "(none)"}`); return; }
-    console.log(`[${RES}] unbanned ${bans[acc].name} (${acc})`);
+    console.log(`[${RES}] unbanned ${bans[acc].name} (${acc}) - all ids (${idsText(bans[acc].ids) || "account only"}) and ${(bans[acc].alts || []).length} other account(s) released`);
     delete bans[acc]; saveBans();
   }
 });
