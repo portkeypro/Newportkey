@@ -11,7 +11,32 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
+
+// v1.5.1 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkdun:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
+// เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
+const guardApi = () => { try { const g = Exports.get("sixski-admin", "api"); return g && typeof g.report === "function" ? g : null; } catch { return null; } };
+function watch(player, what, pts, detail) {
+  const g = guardApi();
+  try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
+  console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
+}
+const RATE = { "pkdun:pick": [40, 5000], "pkdun:enter": [10, 10000] };
+const rateSeen = new Map();
+function rateOk(player, name) {
+  const [max, ms] = RATE[name] || [60, 5000];
+  const g = guardApi();
+  try { if (g && typeof g.rate === "function") return g.rate(player, name, max, ms, { res: RES }); } catch (e) { console.error(`[${RES}] rate failed: ${e && e.message}`); }
+  const k = `${player && player.id}|${name}`, t = Date.now(), a = (rateSeen.get(k) || []).filter((x) => x > t - ms); a.push(t); rateSeen.set(k, a);
+  if (a.length === max + 1) watch(player, `ส่ง "${name}" ถี่ผิดปกติ`, 1);
+  return a.length <= max;
+}
+function onClient(name, fn) {
+  Events.onClient(name, (player, ...rest) => {
+    try { if (!rateOk(player, name)) return; } catch (e) { console.error(`[${RES}] guard ${name} failed: ${e && e.message}`); }
+    return fn(player, ...rest);
+  });
+}
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "dungeon";
@@ -607,9 +632,9 @@ Events.on("npcDied", (npcId, enemyId, killerId, damagerIds) => {
 // ---------------------------------------------------------------------
 // ผู้เล่น
 // ---------------------------------------------------------------------
-Events.onClient("pkdun:hello", (p) => { pushMe(p); pushEntrances(p); applyPerks(p); lastStatus.delete(p.id); pushDrops(); });
-Events.onClient("pkdun:pick", (p) => { try { pick(p); } catch (err) { dbg("pick:", err.message); } });
-Events.onClient("pkdun:enter", (p, data) => {
+onClient("pkdun:hello", (p) => { pushMe(p); pushEntrances(p); applyPerks(p); lastStatus.delete(p.id); pushDrops(); });
+onClient("pkdun:pick", (p) => { try { pick(p); } catch (err) { dbg("pick:", err.message); } });
+onClient("pkdun:enter", (p, data) => {
   const d0 = parseD(data);
   const d = dun.list.find((x) => (x.entrances || []).some((e) => e.id === d0.id));
   dbg(`enter ${nameOf(p)} → ${d ? d.name : `?? (${d0.id})`} · อยู่ ${mapOf(p) || "แผนที่ใหญ่"} · ดันเจียนอยู่ ${d ? d.map || "แผนที่ใหญ่" : "-"}`);

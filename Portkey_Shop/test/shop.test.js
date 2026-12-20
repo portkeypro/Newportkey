@@ -251,4 +251,13 @@ t("console: ready line with this version", () => {
   yes(w.logs.some((l) => l.includes(`[Portkey_Shop] v${ver} ready: 1 shops`)), w.logs.join("\n"));
   yes(!w.logs.some((l) => /^E /.test(l)), w.logs.filter((l) => /^E /.test(l)).join("\n"));
 });
+// ---------------- v1.0.2 กันโกง: จำกัดความถี่ ----------------
+t("v1.0.2: sell spammed 25 times → only 20 go through, watcher told once", () => {
+  const { w, p, a } = setup({ buy: [{ itemId: "fang", price: 1 }] });
+  a.items.fang = 50;
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  for (let i = 0; i < 25; i++) w.shop.client["pkshop:sell"](p, { shopId: "s1", itemId: "fang", qty: 1 });
+  eq([a.items.fang, a.money], [30, 20]);
+  eq(w.logs.filter((l) => /WATCH .*pkshop:sell/.test(l)).length, 1, w.logs.join("\n"));
+});
 done();

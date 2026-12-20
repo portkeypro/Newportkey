@@ -21,7 +21,32 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.7.1";
+const VERSION = "1.7.2";
+
+// v1.7.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfish:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
+// เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
+const guardApi = () => { try { const g = Exports.get("sixski-admin", "api"); return g && typeof g.report === "function" ? g : null; } catch { return null; } };
+function watch(player, what, pts, detail) {
+  const g = guardApi();
+  try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
+  console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
+}
+const RATE = { "pkfish:cast": [10, 10000], "pkfish:fightEnd": [10, 10000], "pkfish:shopAct": [30, 10000] };
+const rateSeen = new Map();
+function rateOk(player, name) {
+  const [max, ms] = RATE[name] || [60, 5000];
+  const g = guardApi();
+  try { if (g && typeof g.rate === "function") return g.rate(player, name, max, ms, { res: RES }); } catch (e) { console.error(`[${RES}] rate failed: ${e && e.message}`); }
+  const k = `${player && player.id}|${name}`, t = Date.now(), a = (rateSeen.get(k) || []).filter((x) => x > t - ms); a.push(t); rateSeen.set(k, a);
+  if (a.length === max + 1) watch(player, `ส่ง "${name}" ถี่ผิดปกติ`, 1);
+  return a.length <= max;
+}
+function onClient(name, fn) {
+  Events.onClient(name, (player, ...rest) => {
+    try { if (!rateOk(player, name)) return; } catch (e) { console.error(`[${RES}] guard ${name} failed: ${e && e.message}`); }
+    return fn(player, ...rest);
+  });
+}
 const TICK_MS = 250;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -551,7 +576,7 @@ function fightEnd(p, s, win) {
   if (s.phase !== "fight" || !s.fight) return null;
   const f = s.fight, took = now() - f.start;
   s.fight = null;
-  if (win && took < f.minMs) { console.warn(`[${RES}] ${nameOf(p)} won the fish minigame too fast (${took}ms < ${Math.round(f.minMs)}ms) - not counted`); win = false; }
+  if (win && took < f.minMs) { console.warn(`[${RES}] ${nameOf(p)} won the fish minigame too fast (${took}ms < ${Math.round(f.minMs)}ms) - not counted`); watch(p, "ชนะมินิเกมตกปลาเร็วผิดปกติ", 2, `${took}ms < ${Math.round(f.minMs)}ms`); win = false; }
   if (!win) { reset(s); send(p, "pkfish:phase", { phase: "idle" }); notify(p, "ปลาดิ้นหลุดไปแล้ว ร่ายใหม่เพื่อเหวี่ยงเบ็ดอีกครั้ง", "bad"); return null; }
   return landFish(p, s, f.fish, f.tier);
 }
@@ -848,8 +873,8 @@ function shopAct(p, d) {
 const spotsView = () => ({ list: config.spots.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, r: radiusCm(s) })) });
 const pushSpots = (p) => send(p, "pkfish:spots", spotsView());
 const pushSpotsAll = () => { for (const p of all()) pushSpots(p); };
-Events.onClient("pkfish:hello", (p) => { pushSpots(p); pushShops(p); const s = states.get(p.id); send(p, "pkfish:phase", { phase: s ? s.phase : "idle" }); });
-Events.onClient("pkfish:shopOpen", (p, raw) => {
+onClient("pkfish:hello", (p) => { pushSpots(p); pushShops(p); const s = states.get(p.id); send(p, "pkfish:phase", { phase: s ? s.phase : "idle" }); });
+onClient("pkfish:shopOpen", (p, raw) => {
   const d = parse(raw);
   try {
     const sh = shopNear(p, String(d.id || ""));
@@ -860,20 +885,20 @@ Events.onClient("pkfish:shopOpen", (p, raw) => {
     pushShopView(p, sh);
   } catch (e) { console.error(`[${RES}] shopOpen failed for ${nameOf(p)}: ${e && e.message}`); }
 });
-Events.onClient("pkfish:shopAct", (p, raw) => {
+onClient("pkfish:shopAct", (p, raw) => {
   const d = parse(raw);
   try { shopAct(p, { id: String(d.id || ""), op: String(d.op || ""), bait: String(d.bait || ""), itemId: String(d.itemId || ""), n: d.n }); }
   catch (e) { console.error(`[${RES}] shopAct failed for ${nameOf(p)}: ${e && e.message}`); }
 });
-Events.onClient("pkfish:shopClose", (p) => { openShops.delete(p.id); });
-Events.onClient("pkfish:cast", (p, raw) => {
+onClient("pkfish:shopClose", (p) => { openShops.delete(p.id); });
+onClient("pkfish:cast", (p, raw) => {
   const d = parse(raw);
   try { onCast(p, d.spell); } catch (e) { console.error(`[${RES}] cast failed for ${nameOf(p)}: ${e && e.message}`); }
 });
-Events.onClient("pkfish:quit", (p) => {
+onClient("pkfish:quit", (p) => {
   try { quit(p, st(p)); } catch (e) { console.error(`[${RES}] quit failed for ${nameOf(p)}: ${e && e.message}`); }
 });
-Events.onClient("pkfish:fightEnd", (p, raw) => {
+onClient("pkfish:fightEnd", (p, raw) => {
   const d = parse(raw);
   try { fightEnd(p, st(p), d.win === true); } catch (e) { console.error(`[${RES}] fightEnd failed for ${nameOf(p)}: ${e && e.message}`); }
 });
