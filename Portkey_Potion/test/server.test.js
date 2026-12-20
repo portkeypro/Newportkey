@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.9.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.9.1 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -914,6 +914,39 @@ test("v1.9.0 หม้ออย่างเดียว (ไม่มีโต�
   assert.ok(!W.objects[`pkpot_${s2.id}`] && W.objects[`pkpot_${s2.id}_cauldron`]);
   W.cmd(p, "/potioncheck");
   assert.ok(!p.chat.some((c) => c.includes("failed")));
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.9.1 ขยับ/หมุนละเอียด 0.1: โต๊ะ · หม้อ · แชท · เก็บแล้วโหลดใหม่ยังเป็นทศนิยม", () => {
+  const { W, p, dir } = setup();
+  const pose = () => W.page().state(p).stations[0].pose;
+  W.admin(p, "stationEdit", { id: "st1", turn: 90 }); // หันไป -90 (หน้า = -y)
+  W.admin(p, "stationEdit", { id: "st1", move: { fwd: 0.1 } });
+  assert.strictEqual(pose().y, -0.1); assert.strictEqual(pose().x, 120);
+  W.admin(p, "stationEdit", { id: "st1", move: { z: 0.3 } });
+  assert.strictEqual(pose().z, 10.3);
+  W.admin(p, "stationEdit", { id: "st1", turn: 0.1 });
+  assert.strictEqual(pose().yaw, -89.9);
+  W.admin(p, "stationEdit", { id: "st1", turn: -0.2 });
+  assert.strictEqual(pose().yaw, -90.1);
+  assert.strictEqual(W.objects.pkpot_st1.yaw, -90.1, "table object gets the fine yaw");
+  assert.strictEqual(W.objects.pkpot_st1.z, 10.3);
+  W.admin(p, "stationEdit", { id: "st1", part: "cauldron", nudge: { z: 0.1 } });
+  assert.strictEqual(W.page().state(p).stations[0].parts.cauldron.z, 92.1);
+  assert.strictEqual(W.objects.pkpot_st1_cauldron.z, 102.4, "10.3 + 92.1");
+  W.admin(p, "stationEdit", { id: "st1", part: "cauldron", nudge: { yaw: 0.5 } });
+  assert.strictEqual(W.page().state(p).stations[0].parts.cauldron.yaw, 0.5);
+  W.cmd(p, "/potionmove สูง 0.5");
+  assert.strictEqual(pose().z, 10.8);
+  W.cmd(p, "/potionrotate 0.1");
+  assert.strictEqual(pose().yaw, -90);
+  W.cmd(p, "/potionpart cauldron z -0.2");
+  assert.strictEqual(W.page().state(p).stations[0].parts.cauldron.z, 91.9);
+  W.admin(p, "stationEdit", { id: "st1", move: { fwd: 0.04 } });
+  assert.strictEqual(pose().y, -0.1, "below 0.1 rounds away");
+  const W2 = makeWorld(dir);
+  const s2 = W2.api().stations()[0];
+  assert.strictEqual(s2.z, 10.8); assert.strictEqual(s2.yaw, -90);
   assert.deepStrictEqual(W.errors, []);
 });
 

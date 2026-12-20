@@ -47,10 +47,10 @@
   // v1.9.0 ขยับ/หมุนทั้งโต๊ะ (หม้อและของบนโต๊ะตามไปด้วย)
   function placeRows(s) {
     const P = s.pose || {};
-    const mv = (k, l) => `<div class="pp-nudge"><span>${l}</span>${[-20, -5, -1, 1, 5, 20].map((v) => `<button class="btn sm" data-pp="tmove" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}</button>`).join("")}</div>`;
+    const mv = (k, l) => `<div class="pp-nudge"><span>${l}</span>${[-20, -5, -1, -0.1, 0.1, 1, 5, 20].map((v) => `<button class="btn sm" data-pp="tmove" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}</button>`).join("")}<button class="btn sm" data-pp="tmoveask" data-k="${k}" data-l="${esc(l)}" title="พิมพ์ค่าเอง">✎</button></div>`;
     return `<div class="sec h">🪵 ตำแหน่ง${s.noTable ? "หม้อ" : "โต๊ะ"} · x ${P.x} · y ${P.y} · z ${P.z} · หัน ${P.yaw}°</div>
       ${mv("fwd", "หน้า/หลัง")}${mv("side", "ซ้าย/ขวา")}${mv("z", "สูง/ต่ำ")}
-      <div class="pp-nudge"><span>หมุน</span>${[-90, -15, -5, 5, 15, 90].map((v) => `<button class="btn sm" data-pp="tturn" data-v="${v}">${v > 0 ? "+" : ""}${v}°</button>`).join("")}</div>
+      <div class="pp-nudge"><span>หมุน</span>${[-90, -15, -5, -1, -0.1, 0.1, 1, 5, 15, 90].map((v) => `<button class="btn sm" data-pp="tturn" data-v="${v}">${v > 0 ? "+" : ""}${v}°</button>`).join("")}<button class="btn sm" data-pp="tturnask" title="พิมพ์ค่าเอง">✎</button></div>
       <div class="pp-chips"><span class="pp-chip" data-pp="tface">🧭 หันหน้าเข้าหาฉัน</span><span class="pp-chip" data-pp="move" data-id="${esc(s.id)}">📌 ย้ายมาตรงที่ฉันยืน</span></div>
       <div class="pp-tip">หน่วยเป็นซม. · หน้า = ฝั่งที่คนยืนปรุง · หม้อ ชั้นวาง ท่อ น้ำเดือด และป้ายกำลังปรุง ขยับตามไปด้วย · คำสั่งแชท: /potionmove หน้า 10 · /potionrotate 15 · /potionrotate me</div>`;
   }
@@ -61,7 +61,7 @@
     sel = s.id;
     const st = s.status || {}, o = s.parts[part] || {};
     const pick = (X.stations || []).length > 1 ? `<div class="pp-chips">${X.stations.map((x) => `<span class="pp-chip ${x.id === s.id ? "on" : ""}" data-pp="sel" data-id="${esc(x.id)}">${esc(x.name)} · ${dm(x.d)}</span>`).join("")}</div>` : "";
-    const nudge = (k, vals, l, unit) => `<div class="pp-nudge"><span>${l} (${o[k]}${unit})</span>${vals.map((v) => `<button class="btn sm" data-pp="nudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}${unit}</button>`).join("")}</div>`;
+    const nudge = (k, vals, l, unit) => `<div class="pp-nudge"><span>${l} (${o[k]}${unit})</span>${vals.map((v) => `<button class="btn sm" data-pp="nudge" data-k="${k}" data-v="${v}">${v > 0 ? "+" : ""}${v}${unit}</button>`).join("")}<button class="btn sm" data-pp="nudgeask" data-k="${k}" data-l="${esc(l)}" title="พิมพ์ค่าเอง">✎</button></div>`;
     const M = X.msearch || { q: "", list: [], total: 0 };
     const head = `${pick}<div class="pp-head"><b>🧪 ${esc(s.name)}</b><button class="btn sm" data-pp="go" data-id="${esc(s.id)}">📍 วาร์ปไปดู</button></div>
       <div class="sec h">🪵 แบบโต๊ะ · ตอนนี้: ${esc(mName(s))}${st.table && !ok(st.table) ? ` · ⚠️ ${esc(st.table)}` : ""}</div>
@@ -85,7 +85,7 @@
       ${X.parts.filter(([k]) => k !== "cauldron").map(([k, l]) => SX.row("", `<span class="ic">${{ rack: "🗄", pipes: "🔧", liquid: "💧" }[k] || "🔧"}</span>`, k === "liquid" ? `${l} (โมเดลของเกม ยังไม่แน่ใจว่าพอดีหม้อ)` : `${l} (แบบห้องเรียนปรุงยา)`, `${s.parts[k].on ? "มี" : "ไม่มี"}${st[k] && !ok(st[k]) ? ` · ⚠️ ${esc(st[k])}` : ""}`, SX.sw(s.parts[k].on, `data-pp="pon" data-k="${k}"`), false)).join("")}
       <div class="sec h">↔️ ขยับ (ถ้าลอย จม หรือเบี้ยว)</div>
       <div class="pp-chips">${X.parts.map(([k, l]) => `<span class="pp-chip ${part === k ? "on" : ""}" data-pp="part" data-v="${k}">${esc(l)}</span>`).join("")}</div>
-      ${o.on ? `${nudge("z", [-20, -5, -1, 1, 5, 20], "สูง/ต่ำ", "")}${nudge("fwd", [-20, -5, 5, 20], "หน้า/หลัง", "")}${nudge("side", [-20, -5, 5, 20], "ซ้าย/ขวา", "")}${nudge("yaw", [-90, -15, 15, 90], "หมุน", "°")}
+      ${o.on ? `${nudge("z", [-20, -5, -1, -0.1, 0.1, 1, 5, 20], "สูง/ต่ำ", "")}${nudge("fwd", [-20, -5, -1, -0.1, 0.1, 1, 5, 20], "หน้า/หลัง", "")}${nudge("side", [-20, -5, -1, -0.1, 0.1, 1, 5, 20], "ซ้าย/ขวา", "")}${nudge("yaw", [-90, -15, -1, -0.1, 0.1, 1, 15, 90], "หมุน", "°")}
       <div class="pp-tip">หน่วยเป็นซม. · กดแล้ว${esc(lbl(X.parts, part))}ขยับในเกมทันที · หน้า = ฝั่งที่คนยืนปรุง</div>
       <div class="pp-chips"><span class="pp-chip" data-pp="preset">↩ ตำแหน่งเริ่มต้น</span><span class="pp-chip" data-pp="respawn">🔄 วางใหม่</span></div>` : `<div class="pp-tip">${esc(lbl(X.parts, part))}ปิดอยู่</div>`}
       ${find}`;
@@ -170,6 +170,9 @@
       if (a === "respawn") { act("stationEdit", { id: cur.id, respawn: true }); return true; }
       if (a === "boil") { act("stationEdit", { id: cur.id, boil: d0.v }); return true; }
       if (a === "tmove") { act("stationEdit", { id: cur.id, move: { [d0.k]: Number(d0.v) } }); return true; }
+      if (a === "tmoveask") { askNum(`ขยับโต๊ะ ${d0.l}`, 0, "ซม. (ลบ = อีกทาง · ทศนิยมได้ เช่น 0.3)", -500, 500, (n) => act("stationEdit", { id: cur.id, move: { [d0.k]: n } })); return true; }
+      if (a === "tturnask") { askNum("หมุนโต๊ะ", 0, "องศา (ลบ = หมุนอีกทาง · ทศนิยมได้)", -360, 360, (n) => act("stationEdit", { id: cur.id, turn: n })); return true; }
+      if (a === "nudgeask") { const isYaw = d0.k === "yaw"; askNum(`ขยับ${lbl(X.parts, part)} ${d0.l}`, 0, isYaw ? "องศา (ทศนิยมได้)" : "ซม. (ทศนิยมได้)", isYaw ? -360 : -500, isYaw ? 360 : 500, (n) => act("stationEdit", { id: cur.id, part, nudge: { [d0.k]: n } })); return true; }
       if (a === "tturn") { act("stationEdit", { id: cur.id, turn: Number(d0.v) }); return true; }
       if (a === "tface") { act("stationEdit", { id: cur.id, faceMe: true }); return true; }
       if (a === "mdl") { act("stationEdit", { id: cur.id, model: d0.v }); return true; }

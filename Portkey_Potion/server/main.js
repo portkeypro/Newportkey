@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.9.0";
+const VERSION = "1.9.1";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -169,14 +169,16 @@ const isGamePath = (p) => /^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(String(p || ""));
 const isFxPath = (v) => typeof v === "string" && isGamePath(v) && !v.includes("..");
 const str = (v, n, d = "") => (String(v ?? "").trim().slice(0, n) || d);
 
+// v1.9.1 ตำแหน่ง/องศาละเอียด 0.1 (เดิมปัดเป็นเลขเต็ม)
+const r1 = (v) => Math.round(Number(v) * 10) / 10 || 0;
 function cleanPart(k, v) {
   const d = PARTS[k].def, o = v && typeof v === "object" ? v : {};
-  return { on: o.on === undefined ? d.on : !!o.on, fwd: Math.round(num(o.fwd, -PART_LIM.fwd, PART_LIM.fwd, d.fwd)), side: Math.round(num(o.side, -PART_LIM.side, PART_LIM.side, d.side)),
-    z: Math.round(num(o.z, -PART_LIM.z, PART_LIM.z, d.z)), yaw: Math.round(num(o.yaw, -180, 180, d.yaw)), scale: num(o.scale, 0.2, 5, d.scale) };
+  return { on: o.on === undefined ? d.on : !!o.on, fwd: r1(num(o.fwd, -PART_LIM.fwd, PART_LIM.fwd, d.fwd)), side: r1(num(o.side, -PART_LIM.side, PART_LIM.side, d.side)),
+    z: r1(num(o.z, -PART_LIM.z, PART_LIM.z, d.z)), yaw: r1(num(o.yaw, -180, 180, d.yaw)), scale: num(o.scale, 0.2, 5, d.scale) };
 }
 function cleanStation(s, i, c) {
   const parts = s.parts && typeof s.parts === "object" ? s.parts : {};
-  const o = { id: ID_RX.test(String(s.id || "")) ? String(s.id) : `st${i + 1}`, name: str(s.name, 30, `Station ${i + 1}`), x: Math.round(+s.x), y: Math.round(+s.y), z: Math.round(+s.z), yaw: num(s.yaw, -360, 360, 0), areaId: str(s.areaId, 40, "Overland"),
+  const o = { id: ID_RX.test(String(s.id || "")) ? String(s.id) : `st${i + 1}`, name: str(s.name, 30, `Station ${i + 1}`), x: r1(+s.x), y: r1(+s.y), z: r1(+s.z), yaw: r1(num(s.yaw, -360, 360, 0)), areaId: str(s.areaId, 40, "Overland"),
     model: MODELS[s.model] ? String(s.model) : c.model, cauldron: CAULDRONS[s.cauldron] ? String(s.cauldron) : c.cauldron,
     modelPath: isGamePath(s.modelPath) ? String(s.modelPath) : "", cauldronPath: isGamePath(s.cauldronPath) ? String(s.cauldronPath) : "",
     boil: ["on", "off"].includes(s.boil) ? s.boil : "auto",
@@ -484,7 +486,7 @@ const fxAtStation = (s) => { const at = cauldronAt(s); return { ...at, z: at.z +
 // ชิ้นส่วนบนโต๊ะ: ตำแหน่งเทียบกับโต๊ะ (fwd = ไปทางหน้าโต๊ะ/ฝั่งคนยืน · side = ขวา · z = สูงจากพื้น)
 function partPose(s, o) {
   const yr = (s.yaw * Math.PI) / 180;
-  return { x: Math.round(s.x + Math.cos(yr) * o.fwd - Math.sin(yr) * o.side), y: Math.round(s.y + Math.sin(yr) * o.fwd + Math.cos(yr) * o.side), z: Math.round(s.z + o.z), yaw: s.yaw + o.yaw, scale: o.scale };
+  return { x: r1(s.x + Math.cos(yr) * o.fwd - Math.sin(yr) * o.side), y: r1(s.y + Math.sin(yr) * o.fwd + Math.cos(yr) * o.side), z: r1(s.z + o.z), yaw: r1(s.yaw + o.yaw), scale: o.scale };
 }
 function partsOf(s) {
   const out = noTable(s) ? [] : [["table", tablePath(s), { x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale: 1 }, true]];
@@ -979,7 +981,7 @@ function pageState(p) {
 }
 const afterStations = () => { save("config"); saveAllNow(); pushStationsAll(); };
 const MOVE_MAX = 500; // ซม. ต่อครั้ง
-const normYaw = (v) => Math.round(((((Math.round(v) % 360) + 540) % 360) - 180)) || 0;
+const normYaw = (v) => r1(((((r1(v) % 360) + 540) % 360) - 180));
 // เปลี่ยนเป็น/จาก "ไม่มีโต๊ะ": หม้อลงพื้น (สูง 0) · กลับมามีโต๊ะ หม้อขึ้นบนโต๊ะ (สูงเริ่มต้น) · แตะเฉพาะค่าที่ยังเป็นค่าเริ่มต้น
 function fitNoTable(s, was) {
   const now = noTable(s), c = s.parts.cauldron, def = PARTS.cauldron.def.z;
@@ -1001,7 +1003,7 @@ function editStation(p, s, d) {
     if (d.on !== undefined) { o.on = !!d.on; respawn = true; }
     if (d.nudge && typeof d.nudge === "object") for (const k of Object.keys(PART_LIM)) if (Number.isFinite(Number(d.nudge[k]))) {
       let v = o[k] + Number(d.nudge[k]);
-      if (k === "yaw") { v = ((Math.round(v) % 360) + 540) % 360 - 180; } else v = Math.round(num(v, -PART_LIM[k], PART_LIM[k], o[k]));
+      if (k === "yaw") { v = r1((((r1(v) % 360) + 540) % 360) - 180); } else v = r1(num(v, -PART_LIM[k], PART_LIM[k], o[k]));
       o[k] = v; respawn = true;
     }
     if (d.reset) { s.parts[part] = cleanPart(part, null); respawn = true; }
@@ -1010,7 +1012,7 @@ function editStation(p, s, d) {
   // v1.9.0 ขยับ/หมุนทั้งโต๊ะ (หม้อ ชั้นวาง ท่อ น้ำเดือด ป้าย ตามไปด้วย) · fwd = ไปทางหน้าโต๊ะ (ฝั่งคนยืนปรุง) · side = ขวา
   if (d.move && typeof d.move === "object") {
     const f = num(d.move.fwd, -MOVE_MAX, MOVE_MAX, 0), sd = num(d.move.side, -MOVE_MAX, MOVE_MAX, 0), z = num(d.move.z, -MOVE_MAX, MOVE_MAX, 0), yr = (s.yaw * Math.PI) / 180;
-    s.x = Math.round(s.x + Math.cos(yr) * f - Math.sin(yr) * sd) || 0; s.y = Math.round(s.y + Math.sin(yr) * f + Math.cos(yr) * sd) || 0; s.z = Math.round(s.z + z) || 0;
+    s.x = r1(s.x + Math.cos(yr) * f - Math.sin(yr) * sd); s.y = r1(s.y + Math.sin(yr) * f + Math.cos(yr) * sd); s.z = r1(s.z + z);
     respawn = true;
   }
   if (d.turn !== undefined && Number.isFinite(Number(d.turn))) { s.yaw = normYaw(s.yaw + num(d.turn, -360, 360, 0)); respawn = true; }
