@@ -12,7 +12,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.2.1";
+const VERSION = "3.3.0";
+// v3.3.0 🔁 วางหลายจุด: เลือกแม่แบบ (Z/C) แล้ววางต่อกันไปเรื่อยๆ ไม่ต้องเปิดเมนู · X ข้ามขั้นลากปรับ
 // v3.2.1 หน้าแอดมิน: คลิกการ์ด/แถว (ไม่ใช่ปุ่ม) ติดแล้ว · ช่องติ๊กทั้งหมดบนหัวรายการ · โหลดหน้าแอดมินด้วยเลขเวอร์ชันจริง
 // v3.2.0 กด G แล้วเข้าขั้นลากปรับ (ลูกศร + วงหมุน) ทุกแบบ · วงหมุนตอนเล็ง · ป้าย F แบบจุดลงทะเบียนเรียน (ปุ่ม F สีเขียว)
 // v3.1.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
@@ -1669,6 +1670,13 @@ const extActions = {
     return done ? `ใช้แม่แบบ "${tp.name}" กับ ${done} จุด${skipped ? ` · ข้าม ${skipped} จุดที่มีต้นปลูกอยู่ในช่องที่แม่แบบไม่มี` : ""}` : err("ใช้ไม่ได้: มีต้นปลูกอยู่ในช่องที่แม่แบบไม่มี");
   },
   // v2.3.0 วางกระถางจากแม่แบบแบบวางพร็อพ (กระถางตามจุดที่มอง · Q/E หมุน · G วาง · Backspace ยกเลิก) แล้วลากปรับละเอียด
+  // v3.3.0 🔁 วางหลายจุด: วาง › (ลากปรับ) › Enter แล้วกลับมาเล็งจุดต่อไป · Z/C เปลี่ยนแม่แบบ · X ข้ามขั้นลากปรับ
+  templateMulti(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const ids = tplData.list.map((t) => t.id); if (!ids.length) return err("ยังไม่มีแม่แบบ");
+    const idx = Math.max(0, ids.indexOf(String(p.tplId || "")));
+    return startMulti(actor, { ids, idx, n: 0, skip: !!p.skip }, true);
+  },
   templatePlace(actor, p) {
     const e = need(actor, "farmPoints"); if (e) return e;
     const tp = tplById(String(p.tplId || "")); if (!tp) return err("ไม่พบแม่แบบ");
@@ -1898,6 +1906,21 @@ const MAXN = { s: 6, m: 3, l: 2 };
 const RING_R = { s: 12, m: 18, l: 26 };
 const ARRANGE_R = { s: 20, m: 22, l: 26 };
 // ---- v2.3.0 วางกระถางแบบวางพร็อพ (kind "place") ----
+// v3.3.0 🔁 วางหลายจุด: ข้อมูลแผงในเกม + เริ่มเล็งแม่แบบที่เลือก (แม่แบบที่ถูกลบไปแล้วข้าม)
+function multiInfo(m) {
+  return { list: m.ids.map((id) => { const t = tplById(id); return t ? { id, name: t.name, prop: !!t.model } : null; }).filter(Boolean), idx: m.idx, n: m.n, skip: !!m.skip };
+}
+function startMulti(player, m, first = false) {
+  m.ids = m.ids.filter((id) => tplById(id));
+  if (!m.ids.length) { toast(player, "ไม่มีแม่แบบให้วางแล้ว", false); finish(player); return err("ไม่มีแม่แบบ"); }
+  m.idx = ((m.idx % m.ids.length) + m.ids.length) % m.ids.length;
+  const tp = tplById(m.ids[m.idx]);
+  const r = startPlace(player, { model: tp.model || "", scale: tp.scale || 1, tplId: tp.id, then: "giz", multi: m, title: `🔁 วางหลายจุด · ${tp.name}` });
+  if (r && r.error) { toast(player, r.error, false); if (!first) finish(player); return r; }
+  return null;
+}
+// จบวางหลายจุด: บอกจำนวนแล้วเปิดเมนูกลับ
+function multiEnd(player, m) { toast(player, m.n ? `วางไปทั้งหมด ${m.n} จุด · ขึ้นใน 🪴 จุดปลูกแล้ว` : "จบการวางหลายจุด"); finish(player); }
 function startPlace(actor, o) {
   if (o.model && (!props() || typeof props().spawn !== "function")) return err("ต้องเปิด Portkey_Props v1.3.0 ก่อน");
   const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
@@ -1905,7 +1928,7 @@ function startPlace(actor, o) {
   // v2.4.1 จุดกลางของช่องปลูกในแม่แบบอยู่ตรงหน้าพอดี (จุดหมุนของพร็อพบางอันไม่ได้อยู่กลางโต๊ะ)
   const tp0 = o.tplId ? tplById(o.tplId) : null, mid = slotsMid(tp0 && tp0.slots);
   const off = slotPos({ x: 0, y: 0, z: 0, yaw }, { f: mid.f, r: mid.r, u: 0 });
-  const b = { kind: "place", model: o.model, scale: o.scale || 1, tplId: o.tplId || "", then: o.then, name: o.name || "", title: o.title,
+  const b = { kind: "place", model: o.model, scale: o.scale || 1, tplId: o.tplId || "", then: o.then, name: o.name || "", title: o.title, multi: o.multi || null,
     pos: { x: f.x - off.x, y: f.y - off.y, z: f.z, yaw, areaId: at.areaId }, key: `${RES}-place-${actor.id}` };
   if (!b.model) { const tp = b.tplId ? tplById(b.tplId) : null; b.slots = tp ? cleanSlots(tp.slots) : groundSlots(); }
   startBuild(actor, b);
@@ -1964,7 +1987,8 @@ function placeDrop(player, b) {
   if (same) pt.name = `${pt.name} ${same + 1}`.slice(0, 30);
   save("points"); pushAll();
   const fresh = { propId: id, pointId: pt.id };
-  if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0 }, placed: pr.id }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
+  if (b.then === "giz" && b.multi && b.multi.skip) { b.multi.n++; toast(player, `วาง ${pt.name} แล้ว (${b.multi.n} จุด) · เล็งจุดต่อไปได้เลย`); startMulti(player, b.multi); return; }   // v3.3.0 ข้ามขั้นลากปรับ
+  if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pr.x, y: pr.y, z: pr.z, yaw: pr.yaw || 0 }, placed: pr.id, multi: b.multi }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
   const size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
   // v3.2.0 กด G แล้วเข้าขั้นลากปรับก่อน (ลูกศร 3 แกน + วงหมุนสีทอง) · Enter = ไปขั้นตั้งช่องปลูกต่อ
   const setup = { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
@@ -1984,7 +2008,8 @@ function placeDropGround(player, b, tp) {
   pointsData.list.push(pt);
   save("points"); pushAll();
   log("farmPoint", player, null, { create: pt.name, ground: true, template: tp ? tp.name : "" });
-  if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 }, placedGround: true }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
+  if (b.then === "giz" && b.multi && b.multi.skip) { b.multi.n++; toast(player, `วาง ${pt.name} แล้ว (${b.multi.n} จุด) · เล็งจุดต่อไปได้เลย`); startMulti(player, b.multi); return; }   // v3.3.0 ข้ามขั้นลากปรับ
+  if (b.then === "giz") { startBuild(player, { kind: "giz", mode: "pot", pointId: pt.id, start: { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 }, placedGround: true, multi: b.multi }); toast(player, `วาง ${pt.name} แล้ว · ลากลูกศรปรับละเอียด แล้วกด Enter`); return; }
   const size = SIZES.find((z) => (pt.slots[z] || []).length) || "s";
   // v3.2.0 กด G แล้วเข้าขั้นลากปรับก่อน (ลูกศร 3 แกน + วงหมุนสีทอง) · Enter = ไปขั้นตั้งช่องปลูกต่อ
   const setup = { kind: "setup", step: 2, pointId: pt.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(pt.slots), adj: clone(pt.adj || {}) },
@@ -2005,7 +2030,9 @@ onClient("pkfarm:placeOp", (player, d) => {
   const b = builds.get(player.id); if (!b || b.kind !== "place" || !d) return;
   if (!can(player, "farmPoints")) return stopBuild(player);
   const op = String(d.op || "");
-  if (op === "cancel") { toast(player, "ยกเลิก ไม่วางกระถาง"); return finish(player); }
+  if (op === "cancel") { if (b.multi) return multiEnd(player, b.multi); toast(player, "ยกเลิก ไม่วางกระถาง"); return finish(player); }
+  if (op === "tpl" && b.multi) { b.multi.idx += Number(d.v) < 0 ? -1 : 1; placeDropGhosts(b); return startMulti(player, b.multi); }   // v3.3.0 Z/C เปลี่ยนแม่แบบ
+  if (op === "skip" && b.multi) { b.multi.skip = !b.multi.skip; send(player, "pkfarm:placeMulti", multiInfo(b.multi)); toast(player, b.multi.skip ? "ข้ามขั้นลากปรับ: เปิด (กด G = บันทึกเลย)" : "ข้ามขั้นลากปรับ: ปิด"); return; }
   if (op === "drop") { placeDropGhosts(b); return placeDrop(player, b); }
   if (op === "plants" && !b.model) { b.showPlants = !!d.v; if (b.showPlants) placeSlotGhosts(b); else { for (const g of b.pg || []) dropObject(g.key); b.pg = []; } }
 });
@@ -2150,7 +2177,7 @@ function startBuild(player, b) {
   else if (b.kind === "hp") sendHp(player, b);
   else if (b.kind === "got") sendGotPos(player, b);
   else if (b.kind === "hva") { hvaPlant(b); sendHva(player, b); }
-  else if (b.kind === "place") { placeShow(b); send(player, "pkfarm:place", { on: true, title: b.title, yaw: b.pos.yaw, area: b.model ? null : areaOf(b.slots), ground: !b.model }); }
+  else if (b.kind === "place") { placeShow(b); send(player, "pkfarm:place", { on: true, title: b.title, yaw: b.pos.yaw, area: b.model ? null : areaOf(b.slots), ground: !b.model, multi: b.multi ? multiInfo(b.multi) : null }); }
   else {
     if (b.step === 1) { b.near = ""; b.nearTimer = setInterval(() => nearTick(player, b), 400); nearTick(player, b); }
     sendSetup(player, b);
@@ -2498,10 +2525,14 @@ onClient("pkfarm:gizOp", (player, d) => {
     startBuild(player, back); return;
   }
   if (op === "cancel") {
-    if (b.placedGround) { deletePoint(pt, null); save("points"); pushAll(); toast(player, "ยกเลิก ไม่วางแปลงนี้"); return finish(player); }
-    if (b.placed) { try { props().remove(b.placed); } catch { /* ไม่เป็นไร */ } deletePoint(pt, null); toast(player, "ยกเลิก ไม่วางกระถางนี้"); return finish(player); }
+    if (b.placedGround) { deletePoint(pt, null); save("points"); pushAll(); toast(player, "ยกเลิก ไม่วางแปลงนี้"); return b.multi ? startMulti(player, b.multi) : finish(player); }
+    if (b.placed) { try { props().remove(b.placed); } catch { /* ไม่เป็นไร */ } deletePoint(pt, null); toast(player, "ยกเลิก ไม่วางกระถางนี้"); return b.multi ? startMulti(player, b.multi) : finish(player); }
     movePot(pt, b.start); toast(player, "ยกเลิก กลับไปที่เดิมแล้ว");
-  } else if (op === "done") { save("points"); pushAll(); toast(player, b.placed || b.placedGround ? `วาง ${pt.name} แล้ว · ขึ้นใน 🪴 จุดปลูกแล้ว` : `บันทึก ${pt.name} แล้ว`); }
+  } else if (op === "done") {
+    save("points"); pushAll();
+    if (b.multi) { b.multi.n++; toast(player, `วาง ${pt.name} แล้ว (${b.multi.n} จุด) · เล็งจุดต่อไปได้เลย`); return startMulti(player, b.multi); }   // v3.3.0 กลับไปเล็งต่อ
+    toast(player, b.placed || b.placedGround ? `วาง ${pt.name} แล้ว · ขึ้นใน 🪴 จุดปลูกแล้ว` : `บันทึก ${pt.name} แล้ว`);
+  }
   else return;
   finish(player);
 });

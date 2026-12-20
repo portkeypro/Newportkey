@@ -19,7 +19,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.2\.1 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.3\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -173,7 +173,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.2\.1/.test(txt), txt);
+  yes(/ฟาร์ม v3\.3\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -232,5 +232,50 @@ t("v3.2.0 ขั้นลากปรับ: ยกเลิก = กลับ�
   const id = w2.farm.run(`builds.get(${p2.id}).pointId`);
   w2.farm.run(`stopBuild(PlayerManager.getAll()[0])`);
   eq(w2.farm.run(`!!pointById("${id}")`), false, "temp point removed");
+});
+t("v3.3.0 🔁 วางหลายจุด: วาง › ลากปรับ › Enter แล้วกลับมาเล็งต่อ · Z/C เปลี่ยนแม่แบบ · X ข้ามลากปรับ · Backspace จบ", () => {
+  const T1 = { id: "tg1", name: "แปลงเล็ก", model: "", scale: 1, slots: { s: [{ r: 0, f: 0, u: 0 }], m: [], l: [] }, adj: {} };
+  const T2 = { id: "tg2", name: "แปลงใหญ่", model: "", scale: 1, slots: { s: [], m: [{ r: 0, f: 0, u: 0 }], l: [] }, adj: {} };
+  const w = world({ farmData: base({ "templates.json": { list: [T1, T2] } }) });
+  const p = w.mkP(1, "Admin");
+  const B = () => w.farm.run(`(() => { const b = builds.get(${p.id}); return b ? { kind: b.kind, tpl: b.tplId, m: b.multi && { n: b.multi.n, idx: b.multi.idx, skip: b.multi.skip } } : null; })()`);
+  const nPts = () => w.farm.run("pointsData.list.length");
+  const r = page(w).act(p, "templateMulti", { tplId: "tg1" });
+  yes(!(r && r.error), JSON.stringify(r));
+  eq(B().kind, "place"); eq(B().tpl, "tg1");
+  const pl = last(p, "pkfarm:place");
+  yes(pl.on && pl.multi && pl.multi.list.length === 2 && pl.multi.idx === 0, JSON.stringify(pl));
+  const before = nPts();
+  call(w, p, "pkfarm:placeOp", { op: "drop" });
+  eq(B().kind, "giz", "G → ลากปรับ");
+  call(w, p, "pkfarm:gizOp", { op: "done" });
+  eq(B().kind, "place", "Enter → กลับไปเล็งต่อ (ไม่ปิดโหมด)");
+  eq(B().m.n, 1); eq(nPts(), before + 1, "บันทึกจุดแรกแล้ว");
+  call(w, p, "pkfarm:placeOp", { op: "tpl", v: 1 });
+  eq(B().tpl, "tg2", "C → แม่แบบถัดไป"); eq(last(p, "pkfarm:place").multi.idx, 1);
+  call(w, p, "pkfarm:placeOp", { op: "tpl", v: 1 });
+  eq(B().tpl, "tg1", "วนกลับแม่แบบแรก");
+  call(w, p, "pkfarm:placeOp", { op: "skip" });
+  eq(B().m.skip, true); eq(last(p, "pkfarm:placeMulti").skip, true);
+  call(w, p, "pkfarm:placeOp", { op: "drop" });
+  eq(B().kind, "place", "ข้ามลากปรับ: G = บันทึกแล้วเล็งต่อ");
+  eq(B().m.n, 2); eq(nPts(), before + 2);
+  call(w, p, "pkfarm:placeOp", { op: "skip" });
+  call(w, p, "pkfarm:placeOp", { op: "drop" });
+  call(w, p, "pkfarm:gizOp", { op: "cancel" });
+  eq(B().kind, "place", "ยกเลิกตอนลากปรับ = ลบแค่จุดนั้น แล้วเล็งต่อ");
+  eq(nPts(), before + 2, "จุดที่ยกเลิกถูกลบ");
+  call(w, p, "pkfarm:placeOp", { op: "cancel" });
+  eq(B(), null, "Backspace ตอนเล็ง = จบ");
+  eq(nPts(), before + 2);
+  yes(w.farm.run("pointsData.list.every((x) => !x.temp)"), "ไม่มีจุดชั่วคราวค้าง");
+});
+t("v3.3.0 วางหลายจุด: ไม่มีแม่แบบ = แจ้งเตือน · ไม่มีสิทธิ์จุดปลูก = ไม่ได้", () => {
+  const w = world({ farmData: base() });
+  const r = page(w).act(w.mkP(1, "Admin"), "templateMulti", {});
+  yes(r && r.error, JSON.stringify(r));
+  const w2 = world({ farmData: base({ "templates.json": { list: [{ id: "x", name: "x", model: "", slots: { s: [{ r: 0, f: 0, u: 0 }], m: [], l: [] }, adj: {} }] } }), perms: () => false });
+  const r2 = page(w2).act(w2.mkP(1), "templateMulti", { tplId: "x" });
+  yes(r2 && r2.error, JSON.stringify(r2));
 });
 done();

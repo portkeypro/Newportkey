@@ -17,6 +17,13 @@
   body.walk .gp { opacity: .92; }
   .gp h2 { margin: 0; font-family: Taviraj, serif; font-weight: 600; font-size: 19px; color: #f3d58e; word-break: break-word; }
   .t { color: #c8d3d9; font-size: 12.5px; line-height: 1.55; }
+  #multiBox { margin-bottom: 8px; }
+  #multiBox .mh { color: #f3d58e; font-weight: 700; margin-bottom: 5px; }
+  #multiBox .ml { max-height: 190px; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
+  #multiBox .mi { padding: 4px 8px; border-radius: 5px; border: 1px solid rgba(255,255,255,.08); color: #c8d3d9; font-size: 12.5px; }
+  #multiBox .mi.on { background: linear-gradient(90deg, rgba(217,180,106,.35), rgba(217,180,106,.1)); border-color: #d9b46a; color: #fff; font-weight: 700; }
+  #multiBox .mk { margin-top: 6px; color: #9fb0ba; font-size: 12px; line-height: 1.6; }
+  #multiBox .mk b.on { color: #5dff70; }
   .m { color: #8fa3ad; font-size: 12px; }
   .hr { border-top: 1px solid #2c4658; }
   button { font-family: inherit; }
@@ -181,6 +188,7 @@
     </div>
   </div>
   <div data-show="place">
+    <div data-show="multi" id="multiBox"></div>
     <div class="t">เดินและหมุนกล้องได้ตามปกติ · <b class="val">มองไปที่พื้น</b> กระถางจะตามจุดที่มอง</div>
     <div class="keys" style="border:none;padding:0">
       <kbd>Q</kbd> / <kbd>E</kbd> หมุน (ค้าง <kbd>Shift</kbd> = หมุนช้า)<br>
@@ -244,6 +252,17 @@
     }
     if (hp && st.hp) { $("hZ").textContent = st.hp.harvestZ; $("hS").textContent = "×" + st.hp.harvestScale; $("lZ").textContent = st.hp.labelZ; $("lS").textContent = "×" + st.hp.labelScale; }
     show("place", place);
+    // v3.3.0 🔁 วางหลายจุด: รายชื่อแม่แบบ (อันที่เลือก = แถบทอง) · Z/C เปลี่ยน · X ข้ามขั้นลากปรับ
+    const m = place && st.multi;
+    show("multi", !!m);
+    if (m) {
+      const list = Array.isArray(m.list) ? m.list : [], idx = Number(m.idx) || 0;
+      $("multiBox").innerHTML = `<div class="mh">🔁 วางหลายจุด · วางแล้ว <b>${Number(m.n) || 0}</b> จุด</div>
+        <div class="ml">${list.map((t, i) => `<div class="mi${i === idx ? " on" : ""}">${t.prop ? "🪴" : "🟩"} ${esc(t.name)}</div>`).join("")}</div>
+        <div class="mk"><kbd>Z</kbd> / <kbd>C</kbd> เปลี่ยนแม่แบบ · <kbd>X</kbd> ข้ามขั้นลากปรับ: <b class="${m.skip ? "on" : ""}">${m.skip ? "เปิด (G = บันทึกเลย)" : "ปิด"}</b><br>
+        <kbd>Enter</kbd> ตอนลากปรับ = บันทึกแล้วเล็งต่อ · <kbd>Backspace</kbd> ตอนเล็ง = จบ</div>`;
+      const cur = $("multiBox").querySelector(".mi.on"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
+    }
     $("acts").style.display = place ? "none" : "";
     show("setup", setup); show("s1", setup && step === 1); show("s2", setup && step === 2); show("s3", setup && step === 3); show("pot", !setup && !can && !place && !hp); show("can", can); show("drag", (!setup && !hp) || step === 3);
     show("tpledit", setup && !!st.tplEdit);

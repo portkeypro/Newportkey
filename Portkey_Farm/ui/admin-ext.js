@@ -551,6 +551,7 @@
             <div class="fp-steps">
               <button class="btn blue" data-fp-tplpv="${esc(t.id)}">👁 ดูแม่แบบตรงหน้า</button>
               <button class="btn gold" data-fp-tplplace="${esc(t.id)}">📍 ${t.model ? "วางกระถางจากแม่แบบนี้" : "วางช่องปลูกจากแม่แบบนี้"}</button>
+              <button class="btn gold" data-fp-tplmulti="${esc(t.id)}" title="วางต่อกันหลายจุดโดยไม่ต้องเปิดเมนู · Z/C เปลี่ยนแม่แบบในเกม">🔁 วางหลายจุด</button>
             </div>
             <div class="fp-note">กดแล้วเมนูจะปิดชั่วคราว (กด Home = เสร็จ กลับหน้านี้) · วาง: มองที่พื้น · Q/E หมุน · G วาง · Backspace ยกเลิก · กระถางที่วางจะขึ้นใน 🪴 จุดปลูก</div>
           </div></div>
@@ -1123,6 +1124,13 @@
     if (d.fpTplupd && ptSel) { act("templateSave", { id: ptSel, name: tplNameNow(), tplId: d.fpTplupd }); tplName = ""; return true; }
     if (d.fpTplapply && ptSel) { if (await A.confirm("ใช้แม่แบบนี้กับกระถางที่เลือก? (ช่องปลูกและค่าปรับพืชจะเปลี่ยนตามแม่แบบ)")) { act("templateApply", { tplId: d.fpTplapply, id: ptSel }); } return true; }
     if (d.fpTpldel) { if (await A.confirm("ลบแม่แบบนี้? (กระถางที่วางไปแล้วยังอยู่)")) act("templateDelete", { id: d.fpTpldel }); return true; }
+    if (d.fpTplmulti) {   // v3.3.0 🔁 วางหลายจุด: เมนูปิด วางต่อกันไปเรื่อยๆ · Home = จบ
+      const t = (F().templates || []).find((x) => x.id === d.fpTplmulti);
+      tplOpen = false;
+      act("templateMulti", { tplId: d.fpTplmulti });
+      mini({ persistent: true, title: "🔁 วางหลายจุด", label: t ? t.name : "", lines: [["Z / C", "เปลี่ยนแม่แบบ"], ["Q / E", "หมุน"], ["G", "วาง"], ["Enter", "บันทึกแล้วเล็งจุดต่อไป"], ["X", "ข้ามขั้นลากปรับ"], ["Backspace", "จบ (ตอนเล็ง)"]], info: "จุดที่วางจะขึ้นใน 🪴 จุดปลูก", onStop: () => act("buildStop", {}) });
+      return true;
+    }
     if (d.fpTplplace) {
       const t = (F().templates || []).find((x) => x.id === d.fpTplplace);
       tplOpen = false;
