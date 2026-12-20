@@ -8,6 +8,8 @@
   body.hide > * { display: none !important; }
   .hint { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(10, 30, 40, .82); border: 1.5px solid #5fb7c9; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
   .hint.show { display: block; }
+  .hint { transition: opacity .6s ease; }
+  .hint.faded { opacity: 0; } /* v1.7.3 ป้ายจุดตกปลาจางหายหลังเดินเข้าจุด */
   .wait { position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%); font-size: 18px; font-weight: 800; color: #bfe6ef; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.6); display: none; }
   .wait small { font-size: 13px; font-weight: 700; color: #9fc6cf; }
   .wait.show { display: block; animation: bob 1.6s ease-in-out infinite; }
@@ -147,7 +149,15 @@
     t.textContent = msg; t.className = `toast show ${kind || ""}`;
     clearTimeout(tt); tt = setTimeout(() => { t.className = "toast"; }, 3200);
   }
-  on("fish:near", (d) => { nearName = d && d.near ? (d.name || "จุดตกปลา") : ""; drawHint(); });
+  // v1.7.3 เดินเข้าจุด = โชว์ป้าย แล้วจางหายเมื่อครบ fade วินาที (0 = โชว์ตลอด) · ออกจากจุดแล้วเข้าใหม่ = โชว์อีกครั้ง
+  let hintT = null;
+  on("fish:near", (d) => {
+    nearName = d && d.near ? (d.name || "จุดตกปลา") : "";
+    clearTimeout(hintT); $("hint").classList.remove("faded");
+    const fade = Number(d && d.fade);
+    if (nearName && fade > 0) hintT = setTimeout(() => $("hint").classList.add("faded"), fade * 1000);
+    drawHint();
+  });
   on("fish:phase", (d) => {
     phase = (d && d.phase) || "idle";
     drawHint();

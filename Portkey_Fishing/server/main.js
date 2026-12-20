@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.7.2";
+const VERSION = "1.7.3";
 
 // v1.7.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfish:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -155,6 +155,8 @@ const WAIT_STYLES = {
 const DEFAULT_CONFIG = {
   spots: [],
   spotRadiusM: 8,
+  // v1.7.3 ป้าย "🎣 จุด · ร่ายเวทใส่น้ำเพื่อเหวี่ยงเบ็ด" โชว์ตอนเดินเข้าจุด แล้วจางหายเมื่อครบกี่วินาที · 0 = โชว์ตลอด
+  hintFadeSec: 5,
   // ร้าน (สร้างในเมนูแอดมิน › 🎣 ตกปลา) · shopRangeM = ระยะกด E
   shops: [],
   shopRangeM: 3,
@@ -308,6 +310,7 @@ function cleanConfig(c) {
     waitAnim: (() => { const w = c.waitAnim && typeof c.waitAnim === "object" ? c.waitAnim : {}; return { style: WAIT_STYLES[w.style] ? w.style : D.waitAnim.style, swapMs: Math.round(num(w.swapMs, 1000, 60000, D.waitAnim.swapMs)) }; })(),
     spots: (Array.isArray(c.spots) ? c.spots : []).map(cleanSpot).filter(Boolean).slice(0, 200),
     spotRadiusM: num(c.spotRadiusM, 1, 100, D.spotRadiusM),
+    hintFadeSec: Math.round(num(c.hintFadeSec, 0, 120, D.hintFadeSec)),
     shops: (() => { const out = [], ids = new Set(); (Array.isArray(c.shops) ? c.shops : []).forEach((x, i) => { const v = cleanShop(x, i); if (v && !ids.has(v.id)) { ids.add(v.id); out.push(v); } }); return out.slice(0, 50); })(),
     shopRangeM: num(c.shopRangeM, 1, 20, D.shopRangeM),
     bait: cleanBait(c.bait),
@@ -870,7 +873,7 @@ function shopAct(p, d) {
 // ---------------------------------------------------------------------
 // จากฝั่งผู้เล่น
 // ---------------------------------------------------------------------
-const spotsView = () => ({ list: config.spots.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, r: radiusCm(s) })) });
+const spotsView = () => ({ list: config.spots.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, r: radiusCm(s) })), hintFadeSec: config.hintFadeSec });
 const pushSpots = (p) => send(p, "pkfish:spots", spotsView());
 const pushSpotsAll = () => { for (const p of all()) pushSpots(p); };
 onClient("pkfish:hello", (p) => { pushSpots(p); pushShops(p); const s = states.get(p.id); send(p, "pkfish:phase", { phase: s ? s.phase : "idle" }); });
@@ -1104,7 +1107,7 @@ function setTiming(p, d) {
 function pageState(p) {
   return {
     admin: can(p, "fishAdmin"), currency: currency(), bag: !!bag(), npcApi: hasCharacter(), objApi: hasWorldObject(),
-    spotRadiusM: config.spotRadiusM, shopRangeM: config.shopRangeM, baitNeed: config.bait.need,
+    spotRadiusM: config.spotRadiusM, hintFadeSec: config.hintFadeSec, shopRangeM: config.shopRangeM, baitNeed: config.bait.need,
     spots: config.spots.map((x) => ({ id: x.id, name: x.name, r: Math.round(radiusCm(x) / 100), custom: !!x.r, d: mOf(p, x), faced: Number.isFinite(x.yaw) })),
     timing: timingView(),
     shops: config.shops.map((x) => ({ id: x.id, name: x.name, type: x.type, npc: x.npc, stall: { ...x.stall }, d: mOf(p, x), status: shopStatus.get(x.id) || null })),
@@ -1224,6 +1227,7 @@ const ADMIN = {
     if (d.baitNeed !== undefined) config.bait.need = !!d.baitNeed;
     if (d.shopRangeM !== undefined) { config.shopRangeM = num(d.shopRangeM, 1, 20, config.shopRangeM); pushShopsAll(); }
     if (d.spotRadiusM !== undefined) { config.spotRadiusM = num(d.spotRadiusM, 1, 100, config.spotRadiusM); pushSpotsAll(); }
+    if (d.hintFadeSec !== undefined) { config.hintFadeSec = Math.round(num(d.hintFadeSec, 0, 120, config.hintFadeSec)); pushSpotsAll(); } // v1.7.3
     save("config");
     return "บันทึกแล้ว";
   },

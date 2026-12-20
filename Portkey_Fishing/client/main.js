@@ -43,13 +43,14 @@
     setTimeout(() => { if (view === id && !ready) { ready = true; const q = queue; queue = []; for (const [ev, d] of q) { try { Web.emit(id, ev, d); } catch { /* ไม่เป็นไร */ } } } }, 2000);
   }
 
+  let hintFade = 5; // v1.7.3 ป้ายจุดตกปลาจางหายหลังกี่วินาที (0 = โชว์ตลอด)
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
   function scan() {
     const at = myPos();
     let best = null;
     if (at) for (const s of spots) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
     const n = best ? best.s.id : null;
-    if (n !== near) { near = n; emit("fish:near", { near: !!best, name: best ? best.s.name : "" }); }
+    if (n !== near) { near = n; emit("fish:near", { near: !!best, name: best ? best.s.name : "", fade: hintFade }); }
     let bs = null;
     if (at) for (const s of shops) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!bs || d < bs.d)) bs = { s, d }; }
     const ns = bs ? bs.s.id : null;
@@ -165,7 +166,7 @@
     ensureView();
     on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); emit("fish:hide", { hide: otherUi }); });
     on("localSpellCast", (spell) => { if (uiBusy()) return; toServer("pkfish:cast", { spell: String(spell || "") }); });
-    on("pkfish:spots", (raw) => { const d = parse(raw) || {}; spots = Array.isArray(d.list) ? d.list : []; near = undefined; scan(); });
+    on("pkfish:spots", (raw) => { const d = parse(raw) || {}; spots = Array.isArray(d.list) ? d.list : []; if (d.hintFadeSec !== undefined) { const n = Number(d.hintFadeSec); hintFade = Number.isFinite(n) && n >= 0 ? n : 5; } near = undefined; scan(); });
     on("pkfish:phase", (raw) => {
       const d = parse(raw) || {};
       phase = String(d.phase || "idle");
