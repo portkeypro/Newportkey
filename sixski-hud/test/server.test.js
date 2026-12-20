@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.3.4 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.4.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.3.4");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.4.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -224,6 +224,24 @@ test("layout is cleaned and reset works", () => {
   assert.strictEqual(p.last("sxhud:layout"), null);
   w.client("sxhud:layout", p, { layout: "junk" });
   assert.ok(w.errors.some((e) => e.includes("bad layout")), "bad layout logged");
+});
+
+test("v2.4.0 vial label size: default 200%, clamped 100-300, kept, sent, in /checkhud", () => {
+  const dir = tmp();
+  const w = makeWorld(dir);
+  assert.strictEqual(w.api().getConfig().hud.labelPct, 200);
+  w.api().setConfig({ hud: { labelPct: 999 } });
+  assert.strictEqual(w.api().getConfig().hud.labelPct, 300, "max 300");
+  w.api().setConfig({ hud: { labelPct: 10 } });
+  assert.strictEqual(w.api().getConfig().hud.labelPct, 100, "min 100");
+  w.api().setConfig({ hud: { labelPct: 150 } });
+  assert.strictEqual(w.api().getConfig().hud.scale, 70, "other hud keys kept");
+  w.stop();
+  const w2 = makeWorld(dir);
+  assert.strictEqual(w2.api().getConfig().hud.labelPct, 150, "kept after restart");
+  const p = w2.addPlayer(makePlayer(3, "acc", "Luna"));
+  w2.client("sxhud:hello", p);
+  assert.strictEqual(p.last("sxhud:conf").hud.labelPct, 150, "sent on join");
 });
 
 test("default HUD size is 70% and an admin-set size survives a restart", () => {

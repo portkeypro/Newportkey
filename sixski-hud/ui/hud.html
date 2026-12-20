@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <title>sixski-hud</title>
 <style>
+@font-face{font-family:SxThai;font-weight:600 800;src:url(fonts/sarabun-600-thai.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:SxThai;font-weight:600 800;src:url(fonts/sarabun-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Georgia,serif;user-select:none}
 #root{position:fixed;inset:0;pointer-events:none}
 #root.hide{display:none}
@@ -24,6 +26,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #panel .row{display:flex;justify-content:space-between}
 #selbox{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid #e9c46a;background:rgba(233,196,106,.08)}
 #hint{font-size:12px;line-height:1.5;color:#cbb98a}
+/* v2.4.0 ชื่อใต้หลอด (เดิมเป็นตัวหนังสือในรูป) · ขนาดตั้งใน ADMIN › มานา / HUD */
+.vlb{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;pointer-events:none;color:#f3e3b5;font-family:SxThai,"Leelawadee UI",Tahoma,sans-serif;font-weight:700;line-height:1;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000}
 .num{font-family:system-ui,"Segoe UI",sans-serif;font-weight:800;letter-spacing:.5px;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
 /* v2.3.0 ป้ายหิว / ล้ม (กลางจอด้านบน · แสดงแม้ซ่อน HUD) */
 #sxstatus{position:fixed;left:50%;top:14%;transform:translateX(-50%);display:none;padding:10px 22px;border-radius:12px;background:rgba(15,8,8,.72);border:1px solid rgba(201,162,74,.7);color:#fff;font:700 20px system-ui,"Segoe UI",sans-serif;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
@@ -67,12 +71,12 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const BW = 1600, BH = 900;
   // หลอดแก้ว (v2.2.0): ภาพ 168x494 · ช่องของเหลวอยู่ที่ x 46-122, y 118-353 (โค้งมุม 37) · ตัวเลขอยู่บนป้ายช่วง y ~430
   // vial_*_empty.png = ภาพเดียวกันแต่ช่องของเหลวมืด · VK = ขนาดหลอดเทียบกับโลโก้
-  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 236, VK = 1.25; // v2.2.8: NUM_Y = กลางหลอดแก้ว (เดิม 438 = บนแป้นใต้หลอด)
+  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 236, VK = 1.25, LB_Y = 407, LB_FS = 26; // v2.4.0: LB_Y = กลางป้ายใต้หลอด · LB_FS = ขนาดชื่อที่ 100% // v2.2.8: NUM_Y = กลางหลอดแก้ว (เดิม 438 = บนแป้นใต้หลอด)
   const VIALS = [
-    { id: "hp", label: "HP", c: "255,110,100", wave: 1.6, caus: 4 },
-    { id: "mp", label: "MP", c: "130,190,255", wave: 1.6, caus: 5 },
-    { id: "water", label: "WATER", c: "150,230,255", wave: 2.2, caus: 6 },
-    { id: "food", label: "FOOD", c: "255,210,120", wave: 2.2, caus: 6 },
+    { id: "hp", label: "HP", th: "เลือด", c: "255,110,100", wave: 1.6, caus: 4 },
+    { id: "mp", label: "MP", th: "มานา", c: "130,190,255", wave: 1.6, caus: 5 },
+    { id: "water", label: "WATER", th: "น้ำ", c: "150,230,255", wave: 2.2, caus: 6 },
+    { id: "food", label: "FOOD", th: "อาหาร", c: "255,210,120", wave: 2.2, caus: 6 },
   ];
   const WAVE = 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'><path d='M0 5 Q10 0 20 5 T40 5 V10 H0Z' fill='black'/></svg>") + '")';
   const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
@@ -100,7 +104,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     const full = mk("img", "", clip); full.src = `img/vial_${b.id}.png`; full.alt = "";
     const fx = mk("div", "", clip); const fx1 = mk("div", "", fx); const fx3 = mk("div", "", fx);
     const numEl = mk("div", "num", box);
-    els[b.id] = { b, box, empty, clip, full, fx, fx1, fx3, num: numEl };
+    const lbEl = mk("div", "vlb", box); lbEl.textContent = b.th;
+    els[b.id] = { b, box, empty, clip, full, fx, fx1, fx3, num: numEl, lb: lbEl };
   }
   {
     const box = mk("div", "el", root); const art = mk("div", "art", box);
@@ -130,6 +135,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     return { x: ax, y: h.pos === "tl" ? y0 : y1 };
   }
   const scaleOf = () => (lay && lay.scale != null ? lay.scale : DEF_SCALE);
+  const labelPct = () => { const n = Number(conf.hud && conf.hud.labelPct); return Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(50, n)) : 200; };
   const factor = () => (scaleOf() / DEF_SCALE) * ((Number(conf.hud && conf.hud.scale) || 100) / 100);
   // v2.2.6: ป้าย ID อยู่มุมบนซ้ายของจอ แยกจากกลุ่มหลอด (ไม่เลื่อนตามตำแหน่ง HUD และไม่ย่อเข้าหาจุดยึด)
   const FREE = { idtag: { x: 0.01, y: 0.012 } };
@@ -215,6 +221,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       const fs = Math.max(9, Math.min(34 * k, (TX1 - TX0) * k * 0.5)); // ไม่ให้เลขกว้างเกินหลอด
       e.num.textContent = v ? `${Math.round(v.cur)}` : "-";
       e.num.style.cssText = `left:-20px;top:${NUM_Y * k - fs / 2}px;width:${Wd + 40}px;height:${fs}px;font-size:${fs}px`;
+      // v2.4.0 ชื่อบนป้ายใต้หลอด · ล้นขอบป้ายได้นิดหน่อย
+      const lfs = Math.max(5 * labelPct() / 100, LB_FS * k * labelPct() / 100); // หลอดเล็กมาก: ชื่อไม่เล็กกว่า 10px ที่ 200%
+      e.lb.style.cssText = `left:${-Wd}px;top:${LB_Y * k - lfs * 0.6}px;width:${Wd * 3}px;height:${lfs * 1.2}px;font-size:${lfs}px`;
     }
     // EXP (v2.2.1: หลอดบางลงครึ่งหนึ่ง · ข้อความอยู่เหนือหลอด)
     {

@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.3.4";
+const VERSION = "2.4.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -38,7 +38,7 @@ function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true
 
 const DEFAULT_CONFIG = {
   mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 },
-  hud: { pos: "bl", x: 50, y: 100, scale: 70, showId: true, hideAllNative: true, hideNativeHealth: true },
+  hud: { pos: "bl", x: 50, y: 100, scale: 70, labelPct: 200, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
   // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
   // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
@@ -57,6 +57,7 @@ function cleanConfig(c) {
     },
     hud: {
       pos: POS.includes(u.pos) ? u.pos : D.hud.pos, x: num(u.x, 0, 100, D.hud.x), y: num(u.y, 0, 100, D.hud.y), scale: num(u.scale, 30, 300, D.hud.scale),
+      labelPct: num(u.labelPct, 100, 300, D.hud.labelPct), // v2.4.0 ขนาดชื่อใต้หลอด (%)
       showId: typeof u.showId === "boolean" ? u.showId : D.hud.showId,
       // v2.2.1: ซ่อน UI เกมทั้งหมดเสมอ ไม่มีสวิตช์ (ค่าเดิมในไฟล์ตั้งค่าไม่มีผล) · คีย์ยังส่งให้หน้าแอดมินรุ่นเก่าอ่านได้
       hideAllNative: true,
@@ -433,6 +434,7 @@ function checkLines(p) {
   out.push(`MP (sixski-hud): OK ${s.mp.cur}/${s.mp.max}${s.blocked ? " - BLOCKED (out of mana)" : ""} - regen ${config.mana.regen}/s, cast cost ${config.mana.defaultCost}`);
   out.push(`FOOD/WATER (rp-needs): ${ok(s.needs)}${s.needs ? ` ${s.needs.food}/${s.needs.water}` : " - rp-needs not running or no api.get"}`);
   out.push(`EXP (sixski-dungeon): ${ok(s.exp)}${s.exp ? ` Lv ${s.exp.lv} ${s.exp.cur}/${s.exp.max}` : " - sixski-dungeon not running or no api.expOf"}`);
+  out.push(`Vial labels: ${config.hud.labelPct}% (ADMIN > HUD)`);
   out.push(`House (Portkey_Dormitory): ${s.house ? `OK ${s.house}` : (api("Portkey_Dormitory", "houseOf") ? "OK (no house yet)" : "FAIL - Portkey_Dormitory not running")}`);
   out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
   out.push(`Spells seen: ${config.knownSpells.length}`);
