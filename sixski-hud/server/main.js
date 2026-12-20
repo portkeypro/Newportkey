@@ -5,6 +5,7 @@
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
 // - /checkhud ในแชท: บอกว่าดึงค่าอะไรได้/ไม่ได้ (ภาษาอังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย)
 // - API ให้ sixski-admin: getConfig() / setConfig(patch) (หน้า "มานา / HUD" เดิม)
+// - v2.3.4 แอดมินชุบคนที่สลบ: ลุก เลือดเต็ม อาหาร/น้ำ ทันที (ไม่รอ 3 วิ) · หลังฟื้น 10 วิ ระบบหิวไม่ลดเลือด/ไม่ทำให้สลบซ้ำ
 // - v2.3.0 หิว/กระหาย: อาหารหรือน้ำหมด = เลือดลดทีละนิด · เลือดหมด = ล้มลง (ragdoll) รอ 5 นาที แล้วฟื้นที่โรงพยาบาล (/sethospital)
 // ข้อมูล: data\sixski-hud\ (config.json, players.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้าพัง จะเขียน log ใน console แทนการหยุดทำงาน
@@ -13,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.3.3";
+const VERSION = "2.3.4";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -231,6 +232,9 @@ function cast(p, spell) {
 // ---------------------------------------------------------------------
 const OVERLAND = "/Game/Levels/Overland/Overland";
 const starving = new Map(); // p.id → "food" | "water" | "both" (สถานะรอบที่ออนไลน์อยู่)
+// v2.3.4 ช่วงกันสลบซ้ำหลังฟื้น: p.id → จำนวนรอบ (วินาที) ที่เหลือ · ระหว่างนี้ไม่ลดเลือดเพราะหิว
+const GRACE_SEC = 10;
+const grace = new Map();
 function gameCall(p, what, fn) {
   try { const r = fn(); return r === undefined ? true : r; }
   catch (e) { console.error(`[${RES}] ${what} failed for ${nameOf(p)}: ${e && e.message}`); return false; }
@@ -264,8 +268,30 @@ function revive(p, r, opts = {}) {
   const st = config.starve;
   delete r.down;
   save("players");
+  starving.delete(p.id);
+  grace.set(p.id, GRACE_SEC + 3);
   if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
-  const h = opts.here ? null : st.hospital;
+  // v2.3.4 แอดมินชุบ: ลุกทันที เลือดเต็ม อาหาร/น้ำทันที ป้ายนับถอยหลังหายทันที (เดิมรอ 3 วิ แล้วโดนหิวลดเลือดจนสลบซ้ำ)
+  if (opts.here) {
+    const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
+    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on admin revive", () => p.setHealth(max > 0 ? max : "max"));
+    needsAdd(p, "food", st.reviveFood);
+    needsAdd(p, "water", st.reviveWater);
+    setRecovery(p, true);
+    say(p, "An admin revived you.");
+    pushState(p, true);
+    // ลุกจาก ragdoll เสร็จแล้วใส่เลือดเต็มซ้ำอีกครั้ง (เผื่อเกมตั้งเลือดใหม่ตอนลุก)
+    setTimeout(() => {
+      if (!p.connected && p.connected !== undefined) return;
+      if (rec(p).down) return;
+      const h2 = hpOf(p), m2 = h2 ? h2.max : Number(p.maxHealth) || 0;
+      if (hasFn(p, "setHealth")) gameCall(p, "setHealth after admin revive", () => p.setHealth(m2 > 0 ? m2 : "max"));
+      pushState(p, true);
+    }, 1500);
+    console.log(`[${RES}] ${nameOf(p)} revived after collapsing (admin, in place)`);
+    return;
+  }
+  const h = st.hospital;
   const after = () => {
     if (!p.connected && p.connected !== undefined) return;
     if (h) {
@@ -273,17 +299,17 @@ function revive(p, r, opts = {}) {
       try { const l = p.location && p.location(); area = (l && l.areaId) || ""; } catch (e) { console.error(`[${RES}] location() failed for ${nameOf(p)}: ${e && e.message}`); }
       if (area === "Overland" || !hasFn(p, "travelToMap")) gameCall(p, "teleport to hospital", () => p.teleport(h.x, h.y, h.z, { yaw: h.yaw, snapToGround: true }));
       else gameCall(p, "travelToMap to hospital", () => p.travelToMap(OVERLAND, { position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw }));
-    } else if (!opts.here) console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
+    } else console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
     const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
-    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(opts.here ? (max > 0 ? max : "max") : max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
+    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
     needsAdd(p, "food", st.reviveFood);
     needsAdd(p, "water", st.reviveWater);
     setRecovery(p, true);
-    say(p, opts.here ? "An admin revived you." : h ? "You woke up at the hospital." : "You woke up.");
+    say(p, h ? "You woke up at the hospital." : "You woke up.");
     pushState(p, true);
   };
   setTimeout(after, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่ก่อนวาร์ป
-  console.log(`[${RES}] ${nameOf(p)} revived after collapsing${opts.here ? " (admin, in place)" : ""}`);
+  console.log(`[${RES}] ${nameOf(p)} revived after collapsing`);
 }
 function starveTick(p, r, doDamage) {
   const st = config.starve;
@@ -298,6 +324,9 @@ function starveTick(p, r, doDamage) {
     if (ticks % 15 === 0) save("players");
     return;
   }
+  // v2.3.4 เพิ่งฟื้น: ไม่ลดเลือดเพราะหิว (กันสลบซ้ำก่อนอาหาร/น้ำขึ้น)
+  const g = grace.get(p.id);
+  if (g) { if (g <= 1) grace.delete(p.id); else grace.set(p.id, g - 1); return; }
   if (!st.on || !doDamage) return;
   const n = needsOf(p);
   if (!n) return; // ไม่มี rp-needs: ไม่ทำอะไร (บอกไว้แล้วใน needsOf)
@@ -501,7 +530,7 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); if (rec(p).down) save("players"); });
+Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); if (rec(p).down) save("players"); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }

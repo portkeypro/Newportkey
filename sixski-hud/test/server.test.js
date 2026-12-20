@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.3.3 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.3.4 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.3.3");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.3.4");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -600,6 +600,48 @@ test("v2.3.3: admin wake (here) stands up in place with full HP, no hospital war
   assert.ok(p.has("setHealth", 1000), JSON.stringify(p.calls));
   assert.ok(p.chat.some((c) => c.includes("An admin revived you.")));
   assert.strictEqual(w.api().wake(p, { here: true }), false, "not down any more");
+});
+
+test("v2.3.4: admin wake (here) = stand up, full HP, food/water NOW (no 3s wait), label gone, no re-collapse", () => {
+  const needs = { food: 0, water: 0 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Oliver", { health: 10 }));
+  seconds(w, 10);
+  assert.strictEqual(w.api().isDown(p), true);
+  assert.strictEqual(w.api().wake(p, { here: true }), true);
+  // ก่อนรอ timeout ใด ๆ
+  assert.ok(p.has("ragdoll", false));
+  assert.ok(p.has("setHealth", 1000), JSON.stringify(p.calls));
+  assert.deepStrictEqual(w.added, [["food", 30], ["water", 30]]);
+  assert.strictEqual(p.last("sxhud:state").down, 0, "countdown label gone at once");
+  assert.ok(p.chat.some((c) => c.includes("An admin revived you.")));
+  // อาหาร/น้ำกลับเป็น 0 อีก (เช่น rp-needs ยังไม่อัปเดต): 10 วิแรกไม่ลดเลือด ไม่สลบซ้ำ
+  needs.food = 0; needs.water = 0; p.health = 1;
+  const before = p.calls.filter((c) => c[0] === "setHealth").length;
+  seconds(w, 12);
+  assert.strictEqual(w.api().isDown(p), false, "not down again during grace");
+  assert.strictEqual(p.calls.filter((c) => c[0] === "setHealth").length, before, "no hunger damage during grace");
+  w.flush(); // ใส่เลือดเต็มซ้ำหลังลุก
+  assert.ok(p.calls.filter((c) => c[0] === "setHealth" && c[1] === 1000).length >= 2);
+  // พ้นช่วงกันแล้ว ระบบหิวกลับมาทำงานปกติ
+  p.health = 1;
+  seconds(w, 20);
+  assert.strictEqual(w.api().isDown(p), true, "hunger works again after grace");
+});
+
+test("v2.3.4: timed-out collapse still goes to hospital, also protected right after waking", () => {
+  const needs = { food: 0, water: 0 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Seamus", { health: 10 }));
+  p.location = () => ({ x: 5, y: 6, z: 7, yaw: 0, areaId: "Overland" });
+  w.command(p, "sethospital");
+  seconds(w, 10); seconds(w, 300);
+  assert.strictEqual(w.api().isDown(p), false);
+  seconds(w, 2); // ก่อนเติมอาหาร (ยังไม่ flush): ต้องไม่สลบซ้ำ
+  assert.strictEqual(w.api().isDown(p), false);
+  w.flush();
+  assert.ok(p.has("teleport", 5, 6, 7));
+  assert.ok(p.chat.some((c) => c.includes("You woke up at the hospital.")));
 });
 
 test("old ArcaneMP without setRagdoll logs instead of crashing", () => {
