@@ -17,7 +17,7 @@ const S = {
   perms: {}, head: false, rank: null, lv: 99, me: { name: "-", id: "" }, state: {}, players: [], bansCount: 0,
   clock: null, clockAt: 0, openKey: "home", tags: { show: true, mine: true, mode: "all" },
   page: "self", back: [],
-  overview: null, settings: null, bans: null, activity: null, selfInfo: null,
+  overview: null, settings: null, bans: null, security: null, activity: null, selfInfo: null,
   ranks: { head: { id: "head", name: "Head_Admin", color: "#b8860b" }, colors: [], ranks: [], topics: [], members: [], players: [] },
   menu: { items: [], shortcuts: {} },
   selRank: null, editColor: null, renaming: null, rankTab: "ranks",
@@ -40,11 +40,12 @@ const PAGES = {
   bans: { show: () => can("ban"), badge: () => [S.bansCount, "r"] },
   settings: { show: () => canAny("time", "weather", "season", "tags") },
   needscfg: { show: () => can("needsCfg") },
+  security: { show: () => can("security") }, // v1.10.0
   ranks: { show: () => S.head },
   activity: { show: () => can("logs") },
   props: { show: () => !!S.exts.props },
 };
-const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#g1", "จัดการผู้เล่น"], ["players", "ผู้เล่น"], ["warp", "วาร์ป"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["#g2", "เซิร์ฟเวอร์"], ["settings", "ตั้งค่าเซิร์ฟ"], ["needscfg", "สถานะตัวละคร"], ["props", "พร็อพ"], ["ranks", "จัดการยศ"], ["activity", "กิจกรรมแอดมิน"]]
+const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#g1", "จัดการผู้เล่น"], ["players", "ผู้เล่น"], ["warp", "วาร์ป"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["#g2", "เซิร์ฟเวอร์"], ["settings", "ตั้งค่าเซิร์ฟ"], ["needscfg", "สถานะตัวละคร"], ["security", "ความปลอดภัย"], ["props", "พร็อพ"], ["ranks", "จัดการยศ"], ["activity", "กิจกรรมแอดมิน"]]
   .map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] }));
 const menuItems = () => (S.menu.items && S.menu.items.length ? S.menu.items : DEFAULT_MENU);
 const pageKey = (i) => (i.kind === "short" ? "sc:" + i.id : i.page);
@@ -89,7 +90,7 @@ function go(key, noHistory) {
   $("content").scrollTop = 0;
 }
 function load(key) {
-  const req = { overview: "overview", bans: "bans", settings: "setGet", ranks: "rkGet", activity: "activity", self: "selfInfo", needscfg: "ndGet" }[key];
+  const req = { overview: "overview", bans: "bans", settings: "setGet", ranks: "rkGet", activity: "activity", self: "selfInfo", needscfg: "ndGet", security: "secGet" }[key];
   if (req) emit(req);
   if (["players", "warp", "self", "overview"].includes(key)) emit("refreshPlayers");
   if (key === "ranks") emit("mnGet");
@@ -474,6 +475,25 @@ const RENDER = {
   needscfg() {
     return renderHudCfg() + renderNeedsCfg();
   },
+  // v1.10.0 ส่ง log ไป Discord + ระบบเฝ้าระวังโกง
+  security() {
+    const x = S.security;
+    if (!x) return `<div class="empty">กำลังโหลด…</div>`;
+    const dc = x.discord, w = x.watch, st = dc.stat || {};
+    const status = !dc.set ? "ยังไม่ได้ใส่ URL" : st.lastErr && st.lastErrAt > (st.lastOk || 0) ? `⚠️ ส่งไม่ได้: ${esc(st.lastErr)}` : st.lastOk ? `ส่งล่าสุด ${fmtAt(st.lastOk)} · ส่งแล้ว ${st.ok} ครั้ง` : "ยังไม่เคยส่ง";
+    const out = [`<div class="sec h">💬 ส่ง log ไป Discord</div><div class="sec">Discord › ห้องที่ต้องการ › ⚙ แก้ไขห้อง › การเชื่อมต่อ › Webhooks › Webhook ใหม่ › คัดลอก URL แล้ววางที่นี่ · URL เก็บในเซิร์ฟ ไม่ขึ้น git</div>`,
+      row('data-sec="url"', `<span class="ic">🔗</span>`, "URL ของ Webhook", dc.set ? esc(dc.url) : "กดเพื่อวาง URL", `<span class="v">${dc.set ? "เปลี่ยน" : "ใส่"}</span><span class="ch">›</span>`),
+      row(dc.set ? 'data-sec="test"' : "", `<span class="ic">🧪</span>`, "ทดสอบส่ง", status, dc.set ? `<span class="v">ส่ง</span><span class="ch">›</span>` : "", !!dc.set),
+      `<div class="sec">ส่งอะไรบ้าง</div>`];
+    for (const [k, label] of Object.entries(dc.events || {})) out.push(row("", "", esc(label), "", sw(dc.on[k], `data-secon="${esc(k)}"`, !dc.set), false));
+    if (dc.set) out.push(row('data-sec="clear"', `<span class="ic">🗑</span>`, "เลิกส่งไป Discord", "ลบ URL ออกจากเซิร์ฟ", `<span class="ch">›</span>`));
+    out.push(`<div class="sec h">🛡 ระบบเฝ้าระวังโกง</div><div class="sec">จับคำสั่งที่ส่งมาจากเครื่องผู้เล่นแบบผิดปกติ เช่น ส่งถี่เกินคนกดได้ คนทั่วไปเรียกคำสั่งแอดมิน · ทุกครั้งเขียน console + ส่ง Discord · แอดมินถูกบันทึกแต่ไม่ถูกเตะ</div>`,
+      row("", `<span class="ic">🛡</span>`, "เปิดระบบเฝ้าระวัง", "ปิด = ไม่นับ ไม่เตะ ไม่แจ้ง", sw(w.on, 'data-secw="on"'), false),
+      row('data-sec="windowMin"', `<span class="ic">⏱</span>`, "นับคะแนนย้อนหลัง", "คะแนนเก่ากว่านี้ไม่นับ", `<span class="v">${w.windowMin} นาที</span><span class="ch">›</span>`),
+      row('data-sec="kickAt"', `<span class="ic">👢</span>`, "เตะออกเมื่อคะแนนถึง", "0 = ไม่เตะ", `<span class="v">${w.kickAt || "ไม่เตะ"}</span><span class="ch">›</span>`),
+      row('data-sec="banAt"', `<span class="ic">🚫</span>`, "แบนอัตโนมัติเมื่อคะแนนถึง", "0 = ไม่แบน (แนะนำ ให้แอดมินดู log แล้วแบนเอง)", `<span class="v">${w.banAt || "ไม่แบน"}</span><span class="ch">›</span>`));
+    return out.join("");
+  },
   _needs() {
     const n = S.needsCfg;
     if (!n) return `<div class="empty">กำลังโหลด…</div>`;
@@ -656,7 +676,7 @@ function parseTime(text) {
 // คลิก
 // ---------------------------------------------------------------------
 $("content").addEventListener("click", (e) => {
-  const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-nditem],[data-hd],[data-hdspell],.add");
+  const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-nditem],[data-hd],[data-hdspell],[data-sec],.add");
   if (!el || el.disabled) return;
   const d = el.dataset;
   if (d.navGo) return go(d.navGo);
@@ -691,6 +711,9 @@ $("content").addEventListener("click", (e) => {
   // มานา / HUD
   if (d.hd) return hudPick(d.hd);
   if (d.hdspell) return hudSpellPick(d.hdspell);
+  if (d.secon) { if (el.disabled) return; return emit("secOn", { kind: d.secon, on: !el.classList.contains("on") }); }
+  if (d.secw) return emit("secWatch", { patch: { on: !el.classList.contains("on") } });
+  if (d.sec) return secPick(d.sec);
   if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
@@ -829,6 +852,17 @@ function renderHudCfg() {
     // v1.9.5: sixski-hud v2.2.1+ ซ่อน UI เกมเสมอ ไม่มีสวิตช์แล้ว
     row("", `<span class="ic">🙈</span>`, "UI เกมถูกซ่อนเสมอ", "มินิแมพ แถบพลัง ช่องไอเทม เข็มทิศ · เหลือเวลา", "", false));
   return out.join("");
+}
+// v1.10.0 หน้า ความปลอดภัย
+function secPick(k) {
+  const w = S.security && S.security.watch;
+  if (k === "url") return askText("URL ของ Discord Webhook", "วาง URL ที่คัดลอกจาก Discord (https://discord.com/api/webhooks/…) · อย่าส่ง URL นี้ให้ใคร", "https://discord.com/api/webhooks/…", (v) => { if (!/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(v)) { $("ask-in").classList.add("bad"); return false; } emit("secUrl", { url: v }); }, { ok: "บันทึก", max: 300 });
+  if (k === "test") return emit("secTest");
+  if (k === "clear") return askText("เลิกส่งไป Discord?", "ลบ URL ของ Webhook ออกจากเซิร์ฟ", null, () => emit("secUrl", { url: "" }), { ok: "ลบ", danger: true });
+  if (!w) return;
+  if (k === "windowMin") return pickList("นับคะแนนย้อนหลัง", [5, 10, 15, 30, 60].map((v) => [v, `${v} นาที`]), w.windowMin, (v) => emit("secWatch", { patch: { windowMin: Number(v) } }));
+  if (k === "kickAt") return pickList("เตะออกเมื่อคะแนนถึง", [[0, "ไม่เตะ (บันทึกอย่างเดียว)"], [3, "3"], [6, "6 (แนะนำ)"], [10, "10"], [20, "20"]], w.kickAt, (v) => emit("secWatch", { patch: { kickAt: Number(v) } }));
+  if (k === "banAt") return pickList("แบนอัตโนมัติเมื่อคะแนนถึง", [[0, "ไม่แบน (แนะนำ)"], [10, "10"], [20, "20"], [40, "40"]], w.banAt, (v) => emit("secWatch", { patch: { banAt: Number(v) } }));
 }
 // v1.9.8 หิว / กระหาย → เลือดลด → ล้ม → ฟื้นที่โรงพยาบาล (sixski-hud v2.3.0)
 function starveRows(t) {

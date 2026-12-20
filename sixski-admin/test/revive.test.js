@@ -5,6 +5,7 @@ function world(hud) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "adm-"));
   const resDir = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(resDir, { recursive: true });
   fs.copyFileSync(path.join(__dirname, "..", "package.json"), path.join(resDir, "package.json"));
+  fs.mkdirSync(path.join(resDir, "server"), { recursive: true }); fs.copyFileSync(path.join(__dirname, "..", "server", "security.js"), path.join(resDir, "server", "security.js"));
   const errors = [], timers = [];
   const ctx = {
     require, console: { log() {}, warn() {}, error: (m) => errors.push(String(m)) }, process: { cwd: () => root },

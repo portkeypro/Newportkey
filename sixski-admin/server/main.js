@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.9.20";
+const VERSION = "1.10.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -31,6 +31,13 @@ function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
+// v1.10.0 ความปลอดภัย: Discord webhook + ตัวเฝ้าระวังโกง (ไฟล์ data/sixski-admin/security.json)
+const { createSecurity } = require(path.join(RES_DIR, "server", "security.js"));
+const sec = createSecurity({
+  dataDir: DATA_DIR, res: RES, log: (m) => console.log(m), err: (m) => console.error(m),
+  fetchFn: typeof fetch === "function" ? (...a) => fetch(...a) : null,
+  timers: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h) },
+});
 const BANS_FILE = path.join(DATA_DIR, "bans.json");
 const DEFAULT_CONFIG = {
   // (เลิกใช้ตั้งแต่ v1.3.0) รายชื่อเดิม ถูกย้ายไปเป็นยศ Admin ใน ranks.json ตอนเปิดครั้งแรก
@@ -104,6 +111,7 @@ const OWN = [
   ["logs", "ดูกิจกรรมแอดมิน"],
   ["time", "เวลา", SETTINGS_GROUP], ["weather", "สภาพอากาศ", SETTINGS_GROUP], ["season", "ฤดู", SETTINGS_GROUP], ["tags", "ป้ายบนหัว", SETTINGS_GROUP],
   ["needsCfg", "ตั้งค่าสถานะตัวละคร (อาหาร น้ำ มานา HUD)", SETTINGS_GROUP],
+  ["security", "ความปลอดภัย (Discord · ระบบเฝ้าระวัง)", SETTINGS_GROUP], // v1.10.0
 ];
 registerPerms(RES, OWN);
 const own = (what) => `${RES}.${what}`;
@@ -189,6 +197,17 @@ function log(type, actor, target, detail) {
   } catch { /* ไม่เป็นไร */ }
   const api = portkey();
   try { if (api) api.log(type, actor, target && typeof target === "object" ? { name: target.nickname, accountId: accOf(target) } : null, { by: RES, ...detail }); } catch { /* ไม่เป็นไร */ }
+  try { discordLog(type, actor, target, detail); } catch (e) { console.error(`[${RES}] discord log failed: ${e && e.message}`); }
+}
+// v1.10.0 กิจกรรมแอดมิน -> Discord (เลือกหัวข้อได้ในหน้า ความปลอดภัย)
+const LOG_KIND = { ban: "ban", unban: "ban", kick: "kick", rank: "rank", ranks: "rank" };
+const LOG_ICON = { ban: "🚫 แบน", unban: "✅ ปลดแบน", kick: "👢 เตะ", rank: "🎖 ตั้งยศ", ranks: "🎖 แก้ยศ", heal: "💚 ฮีล", revive: "💫 ชุบ", needs: "🍞 ฟื้นฟู", goto: "🏃 ไปหา", bring: "🧲 ดึงมา", bringAll: "🧲 ดึงทุกคน", teleport: "🌀 วาร์ป", announce: "📢 ประกาศ", time: "🕒 เวลา", day: "🕒 ความยาววัน", freeze: "🕒 หยุดเวลา", weather: "🌦 อากาศ", season: "🍂 ฤดู", tags: "🏷 ป้าย", menu: "🗂 เมนู", needsCfg: "⚙️ สถานะตัวละคร", preset: "⚙️ ค่าสำเร็จรูป", self: "🪄 คำสั่งตัวเอง" };
+function discordLog(type, actor, target, detail) {
+  const kind = LOG_KIND[type] || "admin";
+  const who = actor ? nameOf(actor) : "console";
+  const tg = target ? (typeof target === "string" ? target : nameOf(target)) : "";
+  const extra = Object.entries(detail || {}).filter(([, v]) => v != null && v !== "" && typeof v !== "object").map(([k, v]) => (k === "reason" ? `เหตุผล: ${v}` : k === "rank" ? `ยศ: ${v}` : k === "msg" || k === "what" || k === "text" ? String(v) : `${k}: ${v}`)).join(" · ");
+  sec.discord(kind, `${LOG_ICON[type] || "🛠 " + type} ${tg ? `**${sec.safe(tg)}** ` : ""}โดย ${sec.safe(who)}${extra ? ` · ${sec.safe(extra)}` : ""}`);
 }
 
 // หัวข้อ: หัวข้อที่ Head สร้างเอง (เรียงก่อน) + หัวข้อของแต่ละไฟล์ (ฟังก์ชันที่ไม่ได้ย้ายไปไว้หัวข้ออื่น)
@@ -249,7 +268,11 @@ function bagAct(player, type, data) {
   let r;
   try { r = x.act(player, type, data); } catch (e) { console.error(`[${RES}] Portkey_Bag ${type} failed: ${e && e.message}`); return notify(player, `เกิดข้อผิดพลาด: ${e && e.message}`, false); }
   if (r && typeof r === "object" && r.error) return notify(player, String(r.error), false);
-  if (typeof r === "string") return notify(player, r);
+  if (typeof r === "string") {
+    const t = findPlayer(data.sid);
+    sec.discord("give", `🎁 ${sec.safe(nameOf(player))} → **${sec.safe(t ? nameOf(t) : "#" + data.sid)}** · ${sec.safe(type === "money" ? `${data.amount} ${data.cur === "g" ? "เกลเลียน" : "ซิกเกิ้ล"}` : `${data.itemId} x${data.qty}`)} · ${sec.safe(r)}`);
+    return notify(player, r);
+  }
 }
 function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch (e) { console.error(`[${RES}] revive ${nameOf(p)} failed: ${e && e.message}`); return false; } }
 function setGod(p, on) { try { p.setDamageTakenMultiplier(on ? 0 : 1); } catch { try { p.setInvulnerable(on); } catch { return false; } } st(p).god = on; return true; }
@@ -376,12 +399,7 @@ const ACTIONS = {
     if (!acc) return notify(player, "ผู้เล่นนี้ไม่มี accountId แบนไม่ได้", false);
     const reason = String(d.reason || "").trim().slice(0, 200) || "ถูกแบนโดยแอดมิน";
     // v1.9.20 แบนทุกช่องทาง: Steam / Epic / เครื่อง (+ IP ถ้าเลือก) · ค่าที่ไม่มีข้ามไป
-    const ids = idsOf(t, !!d.ip);
-    bans[acc] = { name: nameOf(t), reason, by: nameOf(player), at: new Date().toISOString(), ids, ipBan: !!d.ip };
-    saveBans();
-    log("ban", player, t, { reason });
-    console.log(`[${RES}] ban ${nameOf(t)} (${acc}) by ${nameOf(player)} - ${idsText(ids) || "account only (no other ids reported)"}`);
-    setTimeout(() => { try { t.kick(`คุณถูกแบน: ${reason}`); } catch { /* ออกไปแล้ว */ } }, 50);
+    const ids = banPlayer(t, reason, player, !!d.ip);
     notify(player, `แบน ${nameOf(t)} แล้ว (เหตุผล: ${reason}) · ${idsText(ids, true) || "แบนบัญชีอย่างเดียว (ไม่มีค่าอื่น)"}`);
     setTimeout(() => ACTIONS.players(player), 400);
   },
@@ -784,6 +802,35 @@ function overview(player) {
   };
 }
 const INFO_ACTIONS = {
+  // v1.10.0 หน้า ความปลอดภัย
+  secGet: ["security", (player) => sendData(player, "security", sec.view())],
+  secUrl: ["security", (player, d) => {
+    const r = sec.setUrl(d.url);
+    if (!r.ok) return notify(player, r.error, false);
+    log("menu", player, null, { msg: d.url ? "ตั้ง Discord webhook" : "ลบ Discord webhook" });
+    notify(player, d.url ? "บันทึก Webhook แล้ว · กด ทดสอบส่ง เพื่อเช็ก" : "ลบ Webhook แล้ว ไม่ส่งไป Discord");
+    sendData(player, "security", sec.view());
+  }],
+  secOn: ["security", (player, d) => {
+    const r = sec.setOn(String(d.kind || ""), !!d.on);
+    if (!r.ok) return notify(player, r.error, false);
+    notify(player, `${sec.EVENTS[d.kind]}: ${d.on ? "ส่ง" : "ไม่ส่ง"}`);
+    sendData(player, "security", sec.view());
+  }],
+  secWatch: ["security", (player, d) => {
+    const p = d.patch && typeof d.patch === "object" ? d.patch : {};
+    const r = sec.setWatch({ ...(typeof p.on === "boolean" ? { on: p.on } : {}), ...(p.windowMin != null ? { windowMin: p.windowMin } : {}), ...(p.kickAt != null ? { kickAt: p.kickAt } : {}), ...(p.banAt != null ? { banAt: p.banAt } : {}) });
+    if (!r.ok) return notify(player, r.error, false);
+    log("menu", player, null, { msg: `ระบบเฝ้าระวัง: ${JSON.stringify(sec.get().watch)}` });
+    notify(player, "บันทึกแล้ว");
+    sendData(player, "security", sec.view());
+  }],
+  secTest: ["security", (player) => {
+    sec.test(nameOf(player)).then((r) => {
+      notify(player, r.ok ? "ส่งข้อความทดสอบแล้ว ดูในห้อง Discord ได้เลย" : `ส่งไม่ได้: ${r.error}`, r.ok);
+      sendData(player, "security", sec.view());
+    }).catch((e) => notify(player, `ส่งไม่ได้: ${e && e.message}`, false));
+  }],
   overview: [null, (player) => sendData(player, "overview", overview(player))],
   bans: ["ban", (player) => sendData(player, "bans", banList())],
   unban: ["ban", (player, d) => {
@@ -828,7 +875,7 @@ const MENU_FILE = path.join(DATA_DIR, "menu.json");
 const BUILTIN = [
   ["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#g1", "จัดการผู้เล่น"],
   ["players", "ผู้เล่น"], ["warp", "วาร์ป"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"],
-  ["#g2", "เซิร์ฟเวอร์"], ["settings", "ตั้งค่าเซิร์ฟ"], ["needscfg", "สถานะตัวละคร"], ["props", "พร็อพ"], ["ranks", "จัดการยศ"], ["activity", "กิจกรรมแอดมิน"],
+  ["#g2", "เซิร์ฟเวอร์"], ["settings", "ตั้งค่าเซิร์ฟ"], ["needscfg", "สถานะตัวละคร"], ["security", "ความปลอดภัย"], ["props", "พร็อพ"], ["ranks", "จัดการยศ"], ["activity", "กิจกรรมแอดมิน"],
 ];
 const defaultMenu = () => ({ items: BUILTIN.map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] })), shortcuts: {} });
 const menu = (() => { const m = readJson(MENU_FILE, null); return m && Array.isArray(m.items) ? m : defaultMenu(); })();
@@ -1064,7 +1111,13 @@ const NEED = { players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "
 
 Events.onClient("sixski:act", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
-  const type = String(d.type || "");
+  const type = String(d.type || "").slice(0, 40);
+  // v1.10.0 เฝ้าระวัง: ส่งคำสั่งถี่ผิดปกติ · คนที่ไม่ใช่แอดมินเรียกคำสั่งแอดมิน (เมนูไม่เปิดให้คนทั่วไป = ส่งเองจากโปรแกรม)
+  if (!sec.rate(player, "sixski:act", 40, 5000, { res: RES })) return;
+  if (!canAny(player) && (RANK_ACTIONS[type] || MENU_ACTIONS[type] || SETTING_ACTIONS[type] || INFO_ACTIONS[type] || ACTIONS[type])) {
+    sec.report(player, `เรียกคำสั่งแอดมิน "${type}" โดยไม่มีสิทธิ์`, { res: RES, pts: 3 });
+    return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  }
   if (RANK_ACTIONS[type]) {
     if (!isHead(player)) return notify(player, "เฉพาะ Head_Admin เท่านั้น", false);
     try { RANK_ACTIONS[type](player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
@@ -1111,6 +1164,18 @@ Events.onClient("sixski:hello", (player) => { send(player, "sixski:config", { ke
 // ---------------------------------------------------------------------
 // v1.9.20 แบนทุกช่องทาง: ตรง accountId / Steam / Epic / เครื่อง / IP (ถ้าแบน IP ไว้) อย่างใดอย่างหนึ่ง = ไม่ให้เข้า
 const ID_NAMES = { steam: "Steam", epic: "Epic", hw: "เครื่อง", ip: "IP" };
+// by = แอดมิน (player) หรือ ชื่อ (string) เช่น "ระบบเฝ้าระวัง"
+function banPlayer(t, reason, by, withIp) {
+  const acc = accOf(t);
+  const ids = idsOf(t, !!withIp);
+  const byName = typeof by === "string" ? by : nameOf(by);
+  bans[acc] = { name: nameOf(t), reason, by: byName, at: new Date().toISOString(), ids, ipBan: !!withIp };
+  saveBans();
+  log("ban", typeof by === "string" ? null : by, t, { reason, ...(typeof by === "string" ? { by: byName } : {}) });
+  console.log(`[${RES}] ban ${nameOf(t)} (${acc}) by ${byName} - ${idsText(ids) || "account only (no other ids reported)"}`);
+  setTimeout(() => { try { t.kick(`คุณถูกแบน: ${reason}`); } catch { /* ออกไปแล้ว */ } }, 50);
+  return ids;
+}
 const okId = (v) => { v = String(v == null ? "" : v).trim(); return v.length >= 3 && !/^0+$/.test(v) ? v.slice(0, 128) : ""; };
 function idsOf(x, withIp) {
   const read = (k) => { try { return okId(x[k]); } catch { return ""; } };
@@ -1146,11 +1211,12 @@ Events.on("playerConnecting", (connection) => {
     b.tries = (b.tries || 0) + 1; b.lastTry = new Date().toISOString();
     saveBans();
     console.log(`[${RES}] refused ${connection.nickname || "?"} (${acc || "no account"}): banned as ${b.name} - matched by ${hit.by}${changed ? " - saved new ids/account for this ban" : ""}`);
+    sec.discord("banTry", `⛔ **${sec.safe(connection.nickname || "?")}** พยายามเข้า แต่ถูกแบนอยู่ (ตรงกับ ${sec.safe(b.name)} · ด้วย ${sec.safe({ account: "บัญชี", "account (alt)": "บัญชีที่เคยใช้", steam: "Steam", epic: "Epic", hw: "เครื่อง", ip: "IP" }[hit.by] || hit.by)}) · ครั้งที่ ${b.tries}`);
     connection.reject(`คุณถูกแบนจากเซิร์ฟนี้\nเหตุผล: ${b.reason}`);
   } catch (e) { console.error(`[${RES}] ban check failed: ${e && e.message}`); }
 });
-Events.on("playerConnect", (player) => { sidOf(player); setTimeout(() => applyTag(player), 1500); });
-Events.on("playerDisconnect", (player) => { state.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
+Events.on("playerConnect", (player) => { sidOf(player); setTimeout(() => applyTag(player), 1500); sec.discord("join", `➡️ ${sec.safe(nameOf(player))} เข้าเซิร์ฟ`); });
+Events.on("playerDisconnect", (player) => { sec.discord("join", `⬅️ ${sec.safe(nameOf(player))} ออกจากเซิร์ฟ`); sec.forget(player); state.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชต / console
@@ -1212,8 +1278,22 @@ Events.on("consoleCommand", (command, args) => {
 //   api.registerPerms("Portkey_Farm", [["plant", "วางจุดปลูก"], ["remove", "ลบจุดปลูก"]])
 //   api.can(player, "Portkey_Farm.plant") · api.rankOf(player) · api.isHead(player) · api.outranks(a, b)
 // ---------------------------------------------------------------------
+sec.setActions({
+  keyOf: (p) => accOf(p) || `id${p.id}`,
+  nameOf: (p) => nameOf(p),
+  exempt: (p) => canAny(p), // แอดมินถูกบันทึก แต่ไม่ถูกเตะ/แบนอัตโนมัติ
+  kick: (p, why) => { log("kick", null, p, { reason: why, by: "ระบบเฝ้าระวัง" }); try { p.kick(why); } catch (e) { console.error(`[${RES}] watch kick: ${e && e.message}`); } },
+  ban: (p, why) => { if (accOf(p)) banPlayer(p, why, "ระบบเฝ้าระวัง", false); },
+});
 const api = {
   version: VERSION,
+  // v1.10.0 ให้ resource อื่นแจ้งเฝ้าระวัง / จำกัดความถี่ / ส่ง Discord
+  //   api.report(player, "เก็บของไกลเกิน 50 ม.", { res: "sixski-dungeon", pts: 2, detail: "..." })
+  //   if (!api.rate(player, "pkdun:pick", 10, 5000, { res: "sixski-dungeon" })) return;
+  //   api.discord("cheat", "ข้อความ")  (หัวข้อ: ban kick banTry cheat give rank admin join)
+  report: (player, what, o) => sec.report(player, what, o),
+  rate: (player, name, max, perMs, o) => sec.rate(player, name, max, perMs, o),
+  discord: (kind, text) => sec.discord(kind, text),
   /** v1.9.4 นาทีของวันในเกม (0-1439) ตามเวลาจริง + ค่าปรับเวลาทดสอบ · resource อื่นใช้เป็นเวลาเดียวกับนาฬิกาเกม */
   gameMinutes: (now) => (REAL_CLOCK.on ? Math.floor(realGameMinutes(now)) : null),
   registerPerms(resource, list, group) { const n = registerPerms(resource, list, group); if (n) for (const p of allPlayers()) if (isHead(p)) send(p, "sixski:ranks", rankData()); return n; },
