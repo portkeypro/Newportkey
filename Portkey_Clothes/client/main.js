@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งผู้เล่น)  v1.0.1  (ย้ายมาจาก Portkey_character 1.2.4)
+// Portkey_Clothes (ฝั่งผู้เล่น)  v1.1.0  (ย้ายมาจาก Portkey_character 1.2.4)
 // - ร้านชุด: เปิดจาก NPC ของ Portkey_Shop (กด E) หน้าต่างอยู่ซ้ายจอ ตัวละครอยู่ขวาไม่โดนบัง · ลองใส่ได้
 // - เดินเข้าใกล้ตู้เสื้อผ้า / ร้านตัดผม = ป้าย "F ตู้เสื้อผ้า" · กด F เปิด
 // - กด F4 = วงล้อถอดชุดทีละชิ้น (คลิกช่อง = ถอด · F4 / Esc / คลิกขวา = ปิด)
@@ -492,9 +492,35 @@ function fitTurn(deg) {
   if (!fitAnchor()) { try { if (typeof CreatorPreview.rotate === "function") CreatorPreview.rotate(deg); } catch { /* ไม่เป็นไร */ } }
   setTimeout(adminFocus, 200);
 }
+// v1.1.0 👦/👧 ลองชุดเป็นเพศอื่น: หาตัวเลือกเพศ/รูปร่างในหน้าแต่งตัวของเกม (Creator) แล้วสลับชั่วคราว
+// อยู่ในโหมดแก้หน้าตาที่เปิดไว้ตอนลองชุด · ปิดโหมด (Creator.cancel) = ร่างเดิมกลับมาเอง · ไม่มีตัวเลือก = บอกเซิร์ฟว่าทำไม่ได้
+const GENDER_KEY = /^(gender|sex|bodytype|body_type|bodysex|pronoun|body)$/i;
+const OPT_F = /(^|[^a-z])(f|female|woman|women|girl|witch|fem)([^a-z]|$)|female|feminine|witch/i;
+const OPT_M = /(^|[^a-z])(m|male|man|men|boy|wizard|masc)([^a-z]|$)|masculine|wizard/i;
+function genderSwap(g) {
+  try {
+    if (!fit.on) fitStart();
+    if (!fit.creator) return false;
+    const schema = Creator.getSchema();
+    const cats = (schema && schema.categories) || {};
+    const key = Object.keys(cats).find((k) => GENDER_KEY.test(k) && Array.isArray(cats[k].options) && cats[k].options.length >= 2);
+    if (!key) return false;
+    const opts = cats[key].options.map(String);
+    const want = g === "F" ? opts.find((o) => OPT_F.test(o) && !/^(male|man|m)$/i.test(o)) : opts.find((o) => OPT_M.test(o) && !OPT_F.test(o));
+    if (!want) return false;
+    const n = Creator.applyPatch({ [key]: want });
+    return n !== false && n !== 0;
+  } catch (e) { console.warn(`[${RES}] gender swap failed`, e); return false; }
+}
 Events.on("pkclo:fit", (raw) => {
   const d = parse(raw) || {};
   if (d.on === false) { fitStop(); return; }
+  if (d.gender === "M" || d.gender === "F") {
+    const ok = genderSwap(d.gender);
+    Events.emitServer("pkclo:fitGender", { g: d.gender, ok });
+    setTimeout(() => { if (fit.on) fitCam(); }, 300);
+    return;
+  }
   if (d.on === true || (d.turn && !fit.on)) fitStart();
   if (d.turn) fitTurn(Number(d.turn) || 0);
 });

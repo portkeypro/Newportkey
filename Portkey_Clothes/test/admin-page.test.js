@@ -1,4 +1,4 @@
-// เทสหน้า ADMIN › 👗 ร้านชุด (Playwright) Portkey_Clothes v1.0.0: node Portkey_Clothes/test/admin-page.test.js [ภาพ.png]
+// เทสหน้า ADMIN › 👗 ร้านชุด (Playwright) Portkey_Clothes v1.1.0: node Portkey_Clothes/test/admin-page.test.js [ภาพ.png]
 // จำลองเมนู ADMIN ของ sixski-admin (window.SX) แล้วโหลด admin-clothes.js จริง · ข้อมูลหน้าเอาจากเซิร์ฟจำลอง (Bag + Shop + Clothes)
 // แล้วเทสปุ่ม ประเภทร้าน ในหน้า 🏪 ร้านค้า ของ Portkey_Shop ด้วย
 const { chromium } = require("playwright");
@@ -11,7 +11,7 @@ const SHOPS = [
   { id: "s2", name: "ร้านของชำ", npc: "X", x: 9, y: 0, z: 0, areaId: "Overland", stock: [], buy: [], signCfg: {} },
 ];
 const LINES = { s1: [{ id: "Outfit_014_Common", name: "ชุดนักเรียนฤดูหนาว", price: 450, houses: [] }, { id: "Back_003_Common", name: "ผ้าคลุมขนสัตว์", price: 300, houses: ["Slytherin"] }] };
-const W = world({ shops: SHOPS, clothesData: { "lines.json": LINES } });
+const W = world({ shops: SHOPS, clothesData: { "lines.json": LINES }, school: true });
 const admin = W.mkP(7, { name: "Admin" });
 const PAGE = W.page("clothes");
 const SPAGE = W.pages.find((x) => x.id === "shop");
@@ -63,7 +63,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("page id = clothes", (await page.evaluate(() => window.PAGE_ID)) === "clothes");
   await load(PAGE.state(admin));
   const tabs = await page.$$eval("#content .pkc > .tabs:first-child button", (x) => x.map((y) => y.textContent));
-  ok("tabs: ชุดที่ขาย · ตู้ / ร้านตัดผม · ตั้งค่า", JSON.stringify(tabs) === JSON.stringify(["👗 ชุดที่ขาย", "📍 ตู้ / ร้านตัดผม", "⚙️ ตั้งค่า"]), JSON.stringify(tabs));
+  ok("tabs: ชุดที่ขาย · ตู้ / ร้านตัดผม · ตั้งค่า", JSON.stringify(tabs) === JSON.stringify(["👗 ชุดที่ขาย", "🎓 ชุดประจำปี", "📍 ตู้ / ร้านตัดผม", "⚙️ ตั้งค่า"]), JSON.stringify(tabs));
   ok("only clothes shops listed (ร้านของชำ is not)", (await text()).includes("ร้านชุดมาดาม") && !(await text()).includes("ร้านของชำ"));
   ok("lines shown with price + houses", (await text()).includes("ชุดนักเรียนฤดูหนาว") && (await text()).includes("450") && (await text()).includes("สลิธีริน"), await text());
   ok("pictures try the gear web first", asked.some((s) => /cdn\.tools\.deniz\.cyou\/icons\/items\/gear\/UI_T_GA_Outfit_014/.test(s)));
@@ -86,12 +86,22 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   await page.fill("#pkc-dprice", "250"); await page.dispatchEvent("#pkc-dprice", "input");
   await page.fill("#pkc-dname", "หมวกพ่อมด"); await page.dispatchEvent("#pkc-dname", "input");
   await page.click('[data-pkc="dhouse"][data-v="Gryffindor"]');
+  await page.click('[data-pkc="dyear"][data-v="5"]'); await page.click('[data-pkc="dyear"][data-v="3"]');
+  ok("draft: year buttons (ทุกปี + ปี 1-7 + จบแล้ว)", (await page.$$('[data-pkc="dyear"]')).length === 9);
   await page.click('[data-pkc="dsave"]');
   const save = (await acts()).find((a) => a[1] === "lineSave");
-  ok("วางขาย sends shop + gear + name + price + houses", save && save[2].shop === "s1" && save[2].id === tried[2].id && save[2].name === "หมวกพ่อมด" && save[2].price === 250 && JSON.stringify(save[2].houses) === '["Gryffindor"]', JSON.stringify(save));
+  ok("วางขาย sends shop + gear + name + price + houses", save && save[2].shop === "s1" && save[2].id === tried[2].id && save[2].name === "หมวกพ่อมด" && save[2].price === 250 && JSON.stringify(save[2].houses) === '["Gryffindor"]' && JSON.stringify(save[2].years) === "[3,5]", JSON.stringify(save));
   const r = PAGE.act(admin, "lineSave", save[2]);
   await load(PAGE.state(admin));
   ok("server accepts it and the list shows it", typeof r === "string" && (await text()).includes("หมวกพ่อมด"), String(r));
+  ok("line row shows the years", (await text()).includes("ปี 3 / ปี 5"));
+  ok("docked: boy/girl buttons", !!(await page.$('[data-pkc="fitg"][data-v="F"]')));
+  await page.click('[data-pkc="fitg"][data-v="F"]');
+  ok("girl button sends fitGender F", (await acts()).some((a) => a[1] === "fitGender" && a[2].g === "F"));
+  PAGE.act(admin, "fitGender", { g: "F" });
+  W.clo.client["pkclo:fitGender"](admin, { g: "F", ok: false });
+  await load(PAGE.state(admin));
+  ok("chosen gender shown + game cannot swap note", (await text()).includes("ลองเป็นหญิง") && (await text()).includes("สลับร่างไม่ได้"), await text());
   await page.click('[data-pkc="dock"]');
   ok("ขยายกลับ ends try-on (fitView off)", (await acts()).some((a) => a[1] === "fitView" && a[2].on === false) && !(await page.evaluate(() => document.body.classList.contains("pkc-dock"))));
   if (process.argv[2]) await page.screenshot({ path: process.argv[2], fullPage: true });
@@ -102,6 +112,21 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   await page.click('[data-pkc="del"][data-v="Back_003_Common"]'); await page.click("[data-ok]");
   ok("ลบ asks then sends lineDel", (await acts()).some((a) => a[1] === "lineDel" && a[2].id === "Back_003_Common"));
 
+  // ชุดประจำปี
+  await page.click('[data-pkc="tab"][data-v="year"]');
+  ok("year tab: years 1-7 + จบแล้ว, houses, slots", (await page.$$('[data-pkc="yy"]')).length === 8 && (await page.$$('[data-pkc="yh"]')).length === 5 && (await page.$$('[data-pkc="ypick"]')).length === 6);
+  await page.click('[data-pkc="yy"][data-v="2"]'); await page.click('[data-pkc="yh"][data-v="Slytherin"]');
+  await page.click('[data-pkc="ypick"][data-v="Outfit"]');
+  await page.keyboard.press("ArrowDown"); await page.waitForTimeout(350);
+  ok("year pick: down arrow tries on", (await acts()).filter((a) => a[1] === "tryOn").length >= 2);
+  await page.keyboard.press("Enter");
+  const ys = (await acts()).find((a) => a[1] === "yearSet");
+  ok("Enter sets year 2 Slytherin Outfit", ys && ys[2].year === 2 && ys[2].house === "Slytherin" && ys[2].slot === "Outfit" && /^Outfit_/.test(ys[2].id), JSON.stringify(ys));
+  ok("server saves it", /ปี 2/.test(PAGE.act(admin, "yearSet", ys[2])));
+  await load(PAGE.state(admin));
+  ok("year tab shows the piece + count on the year button", (await text()).includes(ys[2].id) && (await page.textContent('[data-pkc="yy"][data-v="2"]')).includes("(1)"));
+  await page.click('[data-pkc="yclear"][data-v="Outfit"]');
+  ok("clear sends yearSet with no id", (await acts()).some((a) => a[1] === "yearSet" && a[2].id === "" && a[2].slot === "Outfit"));
   // จุด
   await page.click('[data-pkc="tab"][data-v="pt"]');
   await page.click('[data-pkc="here"][data-v="wardrobe"]');

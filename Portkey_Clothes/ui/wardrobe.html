@@ -76,6 +76,7 @@
       if (x.owned) badge = `<span class="badge own">มีแล้ว</span>`;
       else if (D.trying === x.id) badge = `<span class="badge">กำลังลองใส่</span>`;
       if (hs) badge += `<span class="badge hs" title="ขายเฉพาะ ${esc(hs.join(", "))} (แอดมินเห็นทุกบ้าน)">${esc(hs.join(" / "))}</span>`;
+      if (x.other && x.years && x.years.length) { const ys = x.years.map((y) => (Number(y) === 8 ? "จบแล้ว" : "ปี " + y)).join(" / "); badge += `<span class="badge hs" title="ขายเฉพาะ ${esc(ys)} (แอดมินเห็นทุกปี)">${esc(ys)}</span>`; }
       pr = x.owned ? "ซื้อแล้ว" : `${fmt(x.price)}${D.currency ? " " + esc(D.currency) : ""}`;
       dim = !x.owned && x.price > D.money;
       if (dim) pr += " · เงินไม่พอ";

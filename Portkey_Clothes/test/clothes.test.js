@@ -335,4 +335,126 @@ t("works without Portkey_Dormitory: reads the game gear list itself", async () =
   eq(w.page("clothes").state(admin).dormOk, false);
 });
 
+// ---------------- v1.1.0 ขายเฉพาะปี ----------------
+t("year-only line: other years do not see it / cannot buy; admin sees it marked; no Portkey_School = sold to all", async () => {
+  const lines = { s1: [{ id: "Outfit_014_Common", name: "ชุดปี 5", price: 100, houses: [], years: [5, 6] }, { id: "Head_010_Common", name: "หมวก", price: 50, houses: [] }] };
+  const { w, p, open, cli, admin, act } = setup({ lines, school: true });
+  p.year = 3; open();
+  eq(last(p, "pkclo:ui").items.map((x) => x.id), ["Head_010_Common"], "year 3 sees only the free-for-all hat");
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
+  yes(/ขายเฉพาะปี 5 \/ ปี 6/.test(last(p, "pkclo:toast").msg), last(p, "pkclo:toast").msg);
+  p.year = 5; open();
+  eq(last(p, "pkclo:ui").items.map((x) => x.id), ["Outfit_014_Common", "Head_010_Common"]);
+  eq(last(p, "pkclo:ui").year, 5);
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
+  yes(w.clo.run("playersData")["c:1002"].owned.includes("Outfit_014_Common"));
+  admin.at = p.at; w.shop.client["pkshop:open"](admin, { id: "s1" });
+  const a = last(admin, "pkclo:ui").items.find((x) => x.id === "Outfit_014_Common");
+  yes(a && a.other === true && JSON.stringify(a.years) === "[5,6]", "admin sees it marked");
+  act("lineSave", { shop: "s1", id: "Neck_005_Common", price: 1, years: [8, 9, "2", 0] });
+  eq(w.clo.run("linesData").s1.find((x) => x.id === "Neck_005_Common").years, [2, 8], "years cleaned");
+  const w2 = setup({ lines });
+  w2.p.year = 3; w2.open();
+  eq(last(w2.p, "pkclo:ui").items.length, 2, "no Portkey_School → everyone sees it");
+});
+
+// ---------------- v1.1.0 ชุดประจำปี ----------------
+t("year outfit: admin sets per year (+house override); goes into the wardrobe by itself; first sight does not change clothes", async () => {
+  const { w, p, act, admin } = setup({ lines: {}, school: true });
+  yes(/ปี 1/.test(act("yearSet", { year: 1, house: "", id: "Outfit_001_Basic" })));
+  act("yearSet", { year: 1, house: "", id: "Neck_005_Common" });
+  act("yearSet", { year: 1, house: "Gryffindor", id: "Neck_012_Gryf" });
+  act("yearSet", { year: 2, house: "", id: "Outfit_022_Common" });
+  yes(act("yearSet", { year: 9, id: "Outfit_001_Basic" }).error, "bad year");
+  yes(act("yearSet", { year: 1, id: "Wand_Oak" }).error, "not gear");
+  eq(w.clo.run("yearOutfit")(1, "Gryffindor"), { Outfit: "Outfit_001_Basic", Neck: "Neck_012_Gryf" });
+  eq(w.page("clothes").state(admin).yearOutfits["1"].all.Neck, "Neck_005_Common");
+  p.year = 1;
+  await w.clo.run("checkYear")(p); await flush();
+  const r = w.clo.run("playersData")["c:1002"];
+  yes(r.owned.includes("Outfit_001_Basic") && r.owned.includes("Neck_012_Gryf") && !r.owned.includes("Neck_005_Common"), JSON.stringify(r.owned));
+  eq(r.year, 1);
+  eq(p.worn.Outfit, undefined, "first time: not worn, only in the wardrobe");
+  yes(w.chat.some((c) => /ชุดประจำปี 1 2 ชิ้น อยู่ในตู้/.test(c[1])), JSON.stringify(w.chat));
+  // แอดมินเพิ่มชิ้นทีหลัง = เข้าตู้ในรอบเช็กถัดไป
+  act("yearSet", { year: 1, house: "", id: "Head_010_Common" });
+  await w.clo.run("checkYear")(p); await flush();
+  yes(r.owned.includes("Head_010_Common"));
+  act("yearSet", { year: 1, house: "", slot: "Head", id: "" });
+  eq(w.clo.run("yearOutfit")(1, ""), { Outfit: "Outfit_001_Basic", Neck: "Neck_005_Common" }, "clear one slot");
+});
+t("year outfit: promotion (year on the card changes) → new year outfit worn right away, old one stays in the wardrobe, last set forgotten", async () => {
+  const { w, p, act } = setup({ lines: {}, school: true });
+  act("yearSet", { year: 1, id: "Outfit_001_Basic" });
+  act("yearSet", { year: 2, id: "Outfit_022_Common" });
+  act("yearSet", { year: 2, id: "Head_010_Common" });
+  p.year = 1; await w.clo.run("checkYear")(p); await flush();
+  const r = w.clo.run("playersData")["c:1002"];
+  r.lastSet = "sOLDSET01";
+  p.year = 2; await w.clo.run("checkYear")(p); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common"); eq(p.worn.Head, "Head_010_Common");
+  yes(r.owned.includes("Outfit_001_Basic") && r.owned.includes("Outfit_022_Common"), "old year outfit still owned");
+  eq(r.year, 2); eq(r.lastSet, undefined);
+  yes(w.chat.some((c) => /เลื่อนเป็นปี 2 แล้ว เปลี่ยนเป็นชุดประจำปี 2 ให้แล้ว/.test(c[1])), JSON.stringify(w.chat.map((c) => c[1])));
+  yes(w.adminLog.some((x) => x.type === "clothesYear" && x.d.from === 1 && x.d.to === 2));
+  // เช็กซ้ำ ปีเดิม = ไม่ทำอะไร
+  const n = w.chat.length; p.worn.Outfit = "Outfit_001_Basic";
+  await w.clo.run("checkYear")(p); await flush();
+  eq(p.worn.Outfit, "Outfit_001_Basic"); eq(w.chat.length, n);
+  // ปีที่ไม่มีชุด
+  p.year = 3; await w.clo.run("checkYear")(p); await flush();
+  yes(w.chat.some((c) => /เลื่อนเป็นปี 3 แล้ว \(ยังไม่มีชุดประจำปีนี้\)/.test(c[1])));
+  // เลื่อนตอนออฟไลน์: เข้าเกมใหม่ = เปลี่ยนให้หลังโหลดตัวละคร
+  act("yearSet", { year: 4, id: "Outfit_014_Common" });
+  p.year = 4; delete p.worn.Outfit;
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: p }, character: { id: 1002 } });
+  await flush(); await flush();
+  eq(p.worn.Outfit, "Outfit_014_Common");
+});
+t("year outfit: tied to the character, not the player id; trying on in a shop = wait", async () => {
+  const { w, p, act, open, cli } = setup({ school: true });
+  act("yearSet", { year: 2, id: "Outfit_022_Common" });
+  p.year = 1; await w.clo.run("checkYear")(p);
+  open(); cli("pkclo:try", p, { id: "Outfit_014_Common" }); await flush();
+  p.year = 2; await w.clo.run("checkYear")(p); await flush();
+  eq(w.clo.run("playersData")["c:1002"].year, 1, "not while trying on");
+  cli("pkclo:closed", p); await flush();
+  await w.clo.run("checkYear")(p); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common");
+  const p2 = w.mkP(9, { name: "Ron", cid: 1002 }); p2.year = 2;   // ตัวละครเดิม เลข player ใหม่
+  await w.clo.run("checkYear")(p2); await flush();
+  eq(p2.worn.Outfit, undefined, "same character, already year 2 = no change");
+});
+
+// ---------------- v1.1.0 ลองชุดเป็นเพศอื่น ----------------
+t("admin 👦/👧: list + hidden use the chosen gender; client told to swap; report saved; fit end = real gender again", async () => {
+  const { w, act, admin } = setup();
+  eq(w.page("clothes").state(admin).myG, "M");
+  act("fitGender", { g: "F" });
+  eq(last(admin, "pkclo:fit"), { gender: "F", real: "M" });
+  eq(w.page("clothes").state(admin).myG, "F");
+  eq(w.page("clothes").state(admin).who.g, "F", "pictures use the chosen gender");
+  act("gearHide", { id: "Face_004_Common" });
+  eq(w.hidden.F, ["Face_004_Common"]); eq(w.hidden.M, []);
+  w.clo.client["pkclo:fitGender"](admin, { g: "F", ok: false });
+  eq(w.page("clothes").state(admin).swapCap, false);
+  yes(w.toasts.some((x) => /เกมยังสลับเพศตัวละครไม่ได้/.test(x[1])));
+  w.clo.client["pkclo:fitEnd"](admin, {}); await flush();
+  eq(w.page("clothes").state(admin).myG, "M");
+  act("fitGender", { g: "F" }); act("fitView", { on: false }); await flush();
+  eq(w.page("clothes").state(admin).myG, "M", "shrinking back also ends it");
+  const pl = w.mkP(4, { name: "Neville" });
+  w.clo.client["pkclo:fitGender"](pl, { g: "F", ok: true });
+  eq(w.page("clothes").state(admin).swapCap, false, "non-admin report ignored");
+});
+t("/clothescheck shows the year + year outfit", async () => {
+  const { w, p, act } = setup({ school: true });
+  act("yearSet", { year: 3, id: "Outfit_022_Common" });
+  p.year = 3; await w.clo.run("checkYear")(p);
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  const text = w.chat.filter((c) => c[0] === p.id).map((c) => c[1]).join("\n");
+  yes(/ชั้นปี: ปี 3 · ชุดประจำปี 1 ชิ้น เข้าตู้แล้ว 1\/1 ✅/.test(text), text);
+  yes(/ลงทะเบียนเรียน ✅/.test(text));
+});
+
 done();

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.0.1
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
 // ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
 // - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
@@ -13,8 +13,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.0.1";
-const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory";
+const VERSION = "1.1.0";
+const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
 // ---------------------------------------------------------------------
@@ -25,6 +25,7 @@ const host = () => exp(HOST, "registerPage");
 const bag = () => exp(BAG, "money");
 const shopApi = () => exp(SHOP, "shops");
 const dorm = () => exp(DORM, "houseOf");
+const school = () => exp(SCHOOL, "yearOf");   // v1.1.0 ชั้นปีจากบัตรนักเรียน (ระบบลงทะเบียนเรียน)
 function hmpCore() { try { return typeof Imports === "object" && Imports && typeof Imports.get === "function" ? Imports.get("hmp-core") || null : null; } catch { return null; } }
 
 const PERMS = [["manage", "จัดการร้านชุด ตู้เสื้อผ้า ร้านตัดผม"]];
@@ -133,6 +134,10 @@ pointsData.list = pointsData.list.filter((x) => x && POINT_KINDS.includes(x.kind
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
 const HOUSE_TH = { Gryffindor: "กริฟฟินดอร์", Hufflepuff: "ฮัฟเฟิลพัฟ", Ravenclaw: "เรเวนคลอ", Slytherin: "สลิธีริน" };
 const cleanHouses = (v) => (Array.isArray(v) ? HOUSES.filter((h) => v.includes(h)) : []);
+// v1.1.0 ชั้นปี 1-7 · 8 = จบแล้ว (เลขเดียวกับ Portkey_School)
+const YEARS = [1, 2, 3, 4, 5, 6, 7, 8];
+const yearTh = (y) => (Number(y) === 8 ? "จบแล้ว" : `ปี ${y}`);
+const cleanYears = (v) => (Array.isArray(v) ? YEARS.filter((y) => v.map(Number).includes(y)) : []);
 const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
 const MAX_PRICE = 10000000;
 const cleanPrice = (v) => Math.max(0, Math.min(MAX_PRICE, Math.trunc(Number(v) || 0)));
@@ -141,7 +146,17 @@ for (const k of Object.keys(linesData)) {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || !Array.isArray(linesData[k])) { delete linesData[k]; continue; }
   const seen = new Set();
   linesData[k] = linesData[k].filter((x) => x && isGear(x.id) && !seen.has(x.id) && seen.add(x.id))
-    .map((x) => ({ id: x.id, name: clean(x.name, 40) || prettyGear(x.id), price: cleanPrice(x.price), houses: cleanHouses(x.houses) }));
+    .map((x) => ({ id: x.id, name: clean(x.name, 40) || prettyGear(x.id), price: cleanPrice(x.price), houses: cleanHouses(x.houses), years: cleanYears(x.years) }));
+}
+// v1.1.0 ชุดประจำปี: { "<ปี>": { all: { slot: gear }, <บ้าน>: { slot: gear } } } · บ้านทับ all ทีละช่อง
+const yearData = store("years", {});
+for (const k of Object.keys(yearData)) {
+  if (!YEARS.includes(Number(k)) || !yearData[k] || typeof yearData[k] !== "object") { delete yearData[k]; continue; }
+  for (const h of Object.keys(yearData[k])) {
+    const m = yearData[k][h];
+    if ((h !== "all" && !HOUSES.includes(h)) || !m || typeof m !== "object") { delete yearData[k][h]; continue; }
+    for (const sl of Object.keys(m)) if (!isGear(m[sl]) || slotOf(m[sl]) !== sl) delete m[sl];
+  }
 }
 // ลิงก์รูปชุดที่แอดมินวางเอง: { <gear id>: "https://....webp" } (ใช้ก่อนรูปอัตโนมัติจากเว็บ)
 const picsData = store("pics", {});
@@ -214,8 +229,22 @@ function houseOf(player) {
 }
 const whoOf = (player) => ({ g: genderOf(player), house: houseOf(player) });
 const forHouse = (line, house) => !line.houses || !line.houses.length || (!!house && line.houses.includes(house));
-// แอดมินที่จัดการร้านได้ เห็นชุดของทุกบ้านในร้าน (มีป้ายบอกบ้าน)
-const shopSees = (player, line) => forHouse(line, houseOf(player)) || can(player, "manage");
+// v1.1.0 ชั้นปีจาก Portkey_School (1-7 · 8 = จบแล้ว) · 0 = ไม่รู้ (ไม่มีระบบลงทะเบียนเรียน)
+function yearOf(player) {
+  const s = school();
+  if (!s) return 0;
+  try { const y = Math.trunc(Number(s.yearOf(player))); return YEARS.includes(y) ? y : 0; } catch { return 0; }
+}
+// ไม่รู้ปี (ไม่มีระบบลงทะเบียนเรียน) = ขายให้ทุกคนตามปกติ
+const forYear = (line, year) => !line.years || !line.years.length || !year || line.years.includes(year);
+const forPlayer = (line, player) => forHouse(line, houseOf(player)) && forYear(line, yearOf(player));
+// แอดมินที่จัดการร้านได้ เห็นชุดของทุกบ้าน / ทุกปีในร้าน (มีป้ายบอก)
+const shopSees = (player, line) => forPlayer(line, player) || can(player, "manage");
+// ชุดประจำปีของปีนี้ + บ้านนี้: { slot: gear }
+function yearOutfit(year, house) {
+  const d = yearData[String(year)] || {};
+  return { ...(d.all || {}), ...((house && d[house]) || {}) };
+}
 
 // ---------------------------------------------------------------------
 // ตำแหน่ง
@@ -354,8 +383,8 @@ function shopView(player, shopId) {
   let money = 0, currency = "";
   try { money = b ? b.money(player) : 0; currency = b && b.currency ? b.currency() : ""; } catch { /* ไม่เป็นไร */ }
   return {
-    mode: "shop", title: shop ? shop.name : "ร้านชุด", slots: slotsView(), money, currency, house, who: whoOf(player),
-    items: linesOf(shopId).filter((x) => shopSees(player, x)).map((x) => ({ id: x.id, slot: slotOf(x.id), name: x.name || prettyGear(x.id), price: x.price, owned: owns(player, x.id), houses: x.houses, pic: picOf(x.id), other: !forHouse(x, house) })),
+    mode: "shop", title: shop ? shop.name : "ร้านชุด", slots: slotsView(), money, currency, house, year: yearOf(player), who: whoOf(player),
+    items: linesOf(shopId).filter((x) => shopSees(player, x)).map((x) => ({ id: x.id, slot: slotOf(x.id), name: x.name || prettyGear(x.id), price: x.price, owned: owns(player, x.id), houses: x.houses, years: x.years || [], pic: picOf(x.id), other: !forPlayer(x, player) })),
     trying: t ? t.id : "",
   };
 }
@@ -501,7 +530,7 @@ onClient("pkclo:buy", (player, p) => {
   const o = uiAt(player, "shop"); if (!o) return;
   const line = linesOf(o.shopId).find((x) => x.id === String(p.id || ""));
   if (!line) return toast(player, "ร้านไม่มีชุดนี้แล้ว", false);
-  if (!shopSees(player, line)) return toast(player, "ชุดนี้ขายเฉพาะบ้านอื่น", false);
+  if (!shopSees(player, line)) return toast(player, !forHouse(line, houseOf(player)) ? "ชุดนี้ขายเฉพาะบ้านอื่น" : `ชุดนี้ขายเฉพาะ${line.years.map(yearTh).join(" / ")}`, false);
   const b = bag();
   if (!b) return toast(player, "ระบบเงินยังไม่พร้อม (ไม่พบ Portkey_Bag)", false);
   const r = rec(player);
@@ -625,6 +654,53 @@ async function restoreLastSet(player) {
   await wearSet(player, id, "load");
 }
 
+// ---------------------------------------------------------------------
+// v1.1.0 ชุดประจำปี: ชุดของปีที่อยู่เข้าตู้ให้เอง · เลื่อนชั้น (ปีในบัตรเปลี่ยน) = ใส่ชุดประจำปีใหม่ให้ทันที
+// ปีที่เห็นล่าสุดจดไว้ที่ตัวละคร (rec.year) · ครั้งแรกที่เห็น = ใส่เข้าตู้อย่างเดียว ไม่เปลี่ยนชุดที่ใส่อยู่
+// ---------------------------------------------------------------------
+// ใส่ชิ้นของชุดประจำปีเข้าตู้ (นับว่าเป็นของตัวละครนี้) คืนจำนวนชิ้นที่เพิ่งได้
+function grantYear(player, year) {
+  const r = rec(player);
+  if (!r || !year) return 0;
+  let n = 0;
+  for (const id of Object.values(yearOutfit(year, houseOf(player)))) if (!r.owned.includes(id)) { r.owned.push(id); n++; }
+  if (n) save("players");
+  return n;
+}
+async function wearYear(player, year) {
+  const fit = yearOutfit(year, houseOf(player));
+  let skipped = 0;
+  for (const id of Object.values(fit)) { try { await wear(player, id); } catch { skipped++; } }
+  // เซตล่าสุดเป็นชุดของปีเก่า = ไม่ใส่คืนตอนเข้าเกมครั้งหน้า
+  const r = rec(player);
+  if (r && r.lastSet) { delete r.lastSet; save("players"); }
+  return { count: Object.keys(fit).length, skipped };
+}
+const yearBusy = new Set();
+async function checkYear(player) {
+  if (!player || player.connected === false || yearBusy.has(player.id)) return;
+  if (!gearReady(player) || !recKey(player) || trials.has(player.id)) return;
+  const y = yearOf(player), r = rec(player);
+  if (!y || !r) return;
+  const prev = Number(r.year) || 0;
+  const got = grantYear(player, y);
+  if (prev === y) { if (got) toast(player, `ชุดประจำ${yearTh(y)}เพิ่ม ${got} ชิ้น อยู่ในตู้เสื้อผ้าแล้ว`); return; }
+  r.year = y; save("players");
+  if (!prev) { if (got) say(player, `ชุดประจำ${yearTh(y)} ${got} ชิ้น อยู่ในตู้เสื้อผ้าแล้ว`); return; }
+  const fit = yearOutfit(y, houseOf(player));
+  if (!Object.keys(fit).length) { if (y > prev) say(player, `เลื่อนเป็น${yearTh(y)} แล้ว (ยังไม่มีชุดประจำปีนี้)`); return; }
+  yearBusy.add(player.id);
+  try {
+    const res = await queued(player, () => wearYear(player, y));
+    log("clothesYear", player, null, { from: prev, to: y, gear: fit });
+    say(player, `${y > prev ? "เลื่อน" : "เปลี่ยน"}เป็น${yearTh(y)} แล้ว เปลี่ยนเป็นชุดประจำ${yearTh(y)} ให้แล้ว${res.skipped ? ` (ใส่ไม่ได้ ${res.skipped} ชิ้น)` : ""} 🎓`);
+    pushUi(player);
+  } catch (e) { console.warn(`[${RES}] year outfit for ${nameOf(player)} failed: ${errText(e)}`); }
+  finally { yearBusy.delete(player.id); }
+}
+// เช็กปีของทุกคนที่ออนไลน์ทุก 5 วินาที (Portkey_School ไม่มีเหตุการณ์ตอนเลื่อนชั้น · แอดมินแก้ปีในบัตรก็เปลี่ยนให้)
+setInterval(() => { if (!school()) return; for (const p of allOnline()) checkYear(p).catch(() => {}); }, 5000);
+
 // ---- วงล้อถอดชุด ----
 // ชิ้นที่เพิ่งถอดจากวงล้อ (ต่อผู้เล่น ต่อช่อง) กดอีกครั้งเพื่อใส่คืน
 const offMemo = new Map();   // player.id -> { slot: itemId } (แค่ระหว่างออนไลน์)
@@ -695,7 +771,8 @@ function afterLoad(player, tries = 0) {
   if (!player || player.connected === false) return;
   if (!gearReady(player) || !recKey(player)) { if (tries < 20) setTimeout(() => afterLoad(player, tries + 1), 1500); return; }
   cleanupTrial(player);
-  queued(player, () => restoreLastSet(player)).catch((e) => console.warn(`[${RES}] last set failed: ${errText(e)}`));
+  queued(player, () => restoreLastSet(player)).catch((e) => console.warn(`[${RES}] last set failed: ${errText(e)}`))
+    .then(() => checkYear(player)).catch(() => {});
 }
 const foundations = { seen: false };
 // HMP Foundations: โหลดตัวละครเสร็จ (ของในกระเป๋าเกมกลับมาแล้ว)
@@ -722,7 +799,7 @@ Events.on("loadingFinished", (player) => {
 Events.on("playerDisconnect", (player) => {
   // ออกระหว่างลองใส่: rec.trial ยังอยู่ เข้ามาใหม่จะเอาออกให้
   trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); offMemo.delete(player.id);
-  freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id);
+  freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id); fitG.delete(player.id); yearBusy.delete(player.id);
 });
 
 // ---------------------------------------------------------------------
@@ -767,6 +844,10 @@ function unhideAll(g) {
 // เมนู ADMIN (sixski-admin) › หน้า 👗 ร้านชุด
 // ---------------------------------------------------------------------
 const err = (e) => ({ error: e });
+// v1.1.0 แอดมินเลือกเพศตอนลองชุด (👦/👧): รายชื่อชุด/ชุดที่ซ่อนใช้เพศนี้ · เครื่องแอดมินลองสลับร่างให้ (ถ้าเกมทำได้)
+const fitG = new Map();       // player.id -> "M" | "F" (แค่ระหว่างลองชุด)
+let swapCap = null;           // เครื่องล่าสุดที่ลองสลับร่าง: true = ได้ · false = เกมยังไม่มีตัวเลือก · null = ยังไม่เคยลอง
+const listG = (me) => fitG.get(me.id) || genderOf(me);
 const need = (player) => (can(player, "manage") ? null : err("คุณไม่มีสิทธิ์"));
 function adminState(player) {
   const me = selfOf(player), b = bag();
@@ -777,7 +858,8 @@ function adminState(player) {
     version: VERSION, perms: { manage: can(player, "manage") }, slots: slotsView(), houses: HOUSES.map((h) => [h, HOUSE_TH[h]]),
     shops: shops.map((s) => ({ ...s, lines: linesOf(s.id).map((x) => ({ ...x, slot: slotOf(x.id), pic: picOf(x.id) })) })),
     shopOk: !!shopApi(), bagOk: !!b, dormOk: !!(dorm() && typeof dorm().gearCatalog === "function"), coreOk: !!hmpCore(), currency,
-    gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: genderOf(me), who: whoOf(me),
+    gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: listG(me), realG: genderOf(me), swapCap, who: { ...whoOf(me), g: listG(me) },
+    schoolOk: !!school(), years: YEARS.map((y) => [y, yearTh(y)]), yearOutfits: yearData,
     points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
     settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera },
     trying: (trials.get(me.id) || {}).id || "", seatEditing: seatEditing.get(me.id) || "",
@@ -798,7 +880,7 @@ function pointHere(actor, kind) {
 }
 // แอดมินลองใส่ก่อนวางขาย: ใส่ไม่ได้ / ใส่แล้วไม่ติดตัว = ซ่อนชิ้นนี้จากรายการของเพศนี้ (รายการเดียวกับหอพัก)
 function adminTry(actor, id) {
-  const me = selfOf(actor), g = genderOf(me);
+  const me = selfOf(actor), g = listG(me);
   return queued(me, async () => {
     let bad = "";
     try { await tryOn(me, id); await wait(400); const w = wornId(me, slotOf(id)); if (!w || w.itemId !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
@@ -826,12 +908,19 @@ onClient("pkclo:seatSave", (player, p) => {
   refreshAdmin();
 });
 // ลองชุดในเมนู: เครื่องแอดมินถอยกล้องดูทั้งตัว (หน้าต่างเมนูหดไปขวา) ปิดแล้วคืนชุดเดิม
-onClient("pkclo:fitEnd", (player) => { queued(player, () => endTrial(player, false)).catch(() => {}); });
+onClient("pkclo:fitEnd", (player) => { fitG.delete(player.id); queued(player, () => endTrial(player, false)).catch(() => {}); });
+// เครื่องแอดมินบอกผลการสลับร่าง: { g, ok }
+onClient("pkclo:fitGender", (player, p) => {
+  if (!can(player, "manage")) return;
+  swapCap = p.ok === true;
+  if (p.ok !== true && fitG.has(player.id) && fitG.get(player.id) !== genderOf(player)) adminToast(player, `เกมยังสลับเพศตัวละครไม่ได้ · รายชื่อชุดเปลี่ยนเป็นของ${fitG.get(player.id) === "F" ? "หญิง" : "ชาย"}ให้แล้ว แต่ลองใส่บนตัวคุณจะเป็นร่างเดิม`, false);
+  refreshAdmin();
+});
 
 function lineFrom(p) {
   const id = String(p.id || "").trim();
   if (!isGear(id)) return null;
-  return { id, name: clean(p.name, 40) || prettyGear(id), price: cleanPrice(p.price), houses: cleanHouses(p.houses) };
+  return { id, name: clean(p.name, 40) || prettyGear(id), price: cleanPrice(p.price), houses: cleanHouses(p.houses), years: cleanYears(p.years) };
 }
 const actions = {
   // ---- ชุดที่วางขาย ----
@@ -883,13 +972,13 @@ const actions = {
     if (p.on === true || p.on === false) m.on = p.on;
     const t = Number(p.turn); if (Number.isFinite(t) && t) m.turn = Math.max(-180, Math.min(180, t));
     const me = selfOf(actor);
-    if (m.on === false) queued(me, () => endTrial(me, false)).then(refreshAdmin).catch(() => {});
+    if (m.on === false) { fitG.delete(me.id); queued(me, () => endTrial(me, false)).then(refreshAdmin).catch(() => {}); }
     send(me, "pkclo:fit", m);
     return null;
   },
   gearHide(actor, p) {
     const e = need(actor); if (e) return e;
-    const id = String(p.id || "").trim(), g = genderOf(selfOf(actor));
+    const id = String(p.id || "").trim(), g = p.g === "F" || p.g === "M" ? p.g : listG(selfOf(actor));
     if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
     return hideGear(g, id) ? `ซ่อน ${id} จากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว` : null;
   },
@@ -897,6 +986,35 @@ const actions = {
     const e = need(actor); if (e) return e;
     const g = p.g === "F" ? "F" : "M";
     return `คืนชุดที่ซ่อนไว้ ${unhideAll(g)} ชิ้นในรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว`;
+  },
+  // v1.1.0 👦/👧 ลองชุดเป็นเพศนี้ (ชั่วคราว ปิดเมนู/ขยายกลับ = ร่างเดิม)
+  fitGender(actor, p) {
+    const e = need(actor); if (e) return e;
+    const me = selfOf(actor), g = p.g === "F" ? "F" : "M";
+    if (g === genderOf(me)) fitG.delete(me.id); else fitG.set(me.id, g);
+    send(me, "pkclo:fit", { gender: g, real: genderOf(me) });
+    return null;
+  },
+  // v1.1.0 ชุดประจำปี: ตั้ง/ล้างชิ้นของช่องนี้ { year, house ("" = ทุกบ้าน), slot, id ("" = ล้าง) }
+  yearSet(actor, p) {
+    const e = need(actor); if (e) return e;
+    const y = Math.trunc(Number(p.year)); if (!YEARS.includes(y)) return err("ชั้นปีไม่ถูกต้อง");
+    const h = p.house ? String(p.house) : "all"; if (h !== "all" && !HOUSES.includes(h)) return err("บ้านไม่ถูกต้อง");
+    const id = String(p.id || "").trim();
+    const slot = id ? slotOf(id) : SLOT_IDS.find((x) => x === String(p.slot || ""));
+    if (id && !isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
+    if (!slot) return err("ไม่รู้ว่าเป็นช่องไหน");
+    const d = yearData[String(y)] = yearData[String(y)] || {};
+    const m = d[h] = d[h] || {};
+    const before = m[slot] || "";
+    if (id) m[slot] = id; else delete m[slot];
+    if (!Object.keys(m).length) delete d[h];
+    if (!Object.keys(d).length) delete yearData[String(y)];
+    save("years");
+    log("clothesYear", actor, null, { year: y, house: h, slot, before, after: id });
+    refreshAdmin();
+    const who = h === "all" ? "ทุกบ้าน" : HOUSE_TH[h];
+    return id ? `ชุดประจำ${yearTh(y)} (${who}) ช่อง${(SLOTS.find((x) => x.id === slot) || {}).th}: ${gearName(id)} · คนที่อยู่ปีนี้ได้เข้าตู้ภายใน 5 วินาที` : `ล้างช่อง${(SLOTS.find((x) => x.id === slot) || {}).th}ของชุดประจำ${yearTh(y)} (${who}) แล้ว`;
   },
   // วางลิงก์รูปของชุด (ว่าง = กลับไปใช้รูปอัตโนมัติ)
   picSave(actor, p) {
@@ -1019,8 +1137,16 @@ function checkLines(player) {
   const b = bag(), s = shopApi(), d = dorm();
   const out = [`👗 clothescheck · Portkey_Clothes v${VERSION}`];
   out.push(`ตัวละคร: ${k ? (k.startsWith("c:") ? `ตัวละคร #${k.slice(2)} ✅` : "ใช้บัญชี (ไม่พบ Foundations)") : "ยังโหลดไม่เสร็จ ❌"} · ชุดในตัวพร้อม ${ok(gearReady(player))}`);
-  out.push(`เชื่อมระบบ: กระเป๋า ${ok(b)}${b && !bagVirtualOk ? " (เซตเข้ากระเป๋าไม่ได้ ต้อง 2.7.0+)" : ""} · ร้านค้า ${ok(s && typeof s.inRange === "function")} · หอพัก ${ok(d && typeof d.gearCatalog === "function")} · Foundations ${ok(hmpCore())} · เมนูแอดมิน ${ok(host())}`);
+  out.push(`เชื่อมระบบ: กระเป๋า ${ok(b)}${b && !bagVirtualOk ? " (เซตเข้ากระเป๋าไม่ได้ ต้อง 2.7.0+)" : ""} · ร้านค้า ${ok(s && typeof s.inRange === "function")} · หอพัก ${ok(d && typeof d.gearCatalog === "function")} · ลงทะเบียนเรียน ${ok(school())} · Foundations ${ok(hmpCore())} · เมนูแอดมิน ${ok(host())}`);
   const worn = SLOTS.map((x) => { const w = wornId(player, x.id); return w ? `${x.th}: ${gearName(w.itemId)}` : null; }).filter(Boolean);
+  const y = yearOf(player);
+  if (!school()) out.push("ชั้นปี: ไม่พบ Portkey_School (ชุดที่จำกัดปีขายให้ทุกคน · ชุดประจำปีปิดอยู่)");
+  else if (!y) out.push("ชั้นปี: ยังอ่านไม่ได้ ❌");
+  else {
+    const fit = Object.values(yearOutfit(y, houseOf(player))), have = fit.filter((id) => owns(player, id)).length;
+    out.push(`ชั้นปี: ${yearTh(y)} · ชุดประจำปี ${fit.length ? `${fit.length} ชิ้น เข้าตู้แล้ว ${have}/${fit.length} ${ok(have === fit.length)}` : "ยังไม่ได้ตั้ง"}`);
+  }
+  if (can(player, "manage")) out.push(`ลองชุดเป็นเพศอื่น (แอดมิน): ${swapCap === true ? "สลับร่างได้ ✅" : swapCap === false ? "เกมยังสลับร่างไม่ได้ (สลับแค่รายชื่อชุด)" : "ยังไม่เคยลอง"}`);
   out.push(`ชุดที่ซื้อแล้ว ${r ? r.owned.length : 0} ชิ้น · ในตู้ทั้งหมด ${wardrobeItems(player).length} ชิ้น · ใส่อยู่: ${worn.join(", ") || "ไม่มี"}`);
   const sets = setsOf(player), last = r && r.lastSet && setsData[r.lastSet];
   out.push(`เซต ${sets.length}/${settings.maxSets} (ในกระเป๋า ${sets.filter((x) => x.inBag).length}) · เซตล่าสุด: ${last ? last.name : "ไม่มี"}`);
@@ -1074,7 +1200,7 @@ Events.on("resourceStart", (name) => {
   if (!started) return;
   if (name === HOST) setTimeout(registerWithAdmin, 500);
   if (name === BAG) { bagHooked = null; setTimeout(registerWithBag, 500); }
-  if (name === DORM || name === SHOP) setTimeout(refreshAdmin, 500);
+  if (name === DORM || name === SHOP || name === SCHOOL) setTimeout(refreshAdmin, 500);
 });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
