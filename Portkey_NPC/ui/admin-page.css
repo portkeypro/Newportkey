@@ -1,0 +1,15 @@
+/* Portkey_NPC v1.0.0 — หน้า 🧑‍🎓 คนในเกม ในเมนู ADMIN */
+.np-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.np-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.np-tip code { background: #0f1a2a; border-radius: 5px; padding: 0 5px; }
+.np-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.np-chip { background: #232327; color: #8d8d94; border: 1px solid #2f2f34; border-radius: 10px; padding: 5px 11px; font-size: 12px; cursor: pointer; user-select: none; }
+.np-chip.on { background: #16351f; color: #8ee3a5; border-color: #2c6b3e; }
+.np-chip:hover { filter: brightness(1.15); }
+.np-add { background: #2f6fde; color: #fff; border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.np-add:hover { filter: brightness(1.1); }
+.np-rng { width: 120px; accent-color: #2f6fde; cursor: pointer; }
+.np-rng:disabled { opacity: 0.35; cursor: default; }
+.np-pc { width: 40px; text-align: right; font-size: 12px; }
+.np .rw .btn.sm { margin-left: 2px; }
+.np .rw[data-off="1"] .t { opacity: 0.5; }

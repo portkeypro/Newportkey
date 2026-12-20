@@ -107,6 +107,20 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const picked = await page.$eval('[data-fx-f="0:id"]', (s) => s.value);
   await page.click("[data-fx-save]"); await page.waitForTimeout(250);
   ok("save combo with library part", S.run("data.combo[data.combo.length-1].items[0].id") === picked && picked.startsWith("lib:"), picked);
+  // v2.1.1 ✋ ของในมือจากคลัง: ช่องเลือกมือ
+  await page.click('[data-sub="fxlib:combo"]'); await page.click("[data-fx-new]"); await page.waitForTimeout(100);
+  ok("no hand select for non-hand rows", !(await page.$('[data-fx-f="0:hand"]')));
+  await page.selectOption('[data-fx-f="0:k"]', "hand"); await page.waitForTimeout(150);
+  await page.selectOption('[data-fx-f="0:id"]', "lib:/Game/P/Bottle.Bottle"); await page.waitForTimeout(150);
+  const hopts = await page.$eval('[data-fx-f="0:hand"]', (s) => [...s.options].map((o) => o.value + "=" + o.textContent));
+  ok("lib prop row: hand select ตามคลัง/ขวา/ซ้าย/สองมือ, default ตามคลัง", hopts.length === 4 && hopts[0] === "=ตามคลัง" && (await page.$eval('[data-fx-f="0:hand"]', (s) => s.value)) === "", hopts.join(","));
+  await page.selectOption('[data-fx-f="0:hand"]', "l"); await page.waitForTimeout(150);
+  const nH = await page.evaluate(() => window.acts.length);
+  await page.$eval('[data-fx-ctry="0"]', (b) => b.click()); await page.waitForTimeout(150);
+  ok("▶ sends chosen hand", await page.evaluate((n) => window.acts.slice(n).some((a) => a[1] === "setTry" && a[2].set.items[0].hand === "l"), nH));
+  await page.keyboard.press("Escape"); await page.waitForTimeout(100);
+  await page.click("[data-fx-save]"); await page.waitForTimeout(250);
+  ok("save keeps hand l", S.run("data.combo[data.combo.length-1].items[0].hand") === "l", S.run("JSON.stringify(data.combo[data.combo.length-1].items[0])"));
   await page.click('[data-sub="fxlib:anim"]'); await page.waitForTimeout(100);
   await page.click("[data-fx-game]");
   await page.waitForTimeout(150);

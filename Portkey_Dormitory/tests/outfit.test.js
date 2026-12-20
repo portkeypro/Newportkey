@@ -291,7 +291,7 @@ test("v0.3.35 เข้าเกมใหม่: เติมชุดนัก�
   assert.ok(m._records()["acc-oliver"].gave.includes("Back_002_Gryf"), "จดชิ้นที่ให้ไว้ เอาคืนตอนล้างบ้าน");
 });
 
-// v0.3.42 api ให้ Portkey_Clothes: รายชื่อชุดของเกม + ชุดที่ซ่อน (ใช้ร่วมกัน)
+// v0.3.43 api ให้ Portkey_Clothes: รายชื่อชุดของเกม + ชุดที่ซ่อน (ใช้ร่วมกัน)
 test("api: gearCatalog / gearHidden / hideGear / unhideGear", () => {
   const { m } = loadServer();
   const cat = m.api.gearCatalog();

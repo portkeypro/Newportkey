@@ -26,7 +26,7 @@ function world(opts = {}) {
     registerPerms: (res, list, group) => perms.push([res, list.map((x) => x[0]), group]), menuKey: () => "home",
   };
   const dormApi = {
-    version: "0.3.42", houseOf: (p) => p.houseName || "",
+    version: "0.3.43", houseOf: (p) => p.houseName || "",
     gearCatalog: () => { const o = {}; for (const s of SLOTS) o[s] = GEAR.filter((id) => slotOf(id) === s); return o; },
     gearHidden: (g) => hidden[g].slice(), hideGear: (g, id) => { if (hidden[g].includes(id)) return false; hidden[g].push(id); return true; },
     unhideGear: (g) => { const n = hidden[g].length; hidden[g] = []; return n; },

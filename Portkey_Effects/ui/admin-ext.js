@@ -85,6 +85,7 @@
 
   // v2.1.0 🧩 ชุดรวม: ชุดที่สร้างไว้ + 📚 จากคลัง (เสียง เอฟเฟกต์ ท่า ของในมือ) ไม่ต้องสร้างชุดก่อน
   const LIB_PRE = "lib:";
+  const LIB_HANDS = [["", "ตามคลัง"], ["r", "✋ มือขวา"], ["l", "🤚 มือซ้าย"], ["both", "🙌 สองมือ"]];   // v2.1.1 ของในมือจากคลังในชุดรวม
   function libOf(k) {
     const x = X() || {};
     if (k === "snd") return (x.sounds || []).map((s) => ({ v: s.file, n: s.name }));
@@ -106,7 +107,7 @@
       try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + it.id.slice(LIB_PRE.length)); audio.volume = 0.7; audio.play().catch(() => {}); } catch { /* ไม่เป็นไร */ }
       return;
     }
-    const set = { name: draft.name, items: [{ k: it.k, id: it.id, d: 0 }] };
+    const set = { name: draft.name, items: [{ k: it.k, id: it.id, d: 0, ...(it.hand !== undefined ? { hand: it.hand } : {}) }] };
     if (!menuOnly && it.k !== "snd" && typeof A.miniPlay === "function") A.miniPlay({ seconds: Math.max(2, Math.ceil(comboLen(it)) + 1), title: "▶ ลองส่วนนี้บนตัวคุณ", label: draft.name, onStop: () => act("stopTry", {}) });
     act("setTry", { kind: "combo", set });
   }
@@ -134,7 +135,7 @@
     if (k === "combo") {
       const used = new Set(draft.items.filter((y, j) => j !== i).map((y) => y.k));
       return `<span><select ${f("k")}>${CK.filter(([v]) => v === it.k || !used.has(v)).map(([v, t]) => opt(v, t, it.k)).join("")}</select></span>
-      <span class="row" style="min-width:0"><select ${f("id")} data-search="1" data-live="fx-combo-${i}" style="flex:1;min-width:0"><option value="">(เลือกชุด)</option>${comboOpts(it)}</select>${it.id ? `<button class="btn alt mini" data-fx-ctry="${i}" title="ลองส่วนนี้">▶</button>` : ""}</span>
+      <span class="row" style="min-width:0"><select ${f("id")} data-search="1" data-live="fx-combo-${i}" style="flex:1;min-width:0"><option value="">(เลือกชุด)</option>${comboOpts(it)}</select>${it.k === "hand" && String(it.id || "").startsWith(LIB_PRE) ? `<select ${f("hand")} title="ถือมือไหน" style="flex:none;width:auto">${LIB_HANDS.map(([v, t]) => opt(v, t, it.hand || "")).join("")}</select>` : ""}${it.id ? `<button class="btn alt mini" data-fx-ctry="${i}" title="ลองส่วนนี้">▶</button>` : ""}</span>
       <span>${it.k === "st" ? `<span class="muted">หลังงานจบ</span>` : num(f("d"), it.d, 60)}</span>`;
     }
     // st

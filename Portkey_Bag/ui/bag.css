@@ -76,7 +76,7 @@ html, body { background: transparent; overflow: hidden; }
 .detail { position: absolute; left: 1110px; top: 318px; width: 298px; height: 526px; }
 .detail .idle-img { position: absolute; left: 2px; top: 168px; width: 284px; height: 168px; pointer-events: none; }
 .detail .idle-txt { font-family: var(--dhead, var(--serif)) !important; position: absolute; left: 0; top: 212px; width: 298px; height: 80px; font-size: calc(22px * var(--k, 1)) !important; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--serif); font-size: 22px; line-height: 1.45; color: #ecd7ae; text-align: center; }
-.detail .card { font-family: var(--dbody, var(--sans)); position: absolute; inset: 0; padding: calc(22px / var(--k, 1)) calc(18px / var(--k, 1)); display: flex; flex-direction: column; align-items: stretch; gap: calc(10px / var(--k, 1)); box-sizing: border-box; background: rgba(24,14,20,.38); border-radius: 6px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; }
+.detail .card { font-family: var(--dbody, var(--sans)); position: absolute; inset: 0; padding: calc(22px / var(--k, 1)) calc(18px / var(--k, 1)); display: flex; flex-direction: column; align-items: stretch; gap: calc(10px / var(--k, 1)); box-sizing: border-box; background: rgba(24,14,20,.38); border-radius: 6px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; justify-content: safe center; padding-bottom: calc(52px / var(--k, 1)); }
 .detail .big { align-self: center; width: max(72px, calc(124px / var(--k, 1))); height: max(72px, calc(124px / var(--k, 1))); display: flex; align-items: center; justify-content: center; flex: none; }
 .detail .big .pic { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0,0,0,.6)); }
 .detail .big .icon { font-size: calc(90px / var(--k, 1)); }
@@ -85,7 +85,7 @@ html, body { background: transparent; overflow: hidden; }
 .detail .hr { height: 2px; width: 100%; background: #8a6a3a; flex: none; }
 .detail .kv { width: 100%; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: calc(15px * var(--k, 1)); flex: none; }
 .detail .kv span:nth-child(odd) { color: #b9a27a; }
-.detail .hint { margin: auto 0 0; font-size: calc(13px * var(--k, 1)); color: #b9a27a; text-align: center; flex: none; }
+.detail .hint { position: absolute; left: 18px; right: 18px; bottom: 18px; margin: 0; font-size: calc(13px * var(--k, 1)); color: #b9a27a; text-align: center; flex: none; }
 
 /* น้ำหนัก */
 .wlabel { position: absolute; left: 256px; top: 887px; height: 30px; font-family: var(--serif); font-weight: 600; font-size: 22px; line-height: 30px; color: #f0dfbf; text-shadow: 0 1px 2px rgba(0,0,0,.6); pointer-events: none; }

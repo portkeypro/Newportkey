@@ -243,6 +243,32 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   reg.potion.click(ev("tturn", { v: "-15" }));
   reg.potion.click(ev("tface"));
   assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", move: { fwd: 5 } }], ["stationEdit", { id: "st1", turn: -15 }], ["stationEdit", { id: "st1", faceMe: true }]]));
+  // v1.9.1 ปุ่ม 0.1 + ✎ พิมพ์ค่าเอง
+  assert.ok(h2.includes('data-v="0.1"') && h2.includes('data-v="-0.1"') && h2.includes('data-pp="tmoveask"') && h2.includes('data-pp="tturnask"'), "0.1 + typed value buttons");
+  let asked = null; ctx.window.SX.askText = (t, sub, cur, fn) => { asked = fn; }; ctx.window.SX.toast = () => {};
+  acts.length = 0;
+  reg.potion.click(ev("tmoveask", { k: "side", l: "ซ้าย/ขวา" })); asked("-0.3");
+  reg.potion.click(ev("tturnask")); asked("2.5");
+  reg.potion.click(ev("nudgeask", { k: "z", l: "สูง/ต่ำ" })); asked("0.2");
+  assert.strictEqual(asked("abc"), false, "not a number");
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", move: { side: -0.3 } }], ["stationEdit", { id: "st1", turn: 2.5 }], ["stationEdit", { id: "st1", part: "cauldron", nudge: { z: 0.2 } }]]));
+  // v1.10.0 หลายหม้อต่อโต๊ะ
+  reg.potion.data({ bag: true, objApi: true, key: "F", radiusM: 2.5, maxBrews: 2,
+    stations: [{ id: "st1", name: "Lab", model: "table", cauldron: "copper", game: false, parts: { cauldron: { on: true, z: 92, fwd: 0, side: 0, yaw: 0 } }, pots: [{ n: 2, cauldron: "copper", name: "หม้อทองแดง", fwd: 0, side: 45, z: 92, yaw: 0, on: true }], potsMax: 4, d: 1, status: { table: "ok" } }],
+    models: [["table", "t", "ธรรมดา"]], cauldrons: [["copper", "หม้อทองแดง", "ธรรมดา"], ["brass", "หม้อทองเหลือง", "ธรรมดา"], ["none", "ไม่มีหม้อ", ""]], parts: [["cauldron", "หม้อ"]],
+    anims: [{ k: "loop", label: "l", path: "/Game/L.L", name: "L", isDef: true }], secs: { enterSec: 1, stirSec: 4, exitSec: 1, drinkSec: 2 }, search: { q: "x", list: [["/Game/A.A", "A"]], total: 1 } });
+  const h3 = reg.potion.render();
+  assert.ok(h3.includes("หม้อบนโต๊ะ (2/4)") && h3.includes('data-pp="padd"') && h3.includes('data-pp="pdel"') && h3.includes('data-v="pot2"'), "pots rows");
+  acts.length = 0;
+  reg.potion.click(ev("padd"));
+  reg.potion.click(ev("part", { v: "pot2" }));
+  const h4 = reg.potion.render();
+  assert.ok(h4.includes("หม้อ 2"), "pot2 selected");
+  reg.potion.click(ev("caul", { v: "brass" }));
+  reg.potion.click(ev("nudge", { k: "z", v: "0.1" }));
+  ctx.window.SX.askText = (t, sub, cur, fn) => { fn(); };
+  reg.potion.click(ev("pdel", { v: "2" }));
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", addPot: true }], ["stationEdit", { id: "st1", pot: 2, cauldron: "brass" }], ["stationEdit", { id: "st1", part: "pot2", nudge: { z: 0.1 } }], ["stationEdit", { id: "st1", delPot: 2 }]]));
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
   reg.potion.click(ev("tab", { v: "fx" }));

@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "2.1.0";
+const VERSION = "2.1.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -171,7 +171,10 @@ function cleanItem(kind, x) {
   }
   if (kind === "combo") {   // v2.1.0 id "lib:<ของในคลัง>" = เลือกจาก 📚 คลังตรงๆ ไม่ต้องสร้างชุดก่อน
     const k = COMBO_KINDS.includes(x.k) ? x.k : "snd", id = String(x.id || "");
-    return { k, id: id.startsWith(LIB_PRE) ? (libOk(k, id.slice(LIB_PRE.length)) ? id : "") : str(id, 40), d };
+    const out = { k, id: id.startsWith(LIB_PRE) ? (libOk(k, id.slice(LIB_PRE.length)) ? id : "") : str(id, 40), d };
+    // v2.1.1 ✋ ของในมือจากคลัง: เลือกมือได้ · "" = ตามคลัง (มือ/ตำแหน่ง/ท่าถือที่เก็บไว้ใน 📚 คลังของ Portkey_Bag)
+    if (k === "hand" && out.id.startsWith(LIB_PRE)) out.hand = HANDS.includes(x.hand) ? x.hand : "";
+    return out;
   }
   if (kind === "hand") {
     const it = { prop: isGamePath(x.prop) ? x.prop : "", hand: HANDS.includes(x.hand) ? x.hand : "r", scale: num(x.scale, 0.1, 5, 1), sec: num(x.sec, 0.3, 30, 3), d };
@@ -310,7 +313,7 @@ function libSet(kind, v) {
   const items = kind === "snd" ? [{ file: v, vol: 70, from: 0, to: 0, d: 0 }]
     : kind === "fx" ? [{ path: v, scale: 1, sec: 2, where: "me", d: 0 }]
     : kind === "anim" ? [{ clip: v, sec: LIB_SEC, loop: 1, d: 0 }]
-    : [{ prop: v, hand: "r", scale: 1, sec: LIB_SEC, d: 0 }];
+    : [{ prop: v, hand: "", lib: true, scale: 1, sec: LIB_SEC, d: 0 }];   // v2.1.1 hand "" = ตามคลัง
   return { id: LIB_PRE + v, name: v, items, ...(kind === "snd" ? { hear: "me", range: 15 } : {}) };
 }
 const setById = (kind, id) => {
@@ -448,15 +451,17 @@ function endObj(player, job) {
 }
 
 function equip(player, it) {
-  const hand = it.hand === "l" ? "l" : "r";
+  // v2.1.1 both = 🙌 สองมือ (ใน Portkey_Bag ชื่อ "b") · "" = ไม่บังคับมือ ใช้มือที่เก็บไว้ในคลัง
+  const hand = it.hand === "l" ? "l" : it.hand === "both" ? "b" : it.hand === "" ? "" : "r";
   try {
     const b = bag();
     if (b && typeof b.equip === "function") {   // v1.2.0 ใช้ค่าการถือจาก 📚 คลังหลัก · ชุดที่ปรับเองทับค่านั้น
       const lib = typeof b.holdOf === "function" ? b.holdOf(it.prop) : {};
-      const o = { hand, scale: (it.scale && it.scale !== 1) ? it.scale : lib.scale || 1 };
+      const o = { scale: (it.scale && it.scale !== 1) ? it.scale : lib.scale || 1 };
+      if (hand) o.hand = hand;
       if (it.own) Object.assign(o, { ox: it.ox || 0, oy: it.oy || 0, rp: it.rp || 0, ry: it.ry || 0 });
       b.equip(player, it.prop, o);
-    } else player.equipProp(it.prop, { socket: SOCKET[it.hand] || SOCKET.r, scale: it.scale || 1 });
+    } else player.equipProp(it.prop, { socket: SOCKET[it.hand || "r"] || SOCKET.r, scale: it.scale || 1 });
     runOf(player).prop = true;
   } catch (e) { console.warn(`[${RES}] equipProp failed: ${e.message}`); }
 }
@@ -489,7 +494,7 @@ function play(player, refs, opts) {
   if (c) {
     for (const x of c.items) {
       if (x.k === "st" || !setById(x.k, x.id)) continue;
-      const run = () => play(player, { [x.k]: x.id }, opts);
+      const run = () => play(player, { [x.k]: x.id }, x.hand !== undefined ? { ...opts, libHand: x.hand } : opts);
       if (x.d > 0) later(player, x.d, run); else run();
       len = Math.max(len, x.d + (x.k === "anim" || x.k === "hand" ? setLength(x.k, setById(x.k, x.id)) : 0));
     }
@@ -499,7 +504,7 @@ function play(player, refs, opts) {
   if (a && a.items.some((x) => x.clip || x.prop || x.fx || x.snd)) { playAnimSet(player, a, spot); len = Math.max(len, setLength("anim", a)); }
   const h = setById("hand", refs.hand);
   if (h) {
-    for (const it of h.items.filter((x) => x.prop)) { later(player, it.d, () => equip(player, it)); later(player, it.d + it.sec, () => clearProp(player)); len = Math.max(len, it.d + it.sec); }
+    for (const it of h.items.filter((x) => x.prop)) { later(player, it.d, () => equip(player, it.lib && opts.libHand ? { ...it, hand: opts.libHand } : it)); later(player, it.d + it.sec, () => clearProp(player)); len = Math.max(len, it.d + it.sec); }
     // ไม่มีชุดท่า: ใช้ 🖐️ ท่าตอนถือของชิ้นนั้น (ตั้งใน 📚 คลัง › ✋ ของในมือ) มือจะยกขึ้นมา ของไม่จมตัว
     if (!(a && a.items.some((x) => x.clip))) {
       const props = libList("props"), steps = [];
