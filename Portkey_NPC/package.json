@@ -1,0 +1,20 @@
+{
+  "name": "Portkey_NPC",
+  "version": "1.0.0",
+  "description": "🧑‍🎓 คนในเกม: เปิดนักเรียน ชาวบ้าน ศาสตราจารย์ ของ Hogwarts Legacy ให้เดินตามตารางของเกม · เปิดเฉพาะพื้นที่ + ความหนาแน่น % · เลือกกลุ่มคน · /npccheck · ต้องมี sixski-admin v1.9.0+",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
+    "exports": [
+      "api"
+    ],
+    "errorBehavior": "continue"
+  }
+}

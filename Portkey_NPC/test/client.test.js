@@ -1,0 +1,176 @@
+// เทส Portkey_NPC/client/main.js กับ World (Crowds) / Minimap จำลอง
+// รัน: node Portkey_NPC/test/client.test.js
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
+const J = (v) => JSON.parse(JSON.stringify(v));
+const eq = (a, b, m) => assert.deepStrictEqual(J(a), J(b), m);
+const KNOWN = ["students", "townsfolk", "vendors", "Professor", "Ghost", "T3Student"];
+
+function makeWorldApi(opts = {}) {
+  const w = { calls: [], ambient: false, density: 1, ex: { names: opts.names || [], types: opts.types || [] },
+    setAmbientPopulation(on) { this.calls.push(["ambient", on]); this.ambient = !!on; return this.ambient; },
+    ambientPopulation() { return this.ambient; },
+    setPopulationDensity(d) { this.calls.push(["density", d]); this.density = d; return d; },
+    populationDensity() { return this.density; },
+    setPopulationExclusions(x) {
+      const known = opts.known || KNOWN;
+      if (!Array.isArray(x.types) || x.types.some((t) => !known.includes(t))) throw new TypeError("unknown type");
+      this.calls.push(["exclude", [...x.types]]); this.ex = { names: [...(x.names || [])], types: [...new Set(x.types)] }; return this.ex;
+    },
+    populationExclusions() { return { names: [...this.ex.names], types: [...this.ex.types] }; },
+    scheduledEntities() { return opts.entities || []; } };
+  return w;
+}
+function makeClient(opts = {}) {
+  const handlers = {}, intervals = [], toServer = [], notes = [];
+  const W = opts.noWorld ? undefined : makeWorldApi(opts);
+  const mini = { map: opts.map || "hogwarts" };
+  const ctx = {
+    JSON, Number, String, Object, Array, Math, RegExp, Set,
+    console: { log() {}, warn() {} },
+    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
+    Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (n, d) => toServer.push([n, J(d)]) },
+    Game: { notify: (t) => notes.push(t) },
+    LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
+    ...(W ? { World: W } : {}),
+    ...(opts.noMinimap ? {} : { Minimap: { state: () => ({ ...mini }) } }),
+  };
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx);
+  const fire = (n, d) => handlers[n](typeof d === "string" ? d : JSON.stringify(d));
+  const tick = () => intervals.forEach((fn) => fn());
+  const cfg = (c, zone) => fire("pknpc:cfg", { cfg: c, ...(zone !== undefined ? { zone } : {}) });
+  return { W, mini, fire, tick, cfg, toServer, notes, handlers };
+}
+const CFG = (over = {}) => ({ on: true, hide: ["vendors"], areas: { hogwarts: { on: true, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [], ...over });
+
+let pass = 0, fail = 0;
+function test(name, fn) { try { fn(); pass++; console.log(`  ✓ ${name}`); } catch (e) { fail++; console.log(`  ✗ ${name}\n    ${e.stack.split("\n").slice(0, 4).join("\n    ")}`); } }
+console.log("Portkey_NPC client");
+
+test("เริ่ม: ขอค่าจากเซิร์ฟ · ยังไม่ได้ค่า = ไม่แตะคนในเกม", () => {
+  const c = makeClient();
+  eq(c.toServer[0], ["pknpc:hello", {}]);
+  c.tick();
+  eq(c.W.calls, []);
+  assert.ok(c.toServer.some(([n, d]) => n === "pknpc:where" && d.map === "hogwarts"), "บอกเซิร์ฟว่าอยู่พื้นที่ไหน");
+});
+
+test("ในปราสาท เปิด 30%: ตั้งความหนาแน่น 0.3 แล้วเปิดคน + ซ่อนคนขายของ", () => {
+  const c = makeClient();
+  c.cfg(CFG());
+  assert.strictEqual(c.W.ambient, true);
+  assert.strictEqual(c.W.density, 0.3);
+  eq(c.W.ex.types, ["vendors"]);
+  const n = c.W.calls.length;
+  c.tick(); c.tick();
+  assert.strictEqual(c.W.calls.length, n, "ค่าเดิม ไม่สั่งซ้ำทุกวินาที");
+});
+
+test("เดินจากปราสาทไปฮอกส์มี้ด (ปิด) = ปิดคน · ไปนอกเมือง (เปิด 60%) = เปิด 0.6", () => {
+  const c = makeClient();
+  c.cfg(CFG({ areas: { hogwarts: { on: true, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: true, d: 60 } } }));
+  c.mini.map = "hogsmeade"; c.fire("minimapChanged", "{}");
+  assert.strictEqual(c.W.ambient, false);
+  c.mini.map = "overland"; c.tick();
+  assert.strictEqual(c.W.ambient, true); assert.strictEqual(c.W.density, 0.6);
+  eq(c.toServer.filter(([n]) => n === "pknpc:where").map(([, d]) => d.map), ["hogwarts", "hogsmeade", "overland"]);
+});
+
+test("ที่ที่ไม่ได้ตั้ง (ถ้ำ / โหลดอยู่) = ไม่มีคน", () => {
+  const c = makeClient({ map: "dungeon" });
+  c.cfg(CFG({ areas: { hogwarts: { on: true, d: 30 }, hogsmeade: { on: true, d: 100 }, overland: { on: true, d: 60 } } }));
+  assert.strictEqual(c.W.ambient, false);
+  c.mini.map = "hogwarts"; c.tick();
+  assert.strictEqual(c.W.ambient, true);
+  c.mini.map = "none"; c.tick();
+  assert.strictEqual(c.W.ambient, false);
+});
+
+test("พื้นที่ย่อยชนะพื้นที่หลัก: ปราสาท 30% แต่ห้องโถง 0% · ห้องโถงปิด = ไม่มีคน · ออกจากเขต = กลับ 30%", () => {
+  const c = makeClient();
+  c.cfg(CFG({ zones: [{ id: "z1", on: true, d: 0 }] }), "z1");
+  assert.strictEqual(c.W.ambient, true); assert.strictEqual(c.W.density, 0);
+  c.cfg(CFG({ zones: [{ id: "z1", on: false, d: 0 }] }));
+  assert.strictEqual(c.W.ambient, false, "zone ไม่ได้ส่งมา = ยังอยู่เขตเดิม");
+  c.fire("pknpc:zone", { id: null });
+  assert.strictEqual(c.W.ambient, true); assert.strictEqual(c.W.density, 0.3);
+});
+
+test("ปิดทั้งเซิร์ฟ = ปิดคน + เอาชนิดที่เราซ่อนออก", () => {
+  const c = makeClient();
+  c.cfg(CFG({ hide: ["vendors", "students"] }));
+  eq(c.W.ex.types, ["vendors", "students"]);
+  c.cfg(CFG({ on: false, hide: ["vendors", "students"] }));
+  assert.strictEqual(c.W.ambient, false);
+  eq(c.W.ex.types, []);
+});
+
+test("ไม่ทับรายการซ่อนของ resource อื่น (ชื่อ + ชนิด)", () => {
+  const c = makeClient({ names: ["GerboldOllivander"], types: ["T3Student"] });
+  c.cfg(CFG({ hide: ["vendors"] }));
+  eq(c.W.ex, { names: ["GerboldOllivander"], types: ["T3Student", "vendors"] });
+  c.cfg(CFG({ hide: [] }));
+  eq(c.W.ex, { names: ["GerboldOllivander"], types: ["T3Student"] });
+});
+
+test("เกมไม่รับบางชนิด: ข้ามตัวนั้น ตัวอื่นยังซ่อนได้ · /npccheck รายงาน", () => {
+  const c = makeClient({ known: ["students", "townsfolk", "vendors", "Ghost"] });
+  c.cfg(CFG({ hide: ["Professor", "vendors", "Ghost"] }));
+  eq(c.W.ex.types, ["vendors", "Ghost"]);
+  c.fire("pknpc:check", "{}");
+  const st = c.toServer.find(([n]) => n === "pknpc:state")[1];
+  eq(st.bad, ["Professor"]);
+});
+
+test("/npccheck: ส่งสถานะ + NPC รอบตัว 20 ม. · ขึ้นสรุปภาษาไทยบนจอ", () => {
+  const c = makeClient({ entities: [
+    { name: "NearlyHeadlessNick", type: "Ghost", spawned: true, position: { x: 500, y: 0, z: 0 } },
+    { name: "Crowd", type: "T3Student", spawned: true, position: { x: 1000, y: 1000, z: 0 } },
+    { name: "Far", type: "T3Student", spawned: true, position: { x: 5000, y: 0, z: 0 } },
+    { name: "Away", type: "Professor", spawned: false, position: { x: 0, y: 0, z: 0 } },
+  ] });
+  c.cfg(CFG());
+  c.fire("pknpc:check", "{}");
+  const st = c.toServer.find(([n]) => n === "pknpc:state")[1];
+  eq({ api: st.api, map: st.map, ambient: st.ambient, density: st.density, types: st.types, nearCount: st.nearCount },
+    { api: true, map: "hogwarts", ambient: true, density: 0.3, types: ["vendors"], nearCount: 2 });
+  eq(st.near.map((n) => n.name), ["NearlyHeadlessNick", "Crowd"]);
+  assert.strictEqual(c.notes[c.notes.length - 1], "คนในเกม: ปราสาทฮอกวอตส์ · เปิด 30% · รอบตัว 2 คน");
+});
+
+test("ไม่มี Minimap: ใช้ชื่อพื้นที่จาก playerRegionChanged (HOG_ / HM_)", () => {
+  const c = makeClient({ noMinimap: true });
+  c.cfg(CFG({ areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: true, d: 50 }, overland: { on: false, d: 60 } } }));
+  assert.strictEqual(c.W.ambient, false);
+  c.fire("playerRegionChanged", "HM_ThreeBroomsticks");
+  assert.strictEqual(c.W.ambient, true); assert.strictEqual(c.W.density, 0.5);
+  c.fire("playerRegionChanged", "HOG_GreatHall");
+  assert.strictEqual(c.W.ambient, false);
+});
+
+test("เซิร์ฟไม่มีระบบ Crowds: ไม่พัง · /npccheck บอก", () => {
+  const c = makeClient({ noWorld: true });
+  c.cfg(CFG()); c.tick();
+  c.fire("pknpc:check", "{}");
+  const st = c.toServer.find(([n]) => n === "pknpc:state")[1];
+  assert.strictEqual(st.api, false);
+  assert.match(c.notes[c.notes.length - 1], /ไม่มีระบบ Crowds/);
+});
+
+test("หยุด resource: ปิดคนที่เราเปิด · ความหนาแน่นกลับ 1 · เอาชนิดที่เราซ่อนออก", () => {
+  const c = makeClient({ types: ["T3Student"] });
+  c.cfg(CFG());
+  c.handlers.resourceStop("Other");
+  assert.strictEqual(c.W.ambient, true, "resource อื่นหยุด ไม่เกี่ยว");
+  c.handlers.resourceStop("Portkey_NPC");
+  assert.strictEqual(c.W.ambient, false); assert.strictEqual(c.W.density, 1);
+  eq(c.W.ex.types, ["T3Student"]);
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
