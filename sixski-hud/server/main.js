@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.6.0";
+const VERSION = "2.6.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -42,7 +42,7 @@ const DEFAULT_CONFIG = {
   knownSpells: [],
   // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
   // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
-  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
+  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const POS = ["bl", "tl", "br", "bc", "custom"];
@@ -77,6 +77,7 @@ function cleanStarve(v) {
   const okH = h && ["x", "y", "z"].every((k) => Number.isFinite(Number(h[k])));
   return {
     on: typeof t.on === "boolean" ? t.on : D.on,
+    chat: typeof t.chat === "boolean" ? t.chat : D.chat,
     everySec: num(t.everySec, 1, 600, D.everySec), foodPct: num(t.foodPct, 0, 100, D.foodPct), waterPct: num(t.waterPct, 0, 100, D.waterPct),
     downMin: num(t.downMin, 0, 120, D.downMin), expLoss: Math.round(num(t.expLoss, 0, 1e6, D.expLoss)), wakeHpPct: num(t.wakeHpPct, 1, 100, D.wakeHpPct),
     reviveFood: num(t.reviveFood, 0, 100, D.reviveFood), reviveWater: num(t.reviveWater, 0, 100, D.reviveWater),
@@ -310,9 +311,9 @@ function goDown(p, r) {
   if (hasFn(p, "setHealth")) gameCall(p, "setHealth(1)", () => p.setHealth(1));
   if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true)", () => p.setRagdoll(true));
   console.log(`[${RES}] ${nameOf(p)} collapsed from hunger/thirst (${st.downMin} min)`);
-  say(p, `You collapsed from hunger/thirst. You will wake up at the hospital in ${st.downMin} min.`);
+  sayStatus(p, `You collapsed from hunger/thirst. You will wake up at the hospital in ${st.downMin} min.`);
   const lost = takeExp(p, st.expLoss);
-  if (lost > 0) say(p, `Fainting cost you ${lost} EXP.`);
+  if (lost > 0) sayStatus(p, `Fainting cost you ${lost} EXP.`);
   pushState(p, true);
 }
 // v2.3.3 opts.here = แอดมินชุบ: ลุกตรงที่ล้ม เลือดเต็ม (ไม่วาร์ปไปโรงพยาบาล)
@@ -330,7 +331,7 @@ function revive(p, r, opts = {}) {
     needsAdd(p, "food", st.reviveFood);
     needsAdd(p, "water", st.reviveWater);
     setRecovery(p, true);
-    say(p, "An admin revived you.");
+    sayStatus(p, "An admin revived you.");
     pushState(p, true);
     // ลุกจาก ragdoll เสร็จแล้วใส่เลือดเต็มซ้ำอีกครั้ง (เผื่อเกมตั้งเลือดใหม่ตอนลุก)
     setTimeout(() => {
@@ -357,7 +358,7 @@ function revive(p, r, opts = {}) {
     needsAdd(p, "food", st.reviveFood);
     needsAdd(p, "water", st.reviveWater);
     setRecovery(p, true);
-    say(p, h ? "You woke up at the hospital." : "You woke up.");
+    sayStatus(p, h ? "You woke up at the hospital." : "You woke up.");
     pushState(p, true);
   };
   setTimeout(after, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่ก่อนวาร์ป
@@ -386,13 +387,13 @@ function starveTick(p, r, doDamage) {
   const pct = (food ? st.foodPct : 0) + (water ? st.waterPct : 0);
   const was = starving.get(p.id) || "";
   if (pct <= 0) {
-    if (was) { starving.delete(p.id); setRecovery(p, true); say(p, "You are no longer starving."); }
+    if (was) { starving.delete(p.id); setRecovery(p, true); sayStatus(p, "You are no longer starving."); }
     return;
   }
   const kind = food && water ? "both" : food ? "food" : "water";
   if (kind !== was) {
     starving.set(p.id, kind);
-    say(p, `You are ${kind === "both" ? "starving and thirsty" : kind === "food" ? "starving" : "thirsty"}: you lose health until you ${kind === "both" ? "eat and drink" : kind === "food" ? "eat" : "drink"}.`);
+    sayStatus(p, `You are ${kind === "both" ? "starving and thirsty" : kind === "food" ? "starving" : "thirsty"}: you lose health until you ${kind === "both" ? "eat and drink" : kind === "food" ? "eat" : "drink"}.`);
   }
   setRecovery(p, false);
   const hp = hpOf(p);
@@ -437,7 +438,7 @@ Events.onClient("sxhud:hello", (p) => {
   if (rec(p).down) {
     setRecovery(p, false);
     setTimeout(() => { if (rec(p).down && hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true) on join", () => p.setRagdoll(true)); }, 3000);
-    say(p, `You are still unconscious: ${Math.ceil(rec(p).down.leftMs / 60000)} min left.`);
+    sayStatus(p, `You are still unconscious: ${Math.ceil(rec(p).down.leftMs / 60000)} min left.`);
   }
 });
 Events.onClient("sxhud:cast", (p, raw) => {
@@ -481,6 +482,8 @@ Events.onClient("sxhud:diag", (p, raw) => {
 // ---------------------------------------------------------------------
 // คำสั่งแชท (ภาษาอังกฤษ: แชทเกมไม่มีฟอนต์ไทย)
 // ---------------------------------------------------------------------
+// v2.6.1 ข้อความสถานะหิว/กระหาย/สลบในแชท ปิดได้ (starve.chat) · ข้อความตอบคำสั่งยังขึ้นเสมอ
+function sayStatus(p, text) { if (config.starve.chat !== false) say(p, text); }
 function say(p, text) { try { p.sendChat(`[HUD] ${text}`); } catch (e) { warnOnce("chat", `sendChat failed: ${e && e.message}`); } }
 function checkLines(p) {
   const s = stateOf(p);
@@ -495,7 +498,7 @@ function checkLines(p) {
   out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
   out.push(`Spells seen: ${config.knownSpells.length}`);
   const st = config.starve, r = rec(p);
-  out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
+  out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - chat messages ${st.chat ? "ON" : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
   out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
   out.push(`Faint EXP loss (sixski-dungeon): ${!st.expLoss ? "OFF" : api("sixski-dungeon", "addExp") ? (expSync === "error" ? "FAIL - see server console" : `OK -${st.expLoss}`) : "FAIL - sixski-dungeon not running, EXP is not taken"}`);
   out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, EXP loss ${st.expLoss ? `${st.expLoss} (stops at 0, keeps level)` : "OFF"}, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
