@@ -7,6 +7,11 @@ const path = require("node:path");
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkletter-"));
 process.env.PKLETTER_DATA_DIR = DATA;
+const BAGDIR = path.join(DATA, "fakebag");
+fs.mkdirSync(path.join(BAGDIR, "ui", "img", "items"), { recursive: true });
+fs.writeFileSync(path.join(BAGDIR, "package.json"), "{}");
+fs.writeFileSync(path.join(BAGDIR, "ui", "img", "items", "letter-open.webp"), "MINE");   // รูปที่แอดมินวางไว้เองแล้ว
+process.env.PKLETTER_BAG_DIR = BAGDIR;
 
 let timers = [];
 global.setTimeout = (fn) => { timers.push(fn); return timers.length; };
@@ -37,14 +42,15 @@ const last = (p, ev) => p.sent.filter((x) => x[0] === ev).pop();
 const clear = (p) => { p.sent.length = 0; };
 
 // กระเป๋าปลอม (ผูกของกับบัญชีเหมือนของจริง)
-const catalog = { bread: { label: "ขนมปัง", category: "food" }, paper1: { label: "จดหมาย", category: "other" } };
+const catalog = { bread: { label: "ขนมปัง", category: "food" }, paper1: { label: "จดหมาย", category: "other", image: "fw://resources/Portkey_Letter/ui/img/letter-sealed.webp" } };
 const inv = new Map(); const menus = new Map(); const virt = new Map(); let refreshed = 0, closed = 0;
 const bi = (p) => { if (!inv.has(p.accountId)) inv.set(p.accountId, {}); return inv.get(p.accountId); };
 let bagOn = true;
 const bagApi = {
   version: "2.7.0",
   items: () => Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, category: it.category })),
-  item: (id) => (catalog[id] ? { id, label: catalog[id].label, category: catalog[id].category } : null),
+  item: (id) => (catalog[id] ? { id, label: catalog[id].label, category: catalog[id].category, icon: catalog[id].icon || "📦", image: catalog[id].image || "", desc: catalog[id].desc || "" } : null),
+  setItem: (id, p) => { if (!catalog[id]) return false; Object.assign(catalog[id], p); return true; },
   ensureItem: (id, def) => { catalog[id] = catalog[id] || { ...def }; return true; },
   count: (p, id) => bi(p)[id] || 0,
   take: (p, id, n) => { const b = bi(p); if ((b[id] || 0) < n) return false; b[id] -= n; return true; },
@@ -66,9 +72,9 @@ const C = mkPlayer(3, "303", "Genevra Ollivander");
 bi(A).paper1 = 3;
 flush();
 
-test("version 1.0.0 matches package.json", () => {
-  assert.equal(L.VERSION, "1.0.0");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version, "1.0.0");
+test("version 1.1.0 matches package.json", () => {
+  assert.equal(L.VERSION, "1.1.0");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version, "1.1.0");
 });
 test("links to bag: blank menu + letters in bag", () => {
   assert.ok(menus.has("letter") && virt.has("letter"));
@@ -120,6 +126,20 @@ test("send: takes 1 blank, recipient online sees owl", () => {
   const l = L.letters.pending["202"][0];
   assert.equal(l.from, "101"); assert.equal(l.to, "202"); assert.equal(l.body, BODY); assert.equal(l.opened, false);
 });
+test("v1.1.0 letter images copied to bag library, existing file not overwritten", () => {
+  const dir = path.join(BAGDIR, "ui", "img", "items");
+  assert.ok(fs.statSync(path.join(dir, "letter-blank.webp")).size > 1000);
+  assert.ok(fs.statSync(path.join(dir, "letter-sealed.webp")).size > 1000);
+  assert.equal(fs.readFileSync(path.join(dir, "letter-open.webp"), "utf8"), "MINE");
+  assert.equal(L.copyImagesToBag(), 0);
+});
+test("v1.1.0 template items + blank moved off the old Portkey_Letter image", () => {
+  assert.equal(catalog.letter_sealed.label, "จดหมายที่ยังไม่เปิด"); assert.equal(catalog.letter_sealed.image, "img/items/letter-sealed.webp");
+  assert.equal(catalog.letter_open.label, "จดหมายที่เปิดแล้ว"); assert.equal(catalog.letter_open.image, "img/items/letter-open.webp");
+  assert.equal(catalog.paper1.image, "img/items/letter-blank.webp");
+  catalog.paper1.image = "img/items/my-paper.png"; L.setupItems();
+  assert.equal(catalog.paper1.image, "img/items/my-paper.png");   // รูปที่แอดมินตั้งเองไม่แตะ
+});
 test("cooldown between letters", () => {
   clear(A); L.sendLetter(A, JSON.stringify({ to: "303", body: "x" }));
   assert.equal(last(A, "pkletter:result")[1].ok, false); assert.equal(bi(A).paper1, 2);
@@ -147,6 +167,14 @@ test("read: opens letter, label becomes เปิดแล้ว", () => {
   assert.match(r.time, /^\d\d:\d\d:\d\d \| \d\d\/\d\d\/\d{4}$/);
   assert.equal(virt.get("letter").list(B)[0].label, "จดหมายที่เปิดแล้ว จาก Monela Bellavors Madevir");
   assert.ok(virt.get("letter").list(B)[0].image.endsWith("letter-open.webp"));
+});
+test("v1.1.0 admin changes template image/label/desc › every letter in bag follows", () => {
+  Object.assign(catalog.letter_open, { image: "img/items/owl-mail.png", label: "จดหมายอ่านแล้ว", icon: "📜", desc: "เก็บไว้อ่านซ้ำได้" });
+  const it = virt.get("letter").list(B)[0];
+  assert.equal(it.image, "img/items/owl-mail.png"); assert.equal(it.icon, "📜");
+  assert.equal(it.label, "จดหมายอ่านแล้ว จาก Monela Bellavors Madevir");
+  assert.match(it.desc, /^ส่งเมื่อ .+ · เก็บไว้อ่านซ้ำได้$/);
+  Object.assign(catalog.letter_open, { image: "img/items/letter-open.webp", label: "จดหมายที่เปิดแล้ว", icon: "✉️", desc: "ทิ้งได้ในหน้าอ่าน" });
 });
 test("others cannot read or discard someone else's letter", () => {
   const key = virt.get("letter").list(B)[0].key;
@@ -197,7 +225,7 @@ test("body cleaning keeps line breaks, strips control chars", () => {
 test("/lettercheck lines", () => {
   chat.length = 0; L.onChat(B, "/lettercheck", "lettercheck");
   const t = chat.filter(([id]) => id === 2).map(([, s]) => s).join("\n");
-  assert.ok(t.includes("Portkey_Letter v1.0.0")); assert.ok(t.includes("เลข 202")); assert.ok(t.includes("ในกระเป๋า 1/20"));
+  assert.ok(t.includes("Portkey_Letter v1.1.0")); assert.ok(t.includes("เลข 202")); assert.ok(t.includes("ในกระเป๋า 1/20"));
   assert.ok(t.includes("โชว์จดหมายฉบับละช่อง ✅"));
 });
 test("data saved and reloaded (letters + name book)", () => {

@@ -1,4 +1,4 @@
-# Portkey_Letter v1.0.0
+# Portkey_Letter v1.1.0
 
 ✉️ จดหมายส่งหากันระหว่างผู้เล่น (ผูกกับตัวละคร ไม่ใช่ player id) · ต้องมี **Portkey_Bag 2.7.0+**
 
@@ -18,11 +18,18 @@
 
 ## จดหมายเปล่า
 ใช้ไอเท็มชื่อ **จดหมาย** ที่มีอยู่แล้วในเมนู ADMIN › 🎒 กระเป๋า · ถ้าไม่มี ระบบสร้างให้ (รหัส `letter_paper`)
+ระบบจำรหัสไว้แล้ว เปลี่ยนชื่อในตั้งค่าไอเท็มได้ (เช่น "จดหมายเปล่า")
+
+## เปลี่ยนรูปจดหมาย (v1.1.0)
+ตอนเปิดเซิร์ฟ รูป 3 รูปถูกก๊อปไปที่ `Portkey_Bag\ui\img\items` (มีแล้วไม่ทับ): `letter-blank.webp` `letter-sealed.webp` `letter-open.webp`
+ไปที่ ADMIN › 🎒 กระเป๋า › ตั้งค่าไอเท็ม แล้วเลือกรูปใหม่ได้ 3 ตัว:
+- **จดหมาย** (ใบเปล่าไว้เขียน)
+- **จดหมายที่ยังไม่เปิด** (`letter_sealed`) และ **จดหมายที่เปิดแล้ว** (`letter_open`): ไอเท็มแม่แบบ ไม่ต้องให้ผู้เล่น · รูป ไอคอน ชื่อ คำอธิบาย ใช้กับจดหมายที่ได้รับทุกฉบับ (ชื่อในกระเป๋า = ชื่อแม่แบบ + " จาก ชื่อผู้ส่ง")
 
 ## ติดตั้ง
 1. Merge PR แล้วดับเบิลคลิก `C:\Portkey\Newportkey\update-all.bat`
-2. console: `restart Portkey_Bag` แล้ว `ensure Portkey_Letter`
-3. console ควรขึ้น `[Portkey_Letter] v1.0.0 ready: bag ok, letters in bag ok, blank item "..."`
+2. console: `restart Portkey_Bag` แล้ว `ensure Portkey_Letter` (อัปเดตจาก v1.0.0: `restart Portkey_Letter` แล้ว `restart Portkey_Bag` ให้กระเป๋าเห็นรูปใหม่)
+3. console ควรขึ้น `[Portkey_Letter] v1.1.0 ready: bag ok, letters in bag ok, blank item "..."`
 
 ## ข้อมูล
 `data\Portkey_Letter\` · letters.json (จดหมาย) · book.json (รายชื่อตัวละคร) · settings.json (`maxInBag` 20, `maxPending` 30, `maxLen` 800, `cooldownSec` 5)

@@ -28,7 +28,7 @@ const bag = exportsMap.Portkey_Bag;
 assert.ok(bag && typeof bag.registerVirtualItems === "function", "bag api with registerVirtualItems");
 
 const letMod = { exports: {} };
-const letCtx = { require, module: letMod, process: { cwd: () => tmp, env: { PKLETTER_DATA_DIR: path.join(tmp, "data", "Portkey_Letter") } }, __dirname: path.join(LET, "server"), console: quiet,
+const letCtx = { require, module: letMod, process: { cwd: () => tmp, env: { PKLETTER_DATA_DIR: path.join(tmp, "data", "Portkey_Letter"), PKLETTER_BAG_DIR: resDir } }, __dirname: path.join(LET, "server"), console: quiet,
   setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, Math, JSON, Array, Object, String, Number,
   Events: { on: (n, f) => letOn.set(n, f), onClient: (n, f) => letClient.set(n, f) }, Exports, PlayerManager: { getAll: () => players },
   Chat: { sendToPlayer() {} }, Imports: { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => ({ id: p.cid, name: p.name }) } } : null) } };
@@ -45,6 +45,14 @@ test("letter links to the real bag", () => assert.deepEqual(L.linkState(), { bag
 const blank = L.blankId();
 test("blank item จดหมาย exists in bag catalog", () => assert.equal(bag.item(blank).label, "จดหมาย"));
 bag.give(A, blank, 2);
+test("v1.1.0 letter images copied into the bag's image folder", () => {
+  for (const f of ["letter-blank.webp", "letter-sealed.webp", "letter-open.webp"]) assert.ok(fs.existsSync(path.join(resDir, "ui", "img", "items", f)), f);
+});
+test("v1.1.0 template items exist in real bag catalog with library images", () => {
+  assert.equal(bag.item("letter_sealed").label, "จดหมายที่ยังไม่เปิด"); assert.equal(bag.item("letter_sealed").image, "img/items/letter-sealed.webp");
+  assert.equal(bag.item("letter_open").label, "จดหมายที่เปิดแล้ว"); assert.equal(bag.item("letter_open").image, "img/items/letter-open.webp");
+  assert.equal(bag.item(blank).image, "img/items/letter-blank.webp");
+});
 test("right-click จดหมาย shows เขียนจดหมาย", () => {
   const it = view(A).items.find((x) => x.id === blank);
   assert.ok(it.cmds.some((c) => c.name === "เขียนจดหมาย" && c.key === "x:letter:write"), JSON.stringify(it.cmds));
@@ -73,6 +81,12 @@ test("right-click อ่าน opens the letter and the slot becomes เปิ�
   B.sent.length = 0; bagClient.get("pkbag:use")(B, { itemId: vid, cmd: "v:read" });
   assert.equal(last(B, "pkletter:read")[1].letter.body, "สวัสดี\n\nเจอกันที่ห้องโถง");
   assert.equal(view(B).items.find((x) => x.id === vid).label, "จดหมายที่เปิดแล้ว จาก Monela Bellavors Madevir");
+});
+test("v1.1.0 changing the template item in the bag changes the letter slot picture/name", () => {
+  bag.setItem("letter_open", { image: "img/items/my-open.png", label: "จดหมายอ่านแล้ว", icon: "📜" });
+  const it = view(B).items.find((x) => x.id.startsWith("v:letter:"));
+  assert.equal(it.image, "img/items/my-open.png"); assert.equal(it.icon, "📜"); assert.ok(it.label.startsWith("จดหมายอ่านแล้ว จาก "), it.label);
+  bag.setItem("letter_open", { image: "img/items/letter-open.webp", label: "จดหมายที่เปิดแล้ว", icon: "✉️" });
 });
 test("give / drop / hotbar / move of a letter slot are refused, nothing breaks", () => {
   B.sent.length = 0;
