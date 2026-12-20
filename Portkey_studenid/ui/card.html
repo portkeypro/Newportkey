@@ -19,8 +19,6 @@
   #photo { width: 100%; height: 100%; object-fit: cover; display: none; }
   #noPhoto { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: rgba(60,40,20,.45); font: 600 26px/1.5 "Leelawadee UI", Tahoma, sans-serif; }
   .f { position: absolute; font-family: "PKGaramond", Georgia, serif; font-weight: 500; font-size: 31px; color: #2a1a10; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
-  #owl { position: absolute; left: 74px; top: 126px; font-family: "PKGaramond", Georgia, serif; font-weight: 600; font-size: 19px; letter-spacing: 1px; color: #5a2a1a; font-variant-numeric: lining-nums; white-space: nowrap; }
-  #owl b { font-size: 34px; font-weight: 700; margin-left: 6px; }
   #sig { position: absolute; left: 530px; top: 608px; width: 350px; text-align: center; font-family: "PKSign", cursive; font-size: 46px; color: #1e2a5a; white-space: nowrap; }
   .hint { position: fixed; left: 0; top: 0; color: #fff; font-size: 15px; background: rgba(0,0,0,.6); padding: 5px 16px; border-radius: 30px; white-space: nowrap; }
   .hint b { background: #eee; color: #222; border-radius: 6px; padding: 1px 10px; margin: 0 4px; font-size: 16px; }
@@ -47,7 +45,6 @@
   <div id="card">
     <img id="bg" alt="">
     <div id="photoBox"><img id="photo" alt="" referrerpolicy="no-referrer"><div id="noPhoto">ยังไม่มีรูป</div></div>
-    <div id="owl">OWL POST <b id="owlNo"></b></div>
     <div class="f" id="fName" style="left:510px;top:242px" data-w="420"></div>
     <div class="f" id="fHouse" style="left:516px;top:292px" data-w="410"></div>
     <div class="f" id="fDob" style="left:585px;top:347px" data-w="345"></div>
@@ -135,14 +132,13 @@
     const root = $("root");
     root.className = "on" + (mode === "edit" ? " edit" : "");
     $("bg").src = `img/card-${CARD[c.house] || "gryffindor"}.jpg`;
-    $("owlNo").textContent = c.owl || "";
     const set = (id, v, size) => { const el = $(id); el.textContent = v || "Unknown"; fit(el, Number(el.dataset.w) || 380, size || 31); };
     set("fName", c.name); set("fHouse", c.house); set("fDob", c.dob); set("fNat", c.nationality); set("fPos", c.position); set("fYear", c.year);
     const sig = $("sig"); sig.textContent = signature(c.name); sig.style.color = SIG_COLOR[c.house] || "#1e2a5a"; fit(sig, 350, 46);
     if (mode === "edit") {
       if (changed) { $("url").value = c.photo || ""; setTimeout(() => $("url").focus(), 50); }
       setPhoto($("url").value.trim() || "");
-      $("lockInfo").textContent = `${c.name} · ${c.house} · ${c.year} · OWL POST ${c.owl}`;
+      $("lockInfo").textContent = `${c.name} · ${c.house} · ${c.year}`;
       const m = $("msg"); m.textContent = d.msg || ""; m.classList.toggle("bad", d.ok === false);
       $("hint").style.display = "none";
     } else {

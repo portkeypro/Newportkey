@@ -94,7 +94,8 @@ test("หมวกประกาศบ้าน: ได้บัตรเข้
   flush();
   assert.strictEqual(bagApi.count(alice, S.ITEM_ID), 1);
   const c = S.cards.c101;
-  assert.ok(c && c.given && /^\d{4}$/.test(c.owl));
+  assert.ok(c && c.given);
+  assert.ok(!("owl" in c), "v1.2.0 ไม่มี OWL POST");
   assert.strictEqual(c.name, "Alice Jane Smith");
   assert.strictEqual(c.house, "Gryffindor");
   assert.ok(alice.sent.some(([ev, d]) => ev === "pksid:msg" && /ได้รับบัตรนักเรียน/.test(d.msg)));
@@ -108,7 +109,7 @@ test("ล้างผลบ้าน (\"\") ไม่ยุ่งกับบั
   assert.strictEqual(S.cards.c101.house, "Gryffindor");
 });
 test("ออกแล้วเข้าใหม่ได้ player id ใหม่: ยังเป็นบัตรเดิม (ผูกกับตัวละคร)", () => {
-  const owl = S.cards.c101.owl;
+  const at = S.cards.c101.at;
   fire("playerDisconnect", alice);
   active.delete(1);
   const again = mkPlayer(7, "Alice J. Smith", "acc-a", 101);
@@ -116,7 +117,7 @@ test("ออกแล้วเข้าใหม่ได้ player id ใหม
   fire("hmp:character:loaded", { player: again, character: { id: 101, firstName: "Alice", middleName: "Jane", lastName: "Smith" } });
   flush();
   assert.strictEqual(S.cardKey(again), "c101");
-  assert.strictEqual(S.cardOf(again, false).owl, owl);
+  assert.strictEqual(S.cardOf(again, false).at, at);
   assert.strictEqual(Object.keys(S.cards).filter((k) => k === "c101").length, 1);
 });
 test("บัญชีเดียวกัน ตัวละครคนละตัว: บัตรแยกกัน", () => {
@@ -126,7 +127,7 @@ test("บัญชีเดียวกัน ตัวละครคนละ�
   fire("hmp:character:loaded", { player: alt, character: { id: 202, name: "Bob" } });
   flush();
   assert.ok(S.cards.c202);
-  assert.notStrictEqual(S.cards.c202.owl, S.cards.c101.owl);
+  assert.notStrictEqual(S.cards.c202, S.cards.c101);
   assert.strictEqual(S.cards.c202.house, "Slytherin");
 });
 test("ตัวละครยังโหลดไม่เสร็จ: ไม่สร้างบัตรผิดคน", () => {
@@ -143,7 +144,7 @@ test("บัตรเก่าจาก v1.0.x (ผูก accountId) ย้า�
   players.push(old);
   const c = S.cardOf(old, false);
   assert.ok(c);
-  assert.strictEqual(c.owl, "4321");
+  assert.ok(!("owl" in c), "เลข OWL เก่าถูกลบตอนเปิด resource");
   assert.strictEqual(c.year, 3);
   assert.ok(!S.cards["acc-legacy"]);
   assert.ok(S.cards.c303);
@@ -206,7 +207,8 @@ test("/checkid บอกสถานะบัตรในแชท", () => {
   const text = chat.filter(([id]) => id === 7).map(([, t]) => t).join("\n");
   assert.ok(text.includes(`Portkey_studenid v${S.VERSION}`));
   assert.match(text, /ตัวละคร: เลข 101/);
-  assert.match(text, /OWL POST \d{4}/);
+  assert.ok(!/OWL/i.test(text), "/checkid ไม่มี OWL POST");
+  assert.match(text, /บัตรของคุณ: (Year \d|Graduated) · ได้บัตรแล้ว/);
   assert.match(text, /ในกระเป๋า 1 ใบ/);
   assert.match(text, /ล็อกไม่ให้ให้คนอื่น\/ทิ้ง ✅/);
   assert.ok(!/\[แอดมิน\]/.test(text), "คนทั่วไปไม่เห็นบรรทัดแอดมิน");
