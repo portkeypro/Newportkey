@@ -102,7 +102,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.7.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.8.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -168,25 +168,25 @@ test("เปิดหน้าปรุงยา: ไกลเปิดไม่
 test("ปรุง: ไม่มีวัตถุดิบ = ไม่ได้ · มีแล้วหักของ เริ่มปรุง เล่นท่า · หม้อเต็มตาม maxBrews", () => {
   const { W, p } = setup();
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.ok(W.last(p, "pkpot:notify").msg.includes("วัตถุดิบไม่พอ"));
   W.cmd(p, "/potionkit 2");
   const B = W.bag();
   assert.strictEqual(B.count(p, "ing_dittany"), 2);
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(B.count(p, "ing_dittany"), 1);
   assert.strictEqual(B.count(p, "bait_horklump"), 1);
   assert.strictEqual(W.api().brewsOf(p).length, 1);
   const anim = W.last(p, "pkpot:anim");
   assert.ok(anim.clips[0].includes("PotionTable_AddIngredients"));
   // กดรัวระหว่างใส่วัตถุดิบ = ไม่นับ
-  W.client(p, "pkpot:brew", { recipe: "edurus" });
+  W.client(p, "pkpot:brew", { recipe: "edurus" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.api().brewsOf(p).length, 1);
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "edurus" });
+  W.client(p, "pkpot:brew", { recipe: "edurus" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.api().brewsOf(p).length, 2);
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "maxima" });
+  W.client(p, "pkpot:brew", { recipe: "maxima" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.api().brewsOf(p).length, 2);
   assert.ok(W.last(p, "pkpot:notify").msg.includes("2 หม้อ"));
 });
@@ -195,7 +195,7 @@ test("เก็บยา: ยังไม่เสร็จเก็บไม่
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   W.client(p, "pkpot:collect");
   assert.ok(W.last(p, "pkpot:notify").msg.includes("ยังไม่มี"));
   W.wait(61);
@@ -212,7 +212,7 @@ test("กระเป๋าเต็มตอนเก็บ: ยายังอ
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   W.cmd(p, "/potiondone");
   const B = W.bag(), give = B.give;
   B.give = () => ({ ok: false, msg: "กระเป๋าเต็ม" });
@@ -228,7 +228,7 @@ test("หักวัตถุดิบพลาดกลางทาง: คื
   const { W, p } = setup({ bagOpts: { failTake: (id) => id === "ing_dittany" } });
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.bag().count(p, "bait_horklump"), 5);
   assert.strictEqual(W.api().brewsOf(p).length, 0);
 });
@@ -237,7 +237,7 @@ test("ยาที่ปรุงผูกกับตัวละคร: ออ
   const { W, p, dir } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "focus" });
+  W.client(p, "pkpot:brew", { recipe: "focus" }); W.client(p, "pkpot:open", { id: "st1" });
   W.stop();
   const W2 = makeWorld(dir, { clock: W.clock });
   const back = W2.player(77, "a1", "Mira");
@@ -254,7 +254,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   W.cmd(p, "/potionkit 2");
   const B = W.bag();
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(B.count(p, "ing_dittany"), 1);
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 0);
@@ -264,7 +264,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   assert.strictEqual(W.last(p, "pkpot:ui").brews.length, 0, "ui refreshed");
   // เสร็จแล้ว = ยกเลิกไม่ได้ (ต้องเก็บ)
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   W.wait(61);
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 1);
@@ -272,7 +272,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   W.client(p, "pkpot:collect");
   // ไกลโต๊ะ
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "edurus" });
+  W.client(p, "pkpot:brew", { recipe: "edurus" }); W.client(p, "pkpot:open", { id: "st1" });
   p.position = { x: 9000, y: 0, z: 0 };
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 1);
@@ -372,6 +372,7 @@ test("/potioncheck ทำงานครบ ไม่มี error", () => {
   assert.ok(p.chat.length >= 5);
   assert.ok(p.chat.some((c) => c.includes("Stations: 1")));
   assert.ok(p.chat.some((c) => c.includes("Station card: OK")), p.chat.join("\n"));
+  assert.ok(p.chat.some((c) => c.includes("Brewing tags: 0 pots")), p.chat.join("\n"));
   assert.ok(!p.chat.some((c) => c.includes("failed")));
 });
 
@@ -379,7 +380,7 @@ test("Portkey_Bag restart: ไม่ขึ้น error ตัวเก่า ใ
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   W.cmd(p, "/potiondone");
   // กระเป๋าตัวเก่าหยุด: ทุกคำสั่งโยน error แบบ ArcaneMP
   const old = W.bag(), dead = () => { throw new Error("The function belongs to a resource that has stopped"); };
@@ -487,7 +488,7 @@ test("กดปรุง: ท่าใส่วัตถุดิบ แล้�
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   const a = W.last(p, "pkpot:anim");
   assert.ok(a.clips[0].includes("AddIngredients") && a.back === true);
 });
@@ -551,7 +552,7 @@ test("v1.2.0 เอฟเฟค: ตอนใส่วัตถุดิบม�
   W.flush();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   const k = Object.keys(W.fx).find((x) => x.startsWith("pkpot_fx_"));
   assert.ok(k && W.fx[k].path.includes("Steam_Puff") && W.fx[k].ttl === 3, "burst with ttl 3s");
   W.flush();
@@ -693,7 +694,7 @@ test("v1.4.0 รูปจากเกม: คัดลอกไปคลัง�
   assert.strictEqual(wig.img, "/Portkey_Bag/ui/img/items/pkpot_pot_wiggenweld.webp");
   assert.ok(wig.ings.every((g) => g.img.startsWith("/Portkey_Bag/ui/img/items/pkpot_ing_")), JSON.stringify(wig.ings));
   assert.strictEqual(ui.recipes.find((r) => r.id === "maxima").img, "/Portkey_Bag/ui/img/items/my_maxima.png");
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.ok(W.last(p, "pkpot:ui").brews[0].img.endsWith("pkpot_pot_wiggenweld.webp"));
   W.cmd(p, "/potioncheck");
   assert.ok(p.chat.some((t) => /Icons: OK 21 game pictures/.test(t)), p.chat.join("\n"));
@@ -777,6 +778,69 @@ test("v1.7.0 เสียง: ค่าเริ่มต้นเปิด 70% 
   assert.ok(p.chat.some((c) => c.includes("Sounds: off · files 3/3")), p.chat.join("\n"));
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
   assert.deepStrictEqual(cfg.sfx, { on: false, vol: 43 });
+});
+
+test("v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์ด · ไม่สำเร็จ = ยังเปิด · ป้ายกำลังปรุงส่งให้ทุกคน · ออกเกมแล้วยังอยู่ · เก็บ/ยกเลิกแล้วหาย", () => {
+  const { W, p, dir } = setup();
+  const o = W.player(2, "b2", "Ron", { x: 400, y: 0, z: 10 });
+  W.client(p, "pkpot:open", { id: "st1" });
+  p.sent.length = 0;
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); // ไม่มีวัตถุดิบ
+  assert.strictEqual(W.last(p, "pkpot:close"), null, "failed brew keeps card");
+  assert.ok(W.last(p, "pkpot:ui"), "card refreshed");
+  W.cmd(p, "/potionkit");
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.deepStrictEqual(W.last(p, "pkpot:close"), { brewed: true });
+  assert.ok(W.last(p, "pkpot:anim"), "add animation still sent");
+  const T = W.last(o, "pkpot:tags");
+  assert.strictEqual(T.range, 1500);
+  assert.strictEqual(T.list.length, 1);
+  const tg = T.list[0];
+  assert.strictEqual(tg.st, "st1");
+  assert.ok(Number.isFinite(tg.x) && Number.isFinite(tg.z));
+  assert.strictEqual(tg.items[0].who, "Mira");
+  assert.strictEqual(tg.items[0].label, "ยาวิกเกนเวลด์");
+  assert.ok(tg.items[0].left > 0 && tg.items[0].total >= tg.items[0].left);
+  // ป้ายถึงคนที่เพิ่งเข้าเกม (hello) ด้วย · คนปรุงออกเกมแล้วป้ายยังอยู่
+  W.players.splice(W.players.indexOf(p), 1);
+  const n = W.player(3, "c3", "Neville", { x: 0, y: 0, z: 0 });
+  W.client(n, "pkpot:hello");
+  assert.strictEqual(W.last(n, "pkpot:tags").list[0].items[0].who, "Mira");
+  // เกินจำนวน: แสดง 4 + บอกว่ามีอีก
+  W.players.push(p);
+  W.cmd(p, "/potiondone");
+  assert.strictEqual(W.last(o, "pkpot:tags").list[0].items[0].left, 0, "ready shown");
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:collect");
+  assert.strictEqual(W.last(o, "pkpot:tags").list.length, 0, "gone after collect");
+  // ยกเลิก = หาย
+  W.clock.t += 10000;
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "edurus" });
+  assert.strictEqual(W.last(o, "pkpot:tags").list.length, 1);
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:cancel", { i: 0 });
+  assert.strictEqual(W.last(o, "pkpot:tags").list.length, 0, "gone after cancel");
+  // ซิงก์ทุก 30 วิ
+  const before = o.sent.filter((x) => x[0] === "pkpot:tags").length;
+  W.wait(31);
+  assert.ok(o.sent.filter((x) => x[0] === "pkpot:tags").length > before, "resync every 30 s");
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.8.0 ป้ายแสดงไม่เกิน 4 หม้อต่อโต๊ะ + บอกจำนวนที่เหลือ · หม้อเก่าที่ไม่รู้โต๊ะ = ไม่มีป้าย", () => {
+  const dir = tmp(), t = Date.now();
+  const brews = [...Array(6)].map((_, i) => ({ st: "st1", recipe: "focus", qty: 1, start: t, end: t + (i + 1) * 10000 }));
+  brews.push({ recipe: "edurus", qty: 1, start: t, end: t + 5000 });
+  brews.push({ st: "gone", recipe: "edurus", qty: 1, start: t, end: t + 5000 });
+  fs.writeFileSync(path.join(dir, "players.json"), JSON.stringify({ "a1|Mira": { name: "Mira", brews, brewed: 0, byRecipe: {} } }));
+  const { W, p } = setup({ dir });
+  W.client(p, "pkpot:hello");
+  const L = W.last(p, "pkpot:tags").list;
+  assert.strictEqual(L.length, 1);
+  assert.strictEqual(L[0].items.length, 4); assert.strictEqual(L[0].more, 2);
+  assert.ok(L[0].items[0].left <= L[0].items[3].left, "soonest first");
+  assert.deepStrictEqual(W.errors, []);
 });
 
 let pass = 0;

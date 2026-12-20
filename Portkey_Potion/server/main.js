@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";
@@ -517,8 +517,34 @@ function stationAt(loc) {
 const stationList = () => config.stations.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, r: radiusCm() + 100 }));
 // ท่าที่ฝั่งผู้เล่นเล่นเอง (เข้าโต๊ะ / คนหม้อ / ออก) ส่งไปพร้อมรายชื่อโต๊ะ
 const animView = () => ({ enter: config.anims.enter, loop: config.anims.loop, exit: config.anims.exit, enterMs: config.enterSec * 1000, exitMs: config.exitSec * 1000 });
-function pushStations(p) { send(p, "pkpot:stations", { list: stationList(), key: config.key, anims: animView() }); }
+function pushStations(p) { send(p, "pkpot:stations", { list: stationList(), key: config.key, anims: animView() }); send(p, "pkpot:tags", tagList()); }
 function pushStationsAll() { for (const p of all()) pushStations(p); }
+// v1.8.0 ป้าย "กำลังปรุง" เหนือหม้อ (ทุกคนเห็น · คนปรุงออกเกมแล้วก็ยังอยู่จนกว่าจะเก็บ) · ส่ง left เป็นวินาที ให้หน้าเว็บนับถอยหลังเอง
+const TAG_MAX = 4;
+function tagList() {
+  const t = now(), by = new Map(), imgs = itemImages();
+  for (const r of Object.values(players)) {
+    if (!r || !Array.isArray(r.brews)) continue;
+    for (const b of r.brews) {
+      if (!b || !b.st) continue;
+      const st = config.stations.find((x) => x.id === b.st);
+      if (!st) continue;
+      const x = recipeById(b.recipe);
+      const L = by.get(st.id) || [];
+      L.push({ label: x ? x.label : String(b.recipe), icon: x ? x.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", who: String(r.name || ""), left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) });
+      by.set(st.id, L);
+    }
+  }
+  const list = [];
+  for (const [id, L] of by) {
+    const st = config.stations.find((x) => x.id === id), at = cauldronAt(st);
+    L.sort((a, b) => a.left - b.left);
+    list.push({ st: id, x: at.x, y: at.y, z: at.z + 70, items: L.slice(0, TAG_MAX), more: Math.max(0, L.length - TAG_MAX) });
+  }
+  return { list, range: TAG_RANGE };
+}
+const TAG_RANGE = 1500; // ซม. = 15 เมตร
+function pushTagsAll() { const d = tagList(); for (const p of all()) send(p, "pkpot:tags", d); }
 
 // ---------------------------------------------------------------------
 // ปรุงยา
@@ -584,14 +610,16 @@ function brew(p, recipeId) {
     return { ok: false, why: "take" };
   }
   const t = now();
-  R.brews.push({ recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: Object.fromEntries(need.map((x) => [x.g.item, x.n])) }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
+  R.brews.push({ st: st.id, recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: Object.fromEntries(need.map((x) => [x.g.item, x.n])) }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
   save("players");
   busy.set(p.id, t + config.stirSec * 1000);
   if (config.stirSec > 0 && config.anims.add) send(p, "pkpot:anim", { clips: [config.anims.add], ms: config.stirSec * 1000, back: true });
   if (config.fx.burst && hasCauldron(st)) fxOnce(config.fx.burst, fxAtStation(st), config.fx.burstScale, config.fx.burstSec);
   notify(p, `${r.icon} เริ่มปรุง${r.label} · เสร็จใน ${fmtSec(r.secs)}`, "good");
   log("potionBrew", p, null, { potion: r.id });
-  pushUi(p);
+  // v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์ดเอง (ท่าใส่วัตถุดิบเล่นต่อจนจบแล้วค่อยออกจากโต๊ะ) · ไม่สำเร็จ = หน้ายังเปิดอยู่
+  openUi.delete(p.id); send(p, "pkpot:close", { brewed: true });
+  pushTagsAll();
   return { ok: true };
 }
 function collect(p) {
@@ -617,6 +645,7 @@ function collect(p) {
   if (got.length) { notify(p, `เก็บยา: ${got.join(" · ")}`, "good"); log("potionCollect", p, null, { got }); }
   if (full) notify(p, `เก็บไม่ได้บางขวด: ${full}`, "bad");
   else if (!got.length) notify(p, "ยังไม่มียาที่ปรุงเสร็จ", "bad");
+  if (got.length) pushTagsAll();
   pushUi(p);
   return { ok: got.length > 0, n: got.length };
 }
@@ -638,6 +667,7 @@ function cancel(p, i) {
   for (const [item, n] of Object.entries(back || {})) { let res = null; try { res = B.give(p, item, n); } catch { res = { ok: false }; } if (res && res.ok === false) fail.push(item); }
   notify(p, `ยกเลิก${r ? r.label : "หม้อ"}แล้ว${fail.length ? " · คืนวัตถุดิบไม่ได้บางอย่าง (กระเป๋าเต็ม)" : " · คืนวัตถุดิบเข้ากระเป๋า"}`, fail.length ? "bad" : "good");
   log("potionCancel", p, null, { potion: b.recipe, fail });
+  pushTagsAll();
   pushUi(p);
   return { ok: true };
 }
@@ -660,8 +690,10 @@ function tick() {
   // v1.2.0 เอฟเฟคน้ำเดือดที่เล่นครั้งเดียวแล้วจบ: สร้างใหม่ทุก repeatSec วินาที
   if (config.fx.repeatSec > 0 && config.fx.boil) for (const s of config.stations) { const b = boiling.get(s.id); if (!b || t - b.at >= config.fx.repeatSec * 1000) boilOn(s); }
   if (config.fx.auto && !config.fx.boil && autoPickFx()) for (const s of config.stations) boilOn(s);
+  if (t - lastTags >= 30000) { lastTags = t; pushTagsAll(); } // v1.8.0 ซิงก์เวลาป้ายทุก 30 วิ
   if (dirty.size) saveAllNow();
 }
+let lastTags = 0;
 const tickTimer = setInterval(() => { try { tick(); } catch (e) { warnOnce("tick", `tick failed: ${e && e.message}`); } }, TICK_MS);
 
 Events.onClient("pkpot:hello", (p) => { pushStations(p); });
@@ -685,6 +717,7 @@ function checkLines(p) {
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, right-click drink: ${menuReady ? "OK" : "FAIL"}`);
   { let ok = false; try { ok = fs.existsSync(path.join(findResDir(), "ui", "img", "station_frame.webp")) && fs.existsSync(path.join(findResDir(), "ui", "fonts", "sarabun-600-thai.woff2")); } catch { ok = false; } out.push(`Station card: ${ok ? "OK new frame (drag header to move, Esc close, F brew)" : "FAIL - ui/img/station_frame.webp or ui/fonts missing (run update-all)"}`); }
   { let n = 0; try { n = ["drip", "chime", "sparkle"].filter((f) => fs.existsSync(path.join(findResDir(), "ui", "sfx", `${f}.mp3`))).length; } catch { n = 0; } out.push(`Sounds: ${config.sfx.on ? `on ${config.sfx.vol}%` : "off"} · files ${n}/3${n < 3 ? " (run update-all)" : ""}`); }
+  { const T = tagList(); out.push(`Brewing tags: ${T.list.reduce((n, x) => n + x.items.length + x.more, 0)} pots over ${T.list.length} station(s) - seen within ${T.range / 100} m by everyone`); }
   { const I = installIcons(); out.push(`Icons: ${I.ok ? `OK ${I.ok} game pictures in ${BAG}/ui/img/items` : "FAIL"}${I.failed ? ` - ${I.failed} failed` : ""}${I.why ? ` (${I.why})` : ""}`); }
   out.push(`Admin (sixski-admin): ${host() ? "OK" : "FAIL - not running"} - you can place stations: ${can(p, "potionAdmin") ? "YES" : "NO"}`);
   out.push(`Stations: ${config.stations.length} - ${hasWorldObject() ? "WorldObject OK" : "FAIL - no WorldObject API"}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m, ${nearest.s.model}${!isGameStation(nearest.s) ? ` + ${nearest.s.cauldron}` : ""} (${Object.entries(spawned.get(nearest.s.id) || {}).filter(([k]) => k !== "keys").map(([k, v]) => `${k} ${v}`).join(", ") || "not spawned"})` : ""} - here: ${stationNear(p) ? "YES" : "NO"}`);
@@ -802,6 +835,7 @@ const COMMANDS = {
     if (!can(p, "potionAdmin")) return say(p, NO_PERM);
     const R = rec(p), t = now();
     for (const b of R.brews) b.end = Math.min(b.end, t);
+    pushTagsAll();
     save("players");
     say(p, `${R.brews.length} brews finished. Go to a station and collect.`);
   },

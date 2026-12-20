@@ -9,7 +9,7 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "ut
 
 function makeClient() {
   const ev = {}, web = {}, toServer = [], toWeb = [], keys = {}, timeouts = [], intervals = [], clips = [], local = [];
-  let focused = null, pos = { x: 0, y: 0, z: 0 };
+  let focused = null, pos = { x: 0, y: 0, z: 0 }, cam = () => null;
   const ctx = {
     JSON, Math, Number, String, Object, Array, Date, console: { warn: () => {}, error: () => {}, log: () => {} },
     setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
@@ -17,6 +17,7 @@ function makeClient() {
     Events: { on: (n, f) => { (ev[n] = ev[n] || []).push(f); }, emitServer: (n, d) => toServer.push([n, JSON.parse(d)]), emit: (n, d) => local.push([n, d]) },
     Web: { createView: () => 5, on: (id, n, f) => { web[n] = f; }, emit: (id, n, d) => toWeb.push([n, d]), focusView: (id, v) => { focused = v; }, destroyView: () => {} },
     Key: { bind: (k, s, f) => { keys[k] = f; }, unbind: (k) => { delete keys[k]; } },
+    Camera: { worldToScreen: (p) => cam(p) },
     LocalPlayer: { getPosition: () => pos, playClip: (c) => clips.push(c), stopEmote: () => clips.push("stop") },
   };
   vm.createContext(ctx);
@@ -26,6 +27,7 @@ function makeClient() {
     ev, web, toServer, toWeb, keys, clips, local, get focused() { return focused; },
     fire: (n, d) => { for (const f of ev[n] || []) f(typeof d === "string" ? d : JSON.stringify(d)); },
     scan: () => intervals[0](),
+    tags: () => intervals[1](), setCam: (f) => { cam = f; },
     move: (p) => { pos = p; intervals[0](); },
     flushTimers: () => { while (timeouts.length) timeouts.shift()(); },
     lastWeb: (n) => { const x = toWeb.filter((w) => w[0] === n); return x.length ? x[x.length - 1][1] : null; },
@@ -35,6 +37,35 @@ function makeClient() {
 }
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
+
+test("v1.8.0 ปรุงสำเร็จ เซิร์ฟสั่งปิด: ท่าใส่วัตถุดิบเล่นจนจบ · ปิดแบบเงียบ · ป้ายเหนือหม้อฉายลงจอ (ใกล้เห็น ไกลไม่เห็น · ซ่อนตอนเปิดการ์ด)", () => {
+  const ST = { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "/Game/E.E", loop: "/Game/L.L", exit: "/Game/X.X", enterMs: 1, exitMs: 1 } };
+  const C = makeClient();
+  C.fire("pkpot:stations", ST); C.move({ x: 0, y: 0, z: 0 });
+  C.fire("pkpot:ui", { recipes: [], brews: [], max: 2 }); C.flushTimers();
+  C.fire("pkpot:anim", { clips: ["/Game/Add.Add"], ms: 1, back: true });
+  C.fire("pkpot:close", { brewed: true });
+  assert.ok(C.toWeb.some((w) => w[0] === "pot:quiet"), "quiet close");
+  assert.ok(C.toWeb.some((w) => w[0] === "pot:hide"));
+  assert.strictEqual(C.clips[C.clips.length - 1], "/Game/Add.Add", "add not cut");
+  assert.strictEqual(C.focused, false);
+  C.flushTimers();
+  assert.ok(C.clips.slice(C.clips.indexOf("/Game/Add.Add")).includes("/Game/X.X"), "exit after add");
+  assert.ok(!C.toServer.some((x) => x[0] === "pkpot:close"), "server already knows");
+  // ป้าย: ใกล้ (≤ 15 ม.) ฉายลงจอ · ไกลไม่ส่ง · หลังกล้อง (null) ไม่ส่ง · เปิดการ์ด = ซ่อน
+  C.setCam((p) => (p.y > 100 ? null : { x: 0.5, y: 0.4 }));
+  const it = { label: "ยาวิกเกนเวลด์", who: "Mira", left: 30, total: 60 };
+  C.fire("pkpot:tags", { range: 1500, list: [{ st: "st1", x: 100, y: 0, z: 170, items: [it] }, { st: "st2", x: 9000, y: 0, z: 0, items: [it] }, { st: "st3", x: 200, y: 500, z: 0, items: [it] }] });
+  let T = C.lastWeb("pot:tags");
+  assert.strictEqual(JSON.stringify(T.list.map((x) => x.st)), "[\"st1\"]");
+  assert.strictEqual(T.list[0].x, 0.5); assert.strictEqual(T.list[0].items[0].who, "Mira");
+  C.fire("pkpot:ui", { recipes: [], brews: [], max: 2 });
+  C.tags();
+  assert.strictEqual(C.lastWeb("pot:tags").list.length, 0, "hidden while card open");
+  const n = C.toWeb.filter((w) => w[0] === "pot:tags").length;
+  C.web["pot:close"](); C.move({ x: 9000, y: 9000, z: 0 }); C.tags(); C.tags();
+  assert.strictEqual(C.toWeb.filter((w) => w[0] === "pot:tags").length, n, "nothing to show = no spam");
+});
 
 test("เริ่มแล้วทักเซิร์ฟ · ได้รายชื่อโต๊ะแล้วผูกปุ่ม F", () => {
   const C = makeClient();
