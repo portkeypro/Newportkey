@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_studenid v1.1.0: หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_studenid v1.2.0 (ไม่มี OWL POST): หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
 //   🎓 จัดชั้นปี   : รายชื่อนักเรียนทั้งหมด (รวมออฟไลน์) ค้นหา/กรอง ติ๊กหลายคน แล้วตั้งชั้นปีทีเดียว
 //   🪪 บัตรทั้งหมด : แจกบัตรซ้ำ (คนที่ทำบัตรหาย) · ลบรูปบนบัตร
 //   ⚙️ ตั้งค่าบัตร : ตำแหน่ง 9 ช่อง · ขนาดบัตร · 👁 ลองดูบนจอ · ระยะโชว์บัตร · แจกบัตรอัตโนมัติ
@@ -34,7 +34,7 @@ body.sid-dock .app .side{display:none!important}`;
   function filtered() {
     const s = q.trim().toLowerCase();
     return X.list.filter((c) => (!fHouse || c.house === fHouse) && (!fYear || String(c.year) === fYear)
-      && (!s || c.name.toLowerCase().includes(s) || String(c.owl).startsWith(s)));
+      && (!s || c.name.toLowerCase().includes(s)));
   }
   function tabs() {
     const T = [["year", "🎓 จัดชั้นปี"], ["cards", "🪪 บัตรทั้งหมด"], ["set", "⚙️ ตั้งค่าบัตร"]];
@@ -51,9 +51,9 @@ body.sid-dock .app .side{display:none!important}`;
     const allOn = part.length > 0 && part.every((c) => picked.has(c.key));
     const body = part.map((c) => `<tr class="${picked.has(c.key) ? "sid-ck" : ""}">
       <td><input type="checkbox" data-sid-pick="${esc(c.key)}" ${picked.has(c.key) ? "checked" : ""}></td>
-      <td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${esc(c.owl)}</td><td>${yearLabel(c.year)}</td>
+      <td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
       <td>${c.online ? `<span class="sid-on">● ออนไลน์</span>` : `<span class="sid-mu">○ ออฟไลน์</span>`}</td></tr>`).join("")
-      || `<tr><td colspan="6" class="sid-mu">ไม่พบนักเรียน</td></tr>`;
+      || `<tr><td colspan="5" class="sid-mu">ไม่พบนักเรียน</td></tr>`;
     const nav = pages > 1 ? `<button class="btn sm" data-sid="page" data-v="-1" ${page ? "" : "disabled"}>◀</button> หน้า ${page + 1} / ${pages} <button class="btn sm" data-sid="page" data-v="1" ${page < pages - 1 ? "" : "disabled"}>▶</button>` : "";
     const counts = {};
     for (const c of X.list) counts[c.year] = (counts[c.year] || 0) + 1;
@@ -63,10 +63,10 @@ body.sid-dock .app .side{display:none!important}`;
     const yb = [1, 2, 3, 4, 5, 6, 7, 8].map((y) => `<button class="sid-yb ${target === y ? "on" : ""}" data-sid="target" data-v="${y}">${yearLabel(y)}</button>`).join("");
     const cnt = [1, 2, 3, 4, 5, 6, 7, 8].map((y) => `<div>${yearLabel(y)}<b>${counts[y] || 0}</b></div>`).join("");
     return `<div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${X.list.length} คน</div>
-        <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อหรือ OWL POST" value="${esc(q)}" autocomplete="off">
+        <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อเพื่อค้นหา" value="${esc(q)}" autocomplete="off">
           <select id="sid-fh">${houses.map((h) => opt(h, fHouse, h ? `บ้าน: ${h}` : "บ้าน: ทั้งหมด")).join("")}</select>
           <select id="sid-fy">${years.map((y) => opt(y, fYear, y ? `ปี: ${yearLabel(y)}` : "ปี: ทั้งหมด")).join("")}</select></div>
-        <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>OWL POST</th><th>ปีตอนนี้</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
+        <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>ปีตอนนี้</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
         <div class="sid-bar"><span class="sid-mu">พบ ${list.length} คน · เลือกไว้ ${picked.size} คน</span><span>${nav}</span></div></div>
       <div class="sid-card"><div class="sid-h">ตั้งชั้นปีให้คนที่เลือก (${picked.size} คน)</div>
         <div class="sid-years">${yb}</div>
@@ -77,14 +77,14 @@ body.sid-dock .app .side{display:none!important}`;
 
   function cardsTab() {
     const s = q2.trim().toLowerCase();
-    const list = X.list.filter((c) => !s || c.name.toLowerCase().includes(s) || String(c.owl).startsWith(s)).slice(0, 200);
-    const r = list.map((c) => `<tr><td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${esc(c.owl)}</td><td>${yearLabel(c.year)}</td>
+    const list = X.list.filter((c) => !s || c.name.toLowerCase().includes(s)).slice(0, 200);
+    const r = list.map((c) => `<tr><td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
       <td>${c.given ? "✅" : `<span class="sid-mu">ยังไม่ได้</span>`}</td><td>${c.photo ? "🖼️" : `<span class="sid-mu">-</span>`}</td>
       <td class="sid-acts">${c.online ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
         ${c.photo ? `<button class="btn sm d" data-sid="clear" data-key="${esc(c.key)}" data-name="${esc(c.name)}">ลบรูป</button>` : ""}</td></tr>`).join("");
     return `<div class="sid-card"><div class="sid-h">🪪 บัตรทั้งหมด ${X.list.length} ใบ</div>
-      <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อหรือ OWL POST" value="${esc(q2)}" autocomplete="off">
-      <table class="sid-t"><tr><th>ชื่อ</th><th>บ้าน</th><th>OWL POST</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="7" class="sid-mu">ไม่มี</td></tr>`}</table>
+      <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อ" value="${esc(q2)}" autocomplete="off">
+      <table class="sid-t"><tr><th>ชื่อ</th><th>บ้าน</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="6" class="sid-mu">ไม่มี</td></tr>`}</table>
       <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น</div></div>`;
   }
 

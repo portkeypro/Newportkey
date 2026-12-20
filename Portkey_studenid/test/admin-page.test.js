@@ -13,10 +13,11 @@ global.setTimeout = () => 0; global.clearTimeout = () => {};
 new Function(fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8"))();
 assert.ok(def, "registerPage");
 assert.match(def.render(), /กำลังโหลด/);
-def.data({ list: [{ key: "c1", name: "<b>Alice</b>", house: "Gryffindor", owl: "1234", year: 1, online: true, given: true, photo: true },
-  { key: "c2", name: "Bob", house: "", owl: "5678", year: 2, online: false, given: false, photo: false }], settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, sizeMin: 15, sizeMax: 70 });
+def.data({ list: [{ key: "c1", name: "<b>Alice</b>", house: "Gryffindor", year: 1, online: true, given: true, photo: true },
+  { key: "c2", name: "Bob", house: "", year: 2, online: false, given: false, photo: false }], settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, sizeMin: 15, sizeMax: 70 });
 let html = def.render();
 assert.ok(html.includes("&#60;b&#62;Alice") && !html.includes("<b>Alice"), "ชื่อถูก escape");
+assert.ok(!/OWL/i.test(html), "ไม่มี OWL POST ในหน้าจัดชั้นปี");
 const btn = (data) => ({ target: { closest: (sel) => (sel === "[data-sid]" ? { disabled: false, dataset: data } : null) } });
 // ยังไม่เลือกใคร
 def.click(btn({ sid: "apply" }));
@@ -30,6 +31,7 @@ assert.deepStrictEqual(acts.pop(), ["studenid", "setYear", { keys: ["c1"], year:
 // แท็บบัตร / ตั้งค่า
 def.click(btn({ sid: "tab", v: "cards" }));
 assert.match(def.render(), /บัตรทั้งหมด 2 ใบ/);
+assert.ok(!/OWL|undefined/.test(def.render()), "ไม่มี OWL POST ในหน้าบัตรทั้งหมด");
 def.click(btn({ sid: "tab", v: "set" }));
 assert.match(def.render(), /ตำแหน่งบัตรบนจอ/);
 def.click(btn({ sid: "pos", v: "bl" }));
@@ -39,3 +41,9 @@ els["sid-range"] = { value: "2" }; els["sid-auto"] = { checked: false };
 def.click(btn({ sid: "save" }));
 assert.deepStrictEqual(acts.pop(), ["studenid", "settings", { range: 200, autoGive: false, pos: "bl", size: 34 }]);
 process.stdout.write("admin page: all checks passed\n");
+// หน้าบัตร (card.html) ไม่มี OWL POST
+{
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "card.html"), "utf8");
+  assert.ok(!/owl/i.test(html), "card.html ไม่มี OWL POST");
+  process.stdout.write("card.html: no OWL POST\n");
+}

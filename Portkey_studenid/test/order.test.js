@@ -36,7 +36,7 @@ const test = (name, fn) => { fn(); pass++; process.stdout.write(`ok - ${name}\n`
 test("เปิดก่อน sixski-admin และหอพัก: ไม่ขึ้น error · บอกว่ากำลังรอ", () => {
   flush();
   assert.deepStrictEqual(errors, []);
-  assert.ok(logs.some((l) => /v1\.1\.1 ready: .*bag ok, dormitory MISSING, admin page MISSING \(waiting/.test(l)), logs.join("\n"));
+  assert.ok(logs.some((l) => /v\d+\.\d+\.\d+ ready: .*bag ok, dormitory MISSING, admin page MISSING \(waiting/.test(l)), logs.join("\n"));
   assert.strictEqual(S.linkState().retrying, true);
   assert.ok(!pages.has("studenid"));
 });
