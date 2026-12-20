@@ -1,8 +1,8 @@
 // =====================================================================
-// Portkey_studenid v1.2.0 (ไม่มี OWL POST): หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_studenid v1.3.0 (รูปบัตรในกระเป๋าตามบ้าน): หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
 //   🎓 จัดชั้นปี   : รายชื่อนักเรียนทั้งหมด (รวมออฟไลน์) ค้นหา/กรอง ติ๊กหลายคน แล้วตั้งชั้นปีทีเดียว
 //   🪪 บัตรทั้งหมด : แจกบัตรซ้ำ (คนที่ทำบัตรหาย) · ลบรูปบนบัตร
-//   ⚙️ ตั้งค่าบัตร : ตำแหน่ง 9 ช่อง · ขนาดบัตร · 👁 ลองดูบนจอ · ระยะโชว์บัตร · แจกบัตรอัตโนมัติ
+//   ⚙️ ตั้งค่าบัตร : รูปบัตรในกระเป๋า 4 บ้าน · ตำแหน่ง 9 ช่อง · ขนาดบัตร · 👁 ลองดูบนจอ · ระยะโชว์บัตร · แจกบัตรอัตโนมัติ
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 (() => {
@@ -18,6 +18,7 @@
 
   let X = null, tab = "year", q = "", fHouse = "", fYear = "", page = 0, target = 2, q2 = "";
   let selPos = null, selSize = null, dockTimer = 0;
+  let pickH = "", q3 = "";   // v1.3.0 กำลังเลือกรูปให้บ้านไหน · คำค้นรูป
   const picked = new Set();
 
   // ตอนลองดูบัตร: หน้าต่างเมนูหดชิดขวา 8 วินาที ให้เห็นบัตรบนจอ
@@ -88,6 +89,35 @@ body.sid-dock .app .side{display:none!important}`;
       <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น</div></div>`;
   }
 
+  // v1.3.0 รูปบัตรในกระเป๋า 4 บ้าน (เลือกจากคลังรูปกระเป๋า แบบเดียวกับตั้งรูปของในร้านค้า)
+  function bagImgs() {
+    const B = X.bag || {};
+    if (!B.ok) return `<div class="sid-card"><div class="sid-h">🖼️ รูปบัตรในกระเป๋า</div><div class="sid-mu">ไม่พบ Portkey_Bag</div></div>`;
+    const url = (p) => (!p || /^(https?:|data:|\/)/.test(p) ? p : (B.base || "/Portkey_Bag/ui/") + p);
+    const boxes = (B.houses || []).map((x) => `<div class="sid-hb ${pickH === x.house ? "on" : ""}">
+        <img src="${esc(x.url)}" alt="">
+        <div>${tag(x.house)}</div><div class="sid-mu">${x.custom ? "ตั้งเอง" : "รูปเริ่มต้น"}</div>
+        <button class="btn sm" data-sid="pickH" data-v="${esc(x.house)}">${pickH === x.house ? "ปิด" : "🖼️ เลือกรูป"}</button></div>`).join("");
+    let picker = "";
+    const cur = (B.houses || []).find((x) => x.house === pickH);
+    if (cur) {
+      const s = q3.trim().toLowerCase();
+      const all = (B.lib || []).filter((x) => !s || `${x.name} ${x.path}`.toLowerCase().includes(s));
+      const part = all.slice(0, 120);
+      const grid = part.map((x) => `<button class="sid-im ${x.path === cur.path ? "on" : ""}" data-sid="setImg" data-v="${esc(x.path)}" title="${esc(x.name || x.path)}"><img src="${esc(url(x.path))}" alt="" loading="lazy"><span>${esc(x.name || x.path.split("/").pop())}</span></button>`).join("")
+        || `<div class="sid-mu">ไม่พบรูป</div>`;
+      picker = `<div class="sid-pick"><div class="sid-row"><b>เลือกรูปบัตร ${esc(cur.house)}</b>
+          <input id="sid-q3" class="in" placeholder="🔍 ค้นหารูปในคลัง" value="${esc(q3)}" autocomplete="off">
+          <button class="btn sm" data-sid="setImg" data-v="">↩️ ใช้รูปเริ่มต้น</button></div>
+        <div class="sid-ims">${grid}</div>
+        <div class="sid-mu">${all.length > part.length ? `แสดง ${part.length} จาก ${all.length} รูป พิมพ์ค้นหาเพื่อหารูปอื่น · ` : ""}เพิ่มรูปใหม่เข้าคลังได้ที่ ADMIN › 🎒 กระเป๋า › คลังรูป (แบบเดียวกับรูปของในร้านค้า)</div></div>`;
+    }
+    return `<div class="sid-card"><div class="sid-h">🖼️ รูปบัตรในกระเป๋า (ผู้เล่นเห็นรูปตามบ้านของตัวเอง)</div>
+      ${B.virtual ? "" : `<div class="sid-mu" style="color:#e3b93c">กระเป๋าเวอร์ชันนี้ยังไม่รองรับรูปตามบ้าน (ต้องใช้ Portkey_Bag 2.7.0 ขึ้นไป)</div>`}
+      <div class="sid-hs">${boxes}</div>${picker}
+      <div class="sid-mu" style="margin-top:6px">เปลี่ยนรูปแล้วผู้เล่นเห็นทันทีตอนเปิดกระเป๋าครั้งถัดไป</div></div>`;
+  }
+
   function setTab() {
     const s = X.settings;
     if (selPos === null) selPos = s.pos || "tr";
@@ -104,7 +134,7 @@ body.sid-dock .app .side{display:none!important}`;
       <input id="sid-range" class="in" type="number" min="0.5" max="10" step="0.5" value="${s.range / 100}" style="width:120px">
       <div class="sid-lb"><label><input type="checkbox" id="sid-auto" ${s.autoGive ? "checked" : ""}> แจกบัตรเข้ากระเป๋าอัตโนมัติตอนถูกคัดสรรบ้าน</label></div>
       <div class="sid-acts" style="margin-top:10px"><button class="btn p" data-sid="save">💾 บันทึก</button><button class="btn" data-sid="giveAll">🪪 แจกบัตรให้คนที่ยังไม่มี</button></div>
-      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / สัญชาติ / ตำแหน่ง บนบัตรเป็น Unknown ไว้ก่อน · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>`;
+      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / สัญชาติ / ตำแหน่ง บนบัตรเป็น Unknown ไว้ก่อน · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>${bagImgs()}`;
   }
 
   function render() {
@@ -127,9 +157,11 @@ body.sid-dock .app .side{display:none!important}`;
       SX.askText("ตั้งชั้นปี", `ตั้งนักเรียน ${keys.length} คนเป็น ${yearLabel(y)}?`, null, () => { act("setYear", { keys, year: y }); picked.clear(); SX.renderAll(); }, { ok: "ตั้งชั้นปี" });
       return true;
     }
-    if (a === "give") { SX.askText("แจกบัตร", `แจกบัตรนักเรียนให้ ${d.name} อีกใบ? (ถ้ามีในกระเป๋าอยู่แล้วจะไม่แจกซ้ำ)`, null, () => act("give", { key: d.key }), { ok: "แจกบัตร" }); return true; }
+    if (a === "give") { SX.askText("แจกบัตร", `แจกบัตรนักเรียนให้ ${d.name} อีกใบ? (ถ้ามีบัตรอยู่แล้วจะไม่แจกซ้ำ)`, null, () => act("give", { key: d.key }), { ok: "แจกบัตร" }); return true; }
     if (a === "clear") { SX.askText("ลบรูปบนบัตร", `ลบรูปบนบัตรของ ${d.name}?`, null, () => act("clearPhoto", { key: d.key }), { ok: "ลบรูป", danger: true }); return true; }
     if (a === "giveAll") { SX.askText("แจกบัตร", "แจกบัตรให้ทุกคนที่ออนไลน์ มีบ้าน แต่ยังไม่เคยได้บัตร?", null, () => act("giveAll", {}), { ok: "แจกบัตร" }); return true; }
+    if (a === "pickH") { pickH = pickH === d.v ? "" : d.v; q3 = ""; SX.renderAll(); return true; }
+    if (a === "setImg") { if (pickH) act("setBagImage", { house: pickH, path: d.v }); return true; }
     if (a === "pos") { selPos = d.v; SX.renderAll(); return true; }
     if (a === "preview") { dock(true); act("preview", { pos: selPos, size: selSize }); return true; }
     if (a === "save") {
@@ -157,6 +189,7 @@ body.sid-dock .app .side{display:none!important}`;
     if (!t) return false;
     if (t.id === "sid-size") { selSize = Math.round(Number(t.value) || 34); const v = document.getElementById("sid-size-v"); if (v) v.textContent = selSize; return true; }
     if (t.id === "sid-q") { q = t.value; page = 0; SX.renderAll(); caretEnd("sid-q"); return true; }
+    if (t.id === "sid-q3") { q3 = t.value; SX.renderAll(); caretEnd("sid-q3"); return true; }
     if (t.id === "sid-q2") { q2 = t.value; SX.renderAll(); caretEnd("sid-q2"); return true; }
     return false;
   }

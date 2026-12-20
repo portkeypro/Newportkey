@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 process.env.PKSID_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "pksid-order-"));
+process.env.PKSID_BAG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "pksid-order-bag-"));   // ไม่คัดลอกรูปเข้า Portkey_Bag ของ repo
 
 let timers = [], intervals = new Map(), nextId = 1;
 global.setTimeout = (fn) => { timers.push(fn); return 0; };
@@ -50,7 +51,7 @@ test("sixski-admin กับหอพักเปิดแล้ว: เชื�
   tick();
   assert.ok(pages.has("studenid"), "หน้าบัตรนักเรียนขึ้นในเมนู Home");
   assert.strictEqual(typeof sortedFn, "function");
-  assert.deepStrictEqual(S.linkState(), { adminOk: true, bagOk: true, houseHooked: true, retrying: false });
+  assert.deepStrictEqual(S.linkState(), { adminOk: true, bagOk: true, virtualOk: false, houseHooked: true, retrying: false });
   assert.ok(logs.some((l) => /linked after 12s: bag ok, dormitory ok, admin page ok/.test(l)), logs.join("\n"));
   assert.deepStrictEqual(errors, []);
 });
