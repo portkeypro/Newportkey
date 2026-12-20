@@ -9,6 +9,8 @@
   .tag { position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
     background: rgba(16, 16, 18, .88); border: 1px solid #34343a; border-radius: 14px; padding: 9px 16px; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
   .tag.show { display: flex; }
+  .tag { transition: opacity .6s ease; }
+  .tag.faded { opacity: 0; } /* v1.6.16 แถบท่านั่งจางหายหลังนั่ง / เปลี่ยนท่า */
   kbd { background: #2f6fde; color: #fff; border-radius: 7px; padding: 2px 9px; font-family: inherit; font-size: 14px; }
   kbd.g { background: #2a2a2f; border: 1px solid #3a3a3f; }
   .mu { color: #a9a9b0; font-weight: 500; font-size: 13px; }
@@ -20,11 +22,16 @@
 <script>
   const tag = document.getElementById("tag");
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  let fadeT = 0;
   function set(d) {
     if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
     d = d || {};
+    clearTimeout(fadeT); tag.classList.remove("faded");
     tag.classList.toggle("show", !!d.show);
     if (!d.show) return;
+    // v1.6.16 นั่งแล้ว: โชว์แถบท่านั่ง แล้วจางหายเมื่อครบ fade วินาที · เปลี่ยนท่า = โชว์ใหม่ · 0 = โชว์ตลอด
+    const fade = Number(d.fade);
+    if (d.mode === "sit" && fade > 0) fadeT = setTimeout(() => tag.classList.add("faded"), fade * 1000);
     if (d.mode === "sit") tag.innerHTML = `🪑 ${esc(d.pose)} <span class="mu">${d.total > 1 ? `${d.idx}/${d.total}` : ""}</span>${d.total > 1 ? `<kbd class="g">←</kbd><kbd class="g">→</kbd><span class="mu">เปลี่ยนท่า</span>` : ""}<kbd>E</kbd><span class="mu">ลุก</span>`;
     else if (d.busy) tag.innerHTML = `<span class="bad">🪑 มีคนนั่งแล้ว</span>`;
     else tag.innerHTML = `<kbd>E</kbd> นั่ง <span class="mu">${esc(d.group || "")}</span>`;

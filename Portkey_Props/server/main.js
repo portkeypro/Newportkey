@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.15";
+const VERSION = "1.6.16";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -91,6 +91,7 @@ const DEFAULT_SETTINGS = {
   editStyle: "simple",      // v1.2.1 "simple" = ลูกศร/วง + R + Enter · "blender" = G/R/S แบบ Blender
   autoSeats: true,          // v1.4.0 เก้าอี้/ม้านั่งในหมวดแนะนำ วางแล้วมีจุดนั่งให้เลย
   seatRangeCm: 150,         // v1.4.0 เข้าใกล้จุดนั่งแค่ไหนถึงขึ้น "กด E นั่ง"
+  seatBarFadeSec: 5,        // v1.6.16 แถบท่านั่ง (← → เปลี่ยนท่า · E ลุก) จางหายหลังนั่ง / เปลี่ยนท่า กี่วินาที · 0 = โชว์ตลอด
   riteRangeCm: 200,         // v1.5.0 เข้าใกล้จุดพิธีแค่ไหนถึงกด F ได้
   riteDebug: true,          // v1.6.1 เขียน log ทุกขั้นของจุดพิธี / หมวกคัดสรร
   // v1.6.4 👁 ระยะมองเห็นป้ายลอยทุกระบบ (ม.) · npc = null ใช้ค่าเดิมของหน้าสัตว์เลี้ยง · fade = % ของระยะที่เริ่มจาง
@@ -723,6 +724,7 @@ const extActions = {
     if (p.editStyle === "simple" || p.editStyle === "blender") settings.editStyle = p.editStyle;
     if (p.autoSeats !== undefined) settings.autoSeats = !!p.autoSeats;
     if (p.seatRangeCm !== undefined) { settings.seatRangeCm = num(p.seatRangeCm, 50, 500, 150); schedulePushSeats(); }
+    if (p.seatBarFadeSec !== undefined) { settings.seatBarFadeSec = Math.round(num(p.seatBarFadeSec, 0, 120, 5)); schedulePushSeats(); } // v1.6.16
     if (p.riteRangeCm !== undefined) { settings.riteRangeCm = num(p.riteRangeCm, 80, 600, 200); schedulePushRites(); }
     if (p.riteDebug !== undefined) settings.riteDebug = !!p.riteDebug;
     if (p.labels && typeof p.labels === "object") {
@@ -875,7 +877,7 @@ function seatsClientData() {
     list: seatsData.list.filter((x) => !riteSeatOf(x.id)).map(seatPayload).filter(Boolean),
     busy: [...sitting.values()].map((v) => v.seatId).concat([...riting.values()].map((v) => v.seatId)),
     poses: POSES.map(([id, group, th, path]) => ({ id, group, th, path })),
-    groups: SEAT_GROUPS, range: num(settings.seatRangeCm, 50, 500, 150),
+    groups: SEAT_GROUPS, range: num(settings.seatRangeCm, 50, 500, 150), barFadeSec: num(settings.seatBarFadeSec, 0, 120, 5),
   };
 }
 let seatsTimer = null;
