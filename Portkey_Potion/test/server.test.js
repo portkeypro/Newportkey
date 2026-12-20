@@ -31,6 +31,8 @@ function makeBag(opts = {}) {
   };
 }
 
+const FXCAT = { magic: [{ name: "Spark Small", path: "/Game/VFX/Spells/NS_Spark_Small.NS_Spark_Small" }, { name: "Cauldron Bubbling", path: "/Game/VFX/Env/NS_Cauldron_Bubbling.NS_Cauldron_Bubbling" }],
+  env: [{ name: "Steam Puff", path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }, { name: "Boil Water", path: "/Game/VFX/Env/NS_BoilWater.NS_BoilWater" }] };
 function makeWorld(dataDir, opts = {}) {
   const handlers = {}, clientHandlers = {}, exportsReg = {}, intervals = [], errors = [], logs = [], timeouts = [];
   const players = [];
@@ -53,13 +55,16 @@ function makeWorld(dataDir, opts = {}) {
     PlayerManager: { getAll: () => players.slice() },
   };
   if (opts.worldObject !== false) ctx.WorldObject = { create: (key, model, o) => { objects[key] = { model, ...o }; return {}; }, destroy: (key) => { delete objects[key]; } };
+  const fx = {}, fxMade = [];
+  if (opts.fx !== false) ctx.Fx = { create: (key, pth, o) => { fx[key] = { path: pth, ...o }; fxMade.push([key, pth]); return {}; }, destroy: (key) => { delete fx[key]; },
+    catalog: () => (opts.fxCat !== undefined ? opts.fxCat : FXCAT) };
   ctx.globalThis = ctx;
   ctx.__PKPOT_DATA_DIR = dataDir;
   ctx.__dirname = path.join(__dirname, "..", "server");
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "server/main.js" });
   const W = {
-    ctx, handlers, clientHandlers, exportsReg, errors, logs, players, apis, clock, objects,
+    ctx, handlers, clientHandlers, exportsReg, errors, logs, players, apis, clock, objects, fx, fxMade,
     bag: () => apis.Portkey_Bag,
     api: () => exportsReg.api,
     tick: () => intervals[0](),
@@ -94,7 +99,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.1.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.2.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -414,6 +419,123 @@ test("กดปรุง: ท่าใส่วัตถุดิบ แล้�
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
   const a = W.last(p, "pkpot:anim");
   assert.ok(a.clips[0].includes("AddIngredients") && a.back === true);
+});
+
+test("v1.2.0 เอฟเฟค: เลือกน้ำเดือดให้เอง · เดือดตรงหม้อ · ปิดหม้อ = ไม่มีเดือด · ลบโต๊ะ = ลบเอฟเฟค", () => {
+  const { W, p, dir } = setup();
+  const st = W.api().stations()[0];
+  const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.ok(cfg.fx.boil.includes("NS_Cauldron_Bubbling"), "auto-picked cauldron bubbling: " + cfg.fx.boil);
+  assert.strictEqual(cfg.fx.auto, false);
+  const b = W.fx[`pkpot_${st.id}_boil`];
+  assert.ok(b && b.path.includes("Cauldron_Bubbling"), "boiling at station");
+  assert.strictEqual(b.ttl, undefined, "boil has no ttl");
+  const cz = W.objects[`pkpot_${st.id}_cauldron`].z;
+  assert.strictEqual(b.z, cz + 30, "boil above cauldron");
+  // ปิดหม้อ
+  W.admin(p, "stationEdit", { id: st.id, cauldron: "none" });
+  assert.ok(!W.fx[`pkpot_${st.id}_boil`], "no cauldron = no boil");
+  W.admin(p, "stationEdit", { id: st.id, cauldron: "gold" });
+  assert.ok(W.fx[`pkpot_${st.id}_boil`], "boil back with cauldron");
+  W.admin(p, "stationDel", { id: st.id });
+  assert.ok(!W.fx[`pkpot_${st.id}_boil`], "deleted station drops boil");
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.2.0 เอฟเฟค: แอดมินผู้ใช้เลือกเองแล้ว ไม่ถูกเลือกทับ · ไม่มีชื่อที่เข้า = ไม่เลือก · ไม่มี Fx = ไม่พัง", () => {
+  const dir = tmp();
+  const W1 = makeWorld(dir, { fxCat: { a: [{ name: "Spark", path: "/Game/VFX/NS_Spark.NS_Spark" }] } });
+  const c1 = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.strictEqual(c1.fx.boil, "");
+  assert.strictEqual(c1.fx.auto, false, "only tries once");
+  const dir2 = tmp();
+  const W2 = makeWorld(dir2, { fx: false, perms: { a1: ["Portkey_Potion.potionAdmin"] } });
+  const p = W2.player(1, "a1", "Mira");
+  W2.cmd(p, "/potionstation"); W2.cmd(p, "/potioncheck"); W2.cmd(p, "/potionfx");
+  assert.ok(p.chat.some((t) => /FX: FAIL/.test(t)), "check says no Fx");
+  assert.ok(p.chat.some((t) => /No Fx API/.test(t)));
+  assert.deepStrictEqual(W2.errors, []);
+  void W1;
+});
+
+test("v1.2.0 เอฟเฟค: catalog มาทีหลัง → tick เลือกแล้วเดือดทุกโต๊ะ · repeatSec เล่นซ้ำ", () => {
+  const dir2 = tmp();
+  const W2 = makeWorld(dir2, { perms: { a1: ["Portkey_Potion.potionAdmin"] }, fxCat: [] });
+  const p = W2.player(1, "a1", "Mira");
+  W2.cmd(p, "/potionstation");
+  const id = W2.api().stations()[0].id;
+  assert.ok(!W2.fx[`pkpot_${id}_boil`]);
+  W2.ctx.Fx.catalog = () => FXCAT;
+  W2.wait(2);
+  assert.ok(W2.fx[`pkpot_${id}_boil`], "picked later and boiling");
+  W2.admin(p, "fxNum", { repeatSec: 10 });
+  const n0 = W2.fxMade.filter((x) => x[0] === `pkpot_${id}_boil`).length;
+  W2.wait(4); assert.strictEqual(W2.fxMade.filter((x) => x[0] === `pkpot_${id}_boil`).length, n0, "not yet");
+  W2.wait(7); assert.strictEqual(W2.fxMade.filter((x) => x[0] === `pkpot_${id}_boil`).length, n0 + 1, "repeated");
+});
+
+test("v1.2.0 เอฟเฟค: ตอนใส่วัตถุดิบมีเอฟเฟคแวบแล้วหายเอง", () => {
+  const { W, p } = setup();
+  W.admin(p, "fxSet", { slot: "burst", path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" });
+  W.flush();
+  W.cmd(p, "/potionkit");
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  const k = Object.keys(W.fx).find((x) => x.startsWith("pkpot_fx_"));
+  assert.ok(k && W.fx[k].path.includes("Steam_Puff") && W.fx[k].ttl === 3, "burst with ttl 3s");
+  W.flush();
+  assert.ok(!Object.keys(W.fx).some((x) => x.startsWith("pkpot_fx_")), "burst removed");
+});
+
+test("v1.2.0 หน้า 🫧 เอฟเฟค: สิทธิ์ · ค้น · ลอง · ตั้ง/ปิด · ขยับความสูง/ขนาด · ผิวน้ำ", () => {
+  const { W, p } = setup();
+  const u = W.player(2, "a2", "Nob", { x: 120, y: 0, z: 10 });
+  const pg = W.page();
+  assert.ok(W.admin(u, "fxSet", { slot: "boil", off: true }).error, "no perm");
+  const st = pg.state(p).fx;
+  assert.strictEqual(st.on, true); assert.strictEqual(st.total, 4);
+  assert.ok(st.boilName === "Cauldron Bubbling");
+  assert.ok(st.list.length >= 2 && st.list[0][0].includes("Cauldron"), "scored list, best first");
+  W.admin(p, "fxSearch", { q: "steam" });
+  assert.strictEqual(pg.state(p).fx.list.length, 1);
+  assert.ok(typeof W.admin(p, "fxTry", { path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }) === "string");
+  assert.ok(Object.keys(W.fx).some((k) => k.startsWith("pkpot_fx_")));
+  assert.ok(W.admin(p, "fxSet", { slot: "boil", path: "bad" }).error);
+  W.admin(p, "fxSet", { slot: "boil", path: "/Game/VFX/Env/NS_BoilWater.NS_BoilWater" });
+  assert.ok(W.fx.pkpot_st1_boil.path.includes("BoilWater"));
+  W.admin(p, "fxNum", { nudgeZ: 10, boilScale: 2 });
+  assert.strictEqual(pg.state(p).fx.boilZ, 40);
+  assert.strictEqual(W.fx.pkpot_st1_boil.scale, 2);
+  W.admin(p, "fxNum", { boilScale: 999 });
+  assert.strictEqual(pg.state(p).fx.boilScale, 10, "clamped");
+  W.admin(p, "fxSet", { slot: "boil", off: true });
+  assert.ok(!W.fx.pkpot_st1_boil);
+  // ผิวน้ำในหม้อ
+  W.admin(p, "stationEdit", { id: "st1", part: "liquid", on: true });
+  assert.ok(W.objects.pkpot_st1_liquid && W.objects.pkpot_st1_liquid.model.includes("Cauldron_A_Inside"));
+  W.admin(p, "stationEdit", { id: "st1", part: "liquid", on: false });
+  assert.ok(!W.objects.pkpot_st1_liquid);
+  assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.2.0 /potionfx: ลองทีละตัว · ค้น · use · burst · off", () => {
+  const { W, p } = setup();
+  W.cmd(p, "/potionfx");
+  assert.ok(p.chat.some((t) => /#1\/\d+ NS_Cauldron_Bubbling - shown/.test(t)), p.chat.join("\n"));
+  W.cmd(p, "/potionfx find steam");
+  assert.ok(p.chat.some((t) => /1 effects match "steam"/.test(t)));
+  W.cmd(p, "/potionfx use 1");
+  assert.ok(W.fx.pkpot_st1_boil.path.includes("Steam_Puff"));
+  W.cmd(p, "/potionfx burst 1");
+  W.cmd(p, "/potionfx off");
+  assert.ok(!W.fx.pkpot_st1_boil);
+  W.cmd(p, "/potionfx off burst");
+  W.cmd(p, "/potioncheck");
+  assert.ok(p.chat.some((t) => /FX: OK \(4 in game\) - boiling off - burst off/.test(t)), p.chat.join("\n"));
+  const u = W.player(2, "a2", "Nob");
+  W.cmd(u, "/potionfx");
+  assert.ok(!u.chat.some((t) => /shown/.test(t)), "no perm");
+  assert.deepStrictEqual(W.errors, []);
 });
 
 let pass = 0;

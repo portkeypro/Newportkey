@@ -136,6 +136,12 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   assert.ok(reg.potion.render().includes("ขยับ"), "pot tab");
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
+  reg.potion.click(ev("tab", { v: "fx" }));
+  assert.ok(reg.potion.render().includes("pp-warn"), "fx tab without data is safe");
+  reg.potion.data({ bag: true, objApi: true, key: "F", radiusM: 2.5, maxBrews: 2, stations: [], models: [], cauldrons: [], parts: [], anims: [], secs: {}, search: { q: "", list: [], total: 0 },
+    fx: { on: true, total: 3, boil: "/Game/VFX/NS_Boil.NS_Boil", boilName: "Boil", burst: "", burstName: "", boilZ: 30, boilScale: 1, repeatSec: 0, burstScale: 1, burstSec: 3, q: "", list: [["/Game/VFX/NS_Steam.NS_Steam", "Steam"]], near: "Lab" } });
+  const h = reg.potion.render();
+  assert.ok(h.includes("Boil") && h.includes("/Game/VFX/NS_Steam.NS_Steam"), "fx tab shows slots + results");
 });
 
 let pass = 0;
