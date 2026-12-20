@@ -317,6 +317,25 @@ test("page minigame: following the fish with the mouse fills the bar and wins", 
   assert.ok(!pg.els.game.className.includes("show"), "panel closed");
 });
 
+test("v1.8 page minigame: difficulty stars, target box name + picture, mm:ss timer, Esc button gives up", () => {
+  const pg = makePage(() => 0.5);
+  pg.send("fish:fight", { ...FIGHT, tier: "rare", secs: 90, label: "ปลาเทราต์", icon: "🐟", image: "img/fish_trout.webp" });
+  assert.ok(pg.els.game.className.includes("rare"));
+  assert.strictEqual(pg.els.gDiff.textContent, "ยาก");
+  assert.strictEqual((pg.els.gStars.innerHTML.match(/<i>/g) || []).length, 2);
+  assert.strictEqual(pg.els.gTName.textContent, "ปลาเทราต์");
+  assert.strictEqual(pg.els.gTTier.textContent, "(ระดับหายาก)");
+  assert.ok((pg.els.gTPic.kids || []).some((k) => k.tag === "img" && k.src === "img/fish_trout.webp"));
+  assert.strictEqual(pg.els.gTime.textContent, "01:30");
+  pg.frame(50); pg.frame(50);
+  assert.ok(parseFloat(pg.els.gKnob.style.left) >= 0, "pull knob follows the bar");
+  pg.els.gEsc.on.click();
+  assert.deepStrictEqual(pg.events.find((e) => e[0] === "fish:result"), ["fish:result", { win: false }]);
+  pg.send("fish:fight", { ...FIGHT, tier: "weird" });
+  assert.strictEqual(pg.els.gDiff.textContent, "ปกติ");
+  assert.strictEqual(pg.els.gTName.textContent, "ปลาปริศนา", "no name = mystery fish");
+});
+
 test("page minigame: leaving the zone away from the fish drains the bar and loses", () => {
   const pg = makePage(() => 0.99); // ปลาว่ายไปทางขวาสุด
   pg.send("fish:fight", FIGHT);

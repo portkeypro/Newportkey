@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.7.3";
+const VERSION = "1.8.0";
 
 // v1.7.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfish:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -571,6 +571,7 @@ function hook(p, s) {
   send(p, "pkfish:phase", { phase: "fight" });
   send(p, "pkfish:fight", {
     tier, secs, start: M.start, revelio: now() < s.revelioUntil, anim: config.catchAnim,
+    label: fish.label, icon: fish.icon, image: imageOf(itemIdOf(fish.id)), // v1.8.0 กล่องเป้าหมายบนหน้ามินิเกม
     speed: T.speed * (s.quick ? M.quickSpeed : 1), turnMin: T.turnMin, turnMax: T.turnMax, zone: T.zone, gain, loss: T.loss, dart: T.dart,
   });
   return null;

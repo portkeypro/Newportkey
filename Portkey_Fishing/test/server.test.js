@@ -131,7 +131,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.7.3 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.8.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -389,7 +389,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.7.3"));
+  assert.ok(t.includes("Portkey_Fishing v1.8.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -465,6 +465,8 @@ test("bite + cast opens the minigame with tier settings; no fish until it is won
   assert.strictEqual(f.zone, 0.26);
   assert.strictEqual(f.start, 0.3);
   assert.ok(f.anim.includes("AccioFish"));
+  assert.ok(typeof f.label === "string" && f.label.length > 0, "v1.8 target box gets the fish name");
+  assert.ok("image" in f && "icon" in f);
   assert.strictEqual(p.last("pkfish:caught"), undefined);
   w.cast(p, "Glacius"); // ร่ายระหว่างมินิเกมไม่มีผล
   assert.strictEqual(p.last("pkfish:phase").phase, "fight");
