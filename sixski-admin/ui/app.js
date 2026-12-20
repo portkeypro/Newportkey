@@ -82,11 +82,14 @@ function renderNav() {
 }
 
 function go(key, noHistory) {
+  if (!noHistory) S.want = null; // ผู้ใช้กดเปลี่ยนหน้าเอง
   if (!visiblePage(key)) key = firstPage();
   if (!noHistory && key !== S.page) S.back.push(S.page);
   if (S.back.length > 30) S.back.shift();
   S.page = key; S.scEdit = null;
-  emit("page", { page: key }); // v1.11.1 ให้เปิดเมนูครั้งหน้ากลับมาหน้านี้
+  // v1.11.2 หน้าที่จะกลับไปตอนเปิดเมนู (S.want) รอจนเมนู/ระบบเสริมโหลดเสร็จ · หน้าแรกชั่วคราวไม่ถูกจำทับ
+  if (S.want && key === S.want) S.want = null;
+  if (!S.want) emit("page", { page: key });
   load(key); renderAll();
   $("content").scrollTop = 0;
 }
@@ -99,7 +102,7 @@ function load(key) {
   if (S.exts[key]) emit("xGet", { ext: key, opts: EXT[key] && EXT[key].opts ? EXT[key].opts() : {} });
 }
 $("nav").addEventListener("click", (e) => { const el = e.target.closest("[data-nav]"); if (el) go(el.dataset.nav); });
-$("btn-back").addEventListener("click", () => { if (S.back.length) go(S.back.pop(), true); });
+$("btn-back").addEventListener("click", () => { if (S.back.length) { S.want = null; go(S.back.pop(), true); } });
 $("btn-close").addEventListener("click", () => emit("close"));
 // ---------------------------------------------------------------------
 // v1.9.2 ลากหน้าต่างเมนูด้วยเมาส์ (จับแถบบน / หัว ADMIN) · จำตำแหน่งต่อคน · ไม่หลุดจอ · ⟲ = ค่าเริ่มต้น
@@ -1039,8 +1042,15 @@ function applyMe() {
   $("btn-view").classList.toggle("hidden", !(S.head && !S.viewAs));
   if (S.head && !S.viewAs && !(S.ranks.ranks || []).length) emit("rkGet");
 }
+// v1.11.2 ถ้าหน้าที่ต้องการเพิ่งใช้ได้ (เมนู / ระบบเสริม / สิทธิ์มาทีหลัง) ให้ไปหน้านั้น
+function settle() {
+  if (S.want && S.page !== S.want && visiblePage(S.want)) return go(S.want, true);
+  if (!visiblePage(S.page)) go(firstPage(), true); else renderAll();
+}
 onEvent("ui:boot", (d) => {
   d = d || {};
+  if (d.menu && Array.isArray(d.menu.items) && !S.viewAs) S.menu = { items: d.menu.items || [], shortcuts: d.menu.shortcuts || {} };
+  S.want = d.page ? String(d.page) : null;
   loadWin(d.pos || null);
   S.perms = d.perms || {}; S.head = !!d.head; S.rank = d.rank || null; S.lv = d.lv ?? 99;
   S.me = d.me || S.me; S.state = d.state || {}; S.players = d.players || [];
@@ -1049,22 +1059,22 @@ onEvent("ui:boot", (d) => {
   setExts(d.exts);
   applyMe();
   if (canAny("time", "weather", "season", "tags")) emit("setGet");
-  go(d.page && visiblePage(d.page) ? d.page : visiblePage(S.page) ? S.page : firstPage(), true);
+  go(S.want && visiblePage(S.want) ? S.want : visiblePage(S.page) ? S.page : firstPage(), true);
 });
-onEvent("ui:exts", (list) => { setExts(list); if (!visiblePage(S.page)) go(firstPage(), true); else renderAll(); });
-onEvent("ui:go", (d) => { if (d && d.page && visiblePage(d.page)) go(d.page, true); });
+onEvent("ui:exts", (list) => { setExts(list); settle(); });
+onEvent("ui:go", (d) => { if (d && d.page) { S.want = String(d.page); settle(); } });
 onEvent("ui:perms", (d) => {
   d = d || {};
   if (S.viewAs) { S.real = { ...S.real, perms: d.perms || {}, head: !!d.head, rank: d.rank || null, lv: d.lv ?? 99 }; return; }
   S.perms = d.perms || {}; S.head = !!d.head; S.rank = d.rank || null; S.lv = d.lv ?? 99;
   applyMe();
-  if (!visiblePage(S.page)) go(firstPage(), true); else renderAll();
+  settle();
 });
 onEvent("ui:menu", (m) => {
   if (!m) return;
   if (S.viewAs) { S.real = { ...S.real, menu: { items: m.items || [], shortcuts: m.shortcuts || {} } }; return; }
   S.menu = { items: m.items || [], shortcuts: m.shortcuts || {} };
-  if (!visiblePage(S.page)) go(firstPage(), true); else renderAll();
+  settle();
 });
 onEvent("ui:tags", (t) => { if (t) { S.tags = t; if (["self", "settings"].includes(S.page)) renderAll(); } });
 onEvent("ui:state", (st) => { S.state = st || {}; if (["self", "overview"].includes(S.page)) renderAll(); });
