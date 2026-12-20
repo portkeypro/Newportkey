@@ -243,6 +243,15 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   reg.potion.click(ev("tturn", { v: "-15" }));
   reg.potion.click(ev("tface"));
   assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", move: { fwd: 5 } }], ["stationEdit", { id: "st1", turn: -15 }], ["stationEdit", { id: "st1", faceMe: true }]]));
+  // v1.9.1 ปุ่ม 0.1 + ✎ พิมพ์ค่าเอง
+  assert.ok(h2.includes('data-v="0.1"') && h2.includes('data-v="-0.1"') && h2.includes('data-pp="tmoveask"') && h2.includes('data-pp="tturnask"'), "0.1 + typed value buttons");
+  let asked = null; ctx.window.SX.askText = (t, sub, cur, fn) => { asked = fn; }; ctx.window.SX.toast = () => {};
+  acts.length = 0;
+  reg.potion.click(ev("tmoveask", { k: "side", l: "ซ้าย/ขวา" })); asked("-0.3");
+  reg.potion.click(ev("tturnask")); asked("2.5");
+  reg.potion.click(ev("nudgeask", { k: "z", l: "สูง/ต่ำ" })); asked("0.2");
+  assert.strictEqual(asked("abc"), false, "not a number");
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", move: { side: -0.3 } }], ["stationEdit", { id: "st1", turn: 2.5 }], ["stationEdit", { id: "st1", part: "cauldron", nudge: { z: 0.2 } }]]));
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
   reg.potion.click(ev("tab", { v: "fx" }));
