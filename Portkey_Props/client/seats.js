@@ -17,7 +17,7 @@
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
   const notify = (t) => { try { Game.notify(t); } catch { /* HUD ยังไม่พร้อม */ } };
 
-  let seats = [], busy = new Set(), poses = new Map(), groups = [], range = 150;
+  let seats = [], busy = new Set(), poses = new Map(), groups = [], range = 150, barFade = 5; // v1.6.16 barFade = แถบท่านั่งจางหายหลังกี่วินาที (0 = โชว์ตลอด)
   let near = null;       // จุดนั่งที่ใกล้สุด (ยังไม่นั่ง)
   let sit = null;        // { id, x, y, z, yaw, group, pose }
   let view = null, viewReady = false, lastUi = "";
@@ -42,7 +42,7 @@
     if (sit) {
       const list = groupPoses(sit.group), i = list.findIndex((p) => p.id === sit.pose);
       const p = poses.get(sit.pose) || { th: "" };
-      ui({ show: true, mode: "sit", pose: p.th, idx: i + 1, total: list.length });
+      ui({ show: true, mode: "sit", pose: p.th, idx: i + 1, total: list.length, fade: barFade });
     } else if (near) {
       ui({ show: true, mode: "near", busy: busy.has(near.id), group: (groups.find((g) => g[0] === near.group) || [0, ""])[1] });
     } else ui({ show: false });
@@ -138,6 +138,7 @@
     if (Array.isArray(d.poses)) poses = new Map(d.poses.map((p) => [p.id, p]));
     if (Array.isArray(d.groups)) groups = d.groups;
     if (d.range) range = Number(d.range) || 150;
+    if (d.barFadeSec !== undefined) { const n = Number(d.barFadeSec); barFade = Number.isFinite(n) && n >= 0 ? n : 5; }
     scan();
   });
   on("pkprops:sitok", (raw) => {

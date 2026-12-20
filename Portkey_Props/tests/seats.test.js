@@ -239,3 +239,18 @@ test("หน้า ADMIN: มีปุ่ม 📋 คัดลอก ทุก�
     assert.ok(srv.includes(`  ${cmd}(actor`), "เซิร์ฟมี " + cmd);
   }
 });
+
+test("v1.6.16 แถบท่านั่งจางหาย: ค่าเริ่ม 5 วิ ส่งไปเครื่องผู้เล่น · แอดมินตั้ง 0–120 (0 = โชว์ตลอด)", () => {
+  const sv = loadServer({ host: true });
+  const p = fakePlayer(1);
+  sv.players.push(p);
+  sv.handlers.onClient["pkprops:hello"](p);
+  assert.equal(p.sent.filter((m) => m.e === "pkprops:seats").pop().d.barFadeSec, 5);
+  sv.act(p, "settingsSave", { seatBarFadeSec: 0 });
+  sv.handlers.onClient["pkprops:hello"](p);
+  assert.equal(p.sent.filter((m) => m.e === "pkprops:seats").pop().d.barFadeSec, 0);
+  sv.act(p, "settingsSave", { seatBarFadeSec: 999 });
+  assert.equal(sv.state(p).settings.seatBarFadeSec, 120);
+  const ui = fs.readFileSync(path.join(RES_SRC, "ui", "sixski-props.js"), "utf8");
+  assert.ok(ui.includes('data-v="seatFade"') && ui.includes("save({ seatBarFadeSec: n })"));
+});
