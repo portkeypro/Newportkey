@@ -221,6 +221,20 @@ const shot = process.argv[2];
     assert.deepStrictEqual(nums.slice(0, 4), ["-", "45", "-", "-"]);
     assert.ok(await page.evaluate(() => getComputedStyle(document.querySelectorAll(".el")[1]).display !== "none"), "HP vial stays on screen");
   });
+  await check("v2.4.0 Thai names on the vial plates, size follows labelPct", async () => {
+    await emit("v:conf", { version: "2.4.0", hud: { pos: "bc", scale: 100, showId: true } });
+    const names = await page.$$eval(".vlb", (n) => n.map((x) => x.textContent));
+    assert.deepStrictEqual(names, ["เลือด", "มานา", "น้ำ", "อาหาร"]);
+    const fs = () => page.$$eval(".vlb", (n) => n.map((x) => parseFloat(x.style.fontSize)));
+    const a = await fs();
+    await emit("v:conf", { version: "2.4.0", hud: { pos: "bc", scale: 100, showId: true, labelPct: 100 } });
+    const b = await fs();
+    assert.ok(Math.abs(a[0] / b[0] - 2) < 0.05, `200% vs 100%: ${a[0]} / ${b[0]}`);
+    // ชื่ออยู่ในแนวป้ายใต้หลอด (ล่างของหลอด ~82%)
+    const r = await page.evaluate(() => { const v = document.querySelectorAll(".el")[1].getBoundingClientRect(), l = document.querySelector(".vlb").getBoundingClientRect(); return (l.y + l.height / 2 - v.y) / v.height; });
+    assert.ok(r > 0.79 && r < 0.86, `label centre at ${r}`);
+    assert.ok(await page.evaluate(() => document.fonts.check('700 20px SxThai', 'เลือด')), "Thai font loaded");
+  });
   await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
 
   await browser.close();
