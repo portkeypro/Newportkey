@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.5.0";
+const VERSION = "2.5.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -67,6 +67,8 @@ function cleanConfig(c) {
     knownSpells: Array.isArray(c && c.knownSpells) ? c.knownSpells.map((s) => String(s).slice(0, 160)).filter(Boolean).slice(0, 300) : [],
     // v2.2.6: ค่าจัดวางเริ่มต้นของทุกคน (ตั้งด้วย /hudsetdefault) · null = ใช้ค่าเริ่มต้นของโค้ด
     defLayout: c && c.defLayout && c.defLayout.v === 3 ? cleanLayout(c.defLayout) : null,
+    // v2.5.1 ล็อก: ทุกคนเห็นจัดวางของแอดมิน (defLayout) เสมอ · แบบที่ผู้เล่นจัดเองเก็บไว้แต่ไม่ใช้ · แอดมินยังเห็นแบบของตัวเองเพื่อจัดต่อ
+    lockLayout: !!(c && c.lockLayout === true),
   };
 }
 function cleanStarve(v) {
@@ -214,7 +216,20 @@ function pushState(p, force) {
   try { p.emit("sxhud:state", js); } catch (e) { warnOnce("emit:state", `send state failed: ${e && e.message}`); }
 }
 function pushConf(p) { send(p, "sxhud:conf", confView()); }
-function pushLayout(p) { send(p, "sxhud:layout", rec(p).layout || config.defLayout || null); }
+function canCfg(p) { // เช็กสิทธิ์แบบเงียบ (ไม่ส่งแชต) ใช้ตอนเลือกจัดวาง
+  const a = api("sixski-admin", "can");
+  try { return !!(a && a.can(p, "needsCfg")); } catch (e) { console.error(`[${RES}] sixski-admin can failed: ${e && e.message}`); return false; }
+}
+function layoutOf(p) {
+  const own = rec(p).layout;
+  if (config.lockLayout && !canCfg(p)) return config.defLayout || null;
+  return own || config.defLayout || null;
+}
+function layoutSource(p) {
+  if (config.lockLayout && !canCfg(p)) return config.defLayout ? "admin layout (LOCKED by admin)" : "built-in default (LOCKED by admin)";
+  return rec(p).layout ? `your own (/hudreset to drop)${config.lockLayout ? " - admin: others are LOCKED to the server default" : ""}` : config.defLayout ? "server default (/hudsetdefault)" : "built-in default";
+}
+function pushLayout(p) { send(p, "sxhud:layout", layoutOf(p)); }
 
 // ---------------------------------------------------------------------
 // มานา
@@ -429,6 +444,11 @@ function cleanLayout(l) {
 Events.onClient("sxhud:layout", (p, raw) => {
   const d = parse(raw);
   const r = rec(p);
+  if (config.lockLayout && !canCfg(p)) { // v2.5.1 ล็อกอยู่: ไม่รับ ส่งแบบของแอดมินกลับไป
+    console.error(`[${RES}] layout change from ${nameOf(p)} refused: layout is locked by admin`);
+    say(p, "HUD layout is locked by admin.");
+    return pushLayout(p);
+  }
   if (d.reset) delete r.layout;
   else { const l = cleanLayout(d.layout); if (!l) return console.error(`[${RES}] bad layout from ${nameOf(p)}`); r.layout = l; }
   save("players");
@@ -462,7 +482,8 @@ function checkLines(p) {
   out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
   out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
   out.push(`Settings file: ${FILES.config} - ${cfgSave.ok === true ? `saved OK ${new Date(cfgSave.at).toISOString().slice(11, 19)} UTC` : cfgSave.ok === false ? `FAIL ${cfgSave.err}` : fs.existsSync(FILES.config) ? "loaded, no change since start" : "not saved yet (defaults)"}`);
-  out.push(`Layout: ${rec(p).layout ? "your own (/hudreset to drop)" : config.defLayout ? "server default (/hudsetdefault)" : "built-in default"}`);
+  out.push(`Layout: ${layoutSource(p)}`);
+  out.push(`Layout lock: ${config.lockLayout ? "ON - everyone sees the admin layout" : "off - players can arrange their own"}`);
   return out;
 }
 function isAdmin(p, what) {
@@ -492,19 +513,22 @@ const COMMANDS = {
     say(p, "Put items in slots from the bag (right click > hotbar). Keys: ADMIN > items > settings.");
   },
   checkhud: (p) => { for (const l of checkLines(p)) say(p, l); send(p, "sxhud:diag", {}); },
-  hudedit: (p) => { send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen."); },
+  hudedit: (p) => {
+    if (config.lockLayout && !canCfg(p)) return say(p, "HUD layout is locked by admin.");
+    send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen.");
+  },
   hudsetdefault: (p) => {
     if (!isAdmin(p, "hudsetdefault")) return;
     const r = rec(p);
     if (!r.layout || r.layout.v !== 3) return say(p, "You have no saved layout. Use /hudedit, arrange, press DONE, then /hudsetdefault.");
     config.defLayout = cleanLayout(JSON.parse(JSON.stringify(r.layout)));
-    save("config");
-    let n = 0;
-    for (const q of all()) if (!rec(q).layout) { pushLayout(q); n++; }
+    const err = saveConfigNow();
+    if (err) say(p, `FAIL - could not save the settings file: ${err}`);
+    const n = pushAllLayouts();
     console.log(`[${RES}] default layout set by ${nameOf(p)}`);
-    say(p, `Saved as the default layout for everyone (${n} online player(s) updated). Players with their own layout: /hudreset`);
+    say(p, `Saved as the default layout for everyone (${n} online player(s) updated).${config.lockLayout ? "" : " Players with their own layout: /hudreset, or lock it in ADMIN > HUD"}`);
   },
-  hudreset: (p) => { const r = rec(p); delete r.layout; save("players"); pushLayout(p); say(p, "HUD layout reset to default."); },
+  hudreset: (p) => { const r = rec(p); if (config.lockLayout && !canCfg(p)) return say(p, "HUD layout is locked by admin."); delete r.layout; save("players"); pushLayout(p); say(p, "HUD layout reset to default."); },
 };
 Events.on("chatCommand", (player, message, command) => {
   const fn = COMMANDS[String(command || "").toLowerCase()];
@@ -515,6 +539,7 @@ Events.on("chatCommand", (player, message, command) => {
 // ---------------------------------------------------------------------
 // API ให้ resource อื่น: Exports.get("sixski-hud", "api")
 // ---------------------------------------------------------------------
+function pushAllLayouts() { let n = 0; for (const q of all()) { pushLayout(q); n++; } return n; }
 function merge(a, b) {
   const o = { ...a };
   for (const [k, v] of Object.entries(b || {})) {
@@ -526,19 +551,28 @@ function merge(a, b) {
 const hudApi = {
   version: VERSION,
   getConfig: () => JSON.parse(JSON.stringify(config)),
-  setConfig(patch) {
+  setConfig(patch, actor) {
     try {
       patch = patch || {};
-      const def = patch.defLayout === null ? null : config.defLayout; // v2.2.6: ล้างได้จากเมนูแอดมิน ตั้งได้ด้วย /hudsetdefault เท่านั้น
+      let def = patch.defLayout === null ? null : config.defLayout; // v2.2.6: ล้างได้จากเมนูแอดมิน ตั้งได้ด้วย /hudsetdefault
+      // v2.5.1 ปุ่ม "ใช้จัดวางของฉันเป็นของทุกคน" ในเมนูแอดมิน (เหมือน /hudsetdefault) · actor = แอดมินที่กด
+      if (patch.defLayoutFrom === "me") {
+        const own = actor && rec(actor).layout;
+        if (!own || own.v !== 3) return { ok: false, error: "คุณยังไม่ได้จัดวางของตัวเอง: พิมพ์ /hudedit จัดให้เสร็จ กด เสร็จ แล้วกดปุ่มนี้อีกครั้ง" };
+        def = cleanLayout(JSON.parse(JSON.stringify(own)));
+        console.log(`[${RES}] default layout set from the admin menu by ${nameOf(actor)}`);
+      }
+      const lock = typeof patch.lockLayout === "boolean" ? patch.lockLayout : config.lockLayout;
+      const layoutChanged = def !== config.defLayout || lock !== config.lockLayout;
       // v2.3.0 จุดโรงพยาบาลตั้งได้ด้วย /sethospital เท่านั้น · เมนูแอดมินล้างได้ (hospital: null)
       const sp = { ...(patch.starve || {}) };
       sp.hospital = sp.hospital === null ? null : config.starve.hospital;
-      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), starve: { ...config.starve, ...sp }, knownSpells: config.knownSpells, defLayout: def });
+      const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), starve: { ...config.starve, ...sp }, knownSpells: config.knownSpells, defLayout: def, lockLayout: lock });
       config = next;
       const err = saveConfigNow();
       syncFaint();
       for (const p of all()) {
-        const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (patch.defLayout === null) pushLayout(p);
+        const r = rec(p); updateBlock(r); pushConf(p); pushState(p, true); if (layoutChanged) pushLayout(p);
         if (!config.starve.on && starving.has(p.id)) { starving.delete(p.id); setRecovery(p, true); } // ปิดระบบ: คืนการฟื้นเลือด
       }
       if (err) return { ok: false, error: "บันทึกไฟล์ไม่ได้: " + err }; // ค่าใช้ได้จนถึง restart แต่ต้องแจ้งแอดมิน

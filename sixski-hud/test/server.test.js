@@ -60,8 +60,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.5.0 ready")));
-  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "mana", "starve"]);
+  assert.ok(w.logs.some((l) => l.includes("v2.5.1 ready")));
+  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "starve"]);
 });
 
 test("hello sends conf, layout and full state from every source", () => {
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.5.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.5.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -398,6 +398,49 @@ test("/hudsetdefault: admin layout becomes everyone's default, survives restart,
   w2.api().setConfig({ defLayout: null });
   assert.strictEqual(w2.api().getConfig().defLayout, null);
   assert.strictEqual(late.last("sxhud:layout"), null, "cleared and pushed");
+});
+
+test("v2.5.1 lock: everyone gets the admin layout, players cannot change it, admin still can, survives restart", () => {
+  const dir = tmp();
+  const admins = new Set([1]);
+  const apis = { "sixski-admin": { can: (p, perm) => perm === "needsCfg" && admins.has(p.id) } };
+  const w = makeWorld(dir, { apis });
+  const admin = w.addPlayer(makePlayer(1, "a1", "Admin")), ron = w.addPlayer(makePlayer(2, "a2", "Ron"));
+  w.client("sxhud:layout", ron, { layout: { v: 3, pos: { hp: { x: 0.5, y: 0.5 } } } });
+  const r0 = w.api().setConfig({ defLayoutFrom: "me" }, admin);
+  assert.strictEqual(r0.ok, false); assert.ok(/hudedit/.test(r0.error), "admin without a layout is told how");
+  w.client("sxhud:layout", admin, { layout: { v: 3, pos: { hp: { x: 0.1, y: 0.9 } }, sz: { hot: 80 } } });
+  assert.strictEqual(w.api().setConfig({ defLayoutFrom: "me" }, admin).ok, true);
+  assert.deepStrictEqual(w.api().getConfig().defLayout.pos.hp, { x: 0.1, y: 0.9 }, "admin menu button sets the default");
+  assert.deepStrictEqual(ron.last("sxhud:layout").pos.hp, { x: 0.5, y: 0.5 }, "not locked yet: own layout kept");
+  assert.strictEqual(w.api().setConfig({ lockLayout: true }).ok, true);
+  assert.deepStrictEqual(ron.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 }, "locked: pushed the admin layout now");
+  assert.deepStrictEqual(admin.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 }, "admin sees own layout");
+  const before = ron.emitted.length;
+  w.command(ron, "hudedit");
+  assert.ok(/locked by admin/.test(ron.chat.pop()), "/hudedit refused");
+  assert.ok(!ron.emitted.slice(before).some(([e]) => e === "sxhud:edit"), "edit mode not opened");
+  w.command(ron, "hudreset");
+  assert.ok(/locked by admin/.test(ron.chat.pop()), "/hudreset refused");
+  w.client("sxhud:layout", ron, { layout: { v: 3, pos: { hp: { x: 0.7, y: 0.7 } } } });
+  assert.deepStrictEqual(ron.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 }, "change refused, admin layout sent back");
+  assert.ok(w.errors.some((e) => e.includes("refused: layout is locked")), "logged");
+  w.command(admin, "hudedit");
+  assert.ok(admin.last("sxhud:edit").on, "admin can still edit");
+  w.client("sxhud:hello", ron);
+  w.command(ron, "checkhud");
+  assert.ok(ron.chat.some((l) => l.includes("Layout lock: ON")), "/checkhud shows the lock");
+  assert.ok(ron.chat.some((l) => l.includes("admin layout (LOCKED by admin)")));
+  w.api().setConfig({ hud: { scale: 90 } });
+  assert.strictEqual(w.api().getConfig().lockLayout, true, "other settings keep the lock");
+  w.flush();
+  const w2 = makeWorld(dir, { apis });
+  const ron2 = w2.addPlayer(makePlayer(2, "a2", "Ron"));
+  w2.client("sxhud:hello", ron2);
+  assert.strictEqual(w2.api().getConfig().lockLayout, true, "lock survives restart");
+  assert.deepStrictEqual(ron2.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 });
+  w2.api().setConfig({ lockLayout: false });
+  assert.deepStrictEqual(ron2.last("sxhud:layout").pos.hp, { x: 0.5, y: 0.5 }, "unlock: own layout comes back (never deleted)");
 });
 
 test("/hudsetdefault without sixski-admin says why", () => {

@@ -690,7 +690,7 @@ $("content").addEventListener("click", (e) => {
   // มานา / HUD
   if (d.hd) return hudPick(d.hd);
   if (d.hdspell) return hudSpellPick(d.hdspell);
-  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
+  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
   if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: d.ndsw === "freeConsume" ? "กินฟรีด้วยคำสั่ง" : "หยุดลดตอนออฟไลน์" });
@@ -817,9 +817,14 @@ function renderHudCfg() {
     row('data-hd="labelPct"', `<span class="ic">🔤</span>`, "ขนาดชื่อใต้หลอด", "เลือด · มานา · อาหาร · น้ำ (sixski-hud 2.4.0)", `<span class="v">${u.labelPct || 200}%</span><span class="ch">›</span>`),
     row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายมุมบนซ้ายของจอ", sw(u.showId !== false, 'data-hdsw="showId"'), false),
     // v1.9.6: ค่าจัดวางเริ่มต้นของทุกคน (sixski-hud v2.2.6 · ตั้งในเกมด้วย /hudsetdefault)
+    // v1.9.18 ปุ่มใช้จัดวางของฉัน + ล็อกจัดวางทุกคน (sixski-hud v2.5.1)
+    row('data-hd="layoutFromMe"', `<span class="ic">📌</span>`, "ใช้จัดวางของฉันเป็นของทุกคน", "จัดใน /hudedit กด เสร็จ แล้วกดตรงนี้ (เหมือน /hudsetdefault)", `<span class="v">ใช้</span><span class="ch">›</span>`),
     h.cfg.defLayout
-      ? row('data-hd="defLayout"', `<span class="ic">🧩</span>`, "จัดวางเริ่มต้นของทุกคน", "ใช้แบบที่แอดมินตั้งด้วย /hudsetdefault", `<span class="v">ล้าง</span><span class="ch">›</span>`)
-      : row("", `<span class="ic">🧩</span>`, "จัดวางเริ่มต้นของทุกคน", "ค่าของโค้ด · จัดใน /hudedit แล้วพิมพ์ /hudsetdefault", "", false),
+      ? row('data-hd="defLayout"', `<span class="ic">🧩</span>`, "จัดวางของแอดมิน", "ตั้งไว้แล้ว · ทุกคนที่ไม่ได้จัดเองเห็นแบบนี้", `<span class="v">ล้าง</span><span class="ch">›</span>`)
+      : row("", `<span class="ic">🧩</span>`, "จัดวางของแอดมิน", "ยังไม่ได้ตั้ง · ใช้ค่าของโค้ด", "", false),
+    "lockLayout" in h.cfg
+      ? row("", `<span class="ic">🔒</span>`, "ล็อกจัดวางทุกคนตามแอดมิน", "เปิด = ทุกคนเห็นเหมือนแอดมินเสมอ · ผู้เล่นจัดเองไม่ได้ · แอดมินยังจัดได้", sw(h.cfg.lockLayout, 'data-hdsw="lockLayout"'), false)
+      : row("", `<span class="ic">🔒</span>`, "ล็อกจัดวางทุกคนตามแอดมิน", "ต้องใช้ sixski-hud v2.5.1 ขึ้นไป", "", false),
     // v1.9.5: sixski-hud v2.2.1+ ซ่อน UI เกมเสมอ ไม่มีสวิตช์แล้ว
     row("", `<span class="ic">🙈</span>`, "UI เกมถูกซ่อนเสมอ", "มินิแมพ แถบพลัง ช่องไอเทม เข็มทิศ · เหลือเวลา", "", false));
   return out.join("");
@@ -861,6 +866,7 @@ function hudPick(k) {
   if (t && k === "stHp") return numberPick("ฟื้นมาพร้อมเลือด (% ของเลือดเต็ม)", [10, 25, 30, 50, 75, 100], t.wakeHpPct, "%", (n) => setT({ wakeHpPct: Math.max(1, Math.min(100, n)) }, `ฟื้นพร้อมเลือด ${n}%`));
   if (t && k === "stNeeds") return numberPick("ฟื้นมาพร้อมอาหารและน้ำ (อย่างละ)", [10, 20, 30, 50, 100], t.reviveFood, "", (n) => setT({ reviveFood: Math.min(100, n), reviveWater: Math.min(100, n) }, `ฟื้นพร้อมอาหาร/น้ำ ${n}`));
   if (t && k === "stHospital") return pickList("ล้างจุดโรงพยาบาล?", [["clear", "ล้าง (ฟื้นตรงที่ล้ม)"]], "", () => setT({ hospital: null }, "ล้างจุดโรงพยาบาล"));
+  if (k === "layoutFromMe") return pickList("ใช้จัดวางของคุณเป็นของทุกคน?", [["me", "ใช้ ทุกคนเห็นแบบที่ฉันจัดไว้"]], "", () => emit("hdSet", { patch: { defLayoutFrom: "me" }, what: "ใช้จัดวาง HUD ของแอดมินเป็นของทุกคน" }));
   if (k === "defLayout") return pickList("ล้างจัดวางเริ่มต้นของทุกคน?", [["clear", "ล้าง กลับไปใช้ค่าของโค้ด"]], "", () => emit("hdSet", { patch: { defLayout: null }, what: "ล้างจัดวางเริ่มต้น HUD" }));
   if (k === "pos") return openSheet(`<h4>ตำแหน่ง HUD</h4>${[["bl", "↙ ล่างซ้าย"], ["tl", "↖ บนซ้าย"], ["br", "↘ ล่างขวา"], ["bc", "⬇ ล่างกลาง"]].map(([v, l]) => `<div class="op" data-pick="${v}"><div>${l}</div>${u.pos === v ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
     <div class="fl">หรือกำหนดเอง (% ของจอ · มุมซ้ายบนของ HUD)</div><div class="r2"><input id="px-in" class="in" placeholder="x %" value="${u.x}" /><input id="py-in" class="in" placeholder="y %" value="${u.y}" /></div><div class="ba"><button class="btn p" data-ok>ใช้ค่ากำหนดเอง${u.pos === "custom" ? " ✓" : ""}</button></div>`,
