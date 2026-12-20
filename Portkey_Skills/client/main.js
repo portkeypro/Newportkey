@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.3.0
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
 // - ส่งรายงานกลับเซิร์ฟ (ไว้ใช้ /skillcheck): ชื่อคาถาที่เกมรู้จัก · id Talent ที่หาเจอ
 // - v1.2.0 กด T (หน้าวางคาถา) = ซ่อนแชท · Esc / T อีกครั้ง = แชทกลับมา
+// - v1.3.0 แถบคาถาแบบเกม + ตัวเลขคูลดาวน์ (ซ่อนแถบเดิมของเกมระหว่างเปิด)
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -142,10 +143,68 @@
       let n = 0;
       retry = setInterval(() => { if (++n > 40) { clearInterval(retry); retry = null; return; } let l = null; try { l = gameTalents(); } catch { l = null; } if (l) { clearInterval(retry); retry = null; applyNow(); } }, 3000);
     }
+    rep.bar = policy.bar === false ? "off" : barStatus || "starting";
     toServer("pkskills:report", rep);
   }
 
-  on("pkskills:apply", (raw) => { const d = parse(raw); if (!d) return; policy = d; applyNow(); });
+  // ---------------- v1.3.0 แถบคาถาแบบเกม + ตัวเลขคูลดาวน์ ----------------
+  // เปิด = ซ่อนแถบคาถาเดิมของเกม (ค่าตั้ง HUD › spell เฉพาะรอบนี้ ไม่เขียนลงเซฟ) · ปิด = คืนค่าเดิม
+  const BAR_URL = `fw://resources/${RES}/ui/skillbar.html`;
+  let bar = null, barReady = false, barLast = "", barTimer = null, gameSpellHud = null, barStatus = "";
+  function setGameSpellHud(show) {
+    try {
+      if (typeof Settings === "undefined" || !has(Settings, "setHud")) { barStatus = "no Settings.setHud (game bar stays)"; return; }
+      if (!show) { if (gameSpellHud === null) { const h = has(Settings, "getHud") ? Settings.getHud() : null; gameSpellHud = h && typeof h.spell === "boolean" ? h.spell : true; } Settings.setHud({ spell: false }); }
+      else if (gameSpellHud !== null) { Settings.setHud({ spell: gameSpellHud }); gameSpellHud = null; }
+    } catch (e) { barStatus = `setHud failed: ${e && e.message ? e.message : e}`; warn("setHud", e); }
+  }
+  function barState() {
+    if (typeof Spells === "undefined" || !has(Spells, "loadout")) return null;
+    let cur = 0; try { const c = Spells.currentLoadout(); if (Number.isInteger(c)) cur = c; } catch { /* ไม่มี */ }
+    const lo = Spells.loadout(cur); if (!lo || !Array.isArray(lo.slots)) return null;
+    const map = (policy && policy.barMap) || {};
+    const cds = {};
+    try { for (const c of (has(Spells, "cooldowns") ? Spells.cooldowns() : []) || []) if (c && c.spell) cds[norm(c.spell)] = c; } catch { /* ไม่มี */ }
+    const sets = Math.max(1, Math.min(4, 1 + (Number(policy && policy.bonusLoadouts) || 0)));
+    return {
+      set: cur, sets,
+      slots: lo.slots.map((sp) => {
+        if (sp == null) return null;
+        const m = map[norm(sp)] || { key: "", en: String(sp), cat: "", img: "" };
+        const c = cds[norm(sp)];
+        return { en: m.en, cat: m.cat, img: m.img, cd: c && c.total > 0 ? { left: Math.max(0, Number(c.remaining) || 0), total: Number(c.total) || 0 } : null };
+      }),
+    };
+  }
+  function barPush() {
+    if (bar === null || !barReady) return;
+    let st = null; try { st = barState(); } catch (e) { warn("bar state", e); }
+    if (!st) return;
+    const j = JSON.stringify(st); if (j === barLast) return; barLast = j;
+    try { Web.emit(bar, "bar:state", j); } catch (e) { warn("bar emit", e); }
+  }
+  function barOpen() {
+    if (bar !== null || typeof Web === "undefined" || !has(Web, "createView")) return;
+    const size = (() => { try { return Web.getScreenSize(); } catch { return null; } })() || { width: 1920, height: 1080 };
+    let id = null;
+    try { id = Web.createView(BAR_URL, { x: 0, y: 0, width: size.width, height: size.height, zIndex: 5, visible: true, focus: false }); } catch (e) { warn("bar view", e); id = null; }
+    if (id === null || id === undefined || (typeof id === "number" && id < 0)) { barStatus = "view failed"; return; }
+    bar = id; barReady = false; barLast = "";
+    try { Web.focusView(id, false); } catch { /* ไม่มี */ }
+    try { Web.on(id, "bar:ready", safe("bar ready", () => { if (bar !== id) return; barReady = true; barPush(); })); } catch (e) { warn("bar on", e); }
+    setGameSpellHud(false);
+    if (!barTimer) barTimer = setInterval(safe("bar tick", barPush), 150);
+    if (!barStatus) barStatus = "ok";
+  }
+  function barClose() {
+    if (barTimer) { clearInterval(barTimer); barTimer = null; }
+    if (bar !== null) { try { Web.destroyView(bar); } catch { /* ไม่มี */ } bar = null; barReady = false; }
+    setGameSpellHud(true);
+  }
+  function barSync() { if (policy && policy.bar !== false) barOpen(); else barClose(); }
+  try { Events.on("resourceStop", (name) => { if (name === RES) barClose(); }); } catch { /* ไม่มี */ }
+
+  on("pkskills:apply", (raw) => { const d = parse(raw); if (!d) return; policy = d; applyNow(); barSync(); });
   on("pkskills:notify", (raw) => { const d = parse(raw); if (d && d.msg) notify(d.msg); });
 
   // เลเวลขึ้นแล้วเกมแจกแต้ม Talent: ตั้งกลับเป็น 0 · Talent หายหลังเกิดใหม่: ใส่กลับ

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -8,6 +8,7 @@
 // - แต้ม Talent ของเกมถูกตั้งเป็น 0 เสมอ (ได้ Talent จากแอดมิน/คัมภีร์เท่านั้น)
 // - คาถาต้องห้าม (Avada Kedavra, Crucio, Imperio) ให้ได้เฉพาะแอดมิน (คัมภีร์ก็มีแต่แอดมินเป็นคนแจก)
 // - /myskills ดูสกิลของตัวเอง · /skillcheck เช็กระบบ · /skillids ชื่อคาถา/Talent ในโค้ดเกม (v1.1.0)
+// - v1.3.0 แถบคาถาแบบเกม (ui/skillbar.html) + ตัวเลขคูลดาวน์ · /skillbar สลับกลับแถบเดิมของเกม
 // ข้อมูล: data\Portkey_Skills\ (skills.json, config.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
 // =====================================================================
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -134,6 +135,8 @@ const DEFAULT_TALENT_IDS = {
   thunderbrew_potency: "Talent_Sanc_AutoDamagePotion",
   noxious: "Talent_Sanc_Venomous",
 };
+// v1.3.0 ชื่อ lock สำรอง (ชื่อแรกผิด: ส่งทุกชื่อ ชื่อที่เกมไม่รู้จักจะถูกข้ามเอง)
+const ALT_LOCKS = { transformation: ["Spell_Transfiguration", "Spell_Transform", "Spell_TransformationSpell", "Spell_TransformationOverland"] };
 const SPELL = new Map(SPELLS.map((s) => [s.key, s]));
 const TALENT = new Map(TALENTS.map((t) => [t.key, t]));
 const DEFAULT_STARTER = ["basic_cast", "protego", "stupefy", "revelio", "lumos"];
@@ -230,6 +233,28 @@ function spellsOf(r) { return [...new Set([...ALWAYS, ...config.starter, ...((r 
 function hasSpell(r, key) { return spellsOf(r).includes(key); }
 function talentsOf(r) { return ((r && r.talents) || []).filter((k) => TALENT.has(k)); }
 const lockIdOf = (s) => (s.game ? String(config.lockIds[s.key] || `Spell_${s.game}`) : null);
+const lockIdsOf = (s) => (s.game ? (config.lockIds[s.key] ? [lockIdOf(s)] : [lockIdOf(s), ...(ALT_LOCKS[s.key] || [])]) : []);
+// v1.3.0 รูปไอคอนคาถา (ตัดจากหน้าวางคาถาของเกม) ui/img/spell_<key>.png · ไม่มีไฟล์ = ""
+const IMG_DIR = path.join(findResDir(), "ui", "img");
+const imgCache = new Map();
+function spellImg(key) {
+  if (imgCache.has(key)) return imgCache.get(key);
+  let url = "";
+  try { if (/^[a-z_]+$/.test(key) && fs.existsSync(path.join(IMG_DIR, `spell_${key}.png`))) url = `fw://resources/${RES}/ui/img/spell_${key}.png`; } catch { /* ไม่มี */ }
+  imgCache.set(key, url); return url;
+}
+// ชื่อในแถบคาถาของเกม (Spells.loadout) -> ข้อมูลไว้วาดแถบคาถา
+const normName = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function barMap() {
+  const out = {};
+  for (const s of SPELLS) {
+    if (!s.game) continue;
+    const v = { key: s.key, en: s.en, cat: s.cat, img: spellImg(s.key) };
+    out[normName(s.game)] = v; out[normName(s.en)] = v; out[normName(s.key)] = v;
+    for (const a of ALT_LOCKS[s.key] || []) out[normName(a.replace(/^Spell_/, ""))] = v;
+  }
+  return out;
+}
 
 // ---------------------------------------------------------------------
 // ส่งให้ฝั่งเกม: คาถาที่ปลด / คาถาที่ล็อกกลับ / Talent
@@ -238,8 +263,8 @@ const lastReport = new Map();   // player.id -> รายงานล่าส�
 const talentIdsSeen = { list: [], at: 0 };   // id Talent ที่เกมรายงานมา (ล่าสุด)
 function policyOf(r) {
   const own = new Set(spellsOf(r));
-  const lockIds = SPELLS.filter((s) => s.game && own.has(s.key)).map(lockIdOf);
-  const relockIds = SPELLS.filter((s) => s.game && !own.has(s.key)).map(lockIdOf);
+  const lockIds = SPELLS.filter((s) => s.game && own.has(s.key)).flatMap(lockIdsOf);
+  const relockIds = SPELLS.filter((s) => s.game && !own.has(s.key)).flatMap(lockIdsOf);
   const tal = new Set(talentsOf(r));
   const owned = SPELLS.filter((s) => s.game && own.has(s.key));
   return {
@@ -249,6 +274,8 @@ function policyOf(r) {
     bonusLoadouts: SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
     talents: TALENTS.map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key) })),
     zeroPoints: config.zeroTalentPoints !== false,
+    bar: !(r && r.bar === false),   // v1.3.0 แถบคาถาแบบเกม (/skillbar ปิด/เปิด ต่อตัวละคร)
+    barMap: barMap(),
   };
 }
 function apply(p) {
@@ -257,12 +284,15 @@ function apply(p) {
   send(p, "pkskills:apply", policyOf(r));
   return true;
 }
-// รอให้ hmp-core โหลดตัวละครเสร็จก่อน (สูงสุด ~60 วิ)
+// รอให้ hmp-core โหลดตัวละครเสร็จก่อน (v1.3.0: รอจนกว่าจะเลือกตัวละครเสร็จ ไม่จำกัดเวลา ตราบที่ยังออนไลน์)
+// ส่งแล้วส่งซ้ำอีกรอบหลัง 5 วิ เผื่อเกมยังโหลดโลกไม่เสร็จ
+const waiting = new Set();
 function applyWhenReady(p, tries = 0) {
-  if (!all().includes(p)) return;
-  if (apply(p)) return;
-  if (tries < 30) setTimeout(() => applyWhenReady(p, tries + 1), 2000);
-  else console.warn(`[${RES}] ${nameOf(p)}: no character from hmp-core, skills not applied`);
+  if (!all().includes(p)) { waiting.delete(p.id); return; }
+  if (apply(p)) { waiting.delete(p.id); setTimeout(() => { if (all().includes(p)) apply(p); }, 5000); return; }
+  if (tries === 0) { if (waiting.has(p.id)) return; waiting.add(p.id); }
+  if (tries === 100) console.warn(`[${RES}] ${nameOf(p)}: still no character from hmp-core (waiting)`);
+  setTimeout(() => applyWhenReady(p, tries + 1), 3000);
 }
 const onlineOfCid = (cid) => all().filter((x) => cidOf(x) === cid);
 
@@ -317,7 +347,7 @@ function registerItems() {
   try {
     B.ensureCategory({ id: "skills", label: "คัมภีร์สกิล", icon: "📜" });
     for (const s of SPELLS) if (scrollable(s)) {
-      B.registerItem(itemOf("spell", s.key), { label: `คัมภีร์ ${s.en}`, icon: s.forbidden ? "☠️" : "📜", category: "skills", weight: 1, maxStack: 10, managedBy: RES,
+      B.registerItem(itemOf("spell", s.key), { label: `คัมภีร์ ${s.en}`, icon: s.forbidden ? "☠️" : "📜", image: spellImg(s.key), category: "skills", weight: 1, maxStack: 10, managedBy: RES,
         desc: `คลิกขวา › 📖 เรียน = ได้คาถา ${s.en} (${s.th}) · หมวด${SPELL_CATS[s.cat]}${s.forbidden ? " · คาถาต้องห้าม" : ""}` });
     }
     for (const t of TALENTS) {
@@ -360,6 +390,7 @@ Events.onClient("pkskills:report", (p, raw) => {
     resolved: d.resolved && typeof d.resolved === "object" ? d.resolved : {},
     talentIds: Array.isArray(d.talentIds) ? d.talentIds.map((x) => String(x).slice(0, 80)).slice(0, 300) : [],
     talentNames: Array.isArray(d.talentNames) ? d.talentNames.map((x) => String(x).slice(0, 140)).slice(0, 300) : [],
+    bar: String(d.bar || "").slice(0, 80),
     slots: d.slots && typeof d.slots === "object" ? { cleared: Number(d.slots.cleared) || 0, filled: Number(d.slots.filled) || 0 } : null,
     granted: Number(d.granted) || 0, removed: Number(d.removed) || 0, points: Number.isFinite(Number(d.points)) ? Number(d.points) : null,
     talentsReady: d.talentsReady === true,
@@ -373,7 +404,7 @@ Events.onClient("pkskills:report", (p, raw) => {
   }
   if (changed) save("config");
 });
-Events.on("playerDisconnect", (p) => { lastReport.delete(p.id); });
+Events.on("playerDisconnect", (p) => { lastReport.delete(p.id); waiting.delete(p.id); });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชท
@@ -397,13 +428,13 @@ function checkLines(p) {
   const lv = levelOf(p);
   out.push(`Level (${LEVELS}): ${lv != null ? lv : "MISSING"}`);
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
-  out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"}`);
+  out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"} · Skill bar: ${r && r.bar === false ? "off (game bar)" : "on"}${rep && rep.bar ? ` · ${rep.bar}` : ""}`);
   if (!rep) { out.push("Game report: none yet (wait a few seconds after joining)"); return out; }
   out.push(`Spell policy: ${rep.policy ? "OK" : `FAILED ${rep.policyErr}`}${rep.slots ? ` · slots cleared ${rep.slots.cleared} · filled ${rep.slots.filled}` : ""}`);
   if (rep.incantations) {
     const known = new Set(rep.incantations.map((x) => x.toLowerCase().replace(/[^a-z]/g, "")));
     const miss = SPELLS.filter((s) => s.game && !config.lockIds[s.key] && known.size && !known.has(s.game.toLowerCase())).map((s) => s.game);
-    out.push(`Spell names not heard by game: ${miss.length ? miss.join(", ") : "none"}${miss.length ? " (tools like Brush/Feed/Nab-Sack may be fine)" : ""}`);
+    out.push(`Not in voice list (info only, spells can still unlock): ${miss.length ? miss.join(", ") : "none"}`);
   }
   const res = Object.values(rep.resolved || {}).filter(Boolean).length;
   out.push(`Talent tree: ${rep.talentsReady ? "OK" : "NOT READY"} · matched ${res}/${TALENTS.length} · game ids ${rep.talentIds.length}`);
@@ -427,6 +458,11 @@ function idsLines(p) {
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "myskills") { for (const l of mySkillsLines(player)) chat(player, l); return; }
+  if (cmd === "skillbar") {
+    const r = ensureRec(player); if (!r) return chat(player, "[skills] ยังโหลดตัวละครไม่เสร็จ ลองใหม่อีกครั้ง");
+    r.bar = r.bar === false; save("skills"); apply(player);
+    return notify(player, r.bar ? "🪄 ใช้แถบคาถาแบบใหม่ (มีตัวเลขคูลดาวน์)" : "🪄 กลับไปใช้แถบคาถาเดิมของเกม");
+  }
   if (cmd === "skillids") { apply(player); chat(player, "[skills] กำลังขอข้อมูลจากเกม รอ 3 วินาที…"); setTimeout(() => { if (all().includes(player)) for (const l of idsLines(player)) chat(player, l); }, 3000); return; }
   if (cmd === "skillcheck") { apply(player); for (const l of checkLines(player)) chat(player, l); return; }
 });

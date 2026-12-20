@@ -18,4 +18,21 @@ clickOn({ sk: "tab", v: "players" }); clickOn({ sk: "pick", v: "2" }); clickOn({
 assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["set", { sid: "2", kind: "spell", key: "accio", on: true }]); pass++;
 assert.ok(page.render().includes('data-k="stupefy"  disabled') || /data-k="stupefy"[^>]*disabled/.test(page.render()), "starter locked"); pass++;
 assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); pass++;
+// แถบคาถา (ui/skillbar.html)
+{
+  const html = fs.readFileSync(path.join(__dirname, "..", "ui", "skillbar.html"), "utf8");
+  const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const el = { innerHTML: "" }, ls = {}, calls = [], iv = [];
+  vm.runInNewContext(js, { document: { getElementById: () => el }, window: { addEventListener: (e, fn) => { ls[e] = fn; } },
+    callEvent: (n) => calls.push(n), setInterval: (fn) => { iv.push(fn); return 1; }, clearInterval: () => { iv.length = 0; }, JSON, Math, String });
+  assert.strictEqual(calls[0], "bar:ready"); iv[0](); assert.strictEqual(calls.length, 2); pass++;
+  ls["bar:state"]({ detail: JSON.stringify({ set: 1, sets: 2, slots: [{ en: "Accio", cat: "control", img: "fw://x/spell_accio.png", cd: null },
+    { en: "Bombarda", cat: "damage", img: "", cd: { left: 4.25, total: 8 } }, null, { en: "<img onerror=1>", cat: "", img: "", cd: { left: 12.2, total: 20 } }] }) });
+  const h = el.innerHTML;
+  assert.ok(h.includes("spell_accio.png") && h.includes("c-damage") && h.includes(">BO<"), "slots"); pass++;
+  assert.ok(h.includes(">4.3<") || h.includes(">4.2<"), "cd tenths"); assert.ok(h.includes(">13<"), "cd seconds"); pass++;
+  assert.ok(!h.includes("<img onerror"), "escaped"); pass++;
+  assert.strictEqual((h.match(/class="dot on/g) || []).length, 1); assert.strictEqual((h.match(/ off"/g) || []).length, 2); pass++;
+  iv[0] && iv[0](); assert.strictEqual(calls.length, 2, "stop ready after data"); pass++;
+}
 console.log(`Portkey_Skills ui\n\n${pass} passed, 0 failed`);
