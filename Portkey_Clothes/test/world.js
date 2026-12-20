@@ -33,6 +33,8 @@ function world(opts = {}) {
   };
   const exportsMap = { "sixski-admin": host };
   if (!opts.noDorm) exportsMap.Portkey_Dormitory = dormApi;
+  // ระบบลงทะเบียนเรียน (Portkey_School): ชั้นปีอยู่ที่ p.year (ไม่ตั้ง = ปี 1)
+  if (opts.school) exportsMap.Portkey_School = { version: "1.0.0", yearOf: (p) => (p.year === undefined ? 1 : p.year) };
   const core = {
     characters: { active: (p) => (p && p.cid ? { id: p.cid } : null) },
     metadata: {

@@ -1,4 +1,4 @@
-// เทสฝั่งผู้เล่น Portkey_Clothes v1.0.0: node Portkey_Clothes/test/client.test.js
+// เทสฝั่งผู้เล่น Portkey_Clothes v1.1.0: node Portkey_Clothes/test/client.test.js
 // F ที่ตู้ = เปิด · หน้าต่างร้าน/ตู้บอก resource อื่นว่าเปิดอยู่ (กระเป๋าไม่ซ้อน) · F4 วงล้อ · โหมดลองชุดของแอดมิน
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const DIR = path.join(__dirname, "..");
@@ -13,6 +13,9 @@ const ctx = {
   Web: { createView: (url, o) => { views.push([url, o]); return views.length; }, emit: (id, n, d) => webEmits.push([id, n, d]), on: (id, n, f) => { webOn[`${id}:${n}`] = f; }, destroyView() {}, getScreenSize: () => ({ width: 1920, height: 1080 }) },
   Key: { bind: (k, f) => { keys[k] = f; }, unbind: (k) => { delete keys[k]; }, isDown: () => false },
   LocalPlayer: { getPosition: () => pos, getRotation: () => ({ yaw: 0 }), anchor: () => true, releaseAnchor() {}, stopPlayerInput() {}, restorePlayerInput() {} },
+  Creator: { active: false, patches: [], schema: { categories: { hairStyle: { options: ["a", "b"] } } },
+    begin() { this.active = true; return true; }, isActive() { return this.active; }, cancel() { this.active = false; this.cancelled = (this.cancelled || 0) + 1; },
+    getSchema() { return this.schema; }, applyPatch(p) { this.patches.push(p); return 1; } },
   CreatorPreview: { setCamera: (c) => { cams.push(["set", c]); return true; }, restoreCamera: () => cams.push(["restore"]) },
   Game: { notify() {}, lockControls() {} },
 };
@@ -77,5 +80,18 @@ fire("portkey:uiOpen", "false");
 ok("closing the ADMIN menu ends fit mode (pkclo:fitEnd)", sent[sent.length - 1][0] === "pkclo:fitEnd" && cams[cams.length - 1][0] === "restore");
 fire("pkclo:fit", { on: true }); fire("pkclo:fit", { on: false });
 ok("fit off from the page also ends it", sent[sent.length - 1][0] === "pkclo:fitEnd");
+
+// v1.1.0 👦/👧 สลับเพศชั่วคราวตอนลองชุด
+const C = ctx.Creator;
+fire("pkclo:fit", { gender: "F", real: "M" });
+ok("no gender option in the game → tells the server it cannot swap", JSON.stringify(sent[sent.length - 1]) === JSON.stringify(["pkclo:fitGender", { g: "F", ok: false }]), JSON.stringify(sent[sent.length - 1]));
+C.schema = { categories: { hairStyle: { options: ["a", "b"] }, bodyType: { options: ["Male", "Female"] } } };
+fire("pkclo:fit", { gender: "F", real: "M" });
+ok("gender option found → swaps to Female", JSON.stringify(C.patches[C.patches.length - 1]) === JSON.stringify({ bodyType: "Female" }) && sent[sent.length - 1][1].ok === true, JSON.stringify(C.patches));
+fire("pkclo:fit", { gender: "M", real: "M" });
+ok("back to Male (not 'Female' which contains 'male')", JSON.stringify(C.patches[C.patches.length - 1]) === JSON.stringify({ bodyType: "Male" }));
+const cc = C.cancelled || 0;
+fire("pkclo:fit", { on: false });
+ok("fit off cancels the look editing (real body back)", (C.cancelled || 0) === cc + 1 && sent[sent.length - 1][0] === "pkclo:fitEnd");
 
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
