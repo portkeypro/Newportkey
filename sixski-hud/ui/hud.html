@@ -38,7 +38,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 @keyframes vcaus{0%{transform:translate(-8%,4%) scale(1.05)}50%{transform:translate(8%,-6%) scale(1.15)}100%{transform:translate(-8%,4%) scale(1.05)}}
 @keyframes vslosh{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
 /* v2.5.0 ช่องลัด: วงกลมทองแบบในเกม */
-.hotbar{display:flex}
+.hotbar{display:flex;transition:opacity .6s ease}
+.hotbar.faded{opacity:0;pointer-events:none}
 .hs{position:absolute;border-radius:50%;box-sizing:border-box;background:radial-gradient(circle at 50% 40%,rgba(40,32,24,.78),rgba(8,6,4,.85));border:2px solid rgba(214,178,98,.9);box-shadow:0 0 0 1px rgba(0,0,0,.7),inset 0 0 6px rgba(0,0,0,.8),0 2px 6px rgba(0,0,0,.5);overflow:visible}
 .hs.empty{background:rgba(10,8,6,.35);border-color:rgba(214,178,98,.4)}
 .hs img{position:absolute;left:14%;top:14%;width:72%;height:72%;object-fit:contain}
@@ -304,6 +305,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   // v2.5.0 ช่องลัด
   const keyText = (k) => { k = String(k || "").toLowerCase(); const c = /^(ctrl|shift)\+(.+)$/.exec(k); if (c) return `${c[1] === "ctrl" ? "Ctrl" : "Shift"}+${keyText(c[2])}`; const m = /^(?:numpad|num)(\d)$/.exec(k); return m ? `N${m[1]}` : k.length === 1 ? k.toUpperCase() : k.replace(/^f(\d+)$/, "F$1").replace(/^mouse(\d)$/, "M$1").toUpperCase().slice(0, 5); };
   let hotRaf = 0;
+  // v2.5.2 จางหาย: โชว์ตอนเข้าเกม / ตอนกดใช้ / ตอนจำนวนเปลี่ยน แล้วจางหายเมื่อครบ hotFadeSec วินาที (0 = โชว์ตลอด · โหมดจัดวางโชว์ตลอด)
+  let hotSeen = 0, hotSig = "", hotFadeT = 0;
+  const fadeSec = () => { const n = Number(conf.hud && conf.hud.hotFadeSec); return Number.isFinite(n) && n >= 0 ? n : 5; };
+  function hotWake() { hotSeen = performance.now(); clearTimeout(hotFadeT); const sec = fadeSec(); if (sec > 0) hotFadeT = setTimeout(render, sec * 1000 + 50); }
   function drawCd() {
     hotRaf = 0;
     const now = performance.now();
@@ -322,6 +327,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     const e = els.hot, list = st && Array.isArray(st.hot) ? st.hot : null;
     e.box.classList.toggle("sel", edit && sel === "hot");
     if (!list && !edit) { e.box.style.display = "none"; return; }
+    const sig = (list || []).map((v) => v ? `${v.itemId || v.label || ""}:${v.count}:${Number(v.cdLeft) > 0 ? 1 : 0}` : "").join("|");
+    if (sig !== hotSig) { hotSig = sig; hotWake(); } // ใช้ไอเทม (จำนวนลด / เริ่มคูลดาวน์) · ใส่ของในช่อง · เข้าเกม
+    const sec = fadeSec();
+    e.box.classList.toggle("faded", !edit && sec > 0 && performance.now() - hotSeen >= sec * 1000);
     const p = screenPos("hot"), k = s * szOf("hot") / 100, d = HD * k, g = HG * k;
     Object.assign(e.box.style, { display: "block", left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${HN * d + (HN - 1) * g}px`, height: `${d}px` });
     const now = performance.now();

@@ -839,6 +839,7 @@ function renderHudCfg() {
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
     row('data-hd="scale"', `<span class="ic">🔍</span>`, "ขนาด", "100% = กว้างประมาณ 420px บนจอ 1920", `<span class="v">${u.scale}%</span><span class="ch">›</span>`),
     row('data-hd="labelPct"', `<span class="ic">🔤</span>`, "ขนาดชื่อใต้หลอด", "เลือด · มานา · อาหาร · น้ำ (sixski-hud 2.4.0)", `<span class="v">${u.labelPct || 200}%</span><span class="ch">›</span>`),
+    ...("hotFadeSec" in u ? [row('data-hd="hotFadeSec"', `<span class="ic">⏳</span>`, "แถบช่องลัดจางหายหลังใช้", "Ctrl+1–5 โชว์ตอนกดใช้ แล้วจางหายเมื่อครบเวลา (sixski-hud 2.5.2)", `<span class="v">${u.hotFadeSec === 0 ? "โชว์ตลอด" : `${u.hotFadeSec == null ? 5 : u.hotFadeSec} วิ`}</span><span class="ch">›</span>`)] : []), // v1.10.1 (sixski-hud 2.5.2)
     row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายมุมบนซ้ายของจอ", sw(u.showId !== false, 'data-hdsw="showId"'), false),
     // v1.9.6: ค่าจัดวางเริ่มต้นของทุกคน (sixski-hud v2.2.6 · ตั้งในเกมด้วย /hudsetdefault)
     // v1.9.18 ปุ่มใช้จัดวางของฉัน + ล็อกจัดวางทุกคน (sixski-hud v2.5.1)
@@ -906,6 +907,7 @@ function hudPick(k) {
   if (k === "pos") return openSheet(`<h4>ตำแหน่ง HUD</h4>${[["bl", "↙ ล่างซ้าย"], ["tl", "↖ บนซ้าย"], ["br", "↘ ล่างขวา"], ["bc", "⬇ ล่างกลาง"]].map(([v, l]) => `<div class="op" data-pick="${v}"><div>${l}</div>${u.pos === v ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
     <div class="fl">หรือกำหนดเอง (% ของจอ · มุมซ้ายบนของ HUD)</div><div class="r2"><input id="px-in" class="in" placeholder="x %" value="${u.x}" /><input id="py-in" class="in" placeholder="y %" value="${u.y}" /></div><div class="ba"><button class="btn p" data-ok>ใช้ค่ากำหนดเอง${u.pos === "custom" ? " ✓" : ""}</button></div>`,
     (v) => { if (v != null) return emit("hdSet", { patch: { hud: { pos: v } }, what: "ตำแหน่ง HUD" }); const x = Number($("px-in").value), y = Number($("py-in").value); if (!(x >= 0 && x <= 100)) { $("px-in").classList.add("bad"); return false; } if (!(y >= 0 && y <= 100)) { $("py-in").classList.add("bad"); return false; } emit("hdSet", { patch: { hud: { pos: "custom", x, y } }, what: `ตำแหน่ง HUD x ${x}% y ${y}%` }); });
+  if (k === "hotFadeSec") return pickList("แถบช่องลัดจางหายหลังใช้", [[0, "โชว์ตลอด"], ...[2, 3, 5, 8, 10, 15, 20, 30, 60].map((v) => [v, `${v} วินาที`])], u.hotFadeSec == null ? 5 : u.hotFadeSec, (v) => emit("hdSet", { patch: { hud: { hotFadeSec: Number(v) } }, what: Number(v) ? `แถบช่องลัดจางหายหลังใช้ ${v} วินาที` : "แถบช่องลัดโชว์ตลอด" }));
   if (k === "labelPct") return pickList("ขนาดชื่อใต้หลอด", [100, 125, 150, 175, 200, 250, 300].map((v) => [v, `${v}%`]), u.labelPct || 200, (v) => emit("hdSet", { patch: { hud: { labelPct: Number(v) } }, what: `ขนาดชื่อใต้หลอด ${v}%` }));
   if (k === "scale") return pickList("ขนาด HUD", [70, 80, 90, 100, 110, 120, 140, 160].map((v) => [v, `${v}%`]), u.scale, (v) => emit("hdSet", { patch: { hud: { scale: Number(v) } }, what: `ขนาด HUD ${v}%` }));
 }
