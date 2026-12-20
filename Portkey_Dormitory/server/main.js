@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.43";
+const VERSION = "0.3.44";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -961,6 +961,8 @@ function resetRecord(key) {
   if (!r) return null;
   delete records[key];
   delete starterGiven[key]; saveStarter();   // v0.3.32 ล้างผล = นับเป็นคนไม่มีบ้านใหม่
+  // v0.3.44 ลบบ้านเก่าที่ Portkey_Props จดไว้ด้วย (กันชุดเด้งกลับเป็นบ้านเก่าตอน Props เริ่มใหม่)
+  try { const pa = Exports.get("Portkey_Props", "api"); if (pa && typeof pa.clearHouse === "function") pa.clearHouse(key); } catch (e) { console.warn(`[${RES}] Props clearHouse: ${e && e.message}`); }
   waiting.delete(key);
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
