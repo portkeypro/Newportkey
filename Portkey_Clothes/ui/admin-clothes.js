@@ -1,0 +1,317 @@
+// =====================================================================
+// Portkey_Clothes v1.0.0: หน้า "👗 ร้านชุด" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 👗 ชุดที่ขาย (เลือกชุดจากรายการของเกมแบบเมนูชุดประจำบ้าน · ลองใส่ก่อน · ใส่ราคา · วางขาย)
+//       📍 ตู้ / ร้านตัดผม (วางจุดตรงที่ยืน · จัดที่นั่ง) · ⚙️ ตั้งค่า
+// หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
+// =====================================================================
+(() => {
+  const ID = "clothes";
+  const SX = window.SX; if (!SX) return;
+  const { esc } = SX;
+  const act = (t, d) => SX.act(ID, t, d || {});
+  let X = null, tab = "shop", shopId = "", find = "", dock = false, draft = null;
+  // หน้าต่างหดชิดขวา: เลือกชุดแล้วเห็นตัวละครที่ใส่ชุดนั้นไปด้วย
+  const st = document.createElement("style");
+  st.textContent = `body.pkc-dock .app{position:fixed!important;left:auto!important;right:16px!important;top:50%!important;transform:translateY(-50%)!important;width:430px!important;max-width:40vw!important;height:auto!important;max-height:86vh!important;grid-template-columns:1fr!important}
+body.pkc-dock .app .side{display:none!important}
+body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
+  document.head.appendChild(st);
+  const P = () => !!(X && X.perms && X.perms.manage);
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  const pretty = (id) => String(id || "").replace(/_/g, " ");
+  const slotOf = (id) => { const p = String(id || "").split("_")[0].toLowerCase(); const s = ((X && X.slots) || []).find((x) => x.id.toLowerCase() === p); return s ? s.id : "Outfit"; };
+  const slotInfo = (id) => ((X && X.slots) || []).find((s) => s.id === id) || { id, th: id, icon: "👕" };
+  const houseTh = (h) => (((X && X.houses) || []).find((x) => x[0] === h) || [h, h])[1];
+  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+
+  // ---------------- รูปชุด: ลิงก์ที่แอดมินวาง -> เว็บ cdn.tools.deniz.cyou (ตามเพศ/บ้าน) -> ไอคอนช่อง ----------------
+  const WEB = "https://cdn.tools.deniz.cyou/icons/items/gear/UI_T_GA_";
+  function picChain(id, manual) {
+    const out = [];
+    if (manual) out.push(manual);
+    const m = /^(outfit|back|head|neck|hand|face)_(\d{3})/i.exec(String(id || ""));
+    if (m) {
+      const key = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + "_" + m[2];
+      const who = (X && X.who) || {}, g = who.g === "F" ? "F" : "M", o = g === "M" ? "F" : "M", h = who.house || "";
+      for (const n of [h && `${key}_${g}_${h}`, `${key}_${g}`, h && `${key}_${o}_${h}`, `${key}_${o}`, h && `${key}_${h}`, key].filter(Boolean)) out.push(WEB + n + ".webp");
+    }
+    return out;
+  }
+  function pic(id, manual) {
+    const chain = picChain(id, manual), icon = slotInfo(slotOf(id)).icon;
+    if (!chain.length) return `<span class="ic">${esc(icon)}</span>`;
+    return `<span class="ic pkc-pic"><img src="${esc(chain[0])}" data-pkc-chain="${esc(JSON.stringify(chain))}" data-i="0" data-fb="${esc(icon)}" alt=""></span>`;
+  }
+  document.addEventListener("error", (e) => {
+    const img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.dataset || !img.dataset.pkcChain) return;
+    let chain = [];
+    try { chain = JSON.parse(img.dataset.pkcChain); } catch { chain = []; }
+    const i = Number(img.dataset.i || 0) + 1;
+    if (i < chain.length) { img.dataset.i = String(i); img.src = chain[i]; return; }
+    const sp = img.parentElement; if (sp) { sp.classList.remove("pkc-pic"); sp.textContent = img.dataset.fb || "👕"; }
+  }, true);
+
+  // ---------------- ลองใส่ / หดหน้าต่างไปขวา ----------------
+  function setDock(on) {
+    on = !!on;
+    if (on === dock) return;
+    dock = on;
+    document.body.classList.toggle("pkc-dock", dock);
+    act("fitView", { on: dock });   // ขยายกลับ = เซิร์ฟคืนชุดเดิมให้
+  }
+  setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "shop")) setDock(false); }, 300);
+  function tryGear(id) {
+    if (!id) return;
+    if (!dock) setDock(true);
+    act("tryOn", { id });
+  }
+  // หน้าต่างเลือกชุด: ↑↓ เลื่อนและลองใส่ · ←→ หมุนตัว · Enter เลือก · Delete ซ่อนชิ้นที่มองไม่เห็น · Esc ปิด
+  let pk = null;   // { i, timer }
+  const sheetOpen = () => { const s = document.getElementById("sheet"); return !!s && !s.classList.contains("hidden"); };
+  function pkOps() { const b = document.getElementById("sheet-box"); return b ? [...b.querySelectorAll(".op[data-pick]")] : []; }
+  function pkMark(ops) {
+    ops.forEach((o, k) => { o.style.background = k === pk.i ? "#2f6fdb" : ""; });
+    const o = ops[pk.i]; if (o) o.scrollIntoView({ block: "nearest" });
+  }
+  function pkMove(step) {
+    const ops = pkOps(); if (!ops.length) return;
+    pk.i = pk.i < 0 ? (step > 0 ? 0 : ops.length - 1) : Math.max(0, Math.min(ops.length - 1, pk.i + step));
+    pkMark(ops);
+    const id = ops[pk.i].dataset.pick;
+    const h = document.querySelector("#sheet-box h4");
+    if (h) { if (!h.dataset.base) h.dataset.base = h.textContent; h.textContent = `${h.dataset.base} · กำลังลอง: ${id}`; }
+    clearTimeout(pk.timer);
+    pk.timer = setTimeout(() => { if (pk && id) tryGear(id); }, 250);
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!pk) return;
+    if (!sheetOpen()) { pk = null; return; }
+    const k = e.key;
+    if (k === "ArrowDown" || k === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); pkMove(k === "ArrowDown" ? 1 : -1); return; }
+    if (k === "ArrowLeft" || k === "ArrowRight") { e.preventDefault(); e.stopImmediatePropagation(); if (dock) act("fitView", { turn: k === "ArrowLeft" ? -45 : 45 }); return; }
+    if (k === "Enter") { const o = pkOps()[pk.i]; if (o) { e.preventDefault(); e.stopImmediatePropagation(); clearTimeout(pk.timer); pk = null; o.click(); } return; }
+    if (k === "Delete") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const ops = pkOps(), o = ops[pk.i]; if (!o) return;
+      act("gearHide", { id: o.dataset.pick });
+      o.remove();
+      const rest = pkOps(); if (!rest.length) { pk.i = -1; return; }
+      pk.i = Math.min(pk.i, rest.length - 1) - 1; pkMove(1);
+      return;
+    }
+    if (k === "Escape") { const p = pk; pk = null; clearTimeout(p.timer); }
+  }, true);
+
+  // ---------------- ข้อมูลที่ใช้บ่อย ----------------
+  const shops = () => (X && X.shops) || [];
+  const curShop = () => shops().find((s) => s.id === shopId) || null;
+  const myG = () => (X && X.myG === "F" ? "F" : "M");
+  function gearFor(slot) {
+    const all = ((X && X.gear) || {})[slot] || [], hid = new Set(((X && X.hidden) || {})[myG()] || []), q = find.trim().toLowerCase();
+    const sold = new Set(((curShop() || {}).lines || []).map((x) => x.id));
+    return all.filter((x) => !hid.has(x) && !sold.has(x) && (!q || x.toLowerCase().includes(q)));
+  }
+  const houseText = (hs) => (hs && hs.length ? hs.map(houseTh).join(" / ") : "ทุกบ้าน");
+  const cur = () => (X && X.currency ? " " + X.currency : "");
+
+  // =====================================================================
+  // แท็บ 👗 ชุดที่ขาย
+  // =====================================================================
+  function draftBox() {
+    const d = draft, s = slotInfo(slotOf(d.id)), trying = X.trying === d.id;
+    const hs = (X.houses || []).map(([h, th]) => `<button class="${d.houses.includes(h) ? "on" : ""}" data-pkc="dhouse" data-v="${esc(h)}">${esc(th)}</button>`).join("");
+    return `<div class="pkc-box">
+      ${SX.row("", pic(d.id, d.pic), esc(d.editing ? `แก้ชุด: ${d.name || pretty(d.id)}` : "ชุดใหม่ที่จะวางขาย"), `${esc(s.icon)} ${esc(s.th)} · ${esc(d.id)}`, "", false)}
+      <div class="pkc-f"><label>ชื่อที่ผู้เล่นเห็น</label><input id="pkc-dname" class="in" maxlength="40" value="${esc(d.name)}"></div>
+      <div class="pkc-f"><label>ราคา${esc(cur())}</label><input id="pkc-dprice" class="in" type="number" min="0" max="10000000" value="${esc(d.price)}"></div>
+      <div class="pkc-f"><label>ขายให้บ้าน</label><div class="tabs pkc-wrap"><button class="${d.houses.length ? "" : "on"}" data-pkc="dhouse" data-v="">ทุกบ้าน</button>${hs}</div></div>
+      <div class="pkc-acts"><button class="btn sm" data-pkc="try" data-v="${esc(d.id)}">${trying ? "👁 กำลังลอง" : "👁 ลองใส่"}</button>
+        ${d.editing ? "" : `<button class="btn sm" data-pkc="dhide" title="ใส่แล้วมองไม่เห็น">🙈 ซ่อนชิ้นนี้</button>`}
+        <span class="grow"></span><button class="btn sm" data-pkc="dcancel">ยกเลิก</button><button class="btn sm p" data-pkc="dsave">💾 ${d.editing ? "บันทึก" : "วางขาย"}</button></div></div>`;
+  }
+  function shopTab() {
+    const out = [];
+    if (!X.shopOk) return `<div class="pkc-tip off">ไม่พบ Portkey_Shop (พิมพ์ ensure Portkey_Shop) ร้านชุดใช้ NPC ของร้านค้า</div>`;
+    const list = shops();
+    if (!list.length) return `<div class="pkc-tip">ยังไม่มีร้านชุด · ไปที่เมนู <b>🏪 ร้านค้า</b> สร้างร้านใหม่หรือกดแก้ร้าน แล้วเลือกประเภทร้าน <b>👗 ร้านชุด</b> จากนั้นกลับมาหน้านี้เพื่อเลือกชุดที่ขาย</div>`;
+    if (!list.some((s) => s.id === shopId)) shopId = list[0].id;
+    const shop = curShop();
+    out.push(`<div class="tabs pkc-wrap">${list.map((s) => `<button class="${s.id === shopId ? "on" : ""}" data-pkc="shop" data-v="${esc(s.id)}">👗 ${esc(s.name)} (${s.lines.length})</button>`).join("")}</div>`);
+    if (!X.bagOk) out.push(`<div class="pkc-tip off">ไม่พบ Portkey_Bag ผู้เล่นยังซื้อชุดไม่ได้</div>`);
+    // ลองชุด
+    out.push(`<div class="sec"><span class="grow">ลองชุดบนตัวคุณ${X.trying ? ` · กำลังลอง ${esc(X.trying)}` : ""}</span>${X.trying ? `<button class="btn sm" data-pkc="tryend">↩ เลิกลอง</button>` : ""}${dock ? `<button class="btn sm" data-pkc="turn" data-v="-45" title="หมุนซ้าย">⟲</button><button class="btn sm" data-pkc="turn" data-v="45" title="หมุนขวา">⟳</button>` : ""}<button class="btn sm" data-pkc="dock">${dock ? "⤢ ขยายกลับ" : "⇥ หดไปทางขวา"}</button></div>`);
+    if (draft) out.push(draftBox());
+    // เลือกชุดใหม่
+    const lists = X.gear;
+    out.push(`<div class="sec h"><span class="grow">➕ เพิ่มชุดเข้าร้าน</span><button class="btn sm" data-pkc="typeid">✏️ ใส่รหัสเอง</button></div>`);
+    if (!lists) out.push(`<div class="pkc-tip off">เกมยังไม่ส่งรายชื่อชุดมา ใส่รหัสเองได้ (เช่น Outfit_001_Basic)</div>`);
+    else {
+      out.push(`<div class="rw"><input id="pkc-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(find)}" /></div>`);
+      const nHid = (((X.hidden || {})[myG()]) || []).length;
+      if (nHid) out.push(`<div class="pkc-tip off">ซ่อนชุดที่ใส่แล้วไม่ขึ้นไว้ ${nHid} ชิ้น (รายการ${myG() === "F" ? "หญิง" : "ชาย"} ใช้ร่วมกับเมนูชุดประจำบ้าน) <button class="btn sm" data-pkc="unhide">คืนทั้งหมด</button></div>`);
+      const btns = (X.slots || []).map((s) => { const n = gearFor(s.id).length; return `<button class="btn sm" data-pkc="pick" data-v="${esc(s.id)}" ${n ? "" : "disabled"}>${esc(s.icon)} ${esc(s.th)} (${n})</button>`; }).join("");
+      out.push(`<div class="pkc-acts pkc-wrap" style="padding:4px 8px">${btns}</div>`);
+      out.push(`<div class="pkc-mu" style="padding:2px 10px">เปิดรายการแล้วกด ↑↓ ลองใส่ทีละชิ้น · ←→ หมุนตัว · Delete ซ่อนชิ้นที่มองไม่เห็น · Enter เลือก</div>`);
+    }
+    // ชุดที่วางขายอยู่
+    out.push(`<div class="sec h"><span class="grow">ชุดที่วางขายใน ${esc(shop.name)} (${shop.lines.length})</span></div>`);
+    if (!shop.lines.length) out.push(`<div class="empty">ยังไม่มีชุดในร้านนี้</div>`);
+    shop.lines.forEach((l, i) => {
+      const s = slotInfo(l.slot);
+      const right = `<div class="pkc-acts"><button class="btn sm" data-pkc="try" data-v="${esc(l.id)}">${X.trying === l.id ? "👁 ลองอยู่" : "👁"}</button><button class="btn sm" data-pkc="edit" data-v="${esc(l.id)}">✏️</button><button class="btn sm" data-pkc="pic" data-v="${esc(l.id)}" title="ลิงก์รูป">🖼</button><button class="btn sm" data-pkc="up" data-v="${esc(l.id)}" ${i ? "" : "disabled"}>↑</button><button class="btn sm" data-pkc="down" data-v="${esc(l.id)}" ${i < shop.lines.length - 1 ? "" : "disabled"}>↓</button><button class="btn sm d" data-pkc="del" data-v="${esc(l.id)}">ลบ</button></div>`;
+      out.push(SX.row("", pic(l.id, l.pic), esc(l.name), `${esc(s.th)} · ${fmt(l.price)}${esc(cur())} · ${esc(houseText(l.houses))} · ${esc(l.id)}`, right, false));
+    });
+    return out.join("");
+  }
+
+  // =====================================================================
+  // แท็บ 📍 ตู้เสื้อผ้า / ร้านตัดผม
+  // =====================================================================
+  function pointsTab() {
+    const out = [];
+    out.push(`<div class="pkc-tip">ร้านชุดใช้ NPC ของ 🏪 ร้านค้า · ตรงนี้วางตู้เสื้อผ้า (ผู้เล่นกด ${esc(String(X.settings.keys.use).toUpperCase())} เปลี่ยนชุด บันทึกเซต) และร้านตัดผม (นั่งเก้าอี้ แก้ผม หนวด ผิวหน้า คิ้ว) ตรงที่คุณยืน</div>`);
+    out.push(`<div class="pkc-acts" style="padding:4px 8px"><button class="btn sm p" data-pkc="here" data-v="wardrobe">➕ 🚪 ตู้เสื้อผ้าตรงนี้</button><button class="btn sm p" data-pkc="here" data-v="barber">➕ ✂️ ร้านตัดผมตรงนี้</button></div>`);
+    const list = X.points || [];
+    if (!list.length) out.push(`<div class="empty">ยังไม่มีจุด</div>`);
+    for (const p of list) {
+      const isB = p.kind === "barber", editing = X.seatEditing === p.id;
+      const right = `<div class="pkc-acts"><button class="btn sm" data-pkc="ptgo" data-v="${esc(p.id)}">📍 ไปดู</button><button class="btn sm" data-pkc="ptname" data-v="${esc(p.id)}">✏️</button><button class="btn sm" data-pkc="ptrange" data-v="${esc(p.id)}">📏</button><button class="btn sm" data-pkc="ptmove" data-v="${esc(p.id)}" title="ย้ายมาตรงที่ฉันยืน">🚶</button>${isB ? `<button class="btn sm ${editing ? "on" : ""}" data-pkc="seat" data-v="${esc(p.id)}">🪑 ลองนั่ง</button>` : ""}<button class="btn sm d" data-pkc="ptdel" data-v="${esc(p.id)}">ลบ</button></div>`;
+      out.push(SX.row("", `<span class="ic">${isB ? "✂️" : "🚪"}</span>`, esc(p.name), `${isB ? "ร้านตัดผม" : "ตู้เสื้อผ้า"} · ระยะ ${(p.r / 100).toFixed(1)} ม.${isB && !p.seat ? " · ยังไม่ได้ตั้งที่นั่ง" : ""}`, right, false));
+      if (editing) {
+        const nb = (k, v, l) => `<button class="btn sm" data-pkc="nudge" data-id="${esc(p.id)}" data-k="${k}" data-v="${v}">${l}</button>`;
+        out.push(`<div class="pkc-box"><div class="pkc-mu">กำลังนั่งให้ดู กดปุ่มขยับทีละ 2 ซม. (หมุนทีละ 5°) จนนั่งพอดีเก้าอี้ แล้วกด ✅ เสร็จ</div>
+          <div class="pkc-acts pkc-wrap">${nb("up", 2, "⬆️ ขึ้น")}${nb("up", -2, "⬇️ ลง")}${nb("side", -2, "⬅️ ซ้าย")}${nb("side", 2, "➡️ ขวา")}${nb("fwd", 2, "หน้า")}${nb("fwd", -2, "หลัง")}${nb("turn", -5, "⟲")}${nb("turn", 5, "⟳")}
+          <span class="grow"></span><button class="btn sm p" data-pkc="seatend">✅ เสร็จ</button></div></div>`);
+      }
+    }
+    return out.join("");
+  }
+
+  // =====================================================================
+  // แท็บ ⚙️ ตั้งค่า
+  // =====================================================================
+  function settingsTab() {
+    const s = X.settings, k = (v) => esc(String(v || "").toUpperCase());
+    const out = [];
+    out.push(SX.row(`data-pkc="setkey" data-v="use"`, `<span class="ic">⌨️</span>`, "ปุ่มเปิดตู้เสื้อผ้า / ร้านตัดผม", "ยืนใกล้จุดแล้วกด", `<span class="v">${k(s.keys.use)}</span>`));
+    out.push(SX.row(`data-pkc="setkey" data-v="wheel"`, `<span class="ic">🎡</span>`, "ปุ่มวงล้อถอดชุด", "กดที่ไหนก็ได้", `<span class="v">${k(s.keys.wheel)}</span>`));
+    out.push(SX.row(`data-pkc="setrange"`, `<span class="ic">📏</span>`, "ระยะเริ่มต้นของจุดใหม่", "ตู้ / ร้านตัดผมที่สร้างใหม่", `<span class="v">${(s.rangeCm / 100).toFixed(1)} ม.</span>`));
+    out.push(SX.row(`data-pkc="setmax"`, `<span class="ic">💾</span>`, "เก็บเซตได้สูงสุด", "ต่อตัวละคร", `<span class="v">${s.maxSets} เซต</span>`));
+    out.push(SX.row("", `<span class="ic">🎥</span>`, "กล้องหันมาเห็นทั้งตัว", "ตอนเปิดร้านชุด / ตู้เสื้อผ้า", SX.sw(s.camera, `data-pkc="setcam"`), false));
+    out.push(`<div class="pkc-mu" style="padding:8px 10px">Portkey_Clothes v${esc(X.version)} · ผู้เล่นพิมพ์ /clothescheck ในแชทเพื่อเช็กระบบชุดของตัวเอง</div>`);
+    return out.join("");
+  }
+  function saveSettings(patch) {
+    const s = X.settings;
+    act("settingsSave", { keys: { ...s.keys, ...(patch.keys || {}) }, rangeCm: patch.rangeCm ?? s.rangeCm, maxSets: patch.maxSets ?? s.maxSets, camera: patch.camera ?? s.camera });
+  }
+
+  // =====================================================================
+  function render() {
+    if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    if (!P()) return `<div class="empty">คุณไม่มีสิทธิ์ในหน้านี้</div>`;
+    const T = [["shop", "👗 ชุดที่ขาย"], ["pt", "📍 ตู้ / ร้านตัดผม"], ["set", "⚙️ ตั้งค่า"]];
+    const tabs = `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pkc="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    let body = "";
+    try { body = tab === "pt" ? pointsTab() : tab === "set" ? settingsTab() : shopTab(); } catch (e) { body = `<div class="empty">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
+    return `<div class="pkc">${tabs}${body}</div>`;
+  }
+  function newDraft(id) {
+    id = String(id || "").trim();
+    if (!id) return;
+    draft = { id, name: pretty(id), price: 100, houses: [], pic: "", editing: false };
+    tryGear(id);
+    SX.renderAll();
+  }
+  function click(e) {
+    const el = e.target.closest("[data-pkc]");
+    if (!el || el.disabled) return !!e.target.closest(".pkc") && !e.target.closest("input");
+    const d = el.dataset, a = d.pkc;
+    const shop = curShop();
+    if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
+    if (a === "shop") { shopId = d.v; draft = null; SX.renderAll(); return true; }
+    if (a === "dock") { setDock(!dock); SX.renderAll(); return true; }
+    if (a === "turn") { act("fitView", { turn: Number(d.v) || 0 }); return true; }
+    if (a === "try") { tryGear(d.v); return true; }
+    if (a === "tryend") { act("tryEnd"); return true; }
+    if (a === "unhide") { act("gearUnhide", { g: myG() }); return true; }
+    if (a === "pick") {
+      const slot = d.v, hit = gearFor(slot).slice(0, 500), s = slotInfo(slot);
+      SX.pickList(`เลือก${s.th}${find.trim() ? ` (ค้น "${find.trim()}")` : ""} · ↑↓ ลองใส่ · ←→ หมุน · Delete ซ่อน · Enter เลือก`, hit.map((x) => [x, x]), draft ? draft.id : "", (v) => { pk = null; newDraft(v); });
+      pk = { i: -1, timer: 0 };
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      return true;
+    }
+    if (a === "typeid") { SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic หรือ Back_003_Common", "", (v) => { newDraft(v); }, { max: 100, ok: "ต่อไป" }); return true; }
+    if (a === "dhouse" && draft) {
+      if (!d.v) draft.houses = [];
+      else draft.houses = draft.houses.includes(d.v) ? draft.houses.filter((h) => h !== d.v) : [...draft.houses, d.v];
+      SX.renderAll(); return true;
+    }
+    if (a === "dcancel") { draft = null; SX.renderAll(); return true; }
+    if (a === "dhide" && draft) { act("gearHide", { id: draft.id }); act("tryEnd"); draft = null; SX.renderAll(); return true; }
+    if (a === "dsave" && draft && shop) {
+      const price = Number(draft.price);
+      if (!Number.isFinite(price) || price < 0) { SX.toast("ราคาต้องเป็นตัวเลข 0 ขึ้นไป", false); return true; }
+      act("lineSave", { shop: shop.id, id: draft.id, name: draft.name, price, houses: draft.houses });
+      draft = null; SX.renderAll(); return true;
+    }
+    if (a === "edit" && shop) {
+      const l = shop.lines.find((x) => x.id === d.v); if (!l) return true;
+      draft = { id: l.id, name: l.name, price: l.price, houses: (l.houses || []).slice(), pic: l.pic || "", editing: true };
+      SX.renderAll(); return true;
+    }
+    if (a === "pic") {
+      const l = shop && shop.lines.find((x) => x.id === d.v);
+      SX.askText("ลิงก์รูปชุด", "วางลิงก์รูป https://....webp / .png / .jpg · เว้นว่าง = ใช้รูปอัตโนมัติจากเว็บ", "https://", (v) => { act("picSave", { id: d.v, url: v }); }, { value: (l && l.pic) || "", max: 400, ok: "บันทึก" });
+      return true;
+    }
+    if (a === "up" || a === "down") { act("lineMove", { shop: shopId, id: d.v, dir: a }); return true; }
+    if (a === "del") {
+      const l = shop && shop.lines.find((x) => x.id === d.v);
+      SX.askText("เอาชุดออกจากร้าน", `เอา ${l ? l.name : d.v} ออกจากร้าน คนที่ซื้อไปแล้วยังมีชุดนี้อยู่`, null, () => act("lineDel", { shop: shopId, id: d.v }), { ok: "เอาออก", danger: true });
+      return true;
+    }
+    // ---- จุด ----
+    if (a === "here") { act("here", { kind: d.v }); return true; }
+    if (a === "ptgo") { act("ptGo", { id: d.v }); return true; }
+    if (a === "ptmove") { SX.askText("ย้ายจุด", "ย้ายจุดนี้มาตรงที่คุณยืนอยู่ตอนนี้", null, () => act("ptMove", { id: d.v }), { ok: "ย้าย" }); return true; }
+    if (a === "ptname") { const p = (X.points || []).find((x) => x.id === d.v); SX.askText("ชื่อจุด", "ผู้เล่นเห็นชื่อนี้บนป้าย", "", (v) => { if (v) act("ptSave", { id: d.v, name: v }); }, { value: p ? p.name : "", max: 30, ok: "บันทึก" }); return true; }
+    if (a === "ptrange") {
+      const p = (X.points || []).find((x) => x.id === d.v);
+      SX.askText("ระยะกดปุ่ม", "ตัวเลข 0.5 ถึง 10 เมตร", "", (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 0.5 || n > 10) { SX.toast("ต้องเป็นตัวเลข 0.5 ถึง 10", false); return false; } act("ptSave", { id: d.v, rangeCm: Math.round(n * 100) }); }, { value: p ? String(p.r / 100) : "2", max: 6, ok: "บันทึก" });
+      return true;
+    }
+    if (a === "ptdel") { const p = (X.points || []).find((x) => x.id === d.v); SX.askText("ลบจุด", `ลบ ${p ? p.name : "จุดนี้"}? เซตชุดของผู้เล่นไม่หาย`, null, () => act("ptDel", { id: d.v }), { ok: "ลบจุด", danger: true }); return true; }
+    if (a === "seat") { if (X.seatEditing === d.v) act("seatEnd"); else act("seatEdit", { id: d.v }); return true; }
+    if (a === "seatend") { act("seatEnd"); return true; }
+    if (a === "nudge") { act("seatNudge", { id: d.id, [d.k]: Number(d.v) || 0 }); return true; }
+    // ---- ตั้งค่า ----
+    if (a === "setkey") {
+      const which = d.v;
+      SX.askText(which === "use" ? "ปุ่มเปิดตู้ / ร้านตัดผม" : "ปุ่มวงล้อถอดชุด", "ตัวอักษร ตัวเลข หรือ F1-F12 (เช่น f, g, f4)", "", (v) => { const kk = String(v || "").toLowerCase().trim(); if (!kk) return false; saveSettings({ keys: { [which]: kk } }); }, { value: X.settings.keys[which], max: 8, ok: "บันทึก" });
+      return true;
+    }
+    if (a === "setrange") { SX.askText("ระยะเริ่มต้นของจุดใหม่", "ตัวเลข 0.5 ถึง 10 เมตร", "", (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 0.5 || n > 10) { SX.toast("ต้องเป็นตัวเลข 0.5 ถึง 10", false); return false; } saveSettings({ rangeCm: Math.round(n * 100) }); }, { value: String(X.settings.rangeCm / 100), max: 6, ok: "บันทึก" }); return true; }
+    if (a === "setmax") { SX.askText("เก็บเซตได้สูงสุด", "ตัวเลข 1 ถึง 30 ต่อตัวละคร", "", (v) => { const n = Math.trunc(Number(v)); if (!(n >= 1 && n <= 30)) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 30", false); return false; } saveSettings({ maxSets: n }); }, { value: String(X.settings.maxSets), max: 3, ok: "บันทึก" }); return true; }
+    if (a === "setcam") { saveSettings({ camera: !X.settings.camera }); return true; }
+    return true;
+  }
+  function input(e) {
+    const t = e.target;
+    if (!t) return false;
+    if (t.id === "pkc-find") { find = t.value; SX.renderAll(); caretEnd("pkc-find"); return true; }
+    if (t.id === "pkc-dname" && draft) { draft.name = t.value; return true; }
+    if (t.id === "pkc-dprice" && draft) { draft.price = t.value; return true; }
+    return false;
+  }
+  SX.registerPage(ID, {
+    render, click, input,
+    data(d) {
+      X = d;
+      if (draft && draft.editing && !((curShop() || {}).lines || []).some((x) => x.id === draft.id)) draft = null;
+      return !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest && document.activeElement.closest(".pkc"));
+    },
+  });
+})();

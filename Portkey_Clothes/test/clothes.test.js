@@ -1,0 +1,337 @@
+// เทส Portkey_Clothes v1.0.0: node Portkey_Clothes/test/clothes.test.js
+// รัน Portkey_Bag + Portkey_Shop + Portkey_Clothes จริงในเซิร์ฟจำลอง (test/world.js)
+const fs = require("fs"), path = require("path");
+const { world, last, flush, runner, eq, yes } = require("./world");
+const { t, done } = runner();
+
+const SHOP = (o = {}) => ({ id: "s1", name: "ร้านชุดมาดาม", npc: "X", x: 0, y: 0, z: 0, areaId: "Overland", stock: [], buy: [], signCfg: {}, kind: "clothes", ...o });
+const LINES = { s1: [{ id: "Outfit_014_Common", name: "ชุดนักเรียนฤดูหนาว", price: 450, houses: [] }, { id: "Back_003_Common", name: "ผ้าคลุมขนสัตว์", price: 300, houses: ["Slytherin"] }] };
+function setup(o = {}) {
+  const w = world({ shops: o.shops || [SHOP()], clothesData: { "lines.json": o.lines || LINES, ...(o.data || {}) }, ...o });
+  const admin = w.mkP(1, { name: "Admin" });
+  const p = w.mkP(2, { name: "Harry", house: o.house || "Gryffindor", at: o.far ? { x: 99999, y: 0, z: 95 } : { x: 50, y: 0, z: 95 } });
+  const money = (pl, n) => { w.bag.run("acct")(pl).money = n; };
+  money(p, o.money === undefined ? 1000 : o.money);
+  const act = (type, d, who = admin) => w.page("clothes").act(who, type, d || {});
+  const open = (pl = p) => w.shop.client["pkshop:open"](pl, { id: "s1" });
+  const cli = (ev, pl, d) => w.clo.client[ev](pl, d || {});
+  return { w, admin, p, money, act, open, cli };
+}
+
+// ---------------- เชื่อมกับร้านค้า ----------------
+t("Portkey_Shop: clothes shop opens the Clothes shop window (not the normal shop window), sign says ร้านชุด", async () => {
+  const { w, p, open } = setup();
+  open();
+  const ui = last(p, "pkclo:ui");
+  yes(ui && ui.mode === "shop", JSON.stringify(p.out.map((x) => x[0])));
+  eq(ui.title, "ร้านชุดมาดาม");
+  eq(ui.items.map((x) => x.id), ["Outfit_014_Common"], "Slytherin-only cape hidden for a Gryffindor");
+  eq(last(p, "pkshop:ui"), undefined, "normal shop window not opened");
+  w.shop.client["pkshop:hello"](p);
+  eq(last(p, "pkshop:me").shops[0].sign.sub, "ร้านชุด");
+  eq(w.S().shops()[0].kind, "clothes");
+});
+t("Portkey_Shop: normal shop still opens the normal window", async () => {
+  const { p, open } = setup({ shops: [SHOP({ kind: undefined })] });
+  open();
+  yes(last(p, "pkshop:ui"), "normal window");
+  eq(last(p, "pkclo:ui"), undefined);
+});
+t("Portkey_Shop: clothes shop without Portkey_Clothes says it is closed", async () => {
+  const w = world({ shops: [SHOP()], noClothes: true });
+  const p = w.mkP(2, { at: { x: 10, y: 0, z: 95 } });
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  yes(/ร้านชุดปิดอยู่/.test(last(p, "pkshop:msg").msg), JSON.stringify(last(p, "pkshop:msg")));
+});
+t("Portkey_Shop: buy / sell refused at a clothes shop", async () => {
+  const { w, p } = setup({ shops: [SHOP({ stock: [{ itemId: "apple", price: 1, limited: false, qty: 0 }] })] });
+  w.shop.client["pkshop:buy"](p, { shopId: "s1", itemId: "apple", qty: 1 });
+  eq(last(p, "pkshop:msg").msg, "ร้านนี้เป็นร้านชุด");
+  w.shop.client["pkshop:sell"](p, { shopId: "s1", itemId: "apple", qty: 1 });
+  yes(/ร้านชุด/.test(last(p, "pkshop:msg").msg));
+});
+t("Portkey_Shop admin: shopEdit sets / clears the kind; admin state shows kind + count", async () => {
+  const { w, admin } = setup({ shops: [SHOP({ kind: undefined })] });
+  const sa = (type, d) => w.page("shop").act(admin, type, d);
+  sa("shopEdit", { id: "s1", kind: "clothes" });
+  eq(w.S().shops()[0].kind, "clothes");
+  const st = w.page("shop").state(admin);
+  eq([st.shops[0].kind, st.shops[0].lines, st.clothesOk], ["clothes", 2, true]);
+  sa("shopEdit", { id: "s1", kind: "" });
+  eq(w.S().shops()[0].kind, "");
+  sa("shopEdit", { id: "s1", kind: "hack" });
+  eq(w.S().shops()[0].kind, "", "unknown kind ignored");
+});
+
+// ---------------- ซื้อ ----------------
+t("buy: takes money, saved on the character, gives the gear, cannot buy twice", async () => {
+  const { w, p, open, cli } = setup();
+  open();
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" });
+  await flush();
+  eq(w.bag.run("acct")(p).money, 550);
+  eq(w.clo.run("playersData")["c:1002"].owned, ["Outfit_014_Common"]);
+  yes(p.inv.has("Outfit_014_Common"), "in game inventory");
+  yes(/ซื้อชุดนักเรียนฤดูหนาวแล้ว/.test(last(p, "pkclo:toast").msg), JSON.stringify(last(p, "pkclo:toast")));
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" });
+  await flush();
+  eq(w.bag.run("acct")(p).money, 550, "not charged twice");
+  yes(/มีชุดนี้แล้ว/.test(last(p, "pkclo:toast").msg));
+  yes(w.adminLog.some((x) => x.type === "clothesBuy"));
+});
+t("buy: not enough money / far away / other house refused", async () => {
+  const { w, p, open, cli, money } = setup();
+  money(p, 10);
+  open();
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" });
+  await flush();
+  yes(/ไม่พอ/.test(last(p, "pkclo:toast").msg));
+  cli("pkclo:buy", p, { id: "Back_003_Common" });
+  yes(/บ้านอื่น/.test(last(p, "pkclo:toast").msg));
+  money(p, 1000);
+  p.at.x = 99999;
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" });
+  yes(/ต้องอยู่ที่ร้านชุด/.test(last(p, "pkclo:toast").msg));
+  eq(w.bag.run("acct")(p).money, 1000);
+});
+t("data is tied to the character: same character after rejoin (new player id) still owns it; another character does not", async () => {
+  const { w, p, open, cli } = setup();
+  open(); cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
+  const again = w.mkP(77, { cid: 1002, acc: "acc2", at: { x: 10, y: 0, z: 95 } });
+  yes(w.clo.run("owns")(again, "Outfit_014_Common"), "same character, new id");
+  const alt = w.mkP(78, { cid: 5555, acc: "acc2", at: { x: 10, y: 0, z: 95 } });
+  yes(!w.clo.run("owns")(alt, "Outfit_014_Common"), "other character of the same account");
+});
+t("no character loaded yet (Foundations present) → shop does not open", async () => {
+  const { w } = setup();
+  const p = w.mkP(9, { cid: null, at: { x: 10, y: 0, z: 95 } });
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  yes(/ยังโหลดไม่เสร็จ/.test(last(p, "pkshop:msg").msg));
+  eq(last(p, "pkclo:ui"), undefined);
+});
+
+// ---------------- ลองใส่ ----------------
+t("try on, then close the shop: old outfit back, trial piece removed", async () => {
+  const { p, open, cli } = setup();
+  p.inv.set("Outfit_001_Basic", 1); p.worn.Outfit = "Outfit_001_Basic";
+  open();
+  cli("pkclo:try", p, { id: "Outfit_014_Common" }); await flush();
+  eq(p.worn.Outfit, "Outfit_014_Common");
+  eq(last(p, "pkclo:ui").trying, "Outfit_014_Common");
+  eq(last(p, "pkclo:ui").items[0].owned, false, "trying ≠ owning");
+  cli("pkclo:closed", p); await flush();
+  eq(p.worn.Outfit, "Outfit_001_Basic");
+  yes(!p.inv.has("Outfit_014_Common"), "trial removed");
+});
+t("try on then buy: keeps wearing it", async () => {
+  const { p, open, cli } = setup();
+  open();
+  cli("pkclo:try", p, { id: "Outfit_014_Common" }); await flush();
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
+  cli("pkclo:closed", p); await flush();
+  eq(p.worn.Outfit, "Outfit_014_Common");
+  yes(p.inv.has("Outfit_014_Common"));
+});
+t("left the game while trying: trial piece removed on next load", async () => {
+  const { w, p, open, cli } = setup();
+  open();
+  cli("pkclo:try", p, { id: "Outfit_014_Common" }); await flush();
+  w.fire("Portkey_Clothes", "playerDisconnect", p);
+  yes(w.clo.run("playersData")["c:1002"].trial, "trial remembered");
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: p }, character: { id: 1002 } });
+  await flush();
+  yes(!p.inv.has("Outfit_014_Common"), "removed");
+  eq(w.clo.run("playersData")["c:1002"].trial, null);
+});
+
+// ---------------- ตู้เสื้อผ้า / เซต / วงล้อ ----------------
+const WARD = { "points.json": { list: [{ id: "w1", kind: "wardrobe", name: "ตู้หอพัก", x: 50, y: 0, z: 0, areaId: "Overland", rangeCm: 200 }] } };
+t("wardrobe: open near, wear owned gear, refuse gear you do not own", async () => {
+  const { p, cli } = setup({ data: WARD });
+  p.inv.set("Head_010_Common", 1);
+  cli("pkclo:open", p, { id: "w1" });
+  const ui = last(p, "pkclo:ui");
+  eq(ui.mode, "wardrobe"); eq(ui.items.map((x) => x.id), ["Head_010_Common"]);
+  cli("pkclo:wear", p, { id: "Head_010_Common" }); await flush();
+  eq(p.worn.Head, "Head_010_Common");
+  cli("pkclo:wear", p, { id: "Face_004_Common" }); await flush();
+  yes(/ไม่มีชุดนี้/.test(last(p, "pkclo:toast").msg));
+  p.at.x = 5000;
+  cli("pkclo:open", p, { id: "w1" });
+  yes(/ไกล/.test(last(p, "pkclo:toast").msg));
+});
+t("sets: save plain + bag, bag shows a virtual item, wear from the bag, delete removes it", async () => {
+  const { w, p, cli } = setup({ data: WARD });
+  p.inv.set("Head_010_Common", 1); p.worn.Head = "Head_010_Common";
+  p.inv.set("Outfit_001_Basic", 1); p.worn.Outfit = "Outfit_001_Basic";
+  cli("pkclo:open", p, { id: "w1" });
+  cli("pkclo:setSave", p, { name: "ชุดที่ 1", bag: false });
+  cli("pkclo:setSave", p, { name: "ชุดไปเรียน", bag: true });
+  const sets = last(p, "pkclo:ui").sets;
+  eq(sets.map((x) => [x.name, x.count, x.inBag]), [["ชุดที่ 1", 2, false], ["ชุดไปเรียน", 2, true]]);
+  const v = w.bag.run("virtualView")(p).filter((x) => x.id.startsWith("v:clothes:"));
+  eq(v.map((x) => x.label), ["ชุดไปเรียน"], "only bag sets in the bag");
+  // ถอดหมด แล้วใส่เซตจากกระเป๋า
+  delete p.worn.Head; delete p.worn.Outfit;
+  w.bag.run("runVirtual")(p, v[0].id, "v:wear"); await flush();
+  eq([p.worn.Head, p.worn.Outfit], ["Head_010_Common", "Outfit_001_Basic"]);
+  eq(w.clo.run("playersData")["c:1002"].lastSet, sets[1].id, "remembers last set");
+  cli("pkclo:setDel", p, { id: sets[1].id });
+  eq(w.bag.run("virtualView")(p).filter((x) => x.id.startsWith("v:clothes:")).length, 0);
+  eq(w.clo.run("playersData")["c:1002"].lastSet, undefined);
+});
+t("sets belong to the character: another character cannot wear / delete them", async () => {
+  const { w, p, cli } = setup({ data: WARD });
+  p.inv.set("Head_010_Common", 1); p.worn.Head = "Head_010_Common";
+  cli("pkclo:open", p, { id: "w1" });
+  cli("pkclo:setSave", p, { name: "A", bag: true });
+  const id = last(p, "pkclo:ui").sets[0].id;
+  const other = w.mkP(3, { at: { x: 50, y: 0, z: 95 } });
+  cli("pkclo:open", other, { id: "w1" });
+  cli("pkclo:setDel", other, { id });
+  yes(w.clo.run("setsData")[id], "still there");
+  eq(w.bag.run("virtualView")(other).filter((x) => x.id.startsWith("v:clothes:")).length, 0);
+});
+t("last set is worn again after the character loads", async () => {
+  const { w, p, cli } = setup({ data: WARD });
+  p.inv.set("Neck_005_Common", 1); p.worn.Neck = "Neck_005_Common";
+  cli("pkclo:open", p, { id: "w1" });
+  cli("pkclo:setSave", p, { name: "A", bag: false });
+  const id = last(p, "pkclo:ui").sets[0].id;
+  cli("pkclo:setWear", p, { id }); await flush();
+  delete p.worn.Neck;
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: p }, character: { id: 1002 } });
+  await flush();
+  eq(p.worn.Neck, "Neck_005_Common");
+  yes(/ใส่เซตชุดล่าสุด/.test(last(p, "pkclo:toast").msg));
+});
+t("wheel F4: take off one piece, put it back", async () => {
+  const { p, cli } = setup();
+  p.inv.set("Head_010_Common", 1); p.worn.Head = "Head_010_Common";
+  cli("pkclo:wheelOpen", p);
+  eq(last(p, "pkclo:wheel").slots.find((s) => s.id === "Head").item.id, "Head_010_Common");
+  cli("pkclo:off", p, { slot: "Head" }); await flush();
+  eq(p.worn.Head, undefined);
+  eq(last(p, "pkclo:wheel").slots.find((s) => s.id === "Head").item.back, true);
+  cli("pkclo:on", p, { slot: "Head" }); await flush();
+  eq(p.worn.Head, "Head_010_Common");
+});
+
+// ---------------- ร้านตัดผม ----------------
+const BARBER = { "points.json": { list: [{ id: "b1", kind: "barber", name: "ร้านตัดผม 1", x: 50, y: 0, z: 0, areaId: "Overland", rangeCm: 150, seat: { x: 50, y: 0, z: 0, yaw: 0 } }] } };
+t("barber: sit, save → look saved on the character (keeps the pronoun from Portkey_creator)", async () => {
+  const { w, p, cli } = setup({ data: BARBER, oldLook: { version: 5, pronoun: "wizard", presets: { a: 1 } } });
+  cli("pkclo:open", p, { id: "b1" });
+  eq(last(p, "pkclo:barber").id, "b1");
+  cli("pkclo:barberSave", p);
+  w.fire("Portkey_Clothes", "playerAppearanceChanged", p, { version: 5, presets: { hairStyle: "x" } });
+  await flush();
+  const m = w.meta.pop();
+  eq([m[0], m[1], m[2].pronoun, m[2].presets.hairStyle], [1002, "look", "wizard", "x"]);
+  yes(/บันทึกหน้าตาใหม่แล้ว/.test(last(p, "pkclo:toast").msg));
+});
+t("barber: seat in use by someone else", async () => {
+  const { w, p, cli } = setup({ data: BARBER });
+  const q = w.mkP(3, { at: { x: 50, y: 0, z: 95 } });
+  cli("pkclo:open", p, { id: "b1" });
+  cli("pkclo:open", q, { id: "b1" });
+  yes(/มีคนนั่ง/.test(last(q, "pkclo:toast").msg));
+  cli("pkclo:closed", p);
+  cli("pkclo:open", q, { id: "b1" });
+  eq(last(q, "pkclo:barber").id, "b1");
+});
+
+// ---------------- หน้าแอดมิน ----------------
+t("admin: add / edit / move / remove a line; bad code refused; non-clothes shop refused", async () => {
+  const { w, act, admin, p, open } = setup({ lines: {} });
+  yes(/วางขาย/.test(act("lineSave", { shop: "s1", id: "Head_010_Common", name: "หมวกพ่อมด", price: 200, houses: ["Gryffindor", "Nope"] })));
+  act("lineSave", { shop: "s1", id: "Neck_005_Common", price: "120" });
+  eq(w.clo.run("linesData").s1.map((x) => [x.id, x.name, x.price, x.houses]), [["Head_010_Common", "หมวกพ่อมด", 200, ["Gryffindor"]], ["Neck_005_Common", "Neck 005 Common", 120, []]]);
+  yes(/แก้/.test(act("lineSave", { shop: "s1", id: "Head_010_Common", name: "หมวก", price: 250, houses: [] })));
+  act("lineMove", { shop: "s1", id: "Neck_005_Common", dir: "up" });
+  eq(w.clo.run("linesData").s1.map((x) => x.id), ["Neck_005_Common", "Head_010_Common"]);
+  yes(act("lineSave", { shop: "s1", id: "Wand_Oak", price: 1 }).error, "not a clothes slot");
+  yes(act("lineSave", { shop: "nope", id: "Head_010_Common", price: 1 }).error);
+  open();
+  act("lineDel", { shop: "s1", id: "Neck_005_Common" });
+  eq(last(p, "pkclo:ui").items.map((x) => x.id), ["Head_010_Common"], "open shop window refreshed");
+  const st = w.page("clothes").state(admin);
+  eq(st.shops.map((x) => [x.id, x.lines.length]), [["s1", 1]]);
+  eq(st.gear.Outfit, ["Outfit_001_Basic", "Outfit_014_Common", "Outfit_022_Common", "Vest1_Common"], "gear list from Portkey_Dormitory");
+});
+t("admin: no permission → refused", async () => {
+  const { act } = setup({ perms: () => false });
+  yes(act("lineSave", { shop: "s1", id: "Head_010_Common", price: 1 }).error);
+});
+t("admin try-on before selling: worn on the admin, ending puts the old piece back", async () => {
+  const { w, act, admin } = setup();
+  admin.inv.set("Head_010_Common", 1); admin.worn.Head = "Head_010_Common";
+  act("tryOn", { id: "Head_010_Common" }); await flush();
+  act("fitView", { on: true });
+  eq(last(admin, "pkclo:fit").on, true);
+  act("tryOn", { id: "Back_003_Common" }); await flush();
+  eq(admin.worn.Back, "Back_003_Common");
+  act("fitView", { on: false }); await flush();
+  eq(admin.worn.Back, undefined);
+  yes(!admin.inv.has("Back_003_Common"), "trial piece removed from the admin");
+  eq(admin.worn.Head, "Head_010_Common");
+});
+t("admin try-on that does not show → hidden in the shared list (Portkey_Dormitory)", async () => {
+  const { w } = setup();
+  const a2 = w.mkP(5, { name: "Admin2", invisible: ["Face_004_Common"] });
+  w.page("clothes").act(a2, "tryOn", { id: "Face_004_Common" }); await flush();
+  eq(w.hidden.M, ["Face_004_Common"]);
+  yes(w.toasts.some((x) => /ซ่อนจากรายการชาย/.test(x[1])), JSON.stringify(w.toasts));
+  yes(!a2.inv.has("Face_004_Common"), "removed again");
+  eq(w.page("clothes").state(a2).hidden.M, ["Face_004_Common"]);
+});
+t("admin points: create here, rename, range, delete; settings: bad key refused", async () => {
+  const { w, act } = setup();
+  yes(/ตู้เสื้อผ้า 1/.test(act("here", { kind: "wardrobe" })));
+  act("here", { kind: "barber" });
+  const pts = w.clo.run("pointsData").list;
+  eq(pts.map((x) => x.kind), ["wardrobe", "barber"]);
+  yes(pts[1].seat, "barber has a seat");
+  act("ptSave", { id: pts[0].id, name: "ตู้หอ", rangeCm: 300 });
+  eq([pts[0].name, pts[0].rangeCm], ["ตู้หอ", 300]);
+  act("ptDel", { id: pts[0].id });
+  eq(w.clo.run("pointsData").list.length, 1);
+  yes(act("settingsSave", { keys: { use: "t", wheel: "f4" } }).error, "T = chat");
+  yes(act("settingsSave", { keys: { use: "e", wheel: "f4" } }).error, "E = shop key");
+  yes(act("settingsSave", { keys: { use: "f4", wheel: "f4" } }).error, "same key");
+  eq(act("settingsSave", { keys: { use: "g", wheel: "f7" }, rangeCm: 250, maxSets: 5, camera: false }), "บันทึกการตั้งค่าแล้ว");
+  eq(w.clo.run("[settings.keys.use, settings.keys.wheel, settings.rangeCm, settings.maxSets, settings.camera]"), ["g", "f7", 250, 5, false]);
+});
+t("admin page: clothes shop list comes from Portkey_Shop (only kind = clothes)", async () => {
+  const { w, admin } = setup({ shops: [SHOP(), SHOP({ id: "s2", name: "ร้านขนม", kind: undefined })] });
+  eq(w.page("clothes").state(admin).shops.map((x) => x.name), ["ร้านชุดมาดาม"]);
+  eq(w.perms.find((x) => x[0] === "Portkey_Clothes")[1], ["manage"]);
+});
+
+// ---------------- /clothescheck ----------------
+t("/clothescheck prints the state in chat", async () => {
+  const { w, p, open, cli } = setup({ data: WARD });
+  open(); cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  const text = w.chat.filter((x) => x[0] === 2).map((x) => x[1]).join("\n");
+  yes(/clothescheck · Portkey_Clothes v1\.0\.0/.test(text), text);
+  yes(/ตัวละคร #1002 ✅/.test(text), text);
+  yes(/ชุดที่ซื้อแล้ว 1 ชิ้น/.test(text), text);
+  yes(/ร้านชุด 1 ร้าน \(ชุดที่ขายรวม 2\)/.test(text), text);
+  yes(/ตู้หอพัก 0\.0 ม\. \(อยู่ในระยะ/.test(text), text);
+});
+
+// ---------------- เก็บไฟล์ ----------------
+t("data saved under data/Portkey_Clothes (not in the resource folder)", async () => {
+  const { w, act } = setup({ lines: {} });
+  act("lineSave", { shop: "s1", id: "Head_010_Common", price: 5 });
+  yes(fs.existsSync(path.join(w.dataDir("Portkey_Clothes"), "lines.json")));
+  yes(!fs.existsSync(path.join(w.tmp, "resources", "Portkey_Clothes", "data")));
+});
+t("works without Portkey_Dormitory: reads the game gear list itself", async () => {
+  const { w, admin } = setup({ noDorm: true });
+  eq(w.page("clothes").state(admin).gear.Back, ["Back_003_Common"]);
+  eq(w.page("clothes").state(admin).dormOk, false);
+});
+
+done();

@@ -1,0 +1,55 @@
+/* =========================================================
+   ธีมร้านชุด / ตู้เสื้อผ้า / วงล้อ: สีเดียวกับเมนูแอดมิน F6 (Portkey_Admin v1.5.0)
+   น้ำเงินเข้ม กรอบทอง อัญมณีสีฟ้าเรืองแสง · อยากเปลี่ยนสี แก้ตัวแปรด้านล่าง
+   ========================================================= */
+:root {
+  --bg: #0c1a26; --panel: #132636; --panel-2: #1b3446; --tile: #0f2130; --line: #2c4658;
+  --gold: #f3d58e; --gold-frame: #d9b46a; --gold-dark: #6d5a34; --cyan: #5fd4e8;
+  --text: #e9e2cf; --muted: #8fa3ad; --bad: #e06b6b; --ok: #4ade80; --input: #0a1520;
+  --title-font: "Palatino Linotype", "Book Antiqua", Georgia, "Leelawadee UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; color: var(--text); overflow: hidden; user-select: none;
+  font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; font-size: 14px; }
+button { font: inherit; cursor: pointer; }
+.hide { display: none !important; }
+.muted { color: var(--muted); font-size: 12.5px; }
+
+/* กรอบทองสองชั้น + มุมหัก + อัญมณีฟ้า (แบบเมนูแอดมินเดิม) */
+.panel { position: absolute; display: flex; flex-direction: column; overflow: visible;
+  background: radial-gradient(ellipse at 50% 0%, var(--panel-2), var(--bg) 60%);
+  border: 2px solid var(--gold-frame); border-radius: 6px;
+  box-shadow: 0 0 0 1px #3d2f17, 0 0 0 5px rgba(12, 26, 38, .92), 0 0 0 6px rgba(217, 180, 106, .5), 0 20px 60px rgba(0, 0, 0, .7), inset 0 0 40px rgba(95, 212, 232, .08); }
+.panel .corner { position: absolute; width: 26px; height: 26px; border: 2px solid var(--gold); pointer-events: none; z-index: 2; }
+.panel .tl { left: -4px; top: -4px; border-right: none; border-bottom: none; }
+.panel .tr { right: -4px; top: -4px; border-left: none; border-bottom: none; }
+.panel .bl { left: -4px; bottom: -4px; border-right: none; border-top: none; }
+.panel .br { right: -4px; bottom: -4px; border-left: none; border-top: none; }
+.panel .gem { position: absolute; width: 12px; height: 12px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px var(--cyan); border: 2px solid var(--gold-frame); pointer-events: none; z-index: 2; }
+.panel .gem.t { left: 50%; top: -8px; margin-left: -6px; }
+.panel .gem.b { left: 50%; bottom: -8px; margin-left: -6px; }
+.panel .gem.l { left: -8px; top: 50%; margin-top: -6px; }
+.panel .gem.r { right: -8px; top: 50%; margin-top: -6px; }
+
+header { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; flex: 1; font-family: var(--title-font); color: var(--gold); font-size: 21px; letter-spacing: 2px; text-shadow: 0 0 8px rgba(243, 213, 142, .35);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip { border: 1px solid var(--gold-dark); background: var(--panel-2); border-radius: 999px; padding: 3px 11px; font-size: 13px; white-space: nowrap; }
+.chip.gold { border-color: var(--gold-frame); color: var(--gold); font-weight: 600; }
+.x { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--gold-dark); background: transparent; color: var(--gold); }
+
+.pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 18px 0; }
+.pills button { padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.pills button.on { border-color: var(--cyan); color: #cff4fa; background: #12303d; }
+
+.btn { border: 1px solid var(--cyan); color: #cff4fa; background: transparent; border-radius: 6px; padding: 5px 11px; font-size: 13px; }
+.btn.gold { background: linear-gradient(#e9c97a, #c79f4f); color: #1a1408; border-color: var(--gold); font-weight: 700; }
+.btn.bad { border-color: var(--bad); color: var(--bad); }
+.btn:disabled { opacity: .45; cursor: default; }
+input { background: var(--input); border: 1px solid var(--line); color: var(--text); border-radius: 5px; padding: 7px 9px; font: inherit; }
+
+.toast { position: fixed; left: 50%; bottom: 40px; transform: translate(-50%, 20px); opacity: 0; transition: .2s; pointer-events: none; z-index: 50;
+  background: rgba(12, 26, 38, .95); border: 1px solid var(--gold-frame); color: var(--text); border-radius: 8px; padding: 9px 16px; font-size: 14px; max-width: 80vw; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.bad { border-color: var(--bad); color: #ffd0d0; }
+kbd { border: 1px solid var(--gold-frame); color: var(--gold); border-radius: 4px; padding: 0 6px; font-family: inherit; }

@@ -1,0 +1,1087 @@
+// =====================================================================
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
+// ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
+// - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
+// - รายชื่อชุดของเกม + ชุดที่ซ่อนไว้ ใช้ร่วมกับ Portkey_Dormitory (เมนูชุดประจำบ้าน)
+// - ข้อมูลผู้เล่นผูกกับตัวละครของ HMP Foundations (character id) ไม่ใช่ player id ที่เซิร์ฟแจก
+// - ชุดคือ gear ของตัวเกม (ช่อง Outfit / Back / Head / Neck / Hand / Face) ใส่ด้วย player.gear ของ ArcaneMP
+// เซิร์ฟเวอร์ตัดสินทุกอย่าง ฝั่งผู้เล่นแค่แสดงผลและส่งคำขอมา
+// =====================================================================
+
+const fs = require("fs");
+const path = require("path");
+
+const RES = "Portkey_Clothes";
+const VERSION = "1.0.0";
+const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory";
+const PAGE_ID = "clothes";
+
+// ---------------------------------------------------------------------
+// resource อื่น (ไม่มีตัวไหนก็ไม่พัง แค่ส่วนนั้นใช้ไม่ได้)
+// ---------------------------------------------------------------------
+function exp(name, check) { try { const a = Exports.get(name, "api"); return a && (!check || typeof a[check] === "function") ? a : null; } catch { return null; } }
+const host = () => exp(HOST, "registerPage");
+const bag = () => exp(BAG, "money");
+const shopApi = () => exp(SHOP, "shops");
+const dorm = () => exp(DORM, "houseOf");
+function hmpCore() { try { return typeof Imports === "object" && Imports && typeof Imports.get === "function" ? Imports.get("hmp-core") || null : null; } catch { return null; } }
+
+const PERMS = [["manage", "จัดการร้านชุด ตู้เสื้อผ้า ร้านตัดผม"]];
+const can = (player, perm) => { const h = host(); try { return !!(h && h.can(player, `${RES}.${perm}`)); } catch { return false; } };
+const log = (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
+const adminToast = (player, text, ok = true) => { try { host() && host().notify(player, text, ok); } catch { /* ไม่เป็นไร */ } };
+function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+function toast(player, text, ok = true) { send(player, "pkclo:toast", { msg: text, ok }); }
+function say(player, text, ok = true) { try { Chat.sendToPlayer(player, text, { author: "👗 ร้านชุด", color: ok ? 0xe0b04fff : 0xe06b6bff }); } catch { toast(player, text, ok); } }
+const allOnline = () => { try { return PlayerManager.getAll() || []; } catch { return []; } };
+const nameOf = (player) => { try { return String(player.nickname || player.name || ""); } catch { return ""; } };
+// ตัวผู้เล่นที่ sixski-admin ส่งมาอาจเป็นคนละอ็อบเจกต์กับตัวจริง (ส่งไปเครื่องไม่ถึง) = หาตัวจริงจากรายชื่อออนไลน์
+const selfOf = (a) => allOnline().find((x) => x === a) || allOnline().find((x) => a && x.id === a.id) || allOnline().find((x) => a && nameOf(x) && nameOf(x) === nameOf(a)) || a;
+
+// v1.0.0 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkclo:*) จำกัดความถี่ · เกิน = แจ้งระบบเฝ้าระวังของ sixski-admin
+const RATE = { "pkclo:buy": [10, 10000], "pkclo:try": [40, 10000], "pkclo:wear": [40, 10000], "pkclo:setSave": [10, 10000], "pkclo:opt": [200, 10000], "pkclo:spin": [200, 5000] };
+const rateSeen = new Map();
+function rateOk(player, name) {
+  const [max, ms] = RATE[name] || [60, 5000];
+  const g = exp(HOST, "rate");
+  try { if (g) return g.rate(player, name, max, ms, { res: RES }); } catch (e) { console.error(`[${RES}] rate failed: ${e && e.message}`); }
+  const k = `${player && player.id}|${name}`, t = Date.now(), a = (rateSeen.get(k) || []).filter((x) => x > t - ms); a.push(t); rateSeen.set(k, a);
+  return a.length <= max;
+}
+function onClient(name, fn) {
+  Events.onClient(name, (player, raw) => {
+    try { if (!rateOk(player, name)) return; } catch (e) { console.error(`[${RES}] guard ${name} failed: ${e && e.message}`); }
+    let p = raw;
+    if (typeof p === "string") { try { p = JSON.parse(p); } catch { p = {}; } }
+    return fn(player, p && typeof p === "object" ? p : {});
+  });
+}
+
+// ---------------------------------------------------------------------
+// ที่เก็บไฟล์ (data\Portkey_Clothes\)
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const RES_DIR = findResDir();
+const DATA_DIR = path.join(RES_DIR, "..", "..", "data", RES);
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; } }
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+const stores = {};
+function store(name, fallback) {
+  const file = path.join(DATA_DIR, name + ".json");
+  const data = fs.existsSync(file) ? readJson(file, fallback) : fallback;
+  stores[name] = { file, data: data && typeof data === "object" ? data : fallback, timer: null };
+  return stores[name].data;
+}
+function save(name) {
+  const s = stores[name];
+  if (!s || s.timer) return;
+  s.timer = setTimeout(() => { s.timer = null; try { writeJson(s.file, s.data); } catch (e) { console.error(`[${RES}] save ${name} failed: ${e.message}`); } }, 1500);
+}
+function flushAll() { for (const s of Object.values(stores)) { if (s.timer) { clearTimeout(s.timer); s.timer = null; } try { writeJson(s.file, s.data); } catch (e) { console.error(`[${RES}] save failed: ${e.message}`); } } }
+
+// ---------------------------------------------------------------------
+// ช่องชุด = ช่อง gear ของเกม (ไม่มีช่องรองเท้า: รองเท้ามากับชุด)
+// ---------------------------------------------------------------------
+const SLOTS = [
+  { id: "Outfit", th: "ชุด", icon: "🧥" },
+  { id: "Back", th: "ผ้าคลุม", icon: "🧙" },
+  { id: "Head", th: "หมวก", icon: "🎩" },
+  { id: "Neck", th: "ผ้าพันคอ", icon: "🧣" },
+  { id: "Hand", th: "ถุงมือ", icon: "🧤" },
+  { id: "Face", th: "แว่นตา", icon: "👓" },
+];
+const SLOT_IDS = SLOTS.map((s) => s.id);
+const GEAR_RX = /^[A-Za-z0-9][A-Za-z0-9-]{0,40}_[A-Za-z0-9_-]{1,60}$/;
+// ชุดจากม็อด Stylish Slytherin Uniforms (CurseForge 1276644): ทุกชิ้นอยู่ช่องชุด (Outfit)
+const MOD_OUTFIT_IDS = new Set(["Casual-vest1_Common", "Casual-vest2_Common", "Jacket-pants1_Common", "Jacket-pants2_Common", "Jacket-skirt_Common", "Jacket1_Common", "Jacket2_Common", "Vest-pants_Common", "Vest-skirt1_Common", "Vest-skirt2_Common", "Vest1_Common", "Vest2_Common"]);
+function slotOf(id) { if (MOD_OUTFIT_IDS.has(String(id || ""))) return "Outfit"; const p = String(id || "").split("_")[0].toLowerCase(); return SLOT_IDS.find((s) => s.toLowerCase() === p) || ""; }
+const isGear = (id) => GEAR_RX.test(String(id || "")) && !!slotOf(id);
+const prettyGear = (id) => String(id || "").replace(/_/g, " ");
+
+// ---------------------------------------------------------------------
+// ข้อมูล
+// ---------------------------------------------------------------------
+const KEY_RX = /^([a-z0-9]|f([1-9]|1[0-2])|num[0-9]|insert|pagedown|delete|end)$/;
+const SETTINGS_DEFAULT = { keys: { use: "f", wheel: "f4" }, rangeCm: 200, maxSets: 10, camera: true };
+const settings = store("settings", JSON.parse(JSON.stringify(SETTINGS_DEFAULT)));
+if (!settings.keys || typeof settings.keys !== "object") settings.keys = { ...SETTINGS_DEFAULT.keys };
+for (const k of Object.keys(SETTINGS_DEFAULT.keys)) if (!KEY_RX.test(String(settings.keys[k] || ""))) settings.keys[k] = SETTINGS_DEFAULT.keys[k];
+settings.rangeCm = Math.max(50, Math.min(1000, Number(settings.rangeCm) || 200));
+settings.maxSets = Math.max(1, Math.min(30, Math.trunc(Number(settings.maxSets) || 10)));
+if (typeof settings.camera !== "boolean") settings.camera = true;
+
+// จุดตู้เสื้อผ้า / ร้านตัดผม: { id, kind: "wardrobe"|"barber", name, x, y, z (ระดับเท้า), yaw, areaId, rangeCm, seat?: { x, y, z, yaw }, by, at }
+// ร้านชุดไม่มีจุดของตัวเอง ใช้ NPC ของ Portkey_Shop
+const POINT_KINDS = ["wardrobe", "barber"];
+const KIND_TH = { wardrobe: "ตู้เสื้อผ้า", barber: "ร้านตัดผม" };
+const pointsData = store("points", { list: [] });
+if (!Array.isArray(pointsData.list)) pointsData.list = [];
+pointsData.list = pointsData.list.filter((x) => x && POINT_KINDS.includes(x.kind) && [x.x, x.y, x.z].every(Number.isFinite));
+// ชุดที่วางขาย แยกตามร้าน (id ร้านของ Portkey_Shop): { <shopId>: [{ id (gear), name, price, houses: [] (ว่าง = ทุกบ้าน) }] }
+const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
+const HOUSE_TH = { Gryffindor: "กริฟฟินดอร์", Hufflepuff: "ฮัฟเฟิลพัฟ", Ravenclaw: "เรเวนคลอ", Slytherin: "สลิธีริน" };
+const cleanHouses = (v) => (Array.isArray(v) ? HOUSES.filter((h) => v.includes(h)) : []);
+const clean = (v, n) => String(v ?? "").replace(/[<>]/g, "").trim().slice(0, n);
+const MAX_PRICE = 10000000;
+const cleanPrice = (v) => Math.max(0, Math.min(MAX_PRICE, Math.trunc(Number(v) || 0)));
+const linesData = store("lines", {});
+for (const k of Object.keys(linesData)) {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || !Array.isArray(linesData[k])) { delete linesData[k]; continue; }
+  const seen = new Set();
+  linesData[k] = linesData[k].filter((x) => x && isGear(x.id) && !seen.has(x.id) && seen.add(x.id))
+    .map((x) => ({ id: x.id, name: clean(x.name, 40) || prettyGear(x.id), price: cleanPrice(x.price), houses: cleanHouses(x.houses) }));
+}
+// ลิงก์รูปชุดที่แอดมินวางเอง: { <gear id>: "https://....webp" } (ใช้ก่อนรูปอัตโนมัติจากเว็บ)
+const picsData = store("pics", {});
+const PIC_RX = /^https:\/\/[^\s"'<>]{4,380}\.(webp|png|jpe?g)(\?[^\s"'<>]{0,80})?$/i;
+const picOf = (id) => (typeof picsData[id] === "string" && PIC_RX.test(picsData[id]) ? picsData[id] : "");
+// ตัวละคร: "c:<character id>" -> { name, owned: [gear], trial: { id, had } | null, lastSet }
+const playersData = store("players", {});
+// เซตชุด: setId -> { owner: "c:<character id>", name, gear: { slot: id | "" }, at, bag: bool }
+const setsData = store("sets", {});
+const SET_RX = /^s[a-z0-9]{6,20}$/;
+for (const k of Object.keys(setsData)) if (!SET_RX.test(k) || !setsData[k] || typeof setsData[k].gear !== "object") delete setsData[k];
+
+const newId = (p) => p + Date.now().toString(36).slice(-6) + Math.floor(Math.random() * 46656).toString(36).padStart(3, "0");
+const pointById = (id) => pointsData.list.find((x) => x.id === id) || null;
+const linesOf = (shopId) => linesData[shopId] || [];
+function gearName(id) {
+  for (const list of Object.values(linesData)) { const l = list.find((x) => x.id === id); if (l && l.name) return l.name; }
+  return prettyGear(id);
+}
+
+// ร้านชุดของ Portkey_Shop (ประเภท "clothes")
+function clothesShops() {
+  const s = shopApi();
+  if (!s) return [];
+  try { return (s.shops() || []).filter((x) => x && x.kind === "clothes").map((x) => ({ id: String(x.id), name: String(x.name || "ร้านชุด") })); } catch { return []; }
+}
+const shopById = (id) => clothesShops().find((x) => x.id === id) || null;
+function nearShop(player, shopId) {
+  const s = shopApi();
+  if (!s || typeof s.inRange !== "function") return false;
+  try { return !!s.inRange(player, shopId); } catch { return false; }
+}
+
+// ---------------------------------------------------------------------
+// ใครเป็นใคร: ผูกข้อมูลกับตัวละครของ HMP Foundations (character id)
+// ไม่มี Foundations เลย = ใช้บัญชี (accountId) แทน · ไม่ใช้ player id ที่เซิร์ฟแจก
+// ---------------------------------------------------------------------
+const charOf = new Map();   // player.id -> character id (จาก hmp:character:loaded) ใช้แค่ระหว่างออนไลน์
+function charId(player) {
+  if (!player) return "";
+  const c = charOf.get(player.id);
+  if (c) return c;
+  try { const core = hmpCore(); const ch = core && core.characters && typeof core.characters.active === "function" ? core.characters.active(player) : null; if (ch && ch.id !== undefined && ch.id !== null) return String(ch.id); } catch { /* ไม่เป็นไร */ }
+  return "";
+}
+function recKey(player) {
+  const c = charId(player);
+  if (c) return `c:${c}`;
+  if (hmpCore()) return "";   // มี Foundations แต่ยังไม่ได้เลือกตัวละคร = ยังไม่รู้ว่าเป็นใคร
+  let acc = "";
+  try { acc = String(player.accountId || ""); } catch { acc = ""; }
+  return acc ? `a:${acc}` : "";
+}
+function rec(player) {
+  const k = recKey(player);
+  if (!k) return null;
+  let r = playersData[k];
+  if (!r) { r = playersData[k] = { name: nameOf(player), owned: [], trial: null }; save("players"); }
+  if (!Array.isArray(r.owned)) r.owned = [];
+  const n = nameOf(player);
+  if (n && r.name !== n) { r.name = n; save("players"); }
+  return r;
+}
+// เพศ (M/F) + บ้าน ของผู้เล่น ใช้เลือกรูปชุดจากเว็บ เช่น UI_T_GA_Back_003_M_Hufflepuff
+function genderOf(player) { try { return String(player.gender || "") === "female" ? "F" : "M"; } catch { return "M"; } }
+function houseOf(player) {
+  const d = dorm();
+  if (d) { try { const h = String(d.houseOf(player) || ""); return HOUSES.includes(h) ? h : ""; } catch { /* ไม่เป็นไร */ } }
+  try { const h = String(player.house || ""); return HOUSES.includes(h) ? h : ""; } catch { return ""; }
+}
+const whoOf = (player) => ({ g: genderOf(player), house: houseOf(player) });
+const forHouse = (line, house) => !line.houses || !line.houses.length || (!!house && line.houses.includes(house));
+// แอดมินที่จัดการร้านได้ เห็นชุดของทุกบ้านในร้าน (มีป้ายบอกบ้าน)
+const shopSees = (player, line) => forHouse(line, houseOf(player)) || can(player, "manage");
+
+// ---------------------------------------------------------------------
+// ตำแหน่ง
+// ---------------------------------------------------------------------
+const FEET = 95;
+function posOf(player) {
+  let loc = null, p = null;
+  try { loc = typeof player.location === "function" ? player.location() : null; } catch { /* ยังไม่พร้อม */ }
+  try { p = player.position; } catch { /* ยังไม่พร้อม */ }
+  const src = (p && typeof p.x === "number" ? p : null) || (loc && loc.position && typeof loc.position.x === "number" ? loc.position : null) || loc;
+  if (!src || typeof src.x !== "number") return null;
+  return { x: src.x, y: src.y, z: src.z, yaw: (loc && loc.yaw) || 0, areaId: (loc && loc.areaId) || "Overland" };
+}
+function distTo(player, pt) {
+  const p = posOf(player);
+  if (!p || !pt) return Infinity;
+  if (pt.areaId && p.areaId && pt.areaId !== p.areaId) return Infinity;
+  if (Math.abs(p.z - FEET - pt.z) >= 300) return Infinity;
+  return Math.hypot(p.x - pt.x, p.y - pt.y);
+}
+// เผื่อระยะตอนส่งข้อมูลช้า 150 ซม.
+const nearPoint = (player, pt) => distTo(player, pt) <= (pt.rangeCm || settings.rangeCm) + 150;
+
+// ทำคำสั่งเปลี่ยนชุดของแต่ละคนทีละอัน (ลองดู / ถอดคืน ไม่ซ้อนกัน)
+const chains = new Map();
+function queued(player, fn) {
+  const prev = chains.get(player.id) || Promise.resolve();
+  const next = prev.catch(() => {}).then(fn);
+  chains.set(player.id, next);
+  next.finally(() => { if (chains.get(player.id) === next) chains.delete(player.id); }).catch(() => {});
+  return next;
+}
+
+// ---------------------------------------------------------------------
+// ใส่ / ถอด gear ของเกม (ทุกอย่างเป็น Promise)
+// ---------------------------------------------------------------------
+const errText = (e) => (e && (e.code || e.message)) || String(e || "");
+function nativeOf(player, slot) { try { return player.gear.available(slot) || []; } catch { return []; } }
+function equippedMap(player) { try { return player.gear.equipped() || {}; } catch { return {}; } }
+function wornId(player, slot) {
+  const m = equippedMap(player);
+  const key = Object.keys(m).find((k) => k.toLowerCase() === slot.toLowerCase());
+  const g = key ? m[key] : null;
+  return g && g.itemId ? g : null;
+}
+const ownsNative = (player, id) => nativeOf(player, slotOf(id)).some((g) => g && g.itemId === id);
+const gearReady = (player) => { try { return !!player.gear && player.gear.slots().length > 0; } catch { return false; } };
+function giveNative(player, id) {
+  return new Promise((resolve, reject) => {
+    try {
+      player.inventory.give(id, 1, { identified: true }, async (e, r) => {
+        if (e) return reject(e);
+        try { if (r && r.revision) await player.inventory.waitForRevision(r.revision); } catch { /* ใส่ต่อได้ */ }
+        resolve();
+      });
+    } catch (e) { reject(e); }
+  });
+}
+function equipP(player, id, variation) {
+  return new Promise((resolve, reject) => {
+    try { player.gear.equip(id, variation ? { variation } : {}, (e) => (e ? reject(e) : resolve())); } catch (e) { reject(e); }
+  });
+}
+function unequipP(player, slot) {
+  return new Promise((resolve, reject) => {
+    try { player.gear.unequip(slot, (e) => (e && e.code !== "GEAR_SLOT_EMPTY" ? reject(e) : resolve())); } catch (e) { reject(e); }
+  });
+}
+function removeOne(player, id) {
+  return new Promise((resolve) => { try { player.inventory.remove(id, 1, {}, () => resolve()); } catch { resolve(); } });
+}
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+// ชุดที่กำลังลอง (ยังไม่ได้ซื้อ) อยู่ในกระเป๋าเกมชั่วคราว: ไม่นับว่ามีแล้ว
+const trials = new Map();   // player.id -> { id, slot, prev, had }
+const trialOnly = (player, id) => { const t = trials.get(player.id); return !!(t && t.id === id && !t.had); };
+const ownedList = (player) => { const r = rec(player); return r ? r.owned : []; };
+const owns = (player, id) => ownedList(player).includes(id) || (ownsNative(player, id) && !trialOnly(player, id));
+// ใส่ชิ้นที่เป็นของผู้เล่น (ถ้าในเกมหายไป เช่น เพิ่งเข้าเซิร์ฟ ให้คืนก่อนแล้วใส่)
+async function wear(player, id) {
+  if (!ownsNative(player, id)) await giveNative(player, id);
+  await equipP(player, id);
+}
+
+// ---------------------------------------------------------------------
+// ลองใส่ (ร้านชุด / แอดมินลองก่อนวางขาย): ใส่ชั่วคราว ปิดร้านแล้วคืนชิ้นเดิม
+// ---------------------------------------------------------------------
+async function endTrial(player, keep) {
+  const t = trials.get(player.id);
+  if (!t) return;
+  trials.delete(player.id);
+  const r = rec(player);
+  if (r) { r.trial = null; save("players"); }
+  if (keep) return;
+  try { if (t.prev) await equipP(player, t.prev.itemId, t.prev.variation); else await unequipP(player, t.slot); } catch { /* ไม่เป็นไร */ }
+  const mine = () => ownedList(player).includes(t.id);
+  if (!t.had && !mine()) {
+    await removeOne(player, t.id);
+    // เอาออกไม่สำเร็จ (เกมยังไม่อัปเดต) = ลองอีกครั้ง
+    if (ownsNative(player, t.id)) { await wait(1000); if (!mine() && ownsNative(player, t.id)) await removeOne(player, t.id); }
+  }
+}
+async function tryOn(player, id) {
+  await endTrial(player, false);
+  const slot = slotOf(id);
+  const had = owns(player, id);
+  const prev = wornId(player, slot);
+  const t = { id, slot, prev: prev ? { itemId: prev.itemId, variation: prev.variation } : null, had };
+  trials.set(player.id, t);
+  const r = rec(player);
+  if (r) { r.trial = { id, had }; save("players"); }
+  try {
+    if (!ownsNative(player, id)) await giveNative(player, id);
+    await equipP(player, id);
+  } catch (e) {
+    await endTrial(player, false);
+    throw e;
+  }
+}
+// ออกเกมระหว่างลองใส่: เข้ามาใหม่ เอาชิ้นที่ลองออก
+function cleanupTrial(player) {
+  const r = rec(player);
+  if (!r || !r.trial) return;
+  const t = r.trial;
+  r.trial = null; save("players");
+  if (!t.had && !r.owned.includes(t.id) && ownsNative(player, t.id)) { unequipP(player, slotOf(t.id)).catch(() => {}).then(() => removeOne(player, t.id)); }
+}
+
+// ---------------------------------------------------------------------
+// หน้าร้าน / หน้าตู้
+// ---------------------------------------------------------------------
+const openUi = new Map();   // player.id -> { mode: "shop"|"wardrobe"|"barber", shopId?, pointId? }
+const slotsView = () => SLOTS.map((s) => ({ id: s.id, th: s.th, icon: s.icon }));
+function shopView(player, shopId) {
+  const b = bag(), shop = shopById(shopId), house = houseOf(player);
+  const t = trials.get(player.id);
+  let money = 0, currency = "";
+  try { money = b ? b.money(player) : 0; currency = b && b.currency ? b.currency() : ""; } catch { /* ไม่เป็นไร */ }
+  return {
+    mode: "shop", title: shop ? shop.name : "ร้านชุด", slots: slotsView(), money, currency, house, who: whoOf(player),
+    items: linesOf(shopId).filter((x) => shopSees(player, x)).map((x) => ({ id: x.id, slot: slotOf(x.id), name: x.name || prettyGear(x.id), price: x.price, owned: owns(player, x.id), houses: x.houses, pic: picOf(x.id), other: !forHouse(x, house) })),
+    trying: t ? t.id : "",
+  };
+}
+function wardrobeItems(player) {
+  const mine = ownedList(player);
+  const out = [];
+  for (const s of SLOTS) {
+    const ids = new Set([...nativeOf(player, s.id).map((g) => g && g.itemId).filter((id) => isGear(id) && !trialOnly(player, id)), ...mine.filter((id) => slotOf(id) === s.id)]);
+    const worn = wornId(player, s.id);
+    for (const id of ids) out.push({ id, slot: s.id, name: gearName(id), worn: !!(worn && worn.itemId === id), pic: picOf(id) });
+  }
+  return out;
+}
+function setsOf(player) {
+  const k = recKey(player);
+  if (!k) return [];
+  return Object.entries(setsData).filter(([, s]) => s.owner === k)
+    .map(([id, s]) => ({ id, name: s.name, count: Object.values(s.gear).filter(Boolean).length, inBag: !!s.bag, at: s.at || 0 }))
+    .sort((a, b) => a.at - b.at);
+}
+function wardrobeView(player, pt) {
+  return { mode: "wardrobe", who: whoOf(player), title: pt ? pt.name : "ตู้เสื้อผ้า", slots: slotsView(), items: wardrobeItems(player), sets: setsOf(player), maxSets: settings.maxSets };
+}
+function pushUi(player) {
+  const o = openUi.get(player.id);
+  if (!o || o.mode === "barber") return;
+  send(player, "pkclo:ui", o.mode === "shop" ? shopView(player, o.shopId) : wardrobeView(player, pointById(o.pointId)));
+}
+function pushShopViewers(shopId) { for (const pl of allOnline()) { const o = openUi.get(pl.id); if (o && o.mode === "shop" && (!shopId || o.shopId === shopId)) pushUi(pl); } }
+// ยังเปิดหน้านี้อยู่ และยืนอยู่ที่ร้าน/ตู้จริงไหม
+function uiAt(player, mode) {
+  const o = openUi.get(player.id);
+  if (!o || o.mode !== mode) return null;
+  if (mode === "shop") {
+    if (!shopById(o.shopId) || !nearShop(player, o.shopId)) { toast(player, "ต้องอยู่ที่ร้านชุดถึงจะทำได้", false); return null; }
+    return o;
+  }
+  const pt = pointById(o.pointId);
+  if (!pt || !nearPoint(player, pt)) { toast(player, "ต้องอยู่ที่ตู้เสื้อผ้าถึงจะทำได้", false); return null; }
+  return o;
+}
+const busy = new Set();     // player.id ที่กำลังเปลี่ยนชุด (กันกดรัว)
+async function guarded(player, fn) {
+  if (busy.has(player.id)) return toast(player, "รอสักครู่ กำลังเปลี่ยนชุด", false);
+  busy.add(player.id);
+  try { await fn(); } catch (e) { toast(player, `ทำไม่ได้: ${errText(e)}`, false); } finally { busy.delete(player.id); pushUi(player); }
+}
+// เปิดร้านชุด (Portkey_Shop เรียกตอนผู้เล่นกด E ที่ NPC ร้านประเภท "ร้านชุด") คืนข้อความผิดพลาด หรือ null
+function openShop(player, shopId) {
+  shopId = String(shopId || "");
+  if (!shopById(shopId)) return "ร้านนี้ไม่ใช่ร้านชุดแล้ว";
+  if (!recKey(player)) return "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง";
+  if (!gearReady(player)) return "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง";
+  if (openUi.has(player.id) && openUi.get(player.id).mode === "barber") return "ลุกจากเก้าอี้ร้านตัดผมก่อน";
+  openUi.set(player.id, { mode: "shop", shopId });
+  pushUi(player);
+  return null;
+}
+
+onClient("pkclo:hello", (player) => pushMe(player));
+onClient("pkclo:open", (player, p) => {
+  const pt = pointById(String(p.id || ""));
+  if (!pt) return;
+  if (!nearPoint(player, pt)) return toast(player, "อยู่ไกลเกินไป", false);
+  if (!recKey(player)) return toast(player, "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง", false);
+  if (pt.kind === "barber") return openBarber(player, pt);
+  if (!gearReady(player)) return toast(player, "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง", false);
+  openUi.set(player.id, { mode: pt.kind, pointId: pt.id });
+  pushUi(player);
+});
+onClient("pkclo:closed", (player) => {
+  const o = openUi.get(player.id);
+  openUi.delete(player.id);
+  if (o && o.mode === "barber") { freeSeat(player); return; }
+  queued(player, () => endTrial(player, false)).catch(() => {});
+});
+
+// ---- ร้านตัดผม: นั่งเก้าอี้ แล้วแก้ผม หนวด ผิวหน้า คิ้ว (ทำบนเครื่องผู้เล่นด้วย Creator ของ ArcaneMP) ----
+const seatTaken = new Map();   // pointId -> player.id
+function freeSeat(player) { for (const [k, v] of seatTaken) if (v === player.id) seatTaken.delete(k); }
+function seatBusy(pt, player) {
+  const who = seatTaken.get(pt.id);
+  if (who === undefined || who === player.id) return false;
+  const still = allOnline().some((x) => x.id === who) && openUi.get(who) && openUi.get(who).pointId === pt.id;
+  if (!still) { seatTaken.delete(pt.id); return false; }
+  return true;
+}
+function openBarber(player, pt) {
+  if (!pt.seat) return toast(player, "แอดมินยังไม่ได้ตั้งที่นั่งของจุดนี้", false);
+  if (seatBusy(pt, player)) return toast(player, "มีคนนั่งเก้าอี้ตัวนี้อยู่ รอสักครู่นะ", false);
+  freeSeat(player);
+  seatTaken.set(pt.id, player.id);
+  openUi.set(player.id, { mode: "barber", pointId: pt.id });
+  send(player, "pkclo:barber", { id: pt.id, title: pt.name, seat: pt.seat });
+}
+// กดบันทึกในร้าน: หน้าตาที่เปลี่ยนครั้งต่อไป (ภายใน 25 วิ) เก็บลงตัวละครของ Foundations (ที่เดียวกับ Portkey_creator)
+const pendingLook = new Map();   // player.id -> { until, cid }
+onClient("pkclo:barberSave", (player) => {
+  const o = openUi.get(player.id);
+  if (!o || o.mode !== "barber") return;
+  pendingLook.set(player.id, { until: Date.now() + 25000, cid: charId(player) });
+  log("clothesBarber", player, null, { point: (pointById(o.pointId) || {}).name || "" });
+});
+async function saveLook(player, cid, look) {
+  const core = hmpCore();
+  if (!cid || !core || !core.metadata || typeof core.metadata.setCharacter !== "function") return false;
+  let next = look;
+  // หน้าตาใหม่ไม่มีเพศตัวละคร (pronoun) ที่ Portkey_creator เก็บไว้ = ใส่ของเดิมคืน
+  try {
+    if (!next.pronoun && typeof core.metadata.getCharacter === "function") {
+      const prev = await core.metadata.getCharacter(Number(cid), "look");
+      if (prev && prev.pronoun && Number(next.version) >= 5) next = { ...next, pronoun: prev.pronoun };
+    }
+  } catch { /* ไม่เป็นไร */ }
+  await core.metadata.setCharacter(Number(cid), "look", next);
+  return true;
+}
+Events.on("playerAppearanceChanged", (player, look) => {
+  const pend = player && pendingLook.get(player.id);
+  if (!pend) return;
+  if (Date.now() > pend.until) { pendingLook.delete(player.id); return; }
+  if (!look || typeof look !== "object" || !look.presets || !Object.keys(look.presets).length) return;
+  pendingLook.delete(player.id);
+  Promise.resolve().then(() => saveLook(player, pend.cid, look))
+    .then((ok) => toast(player, ok ? "บันทึกหน้าตาใหม่แล้ว ✂️" : "เปลี่ยนหน้าตาแล้ว (แต่ไม่พบ Foundations จึงยังไม่ได้บันทึกติดตัวละคร)", ok))
+    .catch((e) => { console.error(`[${RES}] save look for character ${pend.cid} failed: ${errText(e)}`); toast(player, "เปลี่ยนหน้าตาแล้ว แต่บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง", false); });
+});
+
+// ---- ร้านชุด ----
+function shopLine(player) {
+  const o = uiAt(player, "shop");
+  return o ? (id) => linesOf(o.shopId).find((x) => x.id === id) || null : null;
+}
+onClient("pkclo:try", (player, p) => {
+  const find = shopLine(player); if (!find) return;
+  const line = find(String(p.id || ""));
+  if (!line || !shopSees(player, line)) return toast(player, "ร้านไม่มีชุดนี้แล้ว", false);
+  const t = trials.get(player.id);
+  if (t && t.id === line.id) return guarded(player, () => queued(player, () => endTrial(player, false)));   // กดซ้ำ = เลิกลอง
+  guarded(player, () => queued(player, () => tryOn(player, line.id)));
+});
+onClient("pkclo:buy", (player, p) => {
+  const o = uiAt(player, "shop"); if (!o) return;
+  const line = linesOf(o.shopId).find((x) => x.id === String(p.id || ""));
+  if (!line) return toast(player, "ร้านไม่มีชุดนี้แล้ว", false);
+  if (!shopSees(player, line)) return toast(player, "ชุดนี้ขายเฉพาะบ้านอื่น", false);
+  const b = bag();
+  if (!b) return toast(player, "ระบบเงินยังไม่พร้อม (ไม่พบ Portkey_Bag)", false);
+  const r = rec(player);
+  if (!r) return toast(player, "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง", false);
+  if (owns(player, line.id)) return toast(player, "คุณมีชุดนี้แล้ว (ชุดเดียวกันซื้อได้ครั้งเดียว)", false);
+  const cur = b.currency ? b.currency() : "";
+  if (b.money(player) < line.price) return toast(player, `${cur || "เงิน"}ไม่พอ ต้องใช้ ${line.price} (มี ${b.money(player)})`, false);
+  guarded(player, () => queued(player, async () => {
+    if (owns(player, line.id)) throw new Error("คุณมีชุดนี้แล้ว");
+    if (line.price > 0 && !b.takeMoney(player, line.price)) throw new Error("เงินไม่พอ");
+    r.owned.push(line.id); save("players");
+    const t = trials.get(player.id);
+    try {
+      if (t && t.id === line.id) await endTrial(player, true);   // ลองอยู่ = ใส่ต่อเลย
+      else if (!ownsNative(player, line.id)) await giveNative(player, line.id);
+    } catch (e) { console.warn(`[${RES}] give ${line.id} after buy failed: ${errText(e)} (will give again at the wardrobe)`); }
+    log("clothesBuy", player, null, { shop: (shopById(o.shopId) || {}).name || o.shopId, gear: line.id, name: line.name, price: line.price });
+    toast(player, `ซื้อ${line.name || prettyGear(line.id)}แล้ว (-${line.price}${cur ? " " + cur : ""}) · อยู่ในตู้เสื้อผ้า`);
+  }));
+});
+
+// ---- ตู้เสื้อผ้า ----
+onClient("pkclo:wear", (player, p) => {
+  if (!uiAt(player, "wardrobe")) return;
+  const id = String(p.id || "");
+  if (!isGear(id) || !owns(player, id)) return toast(player, "คุณไม่มีชุดนี้", false);
+  const memo = offMemo.get(player.id);
+  if (memo) delete memo[slotOf(id)];   // ใส่ชิ้นใหม่แทน ให้ลืมชิ้นที่ถอดไว้ของช่องนั้น
+  guarded(player, () => queued(player, () => wear(player, id)));
+});
+onClient("pkclo:off", (player, p) => {
+  const slot = SLOT_IDS.find((s) => s === String(p.slot || ""));
+  if (!slot) return;
+  guarded(player, () => queued(player, async () => {
+    const w = wornId(player, slot);
+    if (!w) return;
+    const memo = offMemo.get(player.id) || {};
+    memo[slot] = w.itemId;
+    offMemo.set(player.id, memo);
+    await unequipP(player, slot);
+    pushWheel(player);
+  }));
+});
+onClient("pkclo:on", (player, p) => {
+  const slot = SLOT_IDS.find((s) => s === String(p.slot || ""));
+  const memo = slot ? (offMemo.get(player.id) || {}) : {};
+  const id = slot ? memo[slot] : null;
+  if (!id) return;
+  guarded(player, () => queued(player, async () => {
+    if (wornId(player, slot)) return;
+    if (!owns(player, id)) { delete memo[slot]; return toast(player, "คุณไม่มีชุดนี้แล้ว", false); }
+    await wear(player, id);
+    delete memo[slot];
+    pushWheel(player);
+  }));
+});
+// 2 แบบ: bag=true "บันทึกชุดเซต" (โชว์ในกระเป๋าด้วย คลิกขวาใส่ได้) · bag=false "บันทึก" (เก็บไว้ในตู้อย่างเดียว)
+onClient("pkclo:setSave", (player, p) => {
+  if (!uiAt(player, "wardrobe")) return;
+  const k = recKey(player);
+  if (!k) return toast(player, "ตัวละครยังโหลดไม่เสร็จ", false);
+  const toBag = p.bag === true;
+  if (toBag && !bagVirtualOk) return toast(player, "ต้องมี Portkey_Bag 2.7.0 ขึ้นไป ถึงจะเก็บเซตเข้ากระเป๋าได้", false);
+  const name = clean(p.name, 24);
+  if (!name) return toast(player, "ตั้งชื่อเซตก่อน", false);
+  if (setsOf(player).length >= settings.maxSets) return toast(player, `เก็บเซตได้สูงสุด ${settings.maxSets} เซต ลบเซตเก่าก่อน`, false);
+  const gear = {};
+  for (const s of SLOTS) { const w = wornId(player, s.id); gear[s.id] = w && isGear(w.itemId) ? w.itemId : ""; }
+  if (!Object.values(gear).some(Boolean)) return toast(player, "ยังไม่ได้ใส่อะไรเลย", false);
+  const id = newId("s");
+  setsData[id] = { owner: k, name, gear, at: Date.now(), bag: toBag };
+  save("sets");
+  log("clothesSet", player, null, { create: name, gear, bag: toBag });
+  if (toBag) refreshBag(player);
+  toast(player, toBag ? `บันทึกชุดเซต "${name}" แล้ว · อยู่ในกระเป๋า คลิกขวา > ใส่ชุดนี้` : `บันทึกชุด "${name}" แล้ว (ไม่ได้เก็บเข้ากระเป๋า)`);
+  pushUi(player);
+});
+const mySet = (player, id) => { const s = setsData[id]; const k = recKey(player); return s && k && s.owner === k ? s : null; };
+onClient("pkclo:setWear", (player, p) => {
+  if (!uiAt(player, "wardrobe")) return;
+  const id = String(p.id || "");
+  if (!mySet(player, id)) return;
+  guarded(player, () => queued(player, () => wearSet(player, id)));
+});
+onClient("pkclo:setDel", (player, p) => {
+  if (!uiAt(player, "wardrobe")) return;
+  const id = String(p.id || "");
+  const s = mySet(player, id);
+  if (!s) return;
+  delete setsData[id]; save("sets");
+  const r = rec(player);
+  if (r && r.lastSet === id) { delete r.lastSet; save("players"); }
+  if (s.bag) refreshBag(player);
+  toast(player, `ลบเซต "${s.name}" แล้ว`);
+  pushUi(player);
+});
+// ใส่ทั้งเซต: ชิ้นที่ไม่มีแล้วข้าม · ช่องที่เซตว่าง = ถอด
+async function wearSet(player, setId, quiet) {
+  const s = setsData[setId];
+  if (!s) throw new Error("ไม่พบเซตนี้");
+  let skipped = 0;
+  for (const slot of SLOT_IDS) {
+    const id = s.gear[slot] || "";
+    const w = wornId(player, slot);
+    if (!id) { if (w) { try { await unequipP(player, slot); } catch { /* ไม่เป็นไร */ } } continue; }
+    if (w && w.itemId === id) continue;
+    if (!owns(player, id)) { skipped++; continue; }
+    try { await wear(player, id); } catch { skipped++; }
+  }
+  // จำเซตที่ใส่ล่าสุด · เข้าเกมใหม่ใส่ให้อัตโนมัติ
+  const r = rec(player);
+  if (r && r.lastSet !== setId) { r.lastSet = setId; save("players"); }
+  if (!quiet) toast(player, skipped ? `ใส่เซต "${s.name}" แล้ว (ข้าม ${skipped} ชิ้นที่คุณไม่มี)` : `ใส่เซต "${s.name}" แล้ว`);
+  else if (quiet === "load") toast(player, `ใส่เซตชุดล่าสุด "${s.name}" ให้แล้ว`);
+}
+async function restoreLastSet(player) {
+  const r = rec(player);
+  const id = r && r.lastSet;
+  if (!id) return;
+  if (!mySet(player, id)) { delete r.lastSet; save("players"); return; }
+  await wearSet(player, id, "load");
+}
+
+// ---- วงล้อถอดชุด ----
+// ชิ้นที่เพิ่งถอดจากวงล้อ (ต่อผู้เล่น ต่อช่อง) กดอีกครั้งเพื่อใส่คืน
+const offMemo = new Map();   // player.id -> { slot: itemId } (แค่ระหว่างออนไลน์)
+function pushWheel(player) {
+  const memo = offMemo.get(player.id) || {};
+  send(player, "pkclo:wheel", { slots: SLOTS.map((s) => {
+    const w = wornId(player, s.id);
+    if (w) return { id: s.id, th: s.th, icon: s.icon, item: { id: w.itemId, name: gearName(w.itemId) } };
+    const back = memo[s.id];
+    const ok = !!back && owns(player, back);
+    return { id: s.id, th: s.th, icon: s.icon, item: ok ? { id: back, name: gearName(back), back: true } : null };
+  }) });
+}
+onClient("pkclo:wheelOpen", (player) => { if (gearReady(player)) pushWheel(player); else toast(player, "ตัวละครยังโหลดไม่เสร็จ", false); });
+
+// ---------------------------------------------------------------------
+// ข้อมูลให้ฝั่งผู้เล่น
+// ---------------------------------------------------------------------
+function meState() {
+  return { keys: settings.keys, rangeCm: settings.rangeCm, camera: settings.camera,
+    points: pointsData.list.map((x) => ({ id: x.id, kind: x.kind, name: x.name, x: x.x, y: x.y, z: x.z, areaId: x.areaId || "", r: x.rangeCm || settings.rangeCm })) };
+}
+function pushMe(player) { send(player, "pkclo:me", meState()); }
+function pushAll() { for (const p of allOnline()) pushMe(p); }
+
+// ---------------------------------------------------------------------
+// กระเป๋า: เซตชุดที่เลือก "บันทึกชุดเซต" โชว์เป็นไอเท็มเฉพาะชิ้น (Portkey_Bag 2.7.0+) คลิกขวา > ใส่ชุดนี้
+// ไม่สร้างไอเท็มใหม่ในคลังของกระเป๋า · ไม่มีน้ำหนัก ให้คนอื่น/ทิ้งไม่ได้
+// ---------------------------------------------------------------------
+let bagVirtualOk = false, bagHooked = null;
+function refreshBag(player) { try { const b = bag(); if (b && typeof b.refreshBag === "function") b.refreshBag(player); } catch { /* ไม่เป็นไร */ } }
+function registerWithBag() {
+  const b = bag();
+  bagVirtualOk = false;
+  if (!b) { console.warn(`[${RES}] ${BAG} not found: shop money and outfit sets in the bag are off until it starts`); return false; }
+  if (bagHooked === b) { bagVirtualOk = typeof b.registerVirtualItems === "function"; return true; }
+  if (typeof b.registerVirtualItems !== "function") { console.warn(`[${RES}] ${BAG} ${b.version || "?"} has no registerVirtualItems (needs 2.7.0+): outfit sets stay in the wardrobe only`); return false; }
+  try { if (typeof b.ensureCategory === "function") b.ensureCategory({ id: "clothes", label: "ชุด", icon: "👔" }); } catch { /* ไม่เป็นไร */ }
+  bagVirtualOk = b.registerVirtualItems("clothes", {
+    list(player) {
+      const k = recKey(player);
+      if (!k) return [];
+      return Object.entries(setsData).filter(([, s]) => s.owner === k && s.bag).sort((x, y) => (x[1].at || 0) - (y[1].at || 0)).map(([id, s]) => ({
+        key: id, label: s.name, icon: "👔", category: "clothes",
+        desc: `เซตชุดจากตู้เสื้อผ้า ${Object.values(s.gear).filter(Boolean).length} ชิ้น · คลิกขวา > ใส่ชุดนี้`,
+        cmds: [{ key: "wear", name: "👔 ใส่ชุดนี้" }, { key: "unbag", name: "เอาออกจากกระเป๋า" }],
+      }));
+    },
+    run(player, key, cmd) {
+      const s = mySet(player, key);
+      if (!s) { toast(player, "ไม่พบเซตนี้แล้ว", false); return false; }
+      if (cmd === "unbag") { s.bag = false; save("sets"); toast(player, `เอาเซต "${s.name}" ออกจากกระเป๋าแล้ว (ยังอยู่ในตู้เสื้อผ้า)`); return true; }
+      if (cmd !== "wear") return false;
+      if (!gearReady(player)) { toast(player, "ตัวละครยังโหลดไม่เสร็จ", false); return false; }
+      try { b.closeBag(player); } catch { /* ไม่เป็นไร */ }
+      guarded(player, () => queued(player, () => wearSet(player, key)));
+      return true;
+    },
+  }) === true;
+  bagHooked = b;
+  return bagVirtualOk;
+}
+
+// ---------------------------------------------------------------------
+// เข้าเกม: ล้างชุดที่ลองค้างไว้ + ใส่เซตล่าสุด
+// ---------------------------------------------------------------------
+function afterLoad(player, tries = 0) {
+  if (!player || player.connected === false) return;
+  if (!gearReady(player) || !recKey(player)) { if (tries < 20) setTimeout(() => afterLoad(player, tries + 1), 1500); return; }
+  cleanupTrial(player);
+  queued(player, () => restoreLastSet(player)).catch((e) => console.warn(`[${RES}] last set failed: ${errText(e)}`));
+}
+const foundations = { seen: false };
+// HMP Foundations: โหลดตัวละครเสร็จ (ของในกระเป๋าเกมกลับมาแล้ว)
+Events.on("hmp:character:loaded", (payload) => {
+  const player = payload && payload.session && payload.session.player;
+  const cid = payload && payload.character && payload.character.id;
+  if (!player) return;
+  foundations.seen = true;
+  if (cid !== undefined && cid !== null) charOf.set(player.id, String(cid));
+  openUi.delete(player.id); trials.delete(player.id); offMemo.delete(player.id);
+  pushMe(player);
+  setTimeout(() => afterLoad(player), 2500);
+});
+Events.on("hmp:character:unloading", (payload) => {
+  const player = payload && (payload.player || (payload.session && payload.session.player));
+  if (!player) return;
+  charOf.delete(player.id); openUi.delete(player.id); trials.delete(player.id); offMemo.delete(player.id); freeSeat(player);
+});
+// ไม่มี Foundations: ใช้ตอนโหลดหน้าจอเสร็จ
+Events.on("loadingFinished", (player) => {
+  pushMe(player);
+  setTimeout(() => { if (!foundations.seen && !charOf.has(player.id)) afterLoad(player); }, 8000);
+});
+Events.on("playerDisconnect", (player) => {
+  // ออกระหว่างลองใส่: rec.trial ยังอยู่ เข้ามาใหม่จะเอาออกให้
+  trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); offMemo.delete(player.id);
+  freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id);
+});
+
+// ---------------------------------------------------------------------
+// รายชื่อชุดของเกม: ใช้ของ Portkey_Dormitory (เมนูชุดประจำบ้าน) ก่อน ไม่มีค่อยอ่านเอง
+// ชุดที่ซ่อนไว้ (ใส่แล้วไม่ขึ้น) ใช้รายการเดียวกับหอพัก แยกชาย/หญิง
+// ---------------------------------------------------------------------
+let ownCatalog = null;
+function gameGear() {
+  const d = dorm();
+  if (d && typeof d.gearCatalog === "function") { try { const c = d.gearCatalog(); if (c && typeof c === "object") return c; } catch { /* ใช้ของเอง */ } }
+  if (ownCatalog) return ownCatalog;
+  let list = [];
+  try { list = InventoryCatalog.list({ kind: "gear" }).map((x) => String((x && x.itemId) || "")); } catch { list = []; }
+  list = [...new Set(list.filter(isGear))].sort();
+  if (!list.length) return null;
+  const by = {};
+  for (const s of SLOT_IDS) by[s] = [];
+  for (const id of list) by[slotOf(id)].push(id);
+  ownCatalog = by;
+  return ownCatalog;
+}
+const ownHidden = { M: [], F: [] };   // ไม่มีหอพัก = ซ่อนไว้แค่ตอนเซิร์ฟเปิดอยู่
+function hiddenOf(g) {
+  const d = dorm();
+  if (d && typeof d.gearHidden === "function") { try { const h = d.gearHidden(g); if (Array.isArray(h)) return h; } catch { /* ใช้ของเอง */ } }
+  return ownHidden[g];
+}
+function hideGear(g, id) {
+  const d = dorm();
+  if (d && typeof d.hideGear === "function") { try { return !!d.hideGear(g, id); } catch { /* ใช้ของเอง */ } }
+  if (ownHidden[g].includes(id)) return false;
+  ownHidden[g].push(id);
+  return true;
+}
+function unhideAll(g) {
+  const d = dorm();
+  if (d && typeof d.unhideGear === "function") { try { return Number(d.unhideGear(g)) || 0; } catch { /* ใช้ของเอง */ } }
+  const n = ownHidden[g].length; ownHidden[g] = []; return n;
+}
+
+// ---------------------------------------------------------------------
+// เมนู ADMIN (sixski-admin) › หน้า 👗 ร้านชุด
+// ---------------------------------------------------------------------
+const err = (e) => ({ error: e });
+const need = (player) => (can(player, "manage") ? null : err("คุณไม่มีสิทธิ์"));
+function adminState(player) {
+  const me = selfOf(player), b = bag();
+  let currency = "";
+  try { currency = b && b.currency ? b.currency() : ""; } catch { /* ไม่เป็นไร */ }
+  const shops = clothesShops();
+  return {
+    version: VERSION, perms: { manage: can(player, "manage") }, slots: slotsView(), houses: HOUSES.map((h) => [h, HOUSE_TH[h]]),
+    shops: shops.map((s) => ({ ...s, lines: linesOf(s.id).map((x) => ({ ...x, slot: slotOf(x.id), pic: picOf(x.id) })) })),
+    shopOk: !!shopApi(), bagOk: !!b, dormOk: !!(dorm() && typeof dorm().gearCatalog === "function"), coreOk: !!hmpCore(), currency,
+    gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: genderOf(me), who: whoOf(me),
+    points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
+    settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera },
+    trying: (trials.get(me.id) || {}).id || "", seatEditing: seatEditing.get(me.id) || "",
+  };
+}
+const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
+function pointHere(actor, kind) {
+  const me = selfOf(actor), p = posOf(me);
+  if (!p) return err("อ่านตำแหน่งของคุณไม่ได้");
+  const n = pointsData.list.filter((x) => x.kind === kind).length + 1;
+  const pt = { id: newId("p"), kind, name: `${KIND_TH[kind]} ${n}`, x: p.x, y: p.y, z: p.z - FEET, yaw: p.yaw, areaId: p.areaId,
+    rangeCm: kind === "barber" ? Math.min(settings.rangeCm, 150) : settings.rangeCm, by: nameOf(me), at: Date.now() };
+  if (kind === "barber") pt.seat = { x: p.x, y: p.y, z: p.z - FEET, yaw: p.yaw };
+  pointsData.list.push(pt);
+  save("points"); pushAll();
+  log("clothesPoint", actor, null, { create: pt.name, kind });
+  return kind === "barber" ? `สร้าง${pt.name}แล้ว · กด "🪑 ลองนั่ง" เพื่อจัดให้นั่งพอดีเก้าอี้` : `สร้าง${pt.name}ตรงที่คุณยืนแล้ว`;
+}
+// แอดมินลองใส่ก่อนวางขาย: ใส่ไม่ได้ / ใส่แล้วไม่ติดตัว = ซ่อนชิ้นนี้จากรายการของเพศนี้ (รายการเดียวกับหอพัก)
+function adminTry(actor, id) {
+  const me = selfOf(actor), g = genderOf(me);
+  return queued(me, async () => {
+    let bad = "";
+    try { await tryOn(me, id); await wait(400); const w = wornId(me, slotOf(id)); if (!w || w.itemId !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
+    if (bad) {
+      await endTrial(me, false).catch(() => {});
+      const hid = hideGear(g, id);
+      adminToast(actor, `ลองใส่ ${id} ไม่ได้ (${bad})${hid ? ` · ซ่อนจากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว` : ""}`, false);
+    }
+    refreshAdmin();
+  });
+}
+const seatEditing = new Map();   // player.id (แอดมิน) -> pointId
+onClient("pkclo:seatSave", (player, p) => {
+  const pid = seatEditing.get(player.id);
+  seatEditing.delete(player.id);
+  if (!pid || !can(player, "manage")) return;
+  const pt = pointById(pid);
+  const s = p.seat;
+  if (!pt || !s || ![s.x, s.y, s.z, s.yaw].every(Number.isFinite)) return;
+  if (Math.hypot(s.x - pt.x, s.y - pt.y) > 600 || Math.abs(s.z - pt.z) > 400) return adminToast(player, "ที่นั่งห่างจากจุดเกินไป ไม่ได้บันทึก", false);
+  pt.seat = { x: +s.x.toFixed(1), y: +s.y.toFixed(1), z: +s.z.toFixed(1), yaw: +s.yaw.toFixed(1) };
+  save("points");
+  log("clothesPoint", player, null, { seat: pt.name });
+  adminToast(player, `บันทึกที่นั่ง${pt.name}แล้ว`);
+  refreshAdmin();
+});
+// ลองชุดในเมนู: เครื่องแอดมินถอยกล้องดูทั้งตัว (หน้าต่างเมนูหดไปขวา) ปิดแล้วคืนชุดเดิม
+onClient("pkclo:fitEnd", (player) => { queued(player, () => endTrial(player, false)).catch(() => {}); });
+
+function lineFrom(p) {
+  const id = String(p.id || "").trim();
+  if (!isGear(id)) return null;
+  return { id, name: clean(p.name, 40) || prettyGear(id), price: cleanPrice(p.price), houses: cleanHouses(p.houses) };
+}
+const actions = {
+  // ---- ชุดที่วางขาย ----
+  lineSave(actor, p) {
+    const e = need(actor); if (e) return e;
+    const shop = shopById(String(p.shop || "")); if (!shop) return err("ไม่พบร้านชุดนี้ (ตั้งประเภทร้านเป็น ร้านชุด ที่หน้า 🏪 ร้านค้า ก่อน)");
+    const line = lineFrom(p); if (!line) return err("รหัสชุดไม่ถูกต้อง (ตัวอย่าง Outfit_001_Basic)");
+    const list = linesData[shop.id] = linesOf(shop.id).slice();
+    const i = list.findIndex((x) => x.id === line.id);
+    const before = i >= 0 ? { ...list[i] } : null;
+    if (i >= 0) list[i] = line; else list.push(line);
+    save("lines");
+    log("clothesShop", actor, null, { shop: shop.name, [before ? "edit" : "add"]: line.id, before, after: line });
+    pushShopViewers(shop.id);
+    return before ? `แก้${line.name}แล้ว` : `วางขาย${line.name} ราคา ${line.price} ที่${shop.name}แล้ว`;
+  },
+  lineDel(actor, p) {
+    const e = need(actor); if (e) return e;
+    const shop = shopById(String(p.shop || "")); if (!shop) return err("ไม่พบร้านชุดนี้");
+    const line = linesOf(shop.id).find((x) => x.id === String(p.id || "")); if (!line) return err("ไม่พบชุดนี้ในร้าน");
+    linesData[shop.id] = linesOf(shop.id).filter((x) => x !== line);
+    save("lines");
+    log("clothesShop", actor, null, { shop: shop.name, remove: line.id, before: line });
+    pushShopViewers(shop.id);
+    return `เอา${line.name}ออกจากร้านแล้ว (คนที่ซื้อไปแล้วยังมีอยู่)`;
+  },
+  lineMove(actor, p) {
+    const e = need(actor); if (e) return e;
+    const list = linesOf(String(p.shop || "")); const i = list.findIndex((x) => x.id === p.id), j = i + (p.dir === "up" ? -1 : 1);
+    if (i < 0 || j < 0 || j >= list.length) return null;
+    [list[i], list[j]] = [list[j], list[i]];
+    save("lines"); pushShopViewers(p.shop);
+    return null;
+  },
+  // ---- ลองใส่ ----
+  tryOn(actor, p) {
+    const e = need(actor); if (e) return e;
+    const id = String(p.id || "").trim();
+    if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
+    const me = selfOf(actor);
+    if (!gearReady(me)) return err("ตัวละครยังโหลดไม่เสร็จ");
+    adminTry(actor, id);
+    return null;
+  },
+  tryEnd(actor) { const me = selfOf(actor); queued(me, () => endTrial(me, false)).then(refreshAdmin).catch(() => {}); return null; },
+  fitView(actor, p) {
+    const e = need(actor); if (e) return e;
+    const m = {};
+    if (p.on === true || p.on === false) m.on = p.on;
+    const t = Number(p.turn); if (Number.isFinite(t) && t) m.turn = Math.max(-180, Math.min(180, t));
+    const me = selfOf(actor);
+    if (m.on === false) queued(me, () => endTrial(me, false)).then(refreshAdmin).catch(() => {});
+    send(me, "pkclo:fit", m);
+    return null;
+  },
+  gearHide(actor, p) {
+    const e = need(actor); if (e) return e;
+    const id = String(p.id || "").trim(), g = genderOf(selfOf(actor));
+    if (!isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
+    return hideGear(g, id) ? `ซ่อน ${id} จากรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว` : null;
+  },
+  gearUnhide(actor, p) {
+    const e = need(actor); if (e) return e;
+    const g = p.g === "F" ? "F" : "M";
+    return `คืนชุดที่ซ่อนไว้ ${unhideAll(g)} ชิ้นในรายการ${g === "F" ? "หญิง" : "ชาย"}แล้ว`;
+  },
+  // วางลิงก์รูปของชุด (ว่าง = กลับไปใช้รูปอัตโนมัติ)
+  picSave(actor, p) {
+    const e = need(actor); if (e) return e;
+    const id = String(p.id || ""); if (!isGear(id)) return err("ไม่พบชุดนี้");
+    const url = String(p.url || "").trim();
+    if (!url) { delete picsData[id]; save("pics"); pushShopViewers(); return `ลบลิงก์รูปของ ${gearName(id)} แล้ว (ใช้รูปอัตโนมัติ)`; }
+    if (!PIC_RX.test(url)) return err("ลิงก์ต้องขึ้นต้นด้วย https:// และเป็นไฟล์รูป .webp .png หรือ .jpg");
+    picsData[id] = url; save("pics");
+    pushShopViewers();
+    return `ใส่รูปให้ ${gearName(id)} แล้ว`;
+  },
+  // ---- จุดตู้เสื้อผ้า / ร้านตัดผม ----
+  here(actor, p) { const e = need(actor); if (e) return e; return pointHere(actor, POINT_KINDS.includes(p.kind) ? p.kind : "wardrobe"); },
+  ptSave(actor, p) {
+    const e = need(actor); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดนี้");
+    const name = clean(p.name, 30); if (name) pt.name = name;
+    if (p.rangeCm !== undefined) pt.rangeCm = Math.max(50, Math.min(1000, Math.trunc(Number(p.rangeCm) || settings.rangeCm)));
+    save("points"); pushAll();
+    return `บันทึก${pt.name}แล้ว`;
+  },
+  ptMove(actor, p) {
+    const e = need(actor); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดนี้");
+    const me = posOf(selfOf(actor)); if (!me) return err("อ่านตำแหน่งของคุณไม่ได้");
+    Object.assign(pt, { x: me.x, y: me.y, z: me.z - FEET, yaw: me.yaw, areaId: me.areaId });
+    if (pt.kind === "barber") pt.seat = { x: me.x, y: me.y, z: me.z - FEET, yaw: me.yaw };   // ย้ายจุด = ต้องจัดที่นั่งใหม่
+    save("points"); pushAll();
+    log("clothesPoint", actor, null, { move: pt.name });
+    return `ย้าย${pt.name}มาตรงที่คุณยืนแล้ว`;
+  },
+  ptDel(actor, p) {
+    const e = need(actor); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดนี้");
+    pointsData.list = pointsData.list.filter((x) => x !== pt);
+    seatTaken.delete(pt.id);
+    save("points"); pushAll();
+    log("clothesPoint", actor, null, { remove: pt.name });
+    return `ลบ${pt.name}แล้ว`;
+  },
+  ptGo(actor, p) {
+    const e = need(actor); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดนี้");
+    const me = selfOf(actor);
+    try { me.teleport(pt.x, pt.y, pt.z + FEET, { snapToGround: true }); } catch { try { me.position = { x: pt.x, y: pt.y, z: pt.z + FEET }; } catch { return err("วาร์ปไม่ได้"); } }
+    return `ไปที่${pt.name}แล้ว`;
+  },
+  // จัดที่นั่งร้านตัดผม: เครื่องแอดมินนั่งให้ดู ขยับด้วยปุ่ม แล้วกด ✅ เสร็จ (เครื่องแอดมินส่ง pkclo:seatSave กลับมา)
+  seatEdit(actor, p) {
+    const e = need(actor); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt || pt.kind !== "barber") return err("ไม่พบจุดร้านตัดผมนี้");
+    const me = selfOf(actor), at = posOf(me);
+    if (at && pt.areaId && at.areaId !== pt.areaId) return err("จุดนี้อยู่คนละแผนที่");
+    if (at && Math.hypot(at.x - pt.x, at.y - pt.y) > 1500) return err("ไปใกล้ ๆ เก้าอี้ก่อน (กด 📍 ไปดู)");
+    if (!pt.seat) pt.seat = { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 };
+    seatEditing.set(me.id, pt.id);
+    send(me, "pkclo:seatEdit", { id: pt.id, name: pt.name, seat: pt.seat });
+    refreshAdmin();
+    return null;
+  },
+  seatEnd(actor) { const me = selfOf(actor); send(me, "pkclo:seatEditEnd", {}); return null; },
+  // ปรับที่นั่งด้วยปุ่ม: side = ซ้าย(-)/ขวา(+) · fwd = หลัง(-)/หน้า(+) · up = ลง(-)/ขึ้น(+) (ซม.) · turn = องศา
+  seatNudge(actor, p) {
+    const e = need(actor); if (e) return e;
+    const pt = pointById(String(p.id || "")); if (!pt || pt.kind !== "barber") return err("ไม่พบจุดร้านตัดผมนี้");
+    if (!pt.seat) pt.seat = { x: pt.x, y: pt.y, z: pt.z, yaw: pt.yaw || 0 };
+    const lim = (v) => Math.max(-50, Math.min(50, Number(v) || 0));
+    const side = lim(p.side), fwd = lim(p.fwd), up = lim(p.up), turn = Math.max(-90, Math.min(90, Number(p.turn) || 0));
+    const s0 = pt.seat, r = ((s0.yaw || 0) * Math.PI) / 180;
+    const next = { x: s0.x + Math.cos(r) * fwd - Math.sin(r) * side, y: s0.y + Math.sin(r) * fwd + Math.cos(r) * side, z: s0.z + up, yaw: (((s0.yaw || 0) + turn) % 360 + 360) % 360 };
+    if (Math.hypot(next.x - pt.x, next.y - pt.y) > 600 || Math.abs(next.z - pt.z) > 400) return err("ขยับไกลจากจุดเกินไปแล้ว");
+    pt.seat = { x: +next.x.toFixed(1), y: +next.y.toFixed(1), z: +next.z.toFixed(1), yaw: +next.yaw.toFixed(1) };
+    save("points");
+    const me = selfOf(actor);
+    if (seatEditing.get(me.id) === pt.id) send(me, "pkclo:seatEdit", { id: pt.id, name: pt.name, seat: pt.seat });   // กำลังลองนั่ง = นั่งตำแหน่งใหม่ให้ดูทันที
+    return null;
+  },
+  settingsSave(actor, p) {
+    const e = need(actor); if (e) return e;
+    const k = p.keys || {};
+    const use = String(k.use || "").toLowerCase().trim(), wheel = String(k.wheel || "").toLowerCase().trim();
+    let shopKey = "e";
+    try { const s = shopApi(); if (s && typeof s.shopKey === "function") shopKey = String(s.shopKey() || "e"); } catch { /* ไม่เป็นไร */ }
+    const bad = (x) => !KEY_RX.test(x) || x === "t" || x === shopKey;
+    if (bad(use) || bad(wheel)) return err(`ปุ่มนี้ใช้ไม่ได้ (T = แชท · ${shopKey.toUpperCase()} = เปิดร้านค้า)`);
+    if (use === wheel) return err("ปุ่มเปิดตู้/ร้านตัดผม กับปุ่มวงล้อ ต้องไม่ซ้ำกัน");
+    const before = JSON.parse(JSON.stringify(settings));
+    settings.keys = { use, wheel };
+    settings.rangeCm = Math.max(50, Math.min(1000, Math.trunc(Number(p.rangeCm) || settings.rangeCm)));
+    settings.maxSets = Math.max(1, Math.min(30, Math.trunc(Number(p.maxSets) || settings.maxSets)));
+    if (typeof p.camera === "boolean") settings.camera = p.camera;
+    save("settings"); pushAll();
+    log("settings", actor, null, { resource: RES, before, after: settings });
+    return "บันทึกการตั้งค่าแล้ว";
+  },
+};
+function registerWithAdmin() {
+  const h = host();
+  if (!h) return false;
+  try {
+    h.registerPerms(RES, PERMS, "ร้านชุด");
+    h.registerPage({
+      id: PAGE_ID, name: "ร้านชุด", resource: RES,
+      script: `/${RES}/ui/admin-clothes.js`, style: `/${RES}/ui/admin-clothes.css`,
+      show: (p) => can(p, "manage"),
+      state: (p) => adminState(p),
+      act(p, type, data) { const fn = actions[type]; return fn ? fn(p, data || {}) : null; },
+    });
+    return true;
+  } catch (e) { console.warn(`[${RES}] admin page: ${e.message}`); return false; }
+}
+
+// ---------------------------------------------------------------------
+// /clothescheck: เช็กระบบชุดของตัวเอง (ผลขึ้นในแชท)
+// ---------------------------------------------------------------------
+function checkLines(player) {
+  const ok = (x) => (x ? "✅" : "❌");
+  const k = recKey(player), r = k ? playersData[k] : null;
+  const b = bag(), s = shopApi(), d = dorm();
+  const out = [`👗 clothescheck · Portkey_Clothes v${VERSION}`];
+  out.push(`ตัวละคร: ${k ? (k.startsWith("c:") ? `ตัวละคร #${k.slice(2)} ✅` : "ใช้บัญชี (ไม่พบ Foundations)") : "ยังโหลดไม่เสร็จ ❌"} · ชุดในตัวพร้อม ${ok(gearReady(player))}`);
+  out.push(`เชื่อมระบบ: กระเป๋า ${ok(b)}${b && !bagVirtualOk ? " (เซตเข้ากระเป๋าไม่ได้ ต้อง 2.7.0+)" : ""} · ร้านค้า ${ok(s && typeof s.inRange === "function")} · หอพัก ${ok(d && typeof d.gearCatalog === "function")} · Foundations ${ok(hmpCore())} · เมนูแอดมิน ${ok(host())}`);
+  const worn = SLOTS.map((x) => { const w = wornId(player, x.id); return w ? `${x.th}: ${gearName(w.itemId)}` : null; }).filter(Boolean);
+  out.push(`ชุดที่ซื้อแล้ว ${r ? r.owned.length : 0} ชิ้น · ในตู้ทั้งหมด ${wardrobeItems(player).length} ชิ้น · ใส่อยู่: ${worn.join(", ") || "ไม่มี"}`);
+  const sets = setsOf(player), last = r && r.lastSet && setsData[r.lastSet];
+  out.push(`เซต ${sets.length}/${settings.maxSets} (ในกระเป๋า ${sets.filter((x) => x.inBag).length}) · เซตล่าสุด: ${last ? last.name : "ไม่มี"}`);
+  const shops = clothesShops();
+  out.push(`ร้านชุด ${shops.length} ร้าน (ชุดที่ขายรวม ${shops.reduce((n, x) => n + linesOf(x.id).length, 0)}) · ตู้เสื้อผ้า ${pointsData.list.filter((x) => x.kind === "wardrobe").length} จุด · ร้านตัดผม ${pointsData.list.filter((x) => x.kind === "barber").length} จุด`);
+  let best = null;
+  for (const pt of pointsData.list) { const dd = distTo(player, pt); if (dd < Infinity && (!best || dd < best.d)) best = { pt, d: dd }; }
+  out.push(best ? `จุดที่ใกล้สุด: ${best.pt.name} ${(best.d / 100).toFixed(1)} ม. (${best.d <= (best.pt.rangeCm || settings.rangeCm) ? `อยู่ในระยะ กด ${settings.keys.use.toUpperCase()} ได้` : `ต้องเข้าไปใกล้กว่า ${((best.pt.rangeCm || settings.rangeCm) / 100).toFixed(1)} ม.`})` : "ไม่มีตู้เสื้อผ้า/ร้านตัดผมในแผนที่นี้");
+  out.push(`ปุ่ม: ${settings.keys.use.toUpperCase()} = ตู้/ร้านตัดผม · ${settings.keys.wheel.toUpperCase()} = วงล้อถอดชุด`);
+  return out;
+}
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "clothescheck") return;
+  const lines = checkLines(player);
+  for (const l of lines) say(player, l, !/❌/.test(l));
+  console.log(`[${RES}] clothescheck ${nameOf(player)}: ${lines.slice(1).join(" | ")}`);
+});
+
+// ---------------------------------------------------------------------
+// API ให้ resource อื่น: Exports.get("Portkey_Clothes", "api")
+// ---------------------------------------------------------------------
+const api = {
+  version: VERSION,
+  /** Portkey_Shop เรียกตอนผู้เล่นกด E ที่ NPC ร้านประเภท "ร้านชุด": เปิดหน้าร้านชุด · คืนข้อความผิดพลาด หรือ null */
+  openShop: (player, shopId) => openShop(player, shopId),
+  /** ร้านนี้มีชุดวางขายกี่ชิ้น (หน้าแอดมินของร้านค้าใช้โชว์) */
+  lineCount: (shopId) => linesOf(String(shopId || "")).length,
+  /** ชุดที่ตัวละครนี้ซื้อแล้ว [gear id] */
+  owned: (player) => ownedList(player).slice(),
+};
+try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] export api failed: ${e.message}`); }
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+let started = false;
+function startUp() {
+  if (started) return;
+  started = true;
+  if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
+  registerWithBag();
+  pushAll();
+  const g = gameGear(), n = g ? Object.values(g).reduce((a, x) => a + x.length, 0) : 0;
+  const nLines = Object.values(linesData).reduce((a, x) => a + x.length, 0);
+  console.log(`[${RES}] v${VERSION} ready: ${clothesShops().length} clothes shops, ${nLines} outfits for sale, ${pointsData.list.length} points, ${Object.keys(setsData).length} sets, game gear ${n} (data: ${DATA_DIR})`);
+  if (!shopApi()) console.warn(`[${RES}] ${SHOP} not found: clothes shops are closed until it starts`);
+  if (!hmpCore()) console.warn(`[${RES}] hmp-core not found: data is saved per account instead of per character`);
+}
+Events.on("resourceStart", (name) => {
+  if (name === RES) startUp();
+  if (!started) return;
+  if (name === HOST) setTimeout(registerWithAdmin, 500);
+  if (name === BAG) { bagHooked = null; setTimeout(registerWithBag, 500); }
+  if (name === DORM || name === SHOP) setTimeout(refreshAdmin, 500);
+});
+setTimeout(startUp, 1500);
+Events.on("resourceStop", (name) => {
+  if (name !== RES) return;
+  for (const p of allOnline()) { if (trials.has(p.id)) endTrial(p, false).catch(() => {}); }
+  flushAll();
+  try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  try { const b = bag(); if (b && typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems("clothes"); } catch { /* ไม่เป็นไร */ }
+  started = false;
+});

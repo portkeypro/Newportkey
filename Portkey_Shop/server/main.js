@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Shop (ฝั่งเซิร์ฟเวอร์)  v1.0.1
+// Portkey_Shop (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // ร้านค้า NPC + ป้ายภาษาไทยเหนือหัว + ซื้อ / ขาย (รับซื้อ จำกัดต่อวัน) + โหมดวางร้านในเกม
+// v1.1.0 ประเภทร้าน "ร้านชุด" (kind = "clothes"): กด E ที่ NPC แล้วเปิดหน้าร้านชุดของ Portkey_Clothes แทนหน้าร้านปกติ
 // แยกออกมาจาก Portkey_Bag 2.0.1 · เงิน ไอเท็ม น้ำหนัก สแตค ยังเป็นของ Portkey_Bag (ต้องมี Portkey_Bag 2.1.0+)
 // หน้าแอดมิน: เมนู ADMIN (sixski-admin) › 🏪 ร้านค้า
 // เซิร์ฟเวอร์เป็นคนตัดสินทุกอย่าง ฝั่งผู้เล่นแค่แสดงผลและส่งคำขอมา
@@ -10,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.0.2";
+const VERSION = "1.1.0";
 
 // v1.0.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkshop:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
 // เกิน / ส่งค่าแปลก = แจ้งระบบเฝ้าระวังของ sixski-admin (1.10.0+) · ไม่มี = เขียน console
@@ -148,6 +149,13 @@ for (const shop of shopsData.list) {
   delete shop.buyback;
   save("shops");
 }
+// v1.1.0 ประเภทร้าน: "" = ร้านขายของ (เดิม) · "clothes" = ร้านชุด (หน้าร้านเป็นของ Portkey_Clothes)
+const KINDS = ["", "clothes"];
+const cleanKind = (v) => (KINDS.includes(String(v || "")) ? String(v || "") : "");
+for (const shop of shopsData.list) { if (shop && shop.kind !== undefined && !cleanKind(shop.kind)) delete shop.kind; }
+const kindOf = (shop) => cleanKind(shop && shop.kind);
+const CLOTHES = "Portkey_Clothes";
+function clothes() { try { const a = Exports.get(CLOTHES, "api"); return a && typeof a.openShop === "function" ? a : null; } catch { return null; } }
 const soldData = store("sold", {});   // ตัวละคร -> { day, n: { "ร้าน:ไอเท็ม": จำนวน } }
 
 // ---------------------------------------------------------------------
@@ -191,7 +199,7 @@ function signOf(shop) {
   const g = shop.signCfg || {};
   return {
     style: g.style === "image" ? "image" : "plain", image: imgUrl(g.image || ""), overlay: g.overlay !== false,
-    text: g.text !== undefined ? g.text : shop.name, sub: g.sub !== undefined ? g.sub : (!(shop.stock || []).length && (shop.buy || []).length ? "รับซื้อของ" : "ซื้อของ"),
+    text: g.text !== undefined ? g.text : shop.name, sub: g.sub !== undefined ? g.sub : (kindOf(shop) === "clothes" ? "ร้านชุด" : !(shop.stock || []).length && (shop.buy || []).length ? "รับซื้อของ" : "ซื้อของ"),
     icon: imgUrl(g.icon || ""), color: hex(g.color, "#f3d98a"), height: Math.max(0, Math.min(300, Number(g.height ?? 40))),
   };
 }
@@ -301,6 +309,15 @@ onClient("pkshop:open", (player, p) => {
   if (!shop) return;
   if (!bag()) return msg(player, "ร้านปิดอยู่ (ไม่พบ Portkey_Bag 2.1.0)", false);
   if (!inRange(player, shop)) return msg(player, "อยู่ไกลร้านเกินไป", false);
+  // v1.1.0 ร้านชุด: เปิดหน้าร้านชุดของ Portkey_Clothes (ลองใส่ได้) แทนหน้าร้านปกติ
+  if (kindOf(shop) === "clothes") {
+    const c = clothes();
+    if (!c) return msg(player, "ร้านชุดปิดอยู่ (ไม่พบ Portkey_Clothes แจ้งแอดมิน)", false);
+    let r = null;
+    try { r = c.openShop(player, shop.id); } catch (e) { console.error(`[${RES}] ${CLOTHES} openShop failed: ${e && e.message}`); r = "เปิดร้านชุดไม่ได้ ลองใหม่อีกครั้ง"; }
+    if (r) msg(player, String(r), false);
+    return;
+  }
   openShops.set(player.id, shop.id);
   send(player, "pkshop:ui", { data: shopView(shop, player) });
 });
@@ -310,6 +327,7 @@ onClient("pkshop:buy", (player, p) => {
   const B = bag(); if (!B) return msg(player, "ร้านปิดอยู่", false);
   const shop = findShop(p.shopId);
   if (!shop || !inRange(player, shop)) return msg(player, "ต้องอยู่ที่ร้านถึงจะซื้อได้", false);
+  if (kindOf(shop) === "clothes") return msg(player, "ร้านนี้เป็นร้านชุด", false);
   const line = (shop.stock || []).find((x) => x.itemId === p.itemId);
   const d = line && itemOf(line.itemId);
   if (!d) return msg(player, "ร้านนี้ไม่มีสินค้านี้", false);
@@ -337,6 +355,7 @@ onClient("pkshop:sell", (player, p) => {
   const shop = findShop(p.shopId);
   if (!shop) return msg(player, "ไม่พบร้านนี้", false);
   if (!inRange(player, shop)) return msg(player, "ต้องอยู่ที่ร้านถึงจะขายได้", false);
+  if (kindOf(shop) === "clothes") return msg(player, "ร้านนี้เป็นร้านชุด ไม่รับซื้อของ", false);
   const line = (shop.buy || []).find((x) => x.itemId === p.itemId);
   const d = line && itemOf(line.itemId);
   if (!d) return msg(player, "ร้านนี้ไม่รับซื้อของชิ้นนี้", false);
@@ -412,9 +431,9 @@ onClient("pkshop:buildOp", (player, d) => {
     log("shop", player, null, { move: shop.name });
     text = `ย้ายร้าน ${shop.name} แล้ว`;
   } else {
-    shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.npc, ...at, stock: [], buy: [], signCfg: cleanSign({ text: b.name }) };
+    shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.npc, ...at, stock: [], buy: [], signCfg: cleanSign({ text: b.name }), ...(b.kind ? { kind: b.kind } : {}) };
     shopsData.list.push(shop);
-    log("shop", player, null, { create: shop.name, npc: shop.npc });
+    log("shop", player, null, { create: shop.name, npc: shop.npc, ...(shop.kind ? { kind: shop.kind } : {}) });
     text = `สร้างร้าน ${shop.name} แล้ว`;
   }
   save("shops");
@@ -429,6 +448,7 @@ onClient("pkshop:buildOp", (player, d) => {
 // หน้า 🏪 ร้านค้า ในเมนู ADMIN
 // ---------------------------------------------------------------------
 const err = (e) => ({ error: e });
+function clothesLines(id) { try { const c = clothes(); return c && typeof c.lineCount === "function" ? Number(c.lineCount(id)) || 0 : 0; } catch { return 0; } }
 function adminState(player) {
   const B = bag();
   const perms = Object.fromEntries(PERMS.map(([k]) => [k, can(player, k)]));
@@ -438,7 +458,8 @@ function adminState(player) {
     perms, bagOk: !!B, currency: currency(), catalog, npcList,
     images: images().filter((x) => x.cat === "signs" || x.cat === "icons").map((x) => ({ path: x.path, cat: x.cat, file: x.file, name: x.name || "", isNew: !!x.isNew })),
     imgBase: IMG_BASE, imgFolder: `resources\\${BAG}\\ui\\img`,
-    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: s.npc, sign: signRaw(s), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
+    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: s.npc, kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, sign: signRaw(s), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
+    clothesOk: !!clothes(),
     settings: { shopRangeM: settings.shopRangeM, key: settings.keys.shop },
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
   };
@@ -450,7 +471,7 @@ const actions = {
     const shop = move ? findShop(p.id) : null;
     if (move && !shop) return err("ไม่พบร้าน");
     startBuild(actor, { mode: move ? "move" : "create", shopId: shop ? shop.id : "", name: String((shop ? shop.name : p.name) || "ร้านค้า").slice(0, 40),
-      npc: String((shop ? shop.npc : p.npc) || "T3TownspersonMale3").slice(0, 60), rot: 180 });
+      npc: String((shop ? shop.npc : p.npc) || "T3TownspersonMale3").slice(0, 60), rot: 180, kind: move ? kindOf(shop) : cleanKind(p.kind) });
     return null;
   },
   buildStop(actor) { stopBuild(actor, true); return null; },
@@ -458,8 +479,9 @@ const actions = {
     if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
     const shop = findShop(p.id);
     if (!shop) return err("ไม่พบร้าน");
-    const before = { name: shop.name, sign: signRaw(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] };
+    const before = { name: shop.name, kind: kindOf(shop), sign: signRaw(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] };
     if (p.signCfg) shop.signCfg = cleanSign(p.signCfg, shop.signCfg);
+    if (p.kind !== undefined) { const k = cleanKind(p.kind); if (k) shop.kind = k; else delete shop.kind; if (k !== before.kind) for (const [pid, sid] of openShops) if (sid === shop.id) openShops.delete(pid); }
     if (p.name) shop.name = String(p.name).slice(0, 40);
     const npcChanged = p.npc && p.npc !== shop.npc;
     if (p.npc) shop.npc = String(p.npc).slice(0, 60);
@@ -474,7 +496,7 @@ const actions = {
     if (npcChanged) spawnShop(shop);
     broadcast();
     refreshShopFor(shop.id);
-    log("shop", actor, null, { edit: shop.name, before, after: { name: shop.name, sign: signRaw(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] } });
+    log("shop", actor, null, { edit: shop.name, before, after: { name: shop.name, kind: kindOf(shop), sign: signRaw(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] } });
     return `บันทึกร้าน ${shop.name}`;
   },
   shopRestock(actor, p) {
@@ -543,8 +565,12 @@ function registerWithAdmin() {
 // ---------------------------------------------------------------------
 const shopApi = {
   version: VERSION,
-  /** ร้านทั้งหมด [{ id, name, stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
-  shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
+  /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
+  shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, kind: kindOf(x), stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
+  /** v1.1.0 ผู้เล่นยืนอยู่ที่ร้านนี้ไหม (ระยะเดียวกับตอนกด E) */
+  inRange(player, shopId) { const s = findShop(shopId); return !!(s && player && inRange(player, s)); },
+  /** v1.1.0 ปุ่มเปิดร้าน (เช่น "e") */
+  shopKey() { return settings.keys.shop; },
   /** วางขาย / แก้ราคา / เอาออก (price = null) */
   setShopItem(shopId, itemId, price, actorName) {
     const shop = findShop(shopId);
