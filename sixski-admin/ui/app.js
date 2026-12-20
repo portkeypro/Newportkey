@@ -86,6 +86,7 @@ function go(key, noHistory) {
   if (!noHistory && key !== S.page) S.back.push(S.page);
   if (S.back.length > 30) S.back.shift();
   S.page = key; S.scEdit = null;
+  emit("page", { page: key }); // v1.11.1 ให้เปิดเมนูครั้งหน้ากลับมาหน้านี้
   load(key); renderAll();
   $("content").scrollTop = 0;
 }

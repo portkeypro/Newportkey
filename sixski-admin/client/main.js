@@ -6,6 +6,8 @@
   const RES = "sixski-admin";
   const UI = `fw://resources/${RES}/ui/index.html`;
   let view = null, ready = false, boundKey = "", flight = null, pending = null, reopenPage = "";
+  // v1.11.1 หน้าเมนูที่เปิดล่าสุด: จำไว้ในเครื่องผู้เล่นตลอดที่ยังอยู่ในเกม (ออกเกม / เซิร์ฟรีสตาร์ท = เริ่มหน้าแรกใหม่)
+  let lastPage = "";
 
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
   const notify = (t) => { try { Game.notify(t); } catch { /* HUD ยังไม่พร้อม */ } };
@@ -28,13 +30,14 @@
     Events.emit("portkey:uiOpen", true);
     pending = d;
     const id = view;
-    Web.on(id, "ui:ready", () => { if (view !== id) return; ready = true; ui("ui:boot", { ...pending, key: boundKey, page: reopenPage }); reopenPage = ""; if (lastMenu) ui("ui:menu", lastMenu); if (tagView) ui("ui:tags", tagView); });
+    Web.on(id, "ui:ready", () => { if (view !== id) return; ready = true; ui("ui:boot", { ...pending, key: boundKey, page: reopenPage || lastPage }); reopenPage = ""; if (lastMenu) ui("ui:menu", lastMenu); if (tagView) ui("ui:tags", tagView); });
     Web.on(id, "sixski:action", (raw) => {
       const p = parse(raw) || {};
       const a = String(p.action || "");
       if (a === "close") return closeMenu();
       if (a === "refreshPlayers") return toServer("players");
       if (a === "getPos") return sendPos();
+      if (a === "page") { lastPage = String(p.page || "").slice(0, 60); return; }
       // ที่เหลือส่งต่อไปเซิร์ฟ (เซิร์ฟเช็กสิทธิ์ทุกคำสั่ง)
       if (/^[a-zA-Z]{2,24}$/.test(a)) { const { action, ...rest } = p; return toServer(a, rest); }
     });
