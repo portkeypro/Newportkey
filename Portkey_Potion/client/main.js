@@ -16,7 +16,7 @@
   const toServer = (ev, d) => { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { console.warn(`[${RES}] emitServer ${ev}:`, e && e.message ? e.message : e); } };
 
   let view = null, ready = false, queue = [];
-  let anims = {}, stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null;
+  let anims = {}, stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null, hold = null, leaveAfter = false, animGen = 0;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 
   function emit(ev, d) {
@@ -39,10 +39,11 @@
     setTimeout(() => { if (view === id && !ready) flush(id); }, 2000);
   }
   function focus(v) { if (view === null) return; try { Web.focusView(view, !!v); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
-  function close(tellServer) {
+  // v1.5.1 force = เดินออกห่างโต๊ะ/หยุด resource: ตัดท่าทันที · ปิดหน้าต่างเอง: ท่าใส่วัตถุดิบเล่นต่อจนจบแล้วค่อยออกจากโต๊ะ
+  function close(tellServer, force) {
     if (!isOpen) return;
     isOpen = false; closedAt = Date.now();
-    leaveAnim();
+    if (hold && !force) leaveAfter = true; else { hold = null; leaveAnim(); }
     emit("pot:hide", {});
     focus(false);
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
@@ -55,7 +56,7 @@
     if (at) for (const s of stations) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
     const n = best ? best.s.id : null;
     if (n !== near) { near = n; emit("pot:near", { near: !!best, name: best ? best.s.name : "", key: key.toUpperCase() }); }
-    if (isOpen && !near) close(true);
+    if (isOpen && !near) close(true, true);
   }
   function onKey() {
     if (isOpen) { close(true); return; }
@@ -72,19 +73,21 @@
   }
   const clip = (c, loop) => { if (!c) return false; try { LocalPlayer.playClip(c, { loop: !!loop }); return true; } catch { return false; } };
   const stopClip = () => { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } };
-  const clearAnim = () => { if (animTimer) { clearTimeout(animTimer); animTimer = null; } };
+  const clearAnim = () => { animGen++; if (animTimer) { clearTimeout(animTimer); animTimer = null; } };
   // ยืนคนหม้อวน (ระหว่างเปิดหน้าปรุงยา)
   function loopAnim() { clearAnim(); if (isOpen && anims.loop) clip(anims.loop, true); }
+  const later = (fn, ms) => { const g = animGen; animTimer = setTimeout(() => { if (g !== animGen) return; animTimer = null; fn(); }, ms); };
   // เปิดหน้า: เดินเข้าโต๊ะ แล้วคนหม้อ
   function enterAnim() {
+    if (hold) { leaveAfter = false; return; } // v1.5.1 เปิดใหม่ระหว่างใส่วัตถุดิบ: เล่นต่อจนจบแล้วคนหม้อ
     clearAnim();
-    if (anims.enter && clip(anims.enter, false)) animTimer = setTimeout(() => { animTimer = null; loopAnim(); }, Math.max(200, Number(anims.enterMs) || 1500));
+    if (anims.enter && clip(anims.enter, false)) later(loopAnim, Math.max(200, Number(anims.enterMs) || 1500));
     else loopAnim();
   }
   // ปิดหน้า: ออกจากโต๊ะ แล้วหยุด
   function leaveAnim() {
     clearAnim();
-    if (anims.exit && clip(anims.exit, false)) animTimer = setTimeout(() => { animTimer = null; stopClip(); }, Math.max(200, Number(anims.exitMs) || 1500));
+    if (anims.exit && clip(anims.exit, false)) later(stopClip, Math.max(200, Number(anims.exitMs) || 1500));
     else if (anims.loop || anims.enter) stopClip();
   }
   // ท่าที่เซิร์ฟสั่ง (ใส่วัตถุดิบ / ดื่ม): ครบเวลาแล้ว back = กลับไปคนหม้อ (ถ้ายังเปิดหน้าอยู่) ไม่งั้นหยุด
@@ -93,13 +96,18 @@
     if (!clips.length) return;
     clearAnim();
     const end = Date.now() + Math.max(500, Number(d.ms) || 3000);
+    hold = d.back ? { end } : null; leaveAfter = false;
     let i = 0;
     const step = () => {
-      animTimer = null;
-      if (Date.now() >= end) { if (d.back && isOpen && anims.loop) loopAnim(); else stopClip(); return; }
+      if (Date.now() >= end) {
+        const wasHold = hold; hold = null;
+        if (wasHold && leaveAfter) { leaveAfter = false; leaveAnim(); return; } // ปิดหน้าต่างไปแล้ว: ออกจากโต๊ะ
+        if (d.back && isOpen && anims.loop) loopAnim(); else stopClip();
+        return;
+      }
       clip(clips[i % clips.length], false);
       i++;
-      animTimer = setTimeout(step, Math.min(end - Date.now(), clips.length > 1 ? 1500 : 60000));
+      later(step, Math.min(end - Date.now(), clips.length > 1 ? 1500 : 60000));
     };
     step();
   }
@@ -127,7 +135,7 @@
     on("resourceStop", (name) => {
       if (name !== RES) return;
       if (bound) { try { Key.unbind(bound.k, "down", bound.f); } catch { /* ไม่เป็นไร */ } bound = null; }
-      clearAnim();
+      clearAnim(); hold = null; leaveAfter = false;
       if (isOpen) { isOpen = false; focus(false); stopClip(); try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ } }
       if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
     });

@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const TICK_MS = 2000;
 const BAG = "Portkey_Bag";
 const HOST = "sixski-admin";

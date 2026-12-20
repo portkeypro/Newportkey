@@ -130,6 +130,44 @@ test("v1.1.0 ท่าที่โต๊ะ: เปิดหน้า = เข�
   assert.strictEqual(C.clips[C.clips.length - 1], "stop");
 });
 
+test("v1.5.1 ปิดหน้าต่างระหว่างใส่วัตถุดิบ: ท่าเล่นต่อจนจบแล้วค่อยออกจากโต๊ะ · เปิดใหม่ = กลับไปคน · เดินออกห่าง = ตัดทันที", () => {
+  const ST = { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "/Game/E.E", loop: "/Game/L.L", exit: "/Game/X.X", enterMs: 1, exitMs: 1 } };
+  const last = (C) => C.clips[C.clips.length - 1];
+  // 1) ปิดหน้าต่างระหว่างใส่วัตถุดิบ
+  const C = makeClient();
+  C.fire("pkpot:stations", ST); C.move({ x: 0, y: 0, z: 0 });
+  C.fire("pkpot:ui", { recipes: [], brews: [], max: 2 }); C.flushTimers();
+  C.fire("pkpot:anim", { clips: ["/Game/Add.Add"], ms: 1, back: true });
+  C.web["pot:close"]();
+  assert.strictEqual(last(C), "/Game/Add.Add", "add animation not cut on close");
+  assert.ok(!C.clips.includes("/Game/X.X"), "no exit yet");
+  assert.strictEqual(C.focused, false, "mouse released at once");
+  C.flushTimers();
+  assert.strictEqual(last(C), "stop", "exit played after add finished, then stop");
+  assert.ok(C.clips.slice(C.clips.indexOf("/Game/Add.Add")).includes("/Game/X.X"), "exit after add");
+  // 2) ปิดแล้วเปิดใหม่ระหว่างใส่วัตถุดิบ
+  const D = makeClient();
+  D.fire("pkpot:stations", ST); D.move({ x: 0, y: 0, z: 0 });
+  D.fire("pkpot:ui", { recipes: [], brews: [], max: 2 }); D.flushTimers();
+  D.fire("pkpot:anim", { clips: ["/Game/Add.Add"], ms: 1, back: true });
+  D.web["pot:close"]();
+  D.fire("pkpot:ui", { recipes: [], brews: [], max: 2 });
+  assert.strictEqual(last(D), "/Game/Add.Add", "reopen does not restart enter");
+  D.flushTimers();
+  assert.strictEqual(last(D), "/Game/L.L", "back to stirring");
+  assert.ok(!D.clips.slice(D.clips.indexOf("/Game/Add.Add")).includes("/Game/X.X"), "no exit");
+  // 3) เดินออกห่างโต๊ะ = ตัดทันที
+  const W = makeClient();
+  W.fire("pkpot:stations", ST); W.move({ x: 0, y: 0, z: 0 });
+  W.fire("pkpot:ui", { recipes: [], brews: [], max: 2 }); W.flushTimers();
+  W.fire("pkpot:anim", { clips: ["/Game/Add.Add"], ms: 1, back: true });
+  W.move({ x: 9000, y: 0, z: 0 });
+  assert.strictEqual(last(W), "/Game/X.X", "walk away = exit now");
+  W.flushTimers();
+  assert.strictEqual(last(W), "stop");
+  assert.strictEqual(W.clips.filter((c) => c === "/Game/Add.Add").length, 1, "add not replayed");
+});
+
 test("ไม่ได้ตั้งท่าเข้าโต๊ะ: เปิดหน้าแล้วคนหม้อเลย · ไม่มีท่าเลย = ไม่ยุ่งกับตัวละคร", () => {
   const C = makeClient();
   C.fire("pkpot:stations", { list: [{ id: "st1", name: "Lab", x: 100, y: 0, z: 0, r: 350 }], key: "f", anims: { enter: "", loop: "/Game/L.L", exit: "" } });
