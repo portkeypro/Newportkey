@@ -71,7 +71,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   const BW = 1600, BH = 900;
   // หลอดแก้ว (v2.2.0): ภาพ 168x494 · ช่องของเหลวอยู่ที่ x 46-122, y 118-353 (โค้งมุม 37) · ตัวเลขอยู่บนป้ายช่วง y ~430
   // vial_*_empty.png = ภาพเดียวกันแต่ช่องของเหลวมืด · VK = ขนาดหลอดเทียบกับโลโก้
-  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 236, VK = 1.25, LB_Y = 407, LB_FS = 26; // v2.4.0: LB_Y = กลางป้ายใต้หลอด · LB_FS = ขนาดชื่อที่ 100% // v2.2.8: NUM_Y = กลางหลอดแก้ว (เดิม 438 = บนแป้นใต้หลอด)
+  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 236, VK = 1.25, LB_Y = 422, LB_W = 118, LB_FS = 26; // v2.4.2: LB_Y = กลางป้ายใต้หลอด (วัดจากรูป: ขอบทอง 392–452) · LB_W = ความกว้างที่ชื่อใช้ได้ในป้าย · v2.4.0 · LB_FS = ขนาดชื่อที่ 100% // v2.2.8: NUM_Y = กลางหลอดแก้ว (เดิม 438 = บนแป้นใต้หลอด)
   const VIALS = [
     { id: "hp", label: "HP", th: "เลือด", c: "255,110,100", wave: 1.6, caus: 4 },
     { id: "mp", label: "MP", th: "มานา", c: "130,190,255", wave: 1.6, caus: 5 },
@@ -187,6 +187,19 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       box.style.display = "block";
     } else box.style.display = "none";
   }
+  // v2.4.2 วัดหมึกจริงของตัวหนังสือ (ฟอนต์ในเกมอาจต่างจากเบราว์เซอร์) แล้ววางให้กลางหมึกอยู่กลางป้าย · ยาวเกินป้าย = ย่อลง
+  const LB_FONT = 'SxThai,"Leelawadee UI",Tahoma,sans-serif';
+  let lbCtx = null;
+  function fitLabel(text, fs, maxW, cy) {
+    let m = null;
+    try { lbCtx = lbCtx || document.createElement("canvas").getContext("2d"); lbCtx.font = `700 ${fs}px ${LB_FONT}`; m = lbCtx.measureText(text); } catch (e) { m = null; }
+    if (m && m.width > maxW && m.width > 0) { fs = Math.max(4, fs * maxW / m.width); lbCtx.font = `700 ${fs}px ${LB_FONT}`; m = lbCtx.measureText(text); }
+    const h = fs * 1.4;
+    if (!m || !Number.isFinite(m.actualBoundingBoxAscent) || !Number.isFinite(m.fontBoundingBoxAscent)) return { fs, h, top: cy - h / 2 };
+    const fA = m.fontBoundingBoxAscent, fD = m.fontBoundingBoxDescent, base = (h - (fA + fD)) / 2 + fA; // เส้นฐานในกล่องสูง h (line-height = h)
+    const inkMid = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+    return { fs, h, top: cy - inkMid };
+  }
   function render() {
     renderStatus();
     root.classList.toggle("hide", !st || (!!st.hidden && !edit));
@@ -223,7 +236,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       e.num.style.cssText = `left:-20px;top:${NUM_Y * k - fs / 2}px;width:${Wd + 40}px;height:${fs}px;font-size:${fs}px`;
       // v2.4.0 ชื่อบนป้ายใต้หลอด · ล้นขอบป้ายได้นิดหน่อย
       const lfs = Math.max(5 * labelPct() / 100, LB_FS * k * labelPct() / 100); // หลอดเล็กมาก: ชื่อไม่เล็กกว่า 10px ที่ 200%
-      e.lb.style.cssText = `left:${-Wd}px;top:${LB_Y * k - lfs * 0.6}px;width:${Wd * 3}px;height:${lfs * 1.2}px;font-size:${lfs}px`;
+      const L = fitLabel(b.th, lfs, LB_W * k, LB_Y * k); // v2.4.2 กลางป้าย ไม่ล้นป้าย
+      e.lb.style.cssText = `left:${-Wd}px;top:${L.top}px;width:${Wd * 3}px;height:${L.h}px;line-height:${L.h}px;font-size:${L.fs}px`;
     }
     // EXP (v2.2.1: หลอดบางลงครึ่งหนึ่ง · ข้อความอยู่เหนือหลอด)
     {
@@ -291,6 +305,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   $("done").addEventListener("click", () => { sel = null; drag = null; send("v:editDone", null); });
 
   on("v:conf", (d) => { if (d) conf = d; render(); });
+  try { document.fonts.addEventListener("loadingdone", () => render()); document.fonts.ready.then(() => render()); } catch (e) { /* เบราว์เซอร์เก่า */ }
   on("v:state", (d) => { if (d) st = d; render(); });
   on("v:layout", (d) => { if (!drag) { lay = d && typeof d === "object" && d.v === LAYOUT_V ? d : null; render(); } });
   on("v:edit", (d) => { edit = !!(d && d.on); if (!edit) { sel = null; drag = null; } render(); });

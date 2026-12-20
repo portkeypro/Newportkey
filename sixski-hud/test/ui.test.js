@@ -235,6 +235,18 @@ const shot = process.argv[2];
     assert.ok(r > 0.79 && r < 0.86, `label centre at ${r}`);
     assert.ok(await page.evaluate(() => document.fonts.check('700 20px SxThai', 'เลือด')), "Thai font loaded");
   });
+  await check("v2.4.2 names fit inside the plate and sit on its middle", async () => {
+    await emit("v:conf", { version: "2.4.2", hud: { pos: "bc", scale: 70, showId: true, labelPct: 300 } });
+    await page.evaluate(() => document.fonts.ready);
+    const res = await page.evaluate(() => [...document.querySelectorAll(".vlb")].map((l) => {
+      const v = l.parentElement.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(l); const t = r.getBoundingClientRect();
+      const c = document.createElement("canvas").getContext("2d"); c.font = `700 ${l.style.fontSize} ${getComputedStyle(l).fontFamily}`; const m = c.measureText(l.textContent);
+      const base = t.y + (t.height - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
+      const ink = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      return { name: l.textContent, w: m.width, plate: v.width * 118 / 168, dy: ink - (v.y + v.height * 422 / 494) };
+    }));
+    for (const r of res) { assert.ok(r.w <= r.plate + 0.5, `${r.name} wider than plate: ${r.w} > ${r.plate}`); assert.ok(Math.abs(r.dy) < 1.5, `${r.name} off centre by ${r.dy}px`); }
+  });
   await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
 
   await browser.close();
