@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งเซิร์ฟเวอร์)  v1.0.1
+// Portkey_NPC (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // 🧑‍🎓 คนในเกม: นักเรียน ชาวบ้าน ศาสตราจารย์ ผี ของ Hogwarts Legacy เดินตามตารางของเกมเอง
 // - ใช้ระบบ Crowds ของ ArcaneMP (World.setAmbientPopulation ฯลฯ ฝั่งผู้เล่น)
 //   คนพวกนี้เกิดในเกมของผู้เล่นแต่ละคนแยกกัน ยืนข้างกันอาจเห็นคนละคน
@@ -7,14 +7,15 @@
 // - 📍 พื้นที่ย่อย: สร้างตรงที่แอดมินยืน + รัศมี · ตั้งค่าแยก ชนะพื้นที่หลัก
 // - เลือกกลุ่มคนที่จะให้มี (ตั้งต้นซ่อนคนขายของของเกม เพราะเรามีร้าน NPC เอง)
 // - หน้า 🧑‍🎓 คนในเกม ในเมนู ADMIN (sixski-admin v1.9.0+) · /npccheck เช็กสถานะ
-// ข้อมูลอยู่ที่ data/Portkey_NPC/config.json
+// - v1.1.0 หน้า 🎭 แปลงร่าง (เฉพาะ Head_Admin) · /morphcheck
+// ข้อมูลอยู่ที่ data/Portkey_NPC/config.json + morphs.json
 // =====================================================================
 
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -214,6 +215,9 @@ function registerWithHost() {
     api.registerPage({ id: PAGE_ID, name: "คนในเกม", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`,
       show: (p) => can(p, "npcManage"), state: pageState,
       act(p, type, data) { if (!can(p, "npcManage")) return err("คุณไม่มีสิทธิ์"); const fn = ACTS[type]; return fn ? fn(p, data || {}) : null; } });
+    api.registerPage({ id: MORPH_PAGE, name: "แปลงร่าง", resource: RES, script: `/${RES}/ui/morph-page.js?v=${VERSION}`, style: `/${RES}/ui/morph-page.css?v=${VERSION}`,
+      show: isHead, state: morphState,
+      act(p, type, data) { if (!isHead(p)) return err("เฉพาะ Head_Admin เท่านั้น"); const fn = MORPH_ACTS[type]; return fn ? fn(p, data || {}) : null; } });
     return true;
   } catch (e) { console.warn(`[${RES}] register with ${HOST}: ${e.message}`); return false; }
 }
@@ -259,6 +263,158 @@ Events.onClient("pknpc:state", (p, raw) => {
 });
 
 // ---------------------------------------------------------------------
+// 🎭 แปลงร่าง (v1.1.0) · เฉพาะ Head_Admin
+// - player.setTransmog(id) = ทุกคนเห็นผู้เล่นเป็นตัวละครของเกม · "" = คืนร่างเดิม
+// - เก็บกับตัวละครที่ hmp-core (คีย์ "transmog" เดียวกับ hmp-characters ซึ่งใส่ร่างให้เองตอนโหลดตัวละคร)
+// - รายชื่อ: ตัวละครคนจาก hmp-characters + ตัวพิเศษที่รู้จัก + ชื่อ NPC ที่ผู้เล่นเจอรอบตัว (เก็บเพิ่มเอง)
+//   ทุกชื่อเช็กกับเกมด้วย Character.isAllowed ตัวที่ใช้ไม่ได้ไม่ขึ้น
+// ---------------------------------------------------------------------
+const MORPH_PAGE = "morph";
+const MORPH_FILE = path.join(DATA_DIR, "morphs.json");
+const range = (pre, n) => Array.from({ length: n }, (_, i) => `${pre}${i + 1}`);
+// หมวด: [key, ชื่อไทย, ไอคอน]
+const MORPH_CATS = [
+  ["prof", "ศาสตราจารย์ / ผู้ใหญ่ในปราสาท", "🎓"],
+  ["student", "นักเรียน", "🧑‍🎓"],
+  ["town", "ชาวบ้าน / คนขายของ", "🏘️"],
+  ["ghost", "ผี", "👻"],
+  ["creature", "เอลฟ์ / ก็อบลิน / ตัวพิเศษ", "🧝"],
+  ["other", "อื่น ๆ (เจอในเกม)", "✨"],
+];
+// ตัวละครคน (ตรงกับรายชื่อของ hmp-characters) แบ่งหมวดตามกลุ่มในเกม
+const HUMAN_PROF = ["HectorFawley", "AbrahamRonen", "AesopSharp", "BaiHowin", "ChiyoKogawa", "DinahHecat", "EleazarFig", "GeorgeOsric", "MatildaWeasley", "MirabelGarlick",
+  "MudiwaOnai", "PhineasBlack", "PhineasBlack_NoGloves_Look", "SatyavatiShah", "AgnesScriven", "GladwinMoon", "NoreenBlainey", "RuthSinger", "T2AuthorityFemale1", "T2AuthorityFemale2",
+  "T2AuthorityMale1", "T2AuthorityMale2", "AnneThisbe", "CarriageDriver", "IgnatiaFlooTravel", "IsidoraBrother", "IsidoraMorganachFather", "NiamhFitzgerald"];
+const HUMAN_STUDENT = ["PensieveStudent", "StudentVictim", "GenericGryffindorPrefectBoy", "GenericGryffindorPrefectGirl", "GenericHufflepuffPrefectBoy", "GenericHufflepuffPrefectGirl",
+  "GenericRavenclawPrefectBoy", "GenericRavenclawPrefectGirl", "GenericSlytherinPrefectBoy", "GenericSlytherinPrefectGirl", "AesopSharpTeen", "AdelaideOakes", "AmitKakkar", "AndrewLarson",
+  "AnneSallow", "ArthurSiggs", "AstoriaCrickett", "BennyStokes", "Bully1", "Bully2", "CharlotteMorrison", "ConstanceDagworth", "CressidaBlume", "DuncanHobhouse", "EricNorthcott",
+  "EvangelineBardsley", "EverettClopton", "FrancisDoyle", "GarrethWeasley", "GertrudeWigley", "GraceWaldegrave", "HectorWeasley", "HerbertFleming", "HildaLoddington", "ImeldaReyes",
+  "LawrenceDavies", "LeanderPrewett", "LenoraAbbott", "LucanBrattleby", "MahendraKapoor", "NatsaiOnai", "NellieOggspire", "NeridaRoberts", "OminisGaunt", "OwenWynn", "PoppySweeting",
+  "PriscillaWakefield", "SacharissaTugwood", "SamanthaDale", "SebastianSallow", "SophroniaFranklin", "VioletMcDowell", "ZenobiaNoke", "AgnesCoffey", "AlbieWeekes", "AugustusHill",
+  "BernardNdiaye", "CalliopeSnelling", "ClaireBeaumont", "CliffordCromwell", "CrispinDunn", "EddieThistlewood", "EdgarAdley", "EwartMacquod", "FatimahLawang", "FlorenceGreen",
+  "HermenegildaNavarro", "IndiraWolff", "JalalSehmi", "LeonaPeck", "LeopoldBabcocke", "PadraicHaggarty", "PriyaTreadwell", "RohanPrakash", "ThomasBrown", "TimothyTeasdale",
+  ...range("T3StudentMale", 20), ...range("T3StudentFemale", 20), ...range("T3YoungStudentMale", 10), ...range("T3YoungStudentFemale", 10)];
+const HUMAN_TOWN = ["AesopSharp_Young", "AgabusPhilbert", "AlexandraRicketts", "AlfredLawley", "AlmaHall", "AltheaTwiddle", "AnabelCalhoun", "ArchieBickle", "BettyBowditch", "CassandraMason",
+  "CassiusWillardsey", "CillianHawksworth", "ClementineWillardsey", "DaisyAbril", "DorothyDencourt", "ErnieLark", "HansHoode", "HelenThistlewood", "HubertGray", "HyacinthOlivier",
+  "IskoAbril", "JasperTrout", "JemimaCollins", "JohannaBickle", "LottieFeatherbottom", "MarianneMoffett", "NoraTreadwell", "OttoDibble", "PadraicHanks", "PatrickRedding", "PerditaStrix",
+  "PiersPemberton", "RowlandOakes", "RunoCalhoun", "Sirona", "SolomonSallow", "ThaddeusTravers", "VENDORCauldronShop", "VENDORJokeShop", "VENDORMusicShop", "VENDORQuillShop",
+  "VENDORSecondHandShop1", "VENDORTeaShop", "WigotSpitchwick", "GerboldOllivander", "PercivalPippin", "Arn", "Penny",
+  ...range("T3TownspersonMale", 20), ...range("T3TownspersonFemale", 20), ...range("T3WorkerMale", 10), ...range("T3WorkerFemale", 10), ...range("T3YoungChildMale", 6), ...range("T3YoungChildFemale", 6)];
+const SPECIAL_GHOST = ["NearlyHeadlessNick", "FatFriar", "BloodyBaron", "GreyLady", "CuthbertBinns", "Peeves", "HeadlessHunt", "RichardJackdaw", "Ghost_Gryffindor", ...range("T3GhostMale", 6), ...range("T3GhostFemale", 6)];
+const SPECIAL_CREATURE = ["SortingHat", "Howler", "Deek", "Ruby", "Lodgok", "Ranrok", "Gnarlak",
+  ...range("T3HouseElfMale", 6), ...range("T3HouseElfFemale", 6), ...range("T3GoblinMale", 8), ...range("T3GoblinFemale", 4), ...range("T3CentaurMale", 4), ...range("T3CentaurFemale", 4),
+  ...range("T3Centaur", 4), ...range("T3HouseElf", 4), ...range("T3Goblin", 4)];
+const MORPH_TH = {
+  EleazarFig: "ศ.ฟิก", MatildaWeasley: "ศ.วีสลีย์ (รองครูใหญ่)", PhineasBlack: "ครูใหญ่แบล็ก", AesopSharp: "ศ.ชาร์ป", AbrahamRonen: "ศ.โรเนน", ChiyoKogawa: "ศ.โคงาวะ",
+  DinahHecat: "ศ.เฮแคต", MirabelGarlick: "ศ.การ์ลิก", SatyavatiShah: "ศ.ชาห์", GeorgeOsric: "ศ.ออสริก", BaiHowin: "ศ.ฮาวิน", MudiwaOnai: "ศ.โอไน", CuthbertBinns: "ศ.บินส์ (ผี)",
+  NoreenBlainey: "มาดามแบลนีย์ (ห้องพยาบาล)", SebastianSallow: "เซบาสเตียน แซลโลว์", OminisGaunt: "โอมินิส กอนต์", NatsaiOnai: "นัตไซ โอไน", PoppySweeting: "ป็อปปี้ สวีตติ้ง",
+  GarrethWeasley: "แกเร็ธ วีสลีย์", AmitKakkar: "อมิต ทาคการ์", AnneSallow: "แอนน์ แซลโลว์", SolomonSallow: "โซโลมอน แซลโลว์", GerboldOllivander: "โอลลิแวนเดอร์", Sirona: "ซีโรนา (สามไม้กวาด)",
+  NearlyHeadlessNick: "นิกหัวเกือบขาด", FatFriar: "นักบวชอ้วน", BloodyBaron: "บารอนเลือด", GreyLady: "สุภาพสตรีชุดเทา", Peeves: "พีฟส์", SortingHat: "หมวกคัดสรร", Howler: "จดหมายกัมปนาท",
+  Deek: "ดีค (เอลฟ์)", Lodgok: "ลอดก็อก (ก็อบลิน)", Ranrok: "แรนร็อก (ก็อบลิน)", GenericGryffindorPrefectBoy: "พรีเฟ็คกริฟฟินดอร์ ชาย", GenericGryffindorPrefectGirl: "พรีเฟ็คกริฟฟินดอร์ หญิง",
+  GenericHufflepuffPrefectBoy: "พรีเฟ็คฮัฟเฟิลพัฟ ชาย", GenericHufflepuffPrefectGirl: "พรีเฟ็คฮัฟเฟิลพัฟ หญิง", GenericRavenclawPrefectBoy: "พรีเฟ็คเรเวนคลอ ชาย",
+  GenericRavenclawPrefectGirl: "พรีเฟ็คเรเวนคลอ หญิง", GenericSlytherinPrefectBoy: "พรีเฟ็คสลิธีริน ชาย", GenericSlytherinPrefectGirl: "พรีเฟ็คสลิธีริน หญิง",
+};
+const SEED_CAT = new Map();
+for (const [cat, list] of [["prof", HUMAN_PROF], ["student", HUMAN_STUDENT], ["town", HUMAN_TOWN], ["ghost", SPECIAL_GHOST], ["creature", SPECIAL_CREATURE]]) for (const id of list) if (!SEED_CAT.has(id)) SEED_CAT.set(id, cat);
+// หมวดของชื่อที่เจอในเกม: ดูจากชนิดที่เกมบอก แล้วค่อยดูจากชื่อ
+function catOf(id, type) {
+  if (SEED_CAT.has(id)) return SEED_CAT.get(id);
+  const t = String(type || ""), s = `${id} ${t}`;
+  if (/Ghost/i.test(s)) return "ghost";
+  if (/Professor/i.test(t)) return "prof";
+  if (/Student|Prefect/i.test(s)) return "student";
+  if (/Townsperson|Worker|YoungChild|Vendor/i.test(s)) return "town";
+  if (/Elf|Goblin|Centaur|Troll|Giant|Hat|Howler|Bust/i.test(s)) return "creature";
+  return "other";
+}
+const MORPH_ID_RE = /^[A-Za-z][A-Za-z0-9_]{1,59}$/;
+const morphStore = readJson(MORPH_FILE, {});
+if (!morphStore.found || typeof morphStore.found !== "object") morphStore.found = {};   // id -> ชนิดที่เกมบอก (ชื่อที่ผู้เล่นเจอ)
+for (const k of Object.keys(morphStore.found)) if (!MORPH_ID_RE.test(k)) delete morphStore.found[k];
+let morphSaveTimer = null;
+function saveMorphsNow() { if (morphSaveTimer) { clearTimeout(morphSaveTimer); morphSaveTimer = null; } try { writeJson(MORPH_FILE, morphStore); } catch (e) { console.error(`[${RES}] save morphs: ${e.message}`); } }
+function saveMorphs() { if (morphSaveTimer) return; morphSaveTimer = setTimeout(() => { morphSaveTimer = null; saveMorphsNow(); }, 2000); }
+const hasIsAllowed = () => { try { return typeof Character !== "undefined" && Character && typeof Character.isAllowed === "function"; } catch { return false; } };
+function allowed(id) { if (!hasIsAllowed()) return true; try { return !!Character.isAllowed(id); } catch { return false; } }
+let morphList = [];        // [{ id, cat, th }] ที่เกมยอม
+let morphRejected = 0;     // ชื่อที่เกมไม่ยอม (ไว้ดูใน /morphcheck)
+function buildMorphs() {
+  const seen = new Set(), list = [];
+  let bad = 0;
+  const add = (id, cat) => { if (seen.has(id)) return; seen.add(id); if (allowed(id)) list.push({ id, cat, th: MORPH_TH[id] || "" }); else bad++; };
+  for (const [id, cat] of SEED_CAT) add(id, cat);
+  for (const [id, type] of Object.entries(morphStore.found)) add(id, catOf(id, type));
+  morphList = list; morphRejected = bad;
+}
+function core() { try { return typeof Imports === "object" && Imports && typeof Imports.get === "function" ? Imports.get("hmp-core") : null; } catch { return null; } }
+function characterOf(p) { try { const c = core(); const ch = c && c.characters && c.characters.active(p); return ch && Number(ch.id) ? Number(ch.id) : null; } catch { return null; } }
+const isHead = (p) => { try { const h = host(); return !!(h && typeof h.isHead === "function" && h.isHead(p)); } catch { return false; } };
+const transmogOf = (p) => { try { return String((typeof p.getTransmog === "function" && p.getTransmog()) || ""); } catch { return ""; } };
+const nameOf = (p) => { try { return String(p.nickname || p.name || `#${p.id}`); } catch { return "?"; } };
+// เก็บกับตัวละคร: คีย์ "transmog" ของ hmp-core (hmp-characters ใส่ร่างให้ตอนโหลดตัวละคร)
+async function persistMorph(p, id) {
+  const c = core(), cid = characterOf(p);
+  if (!c || !c.metadata || !cid) return false;
+  if (id) await c.metadata.setCharacter(cid, "transmog", id); else await c.metadata.deleteCharacter(cid, "transmog");
+  return true;
+}
+function morph(actor, target, id) {
+  if (typeof target.setTransmog !== "function") return err("เซิร์ฟนี้แปลงร่างไม่ได้ (ไม่มี setTransmog)");
+  try { target.setTransmog(id); } catch (e) { return err(`แปลงร่างไม่ได้: ${e.message}`); }
+  const label = id ? (MORPH_TH[id] || id) : "ร่างเดิม";
+  const tell = (m, ok = true) => { try { host() && host().notify(actor, m, ok); } catch { /* ไม่เป็นไร */ } };
+  Promise.resolve().then(() => persistMorph(target, id)).then((saved) => {
+    if (!saved) tell(`${nameOf(target)} → ${label} แล้ว แต่ไม่ได้บันทึกกับตัวละคร (ไม่พบ hmp-core / ตัวละคร) ออกเกมแล้วร่างจะหาย`, false);
+    try { host() && host().refreshPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ }
+  }).catch((e) => { console.warn(`[${RES}] save transmog ${nameOf(target)}: ${e && e.message}`); tell(`บันทึกร่างของ ${nameOf(target)} ไม่ได้: ${e && e.message}`, false); });
+  log("morph", actor, target, { transmog: id || "(คืนร่าง)" });
+  if (target !== actor) { try { host() && host().notify(target, id ? `แอดมินแปลงร่างคุณเป็น ${label}` : "แอดมินคืนร่างเดิมให้คุณแล้ว"); } catch { /* ไม่เป็นไร */ } }
+  return id ? `แปลง ${nameOf(target)} เป็น ${label} แล้ว` : `คืนร่างเดิมให้ ${nameOf(target)} แล้ว`;
+}
+function morphState(p) {
+  if (!isHead(p)) return null;
+  return {
+    version: VERSION, core: !!core(), api: typeof p.setTransmog === "function",
+    cats: MORPH_CATS.map(([k, label, icon]) => ({ k, label, icon, n: morphList.filter((m) => m.cat === k).length })),
+    list: morphList, found: Object.keys(morphStore.found).length,
+    players: all().map((x) => ({ id: x.id, name: nameOf(x), me: x === p, transmog: transmogOf(x) })),
+  };
+}
+const MORPH_ACTS = {
+  set(a, d) {
+    const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
+    const id = String(d.id || "");
+    if (!MORPH_ID_RE.test(id) || !morphList.some((m) => m.id === id)) return err("ไม่รู้จักตัวละครนี้");
+    return morph(a, t, id);
+  },
+  clear(a, d) {
+    const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
+    return morph(a, t, "");
+  },
+  rescan() { buildMorphs(); return `รายชื่อตัวละคร ${morphList.length} ตัว`; },
+};
+// ฝั่งผู้เล่นส่งชื่อ NPC ที่เจอรอบตัวมา: ชื่อใหม่ที่เกมยอม = เพิ่มในรายชื่อ
+Events.onClient("pknpc:seen", (p, raw) => {
+  const d = parseD(raw);
+  let added = 0;
+  for (const n of (Array.isArray(d.list) ? d.list : []).slice(0, 60)) {
+    const id = String((n && n.name) || "");
+    if (!MORPH_ID_RE.test(id) || SEED_CAT.has(id) || morphStore.found[id] !== undefined) continue;
+    if (Object.keys(morphStore.found).length >= 2000) break;
+    if (!allowed(id)) continue;
+    morphStore.found[id] = clip(n.type, 30);
+    added++;
+  }
+  if (added) { saveMorphs(); buildMorphs(); try { host() && host().refreshPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ } }
+});
+Events.on("chatCommand", (p, message, command) => {
+  if (String(command || "").toLowerCase() !== "morphcheck") return;
+  const t = transmogOf(p);
+  chat(p, `Morph v${VERSION} · you are Head_Admin: ${isHead(p) ? "yes" : "no"} · setTransmog ${typeof p.setTransmog === "function" ? "OK" : "MISSING"} · hmp-core ${core() ? "OK" : "MISSING"}`);
+  chat(p, `Your body: ${t || "own look"} · character id ${characterOf(p) || "?"} · list ${morphList.length} usable (${Object.keys(morphStore.found).length} found in game, ${morphRejected} refused)`);
+});
+
+// ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 Events.on("playerDisconnected", (p) => { inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
@@ -267,9 +423,10 @@ function startUp() {
   if (started) return; started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   zoneTimer = setInterval(checkZones, 1000);
+  buildMorphs();
   pushAll();   // restart ตอนมีคนอยู่: ส่งค่าใหม่ให้เลย
   const on = AREAS.filter(([k]) => cfg.areas[k].on).map(([k]) => `${k} ${cfg.areas[k].d}%`).join(", ") || "none";
-  console.log(`[${RES}] v${VERSION} ready · master ${cfg.on ? "ON" : "OFF"} · areas on: ${on} · ${cfg.zones.length} sub-zones · data: ${DATA_DIR}`);
+  console.log(`[${RES}] v${VERSION} ready · master ${cfg.on ? "ON" : "OFF"} · areas on: ${on} · ${cfg.zones.length} sub-zones · morph list ${morphList.length} (${morphRejected} refused${hasIsAllowed() ? "" : ", no Character.isAllowed"}) · data: ${DATA_DIR}`);
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
@@ -280,8 +437,9 @@ setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearInterval(zoneTimer);
-  saveNow();
+  saveNow(); saveMorphsNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  try { host() && host().unregisterPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ }
 });
 
 Exports.register("api", {
@@ -290,4 +448,6 @@ Exports.register("api", {
   config: () => clientCfg(),
   /** พื้นที่ย่อยที่ผู้เล่นยืนอยู่ (id) หรือ null */
   zoneOf: (p) => inZone.get(p.id) || null,
+  /** ตัวละครที่แปลงร่างได้ [{ id, cat, th }] */
+  morphs: () => morphList.map((m) => ({ ...m })),
 });

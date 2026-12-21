@@ -17,12 +17,23 @@ function makeWorld(opts = {}) {
   fs.mkdirSync(path.join(dir, "server"), { recursive: true });
   fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
   const dataFile = path.join(root, "data", "Portkey_NPC", "config.json");
+  if (opts.morphs !== undefined) { fs.mkdirSync(path.join(root, "data", "Portkey_NPC"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_NPC", "morphs.json"), opts.morphs); }
   if (opts.cfg !== undefined) { fs.mkdirSync(path.dirname(dataFile), { recursive: true }); fs.writeFileSync(dataFile, typeof opts.cfg === "string" ? opts.cfg : JSON.stringify(opts.cfg)); }
   const handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [], intervals = [], players = [], logged = [];
   const perms = opts.perms || { acc1: ["Portkey_NPC.npcManage"] };
-  const apis = {};
+  const heads = opts.heads || ["acc1"];
+  const apis = {}, pages = {}, notes = [], meta = {};
   if (!opts.noHost) apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; }, log: (...a) => logged.push(a),
-    registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: () => true, refreshPage: () => { apis["sixski-admin"].refreshed = (apis["sixski-admin"].refreshed || 0) + 1; } };
+    isHead: (p) => heads.includes(p.accountId), notify: (p, msg, ok = true) => notes.push({ p: p.id, msg, ok }),
+    registerPage: (def) => { pages[def.id] = def; return true; }, get page() { return pages.npc; }, unregisterPage: () => true, refreshPage: () => { apis["sixski-admin"].refreshed = (apis["sixski-admin"].refreshed || 0) + 1; } };
+  const allowedIds = opts.allowed;   // undefined = ทุกชื่อ
+  const coreApi = opts.noCore ? null : {
+    characters: { active: (p) => (p.charId ? { id: p.charId } : null) },
+    metadata: {
+      setCharacter: async (cid, k, v) => { if (opts.metaFail) throw new Error("db down"); meta[`${cid}:${k}`] = v; },
+      deleteCharacter: async (cid, k) => { delete meta[`${cid}:${k}`]; },
+    },
+  };
   const ctx = {
     require, process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error, Promise, RegExp,
     __dirname: path.join(dir, "server"),
@@ -32,12 +43,15 @@ function makeWorld(opts = {}) {
     Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { clientHandlers[n] = fn; } },
     Exports: { register: (n, v) => { ctx.__api = v; }, get: (res) => apis[res] || null },
     PlayerManager: { getAll: () => players },
+    Imports: { get: (n) => (n === "hmp-core" ? coreApi : null) },
+    ...(opts.noIsAllowed ? {} : { Character: { isAllowed: (id) => (allowedIds ? allowedIds.includes(id) : true) } }),
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "Portkey_NPC/server/main.js" });
   const fire = (n, ...a) => (handlers[n] || []).forEach((fn) => fn(...a));
   const player = (id) => {
-    const p = { id, accountId: `acc${id}`, nickname: `P${id}`, chat: [], events: [], at: { x: 0, y: 0, z: 0, areaId: "Overland", regionId: "HOG_GreatHall" },
+    const p = { id, accountId: `acc${id}`, nickname: `P${id}`, charId: 100 + id, tm: "", chat: [], events: [],
+      setTransmog(x) { this.tm = String(x); }, getTransmog() { return this.tm; }, at: { x: 0, y: 0, z: 0, areaId: "Overland", regionId: "HOG_GreatHall" },
       sendChat(m) { this.chat.push(m); }, emit(ev, d) { this.events.push([ev, JSON.parse(d)]); },
       location() { return { areaId: this.at.areaId, regionId: this.at.regionId, position: { x: this.at.x, y: this.at.y, z: this.at.z } }; },
       teleport(x, y, z) { this.at = { ...this.at, x, y, z }; this.tp = [x, y, z]; } };
@@ -49,7 +63,9 @@ function makeWorld(opts = {}) {
   const sent = (p, ev) => p.events.filter(([e]) => e === ev).map(([, d]) => d);
   const last = (p, ev) => { const s = sent(p, ev); return s[s.length - 1]; };
   const saved = () => JSON.parse(fs.readFileSync(dataFile, "utf8"));
-  return { root, apis, logs, warns, logged, fire, clientHandlers, player, runTimeouts, tick, admin, sent, last, saved, ctx, players, dataFile, start: () => fire("resourceStart", "Portkey_NPC") };
+  const morph = (p, type, data) => pages.morph.act(p, type, data);
+  const flush = () => new Promise((r) => setImmediate(r));
+  return { pages, notes, meta, morph, flush, root, apis, logs, warns, logged, fire, clientHandlers, player, runTimeouts, tick, admin, sent, last, saved, ctx, players, dataFile, start: () => fire("resourceStart", "Portkey_NPC") };
 }
 
 let pass = 0, fail = 0;
@@ -64,9 +80,9 @@ test("ค่าตั้งต้น: เปิดทั้งเซิร์ฟ
   eq(w.last(p, "pknpc:cfg"), { cfg: { on: true, hide: ["vendors"], areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [] }, zone: null, area: "hogwarts" });
   const host = w.apis["sixski-admin"];
   assert.strictEqual(host.page.id, "npc");
-  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.0.1");
+  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.1.0");
   eq(host.perms, ["Portkey_NPC", [["npcManage", "ตั้งค่าคนในเกม (เปิด/ปิด พื้นที่ ความหนาแน่น กลุ่มคน)"]], "คนในเกม"]);
-  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.0\.1 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.1\.0 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
 });
 
 test("ไม่มีสิทธิ์: ไม่เห็นหน้า และสั่งอะไรไม่ได้", () => {
@@ -202,7 +218,7 @@ test("/npccheck: แสดงสถานะเซิร์ฟ แล้วต�
   w.tick(1000);
   w.fire("chatCommand", p, "/npccheck", "npccheck");
   eq(p.chat, [
-    "[npc] Portkey_NPC v1.0.1 · master ON · admin page OK",
+    "[npc] Portkey_NPC v1.1.0 · master ON · admin page OK",
     "[npc] Areas: hogwarts 30%, hogsmeade off, overland off · hidden groups: vendors",
     "[npc] You: region HOG_GreatHall → area hogwarts · sub-zone #1 (0%, r 30m)",
   ]);
@@ -257,6 +273,108 @@ test("ไม่มี sixski-admin: เริ่มได้ ไม่พัง 
   assert.ok(w.warns.some((x) => /sixski-admin v1\.9\.0\+ not found/.test(x)));
   w.fire("chatCommand", p, "/npccheck", "npccheck");
   assert.match(p.chat[0], /admin page MISSING/);
+});
+
+// ---------------- 🎭 แปลงร่าง (v1.1.0) ----------------
+test("แปลงร่าง: หน้าเห็นเฉพาะ Head_Admin · ยศอื่นต่อให้มีสิทธิ์ npcManage ก็สั่งไม่ได้", () => {
+  const w = makeWorld({ heads: ["acc1"], perms: { acc1: [], acc2: ["Portkey_NPC.npcManage"] } }); w.start();
+  const h = w.player(1), a = w.player(2);
+  const pg = w.pages.morph;
+  assert.strictEqual(pg.script, "/Portkey_NPC/ui/morph-page.js?v=1.1.0");
+  assert.strictEqual(pg.show(h), true); assert.strictEqual(pg.show(a), false);
+  assert.strictEqual(pg.state(a), null);
+  eq(w.morph(a, "set", { target: 2, id: "EleazarFig" }), { error: "เฉพาะ Head_Admin เท่านั้น" });
+  assert.strictEqual(a.tm, "");
+});
+
+test("แปลงร่าง: รายชื่อกรองด้วย Character.isAllowed · แบ่งหมวด · ชื่อไทย", () => {
+  const w = makeWorld({ allowed: ["EleazarFig", "SebastianSallow", "NearlyHeadlessNick", "T3HouseElfMale1", "T3TownspersonMale3", "GenericSlytherinPrefectGirl"] }); w.start();
+  const st = w.pages.morph.state(w.player(1));
+  eq(st.list.map((m) => [m.id, m.cat]).sort(), [["EleazarFig", "prof"], ["GenericSlytherinPrefectGirl", "student"], ["NearlyHeadlessNick", "ghost"], ["SebastianSallow", "student"], ["T3HouseElfMale1", "creature"], ["T3TownspersonMale3", "town"]]);
+  assert.strictEqual(st.list.find((m) => m.id === "EleazarFig").th, "ศ.ฟิก");
+  eq(st.cats.map((c) => [c.k, c.n]), [["prof", 1], ["student", 2], ["town", 1], ["ghost", 1], ["creature", 1], ["other", 0]]);
+  assert.ok(w.logs.some((l) => /morph list 6 \(\d+ refused\)/.test(l)), w.logs.join("\n"));
+});
+
+test("แปลงร่างตัวเอง: setTransmog + บันทึกกับตัวละคร (คีย์ transmog ของ hmp-core) + log", async () => {
+  const w = makeWorld(); w.start();
+  const h = w.player(1);
+  assert.strictEqual(w.morph(h, "set", { target: 1, id: "NearlyHeadlessNick" }), "แปลง P1 เป็น นิกหัวเกือบขาด แล้ว");
+  assert.strictEqual(h.tm, "NearlyHeadlessNick");
+  await w.flush();
+  assert.strictEqual(w.meta["101:transmog"], "NearlyHeadlessNick");
+  assert.ok(w.logged.some((l) => l[0] === "morph"));
+  eq(w.pages.morph.state(h).players, [{ id: 1, name: "P1", me: true, transmog: "NearlyHeadlessNick" }]);
+  assert.strictEqual(w.morph(h, "clear", { target: 1 }), "คืนร่างเดิมให้ P1 แล้ว");
+  assert.strictEqual(h.tm, "");
+  await w.flush();
+  assert.strictEqual(w.meta["101:transmog"], undefined);
+});
+
+test("แปลงร่างผู้เล่นอื่น: คนถูกแปลงได้รับแจ้ง · ชื่อแปลก / ไม่มีในรายชื่อ / ผู้เล่นออกไปแล้ว = ไม่ทำ", async () => {
+  const w = makeWorld({ allowed: ["EleazarFig"] }); w.start();
+  const h = w.player(1), b = w.player(2);
+  w.morph(h, "set", { target: 2, id: "EleazarFig" });
+  assert.strictEqual(b.tm, "EleazarFig");
+  assert.ok(w.notes.some((n) => n.p === 2 && /แอดมินแปลงร่างคุณเป็น ศ.ฟิก/.test(n.msg)));
+  eq(w.morph(h, "set", { target: 2, id: "FatFriar" }), { error: "ไม่รู้จักตัวละครนี้" }, "เกมไม่ยอม = ไม่อยู่ในรายชื่อ");
+  eq(w.morph(h, "set", { target: 2, id: "<script>" }), { error: "ไม่รู้จักตัวละครนี้" });
+  eq(w.morph(h, "set", { target: 9, id: "EleazarFig" }), { error: "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)" });
+  assert.strictEqual(b.tm, "EleazarFig");
+});
+
+test("ไม่มี hmp-core / บันทึกพัง: แปลงได้ แต่แจ้งแอดมินว่าไม่ได้บันทึก", async () => {
+  const w = makeWorld({ noCore: true }); w.start();
+  const h = w.player(1);
+  w.morph(h, "set", { target: 1, id: "EleazarFig" });
+  await w.flush(); await w.flush();
+  assert.strictEqual(h.tm, "EleazarFig");
+  assert.ok(w.notes.some((n) => n.p === 1 && n.ok === false && /ไม่ได้บันทึกกับตัวละคร/.test(n.msg)), JSON.stringify(w.notes));
+  assert.strictEqual(w.pages.morph.state(h).core, false);
+  const w2 = makeWorld({ metaFail: true }); w2.start();
+  const h2 = w2.player(1);
+  w2.morph(h2, "set", { target: 1, id: "EleazarFig" });
+  await w2.flush(); await w2.flush();
+  assert.ok(w2.notes.some((n) => /บันทึกร่างของ P1 ไม่ได้: db down/.test(n.msg)), JSON.stringify(w2.notes));
+});
+
+test("ผู้เล่นเจอ NPC ใหม่: เกมยอม = เพิ่มในรายชื่อ (หมวดตามชนิด) + บันทึก · ไม่ยอม / ชื่อแปลก / ซ้ำ = ไม่เพิ่ม", () => {
+  const w = makeWorld({ allowed: ["EleazarFig", "T4StudentFemale7", "HogwartsGhostMonk", "WeirdThing"] }); w.start();
+  const p = w.player(1);
+  w.clientHandlers["pknpc:seen"](p, JSON.stringify({ list: [
+    { name: "T4StudentFemale7", type: "T4Student" }, { name: "HogwartsGhostMonk", type: "Ghost" }, { name: "WeirdThing", type: "Portrait" },
+    { name: "NotAllowed1", type: "T3Student" }, { name: "bad name!", type: "x" }, { name: "EleazarFig", type: "Professor" },
+  ] }));
+  const st = w.pages.morph.state(p);
+  eq(st.list.filter((m) => !["EleazarFig"].includes(m.id)).map((m) => [m.id, m.cat]), [["T4StudentFemale7", "student"], ["HogwartsGhostMonk", "ghost"], ["WeirdThing", "other"]]);
+  assert.strictEqual(st.found, 3);
+  w.runTimeouts();
+  eq(Object.keys(JSON.parse(fs.readFileSync(path.join(w.root, "data", "Portkey_NPC", "morphs.json"), "utf8")).found), ["T4StudentFemale7", "HogwartsGhostMonk", "WeirdThing"]);
+});
+
+test("ชื่อที่เจอเก็บไว้ข้ามการ restart", () => {
+  const root = makeWorld({ allowed: ["HogwartsGhostMonk"] });
+  root.start();
+  root.clientHandlers["pknpc:seen"](root.player(1), JSON.stringify({ list: [{ name: "HogwartsGhostMonk", type: "Ghost" }] }));
+  root.runTimeouts();
+  const saved = fs.readFileSync(path.join(root.root, "data", "Portkey_NPC", "morphs.json"), "utf8");
+  const w = makeWorld({ allowed: ["HogwartsGhostMonk"], morphs: saved }); w.start();
+  assert.ok(w.pages.morph.state(w.player(1)).list.some((m) => m.id === "HogwartsGhostMonk"));
+});
+
+test("/morphcheck: บอกว่าเป็น Head_Admin ไหม · ร่างตอนนี้ · จำนวนรายชื่อ", () => {
+  const w = makeWorld({ allowed: ["EleazarFig"] }); w.start();
+  const p = w.player(1), q = w.player(2);
+  w.morph(p, "set", { target: 1, id: "EleazarFig" });
+  w.fire("chatCommand", p, "/morphcheck", "morphcheck");
+  eq(p.chat, ["[npc] Morph v1.1.0 · you are Head_Admin: yes · setTransmog OK · hmp-core OK", "[npc] Your body: EleazarFig · character id 101 · list 1 usable (0 found in game, " + p.chat[1].match(/(\d+) refused/)[1] + " refused)"]);
+  w.fire("chatCommand", q, "/morphcheck", "MorphCheck");
+  assert.match(q.chat[0], /Head_Admin: no/);
+});
+
+test("ไม่มี Character.isAllowed: ใช้รายชื่อทั้งหมด ไม่พัง", () => {
+  const w = makeWorld({ noIsAllowed: true }); w.start();
+  assert.ok(w.pages.morph.state(w.player(1)).list.length > 200);
 });
 
 (async () => {

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งผู้เล่น)  v1.0.1
+// Portkey_NPC (ฝั่งผู้เล่น)  v1.1.0
 // เปิด/ปิด คนในเกม (World.setAmbientPopulation) ตามพื้นที่ที่ยืนอยู่ + ความหนาแน่น + กลุ่มที่ซ่อน
 // พื้นที่หลัก: เซิร์ฟบอกจากชื่อพื้นที่ของเกม (HOG_ / HM_) ก่อน ไม่มีค่อยดูแผนที่มุมจอ · พื้นที่ย่อยเซิร์ฟบอกมา · ตอบ /npccheck
 // =====================================================================
@@ -113,6 +113,23 @@ Events.on("pknpc:check", () => {
   const place = x.where === "zone" ? "พื้นที่ย่อย" : AREA_TH[x.where] || (x.where === "master" ? "" : "พื้นที่ที่ไม่ได้ตั้ง");
   notify(!w ? "เซิร์ฟนี้ยังเปิดคนในเกมไม่ได้ (ไม่มีระบบ Crowds)" : x.where === "master" ? "คนในเกม: ปิดทั้งเซิร์ฟ" : `คนในเกม: ${place} · ${x.on ? `เปิด ${Math.round(x.d * 100)}%` : "ปิด"} · รอบตัว ${near.length} คน`);
 });
+
+// v1.1.0 เก็บชื่อ NPC ที่เกมปล่อยออกมารอบตัว ส่งให้เซิร์ฟเพิ่มในรายชื่อแปลงร่าง (ส่งแต่ละชื่อครั้งเดียว)
+const sentNames = new Set();
+function reportSeen() {
+  const w = W(); if (!w || typeof w.scheduledEntities !== "function") return;
+  const list = [];
+  for (const n of safe(() => w.scheduledEntities(), []) || []) {
+    if (!n || !n.spawned) continue;
+    const name = String(n.name || "");
+    if (!name || sentNames.has(name) || sentNames.size >= 3000) continue;
+    sentNames.add(name);
+    list.push({ name, type: String(n.type || "") });
+    if (list.length >= 60) break;
+  }
+  if (list.length) safe(() => Events.emitServer("pknpc:seen", { list }));
+}
+setInterval(reportSeen, 30000);
 
 safe(() => Events.emitServer("pknpc:hello", {}));
 Events.on("resourceStop", (name) => {
