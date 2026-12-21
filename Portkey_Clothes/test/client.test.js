@@ -94,4 +94,22 @@ const cc = C.cancelled || 0;
 fire("pkclo:fit", { on: false });
 ok("fit off cancels the look editing (real body back)", (C.cancelled || 0) === cc + 1 && sent[sent.length - 1][0] === "pkclo:fitEnd");
 
+// v1.2.1 /barbercheck: อ่านหมวดหน้าตาส่งให้เซิร์ฟ
+C.schema = { categories: { hairStyle: { options: ["a", "b"] }, lipColour: { options: ["Blood Moon", "Rose", "Plum", "Nude"] } } };
+C.active = false;
+fire("pkclo:schemaDump", {});
+let sd = sent[sent.length - 1];
+ok("schemaDump replies with every category + option count + 3 samples", sd[0] === "pkclo:schema" && sd[1].how === "direct" && JSON.stringify(sd[1].cats) === JSON.stringify([{ k: "hairStyle", n: 2, s: ["a", "b"] }, { k: "lipColour", n: 4, s: ["Blood Moon", "Rose", "Plum"] }]), JSON.stringify(sd));
+// อ่านตรงๆ ไม่ได้ → เปิดโหมดแต่งหน้าชั่วคราว อ่านแล้วยกเลิก
+const realGet = C.getSchema;
+C.getSchema = function () { return this.active ? { categories: { lipColour: { options: ["x"] } } } : null; };
+const cz = C.cancelled || 0;
+fire("pkclo:schemaDump", {});
+sd = sent[sent.length - 1];
+ok("no schema outside a session → begin, read, cancel", sd[1].how === "session" && sd[1].cats[0].k === "lipColour" && (C.cancelled || 0) === cz + 1 && !C.active, JSON.stringify(sd));
+C.active = true; C.getSchema = () => null;
+fire("pkclo:schemaDump", {});
+ok("another look window open → busy (does not touch it)", sent[sent.length - 1][1].err === "busy" && C.active === true);
+C.active = false; C.getSchema = realGet;
+
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

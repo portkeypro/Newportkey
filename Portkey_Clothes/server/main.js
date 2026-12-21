@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -868,6 +868,7 @@ Events.on("playerDisconnect", (player) => {
   // ออกระหว่างลองใส่: rec.trial ยังอยู่ เข้ามาใหม่จะเอาออกให้
   trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); offMemo.delete(player.id);
   freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id); fitG.delete(player.id); yearBusy.delete(player.id);
+  schemaWait.delete(player.id);
 });
 
 // ---------------------------------------------------------------------
@@ -1240,7 +1241,7 @@ function checkLines(player) {
   let best = null;
   for (const pt of pointsData.list) { const dd = distTo(player, pt); if (dd < Infinity && (!best || dd < best.d)) best = { pt, d: dd }; }
   out.push(best ? `จุดที่ใกล้สุด: ${best.pt.name} ${(best.d / 100).toFixed(1)} ม. (${best.d <= (best.pt.rangeCm || settings.rangeCm) ? `อยู่ในระยะ กด ${settings.keys.use.toUpperCase()} ได้` : `ต้องเข้าไปใกล้กว่า ${((best.pt.rangeCm || settings.rangeCm) / 100).toFixed(1)} ม.`})` : "ไม่มีตู้เสื้อผ้า/ร้านตัดผมในแผนที่นี้");
-  out.push(`ปุ่ม: ${settings.keys.use.toUpperCase()} = ตู้/ร้านตัดผม · ${settings.keys.wheel.toUpperCase()} = วงล้อถอดชุด`);
+  out.push(`ปุ่ม: ${settings.keys.use.toUpperCase()} = ตู้/ร้านตัดผม · ${settings.keys.wheel.toUpperCase()} = วงล้อถอดชุด · /barbercheck = ดูหมวดหน้าตาที่เกมมี`);
   return out;
 }
 Events.on("chatCommand", (player, message, command) => {
@@ -1248,6 +1249,56 @@ Events.on("chatCommand", (player, message, command) => {
   const lines = checkLines(player);
   for (const l of lines) say(player, l, !/❌/.test(l));
   console.log(`[${RES}] clothescheck ${nameOf(player)}: ${lines.slice(1).join(" | ")}`);
+});
+
+// ---------------------------------------------------------------------
+// v1.2.1 /barbercheck: ถามเครื่องผู้เล่นว่าหน้าสร้างตัวละครของเกมมีหมวดหน้าตาอะไรบ้าง (ไว้หาหมวดสีปาก / แต่งหน้าจากมอด)
+// ---------------------------------------------------------------------
+const BARBER_KEYS = new Set(["hairStyle", "hairColour", "marking1", "marking0", "marking2", "facialHair", "facialHairColor", "browShape", "browColour"]);
+const MAKEUP_RX = /lip|mouth|makeup|make_up|blush|liner|shadow|gloss|rouge|cosmetic|paint|lash|complex/i;
+const schemaWait = new Map(); // player.id → เวลาที่ถาม (ตอบกลับได้ภายใน 15 วินาที)
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "barbercheck") return;
+  const t0 = schemaWait.get(player.id);
+  if (t0 && Date.now() - t0 < 5000) { say(player, "กำลังอ่านอยู่ รอสักครู่นะ"); return; }
+  schemaWait.set(player.id, Date.now());
+  say(player, `💇 barbercheck · Portkey_Clothes v${VERSION} · กำลังอ่านหมวดหน้าตาจากเกม... (ถ้าไม่มีผลขึ้นใน 5 วินาที ให้ออกเกมแล้วเข้าใหม่)`);
+  send(player, "pkclo:schemaDump", {});
+});
+function schemaLines(p) {
+  const out = [];
+  const caps = Array.isArray(p.caps) ? p.caps.map((x) => String(x).slice(0, 24)).slice(0, 20) : [];
+  if (p.err) {
+    const why = { busy: "มีหน้าต่างแต่งตัว / ร้านตัดผม / เมนู ADMIN เปิดอยู่ ปิดก่อนแล้วลองใหม่", nosession: "เกมไม่ยอมเปิดโหมดแต่งหน้า", noschema: "เกมไม่ส่งรายชื่อหมวดมา" }[p.err] || "อ่านไม่ได้";
+    out.push([`อ่านหมวดหน้าตาไม่ได้ ❌ ${why}`, false]);
+    if (caps.length) out.push([`ความสามารถของหน้าแต่งตัว: ${caps.join(", ")}`, true]);
+    return out;
+  }
+  const cats = (Array.isArray(p.cats) ? p.cats : []).slice(0, 120).map((c) => ({
+    k: String((c && c.k) || "").slice(0, 48), n: Math.max(0, Math.trunc(Number(c && c.n) || 0)),
+    s: Array.isArray(c && c.s) ? c.s.slice(0, 3).map((x) => String(x).slice(0, 40)) : [],
+  })).filter((c) => c.k);
+  out.push([`หมวดหน้าตาในเกมมี ${cats.length} หมวด (✂️ = อยู่ในร้านตัดผมแล้ว)`, true]);
+  for (let i = 0; i < cats.length; i += 4) {
+    out.push([cats.slice(i, i + 4).map((c) => `${BARBER_KEYS.has(c.k) ? "✂️" : "•"} ${c.k} (${c.n} แบบ)`).join(" · "), true]);
+  }
+  const mk = cats.filter((c) => MAKEUP_RX.test(c.k) && !BARBER_KEYS.has(c.k));
+  if (mk.length) {
+    out.push([`💋 หมวดที่น่าจะเป็นสีปาก / แต่งหน้า ที่ร้านตัดผมยังไม่มี ${mk.length} หมวด:`, true]);
+    for (const c of mk.slice(0, 10)) out.push([`💋 ${c.k} (${c.n} แบบ) เช่น ${c.s.join(", ") || "-"}`, true]);
+  } else {
+    out.push(["💋 ไม่เจอหมวดสีปาก / แต่งหน้าเพิ่ม (ร้านตัดผมเพิ่มแท็บสีปากไม่ได้)", false]);
+  }
+  if (caps.length) out.push([`ความสามารถของหน้าแต่งตัว: ${caps.join(", ")}`, true]);
+  return out;
+}
+onClient("pkclo:schema", (player, p) => {
+  const t = schemaWait.get(player.id);
+  schemaWait.delete(player.id);
+  if (!t || Date.now() - t > 15000) return;
+  const lines = schemaLines(p);
+  for (const [l, good] of lines) say(player, l, good);
+  console.log(`[${RES}] barbercheck ${nameOf(player)}: ${lines.map((x) => x[0]).join(" | ")}`);
 });
 
 // ---------------------------------------------------------------------
