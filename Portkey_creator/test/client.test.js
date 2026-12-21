@@ -66,8 +66,11 @@ test("เปิด: begin + ล็อกตัว + กล้อง + เวล�
   assert.strictEqual(LocalPlayer.stopped, true);
   assert.deepStrictEqual(World.o, { hour: 18, minute: 0, weather: "Clear" });
   assert.strictEqual(CreatorPreview.cam, undefined, "camera waits for the window (like the barber)");
-  await wait(650);
-  assert.deepStrictEqual(anchors.pop(), { x: 5, y: 6, z: 7, yaw: 90 });
+  const origPos = LocalPlayer.getPosition;
+  LocalPlayer.getPosition = () => ({ x: 5, y: 6, z: 102 });   // วาร์ปถึงจุดแล้ว
+  await wait(400);
+  LocalPlayer.getPosition = origPos;
+  assert.deepStrictEqual(anchors.pop(), { x: 5, y: 6, z: 7, yaw: 90 }, "anchor where we really stand after arriving");
   ui("ck:ready");
   assert.strictEqual(CreatorPreview.cam.dist, 200);
   ui("ck:cam", { shift: 37 });
@@ -272,6 +275,28 @@ test("v1.3.0 สร้างหน้าจดหมายไม่ได้: �
   assert.strictEqual(active, true);
   handlers.get("pkcreator:close")("{}");
   errors.length = 0;
+});
+
+test("v1.3.1 ตรึงไม่ได้ครั้งเดียว = เลิกตรึง หมุนด้วย CreatorPreview.rotate · ปิดแล้วขอวางลงพื้น", async () => {
+  const origAnchor = LocalPlayer.anchor;
+  let tries = 0;
+  LocalPlayer.anchor = () => { tries++; return false; };
+  const rot = [];
+  CreatorPreview.rotate = (d) => rot.push(d);
+  toServer.length = 0;
+  handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Harry" }));
+  assert.strictEqual(tries, 1);
+  ui("ck:rotate", { yaw: 30 });
+  ui("ck:rotate", { yaw: 30 });
+  assert.strictEqual(tries, 1, "ไม่ตรึงซ้ำ");
+  assert.deepStrictEqual(rot, [30, 30]);
+  handlers.get("pkcreator:close")("{}");
+  const st = toServer.find((x) => x[0] === "pkcreator:settle");
+  assert.ok(st, "ขอเซิร์ฟวางลงพื้น");
+  assert.strictEqual(st[1].z, 195);
+  LocalPlayer.anchor = origAnchor;
+  delete CreatorPreview.rotate;
+  await wait(50);
 });
 
 (async () => {

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.3.1
 // - v1.3.0 ตัวละครใหม่: จดหมายตอบรับเข้าโรงเรียน (ui/letter.html) ขึ้นก่อน · กด ✕ หรือ Esc แล้วค่อยเปิดหน้าสร้างตัวละคร
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
@@ -156,8 +156,10 @@ function open(cfg) {
   if (at) sess.yaw = at.yaw || 0;
   // ตำแหน่งก่อนเปิด (กลางตัว) ไว้กันตกแมปตอนปิด · แต่งตรงที่ยืน = ตรึงทันทีแบบร้านตัดผม / วาร์ปไปจุด = รอวาร์ปเสร็จก่อน
   if (!cfg.spot && at) sess.start = { x: at.x, y: at.y, z: at.z + 95, yaw: at.yaw || 0 };
-  if (cfg.spot) setTimeout(anchor, 600); else anchor();
+  // v1.3.1 แบบร้านตัดผม: หยุดการเดินก่อน แล้วค่อยตรึง · วาร์ปไปจุด = รอถึงจริง แล้วตรึงตรงที่ตัวยืนจริง (ไม่ใช้ความสูงที่บันทึกไว้)
   lockControls(true);
+  diag.arrived = null; diag.spotGap = null;
+  if (cfg.spot) waitArrive(cfg.spot); else anchor();
   applyTime();   // กล้องตั้งตอนหน้าต่างพร้อม (ck:ready) แบบร้านตัดผม
   let id;
   try { id = Web.createView(UI, { focus: true, zIndex: 130 }); } catch (e) { fail("create view failed", e); close(false); Events.emitServer("pkcreator:openFailed", { reason: "createView failed" }); return; }
@@ -200,7 +202,13 @@ function close(keep) {
   try { World.clearLocalOverride(); } catch (e) { fail("clear local time failed", e); }
   try { LocalPlayer.releaseAnchor(); } catch (e) { fail("release anchor failed", e); }
   lockControls(false);
-  if (s.start) watchFall(s.start);
+  if (s.start) {
+    // แต่งตรงที่ยืน: ขอเซิร์ฟวางลงพื้นตรงที่ยืนอยู่ (ถ้าลอยค้างจะลงพื้นทันที) แล้วเฝ้ากันตกแมป
+    let p = null;
+    try { p = LocalPlayer.getPosition(); } catch { p = null; }
+    if (p && Number.isFinite(p.z)) Events.emitServer("pkcreator:settle", { x: p.x, y: p.y, z: p.z, yaw: s.yaw || 0 });
+    watchFall(s.start);
+  }
   if (s.view !== null) { try { Web.destroyView(s.view); } catch { /* ปิดไปแล้ว */ } uiOpen(false); }
 }
 // กันตกแมป: 3 วินาทีหลังปิด ถ้าตัวต่ำกว่าตอนเปิดเกิน 3 ม. = ขอเซิร์ฟวางกลับบนพื้นที่เดิม
@@ -222,18 +230,38 @@ function watchFall(start) {
     if (Date.now() > until && fallTimer === t) stopFallWatch();
   }, 200);
 }
+const ARRIVE_CM = 200, ARRIVE_MS = 3000;
+function waitArrive(spot) {
+  const s = sess, until = Date.now() + ARRIVE_MS;
+  const t = setInterval(() => {
+    if (sess !== s) { clearInterval(t); return; }
+    let p = null;
+    try { p = LocalPlayer.getPosition(); } catch { p = null; }
+    const near = p && Number.isFinite(p.x) && Math.hypot(p.x - spot.x, p.y - spot.y) <= ARRIVE_CM;
+    if (!near && Date.now() < until) return;
+    clearInterval(t);
+    diag.arrived = !!near;
+    if (p && Number.isFinite(p.z)) {
+      s.at = { x: p.x, y: p.y, z: p.z - 95, yaw: spot.yaw || 0 };   // ตรึงตรงที่ตัวยืนจริง
+      diag.spotGap = Math.round(p.z - 95 - spot.z);
+    }
+    if (!near) fail("did not reach the creation spot within 3s");
+    anchor();
+  }, 150);
+}
+// ตรึงไม่ได้ครั้งเดียว = เลิกตรึง (ไม่ตรึงซ้ำทุกครั้งที่หมุน) แล้วหมุนด้วย CreatorPreview.rotate แทน
 function anchor() {
-  if (!sess || !sess.at) return;
+  if (!sess || !sess.at || sess.noAnchor) return;
   const a = sess.at;
   let ok = false;
   try { ok = LocalPlayer.anchor({ x: a.x, y: a.y, z: a.z, yaw: sess.yaw }) !== false; } catch (e) { fail("anchor failed", e); ok = false; }
-  if (!ok) fail("anchor refused");
+  if (!ok) { sess.noAnchor = true; fail("anchor refused"); }
   diag.anchorOk = ok;
 }
 function turnBy(deg) {
   if (!sess || !deg) return;
   sess.yaw = (((sess.yaw + deg) % 360) + 360) % 360;
-  if (sess.at) { anchor(); diag.rotate = "anchor"; if (diag.anchorOk) return; }
+  if (sess.at && !sess.noAnchor) { anchor(); diag.rotate = "anchor"; if (diag.anchorOk) return; }
   // ตรึงตัวไม่ได้ = ใช้คำสั่งหมุนของหน้าสร้างตัวละคร (แบบ Foundations)
   try { if (typeof CreatorPreview.rotate === "function") { CreatorPreview.rotate(deg); diag.rotate = "preview"; } } catch (e) { fail("CreatorPreview.rotate failed", e); }
 }
@@ -335,7 +363,7 @@ Events.on("pkcreator:diag", () => {
   const ago = diag.keyAt ? `${Math.round((Date.now() - diag.keyAt) / 1000)} วินาทีก่อน` : "ยังไม่เคยได้รับ";
   Events.emitServer("pkcreator:diag", {
     open: !!sess, ready: !!(sess && sess.ready), lastKey: diag.lastKey, keyAgo: ago, height: sess ? sess.height : null, dist: sess ? sess.dist : null,
-    camCalls: diag.camCalls, camOk: diag.camOk, anchorOk: diag.anchorOk, rotate: diag.rotate, hasAt: !!(sess && sess.at), typing: !!(sess && sess.typing),
+    camCalls: diag.camCalls, camOk: diag.camOk, anchorOk: diag.anchorOk, rotate: diag.rotate, arrived: diag.arrived, spotGap: diag.spotGap, noAnchor: !!(sess && sess.noAnchor), hasAt: !!(sess && sess.at), typing: !!(sess && sess.typing),
   });
 });
 Events.on("creatorChanged", () => { if (sess) push(); });

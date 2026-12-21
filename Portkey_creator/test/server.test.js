@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.3.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.3.1");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -489,6 +489,78 @@ test("v1.3.0 จดหมายตอบรับ: แต่งตัวให�
   client.get("pkcreator:cancel")(p);
   pages.get("pkcreator").act(admin, "toggle", { key: "letter" });
   assert.strictEqual(S.settings().letter, true);
+});
+
+test("v1.3.1 กดเสร็จสิ้นแล้วกลับมิติ 0 แม้เซิร์ฟอ่านค่ามิติไม่ได้ (ยังไม่มีตัวละคร)", async () => {
+  const p = mkPlayer(41);
+  const calls = [];
+  Object.defineProperty(p, "virtualWorld", { get: () => undefined, set() {} });   // อ่านค่ามิติไม่ได้
+  p.setVirtualWorld = (w) => calls.push(w);
+  loaded(p, 4101, "2020-01-01T00:00:00Z");
+  S.openFor(p, null);
+  assert.strictEqual(calls[0], 5000041, "ย้ายไปมิติส่วนตัว");
+  client.get("pkcreator:cancel")(p);
+  assert.strictEqual(calls[calls.length - 1], 0, "ปิดแล้วกลับมิติ 0");
+});
+
+test("v1.3.1 อยู่มิติของระบบอื่น (เช่น หอพัก): ปิดหน้าแล้วไม่ไปยุ่ง", () => {
+  const p = mkPlayer(42);
+  p.virtualWorld = 777;
+  loaded(p, 4201, "2020-01-01T00:00:00Z");
+  S.openFor(p, null);
+  client.get("pkcreator:cancel")(p);
+  assert.strictEqual(p.virtualWorld, 777);
+});
+
+test("v1.3.1 เกิดในโลกแล้วยังค้างในมิติส่วนตัว (ไม่ได้แต่งอยู่) = ย้ายกลับ 0", () => {
+  const p = mkPlayer(43);
+  p.virtualWorld = 5000043;
+  loaded(p, 4301, "2020-01-01T00:00:00Z");
+  errors.length = 0;
+  spawn(p);
+  assert.strictEqual(p.virtualWorld, 0);
+  assert.ok(errors.some((e) => e.includes("spawned inside creator world")));
+});
+
+test("v1.3.1 /มิติหลัก: ค้างมิติหน้าสร้าง = กลับ 0 · อยู่ 0 แล้วบอก · มิติระบบอื่นไม่ย้าย · แอดมินย้ายคนอื่นได้", () => {
+  const p = mkPlayer(44), admin = mkPlayer(45);
+  const cmd = (who, msg, c) => handlers.get("chatCommand")(who, msg, c);
+  p.virtualWorld = 5000044; chat.length = 0;
+  cmd(p, "/มิติหลัก", "มิติหลัก");
+  assert.strictEqual(p.virtualWorld, 0);
+  assert.ok(chat.some((c) => c[0] === 44 && /กลับมามิติหลักแล้ว/.test(c[1])));
+  cmd(p, "/resetworld", "resetworld");
+  assert.ok(chat.some((c) => c[0] === 44 && /อยู่มิติหลักอยู่แล้ว/.test(c[1])));
+  p.virtualWorld = 777;
+  cmd(p, "/มิติหลัก", "มิติหลัก");
+  assert.strictEqual(p.virtualWorld, 777, "มิติระบบอื่น ผู้เล่นย้ายเองไม่ได้");
+  cmd(p, "/มิติหลัก 45", "มิติหลัก");
+  assert.ok(chat.some((c) => c[0] === 44 && /เฉพาะแอดมิน/.test(c[1])));
+  perms.set(45, new Set(["Portkey_creator.open"]));
+  cmd(admin, "/มิติหลัก 44", "มิติหลัก");
+  assert.strictEqual(p.virtualWorld, 0, "แอดมินย้ายได้");
+  assert.ok(chat.some((c) => c[0] === 44 && /แอดมินย้ายคุณ/.test(c[1])));
+  // /checkcreator บอกมิติ
+  chat.length = 0;
+  cmd(p, "/checkcreator", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 44 && /มิติ 0 ✅/.test(c[1])));
+});
+
+test("v1.3.1 ปิดหน้า (แต่งตรงที่ยืน): วางลงพื้นตรงที่ยืนครั้งเดียว · จุดไกลเกิน = ไม่ทำ", () => {
+  const p = mkPlayer(46);
+  loaded(p, 4601, "2020-01-01T00:00:00Z");
+  S.openFor(p, null);
+  client.get("pkcreator:cancel")(p);
+  client.get("pkcreator:settle")(p, JSON.stringify({ x: 11, y: 21, z: 450, yaw: 10 }));
+  assert.deepStrictEqual(p.teleports[0], { x: 11, y: 21, z: 450, yaw: 10 });
+  client.get("pkcreator:settle")(p, JSON.stringify({ x: 11, y: 21, z: 450 }));
+  assert.strictEqual(p.teleports.length, 1, "ครั้งเดียวต่อการปิด");
+  const q = mkPlayer(47);
+  loaded(q, 4701, "2020-01-01T00:00:00Z");
+  S.openFor(q, null);
+  client.get("pkcreator:cancel")(q);
+  client.get("pkcreator:settle")(q, JSON.stringify({ x: 9000, y: 21, z: 450 }));
+  assert.strictEqual(q.teleports.length, 0);
 });
 
 (async () => {
