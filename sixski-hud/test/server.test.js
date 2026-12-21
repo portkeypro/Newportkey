@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.8.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.9.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.8.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.9.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -926,6 +926,101 @@ test("v2.8.0: player file does not store max", () => {
   assert.ok(files.length, "players.json written");
   const txt = fs.readFileSync(path.join(dir, files[0]), "utf8");
   assert.ok(!/"max"/.test(txt), txt); assert.ok(/"mana": ?50/.test(txt), txt);
+});
+
+// v2.9.0 ตายทุกแบบ = นอนรอ แล้วเกิดที่โรงพยาบาล
+function deadPlayer(id, acc, name) {
+  const p = bodyPlayer(id, acc, name);
+  p.dead = false; p.auto = true;
+  p.isDead = () => p.dead;
+  p.setAutoRespawn = (on) => { p.calls.push(["autoRespawn", on]); p.auto = on; };
+  p.respawn = (o) => { p.calls.push(["respawn", Math.round(o.position.x), Math.round(o.position.y), Math.round(o.position.z)]); p.dead = false; p.health = p.maxHealth; return true; };
+  p.revive = (o) => { p.calls.push(["revive", o && o.health]); p.dead = false; p.health = p.maxHealth; return true; };
+  return p;
+}
+const die = (w, p, npc) => { p.dead = true; p.health = 0; (w.handlers.playerDied || []).forEach((h) => h(p, npc == null ? null : npc)); };
+const upEnded = (w, p) => (w.handlers.playerDownedEnded || []).forEach((h) => h(p));
+test("v2.9.0 death by NPC: no auto respawn, down timer, EXP loss, then respawn at hospital with 30% HP", () => {
+  const exp = { lv: 3, exp: 500 };
+  const w = starveWorld(tmp(), { food: 50, water: 50 }, { apis: { "sixski-dungeon": { expOf: () => ({ lv: exp.lv, exp: exp.exp, need: 1000 }), addExp: (p, n) => { exp.exp += n; } } } });
+  const p = w.addPlayer(deadPlayer(1, "acc1", "Neville"));
+  p.location = () => ({ x: 5000, y: 6000, z: 700, yaw: 45, areaId: "Overland" });
+  w.command(p, "sethospital");
+  w.api().setConfig({ starve: { downMin: 2, expLoss: 25 } });
+  die(w, p, 77);
+  assert.ok(p.has("autoRespawn", false), JSON.stringify(p.calls));
+  assert.strictEqual(p.last("sxhud:state").down, 120);
+  assert.strictEqual(exp.exp, 475);
+  assert.ok(p.chat.some((c) => c.includes("You were knocked out") && c.includes("at the hospital in 2 min")), p.chat.join("|"));
+  seconds(w, 10);
+  assert.ok(!p.has("ragdoll", true), "dead body is not ragdolled");
+  seconds(w, 109);
+  assert.ok(!p.calls.some((c) => c[0] === "respawn"), "still down");
+  seconds(w, 1);
+  assert.ok(p.has("respawn", 5000, 6000, 700), JSON.stringify(p.calls));
+  upEnded(w, p);
+  assert.ok(p.has("setHealth", 300), JSON.stringify(p.calls));
+  assert.deepStrictEqual(w.added, []); // food/water already above 30: nothing added
+  assert.strictEqual(p.last("sxhud:state").down, 0);
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((c) => /Death: DOWN 2 min then hospital/.test(c) && /knocked out 1 times/.test(c)), p.chat.join("|"));
+});
+test("v2.9.0 death with no hospital: stand up where they died", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 50 });
+  w.api().setConfig({ starve: { downMin: 1, on: false } });
+  const p = w.addPlayer(deadPlayer(1, "acc1", "Luna"));
+  die(w, p);
+  seconds(w, 60);
+  assert.ok(p.has("revive", "max"), JSON.stringify(p.calls));
+  upEnded(w, p);
+  assert.ok(p.has("setHealth", 300), JSON.stringify(p.calls));
+  assert.deepStrictEqual(w.added, [["food", 30]]);
+});
+test("v2.9.0 admin wake on a dead player: revive in place at full HP", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(deadPlayer(1, "acc1", "Ginny"));
+  die(w, p);
+  assert.strictEqual(w.api().wake(p, { here: true }), true);
+  assert.ok(p.has("revive", "max"));
+  upEnded(w, p);
+  assert.ok(p.has("setHealth", 1000), JSON.stringify(p.calls));
+  assert.ok(p.chat.some((c) => c.includes("An admin revived you")));
+});
+test("v2.9.0 death switch off: game respawn as before", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  w.api().setConfig({ starve: { deathDown: false } });
+  const p = w.addPlayer(deadPlayer(1, "acc1", "Dean"));
+  die(w, p);
+  assert.ok(!p.calls.some((c) => c[0] === "autoRespawn"));
+  assert.strictEqual(p.last("sxhud:state") ? p.last("sxhud:state").down || 0 : 0, 0);
+});
+test("v2.9.0 left the game while dead: rejoin alive = ragdoll until time is up", () => {
+  const dir = tmp();
+  const w = starveWorld(dir, { food: 50, water: 50 });
+  const p = w.addPlayer(deadPlayer(1, "acc1", "Cho"));
+  die(w, p);
+  p.dead = false; // เข้าเกมใหม่ ได้ตัวใหม่
+  seconds(w, 5);
+  assert.ok(p.has("ragdoll", true), JSON.stringify(p.calls));
+});
+test("v2.9.0 hunger: a mob hit skips that hunger round (no overwrite), own drain is not a hit", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Fred", { health: 500 }));
+  const clock = fakeClock(w, 1000000);
+  const seconds = (w2, n) => { for (let i = 0; i < n; i++) { clock.advance(1000); w2.tick(); } };
+  seconds(w, 10);
+  assert.deepStrictEqual(heals(p), [480]);
+  p.health = 500; // เกมยังรายงานค่าเก่า: ไม่ใช่โดนตี
+  seconds(w, 1);
+  p.health = 480;
+  seconds(w, 8);
+  p.health = 300; // แมงมุมตี ก่อนรอบลดเลือดถัดไป 1 วิ
+  seconds(w, 1);
+  assert.deepStrictEqual(heals(p), [480], "skipped: no setHealth over the hit");
+  seconds(w, 10);
+  assert.deepStrictEqual(heals(p), [480, 280]);
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((c) => /hunger rounds skipped after a hit: 1/.test(c)), p.chat.join("|"));
 });
 
 for (const [name, fn] of tests) {

@@ -741,7 +741,7 @@ $("content").addEventListener("click", (e) => {
   if (d.secon) { if (el.disabled) return; return emit("secOn", { kind: d.secon, on: !el.classList.contains("on") }); }
   if (d.secw) return emit("secWatch", { patch: { on: !el.classList.contains("on") } });
   if (d.sec) return secPick(d.sec);
-  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
+  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : d.hdsw === "deathDown" ? { starve: { deathDown: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", deathDown: "ตายทุกแบบแล้วล้มรอ", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
   if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: d.ndsw === "freeConsume" ? "กินฟรีด้วยคำสั่ง" : "หยุดลดตอนออฟไลน์" });
@@ -954,8 +954,9 @@ function regenRows(g) {
 function starveRows(t) {
   if (!t) return [`<div class="sec h">🍞 หิว / กระหาย</div>`, row("", `<span class="ic">⚠️</span>`, "ต้องใช้ sixski-hud v2.3.0 ขึ้นไป", "อัปเดต sixski-hud แล้ว restart", "", false)];
   const hp = t.hospital;
-  return [`<div class="sec h">🍞 หิว / กระหาย</div><div class="sec">อาหารหรือน้ำหมด = เลือดลด · เลือดหมด = ล้มลงรอ แล้วฟื้นที่โรงพยาบาล</div>`,
+  return [`<div class="sec h">🍞 หิว / กระหาย · 💀 ตาย</div><div class="sec">อาหารหรือน้ำหมด = เลือดลด · เลือดหมดหรือตาย = ล้มลงรอ แล้วฟื้นที่โรงพยาบาล</div>`,
     row("", `<span class="ic">🩸</span>`, "หิว/กระหายแล้วเลือดลด", "ปิด = อาหาร/น้ำหมดไม่มีผลกับเลือด", sw(t.on, 'data-hdsw="starveOn"'), false),
+    "deathDown" in t ? row("", `<span class="ic">💀</span>`, "ตายทุกแบบแล้วล้มรอ", "มอน สัตว์ PvP ตกที่สูง · นอนตรงที่ตายตามเวลา ล้มลงนาน แล้วฟื้นที่โรงพยาบาล · ปิด = เกิดใหม่แบบเกม", sw(t.deathDown, 'data-hdsw="deathDown"'), false) : row("", `<span class="ic">💀</span>`, "ตายทุกแบบแล้วล้มรอ", "ต้องใช้ sixski-hud v2.9.0 ขึ้นไป", "", false),
     "chat" in t ? row("", `<span class="ic">💬</span>`, "แจ้งเตือนในแชท", "ข้อความ [HUD] หิว / กระหาย / สลบ / ฟื้น / หัก EXP · ปิดแล้วยังเห็นบน HUD", sw(t.chat, 'data-hdsw="starveChat"'), false) : "",
     row('data-hd="stEvery"', `<span class="ic">⏱</span>`, "ลดเลือดทุก", "", `<span class="v">${t.everySec} วินาที</span><span class="ch">›</span>`),
     row('data-hd="stFood"', `<span class="ic">🍗</span>`, "อาหารหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม", `<span class="v">${t.foodPct}%</span><span class="ch">›</span>`),
