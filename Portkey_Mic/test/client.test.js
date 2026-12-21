@@ -41,7 +41,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(keys.has("pgup"), "pageup ใช้ไม่ได้ ใช้ pgup แทน");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.0.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.1.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้าย PgUp", () => {
   web.on.get("m:ready")();
@@ -61,8 +61,8 @@ test("PgUp: ปกติ → ตะโกน · วงกลมบางๆ จ�
   const ring = shapes.get("pkmic:ring");
   assert.strictEqual(ring.type, "ring"); assert.strictEqual(ring.attachTo, "localPlayer"); assert.strictEqual(ring.ground, true);
   assert.strictEqual(ring.radius, 4000, "เซนติเมตร");
-  assert.strictEqual(ring.thickness, 3); assert.strictEqual(ring.fill, null);
-  assert.ok(ring.color.a <= 0.4, "จาง");
+  assert.strictEqual(ring.thickness, 1, "เส้นบาง"); assert.strictEqual(ring.fill, null);
+  assert.ok(ring.color.a <= 0.25, "จาง"); assert.ok(Math.max(ring.color.r, ring.color.g, ring.color.b) <= 0.6, "สีหม่น ไม่เรืองแสง");
   assert.ok(ring.color.r > ring.color.b, "ตะโกนสีแดง");
   const toast = lastUi("m:toast");
   assert.strictEqual(toast.tier, 2); assert.strictEqual(toast.meters, 40);

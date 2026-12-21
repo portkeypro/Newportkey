@@ -7,6 +7,8 @@ const path = require("node:path");
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkmic-"));
 process.env.PKMIC_DATA_DIR = DATA;
+// v1.1.0 เซิร์ฟที่ยังใช้ค่าเริ่มต้นเดิม (1.5 / 15 / 40) ต้องเปลี่ยนเป็นค่าใหม่ให้เอง
+fs.writeFileSync(path.join(DATA, "config.json"), JSON.stringify({ whisper: 1.5, normal: 15, shout: 40 }));
 
 // ---- ตัวจับเวลา: เก็บไว้ แล้วสั่งรันเอง ----
 let timers = [];
@@ -56,25 +58,25 @@ let pass = 0;
 function test(name, fn) { fn(); pass++; process.stdout.write(`ok - ${name}\n`); }
 const act = (p, type, data) => pages.get("mic").act(p, type, data);
 
-test("เปิด resource: ตั้งระยะเริ่มต้น 1.5 / 15 / 40 ม. เป็นเซนติเมตร + ลงหน้า Home + สิทธิ์ + api", () => {
+test("เปิด resource: ค่าเริ่มต้นเดิมเปลี่ยนเป็น 1.5 / 10 / 20 ม. เป็นเซนติเมตร + ลงหน้า Home + สิทธิ์ + api", () => {
   flush();
   assert.strictEqual(S.unitNow(), 100);
-  assert.deepStrictEqual(V.tiers, [150, 1500, 4000]);
-  assert.strictEqual(V.range, 1500);
+  assert.deepStrictEqual(V.tiers, [150, 1000, 2000]);
+  assert.strictEqual(V.range, 1000);
   assert.ok(pages.has("mic"));
   assert.strictEqual(pages.get("mic").name, "ไมค์");
   assert.ok(perms.has("Portkey_Mic.manage"));
   assert.strictEqual(typeof exported.api.tierOf, "function");
-  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(DATA, "config.json"), "utf8")), { whisper: 1.5, normal: 15, shout: 40 });
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(DATA, "config.json"), "utf8")), { whisper: 1.5, normal: 10, shout: 20 });
 });
-test("เปิดซ้ำหลังตั้งแล้ว (เกมอ่านได้ 1500) ยังรู้ว่าเป็นเซนติเมตร · เกมที่ใช้เมตร (อ่านได้ 25) ตั้งเป็นเมตร", () => {
+test("เปิดซ้ำหลังตั้งแล้ว (เกมอ่านได้ 1000) ยังรู้ว่าเป็นเซนติเมตร · เกมที่ใช้เมตร (อ่านได้ 25) ตั้งเป็นเมตร", () => {
   assert.strictEqual(S.detectUnit(), 100);
   V.range = 25;
   assert.strictEqual(S.detectUnit(), 1);
   S.applyRanges();
-  assert.deepStrictEqual(V.tiers, [1.5, 15, 40]);
+  assert.deepStrictEqual(V.tiers, [1.5, 10, 20]);
   V.range = 2500; S.detectUnit(); S.applyRanges();
-  assert.deepStrictEqual(V.tiers, [150, 1500, 4000]);
+  assert.deepStrictEqual(V.tiers, [150, 1000, 2000]);
 });
 
 const A = mkPlayer(1, "Admin", "900", true);
@@ -88,7 +90,7 @@ test("ตัวละครโหลด: ส่งสถานะไมค์ (�
   flush();
   const s = last(B, "pkmic:state");
   assert.deepStrictEqual({ tier: s.tier, muted: s.muted, ring: s.ring }, { tier: 1, muted: false, ring: false });
-  assert.deepStrictEqual(s.ranges, { whisper: 1.5, normal: 15, shout: 40 });
+  assert.deepStrictEqual(s.ranges, { whisper: 1.5, normal: 10, shout: 20 });
 });
 test("กด PgUp (เกมแจ้งเปลี่ยนโหมด) → จำโหมดไว้กับตัวละคร + สั่งวาดวงระยะ", () => {
   V.ptier.set(B.id, 2);
@@ -150,7 +152,7 @@ test("ตั้งระยะ: ตรวจค่า + เรียงลำด
   assert.ok(act(A, "ranges", { whisper: 3, normal: 2, shout: 40 }).error);
   assert.ok(act(A, "ranges", { whisper: 9, normal: 8, shout: 40 }).error);
   assert.ok(act(A, "ranges", { whisper: "x", normal: 15, shout: 40 }).error);
-  assert.deepStrictEqual(V.tiers, [150, 1500, 4000], "ค่าผิดไม่เปลี่ยนของเกม");
+  assert.deepStrictEqual(V.tiers, [150, 1000, 2000], "ค่าผิดไม่เปลี่ยนของเกม");
   const before = count(C, "pkmic:state");
   assert.match(act(A, "ranges", { whisper: 2, normal: 20, shout: 50 }), /กระซิบ 2 ม\. · ปกติ 20 ม\. · ตะโกน 50 ม\./);
   assert.deepStrictEqual(V.tiers, [200, 2000, 5000]);
@@ -159,8 +161,8 @@ test("ตั้งระยะ: ตรวจค่า + เรียงลำด
   assert.deepStrictEqual(last(C, "pkmic:state").ranges, { whisper: 2, normal: 20, shout: 50 });
   S.flushAll();
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(DATA, "config.json"), "utf8")), { whisper: 2, normal: 20, shout: 50 });
-  assert.match(act(A, "reset", {}), /คืนค่า/);
-  assert.deepStrictEqual(V.tiers, [150, 1500, 4000]);
+  assert.match(act(A, "reset", {}), /คืนค่าระยะเริ่มต้นแล้ว \(1\.5 \/ 10 \/ 20 ม\.\)/);
+  assert.deepStrictEqual(V.tiers, [150, 1000, 2000]);
 });
 test("ใครพูด: บอกคนอื่น (ป้ายเหนือหัว) + บอกตัวเอง · ออกกลางประโยคก็ปิดป้าย", () => {
   const B3 = players.find((p) => p.id === 22);
@@ -190,9 +192,9 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.0\.0/);
-  assert.match(text, /โหมดตอนนี้: ตะโกน 40 ม\./);
-  assert.match(text, /เกมตั้งไว้ 150 \/ 1500 \/ 4000 ซม\./);
+  assert.match(text, /Portkey_Mic v1\.1\.0/);
+  assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
+  assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
   assert.ok(last(B3, "pkmic:check"));
   chat.length = 0;
@@ -214,7 +216,7 @@ test("หน้าแอดมิน: รายชื่อออนไลน์
   assert.deepStrictEqual(st.online.map((o) => o.sid), [101, 122]);
   const bob = st.online.find((o) => o.key === "c42");
   assert.strictEqual(bob.tier, 2); assert.strictEqual(bob.muted, false); assert.strictEqual(bob.name, "Bob Ogden");
-  assert.deepStrictEqual(st.ranges, { whisper: 1.5, normal: 15, shout: 40 });
+  assert.deepStrictEqual(st.ranges, { whisper: 1.5, normal: 10, shout: 20 });
   assert.strictEqual(st.voice, true);
 });
 test("ปิด resource: ปลดใบ้ที่ resource นี้ใบ้ไว้ + ลบหน้าแอดมิน + เซฟไฟล์", () => {

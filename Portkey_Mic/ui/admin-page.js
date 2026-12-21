@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic v1.0.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.1.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 15 / 40
 //   👥 ผู้เล่นออนไลน์ : จุดเขียว = กำลังพูด · โหมดตอนนี้ · ปุ่มใบ้ / เลิกใบ้ (ผูกกับตัวละคร)
 //   🔇 ใบ้ไว้แต่ออฟไลน์ : เลิกใบ้ได้
@@ -37,7 +37,7 @@
       const [lo, hi] = L[k] || [0.5, 120];
       return `<div class="mic-row"><span>${NAMES[i]}</span><input type="range" id="mic-${k}" min="${lo}" max="${hi}" step="0.5" value="${R[k]}"><b id="mic-${k}-v">${fmt(R[k])}</b></div>`;
     }).join("");
-    const D = X.defaults || { whisper: 1.5, normal: 15, shout: 40 };
+    const D = X.defaults || { whisper: 1.5, normal: 10, shout: 20 };
     return `<div class="mic-card"><div class="mic-h">🎙 ระยะเสียง (ผู้เล่นกด PgUp สลับโหมด)</div>${rows}
       <div class="mic-acts"><button class="btn p" data-mic="save">💾 บันทึก</button><button class="btn" data-mic="reset">↩ ค่าเริ่มต้น (${D.whisper} / ${D.normal} / ${D.shout} ม.)</button></div>
       <div class="mic-mu" style="margin-top:6px">เสียงดังเต็มตอนใกล้ แล้วค่อยๆ เบาลงจนเงียบที่ขอบระยะ · ได้ยินพร้อมกันสูงสุด 6 คน (ข้อจำกัดของเกม)${X.voice ? "" : ` · <span class="mic-off">เซิร์ฟนี้ไม่มีแชทเสียงของเกม (อัปเดต ArcaneMP)</span>`}</div></div>`;
@@ -77,7 +77,7 @@
       if (!(r.whisper <= r.normal && r.normal <= r.shout)) { SX.toast("ระยะต้องเรียง กระซิบ ≤ ปกติ ≤ ตะโกน", false); return true; }
       act("ranges", r); draft = null; return true;
     }
-    if (a === "reset") { SX.askText("คืนค่าเริ่มต้น", "ตั้งระยะกลับเป็น กระซิบ 1.5 · ปกติ 15 · ตะโกน 40 เมตร?", null, () => { draft = null; act("reset", {}); }, { ok: "คืนค่า" }); return true; }
+    if (a === "reset") { SX.askText("คืนค่าเริ่มต้น", `ตั้งระยะกลับเป็น กระซิบ ${(X.defaults || {}).whisper} · ปกติ ${(X.defaults || {}).normal} · ตะโกน ${(X.defaults || {}).shout} เมตร?`, null, () => { draft = null; act("reset", {}); }, { ok: "คืนค่า" }); return true; }
     if (a === "mute") {
       const on = d.on === "1";
       if (on) SX.askText("ใบ้ผู้เล่น", `ใบ้ ${d.name}? ไม่มีใครได้ยินเสียงจนกว่าจะเลิกใบ้ (เข้าเกมใหม่ก็ยังโดน)`, null, () => act("mute", { key: d.key, on: true }), { ok: "🔇 ใบ้", danger: true });

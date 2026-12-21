@@ -42,7 +42,7 @@ body{font-family:MicThai,"Leelawadee UI",Tahoma,sans-serif}
 </div>
 <div id="toast"></div>
 <script>
-// Portkey_Mic v1.0.0: ไอคอนไมค์มุมขวาล่าง + ป้ายเด้งตอนเปลี่ยนระยะ (ไม่รับเมาส์)
+// Portkey_Mic v1.1.0: ไอคอนไมค์มุมขวาล่าง + ป้ายเด้งตอนเปลี่ยนระยะ (ไม่รับเมาส์)
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[Portkey_Mic]", n, e); } };
   window.addEventListener("error", (e) => send("m:error", { msg: String(e.message || "page error") }));
