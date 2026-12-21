@@ -1,73 +1,125 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>ร้านไม้กายสิทธิ์</title>
-<!-- Portkey_School v1.1.0: หน้าร้านไม้กายสิทธิ์แบบ Ollivanders ในเกม · แท็บบน = ทรง / ด้าม / ชนิดไม้ / แกน · ซ้าย = สี · ล่าง = แบบ · กลาง = ไม้อันใหญ่ (วาดในหน้านี้ ไม่ใช่โมเดลของเกม) -->
+<!-- Portkey_School v1.1.0: หน้าร้านไม้กายสิทธิ์แบบ Ollivanders ในเกม · จัดวางตามรูปต้นแบบ 1200x675 (แท็บด้ามตามรูปเมนู Gear) · แท็บบน = ด้าม / ทรง / ชนิดไม้ / แกน · ซ้าย = สี · ล่าง = แบบ · กดไม้อันใหญ่ = ดูไม้จริงในมือ · วงกลมซ้ายล่างหรือ Esc = ปิด -->
 <style>
-@font-face{font-family:Taviraj;src:url("fonts/Taviraj-Bold.ttf");font-weight:700}
-@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
-@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600 700}
-:root{--gold:#f0dc7c;--line:#b98f45;--txt:#ece4d0;--mut:#b3aa95;--glow:#52c4ff}
+@font-face{font-family:Cinzel;src:url("fonts/Cinzel-SemiBold.ttf");font-weight:400 700}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:400 700}
+@font-face{font-family:Taviraj;src:url("fonts/Taviraj-Bold.ttf");font-weight:400 700}
+/* 1rem = 10 จุดของรูปต้นแบบ 1200x675 ทุกตำแหน่งวัดจากรูป */
+:root{--gold:#f1e48a;--line:#c9a263;--txt:#ece8de;--glow:#6fd2ff}
 *{box-sizing:border-box}
-html{font-size:min(1vw,1.7778vh)}
+html{font-size:min(calc(100vw / 120),calc(100vh / 67.5))}
 html,body{height:100%;margin:0}
-body{color:var(--txt);font:1.25rem/1.45 Pridi,'Leelawadee UI',Tahoma,serif;overflow:hidden;user-select:none;position:relative}
-.bg{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(26,24,24,.82),rgba(7,7,9,.96) 75%);transition:opacity .4s}
-body.hand .bg{opacity:.0}
-body.hand .stage canvas,body.hand .box{opacity:0}
+body{color:var(--txt);font:600 1.3rem/1.3 Cinzel,Pridi,'Leelawadee UI',serif;overflow:hidden;user-select:none}
+.bg{position:fixed;inset:0;background:#0b0a0b url("img/wand-bg.webp") center/cover;transition:opacity .4s}
+#app{position:absolute;left:50%;top:50%;width:120rem;height:67.5rem;transform:translate(-50%,-50%)}
+#app>*{position:absolute}
+body.hand .bg,body.hand .big{opacity:0}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 button:disabled{cursor:default}
-button:focus-visible{outline:.15rem solid var(--glow);outline-offset:.2rem}
-h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0;text-align:center;text-shadow:0 .1rem .4rem #000}
-.rule{height:.1rem;background:linear-gradient(90deg,transparent,var(--line) 12%,var(--line) 88%,transparent);position:relative}
-.rule::before,.rule::after{content:"";position:absolute;top:-.3rem;width:.6rem;height:.6rem;border:.1rem solid var(--line);transform:rotate(45deg)}
-.rule::before{left:0}.rule::after{right:0}
-.top{position:absolute;top:2.2%;left:50%;transform:translateX(-50%);width:42rem;text-align:center}
-.top h1{font-size:1.75rem;line-height:1.5}
-.tabs{display:flex;justify-content:center;align-items:center;gap:1.3rem;margin-top:1rem}
-.tab{width:4.6rem;height:4.6rem;border-radius:50%;border:.18rem solid #46698f;background:rgba(12,20,32,.85);display:grid;place-items:center;position:relative}
-.tab svg{width:2.7rem;height:2.7rem;stroke:var(--txt);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-.tab.on{border-color:var(--gold);background:#6b5c26;box-shadow:0 0 1.2rem rgba(240,220,124,.45)}
-.key{border:.1rem solid var(--mut);border-radius:.4rem;padding:.05rem .6rem;font-size:1.1rem;color:var(--txt);background:rgba(0,0,0,.45);min-width:2.2rem}
-.left{position:absolute;left:4.2%;top:15.5%;width:13rem}
-.left h2{font-size:1.5rem;margin-bottom:.3rem}
-.vars{display:flex;flex-direction:column;align-items:center;gap:1rem;margin-top:.9rem}
-.sw{width:5.3rem;height:5.3rem;border:.16rem solid #6f6a5e;border-radius:.25rem;overflow:hidden;position:relative}
-.sw canvas{width:100%;height:100%;display:block}
-.on.sw,.on.tile,.on.opt{border-color:var(--glow);box-shadow:0 0 .9rem rgba(82,196,255,.75),inset 0 -1.6rem 1.6rem -.8rem rgba(82,196,255,.6)}
-.stage{position:absolute;left:50%;top:41%;width:72rem;height:30rem;transform:translate(-50%,-50%);pointer-events:none}
-.stage canvas{position:absolute;left:50%;top:50%;width:70rem;transform:translate(-50%,-50%) rotate(-13.5deg);filter:drop-shadow(0 1.5rem 1.2rem rgba(0,0,0,.75))}
-.wood .stage{transform:translate(-50%,-50%) scale(.78)}
-.box{position:absolute;left:50%;top:52%;width:56rem;height:15rem;transform:translate(-50%,-50%) perspective(60rem) rotateX(38deg) rotateZ(3deg);border:1rem solid #17211d;border-radius:.6rem;background:repeating-linear-gradient(94deg,rgba(0,0,0,.25) 0 1.2rem,transparent 1.2rem 3.1rem),linear-gradient(#0d1a4a,#142a78 55%,#0c1740);box-shadow:0 2rem 3rem rgba(0,0,0,.7),inset 0 0 2.5rem #000;opacity:.8}
-.low{position:absolute;left:50%;top:62.5%;transform:translateX(-50%);width:57rem}
-.low h2{font-size:1.65rem;line-height:1.7}
-.low .cap{width:54rem;margin:0 auto}
-.row{display:flex;justify-content:center;gap:1rem;margin-top:1.1rem}
-.row.sm{gap:.4rem}.row.sm .tile{width:3.66rem}
-.tile{width:5.4rem;height:10.4rem;border:.16rem solid #6f6a5e;border-radius:.3rem;background:radial-gradient(#6b6b6d,#2c2c2f);position:relative;overflow:hidden;flex:none}
-.tile canvas{position:absolute;left:50%;top:50%;width:11rem;transform:translate(-50%,-50%) rotate(-64deg)}
-.tile.g canvas{width:21rem;transform:translate(-50%,-50%) rotate(-68deg) translateX(36%)}
-.pr{position:absolute;right:.2rem;top:.1rem;font-size:1rem;line-height:1.3;color:var(--gold);background:rgba(0,0,0,.6);border-radius:.3rem;padding:0 .4rem}
-.opts{display:grid;grid-template-columns:repeat(8,1fr);gap:.4rem;margin-top:.7rem;max-height:14.8rem;overflow:auto;padding:.3rem}
-.opts.three{grid-template-columns:repeat(3,16rem);justify-content:center;gap:1rem}
-.opt{border:.13rem solid #6f6a5e;border-radius:.3rem;background:rgba(20,20,24,.85);min-height:2.4rem;padding:.15rem .3rem;font-size:1.05rem;line-height:1.3}
-.three .opt{min-height:5rem;font-size:1.4rem}
-.side{position:absolute;right:3%;top:15.5%;width:19rem}
-.side h2{font-size:1.5rem;margin-bottom:.3rem}
-.side .flex{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.8rem;max-height:23rem;overflow:auto;padding:.3rem}
-.len{display:flex;align-items:center;justify-content:center;gap:1rem;margin:.6rem 0 1.4rem;font-size:1.5rem}
-.step{width:3rem;height:3rem;border:.13rem solid var(--line);border-radius:50%;font-size:1.6rem;line-height:1}
-.sum{position:absolute;left:3.4%;bottom:4%;width:17rem;font-size:1.15rem;color:var(--mut)}
-.sum b{color:var(--txt);font-weight:600}
-.buy{position:absolute;right:3%;bottom:4%;width:17rem;text-align:right}
-.price{font-family:Taviraj,Pridi,serif;font-size:2rem;color:var(--gold);line-height:1.3}
-.go{margin-top:.6rem;border:.13rem solid var(--line);border-radius:.3rem;background:rgba(60,46,18,.85);padding:.6rem 1.8rem;font-size:1.4rem;font-weight:600;color:var(--gold)}
-.go:hover:not(:disabled),.see:hover,.tab:hover,.opt:hover,.tile:hover,.sw:hover{filter:brightness(1.25)}
-.go:disabled{opacity:.45}
-.see{position:absolute;left:50%;top:57.5%;transform:translateX(-50%);border:.1rem solid var(--line);border-radius:2rem;background:rgba(0,0,0,.6);padding:.25rem 1.4rem;font-size:1.1rem;z-index:2}
-.msg{position:absolute;left:50%;top:18.5%;z-index:2;transform:translateX(-50%);font-size:1.35rem;font-weight:600;max-width:44rem;text-align:center;text-shadow:0 0 .5rem #000}
-.ok{color:#9fe39a}.bad{color:#ff9c86}
-.x{position:absolute;right:3%;top:3%;font-size:1.15rem;color:var(--mut)}
-.x span{margin-left:.5rem}
-::-webkit-scrollbar{width:.5rem}::-webkit-scrollbar-thumb{background:var(--line);border-radius:.3rem}
+button:focus-visible{outline:.12rem solid var(--glow);outline-offset:.2rem}
+h1,h2{font:inherit;color:var(--gold);margin:0;text-align:center;text-transform:uppercase;text-shadow:0 .1rem .3rem #000;white-space:nowrap}
+.rule{height:.14rem;background:linear-gradient(#e6c98d,#8f6a35);border-radius:.1rem}
+.rule::before,.rule::after{content:"";position:absolute;top:-.14rem;width:.95rem;height:.42rem;background:#d9b67a;clip-path:polygon(0 35%,30% 35%,55% 0,45% 40%,100% 40%,100% 65%,45% 65%,60% 100%,30% 65%,0 65%)}
+.rule::before{left:-.5rem}.rule::after{right:-.5rem;transform:scaleX(-1)}
+.title{left:40rem;top:2.55rem;width:40rem;font-size:1.42rem}
+.topline{left:41.5rem;top:5.08rem;width:37rem;height:.13rem;background:linear-gradient(#e8d2a4,#a98350)}
+.cn{width:5.6rem;top:1.2rem}.cn.l{left:36.6rem}.cn.r{right:36.6rem;transform:scaleX(-1)}
+.br{width:9.5rem;top:6rem}.br.l{left:40.2rem}.br.r{right:40.2rem;transform:scaleX(-1)}
+.key{top:7.6rem;width:2.5rem;height:2rem;border-radius:.9rem .9rem .3rem .3rem;border:.12rem solid #83838a;background:linear-gradient(#55555b,#2a2a2e);color:#fff;font:700 1.35rem/1.7rem Taviraj,serif;text-align:center}
+.key.l{left:44.8rem}.key.r{left:72.7rem}
+.tab{top:6.4rem;width:4.4rem;height:4.4rem;border-radius:50%;border:.16rem solid #5878a8;background:radial-gradient(#0b0d12,#07080c);box-shadow:inset 0 0 0 .18rem #0a0d14,inset 0 0 0 .26rem #33496b}
+.tab img{position:absolute;left:0;top:0;width:100%;height:100%;opacity:.92}
+.tab.on{top:6.15rem;width:4.9rem;height:4.9rem;margin-left:-.25rem;border-color:#f3e6a8;background:radial-gradient(#6e6239,#4d4322);box-shadow:inset 0 0 0 .2rem #4a4124,inset 0 0 0 .28rem #cdbd7c,0 0 1rem rgba(240,220,140,.45)}
+.vt{left:4.5rem;top:10.75rem;width:16.8rem;font-size:1.22rem}
+.vl{left:5.7rem;top:12.72rem;width:14.5rem}
+.sw{left:9.7rem;width:6.4rem;height:6.4rem}
+.fr{border-radius:.3rem;background:#17130f;box-shadow:0 0 0 .08rem #15110d,inset 0 0 0 .1rem #a08f78,inset 0 0 0 .28rem #1c1712}
+.sw canvas{position:absolute;inset:.45rem;width:5.5rem;height:5.5rem}
+.sw::after,.tile::after{content:"";position:absolute;inset:.2rem;pointer-events:none;background:linear-gradient(135deg,transparent 0 92%,rgba(190,170,140,.28) 92% 94%,transparent 94%),linear-gradient(315deg,transparent 0 92%,rgba(190,170,140,.28) 92% 94%,transparent 94%);box-shadow:inset 0 0 1rem rgba(0,0,0,.55)}
+.fr.on{box-shadow:0 0 .7rem rgba(80,195,255,.75),inset 0 0 0 .24rem #8fdcff,inset 0 0 0 .38rem #2b93c4,inset 0 0 .9rem .3rem rgba(60,180,240,.55)}
+.fr.on::after{background:radial-gradient(ellipse at 62% 88%,rgba(130,225,255,.75),rgba(60,160,215,.45) 22%,rgba(40,120,170,.22) 48%,transparent 68%);box-shadow:none}
+.big{left:21.5rem;top:23rem;width:83rem;height:23.6rem;transition:opacity .3s;cursor:zoom-in}
+.tile.fr.on::after{background:radial-gradient(ellipse at 60% 92%,rgba(130,225,255,.6),rgba(60,160,215,.35) 14%,rgba(40,120,170,.15) 32%,transparent 48%)}
+body.wood .big{transform:translateX(-5rem) scale(.86)}
+.big img{position:absolute;inset:0;width:100%;height:100%}
+.big canvas{position:absolute;left:50%;top:11.4rem;width:83rem;transform:translate(-50%,-50%) rotate(-14.1deg);filter:brightness(.72) drop-shadow(0 .5rem .8rem rgba(0,0,0,.6))}
+.nl1{left:49.6rem;top:43.08rem;width:20.8rem}
+.name{left:25rem;top:43.85rem;width:70rem;font-size:1.42rem}
+.nl2{left:29rem;top:46.36rem;width:62.2rem}
+.row{left:29.6rem;top:47.6rem;width:59.8rem;display:flex;justify-content:center;gap:1.1rem}
+.row.sm{left:24rem;width:72rem;gap:.55rem}
+.tile{position:relative;flex:0 0 6.4rem;height:12.4rem;overflow:hidden}
+.row.sm .tile{flex-basis:4.6rem}
+.tile .in{position:absolute;inset:.35rem;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#6a6a6b,#3b3b3d 60%,#1f1f21)}
+.tile .in>img.full{position:absolute;inset:0;width:100%;height:100%}
+.tile .in>img.wd,.tile .in>canvas{position:absolute;left:50%;top:50%;width:13.6rem;transform:translate(-50%,-50%) rotate(-52deg);filter:brightness(1.7)}
+.tile .in>canvas{transform:translate(-50%,-50%) rotate(-66deg)}
+.opts{left:26rem;top:47.4rem;width:68rem;display:grid;grid-template-columns:repeat(8,1fr);gap:.45rem}
+.opts.three{grid-template-columns:repeat(3,17rem);justify-content:center;gap:1.1rem;top:49rem}
+.opt{position:relative;min-height:2.4rem;padding:.3rem .4rem;font-size:.98rem;line-height:1.15}
+.three .opt{min-height:6rem;font-size:1.3rem}
+.fb{left:98.5rem;top:12.72rem;width:19rem}
+.ft{left:98.5rem;top:10.75rem;width:19rem;font-size:1.22rem}
+.flex{left:98.5rem;top:19.6rem;width:19rem;display:grid;grid-template-columns:1fr 1fr;gap:.4rem}
+.len{left:98.5rem;top:13.6rem;width:19rem;display:flex;align-items:center;justify-content:center;gap:1.2rem;font-size:1.5rem}
+.step{position:relative;width:2.8rem;height:2.8rem;font-size:1.6rem;line-height:1}
+.ring{left:1.4rem;top:60.5rem;width:5.4rem;height:5.4rem}
+.ring svg,.buy svg{display:block;width:100%;height:100%;fill:none;stroke:#e4e1da}
+.pl{left:102.4rem;top:63.4rem;width:16rem;height:.2rem;background:linear-gradient(90deg,transparent,#d9a94f 30%,#f0cf86)}
+.pl::after{content:"";position:absolute;right:-.15rem;top:-.02rem;width:.7rem;height:.42rem;border:.17rem solid #f0cf86;border-left:0;border-bottom-color:transparent;border-radius:0 .4rem .4rem 0}
+.price{right:1.8rem;top:61.2rem;font-size:1.25rem;color:var(--gold);text-shadow:0 .1rem .3rem #000}
+.price.bad{color:#ff9c86}
+.buy{left:108.4rem;top:64rem;height:3rem;display:flex;align-items:center;gap:.4rem;font-size:1.08rem;text-shadow:0 .1rem .3rem #000}
+.buy span{width:3rem;height:3rem;flex:none}
+.buy:disabled{opacity:.4}
+.buy:hover:not(:disabled),.tab:hover,.tile:hover,.sw:hover,.opt:hover,.ring:hover{filter:brightness(1.3)}
+.msg{left:20rem;top:12.4rem;width:80rem;text-align:center;font-size:1.4rem;text-shadow:0 0 .5rem #000,0 0 .2rem #000}
+.ok{color:#a9e6a2}.bad{color:#ff9c86}
+/* ---- แท็บด้าม: ตามรูปเมนู Gear ของเกม (792x445) ---- */
+body.handle .bg{background-image:url("img/handle-bg.webp")}
+.nav{left:50%;top:0;width:178rem;height:4.6rem;transform:translateX(-50%);background:rgba(3,5,7,.88);border-bottom:.08rem solid #5d5230;display:flex;justify-content:center;align-items:center;gap:3.4rem;font-size:1.2rem}
+.nav .key{position:static;font-size:1.1rem;line-height:1.6rem;height:1.9rem}
+.nav button{height:4.6rem;color:#8d8a80;text-transform:uppercase;padding:0 .3rem}
+.nav button.on{color:#f2e9cf;border-bottom:.22rem solid #e0b84c;box-shadow:0 1rem 1.4rem -.8rem rgba(224,184,76,.55)}
+.nav button:hover{color:#f2e9cf}
+.ht{left:7.2rem;top:9.2rem;font-size:1.75rem;color:#dcb350}
+.hl{left:6.2rem;top:11.65rem;width:32rem;height:.12rem;background:linear-gradient(90deg,#8d6f3c,rgba(141,111,60,.5) 70%,transparent)}
+.grid{left:7.2rem;top:12.9rem;width:31rem;height:47.5rem;overflow-y:scroll;display:grid;grid-template-columns:repeat(4,6.2rem);grid-auto-rows:6.2rem;gap:1.4rem 1.1rem;padding:.25rem}
+.grid::-webkit-scrollbar{width:.85rem}
+.grid::-webkit-scrollbar-track{background:#040607;border:.12rem solid #7a5f35;border-radius:.4rem}
+.grid::-webkit-scrollbar-thumb{background:#25868a;border:.12rem solid #7a5f35;border-radius:.4rem}
+.hc{position:relative;width:6.2rem;height:6.2rem;overflow:hidden;border-radius:.2rem;background:radial-gradient(#01040c 25%,#04122c);box-shadow:0 0 0 .08rem #120d08,inset 0 0 0 .1rem #7d5d38}
+.hc img{position:absolute;inset:.35rem;width:5.5rem;height:5.5rem}
+.hc canvas{position:absolute;left:50%;top:50%;width:18.5rem;transform:translate(-50%,-50%) rotate(-64deg) translateX(36%);clip-path:inset(-20% 73% -20% 0)}
+.hc:hover{filter:brightness(1.3)}
+.hc.on{box-shadow:0 0 .8rem rgba(80,195,255,.7),inset 0 0 0 .22rem #7fd6f5,inset 0 0 0 .34rem #2587b0}
+.hw{left:44rem;top:12.1rem;width:24.24rem;height:50.76rem;cursor:zoom-in}
+.hw img{width:100%;height:100%;display:block}
+.hw canvas{position:absolute;left:11.1rem;top:25.4rem;width:49.5rem;transform:translate(-50%,-50%) rotate(-109.5deg);filter:brightness(.8) drop-shadow(0 .4rem .6rem rgba(0,0,0,.6))}
+body.hand .hw{opacity:0}
+.info{left:77rem;top:10.75rem;width:37rem;height:18.3rem;background:linear-gradient(90deg,transparent,rgba(5,9,12,.9) 24%,rgba(5,9,12,.9) 76%,transparent);border:solid transparent;border-width:.14rem 0;border-image:linear-gradient(90deg,transparent,#b98f3e 12%,#b98f3e 88%,transparent) 1}
+.info::before,.info::after{content:"";position:absolute;left:50%;width:3.6rem;height:.8rem;margin-left:-1.8rem;background:#12335a;border:.13rem solid #b99a55}
+.info::before{top:-.9rem;border-bottom:0;border-radius:.8rem .8rem 0 0}.info::after{bottom:-.9rem;border-top:0;border-radius:0 0 .8rem .8rem}
+.info h2{margin-top:.95rem;font-size:1.55rem;color:#e2bb55}
+.info h3,.card h3{font:inherit;font-size:1.2rem;margin:.15rem 0 .45rem;text-align:center;text-transform:uppercase;color:#f0ede4}
+.thin{position:relative;height:.09rem;background:#7f6238;margin:0 1.4rem}
+.thin::before,.thin::after{content:"";position:absolute;top:-.22rem;border:.24rem solid transparent}
+.thin::before{left:-.1rem;border-left:.7rem solid #a07c46}.thin::after{right:-.1rem;border-right:.7rem solid #a07c46}
+.kv{font:500 1.28rem/2.08rem 'Segoe UI','Leelawadee UI',Tahoma,sans-serif;padding:.45rem 2.2rem .5rem}
+.kv div{display:flex;justify-content:space-between}.kv b{font-weight:500;color:#c9a04a}
+.eq{left:77.5rem;top:38.9rem;width:41rem;display:flex;align-items:center;gap:.8rem;font-size:1.22rem;color:#f0ede4}
+.eq::before,.eq::after{content:"";flex:1;height:.09rem;background:linear-gradient(90deg,transparent,#8a6b3c)}.eq::after{transform:scaleX(-1)}
+.card{left:82.1rem;top:41.7rem;width:31.8rem;height:17.7rem;background:rgba(14,28,38,.88);border:.14rem solid #6d5433;outline:.1rem solid #6d5433;outline-offset:-.6rem;padding:1.5rem 1rem 0}
+.card h2{font-size:1.55rem;color:#e2bb55}
+.card p{font:500 1.24rem/1.95rem 'Segoe UI','Leelawadee UI',Tahoma,sans-serif;margin:.8rem 1.2rem 0;height:5rem;text-align:center}
+.cb{display:flex;width:28rem;margin:.75rem auto 0;align-items:center;gap:.7rem;font-size:1.05rem}
+.cb i,.back i{font:700 1.3rem/1.85rem Taviraj,serif;width:2rem;height:2rem;border-radius:50%;text-align:center;background:radial-gradient(#0d2a12,#061407);border:.14rem solid #3f8f3d;color:#7ee36b}
+.cb span{margin-left:auto;color:var(--gold);font-size:1.15rem}.cb span.bad{color:#ff9c86}.cb:disabled{opacity:.55}.cb:hover:not(:disabled),.back:hover{filter:brightness(1.4)}
+.back{right:3rem;top:64.6rem;display:flex;align-items:center;gap:.7rem;font-size:1.05rem}
+.back i{background:radial-gradient(#3a0d08,#180504);border-color:#a03a22;color:#ff7a35}
+.hp{left:104.5rem;top:63.8rem;width:14.6rem;height:.14rem;background:linear-gradient(90deg,transparent,#c9983f 25%)}
+.handle .msg{left:42rem;top:6.4rem;width:40rem}
 </style></head><body><div class="bg"></div><div id="app"></div>
 <script>
 (() => {
@@ -88,7 +140,7 @@ h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0
     notched: (t) => ({ r: 0.55 * bump(t, 0.3, 0.018) + 0.22 * bump(t, 0.36, 0.03) + 0.2 * bump(t, 0.62, 0.02), y: 9 * Math.sin(t * 7) + 5 * Math.sin(t * 17) }),
     classic: (t) => ({ r: 0.18 * bump(t, HANDLE, 0.008) }),
     softspiral: (t, a) => ({ d: 0.1 * Math.sin(a + t * 60) }),
-    spiral: (t, a) => ({ d: 0.24 * Math.sin(a + t * 95), r: 0.05 }),
+    spiral: () => ({ r: 0.35 }),
     stalk: (t) => ({ r: 0.3 * [0.36, 0.48, 0.6, 0.72, 0.84].reduce((s, k) => s + bump(t, k, 0.007), 0) }),
     ringed: (t) => ({ r: 0.16 * wave(t * 230) }),
     crookedspiral: (t, a) => ({ d: 0.18 * Math.sin(a + t * 70), y: 12 * Math.sin(t * 9 + 1) }),
@@ -100,13 +152,18 @@ h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0
     arrow: (u, a) => ({ r: 0.25, d: 0.14 * Math.sin(u * 60 + Math.abs(Math.cos(a)) * 5), c: wave(u * 60 + Math.abs(Math.cos(a)) * 5) }),
     basketweave: (u, a) => ({ r: 0.35, d: 0.13 * Math.sin(u * 50 + a * 4) * Math.sin(u * 50 - a * 4) }),
     checkerboard: (u, a) => ({ r: 0.3, c: Math.sin(u * 45) * Math.sin(a * 5) > 0 ? 1 : 0 }),
-    corkscrew: (u, a) => ({ r: 0.3, d: 0.32 * Math.sin(a + u * 38), c: wave(a + u * 38) }),
+    corkscrew: (u, a) => ({ r: 0.95 * bump(u, 0.12, 0.22) + 0.05, d: 0.3 * (1 - u) * Math.sin(a + u * 20), c: 0.35 * wave(a + u * 20) }),
     regal: (u, a) => ({ r: 0.2 + 0.6 * bump(u, 0.04, 0.05) + 0.4 * bump(u, 0.95, 0.03) + 0.25 * bump(u, 0.5, 0.05), d: 0.06 * Math.sin(a * 6) }),
     column: (u, a) => ({ r: 0.2 + 0.4 * bump(u, 0.05, 0.05) + 0.4 * bump(u, 0.95, 0.04), d: 0.1 * Math.sin(a * 10) }),
-    orbicular: (u) => ({ r: 0.75 * Math.abs(Math.sin(u * Math.PI * 4)) }),
+    orbicular: (u) => ({ r: 0.55 * bump(u, 0.09, 0.07) - 0.1 + 0.28 * Math.abs(Math.sin(u * Math.PI * 7)) }),
     swirl: (u, a) => ({ r: 0.35, d: 0.05 * Math.sin(a * 2 + u * 24), c: wave(a * 2 + u * 24) }),
-    imperial: (u) => ({ r: 0.25 + 0.35 * bump(u, 0.05, 0.04) + 0.35 * bump(u, 0.5, 0.03) + 0.35 * bump(u, 0.95, 0.04), c: bump(u, 0.05, 0.05) + bump(u, 0.5, 0.04) + bump(u, 0.95, 0.05) }),
-    celestial: (u, a) => ({ r: 0.35 + 0.2 * bump(u, 0.96, 0.03), c: hash(Math.floor(u * 16), Math.floor(a * 3.2)) > 0.6 ? Math.max(0, 1 - Math.hypot((u * 16) % 1 - 0.5, (a * 3.2) % 1 - 0.5) * 3.2) * 1.6 : 0 }),
+    imperial: (u) => ({ r: u < 0.28 ? 0.45 * bump(u, 0.16, 0.06) - 0.15 : 0.15 + 0.5 * bump(u, 0.36, 0.09), c: u < 0.28 || u > 0.72 ? 1 : 0 }),
+    celestial: (u, a) => {   // ลูกโลกจำลอง > คอทองเหลือง > ตัวด้ามพันเส้นทอง > ปากบาน
+      const ball = u < 0.17, gem = u > 0.29 && u < 0.76, k = (u - 0.29) / 0.47;
+      const star = hash(Math.floor(u * 22), Math.floor(a * 3)) > 0.72 ? Math.max(0, 1 - Math.hypot((u * 22) % 1 - 0.5, (a * 3) % 1 - 0.5) * 3.4) * 1.8 : 0;
+      return { r: ball ? 1.9 * Math.sqrt(Math.max(0, 1 - ((u - 0.085) / 0.088) ** 2)) - 0.7 : gem ? 1.0 - 0.75 * Math.max(0, k - 0.12) + Math.min(0, k - 0.12) * 4 : u < 0.29 ? 0.25 * bump(u, 0.23, 0.03) : 0.05 + 0.9 * bump(u, 1, 0.06),
+        c: gem ? Math.min(1, star + 1.3 * bump((u * 5 + a / 3) % 1, 0.5, 0.09)) : ball ? bump(a, 1.57 + (u - 0.085) * 9, 0.35) : 1 };
+    },
     botanical: (u, a) => ({ r: 0.35, d: 0.18 * Math.sin(u * 34 + Math.cos(a) * 4) * Math.cos(a * 2) }),
     avian: (u, a) => ({ r: 0.4 * Math.sin(u * Math.PI * 0.9 + 0.2), d: 0.13 * Math.sin(u * 55 + Math.abs(Math.sin(a * 4)) * 3) }),
   };
@@ -117,18 +174,23 @@ h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0
     const H = Math.round(W * 0.13), g = cv.getContext && cv.getContext("2d");
     cv.width = W; cv.height = H;
     if (!g) return;
-    const im = g.createImageData(W, H), px = im.data, B = rgb(bHex), G = rgb(hHex);
-    const fb = BODY[body] || BODY.classic, fg = GRIP[grip] || (() => ({ r: 0.2 })), k = W / 1000;
+    const im = g.createImageData(W, H), px = im.data, B = rgb(bHex), G = rgb(hHex || bHex);
+    const fb = BODY[body] || BODY.classic, plain = grip === null, fg = GRIP[grip] || (() => ({ r: 0.2 })), k = W / 1000;
     const L = [-0.35, -0.75, 0.56];
     for (let x = 0; x < W; x++) {
-      const t = x / (W - 1), isG = t < HANDLE, u = t / HANDLE;
+      const t = x / (W - 1), isG = !plain && t < HANDLE, u = t / HANDLE;
       const cap = Math.min(1, Math.sqrt(t / 0.012), Math.sqrt((1 - t) / 0.006));   // ปลายมน
       const at = (a) => (isG ? fg(u, a) : fb(t, a));
       const mid = at(Math.PI / 2), bend = fb(t, 0).y || 0;
-      const R = (isG ? 15.5 : 13.5 - 9.5 * ((t - HANDLE) / (1 - HANDLE))) * (1 + (mid.r || 0)) * cap * k;
+      const R = (isG ? 15.5 : t < HANDLE ? 13.5 + 5 * Math.sin((t / HANDLE) * Math.PI * 0.8 + 0.5) : 13.5 - 9.5 * ((t - HANDLE) / (1 - HANDLE))) * (1 + (mid.r || 0)) * cap * k;
       const cy = H / 2 + (bend + (isG ? (mid.y || 0) : 0)) * k;
       for (let y = Math.max(0, Math.floor(cy - R - 1)); y <= Math.min(H - 1, Math.ceil(cy + R + 1)); y++) {
-        const v = (y - cy) / Math.max(R, 0.5), edge = Math.max(0, Math.min(1, (1 - Math.abs(v)) * R + 0.5));
+        let v = (y - cy) / Math.max(R, 0.5);
+        if (body === "spiral" && !isG) {   // สองเส้นพันกัน เห็นช่องว่างตรงกลาง
+          const ph = t * 24, q = 0.62, o1 = (1 - q) * 1.25 * Math.sin(ph), a1 = (v - o1) / q, a2 = (v + o1) / q, in1 = Math.abs(a1) <= 1, in2 = Math.abs(a2) <= 1;
+          v = in1 && (!in2 || Math.cos(ph) > 0) ? a1 : in2 ? a2 : 2;
+        }
+        const edge = Math.max(0, Math.min(1, (1 - Math.abs(v)) * R + 0.5));
         if (!edge) continue;
         const vv = Math.max(-1, Math.min(1, v)), a = Math.asin(vv) + Math.PI / 2, s = at(a), e = 0.004;
         const dA = ((at(a + 0.05).d || 0) - (s.d || 0)) / 0.05, sT = isG ? fg(u + e / HANDLE, a) : fb(t + e, a);
@@ -160,13 +222,21 @@ h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0
   }
 
   // ---------------- สถานะ ----------------
-  const ICON = {
-    style: '<path d="M4 20 17 7M8 22 21 9M3 14 14 3"/>', handle: '<path d="M3 21 12 12M12 12l3-3M10 9l5 5M14 8a3 3 0 1 1 4 3 3 3 0 0 1-4-3zM18 6l3-3"/>',
-    wood: '<path d="M4 20 14 10M14 10V4M14 10h6M9 15V9M9 15h6"/>', core: '<circle cx="14" cy="10" r="5"/><path d="M14 5v10M9 10h10M4 20l6-6"/>' };
-  const TITLE = { style: "ทรงไม้", handle: "ด้ามไม้", wood: "ชนิดไม้และความยาว", core: "แกนไม้" };
+  const EN = { core: ["Unicorn Hair", "Phoenix Feather", "Dragon Heartstring"],
+    flex: ["Quite Bendy", "Fairly Bendy", "Very Flexible", "Quite Flexible", "Flexible", "Surprisingly Swishy", "Swishy", "Slightly Springy", "Supple", "Reasonably Supple", "Pliant", "Brittle", "Hard", "Solid", "Stiff", "Rigid", "Unbending", "Slightly Yielding", "Unyielding"] };
+  const en = (k, list, v) => (list.length === EN[k].length && EN[k][list.indexOf(v)]) || v;   // เซิร์ฟเก็บชื่อไทย หน้านี้แสดงอังกฤษตามรูป
+  const TITLE = { handle: "Wand Handle", style: "Wand Style", wood: "Wand Wood", core: "Wand Core" };
+  const HPIC = { corkscrew: 3, regal: 3, column: 3, orbicular: 3, swirl: 3, imperial: 3, celestial: 1 };   // ด้ามที่มีรูปจากเกม (กี่สีแรก)
+  const DESC = { shell: "A fluted handle shaped like a seashell", sabre: "A gently curved grip inspired by a sabre hilt", arrow: "A handle carved with rows of arrowheads", basketweave: "A sturdy handle wrapped in a woven pattern",
+    checkerboard: "A playful handle inlaid with chequered squares", corkscrew: "A twisting handle that winds like a corkscrew", regal: "A stately handle finished with a crown", column: "A handle carved like an ancient column",
+    orbicular: "A handle of stacked, rounded beads", swirl: "A slender handle with a flowing swirl", imperial: "A grand handle with polished metal ends", celestial: "A fantastical, bold handle design with brass, topped with a model planet",
+    botanical: "A handle wrapped in climbing metal leaves", avian: "A handle layered with fine feathers" };
+  const NUM = { 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve", 13: "Thirteen", 14: "Fourteen" }, QTR = { 0.25: " and a quarter", 0.5: " and a half", 0.75: " and three-quarter" };
+  const inches = (n) => (NUM[Math.floor(n)] ? `${NUM[Math.floor(n)]}${QTR[n % 1] || ""} inches` : `${n} inches`);
+  const TILES = ["", "classic", "softspiral", "spiral", "stalk", "ringed", "crookedspiral", "natural"];   // รูปไม้ช่องที่ 2-8
   let D = null, tab = "style", busy = false, msg = { t: "", ok: true }, hand = false, waiting = false;
   const P = { style: "", styleColor: "", handle: "", handleColor: "", wood: "", core: "", flex: "", len: 11 };
-  const tabsOf = () => (!D.have && D.rule !== "random" ? ["style", "handle", "wood", "core"] : ["style", "handle"]);
+  const tabsOf = () => (!D.have && D.rule !== "random" ? ["handle", "style", "wood", "core"] : ["handle", "style"]);
   const part = (kind) => { const l = kind === "style" ? D.styles : D.handles; return l.find((x) => x.key === P[kind]) || null; };
   const color = (kind) => { const x = part(kind); return x ? x.colors.find((c) => c.code === P[kind + "Color"]) || null : null; };
   function fix() {   // ให้ตัวเลือกยังอยู่ในรายการเสมอ (แอดมินอาจเพิ่งปิดขาย)
@@ -183,58 +253,78 @@ h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0
   const price = () => (part("style") ? part("style").price : 0) + (part("handle") ? part("handle").price : 0);
   const pickLook = () => ({ style: P.style, styleColor: P.styleColor, handle: P.handle, handleColor: P.handleColor });
 
+  const btn = (cls, op, d, label, inner) => `<button class="${cls}" data-op="${op}"${Object.entries(d).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("")} title="${esc(label)}" aria-label="${esc(label)}">${inner}</button>`;
   function low() {
-    const cap = (t) => `<div class="cap"><div class="rule" style="width:20rem;margin:0 auto"></div><h2>${esc(t)}</h2><div class="rule"></div></div>`;
-    if (tab === "style" || tab === "handle") {
-      const l = tab === "style" ? D.styles : D.handles, x = part(tab), c = color(tab);
-      return cap(`${x.name} – ${c.name}`) + `<div class="row ${l.length > 12 ? "sm" : ""}">${l.map((s, i) => `<button class="tile ${tab === "handle" ? "g " : ""}${s.key === P[tab] ? "on" : ""}" title="${esc(s.name)}" aria-label="${esc(s.name)}" data-op="part" data-v="${esc(s.key)}"><canvas data-tile="${i}"></canvas>${s.price ? `<span class="pr">${esc(s.price)}</span>` : ""}</button>`).join("")}</div>`;
+    const cap = (t) => `<div class="rule nl1"></div><h2 class="name">${esc(t)}</h2><div class="rule nl2"></div>`;
+    if (tab === "style") {
+      const l = D.styles, pic = (s, i) => { const n = TILES.indexOf(s.key); return s.key === "notched" ? `<img class="wd" src="img/wand-notched-1.webp" alt="">` : n > 0 ? `<img class="full" src="img/wand-tile-${n + 1}.webp" alt="">` : `<canvas data-tile="${i}"></canvas>`; };
+      return cap(`${part("style").name} – ${color("style").name}`) + `<div class="row ${l.length > 8 ? "sm" : ""}">${l.map((s, i) => btn(`tile fr ${s.key === P.style ? "on" : ""}`, "part", { v: s.key }, `${s.name} · ${s.price} ${D.cur}`, `<span class="in">${pic(s, i)}</span>`)).join("")}</div>`;
     }
-    if (tab === "wood") {
-      const w = D.woods.find((k) => k[0] === P.wood);
-      return cap(`${w[1]} (${w[0]})`) + `<div class="opts">${D.woods.map((k) => `<button class="opt ${k[0] === P.wood ? "on" : ""}" data-op="set" data-k="wood" data-v="${esc(k[0])}">${esc(k[1])}</button>`).join("")}</div>`;
-    }
-    return cap(P.core) + `<div class="opts three">${D.cores.map((k) => `<button class="opt ${k === P.core ? "on" : ""}" data-op="set" data-k="core" data-v="${esc(k)}">${esc(k)}</button>`).join("")}</div>`;
+    if (tab === "wood") return cap(P.wood) + `<div class="opts">${D.woods.map((k) => btn(`opt fr ${k[0] === P.wood ? "on" : ""}`, "set", { k: "wood", v: k[0] }, k[1], esc(k[0]))).join("")}</div>`;
+    return cap(en("core", D.cores, P.core)) + `<div class="opts three">${D.cores.map((k) => btn(`opt fr ${k === P.core ? "on" : ""}`, "set", { k: "core", v: k }, k, esc(en("core", D.cores, k)))).join("")}</div>`;
   }
+  function specs() {
+    if (D.have && D.wand) { const w = D.woods.find((k) => k[1] === D.wand.wood); return [w ? w[0] : D.wand.wood, en("core", D.cores, D.wand.core), en("flex", D.flexes, D.wand.flex) || "-", inches(D.wand.len)]; }
+    if (D.rule === "random") return ["?", "?", "?", "?"];   // ไม้จะเลือกให้เอง
+    return [P.wood, en("core", D.cores, P.core), en("flex", D.flexes, P.flex), inches(P.len)];
+  }
+  /** แท็บด้าม: ตารางซ้าย ไม้ตั้งกลาง ข้อมูลขวา */
+  function handlePage(T, sum, poor) {
+    const s = part("style"), sc = color("style"), h = part("handle"), hc = color("handle"), name = `${h.name} – ${hc.name}`;
+    const cells = D.handles.flatMap((x) => x.colors.map((c, i) => btn(`hc ${c.code === P.handleColor && x.key === P.handle ? "on" : ""}`, "hpick", { k: x.key, v: c.code }, `${x.name} ${c.name} · ${x.price} ${D.cur}`,
+      i < (HPIC[x.key] || 0) ? `<img src="img/handle-${x.key}-${i + 1}.webp" alt="">` : `<canvas data-grip="${esc(x.key)}" data-hex="${esc(c.hex)}"></canvas>`)));
+    const blue = P.handle === "celestial" && h.colors.indexOf(hc) === 1, real = blue && P.style === "spiral" && s.colors.indexOf(sc) === 2;
+    return `<div class="nav"><span class="key">Q</span>${T.map((k) => `<button class="${k === tab ? "on" : ""}" data-op="tab" data-v="${k}">${TITLE[k]}</button>`).join("")}<span class="key">E</span></div>
+      <h2 class="ht">Wand Handles</h2><div class="hl"></div><div class="grid">${cells.join("")}</div>
+      <button class="hw" data-op="${hand ? "untry" : "try"}" ${waiting ? "disabled" : ""} title="${hand ? "กดเพื่อกลับไปดูภาพ" : "กดเพื่อดูไม้จริงในมือ"}" aria-label="ดูไม้จริงในมือ">${real ? '<img src="img/wand-spiral-celestial.webp" alt="">' : '<canvas id="big"></canvas>'}</button>
+      <div class="info"><h2>${esc(`${s.name} – ${sc.name}`)}</h2><h3>${esc(name)}</h3><div class="thin"></div><div class="kv">${specs().map((v, i) => `<div><b>${["Wood Type", "Core Type", "Flexibility", "Wand Length"][i]} &nbsp;:</b><span>${esc(v)}</span></div>`).join("")}</div><div class="thin"></div></div>
+      <div class="eq">EQUIPPED ITEM</div>
+      <div class="card"><h2>${esc(name)}</h2><h3>Wand Handles</h3><div class="thin"></div><p>${esc(blue ? "A fantastical, bold handle design in starry blue and brass, topped with a model planet" : DESC[P.handle] || h.name)}</p><div class="thin"></div>
+        <button class="cb" data-op="buy" ${busy || poor ? "disabled" : ""} title="${poor ? "เงินไม่พอ" : D.have ? "ซื้อสกินไม้" : "ซื้อไม้"} · คุณมี ${esc(D.balance)} ${esc(D.cur)}"><i>A</i>PURCHASE<span class="${poor ? "bad" : ""}">${esc(sum)} ${esc(D.cur)}</span></button></div>
+      <div class="hp"></div><button class="back" data-op="close" title="ปิด (Esc)"><i>B</i>BACK</button>`;
+  }
+  const RING = '<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="6" stroke-width="1.6"/><path d="M41 5.5A25.5 25.5 0 1 0 47 11" stroke-width="2"/><path d="M49 31A22.5 22.5 0 1 0 32 49" stroke-width="1.8"/></svg>';
+  const SQUARE = '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13.6" stroke-width="1.7"/><circle cx="15" cy="15" r="9.8" stroke-width="1.5"/><rect x="10.8" y="10.8" width="8.4" height="8.4" stroke-width="1.9"/></svg>';
   function render() {
     if (!D) return;
-    const old = { flex: 0, opts: 0 };
-    for (const k of Object.keys(old)) { const el = app.querySelector("." + k); if (el) old[k] = el.scrollTop; }
     document.body.classList.toggle("hand", hand); document.body.classList.toggle("wood", tab === "wood");
-    if (!D.styles.length || !D.handles.length) {
-      app.innerHTML = `<div class="top"><h1>${esc(D.shop)}</h1><div class="rule"></div></div><div class="msg bad">ร้านยังไม่มีไม้ขาย</div><button class="x" data-op="close">ปิด <span class="key">Esc</span></button>`;
-      return;
-    }
+    const hadGrid = !!app.querySelector(".grid"), gridTop = hadGrid ? app.querySelector(".grid").scrollTop : 0;
+    const ring = btn("ring", "close", {}, "ปิด (Esc)", RING), head = (t) => `<img class="cn l" src="img/orn-corner.webp" alt=""><img class="cn r" src="img/orn-corner.webp" alt=""><h1 class="title">${esc(t)}</h1><div class="topline"></div>`;
+    if (!D.styles.length || !D.handles.length) { document.body.classList.toggle("handle", false); app.innerHTML = `${head(D.shop)}<div class="msg bad">ร้านยังไม่มีไม้ขาย</div>${ring}`; return; }
     fix();
-    const T = tabsOf(), kind = tab === "handle" ? "handle" : "style", vars = part(kind).colors, first = !D.have, w = D.woods.find((k) => k[0] === P.wood), sum = price();
-    app.innerHTML = `<div class="top"><h1>${esc(TITLE[tab])}</h1><div class="rule"></div><div class="tabs"><span class="key">Q</span>${T.map((k) => `<button class="tab ${k === tab ? "on" : ""}" data-op="tab" data-v="${k}" title="${esc(TITLE[k])}" aria-label="${esc(TITLE[k])}"><svg viewBox="0 0 24 24">${ICON[k]}</svg></button>`).join("")}<span class="key">E</span></div></div>
-      <button class="x" data-op="close">ปิด<span class="key">Esc</span></button>
-      ${tab === "style" || tab === "handle" ? `<div class="left"><h2>สี</h2><div class="rule"></div><div class="vars">${vars.map((c, i) => `<button class="sw ${c.code === P[kind + "Color"] ? "on" : ""}" title="${esc(c.name)}" aria-label="${esc(c.name)}" data-op="color" data-v="${esc(c.code)}"><canvas data-sw="${i}"></canvas></button>`).join("")}</div></div>` : ""}
-      ${tab === "wood" ? `<div class="side"><h2>ความยาว</h2><div class="rule"></div><div class="len"><button class="step" data-op="len" data-v="-1" aria-label="สั้นลง">−</button><span>${esc(P.len)} นิ้ว</span><button class="step" data-op="len" data-v="1" aria-label="ยาวขึ้น">+</button></div>
-        <h2>ความยืดหยุ่น</h2><div class="rule"></div><div class="flex">${D.flexes.map((f) => `<button class="opt ${f === P.flex ? "on" : ""}" data-op="set" data-k="flex" data-v="${esc(f)}">${esc(f)}</button>`).join("")}</div></div>` : ""}
-      <div class="stage"><div class="box"></div><canvas id="big"></canvas></div>
-      <button class="see" data-op="${hand ? "untry" : "try"}" ${waiting ? "disabled" : ""}>${waiting ? "กำลังเปลี่ยนไม้ในมือ…" : hand ? "กลับไปดูภาพวาด" : "ดูไม้จริงในมือ"}</button>
-      <div class="low">${low()}</div>
-      <div class="sum">${first ? (D.rule === "random" ? "ชนิดไม้ แกน และความยาว: <b>ไม้จะเลือกให้คุณเอง</b>" : `<b>ไม้${esc(w[1])}</b> · แกน<b>${esc(P.core)}</b><br>${esc(P.len)} นิ้ว · ${esc(P.flex)}`)
-        : `ไม้ของคุณ: <b>${esc(D.have)}</b>${D.current ? `<br>แบบที่ถืออยู่: ${esc(D.current)}` : ""}`}</div>
-      <div class="buy"><div class="rule"></div><div class="price">${esc(sum)} ${esc(D.cur)}</div><div style="font-size:1.1rem;color:var(--mut)">คุณมี ${esc(D.balance)} ${esc(D.cur)}</div>
-        <button class="go" data-op="buy" ${busy || D.balance < sum ? "disabled" : ""}>${D.balance < sum ? "เงินไม่พอ" : first ? "ซื้อไม้" : "ซื้อสกินไม้"}</button></div>
-      <div class="msg ${msg.ok ? "ok" : "bad"}" role="status">${esc(msg.t)}</div>`;
-    for (const k of Object.keys(old)) { const el = app.querySelector("." + k); if (el) el.scrollTop = old[k]; }
-    const sc = color("style"), hc = color("handle");
-    const big = document.getElementById("big"); if (big) drawWand(big, P.style, sc.hex, P.handle, hc.hex, 1400);
+    document.body.classList.toggle("handle", tab === "handle");
+    const T = tabsOf(), vars = part("style").colors, sum = price(), sc = color("style"), hc = color("handle"), poor = D.balance < sum;
+    const x0 = 60 - (T.length * 5.64) / 2 + 0.62;   // วงกลม 4 วงห่างกัน 5.64 กลางจอ เหมือนรูป
+    const status = `<div class="msg ${msg.ok ? "ok" : "bad"}" role="status">${esc(waiting ? "กำลังเปลี่ยนไม้ในมือ…" : msg.t)}</div>`;
+    const photo = P.style === "notched" ? part("style").colors.indexOf(sc) + 1 : 0;
+    app.innerHTML = tab === "handle" ? handlePage(T, sum, poor) + status : `${head(TITLE[tab])}
+      <img class="br l" src="img/orn-bracket.webp" alt=""><img class="br r" src="img/orn-bracket.webp" alt=""><span class="key l">Q</span><span class="key r">E</span>
+      ${T.map((k, i) => `<button class="tab ${k === tab ? "on" : ""}" style="left:${(x0 + i * 5.64).toFixed(2)}rem" data-op="tab" data-v="${k}" title="${TITLE[k]}" aria-label="${TITLE[k]}"><img src="img/tab-${k}.webp" alt=""></button>`).join("")}
+      ${tab === "style" ? `<h2 class="vt">Variations</h2><div class="rule vl"></div>${vars.map((c, i) => `<button class="sw fr ${c.code === P.styleColor ? "on" : ""}" style="top:${(13.6 + i * 7.5).toFixed(1)}rem" title="${esc(c.name)}" aria-label="${esc(c.name)}" data-op="color" data-v="${esc(c.code)}"><canvas data-sw="${i}"></canvas></button>`).join("")}` : ""}
+      ${tab === "wood" ? `<h2 class="ft">Length</h2><div class="rule fb"></div><div class="len">${btn("step fr", "len", { v: -1 }, "สั้นลง", "−")}<span>${esc(P.len)}"</span>${btn("step fr", "len", { v: 1 }, "ยาวขึ้น", "+")}</div>
+        <div class="flex">${D.flexes.map((f) => btn(`opt fr ${f === P.flex ? "on" : ""}`, "set", { k: "flex", v: f }, f, esc(en("flex", D.flexes, f)))).join("")}</div>` : ""}
+      <button class="big" data-op="${hand ? "untry" : "try"}" ${waiting ? "disabled" : ""} title="${hand ? "กดเพื่อกลับไปดูภาพ" : "กดเพื่อดูไม้จริงในมือ"}" aria-label="ดูไม้จริงในมือ">${photo > 0 && photo < 4 ? `<img src="img/wand-notched-${photo}.webp" alt="">` : `<canvas id="big"></canvas>`}</button>
+      ${low()}${ring}
+      <div class="price ${poor ? "bad" : ""}">${esc(sum)} ${esc(D.cur)}</div><div class="pl"></div>
+      <button class="buy" data-op="buy" ${busy || poor ? "disabled" : ""} title="${poor ? "เงินไม่พอ" : D.have ? "ซื้อสกินไม้" : "ซื้อไม้"} · คุณมี ${esc(D.balance)} ${esc(D.cur)}"><span>${SQUARE}</span>PURCHASE</button>${status}`;
+    const grid = app.querySelector(".grid"), cell = app.querySelector(".hc.on");
+    if (grid) grid.scrollTop = hadGrid || !cell ? gridTop : cell.offsetTop - grid.offsetTop - 200;   // เปิดแท็บใหม่ = เลื่อนไปที่ด้ามที่เลือกอยู่
+    const G = tab === "handle", big = document.getElementById("big");
+    if (big) drawWand(big, P.style, sc.hex, G ? P.handle : null, G ? hc.hex : null, 1400);
     app.querySelectorAll("canvas[data-sw]").forEach((cv) => drawSwatch(cv, vars[Number(cv.dataset.sw)].hex));
     app.querySelectorAll("canvas[data-tile]").forEach((cv) => {
-      const i = Number(cv.dataset.tile);
-      if (tab === "style") { const s = D.styles[i], c = s.key === P.style ? sc : s.colors[0]; drawWand(cv, s.key, c.hex, P.handle, hc.hex, 260); }
-      else { const h = D.handles[i], c = h.key === P.handle ? hc : h.colors[0]; drawWand(cv, P.style, sc.hex, h.key, c.hex, 460); }
+      const x = D.styles[Number(cv.dataset.tile)], c = x.key === P.style ? sc : x.colors[0];
+      drawWand(cv, x.key, c.hex, null, null, 260);
     });
+    app.querySelectorAll("canvas[data-grip]").forEach((cv) => drawWand(cv, P.style, sc.hex, cv.dataset.grip, cv.dataset.hex, 420));
   }
   function look() { if (hand) { hand = false; send("sc:act", { op: "untry" }); } }   // เปลี่ยนแบบ = กลับไปภาพวาดก่อน
   function go(op, d) {
     if (op === "close") return send("sc:close", {});
     if (op === "tab") tab = d.v;
-    if (op === "part") { P[tab] = d.v; P[tab + "Color"] = ""; look(); }
-    if (op === "color") { P[(tab === "handle" ? "handle" : "style") + "Color"] = d.v; look(); }
+    if (op === "part") { P.style = d.v; P.styleColor = ""; look(); }
+    if (op === "hpick") { P.handle = d.k; P.handleColor = d.v; look(); }
+    if (op === "color") { P.styleColor = d.v; look(); }
     if (op === "set") P[d.k] = d.v;
     if (op === "len") P.len = Math.max(D.len[0], Math.min(D.len[1], P.len + Number(d.v) * D.len[2]));
     if (op === "try") { waiting = true; msg = { t: "", ok: true }; send("sc:act", { op: "try", ...pickLook() }); setTimeout(() => { if (waiting) { waiting = false; msg = { t: "เกมไม่ตอบ ลองใหม่อีกครั้ง", ok: false }; render(); } }, 28000); return render(); }

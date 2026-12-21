@@ -81,7 +81,7 @@ test("หน้าแอดมินร้านไม้: ทุกแท็บ
 
 test("หน้าร้านแบบใหม่ของผู้เล่น: เลือกทรง สี ด้าม ชนิดไม้ แล้วซื้อ ส่งค่าครบ", () => {
   const html = fs.readFileSync(path.join(UI, "wand-shop.html"), "utf8");
-  for (const [, f] of html.matchAll(/url\("([^"]+)"\)/g)) assert.ok(fs.existsSync(path.join(UI, f)), f);
+  for (const [, f] of [...html.matchAll(/url\("([^"]+)"\)/g), ...html.matchAll(/src="(img\/[^"$]+)"/g)]) assert.ok(fs.existsSync(path.join(UI, f)), f);
   const L = {}, sent = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
   const ctx = { callEvent: (n, p) => sent.push([n, JSON.parse(p)]), setTimeout: () => 0, window: { addEventListener: (n, f) => { L[n] = f; } },
     document: { body: { classList: { toggle() {} } }, getElementById: (id) => (id === "app" ? app : null), addEventListener: (n, f) => { L["doc:" + n] = f; } } };
@@ -92,19 +92,25 @@ test("หน้าร้านแบบใหม่ของผู้เล่�
   fire("sc:data", V);
   assert.ok(app.innerHTML.includes("&#60;Brown&#62;") && !app.innerHTML.includes("<Brown>"));
   click("color", { v: "T001_M02" });
-  L["doc:keydown"]({ code: "KeyE" }); click("part", { v: "avian" });
+  assert.match(app.innerHTML, /Wand Style/); assert.match(app.innerHTML, /PURCHASE/); assert.match(app.innerHTML, /wand-notched-2\.webp/);
+  L["doc:keydown"]({ code: "KeyQ" }); click("hpick", { k: "avian", v: "H014_M01" });
+  assert.match(app.innerHTML, /EQUIPPED ITEM/); assert.match(app.innerHTML, /Eleven inches/); assert.match(app.innerHTML, /Avian – Brown/);
   assert.match(app.innerHTML, /10 เกลเลียน/);
-  L["doc:keydown"]({ code: "KeyE" }); click("set", { k: "wood", v: "Yew" }); click("set", { k: "flex", v: "งอ" });
+  L["doc:keydown"]({ code: "KeyE" }); L["doc:keydown"]({ code: "KeyE" }); click("set", { k: "wood", v: "Yew" }); click("set", { k: "flex", v: "งอ" });
   for (let i = 0; i < 50; i++) click("len", { v: "1" });
   L["doc:keydown"]({ code: "KeyE" }); click("set", { k: "core", v: "ข" });
   const look = { style: "notched", styleColor: "T001_M02", handle: "avian", handleColor: "H014_M01" };
   click("buy"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "buy", ...look, wood: "Yew", core: "ข", flex: "งอ", len: 14.5, price: 10 }]);
   click("try"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "try", ...look }]);
-  fire("sc:tried", { ok: true }); assert.match(app.innerHTML, /กลับไปดูภาพวาด/);
+  fire("sc:tried", { ok: true }); assert.match(app.innerHTML, /กดเพื่อกลับไปดูภาพ/);
+  for (const k of ["handle", "style", "wood", "core"]) assert.ok(fs.existsSync(path.join(UI, "img", `tab-${k}.webp`)));
+  for (let i = 1; i <= 8; i++) assert.ok(fs.existsSync(path.join(UI, "img", i < 2 ? "wand-notched-1.webp" : `wand-tile-${i}.webp`)));
+  for (const [, k, n] of html.split("const HPIC")[1].split(";")[0].matchAll(/(\w+): (\d)/g)) for (let i = 1; i <= n; i++) assert.ok(fs.existsSync(path.join(UI, "img", `handle-${k}-${i}.webp`)), k);
   // มีไม้แล้ว = ปุ่มซื้อสกิน เหลือ 2 แท็บ · เงินไม่พอ = กดไม่ได้
-  fire("sc:data", { ...V, have: "ไม้ยู", current: "Notched", balance: 1 });
+  fire("sc:data", { ...V, have: "ไม้ยู", wand: { wood: "ยู", core: "ก", len: 12.5, flex: "งอ" }, current: "Notched", balance: 1 });
   assert.strictEqual((app.innerHTML.match(/data-op="tab"/g) || []).length, 2);
-  assert.match(app.innerHTML, /data-op="buy" disabled>เงินไม่พอ/);
+  assert.match(app.innerHTML, /data-op="buy" disabled title="เงินไม่พอ/);
+  L["doc:keydown"]({ code: "KeyQ" }); assert.match(app.innerHTML, /Yew/); assert.match(app.innerHTML, /Twelve and a half inches/);
   fire("sc:data", { ...V, styles: [] }); assert.match(app.innerHTML, /ร้านยังไม่มีไม้ขาย/);
   L["doc:keydown"]({ key: "Escape" }); assert.deepStrictEqual(sent.pop(), ["sc:close", {}]);
 });

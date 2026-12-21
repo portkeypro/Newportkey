@@ -596,6 +596,7 @@ function wandView(player) {
   const parts = (list) => list.filter((x) => x.on).map((x) => ({ key: x.key, name: x.name, price: x.price, colors: x.colors }));
   return {
     mode: "wand", shop: cfg.shop.name, have: wandText(w), rule: cfg.wandRule.mode,
+    wand: w ? { wood: w.wood, core: w.core, len: w.len, flex: w.flex } : null,
     current: w ? rowName((s && s.skin) || w.style || "") : "",
     styles: parts(cfg.wandStyles), handles: parts(cfg.wandHandles),
     woods: WOODS, cores: CORES, flexes: FLEXES, len: [LEN_MIN, LEN_MAX, LEN_STEP],
