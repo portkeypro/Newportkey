@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.3.1
 // หน้าสร้างตัวละครของ Portkey
 // - ตัวละครใหม่: สร้างใน Foundations ก่อน พอเกิดในโลกครั้งแรก พาไปจุดสร้างตัวละครแล้วเปิดหน้าของเรา
 // - ระหว่างแต่ง: อยู่มิติของตัวเอง · ผู้เล่นปรับเวลาบนจอตัวเองได้ · บันทึก = เก็บหน้าตาติดตัวละคร (Foundations)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -175,6 +175,7 @@ function moveTo(p, at) {
   }
 }
 function worldOf(p) { try { return Number(p.virtualWorld) || 0; } catch { return 0; } }
+const isOurWorld = (w) => w >= WORLD_BASE && w < WORLD_BASE + 10000000;   // มิติส่วนตัวของหน้าสร้างตัวละคร
 function setWorld(p, w) {
   try { p.setVirtualWorld(w); return true; } catch (e) { fail(`set virtual world ${w} for player ${p && p.id} failed`, e); return false; }
 }
@@ -322,10 +323,27 @@ function finish(player, keep) {
   if (keep && sess.cid) { chars[sess.cid] = { ...(chars[sess.cid] || {}), t: Date.now() }; saveChars(); }
   if (sess.create) pendingCreate.delete(player.id);
   if (!player.connected) return;
-  if (sess.world !== null && worldOf(player) === sess.world) setWorld(player, 0);
+  if (sess.world !== null) backToMain(player, "closed the creator");
   if (sess.warp && sess.back) moveTo(player, sess.back);
   else lastClose.set(player.id, { at: Date.now(), here: sess.here });   // แต่งตรงที่ยืน: ผู้เล่นขอพากลับได้ถ้าตกแมป (pkcreator:fell)
   send(player, "pkcreator:close", {});
+}
+// คืนมิติหลัก (0): ไม่เชื่อค่ามิติที่อ่านได้อย่างเดียว (ตอนยังไม่มีตัวละคร เซิร์ฟอาจอ่านได้ 0 ทั้งที่อยู่มิติส่วนตัว)
+// ย้ายเมื่อ: อ่านได้ 0 / อ่านได้มิติส่วนตัวของเรา · อยู่มิติของระบบอื่น (เช่น หอพัก) = ไม่ยุ่ง
+// เช็กซ้ำอีก 2 รอบ (1.5 / 5 วิ) เผื่อเกมยังโหลดตัวละครไม่เสร็จ
+function backToMain(player, why) {
+  const cur = worldOf(player);
+  if (cur !== 0 && !isOurWorld(cur)) { console.error(`[${RES}] player ${player.id} is in world ${cur} (not ours) after ${why}: left there`); return false; }
+  const ok = setWorld(player, 0);
+  if (isOurWorld(cur)) console.log(`[${RES}] player ${player.id} back to main world after ${why}`);
+  for (const ms of [1500, 5000]) {
+    setTimeout(() => {
+      if (!player.connected || sessions.has(player.id)) return;
+      const w = worldOf(player);
+      if (isOurWorld(w)) { console.error(`[${RES}] player ${player.id} still in creator world ${w} ${ms / 1000}s after ${why}: moving back to world 0`); setWorld(player, 0); }
+    }, ms);
+  }
+  return ok;
 }
 // กันตกแมป: หลังปิดหน้า (แต่งตรงที่ยืน) client เห็นตัวตกลงไปเกิน 3 ม. = ขอให้วางกลับบนพื้นตรงที่ยืนก่อนเปิด
 const lastClose = new Map();   // player.id -> เวลาที่ปิดหน้า
@@ -346,6 +364,19 @@ function onFell(player, raw) {
     say(player, "ตัวละครตกแมปหลังปิดหน้าแต่งตัว ระบบพากลับมาที่เดิมให้แล้ว");
   }
 }
+// ปิดหน้า (แต่งตรงที่ยืน): วางลงพื้นตรงที่ผู้เล่นยืนอยู่ (ตำแหน่งจากเครื่องผู้เล่น แม่นกว่าฝั่งเซิร์ฟ) · ต้องใกล้จุดตอนเปิดไม่เกิน 10 ม.
+function onSettle(player, raw) {
+  if (!player || sessions.has(player.id)) return;
+  const lc = lastClose.get(player.id);
+  if (!lc || lc.settled || Date.now() - lc.at > FELL_WINDOW_MS) return;
+  lc.settled = true;
+  const d = parse(raw);
+  const x = Number(d.x), y = Number(d.y), z = Number(d.z);
+  if (![x, y, z].every(Number.isFinite)) return;
+  const ref = lc.here || posOf(player);
+  if (ref && Math.hypot(ref.x - x, ref.y - y, ref.z - z) > FELL_MAX_XY) { console.error(`[${RES}] settle for player ${player.id} refused: point too far from where the creator opened`); return; }
+  moveTo(player, { x, y, z: z - FEET, yaw: Number(d.yaw) || 0 });
+}
 function cleanThai(t) { return String(t == null ? "" : t).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40); }
 
 // ---------------------------------------------------------------------
@@ -364,6 +395,8 @@ function onSpawnComplete(payload) {
   const player = playerOf(payload);
   if (!player) return;
   spawned.add(player.id);
+  // เกิดในโลกแล้วยังค้างในมิติส่วนตัวของหน้าสร้างตัวละคร ทั้งที่ไม่ได้แต่งอยู่ = ย้ายกลับมิติ 0
+  if (!sessions.has(player.id) && isOurWorld(worldOf(player))) { console.error(`[${RES}] player ${player.id} spawned inside creator world ${worldOf(player)}: moving back to world 0`); setWorld(player, 0); }
   if (!settings.enabled || sessions.has(player.id)) { sawCreator.delete(player.id); return; }
   const isNew = isNewCharacter(player.id);
   sawCreator.delete(player.id);
@@ -433,6 +466,7 @@ async function createCharacter(player, pc, look) {
   const session = c.sessions && c.sessions.get(player);
   try { await prepareSpawn(character.id); } catch (e) { fail(`set common room spawn for character ${cid} failed`, e); }
   await c.characters.select(player, character.id);
+  if (!sessions.has(player.id)) backToMain(player, "creating a character");
   if (session) { try { await c.metadata.setAccount(session.account.id, "hmp-characters:last", character.id); } catch (e) { fail("save last character failed", e); } }
   console.log(`[${RES}] player ${player.id} created character ${cid} (${pc.name})`);
   return character;
@@ -666,6 +700,7 @@ Events.onClient("pkcreator:cancel", onCancel);
 Events.onClient("pkcreator:openFailed", onOpenFailed);
 Events.onClient("pkcreator:where", onWhere);
 Events.onClient("pkcreator:fell", onFell);
+Events.onClient("pkcreator:settle", onSettle);
 // หน้าแต่งตัวฝั่งผู้เล่นพัง: บอกในแชตเกม + console
 const clientErrAt = new Map();   // player.id -> เวลาแจ้งล่าสุด (กันสแปม)
 Events.onClient("pkcreator:clientError", (player, raw) => {
@@ -683,6 +718,8 @@ Events.onClient("pkcreator:diag", (player, raw) => {
   const v = (x) => (x === true ? "✅" : x === false ? "❌" : "-");
   if (!d.open) { say(player, "🎥 หน้าแต่งตัวยังไม่ได้เปิด · เปิดหน้าแต่งตัวก่อน แล้วพิมพ์ /creatorcam อีกครั้ง"); return; }
   say(player, `🎥 หน้าต่างพร้อม ${v(d.ready)} · ปุ่มล่าสุด: ${String(d.lastKey || "-").slice(0, 12)} (${String(d.keyAgo || "-").slice(0, 30)}) · กำลังพิมพ์ ${v(d.typing)}`);
+  const gap = Number.isFinite(Number(d.spotGap)) && d.spotGap !== null ? `${Number(d.spotGap) > 0 ? "สูงกว่า" : "ต่ำกว่า"}จุดที่ตั้งไว้ ${Math.abs(Number(d.spotGap))} ซม.` : "-";
+  say(player, `🎥 วาร์ปถึงจุดสร้างตัวละคร ${v(d.arrived)} · ตัวยืน${gap} · เลิกตรึงเพราะตรึงไม่ได้ ${d.noAnchor ? "ใช่" : "ไม่"}`);
   say(player, `🎥 ตั้งกล้อง ${Math.trunc(Number(d.camCalls) || 0)} ครั้ง ${v(d.camOk)} · ความสูง ${Number(d.height) || 0} · ระยะ ${Number(d.dist) || 0} · ตรึงตัว ${v(d.anchorOk)} (มีจุดยืน ${v(d.hasAt)}) · หมุนด้วย: ${String(d.rotate || "-").slice(0, 10)}`);
 });
 Events.on("resourceStart", (name) => { if (name === "sixski-admin") { sxApi = null; setTimeout(registerAdmin, 500); } });
@@ -702,6 +739,7 @@ Events.on("consoleCommand", (command, args) => {
 // คำสั่งแชตในเกม (ไม่ต้องเปิดคอนโซลเซิร์ฟ)
 //   /checkcreator          ตรวจสถานะหน้าสร้างตัวละครของตัวเอง (แอดมินเห็นการตั้งค่าด้วย)
 //   /creatorcam            ตอนหน้าแต่งตัวเปิด: บอกปุ่มล่าสุดที่ได้รับ / สถานะกล้อง / การหมุนตัว
+//   /มิติหลัก (/resetworld) ผู้เล่นค้างในมิติของหน้าสร้างตัวละคร = กลับมิติ 0 · แอดมิน: /มิติหลัก <ID> ย้ายคนอื่น (มิติไหนก็ได้)
 //   /แต่งตัวใหม่ <ID>       แอดมิน (สิทธิ์ "เปิดหน้าสร้างตัวละครให้ผู้เล่น") เปิดหน้าสร้างตัวละครให้ผู้เล่น ID นั้น
 // ---------------------------------------------------------------------
 function say(p, text) {
@@ -715,7 +753,7 @@ function checkLines(p) {
   const lines = [
     `Portkey_creator v${VERSION} · Foundations ${yn(!!core())} · เมนูแอดมิน ${yn(registered)}`,
     `ตัวละครของคุณ: ${cid ? `เลข ${cid}` : "ยังไม่โหลด"} · แต่งกับหน้านี้แล้ว ${yn(!!(rec && rec.t))} · คำอ่านไทย: ${(rec && rec.thai) || "-"}`,
-    `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))}`,
+    `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))} · มิติ ${worldOf(p)} ${worldOf(p) === 0 ? "✅" : isOurWorld(worldOf(p)) ? "❌ ค้างในมิติหน้าสร้างตัวละคร พิมพ์ /มิติหลัก" : "(มิติของระบบอื่น)"}`,
   ];
   if (canSet(p) || canOpen(p)) {
     lines.push(`[แอดมิน] เปิดอัตโนมัติ ${yn(settings.enabled)} · จุด: ${settings.spot ? `${settings.spot.name || "-"} (${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z})` : "ยังไม่ตั้ง"} · กล้อง ${settings.camera} · เวลา ${String(settings.hour).padStart(2, "0")}:00`);
@@ -731,6 +769,7 @@ Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "checkcreator") { for (const l of checkLines(player)) say(player, l); return; }
   if (cmd === "creatorcam") { send(player, "pkcreator:diag", {}); return; }
+  if (cmd === "มิติหลัก" || cmd === "resetworld") { resetWorldCmd(player, message, cmd); return; }
   if (cmd !== "แต่งตัวใหม่") return;
   if (!canOpen(player)) { say(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้"); return; }
   const id = String(message || "").trim().split(/\s+/).pop();
@@ -740,6 +779,27 @@ Events.on("chatCommand", (player, message, command) => {
   const r = openFor(target, player);
   say(player, typeof r === "string" ? r : `เปิดไม่ได้: ${r.error}`);
 });
+function resetWorldCmd(player, message, cmd) {
+  const toks = String(message || "").trim().split(/\s+/).filter((t) => t && t.replace(/^\//, "").toLowerCase() !== cmd);
+  const id = toks.find((t) => /^\d+$/.test(t));
+  if (id && String(id) !== String(player.id)) {
+    if (!canOpen(player)) { say(player, "ย้ายมิติให้คนอื่นได้เฉพาะแอดมินค่ะ พิมพ์ /มิติหลัก เฉยๆ เพื่อย้ายตัวเอง"); return; }
+    const a = sx();
+    const t = allPlayers().find((x) => String(x.id) === id) || (a && typeof a.findPlayer === "function" ? a.findPlayer(id) : null);
+    if (!t) { say(player, `ไม่พบผู้เล่น ID ${id}`); return; }
+    if (sessions.has(t.id)) finish(t, false);
+    const from = worldOf(t);
+    if (setWorld(t, 0)) { console.log(`[${RES}] ${nameOf(player)} moved player ${t.id} from world ${from} to world 0`); say(player, `ย้าย ${nameOf(t)} กลับมิติหลักแล้ว (เดิมมิติ ${from})`); say(t, "แอดมินย้ายคุณกลับมามิติหลักแล้ว"); }
+    else say(player, "ย้ายมิติไม่สำเร็จ ดู error ใน console");
+    return;
+  }
+  if (sessions.has(player.id)) { say(player, "ปิดหน้าแต่งตัวก่อน แล้วค่อยพิมพ์ /มิติหลัก นะคะ"); return; }
+  const cur = worldOf(player);
+  if (cur !== 0 && !isOurWorld(cur)) { say(player, `ตอนนี้คุณอยู่มิติ ${cur} ของระบบอื่น คำสั่งนี้ย้ายให้ไม่ได้ ให้แอดมินพิมพ์ /มิติหลัก ${player.id}`); return; }
+  console.log(`[${RES}] player ${player.id} (${nameOf(player)}) used /${cmd} in world ${cur}`);
+  if (!setWorld(player, 0)) { say(player, "ย้ายมิติไม่สำเร็จ บอกแอดมินได้เลย"); return; }
+  say(player, cur === 0 ? "อยู่มิติหลักอยู่แล้ว (ส่งคำสั่งย้ายซ้ำให้อีกรอบ)" : "กลับมามิติหลักแล้ว");
+}
 try { Exports.register("api", api); } catch (e) { fail("export api failed", e); }
 
 let tries = 0;
@@ -752,4 +812,4 @@ if (!core()) console.error(`[${RES}] hmp-core (Foundations) not found: looks can
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api };
