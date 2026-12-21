@@ -1,0 +1,243 @@
+// เทสจำลองเซิร์ฟ: node test/server.test.js
+"use strict";
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkmic-"));
+process.env.PKMIC_DATA_DIR = DATA;
+
+// ---- ตัวจับเวลา: เก็บไว้ แล้วสั่งรันเอง ----
+let timers = [];
+global.setTimeout = (fn) => { timers.push(fn); return timers.length; };
+global.clearTimeout = () => {};
+global.setInterval = () => 0; global.clearInterval = () => {};
+const flush = () => { for (let i = 0; i < 10 && timers.length; i++) { const t = timers; timers = []; t.forEach((f) => f()); } };
+console.log = () => {}; console.warn = () => {};
+const errors = []; console.error = (...a) => errors.push(a.join(" "));
+
+// ---- ของปลอมจากเกม ----
+const handlers = new Map(), client = new Map();
+global.Events = { on: (n, f) => { if (!handlers.has(n)) handlers.set(n, []); handlers.get(n).push(f); }, onClient: (n, f) => client.set(n, f) };
+const fire = (n, ...a) => (handlers.get(n) || []).forEach((f) => f(...a));
+let players = [];
+global.PlayerManager = { getAll: () => players };
+const chat = [];
+global.Chat = { sendToPlayer: (p, text) => chat.push([p.id, text]) };
+const active = new Map();   // player.id -> character id
+global.Imports = { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => (active.has(p.id) ? { id: active.get(p.id) } : null) } } : null) };
+// Voice ของเกม (หน่วยเซนติเมตร ตามคู่มือ)
+const V = { range: 2500, tiers: [800, 2500, 6000], ptier: new Map(), muted: new Map(), calls: [] };
+global.Voice = {
+  getRange: () => V.range, setRange: (r) => { V.range = r; V.calls.push(["setRange", r]); },
+  getTierRange: (t) => V.tiers[t], setTierRange: (t, r) => { V.tiers[t] = r; V.calls.push(["setTierRange", t, r]); },
+  getPlayerTier: (p) => (V.ptier.has(p.id) ? V.ptier.get(p.id) : 1), setPlayerTier: (p, t) => { V.ptier.set(p.id, t); V.calls.push(["setPlayerTier", p.id, t]); },
+  setPlayerMuted: (p, m) => { V.muted.set(p.id, m); V.calls.push(["setPlayerMuted", p.id, m]); }, isPlayerMuted: (p) => !!V.muted.get(p.id),
+};
+function mkPlayer(id, nick, cid, admin) {
+  const p = { id, nickname: nick, connected: true, admin: !!admin, sent: [], emit(ev, data) { this.sent.push([ev, JSON.parse(data)]); } };
+  if (cid) active.set(id, cid);
+  return p;
+}
+const last = (p, ev) => { for (let i = p.sent.length - 1; i >= 0; i--) if (p.sent[i][0] === ev) return p.sent[i][1]; return null; };
+const count = (p, ev) => p.sent.filter((s) => s[0] === ev).length;
+// sixski-admin
+const perms = new Set(), pages = new Map(); let refreshed = 0; const logs = [];
+const sixski = { registerPerms: (res, list) => { for (const [k] of list) perms.add(`${res}.${k}`); return 1; },
+  registerPage: (def) => { pages.set(def.id, def); return true; }, unregisterPage: (id) => pages.delete(id),
+  can: (p, perm) => !!p.admin && perms.has(perm), log: (...a) => logs.push(a), refreshPage: () => { refreshed++; }, sidOf: (p) => p.id + 100,
+  findPlayer: (id) => players.find((p) => String(p.id + 100) === String(id)) || null, outranks: (a, b) => !!a.head && !b.head };
+const exported = {};
+global.Exports = { register: (n, v) => { exported[n] = v; }, get: (res) => ({ "sixski-admin": sixski })[res] || null };
+
+const S = require("../server/main.js");
+let pass = 0;
+function test(name, fn) { fn(); pass++; process.stdout.write(`ok - ${name}\n`); }
+const act = (p, type, data) => pages.get("mic").act(p, type, data);
+
+test("เปิด resource: ตั้งระยะเริ่มต้น 1.5 / 15 / 40 ม. เป็นเซนติเมตร + ลงหน้า Home + สิทธิ์ + api", () => {
+  flush();
+  assert.strictEqual(S.unitNow(), 100);
+  assert.deepStrictEqual(V.tiers, [150, 1500, 4000]);
+  assert.strictEqual(V.range, 1500);
+  assert.ok(pages.has("mic"));
+  assert.strictEqual(pages.get("mic").name, "ไมค์");
+  assert.ok(perms.has("Portkey_Mic.manage"));
+  assert.strictEqual(typeof exported.api.tierOf, "function");
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(DATA, "config.json"), "utf8")), { whisper: 1.5, normal: 15, shout: 40 });
+});
+test("เปิดซ้ำหลังตั้งแล้ว (เกมอ่านได้ 1500) ยังรู้ว่าเป็นเซนติเมตร · เกมที่ใช้เมตร (อ่านได้ 25) ตั้งเป็นเมตร", () => {
+  assert.strictEqual(S.detectUnit(), 100);
+  V.range = 25;
+  assert.strictEqual(S.detectUnit(), 1);
+  S.applyRanges();
+  assert.deepStrictEqual(V.tiers, [1.5, 15, 40]);
+  V.range = 2500; S.detectUnit(); S.applyRanges();
+  assert.deepStrictEqual(V.tiers, [150, 1500, 4000]);
+});
+
+const A = mkPlayer(1, "Admin", "900", true);
+const B = mkPlayer(2, "Bob", "42");
+const C = mkPlayer(3, "Cat", "77");
+players = [A, B, C];
+test("ตัวละครโหลด: ส่งสถานะไมค์ (โหมดปกติ ระยะ ไม่ถูกใบ้)", () => {
+  fire("hmp:character:loaded", { player: B, character: { id: 42, firstName: "Bob", lastName: "Ogden" } });
+  fire("hmp:character:loaded", { player: A, character: { id: 900, firstName: "Ada", lastName: "Min" } });
+  fire("hmp:character:loaded", { player: C, character: { id: 77, firstName: "Cat", lastName: "Lee" } });
+  flush();
+  const s = last(B, "pkmic:state");
+  assert.deepStrictEqual({ tier: s.tier, muted: s.muted, ring: s.ring }, { tier: 1, muted: false, ring: false });
+  assert.deepStrictEqual(s.ranges, { whisper: 1.5, normal: 15, shout: 40 });
+});
+test("กด PgUp (เกมแจ้งเปลี่ยนโหมด) → จำโหมดไว้กับตัวละคร + สั่งวาดวงระยะ", () => {
+  V.ptier.set(B.id, 2);
+  fire("playerVoiceTierChange", B, 2);
+  assert.strictEqual(S.players.c42.tier, 2);
+  assert.strictEqual(S.players.c42.name, "Bob Ogden");
+  const s = last(B, "pkmic:state");
+  assert.strictEqual(s.tier, 2); assert.strictEqual(s.ring, true);
+  fire("playerVoiceTierChange", B, 7);   // ค่าแปลกไม่บันทึก
+  assert.strictEqual(S.players.c42.tier, 2);
+});
+test("ออกแล้วเข้าใหม่ (player id ใหม่ ตัวละครเดิม) ได้โหมดเดิมคืน", () => {
+  fire("playerDisconnect", B);
+  const B2 = mkPlayer(12, "Bob", "42");
+  players = [A, B2, C];
+  fire("hmp:character:loaded", { player: B2, character: { id: 42, firstName: "Bob", lastName: "Ogden" } });
+  flush();
+  assert.ok(V.calls.some((c) => c[0] === "setPlayerTier" && c[1] === 12 && c[2] === 2));
+  assert.strictEqual(last(B2, "pkmic:state").tier, 2);
+});
+const B2 = () => players.find((p) => p.id === 12);
+test("ใบ้ผู้เล่น: เกมปิดเสียง + ผู้เล่นรู้ + จำไว้ เข้าใหม่ก็ยังโดน", () => {
+  const msg = act(A, "mute", { key: "c42", on: true });
+  assert.match(msg, /ใบ้ Bob Ogden/);
+  assert.strictEqual(V.muted.get(12), true);
+  assert.strictEqual(last(B2(), "pkmic:state").muted, true);
+  assert.strictEqual(S.players.c42.muted, true);
+  assert.strictEqual(S.players.c42.mutedBy, "Ada Min");
+  assert.ok(logs.some((l) => l[0] === "mic"));
+  fire("playerDisconnect", B2());
+  const B3 = mkPlayer(22, "Bob", "42");
+  players = [A, B3, C];
+  fire("hmp:character:loaded", { player: B3, character: { id: 42 } });
+  flush();
+  assert.strictEqual(V.muted.get(22), true);
+  assert.strictEqual(last(B3, "pkmic:state").muted, true);
+  // ออฟไลน์อยู่ยังเห็นในหน้าแอดมิน
+  players = [A, C];
+  assert.deepStrictEqual(S.pageState().offMuted.map((x) => x.key), ["c42"]);
+  // เลิกใบ้ตอนออฟไลน์ได้
+  assert.match(act(A, "mute", { key: "c42", on: false }), /เลิกใบ้/);
+  assert.strictEqual(S.players.c42.muted, false);
+  players = [A, B3, C];
+  S.applyPlayer(B3);
+  assert.strictEqual(V.muted.get(22), false);
+  assert.strictEqual(last(B3, "pkmic:state").muted, false);
+});
+test("ใบ้ตัวเอง / คนไม่มีสิทธิ์ / แอดมินยศสูงกว่า ไม่ได้", () => {
+  assert.deepStrictEqual(act(A, "mute", { key: "c900", on: true }), { error: "ใบ้ตัวเองไม่ได้" });
+  assert.deepStrictEqual(act(C, "mute", { key: "c42", on: true }), { error: "คุณไม่มีสิทธิ์ตั้งค่าไมค์" });
+  C.head = true;
+  assert.deepStrictEqual(act(A, "mute", { key: "c77", on: true }), { error: "ใบ้แอดมินที่ยศสูงกว่าไม่ได้" });
+  C.head = false;
+  assert.deepStrictEqual(act(A, "mute", { key: "c999", on: true }), { error: "ไม่พบตัวละครนี้" });
+  assert.strictEqual(act(A, "nope", {}), null);
+});
+test("ตั้งระยะ: ตรวจค่า + เรียงลำดับ + บันทึก + ส่งให้ทุกคน", () => {
+  assert.ok(act(A, "ranges", { whisper: 0.1, normal: 15, shout: 40 }).error);
+  assert.ok(act(A, "ranges", { whisper: 3, normal: 2, shout: 40 }).error);
+  assert.ok(act(A, "ranges", { whisper: 9, normal: 8, shout: 40 }).error);
+  assert.ok(act(A, "ranges", { whisper: "x", normal: 15, shout: 40 }).error);
+  assert.deepStrictEqual(V.tiers, [150, 1500, 4000], "ค่าผิดไม่เปลี่ยนของเกม");
+  const before = count(C, "pkmic:state");
+  assert.match(act(A, "ranges", { whisper: 2, normal: 20, shout: 50 }), /กระซิบ 2 ม\. · ปกติ 20 ม\. · ตะโกน 50 ม\./);
+  assert.deepStrictEqual(V.tiers, [200, 2000, 5000]);
+  assert.strictEqual(V.range, 2000);
+  assert.strictEqual(count(C, "pkmic:state"), before + 1);
+  assert.deepStrictEqual(last(C, "pkmic:state").ranges, { whisper: 2, normal: 20, shout: 50 });
+  S.flushAll();
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(DATA, "config.json"), "utf8")), { whisper: 2, normal: 20, shout: 50 });
+  assert.match(act(A, "reset", {}), /คืนค่า/);
+  assert.deepStrictEqual(V.tiers, [150, 1500, 4000]);
+});
+test("ใครพูด: บอกคนอื่น (ป้ายเหนือหัว) + บอกตัวเอง · ออกกลางประโยคก็ปิดป้าย", () => {
+  const B3 = players.find((p) => p.id === 22);
+  fire("playerVoiceStart", B3);
+  assert.deepStrictEqual(last(A, "pkmic:talk"), { id: 22, on: true });
+  assert.deepStrictEqual(last(C, "pkmic:talk"), { id: 22, on: true });
+  assert.strictEqual(count(B3, "pkmic:talk"), 0, "ไม่ส่งป้ายให้ตัวเอง");
+  assert.deepStrictEqual(last(B3, "pkmic:self"), { on: true });
+  assert.strictEqual(exported.api.isTalking(B3), true);
+  const n = count(A, "pkmic:talk");
+  fire("playerVoiceStart", B3);   // ซ้ำ ไม่ส่งซ้ำ
+  assert.strictEqual(count(A, "pkmic:talk"), n);
+  // คนเพิ่งเข้าเกมได้รู้ว่าใครพูดอยู่
+  const D = mkPlayer(4, "Dan", "55"); players.push(D);
+  client.get("pkmic:hello")(D);
+  assert.deepStrictEqual(last(D, "pkmic:talk"), { id: 22, on: true });
+  assert.ok(last(D, "pkmic:state"));
+  fire("playerVoiceStop", B3);
+  assert.deepStrictEqual(last(A, "pkmic:talk"), { id: 22, on: false });
+  fire("playerVoiceStart", C);
+  fire("playerDisconnect", C);
+  assert.deepStrictEqual(last(A, "pkmic:talk"), { id: 3, on: false });
+  players = players.filter((p) => p !== C && p !== D);
+});
+test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจากเครื่องผู้เล่น + ตอบกลับเป็นภาษาคน", () => {
+  const B3 = players.find((p) => p.id === 22);
+  chat.length = 0;
+  S.onChat(B3, "/miccheck", "miccheck");
+  const text = chat.map((c) => c[1]).join("\n");
+  assert.match(text, /Portkey_Mic v1\.0\.0/);
+  assert.match(text, /โหมดตอนนี้: ตะโกน 40 ม\./);
+  assert.match(text, /เกมตั้งไว้ 150 \/ 1500 \/ 4000 ซม\./);
+  assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
+  assert.ok(last(B3, "pkmic:check"));
+  chat.length = 0;
+  client.get("pkmic:report")(B3, JSON.stringify({ hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "PgUp", view: true }));
+  assert.match(chat[0][1], /ไมค์ ❌ ไม่พบ/);
+  assert.match(chat[0][1], /กดค้าง V/);
+  assert.match(chat[1][1], /ปุ่มเปลี่ยนระยะ: PGUP/);
+  chat.length = 0;
+  client.get("pkmic:report")(B3, "{}");   // ไม่ได้สั่ง /miccheck = ไม่ตอบ
+  assert.strictEqual(chat.length, 0);
+  S.onChat(A, "/miccheck", "miccheck");
+  assert.ok(chat.some((c) => /\[แอดมิน\] หน่วยระยะของเกม: เซนติเมตร/.test(c[1])));
+  chat.length = 0;
+  S.onChat(A, "/other", "other");
+  assert.strictEqual(chat.length, 0);
+});
+test("หน้าแอดมิน: รายชื่อออนไลน์ เรียงตาม ID พร้อมโหมด / พูดอยู่ / ใบ้", () => {
+  const st = S.pageState();
+  assert.deepStrictEqual(st.online.map((o) => o.sid), [101, 122]);
+  const bob = st.online.find((o) => o.key === "c42");
+  assert.strictEqual(bob.tier, 2); assert.strictEqual(bob.muted, false); assert.strictEqual(bob.name, "Bob Ogden");
+  assert.deepStrictEqual(st.ranges, { whisper: 1.5, normal: 15, shout: 40 });
+  assert.strictEqual(st.voice, true);
+});
+test("ปิด resource: ปลดใบ้ที่ resource นี้ใบ้ไว้ + ลบหน้าแอดมิน + เซฟไฟล์", () => {
+  const B3 = players.find((p) => p.id === 22);
+  act(A, "mute", { key: "c42", on: true });
+  assert.strictEqual(V.muted.get(22), true);
+  fire("resourceStop", "Portkey_Mic");
+  assert.strictEqual(V.muted.get(22), false);
+  assert.ok(!pages.has("mic"));
+  const saved = JSON.parse(fs.readFileSync(path.join(DATA, "players.json"), "utf8"));
+  assert.strictEqual(saved.c42.muted, true, "ยังจำว่าใบ้ไว้ เปิดใหม่ใบ้อีก");
+  assert.strictEqual(saved.c42.tier, 2);
+  assert.ok(!JSON.stringify(saved).includes('"22"'), "ไม่เก็บ player id");
+  assert.ok(B3);
+});
+test("console pkmic mute <ID>", () => {
+  fire("resourceStart", "Portkey_Mic"); flush();
+  const B3 = players.find((p) => p.id === 22);
+  assert.strictEqual(V.muted.get(22), true, "เปิดใหม่ใบ้คืน");
+  fire("consoleCommand", "pkmic", ["unmute", "122"]);
+  assert.strictEqual(V.muted.get(22), false);
+  assert.strictEqual(S.players.c42.muted, false);
+  assert.ok(B3);
+});
+assert.deepStrictEqual(errors, []);
+console.info(`\n${pass} passed`);
