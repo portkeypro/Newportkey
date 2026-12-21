@@ -163,7 +163,7 @@
   function imgPicker() {
     const sel = imgGet(imgPick.target);
     const all = (F().images || []).filter((x) => !imgPick.cat || x.cat === imgPick.cat);
-    const title = { seedImage: "รูปเมล็ด", yieldImage: "รูปต้น (ใช้บนการ์ดเติบโต)", label: "รูปกรอบป้าย", fert0: "รูปปุ๋ยชนิดที่ 1", fert1: "รูปปุ๋ยชนิดที่ 2", hvbg: "รูปพื้นหลังปุ่มกดค้าง" }[imgPick.target] || "รูป";
+    const title = { seedImage: "รูปเมล็ด", pickImage: "รูปต้นในหน้าต่างปลูก", yieldImage: "รูปต้น (ใช้บนการ์ดเติบโต)", label: "รูปกรอบป้าย", fert0: "รูปปุ๋ยชนิดที่ 1", fert1: "รูปปุ๋ยชนิดที่ 2", hvbg: "รูปพื้นหลังปุ่มกดค้าง" }[imgPick.target] || "รูป";
     return `<div class="fp-modal fp-modal2"><div class="fp-win" style="width:min(820px,94%);height:86%">
       <header><h2>เลือก${title}</h2><input id="fp-imgq" placeholder="🔍 ค้นหาชื่อรูป" autocomplete="off" style="flex:1">
         ${imgPick.target === "yieldImage" && sel ? `<button class="btn alt mini" data-fp-imgreset="1" title="ไม่ใช้รูปที่เลือก กลับไปใช้รูปไอเท็มผลผลิตหลัก">↺ ใช้รูปไอเท็ม</button>` : ""}<button class="btn alt mini" data-fp-rescan="1">🔄 โหลดรูปใหม่</button><button class="x" data-fp-imgclose="1">&times;</button></header>
@@ -397,6 +397,7 @@
           <div class="row">${(() => { const ss = stageSec(d), u = tGrowU[d.id] || unitOf(ss); return `<label>⏱ เวลาโตต่อขั้น <input type="number" min="0" step="1" data-fp-tc="${esc(d.id)}:grow" value="${u === "min" ? Math.round(ss / 60) : ss}" style="width:64px"></label>${unitSel(`data-fp-tc="${esc(d.id)}:growu"`, u)}`; })()}<span class="muted">ทุกขั้นใช้เวลาเท่ากัน · รวม ${fmtSec(total)} · ช่องเดียวกับคอลัมน์ "เวลาโตต่อขั้น" ในแถว</span><span style="flex:1"></span><button class="btn blue" data-fp-prevgrow="1">▶ ดูการเติบโต ขั้นละ 2 วิ (ย่อหน้าต่าง)</button></div></div>
         <div class="box fp-full"><h3>การปลูก</h3><div class="fp-g2 fp-plantg">
           <div class="col"><label>ไอเท็มเมล็ด (ใช้ปลูก)</label>${catPills("seed")}<div class="row">${pic(seedImg(d))}${itemSel(`data-fp-t="seed"`, d.seed, "(ไม่มีเมล็ด = ปลูกไม่ได้)", "seed")}${d.seed !== defSeed(d) && items().some((i) => i.id === defSeed(d)) ? `<button class="btn alt mini" data-fp-seeddef="1" title="กลับไปใช้เมล็ดที่ระบบสร้างให้">↺ ค่าตั้งต้น</button>` : ""}${dupSeed(d) ? `<span class="fp-badge bad" title="พืชอื่นใช้เมล็ดนี้อยู่ ปลูกแล้วระบบจะเลือกพืชแรกที่เจอ">⚠ ซ้ำ</span>` : ""}</div>
+            <div class="col"><label>🪴 รูปในหน้าต่างปลูก <span class="muted">(ไม่ตั้ง = ไม่มีรูป)</span></label>${imgField("pickImage", d.pickImage)}</div>
             <div class="row"><label>ได้เมล็ดคืน <input type="number" min="0" max="100" data-fp-t="seedReturnPct" value="${esc(d.seedReturnPct)}" style="width:60px"> %</label></div>
             <div class="row"><span class="muted">ปลูกได้ต่อคน</span><button class="pill ${!Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="1">♾️ ไม่จำกัด</button><button class="pill ${Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="0">จำกัด</button>${Number(d.maxPerPlayer) ? `<input type="number" min="1" data-fp-t="maxPerPlayer" value="${esc(d.maxPerPlayer)}" style="width:60px"> ต้น` : ""}</div>
           </div>
@@ -883,6 +884,10 @@
           ${kv("ระยะกด F", `<span class="olab"><input type="number" step="0.5" class="oin" data-fp-s="reachM" value="${esc(s.reachM)}"> ม.</span>`, 1)}
           ${kv("เห็นป้ายสถานะในระยะ", `<span class="olab"><input type="number" class="oin" data-fp-s="labelRangeM" value="${esc(s.labelRangeM)}"> ม.</span>`, 1)}
           ${kv("👁 ตัวอย่างพืชห่างจากตัว", `<span class="olab"><input type="number" step="10" class="oin" data-fp-s="previewCm" value="${esc(s.previewCm || 120)}"> ซม.</span>`, 1)}</div>
+        <div class="mcard dim" style="min-width:300px"><div class="st">🪟 หน้าต่างปลูก</div>
+          ${kv("ขนาด", `<span class="olab"><input type="number" min="60" max="120" step="5" class="oin" data-fp-s="pickScale" value="${esc(s.pickScale || 100)}"> %</span>`, 1)}
+          ${kv("วางไว้", `<div class="orow" style="margin:0">${pill((s.pickSide || "right") === "left", 'data-fp-pkside="left"', "⬅ ซ้ายจอ")}${pill((s.pickSide || "right") !== "left", 'data-fp-pkside="right"', "ขวาจอ ➡")}</div>`)}
+          <div class="omut" style="margin:0">ปรับได้ 60–120% · 100% = สูงพอดีจอ · ผู้เล่นปรับเองไม่ได้</div></div>
         <div class="mcard dim" style="min-width:300px"><div class="st">🌱 จำนวนต้น</div>
           ${kv("ต้นทั้งเซิร์ฟสูงสุด", `<span class="olab"><button class="pill ${Number(s.maxTotal) > 0 ? "" : "on"}" data-fp-mtunl="1">♾️ ไม่จำกัด</button>${Number(s.maxTotal) > 0 ? `<input type="number" min="1" class="oin" data-fp-s="maxTotal" value="${esc(s.maxTotal)}"> ต้น` : ""}</span>`, 1)}
           ${kv("โตเต็มแล้วไม่มีคนเก็บ หายใน", `<span class="olab"><input type="number" class="oin" data-fp-s="ripeGoneMin" value="${esc(s.ripeGoneMin)}"> นาที</span>`, 1)}
@@ -935,6 +940,7 @@
     if (d.fpOncard) { tView = "table"; openRow = ""; openTypeRow(d.fpOncard); A.render(); return true; }
     if (d.fpTrow) { openTypeRow(d.fpTrow); A.render(); return true; }
     if (d.fpTlbl) { if (openRow !== d.fpTlbl) openTypeRow(d.fpTlbl); A.render(); setTimeout(() => { const b = document.getElementById("fp-lblbox"); if (b) b.scrollIntoView({ block: "center", behavior: "smooth" }); }, 60); return true; }
+    if (d.fpPkside) { if (!setDraft) setDraft = clone(F().settings); setDraft.pickSide = d.fpPkside === "left" ? "left" : "right"; A.render(); return true; }
     if (d.fpMtunl) { if (!setDraft) setDraft = clone(F().settings); setDraft.maxTotal = Number(setDraft.maxTotal) > 0 ? 0 : 300; A.render(); return true; }
     if (d.fpTrsel) { if (tSel.has(d.fpTrsel)) tSel.delete(d.fpTrsel); else tSel.add(d.fpTrsel); A.render(); return true; }
     if (d.fpTrselall) {
@@ -1016,7 +1022,7 @@
     if (d.fpCopyfrom && typeDraft && copySrc) {
       const src = (F().types || []).find((t) => t.id === copySrc); if (!src) return true;
       const cp = JSON.parse(JSON.stringify(src));
-      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "harvestClip", "yieldImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
+      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
       typeUnits.splice(0, typeUnits.length, ...typeDraft.stages.map((s) => unitOf(s.sec))); A.toast(`คัดลอกจาก ${src.name} แล้ว · กด 💾 บันทึกเพื่อใช้`); rerender(); return true;
     }
     if (d.fpSeeddef && typeDraft) { typeDraft.seed = defSeed(typeDraft); rerender(); return true; }

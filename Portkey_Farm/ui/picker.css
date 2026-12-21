@@ -1,98 +1,69 @@
-/* v2.9.1 หน้าต่างปลูก: กรอบม่วงตามภาพ POTTING TABLE (ภาพกรอบคือ img/potting-frame.png)
-   ช่องเมล็ดหรือปุ๋ยวางทับช่องในภาพ · ขั้นตอน ช่องรายละเอียด และปุ่มอยู่ใต้กรอบ
-   ลอจิกการเลือกและการปลูกเหมือนเดิม (ดู picker.js) */
-:root { --gold: #e6c27a; --gold-hi: #f7e1a6; --line: #5b3f7a; --line-hi: #8a6ac0; --text: #efe6ff; --muted: #b9a6d6; --bad: #f2a1a1; --ok: #9be3a6; --mana: #9cc9ff; --radius: 6px; }
-* { box-sizing: border-box; }
-[hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; color: var(--text); font-family: Sarabun, "Leelawadee UI", Tahoma, "Segoe UI", sans-serif; font-size: 14px; user-select: none; }
-.muted { color: var(--muted); font-size: 12.5px; }
-
-/* ตัวหน้าต่าง: กรอบภาพอยู่บนสุด ส่วนที่เหลืออยู่ใต้กรอบ */
-.pwin { position: fixed; left: 50%; top: 50%; width: min(720px, 96vw); max-height: 94vh; transform: translate(-50%, -50%);
-  display: flex; flex-direction: column; padding: 8px 12px 12px;
-  background: radial-gradient(ellipse at 50% 0%, #2a1744, #140c22 65%, #0b0712);
-  border: 2px solid var(--line-hi); border-radius: var(--radius);
-  box-shadow: 0 0 0 3px rgba(11,7,18,.9), 0 0 0 4px rgba(138,106,192,.45), 0 24px 70px rgba(0,0,0,.8), 0 0 60px rgba(140,70,230,.35); }
-.pwin.anim { animation: pk-open .36s cubic-bezier(.2,.9,.3,1.2) both; }
-@keyframes pk-open { from { opacity: 0; transform: translate(-50%, -46%) scale(.88); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-
-/* กรอบภาพ: กว้าง 1437 สูง 1095 ตามภาพต้นฉบับ ขนาดปรับตามจอ */
-.art { position: relative; flex: none; align-self: center; width: min(100%, calc((92vh - 300px) * 1.3123)); aspect-ratio: 1437 / 1095;
-  background: url("img/potting-frame.png") center / 100% 100% no-repeat; }
-
-/* หัวข้อขั้นตอนอยู่ในแถบว่างใต้ชื่อในภาพ และตารางอยู่ในช่องของภาพ (ตัวเลขเป็นเปอร์เซ็นต์ของภาพ) */
-#p1, #p2, #p3 { position: absolute; inset: 0; pointer-events: none; }
-.step { position: absolute; left: 50%; top: 24.2%; transform: translateX(-50%); max-width: 76.9%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 2px 12px; white-space: nowrap; overflow: hidden; background: rgba(10,6,18,.82); border: 1px solid var(--line); border-radius: 4px; text-shadow: 0 1px 2px #000; }
-.step b { color: var(--gold-hi); font-size: 13.5px; }
-.step .muted { font-size: 11.5px; }
-.grid { position: absolute; left: 11.6%; top: 28.9%; width: 76.9%; height: 44.3%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 47.1%; column-gap: 3.4%; row-gap: 5.8%; overflow-x: hidden; overflow-y: auto; pointer-events: auto; }
-.grid::-webkit-scrollbar { width: 6px; }
-.grid::-webkit-scrollbar-thumb { background: var(--line-hi); border-radius: 3px; }
-.empty { grid-column: 1 / -1; color: var(--muted); padding: 14px; text-align: center; border: 1px dashed var(--line); border-radius: 4px; background: rgba(10,6,18,.6); }
-
-/* ช่องเมล็ดและปุ๋ย: พื้นเข้มอยู่ข้างในกรอบทองของภาพ ขอบรอบนอกยังเห็นกรอบในภาพ */
-.slot { position: relative; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 5px; cursor: pointer; overflow: hidden; }
-.slot::before { content: ""; position: absolute; inset: 5px; border-radius: 2px; background: radial-gradient(circle at 50% 40%, #2c1d44, #120b1d 78%); transition: box-shadow .12s, background .12s; }
-.slot:hover::before { box-shadow: inset 0 0 0 1px rgba(230,194,122,.75), 0 0 12px rgba(230,194,122,.35); }
-.slot.sel::before { background: radial-gradient(circle at 50% 40%, #3d2a5c, #1a1028 78%); box-shadow: inset 0 0 0 2px var(--gold-hi), 0 0 14px rgba(230,194,122,.6); }
-.slot.off { cursor: not-allowed; }
-.slot.off::before { filter: grayscale(.7) brightness(.7); }
-.slot.off:hover::before { box-shadow: none; }
-.slot > .pic, .slot > .icon, .slot > .nm { position: relative; z-index: 1; }
-.slot .pic { width: 44px; height: 44px; object-fit: contain; }
-.slot .icon { font-size: 30px; line-height: 1; }
-.slot .nm { margin-top: 3px; font-size: 11.5px; text-align: center; line-height: 1.2; max-height: 2.4em; overflow: hidden; text-shadow: 0 1px 2px #000; }
-.slot .nm small { display: block; color: var(--muted); font-size: 10px; }
-.slot > .q, .slot > .num, .slot > .sz, .slot > .why { position: absolute; z-index: 2; }
-.slot .q { right: 9px; top: 8px; font-size: 12px; font-weight: 700; color: #fff; text-shadow: 0 1px 2px #000; }
-.slot .num { left: 9px; top: 8px; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 2px; background: var(--gold); color: #1a1408; font-size: 11px; font-weight: 700; text-align: center; line-height: 16px; }
-.slot .sz { left: 9px; bottom: 8px; font-size: 10px; color: var(--mana); text-shadow: 0 1px 2px #000; }
-.slot .why { left: 9px; right: 9px; bottom: 8px; font-size: 9.5px; color: var(--bad); text-align: center; text-shadow: 0 1px 2px #000; }
-.slot.off > :not(.why) { opacity: .42; filter: grayscale(.85); }
-#ferts .slot .nm { max-height: none; }
-#ferts .slot .nm small { white-space: normal; color: #9fe3b0; margin-top: 2px; }
-
-/* ช่องรายละเอียด (อยู่ใต้กรอบ แสดงตามเมาส์ที่ชี้) */
-.detail { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; min-height: 112px; margin-top: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(rgba(10,6,18,.45), rgba(10,6,18,.7)); }
-.detail h2 { flex: 0 0 100%; margin: 0 0 2px; font-size: 16px; color: var(--gold-hi); font-family: Taviraj, "Palatino Linotype", Georgia, serif; letter-spacing: .3px; line-height: 1.2; }
-.detail .pic, .detail .icon { flex: 0 0 56px; width: 56px; height: 56px; margin: 0; font-size: 44px; line-height: 56px; text-align: center; object-fit: contain; }
-.detail dl { flex: 1 1 200px; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 12.5px; }
-.detail dt { color: var(--muted); }
-.detail dd { margin: 0; }
-.detail .foot { flex: 0 0 100%; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--ok); }
-.detail .foot.bad { color: var(--bad); }
-
-/* ขั้น 3 สรุป แสดงแทนที่ตารางในกรอบ */
-#sum { position: absolute; left: 11.6%; top: 28.9%; width: 76.9%; height: 44.3%; overflow-y: auto; pointer-events: auto; padding: 10px 14px; background: rgba(10,6,18,.96); border: 1px solid var(--line); border-radius: 4px; }
-.sum .row { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px; }
-.sum .row .pic, .sum .row .icon { flex: 0 0 56px; width: 56px; height: 56px; font-size: 44px; line-height: 56px; text-align: center; object-fit: contain; }
-.sum .row b { color: var(--gold-hi); font-size: 16px; }
-.sum table { width: 100%; border-collapse: collapse; margin: 6px 0 8px; }
-.sum td { padding: 5px 6px; border-bottom: 1px solid rgba(91,63,122,.7); font-size: 13px; }
-.sum td:first-child { color: var(--muted); width: 40%; }
-.sum .warn { color: #fcd34d; }
-
-/* หัวเรื่อง ขั้นตอน และปุ่ม อยู่ใต้กรอบ */
-header { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 2px 0; }
-header h1 { margin: 0; flex: 1; min-width: 0; font-size: 16px; color: var(--gold-hi); font-family: Taviraj, "Palatino Linotype", Georgia, serif; letter-spacing: .5px; text-shadow: 0 1px 0 #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-header .mana { color: var(--mana); font-size: 13px; font-weight: 700; padding: 2px 9px; border: 1px solid var(--line); border-radius: 3px; background: rgba(0,0,0,.4); }
-.x { background: none; border: 1px solid var(--line-hi); color: var(--gold); width: 28px; height: 28px; border-radius: 3px; font-size: 17px; line-height: 1; cursor: pointer; }
-.x:hover { border-color: var(--gold-hi); }
-
-.steps { flex: none; display: flex; gap: 8px; align-items: center; justify-content: center; margin-top: 8px; font-size: 12.5px; color: var(--muted); }
-.steps span { padding: 2px 12px; border: 1px solid var(--line); border-radius: 3px; background: rgba(0,0,0,.3); }
-.steps span.on { border-color: var(--gold); color: var(--gold-hi); background: rgba(230,194,122,.14); box-shadow: 0 0 8px rgba(230,194,122,.25); }
-.steps span.done { color: var(--ok); border-color: #3c7a4c; }
-.steps i { font-style: normal; opacity: .6; }
-.steps.nofert span[data-s="2"], .steps.nofert i:nth-of-type(2) { display: none; }
-
-footer { flex: none; display: flex; gap: 10px; align-items: center; padding: 10px 2px 0; }
-#hint { order: 0; flex: 1; font-size: 12px; }
-#back { order: 1; }
-#cancel { order: 2; }
-#go { order: 3; }
-.btn { padding: 6px 14px; border-radius: 4px; border: 1px solid var(--line-hi); background: linear-gradient(#4a2f6e, #2a1a44); color: #f3e8ff; cursor: pointer; font-size: 14px; font-family: inherit; }
-.btn:hover { border-color: var(--gold-hi); }
-.btn.alt { background: linear-gradient(#2e2046, #1d1430); }
-.btn.ok { border-color: var(--gold-hi); color: var(--gold-hi); font-weight: 700; }
-.btn:disabled { opacity: .4; cursor: default; }
+/* v3.4.0 หน้าต่างปลูก: รูปกรอบต้นฉบับขนาด 1024×1536 แล้วย่อ/ขยายทั้งแผ่นให้พอดีจอ (แอดมินตั้งขนาดและฝั่งได้) */
+@font-face { font-family: PKPridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+#w { position: fixed; top: 0; width: 1024px; height: 1536px; background: url("img/picker/frame.webp") 0 0 / 1024px 1536px no-repeat;
+  font-family: PKPridi, "Leelawadee UI", Tahoma, serif; color: #3a2412; }
+#w.right { right: 8px; transform-origin: top right; }
+#w.left { left: 8px; transform-origin: top left; }
+#w.anim { animation: pin .18s ease-out; }
+@keyframes pin { from { opacity: 0; } to { opacity: 1; } }
+#in { position: absolute; left: 405px; top: 305px; width: 522px; display: flex; flex-direction: column; gap: 12px; }
+.tag { display: flex; align-items: center; align-self: flex-start; height: 50px; padding: 2px 0 0 78px; box-sizing: border-box; color: #f1dfc0;
+  font: 600 25px PKPridi, serif; text-shadow: 0 2px 2px rgba(0,0,0,.45); background: 0 0 / 100% 100% no-repeat; filter: drop-shadow(0 2px 2px rgba(60,30,10,.3)); }
+.tag.s { width: 275px; background-image: url("img/picker/tag-seed.webp"); }
+.tag.f { width: 235px; background-image: url("img/picker/tag-fert.webp"); }
+.tag.d { width: 278px; background-image: url("img/picker/tag-detail.webp"); }
+.pg { position: relative; }
+.ar { position: absolute; top: 50%; width: 54px; height: 60px; margin-top: -34px; border: none; padding: 0; background: transparent 0 0 / 100% 100% no-repeat;
+  cursor: pointer; filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); z-index: 3; }
+.ar:hover { filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)) brightness(1.15); }
+.ar.l { left: -50px; background-image: url("img/picker/arrow-left.webp"); }
+.ar.r { right: -50px; background-image: url("img/picker/arrow-right.webp"); }
+.ar[disabled] { opacity: .35; cursor: default; }
+.dots { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(110,79,48,.3); }
+.dots i.on { background: #6b4527; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.cell { position: relative; aspect-ratio: 1 / 1; border-radius: 10px; background: url("/Portkey_Bag/ui/skin/skin/dark/slot.png") 0 0 / 100% 100% no-repeat;
+  display: grid; place-items: center; cursor: pointer; }
+.cell:hover { filter: brightness(1.12); }
+.cell img { width: 100px; height: 100px; object-fit: contain; pointer-events: none; }
+.cell .ic { font-size: 54px; pointer-events: none; }
+.cell .n { position: absolute; right: 8px; bottom: 6px; min-width: 26px; padding: 1px 7px; border-radius: 12px; background: rgba(0,0,0,.55); color: #f7e6c4; font-size: 17px; text-align: center; }
+.cell.on { box-shadow: 0 0 0 3px #f5c451, 0 0 16px 5px rgba(255,190,60,.7); }
+.cell.off { cursor: not-allowed; }
+.cell.off:hover { filter: none; }
+.cell.off img, .cell.off .ic, .cell.off .n { filter: grayscale(1) brightness(.45); }
+.cell.off::before { content: ""; position: absolute; inset: 0; border-radius: 10px; background: rgba(0,0,0,.35); }
+.why { position: absolute; left: 4px; right: 4px; bottom: 30px; z-index: 2; text-align: center; font-size: 14px; color: #f3d58e; background: rgba(20,10,5,.8); border-radius: 6px; padding: 2px 0; }
+.empty { padding: 14px 6px; text-align: center; font-size: 19px; color: #6e4f30; }
+.det { position: relative; padding: 6px 22px 4px 4px; }
+.top { display: flex; gap: 14px; align-items: center; }
+.pic { width: 104px; height: 146px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(60,30,10,.35)); }
+.tr { flex: 1; min-width: 0; }
+.pn { font-size: 30px; margin-bottom: 6px; }
+.sz { font-size: 16px; vertical-align: middle; padding: 2px 10px; border-radius: 10px; background: #6b4527; color: #f7e6c4; margin-left: 6px; }
+.rw { display: flex; align-items: baseline; gap: 8px; font-size: 19px; line-height: 1.5; }
+.rw span { color: #6e4f30; white-space: nowrap; }
+.rw i { flex: 1; border-bottom: 2px dotted rgba(110,79,48,.45); transform: translateY(-6px); }
+.rw b { font-size: 20px; white-space: nowrap; }
+.fxl { text-align: right; font-size: 17px; color: #1f7a3a; margin-top: -4px; }
+.fxl.plain { color: #8a6c4c; }
+.sh { display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; font-size: 18px; color: #6e4f30; }
+.sh::before, .sh::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, transparent, rgba(110,79,48,.5), transparent); }
+.yl { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.yi { width: 64px; height: 60px; border-radius: 8px; background: url("/Portkey_Bag/ui/skin/skin/dark/slot.png") 0 0 / 100% 100% no-repeat; display: grid; place-items: center; }
+.yi img { width: 52px; height: 52px; object-fit: contain; }
+.yi .ic { font-size: 30px; }
+#go { position: absolute; isolation: isolate; left: 447px; top: 1247px; width: 446px; height: 148px; border: none; background: url("img/picker/button.webp") 0 0 / 100% 100% no-repeat;
+  cursor: pointer; font: 600 40px PKPridi, serif; color: #fbe9c6; padding: 0 0 6px 70px; text-shadow: 0 0 10px rgba(255,214,140,.55), 0 3px 3px rgba(20,40,10,.8); }
+#go:hover { filter: brightness(1.1); }
+#go:active { transform: translateY(2px); }
+#x { position: absolute; left: 898px; top: 118px; width: 94px; height: 94px; border: none; border-radius: 50%; background: transparent; cursor: pointer; }
+#x:hover { background: rgba(255,230,180,.12); }
+#ttl { position: absolute; left: 400px; width: 520px; top: 160px; text-align: center; font: 600 64px PKPridi, serif; color: #f6dfb4; letter-spacing: 1px;
+  text-shadow: 0 0 12px rgba(255,214,150,.35), 0 3px 3px rgba(30,15,5,.85); pointer-events: none; }
+/* ป้ายเตือนกลางจอ: กระดาษแบบป้าย F · ตัวหนังสือแดง */
+#warn { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: url("img/parchment.webp") center / 100% 100% no-repeat;
+  padding: 18px 34px; filter: drop-shadow(0 8px 18px rgba(0,0,0,.55)); font: 600 22px PKPridi, serif; color: #a3201a; line-height: 1.45; text-align: center;
+  white-space: pre-line; z-index: 10; pointer-events: none; animation: pin .15s ease-out; }

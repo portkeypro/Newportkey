@@ -12,7 +12,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.3.0";
+const VERSION = "3.4.0";
+// v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
 // v3.3.0 🔁 วางหลายจุด: เลือกแม่แบบ (Z/C) แล้ววางต่อกันไปเรื่อยๆ ไม่ต้องเปิดเมนู · X ข้ามขั้นลากปรับ
 // v3.2.1 หน้าแอดมิน: คลิกการ์ด/แถว (ไม่ใช่ปุ่ม) ติดแล้ว · ช่องติ๊กทั้งหมดบนหัวรายการ · โหลดหน้าแอดมินด้วยเลขเวอร์ชันจริง
 // v3.2.0 กด G แล้วเข้าขั้นลากปรับ (ลูกศร + วงหมุน) ทุกแบบ · วงหมุนตอนเล็ง · ป้าย F แบบจุดลงทะเบียนเรียน (ปุ่ม F สีเขียว)
@@ -272,7 +273,7 @@ function abText(ab) {
 const HV_WHO = ["all", "owner", "grace"], HV_MODES = ["hold", "tap"];
 const HOLD_STYLES = ["bar", "ring"], HOLD_COLORS = ["gold", "green", "blue", "white"], HOLD_BGS = ["game", "gold", "image"];
 const SETTINGS_DEFAULT = {
-  keys: { act: "f", plant: "f", harvest: "f" }, reachM: 2, labelRangeM: 8, previewCm: 120, maxTotal: 300, ripeGoneMin: 60, frame: "game",
+  keys: { act: "f", plant: "f", harvest: "f" }, reachM: 2, labelRangeM: 8, previewCm: 120, pickScale: 100, pickSide: "right", maxTotal: 300, ripeGoneMin: 60, frame: "game",
   manaBySize: { s: 5, m: 10, l: 20 },
   ferts: FERT_DEFAULT,
   can: { model: CAN_MODEL, scale: 1, fx: "", fxScale: 1, zCm: 60, tilt: 35, sec: 4, clip: CAST_CLIP, clipSec: 3, off: { f: 45, r: 0, u: 60, rot: 0 }, noWater: false, per: 0, sets: { anim: "", snd: "", done: "" } },
@@ -310,6 +311,8 @@ function cleanSettings(p, prev) {
   s.reachM = num(p.reachM ?? s.reachM, 0.5, 10, 2);
   s.labelRangeM = num(p.labelRangeM ?? s.labelRangeM, 1, 50, 8);
   s.previewCm = int(p.previewCm ?? s.previewCm, 50, 1000, 120);   // v2.1.0 ระยะตัวอย่างพืชตรงหน้า
+  s.pickScale = int(p.pickScale ?? s.pickScale, 60, 120, 100);   // v3.4.0 ขนาดหน้าต่างปลูก (%) แอดมินตั้ง
+  s.pickSide = (p.pickSide ?? s.pickSide) === "left" ? "left" : "right";
   s.maxTotal = int(p.maxTotal ?? s.maxTotal, 0, 10000, 300);   // 0 = ไม่จำกัด
   s.ripeGoneMin = num(p.ripeGoneMin ?? s.ripeGoneMin, 1, 525600, 60);
   s.frame = FRAMES.includes(p.frame ?? s.frame) ? (p.frame ?? s.frame) : "game";
@@ -385,6 +388,7 @@ function cleanType(p, prev) {
   if (p.size !== undefined) t.size = SIZES.includes(p.size) ? p.size : "m";
   if (p.seed !== undefined) t.seed = String(p.seed || "").slice(0, 40);
   if (p.seedImage !== undefined) t.seedImage = cleanImg(p.seedImage);
+  if (p.pickImage !== undefined) t.pickImage = cleanImg(p.pickImage);   // v3.4.0 รูปต้นในหน้าต่างปลูก (เลือกจากคลังรูป)
   if (p.yieldImage !== undefined) t.yieldImage = cleanImg(p.yieldImage);
   if (Array.isArray(p.stages)) {
     const st = p.stages.slice(0, 8).map((s) => ({ model: isGamePath((s || {}).model) ? s.model : "", scale: num((s || {}).scale, 0.05, 10, 1), sec: int((s || {}).sec, 0, 31536000, 300) }));
@@ -404,7 +408,7 @@ function cleanType(p, prev) {
   if (p.fxDef !== undefined) t.fxDef = !!p.fxDef;                                   // v2.8.0 ใช้ค่ากลาง (เก็บค่าเฉพาะไว้)
   if (p.hvAnim !== undefined) t.hvAnim = setRef(p.hvAnim, false);                 // v2.8.0 ท่าตอนเกิดเหตุการณ์พิเศษ (ชุดท่าทางจากคลังเอฟเฟกต์)
   if (p.noSteal !== undefined) t.noSteal = !!p.noSteal;                            // v2.3.4 ไม่แจ้งถูกขโมยสำหรับพืชนี้
-  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, enabled: true, size: "m", seed: "", seedImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
+  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, enabled: true, size: "m", seed: "", seedImage: "", pickImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
   return t;
 }
 const typeById = (id) => typesData.list.find((t) => t.id === id) || null;
@@ -819,27 +823,32 @@ onClient("pkfarm:open", (player, d) => {
   if (!r.pt) return toast(player, r.msg, false);
   const inside = plantsAt(r.pt);
   if (inside.length) return toast(player, inside.every((p) => p.ripe) ? `กด ${String(settings.keys.harvest).toUpperCase()}${settings.harvest.mode === "tap" ? "" : " ค้าง"}เพื่อเก็บเกี่ยว` : `${r.pt.name} กำลังปลูกอยู่ เก็บเกี่ยวก่อนจึงปลูกใหม่ได้`, false);
-  // 1) มานา: ไม่พอแม้แต่ต้นเดียว (ขนาดที่ถูกที่สุดที่กระถางนี้ปลูกได้) → เตือน ไม่เปิดหน้าต่าง
+  // v3.4.0 เปิดหน้าต่างเสมอ (มานาไม่พอ = เตือนกลางจอตอนกดปลูก)
   const mana = manaOf(player);
   const sizes = SIZES.filter((z) => (r.pt.slots[z] || []).length && typesData.list.some((t) => t.enabled && t.seed && t.size === z));
   if (!sizes.length) return toast(player, `${r.pt.name} ยังไม่มีพืชที่ปลูกได้`, false);
-  const minCost = Math.min(...sizes.map(manaCost));
-  if (mana !== null && mana < minCost) return toast(player, `มานาไม่พอ ต้องใช้อย่างน้อย ${minCost} (มี ${Math.floor(mana)})`, false);
-  // 2) เมล็ดที่มีในกระเป๋า · ปลูกในกระถางนี้ไม่ได้ / มานาไม่พอ = เทา
-  const view = itemViews();
+  send(player, "pkfarm:picker", pickerData(player, r.pt, mana));
+});
+// v3.4.0 ข้อมูลหน้าต่างปลูก: เมล็ดในกระเป๋า (ปลูกไม่ได้ = เทา + เหตุผล) · ปุ๋ย · รายละเอียดของแต่ละพืช
+function pickerData(player, pt, mana) {
+  const view = itemViews(), base = bag().imageBase;
+  const pic = (rel) => (rel ? (/^(https?:|\/|fw:)/.test(rel) ? rel : base + rel) : "");
   const seeds = [];
   for (const t of typesData.list) {
     if (!t.enabled || !t.seed) continue;
     const n = bag().count(player, t.seed);
     if (n < 1) continue;
-    const pl = plantPlan(player, r.pt, t, null, mana);
-    seeds.push({ key: t.id, name: t.name, size: t.size, sizeTh: SIZE_TH[t.size], ...view(t.seed, n), image: view(t.seed, n).image || (t.seedImage ? bag().imageBase + t.seedImage : ""),
-      free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, stages: growStages(t), sec: Math.round(t.stages.reduce((a, s) => a + (s.sec || 0), 0)) });
+    const pl = plantPlan(player, pt, t, null, null);   // ไม่นับมานา: มานาไม่พอไม่ทำให้ช่องเทา
+    const v = view(t.seed, n);
+    const yields = [...new Set((t.yields || []).map((y) => y.itemId).filter(Boolean))].map((id) => { const y = view(id, 0); return { itemId: id, label: y.label, icon: y.icon, image: y.image }; });
+    seeds.push({ key: t.id, name: t.name, size: t.size, sizeTh: SIZE_TH[t.size], ...v, image: v.image || pic(t.seedImage),
+      pickImage: pic(t.pickImage), yields, free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, stages: growStages(t), sec: Math.round(t.stages.reduce((a, st) => a + (st.sec || 0), 0)) });
   }
   seeds.sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0));
-  const fv = fertViews(player);
-  send(player, "pkfarm:picker", { id: r.pt.id, name: r.pt.name, mana, manaOn: mana !== null, ferts: fv, fertOn: fv.length > 0, seeds });
-});
+  const fv = fertViews(player).filter((f) => f.count > 0);   // ไม่มีในกระเป๋า = ไม่ขึ้นช่อง
+  const fertOn = (settings.ferts || []).some((f) => f.itemId);
+  return { id: pt.id, name: pt.name, mana, manaOn: mana !== null, ferts: fv, fertOn, seeds, ui: { scale: settings.pickScale || 100, side: settings.pickSide || "right" } };
+}
 onClient("pkfarm:plant", (player, d) => {
   if (!bag() || !d) return;
   const r = checkPoint(player, String(d.id || ""));
@@ -850,14 +859,17 @@ onClient("pkfarm:plant", (player, d) => {
   // v2.3.4 ถ้าไม่ได้ตั้งปุ๋ยไว้เลย ปลูกได้โดยไม่ใช้ปุ๋ย
   const fertOn = (settings.ferts || []).some((f) => f.itemId);
   const fert = fertOf(String(d.fert || ""));
-  if (fertOn && !fert) return toast(player, "เลือกปุ๋ยก่อน", false);
+  if (fertOn && !fert) return send(player, "pkfarm:pickWarn", { text: "คุณไม่มีปุ๋ย\nไม่สามารถปลูกได้" });
   const mana = manaOf(player);
-  const plan = plantPlan(player, r.pt, t, fert, mana);
+  const plan = plantPlan(player, r.pt, t, fert, null);   // v3.4.0 มานาคิดตามจำนวนต้นที่จะลงจริง ไม่ลดจำนวนต้น
   if (plan.n < 1) return toast(player, plan.why || "ปลูกไม่ได้", false);
   const n = plan.n, manaUse = n * plan.cost;
+  if (mana !== null && mana < manaUse) return send(player, "pkfarm:pickWarn", { text: "คุณมีมานาไม่พอ\nไม่สามารถปลูกได้" });
   if (!bag().take(player, t.seed, n)) return toast(player, "เมล็ดไม่พอแล้ว", false);
   if (fert && !bag().take(player, fert.itemId, n)) { bag().give(player, t.seed, n); return toast(player, "ปุ๋ยไม่พอแล้ว", false); }
   if (mana !== null && !takeMana(player, manaUse)) { bag().give(player, t.seed, n); if (fert) bag().give(player, fert.itemId, n); return toast(player, "มานาไม่พอแล้ว", false); }
+  clearPickGhosts(player);
+  send(player, "pkfarm:pickDone", {});
   const now = Date.now();
   const free = freeSlots(r.pt, t).sort((a, b) => a.i - b.i).slice(0, n);
   for (const f of free) createPlant(player, t, r.pt, f.i, fert, now);
@@ -2091,6 +2103,25 @@ function ghostsFor(b, pt) {
   }
   return [];
 }
+// v3.4.0 ต้นโปร่งในกระถางตอนเลือกเมล็ดในหน้าต่างปลูก (เห็นคนเดียว · ปิดหน้าต่าง/ปลูก = หาย)
+const pickGhosts = new Map();   // player.id -> { ghosts: Map }
+function pickGhostList(pt, t) {
+  const base = basePose(pt); if (!base || !t) return [];
+  const model = stageModel(t, t.stages.length - 1); if (!model) return [];
+  const used = new Set(plantsAt(pt).map((pl) => `${pl.point.size}:${pl.point.slot}`));
+  const a = adjOf(pt, t.id), scale = stageScale(t, t.stages.length - 1) * (a ? a.scale : 1);
+  return (pt.slots[t.size] || []).map((s, i) => (used.has(`${t.size}:${i}`) ? null : { ...slotPos(base, withAdj(s, a)), model, scale })).filter(Boolean);
+}
+function clearPickGhosts(player) { const h = pickGhosts.get(player.id); if (h) { dropGhosts(h); pickGhosts.delete(player.id); } }
+onClient("pkfarm:pickPrev", (player, d) => {
+  const t = d && d.type ? typeById(String(d.type)) : null;
+  const pt = d && d.id ? pointById(String(d.id)) : null;
+  if (!t || !pt || plantsAt(pt).length) return clearPickGhosts(player);
+  const h = pickGhosts.get(player.id) || { ghosts: new Map() };
+  pickGhosts.set(player.id, h);
+  syncGhosts(player, h, pickGhostList(pt, t).slice(0, Math.max(1, Number(d.n) || 99)));
+});
+Events.on("playerDisconnect", (player) => { clearPickGhosts(player); });
 const setupTypes = (pt) => typesData.list.filter((t) => t.enabled && (pt.slots[t.size] || []).length);
 function setupState(player, b) {
   const pt = b.pointId ? pointById(b.pointId) : null;
@@ -2866,6 +2897,7 @@ const farmApi = {
     const out = [];
     for (const t of typesData.list) {
       if (t.seedImage === path) out.push(`รูปเมล็ด ${t.name}`);
+      if (t.pickImage === path) out.push(`รูปในหน้าต่างปลูก ${t.name}`);
       if (t.yieldImage === path) out.push(`รูปผลผลิต ${t.name}`);
       if (t.label && t.label.image === path) out.push(`ป้าย ${t.name}`);
     }

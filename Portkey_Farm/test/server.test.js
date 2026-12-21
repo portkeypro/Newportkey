@@ -19,7 +19,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.3\.0 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.4\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -173,7 +173,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.3\.0/.test(txt), txt);
+  yes(/ฟาร์ม v3\.4\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -278,4 +278,81 @@ t("v3.3.0 วางหลายจุด: ไม่มีแม่แบบ = �
   const r2 = page(w2).act(w2.mkP(1), "templateMulti", { tplId: "x" });
   yes(r2 && r2.error, JSON.stringify(r2));
 });
+// ---------------- v3.4.0 หน้าต่างปลูกแบบใหม่ ----------------
+t("v3.4.0 เปิดหน้าต่างปลูกได้แม้มานาไม่พอ + ส่งรายละเอียด (รูปในหน้าต่างปลูก ผลผลิต ขนาด/ฝั่งหน้าต่าง)", () => {
+  const w = world({ farmData: base({ "types.json": { list: [{ ...TYPE, pickImage: "img/items/pot_t1.png" }] } }), mana: 0 });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry");
+  w.B().give(p, "seed_test", 3);
+  call(w, p, "pkfarm:open", { id: "pt1" });
+  const d = last(p, "pkfarm:picker");
+  yes(d, "picker must open even with 0 mana: " + JSON.stringify(p.out.map((x) => x[0])));
+  eq(d.manaOn, true); eq(d.mana, 0);
+  const sd = d.seeds[0];
+  eq(sd.why, "", "mana must not gray out the seed");
+  eq(sd.max, 2, "2 free slots"); eq(sd.free, 2);
+  yes(/img\/items\/pot_t1\.png$/.test(sd.pickImage), sd.pickImage);
+  eq(sd.yields.map((y) => y.itemId), ["crop_test"]);
+  eq(d.ui, { scale: 100, side: "right" });
+});
+t("v3.4.0 ตั้งขนาด/ฝั่งหน้าต่างปลูก (แอดมิน) · ค่าเกินถูกจำกัด 60–120%", () => {
+  const w = world({ farmData: base() });
+  const a = w.mkP(99, "Admin");
+  page(w).act(a, "settingsSave", { pickScale: 500, pickSide: "left" });
+  eq(w.farm.run("settings.pickScale"), 120); eq(w.farm.run("settings.pickSide"), "left");
+  page(w).act(a, "settingsSave", { pickScale: 10, pickSide: "xx" });
+  eq(w.farm.run("settings.pickScale"), 60); eq(w.farm.run("settings.pickSide"), "right");
+});
+t("v3.4.0 มานาไม่พอสำหรับทุกต้น = ป้ายเตือนกลางจอ ไม่ปลูก ไม่เสียอะไร", () => {
+  const w = world({ farmData: base() });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry");
+  const cost = w.farm.run("manaCost(\"m\")");
+  w.mana.set(p.id, cost);   // พอแค่ 1 ต้น แต่จะลง 2 ต้น
+  w.B().give(p, "seed_test", 2);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(last(p, "pkfarm:pickWarn"), { text: "คุณมีมานาไม่พอ\nไม่สามารถปลูกได้" });
+  eq(w.readData("plants.json").list.length, 0);
+  eq(w.B().count(p, "seed_test"), 2); eq(w.mana.get(p.id), cost);
+});
+t("v3.4.0 เมล็ดไม่เต็มกระถาง = มานาคิดเท่าที่ปลูกจริง + ปลูกสำเร็จปิดหน้าต่าง", () => {
+  const w = world({ farmData: base() });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry");
+  const cost = w.farm.run("manaCost(\"m\")");
+  w.mana.set(p.id, cost);
+  w.B().give(p, "seed_test", 1);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(w.readData("plants.json").list.length, 1);
+  eq(w.mana.get(p.id), 0);
+  yes(last(p, "pkfarm:pickDone"), "pickDone");
+});
+t("v3.4.0 ตั้งปุ๋ยไว้แต่ไม่ได้เลือก/ไม่มีปุ๋ย = เตือนกลางจอ ไม่ปลูก", () => {
+  const w = world({ farmData: base() });
+  items(w);
+  const p = w.mkP(1, "Harry");
+  w.B().give(p, "seed_test", 2);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  eq(last(p, "pkfarm:pickWarn"), { text: "คุณไม่มีปุ๋ย\nไม่สามารถปลูกได้" });
+  eq(w.readData("plants.json").list.length, 0);
+});
+t("v3.4.0 ต้นโปร่งในกระถางตอนเลือกเมล็ด: ขึ้นตามจำนวนต้น · ปิดหน้าต่าง = หาย", () => {
+  const MT = { ...TYPE, stages: [{ model: "/Game/Test/SM_Plant.SM_Plant", scale: 1, sec: 60 }, { model: "/Game/Test/SM_Plant.SM_Plant", scale: 1, sec: 0 }] };
+  const w = world({ farmData: base({ "types.json": { list: [MT] } }) });
+  const p = w.mkP(1, "Harry");
+  call(w, p, "pkfarm:pickPrev", { id: "pt1", type: "t1", n: 1 });
+  eq(w.farm.run(`pickGhosts.get(${p.id}).ghosts.size`), 1);
+  call(w, p, "pkfarm:pickPrev", { id: "pt1", type: "t1", n: 2 });
+  eq(w.farm.run(`pickGhosts.get(${p.id}).ghosts.size`), 2);
+  call(w, p, "pkfarm:pickPrev", {});
+  eq(w.farm.run(`pickGhosts.has(${p.id})`), false);
+});
+t("v3.4.0 หน้าต่างปลูก: ไฟล์ครบ (กรอบ ป้าย ปุ่ม ลูกศร) + สคริปต์ไม่มี syntax error", () => {
+  const fs = require("fs"), path = require("path"), ui = path.join(__dirname, "..", "ui");
+  for (const f of ["frame.webp", "button.webp", "tag-seed.webp", "tag-fert.webp", "tag-detail.webp", "arrow-left.webp", "arrow-right.webp"]) yes(fs.existsSync(path.join(ui, "img", "picker", f)), f);
+  const css = fs.readFileSync(path.join(ui, "picker.css"), "utf8");
+  for (const m of css.matchAll(/url\("(img\/[^"]+)"\)/g)) yes(fs.existsSync(path.join(ui, m[1])), m[1]);
+  new Function(fs.readFileSync(path.join(ui, "picker.js"), "utf8"));
+});
+
 done();

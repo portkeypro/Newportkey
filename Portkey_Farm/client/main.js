@@ -268,10 +268,20 @@ let picker = null;   // { id, data }
 function uiFlag(open) { selfUi = true; try { Events.emit("portkey:uiOpen", open); } finally { selfUi = false; } }
 function closePicker() {
   if (!picker) return;
+  if (picker.wait) clearTimeout(picker.wait);
   try { Web.destroyView(picker.id); } catch { /* ปิดไปแล้ว */ }
   picker = null;
   uiFlag(false);
+  Events.emitServer("pkfarm:pickPrev", {});   // v3.4.0 ลบต้นโปร่งในกระถาง
 }
+// v3.4.0 ปลูกสำเร็จ = ปิด · มานาไม่พอ = ป้ายเตือนกลางจอ (หน้าต่างยังเปิดอยู่)
+Events.on("pkfarm:pickDone", () => closePicker());
+Events.on("pkfarm:pickWarn", (raw) => {
+  const d = parse(raw) || {};
+  if (!picker) return notify(String(d.text || "").replace(/\n/g, " "));
+  if (picker.wait) { clearTimeout(picker.wait); picker.wait = null; }
+  Web.emit(picker.id, "pick:warn", d);
+});
 Events.on("pkfarm:picker", (raw) => {
   const d = parse(raw); if (!d) return;
   if (picker) { picker.data = d; Web.emit(picker.id, "pick:data", d); return; }
@@ -283,8 +293,14 @@ Events.on("pkfarm:picker", (raw) => {
   Web.on(id, "pick:close", () => closePicker());
   Web.on(id, "pick:ok", (payload) => {
     const p = parse(payload) || {};
-    if (picker) Events.emitServer("pkfarm:plant", { id: picker.data.id, type: String(p.type || ""), fert: String(p.fert || "") });
-    closePicker();
+    if (!picker) return;
+    Events.emitServer("pkfarm:plant", { id: picker.data.id, type: String(p.type || ""), fert: String(p.fert || "") });
+    if (picker.wait) clearTimeout(picker.wait);
+    picker.wait = setTimeout(() => closePicker(), 1500);   // ปลูกไม่ได้ด้วยเหตุอื่น (มีข้อความแจ้งแล้ว) = ปิดเอง
+  });
+  Web.on(id, "pick:prev", (payload) => {
+    const p = parse(payload) || {};
+    if (picker) Events.emitServer("pkfarm:pickPrev", { id: picker.data.id, type: String(p.type || ""), n: Number(p.n) || 0 });
   });
 });
 
