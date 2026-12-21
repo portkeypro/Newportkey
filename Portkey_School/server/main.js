@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_School (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // 📚 ลงทะเบียนเรียน + 🎓 เลื่อนชั้นปี + 🪄 ร้านไม้กายสิทธิ์
 // - จุดลงทะเบียน (โต๊ะกด F หรือ NPC) แอดมินวางได้หลายจุด ผู้เล่นเดินไปกด F แล้วลงทีละวิชา
 // - หลักสูตร: แอดมินติ๊กว่าปีไหนลงวิชาอะไรได้ · ลงแล้วถอนไม่ได้ · ไม่เสียเงิน
@@ -8,17 +8,20 @@
 //   ชั้นปีเก็บที่บัตรนักเรียน (Portkey_studenid 1.4.0+)
 // - ร้านไม้กายสิทธิ์: มีไม้ได้ 1 อันต่อตัวละคร เป็นของเฉพาะตัวในกระเป๋า (ให้/ทิ้งไม่ได้)
 //   ตั้งให้ต้องมีไม้ก่อนเข้าพิธีคัดสรร (Portkey_Dormitory 0.3.42+) หรือก่อนลงทะเบียนเรียนได้
+// - หน้าร้านไม้ (ui/wand-shop.html): เลือกทรงไม้ / ด้าม / ชนิดไม้ / แกน · ราคา = ราคาทรง + ราคาด้าม
+//   ซื้อครั้งแรก = ได้ไม้หน้าตาตามที่เลือก · มีไม้แล้ว = ได้ไอเทมสกินไม้เข้ากระเป๋า คลิกขวาใส่/ถอด ใช้แล้วไม่หาย
+//   เปลี่ยนไม้ในมือด้วย player.setLook (look.wandStyle = แถวในตาราง DT_CustomWandStyle ของเกม)
 // - ข้อมูลผูกกับตัวละคร (เลขตัวละคร) ไม่ใช่ player id
 // - หน้าแอดมิน: เมนู Home (sixski-admin) › 📚 ลงทะเบียนเรียน / 🪄 ร้านไม้กายสิทธิ์
 // - ส่งข้อมูลให้สมุดเวทมนตร์: Portkey_Book api.setSource("school", { subjects, subjectsOf, yearOf, wandOf })
-// - คำสั่งแชท /checkschool
+// - คำสั่งแชท /checkschool · /checkwand (ไม้กับสกิน) · /trywand <รหัส> (แอดมินลองถือไม้)
 // =====================================================================
 
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -61,7 +64,7 @@ function onlinePlayers() {
 }
 
 // กันส่งถี่ (ใช้ระบบเฝ้าระวังของ sixski-admin ถ้ามี)
-const RATE = { "pkschool:use": [20, 10000], "pkschool:enroll": [30, 10000], "pkschool:promote": [10, 10000], "pkschool:buy": [10, 10000], "pkschool:close": [30, 10000] };
+const RATE = { "pkschool:use": [20, 10000], "pkschool:enroll": [30, 10000], "pkschool:promote": [10, 10000], "pkschool:buy": [10, 10000], "pkschool:close": [30, 10000], "pkschool:try": [10, 10000], "pkschool:wandids": [5, 10000] };
 const rateSeen = new Map();
 function rateOk(player, name) {
   const [max, ms] = RATE[name] || [30, 10000];
@@ -120,11 +123,56 @@ function flushAll() {
 
 const DEFAULT_SUBJECTS = ["คาถา", "ปรุงยา", "สมุนไพรศาสตร์", "การป้องกันตัวจากศาสตร์มืด", "แปลงร่าง", "ดาราศาสตร์", "บินด้วยไม้กวาด", "ดูแลสัตว์วิเศษ"];
 const DEFAULT_CUR = { 1: [0, 1, 2, 3, 4, 5, 6], 2: [0, 1, 2, 3, 4, 5], 3: [0, 1, 2, 3, 4, 5, 7], 4: [0, 1, 2, 3, 4, 7], 5: [0, 1, 2, 3, 4], 6: [0, 1, 3, 4], 7: [0, 1, 3, 4] };
-const DEFAULT_WANDS = [
-  { id: "w1", wood: "โอ๊ก", core: CORES[0], len: 11, flex: "ค่อนข้างยืดหยุ่น", price: 7, cur: "g", image: "" },
-  { id: "w2", wood: "ฮอลลี", core: CORES[1], len: 11.5, flex: "ยืดหยุ่น", price: 7, cur: "g", image: "" },
-  { id: "w3", wood: "ยู", core: CORES[2], len: 13.5, flex: "แข็ง", price: 7, cur: "g", image: "" },
-];
+// ---- รายการไม้ของเกม (ทรง 8 แบบ แบบละ 3 สี · ด้าม 14 ตระกูล ตระกูลละ 3 สี) ----
+// รหัสรวมของไม้ = รหัสทรง + "_" + รหัสด้าม เช่น T003_M01 + H007_M02 = T003_M01_H007_M02
+// เกมไม่ได้บอกว่ารหัสไหนคือชื่อไหน เลขตั้งต้นจึงเรียงตามลำดับในเมนูเกม (เดา) แอดมินแก้ได้ในหน้า "ทรงไม้" / "ด้าม"
+const pad = (n, w) => String(n).padStart(w, "0");
+const mkParts = (letter, list, price) => list.map(([key, name, colors], i) => ({ key, name, price, on: true,
+  colors: colors.map(([cn, hex], j) => ({ code: `${letter}${pad(i + 1, 3)}_M${pad(j + 1, 2)}`, name: cn, hex })) }));
+const DEFAULT_STYLES = mkParts("T", [
+  ["notched", "Notched", [["Warm Brown", "#7a4a2c"], ["Light Brown", "#b98a55"], ["Dusky Pink", "#a08088"]]],
+  ["classic", "Classic", [["Gray", "#8d8d8b"], ["Black", "#2b2828"], ["Gray-Brown", "#7b6d5f"]]],
+  ["softspiral", "Soft Spiral", [["Light Brown", "#b98a55"], ["Warm Brown", "#7a4a2c"], ["Black", "#2b2828"]]],
+  ["spiral", "Spiral", [["Ash Brown", "#80695a"], ["Green-Gray", "#74796a"], ["Dark Brown", "#4a2f20"]]],
+  ["stalk", "Stalk", [["Honey Brown", "#b5762f"], ["Dark Brown", "#4a2f20"], ["Warm Brown", "#7a4a2c"]]],
+  ["ringed", "Ringed", [["Dark Brown", "#4a2f20"], ["Pale Brown", "#a98f72"], ["Buff", "#c9b083"]]],
+  ["crookedspiral", "Crooked Spiral", [["Dark Gray", "#4c4b4d"], ["Warm Brown", "#7a4a2c"], ["Pale Brown", "#a98f72"]]],
+  ["natural", "Natural", [["Gray", "#8d8d8b"], ["Honey Brown", "#b5762f"], ["Warm Brown", "#7a4a2c"]]],
+], 7);
+const DEFAULT_HANDLES = mkParts("H", [
+  ["shell", "Shell", [["Grey", "#85868a"], ["Honey Brown", "#b5762f"], ["Metallic", "#a9b0b8"]]],
+  ["sabre", "Sabre", [["Grey", "#85868a"], ["Ash Brown", "#80695a"], ["Brown", "#6b4428"]]],
+  ["arrow", "Arrow", [["Pink Swirl", "#b9778a"], ["Brown", "#6b4428"], ["Black", "#2b2828"]]],
+  ["basketweave", "Basketweave", [["Black", "#2b2828"], ["Red", "#7d2a25"], ["Blue", "#2f4a78"]]],
+  ["checkerboard", "Checkerboard", [["Teal", "#2f7472"], ["Blue", "#2f4a78"], ["Brown", "#6b4428"]]],
+  ["corkscrew", "Corkscrew", [["Light and Dark Brown", "#94683f"], ["Teal Blue", "#2c6a80"], ["Brown", "#6b4428"]]],
+  ["regal", "Regal", [["Pink", "#b46f86"], ["Blue", "#2f4a78"], ["Black", "#2b2828"]]],
+  ["column", "Column", [["Teal and Brown", "#3d6d66"], ["Dark Brown", "#4a2f20"], ["Beige", "#c6b591"]]],
+  ["orbicular", "Orbicular", [["Brown", "#6b4428"], ["Gold", "#c19a45"], ["Violet", "#6a4a85"]]],
+  ["swirl", "Swirl", [["Lilac", "#9c86b5"], ["Brown", "#6b4428"], ["Dark Grey", "#4c4b4d"]]],
+  ["imperial", "Imperial", [["Brown and Gold", "#8b6430"], ["Grey and Silver", "#90959b"], ["Grey and Bronze", "#80694f"]]],
+  ["celestial", "Celestial", [["Dark Grey", "#4c4b4d"], ["Blue", "#2f4a78"], ["Light Grey", "#adaeb0"]]],
+  ["botanical", "Botanical", [["Gold", "#c19a45"], ["Bronze", "#8f6a3c"], ["Silver Leaf", "#aeb6b5"]]],
+  ["avian", "Avian", [["Brown", "#6b4428"], ["Beige", "#c6b591"], ["Grey", "#85868a"]]],
+], 0);
+const WOODS = [["Acacia", "อะคาเซีย"], ["Alder", "อัลเดอร์"], ["Apple", "แอปเปิล"], ["Ash", "แอช"], ["Aspen", "แอสเพน"], ["Beech", "บีช"], ["Blackthorn", "แบล็กธอร์น"], ["Black Walnut", "แบล็กวอลนัต"],
+  ["Cedar", "ซีดาร์"], ["Cherry", "เชอร์รี"], ["Chestnut", "เชสต์นัต"], ["Cypress", "ไซเปรส"], ["Dogwood", "ด็อกวูด"], ["Ebony", "เอโบนี"], ["Elder", "เอลเดอร์"], ["Elm", "เอล์ม"],
+  ["English Oak", "อิงลิชโอ๊ก"], ["Fir", "เฟอร์"], ["Hawthorn", "ฮอว์ธอร์น"], ["Hazel", "เฮเซล"], ["Holly", "ฮอลลี"], ["Hornbeam", "ฮอร์นบีม"], ["Larch", "ลาร์ช"], ["Laurel", "ลอเรล"],
+  ["Maple", "เมเปิล"], ["Pear", "แพร์"], ["Pine", "สน"], ["Poplar", "ป็อปลาร์"], ["Red Oak", "เรดโอ๊ก"], ["Redwood", "เรดวูด"], ["Rowan", "โรแวน"], ["Silver Lime", "ซิลเวอร์ไลม์"],
+  ["Spruce", "สปรูซ"], ["Sycamore", "ซิกามอร์"], ["Vine", "ไวน์"], ["Walnut", "วอลนัต"], ["Willow", "วิลโลว์"], ["Yew", "ยู"]];
+const FLEXES = ["งอได้มาก", "ค่อนข้างงอ", "ยืดหยุ่นมาก", "ยืดหยุ่นพอสมควร", "ยืดหยุ่น", "สะบัดดีเกินคาด", "สะบัดดี", "เด้งเล็กน้อย", "นุ่มนวล", "นุ่มนวลพอดี",
+  "ดัดง่าย", "เปราะ", "แข็ง", "แน่น", "แข็งตึง", "แข็งเกร็ง", "ไม่งอ", "ยอมงอเล็กน้อย", "ไม่ยอมงอเลย"];
+const LEN_MIN = 9.5, LEN_MAX = 14.5, LEN_STEP = 0.25;
+const okCode = (c) => /^[A-Za-z0-9_]{1,15}$/.test(String(c || ""));
+const okRow = (r) => /^[A-Za-z0-9_]{1,31}$/.test(String(r || ""));   // 31 = ความยาวรหัสไอเทมกระเป๋า 40 ลบ "wandskin_"
+function cleanParts(list, defs) {
+  if (!Array.isArray(list)) return defs.map((d) => ({ ...d, colors: d.colors.map((c) => ({ ...c })) }));
+  return list.filter((x) => x && typeof x === "object").map((x, i) => ({
+    key: /^[a-z0-9_]{1,24}$/.test(String(x.key || "")) ? String(x.key) : `x${i}`, name: cleanName(x.name) || `แบบ ${i + 1}`, price: clampInt(x.price, 0, 100000, 0), on: x.on !== false,
+    colors: (Array.isArray(x.colors) ? x.colors : []).filter((c) => c && okCode(c.code)).slice(0, 12)
+      .map((c) => ({ code: String(c.code), name: cleanName(c.name) || String(c.code), hex: /^#[0-9a-f]{6}$/i.test(String(c.hex || "")) ? String(c.hex) : "#6b4428" })),
+  })).filter((x) => x.colors.length);
+}
 const cfg = store("config", {});
 function fixConfig() {
   if (!Array.isArray(cfg.subjects)) cfg.subjects = DEFAULT_SUBJECTS.slice();
@@ -142,12 +190,13 @@ function fixConfig() {
   const sh = cfg.shop && typeof cfg.shop === "object" ? cfg.shop : {};
   cfg.shop = { name: cleanName(sh.name) || "Ollivanders", kind: sh.kind === "desk" ? "desk" : "npc", npc: String(sh.npc || "GerboldOllivander").slice(0, 60),
     x: num(sh.x), y: num(sh.y), z: num(sh.z), yaw: num(sh.yaw), areaId: String(sh.areaId || ""), set: !!sh.set, radiusM: clampNum(sh.radiusM, 1, 10, 2), on: sh.on !== false };
-  if (!Array.isArray(cfg.wands)) cfg.wands = DEFAULT_WANDS.map((w) => ({ ...w }));
+  cfg.wandStyles = cleanParts(cfg.wandStyles, DEFAULT_STYLES);
+  cfg.wandHandles = cleanParts(cfg.wandHandles, DEFAULT_HANDLES);
   const r = cfg.wandRule && typeof cfg.wandRule === "object" ? cfg.wandRule : {};
-  cfg.wandRule = { mode: r.mode === "random" ? "random" : "buy", randomPrice: clampInt(r.randomPrice, 0, 100000, 7), randomCur: r.randomCur === "s" ? "s" : "g",
+  cfg.wandRule = { mode: r.mode === "random" ? "random" : "buy", cur: r.cur === "s" ? "s" : "g",
     needForSorting: r.needForSorting !== false, needForEnroll: !!r.needForEnroll };
 }
-const students = store("students", {});   // "c<เลขตัวละคร>" -> { name, year, enrolled: { "1": [วิชา] }, wand, pending }
+const students = store("students", {});   // "c<เลขตัวละคร>" -> { name, year, enrolled: { "1": [วิชา] }, wand: { ..., style: รหัสหน้าตาเดิมของไม้ }, skin: รหัสสกินที่ใส่อยู่ }
 const pending = store("pending", {});     // "c<เลขตัวละคร>" -> { name, from, to, at, why }
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
 function clampInt(v, lo, hi, d) { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; }
@@ -266,6 +315,182 @@ function wandGate(player) {
 }
 
 // ---------------------------------------------------------------------
+// หน้าตาไม้: รหัส ชื่อ และไอเทมสกินในกระเป๋า
+// ---------------------------------------------------------------------
+const SKIN_PREFIX = "wandskin_", SKIN_CAT = "wandskin", SKIN_MENU = "pkschool_wandskin";
+const sameRow = (a, b) => String(a || "").toUpperCase() === String(b || "").toUpperCase();
+const skinItem = (row) => SKIN_PREFIX + String(row).toLowerCase();
+const rowOfItem = (id) => (String(id || "").startsWith(SKIN_PREFIX) ? String(id).slice(SKIN_PREFIX.length).toUpperCase() : "");
+const findPart = (list, code) => { for (const x of list) { const c = x.colors.find((k) => sameRow(k.code, code)); if (c) return { part: x, color: c }; } return null; };
+/** ชื่อของรหัสไม้ เช่น "Notched Warm Brown · ด้าม Celestial Blue" (ไม่รู้จัก = รหัสเปล่าๆ) */
+function rowName(row) {
+  for (const h of cfg.wandHandles) for (const hc of h.colors) {
+    const tail = `_${hc.code}`.toUpperCase(), up = String(row || "").toUpperCase();
+    if (!up.endsWith(tail)) continue;
+    const s = findPart(cfg.wandStyles, up.slice(0, -tail.length));
+    if (s) return `${s.part.name} ${s.color.name} · ด้าม ${h.name} ${hc.name}`;
+  }
+  return String(row || "");
+}
+function skinDef(row) {
+  const n = rowName(row);
+  return { label: `สกินไม้ ${n}`.slice(0, 40), icon: "🪄", category: SKIN_CAT, weight: 0, maxStack: 1, desc: `${n} · คลิกขวาเพื่อใส่หรือถอด ใช้แล้วไม่หาย ให้คนอื่นได้`, managedBy: RES };
+}
+function ensureSkinItem(row) {
+  const b = bag();
+  if (!b || typeof b.registerItem !== "function" || !okRow(row)) return false;
+  try { if (typeof b.ensureCategory === "function") b.ensureCategory({ id: SKIN_CAT, label: "สกินไม้", icon: "🪄" }); return !!b.registerItem(skinItem(row), skinDef(row)); } catch { return false; }
+}
+/** แก้ชื่อทรง/ด้ามแล้ว ให้ชื่อสกินที่เคยขายไปเปลี่ยนตาม */
+function relabelSkins() {
+  const b = bag();
+  if (!b || typeof b.items !== "function") return;
+  try { for (const it of b.items()) { const row = rowOfItem(it.id); if (row) ensureSkinItem(row); } } catch { /* ไม่เป็นไร */ }
+}
+/** มีสกินนี้ในกระเป๋าไหม: true / false / null = ยังไม่รู้ (กระเป๋าไม่พร้อม) */
+function hasSkin(player, row) {
+  const b = bag();
+  if (!b || typeof b.count !== "function") return null;
+  try { return b.count(player, skinItem(row)) > 0; } catch { return null; }
+}
+
+// ---------------------------------------------------------------------
+// เปลี่ยนไม้ในมือจริง (player.getLook / setLook)
+// setLook เปลี่ยนทั้งหน้าตา จึงอ่านของปัจจุบันมาแก้เฉพาะ wandStyle เสมอ
+// ---------------------------------------------------------------------
+const wear = new Map();   // player.id -> { busy, timer, fails, giveUp, trial, trialTimer, applied: [เวลา], error }
+const goodRows = new Set();   // รหัสที่เกมรับแล้วจริง (ขายสกินได้เลยไม่ต้องลองก่อน)
+let stopped = false;
+function wearOf(player) { let w = wear.get(player.id); if (!w) { w = { busy: false, timer: null, fails: 0, giveUp: "", trial: "", trialTimer: null, applied: [], error: "" }; wear.set(player.id, w); } return w; }
+function lookOf(player) {
+  try { const l = typeof player.getLook === "function" ? player.getLook() : null; return l && l.presets && Object.keys(l.presets).length ? l : null; } catch { return null; }
+}
+function disguised(player) { try { return typeof player.getTransmog === "function" && !!player.getTransmog(); } catch { return false; } }
+/** รหัสไม้ที่ควรถือตอนนี้: null = ไม่บังคับ · "" = ไม้พื้นฐานของเกม */
+function wantedRow(player) {
+  const w = wear.get(player.id);
+  if (w && w.trial) return w.trial;
+  const s = stu(player, false);
+  if (!s || !s.wand) return null;
+  if (s.skin) return s.skin;
+  return typeof s.wand.style === "string" ? s.wand.style : null;
+}
+/** คนที่มีไม้อยู่ก่อนระบบสกิน: จำหน้าตาเดิมไว้ ถอดสกินแล้วจะได้กลับมาแบบเดิม */
+function rememberBase(player) {
+  const s = stu(player, false), look = lookOf(player), t = wear.get(player.id);
+  if (!s || !s.wand || s.skin || (t && t.trial) || typeof s.wand.style === "string" || !look || disguised(player)) return;
+  s.wand.style = String(look.wandStyle || ""); save("students");
+}
+/** ทำให้ไม้ในมือตรงกับที่ควรเป็น · done({ ok, msg }) */
+function syncWand(player, done) {
+  const end = (ok, msg, later) => { if (done) done({ ok, msg: msg || "", later: !!later }); };   // later = จะเปลี่ยนให้เองทีหลัง
+  if (stopped || !player || player.connected === false) return end(false, "ออกจากเกมแล้ว");
+  const want = wantedRow(player);
+  if (want === null) return end(true);
+  if (typeof player.setLook !== "function") return end(false, "ArcaneMP รุ่นนี้เปลี่ยนไม้ไม่ได้");
+  const w = wearOf(player);
+  if (disguised(player)) return end(false, "แปลงร่างอยู่ ไม้จะเปลี่ยนหลังกลับร่างเดิม");
+  const look = lookOf(player);
+  if (!look) return end(false, "ตัวละครยังโหลดไม่เสร็จ");
+  if (sameRow(look.wandStyle, want)) { w.fails = 0; w.giveUp = ""; w.error = ""; return end(true); }
+  if (w.busy) { queueSync(player, 3000); return end(false, "กำลังเปลี่ยนไม้อยู่ รอสักครู่", true); }
+  if (w.giveUp && sameRow(w.giveUp, want)) return end(false, w.error);
+  // กันวนไม่จบ ถ้ามี resource อื่นสั่งเปลี่ยนหน้าตาสลับกับเรา
+  const now = Date.now();
+  w.applied = w.applied.filter((t) => t > now - 60000);
+  if (w.applied.length >= 8) { w.error = "เปลี่ยนไม้ถี่เกินไป รอ 1 นาที"; queueSync(player, 60000); return end(false, w.error); }
+  w.applied.push(now);
+  const next = JSON.parse(JSON.stringify(look));
+  if (want) next.wandStyle = want; else delete next.wandStyle;
+  const mark = w.mark = {};
+  w.busy = true;
+  const finish = (error) => {
+    if (w.mark !== mark || !w.busy) return;
+    w.busy = false;
+    if (stopped || player.connected === false || wear.get(player.id) !== w) return end(false, "ออกจากเกมแล้ว");
+    const got = lookOf(player), ok = !error && got && sameRow(got.wandStyle, want);
+    if (ok) { if (want) goodRows.add(want.toUpperCase()); w.fails = 0; w.giveUp = ""; w.error = ""; end(true); }
+    else {
+      w.error = error ? `เกมตอบว่า ${error.code || error.message || error}` : `เกมไม่รู้จักรหัส ${want || "(ไม้พื้นฐาน)"}`;
+      if (++w.fails >= 3 || w.trial) { w.fails = 0; w.giveUp = want; } else queueSync(player, 5000);
+      end(false, w.error);
+    }
+    if (wantedRow(player) !== want) queueSync(player, 500);   // ระหว่างรอ มีการเปลี่ยนใจ
+  };
+  try { player.setLook(next, (error) => finish(error || null)); } catch (e) { finish(e); return; }
+  setTimeout(() => finish(new Error("เกมไม่ตอบใน 25 วินาที")), 25000);
+}
+function queueSync(player, ms) {
+  const w = wearOf(player);
+  if (w.timer) clearTimeout(w.timer);
+  w.timer = setTimeout(() => { w.timer = null; syncWand(player); }, ms);
+}
+function retrySync(player, done) { const w = wearOf(player); w.giveUp = ""; w.fails = 0; syncWand(player, done); }
+/** ลองถือชั่วคราว (หน้าร้าน / แอดมิน) ไม่บันทึกอะไร */
+function startTrial(player, row, ms, done) {
+  rememberBase(player);
+  const w = wearOf(player), look = lookOf(player);
+  if (!w.trial) w.before = look ? String(look.wandStyle || "") : null;
+  w.trial = row;
+  if (w.trialTimer) clearTimeout(w.trialTimer);
+  w.trialTimer = setTimeout(() => stopTrial(player), ms);
+  retrySync(player, done);
+}
+function stopTrial(player) {
+  const w = wear.get(player.id);
+  if (!w || !w.trial) return;
+  if (w.trialTimer) { clearTimeout(w.trialTimer); w.trialTimer = null; }
+  const before = w.before;
+  w.trial = "";
+  if (wantedRow(player) !== null) return retrySync(player);
+  // ยังไม่มีไม้ของร้าน: คืนไม้ที่ถืออยู่ก่อนลอง
+  if (typeof before !== "string" || typeof player.setLook !== "function" || player.connected === false) return;
+  const back = () => {
+    if (stopped || player.connected === false || w.trial || wantedRow(player) !== null) return;
+    const look = lookOf(player);
+    if (!look || disguised(player) || sameRow(look.wandStyle, before)) return;
+    const next = JSON.parse(JSON.stringify(look));
+    if (before) next.wandStyle = before; else delete next.wandStyle;
+    try { player.setLook(next, () => {}); } catch { /* ไม่เป็นไร */ }
+  };
+  if (w.busy) setTimeout(back, 5000); else back();
+}
+function useSkin(player, row) {
+  const s = stu(player, true);
+  if (!s) return toast(player, "ตัวละครยังโหลดไม่เสร็จ", false);
+  if (!s.wand) return toast(player, `ต้องมีไม้กายสิทธิ์ก่อนถึงใส่สกินได้ (ร้าน ${cfg.shop.name})`, false);
+  if (sameRow(s.skin, row)) return dropSkin(player, `ถอดสกินแล้ว ไม้กลับเป็นแบบเดิม`);
+  if (disguised(player)) return toast(player, "กลับร่างเดิมก่อนถึงเปลี่ยนสกินไม้ได้", false);
+  if (!lookOf(player)) return toast(player, "ตัวละครยังโหลดไม่เสร็จ", false);
+  rememberBase(player);
+  s.skin = row; save("students");
+  log("school", player, player, { wandSkin: rowName(row) });
+  retrySync(player, (r) => toast(player, r.ok ? `🪄 เปลี่ยนไม้เป็น ${rowName(row)} แล้ว` : r.later ? r.msg : `เปลี่ยนไม้ไม่สำเร็จ: ${r.msg}`, r.ok || r.later));
+}
+function dropSkin(player, text) {
+  const s = stu(player, false);
+  if (!s || !s.skin) return;
+  s.skin = ""; save("students");
+  retrySync(player);
+  toast(player, text);
+}
+/** ของในกระเป๋าเปลี่ยน: สกินที่ใส่อยู่ไม่อยู่แล้ว (ให้คนอื่น/ทิ้ง) = ไม้กลับเป็นแบบเดิม */
+function checkSkin(player) {
+  if (stopped || !player || !keyOf(player)) return;
+  const s = stu(player, false);
+  if (s && s.skin && hasSkin(player, s.skin) === false) dropSkin(player, "สกินไม้ไม่อยู่ในกระเป๋าแล้ว ไม้กลับเป็นแบบเดิม");
+}
+const skinMenu = {
+  list(player, itemId) {
+    const row = rowOfItem(itemId);
+    if (!row) return [];
+    const s = stu(player, false);
+    return [{ key: "wear", name: s && sameRow(s.skin, row) ? "🪄 ถอดสกินไม้" : "🪄 ใส่สกินไม้" }];
+  },
+  run(player, itemId) { const row = rowOfItem(itemId); if (row) useSkin(player, row); },
+};
+
+// ---------------------------------------------------------------------
 // จุดในโลก: จุดลงทะเบียน + ร้านไม้
 // ---------------------------------------------------------------------
 function posOf(player) {
@@ -364,15 +589,17 @@ function regView(player, pt) {
   };
 }
 function wandView(player) {
-  const w = wandOf(player);
+  const s = stu(player, false), w = wandOf(player);
   const b = bag();
   let money = 0, galleon = 0;
   try { money = b ? b.money(player) : 0; galleon = b && typeof b.galleon === "function" ? b.galleon(player) : 0; } catch { /* ไม่เป็นไร */ }
+  const parts = (list) => list.filter((x) => x.on).map((x) => ({ key: x.key, name: x.name, price: x.price, colors: x.colors }));
   return {
     mode: "wand", shop: cfg.shop.name, have: wandText(w), rule: cfg.wandRule.mode,
-    random: { price: cfg.wandRule.randomPrice, cur: curName(cfg.wandRule.randomCur) },
-    wands: cfg.wandRule.mode === "buy" ? cfg.wands.map((x) => ({ id: x.id, text: wandText(x), price: x.price, cur: curName(x.cur) })) : [],
-    money, galleon, sName: curName("s"), gName: curName("g"),
+    current: w ? rowName((s && s.skin) || w.style || "") : "",
+    styles: parts(cfg.wandStyles), handles: parts(cfg.wandHandles),
+    woods: WOODS, cores: CORES, flexes: FLEXES, len: [LEN_MIN, LEN_MAX, LEN_STEP],
+    cur: curName(cfg.wandRule.cur), balance: cfg.wandRule.cur === "s" ? money : galleon,
   };
 }
 function openPanel(player, id) {
@@ -439,36 +666,98 @@ function promote(player) {
   refreshPages();
   return { ok: true, msg: r.to >= GRADUATED ? "🎓 ยินดีด้วย คุณเรียนจบแล้ว" : `🎓 เลื่อนเป็น ${yearText(r.to)} แล้ว (บัตรนักเรียนเปลี่ยนตาม)` };
 }
-function buyWand(player, id) {
-  if (openAt.get(player.id) !== "shop" || !cfg.shop.on || !near(player, cfg.shop)) return { ok: false, msg: "ต้องอยู่ที่ร้านไม้กายสิทธิ์" };
+/** ทรง + ด้ามที่ผู้เล่นเลือก (เฉพาะที่เปิดขาย) */
+function pick(d) {
+  const get = (list, key, code) => { const x = list.find((k) => k.on && k.key === String(key || "")); const c = x && x.colors.find((k) => k.code === String(code || "")); return c ? { x, c } : null; };
+  const s = get(cfg.wandStyles, d.style, d.styleColor), h = get(cfg.wandHandles, d.handle, d.handleColor);
+  if (!s || !h) return null;
+  return { row: `${s.c.code}_${h.c.code}`.toUpperCase(), price: s.x.price + h.x.price };
+}
+const atShop = (player) => openAt.get(player.id) === "shop" && cfg.shop.on && near(player, cfg.shop);
+const oneOf = (list) => list[Math.floor(Math.random() * list.length)];
+function buyWand(player, d) {
+  if (!atShop(player)) return { ok: false, msg: "ต้องอยู่ที่ร้านไม้กายสิทธิ์" };
   const s = stu(player, true);
   if (!s) return { ok: false, msg: "ตัวละครยังโหลดไม่เสร็จ" };
-  if (s.wand) return { ok: false, msg: "คุณมีไม้กายสิทธิ์แล้ว (มีได้อันเดียว)" };
-  let w, price, cur;
-  if (cfg.wandRule.mode === "random") {
-    if (!cfg.wands.length) return { ok: false, msg: "ร้านยังไม่มีไม้" };
-    w = cfg.wands[Math.floor(Math.random() * cfg.wands.length)];
-    price = cfg.wandRule.randomPrice; cur = cfg.wandRule.randomCur;
-  } else {
-    w = cfg.wands.find((x) => x.id === String(id || ""));
-    if (!w) return { ok: false, msg: "ไม่มีไม้นี้ในร้าน" };
-    price = w.price; cur = w.cur;
+  const p = pick(d);
+  if (!p) return { ok: false, msg: "แบบนี้ไม่มีขายแล้ว เลือกใหม่อีกครั้ง" };
+  if (d.price !== undefined && Number(d.price) !== p.price) return { ok: false, msg: `ราคาเพิ่งเปลี่ยนเป็น ${p.price} ${curName(cfg.wandRule.cur)} ลองกดซื้ออีกครั้ง` };
+  const cur = cfg.wandRule.cur, priceText = `${p.price} ${curName(cur)}`;
+  if (!s.wand) {
+    const rnd = cfg.wandRule.mode === "random";
+    const wood = rnd ? oneOf(WOODS) : WOODS.find(([en]) => en === d.wood);
+    const core = rnd ? oneOf(CORES) : CORES.find((c) => c === d.core);
+    const flex = rnd ? oneOf(FLEXES) : FLEXES.find((f) => f === d.flex);
+    const steps = Math.round((LEN_MAX - LEN_MIN) / LEN_STEP), at = rnd ? Math.floor(Math.random() * (steps + 1)) : Math.round((clampNum(d.len, LEN_MIN, LEN_MAX, 11) - LEN_MIN) / LEN_STEP);
+    if (!wood || !core || !flex) return { ok: false, msg: "เลือกชนิดไม้ แกน และความยืดหยุ่นให้ครบก่อน" };
+    const paid = pay(player, p.price, cur);
+    if (!paid.ok) return paid;
+    s.wand = { id: "", wood: wood[1], core, len: LEN_MIN + at * LEN_STEP, flex, image: "", style: p.row, at: Date.now() };
+    s.skin = ""; save("students");
+    endTrial(player);
+    retrySync(player, (r) => { if (!r.ok && !r.later) toast(player, `ได้ไม้แล้ว แต่ยังเปลี่ยนหน้าตาไม้ในมือไม่ได้: ${r.msg}`, false); });
+    try { const b = bag(); if (b) b.refreshBag(player); } catch { /* ไม่เป็นไร */ }
+    log("school", player, player, { wand: `${wandText(s.wand)} (${rowName(p.row)})`, price: priceText });
+    refreshPages();
+    return { ok: true, msg: rnd ? `🪄 ไม้เลือกคุณแล้ว: ${wandText(s.wand)}` : `🪄 ได้ ${wandText(s.wand)} แล้ว (ดูในกระเป๋า)` };
   }
-  const r = pay(player, price, cur);
-  if (!r.ok) return r;
-  s.wand = { id: w.id, wood: w.wood, core: w.core, len: w.len, flex: w.flex, image: w.image || "", at: Date.now() };
-  save("students");
-  try { const b = bag(); if (b) b.refreshBag(player); } catch { /* ไม่เป็นไร */ }
-  log("school", player, player, { wand: wandText(s.wand), price: `${price} ${curName(cur)}` });
-  refreshPages();
-  return { ok: true, msg: cfg.wandRule.mode === "random" ? `🪄 ไม้เลือกคุณแล้ว: ${wandText(s.wand)}` : `🪄 ได้ ${wandText(s.wand)} แล้ว (ดูในกระเป๋า)` };
+  // มีไม้แล้ว = ซื้อสกิน
+  if (sameRow(s.wand.style, p.row)) return { ok: false, msg: "ไม้ของคุณเป็นแบบนี้อยู่แล้ว" };
+  const g = giveSkin(player, p.row, () => pay(player, p.price, cur));
+  if (!g.ok) return g;
+  log("school", player, player, { buySkin: rowName(p.row), price: priceText });
+  return { ok: true, msg: `🪄 ได้สกินไม้ ${rowName(p.row)} แล้ว เปิดกระเป๋าแล้วคลิกขวาเพื่อใส่` };
 }
+/** กดซื้อ: สกินที่ยังไม่เคยรู้ว่าเกมรับไหม ลองใส่ให้ก่อน เกมไม่รู้จัก = ไม่ตัดเงิน */
+function orderWand(player, d) {
+  const s = stu(player, false), p = pick(d);
+  if (!s || !s.wand || !p || !atShop(player) || goodRows.has(p.row) || sameRow(s.wand.style, p.row)) return reply(player, buyWand(player, d));
+  if (wearOf(player).busy) return toast(player, "กำลังเปลี่ยนไม้อยู่ รอสักครู่", false);
+  startTrial(player, p.row, 60000, (r) => {
+    if (r.ok) reply(player, buyWand(player, d));
+    else toast(player, `ยังไม่ได้ตัดเงิน: ${r.msg}${/ไม่รู้จัก/.test(r.msg) ? " (แจ้งแอดมิน)" : ""}`, false);
+    stopTrial(player);
+  });
+}
+/** ใส่ไอเทมสกินเข้ากระเป๋า (charge = จ่ายเงินหลังเช็กว่ากระเป๋ารับได้) */
+function giveSkin(player, row, charge) {
+  const b = bag();
+  if (!b || typeof b.give !== "function" || typeof b.canAdd !== "function") return { ok: false, msg: "ร้านปิดอยู่ (ไม่พบ Portkey_Bag)" };
+  if (!ensureSkinItem(row)) return { ok: false, msg: "สร้างไอเทมสกินไม่ได้" };
+  if (hasSkin(player, row)) return { ok: false, msg: "มีสกินนี้ในกระเป๋าอยู่แล้ว" };
+  const can1 = b.canAdd(player, skinItem(row), 1);
+  if (!can1.ok) return { ok: false, msg: can1.msg || "กระเป๋าเต็ม" };
+  if (charge) { const paid = charge(); if (!paid.ok) return paid; }
+  const r = b.give(player, skinItem(row), 1);
+  return r && r.ok ? { ok: true } : { ok: false, msg: (r && r.msg) || "ใส่กระเป๋าไม่ได้" };
+}
+/** เลิกลองถือโดยไม่ต้องคืนไม้เก่า (กำลังจะเปลี่ยนเป็นไม้ที่ซื้ออยู่แล้ว) */
+function endTrial(player) { const w = wear.get(player.id); if (!w) return; if (w.trialTimer) clearTimeout(w.trialTimer); w.trialTimer = null; w.trial = ""; }
+/** ปุ่ม "ดูไม้จริงในมือ" ที่ร้าน */
+function tryWand(player, d) {
+  const no = (msg) => send(player, "pkschool:tried", { ok: false, msg });
+  if (!atShop(player)) return no("ต้องอยู่ที่ร้านไม้กายสิทธิ์");
+  const p = pick(d);
+  if (!p) return no("แบบนี้ไม่มีขายแล้ว");
+  if (wearOf(player).busy) return no("กำลังเปลี่ยนไม้อยู่ รอสักครู่");
+  startTrial(player, p.row, 120000, (r) => { if (openAt.get(player.id) === "shop") send(player, "pkschool:tried", { ok: r.ok, msg: r.msg }); });
+}
+function leavePanel(player) { openAt.delete(player.id); stopTrial(player); }
 function reply(player, r) { toast(player, r.msg, r.ok); refreshPanel(player); }
 onClient("pkschool:use", (p, d) => openPanel(p, String(d.id || "")));
 onClient("pkschool:enroll", (p, d) => reply(p, enroll(p, d.subject)));
 onClient("pkschool:promote", (p) => reply(p, promote(p)));
-onClient("pkschool:buy", (p, d) => reply(p, buyWand(p, d.id)));
-onClient("pkschool:close", (p) => { openAt.delete(p.id); });
+onClient("pkschool:buy", orderWand);
+onClient("pkschool:try", tryWand);
+onClient("pkschool:close", (p) => leavePanel(p));
+// รหัสไม้ที่เกมของผู้เล่นรู้จัก (ไว้ให้แอดมินเทียบชื่อ)
+let gameIds = [];
+onClient("pkschool:wandids", (p, d) => {
+  if (!can(p, "wand")) return;
+  gameIds = [...new Set((Array.isArray(d.ids) ? d.ids : []).map(String).filter((x) => /^[\w.-]{1,80}$/.test(x)))].slice(0, 1500).sort();
+  say(p, gameIds.length ? `🔎 เกมส่งรหัสไม้มา ${gameIds.length} ตัว เช่น ${gameIds.slice(0, 8).join(", ")} · ดูทั้งหมดที่เมนู Home › ร้านไม้กายสิทธิ์ › รหัสในเกม` : `🔎 เกมไม่ได้ส่งรหัสไม้มา (${cleanName(d.why) || "รายการว่าง"})`);
+  refreshPages();
+});
 
 // ---------------------------------------------------------------------
 // กระเป๋า: ไม้กายสิทธิ์เป็นของเฉพาะตัว (ให้/ทิ้งไม่ได้)
@@ -477,22 +766,29 @@ const virtualProvider = {
   list(player) {
     const w = wandOf(player);
     if (!w) return [];
-    return [{ key: WAND_KEY, label: "ไม้กายสิทธิ์", icon: "🪄", image: w.image || "", desc: `${wandText(w)} · ของเฉพาะตัว ให้คนอื่นหรือทิ้งไม่ได้`, category: "", cmds: [{ key: "info", name: "🔍 ดูไม้" }] }];
+    return [{ key: WAND_KEY, label: "ไม้กายสิทธิ์", icon: "🪄", image: w.image || "", desc: `${wandText(w)} · ของเฉพาะตัว ให้คนอื่นหรือทิ้งไม่ได้`.slice(0, 200), category: "",
+      cmds: [{ key: "info", name: "🔍 ดูไม้" }, ...(stu(player, false).skin ? [{ key: "bare", name: "🪄 ถอดสกินไม้" }] : [])] }];
   },
-  run(player, key) {
+  run(player, key, cmd) {
     if (key !== WAND_KEY) return false;
-    const w = wandOf(player);
-    if (w) say(player, `🪄 ไม้ของคุณ: ${wandText(w)}`);
+    if (cmd === "bare") { dropSkin(player, "ถอดสกินแล้ว ไม้กลับเป็นแบบเดิม"); return true; }
+    const w = wandOf(player), skin = w && stu(player, false).skin;
+    if (w) say(player, `🪄 ไม้ของคุณ: ${wandText(w)}${skin ? ` · สกิน ${rowName(skin)}` : ""}`);
     return true;
   },
 };
-let bagOk = false;
+let bagOk = false, bagHooked = null;
 function registerWithBag() {
   const b = bag();
   bagOk = false;
   if (!b || typeof b.registerVirtualItems !== "function") return false;
   try { if (typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems(VID); } catch { /* ไม่เป็นไร */ }
   try { bagOk = !!b.registerVirtualItems(VID, virtualProvider); } catch { bagOk = false; }
+  try {
+    if (typeof b.registerItemMenu === "function") b.registerItemMenu(SKIN_MENU, skinMenu);
+    if (bagHooked !== b && typeof b.onChange === "function") { b.onChange(checkSkin); bagHooked = b; }
+    relabelSkins();
+  } catch (e) { console.warn(`[${RES}] wand skin items: ${e.message}`); }
   return bagOk;
 }
 
@@ -539,7 +835,7 @@ function hookBook() {
 // ---------------------------------------------------------------------
 // เมนู Home (sixski-admin)
 // ---------------------------------------------------------------------
-const PERMS = [["school", "ลงทะเบียนเรียน: จุดลงทะเบียน / หลักสูตร / ช่วงเปิดลง / อนุมัติเลื่อนชั้น"], ["wand", "ร้านไม้กายสิทธิ์: จุดร้าน / รายการไม้ / กติกา"]];
+const PERMS = [["school", "ลงทะเบียนเรียน: จุดลงทะเบียน / หลักสูตร / ช่วงเปิดลง / อนุมัติเลื่อนชั้น"], ["wand", "ร้านไม้กายสิทธิ์: จุดร้าน / ทรงไม้ ด้าม ราคา / แจกสกิน / กติกา"]];
 const err = (e) => ({ error: e });
 const newId = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 function npcList() {
@@ -552,13 +848,6 @@ function listStudents() {
   return Object.entries(students).map(([k, s]) => ({ key: k, name: s.name || "?", year: yearOfKey(k), online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0,
     house: on[k] ? houseOf(on[k]) : "", enrolled: s.enrolled || {}, wand: wandText(s.wand) })).sort((a, b) => a.name.localeCompare(b.name));
 }
-function bagLib() {
-  const b = bag();
-  if (!b) return { base: "/Portkey_Bag/ui/", lib: [] };
-  let lib = [];
-  try { lib = (typeof b.images === "function" ? b.images() || [] : []).slice(0, 600).map((x) => ({ path: x.path, name: x.name || x.file || x.path })); } catch { lib = []; }
-  return { base: String(b.imageBase || "/Portkey_Bag/ui/"), lib };
-}
 function regState(player) {
   if (!can(player, "school")) return null;
   return { version: VERSION, maxYear: MAX_YEAR, points: cfg.points, subjects: cfg.subjects, curriculum: cfg.curriculum, open: cfg.open,
@@ -568,8 +857,9 @@ function regState(player) {
 }
 function wandState(player) {
   if (!can(player, "wand")) return null;
-  return { version: VERSION, shop: cfg.shop, wands: cfg.wands, rule: cfg.wandRule, cores: CORES, npcs: npcList(), ...bagLib(),
-    owners: Object.entries(students).filter(([, s]) => s.wand).map(([k, s]) => ({ key: k, name: s.name || "?", wand: wandText(s.wand) })),
+  return { version: VERSION, shop: cfg.shop, styles: cfg.wandStyles, handles: cfg.wandHandles, rule: cfg.wandRule, npcs: npcList(), ids: gameIds,
+    owners: Object.entries(students).filter(([, s]) => s.wand).map(([k, s]) => ({ key: k, name: s.name || "?", wand: wandText(s.wand), look: rowName(s.skin || s.wand.style || ""), skin: !!s.skin })),
+    online: onlinePlayers().filter(keyOf).map((p) => ({ key: keyOf(p), name: nameOf(p) || "?" })),
     links: { bag: bagOk, dorm: dormOk }, sName: curName("s"), gName: curName("g") };
 }
 function cleanYears(a) { return [...new Set((Array.isArray(a) ? a : []).map(Number).filter((y) => y >= 1 && y <= MAX_YEAR))].sort(); }
@@ -728,29 +1018,49 @@ const WAND_ACT = {
     log("school", actor, null, { saveShop: s.name });
     return "💾 บันทึกร้านแล้ว";
   },
-  saveWand(actor, p) {
-    let w = cfg.wands.find((x) => x.id === p.id);
-    if (!w) { w = { id: newId("w") }; cfg.wands.push(w); }
-    w.wood = cleanName(p.wood) || "ไม่ระบุ";
-    w.core = CORES.includes(p.core) ? p.core : cleanName(p.core) || CORES[0];
-    w.len = clampNum(p.len, 5, 20, 11);
-    w.flex = cleanName(p.flex);
-    w.price = clampInt(p.price, 0, 100000, 0);
-    w.cur = p.cur === "s" ? "s" : "g";
-    w.image = String(p.image || "").slice(0, 200);
-    changed();
-    log("school", actor, null, { saveWand: wandText(w) });
-    return `🪄 บันทึก ${wandText(w)} แล้ว`;
+  /** บันทึกทรงไม้หรือด้าม 1 แบบ (kind = styles / handles) */
+  savePart(actor, p) {
+    const list = p.kind === "handles" ? cfg.wandHandles : cfg.wandStyles;
+    const colors = Array.isArray(p.colors) ? p.colors : [];
+    if (!colors.length) return err("ต้องมีอย่างน้อย 1 สี");
+    const bad = colors.find((c) => !c || !okCode(c.code));
+    if (bad) return err(`รหัส "${cleanName(bad && bad.code)}" ใช้ไม่ได้ (ตัวอังกฤษ เลข และ _ ไม่เกิน 15 ตัว)`);
+    const old = list.find((x) => x.key === p.key);
+    const [x] = cleanParts([{ key: old ? old.key : newId("x").toLowerCase(), name: p.name, price: p.price, on: p.on, colors }], []);
+    if (old) Object.assign(old, x); else list.push(x);
+    changed(); relabelSkins();
+    log("school", actor, null, { savePart: `${x.name} ${x.price} ${curName(cfg.wandRule.cur)}` });
+    return `💾 บันทึก ${x.name} แล้ว`;
   },
-  delWand(actor, p) {
-    const i = cfg.wands.findIndex((x) => x.id === p.id);
-    if (i < 0) return err("ไม่พบไม้นี้");
-    const [w] = cfg.wands.splice(i, 1); changed();
-    log("school", actor, null, { delWand: wandText(w) });
-    return `🗑 เอา ${wandText(w)} ออกจากร้านแล้ว (คนที่ซื้อไปแล้วยังมีอยู่)`;
+  delPart(actor, p) {
+    const list = p.kind === "handles" ? cfg.wandHandles : cfg.wandStyles;
+    const i = list.findIndex((x) => x.key === p.key);
+    if (i < 0) return err("ไม่พบแบบนี้");
+    if (list.length === 1) return err("ต้องเหลืออย่างน้อย 1 แบบ");
+    const [x] = list.splice(i, 1); changed();
+    log("school", actor, null, { delPart: x.name });
+    return `🗑 เอา ${x.name} ออกจากร้านแล้ว (คนที่ซื้อไปแล้วยังใช้ได้)`;
+  },
+  tryRow(actor, p) {
+    const row = String(p.row || "").toUpperCase();
+    if (!okRow(row)) return err("รหัสไม้ไม่ถูกต้อง");
+    startTrial(actor, row, 60000, (r) => { say(actor, r.ok ? `🪄 ลองถือ ${rowName(row)} (${row}) 60 วินาที` : `🪄 ลองถือ ${row} ไม่ได้: ${r.msg}`); });
+    return `🪄 กำลังลองถือ ${row} (ผลขึ้นในแชท)`;
+  },
+  askIds(actor) { send(actor, "pkschool:askids", {}); return "🔎 กำลังถามรหัสไม้จากเกมของคุณ (ผลขึ้นในแชท)"; },
+  giveSkin(actor, p) {
+    const pl = playerByKey(String(p.key || ""));
+    if (!pl) return err("ผู้เล่นไม่ได้อยู่ในเกม");
+    const s = findPart(cfg.wandStyles, p.style), h = findPart(cfg.wandHandles, p.handle);
+    if (!s || !h) return err("เลือกทรงและด้ามก่อน");
+    const row = `${s.color.code}_${h.color.code}`.toUpperCase(), r = giveSkin(pl, row);
+    if (!r.ok) return err(r.msg);
+    toast(pl, `🎁 ได้รับสกินไม้ ${rowName(row)} (คลิกขวาในกระเป๋าเพื่อใส่)`);
+    log("school", actor, pl, { giveSkin: rowName(row) });
+    return `🎁 ให้สกิน ${rowName(row)} กับ ${nameOf(pl)} แล้ว`;
   },
   saveRule(actor, p) {
-    cfg.wandRule = { mode: p.mode === "random" ? "random" : "buy", randomPrice: clampInt(p.randomPrice, 0, 100000, 7), randomCur: p.randomCur === "s" ? "s" : "g",
+    cfg.wandRule = { mode: p.mode === "random" ? "random" : "buy", cur: p.cur === "s" ? "s" : "g",
       needForSorting: !!p.needForSorting, needForEnroll: !!p.needForEnroll };
     changed();
     log("school", actor, null, { wandRule: JSON.stringify(cfg.wandRule) });
@@ -760,7 +1070,7 @@ const WAND_ACT = {
     const s = students[String(p.key || "")];
     if (!s || !s.wand) return err("คนนี้ไม่มีไม้");
     const t = wandText(s.wand);
-    s.wand = null; save("students");
+    s.wand = null; s.skin = ""; save("students");
     const pl = playerByKey(String(p.key));
     if (pl) { try { const b = bag(); if (b) b.refreshBag(pl); } catch { /* ไม่เป็นไร */ } }
     log("school", actor, pl, { takeWand: `${s.name}: ${t}` });
@@ -804,7 +1114,7 @@ function checkLines(p) {
     `Portkey_School v${VERSION} · เมนู Home ${yn(adminOk)} · กระเป๋า ${yn(bagOk)} · บัตรนักเรียน ${yn(!!sid())} · สมุด ${yn(bookOk)} · หอพัก ${yn(dormOk)}`,
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ${yearText(y)} · ลงทะเบียน${isOpen(y) ? "เปิดอยู่ ✅" : `ปิดอยู่${nx ? ` (รอบถัดไป ${fmtTime(nx.start)})` : ""}`}`,
     `วิชาที่ลงใน ${yearText(y)}: ${mine.length ? mine.map((n) => (fin && fin.includes(n) ? `${n} ✓` : n)).join(", ") : "ยังไม่ได้ลง"}`,
-    `ไม้กายสิทธิ์: ${wandText(s && s.wand) || "ยังไม่มี"}${cfg.wandRule.needForSorting ? " · ต้องมีไม้ก่อนคัดสรร" : ""}`,
+    `ไม้กายสิทธิ์: ${wandText(s && s.wand) || "ยังไม่มี"} (หน้าตาไม้พิมพ์ /checkwand)${cfg.wandRule.needForSorting ? " · ต้องมีไม้ก่อนคัดสรร" : ""}`,
   ];
   if (k && pending[k]) lines.push(`คำขอเลื่อนชั้น: รอแอดมินอนุมัติ (${yearText(pending[k].from)} → ${yearText(pending[k].to)})`);
   if (can(p, "school") || can(p, "wand")) {
@@ -812,9 +1122,31 @@ function checkLines(p) {
   }
   return lines;
 }
+function wandCheckLines(p) {
+  const s = stu(p, false), look = lookOf(p), w = wear.get(p.id), want = wantedRow(p), b = bag();
+  const now = look ? String(look.wandStyle || "") : "";
+  const lines = [
+    `Portkey_School v${VERSION} · เปลี่ยนไม้ได้ ${yn(typeof p.setLook === "function")} · กระเป๋าสกิน ${yn(b && typeof b.registerItemMenu === "function")} · ร้าน ${cfg.shop.set && cfg.shop.on ? "เปิด ✅" : "ยังไม่ตั้งหรือปิดอยู่ ❌"}`,
+    `ไม้ของคุณ: ${wandText(s && s.wand) || "ยังไม่มี"}${s && s.skin ? ` · ใส่สกิน ${rowName(s.skin)}` : ""}`,
+    `ไม้ที่เกมแสดงตอนนี้: ${!look ? "ตัวละครยังโหลดไม่เสร็จ" : now ? `${rowName(now)} (${now})` : "ไม้พื้นฐาน (ไม่มีรหัส)"}`,
+  ];
+  if (want !== null) lines.push(`ควรเป็น: ${want || "ไม้พื้นฐาน"} ${look && sameRow(now, want) ? "✅ ตรงกัน" : `❌ ยังไม่ตรง${w && w.error ? ` · ${w.error}` : ""}`}`);
+  return lines;
+}
 Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").toLowerCase() !== "checkschool") return;
-  for (const l of checkLines(player)) say(player, l);
+  const cmd = String(command || "").toLowerCase();
+  if (cmd === "checkschool") for (const l of checkLines(player)) say(player, l);
+  if (cmd === "checkwand") {
+    for (const l of wandCheckLines(player)) say(player, l);
+    if (can(player, "wand")) send(player, "pkschool:askids", {});
+  }
+  if (cmd === "trywand") {
+    if (!can(player, "wand")) return say(player, "คำสั่งนี้สำหรับแอดมินร้านไม้");
+    const row = String(message || "").trim().split(/\s+/).filter((x) => x.replace(/^\//, "").toLowerCase() !== "trywand")[0] || "";
+    if (!row) { stopTrial(player); return say(player, "🪄 เลิกลองแล้ว · วิธีใช้: /trywand T003_M01_H007_M02"); }
+    const r = WAND_ACT.tryRow(player, { row });
+    if (r.error) say(player, r.error);
+  }
 });
 
 // ---------------------------------------------------------------------
@@ -834,9 +1166,17 @@ Events.on("hmp:character:loaded", (payload) => {
   const n = nameFromCharacter(ch);
   if (n) charName.set(player.id, n);
   setTimeout(() => { stu(player, true); pushSpots(player); }, 3000);
+  // ใส่ไม้ที่ควรถือกลับให้ หลัง hmp-characters คืนหน้าตาที่บันทึกไว้แล้ว
+  const t = wear.get(player.id);
+  if (t) { if (t.timer) clearTimeout(t.timer); if (t.trialTimer) clearTimeout(t.trialTimer); wear.delete(player.id); }
+  const mine = keyOf(player), same = () => player.connected !== false && keyOf(player) === mine;
+  for (const ms of [8000, 25000]) setTimeout(() => { if (same()) { checkSkin(player); syncWand(player); } }, ms);
+  setTimeout(() => { if (same()) rememberBase(player); }, 60000);
 });
+// หน้าตาหรือไม้เปลี่ยน (เช่น ไปเปลี่ยนด้ามในเมนูของเกม) = คืนเป็นไม้ของร้าน
+for (const ev of ["playerAppearanceChanged", "playerWandChanged"]) Events.on(ev, (player) => { if (player && wantedRow(player) !== null) queueSync(player, 2500); });
 Events.on("playerConnect", (player) => { setTimeout(() => { if (player && player.connected !== false) pushSpots(player); }, 8000); });
-Events.on("playerDisconnect", (player) => { if (!player) return; openAt.delete(player.id); charId.delete(player.id); charName.delete(player.id); });
+Events.on("playerDisconnect", (player) => { if (!player) return; const w = wear.get(player.id); if (w) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); wear.delete(player.id); } openAt.delete(player.id); charId.delete(player.id); charName.delete(player.id); });
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
@@ -852,7 +1192,7 @@ function linkMissing() {
 }
 function startUp() {
   if (started) return;
-  started = true;
+  started = true; stopped = false;
   linkMissing();
   spawnAll();
   broadcastSpots();
@@ -876,13 +1216,15 @@ Events.on("resourceStop", (name) => {
   if (name === "Portkey_Dormitory") dormOk = false;
   if (name === "Portkey_Book") bookOk = false;
   if (name !== RES) return;
+  stopped = true;
+  for (const w of wear.values()) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); }
   if (retryTimer) clearInterval(retryTimer);
   if (roundTimer) clearInterval(roundTimer);
   flushAll();
   for (const pt of cfg.points) despawn(pt.id);
   despawn("shop");
   try { const a = admin(); if (a) { a.unregisterPage(PAGE_REG); a.unregisterPage(PAGE_WAND); } } catch { /* ไม่เป็นไร */ }
-  try { const b = bag(); if (b && typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems(VID); } catch { /* ไม่เป็นไร */ }
+  try { const b = bag(); if (b && typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems(VID); if (b && typeof b.unregisterItemMenu === "function") b.unregisterItemMenu(SKIN_MENU); } catch { /* ไม่เป็นไร */ }
   try { const d = dorm(); if (d && typeof d.removeGate === "function") d.removeGate(RES); } catch { /* ไม่เป็นไร */ }
   started = false;
 });
@@ -890,6 +1232,6 @@ Events.on("resourceStop", (name) => {
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, cfg, students, pending, api, keyOf, yearOf, isOpen, activeRounds, tickRounds, enroll, promote, promoteCheck, buyWand, openPanel, regView, wandView,
-    wandGate, virtualProvider, REG_ACT, WAND_ACT, regState, wandState, checkLines, spots, linkMissing, startUp, flushAll,
+    wandGate, virtualProvider, REG_ACT, WAND_ACT, regState, wandState, checkLines, wandCheckLines, rowName, skinItem, skinMenu, wear, spots, linkMissing, startUp, flushAll,
     links: () => ({ adminOk, bagOk, dormOk, bookOk }) };
 }

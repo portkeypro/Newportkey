@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_School (ฝั่งผู้เล่น)  v1.1.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
-// - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น / ซื้อไม้ · Esc หรือปุ่มปิด = ปิด
+// - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
+// - หน้าร้านไม้ (ui/wand-shop.html): เลือกแบบไม้ ซื้อ และปุ่มดูไม้จริงในมือ (กล้องซูมไปที่มือ)
 // แสดงผลอย่างเดียว ทุกการตัดสินใจอยู่ที่เซิร์ฟ
 // =====================================================================
 const RES = "Portkey_School";
@@ -58,11 +59,13 @@ try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f fa
 // ---------------- หน้ากระดาษ ----------------
 function push() { if (panel && panel.ready) { try { Web.emit(panel.id, "sc:data", panel.data); } catch { /* ไม่เป็นไร */ } } }
 function openPanel(data) {
+  const page = data.mode === "wand" ? "wand-shop" : "panel";
+  if (panel && panel.page !== page) closePanel(false);
   if (panel) { panel.data = data; push(); return; }
   let id = null;
-  try { id = Web.createView(UI("panel"), { focus: true, zIndex: 118 }); } catch (e) { notify(`[${RES}] เปิดหน้าไม่ได้`); return; }
+  try { id = Web.createView(UI(page), { focus: true, zIndex: 118 }); } catch (e) { notify(`[${RES}] เปิดหน้าไม่ได้`); return; }
   if (id === null || id === undefined) return;
-  panel = { id, ready: false, data };
+  panel = { id, page, ready: false, data };
   try { Web.focusView(id, true); } catch { /* ไม่เป็นไร */ }
   Events.emit("portkey:uiOpen", true);
   Web.on(id, "sc:ready", () => { if (!panel || panel.id !== id) return; panel.ready = true; push(); });
@@ -71,18 +74,62 @@ function openPanel(data) {
     const d = parse(raw); if (!d) return;
     if (d.op === "enroll") Events.emitServer("pkschool:enroll", { subject: String(d.subject || "").slice(0, 60) });
     if (d.op === "promote") Events.emitServer("pkschool:promote", {});
-    if (d.op === "buy") Events.emitServer("pkschool:buy", { id: String(d.id || "").slice(0, 40) });
+    if (d.op === "buy") Events.emitServer("pkschool:buy", { ...choice(d), wood: cut(d.wood), core: cut(d.core), flex: cut(d.flex), len: Number(d.len) || 0, price: Number(d.price) || 0 });
+    if (d.op === "try") Events.emitServer("pkschool:try", choice(d));
+    if (d.op === "untry") endHandCam();
   });
 }
 function closePanel(tell) {
   if (!panel) return;
   const p = panel;
   panel = null;
+  endHandCam();
   try { Web.focusView(p.id, false); } catch { /* ไม่เป็นไร */ }
   try { Web.destroyView(p.id); } catch { /* ปิดไปแล้ว */ }
   Events.emit("portkey:uiOpen", false);
   if (tell) { try { Events.emitServer("pkschool:close", {}); } catch { /* ไม่เป็นไร */ } }
 }
+
+// ---------------- ดูไม้จริงในมือ: กล้องซูมไปที่มือ ----------------
+const cut = (v) => String(v || "").slice(0, 40);
+const choice = (d) => ({ style: cut(d.style), styleColor: cut(d.styleColor), handle: cut(d.handle), handleColor: cut(d.handleColor) });
+let handCam = false;
+function startHandCam() {
+  try {
+    const me = LocalPlayer.getPosition(), w = LocalPlayer.getBonePosition("WandSocket");
+    if (!me || !w || !Camera.capture()) return false;
+    // วางกล้องด้านนอกของมือ หันเข้าหาตัว
+    let dx = w.x - me.x, dy = w.y - me.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 1) { dx = 1; dy = 0; } else { dx /= len; dy /= len; }
+    const position = { x: w.x + dx * 75, y: w.y + dy * 75, z: w.z + 12 };
+    const rotation = { pitch: (Math.atan2(-12, 75) * 180) / Math.PI, yaw: (Math.atan2(-dy, -dx) * 180) / Math.PI, roll: 0 };
+    Camera.clearLookAt();
+    Camera.activate({ position, rotation }, { duration: handCam ? 0 : 0.6 });
+    handCam = true;
+    return true;
+  } catch (e) { console.warn(`[${RES}] hand camera failed`, e); return false; }
+}
+function endHandCam() {
+  if (!handCam) return;
+  handCam = false;
+  try { if (Camera.active) Camera.restore({ duration: 0.4 }); } catch { /* ไม่เป็นไร */ }
+}
+Events.on("pkschool:tried", (raw) => {
+  const d = parse(raw); if (!d || !panel || panel.page !== "wand-shop") return;
+  const cam = d.ok ? startHandCam() : false;
+  try { Web.emit(panel.id, "sc:tried", { ok: !!d.ok && cam, msg: d.ok ? (cam ? "" : "เปลี่ยนไม้ในมือแล้ว แต่ซูมกล้องไม่ได้ ปิดหน้านี้เพื่อดูไม้") : String(d.msg || "") }); } catch { /* ไม่เป็นไร */ }
+});
+// แอดมินขอรหัสไม้ทั้งหมดที่เกมรู้จัก (สมุดภาคสนามของเกม หมวด WandStyle)
+Events.on("pkschool:askids", () => {
+  let ids = [], why = "";
+  try {
+    if (FieldGuide.ready && !FieldGuide.ready()) why = "สมุดภาคสนามของเกมยังไม่พร้อม";
+    else ids = (FieldGuide.collections("WandStyle") || []).map((x) => String(x.id)).slice(0, 1500);
+  } catch (e) { why = String((e && e.message) || e).slice(0, 50); }
+  try { Events.emitServer("pkschool:wandids", { ids, why }); } catch { /* ไม่เป็นไร */ }
+});
+Events.on("resourceStop", (name) => { if (name === RES) endHandCam(); });
 
 // ---------------- ข้อความจากเซิร์ฟ ----------------
 Events.on("pkschool:spots", (raw) => {

@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>ร้านไม้กายสิทธิ์</title>
+<!-- Portkey_School v1.1.0: หน้าร้านไม้กายสิทธิ์แบบ Ollivanders ในเกม · แท็บบน = ทรง / ด้าม / ชนิดไม้ / แกน · ซ้าย = สี · ล่าง = แบบ · กลาง = ไม้อันใหญ่ (วาดในหน้านี้ ไม่ใช่โมเดลของเกม) -->
+<style>
+@font-face{font-family:Taviraj;src:url("fonts/Taviraj-Bold.ttf");font-weight:700}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600 700}
+:root{--gold:#f0dc7c;--line:#b98f45;--txt:#ece4d0;--mut:#b3aa95;--glow:#52c4ff}
+*{box-sizing:border-box}
+html{font-size:min(1vw,1.7778vh)}
+html,body{height:100%;margin:0}
+body{color:var(--txt);font:1.25rem/1.45 Pridi,'Leelawadee UI',Tahoma,serif;overflow:hidden;user-select:none;position:relative}
+.bg{position:fixed;inset:0;background:radial-gradient(ellipse at 50% 50%,rgba(26,24,24,.82),rgba(7,7,9,.96) 75%);transition:opacity .4s}
+body.hand .bg{opacity:.0}
+body.hand .stage canvas,body.hand .box{opacity:0}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+button:disabled{cursor:default}
+button:focus-visible{outline:.15rem solid var(--glow);outline-offset:.2rem}
+h1,h2{font-family:Taviraj,Pridi,serif;font-weight:700;color:var(--gold);margin:0;text-align:center;text-shadow:0 .1rem .4rem #000}
+.rule{height:.1rem;background:linear-gradient(90deg,transparent,var(--line) 12%,var(--line) 88%,transparent);position:relative}
+.rule::before,.rule::after{content:"";position:absolute;top:-.3rem;width:.6rem;height:.6rem;border:.1rem solid var(--line);transform:rotate(45deg)}
+.rule::before{left:0}.rule::after{right:0}
+.top{position:absolute;top:2.2%;left:50%;transform:translateX(-50%);width:42rem;text-align:center}
+.top h1{font-size:1.75rem;line-height:1.5}
+.tabs{display:flex;justify-content:center;align-items:center;gap:1.3rem;margin-top:1rem}
+.tab{width:4.6rem;height:4.6rem;border-radius:50%;border:.18rem solid #46698f;background:rgba(12,20,32,.85);display:grid;place-items:center;position:relative}
+.tab svg{width:2.7rem;height:2.7rem;stroke:var(--txt);fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.tab.on{border-color:var(--gold);background:#6b5c26;box-shadow:0 0 1.2rem rgba(240,220,124,.45)}
+.key{border:.1rem solid var(--mut);border-radius:.4rem;padding:.05rem .6rem;font-size:1.1rem;color:var(--txt);background:rgba(0,0,0,.45);min-width:2.2rem}
+.left{position:absolute;left:4.2%;top:15.5%;width:13rem}
+.left h2{font-size:1.5rem;margin-bottom:.3rem}
+.vars{display:flex;flex-direction:column;align-items:center;gap:1rem;margin-top:.9rem}
+.sw{width:5.3rem;height:5.3rem;border:.16rem solid #6f6a5e;border-radius:.25rem;overflow:hidden;position:relative}
+.sw canvas{width:100%;height:100%;display:block}
+.on.sw,.on.tile,.on.opt{border-color:var(--glow);box-shadow:0 0 .9rem rgba(82,196,255,.75),inset 0 -1.6rem 1.6rem -.8rem rgba(82,196,255,.6)}
+.stage{position:absolute;left:50%;top:41%;width:72rem;height:30rem;transform:translate(-50%,-50%);pointer-events:none}
+.stage canvas{position:absolute;left:50%;top:50%;width:70rem;transform:translate(-50%,-50%) rotate(-13.5deg);filter:drop-shadow(0 1.5rem 1.2rem rgba(0,0,0,.75))}
+.wood .stage{transform:translate(-50%,-50%) scale(.78)}
+.box{position:absolute;left:50%;top:52%;width:56rem;height:15rem;transform:translate(-50%,-50%) perspective(60rem) rotateX(38deg) rotateZ(3deg);border:1rem solid #17211d;border-radius:.6rem;background:repeating-linear-gradient(94deg,rgba(0,0,0,.25) 0 1.2rem,transparent 1.2rem 3.1rem),linear-gradient(#0d1a4a,#142a78 55%,#0c1740);box-shadow:0 2rem 3rem rgba(0,0,0,.7),inset 0 0 2.5rem #000;opacity:.8}
+.low{position:absolute;left:50%;top:62.5%;transform:translateX(-50%);width:57rem}
+.low h2{font-size:1.65rem;line-height:1.7}
+.low .cap{width:54rem;margin:0 auto}
+.row{display:flex;justify-content:center;gap:1rem;margin-top:1.1rem}
+.row.sm{gap:.4rem}.row.sm .tile{width:3.66rem}
+.tile{width:5.4rem;height:10.4rem;border:.16rem solid #6f6a5e;border-radius:.3rem;background:radial-gradient(#6b6b6d,#2c2c2f);position:relative;overflow:hidden;flex:none}
+.tile canvas{position:absolute;left:50%;top:50%;width:11rem;transform:translate(-50%,-50%) rotate(-64deg)}
+.tile.g canvas{width:21rem;transform:translate(-50%,-50%) rotate(-68deg) translateX(36%)}
+.pr{position:absolute;right:.2rem;top:.1rem;font-size:1rem;line-height:1.3;color:var(--gold);background:rgba(0,0,0,.6);border-radius:.3rem;padding:0 .4rem}
+.opts{display:grid;grid-template-columns:repeat(8,1fr);gap:.4rem;margin-top:.7rem;max-height:14.8rem;overflow:auto;padding:.3rem}
+.opts.three{grid-template-columns:repeat(3,16rem);justify-content:center;gap:1rem}
+.opt{border:.13rem solid #6f6a5e;border-radius:.3rem;background:rgba(20,20,24,.85);min-height:2.4rem;padding:.15rem .3rem;font-size:1.05rem;line-height:1.3}
+.three .opt{min-height:5rem;font-size:1.4rem}
+.side{position:absolute;right:3%;top:15.5%;width:19rem}
+.side h2{font-size:1.5rem;margin-bottom:.3rem}
+.side .flex{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.8rem;max-height:23rem;overflow:auto;padding:.3rem}
+.len{display:flex;align-items:center;justify-content:center;gap:1rem;margin:.6rem 0 1.4rem;font-size:1.5rem}
+.step{width:3rem;height:3rem;border:.13rem solid var(--line);border-radius:50%;font-size:1.6rem;line-height:1}
+.sum{position:absolute;left:3.4%;bottom:4%;width:17rem;font-size:1.15rem;color:var(--mut)}
+.sum b{color:var(--txt);font-weight:600}
+.buy{position:absolute;right:3%;bottom:4%;width:17rem;text-align:right}
+.price{font-family:Taviraj,Pridi,serif;font-size:2rem;color:var(--gold);line-height:1.3}
+.go{margin-top:.6rem;border:.13rem solid var(--line);border-radius:.3rem;background:rgba(60,46,18,.85);padding:.6rem 1.8rem;font-size:1.4rem;font-weight:600;color:var(--gold)}
+.go:hover:not(:disabled),.see:hover,.tab:hover,.opt:hover,.tile:hover,.sw:hover{filter:brightness(1.25)}
+.go:disabled{opacity:.45}
+.see{position:absolute;left:50%;top:57.5%;transform:translateX(-50%);border:.1rem solid var(--line);border-radius:2rem;background:rgba(0,0,0,.6);padding:.25rem 1.4rem;font-size:1.1rem;z-index:2}
+.msg{position:absolute;left:50%;top:18.5%;z-index:2;transform:translateX(-50%);font-size:1.35rem;font-weight:600;max-width:44rem;text-align:center;text-shadow:0 0 .5rem #000}
+.ok{color:#9fe39a}.bad{color:#ff9c86}
+.x{position:absolute;right:3%;top:3%;font-size:1.15rem;color:var(--mut)}
+.x span{margin-left:.5rem}
+::-webkit-scrollbar{width:.5rem}::-webkit-scrollbar-thumb{background:var(--line);border-radius:.3rem}
+</style></head><body><div class="bg"></div><div id="app"></div>
+<script>
+(() => {
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  const app = document.getElementById("app");
+
+  // ---------------- วาดไม้ (ภาพประกอบตามชื่อทรง/ด้าม) ----------------
+  const TAU = Math.PI * 2, HANDLE = 0.27;
+  const bump = (t, at, w) => Math.exp(-(((t - at) / w) ** 2));
+  const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+    return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
+  const wave = (x) => 0.5 + 0.5 * Math.sin(x);
+  // แต่ละแบบคืน { r: ความหนาเพิ่ม, d: ความลึกลาย, y: ความคด, c: สลับสี 0-1 } ที่ตำแหน่ง t (0 โคน - 1 ปลาย) มุม a
+  const BODY = {
+    notched: (t) => ({ r: 0.55 * bump(t, 0.3, 0.018) + 0.22 * bump(t, 0.36, 0.03) + 0.2 * bump(t, 0.62, 0.02), y: 9 * Math.sin(t * 7) + 5 * Math.sin(t * 17) }),
+    classic: (t) => ({ r: 0.18 * bump(t, HANDLE, 0.008) }),
+    softspiral: (t, a) => ({ d: 0.1 * Math.sin(a + t * 60) }),
+    spiral: (t, a) => ({ d: 0.24 * Math.sin(a + t * 95), r: 0.05 }),
+    stalk: (t) => ({ r: 0.3 * [0.36, 0.48, 0.6, 0.72, 0.84].reduce((s, k) => s + bump(t, k, 0.007), 0) }),
+    ringed: (t) => ({ r: 0.16 * wave(t * 230) }),
+    crookedspiral: (t, a) => ({ d: 0.18 * Math.sin(a + t * 70), y: 12 * Math.sin(t * 9 + 1) }),
+    natural: (t, a) => ({ r: 0.3 * noise(t * 16, 3) - 0.1, d: 0.12 * noise(t * 30, a * 2), y: 7 * Math.sin(t * 11) }),
+  };
+  const GRIP = {
+    shell: (u, a) => ({ r: 0.55 * Math.sin(u * Math.PI) ** 0.7, d: 0.12 * Math.sin(a * 9) }),
+    sabre: (u) => ({ r: 0.25 * Math.sin(u * Math.PI) + 0.5 * bump(u, 0.97, 0.03), y: 14 * Math.sin(u * Math.PI) }),
+    arrow: (u, a) => ({ r: 0.25, d: 0.14 * Math.sin(u * 60 + Math.abs(Math.cos(a)) * 5), c: wave(u * 60 + Math.abs(Math.cos(a)) * 5) }),
+    basketweave: (u, a) => ({ r: 0.35, d: 0.13 * Math.sin(u * 50 + a * 4) * Math.sin(u * 50 - a * 4) }),
+    checkerboard: (u, a) => ({ r: 0.3, c: Math.sin(u * 45) * Math.sin(a * 5) > 0 ? 1 : 0 }),
+    corkscrew: (u, a) => ({ r: 0.3, d: 0.32 * Math.sin(a + u * 38), c: wave(a + u * 38) }),
+    regal: (u, a) => ({ r: 0.2 + 0.6 * bump(u, 0.04, 0.05) + 0.4 * bump(u, 0.95, 0.03) + 0.25 * bump(u, 0.5, 0.05), d: 0.06 * Math.sin(a * 6) }),
+    column: (u, a) => ({ r: 0.2 + 0.4 * bump(u, 0.05, 0.05) + 0.4 * bump(u, 0.95, 0.04), d: 0.1 * Math.sin(a * 10) }),
+    orbicular: (u) => ({ r: 0.75 * Math.abs(Math.sin(u * Math.PI * 4)) }),
+    swirl: (u, a) => ({ r: 0.35, d: 0.05 * Math.sin(a * 2 + u * 24), c: wave(a * 2 + u * 24) }),
+    imperial: (u) => ({ r: 0.25 + 0.35 * bump(u, 0.05, 0.04) + 0.35 * bump(u, 0.5, 0.03) + 0.35 * bump(u, 0.95, 0.04), c: bump(u, 0.05, 0.05) + bump(u, 0.5, 0.04) + bump(u, 0.95, 0.05) }),
+    celestial: (u, a) => ({ r: 0.35 + 0.2 * bump(u, 0.96, 0.03), c: hash(Math.floor(u * 16), Math.floor(a * 3.2)) > 0.6 ? Math.max(0, 1 - Math.hypot((u * 16) % 1 - 0.5, (a * 3.2) % 1 - 0.5) * 3.2) * 1.6 : 0 }),
+    botanical: (u, a) => ({ r: 0.35, d: 0.18 * Math.sin(u * 34 + Math.cos(a) * 4) * Math.cos(a * 2) }),
+    avian: (u, a) => ({ r: 0.4 * Math.sin(u * Math.PI * 0.9 + 0.2), d: 0.13 * Math.sin(u * 55 + Math.abs(Math.sin(a * 4)) * 3) }),
+  };
+  const ACCENT = { checkerboard: 1.7, imperial: 0, celestial: 0 };   // 0 = ลายสีทอง
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(String(h).slice(i, i + 2), 16) || 0);
+  /** วาดไม้แนวนอนลง canvas กว้าง W */
+  function drawWand(cv, body, bHex, grip, hHex, W) {
+    const H = Math.round(W * 0.13), g = cv.getContext && cv.getContext("2d");
+    cv.width = W; cv.height = H;
+    if (!g) return;
+    const im = g.createImageData(W, H), px = im.data, B = rgb(bHex), G = rgb(hHex);
+    const fb = BODY[body] || BODY.classic, fg = GRIP[grip] || (() => ({ r: 0.2 })), k = W / 1000;
+    const L = [-0.35, -0.75, 0.56];
+    for (let x = 0; x < W; x++) {
+      const t = x / (W - 1), isG = t < HANDLE, u = t / HANDLE;
+      const cap = Math.min(1, Math.sqrt(t / 0.012), Math.sqrt((1 - t) / 0.006));   // ปลายมน
+      const at = (a) => (isG ? fg(u, a) : fb(t, a));
+      const mid = at(Math.PI / 2), bend = fb(t, 0).y || 0;
+      const R = (isG ? 15.5 : 13.5 - 9.5 * ((t - HANDLE) / (1 - HANDLE))) * (1 + (mid.r || 0)) * cap * k;
+      const cy = H / 2 + (bend + (isG ? (mid.y || 0) : 0)) * k;
+      for (let y = Math.max(0, Math.floor(cy - R - 1)); y <= Math.min(H - 1, Math.ceil(cy + R + 1)); y++) {
+        const v = (y - cy) / Math.max(R, 0.5), edge = Math.max(0, Math.min(1, (1 - Math.abs(v)) * R + 0.5));
+        if (!edge) continue;
+        const vv = Math.max(-1, Math.min(1, v)), a = Math.asin(vv) + Math.PI / 2, s = at(a), e = 0.004;
+        const dA = ((at(a + 0.05).d || 0) - (s.d || 0)) / 0.05, sT = isG ? fg(u + e / HANDLE, a) : fb(t + e, a);
+        const dT = (((sT.d || 0) - (s.d || 0)) + ((sT.r || 0) - (s.r || 0))) / e * 0.022;
+        let nx = -dT * 1.2, ny = vv - dA * 0.9 * Math.sqrt(1 - vv * vv), nz = Math.sqrt(Math.max(0, 1 - vv * vv)) + 0.05;
+        const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+        const dif = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        const spec = Math.pow(Math.max(0, 2 * dif * nz - L[2]), 22) * (isG ? 0.5 : 0.28);
+        const grain = 0.72 + 0.32 * noise(t * 46, a * 7) + 0.18 * noise(t * 200, a * 26) + 0.9 * (s.d || 0);
+        let C = isG ? G : B;
+        if (isG && s.c) { const m = Math.min(1, s.c), acc = ACCENT[grip] === 0 ? [214, 176, 92] : C.map((q) => Math.min(255, q * (ACCENT[grip] || 1.55) + 14)); C = C.map((q, i) => q * (1 - m) + acc[i] * m); }
+        const light = 0.2 + 1.05 * dif, o = (y * W + x) * 4;
+        for (let i = 0; i < 3; i++) px[o + i] = Math.min(255, C[i] * grain * light + 255 * spec);
+        px[o + 3] = 255 * edge;
+      }
+    }
+    g.putImageData(im, 0, 0);
+  }
+  function drawSwatch(cv, hex) {
+    const g = cv.getContext && cv.getContext("2d"), N = 96; cv.width = cv.height = N;
+    if (!g) return;
+    const im = g.createImageData(N, N), C = rgb(hex);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const n = 0.72 + 0.42 * noise(x / 5, y / 40) + 0.2 * noise(x / 1.5, y / 22), o = (y * N + x) * 4;
+      for (let i = 0; i < 3; i++) im.data[o + i] = Math.min(255, C[i] * n);
+      im.data[o + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+  }
+
+  // ---------------- สถานะ ----------------
+  const ICON = {
+    style: '<path d="M4 20 17 7M8 22 21 9M3 14 14 3"/>', handle: '<path d="M3 21 12 12M12 12l3-3M10 9l5 5M14 8a3 3 0 1 1 4 3 3 3 0 0 1-4-3zM18 6l3-3"/>',
+    wood: '<path d="M4 20 14 10M14 10V4M14 10h6M9 15V9M9 15h6"/>', core: '<circle cx="14" cy="10" r="5"/><path d="M14 5v10M9 10h10M4 20l6-6"/>' };
+  const TITLE = { style: "ทรงไม้", handle: "ด้ามไม้", wood: "ชนิดไม้และความยาว", core: "แกนไม้" };
+  let D = null, tab = "style", busy = false, msg = { t: "", ok: true }, hand = false, waiting = false;
+  const P = { style: "", styleColor: "", handle: "", handleColor: "", wood: "", core: "", flex: "", len: 11 };
+  const tabsOf = () => (!D.have && D.rule !== "random" ? ["style", "handle", "wood", "core"] : ["style", "handle"]);
+  const part = (kind) => { const l = kind === "style" ? D.styles : D.handles; return l.find((x) => x.key === P[kind]) || null; };
+  const color = (kind) => { const x = part(kind); return x ? x.colors.find((c) => c.code === P[kind + "Color"]) || null : null; };
+  function fix() {   // ให้ตัวเลือกยังอยู่ในรายการเสมอ (แอดมินอาจเพิ่งปิดขาย)
+    for (const kind of ["style", "handle"]) {
+      const l = kind === "style" ? D.styles : D.handles;
+      if (!part(kind)) P[kind] = l.length ? l[0].key : "";
+      if (!color(kind)) { const x = part(kind); P[kind + "Color"] = x ? x.colors[0].code : ""; }
+    }
+    if (!D.woods.some((w) => w[0] === P.wood)) P.wood = (D.woods.find((w) => w[0] === "Holly") || D.woods[0])[0];
+    if (!D.cores.includes(P.core)) P.core = D.cores[0];
+    if (!D.flexes.includes(P.flex)) P.flex = D.flexes[4] || D.flexes[0];
+    if (!tabsOf().includes(tab)) tab = "style";
+  }
+  const price = () => (part("style") ? part("style").price : 0) + (part("handle") ? part("handle").price : 0);
+  const pickLook = () => ({ style: P.style, styleColor: P.styleColor, handle: P.handle, handleColor: P.handleColor });
+
+  function low() {
+    const cap = (t) => `<div class="cap"><div class="rule" style="width:20rem;margin:0 auto"></div><h2>${esc(t)}</h2><div class="rule"></div></div>`;
+    if (tab === "style" || tab === "handle") {
+      const l = tab === "style" ? D.styles : D.handles, x = part(tab), c = color(tab);
+      return cap(`${x.name} – ${c.name}`) + `<div class="row ${l.length > 12 ? "sm" : ""}">${l.map((s, i) => `<button class="tile ${tab === "handle" ? "g " : ""}${s.key === P[tab] ? "on" : ""}" title="${esc(s.name)}" aria-label="${esc(s.name)}" data-op="part" data-v="${esc(s.key)}"><canvas data-tile="${i}"></canvas>${s.price ? `<span class="pr">${esc(s.price)}</span>` : ""}</button>`).join("")}</div>`;
+    }
+    if (tab === "wood") {
+      const w = D.woods.find((k) => k[0] === P.wood);
+      return cap(`${w[1]} (${w[0]})`) + `<div class="opts">${D.woods.map((k) => `<button class="opt ${k[0] === P.wood ? "on" : ""}" data-op="set" data-k="wood" data-v="${esc(k[0])}">${esc(k[1])}</button>`).join("")}</div>`;
+    }
+    return cap(P.core) + `<div class="opts three">${D.cores.map((k) => `<button class="opt ${k === P.core ? "on" : ""}" data-op="set" data-k="core" data-v="${esc(k)}">${esc(k)}</button>`).join("")}</div>`;
+  }
+  function render() {
+    if (!D) return;
+    const old = { flex: 0, opts: 0 };
+    for (const k of Object.keys(old)) { const el = app.querySelector("." + k); if (el) old[k] = el.scrollTop; }
+    document.body.classList.toggle("hand", hand); document.body.classList.toggle("wood", tab === "wood");
+    if (!D.styles.length || !D.handles.length) {
+      app.innerHTML = `<div class="top"><h1>${esc(D.shop)}</h1><div class="rule"></div></div><div class="msg bad">ร้านยังไม่มีไม้ขาย</div><button class="x" data-op="close">ปิด <span class="key">Esc</span></button>`;
+      return;
+    }
+    fix();
+    const T = tabsOf(), kind = tab === "handle" ? "handle" : "style", vars = part(kind).colors, first = !D.have, w = D.woods.find((k) => k[0] === P.wood), sum = price();
+    app.innerHTML = `<div class="top"><h1>${esc(TITLE[tab])}</h1><div class="rule"></div><div class="tabs"><span class="key">Q</span>${T.map((k) => `<button class="tab ${k === tab ? "on" : ""}" data-op="tab" data-v="${k}" title="${esc(TITLE[k])}" aria-label="${esc(TITLE[k])}"><svg viewBox="0 0 24 24">${ICON[k]}</svg></button>`).join("")}<span class="key">E</span></div></div>
+      <button class="x" data-op="close">ปิด<span class="key">Esc</span></button>
+      ${tab === "style" || tab === "handle" ? `<div class="left"><h2>สี</h2><div class="rule"></div><div class="vars">${vars.map((c, i) => `<button class="sw ${c.code === P[kind + "Color"] ? "on" : ""}" title="${esc(c.name)}" aria-label="${esc(c.name)}" data-op="color" data-v="${esc(c.code)}"><canvas data-sw="${i}"></canvas></button>`).join("")}</div></div>` : ""}
+      ${tab === "wood" ? `<div class="side"><h2>ความยาว</h2><div class="rule"></div><div class="len"><button class="step" data-op="len" data-v="-1" aria-label="สั้นลง">−</button><span>${esc(P.len)} นิ้ว</span><button class="step" data-op="len" data-v="1" aria-label="ยาวขึ้น">+</button></div>
+        <h2>ความยืดหยุ่น</h2><div class="rule"></div><div class="flex">${D.flexes.map((f) => `<button class="opt ${f === P.flex ? "on" : ""}" data-op="set" data-k="flex" data-v="${esc(f)}">${esc(f)}</button>`).join("")}</div></div>` : ""}
+      <div class="stage"><div class="box"></div><canvas id="big"></canvas></div>
+      <button class="see" data-op="${hand ? "untry" : "try"}" ${waiting ? "disabled" : ""}>${waiting ? "กำลังเปลี่ยนไม้ในมือ…" : hand ? "กลับไปดูภาพวาด" : "ดูไม้จริงในมือ"}</button>
+      <div class="low">${low()}</div>
+      <div class="sum">${first ? (D.rule === "random" ? "ชนิดไม้ แกน และความยาว: <b>ไม้จะเลือกให้คุณเอง</b>" : `<b>ไม้${esc(w[1])}</b> · แกน<b>${esc(P.core)}</b><br>${esc(P.len)} นิ้ว · ${esc(P.flex)}`)
+        : `ไม้ของคุณ: <b>${esc(D.have)}</b>${D.current ? `<br>แบบที่ถืออยู่: ${esc(D.current)}` : ""}`}</div>
+      <div class="buy"><div class="rule"></div><div class="price">${esc(sum)} ${esc(D.cur)}</div><div style="font-size:1.1rem;color:var(--mut)">คุณมี ${esc(D.balance)} ${esc(D.cur)}</div>
+        <button class="go" data-op="buy" ${busy || D.balance < sum ? "disabled" : ""}>${D.balance < sum ? "เงินไม่พอ" : first ? "ซื้อไม้" : "ซื้อสกินไม้"}</button></div>
+      <div class="msg ${msg.ok ? "ok" : "bad"}" role="status">${esc(msg.t)}</div>`;
+    for (const k of Object.keys(old)) { const el = app.querySelector("." + k); if (el) el.scrollTop = old[k]; }
+    const sc = color("style"), hc = color("handle");
+    const big = document.getElementById("big"); if (big) drawWand(big, P.style, sc.hex, P.handle, hc.hex, 1400);
+    app.querySelectorAll("canvas[data-sw]").forEach((cv) => drawSwatch(cv, vars[Number(cv.dataset.sw)].hex));
+    app.querySelectorAll("canvas[data-tile]").forEach((cv) => {
+      const i = Number(cv.dataset.tile);
+      if (tab === "style") { const s = D.styles[i], c = s.key === P.style ? sc : s.colors[0]; drawWand(cv, s.key, c.hex, P.handle, hc.hex, 260); }
+      else { const h = D.handles[i], c = h.key === P.handle ? hc : h.colors[0]; drawWand(cv, P.style, sc.hex, h.key, c.hex, 460); }
+    });
+  }
+  function look() { if (hand) { hand = false; send("sc:act", { op: "untry" }); } }   // เปลี่ยนแบบ = กลับไปภาพวาดก่อน
+  function go(op, d) {
+    if (op === "close") return send("sc:close", {});
+    if (op === "tab") tab = d.v;
+    if (op === "part") { P[tab] = d.v; P[tab + "Color"] = ""; look(); }
+    if (op === "color") { P[(tab === "handle" ? "handle" : "style") + "Color"] = d.v; look(); }
+    if (op === "set") P[d.k] = d.v;
+    if (op === "len") P.len = Math.max(D.len[0], Math.min(D.len[1], P.len + Number(d.v) * D.len[2]));
+    if (op === "try") { waiting = true; msg = { t: "", ok: true }; send("sc:act", { op: "try", ...pickLook() }); setTimeout(() => { if (waiting) { waiting = false; msg = { t: "เกมไม่ตอบ ลองใหม่อีกครั้ง", ok: false }; render(); } }, 28000); return render(); }
+    if (op === "untry") { look(); return render(); }
+    if (op === "buy") {
+      look(); busy = true; msg = { t: "กำลังส่ง…", ok: true };
+      send("sc:act", { op: "buy", ...pickLook(), wood: P.wood, core: P.core, flex: P.flex, len: P.len, price: price() });
+      setTimeout(() => { if (busy) { busy = false; msg = { t: "", ok: true }; render(); } }, 10000);
+      return render();
+    }
+    msg = { t: "", ok: true };
+    render();
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-op]"); if (b && !b.disabled) go(b.dataset.op, b.dataset); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return send("sc:close", {});
+    const step = e.code === "KeyQ" ? -1 : e.code === "KeyE" ? 1 : 0;
+    if (step && D && D.styles.length && D.handles.length) { const T = tabsOf(); go("tab", { v: T[(T.indexOf(tab) + step + T.length) % T.length] }); }
+  });
+  on("sc:data", (d) => { D = d; busy = false; render(); });
+  on("sc:msg", (d) => { msg = { t: String(d.msg || ""), ok: d.ok !== false }; busy = false; render(); });
+  on("sc:tried", (d) => { if (!waiting) { if (d.ok) send("sc:act", { op: "untry" }); return; } waiting = false; hand = !!d.ok; msg = { t: d.ok ? "" : String(d.msg || ""), ok: false }; render(); });
+  send("sc:ready", {});
+})();
+</script>
+</body></html>

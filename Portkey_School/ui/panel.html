@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>ลงทะเบียนเรียน</title>
-<!-- Portkey_School v1.0.0: กระดาษเก่า ฟอนต์ Pridi เคอร์เซอร์ขนนก (แบบหน้าคัดสรรบ้าน) · ลงทะเบียนวิชา / เลื่อนชั้น / ร้านไม้กายสิทธิ์ -->
+<!-- Portkey_School v1.1.0: กระดาษเก่า ฟอนต์ Pridi เคอร์เซอร์ขนนก (แบบหน้าคัดสรรบ้าน) · ลงทะเบียนวิชา / เลื่อนชั้น (ร้านไม้อยู่ที่ wand-shop.html) -->
 <style>
 @font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
 @font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600 700}
@@ -58,18 +58,9 @@ h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-al
       <div class="sub" style="font-size:15px">ลงแล้วถอนไม่ได้ ต้องเรียนให้จบ</div>
       <div class="list">${rows}</div>${others}${pr}`;
   }
-  function wand(d) {
-    const money = `<div class="sub" style="font-size:15px">เงินของคุณ: ${esc(d.money)} ${esc(d.sName)} · ${esc(d.galleon)} ${esc(d.gName)}</div>`;
-    if (d.have) return `<div class="eye">ร้าน ${esc(d.shop)}</div><h1>ไม้กายสิทธิ์ของคุณ</h1><div class="sub" style="font-size:19px;color:var(--ink)">${esc(d.have)}</div><div class="sub">มีได้อันเดียวต่อตัวละคร</div>`;
-    if (d.rule === "random") return `<div class="eye">ร้าน ${esc(d.shop)}</div><h1>ไม้เป็นผู้เลือกพ่อมด</h1><div class="sub">ยื่นมือออกไป แล้วให้ไม้เลือกคุณ</div>${money}
-      <div class="foot"><button class="go" data-op="buy" data-v="" ${busy ? "disabled" : ""}>ให้ไม้เลือกฉัน (${esc(d.random.price)} ${esc(d.random.cur)})</button></div>`;
-    const rows = d.wands.map((w) => `<div class="it"><span class="n">${esc(w.text)}</span><span class="s">${esc(w.price)} ${esc(w.cur)}</span><button class="go" data-op="buy" data-v="${esc(w.id)}" ${busy ? "disabled" : ""}>ซื้อ</button></div>`).join("")
-      || `<div class="sub">ร้านยังไม่มีไม้</div>`;
-    return `<div class="eye">ร้าน ${esc(d.shop)}</div><h1>เลือกไม้กายสิทธิ์</h1>${money}<div class="sub" style="font-size:15px">มีได้อันเดียว ให้คนอื่นหรือทิ้งไม่ได้</div><div class="list">${rows}</div>`;
-  }
   function render() {
     if (!D) return;
-    $("pn").innerHTML = (D.mode === "wand" ? wand(D) : reg(D))
+    $("pn").innerHTML = reg(D)
       + `<div class="msg ${msg.ok ? "ok" : "bad"}">${esc(msg.t)}</div><div class="foot"><button class="ghost" data-op="close">ปิด (Esc)</button></div>`;
   }
   document.addEventListener("click", (e) => {
@@ -78,7 +69,7 @@ h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-al
     const op = b.dataset.op;
     if (op === "close") { send("sc:close", {}); return; }
     busy = true; msg = { t: "กำลังส่ง…", ok: true }; render();
-    send("sc:act", op === "enroll" ? { op, subject: b.dataset.v } : op === "buy" ? { op, id: b.dataset.v } : { op });
+    send("sc:act", op === "enroll" ? { op, subject: b.dataset.v } : { op });
     setTimeout(() => { if (busy) { busy = false; render(); } }, 3000);
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") send("sc:close", {}); });

@@ -9,11 +9,12 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkschool-"));
 process.env.PKSCHOOL_DATA_DIR = DATA;
 
 // ---- ตัวจับเวลา: เก็บไว้ แล้วสั่งรันเอง ----
-let timers = [];
-global.setTimeout = (fn) => { timers.push(fn); return timers.length; };
-global.clearTimeout = () => {};
+let timers = [], tid = 0;
+global.setTimeout = (fn, ms) => { timers.push({ id: ++tid, fn, ms: ms || 0 }); return tid; };
+global.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
 global.setInterval = () => 1; global.clearInterval = () => {};
-const flush = () => { for (let i = 0; i < 10 && timers.length; i++) { const t = timers; timers = []; t.forEach((f) => f()); } };
+/** รันเฉพาะตัวจับเวลาที่สั้นกว่า max มิลลิวินาที (ไม่ใส่ = ทั้งหมด) */
+const flush = (max = Infinity) => { for (let i = 0; i < 10; i++) { const run = timers.filter((t) => t.ms <= max); if (!run.length) return; timers = timers.filter((t) => t.ms > max); run.forEach((t) => t.fn()); } };
 console.log = () => {}; console.warn = () => {};
 const errors = []; console.error = (...a) => errors.push(a.join(" "));
 
@@ -33,6 +34,11 @@ global.Imports = { get: (n) => (n === "hmp-core" ? { characters: { active: (p) =
 function mkPlayer(id, nick, cid, at) {
   const p = { id, nickname: nick, connected: true, sent: [], admin: false, position: { ...(at || { x: 0, y: 0, z: 0 }) }, location() { return { ...this.position, yaw: 90, areaId: "Overland" }; },
     emit(ev, data) { this.sent.push([ev, JSON.parse(data)]); } };
+  // หน้าตาตัวละคร: setLook เปลี่ยนทั้งก้อน แล้วเกมแจ้ง playerAppearanceChanged
+  p.look = { format: "arcanemp-look", version: 6, gender: "male", presets: { hairStyle: "H1" }, gear: ["GA_x"], house: "Slytherin", wandStyle: "GAME_BASE" };
+  p.sets = 0; p.transmog = ""; p.badRows = [];
+  p.getLook = () => p.look; p.getTransmog = () => p.transmog;
+  p.setLook = (look, cb) => { p.sets++; const l = { ...look }; if (p.badRows.includes(l.wandStyle)) delete l.wandStyle; p.look = Object.freeze(l); fire("playerAppearanceChanged", p, p.look, p.sets); cb(null, { revision: p.sets }); };
   if (cid) active.set(id, cid);
   return p;
 }
@@ -45,7 +51,15 @@ const sixski = { registerPerms: (res, list) => { for (const [k] of list) perms.a
   can: (p, perm) => !!p.admin && perms.has(perm), log: (...a) => logs.push(a), refreshPage() {}, sidOf: (p) => p.id };
 // Portkey_Bag (เงินผูกกับผู้เล่น)
 const money = new Map(), gal = new Map(), virtuals = new Map();
-const bagApi = { item: () => null, currency: () => "ซิกเกิ้ล", galleonName: () => "เกลเลียน", money: (p) => money.get(p.id) || 0, galleon: (p) => gal.get(p.id) || 0,
+const catalog = {}, held = new Map(), menus = new Map(), hooks = [];
+const holds = (p) => { if (!held.has(p.id)) held.set(p.id, {}); return held.get(p.id); };
+const changedBag = (p) => hooks.forEach((f) => f(p));
+const bagApi = { ensureCategory: () => true, items: () => Object.entries(catalog).map(([id, d]) => ({ id, ...d })), count: (p, id) => holds(p)[id] || 0, onChange: (f) => hooks.push(f),
+  registerItem: (id, d) => { if (!/^[a-z0-9_]{2,40}$/.test(id) || d.label.length > 40 || d.desc.length > 200) return false; catalog[id] = d; return true; },
+  canAdd: (p, id, n) => (p.full ? { ok: false, msg: "กระเป๋าเต็ม" } : (holds(p)[id] || 0) + n > catalog[id].maxStack ? { ok: false, msg: "เต็มสแตค" } : { ok: true }),
+  give: (p, id, n) => { holds(p)[id] = (holds(p)[id] || 0) + n; changedBag(p); return { ok: true }; },
+  registerItemMenu: (id, m) => menus.set(id, m), unregisterItemMenu: (id) => menus.delete(id),
+  item: () => null, currency: () => "ซิกเกิ้ล", galleonName: () => "เกลเลียน", money: (p) => money.get(p.id) || 0, galleon: (p) => gal.get(p.id) || 0,
   takeMoney: (p, n) => { if ((money.get(p.id) || 0) < n) return false; money.set(p.id, money.get(p.id) - n); return true; },
   addGalleon: (p, n) => { const v = (gal.get(p.id) || 0) + n; if (v < 0) return false; gal.set(p.id, v); return true; },
   refreshBag() {}, images: () => [{ path: "img/items/wand.png", name: "wand" }],
@@ -250,44 +264,239 @@ test("ยังไม่มีไม้: เข้าพิธีคัดสร
   assert.match(gates.get("Portkey_School")(alice), /ต้องมีไม้กายสิทธิ์/);
 });
 
-test("ซื้อไม้: เงินไม่พอ = ซื้อไม่ได้ · พอ = ได้ไม้ในกระเป๋า · ซื้ออันที่สองไม่ได้", () => {
+// ---- ร้านไม้แบบใหม่ ----
+const order = (style, sc, handle, hc, more) => ({ style, styleColor: sc, handle, handleColor: hc, wood: "Holly", core: "ขนนกฟีนิกซ์", flex: "ยืดหยุ่น", len: 11.25, ...more });
+const A1 = order("notched", "T001_M01", "shell", "H001_M01"), A2 = order("stalk", "T005_M02", "celestial", "H012_M02");
+const ROW1 = "T001_M01_H001_M01", ROW2 = "T005_M02_H012_M02", ITEM2 = "wandskin_t005_m02_h012_m02";
+const wand = (t, d) => pages.get("wand").act(boss, t, d);
+const msgOf = (p) => last(p, "pkschool:msg").msg;
+const useItem = (p, id) => menus.get("pkschool_wandskin").run(p, id, "wear");
+
+test("หน้าร้าน: ไม้ครบ 8 ทรง 24 สี และด้าม 14 ตระกูล 42 แบบ รหัสไม่ซ้ำ", () => {
   alice.position = { x: 5100, y: 5000, z: 0 };
   fromClient("pkschool:use", alice, { id: "shop" });
   const v = last(alice, "pkschool:open");
   assert.strictEqual(v.mode, "wand");
-  assert.ok(v.wands.length >= 1);
-  const w = S.cfg.wands[0];
-  fromClient("pkschool:buy", alice, { id: w.id });
-  assert.match(last(alice, "pkschool:msg").msg, /เกลเลียนไม่พอ/);
-  gal.set(alice.id, 10);
-  fromClient("pkschool:buy", alice, { id: w.id });
-  assert.match(last(alice, "pkschool:msg").msg, /ได้ ไม้โอ๊ก/);
-  assert.strictEqual(gal.get(alice.id), 10 - w.price);
-  fromClient("pkschool:buy", alice, { id: S.cfg.wands[1].id });
-  assert.match(last(alice, "pkschool:msg").msg, /มีได้อันเดียว/);
-  const items = virtuals.get("school").list(alice);
-  assert.strictEqual(items.length, 1);
-  assert.match(items[0].desc, /ให้คนอื่นหรือทิ้งไม่ได้/);
+  const codes = (l) => new Set(l.flatMap((x) => x.colors.map((c) => c.code)));
+  assert.deepStrictEqual([v.styles.length, codes(v.styles).size, v.handles.length, codes(v.handles).size], [8, 24, 14, 42]);
+  assert.deepStrictEqual([v.woods.length, v.cores.length, v.flexes.length, v.have], [38, 3, 19, ""]);
+});
+
+test("ซื้อไม้ครั้งแรก: เงินไม่พอ/ราคาเปลี่ยน = ไม่ได้ · พอ = ได้ไม้และไม้ในมือเปลี่ยนทันที โดยหน้าตาส่วนอื่นอยู่ครบ", () => {
+  fromClient("pkschool:buy", alice, A1);
+  assert.match(msgOf(alice), /เกลเลียนไม่พอ/);
+  gal.set(alice.id, 50);
+  fromClient("pkschool:buy", alice, { ...A1, price: 1 });
+  assert.match(msgOf(alice), /ราคาเพิ่งเปลี่ยน/);
+  fromClient("pkschool:buy", alice, { ...A1, wood: "ไม้ปลอม" });
+  assert.match(msgOf(alice), /ให้ครบก่อน/);
+  assert.strictEqual(gal.get(alice.id), 50);
+  fromClient("pkschool:buy", alice, { ...A1, price: 7 });
+  assert.match(msgOf(alice), /ได้ ไม้ฮอลลี/);
+  assert.strictEqual(gal.get(alice.id), 43);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  assert.deepStrictEqual([alice.look.house, alice.look.presets.hairStyle, alice.look.gear[0]], ["Slytherin", "H1", "GA_x"]);
+  assert.match(sources.school.wandOf(alice), /ไม้ฮอลลี แกนขนนกฟีนิกซ์ 11.25 นิ้ว ยืดหยุ่น/);
+  assert.match(virtuals.get("school").list(alice)[0].desc, /ให้คนอื่นหรือทิ้งไม่ได้/);
   assert.strictEqual(gates.get("Portkey_School")(alice), "", "มีไม้แล้วเข้าพิธีคัดสรรได้");
-  assert.match(sources.school.wandOf(alice), /ไม้โอ๊ก แกนขนหางยูนิคอร์น 11 นิ้ว/);
 });
 
-test("แก้ไม้ในร้านแล้ว ไม้ที่ซื้อไปไม่เปลี่ยน · แอดมินเอาไม้คืนได้", () => {
-  const w = S.cfg.wands[0];
-  pages.get("wand").act(boss, "saveWand", { id: w.id, wood: "สน", core: "ขนนกฟีนิกซ์", len: 12, flex: "", price: 5, cur: "s" });
-  assert.match(registered.api.wandOf(alice), /ไม้โอ๊ก/);
-  pages.get("wand").act(boss, "takeWand", { key: "c101" });
+test("มีไม้แล้วซื้ออีก = ได้สกินในกระเป๋า ไม้ในมือยังไม่เปลี่ยน · ซื้อซ้ำ/กระเป๋าเต็มไม่เสียเงิน", () => {
+  wand("savePart", { kind: "handles", key: "celestial", name: "Celestial", price: 5, on: true, colors: S.cfg.wandHandles.find((h) => h.key === "celestial").colors });
+  alice.full = true;
+  fromClient("pkschool:buy", alice, A2);
+  assert.match(msgOf(alice), /กระเป๋าเต็ม/);
+  assert.strictEqual(gal.get(alice.id), 43);
+  alice.full = false;
+  fromClient("pkschool:buy", alice, { ...A2, price: 12 });
+  assert.match(msgOf(alice), /ได้สกินไม้ Stalk Dark Brown · ด้าม Celestial Blue/);
+  assert.strictEqual(gal.get(alice.id), 31, "ทรง 7 + ด้าม 5");
+  assert.strictEqual(holds(alice)[ITEM2], 1);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  fromClient("pkschool:buy", alice, A2);
+  assert.match(msgOf(alice), /มีสกินนี้ในกระเป๋าอยู่แล้ว/);
+  assert.strictEqual(gal.get(alice.id), 31);
+});
+
+test("สกินที่เกมไม่รู้จัก: ลองให้ก่อน ไม่ตัดเงิน และไม้ในมือกลับแบบเดิม", () => {
+  S.wear.clear();
+  alice.badRows = ["T002_M01_H002_M01"];
+  fromClient("pkschool:buy", alice, order("classic", "T002_M01", "sabre", "H002_M01"));
+  flush(5000);
+  assert.match(msgOf(alice), /ยังไม่ได้ตัดเงิน/);
+  assert.strictEqual(gal.get(alice.id), 31);
+  assert.ok(!holds(alice).wandskin_t002_m01_h002_m01);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  alice.badRows = []; S.wear.clear();
+});
+
+test("คลิกขวาใส่/ถอดสกินได้ทุกที่ ใช้แล้วไม่หาย", () => {
+  fromClient("pkschool:close", alice, {});
+  alice.position = { x: 90000, y: 0, z: 0 };
+  assert.match(menus.get("pkschool_wandskin").list(alice, ITEM2)[0].name, /ใส่สกิน/);
+  assert.deepStrictEqual(menus.get("pkschool_wandskin").list(alice, "bread"), []);
+  useItem(alice, ITEM2);
+  assert.strictEqual(alice.look.wandStyle, ROW2);
+  assert.strictEqual(holds(alice)[ITEM2], 1);
+  assert.match(menus.get("pkschool_wandskin").list(alice, ITEM2)[0].name, /ถอดสกิน/);
+  useItem(alice, ITEM2);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  useItem(alice, ITEM2);
+  virtuals.get("school").run(alice, "wand", "bare");
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  // ซื้อจากไกลร้านไม่ได้
+  fromClient("pkschool:buy", alice, A1);
+  assert.match(msgOf(alice), /ต้องอยู่ที่ร้าน/);
+});
+
+test("ให้สกินคนอื่นตอนใส่อยู่ = ไม้กลับแบบเดิม", () => {
+  S.wear.clear();
+  useItem(alice, ITEM2);
+  assert.strictEqual(alice.look.wandStyle, ROW2);
+  delete holds(alice)[ITEM2]; changedBag(alice);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  assert.match(msgOf(alice), /ไม่อยู่ในกระเป๋าแล้ว/);
+  assert.strictEqual(S.students.c101.skin, "");
+});
+
+test("ไปเปลี่ยนด้ามในเมนูของเกม = เซิร์ฟคืนไม้ของร้าน · แปลงร่างอยู่ไม่ยุ่ง", () => {
+  S.wear.clear();
+  alice.look = { ...alice.look, wandStyle: "GAME_MENU" };
+  fire("playerWandChanged", alice); flush(5000);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+  alice.transmog = "Goblin"; alice.look = { ...alice.look, wandStyle: "GAME_MENU" };
+  const n = alice.sets;
+  fire("playerAppearanceChanged", alice, alice.look, 1); flush(5000);
+  assert.strictEqual(alice.sets, n);
+  alice.transmog = "";
+  fire("playerAppearanceChanged", alice, alice.look, 1); flush(5000);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+});
+
+test("รหัสที่เกมไม่รู้จัก: ลองไม่เกิน 3 ครั้งแล้วหยุด ไม่วน", () => {
+  S.wear.clear();
+  alice.badRows = [ROW2]; holds(alice)[ITEM2] = 1;
+  const n = alice.sets;
+  useItem(alice, ITEM2);
+  assert.match(msgOf(alice), /ไม่รู้จักรหัส T005/);
+  for (let i = 0; i < 20; i++) flush(5000);
+  assert.ok(alice.sets - n <= 3, `setLook ${alice.sets - n} ครั้ง`);
+  assert.match(S.wandCheckLines(alice).join("\n"), /ยังไม่ตรง · เกมไม่รู้จักรหัส/);
+  alice.badRows = [];
+  useItem(alice, ITEM2);
+  assert.strictEqual(alice.look.wandStyle, ROW1);
+});
+
+test("resource อื่นเปลี่ยนไม้สู้กัน: มีเพดานต่อนาที ไม่วนไม่จบ", () => {
+  S.wear.clear();
+  const n = alice.sets;
+  for (let i = 0; i < 30; i++) { alice.look = { ...alice.look, wandStyle: "OTHER" }; fire("playerAppearanceChanged", alice, alice.look, 1); flush(5000); }
+  assert.ok(alice.sets - n <= 8);
+  S.wear.clear(); timers = [];
+});
+
+test("เข้าเกมใหม่: ใส่ไม้ที่ควรถือกลับให้ (player id ใหม่ ตัวละครเดิม)", () => {
+  const again = mkPlayer(77, "Alice", 101, { x: 0, y: 0, z: 0 });
+  players = [boss, again];
+  holds(again)[ITEM2] = 1; S.students.c101.skin = ROW2;
+  fire("hmp:character:loaded", { player: again, character: { id: 101, name: "Alice" } });
+  flush(30000);
+  assert.strictEqual(again.look.wandStyle, ROW2);
+  fire("playerDisconnect", again); active.delete(77);
+  S.students.c101.skin = ""; players = [boss, alice]; timers = [];
+});
+
+test("คนที่มีไม้อยู่ก่อนอัปเดต: ไม้เดิมอยู่ครบ ถอดสกินแล้วกลับเป็นหน้าตาเดิม", () => {
+  const old = mkPlayer(5, "Old", 505, { x: 0, y: 0, z: 0 });
+  S.students.c505 = { name: "Old", year: 1, enrolled: {}, wand: { id: "w1", wood: "โอ๊ก", core: "ขนหางยูนิคอร์น", len: 11, flex: "", image: "", at: 1 } };
+  fire("playerAppearanceChanged", old, old.look, 1); flush(5000);
+  assert.strictEqual(old.sets, 0, "ยังไม่ใส่สกิน ไม่ยุ่งกับไม้");
+  holds(old)[ITEM2] = 1; useItem(old, ITEM2);
+  assert.strictEqual(old.look.wandStyle, ROW2);
+  useItem(old, ITEM2);
+  assert.strictEqual(old.look.wandStyle, "GAME_BASE");
+  assert.match(registered.api.wandOf(old), /ไม้โอ๊ก/);
+});
+
+test("ยังไม่มีไม้: ได้สกินมาก็ใส่ไม่ได้", () => {
+  const no = mkPlayer(6, "No", 606, { x: 0, y: 0, z: 0 });
+  holds(no)[ITEM2] = 1; useItem(no, ITEM2);
+  assert.match(msgOf(no), /ต้องมีไม้กายสิทธิ์ก่อน/);
+  assert.strictEqual(no.sets, 0);
+});
+
+test("ปุ่มดูไม้จริงในมือ: เปลี่ยนชั่วคราว ปิดร้านแล้วคืนไม้เดิม ไม่เสียเงิน", () => {
+  const t = mkPlayer(7, "Try", 707, { x: 5000, y: 5000, z: 0 });
+  fromClient("pkschool:try", t, A2);
+  assert.strictEqual(last(t, "pkschool:tried").ok, false, "ยังไม่ได้เปิดร้าน");
+  fromClient("pkschool:use", t, { id: "shop" });
+  fromClient("pkschool:try", t, A2);
+  assert.deepStrictEqual([last(t, "pkschool:tried").ok, t.look.wandStyle], [true, ROW2]);
+  fromClient("pkschool:close", t, {});
+  assert.strictEqual(t.look.wandStyle, "GAME_BASE");
+  assert.ok(!S.students.c707 || !S.students.c707.wand);
+  // ลองแล้วซื้อแบบอื่น = ได้แบบที่ซื้อ
+  gal.set(7, 7);
+  fromClient("pkschool:use", t, { id: "shop" }); fromClient("pkschool:try", t, A2); fromClient("pkschool:buy", t, A1);
+  fromClient("pkschool:close", t, {});
+  assert.strictEqual(t.look.wandStyle, ROW1);
+});
+
+test("เปลี่ยนไม้ถัดๆ กันก่อนเกมตอบ: จบที่แบบล่าสุด", () => {
+  const f = mkPlayer(8, "Fast", 808, { x: 0, y: 0, z: 0 }), real = f.setLook, waits = [];
+  S.students.c808 = { name: "Fast", year: 1, enrolled: {}, wand: { wood: "ยู", core: "x", len: 11, flex: "", style: ROW1 }, skin: "" };
+  holds(f)[ITEM2] = 1; holds(f)["wandskin_t002_m01_h002_m01"] = 1;
+  f.setLook = (l, cb) => waits.push(() => real(l, cb));
+  useItem(f, ITEM2); useItem(f, "wandskin_t002_m01_h002_m01");
+  for (let i = 0; i < 6; i++) { while (waits.length) waits.shift()(); flush(5000); }
+  assert.strictEqual(f.look.wandStyle, "T002_M01_H002_M01");
+});
+
+test("แอดมิน: แก้ชื่อ รหัส ราคา ปิดขาย แจกสกิน และลองถือ", () => {
+  assert.ok(wand("savePart", { kind: "styles", key: "stalk", name: "Stalk", price: 1, on: true, colors: [{ code: "T 5" }] }).error);
+  wand("savePart", { kind: "styles", key: "stalk", name: "ก้านไม้", price: 9, on: false, colors: S.cfg.wandStyles.find((h) => h.key === "stalk").colors });
+  assert.match(catalog[ITEM2].label, /ก้านไม้/, "ชื่อสกินที่ขายไปแล้วเปลี่ยนตาม");
+  assert.ok(!S.wandView(alice).styles.some((x) => x.key === "stalk"));
+  const bob = mkPlayer(12, "Bobby", 1212, { x: 0, y: 0, z: 0 }); players = [boss, alice, bob];
+  assert.match(wand("giveSkin", { key: "c1212", style: "T005_M02", handle: "H012_M02" }), /ให้สกิน/);
+  assert.strictEqual(holds(bob)[ITEM2], 1);
+  assert.ok(wand("giveSkin", { key: "c9999", style: "T005_M02", handle: "H012_M02" }).error);
+  chat.length = 0;
+  fire("chatCommand", boss, "/trywand T003_M01_H007_M02", "trywand", ["T003_M01_H007_M02"]);
+  assert.strictEqual(boss.look.wandStyle, "T003_M01_H007_M02");
+  flush(60000);
+  assert.strictEqual(boss.look.wandStyle, "GAME_BASE", "ครบเวลาคืนไม้เดิม");
+  fire("chatCommand", bob, "/trywand T003_M01_H007_M02", "trywand", []);
+  assert.strictEqual(bob.look.wandStyle, "GAME_BASE", "ผู้เล่นทั่วไปใช้ไม่ได้");
+  fromClient("pkschool:wandids", bob, { ids: ["X"] });
+  assert.strictEqual(pages.get("wand").state(boss).ids.length, 0);
+  fromClient("pkschool:wandids", boss, { ids: ["B", "A", "A", "<x>"] });
+  assert.deepStrictEqual(pages.get("wand").state(boss).ids, ["A", "B"]);
+  players = [boss, alice];
+});
+
+test("แอดมินเอาไม้คืน · โหมดไม้เลือกเจ้าของ: สุ่มชนิดไม้ แต่หน้าตาตามที่เลือก", () => {
+  wand("takeWand", { key: "c101" });
   assert.strictEqual(registered.api.wandOf(alice), "");
-});
-
-test("โหมดไม้เลือกเจ้าของ: สุ่มให้ จ่ายราคาเดียว", () => {
-  pages.get("wand").act(boss, "saveRule", { mode: "random", randomPrice: 3, randomCur: "g", needForSorting: true, needForEnroll: true });
+  wand("saveRule", { mode: "random", cur: "g", needForSorting: true, needForEnroll: true });
+  alice.position = { x: 5100, y: 5000, z: 0 };
   fromClient("pkschool:use", alice, { id: "shop" });
   assert.strictEqual(last(alice, "pkschool:open").rule, "random");
   const before = gal.get(alice.id);
-  fromClient("pkschool:buy", alice, {});
-  assert.match(last(alice, "pkschool:msg").msg, /ไม้เลือกคุณแล้ว/);
-  assert.strictEqual(gal.get(alice.id), before - 3);
+  assert.match(S.buyWand(alice, { ...A1, wood: "" }).msg, /ไม้เลือกคุณแล้ว/);
+  assert.strictEqual(gal.get(alice.id), before - 7);
+  assert.strictEqual(S.students.c101.wand.style, ROW1);
+});
+
+test("/checkwand บอกไม้ในมือว่าตรงไหม", () => {
+  S.wear.clear(); fire("playerAppearanceChanged", alice, alice.look, 1); flush(5000);
+  chat.length = 0;
+  fire("chatCommand", alice, "/checkwand", "checkwand");
+  const t = chat.map(([, x]) => x).join("\n");
+  assert.match(t, /v1\.1\.0/); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Notched Warm Brown/);
+  assert.ok(!last(alice, "pkschool:askids"));
+  fire("chatCommand", boss, "/checkwand", "checkwand");
+  assert.ok(last(boss, "pkschool:askids"));
 });
 
 test("ต้องมีไม้ก่อนลงทะเบียน (เปิดตั้งค่า): คนไม่มีไม้ลงไม่ได้", () => {
@@ -303,7 +512,7 @@ test("/checkschool บอกชั้นปี วิชา ไม้ และ�
   chat.length = 0;
   fire("chatCommand", alice, "/checkschool", "checkschool");
   const t = chat.map(([, x]) => x).join("\n");
-  assert.match(t, /Portkey_School v1\.0\.0/);
+  assert.match(t, /Portkey_School v1\.1\.0/);
   assert.match(t, /Year 3/);
   assert.match(t, /ไม้กายสิทธิ์: ไม้/);
   chat.length = 0;
@@ -315,7 +524,7 @@ test("หน้าแอดมินมีข้อมูลครบ และ�
   const st = pages.get("school").state(boss);
   assert.ok(st.points.length === 1 && st.students.some((x) => x.key === "c101"));
   const ws = pages.get("wand").state(boss);
-  assert.ok(ws.owners.some((o) => o.key === "c101") && ws.lib.length === 1);
+  assert.ok(ws.owners.some((o) => o.key === "c101") && ws.styles.length === 8 && ws.handles.length === 14);
   S.flushAll();
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, "students.json"), "utf8"));
   assert.ok(Object.keys(saved).every((k) => /^c\d+$/.test(k)));
@@ -328,12 +537,15 @@ test("ปิด resource: เก็บ NPC และเอาเงื่อน�
   assert.ok(!npcs.size);
   assert.ok(!gates.has("Portkey_School"));
   assert.ok(!pages.size);
+  assert.ok(!menus.size);
+  const n = alice.sets; alice.look = { ...alice.look, wandStyle: "Z" }; fire("playerWandChanged", alice); changedBag(alice); flush();
+  assert.strictEqual(alice.sets, n, "ปิดแล้วไม่ยุ่งกับไม้อีก");
 });
 
 test("version ตรงกันทุกไฟล์", () => {
   const root = path.join(__dirname, "..");
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).version, S.VERSION);
-  for (const f of ["client/main.js", "ui/panel.html", "ui/admin-school.js", "ui/admin-wand.js"]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${S.VERSION}`), f);
+  for (const f of ["client/main.js", "ui/panel.html", "ui/wand-shop.html", "ui/prompt.html", "ui/admin-page.css", "ui/admin-school.js", "ui/admin-wand.js"]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${S.VERSION}`), f);
   assert.match(fs.readFileSync(path.join(root, "CHANGELOG.md"), "utf8"), new RegExp(`## v${S.VERSION}`));
 });
 
