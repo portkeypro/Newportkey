@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.8.0";
+const VERSION = "2.9.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -44,7 +44,7 @@ const DEFAULT_CONFIG = {
   // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
   // v2.7.0 ฟื้นเลือด: game = ใช้ของเกม · off = ไม่ฟื้นเอง · custom = เซิร์ฟเติมให้ perSec ต่อวินาที (ปิดของเกม)
   regen: { mode: "game", perSec: 1, hitPauseSec: 10, minNeedsPct: 0 },
-  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
+  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, deathDown: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const POS = ["bl", "tl", "br", "bc", "custom"];
@@ -89,6 +89,7 @@ function cleanStarve(v) {
   return {
     on: typeof t.on === "boolean" ? t.on : D.on,
     chat: typeof t.chat === "boolean" ? t.chat : D.chat,
+    deathDown: typeof t.deathDown === "boolean" ? t.deathDown : D.deathDown, // v2.9.0 ตายทุกแบบ = ล้มรอ แล้วฟื้นที่โรงพยาบาล
     everySec: num(t.everySec, 1, 600, D.everySec), foodPct: num(t.foodPct, 0, 100, D.foodPct), waterPct: num(t.waterPct, 0, 100, D.waterPct),
     downMin: num(t.downMin, 0, 120, D.downMin), expLoss: Math.round(num(t.expLoss, 0, 1e6, D.expLoss)), wakeHpPct: num(t.wakeHpPct, 1, 100, D.wakeHpPct),
     reviveFood: num(t.reviveFood, 0, 100, D.reviveFood), reviveWater: num(t.reviveWater, 0, 100, D.reviveWater),
@@ -313,18 +314,28 @@ function setRecovery(p, on) {
 const nativeRegen = () => config.regen.mode === "game";
 const lastHp = new Map(), lastHitAt = new Map(), regenPart = new Map(); // p.id → เลือดที่อ่านรอบก่อน / เวลาโดนตีล่าสุด / เศษเลือดที่ฟื้น
 const regenStat = { healed: 0, last: "" };
+const HIT_SKIP_MS = 2000, starveStat = { skipped: 0 }, deathStat = { downs: 0, last: "" };
 // เลือดลดจากรอบก่อน (ไม่ใช่เพราะหิว) = โดนตี → หยุดฟื้นตาม hitPauseSec
+// v2.9.0 เพิ่งตั้งเลือดเอง (หิว / ฟื้น): เกมอาจยังรายงานค่าเดิม (ก่อนตั้ง) อีกครู่ · ค่าเดิมเป๊ะภายใน OWN_SET_MS = ค่าเก่า ไม่ใช่โดนตี
+const OWN_SET_MS = 1500, ownSet = new Map(); // p.id → { v, from, at }
+function markOwnSet(p, v, from) { ownSet.set(p.id, { v, from, at: Date.now() }); lastHp.set(p.id, v); }
 function trackHit(p, hp) {
+  const o = ownSet.get(p.id);
+  if (o) {
+    if (hp.cur === o.from && Date.now() - o.at < OWN_SET_MS) return; // ค่าเก่า
+    ownSet.delete(p.id);
+  }
   const prev = lastHp.get(p.id);
-  if (prev != null && hp.cur < prev && !starving.has(p.id)) lastHitAt.set(p.id, Date.now());
+  if (prev != null && hp.cur < prev) lastHitAt.set(p.id, Date.now()); // v2.9.0 นับตอนหิวด้วย (เลือดที่เราลดเอง ตั้ง lastHp ไว้แล้ว ไม่นับเป็นโดนตี)
   lastHp.set(p.id, hp.cur);
 }
 function regenTick(p, r) {
   const g = config.regen;
-  if (r.down || starving.has(p.id)) { regenPart.delete(p.id); lastHp.delete(p.id); return; }
+  if (r.down) { regenPart.delete(p.id); lastHp.delete(p.id); return; }
   const hp = hpOf(p);
   if (!hp) return;
   trackHit(p, hp);
+  if (starving.has(p.id)) { regenPart.delete(p.id); return; } // หิว/กระหาย: ไม่ฟื้น แต่ยังจับการโดนตี
   if (g.mode !== "custom" || hp.cur <= 0 || hp.cur >= hp.max) { regenPart.delete(p.id); return; }
   if (Date.now() - (lastHitAt.get(p.id) || 0) < g.hitPauseSec * 1000) return;
   const n = needsOf(p);
@@ -334,7 +345,7 @@ function regenTick(p, r) {
   regenPart.set(p.id, part - add);
   if (add < 1) return;
   const next = Math.min(hp.max, hp.cur + add);
-  if (hasFn(p, "setHealth") && gameCall(p, "setHealth (regen)", () => p.setHealth(next)) !== false) { lastHp.set(p.id, next); regenStat.healed++; regenStat.last = `${nameOf(p)} ${hp.cur}->${next}`; }
+  if (hasFn(p, "setHealth") && gameCall(p, "setHealth (regen)", () => p.setHealth(next)) !== false) { markOwnSet(p, next, hp.cur); regenStat.healed++; regenStat.last = `${nameOf(p)} ${hp.cur}->${next}`; }
 }
 function needsAdd(p, kind, target) {
   const a = api("rp-needs", "add") || (globalThis.rpNeeds && typeof globalThis.rpNeeds.add === "function" ? globalThis.rpNeeds : null);
@@ -377,6 +388,8 @@ function revive(p, r, opts = {}) {
   save("players");
   starving.delete(p.id);
   grace.set(p.id, GRACE_SEC + 3);
+  // v2.9.0 ตายอยู่ (ไม่เกิดใหม่เอง): แอดมินชุบ = ลุกตรงนั้นเลือดเต็ม · ครบเวลา = เกิดใหม่ที่โรงพยาบาล
+  if (isDead(p)) return reviveDead(p, st, opts);
   if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
   // v2.3.4 แอดมินชุบ: ลุกทันที เลือดเต็ม อาหาร/น้ำทันที ป้ายนับถอยหลังหายทันที (เดิมรอ 3 วิ แล้วโดนหิวลดเลือดจนสลบซ้ำ)
   if (opts.here) {
@@ -418,12 +431,63 @@ function revive(p, r, opts = {}) {
   setTimeout(after, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่ก่อนวาร์ป
   console.log(`[${RES}] ${nameOf(p)} revived after collapsing`);
 }
+// ---------------------------------------------------------------------
+// v2.9.0 ตายทุกแบบ (มอน สัตว์ PvP ตก หิว) = นอนตรงที่ตาย ไม่เกิดใหม่เอง · ครบเวลาเกิดที่โรงพยาบาล
+// ---------------------------------------------------------------------
+function isDead(p) { try { return typeof p.isDead === "function" && !!p.isDead(); } catch (e) { warnOnce("isDead", `isDead failed: ${e && e.message}`); return false; } }
+const wakeAfterRespawn = new Map(); // p.id → { hpPct, here } ตั้งเลือด/อาหาร/น้ำ หลังลุกจากตาย (playerDownedEnded)
+function reviveDead(p, st, opts) {
+  const h = st.hospital;
+  wakeAfterRespawn.set(p.id, { here: !!opts.here });
+  let ok;
+  if (opts.here || !h) {
+    ok = hasFn(p, "revive") && gameCall(p, "revive (stand up where they died)", () => p.revive({ health: "max" })) !== false;
+    if (!h && !opts.here) console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they died`);
+  } else ok = hasFn(p, "respawn") && gameCall(p, "respawn at hospital", () => p.respawn({ position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw })) !== false;
+  if (!ok) { // ArcaneMP ไม่ยอม: ปล่อยให้เกิดใหม่แบบเกม
+    wakeAfterRespawn.delete(p.id);
+    gameCall(p, "setAutoRespawn(true) fallback", () => p.setAutoRespawn && p.setAutoRespawn(true));
+    console.error(`[${RES}] could not bring ${nameOf(p)} back from death, falling back to the game's respawn`);
+  }
+  sayStatus(p, opts.here ? "An admin revived you." : h ? "You woke up at the hospital." : "You woke up.");
+  pushState(p, true);
+  console.log(`[${RES}] ${nameOf(p)} back from death (${opts.here ? "admin, in place" : h ? "hospital" : "in place"})`);
+}
+function afterDeathWake(p) {
+  const w = wakeAfterRespawn.get(p.id); if (!w) return;
+  wakeAfterRespawn.delete(p.id);
+  const st = config.starve, hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
+  const want = w.here ? (max > 0 ? max : "max") : max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max";
+  if (hasFn(p, "setHealth")) gameCall(p, "setHealth after death", () => p.setHealth(want));
+  needsAdd(p, "food", st.reviveFood);
+  needsAdd(p, "water", st.reviveWater);
+  setRecovery(p, nativeRegen());
+  pushState(p, true);
+}
+Events.on("playerDownedEnded", (p) => { try { afterDeathWake(p); } catch (e) { console.error(`[${RES}] playerDownedEnded failed: ${e && e.message}`); } });
+Events.on("playerDied", (p, killerNpcId) => {
+  try {
+    if (!config.starve.deathDown) return;
+    const r = rec(p), st = config.starve;
+    if (!hasFn(p, "setAutoRespawn") || gameCall(p, "setAutoRespawn(false)", () => p.setAutoRespawn(false)) === false) return; // เกิดใหม่แบบเกม
+    starving.delete(p.id); lastHp.delete(p.id);
+    if (r.down) { save("players"); pushState(p, true); return; } // ล้มเพราะหิวอยู่แล้วตาย: นับเวลาเดิมต่อ ไม่หัก EXP ซ้ำ
+    r.down = { leftMs: st.downMin * 60000, dead: true };
+    save("players");
+    deathStat.downs++; deathStat.last = `${nameOf(p)}${killerNpcId != null ? ` (NPC ${killerNpcId})` : ""}`;
+    console.log(`[${RES}] ${nameOf(p)} died${killerNpcId != null ? ` (killed by NPC ${killerNpcId})` : ""}: down ${st.downMin} min`);
+    sayStatus(p, `You were knocked out. You will wake up ${st.hospital ? "at the hospital" : "here"} in ${st.downMin} min.`);
+    const lost = takeExp(p, st.expLoss);
+    if (lost > 0) sayStatus(p, `Fainting cost you ${lost} EXP.`);
+    pushState(p, true);
+  } catch (e) { console.error(`[${RES}] playerDied failed for ${nameOf(p)}: ${e && e.message}`); }
+});
 function starveTick(p, r, doDamage) {
   const st = config.starve;
   if (r.down) {
     r.down.leftMs -= TICK_MS;
     if (r.down.leftMs <= 0) return revive(p, r);
-    if (ticks % 5 === 0) { // ragdoll หลุดเมื่อเปลี่ยนแมพ/เกิดใหม่/เข้าเกมใหม่: ใส่กลับ
+    if (ticks % 5 === 0 && !isDead(p)) { // ragdoll หลุดเมื่อเปลี่ยนแมพ/เกิดใหม่/เข้าเกมใหม่: ใส่กลับ (ตายอยู่ = นอนอยู่แล้ว)
       let lying = true;
       try { lying = typeof p.isRagdoll === "function" ? !!p.isRagdoll() : true; } catch (e) { warnOnce("isRagdoll", `isRagdoll failed: ${e && e.message}`); }
       if (!lying && hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(true) again", () => p.setRagdoll(true));
@@ -452,9 +516,12 @@ function starveTick(p, r, doDamage) {
   setRecovery(p, false);
   const hp = hpOf(p);
   if (!hp) return; // ยังอ่านเลือดไม่ได้: รอบหน้า (hpOf เตือนเองถ้านานเกิน)
+  trackHit(p, hp);
+  // v2.9.0 เพิ่งโดนตี: ข้ามรอบนี้ · ArcaneMP มีแต่ setHealth (ตั้งค่าตรง ๆ) เลือดที่อ่านได้ช้ากว่าเกมนิดหน่อย ตั้งทับตอนนี้ = ดาเมจของมอนหาย
+  if (Date.now() - (lastHitAt.get(p.id) || 0) < HIT_SKIP_MS) { starveStat.skipped++; return; }
   const next = hp.cur - Math.max(1, Math.round(hp.max * pct / 100));
   if (next <= 0) return goDown(p, r);
-  if (hasFn(p, "setHealth")) gameCall(p, "setHealth (hunger)", () => p.setHealth(next));
+  if (hasFn(p, "setHealth") && gameCall(p, "setHealth (hunger)", () => p.setHealth(next)) !== false) markOwnSet(p, next, hp.cur);
 }
 // v2.3.2 ระบบหิว/กระหายเปิดอยู่: ขอให้ rp-needs ไม่หมดสติเอง (เดิมพอถึง 0 มันตั้งกลับ 30 ทันที ค่าเลยไม่ค้างที่ 0 ให้เราลดเลือด)
 // เรียกซ้ำทุก 5 วินาที เผื่อ rp-needs รีสตาร์ท (ค่านี้ไม่บันทึกฝั่ง rp-needs)
@@ -564,6 +631,7 @@ function checkLines(p) {
   out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - chat messages ${st.chat ? "ON" : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
   out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
   out.push(`Faint EXP loss (sixski-dungeon): ${!st.expLoss ? "OFF" : api("sixski-dungeon", "addExp") ? (expSync === "error" ? "FAIL - see server console" : `OK -${st.expLoss}`) : "FAIL - sixski-dungeon not running, EXP is not taken"}`);
+  out.push(`Death: ${st.deathDown ? `DOWN ${st.downMin} min then ${st.hospital ? "hospital" : "where they died"} (every death)` : "OFF (game respawn)"} - knocked out ${deathStat.downs} times since start${deathStat.last ? `, last ${deathStat.last}` : ""} - hunger rounds skipped after a hit: ${starveStat.skipped}`);
   out.push(`Hospital: ${st.hospital ? `OK ${Math.round(st.hospital.x)}, ${Math.round(st.hospital.y)}, ${Math.round(st.hospital.z)}` : "NOT SET - stand there and type /sethospital"} - down ${st.downMin} min, EXP loss ${st.expLoss ? `${st.expLoss} (stops at 0, keeps level)` : "OFF"}, wake with ${st.wakeHpPct}% HP, food ${st.reviveFood}, water ${st.reviveWater}`);
   out.push(`Settings file: ${FILES.config} - ${cfgSave.ok === true ? `saved OK ${new Date(cfgSave.at).toISOString().slice(11, 19)} UTC` : cfgSave.ok === false ? `FAIL ${cfgSave.err}` : fs.existsSync(FILES.config) ? "loaded, no change since start" : "not saved yet (defaults)"}`);
   out.push(`Layout: ${layoutSource(p)}`);
@@ -687,7 +755,7 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); if (rec(p).down) save("players"); });
+Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }
