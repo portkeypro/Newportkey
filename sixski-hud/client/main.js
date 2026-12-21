@@ -73,7 +73,18 @@ function setEdit(on) {
 // ---------------------------------------------------------------------
 Events.on("sxhud:conf", (raw) => { const d = parse(raw); if (!d) return; conf = d; safeApply(); if (view === null) openView(); ui("v:conf", conf); });
 Events.on("sxhud:layout", (raw) => { layout = parse(raw) || null; ui("v:layout", layout, true); });
-Events.on("sxhud:state", (raw) => { const d = parse(raw); if (!d) return; state = d; setBlock(!!d.blocked); if (view === null) openView(); ui("v:state", state); });
+Events.on("sxhud:state", (raw) => { const d = parse(raw); if (!d) return; state = d; setBlock(!!d.blocked); setDownLock(Number(d.down) > 0); if (view === null) openView(); ui("v:state", state); });
+// v2.9.1 หมดสติอยู่ (หิว/กระหาย หรือตาย) = ล็อกการบังคับตัวละคร · ท่านอน (ragdoll) หลุดหรือใช้ไม่ได้บางที่ ตัวละครเลยเดินได้
+let downLocked = false;
+function setDownLock(on) {
+  if (on === downLocked) return;
+  try {
+    if (typeof LocalPlayer === "undefined" || typeof LocalPlayer.stopPlayerInput !== "function") { err("down lock", "LocalPlayer.stopPlayerInput is not available in this ArcaneMP version"); downLocked = on; return; }
+    if (on) LocalPlayer.stopPlayerInput(); else LocalPlayer.restorePlayerInput();
+    downLocked = on;
+    console.log(`[${RES}] ${on ? "unconscious: controls locked" : "awake: controls back"}`);
+  } catch (e) { err(on ? "stopPlayerInput" : "restorePlayerInput", e); }
+}
 Events.on("sxhud:edit", (raw) => { const d = parse(raw) || {}; if (view === null) openView(); setEdit(d.on !== false); });
 
 // ---------------------------------------------------------------------
