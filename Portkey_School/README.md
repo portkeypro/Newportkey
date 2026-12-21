@@ -1,4 +1,4 @@
-# Portkey_School v1.1.0
+# Portkey_School v1.1.1
 
 📚 ลงทะเบียนเรียน + 🎓 เลื่อนชั้นปี + 🪄 ร้านไม้กายสิทธิ์ (ใช้คู่กับ sixski-admin, Portkey_Bag, Portkey_studenid, Portkey_Dormitory, Portkey_Book)
 
@@ -17,7 +17,7 @@
 ## ติดตั้ง
 1. Merge PR แล้วดับเบิลคลิก `C:\Portkey\Newportkey\update-all.bat` บนเซิร์ฟ
 2. console พิมพ์ `ensure Portkey_School` (ตัวใหม่) · `restart Portkey_studenid` · `restart Portkey_Dormitory`
-3. console ต้องขึ้น `[Portkey_School] v1.1.0 ready: ... admin ok, bag ok, studenid ok, dormitory ok, book ...` (book = waiting ถ้ายังไม่มี Portkey_Book)
+3. console ต้องขึ้น `[Portkey_School] v1.1.1 ready: ... admin ok, bag ok, studenid ok, dormitory ok, book ...` (book = waiting ถ้ายังไม่มี Portkey_Book)
 
 ## แอดมิน (เมนู Home)
 ต้องให้สิทธิ์ "ลงทะเบียนเรียน" และ "ร้านไม้กายสิทธิ์" กับยศก่อน (Head_Admin มีอยู่แล้ว)

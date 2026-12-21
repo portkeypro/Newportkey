@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// Portkey_School (ฝั่งเซิร์ฟเวอร์)  v1.1.1
 // 📚 ลงทะเบียนเรียน + 🎓 เลื่อนชั้นปี + 🪄 ร้านไม้กายสิทธิ์
 // - จุดลงทะเบียน (โต๊ะกด F หรือ NPC) แอดมินวางได้หลายจุด ผู้เล่นเดินไปกด F แล้วลงทีละวิชา
 // - หลักสูตร: แอดมินติ๊กว่าปีไหนลงวิชาอะไรได้ · ลงแล้วถอนไม่ได้ · ไม่เสียเงิน
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -474,6 +474,13 @@ function dropSkin(player, text) {
   retrySync(player);
   toast(player, text);
 }
+/** เงินหรือของเปลี่ยนตอนเปิดหน้าร้านไม้อยู่: ส่งยอดเงินใหม่ให้ทันที */
+const shopBalance = new Map();   // player.id -> ยอดเงินที่หน้าร้านแสดงอยู่
+function sendShop(player) { const v = wandView(player); shopBalance.set(player.id, v.balance); send(player, "pkschool:open", v); }
+function bagChanged(player) {
+  checkSkin(player);
+  if (!stopped && player && openAt.get(player.id) === "shop" && wandView(player).balance !== shopBalance.get(player.id)) sendShop(player);
+}
 /** ของในกระเป๋าเปลี่ยน: สกินที่ใส่อยู่ไม่อยู่แล้ว (ให้คนอื่น/ทิ้ง) = ไม้กลับเป็นแบบเดิม */
 function checkSkin(player) {
   if (stopped || !player || !keyOf(player)) return;
@@ -608,7 +615,7 @@ function openPanel(player, id) {
     if (!cfg.shop.on || !near(player, cfg.shop)) return toast(player, "ต้องอยู่ที่ร้านไม้กายสิทธิ์", false);
     if (!keyOf(player)) return toast(player, "ตัวละครยังโหลดไม่เสร็จ", false);
     openAt.set(player.id, "shop");
-    return send(player, "pkschool:open", wandView(player));
+    return sendShop(player);
   }
   const pt = cfg.points.find((p) => p.id === id);
   if (!pt || pt.on === false || !near(player, pt)) return toast(player, "ต้องอยู่ที่จุดลงทะเบียนเรียน", false);
@@ -619,7 +626,7 @@ function openPanel(player, id) {
 function refreshPanel(player) {
   const id = openAt.get(player.id);
   if (!id) return;
-  if (id === "shop") return send(player, "pkschool:open", wandView(player));
+  if (id === "shop") return sendShop(player);
   const pt = cfg.points.find((p) => p.id === id);
   if (pt) send(player, "pkschool:open", regView(player, pt));
 }
@@ -787,7 +794,7 @@ function registerWithBag() {
   try { bagOk = !!b.registerVirtualItems(VID, virtualProvider); } catch { bagOk = false; }
   try {
     if (typeof b.registerItemMenu === "function") b.registerItemMenu(SKIN_MENU, skinMenu);
-    if (bagHooked !== b && typeof b.onChange === "function") { b.onChange(checkSkin); bagHooked = b; }
+    if (bagHooked !== b && typeof b.onChange === "function") { b.onChange(bagChanged); bagHooked = b; }
     relabelSkins();
   } catch (e) { console.warn(`[${RES}] wand skin items: ${e.message}`); }
   return bagOk;
@@ -1177,7 +1184,7 @@ Events.on("hmp:character:loaded", (payload) => {
 // หน้าตาหรือไม้เปลี่ยน (เช่น ไปเปลี่ยนด้ามในเมนูของเกม) = คืนเป็นไม้ของร้าน
 for (const ev of ["playerAppearanceChanged", "playerWandChanged"]) Events.on(ev, (player) => { if (player && wantedRow(player) !== null) queueSync(player, 2500); });
 Events.on("playerConnect", (player) => { setTimeout(() => { if (player && player.connected !== false) pushSpots(player); }, 8000); });
-Events.on("playerDisconnect", (player) => { if (!player) return; const w = wear.get(player.id); if (w) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); wear.delete(player.id); } openAt.delete(player.id); charId.delete(player.id); charName.delete(player.id); });
+Events.on("playerDisconnect", (player) => { if (!player) return; const w = wear.get(player.id); if (w) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); wear.delete(player.id); } openAt.delete(player.id); shopBalance.delete(player.id); charId.delete(player.id); charName.delete(player.id); });
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด

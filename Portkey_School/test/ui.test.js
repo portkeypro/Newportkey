@@ -109,7 +109,9 @@ test("หน้าร้านแบบใหม่ของผู้เล่�
   // มีไม้แล้ว = ปุ่มซื้อสกิน เหลือ 2 แท็บ · เงินไม่พอ = กดไม่ได้
   fire("sc:data", { ...V, have: "ไม้ยู", wand: { wood: "ยู", core: "ก", len: 12.5, flex: "งอ" }, current: "Notched", balance: 1 });
   assert.strictEqual((app.innerHTML.match(/data-op="tab"/g) || []).length, 2);
-  assert.match(app.innerHTML, /data-op="buy" disabled title="เงินไม่พอ/);
+  assert.match(app.innerHTML, /คุณมี 1/);
+  const n = sent.length; click("buy"); assert.strictEqual(sent.length, n, "เงินไม่พอ ไม่ส่งไปเซิร์ฟ"); assert.match(app.innerHTML, /เงินไม่พอ มี 1 ต้องใช้ 10 เกลเลียน/);
+  assert.ok(!/<i>[AB]<\/i>/.test(app.innerHTML));
   L["doc:keydown"]({ code: "KeyQ" }); assert.match(app.innerHTML, /Yew/); assert.match(app.innerHTML, /Twelve and a half inches/);
   fire("sc:data", { ...V, styles: [] }); assert.match(app.innerHTML, /ร้านยังไม่มีไม้ขาย/);
   L["doc:keydown"]({ key: "Escape" }); assert.deepStrictEqual(sent.pop(), ["sc:close", {}]);

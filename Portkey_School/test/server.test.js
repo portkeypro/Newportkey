@@ -330,6 +330,15 @@ test("สกินที่เกมไม่รู้จัก: ลองให
   alice.badRows = []; S.wear.clear();
 });
 
+test("ได้เงินตอนเปิดร้านอยู่: หน้าร้านได้ยอดใหม่ทันที · ยอดเท่าเดิมหรือปิดร้านแล้วไม่ส่งซ้ำ", () => {
+  const n = () => alice.sent.filter(([e]) => e === "pkschool:open").length;
+  gal.set(alice.id, 500); let c = n(); changedBag(alice);
+  assert.strictEqual(n(), c + 1); assert.strictEqual(last(alice, "pkschool:open").balance, 500);
+  changedBag(alice); assert.strictEqual(n(), c + 1);
+  fromClient("pkschool:close", alice, {}); gal.set(alice.id, 31); changedBag(alice); assert.strictEqual(n(), c + 1);
+  fromClient("pkschool:use", alice, { id: "shop" });
+});
+
 test("คลิกขวาใส่/ถอดสกินได้ทุกที่ ใช้แล้วไม่หาย", () => {
   fromClient("pkschool:close", alice, {});
   alice.position = { x: 90000, y: 0, z: 0 };
@@ -493,7 +502,7 @@ test("/checkwand บอกไม้ในมือว่าตรงไหม", 
   chat.length = 0;
   fire("chatCommand", alice, "/checkwand", "checkwand");
   const t = chat.map(([, x]) => x).join("\n");
-  assert.match(t, /v1\.1\.0/); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Notched Warm Brown/);
+  assert.match(t, /v1\.1\.1/); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Notched Warm Brown/);
   assert.ok(!last(alice, "pkschool:askids"));
   fire("chatCommand", boss, "/checkwand", "checkwand");
   assert.ok(last(boss, "pkschool:askids"));
@@ -512,7 +521,7 @@ test("/checkschool บอกชั้นปี วิชา ไม้ และ�
   chat.length = 0;
   fire("chatCommand", alice, "/checkschool", "checkschool");
   const t = chat.map(([, x]) => x).join("\n");
-  assert.match(t, /Portkey_School v1\.1\.0/);
+  assert.match(t, /Portkey_School v1\.1\.1/);
   assert.match(t, /Year 3/);
   assert.match(t, /ไม้กายสิทธิ์: ไม้/);
   chat.length = 0;
