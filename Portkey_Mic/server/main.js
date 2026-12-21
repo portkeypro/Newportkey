@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// v1.1.0 ระยะเริ่มต้นใหม่ กระซิบ 1.5 / ปกติ 10 / ตะโกน 20 ม. (เซิร์ฟที่ยังใช้ค่าเริ่มต้นเดิม 1.5 / 15 / 40 เปลี่ยนให้เอง)
 // 🎙 ไมค์ = แชทเสียงในตัวของ ArcaneMP (กด V ค้างเพื่อพูด) + สิ่งที่ resource นี้เพิ่ม:
-// - ระยะเสียง 3 โหมด กระซิบ / ปกติ / ตะโกน (เริ่มต้น 1.5 / 15 / 40 เมตร) แอดมินตั้งได้ในเมนู Home › ไมค์
+// - ระยะเสียง 3 โหมด กระซิบ / ปกติ / ตะโกน (เริ่มต้น 1.5 / 10 / 20 เมตร) แอดมินตั้งได้ในเมนู Home › ไมค์
 // - ผู้เล่นกด PgUp เปลี่ยนโหมด (ฝั่งผู้เล่น) เซิร์ฟจำโหมดไว้กับตัวละคร ออกแล้วเข้าใหม่ไม่หาย
 // - ใบ้ผู้เล่น (ไม่มีใครได้ยิน) ผูกกับตัวละคร เข้าใหม่ก็ยังโดนอยู่ จนกว่าแอดมินจะเลิกใบ้
 // - บอกทุกคนว่าใครกำลังพูด (ป้าย "(speaking)" เหนือหัว ทำฝั่งผู้เล่น)
@@ -15,13 +16,14 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
 const TIERS = ["whisper", "normal", "shout"];
 const TIER_TH = ["กระซิบ", "ปกติ", "ตะโกน"];
-const DEFAULTS = { whisper: 1.5, normal: 15, shout: 40 };
+const DEFAULTS = { whisper: 1.5, normal: 10, shout: 20 };
+const OLD_DEFAULTS = [{ whisper: 1.5, normal: 15, shout: 40 }];   // ค่าเริ่มต้นของเวอร์ชันก่อน (ยังไม่มีใครตั้งเอง = เปลี่ยนเป็นค่าใหม่)
 const LIMITS = { whisper: [0.5, 10], normal: [5, 60], shout: [10, 120] };   // เมตร
 
 // ---------------------------------------------------------------------
@@ -106,7 +108,8 @@ function cleanRanges(input) {
 const config = store("config", { ...DEFAULTS });
 {
   const c = cleanRanges(config);
-  if (!c.ok) { for (const k of TIERS) config[k] = DEFAULTS[k]; save("config"); }
+  const old = OLD_DEFAULTS.some((o) => TIERS.every((k) => Number(config[k]) === o[k]));
+  if (!c.ok || old) { for (const k of TIERS) config[k] = DEFAULTS[k]; save("config"); }
 }
 // เสียงของแต่ละตัวละคร { "c<เลขตัวละคร>": { name, tier, muted, mutedBy, at } }
 const players = store("players", {});
@@ -320,7 +323,7 @@ function pageState() {
 const err = (msg) => ({ error: msg });
 const ADMIN = {
   ranges(actor, d) { const r = setRanges(d, actor); return r.ok ? r.msg : err(r.msg); },
-  reset(actor) { const r = setRanges(DEFAULTS, actor); return r.ok ? "คืนค่าระยะเริ่มต้นแล้ว (1.5 / 15 / 40 ม.)" : err(r.msg); },
+  reset(actor) { const r = setRanges(DEFAULTS, actor); return r.ok ? `คืนค่าระยะเริ่มต้นแล้ว (${DEFAULTS.whisper} / ${DEFAULTS.normal} / ${DEFAULTS.shout} ม.)` : err(r.msg); },
   mute(actor, d) {
     const k = String(d.key || "");
     const pl = playerByKey(k);

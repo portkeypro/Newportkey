@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.1.0
+// v1.1.0 เส้นวงระยะบางลงและจางลง (หนา 1 สีหม่น ทึบ 25%)
 // - ไอคอนไมค์มุมขวาล่าง (ui/mic.html) : จางตอนเงียบ · สว่างมีคลื่นตอนพูด · สีตามระยะ (กระซิบฟ้า ปกติขาว ตะโกนแดง)
 //   ใต้ไอคอน "ปกติ · 15 ม." และป้าย [PgUp] เปลี่ยนระยะ · ถูกใบ้ / ไม่มีไมค์ = ไอคอนเทามีขีดแดง
 // - กด PgUp เปลี่ยนระยะ กระซิบ → ปกติ → ตะโกน · มีเส้นวงกลมบางๆ จางๆ บนพื้นรอบตัว ขนาดเท่าระยะจริง 3 วินาที (เห็นคนเดียว)
@@ -9,20 +10,21 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
 const RING_MS = 3000, RING_FADE_MS = 600;
-const RING_COLORS = [{ r: 0.45, g: 0.7, b: 1 }, { r: 1, g: 1, b: 1 }, { r: 1, g: 0.35, b: 0.22 }];
-const RING_ALPHA = 0.4;
+const RING_COLORS = [{ r: 0.25, g: 0.4, b: 0.6 }, { r: 0.55, g: 0.55, b: 0.55 }, { r: 0.6, g: 0.2, b: 0.12 }];   // สีหม่น (ค่าสูง = เรืองแสง)
+const RING_ALPHA = 0.25;
+const RING_THICK = 1;
 const KEY_NAMES = ["pageup", "pgup", "prior", "page_up"];   // ชื่อปุ่ม PgUp ที่เกมอาจใช้ (ลองทีละชื่อ)
 const LABEL = "(speaking)";
 const LABEL_COLOR = 0xff9be37a;
 const LABEL_MS = 1500;
 
 let view = null, ready = false, retry = null, hidden = false;
-let state = { tier: 1, ranges: { whisper: 1.5, normal: 15, shout: 40 }, muted: false };
+let state = { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false };
 let talkingSelf = false, ringKey = "", warned = false;
 let ringTimer = null, fadeTimer = null;
 const sent = {};
@@ -90,7 +92,7 @@ function showRing(t) {
   clearRing();
   try {
     Shapes.create(RING_KEY, { type: "ring", attachTo: "localPlayer", ground: true, center: { x: 0, y: 0, z: 0 },
-      radius: Math.round(m * 100), thickness: 3, color: ringColor(t, RING_ALPHA), fill: null });
+      radius: Math.round(m * 100), thickness: RING_THICK, color: ringColor(t, RING_ALPHA), fill: null });
   } catch (e) { err("Shapes.create", e); return false; }
   ringTimer = setTimeout(() => {
     // จางหาย: ลดความทึบ 3 ขั้นแล้วลบ
