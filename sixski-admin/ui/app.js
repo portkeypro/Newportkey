@@ -863,6 +863,7 @@ function renderHudCfg() {
   }
   out.push(row("", `<span class="ic">⛔</span>`, "มานาหมดแล้วร่ายไม่ได้", "ร่ายได้อีกเมื่อฟื้นถึงค่าที่ตั้ง", sw(m.block, 'data-hdsw="block"'), false),
     row('data-hd="unblockAt"', `<span class="ic">🔓</span>`, "ร่ายได้อีกครั้งเมื่อฟื้นถึง", "", `<span class="v">${m.unblockAt}</span><span class="ch">›</span>`),
+    ...regenRows(h.cfg.regen),
     ...starveRows(h.cfg.starve),
     `<div class="sec h">🖥 HUD บนจอผู้เล่น</div><div class="sec">ID · เลือด · มานา · อาหาร · น้ำ · พื้นหลังใส · ผู้เล่นกด H ซ่อน/แสดง</div>`,
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
@@ -893,6 +894,17 @@ function secPick(k) {
   if (k === "windowMin") return pickList("นับคะแนนย้อนหลัง", [5, 10, 15, 30, 60].map((v) => [v, `${v} นาที`]), w.windowMin, (v) => emit("secWatch", { patch: { windowMin: Number(v) } }));
   if (k === "kickAt") return pickList("เตะออกเมื่อคะแนนถึง", [[0, "ไม่เตะ (บันทึกอย่างเดียว)"], [3, "3"], [6, "6 (แนะนำ)"], [10, "10"], [20, "20"]], w.kickAt, (v) => emit("secWatch", { patch: { kickAt: Number(v) } }));
   if (k === "banAt") return pickList("แบนอัตโนมัติเมื่อคะแนนถึง", [[0, "ไม่แบน (แนะนำ)"], [10, "10"], [20, "20"], [40, "40"]], w.banAt, (v) => emit("secWatch", { patch: { banAt: Number(v) } }));
+}
+// v1.11.4 ❤️ ฟื้นเลือด (sixski-hud v2.7.0)
+const REGEN_MODE = { game: "ใช้ของเกม", off: "ปิด ไม่ฟื้นเอง", custom: "ตั้งเอง" };
+function regenRows(g) {
+  if (!g) return [`<div class="sec h">❤️ ฟื้นเลือด</div>`, row("", `<span class="ic">⚠️</span>`, "ต้องใช้ sixski-hud v2.7.0 ขึ้นไป", "อัปเดต sixski-hud แล้ว restart", "", false)];
+  const c = g.mode === "custom";
+  return [`<div class="sec h">❤️ ฟื้นเลือด</div><div class="sec">เลือดฟื้นเองเมื่อไม่ได้โดนตี · หิว/กระหายจนเลือดลด = ไม่ฟื้น</div>`,
+    row('data-hd="rgMode"', `<span class="ic">❤️</span>`, "โหมด", g.mode === "game" ? "เกมฟื้นให้เอง (ปรับความเร็วไม่ได้)" : g.mode === "off" ? "เลือดไม่ฟื้นเอง ต้องใช้ยา / ชุบ" : "เซิร์ฟเติมเลือดให้ตามที่ตั้ง", `<span class="v">${REGEN_MODE[g.mode] || g.mode}</span><span class="ch">›</span>`),
+    c ? row('data-hd="rgRate"', `<span class="ic">🔄</span>`, "ฟื้นต่อวินาที", "เลือด (หน่วยเดียวกับ /checkhud)", `<span class="v">${g.perSec} / วินาที</span><span class="ch">›</span>`) : "",
+    c ? row('data-hd="rgPause"', `<span class="ic">⚔️</span>`, "หยุดฟื้นหลังโดนตี", "นับใหม่ทุกครั้งที่เลือดลด (PvP และมอน)", `<span class="v">${g.hitPauseSec ? `${g.hitPauseSec} วินาที` : "ไม่หยุด"}</span><span class="ch">›</span>`) : "",
+    c ? row('data-hd="rgNeeds"', `<span class="ic">🍞</span>`, "ฟื้นเฉพาะตอนอิ่ม", "อาหารและน้ำต้องมากกว่าค่านี้", `<span class="v">${g.minNeedsPct ? `${g.minNeedsPct}%` : "ไม่จำกัด"}</span><span class="ch">›</span>`) : ""].filter(Boolean);
 }
 // v1.9.8 หิว / กระหาย → เลือดลด → ล้ม → ฟื้นที่โรงพยาบาล (sixski-hud v2.3.0)
 function starveRows(t) {
@@ -925,6 +937,11 @@ function hudPick(k) {
   if (k === "defaultCost") return numberPick("ร่ายเวท 1 ครั้งใช้มานา (ค่ากลาง)", [5, 10, 15, 20, 30], m.defaultCost, "", (n) => setM({ defaultCost: n }, `ร่ายเวทใช้ ${n}`));
   if (k === "unblockAt") return numberPick("ร่ายได้อีกครั้งเมื่อฟื้นถึง", [5, 10, 20, 30, 50], m.unblockAt, "", (n) => setM({ unblockAt: Math.max(1, n) }, `ปลดบล็อกที่ ${n}`));
   if (k === "spells") { S.spellList = !S.spellList; return renderAll(); }
+  const g = h.regen, setG = (patch, what) => emit("hdSet", { patch: { regen: patch }, what });
+  if (g && k === "rgMode") return pickList("โหมดฟื้นเลือด", Object.entries(REGEN_MODE), g.mode, (v) => setG({ mode: v }, `ฟื้นเลือด: ${REGEN_MODE[v]}`));
+  if (g && k === "rgRate") return numberPick("ฟื้นเลือดต่อวินาที", [0.5, 1, 2, 5, 10], g.perSec, " ต่อวินาที", (n) => setG({ perSec: Math.max(0.1, n) }, `ฟื้นเลือด ${n}/วินาที`));
+  if (g && k === "rgPause") return numberPick("หยุดฟื้นหลังโดนตีกี่วินาที (0 = ไม่หยุด)", [0, 5, 10, 15, 30], g.hitPauseSec, " วินาที", (n) => setG({ hitPauseSec: n }, n ? `หยุดฟื้นหลังโดนตี ${n} วินาที` : "ฟื้นเลือดไม่หยุดตอนโดนตี"));
+  if (g && k === "rgNeeds") return numberPick("ฟื้นเลือดเมื่ออาหารและน้ำมากกว่า (%) · 0 = ไม่จำกัด", [0, 10, 20, 30, 50], g.minNeedsPct, "%", (n) => setG({ minNeedsPct: Math.min(100, n) }, n ? `ฟื้นเลือดเมื่ออาหาร/น้ำ ≥ ${n}%` : "ฟื้นเลือดไม่ขึ้นกับอาหาร/น้ำ"));
   const t = h.starve, setT = (patch, what) => emit("hdSet", { patch: { starve: patch }, what });
   if (t && k === "stEvery") return numberPick("ลดเลือดทุกกี่วินาที", [5, 10, 15, 30, 60], t.everySec, " วินาที", (n) => setT({ everySec: Math.max(1, n) }, `ลดเลือดทุก ${n} วินาที`));
   if (t && k === "stFood") return numberPick("อาหารหมด ลดเลือดครั้งละ (% ของเลือดเต็ม)", [1, 2, 3, 5, 10], t.foodPct, "%", (n) => setT({ foodPct: n }, `อาหารหมดลดเลือด ${n}%`));

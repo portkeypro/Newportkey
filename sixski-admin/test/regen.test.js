@@ -1,0 +1,36 @@
+// เทสหน้า ADMIN › สถานะตัวละคร › ❤️ ฟื้นเลือด (v1.11.4 · sixski-hud 2.7.0) · node sixski-admin/test/regen.test.js [ภาพ.png]
+const { chromium } = require("playwright");
+const path = require("path");
+(async () => {
+  let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, i || ""); } };
+  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message));
+  await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
+  await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
+  const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
+  await fire("ui:boot", { pos: null, perms: { needsCfg: true }, me: { name: "A", id: "1" }, state: {}, players: [] });
+  const cfg = (regen) => ({ mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 }, hud: { pos: "bl", scale: 100, labelPct: 200, showId: true }, starve: null, knownSpells: [], defLayout: null, ...(regen ? { regen } : {}) });
+  await page.evaluate(() => go("needscfg"));
+  const txt = () => page.$eval("#content", (e) => e.textContent);
+  const last = () => page.evaluate(() => window.sent.filter((x) => x.action === "hdSet").pop());
+  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: cfg(null) } });
+  ok("old sixski-hud: needs 2.7.0 note", /ต้องใช้ sixski-hud v2\.7\.0/.test(await txt()));
+  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: cfg({ mode: "game", perSec: 1, hitPauseSec: 10, minNeedsPct: 0 }) } });
+  ok("game mode shown, custom rows hidden", /ใช้ของเกม/.test(await txt()) && !(await page.$('[data-hd="rgRate"]')));
+  await page.click('[data-hd="rgMode"]');
+  await page.click('#sheet-box [data-pick="custom"]');
+  let s = await last();
+  ok("mode pick sends regen.mode", s && s.patch.regen && s.patch.regen.mode === "custom", JSON.stringify(s));
+  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: cfg({ mode: "custom", perSec: 1, hitPauseSec: 10, minNeedsPct: 0 }) } });
+  ok("custom rows shown", !!(await page.$('[data-hd="rgRate"]')) && !!(await page.$('[data-hd="rgPause"]')) && !!(await page.$('[data-hd="rgNeeds"]')));
+  await page.click('[data-hd="rgRate"]'); await page.click('#sheet-box [data-pick="2"]');
+  s = await last(); ok("rate sends perSec", s.patch.regen.perSec === 2, JSON.stringify(s));
+  await page.click('[data-hd="rgPause"]'); await page.click('#sheet-box [data-pick="15"]');
+  s = await last(); ok("pause sends hitPauseSec", s.patch.regen.hitPauseSec === 15, JSON.stringify(s));
+  await page.click('[data-hd="rgNeeds"]'); await page.click('#sheet-box [data-pick="30"]');
+  s = await last(); ok("needs sends minNeedsPct", s.patch.regen.minNeedsPct === 30, JSON.stringify(s));
+  if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
+  ok("no page errors", !errs.length, errs.join(" | "));
+  await b.close();
+  console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})();

@@ -60,8 +60,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.6.1 ready")));
-  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "starve"]);
+  assert.ok(w.logs.some((l) => l.includes("v2.7.0 ready")));
+  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
 test("hello sends conf, layout and full state from every source", () => {
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.6.1");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.7.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -623,7 +623,7 @@ test("v2.6 faint takes EXP (default 50), stops at 0 and keeps level, 0 = off, no
   assert.ok(w5.errors.some((e) => e.includes("cannot take 50 EXP")), w5.errors.join("|"));
 });
 
-test("v2.6.1 chat off: no [HUD] hunger / faint / EXP messages, still faints; /checkhud still answers", () => {
+test("v2.7.0 chat off: no [HUD] hunger / faint / EXP messages, still faints; /checkhud still answers", () => {
   const w = starveWorld(tmp(), { food: 50, water: 0 });
   assert.strictEqual(w.api().getConfig().starve.chat, true, "on by default");
   w.api().setConfig({ starve: { chat: false } });
@@ -814,6 +814,80 @@ test("/checkhud shows hunger and hospital lines", () => {
   w.command(p, "checkhud");
   assert.ok(p.chat.some((c) => c.includes("Hunger damage: ON every 10s") && c.includes("losing HP (food)")), p.chat.join("|"));
   assert.ok(p.chat.some((c) => c.includes("Hospital: NOT SET")));
+});
+
+// v2.7.0 ฟื้นเลือด
+const heals = (p) => p.calls.filter((c) => c[0] === "setHealth").map((c) => c[1]);
+test("v2.7.0 regen default = game: native recovery on, server never heals", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 500 }));
+  seconds(w, 5);
+  assert.ok(p.has("recovery", true), JSON.stringify(p.calls));
+  assert.deepStrictEqual(heals(p), []);
+});
+test("v2.7.0 regen custom: native off, +perSec each second up to max, setting saved", () => {
+  const dir = tmp();
+  const w = starveWorld(dir, { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 995 }));
+  assert.ok(w.api().setConfig({ regen: { mode: "custom", perSec: 2, hitPauseSec: 0 } }).ok);
+  seconds(w, 5);
+  assert.ok(p.has("recovery", false), JSON.stringify(p.calls));
+  assert.deepStrictEqual(heals(p), [997, 999, 1000]);
+  assert.strictEqual(JSON.parse(require("fs").readFileSync(require("path").join(dir, "config.json"), "utf8")).regen.mode, "custom");
+});
+test("v2.7.0 regen custom: fractional rate adds up", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 500 }));
+  w.api().setConfig({ regen: { mode: "custom", perSec: 0.5, hitPauseSec: 0 } });
+  seconds(w, 4);
+  assert.deepStrictEqual(heals(p), [501, 502]);
+});
+test("v2.7.0 regen custom: a hit pauses healing", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 800 }));
+  w.api().setConfig({ regen: { mode: "custom", perSec: 5, hitPauseSec: 600 } });
+  seconds(w, 1);
+  p.health = 700; // โดนตี
+  const before = heals(p).length;
+  seconds(w, 5);
+  assert.strictEqual(heals(p).length, before, JSON.stringify(p.calls));
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((c) => c.includes("HP regen: CUSTOM 5 HP/s") && c.includes("paused (hit)")), p.chat.join("|"));
+});
+test("v2.7.0 regen custom: needs below the limit = no healing", () => {
+  const needs = { food: 20, water: 50 };
+  const w = starveWorld(tmp(), needs);
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 500 }));
+  w.api().setConfig({ regen: { mode: "custom", perSec: 5, hitPauseSec: 0, minNeedsPct: 30 } });
+  seconds(w, 3);
+  assert.deepStrictEqual(heals(p), []);
+  needs.food = 40;
+  seconds(w, 1);
+  assert.deepStrictEqual(heals(p), [505]);
+});
+test("v2.7.0 regen custom never heals while starving", () => {
+  const w = starveWorld(tmp(), { food: 0, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 500 }));
+  w.api().setConfig({ regen: { mode: "custom", perSec: 50, hitPauseSec: 0 } });
+  seconds(w, 10);
+  assert.ok(heals(p).every((n) => n < 500), JSON.stringify(heals(p)));
+});
+test("v2.7.0 regen off: native recovery off, no healing; back to game turns it on", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron", { health: 500 }));
+  w.api().setConfig({ regen: { mode: "off" } });
+  seconds(w, 3);
+  assert.ok(p.has("recovery", false)); assert.deepStrictEqual(heals(p), []);
+  p.calls.length = 0;
+  w.api().setConfig({ regen: { mode: "game" } });
+  seconds(w, 1);
+  assert.ok(p.has("recovery", true), JSON.stringify(p.calls));
+});
+test("v2.7.0 bad regen values are cleaned", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  w.api().setConfig({ regen: { mode: "weird", perSec: -5, hitPauseSec: 99999, minNeedsPct: 500 } });
+  const g = w.api().getConfig().regen;
+  assert.deepStrictEqual(g, { mode: "game", perSec: 0.1, hitPauseSec: 600, minNeedsPct: 100 });
 });
 
 let fail = 0;
