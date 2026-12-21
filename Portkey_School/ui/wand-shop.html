@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>ร้านไม้กายสิทธิ์</title>
-<!-- Portkey_School v1.1.0: หน้าร้านไม้กายสิทธิ์แบบ Ollivanders ในเกม · จัดวางตามรูปต้นแบบ 1200x675 (แท็บด้ามตามรูปเมนู Gear) · แท็บบน = ด้าม / ทรง / ชนิดไม้ / แกน · ซ้าย = สี · ล่าง = แบบ · กดไม้อันใหญ่ = ดูไม้จริงในมือ · วงกลมซ้ายล่างหรือ Esc = ปิด -->
+<!-- Portkey_School v1.1.1: หน้าร้านไม้กายสิทธิ์แบบ Ollivanders ในเกม · จัดวางตามรูปต้นแบบ 1200x675 (แท็บด้ามตามรูปเมนู Gear) · แท็บบน = ด้าม / ทรง / ชนิดไม้ / แกน · ซ้าย = สี · ล่าง = แบบ · กดไม้อันใหญ่ = ดูไม้จริงในมือ · วงกลมซ้ายล่างหรือ Esc = ปิด -->
 <style>
 @font-face{font-family:Cinzel;src:url("fonts/Cinzel-SemiBold.ttf");font-weight:400 700}
 @font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:400 700}
@@ -8,7 +8,7 @@
 /* 1rem = 10 จุดของรูปต้นแบบ 1200x675 ทุกตำแหน่งวัดจากรูป */
 :root{--gold:#f1e48a;--line:#c9a263;--txt:#ece8de;--glow:#6fd2ff}
 *{box-sizing:border-box}
-html{font-size:min(calc(100vw / 120),calc(100vh / 67.5))}
+html{font-size:min(calc(100vw / 125),calc(100vh / 70.5))}
 html,body{height:100%;margin:0}
 body{color:var(--txt);font:600 1.3rem/1.3 Cinzel,Pridi,'Leelawadee UI',serif;overflow:hidden;user-select:none}
 .bg{position:fixed;inset:0;background:#0b0a0b url("img/wand-bg.webp") center/cover;transition:opacity .4s}
@@ -66,19 +66,20 @@ body.wood .big{transform:translateX(-5rem) scale(.86)}
 .step{position:relative;width:2.8rem;height:2.8rem;font-size:1.6rem;line-height:1}
 .ring{left:1.4rem;top:60.5rem;width:5.4rem;height:5.4rem}
 .ring svg,.buy svg{display:block;width:100%;height:100%;fill:none;stroke:#e4e1da}
-.pl{left:102.4rem;top:63.4rem;width:16rem;height:.2rem;background:linear-gradient(90deg,transparent,#d9a94f 30%,#f0cf86)}
+.pl{left:102.4rem;top:63.1rem;width:16rem;height:.2rem;background:linear-gradient(90deg,transparent,#d9a94f 30%,#f0cf86)}
 .pl::after{content:"";position:absolute;right:-.15rem;top:-.02rem;width:.7rem;height:.42rem;border:.17rem solid #f0cf86;border-left:0;border-bottom-color:transparent;border-radius:0 .4rem .4rem 0}
-.price{right:1.8rem;top:61.2rem;font-size:1.25rem;color:var(--gold);text-shadow:0 .1rem .3rem #000}
-.price.bad{color:#ff9c86}
-.buy{left:108.4rem;top:64rem;height:3rem;display:flex;align-items:center;gap:.4rem;font-size:1.08rem;text-shadow:0 .1rem .3rem #000}
-.buy span{width:3rem;height:3rem;flex:none}
-.buy:disabled{opacity:.4}
-.buy:hover:not(:disabled),.tab:hover,.tile:hover,.sw:hover,.opt:hover,.ring:hover{filter:brightness(1.3)}
+.price{right:1.8rem;top:60.6rem;font-size:1.2rem;color:#cfc8b4;text-shadow:0 .1rem .3rem #000}
+.price b,.cp b{color:var(--gold);font-weight:600}.price b.bad,.cp b.bad{color:#ff9c86}
+.gb{border:.12rem solid #b98f45;border-radius:.3rem;background:rgba(52,39,14,.85);color:var(--gold);padding:0 1.5rem;height:2.8rem;font-size:1.15rem;text-shadow:0 .1rem .3rem #000}
+.gb:hover:not(:disabled){background:rgba(104,80,30,.95);box-shadow:0 0 .8rem rgba(240,207,134,.45)}
+.gb:active:not(:disabled){transform:translateY(.1rem)}.gb:disabled{opacity:.5}
+.buy{right:1.8rem;top:63.95rem}
+.tab:hover,.tile:hover,.sw:hover,.opt:hover,.ring:hover{filter:brightness(1.3)}
 .msg{left:20rem;top:12.4rem;width:80rem;text-align:center;font-size:1.4rem;text-shadow:0 0 .5rem #000,0 0 .2rem #000}
 .ok{color:#a9e6a2}.bad{color:#ff9c86}
 /* ---- แท็บด้าม: ตามรูปเมนู Gear ของเกม (792x445) ---- */
 body.handle .bg{background-image:url("img/handle-bg.webp")}
-.nav{left:50%;top:0;width:178rem;height:4.6rem;transform:translateX(-50%);background:rgba(3,5,7,.88);border-bottom:.08rem solid #5d5230;display:flex;justify-content:center;align-items:center;gap:3.4rem;font-size:1.2rem}
+.nav{left:50%;top:0;width:178rem;height:4.6rem;transform:translateX(-50%);background:rgba(3,5,7,.88);border-bottom:.08rem solid #5d5230;box-shadow:0 -3rem 0 rgba(3,5,7,.88);display:flex;justify-content:center;align-items:center;gap:3.4rem;font-size:1.2rem}
 .nav .key{position:static;font-size:1.1rem;line-height:1.6rem;height:1.9rem}
 .nav button{height:4.6rem;color:#8d8a80;text-transform:uppercase;padding:0 .3rem}
 .nav button.on{color:#f2e9cf;border-bottom:.22rem solid #e0b84c;box-shadow:0 1rem 1.4rem -.8rem rgba(224,184,76,.55)}
@@ -112,14 +113,12 @@ body.hand .hw{opacity:0}
 .eq::before,.eq::after{content:"";flex:1;height:.09rem;background:linear-gradient(90deg,transparent,#8a6b3c)}.eq::after{transform:scaleX(-1)}
 .card{left:82.1rem;top:41.7rem;width:31.8rem;height:17.7rem;background:rgba(14,28,38,.88);border:.14rem solid #6d5433;outline:.1rem solid #6d5433;outline-offset:-.6rem;padding:1.5rem 1rem 0}
 .card h2{font-size:1.55rem;color:#e2bb55}
-.card p{font:500 1.24rem/1.95rem 'Segoe UI','Leelawadee UI',Tahoma,sans-serif;margin:.8rem 1.2rem 0;height:5rem;text-align:center}
-.cb{display:flex;width:28rem;margin:.75rem auto 0;align-items:center;gap:.7rem;font-size:1.05rem}
-.cb i,.back i{font:700 1.3rem/1.85rem Taviraj,serif;width:2rem;height:2rem;border-radius:50%;text-align:center;background:radial-gradient(#0d2a12,#061407);border:.14rem solid #3f8f3d;color:#7ee36b}
-.cb span{margin-left:auto;color:var(--gold);font-size:1.15rem}.cb span.bad{color:#ff9c86}.cb:disabled{opacity:.55}.cb:hover:not(:disabled),.back:hover{filter:brightness(1.4)}
-.back{right:3rem;top:64.6rem;display:flex;align-items:center;gap:.7rem;font-size:1.05rem}
-.back i{background:radial-gradient(#3a0d08,#180504);border-color:#a03a22;color:#ff7a35}
+.card p{font:500 1.24rem/1.95rem 'Segoe UI','Leelawadee UI',Tahoma,sans-serif;margin:.6rem 1.2rem 0;height:4.6rem;text-align:center}
+.cb{position:absolute;left:1.9rem;bottom:1.3rem}
+.cp{position:absolute;right:1.9rem;bottom:1.15rem;text-align:right;font-size:1.1rem;line-height:1.5rem;color:#cfc8b4}
+.back{right:3rem;top:64.3rem}
 .hp{left:104.5rem;top:63.8rem;width:14.6rem;height:.14rem;background:linear-gradient(90deg,transparent,#c9983f 25%)}
-.handle .msg{left:42rem;top:6.4rem;width:40rem}
+.handle .msg{left:80rem;top:60.2rem;width:36rem;font-size:1.3rem}
 </style></head><body><div class="bg"></div><div id="app"></div>
 <script>
 (() => {
@@ -280,11 +279,10 @@ body.hand .hw{opacity:0}
       <div class="info"><h2>${esc(`${s.name} – ${sc.name}`)}</h2><h3>${esc(name)}</h3><div class="thin"></div><div class="kv">${specs().map((v, i) => `<div><b>${["Wood Type", "Core Type", "Flexibility", "Wand Length"][i]} &nbsp;:</b><span>${esc(v)}</span></div>`).join("")}</div><div class="thin"></div></div>
       <div class="eq">EQUIPPED ITEM</div>
       <div class="card"><h2>${esc(name)}</h2><h3>Wand Handles</h3><div class="thin"></div><p>${esc(blue ? "A fantastical, bold handle design in starry blue and brass, topped with a model planet" : DESC[P.handle] || h.name)}</p><div class="thin"></div>
-        <button class="cb" data-op="buy" ${busy || poor ? "disabled" : ""} title="${poor ? "เงินไม่พอ" : D.have ? "ซื้อสกินไม้" : "ซื้อไม้"} · คุณมี ${esc(D.balance)} ${esc(D.cur)}"><i>A</i>PURCHASE<span class="${poor ? "bad" : ""}">${esc(sum)} ${esc(D.cur)}</span></button></div>
-      <div class="hp"></div><button class="back" data-op="close" title="ปิด (Esc)"><i>B</i>BACK</button>`;
+        <button class="cb gb" data-op="buy" ${busy ? "disabled" : ""} title="${poor ? "เงินไม่พอ" : D.have ? "ซื้อสกินไม้" : "ซื้อไม้"} · คุณมี ${esc(D.balance)} ${esc(D.cur)}">PURCHASE</button><div class="cp"><b class="${poor ? "bad" : ""}">${esc(sum)} ${esc(D.cur)}</b><br>คุณมี ${esc(D.balance)}</div></div>
+      <div class="hp"></div><button class="back gb" data-op="close" title="ปิด (Esc)">BACK</button>`;
   }
   const RING = '<svg viewBox="0 0 54 54"><circle cx="27" cy="27" r="6" stroke-width="1.6"/><path d="M41 5.5A25.5 25.5 0 1 0 47 11" stroke-width="2"/><path d="M49 31A22.5 22.5 0 1 0 32 49" stroke-width="1.8"/></svg>';
-  const SQUARE = '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13.6" stroke-width="1.7"/><circle cx="15" cy="15" r="9.8" stroke-width="1.5"/><rect x="10.8" y="10.8" width="8.4" height="8.4" stroke-width="1.9"/></svg>';
   function render() {
     if (!D) return;
     document.body.classList.toggle("hand", hand); document.body.classList.toggle("wood", tab === "wood");
@@ -305,8 +303,8 @@ body.hand .hw{opacity:0}
         <div class="flex">${D.flexes.map((f) => btn(`opt fr ${f === P.flex ? "on" : ""}`, "set", { k: "flex", v: f }, f, esc(en("flex", D.flexes, f)))).join("")}</div>` : ""}
       <button class="big" data-op="${hand ? "untry" : "try"}" ${waiting ? "disabled" : ""} title="${hand ? "กดเพื่อกลับไปดูภาพ" : "กดเพื่อดูไม้จริงในมือ"}" aria-label="ดูไม้จริงในมือ">${photo > 0 && photo < 4 ? `<img src="img/wand-notched-${photo}.webp" alt="">` : `<canvas id="big"></canvas>`}</button>
       ${low()}${ring}
-      <div class="price ${poor ? "bad" : ""}">${esc(sum)} ${esc(D.cur)}</div><div class="pl"></div>
-      <button class="buy" data-op="buy" ${busy || poor ? "disabled" : ""} title="${poor ? "เงินไม่พอ" : D.have ? "ซื้อสกินไม้" : "ซื้อไม้"} · คุณมี ${esc(D.balance)} ${esc(D.cur)}"><span>${SQUARE}</span>PURCHASE</button>${status}`;
+      <div class="price"><b class="${poor ? "bad" : ""}">${esc(sum)} ${esc(D.cur)}</b> · คุณมี ${esc(D.balance)}</div><div class="pl"></div>
+      <button class="buy gb" data-op="buy" ${busy ? "disabled" : ""} title="${poor ? "เงินไม่พอ" : D.have ? "ซื้อสกินไม้" : "ซื้อไม้"} · คุณมี ${esc(D.balance)} ${esc(D.cur)}">PURCHASE</button>${status}`;
     const grid = app.querySelector(".grid"), cell = app.querySelector(".hc.on");
     if (grid) grid.scrollTop = hadGrid || !cell ? gridTop : cell.offsetTop - grid.offsetTop - 200;   // เปิดแท็บใหม่ = เลื่อนไปที่ด้ามที่เลือกอยู่
     const G = tab === "handle", big = document.getElementById("big");
@@ -330,6 +328,7 @@ body.hand .hw{opacity:0}
     if (op === "try") { waiting = true; msg = { t: "", ok: true }; send("sc:act", { op: "try", ...pickLook() }); setTimeout(() => { if (waiting) { waiting = false; msg = { t: "เกมไม่ตอบ ลองใหม่อีกครั้ง", ok: false }; render(); } }, 28000); return render(); }
     if (op === "untry") { look(); return render(); }
     if (op === "buy") {
+      if (D.balance < price()) { msg = { t: `เงินไม่พอ มี ${D.balance} ต้องใช้ ${price()} ${D.cur}`, ok: false }; return render(); }
       look(); busy = true; msg = { t: "กำลังส่ง…", ok: true };
       send("sc:act", { op: "buy", ...pickLook(), wood: P.wood, core: P.core, flex: P.flex, len: P.len, price: price() });
       setTimeout(() => { if (busy) { busy = false; msg = { t: "", ok: true }; render(); } }, 10000);
@@ -344,7 +343,7 @@ body.hand .hw{opacity:0}
     const step = e.code === "KeyQ" ? -1 : e.code === "KeyE" ? 1 : 0;
     if (step && D && D.styles.length && D.handles.length) { const T = tabsOf(); go("tab", { v: T[(T.indexOf(tab) + step + T.length) % T.length] }); }
   });
-  on("sc:data", (d) => { D = d; busy = false; render(); });
+  on("sc:data", (d) => { D = d; busy = false; if (msg.t.startsWith("เงินไม่พอ") && D.balance >= price()) msg = { t: "", ok: true }; render(); });
   on("sc:msg", (d) => { msg = { t: String(d.msg || ""), ok: d.ok !== false }; busy = false; render(); });
   on("sc:tried", (d) => { if (!waiting) { if (d.ok) send("sc:act", { op: "untry" }); return; } waiting = false; hand = !!d.ok; msg = { t: d.ok ? "" : String(d.msg || ""), ok: false }; render(); });
   send("sc:ready", {});
