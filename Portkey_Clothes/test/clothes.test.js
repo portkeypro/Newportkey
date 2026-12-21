@@ -322,6 +322,39 @@ t("/clothescheck prints the state in chat", async () => {
   yes(/ตู้หอพัก 0\.0 ม\. \(อยู่ในระยะ/.test(text), text);
 });
 
+// ---------------- v1.2.1 /barbercheck ----------------
+t("/barbercheck asks the game for face categories and lists them (lip colour found)", async () => {
+  const { w, p, cli } = setup();
+  w.fire("Portkey_Clothes", "chatCommand", p, "/barbercheck", "barbercheck");
+  yes(p.out.some((x) => x[0] === "pkclo:schemaDump"), JSON.stringify(p.out.map((x) => x[0])));
+  cli("pkclo:schema", p, { how: "direct", caps: ["schema", "patch"], cats: [
+    { k: "hairStyle", n: 40, s: ["H1"] }, { k: "marking1", n: 12, s: ["M1"] }, { k: "skinTone", n: 8, s: ["S1"] },
+    { k: "lipColour", n: 55, s: ["Blood Moon", "Moonkissed", "Rose"] }, { k: "eyeColour", n: 20, s: ["E1"] },
+  ] });
+  const text = w.chat.filter((x) => x[0] === 2).map((x) => x[1]).join("\n");
+  yes(/barbercheck · Portkey_Clothes v/.test(text), text);
+  yes(/หมวดหน้าตาในเกมมี 5 หมวด/.test(text), text);
+  yes(/✂️ hairStyle \(40 แบบ\)/.test(text) && /• skinTone \(8 แบบ\)/.test(text), text);
+  yes(/💋 lipColour \(55 แบบ\) เช่น Blood Moon, Moonkissed, Rose/.test(text), text);
+  yes(!/💋 marking1/.test(text), "barber key not listed as missing");
+});
+t("/barbercheck: no lip category / errors / replies nobody asked for", async () => {
+  const { w, p, cli } = setup();
+  const said = () => w.chat.filter((x) => x[0] === 2).map((x) => x[1]).join("\n");
+  cli("pkclo:schema", p, { cats: [{ k: "lipColour", n: 3, s: [] }] });
+  yes(!/หมวดหน้าตาในเกม/.test(said()), "unasked reply ignored");
+  w.fire("Portkey_Clothes", "chatCommand", p, "/barbercheck", "barbercheck");
+  cli("pkclo:schema", p, { cats: [{ k: "hairStyle", n: 4, s: [] }] });
+  yes(/ไม่เจอหมวดสีปาก/.test(said()), said());
+  w.fire("Portkey_Clothes", "chatCommand", p, "/barbercheck", "barbercheck");
+  w.fire("Portkey_Clothes", "chatCommand", p, "/barbercheck", "barbercheck");
+  yes(/กำลังอ่านอยู่/.test(said()), "second ask (no reply yet) waits");
+  w.clo.run("schemaWait.clear()");
+  w.fire("Portkey_Clothes", "chatCommand", p, "/barbercheck", "barbercheck");
+  cli("pkclo:schema", p, { err: "busy" });
+  yes(/อ่านหมวดหน้าตาไม่ได้ ❌ มีหน้าต่างแต่งตัว/.test(said()), said());
+});
+
 // ---------------- เก็บไฟล์ ----------------
 t("data saved under data/Portkey_Clothes (not in the resource folder)", async () => {
   const { w, act } = setup({ lines: {} });

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งผู้เล่น)  v1.1.0  (ย้ายมาจาก Portkey_character 1.2.4)
+// Portkey_Clothes (ฝั่งผู้เล่น)  v1.2.1  (ย้ายมาจาก Portkey_character 1.2.4)
 // - ร้านชุด: เปิดจาก NPC ของ Portkey_Shop (กด E) หน้าต่างอยู่ซ้ายจอ ตัวละครอยู่ขวาไม่โดนบัง · ลองใส่ได้
 // - เดินเข้าใกล้ตู้เสื้อผ้า / ร้านตัดผม = ป้าย "F ตู้เสื้อผ้า" · กด F เปิด
 // - กด F4 = วงล้อถอดชุดทีละชิ้น (คลิกช่อง = ถอด · F4 / Esc / คลิกขวา = ปิด)
@@ -393,6 +393,46 @@ function barberFinish(keep) {
   endBarber(keep, false);
 }
 Events.on("pkclo:barber", (raw) => startBarber(parse(raw)));
+
+// ---------------------------------------------------------------------
+// v1.2.1 /barbercheck: อ่านหมวดหน้าตาทั้งหมดที่เกมมี (Creator.getSchema) ส่งให้เซิร์ฟเขียนลงแชท
+// อ่านตรงๆ ก่อน · ไม่ได้ = เปิดโหมดแต่งหน้าชั่วคราว (ไม่เปลี่ยนอะไร) อ่านแล้วยกเลิกทันที
+// ---------------------------------------------------------------------
+function schemaCats() {
+  let schema = null;
+  try { schema = Creator.getSchema(); } catch { schema = null; }
+  const cats = schema && schema.categories;
+  if (!cats || typeof cats !== "object" || !Object.keys(cats).length) return null;
+  return Object.keys(cats).slice(0, 120).map((k) => {
+    const opts = Array.isArray(cats[k] && cats[k].options) ? cats[k].options : [];
+    return { k: String(k).slice(0, 48), n: opts.length, s: opts.slice(0, 3).map((o) => String(o).slice(0, 40)) };
+  });
+}
+Events.on("pkclo:schemaDump", () => {
+  const reply = (d) => Events.emitServer("pkclo:schema", d);
+  let caps = null;
+  try { caps = Creator.getCapabilities ? Creator.getCapabilities() : null; } catch { caps = null; }
+  const capList = caps && typeof caps === "object" ? Object.keys(caps).filter((k) => caps[k] === true).slice(0, 20) : [];
+  const direct = schemaCats();
+  if (direct) { reply({ how: "direct", cats: direct, caps: capList }); return; }
+  let active = false;
+  try { active = Creator.isActive(); } catch { active = false; }
+  if (active || barber || view || adminUi || otherUi) { reply({ err: "busy", caps: capList }); return; }
+  let begun = false;
+  try { begun = Creator.begin({ preserveCurrent: true }); } catch { begun = false; }
+  if (!begun) { reply({ err: "nosession", caps: capList }); return; }
+  let tries = 0;
+  const wait = () => {
+    const c = schemaCats();
+    if (c || tries++ >= 20) {
+      try { Creator.cancel(); } catch { /* ไม่เป็นไร */ }
+      reply(c ? { how: "session", cats: c, caps: capList } : { err: "noschema", caps: capList });
+      return;
+    }
+    setTimeout(wait, 100);
+  };
+  wait();
+});
 
 // ---------------------------------------------------------------------
 // แอดมินจัดที่นั่งร้านตัดผม (เมนู ADMIN › 👗 ร้านชุด › 📍 จุด › 🪑 ลองนั่ง)
