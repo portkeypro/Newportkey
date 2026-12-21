@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.7.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.8.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.7.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.8.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -891,6 +891,43 @@ test("v2.7.0 bad regen values are cleaned", () => {
 });
 
 let fail = 0;
+// v2.8.0 มานาเต็มจากตารางตามเลเวลของ sixski-dungeon
+test("v2.8.0: max MP comes from sixski-dungeon table, falls back to HUD max", () => {
+  let mp = 250;
+  const apis = { "sixski-dungeon": { mpOf: () => mp, hpOf: () => 400, expOf: () => ({ lv: 3, exp: 0, need: 100, max: false }) } };
+  const w = makeWorld(tmp(), { apis });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.client("sxhud:hello", p);
+  assert.deepStrictEqual(p.last("sxhud:state").mp, { cur: 250, max: 250 });
+  w.api().addMana(p, 999); assert.strictEqual(w.api().getMana(p), 250);
+  mp = 120; assert.strictEqual(w.api().refreshMana(), 1);
+  assert.deepStrictEqual(p.last("sxhud:state").mp, { cur: 120, max: 120 });
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((l) => /Max HP\/MP by level.*HP 400 \(table\).*MP 120 \(table\)/.test(l)), p.chat.join("\n"));
+  mp = null; w.api().refill(p);
+  assert.deepStrictEqual(p.last("sxhud:state").mp, { cur: 100, max: 100 });
+});
+test("v2.8.0: mpOf throwing → HUD max + error logged + /checkhud FAIL", () => {
+  const apis = { "sixski-dungeon": { mpOf: () => { throw new Error("boom"); } } };
+  const w = makeWorld(tmp(), { apis });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.client("sxhud:hello", p);
+  assert.deepStrictEqual(p.last("sxhud:state").mp, { cur: 100, max: 100 });
+  assert.ok(w.errors.some((e) => /mpOf failed: boom/.test(e)), w.errors.join("\n"));
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((l) => /MP FAIL - see server console/.test(l)), p.chat.join("\n"));
+});
+test("v2.8.0: player file does not store max", () => {
+  const dir = tmp();
+  const w = makeWorld(dir, { apis: { "sixski-dungeon": { mpOf: () => 300 } } });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.client("sxhud:hello", p); w.api().setMana(p, 50); w.flush(); w.stop();
+  const files = fs.readdirSync(dir, { recursive: true }).filter((f) => /players\.json$/.test(f));
+  assert.ok(files.length, "players.json written");
+  const txt = fs.readFileSync(path.join(dir, files[0]), "utf8");
+  assert.ok(!/"max"/.test(txt), txt); assert.ok(/"mana": ?50/.test(txt), txt);
+});
+
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok   - ${name}`); }
   catch (e) { fail++; console.log(`FAIL - ${name}\n       ${e.message}`); }
