@@ -184,6 +184,17 @@ test("เซิร์ฟไม่มีระบบ Crowds: ไม่พัง �
   assert.match(c.notes[c.notes.length - 1], /ไม่มีระบบ Crowds/);
 });
 
+test("v1.1.0 ส่งชื่อ NPC ที่เกมปล่อยออกมาให้เซิร์ฟ (ชื่อละครั้ง ไม่นับที่ยังไม่ออกมา)", () => {
+  const c = makeClient({ entities: [
+    { name: "NearlyHeadlessNick", type: "Ghost", spawned: true, position: { x: 0, y: 0, z: 0 } },
+    { name: "T4StudentFemale7", type: "T4Student", spawned: true, position: { x: 9e5, y: 0, z: 0 } },
+    { name: "Hidden", type: "Professor", spawned: false, position: { x: 0, y: 0, z: 0 } },
+  ] });
+  c.tick(); c.tick();
+  const seen = c.toServer.filter(([n]) => n === "pknpc:seen").map(([, d]) => d.list);
+  eq(seen, [[{ name: "NearlyHeadlessNick", type: "Ghost" }, { name: "T4StudentFemale7", type: "T4Student" }]]);
+});
+
 test("หยุด resource: ปิดคนที่เราเปิด · ความหนาแน่นกลับ 1 · เอาชนิดที่เราซ่อนออก", () => {
   const c = makeClient({ types: ["T3Student"] });
   c.cfg(CFG());
