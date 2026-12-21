@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -59,6 +59,31 @@ function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { dungeons: path.join(DATA_DIR, "dungeons.json"), levels: path.join(DATA_DIR, "levels.json"), settings: path.join(DATA_DIR, "settings.json"), places: path.join(DATA_DIR, "places.json") };
 const defTable = (n) => Array.from({ length: n - 1 }, (_, i) => 500 + i * 100);
+// v1.7.0 ตารางเลือด / มานา: เก็บเฉพาะเลเวลที่ใส่เอง (1–1000) · เลเวลระหว่างกลางคิดไล่ระดับ
+const STAT_MAX = 1000;
+function cleanStatTable(t) {
+  const out = { hp: {}, mp: {} };
+  for (const k of ["hp", "mp"]) {
+    const src = t && t[k] && typeof t[k] === "object" ? t[k] : {};
+    for (const [l, v] of Object.entries(src)) {
+      const lvN = Math.round(Number(l)), n = Math.round(Number(v));
+      if (lvN >= 1 && lvN <= 999 && n >= 1 && n <= STAT_MAX) out[k][lvN] = n;
+    }
+  }
+  return out;
+}
+// ค่าของเลเวล l จากตาราง: ตรงกับที่ใส่ = ค่านั้น · ระหว่างสองค่า = ไล่ระดับ · ต่ำ/สูงกว่าทุกค่า = ใช้ค่าที่ใกล้สุด · ตารางว่าง = null
+function statAt(kind, l) {
+  const t = settings.statTable && settings.statTable[kind]; if (!t) return null;
+  const keys = Object.keys(t).map(Number).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+  if (!keys.length) return null;
+  if (t[l] != null) return t[l];
+  if (l <= keys[0]) return t[keys[0]];
+  if (l >= keys[keys.length - 1]) return t[keys[keys.length - 1]];
+  let a = keys[0], b = keys[keys.length - 1];
+  for (const k of keys) { if (k < l) a = k; if (k > l) { b = k; break; } }
+  return Math.round(t[a] + (t[b] - t[a]) * (l - a) / (b - a));
+}
 const DEFAULT_SETTINGS = {
   maxMobs: 60,            // มอนสูงสุดทั้งเซิร์ฟ (ทุกดันเจียนรวมกัน)
   spawnRangeM: 60,        // ผู้เล่นอยู่ห่างขอบดันเจียนไม่เกินนี้ = เริ่มเสกมอน
@@ -68,6 +93,8 @@ const DEFAULT_SETTINGS = {
   maxLevel: 50,
   expTable: defTable(50), // expTable[n-1] = EXP เต็มหลอดของ Lv n
   hpOn: true, hpPerLevel: 5,
+  // v1.7.0 ตารางเลือด / มานาตามเลเวล (ตั้งเอง) · { hp: { "1": 100, "20": 300 }, mp: {...} } · ว่าง = ใช้แบบเดิม (เลือดเกม + hpPerLevel · มานาค่ากลางของ sixski-hud)
+  statTable: { hp: {}, mp: {} },
   dmgOn: true, dmgPerLevelPct: 1, dmgCapPct: 50,
   bar: { on: true, widthPct: 50, bottomPx: 8, text: true },
   enterRangeM: 2.5,
@@ -85,6 +112,7 @@ const DEFAULT_SETTINGS = {
   dropModels: {},         // itemId -> { path, scale } · ไม่ตั้ง = ถุง / กองเหรียญ
 };
 const settings = { ...DEFAULT_SETTINGS, ...readJson(FILES.settings, {}) };
+settings.statTable = cleanStatTable(settings.statTable);
 settings.bar = { ...DEFAULT_SETTINGS.bar, ...(settings.bar || {}) };
 if (!Array.isArray(settings.expTable) || !settings.expTable.length) settings.expTable = defTable(settings.maxLevel || 50);
 const dun = readJson(FILES.dungeons, {});
@@ -215,10 +243,12 @@ function levelFx(p) {
 const baseHp = new Map(); // player.id -> เลือดสูงสุดเดิมของตัวละคร
 function applyPerks(p) {
   const l = levelOf(p);
-  if (settings.hpOn !== false && typeof p.setMaxHealth === "function") {
+  const fixed = statAt("hp", l); // v1.7.0 ตารางเลือดตามเลเวล (ใส่เอง) มาก่อน · ใช้แม้ปิดเลือดเพิ่มตามเลเวล
+  if ((settings.hpOn !== false || fixed != null) && typeof p.setMaxHealth === "function") {
     let base = baseHp.get(p.id);
     if (!base) { let m = 0; try { m = Number(p.maxHealth) || 0; } catch { m = 0; } if (m > 0) { base = m; baseHp.set(p.id, m); } }
-    if (base) { try { p.setMaxHealth(Math.round(base + num(settings.hpPerLevel, 0, 1000, 5) * (l - 1))); } catch (e) { dbg("setMaxHealth:", e.message); } }
+    const want = fixed != null ? fixed : base ? Math.round(base + num(settings.hpPerLevel, 0, 1000, 5) * (l - 1)) : 0;
+    if (want > 0) { try { p.setMaxHealth(want); } catch (e) { console.error(`[${RES}] setMaxHealth(${want}) failed for ${nameOf(p)}: ${e.message}`); } }
   }
   if (typeof p.setDamageGivenMultiplier === "function") {
     const bonus = settings.dmgOn !== false ? Math.min(num(settings.dmgCapPct, 0, 1000, 50), num(settings.dmgPerLevelPct, 0, 100, 1) * (l - 1)) : 0;
@@ -1034,7 +1064,50 @@ Exports.register("api", {
   expOf: (p) => { const m = mePayload(p); return { lv: m.lv, exp: m.exp, need: m.need, max: m.max }; },
   /** ให้ EXP (ติดลบ = หัก) · why = ข้อความสั้น ๆ */
   addExp: (p, n, why) => addExp(p, n, why),
+  /** v1.7.0 มานาเต็มของผู้เล่นจากตาราง (null = ไม่ได้ตั้ง ใช้ค่าของ sixski-hud) */
+  mpOf: (p) => statAt("mp", levelOf(p)),
+  /** v1.7.0 เลือดเต็มจากตาราง (null = ไม่ได้ตั้ง) */
+  hpOf: (p) => statAt("hp", levelOf(p)),
+  /** v1.7.0 ตารางทั้งหมดสำหรับหน้าแอดมิน: { maxLv, set: { hp, mp }, rows: [{ lv, hp, mp, hpSet, mpSet }] } */
+  statTable: () => statView(),
+  /** v1.7.0 แก้ตาราง: { set: { kind, lv, value|null } } · { fill: { kind, start, step } } · { clear: kind|"all" } */
+  setStatTable: (patch, actor) => setStatTable(patch, actor),
 });
+function statView() {
+  const t = settings.statTable, rows = [];
+  for (let l = 1; l <= maxLv(); l++) rows.push({ lv: l, hp: statAt("hp", l), mp: statAt("mp", l), hpSet: t.hp[l] != null, mpSet: t.mp[l] != null });
+  return { maxLv: maxLv(), max: STAT_MAX, set: JSON.parse(JSON.stringify(t)), rows, hpPerLevel: settings.hpPerLevel, hpOn: settings.hpOn !== false };
+}
+function setStatTable(patch, actor) {
+  try {
+    patch = patch || {};
+    const t = JSON.parse(JSON.stringify(settings.statTable));
+    const kindOk = (k) => k === "hp" || k === "mp";
+    if (patch.set) {
+      const { kind, lv: l, value } = patch.set;
+      if (!kindOk(kind)) return { ok: false, error: "kind ต้องเป็น hp หรือ mp" };
+      const L = Math.round(Number(l));
+      if (!(L >= 1 && L <= maxLv())) return { ok: false, error: `เลเวลต้องอยู่ระหว่าง 1–${maxLv()}` };
+      if (value === null || value === "") delete t[kind][L];
+      else { const n = Math.round(Number(value)); if (!(n >= 1 && n <= STAT_MAX)) return { ok: false, error: `ใส่ได้ 1–${STAT_MAX}` }; t[kind][L] = n; }
+    }
+    if (patch.fill) {
+      const { kind, start, step } = patch.fill;
+      if (!kindOk(kind)) return { ok: false, error: "kind ต้องเป็น hp หรือ mp" };
+      const a = Math.round(Number(start)), b = Number(step);
+      if (!(a >= 1 && a <= STAT_MAX) || !Number.isFinite(b)) return { ok: false, error: `ค่าเริ่มต้องอยู่ระหว่าง 1–${STAT_MAX}` };
+      t[kind] = {};
+      for (let l = 1; l <= maxLv(); l++) t[kind][l] = Math.max(1, Math.min(STAT_MAX, Math.round(a + b * (l - 1))));
+    }
+    if (patch.clear) { if (patch.clear === "all") { t.hp = {}; t.mp = {}; } else if (kindOk(patch.clear)) t[patch.clear] = {}; }
+    settings.statTable = cleanStatTable(t);
+    save("settings");
+    for (const p of all()) { try { applyPerks(p); } catch (e) { console.error(`[${RES}] applyPerks after table change failed: ${e.message}`); } }
+    try { const h = Exports.get("sixski-hud", "api"); if (h && typeof h.refreshMana === "function") h.refreshMana(); } catch (e) { console.error(`[${RES}] sixski-hud refreshMana failed: ${e.message}`); }
+    console.log(`[${RES}] HP/MP table changed${actor ? ` by ${nameOf(actor)}` : ""}: hp ${Object.keys(settings.statTable.hp).length} levels, mp ${Object.keys(settings.statTable.mp).length} levels`);
+    return { ok: true };
+  } catch (e) { console.error(`[${RES}] setStatTable failed: ${e.message}`); return { ok: false, error: e.message }; }
+}
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด

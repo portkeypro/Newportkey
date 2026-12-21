@@ -98,7 +98,7 @@ function load(key) {
   if (req) emit(req);
   if (["players", "warp", "self", "overview"].includes(key)) emit("refreshPlayers");
   if (key === "ranks") emit("mnGet");
-  if (key === "needscfg") emit("hdGet");
+  if (key === "needscfg") { emit("hdGet"); emit("lvtGet"); }
   if (S.exts[key]) emit("xGet", { ext: key, opts: EXT[key] && EXT[key].opts ? EXT[key].opts() : {} });
 }
 $("nav").addEventListener("click", (e) => { const el = e.target.closest("[data-nav]"); if (el) go(el.dataset.nav); });
@@ -484,7 +484,7 @@ const RENDER = {
   },
 
   needscfg() {
-    return renderHudCfg() + renderNeedsCfg();
+    return renderHudCfg() + renderLvTable() + renderNeedsCfg();
   },
   // v1.10.0 ส่ง log ไป Discord + ระบบเฝ้าระวังโกง
   security() {
@@ -702,7 +702,7 @@ function parseTime(text) {
 // คลิก
 // ---------------------------------------------------------------------
 $("content").addEventListener("click", (e) => {
-  const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-nditem],[data-hd],[data-hdspell],[data-sec],.add");
+  const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-nditem],[data-hd],[data-hdspell],[data-sec],[data-lvt],.add");
   if (!el || el.disabled) return;
   const d = el.dataset;
   if (d.navGo) return go(d.navGo);
@@ -736,6 +736,7 @@ $("content").addEventListener("click", (e) => {
   if (d.mytags) return emit("myTags", { on: !el.classList.contains("on") });
   // มานา / HUD
   if (d.hd) return hudPick(d.hd);
+  if (d.lvt) return lvtPick(d.lvt);
   if (d.hdspell) return hudSpellPick(d.hdspell);
   if (d.secon) { if (el.disabled) return; return emit("secOn", { kind: d.secon, on: !el.classList.contains("on") }); }
   if (d.secw) return emit("secWatch", { patch: { on: !el.classList.contains("on") } });
@@ -789,11 +790,14 @@ $("content").addEventListener("click", (e) => {
 });
 function saveTopic(id) { const i = $("tname"); S.renaming = null; if (i && i.value.trim()) emit("rkTopicEdit", { id, name: i.value.trim() }); else renderAll(); }
 $("content").addEventListener("input", (e) => e.target.classList && e.target.classList.remove("bad"));
+// v1.11.5 ช่องในตารางเลือด / มานา: พิมพ์แล้วกด Enter หรือคลิกที่อื่น = บันทึก · ลบให้ว่าง = กลับไปไล่ระดับ
+$("content").addEventListener("change", (e) => { const el = e.target; if (el && el.dataset && el.dataset.lvcell) lvtCell(el); });
 $("content").addEventListener("keydown", (e) => {
   if (e.key !== "Enter" || e.shiftKey) return;
   const id = e.target.id;
   const map = { "warp-input": "warpGo", "rank-new-name": "rkAdd", "rank-edit-name": "rkEdit", "topic-new-name": "rkTopicAdd", "announce-input": "announce" };
   if (id === "tname") { e.preventDefault(); return saveTopic(e.target.dataset.tname); }
+  if (e.target.dataset && e.target.dataset.lvcell) { e.preventDefault(); return e.target.blur(); }
   if (id === "mren") { e.preventDefault(); const b = document.querySelector(`[data-mren="${CSS.escape(S.menuRen)}"]`); if (b) b.click(); return; }
   if (map[id]) { e.preventDefault(); const b = document.querySelector(`[data-do="${map[id]}"]`); if (b) b.click(); }
 });
@@ -894,6 +898,46 @@ function secPick(k) {
   if (k === "windowMin") return pickList("นับคะแนนย้อนหลัง", [5, 10, 15, 30, 60].map((v) => [v, `${v} นาที`]), w.windowMin, (v) => emit("secWatch", { patch: { windowMin: Number(v) } }));
   if (k === "kickAt") return pickList("เตะออกเมื่อคะแนนถึง", [[0, "ไม่เตะ (บันทึกอย่างเดียว)"], [3, "3"], [6, "6 (แนะนำ)"], [10, "10"], [20, "20"]], w.kickAt, (v) => emit("secWatch", { patch: { kickAt: Number(v) } }));
   if (k === "banAt") return pickList("แบนอัตโนมัติเมื่อคะแนนถึง", [[0, "ไม่แบน (แนะนำ)"], [10, "10"], [20, "20"], [40, "40"]], w.banAt, (v) => emit("secWatch", { patch: { banAt: Number(v) } }));
+}
+// v1.11.5 📈 ตารางเลือด / มานาตามเลเวล (sixski-dungeon 1.7.0 · มานาใช้ sixski-hud 2.8.0)
+const LVT_KIND = { hp: "❤️ เลือด", mp: "💠 มานา" };
+function renderLvTable() {
+  const t = S.lvTable;
+  const head = `<div class="sec h">📈 ตารางเลือด / มานาตามเลเวล</div>`;
+  if (!t) return head + `<div class="empty">กำลังโหลด…</div>`;
+  if (!t.available) return head + row("", `<span class="ic">⚠️</span>`, t.reason === "old" ? "ต้องใช้ sixski-dungeon v1.7.0 ขึ้นไป" : t.reason === "error" ? "อ่านตารางไม่ได้ ดู console เซิร์ฟ" : "ไม่พบ sixski-dungeon", "อัปเดตแล้ว restart sixski-dungeon", "", false);
+  const nHp = Object.keys(t.set.hp).length, nMp = Object.keys(t.set.mp).length;
+  const sum = (n, k) => (n ? `${LVT_KIND[k]} ตั้งไว้ ${n} เลเวล` : `${LVT_KIND[k]} ยังไม่ตั้ง (${k === "hp" ? `เลือดเกม + ${t.hpPerLevel} ต่อเลเวล${t.hpOn ? "" : " · ปิดอยู่"}` : "ใช้มานาเต็มด้านบน"})`);
+  const out = [head + `<div class="sec">ใส่ค่าเองต่อเลเวล ${1}–${t.max} · ใส่แค่บางเลเวลได้ เลเวลระหว่างกลางคิดไล่ระดับให้ (ตัวจาง) · แก้แล้วคนที่ออนไลน์เปลี่ยนทันที</div>`,
+    row('data-lvt="toggle"', `<span class="ic">📈</span>`, `ตาราง Lv 1–${t.maxLv}`, `${sum(nHp, "hp")} · ${sum(nMp, "mp")}`, `<span class="v">${S.lvtOpen ? "ซ่อน" : "แสดง"}</span><span class="ch">${S.lvtOpen ? "⌄" : "›"}</span>`),
+    row('data-lvt="fill"', `<span class="ic">🪄</span>`, "เติมอัตโนมัติ", "ค่าเริ่มที่ Lv 1 + เพิ่มทีละเท่าไรต่อเลเวล (แทนค่าเดิมของชนิดนั้น)", `<span class="ch">›</span>`),
+    row('data-lvt="clear"', `<span class="ic">🗑</span>`, "ล้างตาราง", "เลือด = กลับไปใช้เลือดเกม + เพิ่มต่อเลเวล · มานา = กลับไปใช้มานาเต็มด้านบน", `<span class="ch">›</span>`)];
+  if (S.lvtOpen) {
+    const hudMax = S.hudCfg && S.hudCfg.cfg && S.hudCfg.cfg.mana ? S.hudCfg.cfg.mana.max : 0; // ตารางมานาว่าง = มานาเต็มด้านบน
+    const cell = (r, k) => `<input class="in lvc${r[k + "Set"] ? " set" : ""}" data-keep="no" data-lvcell="${k}:${r.lv}" inputmode="numeric" maxlength="4" value="${r[k + "Set"] ? r[k] : ""}" placeholder="${r[k] != null ? r[k] : k === "mp" && hudMax ? hudMax : "—"}" />`;
+    out.push(`<div class="lvt"><div class="lvh"><span>Lv</span><span>${LVT_KIND.hp}</span><span>${LVT_KIND.mp}</span></div>${t.rows.map((r) => `<div class="lvr"><span class="lvn">${r.lv}</span>${cell(r, "hp")}${cell(r, "mp")}</div>`).join("")}</div>`);
+  }
+  return out.join("");
+}
+function lvtCell(el) {
+  const [kind, lv] = el.dataset.lvcell.split(":"), raw = el.value.trim();
+  if (raw === "") return emit("lvtSet", { patch: { set: { kind, lv: Number(lv), value: null } }, what: `${LVT_KIND[kind]} Lv ${lv} = ไล่ระดับ` });
+  const n = Number(raw);
+  if (!/^\d+$/.test(raw) || n < 1 || n > 1000) { el.classList.add("bad"); return toast("ใส่ได้ 1–1000", false); }
+  emit("lvtSet", { patch: { set: { kind, lv: Number(lv), value: n } }, what: `${LVT_KIND[kind]} Lv ${lv} = ${n}` });
+}
+function lvtPick(k) {
+  if (k === "toggle") { S.lvtOpen = !S.lvtOpen; return renderAll(); }
+  if (k === "clear") return pickList("ล้างตาราง", [["hp", "ล้างเลือด"], ["mp", "ล้างมานา"], ["all", "ล้างทั้งสองอย่าง"]], "", (v) => emit("lvtSet", { patch: { clear: v }, what: `ล้างตาราง${v === "all" ? "เลือด + มานา" : LVT_KIND[v]}` }));
+  if (k === "fill") return openSheet(`<h4>เติมอัตโนมัติ</h4><div class="fl">ชนิด</div><select id="lf-kind" class="in"><option value="hp">${LVT_KIND.hp}</option><option value="mp">${LVT_KIND.mp}</option></select>
+    <div class="fl">ค่าที่ Lv 1 (1–1000)</div><input id="lf-start" class="in" inputmode="numeric" value="100" />
+    <div class="fl">เพิ่มต่อเลเวล (ติดลบได้ · เกิน 1000 = หยุดที่ 1000)</div><input id="lf-step" class="in" inputmode="decimal" value="10" />
+    <div class="ba"><button class="btn p" data-ok>เติม</button></div>`, () => {
+    const kind = $("lf-kind").value, a = Number($("lf-start").value), b = Number($("lf-step").value);
+    if (!(Number.isInteger(a) && a >= 1 && a <= 1000)) { $("lf-start").classList.add("bad"); return false; }
+    if (!Number.isFinite(b) || $("lf-step").value.trim() === "") { $("lf-step").classList.add("bad"); return false; }
+    emit("lvtSet", { patch: { fill: { kind, start: a, step: b } }, what: `เติม${LVT_KIND[kind]} เริ่ม ${a} +${b}/เลเวล` });
+  });
 }
 // v1.11.4 ❤️ ฟื้นเลือด (sixski-hud v2.7.0)
 const REGEN_MODE = { game: "ใช้ของเกม", off: "ปิด ไม่ฟื้นเอง", custom: "ตั้งเอง" };
@@ -1125,7 +1169,7 @@ onEvent("ui:data", (msg) => {
   if (msg.kind === "bans") S.bansCount = (msg.data || []).length;
   if (msg.kind === "overview" && msg.data) { S.bansCount = msg.data.bans; if (msg.data.clock) { S.clock = msg.data.clock; S.clockAt = Date.now(); } }
   if (msg.kind === "settings" && msg.data) { S.clock = msg.data; S.clockAt = Date.now(); }
-  if (S.page === msg.kind || (msg.kind === "snaps" && S.page === "ranks") || ((msg.kind === "needsCfg" || msg.kind === "hudCfg") && S.page === "needscfg") || (msg.kind === "selfInfo" && S.page === "self") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
+  if (S.page === msg.kind || (msg.kind === "snaps" && S.page === "ranks") || ((msg.kind === "needsCfg" || msg.kind === "hudCfg" || msg.kind === "lvTable") && S.page === "needscfg") || (msg.kind === "selfInfo" && S.page === "self") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
 });
 onEvent("ui:clock", (c) => { if (c) { S.clock = c; S.clockAt = Date.now(); } tickClock(); });
 onEvent("ui:pos", (p) => {

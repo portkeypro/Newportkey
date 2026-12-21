@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.7.0";
+const VERSION = "2.8.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -133,12 +133,24 @@ const all = () => { try { return PlayerManager.getAll() || []; } catch (e) { war
 const nameOf = (p) => { try { return String(p.nickname || p.name || p.id || "?"); } catch { return "?"; } };
 // ผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟรันให้ใหม่ทุกครั้งที่เข้าเกม
 const charKey = (p) => { let a = ""; try { a = String(p.accountId || ""); } catch { /* ไม่มี */ } return `${a || "noacc"}|${nameOf(p)}`; };
+// v2.8.0 มานาเต็มของแต่ละคน: ตารางตามเลเวลของ sixski-dungeon (ถ้าตั้งไว้) · ไม่ตั้ง / ไม่มีดันเจียน = ค่ากลาง ADMIN › HUD
+let mpSrc = "hud"; // ดูใน /checkhud: "table" | "hud" | "error"
+function maxMana(p) {
+  const D = api("sixski-dungeon", "mpOf");
+  if (D) {
+    try { const n = Number(D.mpOf(p)); if (Number.isFinite(n) && n > 0) { mpSrc = "table"; return n; } }
+    catch (e) { mpSrc = "error"; warnOnce("mpOf", `sixski-dungeon mpOf failed: ${e && e.message}`); return config.mana.max; }
+  }
+  mpSrc = "hud";
+  return config.mana.max;
+}
 function rec(p) {
-  const k = charKey(p);
+  const k = charKey(p), max = maxMana(p);
   let r = players[k];
-  if (!r || typeof r !== "object") { r = players[k] = { mana: config.mana.max }; save("players"); }
-  if (!Number.isFinite(Number(r.mana))) r.mana = config.mana.max;
-  r.mana = Math.min(config.mana.max, Math.max(0, Number(r.mana)));
+  if (!r || typeof r !== "object") { r = players[k] = { mana: max }; save("players"); }
+  if (!Number.isFinite(Number(r.mana))) r.mana = max;
+  r.mana = Math.min(max, Math.max(0, Number(r.mana)));
+  Object.defineProperty(r, "max", { value: max, writable: true, configurable: true, enumerable: false }); // ค่าเต็มรอบนี้ (ไม่เขียนลงไฟล์)
   return r;
 }
 
@@ -213,7 +225,7 @@ function stateOf(p) {
   const r = rec(p);
   return {
     name: nameOf(p), id: sidOf(p), house: houseOf(p),
-    hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: config.mana.max }, needs: needsOf(p), exp: expOf(p), hot: hotOf(p),
+    hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: r.max }, needs: needsOf(p), exp: expOf(p), hot: hotOf(p),
     blocked: !!r.blocked, hidden: !!r.hidden,
     // v2.3.0 ล้มอยู่ = down (วินาทีที่เหลือ) · หิว/กระหายอยู่ = starve ("food" / "water" / "both")
     down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "",
@@ -463,7 +475,7 @@ function tick() {
   for (const p of all()) {
     try {
       const r = rec(p);
-      if (regen > 0 && r.mana < config.mana.max) { r.mana = Math.min(config.mana.max, r.mana + regen); regenDirty = true; }
+      if (regen > 0 && r.mana < r.max) { r.mana = Math.min(r.max, r.mana + regen); regenDirty = true; }
       updateBlock(r);
       starveTick(p, r, ticks % Math.max(1, Math.round(config.starve.everySec * 1000 / TICK_MS)) === 0);
       regenTick(p, r);
@@ -536,6 +548,10 @@ function checkLines(p) {
   const out = [`sixski-hud v${VERSION} - character: ${s.name}`];
   out.push(`HP (game): ${ok(s.hp)}${s.hp ? ` ${s.hp.cur}/${s.hp.max}` : " - game has not reported health (Pvp.getVitals / player.health)"}`);
   out.push(`MP (sixski-hud): OK ${s.mp.cur}/${s.mp.max}${s.blocked ? " - BLOCKED (out of mana)" : ""} - regen ${config.mana.regen}/s, cast cost ${config.mana.defaultCost}`);
+  { // v2.8.0 ค่าเต็มมาจากไหน
+    const D = api("sixski-dungeon", "hpOf"), hpT = D ? (() => { try { return D.hpOf(p); } catch { return null; } })() : null;
+    out.push(`Max HP/MP by level (sixski-dungeon table): HP ${hpT != null ? `${hpT} (table)` : D ? "not set (game HP + per-level bonus)" : "sixski-dungeon not running or older than 1.7.0"} - MP ${mpSrc === "table" ? `${s.mp.max} (table)` : mpSrc === "error" ? "FAIL - see server console" : `not set (ADMIN > HUD ${config.mana.max})`}`);
+  }
   out.push(`FOOD/WATER (rp-needs): ${ok(s.needs)}${s.needs ? ` ${s.needs.food}/${s.needs.water}` : " - rp-needs not running or no api.get"}`);
   out.push(`EXP (sixski-dungeon): ${ok(s.exp)}${s.exp ? ` Lv ${s.exp.lv} ${s.exp.cur}/${s.exp.max}` : " - sixski-dungeon not running or no api.expOf"}`);
   out.push(`Vial labels: ${config.hud.labelPct}% (ADMIN > HUD)`);
@@ -649,15 +665,22 @@ const hudApi = {
     } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
   },
   getMana: (p) => rec(p).mana,
-  setMana(p, n) { const r = rec(p); r.mana = num(n, 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
-  addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, config.mana.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
+  setMana(p, n) { const r = rec(p); r.mana = num(n, 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
+  addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   take(p, n) { const r = rec(p); n = Number(n) || 0; if (r.mana < n) return false; r.mana -= n; updateBlock(r); save("players"); pushState(p); return true; },
   // v2.5.0 ให้กระเป๋าสั่งอัปเดต HUD ทันที (ช่องลัดเปลี่ยน / เพิ่งกดใช้) ไม่ต้องรอรอบ 1 วินาที
   refresh(p) { try { pushState(p); } catch (e) { console.error(`[${RES}] refresh failed: ${e && e.message}`); } return true; },
-  refill(p) { const r = rec(p); r.mana = config.mana.max; updateBlock(r); save("players"); pushState(p); return true; },
+  refill(p) { const r = rec(p); r.mana = r.max; updateBlock(r); save("players"); pushState(p); return true; },
   // v2.3.0 ให้แอดมินปลุกคนที่ล้มจากความหิว (ฟื้นทันที ที่โรงพยาบาล)
   wake(p, opts) { const r = rec(p); if (!r.down) return false; revive(p, r, opts && opts.here ? { here: true } : {}); return true; },
   isDown: (p) => !!rec(p).down,
+  // v2.8.0 sixski-dungeon เรียกเมื่อแก้ตารางเลือด / มานา: ตัดมานาที่เกินค่าเต็มใหม่ แล้วส่ง HUD ให้ทุกคนทันที
+  refreshMana() {
+    let n = 0;
+    for (const p of all()) { try { const r = rec(p); updateBlock(r); pushState(p, true); n++; } catch (e) { console.error(`[${RES}] refreshMana failed for ${nameOf(p)}: ${e && e.message}`); } }
+    save("players");
+    return n;
+  },
 };
 try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] register api failed: ${e && e.message}`); }
 

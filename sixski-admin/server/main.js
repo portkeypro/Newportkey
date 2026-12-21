@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.11.4";
+const VERSION = "1.11.5";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1123,7 +1123,30 @@ const MENU_ACTIONS = {
     const cfg = h.getConfig();
     for (const p of allPlayers()) if (can(p, "needsCfg")) sendData(p, "hudCfg", { available: true, cfg });
   }],
+  // v1.11.5 📈 ตารางเลือด / มานาตามเลเวล (sixski-dungeon 1.7.0)
+  lvtGet: [false, (player) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    sendData(player, "lvTable", lvTableData());
+  }],
+  lvtSet: [false, (player, d) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const D = dunApi();
+    if (!D || typeof D.setStatTable !== "function") return notify(player, "ไม่พบ sixski-dungeon 1.7.0 ขึ้นไป", false);
+    let r;
+    try { r = D.setStatTable(d && typeof d.patch === "object" ? d.patch : {}, player); } catch (e) { console.error(`[sixski-admin] setStatTable failed: ${e && e.message}`); r = { ok: false, error: e && e.message }; }
+    if (!r || r.ok === false) { sendData(player, "lvTable", lvTableData()); return notify(player, (r && r.error) || "บันทึกไม่ได้", false); }
+    log("needsCfg", player, null, { what: clip(d.what, 60) || "ตารางเลือด / มานาตามเลเวล" });
+    notify(player, "บันทึกแล้ว");
+    const data = lvTableData();
+    for (const p of allPlayers()) if (can(p, "needsCfg")) sendData(p, "lvTable", data);
+  }],
 };
+function dunApi() { try { return Exports.get("sixski-dungeon", "api") || null; } catch { return null; } }
+function lvTableData() {
+  const D = dunApi();
+  if (!D || typeof D.statTable !== "function") return { available: false, reason: D ? "old" : "missing" };
+  try { return { available: true, ...D.statTable() }; } catch (e) { console.error(`[sixski-admin] statTable failed: ${e && e.message}`); return { available: false, reason: "error" }; }
+}
 
 const NEED = { players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", announce: "announce", warp: "warp" };
 
