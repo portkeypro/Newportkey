@@ -10,7 +10,7 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "ut
 function makeClient(opts = {}) {
   const on = {}, webOn = {}, toServer = [], toView = [], errors = [], keys = {}, intervals = [], timeouts = [];
   const hud = { groups: opts.groups || ["HealthBar", "Minimap", "TimeOfDay", "Compass"], hidden: new Set(), visible: [] };
-  const spells = { blocked: false, calls: [] };
+  const spells = { blocked: false, calls: [] }, input = [];
   let focus = null;
   const ctx = {
     JSON, Math, Number, String, Object, Array, Date,
@@ -37,11 +37,12 @@ function makeClient(opts = {}) {
       setVisible: (v) => { hud.visible.push(v); },
     },
     Key: { bind: (k, ev, fn) => { keys[k] = fn; } },
+    ...(opts.noLocal ? {} : { LocalPlayer: { stopPlayerInput: () => { input.push("stop"); }, restorePlayerInput: () => { input.push("restore"); return true; } } }),
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "client/main.js" });
   return {
-    ctx, toServer, toView, errors, keys, hud, spells, webOn,
+    ctx, toServer, toView, errors, keys, hud, spells, webOn, input,
     get focus() { return focus; },
     fire: (n, ...a) => (on[n] || []).forEach((fn) => fn(...a)),
     server: (n, d) => (on[n] || []).forEach((fn) => fn(JSON.stringify(d))),
@@ -203,6 +204,20 @@ test("resource stop restores game HUD and unblocks", () => {
 });
 
 let fail = 0;
+test("v2.9.1: unconscious locks controls once, awake gives them back", () => {
+  const c = makeClient();
+  c.server("sxhud:state", { down: 300 }); c.server("sxhud:state", { down: 299 });
+  assert.deepStrictEqual(c.input, ["stop"]);
+  c.server("sxhud:state", { down: 0 });
+  assert.deepStrictEqual(c.input, ["stop", "restore"]);
+  c.server("sxhud:state", { down: 0 });
+  assert.deepStrictEqual(c.input, ["stop", "restore"]);
+});
+test("v2.9.1: old ArcaneMP without LocalPlayer logs instead of crashing", () => {
+  const c = makeClient({ noLocal: true });
+  c.server("sxhud:state", { down: 10 });
+  assert.ok(c.errors.some((e) => /stopPlayerInput is not available/.test(e)), c.errors.join("|"));
+});
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok   - ${name}`); }
   catch (e) { fail++; console.log(`FAIL - ${name}\n       ${e.message}`); }
