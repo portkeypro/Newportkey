@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.11.6";
+const VERSION = "1.11.7";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -182,11 +182,8 @@ function outranks(player, target) {
 }
 
 // Portkey_Admin (ถ้ามี) ใช้แค่บันทึก log
-let pkApi = null;
-function portkey() {
-  if (!pkApi) { try { pkApi = Exports.get("Portkey_Admin", "api"); } catch { pkApi = null; } }
-  return pkApi;
-}
+// v1.11.7 ไม่เก็บ api ของ resource อื่นไว้: restart resource นั้นแล้วตัวเก่าใช้ไม่ได้ ("belongs to a resource that has stopped")
+function portkey() { try { return Exports.get("Portkey_Admin", "api") || null; } catch { return null; } }
 // กิจกรรมแอดมิน 100 รายการล่าสุด (data\sixski-admin\activity.json)
 const ACT_FILE = path.join(DATA_DIR, "activity.json");
 const activity = (() => { const a = readJson(ACT_FILE, []); return Array.isArray(a) ? a.slice(-100) : []; })();
@@ -292,13 +289,11 @@ function moveTo(p, at) {
   if (ok) send(p, "sixski:warped", at);
   return ok;
 }
-let hdApi = null;
-function hudApi() { if (!hdApi) { try { hdApi = Exports.get("sixski-hud", "api"); } catch { hdApi = null; } } return hdApi; }
-let rnApi = null;
+function hudApi() { try { return Exports.get("sixski-hud", "api") || null; } catch { return null; } }
 function rpNeeds() {
-  if (!rnApi) { try { rnApi = Exports.get("rp-needs", "api"); } catch { rnApi = null; } }
-  if (!rnApi && globalThis.rpNeeds) rnApi = globalThis.rpNeeds;
-  return rnApi;
+  let a = null;
+  try { a = Exports.get("rp-needs", "api") || null; } catch { a = null; }
+  return a || globalThis.rpNeeds || null;
 }
 
 // ---------------------------------------------------------------------
