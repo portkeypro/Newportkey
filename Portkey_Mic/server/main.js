@@ -1,0 +1,477 @@
+// =====================================================================
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// 🎙 ไมค์ = แชทเสียงในตัวของ ArcaneMP (กด V ค้างเพื่อพูด) + สิ่งที่ resource นี้เพิ่ม:
+// - ระยะเสียง 3 โหมด กระซิบ / ปกติ / ตะโกน (เริ่มต้น 1.5 / 15 / 40 เมตร) แอดมินตั้งได้ในเมนู Home › ไมค์
+// - ผู้เล่นกด PgUp เปลี่ยนโหมด (ฝั่งผู้เล่น) เซิร์ฟจำโหมดไว้กับตัวละคร ออกแล้วเข้าใหม่ไม่หาย
+// - ใบ้ผู้เล่น (ไม่มีใครได้ยิน) ผูกกับตัวละคร เข้าใหม่ก็ยังโดนอยู่ จนกว่าแอดมินจะเลิกใบ้
+// - บอกทุกคนว่าใครกำลังพูด (ป้าย "(speaking)" เหนือหัว ทำฝั่งผู้เล่น)
+// - /miccheck เช็กไมค์ของตัวเอง · console: pkmic
+// ข้อมูลผูกกับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช้ player id
+// หน่วยระยะของเกม: คู่มือบอกเป็นเซนติเมตร (25 ม. = 2500) แต่หน้าอ้างอิงบอก 25
+//   จึงอ่าน Voice.getRange() ตอนเปิด ถ้า >= 200 ถือว่าเป็นเซนติเมตร ไม่งั้นเป็นเมตร (/miccheck บอกว่าใช้หน่วยไหน)
+// =====================================================================
+
+const fs = require("fs");
+const path = require("path");
+
+const RES = "Portkey_Mic";
+const VERSION = "1.0.0";
+const HOST = "sixski-admin";
+const PAGE_ID = "mic";
+const PERM = "manage";
+const TIERS = ["whisper", "normal", "shout"];
+const TIER_TH = ["กระซิบ", "ปกติ", "ตะโกน"];
+const DEFAULTS = { whisper: 1.5, normal: 15, shout: 40 };
+const LIMITS = { whisper: [0.5, 10], normal: [5, 60], shout: [10, 120] };   // เมตร
+
+// ---------------------------------------------------------------------
+// เชื่อมกับ resource อื่น
+// ---------------------------------------------------------------------
+const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
+function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
+const can = (player, perm) => { try { const a = admin(); return !!(a && a.can(player, `${RES}.${perm}`)); } catch { return false; } };
+const log = (type, actor, target, detail) => { try { admin() && admin().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
+const refreshPage = () => { try { admin() && admin().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
+const sidOf = (p) => { try { const a = admin(); if (a && typeof a.sidOf === "function") return a.sidOf(p); } catch { /* ไม่มี */ } return p ? p.id : 0; };
+function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+function say(p, text) {
+  try { Chat.sendToPlayer(p, text, { author: "🎙 ไมค์", color: 0x9be37aff }); }
+  catch { try { p.sendChat(text); } catch { /* ออกไปแล้ว */ } }
+}
+function onlinePlayers() {
+  try { const all = PlayerManager.getAll(); return all ? [...all].filter(Boolean) : []; } catch { return []; }
+}
+const hasVoice = () => typeof Voice === "object" && Voice !== null && typeof Voice.setTierRange === "function";
+function voiceCall(fn, ...args) {
+  try { if (typeof Voice === "object" && Voice && typeof Voice[fn] === "function") return Voice[fn](...args); }
+  catch (e) { console.warn(`[${RES}] Voice.${fn} failed: ${e && e.message}`); }
+  return undefined;
+}
+
+// ---------------------------------------------------------------------
+// ที่เก็บไฟล์ (data/Portkey_Mic/)
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const RES_DIR = findResDir();
+const DATA_DIR = process.env.PKMIC_DATA_DIR || path.join(path.resolve(RES_DIR, "..", ".."), "data", RES);
+
+function readJson(file, fallback) {
+  try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; }
+}
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2));
+  fs.renameSync(tmp, file);
+}
+const stores = {};
+function store(name, fallback) {
+  const file = path.join(DATA_DIR, name + ".json");
+  if (!fs.existsSync(file)) { try { writeJson(file, fallback); } catch (e) { console.warn(`[${RES}] create ${name} failed: ${e.message}`); } }
+  const data = readJson(file, fallback);
+  stores[name] = { file, data: data && typeof data === "object" ? data : fallback, timer: null };
+  return stores[name].data;
+}
+function save(name) {
+  const s = stores[name];
+  if (!s || s.timer) return;
+  s.timer = setTimeout(() => { s.timer = null; try { writeJson(s.file, s.data); } catch (e) { console.warn(`[${RES}] save ${name} failed: ${e.message}`); } }, 1000);
+}
+function flushAll() {
+  for (const s of Object.values(stores)) {
+    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+    try { writeJson(s.file, s.data); } catch { /* ไม่เป็นไร */ }
+  }
+}
+
+const round1 = (n) => Math.round(n * 10) / 10;
+/** ตรวจค่าระยะ (เมตร) คืน { ok, value } หรือ { ok:false, msg } */
+function cleanRanges(input) {
+  const out = {};
+  for (const k of TIERS) {
+    const n = Number(input && input[k]);
+    const [lo, hi] = LIMITS[k];
+    if (!Number.isFinite(n) || n < lo || n > hi) return { ok: false, msg: `ระยะ${TIER_TH[TIERS.indexOf(k)]}ต้องอยู่ระหว่าง ${lo}–${hi} เมตร` };
+    out[k] = round1(n);
+  }
+  if (!(out.whisper <= out.normal && out.normal <= out.shout)) return { ok: false, msg: "ระยะต้องเรียง กระซิบ ≤ ปกติ ≤ ตะโกน" };
+  return { ok: true, value: out };
+}
+const config = store("config", { ...DEFAULTS });
+{
+  const c = cleanRanges(config);
+  if (!c.ok) { for (const k of TIERS) config[k] = DEFAULTS[k]; save("config"); }
+}
+// เสียงของแต่ละตัวละคร { "c<เลขตัวละคร>": { name, tier, muted, mutedBy, at } }
+const players = store("players", {});
+const ranges = () => ({ whisper: config.whisper, normal: config.normal, shout: config.shout });
+
+// ---------------------------------------------------------------------
+// หน่วยระยะของเกม + ตั้งระยะ 3 โหมด
+// ---------------------------------------------------------------------
+let unit = 100;          // 100 = เกมใช้เซนติเมตร · 1 = เกมใช้เมตร
+let unitRaw = null;      // ค่าที่อ่านได้ตอนเปิด (ไว้โชว์ใน /miccheck)
+function detectUnit() {
+  const raw = Number(voiceCall("getRange"));
+  unitRaw = Number.isFinite(raw) ? raw : null;
+  unit = unitRaw === null || unitRaw >= 200 ? 100 : 1;
+  return unit;
+}
+function applyRanges() {
+  if (!hasVoice()) return false;
+  voiceCall("setRange", config.normal * unit);
+  voiceCall("setTierRange", 0, config.whisper * unit);
+  voiceCall("setTierRange", 1, config.normal * unit);
+  voiceCall("setTierRange", 2, config.shout * unit);
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// ตัวละคร: ผูกโหมด/ใบ้ กับเลขตัวละครของ Foundations (ไม่เปลี่ยนเมื่อออกแล้วเข้าใหม่)
+// ---------------------------------------------------------------------
+const charId = new Map();     // player.id -> เลขตัวละคร
+const charName = new Map();   // player.id -> ชื่อตัวละคร
+const talking = new Set();    // player.id ที่กำลังพูด
+const mutedByUs = new Set();  // player.id ที่ resource นี้สั่งใบ้ไว้ (ปลดตอนปิด resource)
+function characterIdOf(player) {
+  if (!player) return null;
+  const c = charId.get(player.id);
+  if (c) return c;
+  try {
+    const core = Imports.get("hmp-core");
+    const ch = core && core.characters && core.characters.active(player);
+    if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") return String(ch.id);
+  } catch { /* ยังไม่มี */ }
+  return null;
+}
+function keyOf(player) { const cid = characterIdOf(player); return cid ? `c${cid}` : null; }
+function nameOf(player) {
+  const c = player && charName.get(player.id);
+  if (c) return c;
+  const k = keyOf(player), r = k ? players[k] : null;
+  if (r && r.name) return r.name;
+  try { return String(player.nickname || player.name || ""); } catch { return ""; }
+}
+function recOf(player, create) {
+  const k = keyOf(player);
+  if (!k) return null;
+  let r = players[k];
+  if (!r && create) { r = players[k] = { name: nameOf(player), tier: 1, muted: false, at: Date.now() }; save("players"); }
+  // อัปเดตชื่อเฉพาะชื่อตัวละครจริง (ไม่เอาชื่อเล่นบัญชีมาทับ)
+  if (r) { const n = charName.get(player.id); if (n && r.name !== n) { r.name = n; save("players"); } }
+  return r || null;
+}
+const playerByKey = (k) => onlinePlayers().find((p) => keyOf(p) === k) || null;
+const tierOf = (player) => {
+  const t = Number(voiceCall("getPlayerTier", player));
+  if (t === 0 || t === 1 || t === 2) return t;
+  const r = recOf(player, false);
+  return r && [0, 1, 2].includes(r.tier) ? r.tier : 1;
+};
+const isMuted = (player) => { const r = recOf(player, false); return !!(r && r.muted); };
+
+/** ส่งสถานะไมค์ให้ผู้เล่น (ring = ให้วาดวงระยะ) */
+function pushState(player, ring) {
+  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, version: VERSION });
+}
+/** ใช้ค่าที่จำไว้กับตัวละครนี้ (โหมด + ใบ้) */
+function applyPlayer(player) {
+  if (!player) return;
+  const r = recOf(player, false);
+  if (r && [0, 1, 2].includes(r.tier)) voiceCall("setPlayerTier", player, r.tier);
+  const m = !!(r && r.muted);
+  if (m) { voiceCall("setPlayerMuted", player, true); mutedByUs.add(player.id); }
+  else if (mutedByUs.has(player.id)) { voiceCall("setPlayerMuted", player, false); mutedByUs.delete(player.id); }
+  pushState(player, false);
+}
+
+// ---------------------------------------------------------------------
+// เหตุการณ์เสียงจากเกม
+// ---------------------------------------------------------------------
+function broadcastTalk(player, on) {
+  for (const p of onlinePlayers()) if (p !== player && p.id !== player.id) send(p, "pkmic:talk", { id: player.id, on: !!on });
+}
+function onTierChange(player, tier) {
+  if (!player) return;
+  const t = Number(tier);
+  if (![0, 1, 2].includes(t)) return;
+  const r = recOf(player, true);
+  if (r && r.tier !== t) { r.tier = t; r.at = Date.now(); save("players"); }
+  pushState(player, true);
+  refreshPage();
+}
+function onVoiceStart(player) {
+  if (!player || talking.has(player.id)) return;
+  talking.add(player.id);
+  broadcastTalk(player, true);
+  send(player, "pkmic:self", { on: true });
+}
+function onVoiceStop(player) {
+  if (!player || !talking.has(player.id)) return;
+  talking.delete(player.id);
+  broadcastTalk(player, false);
+  send(player, "pkmic:self", { on: false });
+}
+Events.on("playerVoiceTierChange", onTierChange);
+Events.on("playerVoiceStart", onVoiceStart);
+Events.on("playerVoiceStop", onVoiceStop);
+
+// ผู้เล่นฝั่งเกมขอค่าตอนโหลดเสร็จ / ส่งผล /miccheck กลับมา
+const lastHello = new Map();
+Events.onClient("pkmic:hello", (player) => {
+  if (!player) return;
+  const now = Date.now();
+  if (now - (lastHello.get(player.id) || 0) < 1000) return;
+  lastHello.set(player.id, now);
+  applyPlayer(player);
+  // บอกคนที่เพิ่งเข้าว่าใครกำลังพูดอยู่
+  for (const id of talking) if (id !== player.id) send(player, "pkmic:talk", { id, on: true });
+});
+const pendingCheck = new Map();   // player.id -> เวลาที่สั่ง /miccheck
+Events.onClient("pkmic:report", (player, raw) => {
+  if (!player || !pendingCheck.has(player.id)) return;
+  pendingCheck.delete(player.id);
+  let d = raw;
+  if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } }
+  for (const l of clientLines(d)) say(player, l);
+});
+
+// ---------------------------------------------------------------------
+// เข้าเกม / ออก
+// ---------------------------------------------------------------------
+function playerOf(x) { return x && typeof x === "object" ? (x.player || (x.session && x.session.player) || null) : null; }
+function nameFromCharacter(ch) {
+  if (!ch || typeof ch !== "object") return "";
+  const full = [ch.firstName || ch.firstname || ch.first_name, ch.lastName || ch.lastname || ch.last_name].filter(Boolean).join(" ");
+  return String(full || ch.name || ch.fullName || ch.displayName || "").trim().slice(0, 60);
+}
+function onCharacterLoaded(payload) {
+  const player = playerOf(payload);
+  if (!player) return;
+  const ch = payload && payload.character;
+  if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") charId.set(player.id, String(ch.id));
+  const n = nameFromCharacter(ch);
+  if (n) charName.set(player.id, n);
+  setTimeout(() => { applyPlayer(player); refreshPage(); }, 1500);
+}
+Events.on("hmp:character:loaded", onCharacterLoaded);
+Events.on("playerConnect", (player) => { setTimeout(() => { if (player && player.connected !== false) applyPlayer(player); }, 8000); });
+Events.on("playerDisconnect", (player) => {
+  if (!player) return;
+  if (talking.has(player.id)) { talking.delete(player.id); broadcastTalk(player, false); }
+  charId.delete(player.id); charName.delete(player.id); mutedByUs.delete(player.id);
+  pendingCheck.delete(player.id); lastHello.delete(player.id);
+  refreshPage();
+});
+
+// ---------------------------------------------------------------------
+// ใบ้ / เลิกใบ้ (ผูกกับตัวละคร)
+// ---------------------------------------------------------------------
+function setMutedKey(k, on, by) {
+  k = String(k || "");
+  if (!/^c./.test(k)) return { ok: false, msg: "ไม่พบตัวละครนี้" };
+  const pl = playerByKey(k);
+  let r = players[k];
+  if (!r) { if (!pl) return { ok: false, msg: "ไม่พบตัวละครนี้" }; r = recOf(pl, true); }
+  on = !!on;
+  r.muted = on; r.mutedBy = on ? (by ? nameOf(by) : "") : ""; r.at = Date.now();
+  save("players");
+  if (pl) {
+    voiceCall("setPlayerMuted", pl, on);
+    if (on) mutedByUs.add(pl.id); else mutedByUs.delete(pl.id);
+    pushState(pl, false);
+  }
+  log("mic", by || null, pl, { name: r.name, mute: on ? "ใบ้" : "เลิกใบ้" });
+  refreshPage();
+  return { ok: true, msg: `${on ? "🔇 ใบ้" : "🔊 เลิกใบ้"} ${r.name || "ผู้เล่น"} แล้ว` };
+}
+function setRanges(input, by) {
+  const c = cleanRanges(input);
+  if (!c.ok) return c;
+  Object.assign(config, c.value);
+  save("config");
+  applyRanges();
+  for (const p of onlinePlayers()) pushState(p, false);
+  log("mic", by || null, null, { ranges: `${config.whisper} / ${config.normal} / ${config.shout} ม.` });
+  refreshPage();
+  return { ok: true, msg: `🎙 ตั้งระยะแล้ว: กระซิบ ${config.whisper} ม. · ปกติ ${config.normal} ม. · ตะโกน ${config.shout} ม.` };
+}
+
+// ---------------------------------------------------------------------
+// หน้า "ไมค์" ในเมนู Home (sixski-admin)
+// ---------------------------------------------------------------------
+const PERMS = [[PERM, "ตั้งระยะไมค์ / ใบ้ผู้เล่น"]];
+function pageState() {
+  const online = onlinePlayers().map((p) => {
+    const k = keyOf(p);
+    return { key: k || "", sid: sidOf(p), name: nameOf(p), tier: tierOf(p), muted: isMuted(p), talking: talking.has(p.id), loaded: !!k };
+  }).sort((a, b) => Number(a.sid) - Number(b.sid));
+  const onKeys = new Set(online.map((o) => o.key));
+  const offMuted = Object.entries(players).filter(([k, r]) => r && r.muted && !onKeys.has(k))
+    .map(([k, r]) => ({ key: k, name: r.name || k, mutedBy: r.mutedBy || "" }));
+  return { ranges: ranges(), limits: LIMITS, defaults: DEFAULTS, online, offMuted, voice: hasVoice() };
+}
+const err = (msg) => ({ error: msg });
+const ADMIN = {
+  ranges(actor, d) { const r = setRanges(d, actor); return r.ok ? r.msg : err(r.msg); },
+  reset(actor) { const r = setRanges(DEFAULTS, actor); return r.ok ? "คืนค่าระยะเริ่มต้นแล้ว (1.5 / 15 / 40 ม.)" : err(r.msg); },
+  mute(actor, d) {
+    const k = String(d.key || "");
+    const pl = playerByKey(k);
+    if (pl && pl === actor && d.on) return err("ใบ้ตัวเองไม่ได้");
+    try { const a = admin(); if (pl && d.on && a && typeof a.outranks === "function" && a.outranks(pl, actor)) return err("ใบ้แอดมินที่ยศสูงกว่าไม่ได้"); } catch { /* ไม่เป็นไร */ }
+    const r = setMutedKey(k, !!d.on, actor);
+    return r.ok ? r.msg : err(r.msg);
+  },
+};
+let adminOk = false;
+function registerWithAdmin(quiet) {
+  const a = admin();
+  if (!a) { adminOk = false; if (!quiet) console.error(`[${RES}] ${HOST} not found! Start ${HOST} first (admin page off).`); return false; }
+  try {
+    a.registerPerms(RES, PERMS, "ไมค์");
+    adminOk = !!a.registerPage({
+      id: PAGE_ID, name: "ไมค์", resource: RES,
+      script: `/${RES}/ui/admin-page.js?v=${VERSION}`,
+      show: (p) => can(p, PERM),
+      state: pageState,
+      act(p, type, data) {
+        const fn = Object.prototype.hasOwnProperty.call(ADMIN, type) ? ADMIN[type] : null;
+        if (!fn) return null;
+        if (!can(p, PERM)) return err("คุณไม่มีสิทธิ์ตั้งค่าไมค์");
+        return fn(p, data || {});
+      },
+    });
+  } catch (e) { adminOk = false; console.warn(`[${RES}] register admin page failed: ${e && e.message}`); }
+  return adminOk;
+}
+
+// ---------------------------------------------------------------------
+// api ให้ resource อื่น: Exports.get("Portkey_Mic", "api")
+// ---------------------------------------------------------------------
+const api = {
+  version: VERSION,
+  /** 0 กระซิบ · 1 ปกติ · 2 ตะโกน */
+  tierOf: (player) => tierOf(player),
+  isTalking: (player) => !!(player && talking.has(player.id)),
+  isMuted: (player) => isMuted(player),
+  /** ใบ้ / เลิกใบ้ผู้เล่น (ผูกกับตัวละคร) */
+  setMuted: (player, on, by) => { const k = keyOf(player); return k ? setMutedKey(k, on, by).ok : false; },
+  ranges: () => ranges(),
+};
+try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
+
+// ---------------------------------------------------------------------
+// /miccheck : เซิร์ฟบอกส่วนของเซิร์ฟทันที แล้วขอผลจากเครื่องผู้เล่น (ไมค์ / ปุ่ม / แชทเสียงเปิดไหม)
+// ---------------------------------------------------------------------
+const yn = (v) => (v ? "✅" : "❌");
+const fmtUnit = () => (unit === 100 ? "ซม." : "ม.");
+function serverLines(p) {
+  const t = tierOf(p), k = keyOf(p);
+  const lines = [
+    `Portkey_Mic v${VERSION} · แชทเสียงของเกม ${yn(hasVoice())} · เมนู Home ${yn(adminOk)} · ตัวละคร ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"}`,
+    `โหมดตอนนี้: ${TIER_TH[t]} ${config[TIERS[t]]} ม. · ถูกแอดมินใบ้ ${isMuted(p) ? "🔇 ใช่" : "ไม่"} · เซิร์ฟได้ยินคุณพูดอยู่ ${talking.has(p.id) ? "✅ ใช่" : "ไม่ (กด V ค้างแล้วพิมพ์ /miccheck อีกครั้ง)"}`,
+    `ระยะ: กระซิบ ${config.whisper} · ปกติ ${config.normal} · ตะโกน ${config.shout} ม. · เกมตั้งไว้ ${[0, 1, 2].map((i) => { const n = Number(voiceCall("getTierRange", i)); return Number.isFinite(n) ? n : "-"; }).join(" / ")} ${fmtUnit()}`,
+  ];
+  if (can(p, PERM)) lines.push(`[แอดมิน] หน่วยระยะของเกม: ${unit === 100 ? "เซนติเมตร" : "เมตร"} (อ่านได้ ${unitRaw}) · ใบ้ไว้ ${Object.values(players).filter((r) => r && r.muted).length} ตัวละคร`);
+  return lines;
+}
+function clientLines(d) {
+  if (!d || typeof d !== "object") return ["เครื่องคุณ: อ่านค่าไมค์ไม่ได้"];
+  const s = (v, n = 30) => String(v == null ? "" : v).slice(0, n);
+  return [
+    `เครื่องคุณ: ไมค์ ${d.hasMic ? "✅ พบ" : "❌ ไม่พบ"} · แชทเสียง ${d.enabled ? "✅ เปิด" : "❌ ปิดอยู่ (Settings › ArcaneMP)"} · โหมดส่งเสียง ${d.mode === "voiceActivity" ? "พูดแล้วส่งเอง" : `กดค้าง ${s(d.ptt || "V", 12).toUpperCase()}`}`,
+    `ปุ่มเปลี่ยนระยะ: ${d.ringKey ? s(d.ringKey, 12).toUpperCase() : "❌ ผูกปุ่มไม่ได้"} · ไอคอนไมค์บนจอ ${yn(!!d.view)}`,
+  ];
+}
+function onChat(player, message, command) {
+  if (String(command || "").toLowerCase() !== "miccheck") return;
+  for (const l of serverLines(player)) say(player, l);
+  pendingCheck.set(player.id, Date.now());
+  send(player, "pkmic:check", {});
+}
+Events.on("chatCommand", onChat);
+
+// ---------------------------------------------------------------------
+// console: pkmic (สถานะ) · pkmic mute <ID> · pkmic unmute <ID>   (ID = เลขผู้เล่นในเมนู Home)
+// ---------------------------------------------------------------------
+function findBySid(id) {
+  const a = admin();
+  try { if (a && typeof a.findPlayer === "function") return a.findPlayer(String(id)); } catch { /* ไม่มี */ }
+  return onlinePlayers().find((p) => String(p.id) === String(id)) || null;
+}
+Events.on("consoleCommand", (cmd, args) => {
+  if (String(cmd).toLowerCase() !== "pkmic") return;
+  const a = Array.isArray(args) ? args : String(args || "").split(/\s+/).filter(Boolean);
+  const sub = String(a[0] || "").toLowerCase();
+  if (sub === "mute" || sub === "unmute") {
+    const t = findBySid(a[1]);
+    if (!t) { console.log(`[${RES}] player ID ${a[1]} not found`); return; }
+    const k = keyOf(t);
+    if (!k) { console.log(`[${RES}] character of ${nameOf(t)} not loaded yet`); return; }
+    const r = setMutedKey(k, sub === "mute", null);
+    console.log(`[${RES}] ${sub} [${sidOf(t)}] ${nameOf(t)}: ${r.ok ? "ok" : r.msg}`);
+    return;
+  }
+  console.log(`[${RES}] v${VERSION} · voice ${hasVoice() ? "ok" : "MISSING"} · unit ${unit === 100 ? "cm" : "m"} (read ${unitRaw}) · ranges ${config.whisper}/${config.normal}/${config.shout} m · admin page ${adminOk ? "ok" : "MISSING"}`);
+  for (const p of onlinePlayers()) console.log(`[${RES}] [${sidOf(p)}] ${nameOf(p)}: ${TIERS[tierOf(p)]}${isMuted(p) ? " MUTED" : ""}${talking.has(p.id) ? " talking" : ""}`);
+  console.log(`[${RES}] commands: pkmic | pkmic mute <ID> | pkmic unmute <ID>`);
+});
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+let started = false;
+const RETRY_MS = 2000, RETRY_MAX = 60;
+let retryTimer = null;
+function stopRetry() { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
+function startRetry() {
+  stopRetry();
+  let tries = 0;
+  retryTimer = setInterval(() => {
+    tries++;
+    const last = tries >= RETRY_MAX;
+    if (registerWithAdmin(!last)) { stopRetry(); console.log(`[${RES}] admin page linked after ${Math.round((tries * RETRY_MS) / 1000)}s`); }
+    else if (last) stopRetry();
+  }, RETRY_MS);
+}
+function startUp() {
+  if (started) return;
+  started = true;
+  if (hasVoice()) { detectUnit(); applyRanges(); }
+  else console.error(`[${RES}] Voice API not found: this ArcaneMP server has no voice chat scripting (update ArcaneMP)`);
+  registerWithAdmin(true);
+  console.log(`[${RES}] v${VERSION} ready · ranges ${config.whisper}/${config.normal}/${config.shout} m · unit ${unit === 100 ? "cm" : "m"} · admin page ${adminOk ? "ok" : "waiting"} (data: ${DATA_DIR})`);
+  if (!adminOk) startRetry();
+  for (const p of onlinePlayers()) { try { applyPlayer(p); } catch { /* ไม่เป็นไร */ } }
+}
+Events.on("resourceStart", (name) => {
+  if (name === RES) startUp();
+  if (started && name === HOST) setTimeout(() => registerWithAdmin(false), 500);
+});
+setTimeout(startUp, 1500);
+
+Events.on("resourceStop", (name) => {
+  if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name !== RES) return;
+  stopRetry();
+  flushAll();
+  // ใบ้ของเกมอยู่ต่อแม้ resource ปิด: ปลดให้ (เปิดใหม่จะใบ้ให้อีกตามไฟล์)
+  for (const p of onlinePlayers()) if (mutedByUs.has(p.id)) voiceCall("setPlayerMuted", p, false);
+  mutedByUs.clear();
+  try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  started = false;
+});
+
+// ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
+if (typeof module === "object" && module && module.exports) {
+  module.exports = { VERSION, DEFAULTS, LIMITS, config, players, cleanRanges, setRanges, setMutedKey, applyPlayer, applyRanges, detectUnit,
+    onTierChange, onVoiceStart, onVoiceStop, onCharacterLoaded, onChat, serverLines, clientLines, pageState, ADMIN, api, registerWithAdmin,
+    startUp, flushAll, keyOf, unitNow: () => unit, talking, mutedByUs };
+}
