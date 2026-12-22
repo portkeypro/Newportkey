@@ -222,6 +222,19 @@ $("btn-mini").addEventListener("click", () => setMiniWin(!win.mini));
 onEvent("ui:unmini", () => { if (win.mini) { win.mini = false; applyWin(); saveWin(); } });
 $("btn-center").addEventListener("click", () => { loadWin(null); emit("uiPos", { reset: true }); });
 
+// v1.12.1 กล่องที่เลื่อนได้ในหน้า (เช่น รูปจากเว็บ รายการไอเท็ม) จำตำแหน่งเลื่อนไว้ตอนหน้าวาดใหม่ · ทุกหน้า รวมหน้าจาก resource อื่น
+let lastDrawn = "";
+const scrollKey = (el) => el.id || (typeof el.className === "string" ? el.className : "") || el.tagName;
+function saveInnerScroll(c) {
+  const out = [], seen = {};
+  for (const el of c.querySelectorAll("*")) { const k = scrollKey(el); seen[k] = (seen[k] || 0) + 1; if (el.scrollTop > 0 || el.scrollLeft > 0) out.push([k + "#" + seen[k], el.scrollTop, el.scrollLeft]); }
+  return out;
+}
+function restoreInnerScroll(c, list) {
+  if (!list.length) return;
+  const want = new Map(list.map(([k, t, l]) => [k, [t, l]])), seen = {};
+  for (const el of c.querySelectorAll("*")) { const k = scrollKey(el); seen[k] = (seen[k] || 0) + 1; const w = want.get(k + "#" + seen[k]); if (w) { el.scrollTop = w[0]; el.scrollLeft = w[1]; } }
+}
 function renderAll() {
   renderNav();
   $("page-title").textContent = pageName(S.page) || "";
@@ -231,12 +244,18 @@ function renderAll() {
   c.querySelectorAll("input[id],textarea[id]").forEach((el) => { if (el.dataset.keep !== "no") keep[el.id] = el.value; });
   const active = document.activeElement && c.contains(document.activeElement) ? document.activeElement.id : null;
   const scroll = c.scrollTop;
+  const samePage = lastDrawn === S.page;
+  const inner = samePage ? saveInnerScroll(c) : [];
   const fn = S.page.startsWith("sc:") ? () => RENDER.shortcut(S.page.slice(3)) : EXT[S.page] ? () => EXT[S.page].render() : S.exts[S.page] ? () => `<div class="empty">กำลังโหลด…</div>` : RENDER[S.page] || RENDER.self;
   c.innerHTML = fn();
   for (const [id, v] of Object.entries(keep)) { const el = $(id); if (el && el.dataset.keep !== "no") el.value = v; }
   if (active && $(active)) $(active).focus();
   try { restoreCaret(); } catch { /* โหลดยังไม่ครบ */ }
   c.scrollTop = scroll;
+  restoreInnerScroll(c, inner);
+  // หน้าจาก resource อื่นวาดเนื้อหาต่อทีหลัง (setTimeout) ตั้งตำแหน่งซ้ำอีกรอบ
+  if (inner.length) setTimeout(() => { if (lastDrawn === S.page) restoreInnerScroll(c, inner); }, 0);
+  lastDrawn = S.page;
   if (S.page === "ranks") applyPermFilter();
   tickClock();
 }
@@ -1238,6 +1257,7 @@ $("btn-view").addEventListener("click", () => {
 });
 $("btn-view-exit").addEventListener("click", () => exitView());
 function exitView() {
+  for (const k of Object.keys(lastPush)) delete lastPush[k];
   if (!S.viewAs) return;
   Object.assign(S, S.real); S.viewAs = null; S.real = null;
   $("app").classList.remove("viewing"); $("viewbar").classList.add("hidden");
@@ -1276,6 +1296,7 @@ function settle() {
 }
 onEvent("ui:boot", (d) => {
   d = d || {};
+  for (const k of Object.keys(lastPush)) delete lastPush[k]; // เปิดเมนูใหม่: ข้อมูลรอบถัดไปวาดเสมอ
   if (d.pos && d.pos.mini) d.pos = { ...d.pos, mini: false }; // เปิดเมนูใหม่ = กางเต็มเสมอ (เมนูจับคีย์บอร์ดอยู่)
   if (d.menu && Array.isArray(d.menu.items) && !S.viewAs) S.menu = { items: d.menu.items || [], shortcuts: d.menu.shortcuts || {} };
   S.want = d.page ? String(d.page) : null;
@@ -1290,10 +1311,14 @@ onEvent("ui:boot", (d) => {
   if (canAny("time", "weather", "season", "tags")) emit("setGet");
   go(S.want && visiblePage(S.want) ? S.want : visiblePage(S.page) ? S.page : firstPage(), true);
 });
-onEvent("ui:exts", (list) => { setExts(list); settle(); });
+// v1.12.1 ข้อมูลเดิมซ้ำ = ไม่ต้องวาดหน้าใหม่ (หน้าไม่เด้ง/กระพริบ)
+const lastPush = {};
+const same = (k, v) => { const j = JSON.stringify(v == null ? null : v); if (lastPush[k] === j) return true; lastPush[k] = j; return false; };
+onEvent("ui:exts", (list) => { if (same("exts", list)) return; setExts(list); settle(); });
 onEvent("ui:go", (d) => { if (d && d.page) { S.want = String(d.page); settle(); } });
 onEvent("ui:perms", (d) => {
   d = d || {};
+  if (same("perms", d) && !S.viewAs) return;
   if (S.viewAs) { S.real = { ...S.real, perms: d.perms || {}, head: !!d.head, rank: d.rank || null, lv: d.lv ?? 99 }; return; }
   S.perms = d.perms || {}; S.head = !!d.head; S.rank = d.rank || null; S.lv = d.lv ?? 99;
   applyMe();
@@ -1301,13 +1326,14 @@ onEvent("ui:perms", (d) => {
 });
 onEvent("ui:menu", (m) => {
   if (!m) return;
+  if (same("menu", m) && !S.viewAs) return;
   if (S.viewAs) { S.real = { ...S.real, menu: { items: m.items || [], shortcuts: m.shortcuts || {} } }; return; }
   S.menu = { items: m.items || [], shortcuts: m.shortcuts || {} };
   settle();
 });
-onEvent("ui:tags", (t) => { if (t) { S.tags = t; if (["self", "settings"].includes(S.page)) renderAll(); } });
-onEvent("ui:state", (st) => { S.state = st || {}; if (["self", "overview"].includes(S.page)) renderAll(); });
-onEvent("ui:playersList", (list) => { S.players = Array.isArray(list) ? list : []; renderAll(); });
+onEvent("ui:tags", (t) => { if (t) { if (same("tags", t)) return; S.tags = t; if (["self", "settings"].includes(S.page)) renderAll(); } });
+onEvent("ui:state", (st) => { if (same("state", st)) return; S.state = st || {}; if (["self", "overview"].includes(S.page)) renderAll(); });
+onEvent("ui:playersList", (list) => { if (same("players", list)) return; S.players = Array.isArray(list) ? list : []; renderAll(); });
 onEvent("ui:ranks", (d) => { S.ranks = { ...S.ranks, ...(d || {}) }; if (S.page === "ranks") renderAll(); });
 onEvent("ui:data", (msg) => {
   if (!msg || !msg.kind) return;
