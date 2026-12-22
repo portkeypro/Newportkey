@@ -130,5 +130,18 @@ t("v2.6.1 client: Ctrl+1 ใช้ช่อง 1 · กด 1 เฉยๆ ไม
   ctrl = false; press("ctrl", "up");
   eq([...swallowedNow], [], "ปล่อย Ctrl คืนปุ่มให้เกม");
 });
+t("v2.8.1 ปุ่มที่ใช้ไม่ได้ คงค่าเดิมแต่แจ้งว่าช่องไหน · ค่าที่ใช้ได้บันทึกปกติ", () => {
+  const w = world();
+  const base = w.run("JSON.parse(JSON.stringify(settings))");
+  const r = w.page.act(w.me, "settingsSave", { ...base, keys: { bag: "f5", hot: ["ุ", "7", "8", "9", "0"] } });
+  eq(w.run("settings.keys.hot"), ["ctrl+1", "7", "8", "9", "0"]);
+  eq(typeof (r && r.error), "string", "แจ้งเป็น error");
+  eq(/ช่อง 1/.test(r.error) && !/ช่อง 2/.test(r.error), true, r && r.error);
+  const ok = w.page.act(w.me, "settingsSave", { ...base, keys: { bag: "f5", hot: ["6", "7", "8", "9", "0"] } });
+  eq(ok, "บันทึกตั้งค่ากระเป๋าแล้ว");
+  eq(w.run("settings.keys.hot"), ["6", "7", "8", "9", "0"]);
+  const same = w.page.act(w.me, "settingsSave", { ...base, keys: { bag: "f5", hot: ["6", "7", "8", "9", "0"] } });
+  eq(same, "บันทึกตั้งค่ากระเป๋าแล้ว", "ไม่ได้แก้ปุ่ม ไม่เตือน");
+});
 console.log(`${pass}/${pass + fail} passed`);
 process.exit(fail ? 1 : 0);

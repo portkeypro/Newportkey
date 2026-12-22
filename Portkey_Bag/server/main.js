@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.8.0";
+const VERSION = "2.8.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1286,15 +1286,29 @@ const extActions = {
     settings.openAnim = p.openAnim !== false;
     if (p.hotCd !== undefined) settings.hotCd = num(p.hotCd, 0, 600, settings.hotCd);
     const okKey = (v) => /^((ctrl|shift)\+)?[a-z0-9]{1,10}$/.test(v); // v2.6.1 ปุ่มคู่ ctrl+1 / shift+1
+    // v2.8.1 ปุ่มที่ใช้ไม่ได้ (เช่นพิมพ์ตอนคีย์บอร์ดเป็นภาษาไทย / alt+) คงค่าเดิม แต่แจ้งแอดมินว่าช่องไหนไม่ถูกบันทึก (เดิมเงียบ)
+    const rejected = [];
     if (p.keys && typeof p.keys === "object") {
-      for (const k of ["bag"]) { const v = String(p.keys[k] || "").trim().toLowerCase(); if (okKey(v)) settings.keys[k] = v; }
+      for (const k of ["bag"]) {
+        const v = String(p.keys[k] || "").trim().toLowerCase();
+        if (okKey(v)) settings.keys[k] = v; else if (v !== settings.keys[k]) rejected.push(`ปุ่มเปิดกระเป๋า "${v}"`);
+      }
       if (Array.isArray(p.keys.hot)) {
-        settings.keys.hot = settings.keys.hot.map((old, i) => { const v = String(p.keys.hot[i] || "").trim().toLowerCase(); return okKey(v) ? v : old; });
+        settings.keys.hot = settings.keys.hot.map((old, i) => {
+          const v = String(p.keys.hot[i] || "").trim().toLowerCase();
+          if (okKey(v)) return v;
+          if (v !== old) rejected.push(`ช่อง ${i + 1} "${v}"`);
+          return old;
+        });
       }
     }
     save("settings");
-    log("settings", actor, null, { resource: RES, before, after: settings });
+    log("settings", actor, null, { resource: RES, before, after: settings, ...(rejected.length ? { rejectedKeys: rejected } : {}) });
     broadcastMe();
+    if (rejected.length) {
+      console.log(`[${RES}] settingsSave: key value(s) rejected, kept old: ${rejected.join(", ")}`);
+      return err(`บันทึกแล้ว แต่ปุ่มนี้ใช้ไม่ได้ คงค่าเดิมไว้: ${rejected.join(", ")} · ใช้ได้แค่ a-z 0-9 ctrl+X shift+X (สลับคีย์บอร์ดเป็นภาษาอังกฤษก่อนพิมพ์)`);
+    }
     return "บันทึกตั้งค่ากระเป๋าแล้ว";
   },
 };
