@@ -8,7 +8,7 @@
 // ไม่แย่ง T / Enter ของ Portkey_THChat: ตอนเปิดช่องแชทอยู่ Backspace จะลบตัวอักษรตามปกติ ไม่ปิดบัตร
 // =====================================================================
 const RES = "Portkey_studenid";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const UI = `fw://resources/${RES}/ui/card.html`;
 const SEEN_MS = 60000;   // บัตรของคนอื่นปิดเองหลัง 60 วินาที
 

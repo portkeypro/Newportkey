@@ -502,10 +502,46 @@ test("/checkwand บอกไม้ในมือว่าตรงไหม", 
   chat.length = 0;
   fire("chatCommand", alice, "/checkwand", "checkwand");
   const t = chat.map(([, x]) => x).join("\n");
-  assert.match(t, /v1\.1\.1/); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Notched Warm Brown/);
+  assert.match(t, new RegExp(`v${S.VERSION.replace(/\./g, "\\.")}`)); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Notched Warm Brown/);
   assert.ok(!last(alice, "pkschool:askids"));
   fire("chatCommand", boss, "/checkwand", "checkwand");
   assert.ok(last(boss, "pkschool:askids"));
+});
+
+test("v1.2.0 /wandprobe: แอดมินถามเกมทุกหมวด เจอรหัสไม้จากม็อด แล้วลองถือได้", () => {
+  chat.length = 0;
+  fire("chatCommand", alice, "/wandprobe", "wandprobe");
+  assert.ok(!last(alice, "pkschool:probe"), "ผู้เล่นทั่วไปใช้ไม่ได้");
+  assert.match(chat.map(([, x]) => x).join("\n"), /สำหรับแอดมิน/);
+  fire("chatCommand", boss, "/wandprobe", "wandprobe");
+  assert.ok(last(boss, "pkschool:probe"));
+  chat.length = 0;
+  fromClient("pkschool:probe", alice, { cats: [{ name: "WandStyle", ids: ["Bad_01"] }] });
+  assert.ok(!chat.length, "ผู้เล่นทั่วไปส่งผลมาเองไม่ได้");
+  fromClient("pkschool:probe", boss, { methods: ["ready", "collections", "bad name!"], cats: [
+    { name: "WandStyle", ids: ["H000_M00", "H013_M02", "T003_M01", "LeyArcana_Rosa", "LeyArcana_Rosa", "<x>"] },
+    { name: "Outfit", ids: ["O_1"] }, { name: "Empty", ids: [] }, "junk"] });
+  const t = chat.map(([, x]) => x).join("\n");
+  assert.match(t, /เจอ 2 หมวด/); assert.match(t, /WandStyle 4 · Outfit 1/); assert.match(t, /ready, collections/); assert.doesNotMatch(t, /bad name/);
+  assert.match(t, /รหัสไม้ที่ไม่ใช่ของเกมเดิม 1 ตัว เช่น LeyArcana_Rosa/);
+  const ids = pages.get("wand").state(boss).ids;
+  assert.ok(ids.includes("LeyArcana_Rosa") && !ids.includes("O_1"), "รหัสไม้ไปอยู่ในหน้า รหัสในเกม · หมวดอื่นไม่ปน");
+  chat.length = 0;
+  fromClient("pkschool:probe", boss, { cats: [{ name: "WandStyle", ids: ["H000_M00", "T003_M01_H007_M02"] }] });
+  assert.match(chat.map(([, x]) => x).join("\n"), /ไม่เจอรหัสไม้ใหม่จากม็อด/);
+  fire("chatCommand", boss, "/trywand LeyArcana_Rosa", "trywand", ["LeyArcana_Rosa"]);
+  assert.strictEqual(boss.look.wandStyle, "LeyArcana_Rosa", "รหัสจากม็อดใช้ตัวเล็กตามที่เกมส่งมา");
+  flush(60000);
+  fire("chatCommand", boss, "/trywand t003_m01_h007_m02", "trywand", ["t003_m01_h007_m02"]);
+  assert.strictEqual(boss.look.wandStyle, "T003_M01_H007_M02", "รหัสที่เกมไม่ได้ส่งมายังเป็นตัวใหญ่เหมือนเดิม");
+  flush(60000);
+});
+
+test("package.json ประกาศ api ให้ resource อื่นเรียกได้ (เซิร์ฟไม่ยอมให้ต่อถ้าไม่ประกาศ)", () => {
+  for (const r of ["Portkey_School", "Portkey_studenid", "Portkey_Book"]) {
+    const pk = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", r, "package.json"), "utf8"));
+    assert.deepStrictEqual(pk.mafiahub.exports, ["api"], r);
+  }
 });
 
 test("ต้องมีไม้ก่อนลงทะเบียน (เปิดตั้งค่า): คนไม่มีไม้ลงไม่ได้", () => {
@@ -521,7 +557,7 @@ test("/checkschool บอกชั้นปี วิชา ไม้ และ�
   chat.length = 0;
   fire("chatCommand", alice, "/checkschool", "checkschool");
   const t = chat.map(([, x]) => x).join("\n");
-  assert.match(t, /Portkey_School v1\.1\.1/);
+  assert.match(t, new RegExp(`Portkey_School v${S.VERSION.replace(/\./g, "\\.")}`));
   assert.match(t, /Year 3/);
   assert.match(t, /ไม้กายสิทธิ์: ไม้/);
   chat.length = 0;

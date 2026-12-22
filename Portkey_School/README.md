@@ -1,4 +1,4 @@
-# Portkey_School v1.1.1
+# Portkey_School v1.2.0
 
 📚 ลงทะเบียนเรียน + 🎓 เลื่อนชั้นปี + 🪄 ร้านไม้กายสิทธิ์ (ใช้คู่กับ sixski-admin, Portkey_Bag, Portkey_studenid, Portkey_Dormitory, Portkey_Book)
 
@@ -13,11 +13,12 @@
   - ถ้าแอดมินเปิดไว้ ต้องมีไม้ก่อนเข้าพิธีคัดสรรบ้าน
 - พิมพ์ `/checkschool` ในแชท: ดูชั้นปี วิชาที่ลง ไม้ และว่าลงทะเบียนเปิดอยู่ไหม
 - พิมพ์ `/checkwand`: ไม้ของคุณ สกินที่ใส่ และไม้ในมือตรงไหม · แอดมินได้รหัสไม้จากเกมด้วย · `/trywand T003_M01_H007_M02` แอดมินลองถือ 60 วินาที (พิมพ์ `/trywand` เปล่าๆ = เลิกลอง)
+- พิมพ์ `/wandprobe` (แอดมิน): ถามเกมทุกหมวด หาไม้ที่ม็อดเพิ่มเข้ามา ผลขึ้นในแชท รหัสไม้ใหม่ไปอยู่ใน Home › ร้านไม้กายสิทธิ์ › รหัสในเกม
 
 ## ติดตั้ง
 1. Merge PR แล้วดับเบิลคลิก `C:\Portkey\Newportkey\update-all.bat` บนเซิร์ฟ
 2. console พิมพ์ `ensure Portkey_School` (ตัวใหม่) · `restart Portkey_studenid` · `restart Portkey_Dormitory`
-3. console ต้องขึ้น `[Portkey_School] v1.1.1 ready: ... admin ok, bag ok, studenid ok, dormitory ok, book ...` (book = waiting ถ้ายังไม่มี Portkey_Book)
+3. console ต้องขึ้น `[Portkey_School] v1.2.0 ready: ... admin ok, bag ok, studenid ok, dormitory ok, book ...` (book = waiting ถ้ายังไม่มี Portkey_Book)
 
 ## แอดมิน (เมนู Home)
 ต้องให้สิทธิ์ "ลงทะเบียนเรียน" และ "ร้านไม้กายสิทธิ์" กับยศก่อน (Head_Admin มีอยู่แล้ว)

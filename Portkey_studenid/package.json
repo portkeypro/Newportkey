@@ -1,6 +1,6 @@
 {
   "name": "Portkey_studenid",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "Portkey",
   "description": "บัตรนักเรียน (IDENTITY CARD) เป็นไอเท็มในกระเป๋า ให้คนอื่นและทิ้งไม่ได้ กดใช้แล้วคนใกล้ๆ เห็นด้วย ได้บัตรตอนหมวกคัดสรรบ้าน (Portkey_Dormitory) แอดมินตั้งชั้นปีในเมนู Home (sixski-admin) · /checkid ตรวจบัตร",
   "scripts": {
@@ -10,6 +10,7 @@
     "serverScripts": ["server/main.js"],
     "clientScripts": ["client/main.js"],
     "files": ["ui/**"],
+    "exports": ["api"],
     "errorBehavior": "continue"
   }
 }
