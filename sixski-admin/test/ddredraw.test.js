@@ -49,6 +49,23 @@ const path = require("path");
   await page.evaluate(() => { window.rows = 1; SX.renderAll(); }); await page.waitForTimeout(400);
   ok("row removed by redraw: list closes", !(await page.evaluate(() => SXdd.isOpen())));
 
+  // v1.12.1 ช่องเลือกเยอะ (ร้านค้า สินค้า + รับซื้อ หลายแถว): เปิดรายการต้องไม่ค้าง
+  await page.evaluate(() => { window.rows = 40; SX.renderAll(); }); await page.waitForTimeout(100);
+  const ms = await page.evaluate(() => { const s = document.querySelector('select[data-shop-row="39"]'); const t0 = performance.now(); s.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 })); return performance.now() - t0; });
+  ok("40 selects: opening the last list is fast (< 300 ms)", ms < 300 && await page.evaluate(() => SXdd.isOpen()), ms.toFixed(0) + " ms");
+  await page.keyboard.type("item 7"); await page.evaluate(() => SX.renderAll()); await page.waitForTimeout(400);
+  await page.keyboard.press("Enter"); await page.waitForTimeout(50);
+  const v40 = await page.evaluate(() => [...document.querySelectorAll("select[data-shop-row]")].map((x) => x.value));
+  ok("40 selects: redraw then pick sets row 40 only", v40[39] === "o7" && v40.slice(0, 39).every((x, i) => i === 1 ? x === "o25" : x === "o0"), JSON.stringify(v40.slice(35)));
+  // ช่องชื่อซ้ำกัน (data เหมือนกันทุกตัว) = ผูกตามลำดับ ไม่ใช่ตัวแรกเสมอ
+  await page.evaluate(() => { SX.registerPage("tx", { render: () => Array.from({ length: 5 }, () => `<select data-same="1">${Array.from({ length: 12 }, (_, i) => `<option value="o${i}">item ${i}</option>`).join("")}</select>`).join("") }); });
+  await page.waitForTimeout(100);
+  const same = await page.$$('select[data-same="1"]');
+  await same[3].dispatchEvent("mousedown", { button: 0 }); await page.waitForTimeout(30);
+  await page.keyboard.type("item 9"); await page.evaluate(() => SX.renderAll()); await page.waitForTimeout(400);
+  await page.keyboard.press("Enter"); await page.waitForTimeout(50);
+  const vs = await page.evaluate(() => [...document.querySelectorAll('select[data-same="1"]')].map((x) => x.value));
+  ok("same-looking selects: redraw then pick sets the 4th, not the 1st", JSON.stringify(vs) === JSON.stringify(["o0", "o0", "o0", "o9", "o0"]), JSON.stringify(vs));
   ok("no page errors", !errs.length, errs.join(" | "));
   await b.close();
   console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
