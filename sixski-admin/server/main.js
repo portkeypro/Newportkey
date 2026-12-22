@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.11.7";
+const VERSION = "1.11.8";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -70,6 +70,12 @@ function cleanWin(d) {
   return Object.keys(o).length ? o : null;
 }
 const saveUiPos = () => { if (uiPosTimer) return; uiPosTimer = setTimeout(() => { uiPosTimer = null; try { writeJson(UIPOS_FILE, uiPos); } catch (e) { console.warn(`[${RES}] uipos: ${e.message}`); } }, 1500); };
+// v1.11.8 ปิด / restart resource ภายใน 1.5 วินาทีหลังลากหรือปรับขนาด = เขียนไฟล์ทันที (เดิมค่าล่าสุดหาย)
+Events.on("resourceStop", (name) => {
+  if (name !== RES || !uiPosTimer) return;
+  clearTimeout(uiPosTimer); uiPosTimer = null;
+  try { writeJson(UIPOS_FILE, uiPos); } catch (e) { console.error(`[${RES}] uipos flush failed: ${e.message}`); }
+});
 const saveBans = () => { try { writeJson(BANS_FILE, bans); } catch (e) { console.error(`[${RES}] save bans failed: ${e.message}`); } };
 const saveConfig = () => { try { writeJson(CONFIG_FILE, config); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); } };
 
