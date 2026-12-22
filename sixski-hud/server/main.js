@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.9.1";
+const VERSION = "2.9.2";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -636,6 +636,9 @@ function checkLines(p) {
   out.push(`Settings file: ${FILES.config} - ${cfgSave.ok === true ? `saved OK ${new Date(cfgSave.at).toISOString().slice(11, 19)} UTC` : cfgSave.ok === false ? `FAIL ${cfgSave.err}` : fs.existsSync(FILES.config) ? "loaded, no change since start" : "not saved yet (defaults)"}`);
   out.push(`Layout: ${layoutSource(p)}`);
   out.push(`Layout lock: ${config.lockLayout ? "ON - everyone sees the admin layout" : "off - players can arrange their own"}`);
+  // v2.9.2 ขนาดจริง = /hudedit (ต่อคน หรือของแอดมินตอนล็อก) × ADMIN › HUD › ขนาด
+  { const l = layoutOf(p), lp = Math.round(((l && l.scale != null ? l.scale : 26) / 26) * 100), ap = Math.round(Number(config.hud.scale) || 100);
+    out.push(`HUD size on screen: ${Math.round(lp * ap / 100)}% = layout ${lp}% (/hudedit) x admin ${ap}% (ADMIN > HUD)`); }
   return out;
 }
 function isAdmin(p, what) {
