@@ -16,7 +16,7 @@ body.pd-dock .app .side{display:none!important}
 body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   document.head.appendChild(st);
   // v0.3.26 วาดหน้าใหม่แล้วเคอร์เซอร์เด้งไปหน้าสุด (พิมพ์ gryf ได้ fyrg) = ย้ายกลับไปท้ายข้อความ
-  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+  function caretEnd(elId, pos) { const el = document.getElementById(elId); if (el) { try { const n = pos == null ? el.value.length : Math.min(pos, el.value.length); el.focus(); el.setSelectionRange(n, n); } catch { /* ไม่เป็นไร */ } } }
   // v0.3.26 หน้าต่างเลือกชุด: ↑↓ เลื่อนและลองใส่ · ←→ หมุนตัว · Enter บันทึก · Esc ยกเลิก (ใส่ชิ้นเดิมคืน)
   let pk = null;   // { slot, i, orig, tried, timer }
   // v0.3.31 ลองก่อน แล้วค่อยกด 💾 บันทึก · draft["set|g|slot"] = รหัสที่ลองอยู่ (ยังไม่บันทึก)
@@ -233,8 +233,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     return true;
   }
   function input(e) {
-    if (e.target && e.target.id === "pd-find") { find = e.target.value; SX.renderAll(); caretEnd("pd-find"); return true; }
-    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; SX.renderAll(); caretEnd("pd-ofind"); return true; }
+    if (e.target && e.target.id === "pd-find") { find = e.target.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("pd-find", cp); return true; }
+    if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("pd-ofind", cp); return true; }
     const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
     if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
     return false;

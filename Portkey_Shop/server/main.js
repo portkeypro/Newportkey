@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -245,13 +245,19 @@ function buildNpcList() {
 }
 // ใช้ชื่อเดียวกับตอนอยู่ในกระเป๋า: NPC ที่ Portkey_Bag 2.0 สร้างไว้ถูกแทนที่ ไม่ซ้อนกัน
 const npcKey = (shop) => `${BAG}-shop-${shop.id}`;
+// v1.4.0 ร้านไม้กายสิทธิ์ใช้ Gerbold Ollivander เสมอ (แอดมินเปลี่ยนไม่ได้)
+const WAND_NPC = "GerboldOllivander";
+const npcOf = (shop) => (kindOf(shop) === "wand" ? WAND_NPC : shop.npc);
+const npcNow = new Map();   // shop id -> NPC ที่ยืนอยู่จริง (สร้างตัวที่เลือกไม่ได้ = ใช้ชาวบ้านแทน)
 function spawnShop(shop) {
   try { Character.destroy(npcKey(shop)); } catch { /* ยังไม่มี */ }
-  for (const m of [shop.npc, "T3TownspersonMale3"].filter(Boolean)) {
+  npcNow.delete(shop.id);
+  for (const m of [npcOf(shop), "T3TownspersonMale3"].filter(Boolean)) {
     try {
       if (typeof Character.isAllowed === "function" && !Character.isAllowed(m)) continue;
       const c = Character.create(npcKey(shop), m, { x: shop.x, y: shop.y, z: shop.z, yaw: shop.yaw || 0 });
       try { c.setVirtualWorld(0, shop.areaId || "Overland"); } catch { /* ไม่เป็นไร */ }
+      npcNow.set(shop.id, m);
       return true;
     } catch (e) { console.warn(`[${RES}] NPC "${m}" failed: ${e.message}`); }
   }
@@ -294,7 +300,7 @@ function readSignLook() {
 function pushMe(player) {
   send(player, "pkshop:me", {
     key: settings.keys.shop, shopRangeCm: settings.shopRangeM * 100,
-    shops: shopsData.list.map((s) => ({ id: s.id, x: s.x, y: s.y, z: s.z, areaId: s.areaId, sign: signOf(s) })),
+    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, areaId: s.areaId, sign: signOf(s) })),
     signRangeCm: Math.round(signLook.rangeM * 100), signFadePct: signLook.fadePct,
   });
 }
@@ -449,7 +455,7 @@ onClient("pkshop:buildOp", (player, d) => {
     log("shop", player, null, { move: shop.name });
     text = `ย้ายร้าน ${shop.name} แล้ว`;
   } else {
-    shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.npc, ...at, stock: [], buy: [], signCfg: cleanSign({ text: b.name }), ...(b.kind ? { kind: b.kind } : {}) };
+    shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.kind === "wand" ? WAND_NPC : b.npc, ...at, stock: [], buy: [], signCfg: cleanSign({ text: b.name }), ...(b.kind ? { kind: b.kind } : {}) };
     shopsData.list.push(shop);
     log("shop", player, null, { create: shop.name, npc: shop.npc, ...(shop.kind ? { kind: shop.kind } : {}) });
     text = `สร้างร้าน ${shop.name} แล้ว`;
@@ -476,7 +482,7 @@ function adminState(player) {
     perms, bagOk: !!B, currency: currency(), catalog, npcList,
     images: images().filter((x) => x.cat === "signs" || x.cat === "icons").map((x) => ({ path: x.path, cat: x.cat, file: x.file, name: x.name || "", isNew: !!x.isNew })),
     imgBase: IMG_BASE, imgFolder: `resources\\${BAG}\\ui\\img`,
-    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: s.npc, kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, sign: signRaw(s), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
+    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, sign: signRaw(s), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
     clothesOk: !!clothes(), schoolOk: !!school(),
     settings: { shopRangeM: settings.shopRangeM, key: settings.keys.shop },
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
@@ -489,7 +495,7 @@ const actions = {
     const shop = move ? findShop(p.id) : null;
     if (move && !shop) return err("ไม่พบร้าน");
     startBuild(actor, { mode: move ? "move" : "create", shopId: shop ? shop.id : "", name: String((shop ? shop.name : p.name) || "ร้านค้า").slice(0, 40),
-      npc: String((shop ? shop.npc : p.npc) || "T3TownspersonMale3").slice(0, 60), rot: 180, kind: move ? kindOf(shop) : cleanKind(p.kind) });
+      npc: String((shop ? npcOf(shop) : cleanKind(p.kind) === "wand" ? WAND_NPC : p.npc) || "T3TownspersonMale3").slice(0, 60), rot: 180, kind: move ? kindOf(shop) : cleanKind(p.kind) });
     return null;
   },
   buildStop(actor) { stopBuild(actor, true); return null; },
@@ -501,8 +507,9 @@ const actions = {
     if (p.signCfg) shop.signCfg = cleanSign(p.signCfg, shop.signCfg);
     if (p.kind !== undefined) { const k = cleanKind(p.kind); if (k) shop.kind = k; else delete shop.kind; if (k !== before.kind) for (const [pid, sid] of openShops) if (sid === shop.id) openShops.delete(pid); }
     if (p.name) shop.name = String(p.name).slice(0, 40);
-    const npcChanged = p.npc && p.npc !== shop.npc;
     if (p.npc) shop.npc = String(p.npc).slice(0, 60);
+    if (kindOf(shop) === "wand") shop.npc = WAND_NPC;
+    const npcChanged = shop.npc !== before.npc;
     if (Array.isArray(p.stock)) {
       const seen = new Set();   // v1.0.1 ของเดียวกันในร้านเดียว = เก็บแถวแรก
       shop.stock = p.stock.filter((x) => x && itemOf(x.itemId) && !seen.has(x.itemId) && seen.add(x.itemId)).map((x) => ({
@@ -584,7 +591,7 @@ function registerWithAdmin() {
 const shopApi = {
   version: VERSION,
   /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด · "wand" = ร้านไม้กายสิทธิ์), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
-  shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, kind: kindOf(x), stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
+  shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, kind: kindOf(x), npc: npcOf(x), npcNow: npcNow.get(x.id) || "", stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
   /** v1.1.0 ผู้เล่นยืนอยู่ที่ร้านนี้ไหม (ระยะเดียวกับตอนกด E) */
   inRange(player, shopId) { const s = findShop(shopId); return !!(s && player && inRange(player, s)); },
   /** v1.1.0 ปุ่มเปิดร้าน (เช่น "e") */
@@ -665,6 +672,10 @@ function startUp() {
   if (!bag()) console.warn(`[${RES}] ${BAG} 2.1.0+ not found: shops are closed until it starts`);
   hookBag();
   if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
+  // v1.4.0 ร้านไม้ที่สร้างไว้ก่อน = เปลี่ยน NPC เป็นโอลิแวนเดอร์
+  let fixed = 0;
+  for (const s of shopsData.list) if (kindOf(s) === "wand" && s.npc !== WAND_NPC) { s.npc = WAND_NPC; fixed++; }
+  if (fixed) save("shops");
   shopsData.list.forEach(spawnShop);
   signLook = readSignLook();
   setInterval(() => { const n = readSignLook(); if (n.rangeM !== signLook.rangeM || n.fadePct !== signLook.fadePct) { signLook = n; broadcast(); } }, 5000);

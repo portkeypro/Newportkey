@@ -217,6 +217,7 @@ function renderAll() {
   c.innerHTML = fn();
   for (const [id, v] of Object.entries(keep)) { const el = $(id); if (el && el.dataset.keep !== "no") el.value = v; }
   if (active && $(active)) $(active).focus();
+  try { restoreCaret(); } catch { /* โหลดยังไม่ครบ */ }
   c.scrollTop = scroll;
   tickClock();
 }
@@ -738,12 +739,15 @@ function markDirty(e) {
   if (formKeep.busy || S.viewAs || !isField(el) || !c.contains(el) || (el.dataset && el.dataset.keep === "no")) return;
   if (formKeep.page !== S.page) { formKeep.page = S.page; formKeep.dirty.clear(); }
   const key = fieldKey(el, c); if (!key) return;
-  const before = emitCount, v = fieldVal(el);
+  const before = emitCount;
+  // v1.11.10 จำค่าทันที (ก่อนหน้าเสริมวาดใหม่) · เดิมจำหลังวาดใหม่ ช่องค้นหาที่วาดใหม่ทุกตัวอักษรเลยได้ค่าเก่ากลับมา ตัวอักษรหาย/เคอร์เซอร์เด้ง
+  formKeep.dirty.set(key, fieldVal(el));
   // ส่งคำสั่งทันทีในจังหวะเดียวกัน = สวิตช์ ไม่ต้องจำ
-  setTimeout(() => { if (emitCount === before) formKeep.dirty.set(key, v); else formKeep.dirty.delete(key); }, 0);
+  setTimeout(() => { if (emitCount !== before) formKeep.dirty.delete(key); }, 0);
 }
-$("content").addEventListener("input", markDirty, true);
-$("content").addEventListener("change", markDirty, true);
+// ฟังที่ window = ก่อนตัวจัดการของหน้าเสริม (ที่ document) ที่อาจวาดหน้าใหม่ทันที
+window.addEventListener("input", markDirty, true);
+window.addEventListener("change", markDirty, true);
 // กดปุ่มที่มีคำว่า บันทึก / save = รอบวาดใหม่ถัดไปแสดงค่าจริงจากเซิร์ฟ (ค่าที่ใช้ไม่ได้จะเห็นว่าไม่ถูกบันทึก)
 $("content").addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("button");
@@ -769,7 +773,29 @@ function restoreForm() {
   formKeep.busy = false;
 }
 // วาดใหม่จากที่ไหนก็ได้ (renderAll หรือหน้าเสริมที่ใส่ innerHTML เอง) → ใส่ค่าที่แก้กลับก่อนจอแสดงผล
-new MutationObserver((list) => { if (list.some((m) => m.type === "childList")) restoreForm(); }).observe($("content"), { childList: true });
+// v1.11.10 เคอร์เซอร์ไม่เด้งไปท้ายช่อง: วาดหน้าใหม่ระหว่างพิมพ์ ช่องเดิมถูกแทนด้วยช่องใหม่ เคอร์เซอร์เลยไปอยู่ท้าย (หรือหลุดโฟกัส)
+// จำช่องที่กำลังพิมพ์ + ตำแหน่งเคอร์เซอร์ (ฟังที่ window ก่อนหน้าเสริมจะวาดใหม่) แล้ววางเคอร์เซอร์กลับที่เดิมหลังวาดใหม่
+const caret = { page: null, key: null, el: null, s: 0, e: 0, d: "none" };
+const hasCaret = (el) => { try { return typeof el.selectionStart === "number"; } catch { return false; } };
+function noteCaret(e) {
+  const el = e.target, c = $("content");
+  if (!isField(el) || isCheck(el) || !c.contains(el) || !hasCaret(el)) return;
+  const key = fieldKey(el, c); if (!key) return;
+  Object.assign(caret, { page: S.page, key, el, s: el.selectionStart, e: el.selectionEnd, d: el.selectionDirection || "none" });
+}
+for (const ev of ["input", "keyup", "mouseup"]) window.addEventListener(ev, noteCaret, true);   // ไม่ฟัง focus: ตอนวาดใหม่ระบบโฟกัสช่องใหม่เอง (เคอร์เซอร์อยู่ท้าย)
+function restoreCaret() {
+  if (!caret.key || caret.page !== S.page) return;
+  const c = $("content"), act = document.activeElement;
+  if (caret.el && caret.el.isConnected) return;                                  // ช่องที่ผู้ใช้พิมพ์ยังอยู่ = ไม่ได้วาดใหม่
+  if (act && act !== document.body && !c.contains(act)) return;                // ผู้ใช้ไปพิมพ์ที่อื่นแล้ว (เช่น หน้าต่างถาม) ไม่แย่งโฟกัส
+  let el = null;
+  try { el = caret.key.startsWith("#") ? c.querySelector(caret.key) : [...c.querySelectorAll("input,textarea")].find((x) => fieldKey(x, c) === caret.key); } catch { el = null; }
+  if (!el || !hasCaret(el)) return;
+  const n = el.value.length;
+  try { if (act !== el) el.focus({ preventScroll: true }); el.setSelectionRange(Math.min(caret.s, n), Math.min(caret.e, n), caret.d); } catch { /* ช่องชนิดนี้ตั้งเคอร์เซอร์ไม่ได้ */ }
+}
+new MutationObserver((list) => { if (list.some((m) => m.type === "childList")) { restoreForm(); restoreCaret(); } }).observe($("content"), { childList: true });
 
 // ---------------------------------------------------------------------
 // คลิก

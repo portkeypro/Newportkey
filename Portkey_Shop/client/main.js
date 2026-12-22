@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Shop (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Shop (ฝั่งผู้เล่น)  v1.4.0 (ป้ายกดเปิดร้านเป็นกระดาษกลางล่างจอ: ปุ่ม E + ชื่อร้าน)
 // ป้ายภาษาไทยเหนือหัว NPC / ปุ่มเปิดร้าน / หน้าร้าน (ซื้อ-ขาย) / แผงเล็กตอนวางร้าน
 // แสดงผลอย่างเดียว ทุกการตัดสินใจส่งไปให้เซิร์ฟเวอร์ตรวจ
 // =====================================================================
@@ -79,12 +79,24 @@ function ensureSignView() {
   try {
     signView = Web.createView(UI("signs"), { focus: false, zIndex: 5 });
   } catch (e) { console.warn(`[${RES}] สร้างหน้าป้ายไม่ได้`, e); signView = null; return; }
-  Web.on(signView, "signs:ready", () => { signReady = true; sendSignDefs(); sendBuildPanel(); });
+  Web.on(signView, "signs:ready", () => { signReady = true; promptSent = null; sendSignDefs(); sendBuildPanel(); });
   signTimer = setInterval(signFrame, 33);
 }
 
+// v1.4.0 ป้ายกดเปิดร้าน (กระดาษกลางล่างจอ): ส่งเฉพาะตอนเปลี่ยน
+let promptSent = null;
+function sendPrompt() {
+  const s = !view && !otherUi && !buildPanel.on ? nearestShop() : null;
+  const name = s ? String(s.name || "ร้านค้า") : "";
+  const k = String((me && me.key) || "e");
+  const sig = `${k}|${name}`;
+  if (sig === promptSent) return;
+  promptSent = sig;
+  Web.emit(signView, "signs:prompt", { key: k, name });
+}
 function signFrame() {
   if (signView === null || !signReady) return;
+  try { sendPrompt(); } catch { /* ไม่เป็นไร */ }
   const out = [];
   let cam0 = null, me3 = null;
   try { cam0 = Camera.capture(); } catch { cam0 = null; }

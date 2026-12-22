@@ -276,6 +276,30 @@ t("v1.3.0 wand shop: E opens Portkey_School wand page · no School = closed mess
   eq(w.shop.run(`kindOf(shopsData.list[0])`), "", "ระบบร้านที่ไม่รู้จัก = ร้านขายของ");
 });
 
+// ---------------- v1.4.0 ร้านไม้ใช้ NPC โอลิแวนเดอร์เสมอ ----------------
+t("v1.4.0 wand shop NPC is always Gerbold Ollivander (old file fixed at start, edit can't change it, fallback reported)", () => {
+  const { w, act } = setup({ kind: "wand", npc: "AlbieWeekes" });
+  eq(w.shop.run(`shopsData.list[0].npc`), "GerboldOllivander", "ไฟล์เก่าเปลี่ยนให้ตอนเริ่ม");
+  yes(w.chars.made.some(([, m]) => m === "GerboldOllivander"), JSON.stringify(w.chars.made));
+  eq(w.S().shops()[0].npcNow, "GerboldOllivander");
+  act("shopEdit", { id: "s1", npc: "PercivalPippin" });
+  eq(w.shop.run(`shopsData.list[0].npc`), "GerboldOllivander", "แก้ NPC ร้านไม้ไม่ได้");
+  act("shopEdit", { id: "s1", kind: "", npc: "PercivalPippin" });
+  eq(w.shop.run(`shopsData.list[0].npc`), "PercivalPippin", "เปลี่ยนเป็นร้านขายของ = เลือก NPC ได้");
+  const n = w.chars.made.length;
+  act("shopEdit", { id: "s1", kind: "wand" });
+  eq(w.shop.run(`shopsData.list[0].npc`), "GerboldOllivander");
+  eq(w.chars.made.slice(n).map(([, m]) => m), ["GerboldOllivander"], "เปลี่ยนเป็นร้านไม้ = สร้างโอลิแวนเดอร์ใหม่");
+  // สร้างโอลิแวนเดอร์ไม่ได้ = ใช้ชาวบ้านแทน และบอกในข้อมูล
+  w.shop.run(`Character.isAllowed = (m) => m !== "GerboldOllivander"`);
+  w.shop.run(`spawnShop(shopsData.list[0])`);
+  eq(w.S().shops()[0].npcNow, "T3TownspersonMale3");
+  eq(w.pages.find((x) => x.id === "shop").state(w.mkP(1)).shops[0].npcNow, "T3TownspersonMale3");
+  // ป้ายกดได้ชื่อร้าน
+  const p3 = w.mkP(3); w.shop.client["pkshop:hello"](p3, {});
+  eq(last(p3, "pkshop:me").shops[0].name, "Shop");
+});
+
 // ---------------- v1.0.2 กันโกง: จำกัดความถี่ ----------------
 t("v1.0.2: sell spammed 25 times → only 20 go through, watcher told once", () => {
   const { w, p, a } = setup({ buy: [{ itemId: "fang", price: 1 }] });

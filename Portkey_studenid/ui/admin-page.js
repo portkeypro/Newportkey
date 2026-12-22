@@ -141,7 +141,7 @@ body.sid-dock .app .side{display:none!important}`;
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     return `<div class="sid">${tabs()}${tab === "cards" ? cardsTab() : tab === "set" ? setTab() : yearTab()}</div>`;
   }
-  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+  function caretEnd(elId, pos) { const el = document.getElementById(elId); if (el) { try { const n = pos == null ? el.value.length : Math.min(pos, el.value.length); el.focus(); el.setSelectionRange(n, n); } catch { /* ไม่เป็นไร */ } } }
 
   function click(e) {
     const el = e.target.closest("[data-sid]");
@@ -188,9 +188,9 @@ body.sid-dock .app .side{display:none!important}`;
     const t = e.target;
     if (!t) return false;
     if (t.id === "sid-size") { selSize = Math.round(Number(t.value) || 34); const v = document.getElementById("sid-size-v"); if (v) v.textContent = selSize; return true; }
-    if (t.id === "sid-q") { q = t.value; page = 0; SX.renderAll(); caretEnd("sid-q"); return true; }
-    if (t.id === "sid-q3") { q3 = t.value; SX.renderAll(); caretEnd("sid-q3"); return true; }
-    if (t.id === "sid-q2") { q2 = t.value; SX.renderAll(); caretEnd("sid-q2"); return true; }
+    if (t.id === "sid-q") { q = t.value; page = 0; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("sid-q", cp); return true; }
+    if (t.id === "sid-q3") { q3 = t.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("sid-q3", cp); return true; }
+    if (t.id === "sid-q2") { q2 = t.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("sid-q2", cp); return true; }
     return false;
   }
   SX.registerPage(ID, { render, click, change, input, data(d) { X = d; return true; } });

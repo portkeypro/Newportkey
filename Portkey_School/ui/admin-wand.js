@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.4.0: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
+// Portkey_School v1.4.1: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
 //   v1.4.0 จุดร้าน + NPC ย้ายไป ADMIN › 🏪 ร้านค้า (ระบบร้าน = ร้านไม้กายสิทธิ์) · เปิดแบบไม้เลือกเจ้าของเสมอ
 //   📍 ร้าน · 🪄 ทรงไม้ · ✋ ด้าม (ชื่อ รหัส ราคา) · ⚙️ กติกา (ราคาไม้ เงิน/ไอเท็ม) · ❓ คำถาม · 👥 ใครมีไม้ + 🎁 แจกสกิน · 🔎 รหัสในเกม
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
@@ -139,8 +139,8 @@
   function input(e) {
     const t = e.target;
     if (t && t.id === "wd-q") {
-      q = t.value; SX.renderAll();
-      const el = $("wd-q"); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } }
+      const cp = t.selectionStart; q = t.value; SX.renderAll();
+      const el = $("wd-q"); if (el) { try { el.focus(); el.setSelectionRange(cp, cp); } catch { /* ไม่เป็นไร */ } }
       return true;
     }
     return false;
