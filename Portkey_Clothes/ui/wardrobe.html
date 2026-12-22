@@ -33,9 +33,11 @@
   .namebar { display: flex; gap: 8px; padding: 10px 18px 0; }
   .namebar input { flex: 1; }
 </style>
+<link rel="stylesheet" href="parchment.css">
 </head>
 <body>
 <div class="panel">
+  <span class="orn top"></span><span class="orn bot"></span>
   <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
   <span class="gem t"></span><span class="gem b"></span><span class="gem l"></span><span class="gem r"></span>
   <header><h1 id="title"></h1><span class="chip gold" id="money"></span><button class="x" id="x" title="ปิด (Esc)">✕</button></header>
@@ -97,21 +99,19 @@
   function foot() {
     const cur = D.items.find((x) => x.id === sel);
     if (D.mode === "shop") {
-      if (!cur) return `<span class="muted" style="flex:1;text-align:center">คลิกรูปชุดเพื่อเลือก</span>`;
-      const trying = D.trying === cur.id;
-      return `<button class="btn" data-try="${esc(cur.id)}" ${cur.owned ? "disabled" : ""}>${trying ? "↩ เลิกลอง" : "👁 ลองใส่"}</button>
-        <button class="btn gold" data-buy="${esc(cur.id)}" ${cur.owned || cur.price > D.money ? "disabled" : ""}>${cur.owned ? "มีแล้ว" : `ซื้อ ${fmt(cur.price)}${D.currency ? " " + esc(D.currency) : ""}`}</button>`;
+      // v1.4.0 คลิกรูป = ลองใส่ทันที · เหลือปุ่มซื้อปุ่มเดียว
+      if (!cur) return `<span class="muted" style="flex:1;text-align:center">คลิกรูปชุดเพื่อลองใส่</span>`;
+      return `<button class="btn gold" data-buy="${esc(cur.id)}" ${cur.owned || cur.price > D.money ? "disabled" : ""}>${cur.owned ? "มีแล้ว" : `ซื้อ ${fmt(cur.price)}${D.currency ? " " + esc(D.currency) : ""}`}</button>`;
     }
     const full = (D.sets || []).length >= D.maxSets ? "disabled" : "";
     const saveBtns = `<button class="btn" data-save="plain" ${full}>💾 บันทึก</button><button class="btn" data-save="bag" ${full}>🧺 บันทึกชุดเซต</button>`;
     if (tab === "sets") return saveBtns;
-    const wearBtn = cur ? (cur.worn ? `<button class="btn bad" data-off="${esc(cur.slot)}">ถอดออก</button>` : `<button class="btn gold" data-wear="${esc(cur.id)}">ใส่ชุดนี้</button>`) : `<span class="muted" style="flex:1;text-align:center">คลิกรูปชุดเพื่อเลือก</span>`;
-    return `${saveBtns}${wearBtn}`;
+    return saveBtns;   // v1.4.0 คลิกรูป = ใส่ / ถอด ทันที
   }
   function render() {
     if (!D) return;
-    $("title").textContent = (D.mode === "shop" ? "👗 " : "🚪 ") + (D.title || "");
-    $("money").textContent = D.mode === "shop" ? `💰 ${fmt(D.money)}${D.currency ? " " + D.currency : ""}` : `มี ${D.items.length} ชิ้น`;
+    $("title").textContent = D.title || "";
+    $("money").textContent = D.mode === "shop" ? `${fmt(D.money)}${D.currency ? " " + D.currency : ""}` : `มี ${D.items.length} ชิ้น`;
     const t = tabs();
     if (!t.some((x) => x.id === tab)) tab = t[0].id;
     $("tabs").innerHTML = t.map((x) => `<button class="${x.id === tab ? "on" : ""}" data-tab="${esc(x.id)}">${esc(x.label)}</button>`).join("");
@@ -126,8 +126,8 @@
     }
     $("foot").innerHTML = foot();
     $("hint").innerHTML = D.mode === "shop"
-      ? "คลิกรูปเพื่อเลือก · ลองใส่แล้วเห็นบนตัวจริง ปิดร้านแล้วถอดให้เอง · ชุดเดียวกันซื้อได้ครั้งเดียว · <kbd>Esc</kbd> ปิด"
-      : "คลิกรูปเพื่อเลือก · ใส่แล้วทุกคนเห็นทันที · “🧺 บันทึกชุดเซต” เก็บเซตเข้ากระเป๋าด้วย คลิกขวา > ใส่ชุดนี้ · <kbd>Esc</kbd> ปิด";
+      ? "คลิกรูป = ลองใส่บนตัวทันที (คลิกซ้ำ = เลิกลอง) ปิดร้านแล้วถอดให้เอง · ชุดเดียวกันซื้อได้ครั้งเดียว · <kbd>Esc</kbd> ปิด"
+      : "คลิกรูป = ใส่ทันที · คลิกชิ้นที่ใส่อยู่ = ถอด · “🧺 บันทึกชุดเซต” เก็บเซตเข้ากระเป๋าด้วย คลิกขวา > ใส่ชุดนี้ · <kbd>Esc</kbd> ปิด";
     $("hint").innerHTML += " · กด <kbd>A</kbd> <kbd>D</kbd> ค้าง หรือลากเมาส์ด้านขวา = หมุนตัว" + (camOn ? " · ลูกกลิ้ง ซูม" : "");
   }
 
@@ -136,7 +136,20 @@
     const d = b.dataset;
     if (b.id === "x") return PK.send("pk:close", null);
     if (d.tab !== undefined) { tab = d.tab; sel = ""; delAsk = ""; render(); return; }
-    if (d.pick) { sel = sel === d.pick ? "" : d.pick; render(); return; }
+    if (d.pick) {
+      // v1.4.0 คลิกแล้วใส่เลย · ร้าน: ลองบนตัวทันที (คลิกซ้ำ = เลิกลอง) · ตู้: ใส่ทันที (คลิกชิ้นที่ใส่อยู่ = ถอด)
+      const x = D.items.find((i) => i.id === d.pick);
+      if (!x) return;
+      if (D.mode === "shop") {
+        if (x.owned) { sel = sel === x.id ? "" : x.id; render(); return; }
+        sel = D.trying === x.id ? "" : x.id;
+        PK.send("pk:try", { id: x.id });
+      } else {
+        sel = x.id;
+        PK.send(x.worn ? "pk:off" : "pk:wear", x.worn ? { slot: x.slot } : { id: x.id });
+      }
+      render(); return;
+    }
     if (d.try) return PK.send("pk:try", { id: d.try });
     if (d.buy) return PK.send("pk:buy", { id: d.buy });
     if (d.wear) return PK.send("pk:wear", { id: d.wear });

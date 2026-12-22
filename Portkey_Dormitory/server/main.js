@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.45";
+const VERSION = "0.3.46";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -1132,8 +1132,13 @@ async function wearSet(p, set, strict) {
     }
   }
   for (const id of ids) { try { if (await wear(p, id)) given.push(id); } catch (e) { console.warn(`[${RES}] ใส่ ${id} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); } }
+  if (ids.length) clothesNoteLook(p);   // v0.3.46 ให้ร้านชุดจำชุดใหม่นี้ (เข้าเกมครั้งหน้าใส่ชุดนี้)
   return { ids, given };
 }
+// v0.3.46 Portkey_Clothes 1.4.0+ จำชุดที่ผู้เล่นใส่/ถอดเองไว้กับตัวละคร → ตัวละครที่มีชุดที่จำไว้ ไม่ต้องเติมชุดตอนเข้าเกม
+function clothesApi() { try { const a = Exports.get("Portkey_Clothes", "api"); return a && typeof a.keepsLook === "function" ? a : null; } catch { return null; } }
+function clothesKeepsLook(p) { const a = clothesApi(); try { return !!(a && a.keepsLook(p)); } catch { return false; } }
+function clothesNoteLook(p) { const a = clothesApi(); try { if (a && typeof a.noteLook === "function") a.noteLook(p); } catch (e) { console.warn(`[${RES}] Portkey_Clothes noteLook: ${errText(e)}`); } }
 /** v0.3.31 ถอดทุกชิ้นของชุดนักเรียนที่ยังใส่อยู่ (ไม่ใช่แค่ชิ้นที่เราให้ไป) */
 async function stripSchool(p) {
   for (const g of ["M", "F"]) for (const id of setIds(SCHOOL, g)) {
@@ -1165,6 +1170,7 @@ const JOIN_FILL_MS = [2500, 8000];  // v0.3.35 หลังตั้งบ้า
 function fillOnJoin(p) {
   const key = accKey(p);
   if (!p || p.fake || !online.has(p) || trySnap.has(key) || outfitPending[key] || !gearReady(p)) return;
+  if (clothesKeepsLook(p)) return;   // v0.3.46 ร้านชุดจำชุดของตัวละครนี้ไว้ (เช่น ตั้งใจถอดผ้าคลุม) = ไม่เติมทับ
   const house = currentHouse(p);
   const set = house ? SCHOOL : (hasStarter(p) ? NO_HOUSE : null);
   if (!set) return;

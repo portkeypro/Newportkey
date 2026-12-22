@@ -202,8 +202,7 @@ t("last set is worn again after the character loads", async () => {
   delete p.worn.Neck;
   w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: p }, character: { id: 1002 } });
   await flush();
-  eq(p.worn.Neck, "Neck_005_Common");
-  yes(/ใส่เซตชุดล่าสุด/.test(last(p, "pkclo:toast").msg));
+  eq(p.worn.Neck, "Neck_005_Common");   // v1.4.0 ใส่ตามชุดที่จำไว้ (เซตที่ใส่ล่าสุดถูกจำไว้แล้ว)
 });
 t("wheel F4: take off one piece, put it back", async () => {
   const { p, cli } = setup();
@@ -215,6 +214,84 @@ t("wheel F4: take off one piece, put it back", async () => {
   eq(last(p, "pkclo:wheel").slots.find((s) => s.id === "Head").item.back, true);
   cli("pkclo:on", p, { slot: "Head" }); await flush();
   eq(p.worn.Head, "Head_010_Common");
+});
+
+// ---------------- v1.4.0 จำชุดที่ใส่ไว้กับตัวละคร ----------------
+t("v1.4.0 outfit remembered: cloak taken off on F4 stays off after rejoin, other pieces come back", async () => {
+  const { w, p, cli } = setup();
+  p.inv.set("Back_003_Common", 1); p.inv.set("Head_010_Common", 1);
+  p.worn.Back = "Back_003_Common"; p.worn.Head = "Head_010_Common";
+  const api = w.clo.run("api");
+  eq(api.keepsLook(p), false, "nothing remembered yet");
+  cli("pkclo:off", p, { slot: "Back" }); await flush();
+  eq(p.worn.Back, undefined);
+  const look = w.clo.run("playersData")["c:1002"].look;
+  eq([look.Back, look.Head, look.Outfit], ["", "Head_010_Common", ""]);
+  eq(api.keepsLook(p), true);
+  // เข้าเกมใหม่: เกม/หอพักใส่ผ้าคลุมคืน และหมวกหลุด
+  p.worn.Back = "Back_003_Common"; delete p.worn.Head;
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: p }, character: { id: 1002 } });
+  await flush(); await flush();
+  eq(p.worn.Back, undefined, "cloak stays off");
+  eq(p.worn.Head, "Head_010_Common", "hat back on");
+});
+t("v1.4.0 outfit remembered: wardrobe wear / off, buy after trying, noteLook from other resources", async () => {
+  const { w, p, cli, open } = setup({ data: WARD });
+  p.inv.set("Neck_005_Common", 1);
+  cli("pkclo:open", p, { id: "w1" });
+  cli("pkclo:wear", p, { id: "Neck_005_Common" }); await flush();
+  const r = () => w.clo.run("playersData")["c:1002"];
+  eq(r().look.Neck, "Neck_005_Common");
+  cli("pkclo:off", p, { slot: "Neck" }); await flush();
+  eq(r().look.Neck, "");
+  cli("pkclo:closed", p);
+  open(); cli("pkclo:try", p, { id: "Outfit_014_Common" }); await flush();
+  eq(r().look.Outfit, "", "trying does not count");
+  cli("pkclo:buy", p, { id: "Outfit_014_Common" }); await flush();
+  eq(r().look.Outfit, "Outfit_014_Common", "bought while trying = keeps it on and remembers");
+  cli("pkclo:closed", p); await flush();
+  p.worn.Neck = "Neck_005_Common";
+  w.clo.run("api").noteLook(p);
+  eq(r().look.Neck, "Neck_005_Common");
+});
+t("v1.4.0 no remembered outfit = last set as before; /clothescheck shows the remembered outfit", async () => {
+  const { w, p } = setup();
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  yes(w.chat.some((x) => /ชุดที่จำไว้: ยังไม่มี/.test(x[1])));
+  w.clo.run("api").noteLook(p);
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  yes(w.chat.some((x) => /ชุดที่จำไว้: ชุด ถอดไว้/.test(x[1]) && /✅/.test(x[1])), w.chat.map((x) => x[1]).join("\n"));
+  yes(w.chat.some((x) => /รูปไอคอน: วงล้อ F4 ตั้งแล้ว 0\/6 ช่อง/.test(x[1])));
+});
+
+// ---------------- v1.4.0 รูปไอคอนจากคลังรูปของกระเป๋า ----------------
+t("v1.4.0 icons: admin picks a bag library picture for F4 slots and outfit sets in the bag", async () => {
+  const { w, p, act, cli } = setup({ data: WARD });
+  w.bag.run(`imageList = [{ path: "img/icons/cape.png", cat: "icons", file: "cape.png", name: "ผ้าคลุม" }, { path: "img/items/set.webp", cat: "items", file: "set.webp", name: "" }]`);
+  const st = () => w.page("clothes").state(w.mkP(1, { name: "Admin" }));
+  eq(st().bagImages.map((x) => x.path), ["img/icons/cape.png", "img/items/set.webp"]);
+  yes(act("iconSet", { kind: "wheel", slot: "Back", path: "img/icons/nope.png" }).error, "not in the library");
+  yes(act("iconSet", { kind: "wheel", slot: "Back", path: "../x.png" }).error, "bad path");
+  yes(act("iconSet", { kind: "wheel", slot: "Nope", path: "img/icons/cape.png" }).error, "bad slot");
+  yes(/ตั้งไอคอนวงล้อช่องผ้าคลุมแล้ว/.test(act("iconSet", { kind: "wheel", slot: "Back", path: "img/icons/cape.png" })));
+  eq(st().settings.icons.wheel.Back, "img/icons/cape.png");
+  cli("pkclo:wheelOpen", p);
+  const sl = last(p, "pkclo:wheel").slots;
+  eq(sl.find((s) => s.id === "Back").img, "fw://resources/Portkey_Bag/ui/img/icons/cape.png");
+  eq(sl.find((s) => s.id === "Head").img, "", "not set = emoji");
+  // ชุดเซตในกระเป๋า
+  p.inv.set("Head_010_Common", 1); p.worn.Head = "Head_010_Common";
+  cli("pkclo:open", p, { id: "w1" });
+  cli("pkclo:setSave", p, { name: "A", bag: true });
+  const vi = () => w.bag.run("virtualView")(p).find((x) => x.id.startsWith("v:clothes:"));
+  eq([vi().icon, vi().image], ["👔", ""]);
+  act("iconSet", { kind: "set", path: "img/items/set.webp" });
+  eq(vi().image, "img/items/set.webp");
+  yes(/กลับไปใช้อีโมจิ/.test(act("iconSet", { kind: "set", path: "" })));
+  eq(vi().image, "");
+  act("iconSet", { kind: "wheel", slot: "Back", path: "" });
+  eq(st().settings.icons.wheel.Back, undefined);
+  yes(act("iconSet", { kind: "set", path: "img/items/set.webp" }, p).error, "no permission");
 });
 
 // ---------------- ร้านตัดผม ----------------

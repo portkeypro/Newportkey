@@ -42,7 +42,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
 (async () => {
   const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1280, height: 900 } });
   const errs = [], bad = []; page.on("pageerror", (e) => errs.push(e.message));
-  page.on("response", (r) => { if (r.status() >= 400 && !/deniz/.test(r.url())) bad.push(r.url()); });
+  page.on("response", (r) => { if (r.status() >= 400 && !/deniz|\/Portkey_Bag\/ui\/img\/(icons\/cape|items\/set)/.test(r.url())) bad.push(r.url()); });
   const asked = []; page.on("request", (q) => asked.push(q.url()));
   let html = shell("Portkey_Clothes", "admin-clothes", "clothes");
   await page.route("https://cdn.tools.deniz.cyou/**", (route) => route.fulfill({ status: 404, body: "" }));
@@ -153,6 +153,19 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("settings show keys F / F4", (await text()).includes("F4") && (await text()).includes("/clothescheck"));
   await page.click('[data-pkc="setcam"]');
   ok("camera switch sends settingsSave", (await acts()).some((a) => a[1] === "settingsSave" && a[2].camera === false));
+  // v1.4.0 รูปไอคอนวงล้อ / ชุดเซต จากคลังรูปของกระเป๋า
+  await load({ ...PAGE.state(admin), bagImages: [{ path: "img/icons/cape.png", name: "ผ้าคลุม", cat: "icons" }, { path: "img/items/set.webp", name: "เซต", cat: "items" }] });
+  ok("settings v1.4.0: 6 wheel icon rows + set picture row", (await page.$$('[data-pkc="icon"][data-k="wheel"]')).length === 6 && !!(await page.$('[data-pkc="icon"][data-k="set"]')) && (await text()).includes("รูปชุดเซตในกระเป๋า"));
+  await page.click('[data-pkc="icon"][data-k="wheel"][data-v="Back"]');
+  ok("icon picker shows the bag pictures", (await page.$$("#pkc-imgs [data-ipath]")).length === 2);
+  await page.fill("#pkc-iq", "เซต");
+  ok("icon picker search", (await page.$$("#pkc-imgs [data-ipath]")).length === 1);
+  await page.fill("#pkc-iq", "");
+  await page.click('#pkc-imgs [data-ipath="img/icons/cape.png"]');
+  ok("pick = iconSet wheel Back + picker closes", (await acts()).some((a) => a[1] === "iconSet" && a[2].kind === "wheel" && a[2].slot === "Back" && a[2].path === "img/icons/cape.png") && !(await page.$("#pkc-imgs")));
+  await page.click('[data-pkc="icon"][data-k="set"]');
+  await page.click("#pkc-imgs [data-inone]");
+  ok("ไม่ใช้รูป = iconSet set with no path", (await acts()).some((a) => a[1] === "iconSet" && a[2].kind === "set" && a[2].path === ""));
   // ไม่มีสิทธิ์
   await load({ ...PAGE.state(admin), perms: { manage: false } });
   ok("no permission → says so", (await text()).includes("ไม่มีสิทธิ์"));

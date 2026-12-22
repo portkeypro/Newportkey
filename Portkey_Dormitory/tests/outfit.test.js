@@ -17,7 +17,7 @@ const HOUSES_MOCK = {
     async clear(t) { const k = typeof t === "number" ? t : t.cid; HOUSES_MOCK.calls.push(["clear", k]); return HOUSES_MOCK.byChar.delete(k); },
   },
 };
-function loadServer() {
+function loadServer(opts = {}) {
   // คัดลอก resource ไปไว้ในโฟลเดอร์ชั่วคราว ข้อมูลจะได้ไม่ปนกับของจริง
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "dorm-"));
   const res = path.join(root, "resources", "Portkey_Dormitory");
@@ -33,7 +33,7 @@ function loadServer() {
     setTimeout: (fn) => { timers.push(fn); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
     Date, Math, JSON, Number, String, Map, Set, Array, Object, RegExp, Error, Promise,
     Events: { on: (n, fn) => { (handlers.on[n] ||= []).push(fn); }, onClient: (n, fn) => { handlers.onClient[n] = fn; } },
-    Exports: { get: () => null, register() {} },
+    Exports: { get: (r, n) => (opts.exports && opts.exports[r]) || null, register() {} },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => [] }, Fx: undefined,
     Imports: { get: (n) => (n === "hmp-houses" ? HOUSES_MOCK : n === "hmp-core" ? { characters: { active: (p) => (p && p.cid ? { id: p.cid } : null) } } : null) },
     InventoryCatalog: { list: () => [{ itemId: "Outfit_001_Gryf" }, { itemId: "Back_002_Gryf" }, { itemId: "Outfit_001_Basic" }, { itemId: "Wand_Oak" }, { itemId: "Jacket1_Common" }] },
@@ -289,6 +289,35 @@ test("v0.3.35 เข้าเกมใหม่: เติมชุดนัก�
   assert.equal(worn.Outfit.itemId, "Outfit_777_Own");
   assert.equal(worn.Back.itemId, "Back_002_Gryf");
   assert.ok(m._records()["acc-oliver"].gave.includes("Back_002_Gryf"), "จดชิ้นที่ให้ไว้ เอาคืนตอนล้างบ้าน");
+});
+
+// v0.3.46 Portkey_Clothes จำชุดของตัวละครไว้แล้ว (เช่น ตั้งใจถอดผ้าคลุม) = ไม่เติมทับตอนเข้าเกม · ได้บ้านแล้วบอกร้านชุดให้จำชุดใหม่
+test("v0.3.46 เข้าเกมใหม่: ร้านชุดจำชุดไว้แล้ว = ไม่เติมผ้าคลุมทับ · ใส่ชุดบ้านให้แล้วบอกร้านชุด", async () => {
+  const noted = [];
+  const keeps = new Set(["fred"]);
+  const clothes = { keepsLook: (p) => keeps.has(p.nickname), noteLook: (p) => noted.push(p.nickname) };
+  const { m, handlers, runTimers } = loadServer({ exports: { Portkey_Clothes: clothes } });
+  m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  const { p, inv, worn } = gearPlayer("fred");
+  HOUSES_MOCK.byChar.set(p.cid, "gryffindor");
+  m._records()["acc-fred"] = { name: "fred", house: "Gryffindor", at: 1, gave: ["Outfit_001_Gryf", "Back_002_Gryf"] };
+  inv.set("Outfit_001_Gryf", 1); inv.set("Back_002_Gryf", 1);
+  worn.Outfit = { itemId: "Outfit_001_Gryf" };   // ถอดผ้าคลุมไว้เอง
+  for (const fn of handlers.on.playerConnect) fn(p);
+  await settle(runTimers);
+  assert.equal(worn.Back, undefined, "ผ้าคลุมไม่ถูกใส่คืน");
+  // คนที่ร้านชุดยังไม่ได้จำชุด = เติมเหมือนเดิม
+  keeps.delete("fred");
+  for (const fn of handlers.on.playerConnect) fn(p);
+  await settle(runTimers);
+  assert.equal(worn.Back.itemId, "Back_002_Gryf");
+  // ได้บ้าน: ใส่ชุดบ้านแล้วบอกร้านชุดให้จำ
+  const g = gearPlayer("ginny");
+  m._online().add(g.p);
+  m._records()["acc-ginny"] = { name: "ginny", house: "Gryffindor", at: 1 };
+  m.outfitOnSorted(g.p, "Gryffindor");
+  await flush(); await flush();
+  assert.ok(noted.includes("ginny"), JSON.stringify(noted));
 });
 
 // v0.3.43 api ให้ Portkey_Clothes: รายชื่อชุดของเกม + ชุดที่ซ่อน (ใช้ร่วมกัน)
