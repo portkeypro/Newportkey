@@ -122,10 +122,53 @@ function createSnapshots({ dataRoot, keep = 10, now = () => new Date(), files = 
         fs.renameSync(p + ".tmp", p);
       } catch (e) { failed.push(`${it.res}/${it.file}`); err(`[sixski-admin] restore ${it.res}/${it.file} failed: ${e.message}`); }
     }
-    return { id, meta, res: [...new Set(items.map((i) => i.res))], count: items.length - failed.length, failed, backup: backup && backup.id };
+    const res = [...new Set(items.map((i) => i.res))];
+    // v1.11.9 ระบบที่ยังเปิดอยู่จำค่าเก่าไว้ในหน่วยความจำ และบางระบบเขียนทุกไฟล์ตอนปิด (เช่น Portkey_Farm, Portkey_Bag)
+    // = restart แล้วไฟล์ที่คืนมาถูกเขียนทับด้วยค่าเก่า · จำไว้ว่ารอ: ตอนระบบนั้นปิด เขียนไฟล์ชุดนี้ซ้ำหลังมันเขียนเสร็จ
+    for (const r of res) pending[r] = { id, at: now().toISOString(), written: false };
+    savePending();
+    return { id, meta, res, count: items.length - failed.length, failed, backup: backup && backup.id };
   }
 
-  return { list, save, restore, dir, files };
+  // ---------- v1.11.9 รอคืนค่า: เขียนซ้ำหลังระบบปิด ----------
+  const pendFile = path.join(dir, "pending.json");
+  const pending = (() => { try { const p = JSON.parse(fs.readFileSync(pendFile, "utf8")); return p && typeof p === "object" ? p : {}; } catch { return {}; } })();
+  function savePending() {
+    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(pendFile, JSON.stringify(pending, null, 2)); } catch (e) { err(`[sixski-admin] save pending restore failed: ${e.message}`); }
+  }
+  // เขียนไฟล์ของระบบนี้จากชุดที่รออยู่ -> { count, failed }
+  function rewrite(res) {
+    const p = pending[res]; if (!p) return null;
+    const failed = []; let count = 0;
+    for (const file of files[res] || []) {
+      const from = path.join(dir, p.id, res, file);
+      let buf; try { buf = fs.readFileSync(from); } catch { continue; }   // ชุดนี้ไม่มีไฟล์นี้
+      const to = path.join(dataRoot, res, file);
+      try { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to + ".tmp", buf); fs.renameSync(to + ".tmp", to); count++; }
+      catch (e) { failed.push(`${res}/${file}`); err(`[sixski-admin] restore ${res}/${file} failed: ${e.message}`); }
+    }
+    return { count, failed };
+  }
+  const isPending = (res) => !!pending[res];
+  // ระบบปิดแล้ว (เรียกหลังมันเขียนไฟล์ตอนปิดเสร็จ)
+  function afterStop(res) {
+    if (!pending[res]) return null;
+    const r = rewrite(res);
+    if (!pending[res]) return r;
+    pending[res].written = !r.failed.length; savePending();
+    return r;
+  }
+  // ระบบเปิดใหม่ -> { done: true } ครบ · { done: false } เปิดก่อนเขียนเสร็จ (restart เร็วเกิน) = ยังโหลดค่าเก่า ต้อง stop / start อีกรอบ
+  function onStart(res) {
+    const p = pending[res]; if (!p) return null;
+    if (p.written) { delete pending[res]; savePending(); return { done: true, id: p.id }; }
+    rewrite(res);
+    return { done: false, id: p.id };
+  }
+  const pendingList = () => Object.keys(pending).map((res) => ({ res, id: pending[res].id, written: !!pending[res].written }));
+  function cancelPending() { for (const k of Object.keys(pending)) delete pending[k]; savePending(); }
+
+  return { list, save, restore, dir, files, isPending, afterStop, onStart, pendingList, cancelPending };
 }
 
 module.exports = { createSnapshots, FILES };

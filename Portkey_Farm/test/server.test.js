@@ -1,6 +1,7 @@
 // เทสฝั่งเซิร์ฟ Portkey_Farm v3.0.0 (เซิร์ฟจำลอง): node Portkey_Farm/test/server.test.js
 // เมนู ADMIN (sixski-admin) · สิทธิ์ · มานา (sixski-hud) · ผูกตัวละคร · ย้ายข้อมูลเก่า · โหมดวางในเกม · /farmcheck
 const { world, last, runner, eq, yes } = require("./world.js");
+const fs = require("fs"), path = require("path");
 const { t, done } = runner();
 
 const TYPE = { id: "t1", name: "มะเขือ", enabled: true, size: "m", seed: "seed_test", stages: [{ model: "", scale: 1, sec: 60 }, { model: "", scale: 1, sec: 0 }], yields: [{ itemId: "crop_test", min: 2, max: 2 }], seedReturnPct: 0, maxPerPlayer: 0 };
@@ -19,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.4\.0 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.4\.1 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -173,7 +174,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.4\.0/.test(txt), txt);
+  yes(/ฟาร์ม v3\.4\.1/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -353,6 +354,21 @@ t("v3.4.0 หน้าต่างปลูก: ไฟล์ครบ (กรอ
   const css = fs.readFileSync(path.join(ui, "picker.css"), "utf8");
   for (const m of css.matchAll(/url\("(img\/[^"]+)"\)/g)) yes(fs.existsSync(path.join(ui, m[1])), m[1]);
   new Function(fs.readFileSync(path.join(ui, "picker.js"), "utf8"));
+});
+
+// ---------------- v3.4.1 ไฟล์อ่านไม่ได้ ไม่เขียนทับ ----------------
+t("v3.4.1 templates.json เสีย = แจ้ง console + เก็บสำเนา + ไม่เขียนทับตอนบันทึก/ปิด · ไฟล์อื่นบันทึกปกติ", () => {
+  const bad = '{ "list": [ { "id": "t1", "name": "กระถางกลาง" ';   // ตัดกลางไฟล์
+  const w = world({ farmRaw: { "templates.json": bad }, farmData: { "points.json": { list: [] } } });
+  yes(w.logs.some((l) => l.startsWith("E ") && l.includes("templates.json can't be read") && l.includes("NOT writing")), w.logs.join("\n"));
+  const dir = w.dataDir("Portkey_Farm");
+  yes(fs.readdirSync(dir).some((f) => f.startsWith("templates.json.bad-")), "copy kept");
+  w.farm.run("save('templates'); flushAll()");
+  eq(fs.readFileSync(path.join(dir, "templates.json"), "utf8"), bad, "broken file untouched");
+  yes(w.logs.some((l) => l.includes("templates.json is not saved")), "save refused is logged");
+  w.farm.run("pointsData.list.push({ id: 'x' }); save('points'); flushAll()");
+  eq(JSON.parse(fs.readFileSync(path.join(dir, "points.json"), "utf8")).list.length, 1, "other files still save");
+  eq(w.farm.run("brokenStores"), ["templates"]);
 });
 
 done();

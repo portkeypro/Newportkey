@@ -46,5 +46,39 @@ const src = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "ut
 ok("snap actions are in RANK_ACTIONS (Head only)", /snapSave\(player, d\)/.test(src) && src.indexOf("snapSave(player") > src.indexOf("const RANK_ACTIONS"));
 ok("non-head snap call reported", /type\.startsWith\("snap"\)\) sec\.report/.test(src));
 ok("snap logged to discord", /log\("snapSave"/.test(src) && /log\("snapRestore"/.test(src));
+// v1.11.9 รอคืนค่า: ระบบที่เปิดอยู่เขียนค่าเก่าทับตอนปิด -> เขียนชุดที่คืนซ้ำหลังมันปิด
+{
+  const root2 = fs.mkdtempSync(path.join(os.tmpdir(), "snap2-"));
+  const p2 = (rel, v) => { const p = path.join(root2, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(v)); };
+  const g2 = (rel) => JSON.parse(fs.readFileSync(path.join(root2, rel), "utf8"));
+  let t2 = Date.UTC(2026, 11, 22, 1, 0, 0);
+  const mk = () => createSnapshots({ dataRoot: root2, keep: 5, now: () => new Date(t2), err: () => {} });
+  const A = mk();
+  p2("Portkey_Farm/points.json", { list: [1, 2] }); p2("Portkey_Farm/templates.json", { list: ["a"] });
+  const good = A.save("Head", "ดี"); t2 += 1000;
+  p2("Portkey_Farm/points.json", { list: [] }); p2("Portkey_Farm/templates.json", { list: [] });
+  A.restore(good.id, "Head"); t2 += 1000;
+  ok("restore marks pending", A.isPending("Portkey_Farm") && A.pendingList()[0].written === false);
+  // Farm flushes its old memory on stop
+  p2("Portkey_Farm/points.json", { list: [] });
+  const r = A.afterStop("Portkey_Farm");
+  ok("after stop the restored files are written again", r.count === 2 && g2("Portkey_Farm/points.json").list.length === 2);
+  const B = mk();   // sixski-admin restarted meanwhile: pending kept on disk
+  ok("pending survives restart", B.isPending("Portkey_Farm") && B.pendingList()[0].written === true);
+  ok("start after write = done", B.onStart("Portkey_Farm").done === true && !B.isPending("Portkey_Farm"));
+  // restart too fast: start before afterStop
+  A.restore(good.id, "Head");
+  const C = mk();
+  p2("Portkey_Farm/points.json", { list: [] });
+  const s2 = C.onStart("Portkey_Farm");
+  ok("start before write = not done, stays pending, file rewritten", s2.done === false && C.isPending("Portkey_Farm") && g2("Portkey_Farm/points.json").list.length === 2);
+  C.cancelPending();
+  ok("cancel clears pending", !C.pendingList().length && !mk().pendingList().length);
+  ok("unknown resource ignored", C.afterStop("nope") === null && C.onStart("nope") === null);
+  fs.rmSync(root2, { recursive: true, force: true });
+}
+const msrc = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
+ok("main rewrites after other resources stop (next tick)", /Events\.on\("resourceStop", \(name\) => \{\s*if \(!snaps\.isPending\(name\)\) return;/.test(msrc) && /setTimeout\(done, 0\)/.test(msrc));
+ok("main checks on start", /snaps\.onStart\(name\)/.test(msrc));
 fs.rmSync(root, { recursive: true, force: true });
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

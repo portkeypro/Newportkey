@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.11.8";
+const VERSION = "1.11.9";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -35,6 +35,36 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 const { createSecurity } = require(path.join(RES_DIR, "server", "security.js"));
 const { createSnapshots } = require(path.join(RES_DIR, "server", "snapshots.js"));
 const snaps = createSnapshots({ dataRoot: path.dirname(DATA_DIR), keep: 10, err: (m) => console.error(m) });
+// v1.11.9 คืนค่าแล้วรอระบบ stop / start: เขียนไฟล์ชุดที่คืนซ้ำหลังระบบเขียนค่าเก่าตอนปิด
+let lastRestore = null;
+const snapData = () => ({ list: snaps.list(), keep: 10, pending: snaps.pendingList(), restored: lastRestore });
+function pushSnaps() { for (const p of allPlayers()) if (isHead(p)) sendData(p, "snaps", snapData()); }
+function tellHeads(msg, ok) { for (const p of allPlayers()) if (isHead(p)) notify(p, msg, ok); }
+Events.on("resourceStop", (name) => {
+  if (!snaps.isPending(name)) return;
+  const done = () => {
+    try {
+      const r = snaps.afterStop(name);
+      if (!r) return;
+      console.log(`[${RES}] restore: ${name} stopped, wrote ${r.count} restored file(s)${r.failed.length ? ` - FAILED: ${r.failed.join(", ")}` : ""} - now start ${name}`);
+      if (name !== RES) { tellHeads(r.failed.length ? `คืนค่า ${name}: เขียนไม่ได้ ${r.failed.length} ไฟล์ (ดู console)` : `คืนค่า ${name}: เขียนไฟล์แล้ว · start ${name} ได้เลย`, !r.failed.length); pushSnaps(); }
+    } catch (e) { console.error(`[${RES}] restore after stop ${name} failed: ${e.message}`); }
+  };
+  // ตัวเองปิด: เขียนเลย (ปิดแล้วตั้งเวลาไม่ได้) · ระบบอื่น: รอให้มันเขียนไฟล์ตอนปิดเสร็จก่อน
+  if (name === RES) done(); else setTimeout(done, 0);
+});
+Events.on("resourceStart", (name) => {
+  try {
+    const r = snaps.onStart(name);
+    if (!r) return;
+    if (r.done) { console.log(`[${RES}] restore: ${name} started with the restored settings`); tellHeads(`คืนค่า ${name} ครบแล้ว ✅`); }
+    else {
+      console.error(`[${RES}] restore: ${name} started before the restored files were written (restart too fast?) - it still has the OLD settings. stop ${name}, then start ${name}`);
+      tellHeads(`คืนค่า ${name} ยังไม่ติด: เปิดเร็วเกินไป · พิมพ์ stop ${name} แล้วค่อย start ${name} อีกครั้ง`, false);
+    }
+    pushSnaps();
+  } catch (e) { console.error(`[${RES}] restore check on start ${name} failed: ${e.message}`); }
+});
 const sec = createSecurity({
   dataDir: DATA_DIR, res: RES, log: (m) => console.log(m), err: (m) => console.error(m),
   fetchFn: typeof fetch === "function" ? (...a) => fetch(...a) : null,
@@ -557,21 +587,23 @@ const RANK_ACTIONS = {
     rankChanged(player, `ถอดยศ ${m.name || acc.slice(0, 8)} แล้ว`);
   },
   // v1.11.0 💾 บันทึก / ↩ คืนค่า ตั้งค่าทุกระบบ (เฉพาะ Head_Admin · ไม่รวมข้อมูลผู้เล่น)
-  snapList(player) { sendData(player, "snaps", { list: snaps.list(), keep: 10 }); },
+  snapList(player) { sendData(player, "snaps", snapData()); },
   snapSave(player, d) {
     const s = snaps.save(nameOf(player), d.label);
     console.log(`[${RES}] snapshot ${s.id} saved by ${nameOf(player)} (${s.count} files)`);
     log("snapSave", player, null, { msg: `${s.label ? s.label + " · " : ""}${s.count} ไฟล์ จาก ${s.res.length} ระบบ` });
     notify(player, `บันทึกค่าแล้ว (${s.count} ไฟล์ จาก ${s.res.length} ระบบ)`);
-    for (const p of allPlayers()) if (isHead(p)) sendData(p, "snaps", { list: snaps.list(), keep: 10 });
+    pushSnaps();
   },
   snapRestore(player, d) {
     const r = snaps.restore(d.id, nameOf(player));
     console.log(`[${RES}] snapshot ${r.id} restored by ${nameOf(player)} (${r.count} files) · restart: ${r.res.join(", ")}${r.failed.length ? ` · FAILED: ${r.failed.join(", ")}` : ""}`);
     log("snapRestore", player, null, { msg: `ชุด ${r.meta.label || r.id} · ${r.count} ไฟล์${r.failed.length ? ` · เขียนไม่ได้ ${r.failed.length}` : ""}` });
-    notify(player, r.failed.length ? `คืนค่าแล้วบางส่วน เขียนไม่ได้ ${r.failed.length} ไฟล์ (ดู console)` : `คืนค่าแล้ว ${r.count} ไฟล์ · restart ระบบตามรายการ`, !r.failed.length);
-    for (const p of allPlayers()) if (isHead(p)) sendData(p, "snaps", { list: snaps.list(), keep: 10, restored: { id: r.id, res: r.res, failed: r.failed, backup: r.backup } });
+    notify(player, r.failed.length ? `คืนค่าแล้วบางส่วน เขียนไม่ได้ ${r.failed.length} ไฟล์ (ดู console)` : `คืนค่าแล้ว ${r.count} ไฟล์ · stop แล้วค่อย start ระบบตามรายการ (อย่าใช้ restart)`, !r.failed.length);
+    lastRestore = { id: r.id, failed: r.failed, backup: r.backup };
+    pushSnaps();
   },
+  snapCancel(player) { snaps.cancelPending(); lastRestore = null; log("snapRestore", player, null, { msg: "ยกเลิกรายการรอคืนค่า" }); notify(player, "ยกเลิกรายการรอคืนค่าแล้ว"); pushSnaps(); },
 };
 
 // ---------------------------------------------------------------------

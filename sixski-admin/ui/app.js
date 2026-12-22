@@ -578,9 +578,14 @@ function renderSnaps() {
   if (!D) return `<div class="empty">กำลังโหลด…</div>`;
   const out = [`<div class="sec">เก็บค่าตั้งของทุกระบบในเมนูแอดมิน (ไม่รวมข้อมูลผู้เล่น) · เก็บ ${D.keep || 10} ชุดล่าสุด</div>`,
     `<div class="rw"><input id="snap-label" class="in" style="flex:1" maxlength="40" placeholder="ชื่อชุด (ไม่ใส่ก็ได้) เช่น ก่อนเปิด Close Beta" data-keep="no" /><button class="btn p" data-do="snapSave">💾 บันทึกค่าตอนนี้</button></div>`];
-  const R = D.restored;
-  if (R) out.push(`<div class="sec h">↩ คืนค่าแล้ว · restart ระบบเหล่านี้ใน console</div>`,
-    `<div class="rw"><div class="t"><div class="a" style="user-select:text;font-family:monospace">${R.res.map((r) => `ensure ${esc(r)}`).join("<br>")}</div>${R.failed && R.failed.length ? `<div class="b" style="color:#e66">เขียนไม่ได้: ${esc(R.failed.join(", "))}</div>` : ""}<div class="b">ค่าก่อนคืนถูกบันทึกเป็นชุด "ก่อนคืนค่า" ไว้แล้ว</div></div></div>`);
+  // v1.11.9 รอคืนค่า: ต้อง stop ก่อน (ระบบเขียนค่าเก่าตอนปิด แล้วเมนูเขียนชุดที่คืนทับให้) แล้วค่อย start · restart เร็วเกิน = ค่าไม่ติด
+  const R = D.restored, P = D.pending || [];
+  if (P.length || (R && R.failed && R.failed.length)) {
+    out.push(`<div class="sec h"><span class="grow">↩ รอคืนค่า · พิมพ์ใน console ทีละระบบ: stop ก่อน แล้วค่อย start (อย่าใช้ restart / ensure)</span>${P.length ? `<button class="btn sm" data-do="snapCancel">ยกเลิกรายการ</button>` : ""}</div>`);
+    out.push(P.map((x) => `<div class="rw"><span class="ic">${x.written ? "▶️" : "⏹"}</span><div class="t"><div class="a" style="user-select:text;font-family:monospace">${x.written ? `start ${esc(x.res)}` : `stop ${esc(x.res)}`}</div><div class="b">${x.written ? "เขียนไฟล์แล้ว · start ได้เลย" : "ยังไม่ได้ stop"}</div></div></div>`).join(""));
+    if (R && R.failed && R.failed.length) out.push(`<div class="rw"><div class="t"><div class="b" style="color:#e66">เขียนไม่ได้: ${esc(R.failed.join(", "))}</div></div></div>`);
+    if (R) out.push(`<div class="rw"><div class="t"><div class="b">ค่าก่อนคืนถูกบันทึกเป็นชุด "ก่อนคืนค่า" ไว้แล้ว</div></div></div>`);
+  }
   out.push(`<div class="sec h"><span class="grow">ชุดที่บันทึกไว้ (${D.list.length})</span><button class="btn sm" data-do="snapList">↻ รีเฟรช</button></div>`);
   out.push(D.list.map((x) => row("", `<span class="ic">💾</span>`, esc(x.label || snapWhen(x.at)), `${x.label ? esc(snapWhen(x.at)) + " · " : ""}โดย ${esc(x.by)} · ${x.count} ไฟล์ จาก ${(x.res || []).length} ระบบ`, `<button class="btn sm d" data-snapr="${esc(x.id)}" data-name="${esc(x.label || snapWhen(x.at))}">↩ คืนค่า</button>`, false)).join("") || `<div class="empty">ยังไม่มีชุดที่บันทึก</div>`);
   return out.join("");
@@ -821,8 +826,9 @@ $("content").addEventListener("click", (e) => {
   // ยศ
   if (d.rtab) { S.rankTab = d.rtab; if (d.rtab === "menu") S.menuDraft = null; if (d.rtab === "snap") emit("snapList"); return renderAll(); }
   if (d.do === "snapList") return emit("snapList");
+  if (d.do === "snapCancel") return askText("ยกเลิกรายการรอคืนค่า", "ไฟล์ที่คืนไปแล้วยังอยู่ แค่ไม่ต้องรอ stop / start แล้ว", null, () => emit("snapCancel"), { ok: "ยกเลิกรายการ" });
   if (d.do === "snapSave") { const inp = $("snap-label"); emit("snapSave", { label: inp ? inp.value.trim() : "" }); if (inp) inp.value = ""; return; }
-  if (d.snapr) return askText("คืนค่า", `คืนค่าทุกระบบเป็นชุด "${d.name}" ? ค่าตอนนี้จะถูกบันทึกเป็นชุด "ก่อนคืนค่า" ก่อน แล้วต้อง restart ระบบตามรายการ`, null, () => emit("snapRestore", { id: d.snapr }), { ok: "↩ คืนค่า", danger: true });
+  if (d.snapr) return askText("คืนค่า", `คืนค่าทุกระบบเป็นชุด "${d.name}" ? ค่าตอนนี้จะถูกบันทึกเป็นชุด "ก่อนคืนค่า" ก่อน แล้วต้อง stop แล้วค่อย start ระบบตามรายการ`, null, () => emit("snapRestore", { id: d.snapr }), { ok: "↩ คืนค่า", danger: true });
   if (d.rank) { S.selRank = d.rank; S.editColor = null; S.renaming = null; return renderAll(); }
   if (d.rmove) { e.stopPropagation(); return emit("rkMove", { id: d.rmove, dir: Number(d.dir) }); }
   if (d.color) { S.editColor = d.color; return renderAll(); }
