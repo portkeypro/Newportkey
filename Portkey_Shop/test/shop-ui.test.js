@@ -18,10 +18,21 @@ const path = require("path");
   ok("sell cards shown", (await page.$$("[data-sell]")).length === 2);
   ok("capped item disabled + says left 0", (await page.$eval('[data-sell="silk"]', (e) => e.disabled)) && (await page.textContent("#grid")).includes("วันนี้ขายได้อีก 0 ชิ้น"));
   await page.fill("#s-fang", "3"); await page.click('[data-sell="fang"]');
-  await page.click('[data-sellall="fang"]');
+  await page.click('[data-sellmax="fang"]');
+  ok("v1.6.0 sell max fills owned (7) without selling", (await page.inputValue("#s-fang")) === "7" && (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:sell").length === 1);
+  await page.click('[data-sell="fang"]');
   const sent = (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:sell");
   ok("sell sends qty", JSON.stringify(sent[0]) === JSON.stringify(["pk:sell", { shopId: "s1", itemId: "fang", qty: 3 }]));
-  ok("sell all sends all", JSON.stringify(sent[1]) === JSON.stringify(["pk:sell", { shopId: "s1", itemId: "fang", qty: "all" }]));
+  ok("sell after max sends 7", JSON.stringify(sent[1]) === JSON.stringify(["pk:sell", { shopId: "s1", itemId: "fang", qty: 7 }]));
+  // v1.6.0 แท็บขายขึ้นครบทุกอย่างที่รับซื้อ · ไม่มีในตัว = 0 (จาง กดไม่ได้) · ที่มีขึ้นก่อน
+  await data({ ...base, stock: [], buy: [{ itemId: "eye", label: "ตาแมงมุม", icon: "👁", price: 9, owned: 0, left: null, desc: "" }, ...bb] });
+  ok("v1.6.0 item not owned still shown", (await page.$$("[data-sell]")).length === 3 && (await page.textContent("#grid")).includes("มีอยู่ 0 ชิ้น"));
+  ok("v1.6.0 not owned: sell + max disabled, card dimmed", await page.$eval('[data-sell="eye"]', (e) => e.disabled) && await page.$eval('[data-sellmax="eye"]', (e) => e.disabled) && await page.$eval('[data-sell="eye"]', (e) => e.closest(".card").classList.contains("none")));
+  ok("v1.6.0 owned first", (await page.$$eval("[data-sell]", (l) => l.map((e) => e.dataset.sell))).join() === "fang,silk,eye");
+  ok("v1.6.0 no empty message", !(await page.textContent("#grid")).includes("ยังไม่มีของที่ร้านนี้รับซื้อ"));
+  await data({ ...base, stock: [], buy: [{ ...bb[0], dayLimit: 4, left: 4 }] });
+  await page.click('[data-sellmax="fang"]');
+  ok("v1.6.0 sell max capped by day limit", (await page.inputValue("#s-fang")) === "4");
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   // ร้านทั้งซื้อและขาย: มีแท็บ เริ่มที่ซื้อ
   await page.reload();
@@ -31,6 +42,14 @@ const path = require("path");
   ok("both: buy tab first", (await page.$$("[data-buy]")).length === 1 && (await page.$$("[data-sell]")).length === 0);
   await page.click('[data-tab="sell"]');
   ok("both: sell tab switches", (await page.$$("[data-sell]")).length === 2);
+  // v1.6.0 ซื้อสูงสุด: น้อยสุดของ เงิน / ที่ว่างในกอง / ของร้านเหลือ / น้ำหนัก
+  const mx = async (it, extra) => { await page.reload(); await data({ ...base, ...(extra || {}), stock: [{ ...stock[0], ...it }], buy: [] }); await page.click('[data-buymax="w"]'); return page.inputValue("#q-w"); };
+  ok("v1.6.0 buy max by money (40/3=13 · stack 10 → 10)", (await mx({})) === "10");
+  ok("v1.6.0 buy max by money", (await mx({ maxStack: 99 })) === "13");
+  ok("v1.6.0 buy max by stack room", (await mx({ owned: 8 })) === "2");
+  ok("v1.6.0 buy max by shop stock", (await mx({ maxStack: 99, limited: true, qty: 5 })) === "5");
+  ok("v1.6.0 buy max by weight", (await mx({ maxStack: 99, weight: 50 })) === "3");
+  ok("v1.6.0 buy max does not buy", (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:buy").length === 0);
   // ร้านขายอย่างเดียว (แบบเดิม)
   await page.reload();
   await data({ ...base, stock, buy: [] });
