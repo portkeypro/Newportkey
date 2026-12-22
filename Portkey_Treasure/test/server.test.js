@@ -1,0 +1,252 @@
+// เทสจำลองเซิร์ฟ ArcaneMP สำหรับ Portkey_Treasure/server/main.js
+// รัน: node Portkey_Treasure/test/server.test.js
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
+const NIGHT = 23 * 60, DAY = 12 * 60;
+
+function makeBag() {
+  const accts = {}, catalog = { gem: { label: "อัญมณี" } }, menus = {}, virt = {}, cats = [];
+  const acct = (p) => (accts[p.accountId] = accts[p.accountId] || { money: 0, items: {} });
+  const B = {
+    accts, catalog, menus, virt, cats, full: false,
+    currency: () => "ซิกเกิ้ล", itemLabel: (id) => (catalog[id] || {}).label || id, items: () => Object.entries(catalog).map(([id, x]) => ({ id, ...x })),
+    ensureCategory: (c) => { cats.push(c); return true; }, ensureItem: (id, d) => { if (!catalog[id]) catalog[id] = d; return true; },
+    registerItemMenu: (id, m) => { menus[id] = m; }, unregisterItemMenu: (id) => { delete menus[id]; },
+    registerVirtualItems: (id, m) => { virt[id] = m; return true; }, unregisterVirtualItems: (id) => { delete virt[id]; }, closeBag() {},
+    count: (p, id) => acct(p).items[id] || 0, money: (p) => acct(p).money,
+    give(p, id, n = 1) { if (B.full || !catalog[id]) return { ok: false }; acct(p).items[id] = (acct(p).items[id] || 0) + n; return { ok: true }; },
+    take(p, id, n = 1) { if ((acct(p).items[id] || 0) < n) return false; acct(p).items[id] -= n; return true; },
+    addMoney(p, n) { acct(p).money += n; return { ok: true }; },
+  };
+  return B;
+}
+const SPOT = { id: "t1", name: "Bridge", clue: "ใต้สะพาน", x: 100000, y: 0, z: 0, yaw: 0, areaId: "Overland", type: "both", kind: "ice" };
+function makeWorld(cfg = {}, opts = {}) {
+  const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), "pktr-"));
+  if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, ...cfg }));
+  const handlers = {}, client = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [], players = [], objects = {}, lights = {}, npcs = [], clock = { t: 1e6 };
+  const game = { min: DAY }, rand = { v: 0 }, perms = {}, stock = { shop1: [] };
+  const M = Object.create(Math); M.random = () => rand.v;
+  const bag = makeBag();
+  const apis = {
+    Portkey_Bag: bag,
+    "sixski-admin": { can: (p, k) => !!perms[p.accountId] && k === "Portkey_Treasure.treasureAdmin", registerPerms() {}, registerPage(d) { this.page = d; }, unregisterPage(id) { this.gone = id; }, refreshPage() {}, log() {}, gameMinutes: () => game.min },
+    Portkey_Shop: { shops: () => Object.entries(stock).map(([id, s]) => ({ id, name: id, kind: "", stock: s })), setShopItem(id, item, price) { if (!stock[id]) return false; stock[id] = stock[id].filter((x) => x.itemId !== item); if (price !== null) stock[id].push({ itemId: item, price }); return true; } },
+    ...(opts.apis || {}),
+  };
+  const ctx = {
+    require, process, JSON, Math: M, Number, String, Object, Array, Map, Set, Error, Date: { now: () => clock.t },
+    console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
+    setInterval: (fn) => intervals.push(fn), clearInterval() {}, setTimeout: (fn, ms) => { const x = { fn, at: clock.t + (ms || 0) }; timeouts.push(x); return x; }, clearTimeout: (x) => { const i = timeouts.indexOf(x); if (i >= 0) timeouts.splice(i, 1); },
+    Events: { on: (n, f) => (handlers[n] = handlers[n] || []).push(f), onClient: (n, f) => { client[n] = f; } },
+    Exports: { register: (n, a) => { exportsReg[n] = a; }, get: (r) => apis[r] || null },
+    PlayerManager: { getAll: () => players.slice() },
+    WorldObject: { create: (k, model, o) => (objects[k] = { model, ...o, setVirtualWorld() {} }), destroy: (k) => { delete objects[k]; } },
+    Light: { create: (k, t, o) => { lights[k] = o; }, destroy: (k) => { delete lights[k]; } },
+    Fx: { create() {}, destroy() {} },
+    __PKTR_DATA_DIR: dir, __dirname: path.join(__dirname, "..", "server"),
+  };
+  if (opts.npc !== false) ctx.NPC = { create: (enemy, o) => { const n = { id: npcs.length + 50, enemy, ...o, alive: true, destroy() { this.gone = true; } }; npcs.push(n); return n; } };
+  ctx.globalThis = ctx;
+  vm.createContext(ctx); vm.runInContext(SRC, ctx, { filename: "server/main.js" });
+  const W = {
+    dir, bag, apis, errors, logs, players, objects, lights, npcs, clock, game, rand, perms, stock, api: exportsReg.api,
+    fire: (ev, ...a) => (handlers[ev] || []).forEach((f) => f(...a)),
+    wait(sec) { const end = clock.t + sec * 1000; while (clock.t < end) { clock.t += 250; for (const x of timeouts.filter((y) => y.at <= clock.t)) { timeouts.splice(timeouts.indexOf(x), 1); x.fn(); } intervals[0](); } },
+    player(id, acc, name, x = 0) {
+      const p = { id, accountId: acc, nickname: name, at: { x, y: 0, z: 0 }, area: "Overland", region: "", dead: false, health: 1000, maxHealth: 1000, sent: [], chat: [], props: {},
+        emit: (e, d) => p.sent.push([e, JSON.parse(d)]), sendChat: (t) => p.chat.push(t), location: () => ({ ...p.at, yaw: 0, areaId: p.area, regionId: p.region }), isDead: () => p.dead, setHealth: (h) => { p.health = h; },
+        equipProp: (m, o) => { p.props[o.key] = m; }, clearProp: (k) => { delete p.props[k]; }, teleport: (x2) => { p.at.x = x2; } };
+      p.last = (e) => { const l = p.sent.filter((s) => s[0] === e); return l.length ? l[l.length - 1][1] : undefined; };
+      p.toast = () => (p.last("pktr:notify") || {}).msg || "";
+      players.push(p); return p;
+    },
+    open(p, item = "tmap_normal") { if (!bag.count(p, item)) bag.give(p, item, 1); bag.menus.Portkey_Treasure.run(p, item, "open"); },
+    cast(p, spell) { clock.t += 1000; client["pktr:cast"](p, JSON.stringify({ spell })); },
+    pick(p) { clock.t += 1000; client["pktr:pick"](p, "{}"); },
+    chat: (p, line) => { const [c, ...a] = line.split(" "); W.fire("chatCommand", p, `/${line}`, c, a); },
+    admin: (p, t, d) => apis["sixski-admin"].page.act(p, t, d || {}),
+    state: (p) => p.last("pktr:state"),
+    stop: () => W.fire("resourceStop", "Portkey_Treasure"),
+    chest: () => Object.values(objects).filter((o) => /RewardContainer/.test(o.model)),
+    pouch: () => Object.values(objects).filter((o) => /Pouch/.test(o.model)),
+  };
+  return W;
+}
+// เดินไปถึงหีบ
+const reach = (W, p) => { p.at.x = SPOT.x - 300; W.wait(1); };
+// เปิดหีบหายากแล้วหิ้วห่อ
+function carrying(cfg, opts) { const W = makeWorld(cfg, opts), p = W.player(1, "a", "Harry", SPOT.x - 300); W.game.min = NIGHT; W.open(p, "tmap_rare"); W.wait(1); W.cast(p, "Spell_Incendio"); assert.ok(W.state(p).carry, "carrying"); return { W, p }; }
+
+const tests = [];
+const test = (name, fn) => tests.push([name, fn]);
+
+test("เปิดระบบ: ลงทะเบียนไอเท็ม เมนู หน้าแอดมิน เขียน config", () => {
+  const W = makeWorld({}, { dir: fs.mkdtempSync(path.join(os.tmpdir(), "pktr-")) });
+  assert.ok(W.bag.catalog.tmap_normal && W.bag.catalog.tmap_rare && W.bag.virt.treasure);
+  assert.strictEqual(W.apis["sixski-admin"].page.id, "treasure");
+  W.wait(2); const c = JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8"));
+  assert.deepStrictEqual([c.prices.normal, c.prices.rare, c.trapPct, c.curfew.from, c.curfew.to], [100, 600, 12, 22, 5]);
+  assert.deepStrictEqual(["common", "rare", "epic", "legendary"].map((g) => [c.grades[g].weight, c.grades[g].min, c.grades[g].max]), [[75, 60, 120], [25, 200, 350], [80, 700, 1100], [20, 1800, 2500]]);
+  assert.deepStrictEqual(W.errors, []);
+});
+test("เปิดแผนที่ไม่ได้ = แผนที่ไม่หาย (ไม่มีจุด · กลางวันแผนที่หายาก · อ่านเวลาไม่ได้ · จุดมีคนล่า · ล่าอยู่แล้ว)", () => {
+  let W = makeWorld({ spots: [] }), p = W.player(1, "a", "Harry");
+  W.open(p); assert.strictEqual(W.bag.count(p, "tmap_normal"), 1);
+  W = makeWorld(); p = W.player(1, "a", "Harry"); const q = W.player(2, "b", "Ron");
+  W.open(p, "tmap_rare"); assert.strictEqual(W.bag.count(p, "tmap_rare"), 1); assert.ok(/22:00-05:00/.test(p.toast()));
+  W.game.min = null; W.open(p, "tmap_rare"); assert.strictEqual(W.bag.count(p, "tmap_rare"), 1);
+  W.open(p); assert.strictEqual(W.bag.count(p, "tmap_normal"), 0);
+  W.open(q); assert.strictEqual(W.bag.count(q, "tmap_normal"), 1, "spot busy");
+  W.open(p); assert.strictEqual(W.bag.count(p, "tmap_normal"), 1, "already hunting");
+});
+test("เข็มทิศ: ชี้ถูกทิศ บอกระยะ ไม่ส่งพิกัด · ใกล้ 30 ม. หมุนมั่วและหีบโผล่ · คนละพื้นที่บอก", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry");
+  W.open(p); W.wait(1);
+  assert.deepStrictEqual(p.last("pktr:nav"), { mode: "point", b: 0, far: "far", close: false });
+  p.at = { x: SPOT.x, y: 20000, z: 0 }; W.wait(1);
+  assert.deepStrictEqual(p.last("pktr:nav"), { mode: "point", b: 270, far: "mid", close: false });
+  p.at = { x: SPOT.x + 5000, y: 0, z: 0 }; W.wait(1);
+  assert.deepStrictEqual(p.last("pktr:nav"), { mode: "point", b: 180, far: "near", close: false });
+  assert.strictEqual(W.chest().length, 0);
+  p.area = "Hogwarts"; W.wait(1); assert.strictEqual(p.last("pktr:nav").mode, "area"); p.area = "Overland";
+  p.at.x = SPOT.x + 2500; W.wait(1);
+  assert.strictEqual(p.last("pktr:nav").mode, "spin"); assert.strictEqual(W.chest().length, 2); assert.strictEqual(Object.keys(W.lights).length, 1);
+  assert.ok(!JSON.stringify(p.sent).includes("100000"), "no chest position sent");
+});
+test("แผนที่หายาก: เข็มแกว่ง ไม่บอกระยะ หมุนมั่วตั้งแต่ 80 ม.", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry"); W.game.min = NIGHT; W.open(p, "tmap_rare");
+  const seen = new Set(); for (let i = 0; i < 20; i++) { W.wait(1); const n = p.last("pktr:nav"); assert.strictEqual(n.far, ""); seen.add(n.b); }
+  assert.ok(seen.size > 5); assert.ok([...seen].every((b) => b <= 41 || b >= 319));
+  p.at.x = SPOT.x - 7500; W.wait(1); assert.strictEqual(p.last("pktr:nav").mode, "spin");
+});
+test("คาถา: ไกลไม่ได้ · ผิดชนิดไม่ได้ · ถูก = เงินเข้ากระเป๋า หีบหายเอง", () => {
+  const W = makeWorld({ grades: { common: { items: [{ id: "gem", n: 2, chance: 100 }] } } }), p = W.player(1, "a", "Harry");
+  W.open(p); p.at.x = SPOT.x - 1500; W.wait(1); W.cast(p, "Incendio"); assert.ok(W.state(p).hunt, "too far");
+  reach(W, p); assert.strictEqual(p.last("pktr:nav").close, true);
+  W.cast(p, "Spell_Accio"); assert.ok(W.state(p).hunt); assert.ok(/Incendio/.test(p.toast()));
+  W.cast(p, "BasicCast"); assert.ok(W.state(p).hunt);
+  W.cast(p, "Spell_Incendio_Lvl2"); assert.strictEqual(W.state(p).hunt, null);
+  assert.strictEqual(W.bag.money(p), 60); assert.strictEqual(W.bag.count(p, "gem"), 2);
+  assert.ok(W.chest().some((o) => o.rotation), "lid opened");
+  W.wait(16); assert.strictEqual(W.chest().length, 0); assert.strictEqual(Object.keys(W.lights).length, 0);
+});
+test("ชนิดหีบ: Lumos / Revelio เปิดเงามืด · Accio / Levioso เปิดหีบลอย", () => {
+  for (const [kind, spell] of [["shadow", "Lumos"], ["shadow", "Revelio"], ["float", "Accio"], ["float", "Levioso"], ["float", "WingardiumLeviosa"]]) {
+    const W = makeWorld({ spots: [{ ...SPOT, kind }] }), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); W.cast(p, spell);
+    assert.strictEqual(W.state(p).hunt, null, `${kind} ${spell}`);
+  }
+});
+test("ไม่มีคาถา: ไม่สุ่มได้หีบที่เปิดไม่ได้ · ไม่มีเลย = เปิดแผนที่ไม่ได้", () => {
+  const know = new Set(["lumos"]), apis = { Portkey_Skills: { has: (p, t, k) => know.has(k) } };
+  const W = makeWorld({ spots: [{ ...SPOT, kind: "random" }] }, { apis }), p = W.player(1, "a", "Harry");
+  W.open(p); reach(W, p); assert.ok(/Lumos/.test(W.state(p).hunt.hint));
+  know.clear(); const q = W.player(2, "b", "Ron"); W.fire("playerDisconnect", p); W.open(q); assert.strictEqual(W.bag.count(q, "tmap_normal"), 1);
+});
+test("ออกเกม / เปลี่ยนตัวละคร / ทิ้งแผนที่ = ล้มเหลว แผนที่หาย หีบหาย", () => {
+  for (const how of [(W, p) => W.fire("playerDisconnect", p), (W, p) => W.fire("hmp:character:unloading", { session: { player: p } }), (W, p) => { p.nickname = "Other"; W.wait(1); }, (W, p) => W.bag.virt.treasure.run(p, "map", "quit")]) {
+    const W = makeWorld(), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); assert.ok(W.chest().length);
+    how(W, p); assert.strictEqual(W.api.isHunting(p), false); assert.strictEqual(W.chest().length, 0); assert.strictEqual(W.bag.count(p, "tmap_normal"), 0);
+    W.stop(); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(W.dir, "players.json"), "utf8"))["a|Harry"].failed, 1);
+  }
+});
+test("กาง / พับแผนที่: จากกระเป๋าและ /tmap", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry"); assert.deepStrictEqual([...W.bag.virt.treasure.list(p)], []);
+  W.chat(p, "tmap"); assert.ok(/No map/.test(p.chat[0]));
+  W.open(p); assert.strictEqual(W.bag.virt.treasure.list(p).length, 1); W.bag.virt.treasure.run(p, "map", "toggle"); assert.strictEqual(W.state(p).hunt.show, false); W.chat(p, "tmap"); assert.strictEqual(W.state(p).hunt.show, true);
+});
+test("เช้าก่อนเปิดหีบ = ล้มเหลว · แต่ถ้าหิ้วห่ออยู่หนีต่อได้", () => {
+  let W = makeWorld(), p = W.player(1, "a", "Harry"); W.game.min = 299; W.open(p, "tmap_rare"); assert.strictEqual(W.state(p).hunt.left, 5); W.game.min = 300; W.wait(1); assert.strictEqual(W.state(p).hunt, null);
+  ({ W, p } = carrying()); W.game.min = DAY; W.wait(2); assert.ok(W.state(p).carry);
+});
+test("มิมิค: โดนงับ มอนโผล่ ยังไม่ได้ของ · มอนตาย = ได้ของ (ครั้งเดียว)", () => {
+  const W = makeWorld({ trapPct: 100 }), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); W.cast(p, "Incendio");
+  assert.strictEqual(p.health, 750); assert.strictEqual(W.npcs[0].enemy, "SpiderWoodlouse"); assert.strictEqual(W.bag.money(p), 0); assert.strictEqual(W.state(p).hunt.phase, "fight");
+  W.fire("npcDied", 999); assert.strictEqual(W.bag.money(p), 0);
+  W.npcs[0].alive = false; W.fire("npcDied", 50); W.fire("npcDied", 50); W.wait(1); assert.strictEqual(W.bag.money(p), 60); assert.ok(!W.npcs[0].gone);
+});
+test("มิมิค: ผู้เล่นล้ม / หมดเวลา = ล้มเหลว ลบมอน · เสกมอนไม่ได้ = ได้ของเลย", () => {
+  for (const how of [(W, p) => W.fire("playerDied", p), (W) => W.wait(301)]) { const W = makeWorld({ trapPct: 100 }), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); W.cast(p, "Incendio"); how(W, p); assert.strictEqual(W.state(p).hunt, null); assert.ok(W.npcs[0].gone); assert.strictEqual(W.bag.money(p), 0); }
+  const W = makeWorld({ trapPct: 100 }, { npc: false }), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); W.cast(p, "Incendio"); assert.strictEqual(W.bag.money(p), 60);
+});
+test("คำสาป: ลดเลือดคนเปิดและคนใกล้ ไม่ฆ่า · ยาแก้พิษหยุด · หมดเวลาหายเอง", () => {
+  const W = makeWorld({ trapPct: 100 }), p = W.player(1, "a", "Harry"), q = W.player(2, "b", "Ron", SPOT.x + 200), far = W.player(3, "c", "Draco", SPOT.x + 3000);
+  W.open(p); reach(W, p); W.rand.v = 0.6; W.cast(p, "Incendio"); assert.ok(W.bag.money(p) > 0, "loot still given");
+  W.wait(6.5); assert.strictEqual(p.health, 940); assert.strictEqual(q.health, 940); assert.strictEqual(far.health, 1000);
+  assert.strictEqual(W.api.cure(p), true); assert.strictEqual(W.api.cure(p), false); W.wait(6); assert.strictEqual(p.health, 940);
+  q.health = 10; W.wait(6); assert.strictEqual(q.health, 1); W.wait(30); assert.strictEqual(W.api.isPoisoned(q), false); assert.strictEqual(q.last("pktr:poison").sec, 0);
+});
+test("กระเป๋าเต็ม (หีบธรรมดา): ของตกพื้น คนอื่นเก็บไม่ได้ เจ้าของเก็บได้เมื่อมีที่ว่าง", () => {
+  const W = makeWorld({ grades: { common: { items: [{ id: "gem", n: 1, chance: 100 }] } } }), p = W.player(1, "a", "Harry"), q = W.player(2, "b", "Ron", SPOT.x - 300);
+  W.open(p); reach(W, p); W.bag.full = true; W.cast(p, "Incendio"); assert.strictEqual(W.pouch().length, 1); W.wait(1);
+  assert.strictEqual(p.last("pktr:drops").list.length, 1); assert.strictEqual(q.last("pktr:drops"), undefined);
+  W.pick(p); assert.strictEqual(W.pouch().length, 1); W.bag.full = false; W.pick(q); assert.strictEqual(W.bag.count(q, "gem"), 0);
+  W.pick(p); assert.strictEqual(W.bag.count(p, "gem"), 1); assert.strictEqual(W.bag.money(p), 60, "money not paid twice"); assert.strictEqual(W.pouch().length, 0);
+});
+test("หีบหายาก: แจ้งคนใกล้ ไม่แจ้งคนไกล · ยังไม่ได้เงินจนถึงเขตปลอดภัย · เขตที่อยู่ติดหีบไม่นับ", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry", SPOT.x - 300), near = W.player(2, "b", "Ron", SPOT.x + 10000), far = W.player(3, "c", "Draco", SPOT.x + 20000);
+  W.game.min = NIGHT; W.open(p, "tmap_rare"); W.wait(1); W.cast(p, "Incendio");
+  assert.ok(/Epic/.test(near.toast())); assert.strictEqual(far.toast(), ""); assert.strictEqual(W.bag.money(p), 0); assert.ok(p.props.pktr_bundle);
+  p.region = "HM_Main"; W.wait(2); assert.strictEqual(W.bag.money(p), 0, "too close to chest");
+  p.region = ""; p.at.x -= 9900; W.wait(3); p.at.x -= 900; W.wait(2); assert.strictEqual(W.bag.money(p), 0);
+  p.region = "HM_Main"; W.wait(1.25); assert.strictEqual(W.bag.money(p), 700); assert.strictEqual(W.state(p).carry, null); assert.ok(!p.props.pktr_bundle);
+});
+test("เข้าปราสาท (คนละพื้นที่) และเขตที่แอดมินเพิ่ม = ส่งของได้ · กระเป๋าเต็มรอไว้ เงินไม่เบิ้ล", () => {
+  let { W, p } = carrying({ grades: { epic: { items: [{ id: "gem", n: 1, chance: 100 }] } } });
+  W.bag.full = true; p.area = "Hogwarts"; p.region = "HOG_GreatHall"; W.wait(3); assert.ok(W.state(p).carry); assert.strictEqual(W.bag.money(p), 700);
+  W.bag.full = false; W.wait(1); assert.strictEqual(W.state(p).carry, null); assert.strictEqual(W.bag.money(p), 700); assert.strictEqual(W.bag.count(p, "gem"), 1);
+  ({ W, p } = carrying({ zones: [{ id: "z1", name: "Camp", x: SPOT.x - 15000, y: 0, z: 0, r: 60 }] }));
+  p.at.x -= 9000; W.wait(4); p.at.x -= 5000; W.wait(4); assert.strictEqual(W.state(p).carry, null);
+});
+test("ล้ม / ออกเกม / วาร์ป = ห่อตกพื้น · คนอื่นเก็บแล้วหิ้วต่อ · ของในกระเป๋าไม่หาย", () => {
+  for (const how of ["die", "leave", "warp"]) {
+    const { W, p } = carrying(), q = W.player(2, "b", "Ron", SPOT.x - 300); W.wait(1); W.bag.give(p, "gem", 3);
+    if (how === "die") W.fire("playerDied", p); if (how === "leave") { W.fire("playerDisconnect", p); W.players.shift(); W.fire("playerDisconnected", p); } if (how === "warp") { p.at.x -= 50000; W.wait(1); }
+    assert.strictEqual(W.api.isCarrying(p), false, how); assert.strictEqual(W.pouch().length, 1, how); assert.strictEqual(W.pouch()[0].x, SPOT.x - 300); assert.strictEqual(W.bag.count(p, "gem"), 3);
+    W.wait(1); assert.strictEqual(q.last("pktr:drops").list.length, 1); q.dead = true; W.pick(q); assert.strictEqual(W.api.isCarrying(q), false); q.dead = false; W.pick(q); assert.strictEqual(W.api.isCarrying(q), true); assert.strictEqual(W.pouch().length, 0);
+  }
+});
+test("ห่อบนพื้นหายเองใน 10 นาที · หยุดระบบเก็บกวาดหมด", () => {
+  const { W, p } = carrying(); W.fire("playerDied", p); p.dead = true; W.wait(601); assert.strictEqual(W.pouch().length, 0);
+  p.dead = false; W.open(p); W.wait(1); W.stop(); assert.deepStrictEqual(Object.keys(W.objects), []); assert.deepStrictEqual(Object.keys(W.lights), []); assert.strictEqual(W.bag.menus.Portkey_Treasure, undefined); assert.strictEqual(W.apis["sixski-admin"].gone, "treasure");
+});
+test("แอดมิน: สิทธิ์ · จุด · ราคาตามร้าน · รางวัล · ตั้งค่า · บันทึกลงไฟล์", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry", 500); assert.ok(W.admin(p, "spotAdd").error); W.perms.a = true;
+  assert.strictEqual(W.admin(p, "constructor"), null);
+  W.admin(p, "spotAdd", {}); W.admin(p, "spotEdit", { id: "t2", clue: "<b>hi</b>", kind: "float", type: "rare", on: false });
+  W.admin(p, "sell", { shop: "shop1", type: "normal", on: true }); assert.deepStrictEqual(JSON.parse(JSON.stringify(W.stock.shop1)), [{ itemId: "tmap_normal", price: 100 }]);
+  W.admin(p, "price", { type: "normal", price: 150 }); assert.strictEqual(W.stock.shop1[0].price, 150);
+  W.admin(p, "grade", { grade: "common", min: 500 }); W.admin(p, "itemSet", { grade: "epic", id: "gem", n: 3, chance: 50 }); W.admin(p, "settings", { trapPct: 999, from: 20, scramble_rare: 50, mob_epic: "Wolf" });
+  const s = JSON.parse(JSON.stringify(W.apis["sixski-admin"].page.state(p))); assert.strictEqual(s.spots.length, 2); assert.strictEqual(s.shops[0].sell.normal, 150);
+  W.stop(); const c = JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8"));
+  assert.deepStrictEqual([c.spots[1].x, c.spots[1].kind, c.spots[1].type, c.spots[1].on, /[<>]/.test(c.spots[1].clue)], [500, "float", "rare", false, false]);
+  assert.deepStrictEqual([c.grades.common.min, c.grades.common.max, c.trapPct, c.curfew.from, c.scramble.rare, c.mobs.epic, c.grades.epic.items[0].n], [500, 500, 100, 20, 50, "Wolf", 3]);
+  W.admin(p, "sell", { shop: "shop1", type: "normal", on: false }); assert.strictEqual(W.stock.shop1.length, 0);
+});
+test("แอดมิน: ลองจุดตอนกลางวันได้ บังคับกับดัก · ลองหีบหายเอง", () => {
+  const W = makeWorld({ spots: [{ ...SPOT, type: "rare" }] }), p = W.player(1, "a", "Harry"); W.perms.a = true;
+  W.admin(p, "spotTest", { id: "t1", trap: "mimic" }); W.wait(2); assert.ok(W.state(p).hunt, "not failed by daylight"); reach(W, p); W.cast(p, "Incendio"); assert.strictEqual(W.state(p).hunt.phase, "fight");
+  const n = W.chest().length; W.admin(p, "lid", { grade: "epic" }); W.admin(p, "lid", { z: 5 }); assert.strictEqual(W.chest().length, n + 2); W.wait(25); assert.strictEqual(W.chest().length, n);
+});
+test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry"); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos");
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.0\.0/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
+  assert.deepStrictEqual(W.errors, []);
+});
+test("config เสีย: เก็บสำเนา .bad ไว้ก่อนเขียนทับ · กระเป๋า restart ลงทะเบียนใหม่", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pktr-")); fs.writeFileSync(path.join(dir, "config.json"), "{broken");
+  const W = makeWorld({}, { dir }); W.stop(); assert.strictEqual(fs.readFileSync(path.join(dir, "config.json.bad"), "utf8"), "{broken");
+  const V = makeWorld(); delete V.bag.menus.Portkey_Treasure; V.fire("resourceStart", "Portkey_Bag"); V.wait(1); assert.ok(V.bag.menus.Portkey_Treasure);
+});
+
+let bad = 0;
+console.log("Portkey_Treasure server");
+for (const [name, fn] of tests) { try { fn(); console.log(`  ✓ ${name}`); } catch (e) { bad++; console.log(`  ✗ ${name}\n    ${String(e.stack).split("\n").slice(0, 14).join("\n    ")}`); } }
+console.log(`\n${tests.length - bad}/${tests.length} passed`);
+process.exit(bad ? 1 : 0);

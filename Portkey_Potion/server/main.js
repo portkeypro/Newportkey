@@ -23,7 +23,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
+// v1.12.0 ยาแก้พิษ (effects.cure): ดื่มแล้วหายจากพิษหีบต้องคำสาปของ Portkey_Treasure
+function curePoison(p) { try { const t = Exports.get("Portkey_Treasure", "api"); return !!(t && typeof t.cure === "function" && t.cure(p)); } catch { return false; } }
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 const TICK_MS = 2000;
@@ -144,6 +146,7 @@ const DEFAULT_RECIPES = [
   { id: "invisibility", label: "ยาล่องหน", en: "Invisibility Potion", icon: "👻", secs: 180, yield: 1, ings: { toadstool: 1, knotgrass: 1, trollbogey: 1 }, effects: { energy: 20 }, desc: "ซ่อนตัว" },
   { id: "thunderbrew", label: "ยาธันเดอร์บรูว์", en: "Thunderbrew", icon: "⛈️", secs: 180, yield: 1, ings: { leech: 1, shrivelfig: 1, stench: 1 }, effects: { mana: 30, energy: 20 }, desc: "พายุเวทมนตร์" },
   { id: "felix", label: "ยาเฟลิกซ์ เฟลิซิส", en: "Felix Felicis", icon: "🍀", secs: 300, yield: 1, ings: { lacewing: 1, fluxweed: 1 }, effects: { heal: 200, mana: 40, energy: 40 }, desc: "ยานำโชค" },
+  { id: "antidote", label: "ยาแก้พิษ", en: "Antidote", icon: "🌿", secs: 60, yield: 1, ings: { dittany: 1, toadstool: 1 }, effects: { cure: 1 }, desc: "ถอนพิษจากหีบต้องคำสาป" },
 ];
 // ท่าของเกม: ใส่วัตถุดิบที่โต๊ะปรุงยา (ห้องเรียนปรุงยา) · ดื่มยา
 const ANIM = "/Game/Animation/Human/Stations/Activities/Classes/Potions/";
@@ -230,6 +233,13 @@ function cleanConfig(raw) {
   const ings = (Array.isArray(c.ingredients) && c.ingredients.length ? c.ingredients : DEFAULT_INGS).filter((g) => g && ID_RX.test(String(g.id || "")) && ID_RX.test(String(g.item || "")));
   c.ingredients = ings.map((g) => ({ id: String(g.id), label: str(g.label, 40, g.id), en: str(g.en, 40, g.id), icon: str(g.icon, 8, "🌿"), item: String(g.item) }));
   const ingIds = new Set(c.ingredients.map((g) => g.id));
+  // v1.12.0 สูตรใหม่ใส่เพิ่มให้ไฟล์เดิมครั้งเดียว (แอดมินลบทีหลังได้ ไม่กลับมาเอง)
+  const seeded = Array.isArray(c.seeded) ? c.seeded.map(String) : [];
+  if (!seeded.includes("antidote")) {
+    seeded.push("antidote");
+    if (Array.isArray(c.recipes) && c.recipes.length && !c.recipes.some((r) => r && r.id === "antidote")) c.recipes = [...c.recipes, clone(DEFAULT_RECIPES.find((r) => r.id === "antidote"))];
+  }
+  c.seeded = seeded;
   const recs = (Array.isArray(c.recipes) && c.recipes.length ? c.recipes : DEFAULT_RECIPES).filter((r) => r && ID_RX.test(String(r.id || "")));
   c.recipes = recs.map((r) => {
     const ingsOut = {};
@@ -237,7 +247,7 @@ function cleanConfig(raw) {
     const e = r.effects && typeof r.effects === "object" ? r.effects : {};
     return { id: String(r.id), label: str(r.label, 40, r.id), en: str(r.en, 40, r.id), icon: str(r.icon, 8, "🧪"), desc: str(r.desc, 80),
       secs: int(r.secs, 0, 86400, 60), yield: int(r.yield, 1, 99, 1), ings: ingsOut,
-      effects: { heal: int(e.heal, 0, 1000000, 0), mana: int(e.mana, -100000, 100000, 0), energy: int(e.energy, -100, 100, 0) }, off: !!r.off };
+      effects: { heal: int(e.heal, 0, 1000000, 0), mana: int(e.mana, -100000, 100000, 0), energy: int(e.energy, -100, 100, 0), ...(e.cure ? { cure: 1 } : {}) }, off: !!r.off };
   }).filter((r) => Object.keys(r.ings).length);
   // ลบ id สถานีซ้ำ
   const seen = new Set();
@@ -325,6 +335,7 @@ function effectText(e) {
   if (e.heal) out.push(`เลือด +${e.heal}`);
   if (e.mana) out.push(`มานา ${e.mana > 0 ? "+" : ""}${e.mana}`);
   if (e.energy) out.push(`พลังงาน ${e.energy > 0 ? "+" : ""}${e.energy}`);
+  if (e.cure) out.push("แก้พิษ");
   return out.join(" · ");
 }
 // v1.4.0 รูปจากเกม: ไฟล์อยู่ที่ ui/img ของเรา คัดลอกไปคลังรูปของกระเป๋า (Portkey_Bag/ui/img/items ไม่ถูก update-all ลบ)
@@ -404,6 +415,7 @@ function drink(p, itemId) {
   }
   if (e.mana) { const h = hudApi(); if (h) { try { h.addMana(p, e.mana); } catch (ex) { warnOnce("mana", `addMana failed: ${ex && ex.message}`); } } else warnOnce("mana0", "sixski-hud is not running, mana skipped"); }
   if (e.energy) { const n = needsApi(); if (n) { try { n.add(p, "energy", e.energy); } catch (ex) { warnOnce("energy", `rp-needs add failed: ${ex && ex.message}`); } } else warnOnce("energy0", "rp-needs is not running, energy skipped"); }
+  if (e.cure) curePoison(p);
   try { if (typeof B.closeBag === "function") B.closeBag(p); } catch { /* ไม่เป็นไร */ }
   send(p, "pkpot:anim", { clips: config.anims.drink ? [config.anims.drink] : [], ms: config.drinkSec * 1000 });
   const fx = effectText(e);
@@ -607,7 +619,7 @@ function ingView(p, r, imgs) {
   return Object.entries(r.ings).map(([id, need]) => { const g = ingById(id); return { id, label: g ? g.label : id, en: g ? g.en : id, icon: g ? g.icon : "🌿", img: g && imgs ? imgs.get(g.item) || "" : "", need, have: g ? countOf(p, g.item) : 0 }; });
 }
 // v1.6.0 หมวดในหน้าโต๊ะปรุงยา (แท็บ): ฟื้นฟู · ต่อสู้ · พิเศษ · สูตรที่แอดมินเพิ่มเอง: มีเลือด/มานา = ฟื้นฟู ไม่งั้น พิเศษ
-const CAT = { wiggenweld: "heal", focus: "heal", edurus: "fight", maxima: "fight", thunderbrew: "fight", invisibility: "sp", felix: "sp" };
+const CAT = { wiggenweld: "heal", focus: "heal", edurus: "fight", maxima: "fight", thunderbrew: "fight", invisibility: "sp", felix: "sp", antidote: "heal" };
 const catOf = (r) => (["heal", "fight", "sp"].includes(r.cat) ? r.cat : CAT[r.id] || (r.effects && (r.effects.heal || r.effects.mana) ? "heal" : "sp"));
 function cleanPos(v) {
   if (!(v && Number.isFinite(Number(v.x)) && Number.isFinite(Number(v.y)))) return null;

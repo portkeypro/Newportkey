@@ -1,0 +1,73 @@
+// เทสหน้าจอผู้เล่น (hud.html) และหน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN จริง · รัน: node Portkey_Treasure/test/ui.test.js
+const path = require("path");
+const { chromium } = require("playwright");
+
+const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..", "..", "sixski-admin", "ui", "index.html");
+let pass = 0, fail = 0;
+const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
+const DATA = {
+  version: "1.0.0", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
+  trapPct: 12, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
+  lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
+  spots: [{ id: "t1", name: "<b>สะพาน</b>", clue: "ใต้สะพาน", type: "both", kind: "ice", on: true, d: 12, busy: true }], zones: [{ id: "z1", name: "ค่าย", r: 30, d: 5 }],
+  items: [{ id: "gem", label: "อัญมณี", icon: "💎" }], shops: [{ id: "s1", name: "ร้านลับ", sell: { normal: 100, rare: null } }],
+  types: [["normal", "แผนที่สมบัติ"], ["rare", "แผนที่สมบัติหายาก"]], kinds: [["ice", "หีบน้ำแข็ง"], ["shadow", "หีบในเงามืด"], ["float", "หีบลอย"]],
+  gradeNames: [["common", "Common", "normal"], ["rare", "Rare", "normal"], ["epic", "Epic", "rare"], ["legendary", "Legendary", "rare"]], hunting: [{ name: "Harry", spot: "สะพาน", type: "normal" }], carrying: [],
+};
+(async () => {
+  console.log("Portkey_Treasure ui");
+  const b = await chromium.launch(), errs = [];
+  // ---------- HUD ----------
+  const h = await b.newPage({ viewport: { width: 1920, height: 1080 } }); h.on("pageerror", (e) => errs.push(e.message));
+  await h.addInitScript(() => { window.calls = []; window.callEvent = (n) => window.calls.push(n); });
+  await h.goto("file://" + path.join(UI, "hud.html"));
+  const hud = (n, d) => h.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: x })), [n, d]);
+  const vis = (id) => h.isVisible(`#${id}`);
+  ok("หน้าจอพร้อมแล้วบอกฝั่งเกม · เริ่มต้นไม่มีอะไรบัง", (await h.evaluate(() => window.calls[0])) === "tr:ready" && !(await vis("map")) && !(await vis("carry")));
+  await h.addStyleTag({ content: "body{background:#4a5a48 !important}" });
+  const HUNT = { type: "rare", title: "แผนที่สมบัติหายาก", clue: "จงจุดไฟใต้สะพานที่นกฮูกมองไม่เห็น ในยามที่จันทร์ขึ้นตรงศีรษะ", phase: "hunt", show: true, hint: "หีบถูกแช่แข็ง ใช้ไฟละลาย (Incendio)", left: 125 };
+  await hud("tr:state", { hunt: HUNT, carry: null });
+  await hud("tr:nav", { mode: "point", a: 350, far: "far", close: false });
+  await hud("tr:nav", { mode: "point", a: 10, far: "far", close: false });
+  ok("กางแผนที่: คำใบ้ ระยะ เวลาเคอร์ฟิว", /นกฮูก/.test(await h.textContent("#clue")) && (await h.textContent("#far")) === "ไกลมาก" && /2:0\d/.test(await h.textContent("#left")));
+  ok("เข็มข้ามทิศเหนือหมุนทางสั้น (350 → 10 = หมุน 20 องศา)", (await h.evaluate(() => document.getElementById("needle").style.transform)) === "rotate(10deg)");
+  ok("แผนที่ไม่ล้นจอ ข้อความไม่ล้นแผ่น", await h.evaluate(() => { const m = document.getElementById("map").getBoundingClientRect(), c = document.getElementById("clue").getBoundingClientRect(); return m.top >= 0 && m.bottom <= innerHeight && c.left >= m.left && c.right <= m.right; }));
+  await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud1.png" });
+  await hud("tr:nav", { mode: "spin", close: true });
+  ok("ใกล้หีบ: เข็มหมุนมั่ว + บอกคาถา", (await h.evaluate(() => document.getElementById("needle").classList.contains("spin"))) && /Incendio/.test(await h.textContent("#hint")) && (await vis("hint")));
+  await hud("tr:state", { hunt: { ...HUNT, show: false }, carry: null }); ok("พับแผนที่ = ซ่อน แต่ยังบอกคาถา", !(await vis("map")) && (await vis("hint")));
+  await hud("tr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); await hud("tr:poison", { sec: 30 }); await hud("tr:prompt", { on: true }); await hud("tr:toast", { msg: "<i>x</i> ทดสอบ", kind: "warn" }); await hud("tr:got", { list: ["700 ซิกเกิ้ล", "อัญมณี x2"] });
+  await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud2.png" });
+  ok("หิ้วห่อ / พิษ / ปุ่ม F / ข้อความ / ของที่ได้ แสดงครบ", (await vis("carry")) && (await vis("poison")) && (await vis("prompt")) && (await h.textContent("#toast")).includes("<i>x</i>") && (await h.$$("#got div")).length === 2 && !(await vis("hint")));
+  await hud("tr:poison", { sec: 0 }); ok("หายพิษ = ป้ายหาย", !(await vis("poison")));
+
+  // ---------- ADMIN ----------
+  const page = await b.newPage({ viewport: { width: 1280, height: 860 } }); page.on("pageerror", (e) => errs.push(e.message));
+  await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
+  await page.goto("file://" + ADMIN_UI);
+  const fire = (name, detail) => page.evaluate(([n, d]) => window.dispatchEvent(new CustomEvent(n, { detail: d })), [name, detail]);
+  await fire("ui:boot", { pos: null, perms: {}, head: true, lv: 1, rank: { name: "Admin", color: "#7a2e1c" }, me: { name: "Admin", id: "1" }, state: {}, players: [], exts: [{ id: "treasure", script: "", style: "" }], menu: { items: [{ id: "treasure", kind: "page", page: "treasure", name: "ล่าสมบัติ" }], shortcuts: {} } });
+  await page.addStyleTag({ path: path.join(UI, "admin-page.css") }); await page.addScriptTag({ path: path.join(UI, "admin-page.js") });
+  await page.evaluate(() => { S.page = "treasure"; renderAll(); });
+  await fire("ui:data", { kind: "ext", data: { id: "treasure", data: DATA } });
+  const text = () => page.$eval("#content", (e) => e.textContent);
+  const got = async (t, f) => (await page.evaluate(() => window.sent)).some((x) => x.action === "xAct" && x.ext === "treasure" && x.t === t && (!f || f(x.data)));
+  ok("แท็บจุดซ่อน: ชื่อ escape · ชนิด · ระยะ · คนล่า", (await text()).includes("<b>สะพาน</b>") && /หีบน้ำแข็ง · มีคนล่าอยู่ · ห่าง 12 ม\./.test(await text()) && /Harry/.test(await text()));
+  await page.screenshot({ path: "/tmp/tr-admin.png" });
+  await page.click('[data-trs="spotAdd"]'); ok("เพิ่มจุด", await got("spotAdd"));
+  await page.click('[data-trs="spot"]'); await page.click('[data-pick="clue"]'); await page.fill("#ask-in", "ข้างต้นไม้"); await page.click("[data-ok]"); ok("แก้คำใบ้", await got("spotEdit", (d) => d.id === "t1" && d.clue === "ข้างต้นไม้"));
+  await page.click('[data-trs="spot"]'); await page.click('[data-pick="test"]'); await page.click('[data-pick="mimic"]'); ok("ลองจุดแบบเจอมิมิค", await got("spotTest", (d) => d.trap === "mimic"));
+  await page.click('[data-trs="tab"][data-id="loot"]'); ok("แท็บรางวัล: โอกาสจริง + ไอเทม", /75 \(โอกาสจริง 75%\)/.test(await text()) && /อัญมณี/.test(await text()));
+  await page.click('[data-trs="itemAdd"][data-id="epic"]'); await page.click('[data-pick="gem"]'); await page.waitForSelector("#ask-in"); await page.fill("#ask-in", "3"); await page.click("[data-ok]"); await page.waitForFunction(() => /โอกาสได้/.test(document.getElementById("sheet-box").textContent)); await page.fill("#ask-in", "40"); await page.click("[data-ok]");
+  ok("เพิ่มไอเทมในหีบ: จำนวนแล้วโอกาส", await got("itemSet", (d) => d.grade === "epic" && d.id === "gem" && d.n === 3 && d.chance === 40));
+  await page.click('[data-trs="tab"][data-id="shop"]'); await page.click('[data-trs="sell"][data-type="rare"]'); await page.click('[data-trs="sell"][data-type="normal"]'); ok("วางขาย / เอาออก", (await got("sell", (d) => d.type === "rare" && d.on === true)) && (await got("sell", (d) => d.type === "normal" && d.on === false)));
+  await page.click('[data-trs="tab"][data-id="set"]'); await page.click('[data-trs="set"][data-id="trapPct"]'); await page.fill("#ask-in", "15"); await page.click("[data-ok]"); await page.click('[data-trs="lid"][data-k="z"]');
+  ok("ตั้งโอกาสกับดัก + ขยับฝา", (await got("settings", (d) => d.trapPct === 15)) && (await got("lid", (d) => d.z === 5)) && !/undefined|NaN/.test(await text()));
+  await page.screenshot({ path: "/tmp/tr-admin2.png" });
+  await fire("ui:data", { kind: "ext", data: { id: "treasure", data: { ...DATA, bag: false, shops: null, spots: [], curfewNow: null } } });
+  ok("ไม่มีกระเป๋า = เตือน · อ่านเวลาไม่ได้ = เตือน", !!(await page.$(".trs-warn")) && /อ่านเวลาในเกมไม่ได้/.test(await text()));
+  ok("ไม่มี error ในหน้า", errs.length === 0); if (errs.length) console.log(errs);
+  await b.close();
+  console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

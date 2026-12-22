@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Portkey_Treasure</title>
+<style>
+  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-thai.woff2) format("woff2"); unicode-range: U+0E00-0E7F, U+200C-200D, U+25CC; }
+  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+  @font-face { font-family: PkS; font-weight: 600; src: url(fonts/sarabun-600-thai.woff2) format("woff2"); unicode-range: U+0E00-0E7F, U+200C-200D, U+25CC; }
+  @font-face { font-family: PkS; font-weight: 600; src: url(fonts/sarabun-600-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: PkS, "Leelawadee UI", Tahoma, sans-serif; color: #f4ead2; }
+  [hidden] { display: none !important; }
+  .map { position: fixed; right: 2.2vh; top: 50%; width: 27vh; transform: translateY(-50%); box-sizing: border-box; padding: 3.4vh 3vh 5vh; color: #3b2413; text-align: center; background: url(img/parchment.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 .6vh 1.4vh rgba(0,0,0,.6)); animation: open .35s ease-out; }
+  .map h1 { margin: 0; font-size: 2vh; line-height: 1.3; font-weight: 600; }
+  .comp { position: relative; width: 17vh; height: 17vh; margin: .8vh auto .4vh; }
+  .comp svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  #needle { transform-origin: 50px 50px; }
+  #needle.spin { animation: spin 1.1s linear infinite; }
+  .far { font-size: 2vh; font-weight: 600; min-height: 2.8vh; }
+  .clue { font-size: 1.65vh; line-height: 1.45; margin-top: .4vh; overflow-wrap: anywhere; }
+  .left { font-size: 1.5vh; margin-top: .6vh; color: #7a1f16; font-weight: 600; }
+  .hint, .toast, .carry, .prompt, .poison { position: fixed; left: 50%; transform: translateX(-50%); text-shadow: 0 1px 3px #000; font-weight: 600; white-space: nowrap; }
+  .hint { bottom: 22vh; font-size: 2vh; padding: .7vh 1.8vh; background: rgba(30,20,10,.85); border-radius: 1vh; }
+  .prompt { bottom: 28vh; font-size: 2vh; padding: .7vh 1.6vh; background: rgba(30,20,10,.85); border-radius: 1vh; }
+  .prompt b { display: inline-block; min-width: 2.6vh; text-align: center; background: #f4ead2; color: #2a190c; border-radius: .5vh; margin-right: .8vh; text-shadow: none; }
+  .carry { top: 3vh; font-size: 2vh; padding: .8vh 2vh; background: rgba(60,38,8,.9); border-radius: 1vh; color: #ffe19a; }
+  .poison { top: 9vh; font-size: 2vh; padding: .7vh 1.8vh; background: rgba(20,48,16,.9); border-radius: 1vh; color: #b9f29a; }
+  .veil { position: fixed; inset: 0; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, transparent 45%, rgba(60,140,30,.5)); }
+  .veil.on { opacity: 1; }
+  .veil.bite { opacity: 1; transition: none; background: radial-gradient(ellipse at center, transparent 35%, rgba(150,10,10,.75)); }
+  .toast { top: 16vh; max-width: 80vw; box-sizing: border-box; white-space: normal; text-align: center; font-size: 2.1vh; line-height: 1.45; padding: .9vh 2.2vh; background: rgba(28,22,16,.92); border-radius: 1vh; }
+  .toast.good { background: rgba(22,48,28,.93); } .toast.bad { background: rgba(66,20,16,.93); } .toast.warn { background: rgba(78,48,8,.94); }
+  .got { position: fixed; left: 50%; top: 27vh; transform: translateX(-50%); text-align: center; font-weight: 600; text-shadow: 0 2px 5px #000, 0 0 12px rgba(0,0,0,.8); animation: open .35s ease-out; }
+  .got div { font-size: 2.6vh; line-height: 1.5; color: #ffe19a; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes open { from { opacity: 0; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="veil" id="veil"></div>
+<div class="map" id="map" hidden>
+  <h1 id="title"></h1>
+  <div class="comp" id="comp"><svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="46" fill="none" stroke="#5b3a1e" stroke-width="1.6"/>
+    <circle cx="50" cy="50" r="41" fill="none" stroke="#5b3a1e" stroke-width=".6"/>
+    <g stroke="#5b3a1e" stroke-width="1.4"><path d="M50 4v8M50 88v8M4 50h8M88 50h8"/><path stroke-width=".8" d="M17.5 17.5l4 4M78.5 78.5l4 4M17.5 82.5l4-4M78.5 21.5l4-4"/></g>
+    <g id="needle"><path d="M50 12L57 50H43Z" fill="#8c1d14"/><path d="M50 82L43 50H57Z" fill="#5b3a1e" opacity=".55"/><circle cx="50" cy="50" r="3.4" fill="#2a190c"/></g>
+  </svg></div>
+  <div class="far" id="far"></div>
+  <div class="clue" id="clue"></div>
+  <div class="left" id="left" hidden></div>
+</div>
+<div class="carry" id="carry" hidden></div>
+<div class="poison" id="poison" hidden></div>
+<div class="hint" id="hint" hidden></div>
+<div class="prompt" id="prompt" hidden><b>F</b>เก็บห่อสมบัติ</div>
+<div class="toast" id="toast" hidden></div>
+<div class="got" id="got" hidden></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const FAR = { far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
+  const SND = { near: "sparkle", alarm: "scream", wrong: "pop", bite: "bite", coins: "chime" };
+  let hunt = null, close = false, angle = 0, leftAt = 0, poisonAt = 0, toastT = 0, gotT = 0, biteT = 0;
+  const parse = (d) => { if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } return d || {}; };
+  const text = (id, t) => { $(id).textContent = t || ""; $(id).hidden = !t; };
+  const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  function hint() { text("hint", hunt && hunt.phase === "hunt" && close ? hunt.hint : ""); }
+  function play(name) { if (!SND[name]) return; try { const a = new Audio(`sounds/${SND[name]}.mp3`); a.volume = 0.5; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ } }
+  function second() {
+    const n = Date.now();
+    text("left", leftAt && hunt ? `เหลือเวลาเคอร์ฟิว ${clock(leftAt - n)}` : "");
+    if (poisonAt && n >= poisonAt) poisonAt = 0;
+    text("poison", poisonAt ? `☠️ ติดพิษ ${clock(poisonAt - n)}` : "");
+    $("veil").classList.toggle("on", !!poisonAt);
+  }
+  const H = {
+    "tr:state"(d) {
+      hunt = d.hunt; if (!hunt) close = false;
+      const fight = hunt && hunt.phase === "fight";
+      $("map").hidden = !(hunt && hunt.show);
+      $("comp").hidden = !!fight;
+      if (hunt) { $("title").textContent = hunt.title; $("clue").textContent = hunt.clue || ""; if (fight) $("far").textContent = "กำจัดสัตว์ร้ายที่เฝ้าหีบ!"; }
+      leftAt = hunt && hunt.left ? Date.now() + hunt.left * 1000 : 0;
+      text("carry", d.carry ? `💰 หิ้วสมบัติ ${d.carry.label} · หนีกลับปราสาทหรือฮอกส์มี้ด` : "");
+      hint(); second();
+    },
+    "tr:nav"(d) {
+      close = !!d.close;
+      const N = $("needle"), spin = d.mode !== "point";
+      N.classList.toggle("spin", spin);
+      if (!spin) { angle += ((d.a - angle) % 360 + 540) % 360 - 180; N.style.transform = `rotate(${angle}deg)`; }
+      if (!hunt || hunt.phase === "hunt") $("far").textContent = d.mode === "area" ? "สมบัติอยู่คนละพื้นที่" : spin ? "อยู่แถวนี้ มองหาหีบ" : FAR[d.far] || "";
+      hint();
+    },
+    "tr:prompt"(d) { $("prompt").hidden = !d.on; },
+    "tr:toast"(d) { if (!d.msg) return; const T = $("toast"); T.className = `toast ${["good", "bad", "warn"].includes(d.kind) ? d.kind : ""}`; T.textContent = d.msg; T.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { T.hidden = true; }, 5000); },
+    "tr:got"(d) { const G = $("got"); G.replaceChildren(...(d.list || []).slice(0, 8).map((t) => { const e = document.createElement("div"); e.textContent = `+ ${t}`; return e; })); G.hidden = false; clearTimeout(gotT); gotT = setTimeout(() => { G.hidden = true; }, 5000); },
+    "tr:sound"(d) { play(d.name); },
+    "tr:bite"() { const V = $("veil"); V.classList.add("bite"); clearTimeout(biteT); biteT = setTimeout(() => V.classList.remove("bite"), 450); },
+    "tr:poison"(d) { poisonAt = d.sec > 0 ? Date.now() + d.sec * 1000 : 0; second(); },
+  };
+  for (const [ev, fn] of Object.entries(H)) window.addEventListener(ev, (e) => { try { fn(parse(e.detail)); } catch (x) { console.warn(ev, x); } });
+  setInterval(second, 500);
+  if (typeof window.callEvent === "function") window.callEvent("tr:ready", "{}");
+})();
+</script>
+</body>
+</html>
