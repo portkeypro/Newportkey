@@ -1,10 +1,11 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
 // - v1.3.0 เส้นนำทางใช้เอฟเฟกต์ของเกม (Fx.catalog) เลือกตัวที่ชื่อเป็นเข็มทิศ / นำทางเอง · เปลี่ยนได้ด้วย /compassfx · ไม่มี = วาดเอง
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ เส้นแสงทองลอยไปทางหีบชั่วครู่
 //   เซิร์ฟส่งแค่ทิศ และส่งเฉพาะตอนเปิดหนังสืออยู่ ไม่ส่งพิกัด (กันโกง) · ใกล้แล้วเส้นแตกเป็นละออง หีบโผล่ ต้องมองหาเอง
-// - ยืนใกล้หีบแล้วร่ายคาถาให้ตรงชนิด: น้ำแข็ง = Incendio · เงามืด = Lumos (Revelio ใช้แทนได้) · ลอย = Accio / Levioso
+// - v1.4.0 เปิดหีบด้วยปุ่ม F ไม่ต้องใช้คาถา หีบวางบนพื้น (ตั้งต้น) · เมนูสลับกลับไปใช้คาถาได้ (openWith)
+// - แบบใช้คาถา: ยืนใกล้หีบแล้วร่ายคาถาให้ตรงชนิด: น้ำแข็ง = Incendio · เงามืด = Lumos (Revelio ใช้แทนได้) · ลอย = Accio / Levioso
 // - กับดัก (ตั้งต้น 12%): มิมิคงับ + มอนโผล่ (ชนะถึงได้ของ) · หีบต้องคำสาป = ควันพิษ (แก้ด้วยยาแก้พิษของ Portkey_Potion)
 // - แผนที่หายาก = หีบ Epic / Legendary เฉพาะเคอร์ฟิว · เปิดแล้วส่งสัญญาณ ต้องหิ้วห่อสมบัติกลับเขตปลอดภัย
 //   ล้ม / ออกเกม / วาร์ป = ห่อตกพื้น ใครกด F ก็เก็บได้
@@ -17,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -65,6 +66,9 @@ const KINDS = {
   shadow: { label: "หีบในเงามืด", hint: "หีบซ่อนในเงามืด ใช้แสงไล่เงา (Lumos)", words: ["lumos", "revelio"], skills: ["lumos", "revelio"], color: "#9a5cff", up: 0 },
   float: { label: "หีบลอย", hint: "หีบลอยอยู่สูง ดึงลงมา (Accio หรือ Levioso)", words: ["accio", "levioso", "wingardium"], skills: ["accio", "levioso", "wingardium"], color: "#ffd75e", up: 150 },
 };
+const PLAIN = { label: "หีบธรรมดา", hint: "", words: [], skills: [], color: "#ffd75e", up: 0 }; // เปิดด้วยปุ่ม F
+const kindOf = (k) => KINDS[k] || PLAIN;
+const F_RANGE_M = 3;
 const SM = (dir, n) => `/Game/${dir}/${n}.${n}`;
 const OBJ = "Environment/Objects/Interactables";
 const CHEST = { common: "A", rare: "B", epic: "C", legendary: "D" };
@@ -89,6 +93,7 @@ const DEFAULTS = {
   trailSec: 6, rareWaitSec: 15,                   // เส้นแสงอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
+  openWith: "f",                                  // f = กด F เปิดหีบ · spell = ร่ายคาถาให้ตรงชนิดหีบ
   trailFx: "",                                    // เอฟเฟกต์เส้นนำทาง: "" = เลือกให้เอง · "draw" = วาดเอง · หรือ path ของเกม
 };
 const num = (v, lo, hi, d) => { if (v === null || v === "" || typeof v === "boolean") return d; const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -128,6 +133,7 @@ function cleanConfig(c) {
     openRangeM: num(c.openRangeM, 2, 20, D.openRangeM), alertRangeM: int(c.alertRangeM, 0, 2000, D.alertRangeM), minRunM: int(c.minRunM, 0, 2000, D.minRunM),
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
+    openWith: c.openWith === "spell" ? "spell" : "f",
     trailFx: c.trailFx === "draw" || isFxPath(c.trailFx) ? c.trailFx : "",
     mobs: Object.fromEntries(Object.keys(GRADES).map((g) => [g, /^[A-Za-z0-9_]{2,60}$/.test(String(mo[g] || "")) ? String(mo[g]) : MOBS[g]])),
   };
@@ -247,7 +253,7 @@ function fxAt(model, at, ms = 3000) {
 // ---------------------------------------------------------------------
 const chests = new Set(); // หีบทุกใบที่อยู่ในโลก
 function chestAdd(spot, kind, grade) {
-  const K = KINDS[kind], yr = (spot.yaw * Math.PI) / 180, L = config.lid;
+  const K = kindOf(kind), yr = (spot.yaw * Math.PI) / 180, L = config.lid;
   const at = { x: spot.x, y: spot.y, z: spot.z - 95 + K.up, yaw: spot.yaw, areaId: spot.areaId };
   const c = { at, keys: [], lid: null, grade };
   objAdd(c.keys, chestBody(grade), at, { collision: true });
@@ -283,11 +289,11 @@ function freeSpots(p, type) {
   const busy = new Set([...hunts.values()].map((h) => h.spot.id));
   const on = config.spots.filter((s) => s.on && (s.type === "both" || s.type === type));
   const free = on.filter((s) => !busy.has(s.id));
-  return { on, free, able: free.filter((s) => (s.kind === "random" ? Object.keys(KINDS).some((k) => hasSpell(p, k)) : hasSpell(p, s.kind))) };
+  return { on, free, able: config.openWith === "f" ? free : free.filter((s) => (s.kind === "random" ? Object.keys(KINDS).some((k) => hasSpell(p, k)) : hasSpell(p, s.kind))) };
 }
 function startHunt(p, type, spot, trap) {
   const able = Object.keys(KINDS).filter((k) => hasSpell(p, k));
-  const kind = spot.kind !== "random" ? spot.kind : pickOne(able.length ? able : Object.keys(KINDS));
+  const kind = config.openWith === "f" ? "plain" : spot.kind !== "random" ? spot.kind : pickOne(able.length ? able : Object.keys(KINDS));
   const h = { key: charKey(p), p, type, spot: { ...spot }, kind, grade: rollGrade(type), phase: "hunt", chest: null, mob: null, until: 0, trailUntil: 0, trailNext: 0, seed: Math.random() * 1000, trap: trap || "", lastNav: "", castAt: 0 };
   hunts.set(p.id, h);
   pushState(p);
@@ -430,7 +436,13 @@ function onCast(p, raw) {
   h.castAt = now();
   const s = spell.toLowerCase(), hit = Object.keys(KINDS).filter((k) => KINDS[k].words.some((w) => s.includes(w)));
   if (hit.includes(h.kind)) return openChest(p, h);
-  if (hit.length) { sound(p, "wrong"); notify(p, `คาถานี้ใช้กับหีบใบนี้ไม่ได้ · ${KINDS[h.kind].hint}`, "bad"); }
+  if (hit.length && h.kind !== "plain") { sound(p, "wrong"); notify(p, `คาถานี้ใช้กับหีบใบนี้ไม่ได้ · ${KINDS[h.kind].hint}`, "bad"); }
+}
+/** กด F ที่หีบ (แบบไม่ใช้คาถา) */
+function onOpen(p) {
+  const h = hunts.get(p.id);
+  if (!h || h.phase !== "hunt" || h.kind !== "plain" || isDown(p) || !nearChest(h, posOf(p), F_RANGE_M)) return;
+  openChest(p, h);
 }
 function openChest(p, h) {
   if (h.type === "rare") alertAround(p, h);
@@ -615,7 +627,7 @@ function carryTick(p, c, t) {
 function pushState(p) {
   const h = hunts.get(p.id), c = carries.get(p.id);
   send(p, "pktr:state", {
-    hunt: h ? { type: h.type, title: TYPES[h.type].label, clue: h.spot.clue, phase: h.phase, hint: h.chest ? KINDS[h.kind].hint : "", left: h.type === "rare" && h.phase === "hunt" ? curfewLeft() || 0 : 0 } : null,
+    hunt: h ? { type: h.type, title: TYPES[h.type].label, clue: h.spot.clue, phase: h.phase, hint: h.chest ? kindOf(h.kind).hint : "", left: h.type === "rare" && h.phase === "hunt" ? curfewLeft() || 0 : 0 } : null,
     carry: c ? { grade: c.grade, label: GRADES[c.grade] } : null,
   });
 }
@@ -639,8 +651,8 @@ function huntTick(p, h, t, slow) {
   }
   if (slow && h.type === "rare" && !h.test && curfewLeft() === 0) return failHunt(p, h, "เช้าแล้ว หีบกลางคืนหายไป");
   if (!h.chest && sameArea(at, h.spot) && flat(at, h.spot) <= config.scramble[h.type] * 100) { h.chest = chestAdd(h.spot, h.kind, h.grade); sound(p, "near"); notify(p, "✨ สมบัติอยู่แถวนี้ มองหาหีบเรืองแสง", "good"); pushState(p); }
-  const close = nearChest(h, at, config.openRangeM);
-  const nav = { ...(t < h.trailUntil ? navOf(h, at, t) : { mode: "off" }), close }, k = JSON.stringify(nav);
+  const plain = h.kind === "plain", close = nearChest(h, at, plain ? F_RANGE_M : config.openRangeM);
+  const nav = { ...(t < h.trailUntil ? navOf(h, at, t) : { mode: "off" }), close, ...(plain && close ? { f: { x: h.chest.at.x, y: h.chest.at.y } } : {}) }, k = JSON.stringify(nav);
   if (k !== h.lastNav) { h.lastNav = k; send(p, "pktr:nav", nav); }
 }
 const dropSent = new Map();
@@ -697,6 +709,7 @@ function onClient(name, fn) { Events.onClient(name, (p, raw) => { try { if (rate
 onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p); const h = hunts.get(p.id); if (h) h.lastNav = ""; });
 onClient("pktr:cast", (p, d) => onCast(p, d.spell));
 onClient("pktr:pick", (p) => pick(p));
+onClient("pktr:open", (p) => onOpen(p));
 onClient("pktr:path", onPath);
 onClient("pktr:compass", (p, d) => compass(p, d.riding === true));
 // ผลเช็กฝั่งเกม หลัง /treasurecheck
@@ -749,6 +762,7 @@ function checkLines(p) {
     `You: ${h ? `hunting (${h.type}, ${h.phase})` : "no map open"}${carries.has(p.id) ? " - CARRYING a bundle" : ""} - safe zone here: ${at && inSafe(at) ? "YES" : "NO"} (region ${(at && at.regionId) || "?"}, area ${(at && at.areaId) || "?"}) - HP ${hp ? `${Math.round(hp.cur)}/${Math.round(hp.max)}` : "FAIL"}`,
     `World: model ${apiStat.obj} - light ${apiStat.light} - mimic monster ${apiStat.mob}`,
     fxLine(),
+    `Open chests with: ${config.openWith === "f" ? "F key (no spell)" : "spells"}`,
     `Stats: opened ${R.opened}, delivered ${R.delivered}, failed ${R.failed}, earned ${R.earned}`,
     "Spell test: cast any spell in the next 60s (try Lumos) and its name shows here.",
   ];
@@ -877,6 +891,7 @@ const ADMIN = {
   },
   settings(p, d) {
     for (const [k, [lo, hi]] of Object.entries(SETTINGS)) if (d[k] !== undefined) config[k] = num(d[k], lo, hi, config[k]);
+    if (d.openWith === "f" || d.openWith === "spell") config.openWith = d.openWith;
     for (const k of ["from", "to"]) if (d[k] !== undefined) config.curfew[k] = int(d[k], 0, 23, config.curfew[k]);
     for (const k of Object.keys(TYPES)) if (d[`scramble_${k}`] !== undefined) config.scramble[k] = int(d[`scramble_${k}`], 5, 300, config.scramble[k]);
     for (const g of Object.keys(GRADES)) if (d[`mob_${g}`] !== undefined && /^[A-Za-z0-9_]{2,60}$/.test(String(d[`mob_${g}`]))) config.mobs[g] = String(d[`mob_${g}`]);
