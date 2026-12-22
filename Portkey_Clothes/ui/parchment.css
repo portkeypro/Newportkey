@@ -14,7 +14,7 @@ html, body { color: var(--ink); }
 .panel, .shopwin {
   background: linear-gradient(rgba(120, 72, 28, .38), rgba(90, 52, 18, .42)), url("img/parchment/paper.jpg") center / 100% 100% no-repeat, #c9a473 !important;
   border: none !important; border-radius: 3px !important; overflow: visible !important;
-  box-shadow: 0 0 0 2px #2e1a08, 0 0 0 5px rgba(46, 26, 8, .55), 0 0 40px 10px rgba(0, 0, 0, .75), inset 0 0 70px rgba(70, 40, 12, .55) !important;
+  box-shadow: 0 0 0 2px #2e1a08, 0 0 0 5px rgba(46, 26, 8, .55), 0 0 40px 10px rgba(0, 0, 0, .75), inset 0 0 0 9px #3a2410, inset 0 0 0 10px #1e1006, inset 0 0 70px rgba(70, 40, 12, .55) !important;
   color: var(--ink);
 }
 .panel::before, .shopwin::before { content: ""; position: absolute; inset: 9px; border: 3px double #2e1a08; pointer-events: none; z-index: 1; }
