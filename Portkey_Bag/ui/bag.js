@@ -124,6 +124,12 @@ document.addEventListener("mouseup", (e) => {
   const t = document.elementFromPoint(e.clientX, e.clientY);
   const over = t && t.closest(".cell[data-idx]");
   if (!over || over === d.cell) return;
+  // v2.9.0 ช่องหน้าล็อกไว้: บัตร/สมุด/ไม้ ขยับไม่ได้ · ของโปรดสลับกันเองได้ · ของอื่นวางทับกลุ่มหน้าไม่ได้
+  const byId = (id) => (data.items || []).find((x) => x.id === id);
+  const me = byId(d.id), tgt = over.dataset.item ? byId(over.dataset.item) : null;
+  if (me && me.pinned) return note("บัตร สมุด และไม้กายสิทธิ์ ล็อกไว้ช่องหน้า ย้ายไม่ได้", false);
+  if (me && me.fav) { if (!tgt || !tgt.fav || tgt.pinned) return note("ของโปรดสลับได้เฉพาะกับของโปรดด้วยกัน", false); }
+  else if ((tgt && (tgt.pinned || tgt.fav)) || (!tgt && cat === "all" && Number(over.dataset.idx) < (Number(data.headN) || 0))) return note("ช่องหน้าสงวนไว้ให้บัตร สมุด ไม้กายสิทธิ์ และของโปรด", false);
   if (over.dataset.item) PK.send("pk:move", { itemId: d.id, swap: over.dataset.item });
   else if (cat === "all") PK.send("pk:move", { itemId: d.id, to: Number(over.dataset.idx) });
 });

@@ -86,6 +86,33 @@ function bagData(house) {
   await page.mouse.move(vb2.x + vb2.width / 2, vb2.y + vb2.height / 2); await page.mouse.down();
   await page.mouse.move(tgt.x + tgt.width / 2, tgt.y + tgt.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150);
   ok("v2.8.0 virtual item can be dragged (pk:move sent)", await page.evaluate(() => window.__sent.some((x) => x[0] === "pk:move" && x[1].itemId === "v:book:book")), await page.evaluate(() => window.__sent));
+  // v2.9.0 ช่องหน้าล็อก: ของล็อกลากไม่ได้ · ของทั่วไปวางทับช่องหน้าไม่ได้ · ของโปรดสลับกันเองได้
+  {
+    const ld = JSON.parse(JSON.stringify(data)); const cat0 = data.items[0].category;
+    const mk = (id, extra) => Object.assign({ id, count: 1, label: id, icon: "📦", image: "", desc: "", weight: 0, max: 1, category: cat0, cmds: [], usable: false, fav: false, hot: -1 }, extra);
+    ld.items = [mk("v:studenid:card", { virtual: true, pinned: true }), mk("fa", { fav: true }), mk("fb", { fav: true }), ...data.items.filter((x) => !x.fav).map((x) => ({ ...x, fav: false }))];
+    ld.headN = 3; ld.custom = false;
+    await send("pk:data", ld); await page.waitForTimeout(300);
+    const dragTo = async (fromId, toSel) => {
+      await page.evaluate(() => { window.__sent = []; });
+      const f = await (await page.$(`.cell[data-item="${fromId}"]`)).boundingBox();
+      const t = await (await page.$(toSel)).boundingBox();
+      await page.mouse.move(f.x + f.width / 2, f.y + f.height / 2); await page.mouse.down();
+      await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(150);
+      return page.evaluate(() => ({ sent: window.__sent.filter((x) => x[0] === "pk:move"), note: document.querySelector("#note").textContent }));
+    };
+    let r = await dragTo("v:studenid:card", ".cell[data-idx='10']");
+    ok("v2.9.0 locked card: no pk:move, shows note", r.sent.length === 0 && /ล็อก/.test(r.note), r);
+    const norm = ld.items[3].id;
+    r = await dragTo(norm, '.cell[data-item="fa"]');
+    ok("v2.9.0 normal item onto favourite: blocked", r.sent.length === 0 && /สงวน/.test(r.note), r);
+    r = await dragTo(norm, '.cell[data-item="v:studenid:card"]');
+    ok("v2.9.0 normal item onto locked: blocked", r.sent.length === 0, r);
+    r = await dragTo("fb", '.cell[data-item="fa"]');
+    ok("v2.9.0 favourite swap with favourite: sent", r.sent.length === 1 && r.sent[0][1].swap === "fa", r);
+    r = await dragTo("fa", ".cell[data-idx='12']");
+    ok("v2.9.0 favourite out of group: blocked", r.sent.length === 0, r);
+  }
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
