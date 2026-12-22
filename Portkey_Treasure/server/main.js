@@ -1,21 +1,22 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.0.0 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
-// - เข็มทิศบนแผนที่ชี้ไปหาหีบ (เซิร์ฟส่งแค่ทิศ ไม่ส่งพิกัด กันโกง) · ใกล้แล้วเข็มหมุนมั่ว หีบโผล่ ต้องมองหาเอง
+// - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ เส้นแสงทองลอยไปทางหีบชั่วครู่
+//   เซิร์ฟส่งแค่ทิศ และส่งเฉพาะตอนเปิดหนังสืออยู่ ไม่ส่งพิกัด (กันโกง) · ใกล้แล้วเส้นแตกเป็นละออง หีบโผล่ ต้องมองหาเอง
 // - ยืนใกล้หีบแล้วร่ายคาถาให้ตรงชนิด: น้ำแข็ง = Incendio · เงามืด = Lumos (Revelio ใช้แทนได้) · ลอย = Accio / Levioso
 // - กับดัก (ตั้งต้น 12%): มิมิคงับ + มอนโผล่ (ชนะถึงได้ของ) · หีบต้องคำสาป = ควันพิษ (แก้ด้วยยาแก้พิษของ Portkey_Potion)
 // - แผนที่หายาก = หีบ Epic / Legendary เฉพาะเคอร์ฟิว · เปิดแล้วส่งสัญญาณ ต้องหิ้วห่อสมบัติกลับเขตปลอดภัย
 //   ล้ม / ออกเกม / วาร์ป = ห่อตกพื้น ใครกด F ก็เก็บได้
 // - ออกเกมหรือเปลี่ยนตัวละครหลังเปิดแผนที่ = แผนที่หาย ภารกิจล้มเหลว
 // - สถิติผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟแจก
-// - แชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): /treasurecheck · /tmap กาง/พับแผนที่
+// - แชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): /treasurecheck · /tmap ใช้เข็มทิศ (เหมือนกด V)
 // ข้อมูล: data\Portkey_Treasure\ (config.json, players.json)
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -51,7 +52,7 @@ function writeJson(name, v) {
 // ค่าตั้งต้น (แก้ในเมนูแอดมิน › 🗺️ ล่าสมบัติ)
 // ---------------------------------------------------------------------
 const TYPES = {
-  normal: { item: "tmap_normal", label: "แผนที่สมบัติ", icon: "🗺️", grades: ["common", "rare"], desc: "เปิดแล้วเดินตามเข็มทิศไปหาหีบ · หีบ Common / Rare · ออกเกม = แผนที่หาย" },
+  normal: { item: "tmap_normal", label: "แผนที่สมบัติ", icon: "🗺️", grades: ["common", "rare"], desc: "เปิดแล้วกด V ใช้เข็มทิศหาหีบ · หีบ Common / Rare · ออกเกม = แผนที่หาย" },
   rare: { item: "tmap_rare", label: "แผนที่สมบัติหายาก", icon: "📜", grades: ["epic", "legendary"], desc: "หีบ Epic / Legendary · เปิดได้เฉพาะช่วงเคอร์ฟิว · ต้องหิ้วสมบัติหนีกลับเขตปลอดภัย" },
 };
 const GRADES = { common: "Common", rare: "Rare", epic: "Epic", legendary: "Legendary" };
@@ -72,7 +73,7 @@ const POUCH = SM("Gameplay/InventoryObjects/Loot/Meshes", "SM_Loot_Pouch_01");
 const BEAM = "/Game/Gameplay/Blueprints/Universal/BP_LootDrop_Container.BP_LootDrop_Container_C";
 const FX_DUST = SM("VFX/Niagara/Basic/Dust", "VFX_NS_Dust_Poof_Omni_Generic");
 const FX_FLASH = SM("VFX/Particles/Magic/Apparition", "P_Apparition_In");
-const MAP_KEY = "pktr_map", MAP_PROP = SM("Environment/Hogwarts/Meshes/Props", "SM_HW_ParchmentScroll_Map_A"), BUNDLE_KEY = "pktr_bundle";
+const BOOK_KEY = "pktr_book", BOOK = SM("Gameplay/InventoryObjects/QuestItems/Meshes", "SM_AncientMagicBook_Open"), BUNDLE_KEY = "pktr_bundle";
 const MOBS = { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" };
 
 const DEFAULTS = {
@@ -83,7 +84,8 @@ const DEFAULTS = {
   },
   trapPct: 12, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5,
   curfew: { from: 22, to: 5 },                    // ชั่วโมงในเกม
-  scramble: { normal: 30, rare: 80 },             // ม. เข็มหมุนมั่ว + หีบโผล่
+  scramble: { normal: 30, rare: 80 },             // ม. เส้นแสงแตกเป็นละออง + หีบโผล่
+  trailSec: 6, rareWaitSec: 15,                   // เส้นแสงอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
 };
@@ -119,6 +121,7 @@ function cleanConfig(c) {
     poisonSec: int(c.poisonSec, 3, 300, D.poisonSec), poisonRangeM: num(c.poisonRangeM, 1, 30, D.poisonRangeM),
     curfew: { from: int(cu.from, 0, 23, D.curfew.from), to: int(cu.to, 0, 23, D.curfew.to) },
     scramble: { normal: int(sc.normal, 5, 300, D.scramble.normal), rare: int(sc.rare, 5, 300, D.scramble.rare) },
+    trailSec: int(c.trailSec, 3, 30, D.trailSec), rareWaitSec: int(c.rareWaitSec, 0, 300, D.rareWaitSec),
     openRangeM: num(c.openRangeM, 2, 20, D.openRangeM), alertRangeM: int(c.alertRangeM, 0, 2000, D.alertRangeM), minRunM: int(c.minRunM, 0, 2000, D.minRunM),
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
@@ -259,7 +262,7 @@ function chestDel(c) { if (chests.delete(c)) clearKeys(c.keys); }
 // ---------------------------------------------------------------------
 // ภารกิจ (อยู่แค่ตอนออนไลน์ · ออกเกม = จบ)
 // ---------------------------------------------------------------------
-const hunts = new Map(); // player.id -> { key, p, type, spot, kind, grade, phase: hunt|fight, chest, mob, until, show, seed, trap }
+const hunts = new Map(); // player.id -> { key, p, type, spot, kind, grade, phase: hunt|fight, chest, mob, until, seed, trap, trailUntil, trailNext }
 function hasSpell(p, kind) {
   const a = apiOf("Portkey_Skills", "has"); if (!a) return true;
   try { return KINDS[kind].skills.some((k) => a.has(p, "spell", k)); } catch (e) { warnOnce("skills", `Portkey_Skills.has failed: ${e && e.message}`); return true; }
@@ -281,10 +284,10 @@ function freeSpots(p, type) {
 function startHunt(p, type, spot, trap) {
   const able = Object.keys(KINDS).filter((k) => hasSpell(p, k));
   const kind = spot.kind !== "random" ? spot.kind : pickOne(able.length ? able : Object.keys(KINDS));
-  const h = { key: charKey(p), p, type, spot: { ...spot }, kind, grade: rollGrade(type), phase: "hunt", chest: null, mob: null, until: 0, show: true, seed: Math.random() * 1000, trap: trap || "", lastNav: "", castAt: 0 };
+  const h = { key: charKey(p), p, type, spot: { ...spot }, kind, grade: rollGrade(type), phase: "hunt", chest: null, mob: null, until: 0, trailUntil: 0, trailNext: 0, seed: Math.random() * 1000, trap: trap || "", lastNav: "", castAt: 0 };
   hunts.set(p.id, h);
-  readAnim(p);
   pushState(p);
+  compass(p);
   return h;
 }
 function openMap(p, type) {
@@ -309,14 +312,27 @@ function openMap(p, type) {
   startHunt(p, type, spot);
   closeBag(p);
   log("treasureOpen", p, { map: type, spot: spot.name });
-  notify(p, "🗺️ เปิดแผนที่แล้ว เดินตามเข็มทิศ · ออกเกม = แผนที่หาย", "good");
+  notify(p, "🗺️ เปิดแผนที่แล้ว ตามเส้นแสงทองไป · กด V ดูเส้นอีกครั้ง · ออกเกม = แผนที่หาย", "good");
 }
 const closeBag = (p) => { try { const B = bag(); if (B && typeof B.closeBag === "function") B.closeBag(p); } catch { /* ไม่เป็นไร */ } };
 function propOff(p, key) { for (const m of ["clearProp", "unequipProp", "removeProp"]) { try { if (typeof p[m] === "function") { p[m](key); return; } } catch { /* ลองอันถัดไป */ } } }
 function propOn(p, model, key, socket) { try { if (typeof p.equipProp === "function") p.equipProp(model, { key, socket, offset: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 } }); } catch (e) { warnOnce(`prop:${key}`, `equipProp ${key} failed: ${e && e.message}`); } }
-function readAnim(p) { propOn(p, MAP_PROP, MAP_KEY, "SKT_LeftHandSocket"); send(p, "pktr:read", { ms: 2500 }); later(() => propOff(p, MAP_KEY), 2500); }
+/** เข็มทิศเวทมนตร์: เปิดหนังสือ + เส้นแสงทอง trailSec วินาที · riding = ขี่อยู่ (มีแต่เส้น ไม่หยิบหนังสือ) */
+function compass(p, riding) {
+  const h = hunts.get(p.id), t = now();
+  if (!h || h.phase !== "hunt" || isDown(p) || t < h.trailUntil) return false;
+  if (t < h.trailNext) { notify(p, `เข็มทิศกำลังฟื้นพลัง อีก ${Math.ceil((h.trailNext - t) / 1000)} วินาที`, "bad"); return false; }
+  const at = posOf(p); if (!at) return false;
+  if (!sameArea(at, h.spot)) { notify(p, "สมบัติอยู่คนละพื้นที่ ลองเข้าหรือออกจากอาคารก่อน", "bad"); return false; }
+  const ms = config.trailSec * 1000;
+  h.trailUntil = t + ms; h.trailNext = t + Math.max(ms, h.type === "rare" ? config.rareWaitSec * 1000 : 0); h.lastNav = "";
+  if (!riding) { propOn(p, BOOK, BOOK_KEY, "SKT_LeftHandSocket"); later(() => { if (now() >= h.trailUntil) propOff(p, BOOK_KEY); }, ms); }
+  send(p, "pktr:compass", { ms, book: !riding });
+  return true;
+}
 function endHunt(p, h, keepChest) {
   if (hunts.get(p.id) === h) hunts.delete(p.id);
+  if (h.trailUntil > now()) { h.trailUntil = 0; propOff(p, BOOK_KEY); send(p, "pktr:compass", { ms: 0 }); }
   if (h.mob) mobGone(h);
   if (h.chest && !keepChest) chestDel(h.chest);
   pushState(p);
@@ -366,6 +382,7 @@ function alertAround(p, h) {
   }
 }
 function mimic(p, h) {
+  if (h.trailUntil > now()) { h.trailUntil = 0; propOff(p, BOOK_KEY); send(p, "pktr:compass", { ms: 0 }); }
   hurt(p, config.biteDmgPct);
   send(p, "pktr:bite", {}); sound(p, "bite");
   fxAt(FX_DUST, h.chest.at);
@@ -527,11 +544,11 @@ function carryTick(p, c, t) {
 function pushState(p) {
   const h = hunts.get(p.id), c = carries.get(p.id);
   send(p, "pktr:state", {
-    hunt: h ? { type: h.type, title: TYPES[h.type].label, clue: h.spot.clue, phase: h.phase, show: h.show, hint: h.chest ? KINDS[h.kind].hint : "", left: h.type === "rare" && h.phase === "hunt" ? curfewLeft() || 0 : 0 } : null,
+    hunt: h ? { type: h.type, title: TYPES[h.type].label, clue: h.spot.clue, phase: h.phase, hint: h.chest ? KINDS[h.kind].hint : "", left: h.type === "rare" && h.phase === "hunt" ? curfewLeft() || 0 : 0 } : null,
     carry: c ? { grade: c.grade, label: GRADES[c.grade] } : null,
   });
 }
-/** เข็มทิศ: ส่งแค่ทิศ + ระยะคร่าว ๆ (แผนที่หายากเข็มแกว่ง ไม่บอกระยะ) */
+/** ทิศของเส้นแสง + ระยะคร่าว ๆ (แผนที่หายากเส้นส่าย ไม่บอกระยะ) */
 function navOf(h, at, t) {
   if (!sameArea(at, h.spot)) return { mode: "area" };
   const d = flat(at, h.spot) / 100;
@@ -552,7 +569,7 @@ function huntTick(p, h, t, slow) {
   if (slow && h.type === "rare" && !h.test && curfewLeft() === 0) return failHunt(p, h, "เช้าแล้ว หีบกลางคืนหายไป");
   if (!h.chest && sameArea(at, h.spot) && flat(at, h.spot) <= config.scramble[h.type] * 100) { h.chest = chestAdd(h.spot, h.kind, h.grade); sound(p, "near"); notify(p, "✨ สมบัติอยู่แถวนี้ มองหาหีบเรืองแสง", "good"); pushState(p); }
   const close = nearChest(h, at, config.openRangeM);
-  const nav = { ...navOf(h, at, t), close }, k = JSON.stringify(nav);
+  const nav = { ...(t < h.trailUntil ? navOf(h, at, t) : { mode: "off" }), close }, k = JSON.stringify(nav);
   if (k !== h.lastNav) { h.lastNav = k; send(p, "pktr:nav", nav); }
 }
 const dropSent = new Map();
@@ -609,20 +626,26 @@ function onClient(name, fn) { Events.onClient(name, (p, raw) => { try { if (rate
 onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p); const h = hunts.get(p.id); if (h) h.lastNav = ""; });
 onClient("pktr:cast", (p, d) => onCast(p, d.spell));
 onClient("pktr:pick", (p) => pick(p));
+onClient("pktr:compass", (p, d) => compass(p, d.riding === true));
+// ผลเช็กฝั่งเกม หลัง /treasurecheck
+onClient("pktr:report", (p, d) => {
+  if ((watchers.get(p.id) || 0) <= now()) return;
+  const f = (v) => (v === true ? "OK" : "FAIL");
+  say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - gold line ${f(d.screen)} - ground scan ${f(d.ground)}`);
+});
 
 // ---------------------------------------------------------------------
-// กระเป๋า: ไอเท็มแผนที่ + แผนที่ที่กำลังใช้ (กาง / พับ / ทิ้ง)
+// กระเป๋า: ไอเท็มแผนที่ + แผนที่ที่กำลังใช้ (ใช้เข็มทิศ / ทิ้ง)
 // ---------------------------------------------------------------------
 let bagSeen = null;
-function toggleMap(p) { const h = hunts.get(p.id); if (!h) return false; h.show = !h.show; pushState(p); return true; }
 const VIRTUAL = {
   list(p) {
     const h = hunts.get(p.id); if (!h) return [];
-    return [{ key: "map", label: `${TYPES[h.type].label} (กำลังใช้)`, icon: TYPES[h.type].icon, category: CATEGORY.id, desc: h.spot.clue || "เดินตามเข็มทิศไปหาหีบ", cmds: [{ key: "toggle", name: h.show ? "พับแผนที่" : "กางแผนที่" }, { key: "quit", name: "ทิ้งแผนที่" }] }];
+    return [{ key: "map", label: `${TYPES[h.type].label} (กำลังใช้)`, icon: TYPES[h.type].icon, category: CATEGORY.id, desc: h.spot.clue || "กด V ใช้เข็มทิศหาหีบ", cmds: [{ key: "compass", name: "ใช้เข็มทิศ (V)" }, { key: "quit", name: "ทิ้งแผนที่" }] }];
   },
   run(p, key, cmd) {
     const h = hunts.get(p.id); if (!h) return false;
-    if (cmd === "toggle") { toggleMap(p); closeBag(p); return true; }
+    if (cmd === "compass") { closeBag(p); compass(p); return true; }
     if (cmd === "quit") { failHunt(p, h, "ทิ้งแผนที่"); return true; }
     return false;
   },
@@ -659,7 +682,7 @@ function checkLines(p) {
 }
 const COMMANDS = {
   treasurecheck(p) { for (const l of checkLines(p)) say(p, l); watchers.set(p.id, now() + 60000); send(p, "pktr:watch", { ms: 60000 }); },
-  tmap(p) { if (!toggleMap(p)) say(p, "No map is open. Buy a treasure map and open it from your bag."); },
+  tmap(p) { if (!hunts.has(p.id)) say(p, "No map is open. Buy a treasure map and open it from your bag."); else compass(p); },
 };
 Events.on("chatCommand", (p, message, command) => {
   const k = String(command || "").toLowerCase().replace(/^\//, "");
@@ -689,7 +712,7 @@ function pageState(p) {
   };
 }
 const SETTINGS = {
-  trapPct: [0, 100], biteDmgPct: [0, 90], poisonPct: [0, 50], poisonSec: [3, 300], poisonRangeM: [1, 30], openRangeM: [2, 20], alertRangeM: [0, 2000], minRunM: [0, 2000], bundleMin: [1, 120], fightMin: [1, 60],
+  trapPct: [0, 100], biteDmgPct: [0, 90], poisonPct: [0, 50], poisonSec: [3, 300], poisonRangeM: [1, 30], openRangeM: [2, 20], alertRangeM: [0, 2000], minRunM: [0, 2000], bundleMin: [1, 120], fightMin: [1, 60], trailSec: [3, 30], rareWaitSec: [0, 300],
 };
 function here(p) { const at = posOf(p); return at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(at.yaw), areaId: at.areaId } : null; }
 const go = (p, o) => { if (carries.has(p.id)) return err("หิ้วห่อสมบัติอยู่ วาร์ปแล้วห่อจะตก"); try { p.teleport(o.x, o.y, o.z, { snapToGround: true }); return "วาร์ปแล้ว"; } catch (e) { return err(`วาร์ปไม่ได้: ${e && e.message}`); } };
@@ -717,7 +740,7 @@ const ADMIN = {
     const s = config.spots.find((x) => x.id === d.id); if (!s) return err("ไม่พบจุดนี้");
     if (hunts.has(p.id) || carries.has(p.id)) return err("คุณกำลังล่าหรือหิ้วห่ออยู่ ทิ้งแผนที่ในกระเป๋าก่อน");
     const type = TYPES[d.type] ? d.type : s.type === "rare" ? "rare" : "normal", h = startHunt(p, type, s, ["none", "mimic", "curse"].includes(d.trap) ? d.trap : "");
-    h.test = true; return `เริ่มลอง "${s.name}" แล้ว ปิดเมนูแล้วเดินตามเข็มทิศ`;
+    h.test = true; return `เริ่มลอง "${s.name}" แล้ว ปิดเมนูแล้วกด V ดูเส้นทาง`;
   },
   zoneAdd(p, d) { const at = here(p); if (!at) return err("อ่านตำแหน่งคุณไม่ได้"); if (config.zones.length >= 50) return err("เขตเต็ม 50 เขตแล้ว"); const z = cleanZone({ ...at, id: newId(config.zones, "z"), name: d.name, r: d.r }, config.zones.length); config.zones.push(z); return `เพิ่ม "${z.name}" แล้ว`; },
   zoneEdit(p, d) { const z = config.zones.find((x) => x.id === d.id); if (!z) return err("ไม่พบเขตนี้"); if (d.name !== undefined) z.name = clip(d.name, 30) || z.name; if (d.r !== undefined) z.r = num(d.r, 3, 500, z.r); return `บันทึก "${z.name}"`; },
@@ -815,6 +838,7 @@ Events.on("resourceStop", (name) => {
   for (const c of [...chests]) chestDel(c);
   for (const b of [...bundles.values()]) bundleDel(b);
   for (const c of carries.values()) propOff(c.p, BUNDLE_KEY);
+  for (const h of hunts.values()) propOff(h.p, BOOK_KEY);
   try { const B = bag(); if (B) { B.unregisterItemMenu(RES); if (typeof B.unregisterVirtualItems === "function") B.unregisterVirtualItems("treasure"); } } catch { /* ไม่เป็นไร */ }
   try { const h = host(); if (h) h.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   saveNow("config"); saveNow("players");

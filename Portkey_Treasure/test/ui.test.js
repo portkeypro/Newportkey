@@ -6,9 +6,9 @@ const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
 const DATA = {
-  version: "1.0.0", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  version: "1.1.0", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
   grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
-  trapPct: 12, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
+  trapPct: 12, trailSec: 6, rareWaitSec: 15, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
   spots: [{ id: "t1", name: "<b>สะพาน</b>", clue: "ใต้สะพาน", type: "both", kind: "ice", on: true, d: 12, busy: true }], zones: [{ id: "z1", name: "ค่าย", r: 30, d: 5 }],
   items: [{ id: "gem", label: "อัญมณี", icon: "💎" }], shops: [{ id: "s1", name: "ร้านลับ", sell: { normal: 100, rare: null } }],
@@ -24,19 +24,21 @@ const DATA = {
   await h.goto("file://" + path.join(UI, "hud.html"));
   const hud = (n, d) => h.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: x })), [n, d]);
   const vis = (id) => h.isVisible(`#${id}`);
-  ok("หน้าจอพร้อมแล้วบอกฝั่งเกม · เริ่มต้นไม่มีอะไรบัง", (await h.evaluate(() => window.calls[0])) === "tr:ready" && !(await vis("map")) && !(await vis("carry")));
+  ok("หน้าจอพร้อมแล้วบอกฝั่งเกม · เริ่มต้นไม่มีอะไรบัง", (await h.evaluate(() => window.calls[0])) === "tr:ready" && !(await vis("clue")) && !(await vis("carry")));
   await h.addStyleTag({ content: "body{background:#4a5a48 !important}" });
-  const HUNT = { type: "rare", title: "แผนที่สมบัติหายาก", clue: "จงจุดไฟใต้สะพานที่นกฮูกมองไม่เห็น ในยามที่จันทร์ขึ้นตรงศีรษะ", phase: "hunt", show: true, hint: "หีบถูกแช่แข็ง ใช้ไฟละลาย (Incendio)", left: 125 };
+  const HUNT = { type: "rare", title: "แผนที่สมบัติหายาก", clue: "จงจุดไฟใต้สะพานที่นกฮูกมองไม่เห็น ในยามที่จันทร์ขึ้นตรงศีรษะ", phase: "hunt", hint: "หีบถูกแช่แข็ง ใช้ไฟละลาย (Incendio)", left: 125 };
   await hud("tr:state", { hunt: HUNT, carry: null });
-  await hud("tr:nav", { mode: "point", a: 350, far: "far", close: false });
-  await hud("tr:nav", { mode: "point", a: 10, far: "far", close: false });
-  ok("กางแผนที่: คำใบ้ ระยะ เวลาเคอร์ฟิว", /นกฮูก/.test(await h.textContent("#clue")) && (await h.textContent("#far")) === "ไกลมาก" && /2:0\d/.test(await h.textContent("#left")));
-  ok("เข็มข้ามทิศเหนือหมุนทางสั้น (350 → 10 = หมุน 20 องศา)", (await h.evaluate(() => document.getElementById("needle").style.transform)) === "rotate(10deg)");
-  ok("แผนที่ไม่ล้นจอ ข้อความไม่ล้นแผ่น", await h.evaluate(() => { const m = document.getElementById("map").getBoundingClientRect(), c = document.getElementById("clue").getBoundingClientRect(); return m.top >= 0 && m.bottom <= innerHeight && c.left >= m.left && c.right <= m.right; }));
+  const lit = () => h.evaluate(() => { const c = document.getElementById("trail"); if (!c.width) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n; });
+  const PTS = Array.from({ length: 21 }, (_, i) => { const d = i * 125, z = 400 + d, y = 0.5 + (170 / z) * 0.9, a = Math.min(1, d / 400); return [0.5 + ((d * 0.35 + Math.sin(d / 260) * 28 * a) / z) * 0.5, y, Math.min(1.6, 500 / Math.max(120, z))]; });
+  ok("ยังไม่กด V = ไม่มีคำใบ้ ไม่มีเส้น", !(await vis("clue")) && (await lit()) === 0);
+  await hud("tr:compass", { ms: 6000 }); await hud("tr:nav", { mode: "point", far: "far", close: false }); await hud("tr:trail", { a: 1, pts: PTS });
+  ok("เปิดเข็มทิศ: คำใบ้ ระยะ เวลาเคอร์ฟิว", (await vis("clue")) && /นกฮูก/.test(await h.textContent("#text")) && (await h.textContent("#far")) === "ไกลมาก" && /2:0\d/.test(await h.textContent("#left")));
+  ok("เส้นแสงทองขึ้นบนจอ", (await lit()) > 3000);
   await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud1.png" });
-  await hud("tr:nav", { mode: "spin", close: true });
-  ok("ใกล้หีบ: เข็มหมุนมั่ว + บอกคาถา", (await h.evaluate(() => document.getElementById("needle").classList.contains("spin"))) && /Incendio/.test(await h.textContent("#hint")) && (await vis("hint")));
-  await hud("tr:state", { hunt: { ...HUNT, show: false }, carry: null }); ok("พับแผนที่ = ซ่อน แต่ยังบอกคาถา", !(await vis("map")) && (await vis("hint")));
+  await hud("tr:trail", { a: 1, pts: PTS.map((p, i) => (i % 4 ? p : null)) }); await hud("tr:trail", { a: 1, dust: true, pts: PTS }); ok("จุดนอกจอไม่ทำให้พัง · ละอองขึ้น", (await lit()) > 500);
+  await hud("tr:nav", { mode: "spin", close: true }); ok("ใกล้หีบ: บอกคาถา · ป้ายไม่ทับคำใบ้", /Incendio/.test(await h.textContent("#hint")) && await h.evaluate(() => document.getElementById("hint").getBoundingClientRect().top >= document.getElementById("clue").getBoundingClientRect().bottom));
+  await hud("tr:trail", { off: true }); ok("เส้นหายหมด", (await lit()) === 0);
+  await hud("tr:compass", { ms: 0 }); ok("ปิดหนังสือ = คำใบ้หาย แต่ยังบอกคาถา", !(await vis("clue")) && (await vis("hint")));
   await hud("tr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); await hud("tr:poison", { sec: 30 }); await hud("tr:prompt", { on: true }); await hud("tr:toast", { msg: "<i>x</i> ทดสอบ", kind: "warn" }); await hud("tr:got", { list: ["700 ซิกเกิ้ล", "อัญมณี x2"] });
   await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud2.png" });
   ok("หิ้วห่อ / พิษ / ปุ่ม F / ข้อความ / ของที่ได้ แสดงครบ", (await vis("carry")) && (await vis("poison")) && (await vis("prompt")) && (await h.textContent("#toast")).includes("<i>x</i>") && (await h.$$("#got div")).length === 2 && !(await vis("hint")));

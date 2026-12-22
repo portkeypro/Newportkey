@@ -1,6 +1,6 @@
 # 🗺️ Portkey_Treasure — ล่าสมบัติ
 
-ซื้อแผนที่ → คลิกขวาในกระเป๋า "เปิดแผนที่" → เดินตามเข็มทิศ → ร่ายคาถาให้ตรงชนิดหีบ → ได้ของ หรือเจอกับดัก
+ซื้อแผนที่ → คลิกขวาในกระเป๋า "เปิดแผนที่" → กด V ตามเส้นแสงทอง → ร่ายคาถาให้ตรงชนิดหีบ → ได้ของ หรือเจอกับดัก
 
 ต้องมี: Portkey_Bag, Portkey_Shop, sixski-admin · ใช้ร่วมได้: Portkey_Potion v1.12.0+ (ยาแก้พิษ), Portkey_Skills, Portkey_Book
 
@@ -11,7 +11,7 @@
 
 ## แชท
 - `/treasurecheck` เช็กระบบ (กระเป๋า ร้าน เวลา เขตปลอดภัยตรงที่ยืน) และบอกชื่อคาถาที่เกมส่งมา 60 วินาที
-- `/tmap` กาง / พับแผนที่
+- `/tmap` ใช้เข็มทิศ (เหมือนกด V)
 
 ข้อมูล: `data\Portkey_Treasure\` (config.json, players.json ผูกกับตัวละคร)
 เทส: `node Portkey_Treasure/test/server.test.js` · `client.test.js` · `ui.test.js`
