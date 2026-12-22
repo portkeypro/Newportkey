@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -122,6 +122,15 @@ for (const k of Object.keys(SETTINGS_DEFAULT.keys)) if (!KEY_RX.test(String(sett
 settings.rangeCm = Math.max(50, Math.min(1000, Number(settings.rangeCm) || 200));
 settings.maxSets = Math.max(1, Math.min(30, Math.trunc(Number(settings.maxSets) || 10)));
 if (typeof settings.camera !== "boolean") settings.camera = true;
+// v1.4.0 รูปไอคอนจากคลังรูปของ Portkey_Bag: วงล้อ F4 (ทีละช่อง) + ชุดเซตในกระเป๋า · "" = ใช้อีโมจิ
+const IMG_RX = /^img\/[A-Za-z0-9_\-\/. ]{1,160}\.(png|webp|jpe?g|gif)$/i;
+const okImg = (v) => { const x = String(v || ""); return IMG_RX.test(x) && !x.includes("..") ? x : ""; };
+if (!settings.icons || typeof settings.icons !== "object") settings.icons = {};
+if (!settings.icons.wheel || typeof settings.icons.wheel !== "object") settings.icons.wheel = {};
+settings.icons.set = okImg(settings.icons.set);
+for (const k of Object.keys(settings.icons.wheel)) { const v = okImg(settings.icons.wheel[k]); if (!SLOT_IDS.includes(k) || !v) delete settings.icons.wheel[k]; else settings.icons.wheel[k] = v; }
+// รูปในหน้าของผู้เล่น (ร้านชุด/ตู้/วงล้อ) เปิดไฟล์ของ Portkey_Bag ตรง ๆ
+const bagImgUrl = (p) => (p ? `fw://resources/Portkey_Bag/ui/${p}` : "");
 
 // จุดตู้เสื้อผ้า / ร้านตัดผม: { id, kind: "wardrobe"|"barber", name, x, y, z (ระดับเท้า), yaw, areaId, rangeCm, seat?: { x, y, z, yaw }, by, at }
 // ร้านชุดไม่มีจุดของตัวเอง ใช้ NPC ของ Portkey_Shop
@@ -337,6 +346,34 @@ async function wear(player, id) {
   if (!ownsNative(player, id)) await giveNative(player, id);
   await equipP(player, id);
 }
+// ---------------------------------------------------------------------
+// v1.4.0 จำชุดที่ใส่อยู่ทุกช่องไว้กับตัวละคร (รวมช่องที่ตั้งใจถอดไว้ = "")
+// เข้าเกมใหม่ใส่ให้ตรงตามนี้ · Portkey_Dormitory เห็นว่ามีชุดที่จำไว้ = ไม่เติมชุดประจำบ้านทับ
+// ---------------------------------------------------------------------
+function snapLook(player) {
+  const r = rec(player);
+  if (!r || trials.has(player.id) || (r.fly && r.fly.on) || !gearReady(player)) return false;
+  const look = {};
+  for (const s of SLOTS) { const w = wornId(player, s.id); look[s.id] = w && isGear(w.itemId) ? w.itemId : ""; }
+  r.look = look; r.lookAt = Date.now(); save("players");
+  return true;
+}
+// ใส่ให้ตรงกับที่จำไว้ คืนจำนวนช่องที่เปลี่ยน · ชิ้นที่ไม่มีแล้ว = ปล่อยไว้แบบที่เป็นอยู่
+async function restoreLook(player) {
+  const r = rec(player);
+  if (!r || !r.look || trials.has(player.id) || (r.fly && r.fly.on) || !gearReady(player)) return 0;
+  let n = 0;
+  for (const s of SLOTS) {
+    if (!(s.id in r.look)) continue;
+    const id = r.look[s.id], w = wornId(player, s.id), cur = w ? w.itemId : "";
+    if (cur === id) continue;
+    try {
+      if (!id) { await unequipP(player, s.id); n++; }
+      else if (owns(player, id)) { await wear(player, id); n++; }
+    } catch (e) { console.warn(`[${RES}] restore ${s.id} for ${nameOf(player)} failed: ${errText(e)}`); }
+  }
+  return n;
+}
 
 // ---------------------------------------------------------------------
 // ลองใส่ (ร้านชุด / แอดมินลองก่อนวางขาย): ใส่ชั่วคราว ปิดร้านแล้วคืนชิ้นเดิม
@@ -386,7 +423,7 @@ function cleanupTrial(player) {
 // หน้าร้าน / หน้าตู้
 // ---------------------------------------------------------------------
 const openUi = new Map();   // player.id -> { mode: "shop"|"wardrobe"|"barber", shopId?, pointId? }
-const slotsView = () => SLOTS.map((s) => ({ id: s.id, th: s.th, icon: s.icon }));
+const slotsView = () => SLOTS.map((s) => ({ id: s.id, th: s.th, icon: s.icon, img: bagImgUrl(settings.icons.wheel[s.id]) }));
 function shopView(player, shopId) {
   const b = bag(), shop = shopById(shopId), house = houseOf(player);
   const t = trials.get(player.id);
@@ -554,7 +591,7 @@ onClient("pkclo:buy", (player, p) => {
     r.owned.push(line.id); save("players");
     const t = trials.get(player.id);
     try {
-      if (t && t.id === line.id) await endTrial(player, true);   // ลองอยู่ = ใส่ต่อเลย
+      if (t && t.id === line.id) { await endTrial(player, true); snapLook(player); }   // ลองอยู่ = ใส่ต่อเลย
       else if (!ownsNative(player, line.id)) await giveNative(player, line.id);
     } catch (e) { console.warn(`[${RES}] give ${line.id} after buy failed: ${errText(e)} (will give again at the wardrobe)`); }
     log("clothesBuy", player, null, { shop: (shopById(o.shopId) || {}).name || o.shopId, gear: line.id, name: line.name, price: line.price });
@@ -569,7 +606,7 @@ onClient("pkclo:wear", (player, p) => {
   if (!isGear(id) || !owns(player, id)) return toast(player, "คุณไม่มีชุดนี้", false);
   const memo = offMemo.get(player.id);
   if (memo) delete memo[slotOf(id)];   // ใส่ชิ้นใหม่แทน ให้ลืมชิ้นที่ถอดไว้ของช่องนั้น
-  guarded(player, () => queued(player, () => wear(player, id)));
+  guarded(player, () => queued(player, async () => { await wear(player, id); snapLook(player); }));
 });
 onClient("pkclo:off", (player, p) => {
   const slot = SLOT_IDS.find((s) => s === String(p.slot || ""));
@@ -581,6 +618,7 @@ onClient("pkclo:off", (player, p) => {
     memo[slot] = w.itemId;
     offMemo.set(player.id, memo);
     await unequipP(player, slot);
+    snapLook(player);
     pushWheel(player);
   }));
 });
@@ -594,6 +632,7 @@ onClient("pkclo:on", (player, p) => {
     if (!owns(player, id)) { delete memo[slot]; return toast(player, "คุณไม่มีชุดนี้แล้ว", false); }
     await wear(player, id);
     delete memo[slot];
+    snapLook(player);
     pushWheel(player);
   }));
 });
@@ -650,7 +689,8 @@ async function wearSet(player, setId, quiet) {
     if (!owns(player, id)) { skipped++; continue; }
     try { await wear(player, id); } catch { skipped++; }
   }
-  // จำเซตที่ใส่ล่าสุด · เข้าเกมใหม่ใส่ให้อัตโนมัติ
+  snapLook(player);
+  // จำเซตที่ใส่ล่าสุด
   const r = rec(player);
   if (r && r.lastSet !== setId) { r.lastSet = setId; save("players"); }
   if (!quiet) toast(player, skipped ? `ใส่เซต "${s.name}" แล้ว (ข้าม ${skipped} ชิ้นที่คุณไม่มี)` : `ใส่เซต "${s.name}" แล้ว`);
@@ -681,6 +721,7 @@ async function wearYear(player, year) {
   const fit = yearOutfit(year, houseOf(player));
   let skipped = 0;
   for (const id of Object.values(fit)) { try { await wear(player, id); } catch { skipped++; } }
+  snapLook(player);
   // เซตล่าสุดเป็นชุดของปีเก่า = ไม่ใส่คืนตอนเข้าเกมครั้งหน้า
   const r = rec(player);
   if (r && r.lastSet) { delete r.lastSet; save("players"); }
@@ -742,6 +783,7 @@ async function flyOff(player, why) {
   }
   // ชิ้นที่ให้ยืม (ตอนใส่ยังไม่มี) และยังไม่ได้ซื้อระหว่างนั้น = เอาคืน
   for (const id of f.given || []) if (!ownedList(player).includes(id) && ownsNative(player, id)) { const w = wornId(player, slotOf(id)); if (w && w.itemId === id) { try { await unequipP(player, slotOf(id)); } catch { /* ไม่เป็นไร */ } } await removeOne(player, id); }
+  snapLook(player);
   log("clothesFly", player, null, { on: false, why: why || "" });
   toast(player, why === "item" ? "ไม่มีไอเท็มชุดการบินแล้ว ถอดชุดการบินให้แล้ว" : "ถอดชุดการบินแล้ว ใส่ชุดเดิมคืนให้แล้ว");
   pushUi(player);
@@ -766,11 +808,11 @@ const offMemo = new Map();   // player.id -> { slot: itemId } (แค่ระ�
 function pushWheel(player) {
   const memo = offMemo.get(player.id) || {};
   send(player, "pkclo:wheel", { slots: SLOTS.map((s) => {
-    const w = wornId(player, s.id);
-    if (w) return { id: s.id, th: s.th, icon: s.icon, item: { id: w.itemId, name: gearName(w.itemId) } };
+    const w = wornId(player, s.id), img = bagImgUrl(settings.icons.wheel[s.id]);
+    if (w) return { id: s.id, th: s.th, icon: s.icon, img, item: { id: w.itemId, name: gearName(w.itemId) } };
     const back = memo[s.id];
     const ok = !!back && owns(player, back);
-    return { id: s.id, th: s.th, icon: s.icon, item: ok ? { id: back, name: gearName(back), back: true } : null };
+    return { id: s.id, th: s.th, icon: s.icon, img, item: ok ? { id: back, name: gearName(back), back: true } : null };
   }) });
 }
 onClient("pkclo:wheelOpen", (player) => { if (gearReady(player)) pushWheel(player); else toast(player, "ตัวละครยังโหลดไม่เสร็จ", false); });
@@ -812,7 +854,7 @@ function registerWithBag() {
       const k = recKey(player);
       if (!k) return [];
       return Object.entries(setsData).filter(([, s]) => s.owner === k && s.bag).sort((x, y) => (x[1].at || 0) - (y[1].at || 0)).map(([id, s]) => ({
-        key: id, label: s.name, icon: "👔", category: "clothes",
+        key: id, label: s.name, icon: "👔", image: settings.icons.set || "", category: "clothes",
         desc: `เซตชุดจากตู้เสื้อผ้า ${Object.values(s.gear).filter(Boolean).length} ชิ้น · คลิกขวา > ใส่ชุดนี้`,
         cmds: [{ key: "wear", name: "👔 ใส่ชุดนี้" }, { key: "unbag", name: "เอาออกจากกระเป๋า" }],
       }));
@@ -839,9 +881,17 @@ function afterLoad(player, tries = 0) {
   if (!player || player.connected === false) return;
   if (!gearReady(player) || !recKey(player)) { if (tries < 20) setTimeout(() => afterLoad(player, tries + 1), 1500); return; }
   cleanupTrial(player);
-  queued(player, () => restoreLastSet(player)).catch((e) => console.warn(`[${RES}] last set failed: ${errText(e)}`))
+  // v1.4.0 มีชุดที่จำไว้ = ใส่ให้ตรงตามนั้น (ช่องที่ถอดไว้ก็ถอด) · ยังไม่มี = ใส่เซตล่าสุดแบบเดิม
+  queued(player, async () => { const r = rec(player); if (r && r.look) await restoreLook(player); else await restoreLastSet(player); })
+    .catch((e) => console.warn(`[${RES}] restore outfit failed: ${errText(e)}`))
     .then(() => checkYear(player)).catch(() => {});
+  // เกมเปลี่ยนชุดตามบ้านช้า (hmp-houses) = เช็กอีกรอบ ถ้าผู้เล่นยังไม่ได้เปิดตู้/ร้าน
+  setTimeout(() => {
+    if (player.connected === false || busy.has(player.id) || openUi.has(player.id)) return;
+    queued(player, () => restoreLook(player)).then((n) => { if (n) console.log(`[${RES}] ${nameOf(player)}: put back ${n} slot(s) of the saved outfit`); }).catch(() => {});
+  }, LOOK_RECHECK_MS);
 }
+const LOOK_RECHECK_MS = 9000;
 const foundations = { seen: false };
 // HMP Foundations: โหลดตัวละครเสร็จ (ของในกระเป๋าเกมกลับมาแล้ว)
 Events.on("hmp:character:loaded", (payload) => {
@@ -930,9 +980,15 @@ function adminState(player) {
     gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: listG(me), realG: genderOf(me), swapCap, who: { ...whoOf(me), g: listG(me) },
     schoolOk: !!school(), years: YEARS.map((y) => [y, yearTh(y)]), yearOutfits: yearData, flying: flyData, flyItem: FLY_ITEM,
     points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
-    settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera },
+    settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera, icons: settings.icons },
+    bagImages: bagImages(),
     trying: (trials.get(me.id) || {}).id || "", seatEditing: seatEditing.get(me.id) || "",
   };
+}
+// v1.4.0 รูปในคลังของ Portkey_Bag ให้แอดมินเลือกเป็นไอคอน
+function bagImages() {
+  const b = bag();
+  try { return b && typeof b.images === "function" ? (b.images() || []).filter((x) => x && okImg(x.path)).map((x) => ({ path: x.path, name: x.name || "", cat: x.cat || "" })) : []; } catch { return []; }
 }
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function pointHere(actor, kind) {
@@ -1177,6 +1233,29 @@ const actions = {
     if (seatEditing.get(me.id) === pt.id) send(me, "pkclo:seatEdit", { id: pt.id, name: pt.name, seat: pt.seat });   // กำลังลองนั่ง = นั่งตำแหน่งใหม่ให้ดูทันที
     return null;
   },
+  /** v1.4.0 รูปไอคอน: { kind: "wheel", slot, path } หรือ { kind: "set", path } · path "" = กลับไปใช้อีโมจิ */
+  iconSet(actor, p) {
+    const e = need(actor); if (e) return e;
+    const raw = String(p.path || ""), path = okImg(raw);
+    if (raw && !path) return err("รูปนี้ใช้ไม่ได้");
+    if (path && !bagImages().some((x) => x.path === path)) return err("ไม่พบรูปนี้ในคลังรูปของกระเป๋า");
+    const before = JSON.parse(JSON.stringify(settings.icons));
+    let what = "";
+    if (p.kind === "wheel") {
+      const slot = SLOT_IDS.find((x) => x === String(p.slot || ""));
+      if (!slot) return err("ไม่พบช่องนี้");
+      if (path) settings.icons.wheel[slot] = path; else delete settings.icons.wheel[slot];
+      what = `ไอคอนวงล้อช่อง${SLOTS.find((x) => x.id === slot).th}`;
+    } else if (p.kind === "set") {
+      settings.icons.set = path;
+      what = "รูปชุดเซตในกระเป๋า";
+      for (const pl of allOnline()) refreshBag(pl);
+    } else return err("ไม่รู้จักไอคอนนี้");
+    save("settings");
+    for (const pl of allOnline()) pushUi(pl);
+    log("settings", actor, null, { resource: RES, before: { icons: before }, after: { icons: settings.icons } });
+    return path ? `ตั้ง${what}แล้ว` : `${what} กลับไปใช้อีโมจิแล้ว`;
+  },
   settingsSave(actor, p) {
     const e = need(actor); if (e) return e;
     const k = p.keys || {};
@@ -1234,6 +1313,13 @@ function checkLines(player) {
   const fl = Object.keys(flyOutfit(player)).length;
   out.push(`ชุดการบิน: ไอเท็มในกระเป๋า ${flyCount(player)} ชิ้น · ${flying(player) ? "ใส่อยู่ 🧹" : "ไม่ได้ใส่"} · ชุดของ${genderOf(player) === "F" ? "ผู้หญิง" : "ผู้ชาย"} ${fl ? `${fl} ช่อง` : "ยังไม่ได้ตั้ง"}`);
   out.push(`ชุดที่ซื้อแล้ว ${r ? r.owned.length : 0} ชิ้น · ในตู้ทั้งหมด ${wardrobeItems(player).length} ชิ้น · ใส่อยู่: ${worn.join(", ") || "ไม่มี"}`);
+  // v1.4.0 ชุดที่จำไว้ (เข้าเกมใหม่ใส่ให้ตามนี้ · หอพักไม่เติมชุดประจำบ้านทับ)
+  if (r && r.look) {
+    const diff = SLOTS.filter((x) => { const w = wornId(player, x.id); return (w ? w.itemId : "") !== (r.look[x.id] || ""); }).length;
+    out.push(`ชุดที่จำไว้: ${SLOTS.map((x) => `${x.th} ${r.look[x.id] ? gearName(r.look[x.id]) : "ถอดไว้"}`).join(" · ")} ${diff ? `(ตอนนี้ต่างจากที่จำ ${diff} ช่อง)` : "✅"}`);
+  } else out.push("ชุดที่จำไว้: ยังไม่มี (ใส่หรือถอดชุดที่ตู้เสื้อผ้าหรือวงล้อ F4 ครั้งแรกแล้วจะจำให้)");
+  const icn = Object.keys(settings.icons.wheel).length;
+  out.push(`รูปไอคอน: วงล้อ F4 ตั้งแล้ว ${icn}/${SLOTS.length} ช่อง · ชุดเซตในกระเป๋า ${settings.icons.set ? "ตั้งรูปแล้ว" : "ใช้อีโมจิ 👔"}`);
   const sets = setsOf(player), last = r && r.lastSet && setsData[r.lastSet];
   out.push(`เซต ${sets.length}/${settings.maxSets} (ในกระเป๋า ${sets.filter((x) => x.inBag).length}) · เซตล่าสุด: ${last ? last.name : "ไม่มี"}`);
   const shops = clothesShops();
@@ -1314,6 +1400,10 @@ const api = {
   owned: (player) => ownedList(player).slice(),
   /** v1.2.0 ใส่ชุดการบินอยู่ไหม */
   flying: (player) => flying(player),
+  /** v1.4.0 ตัวละครนี้มีชุดที่ร้านชุดจำไว้ไหม (มี = Portkey_Dormitory ไม่ต้องเติมชุดประจำบ้านตอนเข้าเกม) */
+  keepsLook: (player) => { const r = player ? rec(player) : null; return !!(r && r.look); },
+  /** v1.4.0 resource อื่นเปลี่ยนชุดให้แล้ว (เช่น ได้บ้าน) ให้จำชุดที่ใส่อยู่ตอนนี้แทน */
+  noteLook: (player) => snapLook(player),
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] export api failed: ${e.message}`); }
 

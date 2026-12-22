@@ -49,10 +49,17 @@ W.bag.run("acct")(p).money = 1000;
     const tiles = await page.$$eval(".tile .nm", (x) => x.map((y) => y.textContent));
     ok("shop page: outfits drawn", tiles.includes("ชุดนักเรียนฤดูหนาว") && tiles.includes("หมวกพ่อมด"), JSON.stringify(tiles));
     await page.click('.tile[data-pick="Outfit_014_Common"]');
-    await page.click("[data-try]");
+    // v1.4.0 คลิกรูป = ลองใส่ทันที · ไม่มีปุ่มลองใส่แล้ว เหลือปุ่มซื้อ
+    const tr = (await sent()).filter((x) => x[0] === "pk:try");
+    ok("shop page v1.4.0: clicking a picture tries it on at once", tr.length === 1 && tr[0][1].id === "Outfit_014_Common", JSON.stringify(tr));
+    ok("shop page v1.4.0: no try button, only buy", !(await page.$("[data-try]")) && (await page.$$("#foot button")).length === 1 && !!(await page.$("[data-buy]")));
     await page.click("[data-buy]");
     const s = (await sent()).map((x) => x[0]);
     ok("shop page: try + buy go to the client script", s.includes("pk:try") && s.includes("pk:buy"), JSON.stringify(s));
+    await page.evaluate((d) => window.dispatchEvent(new CustomEvent("pk:data", { detail: JSON.stringify({ ...d, trying: "Outfit_014_Common" }) })), shopData);
+    await page.click('.tile[data-pick="Outfit_014_Common"]');
+    const tr2 = (await sent()).filter((x) => x[0] === "pk:try");
+    ok("shop page v1.4.0: clicking the same picture again = stop trying (deselects)", tr2.length === 2 && !(await page.$(".tile.sel")), JSON.stringify(tr2));
     ok("shop page: asks the camera to frame the body", s.includes("pk:camera"), JSON.stringify(s));
     await page.keyboard.press("Escape");
     ok("shop page: Esc closes", (await sent()).some((x) => x[0] === "pk:close"));
@@ -80,6 +87,17 @@ W.bag.run("acct")(p).money = 1000;
     ok("wardrobe page: no script error", !errs.length, errs.join(" | "));
     await page.click('[data-tab="Head"]');
     ok("wardrobe page: owned hat listed", (await page.$$eval(".tile .nm", (x) => x.map((y) => y.textContent))).includes("หมวกพ่อมด"));
+    // v1.4.0 คลิกรูป = ใส่ / ถอด ทันที · ไม่มีปุ่มใส่ชุดนี้
+    const hat = wardData.items.find((x) => x.name === "หมวกพ่อมด");
+    await page.click(`.tile[data-pick="${hat.id}"]`);
+    const wo = (await sent()).filter((x) => x[0] === "pk:wear" || x[0] === "pk:off").pop();
+    ok("wardrobe page v1.4.0: click = wear / take off at once", hat.worn ? (wo && wo[0] === "pk:off" && wo[1].slot === "Head") : (wo && wo[0] === "pk:wear" && wo[1].id === hat.id), JSON.stringify(wo));
+    ok("wardrobe page v1.4.0: no wear / take-off buttons", !(await page.$("[data-wear]")) && !(await page.$("[data-off]")));
+    const other = { ...wardData, items: wardData.items.map((x) => (x.id === hat.id ? { ...x, worn: !hat.worn } : x)) };
+    await page.evaluate((d) => window.dispatchEvent(new CustomEvent("pk:data", { detail: JSON.stringify(d) })), other);
+    await page.click(`.tile[data-pick="${hat.id}"]`);
+    const wo2 = (await sent()).filter((x) => x[0] === "pk:wear" || x[0] === "pk:off").pop();
+    ok("wardrobe page v1.4.0: other state = the other action", wo2 && wo2[0] !== wo[0], JSON.stringify(wo2));
     await page.click('[data-tab="sets"]');
     await page.click('[data-save="plain"]');
     ok("wardrobe page: save set", (await sent()).some((x) => x[0] === "pk:setSave" && x[1].bag === false));
@@ -91,6 +109,16 @@ W.bag.run("acct")(p).money = 1000;
   {
     const { page, errs, sent } = await open("wheel.html", [["pk:boot", { wheelKey: "f4" }], ["pk:data", wheelData]]);
     ok("wheel page: no script error + ready", !errs.length && (await sent()).some((x) => x[0] === "pk:ready"), errs.join(" | "));
+    ok("wheel page: no picture set = emoji", !(await page.$(".lb .i img")));
+    await page.close();
+  }
+  // v1.4.0 วงล้อ: ช่องที่ตั้งรูป = รูป · รูปเปิดไม่ได้ = กลับเป็นอีโมจิ
+  {
+    const wd = { ...wheelData, slots: wheelData.slots.map((x, i) => (i === 0 ? { ...x, img: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8YWTEgA0wYRUdtBIA76YBPGvKGPUAAAAASUVORK5CYII=" } : i === 1 ? { ...x, img: "http://ui.test/missing.png" } : x)) };
+    const { page, errs } = await open("wheel.html", [["pk:boot", { wheelKey: "f4" }], ["pk:data", wd]]);
+    await page.waitForTimeout(200);
+    const lbs = await page.$$eval(".lb .i", (e) => e.map((x) => (x.querySelector("img") ? "img" : x.textContent)));
+    ok("wheel page v1.4.0: slot picture shown, broken picture falls back to emoji", lbs[0] === "img" && lbs[1] === wheelData.slots[1].icon && !errs.length, JSON.stringify(lbs) + errs.join("|"));
     await page.close();
   }
   // ---- v1.3.0 ร้านตัดผมแบบหน้าสร้างตัวละคร ----

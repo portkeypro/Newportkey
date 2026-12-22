@@ -78,10 +78,15 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   function gpBox() { return document.getElementById("pkc-grid"); }
   function gpPlace() {
     const box = gpBox(); if (!box) return;
-    const app = document.querySelector(".app"), r = app ? app.getBoundingClientRect() : null;
-    if (r && r.width > 200) Object.assign(box.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
-    else Object.assign(box.style, { left: "10vw", top: "7vh", width: "80vw", height: "86vh" });
+    placeBox(box);
     box.style.setProperty("--cols", String(GCOLS()));
+  }
+  // v1.4.0 วางหน้าต่างทับเมนู แต่ไม่ให้หลุดขอบจอ (หน้าเลื่อนลงอยู่ = ส่วนบนของเมนูพ้นจอไปแล้ว)
+  function placeBox(box) {
+    const app = document.querySelector(".app"), r = app ? app.getBoundingClientRect() : null;
+    if (!r || r.width <= 200) { Object.assign(box.style, { left: "10vw", top: "7vh", width: "80vw", height: "86vh" }); return; }
+    const top = Math.max(0, r.top), bottom = Math.min(window.innerHeight, r.bottom);
+    Object.assign(box.style, { left: r.left + "px", top: top + "px", width: r.width + "px", height: Math.max(240, bottom - top) + "px" });
   }
   function gpDraw() {
     const box = gpBox(); if (!box || !gp) return;
@@ -292,8 +297,43 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(SX.row(`data-pkc="setrange"`, `<span class="ic">📏</span>`, "ระยะเริ่มต้นของจุดใหม่", "ตู้ / ร้านตัดผมที่สร้างใหม่", `<span class="v">${(s.rangeCm / 100).toFixed(1)} ม.</span>`));
     out.push(SX.row(`data-pkc="setmax"`, `<span class="ic">💾</span>`, "เก็บเซตได้สูงสุด", "ต่อตัวละคร", `<span class="v">${s.maxSets} เซต</span>`));
     out.push(SX.row("", `<span class="ic">🎥</span>`, "กล้องหันมาเห็นทั้งตัว", "ตอนเปิดร้านชุด / ตู้เสื้อผ้า", SX.sw(s.camera, `data-pkc="setcam"`), false));
+    // v1.4.0 รูปไอคอนจากคลังรูปของกระเป๋า
+    const ic = s.icons || { wheel: {} }, nImg = (X.bagImages || []).length;
+    const icRight = (path, emo) => path ? `<img class="pkc-icn" src="${esc(bagImg(path))}" alt=""><span class="v">เปลี่ยน</span>` : `<span class="v">${esc(emo)} ตั้งรูป</span>`;
+    out.push(`<div class="pkc-tip">🖼️ ไอคอนวงล้อ ${k(s.keys.wheel)} · เลือกรูปจากคลังรูปของกระเป๋า (${nImg} รูป) · ช่องที่ไม่ตั้ง = ใช้อีโมจิ</div>`);
+    for (const sl of X.slots) out.push(SX.row(`data-pkc="icon" data-k="wheel" data-v="${esc(sl.id)}"`, `<span class="ic">${esc(sl.icon)}</span>`, `ช่อง${esc(sl.th)}`, ic.wheel[sl.id] ? esc(ic.wheel[sl.id]) : "ใช้อีโมจิ", icRight(ic.wheel[sl.id], sl.icon)));
+    out.push(SX.row(`data-pkc="icon" data-k="set" data-v=""`, `<span class="ic">🧺</span>`, "รูปชุดเซตในกระเป๋า", ic.set ? `${esc(ic.set)} · ใช้กับชุดเซตทุกอัน` : "ใช้อีโมจิ 👔 · ใช้กับชุดเซตทุกอัน", icRight(ic.set, "👔")));
     out.push(`<div class="pkc-mu" style="padding:8px 10px">Portkey_Clothes v${esc(X.version)} · ผู้เล่นพิมพ์ /clothescheck ในแชทเพื่อเช็กระบบชุดของตัวเอง</div>`);
     return out.join("");
+  }
+  // v1.4.0 หน้าต่างเลือกรูปจากคลังของ Portkey_Bag
+  const bagImg = (p) => (typeof window.PKBagImg === "function" ? window.PKBagImg(p) : "/Portkey_Bag/ui/" + p);
+  let ip = null;
+  function ipClose() { const b = document.getElementById("pkc-imgs"); if (b) b.remove(); ip = null; }
+  function ipDraw() {
+    const box = document.getElementById("pkc-imgs"); if (!box || !ip) return;
+    const q = ip.q.trim().toLowerCase();
+    const list = (X.bagImages || []).filter((x) => !q || `${x.name} ${x.path}`.toLowerCase().includes(q));
+    box.querySelector(".pkc-gb").innerHTML = list.length
+      ? list.map((x) => `<button class="pkc-gt${x.path === ip.cur ? " cur on" : ""}" data-ipath="${esc(x.path)}" title="${esc(x.path)}"><span class="ic"><img src="${esc(bagImg(x.path))}" alt="" loading="lazy"></span><span>${esc(x.name || x.path.split("/").pop())}</span></button>`).join("")
+      : `<div class="empty">${(X.bagImages || []).length ? "ไม่พบรูปที่ค้น" : "คลังรูปของกระเป๋ายังว่าง · เพิ่มรูปได้ที่เมนู 🎒 กระเป๋า > คลังรูป"}</div>`;
+  }
+  function ipOpen(title, cur, fn) {
+    ipClose(); gpClose();
+    ip = { cur: cur || "", fn, q: "" };
+    const box = document.createElement("div"); box.id = "pkc-imgs"; document.body.appendChild(box);
+    placeBox(box);
+    box.style.setProperty("--cols", String(GCOLS()));
+    box.innerHTML = `<div class="pkc-gh"><b>${esc(title)}</b><input id="pkc-iq" placeholder="ค้นชื่อรูป"><span class="grow"></span><button class="btn sm" data-inone>ไม่ใช้รูป (อีโมจิ)</button><button class="btn sm" data-iclose>✕</button></div><div class="pkc-gb"></div>`;
+    box.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-ipath],[data-inone],[data-iclose]"); if (!t || !ip) return;
+      if (t.dataset.iclose !== undefined) return ipClose();
+      const f = ip.fn, v = t.dataset.inone !== undefined ? "" : t.dataset.ipath;
+      ipClose(); f(v);
+    });
+    box.querySelector("#pkc-iq").addEventListener("input", (e) => { if (ip) { ip.q = e.target.value; ipDraw(); } });
+    box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); ipClose(); } });
+    ipDraw();
   }
   function saveSettings(patch) {
     const s = X.settings;
@@ -413,6 +453,12 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "setrange") { SX.askText("ระยะเริ่มต้นของจุดใหม่", "ตัวเลข 0.5 ถึง 10 เมตร", "", (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 0.5 || n > 10) { SX.toast("ต้องเป็นตัวเลข 0.5 ถึง 10", false); return false; } saveSettings({ rangeCm: Math.round(n * 100) }); }, { value: String(X.settings.rangeCm / 100), max: 6, ok: "บันทึก" }); return true; }
     if (a === "setmax") { SX.askText("เก็บเซตได้สูงสุด", "ตัวเลข 1 ถึง 30 ต่อตัวละคร", "", (v) => { const n = Math.trunc(Number(v)); if (!(n >= 1 && n <= 30)) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 30", false); return false; } saveSettings({ maxSets: n }); }, { value: String(X.settings.maxSets), max: 3, ok: "บันทึก" }); return true; }
     if (a === "setcam") { saveSettings({ camera: !X.settings.camera }); return true; }
+    if (a === "icon") {
+      const ic = X.settings.icons || { wheel: {} }, sl = X.slots.find((x) => x.id === d.v);
+      if (d.k === "wheel" && sl) ipOpen(`ไอคอนวงล้อ · ช่อง${sl.th}`, ic.wheel[sl.id], (v) => act("iconSet", { kind: "wheel", slot: sl.id, path: v }));
+      else if (d.k === "set") ipOpen("รูปชุดเซตในกระเป๋า", ic.set, (v) => act("iconSet", { kind: "set", path: v }));
+      return true;
+    }
     return true;
   }
   function input(e) {

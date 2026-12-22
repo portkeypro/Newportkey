@@ -1,0 +1,86 @@
+/* =========================================================
+   ธีมกระดาษเก่า (parchment) ของหน้าร้าน · ใส่หลัง theme.css เพื่อทับสี
+   กระดาษ: img/parchment/paper.jpg · ลายหัว/ท้าย: img/parchment/orn-top.png, orn-bot.png
+   ========================================================= */
+:root {
+  --bg: #c9a473; --panel: #d2ae7d; --panel-2: #c49b66; --tile: rgba(80, 48, 18, .14); --line: #8f6a3e;
+  --gold: #3f210a; --gold-frame: #4e2f12; --gold-dark: #7a5630; --cyan: #7a2a12;
+  --text: #2a1a0c; --muted: #5e4429; --bad: #a3352a; --ok: #2f6b2f; --input: #ead2ab;
+  --ink: #2a1a0c; --title-font: "Palatino Linotype", "Book Antiqua", Georgia, "Leelawadee UI", serif;
+}
+html, body { color: var(--ink); }
+
+/* แผ่นกระดาษ + เส้นกรอบคู่ + ลายหัว/ท้าย */
+.panel, .shopwin {
+  background: linear-gradient(rgba(120, 72, 28, .38), rgba(90, 52, 18, .42)), url("img/parchment/paper.jpg") center / 100% 100% no-repeat, #c9a473 !important;
+  border: none !important; border-radius: 3px !important; overflow: visible !important;
+  box-shadow: 0 0 0 2px #2e1a08, 0 0 0 5px rgba(46, 26, 8, .55), 0 0 40px 10px rgba(0, 0, 0, .75), inset 0 0 0 9px #3a2410, inset 0 0 0 10px #1e1006, inset 0 0 70px rgba(70, 40, 12, .55) !important;
+  color: var(--ink);
+}
+.panel::before, .shopwin::before { content: ""; position: absolute; inset: 9px; border: 3px double #2e1a08; pointer-events: none; z-index: 1; }
+.panel::after, .shopwin::after { content: ""; position: absolute; inset: 14px; border: 1px solid rgba(74, 48, 24, .55); pointer-events: none; z-index: 1; }
+.orn { position: absolute; left: 50%; width: 200px; height: 72px; margin-left: -100px; background: center / contain no-repeat; pointer-events: none; z-index: 3; }
+.orn.top { top: -24px; background-image: url("img/parchment/orn-top.png"); }
+.orn.bot { bottom: -24px; background-image: url("img/parchment/orn-bot.png"); }
+/* กรอบทอง มุมหัก อัญมณีของธีมเดิมไม่ใช้ */
+.panel .corner, .panel .gem { display: none !important; }
+
+/* เนื้อหาอยู่ในกรอบ */
+.panel > header, .shopwin > header { margin: 22px 22px 0; padding: 12px 8px 10px; border-bottom: 1px solid var(--line); }
+.panel > .pills, .panel > .namebar, .panel > .grid, .panel > .foot, .panel > .hint,
+.shopwin > nav, .shopwin > main, .shopwin > .hint { margin-left: 22px; margin-right: 22px; }
+.panel > .hint, .shopwin > .hint { margin-bottom: 22px; }
+header h1 { color: var(--gold) !important; text-shadow: none !important; font-family: var(--title-font); letter-spacing: 1.5px; }
+
+.chip { background: rgba(255, 238, 208, .35) !important; border: 1px solid var(--gold-dark) !important; color: var(--ink) !important; }
+.chip.gold { color: var(--gold) !important; border-color: var(--gold-frame) !important; }
+.x { background: transparent !important; border: 1px solid var(--gold-frame) !important; color: var(--gold) !important; }
+
+.pills button, .tabs button { background: transparent !important; border: 1px solid var(--line) !important; color: var(--muted) !important; }
+.pills button.on, .tabs button.on { background: #4e2f12 !important; border-color: #2e1a08 !important; color: #f6e2bd !important; }
+
+.btn { background: transparent !important; border: 1px solid var(--gold-frame) !important; color: var(--gold) !important; }
+.btn.gold, .btn:not(.alt):not(.bad):not(:disabled):hover { background: #4e2f12 !important; color: #f6e2bd !important; border-color: #2e1a08 !important; }
+.btn.bad { border-color: var(--bad) !important; color: var(--bad) !important; }
+input, select, textarea { background: var(--input) !important; color: var(--ink) !important; border: 1px solid var(--line) !important; }
+kbd { border-color: var(--gold-frame) !important; color: var(--gold) !important; }
+
+/* ช่องสินค้า */
+.tile, .card { background: var(--tile) !important; border: 1px solid var(--line) !important; color: var(--ink) !important; box-shadow: 0 1px 3px rgba(90, 60, 30, .15); }
+.tile:hover, .card:hover { border-color: var(--gold-frame) !important; }
+.tile.sel { border: 2px solid var(--cyan) !important; box-shadow: 0 0 0 2px rgba(138, 59, 30, .2) !important; }
+.ph { background: radial-gradient(circle at 50% 40%, #cfa774, #94683a 85%) !important; border-bottom: 1px solid var(--line) !important; }
+.pr, .card > span:first-of-type { color: #7a3d12 !important; }
+.sellp { color: var(--ok) !important; }
+.badge { background: #ead2ab !important; border-color: var(--gold-frame) !important; color: var(--ink) !important; }
+.badge.own { border-color: var(--ok) !important; color: var(--ok) !important; }
+.badge.hs { border-color: #6b4a8a !important; color: #4b2f6b !important; }
+.desc, .muted, .hint { color: var(--muted) !important; }
+.foot { border-top: 1px solid var(--line) !important; }
+.toast { background: #d9b989 !important; color: var(--ink) !important; border: 1px solid var(--gold-frame) !important; }
+.toast.bad { border-color: var(--bad) !important; color: var(--bad) !important; }
+.modal .box { background: url("img/parchment/paper.jpg") center / 100% 100%, #ecd3ad !important; color: var(--ink); border-color: var(--gold-frame) !important; }
+::-webkit-scrollbar { width: 9px; } ::-webkit-scrollbar-thumb { background: #b99a6e; border-radius: 5px; } ::-webkit-scrollbar-track { background: transparent; }
+
+/* ร้านตัดผม */
+.panel > .body { margin: 0 22px; }
+.sec { background: var(--tile) !important; border-color: var(--line) !important; }
+.sec .lb b, .sec .th { color: var(--gold) !important; }
+.card .n { background: linear-gradient(transparent, rgba(58, 40, 22, .85)) !important; color: #f6e2bd !important; }
+.card.on, .sw.on { border-color: var(--cyan) !important; box-shadow: 0 0 0 2px rgba(138, 59, 30, .25) !important; }
+.card .num { color: var(--gold-frame) !important; }
+.dot { background: #7a5630 !important; } .dot.on { background: var(--cyan) !important; box-shadow: none !important; }
+.dots .track::before { background: rgba(90, 60, 30, .35) !important; }
+.arrow { border-color: var(--gold-frame) !important; color: var(--gold) !important; }
+
+/* วงล้อถอดชุด (F4) */
+#wrap .seg { fill: rgba(168, 124, 76, .96) !important; stroke: #2e1a08 !important; stroke-width: 2 !important; }
+#wrap .seg:not(.off):hover { fill: rgba(214, 178, 124, .98) !important; }
+#wrap .seg.on { fill: rgba(232, 200, 148, .98) !important; stroke: #7a2a12 !important; stroke-width: 4 !important; }
+#wrap .lb .c { color: #2a1a0c !important; text-shadow: 0 1px 0 rgba(255, 236, 200, .4); }
+#mid { background: linear-gradient(rgba(120, 72, 28, .38), rgba(90, 52, 18, .42)), url("img/parchment/paper.jpg") center / cover, #c9a473 !important;
+  border: 3px double #2e1a08 !important; box-shadow: 0 0 0 4px rgba(201, 164, 115, .9), 0 0 0 6px #2e1a08, 0 10px 30px rgba(0, 0, 0, .5) !important; color: #2a1a0c !important; }
+#mid b { color: #7a2a12 !important; }
+#tip { background: linear-gradient(rgba(120, 72, 28, .38), rgba(90, 52, 18, .42)), url("img/parchment/paper.jpg") center / cover, #c9a473 !important;
+  border: 1px solid #2e1a08 !important; color: #2a1a0c !important; }
+#svg circle { stroke: #2e1a08 !important; stroke-width: 2 !important; }
