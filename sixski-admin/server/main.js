@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.11.10";
+const VERSION = "1.11.11";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -310,7 +310,13 @@ function bagAct(player, type, data) {
   }
 }
 function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch (e) { console.error(`[${RES}] revive ${nameOf(p)} failed: ${e && e.message}`); return false; } }
-function setGod(p, on) { try { p.setDamageTakenMultiplier(on ? 0 : 1); } catch { try { p.setInvulnerable(on); } catch { return false; } } st(p).god = on; return true; }
+function setGod(p, on) {
+  try { p.setDamageTakenMultiplier(on ? 0 : 1); } catch { try { p.setInvulnerable(on); } catch { return false; } }
+  st(p).god = on;
+  // v1.11.11 อมตะ = ข้าวน้ำไม่ลดด้วย (rp-needs 1.8.0+)
+  try { const n = rpNeeds(); if (n && typeof n.setFrozen === "function") n.setFrozen(p, on); } catch { /* ไม่มี rp-needs */ }
+  return true;
+}
 function setInvisible(p, on) { try { p.setVisible(!on); } catch { return false; } st(p).invisible = on; return true; }
 function setFly(p, on) { st(p).fly = on; send(p, "sixski:fly", { on }); return true; }
 function posOf(p) {

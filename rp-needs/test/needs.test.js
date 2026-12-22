@@ -136,3 +136,18 @@ test('โหมด chat + chatStatusOnlyLow: แจ้งเฉพาะตอ�
   s.advance(55); s.api._tickAll(); s.api._statusAll();
   assert.ok(s.chats.at(-1).startsWith('🍗'));
 });
+
+test('v1.8.0 setFrozen (อมตะของแอดมิน): ข้าวน้ำไม่ลด · ปิดแล้วลดต่อจากค่าเดิม ไม่ลดย้อนหลัง', () => {
+  const s = sim();
+  const p = { accountId: 'acc-g', nickname: 'Admin' };
+  s.handlers.join(p);
+  assert.strictEqual(s.api.setFrozen(p, true), true);
+  assert.strictEqual(s.api.isFrozen(p), true);
+  s.advance(120); s.api._tickAll();
+  assert.deepStrictEqual(s.api.get(p).food, 100);
+  assert.deepStrictEqual(s.api.get(p).water, 100);
+  s.api.setFrozen(p, false);
+  s.advance(1); s.api._tickAll();
+  assert.ok(s.api.get(p).water < 100 && s.api.get(p).water > 90, `ลดแค่ 1 นาที: ${s.api.get(p).water}`);
+  assert.strictEqual(s.api.setFrozen({ accountId: 'nobody' }, true), false);
+});
