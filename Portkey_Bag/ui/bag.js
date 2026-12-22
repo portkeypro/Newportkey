@@ -361,6 +361,7 @@ function drawDlg() {
     if (!it) return closeDlg();
     h = `<div class="dh">${it.image ? `<img src="${esc(it.image)}" alt="">` : ""}<b>ทิ้ง${esc(it.label)}?</b><span class="have">มีอยู่ ${it.count}</span></div>
       <label class="amt"><span>จำนวน</span><input id="d-amt" inputmode="numeric" value="${esc(st.amt || "1")}"></label>
+      <div class="quick"><button data-all="1">สูงสุด</button></div>
       <p class="warn">ของที่ทิ้งจะหายไปถาวร ไม่สามารถเก็บคืนได้</p>
       <p class="err">${esc(st.err)}</p>
       <div class="acts"><button data-d="close">ยกเลิก</button><button data-d="dropOk" class="bad">ยืนยันทิ้ง</button></div>`;
