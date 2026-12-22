@@ -120,14 +120,14 @@ test("เข็มทิศ: ชี้ถูกทิศ บอกระยะ �
   p.area = "Hogwarts"; W.wait(1); assert.strictEqual(p.last("pktr:nav").mode, "area"); p.area = "Overland";
   p.at.x = SPOT.x + 2500; W.wait(1);
   assert.strictEqual(p.last("pktr:nav").mode, "spin"); assert.strictEqual(W.chest().length, 2); assert.strictEqual(Object.keys(W.lights).length, 1);
-  assert.ok(!JSON.stringify(p.sent).includes("100000"), "no chest position sent");
+  assert.ok(!JSON.stringify(p.sent.filter((x) => x[0] !== "pktr:compass")).includes("100000"), "position only in the compass goal");
 });
 test("กด V: เปิดหนังสือ + ส่งทิศ 6 วินาทีแล้วหยุดส่ง · กดซ้ำระหว่างเปิดไม่มีผล · ขี่อยู่ไม่หยิบหนังสือ", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); V(W, p); assert.strictEqual(p.last("pktr:compass"), undefined, "no map");
-  W.open(p); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: true, game: false }); assert.ok(/AncientMagicBook/.test(p.props.pktr_book));
+  W.open(p); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: true, game: false, goal: { x: SPOT.x, y: SPOT.y, z: SPOT.z, r: 3000 } }); assert.ok(/AncientMagicBook/.test(p.props.pktr_book));
   W.wait(2); const n = p.sent.filter((x) => x[0] === "pktr:compass").length; V(W, p); assert.strictEqual(p.sent.filter((x) => x[0] === "pktr:compass").length, n);
   W.wait(5); assert.deepStrictEqual(p.last("pktr:nav"), { mode: "off", close: false }); assert.ok(!p.props.pktr_book);
-  V(W, p, true); W.wait(0.25); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: false, game: false }); assert.ok(!p.props.pktr_book); assert.strictEqual(p.last("pktr:nav").mode, "point");
+  V(W, p, true); W.wait(0.25); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: false, game: false, goal: { x: SPOT.x, y: SPOT.y, z: SPOT.z, r: 3000 } }); assert.ok(!p.props.pktr_book); assert.strictEqual(p.last("pktr:nav").mode, "point");
 });
 test("แผนที่หายาก: ต้องรอ 15 วิก่อนกด V ใหม่ · ล้มอยู่ / คนละพื้นที่กดไม่ได้และไม่เสียเวลารอ", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"), cnt = () => p.sent.filter((x) => x[0] === "pktr:compass").length; W.game.min = NIGHT; W.open(p, "tmap_rare");
@@ -254,7 +254,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.4\.1/.test(all) && /V key lock OK - book anim OK - gold line OK - ground scan FAIL/.test(all) && /38 of 41 points on screen, 2 behind walls - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.5\.0/.test(all) && /V key lock OK - book anim OK - gold line OK - ground scan FAIL/.test(all) && /38 of 41 points on screen, 2 behind walls - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -305,6 +305,15 @@ test("กด F: เจอมิมิคเหมือนเดิม · โห
   const V = makeWorld(), q = V.player(1, "a", "Harry"); V.perms.a = true; V.open(q); reach(V, q); V.client(q, "pktr:open"); assert.ok(V.state(q).hunt);
   V.admin(q, "settings", { openWith: "zzz" }); assert.strictEqual(V.apis["sixski-admin"].page.state(q).openWith, "spell"); V.admin(q, "settings", { openWith: "f" }); assert.strictEqual(V.apis["sixski-admin"].page.state(q).openWith, "f");
   V.cast(q, "Incendio"); assert.ok(!V.state(q).hunt, "old hunt still opens by spell");
+});
+
+test("Charmed Compass: หายากพาไปจุดเยื้องแต่ยังเข้าเขตหีบ คงที่ทุกครั้ง · ใกล้แล้วไม่ส่งจุด · ผลเช็กเป็นอังกฤษ", () => {
+  const W = makeWorld({ rareWaitSec: 0 }), p = W.player(1, "a", "Harry"); W.game.min = NIGHT; W.rand.v = 0.37; W.open(p, "tmap_rare");
+  const g = p.last("pktr:compass").goal, off = Math.hypot(g.x - SPOT.x, g.y - SPOT.y); assert.ok(off > 1000 && off + g.r <= 8000 && !(g.x === SPOT.x && g.y === SPOT.y));
+  W.wait(7); V(W, p); assert.deepStrictEqual(p.last("pktr:compass").goal, g);
+  W.wait(7); p.at.x = SPOT.x - 5000; W.wait(1); V(W, p); assert.strictEqual(p.last("pktr:compass").goal, null);
+  W.chat(p, "treasurecheck"); for (const s of ["ok", "old", "refused", "nopath", "toString"]) W.client(p, "pktr:report", { guide: s, sec: 1.23 });
+  const c = p.chat.join("\n"); assert.ok(/started after 1\.2s/.test(c) && /ArcaneMP 1\.19\.0/.test(c) && /refused the route/.test(c) && /no path/.test(c) && /Compass: FAIL$/.test(c)); assert.ok(!/[\u0E00-\u0E7F]/.test(c)); assert.deepStrictEqual(W.errors, []);
 });
 
 let bad = 0;

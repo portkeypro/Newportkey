@@ -27,6 +27,11 @@ function makeClient(opts = {}) {
     LocalPlayer: { getPosition: () => S.pos, playClip: (c) => { S.clips.push(c); return true; }, stopEmote: () => { S.stopped++; } },
     Broom: { isMounted: () => S.riding, dismount: () => { S.riding = false; return true; } },
   };
+  if (opts.guide) {
+    const B = S.blips = { marks: {}, route: null, on: false, starts: 0 };
+    ctx.Blips = { setMarker: (k, x, y, z) => { B.marks[k] = { x, y, z }; return true; }, remove: (k) => { delete B.marks[k]; if (B.route === k) B.route = null; return true; }, setRoute: (k) => { if (opts.guide === "refuse") return false; B.route = k; return true; },
+      route: () => B.route, clearRoute: () => { B.route = null; return true; }, startGuide: (o) => { B.starts++; B.dur = o.duration; return true; }, stopGuide: () => { B.on = false; return true; }, isGuideActive: () => B.on };
+  }
   vm.createContext(ctx); vm.runInContext(SRC, ctx, { filename: "client/main.js" });
   timeouts[0]();
   if (webOn["tr:ready"]) webOn["tr:ready"]();
@@ -82,7 +87,7 @@ test("หิ้วห่อแล้วขี่ = ลงเอง · ไม่�
   c.server("pktr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); c.tick(); assert.strictEqual(c.S.riding, false); assert.ok(c.last("tr:toast"));
 });
 test("/treasurecheck ฝั่งเกม: รายงานปุ่ม ท่า เส้น พื้น · สร้างหน้าจอไม่ได้ก็ไม่พัง · หยุดระบบคืนปุ่ม V", () => {
-  const c = makeClient(); c.server("pktr:watch", { ms: 60000 }); for (let i = 0; i < 5; i++) c.tick(); const shown = c.last("tr:trail"); assert.ok(shown.pts.filter(Boolean).length > 20 && shown.a > 0.5, "demo line without a map"); c.timeouts[c.timeouts.length - 1](); const R = c.toServer.find((x) => x[0] === "pktr:report")[1]; assert.deepStrictEqual([R.key, R.clip, R.screen, R.ground, R.line.page, R.line.dim], [true, true, true, true, true, 0]); assert.ok(R.line.seen > 20);
+  const c = makeClient(); c.server("pktr:watch", { ms: 60000 }); for (let i = 0; i < 5; i++) c.tick(); const shown = c.last("tr:trail"); assert.ok(shown.pts.filter(Boolean).length > 20 && shown.a > 0.5, "demo line without a map"); c.timeouts[c.timeouts.length - 1](); const R = c.toServer.find((x) => x[0] === "pktr:report" && x[1].line)[1]; assert.deepStrictEqual([R.key, R.clip, R.screen, R.ground, R.line.page, R.line.dim], [true, true, true, true, true, 0]); assert.ok(R.line.seen > 20);
   for (let i = 0; i < 20; i++) c.tick(); assert.deepStrictEqual(c.last("tr:trail"), { off: true }); assert.strictEqual(c.S.swallowed.v, false);
   c.server("pktr:state", HUNT); c.fire("resourceStop", "Portkey_Treasure"); assert.strictEqual(c.S.destroyed, 1); assert.ok(!c.keys.f && !c.keys.v); assert.strictEqual(c.S.swallowed.v, false); assert.deepStrictEqual(c.errors, []);
   const d = makeClient({ viewFails: true }); d.server("pktr:state", HUNT); d.server("pktr:compass", { ms: 6000, book: true }); d.tick(); assert.deepStrictEqual(d.errors, []);
@@ -103,6 +108,28 @@ test("กด F เปิดหีบ: ป้ายขึ้นเมื่อใ
   assert.deepStrictEqual(C.last("tr:prompt"), { on: true, chest: true }); C.keys.f(); assert.strictEqual(C.count("pktr:open"), 1); assert.strictEqual(C.count("pktr:pick"), 0);
   C.server("pktr:drops", { list: [{ id: 1, x: 100, y: 0, z: 0 }], r: 250 }); C.tick(); assert.deepStrictEqual(C.last("tr:prompt"), { on: true, chest: false }); C.keys.f(); assert.strictEqual(C.count("pktr:pick"), 1);
   C.server("pktr:drops", { list: [], r: 250 }); C.server("pktr:state", { ...HUNT, hunt: { ...HUNT.hunt, phase: "fight" } }); C.tick(); assert.strictEqual(C.last("tr:prompt").on, false); C.keys.f(); assert.strictEqual(C.count("pktr:open"), 1); assert.deepStrictEqual(C.errors, []);
+});
+
+const GOAL = { x: 50000, y: 0, z: 0, r: 3000 };
+test("Charmed Compass ของเกม: วางหมุด + นำทาง ไม่วาดซ้อน · ครบเวลาเก็บหมุด · ใกล้หีบหยุด · จบภารกิจหยุด", () => {
+  const C = makeClient({ guide: true }), B = C.S.blips, go = () => { C.server("pktr:compass", { ms: 6000, goal: GOAL }); C.server("pktr:nav", { mode: "point", b: 0 }); };
+  C.server("pktr:state", HUNT); go(); assert.deepStrictEqual([B.route, B.dur, B.marks["pktr:guide"].x], ["pktr:guide", 6, 50000]);
+  C.tick(); B.on = true; for (let i = 0; i < 15; i++) C.tick(); assert.strictEqual(C.toView.filter((x) => x[0] === "tr:trail" && x[1].pts).length, 0, "no drawn line on top");
+  B.on = false; C.tick(); assert.deepStrictEqual([Object.keys(B.marks).length, B.route], [0, null]);
+  go(); B.on = true; C.tick(); C.S.pos = { x: 47500, y: 0, z: 95 }; C.tick(); assert.strictEqual(Object.keys(B.marks).length, 0); assert.strictEqual(B.on, false);
+  C.S.pos = { x: 0, y: 0, z: 95 }; go(); B.on = true; C.tick(); C.server("pktr:state", { hunt: null }); assert.deepStrictEqual([Object.keys(B.marks).length, B.on], [0, false]); assert.deepStrictEqual(C.errors, []);
+});
+test("Charmed Compass: เกมเก่า / ไม่รับ = วาดเองทันที · เกิน 3 วิยังไม่ขึ้น = วาดเองระหว่างรอ แล้วหยุดวาดเมื่อเส้นเกมมา", () => {
+  for (const guide of [undefined, "refuse"]) { const C = makeClient({ guide }); C.server("pktr:state", HUNT); C.server("pktr:compass", { ms: 6000, goal: GOAL }); C.server("pktr:nav", { mode: "point", b: 0 }); C.tick(); assert.ok(C.last("tr:trail").pts.length, String(guide)); if (guide) assert.strictEqual(Object.keys(C.S.blips.marks).length, 0); assert.deepStrictEqual(C.errors, []); }
+  const C = makeClient({ guide: true }); C.server("pktr:state", HUNT); C.server("pktr:compass", { ms: 6000, goal: GOAL }); C.server("pktr:nav", { mode: "point", b: 0 });
+  for (let i = 0; i < 5; i++) C.tick(); assert.strictEqual(C.last("tr:trail"), undefined); for (let i = 0; i < 6; i++) C.tick(); assert.ok(C.last("tr:trail").pts.length);
+  C.S.blips.on = true; C.tick(); C.tick(); assert.deepStrictEqual(C.last("tr:trail"), { off: true });
+});
+test("/treasurecheck ลองเส้นของเกม: ขึ้น / หาทางไม่ได้ / เกมเก่า", () => {
+  const rep = (C) => C.toServer.filter((x) => x[0] === "pktr:report" && x[1].guide).map((x) => x[1].guide);
+  const A = makeClient({ guide: true }); A.server("pktr:watch", { ms: 60000 }); A.tick(); A.S.blips.on = true; A.tick(); assert.deepStrictEqual(rep(A), ["ok"]);
+  const N = makeClient({ guide: true }); N.server("pktr:watch", { ms: 60000 }); for (let i = 0; i < 40; i++) N.tick(); assert.deepStrictEqual(rep(N), ["nopath"]); assert.strictEqual(Object.keys(N.S.blips.marks).length, 0);
+  const O = makeClient(); O.server("pktr:watch", { ms: 60000 }); assert.deepStrictEqual(rep(O), ["old"]);
 });
 
 let bad = 0;

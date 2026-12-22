@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.4.1 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
+// - v1.5.0 เส้นนำทางใช้ Charmed Compass ตัวจริงของเกม (ArcaneMP 1.19+) · เกมเก่ากว่าหรือหาทางไม่ได้ = เส้นที่วาดเอง
 // - v1.4.1 เส้นทองวาดเองเสมอ · เอฟเฟกต์ของเกม (Fx.catalog) เป็นของเสริม เฉพาะตัวที่แอดมินเลือกด้วย /compassfx use
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ เส้นแสงทองลอยไปทางหีบชั่วครู่
 //   เซิร์ฟส่งแค่ทิศ และส่งเฉพาะตอนเปิดหนังสืออยู่ ไม่ส่งพิกัด (กันโกง) · ใกล้แล้วเส้นแตกเป็นละออง หีบโผล่ ต้องมองหาเอง
@@ -18,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.4.1";
+const VERSION = "1.5.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -385,6 +386,12 @@ function onPath(p, d) {
   const model = trailFx();
   if (pts.length && model) trailPut(p, model, pts, at.areaId, left);
 }
+/** จุดหมายของ Charmed Compass: แผนที่ธรรมดา = จุดหีบ · หายาก = จุดเยื้องคงที่ต่อภารกิจ (ยังพาเข้าเขตที่หีบโผล่) · r = ใกล้แค่นี้ (ซม.) เลิกนำทาง */
+function goalOf(h) {
+  const m = config.scramble[h.type] * 100;
+  if (h.type !== "rare") return { x: h.spot.x, y: h.spot.y, z: h.spot.z, r: m };
+  return { x: Math.round(h.spot.x + Math.cos(h.seed) * m * 0.4), y: Math.round(h.spot.y + Math.sin(h.seed) * m * 0.4), z: h.spot.z, r: m * 0.5 };
+}
 /** เข็มทิศเวทมนตร์: เปิดหนังสือ + เส้นแสงทอง trailSec วินาที · riding = ขี่อยู่ (มีแต่เส้น ไม่หยิบหนังสือ) */
 function compass(p, riding) {
   const h = hunts.get(p.id), t = now();
@@ -395,7 +402,7 @@ function compass(p, riding) {
   const ms = config.trailSec * 1000;
   h.trailUntil = t + ms; h.trailNext = t + Math.max(ms, h.type === "rare" ? config.rareWaitSec * 1000 : 0); h.lastNav = "";
   if (!riding) { propOn(p, BOOK, BOOK_KEY, "SKT_LeftHandSocket"); later(() => { if (now() >= h.trailUntil) propOff(p, BOOK_KEY); }, ms); }
-  send(p, "pktr:compass", { ms, book: !riding, game: !!trailFx() });
+  send(p, "pktr:compass", { ms, book: !riding, game: !!trailFx(), goal: navOf(h, at, t).mode === "point" ? goalOf(h) : null });
   return true;
 }
 function endHunt(p, h, keepChest) {
@@ -708,6 +715,10 @@ onClient("pktr:compass", (p, d) => compass(p, d.riding === true));
 // ผลเช็กฝั่งเกม หลัง /treasurecheck
 onClient("pktr:report", (p, d) => {
   if ((watchers.get(p.id) || 0) <= now()) return;
+  if (d.guide) {
+    const G = { ok: `OK - the game's gold line started after ${num(d.sec, 0, 60, 0).toFixed(1)}s`, old: "NOT AVAILABLE - the server and your game need ArcaneMP 1.19.0 or newer", refused: "FAIL - the game refused the route", nopath: "FAIL - the game found no path here, try another place" };
+    return say(p, `Charmed Compass: ${Object.prototype.hasOwnProperty.call(G, d.guide) ? G[d.guide] : "FAIL"}`);
+  }
   const f = (v) => (v === true ? "OK" : "FAIL");
   say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - gold line ${f(d.screen)} - ground scan ${f(d.ground)}`);
   const c = (v) => int(v, 0, 999, 0);
