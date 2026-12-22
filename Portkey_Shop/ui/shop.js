@@ -17,6 +17,7 @@ function renderBuy() {
       <span class="muted">${it.limited ? `เหลือ ${it.qty}` : "ไม่จำกัด"} · มีอยู่ ${it.owned}/${it.maxStack}</span>
       <div class="row" style="justify-content:center">
         <input type="number" min="1" value="1" style="width:56px" id="q-${PK.esc(it.itemId)}">
+        <button class="btn alt" data-buymax="${PK.esc(it.itemId)}" title="ใส่จำนวนมากที่สุดที่ซื้อได้" ${out || full ? "disabled" : ""}>สูงสุด</button>
         <button class="btn" data-buy="${PK.esc(it.itemId)}" ${out || full ? "disabled" : ""}>${out ? "หมด" : full ? "เต็ม" : "ซื้อ"}</button>
       </div>
     </div>`;
@@ -24,22 +25,37 @@ function renderBuy() {
 }
 
 function renderSell() {
-  const list = data.buy.filter((it) => it.owned > 0);
-  if (!list.length) return `<div class="muted">ในกระเป๋ายังไม่มีของที่ร้านนี้รับซื้อ</div>`
-    + `<div class="muted" style="margin-top:6px">ร้านรับซื้อ: ${data.buy.map((it) => `${PK.esc(it.label)} (${it.price} ${PK.esc(data.currency)})`).join(" · ")}</div>`;
-  return list.map((it) => `
-    <div class="card">
+  // v1.6.0 ขึ้นของที่ร้านรับซื้อครบทุกอย่าง · ไม่มีในตัว = 0 ชิ้น (จาง กดไม่ได้) · ที่มีขึ้นก่อน
+  const list = data.buy.slice().sort((a, b) => (b.owned > 0 ? 1 : 0) - (a.owned > 0 ? 1 : 0));
+  return list.map((it) => {
+    const none = !(it.owned > 0), off = none || it.left === 0;
+    return `
+    <div class="card${none ? " none" : ""}">
       ${PK.iconHtml(it)}
       <b>${PK.esc(it.label)}</b>
       <span class="sellp">รับซื้อชิ้นละ ${it.price} ${PK.esc(data.currency)}</span>
       <div class="desc">${PK.esc(it.desc || "")}</div>
-      <span class="muted">มีอยู่ ${it.owned} ชิ้น${it.left !== null && it.left !== undefined ? ` · วันนี้ขายได้อีก ${it.left} ชิ้น` : ""}</span>
+      <span class="muted">มีอยู่ ${it.owned || 0} ชิ้น${it.left !== null && it.left !== undefined ? ` · วันนี้ขายได้อีก ${it.left} ชิ้น` : ""}</span>
       <div class="row" style="justify-content:center">
-        <input type="number" min="1" max="${it.owned}" value="1" style="width:56px" id="s-${PK.esc(it.itemId)}">
-        <button class="btn" data-sell="${PK.esc(it.itemId)}" ${it.left === 0 ? "disabled" : ""}>ขาย</button>
-        <button class="btn alt" data-sellall="${PK.esc(it.itemId)}" title="ขายทั้งหมดที่ขายได้" ${it.left === 0 ? "disabled" : ""}>ทั้งหมด</button>
+        <input type="number" min="1" max="${it.owned || 0}" value="${none ? 0 : 1}" style="width:56px" id="s-${PK.esc(it.itemId)}" ${none ? "disabled" : ""}>
+        <button class="btn alt" data-sellmax="${PK.esc(it.itemId)}" title="ใส่จำนวนมากที่สุดที่ขายได้" ${off ? "disabled" : ""}>สูงสุด</button>
+        <button class="btn" data-sell="${PK.esc(it.itemId)}" ${off ? "disabled" : ""}>ขาย</button>
       </div>
-    </div>`).join("");
+    </div>`;
+  }).join("");
+}
+// v1.6.0 จำนวนมากที่สุดที่ซื้อ/ขายได้ (กดแล้วแค่ใส่เลข ยังไม่ซื้อ/ขาย)
+function buyMax(it) {
+  const caps = [Math.max(0, (it.maxStack || Infinity) - (it.owned || 0))];
+  if (it.limited) caps.push(Math.max(0, it.qty || 0));
+  if (it.price > 0) caps.push(Math.floor((Number(data.money) || 0) / it.price));
+  if (it.weight > 0 && data.maxWeight > 0) caps.push(Math.floor(Math.max(0, data.maxWeight - data.weight) / it.weight));
+  const n = Math.min(...caps);
+  return Number.isFinite(n) ? n : 999;
+}
+function sellMax(it) {
+  const n = Math.max(0, it.owned || 0);
+  return it.left !== null && it.left !== undefined ? Math.min(n, it.left) : n;
 }
 
 function render() {
@@ -71,9 +87,14 @@ document.addEventListener("click", (e) => {
     PK.send("pk:sell", { shopId: data.id, itemId: b.dataset.sell, qty });
     return;
   }
-  if (b.dataset.sellall) {
-    const it = data.buy.find((x) => x.itemId === b.dataset.sellall);
-    if (it && it.owned > 0) PK.send("pk:sell", { shopId: data.id, itemId: it.itemId, qty: "all" });
+  if (b.dataset.buymax) {
+    const it = data.stock.find((x) => x.itemId === b.dataset.buymax);
+    if (it) $(`q-${it.itemId}`).value = Math.max(1, buyMax(it));
+    return;
+  }
+  if (b.dataset.sellmax) {
+    const it = data.buy.find((x) => x.itemId === b.dataset.sellmax);
+    if (it) $(`s-${it.itemId}`).value = Math.max(1, sellMax(it));
   }
 });
 

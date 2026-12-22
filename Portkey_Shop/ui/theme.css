@@ -44,6 +44,7 @@ label { color: var(--muted); font-size: 12px; }
 .muted { color: var(--muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
 .card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; }
+.card.none { opacity: .45; }   /* v1.6.0 แท็บขาย: ของที่ไม่มีในตัว */
 .card.empty { opacity: .3; min-height: 120px; justify-content: center; }
 .icon { font-size: 38px; line-height: 1; }
 .pic { width: 52px; height: 52px; object-fit: contain; }
