@@ -10,7 +10,7 @@
 //   ลำดับ: ยังไม่คัดบ้าน (มักเกิ้ล) เข้าร้านไม่ได้ › คัดบ้าน › ซื้อไม้ › ร่ายเวทได้ (ล็อกคาถาผ่าน Portkey_Skills 1.5.0+)
 // - v1.3.0 ไม้เลือกเจ้าของ (ui/wand-quiz.html): intro 3 หน้า › แบบทดสอบสุ่มจากคลังคำถาม › ไม้เลือกคุณ › รับไม้ = จ่าย + ได้ไม้ทันที
 //   ผลคำนวณที่เซิร์ฟ (ผู้เล่นเห็นแค่คำถาม) · ได้ผลแล้วทำใหม่ไม่ได้ · ราคาเป็นเงินหรือไอเท็มก็ได้ · แอดมินล้างผลรายตัวละครได้
-//   รหัสทรง/ด้ามนับจาก 0 ตามเกม (T000-T007, H000-H013, สี M00-M02) · ไม้ที่ได้หน้าตาเริ่มต้น Classic สีเทาอมน้ำตาล (T001_M02)
+//   รหัสทรง/ด้ามนับจาก 0 ตามเกม (T000-T007, H000-H013, สี M00-M02) · ไม้ที่ได้หน้าตาเริ่มต้น Classic สีดำ (T001_M01) · เดิมสีเทาอมน้ำตาล (T001_M02)
 // - หน้าร้านไม้ (ui/wand-shop.html): เลือกทรงไม้ / ด้าม / ชนิดไม้ / แกน · ราคา = ราคาทรง + ราคาด้าม
 //   ซื้อครั้งแรก = ได้ไม้หน้าตาตามที่เลือก · มีไม้แล้ว = ได้ไอเทมสกินไม้เข้ากระเป๋า คลิกขวาใส่/ถอด ใช้แล้วไม่หาย
 //   เปลี่ยนไม้ในมือด้วย player.setLook (look.wandStyle = แถวในตาราง DT_CustomWandStyle ของเกม)
@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -171,7 +171,7 @@ const TRAITS = { B: "กล้าหาญ", L: "ซื่อสัตย์", W
 const WOOD_TRAITS = "WK,KL,AK,SL,BS,WK,BS,WL,LW,AB,WK,BA,KB,SA,AW,AL,LB,SB,SA,KL,BK,LS,BW,AB,AW,KL,WS,LS,BW,BA,LK,WA,BS,WB,WA,WS,KW,AS".split(",");
 const CORE_TRAITS = ["LK", "BW", "AS"];   // ขนหางยูนิคอร์น · ขนนกฟีนิกซ์ · เอ็นหัวใจมังกร
 const QUIZ_FLEX = ["ยืดหยุ่นมาก", "ยืดหยุ่น", "สะบัดดี", "นุ่มนวลพอดี", "แข็ง", "แข็งตึง", "ไม่ยอมงอเลย"];
-const START_LOOK = "T001_M02";   // ไม้ที่ได้ตอนรับ: ทรง Classic สีเทาอมน้ำตาล (ด้ามและทรงอื่นซื้อเป็นสกินที่ร้าน)
+const START_LOOK = "T001_M01";   // v1.4.2 ไม้ที่ได้ตอนรับ: ทรง Classic สีดำ (ลองในเกมแล้ว) · เดิม T001_M02 หน้าตาเหมือนไม้พื้นฐาน (ด้ามและทรงอื่นซื้อเป็นสกินที่ร้าน)
 // คลังคำถามตั้งต้น [คำถาม, [[ตัวเลือก, นิสัย], ...]] · แอดมินแก้ได้ที่เมนู Home › ร้านไม้กายสิทธิ์ › ❓ คำถาม
 const DEFAULT_QUESTIONS = [
   ["เพื่อนโดนกลั่นแกล้งต่อหน้าคุณ คุณจะ…", [["เข้าไปขวางทันที", "B"], ["ไปตามอาจารย์มาช่วย", "L"], ["หาทางให้คนแกล้งเลิกเองโดยไม่ต้องทะเลาะ", "W"], ["จำหน้าไว้ แล้วค่อยเอาคืนทีหลัง", "A"]]],
@@ -279,6 +279,16 @@ function clampNum(v, lo, hi, d) { const n = Number(v); return Number.isFinite(n)
 function cleanName(s) { return String(s == null ? "" : s).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60); }
 fixConfig();
 fixCodeBase();
+// v1.4.2 ไม้เริ่มต้นเปลี่ยนจาก T001_M02 เป็น T001_M01 (สีดำ): คนที่ได้ไปแล้วและไม่ได้ใส่สกิน เปลี่ยนให้ครั้งเดียว
+function fixStartLook() {
+  if (cfg.startLook === START_LOOK) return 0;
+  let n = 0;
+  for (const st of Object.values(students)) if (st && st.wand && st.wand.style === "T001_M02" && !st.skin) { st.wand.style = START_LOOK; n++; }
+  if (n) { save("students"); console.log(`[${RES}] v1.4.2: ${n} wand(s) moved to the new starting look ${START_LOOK}`); }
+  cfg.startLook = START_LOOK; save("config");
+  return n;
+}
+fixStartLook();
 
 // ---------------------------------------------------------------------
 // ตัวละคร (ผูกข้อมูลกับเลขตัวละคร ไม่ใช่ player id)
@@ -464,7 +474,7 @@ function quizDone(player, answers) {
   refreshPages();
   return { ok: true };
 }
-/** กดรับไม้: จ่าย › ได้ไม้ (หน้าตาเริ่มต้น T001_M02) › ปลดคาถา */
+/** กดรับไม้: จ่าย › ได้ไม้ (หน้าตาเริ่มต้น START_LOOK) › ปลดคาถา */
 function claimWand(player) {
   const s = stu(player, true);
   if (!s) return { ok: false, msg: "ตัวละครยังโหลดไม่เสร็จ" };
@@ -1542,6 +1552,6 @@ Events.on("resourceStop", (name) => {
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, cfg, students, pending, api, keyOf, yearOf, isOpen, activeRounds, tickRounds, enroll, promote, promoteCheck, buyWand, openPanel, regView, wandView,
-    quizStart, quizDone, claimWand, openWandShop, watchShops, quizResult, castGate, shopView, fixCodeBase, DEFAULT_QUESTIONS, START_LOOK, virtualProvider, REG_ACT, WAND_ACT, regState, wandState, checkLines, wandCheckLines, rowName, skinItem, skinMenu, wear, spots, linkMissing, startUp, flushAll,
+    quizStart, quizDone, claimWand, fixStartLook, openWandShop, watchShops, quizResult, castGate, shopView, fixCodeBase, DEFAULT_QUESTIONS, START_LOOK, virtualProvider, REG_ACT, WAND_ACT, regState, wandState, checkLines, wandCheckLines, rowName, skinItem, skinMenu, wear, spots, linkMissing, startUp, flushAll,
     links: () => ({ adminOk, bagOk, dormOk, bookOk, skillsOk }) };
 }

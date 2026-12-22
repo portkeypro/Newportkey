@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -205,6 +205,7 @@ const soldToday = (player, shopId, itemId) => soldBook(player).n[`${shopId}:${it
 function signOf(shop) {
   const g = shop.signCfg || {};
   return {
+    show: g.show !== false,   // v1.4.1 ปิดป้ายเหนือหัวได้ (กระดาษ "E ชื่อร้าน" ยังขึ้น)
     style: g.style === "image" ? "image" : "plain", image: imgUrl(g.image || ""), overlay: g.overlay !== false,
     text: g.text !== undefined ? g.text : shop.name, sub: g.sub !== undefined ? g.sub : (KIND_NAME[kindOf(shop)] ? KIND_NAME[kindOf(shop)] : !(shop.stock || []).length && (shop.buy || []).length ? "รับซื้อของ" : "ซื้อของ"),
     icon: imgUrl(g.icon || ""), color: hex(g.color, "#f3d98a"), height: Math.max(0, Math.min(300, Number(g.height ?? 40))),
@@ -218,6 +219,7 @@ function cleanSign(p, prev) {
   if (p.style !== undefined) g.style = p.style === "image" ? "image" : "plain";
   if (p.image !== undefined) g.image = p.image && imageInLib(p.image, "signs") ? p.image : "";
   if (p.overlay !== undefined) g.overlay = !!p.overlay;
+  if (p.show !== undefined) g.show = !!p.show;
   if (p.text !== undefined) g.text = String(p.text).slice(0, 40);
   if (p.sub !== undefined) g.sub = String(p.sub).slice(0, 40);
   if (p.icon !== undefined) g.icon = p.icon && imageInLib(p.icon) ? p.icon : "";
@@ -300,7 +302,7 @@ function readSignLook() {
 function pushMe(player) {
   send(player, "pkshop:me", {
     key: settings.keys.shop, shopRangeCm: settings.shopRangeM * 100,
-    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, areaId: s.areaId, sign: signOf(s) })),
+    shops: shopsData.list.map((s) => { const g = signOf(s); return { id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, areaId: s.areaId, sign: g.show ? g : null }; }),
     signRangeCm: Math.round(signLook.rangeM * 100), signFadePct: signLook.fadePct,
   });
 }

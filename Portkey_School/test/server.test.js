@@ -572,7 +572,7 @@ test("รับไม้: จ่าย 7 ได้ไม้ทรง Classic ส
   fromClient("pkschool:claim", alice, {});
   assert.match(last(alice, "pkschool:done").msg, new RegExp(r.wood));
   assert.strictEqual(gal.get(alice.id), 3);
-  assert.strictEqual(S.students.c101.wand.style, "T001_M02");
+  assert.strictEqual(S.students.c101.wand.style, "T001_M01", "v1.4.2 ไม้เริ่มต้น Classic สีดำ");
   assert.ok(!S.students.c101.wandResult);
   assert.strictEqual(blocked(alice), "");
   assert.ok(castRefresh > n);
@@ -635,10 +635,23 @@ test("แอดมินแก้คลังคำถาม: เพิ่ม �
   wand("saveRule", { draw: 5 });
 });
 
+test("v1.4.2 ไม้เริ่มต้นเปลี่ยนเป็น T001_M01: คนที่ได้ T001_M02 (ไม่ใส่สกิน) เปลี่ยนให้ครั้งเดียว", () => {
+  const st = S.students.c101, keep = { style: st.wand.style, skin: st.skin };
+  st.wand.style = "T001_M02"; st.skin = "";
+  S.students.zz = { name: "skinned", wand: { style: "T001_M02" }, skin: "T004_M00" };
+  delete S.cfg.startLook;
+  assert.strictEqual(S.fixStartLook(), 1);
+  assert.strictEqual(st.wand.style, "T001_M01");
+  assert.strictEqual(S.students.zz.wand.style, "T001_M02", "ใส่สกินอยู่ = ไม่แตะ");
+  st.wand.style = "T001_M02";
+  assert.strictEqual(S.fixStartLook(), 0, "ทำครั้งเดียว");
+  delete S.students.zz; st.wand.style = keep.style; st.skin = keep.skin;
+});
+
 test("รหัสไม้นับจาก 0 ตามเกม · ไฟล์ตั้งค่าเก่า (นับจาก 1) เลื่อนให้เองครั้งเดียว", () => {
   assert.strictEqual(S.cfg.wandStyles[0].colors[0].code, "T000_M00");
   assert.strictEqual(S.cfg.wandHandles[13].colors[2].code, "H013_M02");
-  assert.strictEqual(S.START_LOOK, "T001_M02");
+  assert.strictEqual(S.START_LOOK, "T001_M01");
   const keep = JSON.stringify({ s: S.cfg.wandStyles, h: S.cfg.wandHandles, b: S.cfg.codeBase });
   const st = S.students.c101, old = st.wand.style;
   delete S.cfg.codeBase;
@@ -657,7 +670,7 @@ test("/checkwand บอกไม้ในมือว่าตรงไหม", 
   chat.length = 0;
   fire("chatCommand", alice, "/checkwand", "checkwand");
   const t = chat.map(([, x]) => x).join("\n");
-  assert.match(t, new RegExp(`v${S.VERSION.replace(/\./g, "\\.")}`)); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Classic Gray-Brown/); assert.match(t, /ร่ายเวท: ✅ ได้/);
+  assert.match(t, new RegExp(`v${S.VERSION.replace(/\./g, "\\.")}`)); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Classic Black/); assert.match(t, /ร่ายเวท: ✅ ได้/);
   assert.ok(!last(alice, "pkschool:askids"));
   // v1.4.1 NPC ที่ยืนอยู่จริงในร้านไม้
   const w1 = shopList.find((x) => x.id === "w1");

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Shop v1.4.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Shop v1.4.1: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
 // v1.1.0 ประเภทร้าน: 🛒 ร้านขายของ / 👗 ร้านชุด (ชุดที่ขายตั้งที่หน้า 👗 ร้านชุด ของ Portkey_Clothes)
 // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + 🪄 ร้านไม้กายสิทธิ์ (ตั้งราคา/คำถามที่ Home › ร้านไม้กายสิทธิ์ ของ Portkey_School)
 // เมนูทางซ้าย: 🏪 ร้านค้า · 📦 เติมสต็อก · ⚙️ ตั้งค่าร้าน
@@ -151,6 +151,7 @@
         <div class="col"><label>NPC คนขาย</label>${npcField("shop-npc", d.npc, d.kind || "", !manage, d.npcNow || "")}</div></div>
       <div class="col"><label>ระบบร้าน</label>${kindSel(d.kind || "", 'id="shop-kind" data-shop-kind="1"', dis)}</div>${kindNote(d.kind || "")}</div>
       <div class="box"><h3>ป้ายเหนือหัว NPC</h3>
+      <label class="perm" style="font-size:13px"><input type="checkbox" data-shop-sg="show" ${g.show !== false ? "checked" : ""} ${dis}> แสดงป้ายเหนือหัว (ปิดแล้วกระดาษ "E ชื่อร้าน" ตอนเดินเข้าใกล้ยังขึ้น)</label>
       <div class="col"><label>สไตล์ป้าย</label><div class="styles">
         <button class="st ${g.style === "plain" ? "on" : ""}" data-shop-sgstyle="plain" ${dis}>ป้ายธรรมดา</button>
         <button class="st ${g.style === "image" ? "on" : ""}" data-shop-sgstyle="image" ${dis}>นำเข้าป้าย (เลือกรูป)</button></div></div>

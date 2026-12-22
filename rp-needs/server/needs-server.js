@@ -81,6 +81,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     for (const st of online.values()) {
       const minutes = (t - st.last) / 60000;
       st.last = t;
+      if (st.frozen) continue;   // v1.8.0 แอดมินเปิดอมตะ = ข้าวน้ำไม่ลด
       update(st, core.tick(st.needs, minutes, cfg, { resting: st.resting }));
       if (st.resting && st.needs.energy >= 100) {
         st.resting = false;
@@ -152,6 +153,9 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     add(player, stat, amount) { const st = online.get(bridge.key(player)); if (st) update(st, core.addStat(st.needs, stat, amount)); },
     consume(player, itemId) { const st = online.get(bridge.key(player)); if (st) consume(st, itemId); },
     setResting(player, on) { const st = online.get(bridge.key(player)); if (st) st.resting = !!on; },
+    // v1.8.0 หยุดลดค่า (ใช้กับโหมดอมตะของ sixski-admin) · หายเองตอนออกเกม
+    setFrozen(player, on) { const st = online.get(bridge.key(player)); if (!st) return false; st.frozen = !!on; return true; },
+    isFrozen(player) { const st = online.get(bridge.key(player)); return !!(st && st.frozen); },
     _tickAll: tickAll,
     _statusAll: statusAll,
     _saveAll: saveAll,
@@ -216,6 +220,8 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
         add: (player, stat, amount) => api.add(player, stat, amount),
         consume: (player, itemId) => api.consume(player, itemId),
         setResting: (player, on) => api.setResting(player, on),
+        setFrozen: (player, on) => api.setFrozen(player, on),
+        isFrozen: (player) => api.isFrozen(player),
         // เติมค่าหลายอย่างพร้อมกัน เช่น refill(player, ["food", "water"]) = เต็ม 100
         getConfig: () => getConfig(),
         setHudSuppressed: (on) => api.setHudSuppressed(on),

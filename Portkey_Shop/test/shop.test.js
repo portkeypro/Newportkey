@@ -300,6 +300,21 @@ t("v1.4.0 wand shop NPC is always Gerbold Ollivander (old file fixed at start, e
   eq(last(p3, "pkshop:me").shops[0].name, "Shop");
 });
 
+// ---------------- v1.4.1 ปิดป้ายเหนือหัวได้ ----------------
+t("v1.4.1 sign can be hidden per shop (paper prompt still gets the name)", () => {
+  const { w, act } = setup();
+  const p3 = w.mkP(3); w.shop.client["pkshop:hello"](p3, {});
+  yes(!!last(p3, "pkshop:me").shops[0].sign, "ค่าเริ่มต้นแสดงป้าย");
+  act("shopEdit", { id: "s1", signCfg: { show: false } });
+  w.shop.client["pkshop:hello"](p3, {});
+  const me = last(p3, "pkshop:me").shops[0];
+  eq(me.sign, null); eq(me.name, "Shop");
+  eq(w.pages.find((x) => x.id === "shop").state(w.mkP(1)).shops[0].sign.show, false);
+  act("shopEdit", { id: "s1", signCfg: { show: true } });
+  w.shop.client["pkshop:hello"](p3, {});
+  yes(!!last(p3, "pkshop:me").shops[0].sign);
+});
+
 // ---------------- v1.0.2 กันโกง: จำกัดความถี่ ----------------
 t("v1.0.2: sell spammed 25 times → only 20 go through, watcher told once", () => {
   const { w, p, a } = setup({ buy: [{ itemId: "fang", price: 1 }] });

@@ -88,10 +88,13 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.click('[data-shop-edit="s1"]');
   await page.selectOption("#shop-kind", "wand");
   ok("v1.3.0 wand shop hides stock + buy boxes", !(await page.textContent("#content")).includes("สินค้าในร้าน"));
+  ok("v1.4.1 sign show switch is there", !!(await page.$('[data-shop-sg="show"]')) && (await page.isChecked('[data-shop-sg="show"]')));
+  await page.click('[data-shop-sg="show"]');
   ok("v1.4.0 wand shop NPC fixed to Ollivander (no dropdown)", !(await page.$("#shop-npc")) && (await page.textContent("#content")).includes("Gerbold Ollivander (ร้านไม้กายสิทธิ์ใช้ตัวนี้เสมอ)"));
   await page.click('[data-shop-save="1"]');
   const sv = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopEdit").pop();
   ok("v1.3.0 save sends kind wand", sv && sv[2].kind === "wand", JSON.stringify(sv && sv[2].kind));
+  ok("v1.4.1 unticked sign switch is saved as show=false", sv && sv[2].signCfg && sv[2].signCfg.show === false, JSON.stringify(sv && sv[2].signCfg));
   await page.click('[data-shop-back="1"]');
 
   // เติมสต็อก
