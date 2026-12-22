@@ -123,7 +123,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.12.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.13.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -1026,6 +1026,69 @@ test("v1.10.0 หลายหม้อต่อโต๊ะ: เพิ่ม/เ
   const W2 = makeWorld(dir);
   assert.strictEqual(W2.api().stations()[0].pots.length, 2, "kept after restart");
   assert.deepStrictEqual(W.errors, []);
+});
+
+test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิบเดิมก่อนตั้ง · เลือกไอเท็มจากกระเป๋า · จำนวน · เวลา/ขวด/ผล · ปิดสูตร · กลับค่าเดิม · โหลดใหม่", () => {
+  const dir = tmp();
+  const { W, p } = setup({ dir, bagOpts: { catalog: { food_apple: { label: "แอปเปิล", icon: "🍎" }, food_bread: { label: "ขนมปัง" } } } });
+  const u = W.player(2, "u1", "User", { x: 0, y: 0, z: 0 });
+  assert.ok(W.admin(u, "recipeEdit", { id: "wiggenweld", secs: 5 }).error, "no perm");
+  const pg = W.page();
+  let st = pg.state(p);
+  const wig = () => pg.state(p).recipes.find((r) => r.id === "wiggenweld");
+  // ก่อนตั้ง: สูตรเดิมครบ วัตถุดิบเดิมขึ้นอยู่แล้ว + ค่าเดิมไว้เทียบ
+  assert.strictEqual(st.recipes.length, 8);
+  assert.strictEqual(JSON.stringify(wig().ings.map((g) => [g.id, g.n, g.item])), JSON.stringify([["horklump", 1, "bait_horklump"], ["dittany", 1, "ing_dittany"]]));
+  assert.ok(wig().def.ings.includes("×1") && wig().def.secs === 60 && wig().changed === false, JSON.stringify(wig().def));
+  assert.ok(st.isearch.total > 10 && st.ingMax === 4);
+  // ค้นไอเท็มในกระเป๋า
+  W.admin(p, "itemSearch", { q: "แอป" });
+  assert.strictEqual(JSON.stringify(pg.state(p).isearch.list.map((x) => x[0])), JSON.stringify(["food_apple"]));
+  // ใส่ไอเท็มจากกระเป๋าเป็นวัตถุดิบ · กดซ้ำ = +1 · จำนวน
+  assert.strictEqual(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_apple" }), "บันทึกแล้ว");
+  W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_apple" });
+  let g = wig().ings.find((x) => x.item === "food_apple");
+  assert.ok(g && g.n === 2 && g.label === "แอปเปิล", JSON.stringify(wig().ings));
+  W.admin(p, "recipeEdit", { id: "wiggenweld", ing: "horklump", n: 3 });
+  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "nope_item" }).error);
+  W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_bread" });
+  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "bait_leech" }).error.includes("4"), "max 4");
+  // เวลา ขวด ผล
+  W.admin(p, "recipeEdit", { id: "wiggenweld", secs: 30, yield: 2, heal: 500, mana: -20, energy: 999, cure: true });
+  const w = wig();
+  assert.strictEqual(JSON.stringify([w.secs, w.yield, w.effects]), JSON.stringify([30, 2, { heal: 500, mana: -20, energy: 100, cure: 1 }]));
+  assert.ok(w.changed && w.def.secs === 60, "still shows default");
+  // ปรุงจริงด้วยวัตถุดิบใหม่
+  const B = W.bag();
+  B.give(p, "food_apple", 2); B.give(p, "bait_horklump", 3); B.give(p, "ing_dittany", 1); B.give(p, "food_bread", 1);
+  W.client(p, "pkpot:open", { id: "st1" });
+  const card = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
+  assert.ok(card.can && card.ings.length === 4 && card.secs === 30, JSON.stringify(card));
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.strictEqual(B.count(p, "food_apple"), 0);
+  assert.strictEqual(B.count(p, "bait_horklump"), 0);
+  // เอาออก · ห้ามเหลือ 0
+  for (const k of ["horklump", "dittany", "food_bread"]) W.admin(p, "recipeEdit", { id: "wiggenweld", ing: wig().ings.find((x) => x.id === k || x.item === k).id, n: 0 });
+  assert.strictEqual(wig().ings.length, 1);
+  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", ing: wig().ings[0].id, n: 0 }).error.includes("อย่างน้อย"));
+  // ปิดสูตร = ไม่ขึ้นในการ์ด แต่ยังอยู่ในแท็บ
+  W.admin(p, "recipeEdit", { id: "felix", off: true });
+  W.client(p, "pkpot:open", { id: "st1" });
+  assert.ok(!W.last(p, "pkpot:ui").recipes.some((r) => r.id === "felix"));
+  assert.ok(pg.state(p).recipes.find((r) => r.id === "felix").off);
+  // คำอธิบายยาในกระเป๋าอัปเดต
+  assert.ok(B.catalog.potion_wiggenweld.desc.includes("เลือด +500"), B.catalog.potion_wiggenweld.desc);
+  // โหลดใหม่ยังอยู่
+  W.flush && W.flush();
+  const R2 = setup({ dir, bagOpts: { catalog: { food_apple: { label: "แอปเปิล" } } } });
+  const w2 = R2.W.page().state(R2.p).recipes.find((r) => r.id === "wiggenweld");
+  assert.strictEqual(JSON.stringify([w2.secs, w2.yield, w2.ings.map((x) => x.item)]), JSON.stringify([30, 2, ["food_apple"]]));
+  // กลับค่าเดิม
+  R2.W.admin(R2.p, "recipeEdit", { id: "wiggenweld", reset: true });
+  const w3 = R2.W.page().state(R2.p).recipes.find((r) => r.id === "wiggenweld");
+  assert.strictEqual(JSON.stringify([w3.secs, w3.yield, w3.ings.map((x) => x.id), w3.changed]), JSON.stringify([60, 1, ["horklump", "dittany"], false]));
+  assert.ok(R2.W.admin(R2.p, "recipeEdit", { id: "nope" }).error);
+  assert.strictEqual(W.errors.length + R2.W.errors.length, 0, JSON.stringify(W.errors));
 });
 
 let pass = 0;

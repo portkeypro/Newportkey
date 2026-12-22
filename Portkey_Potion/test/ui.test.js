@@ -9,7 +9,7 @@ const R = (id, label, cat, can, ings, extra) => ({ id, label, en: `${id} Potion`
 const ing = (id, label, have) => ({ id, label, icon: "🌿", img: `${IMG}ing_${id}.webp`, have, need: 1 });
 const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
   recipes: [R("wiggenweld", "ยาวิกเกนเวลด์", "heal", false, [ing("horklump", "น้ำฮอร์คลัมป์", 0), ing("dittany", "ใบดิตตานี", 0)]),
-    R("edurus", "ยาอีดูรัส", "fight", true, [ing("ashwinder", "ไข่", 3)]), R("maxima", "ยาแม็กซิมา", "fight", true, []), R("focus", "ยาโฟกัส", "heal", true, []),
+    R("edurus", "ยาอีดูรัส", "fight", true, [ing("ashwinder", "ไข่", 3)]), R("maxima", "ยาแม็กซิมา", "fight", true, []), R("focus", "ยาโฟกัส", "heal", true, [ing("lacewing", "แมลงปีกลูกไม้", 1), ing("fluxweed", "หญ้าฟลักซ์วีด", 1), ing("dugbog", "เกล็ดดั๊กบ็อก", 1), ing("apple", "แอปเปิลยาวมากๆ ชื่อยาว", 1)]),
     R("invisibility", "ยาล่องหน", "sp", true, []), R("thunderbrew", "ยาธันเดอร์บรูว์", "fight", true, []), R("felix", "ยาเฟลิกซ์", "sp", true, []),
     { ...R("custom", "ยาพิเศษ", "sp", true, [{ id: "q", label: "Q", icon: "❓", img: "", have: 0, need: 1 }]), img: "/broken/x.webp", icon: "🧫" }],
   brews: [{ i: 0, recipe: "focus", label: "ยาโฟกัส", icon: "🔮", img: `${IMG}pot_focus.webp`, qty: 1, left: 30, total: 150 }] };
@@ -34,6 +34,10 @@ const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
     const b = await page.$eval("#panel", (e) => e.getBoundingClientRect().toJSON());
     assert.ok(b.width > 1500 && b.width <= 1920 && Math.abs(b.x + b.width / 2 - 960) < 2, JSON.stringify(b));
     assert.ok(await page.evaluate(() => getComputedStyle(document.getElementById("panel")).backgroundImage.includes("station_frame.webp")));
+  });
+  await check("v1.13.0 card with 4 ingredients: all rows inside the card", async () => {
+    const r = await page.evaluate(() => { const c = document.querySelector('.card[data-r="focus"]'); const cb = c.getBoundingClientRect(); const ig = [...c.querySelectorAll(".ig")]; return { n: ig.length, bottom: Math.max(...ig.map((e) => e.getBoundingClientRect().bottom)), cb: cb.bottom }; });
+    assert.ok(r.n === 4 && r.bottom <= r.cb + 0.5, JSON.stringify(r));
   });
   await check("7 cards in the frame, page arrows for the 8th, first brewable selected", async () => {
     assert.strictEqual(await page.$$eval(".card", (e) => e.length), 7);

@@ -43,6 +43,7 @@
   .ig img, .ig .ie { width: 19px; height: 19px; object-fit: contain; flex: none; font-size: 14px; line-height: 19px; text-align: center; }
   .ig span.n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ig b { font-weight: 700; color: #8fe07a; }
+.card.many .ig { height: 15px; font-size: 12px; } .card.many .ig img, .card.many .ig .ie { width: 15px; height: 15px; line-height: 15px; font-size: 12px; } /* v1.13.0 วัตถุดิบ 4 ชนิด */
   .ig.miss b { color: #ff6a5a; }
   .cbtn { height: 26px; text-align: center; font-weight: 700; font-size: 15px; line-height: 26px; color: #e8d29c; text-shadow: 0 1px 2px #000; cursor: pointer; border-radius: 4px; }
   .cbtn:hover { color: #fff; background: rgba(233,196,106,.12); }
@@ -223,7 +224,7 @@
     if (!sel || !D.recipes.some((r) => r.id === sel)) { const c = list.find((r) => r.can) || list[0] || D.recipes[0]; sel = c ? c.id : null; }
     $("cards").innerHTML = list.slice(page * 7, page * 7 + 7).map((r, i) => {
       const [x, y, w] = SLOTS[i], [bx, by, bw] = BTNS[i], on = r.id === sel;
-      return `<div class="ab card ${on ? "sel" : ""}" data-r="${esc(r.id)}" style="left:${x}px;top:${y}px;width:${w}px">${pic(r, "bt")}<div class="cb"><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div><div class="mt">⏱ ${fmtT(r.secs)} &nbsp;⌛ ${r.yield} ขวด${r.fx ? ` · ${esc(r.fx)}` : ""}</div>${ingRows(r)}</div></div>
+      return `<div class="ab card ${on ? "sel" : ""}${(r.ings || []).length >= 4 ? " many" : ""}" data-r="${esc(r.id)}" style="left:${x}px;top:${y}px;width:${w}px">${pic(r, "bt")}<div class="cb"><div class="nm">${esc(r.label)}</div><div class="en">${esc(r.en)}</div><div class="mt">⏱ ${fmtT(r.secs)} &nbsp;⌛ ${r.yield} ขวด${r.fx ? ` · ${esc(r.fx)}` : ""}</div>${ingRows(r)}</div></div>
         <div class="ab cbtn ${on ? "on" : ""}" data-r="${esc(r.id)}" style="left:${bx}px;top:${by}px;width:${bw}px">${on ? "✓ เลือกอยู่" : "เลือก"}</div>`;
     }).join("") || `<div class="ab empty" style="left:181px;top:240px;width:862px">ไม่มีสูตรในหมวดนี้</div>`;
     drawDet(); drawBrews();

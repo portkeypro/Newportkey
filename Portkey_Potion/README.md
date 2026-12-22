@@ -48,7 +48,7 @@ Horklump Juice, Lacewing Flies, Leech Juice ใช้ชิ้นเดียว
 รูปยา/วัตถุดิบ/หม้อจากชุด Hogwarts Icons อยู่ที่ `ui/img` · เปิด resource แล้วคัดลอกไป `Portkey_Bag/ui/img/items/pkpot_*` และตั้งให้ไอเท็มที่ยังไม่มีรูป · เปลี่ยนรูปได้ในเมนูกระเป๋าตามปกติ
 
 ## ข้อมูล
-`data\Portkey_Potion\config.json` (โต๊ะ สูตร วัตถุดิบ เวลา ผลตอนดื่ม แก้แล้ว restart Portkey_Potion) · `players.json` (ยาที่กำลังปรุงของแต่ละตัวละคร)
+สูตรแก้ได้ที่ ADMIN › 🧪 ปรุงยา › 📜 สูตร (v1.13.0) · `data\Portkey_Potion\config.json` (โต๊ะ สูตร วัตถุดิบ เวลา ผลตอนดื่ม แก้แล้ว restart Portkey_Potion) · `players.json` (ยาที่กำลังปรุงของแต่ละตัวละคร)
 
 ## เทส
 `node Portkey_Potion/test/server.test.js` · `node Portkey_Potion/test/client.test.js`
