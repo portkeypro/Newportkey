@@ -20,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.5\.0 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.5\.1 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -174,7 +174,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.5\.0/.test(txt), txt);
+  yes(/ฟาร์ม v3\.5\.1/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -437,5 +437,24 @@ t("v3.5.0 บันทึกตั้งค่าพืช (typeSave) ลงไ�
   items(w);
   page(w).act(w.mkP(99, "Admin"), "typeSave", { ...TYPE, maxPerPlayer: 7, yieldLabel: "ผลใหม่" });
   eq(w.readData("types.json").list[0].maxPerPlayer, 7);
+});
+// ---------------- v3.5.1 ----------------
+t("v3.5.1 หน้าต่างปลูก: ลงได้ไม่ครบช่อง = บอกสาเหตุจริง (เมล็ด / จำกัดต่อคน)", () => {
+  const w = world({ farmData: base({ "types.json": { list: [{ ...TYPE, maxPerPlayer: 1 }] } }) });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry"); w.B().give(p, "seed_test", 5);
+  call(w, p, "pkfarm:open", { id: "pt1" });
+  let sd = last(p, "pkfarm:picker").seeds[0];
+  eq(sd.max, 1); eq(sd.free, 2);
+  yes(/สูงสุด 1 ต้นต่อคน ปลูกอยู่ 0/.test(sd.lim), sd.lim);
+  const w2 = world({ farmData: base() });
+  items(w2); noFert(w2);
+  const p2 = w2.mkP(1, "Harry"); w2.B().give(p2, "seed_test", 1);
+  call(w2, p2, "pkfarm:open", { id: "pt1" });
+  sd = last(p2, "pkfarm:picker").seeds[0];
+  eq(sd.max, 1); eq(sd.lim, "มีเมล็ด 1 เมล็ด");
+  const p3 = w2.mkP(2, "Ron"); w2.B().give(p3, "seed_test", 9);
+  call(w2, p3, "pkfarm:open", { id: "pt1" });
+  eq(last(p3, "pkfarm:picker").seeds[0].lim, "", "ลงครบทุกช่อง = ไม่มีข้อความ");
 });
 done();
