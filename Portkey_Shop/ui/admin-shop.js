@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Shop v1.4.1: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Shop v1.5.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
 // v1.1.0 ประเภทร้าน: 🛒 ร้านขายของ / 👗 ร้านชุด (ชุดที่ขายตั้งที่หน้า 👗 ร้านชุด ของ Portkey_Clothes)
 // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + 🪄 ร้านไม้กายสิทธิ์ (ตั้งราคา/คำถามที่ Home › ร้านไม้กายสิทธิ์ ของ Portkey_School)
 // เมนูทางซ้าย: 🏪 ร้านค้า · 📦 เติมสต็อก · ⚙️ ตั้งค่าร้าน
@@ -25,6 +25,9 @@
   const keyLabel = (k) => { k = String(k || ""); if (/^num(pad)?\d$/.test(k)) return "Num" + k.slice(-1); return k.charAt(0).toUpperCase() + k.slice(1); };
   const U = (p) => (!p || /^(https?:|\/|data:)/.test(p) ? p : ((X && X.imgBase) || "/Portkey_Bag/ui/") + p);
   const cat = () => (X && X.catalog) || {};
+  // v1.5.0 ปุ่มหมวดกรองไอเท็ม (หมวดเดียวกับเมนูกระเป๋า) · "" = ทั้งหมด · แยกกล่องสินค้า / รับซื้อ
+  const catF = { stock: "", buy: "" };
+  const inCat = (id, cf) => !cf || (cat()[id] || {}).category === cf;
 
   // ---------------- ตัวช่วย ----------------
   const CAT_LABEL = { signs: "รูปป้าย", icons: "ไอคอน" };
@@ -42,8 +45,8 @@
   // v1.0.1 hide = ไอเท็มที่แถวอื่นในรายการเดียวกันเลือกไปแล้ว (ไม่ซ้ำในร้าน)
   const usedBy = (list, skip) => new Set((list || []).filter((_, j) => j !== skip).map((x) => x.itemId));
   const dupRows = (list) => { const seen = new Set(), dup = new Set(); (list || []).forEach((x, i) => { if (seen.has(x.itemId)) dup.add(i); seen.add(x.itemId); }); return dup; };
-  const freeItem = (list) => { const used = usedBy(list, -1); return Object.keys(cat()).find((k) => !used.has(k)); };
-  const itemOptions = (sel, hide) => Object.entries(cat()).filter(([id]) => id === sel || !(hide && hide.has(id))).map(([id, it]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(it.icon || "")} ${esc(it.label)} (${esc(id)})</option>`).join("")
+  const freeItem = (list, cf = "") => { const used = usedBy(list, -1); return Object.keys(cat()).find((k) => !used.has(k) && inCat(k, cf)); };
+  const itemOptions = (sel, hide, cf = "") => Object.entries(cat()).filter(([id]) => id === sel || (!(hide && hide.has(id)) && inCat(id, cf))).map(([id, it]) => `<option value="${esc(id)}" ${id === sel ? "selected" : ""}>${esc(it.icon || "")} ${esc(it.label)} (${esc(id)})</option>`).join("")
     + (sel && !cat()[sel] ? `<option value="${esc(sel)}" selected>(ไม่มีไอเท็มนี้แล้ว) ${esc(sel)}</option>` : "");
   const npcLabel = (id) => { const f = (X.npcList || []).find(([x]) => x === id); return f ? f[1] : id; };
   function npcSelect(id, current, disabled = false) {
@@ -129,20 +132,29 @@
           <div class="col"><label>ระบบร้าน</label>${kindSel(newKind, 'id="shop-new-kind" data-shop-newkind="1"', "")}</div>${kindNote(newKind)}
           <div class="row"><button class="btn" data-shop-build="create">🎮 สร้างร้านในเกม (มีเงา NPC ให้ดู)</button></div></div>` : ""}`;
   }
-  const addBtn = (k, label, list) => { const free = !!freeItem(list), none = !Object.keys(cat()).length;
-    return `<div class="row"><button class="btn alt" data-shop-${k}="1" ${free ? "" : "disabled"}>${label}</button>${!free && !none ? `<span class="muted">ใส่ครบทุกไอเท็มแล้ว</span>` : ""}</div>`; };
+  const addBtn = (k, label, list, cf = "") => { const free = !!freeItem(list, cf), none = !Object.keys(cat()).length;
+    return `<div class="row"><button class="btn alt" data-shop-${k}="1" ${free ? "" : "disabled"}>${label}</button>${!free && !none ? `<span class="muted">${cf ? "ใส่ครบทุกไอเท็มในหมวดนี้แล้ว" : "ใส่ครบทุกไอเท็มแล้ว"}</span>` : ""}</div>`; };
+  // แถวปุ่มหมวด: เฉพาะหมวดที่มีไอเท็ม เรียงตามเมนูกระเป๋า · หมวดที่ไม่มีในรายการหมวด (เช่น ของเสมือน) รวมไว้ท้าย
+  function catChips(box) {
+    const have = new Set(Object.values(cat()).map((x) => x.category || ""));
+    const list = (X.cats || []).filter((x) => have.has(x.id));
+    if (!list.length) return "";
+    const cf = catF[box];
+    const chip = (id, label) => `<button class="pill ${cf === id ? "on" : ""}" data-shop-catf="${box}:${esc(id)}">${label}</button>`;
+    return `<div class="row chips shop-cats">${chip("", "ทั้งหมด")}${list.map((x) => chip(x.id, `${esc(x.icon || "")} ${esc(x.label)}`)).join("")}</div>`;
+  }
   function shopPanel() {
     const d = draft, g = d.sign, manage = P("shopManage"), dis = manage ? "" : "disabled";
     const c = cat();
     const sDup = dupRows(d.stock);
-    const lines = d.stock.map((l, i) => `<tr${sDup.has(i) ? ' class="dup"' : ""}><td>${thumb(c[l.itemId]?.image, c[l.itemId]?.icon, 28)}</td><td><select data-shop-sl="${i}:itemId" ${dis}>${itemOptions(l.itemId, usedBy(d.stock, i))}</select>${sDup.has(i) ? `<div class="dupx">⚠ ซ้ำกับแถวบน ลบแถวนี้ได้</div>` : ""}</td>
+    const lines = d.stock.map((l, i) => `<tr${sDup.has(i) ? ' class="dup"' : ""}><td>${thumb(c[l.itemId]?.image, c[l.itemId]?.icon, 28)}</td><td><select data-shop-sl="${i}:itemId" ${dis}>${itemOptions(l.itemId, usedBy(d.stock, i), catF.stock)}</select>${sDup.has(i) ? `<div class="dupx">⚠ ซ้ำกับแถวบน ลบแถวนี้ได้</div>` : ""}</td>
       <td><input type="number" min="0" data-shop-sl="${i}:price" value="${l.price}" ${dis}></td>
       <td><input type="checkbox" data-shop-sl="${i}:limited" ${l.limited ? "checked" : ""} ${dis}></td>
       <td>${l.limited ? `<input type="number" min="0" data-shop-sl="${i}:qty" value="${l.qty}" ${dis}>` : "∞"}</td>
       <td>${manage ? `<button class="btn bad" data-shop-delline="${i}">×</button>` : ""}</td></tr>`).join("");
     d.buy = d.buy || [];
     const bDup = dupRows(d.buy);
-    const buyLines = d.buy.map((l, i) => `<tr${bDup.has(i) ? ' class="dup"' : ""}><td>${thumb(c[l.itemId]?.image, c[l.itemId]?.icon, 28)}</td><td><select data-shop-bl="${i}:itemId" ${dis}>${itemOptions(l.itemId, usedBy(d.buy, i))}</select>${bDup.has(i) ? `<div class="dupx">⚠ ซ้ำกับแถวบน ลบแถวนี้ได้</div>` : ""}</td>
+    const buyLines = d.buy.map((l, i) => `<tr${bDup.has(i) ? ' class="dup"' : ""}><td>${thumb(c[l.itemId]?.image, c[l.itemId]?.icon, 28)}</td><td><select data-shop-bl="${i}:itemId" ${dis}>${itemOptions(l.itemId, usedBy(d.buy, i), catF.buy)}</select>${bDup.has(i) ? `<div class="dupx">⚠ ซ้ำกับแถวบน ลบแถวนี้ได้</div>` : ""}</td>
       <td><input type="number" min="0" data-shop-bl="${i}:price" value="${l.price}" ${dis}></td>
       <td><input type="number" min="0" data-shop-bl="${i}:dayLimit" value="${l.dayLimit || 0}" title="0 = ไม่จำกัด" ${dis}></td>
       <td>${manage ? `<button class="btn bad" data-shop-delbuy="${i}">×</button>` : ""}</td></tr>`).join("");
@@ -163,13 +175,13 @@
       <div class="two"><div class="col"><label>สีตัวอักษร</label><input type="color" data-shop-sg="color" value="${esc(g.color)}" ${dis}></div>
         <div class="col"><label>ความสูงเหนือหัว (ซม.)</label><input type="number" data-shop-sg="height" value="${esc(g.height)}" min="0" max="300" ${dis}></div></div>
       <div id="shop-sign-preview">${signPreviewHtml(g)}</div></div>
-      ${d.kind === "clothes" || d.kind === "wand" ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>
+      ${d.kind === "clothes" || d.kind === "wand" ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>${catChips("stock")}
       <table><tr><th></th><th>สินค้า</th><th>ราคา</th><th>จำกัด</th><th>เหลือ</th><th></th></tr>${lines || `<tr><td colspan="6" class="muted">ยังไม่มีสินค้า</td></tr>`}</table>
-      ${manage ? addBtn("addline", "+ เพิ่มสินค้าเข้าร้าน", d.stock) : ""}
+      ${manage ? addBtn("addline", "+ เพิ่มสินค้าเข้าร้าน", d.stock, catF.stock) : ""}
       <div class="muted">ต้องการเติมของที่จำกัดจำนวน ใช้เมนู "เติมสต็อก" ทางซ้าย</div></div>
-      <div class="box"><h3>💰 รับซื้อ</h3><div class="muted">ของที่ร้านนี้รับซื้อจากผู้เล่น (ราคาแยกจากราคาขาย) · ผู้เล่นขายได้ที่แท็บ 💰 ขาย ในหน้าร้าน</div>
+      <div class="box"><h3>💰 รับซื้อ</h3><div class="muted">ของที่ร้านนี้รับซื้อจากผู้เล่น (ราคาแยกจากราคาขาย) · ผู้เล่นขายได้ที่แท็บ 💰 ขาย ในหน้าร้าน</div>${catChips("buy")}
       <table><tr><th></th><th>ไอเท็ม</th><th>ราคารับซื้อ (ต่อชิ้น)</th><th>จำกัดต่อวันต่อคน (0 = ไม่จำกัด)</th><th></th></tr>${buyLines || `<tr><td colspan="5" class="muted">ร้านนี้ยังไม่รับซื้ออะไร</td></tr>`}</table>
-      ${manage ? addBtn("addbuy", "+ เพิ่มของที่รับซื้อ", d.buy) : ""}</div>`}
+      ${manage ? addBtn("addbuy", "+ เพิ่มของที่รับซื้อ", d.buy, catF.buy) : ""}</div>`}
       ${manage ? `<div class="row"><button class="btn" data-shop-save="1">บันทึกร้าน</button><button class="btn alt" data-shop-build="move">🎮 ย้ายร้านในเกม</button>
       <span style="flex:1"></span><button class="btn bad" data-shop-del="${esc(d.id)}">ลบร้าน</button></div>` : ""}`;
   }
@@ -229,7 +241,7 @@
     const d = b.dataset;
     if (!Object.keys(d).some((k) => k.startsWith("shop"))) return false;
     if (d.shopSub) { sub = d.shopSub; draft = null; render(); return true; }
-    if (d.shopEdit) { const s = X.shops.find((x) => x.id === d.shopEdit); if (s) { draft = clone(s); render(); } return true; }
+    if (d.shopEdit) { const s = X.shops.find((x) => x.id === d.shopEdit); if (s) { draft = clone(s); catF.stock = catF.buy = ""; render(); } return true; }
     if (d.shopBack) { draft = null; render(); return true; }
     if (d.shopBuild) {
       const move = d.shopBuild === "move";
@@ -239,9 +251,10 @@
       SX.toast(`${move ? "ย้ายร้าน" : "สร้างร้าน"}: เดินไปจุดที่ต้องการ กด ${keyLabel(k.add || "num0")} วาง · กด ${keyLabel(X.menuKey || "home")} ยกเลิก`);
       return true;
     }
-    if (d.shopAddline) { const first = freeItem(draft.stock); if (!first) { SX.toast(Object.keys(cat()).length ? "ใส่ครบทุกไอเท็มแล้ว" : "ยังไม่มีไอเท็ม สร้างที่ 🎒 กระเป๋า › 📦 ไอเท็ม ก่อน", false); return true; } draft.stock.push({ itemId: first, price: 10, limited: false, qty: 0 }); render(); return true; }
+    if (d.shopCatf !== undefined) { const i = d.shopCatf.indexOf(":"), box = d.shopCatf.slice(0, i), id = d.shopCatf.slice(i + 1); if (box in catF) { catF[box] = catF[box] === id ? "" : id; render(); } return true; }
+    if (d.shopAddline) { const first = freeItem(draft.stock, catF.stock); if (!first) { SX.toast(Object.keys(cat()).length ? "ใส่ครบทุกไอเท็มแล้ว" : "ยังไม่มีไอเท็ม สร้างที่ 🎒 กระเป๋า › 📦 ไอเท็ม ก่อน", false); return true; } draft.stock.push({ itemId: first, price: 10, limited: false, qty: 0 }); render(); return true; }
     if (d.shopAddbuy) {
-      const first = freeItem(draft.buy);
+      const first = freeItem(draft.buy, catF.buy);
       if (!first) { SX.toast("ใส่ครบทุกไอเท็มแล้ว", false); return true; }
       (draft.buy = draft.buy || []).push({ itemId: first, price: 5, dayLimit: 0 }); render(); return true;
     }

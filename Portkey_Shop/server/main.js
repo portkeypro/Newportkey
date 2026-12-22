@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.4.1";
+const VERSION = "1.5.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -482,6 +482,7 @@ function adminState(player) {
   if (B) for (const x of B.items()) { const d = itemOf(x.id); if (d) catalog[x.id] = { label: d.label, icon: d.icon || "📦", image: d.image || "", category: d.category || "" }; }
   return {
     perms, bagOk: !!B, currency: currency(), catalog, npcList,
+    cats: B && typeof B.categories === "function" ? B.categories() : [], // v1.5.0 ปุ่มหมวด
     images: images().filter((x) => x.cat === "signs" || x.cat === "icons").map((x) => ({ path: x.path, cat: x.cat, file: x.file, name: x.name || "", isNew: !!x.isNew })),
     imgBase: IMG_BASE, imgFolder: `resources\\${BAG}\\ui\\img`,
     shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, sign: signRaw(s), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
