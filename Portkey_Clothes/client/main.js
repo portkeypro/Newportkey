@@ -179,7 +179,9 @@ const FRAMING = { Outfit: "body", Back: "body", Head: "bust", Neck: "bust", Face
 const thumbs = new Map();   // gear id -> data URI ("" = ถ่ายไม่ได้)
 const queue = [];
 let shooting = null, baseLook = null, portraitOk = true;
-const slotPrefix = (id) => String(id || "").split("_")[0].toLowerCase();
+// v1.5.0 ของตกแต่งจากม็อด: ปีก/หน้ากากทำมาในช่องแว่นตา · ถ่ายหูแมวกับหน้ากากใกล้ ๆ
+const MOD_FACE_RX = /^(victorianmask|(white|black)[mf]wings)/i;
+const slotPrefix = (id) => MOD_FACE_RX.test(String(id || "")) ? "face" : String(id || "").split("_")[0].toLowerCase();
 function lookWith(id) {
   if (!baseLook) { try { baseLook = Creator.exportLook(); } catch { baseLook = null; } }
   if (!baseLook || !Array.isArray(baseLook.gear)) return null;
@@ -200,7 +202,7 @@ function pump() {
   if (!look) { publish(id, ""); return pump(); }
   let accepted = false;
   try {
-    accepted = Portrait.capture({ look, framing: FRAMING[String(id).split("_")[0]] || "body", pose: THUMB_POSE, size: 160, matte: false, name: RES });
+    accepted = Portrait.capture({ look, framing: /^victorianmask/i.test(id) ? "bust" : FRAMING[String(id).split("_")[0]] || "body", pose: THUMB_POSE, size: 160, matte: false, name: RES });
   } catch { portraitOk = false; publish(id, ""); return pump(); }
   if (!accepted) { queue.unshift(id); setTimeout(pump, 400); return; }
   shooting = { id, at: Date.now() };
