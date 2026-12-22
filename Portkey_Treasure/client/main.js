@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.4.1
+// - v1.4.1 วาดเส้นเองเสมอ · ช่วงหลังกำแพงยังเห็นครึ่งหนึ่ง · /treasurecheck ลองแสดงเส้นตรงหน้า 5 วิ
 // - v1.4.0 หีบแบบไม่ใช้คาถา: ป้าย "F เปิดหีบ" ใช้ปุ่ม F ร่วมกับห่อสมบัติ (ใกล้สุดได้ก่อน)
-// - v1.3.0 ถ้าเซิร์ฟใช้เอฟเฟกต์ของเกม: หาจุดตามทางแล้วส่งให้เซิร์ฟวาง ไม่วาดเอง
+// - v1.3.0 ถ้าแอดมินเลือกเอฟเฟกต์ของเกมไว้: ส่งจุดตามทางให้เซิร์ฟวางเสริม
 // - v1.2.0 สายละอองทองแบบในเกม: ลอยเลาะพื้น เลี่ยงกำแพง / สิ่งกีดขวางใกล้ ๆ · ช่วงที่กำแพงบังจะจางหาย
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นแสงทองลอยไปทางหีบ
 //   เส้นวาดบน ui/hud.html (ไม่รับเมาส์ เดินได้) จากจุดในโลกตามพื้น · เห็นคนเดียว · ระหว่างล่าอยู่ ปุ่ม V ของเกมถูกปิดไว้
@@ -17,7 +18,7 @@
   const INV = "/Game/Animation/Human/Hu_BM_Inv_MapHelp_";
   const BOOK = { take: `${INV}Equip_anm.Hu_BM_Inv_MapHelp_Equip_anm`, hold: `${INV}Idle_anm.Hu_BM_Inv_MapHelp_Idle_anm`, put: `${INV}Release_02_anm.Hu_BM_Inv_MapHelp_Release_02_anm` };
   const TAKE_MS = 900, PUT_MS = 800;
-  const STEP_CM = 250, STEPS = 10, SUB = 4, PATH_MS = 250, TURNS = [0, 25, -25, 50, -50, 75, -75, 100, -100];
+  const STEP_CM = 250, STEPS = 10, HIDDEN_A = 0.5, DEMO_MS = 5000, SUB = 4, PATH_MS = 250, TURNS = [0, 25, -25, 50, -50, 75, -75, 100, -100];
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (label, e) => console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e);
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label, e); return undefined; } };
@@ -118,12 +119,12 @@
       } catch { next = null; }
       if (!next) next = { x: n.x + Math.cos(goal) * STEP_CM, y: n.y + Math.sin(goal) * STEP_CM, z: n.z };
       next.a = 1;
-      if (cam) { try { const p = { x: next.x, y: next.y, z: next.z + 90 }, h = ray(cam, p); if (h && Number.isFinite(h.distance) && h.distance < Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - 60) next.a = 0.08; } catch { /* ถือว่าเห็น */ } }
+      if (cam) { try { const p = { x: next.x, y: next.y, z: next.z + 90 }, h = ray(cam, p); if (h && Number.isFinite(h.distance) && h.distance < Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - 60) next.a = HIDDEN_A; } catch { /* ถือว่าเห็น */ } }
       out.push(next);
     }
     return out;
   }
-  function trailStop() { if (!trail) return; trail = null; nav = nav ? { ...nav, mode: "off" } : null; emit("tr:trail", { off: true }); }
+  function trailStop() { if (!trail) return; const demo = trail.demo; trail = null; if (!demo) nav = nav ? { ...nav, mode: "off" } : null; emit("tr:trail", { off: true }); }
   /** เอฟเฟกต์ของเกม: ส่งจุดให้เซิร์ฟวาง · ส่งใหม่เมื่อเดินไปไกล หรือเข้าใกล้หีบ */
   function gamePath(at, pts) {
     const t = Date.now(), s = trail.sent;
@@ -131,10 +132,12 @@
     trail.sent = { t, x: at.x, y: at.y, mode: nav.mode };
     toServer("pktr:path", { pts: pts().map((q) => q.map(Math.round)) });
   }
+  const navNow = () => nav;
   function trailTick() {
     if (!trail) return;
     const t = Date.now();
-    if (t >= trail.until || !hunt || hunt.phase !== "hunt") return trailStop();
+    const nav = trail.demo || navNow();
+    if (t >= trail.until || (!trail.demo && (!hunt || hunt.phase !== "hunt"))) return trailStop();
     if (nav && nav.mode === "area") return trailStop();
     const at = myPos(); if (!at || !nav || (nav.mode !== "point" && nav.mode !== "spin")) return;
     const age = (t - trail.start) / 1000, fade = Math.min(1, age / 0.4, (trail.until - t) / 900);
@@ -142,7 +145,7 @@
     const size = (p) => { const d = cam ? Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) : 600; return Math.round(Math.max(0.15, Math.min(1.6, 500 / Math.max(120, d))) * 100) / 100; };
     const pt = (p) => { const s = project(p); return s && s.x > -0.5 && s.x < 1.5 && s.y > -0.5 && s.y < 1.5 ? [Math.round(s.x * 1e4) / 1e4, Math.round(s.y * 1e4) / 1e4, size(p)] : null; };
     const pts = [];
-    if (trail.game && nav.mode === "spin") return gamePath(at, () => [0, 1, 2, 3, 4, 5].map((i) => [at.x + Math.cos(i * 1.05) * 260, at.y + Math.sin(i * 1.05) * 260, at.z]));
+    if (trail.game && nav.mode === "spin") gamePath(at, () => [0, 1, 2, 3, 4, 5].map((i) => [at.x + Math.cos(i * 1.05) * 260, at.y + Math.sin(i * 1.05) * 260, at.z]));
     if (nav.mode === "spin") {
       // ใกล้หีบ: ละอองทองวนรอบตัว ไม่บอกทิศ
       for (let i = 0; i < 26; i++) { const a = i * 2.4 + age * (0.5 + (i % 3) * 0.25), d = 90 + ((i * 53) % 260); pts.push(pt({ x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d, z: at.z - 60 + ((i * 37) % 170) + Math.sin(age * 2 + i) * 15 })); }
@@ -150,7 +153,7 @@
       return;
     }
     const goal = (nav.b * Math.PI) / 180;
-    if (trail.game) return gamePath(at, () => findPath(at, goal, null).slice(1).map((n) => [n.x, n.y, n.z + 95]));
+    if (trail.game) gamePath(at, () => findPath(at, goal, null).slice(1).map((n) => [n.x, n.y, n.z + 95]));
     if (trail.yaw === null) trail.yaw = goal;
     trail.yaw += Math.atan2(Math.sin(goal - trail.yaw), Math.cos(goal - trail.yaw)) * 0.12; // เส้นเลี้ยวนุ่ม ๆ
     if (t - trail.pathAt >= PATH_MS) { trail.pathAt = t; trail.goal = findPath(at, trail.yaw, cam); if (!trail.nodes) trail.nodes = trail.goal.map((n) => ({ ...n })); }
@@ -165,6 +168,7 @@
       if (s) s.push(Math.round((q[1].a + (q[2].a - q[1].a) * k) * 100) / 100);
       pts.push(s);
     }
+    trail.stat = { all: pts.length, seen: pts.filter((q) => q && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1).length, dim: pts.filter((q) => q && q[3] < 0.9).length };
     emit("tr:trail", { a: fade, pts });
   }
 
@@ -231,7 +235,13 @@
     }
     const played = play(BOOK.hold, { loop: true });
     if (played && !clip) setTimeout(() => { if (!clip) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } } }, 2000);
-    toServer("pktr:report", { key: keyOk === true, clip: played, screen, ground });
+    // ลองแสดงเส้นตรงหน้ากล้อง (ถ้ากำลังใช้เข็มทิศอยู่ ใช้เส้นนั้นเลย) แล้วรายงานว่าอยู่บนจอกี่จุด
+    if (!trail) {
+      let b = 0; try { b = Camera.capture().rotation.yaw; } catch { b = 0; }
+      const t = Date.now();
+      trail = { start: t, until: t + DEMO_MS, yaw: null, nodes: null, goal: null, pathAt: 0, game: false, sent: null, demo: { mode: "point", b: Number(b) || 0 } };
+    }
+    setTimeout(safe("report", () => toServer("pktr:report", { key: keyOk === true, clip: played, screen, ground, line: { ...((trail && trail.stat) || { all: 0, seen: 0, dim: 0 }), page: view !== null && ready } })), 2000);
   });
   on("portkey:uiOpen", (v) => { otherUi = !!v && v !== "false"; otherUiAt = Date.now(); });
   on("resourceStop", (name) => {

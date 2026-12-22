@@ -1,7 +1,7 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.4.1 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
-// - v1.3.0 เส้นนำทางใช้เอฟเฟกต์ของเกม (Fx.catalog) เลือกตัวที่ชื่อเป็นเข็มทิศ / นำทางเอง · เปลี่ยนได้ด้วย /compassfx · ไม่มี = วาดเอง
+// - v1.4.1 เส้นทองวาดเองเสมอ · เอฟเฟกต์ของเกม (Fx.catalog) เป็นของเสริม เฉพาะตัวที่แอดมินเลือกด้วย /compassfx use
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ เส้นแสงทองลอยไปทางหีบชั่วครู่
 //   เซิร์ฟส่งแค่ทิศ และส่งเฉพาะตอนเปิดหนังสืออยู่ ไม่ส่งพิกัด (กันโกง) · ใกล้แล้วเส้นแตกเป็นละออง หีบโผล่ ต้องมองหาเอง
 // - v1.4.0 เปิดหีบด้วยปุ่ม F ไม่ต้องใช้คาถา หีบวางบนพื้น (ตั้งต้น) · เมนูสลับกลับไปใช้คาถาได้ (openWith)
@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -94,7 +94,7 @@ const DEFAULTS = {
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
   openWith: "f",                                  // f = กด F เปิดหีบ · spell = ร่ายคาถาให้ตรงชนิดหีบ
-  trailFx: "",                                    // เอฟเฟกต์เส้นนำทาง: "" = เลือกให้เอง · "draw" = วาดเอง · หรือ path ของเกม
+  trailFx: "",                                    // เอฟเฟกต์ของเกมที่เสริมเส้นนำทาง (path) · "" = ไม่ใช้
 };
 const num = (v, lo, hi, d) => { if (v === null || v === "" || typeof v === "boolean") return d; const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
@@ -134,7 +134,7 @@ function cleanConfig(c) {
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
     openWith: c.openWith === "spell" ? "spell" : "f",
-    trailFx: c.trailFx === "draw" || isFxPath(c.trailFx) ? c.trailFx : "",
+    trailFx: isFxPath(c.trailFx) ? c.trailFx : "",
     mobs: Object.fromEntries(Object.keys(GRADES).map((g) => [g, /^[A-Za-z0-9_]{2,60}$/.test(String(mo[g] || "")) ? String(mo[g]) : MOBS[g]])),
   };
 }
@@ -342,23 +342,17 @@ function fxCatalog() {
   try { if (fxOk() && typeof Fx.catalog === "function") walk(Fx.catalog()); } catch (e) { warnOnce("fxcat", `Fx.catalog failed: ${e && e.message}`); }
   return (fxCache = [...out]);
 }
-// ชื่อจริงของเอฟเฟกต์เข็มทิศยังไม่รู้: ให้คะแนนจากชื่อ · ถึง FX_SURE = มั่นใจพอจะใช้เอง
-const FX_SURE = 10;
+// ชื่อจริงของเอฟเฟกต์เข็มทิศยังไม่รู้: เรียงตามชื่อที่น่าจะใช่ ไว้ให้แอดมินไล่ดูใน /compassfx
 const FX_STRONG = /compass|breadcrumb|pathfind|waypoint|clairvoy|navpath|navigationpath|guidepath|pathguide|questpath|pathtrail/;
 const FX_WEAK = [[/path(?!s?_?finder)/, 3], [/guid(e|ing|ance)/, 3], [/trail/, 2], [/quest/, 2], [/gold/, 2], [/wisp|sparkle|magicdust/, 1]];
 const FX_BAD = /broom|foot|blood|enemy|troll|spider|projectile|impact|weapon|sword/;
 function fxScore(v) {
   const s = fxShort(v).toLowerCase(), k = s.replace(/_/g, "");
-  return (FX_STRONG.test(k) ? FX_SURE + 5 : 0) + FX_WEAK.reduce((n, [r, w]) => n + (r.test(s) ? w : 0), 0) - (FX_BAD.test(k) ? 8 : 0);
+  return (FX_STRONG.test(k) ? 15 : 0) + FX_WEAK.reduce((n, [r, w]) => n + (r.test(s) ? w : 0), 0) - (FX_BAD.test(k) ? 8 : 0);
 }
 const fxRanked = () => fxCatalog().map((v) => [v, fxScore(v)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-/** เอฟเฟกต์ที่ใช้เป็นเส้น · "" = วาดเอง */
-function trailFx() {
-  if (config.trailFx === "draw" || !fxOk()) return "";
-  if (config.trailFx) return config.trailFx;
-  const best = fxRanked()[0];
-  return best && fxScore(best) >= FX_SURE ? best : "";
-}
+/** เอฟเฟกต์ของเกมที่แอดมินเลือกให้ขึ้นเสริมเส้นที่วาดเอง · "" = ไม่ใช้ (ชื่อตรงไม่ได้แปลว่ามองเห็น จึงไม่เลือกให้เอง) */
+const trailFx = () => (fxOk() ? config.trailFx : "");
 const trails = new Map(); // player.id -> { keys, run, at }
 function trailDel(id) {
   const T = trails.get(id); if (!T) return;
@@ -389,8 +383,7 @@ function onPath(p, d) {
   const pts = (Array.isArray(d.pts) ? d.pts : []).slice(0, 14).map((q) => (Array.isArray(q) && q.length === 3 && q.every(Number.isFinite) ? { x: q[0], y: q[1], z: q[2] } : null))
     .filter((q) => q && flat(q, at) < 4000 && Math.abs(q.z - at.z) < 4000);
   const model = trailFx();
-  if (pts.length && model && trailPut(p, model, pts, at.areaId, left)) return;
-  send(p, "pktr:compass", { ms: left }); // ใช้ของเกมไม่ได้ = วาดเอง
+  if (pts.length && model) trailPut(p, model, pts, at.areaId, left);
 }
 /** เข็มทิศเวทมนตร์: เปิดหนังสือ + เส้นแสงทอง trailSec วินาที · riding = ขี่อยู่ (มีแต่เส้น ไม่หยิบหนังสือ) */
 function compass(p, riding) {
@@ -717,6 +710,8 @@ onClient("pktr:report", (p, d) => {
   if ((watchers.get(p.id) || 0) <= now()) return;
   const f = (v) => (v === true ? "OK" : "FAIL");
   say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - gold line ${f(d.screen)} - ground scan ${f(d.ground)}`);
+  const c = (v) => int(v, 0, 999, 0);
+  if (d.line) say(p, `Gold line test: ${c(d.line.seen)} of ${c(d.line.all)} points on screen, ${c(d.line.dim)} behind walls - screen page ${f(d.line.page)}. A gold line shows in front of you for 5s. Not visible? Send a screenshot.`);
 });
 
 // ---------------------------------------------------------------------
@@ -769,14 +764,14 @@ function checkLines(p) {
 }
 function fxLine() {
   const f = trailFx(), n = fxCatalog().length;
-  return `Compass trail: ${f ? `GAME effect ${fxShort(f)} (${config.trailFx ? "chosen" : "auto"})` : `drawn by us (${!fxOk() ? "no Fx API" : config.trailFx === "draw" ? "chosen" : "no compass effect found by name"})`} - ${n} game effects`;
+  return `Compass trail: gold line${f ? ` + GAME effect ${fxShort(f)}` : ""} - ${n} game effects`;
 }
 const fxPick = new Map(); // player.id -> { list, i }
-/** /compassfx = ดูเอฟเฟกต์ถัดไปเป็นเส้นตรงหน้า · find <คำ> · use · auto · draw */
+/** /compassfx = ดูเอฟเฟกต์ถัดไปเป็นเส้นตรงหน้า · find <คำ> · use · off */
 function compassFx(p, a) {
   if (!can(p, "treasureAdmin")) return say(p, "Admins only.");
   const sub = String(a[0] || "").toLowerCase();
-  if (sub === "auto" || sub === "draw") { config.trailFx = sub === "draw" ? "draw" : ""; save("config"); return say(p, fxLine()); }
+  if (sub === "off" || sub === "draw") { config.trailFx = ""; save("config"); return say(p, fxLine()); }
   let S = fxPick.get(p.id);
   if (sub === "use") {
     if (!S || S.i < 0) return say(p, "Type /compassfx first to see an effect.");

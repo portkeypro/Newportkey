@@ -54,7 +54,7 @@ test("สายละอองเลี่ยงกำแพง · ช่วง�
   const run = (f) => { const c = makeClient(); f(c.S); c.server("pktr:state", HUNT); c.server("pktr:compass", { ms: 9000, book: false }); c.server("pktr:nav", { mode: "point", b: 0, close: false }); for (let i = 0; i < 16; i++) c.tick(); return c.last("tr:trail").pts; };
   const free = run(() => {}), wall = run((S) => { S.wall = { x: 900, y0: -400, y1: 400 }; }), bad = run((S) => { S.traceFails = true; });
   const wide = (P) => Math.max(...P.filter(Boolean).map((p) => Math.abs(p[0] - 0.5)));
-  assert.ok(wide(free) < 0.08); assert.ok(wide(wall) > 0.12, "goes around"); assert.ok(wall.filter(Boolean).some((p) => p[3] < 0.5), "hidden part fades"); assert.ok(free.every((p) => p[3] === 1));
+  assert.ok(wide(free) < 0.08); assert.ok(wide(wall) > 0.12, "goes around"); assert.ok(wall.filter(Boolean).some((p) => p[3] < 0.9), "hidden part fades"); assert.ok(wall.filter(Boolean).every((p) => p[3] >= 0.49), "never invisible"); assert.ok(free.every((p) => p[3] === 1));
   assert.ok(wide(bad) < 0.08); assert.strictEqual(bad.length, 41);
 });
 test("ใกล้หีบ = ละอองรอบตัว ไม่มีเส้น · ไม่ส่งอะไรก่อนรู้ทิศ · จบภารกิจกลางคันเส้นหาย", () => {
@@ -82,15 +82,16 @@ test("หิ้วห่อแล้วขี่ = ลงเอง · ไม่�
   c.server("pktr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); c.tick(); assert.strictEqual(c.S.riding, false); assert.ok(c.last("tr:toast"));
 });
 test("/treasurecheck ฝั่งเกม: รายงานปุ่ม ท่า เส้น พื้น · สร้างหน้าจอไม่ได้ก็ไม่พัง · หยุดระบบคืนปุ่ม V", () => {
-  const c = makeClient(); c.server("pktr:watch", { ms: 60000 }); assert.deepStrictEqual(c.toServer.find((x) => x[0] === "pktr:report")[1], { key: true, clip: true, screen: true, ground: true }); assert.strictEqual(c.S.swallowed.v, false);
+  const c = makeClient(); c.server("pktr:watch", { ms: 60000 }); for (let i = 0; i < 5; i++) c.tick(); const shown = c.last("tr:trail"); assert.ok(shown.pts.filter(Boolean).length > 20 && shown.a > 0.5, "demo line without a map"); c.timeouts[c.timeouts.length - 1](); const R = c.toServer.find((x) => x[0] === "pktr:report")[1]; assert.deepStrictEqual([R.key, R.clip, R.screen, R.ground, R.line.page, R.line.dim], [true, true, true, true, true, 0]); assert.ok(R.line.seen > 20);
+  for (let i = 0; i < 20; i++) c.tick(); assert.deepStrictEqual(c.last("tr:trail"), { off: true }); assert.strictEqual(c.S.swallowed.v, false);
   c.server("pktr:state", HUNT); c.fire("resourceStop", "Portkey_Treasure"); assert.strictEqual(c.S.destroyed, 1); assert.ok(!c.keys.f && !c.keys.v); assert.strictEqual(c.S.swallowed.v, false); assert.deepStrictEqual(c.errors, []);
   const d = makeClient({ viewFails: true }); d.server("pktr:state", HUNT); d.server("pktr:compass", { ms: 6000, book: true }); d.tick(); assert.deepStrictEqual(d.errors, []);
 });
 
-test("เส้นของเกม: ส่งจุดให้เซิร์ฟครั้งเดียว ไม่วาดเอง · เดินไกล / ใกล้หีบ ส่งใหม่ · เซิร์ฟบอกวาดเอง = วาด", () => {
+test("เส้นของเกม: ส่งจุดให้เซิร์ฟครั้งเดียว และวาดเส้นเองด้วยเสมอ · เดินไกล / ใกล้หีบ ส่งใหม่ · เซิร์ฟบอกวาดเอง = วาด", () => {
   const C = makeClient(); C.server("pktr:state", HUNT); C.server("pktr:nav", { mode: "point", b: 0 }); C.server("pktr:compass", { ms: 20000, game: true });
   for (let i = 0; i < 10; i++) C.tick();
-  assert.strictEqual(C.count("pktr:path"), 1); assert.strictEqual(C.last("tr:trail"), undefined);
+  assert.strictEqual(C.count("pktr:path"), 1); assert.ok(C.last("tr:trail").pts.length > 5);
   const pts = C.toServer.find((x) => x[0] === "pktr:path")[1].pts; assert.strictEqual(pts.length, 10); assert.deepStrictEqual([pts[0][0], pts[9][0], pts[0][2]], [250, 2500, 95]);
   C.S.pos = { x: 1000, y: 0, z: 95 }; C.tick(); assert.strictEqual(C.count("pktr:path"), 2);
   C.server("pktr:nav", { mode: "spin" }); for (let i = 0; i < 6; i++) C.tick(); assert.strictEqual(C.count("pktr:path"), 3);

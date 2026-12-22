@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Treasure",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": "Portkey",
   "description": "🗺️ ล่าสมบัติ: ซื้อแผนที่ที่ร้าน เปิดแผนที่ กด V เปิดเข็มทิศเวทมนตร์ ตามเส้นแสงทองไปหาหีบ ร่ายคาถาให้ตรงชนิดหีบ ระวังมิมิคและคำสาป · หีบ Epic / Legendary เฉพาะเคอร์ฟิว และต้องหิ้วห่อสมบัติหนีกลับเขตปลอดภัย (ต้องมี Portkey_Bag, Portkey_Shop และ sixski-admin v1.9.4+) · /treasurecheck เช็กระบบ",
   "mafiahub": {
