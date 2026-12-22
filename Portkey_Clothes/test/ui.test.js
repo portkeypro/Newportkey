@@ -59,6 +59,19 @@ W.bag.run("acct")(p).money = 1000;
     if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
     await page.close();
   }
+  // v1.2.2 ชุดเยอะ (90 ชิ้น) ในแท็บทั้งหมด: ช่องต้องสูงเท่าเดิม ไม่ถูกบีบให้พอดีหน้าต่าง (เลื่อนลงไปดูแทน)
+  {
+    const many = JSON.parse(JSON.stringify(shopData));
+    const base = many.items[0];
+    many.items = Array.from({ length: 90 }, (_, i) => ({ ...base, id: `Outfit_${String(i).padStart(3, "0")}_Common`, name: `ชุด ${i + 1}` }));
+    const { page, errs } = await open("wardrobe.html", [["pk:boot", { wheelKey: "f4", camera: true }], ["pk:data", many]]);
+    const hs = await page.$$eval(".tile", (x) => x.map((t) => t.getBoundingClientRect().height));
+    const nm = await page.$eval(".tile .nm", (e) => e.getBoundingClientRect().height);
+    ok("shop page: 90 outfits are not squashed (tile ≥ 180px, name visible)", hs.length === 90 && Math.min(...hs) >= 180 && nm > 10 && !errs.length, `min ${Math.min(...hs)} name ${nm}`);
+    const sc = await page.$eval("#grid", (g) => g.scrollHeight > g.clientHeight);
+    ok("shop page: long list scrolls instead", sc);
+    await page.close();
+  }
   // ---- ตู้เสื้อผ้า ----
   {
     W.clo.client["pkclo:open"](p, { id: "nope" });

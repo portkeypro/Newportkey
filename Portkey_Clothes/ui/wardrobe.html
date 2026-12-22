@@ -7,7 +7,7 @@
 <style>
   /* หน้าต่างชิดซ้าย ตัวละครอยู่ขวาไม่โดนบัง · ลองใส่แล้วเห็นบนตัวจริง */
   .panel { left: 28px; top: 28px; bottom: 28px; width: min(560px, 44vw); }
-  .grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px 18px; align-content: start; }
+  .grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 14px 18px; align-content: start; grid-auto-rows: max-content; }
   .tile { position: relative; border: 1px solid var(--line); border-radius: 6px; background: var(--tile); overflow: hidden; cursor: pointer; text-align: left; padding: 0; color: var(--text); }
   .tile:hover { border-color: var(--gold-dark); }
   .tile.sel { border: 2px solid var(--cyan); box-shadow: 0 0 14px rgba(95, 212, 232, .35); }
