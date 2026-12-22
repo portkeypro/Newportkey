@@ -18,3 +18,5 @@
 /* v1.0.1 แถวที่ของซ้ำกับแถวบน */
 .pkb tr.dup td { background: rgba(255, 176, 32, .07); }
 .pkb .dupx { color: #ffb020; font-size: 11px; margin-top: 2px; }
+/* v1.5.0 ปุ่มหมวดกรองไอเท็ม (สินค้า / รับซื้อ) */
+.pkb .shop-cats { flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }

@@ -62,10 +62,11 @@ const path = require("path");
   const pz = await page.evaluate(() => { const s = document.getElementById("long").getBoundingClientRect(), x = document.querySelector(".dd-box").getBoundingClientRect(); return { s: [s.left, s.bottom, s.width], x: [x.left, x.top, x.width] }; });
   ok("zoomed: list under select, width matches", Math.abs(pz.s[0] - pz.x[0]) < 3 && Math.abs(pz.s[1] + 2 - pz.x[1]) < 3 && pz.x[2] >= pz.s[2] - 2, JSON.stringify(pz));
   ok("list fits on screen", await page.$eval(".dd-box", (x) => { const r = x.getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; }));
-  // หน้าวาดใหม่ระหว่างเปิด -> ปิดเอง
+  // v1.11.12 หน้าวาดใหม่ระหว่างเปิด -> ยังเปิดอยู่ (ผูกกับช่องใหม่ id เดียวกัน)
   await page.evaluate(() => window.SX.renderAll());
   await page.waitForTimeout(400);
-  ok("re-render closes list", await page.$(".dd-box") === null);
+  ok("re-render keeps list open", await page.$(".dd-box") !== null);
+  await page.evaluate(() => window.SXdd.close());
   // ดูในมุมมองยศ: เปิดไม่ได้
   await page.evaluate(() => { window.SX.S.viewAs = { name: "x" }; });
   await page.click("#short");

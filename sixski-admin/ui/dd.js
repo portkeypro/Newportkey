@@ -1,4 +1,4 @@
-// SIXSKI_Admin v1.9.13 — dropdown วาดเอง
+// SIXSKI_Admin v1.9.13 — dropdown วาดเอง (v1.11.12 ไม่ปิดตอนหน้าวาดใหม่)
 // v1.9.15 data-live="ชื่อ" บน <select>: กด ↑ ↓ ในรายการ = เลือกทันที (รายการยังเปิด) ใช้กับแผงไล่ดูท่า/ของ
 // หน้าจอในเกมวาดรายการที่เด้งลงของ <select> แบบมาตรฐานไม่ได้ (กดแล้วไม่มีอะไรขึ้น)
 // ไฟล์นี้ดักการกดที่ <select> ทุกช่องในเมนู ADMIN (รวมหน้าเสริมจาก resource อื่น) แล้ววาดรายการเอง
@@ -85,12 +85,28 @@
     rebind(key);
     if (cur) cur.items.forEach((x) => x.classList.toggle("on", x === d));
   }
+  // v1.11.12 หน้าวาดใหม่ระหว่างเปิดรายการ (เช่น มีข้อมูลใหม่เข้ามาตอนพิมพ์ค้นหา) = ผูกกับช่องใหม่ที่เป็นช่องเดียวกัน ไม่ปิดรายการ
+  // ชื่อช่อง: id ถ้ามี · ไม่มี id ใช้ data-* + name + ลำดับในหน้า
+  function sigOf(sel) {
+    if (sel.id) return "#" + sel.id;
+    const a = Object.keys(sel.dataset || {}).filter((k) => k !== "live").sort().map((k) => `${k}=${sel.dataset[k]}`);
+    if (sel.name) a.push(`name=${sel.name}`);
+    if (!a.length) return "";
+    const sig = a.join("|");
+    let n = 0;
+    for (const x of document.querySelectorAll("select")) { if (x === sel) break; if (!x.id && sigOf(x) === sig) n++; }
+    return `${sig}@${n}`;
+  }
+  function findSig(sig) {
+    if (!sig) return null;
+    if (sig.startsWith("#")) { const n = document.getElementById(sig.slice(1)); return n && n.tagName === "SELECT" ? n : null; }
+    return Array.from(document.querySelectorAll("select")).find((x) => !x.id && sigOf(x) === sig) || null;
+  }
   function rebind(key) {
     if (!cur) return false;
     if (document.body.contains(cur.sel)) return true;
-    if (!key) return false;
-    const n = Array.from(document.querySelectorAll("select[data-live]")).find((x) => x.dataset.live === key);
-    if (!n) return false;
+    const n = (key && Array.from(document.querySelectorAll("select[data-live]")).find((x) => x.dataset.live === key)) || findSig(cur.sig);
+    if (!n || n.disabled) return false;
     cur.sel = n; n.classList.add("dd-open");
     for (const it of cur.items) { const o = Array.from(n.options).find((x) => x.value === it._opt.value); if (o) it._opt = o; }
     return true;
@@ -112,7 +128,7 @@
     list.className = "dd-list";
     box.appendChild(list);
     document.body.appendChild(box);
-    cur = { sel, box, list, search, items: [], hi: -1 };
+    cur = { sel, box, list, search, items: [], hi: -1, sig: sigOf(sel) };
     sel.classList.add("dd-open");
     draw();
     // วาง: ใต้ช่อง ถ้าที่ไม่พอให้ขึ้นข้างบน (คิดซูมของหน้าต่าง)
@@ -163,7 +179,11 @@
   }, true);
 
   // เลื่อน/ย่อ/วาดใหม่ -> ปิด
-  document.addEventListener("scroll", (e) => { if (cur && !cur.box.contains(e.target)) close(); }, true);
+  // v1.11.12 วาดหน้าใหม่ (ระบบคืนตำแหน่งเลื่อนให้) ไม่นับเป็นการเลื่อน
+  let redrawAt = 0;
+  const content = document.getElementById("content");
+  if (content) new MutationObserver(() => { redrawAt = Date.now(); if (cur && !document.body.contains(cur.sel)) rebind(cur.sel.dataset.live); }).observe(content, { childList: true, subtree: true });
+  document.addEventListener("scroll", (e) => { if (cur && !cur.box.contains(e.target) && Date.now() - redrawAt > 250) close(); }, true);
   window.addEventListener("resize", close);
   window.addEventListener("blur", close);
   setInterval(() => { if (cur && !document.body.contains(cur.sel) && !rebind(cur.sel.dataset.live)) close(); }, 300);
