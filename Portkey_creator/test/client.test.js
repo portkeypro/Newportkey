@@ -299,6 +299,40 @@ test("v1.3.1 ตรึงไม่ได้ครั้งเดียว = เ�
   await wait(50);
 });
 
+test("v1.3.2 สีผิว 47 แบบ: แยก สีผิว (1–24) / สีผิวมอด (25+) · สีแก้มอยู่ใต้สีผิวมอด · ปิดกลุ่มสีแก้มได้", async () => {
+  const origSchema = Creator.getSchema, origState = Creator.getState;
+  const skins = Array.from({ length: 47 }, (_, i) => "SK" + i);
+  Creator.getSchema = () => ({ categories: { faceShape: { options: ["F0", "F1"] }, skin: { options: skins }, marking1: { options: ["M0", "M1"] }, glasses: { options: ["GL1"] } } });
+  Creator.getState = () => ({ selections: { skin: "SK30", faceShape: "F1", marking1: "M1" }, faceGear: "" });
+  const openNoSpot = (hidden) => { handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden, name: "Harry" })); ui("ck:ready"); return lastView("ck:data")[2]; };
+  let d = openNoSpot([]);
+  const face = d.tabs.find((t) => t.id === "face").sections;
+  assert.deepStrictEqual(face.map((x) => x.th), ["รูปหน้า", "สีผิว", "สีผิวมอด", "สีแก้ม", "แว่นตา"]);
+  assert.strictEqual(face[1].to, 23); assert.strictEqual(face[1].from, undefined);
+  assert.strictEqual(face[2].from, 24); assert.strictEqual(face[2].key, "skin"); assert.strictEqual(face[2].index, 30);
+  assert.ok(!d.tabs.find((t) => t.id === "skin").sections.some((x) => x.key === "marking1"), "ไม่อยู่หน้า IV แล้ว");
+  handlers.get("pkcreator:close")("{}");
+  d = openNoSpot(["cheek"]);
+  assert.ok(!d.tabs.find((t) => t.id === "face").sections.some((x) => x.key === "marking1"), "แอดมินปิดสีแก้มได้");
+  handlers.get("pkcreator:close")("{}");
+  Creator.getSchema = () => ({ categories: { skin: { options: skins.slice(0, 20) } } });
+  d = openNoSpot([]);
+  assert.deepStrictEqual(d.tabs.find((t) => t.id === "face").sections.map((x) => x.th), ["สีผิว"], "ไม่มีมอด = หมวดเดียว");
+  handlers.get("pkcreator:close")("{}");
+  Creator.getSchema = origSchema; Creator.getState = origState;
+  await wait(50);
+});
+
+test("v1.3.2 รูปการ์ดแผลเป็น / ลวดลาย: ช่อง 5→รูป 9, 6→5, 7→6, 8→7, 9→8 · ช่องอื่นรูปเดิม", () => {
+  const html = require("node:fs").readFileSync(path.join(__dirname, "..", "ui", "creator.html"), "utf8");
+  const pick = (re) => html.match(re)[0];
+  const code = [pick(/const IMG = .*;/), pick(/const IMG_ORDER = .*;/), pick(/function imgFor\(sec, i\) .*\n/)].join("\n");
+  const imgFor = new Function(code + "; return imgFor;")();
+  const got = Array.from({ length: 10 }, (_, i) => imgFor({ key: "marking2" }, i).match(/(\d+)\.png/)[1]);
+  assert.deepStrictEqual(got, ["01", "02", "03", "04", "09", "05", "06", "07", "08", "10"]);
+  assert.strictEqual(imgFor({ key: "hairStyle" }, 4), "img/hairstyle/05.png");
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {
