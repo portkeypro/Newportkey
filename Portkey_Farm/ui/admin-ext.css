@@ -519,3 +519,18 @@ body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family
 .pkf .fp-root .fp-trow.head > span:nth-child(1) { display: flex; justify-content: center; }
 .pkf .fp-root .fp-trow > span:nth-child(1) { display: flex; justify-content: center; }
 .pkf .fp-root .fp-defwarn { margin-top: 8px; padding: 8px 12px; border: 1px dashed var(--gold, #d9b46a); border-radius: 4px; color: var(--gold, #d9b46a); background: rgba(217, 180, 106, .06); font-size: 13px; }
+
+/* v3.5.0 ตัวอย่างป้ายแบบในเกม = หน้าตาเดียวกับ labels.css (.pl.game) */
+.pkf .fp-gl { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 150px; }
+.pkf .fp-gl .dia { position: relative; width: 96px; height: 96px; margin-bottom: 4px; }
+.pkf .fp-gl .in { position: absolute; inset: 14px; transform: rotate(45deg); border-radius: 2px; box-sizing: border-box;
+  background: radial-gradient(circle at 50% 35%, #4a4a4d 0%, #2a2a2c 55%, #161617 100%);
+  border: 1.5px solid #d7b465; box-shadow: 0 0 0 1.5px rgba(10,10,10,.85), 0 0 0 3px rgba(215,180,101,.35), 0 4px 12px rgba(0,0,0,.6); }
+.pkf .fp-gl .pic { position: absolute; left: 50%; top: 18px; width: 46px; height: 46px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; }
+.pkf .fp-gl .pic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.pkf .fp-gl .pic b { color: #f3d58e; font-size: 22px; font-family: Taviraj, serif; }
+.pkf .fp-gl .t { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-family: Taviraj, Georgia, serif; font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; }
+.pkf .fp-gl .orn { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; }
+.pkf .fp-gl .orn i { width: 3px; height: 3px; background: #d7b465; transform: rotate(45deg); }
+.pkf .fp-gl .orn b { width: 22px; height: 1px; background: #d7b465; }
+.pkf .fp-gl .nm { font-family: Taviraj, "Leelawadee UI", serif; font-size: 16px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); }

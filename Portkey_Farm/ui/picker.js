@@ -77,7 +77,7 @@ function renderDetail() {
     fertOn() && fert ? `<div class="fxl ${fx.length ? "" : "plain"}">${fx.length ? esc(fx.join(" · ")) : "ธรรมดา (ไม่มีสถานะพิเศษ)"}</div>` : "",
     fertOn() && fert && n < seed.free ? `<div class="fxl plain">ปลูกได้ ${n} จาก ${seed.free} ช่อง (เมล็ดหรือปุ๋ยไม่พอ)</div>` : "",
   ].join("");
-  const ys = (seed.yields || []).map((y) => `<div class="yi" title="${esc(y.label)}">${pic(y, "📦")}</div>`).join("");
+  const ys = (seed.yields || []).map((y) => { const p = Number(y.pct); const low = Number.isFinite(p) && p < 100; return `<div class="yw"><div class="yi" title="${esc(y.label)}${low ? ` · โอกาส ${p}%` : ""}">${pic(y, "📦")}</div>${low ? `<div class="yp">${p}%</div>` : ""}</div>`; }).join("");   // v3.5.0 % โอกาสออก
   box.innerHTML = `<div class="top">${seed.pickImage ? `<img class="pic" src="${esc(seed.pickImage)}" alt="">` : ""}<div class="tr">
       <div class="pn">${esc(seed.name)} <span class="sz">${esc(seed.sizeTh)}</span></div>${rows}</div></div>
     ${ys ? `<div class="sh">ผลผลิตที่มีโอกาสได้</div><div class="yl">${ys}</div>` : ""}`;

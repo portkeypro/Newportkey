@@ -20,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.4\.2 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.5\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -174,7 +174,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.4\.2/.test(txt), txt);
+  yes(/ฟาร์ม v3\.5\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -281,7 +281,7 @@ t("v3.3.0 วางหลายจุด: ไม่มีแม่แบบ = �
 });
 // ---------------- v3.4.0 หน้าต่างปลูกแบบใหม่ ----------------
 t("v3.4.0 เปิดหน้าต่างปลูกได้แม้มานาไม่พอ + ส่งรายละเอียด (รูปในหน้าต่างปลูก ผลผลิต ขนาด/ฝั่งหน้าต่าง)", () => {
-  const w = world({ farmData: base({ "types.json": { list: [{ ...TYPE, pickImage: "img/items/pot_t1.png" }] } }), mana: 0 });
+  const w = world({ farmData: base({ "types.json": { list: [{ ...TYPE, yieldImage: "img/items/pot_t1.png" }] } }), mana: 0 });
   items(w); noFert(w);
   const p = w.mkP(1, "Harry");
   w.B().give(p, "seed_test", 3);
@@ -371,4 +371,71 @@ t("v3.4.1 templates.json เสีย = แจ้ง console + เก็บส�
   eq(w.farm.run("brokenStores"), ["templates"]);
 });
 
+
+// ---------------- v3.5.0 ----------------
+t("v3.5.0 ผลผลิต % โอกาสออก: บันทึก/จำกัด 0–100 · ไม่ใส่ = 100", () => {
+  const w = world({ farmData: base(), perms: (p) => p.id === 99 });
+  items(w);
+  const r = page(w).act(w.mkP(99, "Admin"), "typeSave", { ...TYPE, yields: [{ itemId: "crop_test", min: 1, max: 1, pct: 10 }, { itemId: "seed_test", min: 1, max: 2, pct: 250 }, { itemId: "crop_test", min: 1, max: 1 }] });
+  const ty = w.readData("types.json").list.find((x) => x.id === "t1");
+  eq(ty.yields.map((y) => y.pct), [10, 100, 100], JSON.stringify(r));
+});
+t("v3.5.0 เก็บ: โอกาส 0% = ไม่ได้ผลผลิตแถวนั้น · ไม่ได้อะไรเลย = รอบนี้ไม่ได้ผลผลิต · 100% ได้ทุกครั้ง", () => {
+  const T0 = { ...TYPE, yields: [{ itemId: "crop_test", min: 1, max: 1, pct: 0 }] };
+  const w = world({ farmData: base({ "types.json": { list: [T0] }, "plants.json": { list: [{ ...OLD_PLANT, owner: "acc3|Hermione" }] } }) });
+  items(w);
+  w.farm.run('settings.harvest.mode = "tap"');
+  const me = w.mkP(3, "Hermione", undefined, "acc3");
+  call(w, me, "pkfarm:harvestBegin", { id: "pt1" }); call(w, me, "pkfarm:harvest", { id: "pt1" });
+  eq(w.B().count(me, "crop_test"), 0);
+  eq(last(me, "pkfarm:got").bad, "รอบนี้ไม่ได้ผลผลิต");
+  const T1 = { ...TYPE, yields: [{ itemId: "crop_test", min: 1, max: 1, pct: 0 }, { itemId: "seed_test", min: 2, max: 2, pct: 100 }] };
+  const w2 = world({ farmData: base({ "types.json": { list: [T1] }, "plants.json": { list: [{ ...OLD_PLANT, owner: "acc3|Hermione" }] } }) });
+  items(w2); w2.farm.run('settings.harvest.mode = "tap"');
+  const me2 = w2.mkP(3, "Hermione", undefined, "acc3");
+  call(w2, me2, "pkfarm:harvestBegin", { id: "pt1" }); call(w2, me2, "pkfarm:harvest", { id: "pt1" });
+  eq(w2.B().count(me2, "crop_test"), 0); eq(w2.B().count(me2, "seed_test"), 2);
+});
+t("v3.5.0 หน้าต่างปลูก: ผลผลิตส่ง % · รูปใช้รูปต้นในตาราง (ไม่ตั้ง = รูปไอเท็มผลผลิตหลัก)", () => {
+  const T2 = { ...TYPE, yieldImage: "", yields: [{ itemId: "crop_test", min: 1, max: 1, pct: 25 }] };
+  const w = world({ farmData: base({ "types.json": { list: [T2] } }) });
+  items(w); w.B().setItem("crop_test", { image: "img/items/crop.png" });
+  const p = w.mkP(1, "Harry"); w.B().give(p, "seed_test", 1);
+  call(w, p, "pkfarm:open", { id: "pt1" });
+  const sd = last(p, "pkfarm:picker").seeds[0];
+  eq(sd.yields[0].pct, 25);
+  yes(/img\/items\/crop\.png$/.test(sd.pickImage), sd.pickImage);
+});
+t("v3.5.0 แก้แม่แบบ: มีกระถางของแม่แบบนี้ใกล้ตัว = แก้ที่กระถางนั้น (ไม่วางใหม่) · บันทึกแล้วกระถางอื่นอัปเดต + ลงไฟล์", () => {
+  const TP = { id: "tp1", name: "แม่แบบ", model: "", scale: 1, slots: POINT.slots, adj: {} };
+  const near = { ...POINT, tpl: "tp1" }, far = { ...POINT, id: "pt2", name: "กระถางไกล", x: 50000, tpl: "tp1" };
+  const w = world({ farmData: base({ "points.json": { list: [near, far] }, "templates.json": { list: [TP] } }), perms: (p) => p.id === 99 });
+  items(w);
+  const admin = w.mkP(99, "Admin");
+  const r = page(w).act(admin, "templateEdit", { tplId: "tp1" });
+  yes(/กระถางทดสอบ/.test(String(r)), String(r));
+  eq(w.farm.run("pointsData.list.length"), 2, "no temp pot placed");
+  eq(w.farm.run("builds.get(99).kind"), "setup"); eq(w.farm.run("builds.get(99).pointId"), "pt1");
+  w.farm.run('pointById("pt1").slots.m.push({ r: 0, f: 30, u: 30 })');
+  call(w, admin, "pkfarm:setupOp", { op: "done", v: { apply: true } });
+  const pts = w.readData("points.json").list;
+  eq(pts.length, 2);
+  eq(pts.find((x) => x.id === "pt2").slots.m.length, 3, "other pot updated + saved to file");
+  eq(w.readData("templates.json").list[0].slots.m.length, 3);
+  yes(!pts.some((x) => x.temp), "no temp left");
+});
+t("v3.5.0 แก้แม่แบบ: ไม่มีกระถางของแม่แบบนี้ใกล้ตัว = วางกระถางชั่วคราวเหมือนเดิม", () => {
+  const TP = { id: "tp1", name: "แม่แบบ", model: "", scale: 1, slots: POINT.slots, adj: {} };
+  const w = world({ farmData: base({ "points.json": { list: [{ ...POINT, x: 50000, tpl: "tp1" }] }, "templates.json": { list: [TP] } }), perms: (p) => p.id === 99 });
+  items(w);
+  const admin = w.mkP(99, "Admin");
+  page(w).act(admin, "templateEdit", { tplId: "tp1" });
+  eq(w.farm.run("builds.get(99).kind"), "place");
+});
+t("v3.5.0 บันทึกตั้งค่าพืช (typeSave) ลงไฟล์ได้ ไม่สะดุด", () => {
+  const w = world({ farmData: base(), perms: (p) => p.id === 99 });
+  items(w);
+  page(w).act(w.mkP(99, "Admin"), "typeSave", { ...TYPE, maxPerPlayer: 7, yieldLabel: "ผลใหม่" });
+  eq(w.readData("types.json").list[0].maxPerPlayer, 7);
+});
 done();

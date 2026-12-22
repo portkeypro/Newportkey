@@ -390,14 +390,14 @@
       <button class="btn alt fp-mbtn" data-fp-mpick="${i}" title="${esc(s.model || "ไม่มีโมเดล: ใช้ขั้นก่อนหน้า")}">🧩 ${esc(s.model ? shortName(s.model) : "(ใช้ขั้นก่อนหน้า)")}</button></div>`;   // v2.8.0 เหลือชื่อขั้น + 👁 + เลือกโมเดล · เวลาตั้งที่แถว
     const lbl = d.label || { frame: "", image: "" };
     const frame = lbl.frame || "";
-    const yields = d.yields.map((y, i) => `<div class="row">${pic(itemImg(y.itemId))}${itemSel(`data-fp-y="${i}:itemId"`, y.itemId, "", "yields")}<span title="กรอกจำนวนสูงสุด ระบบสุ่มให้ตั้งแต่ 1 ถึงเลขนี้ (กรอก 3 = สุ่ม 1–3 ชิ้น)">สุ่ม</span><input type="number" min="0" data-fp-y="${i}:max" value="${y.max}" style="width:60px" title="กรอก 3 = สุ่ม 1–3 ชิ้น"><span>ชิ้น</span><button class="btn bad mini" data-fp-ydel="${i}">×</button></div>`).join("");
+    const yields = d.yields.map((y, i) => `<div class="row">${pic(itemImg(y.itemId))}${itemSel(`data-fp-y="${i}:itemId"`, y.itemId, "", "yields")}<span title="กรอกจำนวนสูงสุด ระบบสุ่มให้ตั้งแต่ 1 ถึงเลขนี้ (กรอก 3 = สุ่ม 1–3 ชิ้น)">สุ่ม</span><input type="number" min="0" data-fp-y="${i}:max" value="${y.max}" style="width:60px" title="กรอก 3 = สุ่ม 1–3 ชิ้น"><span>ชิ้น</span><span title="โอกาสที่จะได้ผลผลิตแถวนี้ต่อการเก็บ 1 ครั้ง (100 = ได้ทุกครั้ง)">โอกาส</span><input type="number" min="0" max="100" data-fp-y="${i}:pct" value="${y.pct ?? 100}" style="width:56px"><span>%</span><button class="btn bad mini" data-fp-ydel="${i}">×</button></div>`).join("");
     return `${mPick >= 0 && d.stages[mPick] ? modelWindow(d, fam) : ""}<div class="fp-tbody">
         <div class="box fp-full"><h3>โมเดลแต่ละขั้น (ดึงจากเกม)</h3>
           <div class="fp-stages" style="grid-template-columns:repeat(${Math.min(5, n)},minmax(0,1fr))">${d.stages.map(stage).join("")}</div>
           <div class="row">${(() => { const ss = stageSec(d), u = tGrowU[d.id] || unitOf(ss); return `<label>⏱ เวลาโตต่อขั้น <input type="number" min="0" step="1" data-fp-tc="${esc(d.id)}:grow" value="${u === "min" ? Math.round(ss / 60) : ss}" style="width:64px"></label>${unitSel(`data-fp-tc="${esc(d.id)}:growu"`, u)}`; })()}<span class="muted">ทุกขั้นใช้เวลาเท่ากัน · รวม ${fmtSec(total)} · ช่องเดียวกับคอลัมน์ "เวลาโตต่อขั้น" ในแถว</span><span style="flex:1"></span><button class="btn blue" data-fp-prevgrow="1">▶ ดูการเติบโต ขั้นละ 2 วิ (ย่อหน้าต่าง)</button></div></div>
         <div class="box fp-full"><h3>การปลูก</h3><div class="fp-g2 fp-plantg">
           <div class="col"><label>ไอเท็มเมล็ด (ใช้ปลูก)</label>${catPills("seed")}<div class="row">${pic(seedImg(d))}${itemSel(`data-fp-t="seed"`, d.seed, "(ไม่มีเมล็ด = ปลูกไม่ได้)", "seed")}${d.seed !== defSeed(d) && items().some((i) => i.id === defSeed(d)) ? `<button class="btn alt mini" data-fp-seeddef="1" title="กลับไปใช้เมล็ดที่ระบบสร้างให้">↺ ค่าตั้งต้น</button>` : ""}${dupSeed(d) ? `<span class="fp-badge bad" title="พืชอื่นใช้เมล็ดนี้อยู่ ปลูกแล้วระบบจะเลือกพืชแรกที่เจอ">⚠ ซ้ำ</span>` : ""}</div>
-            <div class="col"><label>🪴 รูปในหน้าต่างปลูก <span class="muted">(ไม่ตั้ง = ไม่มีรูป)</span></label>${imgField("pickImage", d.pickImage)}</div>
+            
             <div class="row"><label>ได้เมล็ดคืน <input type="number" min="0" max="100" data-fp-t="seedReturnPct" value="${esc(d.seedReturnPct)}" style="width:60px"> %</label></div>
             <div class="row"><span class="muted">ปลูกได้ต่อคน</span><button class="pill ${!Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="1">♾️ ไม่จำกัด</button><button class="pill ${Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="0">จำกัด</button>${Number(d.maxPerPlayer) ? `<input type="number" min="1" data-fp-t="maxPerPlayer" value="${esc(d.maxPerPlayer)}" style="width:60px"> ต้น` : ""}</div>
           </div>
@@ -438,7 +438,8 @@
   }
   function labelPreview(d) {
     const frame = (d.label && d.label.frame) || F().settings.frame || "game";
-    if (frame === "game") return `<div class="fp-scene"><div class="fp-dia"><div class="in">${plantImg(d) ? `<img src="${esc(imgUrl(plantImg(d)))}" alt="">` : `<b>${esc(d.name.slice(0, 1))}</b>`}</div></div><div class="fp-t">3m 33s</div><div class="fp-n">${esc(d.name)}</div></div>`;
+    // v3.5.0 หน้าตาเดียวกับป้ายในเกม (labels.js / labels.css แบบ game): ข้าวหลามตัดเทาเข้ม ขอบทอง · เวลาในกรอบ · ชื่อใต้กรอบ
+    if (frame === "game") return `<div class="fp-scene"><div class="fp-gl"><div class="dia"><div class="in"></div><div class="pic">${plantImg(d) ? `<img src="${esc(imgUrl(plantImg(d)))}" alt="">` : `<b>${esc(d.name.slice(0, 1))}</b>`}</div><div class="t">3m 33s</div><div class="orn"><i></i><b></b><i></i></div></div><div class="nm">${esc(d.name)}</div></div></div>`;
     const bg = frame === "image" && d.label.image ? `background-image:url('${esc(imgUrl(d.label.image))}')` : "";
     return `<div class="fp-scene"><div class="fp-pl ${frame}" style="${bg}"><div class="n">${esc(d.name)}</div><div class="bar"><i style="width:45%"></i></div><div class="s"><span>45%</span><span>3m 33s</span></div></div></div>`;
   }
@@ -1030,7 +1031,7 @@
     if (d.fpFrame !== undefined && typeDraft) { typeDraft.label = { ...(typeDraft.label || {}), frame: d.fpFrame }; rerender(); return true; }
     if (d.fpStadd && typeDraft) { const last = typeDraft.stages[typeDraft.stages.length - 1]; typeDraft.stages.splice(typeDraft.stages.length - 1, 0, { model: last.model, scale: last.scale, sec: 300 }); typeUnits.splice(typeDraft.stages.length - 2, 0, "min"); rerender(); return true; }
     if (d.fpStdel !== undefined && typeDraft) { const i = Number(d.fpStdel); typeDraft.stages.splice(i, 1); typeUnits.splice(i, 1); typeDraft.stages[typeDraft.stages.length - 1].sec = 0; rerender(); return true; }
-    if (d.fpYadd && typeDraft) { if (typeDraft.yields.length >= 8) return true; typeDraft.yields.push({ itemId: (items()[0] || {}).id || "", min: 1, max: 1 }); rerender(); return true; }
+    if (d.fpYadd && typeDraft) { if (typeDraft.yields.length >= 8) return true; typeDraft.yields.push({ itemId: (items()[0] || {}).id || "", min: 1, max: 1, pct: 100 }); rerender(); return true; }
     if (d.fpHvcat !== undefined) { hvCat = d.fpHvcat; rerender(); return true; }
     if (d.fpPscat !== undefined) { psCat = d.fpPscat; rerender(); return true; }
     if (d.fpFxcat !== undefined) { fxCat = d.fpFxcat; rerender(); return true; }
@@ -1256,7 +1257,7 @@
       tplOpen = false;
       if (typeof A.miniPlay !== "function") { A.toast("หน้าฟาร์มยังโหลดไม่ครบ ลองเปิดเมนูใหม่", false); return true; }
       act("templateEdit", { tplId: d.fpTpledit });
-      A.miniPlay({ persistent: true, title: "✏️ แก้แม่แบบในเกม", label: t ? t.name : "แม่แบบ", lines: [["มองที่พื้น", "กระถางตามจุดที่มอง"], ["Q / E", "หมุน"], ["G", "วางลงพื้น"], ["Backspace", "ยกเลิก"]], info: "วางแล้ว: ขั้น 2 ช่องปลูก · ขั้น 3 ลากพืช · Enter บันทึก", onStop: () => act("buildStop", {}) });
+      A.miniPlay({ persistent: true, title: "✏️ แก้แม่แบบในเกม", label: t ? t.name : "แม่แบบ", lines: [["มีกระถางนี้ใกล้ตัว", "แก้ที่กระถางนั้นเลย"], ["ไม่มี: มองที่พื้น", "วางกระถางชั่วคราว (G วาง)"], ["Q / E", "หมุน"], ["Backspace", "ยกเลิก"]], info: "ขั้น 2 ช่องปลูก · ขั้น 3 ลากพืช · Home บันทึก", onStop: () => act("buildStop", {}) });
       return true;
     }
     if (d.fpCandef && setDraft) { setDraft.can.model = F().canDefault; A.render(); return true; }
@@ -1313,7 +1314,7 @@
       if (ds.fpT !== undefined) { typeDraft[ds.fpT] = ["seedReturnPct", "maxPerPlayer"].includes(ds.fpT) ? Number(v) : v; return; }
       if (ds.fpSt) { const [i, k] = ds.fpSt.split(":"); typeDraft.stages[Number(i)][k] = k === "model" ? v : Number(v); return; }
       if (ds.fpSttime !== undefined) { const t = readTime(el); typeDraft.stages[Number(ds.fpSttime)].sec = t.sec; typeUnits[Number(ds.fpSttime)] = t.unit; return; }
-      if (ds.fpY) { const [i, k] = ds.fpY.split(":"); const y = typeDraft.yields[Number(i)]; if (k === "max") { const m = Math.max(0, Math.trunc(Number(v) || 0)); y.max = m; y.min = Math.min(1, m); } else { y[k] = k === "itemId" ? v : Number(v); } return; }
+      if (ds.fpY) { const [i, k] = ds.fpY.split(":"); const y = typeDraft.yields[Number(i)]; if (k === "max") { const m = Math.max(0, Math.trunc(Number(v) || 0)); y.max = m; y.min = Math.min(1, m); } else if (k === "pct") { y.pct = v === "" ? 100 : Math.max(0, Math.min(100, Math.trunc(Number(v) || 0))); } else { y[k] = k === "itemId" ? v : Number(v); } return; }
       if (ds.fpTfx1) { const v2 = String(v); typeDraft.fxSets = v2 === "" ? {} : v2 === "-" ? Object.fromEntries(FXORD.filter((k) => k !== "st").map((k) => [k, "-"])) : (() => { const i = v2.indexOf(":"); return { [v2.slice(0, i)]: v2.slice(i + 1) }; })(); return; }
       if (ds.fpTfx) { typeDraft.fxSets = { ...(typeDraft.fxSets || {}), [ds.fpTfx]: String(v) }; return; }
       if (ds.fpTps1) { const v2 = String(v); typeDraft.plantSets = v2 === "" ? {} : v2 === "-" ? Object.fromEntries(PLK.map(([k]) => [k, "-"])) : (() => { const i = v2.indexOf(":"); return { [v2.slice(0, i)]: v2.slice(i + 1) }; })(); return; }   // v2.8.0
