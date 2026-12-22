@@ -87,20 +87,28 @@
   }
   // v1.11.12 หน้าวาดใหม่ระหว่างเปิดรายการ (เช่น มีข้อมูลใหม่เข้ามาตอนพิมพ์ค้นหา) = ผูกกับช่องใหม่ที่เป็นช่องเดียวกัน ไม่ปิดรายการ
   // ชื่อช่อง: id ถ้ามี · ไม่มี id ใช้ data-* + name + ลำดับในหน้า
-  function sigOf(sel) {
-    if (sel.id) return "#" + sel.id;
+  // v1.12.1 เดิม sigOf เรียกตัวเองกับทุกช่องก่อนหน้า (ซ้อนกันเป็นทวีคูณ) ช่องเลือกมาก = เปิดรายการค้างหลายวินาที
+  // แยกชื่อพื้นฐาน (ไม่นับลำดับ) ออกมา แล้วนับลำดับรอบเดียว
+  function baseSig(sel) {
     const a = Object.keys(sel.dataset || {}).filter((k) => k !== "live").sort().map((k) => `${k}=${sel.dataset[k]}`);
     if (sel.name) a.push(`name=${sel.name}`);
-    if (!a.length) return "";
-    const sig = a.join("|");
+    return a.join("|");
+  }
+  function sigOf(sel) {
+    if (sel.id) return "#" + sel.id;
+    const sig = baseSig(sel);
+    if (!sig) return "";
     let n = 0;
-    for (const x of document.querySelectorAll("select")) { if (x === sel) break; if (!x.id && sigOf(x) === sig) n++; }
+    for (const x of document.querySelectorAll("select")) { if (x === sel) break; if (!x.id && baseSig(x) === sig) n++; }
     return `${sig}@${n}`;
   }
   function findSig(sig) {
     if (!sig) return null;
     if (sig.startsWith("#")) { const n = document.getElementById(sig.slice(1)); return n && n.tagName === "SELECT" ? n : null; }
-    return Array.from(document.querySelectorAll("select")).find((x) => !x.id && sigOf(x) === sig) || null;
+    const at = sig.lastIndexOf("@"), base = sig.slice(0, at), want = Number(sig.slice(at + 1));
+    let n = 0;
+    for (const x of document.querySelectorAll("select")) { if (x.id || baseSig(x) !== base) continue; if (n === want) return x; n++; }
+    return null;
   }
   function rebind(key) {
     if (!cur) return false;
