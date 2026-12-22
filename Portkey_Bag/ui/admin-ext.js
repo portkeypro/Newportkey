@@ -248,7 +248,7 @@
           <div class="col"><label>&nbsp;</label><div class="muted">${c.prefix ? `ไอเท็มใหม่ในหมวดนี้จะได้รหัส <b>${esc(nextId(c.prefix))}</b> ถัดไปเรื่อย ๆ` : "ใส่แล้ว กด ➕ เพิ่มไอเท็มในหมวดนี้ รหัสจะรันเลขให้เอง เช่น plant_001, plant_002"} · เลขที่ลบไปจะไม่ถูกนำกลับมาใช้</div></div></div></div>
       <div class="box"><h3>คำสั่งคลิกขวาที่ไอเท็มทุกชิ้นในหมวดนี้ได้</h3>${cmdEditor(c, "cat")}</div>
       <div class="row">${c.id === "other" ? `<span class="muted">หมวด "อื่น ๆ" ลบไม่ได้ (ใช้รับของจากหมวดที่ถูกลบ)</span>` : `<button class="btn bad" data-bag-a="catDelete" data-id="${esc(c.id)}" data-confirm="ลบหมวด ${esc(c.label)}? ของ ${n} ชิ้นในหมวดนี้จะย้ายไปหมวด &quot;อื่น ๆ&quot;">ลบหมวด</button>`}
-        <span style="flex:1"></span><button class="btn" data-bag-savecat="1">บันทึกหมวด</button></div>`
+        <span style="flex:1"></span><button class="btn alt" data-bag-closecat="1">ปิด</button><button class="btn" data-bag-savecat="1">บันทึกหมวด</button></div>`
       : `<div class="box empty-hint"><span class="muted">ค้นหาหมวดด้านบน หรือคลิกที่ช่องค้นหาเพื่อดูหมวดที่แก้ล่าสุด</span>
           <div class="row">${cats().map((x) => `<button class="pill" data-bag-opencat="${esc(x.id)}">${esc(x.icon || "📁")} ${esc(x.label)}</button>`).join("")}</div></div>`}`;
   }
@@ -988,6 +988,7 @@
     if (d.bagNewcat) { createDialog("cat"); return true; }
     if (d.bagNewitem) { createDialog("item", d.bagNewitem); return true; }
     if (d.bagOpencat) { openCat(d.bagOpencat); return true; }
+    if (d.bagClosecat) { catDraft = null; catSel = ""; editCmd = -1; A.render(); return true; }   // v2.10.1 ออกจากหน้าหมวดที่เปิดอยู่ กลับไปรายการหมวด (ไม่บันทึก)
     if (d.bagSavecat && catDraft) { act("catSave", { id: catDraft.id, label: catDraft.label, icon: catDraft.icon, prefix: (catDraft.prefix || "").trim().toLowerCase(), pos: Number(catDraft.pos), cmds: catDraft.cmds }); return true; }
     if (d.bagSaveitem && itemDraft) {
       const x = itemDraft;
@@ -1309,9 +1310,9 @@
       id: "bag",
       tabs: [
         { id: TAB_ITEMS, label: "📦 ไอเท็ม", show: () => has("catalog"), subs: [
-          { id: "cat", label: "🗂️ ตั้งค่าหมวด", show: () => has("catalog"), render: catPage },
+          { id: "cat", label: "🗂️ ตั้งค่าหมวด", show: () => has("catalog"), render: () => `<div style="display:contents" data-keep-scope="cat:${esc(catDraft ? catDraft.id : "")}">${catPage()}</div>` },
           { id: "sort", label: "🧩 จัดหมวดหมู่", show: () => has("catalog"), render: sortPage },
-          { id: "item", label: "🔧 ตั้งค่าไอเท็ม", show: () => has("catalog"), render: itemPage },
+          { id: "item", label: "🔧 ตั้งค่าไอเท็ม", show: () => has("catalog"), render: () => `<div style="display:contents" data-keep-scope="item:${esc(itemDraft ? itemDraft.id : "")}">${itemPage()}</div>` },   // v2.10.1 ค่าที่พิมพ์ค้างไม่ข้ามไปไอเท็มอื่น
         ] },
         { id: TAB_LIB, label: "🔍 ค้นหาคลัง", show: () => has("library", "catalog", "images"), subs: [
           { id: "anims", label: "🎬 ท่าทาง", show: () => has("library", "catalog"), render: () => libPage("anims") },

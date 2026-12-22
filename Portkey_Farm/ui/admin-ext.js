@@ -1325,7 +1325,11 @@
       if (k === "name") dr.name = String(v).slice(0, 30);
       else if (k === "size" && SIZES.includes(v)) dr.size = v;   // v2.8.0 ขนาดตั้งในแถว
       else if (k === "grow") setStageSec(dr, (Number(v) || 0) * ((tGrowU[id] || unitOf(stageSec(dr))) === "min" ? 60 : 1));
-      else if (k === "growu") tGrowU[id] = v === "min" ? "min" : "sec";
+      else if (k === "growu") {   // v3.5.2 เปลี่ยนหน่วย = ตัวเลขเดิมกับหน่วยใหม่ (20 วินาที → 20 นาที) · เดิมเก็บวินาทีเท่าเดิม ตัวเลขเลยกลายเป็น 0/1200 และไม่นับว่าแก้
+        const u = v === "min" ? "min" : "sec", g = el.closest("tr,.row,div") && el.closest("tr,.row,div").querySelector(`[data-fp-tc="${CSS.escape(id)}:grow"]`);
+        const n = g ? Number(g.value) || 0 : Math.round(stageSec(dr) / ((tGrowU[id] || unitOf(stageSec(dr))) === "min" ? 60 : 1));
+        tGrowU[id] = u; setStageSec(dr, n * (u === "min" ? 60 : 1));
+      }
             else if (k === "ymax" && dr.yields[0]) { const m = Math.max(0, Math.trunc(Number(v) || 0)); dr.yields[0].max = m; dr.yields[0].min = Math.min(1, m); }   // v2.8.0 กรอกแค่สูงสุด สุ่ม 1..สูงสุด
       else if (k === "harvestClip") dr.harvestClip = v;
       if (openRow === id) typeUnits = tUnits[id];

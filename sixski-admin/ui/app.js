@@ -795,7 +795,9 @@ function fieldKey(el, root) {
   const sig = `${el.tagName}[${attrs.join("|")}]`;
   let n = 0;
   for (const x of root.querySelectorAll(el.tagName)) { if (x === el) break; if (!x.id && fieldSig(x) === sig) n++; }
-  return `${sig}@${n}`;
+  // v1.12.3 หน้าเสริมบอกได้ว่าช่องนี้เป็นของชิ้นไหน (data-keep-scope ที่กล่องครอบ เช่น ไอเท็ม/หมวดที่เปิดอยู่) → ชิ้นอื่นไม่ได้ค่าที่พิมพ์ค้างไป
+  const sc = el.closest && el.closest("[data-keep-scope]");
+  return `${sc ? sc.dataset.keepScope + "|" : ""}${sig}@${n}`;
 }
 function fieldSig(el) {
   const attrs = Object.keys(el.dataset || {}).sort().map((k) => `${k}=${el.dataset[k]}`);
@@ -804,6 +806,12 @@ function fieldSig(el) {
   return `${el.tagName}[${attrs.join("|")}]`;
 }
 const fieldVal = (el) => (isCheck(el) ? el.checked : el.value);
+// v1.12.3 ค่าที่หน้าวาดมาให้ช่องนี้ (ก่อนผู้ใช้แก้) · ใช้แยกว่าช่องหลังวาดใหม่ยังเป็นของชิ้นเดิมไหม
+function baseVal(el) {
+  if (isCheck(el)) return el.defaultChecked;
+  if (el.tagName === "SELECT") { const o = [...el.options].find((x) => x.defaultSelected) || el.options[0]; return o ? o.value : ""; }
+  return el.defaultValue;
+}
 function markDirty(e) {
   const el = e.target, c = $("content");
   if (formKeep.busy || S.viewAs || !isField(el) || !c.contains(el) || (el.dataset && el.dataset.keep === "no")) return;
@@ -811,7 +819,8 @@ function markDirty(e) {
   const key = fieldKey(el, c); if (!key) return;
   const before = emitCount;
   // v1.11.10 จำค่าทันที (ก่อนหน้าเสริมวาดใหม่) · เดิมจำหลังวาดใหม่ ช่องค้นหาที่วาดใหม่ทุกตัวอักษรเลยได้ค่าเก่ากลับมา ตัวอักษรหาย/เคอร์เซอร์เด้ง
-  formKeep.dirty.set(key, fieldVal(el));
+  const had = formKeep.dirty.get(key);
+  formKeep.dirty.set(key, { v: fieldVal(el), base: had ? had.base : baseVal(el) });
   // ส่งคำสั่งทันทีในจังหวะเดียวกัน = สวิตช์ ไม่ต้องจำ
   setTimeout(() => { if (emitCount !== before) formKeep.dirty.delete(key); }, 0);
 }
@@ -835,8 +844,10 @@ function restoreForm() {
     for (const el of c.querySelectorAll("input,select,textarea")) {
       if (!isField(el)) continue;
       const key = fieldKey(el, c); if (!key || !formKeep.dirty.has(key)) continue;
-      const want = formKeep.dirty.get(key);
+      const { v: want, base } = formKeep.dirty.get(key);
       if (fieldVal(el) === want) { formKeep.dirty.delete(key); continue; }   // เซิร์ฟได้ค่านี้แล้ว
+      // v1.12.3 ช่องเดียวกันแต่ค่าตั้งต้นต่างจากตอนเริ่มแก้ = เปิดของชิ้นอื่นอยู่ (เช่น ไอเท็ม/หมวดอื่น) ไม่ใส่ค่าที่พิมพ์ไว้ให้
+      if (baseVal(el) !== base) { formKeep.dirty.delete(key); continue; }
       if (isCheck(el)) el.checked = want; else el.value = want;
     }
   } catch (e) { console.error("[sixski-admin] keep form values failed:", e && e.message); }
