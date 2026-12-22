@@ -149,6 +149,32 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
   await page.click("[data-fp-tplmulti='tp1']");
   const am = await page.evaluate(() => window.acts);
   ok("ปุ่ม 🔁 วางหลายจุด: templateMulti + __mini ปิดเมนู", am[0] && am[0][1] === "templateMulti" && am[0][2].tplId === "tp1" && am.some((a) => a[1] === "__mini" && a[2].stop && /buildStop$/.test(a[2].stop.type) && /วางหลายจุด/.test(a[2].title)), JSON.stringify(am));
+  // v3.4.2 หน้าต่างเลือกรูป: ข้อมูลอัปเดต (วาดหน้าใหม่) แล้วไม่เด้งกลับขึ้นบน + คำค้นหาไม่หาย
+  {
+    const many = JSON.parse(JSON.stringify(state));
+    many.ext.images = Array.from({ length: 160 }, (_, i) => ({ path: `img/items/x${i}.png`, file: `x${i}.png`, name: `รูป ${i}`, cat: "items" }));
+    await feed(many);
+    const tab = subs.findIndex((x) => /ตั้งค่าพืช/.test(x));
+    await page.click(`.pkf-tabs button:nth-child(${tab + 1})`);
+    await page.waitForTimeout(80);
+    if (await page.$("[data-fp-tview='table']")) { await page.click("[data-fp-tview='table']"); await page.waitForTimeout(80); }
+    const opener = await page.$("[data-fp-timg], [data-fp-imgpick]");
+    if (opener) {
+      await opener.click(); await page.waitForTimeout(80);
+      const box = await page.evaluate(() => { const g = document.querySelector(".fp-imggrid"); let el = g; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; if (!el) return null; el.scrollTop = 600; return el.scrollTop; });
+      await page.fill("#fp-imgq", "รูป 1");
+      await page.evaluate(() => document.activeElement && document.activeElement.blur());
+      await page.evaluate(() => { document.getElementById("fp-imgq").value = ""; });   // จำลองว่าเลื่อนอยู่แล้วข้อมูลมาใหม่ (ไม่ได้พิมพ์)
+      await page.evaluate(() => { const g = document.querySelector(".fp-imggrid"); let el = g; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; el.scrollTop = 600; });
+      await page.evaluate(() => window.PKAdmin.render());
+      const after = await page.evaluate(() => { const g = document.querySelector(".fp-imggrid"); let el = g; while (el && el.scrollHeight <= el.clientHeight + 2) el = el.parentElement; return el ? el.scrollTop : -1; });
+      ok("หน้าต่างเลือกรูป: วาดใหม่แล้วตำแหน่งเลื่อนเดิม ไม่เด้งขึ้นบน", box > 0 && after === box, `before=${box} after=${after}`);
+      await page.fill("#fp-imgq", "รูป 15");
+      await page.evaluate(() => { document.activeElement.blur(); window.PKAdmin.render(); });
+      const q = await page.evaluate(() => [document.getElementById("fp-imgq").value, [...document.querySelectorAll(".fp-imggrid [data-q]")].filter((x) => x.style.display !== "none").length]);
+      ok("หน้าต่างเลือกรูป: วาดใหม่แล้วคำค้นหายังอยู่และยังกรองอยู่", q[0] === "รูป 15" && q[1] === 11, JSON.stringify(q));
+    } else console.log("skip  ไม่มีปุ่มเลือกรูปในข้อมูลเทส");
+  }
   ok("ไม่มี error ในหน้า", !errs.length, errs.join(" | "));
   await b.close();
   console.log(`${pass}/${pass + fail} passed`);
