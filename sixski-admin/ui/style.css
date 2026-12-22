@@ -14,6 +14,22 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .brand small { display: block; font-size: 10px; font-weight: 500; letter-spacing: 0; margin-top: 2px; }
 #nav { overflow-y: auto; flex: 1; }
 .grp { font-size: 10px; color: #8d8d94; padding: 10px 11px 3px; }
+/* v1.12.0 ค้นหาเมนู + หุบกลุ่ม */
+.navq { margin: 0 5px 6px; padding: 7px 10px; border-radius: 10px; border: 1px solid #2c2c31; background: #222226; color: #e6e6ea; font: inherit; font-size: 12px; outline: none; min-width: 0; }
+.navq:focus { border-color: #4a4a52; }
+.grp.fold { display: flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; border-radius: 8px; }
+.grp.fold:hover { color: #c9c9cf; background: #202024; }
+.grp .ar { width: 10px; font-size: 9px; }
+.grp .gl { flex: 1; }
+.grp .gn { font-style: normal; font-size: 9px; background: #2a2a2f; border-radius: 7px; padding: 0 5px; color: #b9b9c0; margin-right: 6px; }
+.navempty { font-size: 11px; color: #8d8d94; padding: 10px 11px; }
+/* v1.12.0 สิทธิ์รายคน: ตามยศ / เปิด / ปิด */
+.seg3 { display: inline-flex; border: 1px solid #2f2f35; border-radius: 9px; overflow: hidden; flex-shrink: 0; }
+.seg3 button { background: #1f1f23; color: #a9a9b0; border: 0; padding: 5px 9px; font: inherit; font-size: 11px; cursor: pointer; }
+.seg3 button + button { border-left: 1px solid #2f2f35; }
+.seg3 button.on { color: #fff; background: #3a3a42; }
+.seg3 button.m-on { background: #23633a; }
+.seg3 button.m-off { background: #7a2f29; }
 .ni { display: flex; align-items: center; padding: 9px 10px; border-radius: 10px; cursor: pointer; color: #a9a9b0; }
 .ni:hover { background: #202024; }
 .ni.on { background: #232327; color: #fff; font-weight: 700; }

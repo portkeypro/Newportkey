@@ -26,6 +26,7 @@ const S = {
   menuDraft: null, menuRen: null, scEdit: null, // ร่างที่ Head กำลังแก้
   needsCfg: null, hudCfg: null, spellList: false,
   viewAs: null, real: null, // v1.6.0 ดูในมุมมองยศ (ดูอย่างเดียว)
+  navQ: "", fold: new Set(), permQ: "", selMember: null, // v1.12.0 ค้นหาเมนู · กลุ่มที่หุบ · ค้นหาสิทธิ์ · สิทธิ์รายคน (acc)
   exts: {}, // v1.9.1 หน้าเสริมจาก resource อื่น: id -> { script, style }
 };
 const can = (k) => S.head || S.perms[k] === true;
@@ -64,21 +65,28 @@ function pageName(key) {
 function visiblePage(key) { const i = menuItems().find((x) => pageKey(x) === key); return !!(i && itemVisible(i)); }
 function firstPage() { const i = menuItems().find(itemVisible); return i ? pageKey(i) : "self"; }
 
+// v1.12.0 ช่องค้นหาเมนู (S.navQ) + หัวข้อกลุ่มกดหุบได้ (S.fold · จำต่อบัญชี)
 function renderNav() {
-  const items = menuItems();
+  const q = String(S.navQ || "").trim().toLowerCase();
+  const hit = (i) => !q || String(i.name || "").toLowerCase().includes(q) || pageKey(i).toLowerCase().includes(q);
+  const blocks = [{ g: null, list: [] }];
+  for (const i of menuItems()) {
+    if (i.kind === "group") blocks.push({ g: i, list: [] });
+    else if (itemVisible(i) && hit(i)) blocks[blocks.length - 1].list.push(i);
+  }
   const out = [];
-  items.forEach((i, idx) => {
-    if (i.kind === "group") {
-      const next = items.slice(idx + 1);
-      const end = next.findIndex((x) => x.kind === "group");
-      if ((end < 0 ? next : next.slice(0, end)).some(itemVisible)) out.push(`<div class="grp">${esc(i.name)}</div>`);
-      return;
+  for (const blk of blocks) {
+    if (!blk.list.length) continue;
+    const shut = !q && blk.g && S.fold.has(blk.g.id);
+    if (blk.g) out.push(`<div class="grp fold${shut ? " shut" : ""}" data-fold="${esc(blk.g.id)}" title="${shut ? "กดเพื่อกาง" : "กดเพื่อหุบ"}"><span class="ar">${shut ? "▸" : "▾"}</span><span class="gl">${esc(blk.g.name)}</span>${shut ? `<i class="gn">${blk.list.length}</i>` : ""}</div>`);
+    for (const i of blk.list) {
+      const key = pageKey(i);
+      if (shut && S.page !== key) continue; // หน้าที่เปิดอยู่ยังโชว์แม้กลุ่มหุบ
+      const b = i.kind === "page" && PAGES[i.page] && PAGES[i.page].badge ? PAGES[i.page].badge() : null;
+      out.push(`<div class="ni${S.page === key ? " on" : ""}" data-nav="${esc(key)}"><i class="bar"></i><span class="lbl">${esc(i.name)}</span>${i.kind === "short" ? `<i class="ty">ลัด</i>` : ""}${b && b[0] ? `<i class="bd ${b[1]}">${b[0]}</i>` : ""}<i class="ch">›</i></div>`);
     }
-    if (!itemVisible(i)) return;
-    const key = pageKey(i);
-    const b = i.kind === "page" && PAGES[i.page] && PAGES[i.page].badge ? PAGES[i.page].badge() : null;
-    out.push(`<div class="ni${S.page === key ? " on" : ""}" data-nav="${esc(key)}"><i class="bar"></i><span class="lbl">${esc(i.name)}</span>${i.kind === "short" ? `<i class="ty">ลัด</i>` : ""}${b && b[0] ? `<i class="bd ${b[1]}">${b[0]}</i>` : ""}<i class="ch">›</i></div>`);
-  });
+  }
+  if (q && !out.length) out.push(`<div class="navempty">ไม่พบเมนู "${esc(S.navQ.trim())}"</div>`);
   $("nav").innerHTML = out.join("");
 }
 
@@ -102,7 +110,17 @@ function load(key) {
   if (key === "needscfg") { emit("hdGet"); emit("lvtGet"); }
   if (S.exts[key]) emit("xGet", { ext: key, opts: EXT[key] && EXT[key].opts ? EXT[key].opts() : {} });
 }
-$("nav").addEventListener("click", (e) => { const el = e.target.closest("[data-nav]"); if (el) go(el.dataset.nav); });
+$("nav").addEventListener("click", (e) => {
+  const f = e.target.closest("[data-fold]");
+  if (f) { const id = f.dataset.fold; if (S.fold.has(id)) S.fold.delete(id); else S.fold.add(id); emit("uiFold", { fold: [...S.fold] }); return renderNav(); }
+  const el = e.target.closest("[data-nav]"); if (el) go(el.dataset.nav);
+});
+// v1.12.0 ค้นหาเมนู: พิมพ์ = กรอง · Enter = เปิดหน้าแรกที่เจอ · Esc = ล้างคำค้น (ช่องว่างอยู่แล้ว = ปิดเมนูตามเดิม)
+$("nav-q").addEventListener("input", (e) => { S.navQ = e.target.value; renderNav(); });
+$("nav-q").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); const el = $("nav").querySelector("[data-nav]"); if (el) go(el.dataset.nav); return; }
+  if (e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; S.navQ = ""; renderNav(); }
+});
 $("btn-back").addEventListener("click", () => { if (S.back.length) { S.want = null; go(S.back.pop(), true); } });
 $("btn-close").addEventListener("click", () => emit("close"));
 // ---------------------------------------------------------------------
@@ -219,6 +237,7 @@ function renderAll() {
   if (active && $(active)) $(active).focus();
   try { restoreCaret(); } catch { /* โหลดยังไม่ครบ */ }
   c.scrollTop = scroll;
+  if (S.page === "ranks") applyPermFilter();
   tickClock();
 }
 
@@ -593,6 +612,19 @@ function renderSnaps() {
 }
 
 // ---------- 👑 ยศ & สิทธิ์ ----------
+// v1.12.0 กรองรายการสิทธิ์ตามช่องค้นหา (ไม่วาดใหม่ เคอร์เซอร์ในช่องไม่กระโดด)
+const permHit = (label) => { const q = String(S.permQ || "").trim().toLowerCase(); return !q || String(label).toLowerCase().includes(q); };
+function applyPermFilter() {
+  const c = $("content"); if (!c || !$("perm-q")) return;
+  const q = String(S.permQ || "").trim().toLowerCase();
+  const shown = {}; let n = 0;
+  c.querySelectorAll("[data-pl]").forEach((el) => { const ok = !q || el.dataset.pl.includes(q); el.classList.toggle("hidden", !ok); if (ok) { shown[el.dataset.pt] = 1; n++; } });
+  c.querySelectorAll("[data-ptopic]").forEach((el) => el.classList.toggle("hidden", !!q && !shown[el.dataset.ptopic]));
+  c.querySelectorAll("[data-pextra]").forEach((el) => el.classList.toggle("hidden", !!q));
+  $("perm-q-n").textContent = q ? (n ? `เจอ ${n}` : "ไม่พบ") : "";
+}
+// คีย์ในหัวข้อที่ตรงกับคำค้น (ปุ่ม เปิด/ปิดทั้งหมด มีผลแค่แถวที่ค้นเจอ)
+const topicKeys = (t) => t.perms.filter((p) => permHit(`${p.label} ${p.key} ${t.name}`)).map((p) => p.key);
 function renderRankEditor() {
   const R = S.ranks;
   if (S.selRank !== "head" && !R.ranks.some((r) => r.id === S.selRank)) S.selRank = R.ranks[0] ? R.ranks[0].id : "head";
@@ -611,22 +643,41 @@ function renderRankEditor() {
       `<div style="display:flex;justify-content:flex-end;gap:7px;padding:2px 10px"><button class="btn d" data-do="rkDel">ลบยศนี้</button><button class="btn p" data-do="rkEdit">บันทึก</button></div>`);
   }
   const mem = R.members.filter((m) => m.rank === S.selRank).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+  const own = (m) => (m.allow || []).length + (m.deny || []).length;
   out.push(`<div class="sec h">สมาชิก ${esc(isH ? R.head.name : r ? r.name : "-")} (${mem.length})</div>`);
-  out.push(mem.map((m) => row("", "", esc(m.name), m.online ? `ออนไลน์ [${esc(m.id)}]` : "ออฟไลน์", isH ? "" : `<button class="btn sm" data-mdel="${esc(m.acc)}" data-name="${esc(m.name)}">ถอดยศ</button>`, false)).join("") || `<div class="empty">ยังไม่มีสมาชิก</div>`);
+  out.push(mem.map((m) => row("", "", esc(m.name), (m.online ? `ออนไลน์ [${esc(m.id)}]` : "ออฟไลน์") + (!isH && own(m) ? ` · ตั้งสิทธิ์เฉพาะคน ${own(m)} อย่าง` : ""), isH ? "" : `<button class="btn sm${S.selMember === m.acc ? " p" : ""}" data-mperm="${esc(m.acc)}">สิทธิ์รายคน${own(m) ? ` (${own(m)})` : ""}</button><button class="btn sm" data-mdel="${esc(m.acc)}" data-name="${esc(m.name)}">ถอดยศ</button>`, false)).join("") || `<div class="empty">ยังไม่มีสมาชิก</div>`);
   if (r) out.push(`<div class="add" data-do="rkMemberPick">＋ ให้ยศ ${esc(r.name)} กับผู้เล่นที่ออนไลน์</div>`);
-  // สิทธิ์
-  const has = (k) => isH || (r && r.perms.includes(k));
+  // สิทธิ์ (v1.12.0 + ช่องค้นหา + สิทธิ์รายคน)
+  const M = S.selMember ? mem.find((m) => m.acc === S.selMember) : null;
+  if (!M || isH) S.selMember = null;
+  const ofRank = (k) => isH || (r && r.perms.includes(k));
+  const modeOf = (k) => (M && (M.deny || []).includes(k) ? "off" : M && (M.allow || []).includes(k) ? "on" : "rank");
+  const has = (k) => (M ? (modeOf(k) === "off" ? false : modeOf(k) === "on" ? true : ofRank(k)) : ofRank(k));
   const total = R.topics.reduce((n, t) => n + t.perms.length, 0);
   const on = R.topics.reduce((n, t) => n + t.perms.filter((p) => has(p.key)).length, 0);
   const custom = R.topics.filter((t) => t.custom);
-  out.push(`<div class="sec h"><span class="grow">สิทธิ์ของ ${esc(isH ? R.head.name : r.name)}</span><span class="mu" style="font-weight:500">ใช้ได้ ${on} จาก ${total}${isH ? " · Head ใช้ได้ทุกอย่าง" : " · บันทึกทันที"}</span></div>`);
+  if (M) out.push(`<div class="sec h"><span class="grow">สิทธิ์เฉพาะ ${esc(M.name)} <span class="mu" style="font-weight:500">ยศ ${esc(r.name)}</span></span><span class="mu" style="font-weight:500">ใช้ได้ ${on} จาก ${total} · ตั้งเอง ${own(M)} · บันทึกทันที</span><button class="btn sm" data-do="mpBack">‹ กลับไปสิทธิ์ของยศ</button></div>`,
+    `<div class="sec">ตามยศ = ใช้ตามยศ ${esc(r.name)} · เปิด / ปิด = เฉพาะ ${esc(M.name)} คนเดียว ไม่กระทบคนอื่นในยศ</div>`);
+  else out.push(`<div class="sec h"><span class="grow">สิทธิ์ของ ${esc(isH ? R.head.name : r.name)}</span><span class="mu" style="font-weight:500">ใช้ได้ ${on} จาก ${total}${isH ? " · Head ใช้ได้ทุกอย่าง" : " · บันทึกทันที"}</span></div>`);
+  out.push(`<div class="rw"><input id="perm-q" class="in" style="flex:1" maxlength="30" placeholder="🔍 ค้นหาสิทธิ์ เช่น แบน วาร์ป ฟาร์ม" value="${esc(S.permQ)}" data-keep="no" /><span id="perm-q-n" class="mu"></span></div>`);
+  const pl = (t, p) => `data-pt="${esc(t.id)}" data-pl="${esc(`${p.label} ${p.key} ${t.name}`.toLowerCase())}"`;
+  const seg = (k) => { const md = modeOf(k); return `<span class="seg3">${[["rank", `ตามยศ ${ofRank(k) ? "✓" : "✗"}`], ["on", "เปิด"], ["off", "ปิด"]].map(([v, l]) => `<button class="${md === v ? `on m-${v}` : ""}" data-mp="${esc(k)}" data-mode="${v}">${l}</button>`).join("")}</span>`; };
+  if (M) {
+    for (const t of R.topics) {
+      if (!t.perms.length) continue;
+      const n = t.perms.filter((p) => has(p.key)).length;
+      out.push(`<div class="sec h" data-ptopic="${esc(t.id)}"><span class="grow">${t.custom ? "⭐" : "📁"} ${esc(t.name)} <span class="mu" style="font-weight:500">${n}/${t.perms.length}</span></span><button class="btn sm" data-mtall="${esc(t.id)}" data-mode="rank">ตามยศทั้งหมด</button><button class="btn sm" data-mtall="${esc(t.id)}" data-mode="on">เปิดทั้งหมด</button><button class="btn sm" data-mtall="${esc(t.id)}" data-mode="off">ปิดทั้งหมด</button></div>`);
+      out.push(t.perms.map((p) => row(pl(t, p), "", esc(p.label), t.custom ? `จาก ${esc(p.resource)}` : "", seg(p.key), false)).join(""));
+    }
+    return out.join("");
+  }
   for (const t of R.topics) {
     const n = t.perms.filter((p) => has(p.key)).length, ci = custom.indexOf(t);
-    out.push(`<div class="sec h"><span class="grow">${t.custom ? "⭐" : "📁"} ${S.renaming === t.id ? `<input class="in" data-tname="${esc(t.id)}" id="tname" value="${esc(t.name)}" maxlength="32" data-keep="no" />` : esc(t.name)} <span class="mu" style="font-weight:500">${n}/${t.perms.length}</span></span>
+    out.push(`<div class="sec h" data-ptopic="${esc(t.id)}"><span class="grow">${t.custom ? "⭐" : "📁"} ${S.renaming === t.id ? `<input class="in" data-tname="${esc(t.id)}" id="tname" value="${esc(t.name)}" maxlength="32" data-keep="no" />` : esc(t.name)} <span class="mu" style="font-weight:500">${n}/${t.perms.length}</span></span>
       ${t.custom ? `${S.renaming === t.id ? `<button class="mini" data-tsave="${esc(t.id)}">✓</button>` : `<button class="mini" data-tren="${esc(t.id)}">✎</button>`}<button class="mini" data-tmove="${esc(t.id)}" data-dir="-1" ${ci === 0 ? "disabled" : ""}>▲</button><button class="mini" data-tmove="${esc(t.id)}" data-dir="1" ${ci === custom.length - 1 ? "disabled" : ""}>▼</button><button class="mini" data-tdel="${esc(t.id)}" data-name="${esc(t.name)}">🗑</button>` : ""}
       ${r && t.perms.length ? `<button class="btn sm" data-tall="${esc(t.id)}" data-on="1">เปิดทั้งหมด</button><button class="btn sm" data-tall="${esc(t.id)}" data-on="0">ปิดทั้งหมด</button>` : ""}</div>`);
-    out.push(t.perms.map((p) => row("", "", esc(p.label), t.custom ? `จาก ${esc(p.resource)}` : "", `${t.custom ? `<button class="mini" data-unassign="${esc(p.key)}" title="ย้ายกลับหัวข้อเดิม">↩</button>` : ""}${sw(has(p.key), `data-perm="${esc(p.key)}"`, !r)}`, false)).join("") || `<div class="empty">ยังไม่มีฟังก์ชัน</div>`);
-    if (t.custom) out.push(`<div class="add" data-assign="${esc(t.id)}">＋ เพิ่มฟังก์ชันเข้าหัวข้อนี้</div>`);
+    out.push(t.perms.map((p) => row(pl(t, p), "", esc(p.label), t.custom ? `จาก ${esc(p.resource)}` : "", `${t.custom ? `<button class="mini" data-unassign="${esc(p.key)}" title="ย้ายกลับหัวข้อเดิม">↩</button>` : ""}${sw(has(p.key), `data-perm="${esc(p.key)}"`, !r)}`, false)).join("") || `<div class="empty" data-pextra="1">ยังไม่มีฟังก์ชัน</div>`);
+    if (t.custom) out.push(`<div class="add" data-pextra="1" data-assign="${esc(t.id)}">＋ เพิ่มฟังก์ชันเข้าหัวข้อนี้</div>`);
   }
   out.push(`<div class="sec h">สร้างหัวข้อสิทธิ์ใหม่</div><div class="rw"><input id="topic-new-name" class="in" style="flex:1" maxlength="32" placeholder="เช่น ทีมดูแลกิจกรรม" /><button class="btn p" data-do="rkTopicAdd">สร้าง</button></div>`);
   return out.join("");
@@ -855,7 +906,11 @@ $("content").addEventListener("click", (e) => {
   if (d.do === "snapCancel") return askText("ยกเลิกรายการรอคืนค่า", "ไฟล์ที่คืนไปแล้วยังอยู่ แค่ไม่ต้องรอ stop / start แล้ว", null, () => emit("snapCancel"), { ok: "ยกเลิกรายการ" });
   if (d.do === "snapSave") { const inp = $("snap-label"); emit("snapSave", { label: inp ? inp.value.trim() : "" }); if (inp) inp.value = ""; return; }
   if (d.snapr) return askText("คืนค่า", `คืนค่าทุกระบบเป็นชุด "${d.name}" ? ค่าตอนนี้จะถูกบันทึกเป็นชุด "ก่อนคืนค่า" ก่อน แล้วต้อง stop แล้วค่อย start ระบบตามรายการ`, null, () => emit("snapRestore", { id: d.snapr }), { ok: "↩ คืนค่า", danger: true });
-  if (d.rank) { S.selRank = d.rank; S.editColor = null; S.renaming = null; return renderAll(); }
+  if (d.rank) { S.selRank = d.rank; S.editColor = null; S.renaming = null; S.selMember = null; return renderAll(); }
+  if (d.mperm) { S.selMember = S.selMember === d.mperm ? null : d.mperm; return renderAll(); }
+  if (d.do === "mpBack") { S.selMember = null; return renderAll(); }
+  if (d.mp) return emit("rkMemberPerm", { acc: S.selMember, keys: [d.mp], mode: d.mode });
+  if (d.mtall) { const t = S.ranks.topics.find((x) => x.id === d.mtall); const keys = t ? topicKeys(t) : []; if (keys.length && S.selMember) emit("rkMemberPerm", { acc: S.selMember, keys, mode: d.mode }); return; }
   if (d.rmove) { e.stopPropagation(); return emit("rkMove", { id: d.rmove, dir: Number(d.dir) }); }
   if (d.color) { S.editColor = d.color; return renderAll(); }
   if (d.do === "rkAdd") { const inp = $("rank-new-name"); const name = inp.value.trim(); if (!name) return inp.focus(); const used = S.ranks.ranks.map((x) => x.color); emit("rkAdd", { name, color: (S.ranks.colors || []).slice(1).find((c) => !used.includes(c)) || (S.ranks.colors || [])[1] }); inp.value = ""; return; }
@@ -868,7 +923,7 @@ $("content").addEventListener("click", (e) => {
   }
   if (d.mdel && S.rankTab === "ranks" && !d.mmv) return askText("ถอดยศ", `ถอดยศ ${d.name} ?`, null, () => emit("rkMemberDel", { acc: d.mdel }), { ok: "ถอดยศ", danger: true });
   if (d.perm) return emit("rkPerm", { id: S.selRank, keys: [d.perm], on: !el.classList.contains("on") });
-  if (d.tall) { const t = S.ranks.topics.find((x) => x.id === d.tall); if (t) emit("rkPerm", { id: S.selRank, keys: t.perms.map((p) => p.key), on: d.on === "1" }); return; }
+  if (d.tall) { const t = S.ranks.topics.find((x) => x.id === d.tall); const keys = t ? topicKeys(t) : []; if (keys.length) emit("rkPerm", { id: S.selRank, keys, on: d.on === "1" }); return; }
   if (d.unassign) return emit("rkAssign", { key: d.unassign, topicId: "" });
   if (d.assign) { const all = S.ranks.topics.filter((t) => t.id !== d.assign).flatMap((t) => t.perms); return pickList("เพิ่มฟังก์ชันเข้าหัวข้อ", all.map((p) => [p.key, p.label, p.resource]), "", (v) => emit("rkAssign", { key: v, topicId: d.assign })); }
   if (d.tren) { S.renaming = d.tren; renderAll(); const i = $("tname"); if (i) i.focus(); return; }
@@ -890,6 +945,9 @@ $("content").addEventListener("click", (e) => {
 });
 function saveTopic(id) { const i = $("tname"); S.renaming = null; if (i && i.value.trim()) emit("rkTopicEdit", { id, name: i.value.trim() }); else renderAll(); }
 $("content").addEventListener("input", (e) => e.target.classList && e.target.classList.remove("bad"));
+// v1.12.0 ช่องค้นหาสิทธิ์ · Esc = ล้างคำค้น
+$("content").addEventListener("input", (e) => { if (e.target.id === "perm-q") { S.permQ = e.target.value; applyPermFilter(); } });
+$("content").addEventListener("keydown", (e) => { if (e.target.id === "perm-q" && e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; S.permQ = ""; applyPermFilter(); } });
 // v1.11.5 ช่องในตารางเลือด / มานา: พิมพ์แล้วกด Enter หรือคลิกที่อื่น = บันทึก · ลบให้ว่าง = กลับไปไล่ระดับ
 $("content").addEventListener("change", (e) => { const el = e.target; if (el && el.dataset && el.dataset.lvcell) lvtCell(el); });
 $("content").addEventListener("keydown", (e) => {
@@ -1221,6 +1279,7 @@ onEvent("ui:boot", (d) => {
   if (d.pos && d.pos.mini) d.pos = { ...d.pos, mini: false }; // เปิดเมนูใหม่ = กางเต็มเสมอ (เมนูจับคีย์บอร์ดอยู่)
   if (d.menu && Array.isArray(d.menu.items) && !S.viewAs) S.menu = { items: d.menu.items || [], shortcuts: d.menu.shortcuts || {} };
   S.want = d.page ? String(d.page) : null;
+  S.fold = new Set(d.pos && Array.isArray(d.pos.fold) ? d.pos.fold.map(String) : []);
   loadWin(d.pos || null);
   S.perms = d.perms || {}; S.head = !!d.head; S.rank = d.rank || null; S.lv = d.lv ?? 99;
   S.me = d.me || S.me; S.state = d.state || {}; S.players = d.players || [];
