@@ -190,6 +190,13 @@ test("ฝั่งผู้เล่น (client): ร้านไม้เปิ
   web["sc:close"]();
   assert.strictEqual(cam.at(-1), "restore");
   ev["pkschool:askids"](); assert.deepStrictEqual(srv.at(-1), ["pkschool:wandids", { ids: ["W1"], why: "" }]);
+  // /wandprobe: ไล่ทุกหมวด หมวดที่เกมไม่รู้จัก (โยน error) ข้ามไป ไม่พัง
+  ctx.FieldGuide.collections = (n) => { if (n === "WandStyle") return [{ id: "H000_M00" }, { id: "LeyArcana_Rosa" }]; if (n === "Outfit") return ["O_1"]; if (n === "Gear") throw new Error("unknown"); return []; };
+  ev["pkschool:probe"]();
+  const [name, out] = srv.at(-1);
+  assert.strictEqual(name, "pkschool:probe");
+  assert.deepStrictEqual(out.cats, [{ name: "WandStyle", ids: ["H000_M00", "LeyArcana_Rosa"] }, { name: "Outfit", ids: ["O_1"] }]);
+  assert.ok(out.methods.includes("collections") && out.why === "");
 });
 
 console.info(`\n${pass} tests passed`);

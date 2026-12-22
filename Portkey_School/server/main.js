@@ -14,14 +14,14 @@
 // - ข้อมูลผูกกับตัวละคร (เลขตัวละคร) ไม่ใช่ player id
 // - หน้าแอดมิน: เมนู Home (sixski-admin) › 📚 ลงทะเบียนเรียน / 🪄 ร้านไม้กายสิทธิ์
 // - ส่งข้อมูลให้สมุดเวทมนตร์: Portkey_Book api.setSource("school", { subjects, subjectsOf, yearOf, wandOf })
-// - คำสั่งแชท /checkschool · /checkwand (ไม้กับสกิน) · /trywand <รหัส> (แอดมินลองถือไม้)
+// - คำสั่งแชท /checkschool · /checkwand (ไม้กับสกิน) · /trywand <รหัส> (แอดมินลองถือไม้) · /wandprobe (แอดมิน หาไม้จากม็อด)
 // =====================================================================
 
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -64,7 +64,7 @@ function onlinePlayers() {
 }
 
 // กันส่งถี่ (ใช้ระบบเฝ้าระวังของ sixski-admin ถ้ามี)
-const RATE = { "pkschool:use": [20, 10000], "pkschool:enroll": [30, 10000], "pkschool:promote": [10, 10000], "pkschool:buy": [10, 10000], "pkschool:close": [30, 10000], "pkschool:try": [10, 10000], "pkschool:wandids": [5, 10000] };
+const RATE = { "pkschool:use": [20, 10000], "pkschool:enroll": [30, 10000], "pkschool:promote": [10, 10000], "pkschool:buy": [10, 10000], "pkschool:close": [30, 10000], "pkschool:try": [10, 10000], "pkschool:wandids": [5, 10000], "pkschool:probe": [5, 10000] };
 const rateSeen = new Map();
 function rateOk(player, name) {
   const [max, ms] = RATE[name] || [30, 10000];
@@ -766,6 +766,33 @@ onClient("pkschool:wandids", (p, d) => {
   say(p, gameIds.length ? `🔎 เกมส่งรหัสไม้มา ${gameIds.length} ตัว เช่น ${gameIds.slice(0, 8).join(", ")} · ดูทั้งหมดที่เมนู Home › ร้านไม้กายสิทธิ์ › รหัสในเกม` : `🔎 เกมไม่ได้ส่งรหัสไม้มา (${cleanName(d.why) || "รายการว่าง"})`);
   refreshPages();
 });
+// /wandprobe: รหัสไม้ของเกมเดิม = H000_M00 (ด้าม) หรือ T000_M00 (ทรง) หรือ T000_M00_H000_M00 · แบบอื่น = น่าจะมาจากม็อด
+const BASE_WAND = /^(?:[HT]\d{3}_M\d{2})(?:_[HT]\d{3}_M\d{2})?$/;
+let probeCats = [];
+function probeLines(d) {
+  const cats = (Array.isArray(d.cats) ? d.cats : []).filter((c) => c && typeof c === "object").slice(0, 80).map((c) => ({
+    name: cleanName(c.name).slice(0, 40) || "?",
+    ids: [...new Set((Array.isArray(c.ids) ? c.ids : []).map(String).filter((x) => /^[\w.-]{1,80}$/.test(x)))].slice(0, 1500),
+  })).filter((c) => c.ids.length);
+  probeCats = cats;
+  const wandCats = cats.filter((c) => /wand/i.test(c.name));
+  const fresh = [...new Set(wandCats.flatMap((c) => c.ids).filter((x) => !BASE_WAND.test(x)))].sort();
+  const methods = (Array.isArray(d.methods) ? d.methods : []).map(String).filter((x) => /^\w{1,40}$/.test(x)).slice(0, 40);
+  const lines = [`🔬 สมุดภาคสนามของเกม: เจอ ${cats.length} หมวด${d.why ? ` (${cleanName(d.why)})` : ""}${methods.length ? ` · คำสั่งที่มี: ${methods.join(", ")}` : ""}`];
+  if (cats.length) lines.push(cats.map((c) => `${c.name} ${c.ids.length}`).join(" · "));
+  lines.push(fresh.length
+    ? `🆕 เจอรหัสไม้ที่ไม่ใช่ของเกมเดิม ${fresh.length} ตัว เช่น ${fresh.slice(0, 6).join(", ")} · ดูทั้งหมดที่เมนู Home › ร้านไม้กายสิทธิ์ › รหัสในเกม · ลองถือด้วย /trywand รหัส`
+    : "ไม่เจอรหัสไม้ใหม่จากม็อด (มีแต่รหัสของเกมเดิม)");
+  return { lines, fresh };
+}
+onClient("pkschool:probe", (p, d) => {
+  if (!can(p, "wand")) return;
+  const r = probeLines(d);
+  for (const l of r.lines) say(p, l);
+  const all = probeCats.filter((c) => /wand/i.test(c.name)).flatMap((c) => c.ids);
+  if (all.length) gameIds = [...new Set([...gameIds, ...all])].slice(0, 3000).sort();
+  refreshPages();
+});
 
 // ---------------------------------------------------------------------
 // กระเป๋า: ไม้กายสิทธิ์เป็นของเฉพาะตัว (ให้/ทิ้งไม่ได้)
@@ -1050,7 +1077,7 @@ const WAND_ACT = {
     return `🗑 เอา ${x.name} ออกจากร้านแล้ว (คนที่ซื้อไปแล้วยังใช้ได้)`;
   },
   tryRow(actor, p) {
-    const row = String(p.row || "").toUpperCase();
+    const raw = String(p.row || "").trim(), row = gameIds.includes(raw) ? raw : raw.toUpperCase();   // รหัสจากม็อดอาจมีตัวเล็ก ใช้ตามที่เกมส่งมา
     if (!okRow(row)) return err("รหัสไม้ไม่ถูกต้อง");
     startTrial(actor, row, 60000, (r) => { say(actor, r.ok ? `🪄 ลองถือ ${rowName(row)} (${row}) 60 วินาที` : `🪄 ลองถือ ${row} ไม่ได้: ${r.msg}`); });
     return `🪄 กำลังลองถือ ${row} (ผลขึ้นในแชท)`;
@@ -1147,6 +1174,11 @@ Events.on("chatCommand", (player, message, command) => {
   if (cmd === "checkwand") {
     for (const l of wandCheckLines(player)) say(player, l);
     if (can(player, "wand")) send(player, "pkschool:askids", {});
+  }
+  if (cmd === "wandprobe") {
+    if (!can(player, "wand")) return say(player, "คำสั่งนี้สำหรับแอดมินร้านไม้");
+    say(player, "🔬 กำลังถามเกมว่ามีไม้อะไรบ้าง…");
+    send(player, "pkschool:probe", {});
   }
   if (cmd === "trywand") {
     if (!can(player, "wand")) return say(player, "คำสั่งนี้สำหรับแอดมินร้านไม้");

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.1.1
+// Portkey_School (ฝั่งผู้เล่น)  v1.2.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
 // - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
@@ -128,6 +128,30 @@ Events.on("pkschool:askids", () => {
     else ids = (FieldGuide.collections("WandStyle") || []).map((x) => String(x.id)).slice(0, 1500);
   } catch (e) { why = String((e && e.message) || e).slice(0, 50); }
   try { Events.emitServer("pkschool:wandids", { ids, why }); } catch { /* ไม่เป็นไร */ }
+});
+// แอดมิน /wandprobe: ไล่ดูทุกหมวดในสมุดภาคสนามของเกม หาไม้ที่ม็อดเพิ่มเข้ามา
+const PROBE_CATS = ["WandStyle", "WandHandle", "WandHandles", "WandStyles", "Wand", "Wands", "CustomWandStyle", "WandFinish", "WandCore", "WandWood",
+  "Gear", "Appearance", "Cosmetic", "Cosmetics", "Collections", "Collection", "Transfiguration", "Outfit", "Outfits", "Headwear", "Facewear",
+  "Neckwear", "Handwear", "Back", "Cloak", "Cloaks", "Robes", "Broom", "Brooms", "Mount", "Mounts", "Beast", "Beasts", "Conjuration", "Conjurations"];
+Events.on("pkschool:probe", () => {
+  const out = { methods: [], cats: [], why: "" };
+  try {
+    out.methods = Object.keys(FieldGuide || {}).map(String).slice(0, 40);
+    if (FieldGuide.ready && !FieldGuide.ready()) out.why = "สมุดภาคสนามของเกมยังไม่พร้อม";
+    else {
+      const names = PROBE_CATS.slice();
+      for (const fn of ["categories", "collectionTypes", "types", "list"]) {
+        try { if (typeof FieldGuide[fn] === "function") for (const x of FieldGuide[fn]() || []) { const n = String((x && (x.id || x.name)) || x); if (n && !names.includes(n)) names.push(n); } } catch { /* ไม่มี */ }
+      }
+      for (const name of names.slice(0, 80)) {
+        let list = null;
+        try { list = FieldGuide.collections(name); } catch { list = null; }
+        if (!Array.isArray(list) || !list.length) continue;
+        out.cats.push({ name, ids: list.map((x) => String((x && x.id) || x)).slice(0, 1500) });
+      }
+    }
+  } catch (e) { out.why = String((e && e.message) || e).slice(0, 50); }
+  try { Events.emitServer("pkschool:probe", out); } catch { /* ไม่เป็นไร */ }
 });
 Events.on("resourceStop", (name) => { if (name === RES) endHandCam(); });
 
