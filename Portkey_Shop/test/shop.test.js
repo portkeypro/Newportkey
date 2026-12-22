@@ -251,6 +251,31 @@ t("console: ready line with this version", () => {
   yes(w.logs.some((l) => l.includes(`[Portkey_Shop] v${ver} ready: 1 shops`)), w.logs.join("\n"));
   yes(!w.logs.some((l) => /^E /.test(l)), w.logs.filter((l) => /^E /.test(l)).join("\n"));
 });
+// ---------------- v1.3.0 ร้านไม้กายสิทธิ์ (Portkey_School) ----------------
+t("v1.3.0 wand shop: E opens Portkey_School wand page · no School = closed message · buy/sell refused · sign says ร้านไม้กายสิทธิ์", () => {
+  const { w, p, act } = setup({ kind: "wand", stock: [{ itemId: "silk", price: 1, limited: false, qty: 0 }] });
+  eq(w.shop.run(`kindOf(shopsData.list[0])`), "wand");
+  eq(w.shop.run(`signOf(shopsData.list[0]).sub`), "ร้านไม้กายสิทธิ์");
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  yes(/ไม่พบ Portkey_School/.test(last(p, "pkshop:msg").msg), last(p, "pkshop:msg").msg);
+  const opened = [];
+  w.setApi("Portkey_School", { openWandShop: (pl, id) => { opened.push([pl.id, id]); return ""; } });
+  const n = p.out.length;
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  eq(opened, [[2, "s1"]]);
+  yes(!p.out.slice(n).some((e) => e[0] === "pkshop:ui"), "ไม่เปิดหน้าร้านปกติ");
+  w.setApi("Portkey_School", { openWandShop: () => "คุณยังไม่ได้คัดสรรบ้าน" });
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  eq(last(p, "pkshop:msg").msg, "คุณยังไม่ได้คัดสรรบ้าน");
+  w.shop.client["pkshop:buy"](p, { shopId: "s1", itemId: "silk", qty: 1 });
+  eq(last(p, "pkshop:msg").msg, "ร้านนี้เป็นร้านไม้กายสิทธิ์");
+  eq(w.S().shops()[0].kind, "wand");
+  yes(w.S().inRange(p, "s1"));
+  w.setApi("Portkey_School", null);
+  act("shopEdit", { id: "s1", kind: "bogus" });
+  eq(w.shop.run(`kindOf(shopsData.list[0])`), "", "ระบบร้านที่ไม่รู้จัก = ร้านขายของ");
+});
+
 // ---------------- v1.0.2 กันโกง: จำกัดความถี่ ----------------
 t("v1.0.2: sell spammed 25 times → only 20 go through, watcher told once", () => {
   const { w, p, a } = setup({ buy: [{ itemId: "fang", price: 1 }] });

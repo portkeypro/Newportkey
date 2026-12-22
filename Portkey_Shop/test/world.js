@@ -41,7 +41,7 @@ function world(opts = {}) {
   if (!opts.noStart) { if (bag) bag.run("startUp()"); shop.run("startUp()"); }
   const mkP = (id, at = { x: 0, y: 0, z: 0 }) => { const out = []; const p = { id, nickname: "P" + id, accountId: "acc" + id, location: () => ({ ...at, yaw: 0, areaId: "Overland" }), emit: (e, d) => out.push([e, JSON.parse(d)]), clearProp() {} }; p.out = out; players.push(p); return p; };
   return {
-    tmp, bag, shop, B: () => exportsMap.Portkey_Bag, S: () => exportsMap.Portkey_Shop, mkP, logs, adminLog, toasts, pages, perms, held, released, refreshed, chars,
+    tmp, bag, shop, B: () => exportsMap.Portkey_Bag, S: () => exportsMap.Portkey_Shop, setApi: (r, v) => { if (v) exportsMap[r] = v; else delete exportsMap[r]; }, mkP, logs, adminLog, toasts, pages, perms, held, released, refreshed, chars,
     dataDir: (res) => path.join(tmp, "data", res),
   };
 }

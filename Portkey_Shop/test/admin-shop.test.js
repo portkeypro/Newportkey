@@ -76,6 +76,21 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const bld = (await page.evaluate(() => window.acts)).find((a) => a[1] === "shopBuild");
   ok("🎮 build sends shopBuild with name + NPC", bld && bld[2].mode === "create" && bld[2].name === "ร้านค้าป้าแมว" && bld[2].npc === "AlbieWeekes", JSON.stringify(bld));
   ok("build tells which keys to press", /Num0/.test((await page.evaluate(() => window.toasts || [])).join(" ")));
+  // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + ร้านไม้กายสิทธิ์
+  const opts = await page.$$eval("#shop-new-kind option", (x) => x.map((y) => y.textContent));
+  ok("v1.3.0 ระบบร้าน dropdown: ร้านขายของ · ร้านชุด · ร้านไม้กายสิทธิ์", JSON.stringify(opts) === JSON.stringify(["🛒 ร้านขายของ", "👗 ร้านชุด", "🪄 ร้านไม้กายสิทธิ์"]), JSON.stringify(opts));
+  await page.selectOption("#shop-new-kind", "wand");
+  ok("v1.3.0 wand note shows where to set price", (await page.textContent("#content")).includes("ไม้เลือกเจ้าของ") && (await page.inputValue("#shop-new-kind")) === "wand");
+  await page.click('[data-shop-build="create"]');
+  const bld2 = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopBuild").pop();
+  ok("v1.3.0 build sends kind wand", bld2 && bld2[2].kind === "wand", JSON.stringify(bld2));
+  await page.click('[data-shop-edit="s1"]');
+  await page.selectOption("#shop-kind", "wand");
+  ok("v1.3.0 wand shop hides stock + buy boxes", !(await page.textContent("#content")).includes("สินค้าในร้าน"));
+  await page.click('[data-shop-save="1"]');
+  const sv = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopEdit").pop();
+  ok("v1.3.0 save sends kind wand", sv && sv[2].kind === "wand", JSON.stringify(sv && sv[2].kind));
+  await page.click('[data-shop-back="1"]');
 
   // เติมสต็อก
   await page.click('[data-shop-sub="stock"]');

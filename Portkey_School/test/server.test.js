@@ -79,8 +79,11 @@ const bookApi = { setSource: (n, s) => { sources[n] = s; } };
 const castGates = new Map(); let castRefresh = 0;
 const skillsApi = { setCastGate: (r, fn) => { castGates.set(r, fn); return true; }, removeCastGate: (r) => castGates.delete(r), refresh: () => { castRefresh++; } };
 const blocked = (p) => { for (const fn of castGates.values()) { const r = fn(p); if (r) return r; } return ""; };
+// Portkey_Shop 1.3.0 (ร้านระบบ "ร้านไม้กายสิทธิ์" อยู่ที่นี่)
+const shopList = [];
+const shopApi = { shops: () => shopList.map((x) => ({ ...x })), inRange: (p, id) => { const sh = shopList.find((x) => x.id === id); return !!sh && Math.hypot(p.position.x - sh.x, p.position.y - sh.y) <= 400; } };
 const registered = {};
-global.Exports = { register: (n, v) => { registered[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, Portkey_studenid: sidApi, Portkey_Book: bookApi, Portkey_Skills: skillsApi })[res] || null };
+global.Exports = { register: (n, v) => { registered[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, Portkey_studenid: sidApi, Portkey_Book: bookApi, Portkey_Skills: skillsApi, Portkey_Shop: shopApi })[res] || null };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -100,12 +103,14 @@ test("เปิด resource: หน้าแอดมิน 2 หน้า ส�
   assert.ok(sources.school && typeof sources.school.subjectsOf === "function" && typeof sources.school.wandOf === "function");
   assert.deepStrictEqual(sources.school.subjects(), S.cfg.subjects);
   assert.ok(registered.api && typeof registered.api.yearOf === "function");
+  assert.strictEqual(S.cfg.wandRule.mode, "random", "v1.4.0 เปิดแบบไม้เลือกเจ้าของเสมอ");
+  assert.strictEqual(typeof registered.api.openWandShop, "function");
 });
 
 test("ไม่มีสิทธิ์: ทำอะไรในหน้าแอดมินไม่ได้", () => {
   assert.strictEqual(pages.get("school").state(alice), null);
   assert.ok(pages.get("school").act(alice, "setOpen", { on: true }).error);
-  assert.ok(pages.get("wand").act(alice, "shopHere", {}).error);
+  assert.ok(pages.get("wand").act(alice, "saveRule", {}).error);
 });
 
 let pt;
@@ -257,15 +262,24 @@ test("หลักสูตร: แก้ปีไหนลงอะไรได
 
 // ---------------- ร้านไม้ ----------------
 const wand = (t, d) => pages.get("wand").act(boss, t, d);
+const msgOf = (p) => last(p, "pkschool:msg").msg;
+const useShop = (p) => { p.position = { x: 5100, y: 5000, z: 0 }; return registered.api.openWandShop(p, "w1"); };
 test("ร้านไม้ยังไม่ได้ตั้ง: ยังไม่ล็อกร่ายเวท (ไม่งั้นไม่มีใครร่ายได้)", () => {
   assert.strictEqual(blocked(alice), "");
 });
-test("ร้านไม้: ตั้งจุดร้าน มี NPC และผู้เล่นเห็นป้าย", () => {
-  boss.position = { x: 5000, y: 5000, z: 0 };
-  pages.get("wand").act(boss, "shopHere", {});
-  assert.ok(npcs.has("Portkey_School-shop"));
-  assert.strictEqual(npcs.get("Portkey_School-shop").m, "GerboldOllivander");
-  assert.ok(last(alice, "pkschool:spots").spots.some((s) => s.id === "shop" && s.label.includes("Ollivanders")));
+test("v1.4.0 ร้านไม้อยู่ในเมนูร้านค้า: School ไม่สร้าง NPC/ป้าย F เอง · ยังไม่มีร้านไม้ = กด E ไม่ได้", () => {
+  assert.ok(!npcs.has("Portkey_School-shop"));
+  assert.ok(!last(alice, "pkschool:spots").spots.some((s) => s.id === "shop"));
+  assert.match(registered.api.openWandShop(alice, "w1"), /ไม่ใช่ร้านไม้/);
+  shopList.push({ id: "w1", name: "Ollivanders", kind: "wand", x: 5000, y: 5000 }, { id: "x1", name: "ร้านป้าแมว", kind: "", x: 0, y: 0 });
+  const n = castRefresh; S.watchShops();
+  assert.ok(castRefresh > n, "มีร้านไม้แล้ว สั่ง Skills ใช้ล็อกใหม่ทันที");
+  assert.match(registered.api.openWandShop(alice, "x1"), /ไม่ใช่ร้านไม้/);
+  alice.position = { x: 0, y: 0, z: 0 };
+  assert.match(registered.api.openWandShop(alice, "w1"), /ไกล/);
+  fromClient("pkschool:use", alice, { id: "shop" });
+  assert.match(msgOf(alice), /กด E ที่ NPC/);
+  assert.strictEqual(pages.get("wand").state(boss).shops[0], "Ollivanders");
 });
 
 test("ตั้งร้านแล้ว ยังไม่มีไม้ = ร่ายเวทไม่ได้ · มักเกิ้ลบอกให้ไปคัดบ้าน · ปิดตัวเลือกแล้วไม่ล็อก", () => {
@@ -284,12 +298,10 @@ test("ตั้งร้านแล้ว ยังไม่มีไม้ = �
 const order = (style, sc, handle, hc, more) => ({ style, styleColor: sc, handle, handleColor: hc, wood: "Holly", core: "ขนนกฟีนิกซ์", flex: "ยืดหยุ่น", len: 11.25, ...more });
 const A1 = order("notched", "T000_M00", "shell", "H000_M00"), A2 = order("stalk", "T004_M01", "celestial", "H011_M01");
 const ROW1 = "T000_M00_H000_M00", ROW2 = "T004_M01_H011_M01", ITEM2 = "wandskin_t004_m01_h011_m01";
-const msgOf = (p) => last(p, "pkschool:msg").msg;
 const useItem = (p, id) => menus.get("pkschool_wandskin").run(p, id, "wear");
 
 test("หน้าร้าน: ไม้ครบ 8 ทรง 24 สี และด้าม 14 ตระกูล 42 แบบ รหัสไม่ซ้ำ", () => {
-  alice.position = { x: 5100, y: 5000, z: 0 };
-  fromClient("pkschool:use", alice, { id: "shop" });
+  assert.strictEqual(useShop(alice), "");
   const v = last(alice, "pkschool:open");
   assert.strictEqual(v.mode, "wand");
   const codes = (l) => new Set(l.flatMap((x) => x.colors.map((c) => c.code)));
@@ -351,7 +363,7 @@ test("ได้เงินตอนเปิดร้านอยู่: หน
   assert.strictEqual(n(), c + 1); assert.strictEqual(last(alice, "pkschool:open").balance, 500);
   changedBag(alice); assert.strictEqual(n(), c + 1);
   fromClient("pkschool:close", alice, {}); gal.set(alice.id, 31); changedBag(alice); assert.strictEqual(n(), c + 1);
-  fromClient("pkschool:use", alice, { id: "shop" });
+  useShop(alice);
 });
 
 test("คลิกขวาใส่/ถอดสกินได้ทุกที่ ใช้แล้วไม่หาย", () => {
@@ -453,7 +465,7 @@ test("ปุ่มดูไม้จริงในมือ: เปลี่ย
   const t = mkPlayer(7, "Try", 707, { x: 5000, y: 5000, z: 0 });
   fromClient("pkschool:try", t, A2);
   assert.strictEqual(last(t, "pkschool:tried").ok, false, "ยังไม่ได้เปิดร้าน");
-  fromClient("pkschool:use", t, { id: "shop" });
+  registered.api.openWandShop(t, "w1");
   fromClient("pkschool:try", t, A2);
   assert.deepStrictEqual([last(t, "pkschool:tried").ok, t.look.wandStyle], [true, ROW2]);
   fromClient("pkschool:close", t, {});
@@ -461,7 +473,7 @@ test("ปุ่มดูไม้จริงในมือ: เปลี่ย
   assert.ok(!S.students.c707 || !S.students.c707.wand);
   // ลองแล้วซื้อแบบอื่น = ได้แบบที่ซื้อ
   gal.set(7, 7);
-  fromClient("pkschool:use", t, { id: "shop" }); fromClient("pkschool:try", t, A2); fromClient("pkschool:buy", t, A1);
+  registered.api.openWandShop(t, "w1"); fromClient("pkschool:try", t, A2); fromClient("pkschool:buy", t, A1);
   fromClient("pkschool:close", t, {});
   assert.strictEqual(t.look.wandStyle, ROW1);
 });
@@ -509,7 +521,7 @@ test("แอดมินล้างผล: ไม้หาย ร่ายเ�
 });
 
 // ---- ไม้เลือกเจ้าของ (v1.3.0) ----
-const openShop = (p) => { p.position = { x: 5100, y: 5000, z: 0 }; fromClient("pkschool:use", p, { id: "shop" }); return last(p, "pkschool:open"); };
+const openShop = (p) => { useShop(p); return last(p, "pkschool:open"); };
 const answerAll = (p) => { fromClient("pkschool:quizStart", p, {}); const q = last(p, "pkschool:quiz"); fromClient("pkschool:quizDone", p, { answers: q.questions.map(() => 0) }); return q; };
 
 test("ไม้เลือกเจ้าของ: เปิดร้านเห็นหน้าแนะนำ ราคา และจำนวนข้อ (ค่าตั้งต้น 7 เกลเลียน 5 ข้อจาก 20)", () => {
