@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.9.1 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v2.9.2 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.9.1");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.9.2");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -1021,6 +1021,17 @@ test("v2.9.0 hunger: a mob hit skips that hunger round (no overwrite), own drain
   assert.deepStrictEqual(heals(p), [480, 280]);
   w.command(p, "checkhud");
   assert.ok(p.chat.some((c) => /hunger rounds skipped after a hit: 1/.test(c)), p.chat.join("|"));
+});
+
+test("v2.9.2 /checkhud shows real HUD size = /hudedit x admin", () => {
+  const w = makeWorld(tmp());
+  const p = w.addPlayer(makePlayer(5, "acc5", "Ginny"));
+  w.api().setConfig({ hud: { scale: 110 } });
+  w.client("sxhud:layout", p, { layout: { v: 3, pos: {}, sz: {}, scale: 24 } });
+  w.command(p, "checkhud");
+  const line = p.chat.find((l) => l.includes("HUD size on screen"));
+  assert.ok(line, p.chat.join("\n"));
+  assert.match(line, /101% = layout 92% \(\/hudedit\) x admin 110%/);
 });
 
 for (const [name, fn] of tests) {
