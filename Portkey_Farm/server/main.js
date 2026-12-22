@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.4.0";
+const VERSION = "3.4.1";
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
 // v3.3.0 🔁 วางหลายจุด: เลือกแม่แบบ (Z/C) แล้ววางต่อกันไปเรื่อยๆ ไม่ต้องเปิดเมนู · X ข้ามขั้นลากปรับ
 // v3.2.1 หน้าแอดมิน: คลิกการ์ด/แถว (ไม่ใช่ปุ่ม) ติดแล้ว · ช่องติ๊กทั้งหมดบนหัวรายการ · โหลดหน้าแอดมินด้วยเลขเวอร์ชันจริง
@@ -154,18 +154,30 @@ function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 const stores = {};
+// v3.4.1 ไฟล์ที่มีอยู่แต่อ่านไม่ได้ (JSON เสีย / ล็อก) เดิมใช้ค่าว่างแบบเงียบ แล้วเขียนค่าว่างทับตอนปิด = ของหายถาวร
+// ตอนนี้: เก็บสำเนา <ชื่อ>.json.bad-<เวลา> + เขียน console · ไฟล์นั้นไม่ถูกเขียนทับจนกว่าแอดมินจะแก้แล้ว restart (ระหว่างนี้แก้ในเมนูไม่ถูกบันทึก)
+const brokenStores = [];
 function store(name, fallback) {
   const file = path.join(DATA_DIR, name + ".json");
   if (!fs.existsSync(file)) writeJson(file, fallback);
-  stores[name] = { file, data: readJson(file, fallback), timer: null };
+  let data = fallback, broken = false;
+  try { data = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); }
+  catch (e) {
+    broken = true; brokenStores.push(name);
+    let copy = "";
+    try { copy = `${file}.bad-${Date.now()}`; fs.copyFileSync(file, copy); } catch (e2) { copy = `(copy failed: ${e2.message})`; }
+    console.error(`[${RES}] ${name}.json can't be read: ${e.message} - using EMPTY ${name} for now and NOT writing over the file. Copy: ${copy}. Fix the file, then restart ${RES}`);
+  }
+  stores[name] = { file, data, timer: null, broken };
   return stores[name].data;
 }
 function save(name) {
   const s = stores[name];
   if (!s || s.timer) return;
+  if (s.broken) { console.error(`[${RES}] ${name}.json is not saved: the file could not be read at start (see the error above)`); return; }
   s.timer = setTimeout(() => { s.timer = null; writeJson(s.file, s.data); }, 1500);
 }
-function flushAll() { for (const s of Object.values(stores)) { if (s.timer) { clearTimeout(s.timer); s.timer = null; } writeJson(s.file, s.data); } }
+function flushAll() { for (const s of Object.values(stores)) { if (s.timer) { clearTimeout(s.timer); s.timer = null; } if (!s.broken) writeJson(s.file, s.data); } }
 
 // ---------------------------------------------------------------------
 // ตัวช่วย
@@ -1130,7 +1142,7 @@ onClient("pkfarm:diagRes", (player, raw) => {
   c = c || {};
   let propsN = -1; try { propsN = props() ? (props().list() || []).length : -1; } catch { propsN = -2; }
   const noBase = pointsData.list.filter((pt) => !pt.temp && !basePose(pt)).length;
-  const srv = `ฟาร์ม v${VERSION} · ชนิดพืช ${typesData.list.length} · แม่แบบ ${tplData.list.length} · จุดปลูก ${pointsData.list.length} (หาพร็อพไม่เจอ ${noBase}) · ต้น ${plantsData.list.length} · พร็อพในระบบ ${propsN < 0 ? "ไม่พร้อม" : propsN}`;
+  const srv = `ฟาร์ม v${VERSION} · ชนิดพืช ${typesData.list.length} · แม่แบบ ${tplData.list.length} · จุดปลูก ${pointsData.list.length} (หาพร็อพไม่เจอ ${noBase}) · ต้น ${plantsData.list.length} · พร็อพในระบบ ${propsN < 0 ? "ไม่พร้อม" : propsN}${brokenStores.length ? ` · ⚠️ ไฟล์อ่านไม่ได้ (ไม่บันทึก): ${brokenStores.join(", ")}` : ""}`;
   const why = !c.st ? "ยังไม่ได้รับข้อมูลฟาร์ม" : !c.view || !c.viewReady ? "หน้าป้ายยังไม่โหลด" : c.otherUi ? "มีหน้าต่างอื่นค้างว่าเปิดอยู่" : c.adminUi ? "เมนูแอดมินค้างว่าเปิดอยู่" : c.picker ? "หน้าต่างปลูกค้าง" : !c.pots ? "ไม่มีกระถางในข้อมูล" : c.nearPot > c.reach + 100 ? `อยู่ห่างกระถาง ${c.nearPot} ซม. (ต้องใกล้กว่า ${c.reach + 100})` : "ปกติ";
   const cli = `เครื่องคุณ: ข้อมูล ${c.st ? "✓" : "✗"} · หน้าป้าย ${c.viewReady ? "✓" : "✗"} · หน้าต่างอื่น ${c.otherUi ? "ค้าง" : "-"} · แอดมิน ${c.adminUi ? "ค้าง" : "-"} · กระถาง ${c.pots} · ต้น ${c.plants} · ใกล้สุด ${c.nearPot} ซม. · F ${c.goal || "-"}`;
   try { admin().say(player, `🌱 farmcheck · ${srv}`, true); admin().say(player, `🌱 ${cli}`, true); admin().say(player, `🌱 สรุป: ${why}`, why === "ปกติ"); } catch { /* ไม่เป็นไร */ }

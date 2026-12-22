@@ -18,6 +18,7 @@ function world(opts = {}) {
   const bagDir = mkRes("Portkey_Bag", BAG), farmDir = mkRes("Portkey_Farm", FARM);
   const put = (res, data) => { if (!data) return; const d = path.join(tmp, "data", res); fs.mkdirSync(d, { recursive: true }); for (const [f, v] of Object.entries(data)) fs.writeFileSync(path.join(d, f), JSON.stringify(v)); };
   put("Portkey_Farm", opts.farmData);
+  if (opts.farmRaw) { const d = path.join(tmp, "data", "Portkey_Farm"); fs.mkdirSync(d, { recursive: true }); for (const [f, v] of Object.entries(opts.farmRaw)) fs.writeFileSync(path.join(d, f), v); }   // v3.4.1 ไฟล์เสีย
   const players = [], notes = [], pages = [], perms = [], held = [], released = [], refreshed = [], pageEvents = [], adminLog = [];
   const host = {
     registerPage: (d) => { pages.push(d); return true; }, unregisterPage() {}, can: (p, k) => (opts.perms ? opts.perms(p, k) : true),
