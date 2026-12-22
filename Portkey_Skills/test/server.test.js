@@ -439,5 +439,34 @@ test("💾 คืนค่าตอนยังไม่เคยบันทึ
   assert.ok(again.state(again.player(1)).snapshot);
 });
 
+test("v1.5.0 ประตูกันร่ายเวท: ยังไม่มีไม้ = ล็อกทุกคาถารวม Stupefy · ได้ไม้แล้วปลดทันที · เอาประตูออก = กลับปกติ", () => {
+  const w = makeWorld();
+  const p = w.player(1); w.clientHandlers["pkskills:hello"](p);
+  assert.ok(!w.lastApply(p).relockIds.includes("Spell_Stupefy"), "ปกติมี Stupefy เสมอ");
+  let hasWand = false;
+  assert.strictEqual(w.api.setCastGate("Portkey_School", (pl) => (hasWand ? "" : "ยังไม่มีไม้กายสิทธิ์")), true);
+  let a = w.lastApply(p);
+  assert.ok(a.blocked && a.relockIds.includes("Spell_Stupefy"), "ตั้งประตูแล้วส่งใหม่ให้ทุกคนทันที");
+  assert.strictEqual(a.lockIds.length, 0);
+  assert.match(w.api.castBlocked(p), /ยังไม่มีไม้/);
+  hasWand = true; w.api.refresh(p);
+  a = w.lastApply(p);
+  assert.ok(!a.blocked && !a.relockIds.includes("Spell_Stupefy"));
+  assert.strictEqual(w.api.castBlocked(p), "");
+  hasWand = false; w.api.refresh(p); assert.ok(w.lastApply(p).blocked);
+  w.api.removeCastGate("Portkey_School");
+  assert.ok(!w.lastApply(p).blocked, "เอาประตูออกแล้วปลดล็อก");
+  w.api.setCastGate("Bad", () => { throw new Error("x"); });
+  assert.ok(!w.lastApply(p).blocked, "ประตูที่พังไม่ล็อกคนทั้งเซิร์ฟ");
+});
+
+test("v1.5.0 /myskills บอกว่าร่ายเวทไม่ได้เพราะอะไร", () => {
+  const w = makeWorld();
+  const p = w.player(1); w.clientHandlers["pkskills:hello"](p);
+  w.api.setCastGate("Portkey_School", () => "ยังไม่มีไม้กายสิทธิ์ (ไปรับที่ร้านไม้)");
+  w.fire("chatCommand", p, "/myskills", "myskills", []);
+  assert.match(p.chat.join("\n"), /ร่ายเวทไม่ได้: ยังไม่มีไม้กายสิทธิ์/);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
