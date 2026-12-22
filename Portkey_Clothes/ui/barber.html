@@ -20,6 +20,26 @@
   .foot { display: flex; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); }
   .foot .btn { flex: 1; padding: 9px 0; font-size: 14px; }
   .hint { padding: 0 18px 12px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+  /* v1.3.0 แบบหน้าสร้างตัวละคร: การ์ดรูป · วงสี · แถบจุด */
+  .sec .th { display: flex; justify-content: space-between; align-items: baseline; color: var(--gold); font-weight: 600; font-size: 13.5px; margin-bottom: 8px; }
+  .sec .th .v { color: var(--muted); font-weight: 400; font-size: 12px; }
+  .sws { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
+  .sw { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); background: var(--panel-2, #0f2030); padding: 0; overflow: hidden; font-size: 11px; color: var(--muted); }
+  .sw.col { border-color: rgba(0,0,0,.35); }
+  .sw.on { border: 3px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.5); }
+  .sw img, .card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; max-height: 330px; overflow: auto; }
+  .card { aspect-ratio: 4 / 5; border-radius: 6px; border: 1px solid var(--line); background: var(--panel-2, #0f2030); padding: 0; overflow: hidden; position: relative; }
+  .card.on { border: 2px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.45); }
+  .card .n { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; background: linear-gradient(transparent, rgba(12,26,38,.9)); color: var(--text); padding: 6px 0 3px; text-align: center; pointer-events: none; }
+  .card .num { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 18px; color: var(--gold-frame); pointer-events: none; }
+  .dots { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .dots .track { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 22px; position: relative; }
+  .dots .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(109,90,52,.35); }
+  .dot { position: relative; width: 5px; height: 5px; border-radius: 50%; border: 0; padding: 0; background: #5a4c33; flex: none; }
+  .dot:hover { background: var(--gold-frame); }
+  .dot.on { width: 16px; height: 16px; background: var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.6); }
+  .dots .cnt { width: 64px; flex: none; text-align: right; color: var(--muted); font-family: Consolas, monospace; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -29,8 +49,8 @@
   <header><h1 id="title"></h1><button class="x" id="x" title="ยกเลิก (Esc)">✕</button></header>
   <div class="pills" id="tabs"></div>
   <div class="body" id="body"></div>
-  <div class="foot"><button class="btn" id="cancel">↩ ยกเลิก</button><button class="btn gold" id="save">✂️ บันทึก</button></div>
-  <div class="hint">เลื่อนแถบหรือกด ‹ › เพื่อเปลี่ยนแบบ เห็นบนหน้าทันที · ลูกกลิ้ง = ซูม · <kbd>W</kbd> <kbd>S</kbd> = กล้องขึ้นลง · <kbd>A</kbd> <kbd>D</kbd> ค้าง = หมุนตัว · <kbd>Esc</kbd> = ยกเลิก กลับเป็นแบบเดิม</div>
+  <div class="foot"><button class="btn" id="cancel">ยกเลิก</button><button class="btn gold" id="save">บันทึก</button></div>
+  <div class="hint">กดรูป จุด หรือ ‹ › เพื่อเปลี่ยนแบบ เห็นบนหน้าทันที · ลูกกลิ้ง = ซูม · <kbd>W</kbd> <kbd>S</kbd> = กล้องขึ้นลง · <kbd>A</kbd> <kbd>D</kbd> ค้าง = หมุนตัว · <kbd>Esc</kbd> = ยกเลิก กลับเป็นแบบเดิม</div>
 </div>
 <script src="common.js"></script>
 <script>
@@ -46,38 +66,55 @@
     PK.camera({ dist: Math.max(70, Math.min(400, f.dist + adj.zoom)), height: f.height + adj.up, pitch: f.pitch, fov: f.fov }, document.querySelector(".panel"), adj.side);
   }
 
+  // v1.3.0 แบบหน้าสร้างตัวละคร: ทรงผม / รอยบนหน้า = การ์ดรูป · สีผม คิ้ว หนวด = วงรูปชาร์ตสี · สีผิว = วงสี · ที่เหลือ = แถบจุด
+  const IMG = { hairStyle: ["hairstyle", 50], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32], marking2: ["scar", 10] };
+  const IMG_ORDER = { marking2: { 5: 9, 6: 5, 7: 6, 8: 7, 9: 8 } };   // ช่อง -> เลขรูป (รูปที่ไม่ตรงลายในเกม)
+  const COLOR = new Set(["hairColour", "browColour", "facialHairColor", "skin"]);
+  const HEX = { skin: ["#fbe6da", "#f6d9c7", "#f3d6bd", "#f1cfb0", "#eec3a2", "#e8c19a", "#e0b48a", "#d9a77c", "#cf9a6c", "#c28a5c", "#b57d50", "#a8724a", "#9a6440", "#8a5636", "#74472c", "#5e3a24"] };
+  const lab = (s, i) => (s.emptyFirst && i === 0 ? "ไม่มี" : String(s.emptyFirst ? i : i + 1));
+  function imgFor(s, i) { const m = IMG[s.key]; if (!m) return ""; const j = s.emptyFirst ? i - 1 : i; if (!(j >= 0 && j < m[1])) return ""; const o = IMG_ORDER[s.key]; const n = (o && o[j + 1]) || j + 1; return `img/${m[0]}/${String(n).padStart(2, "0")}.png`; }
+  const rangeOf = (s) => [s.from || 0, s.to == null ? s.count - 1 : s.to];
   function section(s) {
-    const n = s.index >= 0 ? s.index + 1 : 0;
-    return `<div class="sec"><div class="lb"><b>${esc(s.th)}</b><span class="num" id="n-${esc(s.key)}">${n ? `${n} / ${s.count}` : `กำหนดเอง / ${s.count}`}</span></div>
-      <div class="slide"><button class="arrow" data-step="-1" data-key="${esc(s.key)}">‹</button>
-      <input type="range" min="1" max="${s.count}" value="${Math.max(1, n)}" data-range="${esc(s.key)}">
-      <button class="arrow" data-step="1" data-key="${esc(s.key)}">›</button></div></div>`;
+    const k = esc(s.key), [from, to] = rangeOf(s);
+    const picked = s.index >= from && s.index <= to ? lab(s, s.index) : s.custom && s.from == null ? "กำหนดเอง" : "-";
+    const th = `<div class="th"><span>${esc(s.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${to - from + 1}</span></div>`;
+    if (!IMG[s.key] && !COLOR.has(s.key)) {
+      let d = "";
+      for (let i = 0; i < s.count; i++) d += `<button class="dot${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(lab(s, i))}"></button>`;
+      const shown = s.index < 0 ? "-" : s.emptyFirst && s.index === 0 ? "ไม่มี" : `${s.emptyFirst ? s.index : s.index + 1} / ${s.emptyFirst ? s.count - 1 : s.count}`;
+      return `<div class="sec">${th}<div class="dots"><button class="arrow" data-step="-1" data-key="${k}">‹</button><div class="track">${d}</div><button class="arrow" data-step="1" data-key="${k}">›</button><span class="cnt">${esc(shown)}</span></div></div>`;
+    }
+    let items = "";
+    for (let i = from; i <= to; i++) {
+      const src = imgFor(s, i), name = lab(s, i), hex = HEX[s.key] && HEX[s.key][i];
+      if (COLOR.has(s.key)) items += `<button class="sw${hex ? " col" : ""}${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(name)}"${hex ? ` style="background:${hex}"` : ""}>${src ? `<img src="${src}" alt="">` : hex ? "" : esc(name)}</button>`;
+      else items += `<button class="card${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(name)}">${src ? `<img src="${src}" alt=""><span class="n">${esc(name)}</span>` : `<span class="num">${esc(name)}</span>`}</button>`;
+    }
+    return `<div class="sec">${th}<div class="${COLOR.has(s.key) ? "sws" : "cards"}">${items}</div></div>`;
   }
   function render() {
     if (!D) return;
-    $("title").textContent = "✂️ " + (D.title || "ร้านตัดผม");
+    $("title").textContent = D.title || "ร้านตัดผม";
     if (!D.tabs.some((t) => t.id === tab)) { tab = D.tabs.length ? D.tabs[0].id : ""; pushCam(); }
-    $("tabs").innerHTML = D.tabs.map((t) => `<button class="${t.id === tab ? "on" : ""}" data-tab="${esc(t.id)}">${esc(t.icon)} ${esc(t.th)}</button>`).join("");
+    $("tabs").innerHTML = D.tabs.map((t) => `<button class="${t.id === tab ? "on" : ""}" data-tab="${esc(t.id)}">${esc(t.th)}</button>`).join("");
     const t = D.tabs.find((x) => x.id === tab);
     $("body").innerHTML = t ? t.sections.map(section).join("") + (tab === "makeup" ? `<div class="note">ม็อดเครื่องสำอางที่เพิ่มแบบในหมวดเหล่านี้ จะขึ้นให้เลือกที่นี่เอง</div>` : "")
       : `<div class="note">ตัวเกมไม่มีหมวดให้แก้ตรงนี้</div>`;
   }
-  // อัปเดตเฉพาะตัวเลข ไม่วาดใหม่ทั้งหน้า (ไม่ให้แถบกระตุกตอนลาก)
+  // วาดใหม่เฉพาะเนื้อหา คงตำแหน่งเลื่อนไว้ (รวมกรอบการ์ดทรงผม)
   function refresh() {
-    const t = D && D.tabs.find((x) => x.id === tab);
-    if (!t) return render();
-    for (const s of t.sections) {
-      const el = $(`n-${s.key}`), r = document.querySelector(`[data-range="${CSS.escape(s.key)}"]`);
-      if (!el || !r) return render();
-      el.textContent = s.index >= 0 ? `${s.index + 1} / ${s.count}` : `กำหนดเอง / ${s.count}`;
-      if (document.activeElement !== r) r.value = String(Math.max(1, s.index + 1));
-    }
+    const body = $("body"), top = body.scrollTop;
+    const inner = [...body.querySelectorAll(".cards")].map((e) => e.scrollTop);
+    render();
+    body.scrollTop = top;
+    body.querySelectorAll(".cards").forEach((e, i) => { if (inner[i] != null) e.scrollTop = inner[i]; });
   }
   function find(key) { for (const t of D.tabs) for (const s of t.sections) if (s.key === key) return s; return null; }
   function pick(key, index) {
     const s = find(key); if (!s) return;
     const i = ((index % s.count) + s.count) % s.count;
-    s.index = i; refresh();
+    for (const t of D.tabs) for (const x of t.sections) if (x.key === key) x.index = i;   // สีผิว / สีผิวมอด ใช้ค่าเดียวกัน
+    refresh();
     PK.send("pk:opt", { key, index: i });
   }
 
@@ -87,14 +124,8 @@
     if (b.id === "x" || b.id === "cancel") return PK.send("pk:close", null);
     if (b.id === "save") { b.disabled = true; return PK.send("pk:save", null); }
     if (d.tab) { tab = d.tab; render(); pushCam(); return; }
-    if (d.step) { const s = find(d.key); if (s) pick(d.key, Math.max(0, s.index) + Number(d.step)); }
-  });
-  let rangeTimer = 0;
-  document.addEventListener("input", (e) => {
-    const k = e.target.dataset && e.target.dataset.range; if (!k) return;
-    const v = Number(e.target.value) - 1;
-    clearTimeout(rangeTimer);
-    rangeTimer = setTimeout(() => pick(k, v), 90);
+    if (d.step) { const s = find(d.key); if (s) pick(d.key, Math.max(0, s.index) + Number(d.step)); return; }
+    if (d.key && d.i !== undefined) pick(d.key, Number(d.i));
   });
   document.addEventListener("wheel", (e) => { if (e.target.closest(".panel")) return; adj.zoom = Math.max(-60, Math.min(200, adj.zoom + (e.deltaY > 0 ? 15 : -15))); pushCam(); }, { passive: true });
   document.addEventListener("keydown", (e) => {

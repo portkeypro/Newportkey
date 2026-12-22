@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.3.2
+// Portkey_creator (ฝั่งผู้เล่น)  v1.3.3
 // - v1.3.0 ตัวละครใหม่: จดหมายตอบรับเข้าโรงเรียน (ui/letter.html) ขึ้นก่อน · กด ✕ หรือ Esc แล้วค่อยเปิดหน้าสร้างตัวละคร
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
@@ -61,6 +61,8 @@ const RULES = [
   [/voice|pitch/i, "final", "voice", "เสียง"],
   [/face|head|skin|jaw|nose|mouth|lip|chin|cheek|ear|body|gender|sex|tone/i, "face", "face", "ใบหน้า"],
 ];
+// v1.3.3 หมวดที่ไม่ให้เลือกในหน้าสร้างตัวละคร (ปาน / ลวดลาย จากมอดแต่งหน้า) · ค่าเดิมที่ติดหน้าอยู่ไม่ถูกล้าง
+const REMOVED = new Set(["marking3"]);
 const COLOR_RE = /colou?r|tint|tone|^skin$/i;
 // ตำแหน่งแรก = ไม่มี / สีเดิมของเกม (ค่าว่าง)
 const EMPTY_FIRST = new Set(["glasses", "facialHair", "facialHairColor"]);
@@ -101,7 +103,7 @@ function buildData() {
   const byId = Object.fromEntries(tabs.map((t) => [t.id, t]));
   for (const key of Object.keys(schema.categories)) {
     const cat = schema.categories[key];
-    if (!cat || !Array.isArray(cat.options) || !cat.options.length) continue;
+    if (!cat || !Array.isArray(cat.options) || !cat.options.length || REMOVED.has(key)) continue;
     const c = classify(key);
     if (hidden.has(c.group)) continue;
     const opts = optionsOf(key, cat.options);
@@ -290,7 +292,7 @@ function pick(d) {
   try { schema = Creator.getSchema(); } catch (e) { return fail("read schema failed", e); }
   const key = String(d.key || "");
   const cat = schema && schema.categories && schema.categories[key];
-  if (!cat) return;
+  if (!cat || REMOVED.has(key)) return;
   if (sess.cfg.hidden && sess.cfg.hidden.includes(classify(key).group)) return;
   const opts = optionsOf(key, cat.options);
   const i = Math.trunc(Number(d.index));
