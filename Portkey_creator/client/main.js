@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.3.1
+// Portkey_creator (ฝั่งผู้เล่น)  v1.3.2
 // - v1.3.0 ตัวละครใหม่: จดหมายตอบรับเข้าโรงเรียน (ui/letter.html) ขึ้นก่อน · กด ✕ หรือ Esc แล้วค่อยเปิดหน้าสร้างตัวละคร
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
@@ -44,7 +44,7 @@ const KNOWN = {
   eyeColour: ["eyes", "eyes", "สีตา"],
   hairStyle: ["hair", "hairStyle", "ทรงผม"], hairColour: ["hair", "hairStyle", "สีผม"],
   facialHair: ["hair", "beard", "หนวดเครา"], facialHairColor: ["hair", "beard", "สีหนวด"],
-  marking1: ["skin", "mark", "ผิวหน้า"], marking0: ["skin", "freckles", "กระ / ไฝ"], marking2: ["skin", "scars", "แผลเป็น / ลวดลาย"],
+  marking1: ["face", "cheek", "สีแก้ม"], marking0: ["skin", "freckles", "กระ / ไฝ"], marking2: ["skin", "scars", "แผลเป็น / ลวดลาย"],
   browShape: ["eyes", "eyes", "ทรงคิ้ว"], browColour: ["eyes", "eyes", "สีคิ้ว"],
 };
 const RULES = [
@@ -73,6 +73,11 @@ function classify(key) {
   return { tab: "final", group: "other", th: `อื่น ๆ (${key})` };
 }
 function sectionOrder(key) { return COLOR_RE.test(key) ? 1 : 0; }
+// v1.3.2 สีผิว: แบบ 1–24 ของเกม / แบบ 25 ขึ้นไป = มอด แยกเป็นหมวด "สีผิวมอด" (ในเกมยังเป็นหมวดเดียวกัน เลือกได้ทีละแบบ)
+const SKIN_BASE = 24;
+// ลำดับหมวดในแถบ (ที่ไม่อยู่ในรายการ เรียงตามกลุ่มเหมือนเดิม ต่อท้าย)
+const PLACE = ["faceShape", "skin", "skin:mod", "marking1", "glasses"];
+const placeOf = (s) => { const i = PLACE.indexOf(s.part ? `${s.key}:${s.part}` : s.key); return i < 0 ? PLACE.length : i; };
 
 // ---------------------------------------------------------------------
 // สถานะ
@@ -102,9 +107,12 @@ function buildData() {
     const opts = optionsOf(key, cat.options);
     const cur = (OUTSIDE[key] && state[OUTSIDE[key]] !== undefined ? state[OUTSIDE[key]] : sel[key]) || "";
     const index = opts.indexOf(cur);
-    byId[c.tab].sections.push({ key, th: c.th, group: c.group, color: COLOR_RE.test(key), count: opts.length, index, emptyFirst: EMPTY_FIRST.has(key) });
+    const sec = { key, th: c.th, group: c.group, color: COLOR_RE.test(key), count: opts.length, index, emptyFirst: EMPTY_FIRST.has(key) };
+    if (key === "skin" && opts.length > SKIN_BASE) {
+      byId[c.tab].sections.push({ ...sec, to: SKIN_BASE - 1 }, { ...sec, th: "สีผิวมอด", part: "mod", from: SKIN_BASE });
+    } else byId[c.tab].sections.push(sec);
   }
-  for (const t of tabs) t.sections.sort((a, b) => a.group.localeCompare(b.group) || sectionOrder(a.key) - sectionOrder(b.key) || a.key.localeCompare(b.key));
+  for (const t of tabs) t.sections.sort((a, b) => placeOf(a) - placeOf(b) || a.group.localeCompare(b.group) || sectionOrder(a.key) - sectionOrder(b.key) || a.key.localeCompare(b.key));
   const c = caps() || {};
   const voice = state.voice && typeof state.voice === "object" ? { tone: Number(state.voice.tone) || 0, pitch: Number(state.voice.pitch) || 0 } : null;
   return {

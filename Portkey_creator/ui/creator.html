@@ -127,7 +127,9 @@ function renderTabs() {
 // รูปที่ใส่มากับ resource (ไม่ถ่ายจากในเกม)
 const IMG = { preset: ["preset", 30], hairStyle: ["hairstyle", 50], marking2: ["scar", 10], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32] };
 const HEX = { skin: ["#fbe6da", "#f6d9c7", "#f3d6bd", "#f1cfb0", "#eec3a2", "#e8c19a", "#e0b48a", "#d9a77c", "#cf9a6c", "#c28a5c", "#b57d50", "#a8724a", "#9a6440", "#8a5636", "#74472c", "#5e3a24"], eyeColour: ["#8db8e8", "#5b8fd1", "#3a64a8", "#8aa3b5", "#7d7f82", "#7aab6a", "#4f8a4b", "#355e34", "#8a7a3d", "#b0802c", "#9a6a3a", "#6b4226", "#3e2614", "#1e1511", "#7a6f8f", "#4f9a9a"] };
-function imgFor(sec, i) { const m = IMG[sec.key]; if (!m) return ""; const j = sec.emptyFirst ? i - 1 : i; return j >= 0 && j < m[1] ? `img/${m[0]}/${String(j + 1).padStart(2, "0")}.png` : ""; }
+// v1.3.2 รูปที่ไม่ตรงกับลายในเกม: ช่อง (เริ่ม 1) -> เลขรูป
+const IMG_ORDER = { marking2: { 5: 9, 6: 5, 7: 6, 8: 7, 9: 8 } };
+function imgFor(sec, i) { const m = IMG[sec.key]; if (!m) return ""; const j = sec.emptyFirst ? i - 1 : i; if (!(j >= 0 && j < m[1])) return ""; const o = IMG_ORDER[sec.key]; const n = (o && o[j + 1]) || j + 1; return `img/${m[0]}/${String(n).padStart(2, "0")}.png`; }
 function hexFor(sec, i) { const h = HEX[sec.key]; return h && i < h.length ? h[i] : ""; }
 const useDots = (sec) => !sec.color && !IMG[sec.key];
 function dotsHtml(sec) {
@@ -138,11 +140,14 @@ function dotsHtml(sec) {
   return `<div class="dots"><button class="arrow" data-key="${k}" data-i="${Math.max(0, cur - 1)}">‹</button><div class="track">${d}</div><button class="arrow" data-key="${k}" data-i="${Math.min(last, cur + 1)}">›</button><span class="cnt">${esc(shown)}</span></div>`;
 }
 function secHtml(sec) {
-  const picked = sec.index >= 0 ? label(sec, sec.index) : "ค่าที่ตั้งเอง";
-  const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${sec.count}</span></div>`;
+  // v1.3.2 หมวดที่แบ่งช่วง (สีผิว / สีผิวมอด): from–to ของตัวเลือกในหมวดเดียวกัน
+  const from = sec.from || 0, to = sec.to == null ? sec.count - 1 : sec.to, ranged = sec.from != null || sec.to != null;
+  const inRange = sec.index >= from && sec.index <= to;
+  const picked = ranged ? (inRange ? label(sec, sec.index) : "-") : sec.index >= 0 ? label(sec, sec.index) : "ค่าที่ตั้งเอง";
+  const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${to - from + 1}</span></div>`;
   if (useDots(sec)) return `<div class="sec">${th}${dotsHtml(sec)}</div>`;
   let items = "";
-  for (let i = 0; i < sec.count; i++) {
+  for (let i = from; i <= to; i++) {
     const src = imgFor(sec, i), hex = hexFor(sec, i);
     const img = src ? `<img src="${src}" alt="">` : "";
     const name = sec.group === "preset" ? roman(i + 1) : label(sec, i);

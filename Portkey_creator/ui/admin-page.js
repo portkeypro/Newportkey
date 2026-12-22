@@ -6,7 +6,7 @@
   const SX = window.SX;
   const esc = SX.esc;
   let D = null;
-  const GROUP_TH = { preset: ["I", "แบบสำเร็จรูป"], face: ["II", "ใบหน้า + สีผิว"], glasses: ["II", "แว่นตา"], hairStyle: ["III", "ทรงผม + สีผม"], beard: ["III", "หนวด + สีหนวด"], freckles: ["IV", "กระ"], moles: ["IV", "ไฝ"], scars: ["IV", "แผลเป็น"], mark: ["IV", "ผิวหน้า / ปาน / ลวดลาย"], eyes: ["V", "ตาและคิ้ว"], voice: ["VI", "เสียง"], other: ["VI", "หมวดอื่น ๆ ที่เกมมี"] };
+  const GROUP_TH = { preset: ["I", "แบบสำเร็จรูป"], face: ["II", "ใบหน้า + สีผิว"], cheek: ["II", "สีแก้ม"], glasses: ["II", "แว่นตา"], hairStyle: ["III", "ทรงผม + สีผม"], beard: ["III", "หนวด + สีหนวด"], freckles: ["IV", "กระ"], moles: ["IV", "ไฝ"], scars: ["IV", "แผลเป็น"], mark: ["IV", "ปาน / ลวดลาย"], eyes: ["V", "ตาและคิ้ว"], voice: ["VI", "เสียง"], other: ["VI", "หมวดอื่น ๆ ที่เกมมี"] };
   const HOUSE_TH = { gryffindor: "🦁 Gryffindor", hufflepuff: "🦡 Hufflepuff", ravenclaw: "🦅 Ravenclaw", slytherin: "🐍 Slytherin" };
   const CAM_TH = { near: "ใกล้ (หน้า)", mid: "กลาง (ครึ่งตัว)", far: "ไกล (ทั้งตัว)" };
   const sw = (on, attrs, dis) => `<button class="sw${on ? " on" : ""}" ${attrs} ${dis ? "disabled" : ""}></button>`;

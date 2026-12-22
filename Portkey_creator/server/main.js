@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.3.1
+// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.3.2
 // หน้าสร้างตัวละครของ Portkey
 // - ตัวละครใหม่: สร้างใน Foundations ก่อน พอเกิดในโลกครั้งแรก พาไปจุดสร้างตัวละครแล้วเปิดหน้าของเรา
 // - ระหว่างแต่ง: อยู่มิติของตัวเอง · ผู้เล่นปรับเวลาบนจอตัวเองได้ · บันทึก = เก็บหน้าตาติดตัวละคร (Foundations)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -55,7 +55,7 @@ function writeJson(file, value) {
 // ตั้งค่า
 // ---------------------------------------------------------------------
 // หมวดที่แอดมินเปิด/ปิดได้ (ต้องตรงกับ GROUPS ใน client/main.js)
-const GROUP_IDS = ["preset", "face", "glasses", "hairStyle", "beard", "freckles", "moles", "scars", "mark", "eyes", "voice", "other"];
+const GROUP_IDS = ["preset", "face", "cheek", "glasses", "hairStyle", "beard", "freckles", "moles", "scars", "mark", "eyes", "voice", "other"];
 const CAMERAS = { near: { dist: 120, height: 65, pitch: -4, fov: 30 }, mid: { dist: 200, height: 45, pitch: -3, fov: 34 }, far: { dist: 320, height: 20, pitch: 0, fov: 38 } };
 const DEFAULTS = {
   enabled: true,          // เปิดหน้าของเราให้ตัวละครใหม่อัตโนมัติ
