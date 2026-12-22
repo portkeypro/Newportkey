@@ -93,6 +93,27 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkpot-"));
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test("v1.12.0 ยาแก้พิษ: เพิ่มให้ config เดิมครั้งเดียว · ดื่มแล้วเรียก Portkey_Treasure.cure", () => {
+  const dir = tmp(), file = path.join(dir, "config.json");
+  makeWorld(dir).stop();
+  const old = JSON.parse(fs.readFileSync(file, "utf8"));
+  delete old.seeded; old.recipes = old.recipes.filter((r) => r.id !== "antidote"); old.recipes[0].secs = 77;
+  fs.writeFileSync(file, JSON.stringify(old));
+  const W = makeWorld(dir), cured = [];
+  assert.strictEqual(W.api().recipes().length, 8);
+  assert.strictEqual(W.api().recipes()[0].secs, 77, "admin edits kept");
+  W.apis.Portkey_Treasure = { cure: (p) => { cured.push(p.id); return true; } };
+  const p = W.player(1, "a1", "Harry");
+  W.bag().give(p, "potion_antidote", 1);
+  W.bag().menus.Portkey_Potion.run(p, "potion_antidote", "drink");
+  assert.deepStrictEqual(cured, [1]);
+  assert.strictEqual(p.health, 100, "antidote does not heal");
+  W.stop();
+  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
+  cfg.recipes = cfg.recipes.filter((r) => r.id !== "antidote"); fs.writeFileSync(file, JSON.stringify(cfg));
+  assert.strictEqual(makeWorld(dir).api().recipes().length, 7, "deleted by admin stays deleted");
+});
+
 test("เปิดแล้วสร้างไอเท็มวัตถุดิบ + ยา + หมวด + เมนูคลิกขวา และเขียน config", () => {
   const dir = tmp(), W = makeWorld(dir);
   const B = W.bag();
@@ -102,7 +123,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.11.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.12.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -159,7 +180,7 @@ test("เปิดหน้าปรุงยา: ไกลเปิดไม่
   p.position = { x: 120, y: 0, z: 10 };
   W.client(p, "pkpot:open", { id: "st1" });
   const ui = W.last(p, "pkpot:ui");
-  assert.strictEqual(ui.recipes.length, 7);
+  assert.strictEqual(ui.recipes.length, 8);
   const wig = ui.recipes.find((r) => r.id === "wiggenweld");
   assert.deepStrictEqual(wig.ings.map((g) => g.en), ["Horklump Juice", "Dittany Leaves"]);
   assert.strictEqual(wig.can, false);
@@ -295,7 +316,7 @@ test("v1.6.0 หมวดสูตร (แท็บ) + ตำแหน่งห�
   const { W, p, dir } = setup();
   W.client(p, "pkpot:open", { id: "st1" });
   const cats = Object.fromEntries(W.last(p, "pkpot:ui").recipes.map((r) => [r.id, r.cat]));
-  assert.deepStrictEqual(cats, { wiggenweld: "heal", edurus: "fight", maxima: "fight", focus: "heal", invisibility: "sp", thunderbrew: "fight", felix: "sp" });
+  assert.deepStrictEqual(cats, { wiggenweld: "heal", edurus: "fight", maxima: "fight", focus: "heal", invisibility: "sp", thunderbrew: "fight", felix: "sp", antidote: "heal" });
   assert.strictEqual(W.last(p, "pkpot:ui").pos, null);
   W.client(p, "pkpot:pos", { x: 0.3, y: 0.7, z: 0.6 });
   W.client(p, "pkpot:pos", { x: 0.3, y: 0.7, z: 0.6 });
@@ -358,11 +379,11 @@ test("config เสีย / ค่าแปลก ถูกแก้เป็น
   assert.strictEqual(cfg.maxBrews, 10);
   assert.strictEqual(cfg.model, "table");
   assert.deepStrictEqual(cfg.stations.map((s) => s.id), ["lab", "lab_2"]);
-  assert.deepStrictEqual(cfg.recipes.map((r) => r.id), ["x2"]);
+  assert.deepStrictEqual(cfg.recipes.map((r) => r.id), ["x2", "antidote"]);
   assert.strictEqual(cfg.recipes[0].secs, 0);
   fs.writeFileSync(path.join(dir, "config.json"), "{broken");
   const W2 = makeWorld(dir);
-  assert.strictEqual(W2.api().recipes().length, 7);
+  assert.strictEqual(W2.api().recipes().length, 8);
   assert.ok(W2.errors.some((e) => e.includes("read config.json failed")));
 });
 

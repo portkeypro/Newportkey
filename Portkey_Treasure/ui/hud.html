@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Portkey_Treasure</title>
+<style>
+  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-thai.woff2) format("woff2"); unicode-range: U+0E00-0E7F, U+200C-200D, U+25CC; }
+  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+  @font-face { font-family: PkS; font-weight: 600; src: url(fonts/sarabun-600-thai.woff2) format("woff2"); unicode-range: U+0E00-0E7F, U+200C-200D, U+25CC; }
+  @font-face { font-family: PkS; font-weight: 600; src: url(fonts/sarabun-600-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: PkS, "Leelawadee UI", Tahoma, sans-serif; color: #f4ead2; }
+  [hidden] { display: none !important; }
+  #trail { position: fixed; inset: 0; width: 100%; height: 100%; }
+  .clue { position: fixed; left: 50%; top: 25vh; transform: translateX(-50%); max-width: 62vh; text-align: center; color: #ffe9b0; text-shadow: 0 .2vh .5vh #000, 0 0 1.4vh rgba(0,0,0,.9); animation: open .5s ease-out; }
+  .clue b { display: block; font-size: 1.8vh; font-weight: 600; color: #ffd34d; }
+  .clue div { font-size: 2.3vh; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+  .clue small { display: block; font-size: 1.7vh; font-weight: 600; color: #ffb9a0; }
+  .hint, .toast, .carry, .prompt, .poison { position: fixed; left: 50%; transform: translateX(-50%); text-shadow: 0 1px 3px #000; font-weight: 600; white-space: nowrap; }
+  .hint { bottom: 22vh; font-size: 2vh; padding: .7vh 1.8vh; background: rgba(30,20,10,.85); border-radius: 1vh; }
+  .prompt { bottom: 28vh; font-size: 2vh; padding: .7vh 1.6vh; background: rgba(30,20,10,.85); border-radius: 1vh; }
+  .prompt b { display: inline-block; min-width: 2.6vh; text-align: center; background: #f4ead2; color: #2a190c; border-radius: .5vh; margin-right: .8vh; text-shadow: none; }
+  .carry { top: 3vh; font-size: 2vh; padding: .8vh 2vh; background: rgba(60,38,8,.9); border-radius: 1vh; color: #ffe19a; }
+  .poison { top: 9vh; font-size: 2vh; padding: .7vh 1.8vh; background: rgba(20,48,16,.9); border-radius: 1vh; color: #b9f29a; }
+  .veil { position: fixed; inset: 0; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, transparent 45%, rgba(60,140,30,.5)); }
+  .veil.on { opacity: 1; }
+  .veil.bite { opacity: 1; transition: none; background: radial-gradient(ellipse at center, transparent 35%, rgba(150,10,10,.75)); }
+  .toast { top: 16vh; max-width: 80vw; box-sizing: border-box; white-space: normal; text-align: center; font-size: 2.1vh; line-height: 1.45; padding: .9vh 2.2vh; background: rgba(28,22,16,.92); border-radius: 1vh; }
+  .toast.good { background: rgba(22,48,28,.93); } .toast.bad { background: rgba(66,20,16,.93); } .toast.warn { background: rgba(78,48,8,.94); }
+  .got { position: fixed; left: 50%; top: 27vh; transform: translateX(-50%); text-align: center; font-weight: 600; text-shadow: 0 2px 5px #000, 0 0 12px rgba(0,0,0,.8); animation: open .35s ease-out; }
+  .got div { font-size: 2.6vh; line-height: 1.5; color: #ffe19a; }
+  @keyframes open { from { opacity: 0; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="veil" id="veil"></div>
+<canvas id="trail"></canvas>
+<div class="clue" id="clue" hidden><b id="far"></b><div id="text"></div><small id="left" hidden></small></div>
+<div class="carry" id="carry" hidden></div>
+<div class="poison" id="poison" hidden></div>
+<div class="hint" id="hint" hidden></div>
+<div class="prompt" id="prompt" hidden><b>F</b>เก็บห่อสมบัติ</div>
+<div class="toast" id="toast" hidden></div>
+<div class="got" id="got" hidden></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const FAR = { far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
+  const SND = { near: "sparkle", alarm: "scream", wrong: "pop", bite: "bite", coins: "chime" };
+  let hunt = null, close = false, leftAt = 0, openT = 0, poisonAt = 0, toastT = 0, gotT = 0, biteT = 0;
+  const parse = (d) => { if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } return d || {}; };
+  const text = (id, t) => { $(id).textContent = t || ""; $(id).hidden = !t; };
+  const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  function hint() { text("hint", hunt && hunt.phase === "hunt" && close ? hunt.hint : ""); }
+  function play(name) { if (!SND[name]) return; try { const a = new Audio(`sounds/${SND[name]}.mp3`); a.volume = 0.5; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ } }
+  function second() {
+    const n = Date.now();
+    text("left", leftAt && hunt && leftAt > n ? `เหลือเวลาเคอร์ฟิว ${clock(leftAt - n)}` : "");
+    if (poisonAt && n >= poisonAt) poisonAt = 0;
+    text("poison", poisonAt ? `☠️ ติดพิษ ${clock(poisonAt - n)}` : "");
+    $("veil").classList.toggle("on", !!poisonAt);
+  }
+  function closeBook() { clearTimeout(openT); $("clue").hidden = true; draw({ off: true }); }
+  // เส้นแสงทอง: จุดบนจอ [x, y, ขนาด] (0..1) จากฝั่งเกม · null = จุดที่อยู่นอกจอ (เส้นขาดตรงนั้น)
+  const C = $("trail"), X = C.getContext("2d");
+  const glow = document.createElement("canvas"); glow.width = glow.height = 64;
+  { const g = glow.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,250,215,1)"); r.addColorStop(0.18, "rgba(255,218,110,.85)"); r.addColorStop(0.5, "rgba(255,176,40,.22)"); r.addColorStop(1, "rgba(255,160,20,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+  let drawn = false;
+  function draw(d) {
+    if (d.off) { if (drawn) X.clearRect(0, 0, C.width, C.height); drawn = false; return; }
+    const W = innerWidth, H2 = innerHeight; if (C.width !== W || C.height !== H2) { C.width = W; C.height = H2; }
+    X.clearRect(0, 0, W, H2); drawn = true;
+    const u = H2 / 100, t = Date.now() / 1000, P = (d.pts || []).map((p) => (p ? { x: p[0] * W, y: p[1] * H2, s: p[2] } : null));
+    const spark = (x, y, r, a) => { X.globalAlpha = Math.max(0, Math.min(1, a)); X.drawImage(glow, x - r, y - r, r * 2, r * 2); };
+    X.globalCompositeOperation = "lighter"; X.lineCap = "round";
+    if (d.dust) { P.forEach((p, i) => { if (p) spark(p.x, p.y, u * 1.5 * p.s, d.a * (0.55 + 0.45 * Math.sin(t * 5 + i * 1.7))); }); X.globalAlpha = 1; return; }
+    const n = P.length, mid = (a, b) => (a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null);
+    for (let i = 1; i < n; i++) {
+      const a = P[i - 1], b = P[i]; if (!a || !b) continue;
+      const tail = d.a * Math.min(1, i / 3) * Math.min(1, (n - i) / 5);
+      for (const [w, col, al] of [[2.6, "#ff9d1e", 0.16], [1.1, "#ffc94a", 0.4], [0.36, "#fff6d0", 0.95]]) { X.globalAlpha = tail * al; X.strokeStyle = col; X.lineWidth = Math.max(1, w * u * b.s); X.beginPath(); const m0 = mid(P[i - 2], a) || a, m1 = mid(a, b); X.moveTo(m0.x, m0.y); X.quadraticCurveTo(a.x, a.y, m1.x, m1.y); if (!P[i + 1]) X.lineTo(b.x, b.y); X.stroke(); }
+      // ประกายวิ่งไปข้างหน้าตามเส้น
+      const k = (t * 2.2 + i * 0.37) % 1, off = Math.sin(i * 12.9 + t * 1.3) * u * 1.6 * b.s;
+      spark(a.x + (b.x - a.x) * k + off, a.y + (b.y - a.y) * k - Math.abs(off) * 0.8, u * 1.1 * b.s, tail * (0.5 + 0.5 * Math.sin(t * 7 + i * 2.1)));
+    }
+    X.globalAlpha = 1;
+  }
+  const H = {
+    "tr:state"(d) {
+      hunt = d.hunt; if (!hunt) close = false;
+      if (hunt) $("text").textContent = hunt.clue || "";
+      if (!hunt || hunt.phase !== "hunt") closeBook();
+      leftAt = hunt && hunt.left ? Date.now() + hunt.left * 1000 : 0;
+      text("carry", d.carry ? `💰 หิ้วสมบัติ ${d.carry.label} · หนีกลับปราสาทหรือฮอกส์มี้ด` : "");
+      hint(); second();
+    },
+    "tr:nav"(d) {
+      close = !!d.close;
+      if (d.mode !== "off") $("far").textContent = d.mode === "spin" ? "อยู่แถวนี้ มองหาหีบเรืองแสง" : FAR[d.far] || "ตามเส้นแสงไป";
+      hint();
+    },
+    "tr:compass"(d) { clearTimeout(openT); if (!(d.ms > 0) || !hunt) return closeBook(); $("clue").hidden = false; openT = setTimeout(closeBook, d.ms); },
+    "tr:trail"(d) { draw(d); },
+    "tr:prompt"(d) { $("prompt").hidden = !d.on; },
+    "tr:toast"(d) { if (!d.msg) return; const T = $("toast"); T.className = `toast ${["good", "bad", "warn"].includes(d.kind) ? d.kind : ""}`; T.textContent = d.msg; T.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { T.hidden = true; }, 5000); },
+    "tr:got"(d) { const G = $("got"); G.replaceChildren(...(d.list || []).slice(0, 8).map((t) => { const e = document.createElement("div"); e.textContent = `+ ${t}`; return e; })); G.hidden = false; clearTimeout(gotT); gotT = setTimeout(() => { G.hidden = true; }, 5000); },
+    "tr:sound"(d) { play(d.name); },
+    "tr:bite"() { const V = $("veil"); V.classList.add("bite"); clearTimeout(biteT); biteT = setTimeout(() => V.classList.remove("bite"), 450); },
+    "tr:poison"(d) { poisonAt = d.sec > 0 ? Date.now() + d.sec * 1000 : 0; second(); },
+  };
+  for (const [ev, fn] of Object.entries(H)) window.addEventListener(ev, (e) => { try { fn(parse(e.detail)); } catch (x) { console.warn(ev, x); } });
+  setInterval(second, 500);
+  if (typeof window.callEvent === "function") window.callEvent("tr:ready", "{}");
+})();
+</script>
+</body>
+</html>
