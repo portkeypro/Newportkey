@@ -75,6 +75,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("picker buttons per slot (game list, sold ones left out)", pickBtns.length >= 4 && pickBtns.some((t) => /ชุด/.test(t)), JSON.stringify(pickBtns));
   await page.click('[data-pkc="pick"][data-v="Head"]');
   ok("picture grid opens (not the text list)", !!(await page.$("#pkc-grid .pkc-gt")) && (await page.$eval("#sheet", (e) => e.classList.contains("hidden"))));
+  ok("grid rows keep their size when the list is long (no squashing)", (await page.$eval("#pkc-grid .pkc-gb", (e) => getComputedStyle(e).gridAutoRows)) === "max-content");
   ok("grid tiles try the gear web pictures", (await page.$$("#pkc-grid .pkc-gt img[data-pkc-chain]")).length > 0 || (await page.$$("#pkc-grid .pkc-gt .ic")).length > 0);
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(350);
