@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Farm",
-  "version": "3.5.1",
+  "version": "3.5.2",
   "author": "Portkey",
   "description": "ฟาร์ม: ปลูกพืชในกระถางพร็อพ กด F เลือกเมล็ด › ปุ๋ย › ปลูกทั้งกระถาง ใช้มานา (sixski-hud) บัวลอยรดน้ำ กด F ค้างเก็บทั้งกระถาง · หน้า 🌱 ฟาร์ม ในเมนู ADMIN (Home) · ต้องมี sixski-admin 1.9.1+ และ Portkey_Bag 2.1.0+ แนะนำ Portkey_Props 1.6+",
   "mafiahub": {
