@@ -333,6 +333,22 @@ test("v1.3.2 รูปการ์ดแผลเป็น / ลวดลาย:
   assert.strictEqual(imgFor({ key: "hairStyle" }, 4), "img/hairstyle/05.png");
 });
 
+test("v1.3.3 ไม่มีหมวดปาน / ลวดลาย (marking3) · เลือกผ่านหน้าต่างก็ไม่ได้", async () => {
+  const origSchema = Creator.getSchema, origState = Creator.getState;
+  Creator.getSchema = () => ({ categories: { marking3: { options: ["A", "B"] }, marking2: { options: ["S1", "S2"] } } });
+  Creator.getState = () => ({ selections: { marking3: "A" } });
+  handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Harry" }));
+  ui("ck:ready");
+  const d = lastView("ck:data")[2];
+  assert.ok(!d.tabs.some((t) => t.sections.some((x) => x.key === "marking3")));
+  patches.length = 0;
+  ui("ck:opt", { key: "marking3", index: 1 });
+  assert.strictEqual(patches.length, 0);
+  handlers.get("pkcreator:close")("{}");
+  Creator.getSchema = origSchema; Creator.getState = origState;
+  await wait(50);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

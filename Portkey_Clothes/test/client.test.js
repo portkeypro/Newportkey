@@ -112,4 +112,19 @@ fire("pkclo:schemaDump", {});
 ok("another look window open → busy (does not touch it)", sent[sent.length - 1][1].err === "busy" && C.active === true);
 C.active = false; C.getSchema = realGet;
 
+// v1.3.0 ร้านตัดผมแบบหน้าสร้างตัวละคร: แท็บแต่งหน้า = สีผิว → สีผิวมอด → สีแก้ม → กระ / ไฝ → รอย
+C.getCapabilities = () => ({ session: true, schema: true, state: true, patch: true });
+C.getState = () => ({ selections: { skin: "s30" } });
+C.schema = { categories: { hairStyle: { options: ["a", "b"] }, skin: { options: Array.from({ length: 47 }, (_, i) => "s" + i) }, marking1: { options: ["m0", "m1"] }, marking0: { options: ["f0"] }, marking2: { options: ["r0"] }, marking3: { options: ["x"] } } };
+C.active = false;
+fire("pkclo:barber", { id: "b1", title: "ร้านตัดผม", seat: { x: 0, y: 0, z: 0, yaw: 0 } });
+const bid = views.length;
+if (webOn[`${bid}:pk:ready`]) webOn[`${bid}:pk:ready`]("{}");
+const bd = [...webEmits].reverse().find((x) => x[0] === bid && x[1] === "pk:data");
+const mk = bd && bd[2].tabs.find((t) => t.id === "makeup");
+ok("barber makeup tab: skin / mod skin / cheek / freckles / marks (no marking3)", mk && JSON.stringify(mk.sections.map((x) => x.th)) === JSON.stringify(["สีผิว", "สีผิวมอด", "สีแก้ม", "กระ / ไฝ", "รอย / ลวดลายบนหน้า"]), JSON.stringify(mk && mk.sections.map((x) => x.th)));
+ok("skin split at 24: base to 23, mod from 24, same index", mk && mk.sections[0].to === 23 && mk.sections[1].from === 24 && mk.sections[1].index === 30 && mk.sections[1].key === "skin");
+if (webOn[`${bid}:pk:opt`]) webOn[`${bid}:pk:opt`](JSON.stringify({ key: "skin", index: 40 }));
+ok("picking mod skin 41 patches skin", JSON.stringify(C.patches[C.patches.length - 1]) === JSON.stringify({ skin: "s40" }), JSON.stringify(C.patches[C.patches.length - 1]));
+
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

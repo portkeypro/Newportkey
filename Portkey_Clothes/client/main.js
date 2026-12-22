@@ -306,7 +306,7 @@ setInterval(() => {
 // ---------------------------------------------------------------------
 const BARBER_TABS = [
   { id: "hair", th: "ผม", icon: "💇", sections: [["hairStyle", "ทรงผม"], ["hairColour", "สีผม"]] },
-  { id: "makeup", th: "แต่งหน้า", icon: "💄", sections: [["marking1", "ผิวหน้า"], ["marking0", "กระ / ไฝ"], ["marking2", "รอย / ลวดลายบนหน้า"]] },
+  { id: "makeup", th: "แต่งหน้า", icon: "💄", sections: [["skin", "สีผิว"], ["marking1", "สีแก้ม"], ["marking0", "กระ / ไฝ"], ["marking2", "รอย / ลวดลายบนหน้า"]] },
   { id: "beard", th: "หนวดเครา", icon: "🧔", sections: [["facialHair", "แบบหนวดเครา"], ["facialHairColor", "สีหนวด"]] },
   { id: "brow", th: "คิ้ว", icon: "〰️", sections: [["browShape", "ทรงคิ้ว"], ["browColour", "สีคิ้ว"]] },
 ];
@@ -314,6 +314,8 @@ const ALLOWED = new Set(BARBER_TABS.flatMap((t) => t.sections.map((x) => x[0])))
 // v1.2.2 หนวด: ตำแหน่งที่ 1 = ไม่มีหนวด / ใช้สีเดิมของเกม (ค่าว่าง) เหมือนหมวดอื่นที่มีตัวเลข
 const EMPTY_FIRST = new Set(["facialHair", "facialHairColor"]);
 const optionsOf = (key, opts) => (EMPTY_FIRST.has(key) ? ["", ...opts] : opts);
+// v1.3.0 แบบหน้าสร้างตัวละคร (Portkey_creator): สีผิวแบบ 1–24 ของเกม / 25 ขึ้นไป = "สีผิวมอด" (ในเกมเป็นหมวดเดียวกัน)
+const SKIN_BASE = 24;
 function barberData() {
   let schema = null, state = null;
   try { schema = Creator.getSchema(); state = Creator.getState(); } catch { return null; }
@@ -326,8 +328,9 @@ function barberData() {
         const opts = optionsOf(k, schema.categories[k].options);
         const cur = sel[k] || "";
         const index = opts.indexOf(cur);
-        return { key: k, th, count: opts.length, index, custom: !!cur && index < 0 };
-      }),
+        return { key: k, th, count: opts.length, index, custom: !!cur && index < 0, emptyFirst: EMPTY_FIRST.has(k) };
+      })
+      .flatMap((x) => (x.key === "skin" && x.count > SKIN_BASE ? [{ ...x, to: SKIN_BASE - 1 }, { ...x, th: "สีผิวมอด", part: "mod", from: SKIN_BASE }] : [x])),
   })).filter((t) => t.sections.length);
   return { mode: "barber", title: barber ? barber.title : "ร้านตัดผม", tabs };
 }
