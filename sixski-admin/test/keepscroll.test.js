@@ -1,4 +1,4 @@
-// เทส v1.12.1: หน้าวาดใหม่แล้วกล่องที่เลื่อนได้ไม่เด้งขึ้นบน · ข้อมูลซ้ำไม่วาดหน้าใหม่ · node sixski-admin/test/keepscroll.test.js
+// เทส v1.12.2: หน้าวาดใหม่แล้วกล่องที่เลื่อนได้ไม่เด้งขึ้นบน · ข้อมูลซ้ำไม่วาดหน้าใหม่ · node sixski-admin/test/keepscroll.test.js
 const { chromium } = require("playwright");
 const path = require("path");
 (async () => {

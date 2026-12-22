@@ -222,7 +222,7 @@ $("btn-mini").addEventListener("click", () => setMiniWin(!win.mini));
 onEvent("ui:unmini", () => { if (win.mini) { win.mini = false; applyWin(); saveWin(); } });
 $("btn-center").addEventListener("click", () => { loadWin(null); emit("uiPos", { reset: true }); });
 
-// v1.12.1 กล่องที่เลื่อนได้ในหน้า (เช่น รูปจากเว็บ รายการไอเท็ม) จำตำแหน่งเลื่อนไว้ตอนหน้าวาดใหม่ · ทุกหน้า รวมหน้าจาก resource อื่น
+// v1.12.2 กล่องที่เลื่อนได้ในหน้า (เช่น รูปจากเว็บ รายการไอเท็ม) จำตำแหน่งเลื่อนไว้ตอนหน้าวาดใหม่ · ทุกหน้า รวมหน้าจาก resource อื่น
 let lastDrawn = "";
 const scrollKey = (el) => el.id || (typeof el.className === "string" ? el.className : "") || el.tagName;
 function saveInnerScroll(c) {
@@ -1311,7 +1311,7 @@ onEvent("ui:boot", (d) => {
   if (canAny("time", "weather", "season", "tags")) emit("setGet");
   go(S.want && visiblePage(S.want) ? S.want : visiblePage(S.page) ? S.page : firstPage(), true);
 });
-// v1.12.1 ข้อมูลเดิมซ้ำ = ไม่ต้องวาดหน้าใหม่ (หน้าไม่เด้ง/กระพริบ)
+// v1.12.2 ข้อมูลเดิมซ้ำ = ไม่ต้องวาดหน้าใหม่ (หน้าไม่เด้ง/กระพริบ)
 const lastPush = {};
 const same = (k, v) => { const j = JSON.stringify(v == null ? null : v); if (lastPush[k] === j) return true; lastPush[k] = j; return false; };
 onEvent("ui:exts", (list) => { if (same("exts", list)) return; setExts(list); settle(); });
