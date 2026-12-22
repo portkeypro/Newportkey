@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.4.2";
+const VERSION = "1.4.3";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -565,6 +565,35 @@ function ensureSkinItem(row) {
   if (!b || typeof b.registerItem !== "function" || !okRow(row)) return false;
   try { if (typeof b.ensureCategory === "function") b.ensureCategory({ id: SKIN_CAT, label: "สกินไม้", icon: "🪄" }); return !!b.registerItem(skinItem(row), skinDef(row)); } catch { return false; }
 }
+// v1.4.3 ไอเท็ม "ไม้กายสิทธิ์" ในเมนูกระเป๋า › 📦 ไอเท็ม = ที่ตั้งรูป/ไอคอนของช่องไม้ในกระเป๋าทุกคน
+// เป็นแค่ที่ตั้งรูป: ใครได้ไอเท็มนี้ (แอดมินแจก/ซื้อ) ระบบลบออกเอง และไม่นับว่ามีไม้
+const LOOK_ITEM = "pkschool_wand";
+function ensureLookItem() {
+  const b = bag();
+  if (!b || typeof b.registerItem !== "function" || typeof b.items !== "function") return false;
+  try {
+    if (b.items().some((x) => x.id === LOOK_ITEM)) return true; // มีแล้ว ไม่ทับรูป/ไอคอนที่แอดมินแก้
+    if (typeof b.ensureCategory === "function") b.ensureCategory({ id: SKIN_CAT, label: "สกินไม้", icon: "🪄" });
+    return !!b.registerItem(LOOK_ITEM, { label: "ไม้กายสิทธิ์", icon: "🪄", category: SKIN_CAT, weight: 0, maxStack: 1,
+      desc: "ตั้งรูป/ไอคอนของช่องไม้กายสิทธิ์ในกระเป๋าทุกคน · แจกให้ใครไม่ได้ ระบบลบออกเอง", noGive: true, noDrop: true, managedBy: RES });
+  } catch { return false; }
+}
+/** รูป/ไอคอนช่องไม้ จากไอเท็ม pkschool_wand (ไม่มี = 🪄) */
+function slotLook() {
+  const b = bag();
+  try { const it = b && typeof b.items === "function" ? b.items().find((x) => x.id === LOOK_ITEM) : null; if (it) return { icon: it.icon || "🪄", image: it.image || "" }; } catch { /* ไม่เป็นไร */ }
+  return { icon: "🪄", image: "" };
+}
+/** มีไอเท็มตั้งรูปไม้ในกระเป๋า = ลบออก */
+function dropLookItem(player) {
+  const b = bag();
+  if (!b || typeof b.count !== "function" || typeof b.take !== "function") return false;
+  try {
+    const n = b.count(player, LOOK_ITEM);
+    if (n > 0 && b.take(player, LOOK_ITEM, n)) { toast(player, "ไอเท็ม \"ไม้กายสิทธิ์\" ใช้ตั้งรูปเท่านั้น ระบบเอาออกจากกระเป๋าแล้ว", false); return true; }
+  } catch { /* ไม่เป็นไร */ }
+  return false;
+}
 /** แก้ชื่อทรง/ด้ามแล้ว ให้ชื่อสกินที่เคยขายไปเปลี่ยนตาม */
 function relabelSkins() {
   const b = bag();
@@ -718,6 +747,7 @@ function quizView(player, page) {
 const balSig = (v) => (v.mode === "quiz" ? `q${v.page}${v.canPay}` : `w${v.balance}`);
 function sendShop(player) { const v = shopView(player); shopBalance.set(player.id, balSig(v)); send(player, "pkschool:open", v); }
 function bagChanged(player) {
+  if (!stopped && player) dropLookItem(player);
   checkSkin(player);
   if (!stopped && player && openAt.get(player.id) === "shop" && balSig(shopView(player)) !== shopBalance.get(player.id)) sendShop(player);
 }
@@ -1050,7 +1080,8 @@ const virtualProvider = {
   list(player) {
     const w = wandOf(player);
     if (!w) return [];
-    return [{ key: WAND_KEY, label: "ไม้กายสิทธิ์", icon: "🪄", image: w.image || "", desc: `${wandText(w)} · ของเฉพาะตัว ให้คนอื่นหรือทิ้งไม่ได้`.slice(0, 200), category: "",
+    const look = slotLook();
+    return [{ key: WAND_KEY, label: "ไม้กายสิทธิ์", icon: look.icon, image: w.image || look.image, desc: `${wandText(w)} · ของเฉพาะตัว ให้คนอื่นหรือทิ้งไม่ได้`.slice(0, 200), category: "",
       cmds: [{ key: "info", name: "🔍 ดูไม้" }, ...(stu(player, false).skin ? [{ key: "bare", name: "🪄 ถอดสกินไม้" }] : [])] }];
   },
   run(player, key, cmd) {
@@ -1072,6 +1103,7 @@ function registerWithBag() {
     if (typeof b.registerItemMenu === "function") b.registerItemMenu(SKIN_MENU, skinMenu);
     if (bagHooked !== b && typeof b.onChange === "function") { b.onChange(bagChanged); bagHooked = b; }
     relabelSkins();
+    ensureLookItem();
   } catch (e) { console.warn(`[${RES}] wand skin items: ${e.message}`); }
   return bagOk;
 }

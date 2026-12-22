@@ -328,6 +328,26 @@ test("ซื้อไม้ครั้งแรก: เงินไม่พอ
   assert.strictEqual(blocked(alice), "", "มีไม้แล้วร่ายเวทได้");
 });
 
+test("v1.4.3 รูปช่องไม้ในกระเป๋าตั้งที่ไอเท็ม pkschool_wand", () => {
+  const it = catalog.pkschool_wand;
+  assert.ok(it, "สร้างไอเท็มให้เอง");
+  assert.strictEqual(it.label, "ไม้กายสิทธิ์"); assert.strictEqual(it.category, "wandskin"); assert.ok(it.noGive && it.noDrop);
+  let v = virtuals.get("school").list(alice)[0];
+  assert.deepStrictEqual([v.icon, v.image], ["🪄", ""], "ยังไม่ตั้งรูป = 🪄");
+  catalog.pkschool_wand = { ...it, icon: "✨", image: "img/items/mywand.png" }; // แอดมินแก้ในเมนูกระเป๋า
+  v = virtuals.get("school").list(alice)[0];
+  assert.deepStrictEqual([v.icon, v.image], ["✨", "img/items/mywand.png"], "ช่องไม้ใช้รูปจากไอเท็ม");
+  fire("resourceStart", "Portkey_Bag"); flush();
+  assert.strictEqual(catalog.pkschool_wand.image, "img/items/mywand.png", "restart ไม่ทับรูปที่แอดมินแก้");
+  assert.strictEqual(catalog.pkschool_wand.icon, "✨");
+  // แอดมินแจกไอเท็มนี้ = ลบออก ไม่นับว่ามีไม้
+  alice.sent.length = 0;
+  bagApi.give(alice, "pkschool_wand", 1);
+  assert.strictEqual(bagApi.count(alice, "pkschool_wand"), 0, "ลบออกเอง");
+  assert.match(msgOf(alice), /ใช้ตั้งรูปเท่านั้น/);
+  catalog.pkschool_wand = it;
+});
+
 test("มีไม้แล้วซื้ออีก = ได้สกินในกระเป๋า ไม้ในมือยังไม่เปลี่ยน · ซื้อซ้ำ/กระเป๋าเต็มไม่เสียเงิน", () => {
   wand("savePart", { kind: "handles", key: "celestial", name: "Celestial", price: 5, on: true, colors: S.cfg.wandHandles.find((h) => h.key === "celestial").colors });
   alice.full = true;
