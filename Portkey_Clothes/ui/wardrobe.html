@@ -112,8 +112,8 @@
   }
   function render() {
     if (!D) return;
-    $("title").textContent = (D.mode === "shop" ? "👗 " : "🚪 ") + (D.title || "");
-    $("money").textContent = D.mode === "shop" ? `💰 ${fmt(D.money)}${D.currency ? " " + D.currency : ""}` : `มี ${D.items.length} ชิ้น`;
+    $("title").textContent = D.title || "";
+    $("money").textContent = D.mode === "shop" ? `${fmt(D.money)}${D.currency ? " " + D.currency : ""}` : `มี ${D.items.length} ชิ้น`;
     const t = tabs();
     if (!t.some((x) => x.id === tab)) tab = t[0].id;
     $("tabs").innerHTML = t.map((x) => `<button class="${x.id === tab ? "on" : ""}" data-tab="${esc(x.id)}">${esc(x.label)}</button>`).join("");

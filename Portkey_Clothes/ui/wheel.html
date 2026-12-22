@@ -25,6 +25,7 @@
   #tip { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: rgba(12, 26, 38, .9); border: 1px solid var(--line);
     border-radius: 8px; padding: 8px 16px; font-size: 13.5px; white-space: nowrap; }
 </style>
+<link rel="stylesheet" href="parchment.css">
 </head>
 <body>
 <div id="wrap"><svg id="svg" viewBox="0 0 560 560"></svg><div id="labels"></div><div id="mid"></div></div>
@@ -44,8 +45,8 @@
   function mid() {
     const s = D && D.slots[hover];
     $("mid").innerHTML = s
-      ? `<b>${esc(s.icon)} ${esc(s.th)}</b><div class="n">${s.item ? esc(s.item.name) + (s.item.back ? " (ถอดไว้)" : "") : "ไม่ได้ใส่"}</div><div class="muted">${s.item ? (s.item.back ? "คลิกเพื่อใส่คืน" : "คลิกเพื่อถอด") : ""}</div>`
-      : `<b>👗 ถอดชุด</b><div class="muted">ชี้ที่ช่อง แล้วคลิกเพื่อถอดชิ้นนั้น</div>`;
+      ? `<b>${esc(s.th)}</b><div class="n">${s.item ? esc(s.item.name) + (s.item.back ? " (ถอดไว้)" : "") : "ไม่ได้ใส่"}</div><div class="muted">${s.item ? (s.item.back ? "คลิกเพื่อใส่คืน" : "คลิกเพื่อถอด") : ""}</div>`
+      : `<b>ถอดชุด</b><div class="muted">ชี้ที่ช่อง แล้วคลิกเพื่อถอดชิ้นนั้น</div>`;
   }
   function render() {
     if (!D) return;
