@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 // v1.12.0 ยาแก้พิษ (effects.cure): ดื่มแล้วหายจากพิษหีบต้องคำสาปของ Portkey_Treasure
 function curePoison(p) { try { const t = Exports.get("Portkey_Treasure", "api"); return !!(t && typeof t.cure === "function" && t.cure(p)); } catch { return false; } }
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
@@ -786,7 +786,7 @@ function checkLines(p) {
   out.push(`Stations: ${config.stations.length} - ${hasWorldObject() ? "WorldObject OK" : "FAIL - no WorldObject API"}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m, ${nearest.s.model}${!isGameStation(nearest.s) ? ` + ${nearest.s.cauldron}` : ""} (${Object.entries(spawned.get(nearest.s.id) || {}).filter(([k]) => k !== "keys").map(([k, v]) => `${k} ${v}`).join(", ") || "not spawned"})` : ""} - here: ${stationNear(p) ? "YES" : "NO"}`);
   out.push(`FX: ${fxOk() ? `OK (${fxCatalog().length} in game)` : "FAIL - no Fx API"} - boiling ${config.fx.boil ? fxShort(config.fx.boil) : "off"}${config.fx.boil && nearest ? ` (${(boiling.get(nearest.s.id) || {}).ok || "not shown"})` : ""} - burst ${config.fx.burst ? fxShort(config.fx.burst) : "off"}`);
   out.push(`Anims: ${Object.keys(ANIM_SLOTS).map((k) => `${k} ${config.anims[k] ? config.anims[k].split("/").pop().split(".")[0] : "off"}`).join(", ")} - admin page: ${pageDone ? "OK" : "FAIL"}`);
-  out.push(`Recipes: ${config.recipes.length} - brewing ${R.brews.length}/${config.maxBrews}${R.brews.length ? ": " + R.brews.map((b) => `${(recipeById(b.recipe) || {}).en || b.recipe} ${b.end > t ? `${Math.ceil((b.end - t) / 1000)}s left` : "READY"}`).join(", ") : ""}`);
+  out.push(`Recipes: ${config.recipes.length} (${config.recipes.filter((r) => { const D = defRecipe(r.id); return D && !sameRecipe(r, D); }).length} edited, ${config.recipes.filter((r) => r.off).length} off) - brewing ${R.brews.length}/${config.maxBrews}${R.brews.length ? ": " + R.brews.map((b) => `${(recipeById(b.recipe) || {}).en || b.recipe} ${b.end > t ? `${Math.ceil((b.end - t) / 1000)}s left` : "READY"}`).join(", ") : ""}`);
   out.push(`Brewed total: ${R.brewed || 0} - heal OK, mana ${hudApi() ? "OK" : "OFF (sixski-hud)"}, energy ${needsApi() ? "OK" : "OFF (rp-needs)"}`);
   return out;
 }
@@ -1026,6 +1026,9 @@ function pageState(p) {
     msearch: (() => { const M = modelSearch.get(p.id) || { q: "", list: [] }; return { q: M.q, list: M.list.map((x) => [x, propName(x)]), total: propCatalog().length }; })(), parts: Object.entries(PARTS).map(([k, v]) => [k, v.label]),
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
     sfx: clone(config.sfx),
+    ...(() => { const imgs = itemImages(), L = bagItems(), IS = itemSearchMap.get(p.id) || { q: "", list: itemMatches("").slice(0, 60).map((x) => x.id) };
+      return { recipes: config.recipes.map((r) => recipeView(r, imgs)), ingMax: ING_MAX,
+        isearch: { q: IS.q, total: L.length, list: IS.list.map((id) => L.find((x) => x.id === id)).filter(Boolean).map((x) => [x.id, str(x.label, 40, x.id), str(x.icon, 8, ""), imgs.get(x.id) || ""]) } }; })(),
     secs: { enterSec: config.enterSec, stirSec: config.stirSec, exitSec: config.exitSec, drinkSec: config.drinkSec },
     search: { q: S.q, list: S.list.map((x) => [x, animName(x)]), total: gameAnims().length },
     fx: (() => {
@@ -1106,6 +1109,37 @@ function editStation(p, s, d) {
   return `บันทึก "${s.name}"`;
 }
 function teleportTo(p, o) { try { p.teleport(o.x, o.y, o.z + 100, { snapToGround: true }); return "วาร์ปแล้ว"; } catch (e) { return err(`วาร์ปไม่ได้: ${e && e.message}`); } }
+// v1.13.0 แท็บ 📜 สูตร: แก้วัตถุดิบ/จำนวน/เวลา/ขวด/ผล/เปิดปิด · วัตถุดิบเลือกจากไอเท็มในกระเป๋า
+const ING_MAX = 4; // ชนิดต่อสูตร (การ์ดในหน้าโต๊ะปรุงยามีที่พอ 4 แถว)
+const defRecipe = (id) => DEFAULT_RECIPES.find((r) => r.id === id) || null;
+function bagItems() { try { const B = bag(); const L = B && typeof B.items === "function" ? B.items() : []; return Array.isArray(L) ? L.filter((x) => x && ID_RX.test(String(x.id || ""))) : []; } catch { return []; } }
+const itemSearchMap = new Map(); // p.id -> { q, list: [itemId] }
+function itemMatches(q) {
+  const L = bagItems(), w = String(q || "").trim().toLowerCase();
+  if (!w) { const used = new Set(config.ingredients.map((g) => g.item)); return L.filter((x) => x.category === ING_CATEGORY.id || used.has(x.id)); }
+  return L.filter((x) => `${x.id} ${x.label || ""}`.toLowerCase().includes(w));
+}
+// ไอเท็มในกระเป๋า → วัตถุดิบของเรา (มีแล้วใช้ตัวเดิม · ยังไม่มีสร้างใหม่ผูกกับไอเท็มนั้น)
+function ingForItem(itemId) {
+  const have = config.ingredients.find((g) => g.item === itemId);
+  if (have) return have;
+  const it = bagItems().find((x) => x.id === itemId);
+  if (!it) return null;
+  let id = itemId, n = 1;
+  while (ingById(id)) id = `${itemId.slice(0, 36)}_${++n}`;
+  const g = { id, label: str(it.label, 40, itemId), en: str(it.label, 40, itemId), icon: str(it.icon, 8, "🌿"), item: itemId };
+  config.ingredients.push(g);
+  return g;
+}
+const ingsText = (ings) => Object.entries(ings || {}).map(([k, n]) => { const g = ingById(k) || DEFAULT_INGS.find((x) => x.id === k); return `${g ? g.label : k} ×${n}`; }).join(" · ");
+const sameRecipe = (r, D) => JSON.stringify([r.secs, r.yield, r.ings, r.effects, !!r.off]) === JSON.stringify([D.secs, D.yield, D.ings, { heal: 0, mana: 0, energy: 0, ...D.effects }, false]);
+function recipeView(r, imgs) {
+  const D = defRecipe(r.id);
+  return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", off: !!r.off, secs: r.secs, yield: r.yield, effects: clone(r.effects), fx: effectText(r.effects),
+    ings: Object.entries(r.ings).map(([k, n]) => { const g = ingById(k); return { id: k, n, label: g ? g.label : k, icon: g ? g.icon : "🌿", item: g ? g.item : "", img: g ? imgs.get(g.item) || "" : "" }; }),
+    def: D ? { ings: ingsText(D.ings), secs: D.secs, yield: D.yield, fx: effectText({ heal: 0, mana: 0, energy: 0, ...D.effects }) } : null, changed: D ? !sameRecipe(r, D) : false };
+}
+function afterRecipes() { save("config"); saveAllNow(); itemsReady = false; registerItems(); for (const p of all()) pushUi(p); }
 const ADMIN = {
   stationAdd(p, d) {
     const loc = locOf(p);
@@ -1211,6 +1245,37 @@ const ADMIN = {
     save("config"); saveAllNow(); pushStationsAll();
     return "บันทึกแล้ว";
   },
+  recipeEdit(p, d) {
+    const r = recipeById(String(d.id || ""));
+    if (!r) return err("ไม่มีสูตรนี้");
+    if (d.addItem !== undefined) {
+      const g = ingForItem(String(d.addItem));
+      if (!g) return err("ไม่เจอไอเท็มนี้ในกระเป๋า");
+      if (!r.ings[g.id] && Object.keys(r.ings).length >= ING_MAX) return err(`ใส่วัตถุดิบได้สูงสุด ${ING_MAX} ชนิดต่อสูตร`);
+      r.ings[g.id] = int(d.n !== undefined ? d.n : (r.ings[g.id] || 0) + 1, 1, 99, 1);
+    }
+    if (d.ing !== undefined) {
+      const k = String(d.ing);
+      if (!Object.prototype.hasOwnProperty.call(r.ings, k)) return err("สูตรนี้ไม่มีวัตถุดิบนี้");
+      const n = int(d.n, 0, 99, r.ings[k]);
+      if (n === 0) { if (Object.keys(r.ings).length <= 1) return err("สูตรต้องมีวัตถุดิบอย่างน้อย 1 อย่าง"); delete r.ings[k]; } else r.ings[k] = n;
+    }
+    if (d.secs !== undefined) r.secs = int(d.secs, 0, 86400, r.secs);
+    if (d.yield !== undefined) r.yield = int(d.yield, 1, 99, r.yield);
+    const EL = { heal: [0, 1000000], mana: [-100000, 100000], energy: [-100, 100] };
+    for (const [k, [lo, hi]] of Object.entries(EL)) if (d[k] !== undefined) r.effects[k] = int(d[k], lo, hi, r.effects[k] || 0);
+    if (d.cure !== undefined) { if (d.cure) r.effects.cure = 1; else delete r.effects.cure; }
+    if (d.off !== undefined) r.off = !!d.off;
+    if (d.reset) {
+      const D = defRecipe(r.id);
+      if (!D) return err("สูตรนี้ไม่มีค่าเดิม");
+      for (const k of Object.keys(D.ings)) if (!ingById(k)) { const g = DEFAULT_INGS.find((x) => x.id === k); if (g) config.ingredients.push(clone(g)); }
+      r.secs = D.secs; r.yield = D.yield; r.ings = clone(D.ings); r.effects = { heal: 0, mana: 0, energy: 0, ...clone(D.effects) }; r.off = false;
+    }
+    afterRecipes();
+    return "บันทึกแล้ว";
+  },
+  itemSearch(p, d) { const q = str(d.q, 40); itemSearchMap.set(p.id, { q, list: itemMatches(q).slice(0, 60).map((x) => x.id) }); return null; },
   settings(p, d) {
     if (d.radiusM !== undefined) config.stationRadiusM = num(d.radiusM, 1, 20, config.stationRadiusM);
     if (d.maxBrews !== undefined) config.maxBrews = int(d.maxBrews, 1, 10, config.maxBrews);
