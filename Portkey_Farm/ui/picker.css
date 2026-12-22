@@ -55,6 +55,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 .yi { width: 64px; height: 60px; border-radius: 8px; background: url("/Portkey_Bag/ui/skin/skin/dark/slot.png") 0 0 / 100% 100% no-repeat; display: grid; place-items: center; }
 .yi img { width: 52px; height: 52px; object-fit: contain; }
 .yi .ic { font-size: 30px; }
+.yw { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.yp { font: 600 15px Pridi, serif; color: #7a4a1c; }   /* v3.5.0 % โอกาสออก */
 #go { position: absolute; isolation: isolate; left: 447px; top: 1247px; width: 446px; height: 148px; border: none; background: url("img/picker/button.webp") 0 0 / 100% 100% no-repeat;
   cursor: pointer; font: 600 40px PKPridi, serif; color: #fbe9c6; padding: 0 0 6px 70px; text-shadow: 0 0 10px rgba(255,214,140,.55), 0 3px 3px rgba(20,40,10,.8); }
 #go:hover { filter: brightness(1.1); }

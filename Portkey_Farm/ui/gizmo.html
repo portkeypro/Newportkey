@@ -342,7 +342,7 @@
     document.body.classList.add("finon");
     $("finName").value = $("finName").value || st.pot || "";
     if (st.tplNew && !$("finNewName").value) $("finNewName").value = st.newName || st.pot || "";
-    $("finApply").checked = false;
+    $("finApply").checked = true;   // v3.5.0 ติ๊กไว้ก่อน: แก้แม่แบบแล้วกระถางที่ใช้แม่แบบนี้เปลี่ยนตาม
   }
   const closeFin = () => document.body.classList.remove("finon");
   function pickFin(k) {

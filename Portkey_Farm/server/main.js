@@ -12,7 +12,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.4.2";
+const VERSION = "3.5.0";
+// v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
 // v3.3.0 🔁 วางหลายจุด: เลือกแม่แบบ (Z/C) แล้ววางต่อกันไปเรื่อยๆ ไม่ต้องเปิดเมนู · X ข้ามขั้นลากปรับ
@@ -409,7 +410,7 @@ function cleanType(p, prev) {
     st[st.length - 1].sec = 0;
     t.stages = st;
   }
-  if (Array.isArray(p.yields)) t.yields = p.yields.filter((y) => y && y.itemId).slice(0, 8).map((y) => { const lo = int(y.min, 0, 999, 1); return { itemId: String(y.itemId).slice(0, 40), min: lo, max: Math.max(lo, int(y.max, 0, 999, lo)) }; });
+  if (Array.isArray(p.yields)) t.yields = p.yields.filter((y) => y && y.itemId).slice(0, 8).map((y) => { const lo = int(y.min, 0, 999, 1); return { itemId: String(y.itemId).slice(0, 40), min: lo, max: Math.max(lo, int(y.max, 0, 999, lo)), pct: int(y.pct, 0, 100, 100) }; });   // v3.5.0 pct = โอกาสออก %
   if (p.seedReturnPct !== undefined) t.seedReturnPct = num(p.seedReturnPct, 0, 100, 30);
   if (p.maxPerPlayer !== undefined) t.maxPerPlayer = int(p.maxPerPlayer, 0, 10000, 10);
   if (p.harvestClip !== undefined) t.harvestClip = isGamePath(p.harvestClip) ? p.harvestClip : "";
@@ -466,6 +467,18 @@ function defaultSlots() {
 }
 function cleanSlots(sl) { const out = {}; for (const z of SIZES) out[z] = (Array.isArray((sl || {})[z]) ? sl[z] : []).slice(0, 16).map(cleanSlot); return out; }
 // ตำแหน่งฐานของจุด (ตามพร็อพ ณ ตอนนี้)
+// v3.5.0 กระถางที่ใช้แม่แบบนี้ ใกล้ผู้เล่นที่สุด (ในพื้นที่เดียวกัน ไม่เกิน 10 ม.)
+function nearTplPoint(player, tp) {
+  const at = posOf(player); if (!at) return null;
+  let best = null, bd = 1000;
+  for (const pt of pointsData.list) {
+    if (pt.temp || pt.tpl !== tp.id) continue;
+    const b = basePose(pt) || pt; if ((b.areaId || pt.areaId || "Overland") !== at.areaId) continue;
+    const d = Math.hypot(b.x - at.x, b.y - at.y, b.z - (at.z - FEET));
+    if (d <= bd) { bd = d; best = pt; }
+  }
+  return best;
+}
 function basePose(pt) {
   if (pt.propId && props()) {
     let pr = null; try { pr = props().get(pt.propId); } catch { pr = null; }
@@ -853,9 +866,10 @@ function pickerData(player, pt, mana) {
     if (n < 1) continue;
     const pl = plantPlan(player, pt, t, null, null);   // ไม่นับมานา: มานาไม่พอไม่ทำให้ช่องเทา
     const v = view(t.seed, n);
-    const yields = [...new Set((t.yields || []).map((y) => y.itemId).filter(Boolean))].map((id) => { const y = view(id, 0); return { itemId: id, label: y.label, icon: y.icon, image: y.image }; });
+    const yields = [...new Set((t.yields || []).map((y) => y.itemId).filter(Boolean))].map((id) => { const y = view(id, 0), pct = Math.max(...t.yields.filter((x) => x.itemId === id).map(yieldPct)); return { itemId: id, label: y.label, icon: y.icon, image: y.image, pct }; });
     seeds.push({ key: t.id, name: t.name, size: t.size, sizeTh: SIZE_TH[t.size], ...v, image: v.image || pic(t.seedImage),
-      pickImage: pic(t.pickImage), yields, free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, stages: growStages(t), sec: Math.round(t.stages.reduce((a, st) => a + (st.sec || 0), 0)) });
+      pickImage: pic(t.yieldImage) || ((t.yields || [])[0] ? view(t.yields[0].itemId, 0).image || "" : ""),   // v3.5.0 ใช้รูปต้นในตาราง (รูปเดียวกับการ์ดเติบโต)
+      yields, free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, stages: growStages(t), sec: Math.round(t.stages.reduce((a, st) => a + (st.sec || 0), 0)) });
   }
   seeds.sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0));
   const fv = fertViews(player).filter((f) => f.count > 0);   // ไม่มีในกระเป๋า = ไม่ขึ้นช่อง
@@ -911,6 +925,7 @@ onClient("pkfarm:plant", (player, d) => {
 // ผลผลิต × ตัวคูณของปุ๋ย · กระเป๋าต้องรับได้ทั้งหมด ไม่งั้นไม่ได้อะไรและต้นยังอยู่
 // ---------------------------------------------------------------------
 function randInt(lo, hi) { lo = Math.trunc(lo); hi = Math.trunc(hi); if (hi < lo) [lo, hi] = [hi, lo]; return lo + Math.floor(Math.random() * (hi - lo + 1)); }
+const yieldPct = (y) => (y && y.pct !== undefined && y.pct !== null && Number.isFinite(Number(y.pct)) ? Math.max(0, Math.min(100, Number(y.pct))) : 100);   // v3.5.0
 const harvesting = new Map();   // player.id -> { id, t }
 function ripePot(player, id) {
   const r = checkPoint(player, id);
@@ -1087,7 +1102,10 @@ onClient("pkfarm:harvest", (player, d) => {
     const t = typeById(p.type); if (!t) continue;
     names.add(t.name);
     const ab = plantAb(p), mult = num(ab.yield || 1, 0.1, 10, 1), seedPct = Math.min(100, (Number(t.seedReturnPct) || 0) + (Number(ab.seed) || 0));
-    for (const y of t.yields || []) { const n = Math.round(randInt(y.min, y.max) * mult); if (n > 0) sum.set(y.itemId, (sum.get(y.itemId) || 0) + n); }
+    for (const y of t.yields || []) {
+      if (yieldPct(y) < 100 && Math.random() * 100 >= yieldPct(y)) continue;   // v3.5.0 ดรอปยาก: ไม่ออกรอบนี้
+      const n = Math.round(randInt(y.min, y.max) * mult); if (n > 0) sum.set(y.itemId, (sum.get(y.itemId) || 0) + n);
+    }
     if (t.seed && seedPct > 0 && Math.random() * 100 < seedPct) { sum.set(t.seed, (sum.get(t.seed) || 0) + 1); seedIds.add(t.seed); }
   }
   const gets = [...sum].map(([itemId, qty]) => ({ itemId, qty }));
@@ -1111,7 +1129,7 @@ onClient("pkfarm:harvest", (player, d) => {
   const cards = gets.slice().sort((a, b) => (seedIds.has(a.itemId) ? 1 : 0) - (seedIds.has(b.itemId) ? 1 : 0))
     .map((g) => ({ label: bag().itemLabel(g.itemId), qty: g.qty, img: imgOf(g.itemId), note: seedIds.has(g.itemId) ? "เมล็ดคืน" : "" }));
   const gc = settings.harvest.got || {};
-  send(player, "pkfarm:got", { items: gc.on === false ? [] : cards, bad: cards.length ? "" : "ไม่ได้อะไรเลย", sec: gc.sec || 4, pos: gotPos(gc) });
+  send(player, "pkfarm:got", { items: gc.on === false ? [] : cards, bad: cards.length ? "" : "รอบนี้ไม่ได้ผลผลิต", sec: gc.sec || 4, pos: gotPos(gc) });
   log("farmHarvest", player, null, { plant: [...names].join(", "), n: r.inside.length, got: gets, point: r.pt.name });
   // v2.4.1 🩸 ชุดสถานะ (ตั้งแยกต่อพืช) เริ่มหลังเก็บเสร็จเท่านั้น
   if (effOk()) {
@@ -1425,6 +1443,7 @@ const extActions = {
       // ชื่อที่โชว์ในกระเป๋า (เว้นว่าง = ไม่เปลี่ยน)
       const lb = (x) => (typeof x === "string" ? x.trim().slice(0, 40) : "");
       if (t.seed && lb(p.seedLabel)) bag().setItem(t.seed, { label: lb(p.seedLabel) });
+      const crop = ((t.yields || [])[0] || {}).itemId || "";   // v3.5.0 เดิมไม่ได้ประกาศตัวแปรนี้ = บันทึกพืชแล้วสะดุดก่อนเขียนไฟล์
       if (crop && lb(p.yieldLabel)) bag().setItem(crop, { label: lb(p.yieldLabel) });
     }
     save("types");
@@ -1711,6 +1730,14 @@ const extActions = {
   templateEdit(actor, p) {
     const e = need(actor, "farmPoints"); if (e) return e;
     const tp = tplById(String(p.tplId || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    // v3.5.0 มีกระถางที่ใช้แม่แบบนี้อยู่ใกล้ตัว (10 ม.) = แก้ที่กระถางนั้นเลย ไม่ต้องวางกระถางชั่วคราว
+    const near = nearTplPoint(actor, tp);
+    if (near) {
+      const size = SIZES.find((z) => (near.slots[z] || []).length) || "s";
+      startBuild(actor, { kind: "setup", step: 2, pointId: near.id, size, sel: -1, one: false, typeId: "", undo: { slots: clone(near.slots), adj: clone(near.adj || {}) }, tplEdit: tp.id, tplNew: false, newName: "", temp: null, onPoint: true });
+      toast(actor, `แก้แม่แบบ "${tp.name}" ที่ ${near.name} (ใกล้ที่สุด) · ตั้งช่องปลูก / ลากพืช แล้วกด Home บันทึก`);
+      return `แก้ที่ ${near.name}`;
+    }
     return startPlace(actor, { model: tp.model || "", scale: tp.scale || 1, tplId: tp.id, then: "edit", title: `✏️ วางกระถางเพื่อแก้แม่แบบ · ${tp.name}` });
   },
   // ➕ สร้างแม่แบบใหม่จากโมเดลกระถาง: วาง › ตั้งช่องปลูก › ลากพืช › บันทึกเป็นแม่แบบ
@@ -2269,11 +2296,11 @@ function finishTplEdit(player, b, apply, name) {
   if (pt.name.startsWith("✏️ ")) pt.name = tp.name.slice(0, 30);
   b.temp = null;   // กระถางนี้อยู่ต่อในรายการจุดปลูก
   save("points");
-  let done = 0, skipped = 0;
-  if (apply && !b.tplNew) for (const x of pointsData.list) { if (x === pt || x.temp || x.tpl !== tp.id) continue; if (applyTpl(x, tp)) done++; else skipped++; }
+  let done = 0, skipped = 0; const skipNames = [];
+  if (apply && !b.tplNew) for (const x of pointsData.list) { if (x === pt || x.temp || x.tpl !== tp.id) continue; if (applyTpl(x, tp)) done++; else { skipped++; skipNames.push(x.name); } }
   pushAll();
   log("farmTemplate", player, null, { [b.tplNew ? "create" : "edit"]: tp.name, applied: done, skipped });
-  toast(player, `${b.tplNew ? "สร้าง" : "บันทึก"}แม่แบบ "${tp.name}" แล้ว · กระถางนี้อยู่ในรายการจุดปลูก${apply && !b.tplNew ? ` · อัปเดต ${done} จุด${skipped ? ` (ข้าม ${skipped} จุดที่มีต้นปลูกอยู่ในช่องที่หายไป)` : ""}` : ""}`);
+  toast(player, `${b.tplNew ? "สร้าง" : "บันทึก"}แม่แบบ "${tp.name}" แล้ว${b.onPoint ? "" : " · กระถางนี้อยู่ในรายการจุดปลูก"}${apply && !b.tplNew ? ` · อัปเดต ${done} จุด${skipped ? ` (ข้าม ${skipped} จุดที่มีต้นปลูกอยู่ในช่องที่หายไป: ${skipNames.slice(0, 3).join(", ")}${skipNames.length > 3 ? " …" : ""})` : ""}` : ""}`);
   return finish(player);
 }
 const finish = (player) => { stopBuild(player); try { admin().miniDone(player); } catch { /* ไม่เป็นไร */ } };
@@ -2607,7 +2634,7 @@ function setupOp(player, b, op, v) {
     }
     for (const id of b.created || []) { const c = pointById(id); if (c && !plantsAt(c).length) deletePoint(c, null); }
     save("points"); pushAll();
-    toast(player, b.tplEdit || b.tplNew ? "ยกเลิก แม่แบบไม่เปลี่ยน · เอากระถางที่วางออกแล้ว" : "ยกเลิก กลับค่าเดิมแล้ว");
+    toast(player, b.onPoint ? "ยกเลิก แม่แบบและกระถางกลับค่าเดิมแล้ว" : b.tplEdit || b.tplNew ? "ยกเลิก แม่แบบไม่เปลี่ยน · เอากระถางที่วางออกแล้ว" : "ยกเลิก กลับค่าเดิมแล้ว");
     return finish(player);
   }
   if (op === "pickNear") {
