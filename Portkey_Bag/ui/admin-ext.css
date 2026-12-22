@@ -44,6 +44,12 @@ td.out { color: #f87171; font-weight: 700; }
 .ac-head { padding: 4px 10px; font-size: 12px; color: var(--muted); }
 
 /* จัดหมวดหมู่ */
+/* v2.9.1 ตัวกรองหมวด */
+.sfchips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.sfchip { background: #15110c; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.sfchip .muted { font-size: 11px; margin-left: 2px; }
+.sfchip:hover { border-color: var(--gold); }
+.sfchip.on { background: #3a2c18; border-color: var(--gold); color: var(--gold); }
 .sortgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .zone { border: 1px dashed var(--line); border-radius: 10px; padding: 8px; background: var(--panel-2); min-height: 120px; }
 .zone.over { border-color: var(--gold); background: #3a2c18; }

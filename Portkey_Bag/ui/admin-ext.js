@@ -255,11 +255,16 @@
 
   // v1.9.0 🗑️ ลบไอเท็ม: ปุ่มมุมการ์ด หรือ ☑ เลือกหลายชิ้นแล้วลบทีเดียว
   let sortPick = null;   // Set ของรหัสไอเท็มที่เลือก (null = ไม่ได้อยู่ในโหมดเลือก)
+  const sortCats = new Set();   // v2.9.1 หมวดที่เลือกให้โชว์ (ว่าง = ทั้งหมด) · จำไว้จนกว่าจะออกเกม
   function sortPage() {
     const all = Object.entries(B().catalog), ed = P("catalog"), n = sortPick ? sortPick.size : 0;
+    for (const id of [...sortCats]) if (!catOf(id)) sortCats.delete(id);   // หมวดที่ถูกลบไปแล้ว
+    const shown = cats().filter((c) => !sortCats.size || sortCats.has(c.id));
+    const chips = `<div class="sfchips"><button type="button" class="sfchip ${sortCats.size ? "" : "on"}" data-bag-sfilt="">ทั้งหมด</button>${cats().map((c) => `<button type="button" class="sfchip ${sortCats.has(c.id) ? "on" : ""}" data-bag-sfilt="${esc(c.id)}">${esc(c.icon || "📁")} ${esc(c.label)} <span class="muted">${all.filter(([, it]) => it.category === c.id).length}</span></button>`).join("")}</div>`;
     return `<div class="row"><span class="muted" style="flex:1">${sortPick ? "คลิกการ์ดเพื่อเลือก / เลิกเลือก" : "ลากการ์ดไปวางในหมวดที่ต้องการ (บันทึกทันที) · คลิกการ์ดเพื่อตั้งค่าไอเท็มนั้น · กด ➕ เพื่อเพิ่มไอเท็มในหมวด · 🗑️ มุมการ์ด = ลบ"}</span>
         ${ed ? (sortPick ? `<b>เลือก ${n} ชิ้น</b><button class="btn bad" data-bag-sdel="1" ${n ? "" : "disabled"}>🗑️ ลบ ${n} ชิ้น</button><button class="btn alt" data-bag-spick="0">ยกเลิกที่เลือก</button>` : `<button class="btn alt" data-bag-spick="1">☑ เลือกหลายชิ้น</button>`) : ""}</div>
-      <div class="sortgrid">${cats().map((c) => {
+      ${chips}
+      <div class="sortgrid">${shown.map((c) => {
         const items = all.filter(([, it]) => it.category === c.id);
         return `<div class="zone" data-bag-zone="${esc(c.id)}"><div class="zhead"><span>${esc(c.icon || "📁")} ${esc(c.label)}</span><span class="muted">${items.length} ชิ้น</span></div>
           <div class="zcards">${items.map(([id, it]) => `<div class="icard ${sortPick && sortPick.has(id) ? "sel" : ""}" data-bag-card="${esc(id)}" title="${esc(id)}">${sortPick ? `<span class="ck">${sortPick.has(id) ? "☑" : "☐"}</span>` : ed ? `<button type="button" class="cdel" data-bag-cdel="${esc(id)}" title="ลบไอเท็มนี้">🗑️</button>` : ""}${thumb(it.image, it.icon, 36)}<span>${esc(it.label)}</span></div>`).join("")}
@@ -1072,6 +1077,10 @@
     if (d.bagImgview) { const rows = imgRows(); startBrowse("img", rows, Math.max(0, rows.findIndex((x) => x.key === d.bagImgview))); return true; }
     // v1.9.0 ลบไอเท็ม (ถามยืนยันพร้อมบอกว่าใช้อยู่ที่ไหน)
     if (d.bagCdel) { act("itemUsage", { ids: [d.bagCdel] }); return true; }
+    if (d.bagSfilt !== undefined) {   // v2.9.1 ตัวกรองหมวด: กดหลายหมวดได้ · ทั้งหมด = ล้าง
+      if (!d.bagSfilt) sortCats.clear(); else if (sortCats.has(d.bagSfilt)) sortCats.delete(d.bagSfilt); else sortCats.add(d.bagSfilt);
+      A.render(); return true;
+    }
     if (d.bagSpick !== undefined) { sortPick = d.bagSpick === "1" ? new Set() : null; A.render(); return true; }
     if (d.bagSdel && sortPick && sortPick.size) { act("itemUsage", { ids: [...sortPick] }); return true; }
 
