@@ -71,7 +71,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const prop0 = S.run("game.props[0].path");
 
   // ---- server: ส่งค่าหมุน/เลื่อนแบบตกปลา (offset) ----
-  ok("version 2.10.1", S.run("VERSION") === "2.10.1" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.10.1");
+  ok("version 2.10.2", S.run("VERSION") === "2.10.2" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.10.2");
   S.run(`PlayerManager.getAll()[0].equips = []`);
   S.run(`extActions.preview(PlayerManager.getAll()[0], { prop: ${JSON.stringify(prop0)}, seconds: 5, hold: { hand: "r", scale: 1.5, ox: 2, oy: -3, oz: 4, rp: 10, ry: 20, rr: 30 } })`);
   const eq0 = S.run(`JSON.stringify(PlayerManager.getAll()[0].equips[0][1])`);
