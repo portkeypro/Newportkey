@@ -32,7 +32,41 @@ function stopAnim() {
   animating = false;
   try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
   if (!cam.on) { try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ } }
+  if (hold) setTimeout(holdPose, 150);   // v2.10.0 ท่าอื่นจบ = กลับไปท่าถือ
 }
+// ---------------------------------------------------------------------
+// v2.10.0 ถือของค้าง: ของติดมือ เดินได้ (ไม่ล็อกตัว) · กด X เลิกถือ · ป้ายเล็กกลางล่างจอ
+// ---------------------------------------------------------------------
+let hold = null;            // { label, icon, image, clips }
+let holdView = null;
+function holdPose() {
+  if (!hold || animating) return;
+  for (const clip of hold.clips || []) {
+    try { if (LocalPlayer.playClip(clip, { loop: true })) return; } catch { /* ลองท่าถัดไป */ }
+  }
+}
+function holdChip(on) {
+  if (holdView !== null) { try { Web.destroyView(holdView); } catch { /* ปิดไปแล้ว */ } holdView = null; }
+  if (!on || !hold) return;
+  try {
+    const id = Web.createView(UI("hold"), { focus: false, zIndex: 40 });
+    holdView = id;
+    Web.on(id, "pk:ready", () => { if (holdView === id && hold) Web.emit(id, "pk:data", { label: hold.label, icon: hold.icon, image: hold.image }); });
+  } catch (e) { console.warn(`[${RES}] hold chip`, e); }
+}
+Events.on("pkbag:hold", (raw) => {
+  const d = parse(raw) || {};
+  const had = !!hold;
+  if (!d.on) {
+    hold = null; holdChip(false);
+    if (had && !animating) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+    return;
+  }
+  hold = { label: d.label || "", icon: d.icon || "", image: d.image || "", clips: Array.isArray(d.clips) ? d.clips : [] };
+  holdChip(true);
+  setTimeout(holdPose, 250);
+});
+function onHoldKey() { if (hold && !view && !adminOpen && !shopOpen) Events.emitServer("pkbag:holdStop", {}); }
 function playAnim(clips, seconds, keep, freeze) {   // v2.5.1 freeze = เล่นรอบเดียวแล้วค้างท่าสุดท้าย (แบบฟาร์ม)   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
   stopAnim();
   if (!clips || !clips.length) return;
@@ -202,6 +236,7 @@ function bindKeys(keys) {
     bind(key, "down", () => { let held = false; try { held = Key.isDown(mod); } catch { held = false; } if (held) h(); });
   };
   add(keys.bag, onBag);
+  bind("x", "down", onHoldKey);   // v2.10.0 เลิกถือของ
   (keys.hot || []).forEach((k, i) => add(k, onHot(i)));
   for (const [mod, list] of Object.entries(combos)) bind(mod, "both", (_, state) => { for (const k of list) swallow(k, state === "down"); });
 }
@@ -230,4 +265,5 @@ Events.on("resourceStop", (name) => {
   clearInterval(helloTimer);
   closeView(false);
   stopAnim();
+  hold = null; holdChip(false);
 });

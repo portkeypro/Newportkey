@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.9.1";
+const VERSION = "2.10.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -530,7 +530,19 @@ function withSlots(view, a) {
 function openBag(player) { send(player, "pkbag:ui", { view: "bag", data: withSlots(bagView(player), acct(player)) }); }
 const openBags = new Set();   // player.id ที่เปิดกระเป๋าอยู่
 const changeHooks = [];       // v2.1.0 resource อื่นที่อยากรู้ว่าเงิน/ของของผู้เล่นเปลี่ยน (เช่น หน้าร้านของ Portkey_Shop)
+// v2.10.0 ถือของค้าง: player.id -> { itemId, label, watch } · watch = ของหมดจากกระเป๋าแล้วเลิกถือเอง
+const holding = new Map();
+const propTimers = new Map();
+function clearPropTimer(player) { const t = propTimers.get(player.id); if (t) { clearTimeout(t); propTimers.delete(player.id); } }
+function holdStop(player) {
+  if (!holding.delete(player.id)) return false;
+  try { player.clearProp(); } catch { /* ออกไปแล้ว */ }
+  send(player, "pkbag:hold", { on: false });
+  return true;
+}
 function refreshBag(player) {
+  const h = holding.get(player.id);
+  if (h && h.watch && !(acct(player).items[h.itemId] > 0)) holdStop(player);
   if (openBags.has(player.id)) openBag(player);
   for (const fn of changeHooks) { try { fn(player); } catch (e) { console.warn(`[${RES}] onChange failed: ${e.message}`); } }
 }
@@ -561,7 +573,7 @@ function cleanEffect(e) {
       const clips = (Array.isArray(e.clips) ? e.clips : [e.clip]).map((x) => String(x || "").trim()).filter(isGamePath).slice(0, 5);
       const prop = isGamePath(e.prop) ? String(e.prop).trim() : "";
       if (!clips.length && !prop) return null;
-      return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)) };
+      return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)), ...(e.keep && prop ? { keep: true } : {}) };   // v2.10.0 keep = ถือค้างจนกด X
     }
     case "heal": return { type: "heal", amount: clampInt(e.amount, 1, 1000000, 100) };
     case "eat": case "drink": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
@@ -752,13 +764,19 @@ function runCmd(player, itemId, key) {
       }
     } catch (ex) { console.warn(`[${RES}] effect ${e.type} failed: ${ex.message}`); }
   }
+  const keep = !!(anim && anim.prop && anim.keep);
   if (anim && anim.prop) {
+    clearPropTimer(player);
+    if (!keep && holding.has(player.id)) { holding.delete(player.id); send(player, "pkbag:hold", { on: false }); }
     try { equipWith(player, anim.prop, holdOf(anim.prop)); } catch { /* ไม่เป็นไร */ }
-    setTimeout(() => { try { player.clearProp(); } catch { /* ออกไปแล้ว */ } }, anim.seconds * 1000 + 300);
+    if (keep) {   // v2.10.0 ถือค้าง: ไม่มีเวลาหมด เดินได้ · กด X เลิกถือ
+      holding.set(player.id, { itemId, label: def.label, watch: !(cmd.consume > 0) });
+      send(player, "pkbag:hold", { on: true, label: def.label, icon: def.icon || "", image: imgUrl(def.image), clips: anim.clips });
+    } else propTimers.set(player.id, setTimeout(() => { propTimers.delete(player.id); try { player.clearProp(); } catch { /* ออกไปแล้ว */ } }, anim.seconds * 1000 + 300));
   }
   log("use", player, null, { itemId, label: def.label, cmd: cmd.name, consume: cmd.consume });
   if (cmd.closeBag) openBags.delete(player.id);
-  send(player, "pkbag:used", { label: def.label, cmd: cmd.name, clips: anim ? anim.clips : [], seconds: anim ? anim.seconds : 0, close: cmd.closeBag });
+  send(player, "pkbag:used", { label: def.label, cmd: cmd.name, clips: anim && !keep ? anim.clips : [], seconds: anim && !keep ? anim.seconds : 0, close: cmd.closeBag });
   if (!cmd.closeBag) refreshBag(player);
   return true; // v2.6.0 ใช้สำเร็จ (ช่องลัดเริ่มนับคูลดาวน์)
 }
@@ -1336,6 +1354,7 @@ onClient("pkbag:open", (player) => { openBags.add(player.id); openBag(player); }
 onClient("pkbag:closed", (player) => { openBags.delete(player.id); });
 
 // ใช้คำสั่งคลิกขวา { itemId, cmd: "i:use" } (ไม่ส่ง cmd = คำสั่งแรก)
+onClient("pkbag:holdStop", (player) => { holdStop(player); });   // v2.10.0 กด X เลิกถือ
 onClient("pkbag:use", (player, p) => { if (p && typeof p.itemId === "string") runCmd(player, p.itemId, typeof p.cmd === "string" ? p.cmd : ""); });
 onClient("pkbag:useHot", (player, p) => {
   const slot = Math.trunc(Number(p && p.slot));
@@ -1698,7 +1717,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("playerDisconnect", (player) => {
-  openBags.delete(player.id); browsing.delete(player.id); camOn.delete(player.id);
+  openBags.delete(player.id); browsing.delete(player.id); camOn.delete(player.id); holding.delete(player.id); clearPropTimer(player);
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
