@@ -631,4 +631,96 @@ t("flying outfit: effect for other items + /clothescheck line", async () => {
   yes(/ชุดการบิน: ไอเท็มในกระเป๋า 1 ชิ้น · ใส่อยู่ 🧹 · ชุดของผู้ชาย 1 ช่อง/.test(text), text);
 });
 
+// ---------------- v1.5.0 ของตกแต่งจากม็อด (หูแมว ปีก หน้ากาก) ----------------
+const CAT = "Head_CatWhite_Common", CAT2 = "Head_CatBlack_Common", WM = "WhiteMWings_Common", WF = "WhiteFWings_Common", MM = "VictorianMaskM1_Common";
+const CH_LINES = { s1: [CAT, CAT2, WM, WF, MM].map((id) => ({ id, name: "", price: 100, houses: [] })) };
+const load = (w, pl) => w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: pl }, character: { id: pl.cid } });
+const chat = (w, pl, msg, args) => w.fire("Portkey_Clothes", "chatCommand", pl, msg, msg.replace("/", "").split(" ")[0], args);
+t("accessories: shop shows only pieces for this body; try shows it, closing takes it off, no game item is given", async () => {
+  const { w, p, open, cli } = setup({ lines: CH_LINES });
+  open();
+  const ui = last(p, "pkclo:ui");
+  eq(ui.items.map((x) => x.id), [CAT, CAT2, WM, MM]); eq(ui.items[0].name, "หูแมวสีขาว"); eq(ui.items[0].slot, "Ears");
+  cli("pkclo:try", p, { id: CAT }); await flush();
+  eq(p.cos, { pkclo_ears: CAT }); eq(p.inv.size, 0);
+  cli("pkclo:try", p, { id: WM }); await flush();
+  eq(p.cos, { pkclo_wings: WM }, "one trial at a time");
+  cli("pkclo:try", p, { id: WF }); await flush();
+  eq(p.cos, { pkclo_wings: WM }, "female wings refused");
+  cli("pkclo:closed", p); await flush();
+  eq(p.cos, {});
+  eq(w.logs.filter((x) => /^E /.test(x)), []);
+});
+t("accessories: buy, wear all three with a hat, swap ears, take off in the wardrobe, F4 off / on", async () => {
+  const { w, admin, p, act, open, cli } = setup({ lines: { s1: [...CH_LINES.s1, { id: "Head_010_Common", name: "หมวก", price: 10, houses: [] }] } });
+  open();
+  cli("pkclo:try", p, { id: CAT }); await flush();
+  cli("pkclo:buy", p, { id: CAT }); await flush();
+  eq(p.cos, { pkclo_ears: CAT }, "keeps wearing after buying");
+  cli("pkclo:buy", p, { id: CAT }); await flush();
+  for (const id of [CAT2, WM, MM, "Head_010_Common"]) { cli("pkclo:buy", p, { id }); await flush(); }
+  cli("pkclo:buy", p, { id: WF }); await flush();
+  eq(w.C().owned(p), [CAT, CAT2, WM, MM, "Head_010_Common"]); eq(w.B().money(p), 590);
+  cli("pkclo:closed", p); await flush();
+  act("here", { kind: "wardrobe" });
+  Object.assign(p.at, admin.at);
+  const pt = w.page("clothes").state(admin).points[0].id;
+  cli("pkclo:open", p, { id: pt });
+  eq(last(p, "pkclo:ui").items.filter((x) => x.slot === "Ears").map((x) => [x.id, x.worn]), [[CAT, true], [CAT2, false]]);
+  for (const id of [WM, MM, "Head_010_Common", CAT2]) { cli("pkclo:wear", p, { id }); await flush(); }
+  eq(p.cos, { pkclo_ears: CAT2, pkclo_wings: WM, pkclo_mask: MM }); eq(p.worn.Head, "Head_010_Common");
+  cli("pkclo:wear", p, { id: WF }); await flush(); eq(p.cos.pkclo_wings, WM);
+  cli("pkclo:off", p, { slot: "Mask" }); await flush();
+  eq(p.cos, { pkclo_ears: CAT2, pkclo_wings: WM });
+  cli("pkclo:closed", p); await flush();
+  cli("pkclo:off", p, { slot: "Ears" }); await flush();
+  const wh = last(p, "pkclo:wheel").slots; eq(wh.slice(6).map((s) => [s.id, !!s.item.back]), [["Ears", true], ["Wings", false], ["Mask", true]]);
+  eq(p.cos, { pkclo_wings: WM });
+  cli("pkclo:on", p, { slot: "Ears" }); await flush();
+  eq(p.cos.pkclo_ears, CAT2);
+});
+t("accessories: come back after rejoin (new player id), not on another character; hidden when the body changes", async () => {
+  const data = { "players.json": { "c:55": { name: "H", owned: [CAT, WM], trial: null, charms: { Ears: CAT, Wings: WM } } } };
+  const { w } = setup({ data });
+  const a = w.mkP(31, { cid: 55 }), b = w.mkP(32, { cid: 56 }), f = w.mkP(33, { cid: 55, gender: "female" });
+  load(w, a); load(w, b); await flush();
+  eq(a.cos, { pkclo_ears: CAT, pkclo_wings: WM }); eq(b.cos, {});
+  load(w, f); await flush(); eq(f.cos, { pkclo_ears: CAT });
+  w.fire("Portkey_Clothes", "hmp:character:unloading", { player: a }); eq(a.cos, {}, "character switch clears the body");
+  load(w, a); await flush(); eq(Object.keys(a.cos).length, 2);
+  w.fire("Portkey_Clothes", "resourceStop", "Portkey_Clothes"); eq(a.cos, {});
+});
+t("accessories: old ArcaneMP without setCosmetic → no money taken, nothing owned", async () => {
+  const { w, cli } = setup({ lines: CH_LINES });
+  const p = w.mkP(9, { at: { x: 50, y: 0, z: 95 }, noCosmetic: true }); w.bag.run("acct")(p).money = 500;
+  w.shop.client["pkshop:open"](p, { id: "s1" });
+  cli("pkclo:buy", p, { id: CAT }); await flush();
+  eq(w.B().money(p), 500); eq(w.C().owned(p), []);
+  chat(w, p, "/clothescheck"); yes(w.chat.some((c) => c[0] === 9 && /Accessories: NOT AVAILABLE/.test(c[1])));
+});
+t("accessories admin: list, try, sell by code; not usable as year / flying outfit", async () => {
+  const { w, admin, act } = setup({ lines: {} });
+  const st = w.page("clothes").state(admin);
+  eq(st.charms.length, 10); eq(st.charmOk, true);
+  act("tryOn", { id: CAT }); await flush(); eq(admin.cos, { pkclo_ears: CAT });
+  eq(w.hidden, { M: [], F: [] });
+  act("fitView", { on: false }); await flush(); eq(admin.cos, {});
+  yes(/วางขาย/.test(act("lineSave", { shop: "s1", id: WM, price: 50 })));
+  eq(w.page("clothes").state(admin).shops[0].lines[0].slot, "Wings");
+  yes(act("yearSet", { year: 1, id: CAT }).error); yes(act("flySet", { g: "M", id: CAT }).error);
+});
+t("/wear: admin only; wears + keeps, m / f, off, help; args or plain message", async () => {
+  const { w, admin, p } = setup();
+  const lastChat = () => w.chat[w.chat.length - 1][1];
+  chat(w, p, "/wear cat white"); await flush(); eq(p.cos, {}); yes(/admins only/.test(lastChat()));
+  chat(w, admin, "/wear cat white"); await flush(); eq(admin.cos, { pkclo_ears: CAT });
+  chat(w, admin, "/wear wings white", ["wings", "white"]); await flush(); eq(admin.cos.pkclo_wings, WM);
+  chat(w, admin, "/wear mask m"); await flush(); eq(admin.cos.pkclo_mask, MM);
+  chat(w, admin, "/wear mask f"); await flush(); yes(/female/.test(lastChat())); eq(admin.cos.pkclo_mask, MM);
+  chat(w, admin, "/wear dragon"); yes(/Use: \/wear/.test(lastChat()));
+  yes(w.C().owned(admin).includes(MM));
+  chat(w, admin, "/clothescheck"); yes(w.chat.some((c) => /Accessories: OK .*owned 3 .*Ears=Head_CatWhite_Common \(on\)/.test(c[1])), JSON.stringify(w.chat.slice(-12)));
+  chat(w, admin, "/wear off"); await flush(); eq(admin.cos, {}); eq(w.C().owned(admin).length, 3);
+});
+
 done();

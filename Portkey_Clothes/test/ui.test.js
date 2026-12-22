@@ -152,6 +152,32 @@ W.bag.run("acct")(p).money = 1000;
     await page.close();
   }
   // ทุก <script> ในทุกหน้า ต้อง parse ได้
+  // v1.5.0 ของตกแต่งจากม็อด: แท็บรวม ✨ ในร้านและตู้ · วงล้อมีช่องเพิ่มเฉพาะที่ใส่
+  {
+    const ids = ["Head_CatWhite_Common", "WhiteMWings_Common", "VictorianMaskM1_Common"];
+    const W2 = world({ shops: [SHOP], clothesData: { "lines.json": { s1: [...LINES.s1, ...ids.map((id) => ({ id, name: "", price: 10, houses: [] }))] }, "players.json": { "c:77": { name: "x", owned: ids, trial: null, charms: { Ears: ids[0], Wings: ids[1] } } }, "points.json": { list: [{ id: "p1", kind: "wardrobe", name: "ตู้", x: 50, y: 0, z: 0, areaId: "Overland" }] } } });
+    const q = W2.mkP(5, { cid: 77, at: { x: 50, y: 0, z: 95 } });
+    W2.shop.client["pkshop:open"](q, { id: "s1" });
+    const s1 = await open("wardrobe.html", [["pk:data", last(q, "pkclo:ui")]]);
+    await s1.page.click('[data-tab="charm"]');
+    ok("shop page v1.5.0: accessories tab lists the three pieces", (await s1.page.$$(".tile")).length === 3 && !s1.errs.length, s1.errs.join());
+    await s1.page.click('[data-tab="Head"]');
+    ok("shop page v1.5.0: cat ears are not mixed with the hats", (await s1.page.$$(".tile")).length === 1);
+    if (process.argv[3]) { await s1.page.click('[data-tab="charm"]'); await s1.page.screenshot({ path: process.argv[3] }); }
+    await s1.page.close();
+    W2.clo.client["pkclo:closed"](q, {}); W2.clo.client["pkclo:open"](q, { id: "p1" });
+    const s2 = await open("wardrobe.html", [["pk:data", last(q, "pkclo:ui")]]);
+    await s2.page.click('[data-tab="charm"]');
+    await s2.page.click('.tile[data-pick="Head_CatWhite_Common"]'); await s2.page.click('.tile[data-pick="VictorianMaskM1_Common"]');
+    const m = (await s2.sent()).filter((x) => /pk:(off|wear)/.test(x[0]));
+    ok("wardrobe page v1.5.0: click worn = off (its own slot), click other = wear", JSON.stringify(m) === JSON.stringify([["pk:off", { slot: "Ears" }], ["pk:wear", { id: "VictorianMaskM1_Common" }]]), JSON.stringify(m));
+    await s2.page.close();
+    W2.clo.client["pkclo:wheelOpen"](q, {});
+    const s3 = await open("wheel.html", [["pk:data", last(q, "pkclo:wheel")]]);
+    ok("wheel page v1.5.0: worn accessories get their own slices", (await s3.page.$$(".seg")).length === 8 && (await s3.page.textContent("#labels")).includes("ปีก") && !s3.errs.length);
+    if (process.argv[4]) await s3.page.screenshot({ path: process.argv[4] });
+    await s3.page.close();
+  }
   for (const f of fs.readdirSync(UI).filter((x) => x.endsWith(".html"))) {
     const html = fs.readFileSync(path.join(UI, f), "utf8");
     let bad = "";

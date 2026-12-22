@@ -190,6 +190,28 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   SPAGE.act(admin, "shopEdit", se[2]);
   ok("server saved the kind", W.S().shops().find((s) => s.id === "s2").kind === "clothes");
 
+  // v1.5.0 ของตกแต่งจากม็อด: ค้นชื่อไทย / รหัส → เลือก → วางขาย
+  {
+    html = shell("Portkey_Clothes", "admin-clothes", "clothes");
+    await page.goto("http://sx.test/"); await page.waitForFunction(() => window.PAGE); await load(PAGE.state(admin));
+    ok("accessories: button with the male list (4 ears, 2 wings, 1 mask)", (await page.textContent('[data-pkc="cpick"]')) === "✨ ของตกแต่ง (7)");
+    await page.fill("#pkc-find", "WhiteMWings_Common");
+    ok("accessories: found by code", (await page.textContent('[data-pkc="cpick"]')).includes("(1)"));
+    await page.fill("#pkc-find", "หูแมว");
+    ok("accessories: found by Thai name", (await page.textContent('[data-pkc="cpick"]')).includes("(4)"));
+    await page.click('[data-pkc="cpick"]');
+    ok("accessories: tiles show Thai names", (await page.textContent("#pkc-grid")).includes("หูแมวสีขาว"));
+    if (process.argv[3]) await page.screenshot({ path: process.argv[3] });
+    await page.click('#pkc-grid [data-gi="0"]'); await page.keyboard.press("Delete"); 
+    ok("accessories: cannot be hidden", (await page.$$("#pkc-grid [data-gi]")).length === 4 && !(await acts()).some((a) => a[1] === "gearHide"));
+    await page.keyboard.press("Enter");
+    ok("accessories: draft gets the Thai name", (await page.inputValue("#pkc-dname")) === "หูแมวสีขาว");
+    await page.fill("#pkc-dprice", "250"); await page.click('[data-pkc="dsave"]');
+    const sv = (await acts()).filter((a) => a[1] === "lineSave").pop();
+    ok("accessories: put on sale", sv && sv[2].id === "Head_CatWhite_Common" && sv[2].price === 250, JSON.stringify(sv));
+    PAGE.act(admin, "lineSave", sv[2]); await page.fill("#pkc-find", ""); await page.evaluate(() => document.activeElement.blur()); await load(PAGE.state(admin));
+    ok("accessories: sold one listed with its own slot, gone from the picker", /หูแมว · 250/.test(await text()) && (await page.textContent('[data-pkc="cpick"]')).includes("(6)"));
+  }
   ok("no missing files", !bad.length, bad.join(", "));
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);

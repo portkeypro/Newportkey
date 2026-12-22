@@ -74,7 +74,7 @@ function world(opts = {}) {
       position: at, location: () => ({ ...at, yaw: 0, areaId: "Overland" }), emit: (e, d) => out.push([e, JSON.parse(d)]), clearProp() {},
       teleport(x, y, z) { at.x = x; at.y = y; at.z = z; },
       inventory: {
-        give(gid, n, oo, cb) { if (o.badGear && o.badGear.includes(gid)) return cb({ code: "BAD_ITEM" }); inv.set(gid, (inv.get(gid) || 0) + n); cb(null, {}); },
+        give(gid, n, oo, cb) { if (/Cat(White|Black|Red|Brown)_|Wings_|VictorianMask/.test(gid)) return cb({ code: "INVALID_ITEM" }); if (o.badGear && o.badGear.includes(gid)) return cb({ code: "BAD_ITEM" }); inv.set(gid, (inv.get(gid) || 0) + n); cb(null, {}); },
         remove(gid, n, oo, cb) { inv.set(gid, Math.max(0, (inv.get(gid) || 0) - n)); if (!inv.get(gid)) inv.delete(gid); cb(null); },
         waitForRevision: async () => {},
       },
@@ -86,6 +86,13 @@ function world(opts = {}) {
         unequip(slot, cb) { if (!worn[slot]) return cb({ code: "GEAR_SLOT_EMPTY" }); delete worn[slot]; cb(); },
       },
     };
+    // ของตกแต่ง (player.setCosmetic): เกมจำแค่ระหว่างต่ออยู่ · noCosmetic = ArcaneMP รุ่นเก่า
+    const cos = {};
+    if (!o.noCosmetic) {
+      p.setCosmetic = (slot, c) => { if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(slot) || SLOTS.some((s) => s.toLowerCase() === slot.toLowerCase())) throw new RangeError("slot"); p.cosCalls = (p.cosCalls || 0) + 1; if (c === null) delete cos[slot]; else cos[slot] = c.gear; };
+      p.getCosmetics = () => Object.fromEntries(Object.entries(cos).map(([k, g]) => [k, { gear: g, hides: [] }]));
+    }
+    p.cos = cos;
     p.out = out; p.inv = inv; p.worn = worn; p.at = at;
     players.push(p);
     return p;
