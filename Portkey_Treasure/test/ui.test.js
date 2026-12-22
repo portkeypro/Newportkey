@@ -6,7 +6,7 @@ const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
 const DATA = {
-  version: "1.1.0", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  version: "1.2.0", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
   grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
   trapPct: 12, trailSec: 6, rareWaitSec: 15, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
@@ -33,7 +33,7 @@ const DATA = {
   ok("ยังไม่กด V = ไม่มีคำใบ้ ไม่มีเส้น", !(await vis("clue")) && (await lit()) === 0);
   await hud("tr:compass", { ms: 6000 }); await hud("tr:nav", { mode: "point", far: "far", close: false }); await hud("tr:trail", { a: 1, pts: PTS });
   ok("เปิดเข็มทิศ: คำใบ้ ระยะ เวลาเคอร์ฟิว", (await vis("clue")) && /นกฮูก/.test(await h.textContent("#text")) && (await h.textContent("#far")) === "ไกลมาก" && /2:0\d/.test(await h.textContent("#left")));
-  ok("เส้นแสงทองขึ้นบนจอ", (await lit()) > 3000);
+  ok("สายละอองทองขึ้นบนจอ", (await lit()) > 1500);
   await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud1.png" });
   await hud("tr:trail", { a: 1, pts: PTS.map((p, i) => (i % 4 ? p : null)) }); await hud("tr:trail", { a: 1, dust: true, pts: PTS }); ok("จุดนอกจอไม่ทำให้พัง · ละอองขึ้น", (await lit()) > 500);
   await hud("tr:nav", { mode: "spin", close: true }); ok("ใกล้หีบ: บอกคาถา · ป้ายไม่ทับคำใบ้", /Incendio/.test(await h.textContent("#hint")) && await h.evaluate(() => document.getElementById("hint").getBoundingClientRect().top >= document.getElementById("clue").getBoundingClientRect().bottom));

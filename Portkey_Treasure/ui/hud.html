@@ -60,27 +60,35 @@
     $("veil").classList.toggle("on", !!poisonAt);
   }
   function closeBook() { clearTimeout(openT); $("clue").hidden = true; draw({ off: true }); }
-  // เส้นแสงทอง: จุดบนจอ [x, y, ขนาด] (0..1) จากฝั่งเกม · null = จุดที่อยู่นอกจอ (เส้นขาดตรงนั้น)
+  // สายละอองทอง: จุดบนจอ [x, y, ขนาด, ความชัด] (0..1) จากฝั่งเกม · null = จุดที่อยู่นอกจอ (เส้นขาดตรงนั้น)
   const C = $("trail"), X = C.getContext("2d");
   const glow = document.createElement("canvas"); glow.width = glow.height = 64;
   { const g = glow.getContext("2d"), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "rgba(255,250,215,1)"); r.addColorStop(0.18, "rgba(255,218,110,.85)"); r.addColorStop(0.5, "rgba(255,176,40,.22)"); r.addColorStop(1, "rgba(255,160,20,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
   let drawn = false;
+  const DUST = 420, rnd = (i, k) => { const v = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const dust = Array.from({ length: DUST }, (_, i) => { const far = rnd(i, 1) ** 2.4; return { p: rnd(i, 2), v: 0.1 + rnd(i, 3) * 0.14, r: far * 4.2, o: rnd(i, 4) * 6.28, w: (rnd(i, 5) - 0.5) * 2.4, tw: 3 + rnd(i, 6) * 7, s: 0.32 + rnd(i, 7) ** 3 * 0.95, al: 1 - far * 0.55 }; });
   function draw(d) {
     if (d.off) { if (drawn) X.clearRect(0, 0, C.width, C.height); drawn = false; return; }
     const W = innerWidth, H2 = innerHeight; if (C.width !== W || C.height !== H2) { C.width = W; C.height = H2; }
     X.clearRect(0, 0, W, H2); drawn = true;
-    const u = H2 / 100, t = Date.now() / 1000, P = (d.pts || []).map((p) => (p ? { x: p[0] * W, y: p[1] * H2, s: p[2] } : null));
+    const u = H2 / 100, t = Date.now() / 1000, P = (d.pts || []).map((p) => (p ? { x: p[0] * W, y: p[1] * H2, s: p[2], a: p[3] === undefined ? 1 : p[3] } : null));
     const spark = (x, y, r, a) => { X.globalAlpha = Math.max(0, Math.min(1, a)); X.drawImage(glow, x - r, y - r, r * 2, r * 2); };
     X.globalCompositeOperation = "lighter"; X.lineCap = "round";
     if (d.dust) { P.forEach((p, i) => { if (p) spark(p.x, p.y, u * 1.5 * p.s, d.a * (0.55 + 0.45 * Math.sin(t * 5 + i * 1.7))); }); X.globalAlpha = 1; return; }
-    const n = P.length, mid = (a, b) => (a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } : null);
+    const n = P.length; if (n < 2) return;
+    const tail = (k) => Math.min(1, k * 7) * Math.min(1, (1 - k) * 2.6); // จางที่หัวและปลาย
+    // แสงนวลจาง ๆ เป็นแกน ให้ละอองดูเป็นสายเดียวกัน
     for (let i = 1; i < n; i++) {
       const a = P[i - 1], b = P[i]; if (!a || !b) continue;
-      const tail = d.a * Math.min(1, i / 3) * Math.min(1, (n - i) / 5);
-      for (const [w, col, al] of [[2.6, "#ff9d1e", 0.16], [1.1, "#ffc94a", 0.4], [0.36, "#fff6d0", 0.95]]) { X.globalAlpha = tail * al; X.strokeStyle = col; X.lineWidth = Math.max(1, w * u * b.s); X.beginPath(); const m0 = mid(P[i - 2], a) || a, m1 = mid(a, b); X.moveTo(m0.x, m0.y); X.quadraticCurveTo(a.x, a.y, m1.x, m1.y); if (!P[i + 1]) X.lineTo(b.x, b.y); X.stroke(); }
-      // ประกายวิ่งไปข้างหน้าตามเส้น
-      const k = (t * 2.2 + i * 0.37) % 1, off = Math.sin(i * 12.9 + t * 1.3) * u * 1.6 * b.s;
-      spark(a.x + (b.x - a.x) * k + off, a.y + (b.y - a.y) * k - Math.abs(off) * 0.8, u * 1.1 * b.s, tail * (0.5 + 0.5 * Math.sin(t * 7 + i * 2.1)));
+      const al = d.a * b.a * tail(i / n);
+      for (const [w, col, k] of [[2.4, "#ff9d1e", 0.07], [0.5, "#ffd873", 0.2]]) { X.globalAlpha = al * k; X.strokeStyle = col; X.lineWidth = Math.max(0.6, w * u * b.s); X.beginPath(); X.moveTo(a.x, a.y); X.lineTo(b.x, b.y); X.stroke(); }
+    }
+    // ละอองทองไหลไปข้างหน้าตามสาย: เม็ดเล็กเกาะกลางสาย เม็ดนอกฟุ้งห่างออกไป
+    for (let i = 0; i < DUST; i++) {
+      const D = dust[i], k = (D.p + t * D.v) % 1, f = k * (n - 1), j = Math.floor(f), a = P[j], b = P[j + 1]; if (!a || !b) continue;
+      const m = f - j, sz = a.s + (b.s - a.s) * m, w = t * D.w + D.o, off = u * sz * D.r;
+      const al = d.a * (a.a + (b.a - a.a) * m) * tail(k) * (0.45 + 0.55 * Math.sin(t * D.tw + D.o)) * D.al;
+      if (al > 0.02) spark(a.x + (b.x - a.x) * m + Math.cos(w) * off, a.y + (b.y - a.y) * m + Math.sin(w) * off * 0.75, Math.max(1.1, u * sz * D.s), al);
     }
     X.globalAlpha = 1;
   }

@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.2.0
+// - v1.2.0 สายละอองทองแบบในเกม: ลอยเลาะพื้น เลี่ยงกำแพง / สิ่งกีดขวางใกล้ ๆ · ช่วงที่กำแพงบังจะจางหาย
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นแสงทองลอยไปทางหีบ
 //   เส้นวาดบน ui/hud.html (ไม่รับเมาส์ เดินได้) จากจุดในโลกตามพื้น · เห็นคนเดียว · ระหว่างล่าอยู่ ปุ่ม V ของเกมถูกปิดไว้
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟเฉพาะตอนล่าอยู่ (หรือ 60 วิหลัง /treasurecheck)
@@ -14,7 +15,7 @@
   const INV = "/Game/Animation/Human/Hu_BM_Inv_MapHelp_";
   const BOOK = { take: `${INV}Equip_anm.Hu_BM_Inv_MapHelp_Equip_anm`, hold: `${INV}Idle_anm.Hu_BM_Inv_MapHelp_Idle_anm`, put: `${INV}Release_02_anm.Hu_BM_Inv_MapHelp_Release_02_anm` };
   const TAKE_MS = 900, PUT_MS = 800;
-  const TRAIL_CM = 2500, STEP_CM = 125, GROUND_MS = 250;
+  const STEP_CM = 250, STEPS = 10, SUB = 4, PATH_MS = 250, TURNS = [0, 25, -25, 50, -50, 75, -75, 100, -100];
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (label, e) => console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e);
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label, e); return undefined; } };
@@ -76,7 +77,7 @@
   }
 
   // ---------------- เส้นแสงทอง ----------------
-  let trail = null; // { start, until, yaw, ground: [z...], groundAt }
+  let trail = null; // { start, until, yaw, nodes: [{ x, y, z, a }], goal: [...], pathAt }
   function project(p) {
     try {
       if (typeof Camera.worldToScreen === "function") { const f = Camera.worldToScreen(p); if (f === null) return null; if (f && Number.isFinite(f.x)) return { x: f.x, y: f.y }; }
@@ -91,13 +92,32 @@
     const focal = (W / 2) / Math.tan((((cam.lens && cam.lens.fov) || 90) * R) / 2);
     return { x: 0.5 + ((dy * cy - dx * sy) * focal) / depth / W, y: 0.5 - ((dz * cp - dx * sp * cy - dy * sp * sy) * focal) / depth / H };
   }
-  /** ความสูงพื้นตามแนวเส้น (ไล่จากใกล้ไปไกล · หาพื้นไม่เจอ = ใช้ของจุดก่อนหน้า) */
-  function groundLine(at, yaw) {
-    const out = []; let z = at.z - 95;
-    for (let d = STEP_CM; d <= TRAIL_CM; d += STEP_CM * 2) {
-      const x = at.x + Math.cos(yaw) * d, y = at.y + Math.sin(yaw) * d;
-      try { const h = World.lineTrace({ x, y, z: z + 180 }, { x, y, z: z - 600 }, { objectTypes: ["worldStatic"] }); if (h && h.location && !h.startPenetrating) z = h.location.z; } catch { /* ใช้ค่าเดิม */ }
-      out.push(z);
+  const ray = (a, b) => World.lineTrace(a, b, { objectTypes: ["worldStatic"] });
+  /** เดินหน้า 1 ก้าวตามทิศนี้ได้ไหม · คืนจุดใหม่ (z = พื้น) หรือ null ถ้ามีกำแพง */
+  function stepTo(n, yaw) {
+    const x = n.x + Math.cos(yaw) * STEP_CM, y = n.y + Math.sin(yaw) * STEP_CM;
+    const g = ray({ x, y, z: n.z + 220 }, { x, y, z: n.z - 700 });
+    if (g && g.startPenetrating) return null;
+    const z = g && g.location ? g.location.z : n.z;
+    return ray({ x: n.x, y: n.y, z: n.z + 110 }, { x, y, z: z + 110 }) ? null : { x, y, z };
+  }
+  /** ทางไปหาหีบ: ชี้ตามทิศ · เจอกำแพง = เบี่ยงข้างทีละนิดแล้ววกกลับ · ตันทุกทาง = ชี้ตรง */
+  function findPath(at, goal, cam) {
+    const out = [{ x: at.x, y: at.y, z: at.z - 95, a: 1 }];
+    let side = 0;
+    for (let i = 0; i < STEPS; i++) {
+      const n = out[out.length - 1]; let next = null;
+      try {
+        for (const turn of TURNS) {
+          const d = side ? Math.abs(turn) * side * (turn < 0 ? -1 : 1) : turn; // เลี้ยวข้างเดิมก่อน กันส่ายไปมา
+          next = stepTo(n, goal + (d * Math.PI) / 180);
+          if (next) { side = Math.sign(d); break; }
+        }
+      } catch { next = null; }
+      if (!next) next = { x: n.x + Math.cos(goal) * STEP_CM, y: n.y + Math.sin(goal) * STEP_CM, z: n.z };
+      next.a = 1;
+      if (cam) { try { const p = { x: next.x, y: next.y, z: next.z + 90 }, h = ray(cam, p); if (h && Number.isFinite(h.distance) && h.distance < Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - 60) next.a = 0.08; } catch { /* ถือว่าเห็น */ } }
+      out.push(next);
     }
     return out;
   }
@@ -122,12 +142,17 @@
     const goal = (nav.b * Math.PI) / 180;
     if (trail.yaw === null) trail.yaw = goal;
     trail.yaw += Math.atan2(Math.sin(goal - trail.yaw), Math.cos(goal - trail.yaw)) * 0.12; // เส้นเลี้ยวนุ่ม ๆ
-    if (t - trail.groundAt > GROUND_MS) { trail.groundAt = t; trail.ground = groundLine(at, trail.yaw); }
-    const reach = Math.min(TRAIL_CM, 200 + age * 2200), c = Math.cos(trail.yaw), s = Math.sin(trail.yaw), G = trail.ground;
-    for (let d = 0; d <= reach; d += STEP_CM) {
-      const k = Math.max(0, d / STEP_CM - 1) / 2, i = Math.min(G.length - 1, Math.floor(k)), z = d === 0 ? at.z - 95 : G[i] + (G[Math.min(G.length - 1, i + 1)] - G[i]) * (k - i);
-      const grow = Math.min(1, d / 400), side = Math.sin(d / 260 - age * 3) * 28 * grow;
-      pts.push(pt({ x: at.x + c * d - s * side, y: at.y + s * d + c * side, z: z + 85 + Math.sin(d / 190 - age * 2.4) * 18 * grow }));
+    if (t - trail.pathAt >= PATH_MS) { trail.pathAt = t; trail.goal = findPath(at, trail.yaw, cam); if (!trail.nodes) trail.nodes = trail.goal.map((n) => ({ ...n })); }
+    trail.nodes.forEach((n, i) => { const g = i ? trail.goal[i] : { x: at.x, y: at.y, z: at.z - 95, a: 1 }, k = i ? 0.18 : 1; for (const f of ["x", "y", "z", "a"]) n[f] += (g[f] - n[f]) * k; });
+    const N = trail.nodes, last = N.length - 1, reach = Math.min(last, 0.8 + age * 8);
+    // เส้นโค้งผ่านทุกจุด (Catmull-Rom) + พลิ้วซ้ายขวาขึ้นลง
+    const cr = (a, b, c, d, k) => 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
+    for (let u = 0; u <= reach + 1e-6; u += 1 / SUB) {
+      const i = Math.min(last - 1, Math.floor(u)), k = u - i, q = [N[Math.max(0, i - 1)], N[i], N[i + 1], N[Math.min(last, i + 2)]], v = (f) => cr(q[0][f], q[1][f], q[2][f], q[3][f], k);
+      const grow = Math.min(1, u / 1.6), dx = q[2].x - q[1].x, dy = q[2].y - q[1].y, len = Math.hypot(dx, dy) || 1, side = Math.sin(u * 0.95 - age * 2.6) * 26 * grow;
+      const s = pt({ x: v("x") - (dy / len) * side, y: v("y") + (dx / len) * side, z: v("z") + 95 + Math.sin(u * 1.3 - age * 2.1) * 20 * grow });
+      if (s) s.push(Math.round((q[1].a + (q[2].a - q[1].a) * k) * 100) / 100);
+      pts.push(s);
     }
     emit("tr:trail", { a: fade, pts });
   }
@@ -172,7 +197,7 @@
   on("pktr:compass", (raw) => {
     const d = parse(raw), ms = Number(d.ms) || 0, t = Date.now();
     if (ms <= 0) { trailStop(); clipStop(); emit("tr:compass", { ms: 0 }); return; }
-    trail = { start: t, until: t + ms, yaw: null, ground: [], groundAt: 0 };
+    trail = { start: t, until: t + ms, yaw: null, nodes: null, goal: null, pathAt: 0 };
     emit("tr:compass", { ms });
     if (d.book) clipStart(ms);
   });

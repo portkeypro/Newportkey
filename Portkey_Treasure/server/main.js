@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ เส้นแสงทองลอยไปทางหีบชั่วครู่
 //   เซิร์ฟส่งแค่ทิศ และส่งเฉพาะตอนเปิดหนังสืออยู่ ไม่ส่งพิกัด (กันโกง) · ใกล้แล้วเส้นแตกเป็นละออง หีบโผล่ ต้องมองหาเอง
@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
