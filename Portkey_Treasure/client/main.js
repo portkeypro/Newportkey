@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.4.1
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.5.0
+// - v1.5.0 เส้นนำทาง = Charmed Compass ตัวจริงของเกม (Blips.startGuide ของ ArcaneMP 1.19+) · ใช้ไม่ได้ / เกิน 3 วิยังไม่ขึ้น = เส้นที่วาดเอง
 // - v1.4.1 วาดเส้นเองเสมอ · ช่วงหลังกำแพงยังเห็นครึ่งหนึ่ง · /treasurecheck ลองแสดงเส้นตรงหน้า 5 วิ
 // - v1.4.0 หีบแบบไม่ใช้คาถา: ป้าย "F เปิดหีบ" ใช้ปุ่ม F ร่วมกับห่อสมบัติ (ใกล้สุดได้ก่อน)
 // - v1.3.0 ถ้าแอดมินเลือกเอฟเฟกต์ของเกมไว้: ส่งจุดตามทางให้เซิร์ฟวางเสริม
@@ -79,7 +80,43 @@
     ] };
   }
 
-  // ---------------- เส้นแสงทอง ----------------
+  // ---------------- Charmed Compass ของเกม ----------------
+  // เกมพาไปได้เฉพาะหมุดบนแผนที่: วางหมุดชั่วคราวเฉพาะตอนนำทาง แล้วเอาออก
+  const GUIDE_KEY = "pktr:guide", GUIDE_PATH_MS = 10000, GUIDE_WAIT_MS = 3000;
+  let guide = null; // { t, ms, goal, active, done }
+  function guideStop() {
+    if (!guide) return;
+    guide = null;
+    try { Blips.stopGuide(); } catch { /* จบไปแล้ว */ }
+    try { if (Blips.route() === GUIDE_KEY) Blips.clearRoute(); } catch { /* ไม่เป็นไร */ }
+    try { Blips.remove(GUIDE_KEY); } catch { /* ไม่เป็นไร */ }
+  }
+  /** คืน "" = สั่งแล้ว · "old" = เกมไม่มีคำสั่งนี้ · "refused" = เกมไม่รับ */
+  function guideStart(goal, ms, done) {
+    guideStop();
+    if (typeof Blips === "undefined" || !Blips || typeof Blips.startGuide !== "function") return "old";
+    guide = { t: Date.now(), ms, goal, active: 0, done: done || null };
+    let ok = false;
+    try { ok = Blips.setMarker(GUIDE_KEY, goal.x, goal.y, goal.z, undefined, "Treasure", false, false) !== false && Blips.setRoute(GUIDE_KEY, "Treasure") === true && Blips.startGuide({ duration: Math.max(1, Math.round(ms / 1000)) }) === true; }
+    catch (e) { ok = false; warn("charmed compass", e); }
+    if (!ok) { guideStop(); return "refused"; }
+    return "";
+  }
+  function guideTick() {
+    if (!guide) return;
+    const t = Date.now(), G = guide; let on2 = false;
+    try { on2 = Blips.isGuideActive() === true; } catch { on2 = false; }
+    if (on2 && !G.active) { G.active = t; if (G.done) G.done("ok", (t - G.t) / 1000); }
+    const at = myPos(), here = at && G.goal.r > 0 && Math.hypot(at.x - G.goal.x, at.y - G.goal.y) <= G.goal.r;
+    const over = G.active ? !on2 || t - G.active > G.ms + 1500 : t - G.t > GUIDE_PATH_MS + 1000;
+    if (!over && !here) return;
+    if (!G.active && G.done) G.done("nopath", 0);
+    guideStop();
+  }
+  /** เส้นของเกมขึ้นแล้ว หรือกำลังรอเกมหาทาง = ยังไม่ต้องวาดเอง */
+  const guideCovers = () => !!guide && (guide.active > 0 || Date.now() - guide.t < GUIDE_WAIT_MS);
+
+  // ---------------- เส้นแสงทอง (วาดเอง: สำรอง + ละอองตอนใกล้หีบ) ----------------
   let trail = null; // { start, until, yaw, nodes: [{ x, y, z, a }], goal: [...], pathAt }
   function project(p) {
     try {
@@ -139,6 +176,8 @@
     const nav = trail.demo || navNow();
     if (t >= trail.until || (!trail.demo && (!hunt || hunt.phase !== "hunt"))) return trailStop();
     if (nav && nav.mode === "area") return trailStop();
+    if (nav && nav.mode === "point" && guideCovers()) { if (trail.shown) { trail.shown = false; emit("tr:trail", { off: true }); } return; }
+    trail.shown = true;
     const at = myPos(); if (!at || !nav || (nav.mode !== "point" && nav.mode !== "spin")) return;
     const age = (t - trail.start) / 1000, fade = Math.min(1, age / 0.4, (trail.until - t) / 900);
     let cam = null; try { cam = Camera.capture().position; } catch { cam = null; }
@@ -206,14 +245,16 @@
     hunt = d.hunt || null; carry = d.carry || null;
     if (!hunt || !was) nav = null;
     lockKey(!!hunt);
-    if (!hunt || hunt.phase !== "hunt") { trailStop(); clipStop(); }
+    if (!hunt || hunt.phase !== "hunt") { trailStop(); clipStop(); guideStop(); }
     emit("tr:state", { hunt, carry });
   });
   on("pktr:nav", (raw) => { nav = parse(raw); emit("tr:nav", { mode: nav.mode, far: nav.far || "", close: !!nav.close }); });
   on("pktr:compass", (raw) => {
     const d = parse(raw), ms = Number(d.ms) || 0, t = Date.now();
+    guideStop();
     if (ms <= 0) { trailStop(); clipStop(); emit("tr:compass", { ms: 0 }); return; }
     trail = { start: t, until: t + ms, yaw: null, nodes: null, goal: null, pathAt: 0, game: d.game === true, sent: null };
+    if (d.goal && [d.goal.x, d.goal.y, d.goal.z].every(Number.isFinite)) guideStart(d.goal, ms);
     emit("tr:compass", { ms });
     if (d.book) clipStart(ms);
   });
@@ -240,6 +281,11 @@
       let b = 0; try { b = Camera.capture().rotation.yaw; } catch { b = 0; }
       const t = Date.now();
       trail = { start: t, until: t + DEMO_MS, yaw: null, nodes: null, goal: null, pathAt: 0, game: false, sent: null, demo: { mode: "point", b: Number(b) || 0 } };
+      if (at && !guide) {
+        const tell = (g, sec) => toServer("pktr:report", { guide: g, sec }), r = ((Number(b) || 0) * Math.PI) / 180;
+        const bad = guideStart({ x: at.x + Math.cos(r) * 6000, y: at.y + Math.sin(r) * 6000, z: at.z, r: 0 }, 8000, tell);
+        if (bad) tell(bad, 0);
+      }
     }
     setTimeout(safe("report", () => toServer("pktr:report", { key: keyOk === true, clip: played, screen, ground, line: { ...((trail && trail.stat) || { all: 0, seen: 0, dim: 0 }), page: view !== null && ready } })), 2000);
   });
@@ -247,7 +293,7 @@
   on("resourceStop", (name) => {
     if (name !== RES) return;
     hunt = null; carry = null; drops = [];
-    lockKey(false); trailStop(); clipStop();
+    lockKey(false); trailStop(); clipStop(); guideStop();
     try { Key.unbind("f", "down", onF); Key.unbind("v", "down", onV); } catch { /* ไม่เป็นไร */ }
     if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
   });
@@ -263,6 +309,7 @@
     try { Key.bind("f", "down", onF); } catch { try { Key.bind("f", onF); } catch (e) { warn("bind f", e); } }
     try { Key.bind("v", "down", onV); } catch { try { Key.bind("v", onV); } catch (e) { warn("bind v", e); } }
     setInterval(safe("trail", trailTick), 33);
+    setInterval(safe("guide", guideTick), 200);
     setInterval(safe("scan", scan), 100);
     setInterval(safe("walk", () => { const p = clip && myPos(); if (p && Math.hypot(p.x - clip.from.x, p.y - clip.from.y) > 40) clipStop(); }), 100);
     setInterval(safe("mounts", offMounts), 500);
