@@ -16,7 +16,8 @@ function makeBag(opts = {}) {
     version: "2.4.0", accts, catalog, menus, cats, closed: 0,
     currency: () => "Sickles",
     imageBase: "/Portkey_Bag/ui/",
-    items: () => Object.keys(catalog).map((id) => ({ id, label: catalog[id].label, image: catalog[id].image || "" })),
+    items: () => Object.keys(catalog).map((id) => ({ id, label: catalog[id].label, image: catalog[id].image || "", category: catalog[id].category })),
+    categories: () => cats.map((c) => ({ id: c.id, label: c.label, icon: c.icon })),
     setItem: (id, p) => { if (!catalog[id]) return false; Object.assign(catalog[id], p); return true; },
     ensureCategory: (c) => { if (!cats.some((x) => x.id === c.id)) cats.push(c); return true; },
     registerItem: (id, def) => { const old = catalog[id] || {}; catalog[id] = { ...def, image: def.image || old.image || "" }; return true; },
@@ -123,7 +124,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.13.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.13.1 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -1040,10 +1041,11 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   assert.strictEqual(st.recipes.length, 8);
   assert.strictEqual(JSON.stringify(wig().ings.map((g) => [g.id, g.n, g.item])), JSON.stringify([["horklump", 1, "bait_horklump"], ["dittany", 1, "ing_dittany"]]));
   assert.ok(wig().def.ings.includes("×1") && wig().def.secs === 60 && wig().changed === false, JSON.stringify(wig().def));
-  assert.ok(st.isearch.total > 10 && st.ingMax === 4);
-  // ค้นไอเท็มในกระเป๋า
-  W.admin(p, "itemSearch", { q: "แอป" });
-  assert.strictEqual(JSON.stringify(pg.state(p).isearch.list.map((x) => x[0])), JSON.stringify(["food_apple"]));
+  assert.ok(st.bagItems.length > 10 && st.ingMax === 4);
+  // v1.13.1 คลังไอเท็มทั้งหมด + หมวด (ช่อง DD)
+  const ap = st.bagItems.find((x) => x[0] === "food_apple");
+  assert.ok(ap && ap[1] === "แอปเปิล" && ap[4] === "other", JSON.stringify(ap));
+  assert.ok(st.bagItems.find((x) => x[0] === "ing_dittany")[4] === "potioning" && st.bagCats.some((c) => c[0] === "potioning"), JSON.stringify(st.bagCats));
   // ใส่ไอเท็มจากกระเป๋าเป็นวัตถุดิบ · กดซ้ำ = +1 · จำนวน
   assert.strictEqual(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_apple" }), "บันทึกแล้ว");
   W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_apple" });
@@ -1053,6 +1055,11 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "nope_item" }).error);
   W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_bread" });
   assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "bait_leech" }).error.includes("4"), "max 4");
+  // v1.13.1 เปลี่ยนชื่อยา: การ์ด + ชื่อขวดในกระเป๋า · ชื่อว่าง = error
+  W.admin(p, "recipeEdit", { id: "wiggenweld", label: "ยาฟื้นใจ", en: "Heart Potion" });
+  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", label: "  " }).error);
+  assert.strictEqual(W.bag().catalog.potion_wiggenweld.label, "ยาฟื้นใจ");
+  assert.ok(wig().def.label === "ยาวิกเกนเวลด์" && wig().label === "ยาฟื้นใจ");
   // เวลา ขวด ผล
   W.admin(p, "recipeEdit", { id: "wiggenweld", secs: 30, yield: 2, heal: 500, mana: -20, energy: 999, cure: true });
   const w = wig();
@@ -1063,7 +1070,7 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   B.give(p, "food_apple", 2); B.give(p, "bait_horklump", 3); B.give(p, "ing_dittany", 1); B.give(p, "food_bread", 1);
   W.client(p, "pkpot:open", { id: "st1" });
   const card = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
-  assert.ok(card.can && card.ings.length === 4 && card.secs === 30, JSON.stringify(card));
+  assert.ok(card.can && card.ings.length === 4 && card.secs === 30 && card.label === "ยาฟื้นใจ" && card.en === "Heart Potion", JSON.stringify(card));
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
   assert.strictEqual(B.count(p, "food_apple"), 0);
   assert.strictEqual(B.count(p, "bait_horklump"), 0);
@@ -1086,9 +1093,20 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   // กลับค่าเดิม
   R2.W.admin(R2.p, "recipeEdit", { id: "wiggenweld", reset: true });
   const w3 = R2.W.page().state(R2.p).recipes.find((r) => r.id === "wiggenweld");
-  assert.strictEqual(JSON.stringify([w3.secs, w3.yield, w3.ings.map((x) => x.id), w3.changed]), JSON.stringify([60, 1, ["horklump", "dittany"], false]));
+  assert.strictEqual(JSON.stringify([w3.label, w3.secs, w3.yield, w3.ings.map((x) => x.id), w3.changed]), JSON.stringify(["ยาวิกเกนเวลด์", 60, 1, ["horklump", "dittany"], false]));
   assert.ok(R2.W.admin(R2.p, "recipeEdit", { id: "nope" }).error);
   assert.strictEqual(W.errors.length + R2.W.errors.length, 0, JSON.stringify(W.errors));
+});
+
+test("v1.13.1 รูปไอเท็มที่ใช้ที่อยู่แบบ fw:// (ไอเท็มตกปลา) ไม่ถูกต่อท้ายที่อยู่กระเป๋า", () => {
+  const { W, p } = setup({ bagOpts: { catalog: { bait_horklump: { label: "น้ำฮอร์คลัมป์", image: "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp" }, ing_x: { label: "X", image: "img/items/x.webp" } } } });
+  const st = W.page().state(p);
+  const img = (id) => (st.bagItems.find((x) => x[0] === id) || [])[3];
+  assert.strictEqual(img("bait_horklump"), "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
+  assert.strictEqual(img("ing_x"), "/Portkey_Bag/ui/img/items/x.webp");
+  W.client(p, "pkpot:open", { id: "st1" });
+  const g = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld").ings.find((x) => x.id === "horklump");
+  assert.strictEqual(g.img, "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
 });
 
 let pass = 0;

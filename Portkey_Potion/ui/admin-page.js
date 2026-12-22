@@ -7,7 +7,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "table", sel = "", part = "cauldron", slot = "", rsel = "";
+  let X = null, tab = "table", sel = "", part = "cauldron", slot = "", rsel = "", icat = "", lastPick = "";
   const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
   const lbl = (list, k) => { const t = (list || []).find(([x]) => x === k); return t ? t[1] : k; };
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
@@ -151,31 +151,42 @@
   const FXN = { boilScale: ["ขนาดน้ำเดือด", "เท่า", 0.1, 10], repeatSec: ["เล่นน้ำเดือดซ้ำทุกกี่วิ", "วินาที (0 = ไม่ซ้ำ)", 0, 600], burstScale: ["ขนาดตอนใส่วัตถุดิบ", "เท่า", 0.1, 10], burstSec: ["ตอนใส่วัตถุดิบ นานกี่วิ", "วินาที", 0.5, 30] };
   const SECS = { enterSec: ["เวลาเดินเข้าโต๊ะ", 0, 15], stirSec: ["เวลาใส่วัตถุดิบ", 0, 30], exitSec: ["เวลาออกจากโต๊ะ", 0, 15], drinkSec: ["เวลาดื่มยา", 0.5, 15] };
   // ---------------- v1.13.0 📜 สูตร ----------------
-  const pic = (img, icon) => (img ? `<img class="pp-img" src="${esc(img)}" alt="" style="width:22px;height:22px;object-fit:contain;vertical-align:middle">` : `<span>${esc(icon || "🌿")}</span>`);
+  const pic = (img, icon, px = 22) => (img ? `<img class="pp-img" src="${esc(img)}" alt="" style="width:${px}px;height:${px}px;object-fit:contain;vertical-align:middle">` : `<span style="font-size:${Math.round(px * 0.8)}px">${esc(icon || "🌿")}</span>`);
+  // v1.13.1 ช่องเลือกไอเท็มจากคลังกระเป๋า: DD ค้นได้ (data-search ของเมนู ADMIN) + ปุ่มหมวด แบบหน้าฟาร์ม
+  const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
+  const itemCats = () => { const ids = [...new Set((X.bagItems || []).map((x) => x[4]))], order = (X.bagCats || []).map((c) => c[0]); return ids.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)); };
+  function itemPick(inR) {
+    const L = X.bagItems || [], cat = itemCats().includes(icat) ? icat : "";
+    const opt = (x) => `<option value="${esc(x[0])}">${inR.has(x[0]) ? "✓ " : ""}${esc(x[1])} (${esc(x[0])})</option>`;
+    const body = cat ? L.filter((x) => x[4] === cat).map(opt).join("") : itemCats().map((c) => `<optgroup label="${esc(catName(c))}">${L.filter((x) => x[4] === c).map(opt).join("")}</optgroup>`).join("");
+    const last = L.find((x) => x[0] === lastPick);
+    return `<div class="pp-chips"><span style="opacity:.7;align-self:center">หมวด</span><span class="pp-chip ${cat ? "" : "on"}" data-pp="rcat" data-v="">ทั้งหมด</span>${itemCats().map((c) => `<span class="pp-chip ${c === cat ? "on" : ""}" data-pp="rcat" data-v="${esc(c)}">${esc(catName(c))}</span>`).join("")}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span title="ไอเท็มที่เพิ่งเลือก" style="flex:none">${last ? pic(last[3], last[2], 28) : "📦"}</span><select class="in" data-pp-isel="1" data-search="1" style="flex:1;min-width:0;color-scheme:dark"><option value="">(เลือกไอเท็มเพื่อใส่ในสูตร · พิมพ์ค้นได้)</option>${body}</select></div>`;
+  }
   const fmtS = (n) => (n >= 60 ? `${Math.floor(n / 60)} นาที${n % 60 ? ` ${n % 60} วิ` : ""}` : `${n} วิ`);
   function recipeTab() {
     const L = X.recipes || [];
     if (!L.length) return `<div class="empty">ยังไม่มีสูตร</div>`;
     const r = L.find((x) => x.id === rsel) || L[0];
-    const list = `<div class="pp-chips">${L.map((x) => `<span class="pp-chip ${x.id === r.id ? "on" : ""}" data-pp="rsel" data-v="${esc(x.id)}">${esc(x.icon)} ${esc(x.label)}${x.off ? " ⛔" : x.changed ? " ✎" : ""}</span>`).join("")}</div>`;
+    const list = `<div class="pp-chips">${L.map((x) => `<span class="pp-chip ${x.id === r.id ? "on" : ""}" data-pp="rsel" data-v="${esc(x.id)}">${pic(x.img, x.icon, 20)} ${esc(x.label)}${x.off ? " ⛔" : x.changed ? " ✎" : ""}</span>`).join("")}</div>`;
     const E = r.effects || {};
     const ingRows = r.ings.map((g) => `<div class="rw pp-row"><span class="ic">${pic(g.img, g.icon)}</span><div class="t"><div class="a">${esc(g.label)} ×${g.n}</div><div class="b">ไอเท็มในกระเป๋า: ${esc(g.item || "-")}</div></div>
         <button class="btn sm" data-pp="ringn" data-k="${esc(g.id)}" data-v="${g.n - 1}" title="ลด">−</button><button class="btn sm" data-pp="ringn" data-k="${esc(g.id)}" data-v="${g.n + 1}" title="เพิ่ม">＋</button><button class="btn sm" data-pp="ringask" data-k="${esc(g.id)}" data-v="${g.n}" data-l="${esc(g.label)}" title="พิมพ์จำนวน">✎</button><button class="btn sm d" data-pp="ringn" data-k="${esc(g.id)}" data-v="0" title="เอาออกจากสูตร">🗑</button></div>`).join("");
-    const I = X.isearch || { q: "", list: [], total: 0 }, inR = new Set(r.ings.map((g) => g.item));
-    const items = (I.list || []).map(([id, l, ic, img]) => `<span class="pp-chip ${inR.has(id) ? "on" : ""}" data-pp="radd" data-v="${esc(id)}" title="${esc(id)}">${img ? pic(img, ic) : esc(ic || "📦")} ${esc(l)}</span>`).join("");
+    const inR = new Set(r.ings.map((g) => g.item));
     const full = r.ings.length >= (X.ingMax || 4);
     const D = r.def;
     return `<div class="pp-tip">เลือกสูตร แล้วแก้ได้เลย · ที่ขึ้นอยู่คือค่าที่ใช้ตอนนี้ · ✎ = แก้จากค่าเดิมแล้ว · ⛔ = ปิดสูตร (ไม่ขึ้นในการ์ด)</div>
       ${list}
-      <div class="sec h">${esc(r.icon)} ${esc(r.label)} · ${esc(r.en)}${r.off ? " · ⛔ ปิดอยู่" : ""}</div>
-      ${D ? `<div class="pp-tip">📜 <b>ค่าเดิม (ตามเกม):</b> ${esc(D.ings)} · ${fmtS(D.secs)} · ได้ ${D.yield} ขวด${D.fx ? ` · ${esc(D.fx)}` : ""}${r.changed ? `<br>ตอนนี้ต่างจากค่าเดิม` : `<br>ตอนนี้ตรงกับค่าเดิม`}</div>` : `<div class="pp-tip">สูตรนี้แอดมินเพิ่มเอง ไม่มีค่าเดิม</div>`}
+      <div class="sec h">${esc(r.label)} · ${esc(r.en)}${r.off ? " · ⛔ ปิดอยู่" : ""}</div>
+      <div class="rw pp-row"><span class="ic" style="width:84px;height:84px;display:flex;align-items:center;justify-content:center">${pic(r.img, r.icon, 80)}</span><div class="t"><div class="a">${esc(r.label)}</div><div class="b">${esc(r.en)} · ไอเท็มในกระเป๋า: potion_${esc(r.id)}${r.img ? "" : " · ยังไม่มีรูป"}</div></div>
+        <button class="btn sm" data-pp="rname" data-k="label" title="เปลี่ยนชื่อไทย">✎ ชื่อไทย</button><button class="btn sm" data-pp="rname" data-k="en" title="เปลี่ยนชื่ออังกฤษ">✎ ชื่ออังกฤษ</button></div>
+      ${D ? `<div class="pp-tip">📜 <b>ค่าเดิม (ตามเกม):</b> ${esc(D.label)} (${esc(D.en)}) · ${esc(D.ings)} · ${fmtS(D.secs)} · ได้ ${D.yield} ขวด${D.fx ? ` · ${esc(D.fx)}` : ""}${r.changed ? `<br>ตอนนี้ต่างจากค่าเดิม` : `<br>ตอนนี้ตรงกับค่าเดิม`}</div>` : `<div class="pp-tip">สูตรนี้แอดมินเพิ่มเอง ไม่มีค่าเดิม</div>`}
       <div class="sec h">🌿 วัตถุดิบที่ใช้ (${r.ings.length}/${X.ingMax || 4})</div>
       ${ingRows}
-      <div class="sec h">＋ เพิ่มวัตถุดิบจากกระเป๋า${I.q ? ` · ค้น "${esc(I.q)}"` : " · วัตถุดิบปรุงยา"}</div>
+      <div class="sec h">＋ เพิ่มวัตถุดิบจากคลังไอเท็มในกระเป๋า</div>
       ${full ? `<div class="pp-warn">ครบ ${X.ingMax || 4} ชนิดแล้ว · เอาออกก่อนถึงจะเพิ่มชนิดใหม่ได้ (กดไอเท็มที่มีในสูตรแล้ว = +1)</div>` : ""}
-      <div class="pp-chips"><span class="pp-chip on" data-pp="rsearch">🔍 ค้นไอเท็มในกระเป๋า</span>${I.q ? `<span class="pp-chip" data-pp="rq" data-v="">↩ วัตถุดิบปรุงยา</span>` : ""}</div>
-      <div class="pp-chips">${items || `<div class="empty">ไม่เจอไอเท็ม${X.bag ? "" : " (ไม่พบ Portkey_Bag)"}</div>`}</div>
-      <div class="pp-tip">กดไอเท็ม = ใส่ในสูตร 1 ชิ้น · กดซ้ำ = +1 · ไอเท็มทั้งหมดในกระเป๋า ${I.total || 0} อย่าง</div>
+      ${(X.bagItems || []).length ? itemPick(inR) : `<div class="empty">ไม่เจอไอเท็ม${X.bag ? "" : " (ไม่พบ Portkey_Bag)"}</div>`}
+      <div class="pp-tip">เลือกไอเท็ม = ใส่ในสูตร 1 ชิ้น · เลือกตัวที่มี ✓ (อยู่ในสูตรแล้ว) = +1 · ไอเท็มในกระเป๋าทั้งหมด ${(X.bagItems || []).length} อย่าง</div>
       <div class="sec h">⚙️ ตั้งค่าสูตร</div>
       ${SX.row(`data-pp="rnum" data-k="secs"`, `<span class="ic">⏱</span>`, "เวลาปรุง", fmtS(r.secs), `<span class="ch">›</span>`)}
       ${SX.row(`data-pp="rnum" data-k="yield"`, `<span class="ic">🧪</span>`, "ได้กี่ขวด", `${r.yield} ขวด`, `<span class="ch">›</span>`)}
@@ -201,14 +212,13 @@
     if (rc) {
       if (a === "ringn") { act("recipeEdit", { id: rc.id, ing: d0.k, n: Number(d0.v) }); return true; }
       if (a === "ringask") { askNum(`จำนวน ${d0.l}`, Number(d0.v), "ชิ้น (0 = เอาออก)", 0, 99, (n) => act("recipeEdit", { id: rc.id, ing: d0.k, n })); return true; }
-      if (a === "radd") { act("recipeEdit", { id: rc.id, addItem: d0.v }); return true; }
+      if (a === "rname") { const en = d0.k === "en"; SX.askText(en ? "ชื่อยา (อังกฤษ)" : "ชื่อยา (ไทย)", "ขึ้นในการ์ดโต๊ะปรุงยา และชื่อขวดในกระเป๋า", en ? rc.en : rc.label, (t) => { if (!t) return false; act("recipeEdit", { id: rc.id, [en ? "en" : "label"]: t }); }, { value: en ? rc.en : rc.label, max: 40, ok: "บันทึก" }); return true; }
       if (a === "rnum" && RNUM[d0.k]) { const [t, u, lo, hi] = RNUM[d0.k]; askNum(t, d0.k === "secs" || d0.k === "yield" ? rc[d0.k] : (rc.effects || {})[d0.k] || 0, u, lo, hi, (n) => act("recipeEdit", { id: rc.id, [d0.k]: n })); return true; }
       if (a === "rcure") { act("recipeEdit", { id: rc.id, cure: !(rc.effects || {}).cure }); return true; }
       if (a === "roff") { act("recipeEdit", { id: rc.id, off: !rc.off }); return true; }
       if (a === "rreset") { SX.askText("กลับเป็นค่าเดิม", `ตั้ง "${rc.label}" กลับเป็นค่าเดิมของเกม? (วัตถุดิบ เวลา ขวด ผล)`, null, () => act("recipeEdit", { id: rc.id, reset: true }), { ok: "กลับค่าเดิม" }); return true; }
     }
-    if (a === "rsearch") { SX.askText("ค้นไอเท็มในกระเป๋า", "พิมพ์ชื่อหรือรหัสไอเท็ม เช่น เห็ด, bait, ing_", (X.isearch || {}).q || "", (t) => { if (!t) return false; act("itemSearch", { q: t }); }, { value: (X.isearch || {}).q || "", max: 40, ok: "ค้น" }); return true; }
-    if (a === "rq") { act("itemSearch", { q: d0.v }); return true; }
+    if (a === "rcat") { icat = d0.v; SX.renderAll(); return true; }
     if (a === "add") { SX.askText("วางโต๊ะปรุงยา", "ตั้งชื่อโต๊ะ (เว้นว่างได้) · โต๊ะจะขึ้นตรงหน้าคุณ", "", (t) => act("stationAdd", { name: t }), { max: 30, ok: "วางตรงนี้" }); return true; }
     if (a === "radius") { askNum("ระยะกดปุ่มที่โต๊ะ", X.radiusM, "เมตร", 1, 20, (n) => act("settings", { radiusM: n })); return true; }
     if (a === "maxb") { askNum("ปรุงพร้อมกันได้กี่หม้อ", X.maxBrews, "หม้อ", 1, 10, (n) => act("settings", { maxBrews: n })); return true; }
@@ -264,5 +274,13 @@
     if (a === "sec" && SECS[d0.k]) { const [t, lo, hi] = SECS[d0.k]; askNum(t, (X.secs || {})[d0.k], "วินาที", lo, hi, (n) => act("secs", { [d0.k]: n })); return true; }
     return true;
   }
-  SX.registerPage(ID, { render, click, data(d) { X = d; return true; } });
+  // v1.13.1 ช่องเลือกไอเท็ม (DD) เปลี่ยน = ใส่ไอเท็มนั้นในสูตรที่เลือก
+  function change(e) {
+    const el = e.target;
+    if (!el || !el.dataset || !el.dataset.ppIsel || !X) return false;
+    const rc = (X.recipes || []).find((x) => x.id === rsel) || (X.recipes || [])[0], v = el.value;
+    if (rc && v) { lastPick = v; act("recipeEdit", { id: rc.id, addItem: v }); }
+    return true;
+  }
+  SX.registerPage(ID, { render, click, change, data(d) { X = d; return true; } });
 })();
