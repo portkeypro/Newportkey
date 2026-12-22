@@ -5,7 +5,8 @@
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const pad = (n) => String(n).padStart(2, "0");
-function emit(action, extra = {}) { if (typeof callEvent === "function") callEvent("sixski:action", JSON.stringify({ action, ...extra })); }
+let emitCount = 0;   // v1.11.8 ใช้แยกช่องที่กดแล้วส่งคำสั่งทันที (สวิตช์) ออกจากช่องที่รอกดบันทึก
+function emit(action, extra = {}) { emitCount++; if (typeof callEvent === "function") callEvent("sixski:action", JSON.stringify({ action, ...extra })); }
 function onEvent(name, fn) {
   window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
 }
@@ -697,6 +698,73 @@ function parseTime(text) {
   const h = +m[1], mi = +(m[2] || 0);
   return h <= 23 && mi <= 59 ? { h, m: mi } : null;
 }
+
+// ---------------------------------------------------------------------
+// v1.11.8 ค่าที่กำลังแก้ไม่เด้งกลับ: หน้าเมนูวาดใหม่เองบ่อย (มีคนเข้า/ออก · ข้อมูลระบบอื่นอัปเดต)
+// เดิมช่องที่แก้แล้วแต่ยังไม่กดบันทึกกลับเป็นค่าเดิม (ทุกหน้า รวมหน้าเสริมจาก resource อื่นที่วาด #content เอง)
+// - จำช่องที่ผู้ใช้แก้ (พิมพ์ / ติ๊ก / เลือก) ไว้ · วาดใหม่แล้วใส่ค่าที่แก้กลับ ถ้ายังอยู่หน้าเดิม
+// - ค่าที่วาดใหม่ตรงกับที่แก้ = บันทึกแล้ว เลิกจำ · กดปุ่มบันทึก = เลิกจำทั้งหมด ให้เห็นค่าจริงจากเซิร์ฟ
+// - ช่องที่เปลี่ยนแล้วส่งคำสั่งทันที (สวิตช์เปิด/ปิด) ไม่จำ ให้แสดงตามเซิร์ฟ
+// ---------------------------------------------------------------------
+const formKeep = { page: null, dirty: new Map(), dropNext: false, busy: false };
+const isField = (el) => el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !["button", "submit", "file", "hidden"].includes(el.type);
+const isCheck = (el) => el.type === "checkbox" || el.type === "radio";
+// ชื่อช่อง: id ถ้ามี · ไม่มี id ใช้ชนิด + data-* + name + ลำดับในหน้า (ไม่มีอะไรเลย = ไม่จำ)
+function fieldKey(el, root) {
+  if (el.id) return "#" + el.id;
+  const attrs = Object.keys(el.dataset || {}).sort().map((k) => `${k}=${el.dataset[k]}`);
+  if (el.name) attrs.push(`name=${el.name}`);
+  if (isCheck(el) && el.value && el.value !== "on") attrs.push(`value=${el.value}`);
+  if (!attrs.length) return null;
+  const sig = `${el.tagName}[${attrs.join("|")}]`;
+  let n = 0;
+  for (const x of root.querySelectorAll(el.tagName)) { if (x === el) break; if (!x.id && fieldSig(x) === sig) n++; }
+  return `${sig}@${n}`;
+}
+function fieldSig(el) {
+  const attrs = Object.keys(el.dataset || {}).sort().map((k) => `${k}=${el.dataset[k]}`);
+  if (el.name) attrs.push(`name=${el.name}`);
+  if (isCheck(el) && el.value && el.value !== "on") attrs.push(`value=${el.value}`);
+  return `${el.tagName}[${attrs.join("|")}]`;
+}
+const fieldVal = (el) => (isCheck(el) ? el.checked : el.value);
+function markDirty(e) {
+  const el = e.target, c = $("content");
+  if (formKeep.busy || S.viewAs || !isField(el) || !c.contains(el) || (el.dataset && el.dataset.keep === "no")) return;
+  if (formKeep.page !== S.page) { formKeep.page = S.page; formKeep.dirty.clear(); }
+  const key = fieldKey(el, c); if (!key) return;
+  const before = emitCount, v = fieldVal(el);
+  // ส่งคำสั่งทันทีในจังหวะเดียวกัน = สวิตช์ ไม่ต้องจำ
+  setTimeout(() => { if (emitCount === before) formKeep.dirty.set(key, v); else formKeep.dirty.delete(key); }, 0);
+}
+$("content").addEventListener("input", markDirty, true);
+$("content").addEventListener("change", markDirty, true);
+// กดปุ่มที่มีคำว่า บันทึก / save = รอบวาดใหม่ถัดไปแสดงค่าจริงจากเซิร์ฟ (ค่าที่ใช้ไม่ได้จะเห็นว่าไม่ถูกบันทึก)
+$("content").addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("button");
+  if (!b || S.viewAs) return;
+  const tag = `${b.textContent || ""} ${Object.values(b.dataset || {}).join(" ")}`;
+  if (/บันทึก|save/i.test(tag)) { formKeep.dirty.clear(); formKeep.dropNext = true; }
+}, true);
+function restoreForm() {
+  const c = $("content");
+  if (formKeep.page !== S.page) { formKeep.page = S.page; formKeep.dirty.clear(); return; }
+  if (formKeep.dropNext) { formKeep.dropNext = false; formKeep.dirty.clear(); return; }
+  if (!formKeep.dirty.size) return;
+  formKeep.busy = true;
+  try {
+    for (const el of c.querySelectorAll("input,select,textarea")) {
+      if (!isField(el)) continue;
+      const key = fieldKey(el, c); if (!key || !formKeep.dirty.has(key)) continue;
+      const want = formKeep.dirty.get(key);
+      if (fieldVal(el) === want) { formKeep.dirty.delete(key); continue; }   // เซิร์ฟได้ค่านี้แล้ว
+      if (isCheck(el)) el.checked = want; else el.value = want;
+    }
+  } catch (e) { console.error("[sixski-admin] keep form values failed:", e && e.message); }
+  formKeep.busy = false;
+}
+// วาดใหม่จากที่ไหนก็ได้ (renderAll หรือหน้าเสริมที่ใส่ innerHTML เอง) → ใส่ค่าที่แก้กลับก่อนจอแสดงผล
+new MutationObserver((list) => { if (list.some((m) => m.type === "childList")) restoreForm(); }).observe($("content"), { childList: true });
 
 // ---------------------------------------------------------------------
 // คลิก
