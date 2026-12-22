@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Shop v1.3.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Shop v1.4.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
 // v1.1.0 ประเภทร้าน: 🛒 ร้านขายของ / 👗 ร้านชุด (ชุดที่ขายตั้งที่หน้า 👗 ร้านชุด ของ Portkey_Clothes)
 // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + 🪄 ร้านไม้กายสิทธิ์ (ตั้งราคา/คำถามที่ Home › ร้านไม้กายสิทธิ์ ของ Portkey_School)
 // เมนูทางซ้าย: 🏪 ร้านค้า · 📦 เติมสต็อก · ⚙️ ตั้งค่าร้าน
@@ -53,6 +53,12 @@
       ${list.map(([x, label]) => `<option value="${esc(x)}" ${x === current ? "selected" : ""}>${esc(label)}</option>`).join("")}
       <option value="__custom" ${current && !known ? "selected" : ""}>กำหนดเอง...</option></select>
       <input id="${id}-custom" placeholder="รหัสตัวละคร เช่น T3TownspersonMale3" value="${current && !known ? esc(current) : ""}" style="${current && !known ? "" : "display:none"}" ${disabled ? "disabled" : ""}>`;
+  }
+  // v1.4.0 ร้านไม้กายสิทธิ์: NPC ตายตัวเป็นโอลิแวนเดอร์ · สร้างตัวที่เลือกไม่ได้ = บอกว่ายืนอยู่เป็นใคร
+  function npcField(id, current, kind, disabled, now) {
+    const warn = now && now !== (kind === "wand" ? "GerboldOllivander" : current) ? `<div class="muted" style="color:#e3b93c">⚠️ เกมสร้าง ${esc(npcLabel(kind === "wand" ? "GerboldOllivander" : current))} ไม่ได้ ตอนนี้ใช้ ${esc(npcLabel(now))} ยืนแทน</div>` : "";
+    if (kind === "wand") return `<div class="muted" data-shop-npcfixed="1">🧙 Gerbold Ollivander (ร้านไม้กายสิทธิ์ใช้ตัวนี้เสมอ)</div>${warn}`;
+    return npcSelect(id, current, disabled) + warn;
   }
   const npcValue = (id) => { const v = val(id); return v === "__custom" ? val(id + "-custom").trim() : v; };
 
@@ -119,7 +125,7 @@
         <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
       ${P("shopManage") ? `<div class="box"><h3>สร้างร้านใหม่</h3>
           <div class="two"><div class="col"><label>ชื่อร้าน</label><input id="shop-new-name" value="${esc(newName)}"></div>
-          <div class="col"><label>NPC คนขาย</label>${npcSelect("shop-new-npc", "AlbieWeekes")}</div></div>
+          <div class="col"><label>NPC คนขาย</label>${npcField("shop-new-npc", "AlbieWeekes", newKind, false, "")}</div></div>
           <div class="col"><label>ระบบร้าน</label>${kindSel(newKind, 'id="shop-new-kind" data-shop-newkind="1"', "")}</div>${kindNote(newKind)}
           <div class="row"><button class="btn" data-shop-build="create">🎮 สร้างร้านในเกม (มีเงา NPC ให้ดู)</button></div></div>` : ""}`;
   }
@@ -142,7 +148,7 @@
       <td>${manage ? `<button class="btn bad" data-shop-delbuy="${i}">×</button>` : ""}</td></tr>`).join("");
     return `<div class="box"><div class="row"><button class="btn alt" data-shop-back="1">← ร้านทั้งหมด</button><h3 style="flex:1">แก้ร้าน: ${esc(d.name)}</h3></div>
       <div class="two"><div class="col"><label>ชื่อร้าน (หน้าต่างร้าน)</label><input id="shop-name" value="${esc(d.name)}" ${dis}></div>
-        <div class="col"><label>NPC คนขาย</label>${npcSelect("shop-npc", d.npc, !manage)}</div></div>
+        <div class="col"><label>NPC คนขาย</label>${npcField("shop-npc", d.npc, d.kind || "", !manage, d.npcNow || "")}</div></div>
       <div class="col"><label>ระบบร้าน</label>${kindSel(d.kind || "", 'id="shop-kind" data-shop-kind="1"', dis)}</div>${kindNote(d.kind || "")}</div>
       <div class="box"><h3>ป้ายเหนือหัว NPC</h3>
       <div class="col"><label>สไตล์ป้าย</label><div class="styles">

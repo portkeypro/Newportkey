@@ -26,7 +26,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   const slotInfo = (id) => ((X && X.slots) || []).find((s) => s.id === id) || { id, th: id, icon: "👕" };
   const yearTh = (y) => (Number(y) === 8 ? "จบแล้ว" : `ปี ${y}`);
   const houseTh = (h) => (((X && X.houses) || []).find((x) => x[0] === h) || [h, h])[1];
-  function caretEnd(elId) { const el = document.getElementById(elId); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } } }
+  function caretEnd(elId, pos) { const el = document.getElementById(elId); if (el) { try { const n = pos == null ? el.value.length : Math.min(pos, el.value.length); el.focus(); el.setSelectionRange(n, n); } catch { /* ไม่เป็นไร */ } } }
 
   // ---------------- รูปชุด: ลิงก์ที่แอดมินวาง -> เว็บ cdn.tools.deniz.cyou (ตามเพศ/บ้าน) -> ไอคอนช่อง ----------------
   const WEB = "https://cdn.tools.deniz.cyou/icons/items/gear/UI_T_GA_";
@@ -418,7 +418,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   function input(e) {
     const t = e.target;
     if (!t) return false;
-    if (t.id === "pkc-find") { find = t.value; SX.renderAll(); caretEnd("pkc-find"); return true; }
+    if (t.id === "pkc-find") { find = t.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("pkc-find", cp); return true; }
     if (t.id === "pkc-dname" && draft) { draft.name = t.value; return true; }
     if (t.id === "pkc-dprice" && draft) { draft.price = t.value; return true; }
     return false;

@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";

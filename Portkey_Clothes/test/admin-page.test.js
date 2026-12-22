@@ -167,8 +167,9 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   await load(SPAGE.state(admin));
   ok("shop list marks the clothes shop", (await text()).includes("👗 ร้านชุด") && (await text()).includes("ชุด"), await text());
   await page.click('[data-shop-edit="s2"]');
-  ok("editor has shop kind buttons", !!(await page.$('[data-shop-kind="clothes"]')) && !!(await page.$('[data-shop-kind="items"]')));
-  await page.click('[data-shop-kind="clothes"]');
+  // Portkey_Shop 1.3.0+ ระบบร้านเป็นดรอปดาวน์
+  ok("editor has shop system dropdown", !!(await page.$('#shop-kind')) && (await page.$$eval('#shop-kind option', (o) => o.map((x) => x.value))).includes("clothes"));
+  await page.selectOption('#shop-kind', "clothes");
   await page.click('[data-shop-save="1"]');
   const se = (await acts()).find((a) => a[1] === "shopEdit");
   ok("save sends kind = clothes", se && se[2].kind === "clothes", JSON.stringify(se));

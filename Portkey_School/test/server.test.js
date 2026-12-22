@@ -659,6 +659,15 @@ test("/checkwand บอกไม้ในมือว่าตรงไหม", 
   const t = chat.map(([, x]) => x).join("\n");
   assert.match(t, new RegExp(`v${S.VERSION.replace(/\./g, "\\.")}`)); assert.match(t, /✅ ตรงกัน/); assert.match(t, /Classic Gray-Brown/); assert.match(t, /ร่ายเวท: ✅ ได้/);
   assert.ok(!last(alice, "pkschool:askids"));
+  // v1.4.1 NPC ที่ยืนอยู่จริงในร้านไม้
+  const w1 = shopList.find((x) => x.id === "w1");
+  if (w1) {
+    Object.assign(w1, { npc: "GerboldOllivander", npcNow: "GerboldOllivander" }); chat.length = 0;
+    fire("chatCommand", alice, "/checkwand", "checkwand"); assert.match(chat.map(([, x]) => x).join("\n"), /NPC ร้าน Ollivanders: GerboldOllivander ✅/);
+    w1.npcNow = "T3TownspersonMale3"; chat.length = 0;
+    fire("chatCommand", alice, "/checkwand", "checkwand"); assert.match(chat.map(([, x]) => x).join("\n"), /T3TownspersonMale3 ⚠️ \(สร้าง GerboldOllivander ไม่ได้/);
+    delete w1.npc; delete w1.npcNow;
+  }
   fire("chatCommand", boss, "/checkwand", "checkwand");
   assert.ok(last(boss, "pkschool:askids"));
 });

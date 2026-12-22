@@ -15,11 +15,20 @@
     #build .n { font-size: 16px; font-weight: 700; word-break: break-word; }
     #build .i { color: #9a9aa2; font-size: 12px; }
     #build .k { display: flex; flex-direction: column; gap: 4px; }
+    /* v1.4.0 ป้ายกดเปิดร้าน: กระดาษกลางล่างจอ ปุ่ม E + ชื่อร้าน (แบบเดียวกับป้ายลงทะเบียนเรียน) · บรรทัด E ใต้ป้ายเหนือหัวเลิกใช้ */
+    @font-face { font-family: Pridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+    .slot .pk-sub { display: none; }
+    #prompt { position: fixed; left: 50%; bottom: 18vh; transform: translateX(-50%); display: none; align-items: center; gap: 12px; white-space: nowrap;
+      background: url("img/parchment.webp") center/100% 100% no-repeat; padding: 14px 30px; font: 600 20px Pridi, "Leelawadee UI", Tahoma, serif; color: #3a2412;
+      filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .55)); }
+    #prompt.on { display: flex; }
+    #prompt .k { min-width: 34px; height: 34px; border-radius: 8px; background: #8a2a1c; color: #fbecd0; display: grid; place-items: center; font-size: 18px; }
     #build kbd { display: inline-block; min-width: 18px; text-align: center; background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; margin-right: 4px; color: #fff; font-family: inherit; }
   </style>
 </head>
 <body>
 <div id="build"></div>
+<div id="prompt"><div class="k">E</div><div class="t"></div></div>
 <script src="signs-render.js"></script>
 <script>
   // หน้านี้ไม่รับเมาส์/คีย์บอร์ด แค่วาดป้ายตามตำแหน่งที่ client/main.js คำนวณส่งมา
@@ -58,6 +67,14 @@
       el.style.display = "";
     }
     for (const id of Object.keys(slots)) if (!seen.has(id)) slots[id].style.display = "none";
+  });
+
+  // v1.4.0 ป้ายกดเปิดร้าน { key, name } · name ว่าง = ซ่อน
+  window.addEventListener("signs:prompt", (e) => {
+    const d = parse(e.detail) || {}, el = document.getElementById("prompt");
+    el.querySelector(".k").textContent = String(d.key || key || "E").toUpperCase();
+    el.querySelector(".t").textContent = String(d.name || "");
+    el.classList.toggle("on", !!d.name);
   });
 
   // v2.0.1 แผงเล็กตอนสร้าง/ย้ายร้าน { on, mode: create|move, name, keys: { add, rotL, rotR } }

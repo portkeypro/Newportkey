@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.4.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
+// Portkey_School v1.4.1: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
 //   📍 จุดลงทะเบียน · 📚 หลักสูตร · 🗓 ช่วงเปิดลง · 🎓 เลื่อนชั้น · 📋 ใครลงอะไร
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -132,8 +132,8 @@
   function input(e) {
     const t = e.target;
     if (t && t.id === "sch-q") {
-      q = t.value; SX.renderAll();
-      const el = $("sch-q"); if (el) { try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch { /* ไม่เป็นไร */ } }
+      const cp = t.selectionStart; q = t.value; SX.renderAll();
+      const el = $("sch-q"); if (el) { try { el.focus(); el.setSelectionRange(cp, cp); } catch { /* ไม่เป็นไร */ } }
       return true;
     }
     return false;

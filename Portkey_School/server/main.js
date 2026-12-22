@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -1425,6 +1425,8 @@ function wandCheckLines(p) {
     `บ้าน: ${houseOf(p) || (dorm() ? "ยังไม่คัดสรร (มักเกิ้ล)" : "ไม่พบ Portkey_Dormitory")} · ร่ายเวท: ${castGate(p) ? `🔒 ล็อก (${castGate(p)})` : "✅ ได้"}${skillsOk ? "" : " · ⚠️ ไม่พบ Portkey_Skills 1.5.0+ (ล็อกคาถาไม่ได้)"}`,
     `ไม้ที่เกมแสดงตอนนี้: ${!look ? "ตัวละครยังโหลดไม่เสร็จ" : now ? `${rowName(now)} (${now})` : "ไม้พื้นฐาน (ไม่มีรหัส)"}`,
   ];
+  // v1.4.1 NPC ที่ยืนอยู่จริงในร้านไม้ (Portkey_Shop 1.4.0+)
+  for (const x of wandShops()) if (x.npcNow !== undefined) lines.push(`NPC ร้าน ${x.name}: ${!x.npcNow ? "ยังไม่ได้สร้าง ❌" : x.npcNow === x.npc ? `${x.npcNow} ✅` : `${x.npcNow} ⚠️ (สร้าง ${x.npc} ไม่ได้ ใช้ตัวนี้แทน)`}`);
   if (want !== null) lines.push(`ควรเป็น: ${want || "ไม้พื้นฐาน"} ${look && sameRow(now, want) ? "✅ ตรงกัน" : `❌ ยังไม่ตรง${w && w.error ? ` · ${w.error}` : ""}`}`);
   return lines;
 }

@@ -176,7 +176,7 @@
   function questInput(e, ev) {
     const el = dsel(e.target); if (!el || !QX) return false;
     const k = el.dataset.bk;
-    if (k === "qsearch") { qsearch = el.value; if (ev === "input") { SX.renderAll(); const n = document.getElementById("bk-qs"); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } } return true; }
+    if (k === "qsearch") { qsearch = el.value; if (ev === "input") { const cp = el.selectionStart; SX.renderAll(); const n = document.getElementById("bk-qs"); if (n) { n.focus(); n.setSelectionRange(cp, cp); } } return true; }
     if (k === "lq") { lq = el.value; return true; }
     if (k === "rn" && el.dataset.k) { if (ev === "change") qAct("rnd", { k: el.dataset.k, n: num(el.value) }); return true; }
     if (k === "rat") { if (ev === "change") qAct("rnd", { k: el.dataset.k, at: el.value }); return true; }

@@ -80,6 +80,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const opts = await page.$$eval("#shop-new-kind option", (x) => x.map((y) => y.textContent));
   ok("v1.3.0 ระบบร้าน dropdown: ร้านขายของ · ร้านชุด · ร้านไม้กายสิทธิ์", JSON.stringify(opts) === JSON.stringify(["🛒 ร้านขายของ", "👗 ร้านชุด", "🪄 ร้านไม้กายสิทธิ์"]), JSON.stringify(opts));
   await page.selectOption("#shop-new-kind", "wand");
+  ok("v1.4.0 new wand shop: NPC fixed", !(await page.$("#shop-new-npc")));
   ok("v1.3.0 wand note shows where to set price", (await page.textContent("#content")).includes("ไม้เลือกเจ้าของ") && (await page.inputValue("#shop-new-kind")) === "wand");
   await page.click('[data-shop-build="create"]');
   const bld2 = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopBuild").pop();
@@ -87,6 +88,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.click('[data-shop-edit="s1"]');
   await page.selectOption("#shop-kind", "wand");
   ok("v1.3.0 wand shop hides stock + buy boxes", !(await page.textContent("#content")).includes("สินค้าในร้าน"));
+  ok("v1.4.0 wand shop NPC fixed to Ollivander (no dropdown)", !(await page.$("#shop-npc")) && (await page.textContent("#content")).includes("Gerbold Ollivander (ร้านไม้กายสิทธิ์ใช้ตัวนี้เสมอ)"));
   await page.click('[data-shop-save="1"]');
   const sv = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopEdit").pop();
   ok("v1.3.0 save sends kind wand", sv && sv[2].kind === "wand", JSON.stringify(sv && sv[2].kind));
