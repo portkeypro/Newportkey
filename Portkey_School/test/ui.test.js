@@ -59,12 +59,11 @@ const PARTS = { styles: [{ key: "notched", name: "Notched", price: 7, on: true, 
 test("หน้าแอดมินร้านไม้: ทุกแท็บวาดได้ แก้ทรง/ด้าม ลองถือ แจกสกิน ส่งค่าครบ", () => {
   const A = loadAdmin("admin-wand.js");
   assert.strictEqual(A.id, "wand");
-  A.def.data({ shop: { name: "Ollivanders", kind: "npc", npc: "GerboldOllivander", radiusM: 2, on: true, set: false }, ...PARTS, rule: { mode: "random", cur: "g", payBy: "money", price: 7, item: "", itemQty: 1, lockCast: true, needForEnroll: false },
+  A.def.data({ shops: [], shopOk: true, ...PARTS, rule: { mode: "random", cur: "g", payBy: "money", price: 7, item: "", itemQty: 1, lockCast: true, needForEnroll: false },
     quiz: { draw: 5, questions: [{ id: "q1", q: "<b>ชอบ</b>อะไร", opts: [{ t: "กล้า", k: "B" }, { t: "ฉลาด", k: "W" }] }] }, traits: { B: "กล้าหาญ", W: "ฉลาด" }, items: [{ id: "owl_feather", label: "ขนนกฮูก" }], price: "7 เกลเลียน",
     npcs: [["GerboldOllivander", "Ollivander"]], ids: ["Wand_A", "Wand_B"], owners: [{ key: "c1", name: "<i>A</i>", wand: "ไม้โอ๊ก", look: "Notched", skin: true, got: true }, { key: "c2", name: "B", wand: "ไม้ยู", got: false }], online: [{ key: "c1", name: "A" }], links: { bag: true, dorm: false, skills: false }, sName: "ซิกเกิ้ล", gName: "เกลเลียน" });
   const click = (d) => A.def.click(btn("wd", d)), val = (o) => { for (const [k, v] of Object.entries(o)) A.els[k] = typeof v === "boolean" ? { checked: v } : { value: v }; };
-  assert.match(A.def.render(), /ยังไม่ได้ตั้ง/);
-  click({ wd: "here" }); assert.deepStrictEqual(A.acts.pop(), ["wand", "shopHere", {}]);
+  assert.match(A.def.render(), /ยังไม่มีร้านไม้/); assert.match(A.def.render(), /ระบบร้าน = <b>🪄 ร้านไม้กายสิทธิ์/);
   for (const t of ["styles", "handles", "rule", "quiz", "own", "ids"]) { click({ wd: "tab", v: t }); const h = A.def.render(); assert.ok(!/undefined|NaN|\[object/.test(h), t); }
   click({ wd: "tab", v: "own" });
   let h = A.def.render();
@@ -74,7 +73,8 @@ test("หน้าแอดมินร้านไม้: ทุกแท็บ
   // ⚙️ กติกา: ราคาเป็นไอเท็ม + จำนวนข้อ + ล็อกร่ายเวท
   click({ wd: "tab", v: "rule" }); h = A.def.render();
   assert.match(h, /Portkey_Skills 1\.5\.0/); assert.match(h, /ขนนกฮูก/); assert.ok(!/คัดสรรบ้าน<\/label>|needForSorting/.test(h));
-  A.ctx.document.querySelector = (sel) => (sel.includes("wd-mode") ? { value: "random" } : sel.includes("wd-pay") ? { value: "item" } : null);
+  assert.ok(!/wd-mode/.test(h), "v1.4.0 ไม่มีตัวเลือกวิธีได้ไม้แล้ว (ไม้เลือกเจ้าของเสมอ)");
+  A.ctx.document.querySelector = (sel) => (sel.includes("wd-pay") ? { value: "item" } : null);
   val({ "wd-cur": "g", "wd-price": "9", "wd-item": "owl_feather", "wd-iqty": "2", "wd-draw": "4", "wd-lock": true, "wd-ne": false });
   click({ wd: "saveRule" });
   assert.deepStrictEqual(A.acts.pop(), ["wand", "saveRule", { mode: "random", payBy: "item", cur: "g", price: 9, item: "owl_feather", itemQty: 2, draw: 4, lockCast: true, needForEnroll: false }]);
@@ -142,13 +142,15 @@ test("หน้าไม้เลือกเจ้าของ: แนะนำ
   const html = fs.readFileSync(path.join(UI, "wand-quiz.html"), "utf8");
   for (const [, f] of [...html.matchAll(/url\("([^"]+)"\)/g), ...html.matchAll(/src="((?:img|snd)\/[^"$]+)"/g), ...html.matchAll(/Audio\("([^"]+)"\)/g)]) assert.ok(fs.existsSync(path.join(UI, f)), f);
   const L = {}, sent = [], timers = [];
-  const pn = { innerHTML: "", className: "", classList: { contains: (c) => pn.className.split(" ").includes(c), add() {}, remove() {} }, querySelectorAll: () => [], appendChild() {} };
+  const pn = { style: {}, innerHTML: "", className: "", classList: { contains: (c) => pn.className.split(" ").includes(c), add() {}, remove() {} }, querySelectorAll: () => [], appendChild() {} };
   const ctx = { callEvent: (n, p) => sent.push([n, JSON.parse(p)]), setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout() {}, Date: { now: () => 0 },
     MutationObserver: class { observe() {} }, Audio: class { play() { return null; } }, addEventListener() {},
-    window: { addEventListener: (n, f) => { L[n] = f; } },
+    window: { innerWidth: 2560, innerHeight: 1440, addEventListener: (n, f) => { L[n] = f; } },
     document: { body: { appendChild() {} }, createElement: () => ({ style: {}, remove() {} }), getElementById: (id) => (id === "pn" ? pn : { style: {} }), addEventListener: (n, f) => { L["doc:" + n] = f; } } };
   vm.createContext(ctx); vm.runInContext(html.split("<script>")[1].split("</script>")[0], ctx);
   assert.deepStrictEqual(sent.shift(), ["sc:ready", {}]);
+  assert.strictEqual(pn.style.zoom, "1.66", "v1.4.0 จอ 2560×1440 กระดาษขยาย 1.66 เท่า (สูงราว 60% ของจอ)");
+  ctx.window.innerWidth = 1280; ctx.window.innerHeight = 720; L.resize(); assert.strictEqual(pn.style.zoom, "1", "จอเล็กไม่ย่อเล็กกว่าเดิม");
   const fire = (n, d) => L[n]({ detail: JSON.stringify(d) }), click = (op, d) => L["doc:click"]({ target: { closest: () => ({ disabled: false, dataset: { op, ...d } }) } });
   const D = { mode: "quiz", page: "intro", price: "7 เกลเลียน", canPay: false, draw: 5, result: null };
   fire("sc:data", D); assert.match(pn.innerHTML, /ยินดีต้อนรับ/);

@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Shop v1.1.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Shop v1.3.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
 // v1.1.0 ประเภทร้าน: 🛒 ร้านขายของ / 👗 ร้านชุด (ชุดที่ขายตั้งที่หน้า 👗 ร้านชุด ของ Portkey_Clothes)
+// v1.3.0 ระบบร้านเป็นดรอปดาวน์ + 🪄 ร้านไม้กายสิทธิ์ (ตั้งราคา/คำถามที่ Home › ร้านไม้กายสิทธิ์ ของ Portkey_School)
 // เมนูทางซ้าย: 🏪 ร้านค้า · 📦 เติมสต็อก · ⚙️ ตั้งค่าร้าน
 // ทุกคำสั่งส่งไปให้เซิร์ฟเวอร์ Portkey_Shop ตรวจสิทธิ์อีกครั้ง
 // =====================================================================
@@ -14,8 +15,11 @@
   const act = (type, data) => SX.act(ID, type, data || {});
   let X = null;                         // ข้อมูลจากเซิร์ฟ
   let sub = "shops", draft = null, reload = false, picker = null, pending = false, newKind = "", newName = "ร้านค้าป้าแมว";
-  const KINDS = [["", "🛒 ร้านขายของ"], ["clothes", "👗 ร้านชุด"]];
-  const kindBtns = (cur, attr, dis) => `<div class="styles">${KINDS.map(([k, l]) => `<button class="st ${cur === k ? "on" : ""}" ${attr}="${k || "items"}" ${dis}>${l}</button>`).join("")}</div>`;
+  const KINDS = [["", "🛒 ร้านขายของ"], ["clothes", "👗 ร้านชุด"], ["wand", "🪄 ร้านไม้กายสิทธิ์"]];
+  const kindOk = (v) => (KINDS.some(([k]) => k === v) ? v : "");
+  const kindSel = (cur, attr, dis) => `<select ${attr} ${dis}>${KINDS.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
+  const kindNote = (k) => (k === "clothes" ? clothesNote() : k === "wand" ? wandNote() : "");
+  const wandNote = () => `<div class="muted">ร้านไม้กายสิทธิ์: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าไม้เลือกเจ้าของ (ตอบคำถาม › ได้ไม้) · มีไม้แล้วเปิดร้านสกินไม้ · ราคา คำถาม ทรงไม้ ด้าม ตั้งที่ Home › <b>🪄 ร้านไม้กายสิทธิ์</b>${X.schoolOk ? "" : ` · <span style="color:#e06b6b">ยังไม่พบ Portkey_School 1.4.0 (พิมพ์ restart Portkey_School)</span>`}</div>`;
   const clothesNote = () => `<div class="muted">ร้านชุด: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าร้านชุด (ลองใส่ได้) · เลือกชุดที่ขายและราคาที่เมนูซ้าย <b>👗 ร้านชุด</b>${X.clothesOk ? "" : ` · <span style="color:#e06b6b">ยังไม่พบ Portkey_Clothes (พิมพ์ ensure Portkey_Clothes)</span>`}</div>`;
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const keyLabel = (k) => { k = String(k || ""); if (/^num(pad)?\d$/.test(k)) return "Num" + k.slice(-1); return k.charAt(0).toUpperCase() + k.slice(1); };
@@ -109,14 +113,14 @@
   // =====================================================================
   function shopsPage() {
     if (draft) return shopPanel();
-    const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
+    const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "wand" ? "🪄 ร้านไม้กายสิทธิ์" : s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
       <td style="text-align:right"><button class="btn" data-shop-edit="${esc(s.id)}">แก้ไข</button></td></tr>`).join("");
     return `<div class="box"><h3>ร้านค้าทั้งหมด</h3>
         <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
       ${P("shopManage") ? `<div class="box"><h3>สร้างร้านใหม่</h3>
           <div class="two"><div class="col"><label>ชื่อร้าน</label><input id="shop-new-name" value="${esc(newName)}"></div>
           <div class="col"><label>NPC คนขาย</label>${npcSelect("shop-new-npc", "AlbieWeekes")}</div></div>
-          <div class="col"><label>ประเภทร้าน</label>${kindBtns(newKind, "data-shop-newkind", "")}</div>${newKind === "clothes" ? clothesNote() : ""}
+          <div class="col"><label>ระบบร้าน</label>${kindSel(newKind, 'id="shop-new-kind" data-shop-newkind="1"', "")}</div>${kindNote(newKind)}
           <div class="row"><button class="btn" data-shop-build="create">🎮 สร้างร้านในเกม (มีเงา NPC ให้ดู)</button></div></div>` : ""}`;
   }
   const addBtn = (k, label, list) => { const free = !!freeItem(list), none = !Object.keys(cat()).length;
@@ -139,7 +143,7 @@
     return `<div class="box"><div class="row"><button class="btn alt" data-shop-back="1">← ร้านทั้งหมด</button><h3 style="flex:1">แก้ร้าน: ${esc(d.name)}</h3></div>
       <div class="two"><div class="col"><label>ชื่อร้าน (หน้าต่างร้าน)</label><input id="shop-name" value="${esc(d.name)}" ${dis}></div>
         <div class="col"><label>NPC คนขาย</label>${npcSelect("shop-npc", d.npc, !manage)}</div></div>
-      <div class="col"><label>ประเภทร้าน</label>${kindBtns(d.kind || "", "data-shop-kind", dis)}</div>${d.kind === "clothes" ? clothesNote() : ""}</div>
+      <div class="col"><label>ระบบร้าน</label>${kindSel(d.kind || "", 'id="shop-kind" data-shop-kind="1"', dis)}</div>${kindNote(d.kind || "")}</div>
       <div class="box"><h3>ป้ายเหนือหัว NPC</h3>
       <div class="col"><label>สไตล์ป้าย</label><div class="styles">
         <button class="st ${g.style === "plain" ? "on" : ""}" data-shop-sgstyle="plain" ${dis}>ป้ายธรรมดา</button>
@@ -152,7 +156,7 @@
       <div class="two"><div class="col"><label>สีตัวอักษร</label><input type="color" data-shop-sg="color" value="${esc(g.color)}" ${dis}></div>
         <div class="col"><label>ความสูงเหนือหัว (ซม.)</label><input type="number" data-shop-sg="height" value="${esc(g.height)}" min="0" max="300" ${dis}></div></div>
       <div id="shop-sign-preview">${signPreviewHtml(g)}</div></div>
-      ${d.kind === "clothes" ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>
+      ${d.kind === "clothes" || d.kind === "wand" ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>
       <table><tr><th></th><th>สินค้า</th><th>ราคา</th><th>จำกัด</th><th>เหลือ</th><th></th></tr>${lines || `<tr><td colspan="6" class="muted">ยังไม่มีสินค้า</td></tr>`}</table>
       ${manage ? addBtn("addline", "+ เพิ่มสินค้าเข้าร้าน", d.stock) : ""}
       <div class="muted">ต้องการเติมของที่จำกัดจำนวน ใช้เมนู "เติมสต็อก" ทางซ้าย</div></div>
@@ -237,8 +241,6 @@
     if (d.shopDelbuy) { draft.buy.splice(Number(d.shopDelbuy), 1); render(); return true; }
     if (d.shopDelline) { draft.stock.splice(Number(d.shopDelline), 1); render(); return true; }
     if (d.shopSave) { reload = true; act("shopEdit", { id: draft.id, name: val("shop-name"), kind: draft.kind || "", signCfg: draft.sign, npc: npcValue("shop-npc"), stock: draft.stock, buy: draft.buy || [] }); return true; }
-    if (d.shopKind && draft) { draft.kind = d.shopKind === "clothes" ? "clothes" : ""; render(); return true; }
-    if (d.shopNewkind) { newKind = d.shopNewkind === "clothes" ? "clothes" : ""; render(); return true; }
     if (d.shopDel) { if (await confirmBox(`ลบร้าน ${draft ? draft.name : ""}? NPC จะหายไปด้วย`)) { act("shopDelete", { id: d.shopDel }); draft = null; } return true; }
     if (d.shopSgstyle && draft) { draft.sign.style = d.shopSgstyle; render(); return true; }
     if (d.shopRestock) {
@@ -266,6 +268,8 @@
   }
   function onChange(e) {
     const el = e.target;
+    if (draft && el.dataset.shopKind) { draft.kind = kindOk(el.value); el.blur(); render(); return; }
+    if (el.dataset.shopNewkind) { newName = val("shop-new-name") || newName; newKind = kindOk(el.value); el.blur(); render(); return; }
     if (draft && el.dataset.shopSl) {
       const [i, k] = el.dataset.shopSl.split(":");
       draft.stock[Number(i)][k] = el.type === "checkbox" ? el.checked : (k === "itemId" ? el.value : Number(el.value));

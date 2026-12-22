@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>ร้านไม้กายสิทธิ์ – ไม้เลือกเจ้าของ</title>
-<!-- Portkey_School v1.3.0: ไม้เลือกเจ้าของ · intro 3 หน้า › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้กำลังเลือกคุณ › เฉลย › รับไม้ · หน้ามักเกิ้ล / มีไม้แล้ว -->
+<!-- Portkey_School v1.4.0: กระดาษขยายตามจอ (สูงราว 60% ของจอ) · v1.3.0: ไม้เลือกเจ้าของ · intro 3 หน้า › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้กำลังเลือกคุณ › เฉลย › รับไม้ · หน้ามักเกิ้ล / มีไม้แล้ว -->
 <style>
 
 @font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
@@ -99,6 +99,15 @@ h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-al
   const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
   const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
   const $ = (id) => document.getElementById(id), pn = $("pn");
+  // ---- v1.4.0 ขยายกระดาษตามจอ: สูงราว 60% ของความสูงจอ (ออกแบบไว้ที่ 520 จุด) ไม่ล้นความกว้าง ไม่เล็กกว่าเดิม ----
+  let Z = 1;
+  function fit() {
+    const h = window.innerHeight || 0, w = window.innerWidth || 0;
+    Z = h && w ? Math.max(1, Math.min((h * 0.6) / 520, (w - 40) / 720, (h - 40) / 600)) : 1;
+    pn.style.zoom = String(Math.round(Z * 100) / 100);
+  }
+  fit();
+  window.addEventListener("resize", fit);
   const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const DECO = '<img class="deco wandd" src="img/quiz-wand-line.webp" alt=""><img class="deco star1" src="img/quiz-star.webp" alt=""><img class="deco spark2" src="img/quiz-sparkle.webp" alt="">';
   const SHOP = "ร้านไม้กายสิทธิ์ของโอเลแวนเดอร์";
@@ -243,6 +252,7 @@ h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-al
       if (el.tagName === "IMG") { const r = el.getBoundingClientRect(); far = Math.max(far, Math.hypot(r.width / 2, r.height / 2) + Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy)); }
     });
     // เวลาที่วงกลม (ease-in-out 3 วิ ขยายถึง 520px) ครอบตัวหนังสือที่ไกลสุด
+    far /= Z;   // วัดเป็นจุดบนจอ (ขยายแล้ว) · วงกลมคิดเป็นขนาดก่อนขยาย
     const need = Math.min(1, (far + 20) / 520);
     const bez = (u) => { const a = 1 - u; return [3 * a * a * u * 0.42 + 3 * a * u * u * 0.58 + u * u * u, 3 * a * u * u + u * u * u]; };
     const ez = (t) => { let l = 0, h = 1; for (let i = 0; i < 30; i++) { const m = (l + h) / 2; if (bez(m)[0] < t) l = m; else h = m; } return bez(l)[1]; };
