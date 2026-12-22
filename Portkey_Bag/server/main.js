@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.8.1";
+const VERSION = "2.9.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -454,26 +454,35 @@ function lookOf() {
 }
 // v1.7.3: ลำดับช่องไอเท็มที่ผู้เล่นลากจัดไว้ (a.slots = [itemId|null...]) · ไม่มี = เรียงอัตโนมัติ
 const MAX_SLOTS = 240;
-// v2.8.0 ของที่อยู่ช่องแรกเสมอเวลาเรียง (ไม่ต้องกดไอเท็มโปรด): 📖 สมุดเวทมนตร์ (Portkey_Book) แล้ว 🪪 บัตรนักเรียน (Portkey_studenid)
-const PIN_PREFIX = ["v:book:", "v:studenid:"];
+// v2.9.0 ช่องหน้าล็อกไว้เสมอ (ไม่ต้องกดไอเท็มโปรด): 🪪 บัตรนักเรียน (Portkey_studenid) › 📖 สมุดเวทมนตร์ (Portkey_Book) › 🪄 ไม้กายสิทธิ์ (Portkey_School)
+const PIN_PREFIX = ["v:studenid:", "v:book:", "v:school:wand"];
 const pinRank = (id) => { const i = PIN_PREFIX.findIndex((p) => String(id).startsWith(p)); return i < 0 ? 99 : i; };
-/** v2.8.0 เรียงอัตโนมัติ (ปุ่ม 🧹 จัดกระเป๋า): สมุด/บัตร → ไอเท็มโปรด → ตามลำดับหมวด → ตามชื่อ · vmap = ของเฉพาะตัว { id: { label, category } } */
+const isPinned = (id) => pinRank(id) < 99;
+const hasId = (a, vmap, id) => !!id && (!!a.items[id] || !!(vmap && vmap[id]));
+/** v2.9.0 กลุ่มหน้า = ของล็อก 3 อย่าง (ตามลำดับ) + ไอเท็มโปรด (ตามลำดับที่กด ⭐ / ลากสลับ) · ของอื่นวางทับช่องเหล่านี้ไม่ได้ */
+function headOf(a, vmap) {
+  const all = [...Object.keys(a.items), ...Object.keys(vmap || {})];
+  const pins = all.filter(isPinned).sort((x, y) => pinRank(x) - pinRank(y));
+  return [...pins, ...a.fav.filter((id) => !isPinned(id) && hasId(a, vmap, id))];
+}
+/** เรียงอัตโนมัติ (ปุ่ม 🧹 จัดกระเป๋า): กลุ่มหน้า → ตามลำดับหมวด → ตามชื่อ · vmap = ของเฉพาะตัว { id: { label, category } } */
 function autoOrder(a, vmap) {
   vmap = vmap || {};
+  const head = headOf(a, vmap), inHead = new Set(head);
   const info = (id) => vmap[id] || { label: (catalog[id] || {}).label || id, category: (catalog[id] || {}).category };
   const catIx = (c) => { const i = settings.categories.findIndex((x) => x.id === c); return i < 0 ? settings.categories.length : i; };
-  return [...Object.keys(a.items), ...Object.keys(vmap)].sort((x, y) => (pinRank(x) - pinRank(y))
-    || ((a.fav.includes(y) ? 1 : 0) - (a.fav.includes(x) ? 1 : 0))
-    || (catIx(info(x).category) - catIx(info(y).category))
-    || String(info(x).label).localeCompare(String(info(y).label), "th"));
+  return [...head, ...[...Object.keys(a.items), ...Object.keys(vmap)].filter((id) => !inHead.has(id)).sort((x, y) => (catIx(info(x).category) - catIx(info(y).category))
+    || String(info(x).label).localeCompare(String(info(y).label), "th"))];
 }
-const hasId = (a, vmap, id) => !!id && (!!a.items[id] || !!(vmap && vmap[id]));
 function vmapOf(player) { const m = {}; if (player) for (const x of virtualView(player)) m[x.id] = { label: x.label, category: x.category }; return m; }
+/** ช่องทั้งหมด = กลุ่มหน้า + ช่องที่ผู้เล่นลากจัดไว้ (a.slots เก็บเฉพาะส่วนหลังกลุ่มหน้า) */
 function slotsOf(a, vmap) {
   if (!lookOf().itemDrag || !Array.isArray(a.slots)) return null;
-  const seen = new Set();
-  const slots = a.slots.slice(0, MAX_SLOTS).map((id) => (hasId(a, vmap, id) && !seen.has(id) ? (seen.add(id), id) : null));
-  for (const id of autoOrder(a, vmap)) if (!seen.has(id)) slots.push(id);   // ของใหม่ต่อท้าย (ไม่แทรกช่องที่จัดไว้)
+  const head = headOf(a, vmap), seen = new Set(head);
+  // ของในกลุ่มหน้าตัดออกจากส่วนหลังไปเลย (ไม่เว้นช่องว่างไว้) · ข้อมูลเก่า 2.8.0 ที่มีสมุด/บัตรอยู่ใน a.slots ก็ใช้ได้
+  const rest = a.slots.slice(0, MAX_SLOTS).filter((id) => !seen.has(id)).map((id) => (hasId(a, vmap, id) && !seen.has(id) ? (seen.add(id), id) : null));
+  for (const id of autoOrder(a, vmap)) if (!seen.has(id)) rest.push(id);   // ของใหม่ต่อท้าย (ไม่แทรกช่องที่จัดไว้)
+  const slots = [...head, ...rest];
   while (slots.length && slots[slots.length - 1] == null) slots.pop();
   return slots;
 }
@@ -499,13 +508,14 @@ function bagView(player) {
         cmds: catalog[id] ? [...dynamicCmds(player, id), ...cmdsFor(id).map((c) => ({ key: c.key, name: c.name }))] : [],
         usable: !!catalog[id] && (cmdsFor(id).length > 0 || dynamicCmds(player, id).length > 0), fav: a.fav.includes(id), hot: a.hot.indexOf(id),
       };
-    }).concat(virtualView(player).map((x) => ({ ...x, fav: a.fav.includes(x.id) }))),
+    }).concat(virtualView(player).map((x) => ({ ...x, fav: a.fav.includes(x.id), pinned: isPinned(x.id) }))),
   };
 }
 // เรียงตามที่ผู้เล่นจัดไว้ + ใส่เลขช่อง (slot) ให้แต่ละไอเท็ม
 // v2.8.0 ของเฉพาะตัว (สมุด/บัตร/จดหมาย/ชุด) อยู่ในช่องที่จัดไว้ได้เหมือนของทั่วไป · ไม่ได้จัดเอง = เรียงตาม autoOrder
 function withSlots(view, a) {
   const vmap = {}; for (const x of view.items) if (x.virtual) vmap[x.id] = { label: x.label, category: x.category };
+  view.headN = headOf(a, vmap).length;   // v2.9.0 จำนวนช่องหน้าที่ล็อกไว้ (บัตร/สมุด/ไม้ + ของโปรด)
   const slots = slotsOf(a, vmap);
   if (!slots) {
     const ix = new Map(autoOrder(a, vmap).map((id, i) => [id, i]));
@@ -1442,15 +1452,29 @@ onClient("pkbag:move", (player, p) => {
   const vmap = vmapOf(player);   // v2.8.0 ของเฉพาะตัวลากย้ายได้
   if (!lookOf().itemDrag || !hasId(a, vmap, p.itemId)) return;
   const slots = Array.isArray(a.slots) ? slotsOf(a, vmap) : autoOrder(a, vmap);
+  const n = headOf(a, vmap).length;
   const from = slots.indexOf(p.itemId);
   if (from < 0) return;
   let to = -1;
   if (p.swap && hasId(a, vmap, p.swap)) to = slots.indexOf(p.swap);
   else if (Number.isInteger(p.to) && p.to >= 0 && p.to < MAX_SLOTS) to = p.to;
   if (to < 0 || to === from) return refreshBag(player);
+  // v2.9.0 ของล็อก (บัตร/สมุด/ไม้) ขยับไม่ได้ · ของโปรดสลับได้เฉพาะในกลุ่มของโปรด · ของทั่วไปวางทับกลุ่มหน้าไม่ได้
+  if (isPinned(p.itemId)) return refreshBag(player);
+  const isFav = from < n;
+  if (isFav) {
+    const target = slots[to];
+    if (to >= n || !target || isPinned(target)) return refreshBag(player);
+    const i = a.fav.indexOf(p.itemId), j = a.fav.indexOf(target);
+    if (i < 0 || j < 0) return refreshBag(player);
+    [a.fav[i], a.fav[j]] = [a.fav[j], a.fav[i]];
+    save("players");
+    return refreshBag(player);
+  }
+  if (to < n) return refreshBag(player);
   while (slots.length <= to) slots.push(null);
   [slots[from], slots[to]] = [slots[to] ?? null, slots[from]];
-  a.slots = slots;
+  a.slots = slots.slice(n);
   save("players");
   refreshBag(player);
 });
@@ -1458,7 +1482,10 @@ onClient("pkbag:move", (player, p) => {
 onClient("pkbag:fav", (player, p) => {
   const a = acct(player);
   if (!p || !hasId(a, String(p.itemId || "").startsWith("v:") ? vmapOf(player) : null, p.itemId)) return;   // v2.8.0 ของเฉพาะตัวกดโปรดได้
-  a.fav = a.fav.includes(p.itemId) ? a.fav.filter((x) => x !== p.itemId) : [...a.fav, p.itemId];
+  const was = a.fav.includes(p.itemId);
+  a.fav = was ? a.fav.filter((x) => x !== p.itemId) : [...a.fav, p.itemId];
+  // v2.9.0 เอา ⭐ ออก = ลงมาต่อหลังกลุ่มหน้าทันที (ถ้าลากจัดไว้)
+  if (was && Array.isArray(a.slots) && !isPinned(p.itemId)) a.slots = [p.itemId, ...a.slots.filter((x) => x !== p.itemId)];
   save("players");
   refreshBag(player);
 });
