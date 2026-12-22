@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.11.12";
+const VERSION = "1.12.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -203,11 +203,15 @@ function levelOf(playerOrAcc) {
   return r === HEAD ? 0 : rk.ranks.indexOf(r) + 1;
 }
 // can(player, "heal") = ฟังก์ชันของเมนูนี้ · can(player, "Portkey_Farm.plant") = ของ resource อื่น
+// v1.12.0 สิทธิ์รายคน: members[acc].allow / deny ทับสิทธิ์ของยศ (ปิด > เปิด > ตามยศ)
 function can(player, what) {
   const r = rankOf(player);
   if (!r) return false;
   if (r === HEAD) return true;
   const key = String(what).includes(".") ? String(what) : own(what);
+  const m = rk.members[typeof player === "string" ? player : accOf(player)];
+  if (m && Array.isArray(m.deny) && m.deny.includes(key)) return false;
+  if (m && Array.isArray(m.allow) && m.allow.includes(key)) return true;
   return r.perms.includes(key);
 }
 const canAny = (player) => !!rankOf(player); // มียศ = เปิดเมนูได้
@@ -472,7 +476,7 @@ function rankData() {
   const online = new Map(allPlayers().map((p) => [accOf(p), p]));
   const members = Object.entries(rk.members).map(([acc, m]) => {
     const p = online.get(acc);
-    return { acc, rank: m.rank, name: p ? nameOf(p) : m.name || acc.slice(0, 8), online: !!p, id: p ? String(sidOf(p)) : null };
+    return { acc, rank: m.rank, name: p ? nameOf(p) : m.name || acc.slice(0, 8), online: !!p, id: p ? String(sidOf(p)) : null, allow: Array.isArray(m.allow) ? m.allow : [], deny: Array.isArray(m.deny) ? m.deny : [] };
   });
   return {
     head: HEAD, colors: COLORS,
@@ -578,10 +582,29 @@ const RANK_ACTIONS = {
     const r = findRank(d.rankId); if (!r) return notify(player, "ไม่พบยศนี้", false);
     const t = findPlayer(d.targetId); if (!t || !accOf(t)) return notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false);
     if (levelOf(t) === 0) return notify(player, "Head_Admin เปลี่ยนยศจากเมนูไม่ได้ (ใช้ console sixski-unhead)", false);
-    rk.members[accOf(t)] = { rank: r.id, name: nameOf(t) };
+    const old = rk.members[accOf(t)]; // v1.12.0 เปลี่ยนยศแล้วสิทธิ์รายคนยังอยู่
+    rk.members[accOf(t)] = { rank: r.id, name: nameOf(t), ...(old && old.allow && old.allow.length ? { allow: old.allow } : {}), ...(old && old.deny && old.deny.length ? { deny: old.deny } : {}) };
     notify(t, `คุณได้รับยศ ${r.name} · กด ${config.key.toUpperCase()} เพื่อเปิดเมนู`);
     log("rank", player, t, { rank: r.name });
     rankChanged(player, `ให้ยศ ${r.name} กับ ${nameOf(t)} แล้ว`);
+  },
+  // v1.12.0 สิทธิ์รายคน: mode "rank" = ตามยศ · "on" = เปิดให้คนนี้ · "off" = ปิดสำหรับคนนี้
+  rkMemberPerm(player, d) {
+    const acc = String(d.acc || "");
+    const m = rk.members[acc]; if (!m) return notify(player, "ไม่พบสมาชิกนี้", false);
+    if (m.rank === HEAD.id) return notify(player, "Head_Admin ใช้ได้ทุกอย่างอยู่แล้ว", false);
+    const mode = ["rank", "on", "off"].includes(d.mode) ? d.mode : null; if (!mode) return;
+    const keys = (Array.isArray(d.keys) ? d.keys : []).map(String).filter((k) => registry.has(k)).slice(0, 200);
+    if (!keys.length) return;
+    const allow = new Set(Array.isArray(m.allow) ? m.allow : []), deny = new Set(Array.isArray(m.deny) ? m.deny : []);
+    for (const k of keys) { allow.delete(k); deny.delete(k); if (mode === "on") allow.add(k); if (mode === "off") deny.add(k); }
+    if (allow.size) m.allow = [...allow]; else delete m.allow;
+    if (deny.size) m.deny = [...deny]; else delete m.deny;
+    const label = keys.length === 1 ? (registry.get(keys[0]) || {}).label || keys[0] : `${keys.length} อย่าง`;
+    const word = { rank: "ตามยศ", on: "เปิดให้", off: "ปิดสำหรับ" }[mode];
+    log("ranks", player, null, { msg: `สิทธิ์รายคน ${m.name || acc.slice(0, 8)}: ${label} → ${word}` });
+    console.log(`[${RES}] member perm ${m.name || acc.slice(0, 8)}: ${keys.join(",")} -> ${mode} by ${nameOf(player)}`);
+    rankChanged(player);
   },
   rkMemberDel(player, d) {
     const acc = String(d.acc || "");
@@ -1021,7 +1044,17 @@ const MENU_ACTIONS = {
   uiPos: [false, (player, d) => {
     const acc = accOf(player); if (!acc) return;
     const w = cleanWin(d);
-    if (d.reset || !w) delete uiPos[acc]; else uiPos[acc] = w;
+    const fold = uiPos[acc] && Array.isArray(uiPos[acc].fold) && uiPos[acc].fold.length ? uiPos[acc].fold : null; // v1.12.0 กลุ่มที่หุบไว้ไม่หายตอนย้ายหน้าต่าง
+    if (d.reset || !w) { if (fold) uiPos[acc] = { fold }; else delete uiPos[acc]; } else uiPos[acc] = fold ? { ...w, fold } : w;
+    saveUiPos();
+  }],
+  // v1.12.0 หัวข้อกลุ่มในเมนูซ้ายที่หุบไว้ (ต่อบัญชี)
+  uiFold: [false, (player, d) => {
+    const acc = accOf(player); if (!acc) return;
+    const fold = [...new Set((Array.isArray(d.fold) ? d.fold : []).map((x) => clip(x, 24)).filter(Boolean))].slice(0, 40);
+    const cur = { ...(uiPos[acc] || {}) };
+    if (fold.length) cur.fold = fold; else delete cur.fold;
+    if (Object.keys(cur).length) uiPos[acc] = cur; else delete uiPos[acc];
     saveUiPos();
   }],
   xAct: [false, (player, d) => {
