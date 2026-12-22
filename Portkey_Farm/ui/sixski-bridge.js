@@ -136,6 +136,23 @@
     } catch (e) { body = `<div class="box">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
     return `<div class="pkf"><div class="pkf-tabs">${nav}</div><div class="pkf-page" id="pkf-page">${body}</div></div>`;
   }
+  // v3.4.1 หน้าวาดใหม่ทุกครั้งที่ข้อมูลเซิร์ฟอัปเดต: จำตำแหน่งเลื่อนของกล่องข้างใน (เช่น หน้าต่างเลือกรูป) + คำค้นหา ไม่ให้เด้งกลับขึ้นบน
+  const selOf = (el) => el.tagName.toLowerCase() + (el.id ? "#" + CSS.escape(el.id) : "") + [...el.classList].map((k) => "." + CSS.escape(k)).join("");
+  function innerState(c) {
+    const sc = [];
+    for (const el of c.querySelectorAll("*")) {
+      if (!el.scrollTop && !el.scrollLeft) continue;
+      const sel = selOf(el), all = c.querySelectorAll(sel);
+      sc.push({ sel, i: Array.prototype.indexOf.call(all, el), top: el.scrollTop, left: el.scrollLeft });
+    }
+    const q = c.querySelector("#fp-imgq");
+    return { sc, q: q ? q.value : "" };
+  }
+  function restoreInner(c, st) {
+    const q = c.querySelector("#fp-imgq");
+    if (q && st.q) { q.value = st.q; q.dispatchEvent(new Event("input", { bubbles: true })); }
+    for (const x of st.sc) { const el = c.querySelectorAll(x.sel)[x.i]; if (el) { el.scrollTop = x.top; el.scrollLeft = x.left; } }
+  }
   const afterRender = () => { for (const x of exts) { try { x.afterRender && x.afterRender(tab, subSel[tab] || ""); } catch { /* ไม่เป็นไร */ } } };
   function render() {
     if (!X || SX.S.page !== ID || shrink) { if (shrink) pending = true; return; }
@@ -144,9 +161,11 @@
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && c.contains(a)) { pending = true; return; }
     pending = false;
     const scroll = c.scrollTop, key = tab + ":" + (subSel[tab] || "");
+    const same = c.dataset.pkfKey === key, inner = same ? innerState(c) : null;
     c.innerHTML = pageHtml();
-    c.scrollTop = c.dataset.pkfKey === key ? scroll : 0;
+    c.scrollTop = same ? scroll : 0;
     c.dataset.pkfKey = key;
+    if (inner) restoreInner(c, inner);
     afterRender();
   }
   document.addEventListener("focusout", () => setTimeout(() => { if (pending && !shrink) render(); }, 0));
