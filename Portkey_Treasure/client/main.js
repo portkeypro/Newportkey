@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.3.0
+// - v1.3.0 ถ้าเซิร์ฟใช้เอฟเฟกต์ของเกม: หาจุดตามทางแล้วส่งให้เซิร์ฟวาง ไม่วาดเอง
 // - v1.2.0 สายละอองทองแบบในเกม: ลอยเลาะพื้น เลี่ยงกำแพง / สิ่งกีดขวางใกล้ ๆ · ช่วงที่กำแพงบังจะจางหาย
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นแสงทองลอยไปทางหีบ
 //   เส้นวาดบน ui/hud.html (ไม่รับเมาส์ เดินได้) จากจุดในโลกตามพื้น · เห็นคนเดียว · ระหว่างล่าอยู่ ปุ่ม V ของเกมถูกปิดไว้
@@ -122,6 +123,13 @@
     return out;
   }
   function trailStop() { if (!trail) return; trail = null; nav = nav ? { ...nav, mode: "off" } : null; emit("tr:trail", { off: true }); }
+  /** เอฟเฟกต์ของเกม: ส่งจุดให้เซิร์ฟวาง · ส่งใหม่เมื่อเดินไปไกล หรือเข้าใกล้หีบ */
+  function gamePath(at, pts) {
+    const t = Date.now(), s = trail.sent;
+    if (s && (t - s.t < 1500 || (s.mode === nav.mode && Math.hypot(at.x - s.x, at.y - s.y) < 800))) return;
+    trail.sent = { t, x: at.x, y: at.y, mode: nav.mode };
+    toServer("pktr:path", { pts: pts().map((q) => q.map(Math.round)) });
+  }
   function trailTick() {
     if (!trail) return;
     const t = Date.now();
@@ -133,6 +141,7 @@
     const size = (p) => { const d = cam ? Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) : 600; return Math.round(Math.max(0.15, Math.min(1.6, 500 / Math.max(120, d))) * 100) / 100; };
     const pt = (p) => { const s = project(p); return s && s.x > -0.5 && s.x < 1.5 && s.y > -0.5 && s.y < 1.5 ? [Math.round(s.x * 1e4) / 1e4, Math.round(s.y * 1e4) / 1e4, size(p)] : null; };
     const pts = [];
+    if (trail.game && nav.mode === "spin") return gamePath(at, () => [0, 1, 2, 3, 4, 5].map((i) => [at.x + Math.cos(i * 1.05) * 260, at.y + Math.sin(i * 1.05) * 260, at.z]));
     if (nav.mode === "spin") {
       // ใกล้หีบ: ละอองทองวนรอบตัว ไม่บอกทิศ
       for (let i = 0; i < 26; i++) { const a = i * 2.4 + age * (0.5 + (i % 3) * 0.25), d = 90 + ((i * 53) % 260); pts.push(pt({ x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d, z: at.z - 60 + ((i * 37) % 170) + Math.sin(age * 2 + i) * 15 })); }
@@ -140,6 +149,7 @@
       return;
     }
     const goal = (nav.b * Math.PI) / 180;
+    if (trail.game) return gamePath(at, () => findPath(at, goal, null).slice(1).map((n) => [n.x, n.y, n.z + 95]));
     if (trail.yaw === null) trail.yaw = goal;
     trail.yaw += Math.atan2(Math.sin(goal - trail.yaw), Math.cos(goal - trail.yaw)) * 0.12; // เส้นเลี้ยวนุ่ม ๆ
     if (t - trail.pathAt >= PATH_MS) { trail.pathAt = t; trail.goal = findPath(at, trail.yaw, cam); if (!trail.nodes) trail.nodes = trail.goal.map((n) => ({ ...n })); }
@@ -197,7 +207,7 @@
   on("pktr:compass", (raw) => {
     const d = parse(raw), ms = Number(d.ms) || 0, t = Date.now();
     if (ms <= 0) { trailStop(); clipStop(); emit("tr:compass", { ms: 0 }); return; }
-    trail = { start: t, until: t + ms, yaw: null, nodes: null, goal: null, pathAt: 0 };
+    trail = { start: t, until: t + ms, yaw: null, nodes: null, goal: null, pathAt: 0, game: d.game === true, sent: null };
     emit("tr:compass", { ms });
     if (d.book) clipStart(ms);
   });

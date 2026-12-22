@@ -29,7 +29,7 @@ const SPOT = { id: "t1", name: "Bridge", clue: "ใต้สะพาน", x: 10
 function makeWorld(cfg = {}, opts = {}) {
   const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), "pktr-"));
   if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, ...cfg }));
-  const handlers = {}, client = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [], players = [], objects = {}, lights = {}, npcs = [], clock = { t: 1e6 };
+  const handlers = {}, client = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [], players = [], objects = {}, lights = {}, fx = {}, npcs = [], clock = { t: 1e6 };
   const game = { min: DAY }, rand = { v: 0 }, perms = {}, stock = { shop1: [] };
   const M = Object.create(Math); M.random = () => rand.v;
   const bag = makeBag();
@@ -48,14 +48,14 @@ function makeWorld(cfg = {}, opts = {}) {
     PlayerManager: { getAll: () => players.slice() },
     WorldObject: { create: (k, model, o) => (objects[k] = { model, ...o, setVirtualWorld() {} }), destroy: (k) => { delete objects[k]; } },
     Light: { create: (k, t, o) => { lights[k] = o; }, destroy: (k) => { delete lights[k]; } },
-    Fx: { create() {}, destroy() {} },
+    Fx: { create(k, m, o) { if (opts.fxFail) throw new Error("bad fx"); if (/-trail-/.test(k)) fx[k] = { m, ...o }; }, destroy(k) { delete fx[k]; }, catalog: () => opts.fx || [] },
     __PKTR_DATA_DIR: dir, __dirname: path.join(__dirname, "..", "server"),
   };
   if (opts.npc !== false) ctx.NPC = { create: (enemy, o) => { const n = { id: npcs.length + 50, enemy, ...o, alive: true, destroy() { this.gone = true; } }; npcs.push(n); return n; } };
   ctx.globalThis = ctx;
   vm.createContext(ctx); vm.runInContext(SRC, ctx, { filename: "server/main.js" });
   const W = {
-    dir, bag, apis, errors, logs, players, objects, lights, npcs, clock, game, rand, perms, stock, api: exportsReg.api,
+    dir, fx, bag, apis, errors, logs, players, objects, lights, npcs, clock, game, rand, perms, stock, api: exportsReg.api,
     fire: (ev, ...a) => (handlers[ev] || []).forEach((f) => f(...a)),
     wait(sec) { const end = clock.t + sec * 1000; while (clock.t < end) { clock.t += 250; for (const x of timeouts.filter((y) => y.at <= clock.t)) { timeouts.splice(timeouts.indexOf(x), 1); x.fn(); } intervals[0](); } },
     player(id, acc, name, x = 0) {
@@ -124,10 +124,10 @@ test("เข็มทิศ: ชี้ถูกทิศ บอกระยะ �
 });
 test("กด V: เปิดหนังสือ + ส่งทิศ 6 วินาทีแล้วหยุดส่ง · กดซ้ำระหว่างเปิดไม่มีผล · ขี่อยู่ไม่หยิบหนังสือ", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); V(W, p); assert.strictEqual(p.last("pktr:compass"), undefined, "no map");
-  W.open(p); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: true }); assert.ok(/AncientMagicBook/.test(p.props.pktr_book));
+  W.open(p); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: true, game: false }); assert.ok(/AncientMagicBook/.test(p.props.pktr_book));
   W.wait(2); const n = p.sent.filter((x) => x[0] === "pktr:compass").length; V(W, p); assert.strictEqual(p.sent.filter((x) => x[0] === "pktr:compass").length, n);
   W.wait(5); assert.deepStrictEqual(p.last("pktr:nav"), { mode: "off", close: false }); assert.ok(!p.props.pktr_book);
-  V(W, p, true); W.wait(0.25); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: false }); assert.ok(!p.props.pktr_book); assert.strictEqual(p.last("pktr:nav").mode, "point");
+  V(W, p, true); W.wait(0.25); assert.deepStrictEqual(p.last("pktr:compass"), { ms: 6000, book: false, game: false }); assert.ok(!p.props.pktr_book); assert.strictEqual(p.last("pktr:nav").mode, "point");
 });
 test("แผนที่หายาก: ต้องรอ 15 วิก่อนกด V ใหม่ · ล้มอยู่ / คนละพื้นที่กดไม่ได้และไม่เสียเวลารอ", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"), cnt = () => p.sent.filter((x) => x[0] === "pktr:compass").length; W.game.min = NIGHT; W.open(p, "tmap_rare");
@@ -254,7 +254,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.2\.0/.test(all) && /V key lock OK - book anim OK - gold line OK - ground scan FAIL/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.3\.0/.test(all) && /V key lock OK - book anim OK - gold line OK - ground scan FAIL/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -262,6 +262,35 @@ test("config เสีย: เก็บสำเนา .bad ไว้ก่อ�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pktr-")); fs.writeFileSync(path.join(dir, "config.json"), "{broken");
   const W = makeWorld({}, { dir }); W.stop(); assert.strictEqual(fs.readFileSync(path.join(dir, "config.json.bad"), "utf8"), "{broken");
   const V = makeWorld(); delete V.bag.menus.Portkey_Treasure; V.fire("resourceStart", "Portkey_Bag"); V.wait(1); assert.ok(V.bag.menus.Portkey_Treasure);
+});
+
+const GFX = (n) => `/Game/VFX/X/${n}.${n}`;
+const PTS = Array.from({ length: 10 }, (_, i) => [250 * (i + 1), 0, 95]);
+test("เส้นของเกม: เลือกชื่อเข็มทิศเอง วางไล่ตามทาง หายเมื่อหมดเวลา · จุดไกล/มั่วไม่รับ", () => {
+  const W = makeWorld({}, { fx: { magic: [{ path: GFX("NS_Broom_Trail") }, { path: GFX("VFX_NS_CharmedCompass_Path") }], a: [GFX("NS_Gold_Sparkle")] } }), p = W.player(1, "a", "Harry");
+  W.open(p); assert.strictEqual(p.last("pktr:compass").game, true);
+  W.client(p, "pktr:path", { pts: [...PTS, [9e5, 0, 0], ["x", 1, 2], null] }); W.wait(2);
+  const l = Object.values(W.fx); assert.strictEqual(l.length, 10); assert.ok(l.every((x) => x.m === GFX("VFX_NS_CharmedCompass_Path") && x.yaw === 0));
+  W.client(p, "pktr:path", { pts: PTS.slice(0, 3) }); W.wait(1); assert.strictEqual(Object.keys(W.fx).length, 3, "replaced");
+  W.wait(6); assert.strictEqual(Object.keys(W.fx).length, 0);
+  W.client(p, "pktr:path", { pts: PTS }); assert.strictEqual(Object.keys(W.fx).length, 0, "compass closed");
+  W.client(p, "pktr:compass"); W.client(p, "pktr:path", { pts: PTS }); W.wait(1); W.bag.virt.treasure.run(p, "map", "quit"); W.wait(1); assert.strictEqual(Object.keys(W.fx).length, 0, "quit clears");
+  assert.deepStrictEqual(W.errors, []);
+});
+test("เส้นของเกม: ไม่มีชื่อที่ตรง = วาดเอง · เกมไม่รับ = กลับไปวาดเอง", () => {
+  const W = makeWorld({}, { fx: [GFX("NS_Gold_Sparkle")] }), p = W.player(1, "a", "Harry"); W.open(p); assert.strictEqual(p.last("pktr:compass").game, false);
+  const V = makeWorld({}, { fx: [GFX("NS_Compass")], fxFail: true }), q = V.player(1, "a", "Harry"); V.open(q); V.client(q, "pktr:path", { pts: PTS });
+  const c = q.last("pktr:compass"); assert.ok(!c.game && c.ms > 0 && !c.book);
+});
+test("/compassfx: แอดมินเท่านั้น · ดูทีละตัว · use จำไว้ · auto / draw", () => {
+  const W = makeWorld({}, { fx: [GFX("NS_Gold_Sparkle"), GFX("NS_Quest_Trail"), GFX("NS_Rain")] }), p = W.player(1, "a", "Harry");
+  W.chat(p, "compassfx"); assert.ok(/Admins only/.test(p.chat.join()));
+  W.perms.a = true; W.chat(p, "compassfx use"); W.chat(p, "compassfx"); W.wait(1); assert.ok(/\[1\/2\] NS_Quest_Trail/.test(p.chat.join("\n"))); assert.strictEqual(Object.keys(W.fx).length, 8);
+  W.chat(p, "compassfx use"); W.open(p); assert.strictEqual(p.last("pktr:compass").game, true);
+  W.chat(p, "treasurecheck"); assert.ok(/GAME effect NS_Quest_Trail \(chosen\)/.test(p.chat.join("\n")));
+  W.chat(p, "compassfx find rain"); assert.ok(/\[1\/1\] NS_Rain/.test(p.chat.join("\n"))); W.chat(p, "compassfx find zzz"); assert.ok(/No match/.test(p.chat.join("\n")));
+  W.chat(p, "compassfx draw"); W.stop(); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8")).trailFx, "draw");
+  assert.ok(!/[\u0E00-\u0E7F]/.test(p.chat.join())); assert.deepStrictEqual(W.errors, []);
 });
 
 let bad = 0;
