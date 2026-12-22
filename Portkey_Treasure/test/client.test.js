@@ -97,6 +97,13 @@ test("เส้นของเกม: ส่งจุดให้เซิร์
   C.server("pktr:nav", { mode: "point", b: 0 }); C.server("pktr:compass", { ms: 5000 }); C.tick(); C.tick(); assert.ok(C.last("tr:trail").pts.length > 5); assert.deepStrictEqual(C.errors, []);
 });
 
+test("กด F เปิดหีบ: ป้ายขึ้นเมื่อใกล้ · แย่งกับห่อ ใกล้สุดได้ก่อน · สู้มิมิคอยู่ไม่ขึ้น", () => {
+  const C = makeClient(); C.server("pktr:state", HUNT); C.server("pktr:nav", { mode: "off", close: true, f: { x: 200, y: 0 } }); C.tick();
+  assert.deepStrictEqual(C.last("tr:prompt"), { on: true, chest: true }); C.keys.f(); assert.strictEqual(C.count("pktr:open"), 1); assert.strictEqual(C.count("pktr:pick"), 0);
+  C.server("pktr:drops", { list: [{ id: 1, x: 100, y: 0, z: 0 }], r: 250 }); C.tick(); assert.deepStrictEqual(C.last("tr:prompt"), { on: true, chest: false }); C.keys.f(); assert.strictEqual(C.count("pktr:pick"), 1);
+  C.server("pktr:drops", { list: [], r: 250 }); C.server("pktr:state", { ...HUNT, hunt: { ...HUNT.hunt, phase: "fight" } }); C.tick(); assert.strictEqual(C.last("tr:prompt").on, false); C.keys.f(); assert.strictEqual(C.count("pktr:open"), 1); assert.deepStrictEqual(C.errors, []);
+});
+
 let bad = 0;
 console.log("Portkey_Treasure client");
 for (const [n, f] of tests) { try { f(); console.log(`  ✓ ${n}`); } catch (e) { bad++; console.log(`  ✗ ${n}\n    ${e.stack}`); } }

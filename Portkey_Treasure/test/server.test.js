@@ -28,7 +28,7 @@ function makeBag() {
 const SPOT = { id: "t1", name: "Bridge", clue: "ใต้สะพาน", x: 100000, y: 0, z: 0, yaw: 0, areaId: "Overland", type: "both", kind: "ice" };
 function makeWorld(cfg = {}, opts = {}) {
   const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), "pktr-"));
-  if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, ...cfg }));
+  if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, openWith: "spell", ...cfg }));
   const handlers = {}, client = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [], players = [], objects = {}, lights = {}, fx = {}, npcs = [], clock = { t: 1e6 };
   const game = { min: DAY }, rand = { v: 0 }, perms = {}, stock = { shop1: [] };
   const M = Object.create(Math); M.random = () => rand.v;
@@ -254,7 +254,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.3\.0/.test(all) && /V key lock OK - book anim OK - gold line OK - ground scan FAIL/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.4\.0/.test(all) && /V key lock OK - book anim OK - gold line OK - ground scan FAIL/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -291,6 +291,20 @@ test("/compassfx: แอดมินเท่านั้น · ดูทีล�
   W.chat(p, "compassfx find rain"); assert.ok(/\[1\/1\] NS_Rain/.test(p.chat.join("\n"))); W.chat(p, "compassfx find zzz"); assert.ok(/No match/.test(p.chat.join("\n")));
   W.chat(p, "compassfx draw"); W.stop(); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8")).trailFx, "draw");
   assert.ok(!/[\u0E00-\u0E7F]/.test(p.chat.join())); assert.deepStrictEqual(W.errors, []);
+});
+
+test("กด F เปิดหีบ: ตั้งต้นเป็น F · หีบอยู่บนพื้น ไม่ต้องมีคาถา · ไกลไม่เปิด · ร่ายคาถาไม่มีผล · กดซ้ำไม่ได้ของซ้ำ", () => {
+  const W = makeWorld({ openWith: undefined, spots: [{ ...SPOT, kind: "float" }] }, { apis: { Portkey_Skills: { has: () => false } } }), p = W.player(1, "a", "Harry");
+  W.open(p); assert.strictEqual(W.bag.count(p, "tmap_normal"), 0); p.at.x = SPOT.x - 1000; W.wait(1); assert.strictEqual(W.chest()[0].z, SPOT.z - 95); assert.strictEqual(W.state(p).hunt.hint, "");
+  W.client(p, "pktr:open"); assert.ok(W.state(p).hunt, "too far"); assert.ok(!p.last("pktr:nav").f);
+  reach(W, p); assert.deepStrictEqual(p.last("pktr:nav").f, { x: SPOT.x, y: SPOT.y }); const t = p.toast(); W.cast(p, "Incendio"); assert.ok(W.state(p).hunt); assert.strictEqual(p.toast(), t);
+  W.client(p, "pktr:open"); assert.ok(!W.state(p).hunt); const m = W.bag.money(p); assert.ok(m >= 60); W.client(p, "pktr:open"); assert.strictEqual(W.bag.money(p), m); assert.deepStrictEqual(W.errors, []);
+});
+test("กด F: เจอมิมิคเหมือนเดิม · โหมดคาถากด F ไม่ได้ · เมนูสลับได้", () => {
+  const W = makeWorld({ openWith: "f", trapPct: 100 }), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); W.client(p, "pktr:open"); assert.strictEqual(W.state(p).hunt.phase, "fight"); W.client(p, "pktr:open"); assert.strictEqual(W.state(p).hunt.phase, "fight");
+  const V = makeWorld(), q = V.player(1, "a", "Harry"); V.perms.a = true; V.open(q); reach(V, q); V.client(q, "pktr:open"); assert.ok(V.state(q).hunt);
+  V.admin(q, "settings", { openWith: "zzz" }); assert.strictEqual(V.apis["sixski-admin"].page.state(q).openWith, "spell"); V.admin(q, "settings", { openWith: "f" }); assert.strictEqual(V.apis["sixski-admin"].page.state(q).openWith, "f");
+  V.cast(q, "Incendio"); assert.ok(!V.state(q).hunt, "old hunt still opens by spell");
 });
 
 let bad = 0;

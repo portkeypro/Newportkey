@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.4.0
+// - v1.4.0 หีบแบบไม่ใช้คาถา: ป้าย "F เปิดหีบ" ใช้ปุ่ม F ร่วมกับห่อสมบัติ (ใกล้สุดได้ก่อน)
 // - v1.3.0 ถ้าเซิร์ฟใช้เอฟเฟกต์ของเกม: หาจุดตามทางแล้วส่งให้เซิร์ฟวาง ไม่วาดเอง
 // - v1.2.0 สายละอองทองแบบในเกม: ลอยเลาะพื้น เลี่ยงกำแพง / สิ่งกีดขวางใกล้ ๆ · ช่วงที่กำแพงบังจะจางหาย
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นแสงทองลอยไปทางหีบ
@@ -43,7 +44,7 @@
 
   // ---------------- สถานะ ----------------
   let hunt = null, carry = null, nav = null, drops = [], pickCm = 250, watchUntil = 0;
-  let otherUi = false, otherUiAt = 0, nearDrop = false, lastPrompt = "", lastCast = 0;
+  let otherUi = false, otherUiAt = 0, near = "", lastPrompt = "", lastCast = 0;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
   const myPos = () => { try { return LocalPlayer.getPosition(); } catch { return null; } };
 
@@ -167,22 +168,23 @@
     emit("tr:trail", { a: fade, pts });
   }
 
-  // ---------------- ห่อบนพื้น + ปุ่ม F ----------------
+  // ---------------- หีบ / ห่อบนพื้น + ปุ่ม F ----------------
   const claims = {};
   on("portkey:fClaim", (raw) => { const c = parse(raw); if (c.res && c.res !== RES) claims[c.res] = { d: Number(c.d), t: Date.now() }; });
   function scan() {
-    const at = drops.length && !uiBusy() ? myPos() : null;
-    let best = null;
-    if (at) for (const b of drops) { const d = Math.hypot(b.x - at.x, b.y - at.y); if (d <= pickCm && Math.abs(at.z - 95 - b.z) < 400 && (best === null || d < best)) best = d; }
-    nearDrop = false;
+    const box = hunt && hunt.phase === "hunt" && nav && nav.close && nav.f ? nav.f : null;
+    const at = (drops.length || box) && !uiBusy() ? myPos() : null;
+    let best = null, what = "";
+    if (at) for (const b of drops) { const d = Math.hypot(b.x - at.x, b.y - at.y); if (d <= pickCm && Math.abs(at.z - 95 - b.z) < 400 && (best === null || d < best)) { best = d; what = "drop"; } }
+    if (at && box) { const d = Math.hypot(box.x - at.x, box.y - at.y); if (best === null || d < best) { best = d; what = "chest"; } }
+    near = "";
     if (best !== null) {
       try { Events.emit("portkey:fClaim", { res: RES, d: best }); } catch { /* ไม่เป็นไร */ }
-      nearDrop = !Object.values(claims).some((c) => Date.now() - c.t < 250 && c.d < best);
+      if (!Object.values(claims).some((c) => Date.now() - c.t < 250 && c.d < best)) near = what;
     }
-    const k = String(nearDrop);
-    if (k !== lastPrompt) { lastPrompt = k; emit("tr:prompt", { on: nearDrop }); }
+    if (near !== lastPrompt) { lastPrompt = near; emit("tr:prompt", { on: !!near, chest: near === "chest" }); }
   }
-  const onF = safe("key f", () => { if (nearDrop && !uiBusy()) { nearDrop = false; toServer("pktr:pick"); } });
+  const onF = safe("key f", () => { if (near && !uiBusy()) { const ev = near === "chest" ? "pktr:open" : "pktr:pick"; near = ""; toServer(ev); } });
 
   // ---------------- หิ้วห่อ = ห้ามขี่ ----------------
   function offMounts() {

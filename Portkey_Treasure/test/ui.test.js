@@ -6,7 +6,7 @@ const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
 const DATA = {
-  version: "1.2.0", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  version: "1.4.0", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
   grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
   trapPct: 12, trailSec: 6, rareWaitSec: 15, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
@@ -65,6 +65,7 @@ const DATA = {
   ok("เพิ่มไอเทมในหีบ: จำนวนแล้วโอกาส", await got("itemSet", (d) => d.grade === "epic" && d.id === "gem" && d.n === 3 && d.chance === 40));
   await page.click('[data-trs="tab"][data-id="shop"]'); await page.click('[data-trs="sell"][data-type="rare"]'); await page.click('[data-trs="sell"][data-type="normal"]'); ok("วางขาย / เอาออก", (await got("sell", (d) => d.type === "rare" && d.on === true)) && (await got("sell", (d) => d.type === "normal" && d.on === false)));
   await page.click('[data-trs="tab"][data-id="set"]'); await page.click('[data-trs="set"][data-id="trapPct"]'); await page.fill("#ask-in", "15"); await page.click("[data-ok]"); await page.click('[data-trs="lid"][data-k="z"]');
+  await page.click('[data-trs="openWith"][data-v="f"]'); ok("สลับวิธีเปิดหีบ", await got("settings", (d) => d.openWith === "f"));
   ok("ตั้งโอกาสกับดัก + ขยับฝา", (await got("settings", (d) => d.trapPct === 15)) && (await got("lid", (d) => d.z === 5)) && !/undefined|NaN/.test(await text()));
   await page.screenshot({ path: "/tmp/tr-admin2.png" });
   await fire("ui:data", { kind: "ext", data: { id: "treasure", data: { ...DATA, bag: false, shops: null, spots: [], curfewNow: null } } });

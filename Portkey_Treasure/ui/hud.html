@@ -38,7 +38,7 @@
 <div class="carry" id="carry" hidden></div>
 <div class="poison" id="poison" hidden></div>
 <div class="hint" id="hint" hidden></div>
-<div class="prompt" id="prompt" hidden><b>F</b>เก็บห่อสมบัติ</div>
+<div class="prompt" id="prompt" hidden><b>F</b><span id="ptext">เก็บห่อสมบัติ</span></div>
 <div class="toast" id="toast" hidden></div>
 <div class="got" id="got" hidden></div>
 <script>
@@ -108,7 +108,7 @@
     },
     "tr:compass"(d) { clearTimeout(openT); if (!(d.ms > 0) || !hunt) return closeBook(); $("clue").hidden = false; openT = setTimeout(closeBook, d.ms); },
     "tr:trail"(d) { draw(d); },
-    "tr:prompt"(d) { $("prompt").hidden = !d.on; },
+    "tr:prompt"(d) { $("ptext").textContent = d.chest ? "เปิดหีบ" : "เก็บห่อสมบัติ"; $("prompt").hidden = !d.on; },
     "tr:toast"(d) { if (!d.msg) return; const T = $("toast"); T.className = `toast ${["good", "bad", "warn"].includes(d.kind) ? d.kind : ""}`; T.textContent = d.msg; T.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { T.hidden = true; }, 5000); },
     "tr:got"(d) { const G = $("got"); G.replaceChildren(...(d.list || []).slice(0, 8).map((t) => { const e = document.createElement("div"); e.textContent = `+ ${t}`; return e; })); G.hidden = false; clearTimeout(gotT); gotT = setTimeout(() => { G.hidden = true; }, 5000); },
     "tr:sound"(d) { play(d.name); },

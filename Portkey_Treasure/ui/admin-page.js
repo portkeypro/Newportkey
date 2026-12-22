@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Treasure v1.3.0: หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Treasure v1.4.0: หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // 📍 จุดซ่อน · 💰 รางวัล · 🛒 ราคา + ร้าน · ⚙️ กับดัก เคอร์ฟิว เขตปลอดภัย ลองหีบ
 // =====================================================================
 (() => {
@@ -13,7 +13,7 @@
     ["trailSec", "เส้นแสงทองอยู่นาน", "วินาที", 3, 30], ["rareWaitSec", "แผนที่หายาก รอก่อนกด V ใหม่", "วินาที", 0, 300],
     ["trapPct", "โอกาสเจอกับดัก", "%", 0, 100], ["biteDmgPct", "มิมิคงับ ลดเลือด", "% ของเลือดเต็ม", 0, 90], ["fightMin", "เวลาสู้มิมิค", "นาที", 1, 60],
     ["poisonPct", "พิษ ลดเลือดทุก 3 วิ", "% ของเลือดเต็ม", 0, 50], ["poisonSec", "พิษอยู่นาน", "วินาที", 3, 300], ["poisonRangeM", "ควันพิษโดนคนในระยะ", "ม.", 1, 30],
-    ["openRangeM", "ยืนใกล้หีบแค่ไหนถึงร่ายเปิดได้", "ม.", 2, 20], ["alertRangeM", "แจ้งเตือนคนรอบหีบ Epic / Legendary", "ม.", 0, 2000],
+    ["openRangeM", "ยืนใกล้หีบแค่ไหนถึงร่ายเปิดได้ (แบบใช้คาถา)", "ม.", 2, 20], ["alertRangeM", "แจ้งเตือนคนรอบหีบ Epic / Legendary", "ม.", 0, 2000],
     ["minRunM", "ต้องหนีห่างจากหีบอย่างน้อย", "ม.", 0, 2000], ["bundleMin", "ห่อบนพื้นอยู่นาน", "นาที", 1, 120],
   ];
   const btn = (a, id, label, cls, extra) => `<button class="btn sm ${cls || ""}" data-trs="${a}" data-id="${esc(id)}" ${extra || ""}>${label}</button>`;
@@ -24,7 +24,7 @@
   const V = {
     spots() {
       const rows = X.spots.map((s) => SX.row("", `<span class="ic">${s.on ? "📍" : "🚫"}</span>`, esc(s.name),
-        `${esc(typeName(s.type))} · ${esc(kindName(s.kind))}${s.on ? "" : " · ปิดอยู่"}${s.busy ? " · มีคนล่าอยู่" : ""}${s.d != null ? ` · ห่าง ${s.d} ม.` : ""}<br>${s.clue ? esc(s.clue) : "ยังไม่มีคำใบ้"}`,
+        `${esc(typeName(s.type))}${X.openWith === "spell" ? ` · ${esc(kindName(s.kind))}` : ""}${s.on ? "" : " · ปิดอยู่"}${s.busy ? " · มีคนล่าอยู่" : ""}${s.d != null ? ` · ห่าง ${s.d} ม.` : ""}<br>${s.clue ? esc(s.clue) : "ยังไม่มีคำใบ้"}`,
         btn("spot", s.id, "✎") + btn("spotGo", s.id, "📍") + btn("spotDel", s.id, "🗑", "d"), false)).join("");
       const who = X.hunting.map((h) => `${esc(h.name)} → ${esc(h.spot)}`).concat(X.carrying.map((c) => `${esc(c.name)} หิ้วสมบัติ ${esc(c.grade)}`)).join("<br>");
       return `<div class="trs-tip">ไปยืนตรงที่อยากให้หีบโผล่แล้วกดเพิ่ม · แผนที่หายากเส้นแสงส่ายและไม่บอกระยะ ควรใส่คำใบ้</div>
@@ -50,7 +50,10 @@
     set() {
       const row = (k, label, val, unit) => SX.row("", `<span class="ic">⚙️</span>`, esc(label), `${val} ${esc(unit)}`, btn("set", k, "✎"), false);
       const L = X.lid;
-      return `<div class="sec h">🌙 เคอร์ฟิว (เวลาในเกม)</div>${row("from", "เริ่ม", X.curfew.from, "น.")}${row("to", "จบ", X.curfew.to, "น.")}
+      return `<div class="sec h">🔓 วิธีเปิดหีบ</div>
+        <div class="trs-chips">${[["f", "กด F เปิดได้เลย"], ["spell", "ต้องใช้คาถา"]].map(([k, l]) => `<span class="trs-chip ${X.openWith === k ? "on" : ""}" data-trs="openWith" data-v="${k}">${l}</span>`).join("")}</div>
+        <div class="trs-tip">มีผลกับแผนที่ใบถัดไป</div>
+        <div class="sec h">🌙 เคอร์ฟิว (เวลาในเกม)</div>${row("from", "เริ่ม", X.curfew.from, "น.")}${row("to", "จบ", X.curfew.to, "น.")}
         <div class="trs-tip">${X.curfewNow === null ? "⚠️ อ่านเวลาในเกมไม่ได้ แผนที่หายากเปิดไม่ได้" : X.curfewNow ? `ตอนนี้เป็นเคอร์ฟิว เหลืออีก ${Math.ceil(X.curfewNow / 60)} นาทีจริง` : "ตอนนี้ไม่ใช่เคอร์ฟิว"}</div>
         <div class="sec h">🧭 เส้นแสงแตกเป็นละออง + หีบโผล่ เมื่อใกล้</div>${X.types.map(([t, n]) => row(`scramble_${t}`, n, X.scramble[t], "ม.")).join("")}
         <div class="sec h">⚔️ เข็มทิศ กับดัก และการหนี</div>${SET.map(([k, l, u]) => row(k, l, X[k], u)).join("")}
@@ -74,7 +77,7 @@
   function askName(title, cur, max, fn) { SX.askText(title, `ไม่เกิน ${max} ตัว`, cur, (t) => { if (!t.trim()) return false; fn(t.trim()); }, { value: cur, max, ok: "บันทึก" }); }
   function editSpot(s) {
     const op = (k, l, v) => `<div class="op" data-pick="${k}"><div>${l}${v !== undefined ? `<small style="display:block;color:#8d8d94">${esc(v)}</small>` : ""}</div><span class="ch">›</span></div>`;
-    SX.openSheet(`<h4>📍 ${esc(s.name)}</h4>${op("name", "ชื่อ (แอดมินเห็นคนเดียว)", s.name)}${op("clue", "คำใบ้บนแผนที่", s.clue || "ยังไม่มี")}${op("type", "ใช้กับแผนที่", typeName(s.type))}${op("kind", "ชนิดหีบ", kindName(s.kind))}
+    SX.openSheet(`<h4>📍 ${esc(s.name)}</h4>${op("name", "ชื่อ (แอดมินเห็นคนเดียว)", s.name)}${op("clue", "คำใบ้บนแผนที่", s.clue || "ยังไม่มี")}${op("type", "ใช้กับแผนที่", typeName(s.type))}${X.openWith === "spell" ? op("kind", "ชนิดหีบ", kindName(s.kind)) : ""}
       ${op("on", s.on ? "🚫 ปิดจุดนี้" : "✅ เปิดจุดนี้")}${op("here", "📍 ย้ายมาตรงที่ฉันยืน")}${op("test", "🧪 ลองเล่นจุดนี้ (ไม่ใช้แผนที่)")}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -111,6 +114,7 @@
       if (k.startsWith("mob_")) return askName("รหัสมอนของเกม (อังกฤษ)", X.mobs[k.slice(4)], 60, (t) => act("settings", { [k]: t }));
       const s = SET.find((x) => x[0] === k); if (s) askNum(s[1], X[k], s[2], s[3], s[4], (n) => act("settings", { [k]: n }));
     },
+    openWith(d) { act("settings", { openWith: d.v }); },
     zoneAdd() { act("zoneAdd", {}); },
     zoneName(d) { const z = X.zones.find((x) => x.id === d.id); if (z) askName("ชื่อเขต", z.name, 30, (t) => act("zoneEdit", { id: z.id, name: t })); },
     zoneR(d) { const z = X.zones.find((x) => x.id === d.id); if (z) askNum("รัศมีเขต", z.r, "ม.", 3, 500, (n) => act("zoneEdit", { id: z.id, r: n })); },
