@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -8,6 +8,7 @@
 // - แต้ม Talent ของเกมถูกตั้งเป็น 0 เสมอ (ได้ Talent จากแอดมิน/คัมภีร์เท่านั้น)
 // - คาถาต้องห้าม (Avada Kedavra, Crucio, Imperio) ให้ได้เฉพาะแอดมิน (คัมภีร์ก็มีแต่แอดมินเป็นคนแจก)
 // - /myskills ดูสกิลของตัวเอง · /skillcheck เช็กระบบ · /skillids ชื่อคาถา/Talent ในโค้ดเกม (v1.1.0)
+// - v1.5.0 ด่านร่ายเวท: resource อื่นสั่งล็อกทุกคาถาของคนหนึ่งได้ (api.setCastGate) เช่น ยังไม่มีไม้กายสิทธิ์ = ร่ายไม่ได้ รวมคลิกซ้าย
 // - v1.4.0 💾 บันทึกค่า / ↩️ คืนค่า (เฉพาะ Head_Admin) · ตาย/เกิดใหม่ ส่งคาถาให้เกมใหม่
 // - v1.3.0 แถบคาถาแบบเกม (ui/skillbar.html) + ตัวเลขคูลดาวน์ · /skillbar สลับกลับแถบเดิมของเกม
 // ข้อมูล: data\Portkey_Skills\ (skills.json, config.json)
@@ -17,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -263,8 +264,18 @@ function barMap() {
 // ---------------------------------------------------------------------
 const lastReport = new Map();   // player.id -> รายงานล่าสุดจากฝั่งเกม (ไว้ใช้ /skillcheck)
 const talentIdsSeen = { list: [], at: 0 };   // id Talent ที่เกมรายงานมา (ล่าสุด)
-function policyOf(r) {
-  const own = new Set(spellsOf(r));
+// v1.5.0 ด่านร่ายเวท: res -> fn(player) คืนเหตุผล (ข้อความ) = ห้ามร่าย · "" / false = ผ่าน
+const castGates = new Map();
+function castBlock(p) {
+  if (!p) return "";
+  for (const [res, fn] of castGates) {
+    try { const why = fn(p); if (why) return typeof why === "string" ? why : `ล็อกโดย ${res}`; } catch { /* ด่านพัง = ไม่ล็อก */ }
+  }
+  return "";
+}
+function policyOf(r, p) {
+  const blocked = castBlock(p);
+  const own = new Set(blocked ? [] : spellsOf(r));
   const lockIds = SPELLS.filter((s) => s.game && own.has(s.key)).flatMap(lockIdsOf);
   const relockIds = SPELLS.filter((s) => s.game && !own.has(s.key)).flatMap(lockIdsOf);
   const tal = new Set(talentsOf(r));
@@ -278,12 +289,13 @@ function policyOf(r) {
     zeroPoints: config.zeroTalentPoints !== false,
     bar: !(r && r.bar === false),   // v1.3.0 แถบคาถาแบบเกม (/skillbar ปิด/เปิด ต่อตัวละคร)
     barMap: barMap(),
+    blocked,
   };
 }
 function apply(p) {
   const r = ensureRec(p);
   if (!r) return false;
-  send(p, "pkskills:apply", policyOf(r));
+  send(p, "pkskills:apply", policyOf(r, p));
   return true;
 }
 // รอให้ hmp-core โหลดตัวละครเสร็จก่อน (v1.3.0: รอจนกว่าจะเลือกตัวละครเสร็จ ไม่จำกัดเวลา ตราบที่ยังออนไลน์)
@@ -421,6 +433,7 @@ function mySkillsLines(p) {
     `[skills] ${r.name}${lv != null ? ` · Lv ${lv}` : ""}`,
     `คาถา ${sp.length}/${SPELLS.length}: ${sp.join(", ")}`,
     `Talent ${tl.length}/${TALENTS.length}: ${tl.length ? tl.join(", ") : "-"}`,
+    ...(castBlock(p) ? [`🔒 ตอนนี้ร่ายเวทไม่ได้: ${castBlock(p)}`] : []),
   ];
 }
 function checkLines(p) {
@@ -429,6 +442,8 @@ function checkLines(p) {
   out.push(`Character: ${c ? `${c.name} (id ${c.id})` : "NOT LOADED (hmp-core)"}`);
   const lv = levelOf(p);
   out.push(`Level (${LEVELS}): ${lv != null ? lv : "MISSING"}`);
+  const why = castBlock(p);
+  out.push(`Cast gate: ${why ? `LOCKED · ${why}` : "open"}${castGates.size ? ` (${[...castGates.keys()].join(", ")})` : ""}`);
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
   out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"} · Skill bar: ${r && r.bar === false ? "off (game bar)" : "on"}${rep && rep.bar ? ` · ${rep.bar}` : ""}`);
   if (!rep) { out.push("Game report: none yet (wait a few seconds after joining)"); return out; }
@@ -621,6 +636,12 @@ Exports.register("api", {
   grant(p, kind, key) { const r = ensureRec(p); if (!r) return "character not loaded"; const e = grant(r, kind === "talent" ? "talent" : "spell", key); if (!e) { apply(p); refreshAdmin(); } return e; },
   revoke(p, kind, key) { const r = ensureRec(p); if (!r) return "character not loaded"; const e = revoke(r, kind === "talent" ? "talent" : "spell", key); if (!e) { apply(p); refreshAdmin(); } return e; },
   scrollItem: (kind, key) => itemOf(kind, key),
+  // v1.5.0 ด่านร่ายเวท: fn(player) คืนข้อความเหตุผล = ล็อกทุกคาถา (รวม Stupefy = คลิกซ้าย) · คืน "" = ร่ายได้ตามปกติ
+  setCastGate(res, fn) { if (typeof fn !== "function") return false; castGates.set(String(res), fn); for (const pl of all()) apply(pl); return true; },
+  removeCastGate(res) { if (!castGates.delete(String(res))) return false; for (const pl of all()) apply(pl); return true; },
+  castBlocked: (p) => castBlock(p),
+  /** ส่งคาถาให้เกมใหม่ (เช่น เพิ่งได้ไม้ / โดนเอาไม้คืน) */
+  refresh(p) { return p ? apply(p) : false; },
 });
 
 // ---------------------------------------------------------------------

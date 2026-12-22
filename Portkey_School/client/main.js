@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_School (ฝั่งผู้เล่น)  v1.3.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
 // - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
 // - หน้าร้านไม้ (ui/wand-shop.html): เลือกแบบไม้ ซื้อ และปุ่มดูไม้จริงในมือ (กล้องซูมไปที่มือ)
+// - v1.3.0 ไม้เลือกเจ้าของ (ui/wand-quiz.html): intro › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้เลือกคุณ › รับไม้
 // แสดงผลอย่างเดียว ทุกการตัดสินใจอยู่ที่เซิร์ฟ
 // =====================================================================
 const RES = "Portkey_School";
@@ -59,7 +60,7 @@ try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f fa
 // ---------------- หน้ากระดาษ ----------------
 function push() { if (panel && panel.ready) { try { Web.emit(panel.id, "sc:data", panel.data); } catch { /* ไม่เป็นไร */ } } }
 function openPanel(data) {
-  const page = data.mode === "wand" ? "wand-shop" : "panel";
+  const page = data.mode === "wand" ? "wand-shop" : data.mode === "quiz" ? "wand-quiz" : "panel";
   if (panel && panel.page !== page) closePanel(false);
   if (panel) { panel.data = data; push(); return; }
   let id = null;
@@ -77,6 +78,11 @@ function openPanel(data) {
     if (d.op === "buy") Events.emitServer("pkschool:buy", { ...choice(d), wood: cut(d.wood), core: cut(d.core), flex: cut(d.flex), len: Number(d.len) || 0, price: Number(d.price) || 0 });
     if (d.op === "try") Events.emitServer("pkschool:try", choice(d));
     if (d.op === "untry") endHandCam();
+    if (d.op === "quizStart") Events.emitServer("pkschool:quizStart", {});
+    if (d.op === "quizDone") Events.emitServer("pkschool:quizDone", { answers: (Array.isArray(d.answers) ? d.answers : []).slice(0, 20).map((x) => Number(x) || 0) });
+    if (d.op === "quizQuit") Events.emitServer("pkschool:quizQuit", {});
+    if (d.op === "claim") Events.emitServer("pkschool:claim", {});
+    if (d.op === "skins") Events.emitServer("pkschool:skins", {});
   });
 }
 function closePanel(tell) {
@@ -163,6 +169,9 @@ Events.on("pkschool:spots", (raw) => {
   if (d.key) keyName = String(d.key);
 });
 Events.on("pkschool:open", (raw) => { const d = parse(raw); if (d && d.mode) openPanel(d); });
+// ไม้เลือกเจ้าของ: คำถามจากเซิร์ฟ / รับไม้แล้ว = ปิดหน้า + แจ้งบนจอ
+Events.on("pkschool:quiz", (raw) => { const d = parse(raw); if (d && panel && panel.ready && panel.page === "wand-quiz") { try { Web.emit(panel.id, "sc:quiz", d); } catch { /* ไม่เป็นไร */ } } });
+Events.on("pkschool:done", (raw) => { const d = parse(raw); closePanel(false); if (d && d.msg) notify(String(d.msg)); });
 Events.on("pkschool:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
   if (panel && panel.ready) { try { Web.emit(panel.id, "sc:msg", d); } catch { /* ไม่เป็นไร */ } return; }

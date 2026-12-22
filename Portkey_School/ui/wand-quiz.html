@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>ร้านไม้กายสิทธิ์ – ไม้เลือกเจ้าของ</title>
+<!-- Portkey_School v1.3.0: ไม้เลือกเจ้าของ · intro 3 หน้า › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้กำลังเลือกคุณ › เฉลย › รับไม้ · หน้ามักเกิ้ล / มีไม้แล้ว -->
+<style>
+
+@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600 700}
+:root{--ink:#3a2412;--mut:#7a5a3a;--red:#8a2a1c;--green:#2f6b2a;--line:rgba(110,70,30,.28);--card:rgba(255,246,222,.45)}
+*{box-sizing:border-box;cursor:none!important}
+html,body{height:100%;margin:0}
+body{background:rgba(8,6,12,.55);color:var(--ink);font:17px/1.55 Pridi,'Leelawadee UI',Tahoma,serif;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
+button{font:inherit;font-family:Pridi,serif}
+.panel{width:720px;max-width:calc(100vw - 24px);min-height:520px;max-height:calc(100vh - 24px);background:url("img/parchment.webp") center/100% 100% no-repeat;filter:drop-shadow(0 18px 40px rgba(0,0,0,.6));padding:64px 78px 60px;display:flex;flex-direction:column;gap:14px;animation:op .45s ease-out}
+@keyframes op{from{opacity:0;transform:translateY(-20px) scaleY(.6)}to{opacity:1;transform:none}}
+h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-align:center}
+.eye{font-size:15px;font-weight:600;color:var(--red);text-align:center}
+.wel{text-align:center;font-size:22px;font-weight:600;color:#2e1a0c;margin-bottom:-8px}
+.eye.shop{font-size:28px;font-weight:700;line-height:1.2}
+.sub{text-align:center;color:var(--mut);font-size:16px}
+.say{font-style:italic;text-align:center;font-size:18px;color:#4a2d16;padding:4px 10px}
+.q{font-size:20px;font-weight:600;text-align:center;margin:6px 0 4px}
+.opts{display:flex;flex-direction:column;gap:9px}
+.op{border:1px solid rgba(110,70,30,.4);border-radius:12px;padding:10px 16px;background:var(--card);text-align:left;color:var(--ink);font-size:17px}
+.op:hover{background:rgba(255,240,200,.8);border-color:var(--red)}
+.big{text-align:center;white-space:nowrap;font-size:24px;font-weight:700;line-height:1.5;color:#2e1a0c}
+.deco{position:absolute;pointer-events:none}
+.wandd{width:280px;left:30px;bottom:150px;transform:rotate(225deg);transform-origin:center;opacity:.95}
+.star1{width:78px;right:118px;top:60px}.spark2{width:38px;right:70px;top:44px}
+.foot.right{position:absolute;right:60px;bottom:100px;margin:0}
+.nxt{background:transparent;border:2px solid rgba(90,70,55,.55);color:#3a2a1c;border-radius:14px;width:104px;height:42px;padding:0;font:inherit;font-size:15px;font-weight:400;cursor:inherit;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.nxt span{font-size:16px;letter-spacing:-2px}.nxt:hover{background:rgba(255,246,222,.6);border-color:var(--red)}
+.stats{display:flex;justify-content:center;gap:0;margin:2px auto}
+.stats>div{display:flex;flex-direction:column;align-items:center;padding:2px 16px;border-left:1px solid rgba(110,70,30,.3)}
+.stats>div:first-child{border-left:0}
+.stats b{font-size:13px;color:var(--mut);font-weight:600}.stats span{font-size:18px;font-weight:700;color:#2e1a0c}
+.dots{display:flex;gap:8px;justify-content:center}
+.dot{width:11px;height:11px;border-radius:50%;border:1px solid var(--mut)}.dot.on{background:var(--red);border-color:var(--red)}
+.go{background:var(--red);color:#fbecd0;border:0;border-radius:10px;padding:9px 22px;font-weight:600;font-size:17px;min-height:42px}
+.go:hover{filter:brightness(1.12)}
+.ghost{background:none;border:1px solid rgba(90,55,25,.5);color:var(--ink);border-radius:10px;padding:8px 18px;font-size:16px}
+.foot{display:flex;justify-content:center;gap:12px;margin-top:auto}
+.res{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;max-width:420px;margin:0 auto;font-size:18px}
+.res b{color:var(--mut);font-weight:500}
+.wand{display:block;margin:4px auto;width:440px;max-width:90%;height:auto;animation:glow 1.6s ease-in-out infinite alternate}
+@keyframes glow{from{filter:drop-shadow(0 0 1px rgba(255,214,120,.4))}to{filter:drop-shadow(0 0 10px rgba(255,200,90,.9))}}
+.choosing{text-align:center;font-size:22px;font-weight:600;margin-top:40px;animation:pul 1s ease-in-out infinite alternate}
+@keyframes pul{from{opacity:.4}to{opacity:1}}
+.note{font-size:14px;color:var(--mut);text-align:center}
+.warn{color:var(--red);font-weight:600;text-align:center}
+.ok{color:var(--green);font-weight:600;text-align:center}
+.w{display:inline-block;white-space:nowrap}
+.fl{display:inline-block;white-space:pre;opacity:0;animation:fly var(--d) cubic-bezier(.2,.75,.25,1) forwards}
+@keyframes fly{0%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(.4);filter:blur(3px);text-shadow:0 0 14px #ffd77a}
+ 70%{opacity:1;filter:blur(0);text-shadow:0 0 10px #ffd77a}100%{opacity:1;transform:none;filter:none;text-shadow:none}}
+.fl.pop{animation-name:pop;animation-timing-function:ease-in-out}
+@keyframes pop{0%{opacity:0;filter:blur(3px);text-shadow:0 0 10px rgba(255,215,122,.9)}50%{opacity:.75;filter:blur(.5px);text-shadow:0 0 8px rgba(255,215,122,.7)}100%{opacity:1;filter:none;text-shadow:0 0 0 rgba(255,215,122,0)}}
+@property --h{syntax:"<percentage>";inherits:false;initial-value:0%}
+.mid{--h:0%;-webkit-mask-image:linear-gradient(90deg,transparent calc(50% - var(--h) - 12%),#000 calc(50% - var(--h)),#000 calc(50% + var(--h)),transparent calc(50% + var(--h) + 12%));mask-image:linear-gradient(90deg,transparent calc(50% - var(--h) - 12%),#000 calc(50% - var(--h)),#000 calc(50% + var(--h)),transparent calc(50% + var(--h) + 12%));animation:mid 2.2s ease-in-out forwards,midg 3s ease-out}
+@keyframes mid{to{--h:65%}}
+@keyframes midg{0%,40%{text-shadow:0 0 10px rgba(255,215,122,.9)}100%{text-shadow:0 0 0 rgba(255,215,122,0)}}
+@property --rr{syntax:"<length>";inherits:false;initial-value:0px}
+.circ{--rr:0px;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 var(--rr),transparent calc(var(--rr) + 90px));mask-image:radial-gradient(circle at 50% 50%,#000 var(--rr),transparent calc(var(--rr) + 90px));animation:circ 3s ease-in-out forwards,midg 3.6s ease-out}
+@keyframes circ{to{--rr:520px}}
+.bar{height:6px;background:rgba(110,70,30,.2);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--red);transition:width .3s}
+.qt{font-size:30px!important}
+.opt{text-align:left;background:var(--card);color:var(--ink);border:1px solid rgba(110,70,30,.35);border-radius:14px;padding:11px 20px;min-height:52px;display:flex;gap:14px;align-items:flex-start;font-size:19px;line-height:1.5}
+.opt b{color:var(--red);flex:none}.opt:hover{border-color:var(--red);background:rgba(255,246,222,.75)}.opt:disabled{opacity:.55}
+.panel.quizp{padding-bottom:82px}
+.toast{position:fixed;left:50%;top:40px;transform:translateX(-50%);background:rgba(20,16,28,.92);color:#f3e6c4;border:1px solid #b08a4a;border-radius:10px;padding:10px 18px;font-size:16px;z-index:50}
+.closedn{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);color:#bfb3d6;font-size:15px}
+.price{text-align:center;font-size:19px;color:#3a2a1c}.price b{color:var(--red)}
+.later{display:flex;justify-content:center;margin-top:-4px}
+.hint{text-align:center;color:var(--mut);font-size:15px}
+#pn.fx-open{animation:qOpen .6s cubic-bezier(.2,.8,.2,1) both;transform-origin:50% 0}
+@keyframes qOpen{from{opacity:0;transform:translateY(-24px) scaleY(.55)}to{opacity:1;transform:none}}
+#pn.fx-open .qt,#pn.fx-next .qt{animation:qInk .9s ease-out both}#pn.fx-open .qt{animation-delay:.45s}
+@keyframes qInk{from{clip-path:inset(-10% 100% -10% 0);opacity:.2;filter:blur(2px)}to{clip-path:inset(-10% 0 -10% 0);opacity:1;filter:none}}
+#pn.fx-open .opt,#pn.fx-next .opt{animation:qUp .45s ease-out both}
+@keyframes qUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+#pn.fx-open .opt:nth-child(1){animation-delay:1.15s}#pn.fx-open .opt:nth-child(2){animation-delay:1.27s}#pn.fx-open .opt:nth-child(3){animation-delay:1.39s}#pn.fx-open .opt:nth-child(4){animation-delay:1.51s}
+#pn.fx-next .opt:nth-child(1){animation-delay:.55s}#pn.fx-next .opt:nth-child(2){animation-delay:.67s}#pn.fx-next .opt:nth-child(3){animation-delay:.79s}#pn.fx-next .opt:nth-child(4){animation-delay:.91s}
+.fadein{opacity:0;animation:fdi .6s ease-out forwards}@keyframes fdi{to{opacity:1}}
+.spark{position:absolute;width:5px;height:5px;border-radius:50%;background:#ffe39a;box-shadow:0 0 8px 3px rgba(255,210,110,.8);pointer-events:none;animation:sp 1.1s ease-out forwards}
+@keyframes sp{from{opacity:1;transform:translate(0,0) scale(1)}to{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+.panel{position:relative}
+#cur{position:fixed;left:-200px;top:-200px;width:84px;height:84px;pointer-events:none;z-index:9}
+
+.nxt:disabled{opacity:.45;cursor:default}.nxt:disabled:hover{background:transparent;border-color:rgba(90,70,55,.55)}
+.nxt.red{width:auto;padding:0 18px;color:var(--red)}
+.nxt.green{width:auto;padding:0 26px;background:#2f6b3a;border-color:#2f6b3a;color:#fff;font-weight:600}
+.nxt.green:hover{background:#38803f;border-color:#38803f}
+.nxt.small{width:auto;height:32px;padding:0 14px;font-size:13px;border-width:1.5px;color:var(--red)}
+
+</style></head><body>
+<div class="panel" id="pn"></div>
+<img id="cur" src="img/quill.png" alt="">
+<script>
+(() => {
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
+  const $ = (id) => document.getElementById(id), pn = $("pn");
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const DECO = '<img class="deco wandd" src="img/quiz-wand-line.webp" alt=""><img class="deco star1" src="img/quiz-star.webp" alt=""><img class="deco spark2" src="img/quiz-sparkle.webp" alt="">';
+  const SHOP = "ร้านไม้กายสิทธิ์ของโอเลแวนเดอร์";
+  let D = null, Q = null, idx = 0, ans = [], waitQuiz = false, choosingUntil = 0, held = null, busy = false, wasQuiz = false, shown = "";
+  const L = ["ก", "ข", "ค", "ง", "จ", "ฉ"];
+
+  function toast(t, ok) {
+    if (!t) return;
+    const n = document.createElement("div"); n.className = "toast"; n.textContent = t; if (ok === false) n.style.borderColor = "#b0503a";
+    document.body.appendChild(n); setTimeout(() => n.remove(), 3600);
+  }
+  const close = () => { if (Q && idx < Q.length) send("sc:act", { op: "quizQuit" }); send("sc:close", {}); };
+  const later = (small) => `<button class="nxt ${small ? "small" : "red"}" data-op="later">ฉันจะมาซื้อใหม่ภายหลัง</button>`;
+
+  function show(html, quiz) {
+    pn.className = quiz ? "panel quizp" : "panel";
+    pn.innerHTML = html;
+  }
+  function page(k) {
+    Q = null; shown = `intro${k}`;
+    if (k === 0) return show(`${DECO}<div class="wel">ยินดีต้อนรับพ่อมดและแม่มดเข้าสู่</div><div class="eye shop">${SHOP}</div>
+      <div class="say">“อา… ลูกค้าคนใหม่ เข้ามาสิ เข้ามา<br>ข้าจำได้ทุกไม้ที่เคยขายไป และทุกคนที่ไม้เหล่านั้นเลือก”</div>
+      <div class="foot right"><button class="nxt" data-op="page" data-v="1">ไปต่อ <span>⟶</span></button></div>`);
+    if (k === 1) return show(`${DECO}<div class="big">“ไม่ใช่พ่อมดหรอกที่เลือกไม้ ไม้ต่างหากที่เลือกพ่อมด”</div>
+      <div class="foot right"><button class="nxt" data-op="page" data-v="2">ไปต่อ <span>⟶</span></button></div>`);
+    const poor = !D.canPay;
+    show(`${DECO}<div style="transform:translateY(-32px);display:flex;flex-direction:column;gap:14px"><div class="say" style="font-size:22px">“ผมจะถามคำถามคุณ ${esc(D.draw)} ข้อ<br>ตอบตามใจจริง แล้วไม้ที่ใช่จะปรากฏเอง”</div>
+      ${poor ? '<div class="warn">เตรียมเงินให้พอก่อน แล้วค่อยกลับมาให้ไม้เลือกคุณ</div>' : ""}
+      <div class="price">ไม้ราคา <b>${esc(D.price)}</b></div>
+      <div class="note">เมื่อไม้เลือกคุณแล้วจะไม่สามารถเปลี่ยนได้ ทำแบบสอบถามไม่ครบเริ่มใหม่ได้</div></div>
+      <div class="foot right" style="gap:12px">${later()}<button class="nxt" data-op="start" ${poor || waitQuiz ? "disabled" : ""}>ไปต่อ <span>⟶</span></button></div>`);
+  }
+  function ask() {
+    const [q, ops] = [Q[idx].q, Q[idx].opts];
+    shown = "quiz";
+    show(`<div class="bar"><i style="width:${(idx / Q.length) * 100}%"></i></div><div class="eye">ข้อ ${idx + 1} จาก ${Q.length}</div>
+      <h1 class="qt">${esc(q)}</h1><div class="opts">${ops.map((o, k) => `<button class="opt" data-op="pick" data-v="${k}"><b>${L[k]}.</b><span>${esc(o)}</span></button>`).join("")}</div>
+      <div class="hint">กดเลือกคำตอบเพื่อไปข้อถัดไป</div><div class="later">${later(true)}</div>`, true);
+  }
+  function choosing() {
+    shown = "choosing";
+    show(`<div class="eye shop">${SHOP}</div><div class="choosing">ไม้กำลังเลือกคุณ…</div><img class="wand" src="img/quiz-wand.webp" alt="">`);
+  }
+  function reveal() {
+    const r = D.result || {}, top = Array.isArray(r.top) ? r.top : [];
+    shown = "reveal";
+    show(`<div class="eye shop">ไม้เลือกคุณแล้ว</div><img class="wand" src="img/quiz-wand.webp" alt="">
+      <div class="say">“อา… ${esc(r.wood)} แกน${esc(r.core)} ${esc(r.len)} นิ้ว ${esc(r.flex)}${top.length >= 2 ? `<br>ไม้อันนี้ชอบคนที่${esc(top[0])}และ${esc(top[1])} เหมือนเธอเลย` : ""}”</div>
+      <div class="stats"><div><b>ชนิดไม้</b><span>${esc(r.wood)}</span></div><div><b>แกน</b><span>${esc(r.core)}</span></div><div><b>ความยาว</b><span>${esc(r.len)} นิ้ว</span></div><div><b>ความยืดหยุ่น</b><span>${esc(r.flex)}</span></div></div>
+      ${D.canPay ? "" : '<div class="warn">เตรียมเงินให้พอก่อน แล้วค่อยกลับมาให้ไม้เลือกคุณ</div>'}
+      <div class="foot right"><button class="nxt green" data-op="claim" ${D.canPay && !busy ? "" : "disabled"}>รับไม้</button></div>`);
+  }
+  function muggle() {
+    shown = "muggle";
+    show(`${DECO}<div class="eye shop">${SHOP}</div>
+      <div class="say" style="font-size:22px">“คุณยังไม่ได้คัดสรรบ้าน<br>กรุณาไปคัดสรรบ้านที่ห้องโถงใหญ่ก่อน<br>แล้วค่อยกลับมาหาไม้ของคุณ”</div>
+      <div class="foot right"><button class="nxt" data-op="close">ปิด</button></div>`);
+  }
+  function has() {
+    shown = "has";
+    show(`${DECO}<div class="eye shop">${SHOP}</div>
+      <div class="say" style="font-size:22px">“ไม้ของเธอเลือกเธอไปแล้ว<br>แต่ถ้าอยากแต่งให้สวยขึ้น ข้ามีด้ามและทรงใหม่ๆ เสมอ”</div>
+      <div class="foot right" style="gap:12px"><button class="nxt" data-op="close">ปิด</button><button class="nxt" style="width:auto;padding:0 18px" data-op="skins">ดูสกินไม้ <span>⟶</span></button></div>`);
+  }
+  /** ข้อมูลจากเซิร์ฟ: เปลี่ยนหน้าเฉพาะตอนจำเป็น (ไม่ทับหน้าที่ผู้เล่นกำลังอ่าน) */
+  function apply() {
+    if (!D) return;
+    if (D.page === "muggle") return shown !== "muggle" && muggle();
+    if (D.page === "has") return shown !== "has" && has();
+    if (D.page === "reveal") {
+      const wait = choosingUntil - Date.now();
+      if (wait > 0) { clearTimeout(held); held = setTimeout(apply, wait); return; }
+      return reveal();
+    }
+    if (Q || shown === "choosing") return;
+    if (!shown.startsWith("intro")) return page(0);
+    page(Number(shown.slice(5)) || 0);   // เงินพอ/ไม่พอเปลี่ยน: วาดหน้าเดิมใหม่
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-op]");
+    if (!b || b.disabled) return;
+    const op = b.dataset.op;
+    if (op === "close" || op === "later") return close();
+    if (op === "page") return page(Number(b.dataset.v) || 0);
+    if (op === "start") { waitQuiz = true; b.disabled = true; send("sc:act", { op: "quizStart" }); setTimeout(() => { if (waitQuiz) { waitQuiz = false; b.disabled = false; } }, 5000); return; }
+    if (op === "pick") {
+      pn.querySelectorAll(".opt").forEach((x) => { x.disabled = true; });
+      ans.push(Number(b.dataset.v) || 0); idx++;
+      if (idx < Q.length) return ask();
+      send("sc:act", { op: "quizDone", answers: ans });
+      Q = null; choosingUntil = Date.now() + 5500; choosing();
+      return;
+    }
+    if (op === "claim") { busy = true; b.disabled = true; send("sc:act", { op: "claim" }); setTimeout(() => { if (busy) { busy = false; if (shown === "reveal") reveal(); } }, 4000); return; }
+    if (op === "skins") { send("sc:act", { op: "skins" }); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  on("sc:data", (d) => { D = d; busy = false; apply(); });
+  on("sc:quiz", (d) => {
+    waitQuiz = false;
+    const qs = Array.isArray(d.questions) ? d.questions.filter((x) => x && Array.isArray(x.opts) && x.opts.length) : [];
+    if (!qs.length) return;
+    Q = qs; idx = 0; ans = []; ask();
+  });
+  on("sc:msg", (d) => {
+    busy = false; waitQuiz = false;
+    toast(String(d.msg || ""), d.ok !== false);
+    if (shown === "choosing" && d.ok === false) { choosingUntil = 0; shown = ""; apply(); }
+    else if (shown === "reveal") reveal();
+    else if (shown === "intro2") page(2);
+  });
+
+  // ---- ปากกาขนนกแทนเมาส์ ----
+  const cur = $("cur");
+  addEventListener("mousemove", (e) => { cur.style.left = e.clientX + "px"; cur.style.top = (e.clientY - 84) + "px"; }, true);
+
+  // ---- เสียงตอนตัวหนังสือปรากฏ (ดัง 10% · ความเร็ว 0.9) ไม่เล่นในหน้าคำถาม ----
+  function ding() {
+    try { const a = new Audio("snd/appear.mp3"); a.volume = 0.1; a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false; a.playbackRate = 0.9; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ }
+  }
+  // ---- เอฟเฟกต์: ตัวหนังสือปรากฏจากกลางกระดาษเป็นวงกลม 3 วิ · ปุ่มขึ้นตอนตัวหนังสือชัดครบ ----
+  function magic() {
+    const quiz = pn.classList.contains("quizp");
+    if (!quiz) ding();
+    if (quiz) { pn.classList.remove("fx-open", "fx-next"); void pn.offsetWidth; pn.classList.add(wasQuiz ? "fx-next" : "fx-open"); wasQuiz = true; return; }
+    wasQuiz = false; pn.classList.remove("fx-open", "fx-next");
+    const w = document.createElement("div"); w.className = "circ";
+    w.style.cssText = "position:relative;flex:1;margin-bottom:56px;display:flex;flex-direction:column;justify-content:center;gap:14px";
+    const foots = [...pn.querySelectorAll(":scope>.foot,:scope>.deco")];
+    for (const n of [...pn.childNodes]) if (!foots.includes(n)) w.appendChild(n);
+    pn.insertBefore(w, pn.firstChild);
+    const pr = w.getBoundingClientRect(), cx = pr.left + pr.width / 2, cy = pr.top + pr.height / 2;
+    let far = 0;
+    const rg = document.createRange();
+    w.querySelectorAll("*").forEach((el) => {
+      for (const n of el.childNodes) {
+        if (n.nodeType !== 3 || !n.textContent.trim()) continue;
+        rg.selectNodeContents(n);
+        for (const r of rg.getClientRects()) for (const [x, y] of [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]) far = Math.max(far, Math.hypot(x - cx, y - cy));
+      }
+      if (el.tagName === "IMG") { const r = el.getBoundingClientRect(); far = Math.max(far, Math.hypot(r.width / 2, r.height / 2) + Math.hypot(r.left + r.width / 2 - cx, r.top + r.height / 2 - cy)); }
+    });
+    // เวลาที่วงกลม (ease-in-out 3 วิ ขยายถึง 520px) ครอบตัวหนังสือที่ไกลสุด
+    const need = Math.min(1, (far + 20) / 520);
+    const bez = (u) => { const a = 1 - u; return [3 * a * a * u * 0.42 + 3 * a * u * u * 0.58 + u * u * u, 3 * a * u * u + u * u * u]; };
+    const ez = (t) => { let l = 0, h = 1; for (let i = 0; i < 30; i++) { const m = (l + h) / 2; if (bez(m)[0] < t) l = m; else h = m; } return bez(l)[1]; };
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (ez(m) < need) lo = m; else hi = m; }
+    const ms = Math.round(hi * 3000);
+    for (const f of foots) { if (f.classList.contains("deco")) continue; f.style.visibility = "hidden"; clearTimeout(f._t); f._t = setTimeout(() => { f.style.visibility = ""; }, ms); }
+    sparks();
+  }
+  function sparks() {
+    for (let i = 0; i < 16; i++) {
+      const d = document.createElement("span"); d.className = "spark";
+      const a = Math.random() * Math.PI * 2, r = 60 + Math.random() * 120;
+      d.style.left = "50%"; d.style.top = "50%"; d.style.setProperty("--dx", Math.cos(a) * r + "px"); d.style.setProperty("--dy", Math.sin(a) * r + "px");
+      d.style.animationDelay = Math.random() * 400 + "ms"; pn.appendChild(d); setTimeout(() => d.remove(), 1800);
+    }
+  }
+  new MutationObserver((m) => { if (m.some((x) => [...x.addedNodes].some((n) => n.nodeType === 1 && n.className !== "spark" && n.className !== "circ" && !(n.classList && n.classList.contains("foot"))))) magic(); }).observe(pn, { childList: true });
+  send("sc:ready", {});
+})();
+</script>
+</body></html>

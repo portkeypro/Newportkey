@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งเซิร์ฟเวอร์)  v1.1.1
+// Portkey_School (ฝั่งเซิร์ฟเวอร์)  v1.3.0
 // 📚 ลงทะเบียนเรียน + 🎓 เลื่อนชั้นปี + 🪄 ร้านไม้กายสิทธิ์
 // - จุดลงทะเบียน (โต๊ะกด F หรือ NPC) แอดมินวางได้หลายจุด ผู้เล่นเดินไปกด F แล้วลงทีละวิชา
 // - หลักสูตร: แอดมินติ๊กว่าปีไหนลงวิชาอะไรได้ · ลงแล้วถอนไม่ได้ · ไม่เสียเงิน
@@ -7,7 +7,10 @@
 // - เลื่อนชั้นที่จุดลงทะเบียน: เรียนจบทุกวิชาที่ลงในปีนั้น (ดูจาก Portkey_Book) · ตั้งให้รอแอดมินอนุมัติได้
 //   ชั้นปีเก็บที่บัตรนักเรียน (Portkey_studenid 1.4.0+)
 // - ร้านไม้กายสิทธิ์: มีไม้ได้ 1 อันต่อตัวละคร เป็นของเฉพาะตัวในกระเป๋า (ให้/ทิ้งไม่ได้)
-//   ตั้งให้ต้องมีไม้ก่อนเข้าพิธีคัดสรร (Portkey_Dormitory 0.3.42+) หรือก่อนลงทะเบียนเรียนได้
+//   ลำดับ: ยังไม่คัดบ้าน (มักเกิ้ล) เข้าร้านไม่ได้ › คัดบ้าน › ซื้อไม้ › ร่ายเวทได้ (ล็อกคาถาผ่าน Portkey_Skills 1.5.0+)
+// - v1.3.0 ไม้เลือกเจ้าของ (ui/wand-quiz.html): intro 3 หน้า › แบบทดสอบสุ่มจากคลังคำถาม › ไม้เลือกคุณ › รับไม้ = จ่าย + ได้ไม้ทันที
+//   ผลคำนวณที่เซิร์ฟ (ผู้เล่นเห็นแค่คำถาม) · ได้ผลแล้วทำใหม่ไม่ได้ · ราคาเป็นเงินหรือไอเท็มก็ได้ · แอดมินล้างผลรายตัวละครได้
+//   รหัสทรง/ด้ามนับจาก 0 ตามเกม (T000-T007, H000-H013, สี M00-M02) · ไม้ที่ได้หน้าตาเริ่มต้น Classic สีเทาอมน้ำตาล (T001_M02)
 // - หน้าร้านไม้ (ui/wand-shop.html): เลือกทรงไม้ / ด้าม / ชนิดไม้ / แกน · ราคา = ราคาทรง + ราคาด้าม
 //   ซื้อครั้งแรก = ได้ไม้หน้าตาตามที่เลือก · มีไม้แล้ว = ได้ไอเทมสกินไม้เข้ากระเป๋า คลิกขวาใส่/ถอด ใช้แล้วไม่หาย
 //   เปลี่ยนไม้ในมือด้วย player.setLook (look.wandStyle = แถวในตาราง DT_CustomWandStyle ของเกม)
@@ -21,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -64,7 +67,7 @@ function onlinePlayers() {
 }
 
 // กันส่งถี่ (ใช้ระบบเฝ้าระวังของ sixski-admin ถ้ามี)
-const RATE = { "pkschool:use": [20, 10000], "pkschool:enroll": [30, 10000], "pkschool:promote": [10, 10000], "pkschool:buy": [10, 10000], "pkschool:close": [30, 10000], "pkschool:try": [10, 10000], "pkschool:wandids": [5, 10000], "pkschool:probe": [5, 10000] };
+const RATE = { "pkschool:quizStart": [10, 10000], "pkschool:quizDone": [10, 10000], "pkschool:claim": [10, 10000], "pkschool:skins": [10, 10000], "pkschool:use": [20, 10000], "pkschool:enroll": [30, 10000], "pkschool:promote": [10, 10000], "pkschool:buy": [10, 10000], "pkschool:close": [30, 10000], "pkschool:try": [10, 10000], "pkschool:wandids": [5, 10000], "pkschool:probe": [5, 10000] };
 const rateSeen = new Map();
 function rateOk(player, name) {
   const [max, ms] = RATE[name] || [30, 10000];
@@ -125,10 +128,10 @@ const DEFAULT_SUBJECTS = ["คาถา", "ปรุงยา", "สมุนไ
 const DEFAULT_CUR = { 1: [0, 1, 2, 3, 4, 5, 6], 2: [0, 1, 2, 3, 4, 5], 3: [0, 1, 2, 3, 4, 5, 7], 4: [0, 1, 2, 3, 4, 7], 5: [0, 1, 2, 3, 4], 6: [0, 1, 3, 4], 7: [0, 1, 3, 4] };
 // ---- รายการไม้ของเกม (ทรง 8 แบบ แบบละ 3 สี · ด้าม 14 ตระกูล ตระกูลละ 3 สี) ----
 // รหัสรวมของไม้ = รหัสทรง + "_" + รหัสด้าม เช่น T003_M01 + H007_M02 = T003_M01_H007_M02
-// เกมไม่ได้บอกว่ารหัสไหนคือชื่อไหน เลขตั้งต้นจึงเรียงตามลำดับในเมนูเกม (เดา) แอดมินแก้ได้ในหน้า "ทรงไม้" / "ด้าม"
+// v1.3.0 เกมนับจาก 0 (ด้าม H000-H013 สี M00-M02 ตามที่ /wandprobe ถามเกมได้) · เลขเรียงตามลำดับในเมนูเกม (เดา) แอดมินแก้ได้ในหน้า "ทรงไม้" / "ด้าม"
 const pad = (n, w) => String(n).padStart(w, "0");
 const mkParts = (letter, list, price) => list.map(([key, name, colors], i) => ({ key, name, price, on: true,
-  colors: colors.map(([cn, hex], j) => ({ code: `${letter}${pad(i + 1, 3)}_M${pad(j + 1, 2)}`, name: cn, hex })) }));
+  colors: colors.map(([cn, hex], j) => ({ code: `${letter}${pad(i, 3)}_M${pad(j, 2)}`, name: cn, hex })) }));   // v1.3.0 นับจาก 0 ตามเกม
 const DEFAULT_STYLES = mkParts("T", [
   ["notched", "Notched", [["Warm Brown", "#7a4a2c"], ["Light Brown", "#b98a55"], ["Dusky Pink", "#a08088"]]],
   ["classic", "Classic", [["Gray", "#8d8d8b"], ["Black", "#2b2828"], ["Gray-Brown", "#7b6d5f"]]],
@@ -163,6 +166,35 @@ const WOODS = [["Acacia", "อะคาเซีย"], ["Alder", "อัลเ�
 const FLEXES = ["งอได้มาก", "ค่อนข้างงอ", "ยืดหยุ่นมาก", "ยืดหยุ่นพอสมควร", "ยืดหยุ่น", "สะบัดดีเกินคาด", "สะบัดดี", "เด้งเล็กน้อย", "นุ่มนวล", "นุ่มนวลพอดี",
   "ดัดง่าย", "เปราะ", "แข็ง", "แน่น", "แข็งตึง", "แข็งเกร็ง", "ไม่งอ", "ยอมงอเล็กน้อย", "ไม่ยอมงอเลย"];
 const LEN_MIN = 9.5, LEN_MAX = 14.5, LEN_STEP = 0.25;
+// ---- v1.3.0 ไม้เลือกเจ้าของ: 6 นิสัย · ไม้ 1-2 นิสัย (เรียงตาม WOODS) · แกน · ความยืดหยุ่นจากความดื้อ ----
+const TRAITS = { B: "กล้าหาญ", L: "ซื่อสัตย์", W: "ฉลาด", A: "ทะเยอทะยาน", K: "อ่อนโยน", S: "ดื้อรั้น" };
+const WOOD_TRAITS = "WK,KL,AK,SL,BS,WK,BS,WL,LW,AB,WK,BA,KB,SA,AW,AL,LB,SB,SA,KL,BK,LS,BW,AB,AW,KL,WS,LS,BW,BA,LK,WA,BS,WB,WA,WS,KW,AS".split(",");
+const CORE_TRAITS = ["LK", "BW", "AS"];   // ขนหางยูนิคอร์น · ขนนกฟีนิกซ์ · เอ็นหัวใจมังกร
+const QUIZ_FLEX = ["ยืดหยุ่นมาก", "ยืดหยุ่น", "สะบัดดี", "นุ่มนวลพอดี", "แข็ง", "แข็งตึง", "ไม่ยอมงอเลย"];
+const START_LOOK = "T001_M02";   // ไม้ที่ได้ตอนรับ: ทรง Classic สีเทาอมน้ำตาล (ด้ามและทรงอื่นซื้อเป็นสกินที่ร้าน)
+// คลังคำถามตั้งต้น [คำถาม, [[ตัวเลือก, นิสัย], ...]] · แอดมินแก้ได้ที่เมนู Home › ร้านไม้กายสิทธิ์ › ❓ คำถาม
+const DEFAULT_QUESTIONS = [
+  ["เพื่อนโดนกลั่นแกล้งต่อหน้าคุณ คุณจะ…", [["เข้าไปขวางทันที", "B"], ["ไปตามอาจารย์มาช่วย", "L"], ["หาทางให้คนแกล้งเลิกเองโดยไม่ต้องทะเลาะ", "W"], ["จำหน้าไว้ แล้วค่อยเอาคืนทีหลัง", "A"]]],
+  ["คุณเจอประตูลับในปราสาทที่ห้ามเข้า คุณจะ…", [["เปิดเข้าไปเลย", "B"], ["บอกอาจารย์ว่าเจออะไร", "L"], ["ศึกษาอักษรบนประตูก่อน", "W"], ["เก็บไว้เป็นความลับของตัวเอง", "A"]]],
+  ["วิชาที่คุณอยากเรียนที่สุด", [["การป้องกันตัวจากศาสตร์มืด", "B"], ["สมุนไพรศาสตร์", "K"], ["คาถา", "W"], ["ปรุงยา", "A"]]],
+  ["คุณได้เงินมา 100 เกลเลียนโดยไม่คาดคิด", [["แบ่งให้เพื่อนที่ลำบาก", "K"], ["เก็บไว้ ไม่ให้ใครแตะ", "S"], ["ซื้อหนังสือหายาก", "W"], ["ลงทุนให้งอกเงย", "A"]]],
+  ["คุณโดนตำหนิทั้งที่ไม่ได้ทำผิด", [["เถียงจนกว่าจะชนะ", "S"], ["อธิบายด้วยเหตุผลทีละข้อ", "W"], ["ยอมรับไปก่อน แล้วค่อยหาทางแก้", "K"], ["ขอให้เพื่อนที่เห็นมาเป็นพยาน", "L"]]],
+  ["สัตว์วิเศษที่อยากเลี้ยง", [["ฮิปโปกริฟฟ์", "B"], ["นิฟเฟลอร์", "A"], ["มูนคาล์ฟ", "K"], ["นกฮูกแสนรู้", "W"]]],
+  ["เวลาทำงานกลุ่ม คุณมักจะเป็น…", [["คนนำทีม", "A"], ["คนวางแผน", "W"], ["คนคอยช่วยทุกคน", "K"], ["คนทำส่วนของตัวเองให้เสร็จตามสัญญา", "L"]]],
+  ["คืนหนึ่งในป่าต้องห้าม คุณเจอทางแยก", [["ทางมืดที่มีเสียงแปลกๆ", "B"], ["ทางที่มีรอยเท้าคนเดินไปก่อน", "L"], ["หยุดดูดาวเพื่อหาทิศ", "W"], ["ทางที่ไม่เคยมีใครไป", "S"]]],
+  ["คำชมที่คุณอยากได้ยินที่สุด", [["คุณกล้ามาก", "B"], ["คุณไว้ใจได้เสมอ", "L"], ["คุณฉลาดจริงๆ", "W"], ["คุณเก่งที่สุด", "A"]]],
+  ["เพื่อนสนิทโกงข้อสอบ", [["บอกเพื่อนตรงๆ ว่าไม่ถูก", "L"], ["เงียบไว้ ปกป้องเพื่อน", "K"], ["ติวให้ รอบหน้าจะได้ไม่ต้องโกง", "W"], ["เก็บเรื่องนี้ไว้ต่อรองวันหลัง", "A"]]],
+  ["เรียนคาถาใหม่แล้วทำไม่ได้สักที", [["ฝึกทั้งคืนจนกว่าจะได้", "S"], ["กลับไปอ่านทฤษฎีใหม่", "W"], ["ขอให้เพื่อนช่วยดู", "K"], ["ลองใช้จริงในการดวลเลย", "B"]]],
+  ["ของที่คุณจะพกติดตัวเสมอ", [["มีดเงินเล่มเล็ก", "B"], ["ขวดยารักษาแผล", "K"], ["แผนที่", "W"], ["จดหมายจากที่บ้าน", "L"]]],
+  ["คนแปลกหน้าขอให้ช่วยกลางทาง", [["ช่วยทันที", "K"], ["ถามก่อนว่าเป็นใคร มาจากไหน", "W"], ["ช่วย แต่เรียกเพื่อนมาด้วย", "L"], ["ช่วย ถ้าได้อะไรตอบแทน", "A"]]],
+  ["สิ่งที่คุณกลัวที่สุด", [["ถูกลืม ไม่มีใครจำได้", "A"], ["ทำให้คนที่รักผิดหวัง", "L"], ["ความไม่รู้", "W"], ["เป็นคนขี้ขลาด", "B"]]],
+  ["ฤดูที่คุณชอบ", [["ฤดูร้อน", "B"], ["ใบไม้ผลิ", "K"], ["ใบไม้ร่วง", "W"], ["ฤดูหนาว", "S"]]],
+  ["ถ้าใช้ได้คาถาเดียวไปตลอดชีวิต", [["คาถาป้องกัน", "B"], ["คาถารักษา", "K"], ["คาถาเรียกของ", "W"], ["คาถาซ่อนตัว", "A"]]],
+  ["ได้รับคำสั่งที่คุณไม่เห็นด้วย", [["ทำตาม เพราะรับปากไว้แล้ว", "L"], ["ทำแบบของตัวเอง", "S"], ["หาทางที่ดีกว่าแล้วไปเสนอ", "W"], ["ทำตามไปก่อน แต่จำไว้", "A"]]],
+  ["วันหยุดว่างๆ คุณจะ…", [["ออกไปผจญภัยนอกปราสาท", "B"], ["นั่งอ่านหนังสือในห้องสมุด", "W"], ["ดูแลต้นไม้และสัตว์", "K"], ["ฝึกให้เก่งกว่าคนอื่น", "A"]]],
+  ["คุณแพ้การแข่งขัน", [["ขอแข่งใหม่ทันที", "S"], ["แสดงความยินดีกับผู้ชนะ", "K"], ["ดูว่าแพ้เพราะอะไร", "W"], ["สัญญากับตัวเองว่าครั้งหน้าต้องชนะ", "A"]]],
+  ["ของขวัญที่อยากให้คนที่รัก", [["ของที่ทำเองกับมือ", "K"], ["สิ่งที่สัญญาไว้นานแล้ว", "L"], ["หนังสือหายาก", "W"], ["ของที่ดีที่สุดที่หาได้", "A"]]],
+];
 const okCode = (c) => /^[A-Za-z0-9_]{1,15}$/.test(String(c || ""));
 const okRow = (r) => /^[A-Za-z0-9_]{1,31}$/.test(String(r || ""));   // 31 = ความยาวรหัสไอเทมกระเป๋า 40 ลบ "wandskin_"
 function cleanParts(list, defs) {
@@ -192,9 +224,50 @@ function fixConfig() {
     x: num(sh.x), y: num(sh.y), z: num(sh.z), yaw: num(sh.yaw), areaId: String(sh.areaId || ""), set: !!sh.set, radiusM: clampNum(sh.radiusM, 1, 10, 2), on: sh.on !== false };
   cfg.wandStyles = cleanParts(cfg.wandStyles, DEFAULT_STYLES);
   cfg.wandHandles = cleanParts(cfg.wandHandles, DEFAULT_HANDLES);
-  const r = cfg.wandRule && typeof cfg.wandRule === "object" ? cfg.wandRule : {};
-  cfg.wandRule = { mode: r.mode === "random" ? "random" : "buy", cur: r.cur === "s" ? "s" : "g",
-    needForSorting: r.needForSorting !== false, needForEnroll: !!r.needForEnroll };
+  cfg.wandRule = cleanRule(cfg.wandRule);
+  cfg.wandQuiz = cleanQuiz(cfg.wandQuiz);
+}
+/** กติกาไม้ · mode: random = ไม้เลือกเจ้าของ (แบบทดสอบ) · buy = เลือกเอง
+ *  ราคาไม้เลือกเจ้าของ: payBy money (cur g/s × price) หรือ item (item × itemQty) */
+function cleanRule(r) {
+  r = r && typeof r === "object" ? r : {};
+  return { mode: r.mode === "buy" ? "buy" : "random", cur: r.cur === "s" ? "s" : "g", needForEnroll: !!r.needForEnroll,
+    payBy: r.payBy === "item" ? "item" : "money", price: clampInt(r.price, 0, 1000000, 7),
+    item: /^[a-z0-9_]{1,40}$/.test(String(r.item || "")) ? String(r.item) : "", itemQty: clampInt(r.itemQty, 1, 999, 1),
+    lockCast: r.lockCast !== false };
+}
+/** คลังคำถาม: { draw, questions: [{ id, q, opts: [{ t, k }] }] } · k = นิสัย B L W A K S */
+function cleanQuiz(z) {
+  z = z && typeof z === "object" ? z : {};
+  const src = Array.isArray(z.questions) ? z.questions : DEFAULT_QUESTIONS.map(([q, o], i) => ({ id: `q${i + 1}`, q, opts: o.map(([t, k]) => ({ t, k })) }));
+  const seen = new Set();
+  const questions = src.filter((x) => x && typeof x === "object").map((x, i) => {
+    let id = /^[a-z0-9_]{1,24}$/.test(String(x.id || "")) ? String(x.id) : `q${i + 1}`;
+    while (seen.has(id)) id += "x";
+    seen.add(id);
+    const opts = (Array.isArray(x.opts) ? x.opts : []).filter((o) => o && cleanText(o.t) && TRAITS[o.k]).slice(0, 6).map((o) => ({ t: cleanText(o.t), k: String(o.k) }));
+    return { id, q: cleanText(x.q), opts };
+  }).filter((x) => x.q && x.opts.length >= 2).slice(0, 200);
+  return { draw: clampInt(z.draw, 1, 20, 5), questions };
+}
+function cleanText(v) { return String(v == null ? "" : v).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 160); }
+/** v1.3.0: รหัสไม้เก่านับจาก 1 (T001-T008, H001-H014, M01-M03) › เลื่อนลง 1 ให้ตรงกับเกม (ทำครั้งเดียว) */
+const shiftRow = (row) => String(row || "").replace(/([TH])(\d{3})_M(\d{2})/gi, (m, l, a, b) => `${l}${pad(Math.max(0, Number(a) - 1), 3)}_M${pad(Math.max(0, Number(b) - 1), 2)}`);
+function fixCodeBase() {
+  if (cfg.codeBase === 0) return false;
+  const codes = [...cfg.wandStyles, ...cfg.wandHandles].flatMap((x) => x.colors.map((c) => c.code));
+  const old = codes.some((c) => /^[TH]\d{3}_M\d{2}$/i.test(c)) && !codes.some((c) => /^[TH]000_|_M00$/i.test(c));
+  if (old) {
+    for (const x of [...cfg.wandStyles, ...cfg.wandHandles]) for (const c of x.colors) if (/^[TH]\d{3}_M\d{2}$/i.test(c.code)) c.code = shiftRow(c.code);
+    for (const st of Object.values(students)) {
+      if (st && st.wand && typeof st.wand.style === "string" && st.wand.style) st.wand.style = shiftRow(st.wand.style);
+      if (st && st.skin) st.skin = shiftRow(st.skin);
+    }
+    save("students");
+    console.log(`[${RES}] v1.3.0: wand codes moved to start from 0 (T000/H000/M00) like the game`);
+  }
+  cfg.codeBase = 0; save("config");
+  return old;
 }
 const students = store("students", {});   // "c<เลขตัวละคร>" -> { name, year, enrolled: { "1": [วิชา] }, wand: { ..., style: รหัสหน้าตาเดิมของไม้ }, skin: รหัสสกินที่ใส่อยู่ }
 const pending = store("pending", {});     // "c<เลขตัวละคร>" -> { name, from, to, at, why }
@@ -203,6 +276,7 @@ function clampInt(v, lo, hi, d) { const n = Math.trunc(Number(v)); return Number
 function clampNum(v, lo, hi, d) { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; }
 function cleanName(s) { return String(s == null ? "" : s).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60); }
 fixConfig();
+fixCodeBase();
 
 // ---------------------------------------------------------------------
 // ตัวละคร (ผูกข้อมูลกับเลขตัวละคร ไม่ใช่ player id)
@@ -307,12 +381,125 @@ function pay(player, price, cur) {
   if (typeof b.addGalleon !== "function") return { ok: false, msg: "กระเป๋ายังไม่มีเกลเลียน" };
   return b.addGalleon(player, -price) ? { ok: true } : { ok: false, msg: `${curName("g")}ไม่พอ (ต้องใช้ ${price})` };
 }
-/** หอพักเรียกก่อนเปิดลงทะเบียนคัดสรร คืนเหตุผล หรือ "" = ผ่าน */
-function wandGate(player) {
-  if (!cfg.wandRule.needForSorting || wandOf(player)) return "";
-  if (!cfg.shop.set || !cfg.shop.on) return "";   // ร้านยังไม่ตั้ง/ปิดอยู่ = ไม่บังคับ (ไม่งั้นไม่มีใครคัดสรรได้)
-  return `ต้องมีไม้กายสิทธิ์ก่อนเข้าพิธีคัดสรร ไปซื้อที่ร้าน ${cfg.shop.name} ก่อนนะ`;
+const MUGGLE_MSG = "คุณยังไม่ได้คัดสรรบ้าน กรุณาไปคัดสรรบ้านที่ห้องโถงใหญ่ก่อน แล้วค่อยกลับมาหาไม้ของคุณ";
+/** ยังไม่คัดบ้าน = มักเกิ้ล (ไม่มี Portkey_Dormitory = ไม่บังคับ) */
+function isMuggle(player) { return !!dorm() && !houseOf(player); }
+
+// ---- ราคาไม้เลือกเจ้าของ (เงิน หรือ ไอเท็ม) ----
+function itemLabel(id) { const b = bag(); try { const it = b && b.item(id); return it && it.label ? String(it.label) : id; } catch { return id; } }
+function quizPriceText() {
+  const r = cfg.wandRule;
+  if (r.payBy === "item") return r.item ? `${itemLabel(r.item)} × ${r.itemQty}` : "ฟรี";
+  return r.price ? `${r.price} ${curName(r.cur)}` : "ฟรี";
 }
+function canPayQuiz(player) {
+  const r = cfg.wandRule, b = bag();
+  if (r.payBy === "item") {
+    if (!r.item) return true;
+    try { return !!b && b.count(player, r.item) >= r.itemQty; } catch { return false; }
+  }
+  if (!r.price) return true;
+  try { return !!b && (r.cur === "s" ? b.money(player) : (typeof b.galleon === "function" ? b.galleon(player) : 0)) >= r.price; } catch { return false; }
+}
+function payQuiz(player) {
+  const r = cfg.wandRule;
+  if (r.payBy === "item") {
+    if (!r.item) return { ok: true };
+    const b = bag();
+    if (!b || typeof b.take !== "function") return { ok: false, msg: "ร้านปิดอยู่ (ไม่พบ Portkey_Bag)" };
+    if (!canPayQuiz(player)) return { ok: false, msg: "เตรียมเงินให้พอก่อน แล้วค่อยกลับมาให้ไม้เลือกคุณ" };
+    return b.take(player, r.item, r.itemQty) ? { ok: true } : { ok: false, msg: "เตรียมเงินให้พอก่อน แล้วค่อยกลับมาให้ไม้เลือกคุณ" };
+  }
+  const paid = pay(player, r.price, r.cur);
+  return paid.ok ? paid : { ok: false, msg: "เตรียมเงินให้พอก่อน แล้วค่อยกลับมาให้ไม้เลือกคุณ" };
+}
+
+// ---- แบบทดสอบ: เซิร์ฟสุ่มคำถาม เก็บคำตอบที่ถูกต้องไว้เอง ผู้เล่นเห็นแค่ข้อความ ----
+const quizSess = new Map();   // player.id -> { key, qs: [{ id, ks: [นิสัยของแต่ละตัวเลือกตามลำดับที่ส่งไป] }], at }
+function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function bestOf(list, traitsOf, sc) {
+  let top = -1, c = [];
+  list.forEach((x, i) => { const v = [...traitsOf(i)].reduce((n, t) => n + (sc[t] || 0), 0); if (v > top) { top = v; c = [x]; } else if (v === top) c.push(x); });
+  return c[Math.floor(Math.random() * c.length)];
+}
+/** ผลจากคะแนนนิสัย { B, L, W, A, K, S } */
+function quizResult(sc) {
+  const wood = bestOf(WOODS, (i) => WOOD_TRAITS[i] || "", sc), core = bestOf(CORES, (i) => CORE_TRAITS[i] || "", sc);
+  const len = Math.max(LEN_MIN, Math.min(LEN_MAX, Math.round((11.5 + ((sc.A || 0) + (sc.B || 0) - (sc.K || 0)) * 0.5 + (Math.random() - 0.5)) * 4) / 4));
+  const fi = Math.max(0, Math.min(QUIZ_FLEX.length - 1, Math.round(1 + (sc.S || 0) * 1.2 + (Math.random() - 0.5))));
+  const top = Object.keys(TRAITS).sort((a, b) => (sc[b] || 0) - (sc[a] || 0)).slice(0, 2).map((k) => TRAITS[k]);
+  return { wood: wood[1], core, len, flex: QUIZ_FLEX[fi], top };
+}
+function quizStart(player) {
+  const s = stu(player, true);
+  if (!s) return { ok: false, msg: "ตัวละครยังโหลดไม่เสร็จ" };
+  if (!atShop(player)) return { ok: false, msg: "ต้องอยู่ที่ร้านไม้กายสิทธิ์" };
+  if (cfg.wandRule.mode !== "random") return { ok: false, msg: "ร้านนี้ให้เลือกไม้เอง" };
+  if (isMuggle(player)) return { ok: false, msg: MUGGLE_MSG };
+  if (s.wand) return { ok: false, msg: "ไม้ของเธอเลือกเธอไปแล้ว" };
+  if (s.wandResult) return { ok: false, msg: "ไม้เลือกคุณไปแล้ว กดรับไม้ได้เลย" };
+  if (!canPayQuiz(player)) return { ok: false, msg: "เตรียมเงินให้พอก่อน แล้วค่อยกลับมาให้ไม้เลือกคุณ" };
+  const pool = cfg.wandQuiz.questions;
+  if (!pool.length) return { ok: false, msg: "ร้านยังไม่มีคำถาม (แจ้งแอดมิน)" };
+  const picked = shuffle(pool).slice(0, cfg.wandQuiz.draw).map((q) => ({ q, opts: shuffle(q.opts) }));
+  quizSess.set(player.id, { key: keyOf(player), qs: picked.map((x) => ({ id: x.q.id, ks: x.opts.map((o) => o.k) })), at: Date.now() });
+  return { ok: true, questions: picked.map((x) => ({ q: x.q.q, opts: x.opts.map((o) => o.t) })) };
+}
+function quizDone(player, answers) {
+  const ss = quizSess.get(player.id);
+  quizSess.delete(player.id);
+  if (!ss || ss.key !== keyOf(player)) return { ok: false, msg: "แบบทดสอบหมดเวลา เริ่มใหม่อีกครั้ง" };
+  if (!atShop(player)) return { ok: false, msg: "ต้องอยู่ที่ร้านไม้กายสิทธิ์" };
+  const s = stu(player, true);
+  if (!s || s.wand || s.wandResult) return { ok: false, msg: "ไม้ของเธอเลือกเธอไปแล้ว" };
+  const list = Array.isArray(answers) ? answers.map(Number) : [];
+  if (list.length !== ss.qs.length || list.some((a, i) => !Number.isInteger(a) || a < 0 || a >= ss.qs[i].ks.length)) return { ok: false, msg: "ตอบไม่ครบ เริ่มใหม่อีกครั้ง" };
+  const sc = { B: 0, L: 0, W: 0, A: 0, K: 0, S: 0 };
+  list.forEach((a, i) => { sc[ss.qs[i].ks[a]] += 1; });
+  const r = quizResult(sc);
+  s.wandResult = { ...r, at: Date.now() }; save("students");
+  log("school", player, player, { wandResult: wandText(r) });
+  refreshPages();
+  return { ok: true };
+}
+/** กดรับไม้: จ่าย › ได้ไม้ (หน้าตาเริ่มต้น T001_M02) › ปลดคาถา */
+function claimWand(player) {
+  const s = stu(player, true);
+  if (!s) return { ok: false, msg: "ตัวละครยังโหลดไม่เสร็จ" };
+  if (!atShop(player)) return { ok: false, msg: "ต้องอยู่ที่ร้านไม้กายสิทธิ์" };
+  if (s.wand) return { ok: false, msg: "ไม้ของเธอเลือกเธอไปแล้ว" };
+  const r = s.wandResult;
+  if (!r) return { ok: false, msg: "ยังไม่ได้ทำแบบทดสอบ" };
+  const paid = payQuiz(player);
+  if (!paid.ok) return paid;
+  s.wand = { id: "", wood: r.wood, core: r.core, len: r.len, flex: r.flex, image: "", style: START_LOOK, at: Date.now(), top: r.top || [] };
+  delete s.wandResult; s.skin = ""; save("students");
+  endTrial(player);
+  retrySync(player);
+  try { const b = bag(); if (b) b.refreshBag(player); } catch { /* ไม่เป็นไร */ }
+  refreshCast(player);
+  log("school", player, player, { wand: wandText(s.wand), price: quizPriceText() });
+  refreshPages();
+  return { ok: true, msg: `🪄 ได้รับไม้${r.wood} · แกน${r.core} · ${r.len} นิ้ว เข้ากระเป๋าแล้ว (จ่าย ${quizPriceText()})` };
+}
+
+// ---- ไม่มีไม้ = ร่ายเวทไม่ได้ (Portkey_Skills 1.5.0+ api.setCastGate) ----
+function skillsApi() { const k = getApi("Portkey_Skills"); return k && typeof k.setCastGate === "function" ? k : null; }
+/** เหตุผลที่ร่ายไม่ได้ หรือ "" · ร้านยังไม่ตั้ง/ปิด = ไม่ล็อก (ไม่งั้นไม่มีใครได้ไม้) */
+function castGate(player) {
+  if (!cfg.wandRule.lockCast || !cfg.shop.set || !cfg.shop.on || !keyOf(player) || wandOf(player)) return "";
+  return isMuggle(player) ? "ยังไม่ได้คัดสรรบ้าน (มักเกิ้ล)" : `ยังไม่มีไม้กายสิทธิ์ (ไปรับที่ร้าน ${cfg.shop.name})`;
+}
+let skillsOk = false;
+function hookSkills() {
+  const k = skillsApi();
+  skillsOk = false;
+  if (!k) return false;
+  try { skillsOk = !!k.setCastGate(RES, castGate); } catch { skillsOk = false; }
+  return skillsOk;
+}
+function refreshCast(player) { const k = skillsApi(); try { if (k && typeof k.refresh === "function") k.refresh(player); } catch { /* ไม่เป็นไร */ } }
+function refreshCastAll() { for (const p of onlinePlayers()) refreshCast(p); }
 
 // ---------------------------------------------------------------------
 // หน้าตาไม้: รหัส ชื่อ และไอเทมสกินในกระเป๋า
@@ -324,6 +511,8 @@ const rowOfItem = (id) => (String(id || "").startsWith(SKIN_PREFIX) ? String(id)
 const findPart = (list, code) => { for (const x of list) { const c = x.colors.find((k) => sameRow(k.code, code)); if (c) return { part: x, color: c }; } return null; };
 /** ชื่อของรหัสไม้ เช่น "Notched Warm Brown · ด้าม Celestial Blue" (ไม่รู้จัก = รหัสเปล่าๆ) */
 function rowName(row) {
+  const only = findPart(cfg.wandStyles, String(row || ""));   // ไม้พื้นฐาน: มีแต่ทรง ไม่มีด้าม (ไม้เลือกเจ้าของ)
+  if (only) return `${only.part.name} ${only.color.name}`;
   for (const h of cfg.wandHandles) for (const hc of h.colors) {
     const tail = `_${hc.code}`.toUpperCase(), up = String(row || "").toUpperCase();
     if (!up.endsWith(tail)) continue;
@@ -475,11 +664,27 @@ function dropSkin(player, text) {
   toast(player, text);
 }
 /** เงินหรือของเปลี่ยนตอนเปิดหน้าร้านไม้อยู่: ส่งยอดเงินใหม่ให้ทันที */
-const shopBalance = new Map();   // player.id -> ยอดเงินที่หน้าร้านแสดงอยู่
-function sendShop(player) { const v = wandView(player); shopBalance.set(player.id, v.balance); send(player, "pkschool:open", v); }
+const shopBalance = new Map();   // player.id -> ยอดเงิน/จ่ายได้ไหม ที่หน้าร้านแสดงอยู่
+const skinsView = new Set();      // player.id ที่กด "ดูสกินไม้" (มีไม้แล้ว)
+/** หน้าร้านที่ควรเห็น: quiz = หน้ากระดาษไม้เลือกเจ้าของ · wand = ร้านสกิน/เลือกไม้เอง */
+function shopView(player) {
+  const s = stu(player, false);
+  const quiz = cfg.wandRule.mode === "random";
+  if (isMuggle(player) && !(s && s.wand)) return quizView(player, "muggle");
+  if (s && s.wand) return quiz && !skinsView.has(player.id) ? quizView(player, "has") : wandView(player);
+  if (!quiz) return wandView(player);
+  return quizView(player, s && s.wandResult ? "reveal" : "intro");
+}
+function quizView(player, page) {
+  const s = stu(player, false), r = s && s.wandResult;
+  return { mode: "quiz", page, shop: cfg.shop.name, price: quizPriceText(), canPay: canPayQuiz(player), draw: Math.min(cfg.wandQuiz.draw, cfg.wandQuiz.questions.length),
+    msg: page === "muggle" ? MUGGLE_MSG : "", result: r ? { wood: r.wood, core: r.core, len: r.len, flex: r.flex, top: r.top || [] } : null };
+}
+const balSig = (v) => (v.mode === "quiz" ? `q${v.page}${v.canPay}` : `w${v.balance}`);
+function sendShop(player) { const v = shopView(player); shopBalance.set(player.id, balSig(v)); send(player, "pkschool:open", v); }
 function bagChanged(player) {
   checkSkin(player);
-  if (!stopped && player && openAt.get(player.id) === "shop" && wandView(player).balance !== shopBalance.get(player.id)) sendShop(player);
+  if (!stopped && player && openAt.get(player.id) === "shop" && balSig(shopView(player)) !== shopBalance.get(player.id)) sendShop(player);
 }
 /** ของในกระเป๋าเปลี่ยน: สกินที่ใส่อยู่ไม่อยู่แล้ว (ให้คนอื่น/ทิ้ง) = ไม้กลับเป็นแบบเดิม */
 function checkSkin(player) {
@@ -614,6 +819,7 @@ function openPanel(player, id) {
   if (id === "shop") {
     if (!cfg.shop.on || !near(player, cfg.shop)) return toast(player, "ต้องอยู่ที่ร้านไม้กายสิทธิ์", false);
     if (!keyOf(player)) return toast(player, "ตัวละครยังโหลดไม่เสร็จ", false);
+    if (openAt.get(player.id) !== "shop") skinsView.delete(player.id);
     openAt.set(player.id, "shop");
     return sendShop(player);
   }
@@ -682,21 +888,19 @@ function pick(d) {
   return { row: `${s.c.code}_${h.c.code}`.toUpperCase(), price: s.x.price + h.x.price };
 }
 const atShop = (player) => openAt.get(player.id) === "shop" && cfg.shop.on && near(player, cfg.shop);
-const oneOf = (list) => list[Math.floor(Math.random() * list.length)];
 function buyWand(player, d) {
   if (!atShop(player)) return { ok: false, msg: "ต้องอยู่ที่ร้านไม้กายสิทธิ์" };
   const s = stu(player, true);
   if (!s) return { ok: false, msg: "ตัวละครยังโหลดไม่เสร็จ" };
+  if (!s.wand && isMuggle(player)) return { ok: false, msg: MUGGLE_MSG };
+  if (!s.wand && cfg.wandRule.mode === "random") return { ok: false, msg: "ไม้เป็นฝ่ายเลือกเจ้าของ ทำแบบทดสอบที่ร้านก่อน" };
   const p = pick(d);
   if (!p) return { ok: false, msg: "แบบนี้ไม่มีขายแล้ว เลือกใหม่อีกครั้ง" };
   if (d.price !== undefined && Number(d.price) !== p.price) return { ok: false, msg: `ราคาเพิ่งเปลี่ยนเป็น ${p.price} ${curName(cfg.wandRule.cur)} ลองกดซื้ออีกครั้ง` };
   const cur = cfg.wandRule.cur, priceText = `${p.price} ${curName(cur)}`;
   if (!s.wand) {
-    const rnd = cfg.wandRule.mode === "random";
-    const wood = rnd ? oneOf(WOODS) : WOODS.find(([en]) => en === d.wood);
-    const core = rnd ? oneOf(CORES) : CORES.find((c) => c === d.core);
-    const flex = rnd ? oneOf(FLEXES) : FLEXES.find((f) => f === d.flex);
-    const steps = Math.round((LEN_MAX - LEN_MIN) / LEN_STEP), at = rnd ? Math.floor(Math.random() * (steps + 1)) : Math.round((clampNum(d.len, LEN_MIN, LEN_MAX, 11) - LEN_MIN) / LEN_STEP);
+    const wood = WOODS.find(([en]) => en === d.wood), core = CORES.find((c) => c === d.core), flex = FLEXES.find((f) => f === d.flex);
+    const at = Math.round((clampNum(d.len, LEN_MIN, LEN_MAX, 11) - LEN_MIN) / LEN_STEP);
     if (!wood || !core || !flex) return { ok: false, msg: "เลือกชนิดไม้ แกน และความยืดหยุ่นให้ครบก่อน" };
     const paid = pay(player, p.price, cur);
     if (!paid.ok) return paid;
@@ -705,9 +909,10 @@ function buyWand(player, d) {
     endTrial(player);
     retrySync(player, (r) => { if (!r.ok && !r.later) toast(player, `ได้ไม้แล้ว แต่ยังเปลี่ยนหน้าตาไม้ในมือไม่ได้: ${r.msg}`, false); });
     try { const b = bag(); if (b) b.refreshBag(player); } catch { /* ไม่เป็นไร */ }
+    refreshCast(player);
     log("school", player, player, { wand: `${wandText(s.wand)} (${rowName(p.row)})`, price: priceText });
     refreshPages();
-    return { ok: true, msg: rnd ? `🪄 ไม้เลือกคุณแล้ว: ${wandText(s.wand)}` : `🪄 ได้ ${wandText(s.wand)} แล้ว (ดูในกระเป๋า)` };
+    return { ok: true, msg: `🪄 ได้ ${wandText(s.wand)} แล้ว (ดูในกระเป๋า)` };
   }
   // มีไม้แล้ว = ซื้อสกิน
   if (sameRow(s.wand.style, p.row)) return { ok: false, msg: "ไม้ของคุณเป็นแบบนี้อยู่แล้ว" };
@@ -750,7 +955,7 @@ function tryWand(player, d) {
   if (wearOf(player).busy) return no("กำลังเปลี่ยนไม้อยู่ รอสักครู่");
   startTrial(player, p.row, 120000, (r) => { if (openAt.get(player.id) === "shop") send(player, "pkschool:tried", { ok: r.ok, msg: r.msg }); });
 }
-function leavePanel(player) { openAt.delete(player.id); stopTrial(player); }
+function leavePanel(player) { openAt.delete(player.id); skinsView.delete(player.id); quizSess.delete(player.id); stopTrial(player); }
 function reply(player, r) { toast(player, r.msg, r.ok); refreshPanel(player); }
 onClient("pkschool:use", (p, d) => openPanel(p, String(d.id || "")));
 onClient("pkschool:enroll", (p, d) => reply(p, enroll(p, d.subject)));
@@ -758,6 +963,17 @@ onClient("pkschool:promote", (p) => reply(p, promote(p)));
 onClient("pkschool:buy", orderWand);
 onClient("pkschool:try", tryWand);
 onClient("pkschool:close", (p) => leavePanel(p));
+// v1.3.0 ไม้เลือกเจ้าของ
+onClient("pkschool:quizStart", (p) => { const r = quizStart(p); if (r.ok) send(p, "pkschool:quiz", { questions: r.questions }); else reply(p, r); });
+onClient("pkschool:quizDone", (p, d) => { const r = quizDone(p, d.answers); if (!r.ok) toast(p, r.msg, false); refreshPanel(p); });
+onClient("pkschool:quizQuit", (p) => { quizSess.delete(p.id); });
+onClient("pkschool:claim", (p) => {
+  const r = claimWand(p);
+  if (!r.ok) return reply(p, r);
+  openAt.delete(p.id); skinsView.delete(p.id);
+  send(p, "pkschool:done", { msg: r.msg });
+});
+onClient("pkschool:skins", (p) => { if (openAt.get(p.id) !== "shop" || !wandOf(p)) return; skinsView.add(p.id); sendShop(p); });
 // รหัสไม้ที่เกมของผู้เล่นรู้จัก (ไว้ให้แอดมินเทียบชื่อ)
 let gameIds = [];
 onClient("pkschool:wandids", (p, d) => {
@@ -828,14 +1044,13 @@ function registerWithBag() {
 }
 
 // ---------------------------------------------------------------------
-// หอพัก: ต้องมีไม้ก่อนเข้าพิธีคัดสรร
+// หอพัก: v1.3.0 คัดบ้านก่อนแล้วค่อยซื้อไม้ (เลิกบังคับ "ต้องมีไม้ก่อนคัดสรร")
 // ---------------------------------------------------------------------
 let dormOk = false;
 function hookDorm() {
   const d = dorm();
-  dormOk = false;
-  if (!d || typeof d.addGate !== "function") return false;
-  try { d.addGate(RES, wandGate); dormOk = true; } catch { dormOk = false; }
+  dormOk = !!d;
+  try { if (d && typeof d.removeGate === "function") d.removeGate(RES); } catch { /* ไม่เป็นไร */ }
   return dormOk;
 }
 
@@ -855,6 +1070,8 @@ const api = {
   /** ข้อความไม้กายสิทธิ์ หรือ "" */
   wandOf(player) { return wandText(wandOf(player)); },
   hasWand(player) { return !!wandOf(player); },
+  /** ร่ายเวทได้ไหม: "" = ได้ · ข้อความ = เหตุผลที่ไม่ได้ */
+  castBlocked(player) { return castGate(player); },
   isOpen(player) { return isOpen(yearOf(player)); },
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
@@ -870,7 +1087,7 @@ function hookBook() {
 // ---------------------------------------------------------------------
 // เมนู Home (sixski-admin)
 // ---------------------------------------------------------------------
-const PERMS = [["school", "ลงทะเบียนเรียน: จุดลงทะเบียน / หลักสูตร / ช่วงเปิดลง / อนุมัติเลื่อนชั้น"], ["wand", "ร้านไม้กายสิทธิ์: จุดร้าน / ทรงไม้ ด้าม ราคา / แจกสกิน / กติกา"]];
+const PERMS = [["school", "ลงทะเบียนเรียน: จุดลงทะเบียน / หลักสูตร / ช่วงเปิดลง / อนุมัติเลื่อนชั้น"], ["wand", "ร้านไม้กายสิทธิ์: จุดร้าน / ทรงไม้ ด้าม ราคา / แจกสกิน / กติกา / คำถาม / ล้างผล"]];
 const err = (e) => ({ error: e });
 const newId = (p) => p + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
 function npcList() {
@@ -892,10 +1109,15 @@ function regState(player) {
 }
 function wandState(player) {
   if (!can(player, "wand")) return null;
-  return { version: VERSION, shop: cfg.shop, styles: cfg.wandStyles, handles: cfg.wandHandles, rule: cfg.wandRule, npcs: npcList(), ids: gameIds,
-    owners: Object.entries(students).filter(([, s]) => s.wand).map(([k, s]) => ({ key: k, name: s.name || "?", wand: wandText(s.wand), look: rowName(s.skin || s.wand.style || ""), skin: !!s.skin })),
+  const b = bag();
+  let items = [];
+  try { items = b && typeof b.items === "function" ? b.items().filter((x) => x && !String(x.id).startsWith(SKIN_PREFIX)).map((x) => ({ id: x.id, label: x.label || x.id })).slice(0, 600) : []; } catch { items = []; }
+  return { version: VERSION, shop: cfg.shop, styles: cfg.wandStyles, handles: cfg.wandHandles, rule: cfg.wandRule, quiz: cfg.wandQuiz, traits: TRAITS, items, price: quizPriceText(),
+    npcs: npcList(), ids: gameIds, links: { bag: bagOk, dorm: dormOk, skills: skillsOk },
+    owners: Object.entries(students).filter(([, s]) => s.wand || s.wandResult).map(([k, s]) => ({ key: k, name: s.name || "?", wand: wandText(s.wand || s.wandResult), got: !!s.wand,
+      look: s.wand ? rowName(s.skin || s.wand.style || "") : "", skin: !!s.skin })),
     online: onlinePlayers().filter(keyOf).map((p) => ({ key: keyOf(p), name: nameOf(p) || "?" })),
-    links: { bag: bagOk, dorm: dormOk }, sName: curName("s"), gName: curName("g") };
+    sName: curName("s"), gName: curName("g") };
 }
 function cleanYears(a) { return [...new Set((Array.isArray(a) ? a : []).map(Number).filter((y) => y >= 1 && y <= MAX_YEAR))].sort(); }
 function placeAt(spot, actor) {
@@ -1095,22 +1317,51 @@ const WAND_ACT = {
     return `🎁 ให้สกิน ${rowName(row)} กับ ${nameOf(pl)} แล้ว`;
   },
   saveRule(actor, p) {
-    cfg.wandRule = { mode: p.mode === "random" ? "random" : "buy", cur: p.cur === "s" ? "s" : "g",
-      needForSorting: !!p.needForSorting, needForEnroll: !!p.needForEnroll };
-    changed();
-    log("school", actor, null, { wandRule: JSON.stringify(cfg.wandRule) });
-    return "💾 บันทึกกติกาแล้ว";
+    if (p.payBy === "item" && p.item && !/^[a-z0-9_]{1,40}$/.test(String(p.item))) return err("เลือกไอเท็มใหม่อีกครั้ง");
+    cfg.wandRule = cleanRule({ ...cfg.wandRule, ...p });
+    if (p.draw !== undefined) cfg.wandQuiz.draw = clampInt(p.draw, 1, 20, cfg.wandQuiz.draw);
+    changed(); refreshCastAll();
+    log("school", actor, null, { wandRule: JSON.stringify(cfg.wandRule), draw: cfg.wandQuiz.draw });
+    return `💾 บันทึกกติกาแล้ว (ไม้ราคา ${quizPriceText()})`;
   },
+  /** คลังคำถาม: บันทึก 1 ข้อ (id ว่าง = ข้อใหม่) */
+  saveQuestion(actor, p) {
+    const opts = (Array.isArray(p.opts) ? p.opts : []).filter((o) => o && cleanText(o.t));
+    if (!cleanText(p.q)) return err("ใส่คำถามก่อน");
+    if (opts.length < 2) return err("ต้องมีตัวเลือกอย่างน้อย 2 ข้อ");
+    const bad = opts.find((o) => !TRAITS[o.k]);
+    if (bad) return err(`เลือกนิสัยให้ตัวเลือก "${cleanText(bad.t)}"`);
+    const list = cfg.wandQuiz.questions, old = list.find((x) => x.id === p.id);
+    const q = { id: old ? old.id : newId("q").toLowerCase(), q: cleanText(p.q), opts: opts.slice(0, 6).map((o) => ({ t: cleanText(o.t), k: String(o.k) })) };
+    if (old) Object.assign(old, q); else list.push(q);
+    cfg.wandQuiz = cleanQuiz(cfg.wandQuiz); changed();
+    log("school", actor, null, { wandQuestion: q.q });
+    return `💾 บันทึกคำถามแล้ว (คลังมี ${cfg.wandQuiz.questions.length} ข้อ)`;
+  },
+  delQuestion(actor, p) {
+    const list = cfg.wandQuiz.questions, i = list.findIndex((x) => x.id === p.id);
+    if (i < 0) return err("ไม่พบคำถามนี้");
+    if (list.length <= 1) return err("ต้องเหลืออย่างน้อย 1 ข้อ");
+    const [q] = list.splice(i, 1); changed();
+    log("school", actor, null, { delWandQuestion: q.q });
+    return `🗑 ลบคำถามแล้ว (เหลือ ${list.length} ข้อ)`;
+  },
+  resetQuestions(actor) {
+    cfg.wandQuiz = cleanQuiz({ draw: cfg.wandQuiz.draw }); changed();
+    log("school", actor, null, { resetWandQuestions: cfg.wandQuiz.questions.length });
+    return `↩️ ใช้คลังคำถามตั้งต้น ${cfg.wandQuiz.questions.length} ข้อแล้ว`;
+  },
+  /** ล้างผล: ผลแบบทดสอบ + เอาไม้คืน (สกินในกระเป๋ายังอยู่ ไม่คืนเงินอัตโนมัติ) */
   takeWand(actor, p) {
     const s = students[String(p.key || "")];
-    if (!s || !s.wand) return err("คนนี้ไม่มีไม้");
-    const t = wandText(s.wand);
-    s.wand = null; s.skin = ""; save("students");
+    if (!s || (!s.wand && !s.wandResult)) return err("คนนี้ไม่มีไม้หรือผลแบบทดสอบ");
+    const t = wandText(s.wand || s.wandResult), had = !!s.wand;
+    s.wand = null; s.skin = ""; delete s.wandResult; save("students");
     const pl = playerByKey(String(p.key));
-    if (pl) { try { const b = bag(); if (b) b.refreshBag(pl); } catch { /* ไม่เป็นไร */ } }
-    log("school", actor, pl, { takeWand: `${s.name}: ${t}` });
+    if (pl) { quizSess.delete(pl.id); try { const b = bag(); if (b) b.refreshBag(pl); } catch { /* ไม่เป็นไร */ } refreshCast(pl); toast(pl, "แอดมินล้างผลไม้กายสิทธิ์ของคุณแล้ว ไปให้ไม้เลือกใหม่ที่ร้านได้", false); }
+    log("school", actor, pl, { resetWand: `${s.name}: ${t}${had ? "" : " (ยังไม่รับไม้)"}` });
     refreshPages();
-    return `เอาไม้ของ ${s.name} คืนแล้ว (ซื้อใหม่ได้)`;
+    return `ล้างผลของ ${s.name} แล้ว${had ? " (เอาไม้คืนแล้ว สกินในกระเป๋ายังอยู่)" : ""}`;
   },
 };
 
@@ -1146,10 +1397,10 @@ function checkLines(p) {
   const mine = enrolledIn(s, y);
   const nx = nextRound(y);
   const lines = [
-    `Portkey_School v${VERSION} · เมนู Home ${yn(adminOk)} · กระเป๋า ${yn(bagOk)} · บัตรนักเรียน ${yn(!!sid())} · สมุด ${yn(bookOk)} · หอพัก ${yn(dormOk)}`,
+    `Portkey_School v${VERSION} · เมนู Home ${yn(adminOk)} · กระเป๋า ${yn(bagOk)} · บัตรนักเรียน ${yn(!!sid())} · สมุด ${yn(bookOk)} · หอพัก ${yn(dormOk)} · สกิล ${yn(skillsOk)}`,
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ${yearText(y)} · ลงทะเบียน${isOpen(y) ? "เปิดอยู่ ✅" : `ปิดอยู่${nx ? ` (รอบถัดไป ${fmtTime(nx.start)})` : ""}`}`,
     `วิชาที่ลงใน ${yearText(y)}: ${mine.length ? mine.map((n) => (fin && fin.includes(n) ? `${n} ✓` : n)).join(", ") : "ยังไม่ได้ลง"}`,
-    `ไม้กายสิทธิ์: ${wandText(s && s.wand) || "ยังไม่มี"} (หน้าตาไม้พิมพ์ /checkwand)${cfg.wandRule.needForSorting ? " · ต้องมีไม้ก่อนคัดสรร" : ""}`,
+    `ไม้กายสิทธิ์: ${wandText(s && s.wand) || "ยังไม่มี"} (หน้าตาไม้พิมพ์ /checkwand)`,
   ];
   if (k && pending[k]) lines.push(`คำขอเลื่อนชั้น: รอแอดมินอนุมัติ (${yearText(pending[k].from)} → ${yearText(pending[k].to)})`);
   if (can(p, "school") || can(p, "wand")) {
@@ -1162,7 +1413,8 @@ function wandCheckLines(p) {
   const now = look ? String(look.wandStyle || "") : "";
   const lines = [
     `Portkey_School v${VERSION} · เปลี่ยนไม้ได้ ${yn(typeof p.setLook === "function")} · กระเป๋าสกิน ${yn(b && typeof b.registerItemMenu === "function")} · ร้าน ${cfg.shop.set && cfg.shop.on ? "เปิด ✅" : "ยังไม่ตั้งหรือปิดอยู่ ❌"}`,
-    `ไม้ของคุณ: ${wandText(s && s.wand) || "ยังไม่มี"}${s && s.skin ? ` · ใส่สกิน ${rowName(s.skin)}` : ""}`,
+    `ไม้ของคุณ: ${wandText(s && s.wand) || (s && s.wandResult ? `ยังไม่รับ (ไม้เลือกแล้ว: ${wandText(s.wandResult)})` : "ยังไม่มี")}${s && s.skin ? ` · ใส่สกิน ${rowName(s.skin)}` : ""}`,
+    `บ้าน: ${houseOf(p) || (dorm() ? "ยังไม่คัดสรร (มักเกิ้ล)" : "ไม่พบ Portkey_Dormitory")} · ร่ายเวท: ${castGate(p) ? `🔒 ล็อก (${castGate(p)})` : "✅ ได้"}${skillsOk ? "" : " · ⚠️ ไม่พบ Portkey_Skills 1.5.0+ (ล็อกคาถาไม่ได้)"}`,
     `ไม้ที่เกมแสดงตอนนี้: ${!look ? "ตัวละครยังโหลดไม่เสร็จ" : now ? `${rowName(now)} (${now})` : "ไม้พื้นฐาน (ไม่มีรหัส)"}`,
   ];
   if (want !== null) lines.push(`ควรเป็น: ${want || "ไม้พื้นฐาน"} ${look && sameRow(now, want) ? "✅ ตรงกัน" : `❌ ยังไม่ตรง${w && w.error ? ` · ${w.error}` : ""}`}`);
@@ -1216,19 +1468,20 @@ Events.on("hmp:character:loaded", (payload) => {
 // หน้าตาหรือไม้เปลี่ยน (เช่น ไปเปลี่ยนด้ามในเมนูของเกม) = คืนเป็นไม้ของร้าน
 for (const ev of ["playerAppearanceChanged", "playerWandChanged"]) Events.on(ev, (player) => { if (player && wantedRow(player) !== null) queueSync(player, 2500); });
 Events.on("playerConnect", (player) => { setTimeout(() => { if (player && player.connected !== false) pushSpots(player); }, 8000); });
-Events.on("playerDisconnect", (player) => { if (!player) return; const w = wear.get(player.id); if (w) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); wear.delete(player.id); } openAt.delete(player.id); shopBalance.delete(player.id); charId.delete(player.id); charName.delete(player.id); });
+Events.on("playerDisconnect", (player) => { if (!player) return; quizSess.delete(player.id); skinsView.delete(player.id); const w = wear.get(player.id); if (w) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); wear.delete(player.id); } openAt.delete(player.id); shopBalance.delete(player.id); charId.delete(player.id); charName.delete(player.id); });
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 let started = false, retryTimer = null, roundTimer = null;
-const linkText = () => `admin ${adminOk ? "ok" : "MISSING"}, bag ${bagOk ? "ok" : "MISSING"}, studenid ${sid() ? "ok" : "MISSING"}, dormitory ${dormOk ? "ok" : "MISSING"}, book ${bookOk ? "ok" : "waiting"}`;
+const linkText = () => `admin ${adminOk ? "ok" : "MISSING"}, bag ${bagOk ? "ok" : "MISSING"}, studenid ${sid() ? "ok" : "MISSING"}, dormitory ${dormOk ? "ok" : "MISSING"}, skills ${skillsOk ? "ok" : "MISSING"}, book ${bookOk ? "ok" : "waiting"}`;
 function linkMissing() {
   if (!adminOk) registerWithAdmin();
   if (!bagOk) registerWithBag();
   if (!dormOk) hookDorm();
   if (!bookOk) hookBook();
-  return adminOk && bagOk && dormOk;
+  if (!skillsOk) hookSkills();
+  return adminOk && bagOk && dormOk && skillsOk;
 }
 function startUp() {
   if (started) return;
@@ -1248,6 +1501,7 @@ Events.on("resourceStart", (name) => {
   if (name === "Portkey_Bag") setTimeout(registerWithBag, 500);
   if (name === "Portkey_Dormitory") setTimeout(hookDorm, 500);
   if (name === "Portkey_Book") setTimeout(hookBook, 500);
+  if (name === "Portkey_Skills") setTimeout(hookSkills, 500);
 });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
@@ -1255,6 +1509,7 @@ Events.on("resourceStop", (name) => {
   if (name === "Portkey_Bag") bagOk = false;
   if (name === "Portkey_Dormitory") dormOk = false;
   if (name === "Portkey_Book") bookOk = false;
+  if (name === "Portkey_Skills") skillsOk = false;
   if (name !== RES) return;
   stopped = true;
   for (const w of wear.values()) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); }
@@ -1266,12 +1521,14 @@ Events.on("resourceStop", (name) => {
   try { const a = admin(); if (a) { a.unregisterPage(PAGE_REG); a.unregisterPage(PAGE_WAND); } } catch { /* ไม่เป็นไร */ }
   try { const b = bag(); if (b && typeof b.unregisterVirtualItems === "function") b.unregisterVirtualItems(VID); if (b && typeof b.unregisterItemMenu === "function") b.unregisterItemMenu(SKIN_MENU); } catch { /* ไม่เป็นไร */ }
   try { const d = dorm(); if (d && typeof d.removeGate === "function") d.removeGate(RES); } catch { /* ไม่เป็นไร */ }
+  try { const k = skillsApi(); if (k && typeof k.removeCastGate === "function") k.removeCastGate(RES); } catch { /* ไม่เป็นไร */ }
+  skillsOk = false;
   started = false;
 });
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, cfg, students, pending, api, keyOf, yearOf, isOpen, activeRounds, tickRounds, enroll, promote, promoteCheck, buyWand, openPanel, regView, wandView,
-    wandGate, virtualProvider, REG_ACT, WAND_ACT, regState, wandState, checkLines, wandCheckLines, rowName, skinItem, skinMenu, wear, spots, linkMissing, startUp, flushAll,
-    links: () => ({ adminOk, bagOk, dormOk, bookOk }) };
+    quizStart, quizDone, claimWand, quizResult, castGate, shopView, fixCodeBase, DEFAULT_QUESTIONS, START_LOOK, virtualProvider, REG_ACT, WAND_ACT, regState, wandState, checkLines, wandCheckLines, rowName, skinItem, skinMenu, wear, spots, linkMissing, startUp, flushAll,
+    links: () => ({ adminOk, bagOk, dormOk, bookOk, skillsOk }) };
 }

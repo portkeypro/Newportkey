@@ -59,15 +59,36 @@ const PARTS = { styles: [{ key: "notched", name: "Notched", price: 7, on: true, 
 test("หน้าแอดมินร้านไม้: ทุกแท็บวาดได้ แก้ทรง/ด้าม ลองถือ แจกสกิน ส่งค่าครบ", () => {
   const A = loadAdmin("admin-wand.js");
   assert.strictEqual(A.id, "wand");
-  A.def.data({ shop: { name: "Ollivanders", kind: "npc", npc: "GerboldOllivander", radiusM: 2, on: true, set: false }, ...PARTS, rule: { mode: "buy", cur: "g", needForSorting: true, needForEnroll: false },
-    npcs: [["GerboldOllivander", "Ollivander"]], ids: ["Wand_A", "Wand_B"], owners: [{ key: "c1", name: "<i>A</i>", wand: "ไม้โอ๊ก", look: "Notched", skin: true }], online: [{ key: "c1", name: "A" }], links: { bag: true, dorm: false }, sName: "ซิกเกิ้ล", gName: "เกลเลียน" });
+  A.def.data({ shop: { name: "Ollivanders", kind: "npc", npc: "GerboldOllivander", radiusM: 2, on: true, set: false }, ...PARTS, rule: { mode: "random", cur: "g", payBy: "money", price: 7, item: "", itemQty: 1, lockCast: true, needForEnroll: false },
+    quiz: { draw: 5, questions: [{ id: "q1", q: "<b>ชอบ</b>อะไร", opts: [{ t: "กล้า", k: "B" }, { t: "ฉลาด", k: "W" }] }] }, traits: { B: "กล้าหาญ", W: "ฉลาด" }, items: [{ id: "owl_feather", label: "ขนนกฮูก" }], price: "7 เกลเลียน",
+    npcs: [["GerboldOllivander", "Ollivander"]], ids: ["Wand_A", "Wand_B"], owners: [{ key: "c1", name: "<i>A</i>", wand: "ไม้โอ๊ก", look: "Notched", skin: true, got: true }, { key: "c2", name: "B", wand: "ไม้ยู", got: false }], online: [{ key: "c1", name: "A" }], links: { bag: true, dorm: false, skills: false }, sName: "ซิกเกิ้ล", gName: "เกลเลียน" });
   const click = (d) => A.def.click(btn("wd", d)), val = (o) => { for (const [k, v] of Object.entries(o)) A.els[k] = typeof v === "boolean" ? { checked: v } : { value: v }; };
   assert.match(A.def.render(), /ยังไม่ได้ตั้ง/);
   click({ wd: "here" }); assert.deepStrictEqual(A.acts.pop(), ["wand", "shopHere", {}]);
-  for (const t of ["styles", "handles", "rule", "own", "ids"]) { click({ wd: "tab", v: t }); const h = A.def.render(); assert.ok(!/undefined|NaN|\[object/.test(h), t); }
+  for (const t of ["styles", "handles", "rule", "quiz", "own", "ids"]) { click({ wd: "tab", v: t }); const h = A.def.render(); assert.ok(!/undefined|NaN|\[object/.test(h), t); }
   click({ wd: "tab", v: "own" });
   let h = A.def.render();
   assert.ok(h.includes("&#60;i&#62;A") && !h.includes("<i>A"));
+  assert.match(h, /ยังไม่ได้รับไม้/); assert.match(h, /ล้างผล/);
+  click({ wd: "take", key: "c2", name: "B" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "takeWand", { key: "c2" }]);
+  // ⚙️ กติกา: ราคาเป็นไอเท็ม + จำนวนข้อ + ล็อกร่ายเวท
+  click({ wd: "tab", v: "rule" }); h = A.def.render();
+  assert.match(h, /Portkey_Skills 1\.5\.0/); assert.match(h, /ขนนกฮูก/); assert.ok(!/คัดสรรบ้าน<\/label>|needForSorting/.test(h));
+  A.ctx.document.querySelector = (sel) => (sel.includes("wd-mode") ? { value: "random" } : sel.includes("wd-pay") ? { value: "item" } : null);
+  val({ "wd-cur": "g", "wd-price": "9", "wd-item": "owl_feather", "wd-iqty": "2", "wd-draw": "4", "wd-lock": true, "wd-ne": false });
+  click({ wd: "saveRule" });
+  assert.deepStrictEqual(A.acts.pop(), ["wand", "saveRule", { mode: "random", payBy: "item", cur: "g", price: 9, item: "owl_feather", itemQty: 2, draw: 4, lockCast: true, needForEnroll: false }]);
+  // ❓ คำถาม: escape · แก้ · เพิ่ม · ลบ · คืนค่า
+  click({ wd: "tab", v: "quiz" }); h = A.def.render();
+  assert.ok(h.includes("&#60;b&#62;ชอบ") && !h.includes("<b>ชอบ"));
+  click({ wd: "qsel", v: "q1" }); h = A.def.render(); assert.match(h, /แก้คำถาม/);
+  val({ "wd-qq": "ชอบอะไร", "wd-qt-0": "กล้า", "wd-qk-0": "B", "wd-qt-1": " ", "wd-qk-1": "W", "wd-qt-2": "ฉลาด", "wd-qk-2": "W", "wd-qt-3": "", "wd-qk-3": "", "wd-qt-4": "", "wd-qk-4": "", "wd-qt-5": "", "wd-qk-5": "" });
+  click({ wd: "qsave", v: "q1" });
+  assert.deepStrictEqual(A.acts.pop(), ["wand", "saveQuestion", { id: "q1", q: "ชอบอะไร", opts: [{ t: "กล้า", k: "B" }, { t: "ฉลาด", k: "W" }] }]);
+  click({ wd: "qsel", v: "new" }); assert.match(A.def.render(), /คำถามใหม่/);
+  click({ wd: "qdel", v: "q1" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "delQuestion", { id: "q1" }]);
+  click({ wd: "qreset" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "resetQuestions", {}]);
+  click({ wd: "tab", v: "own" });
   val({ "wd-g-key": "c1", "wd-g-style": "T001_M01", "wd-g-handle": "H014_M01" });
   click({ wd: "give" }); assert.deepStrictEqual(A.acts.pop(), ["wand", "giveSkin", { key: "c1", style: "T001_M01", handle: "H014_M01" }]);
   click({ wd: "tab", v: "handles" }); click({ wd: "sel", v: "avian" });
@@ -114,6 +135,43 @@ test("หน้าร้านแบบใหม่ของผู้เล่�
   assert.ok(!/<i>[AB]<\/i>/.test(app.innerHTML));
   L["doc:keydown"]({ code: "KeyQ" }); assert.match(app.innerHTML, /Yew/); assert.match(app.innerHTML, /Twelve and a half inches/);
   fire("sc:data", { ...V, styles: [] }); assert.match(app.innerHTML, /ร้านยังไม่มีไม้ขาย/);
+  L["doc:keydown"]({ key: "Escape" }); assert.deepStrictEqual(sent.pop(), ["sc:close", {}]);
+});
+
+test("หน้าไม้เลือกเจ้าของ: แนะนำ › คำถาม › ไม้กำลังเลือก › เฉลย › รับไม้ · มักเกิ้ล · มีไม้แล้ว · ไฟล์รูปและเสียงครบ", () => {
+  const html = fs.readFileSync(path.join(UI, "wand-quiz.html"), "utf8");
+  for (const [, f] of [...html.matchAll(/url\("([^"]+)"\)/g), ...html.matchAll(/src="((?:img|snd)\/[^"$]+)"/g), ...html.matchAll(/Audio\("([^"]+)"\)/g)]) assert.ok(fs.existsSync(path.join(UI, f)), f);
+  const L = {}, sent = [], timers = [];
+  const pn = { innerHTML: "", className: "", classList: { contains: (c) => pn.className.split(" ").includes(c), add() {}, remove() {} }, querySelectorAll: () => [], appendChild() {} };
+  const ctx = { callEvent: (n, p) => sent.push([n, JSON.parse(p)]), setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout() {}, Date: { now: () => 0 },
+    MutationObserver: class { observe() {} }, Audio: class { play() { return null; } }, addEventListener() {},
+    window: { addEventListener: (n, f) => { L[n] = f; } },
+    document: { body: { appendChild() {} }, createElement: () => ({ style: {}, remove() {} }), getElementById: (id) => (id === "pn" ? pn : { style: {} }), addEventListener: (n, f) => { L["doc:" + n] = f; } } };
+  vm.createContext(ctx); vm.runInContext(html.split("<script>")[1].split("</script>")[0], ctx);
+  assert.deepStrictEqual(sent.shift(), ["sc:ready", {}]);
+  const fire = (n, d) => L[n]({ detail: JSON.stringify(d) }), click = (op, d) => L["doc:click"]({ target: { closest: () => ({ disabled: false, dataset: { op, ...d } }) } });
+  const D = { mode: "quiz", page: "intro", price: "7 เกลเลียน", canPay: false, draw: 5, result: null };
+  fire("sc:data", D); assert.match(pn.innerHTML, /ยินดีต้อนรับ/);
+  click("page", { v: "1" }); assert.match(pn.innerHTML, /ไม้ต่างหากที่เลือกพ่อมด/);
+  click("page", { v: "2" }); assert.match(pn.innerHTML, /เตรียมเงินให้พอก่อน/); assert.match(pn.innerHTML, /data-op="start" disabled/);
+  fire("sc:data", { ...D, canPay: true }); assert.ok(!/เตรียมเงิน/.test(pn.innerHTML), "ได้เงินแล้ววาดหน้าเดิมใหม่"); assert.match(pn.innerHTML, /7 เกลเลียน/);
+  click("start"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "quizStart" }]);
+  fire("sc:quiz", { questions: [{ q: "<b>Q1</b>", opts: ["ก1", "ข1"] }, { q: "Q2", opts: ["ก2", "ข2", "ค2"] }] });
+  assert.match(pn.innerHTML, /ข้อ 1 จาก 2/); assert.ok(pn.innerHTML.includes("&lt;b&gt;Q1") && !pn.innerHTML.includes("<b>Q1"));
+  assert.strictEqual(pn.className, "panel quizp", "หน้าคำถามไม่มีเสียง");
+  click("pick", { v: "1" }); assert.match(pn.innerHTML, /ข้อ 2 จาก 2/);
+  click("pick", { v: "2" }); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "quizDone", answers: [1, 2] }]);
+  assert.match(pn.innerHTML, /ไม้กำลังเลือกคุณ/);
+  const R = { ...D, canPay: true, page: "reveal", result: { wood: "เอโบนี", core: "เอ็นหัวใจมังกร", len: 13, flex: "แข็ง", top: ["กล้าหาญ", "ฉลาด"] } };
+  ctx.Date.now = () => 1000; fire("sc:data", R);
+  assert.match(pn.innerHTML, /ไม้กำลังเลือกคุณ/, "รอให้ครบ 5.5 วิ ก่อนเฉลย");
+  const t = timers.filter(([, ms]) => ms === 4500).pop(); assert.ok(t); ctx.Date.now = () => 6000; t[0]();
+  assert.match(pn.innerHTML, /เอโบนี/); assert.match(pn.innerHTML, /ความยืดหยุ่น/); assert.match(pn.innerHTML, /กล้าหาญและฉลาด/);
+  click("claim"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "claim" }]);
+  fire("sc:msg", { msg: "เตรียมเงินให้พอก่อน", ok: false }); assert.match(pn.innerHTML, /รับไม้/);
+  fire("sc:data", { ...D, page: "muggle" }); assert.match(pn.innerHTML, /ห้องโถงใหญ่/);
+  fire("sc:data", { ...D, page: "has" }); assert.match(pn.innerHTML, /เลือกเธอไปแล้ว/);
+  click("skins"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "skins" }]);
   L["doc:keydown"]({ key: "Escape" }); assert.deepStrictEqual(sent.pop(), ["sc:close", {}]);
 });
 
