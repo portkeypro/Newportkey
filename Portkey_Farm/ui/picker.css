@@ -39,7 +39,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 .empty { padding: 14px 6px; text-align: center; font-size: 19px; color: #6e4f30; }
 .det { position: relative; padding: 6px 22px 4px 4px; }
 .top { display: flex; gap: 14px; align-items: center; }
-.pic { width: 104px; height: 146px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(60,30,10,.35)); }
+.picw { flex: none; width: 150px; height: 190px; display: grid; place-items: center; overflow: hidden; }   /* v3.5.1 รูปต้นใหญ่ขึ้น */
+.pic { width: 150px; height: 190px; object-fit: contain; transform: scale(1.2); filter: drop-shadow(0 4px 6px rgba(60,30,10,.35)); }
 .tr { flex: 1; min-width: 0; }
 .pn { font-size: 30px; margin-bottom: 6px; }
 .sz { font-size: 16px; vertical-align: middle; padding: 2px 10px; border-radius: 10px; background: #6b4527; color: #f7e6c4; margin-left: 6px; }

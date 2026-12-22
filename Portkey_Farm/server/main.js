@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.5.0";
+const VERSION = "3.5.1";   // v3.5.1 หน้าต่างปลูก: บอกสาเหตุที่ลงได้ไม่ครบ · รูปต้นใหญ่ขึ้น
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -833,7 +833,16 @@ function plantPlan(player, pt, t, fert, mana) {
   else if (byOwn < 1) why = `ปลูกได้สูงสุด ${t.maxPerPlayer} ต้นต่อคน`;
   else if (byTotal < 1) why = "ต้นไม้ในเซิร์ฟเต็มแล้ว";
   else if (fert && ferts < 1) why = "ไม่มีปุ๋ยนี้";
-  return { n: Math.max(0, n), free, seeds, cost, why };
+  // v3.5.1 ลงได้ไม่ครบทุกช่อง: บอกสาเหตุจริง (ตัวที่น้อยที่สุด)
+  let lim = "";
+  if (n >= 1 && n < free) {
+    if (seeds === n) lim = `มีเมล็ด ${seeds} เมล็ด`;
+    else if (byOwn === n) lim = `ปลูกได้สูงสุด ${t.maxPerPlayer} ต้นต่อคน ปลูกอยู่ ${ownedOf(player, t)}`;
+    else if (byMana === n) lim = `มานาพอปลูก ${byMana} ต้น`;
+    else if (byTotal === n) lim = `ต้นไม้ในเซิร์ฟใกล้เต็ม (สูงสุด ${settings.maxTotal} ต้น)`;
+    else if (ferts === n) lim = `มีปุ๋ย ${ferts} ถุง`;
+  }
+  return { n: Math.max(0, n), free, seeds, cost, why, lim };
 }
 function fertViews(player) {
   const view = itemViews();
@@ -869,7 +878,7 @@ function pickerData(player, pt, mana) {
     const yields = [...new Set((t.yields || []).map((y) => y.itemId).filter(Boolean))].map((id) => { const y = view(id, 0), pct = Math.max(...t.yields.filter((x) => x.itemId === id).map(yieldPct)); return { itemId: id, label: y.label, icon: y.icon, image: y.image, pct }; });
     seeds.push({ key: t.id, name: t.name, size: t.size, sizeTh: SIZE_TH[t.size], ...v, image: v.image || pic(t.seedImage),
       pickImage: pic(t.yieldImage) || ((t.yields || [])[0] ? view(t.yields[0].itemId, 0).image || "" : ""),   // v3.5.0 ใช้รูปต้นในตาราง (รูปเดียวกับการ์ดเติบโต)
-      yields, free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, stages: growStages(t), sec: Math.round(t.stages.reduce((a, st) => a + (st.sec || 0), 0)) });
+      yields, free: pl.free, max: pl.n, cost: pl.cost, why: pl.why, lim: pl.lim, stages: growStages(t), sec: Math.round(t.stages.reduce((a, st) => a + (st.sec || 0), 0)) });
   }
   seeds.sort((a, b) => (a.why ? 1 : 0) - (b.why ? 1 : 0));
   const fv = fertViews(player).filter((f) => f.count > 0);   // ไม่มีในกระเป๋า = ไม่ขึ้นช่อง
