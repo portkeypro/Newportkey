@@ -275,12 +275,18 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
       ings: [{ id: "horklump", n: 1, label: "น้ำเห็ดฮอร์กลัมป์", icon: "🍄", item: "bait_horklump", img: "/Portkey_Bag/ui/img/items/h.webp" }, { id: "dittany", n: 2, label: "ใบดิตทานี", icon: "🌿", item: "ing_dittany", img: "" }],
       def: { ings: "น้ำเห็ดฮอร์กลัมป์ ×1 · ใบดิตทานี ×1", secs: 60, yield: 1, fx: "เลือด +400" }, changed: true },
       { id: "felix", label: "ยาเฟลิกซ์", en: "Felix", icon: "🍀", off: true, secs: 300, yield: 1, effects: {}, fx: "", ings: [{ id: "lacewing", n: 1, label: "แมลง", icon: "🪰", item: "bait_lacewing", img: "" }], def: null, changed: false }],
-    isearch: { q: "", total: 30, list: [["food_apple", "แอปเปิล", "🍎", ""], ["ing_dittany", "ใบดิตทานี", "🌿", ""]] } });
+    bagCats: [["potioning", "วัตถุดิบปรุงยา", "🌿"], ["other", "อื่น ๆ", "📦"]], bagItems: [["food_apple", "แอปเปิล", "🍎", "", "other"], ["ing_dittany", "ใบดิตทานี", "🌿", "fw://resources/Portkey_Fishing/ui/img/d.webp", "potioning"]] });
   reg.potion.click(ev("tab", { v: "recipe" }));
   const h5 = reg.potion.render();
-  assert.ok(h5.includes("📜 สูตร") && h5.includes("น้ำเห็ดฮอร์กลัมป์ ×1") && h5.includes("ใบดิตทานี ×2") && h5.includes("ค่าเดิม (ตามเกม)") && h5.includes("แอปเปิล") && h5.includes("กลับเป็นค่าเดิม") && h5.includes("⛔"), "recipe tab");
+  assert.ok(h5.includes("📜 สูตร") && h5.includes("น้ำเห็ดฮอร์กลัมป์ ×1") && h5.includes("ใบดิตทานี ×2") && h5.includes("ค่าเดิม (ตามเกม)") && h5.includes("แอปเปิล") && h5.includes('data-pp-isel="1" data-search="1"') && h5.includes("<optgroup") && h5.includes("✓ ใบดิตทานี") && h5.includes("✎ ชื่อไทย") && h5.includes("width:84px") && h5.includes("กลับเป็นค่าเดิม") && h5.includes("⛔"), "recipe tab");
   acts.length = 0; ctx.window.SX.askText = (t, sub, cur, fn) => { asked = fn; };
-  reg.potion.click(ev("radd", { v: "food_apple" }));
+  assert.strictEqual(reg.potion.change({ target: { dataset: { ppIsel: "1" }, value: "food_apple" } }), true);
+  assert.strictEqual(reg.potion.change({ target: { dataset: {}, value: "x" } }), false);
+  reg.potion.click(ev("rcat", { v: "potioning" }));
+  const h6 = reg.potion.render();
+  assert.ok(!h6.includes("<optgroup") && !h6.includes(">แอปเปิล (") && h6.includes("ใบดิตทานี (ing_dittany)"), "category filter");
+  reg.potion.click(ev("rname", { k: "label" })); asked("ยาใหม่");
+  reg.potion.click(ev("rname", { k: "en" })); assert.strictEqual(asked(""), false);
   reg.potion.click(ev("ringn", { k: "dittany", v: "1" }));
   reg.potion.click(ev("ringask", { k: "horklump", v: "1", l: "x" })); asked("5");
   reg.potion.click(ev("rnum", { k: "secs" })); asked("30");
@@ -288,13 +294,12 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   reg.potion.click(ev("rcure"));
   reg.potion.click(ev("roff"));
   reg.potion.click(ev("rreset")); asked();
-  reg.potion.click(ev("rq", { v: "" }));
   reg.potion.click(ev("rsel", { v: "felix" }));
   assert.ok(reg.potion.render().includes("ไม่มีค่าเดิม"), "felix selected");
   reg.potion.click(ev("roff"));
-  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["recipeEdit", { id: "wiggenweld", addItem: "food_apple" }], ["recipeEdit", { id: "wiggenweld", ing: "dittany", n: 1 }], ["recipeEdit", { id: "wiggenweld", ing: "horklump", n: 5 }],
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["recipeEdit", { id: "wiggenweld", addItem: "food_apple" }], ["recipeEdit", { id: "wiggenweld", label: "ยาใหม่" }], ["recipeEdit", { id: "wiggenweld", ing: "dittany", n: 1 }], ["recipeEdit", { id: "wiggenweld", ing: "horklump", n: 5 }],
     ["recipeEdit", { id: "wiggenweld", secs: 30 }], ["recipeEdit", { id: "wiggenweld", mana: -10 }], ["recipeEdit", { id: "wiggenweld", cure: true }], ["recipeEdit", { id: "wiggenweld", off: true }], ["recipeEdit", { id: "wiggenweld", reset: true }],
-    ["itemSearch", { q: "" }], ["recipeEdit", { id: "felix", off: false }]]));
+    ["recipeEdit", { id: "felix", off: false }]]));
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
   reg.potion.click(ev("tab", { v: "fx" }));
