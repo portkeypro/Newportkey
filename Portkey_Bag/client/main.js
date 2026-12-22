@@ -35,15 +35,41 @@ function stopAnim() {
   if (hold) setTimeout(holdPose, 150);   // v2.10.0 ท่าอื่นจบ = กลับไปท่าถือ
 }
 // ---------------------------------------------------------------------
-// v2.10.0 ถือของค้าง: ของติดมือ เดินได้ (ไม่ล็อกตัว) · กด X เลิกถือ · ป้ายเล็กกลางล่างจอ
+// v2.10.0 ถือของค้าง: ของติดมือ เดินได้ (v2.10.2 หยุดท่าถือตอนกดเดิน) · กด X เลิกถือ · ป้ายเล็กกลางล่างจอ
 // ---------------------------------------------------------------------
 let hold = null;            // { label, icon, image, clips }
 let holdView = null;
+let holdPosed = false;      // v2.10.2 กำลังเล่นท่าถืออยู่ (ท่าทั้งตัว = ตัวเกมล็อกไม่ให้เดิน)
+let holdStill = 0, holdTimer = null;
 function holdPose() {
   if (!hold || animating) return;
   for (const clip of hold.clips || []) {
-    try { if (LocalPlayer.playClip(clip, { loop: true })) return; } catch { /* ลองท่าถัดไป */ }
+    try { if (LocalPlayer.playClip(clip, { loop: true })) { holdPosed = true; holdStill = 0; return; } } catch { /* ลองท่าถัดไป */ }
   }
+}
+// v2.10.2 ถือแล้วเดินได้: กดปุ่มเดิน = หยุดท่าถือ (ของยังติดมือ เดินด้วยท่าเดินปกติ) · ยืนนิ่งครึ่งวินาที = กลับท่าถือ
+const HOLD_MOVE_KEYS = ["w", "a", "s", "d", "space", "spacebar"];
+const HOLD_TICK = 100, HOLD_STILL_MS = 500;
+function holdMoving() {
+  for (const k of HOLD_MOVE_KEYS) { try { if (Key.isDown(k)) return true; } catch { /* ชื่อคีย์นี้ใช้ไม่ได้ */ } }
+  return false;
+}
+function holdTick() {
+  if (!hold) return holdWatch(false);
+  if (animating) { holdPosed = false; holdStill = 0; return; }   // ท่ากิน/ดื่มเล่นอยู่ จบแล้ว stopAnim พากลับท่าถือเอง
+  if (holdMoving()) {
+    holdStill = 0;
+    if (holdPosed) { holdPosed = false; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+    return;
+  }
+  if (holdPosed) return;
+  holdStill += HOLD_TICK;
+  if (holdStill >= HOLD_STILL_MS) holdPose();
+}
+function holdWatch(on) {
+  if (holdTimer !== null) { clearInterval(holdTimer); holdTimer = null; }
+  holdPosed = false; holdStill = 0;
+  if (on) holdTimer = setInterval(holdTick, HOLD_TICK);
 }
 function holdChip(on) {
   if (holdView !== null) { try { Web.destroyView(holdView); } catch { /* ปิดไปแล้ว */ } holdView = null; }
@@ -58,12 +84,13 @@ Events.on("pkbag:hold", (raw) => {
   const d = parse(raw) || {};
   const had = !!hold;
   if (!d.on) {
-    hold = null; holdChip(false);
+    hold = null; holdChip(false); holdWatch(false);
     if (had && !animating) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
     return;
   }
   hold = { label: d.label || "", icon: d.icon || "", image: d.image || "", clips: Array.isArray(d.clips) ? d.clips : [] };
   holdChip(true);
+  holdWatch(true);
   setTimeout(holdPose, 250);
 });
 function onHoldKey() { if (hold && !view && !adminOpen && !shopOpen) Events.emitServer("pkbag:holdStop", {}); }
@@ -265,5 +292,5 @@ Events.on("resourceStop", (name) => {
   clearInterval(helloTimer);
   closeView(false);
   stopAnim();
-  hold = null; holdChip(false);
+  hold = null; holdChip(false); holdWatch(false);
 });

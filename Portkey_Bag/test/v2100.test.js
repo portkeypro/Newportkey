@@ -1,4 +1,4 @@
-// เทส v2.10.0 ถือของค้าง (กด X เลิกถือ) + ปุ่มสูงสุดตอนทิ้ง: node Portkey_Bag/test/v2100.test.js
+// เทส v2.10.0 ถือของค้าง (กด X เลิกถือ) · v2.10.2 ถือแล้วเดินได้ + ปุ่มสูงสุดตอนทิ้ง: node Portkey_Bag/test/v2100.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const ROOT = path.join(__dirname, "..");
 let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info === undefined ? "" : JSON.stringify(info)); } };
@@ -94,6 +94,31 @@ function boot() {
   await page.waitForTimeout(100);
   const dr = (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:drop").pop();
   ok("drop sends 37", dr && dr[1].qty === 37, dr);
+  // ---- v2.10.2 client: ถือแล้วเดินได้ (จำลอง API เกม) ----
+  {
+    const handlers = {}, calls = [], down = new Set(); let tick = null, posing = null;
+    const rec = (n) => (...x) => { calls.push([n, ...x]); return true; };
+    const ctx = { console: { log() {}, warn() {}, error() {} }, setTimeout: (f) => { f(); return 1; }, clearTimeout() {}, setInterval: (f) => { tick = f; return 7; }, clearInterval: (id) => { if (id === 7) tick = null; }, JSON, Math, Number, Date, Object, String, Array,
+      Events: { on: (e, fn) => { handlers[e] = fn; }, emit: rec("emit"), emitServer: rec("emitServer") }, Key: { bind() {}, unbind() {}, isDown: (k) => down.has(k) }, Game: { notify() {} }, Web: { createView: () => 1, destroyView() {}, emit() {}, on() {} },
+      LocalPlayer: { stopPlayerInput: rec("stopInput"), restorePlayerInput: rec("restoreInput"), playClip: (c) => { posing = c; calls.push(["playClip", c]); return true; }, stopEmote: () => { posing = null; calls.push(["stopEmote"]); return true; } } };
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "client", "main.js"), "utf8"), ctx);
+    const run = (n) => { for (let i = 0; i < n; i++) tick && tick(); };
+    handlers["pkbag:hold"](JSON.stringify({ on: true, label: "ดอกกุหลาบ", clips: [CLIP] }));
+    ok("client hold: pose starts + watcher on", posing === CLIP && !!tick);
+    down.add("w"); run(1);
+    ok("press W: pose stops so the player can walk", posing === null);
+    run(10);
+    ok("keep walking: pose stays off", posing === null);
+    down.clear(); run(3);
+    ok("stand still < 0.5 s: still no pose", posing === null);
+    run(3);
+    ok("stand still 0.5 s: pose comes back", posing === CLIP);
+    down.add("space"); run(1);
+    ok("jump (space) also stops the pose", posing === null);
+    down.clear(); run(6);
+    handlers["pkbag:hold"](JSON.stringify({ on: false }));
+    ok("hold off: watcher stopped + pose stopped", tick === null && posing === null);
+  }
   ok("no page errors", errs.length === 0, errs);
   await b.close();
   console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
