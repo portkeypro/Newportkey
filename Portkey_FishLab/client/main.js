@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งผู้เล่น) v1.1.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
+// Portkey_FishLab (ฝั่งผู้เล่น) v1.2.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
 //  ในฉาก: เส้นโค้งทางลอย + 3 จุด (💧 น้ำ สีฟ้า · ⛰ สูงสุด สีขาว · ✋ มือ สีทอง) · คลิกจุด = เลือก
 //  จุดที่เลือก: ลูกศร แดง = หน้า/หลัง · เขียว = ซ้าย/ขวา · น้ำเงิน = ขึ้น/ลง · วงทอง = หันปลา · ล้อเมาส์ = ขนาด
 //  v1.1.0 วงแดงตั้งตรง = ตะแคงปลา · เสียงตามช่วง (หน้า sound.html มองไม่เห็น) · ท่าตอนปลาถึงมือ (LocalPlayer.playClip)
@@ -214,7 +214,7 @@
   }
   function panel() {
     if (!gz || gz.view === null || !gz.ready) return;
-    Web.emit(gz.view, "g:state", { defaults: gz.defaults || null, cfg: gz.cfg, sel: gz.sel, models: gz.models, eases: gz.eases, walk: !!gz.walk, hover: gz.hover || "", drag: !!gz.drag, cam: !!gz.camLook, playing: !!gz.playing, setId: gz.setId, sets: gz.sets || [], poses: gz.poses || [], soundFiles: gz.soundFiles || [] });
+    Web.emit(gz.view, "g:state", { defaults: gz.defaults || null, cfg: gz.cfg, sel: gz.sel, models: gz.models, eases: gz.eases, walk: !!gz.walk, hover: gz.hover || "", drag: !!gz.drag, cam: !!gz.camLook, playing: !!gz.playing, setId: gz.setId, sets: gz.sets || [], poses: gz.poses || [], soundFiles: gz.soundFiles || [], fxSets: gz.fxSets || [], effects: !!gz.effects });
   }
 
   // ---- 🚶 เดิน / 🖱️ คลิก-ลาก ----
@@ -257,7 +257,7 @@
     gz.eases = d.eases || gz.eases || ["line", "slow", "hang"];
     gz.playing = !!d.playing;
     if (d.defaults) gz.defaults = d.defaults;
-    for (const k of ["setId", "sets", "poses", "soundFiles"]) if (d[k] !== undefined) gz[k] = d[k];
+    for (const k of ["setId", "sets", "poses", "soundFiles", "fxSets", "effects"]) if (d[k] !== undefined) gz[k] = d[k];
   }
   function start(d) {
     if (gz) { apply(d); panel(); draw(); return; }
