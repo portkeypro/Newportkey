@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "2.1.1";
+const VERSION = "2.1.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
