@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_FishLab v1.0.0: หน้าใสทั้งจอรับเมาส์ (ลากในฉาก) + แผงปรับด้านขวา -->
+<!-- Portkey_FishLab v1.1.0 (ชุด · วงแดงตะแคง · ท่า · เสียง): หน้าใสทั้งจอรับเมาส์ (ลากในฉาก) + แผงปรับด้านขวา -->
 <link rel="stylesheet" href="/Portkey_Bag/ui/theme.css">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: Sarabun, Tahoma, sans-serif; color: #e9e2cf; user-select: none; }
@@ -34,6 +34,14 @@
   .camtip { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px; background: rgba(15,37,57,.9); border: 1px solid #d9b46a; color: #f3d58e; display: none; }
   body.cam .camtip { display: block; }
   .dim { opacity: .45; pointer-events: none; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chips .b { padding: 5px 8px; font-size: 12.5px; }
+  .ask { display: none; grid-template-columns: 1fr auto auto; gap: 5px; }
+  .ask.sh { display: grid; }
+  input[type=text] { min-width: 0; padding: 6px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font: inherit; font-size: 13px; }
+  .snd { border: 1px solid #2c4658; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 5px; }
+  .snd .hd { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #f3d58e; }
+  .empty { font-size: 12px; color: #9fb3bf; }
 </style>
 </head>
 <body>
@@ -44,6 +52,14 @@
   <h2>🧪 ทดลองปลาลอย</h2>
   <div class="sub">คลิกจุดในฉากเพื่อเลือก แล้วลากลูกศรย้ายจุด · ค่าทั้งหมดนับจากตัวคุณและทิศที่หัน (ทิศน้ำ)</div>
   <div class="mode" id="mode"></div>
+  <div class="sec">📚 ชุด <span class="sub">(กดเลือกชุดที่จะปรับ)</span></div>
+  <div class="chips" id="sets"></div>
+  <div class="three">
+    <button class="b" data-op="askNew">＋ ชุดใหม่</button>
+    <button class="b" data-op="askRename">✏️ เปลี่ยนชื่อ</button>
+    <button class="b bad" data-op="setDel">🗑 ลบชุด</button>
+  </div>
+  <div class="ask" id="ask"><input type="text" id="askIn" maxlength="30" placeholder="ชื่อชุด เช่น A ใหญ่"><button class="b ok" data-op="askOk">ตกลง</button><button class="b" data-op="askNo">✖</button></div>
   <div class="sec">📍 จุดที่ปรับ</div>
   <div class="three" id="pts"></div>
   <div class="sec">🐟 ตัวปลา</div>
@@ -52,6 +68,13 @@
   <div class="sec">🌊 การลอย</div>
   <div class="three" id="eases"></div>
   <div id="flySl"></div>
+  <div class="sec">🙌 ท่าตอนถึงมือ</div>
+  <div class="chips" id="poses"></div>
+  <div class="ask" id="clipRow"><input type="text" id="clipIn" maxlength="330" placeholder="/Game/Animation/...anm.xxx_anm"><button class="b ok" data-op="clipOk">ใช้ท่านี้</button><span></span></div>
+  <div id="holdSl"></div>
+  <button class="b" data-op="pose">▶ ลองท่า</button>
+  <div class="sec">🔊 เสียง <span class="sub">(เล่นจนจบไฟล์)</span></div>
+  <div id="sounds"></div>
   <div class="sec"></div>
   <button class="b ok" data-op="play" id="playBtn">▶ เล่นดู</button>
   <div class="two">
@@ -59,13 +82,14 @@
     <button class="b" data-op="reset">↩ ค่าเริ่มต้น</button>
   </div>
   <div class="two">
-    <button class="b ok" data-op="save">💾 บันทึก</button>
+    <button class="b ok" data-op="save">💾 บันทึกชุดนี้</button>
     <button class="b bad" data-op="cancel">✖ ยกเลิก</button>
   </div>
   <div class="keys">
     <kbd>Tab</kbd> สลับ 🚶 เดิน / 🖱️ คลิก-ลาก<br>
     ลาก <b style="color:#ff6a6a">แดง</b> หน้า/หลัง · <b style="color:#6aff7a">เขียว</b> ซ้าย/ขวา · <b style="color:#6a8cff">น้ำเงิน</b> ขึ้น/ลง<br>
-    ลาก <b style="color:#f3d58e">วงทอง</b> หันปลา · <kbd>ล้อเมาส์</kbd> ขนาดปลา<br>
+    ลาก <b style="color:#f3d58e">วงทอง</b> หันปลา · <b style="color:#ff6a6a">วงแดง</b> ตะแคงปลา<br>
+    <kbd>ล้อเมาส์</kbd> ขนาดปลา<br>
     <kbd>Shift</kbd> ค้าง = ลากช้า · คลิกขวาค้าง = หมุนกล้อง<br>
     <kbd>Enter</kbd> บันทึก · <kbd>Backspace</kbd> ยกเลิก
   </div>
@@ -82,6 +106,9 @@
   const EASE = { line: "คงที่", slow: "ช้าลงตอนท้าย", hang: "ค้างกลางอากาศ" };
   // [คีย์, ชื่อ, ต่ำสุด, สูงสุด, ทีละ, หน่วยแสดง]
   const FISH = [["scale", "ขนาด", 0.2, 5, 0.05, (v) => `×${v}`], ["pitch", "ก้ม/เงย", -180, 180, 1, (v) => `${v}°`], ["roll", "ตะแคง", -180, 180, 1, (v) => `${v}°`], ["yaw", "หัน", -180, 180, 1, (v) => `${v}°`]];
+  const HOLD = [["holdMs", "ค้างที่มือ", 0, 8000, 100, (v) => `${(v / 1000).toFixed(1)} วิ`]];
+  const MOM = { start: "💦 โผล่จากน้ำ", peak: "💨 ผ่านจุดสูงสุด", end: "✨ ถึงมือ" };
+  let asking = "";
   const FLY = [["ms", "เวลาลอย", 500, 8000, 100, (v) => `${(v / 1000).toFixed(1)} วิ`], ["hang", "ค้างกลางอากาศ", 0, 0.95, 0.05, (v) => v], ["wiggle", "ปลาดิ้นส่าย", 0, 45, 1, (v) => `${v}°`], ["stepMs", "ความลื่น", 16, 100, 1, (v) => `${v} ms`]];
   let sliding = "", slideT = 0, slideTm = null;
   function sliders(list) {
@@ -99,28 +126,51 @@
     $("pts").innerHTML = ["start", "peak", "end"].map((k) => { const p = c[k] || {}; return `<button class="b pt${st.sel === k ? " on" : ""}" data-op="sel" data-v="${k}">${PT[k]}<small>หน้า ${p.f} · ขวา ${p.r} · สูง ${p.u}</small></button>`; }).join("");
     $("models").innerHTML = st.models.map((m) => `<button class="b${c.model === m ? " on" : ""}" data-op="model" data-v="${m}">แบบ ${esc(m)}</button>`).join("");
     $("eases").innerHTML = st.eases.map((e) => `<button class="b${c.ease === e ? " on" : ""}" data-op="set" data-ease="${e}">${esc(EASE[e] || e)}</button>`).join("");
-    if (!sliding) { $("fishSl").innerHTML = sliders(FISH); $("flySl").innerHTML = sliders(FLY); }
+    if (!sliding) { $("fishSl").innerHTML = sliders(FISH); $("flySl").innerHTML = sliders(FLY); $("holdSl").innerHTML = sliders(HOLD); }
+    $("sets").innerHTML = (st.sets || []).map((x) => `<button class="b${x.id === st.setId ? " on" : ""}" data-op="setPick" data-v="${esc(x.id)}">${esc(x.name)}</button>`).join("");
+    $("poses").innerHTML = (st.poses || []).map((x) => `<button class="b${(c.pose || "") === x.id ? " on" : ""}" data-op="set" data-pose="${esc(x.id)}">${esc(x.label)}</button>`).join("");
+    $("clipRow").classList.toggle("sh", c.pose === "custom");
+    if (c.pose === "custom" && document.activeElement !== $("clipIn")) $("clipIn").value = c.poseClip || "";
+    const files = st.soundFiles || [];
+    if (!sliding) $("sounds").innerHTML = ["start", "peak", "end"].map((k) => { const sn = (c.sounds || {})[k] || { file: "", vol: 0.8 };
+      return `<div class="snd"><div class="hd"><span>${MOM[k]}</span><button class="b" data-op="hear" data-v="${k}">🔈 ฟัง</button></div>
+        <div class="chips"><button class="b${!sn.file ? " on" : ""}" data-snd="${k}" data-file="">ไม่มีเสียง</button>${files.map((f) => `<button class="b${sn.file === f ? " on" : ""}" data-snd="${k}" data-file="${esc(f)}">${esc(f)}</button>`).join("")}</div>
+        <div class="sl"><span>ความดัง</span><input type="range" min="0" max="1" step="0.05" value="${esc(sn.vol)}" data-k="vol:${k}"><span class="v" data-v="vol:${k}">${Math.round(sn.vol * 100)}%</span></div></div>`; }).join("") + (files.length ? "" : `<div class="empty">ยังไม่มีไฟล์ในโฟลเดอร์ ui/sounds/</div>`);
     $("playBtn").classList.toggle("dim", !!st.playing);
   }
-  function showVal(k, v) { const all = FISH.concat(FLY), d = all.find((x) => x[0] === k), el = document.querySelector(`[data-v="${k}"]`); if (d && el) el.textContent = d[5](v); }
+  const sndSet = (k, patch) => { const cur = { ...(st.cfg.sounds || {}) }; cur[k] = { ...(cur[k] || { file: "", vol: 0.8 }), ...patch }; st.cfg.sounds = cur; return { sounds: cur }; };
+  function showVal(k, v) {
+    if (k.startsWith("vol:")) { const el = document.querySelector(`[data-v="${k}"]`); if (el) el.textContent = `${Math.round(v * 100)}%`; return; } const all = FISH.concat(FLY), d = all.find((x) => x[0] === k), el = document.querySelector(`[data-v="${k}"]`); if (d && el) el.textContent = d[5](v); }
   document.addEventListener("input", (e) => {
     const k = e.target && e.target.dataset && e.target.dataset.k; if (!k) return;
-    const v = Number(e.target.value); sliding = k; st.cfg[k] = v; showVal(k, v);
+    const v = Number(e.target.value); sliding = k; showVal(k, v);
+    const patch = k.startsWith("vol:") ? sndSet(k.slice(4), { vol: v }) : (st.cfg[k] = v, { [k]: v });
     const now = Date.now(); clearTimeout(slideTm);
-    if (now - slideT > 100) { slideT = now; send("g:op", { op: "set", v: { [k]: v } }); }
-    else slideTm = setTimeout(() => send("g:op", { op: "set", v: { [k]: v } }), 110);
+    if (now - slideT > 100) { slideT = now; send("g:op", { op: "set", v: patch }); }
+    else slideTm = setTimeout(() => send("g:op", { op: "set", v: patch }), 110);
   });
   document.addEventListener("change", (e) => {
     const k = e.target && e.target.dataset && e.target.dataset.k; if (!k) return;
-    clearTimeout(slideTm); send("g:op", { op: "set", v: { [k]: Number(e.target.value) } }); sliding = ""; render();
+    const v = Number(e.target.value);
+    clearTimeout(slideTm); send("g:op", { op: "set", v: k.startsWith("vol:") ? sndSet(k.slice(4), { vol: v }) : { [k]: v } }); sliding = ""; render();
   });
   // ดับเบิลคลิกแถบ = ค่าตั้งต้นของค่านั้น
   document.addEventListener("dblclick", (e) => {
-    const k = e.target && e.target.dataset && e.target.dataset.k; if (!k || !st.defaults) return;
+    const k = e.target && e.target.dataset && e.target.dataset.k; if (!k || !st.defaults || k.startsWith("vol:")) return;
     st.cfg[k] = st.defaults[k]; send("g:op", { op: "set", v: { [k]: st.defaults[k] } }); sliding = ""; render();
   });
   document.addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b || !b.dataset.op) return;
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.snd) { send("g:op", { op: "set", v: sndSet(b.dataset.snd, { file: b.dataset.file || "" }) }); return render(); }
+    if (!b.dataset.op) return;
+    const op = b.dataset.op;
+    if (op === "askNew" || op === "askRename") { asking = op === "askNew" ? "setNew" : "setRename"; const cur = (st.sets || []).find((x) => x.id === st.setId); $("askIn").value = op === "askRename" && cur ? cur.name : ""; $("ask").classList.add("sh"); $("askIn").focus(); return; }
+    if (op === "askNo") { asking = ""; return $("ask").classList.remove("sh"); }
+    if (op === "askOk") { const t = $("askIn").value.trim(); if (asking) send("g:op", { op: asking, v: t }); asking = ""; return $("ask").classList.remove("sh"); }
+    if (op === "clipOk") { const t = $("clipIn").value.trim(); st.cfg.poseClip = t; return send("g:op", { op: "set", v: { pose: "custom", poseClip: t } }); }
+    if (op === "hear") { const sn = (st.cfg.sounds || {})[b.dataset.v]; if (!sn || !sn.file) return toast("ช่วงนี้ยังไม่ได้เลือกเสียง"); try { const a = new Audio(`sounds/${encodeURIComponent(sn.file)}`); a.volume = sn.vol; const pr = a.play(); if (pr && pr.catch) pr.catch(() => toast("เล่นเสียงไม่ได้")); } catch { toast("เล่นเสียงไม่ได้"); } return; }
+    if (op === "setDel") { const cur = (st.sets || []).find((x) => x.id === st.setId); if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = `กดอีกครั้งเพื่อลบ "${cur ? cur.name : ""}"`; setTimeout(() => { delete b.dataset.sure; b.textContent = "🗑 ลบชุด"; }, 2500); return; } delete b.dataset.sure; b.textContent = "🗑 ลบชุด"; return send("g:op", { op: "setDel" }); }
+    if (b.dataset.pose !== undefined) { st.cfg.pose = b.dataset.pose; render(); return send("g:op", { op: "set", v: { pose: b.dataset.pose } }); }
     if (b.dataset.ease) { st.cfg.ease = b.dataset.ease; render(); return send("g:op", { op: "set", v: { ease: b.dataset.ease } }); }
     send("g:op", { op: b.dataset.op, v: b.dataset.v });
   });
@@ -135,12 +185,18 @@
   window.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp")) return; e.preventDefault(); send("g:scale", { v: (e.deltaY > 0 ? -0.05 : 0.05) * (e.shiftKey ? 0.2 : 1) }); }, { passive: false });
   window.addEventListener("keydown", (e) => {
+    if (e.target && e.target.tagName === "INPUT" && e.target.type === "text") {
+      if (e.code === "Enter" || e.code === "NumpadEnter") { e.preventDefault(); const ok = e.target.id === "clipIn" ? "clipOk" : "askOk"; const btn = document.querySelector(`[data-op="${ok}"]`); if (btn) btn.click(); }
+      else if (e.code === "Escape") { e.preventDefault(); e.target.blur(); }
+      return;
+    }
     const map = { Enter: "save", NumpadEnter: "save", Escape: "cancel", Backspace: "cancel", Tab: "walk" };
     const o = map[e.code]; if (!o) return;
     e.preventDefault(); send("g:op", { op: o });
   });
   let toastTm = null;
-  on("g:toast", (d) => { if (!d || !d.msg) return; const t = $("toast"); t.textContent = d.msg; t.classList.add("sh"); clearTimeout(toastTm); toastTm = setTimeout(() => t.classList.remove("sh"), 2500); });
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("sh"); clearTimeout(toastTm); toastTm = setTimeout(() => t.classList.remove("sh"), 2500); }
+  on("g:toast", (d) => { if (d && d.msg) toast(d.msg); });
   on("g:state", (d) => { if (!d) return; st = { ...st, ...d }; if (d.cfg) st.cfg = { ...d.cfg }; render(); });
   send("g:ready", {});
 })();

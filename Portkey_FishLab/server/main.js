@@ -1,10 +1,11 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.0.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
+// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
 // - ปรับทางที่ปลาเด้งจากน้ำมาถึงมือ ในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำของ Portkey_Farm
 //   3 จุด: 💧 โผล่จากน้ำ · ⛰ จุดสูงสุด · ✋ ถึงมือ (นับจากตัวผู้เล่น + ทิศที่หัน = ทิศน้ำ)
 //   ทางลอย = เส้นโค้งที่ผ่านทั้ง 3 จุด · ปลาตัวอย่างค้างอยู่ที่จุดที่เลือก (หมุน/ย่อขยายได้)
 // - หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN (sixski-admin) · สิทธิ์ Portkey_FishLab › lab
 // - คำสั่งแชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): /fishlab /fishlabplay /fishlabcheck
+// - v1.1.0 บันทึกได้หลายชุด (ตั้งชื่อเอง เช่น "A เล็ก" "A ใหญ่") · วงแดงตะแคงปลา · ท่าตอนปลาถึงมือ · เสียงเอง 3 ช่วง (ui/sounds/)
 // - ไม่แตะ Portkey_Fishing · ค่าที่ปรับเก็บแยกที่ data\Portkey_FishLab\config.json
 //   ระบบอื่นอ่านค่าได้: Exports.get("Portkey_FishLab", "api").config()
 // =====================================================================
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "fishlab";
 const TROLL_FISH = "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_";
@@ -20,6 +21,20 @@ const MODELS = ["A", "B", "C"];
 const modelPath = (m) => `${TROLL_FISH}${m}.SM_Troll_Camp_Fish_${m}`;
 const POINTS = ["start", "peak", "end"];
 const EASES = ["line", "slow", "hang"];
+// v1.1.0 ท่าตอนปลาถึงมือ (ท่าของเกม) · in = เข้าท่า · loop = ค้างท่า (วน) จนหมดเวลาค้างที่มือ
+const AH = "/Game/Animation/Human/";
+const clip = (dir, n) => `${AH}${dir}${n}.${n}`;
+const POSES = [
+  { id: "", label: "ไม่ใช้ท่า" },
+  { id: "examine", label: "ถือสองมือส่องดู", in: clip("Stations/Silver/Hogsmeade/Vendor/", "HUM_STN_Vendor_ExamineQuaffle_Tr_Base2Examine_anm"), loop: clip("Stations/Silver/Hogsmeade/Vendor/", "HUM_STN_Vendor_ExamineQuaffle_anm") },
+  { id: "cheer", label: "ชูสองมือดีใจ", in: clip("Stations/Standing/", "HU_Stn_Stnd_FreeStanding_DragonFight_Cheer_2Hands_v02_anm") },
+  { id: "offer", label: "ยื่นให้ดู", in: clip("", "Hu_BM_Inv_Mallowsweet_Offer_anm") },
+  { id: "receive", label: "รับเข้ามือ", in: clip("", "Hu_BM_Inv_FieldGuide_Receive_RF_anm") },
+  { id: "accio", label: "ท่าเรียกปลา (ตกปลา)", in: clip("Stations/Silver/Hamlets/", "HUM_STN_STND_FS_AccioFish_Tr_Base2Fish_anm"), loop: clip("Stations/Silver/Hamlets/", "HUM_STN_STND_FS_AccioFish_v01_anm") },
+];
+const CLIP_RX = /^\/Game\/[A-Za-z0-9_/-]{1,200}\.[A-Za-z0-9_-]{1,120}$/;
+const MOMENTS = ["start", "peak", "end"];   // 💦 โผล่จากน้ำ · 💨 ผ่านจุดสูงสุด · ✨ ถึงมือ
+const SOUND_RX = /^[A-Za-z0-9 _().-]{1,80}\.(mp3|ogg|wav)$/i;
 
 // ---------------------------------------------------------------------
 // ไฟล์ข้อมูล
@@ -31,6 +46,8 @@ function findResDir() {
   for (const d of tries) if (fs.existsSync(path.join(d, "package.json"))) return d;
   return tries[tries.length - 1];
 }
+const SOUND_DIR = path.join(findResDir(), "ui", "sounds");
+function soundFiles() { try { return fs.readdirSync(SOUND_DIR).filter((f) => SOUND_RX.test(f)).sort(); } catch { return []; } }
 const DATA_DIR = (typeof globalThis.__PKFLAB_DATA_DIR === "string" && globalThis.__PKFLAB_DATA_DIR) || path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 function readJson(file, fallback) {
@@ -51,6 +68,8 @@ const DEFAULTS = Object.freeze({
   end: { f: 70, r: 0, u: 60 },
   pitch: 0, roll: 90, yaw: 0, scale: 1.5,
   ms: 2500, hang: 0.8, ease: "slow", wiggle: 0, stepMs: 33,
+  pose: "", poseClip: "", holdMs: 600,
+  sounds: { start: { file: "", vol: 0.8 }, peak: { file: "", vol: 0.8 }, end: { file: "", vol: 0.8 } },
 });
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -68,12 +87,43 @@ function clean(c, base = DEFAULTS) {
     ms: Math.round(num(pick("ms"), 500, 8000, base.ms)), hang: r2(num(pick("hang"), 0, 0.95, base.hang)),
     ease: EASES.includes(pick("ease")) ? pick("ease") : base.ease,
     wiggle: Math.round(num(pick("wiggle"), 0, 45, base.wiggle)), stepMs: Math.round(num(pick("stepMs"), 16, 100, base.stepMs)),
+    pose: typeof pick("pose") === "string" && (pick("pose") === "custom" || POSES.some((x) => x.id === pick("pose"))) ? pick("pose") : base.pose,
+    poseClip: typeof pick("poseClip") === "string" && (pick("poseClip") === "" || CLIP_RX.test(pick("poseClip"))) ? pick("poseClip") : base.poseClip,
+    holdMs: Math.round(num(pick("holdMs"), 0, 8000, base.holdMs)),
+    sounds: cleanSounds(pick("sounds"), base.sounds || DEFAULTS.sounds),
   };
 }
-let config = clean(readJson(CONFIG_FILE, null) || {});
+function cleanSounds(v, base) {
+  const o = v && typeof v === "object" ? v : {}, out = {};
+  for (const k of MOMENTS) {
+    const a = o[k] && typeof o[k] === "object" ? o[k] : {}, b = base[k] || { file: "", vol: 0.8 };
+    out[k] = { file: typeof a.file === "string" && (a.file === "" || SOUND_RX.test(a.file)) ? a.file : b.file, vol: r2(num(a.vol, 0, 1, b.vol)) };
+  }
+  return out;
+}
+// v1.1.0 หลายชุด: { sets: [{ id, name, ...ค่า }], cur } · ไฟล์ของ 1.0.0 (ค่าชุดเดียว) = ชุดแรก "ชุด 1"
+const NAME_MAX = 30;
+const cleanName = (v, d) => { const t = String(v == null ? "" : v).replace(/[\u0000-\u001f<>"]/g, "").trim().slice(0, NAME_MAX); return t || d; };
+function cleanSet(x, i) { const o = x && typeof x === "object" ? x : {}; return { id: /^s[0-9]{1,6}$/.test(o.id) ? o.id : `s${i + 1}`, name: cleanName(o.name, `ชุด ${i + 1}`), ...clean(o) }; }
+function loadStore() {
+  const f = readJson(CONFIG_FILE, null);
+  let sets = f && Array.isArray(f.sets) ? f.sets.slice(0, 50).map(cleanSet) : f && typeof f === "object" ? [cleanSet({ ...f, id: "s1", name: "ชุด 1" }, 0)] : [cleanSet({ id: "s1", name: "ชุด 1" }, 0)];
+  const seen = new Set(); sets = sets.filter((x) => (seen.has(x.id) ? false : seen.add(x.id)));
+  if (!sets.length) sets = [cleanSet({ id: "s1", name: "ชุด 1" }, 0)];
+  const cur = f && sets.some((x) => x.id === f.cur) ? f.cur : sets[0].id;
+  return { sets, cur };
+}
+const store = loadStore();
+const setById = (id) => store.sets.find((x) => x.id === id) || null;
+const curSet = () => setById(store.cur) || store.sets[0];
+const cfgOf = (x) => { const { id, name, ...c } = x; return clean(c); };
+let config = cfgOf(curSet());   // ค่าของชุดที่เลือกอยู่ (ใช้เล่นดูจากหน้าแอดมิน / คำสั่งแชท)
+function nextId() { let n = 1; while (setById(`s${n}`)) n++; return `s${n}`; }
+function putSet(id, cfg, name) { const i = store.sets.findIndex((x) => x.id === id); const row = { id, name: cleanName(name, i >= 0 ? store.sets[i].name : "ชุดใหม่"), ...clean(cfg) }; if (i >= 0) store.sets[i] = row; else store.sets.push(row); if (id === store.cur) config = cfgOf(row); return row; }
+function pickSet(id) { if (!setById(id)) return false; store.cur = id; config = cfgOf(curSet()); return true; }
 let saveTimer = null;
 function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
-function saveNow() { clearTimeout(saveTimer); saveTimer = null; try { writeJson(CONFIG_FILE, config); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); } }
+function saveNow() { clearTimeout(saveTimer); saveTimer = null; try { writeJson(CONFIG_FILE, store); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); } }
 
 // ---------------------------------------------------------------------
 // เส้นทาง: เส้นโค้งที่ผ่าน 3 จุด (จุดสูงสุด = ตรงกลางทาง) + ความเร็วตามแบบที่เลือก
@@ -144,6 +194,16 @@ function stopFlight(pid) {
   clearInterval(f.timer); flights.delete(pid);
   try { WorldObject.destroy(f.key); } catch { /* ไม่มีแล้ว */ }
 }
+// v1.1.0 บอกเครื่องผู้เล่นว่าถึงช่วงไหน: เล่นเสียงของช่วงนั้น · ถึงมือ = เล่นท่า
+function poseOf(cfg) {
+  if (cfg.pose === "custom") return cfg.poseClip ? { in: cfg.poseClip, loop: "" } : null;
+  const x = POSES.find((q) => q.id === cfg.pose); return x && x.in ? { in: x.in, loop: x.loop || "" } : null;
+}
+function moment(p, cfg, k) {
+  const snd = cfg.sounds[k], d = { k, sound: snd && snd.file ? { file: snd.file, vol: snd.vol } : null };
+  if (k === "end") { const ps = poseOf(cfg); if (ps) d.pose = { ...ps, ms: cfg.holdMs }; }
+  if (d.sound || d.pose) send(p, "pkflab:moment", d);
+}
 // เล่นปลาลอย 1 รอบตามค่า cfg จากจุด base · คืน "ok" หรือเหตุที่เล่นไม่ได้
 function fly(p, cfg, base, done) {
   if (!hasWO()) return "no WorldObject API";
@@ -153,13 +213,16 @@ function fly(p, cfg, base, done) {
   let o = null;
   try { o = placeObj(key, cfg, base, S, base.areaId); } catch (e) { return `create failed: ${e && e.message}`; }
   if (!o) return "create gave nothing";
-  const steps = Math.max(4, Math.round(cfg.ms / cfg.stepMs)), linger = Math.round(600 / cfg.stepMs);
-  let i = 0;
+  const steps = Math.max(4, Math.round(cfg.ms / cfg.stepMs)), linger = Math.round(cfg.holdMs / cfg.stepMs);
+  let i = 0, peaked = false;
+  moment(p, cfg, "start");
   const timer = setInterval(() => {
     i++;
     if (i > steps + linger) { stopFlight(p.id); if (typeof done === "function") done(); return; }
-    if (i > steps) return;   // ค้างที่มือครู่หนึ่ง
-    const t = i / steps, at = curveAt(S, P, E, easeK(t, cfg.ease, cfg.hang));
+    if (i > steps) return;   // ค้างที่มือ (ระหว่างเล่นท่า)
+    if (i === steps) moment(p, cfg, "end");
+    const t = i / steps, k = easeK(t, cfg.ease, cfg.hang), at = curveAt(S, P, E, k);
+    if (!peaked && k >= 0.5) { peaked = true; moment(p, cfg, "peak"); }
     try { o.position = vec(at.x, at.y, at.z); } catch (e) { warnOnce("move", `move fish failed: ${e && e.message}`); }
     if (cfg.wiggle) {
       const w = Math.sin(t * Math.PI * 8) * cfg.wiggle * (1 - t * 0.6), R = fishRot(cfg, base, w);
@@ -187,11 +250,13 @@ function movePreview(p, e) {
   try { o.position = vec(at.x, at.y, at.z); o.rotation = vec(R.pitch, R.yaw, R.roll); } catch { showPreview(p, e); }
 }
 function dropPreview(e) { e.obj = null; try { WorldObject.destroy(e.key); } catch { /* ไม่มีแล้ว */ } }
-function gizState(e) { return { on: true, base: e.base, cfg: e.draft, sel: e.sel, playing: !!e.playing, models: MODELS, eases: EASES, defaults: DEFAULTS }; }
+const setList = () => store.sets.map((x) => ({ id: x.id, name: x.name, model: x.model, scale: x.scale }));
+const poseList = () => POSES.map((x) => ({ id: x.id, label: x.label })).concat([{ id: "custom", label: "พิมพ์ชื่อท่าเอง" }]);
+function gizState(e) { return { on: true, base: e.base, cfg: e.draft, sel: e.sel, playing: !!e.playing, models: MODELS, eases: EASES, defaults: DEFAULTS, setId: e.setId, sets: setList(), poses: poseList(), soundFiles: soundFiles() }; }
 function startEdit(p) {
   const at = locOf(p); if (!at) return "อ่านตำแหน่งตัวละครไม่ได้";
   const old = edits.get(p.id); if (old) dropPreview(old);
-  const e = { base: { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(at.yaw), areaId: at.areaId }, draft: clean(config), sel: "start", key: previewKey(p.id), playing: false };
+  const e = { base: { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(at.yaw), areaId: at.areaId }, draft: clean(config), setId: curSet().id, sel: "start", key: previewKey(p.id), playing: false };
   edits.set(p.id, e);
   send(p, "sixski:close", {});
   showPreview(p, e);
@@ -221,7 +286,27 @@ const OPS = {
     return true;
   },
   reset(p, e) { e.draft = clean({ ...DEFAULTS, model: e.draft.model }); showPreview(p, e); return true; },
-  save(p, e) { config = clean(e.draft); saveNow(); notify(p, "💾 บันทึกค่าปลาลอยแล้ว"); endEdit(p, true); refreshPage(); return false; },
+  save(p, e) {
+    const id = setById(e.setId) ? e.setId : nextId(), row = putSet(id, e.draft, setById(id) ? null : "ชุดใหม่");
+    pickSet(id); saveNow(); notify(p, `💾 บันทึกชุด "${row.name}" แล้ว`); endEdit(p, true); refreshPage(); return false;
+  },
+  // v1.1.0 ชุด: เลือกชุดอื่นมาปรับ (ค่าที่ยังไม่บันทึกหาย) · ชุดใหม่ = คัดลอกค่าที่ปรับอยู่ · เปลี่ยนชื่อ · ลบ
+  setPick(p, e, v) { const x = setById(v); if (!x) return false; e.setId = x.id; e.draft = cfgOf(x); showPreview(p, e); return true; },
+  setNew(p, e, v) {
+    if (store.sets.length >= 50) { notify(p, "ชุดเต็มแล้ว (สูงสุด 50 ชุด)"); return false; }
+    const id = nextId(), row = putSet(id, e.draft, cleanName(v, `ชุด ${store.sets.length + 1}`));
+    e.setId = id; pickSet(id); saveNow(); refreshPage(); notify(p, `＋ สร้างชุด "${row.name}" แล้ว`); return true;
+  },
+  setRename(p, e, v) { const x = setById(e.setId); if (!x) return false; x.name = cleanName(v, x.name); saveNow(); refreshPage(); return true; },
+  setDel(p, e) {
+    if (store.sets.length <= 1) { notify(p, "ต้องเหลืออย่างน้อย 1 ชุด"); return false; }
+    const i = store.sets.findIndex((x) => x.id === e.setId); if (i < 0) return false;
+    const gone = store.sets.splice(i, 1)[0];
+    if (store.cur === gone.id) pickSet(store.sets[0].id);
+    e.setId = store.cur; e.draft = cfgOf(curSet()); showPreview(p, e); saveNow(); refreshPage();
+    notify(p, `🗑 ลบชุด "${gone.name}" แล้ว`); return true;
+  },
+  pose(p) { const ps = poseOf(edits.get(p.id).draft); if (!ps) { notify(p, "ยังไม่ได้เลือกท่า"); return false; } send(p, "pkflab:moment", { k: "pose", pose: { ...ps, ms: Math.max(1500, edits.get(p.id).draft.holdMs) } }); return false; },
   cancel(p) { endEdit(p, true); return false; },
 };
 function onClient(name, fn) { Events.onClient(name, (player, raw) => { try { fn(player, parse(raw)); } catch (e) { console.error(`[${RES}] ${name} failed: ${e && e.stack || e}`); } }); }
@@ -235,13 +320,15 @@ onClient("pkflab:op", (p, d) => {
 // ---------------------------------------------------------------------
 // หน้า 🧪 ทดลองปลาลอย
 // ---------------------------------------------------------------------
-function pageState() { return { version: VERSION, cfg: config, defaults: DEFAULTS, models: MODELS, worldObject: hasWO(), path: pathPoints(config, { x: 0, y: 0, z: 0, yaw: 0 }, 12) }; }
+function pageState() { return { version: VERSION, cfg: config, cur: curSet().id, curName: curSet().name, sets: setList(), defaults: DEFAULTS, models: MODELS, poses: poseList(), soundFiles: soundFiles(), worldObject: hasWO(), path: pathPoints(config, { x: 0, y: 0, z: 0, yaw: 0 }, 12) }; }
+const setCur = (c) => putSet(store.cur, c);
 const ADMIN = {
   edit(p) { const m = startEdit(p); return m ? { ok: false, msg: m } : { ok: true, msg: "เปิดโหมดปรับในเกมแล้ว" }; },
   play(p) { const at = locOf(p); if (!at) return { ok: false, msg: "อ่านตำแหน่งไม่ได้" }; const r = fly(p, config, at); return r === "ok" ? { ok: true, msg: "▶ ปลาลอยตรงหน้าแล้ว" } : { ok: false, msg: `เล่นไม่ได้: ${r}` }; },
-  model(p, d) { if (!MODELS.includes(d.v)) return null; config = clean({ ...config, model: d.v }); saveSoon(); return { ok: true }; },
-  set(p, d) { if (!d || typeof d.k !== "string" || !["ms", "hang", "ease", "wiggle", "scale", "pitch", "roll", "yaw"].includes(d.k)) return null; config = clean({ ...config, [d.k]: d.v }); saveSoon(); return { ok: true }; },
-  reset() { config = clean(DEFAULTS); saveNow(); return { ok: true, msg: "↩ กลับเป็นค่าเริ่มต้นแล้ว" }; },
+  model(p, d) { if (!MODELS.includes(d.v)) return null; setCur({ ...config, model: d.v }); saveSoon(); return { ok: true }; },
+  set(p, d) { if (!d || typeof d.k !== "string" || !["ms", "hang", "ease", "wiggle", "scale", "pitch", "roll", "yaw"].includes(d.k)) return null; setCur({ ...config, [d.k]: d.v }); saveSoon(); return { ok: true }; },
+  reset() { setCur(DEFAULTS); saveNow(); return { ok: true, msg: `↩ ชุด "${curSet().name}" กลับเป็นค่าเริ่มต้นแล้ว` }; },
+  pick(p, d) { if (!pickSet(d.id)) return null; saveSoon(); return { ok: true, msg: `เลือกชุด "${curSet().name}" แล้ว` }; },
 };
 function registerPerms() {
   if (permsDone) return;
@@ -282,7 +369,10 @@ function checkLines(p) {
     `[FishLab] Fish ${c.model} scale ${c.scale} - turn pitch ${c.pitch} roll ${c.roll} yaw ${c.yaw}`,
     `[FishLab] Water ${pt(c.start)} | Peak ${pt(c.peak)} | Hand ${pt(c.end)}`,
     `[FishLab] Time ${r1(c.ms / 1000)}s - speed ${c.ease} - hang ${c.hang} - wiggle ${c.wiggle} - steps ${c.stepMs}ms`,
-    `[FishLab] Edit mode: ${e ? `ON (point ${e.sel})` : "off"} - flying: ${flights.has(p.id) ? "YES" : "no"}`,
+    `[FishLab] Sets: ${store.sets.length} - current ${curSet().id} (#${store.sets.indexOf(curSet()) + 1})`,
+    `[FishLab] Hand pose: ${c.pose || "none"}${c.pose === "custom" ? ` ${c.poseClip ? "set" : "EMPTY"}` : ""} - hold ${r1(c.holdMs / 1000)}s`,
+    `[FishLab] Sound files: ${soundFiles().length} - water ${c.sounds.start.file || "-"} | peak ${c.sounds.peak.file || "-"} | hand ${c.sounds.end.file || "-"}`,
+    `[FishLab] Edit mode: ${e ? `ON (point ${e.sel}, set ${e.setId})` : "off"} - flying: ${flights.has(p.id) ? "YES" : "no"}`,
   ];
 }
 Events.on("chatCommand", (player, message, command) => {
@@ -316,7 +406,9 @@ Events.on("resourceStop", (name) => {
 
 Exports.register("api", {
   version: VERSION,
-  config: () => JSON.parse(JSON.stringify(config)),
+  config: (idOrName) => { const x = idOrName == null ? curSet() : store.sets.find((q) => q.id === idOrName || q.name === idOrName); return x ? JSON.parse(JSON.stringify(cfgOf(x))) : null; },
+  sets: () => JSON.parse(JSON.stringify(store.sets)),
+  pose: (idOrName) => { const x = idOrName == null ? curSet() : store.sets.find((q) => q.id === idOrName || q.name === idOrName); return x ? poseOf(cfgOf(x)) : null; },
   modelPath: (m) => modelPath(MODELS.includes(m) ? m : config.model),
   pathAt: (base, t) => { const b = { yaw: 0, ...base }; const S = toWorld(b, config.start), P = toWorld(b, config.peak), E = toWorld(b, config.end); return curveAt(S, P, E, easeK(num(t, 0, 1, 0), config.ease, config.hang)); },
 });

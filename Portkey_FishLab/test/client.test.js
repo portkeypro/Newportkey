@@ -9,24 +9,26 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "ut
 
 function makeClient() {
   const handlers = {}, webHandlers = {}, shapes = new Map(), sent = [], webSent = [], keys = new Map(), notes = [];
-  const state = { locked: false, input: true, views: 0, destroyed: 0, uiOpen: [] };
+  const timeouts = [], clips = [];
+  const state = { locked: false, input: true, views: 0, destroyed: 0, uiOpen: [], urls: [] };
   let now = 1000000;
   const D = function () {}; D.now = () => now;
   const ctx = {
     JSON, Math, Number, String, Object, Array, Map, Set, Error, Date: D,
     console: { log() {}, warn() {}, error() {} },
     setInterval: () => 7, clearInterval: () => {},
+    setTimeout: (fn, ms) => { timeouts.push([fn, ms]); return timeouts.length; }, clearTimeout: () => {},
     Events: {
       on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); },
       emit: (n, v) => { if (n === "portkey:uiOpen") state.uiOpen.push(v); },
       emitServer: (n, d) => sent.push([n, JSON.parse(d)]),
     },
     Web: {
-      createView: () => { state.views++; return 5; },
+      createView: (url) => { state.views++; state.urls.push(url); return url.includes("sound.html") ? 9 : 5; },
       destroyView: () => { state.destroyed++; },
       focusView: () => {},
-      on: (id, n, fn) => { webHandlers[n] = fn; },
-      emit: (id, n, d) => webSent.push([n, d]),
+      on: (id, n, fn) => { webHandlers[id === 9 ? `snd:${n}` : n] = fn; },
+      emit: (id, n, d) => webSent.push([id === 9 ? `snd:${n}` : n, d]),
       getScreenSize: () => ({ width: 1920, height: 1080 }),
     },
     // กล้องมองด้านข้าง: แกน x ของโลก = แนวนอนบนจอ · z = แนวตั้ง
@@ -34,13 +36,13 @@ function makeClient() {
     Shapes: { create: (k, o) => shapes.set(k, o), update: (k, o) => shapes.set(k, { ...shapes.get(k), ...o }), destroy: (k) => shapes.delete(k) },
     Key: { bind: (k, s, fn) => keys.set(k, fn), unbind: (k) => keys.delete(k), isDown: () => true },
     Game: { lockControls: (on) => { state.locked = on; }, notify: (t) => notes.push(t) },
-    LocalPlayer: { stopPlayerInput: () => { state.input = false; }, restorePlayerInput: () => { state.input = true; } },
+    LocalPlayer: { stopPlayerInput: () => { state.input = false; }, restorePlayerInput: () => { state.input = true; }, playClip: (c, o) => clips.push([c, !!(o && o.loop)]), stopEmote: () => clips.push(["stop"]) },
   };
   ctx.globalThis = ctx;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "client/main.js" });
   const fire = (n, d) => { for (const fn of handlers[n] || []) fn(typeof d === "string" ? d : JSON.stringify(d)); };
-  return { handlers, webHandlers, shapes, sent, webSent, keys, notes, state, fire, web: (n, d) => webHandlers[n](JSON.stringify(d || {})), tick: (ms) => { now += ms; } };
+  return { timeouts, clips, runTimers: () => { while (timeouts.length) timeouts.shift()[0](); }, handlers, webHandlers, shapes, sent, webSent, keys, notes, state, fire, web: (n, d) => webHandlers[n](JSON.stringify(d || {})), tick: (ms) => { now += ms; } };
 }
 const CFG = { model: "A", start: { f: 400, r: 0, u: -60 }, peak: { f: 235, r: 0, u: 300 }, end: { f: 70, r: 0, u: 60 }, pitch: 0, roll: 90, yaw: 0, scale: 1.5, ms: 2500, hang: 0.8, ease: "slow", wiggle: 0, stepMs: 33 };
 const open = (c) => c.fire("pkflab:giz", { on: true, base: { x: 0, y: 0, z: 0, yaw: 0 }, cfg: JSON.parse(JSON.stringify(CFG)), sel: "start", models: ["A", "B", "C"], eases: ["line", "slow", "hang"], defaults: CFG });
@@ -121,6 +123,46 @@ test("ข้อความจากเซิร์ฟ: ขึ้นในแผ
   open(c); c.web("g:ready");
   c.fire("pkflab:notify", { msg: "saved" });
   assert.ok(c.webSent.some(([n, d]) => n === "g:toast" && d.msg === "saved"));
+});
+
+test("v1.1.0 วงแดงตะแคง: วาดได้ ลากแล้วส่งค่า roll", () => {
+  const c = makeClient(); open(c); c.web("g:ready");
+  assert.ok(c.shapes.has("Portkey_FishLab:gz:roll:0"));
+  // วงแดงตั้งตรง ขวางหัวปลา (หัวปลาหัน yaw 90 = แกน y) → วงอยู่ในระนาบ x-z ที่จุดน้ำ รัศมี 0.55 × 285
+  const R = 285 * 0.55, top = { x: 0.5 + 400 / 4000, y: 0.5 - (-60 + R) / 4000 };
+  c.web("g:down", { x: top.x + 0.0005, y: top.y, button: 0 });
+  assert.strictEqual(lastState(c).drag, true, "จับวงแดงได้");
+  c.tick(200); c.web("g:move", { x: top.x + 0.03, y: top.y + 0.02 });
+  c.web("g:up");
+  const s = lastSent(c, "set");
+  assert.ok(s && Number.isFinite(s.v.roll) && s.v.roll !== 90, JSON.stringify(s));
+});
+
+test("v1.1.0 เสียงตามช่วง: เปิดหน้าเสียง (มองไม่เห็น) แล้วเล่นไฟล์ · ท่าตอนถึงมือ", () => {
+  const c = makeClient();
+  c.fire("pkflab:moment", { k: "start", sound: { file: "sound-effect-3006.mp3", vol: 0.5 } });
+  assert.ok(c.state.urls.some((u) => u.endsWith("/ui/sound.html")));
+  assert.ok(!c.webSent.some(([n]) => n === "snd:s:play"), "รอหน้าเสียงพร้อมก่อน");
+  c.webHandlers["snd:s:ready"]("{}");
+  assert.ok(c.webSent.some(([n, d]) => n === "snd:s:play" && d.file === "sound-effect-3006.mp3" && d.vol === 0.5));
+  c.fire("pkflab:moment", { k: "end", sound: { file: "sound-effect-3007.mp3", vol: 1 }, pose: { in: "/Game/A.A", loop: "/Game/B.B", ms: 2000 } });
+  assert.strictEqual(c.state.views, 1, "ใช้หน้าเสียงเดิม");
+  assert.deepStrictEqual(c.clips[0], ["/Game/A.A", false]);
+  c.runTimers();
+  assert.deepStrictEqual(c.clips[1], ["/Game/B.B", true]);
+  c.runTimers();
+  assert.deepStrictEqual(c.clips[2], ["stop"]);
+  c.fire("pkflab:moment", { k: "pose", pose: { in: "/Game/C.C", loop: "", ms: 1500 } });
+  c.runTimers();
+  assert.deepStrictEqual(c.clips.slice(3), [["/Game/C.C", false], ["stop"]]);
+});
+
+test("v1.1.0 แผงได้รายชื่อชุด ท่า และไฟล์เสียง", () => {
+  const c = makeClient();
+  c.fire("pkflab:giz", { on: true, base: { x: 0, y: 0, z: 0, yaw: 0 }, cfg: CFG, sel: "start", setId: "s2", sets: [{ id: "s1", name: "A" }, { id: "s2", name: "B" }], poses: [{ id: "", label: "x" }], soundFiles: ["a.mp3"] });
+  c.web("g:ready");
+  const s = lastState(c);
+  assert.strictEqual(s.setId, "s2"); assert.strictEqual(s.sets.length, 2); assert.strictEqual(s.poses.length, 1); assert.deepStrictEqual(s.soundFiles, ["a.mp3"]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

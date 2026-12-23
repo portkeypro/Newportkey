@@ -4,3 +4,5 @@
 .fl-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
 .fl-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
 .fl-chip.on { background: #2f6fde; color: #fff; }
+.fl-sub { font-size: 11px; color: #9fb3bf; font-weight: 400; }
+.fl-chip small { font-weight: 400; opacity: .8; }
