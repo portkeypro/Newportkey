@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing v1.11.1: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Fishing v1.11.2: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา · ⏱ เวลา (v1.5.0: เวลารอ/มินิเกม ปลาเด้ง ล็อกขา)
 // =====================================================================
 (() => {
@@ -59,8 +59,9 @@
   // ---------------- 💰 ราคา ----------------
   function priceTab() {
     // v1.11.0 แต่ละเหยื่อ: 🔗 ผูกไอเท็มในกระเป๋า · สวิตช์เปิด/ปิดขายที่ร้าน · กดแถว = ตั้งราคา
-    const linkTx = (b) => (b.link ? `🔗 ${esc(b.linkLabel)}${b.linkGone ? " ⚠️ ไม่เจอในกระเป๋า" : ""}` : "ยังไม่ผูก · ใช้เหยื่อเดิม");
-    const baits = X.baits.map((b) => (b.id === lsel ? (r) => r + linkBox(b) : (r) => r)(SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, b.link && b.linkImage ? pic(b.linkImage, b.linkIcon || b.icon) : pic(b.image, b.icon), `${esc(b.label)}${b.off ? ' <span class="pf-bp">ปิดขาย</span>' : ""}`, `${esc(b.note)}<br>${linkTx(b)}`,
+    // v1.11.2 ผูกแล้ว ชื่อแถวเป็นชื่อไอเท็มที่เลือก · บรรทัดล่างบอกว่าแทนเหยื่อเดิมตัวไหน
+    const linkTx = (b) => (b.link ? `🔗 แทน${esc(b.label)}${b.linkGone ? " · ⚠️ ไม่เจอไอเท็มนี้ในกระเป๋า" : ""}` : "ยังไม่ผูก · ใช้เหยื่อเดิม");
+    const baits = X.baits.map((b) => (b.id === lsel ? (r) => r + linkBox(b) : (r) => r)(SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, b.link && b.linkImage ? pic(b.linkImage, b.linkIcon || b.icon) : pic(b.image, b.icon), `${esc(b.link ? b.linkLabel : b.label)}${b.off ? ' <span class="pf-bp">ปิดขาย</span>' : ""}`, `${esc(b.note)}<br>${linkTx(b)}`,
       `<button class="btn sm${b.id === lsel ? " p" : ""}" data-pf="blink" data-id="${esc(b.id)}" title="ผูกกับไอเท็มในกระเป๋า">🔗 ไอเท็ม</button>${SX.sw(!b.off, `data-pf="boff" data-id="${esc(b.id)}"`)}<b class="pf-price">${b.price}</b><span class="ch">›</span>`))).join("");
     const TN = { common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" };
     const fish = X.fish.map((f) => SX.row(`data-pf="fprice" data-id="${esc(f.id)}"`, pic(f.image, f.icon), `${esc(f.label)} <span class="pf-bp ${esc(f.tier)}">${TN[f.tier] || ""}</span>`, `แช่แข็ง ${Math.round(f.price * 1.2)} · ย่าง ${Math.round(f.price * 1.5)} · ไหม้ ${Math.round(f.price * 0.5)}`, `${f.model ? `<button class="btn sm" data-pf="fmodel" data-id="${esc(f.id)}" title="โมเดลปลาในเกม (กดเพื่อเปลี่ยน แล้วปลาเด้งให้ดู)">🐟 แบบ ${esc(f.model)}</button>` : ""}<b class="pf-price">${f.price}</b><span class="ch">›</span>`)).join("");
