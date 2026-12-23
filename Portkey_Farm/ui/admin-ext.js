@@ -987,8 +987,10 @@
     if (d.fpTsave) {
       const ids = Object.keys(tDrafts).filter(tDirty);
       if (!ids.length) return true;
-      pending = "types";
-      ids.forEach((id, i) => setTimeout(() => act("typeSave", tDrafts[id]), i * 150));
+      // v3.5.3 เก็บค่าทุกแถวไว้ก่อนส่ง · เดิมอ่าน tDrafts ตอนส่งแต่ละแถว แต่พอแถวแรกบันทึกเสร็จ เซิร์ฟส่งข้อมูลกลับมาแล้วล้าง tDrafts
+      //        แถวที่เหลือเลยส่งไปว่าง ("ไม่พบชนิดพืช") · ตอนนี้ล้างค่าที่แก้หลังส่งแถวสุดท้ายแล้วเท่านั้น
+      const list = ids.map((id) => JSON.parse(JSON.stringify(tDrafts[id])));
+      list.forEach((dr, i) => setTimeout(() => { if (i === list.length - 1) pending = "types"; act("typeSave", dr); }, i * 150));
       return true;
     }
     if (d.fpGprev) {
