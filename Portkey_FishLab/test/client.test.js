@@ -165,5 +165,32 @@ test("v1.1.0 แผงได้รายชื่อชุด ท่า แล�
   assert.strictEqual(s.setId, "s2"); assert.strictEqual(s.sets.length, 2); assert.strictEqual(s.poses.length, 1); assert.deepStrictEqual(s.soundFiles, ["a.mp3"]);
 });
 
+test("v1.3.0 จุดเอฟเฟกต์: วาดจุดชมพู · เลือกแล้วมีแค่ลูกศร · ลากแล้วส่ง fx.off", () => {
+  const c = makeClient();
+  const cfg = JSON.parse(JSON.stringify(CFG));
+  cfg.fx = { start: { set: "", off: { f: 0, r: 0, u: 0 } }, peak: { set: "", off: { f: 0, r: 0, u: 0 } }, trail: { set: "", everyMs: 400, off: { f: 0, r: 0, u: 0 } }, end: { set: "fx:a", off: { f: 0, r: 0, u: 100 } } };
+  c.fire("pkflab:giz", { on: true, base: { x: 0, y: 0, z: 0, yaw: 0 }, cfg, sel: "start", models: ["A", "B", "C"], eases: ["line", "slow", "hang"], defaults: CFG });
+  c.web("g:ready");
+  const P = "Portkey_FishLab:gz:";
+  const dot = c.shapes.get(`${P}fxp:end`);
+  assert.ok(dot, "มีจุดเอฟเฟกต์ถึงมือ"); assert.strictEqual(dot.center.x, 70); assert.strictEqual(dot.center.z, 160);
+  assert.ok(!c.shapes.has(`${P}fxp:start`), "ช่วงที่ไม่ได้เลือกเอฟเฟกต์ไม่มีจุด");
+  c.web("g:op", { op: "sel", v: "fx:end" });
+  assert.strictEqual(lastSent(c, "sel").v, "fx:end");
+  assert.strictEqual(lastState(c).sel, "fx:end");
+  assert.ok(!c.shapes.has(`${P}ring:0`) && !c.shapes.has(`${P}roll:0`), "จุดเอฟเฟกต์ไม่มีวงหมุน");
+  const ax = c.shapes.get(`${P}ax:u`); assert.strictEqual(ax.start.z, 160);
+  const tip = { x: 0.5 + ax.end.x / 4000, y: 0.5 - ax.end.z / 4000 };
+  c.web("g:down", { x: tip.x, y: tip.y, button: 0 });
+  assert.strictEqual(lastState(c).drag, true);
+  c.tick(200); c.web("g:move", { x: tip.x, y: tip.y - 0.01 }); c.web("g:up");
+  const s2 = lastSent(c, "set");
+  assert.ok(s2 && s2.v.fx && s2.v.fx.end, JSON.stringify(s2));
+  assert.ok(s2.v.fx.end.off.u > 120, `u = ${s2.v.fx.end.off.u}`);
+  assert.strictEqual(s2.v.fx.end.set, "fx:a"); assert.strictEqual(s2.v.end, undefined, "ไม่ไปขยับจุดปลา");
+  c.web("g:op", { op: "set", v: { fx: { ...s2.v.fx, end: { ...s2.v.fx.end, set: "" } } } });
+  assert.strictEqual(lastState(c).sel, "end", "เลิกเลือกเอฟเฟกต์ = กลับไปจุดปลา");
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

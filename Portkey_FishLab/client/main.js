@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งผู้เล่น) v1.2.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
+// Portkey_FishLab (ฝั่งผู้เล่น) v1.3.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
 //  ในฉาก: เส้นโค้งทางลอย + 3 จุด (💧 น้ำ สีฟ้า · ⛰ สูงสุด สีขาว · ✋ มือ สีทอง) · คลิกจุด = เลือก
 //  จุดที่เลือก: ลูกศร แดง = หน้า/หลัง · เขียว = ซ้าย/ขวา · น้ำเงิน = ขึ้น/ลง · วงทอง = หันปลา · ล้อเมาส์ = ขนาด
 //  v1.1.0 วงแดงตั้งตรง = ตะแคงปลา · เสียงตามช่วง (หน้า sound.html มองไม่เห็น) · ท่าตอนปลาถึงมือ (LocalPlayer.playClip)
@@ -16,6 +16,19 @@
   const wrapDeg = (d) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d; };
   const R2 = Math.PI / 180;
   const POINTS = ["start", "peak", "end"];
+  // v1.3.0 จุดเอฟเฟกต์ (ลากได้แบบจุดปลา) = จุดของช่วง + off · ตามทาง แก้ที่จุดสูงสุด
+  const FXK = ["start", "peak", "trail", "end"], ANCHOR = { start: "start", peak: "peak", trail: "peak", end: "end" };
+  const isFx = (k) => typeof k === "string" && k.startsWith("fx:") && FXK.includes(k.slice(3));
+  const fxOn = (m) => !!(gz.cfg.fx && gz.cfg.fx[m] && gz.cfg.fx[m].set);
+  const offOf = (m) => (gz.cfg.fx && gz.cfg.fx[m] && gz.cfg.fx[m].off) || { f: 0, r: 0, u: 0 };
+  const absOf = (k) => { if (!isFx(k)) return gz.cfg[k]; const m = k.slice(3), a = gz.cfg[ANCHOR[m]], o = offOf(m); return { f: a.f + o.f, r: a.r + o.r, u: a.u + o.u }; };
+  const rawOf = (k) => (isFx(k) ? offOf(k.slice(3)) : gz.cfg[k]);
+  function setRaw(k, v) {
+    if (!isFx(k)) { gz.cfg = { ...gz.cfg, [k]: v }; return; }
+    const m = k.slice(3); gz.cfg = { ...gz.cfg, fx: { ...gz.cfg.fx, [m]: { ...gz.cfg.fx[m], off: v } } };
+  }
+  const fxKeys = () => FXK.filter(fxOn).map((m) => `fx:${m}`);
+  const MAG = { r: 1, g: 0.4, b: 0.9, a: 1 };
 
   let gz = null;
   let lineMode = 0;     // 1 = { start, end }, 2 = { from, to }
@@ -59,7 +72,7 @@
     const a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, d = t * t;
     return { x: a * S.x + b * C.x + d * E.x, y: a * S.y + b * C.y + d * E.y, z: a * S.z + b * C.z + d * E.z };
   }
-  const center = () => toWorld(gz.cfg[gz.sel]);
+  const center = () => toWorld(absOf(gz.sel));
   const add = (p, d, s) => ({ x: p.x + d.x * s, y: p.y + d.y * s, z: p.z + d.z * s });
   const AX = { f: { r: 1, g: 0.2, b: 0.2, a: 1 }, r: { r: 0.25, g: 1, b: 0.3, a: 1 }, u: { r: 0.3, g: 0.5, b: 1, a: 1 } };
   const GOLD = { r: 1, g: 0.82, b: 0.35, a: 1 }, HOT = { r: 1, g: 0.95, b: 0.2, a: 1 }, CYAN = { r: 0.37, g: 0.83, b: 0.91, a: 1 }, WHITE = { r: 1, g: 1, b: 1, a: 1 };
@@ -104,8 +117,17 @@
       const on = k === gz.sel, hot = gz.hover === `pt:${k}`, col = hot ? HOT : PCOL[k];
       shapeSet(`pt:${k}`, { type: "sphere", center: toWorld(gz.cfg[k]), radius: th * (on ? 3.2 : 2.4), color: col, fill: { ...col, a: on ? 0.9 : 0.5 }, thickness: 1, segments: 12 });
     }
+    // จุดเอฟเฟกต์ (ชมพู) + เส้นบางจากจุดของช่วง
+    const fk = fxKeys();
+    for (const m of FXK) {
+      const k = `fx:${m}`;
+      if (!fk.includes(k)) { dropShape(PREFIX + `fxp:${m}`); dropShape(PREFIX + `fxl:${m}`); continue; }
+      const on = k === gz.sel, hot = gz.hover === `pt:${k}`, col = hot ? HOT : MAG, w = toWorld(absOf(k));
+      shapeSet(`fxp:${m}`, { type: "sphere", center: w, radius: th * (on ? 2.6 : 1.8), color: col, fill: { ...col, a: on ? 0.9 : 0.45 }, thickness: 1, segments: 10 });
+      line(`fxl:${m}`, toWorld(gz.cfg[ANCHOR[m]]), w, MAG, th * 0.4);
+    }
     // ลูกศร + วงหมุนที่จุดที่เลือก (ซ่อนตอนเดิน / ตอนเล่นดู)
-    if (!gizOn()) return clearShapes((k) => /:(cv|pt):/.test(k));
+    if (!gizOn()) return clearShapes((k) => /:(cv|pt|fxp|fxl):/.test(k));
     const c = center(), D = dirs();
     for (const k of ["f", "r", "u"]) {
       const hot = gz.hover === k || (gz.drag && gz.drag.axis === k), col = hot ? HOT : AX[k];
@@ -113,6 +135,7 @@
       line(`ax:${k}`, c, tip, col, hot ? th * 1.6 : th);
       shapeSet(`tip:${k}`, { type: "sphere", center: tip, radius: th * 2.2, color: col, fill: { ...col, a: 0.85 }, thickness: 1, segments: 12 });
     }
+    if (isFx(gz.sel)) { for (let i = 0; i < SEG; i++) { dropShape(PREFIX + `ring:${i}`); dropShape(PREFIX + `roll:${i}`); } dropShape(PREFIX + "face"); return; }   // จุดเอฟเฟกต์มีแค่ลูกศร
     const hotR = gz.hover === "rot" || (gz.drag && gz.drag.ring), colR = hotR ? HOT : GOLD, R = L * 0.75;
     for (let i = 0; i < SEG; i++) line(`ring:${i}`, ringPt(c, R, (i / SEG) * Math.PI * 2), ringPt(c, R, ((i + 1) / SEG) * Math.PI * 2), colR, hotR ? th * 1.3 : th * 0.7);
     const fy = faceYaw();
@@ -133,6 +156,7 @@
         if (d < bestD) { bestD = d; best = k; }
       }
       const R = L * 0.75; let prev = null;
+      if (!isFx(gz.sel)) {
       for (let i = 0; i <= SEG; i++) {
         const p2 = project(ringPt(c, R, (i / SEG) * Math.PI * 2), cam, scr);
         if (p2 && prev) { const d = distToSeg(m, prev, p2); if (d < bestD) { bestD = d; best = "rot"; gz.grabT = ((i - 0.5) / SEG) * Math.PI * 2; } }
@@ -144,10 +168,11 @@
         if (p2 && pv) { const d = distToSeg(m, pv, p2); if (d < bestD) { bestD = d; best = "roll"; gz.grabT = ((i - 0.5) / SEG) * Math.PI * 2; } }
         pv = p2;
       }
+      }
     }
-    for (const k of POINTS) {   // จุดอื่น (ไม่ใช่จุดที่เลือก) คลิกได้ถ้าใกล้กว่า 22 px
+    for (const k of [...POINTS, ...fxKeys()]) {   // จุดอื่น (ไม่ใช่จุดที่เลือก) คลิกได้ถ้าใกล้กว่า 22 px
       if (k === gz.sel) continue;
-      const p2 = project(toWorld(gz.cfg[k]), cam, scr); if (!p2) continue;
+      const p2 = project(toWorld(absOf(k)), cam, scr); if (!p2) continue;
       const d = Math.hypot(m.x - p2.x, m.y - p2.y) - 8;
       if (d < Math.max(bestD, 14)) { bestD = d; best = `pt:${k}`; }
     }
@@ -177,7 +202,7 @@
       gz.drag = { roll: true, m0: m, roll0: gz.cfg.roll || 0, tan: { x: tx / len, y: ty / len }, pxPerRad: Math.max(20, len / eps), g: ringGrab(m, c2, a2, b2, eps) };
     } else if (hit !== "rot") {
       const t2 = project(add(c, dirs()[hit], gz.L), cam, scr); if (!t2) return;
-      gz.drag = { axis: hit, m0: m, start: { ...gz.cfg[gz.sel] }, v: { x: t2.x - c2.x, y: t2.y - c2.y }, L: gz.L };
+      gz.drag = { axis: hit, m0: m, start: { ...rawOf(gz.sel) }, v: { x: t2.x - c2.x, y: t2.y - c2.y }, L: gz.L };
     } else {
       const R = gz.L * 0.75, t = gz.grabT || 0, eps = 0.05;
       const a2 = project(ringPt(c, R, t), cam, scr), b2 = project(ringPt(c, R, t + eps), cam, scr); if (!a2 || !b2) return;
@@ -192,7 +217,7 @@
     if (d.axis) {
       const len2 = d.v.x * d.v.x + d.v.y * d.v.y; if (len2 < 4) return;
       const t = (((m.x - d.m0.x) * d.v.x + (m.y - d.m0.y) * d.v.y) / len2) * d.L * k;
-      gz.cfg = { ...gz.cfg, [gz.sel]: { ...gz.cfg[gz.sel], [d.axis]: Math.round(d.start[d.axis] + t) } };
+      setRaw(gz.sel, { ...rawOf(gz.sel), [d.axis]: Math.round(d.start[d.axis] + t) });
     } else {
       const along = (m.x - d.m0.x) * d.tan.x + (m.y - d.m0.y) * d.tan.y;
       const deg = (d.g ? ringDelta(d.g, m) : (along / d.pxPerRad) * (180 / Math.PI)) * k;
@@ -202,7 +227,7 @@
     push(false); panel(); draw();
   }
   function endDrag() { if (!gz || !gz.drag) return; gz.drag = null; push(true); panel(); draw(); }
-  function select(k) { if (!gz || !POINTS.includes(k) || k === gz.sel) return; gz.sel = k; gz.hover = ""; toServer("pkflab:op", { op: "sel", v: k }); panel(); draw(); }
+  function select(k) { if (!gz || !(POINTS.includes(k) || (isFx(k) && fxOn(k.slice(3)))) || k === gz.sel) return; gz.sel = k; gz.hover = ""; toServer("pkflab:op", { op: "sel", v: k }); panel(); draw(); }
 
   // ---- ส่งค่าให้เซิร์ฟ (ทุก 120 ms ตอนลาก) ----
   function push(force) {
@@ -210,7 +235,7 @@
     const now = Date.now();
     if (!force && now - gz.sentAt < 120) { gz.dirty = true; return; }
     gz.sentAt = now; gz.dirty = false;
-    toServer("pkflab:op", { op: "set", v: { [gz.sel]: gz.cfg[gz.sel], yaw: gz.cfg.yaw, roll: gz.cfg.roll, scale: gz.cfg.scale } });
+    toServer("pkflab:op", { op: "set", v: isFx(gz.sel) ? { fx: gz.cfg.fx } : { [gz.sel]: gz.cfg[gz.sel], yaw: gz.cfg.yaw, roll: gz.cfg.roll, scale: gz.cfg.scale } });
   }
   function panel() {
     if (!gz || gz.view === null || !gz.ready) return;
@@ -243,7 +268,7 @@
     if (!gz) return;
     if (name === "walk") return toggleWalk();
     if (name === "sel") return select(String(v || ""));
-    if (name === "set" && v && typeof v === "object") { gz.cfg = { ...gz.cfg, ...v }; draw(); }
+    if (name === "set" && v && typeof v === "object") { gz.cfg = { ...gz.cfg, ...v }; if (isFx(gz.sel) && !fxOn(gz.sel.slice(3))) { gz.sel = ANCHOR[gz.sel.slice(3)]; panel(); } draw(); }
     if (name === "play") { gz.playing = true; gz.drag = null; draw(); panel(); }
     toServer("pkflab:op", { op: name, v });
   }
@@ -252,7 +277,8 @@
   function apply(d) {
     gz.base = d.base || gz.base;
     if (!gz.drag) gz.cfg = d.cfg || gz.cfg;
-    gz.sel = POINTS.includes(d.sel) ? d.sel : gz.sel || "start";
+    gz.sel = POINTS.includes(d.sel) || isFx(d.sel) ? d.sel : gz.sel || "start";
+    if (isFx(gz.sel) && !fxOn(gz.sel.slice(3))) gz.sel = ANCHOR[gz.sel.slice(3)];   // เลิกเลือกเอฟเฟกต์ของช่วงนั้นแล้ว
     gz.models = d.models || gz.models || ["A", "B", "C"];
     gz.eases = d.eases || gz.eases || ["line", "slow", "hang"];
     gz.playing = !!d.playing;
