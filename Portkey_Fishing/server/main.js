@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.2 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.3 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.11.2";
+const VERSION = "1.11.3";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -1382,6 +1382,20 @@ Exports.register("api", {
   /** จำนวนเหยื่อของผู้เล่น { lacewing: 3, ... } */
   baitsOf: (p) => Object.fromEntries(BAITS.map((b) => [b.id, baitCount(p, b.id)])),
 });
+
+// v1.11.3 Portkey_Bag / sixski-admin ถูก restart: ลืมตัวเก่า (ตัวเก่ามองไม่เห็นไอเท็ม) แล้วต่อตัวใหม่เอง ไม่ต้อง restart ตกปลาตาม
+function forgetBag() { bagApi = null; itemsReady = false; menuReady = false; imageCache.clear(); }
+function forgetHost() { hostApi = null; permsDone = false; pageDone = false; }
+function bagBack() {
+  forgetBag();
+  registerItems();
+  for (const [pid, sid] of openShops) { const pl = all().find((x) => x.id === pid), sh = config.shops.find((x) => x.id === sid); if (pl && sh) pushShopView(pl, sh); }
+}
+Events.on("resourceStart", (name) => {
+  if (name === BAG) { forgetBag(); setTimeout(bagBack, 500); }
+  if (name === HOST) { forgetHost(); setTimeout(() => { registerPerms(); registerPage(); }, 500); }
+});
+Events.on("resourceStop", (name) => { if (name === BAG) forgetBag(); if (name === HOST) forgetHost(); });
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
