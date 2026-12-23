@@ -109,7 +109,7 @@
         ${st.zone ? `<div class="zn ${st.away ? "away" : ""}">📍 ${esc(st.zone)}${st.away ? " · รอในเขต (คุณอยู่นอกเขต)" : ""}</div>` : ""}
         <div class="btns">${adult ? "" : `<button class="b ${st.mode !== "stay" ? "on" : ""}" data-m="follow">🐾 ตามฉัน</button><button class="b ${st.mode === "stay" ? "on" : ""}" data-m="stay">🪑 นั่งรอ</button>`}
           ${wait ? `<button class="b feedb" data-f="food" ${st.food || !st.haveFood ? "disabled" : ""}>${st.foodImg ? `<img class="fi" src="${esc(st.foodImg)}" alt="">` : "🥕"} ให้อาหาร${st.food ? " ✔" : ` (มี ${Number(st.haveFood) || 0})`}</button><button class="b feedb w" data-f="water" ${st.water || !st.haveWater ? "disabled" : ""}>${st.waterImg ? `<img class="fi" src="${esc(st.waterImg)}" alt="">` : "💧"} ให้น้ำ${st.water ? " ✔" : ` (มี ${Number(st.haveWater) || 0})`}</button>` : ""}
-          ${adult ? `<button class="b store" data-a="store">📦 เก็บเข้ากระเป๋า (ไปขาย)</button>` : ""}</div>
+          ${adult ? `<button class="b store" data-a="store">📦 เก็บเข้ากระเป๋า (ไปขาย)</button>` : ""}<button class="b" data-a="book">📖 สมุดสัตว์เลี้ยง</button></div>
         <div class="hint p">กด <kbd>${esc(String(st.key || "z").toUpperCase())}</kbd> จัดการ<span class="hx">${adult ? " · เก็บเข้ากระเป๋า" : " · ให้อาหาร / น้ำ"}</span></div>
         <div class="hint i"></div>`;
       if (!placed || !drag) place(); placed = true;
