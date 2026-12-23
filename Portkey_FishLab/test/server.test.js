@@ -1,0 +1,345 @@
+// เทสจำลองเซิร์ฟ ArcaneMP สำหรับ Portkey_FishLab/server/main.js
+// รัน: node Portkey_FishLab/test/server.test.js
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const vm = require("vm");
+const assert = require("assert");
+
+const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
+
+function makeWorldObject() {
+  const objs = new Map(), log = [];
+  return {
+    objs, log,
+    create(key, model, o) {
+      const obj = { key, model, ...o, position: { x: o.x, y: o.y, z: o.z }, rotation: null, vw: null, setVirtualWorld(a, b) { this.vw = [a, b]; } };
+      objs.set(key, obj); log.push(["create", key, model]); return obj;
+    },
+    destroy(key) { log.push(["destroy", key]); objs.delete(key); },
+  };
+}
+
+function makeWorld(dataDir, opts = {}) {
+  const handlers = {}, clientHandlers = {}, exportsReg = {}, timers = new Map(), timeouts = [], errors = [], logs = [];
+  const players = [];
+  let tid = 0;
+  const perms = opts.perms || {};
+  const apis = {};
+  if (opts.host !== false) apis["sixski-admin"] = { can: (p, perm) => !!(perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; },
+    registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: (id) => { apis["sixski-admin"].unreg = id; return true; }, refreshPage: () => { apis["sixski-admin"].refreshed = (apis["sixski-admin"].refreshed || 0) + 1; } };
+  const WO = opts.worldObject === false ? undefined : makeWorldObject();
+  const ctx = {
+    require, process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error,
+    console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
+    setInterval: (fn) => { const id = ++tid; timers.set(id, fn); return id; },
+    clearInterval: (id) => { timers.delete(id); },
+    setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; },
+    clearTimeout: () => {},
+    Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { clientHandlers[n] = fn; } },
+    Exports: { register: (name, api) => { exportsReg[name] = api; }, get: (res) => apis[res] || null },
+    PlayerManager: { getAll: () => players.slice() },
+  };
+  ctx.globalThis = ctx;
+  if (WO) ctx.WorldObject = WO;
+  ctx.__PKFLAB_DATA_DIR = dataDir;
+  ctx.__dirname = path.join(__dirname, "..", "server");
+  vm.createContext(ctx);
+  vm.runInContext(SRC, ctx, { filename: "server/main.js" });
+  const fire = (n, ...a) => { for (const fn of handlers[n] || []) fn(...a); };
+  return {
+    ctx, handlers, clientHandlers, exportsReg, errors, logs, players, apis, WO, timers,
+    api: () => exportsReg.api,
+    page: () => apis["sixski-admin"].page,
+    fire,
+    flush: () => { while (timeouts.length) timeouts.shift()(); },
+    // เรียก interval ทุกตัว (ยกเว้นตัวลงทะเบียนหน้า) n รอบ
+    run: (n = 1) => { for (let i = 0; i < n; i++) for (const [id, fn] of [...timers]) if (id !== 1 && timers.has(id)) fn(); },
+    addPlayer(id, acct, loc = { x: 0, y: 0, z: 100, yaw: 0, areaId: "Overland" }) {
+      const p = { id, accountId: acct, nickname: `P${id}`, loc: { ...loc }, sent: [], chats: [],
+        location() { return { ...this.loc }; },
+        emit(ev, d) { this.sent.push([ev, JSON.parse(d)]); },
+        sendChat(m) { this.chats.push(m); } };
+      players.push(p); return p;
+    },
+    client: (name, p, d) => clientHandlers[name](p, typeof d === "string" ? d : JSON.stringify(d)),
+    command: (p, cmd) => fire("chatCommand", p, `/${cmd}`, cmd, []),
+  };
+}
+const last = (p, ev) => { for (let i = p.sent.length - 1; i >= 0; i--) if (p.sent[i][0] === ev) return p.sent[i][1]; return null; };
+const deq = (a, b, m) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), b, m);
+const near = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
+
+let pass = 0, fail = 0;
+function test(name, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pkflab-"));
+  try { fn(dir); pass++; console.log(`ok   ${name}`); }
+  catch (e) { fail++; console.log(`FAIL ${name}\n     ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n     ") : e}`); }
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const ADMIN = { A1: ["Portkey_FishLab.lab"] };
+
+test("โหลดได้ บอกเวอร์ชัน ลงทะเบียนสิทธิ์และหน้าแอดมิน", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  assert.ok(w.logs.some((l) => l.includes("v1.0.0 ready")), w.logs.join("|"));
+  assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_FishLab");
+  assert.strictEqual(w.page().id, "fishlab");
+  assert.strictEqual(w.page().name, "🧪 ทดลองปลาลอย");
+  assert.strictEqual(w.page().script, "/Portkey_FishLab/ui/admin-page.js");
+  assert.strictEqual(w.errors.length, 0, w.errors.join("|"));
+});
+
+test("ค่าเริ่มต้น + api ให้ resource อื่นอ่าน", (dir) => {
+  const w = makeWorld(dir);
+  const c = w.api().config();
+  deq(c.start, { f: 400, r: 0, u: -60 });
+  deq(c.end, { f: 70, r: 0, u: 60 });
+  assert.strictEqual(c.model, "A");
+  assert.strictEqual(w.api().version, "1.0.0");
+  assert.ok(w.api().modelPath("B").endsWith("SM_Troll_Camp_Fish_B.SM_Troll_Camp_Fish_B"));
+  c.model = "Z"; assert.strictEqual(w.api().config().model, "A", "คืนสำเนา ไม่ใช่ตัวจริง");
+});
+
+test("เส้นโค้งผ่านทั้ง 3 จุด (ต้น / กลาง = จุดสูงสุด / ปลาย)", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.page().act(p, "set", { k: "ease", v: "line" });
+  const base = { x: 1000, y: 2000, z: 50, yaw: 90 };
+  const s = w.api().pathAt(base, 0), m = w.api().pathAt(base, 0.5), e = w.api().pathAt(base, 1);
+  // yaw 90 = ไปข้างหน้าคือ +y
+  assert.ok(near(s.x, 1000) && near(s.y, 2400) && near(s.z, -10), JSON.stringify(s));
+  assert.ok(near(m.x, 1000) && near(m.y, 2235) && near(m.z, 350), JSON.stringify(m));
+  assert.ok(near(e.x, 1000) && near(e.y, 2070) && near(e.z, 110), JSON.stringify(e));
+});
+
+test("/fishlab ไม่มีสิทธิ์ = ไม่เปิด", (dir) => {
+  const w = makeWorld(dir);
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  assert.ok(p.chats.some((c) => c.includes("No permission")));
+  assert.strictEqual(last(p, "pkflab:giz"), null);
+});
+
+test("/fishlab เปิดโหมดปรับ: ปิดเมนูแอดมิน + ส่งหน้าจอ + ปลาตัวอย่างที่จุดน้ำ", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1", { x: 100, y: 200, z: 300, yaw: 0, areaId: "Overland" });
+  w.command(p, "fishlab");
+  assert.ok(p.sent.some(([ev]) => ev === "sixski:close"));
+  const g = last(p, "pkflab:giz");
+  assert.strictEqual(g.on, true); assert.strictEqual(g.sel, "start");
+  deq(g.base, { x: 100, y: 200, z: 300, yaw: 0, areaId: "Overland" });
+  const o = w.WO.objs.get("pkflab_prev_1");
+  assert.ok(o, "มีปลาตัวอย่าง");
+  assert.ok(near(o.x, 500) && near(o.y, 200) && near(o.z, 240), JSON.stringify(o));
+  assert.ok(o.model.includes("Fish_A"));
+  deq(o.rotation, { x: 0, y: 90, z: 90 });
+});
+
+test("ลากจุด: ค่าเปลี่ยน + ปลาตัวอย่างขยับ · เลือกจุดสูงสุด = ปลาไปที่จุดนั้น", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" });
+  w.command(p, "fishlab");
+  const n0 = w.WO.log.filter((l) => l[0] === "create").length;
+  w.client("pkflab:op", p, { op: "set", v: { start: { f: 500, r: 20, u: -80 }, yaw: 15 } });
+  const o = w.WO.objs.get("pkflab_prev_1");
+  deq(o.position, { x: 500, y: 20, z: -80 });
+  assert.strictEqual(o.rotation.y, 105);
+  assert.strictEqual(w.WO.log.filter((l) => l[0] === "create").length, n0, "แค่ขยับ ไม่สร้างใหม่");
+  w.client("pkflab:op", p, { op: "sel", v: "peak" });
+  deq(o.position, { x: 235, y: 0, z: 300 });
+  assert.strictEqual(last(p, "pkflab:giz").sel, "peak");
+  assert.strictEqual(w.api().config().start.f, 400, "ยังไม่บันทึก = ค่าจริงไม่เปลี่ยน");
+});
+
+test("ค่าแปลก/เกินถูกตัด · เปลี่ยนขนาด = สร้างปลาใหม่", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "set", v: { start: { f: 99999, r: "x", u: -5000 }, scale: 99, ms: -1, ease: "bad", model: "Q" } });
+  w.client("pkflab:op", p, { op: "save" });
+  const c = w.api().config();
+  deq(c.start, { f: 3000, r: 0, u: -1000 });
+  assert.strictEqual(c.scale, 5); assert.strictEqual(c.ms, 500); assert.strictEqual(c.ease, "slow"); assert.strictEqual(c.model, "A");
+});
+
+test("เปลี่ยนแบบปลา B = ปลาตัวอย่างเปลี่ยนโมเดล", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "model", v: "B" });
+  assert.ok(w.WO.objs.get("pkflab_prev_1").model.includes("Fish_B"));
+  assert.strictEqual(last(p, "pkflab:giz").cfg.model, "B");
+});
+
+test("▶ เล่นดู: ปลาลอยตามเส้น ถึงมือ แล้วหาย · ปลาตัวอย่างกลับมา", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" });
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "set", v: { ms: 1000, stepMs: 50, ease: "line" } });
+  w.client("pkflab:op", p, { op: "play" });
+  assert.ok(!w.WO.objs.has("pkflab_prev_1"), "ซ่อนปลาตัวอย่างตอนเล่น");
+  assert.strictEqual(last(p, "pkflab:giz").playing, true);
+  const fly = [...w.WO.objs.values()].find((o) => o.key.startsWith("pkflab_fly_1_"));
+  assert.ok(fly, "มีปลาลอย");
+  deq(fly.position, { x: 400, y: 0, z: -60 });
+  w.run(10);   // ครึ่งทาง (20 ก้าว)
+  assert.ok(near(fly.position.x, 235) && near(fly.position.z, 300), JSON.stringify(fly.position));
+  w.run(10);
+  assert.ok(near(fly.position.x, 70) && near(fly.position.z, 60), JSON.stringify(fly.position));
+  w.run(20);   // ค้างที่มือ 12 ก้าว แล้วหาย
+  assert.ok(![...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_")), "ปลาลอยหายแล้ว");
+  assert.ok(w.WO.objs.has("pkflab_prev_1"), "ปลาตัวอย่างกลับมา");
+  assert.strictEqual(last(p, "pkflab:giz").playing, false);
+});
+
+test("ปลาดิ้นส่าย = หันซ้ายขวาระหว่างลอย", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.page().act(p, "set", { k: "wiggle", v: 30 });
+  w.page().act(p, "play", {});
+  const fly = [...w.WO.objs.values()].find((o) => o.key.startsWith("pkflab_fly_1_"));
+  const yaws = new Set();
+  for (let i = 0; i < 30; i++) { w.run(1); yaws.add(Math.round(fly.rotation.y)); }
+  assert.ok(yaws.size > 5, [...yaws].join(","));
+});
+
+test("💾 บันทึก: เขียนไฟล์ ปิดโหมด เปิดเมนูแอดมินกลับ · โหลดใหม่ได้ค่าเดิม", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "set", v: { end: { f: 90, r: -10, u: 80 }, ms: 3200, wiggle: 12 } });
+  w.client("pkflab:op", p, { op: "save" });
+  assert.strictEqual(last(p, "pkflab:giz").on, false);
+  assert.strictEqual(last(p, "sixski:reopen").page, "fishlab");
+  assert.ok(!w.WO.objs.has("pkflab_prev_1"));
+  const f = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  deq(f.end, { f: 90, r: -10, u: 80 }); assert.strictEqual(f.ms, 3200); assert.strictEqual(f.wiggle, 12);
+  const w2 = makeWorld(dir);
+  assert.strictEqual(w2.api().config().ms, 3200);
+});
+
+test("✖ ยกเลิก: ค่าไม่เปลี่ยน · ↩ ค่าเริ่มต้นในโหมดปรับคงแบบปลาไว้", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "set", v: { ms: 6000 } });
+  w.client("pkflab:op", p, { op: "cancel" });
+  assert.strictEqual(w.api().config().ms, 2500);
+  assert.strictEqual(last(p, "pkflab:giz").on, false);
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "model", v: "C" });
+  w.client("pkflab:op", p, { op: "set", v: { ms: 6000 } });
+  w.client("pkflab:op", p, { op: "reset" });
+  const g = last(p, "pkflab:giz").cfg;
+  assert.strictEqual(g.ms, 2500); assert.strictEqual(g.model, "C");
+});
+
+test("📍 ย้ายมาที่ตัว = จุดเริ่มนับใหม่จากที่ยืนอยู่", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" });
+  w.command(p, "fishlab");
+  p.loc = { x: 1000, y: 0, z: 0, yaw: 180, areaId: "Overland" };
+  w.client("pkflab:op", p, { op: "here" });
+  deq(last(p, "pkflab:giz").base, { x: 1000, y: 0, z: 0, yaw: 180, areaId: "Overland" });
+  const o = w.WO.objs.get("pkflab_prev_1");
+  assert.ok(near(o.position.x, 600) && near(o.position.y, 0), JSON.stringify(o.position));
+});
+
+test("หน้าแอดมิน: ไม่มีสิทธิ์ทำไม่ได้ · เลือกปลา / ตั้งค่า / เล่นดู / ค่าเริ่มต้น", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1"), q = w.addPlayer(2, "B2");
+  assert.strictEqual(w.page().show(p), true); assert.strictEqual(w.page().show(q), false);
+  assert.strictEqual(w.page().act(q, "model", { v: "B" }).ok, false);
+  assert.strictEqual(w.page().act(p, "model", { v: "B" }).ok, true);
+  assert.strictEqual(w.page().act(p, "model", { v: "Z" }), null);
+  assert.strictEqual(w.page().act(p, "set", { k: "start", v: {} }), null, "ตั้งจุดจากหน้าแอดมินไม่ได้ (ต้องลากในเกม)");
+  w.page().act(p, "set", { k: "hang", v: 0.4 });
+  const st = w.page().state(p);
+  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.0.0");
+  assert.strictEqual(st.path.length, 13);
+  assert.strictEqual(w.page().act(p, "play", {}).ok, true);
+  assert.ok([...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_1_")));
+  assert.strictEqual(w.page().act(p, "edit", {}).ok, true);
+  assert.strictEqual(last(p, "pkflab:giz").on, true);
+  w.page().act(p, "reset", {});
+  assert.strictEqual(w.page().state(p).cfg.model, "A");
+  assert.ok(w.apis["sixski-admin"].refreshed > 0);
+  w.flush();
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).model, "A");
+});
+
+test("ไม่มี WorldObject: เล่นดูบอกเหตุ ไม่พัง", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN, worldObject: false });
+  const p = w.addPlayer(1, "A1");
+  const r = w.page().act(p, "play", {});
+  assert.strictEqual(r.ok, false); assert.ok(r.msg.includes("WorldObject"));
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "play" });
+  assert.ok(last(p, "pkflab:notify").msg.includes("WorldObject"));
+  assert.strictEqual(w.page().state(p).worldObject, false);
+});
+
+test("/fishlabcheck เป็นภาษาอังกฤษล้วน (แชทเกมไม่มีฟอนต์ไทย)", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlabcheck");
+  assert.ok(p.chats.length >= 6);
+  assert.ok(p.chats[0].includes("Portkey_FishLab v1.0.0"));
+  for (const c of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(c), c);
+  w.command(p, "fishlabplay");
+  assert.ok(p.chats.some((c) => c.includes("Fish leap played")));
+});
+
+test("คำสั่งจากเครื่องผู้เล่นแปลก ๆ / ไม่ได้อยู่ในโหมดปรับ = ไม่ทำอะไร ไม่พัง", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1"), q = w.addPlayer(2, "B2");
+  w.client("pkflab:op", p, "{not json");
+  w.client("pkflab:op", p, { op: "save" });
+  w.client("pkflab:op", p, { op: "__proto__" });
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "constructor" });
+  w.client("pkflab:op", p, { op: "sel", v: "nope" });
+  w.client("pkflab:op", q, { op: "save" });
+  assert.strictEqual(w.api().config().ms, 2500);
+  assert.strictEqual(w.errors.length, 0, w.errors.join("|"));
+});
+
+test("เสียสิทธิ์ระหว่างปรับ = ปิดโหมดทันที", (dir) => {
+  const perms = { A1: ["Portkey_FishLab.lab"] };
+  const w = makeWorld(dir, { perms });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  perms.A1 = [];
+  w.client("pkflab:op", p, { op: "save" });
+  assert.strictEqual(last(p, "pkflab:giz").on, false);
+  assert.strictEqual(w.api().config().ms, 2500);
+});
+
+test("ออกเกมระหว่างปรับ/เล่น = ลบปลาทิ้ง", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "play" });
+  w.fire("playerDisconnect", p);
+  assert.strictEqual([...w.WO.objs.keys()].filter((k) => k.includes("_1")).length, 0);
+});
+
+test("restart เมนูแอดมิน = หน้า 🧪 กลับมาเอง · หยุดตัวเอง = ลบปลาและหน้า", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  const oldHost = w.apis["sixski-admin"];
+  w.fire("resourceStop", "sixski-admin");
+  w.apis["sixski-admin"] = { ...oldHost, page: null, perms: null };
+  w.fire("resourceStart", "sixski-admin");
+  w.flush();
+  assert.strictEqual(w.page().id, "fishlab");
+  assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_FishLab");
+  w.command(p, "fishlab");
+  w.fire("resourceStop", "Portkey_FishLab");
+  assert.strictEqual(w.WO.objs.size, 0);
+  assert.strictEqual(last(p, "pkflab:giz").on, false);
+  assert.strictEqual(w.apis["sixski-admin"].unreg, "fishlab");
+});
+
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
