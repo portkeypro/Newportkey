@@ -1,5 +1,6 @@
 // =====================================================================
-// sixski-pets (ฝั่งผู้เล่น)  v1.7.0
+// sixski-pets (ฝั่งผู้เล่น)  v1.9.0
+// - v1.9.0 📖 สมุดสัตว์เลี้ยง (/petbook · คลิกขวาไข่ในกระเป๋า · ปุ่มที่แอดมินตั้ง) ฟักไข่ + ดูแลสัตว์คู่ใจ
 // - v1.7.0 ของดรอปบนพื้น: ป้าย 🎁 ลอยเหนือของ · เข้าใกล้แล้วกด F เก็บ
 // - v1.7.2 วงแสงเรืองบนจอตรงของดรอป (สีตามความหายาก) · เห็นทั้งกลางวัน/กลางคืน ไม่ต้องพึ่งไฟของเกม
 // - การ์ดสถานะลอยบนหัวสัตว์ของเรา (v1.3.0) · กด Z = จัดการ: ตามฉัน · นั่งรอ · 📦 เก็บ (ตัวโต)
@@ -45,7 +46,7 @@
   function hudNeeded() { return !!(status && status.has) || nearBar(); }
   function hudSync() { if (hudNeeded() || hudInteractive) { if (hud === null) hudCreate(hudInteractive); else hudSend(); } else if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; hudReady = false; } }
   function setInteractive(onOff) {
-    if (onOff && !(status && status.has)) return notify("🐾 ยังไม่ได้เลี้ยงสัตว์ · ซื้อลูกสัตว์ที่ NPC ฟาร์ม แล้วคลิกขวาในกระเป๋า (F5) > ปล่อยออกมาเลี้ยง");
+    if (onOff && !(status && status.has)) { try { Events.emitServer("pets:bookAct", { type: "open" }); } catch { /* ไม่เป็นไร */ } return; }  // v1.9.0 ไม่ได้เลี้ยงลูกสัตว์ = เปิดสมุดแทน
     hudCreate(onOff);
     if (!onOff) hudSync();
   }
@@ -112,6 +113,32 @@
     shop = null; shopReady = false;
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
   }
+  // ---------------- 📖 สมุดสัตว์เลี้ยง (v1.9.0) ----------------
+  let book = null, bookReady = false, bookData = null, bookKey = "";
+  const BOOK_URL = URL("book/book");
+  function bookOpen(d) {
+    bookData = d;
+    if (book !== null) { if (bookReady) Web.emit(book, "book:data", d); return; }
+    if (!d.open) return;
+    if (hudInteractive) setInteractive(false);
+    if (shop !== null) shopClose();
+    try { book = Web.createView(BOOK_URL, { focus: true, zIndex: 132 }); } catch (e) { notify(`เปิดสมุดไม่ได้: ${e && e.message ? e.message : e}`); book = null; return; }
+    const id = book;
+    try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ }
+    Web.on(id, "book:ready", safe("book ready", () => { if (book !== id) return; bookReady = true; Web.emit(id, "book:data", bookData); }));
+    Web.on(id, "book:act", safe("book act", (raw) => {
+      const a = parse(raw) || {};
+      if (a.type === "close") return bookClose();
+      Events.emitServer("pets:bookAct", a);
+    }));
+  }
+  function bookClose() {
+    if (book === null) return;
+    try { Web.destroyView(book); } catch { /* ไม่เป็นไร */ }
+    book = null; bookReady = false;
+    try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
+  }
+  const toggleBook = () => { if (book !== null) bookClose(); else if (shop === null) Events.emitServer("pets:bookAct", { type: "open" }); };
   const pressF = () => { if (near && shop === null && !hudInteractive) Events.emitServer(near.kind === "drop" ? "pets:pick" : "pets:npc", { id: near.id }); };
 
   // ---------------- ป้ายบนหัว NPC (v1.2.0) ----------------
@@ -192,16 +219,20 @@
     try { setInterval(safe("scan", scan), 300); } catch { /* ไม่เป็นไร */ }
     try { anchorTimer = setInterval(safe("anchor", anchorFrame), 33); } catch { /* ไม่เป็นไร */ }
     on("pets:pos", (raw) => { const d = parse(raw) || {}; petPos = d.none || !Number.isFinite(Number(d.x)) ? null : { x: +d.x, y: +d.y, z: +d.z }; });
-    on("pets:config", (raw) => { const d = parse(raw) || {}; const k = String(d.cardKey || "z").toLowerCase(); if (k !== cardKey) { unbindKey(cardKey, toggleCard); cardKey = k; bindKey(cardKey, toggleCard); } });
+    on("pets:config", (raw) => { const d = parse(raw) || {}; const k = String(d.cardKey || "z").toLowerCase(); if (k !== cardKey) { unbindKey(cardKey, toggleCard); cardKey = k; bindKey(cardKey, toggleCard); }
+      const bk = String(d.bookKey || "").toLowerCase(); if (bk !== bookKey) { if (bookKey) unbindKey(bookKey, toggleBook); bookKey = bk; if (bookKey) bindKey(bookKey, toggleBook); } });
     on("pets:status", (raw) => { status = parse(raw) || { has: false }; if (!status.out) petPos = null; if (!status.has && hudInteractive) setInteractive(false); hudSync(); });
     on("pets:npcs", (raw) => { const d = parse(raw) || {}; npcs = Array.isArray(d.list) ? d.list : []; zones = Array.isArray(d.zones) ? d.zones : []; rangeM = Number(d.rangeM) || 3;
       if (d.label) { label = { on: d.label.on !== false, rangeM: Number(d.label.rangeM) || 30, fade: Number.isFinite(Number(d.label.fade)) ? Number(d.label.fade) : 72, heightCm: Number(d.label.heightCm) || 0 }; PET_MAX_CM = (Number(d.label.petM) || 30) * 100; }
       scan(); labelsSync(); hudSync(); });
     on("pets:drops", (raw) => { const d = parse(raw); drops = Array.isArray(d) ? d : []; scan(); labelsSync(); });
     on("pets:shop", (raw) => shopOpen(parse(raw) || {}));
+    on("pets:book", (raw) => bookOpen(parse(raw) || {}));
+    on("pets:hatch", (raw) => { if (book !== null && bookReady) Web.emit(book, "book:hatch", parse(raw) || {}); });
+    on("pets:bookMsg", (raw) => { const d = parse(raw) || {}; if (book !== null && bookReady) Web.emit(book, "book:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`); });
     on("pets:shopMsg", (raw) => { const d = parse(raw) || {}; if (shop !== null && shopReady) Web.emit(shop, "shop:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`); });
     on("pets:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) notify(`🐾 ${d.msg}`); if (hud !== null && hudReady) Web.emit(hud, "hud:toast", d); });
-    on("resourceStop", (name) => { if (name !== RES) return; shopClose(); labelsStop(); if (anchorTimer !== null) { try { clearInterval(anchorTimer); } catch { /* ไม่เป็นไร */ } anchorTimer = null; } if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; } });
+    on("resourceStop", (name) => { if (name !== RES) return; shopClose(); bookClose(); labelsStop(); if (anchorTimer !== null) { try { clearInterval(anchorTimer); } catch { /* ไม่เป็นไร */ } anchorTimer = null; } if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; } });
     try { Events.emitServer("pets:hello", {}); } catch { /* ไม่เป็นไร */ }
   }
   setTimeout(safe("start", start), 2500);
