@@ -25,7 +25,7 @@ function makeWorld(dataDir, opts = {}) {
   const players = [];
   let tid = 0;
   const perms = opts.perms || {};
-  const apis = {};
+  const apis = { ...(opts.apis || {}) };
   if (opts.host !== false) apis["sixski-admin"] = { can: (p, perm) => !!(perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; },
     registerPage: (def) => { apis["sixski-admin"].page = def; return true; }, unregisterPage: (id) => { apis["sixski-admin"].unreg = id; return true; }, refreshPage: () => { apis["sixski-admin"].refreshed = (apis["sixski-admin"].refreshed || 0) + 1; } };
   const WO = opts.worldObject === false ? undefined : makeWorldObject();
@@ -81,7 +81,7 @@ const ADMIN = { A1: ["Portkey_FishLab.lab"] };
 
 test("โหลดได้ บอกเวอร์ชัน ลงทะเบียนสิทธิ์และหน้าแอดมิน", (dir) => {
   const w = makeWorld(dir, { perms: ADMIN });
-  assert.ok(w.logs.some((l) => l.includes("v1.1.0 ready")), w.logs.join("|"));
+  assert.ok(w.logs.some((l) => l.includes("v1.2.0 ready")), w.logs.join("|"));
   assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_FishLab");
   assert.strictEqual(w.page().id, "fishlab");
   assert.strictEqual(w.page().name, "🧪 ทดลองปลาลอย");
@@ -95,7 +95,7 @@ test("ค่าเริ่มต้น + api ให้ resource อื่นอ
   deq(c.start, { f: 400, r: 0, u: -60 });
   deq(c.end, { f: 70, r: 0, u: 60 });
   assert.strictEqual(c.model, "A");
-  assert.strictEqual(w.api().version, "1.1.0");
+  assert.strictEqual(w.api().version, "1.2.0");
   assert.ok(w.api().modelPath("B").endsWith("SM_Troll_Camp_Fish_B.SM_Troll_Camp_Fish_B"));
   c.model = "Z"; assert.strictEqual(w.api().config().model, "A", "คืนสำเนา ไม่ใช่ตัวจริง");
 });
@@ -255,7 +255,7 @@ test("หน้าแอดมิน: ไม่มีสิทธิ์ทำไ
   assert.strictEqual(w.page().act(p, "set", { k: "start", v: {} }), null, "ตั้งจุดจากหน้าแอดมินไม่ได้ (ต้องลากในเกม)");
   w.page().act(p, "set", { k: "hang", v: 0.4 });
   const st = w.page().state(p);
-  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.1.0");
+  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.2.0");
   assert.strictEqual(st.path.length, 13);
   assert.strictEqual(w.page().act(p, "play", {}).ok, true);
   assert.ok([...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_1_")));
@@ -284,7 +284,7 @@ test("/fishlabcheck เป็นภาษาอังกฤษล้วน (แ�
   const p = w.addPlayer(1, "A1");
   w.command(p, "fishlabcheck");
   assert.ok(p.chats.length >= 6);
-  assert.ok(p.chats[0].includes("Portkey_FishLab v1.1.0"));
+  assert.ok(p.chats[0].includes("Portkey_FishLab v1.2.0"));
   for (const c of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(c), c);
   w.command(p, "fishlabplay");
   assert.ok(p.chats.some((c) => c.includes("Fish leap played")));
@@ -477,6 +477,70 @@ test("/fishlabcheck ยังเป็นอังกฤษล้วน แม�
   assert.ok(p.chats.some((c) => c.includes("Sets: 2 - current s2")));
   assert.ok(p.chats.some((c) => c.includes("Hand pose: accio")));
   assert.ok(p.chats.some((c) => c.includes("hand sound-effect-3007.mp3")));
+});
+
+// ---------------- v1.2.0 ----------------
+function makeEffects() {
+  const plays = [];
+  return { plays, version: "2.1.1",
+    list: (k) => (k === "fx" ? [{ id: "fxa1", name: "น้ำกระเพื่อม" }, { id: "bad id!", name: "x" }] : k === "combo" ? [{ id: "combob2", name: "ดีใจ" }] : []),
+    play: (p, refs, o) => { plays.push({ pid: p.id, refs, at: o.at }); return 1; } };
+}
+test("เอฟเฟกต์: รายชื่อชุดจากหน้า 🎬 · เล่นตอนโผล่ ตามทาง และถึงมือ ตรงตำแหน่งปลา", (dir) => {
+  const E = makeEffects();
+  const w = makeWorld(dir, { perms: ADMIN, apis: { Portkey_Effects: E } });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" });
+  w.command(p, "fishlab");
+  const g = last(p, "pkflab:giz");
+  assert.strictEqual(g.effects, true);
+  deq(g.fxSets, [{ ref: "fx:fxa1", name: "✨ น้ำกระเพื่อม" }, { ref: "combo:combob2", name: "🧩 ดีใจ" }]);
+  w.client("pkflab:op", p, { op: "set", v: { ms: 1000, stepMs: 50, ease: "line", fx: { start: { set: "fx:fxa1" }, trail: { set: "fx:fxa1", everyMs: 250 }, end: { set: "combo:combob2" } } } });
+  w.client("pkflab:op", p, { op: "play" });
+  deq(E.plays[0], { pid: 1, refs: { fx: "fxa1" }, at: { x: 400, y: 0, z: -60, areaId: "Overland" } });
+  w.run(20);
+  const trail = E.plays.slice(1, -1), end = E.plays[E.plays.length - 1];
+  assert.strictEqual(trail.length, 4, `ตามทางทุก 0.25 วิ ใน 1 วิ = 4 ครั้ง (ได้ ${trail.length})`);
+  assert.ok(trail.every((x) => x.refs.fx === "fxa1"));
+  deq(end, { pid: 1, refs: { combo: "combob2" }, at: { x: 70, y: 0, z: 60, areaId: "Overland" } });
+});
+
+test("เอฟเฟกต์: ชื่อชุดแปลกไม่ผ่าน · 👁 ลองดูเล่นตรงจุดนั้น · บันทึกได้", (dir) => {
+  const E = makeEffects();
+  const w = makeWorld(dir, { perms: ADMIN, apis: { Portkey_Effects: E } });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" });
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "fxTry", v: "start" });
+  assert.ok(last(p, "pkflab:notify").msg.includes("ยังไม่ได้เลือก"));
+  w.client("pkflab:op", p, { op: "set", v: { fx: { start: { set: "evil:x" }, trail: { set: "fx:ok", everyMs: 5 }, end: { set: "combo:combob2" } } } });
+  w.client("pkflab:op", p, { op: "fxTry", v: "end" });
+  deq(E.plays[0].at, { x: 70, y: 0, z: 60, areaId: "Overland" });
+  w.client("pkflab:op", p, { op: "fxTry", v: "trail" });
+  deq(E.plays[1].at, { x: 235, y: 0, z: 300, areaId: "Overland" });
+  w.client("pkflab:op", p, { op: "save" });
+  const c = w.api().config();
+  assert.strictEqual(c.fx.start.set, ""); assert.strictEqual(c.fx.trail.set, "fx:ok"); assert.strictEqual(c.fx.trail.everyMs, 100); assert.strictEqual(c.fx.end.set, "combo:combob2");
+  const st = w.page().state(p); assert.strictEqual(st.effects, true); assert.strictEqual(st.fxSets.length, 2);
+  w.command(p, "fishlabcheck");
+  assert.ok(p.chats.some((x) => x.includes("Effects (Portkey_Effects): OK - 2 sets") && x.includes("hand combo:combob2")), p.chats.join("\n"));
+  for (const x of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(x), x);
+});
+
+test("ไม่มี Portkey_Effects: ปลาลอยปกติ ไม่พัง · /fishlabcheck บอก MISSING · restart Effects แล้วต่อใหม่ได้", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  assert.strictEqual(last(p, "pkflab:giz").effects, false); deq(last(p, "pkflab:giz").fxSets, []);
+  w.client("pkflab:op", p, { op: "set", v: { fx: { end: { set: "fx:fxa1" } } } });
+  w.client("pkflab:op", p, { op: "fxTry", v: "end" });
+  assert.ok(last(p, "pkflab:notify").msg.includes("Portkey_Effects"));
+  w.client("pkflab:op", p, { op: "play" }); w.run(200);
+  w.command(p, "fishlabcheck");
+  assert.ok(p.chats.some((x) => x.includes("Effects (Portkey_Effects): MISSING")));
+  const E = makeEffects(); w.apis.Portkey_Effects = E;
+  w.fire("resourceStart", "Portkey_Effects");
+  w.client("pkflab:op", p, { op: "fxTry", v: "end" });
+  assert.strictEqual(E.plays.length, 1);
+  assert.strictEqual(w.errors.length, 0, w.errors.join("|"));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,11 +1,12 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
+// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
 // - ปรับทางที่ปลาเด้งจากน้ำมาถึงมือ ในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำของ Portkey_Farm
 //   3 จุด: 💧 โผล่จากน้ำ · ⛰ จุดสูงสุด · ✋ ถึงมือ (นับจากตัวผู้เล่น + ทิศที่หัน = ทิศน้ำ)
 //   ทางลอย = เส้นโค้งที่ผ่านทั้ง 3 จุด · ปลาตัวอย่างค้างอยู่ที่จุดที่เลือก (หมุน/ย่อขยายได้)
 // - หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN (sixski-admin) · สิทธิ์ Portkey_FishLab › lab
 // - คำสั่งแชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): /fishlab /fishlabplay /fishlabcheck
 // - v1.1.0 บันทึกได้หลายชุด (ตั้งชื่อเอง เช่น "A เล็ก" "A ใหญ่") · วงแดงตะแคงปลา · ท่าตอนปลาถึงมือ · เสียงเอง 3 ช่วง (ui/sounds/)
+// - v1.2.0 ✨ เอฟเฟกต์ 3 ช่วง (โผล่จากน้ำ / ตามทางที่ลอย / ถึงมือ) = ชุดเอฟเฟกต์หรือชุดรวมจากหน้า 🎬 ของ Portkey_Effects
 // - ไม่แตะ Portkey_Fishing · ค่าที่ปรับเก็บแยกที่ data\Portkey_FishLab\config.json
 //   ระบบอื่นอ่านค่าได้: Exports.get("Portkey_FishLab", "api").config()
 // =====================================================================
@@ -13,7 +14,10 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
+const EFFECTS = "Portkey_Effects";
+const FX_MOMENTS = ["start", "trail", "end"];
+const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
 const HOST = "sixski-admin";
 const PAGE_ID = "fishlab";
 const TROLL_FISH = "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_";
@@ -70,6 +74,7 @@ const DEFAULTS = Object.freeze({
   ms: 2500, hang: 0.8, ease: "slow", wiggle: 0, stepMs: 33,
   pose: "", poseClip: "", holdMs: 600,
   sounds: { start: { file: "", vol: 0.8 }, peak: { file: "", vol: 0.8 }, end: { file: "", vol: 0.8 } },
+  fx: { start: { set: "" }, trail: { set: "", everyMs: 400 }, end: { set: "" } },
 });
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -91,7 +96,17 @@ function clean(c, base = DEFAULTS) {
     poseClip: typeof pick("poseClip") === "string" && (pick("poseClip") === "" || CLIP_RX.test(pick("poseClip"))) ? pick("poseClip") : base.poseClip,
     holdMs: Math.round(num(pick("holdMs"), 0, 8000, base.holdMs)),
     sounds: cleanSounds(pick("sounds"), base.sounds || DEFAULTS.sounds),
+    fx: cleanFx(pick("fx"), base.fx || DEFAULTS.fx),
   };
+}
+function cleanFx(v, base) {
+  const o = v && typeof v === "object" ? v : {}, out = {};
+  for (const k of FX_MOMENTS) {
+    const a = o[k] && typeof o[k] === "object" ? o[k] : {}, b = base[k] || DEFAULTS.fx[k];
+    out[k] = { set: typeof a.set === "string" && (a.set === "" || FXREF_RX.test(a.set)) ? a.set : b.set };
+    if (k === "trail") out[k].everyMs = Math.round(num(a.everyMs, 100, 3000, b.everyMs || 400));
+  }
+  return out;
 }
 function cleanSounds(v, base) {
   const o = v && typeof v === "object" ? v : {}, out = {};
@@ -176,6 +191,23 @@ const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${per
 function refreshPage() { const H = host(); try { if (H && typeof H.refreshPage === "function") H.refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
 
 // ---------------------------------------------------------------------
+// v1.2.0 ชุดเอฟเฟกต์ของ Portkey_Effects (หน้า 🎬) · ไม่มี = ช่องเอฟเฟกต์ใช้ไม่ได้ ที่เหลือทำงานปกติ
+// ---------------------------------------------------------------------
+let fxApi = null;
+function effects() { if (!fxApi) { try { fxApi = Exports.get(EFFECTS, "api") || null; } catch { fxApi = null; } } return fxApi && typeof fxApi.play === "function" ? fxApi : null; }
+function fxSets() {
+  const E = effects(); if (!E || typeof E.list !== "function") return [];
+  const out = [];
+  for (const [kind, icon] of [["fx", "✨"], ["combo", "🧩"]]) { let l = []; try { l = E.list(kind) || []; } catch { l = []; } for (const x of l) if (x && FXREF_RX.test(`${kind}:${x.id}`)) out.push({ ref: `${kind}:${x.id}`, name: `${icon} ${String(x.name || x.id).slice(0, 40)}` }); }
+  return out;
+}
+function playFx(p, ref, at) {
+  const E = effects(); if (!E || !ref) return false;
+  const [kind, id] = ref.split(":");
+  try { E.play(p, { [kind]: id }, { at: { x: at.x, y: at.y, z: at.z, areaId: at.areaId || "Overland" } }); return true; } catch (e) { warnOnce(`fx:${ref}`, `play effect ${ref} failed: ${e && e.message}`); return false; }
+}
+
+// ---------------------------------------------------------------------
 // ปลาลอย (WorldObject ทุกคนเห็น)
 // ---------------------------------------------------------------------
 const flights = new Map();   // pid -> { timer, key }
@@ -214,15 +246,18 @@ function fly(p, cfg, base, done) {
   try { o = placeObj(key, cfg, base, S, base.areaId); } catch (e) { return `create failed: ${e && e.message}`; }
   if (!o) return "create gave nothing";
   const steps = Math.max(4, Math.round(cfg.ms / cfg.stepMs)), linger = Math.round(cfg.holdMs / cfg.stepMs);
-  let i = 0, peaked = false;
+  let i = 0, peaked = false, trailAt = 0;
+  const area = { areaId: base.areaId };
   moment(p, cfg, "start");
+  playFx(p, cfg.fx.start.set, { ...S, ...area });
   const timer = setInterval(() => {
     i++;
     if (i > steps + linger) { stopFlight(p.id); if (typeof done === "function") done(); return; }
     if (i > steps) return;   // ค้างที่มือ (ระหว่างเล่นท่า)
-    if (i === steps) moment(p, cfg, "end");
+    if (i === steps) { moment(p, cfg, "end"); playFx(p, cfg.fx.end.set, { ...E, ...area }); }
     const t = i / steps, k = easeK(t, cfg.ease, cfg.hang), at = curveAt(S, P, E, k);
     if (!peaked && k >= 0.5) { peaked = true; moment(p, cfg, "peak"); }
+    if (cfg.fx.trail.set && i < steps && i * cfg.stepMs >= trailAt) { trailAt = i * cfg.stepMs + cfg.fx.trail.everyMs; playFx(p, cfg.fx.trail.set, { ...at, ...area }); }
     try { o.position = vec(at.x, at.y, at.z); } catch (e) { warnOnce("move", `move fish failed: ${e && e.message}`); }
     if (cfg.wiggle) {
       const w = Math.sin(t * Math.PI * 8) * cfg.wiggle * (1 - t * 0.6), R = fishRot(cfg, base, w);
@@ -252,7 +287,7 @@ function movePreview(p, e) {
 function dropPreview(e) { e.obj = null; try { WorldObject.destroy(e.key); } catch { /* ไม่มีแล้ว */ } }
 const setList = () => store.sets.map((x) => ({ id: x.id, name: x.name, model: x.model, scale: x.scale }));
 const poseList = () => POSES.map((x) => ({ id: x.id, label: x.label })).concat([{ id: "custom", label: "พิมพ์ชื่อท่าเอง" }]);
-function gizState(e) { return { on: true, base: e.base, cfg: e.draft, sel: e.sel, playing: !!e.playing, models: MODELS, eases: EASES, defaults: DEFAULTS, setId: e.setId, sets: setList(), poses: poseList(), soundFiles: soundFiles() }; }
+function gizState(e) { return { on: true, base: e.base, cfg: e.draft, sel: e.sel, playing: !!e.playing, models: MODELS, eases: EASES, defaults: DEFAULTS, setId: e.setId, sets: setList(), poses: poseList(), soundFiles: soundFiles(), fxSets: fxSets(), effects: !!effects() }; }
 function startEdit(p) {
   const at = locOf(p); if (!at) return "อ่านตำแหน่งตัวละครไม่ได้";
   const old = edits.get(p.id); if (old) dropPreview(old);
@@ -306,6 +341,13 @@ const OPS = {
     e.setId = store.cur; e.draft = cfgOf(curSet()); showPreview(p, e); saveNow(); refreshPage();
     notify(p, `🗑 ลบชุด "${gone.name}" แล้ว`); return true;
   },
+  fxTry(p, e, v) {
+    if (!FX_MOMENTS.includes(v)) return false;
+    const ref = e.draft.fx[v].set; if (!ref) { notify(p, "ช่วงนี้ยังไม่ได้เลือกเอฟเฟกต์"); return false; }
+    if (!effects()) { notify(p, "ไม่พบ Portkey_Effects (ต้อง ensure ก่อน)"); return false; }
+    const pt = v === "start" ? e.draft.start : v === "end" ? e.draft.end : e.draft.peak;
+    playFx(p, ref, { ...toWorld(e.base, pt), areaId: e.base.areaId }); return false;
+  },
   pose(p) { const ps = poseOf(edits.get(p.id).draft); if (!ps) { notify(p, "ยังไม่ได้เลือกท่า"); return false; } send(p, "pkflab:moment", { k: "pose", pose: { ...ps, ms: Math.max(1500, edits.get(p.id).draft.holdMs) } }); return false; },
   cancel(p) { endEdit(p, true); return false; },
 };
@@ -320,7 +362,7 @@ onClient("pkflab:op", (p, d) => {
 // ---------------------------------------------------------------------
 // หน้า 🧪 ทดลองปลาลอย
 // ---------------------------------------------------------------------
-function pageState() { return { version: VERSION, cfg: config, cur: curSet().id, curName: curSet().name, sets: setList(), defaults: DEFAULTS, models: MODELS, poses: poseList(), soundFiles: soundFiles(), worldObject: hasWO(), path: pathPoints(config, { x: 0, y: 0, z: 0, yaw: 0 }, 12) }; }
+function pageState() { return { version: VERSION, cfg: config, cur: curSet().id, curName: curSet().name, sets: setList(), defaults: DEFAULTS, models: MODELS, poses: poseList(), soundFiles: soundFiles(), fxSets: fxSets(), effects: !!effects(), worldObject: hasWO(), path: pathPoints(config, { x: 0, y: 0, z: 0, yaw: 0 }, 12) }; }
 const setCur = (c) => putSet(store.cur, c);
 const ADMIN = {
   edit(p) { const m = startEdit(p); return m ? { ok: false, msg: m } : { ok: true, msg: "เปิดโหมดปรับในเกมแล้ว" }; },
@@ -372,6 +414,7 @@ function checkLines(p) {
     `[FishLab] Sets: ${store.sets.length} - current ${curSet().id} (#${store.sets.indexOf(curSet()) + 1})`,
     `[FishLab] Hand pose: ${c.pose || "none"}${c.pose === "custom" ? ` ${c.poseClip ? "set" : "EMPTY"}` : ""} - hold ${r1(c.holdMs / 1000)}s`,
     `[FishLab] Sound files: ${soundFiles().length} - water ${c.sounds.start.file || "-"} | peak ${c.sounds.peak.file || "-"} | hand ${c.sounds.end.file || "-"}`,
+    `[FishLab] Effects (Portkey_Effects): ${effects() ? `OK - ${fxSets().length} sets` : "MISSING"} - water ${c.fx.start.set || "-"} | trail ${c.fx.trail.set || "-"} every ${c.fx.trail.everyMs}ms | hand ${c.fx.end.set || "-"}`,
     `[FishLab] Edit mode: ${e ? `ON (point ${e.sel}, set ${e.setId})` : "off"} - flying: ${flights.has(p.id) ? "YES" : "no"}`,
   ];
 }
@@ -392,8 +435,9 @@ Events.on("chatCommand", (player, message, command) => {
 function playerGone(p) { const e = edits.get(p && p.id); if (e) { edits.delete(p.id); dropPreview(e); } stopFlight(p && p.id); }
 Events.on("playerLeave", playerGone);
 Events.on("playerDisconnect", playerGone);
-Events.on("resourceStart", (name) => { if (name === HOST) { forgetHost(); setTimeout(() => { registerPerms(); registerPage(); }, 500); } });
+Events.on("resourceStart", (name) => { if (name === EFFECTS) fxApi = null; if (name === HOST) { forgetHost(); setTimeout(() => { registerPerms(); registerPage(); }, 500); } });
 Events.on("resourceStop", (name) => {
+  if (name === EFFECTS) { fxApi = null; return; }
   if (name === HOST) return forgetHost();
   if (name !== RES) return;
   clearInterval(regTimer);
