@@ -24,7 +24,7 @@ function makeClient() {
   vm.runInContext(SRC, ctx);
   timeouts.shift()(); // start()
   const C = {
-    ev, web, toServer, toWeb, keys, clips, local, get focused() { return focused; },
+    ctx, ev, web, toServer, toWeb, keys, clips, local, get focused() { return focused; },
     fire: (n, d) => { for (const f of ev[n] || []) f(typeof d === "string" ? d : JSON.stringify(d)); },
     scan: () => intervals[0](),
     tags: () => intervals[1](), setCam: (f) => { cam = f; },
@@ -65,6 +65,20 @@ test("v1.8.0 ปรุงสำเร็จ เซิร์ฟสั่งปิ
   const n = C.toWeb.filter((w) => w[0] === "pot:tags").length;
   C.web["pot:close"](); C.move({ x: 9000, y: 9000, z: 0 }); C.tags(); C.tags();
   assert.strictEqual(C.toWeb.filter((w) => w[0] === "pot:tags").length, n, "nothing to show = no spam");
+});
+
+test("v1.15.0 วัดพื้นให้เซิร์ฟ: ปกติได้ความสูง · ชัน/น้ำ/ไม่โหลด = null · น้ำตื้นใช้ได้เฉพาะปลิง", () => {
+  const C = makeClient(), up = { x: 0, y: 0, z: 1 };
+  C.ctx.World = { lineTrace: (a, b, o) => {
+    if (a.x === 1) return { location: { z: 12.4 }, normal: up, objectType: "worldStatic" };
+    if (a.x === 2) return { location: { z: 0 }, normal: { x: 0.9, y: 0, z: 0.4 }, objectType: "worldStatic" };
+    if (a.x === 3) return o.objectTypes.includes("shallowWater") ? { location: { z: 0 }, normal: up, objectType: "shallowWater" } : { location: { z: -30 }, normal: up, objectType: "worldStatic" };
+    if (a.x === 4) throw new Error("bad");
+    return null;
+  } };
+  const ask = (wet) => { C.fire("pkpot:fgask", { id: "a", x: 1, y: 0, z: 0, wet, pts: [[1, 0], [2, 0], [3, 0], [4, 0], [5, 0]] }); return C.toServer[C.toServer.length - 1]; };
+  assert.strictEqual(JSON.stringify(ask(false)), JSON.stringify(["pkpot:fgpts", { id: "a", c: 12, z: [12, null, null, null, null] }]));
+  assert.strictEqual(ask(true)[1].z[2], -30);
 });
 
 test("เริ่มแล้วทักเซิร์ฟ · ได้รายชื่อโต๊ะแล้วผูกปุ่ม F", () => {

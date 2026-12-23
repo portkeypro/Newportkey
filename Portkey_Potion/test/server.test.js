@@ -9,8 +9,11 @@ const assert = require("assert");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 
 // กระเป๋าจำลอง (หน้าตาเหมือน Portkey_Bag api)
+const clone = (v) => JSON.parse(JSON.stringify(v));
+// v1.15.0 ไอเท็มปรุงยาของเจ้าของเซิร์ฟ (ชื่อตรงกับวัตถุดิบ แต่ไม่ใช่เหยื่อตกปลา)
+const MATS = { mat_horklump: { label: "น้ำฮอร์คลัมป์", category: "potioning" }, mat_lacewing: { label: "แมลงปีกลูกไม้", category: "potioning" }, mat_leech: { label: "น้ำปลิง", category: "potioning" } };
 function makeBag(opts = {}) {
-  const accts = opts.accts || {}, catalog = { ...(opts.catalog || {}) }, menus = {}, cats = [];
+  const accts = opts.accts || {}, catalog = { ...(opts.noMats ? {} : MATS), ...clone(opts.catalog || {}) }, menus = {}, cats = [];
   const acct = (p) => (accts[p.accountId] = accts[p.accountId] || { money: 0, items: {} });
   return {
     version: "2.4.0", accts, catalog, menus, cats, closed: 0,
@@ -61,7 +64,7 @@ function makeWorld(dataDir, opts = {}) {
   const fx = {}, fxMade = [];
   if (opts.fx !== false) ctx.Fx = { create: (key, pth, o) => { fx[key] = { path: pth, ...o }; fxMade.push([key, pth]); return {}; }, destroy: (key) => { delete fx[key]; },
     catalog: () => (opts.fxCat !== undefined ? opts.fxCat : FXCAT) };
-  if (opts.loot) { ctx.LootSpots = opts.loot.LootSpots; ctx.World = opts.loot.World; }
+  if (opts.loot) { ctx.LootSpots = opts.loot.LootSpots; ctx.World = opts.loot.World; if (opts.loot.Lootables) ctx.Lootables = opts.loot.Lootables; }
   ctx.globalThis = ctx;
   ctx.__PKPOT_DATA_DIR = dataDir;
   ctx.__PKPOT_BAG_IMG = opts.bagImg || path.join(dataDir, "bagimg");
@@ -120,12 +123,12 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   const dir = tmp(), W = makeWorld(dir);
   const B = W.bag();
   assert.ok(B.catalog.potion_wiggenweld && B.catalog.potion_felix, "potion items");
-  assert.ok(B.catalog.ing_dittany && B.catalog.bait_horklump, "ingredient items");
+  assert.ok(B.catalog.ing_dittany && !B.catalog.bait_horklump, "ingredient items, no fishing bait made");
   assert.deepStrictEqual(B.cats.map((c) => c.id), ["potioning", "potion"]);
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.14.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.15.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -198,7 +201,7 @@ test("ปรุง: ไม่มีวัตถุดิบ = ไม่ได้
   assert.strictEqual(B.count(p, "ing_dittany"), 2);
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(B.count(p, "ing_dittany"), 1);
-  assert.strictEqual(B.count(p, "bait_horklump"), 1);
+  assert.strictEqual(B.count(p, "mat_horklump"), 1);
   assert.strictEqual(W.api().brewsOf(p).length, 1);
   const anim = W.last(p, "pkpot:anim");
   assert.ok(anim.clips[0].includes("PotionTable_AddIngredients"));
@@ -252,7 +255,7 @@ test("หักวัตถุดิบพลาดกลางทาง: คื
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
-  assert.strictEqual(W.bag().count(p, "bait_horklump"), 5);
+  assert.strictEqual(W.bag().count(p, "mat_horklump"), 5);
   assert.strictEqual(W.api().brewsOf(p).length, 0);
 });
 
@@ -282,7 +285,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 0);
   assert.strictEqual(B.count(p, "ing_dittany"), 2, "refunded");
-  assert.strictEqual(B.count(p, "bait_horklump"), 2);
+  assert.strictEqual(B.count(p, "mat_horklump"), 2);
   assert.ok(W.last(p, "pkpot:notify").msg.includes("คืนวัตถุดิบ"));
   assert.strictEqual(W.last(p, "pkpot:ui").brews.length, 0, "ui refreshed");
   // เสร็จแล้ว = ยกเลิกไม่ได้ (ต้องเก็บ)
@@ -705,8 +708,8 @@ test("v1.4.0 รูปจากเกม: คัดลอกไปคลัง�
   assert.strictEqual(files.filter((f) => /^pkpot_(pot|ing)_.*\.webp$/.test(f)).length, 21, files.join(","));
   assert.strictEqual(B.catalog.potion_wiggenweld.image, "img/items/pkpot_pot_wiggenweld.webp");
   assert.strictEqual(B.catalog.ing_dittany.image, "img/items/pkpot_ing_dittany.webp");
-  assert.strictEqual(B.catalog.bait_lacewing.image, "img/items/pkpot_ing_lacewing.webp", "fishing bait gets a picture");
-  assert.strictEqual(B.catalog.bait_lacewing.label, "เหยื่อ", "bait name untouched");
+  assert.strictEqual(B.catalog.mat_lacewing.image, "img/items/pkpot_ing_lacewing.webp", "linked item without picture gets one");
+  assert.strictEqual(JSON.stringify(B.catalog.bait_lacewing), JSON.stringify({ label: "เหยื่อ", category: "bait" }), "bait untouched");
   assert.strictEqual(B.catalog.potion_maxima.image, "img/items/my_maxima.png", "admin picture kept");
   // หน้าปรุงยา
   const p = W.player(1, "a1", "Mira", { x: 0, y: 0, z: 100 });
@@ -1040,7 +1043,7 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   const wig = () => pg.state(p).recipes.find((r) => r.id === "wiggenweld");
   // ก่อนตั้ง: สูตรเดิมครบ วัตถุดิบเดิมขึ้นอยู่แล้ว + ค่าเดิมไว้เทียบ
   assert.strictEqual(st.recipes.length, 8);
-  assert.strictEqual(JSON.stringify(wig().ings.map((g) => [g.id, g.n, g.item])), JSON.stringify([["horklump", 1, "bait_horklump"], ["dittany", 1, "ing_dittany"]]));
+  assert.strictEqual(JSON.stringify(wig().ings.map((g) => [g.id, g.n, g.item])), JSON.stringify([["horklump", 1, "mat_horklump"], ["dittany", 1, "ing_dittany"]]));
   assert.ok(wig().def.ings.includes("×1") && wig().def.secs === 60 && wig().changed === false, JSON.stringify(wig().def));
   assert.ok(st.bagItems.length > 10 && st.ingMax === 4);
   // v1.13.1 คลังไอเท็มทั้งหมด + หมวด (ช่อง DD)
@@ -1055,7 +1058,7 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   W.admin(p, "recipeEdit", { id: "wiggenweld", ing: "horklump", n: 3 });
   assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "nope_item" }).error);
   W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_bread" });
-  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "bait_leech" }).error.includes("4"), "max 4");
+  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "mat_leech" }).error.includes("4"), "max 4");
   // v1.13.1 เปลี่ยนชื่อยา: การ์ด + ชื่อขวดในกระเป๋า · ชื่อว่าง = error
   W.admin(p, "recipeEdit", { id: "wiggenweld", label: "ยาฟื้นใจ", en: "Heart Potion" });
   assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", label: "  " }).error);
@@ -1068,13 +1071,13 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
   assert.ok(w.changed && w.def.secs === 60, "still shows default");
   // ปรุงจริงด้วยวัตถุดิบใหม่
   const B = W.bag();
-  B.give(p, "food_apple", 2); B.give(p, "bait_horklump", 3); B.give(p, "ing_dittany", 1); B.give(p, "food_bread", 1);
+  B.give(p, "food_apple", 2); B.give(p, "mat_horklump", 3); B.give(p, "ing_dittany", 1); B.give(p, "food_bread", 1);
   W.client(p, "pkpot:open", { id: "st1" });
   const card = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
   assert.ok(card.can && card.ings.length === 4 && card.secs === 30 && card.label === "ยาฟื้นใจ" && card.en === "Heart Potion", JSON.stringify(card));
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
   assert.strictEqual(B.count(p, "food_apple"), 0);
-  assert.strictEqual(B.count(p, "bait_horklump"), 0);
+  assert.strictEqual(B.count(p, "mat_horklump"), 0);
   // เอาออก · ห้ามเหลือ 0
   for (const k of ["horklump", "dittany", "food_bread"]) W.admin(p, "recipeEdit", { id: "wiggenweld", ing: wig().ings.find((x) => x.id === k || x.item === k).id, n: 0 });
   assert.strictEqual(wig().ings.length, 1);
@@ -1100,10 +1103,10 @@ test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิ�
 });
 
 test("v1.13.1 รูปไอเท็มที่ใช้ที่อยู่แบบ fw:// (ไอเท็มตกปลา) ไม่ถูกต่อท้ายที่อยู่กระเป๋า", () => {
-  const { W, p } = setup({ bagOpts: { catalog: { bait_horklump: { label: "น้ำฮอร์คลัมป์", image: "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp" }, ing_x: { label: "X", image: "img/items/x.webp" } } } });
+  const { W, p } = setup({ bagOpts: { catalog: { mat_horklump: { label: "น้ำฮอร์คลัมป์", image: "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp" }, ing_x: { label: "X", image: "img/items/x.webp" } } } });
   const st = W.page().state(p);
   const img = (id) => (st.bagItems.find((x) => x[0] === id) || [])[3];
-  assert.strictEqual(img("bait_horklump"), "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
+  assert.strictEqual(img("mat_horklump"), "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
   assert.strictEqual(img("ing_x"), "/Portkey_Bag/ui/img/items/x.webp");
   W.client(p, "pkpot:open", { id: "st1" });
   const g = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld").ings.find((x) => x.id === "horklump");
@@ -1112,18 +1115,22 @@ test("v1.13.1 รูปไอเท็มที่ใช้ที่อยู่
 
 // ---------------- v1.14.0 เก็บวัตถุดิบในแมพ ----------------
 const KIND_ITEM = { LacewingFly: "LacewingFlies", Horklump: "HorklumpJuice", LeechForagable: "LeechJuice", LeapingToadstool: "LeapingToadstool_Byproduct", AshwinderEgg_Nest: "AshwinderEggs" };
-function makeLoot(n = 100, kinds = Object.keys(KIND_ITEM)) {
+function makeLoot(n = 100, kinds = Object.keys(KIND_ITEM), clusters = false) {
   const spots = new Map(), L = { spots, yields: {}, resets: [], policy: "native", policyLog: [], empty: false };
   kinds.forEach((k, ki) => { for (let i = 0; i < n; i++) spots.set(`${k}:${i}`, { id: `${k}:${i}`, kind: k, family: "foragables", x: 1000000 + i * 20000, y: ki * 1000000, z: 0, enabled: true }); });
   spots.set("Moonstone_S:0", { id: "Moonstone_S:0", kind: "Moonstone_S", family: "moonstones", x: 0, y: 0, z: 0, enabled: true });
   L.LootSpots = { getAll: () => (L.empty ? [] : [...spots.values()].map((s) => ({ ...s }))), setEnabled: (id, on) => { const s = spots.get(id); if (!s) return false; s.enabled = on; return true; },
     setMode: () => true, setRespawnSeconds: (s, k) => { L.respawn = [s, k]; return true; }, setYield: (c, k) => { L.yields[k] = [...c]; return true; }, reset: (id) => { L.resets.push(id); return true; } };
+  L.placed = new Map(); let lid = 100;
+  if (clusters) L.Lootables = { place: (kind, x, y, z, yaw, o) => { L.placed.set(++lid, { kind, x, y, z, items: o.items }); return lid; }, remove: (id) => L.placed.delete(id), setItems: (id, it) => { L.refill = [id, it]; return true; } };
   L.World = { setLootPolicy: (p) => { L.policy = p.foragables; L.policyLog.push([JSON.stringify(p), [...spots.values()].filter((s) => s.enabled && s.kind !== "Moonstone_S").length]); return true; } };
   L.on = (k) => [...spots.values()].filter((s) => s.kind === k && s.enabled);
   return L;
 }
 function forageWorld(loot, opts = {}) {
-  const W = makeWorld(tmp(), { loot, perms: { adm: ["Portkey_Potion.potionAdmin"] }, ...opts });
+  const dir = tmp();
+  if (!opts.defaults) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ forage: { kinds: Object.fromEntries(Object.keys(KIND_ITEM).map((k) => [k, { pct: k === "AshwinderEgg_Nest" ? 15 : 30, cmin: 1, cmax: 1 }])) } }));
+  const W = makeWorld(dir, { loot, perms: { adm: ["Portkey_Potion.potionAdmin"] }, ...opts });
   W.flush();
   const p = W.player(1, "adm", "Harry");
   p.removed = []; p.inventory = { remove: (id, n, o, cb) => { p.removed.push([id, n]); cb(null); } };
@@ -1136,7 +1143,7 @@ test("v1.14.0 เก็บของ: เปิดเฉพาะบางจุ�
   const L = makeLoot(), { W, p } = forageWorld(L);
   assert.strictEqual(L.on("LacewingFly").length, 30);
   assert.strictEqual(L.on("AshwinderEgg_Nest").length, 15);
-  assert.deepStrictEqual(L.policyLog, [['{"foragables":"server"}', 130]], "policy after spots are set");
+  assert.deepStrictEqual(L.policyLog, [['{"foragables":"server"}', 135]], "policy after spots are set");
   assert.ok(L.spots.get("Moonstone_S:0").enabled);
   W.cmd(p, "/potioncheck");
   assert.ok(p.chat.some((l) => l.includes("Forage: OK lacewing 30/100")), p.chat.join("\n"));
@@ -1154,7 +1161,7 @@ test("v1.14.0 เก็บแล้ว: เข้ากระเป๋า ลบ
     assert.strictEqual(L.on("LacewingFly").length, 30);
     assert.ok(nw.length === 1 && Math.abs(nw[0].x - s.x) >= 30000, "new spot 300 m away");
   }
-  assert.strictEqual(W.bag().count(p, "bait_lacewing"), 80);
+  assert.strictEqual(W.bag().count(p, "mat_lacewing"), 80);
   assert.deepStrictEqual(p.removed[0], ["LacewingFlies", 2]);
   assert.ok(W.last(p, "pkpot:notify").msg.includes("+ แมลงปีกลูกไม้ ×2"));
   const L2 = makeLoot(), X = forageWorld(L2), s = L2.on("Horklump")[0];
@@ -1226,19 +1233,106 @@ test("v1.14.0 วัตถุดิบจากฟาร์ม/ดันเจ�
   let failOn = "";
   const cat = Object.fromEntries(["herb_dittanyplant", "herb_fluxweed", "dun_spider_fang"].map((id) => [id, { label: id }]));
   const { W, p } = setup({ bagOpts: { catalog: cat, failTake: (id) => id === failOn } }), B = W.bag();
-  B.give(p, "bait_horklump", 1); B.give(p, "herb_dittanyplant", 1);
+  B.give(p, "mat_horklump", 1); B.give(p, "herb_dittanyplant", 1);
   W.client(p, "pkpot:open", { id: "st1" });
   const wig = () => W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
   assert.ok(wig().can);
   failOn = "herb_dittanyplant";
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
-  assert.strictEqual(B.count(p, "bait_horklump"), 1, "refunded");
+  assert.strictEqual(B.count(p, "mat_horklump"), 1, "refunded");
   failOn = "";
   W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
-  assert.strictEqual(B.count(p, "bait_horklump") + B.count(p, "herb_dittanyplant"), 0);
+  assert.strictEqual(B.count(p, "mat_horklump") + B.count(p, "herb_dittanyplant"), 0);
   W.client(p, "pkpot:open", { id: "st1" });
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(B.count(p, "herb_dittanyplant"), 1); assert.strictEqual(B.count(p, "ing_dittany"), 0);
+});
+
+// ---------------- v1.15.0 ----------------
+test("v1.15.0 เหยื่อตกปลาใช้ปรุงยาไม่ได้ · จับคู่ไอเท็มชื่อเดียวกันให้เอง · จับไม่ได้ = ไม่เกิดในแมพจนกว่าจะเลือก", () => {
+  const cat = { bait_lacewing: { label: "แมลงปีกลูกไม้", category: "fishbait" }, bait_horklump: { label: "น้ำฮอร์คลัมป์", category: "fishbait" }, my_bug: { label: "แมลงยา" }, my_hork: { label: "Horklump  Juice" } };
+  const L = makeLoot(), { W, p, take } = forageWorld(L, { defaults: true, bagOpts: { noMats: true, catalog: cat } });
+  const ing = (id) => W.api().ingredients().find((g) => g.id === id);
+  assert.strictEqual(ing("horklump").item, "my_hork", "matched by English name");
+  assert.strictEqual(ing("lacewing").item, "bait_lacewing", "no match");
+  assert.strictEqual(L.on("LacewingFly").length, 0); assert.strictEqual(L.on("Horklump").length, 10);
+  assert.ok(!W.page().state(p).bagItems.some((x) => x[0].startsWith("bait_")), "no bait in the picker");
+  W.cmd(p, "/potioncheck"); assert.ok(p.chat.some((l) => l.includes("without a bag item: Lacewing Flies, Leech Juice")), p.chat.join("\n"));
+  assert.ok(W.admin(p, "forage", { link: "LacewingFly", item: "bait_lacewing" }).error);
+  assert.ok(W.admin(p, "forage", { link: "LacewingFly", item: "ing_dittany" }).error, "used by another ingredient");
+  // เคยใส่ไอเท็มนี้ในสูตรเองแล้ว = รวมเป็นอันเดียว
+  W.admin(p, "recipeEdit", { id: "felix", addItem: "my_bug" }); W.admin(p, "recipeEdit", { id: "felix", ing: "lacewing", n: 0 });
+  assert.strictEqual(typeof W.admin(p, "forage", { link: "LacewingFly", item: "my_bug" }), "string"); W.flush();
+  assert.strictEqual(JSON.stringify(W.api().recipes().find((r) => r.id === "felix").ings), JSON.stringify({ fluxweed: 1, lacewing: 1 }));
+  assert.strictEqual(W.api().ingredients().filter((g) => g.item === "my_bug").length, 1);
+  assert.strictEqual(L.on("LacewingFly").length, 10);
+  take(L.on("LacewingFly")[0]); assert.strictEqual(W.bag().count(p, "my_bug"), 1);
+  assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
+});
+
+test("v1.15.0 มีแต่เหยื่อในกระเป๋า: ปรุงไม่ได้ และเหยื่อไม่ถูกหัก", () => {
+  const { W, p } = setup({ bagOpts: { noMats: true, catalog: { bait_horklump: { label: "น้ำฮอร์คลัมป์", category: "fishbait" } } } }), B = W.bag();
+  B.give(p, "bait_horklump", 5); B.give(p, "ing_dittany", 5);
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.strictEqual(B.count(p, "bait_horklump"), 5); assert.strictEqual(B.count(p, "ing_dittany"), 5);
+});
+
+function clusterWorld(opts) {
+  const L = makeLoot(100, ["LacewingFly"], true), X = forageWorld(L, { defaults: true, ...(opts || {}) }), { W, p } = X;
+  const near = (s) => { p.position = { x: s.x + 5000, y: s.y, z: 0 }; };
+  const answer = (z = 0) => { const q = W.last(p, "pkpot:fgask"); W.client(p, "pkpot:fgpts", { id: q.id, c: -50, z: q.pts.map(() => z) }); return q; };
+  const extra = (lid) => { const o = L.placed.get(lid); for (const fn of W.handlers.lootableTaken) fn(p, lid, o.items); };
+  return { L, ...X, near, answer, extra };
+}
+test("v1.15.0 กอ: วางเพิ่ม 2–3 อันในวง 20 ม. ห่างกัน ≥ 5 ม. · เก็บครบกอแล้วย้าย · เก็บไม่ครบย้ายหลัง 10 นาที", () => {
+  const { L, W, p, take, near, answer, extra } = clusterWorld(), s = L.on("LacewingFly")[0];
+  assert.strictEqual(L.on("LacewingFly").length, 10);
+  W.wait(2); assert.strictEqual(W.last(p, "pkpot:fgask"), null, "nobody near = not asked");
+  near(s); W.wait(2);
+  const q = answer(-40);
+  assert.strictEqual(q.id, s.id);
+  const P = [...L.placed.values()];
+  assert.ok(P.length >= 2 && P.length <= 3, `placed ${P.length}`);
+  const all = [s, ...P];
+  for (const a of P) { assert.ok(Math.hypot(a.x - s.x, a.y - s.y) <= 2001); assert.strictEqual(a.z, 10, "same height above ground as the centre"); assert.strictEqual(a.items[0].itemId, "LacewingFlies"); }
+  for (const a of all) for (const b of all) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 499);
+  answer(-40); assert.strictEqual(L.placed.size, P.length, "second answer ignored");
+  take(s); W.flush(); assert.strictEqual(L.on("LacewingFly").length, 9, "cluster stays until empty");
+  for (const lid of [...L.placed.keys()]) extra(lid);
+  W.flush(); assert.strictEqual(L.placed.size, 0); assert.strictEqual(L.on("LacewingFly").length, 10); assert.ok(!s.enabled);
+  assert.strictEqual(W.bag().count(p, "mat_lacewing"), 1 + P.length);
+  // เก็บไม่ครบ
+  const b = L.on("LacewingFly")[0]; near(b); W.wait(12); answer(-40); assert.ok(L.placed.size >= 2);
+  take(b); W.flush(); p.position = { x: -9e6, y: 0, z: 0 };
+  W.wait(300); W.flush(); assert.ok(L.placed.size >= 2);
+  W.wait(400); W.flush(); assert.strictEqual(L.placed.size, 0); assert.strictEqual(L.on("LacewingFly").length, 10);
+  assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
+});
+
+test("v1.15.0 กอ: คำตอบปลอม/พื้นชัน/พื้นไม่โหลดไม่วาง · ลองใหม่ตอนเข้าใกล้ขึ้น · กระเป๋าเต็มเติมคืน · ปิดระบบ/หยุดแล้วลบหมด", () => {
+  const { L, W, p, near, answer, extra } = clusterWorld({ bagOpts: { full: true } }), s = L.on("LacewingFly")[0];
+  near(s); W.wait(2);
+  const u = W.player(2, "x", "Ron", { x: 0, y: 0, z: 0 }), q = W.last(p, "pkpot:fgask");
+  W.client(u, "pkpot:fgpts", { id: q.id, c: 0, z: q.pts.map(() => 0) }); assert.strictEqual(L.placed.size, 0, "only the asked player");
+  answer(5000); assert.strictEqual(L.placed.size, 0, "too high");
+  W.wait(12); answer(null); assert.strictEqual(L.placed.size, 0);
+  p.position = { x: s.x, y: s.y, z: 0 }; W.wait(12); answer(-50); assert.ok(L.placed.size >= 2);
+  const lid = [...L.placed.keys()][0]; extra(lid); W.flush();
+  assert.strictEqual(L.refill[0], lid); assert.ok(L.placed.has(lid));
+  W.admin(p, "forage", { on: false }); assert.strictEqual(L.placed.size, 0);
+  const Y = clusterWorld(); Y.near(Y.L.on("LacewingFly")[0]); Y.W.wait(2); Y.answer(-50); assert.ok(Y.L.placed.size); Y.W.stop(); assert.strictEqual(Y.L.placed.size, 0);
+});
+
+test("v1.15.0 /potionforage go พิมพ์ซ้ำ = กอถัดไป ครบแล้วเริ่มใหม่ · % เริ่มต้นเดิมลดเอง ที่แอดมินแก้ไว้ไม่แตะ", () => {
+  const { L, W, p } = clusterWorld(), seen = new Set();
+  for (let i = 1; i <= 10; i++) { W.cmd(p, "/potionforage go lacewing"); seen.add(p.position.x); assert.ok(p.chat[p.chat.length - 1].includes(`lacewing ${i}/10`)); }
+  assert.strictEqual(seen.size, 10);
+  const x = p.position.x; W.cmd(p, "/potionforage go lacewing"); assert.notStrictEqual(p.position.x, x); assert.ok(p.chat[p.chat.length - 1].includes("1/10"));
+  assert.ok(String(W.admin(p, "forage", { go: "LacewingFly" })).includes("2/10"));
+  const dir = tmp(); fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ forage: { kinds: { LacewingFly: { pct: 30, min: 1, max: 1 }, Horklump: { pct: 50, min: 1, max: 1 } } } }));
+  makeWorld(dir).stop();
+  const F = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).forage.kinds;
+  assert.deepStrictEqual([F.LacewingFly.pct, F.Horklump.pct, F.LacewingFly.cmin, F.LacewingFly.cmax, F.LacewingFly.rad], [10, 50, 3, 4, 20]);
 });
 
 let pass = 0;
