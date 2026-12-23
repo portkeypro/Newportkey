@@ -153,8 +153,27 @@
     step();
   }
 
+  // v1.15.0 วัดความสูงพื้นให้เซิร์ฟวางวัตถุดิบรอบๆ จุดกลาง · ชันเกิน/น้ำ/พื้นยังไม่โหลด = null
+  function groundAt(x, y, z, up, wet) {
+    const tr = (types) => World.lineTrace({ x, y, z: z + up }, { x, y, z: z - up }, { objectTypes: types });
+    let h = tr(["worldStatic", "shallowWater", "deepWater"]);
+    if (h && /water/i.test(`${h.objectType || ""} ${h.surface || ""}`)) {
+      if (!wet || h.objectType === "deepWater") return null;
+      const top = h.location.z; h = tr(["worldStatic"]);
+      if (!h || top - h.location.z > 60) return null;
+    }
+    if (!h || h.startPenetrating || !h.normal || h.normal.z < 0.75) return null;
+    return Math.round(h.location.z);
+  }
+  function measure(d) {
+    if (typeof World === "undefined" || typeof World.lineTrace !== "function" || !Array.isArray(d.pts)) return;
+    const g = (x, y, up) => { try { return groundAt(x, y, d.z, up, d.wet); } catch { return null; } };
+    toServer("pkpot:fgpts", { id: d.id, c: g(d.x, d.y, 300), z: d.pts.slice(0, 40).map(([x, y]) => g(x, y, Math.max(300, Math.hypot(x - d.x, y - d.y) * 0.5 + 200))) });
+  }
+
   function start() {
     ensureView();
+    on("pkpot:fgask", (raw) => measure(parse(raw) || {}));
     on("portkey:uiOpen", (v) => { if (isOpen) return; otherUi = !!v && v !== "false"; otherUiAt = Date.now(); emit("pot:hidehud", { hide: otherUi }); });
     on("pkpot:stations", (raw) => {
       const d = parse(raw) || {};

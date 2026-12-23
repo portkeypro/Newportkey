@@ -7,7 +7,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "table", sel = "", part = "cauldron", slot = "", rsel = "", icat = "", lastPick = "";
+  let X = null, tab = "table", sel = "", part = "cauldron", slot = "", rsel = "", icat = "", lastPick = "", fsel = "", fmore = "";
   const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
   const lbl = (list, k) => { const t = (list || []).find(([x]) => x === k); return t ? t[1] : k; };
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
@@ -155,13 +155,13 @@
   // v1.13.1 ช่องเลือกไอเท็มจากคลังกระเป๋า: DD ค้นได้ (data-search ของเมนู ADMIN) + ปุ่มหมวด แบบหน้าฟาร์ม
   const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
   const itemCats = () => { const ids = [...new Set((X.bagItems || []).map((x) => x[4]))], order = (X.bagCats || []).map((c) => c[0]); return ids.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)); };
-  function itemPick(inR) {
+  function itemPick(inR, link) {
     const L = X.bagItems || [], cat = itemCats().includes(icat) ? icat : "";
     const opt = (x) => `<option value="${esc(x[0])}">${inR.has(x[0]) ? "✓ " : ""}${esc(x[1])} (${esc(x[0])})</option>`;
     const body = cat ? L.filter((x) => x[4] === cat).map(opt).join("") : itemCats().map((c) => `<optgroup label="${esc(catName(c))}">${L.filter((x) => x[4] === c).map(opt).join("")}</optgroup>`).join("");
     const last = L.find((x) => x[0] === lastPick);
     return `<div class="pp-chips"><span style="opacity:.7;align-self:center">หมวด</span><span class="pp-chip ${cat ? "" : "on"}" data-pp="rcat" data-v="">ทั้งหมด</span>${itemCats().map((c) => `<span class="pp-chip ${c === cat ? "on" : ""}" data-pp="rcat" data-v="${esc(c)}">${esc(catName(c))}</span>`).join("")}</div>
-      <div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span title="ไอเท็มที่เพิ่งเลือก" style="flex:none">${last ? pic(last[3], last[2], 28) : "📦"}</span><select class="in" data-pp-isel="1" data-search="1" style="flex:1;min-width:0;color-scheme:dark"><option value="">(เลือกไอเท็มเพื่อใส่ในสูตร · พิมพ์ค้นได้)</option>${body}</select></div>`;
+      <div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span title="ไอเท็มที่เพิ่งเลือก" style="flex:none">${last ? pic(last[3], last[2], 28) : "📦"}</span><select class="in" data-pp-isel="${link ? esc(link) : "1"}" data-search="1" style="flex:1;min-width:0;color-scheme:dark"><option value="">${link ? "(เลือกไอเท็มที่จะใช้ · พิมพ์ค้นได้)" : "(เลือกไอเท็มเพื่อใส่ในสูตร · พิมพ์ค้นได้)"}</option>${body}</select></div>`;
   }
   const fmtS = (n) => (n >= 60 ? `${Math.floor(n / 60)} นาที${n % 60 ? ` ${n % 60} วิ` : ""}` : `${n} วิ`);
   function recipeTab() {
@@ -170,7 +170,7 @@
     const r = L.find((x) => x.id === rsel) || L[0];
     const list = `<div class="pp-chips">${L.map((x) => `<span class="pp-chip ${x.id === r.id ? "on" : ""}" data-pp="rsel" data-v="${esc(x.id)}">${pic(x.img, x.icon, 20)} ${esc(x.label)}${x.off ? " ⛔" : x.changed ? " ✎" : ""}</span>`).join("")}</div>`;
     const E = r.effects || {};
-    const ingRows = r.ings.map((g) => `<div class="rw pp-row"><span class="ic">${pic(g.img, g.icon)}</span><div class="t"><div class="a">${esc(g.label)} ×${g.n}</div><div class="b">ไอเท็มในกระเป๋า: ${esc(g.item || "-")}${(g.alt || []).length ? ` · ใช้แทนได้: ${esc(g.alt.join(", "))}` : ""}</div></div>
+    const ingRows = r.ings.map((g) => `<div class="rw pp-row"><span class="ic">${pic(g.img, g.icon)}</span><div class="t"><div class="a">${esc(g.label)} ×${g.n}</div><div class="b">${g.bait ? "⚠️ ยังเป็นเหยื่อตกปลา ใช้ปรุงยาไม่ได้ · เลือกไอเท็มที่แท็บ 🌿 เก็บของ หรือเปลี่ยนวัตถุดิบ" : `ไอเท็มในกระเป๋า: ${esc(g.item || "-")}`}${(g.alt || []).length ? ` · ใช้แทนได้: ${esc(g.alt.join(", "))}` : ""}</div></div>
         <button class="btn sm" data-pp="ringn" data-k="${esc(g.id)}" data-v="${g.n - 1}" title="ลด">−</button><button class="btn sm" data-pp="ringn" data-k="${esc(g.id)}" data-v="${g.n + 1}" title="เพิ่ม">＋</button><button class="btn sm" data-pp="ringask" data-k="${esc(g.id)}" data-v="${g.n}" data-l="${esc(g.label)}" title="พิมพ์จำนวน">✎</button><button class="btn sm d" data-pp="ringn" data-k="${esc(g.id)}" data-v="0" title="เอาออกจากสูตร">🗑</button></div>`).join("");
     const inR = new Set(r.ings.map((g) => g.item));
     const full = r.ings.length >= (X.ingMax || 4);
@@ -200,13 +200,16 @@
   function forageTab() {
     const F = X.forage || { kinds: [] };
     if (!F.api) return `<div class="pp-warn">⚠️ ArcaneMP ของเซิร์ฟยังไม่มีระบบจุดเก็บของ (LootSpots) ต้องอัปเดตโปรแกรมเซิร์ฟก่อน</div>`;
-    const rows = F.kinds.map((x) => `<div class="rw pp-row"><span class="ic">${x.img ? `<img src="${esc(x.img)}" alt="" style="width:30px;height:30px;object-fit:contain">` : "🌿"}</span><div class="t"><div class="a">${esc(x.label)}</div><div class="b">เปิด ${x.open} จาก ${x.total} จุด · ได้ครั้งละ ${x.min === x.max ? x.min : `${x.min}–${x.max}`} ชิ้น</div></div>
-      <button class="btn sm" data-pp="fgpct" data-k="${esc(x.k)}" title="เปิดกี่ % ของจุดทั้งหมด">${x.pct}%</button><button class="btn sm" data-pp="fgmin" data-k="${esc(x.k)}" title="ได้น้อยสุดต่อครั้ง">น้อยสุด ${x.min}</button><button class="btn sm" data-pp="fgmax" data-k="${esc(x.k)}" title="ได้มากสุดต่อครั้ง">มากสุด ${x.max}</button><button class="btn sm" data-pp="fggo" data-k="${esc(x.k)}" title="วาร์ปไปจุดที่ใกล้ที่สุด">📍</button></div>`).join("");
-    return `<div class="pp-tip">ผู้เล่นกด <b>F</b> เก็บวัตถุดิบจากจุดของเกมในแมพใหญ่ เข้ากระเป๋า F5 · เก็บแล้วของ<b>ย้ายไปจุดอื่น</b>ทันที ยืนเฝ้าที่เดิมไม่ได้</div>
+    const rng = (a, b) => (a === b ? a : `${a}–${b}`), bt = (pp, k, t, l) => `<button class="btn sm" data-pp="${pp}" data-k="${esc(k)}" title="${t}">${l}</button>`;
+    const rows = F.kinds.map((x) => `<div class="rw pp-row ${fsel === x.k || fmore === x.k ? "pp-sel" : ""}"><span class="ic">${x.linked && x.img ? `<img src="${esc(x.img)}" alt="" style="width:30px;height:30px;object-fit:contain">` : "🌿"}</span><div class="t"><div class="a">${esc(x.label)}</div><div class="b">${x.linked ? `ไอเท็ม: ${esc(x.item)} · เปิด ${x.open} กอ จาก ${x.total} จุด · กอละ ${rng(x.cmin, x.cmax)} อัน ในวง ${x.rad} ม. · ได้อันละ ${rng(x.min, x.max)} ชิ้น` : "⚠️ ยังไม่ได้เลือกไอเท็ม · ยังไม่เกิดในแมพ กด 🔗 เพื่อเลือก"}</div></div>
+      ${bt("fglink", x.k, "เลือกไอเท็มในกระเป๋า", "🔗 ไอเท็ม")}${bt("fgmore", x.k, "ตั้งค่าชนิดนี้", "⚙️")}${x.linked ? bt("fggo", x.k, "วาร์ปไปกอถัดไป", "📍") : ""}</div>
+      ${fsel === x.k ? itemPick(new Set([x.item]), x.k) : ""}
+      ${fmore === x.k ? `<div class="pp-chips">${[["pct", `เปิด ${x.pct}% ของจุด`], ["cmin", `กอละน้อยสุด ${x.cmin}`], ["cmax", `กอละมากสุด ${x.cmax}`], ["rad", `วงกว้างจากกลาง ${x.rad} ม.`], ["min", `ได้อันละน้อยสุด ${x.min}`], ["max", `ได้อันละมากสุด ${x.max}`]].map(([f, l]) => `<span class="pp-chip" data-pp="fgk" data-k="${esc(x.k)}" data-f="${f}">✎ ${l}</span>`).join("")}</div>` : ""}`).join("");
+    return `<div class="pp-tip">ผู้เล่นกด <b>F</b> เก็บวัตถุดิบจากจุดของเกมในแมพใหญ่ เข้ากระเป๋า F5 · เกิดเป็นกอ เก็บหมดกอแล้ว<b>ย้ายไปที่อื่น</b>ทันที ยืนเฝ้าที่เดิมไม่ได้</div>
       <div class="pp-chips"><span class="pp-chip ${F.on ? "on" : ""}" data-pp="fgon" data-v="1">เปิด</span><span class="pp-chip ${F.on ? "" : "on"}" data-pp="fgon" data-v="">ปิด</span>${F.ready ? `<span class="pp-chip" data-pp="fgshuf">🔀 ย้ายจุดทั้งหมดตอนนี้</span>` : ""}</div>
       ${F.on && !F.ready ? `<div class="pp-warn">⚠️ ไม่พบจุดเก็บของในเกม</div>` : ""}
       ${F.ready ? `<div class="sec h">🌿 วัตถุดิบ · เก็บไปแล้ว ${F.picked} ครั้ง · สลับจุดอีก ${F.next} นาที</div>${rows}
-      <div class="pp-tip">% = เปิดกี่ส่วนของจุดทั้งหมดในแมพ (0 = ปิดชนิดนี้) ยิ่งน้อยยิ่งหายาก</div>` : ""}
+      <div class="pp-tip">🔗 เลือกไอเท็ม (ใช้ทั้งเก็บของและทุกสูตร) · ⚙️ ตั้ง % จำนวนต่อกอ ระยะ · % ยิ่งน้อยยิ่งหายาก (0 = ปิดชนิดนี้)</div>` : ""}
       <div class="sec h">⚙️ การเกิด</div>
       ${Object.entries(FNUM).map(([k, [ic, t, u]]) => SX.row(`data-pp="fgnum" data-k="${k}"`, `<span class="ic">${ic}</span>`, t, `${F[k]} ${u}`, `<span class="ch">›</span>`)).join("")}`;
   }
@@ -237,10 +240,13 @@
     if (a === "fgshuf") { act("forage", { shuffle: true }); return true; }
     if (a === "fggo") { act("forage", { go: d0.k }); return true; }
     if (a === "fgnum" && FNUM[d0.k]) { const [, t, u, lo, hi] = FNUM[d0.k]; askNum(t, (X.forage || {})[d0.k], u, lo, hi, (n) => act("forage", { [d0.k]: n })); return true; }
-    if (a === "fgpct" || a === "fgmin" || a === "fgmax") {
-      const x = ((X.forage || {}).kinds || []).find((y) => y.k === d0.k); if (!x) return true;
-      const f = a.slice(2), [t, u, lo, hi] = { pct: ["เปิดกี่ % ของจุดทั้งหมด", "% (0 = ปิด)", 0, 100], min: ["ได้น้อยสุดต่อครั้ง", "ชิ้น", 1, 50], max: ["ได้มากสุดต่อครั้ง", "ชิ้น", 1, 50] }[f];
-      askNum(`${x.label}: ${t}`, x[f], u, lo, hi, (n) => act("forage", { kind: x.k, [f]: n })); return true;
+    if (a === "fglink") { fsel = fsel === d0.k ? "" : d0.k; fmore = ""; SX.renderAll(); return true; }
+    if (a === "fgmore") { fmore = fmore === d0.k ? "" : d0.k; fsel = ""; SX.renderAll(); return true; }
+    if (a === "fgk") {
+      const x = ((X.forage || {}).kinds || []).find((y) => y.k === d0.k), f = d0.f;
+      const D = { pct: ["เปิดกี่ % ของจุดทั้งหมด", "% (0 = ปิด)", 0, 100], cmin: ["กอละน้อยสุด", "อัน (รวมตัวกลาง)", 1, 6], cmax: ["กอละมากสุด", "อัน (รวมตัวกลาง)", 1, 6], rad: ["ห่างจากตัวกลางได้ไม่เกิน", "เมตร", 2, 30], min: ["ได้น้อยสุดต่ออัน", "ชิ้น", 1, 50], max: ["ได้มากสุดต่ออัน", "ชิ้น", 1, 50] }[f];
+      if (x && D) askNum(`${x.label}: ${D[0]}`, x[f], D[1], D[2], D[3], (n) => act("forage", { kind: x.k, [f]: n }));
+      return true;
     }
     if (a === "rcat") { icat = d0.v; SX.renderAll(); return true; }
     if (a === "add") { SX.askText("วางโต๊ะปรุงยา", "ตั้งชื่อโต๊ะ (เว้นว่างได้) · โต๊ะจะขึ้นตรงหน้าคุณ", "", (t) => act("stationAdd", { name: t }), { max: 30, ok: "วางตรงนี้" }); return true; }
@@ -303,6 +309,7 @@
     const el = e.target;
     if (!el || !el.dataset || !el.dataset.ppIsel || !X) return false;
     const rc = (X.recipes || []).find((x) => x.id === rsel) || (X.recipes || [])[0], v = el.value;
+    if (el.dataset.ppIsel !== "1") { if (v) { act("forage", { link: el.dataset.ppIsel, item: v }); fsel = ""; } return true; }
     if (rc && v) { lastPick = v; act("recipeEdit", { id: rc.id, addItem: v }); }
     return true;
   }
