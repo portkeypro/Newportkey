@@ -17,13 +17,14 @@
 //   restart Portkey_Bag / sixski-admin แล้วหาตัวใหม่เอง (เดิมขึ้น "function belongs to a resource that has stopped")
 // - v1.2.0 เอฟเฟคหม้อ (Fx ของเกม ทุกคนเห็น): น้ำเดือดในหม้อตลอดเวลา · เอฟเฟคพุ่งตอนใส่วัตถุดิบ · ผิวน้ำในหม้อ (โมเดล)
 //   รายชื่อเอฟเฟคดึงจากเกม (Fx.catalog) เลือกในแท็บ 🫧 เอฟเฟค หรือ /potionfx · ถ้ายังไม่เลือก เลือกตัวที่ชื่อเกี่ยวกับหม้อ/น้ำเดือดให้เอง
+// - v1.14.0 เก็บวัตถุดิบ 5 อย่างในแมพ (จุดเดิมของเกม) เก็บแล้วย้ายที่ · โต๊ะใช้ผลผลิตฟาร์ม/ของดรอปดันเจียนแทนได้ · /potionforage
 // ข้อมูล: data\Portkey_Potion\ (config.json, players.json)
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.13.1";
+const VERSION = "1.14.0";
 // v1.12.0 ยาแก้พิษ (effects.cure): ดื่มแล้วหายจากพิษหีบต้องคำสาปของ Portkey_Treasure
 function curePoison(p) { try { const t = Exports.get("Portkey_Treasure", "api"); return !!(t && typeof t.cure === "function" && t.cure(p)); } catch { return false; } }
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
@@ -160,6 +161,19 @@ const ANIM_SLOTS = {
   exit: { label: "ออกจากโต๊ะ (ตอนปิดหน้า)", def: anm(HU, "Hu_PotionStation_01_Exit_anm") },
   drink: { label: "ดื่มยา", def: anm(`${HU}Human_F/`, "HuF_Env_IntrAct_Drink_Water_anm") },
 };
+// v1.14.0 เก็บวัตถุดิบในแมพ: จุดเก็บของเดิมของเกม (LootSpots ของ ArcaneMP) · k = ชนิดจุดของเกม · ing = วัตถุดิบของเรา
+const FORAGE_KINDS = [
+  { k: "LacewingFly", ing: "lacewing", pct: 30 },
+  { k: "Horklump", ing: "horklump", pct: 30 },
+  { k: "LeechForagable", ing: "leech", pct: 30 },
+  { k: "LeapingToadstool", ing: "toadstool", pct: 25 },
+  { k: "AshwinderEgg_Nest", ing: "ashwinder", pct: 15 },
+];
+// on เปิดระบบ · shuffleMin สลับจุดทุกกี่นาที · awayM จุดใหม่ห่างจากจุดที่เพิ่งเก็บ · playerM ไม่เกิดใกล้ผู้เล่น · restHours พักจุดที่เพิ่งเก็บ
+const FORAGE_DEF = { on: true, shuffleMin: 60, awayM: 300, playerM: 150, restHours: 3 };
+const FORAGE_LIM = { shuffleMin: [5, 1440], awayM: [0, 5000], playerM: [0, 1000], restHours: [0, 48] };
+// v1.14.0 ไอเท็มที่ใช้แทนกันได้: ผลผลิตฟาร์ม (Portkey_Farm) และของดรอปดันเจียน (sixski-dungeon)
+const ING_ALT = { ing_dittany: ["herb_dittanyplant"], ing_fluxweed: ["herb_fluxweed"], ing_knotgrass: ["herb_knotgrass"], ing_shrivelfig: ["herb_shrivelfig"], ing_spiderfang: ["dun_spider_fang"] };
 const DEFAULT_CONFIG = {
   key: "f", stationRadiusM: 2.5, model: "table", cauldron: "copper", maxBrews: 2, potionWeight: 1, ingWeight: 0,
   anims: Object.fromEntries(Object.entries(ANIM_SLOTS).map(([k, v]) => [k, v.def])), enterSec: 1.5, stirSec: 4, exitSec: 1.5, drinkSec: 2.5,
@@ -203,6 +217,16 @@ function cleanPot(x) {
   o.on = true;
   return o;
 }
+function cleanForage(v) {
+  const o = v && typeof v === "object" ? v : {}, ks = o.kinds && typeof o.kinds === "object" ? o.kinds : {};
+  const out = { on: o.on === undefined ? FORAGE_DEF.on : !!o.on };
+  for (const [k, [lo, hi]] of Object.entries(FORAGE_LIM)) out[k] = num(o[k], lo, hi, FORAGE_DEF[k]);
+  out.kinds = Object.fromEntries(FORAGE_KINDS.map((x) => {
+    const c = ks[x.k] && typeof ks[x.k] === "object" ? ks[x.k] : {}, min = int(c.min, 1, 50, 1);
+    return [x.k, { pct: int(c.pct, 0, 100, x.pct), min, max: Math.max(min, int(c.max, 1, 50, 1)) }];
+  }));
+  return out;
+}
 function cleanConfig(raw) {
   const c = { ...clone(DEFAULT_CONFIG), ...(raw && typeof raw === "object" ? raw : {}) };
   c.key = /^[a-z0-9]$/.test(String(c.key || "")) ? String(c.key) : "f";
@@ -228,6 +252,7 @@ function cleanConfig(raw) {
     burst: isFxPath(f.burst) ? f.burst : "", burstScale: num(f.burstScale, 0.1, 10, 1), burstSec: num(f.burstSec, 0.5, 30, 3), auto: f.auto === undefined ? true : !!f.auto };
   const sf = c.sfx && typeof c.sfx === "object" ? c.sfx : {};
   c.sfx = { on: sf.on === undefined ? true : !!sf.on, vol: Math.round(num(sf.vol, 0, 100, 70)) };
+  c.forage = cleanForage(c.forage);
   c.stations = (Array.isArray(c.stations) ? c.stations : []).filter((s) => s && Number.isFinite(Number(s.x)) && Number.isFinite(Number(s.y)) && Number.isFinite(Number(s.z)))
     .map((s, i) => cleanStation(s, i, c));
   const ings = (Array.isArray(c.ingredients) && c.ingredients.length ? c.ingredients : DEFAULT_INGS).filter((g) => g && ID_RX.test(String(g.id || "")) && ID_RX.test(String(g.item || "")));
@@ -324,6 +349,20 @@ const recipeById = (id) => config.recipes.find((r) => r.id === id) || null;
 const potionItemOf = (id) => `potion_${id}`;
 const recipeOfItem = (itemId) => config.recipes.find((r) => potionItemOf(r.id) === itemId) || null;
 const countOf = (p, itemId) => { try { const B = bag(); return B ? B.count(p, itemId) || 0 : 0; } catch { return 0; } };
+// v1.14.0 วัตถุดิบ 1 อย่างนับรวมไอเท็มที่ใช้แทนกันได้ (ใช้ชิ้นหลักก่อน)
+const itemsOfIng = (g) => [g.item, ...(ING_ALT[g.item] || [])];
+const haveOf = (p, g) => itemsOfIng(g).reduce((n, it) => n + countOf(p, it), 0);
+/** หักวัตถุดิบ g จำนวน n ลงใน out { itemId: จำนวนที่หัก } · ไม่ครบ = false (ของที่หักแล้วอยู่ใน out ให้คนเรียกคืน) */
+function takeIng(B, p, g, n, out) {
+  for (const it of itemsOfIng(g)) {
+    const k = Math.min(n, countOf(p, it));
+    if (k <= 0) continue;
+    if (!B.take(p, it, k)) return false;
+    out[it] = (out[it] || 0) + k; n -= k;
+    if (!n) return true;
+  }
+  return n <= 0;
+}
 const fmtSec = (s) => { s = Math.max(0, Math.ceil(s)); const m = Math.floor(s / 60), x = s % 60; return m ? `${m}:${String(x).padStart(2, "0")}` : `${x} วิ`; };
 
 // ---------------------------------------------------------------------
@@ -616,7 +655,7 @@ function itemImages() {
   return out;
 }
 function ingView(p, r, imgs) {
-  return Object.entries(r.ings).map(([id, need]) => { const g = ingById(id); return { id, label: g ? g.label : id, en: g ? g.en : id, icon: g ? g.icon : "🌿", img: g && imgs ? imgs.get(g.item) || "" : "", need, have: g ? countOf(p, g.item) : 0 }; });
+  return Object.entries(r.ings).map(([id, need]) => { const g = ingById(id); return { id, label: g ? g.label : id, en: g ? g.en : id, icon: g ? g.icon : "🌿", img: g && imgs ? imgs.get(g.item) || "" : "", need, have: g ? haveOf(p, g) : 0 }; });
 }
 // v1.6.0 หมวดในหน้าโต๊ะปรุงยา (แท็บ): ฟื้นฟู · ต่อสู้ · พิเศษ · สูตรที่แอดมินเพิ่มเอง: มีเลือด/มานา = ฟื้นฟู ไม่งั้น พิเศษ
 const CAT = { wiggenweld: "heal", focus: "heal", edurus: "fight", maxima: "fight", thunderbrew: "fight", invisibility: "sp", felix: "sp", antidote: "heal" };
@@ -659,18 +698,18 @@ function brew(p, recipeId) {
   const R = rec(p);
   if (R.brews.length >= config.maxBrews) { notify(p, `ปรุงพร้อมกันได้ ${config.maxBrews} หม้อ รอให้เสร็จแล้วเก็บก่อน`, "bad"); return { ok: false, why: "full" }; }
   const need = Object.entries(r.ings).map(([id, n]) => ({ g: ingById(id), n }));
-  const miss = need.filter((x) => !x.g || countOf(p, x.g.item) < x.n);
+  const miss = need.filter((x) => !x.g || haveOf(p, x.g) < x.n);
   if (miss.length) { notify(p, `วัตถุดิบไม่พอ: ${miss.map((x) => (x.g ? x.g.label : "?")).join(", ")}`, "bad"); return { ok: false, why: "ings" }; }
   // หักทีละอย่าง ถ้าพลาดกลางทาง คืนของที่หักไปแล้ว
-  const taken = [];
+  const taken = {};
   for (const x of need) {
-    if (B.take(p, x.g.item, x.n)) { taken.push(x); continue; }
-    for (const t of taken) { try { B.give(p, t.g.item, t.n); } catch { /* ไม่เป็นไร */ } }
+    if (takeIng(B, p, x.g, x.n, taken)) continue;
+    for (const [it, n] of Object.entries(taken)) { try { B.give(p, it, n); } catch { /* ไม่เป็นไร */ } }
     notify(p, "หักวัตถุดิบไม่สำเร็จ ลองใหม่อีกครั้ง", "bad");
     return { ok: false, why: "take" };
   }
   const t = now(), pot = freePot(st);
-  R.brews.push({ st: st.id, pot, recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: Object.fromEntries(need.map((x) => [x.g.item, x.n])) }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
+  R.brews.push({ st: st.id, pot, recipe: r.id, qty: r.yield, start: t, end: t + r.secs * 1000, told: r.secs <= 0, ings: taken }); // v1.6.0 ings = ของที่หัก (คืนตอนยกเลิก)
   save("players");
   busy.set(p.id, t + config.stirSec * 1000);
   if (config.stirSec > 0 && config.anims.add) send(p, "pkpot:anim", { clips: [config.anims.add], ms: config.stirSec * 1000, back: true });
@@ -753,9 +792,150 @@ function tick() {
   if (config.fx.repeatSec > 0 && config.fx.boil) for (const s of config.stations) { const b = boiling.get(s.id); if (!b || t - b.at >= config.fx.repeatSec * 1000) boilOn(s); }
   if (config.fx.auto && !config.fx.boil && autoPickFx()) for (const s of config.stations) boilOn(s);
   if (t - lastTags >= 30000) { lastTags = t; pushTagsAll(); } // v1.8.0 ซิงก์เวลาป้ายทุก 30 วิ
+  forageTick(t);
   if (dirty.size) saveAllNow();
 }
 let lastTags = 0;
+
+// ---------------------------------------------------------------------
+// v1.14.0 เก็บวัตถุดิบในแมพ (จุดเดิมของเกม ผ่าน LootSpots) · เปิดแค่บางจุด · เก็บแล้วของย้ายไปจุดอื่นทันที ยืนเฝ้าที่เดิมไม่ได้
+// ---------------------------------------------------------------------
+const FG_BATCH = 200, FG_HOLD_MS = 1500, FG_TOPUP_MS = 30000, FG_MIN_REST_MS = 10 * 60000;
+const forageOk = () => typeof LootSpots !== "undefined" && !!LootSpots && typeof LootSpots.setEnabled === "function" && typeof World !== "undefined" && !!World && typeof World.setLootPolicy === "function";
+// spots: id -> จุด · open: จุดที่เปิดอยู่ · taken: id -> เวลาที่ถูกเก็บล่าสุด · queue: id -> เปิด/ปิด ที่รอส่งให้เกม
+const FG = { ready: false, spots: new Map(), byKind: new Map(), open: new Set(), taken: new Map(), queue: new Map(), qTimer: null, after: null, shuffledAt: 0, topAt: 0, picked: 0 };
+const forageKind = (k) => FORAGE_KINDS.find((x) => x.k === k) || null;
+const forageItem = (K) => (ingById(K.ing) || DEFAULT_INGS.find((g) => g.id === K.ing)).item;
+const forageLabel = (K) => (ingById(K.ing) || DEFAULT_INGS.find((g) => g.id === K.ing)).label;
+const forageTarget = (k) => { const n = (FG.byKind.get(k) || []).length, pct = config.forage.kinds[k].pct; return pct > 0 && n ? Math.max(1, Math.round((n * pct) / 100)) : 0; };
+const forageOpen = (k) => (FG.byKind.get(k) || []).filter((s) => FG.open.has(s.id));
+const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+// ส่งเปิด/ปิดจุดเป็นชุด (ทั้งแมพมีหลายพันจุด ทำรวดเดียวเซิร์ฟสะดุด)
+function forageFlush() {
+  FG.qTimer = null;
+  let n = 0;
+  for (const [id, on] of FG.queue) {
+    if (n++ >= FG_BATCH) break;
+    FG.queue.delete(id);
+    try { LootSpots.setEnabled(id, on); } catch (e) { warnOnce("fgset", `LootSpots.setEnabled failed: ${e && e.message}`); }
+  }
+  if (FG.queue.size) { FG.qTimer = setTimeout(forageFlush, 100); return; }
+  if (FG.after) { const fn = FG.after; FG.after = null; fn(); }
+}
+function forageKick() { if (!FG.qTimer) forageFlush(); }
+function forageSet(id, on) { if (on) FG.open.add(id); else FG.open.delete(id); FG.queue.set(id, on); }
+/** สุ่มจุดใหม่ n จุดของชนิด k · from = จุดที่เพิ่งถูกเก็บ · avoid = จุดที่เพิ่งปิด (เลี่ยงก่อน ถ้าไม่พอค่อยใช้) */
+function foragePick(k, n, { from = null, avoid = null } = {}) {
+  if (n <= 0) return [];
+  const F = config.forage, t = now(), ps = all().map(posOf).filter(Boolean);
+  const base = (FG.byKind.get(k) || []).filter((s) => !FG.open.has(s.id) && !(from && s.id === from.id) && !ps.some((a) => flat(a, s) < F.playerM * 100));
+  const rested = (s, ms) => !FG.taken.has(s.id) || t - FG.taken.get(s.id) >= ms;
+  const away = (s) => !from || flat(s, from) >= F.awayM * 100;
+  const restMs = F.restHours * 3600000, minMs = Math.min(restMs, FG_MIN_REST_MS);
+  // จุดไม่พอ = ผ่อนเงื่อนไขทีละขั้น แต่จุดที่เพิ่งถูกเก็บไม่ถึง 10 นาทีไม่ใช้เด็ดขาด
+  const tiers = [(s) => rested(s, restMs) && away(s) && !(avoid && avoid.has(s.id)), (s) => rested(s, restMs) && away(s), (s) => rested(s, minMs) && away(s), (s) => rested(s, minMs)];
+  const out = [], used = new Set();
+  for (const ok of tiers) {
+    const L = base.filter((s) => !used.has(s.id) && ok(s));
+    while (out.length < n && L.length) { const s = L.splice(Math.floor(Math.random() * L.length), 1)[0]; used.add(s.id); out.push(s); }
+    if (out.length >= n) break;
+  }
+  return out;
+}
+/** ให้จำนวนจุดที่เปิดเท่ากับที่ตั้งไว้ · shuffle = ย้ายทุกจุดที่ไม่มีคนอยู่ใกล้ */
+function forageFill(shuffle) {
+  const F = config.forage, ps = all().map(posOf).filter(Boolean);
+  for (const { k } of FORAGE_KINDS) {
+    const target = forageTarget(k), avoid = new Set();
+    const free = forageOpen(k).filter((s) => !ps.some((a) => flat(a, s) < F.playerM * 100));
+    if (shuffle) for (const s of free) { forageSet(s.id, false); avoid.add(s.id); }
+    else { let over = forageOpen(k).length - target; for (const s of (target ? free : forageOpen(k))) { if (over-- <= 0) break; forageSet(s.id, false); } }
+    for (const s of foragePick(k, target - forageOpen(k).length, { avoid })) forageSet(s.id, true);
+  }
+  FG.topAt = now();
+  if (shuffle) FG.shuffledAt = now();
+  forageKick();
+}
+function forageYield() {
+  for (const { k } of FORAGE_KINDS) { const c = config.forage.kinds[k]; try { LootSpots.setYield([c.min, c.max], k); } catch (e) { warnOnce("fgyield", `LootSpots.setYield failed: ${e && e.message}`); } }
+}
+function foragePolicy(v) { try { if (World.setLootPolicy({ foragables: v }) === false) warnOnce("fgpol", `World.setLootPolicy(${v}) was refused`); } catch (e) { warnOnce("fgpol", `World.setLootPolicy failed: ${e && e.message}`); } }
+function forageStart() {
+  FG.ready = false; FG.after = null; FG.queue.clear(); FG.open.clear(); FG.spots.clear(); FG.byKind.clear();
+  if (!config.forage.on || !forageOk()) return false;
+  try {
+    for (const s of LootSpots.getAll() || []) {
+      if (!s || !forageKind(s.kind)) continue;
+      const o = { id: String(s.id), kind: s.kind, x: +s.x, y: +s.y, z: +s.z };
+      FG.spots.set(o.id, o);
+      if (!FG.byKind.has(o.kind)) FG.byKind.set(o.kind, []);
+      FG.byKind.get(o.kind).push(o);
+    }
+    if (!FG.spots.size) { warnOnce("fgnone", "LootSpots has no foragable spots"); return false; }
+    if (typeof LootSpots.setMode === "function") LootSpots.setMode("shared");
+    LootSpots.setRespawnSeconds(604800, "foragables"); // เราย้ายจุดเอง ไม่ให้เกมเติมที่เดิม
+  } catch (e) { warnOnce("fgstart", `LootSpots failed: ${e && e.message}`); return false; }
+  forageYield();
+  for (const id of FG.spots.keys()) FG.queue.set(id, false);
+  FG.ready = true;
+  // ตั้งจุดให้ครบก่อน แล้วค่อยให้เซิร์ฟคุมของในแมพ (ไม่งั้นทุกจุดโผล่พร้อมกันชั่วครู่)
+  FG.after = () => foragePolicy("server");
+  forageFill(true);
+  return true;
+}
+function forageStop() {
+  if (FG.qTimer) { clearTimeout(FG.qTimer); FG.qTimer = null; }
+  FG.ready = false; FG.after = null; FG.queue.clear(); FG.open.clear();
+  if (forageOk()) foragePolicy("native");
+}
+function forageGive(p, K, n) {
+  const B = bag();
+  if (!B) { notify(p, "ระบบกระเป๋าไม่ทำงาน เก็บของไม่ได้ (แจ้งแอดมิน)", "bad"); return false; }
+  registerItems();
+  const res = B.give(p, forageItem(K), n);
+  if (res === false || (res && res.ok === false)) { notify(p, `เก็บ${forageLabel(K)}ไม่ได้: ${(res && res.msg) || "กระเป๋าเต็ม"} · ของยังอยู่ที่เดิม`, "bad"); return false; }
+  notify(p, `+ ${forageLabel(K)} ×${n}`, "good");
+  return true;
+}
+function forageTaken(p, spotId, items) {
+  const s = FG.ready ? FG.spots.get(String(spotId)) : null;
+  if (!s || !p) return;
+  const K = forageKind(s.kind), L = Array.isArray(items) ? items : [];
+  const n = Math.max(1, L.reduce((a, x) => a + (Number(x && x.count) || 0), 0));
+  // เกมใส่ของในช่องเก็บของของเกมให้ด้วย เอาออก ให้เหลือชิ้นเดียวในกระเป๋า Portkey_Bag
+  for (const x of L) if (x && x.itemId) { try { p.inventory.remove(x.itemId, Number(x.count) || 1, {}, (e) => { if (e) warnOnce("fginv", `inventory.remove ${x.itemId} failed: ${e.message || e.code || e}`); }); } catch (e) { warnOnce("fginv", `inventory.remove failed: ${e && e.message}`); } }
+  if (withRetry("forage", p, () => forageGive(p, K, n)) !== true) {
+    // เก็บไม่ได้ = เติมของคืนที่จุดเดิม
+    setTimeout(() => { if (FG.open.has(s.id)) { try { LootSpots.reset(s.id); } catch (e) { warnOnce("fgreset", `LootSpots.reset failed: ${e && e.message}`); } } }, FG_HOLD_MS);
+    return;
+  }
+  FG.picked += 1;
+  FG.taken.set(s.id, now());
+  FG.open.delete(s.id);
+  for (const x of foragePick(s.kind, forageTarget(s.kind) - forageOpen(s.kind).length, { from: s })) forageSet(x.id, true);
+  forageKick();
+  // รอท่าเก็บของจบก่อนค่อยเอาจุดออก
+  setTimeout(() => { if (FG.ready && !FG.open.has(s.id)) { FG.queue.set(s.id, false); forageKick(); } }, FG_HOLD_MS);
+  log("potionForage", p, null, { item: forageItem(K), n });
+}
+Events.on("lootSpotTaken", (p, spotId, items) => { if (config.forage.on) forageTaken(p, spotId, items); });
+function forageTick(t) {
+  // เปิดเซิร์ฟแล้วรายชื่อจุดของเกมยังไม่มา = ลองใหม่ทุก 30 วิ
+  if (!FG.ready) { if (config.forage.on && forageOk() && t - FG.topAt >= FG_TOPUP_MS) { FG.topAt = t; forageStart(); } return; }
+  if (t - FG.shuffledAt >= config.forage.shuffleMin * 60000) forageFill(true);
+  else if (t - FG.topAt >= FG_TOPUP_MS) forageFill(false);
+}
+function forageGo(p, k) {
+  const at = posOf(p); if (!at) return err("อ่านตำแหน่งคุณไม่ได้");
+  let best = null, bd = Infinity;
+  for (const s of forageOpen(k)) { const d = flat(at, s); if (d < bd) { bd = d; best = s; } }
+  return best ? teleportTo(p, best) : err("ชนิดนี้ยังไม่มีจุดที่เปิดอยู่");
+}
+const forageView = (imgs) => ({
+  api: forageOk(), ready: FG.ready, on: config.forage.on, picked: FG.picked, ...Object.fromEntries(Object.keys(FORAGE_LIM).map((k) => [k, config.forage[k]])),
+  next: FG.ready ? Math.max(0, Math.ceil((FG.shuffledAt + config.forage.shuffleMin * 60000 - now()) / 60000)) : 0,
+  kinds: FORAGE_KINDS.map((K) => ({ k: K.k, label: forageLabel(K), img: imgs.get(forageItem(K)) || "", total: (FG.byKind.get(K.k) || []).length, open: FG.ready ? forageOpen(K.k).length : 0, ...config.forage.kinds[K.k] })),
+});
 const tickTimer = setInterval(() => { try { tick(); } catch (e) { warnOnce("tick", `tick failed: ${e && e.message}`); } }, TICK_MS);
 
 Events.onClient("pkpot:hello", (p) => { pushStations(p); });
@@ -787,6 +967,7 @@ function checkLines(p) {
   out.push(`FX: ${fxOk() ? `OK (${fxCatalog().length} in game)` : "FAIL - no Fx API"} - boiling ${config.fx.boil ? fxShort(config.fx.boil) : "off"}${config.fx.boil && nearest ? ` (${(boiling.get(nearest.s.id) || {}).ok || "not shown"})` : ""} - burst ${config.fx.burst ? fxShort(config.fx.burst) : "off"}`);
   out.push(`Anims: ${Object.keys(ANIM_SLOTS).map((k) => `${k} ${config.anims[k] ? config.anims[k].split("/").pop().split(".")[0] : "off"}`).join(", ")} - admin page: ${pageDone ? "OK" : "FAIL"}`);
   out.push(`Recipes: ${config.recipes.length} (${config.recipes.filter((r) => { const D = defRecipe(r.id); return D && !sameRecipe(r, D); }).length} edited, ${config.recipes.filter((r) => r.off).length} off) - brewing ${R.brews.length}/${config.maxBrews}${R.brews.length ? ": " + R.brews.map((b) => `${(recipeById(b.recipe) || {}).en || b.recipe} ${b.end > t ? `${Math.ceil((b.end - t) / 1000)}s left` : "READY"}`).join(", ") : ""}`);
+  out.push(`Forage: ${!config.forage.on ? "off" : !forageOk() ? "FAIL - this ArcaneMP has no LootSpots (update the server)" : !FG.ready ? "FAIL - no spots found" : `OK ${FORAGE_KINDS.map((K) => `${K.ing} ${forageOpen(K.k).length}/${(FG.byKind.get(K.k) || []).length}`).join(", ")} - picked ${FG.picked}`}`);
   out.push(`Brewed total: ${R.brewed || 0} - heal OK, mana ${hudApi() ? "OK" : "OFF (sixski-hud)"}, energy ${needsApi() ? "OK" : "OFF (rp-needs)"}`);
   return out;
 }
@@ -912,6 +1093,20 @@ const COMMANDS = {
     say(p, `#${n}/${S.list.length} ${fxShort(S.list[n - 1])} - ${r === "ok" ? `shown at "${st.name}" cauldron for 5s` : `NOT shown: ${r}`}`);
     say(p, `Like it? /potionfx use ${n} (boiling) or /potionfx burst ${n} (when adding ingredients)`);
   },
+  // v1.14.0 /potionforage [shuffle | go lacewing|horklump|leech|toadstool|ashwinder]  จุดเก็บของในแมพ
+  potionforage: (p, args) => {
+    if (!can(p, "potionAdmin")) return say(p, NO_PERM);
+    const a = (args || []).map((x) => String(x).toLowerCase());
+    if (!FG.ready) return say(p, config.forage.on ? "Forage is not running: this ArcaneMP has no LootSpots or no spots (see /potioncheck)." : "Forage is off. Turn it on in ADMIN > Potion.");
+    if (a[0] === "shuffle") { forageFill(true); return say(p, "All forage spots moved."); }
+    if (a[0] === "go") {
+      const K = FORAGE_KINDS.find((x) => x.ing === a[1]);
+      if (!K) return say(p, `Use /potionforage go ${FORAGE_KINDS.map((x) => x.ing).join("|")}`);
+      return say(p, typeof forageGo(p, K.k) === "string" ? `Teleported to the nearest ${K.ing}.` : `No open ${K.ing} spot.`);
+    }
+    for (const K of FORAGE_KINDS) say(p, `${K.ing}: ${forageOpen(K.k).length} open of ${(FG.byKind.get(K.k) || []).length} spots`);
+    say(p, "Use /potionforage go <name> or /potionforage shuffle");
+  },
   // แอดมิน: ให้วัตถุดิบทุกอย่างกับตัวเอง ไว้ลองปรุง
   potionkit: (p, args) => {
     if (!can(p, "potionAdmin")) return say(p, NO_PERM);
@@ -1027,7 +1222,7 @@ function pageState(p) {
     anims: Object.entries(ANIM_SLOTS).map(([k, v]) => ({ k, label: v.label, path: config.anims[k], name: config.anims[k] ? animName(config.anims[k]) : "", isDef: config.anims[k] === v.def })),
     sfx: clone(config.sfx),
     ...(() => { const imgs = itemImages(), L = bagItems();
-      return { recipes: config.recipes.map((r) => recipeView(r, imgs)), ingMax: ING_MAX,
+      return { forage: forageView(imgs), recipes: config.recipes.map((r) => recipeView(r, imgs)), ingMax: ING_MAX,
         bagCats: bagCats().map((c) => [String(c.id), str(c.label, 30, c.id), str(c.icon, 8, "")]),
         bagItems: L.map((x) => [x.id, str(x.label, 40, x.id), str(x.icon, 8, ""), imgs.get(x.id) || "", String(x.category || "other")]) }; })(),
     secs: { enterSec: config.enterSec, stirSec: config.stirSec, exitSec: config.exitSec, drinkSec: config.drinkSec },
@@ -1130,10 +1325,12 @@ function ingForItem(itemId) {
 }
 const ingsText = (ings) => Object.entries(ings || {}).map(([k, n]) => { const g = ingById(k) || DEFAULT_INGS.find((x) => x.id === k); return `${g ? g.label : k} ×${n}`; }).join(" · ");
 const sameRecipe = (r, D) => JSON.stringify([r.label, r.en, r.secs, r.yield, r.ings, r.effects, !!r.off]) === JSON.stringify([D.label, D.en, D.secs, D.yield, D.ings, { heal: 0, mana: 0, energy: 0, ...D.effects }, false]);
+const ALT_FROM = (it) => (it.startsWith("herb_") ? "จากฟาร์ม" : it.startsWith("dun_") ? "จากดันเจียน" : "");
+function altNames(g) { const L = ING_ALT[g.item] ? bagItems() : []; return (ING_ALT[g.item] || []).map((it) => { const x = L.find((y) => y.id === it); return `${x ? str(x.label, 40, it) : g.label} ${ALT_FROM(it)}`.trim(); }); }
 function recipeView(r, imgs) {
   const D = defRecipe(r.id);
   return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", off: !!r.off, secs: r.secs, yield: r.yield, effects: clone(r.effects), fx: effectText(r.effects),
-    ings: Object.entries(r.ings).map(([k, n]) => { const g = ingById(k); return { id: k, n, label: g ? g.label : k, icon: g ? g.icon : "🌿", item: g ? g.item : "", img: g ? imgs.get(g.item) || "" : "" }; }),
+    ings: Object.entries(r.ings).map(([k, n]) => { const g = ingById(k); return { id: k, n, label: g ? g.label : k, icon: g ? g.icon : "🌿", item: g ? g.item : "", alt: g ? altNames(g) : [], img: g ? imgs.get(g.item) || "" : "" }; }),
     def: D ? { label: D.label, en: D.en, ings: ingsText(D.ings), secs: D.secs, yield: D.yield, fx: effectText({ heal: 0, mana: 0, energy: 0, ...D.effects }) } : null, changed: D ? !sameRecipe(r, D) : false };
 }
 function afterRecipes() { save("config"); saveAllNow(); itemsReady = false; registerItems(); for (const p of all()) pushUi(p); }
@@ -1274,6 +1471,31 @@ const ADMIN = {
     afterRecipes();
     return "บันทึกแล้ว";
   },
+  // v1.14.0 เก็บของในแมพ
+  forage(p, d) {
+    const F = config.forage;
+    if (d.go !== undefined) return forageKind(d.go) ? forageGo(p, d.go) : err("ไม่มีชนิดนี้");
+    if (d.shuffle) { if (!FG.ready) return err("ระบบเก็บของยังไม่ทำงาน"); forageFill(true); return "ย้ายจุดเก็บของทั้งหมดแล้ว"; }
+    if (d.on !== undefined) {
+      if (d.on && !forageOk()) return err("ArcaneMP ของเซิร์ฟยังไม่มีระบบจุดเก็บของ (LootSpots) ต้องอัปเดตเซิร์ฟก่อน");
+      F.on = !!d.on; save("config"); saveAllNow();
+      if (F.on) forageStart(); else forageStop();
+      log("potionForageSet", p, null, { on: F.on });
+      return F.on ? "เปิดระบบเก็บของในแมพแล้ว" : "ปิดระบบเก็บของในแมพแล้ว";
+    }
+    for (const [k, [lo, hi]] of Object.entries(FORAGE_LIM)) if (d[k] !== undefined) F[k] = num(d[k], lo, hi, F[k]);
+    if (d.kind !== undefined) {
+      if (!forageKind(d.kind)) return err("ไม่มีชนิดนี้");
+      const c = F.kinds[d.kind];
+      if (d.pct !== undefined) c.pct = int(d.pct, 0, 100, c.pct);
+      if (d.min !== undefined) { c.min = int(d.min, 1, 50, c.min); c.max = Math.max(c.min, c.max); }
+      if (d.max !== undefined) { c.max = int(d.max, 1, 50, c.max); c.min = Math.min(c.min, c.max); }
+    }
+    save("config"); saveAllNow();
+    if (FG.ready) { if (d.min !== undefined || d.max !== undefined) forageYield(); forageFill(false); }
+    log("potionForageSet", p, null, d);
+    return "บันทึกแล้ว";
+  },
   settings(p, d) {
     if (d.radiusM !== undefined) config.stationRadiusM = num(d.radiusM, 1, 20, config.stationRadiusM);
     if (d.maxBrews !== undefined) config.maxBrews = int(d.maxBrews, 1, 10, config.maxBrews);
@@ -1350,6 +1572,7 @@ Exports.register("api", {
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearInterval(tickTimer); clearInterval(permTimer);
+  if (FG.qTimer) clearTimeout(FG.qTimer);
   for (const s of config.stations) despawn(s);
   try { const H = host(); if (pageDone && H && typeof H.unregisterPage === "function") H.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   try { const B = bag(); if (B && typeof B.unregisterItemMenu === "function") B.unregisterItemMenu(RES); } catch { /* ไม่เป็นไร */ }
@@ -1359,5 +1582,6 @@ Events.on("resourceStop", (name) => {
 registerItems();
 autoPickFx();
 spawnAll();
+forageStart();
 saveAllNow();
 console.log(`[${RES}] v${VERSION} ready - ${config.stations.length} stations, ${config.recipes.length} recipes, bag ${bag() ? "OK" : "not found yet"}`);

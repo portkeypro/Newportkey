@@ -61,6 +61,7 @@ function makeWorld(dataDir, opts = {}) {
   const fx = {}, fxMade = [];
   if (opts.fx !== false) ctx.Fx = { create: (key, pth, o) => { fx[key] = { path: pth, ...o }; fxMade.push([key, pth]); return {}; }, destroy: (key) => { delete fx[key]; },
     catalog: () => (opts.fxCat !== undefined ? opts.fxCat : FXCAT) };
+  if (opts.loot) { ctx.LootSpots = opts.loot.LootSpots; ctx.World = opts.loot.World; }
   ctx.globalThis = ctx;
   ctx.__PKPOT_DATA_DIR = dataDir;
   ctx.__PKPOT_BAG_IMG = opts.bagImg || path.join(dataDir, "bagimg");
@@ -124,7 +125,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.13.1 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.14.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -1107,6 +1108,137 @@ test("v1.13.1 รูปไอเท็มที่ใช้ที่อยู่
   W.client(p, "pkpot:open", { id: "st1" });
   const g = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld").ings.find((x) => x.id === "horklump");
   assert.strictEqual(g.img, "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
+});
+
+// ---------------- v1.14.0 เก็บวัตถุดิบในแมพ ----------------
+const KIND_ITEM = { LacewingFly: "LacewingFlies", Horklump: "HorklumpJuice", LeechForagable: "LeechJuice", LeapingToadstool: "LeapingToadstool_Byproduct", AshwinderEgg_Nest: "AshwinderEggs" };
+function makeLoot(n = 100, kinds = Object.keys(KIND_ITEM)) {
+  const spots = new Map(), L = { spots, yields: {}, resets: [], policy: "native", policyLog: [], empty: false };
+  kinds.forEach((k, ki) => { for (let i = 0; i < n; i++) spots.set(`${k}:${i}`, { id: `${k}:${i}`, kind: k, family: "foragables", x: 1000000 + i * 20000, y: ki * 1000000, z: 0, enabled: true }); });
+  spots.set("Moonstone_S:0", { id: "Moonstone_S:0", kind: "Moonstone_S", family: "moonstones", x: 0, y: 0, z: 0, enabled: true });
+  L.LootSpots = { getAll: () => (L.empty ? [] : [...spots.values()].map((s) => ({ ...s }))), setEnabled: (id, on) => { const s = spots.get(id); if (!s) return false; s.enabled = on; return true; },
+    setMode: () => true, setRespawnSeconds: (s, k) => { L.respawn = [s, k]; return true; }, setYield: (c, k) => { L.yields[k] = [...c]; return true; }, reset: (id) => { L.resets.push(id); return true; } };
+  L.World = { setLootPolicy: (p) => { L.policy = p.foragables; L.policyLog.push([JSON.stringify(p), [...spots.values()].filter((s) => s.enabled && s.kind !== "Moonstone_S").length]); return true; } };
+  L.on = (k) => [...spots.values()].filter((s) => s.kind === k && s.enabled);
+  return L;
+}
+function forageWorld(loot, opts = {}) {
+  const W = makeWorld(tmp(), { loot, perms: { adm: ["Portkey_Potion.potionAdmin"] }, ...opts });
+  W.flush();
+  const p = W.player(1, "adm", "Harry");
+  p.removed = []; p.inventory = { remove: (id, n, o, cb) => { p.removed.push([id, n]); cb(null); } };
+  p.teleport = (x, y, z) => { p.position = { x, y, z }; };
+  const take = (spot, n = 1) => { for (const fn of W.handlers.lootSpotTaken) fn(p, spot.id, [{ itemId: KIND_ITEM[spot.kind], count: n }]); };
+  return { W, p, take };
+}
+
+test("v1.14.0 เก็บของ: เปิดเฉพาะบางจุด · ตั้งจุดเสร็จก่อนแล้วค่อยให้เซิร์ฟคุม · ไม่แตะหินมูนสโตน", () => {
+  const L = makeLoot(), { W, p } = forageWorld(L);
+  assert.strictEqual(L.on("LacewingFly").length, 30);
+  assert.strictEqual(L.on("AshwinderEgg_Nest").length, 15);
+  assert.deepStrictEqual(L.policyLog, [['{"foragables":"server"}', 130]], "policy after spots are set");
+  assert.ok(L.spots.get("Moonstone_S:0").enabled);
+  W.cmd(p, "/potioncheck");
+  assert.ok(p.chat.some((l) => l.includes("Forage: OK lacewing 30/100")), p.chat.join("\n"));
+  assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
+});
+
+test("v1.14.0 เก็บแล้ว: เข้ากระเป๋า ลบของในเกม จุดเดิมปิด จุดใหม่ไกลพอ จำนวนเท่าเดิม และจุดเดิมไม่กลับมาใน 3 ชม.", () => {
+  const L = makeLoot(), { W, p, take } = forageWorld(L);
+  for (let i = 0; i < 40; i++) {
+    const s = L.on("LacewingFly")[0], before = new Set(L.on("LacewingFly").map((x) => x.id));
+    p.position = { x: s.x, y: s.y, z: 0 };
+    take(s, 2); W.flush();
+    const nw = L.on("LacewingFly").filter((x) => !before.has(x.id));
+    assert.ok(!s.enabled, "taken spot closed");
+    assert.strictEqual(L.on("LacewingFly").length, 30);
+    assert.ok(nw.length === 1 && Math.abs(nw[0].x - s.x) >= 30000, "new spot 300 m away");
+  }
+  assert.strictEqual(W.bag().count(p, "bait_lacewing"), 80);
+  assert.deepStrictEqual(p.removed[0], ["LacewingFlies", 2]);
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("+ แมลงปีกลูกไม้ ×2"));
+  const L2 = makeLoot(), X = forageWorld(L2), s = L2.on("Horklump")[0];
+  X.take(s); X.W.flush();
+  for (let i = 0; i < 2; i++) { X.W.wait(3601); X.W.flush(); assert.ok(!s.enabled, "rests 3 h"); }
+  assert.strictEqual(W.errors.length + X.W.errors.length, 0);
+});
+
+test("v1.14.0 กระเป๋าเต็ม: ของเติมคืนที่เดิม ไม่ย้าย และของในเกมถูกลบ (ไม่ได้ของฟรี)", () => {
+  const L = makeLoot(), { W, p, take } = forageWorld(L, { bagOpts: { full: true } }), s = L.on("LeechForagable")[0];
+  take(s); W.flush();
+  assert.ok(s.enabled); assert.deepStrictEqual(L.resets, [s.id]);
+  assert.deepStrictEqual(p.removed, [["LeechJuice", 1]]);
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("ของยังอยู่ที่เดิม"));
+});
+
+test("v1.14.0 สลับจุดทุก 1 ชม.: ย้ายหมด ยกเว้นจุดที่มีคนอยู่ใกล้ และไม่เกิดใกล้ผู้เล่น", () => {
+  const L = makeLoot(), { W, p } = forageWorld(L);
+  const old = L.on("LacewingFly").map((x) => x.id), near = L.on("LacewingFly")[0];
+  p.position = { x: near.x, y: near.y, z: 0 };
+  W.wait(3600); W.flush();
+  const now = L.on("LacewingFly").map((x) => x.id);
+  assert.strictEqual(now.length, 30);
+  assert.deepStrictEqual(now.filter((id) => old.includes(id)), [near.id]);
+});
+
+test("v1.14.0 จุดในแมพน้อย: จุดที่เพิ่งเก็บไม่กลับมาทันที แล้วเติมให้เองภายหลัง", () => {
+  const L = makeLoot(2, ["AshwinderEgg_Nest"]), { W, take } = forageWorld(L);
+  assert.strictEqual(L.on("AshwinderEgg_Nest").length, 1);
+  const a = L.on("AshwinderEgg_Nest")[0]; take(a); W.flush();
+  const b = L.on("AshwinderEgg_Nest")[0]; assert.ok(b && b.id !== a.id);
+  take(b); W.flush();
+  assert.strictEqual(L.on("AshwinderEgg_Nest").length, 0, "both were just taken");
+  W.wait(300); W.flush(); assert.strictEqual(L.on("AshwinderEgg_Nest").length, 0);
+  W.wait(400); W.flush(); assert.strictEqual(L.on("AshwinderEgg_Nest").length, 1);
+});
+
+test("v1.14.0 หน้าแอดมิน + คำสั่งแชท: % จำนวน เปิด/ปิด วาร์ป สลับ และสิทธิ์", () => {
+  const L = makeLoot(), { W, p } = forageWorld(L);
+  W.admin(p, "forage", { kind: "LacewingFly", pct: 10 }); W.flush();
+  assert.strictEqual(L.on("LacewingFly").length, 10);
+  W.admin(p, "forage", { kind: "Horklump", pct: 0 }); W.flush();
+  assert.strictEqual(L.on("Horklump").length, 0);
+  W.admin(p, "forage", { kind: "LacewingFly", min: 3 });
+  assert.deepStrictEqual(L.yields.LacewingFly, [3, 3]);
+  const v = W.page().state(p).forage;
+  assert.ok(v.ready && v.kinds.length === 5 && v.kinds[0].open === 10 && v.kinds[0].total === 100);
+  W.cmd(p, "/potionforage go leech");
+  assert.ok(L.on("LeechForagable").some((s) => s.x === p.position.x && s.y === p.position.y), "teleported to an open spot");
+  assert.ok(W.admin(p, "forage", { go: "Horklump" }).error);
+  W.admin(p, "forage", { on: false }); assert.strictEqual(L.policy, "native");
+  W.admin(p, "forage", { on: true }); W.flush();
+  assert.strictEqual(L.policy, "server"); assert.strictEqual(L.on("LacewingFly").length, 10);
+  const q = W.player(2, "x", "Ron"); W.cmd(q, "/potionforage shuffle");
+  assert.ok(q.chat[0].includes("No permission"));
+});
+
+test("v1.14.0 เซิร์ฟเก่าไม่มี LootSpots: ระบบอื่นทำงานปกติ · รายชื่อจุดมาช้า = ลองใหม่เอง", () => {
+  const { W, p } = forageWorld(null);
+  W.cmd(p, "/potioncheck"); assert.ok(p.chat.some((l) => l.includes("no LootSpots")));
+  assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
+  const L = makeLoot(); L.empty = true;
+  const X = forageWorld(L); assert.strictEqual(L.policy, "native");
+  L.empty = false; X.W.wait(31); X.W.flush();
+  assert.strictEqual(L.policy, "server"); assert.strictEqual(L.on("LacewingFly").length, 30);
+});
+
+test("v1.14.0 วัตถุดิบจากฟาร์ม/ดันเจียนใช้แทนได้ · หักถูกชิ้น · ยกเลิกแล้วคืนชิ้นเดิม · หักพลาดคืนครบ", () => {
+  let failOn = "";
+  const cat = Object.fromEntries(["herb_dittanyplant", "herb_fluxweed", "dun_spider_fang"].map((id) => [id, { label: id }]));
+  const { W, p } = setup({ bagOpts: { catalog: cat, failTake: (id) => id === failOn } }), B = W.bag();
+  B.give(p, "bait_horklump", 1); B.give(p, "herb_dittanyplant", 1);
+  W.client(p, "pkpot:open", { id: "st1" });
+  const wig = () => W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
+  assert.ok(wig().can);
+  failOn = "herb_dittanyplant";
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.strictEqual(B.count(p, "bait_horklump"), 1, "refunded");
+  failOn = "";
+  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  assert.strictEqual(B.count(p, "bait_horklump") + B.count(p, "herb_dittanyplant"), 0);
+  W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:cancel", { i: 0 });
+  assert.strictEqual(B.count(p, "herb_dittanyplant"), 1); assert.strictEqual(B.count(p, "ing_dittany"), 0);
 });
 
 let pass = 0;
