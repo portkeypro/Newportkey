@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งผู้เล่น) v1.3.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
+// Portkey_FishLab (ฝั่งผู้เล่น) v1.3.1: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
 //  ในฉาก: เส้นโค้งทางลอย + 3 จุด (💧 น้ำ สีฟ้า · ⛰ สูงสุด สีขาว · ✋ มือ สีทอง) · คลิกจุด = เลือก
 //  จุดที่เลือก: ลูกศร แดง = หน้า/หลัง · เขียว = ซ้าย/ขวา · น้ำเงิน = ขึ้น/ลง · วงทอง = หันปลา · ล้อเมาส์ = ขนาด
 //  v1.1.0 วงแดงตั้งตรง = ตะแคงปลา · เสียงตามช่วง (หน้า sound.html มองไม่เห็น) · ท่าตอนปลาถึงมือ (LocalPlayer.playClip)
@@ -7,7 +7,8 @@
 // =====================================================================
 (() => {
   const RES = "Portkey_FishLab";
-  const UI = `fw://resources/${RES}/ui/gizmo.html`;
+  const VERSION = "1.3.1";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
+  const UI = `fw://resources/${RES}/ui/gizmo.html?v=${VERSION}`;
   const PREFIX = `${RES}:gz:`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
   const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
@@ -355,7 +356,7 @@
   function playSound(s) {
     if (!s || !s.file) return;
     if (snd === null) {
-      try { snd = Web.createView(`fw://resources/${RES}/ui/sound.html`, { focus: false, zIndex: 1 }); } catch (e) { snd = null; return console.warn(`[${RES}] sound view:`, e && e.message ? e.message : e); }
+      try { snd = Web.createView(`fw://resources/${RES}/ui/sound.html?v=${VERSION}`, { focus: false, zIndex: 1 }); } catch (e) { snd = null; return console.warn(`[${RES}] sound view:`, e && e.message ? e.message : e); }
       const id = snd;
       Web.on(id, "s:ready", () => { if (snd !== id) return; sndReady = true; for (const q of sndQueue.splice(0)) Web.emit(id, "s:play", q); });
       Web.on(id, "s:err", (raw) => { const d = parse(raw) || {}; console.warn(`[${RES}] sound ${d.file}: ${d.msg}`); });

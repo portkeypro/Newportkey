@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
+// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.3.1 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
 // - ปรับทางที่ปลาเด้งจากน้ำมาถึงมือ ในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำของ Portkey_Farm
 //   3 จุด: 💧 โผล่จากน้ำ · ⛰ จุดสูงสุด · ✋ ถึงมือ (นับจากตัวผู้เล่น + ทิศที่หัน = ทิศน้ำ)
 //   ทางลอย = เส้นโค้งที่ผ่านทั้ง 3 จุด · ปลาตัวอย่างค้างอยู่ที่จุดที่เลือก (หมุน/ย่อขยายได้)
@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const EFFECTS = "Portkey_Effects";
 const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
