@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing v1.7.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Fishing v1.11.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา · ⏱ เวลา (v1.5.0: เวลารอ/มินิเกม ปลาเด้ง ล็อกขา)
 // =====================================================================
 (() => {
@@ -57,10 +57,13 @@
   }
   // ---------------- 💰 ราคา ----------------
   function priceTab() {
-    const baits = X.baits.map((b) => SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, pic(b.image, b.icon), esc(b.label), esc(b.note), `<b class="pf-price">${b.price}</b><span class="ch">›</span>`)).join("");
+    // v1.11.0 แต่ละเหยื่อ: 🔗 ผูกไอเท็มในกระเป๋า · สวิตช์เปิด/ปิดขายที่ร้าน · กดแถว = ตั้งราคา
+    const linkTx = (b) => (b.link ? `🔗 ${esc(b.linkLabel)}${b.linkGone ? " ⚠️ ไม่เจอในกระเป๋า" : ""}` : "ยังไม่ผูก · ใช้เหยื่อเดิม");
+    const baits = X.baits.map((b) => SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, b.link && b.linkImage ? pic(b.linkImage, b.linkIcon || b.icon) : pic(b.image, b.icon), `${esc(b.label)}${b.off ? ' <span class="pf-bp">ปิดขาย</span>' : ""}`, `${esc(b.note)}<br>${linkTx(b)}`,
+      `<button class="btn sm" data-pf="blink" data-id="${esc(b.id)}" title="ผูกกับไอเท็มในกระเป๋า">🔗 ไอเท็ม</button>${SX.sw(!b.off, `data-pf="boff" data-id="${esc(b.id)}"`)}<b class="pf-price">${b.price}</b><span class="ch">›</span>`)).join("");
     const TN = { common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" };
     const fish = X.fish.map((f) => SX.row(`data-pf="fprice" data-id="${esc(f.id)}"`, pic(f.image, f.icon), `${esc(f.label)} <span class="pf-bp ${esc(f.tier)}">${TN[f.tier] || ""}</span>`, `แช่แข็ง ${Math.round(f.price * 1.2)} · ย่าง ${Math.round(f.price * 1.5)} · ไหม้ ${Math.round(f.price * 0.5)}`, `${f.model ? `<button class="btn sm" data-pf="fmodel" data-id="${esc(f.id)}" title="โมเดลปลาในเกม (กดเพื่อเปลี่ยน แล้วปลาเด้งให้ดู)">🐟 แบบ ${esc(f.model)}</button>` : ""}<b class="pf-price">${f.price}</b><span class="ch">›</span>`)).join("");
-    return `${warns()}<div class="sec h">🪱 ราคาเหยื่อที่ร้าน (${esc(X.currency)})</div>${baits}
+    return `${warns()}<div class="sec h">🪱 ราคาเหยื่อที่ร้าน (${esc(X.currency)})</div><div class="pf-tip">🔗 ไอเท็ม = ให้เหยื่อแบบนี้ใช้ไอเท็มจากกระเป๋า (ร้านขายไอเท็มนั้น เหวี่ยงเบ็ดใช้ไอเท็มนั้น) · สวิตช์ = เปิด/ปิดขายที่ร้าน (ปิดแล้วคนที่มีอยู่ยังใช้ได้) · วัตถุดิบปรุงยาผูกไม่ได้</div>${baits}
       ${SX.row("", `<span class="ic">🚫</span>`, "ไม่มีเหยื่อ = เหวี่ยงเบ็ดไม่ได้", X.baitNeed ? "เปิด · ต้องซื้อเหยื่อก่อนตก" : "ปิด · ไม่มีเหยื่อก็ตกได้ (ไม่มีโบนัส)", SX.sw(X.baitNeed, `data-pf="need"`), false)}
       <div class="sec h">🐟 ราคารับซื้อปลา (ตัวละ · ${esc(X.currency)})</div><div class="pf-tip">ปุ่ม 🐟 แบบ A/B/C = โมเดลปลาของเกมที่ลอยจากน้ำและอยู่ในมือ · กดเพื่อเปลี่ยน แล้วปลาจะเด้งให้ดูตรงหน้า</div>${fish}`;
   }
@@ -124,6 +127,20 @@
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     return `<div class="pf">${tabs()}${tab === "price" ? priceTab() : tab === "spot" ? spotTab() : tab === "time" ? timeTab() : shopTab()}</div>`;
   }
+  // v1.11.0 เลือกไอเท็มผูกเหยื่อ: เลือกหมวดก่อน แล้วเลือกไอเท็ม
+  function linkPick(b) {
+    if (!b) return;
+    const L = X.bagItems || [];
+    if (!L.length) { SX.toast(X.bag ? "ไม่มีไอเท็มในกระเป๋าที่ผูกได้" : "ไม่พบระบบกระเป๋า", false); return; }
+    const cats = [...new Set(L.map((x) => x[4]))], order = (X.bagCats || []).map((c) => c[0]);
+    cats.sort((p, q) => (order.indexOf(p) + 1 || 999) - (order.indexOf(q) + 1 || 999));
+    const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
+    const opts = (b.link ? [["__unlink", "↩ ยกเลิกผูก (ใช้เหยื่อเดิม)", ""]] : []).concat(cats.map((c) => [c, catName(c), `${L.filter((x) => x[4] === c).length} อย่าง`]));
+    SX.pickList(`🔗 ${b.label}: เลือกหมวด`, opts, "", (c) => {
+      if (c === "__unlink") { act("baitLink", { id: b.id, item: "" }); return; }
+      setTimeout(() => SX.pickList(`🔗 ${b.label}: เลือกไอเท็ม`, L.filter((x) => x[4] === c).map((x) => [x[0], `${x[2] || ""} ${x[1]}`, x[0]]), b.link, (v) => act("baitLink", { id: b.id, item: v })), 0);
+    });
+  }
   // ---------------- คลิก ----------------
   function click(e) {
     const el = e.target.closest && e.target.closest("[data-pf]");
@@ -148,6 +165,8 @@
       if (a === "respawn") { act("shopEdit", { id: sh.id, respawn: true }); return true; }
     }
     if (a === "bprice") { const b = X.baits.find((x) => x.id === d0.id); if (b) askNum(`ราคา${b.label}`, b.price, X.currency, 0, 1000000, (n) => act("baitPrice", { id: b.id, price: n })); return true; }
+    if (a === "boff") { const b = X.baits.find((x) => x.id === d0.id); if (b) act("baitOff", { id: b.id, off: !b.off }); return true; }
+    if (a === "blink") { linkPick(X.baits.find((x) => x.id === d0.id)); return true; }
     if (a === "fprice") { const f = X.fish.find((x) => x.id === d0.id); if (f) askNum(`ราคารับซื้อ${f.label}`, f.price, `${X.currency} ต่อตัว`, 0, 1000000, (n) => act("fishPrice", { id: f.id, price: n })); return true; }
     if (a === "fmodel") { act("fishModel", { id: d0.id }); return true; }
     if (a === "need") { act("settings", { baitNeed: !X.baitNeed }); return true; }

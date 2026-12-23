@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.7.1 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.0 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -114,6 +114,13 @@ const BAITS = [
 const BAIT_BEST_FIRST = ["murtlap", "leech", "horklump", "flobber", "lacewing"];
 const baitById = (id) => BAITS.find((b) => b.id === id) || null;
 const baitItemOf = (id) => `bait_${id}`;
+// v1.11.0 ผูกเหยื่อกับไอเท็มในกระเป๋า (แบบหน้าปรุงยา) · ยังไม่ผูก = ใช้ไอเท็ม bait_* เดิม
+// ผูกแล้ว: ร้านขายไอเท็มที่ผูก · เหวี่ยงเบ็ดใช้ bait_* ที่เหลืออยู่ก่อน แล้วค่อยใช้ไอเท็มที่ผูก
+const NO_LINK_CATS = ["potioning"]; // วัตถุดิบปรุงยา (Portkey_Potion) ห้ามผูก กันของปรุงยาถูกหักตอนตกปลา
+const linkOf = (b) => { const v = config.bait.items && config.bait.items[b.id]; return typeof v === "string" ? v : ""; };
+const baitItems = (b) => { const L = linkOf(b); return L && L !== baitItemOf(b.id) ? [baitItemOf(b.id), L] : [baitItemOf(b.id)]; };
+const shopItemOf = (b) => linkOf(b) || baitItemOf(b.id);
+const baitOn = (b) => !(config.bait.off && config.bait.off[b.id]);
 const SHOP_TYPES = { bait: "ร้านขายเหยื่อ", fish: "ร้านรับซื้อปลา", both: "ร้านตกปลา (เหยื่อ + รับซื้อปลา)" };
 // แผงร้านจากของในเกม (ตลาดหมู่บ้าน) · "" = ไม่มีแผง มีแค่ NPC
 const VENDOR = "/Game/Environment/Hamlet_Vendors/Meshes";
@@ -163,7 +170,8 @@ const DEFAULT_CONFIG = {
   shops: [],
   shopRangeM: 3,
   // เหยื่อ: need = ไม่มีเหยื่อเหวี่ยงเบ็ดไม่ได้ · prices = ราคาขายที่ร้าน
-  bait: { need: true, prices: Object.fromEntries(BAITS.map((b) => [b.id, b.price])) },
+  // v1.11.0 items = เหยื่อที่ผูกกับไอเท็มในกระเป๋า { lacewing: "itemId" } · off = ปิดขายที่ร้าน { lacewing: true }
+  bait: { need: true, prices: Object.fromEntries(BAITS.map((b) => [b.id, b.price])), items: {}, off: {} },
   // v1.5.0 ล็อกขา: เหวี่ยงเบ็ดแล้วตัวละครถูกตรึงที่เดิม หันหน้าเข้าน้ำ จนจบ (กด X = เลิก) · false = ปิด (ถ้าตรึงแล้วร่ายเวทดึงปลาไม่ได้)
   lockLegs: true,
   // v1.7.0 ท่าระหว่างรอปลา: looking | twirl | off · swapMs = สลับท่าทุกกี่มิลลิวินาที
@@ -203,6 +211,7 @@ const DEFAULT_CONFIG = {
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const str = (v, max, d = "") => (v == null ? d : String(v).slice(0, max));
+const LINK_RX = /^[A-Za-z0-9_.:-]{1,64}$/;
 function cleanSpot(s, i) {
   if (!s || !Number.isFinite(Number(s.x)) || !Number.isFinite(Number(s.y)) || !Number.isFinite(Number(s.z))) return null;
   return { id: str(s.id, 20) || `s${i + 1}`, name: str(s.name, 30) || `Spot ${i + 1}`, x: +s.x, y: +s.y, z: +s.z, r: num(s.r, 1, 100, 0) || undefined, yaw: Number.isFinite(Number(s.yaw)) && s.yaw !== null && s.yaw !== "" ? num(s.yaw, -720, 720, 0) : undefined };
@@ -233,7 +242,12 @@ function cleanShop(s, i) {
 function cleanBait(b) {
   b = b && typeof b === "object" ? b : {};
   const pr = b.prices && typeof b.prices === "object" ? b.prices : {};
-  return { need: bool(b.need, true), prices: Object.fromEntries(BAITS.map((x) => [x.id, Math.round(num(pr[x.id], 0, 1e7, x.price))])) };
+  const it = b.items && typeof b.items === "object" ? b.items : {}, off = b.off && typeof b.off === "object" ? b.off : {};
+  return {
+    need: bool(b.need, true), prices: Object.fromEntries(BAITS.map((x) => [x.id, Math.round(num(pr[x.id], 0, 1e7, x.price))])),
+    items: Object.fromEntries(BAITS.filter((x) => LINK_RX.test(String(it[x.id] || ""))).map((x) => [x.id, String(it[x.id])])),
+    off: Object.fromEntries(BAITS.filter((x) => off[x.id] === true).map((x) => [x.id, true])),
+  };
 }
 function cleanMinigame(m) {
   m = m && typeof m === "object" ? m : {};
@@ -478,7 +492,7 @@ function registerItems() {
   return itemsReady;
 }
 // คลิกขวาในกระเป๋า: เหยื่อ = เลือกใช้ (ขายปลาได้เฉพาะที่ร้านรับซื้อปลา)
-const baitOfItem = (itemId) => BAITS.find((b) => baitItemOf(b.id) === itemId) || null;
+const baitOfItem = (itemId) => BAITS.find((b) => baitItems(b).includes(itemId)) || null;
 function menuList(p, itemId) {
   const b = baitOfItem(itemId);
   if (!b) return [];
@@ -497,13 +511,43 @@ function pickBait(p, id) {
 function chooseBait(p) {
   const B = bag();
   if (!B) return null;
-  const has = (id) => { try { return (B.count(p, baitItemOf(id)) || 0) > 0; } catch { return false; } };
+  const has = (id) => baitCount(p, id) > 0;
   const pick = rec(p).bait;
   if (pick && has(pick)) return baitById(pick);
   for (const id of BAIT_BEST_FIRST) if (has(id)) return baitById(id);
   return null;
 }
-const baitCount = (p, id) => { try { const B = bag(); return B ? B.count(p, baitItemOf(id)) || 0 : 0; } catch { return 0; } };
+const countOf = (p, itemId) => { try { const B = bag(); return B ? Number(B.count(p, itemId)) || 0 : 0; } catch { return 0; } };
+const baitCount = (p, id) => { const b = baitById(id); return b ? baitItems(b).reduce((n, it) => n + countOf(p, it), 0) : 0; };
+// ใช้เหยื่อ 1 ชิ้น: bait_* เดิมก่อน แล้วค่อยไอเท็มที่ผูก
+function takeBait(p, b) {
+  for (const it of baitItems(b)) {
+    if (countOf(p, it) <= 0) continue;
+    try { if (bag().take(p, it, 1)) return true; } catch { /* ลองตัวถัดไป */ }
+  }
+  return false;
+}
+// ไอเท็มในกระเป๋า (ชื่อ ไอคอน รูป หมวด) · ใช้ตอนผูกเหยื่อ
+function bagList() {
+  const B = bag();
+  try {
+    if (!B || typeof B.items !== "function") return [];
+    const base = B.imageBase || `/${BAG}/ui/`;
+    return (B.items() || []).filter((x) => x && LINK_RX.test(String(x.id || ""))).map((x) => ({
+      id: String(x.id), label: str(x.label, 40, String(x.id)), icon: str(x.icon, 8, "📦"), cat: String(x.category || "other"),
+      image: x.image ? (/^([a-z][a-z0-9+.-]*:|\/)/i.test(x.image) ? String(x.image) : base + x.image) : "",
+    }));
+  } catch { return []; }
+}
+function bagCatList() { try { const B = bag(); const L = B && typeof B.categories === "function" ? B.categories() : []; return Array.isArray(L) ? L.filter((c) => c && c.id).map((c) => [String(c.id), str(c.label, 30, String(c.id)), str(c.icon, 8, "📁")]) : []; } catch { return []; } }
+// ไอเท็มที่ผูกเป็นเหยื่อได้: ไม่ใช่ปลา ไม่ใช่เหยื่อเดิม ไม่ใช่วัตถุดิบปรุงยา
+const linkable = (x) => x.cat !== CATEGORY.id && x.cat !== BAIT_CATEGORY.id && !NO_LINK_CATS.includes(x.cat) && !/^bait_/.test(x.id) && !itemIndex.has(x.id);
+// ชื่อ/รูปของเหยื่อ: ผูกแล้วใช้ของไอเท็มที่ผูก
+function baitLook(b, L) {
+  const id = linkOf(b);
+  const x = id ? (L || bagList()).find((v) => v.id === id) : null;
+  return x ? { label: x.label, icon: x.icon || b.icon, image: x.image || imageOf(baitItemOf(b.id)) } : { label: b.label, icon: b.icon, image: imageOf(baitItemOf(b.id)) };
+}
 // ขาย: list = [[itemId, n]] · คืนยอดรวม
 function sell(p, list) {
   const B = bag();
@@ -564,7 +608,7 @@ function startCast(p, s, spot, quick) {
   if (!b && config.bait.need) { notify(p, bag() ? "🪱 ไม่มีเหยื่อ ไปซื้อที่ร้านขายเหยื่อก่อนนะ" : "ระบบกระเป๋าไม่ทำงาน ใช้เหยื่อไม่ได้", "bad"); return; }
   if (b) {
     let ok = false;
-    try { ok = !!bag().take(p, baitItemOf(b.id), 1); } catch { ok = false; }
+    ok = takeBait(p, b);
     if (!ok && config.bait.need) { notify(p, "🪱 ใช้เหยื่อไม่ได้ ลองใหม่อีกครั้ง", "bad"); return; }
     s.bait = ok ? b.id : null;
   } else s.bait = null;
@@ -575,7 +619,7 @@ function startCast(p, s, spot, quick) {
   const at = locOf(p);
   s.lockYaw = Number.isFinite(spot.yaw) ? spot.yaw : at ? at.yaw : null;
   send(p, "pkfish:phase", { phase: "wait", quick, lock: !!config.lockLegs, yaw: s.lockYaw, anims: WAIT_STYLES[config.waitAnim.style].anims, swapMs: config.waitAnim.swapMs });
-  const left = B ? ` · ${B.icon} ${B.label} เหลือ ${baitCount(p, B.id)}` : "";
+  const left = B ? (() => { const k = baitLook(B); return ` · ${k.icon} ${k.label} เหลือ ${baitCount(p, B.id)}`; })() : "";
   notify(p, `${quick ? "🪶 เหวี่ยงเบ็ดเบา ๆ (Levioso) รอปลาเล็กกินเหยื่อ..." : "🎣 เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ... (อย่าเพิ่งร่ายนะ)"}${left}`);
 }
 function bite(p, s) {
@@ -862,7 +906,8 @@ const money = (p) => { try { const B = bag(); return B && typeof B.money === "fu
 function shopView(p, sh) {
   const B = bag(), R = rec(p), out = { id: sh.id, name: sh.name, type: sh.type, currency: currency(), money: money(p), bag: !!B, baits: [], fish: [] };
   if (sh.type !== "fish") {
-    for (const b of BAITS) out.baits.push({ id: b.id, label: b.label, icon: b.icon, image: imageOf(baitItemOf(b.id)), note: b.note, price: config.bait.prices[b.id], owned: baitCount(p, b.id), picked: R.bait === b.id });
+    const L = bagList();
+    for (const b of BAITS.filter(baitOn)) out.baits.push({ id: b.id, ...baitLook(b, L), note: b.note, price: config.bait.prices[b.id], owned: baitCount(p, b.id), picked: R.bait === b.id });
   }
   if (sh.type !== "bait") {
     for (const { itemId, n, x } of fishItems(p)) out.fish.push({ itemId, label: `${x.fish.label}${FORMS[x.form].label}`, icon: FORMS[x.form].icon || x.fish.icon, image: imageOf(itemId), tier: x.fish.tier, price: priceOf(itemId), n });
@@ -875,15 +920,17 @@ function buyBait(p, sh, id, n) {
   const b = baitById(id), B = bag();
   if (!b || sh.type === "fish") return;
   if (!B) return notify(p, "ระบบกระเป๋าไม่ทำงาน ซื้อไม่ได้", "bad");
+  if (!baitOn(b)) return notify(p, "ร้านปิดขายเหยื่อนี้แล้ว", "bad");
+  const label = baitLook(b).label;
   n = Math.max(1, Math.min(99, Math.trunc(Number(n) || 1)));
   const cost = config.bait.prices[b.id] * n;
-  const pay = cost > 0 ? B.addMoney(p, -cost, `ซื้อ${b.label}`) : { ok: true };
+  const pay = cost > 0 ? B.addMoney(p, -cost, `ซื้อ${label}`) : { ok: true };
   if (!pay || pay.ok === false) return notify(p, `เงินไม่พอ ต้องใช้ ${cost} ${currency()}`, "bad");
   let r;
-  try { r = B.give(p, baitItemOf(b.id), n); } catch (e) { r = { ok: false, msg: e && e.message }; }
+  try { r = B.give(p, shopItemOf(b), n); } catch (e) { r = { ok: false, msg: e && e.message }; }
   if (!r || r.ok === false) { if (cost > 0) B.addMoney(p, cost, "คืนเงินเหยื่อ"); return notify(p, `ซื้อไม่ได้: ${(r && r.msg) || "กระเป๋าเต็ม"} (คืนเงินแล้ว)`, "bad"); }
-  log("fishBaitBuy", p, null, { bait: b.id, n, cost, shop: sh.id });
-  notify(p, `🪱 ซื้อ${b.label} ${n} ชิ้น จ่าย ${cost} ${currency()}`, "good");
+  log("fishBaitBuy", p, null, { bait: b.id, item: shopItemOf(b), n, cost, shop: sh.id });
+  notify(p, `🪱 ซื้อ${label} ${n} ชิ้น จ่าย ${cost} ${currency()}`, "good");
 }
 function shopAct(p, d) {
   const sh = shopNear(p, d.id);
@@ -960,7 +1007,8 @@ function checkLines(p) {
   out.push(`Minigame: ${config.minigame.on ? "ON" : "off"} - fish leap: world ${config.leap.world && config.leap.model ? (typeof WorldObject !== "undefined" ? "ON" : "FAIL - no WorldObject API") : "off"}, screen ${config.leap.screen ? "ON" : "off"}`);
   out.push(`FX: ${typeof Fx !== "undefined" && Fx && typeof Fx.create === "function" ? "OK" : "FAIL - no Fx API"} - ${FX_SLOTS.map((k) => `${k} ${config.fx[k] ? fxName(config.fx[k]) : "off"}`).join(", ")}`);
   out.push(`Caught: ${R.caught || 0} fish - earned ${R.earned || 0}`);
-  { const b = chooseBait(p); out.push(`Bait: ${config.bait.need ? "needed" : "optional"} - next cast uses ${b ? b.en : "NONE"}${R.bait && baitById(R.bait) ? ` (picked ${baitById(R.bait).en})` : ""} - you have ${BAITS.map((x) => `${x.en} ${baitCount(p, x.id)}`).join(", ")}`); }
+  { const b = chooseBait(p); out.push(`Bait: ${config.bait.need ? "needed" : "optional"} - next cast uses ${b ? b.en : "NONE"}${R.bait && baitById(R.bait) ? ` (picked ${baitById(R.bait).en})` : ""} - you have ${BAITS.map((x) => `${x.en} ${baitCount(p, x.id)}`).join(", ")}`);
+    out.push(`Bait items: ${BAITS.map((x) => `${x.en} ${linkOf(x) ? `-> ${linkOf(x)}${bagList().some((v) => v.id === linkOf(x)) ? "" : " (NOT IN BAG LIST)"}` : "own"}${baitOn(x) ? "" : " [shop off]"}`).join(", ")}`); }
   { let nearS = null; if (at) for (const x of config.shops) { const d = dist(at, x); if (!nearS || d < nearS.d) nearS = { s: x, d }; }
     out.push(`Shops: ${config.shops.length} (bait ${config.shops.filter((x) => x.type !== "fish").length}, fish buyer ${config.shops.filter((x) => x.type !== "bait").length})${nearS ? ` - nearest "${nearS.s.id}" ${Math.round(nearS.d / 100)}m, NPC ${(shopStatus.get(nearS.s.id) || {}).npc || "?"}, stall ${(shopStatus.get(nearS.s.id) || {}).stall || "?"}` : ""} - admin page: ${pageDone ? "OK" : "FAIL"}`); }
   { const ids = config.fish.map((f) => itemIdOf(f.id)).concat(BAITS.map((b) => baitItemOf(b.id))); const miss = ids.filter((id) => !imageOf(id)); out.push(`Pictures: ${ids.length - miss.length}/${ids.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`); }
@@ -1139,7 +1187,9 @@ function pageState(p) {
     timing: timingView(),
     shops: config.shops.map((x) => ({ id: x.id, name: x.name, type: x.type, npc: x.npc, stall: { ...x.stall }, d: mOf(p, x), status: shopStatus.get(x.id) || null })),
     types: Object.entries(SHOP_TYPES), stalls: Object.entries(STALLS).map(([k, v]) => [k, v.label]), npcs: npcChoices(),
-    baits: BAITS.map((b) => ({ id: b.id, label: b.label, icon: b.icon, image: imageOf(baitItemOf(b.id)), note: b.note, price: config.bait.prices[b.id] })),
+    ...(() => { const L = bagList(); return {
+      baits: BAITS.map((b) => { const lk = linkOf(b), x = lk ? L.find((v) => v.id === lk) : null; return { id: b.id, label: b.label, icon: b.icon, image: imageOf(baitItemOf(b.id)), note: b.note, price: config.bait.prices[b.id], off: !baitOn(b), link: lk, linkLabel: x ? x.label : lk, linkImage: x ? x.image : "", linkIcon: x ? x.icon : "", linkGone: !!lk && !x }; }),
+      bagItems: L.filter(linkable).map((x) => [x.id, x.label, x.icon, x.image, x.cat]), bagCats: bagCatList() }; })(),
     fish: config.fish.map((f) => ({ id: f.id, label: f.label, tier: f.tier, icon: f.icon, image: imageOf(itemIdOf(f.id)), price: f.price, model: f.model })),
   };
 }
@@ -1232,6 +1282,30 @@ const ADMIN = {
     config.bait.prices[b.id] = Math.round(num(d.price, 0, 1e7, config.bait.prices[b.id]));
     afterConfig("prices");
     return `${b.label} ราคา ${config.bait.prices[b.id]} ${currency()}`;
+  },
+  // v1.11.0 ผูกเหยื่อกับไอเท็มในกระเป๋า · item "" = ยกเลิกผูก (กลับไปใช้เหยื่อเดิม)
+  baitLink(p, d) {
+    const b = baitById(d.id);
+    if (!b) return err("ไม่พบเหยื่อนี้");
+    const item = String(d.item || "");
+    if (!item) { delete config.bait.items[b.id]; afterConfig("prices"); return `${b.label} กลับไปใช้เหยื่อเดิมแล้ว`; }
+    const x = bagList().find((v) => v.id === item);
+    if (!x) return err("ไม่เจอไอเท็มนี้ในกระเป๋า");
+    if (!linkable(x)) return err(NO_LINK_CATS.includes(x.cat) ? "วัตถุดิบปรุงยาผูกเป็นเหยื่อไม่ได้ (กันของปรุงยาถูกใช้ตอนตกปลา)" : "ไอเท็มนี้ผูกเป็นเหยื่อไม่ได้");
+    const other = BAITS.find((o) => o !== b && linkOf(o) === item);
+    if (other) return err(`ไอเท็มนี้ผูกกับ "${other.label}" อยู่แล้ว`);
+    config.bait.items[b.id] = item;
+    afterConfig("prices");
+    log("fishBaitLink", p, null, { bait: b.id, item });
+    return `${b.label} ผูกกับ "${x.label}" แล้ว · ร้านขายไอเท็มนี้ และเหวี่ยงเบ็ดใช้ไอเท็มนี้`;
+  },
+  // v1.11.0 เปิด/ปิดขายเหยื่อที่ร้าน (ผู้เล่นที่มีอยู่แล้วยังใช้ตกปลาได้)
+  baitOff(p, d) {
+    const b = baitById(d.id);
+    if (!b) return err("ไม่พบเหยื่อนี้");
+    if (d.off) config.bait.off[b.id] = true; else delete config.bait.off[b.id];
+    afterConfig("prices");
+    return `${b.label} ${d.off ? "ปิดขายที่ร้านแล้ว (ที่มีอยู่ยังใช้ได้)" : "เปิดขายที่ร้านแล้ว"}`;
   },
   fishPrice(p, d) {
     const f = config.fish.find((x) => x.id === d.id);
