@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- Portkey_FishLab v1.0.0: หน้าใสทั้งจอรับเมาส์ (ลากในฉาก) + แผงปรับด้านขวา -->
+<link rel="stylesheet" href="/Portkey_Bag/ui/theme.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: Sarabun, Tahoma, sans-serif; color: #e9e2cf; user-select: none; }
+  #stage { position: fixed; inset: 0; cursor: crosshair; }
+  #stage.drag { cursor: grabbing; }
+  body.walk #stage { display: none; }
+  .gp { position: fixed; top: 70px; right: 18px; width: 330px; max-height: calc(100% - 100px); overflow-y: auto; padding: 12px; box-sizing: border-box; display: flex; flex-direction: column; gap: 9px;
+        background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  h2 { margin: 0; font-family: Taviraj, serif; font-weight: 600; color: #f3d58e; font-size: 19px; }
+  .sub { font-size: 12.5px; color: #c8d3d9; }
+  .sec { font-size: 13px; color: #f3d58e; border-top: 1px solid #2c4658; padding-top: 7px; }
+  .b { padding: 7px 8px; border-radius: 6px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; font: inherit; font-size: 13px; }
+  .b:hover { border-color: #d9b46a; }
+  .b.on { border-color: #d9b46a; background: #3a2f12; color: #f3d58e; font-weight: 700; }
+  .b.ok { border-color: #d9b46a; background: #d9b46a; color: #1a1408; font-weight: 700; }
+  .b.bad { border-color: #6b2f2f; background: #2a1414; color: #f0b4b4; }
+  .three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .pt { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; }
+  .pt small { font-size: 11px; color: #9fb3bf; font-weight: 400; }
+  .sl { display: grid; grid-template-columns: 92px 1fr 52px; gap: 6px; align-items: center; font-size: 12.5px; }
+  .sl input { width: 100%; accent-color: #d9b46a; }
+  .sl .v { text-align: right; color: #f3d58e; font-weight: 700; }
+  .keys { font-size: 12px; border-top: 1px solid #2c4658; padding-top: 8px; line-height: 1.8; color: #c8d3d9; }
+  kbd { background: #0a1520; border: 1px solid #2c4658; border-radius: 4px; padding: 0 6px; color: #f3d58e; font-family: inherit; }
+  .mode { font-size: 13px; padding: 5px 8px; border-radius: 6px; background: #0a1520; border: 1px solid #2c4658; text-align: center; }
+  .toast { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); padding: 7px 16px; border-radius: 8px; background: rgba(15,37,57,.95); border: 1px solid #d9b46a; color: #f3d58e; display: none; font-size: 14px; }
+  .toast.sh { display: block; }
+  .camtip { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 6px 14px; border-radius: 8px; background: rgba(15,37,57,.9); border: 1px solid #d9b46a; color: #f3d58e; display: none; }
+  body.cam .camtip { display: block; }
+  .dim { opacity: .45; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="toast" id="toast"></div>
+<div class="camtip">🎥 กำลังหมุนกล้อง · ปล่อยคลิกขวาเพื่อกลับมาลาก</div>
+<div class="gp" id="gp">
+  <h2>🧪 ทดลองปลาลอย</h2>
+  <div class="sub">คลิกจุดในฉากเพื่อเลือก แล้วลากลูกศรย้ายจุด · ค่าทั้งหมดนับจากตัวคุณและทิศที่หัน (ทิศน้ำ)</div>
+  <div class="mode" id="mode"></div>
+  <div class="sec">📍 จุดที่ปรับ</div>
+  <div class="three" id="pts"></div>
+  <div class="sec">🐟 ตัวปลา</div>
+  <div class="three" id="models"></div>
+  <div id="fishSl"></div>
+  <div class="sec">🌊 การลอย</div>
+  <div class="three" id="eases"></div>
+  <div id="flySl"></div>
+  <div class="sec"></div>
+  <button class="b ok" data-op="play" id="playBtn">▶ เล่นดู</button>
+  <div class="two">
+    <button class="b" data-op="here">📍 ย้ายมาที่ตัว</button>
+    <button class="b" data-op="reset">↩ ค่าเริ่มต้น</button>
+  </div>
+  <div class="two">
+    <button class="b ok" data-op="save">💾 บันทึก</button>
+    <button class="b bad" data-op="cancel">✖ ยกเลิก</button>
+  </div>
+  <div class="keys">
+    <kbd>Tab</kbd> สลับ 🚶 เดิน / 🖱️ คลิก-ลาก<br>
+    ลาก <b style="color:#ff6a6a">แดง</b> หน้า/หลัง · <b style="color:#6aff7a">เขียว</b> ซ้าย/ขวา · <b style="color:#6a8cff">น้ำเงิน</b> ขึ้น/ลง<br>
+    ลาก <b style="color:#f3d58e">วงทอง</b> หันปลา · <kbd>ล้อเมาส์</kbd> ขนาดปลา<br>
+    <kbd>Shift</kbd> ค้าง = ลากช้า · คลิกขวาค้าง = หมุนกล้อง<br>
+    <kbd>Enter</kbd> บันทึก · <kbd>Backspace</kbd> ยกเลิก
+  </div>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d); });
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const stage = $("stage");
+  let st = { cfg: null, sel: "start", models: ["A", "B", "C"], eases: ["line", "slow", "hang"] };
+  const PT = { start: "💧 น้ำ", peak: "⛰ สูงสุด", end: "✋ มือ" };
+  const EASE = { line: "คงที่", slow: "ช้าลงตอนท้าย", hang: "ค้างกลางอากาศ" };
+  // [คีย์, ชื่อ, ต่ำสุด, สูงสุด, ทีละ, หน่วยแสดง]
+  const FISH = [["scale", "ขนาด", 0.2, 5, 0.05, (v) => `×${v}`], ["pitch", "ก้ม/เงย", -180, 180, 1, (v) => `${v}°`], ["roll", "ตะแคง", -180, 180, 1, (v) => `${v}°`], ["yaw", "หัน", -180, 180, 1, (v) => `${v}°`]];
+  const FLY = [["ms", "เวลาลอย", 500, 8000, 100, (v) => `${(v / 1000).toFixed(1)} วิ`], ["hang", "ค้างกลางอากาศ", 0, 0.95, 0.05, (v) => v], ["wiggle", "ปลาดิ้นส่าย", 0, 45, 1, (v) => `${v}°`], ["stepMs", "ความลื่น", 16, 100, 1, (v) => `${v} ms`]];
+  let sliding = "", slideT = 0, slideTm = null;
+  function sliders(list) {
+    return list.map(([k, name, lo, hi, step, fmt]) => {
+      const v = st.cfg[k], dim = k === "hang" && st.cfg.ease !== "hang" ? " dim" : "";
+      return `<div class="sl${dim}"><span>${esc(name)}</span><input type="range" min="${lo}" max="${hi}" step="${step}" value="${esc(v)}" data-k="${k}"><span class="v" data-v="${k}">${esc(fmt(v))}</span></div>`;
+    }).join("");
+  }
+  function render() {
+    if (!st.cfg) return;
+    const c = st.cfg;
+    document.body.classList.toggle("walk", !!st.walk);
+    document.body.classList.toggle("cam", !!st.cam);
+    $("mode").textContent = st.playing ? "▶ กำลังเล่นปลาลอย..." : st.walk ? "🚶 โหมดเดิน · กด Tab เพื่อกลับมาลาก" : "🖱️ โหมดคลิก-ลาก · กด Tab เพื่อเดิน";
+    $("pts").innerHTML = ["start", "peak", "end"].map((k) => { const p = c[k] || {}; return `<button class="b pt${st.sel === k ? " on" : ""}" data-op="sel" data-v="${k}">${PT[k]}<small>หน้า ${p.f} · ขวา ${p.r} · สูง ${p.u}</small></button>`; }).join("");
+    $("models").innerHTML = st.models.map((m) => `<button class="b${c.model === m ? " on" : ""}" data-op="model" data-v="${m}">แบบ ${esc(m)}</button>`).join("");
+    $("eases").innerHTML = st.eases.map((e) => `<button class="b${c.ease === e ? " on" : ""}" data-op="set" data-ease="${e}">${esc(EASE[e] || e)}</button>`).join("");
+    if (!sliding) { $("fishSl").innerHTML = sliders(FISH); $("flySl").innerHTML = sliders(FLY); }
+    $("playBtn").classList.toggle("dim", !!st.playing);
+  }
+  function showVal(k, v) { const all = FISH.concat(FLY), d = all.find((x) => x[0] === k), el = document.querySelector(`[data-v="${k}"]`); if (d && el) el.textContent = d[5](v); }
+  document.addEventListener("input", (e) => {
+    const k = e.target && e.target.dataset && e.target.dataset.k; if (!k) return;
+    const v = Number(e.target.value); sliding = k; st.cfg[k] = v; showVal(k, v);
+    const now = Date.now(); clearTimeout(slideTm);
+    if (now - slideT > 100) { slideT = now; send("g:op", { op: "set", v: { [k]: v } }); }
+    else slideTm = setTimeout(() => send("g:op", { op: "set", v: { [k]: v } }), 110);
+  });
+  document.addEventListener("change", (e) => {
+    const k = e.target && e.target.dataset && e.target.dataset.k; if (!k) return;
+    clearTimeout(slideTm); send("g:op", { op: "set", v: { [k]: Number(e.target.value) } }); sliding = ""; render();
+  });
+  // ดับเบิลคลิกแถบ = ค่าตั้งต้นของค่านั้น
+  document.addEventListener("dblclick", (e) => {
+    const k = e.target && e.target.dataset && e.target.dataset.k; if (!k || !st.defaults) return;
+    st.cfg[k] = st.defaults[k]; send("g:op", { op: "set", v: { [k]: st.defaults[k] } }); sliding = ""; render();
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || !b.dataset.op) return;
+    if (b.dataset.ease) { st.cfg.ease = b.dataset.ease; render(); return send("g:op", { op: "set", v: { ease: b.dataset.ease } }); }
+    send("g:op", { op: b.dataset.op, v: b.dataset.v });
+  });
+  let down = false, raf = 0, pending = null;
+  const frac = (e) => ({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight, shift: e.shiftKey });
+  const flush = () => { raf = 0; if (pending) { send("g:move", pending); pending = null; } };
+  stage.addEventListener("mousemove", (e) => { pending = frac(e); if (!raf) raf = requestAnimationFrame(flush); });
+  window.addEventListener("mousemove", (e) => { if (down && e.target !== stage) { pending = frac(e); if (!raf) raf = requestAnimationFrame(flush); } });
+  stage.addEventListener("mousedown", (e) => { e.preventDefault(); if (e.button === 0) { down = true; stage.classList.add("drag"); } send("g:down", { ...frac(e), button: e.button }); });
+  window.addEventListener("mouseup", (e) => { if (e.button === 0 && down) { down = false; stage.classList.remove("drag"); send("g:up", {}); } });
+  window.addEventListener("blur", () => { if (down) { down = false; stage.classList.remove("drag"); send("g:up", {}); } });
+  window.addEventListener("contextmenu", (e) => e.preventDefault());
+  window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp")) return; e.preventDefault(); send("g:scale", { v: (e.deltaY > 0 ? -0.05 : 0.05) * (e.shiftKey ? 0.2 : 1) }); }, { passive: false });
+  window.addEventListener("keydown", (e) => {
+    const map = { Enter: "save", NumpadEnter: "save", Escape: "cancel", Backspace: "cancel", Tab: "walk" };
+    const o = map[e.code]; if (!o) return;
+    e.preventDefault(); send("g:op", { op: o });
+  });
+  let toastTm = null;
+  on("g:toast", (d) => { if (!d || !d.msg) return; const t = $("toast"); t.textContent = d.msg; t.classList.add("sh"); clearTimeout(toastTm); toastTm = setTimeout(() => t.classList.remove("sh"), 2500); });
+  on("g:state", (d) => { if (!d) return; st = { ...st, ...d }; if (d.cfg) st.cfg = { ...d.cfg }; render(); });
+  send("g:ready", {});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+/* Portkey_FishLab v1.0.0 — หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN */
+.fl-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.fl-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.fl-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.fl-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
+.fl-chip.on { background: #2f6fde; color: #fff; }
