@@ -42,6 +42,7 @@
       Events.emitServer("pets:card", d);
     }));
     if (hudInteractive || wasInteractive) { try { Events.emit("portkey:uiOpen", hudInteractive); } catch { /* ไม่เป็นไร */ } }
+    if (typeof eggSync === "function") eggSync();
   }
   function hudNeeded() { return !!(status && status.has) || nearBar(); }
   function hudSync() { if (hudNeeded() || hudInteractive) { if (hud === null) hudCreate(hudInteractive); else hudSend(); } else if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; hudReady = false; } }
@@ -100,6 +101,7 @@
     try { shop = Web.createView(URL("shop"), { focus: true, zIndex: 130 }); } catch (e) { notify(`เปิดร้านไม่ได้: ${e && e.message ? e.message : e}`); shop = null; return; }
     const id = shop;
     try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ }
+    eggSync();
     Web.on(id, "shop:ready", safe("shop ready", () => { if (shop !== id) return; shopReady = true; Web.emit(id, "shop:data", shopData); }));
     Web.on(id, "shop:act", safe("shop act", (raw) => {
       const d = parse(raw) || {};
@@ -110,11 +112,11 @@
   function shopClose() {
     if (shop === null) return;
     try { Web.destroyView(shop); } catch { /* ไม่เป็นไร */ }
-    shop = null; shopReady = false;
+    shop = null; shopReady = false; eggSync();
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
   }
   // ---------------- 📖 สมุดสัตว์เลี้ยง (v1.9.0) ----------------
-  let book = null, bookReady = false, bookData = null, bookKey = "";
+  let book = null, bookReady = false, bookData = null, bookKey = "", bookLive = null;
   const BOOK_URL = URL("book/book");
   function bookOpen(d) {
     bookData = d;
@@ -126,6 +128,8 @@
     const id = book;
     try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ }
     Web.on(id, "book:ready", safe("book ready", () => { if (book !== id) return; bookReady = true; Web.emit(id, "book:data", bookData); }));
+    try { bookLive = setInterval(safe("book live", () => { if (book === id && bookReady) Events.emitServer("pets:bookAct", { type: "live" }); }), 15000); } catch { /* ไม่เป็นไร */ }
+    eggSync();
     Web.on(id, "book:act", safe("book act", (raw) => {
       const a = parse(raw) || {};
       if (a.type === "close") return bookClose();
@@ -136,7 +140,16 @@
     if (book === null) return;
     try { Web.destroyView(book); } catch { /* ไม่เป็นไร */ }
     book = null; bookReady = false;
+    if (bookLive !== null) { try { clearInterval(bookLive); } catch { /* ไม่เป็นไร */ } bookLive = null; }
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
+    eggSync();
+  }
+  // v1.9.1 🥚 ไข่ครบเวลาฟัก: รูปไข่มีปีกเรืองแสงจางๆ วาบๆ ที่ขอบจอขวาล่าง (กดไม่ได้ · ซ่อนตอนเปิดหน้าต่างอื่น · หายเมื่อกดฟักในสมุด)
+  let eggView = null, eggReady = false;
+  function eggSync() {
+    const want = eggReady && book === null && shop === null && !hudInteractive && !otherUi;
+    if (want && eggView === null) { try { eggView = Web.createView(URL("egg"), { focus: false, zIndex: 5 }); } catch (e) { console.warn(`[${RES}] egg`, e && e.message ? e.message : e); eggView = null; } }
+    else if (!want && eggView !== null) { try { Web.destroyView(eggView); } catch { /* ไม่เป็นไร */ } eggView = null; }
   }
   const toggleBook = () => { if (book !== null) bookClose(); else if (shop === null) Events.emitServer("pets:bookAct", { type: "open" }); };
   const pressF = () => { if (near && shop === null && !hudInteractive) Events.emitServer(near.kind === "drop" ? "pets:pick" : "pets:npc", { id: near.id }); };
@@ -146,7 +159,7 @@
   const HEAD_CM = 100;
   let lView = null, lReady = false, lTimer = null, lFail = 0;
   const lSeen = {};
-  on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; });
+  on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; eggSync(); });
   const glows = () => drops.map((d) => ({ ...d, id: `${d.id}_g`, kind: "glow" }));  // v1.7.2 วงแสงที่พื้นตรงของดรอป
   function labelsDefs() { if (lView !== null && lReady) { try { Web.emit(lView, "labels:defs", npcs.concat(zones, drops, glows()).map((n) => ({ id: n.id, kind: n.kind, name: n.name, r: n.r, img: n.img, color: n.color }))); } catch { /* ไม่เป็นไร */ } } }
   function labelsStop() {
@@ -228,11 +241,13 @@
     on("pets:drops", (raw) => { const d = parse(raw); drops = Array.isArray(d) ? d : []; scan(); labelsSync(); });
     on("pets:shop", (raw) => shopOpen(parse(raw) || {}));
     on("pets:book", (raw) => bookOpen(parse(raw) || {}));
+    on("pets:eggReady", (raw) => { const d = parse(raw) || {}; eggReady = !!d.on; eggSync(); });
+    on("pets:bookLive", (raw) => { if (book !== null && bookReady) Web.emit(book, "book:live", parse(raw) || {}); });
     on("pets:hatch", (raw) => { if (book !== null && bookReady) Web.emit(book, "book:hatch", parse(raw) || {}); });
     on("pets:bookMsg", (raw) => { const d = parse(raw) || {}; if (book !== null && bookReady) Web.emit(book, "book:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`); });
     on("pets:shopMsg", (raw) => { const d = parse(raw) || {}; if (shop !== null && shopReady) Web.emit(shop, "shop:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`); });
     on("pets:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) notify(`🐾 ${d.msg}`); if (hud !== null && hudReady) Web.emit(hud, "hud:toast", d); });
-    on("resourceStop", (name) => { if (name !== RES) return; shopClose(); bookClose(); labelsStop(); if (anchorTimer !== null) { try { clearInterval(anchorTimer); } catch { /* ไม่เป็นไร */ } anchorTimer = null; } if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; } });
+    on("resourceStop", (name) => { if (name !== RES) return; shopClose(); bookClose(); labelsStop(); eggReady = false; eggSync(); if (anchorTimer !== null) { try { clearInterval(anchorTimer); } catch { /* ไม่เป็นไร */ } anchorTimer = null; } if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; } });
     try { Events.emitServer("pets:hello", {}); } catch { /* ไม่เป็นไร */ }
   }
   setTimeout(safe("start", start), 2500);

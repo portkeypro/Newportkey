@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.9.0";
+const VERSION = "1.9.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -49,7 +49,7 @@ if (!Number.isFinite(farm.waterPrice)) farm.waterPrice = 3;
 // v1.7.0 ของดรอประหว่างเลี้ยง: chance (%) · lifeSec (วิ ก่อนหาย) · glow (ความสว่างไฟ) · zCm (ยก/ลดของจากพื้น)
 farm.drop = { chance: 60, lifeSec: 180, glow: 400, zCm: 0, good: 25, rare: 5, ...(farm.drop && typeof farm.drop === "object" ? farm.drop : {}) };  // v1.8.0 good / rare = โอกาส (%) ได้ของดี / ของหายาก
 // v1.9.0 🥚 ไข่สัตว์วิเศษ + สัตว์คู่ใจ (ตั้งค่าได้ที่หน้าแอดมิน)
-farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: { Puffskein: 50, Mooncalf: 35, Niffler: 15 }, decayPerHour: 10, dieMin: 30, dropMin: 60, ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
+farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: { Puffskein: 50, Mooncalf: 35, Niffler: 15 }, decayPerHour: 10, dieMin: 30, dropMin: 60, hatchMin: 30, gFeed: 60, gPlay: 40, gBrush: 20, careAdd: 20, bandLo: 40, bandHi: 80, happyUp: 10, happyDown: 5, ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
 const raise = readJson(FILES.raise, {});
 if (!raise.byAcc || typeof raise.byAcc !== "object") raise.byAcc = {};
 if (!raise.cardPos || typeof raise.cardPos !== "object") raise.cardPos = {};
@@ -807,16 +807,26 @@ Events.on("consoleCommand", (command, args) => {
 // - สัตว์คู่ใจ: ขาย/แลก/ให้ไม่ได้ (ไม่มีไอเท็ม) · ปล่อยคืนป่าได้ (ไม่ได้เงินคืน) · เลี้ยงได้ทีละ 1 ตัว
 // - ความสุขลดเฉพาะตอนเจ้าของออนไลน์ · 😊 50–100 ปกติ · 😟 20–49 เศร้า (ของน้อยลงครึ่ง ไม่มีของดี/หายาก)
 //   🤒 1–19 ป่วย (ไม่ดรอป ไม่เดินตาม เตือนทุก 5 นาที) · 0% นานเกิน farm.comp.dieMin นาที = 💀 ตาย หายถาวร
-// - ดูแล: 🥕 ให้อาหาร (ใช้อาหารสัตว์ 1) · 🎾 เล่น · 🪮 แปรงขน · อย่างละ 3 ครั้ง/วัน · 💊 ยา (ตอนป่วย) = กลับมา 30%
+// - v1.9.1 ดูแลเป็นหลอด 3 หลอด (🥕 อิ่ม · 🎾 สนุก · 🪮 สะอาด) ลดเองตอนเจ้าของออนไลน์ · กดได้ไม่จำกัด ครั้งละ +20%
+//   ช่วงพอดี 40–80% · ครบ 3 หลอด = ความสุขขึ้น · หลุดช่วงหลอดละ = ความสุขลด · ได้ความผูกพันเฉพาะกดตอนหลอดยังไม่เกิน 80%
+// - v1.9.1 ฟักไข่ใช้เวลา farm.comp.hatchMin นาที (นับเฉพาะตอนออนไลน์) · ครบแล้วขึ้นไข่เรืองแสงมุมจอ · 💊 ยา (ตอนป่วย) = กลับมา 30%
 // - ความผูกพัน Lv 1–5 จากการดูแล · ของดรอปทุก farm.comp.dropMin นาที (ตอนพาออกมาด้วย) เก็บค้างได้ 3 ชิ้น
-// raise.comp[acc] = { sp, name, born, happy, xp, care: { day, feed, play, brush }, dropMs, zeroMs, stored: [{ sp, v }], out, warnAt, stats, log }
+// raise.comp[acc] = { sp, name, born, happy, xp, g: { feed, play, brush }, dropMs, zeroMs, stored: [{ sp, v }], out, warnAt, stats, log }
+// raise.hatch[acc] = { sp, at, needMs, doneMs, open }  (open = กดฟักแล้ว รอตั้งชื่อ)
 // ---------------------------------------------------------------------
 const ITEM_EGG = "pet_egg", ITEM_MED = "pet_medicine";
 const EGG_SP = ["Puffskein", "Mooncalf", "Niffler"];
 const ROLE = { Puffskein: ["เพื่อนคู่ใจ", "ความสุขลดช้าลง 25% · ความผูกพันขึ้นเร็วขึ้น 25%"], Mooncalf: ["ผู้ค้นหาสมุนไพร", "ทุกรอบดรอป มีโอกาส 30% เจอของเพิ่มอีก 1 ชิ้น"], Niffler: ["นักล่าสมบัติ", "เจอของดีและของหายากบ่อยขึ้น 2 เท่า"] };
 const BOND_XP = [0, 50, 150, 300, 500];  // xp ที่ต้องมีเพื่อเป็น Lv 1..5
-const CARE = { feed: ["🥕 ให้อาหาร", 15, 10], play: ["🎾 เล่นด้วย", 10, 10], brush: ["🪮 แปรงขน", 10, 10] };  // [ชื่อ, +ความสุข, +ความผูกพัน]
-const CARE_MAX = 3, STORE_MAX = 3, SICK_AT = 20, SAD_AT = 50, MED_TO = 30;
+const CARE = { feed: ["🥕 ให้อาหาร", "อิ่ม", "gFeed", 60], play: ["🎾 เล่นด้วย", "สนุก", "gPlay", 40], brush: ["🪮 แปรงขน", "สะอาด", "gBrush", 20] };  // [ชื่อ, ชื่อหลอด, ค่าตั้ง, ลดต่อชม.]
+const CARE_XP = 10, STORE_MAX = 3, SICK_AT = 20, SAD_AT = 50, MED_TO = 30;
+const GKEYS = Object.keys(CARE);
+const cfgN = (k, lo, hi, d) => num(farm.comp[k], lo, hi, d);
+const band = () => { const lo = cfgN("bandLo", 0, 100, 40), hi = cfgN("bandHi", 0, 100, 80); return lo < hi ? [lo, hi] : [40, 80]; };
+function gaugesOf(c) { if (!c.g || typeof c.g !== "object") c.g = {}; for (const k of GKEYS) if (!Number.isFinite(Number(c.g[k]))) c.g[k] = 60; return c.g; }
+const outOfBand = (c) => { const [lo, hi] = band(), g = gaugesOf(c); return GKEYS.filter((k) => g[k] < lo || g[k] > hi).length; };
+const hatchNeed = (h) => (Number.isFinite(Number(h.needMs)) ? Number(h.needMs) : 0);
+const hatchReady = (h) => !!h && (h.open || (Number(h.doneMs) || 0) >= hatchNeed(h));
 const EGG_IMG = () => fileImg("pet_egg");
 const dayOf = (t) => Math.floor((t + 7 * 3600000) / 86400000);  // วันตามเวลาไทย (นับใหม่เที่ยงคืน)
 const compOf = (p) => raise.comp[accOf(p)] || null;
@@ -828,7 +838,6 @@ function rollEgg() {
   const o = eggOdds(), sum = o.reduce((a, [, w]) => a + w, 0); if (sum <= 0) return EGG_SP[0];
   let r = Math.random() * sum; for (const [sp, w] of o) { if ((r -= w) < 0) return sp; } return o[o.length - 1][0];
 }
-function careDay(c) { const d = dayOf(Date.now()); if (!c.care || c.care.day !== d) c.care = { day: d, feed: 0, play: 0, brush: 0 }; return c.care; }
 function compLog(c, msg) { c.log = [{ t: Date.now(), msg }].concat(c.log || []).slice(0, 12); }
 const compBeasts = new Map();  // player.id -> beast ของสัตว์คู่ใจ
 const compFail = new Map();    // player.id -> เวลาที่เรียกสัตว์ไม่สำเร็จล่าสุด (ลองใหม่ทุก 30 วิ)
@@ -891,9 +900,10 @@ function compTick() {
   for (const p of all()) {
     const c = compOf(p); if (!c) continue;
     if (c.out && !compBeasts.has(p.id) && ready.has(p.id) && hasBeastApi() && now - (compFail.get(p.id) || 0) > 30000) { const e = compSpawn(p, c); if (e) console.warn(`[${RES}] companion for ${nameOf(p)}: ${e}`); }
-    const before = moodOf(c);
-    const rate = num(farm.comp.decayPerHour, 0, 100, 10) * (c.sp === "Puffskein" ? 0.75 : 1);
-    c.happy = Math.max(0, c.happy - (rate * dt) / 3600000);
+    const before = moodOf(c), g = gaugesOf(c);
+    for (const k of GKEYS) g[k] = Math.max(0, g[k] - (cfgN(CARE[k][2], 0, 600, CARE[k][3]) * dt) / 3600000);
+    const out = outOfBand(c), down = cfgN("happyDown", 0, 100, 5) * (c.sp === "Puffskein" ? 0.75 : 1);  // พัฟสกีน: ความสุขลดช้าลง 25%
+    c.happy = Math.max(0, Math.min(100, c.happy + ((out ? -down * out : cfgN("happyUp", 0, 100, 10)) * dt) / 3600000));
     const m = moodOf(c);
     if (m !== before) { compMode(p, c); if (m === "sad") notify(p, `${c.name} เริ่มเศร้าแล้ว 😟 เปิดสมุด (/petbook) แล้วดูแลหน่อยนะ`, false); }
     if (m === "sick" || m === "dying") {
@@ -906,7 +916,19 @@ function compTick() {
     }
     save("raise");
   }
+  hatchTick(dt);
 }
+// v1.9.1 ไข่บนรัง: นับเวลาเฉพาะตอนเจ้าของออนไลน์ · ครบแล้วแจ้งแชท + ไข่เรืองแสงมุมจอ
+function hatchTick(dt) {
+  for (const p of all()) {
+    const h = raise.hatch[accOf(p)]; if (!h || h.open || hatchReady(h) || !ready.has(p.id)) continue;
+    h.doneMs = (Number(h.doneMs) || 0) + dt;
+    if (hatchReady(h)) { notify(p, "🥚 ไข่พร้อมฟักแล้ว! เปิดสมุด (/petbook) แล้วกด \"ฟักเลย\""); pushEgg(p); pushBook(p); }
+    save("raise");
+  }
+}
+const eggOn = (p) => { const h = raise.hatch[accOf(p)]; return !!h && !h.open && hatchReady(h); };
+function pushEgg(p) { send(p, "pets:eggReady", { on: eggOn(p) }); }
 setInterval(() => { try { compTick(); } catch (e) { console.warn(`[${RES}] comp tick: ${e.message}`); } }, 2000);
 // ข้อมูลที่ส่งให้หน้าสมุด
 function bookData(p) {
@@ -914,39 +936,48 @@ function bookData(p) {
   const spOut = (sp) => { const s = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: s.th, role: (ROLE[sp] || [""])[0], perk: (ROLE[sp] || ["", ""])[1] }; };
   let comp = null;
   if (c) {
-    const care = careDay(c), lv = lvOf(c);
+    const g = gaugesOf(c), lv = lvOf(c), [lo, hi] = band();
     comp = { ...spOut(c.sp), name: c.name, born: c.born, happy: Math.floor(c.happy), mood: moodOf(c), moodTh: MOOD_TH[moodOf(c)], lv, xp: c.xp, xpNext: BOND_XP[lv] ?? null, xpFrom: BOND_XP[lv - 1],
-      care: Object.fromEntries(Object.keys(CARE).map((k) => [k, CARE_MAX - (care[k] || 0)])), careMax: CARE_MAX,
+      g: Object.fromEntries(GKEYS.map((k) => [k, Math.round(g[k])])), band: [lo, hi], careAdd: cfgN("careAdd", 1, 100, 20),
       stored: (c.stored || []).map((x) => ({ name: dropName(x.sp, x.v), v: x.v, img: dropImg(x.sp, x.v) })), storeMax: STORE_MAX,
       nextDropMin: Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000)), out: !!c.out, inWorld: compBeasts.has(p.id),
       stats: c.stats || {}, log: (c.log || []).slice(0, 6), zeroLeftMin: moodOf(c) === "dying" ? Math.max(0, Math.ceil((num(farm.comp.dieMin, 1, 1440, 30) * 60000 - (c.zeroMs || 0)) / 60000)) : null };
   }
   return {
-    comp, hatch: h ? { ...spOut(h.sp), ready: true } : null,
+    comp, hatch: h ? (h.open ? { ...spOut(h.sp), ready: true } : { ready: hatchReady(h), left: Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000)), total: Math.max(1, Math.round(hatchNeed(h) / 60000)) }) : null,
     eggs: B ? B.count(p, ITEM_EGG) : 0, food: B ? B.count(p, ITEM_FOOD) : 0, med: B ? B.count(p, ITEM_MED) : 0,
     odds: eggOdds().map(([sp, w]) => ({ ...spOut(sp), w })), eggPrice: farm.comp.eggPrice, medPrice: farm.comp.medPrice, currency: B ? B.currency() : "ซิกเกิ้ล",
     dex: d.seen || [], hist: (d.hist || []).slice(0, 8), bookKey: settings.bookKey || "",
   };
 }
 function pushBook(p, open = false) { send(p, "pets:book", { ...bookData(p), open }); }
-// ฟักไข่: เริ่ม (เซิร์ฟสุ่มชนิดเก็บไว้) → ตั้งชื่อ
+// ฟักไข่: วางไข่บนรัง (เซิร์ฟสุ่มชนิดเก็บไว้ ยังไม่บอก) → รอ hatchMin นาที → กดฟัก → ตั้งชื่อ
 function hatchStart(p) {
   const acc = accOf(p);
-  if (raise.hatch[acc]) return { sp: raise.hatch[acc].sp };  // ฟักไว้แล้วแต่ยังไม่ตั้งชื่อ (เช่น ออกเกมไปก่อน) = ตัวเดิม
+  if (raise.hatch[acc]) return { error: hatchReady(raise.hatch[acc]) ? "ไข่พร้อมฟักแล้ว กด \"ฟักเลย\" ได้เลย" : "กำลังฟักไข่อยู่ 1 ฟอง · ฟักได้ทีละฟอง" };
   if (compOf(p)) return { error: "มีสัตว์คู่ใจอยู่แล้ว · เลี้ยงได้ทีละ 1 ตัว (ปล่อยคืนป่าก่อนถ้าอยากฟักใหม่)" };
   const B = bag(); if (!B) return { error: "ไม่พบกระเป๋า (Portkey_Bag)" };
   if (!B.take(p, ITEM_EGG, 1)) return { error: `ไม่มีไข่สัตว์วิเศษในกระเป๋า · ซื้อที่ NPC 🏡 ฟองละ ${farm.comp.eggPrice} ${B.currency()}` };
-  const sp = rollEgg();
-  raise.hatch[acc] = { sp, at: Date.now() }; save("raise");
-  log("pets", p, null, { hatch: sp });
-  return { sp };
+  const sp = rollEgg(), min = cfgN("hatchMin", 0, 1440, 30);
+  raise.hatch[acc] = { sp, at: Date.now(), needMs: min * 60000, doneMs: 0, open: false }; save("raise");
+  log("pets", p, null, { hatchStart: sp });
+  if (min <= 0) pushEgg(p);
+  return { msg: min > 0 ? `🥚 วางไข่บนรังแล้ว · ฟักอีก ${min} นาที (นับเฉพาะตอนออนไลน์)` : "🥚 วางไข่แล้ว · พร้อมฟัก!" };
+}
+function hatchOpen(p) {
+  const acc = accOf(p), h = raise.hatch[acc];
+  if (!h) return { error: "ยังไม่ได้วางไข่บนรัง" };
+  if (!hatchReady(h)) return { error: `ไข่ยังไม่พร้อม · อีก ${Math.max(1, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000))} นาที (นับเฉพาะตอนออนไลน์)` };
+  if (!h.open) { h.open = true; save("raise"); log("pets", p, null, { hatch: h.sp }); pushEgg(p); }
+  return { sp: h.sp };
 }
 function hatchName(p, name) {
   const acc = accOf(p), h = raise.hatch[acc]; if (!h) return "ยังไม่ได้ฟักไข่";
   const n = clip(name, 16); if (!n) return "พิมพ์ชื่อก่อนนะ";
   if (compOf(p)) return "มีสัตว์คู่ใจอยู่แล้ว";
-  const c = { sp: h.sp, name: n, born: Date.now(), happy: 100, xp: 0, care: null, dropMs: 0, zeroMs: 0, stored: [], out: true, stats: {}, log: [] };
-  careDay(c); compLog(c, `ฟักออกจากไข่ ได้ชื่อว่า "${n}"`);
+  if (!h.open) return "ไข่ยังไม่ฟัก";
+  const c = { sp: h.sp, name: n, born: Date.now(), happy: 100, xp: 0, g: { feed: 60, play: 60, brush: 60 }, dropMs: 0, zeroMs: 0, stored: [], out: true, stats: {}, log: [] };
+  compLog(c, `ฟักออกจากไข่ ได้ชื่อว่า "${n}"`);
   raise.comp[acc] = c; delete raise.hatch[acc];
   dexAdd(acc, { ev: "hatched", sp: h.sp, name: n });
   save("raise");
@@ -959,18 +990,16 @@ function hatchName(p, name) {
 function compCare(p, kind) {
   const c = compOf(p); if (!c) return "ยังไม่มีสัตว์คู่ใจ";
   const def = CARE[kind]; if (!def) return "?";
-  const care = careDay(c); if ((care[kind] || 0) >= CARE_MAX) return `${def[0]} ครบ ${CARE_MAX} ครั้งของวันนี้แล้ว · พรุ่งนี้มาใหม่นะ`;
   if (kind === "feed") { const B = bag(); if (!B) return "ไม่พบกระเป๋า (Portkey_Bag)"; if (!B.take(p, ITEM_FOOD, 1)) return "ไม่มีอาหารสัตว์ 🥕 ในกระเป๋า · ซื้อที่ NPC 🏡"; }
-  const was = moodOf(c);
-  care[kind] = (care[kind] || 0) + 1;
-  c.happy = Math.min(100, c.happy + def[1]);
-  const lv0 = lvOf(c); c.xp += Math.round(def[2] * (c.sp === "Puffskein" ? 1.25 : 1));
-  if (moodOf(c) !== was) compMode(p, c);
+  const g = gaugesOf(c), [, hi] = band(), was = g[kind], add = cfgN("careAdd", 1, 100, 20);
+  g[kind] = Math.min(100, was + add);
+  const lv0 = lvOf(c), xp = was < hi ? Math.round(CARE_XP * (c.sp === "Puffskein" ? 1.25 : 1)) : 0;  // พัฟสกีน: ความผูกพันขึ้นเร็วขึ้น 25%
+  c.xp += xp;
   const b = compBeasts.get(p.id); if (b) tryCall("react", () => b.react(kind === "feed" ? "forage" : kind === "brush" ? "groom" : "play"));
   const up = lvOf(c) > lv0;
   if (up) compLog(c, `ความผูกพันขึ้นเป็น Lv ${lvOf(c)}`);
   save("raise");
-  return { msg: `${def[0]} ${c.name} แล้ว · ความสุข ${Math.floor(c.happy)}%${up ? ` · 💞 ความผูกพันขึ้นเป็น Lv ${lvOf(c)}!` : ""}` };
+  return { msg: `${def[0]} ${c.name} · ${def[1]} ${Math.round(g[kind])}%${xp ? ` · ความผูกพัน +${xp}` : " · เกินแล้ว ไม่ได้ความผูกพัน"}${g[kind] > hi ? ` · เกิน ${hi}% ไม่ดีนะ` : ""}${up ? ` · 💞 ความผูกพันขึ้นเป็น Lv ${lvOf(c)}!` : ""}` };
 }
 function compMed(p) {
   const c = compOf(p); if (!c) return "ยังไม่มีสัตว์คู่ใจ";
@@ -993,7 +1022,10 @@ function compCollect(p) {
 }
 const BOOK_ACTS = {
   open: (p) => { pushBook(p, true); return { quiet: true, done: true }; },
-  hatch(p) { const r = hatchStart(p); if (r.error) return r.error; send(p, "pets:hatch", { sp: r.sp }); return { quiet: true }; },
+  close: () => ({ done: true }),
+  live: (p) => { send(p, "pets:bookLive", bookData(p)); return { done: true }; },  // v1.9.1 สมุดเปิดค้าง: อัปเดตหลอด/เวลาฟักทุก 15 วินาที
+  start(p) { const r = hatchStart(p); return r.error || r; },
+  hatch(p) { const r = hatchOpen(p); if (r.error) return r.error; send(p, "pets:hatch", { sp: r.sp }); return { quiet: true }; },
   name: (p, d) => hatchName(p, d.name),
   feed: (p) => compCare(p, "feed"), play: (p) => compCare(p, "play"), brush: (p) => compCare(p, "brush"),
   med: (p) => compMed(p), collect: (p) => compCollect(p),
@@ -1025,11 +1057,11 @@ Events.onClient("pets:bookAct", (p, d) => {
 // /petcheck บรรทัดสัตว์คู่ใจ
 function compLine(p) {
   const c = compOf(p), h = raise.hatch[accOf(p)], B = bag();
-  const me = c ? `${c.name} (${c.sp.toLowerCase()}) happy ${Math.floor(c.happy)}% ${moodOf(c)} · bond Lv${lvOf(c)} · ${c.out ? (compBeasts.has(p.id) ? "out" : "out (not in world)") : "in book"} · stored ${(c.stored || []).length}/${STORE_MAX} · next drop ${Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000))} min` : h ? `hatched ${h.sp.toLowerCase()}, waiting for a name` : "no companion";
+  const me = c ? `${c.name} (${c.sp.toLowerCase()}) happy ${Math.floor(c.happy)}% ${moodOf(c)} · gauges ${GKEYS.map((k) => `${k} ${Math.round(gaugesOf(c)[k])}`).join("/")} · bond Lv${lvOf(c)} · ${c.out ? (compBeasts.has(p.id) ? "out" : "out (not in world)") : "in book"} · stored ${(c.stored || []).length}/${STORE_MAX} · next drop ${Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000))} min` : h ? (h.open ? `hatched ${h.sp.toLowerCase()}, waiting for a name` : hatchReady(h) ? "egg ready to hatch" : `egg on nest, ${Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000))} min left`) : "no companion";
   const missB = BOOK_FILES.filter((f) => !fs.existsSync(path.join(findResDir(), "ui", "book", f)));
-  return `Companion: ${me} · eggs ${B ? B.count(p, ITEM_EGG) : 0} · odds ${eggOdds().map(([sp, w]) => `${sp.toLowerCase()} ${w}`).join("/")} · book pictures ${BOOK_FILES.length - missB.length}/${BOOK_FILES.length}${missB.length ? ` (missing: ${missB.join(", ")})` : ""} · book key ${settings.bookKey || "none (/petbook)"}`;
+  return `Companion: ${me} · eggs ${B ? B.count(p, ITEM_EGG) : 0} · odds ${eggOdds().map(([sp, w]) => `${sp.toLowerCase()} ${w}`).join("/")} · book pictures ${BOOK_FILES.length - missB.length}/${BOOK_FILES.length}${missB.length ? ` (missing: ${missB.join(", ")})` : ""} · book key ${settings.bookKey || "none (/petbook)"} · hatch ${cfgN("hatchMin", 0, 1440, 30)} min · band ${band().join("-")}`;
 }
-const BOOK_FILES = ["cover.webp", "list.webp", "hatch.webp", "detail.webp", "history.webp", "egg.webp", "portrait_bg.webp", "card_puffskein.webp", "card_mooncalf.webp", "card_niffler.webp"];
+const BOOK_FILES = ["cover.webp", "list.webp", "hatch.webp", "detail_puffskein.webp", "detail_mooncalf.webp", "detail_niffler.webp", "history.webp", "egg.webp", "egg_wing.webp", "portrait_bg.webp", "card_puffskein.webp", "card_mooncalf.webp", "card_niffler.webp"];
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petbook") return;
   pushBook(player, true);
@@ -1041,7 +1073,7 @@ Events.on("chatCommand", (player, message, command) => {
 Events.onClient("pets:hello", (p) => {
   ready.add(p.id);
   send(p, "pets:config", { cardKey: settings.cardKey, bookKey: settings.bookKey || "" });
-  pushNpcs(p); pushStatus(p); pushDrops(p);
+  pushNpcs(p); pushStatus(p); pushDrops(p); pushEgg(p);
   const r = recOf(p);
   if (r && !beasts.has(p.id)) setTimeout(() => { if (recOf(p) && !beasts.has(p.id)) { const e = spawnPet(p, recOf(p)); if (e) notify(p, e, false); else pushStatus(p); } }, 3000);
 });
@@ -1225,6 +1257,9 @@ const ADMIN_ACTS = {
     if (d.eggPrice !== undefined) C.eggPrice = int(d.eggPrice, 0, 1e7, C.eggPrice);
     if (d.medPrice !== undefined) C.medPrice = int(d.medPrice, 0, 1e7, C.medPrice);
     if (d.decayPerHour !== undefined) C.decayPerHour = num(d.decayPerHour, 0, 100, C.decayPerHour);
+    for (const [k, lo, hi] of [["hatchMin", 0, 1440], ["gFeed", 0, 600], ["gPlay", 0, 600], ["gBrush", 0, 600], ["careAdd", 1, 100], ["bandLo", 0, 99], ["bandHi", 1, 100], ["happyUp", 0, 100], ["happyDown", 0, 100]])
+      if (d[k] !== undefined) C[k] = num(d[k], lo, hi, C[k]);
+    if (!(C.bandLo < C.bandHi)) { C.bandLo = 40; C.bandHi = 80; }
     if (d.dieMin !== undefined) C.dieMin = int(d.dieMin, 1, 1440, C.dieMin);
     if (d.dropMin !== undefined) C.dropMin = int(d.dropMin, 1, 1440, C.dropMin);
     if (d.odds && typeof d.odds === "object") { C.odds = { ...C.odds }; for (const sp of EGG_SP) if (d.odds[sp] !== undefined) C.odds[sp] = int(d.odds[sp], 0, 100, C.odds[sp] || 0); }

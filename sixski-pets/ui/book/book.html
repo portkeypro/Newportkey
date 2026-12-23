@@ -2,14 +2,14 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<title>สมุดสัตว์เลี้ยงของฉัน</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>ตัวอย่างสมุดสัตว์เลี้ยง (กดได้แบบในเกม)</title>
 <!-- sixski-pets v1.9.0 — 📖 สมุดสัตว์เลี้ยง: ปก · สัตว์ของฉัน · ห้องฟักไข่ · ข้อมูลสัตว์ · ประวัติ (ข้อมูลจริงจากเซิร์ฟ) -->
 <style>
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}body{margin:0;min-height:100vh;background:rgba(8,5,3,.72);color:#f1e2bf;font:16px/1.4 Mali,Itim,"Leelawadee UI","Segoe UI",Tahoma,sans-serif;display:grid;place-items:center;padding:14px;overflow:hidden;user-select:none}
 button{font:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid #f0cf7a;outline-offset:2px}
-.screen{position:relative;width:min(1100px,100%);margin:0 auto;border-radius:10px;box-shadow:0 30px 60px #000c;perspective:2200px;transition:aspect-ratio .3s}
+.screen{position:relative;width:min(1100px,100%);margin:0 auto;perspective:2200px;transition:aspect-ratio .3s}
 .flip{position:absolute;inset:0;z-index:5;pointer-events:none;backface-visibility:hidden;border-radius:10px;overflow:hidden;box-shadow:0 0 40px #0008}
 .flip img{width:100%;height:100%;object-fit:cover}
 .flip.next{transform-origin:left center;animation:fn .7s ease-in forwards}
@@ -174,11 +174,27 @@ button:focus-visible{outline:3px solid #f0cf7a;outline-offset:2px}
 .none{display:grid;place-items:center;height:100%;text-align:center;font-family:Itim,Mali,"Leelawadee UI",Tahoma,sans-serif;font-size:2cqw;padding:1cqw}
 .ov.free.port img.pt{z-index:1;position:absolute;left:8%;bottom:6%;width:84%;height:auto}
 .nmf input{user-select:text}
+.dt{display:flex;align-items:center;height:100%;color:#3b2516;white-space:nowrap;font-weight:600}
+.gbr{position:relative;height:100%;border-radius:99px;overflow:hidden;background:linear-gradient(#cdb99a,#e8d9bf);box-shadow:inset 0 .1cqw .2cqw #0004}
+.gbr i{position:absolute;left:0;top:8%;bottom:8%;border-radius:99px;transition:width .4s}
+.gbr span{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;color:#4a2c14}
+.gpc{text-align:right;font-weight:700;white-space:nowrap}
+.hsg{display:grid;grid-template-columns:170px 156px;grid-template-rows:72px 74px 62px;column-gap:10px;row-gap:8px;width:100%;height:100%;grid-template-columns:50.6% 46.4%;grid-template-rows:32% 33% 27.5%;column-gap:3%;row-gap:3.5%}
+.hsb{position:relative;border:0;background:none;padding:0;border-radius:1.1cqw;color:#5a3b1c;font-family:Mali,Itim,"Leelawadee UI",Tahoma,sans-serif}
+.hsb:hover{box-shadow:0 0 0 .2cqw #ffd76acc,0 0 1.2cqw #ffd76a}.hsb:active{transform:scale(.97)}.hsb:disabled{cursor:not-allowed;box-shadow:none}
+.hsb small{position:absolute;left:28%;right:4%;top:56%;font-size:.85cqw;font-weight:600;text-align:center;white-space:nowrap}
+.hsb small.lb{top:50%;translate:0 -50%;font-size:1.2cqw;font-weight:700;background:linear-gradient(#f6e6bf,#e8cf9c);border-radius:.4cqw}
+.ov.meg{box-shadow:0 0 0 .3cqw #ffd76a,0 0 2cqw .4cqw #ffe9a0;border-radius:.6cqw;overflow:visible}.tag2{position:absolute;left:50%;top:4%;translate:-50% 0;z-index:2;background:#ffd76a;color:#3a2414;font-weight:700;border-radius:1cqw;padding:0 .7cqw;white-space:nowrap}
+.hsb .rx.pu{background:linear-gradient(#9a66d8,#5d2f96);color:#fff4dc}.hsb:disabled .rx{filter:saturate(.6) brightness(.9)}.hsb .rx{position:absolute;inset:7%;display:grid;place-items:center;border-radius:.9cqw;background:linear-gradient(#c0503c,#7d1d16);color:#fff;font-weight:700;font-size:1.3cqw}.hsb .rx small{position:static;color:#fde}
+@keyframes cf{85%{opacity:1}100%{opacity:0}}
+@keyframes wv{50%{opacity:.95;filter:drop-shadow(0 0 22px #fff0b0) drop-shadow(0 0 48px #f6a8ff);transform:scale(1.04)}}
+.screen>img{filter:drop-shadow(0 22px 30px #000a)}
+.flip{box-shadow:none!important}
 </style>
 </head>
 <body>
 <button class="bx" id="bx" aria-label="ปิดสมุด" title="ปิด (Esc)">✕</button>
-<div style="width:min(1100px,100%)"><div class="screen" id="screen"></div></div>
+<div style="width:100%;display:grid;place-items:center"><div class="screen" id="screen"></div></div>
 <div class="toast" id="toast"></div>
 <script>
 {
@@ -190,14 +206,26 @@ const COLOR = { Puffskein: "#8a5bb8", Mooncalf: "#3d6fa8", Niffler: "#b8862a" };
 const TH = { Puffskein: "พัฟสกีน", Mooncalf: "มูนคาล์ฟ", Niffler: "นิฟเฟลอร์" };
 const ROLE = { Puffskein: "เพื่อนคู่ใจ", Mooncalf: "ผู้ค้นหาสมุนไพร", Niffler: "นักล่าสมบัติ" };
 const ABOUT = { Puffskein: "ก้อนขนกลมนุ่มนิ่ม ส่งเสียงครางเบาๆ เวลามีความสุข ชอบให้ลูบหัว เลี้ยงง่ายที่สุด", Mooncalf: "ตาโตขี้อาย ชอบเต้นรำใต้แสงจันทร์ ดมกลิ่นเก่ง หาสมุนไพรและของมีค่าได้", Niffler: "ตัวเล็กจมูกยาว ชอบของแวววาว ขุดดินหาเหรียญทองเก่งมาก" };
+let LP = 1;
 let D = { comp: null, hatch: null, eggs: 0, odds: [], dex: [], hist: [] };
 // หน้า: [ภาพ, กว้าง, สูง, ชื่อ, จุดกด [ซ้าย%, บน%, กว้าง%, สูง%, ไปหน้า/คำสั่ง, ข้อความ]]
 const V = {
-  cover: { img: "cover.webp", w: 600, h: 530, name: "📕 ปก", hot: [[8, 6, 84, 90, "list", "เปิดสมุด"]] },
-  list: { img: "list.webp", w: 805, h: 492, name: "⭐ สัตว์ของฉัน", hot: [[2.5, 12, 5.5, 11, "list", "สัตว์ของฉัน"], [2.5, 24.5, 5.5, 10.5, "detail", "ข้อมูลสัตว์"], [2.5, 36, 5.5, 10.5, "hatch", "ห้องฟักไข่"], [2.5, 47.5, 5.5, 10.5, "history", "ประวัติ"], [2.5, 59, 5.5, 10.5, "cover", "ปิดสมุด"]] },
+  cover: { img: "cover.webp", w: 1016, h: 900, name: "📕 ปก", hot: [[8, 6, 84, 90, "list", "เปิดสมุด"]] },
+  list: { img: "list.webp", w: 1159, h: 710, name: "⭐ สัตว์ของฉัน", hot: [[1.3, 11, 7, 14.5, "list", "สัตว์ของฉัน"], [1.3, 28, 7, 9.5, "detail", "ข้อมูลสัตว์"], [1.3, 38.5, 7, 9.5, "hatch", "ห้องฟักไข่"], [1.3, 49, 7, 9.5, "history", "ประวัติ"], [1.3, 59.5, 7, 9.5, "cover", "ปิดสมุด"], [90, 82, 9.5, 17, "hatch", "ไข่ของฉัน"]] },
   hatch: { img: "hatch.webp", w: 1536, h: 1024, name: "🥚 ห้องฟักไข่", hot: [[76.5, 77, 16.5, 14, "egg", "เปิดไข่"], [48, 12, 15.6, 61, "odds:0", ""], [65.2, 12, 15.6, 61, "odds:1", ""], [82.4, 12, 15.4, 61, "odds:2", ""], [49, 75, 25.6, 17, "odds:all", ""]] },
-  detail: { img: "detail.webp", w: 936, h: 530, name: "🐾 ข้อมูลสัตว์", hot: [[8.5, 15, 25, 72, "history", "ดูประวัติ"]] },
+  detail: { img: "detail_puffskein.webp", w: 1558, h: 1009, name: "🐾 ข้อมูลสัตว์", hot: [[8, 13.5, 34, 54, "history", "ดูประวัติ"]] },
   history: { img: "history.webp", w: 731, h: 492, name: "🏆 ประวัติ", hot: [[68, 80, 30, 18, "list", "กลับไปหน้าสัตว์ของฉัน"]] },
+};
+const LAY = {
+  Puffskein: { img: "detail_puffskein.webp", w: 1558, h: 1009, x: [1440, 10, 85, 85], ban: [300, 40, 240, 62], nm: [826, 128, 320, 56], spc: [846, 190, 300, 50], role: [880, 248, 260, 50], lv: [932, 306, 200, 50], badge: [560, 754, 90, 44], xp: [806, 369, 330, 28],
+    pc: [[950, 498, 185, 32], [950, 570, 205, 32], [950, 646, 200, 32]], bar: [[812, 531, 272, 20], [812, 603, 272, 20], [812, 679, 272, 20]], hp: [812, 718, 330, 84], ab: [1190, 508, 320, 104],
+    fsub: [1236, 700, 115, 22], hl: [1236, 842, 115, 30], rl: [1410, 842, 95, 30], bt: [[1175, 665, 170, 72], [1354, 665, 156, 72], [1175, 745, 170, 74], [1354, 745, 156, 74], [1175, 828, 170, 62], [1354, 828, 156, 62]] },
+  Mooncalf: { img: "detail_mooncalf.webp", w: 1516, h: 1037, x: [1388, 12, 100, 100], ban: [318, 38, 200, 60], nm: [800, 138, 300, 50], spc: [815, 200, 300, 50], role: [845, 260, 300, 50], lv: [900, 318, 200, 50], badge: [532, 792, 95, 40], xp: [790, 378, 296, 28],
+    pc: [[920, 506, 195, 34], [920, 578, 198, 36], [920, 652, 198, 38]], bar: [[790, 541, 250, 20], [790, 613, 250, 20], [790, 687, 250, 20]], hp: [780, 728, 300, 80], ab: [1130, 528, 340, 90],
+    fsub: [1190, 707, 112, 22], hl: [1182, 838, 116, 32], rl: [1336, 838, 126, 32], bt: [[1125, 668, 175, 70], [1308, 668, 158, 70], [1125, 746, 175, 68], [1308, 746, 158, 68], [1125, 822, 175, 62], [1308, 822, 158, 62]] },
+  Niffler: { img: "detail_niffler.webp", w: 1480, h: 1063, x: [1358, 14, 100, 100], ban: [328, 56, 200, 56], nm: [800, 158, 300, 50], spc: [824, 216, 320, 48], role: [845, 270, 300, 46], lv: [895, 323, 200, 52], badge: [530, 795, 95, 38], xp: [788, 383, 296, 26],
+    pc: [[905, 507, 190, 36], [905, 583, 192, 36], [905, 657, 192, 38]], bar: [[792, 541, 232, 20], [792, 617, 232, 20], [792, 693, 232, 20]], hp: [780, 742, 300, 74], ab: [1110, 535, 330, 90],
+    fsub: [1156, 709, 109, 22], hl: [1148, 845, 114, 33], rl: [1305, 845, 123, 33], bt: [[1098, 672, 168, 70], [1275, 672, 152, 70], [1098, 752, 168, 70], [1275, 752, 152, 70], [1098, 830, 168, 64], [1275, 830, 152, 64]] },
 };
 const ORDER = ["cover", "list", "hatch", "detail", "history"];
 const xb = (v, m, c, t) => `<div class="xb"><i style="width:${Math.max(0, Math.min(100, (v / Math.max(1, m)) * 100))}%;background:${c}"></i>${t ? `<span>${esc(t)}</span>` : ""}</div>`;
@@ -206,34 +234,51 @@ const oddsTxt = () => D.odds.map((o) => `${o.th} ${o.w}%`).join(" · ");
 // ---------------- ทับบนภาพ [x, y, w, h, คลาส, html, สีกระดาษ] (พิกเซลของภาพ) ----------------
 const OV = {
   list: () => {
-    const c = D.comp, sps = D.odds.length ? D.odds.map((o) => o.sp) : ["Puffskein", "Mooncalf", "Niffler"];
-    const cards = sps.map((sp) => {
-      const me = c && c.sp === sp, seen = me || D.dex.includes(sp);
-      return `<button class="lc ${me ? "me" : seen ? "" : "no"}" data-go="${me ? "detail" : "hatch"}">${me ? `<span class="tag">คู่ใจของฉัน</span>` : ""}<span class="fr"><img src="${CARD(sp)}" alt=""></span><span class="nm">${me ? esc(c.name) : seen ? TH[sp] : "???"}</span><span class="rl" style="background:${COLOR[sp]}">${ROLE[sp]}</span></button>`;
-    }).join("");
-    const line = c ? `${esc(c.name)} · ลูก${esc(c.th)} · 💞 Lv ${c.lv} · <span class="mood ${c.mood}">${esc(c.moodTh)} ${c.happy}%</span> · 🎁 ${c.stored.length}/${c.storeMax}`
-      : D.hatch ? `ไข่ฟักแล้ว! ไปตั้งชื่อที่ห้องฟักไข่` : `ยังไม่มีสัตว์คู่ใจ · มีไข่ ${D.eggs} ฟอง · กดการ์ดเพื่อไปห้องฟักไข่`;
-    return [[284, 46, 278, 28, "paper sq", `<div class="ttl" style="font-size:1.7cqw">สัตว์วิเศษของฉัน · สะสม ${new Set(D.dex.concat(c ? [c.sp] : [])).size}/${sps.length} ชนิด</div>`, "#efdcb4"],
-      [112, 80, 660, 330, "paper sq act", `<div class="grid3">${cards}</div>`, "#efdcb4"],
-      [130, 410, 600, 40, "paper sq", `<div class="ln" style="font-size:1.45cqw;white-space:nowrap">${line}</div>`, "#ead3a6"]];
+    const c = D.comp, F = (px) => ((px / 1159) * 100).toFixed(2) + "cqw";
+    const COLS = [[168, 317], [352, 503], [538, 688], [724, 875], [910, 1060]], ROWS = [[128, 278], [370, 518]];
+    const SLOT = [["Puffskein", 0, 0], ["Niffler", 0, 1], ["Mooncalf", 1, 2]];
+    const FUT = [["Fwooper", 0, 2], ["Snowy Owl", 0, 3], ["Hippogriff", 0, 4], ["Toad", 1, 0], ["Phoenix", 1, 1], ["Graphorn", 1, 3], ["Kneazle", 1, 4]];
+    const rect = (r, k) => [COLS[k][0], ROWS[r][0], COLS[k][1] - COLS[k][0], ROWS[r][1] - ROWS[r][0]];
+    const lab = (x, y, w, h, t, px, col) => [x, y, w, h, "free", `<div class="dt" style="justify-content:center;font-size:${F(px)};color:${col || "#fff"};font-weight:700;font-family:Georgia,serif">${t}</div>`];
+    const out = [lab(176, 315, 136, 30, "Common", 19), lab(176, 553, 136, 30, "Common", 19), lab(1050, 676, 95, 26, `🥚 ไข่ ×${D.eggs}`, 15, "#3a2414"),
+      lab(555, 606, 130, 40, `${LP} / 2`, 30, "#3a2414")];
+    if (LP === 1) {
+      SLOT.forEach(([sp, r, k]) => { const me = c && c.sp === sp, seen = me || D.dex.includes(sp);
+        if (seen) out.push([...rect(r, k), "free port" + (me ? " meg" : ""), `<img class="pt" src="${CARD(sp)}" alt="">${me ? `<span class="tag2" style="font-size:${F(14)}">คู่ใจของฉัน</span>` : ""}`]);
+        out.push([...rect(r, k), "free act", `<button class="hsb" data-go="${me ? "detail" : "hatch"}" style="width:100%;height:100%" title="${TH[sp]}"></button>`]); });
+      FUT.forEach(([n, r, k]) => out.push([...rect(r, k), "free act", `<button class="hsb" data-soon="${n}" style="width:100%;height:100%"></button>`]));
+    } else out.push([150, 112, 925, 470, "paper sq", `<div class="none" style="font-size:${F(30)}"><div>🔒 สัตว์วิเศษตัวใหม่<br><small>เร็วๆ นี้ · รออัปเดตครั้งหน้า</small></div></div>`, "#eedcb8"]);
+    out.push([470, 592, 50, 56, "free act", `<button class="hsb" data-lp="1" style="width:100%;height:100%" aria-label="หน้าก่อน"></button>`], [712, 592, 50, 56, "free act", `<button class="hsb" data-lp="2" style="width:100%;height:100%" aria-label="หน้าถัดไป"></button>`]);
+    return out;
   },
   detail: () => {
     const c = D.comp;
-    if (!c) return [[96, 62, 826, 450, "paper sq act", `<div class="none"><div>ยังไม่มีสัตว์คู่ใจ<br><small>ฟักไข่สัตว์วิเศษที่ห้องฟักไข่ แล้วตั้งชื่อให้มัน</small><br><br><button class="ab hot2" data-go="hatch">🥚 ไปห้องฟักไข่ (มีไข่ ${D.eggs} ฟอง)</button></div></div>`, "#f3dcb8"]];
-    const k = c.care, lvTxt = c.xpNext == null ? "สูงสุดแล้ว" : `${c.xp} / ${c.xpNext}`;
-    const st = (e, n, v, col) => `<div class="st"><em>${e}</em><div><span>${n}</span><span>${v}%</span></div>${xb(v, 100, col)}</div>`;
-    const ab = (t, n, extra, dis) => `<button class="ab ${extra || ""}" data-b="${t}" ${dis ? "disabled" : ""}>${n}</button>`;
+    if (!c) return [[740, 110, 780, 820, "paper sq act", `<div class="none" style="font-size:1.6cqw"><div>ยังไม่มีสัตว์คู่ใจ<br><small>ฟักไข่สัตว์วิเศษที่ห้องฟักไข่ แล้วตั้งชื่อให้มัน</small><br><br><button class="ab hot2" data-go="hatch">🥚 ไปห้องฟักไข่ (มีไข่ ${D.eggs} ฟอง)</button></div></div>`, "#f8dcc0"]];
+    const L = LAY[c.sp] || LAY.Puffskein, F = (px) => ((px / L.w) * 100).toFixed(2) + "cqw", g = c.g || {};
+    const lvTxt = c.xpNext == null ? "สูงสุดแล้ว" : `${c.xp} / ${c.xpNext}`, xp = c.xpNext == null ? 100 : ((c.xp - (c.xpFrom || 0)) / Math.max(1, c.xpNext - (c.xpFrom || 0))) * 100;
+    const T = (h, px) => `<div class="dt" style="font-size:${F(px || 30)}">${h}</div>`;
+    const COLS = ["linear-gradient(#ff9cb6,#e0577f)", "linear-gradient(#c9a2ff,#8a52e0)", "linear-gradient(#9cd2ff,#4a8fe0)"], KS = ["feed", "play", "brush"];
     const sick = c.mood === "sick" || c.mood === "dying";
-    return [[128, 28, 180, 40, "paper sq", `<div class="ttl">${esc(c.name)}</div>`, "#f3cc9c"],
-      [96, 90, 240, 350, "free port", `<img class="pt" src="${CARD(c.sp)}" alt="">`],
-      [368, 62, 270, 450, "paper sq", `<div class="f"><p>ชื่อ : <b class="big">${esc(c.name)}</b></p><p>ชนิด : <b>ลูก${esc(c.th)}</b></p><p>บทบาท : <b style="color:${COLOR[c.sp]}">${esc(c.role)}</b></p><p>ความผูกพัน : <b>Lv. ${c.lv}</b></p>${xb(c.xp - (c.xpFrom || 0), (c.xpNext == null ? c.xp : c.xpNext) - (c.xpFrom || 0), "linear-gradient(#f0c04a,#c98a1a)", lvTxt)}<span class="hd">สถานะ</span>${st("😊", "ความสุข", c.happy, c.happy < 20 ? "#c0392b" : c.happy < 50 ? "#e0a21a" : "#4f9a3c")}<p>อารมณ์ : <b class="mood ${c.mood}">${esc(c.moodTh)}</b>${c.zeroLeftMin != null ? ` <b style="color:#b0301e">· ตายใน ${c.zeroLeftMin} นาที!</b>` : ""}</p><p>🎁 ของที่หามาได้ : <b>${c.stored.length}/${c.storeMax}</b>${c.stored.length < c.storeMax ? ` <small>(${c.out ? `อีก ${c.nextDropMin} นาที` : "พาออกมาก่อน"})</small>` : ""}</p></div>`, "#f8d6b2"],
-      [632, 100, 290, 140, "paper", `<img class="sk" src="${CARD(c.sp)}" alt="">`, "#f5d2ae"],
-      [655, 236, 250, 120, "paper sq", `<div class="tx" style="font-size:1.5cqw"><b>ความสามารถพิเศษ</b><br>${esc(c.perk)}<br><b>ดูแลวันนี้</b> (อย่างละ ${c.careMax} ครั้ง)</div>`, "#f4d5b5"],
-      [646, 352, 270, 162, "paper sq act", `<div class="acts">${ab("feed", `🥕 ให้อาหาร<small>เหลือ ${k.feed} · อาหาร ${D.food}</small>`, "", !k.feed)}${ab("play", `🎾 เล่นด้วย<small>เหลือ ${k.play}</small>`, "", !k.play)}${ab("brush", `🪮 แปรงขน<small>เหลือ ${k.brush}</small>`, "", !k.brush)}${sick ? ab("med", `💊 ให้ยา<small>มี ${D.med}</small>`, "red") : ab("collect", `🎁 เก็บของ<small>${c.stored.length} ชิ้น</small>`, "hot2", !c.stored.length)}${ab("toggle", c.out ? "🏠 เก็บเข้าสมุด" : "🐾 พาออกมา")}${ab("release", "🌿 ปล่อยคืนป่า", "")}</div>`, "#f2d0ae"]];
+    const B = (t, r, html, dis) => [...r, "free act", `<button class="hsb" data-b="${t}" ${dis ? "disabled" : ""}>${html}</button>`];
+    const sub = (r, html, px, col) => [...r, "free", `<div class="dt" style="justify-content:center;font-size:${F(px)};color:${col || "#5a3b1c"};font-weight:700">${html}</div>`];
+    return [[...L.ban, "free", `<div class="dt" style="justify-content:center;font-size:${F(44)};font-weight:800;color:#4a2c14">${esc(c.name)}</div>`],
+      [...L.nm, "free", T(`<b style="font-size:1.2em">${esc(c.name)}</b>`)],
+      [...L.spc, "free", T(`<b>ลูก${esc(c.th)}</b>`)],
+      [...L.role, "free", T(`<b style="color:${COLOR[c.sp]}">${esc(c.role)}</b>`)],
+      [...L.lv, "free", T(`<b style="font-size:1.2em">Lv. ${c.lv}</b>`)],
+      [...L.badge, "free", `<div class="dt" style="font-size:${F(28)};color:#fff;font-weight:700">Lv. ${c.lv}</div>`],
+      [...L.xp, "free", `<div class="gbr" style="height:100%"><i style="width:${xp}%;background:linear-gradient(#ffe27a,#d9a22a)"></i><span style="font-size:${F(18)}">${lvTxt}</span></div>`],
+      ...KS.flatMap((k, i) => [[...L.pc[i], "free", `<div class="gpc" id="gt${i}" style="font-size:${F(20)}">${gaugeTxt(i, g[k] || 0)}</div>`], [...L.bar[i], "free", `<div class="gbr"><i id="gf${i}" style="width:${g[k] || 0}%;background:${COLS[i]}"></i></div>`]]),
+      [...L.hp, "free", `<div style="font-size:${F(22)};padding-top:${F(4)}">ความสุข <b id="ghp" style="font-size:1.3em">${Math.round(c.happy)}%</b> · <b class="mood ${c.mood}" id="gmd">${esc(c.moodTh)}</b><br><span style="font-size:.78em" id="gsub">${c.zeroLeftMin != null ? `<b style="color:#b0301e">ตายใน ${c.zeroLeftMin} นาที! รีบดูแล</b>` : "ขึ้นเมื่อดูแลครบ 3 หลอดให้พอดี"}</span></div>`],
+      [...L.ab, "free", `<div style="font-size:${F(19)};line-height:1.55">${esc(c.perk)}</div>`],
+      sub(L.fsub, `อิ่ม +20% · อาหาร ${D.food}`, 13), sub(L.hl, c.out ? "เก็บเข้าสมุด" : "พาออกมา", 19), sub(L.rl, "ปล่อยคืนป่า", 19),
+      B("feed", L.bt[0], ""), B("play", L.bt[1], ""), B("brush", L.bt[2], ""),
+      sick ? B("med", L.bt[3], `<span class="rx" style="font-size:${F(20)}">💊 ให้ยา<small>มี ${D.med}</small></span>`) : B("collect", L.bt[3], `<span class="rx pu" style="font-size:${F(20)}">🎁 เก็บของ<small>${c.stored.length} ชิ้น</small></span>`, !c.stored.length),
+      B("toggle", L.bt[4], ""), B("release", L.bt[5], ""), [...L.x, "free act", `<button class="hsb" data-close style="width:100%;height:100%;border-radius:50%" aria-label="ปิดสมุด"></button>`]];
   },
   hatch: () => [[0, 0, 1536, 1024, "free hz", `<svg class="cr" id="cr" viewBox="0 0 1536 1024"><g transform="translate(415 385) scale(1.15 1.2) translate(-455 -352)">${crackSVG()}</g></svg><i class="fl2" id="fl2"></i><span class="sh" id="shards"></span>`],
     [230, 180, 370, 400, "free", `<div class="eggcov" id="eggcov"></div><img class="baby2" id="baby" alt="">`],
-    [262, 585, 300, 16, "free tbw", `<div class="tbar"><i id="eprog"></i><span id="etime"></span></div>`],
+    [252, 574, 320, 28, "free tbw", `<div class="tbar"><i id="eprog"></i><span id="etime"></span></div>`],
     [1222, 818, 150, 82, "free", `<div class="btxt b2" id="ebtn">${eggBtn()}</div>`],
     ...[[735, 128, 242, 625], [1000, 128, 248, 625], [1263, 128, 240, 625]].map((r, i) => [...r, "free cardfx", `<div id="card${i}"></div>`]),
     [88, 722, 610, 214, "paper sq hidep", `<div class="hpg" id="eright"></div>`, "#f3dfbd"]],
@@ -253,7 +298,19 @@ const OV = {
       ...(c ? [[500, 232, 160, 140, "free", `<img src="${CARD(c.sp)}" alt="">`]] : [])];
   },
 };
-const eggBtn = () => (D.comp ? "มีคู่ใจแล้ว" : D.hatch ? "ตั้งชื่อ" : D.eggs ? `เปิดไข่ (${D.eggs})` : "ไม่มีไข่");
+const GS = [["หิวแล้ว", "พอดี", "อิ่มเกินไป"], ["เบื่อแล้ว", "พอดี", "เหนื่อยแล้ว"], ["ขนยุ่ง", "พอดี", "รำคาญแล้ว"]];
+const gaugeTxt = (i, v) => { const bd = (D.comp && D.comp.band) || [40, 80], st = v < bd[0] ? 0 : v > bd[1] ? 2 : 1; return `<span style="color:${st === 1 ? "#3f7a2a" : "#c0392b"}">${Math.round(v)}% · ${GS[i][st]}</span>`; };
+const eggBtn = () => (D.comp ? "มีคู่ใจแล้ว" : D.hatch ? (D.hatch.sp ? "ตั้งชื่อ" : D.hatch.ready ? "ฟักเลย!" : "กำลังฟัก...") : D.eggs ? `เปิดไข่ (${D.eggs})` : "ไม่มีไข่");
+const CRK = [15, 30, 50, 65, 85];
+function live() {
+  if (cur === "detail" && D.comp && $("gf0")) { const g = D.comp.g || {}; ["feed", "play", "brush"].forEach((k, i) => { $("gf" + i).style.width = (g[k] || 0) + "%"; $("gt" + i).innerHTML = gaugeTxt(i, g[k] || 0); });
+    $("ghp").textContent = Math.round(D.comp.happy) + "%"; $("gmd").textContent = D.comp.moodTh; $("gmd").className = "mood " + D.comp.mood;
+    $("gsub").innerHTML = D.comp.zeroLeftMin != null ? `<b style="color:#b0301e">ตายใน ${D.comp.zeroLeftMin} นาที! รีบดูแล</b>` : "ขึ้นเมื่อดูแลครบ 3 หลอดให้พอดี"; }
+  if (cur === "hatch" && D.hatch && !D.hatch.sp && !EGG.busy && $("eprog")) { const h = D.hatch, p = Math.min(100, ((h.total - h.left) / h.total) * 100);
+    document.querySelector(".ov.tbw").style.opacity = 1; $("eprog").style.width = p + "%";
+    $("etime").textContent = h.ready ? "พร้อมฟักแล้ว!" : `ฟักอีก ${h.left} นาที`; $("ebtn").textContent = eggBtn();
+    const k = CRK.filter((x) => p >= x).length, cr = $("cr"); for (let i = 0; i < k; i++) cr.querySelectorAll(".c" + i).forEach((q) => q.classList.add("on")); cr.style.setProperty("--gl", k / 5); }
+}
 // ---------------- รอยร้าวสมจริง (สุ่มแบบคงที่) ----------------
 function crackSVG() {
   let seed = 11; const R = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -283,15 +340,17 @@ const EGG = { busy: false, wait: false, got: null };
 function eggClick() {
   if (EGG.busy || EGG.wait) return;
   if (D.comp) return toast(`มี ${D.comp.name} เป็นคู่ใจอยู่แล้ว · เลี้ยงได้ทีละ 1 ตัว`);
-  if (D.hatch) { showName(D.hatch.sp, false); return $("petname") && $("petname").focus(); }
+  if (D.hatch && D.hatch.sp) { showName(D.hatch.sp, false); return $("petname") && $("petname").focus(); }
+  if (D.hatch && !D.hatch.ready) return toast(`ไข่กำลังฟัก · อีก ${D.hatch.left} นาที · นับเฉพาะตอนออนไลน์`);
+  if (D.hatch && D.hatch.ready) { EGG.wait = true; $("ebtn").textContent = "กำลังฟัก..."; return send("hatch"); }
   if (!D.eggs) return toast(`ไม่มีไข่สัตว์วิเศษ · ซื้อที่ NPC 🏡 ฟองละ ${D.eggPrice} ${D.currency || ""}`);
-  EGG.wait = true; $("ebtn").textContent = "กำลังฟัก..."; send("hatch");
+  send("start");
 }
 function hatchAnim(sp) {
   EGG.wait = false; EGG.busy = false; go("hatch", true); EGG.busy = true;
   const cr = $("cr"); $("ebtn").textContent = "กำลังฟัก...";
   document.querySelector(".ov.tbw").style.opacity = 1;
-  const T = 8000, t0 = performance.now(), L = [14, 30, 48, 66, 84], M = ["ไข่ขยับ...", "รอยร้าวเล็กๆ", "ร้าวยาวลงมา", "ร้าวทั่วไข่!", "เปลือกกำลังแตก!"]; let k = 0;
+  const T = 5000, t0 = performance.now(), L = [14, 30, 48, 66, 84], M = ["ไข่ขยับ...", "รอยร้าวเล็กๆ", "ร้าวยาวลงมา", "ร้าวทั่วไข่!", "เปลือกกำลังแตก!"]; let k = 0;
   (function f(now) {
     const t = Math.min(100, ((now - t0) / T) * 100); $("eprog").style.width = t + "%";
     $("etime").textContent = (k ? M[k - 1] + " · " : "") + "00:0" + Math.max(0, Math.ceil(((100 - t) / 100) * T / 1000));
@@ -325,12 +384,15 @@ document.addEventListener("submit", (e) => {
 let cur = "cover", last = "list";
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), 2200); }
 function render() {
+  $("bx").style.display = cur === "detail" && D.comp ? "none" : "";
+  if (cur === "detail") { const L = (D.comp && LAY[D.comp.sp]) || LAY.Puffskein; Object.assign(V.detail, { img: L.img, w: L.w, h: L.h }); }
   const v = V[cur], i = ORDER.indexOf(cur), sc = $("screen");
-  sc.style.aspectRatio = `${v.w}/${v.h}`; sc.style.width = `min(1100px,100%,calc(94vh * ${(v.w / v.h).toFixed(3)}))`;
+  sc.style.aspectRatio = `${v.w}/${v.h}`; { const r = v.w / v.h, hh = Math.min(innerHeight * 0.86, 1180 / 1.65, (innerWidth - 28) / 1.65); sc.style.width = `${(hh * r).toFixed(1)}px`; }
   sc.innerHTML = `<img src="${v.img}" alt="${v.name}">` + (i > 0 ? `<button class="corner l" data-flip="-1" aria-label="พลิกกลับ" title="พลิกกลับ"></button>` : "") + (i < ORDER.length - 1 ? `<button class="corner r" data-flip="1" aria-label="พลิกไปหน้าถัดไป" title="พลิกหน้าถัดไป"></button>` : "")
     + (OV[cur] ? OV[cur]().map((o) => `<div class="ov ${o[4]}" style="left:${(o[0] / v.w) * 100}%;top:${(o[1] / v.h) * 100}%;width:${(o[2] / v.w) * 100}%;height:${(o[3] / v.h) * 100}%;${o[6] ? `--pp:${o[6]}` : ""}">${o[5]}</div>`).join("") : "")
-    + v.hot.map((h, k) => `<button class="hot${cur === "cover" ? " hint" : ""}" data-i="${k}" title="${h[5]}" aria-label="${h[5] || "ข้อมูล"}" style="left:${h[0]}%;top:${h[1]}%;width:${h[2]}%;height:${h[3]}%"></button>`).join("");
-  if (cur === "hatch" && D.hatch && !EGG.busy) showName(D.hatch.sp, false);
+    + v.hot.map((h, k) => `<button class="hot" data-i="${k}" title="${h[5]}" aria-label="${h[5] || "ข้อมูล"}" style="left:${h[0]}%;top:${h[1]}%;width:${h[2]}%;height:${h[3]}%"></button>`).join("");
+  if (cur === "hatch" && D.hatch && D.hatch.sp && !EGG.busy) showName(D.hatch.sp, false);
+  live();
 }
 function go(k, force) {
   if (!V[k] || (k === cur && !force) || EGG.busy) return;
@@ -338,8 +400,10 @@ function go(k, force) {
   const f = document.createElement("div"); f.className = "flip " + dir; f.innerHTML = `<img src="${old}" alt="">`; $("screen").appendChild(f); setTimeout(() => f.remove(), 700);
 }
 document.addEventListener("click", (e) => {
-  if (e.target.closest("#bx")) return send("close");
+  if (e.target.closest("#bx, [data-close]")) return send("close");
   const g = e.target.closest("[data-go]"); if (g) return go(g.dataset.go);
+  const so = e.target.closest("[data-soon]"); if (so) return toast(`${so.dataset.soon} · ยังเลี้ยงไม่ได้ เร็วๆ นี้`);
+  const lp = e.target.closest("[data-lp]"); if (lp) { LP = +lp.dataset.lp; return render(); }
   const b = e.target.closest("[data-b]");
   if (b) { const t = b.dataset.b;
     if (t === "release") {  // กด 2 ครั้งเพื่อยืนยัน (กันกดพลาด)
@@ -372,9 +436,11 @@ onEv("book:data", (d) => {
   if (named) { toast(`ยินดีต้อนรับ ${d.comp.name}! ออกมาเดินตามคุณแล้ว`); return go("detail"); }
   render();
 });
+addEventListener('resize', () => render());
 onEv("book:hatch", (d) => { if (d.sp) hatchAnim(d.sp); });
 onEv("book:msg", (d) => { if (d.msg) toast(d.msg); if (!d.ok && EGG.wait) { EGG.wait = false; render(); } });
 window.__book = { D: () => D, go, render, cur: () => cur };
+onEv("book:live", (d) => { D = { ...D, ...d }; live(); });
 if (typeof callEvent === "function") callEvent("book:ready", null);
 }
 
