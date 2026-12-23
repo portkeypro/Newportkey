@@ -81,7 +81,7 @@ const ADMIN = { A1: ["Portkey_FishLab.lab"] };
 
 test("โหลดได้ บอกเวอร์ชัน ลงทะเบียนสิทธิ์และหน้าแอดมิน", (dir) => {
   const w = makeWorld(dir, { perms: ADMIN });
-  assert.ok(w.logs.some((l) => l.includes("v1.2.0 ready")), w.logs.join("|"));
+  assert.ok(w.logs.some((l) => l.includes("v1.3.0 ready")), w.logs.join("|"));
   assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_FishLab");
   assert.strictEqual(w.page().id, "fishlab");
   assert.strictEqual(w.page().name, "🧪 ทดลองปลาลอย");
@@ -95,7 +95,7 @@ test("ค่าเริ่มต้น + api ให้ resource อื่นอ
   deq(c.start, { f: 400, r: 0, u: -60 });
   deq(c.end, { f: 70, r: 0, u: 60 });
   assert.strictEqual(c.model, "A");
-  assert.strictEqual(w.api().version, "1.2.0");
+  assert.strictEqual(w.api().version, "1.3.0");
   assert.ok(w.api().modelPath("B").endsWith("SM_Troll_Camp_Fish_B.SM_Troll_Camp_Fish_B"));
   c.model = "Z"; assert.strictEqual(w.api().config().model, "A", "คืนสำเนา ไม่ใช่ตัวจริง");
 });
@@ -255,7 +255,7 @@ test("หน้าแอดมิน: ไม่มีสิทธิ์ทำไ
   assert.strictEqual(w.page().act(p, "set", { k: "start", v: {} }), null, "ตั้งจุดจากหน้าแอดมินไม่ได้ (ต้องลากในเกม)");
   w.page().act(p, "set", { k: "hang", v: 0.4 });
   const st = w.page().state(p);
-  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.2.0");
+  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.3.0");
   assert.strictEqual(st.path.length, 13);
   assert.strictEqual(w.page().act(p, "play", {}).ok, true);
   assert.ok([...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_1_")));
@@ -284,7 +284,7 @@ test("/fishlabcheck เป็นภาษาอังกฤษล้วน (แ�
   const p = w.addPlayer(1, "A1");
   w.command(p, "fishlabcheck");
   assert.ok(p.chats.length >= 6);
-  assert.ok(p.chats[0].includes("Portkey_FishLab v1.2.0"));
+  assert.ok(p.chats[0].includes("Portkey_FishLab v1.3.0"));
   for (const c of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(c), c);
   w.command(p, "fishlabplay");
   assert.ok(p.chats.some((c) => c.includes("Fish leap played")));
@@ -541,6 +541,50 @@ test("ไม่มี Portkey_Effects: ปลาลอยปกติ ไม่�
   w.client("pkflab:op", p, { op: "fxTry", v: "end" });
   assert.strictEqual(E.plays.length, 1);
   assert.strictEqual(w.errors.length, 0, w.errors.join("|"));
+});
+
+const rnd = (a) => ({ ...a, x: Math.round(a.x * 100) / 100, y: Math.round(a.y * 100) / 100, z: Math.round(a.z * 100) / 100 });
+test("v1.3.0 กล่องช่วง: 4 ช่วงทั้งเสียงและเอฟเฟกต์ · จุดเอฟเฟกต์เลื่อนได้ · 👁 เล่นทั้งคู่", (dir) => {
+  const E = makeEffects();
+  const w = makeWorld(dir, { perms: ADMIN, apis: { Portkey_Effects: E } });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 90, areaId: "Overland" });   // หันไป +y: หน้า = +y · ขวา = -x
+  w.command(p, "fishlab");
+  const g = last(p, "pkflab:giz");
+  deq(g.cfg.fx.peak, { set: "", off: { f: 0, r: 0, u: 0 } });
+  deq(g.cfg.sounds.trail, { file: "", vol: 0.8 });
+  w.client("pkflab:op", p, { op: "set", v: { ms: 1000, stepMs: 50, ease: "line", sounds: { trail: { file: "sound-effect-3006.mp3", vol: 0.5 }, peak: { file: "x.exe", vol: 1 } },
+    fx: { start: { set: "fx:fxa1", off: { f: 100, r: 0, u: 20 } }, peak: { set: "combo:combob2", off: { f: 0, r: 50, u: 0 } }, trail: { set: "", everyMs: 400, off: { f: 0, r: 0, u: 9999 } } } } });
+  w.client("pkflab:op", p, { op: "sel", v: "fx:peak" });
+  assert.strictEqual(last(p, "pkflab:giz").sel, "fx:peak");
+  w.client("pkflab:op", p, { op: "sel", v: "fx:evil" });
+  assert.strictEqual(last(p, "pkflab:giz").sel, "fx:peak");
+  p.sent.length = 0;
+  w.client("pkflab:op", p, { op: "fxTry", v: "trail" });
+  assert.strictEqual(last(p, "pkflab:notify"), null, "ช่วงตามทางมีเสียง = ไม่เตือน");
+  deq(last(p, "pkflab:moment"), { k: "trail", sound: { file: "sound-effect-3006.mp3", vol: 0.5 } });
+  w.client("pkflab:op", p, { op: "fxTry", v: "peak" });
+  deq(rnd(E.plays[0].at), { x: -50, y: 235, z: 300, areaId: "Overland" });
+  E.plays.length = 0; p.sent.length = 0;
+  w.client("pkflab:op", p, { op: "play" });
+  deq({ ...E.plays[0], at: rnd(E.plays[0].at) }, { pid: 1, refs: { fx: "fxa1" }, at: { x: 0, y: 500, z: -40, areaId: "Overland" } });
+  w.run(30);
+  const pk = E.plays.find((x) => x.refs.combo === "combob2"); assert.ok(pk, "จุดสูงสุดเล่นชุดรวม"); deq(rnd(pk.at), { x: -50, y: 235, z: 300, areaId: "Overland" });
+  const trailSnd = p.sent.filter(([n, d]) => n === "pkflab:moment" && d.k === "trail");
+  assert.strictEqual(trailSnd.length, 1, "เสียงตามทางเล่นครั้งเดียว");
+  w.client("pkflab:op", p, { op: "save" });
+  const c = w.api().config();
+  assert.strictEqual(c.fx.trail.off.u, 1000, "เลื่อนได้ไม่เกิน 1000"); assert.strictEqual(c.sounds.peak.file, "", "ชื่อไฟล์แปลกไม่ผ่าน");
+});
+
+test("v1.3.0 ค่าเดิมของ 1.2.0 (ไม่มีจุดสูงสุดในเอฟเฟกต์ / ตามทางในเสียง) ย้ายมาได้ไม่หาย", (dir) => {
+  const old = { sets: [{ id: "s1", name: "ชุด 1", sounds: { start: { file: "sound-effect-3007.mp3", vol: 0.6 } }, fx: { start: { set: "fx:fxa1" }, trail: { set: "fx:fxa1", everyMs: 700 }, end: { set: "combo:combob2" } } }], cur: "s1" };
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify(old));
+  const w = makeWorld(dir, { perms: ADMIN });
+  const c = w.api().config();
+  deq(c.sounds.start, { file: "sound-effect-3007.mp3", vol: 0.6 });
+  deq(c.fx.trail, { set: "fx:fxa1", everyMs: 700, off: { f: 0, r: 0, u: 0 } });
+  deq(c.fx.peak, { set: "", off: { f: 0, r: 0, u: 0 } });
+  assert.strictEqual(c.fx.end.set, "combo:combob2");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

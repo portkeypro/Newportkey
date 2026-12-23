@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
+// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
 // - ปรับทางที่ปลาเด้งจากน้ำมาถึงมือ ในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำของ Portkey_Farm
 //   3 จุด: 💧 โผล่จากน้ำ · ⛰ จุดสูงสุด · ✋ ถึงมือ (นับจากตัวผู้เล่น + ทิศที่หัน = ทิศน้ำ)
 //   ทางลอย = เส้นโค้งที่ผ่านทั้ง 3 จุด · ปลาตัวอย่างค้างอยู่ที่จุดที่เลือก (หมุน/ย่อขยายได้)
@@ -7,6 +7,7 @@
 // - คำสั่งแชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): /fishlab /fishlabplay /fishlabcheck
 // - v1.1.0 บันทึกได้หลายชุด (ตั้งชื่อเอง เช่น "A เล็ก" "A ใหญ่") · วงแดงตะแคงปลา · ท่าตอนปลาถึงมือ · เสียงเอง 3 ช่วง (ui/sounds/)
 // - v1.2.0 ✨ เอฟเฟกต์ 3 ช่วง (โผล่จากน้ำ / ตามทางที่ลอย / ถึงมือ) = ชุดเอฟเฟกต์หรือชุดรวมจากหน้า 🎬 ของ Portkey_Effects
+// - v1.3.0 กล่องช่วง 4 ช่วง (โผล่จากน้ำ / จุดสูงสุด / ตามทาง / ถึงมือ) แต่ละช่วงเลือกเสียง + เอฟเฟกต์ · 👁 ลองดูเล่นทั้งคู่
 // - ไม่แตะ Portkey_Fishing · ค่าที่ปรับเก็บแยกที่ data\Portkey_FishLab\config.json
 //   ระบบอื่นอ่านค่าได้: Exports.get("Portkey_FishLab", "api").config()
 // =====================================================================
@@ -14,9 +15,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const EFFECTS = "Portkey_Effects";
-const FX_MOMENTS = ["start", "trail", "end"];
+const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
 const HOST = "sixski-admin";
 const PAGE_ID = "fishlab";
@@ -37,7 +38,7 @@ const POSES = [
   { id: "accio", label: "ท่าเรียกปลา (ตกปลา)", in: clip("Stations/Silver/Hamlets/", "HUM_STN_STND_FS_AccioFish_Tr_Base2Fish_anm"), loop: clip("Stations/Silver/Hamlets/", "HUM_STN_STND_FS_AccioFish_v01_anm") },
 ];
 const CLIP_RX = /^\/Game\/[A-Za-z0-9_/-]{1,200}\.[A-Za-z0-9_-]{1,120}$/;
-const MOMENTS = ["start", "peak", "end"];   // 💦 โผล่จากน้ำ · 💨 ผ่านจุดสูงสุด · ✨ ถึงมือ
+const MOMENTS = ["start", "peak", "trail", "end"];   // 💦 โผล่จากน้ำ · ⛰️ จุดสูงสุด · 🌊 ตามทาง (เสียงเล่นครั้งเดียวตอนเริ่มลอย) · ✨ ถึงมือ
 const SOUND_RX = /^[A-Za-z0-9 _().-]{1,80}\.(mp3|ogg|wav)$/i;
 
 // ---------------------------------------------------------------------
@@ -73,8 +74,8 @@ const DEFAULTS = Object.freeze({
   pitch: 0, roll: 90, yaw: 0, scale: 1.5,
   ms: 2500, hang: 0.8, ease: "slow", wiggle: 0, stepMs: 33,
   pose: "", poseClip: "", holdMs: 600,
-  sounds: { start: { file: "", vol: 0.8 }, peak: { file: "", vol: 0.8 }, end: { file: "", vol: 0.8 } },
-  fx: { start: { set: "" }, trail: { set: "", everyMs: 400 }, end: { set: "" } },
+  sounds: { start: { file: "", vol: 0.8 }, peak: { file: "", vol: 0.8 }, trail: { file: "", vol: 0.8 }, end: { file: "", vol: 0.8 } },
+  fx: { start: { set: "", off: { f: 0, r: 0, u: 0 } }, peak: { set: "", off: { f: 0, r: 0, u: 0 } }, trail: { set: "", everyMs: 400, off: { f: 0, r: 0, u: 0 } }, end: { set: "", off: { f: 0, r: 0, u: 0 } } },
 });
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const r1 = (n) => Math.round(n * 10) / 10;
@@ -99,12 +100,23 @@ function clean(c, base = DEFAULTS) {
     fx: cleanFx(pick("fx"), base.fx || DEFAULTS.fx),
   };
 }
+const ZERO = Object.freeze({ f: 0, r: 0, u: 0 }), OFF_MAX = 1000;
+// จุดของช่วง: ตามทาง = แก้ที่จุดสูงสุด (ตอนเล่นจริงตามตัวปลา)
+const ANCHOR = { start: "start", peak: "peak", trail: "peak", end: "end" };
+const SELS = [...POINTS, ...FX_MOMENTS.map((k) => `fx:${k}`)];
+const anchorOf = (sel) => (sel.startsWith("fx:") ? ANCHOR[sel.slice(3)] : sel);
+const plus = (a, b) => ({ f: a.f + b.f, r: a.r + b.r, u: a.u + b.u });
+// เลื่อน off (หน้า/ขวา/บน) ตามทิศของจุดตั้ง base
+function offWorld(base, at, off) { const d = toWorld({ x: 0, y: 0, z: 0, yaw: base.yaw }, off); return { x: at.x + d.x, y: at.y + d.y, z: at.z + d.z }; }
+function fxAt(base, cfg, k) { return toWorld(base, plus(cfg[ANCHOR[k]], cfg.fx[k].off)); }
 function cleanFx(v, base) {
   const o = v && typeof v === "object" ? v : {}, out = {};
   for (const k of FX_MOMENTS) {
     const a = o[k] && typeof o[k] === "object" ? o[k] : {}, b = base[k] || DEFAULTS.fx[k];
     out[k] = { set: typeof a.set === "string" && (a.set === "" || FXREF_RX.test(a.set)) ? a.set : b.set };
     if (k === "trail") out[k].everyMs = Math.round(num(a.everyMs, 100, 3000, b.everyMs || 400));
+    const bo = b.off || ZERO, ao = a.off && typeof a.off === "object" ? a.off : {};   // v1.3.0 เลื่อนจุดเอฟเฟกต์ (หน้า/ขวา/บน จากจุดของช่วง)
+    out[k].off = { f: Math.round(num(ao.f, -OFF_MAX, OFF_MAX, bo.f)), r: Math.round(num(ao.r, -OFF_MAX, OFF_MAX, bo.r)), u: Math.round(num(ao.u, -OFF_MAX, OFF_MAX, bo.u)) };
   }
   return out;
 }
@@ -249,15 +261,16 @@ function fly(p, cfg, base, done) {
   let i = 0, peaked = false, trailAt = 0;
   const area = { areaId: base.areaId };
   moment(p, cfg, "start");
-  playFx(p, cfg.fx.start.set, { ...S, ...area });
+  playFx(p, cfg.fx.start.set, { ...fxAt(base, cfg, "start"), ...area });
   const timer = setInterval(() => {
     i++;
     if (i > steps + linger) { stopFlight(p.id); if (typeof done === "function") done(); return; }
     if (i > steps) return;   // ค้างที่มือ (ระหว่างเล่นท่า)
-    if (i === steps) { moment(p, cfg, "end"); playFx(p, cfg.fx.end.set, { ...E, ...area }); }
+    if (i === steps) { moment(p, cfg, "end"); playFx(p, cfg.fx.end.set, { ...fxAt(base, cfg, "end"), ...area }); }
     const t = i / steps, k = easeK(t, cfg.ease, cfg.hang), at = curveAt(S, P, E, k);
-    if (!peaked && k >= 0.5) { peaked = true; moment(p, cfg, "peak"); }
-    if (cfg.fx.trail.set && i < steps && i * cfg.stepMs >= trailAt) { trailAt = i * cfg.stepMs + cfg.fx.trail.everyMs; playFx(p, cfg.fx.trail.set, { ...at, ...area }); }
+    if (i === 1) moment(p, cfg, "trail");
+    if (!peaked && k >= 0.5) { peaked = true; moment(p, cfg, "peak"); playFx(p, cfg.fx.peak.set, { ...fxAt(base, cfg, "peak"), ...area }); }
+    if (cfg.fx.trail.set && i < steps && i * cfg.stepMs >= trailAt) { trailAt = i * cfg.stepMs + cfg.fx.trail.everyMs; playFx(p, cfg.fx.trail.set, { ...offWorld(base, at, cfg.fx.trail.off), ...area }); }
     try { o.position = vec(at.x, at.y, at.z); } catch (e) { warnOnce("move", `move fish failed: ${e && e.message}`); }
     if (cfg.wiggle) {
       const w = Math.sin(t * Math.PI * 8) * cfg.wiggle * (1 - t * 0.6), R = fishRot(cfg, base, w);
@@ -275,13 +288,13 @@ const edits = new Map();   // pid -> { base, draft, sel, key, playing }
 const previewKey = (pid) => `pkflab_prev_${pid}`;
 function showPreview(p, e) {
   if (!hasWO() || e.playing) return;
-  try { e.obj = placeObj(e.key, e.draft, e.base, toWorld(e.base, e.draft[e.sel]), e.base.areaId); } catch (err) { e.obj = null; warnOnce("prev", `preview fish failed: ${err && err.message}`); }
+  try { e.obj = placeObj(e.key, e.draft, e.base, toWorld(e.base, e.draft[anchorOf(e.sel)]), e.base.areaId); } catch (err) { e.obj = null; warnOnce("prev", `preview fish failed: ${err && err.message}`); }
 }
 function movePreview(p, e) {
   if (!hasWO() || e.playing) return;
   const o = e.obj;
   if (!o) return showPreview(p, e);
-  const at = toWorld(e.base, e.draft[e.sel]), R = fishRot(e.draft, e.base);
+  const at = toWorld(e.base, e.draft[anchorOf(e.sel)]), R = fishRot(e.draft, e.base);
   try { o.position = vec(at.x, at.y, at.z); o.rotation = vec(R.pitch, R.yaw, R.roll); } catch { showPreview(p, e); }
 }
 function dropPreview(e) { e.obj = null; try { WorldObject.destroy(e.key); } catch { /* ไม่มีแล้ว */ } }
@@ -311,7 +324,7 @@ const OPS = {
     if (prev.model !== e.draft.model || prev.scale !== e.draft.scale) showPreview(p, e); else movePreview(p, e);
     return false;   // ไม่ต้องส่งหน้าจอกลับ (หน้าจอมีค่าล่าสุดแล้ว)
   },
-  sel(p, e, v) { if (!POINTS.includes(v)) return false; e.sel = v; movePreview(p, e); return true; },
+  sel(p, e, v) { if (!SELS.includes(v)) return false; e.sel = v; movePreview(p, e); return true; },
   model(p, e, v) { if (!MODELS.includes(v)) return false; e.draft = { ...e.draft, model: v }; showPreview(p, e); return true; },
   here(p, e) { const at = locOf(p); if (!at) return false; e.base = { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(at.yaw), areaId: at.areaId }; showPreview(p, e); return true; },
   play(p, e) {
@@ -342,11 +355,16 @@ const OPS = {
     notify(p, `🗑 ลบชุด "${gone.name}" แล้ว`); return true;
   },
   fxTry(p, e, v) {
+    // v1.3.0 👁 ลองดูของกล่องช่วง = เล่นเสียง + เอฟเฟกต์ของช่วงนั้นพร้อมกัน
     if (!FX_MOMENTS.includes(v)) return false;
-    const ref = e.draft.fx[v].set; if (!ref) { notify(p, "ช่วงนี้ยังไม่ได้เลือกเอฟเฟกต์"); return false; }
-    if (!effects()) { notify(p, "ไม่พบ Portkey_Effects (ต้อง ensure ก่อน)"); return false; }
-    const pt = v === "start" ? e.draft.start : v === "end" ? e.draft.end : e.draft.peak;
-    playFx(p, ref, { ...toWorld(e.base, pt), areaId: e.base.areaId }); return false;
+    const ref = e.draft.fx[v].set, snd = e.draft.sounds[v];
+    if (!ref && !(snd && snd.file)) { notify(p, "ช่วงนี้ยังไม่ได้เลือกเสียงหรือเอฟเฟกต์"); return false; }
+    if (snd && snd.file) send(p, "pkflab:moment", { k: v, sound: { file: snd.file, vol: snd.vol } });
+    if (ref) {
+      if (!effects()) { notify(p, "ไม่พบ Portkey_Effects (ต้อง ensure ก่อน)"); return false; }
+      playFx(p, ref, { ...fxAt(e.base, e.draft, v), areaId: e.base.areaId });
+    }
+    return false;
   },
   pose(p) { const ps = poseOf(edits.get(p.id).draft); if (!ps) { notify(p, "ยังไม่ได้เลือกท่า"); return false; } send(p, "pkflab:moment", { k: "pose", pose: { ...ps, ms: Math.max(1500, edits.get(p.id).draft.holdMs) } }); return false; },
   cancel(p) { endEdit(p, true); return false; },
@@ -413,8 +431,8 @@ function checkLines(p) {
     `[FishLab] Time ${r1(c.ms / 1000)}s - speed ${c.ease} - hang ${c.hang} - wiggle ${c.wiggle} - steps ${c.stepMs}ms`,
     `[FishLab] Sets: ${store.sets.length} - current ${curSet().id} (#${store.sets.indexOf(curSet()) + 1})`,
     `[FishLab] Hand pose: ${c.pose || "none"}${c.pose === "custom" ? ` ${c.poseClip ? "set" : "EMPTY"}` : ""} - hold ${r1(c.holdMs / 1000)}s`,
-    `[FishLab] Sound files: ${soundFiles().length} - water ${c.sounds.start.file || "-"} | peak ${c.sounds.peak.file || "-"} | hand ${c.sounds.end.file || "-"}`,
-    `[FishLab] Effects (Portkey_Effects): ${effects() ? `OK - ${fxSets().length} sets` : "MISSING"} - water ${c.fx.start.set || "-"} | trail ${c.fx.trail.set || "-"} every ${c.fx.trail.everyMs}ms | hand ${c.fx.end.set || "-"}`,
+    `[FishLab] Sound files: ${soundFiles().length} - water ${c.sounds.start.file || "-"} | peak ${c.sounds.peak.file || "-"} | trail ${c.sounds.trail.file || "-"} | hand ${c.sounds.end.file || "-"}`,
+    `[FishLab] Effects (Portkey_Effects): ${effects() ? `OK - ${fxSets().length} sets` : "MISSING"} - water ${c.fx.start.set || "-"} | peak ${c.fx.peak.set || "-"} | trail ${c.fx.trail.set || "-"} every ${c.fx.trail.everyMs}ms | hand ${c.fx.end.set || "-"}`,
     `[FishLab] Edit mode: ${e ? `ON (point ${e.sel}, set ${e.setId})` : "off"} - flying: ${flights.has(p.id) ? "YES" : "no"}`,
   ];
 }
