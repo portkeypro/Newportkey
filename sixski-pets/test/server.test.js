@@ -118,7 +118,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.9\.1 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.9\.2 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -164,7 +164,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.9\.1 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.9\.2 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 

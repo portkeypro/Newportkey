@@ -161,6 +161,13 @@ test("v1.9.1 client: ไข่มุมจอ (egg.html กดไม่ได้
   assert.ok(c.includes('{ type: "live" }') && c.includes('Web.emit(book, "book:live"'));
   assert.ok(e.includes("pointer-events:none") && e.includes("book/egg_wing.webp") && fs.existsSync(path.join(UI, "book", "egg_wing.webp")));
 });
+test("v1.9.2 book.html: ปุ่มใสเต็มกรอบรูปปุ่ม (เดิมขนาด 0 กดไม่ได้) · เก็บของกดได้ตลอด ไม่มีของ = บอกเวลา", () => {
+  const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
+  const css = (h.match(/\.hsb\{[^}]*\}/) || [""])[0];
+  assert.ok(/width:100%/.test(css) && /height:100%/.test(css) && /display:block/.test(css), css);
+  assert.ok(!/B\("collect"[^\n]*!c\.stored\.length\)/.test(js), "เก็บของต้องไม่ disabled");
+  assert.ok(js.includes('t === "collect" && D.comp && !(D.comp.stored || []).length') && js.includes("D.comp.nextDropMin"));
+});
 test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);

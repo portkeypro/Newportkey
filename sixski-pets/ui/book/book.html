@@ -180,7 +180,7 @@ button:focus-visible{outline:3px solid #f0cf7a;outline-offset:2px}
 .gbr span{position:absolute;inset:0;display:grid;place-items:center;font-weight:700;color:#4a2c14}
 .gpc{text-align:right;font-weight:700;white-space:nowrap}
 .hsg{display:grid;grid-template-columns:170px 156px;grid-template-rows:72px 74px 62px;column-gap:10px;row-gap:8px;width:100%;height:100%;grid-template-columns:50.6% 46.4%;grid-template-rows:32% 33% 27.5%;column-gap:3%;row-gap:3.5%}
-.hsb{position:relative;border:0;background:none;padding:0;border-radius:1.1cqw;color:#5a3b1c;font-family:Mali,Itim,"Leelawadee UI",Tahoma,sans-serif}
+.hsb{position:relative;display:block;width:100%;height:100%;cursor:pointer;border:0;background:none;padding:0;border-radius:1.1cqw;color:#5a3b1c;font-family:Mali,Itim,"Leelawadee UI",Tahoma,sans-serif}
 .hsb:hover{box-shadow:0 0 0 .2cqw #ffd76acc,0 0 1.2cqw #ffd76a}.hsb:active{transform:scale(.97)}.hsb:disabled{cursor:not-allowed;box-shadow:none}
 .hsb small{position:absolute;left:28%;right:4%;top:56%;font-size:.85cqw;font-weight:600;text-align:center;white-space:nowrap}
 .hsb small.lb{top:50%;translate:0 -50%;font-size:1.2cqw;font-weight:700;background:linear-gradient(#f6e6bf,#e8cf9c);border-radius:.4cqw}
@@ -190,6 +190,7 @@ button:focus-visible{outline:3px solid #f0cf7a;outline-offset:2px}
 @keyframes wv{50%{opacity:.95;filter:drop-shadow(0 0 22px #fff0b0) drop-shadow(0 0 48px #f6a8ff);transform:scale(1.04)}}
 .screen>img{filter:drop-shadow(0 22px 30px #000a)}
 .flip{box-shadow:none!important}
+.hsb .rx.no{filter:saturate(.55) brightness(.92)}
 </style>
 </head>
 <body>
@@ -273,7 +274,7 @@ const OV = {
       [...L.ab, "free", `<div style="font-size:${F(19)};line-height:1.55">${esc(c.perk)}</div>`],
       sub(L.fsub, `อิ่ม +20% · อาหาร ${D.food}`, 13), sub(L.hl, c.out ? "เก็บเข้าสมุด" : "พาออกมา", 19), sub(L.rl, "ปล่อยคืนป่า", 19),
       B("feed", L.bt[0], ""), B("play", L.bt[1], ""), B("brush", L.bt[2], ""),
-      sick ? B("med", L.bt[3], `<span class="rx" style="font-size:${F(20)}">💊 ให้ยา<small>มี ${D.med}</small></span>`) : B("collect", L.bt[3], `<span class="rx pu" style="font-size:${F(20)}">🎁 เก็บของ<small>${c.stored.length} ชิ้น</small></span>`, !c.stored.length),
+      sick ? B("med", L.bt[3], `<span class="rx" style="font-size:${F(20)}">💊 ให้ยา<small>มี ${D.med}</small></span>`) : B("collect", L.bt[3], `<span class="rx pu${c.stored.length ? "" : " no"}" style="font-size:${F(20)}">🎁 เก็บของ<small>${c.stored.length ? `${c.stored.length} ชิ้น` : c.out ? `อีก ${c.nextDropMin} นาที` : "พาออกมาก่อน"}</small></span>`),
       B("toggle", L.bt[4], ""), B("release", L.bt[5], ""), [...L.x, "free act", `<button class="hsb" data-close style="width:100%;height:100%;border-radius:50%" aria-label="ปิดสมุด"></button>`]];
   },
   hatch: () => [[0, 0, 1536, 1024, "free hz", `<svg class="cr" id="cr" viewBox="0 0 1536 1024"><g transform="translate(415 385) scale(1.15 1.2) translate(-455 -352)">${crackSVG()}</g></svg><i class="fl2" id="fl2"></i><span class="sh" id="shards"></span>`],
@@ -411,6 +412,7 @@ document.addEventListener("click", (e) => {
       if (!b.dataset.sure) { b.dataset.sure = "1"; b.innerHTML = "⚠️ กดอีกครั้ง<small>เพื่อยืนยัน</small>"; toast(`ปล่อย ${c.name} คืนป่า? ไม่ได้เงินคืน และหายจากสมุด · กดอีกครั้งภายใน 5 วิ`); setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.innerHTML = "🌿 ปล่อยคืนป่า"; } }, 5000); return; }
       return send("release", { confirm: c.name });
     }
+    if (t === "collect" && D.comp && !(D.comp.stored || []).length) return toast(D.comp.out ? `ยังไม่มีของ · อีก ${D.comp.nextDropMin} นาที ${D.comp.name} จะหาของมาให้` : `ยังไม่มีของ · กด "พาออกมา" ก่อน ${D.comp.name} ถึงจะหาของมาให้`);
     return send(t); }
   const fl = e.target.closest("[data-flip]"); if (fl) return go(ORDER[ORDER.indexOf(cur) + +fl.dataset.flip]);
   const h = e.target.closest(".hot"); if (!h) return;
