@@ -70,7 +70,12 @@ function bagState() {
     ok("farm: save-all enabled after editing 2 rows", await page.$eval('#content [data-fp-tsave]', (e) => !e.disabled), await page.textContent("#content .fp-savebar"));
     await page.evaluate(() => { window.sent.length = 0; });
     await page.click('#content [data-fp-tsave]');
-    await page.waitForTimeout(300);
+    // v3.5.3 เซิร์ฟส่งข้อมูลกลับมาหลังแถวแรกบันทึก (ก่อนแถวที่สองถูกส่ง)
+    await page.waitForTimeout(40);
+    { const st = farmState(); st.savedTick = 1; await fire("ui:data", { kind: "ext", data: { id: "farm", data: st } }); }
+    await page.waitForTimeout(400);
+    const saves = (await page.evaluate(() => window.sent)).filter(([n, d]) => n === "sixski:action" && d.t === "typeSave").map(([, d]) => d.data && d.data.id);
+    ok("farm: save-all sends every edited row even if the server answers in between", JSON.stringify(saves) === JSON.stringify(["t1", "t2"]), saves);
     ok("farm: bar says 2 edited", /แก้ไขแล้ว 2/.test(await page.textContent("#content .fp-savebar")), await page.textContent("#content .fp-savebar"));
     // เปลี่ยนแค่หน่วย (เช่น 20 วินาที → 20 นาที) ต้องนับว่าแก้ และตัวเลขเดิมไม่หาย
     await page.click("#content [data-fp-treset]"); await page.waitForTimeout(200);
