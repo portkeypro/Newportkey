@@ -134,7 +134,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.11.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.11.1 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -392,7 +392,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.11.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.11.1"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1191,6 +1191,8 @@ test("v1.11.0 bait linked to a bag item: shop sells it, cast uses old bait first
   const st = w.page().state(adm);
   assert.ok(st.bagItems.some((x) => x[0] === "bread"), "bread pickable");
   assert.ok(!st.bagItems.some((x) => x[0] === "ing_lacewing" || x[0].startsWith("bait_") || x[0].startsWith("fish_")), "potion / bait / fish hidden");
+  b.registerItem("worm_custom", { label: "หนอนพิเศษ", icon: "🪱", category: "fishbait" });
+  assert.ok(w.page().state(adm).bagItems.some((x) => x[0] === "worm_custom" && x[4] === "fishbait"), "v1.11.1 own items in the bait category are pickable");
   assert.ok(w.admin(adm, "baitLink", { id: "lacewing", item: "ing_lacewing" }).error.includes("วัตถุดิบปรุงยา"));
   assert.ok(!w.admin(adm, "baitLink", { id: "lacewing", item: "bread" }).error);
   assert.ok(w.admin(adm, "baitLink", { id: "flobber", item: "bread" }).error.includes("แมลงปีกลูกไม้"), "one item = one bait");

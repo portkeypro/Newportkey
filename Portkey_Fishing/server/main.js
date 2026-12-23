@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.0 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.1 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.11.0";
+const VERSION = "1.11.1";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -540,8 +540,8 @@ function bagList() {
   } catch { return []; }
 }
 function bagCatList() { try { const B = bag(); const L = B && typeof B.categories === "function" ? B.categories() : []; return Array.isArray(L) ? L.filter((c) => c && c.id).map((c) => [String(c.id), str(c.label, 30, String(c.id)), str(c.icon, 8, "📁")]) : []; } catch { return []; } }
-// ไอเท็มที่ผูกเป็นเหยื่อได้: ไม่ใช่ปลา ไม่ใช่เหยื่อเดิม ไม่ใช่วัตถุดิบปรุงยา
-const linkable = (x) => x.cat !== CATEGORY.id && x.cat !== BAIT_CATEGORY.id && !NO_LINK_CATS.includes(x.cat) && !/^bait_/.test(x.id) && !itemIndex.has(x.id);
+// ไอเท็มที่ผูกเป็นเหยื่อได้: ไม่ใช่ปลา ไม่ใช่เหยื่อเดิม 5 ตัว (bait_*) ไม่ใช่วัตถุดิบปรุงยา · v1.11.1 หมวดเหยื่อตกปลาเลือกได้
+const linkable = (x) => x.cat !== CATEGORY.id && !NO_LINK_CATS.includes(x.cat) && !/^bait_/.test(x.id) && !itemIndex.has(x.id);
 // ชื่อ/รูปของเหยื่อ: ผูกแล้วใช้ของไอเท็มที่ผูก
 function baitLook(b, L) {
   const id = linkOf(b);

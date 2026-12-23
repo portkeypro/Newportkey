@@ -16,3 +16,6 @@
 .pf-price { color: #ffd98a; margin-right: 6px; }
 .pf-nudge { display: flex; align-items: center; gap: 6px; padding: 3px 4px; }
 .pf-nudge span { width: 70px; font-size: 12px; color: #a9a9b0; }
+
+/* v1.11.1 กล่องผูกไอเท็มของเหยื่อ */
+.pf-link { margin: 2px 4px 8px 4px; background: #1b1b1f; border: 1px solid #2c4a6e; border-radius: 10px; padding: 6px; }
