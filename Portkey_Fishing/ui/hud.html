@@ -337,7 +337,7 @@
     else if (shTab === "bait") {
       rows = (SH.baits || []).map((b) => `<div class="it${b.picked ? " picked" : ""}">${picH(b.image, b.icon)}<div class="tx"><b>${escH(b.label)}${b.picked ? ' <span class="tg legend">ใช้อยู่</span>' : ""}</b><small>${escH(b.note)}</small><small>มีอยู่ ${b.owned} ชิ้น</small></div>
         <div class="pr">${b.price}</div><div class="bt"><button data-sh="buy" data-b="${escH(b.id)}" data-n="1" ${SH.money < b.price ? "disabled" : ""}>ซื้อ 1</button><button data-sh="buy" data-b="${escH(b.id)}" data-n="10" ${SH.money < b.price * 10 ? "disabled" : ""}>ซื้อ 10</button>
-        <button class="alt" data-sh="pick" data-b="${b.picked ? "" : escH(b.id)}" ${!b.owned && !b.picked ? "disabled" : ""}>${b.picked ? "เลิกเลือก" : "ใช้ตัวนี้"}</button></div></div>`).join("");
+        <button class="alt" data-sh="pick" data-b="${b.picked ? "" : escH(b.id)}" ${!b.owned && !b.picked ? "disabled" : ""}>${b.picked ? "เลิกเลือก" : "ใช้ตัวนี้"}</button></div></div>`).join("") || `<div class="empty">ร้านนี้ยังไม่มีเหยื่อขาย</div>`;
       ft = `<span>เหวี่ยงเบ็ด 1 ครั้งใช้เหยื่อ 1 ชิ้น · ไม่ได้เลือก = ใช้ตัวดีที่สุดที่มี</span>`;
     } else {
       const total = (SH.fish || []).reduce((a, f) => a + f.price * f.n, 0);
