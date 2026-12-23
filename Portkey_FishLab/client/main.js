@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งผู้เล่น) v1.0.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
+// Portkey_FishLab (ฝั่งผู้เล่น) v1.1.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
 //  ในฉาก: เส้นโค้งทางลอย + 3 จุด (💧 น้ำ สีฟ้า · ⛰ สูงสุด สีขาว · ✋ มือ สีทอง) · คลิกจุด = เลือก
 //  จุดที่เลือก: ลูกศร แดง = หน้า/หลัง · เขียว = ซ้าย/ขวา · น้ำเงิน = ขึ้น/ลง · วงทอง = หันปลา · ล้อเมาส์ = ขนาด
+//  v1.1.0 วงแดงตั้งตรง = ตะแคงปลา · เสียงตามช่วง (หน้า sound.html มองไม่เห็น) · ท่าตอนปลาถึงมือ (LocalPlayer.playClip)
 //  Tab = สลับ 🚶 เดิน กับ 🖱️ คลิก-ลาก · Shift ค้าง = ลากช้า · คลิกขวาค้าง = หมุนกล้อง · Backspace = ยกเลิก
 // =====================================================================
 (() => {
@@ -65,6 +66,10 @@
   const PCOL = { start: { r: 0.3, g: 0.65, b: 1, a: 1 }, peak: WHITE, end: GOLD };
   const SEG = 28, CURVE = 24;
   const ringPt = (c, R, t) => ({ x: c.x + Math.cos(t) * R, y: c.y + Math.sin(t) * R, z: c.z });
+  const RED = { r: 1, g: 0.35, b: 0.35, a: 1 };
+  const faceYaw = () => ((gz.base.yaw || 0) + 90 + (gz.cfg.yaw || 0)) * R2;   // ทิศหัวปลา (แบบเดียวกับฝั่งเซิร์ฟ)
+  // v1.1.0 วงแดง = ตะแคง: วงตั้งตรง ขวางทิศหัวปลา (หมุนรอบแนวตัวปลา)
+  const rollPt = (c, R, t) => { const fy = faceYaw() + Math.PI / 2; return { x: c.x + Math.cos(fy) * Math.cos(t) * R, y: c.y + Math.sin(fy) * Math.cos(t) * R, z: c.z + Math.sin(t) * R }; };
 
   // ---- วาด ----
   function shapeSet(key, opts) {
@@ -110,8 +115,10 @@
     }
     const hotR = gz.hover === "rot" || (gz.drag && gz.drag.ring), colR = hotR ? HOT : GOLD, R = L * 0.75;
     for (let i = 0; i < SEG; i++) line(`ring:${i}`, ringPt(c, R, (i / SEG) * Math.PI * 2), ringPt(c, R, ((i + 1) / SEG) * Math.PI * 2), colR, hotR ? th * 1.3 : th * 0.7);
-    const fy = ((gz.base.yaw || 0) + 90 + (gz.cfg.yaw || 0)) * R2;   // ทิศหัวปลา (แบบเดียวกับฝั่งเซิร์ฟ)
+    const fy = faceYaw();
     line("face", c, { x: c.x + Math.cos(fy) * R, y: c.y + Math.sin(fy) * R, z: c.z }, colR, th * 0.7);
+    const hotS = gz.hover === "roll" || (gz.drag && gz.drag.roll), colS = hotS ? HOT : RED, RS = L * 0.55;
+    for (let i = 0; i < SEG; i++) line(`roll:${i}`, rollPt(c, RS, (i / SEG) * Math.PI * 2), rollPt(c, RS, ((i + 1) / SEG) * Math.PI * 2), colS, hotS ? th * 1.3 : th * 0.7);
   }
 
   // ---- เมาส์: เลือกจุด / ลากลูกศร / ลากวง ----
@@ -130,6 +137,12 @@
         const p2 = project(ringPt(c, R, (i / SEG) * Math.PI * 2), cam, scr);
         if (p2 && prev) { const d = distToSeg(m, prev, p2); if (d < bestD) { bestD = d; best = "rot"; gz.grabT = ((i - 0.5) / SEG) * Math.PI * 2; } }
         prev = p2;
+      }
+      const RS = L * 0.55; let pv = null;
+      for (let i = 0; i <= SEG; i++) {
+        const p2 = project(rollPt(c, RS, (i / SEG) * Math.PI * 2), cam, scr);
+        if (p2 && pv) { const d = distToSeg(m, pv, p2); if (d < bestD) { bestD = d; best = "roll"; gz.grabT = ((i - 0.5) / SEG) * Math.PI * 2; } }
+        pv = p2;
       }
     }
     for (const k of POINTS) {   // จุดอื่น (ไม่ใช่จุดที่เลือก) คลิกได้ถ้าใกล้กว่า 22 px
@@ -157,7 +170,12 @@
     const hit = pick(m); if (!hit) return;
     if (hit.startsWith("pt:")) return select(hit.slice(3));
     const cam = camInfo(), scr = screenSize(), c = center(), c2 = project(c, cam, scr); if (!c2) return;
-    if (hit !== "rot") {
+    if (hit === "roll") {
+      const RS = gz.L * 0.55, t = gz.grabT || 0, eps = 0.05;
+      const a2 = project(rollPt(c, RS, t), cam, scr), b2 = project(rollPt(c, RS, t + eps), cam, scr); if (!a2 || !b2) return;
+      const tx = b2.x - a2.x, ty = b2.y - a2.y, len = Math.hypot(tx, ty); if (len < 0.01) return;
+      gz.drag = { roll: true, m0: m, roll0: gz.cfg.roll || 0, tan: { x: tx / len, y: ty / len }, pxPerRad: Math.max(20, len / eps), g: ringGrab(m, c2, a2, b2, eps) };
+    } else if (hit !== "rot") {
       const t2 = project(add(c, dirs()[hit], gz.L), cam, scr); if (!t2) return;
       gz.drag = { axis: hit, m0: m, start: { ...gz.cfg[gz.sel] }, v: { x: t2.x - c2.x, y: t2.y - c2.y }, L: gz.L };
     } else {
@@ -178,7 +196,8 @@
     } else {
       const along = (m.x - d.m0.x) * d.tan.x + (m.y - d.m0.y) * d.tan.y;
       const deg = (d.g ? ringDelta(d.g, m) : (along / d.pxPerRad) * (180 / Math.PI)) * k;
-      gz.cfg = { ...gz.cfg, yaw: Math.round(wrapDeg(d.yaw0 + deg)) };
+      if (d.roll) gz.cfg = { ...gz.cfg, roll: Math.round(wrapDeg(d.roll0 + deg)) };
+      else gz.cfg = { ...gz.cfg, yaw: Math.round(wrapDeg(d.yaw0 + deg)) };
     }
     push(false); panel(); draw();
   }
@@ -191,11 +210,11 @@
     const now = Date.now();
     if (!force && now - gz.sentAt < 120) { gz.dirty = true; return; }
     gz.sentAt = now; gz.dirty = false;
-    toServer("pkflab:op", { op: "set", v: { [gz.sel]: gz.cfg[gz.sel], yaw: gz.cfg.yaw, scale: gz.cfg.scale } });
+    toServer("pkflab:op", { op: "set", v: { [gz.sel]: gz.cfg[gz.sel], yaw: gz.cfg.yaw, roll: gz.cfg.roll, scale: gz.cfg.scale } });
   }
   function panel() {
     if (!gz || gz.view === null || !gz.ready) return;
-    Web.emit(gz.view, "g:state", { defaults: gz.defaults || null, cfg: gz.cfg, sel: gz.sel, models: gz.models, eases: gz.eases, walk: !!gz.walk, hover: gz.hover || "", drag: !!gz.drag, cam: !!gz.camLook, playing: !!gz.playing });
+    Web.emit(gz.view, "g:state", { defaults: gz.defaults || null, cfg: gz.cfg, sel: gz.sel, models: gz.models, eases: gz.eases, walk: !!gz.walk, hover: gz.hover || "", drag: !!gz.drag, cam: !!gz.camLook, playing: !!gz.playing, setId: gz.setId, sets: gz.sets || [], poses: gz.poses || [], soundFiles: gz.soundFiles || [] });
   }
 
   // ---- 🚶 เดิน / 🖱️ คลิก-ลาก ----
@@ -238,6 +257,7 @@
     gz.eases = d.eases || gz.eases || ["line", "slow", "hang"];
     gz.playing = !!d.playing;
     if (d.defaults) gz.defaults = d.defaults;
+    for (const k of ["setId", "sets", "poses", "soundFiles"]) if (d[k] !== undefined) gz[k] = d[k];
   }
   function start(d) {
     if (gz) { apply(d); panel(); draw(); return; }
@@ -304,11 +324,41 @@
     Events.emit("portkey:uiOpen", false);
   }
 
+  // ---- v1.1.0 เสียง + ท่าตอนถึงมือ ----
+  let snd = null, sndReady = false, sndQueue = [];
+  function playSound(s) {
+    if (!s || !s.file) return;
+    if (snd === null) {
+      try { snd = Web.createView(`fw://resources/${RES}/ui/sound.html`, { focus: false, zIndex: 1 }); } catch (e) { snd = null; return console.warn(`[${RES}] sound view:`, e && e.message ? e.message : e); }
+      const id = snd;
+      Web.on(id, "s:ready", () => { if (snd !== id) return; sndReady = true; for (const q of sndQueue.splice(0)) Web.emit(id, "s:play", q); });
+      Web.on(id, "s:err", (raw) => { const d = parse(raw) || {}; console.warn(`[${RES}] sound ${d.file}: ${d.msg}`); });
+    }
+    const q = { file: s.file, vol: s.vol };
+    if (sndReady) { try { Web.emit(snd, "s:play", q); } catch { /* ไม่เป็นไร */ } } else { sndQueue.push(q); if (sndQueue.length > 6) sndQueue.shift(); }
+  }
+  let poseTimer = null;
+  function playPose(ps) {
+    if (!ps || !ps.in) return;
+    if (poseTimer) { clearTimeout(poseTimer); poseTimer = null; }
+    try { LocalPlayer.playClip(ps.in, { loop: false }); } catch (e) { return console.warn(`[${RES}] pose:`, e && e.message ? e.message : e); }
+    const ms = Math.max(800, Number(ps.ms) || 0);
+    if (ps.loop) poseTimer = setTimeout(() => { try { LocalPlayer.playClip(ps.loop, { loop: true }); } catch { /* ข้าม */ } poseTimer = setTimeout(stopPose, Math.max(0, ms - 700)); }, 700);
+    else poseTimer = setTimeout(stopPose, Math.max(ms, 1500));
+  }
+  function stopPose() { poseTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  Events.on("pkflab:moment", (raw) => { const d = parse(raw) || {}; if (d.sound) playSound(d.sound); if (d.pose) playPose(d.pose); });
+
   Events.on("pkflab:giz", (raw) => { const d = parse(raw) || {}; if (d.on && d.base && d.cfg) start(d); else stop(); });
   Events.on("pkflab:notify", (raw) => {
     const d = parse(raw) || {}; if (!d.msg) return;
     if (gz && gz.view !== null && gz.ready) { try { Web.emit(gz.view, "g:toast", { msg: d.msg }); return; } catch { /* ใช้ notify */ } }
     notify(d.msg);
   });
-  Events.on("resourceStop", (name) => { if (name === RES) stop(); });
+  Events.on("resourceStop", (name) => {
+    if (name !== RES) return;
+    stop();
+    if (poseTimer) { clearTimeout(poseTimer); stopPose(); }
+    if (snd !== null) { try { Web.destroyView(snd); } catch { /* ปิดไปแล้ว */ } snd = null; }
+  });
 })();

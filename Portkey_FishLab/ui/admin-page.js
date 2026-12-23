@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_FishLab v1.0.0: หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_FishLab v1.1.0: หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN (sixski-admin v1.9.1+)
+// v1.1.0 รายชื่อชุด (กด = เลือกชุดที่ใช้ / ปรับ / เล่นดู) · ท่าตอนถึงมือ · เสียง
 // ปุ่มหลัก: 🎯 เริ่มปรับในเกม (ลากลูกศรในฉาก) · ▶ เล่นดู (ปลาลอยตรงหน้า) · เลือกปลาแบบ A/B/C
 // =====================================================================
 (() => {
@@ -16,16 +17,21 @@
     return `<div class="fl">
       ${X.worldObject ? "" : `<div class="fl-warn">⚠️ เซิร์ฟไม่มีคำสั่งวางของในโลก (WorldObject) · ปลาไม่ขึ้น</div>`}
       <div class="fl-tip">ตัวทดลองนี้<b>แยกจากระบบตกปลา</b> ปรับเล่นได้เลย ระบบตกปลาจริงไม่เปลี่ยน<br>ยืนริมน้ำ <b>หันหน้าเข้าน้ำ</b> แล้วกด 🎯 เพื่อลากจุดในเกม</div>
-      ${SX.row(`data-fl="edit"`, `<span class="ic">🎯</span>`, "เริ่มปรับในเกม", "ลากลูกศร 3 จุด · วงทองหันปลา · ล้อเมาส์ขนาด", `<span class="ch">›</span>`)}
+      <div class="sec h">📚 ชุด <span class="fl-sub">กดเพื่อเลือกชุดที่จะปรับและเล่นดู</span></div>
+      <div class="fl-chips">${(X.sets || []).map((x) => `<span class="fl-chip${x.id === X.cur ? " on" : ""}" data-fl="pick" data-id="${esc(x.id)}">${esc(x.name)} <small>· ${esc(x.model)} ×${esc(x.scale)}</small></span>`).join("")}</div>
+      <div class="fl-tip">สร้างชุดใหม่ / เปลี่ยนชื่อ / ลบชุด ได้ในแผงขวาตอนปรับในเกมค่ะ</div>
+      ${SX.row(`data-fl="edit"`, `<span class="ic">🎯</span>`, `เริ่มปรับในเกม · ${esc(X.curName || "")}`, "ลากลูกศร 3 จุด · วงทองหันปลา · ล้อเมาส์ขนาด", `<span class="ch">›</span>`)}
       ${SX.row(`data-fl="play"`, `<span class="ic">▶</span>`, "เล่นดู", "ปลาลอยจากน้ำมาที่มือ ตรงหน้าคุณ 1 รอบ", `<span class="ch">›</span>`)}
       <div class="sec h">🐟 ปลา</div>
       <div class="fl-chips">${X.models.map((m) => `<span class="fl-chip${c.model === m ? " on" : ""}" data-fl="model" data-v="${esc(m)}">แบบ ${esc(m)}</span>`).join("")}</div>
-      <div class="sec h">📍 ค่าที่บันทึกไว้</div>
+      <div class="sec h">📍 ค่าของชุด "${esc(X.curName || "")}"</div>
       ${SX.row("", `<span class="ic">💧</span>`, "จุดโผล่จากน้ำ", esc(pt(c.start)), "")}
       ${SX.row("", `<span class="ic">⛰</span>`, "จุดสูงสุด", esc(pt(c.peak)), "")}
       ${SX.row("", `<span class="ic">✋</span>`, "จุดถึงมือ", esc(pt(c.end)), "")}
       ${SX.row("", `<span class="ic">⏱</span>`, `ลอย ${(c.ms / 1000).toFixed(1)} วิ · ${esc(EASE[c.ease] || c.ease)}`, `ค้าง ${c.hang} · ดิ้นส่าย ${c.wiggle}° · ลื่น ${c.stepMs} ms`, "")}
       ${SX.row("", `<span class="ic">🔄</span>`, `ขนาด ×${c.scale}`, `ก้ม ${c.pitch}° · ตะแคง ${c.roll}° · หัน ${c.yaw}°`, "")}
+      ${SX.row("", `<span class="ic">🙌</span>`, "ท่าตอนถึงมือ", esc(c.pose === "custom" ? (c.poseClip ? "ท่าที่พิมพ์เอง" : "พิมพ์เอง (ยังว่าง)") : ((X.poses || []).find((x) => x.id === (c.pose || "")) || { label: "ไม่ใช้ท่า" }).label) + ` · ค้าง ${(c.holdMs / 1000).toFixed(1)} วิ`, "")}
+      ${SX.row("", `<span class="ic">🔊</span>`, "เสียง", ["start", "peak", "end"].map((k) => `${{ start: "💦", peak: "💨", end: "✨" }[k]} ${esc((c.sounds && c.sounds[k] && c.sounds[k].file) || "-")}`).join(" · "), "")}
       ${SX.row(`data-fl="reset"`, `<span class="ic">↩</span>`, "กลับเป็นค่าเริ่มต้น", "ล้างค่าที่ปรับทั้งหมด", `<span class="ch">›</span>`)}
       <div class="fl-tip">เช็กในเกม: พิมพ์ <b>/fishlabcheck</b> · ปรับ: <b>/fishlab</b> · เล่นดู: <b>/fishlabplay</b></div>
     </div>`;
@@ -36,6 +42,7 @@
     const a = el.dataset.fl;
     if (a === "edit") { act("edit"); return true; }
     if (a === "play") { act("play"); return true; }
+    if (a === "pick") { act("pick", { id: el.dataset.id }); return true; }
     if (a === "model") { act("model", { v: el.dataset.v }); return true; }
     if (a === "reset") { act("reset"); return true; }
     return false;

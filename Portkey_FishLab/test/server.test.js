@@ -81,7 +81,7 @@ const ADMIN = { A1: ["Portkey_FishLab.lab"] };
 
 test("โหลดได้ บอกเวอร์ชัน ลงทะเบียนสิทธิ์และหน้าแอดมิน", (dir) => {
   const w = makeWorld(dir, { perms: ADMIN });
-  assert.ok(w.logs.some((l) => l.includes("v1.0.0 ready")), w.logs.join("|"));
+  assert.ok(w.logs.some((l) => l.includes("v1.1.0 ready")), w.logs.join("|"));
   assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_FishLab");
   assert.strictEqual(w.page().id, "fishlab");
   assert.strictEqual(w.page().name, "🧪 ทดลองปลาลอย");
@@ -95,7 +95,7 @@ test("ค่าเริ่มต้น + api ให้ resource อื่นอ
   deq(c.start, { f: 400, r: 0, u: -60 });
   deq(c.end, { f: 70, r: 0, u: 60 });
   assert.strictEqual(c.model, "A");
-  assert.strictEqual(w.api().version, "1.0.0");
+  assert.strictEqual(w.api().version, "1.1.0");
   assert.ok(w.api().modelPath("B").endsWith("SM_Troll_Camp_Fish_B.SM_Troll_Camp_Fish_B"));
   c.model = "Z"; assert.strictEqual(w.api().config().model, "A", "คืนสำเนา ไม่ใช่ตัวจริง");
 });
@@ -212,7 +212,7 @@ test("💾 บันทึก: เขียนไฟล์ ปิดโหมด
   assert.strictEqual(last(p, "pkflab:giz").on, false);
   assert.strictEqual(last(p, "sixski:reopen").page, "fishlab");
   assert.ok(!w.WO.objs.has("pkflab_prev_1"));
-  const f = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  const f = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).sets[0];
   deq(f.end, { f: 90, r: -10, u: 80 }); assert.strictEqual(f.ms, 3200); assert.strictEqual(f.wiggle, 12);
   const w2 = makeWorld(dir);
   assert.strictEqual(w2.api().config().ms, 3200);
@@ -255,7 +255,7 @@ test("หน้าแอดมิน: ไม่มีสิทธิ์ทำไ
   assert.strictEqual(w.page().act(p, "set", { k: "start", v: {} }), null, "ตั้งจุดจากหน้าแอดมินไม่ได้ (ต้องลากในเกม)");
   w.page().act(p, "set", { k: "hang", v: 0.4 });
   const st = w.page().state(p);
-  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.0.0");
+  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.1.0");
   assert.strictEqual(st.path.length, 13);
   assert.strictEqual(w.page().act(p, "play", {}).ok, true);
   assert.ok([...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_1_")));
@@ -265,7 +265,7 @@ test("หน้าแอดมิน: ไม่มีสิทธิ์ทำไ
   assert.strictEqual(w.page().state(p).cfg.model, "A");
   assert.ok(w.apis["sixski-admin"].refreshed > 0);
   w.flush();
-  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).model, "A");
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).sets[0].model, "A");
 });
 
 test("ไม่มี WorldObject: เล่นดูบอกเหตุ ไม่พัง", (dir) => {
@@ -284,7 +284,7 @@ test("/fishlabcheck เป็นภาษาอังกฤษล้วน (แ�
   const p = w.addPlayer(1, "A1");
   w.command(p, "fishlabcheck");
   assert.ok(p.chats.length >= 6);
-  assert.ok(p.chats[0].includes("Portkey_FishLab v1.0.0"));
+  assert.ok(p.chats[0].includes("Portkey_FishLab v1.1.0"));
   for (const c of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(c), c);
   w.command(p, "fishlabplay");
   assert.ok(p.chats.some((c) => c.includes("Fish leap played")));
@@ -339,6 +339,144 @@ test("restart เมนูแอดมิน = หน้า 🧪 กลับม
   assert.strictEqual(w.WO.objs.size, 0);
   assert.strictEqual(last(p, "pkflab:giz").on, false);
   assert.strictEqual(w.apis["sixski-admin"].unreg, "fishlab");
+});
+
+// ---------------- v1.1.0 ----------------
+test("ไฟล์ของ 1.0.0 (ค่าชุดเดียว) = ชุดแรก ไม่หาย", (dir) => {
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ model: "C", scale: 2.2, ms: 4000, start: { f: 500, r: 0, u: -50 } }));
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  const st = w.page().state(p);
+  assert.strictEqual(st.sets.length, 1); assert.strictEqual(st.sets[0].name, "ชุด 1");
+  assert.strictEqual(st.cfg.model, "C"); assert.strictEqual(st.cfg.scale, 2.2); assert.strictEqual(st.cfg.start.f, 500);
+  assert.strictEqual(st.cfg.pose, ""); assert.strictEqual(st.cfg.holdMs, 600);
+});
+
+test("ชุด: ＋ ชุดใหม่ (คัดลอกค่าที่ปรับ) · เลือกชุด · เปลี่ยนชื่อ · บันทึกทับชุดที่เลือก", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "set", v: { scale: 0.8 } });
+  w.client("pkflab:op", p, { op: "setNew", v: "A เล็ก" });
+  let g = last(p, "pkflab:giz");
+  assert.strictEqual(g.sets.length, 2); assert.strictEqual(g.sets[1].name, "A เล็ก"); assert.strictEqual(g.setId, "s2");
+  w.client("pkflab:op", p, { op: "set", v: { scale: 3 } });
+  w.client("pkflab:op", p, { op: "setNew", v: "A ใหญ่" });
+  w.client("pkflab:op", p, { op: "setPick", v: "s2" });
+  g = last(p, "pkflab:giz");
+  assert.strictEqual(g.cfg.scale, 0.8, "ชุด A เล็ก ขนาด 0.8");
+  assert.ok(w.WO.objs.get("pkflab_prev_1"), "ปลาตัวอย่างเปลี่ยนตามชุด");
+  w.client("pkflab:op", p, { op: "setRename", v: "  A จิ๋ว<b>  " });
+  assert.strictEqual(last(p, "pkflab:giz").sets[1].name, "A จิ๋วb");
+  w.client("pkflab:op", p, { op: "set", v: { ms: 1800 } });
+  w.client("pkflab:op", p, { op: "save" });
+  const f = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
+  assert.strictEqual(f.sets.length, 3); assert.strictEqual(f.cur, "s2");
+  assert.strictEqual(f.sets[1].ms, 1800); assert.strictEqual(f.sets[1].scale, 0.8);
+  assert.strictEqual(f.sets[0].ms, 2500, "ชุดแรกไม่โดนทับ"); assert.strictEqual(f.sets[2].scale, 3);
+  assert.strictEqual(w.api().config("A ใหญ่").scale, 3);
+  assert.strictEqual(w.api().config().ms, 1800, "ชุดที่เลือกอยู่");
+  assert.strictEqual(w.api().sets().length, 3);
+  assert.strictEqual(w.api().config("ไม่มีชุดนี้"), null);
+});
+
+test("ชุด: ลบได้ แต่ต้องเหลืออย่างน้อย 1 ชุด", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "setDel" });
+  assert.ok(last(p, "pkflab:notify").msg.includes("อย่างน้อย 1 ชุด"));
+  w.client("pkflab:op", p, { op: "setNew", v: "C ใหญ่" });
+  w.client("pkflab:op", p, { op: "setDel" });
+  const g = last(p, "pkflab:giz");
+  assert.strictEqual(g.sets.length, 1); assert.strictEqual(g.setId, "s1");
+  assert.strictEqual(w.page().state(p).cur, "s1");
+});
+
+test("หน้าแอดมิน: กดชุด = เลือกชุดนั้น (เล่นดู/ปรับ ใช้ชุดนั้น)", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "model", v: "C" });
+  w.client("pkflab:op", p, { op: "setNew", v: "C" });
+  w.client("pkflab:op", p, { op: "cancel" });
+  assert.strictEqual(w.page().act(p, "pick", { id: "s1" }).ok, true);
+  assert.strictEqual(w.page().state(p).cfg.model, "A");
+  assert.strictEqual(w.page().act(p, "pick", { id: "s9" }), null);
+  w.page().act(p, "pick", { id: "s2" });
+  w.page().act(p, "edit", {});
+  assert.strictEqual(last(p, "pkflab:giz").setId, "s2");
+  assert.strictEqual(last(p, "pkflab:giz").cfg.model, "C");
+  w.page().act(p, "set", { k: "ms", v: 3000 });
+  assert.strictEqual(w.api().config("s2").ms, 3000);
+  assert.strictEqual(w.api().config("s1").ms, 2500);
+});
+
+test("เสียง + ท่า: ส่งตอนโผล่จากน้ำ ผ่านจุดสูงสุด ถึงมือ · ปลาค้างที่มือตามเวลาที่ตั้ง", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  const files = last(p, "pkflab:giz").soundFiles;
+  assert.ok(files.includes("sound-effect-3006.mp3") && files.includes("sound-effect-3007.mp3"), files.join(","));
+  w.client("pkflab:op", p, { op: "set", v: { ms: 1000, stepMs: 50, ease: "line", holdMs: 2000, pose: "examine",
+    sounds: { start: { file: "sound-effect-3006.mp3", vol: 0.5 }, peak: { file: "../evil.mp3", vol: 9 }, end: { file: "sound-effect-3007.mp3", vol: 1 } } } });
+  p.sent.length = 0;
+  w.client("pkflab:op", p, { op: "play" });
+  const ms = () => p.sent.filter(([ev]) => ev === "pkflab:moment").map(([, d]) => d);
+  deq(ms()[0], { k: "start", sound: { file: "sound-effect-3006.mp3", vol: 0.5 } });
+  w.run(10);
+  assert.strictEqual(ms().length, 1, "จุดสูงสุดไม่มีเสียง (ชื่อไฟล์ไม่ผ่าน) = ไม่ส่ง");
+  w.run(10);
+  const end = ms()[1];
+  assert.strictEqual(end.k, "end"); assert.strictEqual(end.sound.file, "sound-effect-3007.mp3");
+  assert.ok(end.pose.in.includes("ExamineQuaffle_Tr_Base2Examine")); assert.ok(end.pose.loop.endsWith("HUM_STN_Vendor_ExamineQuaffle_anm"));
+  assert.strictEqual(end.pose.ms, 2000);
+  w.run(39);
+  assert.ok([...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_")), "ยังค้างที่มือ (2 วิ = 40 ก้าว)");
+  w.run(2);
+  assert.ok(![...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_")), "หมดเวลาค้าง ปลาหาย");
+  w.client("pkflab:op", p, { op: "set", v: { sounds: { peak: { file: "sound-effect-3006.mp3", vol: 0.3 } } } });
+  p.sent.length = 0;
+  w.client("pkflab:op", p, { op: "play" });
+  w.run(10);
+  assert.ok(ms().some((d) => d.k === "peak" && d.sound.vol === 0.3), JSON.stringify(ms()));
+});
+
+test("ท่า: ▶ ลองท่า · พิมพ์ชื่อท่าเอง (ต้องเป็น /Game/... เท่านั้น)", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "pose" });
+  assert.ok(last(p, "pkflab:notify").msg.includes("ยังไม่ได้เลือกท่า"));
+  w.client("pkflab:op", p, { op: "set", v: { pose: "cheer" } });
+  w.client("pkflab:op", p, { op: "pose" });
+  const m = last(p, "pkflab:moment");
+  assert.strictEqual(m.k, "pose"); assert.ok(m.pose.in.includes("Cheer_2Hands_v02")); assert.strictEqual(m.pose.loop, ""); assert.strictEqual(m.pose.ms, 1500);
+  w.client("pkflab:op", p, { op: "set", v: { pose: "custom", poseClip: "javascript:alert(1)" } });
+  w.client("pkflab:op", p, { op: "set", v: { pose: "nope" } });
+  w.client("pkflab:op", p, { op: "save" });
+  let c = w.api().config(); assert.strictEqual(c.pose, "custom"); assert.strictEqual(c.poseClip, "");
+  assert.strictEqual(w.api().pose(), null, "พิมพ์เองแต่ยังว่าง = ไม่เล่นท่า");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "set", v: { poseClip: "/Game/Animation/Human/Hu_BM_Loot_PickUp_anm.Hu_BM_Loot_PickUp_anm" } });
+  w.client("pkflab:op", p, { op: "save" });
+  c = w.api().config(); assert.ok(c.poseClip.endsWith("Hu_BM_Loot_PickUp_anm"));
+  assert.ok(w.api().pose().in.endsWith("Hu_BM_Loot_PickUp_anm"));
+  assert.ok(w.page().state(p).poses.some((x) => x.id === "custom"));
+});
+
+test("/fishlabcheck ยังเป็นอังกฤษล้วน แม้ชื่อชุดเป็นภาษาไทย", (dir) => {
+  const w = makeWorld(dir, { perms: ADMIN });
+  const p = w.addPlayer(1, "A1");
+  w.command(p, "fishlab");
+  w.client("pkflab:op", p, { op: "setNew", v: "ปลาใหญ่มาก" });
+  w.client("pkflab:op", p, { op: "set", v: { pose: "accio", sounds: { end: { file: "sound-effect-3007.mp3", vol: 1 } } } });
+  w.client("pkflab:op", p, { op: "save" });
+  w.command(p, "fishlabcheck");
+  for (const c of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(c), c);
+  assert.ok(p.chats.some((c) => c.includes("Sets: 2 - current s2")));
+  assert.ok(p.chats.some((c) => c.includes("Hand pose: accio")));
+  assert.ok(p.chats.some((c) => c.includes("hand sound-effect-3007.mp3")));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
