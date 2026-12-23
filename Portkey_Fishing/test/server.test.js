@@ -134,7 +134,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.11.1 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.11.2 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -392,7 +392,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.11.1"));
+  assert.ok(t.includes("Portkey_Fishing v1.11.2"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1186,7 +1186,7 @@ test("v1.11.0 bait linked to a bag item: shop sells it, cast uses old bait first
   const w = makeWorld(DIR, { perms: ADMIN_PERMS, character: makeCharacter(), worldObject: makeObjects(), noBait: true });
   const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
   const b = w.bag();
-  b.ensureCategory({ id: "food", label: "อาหาร", icon: "🍞" }); b.registerItem("bread", { label: "ขนมปัง", icon: "🍞", category: "food" });
+  b.ensureCategory({ id: "food", label: "อาหาร", icon: "🍞" }); b.registerItem("bread", { label: "ขนมปัง", icon: "🍞", image: "img/items/bread.webp", category: "food" });
   b.ensureCategory({ id: "potioning", label: "วัตถุดิบปรุงยา", icon: "🌿" }); b.registerItem("ing_lacewing", { label: "แมลงปีกลูกไม้", icon: "🪰", category: "potioning" });
   const st = w.page().state(adm);
   assert.ok(st.bagItems.some((x) => x[0] === "bread"), "bread pickable");
@@ -1198,12 +1198,14 @@ test("v1.11.0 bait linked to a bag item: shop sells it, cast uses old bait first
   assert.ok(w.admin(adm, "baitLink", { id: "flobber", item: "bread" }).error.includes("แมลงปีกลูกไม้"), "one item = one bait");
   const s2 = w.page().state(adm).baits.find((x) => x.id === "lacewing");
   assert.strictEqual(s2.link, "bread"); assert.strictEqual(s2.linkLabel, "ขนมปัง");
+  assert.strictEqual(s2.linkImage, "fw://resources/Portkey_Bag/ui/img/items/bread.webp", "v1.11.2 bag picture opens via fw://");
   // ร้านขายไอเท็มที่ผูก
   w.admin(adm, "shopAdd", { type: "bait" });
   const p = w.addPlayer(makePlayer(2, "acc2", "Ron", { x: 150, y: 0, z: 0 }));
   b.addMoney(p, 100);
   w.client("pkfish:shopOpen", p, { id: "p1" });
   assert.strictEqual(p.last("pkfish:shop").baits[0].label, "ขนมปัง");
+  assert.strictEqual(p.last("pkfish:shop").baits[0].image, "fw://resources/Portkey_Bag/ui/img/items/bread.webp");
   w.client("pkfish:shopAct", p, { id: "p1", op: "buy", bait: "lacewing", n: 2 });
   assert.strictEqual(b.count(p, "bread"), 2); assert.strictEqual(b.count(p, "bait_lacewing"), 0);
   // เหยื่อเดิมที่มีอยู่ใช้ก่อน แล้วค่อยใช้ไอเท็มที่ผูก

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.1 — ตกปลาด้วยการร่ายเวท
+// Portkey_Fishing (ฝั่งเซิร์ฟเวอร์)  v1.11.2 — ตกปลาด้วยการร่ายเวท
 // - ยืนที่จุดตกปลา (แอดมินตั้งด้วย /fishspot) แล้วร่ายเวทอะไรก็ได้ = เหวี่ยงเบ็ด
 // - รอ 5-15 วินาที ปลากินเหยื่อ → ร่ายอีกครั้งภายใน 3 วินาที = เกี่ยวเบ็ดติด · ร่ายก่อนปลากิน = ปลาตกใจหนี · ช้าไป = ปลาหลุด
 // - v1.1.0 มินิเกมดึงปลา: หลอดแนวนอน ลากเมาส์ให้วงแสงครอบปลา จนแถบดึงเต็ม (เซิร์ฟสุ่มปลาเอง + เช็กเวลาเล่นกันโกง)
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.11.1";
+const VERSION = "1.11.2";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -532,10 +532,11 @@ function bagList() {
   const B = bag();
   try {
     if (!B || typeof B.items !== "function") return [];
-    const base = B.imageBase || `/${BAG}/ui/`;
+    // v1.11.2 รูปของกระเป๋าเปิดผ่าน fw:// (แบบเดียวกับ imgUrl ของ Portkey_Bag และรูปปลาของเรา) · "/Portkey_Bag/ui/" เปิดไม่ได้ในหน้าเกม
+    const base = `fw://resources/${BAG}/ui/`;
     return (B.items() || []).filter((x) => x && LINK_RX.test(String(x.id || ""))).map((x) => ({
       id: String(x.id), label: str(x.label, 40, String(x.id)), icon: str(x.icon, 8, "📦"), cat: String(x.category || "other"),
-      image: x.image ? (/^([a-z][a-z0-9+.-]*:|\/)/i.test(x.image) ? String(x.image) : base + x.image) : "",
+      image: x.image ? (/^[a-z][a-z0-9+.-]*:/i.test(x.image) ? String(x.image) : base + String(x.image).replace(/^\/+/, "")) : "",
     }));
   } catch { return []; }
 }
