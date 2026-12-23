@@ -227,7 +227,7 @@ test("ไม่ได้ตั้งท่าเข้าโต๊ะ: เปิ
 test("ui/admin-page.js ไม่มี syntax error และลงทะเบียนหน้า potion", () => {
   const js = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
   const reg = {};
-  const ctx = { window: { SX: { esc: (x) => String(x), act: () => {}, registerPage: (id, def) => { reg[id] = def; }, row: (...a) => a.join(""), sw: () => "", renderAll: () => {} } } };
+  const ctx = { document: { addEventListener: () => {} }, window: { SX: { esc: (x) => String(x), act: () => {}, registerPage: (id, def) => { reg[id] = def; }, row: (...a) => a.join(""), sw: () => "", renderAll: () => {} } } };
   vm.createContext(ctx); vm.runInContext(js, ctx);
   assert.ok(reg.potion, "registered");
   assert.ok(reg.potion.render().includes("กำลังโหลด"));

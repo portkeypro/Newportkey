@@ -18,13 +18,14 @@
 //   รายชื่อเอฟเฟคดึงจากเกม (Fx.catalog) เลือกในแท็บ 🫧 เอฟเฟค หรือ /potionfx · ถ้ายังไม่เลือก เลือกตัวที่ชื่อเกี่ยวกับหม้อ/น้ำเดือดให้เอง
 // - v1.14.0 เก็บวัตถุดิบ 5 อย่างในแมพ (จุดเดิมของเกม) เก็บแล้วย้ายที่ · โต๊ะใช้ผลผลิตฟาร์ม/ของดรอปดันเจียนแทนได้ · /potionforage
 // - v1.15.0 ไม่ใช้เหยื่อตกปลาปรุงยาแล้ว (เลือกไอเท็มเองได้) · ของในแมพเกิดเป็นกอ 3–4 อัน
+// - v1.16.0 ผูกตัวยาแต่ละสูตรกับไอเท็มในกระเป๋าได้ (แท็บ 📜 สูตร › 🔗 ไอเท็ม) · ยาขวดเดิมยังดื่มได้
 // ข้อมูล: data\Portkey_Potion\ (config.json, players.json)
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 // v1.12.0 ยาแก้พิษ (effects.cure): ดื่มแล้วหายจากพิษหีบต้องคำสาปของ Portkey_Treasure
 function curePoison(p) { try { const t = Exports.get("Portkey_Treasure", "api"); return !!(t && typeof t.cure === "function" && t.cure(p)); } catch { return false; } }
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
@@ -278,8 +279,11 @@ function cleanConfig(raw) {
     const e = r.effects && typeof r.effects === "object" ? r.effects : {};
     return { id: String(r.id), label: str(r.label, 40, r.id), en: str(r.en, 40, r.id), icon: str(r.icon, 8, "🧪"), desc: str(r.desc, 80),
       secs: int(r.secs, 0, 86400, 60), yield: int(r.yield, 1, 99, 1), ings: ingsOut,
-      effects: { heal: int(e.heal, 0, 1000000, 0), mana: int(e.mana, -100000, 100000, 0), energy: int(e.energy, -100, 100, 0), ...(e.cure ? { cure: 1 } : {}) }, off: !!r.off };
+      effects: { heal: int(e.heal, 0, 1000000, 0), mana: int(e.mana, -100000, 100000, 0), energy: int(e.energy, -100, 100, 0), ...(e.cure ? { cure: 1 } : {}) }, off: !!r.off, ...(ID_RX.test(String(r.item || "")) ? { item: String(r.item) } : {}) };
   }).filter((r) => Object.keys(r.ings).length);
+  // v1.16.0 ไอเท็มที่ผูกกับตัวยา: 1 ไอเท็มต่อ 1 สูตร (ไฟล์แก้มือแล้วซ้ำ = สูตรหลังกลับไปใช้ขวดของระบบ)
+  const linked = new Set(c.recipes.map((r) => `potion_${r.id}`));
+  for (const r of c.recipes) { if (!r.item) continue; if (linked.has(r.item)) delete r.item; else linked.add(r.item); }
   // ลบ id สถานีซ้ำ
   const seen = new Set();
   for (const s of c.stations) { let id = s.id, n = 1; while (seen.has(id)) id = `${s.id}_${++n}`; s.id = id; seen.add(id); }
@@ -352,8 +356,14 @@ function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a &
 
 const ingById = (id) => config.ingredients.find((g) => g.id === id) || null;
 const recipeById = (id) => config.recipes.find((r) => r.id === id) || null;
-const potionItemOf = (id) => `potion_${id}`;
-const recipeOfItem = (itemId) => config.recipes.find((r) => potionItemOf(r.id) === itemId) || null;
+// v1.16.0 ตัวยา 1 สูตรมีไอเท็มได้ 2 ชิ้น: ขวดของระบบ (potion_<id> มีเสมอ ขวดเก่าของผู้เล่นยังดื่มได้) และไอเท็มที่แอดมินผูก (recipe.item)
+const ownPotionOf = (id) => `potion_${id}`;
+const potionItemOf = (id) => { const r = recipeById(id); return (r && r.item) || ownPotionOf(id); };
+const recipeOfItem = (itemId) => config.recipes.find((r) => r.item === itemId || ownPotionOf(r.id) === itemId) || null;
+const potionImg = (id, imgs) => imgs.get(potionItemOf(id)) || imgs.get(ownPotionOf(id)) || "";
+// ไอเท็มที่ผูกถูกลบออกจากกระเป๋าแล้ว = ใช้ขวดของระบบแทน (ยาไม่ค้างในหม้อ)
+function potionGone(r) { if (!r.item) return false; try { const L = bag().items(); return Array.isArray(L) && !L.some((x) => x.id === r.item); } catch { return false; } }
+const potionGiveId = (r) => (potionGone(r) ? ownPotionOf(r.id) : potionItemOf(r.id));
 const countOf = (p, itemId) => { try { const B = bag(); return B ? B.count(p, itemId) || 0 : 0; } catch { return 0; } };
 // v1.14.0 วัตถุดิบ 1 อย่างนับรวมไอเท็มที่ใช้แทนกันได้ (ใช้ชิ้นหลักก่อน)
 // v1.15.0 เหยื่อตกปลา (Portkey_Fishing) ไม่ใช้ปรุงยา · วัตถุดิบที่ยังชี้ไปที่เหยื่อ = ยังไม่ได้เลือกไอเท็ม
@@ -432,8 +442,8 @@ function registerItems() {
       }
       for (const r of config.recipes) {
         const fx = effectText(r.effects);
-        const cur = typeof B.items === "function" ? B.items().find((x) => x.id === potionItemOf(r.id)) : null;
-        B.registerItem(potionItemOf(r.id), { label: r.label, icon: r.icon, image: pickIcon(cur ? cur.image : "", ourIcon("pot", r.id)), category: POTION_CATEGORY.id, weight: config.potionWeight, maxStack: 20,
+        const cur = typeof B.items === "function" ? B.items().find((x) => x.id === ownPotionOf(r.id)) : null;
+        B.registerItem(ownPotionOf(r.id), { label: r.label, icon: r.icon, image: pickIcon(cur ? cur.image : "", ourIcon("pot", r.id)), category: POTION_CATEGORY.id, weight: config.potionWeight, maxStack: 20,
           desc: `${r.en}${r.desc ? ` · ${r.desc}` : ""}${fx ? ` · ดื่มแล้ว ${fx}` : ""} (คลิกขวา › ดื่ม)`.slice(0, 200), managedBy: RES });
       }
       itemsReady = true;
@@ -639,7 +649,7 @@ function tagList() {
       if (!st) continue;
       const x = recipeById(b.recipe);
       const key = `${st.id}#${potOfBrew(st, b)}`, L = by.get(key) || [];
-      L.push({ label: x ? x.label : String(b.recipe), icon: x ? x.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", who: String(r.name || ""), left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) });
+      L.push({ label: x ? x.label : String(b.recipe), icon: x ? x.icon : "🧪", img: potionImg(b.recipe, imgs), who: String(r.name || ""), left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) });
       by.set(key, L);
     }
   }
@@ -680,8 +690,8 @@ function uiData(p, st) {
   const R = rec(p), t = now(), imgs = itemImages();
   return {
     station: st ? { id: st.id, name: st.name } : null, max: config.maxBrews, pos: cleanPos(R.uiPos), sfx: config.sfx,
-    recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r, imgs); return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", desc: r.desc, cat: catOf(r), secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
-    brews: R.brews.map((b, i) => { const r = recipeById(b.recipe); return { i, recipe: b.recipe, label: r ? r.label : b.recipe, icon: r ? r.icon : "🧪", img: imgs.get(potionItemOf(b.recipe)) || "", qty: b.qty, left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) }; }),
+    recipes: config.recipes.filter((r) => !r.off).map((r) => { const ings = ingView(p, r, imgs); return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: potionImg(r.id, imgs), desc: r.desc, cat: catOf(r), secs: r.secs, yield: r.yield, fx: effectText(r.effects), ings, can: ings.every((x) => x.have >= x.need) }; }),
+    brews: R.brews.map((b, i) => { const r = recipeById(b.recipe); return { i, recipe: b.recipe, label: r ? r.label : b.recipe, icon: r ? r.icon : "🧪", img: potionImg(b.recipe, imgs), qty: b.qty, left: Math.max(0, Math.ceil((b.end - t) / 1000)), total: Math.max(1, Math.round((b.end - b.start) / 1000)) }; }),
   };
 }
 const openUi = new Map(); // player.id -> station.id
@@ -743,11 +753,11 @@ function collect(p) {
     if (b.end > t) return true;
     const r = recipeById(b.recipe);
     if (!r) return false; // สูตรถูกลบไปแล้ว
-    const res = B.give(p, potionItemOf(r.id), b.qty);
+    const item = potionGiveId(r), res = B.give(p, item, b.qty);
     if (res && res.ok === false) { full = res.msg || "กระเป๋าเต็ม"; return true; }
     got.push(`${r.icon} ${r.label} x${b.qty}`);
-    questEvent(p, "brew", { id: potionItemOf(r.id), name: r.label, n: b.qty });   // v1.11.0 ภารกิจ: ปรุงยา
-    questEvent(p, "craft", { id: potionItemOf(r.id), name: r.label, n: b.qty });  // คราฟจากหม้อปรุงยา
+    questEvent(p, "brew", { id: item, name: r.label, n: b.qty });   // v1.11.0 ภารกิจ: ปรุงยา
+    questEvent(p, "craft", { id: item, name: r.label, n: b.qty });  // คราฟจากหม้อปรุงยา
     R.brewed = (R.brewed || 0) + b.qty;
     R.byRecipe[r.id] = (R.byRecipe[r.id] || 0) + b.qty;
     return false;
@@ -1071,6 +1081,7 @@ function checkLines(p) {
   out.push(`Recipes: ${config.recipes.length} (${config.recipes.filter((r) => { const D = defRecipe(r.id); return D && !sameRecipe(r, D); }).length} edited, ${config.recipes.filter((r) => r.off).length} off) - brewing ${R.brews.length}/${config.maxBrews}${R.brews.length ? ": " + R.brews.map((b) => `${(recipeById(b.recipe) || {}).en || b.recipe} ${b.end > t ? `${Math.ceil((b.end - t) / 1000)}s left` : "READY"}`).join(", ") : ""}`);
   out.push(`Forage: ${!config.forage.on ? "off" : !forageOk() ? "FAIL - this ArcaneMP has no LootSpots (update the server)" : !FG.ready ? "FAIL - no spots found" : `OK ${FORAGE_KINDS.map((K) => `${K.ing} ${forageOpen(K.k).length}/${(FG.byKind.get(K.k) || []).length}`).join(", ")} - picked ${FG.picked}, placed around ${FG.extra.size}`}`);
   { const U = config.ingredients.filter((g) => isBait(g.item)); if (U.length) out.push(`Ingredients without a bag item: ${U.map((g) => g.en).join(", ")} - pick them in ADMIN > Potion > Forage`); }
+  { const L = config.recipes.filter((r) => r.item); out.push(`Potion items: ${L.length ? L.map((r) => `${r.id} -> ${r.item}${potionGone(r) ? " (FAIL - item deleted from bag, using the default bottle)" : ""}`).join(", ") : "all default (link yours in ADMIN > Potion > Recipes)"}`); }
   out.push(`Brewed total: ${R.brewed || 0} - heal OK, mana ${hudApi() ? "OK" : "OFF (sixski-hud)"}, energy ${needsApi() ? "OK" : "OFF (rp-needs)"}`);
   return out;
 }
@@ -1421,6 +1432,7 @@ function bagCats() { try { const B = bag(); const L = B && typeof B.categories =
 function linkIng(g, itemId) {
   const it = bagItems().find((x) => x.id === itemId);
   if (!it) return "ไม่เจอไอเท็มนี้ในกระเป๋า (เหยื่อตกปลาใช้ปรุงยาไม่ได้)";
+  const pot = recipeOfItem(itemId); if (pot) return `ไอเท็มนี้เป็นตัวยา "${pot.label}" อยู่แล้ว`;
   const other = config.ingredients.find((x) => x !== g && x.item === itemId);
   if (other) {
     if (DEFAULT_INGS.some((x) => x.id === other.id)) return `ไอเท็มนี้ใช้เป็น "${other.label}" อยู่แล้ว`;
@@ -1434,6 +1446,18 @@ function linkIng(g, itemId) {
     config.ingredients.splice(config.ingredients.indexOf(other), 1);
   }
   g.item = itemId; g.label = str(it.label, 40, g.label);
+  return "";
+}
+// v1.16.0 ผูกตัวยาของสูตร r กับไอเท็มในกระเป๋า ("" = กลับไปใช้ขวดของระบบ) · คืนข้อความถ้าผูกไม่ได้
+function linkPotion(r, itemId) {
+  if (!itemId || itemId === ownPotionOf(r.id)) { delete r.item; return ""; }
+  if (!bagItems().some((x) => x.id === itemId)) return "ไม่เจอไอเท็มนี้ในกระเป๋า (เหยื่อตกปลาใช้เป็นยาไม่ได้)";
+  const other = recipeOfItem(itemId);
+  if (other && other !== r) return `ไอเท็มนี้ใช้เป็น "${other.label}" อยู่แล้ว (1 ไอเท็มต่อ 1 สูตร)`;
+  // ingredients มีทั้งของเดิมและที่แอดมินเคยใส่ไว้ (อาจไม่ได้ใช้แล้ว) · นับเฉพาะวัตถุดิบเดิมกับที่อยู่ในสูตรตอนนี้
+  const g = config.ingredients.find((x) => itemsOfIng(x).includes(itemId) && (DEFAULT_INGS.some((d) => d.id === x.id) || config.recipes.some((y) => y.ings[x.id])));
+  if (g) return `ไอเท็มนี้ใช้เป็นวัตถุดิบ "${g.label}" อยู่แล้ว`;
+  r.item = itemId;
   return "";
 }
 // วัตถุดิบที่ยังชี้ไปที่เหยื่อตกปลา: หาไอเท็มชื่อเดียวกันในกระเป๋าให้เอง (หมวดวัตถุดิบปรุงยาก่อน) · เจอไม่แน่ชัด = ให้แอดมินเลือก
@@ -1467,7 +1491,7 @@ const ALT_FROM = (it) => (it.startsWith("herb_") ? "จากฟาร์ม" : 
 function altNames(g) { const L = ING_ALT[g.item] ? bagItems() : []; return (ING_ALT[g.item] || []).map((it) => { const x = L.find((y) => y.id === it); return `${x ? str(x.label, 40, it) : g.label} ${ALT_FROM(it)}`.trim(); }); }
 function recipeView(r, imgs) {
   const D = defRecipe(r.id);
-  return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: imgs.get(potionItemOf(r.id)) || "", off: !!r.off, secs: r.secs, yield: r.yield, effects: clone(r.effects), fx: effectText(r.effects),
+  return { id: r.id, label: r.label, en: r.en, icon: r.icon, img: potionImg(r.id, imgs), off: !!r.off, secs: r.secs, yield: r.yield, effects: clone(r.effects), fx: effectText(r.effects), item: potionItemOf(r.id), linked: !!r.item, gone: potionGone(r),
     ings: Object.entries(r.ings).map(([k, n]) => { const g = ingById(k); return { id: k, n, label: g ? g.label : k, icon: g ? g.icon : "🌿", item: g ? g.item : "", alt: g ? altNames(g) : [], bait: g ? isBait(g.item) : false, img: g ? imgs.get(g.item) || "" : "" }; }),
     def: D ? { label: D.label, en: D.en, ings: ingsText(D.ings), secs: D.secs, yield: D.yield, fx: effectText({ heal: 0, mana: 0, energy: 0, ...D.effects }) } : null, changed: D ? !sameRecipe(r, D) : false };
 }
@@ -1580,7 +1604,14 @@ const ADMIN = {
   recipeEdit(p, d) {
     const r = recipeById(String(d.id || ""));
     if (!r) return err("ไม่มีสูตรนี้");
+    if (d.potion !== undefined) {
+      const e = linkPotion(r, String(d.potion || "")); if (e) return err(e);
+      log("potionItemLink", p, null, { potion: r.id, item: potionItemOf(r.id) });
+      afterRecipes();
+      return r.item ? `${r.label}: ปรุงเสร็จแล้วได้ไอเท็ม ${r.item}` : `${r.label}: กลับไปใช้ขวดของระบบแล้ว`;
+    }
     if (d.addItem !== undefined) {
+      if (recipeOfItem(String(d.addItem)) === r) return err("ใส่ตัวยาเป็นวัตถุดิบของสูตรตัวเองไม่ได้");
       const g = ingForItem(String(d.addItem));
       if (!g) return err("ไม่เจอไอเท็มนี้ในกระเป๋า");
       if (!r.ings[g.id] && Object.keys(r.ings).length >= ING_MAX) return err(`ใส่วัตถุดิบได้สูงสุด ${ING_MAX} ชนิดต่อสูตร`);
