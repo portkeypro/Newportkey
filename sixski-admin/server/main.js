@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.12.3";
+const VERSION = "1.13.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -152,6 +152,10 @@ const OWN = [
   ["security", "ความปลอดภัย (Discord · ระบบเฝ้าระวัง)", SETTINGS_GROUP], // v1.10.0
 ];
 registerPerms(RES, OWN);
+// v1.13.0 📷 กล้องผู้กำกับของ latchDirector (/director) ให้สิทธิ์ผ่านหน้าสิทธิ์ยศ (ตามยศ + รายคน) · /photo ใช้ได้ทุกคนเหมือนเดิม
+const DIRECTOR = "latchDirector", DIRECTOR_KEY = `${DIRECTOR}.director`;
+FRIENDLY[DIRECTOR] = "📷 กล้อง";
+registerPerms(DIRECTOR, [["director", "กล้องผู้กำกับ (/director)"]]);
 const own = (what) => `${RES}.${what}`;
 
 let rk = readJson(RANKS_FILE, null);
@@ -503,6 +507,7 @@ function rankChanged(player, msg) {
   if (msg) log("ranks", player, null, { msg });
   for (const p of allPlayers()) if (isHead(p)) send(p, "sixski:ranks", rankData());
   broadcastPerms();
+  setTimeout(syncDirectorAll, 0); // v1.13.0 กล้องผู้กำกับมีผลทันที
   if (msg) notify(player, msg);
 }
 const findRank = (id) => rk.ranks.find((r) => r.id === String(id)) || null;
@@ -1331,6 +1336,33 @@ Events.on("playerConnecting", (connection) => {
     connection.reject(`คุณถูกแบนจากเซิร์ฟนี้\nเหตุผล: ${b.reason}`);
   } catch (e) { console.error(`[${RES}] ban check failed: ${e && e.message}`); }
 });
+// ---------------------------------------------------------------------
+// 📷 latchDirector: ซิงก์สิทธิ์ทุก 5 วิ + ตอนเข้าเกม / เปลี่ยนสิทธิ์ / latchDirector เปิดใหม่
+// สิทธิ์ของ latchDirector อยู่ในหน่วยความจำ (หายเมื่อมันรีสตาร์ท) ตรงนี้ตั้งให้ใหม่เอง · ไม่มี latchDirector = ข้ามเงียบ ๆ
+// ---------------------------------------------------------------------
+function directorApi() {
+  try { const m = typeof Imports === "object" && Imports && typeof Imports.get === "function" ? Imports.get(DIRECTOR) : null; return m && typeof m.setAllowed === "function" && typeof m.isAllowed === "function" ? m : null; } catch { return null; }
+}
+const dirWarned = new Set();
+const dirWarn = (key, msg) => { if (dirWarned.has(key)) return; dirWarned.add(key); console.warn(`[${RES}] ${msg}`); };
+function syncDirector(p, api) {
+  api = api || directorApi(); if (!api) return null;
+  try {
+    const want = can(p, DIRECTOR_KEY);
+    const has = !!api.isAllowed(p);
+    if (want === has) return has;
+    if (!want && api.isActive && api.isActive(p) && typeof api.close === "function") { try { api.close(p); } catch { /* ปิดเองตอนถอดสิทธิ์ */ } notify(p, "คุณไม่มีสิทธิ์ใช้กล้องผู้กำกับแล้ว", false); }
+    api.setAllowed(p, want);
+    const now = !!api.isAllowed(p);
+    if (now !== want) dirWarn(`cfg:${accOf(p)}`, `latchDirector: ${nameOf(p)} is in latchDirector config.json "accounts" - remove it there so the rank page decides (/director stays ${now ? "allowed" : "blocked"})`);
+    else { console.log(`[${RES}] latchDirector: ${want ? "allow" : "revoke"} /director for ${nameOf(p)}`); dirWarned.delete(`cfg:${accOf(p)}`); }
+    return now;
+  } catch (e) { dirWarn(`err:${e && e.message}`, `latchDirector sync failed: ${e && e.message}`); return null; }
+}
+function syncDirectorAll() { const api = directorApi(); if (!api) return; for (const p of allPlayers()) syncDirector(p, api); }
+setInterval(syncDirectorAll, 5000);
+Events.on("resourceStart", (name) => { if (name === DIRECTOR) setTimeout(syncDirectorAll, 1000); });
+Events.on("playerConnect", (player) => { setTimeout(() => syncDirector(player), 2000); });
 Events.on("playerConnect", (player) => { sidOf(player); setTimeout(() => applyTag(player), 1500); sec.discord("join", `➡️ ${sec.safe(nameOf(player))} เข้าเซิร์ฟ`); });
 Events.on("playerDisconnect", (player) => { sec.discord("join", `⬅️ ${sec.safe(nameOf(player))} ออกจากเซิร์ฟ`); sec.forget(player); state.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
 
