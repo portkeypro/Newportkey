@@ -45,12 +45,14 @@ function boot(opts) {
 // ---- หน้า ADMIN / สิทธิ์ ----
 let S = boot();
 const pg = S.pages[0];
-ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.1\.2$/.test(pg.script), pg && pg.script);
+ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.1\.3$/.test(pg.script), pg && pg.script);
 ok("perm fxLib under group ชุดเอฟเฟกต์", S.perms.some(([r, l, g]) => r === "Portkey_Effects" && l[0][0] === "fxLib" && g === "ชุดเอฟเฟกต์"));
 const st = pg.state(S.p);
 ok("state: sets + library anims/props + sounds", st.ext && st.ext.sets && st.ext.anims.length === 2 && st.ext.props.length === 2 && st.ext.sounds.length >= 7 && st.perms.fxLib === true);
 // v2.1.2 เสียงที่ผู้ใช้ส่งมา 4 ไฟล์ อยู่ในคลังเสียงเลือกได้
 ok("sounds: 4 user files in library", ["sound-effect-287.mp3", "sound-effect-1674.mp3", "sound-effect-3006.mp3", "sound-effect-3007.mp3"].every((f) => st.ext.sounds.some((x) => x.file === f)));
+// v2.1.3 api.sounds() ให้ระบบอื่นเลือกเสียงจากคลังกลาง
+{ const A0 = S.R("api"), sl = A0 && typeof A0.sounds === "function" ? JSON.parse(JSON.stringify(A0.sounds())) : null; ok("api.sounds(): file + Thai name", sl && sl.some((x) => x.file === "water.mp3" && /น้ำ/.test(x.name)) && sl.some((x) => x.file === "sound-effect-287.mp3")); }
 ok("starter sets made (sound + status)", st.ext.sets.snd.length >= 5 && st.ext.sets.st.length >= 2);
 const S2 = boot({ can: (p, k) => k !== "Portkey_Effects.fxLib" });
 ok("no perm: page hidden, state null, actions refused", S2.pages[0].show(S2.p) === false && S2.pages[0].state(S2.p).ext === null && S2.act("setSave", { kind: "anim", set: {} }).error);

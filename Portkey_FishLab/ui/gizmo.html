@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_FishLab v1.3.1 (ชุด · วงแดงตะแคง · ท่า · เสียง · เอฟเฟกต์): หน้าใสทั้งจอรับเมาส์ (ลากในฉาก) + แผงปรับด้านขวา -->
+<!-- Portkey_FishLab v1.4.0 (ชุด · วงแดงตะแคง · ท่า · เสียง · เอฟเฟกต์): หน้าใสทั้งจอรับเมาส์ (ลากในฉาก) + แผงปรับด้านขวา -->
 <link rel="stylesheet" href="/Portkey_Bag/ui/theme.css">
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font-family: Sarabun, Tahoma, sans-serif; color: #e9e2cf; user-select: none; }
@@ -160,7 +160,7 @@
           ...fs.filter((x) => x.ref.startsWith("combo:")).map((x) => ({ v: x.ref, label: x.name, g: "🧩 ชุดรวม" })),
           ...(fx.set && !fs.some((x) => x.ref === fx.set) ? [{ v: fx.set, label: "⚠ ชุดถูกลบแล้ว" }] : [])], fx.set);
       return `<div class="snd"><div class="hd"><span>${MOM[k]}</span><button class="b" data-op="fxTry" data-v="${k}">👁 ลองดู</button></div>
-        <div class="row2"><span>🔊 เสียง</span>${dd(`snd:${k}`, [{ v: "", label: files.length ? "ไม่มี" : "ไม่มี (ยังไม่มีไฟล์ใน ui/sounds/)" }, ...files.map((f) => ({ v: f, label: f, g: "🔊 เสียง" })), ...(sn.file && !files.includes(sn.file) ? [{ v: sn.file, label: "⚠ ไม่พบไฟล์" }] : [])], sn.file)}</div>
+        <div class="row2"><span>🔊 เสียง</span>${dd(`snd:${k}`, [{ v: "", label: files.length ? "ไม่มี" : "ไม่มี (คลังเสียงว่าง หรือไม่พบ Portkey_Effects)" }, ...files.map((f) => ({ v: f, label: (st.soundNames || {})[f] || `📁 ${f}`, g: "📚 คลังเสียงกลาง (หน้า 🎬)" })), ...(sn.file && !files.includes(sn.file) ? [{ v: sn.file, label: "⚠ ไม่พบไฟล์" }] : [])], sn.file)}</div>
         ${sn.file ? `<div class="sl"><span>ความดัง</span><input type="range" min="0" max="1" step="0.05" value="${esc(sn.vol)}" data-k="vol:${k}"><span class="v" data-v="vol:${k}">${Math.round(sn.vol * 100)}%</span></div>` : ""}
         <div class="row2"><span>✨ เอฟเฟกต์</span>${fxSel}</div>
         ${fx.set ? (() => { const o = fx.off || { f: 0, r: 0, u: 0 }; return `<div class="row2"><span>📍 จุด</span><button class="b${st.sel === "fx:" + k ? " on" : ""}" data-op="sel" data-v="fx:${k}">ลากย้าย</button><small>หน้า ${o.f} · ขวา ${o.r} · บน ${o.u}</small><button class="b" data-fxoff="${k}" title="กลับไปที่จุดของช่วง">↺</button></div>`; })() : ""}
@@ -249,7 +249,6 @@
     if (op === "askNo") { asking = ""; return $("ask").classList.remove("sh"); }
     if (op === "askOk") { const t = $("askIn").value.trim(); if (asking) send("g:op", { op: asking, v: t }); asking = ""; return $("ask").classList.remove("sh"); }
     if (op === "clipOk") { const t = $("clipIn").value.trim(); st.cfg.poseClip = t; return send("g:op", { op: "set", v: { pose: "custom", poseClip: t } }); }
-    if (op === "hear") { const sn = (st.cfg.sounds || {})[b.dataset.v]; if (!sn || !sn.file) return toast("ช่วงนี้ยังไม่ได้เลือกเสียง"); try { const a = new Audio(`sounds/${encodeURIComponent(sn.file)}`); a.volume = sn.vol; const pr = a.play(); if (pr && pr.catch) pr.catch(() => toast("เล่นเสียงไม่ได้")); } catch { toast("เล่นเสียงไม่ได้"); } return; }
     if (op === "setDel") { const cur = (st.sets || []).find((x) => x.id === st.setId); if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = `กดอีกครั้งเพื่อลบ "${cur ? cur.name : ""}"`; setTimeout(() => { delete b.dataset.sure; b.textContent = "🗑 ลบชุด"; }, 2500); return; } delete b.dataset.sure; b.textContent = "🗑 ลบชุด"; return send("g:op", { op: "setDel" }); }
     if (b.dataset.pose !== undefined) { st.cfg.pose = b.dataset.pose; render(); return send("g:op", { op: "set", v: { pose: b.dataset.pose } }); }
     if (b.dataset.ease) { st.cfg.ease = b.dataset.ease; render(); return send("g:op", { op: "set", v: { ease: b.dataset.ease } }); }

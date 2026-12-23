@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab v1.3.1: หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_FishLab v1.4.0: หน้า 🧪 ทดลองปลาลอย ในเมนู ADMIN (sixski-admin v1.9.1+)
 // v1.1.0 รายชื่อชุด (กด = เลือกชุดที่ใช้ / ปรับ / เล่นดู) · ท่าตอนถึงมือ · เสียง
 // ปุ่มหลัก: 🎯 เริ่มปรับในเกม (ลากลูกศรในฉาก) · ▶ เล่นดู (ปลาลอยตรงหน้า) · เลือกปลาแบบ A/B/C
 // =====================================================================
@@ -31,7 +31,7 @@
       ${SX.row("", `<span class="ic">⏱</span>`, `ลอย ${(c.ms / 1000).toFixed(1)} วิ · ${esc(EASE[c.ease] || c.ease)}`, `ค้าง ${c.hang} · ดิ้นส่าย ${c.wiggle}° · ลื่น ${c.stepMs} ms`, "")}
       ${SX.row("", `<span class="ic">🔄</span>`, `ขนาด ×${c.scale}`, `ก้ม ${c.pitch}° · ตะแคง ${c.roll}° · หัน ${c.yaw}°`, "")}
       ${SX.row("", `<span class="ic">🙌</span>`, "ท่าตอนถึงมือ", esc(c.pose === "custom" ? (c.poseClip ? "ท่าที่พิมพ์เอง" : "พิมพ์เอง (ยังว่าง)") : ((X.poses || []).find((x) => x.id === (c.pose || "")) || { label: "ไม่ใช้ท่า" }).label) + ` · ค้าง ${(c.holdMs / 1000).toFixed(1)} วิ`, "")}
-      ${SX.row("", `<span class="ic">🔊</span>`, "เสียง", ["start", "peak", "trail", "end"].map((k) => `${{ start: "💦", peak: "⛰️", trail: "🌊", end: "✨" }[k]} ${esc((c.sounds && c.sounds[k] && c.sounds[k].file) || "-")}`).join(" · "), "")}
+      ${SX.row("", `<span class="ic">🔊</span>`, "เสียง", ["start", "peak", "trail", "end"].map((k) => `${{ start: "💦", peak: "⛰️", trail: "🌊", end: "✨" }[k]} ${esc(((f) => (f ? (X.soundNames || {})[f] || f : "-"))(c.sounds && c.sounds[k] && c.sounds[k].file))}`).join(" · "), "")}
       ${SX.row("", `<span class="ic">✨</span>`, "เอฟเฟกต์", X.effects ? ["start", "peak", "trail", "end"].map((k) => { const r = c.fx && c.fx[k] && c.fx[k].set; const x = r ? (X.fxSets || []).find((q) => q.ref === r) : null; return `${{ start: "💦", peak: "⛰️", trail: "🌊", end: "✨" }[k]} ${esc(r ? (x ? x.name : "ชุดถูกลบแล้ว") : "-")}`; }).join(" · ") : "ไม่พบ Portkey_Effects (ensure ก่อน)", "")}
       ${SX.row(`data-fl="reset"`, `<span class="ic">↩</span>`, "กลับเป็นค่าเริ่มต้น", "ล้างค่าที่ปรับทั้งหมด", `<span class="ch">›</span>`)}
       <div class="fl-tip">เช็กในเกม: พิมพ์ <b>/fishlabcheck</b> · ปรับ: <b>/fishlab</b> · เล่นดู: <b>/fishlabplay</b></div>

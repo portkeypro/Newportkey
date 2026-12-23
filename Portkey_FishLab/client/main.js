@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งผู้เล่น) v1.3.1: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
+// Portkey_FishLab (ฝั่งผู้เล่น) v1.4.0: ปรับทางปลาลอยในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำ (Portkey_Farm)
 //  ในฉาก: เส้นโค้งทางลอย + 3 จุด (💧 น้ำ สีฟ้า · ⛰ สูงสุด สีขาว · ✋ มือ สีทอง) · คลิกจุด = เลือก
 //  จุดที่เลือก: ลูกศร แดง = หน้า/หลัง · เขียว = ซ้าย/ขวา · น้ำเงิน = ขึ้น/ลง · วงทอง = หันปลา · ล้อเมาส์ = ขนาด
 //  v1.1.0 วงแดงตั้งตรง = ตะแคงปลา · เสียงตามช่วง (หน้า sound.html มองไม่เห็น) · ท่าตอนปลาถึงมือ (LocalPlayer.playClip)
@@ -7,7 +7,7 @@
 // =====================================================================
 (() => {
   const RES = "Portkey_FishLab";
-  const VERSION = "1.3.1";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
+  const VERSION = "1.4.0";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
   const UI = `fw://resources/${RES}/ui/gizmo.html?v=${VERSION}`;
   const PREFIX = `${RES}:gz:`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
@@ -284,7 +284,7 @@
     gz.eases = d.eases || gz.eases || ["line", "slow", "hang"];
     gz.playing = !!d.playing;
     if (d.defaults) gz.defaults = d.defaults;
-    for (const k of ["setId", "sets", "poses", "soundFiles", "fxSets", "effects"]) if (d[k] !== undefined) gz[k] = d[k];
+    for (const k of ["setId", "sets", "poses", "soundFiles", "soundNames", "fxSets", "effects"]) if (d[k] !== undefined) gz[k] = d[k];
   }
   function start(d) {
     if (gz) { apply(d); panel(); draw(); return; }
