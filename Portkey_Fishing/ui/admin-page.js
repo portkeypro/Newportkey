@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing v1.11.0: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Fishing v1.11.1: หน้า 🎣 ตกปลา ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🏪 ร้าน (ร้านขายเหยื่อ / ร้านรับซื้อปลา) · 💰 ราคา (เหยื่อ / ปลา) · 📍 จุดตกปลา · ⏱ เวลา (v1.5.0: เวลารอ/มินิเกม ปลาเด้ง ล็อกขา)
 // =====================================================================
 (() => {
@@ -8,6 +8,7 @@
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
   let X = null, tab = "shop", open = "";
+  let lsel = "", lcat = ""; // v1.11.1 กล่องผูกไอเท็มของเหยื่อที่เปิดอยู่ · หมวดที่เลือก
   const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
   const TYPE_IC = { bait: "🪱", fish: "🐟", both: "🎣" };
   const typeName = (k) => { const t = (X.types || []).find(([x]) => x === k); return t ? t[1] : k; };
@@ -59,8 +60,8 @@
   function priceTab() {
     // v1.11.0 แต่ละเหยื่อ: 🔗 ผูกไอเท็มในกระเป๋า · สวิตช์เปิด/ปิดขายที่ร้าน · กดแถว = ตั้งราคา
     const linkTx = (b) => (b.link ? `🔗 ${esc(b.linkLabel)}${b.linkGone ? " ⚠️ ไม่เจอในกระเป๋า" : ""}` : "ยังไม่ผูก · ใช้เหยื่อเดิม");
-    const baits = X.baits.map((b) => SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, b.link && b.linkImage ? pic(b.linkImage, b.linkIcon || b.icon) : pic(b.image, b.icon), `${esc(b.label)}${b.off ? ' <span class="pf-bp">ปิดขาย</span>' : ""}`, `${esc(b.note)}<br>${linkTx(b)}`,
-      `<button class="btn sm" data-pf="blink" data-id="${esc(b.id)}" title="ผูกกับไอเท็มในกระเป๋า">🔗 ไอเท็ม</button>${SX.sw(!b.off, `data-pf="boff" data-id="${esc(b.id)}"`)}<b class="pf-price">${b.price}</b><span class="ch">›</span>`)).join("");
+    const baits = X.baits.map((b) => (b.id === lsel ? (r) => r + linkBox(b) : (r) => r)(SX.row(`data-pf="bprice" data-id="${esc(b.id)}"`, b.link && b.linkImage ? pic(b.linkImage, b.linkIcon || b.icon) : pic(b.image, b.icon), `${esc(b.label)}${b.off ? ' <span class="pf-bp">ปิดขาย</span>' : ""}`, `${esc(b.note)}<br>${linkTx(b)}`,
+      `<button class="btn sm${b.id === lsel ? " p" : ""}" data-pf="blink" data-id="${esc(b.id)}" title="ผูกกับไอเท็มในกระเป๋า">🔗 ไอเท็ม</button>${SX.sw(!b.off, `data-pf="boff" data-id="${esc(b.id)}"`)}<b class="pf-price">${b.price}</b><span class="ch">›</span>`))).join("");
     const TN = { common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" };
     const fish = X.fish.map((f) => SX.row(`data-pf="fprice" data-id="${esc(f.id)}"`, pic(f.image, f.icon), `${esc(f.label)} <span class="pf-bp ${esc(f.tier)}">${TN[f.tier] || ""}</span>`, `แช่แข็ง ${Math.round(f.price * 1.2)} · ย่าง ${Math.round(f.price * 1.5)} · ไหม้ ${Math.round(f.price * 0.5)}`, `${f.model ? `<button class="btn sm" data-pf="fmodel" data-id="${esc(f.id)}" title="โมเดลปลาในเกม (กดเพื่อเปลี่ยน แล้วปลาเด้งให้ดู)">🐟 แบบ ${esc(f.model)}</button>` : ""}<b class="pf-price">${f.price}</b><span class="ch">›</span>`)).join("");
     return `${warns()}<div class="sec h">🪱 ราคาเหยื่อที่ร้าน (${esc(X.currency)})</div><div class="pf-tip">🔗 ไอเท็ม = ให้เหยื่อแบบนี้ใช้ไอเท็มจากกระเป๋า (ร้านขายไอเท็มนั้น เหวี่ยงเบ็ดใช้ไอเท็มนั้น) · สวิตช์ = เปิด/ปิดขายที่ร้าน (ปิดแล้วคนที่มีอยู่ยังใช้ได้) · วัตถุดิบปรุงยาผูกไม่ได้</div>${baits}
@@ -127,19 +128,19 @@
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     return `<div class="pf">${tabs()}${tab === "price" ? priceTab() : tab === "spot" ? spotTab() : tab === "time" ? timeTab() : shopTab()}</div>`;
   }
-  // v1.11.0 เลือกไอเท็มผูกเหยื่อ: เลือกหมวดก่อน แล้วเลือกไอเท็ม
-  function linkPick(b) {
-    if (!b) return;
+  // v1.11.1 กล่องผูกไอเท็ม (แบบหน้าปรุงยา): ปุ่มหมวด + ดรอปดาวน์พิมพ์ค้นได้ · เลือก = ผูกทันที
+  const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
+  const itemCats = () => { const ids = [...new Set((X.bagItems || []).map((x) => x[4]))], order = (X.bagCats || []).map((c) => c[0]); return ids.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)); };
+  function linkBox(b) {
     const L = X.bagItems || [];
-    if (!L.length) { SX.toast(X.bag ? "ไม่มีไอเท็มในกระเป๋าที่ผูกได้" : "ไม่พบระบบกระเป๋า", false); return; }
-    const cats = [...new Set(L.map((x) => x[4]))], order = (X.bagCats || []).map((c) => c[0]);
-    cats.sort((p, q) => (order.indexOf(p) + 1 || 999) - (order.indexOf(q) + 1 || 999));
-    const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
-    const opts = (b.link ? [["__unlink", "↩ ยกเลิกผูก (ใช้เหยื่อเดิม)", ""]] : []).concat(cats.map((c) => [c, catName(c), `${L.filter((x) => x[4] === c).length} อย่าง`]));
-    SX.pickList(`🔗 ${b.label}: เลือกหมวด`, opts, "", (c) => {
-      if (c === "__unlink") { act("baitLink", { id: b.id, item: "" }); return; }
-      setTimeout(() => SX.pickList(`🔗 ${b.label}: เลือกไอเท็ม`, L.filter((x) => x[4] === c).map((x) => [x[0], `${x[2] || ""} ${x[1]}`, x[0]]), b.link, (v) => act("baitLink", { id: b.id, item: v })), 0);
-    });
+    if (!L.length) return `<div class="pf-tip">${X.bag ? "ไม่มีไอเท็มในกระเป๋าที่ผูกได้" : "ไม่พบระบบกระเป๋า (Portkey_Bag)"}</div>`;
+    const cats = itemCats(), cat = cats.includes(lcat) ? lcat : "";
+    const opt = (x) => `<option value="${esc(x[0])}"${x[0] === b.link ? " selected" : ""}>${x[0] === b.link ? "✓ " : ""}${esc(x[1])} (${esc(x[0])})</option>`;
+    const body = cat ? L.filter((x) => x[4] === cat).map(opt).join("") : cats.map((c) => `<optgroup label="${esc(catName(c))}">${L.filter((x) => x[4] === c).map(opt).join("")}</optgroup>`).join("");
+    return `<div class="pf-link"><div class="pf-chips"><span style="opacity:.7;align-self:center">หมวด</span><span class="pf-chip ${cat ? "" : "on"}" data-pf="lcat" data-v="">ทั้งหมด</span>${cats.map((c) => `<span class="pf-chip ${c === cat ? "on" : ""}" data-pf="lcat" data-v="${esc(c)}">${esc(catName(c))}</span>`).join("")}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin:6px 4px"><select class="in" data-pf-lsel="${esc(b.id)}" data-search="1" style="flex:1;min-width:0;color-scheme:dark"><option value="">(เลือกไอเท็มให้${esc(b.label)} · พิมพ์ค้นได้)</option>${body}</select>
+      ${b.link ? `<button class="btn sm" data-pf="lunlink" data-id="${esc(b.id)}">↩ ยกเลิกผูก</button>` : ""}<button class="btn sm" data-pf="lclose">ปิด</button></div>
+      <div class="pf-tip">เลือกไอเท็ม = ผูกทันที · ไอเท็มทั้งหมด ${L.length} อย่าง (ไม่มีปลา เหยื่อเดิม และวัตถุดิบปรุงยา)</div></div>`;
   }
   // ---------------- คลิก ----------------
   function click(e) {
@@ -166,7 +167,10 @@
     }
     if (a === "bprice") { const b = X.baits.find((x) => x.id === d0.id); if (b) askNum(`ราคา${b.label}`, b.price, X.currency, 0, 1000000, (n) => act("baitPrice", { id: b.id, price: n })); return true; }
     if (a === "boff") { const b = X.baits.find((x) => x.id === d0.id); if (b) act("baitOff", { id: b.id, off: !b.off }); return true; }
-    if (a === "blink") { linkPick(X.baits.find((x) => x.id === d0.id)); return true; }
+    if (a === "blink") { lsel = lsel === d0.id ? "" : d0.id; SX.renderAll(); return true; }
+    if (a === "lcat") { lcat = d0.v || ""; SX.renderAll(); return true; }
+    if (a === "lclose") { lsel = ""; SX.renderAll(); return true; }
+    if (a === "lunlink") { act("baitLink", { id: d0.id, item: "" }); return true; }
     if (a === "fprice") { const f = X.fish.find((x) => x.id === d0.id); if (f) askNum(`ราคารับซื้อ${f.label}`, f.price, `${X.currency} ต่อตัว`, 0, 1000000, (n) => act("fishPrice", { id: f.id, price: n })); return true; }
     if (a === "fmodel") { act("fishModel", { id: d0.id }); return true; }
     if (a === "need") { act("settings", { baitNeed: !X.baitNeed }); return true; }
@@ -198,5 +202,12 @@
     if (a === "srad") { askNum("รัศมีค่ากลาง", X.spotRadiusM, "เมตร", 1, 100, (n) => act("settings", { spotRadiusM: n })); return true; }
     return true;
   }
-  SX.registerPage(ID, { render, click, data(d) { X = d; return true; } });
+  // v1.11.1 ดรอปดาวน์ผูกไอเท็มเปลี่ยน = ผูกเหยื่อกับไอเท็มนั้น
+  function change(e) {
+    const el = e.target;
+    if (!el || !el.dataset || !el.dataset.pfLsel || !X) return false;
+    if (el.value) act("baitLink", { id: el.dataset.pfLsel, item: el.value });
+    return true;
+  }
+  SX.registerPage(ID, { render, click, change, data(d) { X = d; return true; } });
 })();
