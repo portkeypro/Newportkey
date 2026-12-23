@@ -94,6 +94,10 @@ function makeWorld(dataDir, opts = {}) {
     page: () => apis["sixski-admin"].page,
     command: (p, line) => { const [cmd, ...args] = line.split(" "); (handlers.chatCommand || []).forEach((h) => h(p, `/${line}`, cmd, args)); },
     stop: () => (handlers.resourceStop || []).forEach((h) => h("Portkey_Fishing")),
+    // v1.11.3 resource อื่นหยุด/เปิดใหม่ (api ตัวใหม่)
+    stopRes: (name) => (handlers.resourceStop || []).forEach((h) => h(name)),
+    startRes: (name, api) => { if (api) apis[name] = api; (handlers.resourceStart || []).forEach((h) => h(name)); timeouts.splice(0).forEach((f) => f()); },
+    apis,
   };
 }
 function makePlayer(id, accountId, nickname, pos = { x: 0, y: 0, z: 0 }) {
@@ -134,7 +138,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.11.2 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.11.3 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -392,7 +396,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.11.2"));
+  assert.ok(t.includes("Portkey_Fishing v1.11.3"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1245,6 +1249,36 @@ test("v1.11.0 bait off: hidden from the shop, can't be bought, owned bait still 
   w.admin(adm, "baitOff", { id: "lacewing", off: false });
   w.client("pkfish:shopOpen", p, { id: "p1" });
   assert.strictEqual(p.last("pkfish:shop").baits.length, 5);
+});
+
+test("v1.11.3 Portkey_Bag restart: fishing finds the new bag by itself (items, menu, links) without its own restart", () => {
+  const w = makeWorld(withSpot(tmp()), { perms: ADMIN_PERMS, character: makeCharacter(), worldObject: makeObjects() });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  const old = w.bag();
+  old.registerItem("bread", { label: "ขนมปัง", category: "food" });
+  w.admin(adm, "baitLink", { id: "lacewing", item: "bread" });
+  // กระเป๋าหยุด → เปิดใหม่ด้วย api ตัวใหม่ (ไอเท็มที่แอดมินสร้างเองยังอยู่ ไอเท็มของตกปลาต้องลงทะเบียนใหม่)
+  w.stopRes("Portkey_Bag");
+  const nb = makeBag(); nb.registerItem("bread", { label: "ขนมปังแห้ง", image: "img/items/bread.webp", category: "food" });
+  w.startRes("Portkey_Bag", nb);
+  assert.ok(nb.catalog.fish_carp && nb.catalog.bait_lacewing, "fish + bait items registered in the new bag");
+  assert.ok(nb.menus.Portkey_Fishing, "right-click menu registered again");
+  const st = w.page().state(adm).baits.find((x) => x.id === "lacewing");
+  assert.strictEqual(st.linkLabel, "ขนมปังแห้ง"); assert.strictEqual(st.linkGone, false);
+  assert.ok(st.linkImage.endsWith("img/items/bread.webp"));
+  assert.ok(!w.admin(adm, "baitLink", { id: "flobber", item: "bread" }).error.includes("ไม่เจอ"), "new bag items visible to the picker");
+  w.command(adm, "fishcheck");
+  assert.ok(adm.chat.some((l) => l.includes("fish items: OK, right-click sell: OK")));
+});
+
+test("v1.11.3 sixski-admin restart: the 🎣 page and perms come back by themselves", () => {
+  const w = makeWorld(withSpot(tmp()), { perms: ADMIN_PERMS });
+  const H = w.apis["sixski-admin"];
+  w.stopRes("sixski-admin");
+  const H2 = { ...H, page: null, perms: null, registerPage(def) { this.page = def; return true; }, registerPerms(...a) { this.perms = a; return 1; } };
+  w.startRes("sixski-admin", H2);
+  assert.ok(H2.page && H2.page.id === "fishing", "page registered on the new host");
+  assert.ok(H2.perms, "perms registered on the new host");
 });
 
 let failed = 0;
