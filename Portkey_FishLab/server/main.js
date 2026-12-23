@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.3.1 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
+// Portkey_FishLab (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — ตัวทดลองปลาลอย (แยกจาก Portkey_Fishing)
 // - ปรับทางที่ปลาเด้งจากน้ำมาถึงมือ ในเกม แบบลากลูกศรเหมือนตั้งบัวรดน้ำของ Portkey_Farm
 //   3 จุด: 💧 โผล่จากน้ำ · ⛰ จุดสูงสุด · ✋ ถึงมือ (นับจากตัวผู้เล่น + ทิศที่หัน = ทิศน้ำ)
 //   ทางลอย = เส้นโค้งที่ผ่านทั้ง 3 จุด · ปลาตัวอย่างค้างอยู่ที่จุดที่เลือก (หมุน/ย่อขยายได้)
@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.3.1";
+const VERSION = "1.4.0";
 const EFFECTS = "Portkey_Effects";
 const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
@@ -51,8 +51,14 @@ function findResDir() {
   for (const d of tries) if (fs.existsSync(path.join(d, "package.json"))) return d;
   return tries[tries.length - 1];
 }
-const SOUND_DIR = path.join(findResDir(), "ui", "sounds");
+// v1.4.0 เสียงมาจาก 📚 คลังกลางของหน้า 🎬 (Portkey_Effects/ui/sounds) ที่เดียว · ชื่อไทยจาก api.sounds() ของ Portkey_Effects
+const SOUND_DIR = (typeof globalThis.__PKFLAB_SOUND_DIR === "string" && globalThis.__PKFLAB_SOUND_DIR) || path.join(path.resolve(findResDir(), ".."), "Portkey_Effects", "ui", "sounds");
 function soundFiles() { try { return fs.readdirSync(SOUND_DIR).filter((f) => SOUND_RX.test(f)).sort(); } catch { return []; } }
+function soundNames() {
+  const out = {}, E = effects();
+  if (E && typeof E.sounds === "function") { try { for (const x of E.sounds() || []) if (x && typeof x.file === "string" && typeof x.name === "string") out[x.file] = x.name.slice(0, 50); } catch { /* ใช้ชื่อไฟล์ */ } }
+  return out;
+}
 const DATA_DIR = (typeof globalThis.__PKFLAB_DATA_DIR === "string" && globalThis.__PKFLAB_DATA_DIR) || path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 function readJson(file, fallback) {
@@ -300,7 +306,7 @@ function movePreview(p, e) {
 function dropPreview(e) { e.obj = null; try { WorldObject.destroy(e.key); } catch { /* ไม่มีแล้ว */ } }
 const setList = () => store.sets.map((x) => ({ id: x.id, name: x.name, model: x.model, scale: x.scale }));
 const poseList = () => POSES.map((x) => ({ id: x.id, label: x.label })).concat([{ id: "custom", label: "พิมพ์ชื่อท่าเอง" }]);
-function gizState(e) { return { on: true, base: e.base, cfg: e.draft, sel: e.sel, playing: !!e.playing, models: MODELS, eases: EASES, defaults: DEFAULTS, setId: e.setId, sets: setList(), poses: poseList(), soundFiles: soundFiles(), fxSets: fxSets(), effects: !!effects() }; }
+function gizState(e) { return { on: true, base: e.base, cfg: e.draft, sel: e.sel, playing: !!e.playing, models: MODELS, eases: EASES, defaults: DEFAULTS, setId: e.setId, sets: setList(), poses: poseList(), soundFiles: soundFiles(), soundNames: soundNames(), fxSets: fxSets(), effects: !!effects() }; }
 function startEdit(p) {
   const at = locOf(p); if (!at) return "อ่านตำแหน่งตัวละครไม่ได้";
   const old = edits.get(p.id); if (old) dropPreview(old);
@@ -380,7 +386,7 @@ onClient("pkflab:op", (p, d) => {
 // ---------------------------------------------------------------------
 // หน้า 🧪 ทดลองปลาลอย
 // ---------------------------------------------------------------------
-function pageState() { return { version: VERSION, cfg: config, cur: curSet().id, curName: curSet().name, sets: setList(), defaults: DEFAULTS, models: MODELS, poses: poseList(), soundFiles: soundFiles(), fxSets: fxSets(), effects: !!effects(), worldObject: hasWO(), path: pathPoints(config, { x: 0, y: 0, z: 0, yaw: 0 }, 12) }; }
+function pageState() { return { version: VERSION, cfg: config, cur: curSet().id, curName: curSet().name, sets: setList(), defaults: DEFAULTS, models: MODELS, poses: poseList(), soundFiles: soundFiles(), soundNames: soundNames(), fxSets: fxSets(), effects: !!effects(), worldObject: hasWO(), path: pathPoints(config, { x: 0, y: 0, z: 0, yaw: 0 }, 12) }; }
 const setCur = (c) => putSet(store.cur, c);
 const ADMIN = {
   edit(p) { const m = startEdit(p); return m ? { ok: false, msg: m } : { ok: true, msg: "เปิดโหมดปรับในเกมแล้ว" }; },
@@ -431,7 +437,7 @@ function checkLines(p) {
     `[FishLab] Time ${r1(c.ms / 1000)}s - speed ${c.ease} - hang ${c.hang} - wiggle ${c.wiggle} - steps ${c.stepMs}ms`,
     `[FishLab] Sets: ${store.sets.length} - current ${curSet().id} (#${store.sets.indexOf(curSet()) + 1})`,
     `[FishLab] Hand pose: ${c.pose || "none"}${c.pose === "custom" ? ` ${c.poseClip ? "set" : "EMPTY"}` : ""} - hold ${r1(c.holdMs / 1000)}s`,
-    `[FishLab] Sound files: ${soundFiles().length} - water ${c.sounds.start.file || "-"} | peak ${c.sounds.peak.file || "-"} | trail ${c.sounds.trail.file || "-"} | hand ${c.sounds.end.file || "-"}`,
+    `[FishLab] Sound library (Portkey_Effects): ${soundFiles().length} files - water ${c.sounds.start.file || "-"} | peak ${c.sounds.peak.file || "-"} | trail ${c.sounds.trail.file || "-"} | hand ${c.sounds.end.file || "-"}`,
     `[FishLab] Effects (Portkey_Effects): ${effects() ? `OK - ${fxSets().length} sets` : "MISSING"} - water ${c.fx.start.set || "-"} | peak ${c.fx.peak.set || "-"} | trail ${c.fx.trail.set || "-"} every ${c.fx.trail.everyMs}ms | hand ${c.fx.end.set || "-"}`,
     `[FishLab] Edit mode: ${e ? `ON (point ${e.sel}, set ${e.setId})` : "off"} - flying: ${flights.has(p.id) ? "YES" : "no"}`,
   ];

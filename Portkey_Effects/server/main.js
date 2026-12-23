@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "2.1.2";
+const VERSION = "2.1.3";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -780,6 +780,8 @@ const api = {
   get(kind, id) { const s = setById(kind, id); return s ? clone(s) : null; },
   length(kind, id) { return setLength(kind, setById(kind, id)); },
   play, stop, status,
+  /** v2.1.3 รายชื่อไฟล์ใน 🔊 คลังเสียง [{ file, name }] (ให้ระบบอื่นเลือกเสียงจากคลังกลาง เช่น Portkey_FishLab) */
+  sounds() { return soundList().map((x) => ({ file: x.file, name: x.name })); },
   /** v1.3.0 ชุดรวมนี้มีชุดสถานะไหม (id ของชุดสถานะ หรือ "") */
   comboStatus(id) { const c = setById("combo", id); const x = c ? c.items.find((y) => y.k === "st") : null; return x ? x.id : ""; },
   /** ระบบอื่นบอกว่าใช้ชุดไหนอยู่ (ขึ้นใน "ใช้อยู่ที่") · fn() -> [{ kind, id, where }] */
