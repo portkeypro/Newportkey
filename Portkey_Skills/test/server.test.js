@@ -643,5 +643,17 @@ test("v1.10.0 ยาเพิ่มเลือด: หักครั้งเ�
   w.fire("chatCommand", p, "/skillcheck", "skillcheck"); assert.ok(p.chat.some((l) => /Talent mana: OK \(mana 0\) · each 1/.test(l)));
 });
 
+test("v1.11.0 ช่องคาถา: ไม่เคยวาง = โล่ง · จำที่วางไว้กับตัวละคร ออกเข้าใหม่ได้คืน · กรองค่าที่ผิด · ตัวละครอื่นไม่ปน", () => {
+  const w = makeWorld(), p = w.player(2, 950), E = [null, null, null, null], J = (x) => JSON.parse(JSON.stringify(x));
+  const put = (x, cid, sets) => w.clientHandlers["pkskills:slots"](x, JSON.stringify({ cid, sets }));
+  w.api.grant(p, "spell", "accio"); assert.deepStrictEqual(J(w.lastApply(p).slots), [E, E, E, E]); assert.strictEqual(w.lastApply(p).cid, "950");
+  put(p, "950", [["accio", "accio", "protego", "nope"], [null, "lumos", { a: 1 }, 5], "x"]);
+  const want = [["accio", null, null, null], [null, "lumos", null, null], E, E];
+  w.runTimers(); assert.deepStrictEqual(w.dataFile("skills").byChar["950"].slots, want);
+  put(p, "951", [["lumos"]]); put(p, "950", "bad"); w.players.splice(w.players.indexOf(p), 1);
+  const q = w.player(7, 950); w.clientHandlers["pkskills:hello"](q); assert.deepStrictEqual(J(w.lastApply(q).slots), want);
+  const o = w.player(8, 951); w.clientHandlers["pkskills:hello"](o); assert.deepStrictEqual(J(w.lastApply(o).slots), [E, E, E, E]);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

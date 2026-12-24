@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.10.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.11.0
+// - v1.11.0 ช่องคาถาโล่งจนกว่าผู้เล่นจะวางเอง · ที่วางไว้เซิร์ฟจำให้ (เข้าเกม / เกิดใหม่ได้คืน)
 // - v1.10.0 Swift ใช้มานา: แจ้งเซิร์ฟตอนหายตัวแวบ · มานาไม่พอ = ถอด Swift ไว้ก่อน ยังกลิ้งหลบได้
 // - v1.9.0 id จริงของ Talent ครบ + ใส่ความสามารถซ้ำถ้าไม่ติด · แถบคาถาซ่อนเองเมื่อไม่ได้ใช้ (v1.10.0 = 1 นาที)
 // - v1.8.0 📖 กด T = สมุดคาถาของเซิร์ฟ (ปิดหน้า T ของเกมไว้) · เปิดไม่ได้ = คืนหน้าของเกมให้
@@ -71,33 +72,29 @@
   }
 
   // ---------------- ช่องคาถา (4 ช่อง x 4 ชุด) ----------------
-  // ล้างช่องที่มีคาถาที่ถูกล็อก (ขึ้นวงกลมห้าม) · ชุดที่เลือกอยู่ว่าง = ใส่คาถาที่มีให้
-  // fill: true = คาถาทุกอันที่มี · [ชื่อ] = เฉพาะที่เพิ่งได้มา · "empty" = เฉพาะตอนชุดนี้ว่างหมด (เกมล้างตอนเกิดใหม่) · false = ไม่เติม
-  function fixSlots(fill = true) {
+  // v1.11.0 ไม่ใส่คาถาให้เอง: ช่องเป็นไปตามที่ผู้เล่นวางในสมุดเท่านั้น (เซิร์ฟจำไว้กับตัวละคร) · ไม่เคยวาง = โล่ง
+  // ช่องที่เป็นคาถาที่ยังไม่มี / ถูกล็อก = เว้นว่างไว้ก่อน (ยังจำไว้ ได้คาถาคืนแล้วกลับมาเอง)
+  let want = null, wantCid = null;   // [ชุด][ช่อง] = key หรือ null
+  const slotName = (key) => (key && (policy.slotNames || []).find((n) => keyOf(n) === key)) || null;
+  // force: เข้าเกมครั้งแรก · respawn: เกมล้างช่องตอนเกิดใหม่
+  function fixSlots(force, respawn) {
     if (typeof Spells === "undefined" || !has(Spells, "loadout") || !has(Spells, "setLoadoutSlot")) return null;
-    const own = new Set((policy.ownNames || []).map(norm));
-    const out = { cleared: 0, filled: 0 };
-    const placed = new Set();
-    for (let i = 0; i < 4; i++) {
-      let lo = null; try { lo = Spells.loadout(i); } catch { lo = null; }
-      if (!lo || !Array.isArray(lo.slots)) continue;
-      lo.slots.forEach((sp, slot) => {
-        if (sp == null) return;
-        if (own.has(norm(sp))) { if (i === lo.current) placed.add(norm(sp)); return; }
-        try { if (Spells.setLoadoutSlot(slot, null, i, false)) out.cleared++; } catch (e) { warn(`clear slot ${i}/${slot}`, e); }
+    const own = new Set((policy.ownNames || []).map(norm)), out = { cleared: 0, filled: 0 };
+    const sets = [0, 1, 2, 3].map((i) => { try { const lo = Spells.loadout(i); return lo && Array.isArray(lo.slots) ? lo.slots : null; } catch { return null; } });
+    // สมุดใช้ไม่ได้ = ผู้เล่นวางจากหน้าของเกม: ไม่ทับของที่วาง แค่ล้างคาถาที่ล็อก
+    const follow = !!want && (force || useBook() || (respawn && sets.every((l) => !l || l.every((x) => x == null))));
+    const put = (slot, name, i) => { try { if (Spells.setLoadoutSlot(slot, name, i, false)) out[name == null ? "cleared" : "filled"]++; } catch (e) { warn(`slot ${i}/${slot}`, e); } };
+    // ล้างช่องที่ไม่ตรงให้หมดก่อน แล้วค่อยวาง (กันคาถาเดียวกันค้างอยู่ 2 ช่องระหว่างย้าย)
+    const todo = [];
+    sets.forEach((slots, i) => {
+      if (slots) slots.forEach((sp, slot) => {
+        const name = follow ? slotName(want[i][slot]) : sp != null && own.has(norm(sp)) ? sp : null;
+        if ((sp == null ? "" : norm(sp)) === (name == null ? "" : norm(name))) return;
+        if (sp != null) put(slot, null, i);
+        if (name != null) todo.push([slot, name, i]);
       });
-    }
-    let cur = 0; try { const c = Spells.currentLoadout(); if (Number.isInteger(c)) cur = c; } catch { /* ไม่มี */ }
-    const lo = Spells.loadout(cur);
-    if (fill === "empty" && lo && Array.isArray(lo.slots)) fill = lo.slots.every((x) => x == null);
-    if (fill && lo && Array.isArray(lo.slots)) {
-      const left = (Array.isArray(fill) ? fill : policy.slotNames || []).filter((n) => !placed.has(norm(n)));
-      lo.slots.forEach((sp, slot) => {
-        if (sp != null && own.has(norm(sp))) return;
-        const n = left.shift(); if (!n) return;
-        try { if (Spells.setLoadoutSlot(slot, n, cur, false)) out.filled++; } catch (e) { warn(`fill slot ${slot}`, e); }
-      });
-    }
+    });
+    for (const t of todo) put(...t);
     return out;
   }
 
@@ -123,7 +120,7 @@
 
   // ---------------- นำไปใช้ ----------------
   const logicMine = new Set();   // v1.7.0 ชื่อที่ปลดผ่าน Doors.setLock (ไว้ล็อกกลับ)
-  function applyNow(fill = true) {
+  function applyNow(force = false, respawn = false) {
     if (!policy) return;
     const rep = { policy: false, policyErr: "", resolved: {}, talentIds: [], granted: 0, removed: 0, points: null, talentsReady: false, incantations: null };
     // คาถา
@@ -153,7 +150,7 @@
     }
     // ชุดที่เลือกอยู่ถูกล็อก (เช่น ปี 1 มีชุดเดียว) › กลับไปชุดที่ 1
     try { if (typeof Spells !== "undefined" && has(Spells, "currentLoadout") && has(Spells, "setCurrentLoadout") && Spells.currentLoadout() > (Number(policy.bonusLoadouts) || 0)) Spells.setCurrentLoadout(0); } catch (e) { warn("set 1", e); }
-    try { rep.slots = fixSlots(fill); } catch (e) { warn("slots", e); }
+    try { rep.slots = fixSlots(force, respawn); } catch (e) { warn("slots", e); }
     // Talent
     let list = null;
     try { list = gameTalents(); } catch (e) { warn("Talents.list", e); }
@@ -251,18 +248,18 @@
 
   on("pkskills:apply", (raw) => {
     const d = parse(raw); if (!d) return;
-    // ครั้งแรก: เติมช่องว่างให้ · ครั้งต่อไป: เติมเฉพาะคาถาที่เพิ่งได้มา (ช่องที่ผู้เล่นเอาออกเอง ไม่เติมกลับ)
-    const had = policy ? new Set((policy.ownNames || []).map(norm)) : null;
     policy = d;
+    // ใช้ช่องที่เซิร์ฟจำไว้เฉพาะครั้งแรกของตัวละครนี้ · หลังจากนั้นที่วางในเครื่องใหม่กว่าเสมอ
+    const first = !want || wantCid !== d.cid;
+    if (first) { wantCid = d.cid; want = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((k) => (Array.isArray(d.slots) && Array.isArray(d.slots[i]) && d.slots[i][k]) || null)); }
     holdGameScreen();
-    applyNow(had ? (d.slotNames || []).filter((n) => !had.has(norm(n))) : true);
+    applyNow(first);
     barSync();
     if (book) toServer("pkskills:bookGet");
   });
   // v1.4.0 ตาย/เกิดใหม่ เกมล้างคาถาที่ปลดไว้: ส่งค่าเดิมกลับไปทับทันที + อีกรอบหลัง 3 วิ · และทุก 30 วิ กันกรณีอื่น (วาร์ป/โหลดฉาก)
-  // ทุก 30 วิ: ไม่เติมช่องว่างให้ (ผู้เล่นอาจตั้งใจเว้นช่องไว้) · หลังเกิดใหม่: เติมให้
-  const reapply = (fill) => safe("reapply", () => { if (policy) { applyNow(fill); barLast = ""; } });
-  const onRespawn = safe("respawn", () => { tagTries = {}; if (!policy) return toServer("pkskills:hello"); setTimeout(reapply("empty"), 500); setTimeout(reapply("empty"), 3000); });
+  const reapply = (respawn) => safe("reapply", () => { if (policy) { applyNow(false, respawn); barLast = ""; } });
+  const onRespawn = safe("respawn", () => { tagTries = {}; if (!policy) return toServer("pkskills:hello"); setTimeout(reapply(true), 500); setTimeout(reapply(true), 3000); });
   try { Events.on("localDownedEnded", onRespawn); } catch (e) { warn("localDownedEnded", e); }
   setInterval(reapply(false), 30000);
   // v1.7.0 /skilltest: ชื่อปลดล็อกไหนมีในเกม (Doors.isUnlocked: true/false = มี · null = ไม่มี)
@@ -339,7 +336,7 @@
   function place(d) {
     const set = Number(d.set), slot = Number(d.slot);
     if (!bookData || !(set >= 0 && set < bookData.sets) || !(slot >= 0 && slot < 4) || !Number.isInteger(set) || !Number.isInteger(slot)) return;
-    const now = slotsOf(set);
+    const now = slotsOf(set), keys = want[set].slice();
     let name = null;
     if (d.key) {
       const sp = (bookData.spells || []).find((x) => x.key === d.key);
@@ -349,10 +346,12 @@
       if (at >= 0) {
         Spells.setLoadoutSlot(slot, null, set, false);
         Spells.setLoadoutSlot(at, now[slot], set, false);
+        keys[at] = keys[slot];
       }
     }
     let ok = false; try { ok = Spells.setLoadoutSlot(slot, name, set, false) !== false; } catch (e) { warn("place", e); }
     if (!ok) notify("เกมไม่ยอมวางคาถานี้ ลองใหม่อีกครั้ง");
+    else { keys[slot] = name == null ? null : d.key; want[set] = keys; toServer("pkskills:slots", { cid: wantCid, sets: want }); }
     pushSlots(); barLast = "";
   }
   function bookOpen() {
