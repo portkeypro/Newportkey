@@ -68,9 +68,13 @@
       ${SX.row("", `<span class="ic">🥚</span>`, "ขายไข่ที่ร้าน 🏡", "ปิด = ซื้อไข่ไม่ได้ (ไข่ที่มีอยู่ยังฟักได้)", SX.sw(C.eggOn !== false, 'data-pt="compEgg"'), false)}
       ${r("eggPrice", "💰", "ราคาไข่", "", `${C.eggPrice} ${esc(X.currency)}`)}
       ${r("medPrice", "💊", "ราคายารักษาสัตว์", "ใช้ตอนป่วย · กลับมา 30%", `${C.medPrice} ${esc(X.currency)}`)}
-      ${r("odds:Puffskein", "🟣", "โอกาสได้พัฟสกีน", "น้ำหนักสุ่ม (รวมกันไม่ต้องเท่า 100)", `${o.Puffskein || 0}`)}
-      ${r("odds:Mooncalf", "🌙", "โอกาสได้มูนคาล์ฟ", "", `${o.Mooncalf || 0}`)}
-      ${r("odds:Niffler", "🦡", "โอกาสได้นิฟเฟลอร์", "", `${o.Niffler || 0}`)}
+      ${SX.row("", `<span class="ic">🎓</span>`, "สุ่มไข่ตามชั้นปี", "เปิด = ได้เฉพาะสัตว์ที่ชั้นปีของผู้เล่นถึง · ปิด = สุ่มได้ทุกชนิด", SX.sw(C.byYear !== false, 'data-pt="compYear"'))}
+      <div class="sec h">🥚 ชนิดที่ฟักได้ · กดตัวเลขเพื่อแก้ (โอกาส = น้ำหนักสุ่ม รวมกันไม่ต้องเท่า 100 · 0 = ไม่ออก)</div>
+      ${(C.eggSp || []).map((e) => SX.row("", `<span class="ic">${e.em || "🐾"}</span>`, `${esc(e.th)} <small>${esc(e.sp)}</small>`, esc(e.rareTh || ""),
+        `<button class="btn sm" data-pt="comp" data-v="year:${esc(e.sp)}">ปี ${(C.years || {})[e.sp] || e.year}</button> <button class="btn sm" data-pt="comp" data-v="odds:${esc(e.sp)}">โอกาส ${o[e.sp] || 0}</button>`)).join("")}
+      <div class="sec h">🔊 เสียงของเกมตอนฟักไข่ · ใส่ชื่อเสียง (ลองฟังก่อนด้วย /petsound ชื่อ) · เว้นว่าง = ใช้เสียงในสมุด</div>
+      ${[["start", "🥚", "ตอนวางไข่"], ["ready", "✨", "ตอนไข่พร้อมฟัก"], ["crack", "💥", "ตอนเปลือกไข่กระเทาะ"], ["born", "🐣", "ตอนลูกสัตว์ออกมา"]].map(([k, i, t]) =>
+        r(`snd:${k}`, i, t, "", esc((C.snd || {})[k] || "—"))).join("")}
       ${r("maxComp", "🐾", "เก็บสัตว์คู่ใจได้สูงสุด", "เก็บในสมุด พาออกมาเดินได้ทีละตัว", `${C.maxComp ?? 3} ตัว`)}
       ${r("hatchMin", "⏳", "เวลาฟักไข่", "นับเฉพาะตอนเจ้าของออนไลน์ · 0 = ฟักได้ทันที", `${C.hatchMin ?? 30} นาที`)}
       ${r("gFeed", "🥕", "หลอดอิ่มลดต่อชั่วโมง", "ดูแลเป็นหลอด กดได้ไม่จำกัด", `${C.gFeed ?? 60}%`)}
@@ -174,9 +178,12 @@
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "reload") { SX.get(ID); return true; }
     if (a === "compKill") { SX.askText("ลบสัตว์คู่ใจ", "ลบถาวร ผู้เล่นจะไม่ได้อะไรคืน?", null, () => act("compKill", { sid: d.sid }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "compYear") { act("compCfg", { byYear: !(X.comp && X.comp.byYear !== false) }); return true; }
     if (a === "compEgg") { act("compCfg", { eggOn: !(X.comp && X.comp.eggOn !== false) }); return true; }
     if (a === "comp") {
       const C = X.comp || {};
+      if (d.v.startsWith("year:")) { const sp = d.v.slice(5), e = (C.eggSp || []).find((x) => x.sp === sp) || {}; askNum("ฟักได้ตั้งแต่ชั้นปี", (C.years || {})[sp] || e.year || 1, "", 1, 7, (n) => act("compCfg", { years: { [sp]: n } })); return true; }
+      if (d.v.startsWith("snd:")) { const k = d.v.slice(4); SX.askText("ชื่อเสียงของเกม", "เช่น ui_loot_pickup · ลองก่อนด้วย /petsound ชื่อ · เว้นว่าง = ใช้เสียงในสมุด", "ui_loot_pickup", (v) => { act("compCfg", { snd: { [k]: String(v || "").trim() } }); }, { value: (C.snd || {})[k] || "", ok: "บันทึก", max: 80 }); return true; }
       if (d.v.startsWith("odds:")) { const sp = d.v.slice(5); askNum("โอกาส (น้ำหนักสุ่ม)", (C.odds || {})[sp] || 0, "", 0, 100, (n) => act("compCfg", { odds: { [sp]: n } })); return true; }
       const L = { eggPrice: ["ราคาไข่", "", 0, 1e7], medPrice: ["ราคายา", "", 0, 1e7], maxComp: ["เก็บสัตว์คู่ใจได้สูงสุด", "ตัว", 1, 10], hatchMin: ["เวลาฟักไข่", "นาที", 0, 1440], gFeed: ["หลอดอิ่มลดต่อชั่วโมง", "%", 0, 600], gPlay: ["หลอดสนุกลดต่อชั่วโมง", "%", 0, 600], gBrush: ["หลอดสะอาดลดต่อชั่วโมง", "%", 0, 600], careAdd: ["กดดูแล 1 ครั้ง เพิ่มหลอด", "%", 1, 100], bandLo: ["ช่วงพอดี ต่ำสุด", "%", 0, 99], bandHi: ["ช่วงพอดี สูงสุด", "%", 1, 100], happyUp: ["ความสุขขึ้นต่อชั่วโมง", "%", 0, 100], happyDown: ["ความสุขลดต่อชั่วโมง ต่อหลอดที่หลุดช่วง", "%", 0, 100], dieMin: ["ความสุข 0% นานเท่านี้ = ตาย", "นาที", 1, 1440], dropMin: ["หาของมาให้ทุก", "นาที", 1, 1440] }[d.v];
       if (L) askNum(L[0], C[d.v], L[1], L[2], L[3], (n) => act("compCfg", { [d.v]: n }));

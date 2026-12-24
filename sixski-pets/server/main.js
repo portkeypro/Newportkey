@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -49,11 +49,27 @@ if (!Number.isFinite(farm.waterPrice)) farm.waterPrice = 3;
 // v1.7.0 ของดรอประหว่างเลี้ยง: chance (%) · lifeSec (วิ ก่อนหาย) · glow (ความสว่างไฟ) · zCm (ยก/ลดของจากพื้น)
 farm.drop = { chance: 60, lifeSec: 180, glow: 400, zCm: 0, good: 25, rare: 5, ...(farm.drop && typeof farm.drop === "object" ? farm.drop : {}) };  // v1.8.0 good / rare = โอกาส (%) ได้ของดี / ของหายาก
 // v1.9.0 🥚 ไข่สัตว์วิเศษ + สัตว์คู่ใจ (ตั้งค่าได้ที่หน้าแอดมิน)
-farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: { Puffskein: 50, Mooncalf: 35, Niffler: 15 }, decayPerHour: 10, dieMin: 30, dropMin: 60, hatchMin: 30, gFeed: 60, gPlay: 40, gBrush: 20, careAdd: 20, bandLo: 40, bandHi: 80, happyUp: 10, happyDown: 5, maxComp: 3, ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
+// v1.12.0 ไข่สุ่มได้ 13 ชนิด ตามชั้นปีของตัวละคร: years = ปีที่เริ่มสุ่มได้ · odds = น้ำหนักสุ่ม (ค่าเริ่มตามความหายาก)
+const EGG_META = {  // ชนิด: [ปีที่เริ่มได้, ความหายาก 0-3]
+  Puffskein: [1, 0], Jobberknoll: [1, 0], Fwooper: [2, 0], GiantPurpleToad: [2, 0], Mooncalf: [3, 1], Kneazle: [3, 1], Diricawl: [4, 1],
+  Niffler: [4, 2], Graphorn: [5, 2], Hippogriff: [5, 2], Unicorn: [6, 3], Thestral: [6, 3], Phoenix: [7, 3],
+};
+const RARE_TH = ["ธรรมดา", "หายาก", "หายากมาก", "ตำนาน"], RARE_W = [60, 25, 12, 3];
+const EGG_ODDS0 = () => Object.fromEntries(Object.entries(EGG_META).map(([sp, [, r]]) => [sp, RARE_W[r]]));
+const EGG_YEARS0 = () => Object.fromEntries(Object.entries(EGG_META).map(([sp, [y]]) => [sp, y]));
+const EGG_SND0 = () => ({ start: "", ready: "", crack: "", born: "" });  // v1.12.0 ชื่อเสียงของเกม (Wwise) แต่ละจังหวะ · "" = ใช้เสียงในสมุด
+farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: EGG_ODDS0(), years: EGG_YEARS0(), byYear: true, snd: EGG_SND0(), decayPerHour: 10, dieMin: 30, dropMin: 60, hatchMin: 30, gFeed: 60, gPlay: 40, gBrush: 20, careAdd: 20, bandLo: 40, bandHi: 80, happyUp: 10, happyDown: 5, maxComp: 3, ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
 const raise = readJson(FILES.raise, {});
 if (!raise.byAcc || typeof raise.byAcc !== "object") raise.byAcc = {};
 if (!raise.cardPos || typeof raise.cardPos !== "object") raise.cardPos = {};
 if (!raise.shopPos || typeof raise.shopPos !== "object") raise.shopPos = {};   // v1.3.1: ตำแหน่งหน้าต่างร้าน (% ของจอ) ต่อผู้เล่น
+{ // v1.12.0 ค่าโอกาสเดิม 3 ชนิด (50/35/15 ที่ยังไม่เคยแก้) = ใช้ค่าใหม่ 13 ชนิด · ชนิดที่ยังไม่มีค่า = ค่าเริ่มตามความหายาก
+  const C = farm.comp, o = C.odds && typeof C.odds === "object" ? C.odds : {}, k = Object.keys(o).sort().join();
+  if (k === "Mooncalf,Niffler,Puffskein" && o.Puffskein === 50 && o.Mooncalf === 35 && o.Niffler === 15) C.odds = EGG_ODDS0();
+  else C.odds = { ...EGG_ODDS0(), ...o };
+  C.years = { ...EGG_YEARS0(), ...(C.years && typeof C.years === "object" ? C.years : {}) };
+  C.snd = { ...EGG_SND0(), ...(C.snd && typeof C.snd === "object" ? C.snd : {}) };
+}
 for (const k of ["comp", "hatch", "dex", "box"]) if (!raise[k] || typeof raise[k] !== "object") raise[k] = {};  // v1.9.0 สัตว์คู่ใจ / ไข่ที่ฟักแล้วรอตั้งชื่อ / สมุดสะสม (ผูกกับตัวละคร)
 const timers = {};
 function save(name) {
@@ -816,8 +832,11 @@ Events.on("consoleCommand", (command, args) => {
 // v1.10.0 raise.box[acc] = [comp, ...] สัตว์คู่ใจที่เก็บไว้ในสมุด (หลอดหยุด) · raise.comp[acc] = ตัวที่เลือกอยู่ · รวมกันได้ farm.comp.maxComp ตัว
 // ---------------------------------------------------------------------
 const ITEM_EGG = "pet_egg", ITEM_MED = "pet_medicine";
-const EGG_SP = ["Puffskein", "Mooncalf", "Niffler"];
+const EGG_SP = Object.keys(EGG_META);  // v1.12.0 เรียงตามปี แล้วตามความหายาก
 const ROLE = { Puffskein: ["เพื่อนคู่ใจ", "ความสุขลดช้าลง 25% · ความผูกพันขึ้นเร็วขึ้น 25%"], Mooncalf: ["ผู้ค้นหาสมุนไพร", "ทุกรอบดรอป มีโอกาส 30% เจอของเพิ่มอีก 1 ชิ้น"], Niffler: ["นักล่าสมบัติ", "เจอของดีและของหายากบ่อยขึ้น 2 เท่า"] };
+// v1.12.0 ชนิดใหม่ 10 ตัว: มีบทบาท ยังไม่มีความสามารถพิเศษ
+Object.assign(ROLE, { Jobberknoll: ["ผู้จดจำ", ""], Fwooper: ["นักร้อง", ""], GiantPurpleToad: ["ผู้เฝ้าบึง", ""], Kneazle: ["ผู้นำทาง", ""], Diricawl: ["ผู้หลบหนี", ""],
+  Hippogriff: ["พาหนะบิน", ""], Graphorn: ["ผู้พิทักษ์", ""], Unicorn: ["ผู้เยียวยา", ""], Thestral: ["ม้าปีกเงา", ""], Phoenix: ["ผู้คุ้มครอง", ""] });
 const BOND_XP = [0, 50, 150, 300, 500];  // xp ที่ต้องมีเพื่อเป็น Lv 1..5
 const CARE = { feed: ["🥕 ให้อาหาร", "อิ่ม", "gFeed", 60], play: ["🎾 เล่นด้วย", "สนุก", "gPlay", 40], brush: ["🪮 แปรงขน", "สะอาด", "gBrush", 20] };  // [ชื่อ, ชื่อหลอด, ค่าตั้ง, ลดต่อชม.]
 const CARE_XP = 10, STORE_MAX = 3, SICK_AT = 20, SAD_AT = 50, MED_TO = 30;
@@ -840,10 +859,30 @@ const lvOf = (c) => BOND_XP.filter((x) => c.xp >= x).length;
 const moodOf = (c) => (c.happy <= 0 ? "dying" : c.happy < SICK_AT ? "sick" : c.happy < SAD_AT ? "sad" : "ok");
 const MOOD_TH = { ok: "😊 อารมณ์ดี", sad: "😟 เศร้า", sick: "🤒 ป่วย", dying: "🤒 ป่วยหนัก" };
 const eggOdds = () => EGG_SP.map((sp) => [sp, num((farm.comp.odds || {})[sp], 0, 100, 0)]);
-function rollEgg() {
-  const o = eggOdds(), sum = o.reduce((a, [, w]) => a + w, 0); if (sum <= 0) return EGG_SP[0];
+const eggYear = (sp) => int((farm.comp.years || {})[sp], 1, 7, (EGG_META[sp] || [1])[0]);
+// v1.12.0 ชั้นปีของตัวละคร จาก Portkey_School (1-7 · 8 = จบแล้ว = 7) · 0 = ไม่รู้ (ไม่มีระบบลงทะเบียนเรียน)
+let schoolApi = null;
+function school() { if (!schoolApi) { try { schoolApi = Exports.get("Portkey_School", "api"); } catch { schoolApi = null; } } return schoolApi && typeof schoolApi.yearOf === "function" ? schoolApi : null; }
+function yearOfP(p) { const s = school(); if (!s) return 0; try { const y = Math.trunc(Number(s.yearOf(p))); return y >= 1 ? Math.min(7, y) : 0; } catch { return 0; } }
+// ไข่ของผู้เล่นคนนี้สุ่มได้ชนิดไหนบ้าง: ปีที่เริ่มได้ ≤ ชั้นปี (ไม่รู้ปี / ปิดแบ่งตามปี = ทุกชนิด) · น้ำหนัก 0 = ไม่ออก
+function eggPool(p) {
+  const y = farm.comp.byYear === false ? 7 : yearOfP(p) || 7;
+  const o = eggOdds().filter(([sp, w]) => w > 0 && eggYear(sp) <= y);
+  return o.length ? o : [["Puffskein", 1]];
+}
+function rollEgg(p) {
+  const o = eggPool(p), sum = o.reduce((a, [, w]) => a + w, 0);
   let r = Math.random() * sum; for (const [sp, w] of o) { if ((r -= w) < 0) return sp; } return o[o.length - 1][0];
 }
+// v1.12.0 🔊 เสียงของเกม (Wwise event) เฉพาะผู้เล่นคนนั้น · ไม่ได้ตั้ง = เสียงในสมุดเล่นแทน
+const sndLast = new Map();
+function gameSound(p, ev) {
+  ev = String(ev || "").trim(); if (!ev) return "";
+  if (typeof Audio === "undefined" || !Audio || typeof Audio.playSoundForPlayer !== "function") { sndLast.set(p.id, `${ev} no Audio`); return "ไม่มีระบบเสียง (Audio) ของ ArcaneMP"; }
+  try { const id = Audio.playSoundForPlayer(p, ev); sndLast.set(p.id, `${ev} id=${id}`); return id ? "" : "เกมไม่เล่นเสียงนี้ (ชื่อผิด หรือยังไม่โหลด)"; }
+  catch (e) { sndLast.set(p.id, `${ev} error`); return `เล่นเสียงไม่ได้: ${e && e.message ? e.message : e}`; }
+}
+const eggSnd = (p, k) => gameSound(p, (farm.comp.snd || {})[k]);
 function compLog(c, msg) { c.log = [{ t: Date.now(), msg }].concat(c.log || []).slice(0, 12); }
 const compBeasts = new Map();  // player.id -> beast ของสัตว์คู่ใจ
 const compFail = new Map();    // player.id -> เวลาที่เรียกสัตว์ไม่สำเร็จล่าสุด (ลองใหม่ทุก 30 วิ)
@@ -930,7 +969,7 @@ function hatchTick(dt) {
   for (const p of all()) {
     const h = raise.hatch[accOf(p)]; if (!h || h.open || hatchReady(h) || !ready.has(p.id)) continue;
     h.doneMs = (Number(h.doneMs) || 0) + dt;
-    if (hatchReady(h)) { notify(p, "🥚 ไข่พร้อมฟักแล้ว! เปิดสมุด (/petbook) แล้วกด \"ฟักเลย\""); pushEgg(p); pushBook(p); }
+    if (hatchReady(h)) { notify(p, "🥚 ไข่พร้อมฟักแล้ว! เปิดสมุด (/petbook) แล้วกด \"ฟักไข่\""); eggSnd(p, "ready"); pushEgg(p); pushBook(p); }
     save("raise");
   }
 }
@@ -953,7 +992,11 @@ function bookData(p) {
   return {
     comp, box, maxComp: compMax(), full: compCount(acc) >= compMax(), hatch: h ? (h.open ? { ...spOut(h.sp), ready: true } : { ready: hatchReady(h), left: Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000)), total: Math.max(1, Math.round(hatchNeed(h) / 60000)) }) : null,
     eggs: B ? B.count(p, ITEM_EGG) : 0, food: B ? B.count(p, ITEM_FOOD) : 0, med: B ? B.count(p, ITEM_MED) : 0,
-    odds: eggOdds().map(([sp, w]) => ({ ...spOut(sp), w })), eggPrice: farm.comp.eggPrice, medPrice: farm.comp.medPrice, currency: B ? B.currency() : "ซิกเกิ้ล",
+    odds: (() => { const o = eggPool(p), t = o.reduce((a, [, w]) => a + w, 0) || 1; return o.map(([sp, w]) => ({ ...spOut(sp), w: Math.round((w / t) * 1000) / 10 })); })(),
+    year: yearOfP(p), byYear: farm.comp.byYear !== false, hatchMin: cfgN("hatchMin", 0, 1440, 30),
+    species: EGG_SP.map((sp) => ({ ...spOut(sp), year: eggYear(sp), rare: (EGG_META[sp] || [1, 0])[1], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]], drop: DROPS[sp] ? dropName(sp, 0) : "", on: num((farm.comp.odds || {})[sp], 0, 100, 0) > 0 })),
+    gameSnd: Object.fromEntries(Object.keys(EGG_SND0()).map((k) => [k, !!String((farm.comp.snd || {})[k] || "").trim()])),
+    eggPrice: farm.comp.eggPrice, medPrice: farm.comp.medPrice, currency: B ? B.currency() : "ซิกเกิ้ล",
     dex: d.seen || [], hist: (d.hist || []).slice(0, 8), bookKey: settings.bookKey || "",
   };
 }
@@ -965,9 +1008,10 @@ function hatchStart(p) {
   if (compCount(acc) >= compMax()) return { error: `มีสัตว์คู่ใจครบ ${compMax()} ตัวแล้ว · ปล่อยคืนป่าก่อนถ้าอยากฟักใหม่` };
   const B = bag(); if (!B) return { error: "ไม่พบกระเป๋า (Portkey_Bag)" };
   if (!B.take(p, ITEM_EGG, 1)) return { error: `ไม่มีไข่สัตว์วิเศษในกระเป๋า · ซื้อที่ NPC 🏡 ฟองละ ${farm.comp.eggPrice} ${B.currency()}` };
-  const sp = rollEgg(), min = cfgN("hatchMin", 0, 1440, 30);
+  const sp = rollEgg(p), min = cfgN("hatchMin", 0, 1440, 30);
   raise.hatch[acc] = { sp, at: Date.now(), needMs: min * 60000, doneMs: 0, open: false }; save("raise");
-  log("pets", p, null, { hatchStart: sp });
+  log("pets", p, null, { hatchStart: sp, year: yearOfP(p) });
+  eggSnd(p, "start");
   if (min <= 0) pushEgg(p);
   return { msg: min > 0 ? `🥚 วางไข่บนรังแล้ว · ฟักอีก ${min} นาที (นับเฉพาะตอนออนไลน์)` : "🥚 วางไข่แล้ว · พร้อมฟัก!" };
 }
@@ -975,7 +1019,7 @@ function hatchOpen(p) {
   const acc = accOf(p), h = raise.hatch[acc];
   if (!h) return { error: "ยังไม่ได้วางไข่บนรัง" };
   if (!hatchReady(h)) return { error: `ไข่ยังไม่พร้อม · อีก ${Math.max(1, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000))} นาที (นับเฉพาะตอนออนไลน์)` };
-  if (!h.open) { h.open = true; save("raise"); log("pets", p, null, { hatch: h.sp }); pushEgg(p); }
+  if (!h.open) { h.open = true; save("raise"); log("pets", p, null, { hatch: h.sp }); pushEgg(p); setTimeout(() => eggSnd(p, "crack"), 4300); setTimeout(() => eggSnd(p, "born"), 5500); }  // ตรงกับวงล้อในสมุด: หยุด 4.3 วิ = เปลือกกระเทาะ · 5.5 วิ = ไข่แตก
   return { sp: h.sp };
 }
 function hatchName(p, name) {
@@ -1002,6 +1046,12 @@ function compReact(p, name) {
   try { const r = b.react(name); reactLast.set(p.id, `${name} ${r === false ? "refused" : "ok"}`); }
   catch (e) { reactLast.set(p.id, `${name} failed`); console.warn(`[${RES}] react ${name}: ${e && e.message ? e.message : e}`); }
 }
+// v1.12.0 ทำท่าเสร็จแล้ว สั่งกลับไปเดินตามเจ้าของ (เดิมค้างท่าเล่นด้วย ไม่เดินต่อ)
+const afterT = new Map();
+function compAfter(p, ms) {
+  clearTimeout(afterT.get(p.id));
+  afterT.set(p.id, setTimeout(() => { afterT.delete(p.id); const c = compOf(p), b = compBeasts.get(p.id); if (!c || !b || !c.out) return; tryCall("comp stop react", () => b.stop("relax")); compMode(p, c); reactLast.set(p.id, `${String(reactLast.get(p.id) || "").split(" ")[0]} ok · back to follow`); }, ms));
+}
 function compCare(p, kind) {
   const c = compOf(p); if (!c) return "ยังไม่มีสัตว์คู่ใจ";
   const def = CARE[kind]; if (!def) return "?";
@@ -1012,6 +1062,7 @@ function compCare(p, kind) {
   c.xp += xp;
   compReact(p, kind === "feed" ? "forage" : kind === "brush" ? "groom" : "levitate");
   if (kind === "play") setTimeout(() => compReact(p, "alert"), 2500);  // v1.10.0 เล่นด้วย = ลอยตัวเล่น แล้วตื่นตัวหูตั้ง (ท่า "play" ไม่มีในเกม)
+  compAfter(p, kind === "play" ? 5500 : 4000);
   const up = lvOf(c) > lv0;
   if (up) compLog(c, `ความผูกพันขึ้นเป็น Lv ${lvOf(c)}`);
   save("raise");
@@ -1086,12 +1137,21 @@ function compLine(p) {
   const me = c ? `${c.name} (${c.sp.toLowerCase()}) happy ${Math.floor(c.happy)}% ${moodOf(c)} · gauges ${GKEYS.map((k) => `${k} ${Math.round(gaugesOf(c)[k])}`).join("/")} · bond Lv${lvOf(c)} · ${c.out ? (compBeasts.has(p.id) ? "out" : "out (not in world)") : "in book"} · stored ${(c.stored || []).length}/${STORE_MAX} · next drop ${Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000))} min` : h ? (h.open ? `hatched ${h.sp.toLowerCase()}, waiting for a name` : hatchReady(h) ? "egg ready to hatch" : `egg on nest, ${Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000))} min left`) : "no companion";
   const missB = BOOK_FILES.filter((f) => !fs.existsSync(path.join(findResDir(), "ui", "book", f)));
   const acc = accOf(p);
-  return `Companion: ${me} · companions ${compCount(acc)}/${compMax()}${(raise.box[acc] || []).length ? ` (in book: ${raise.box[acc].map((x) => x.name).join(", ")})` : ""} · last move ${reactLast.get(p.id) || "-"} · eggs ${B ? B.count(p, ITEM_EGG) : 0} · odds ${eggOdds().map(([sp, w]) => `${sp.toLowerCase()} ${w}`).join("/")} · book pictures ${BOOK_FILES.length - missB.length}/${BOOK_FILES.length}${missB.length ? ` (missing: ${missB.join(", ")})` : ""} · book key ${settings.bookKey || "none (/petbook)"} · hatch ${cfgN("hatchMin", 0, 1440, 30)} min · band ${band().join("-")}`;
+  return `Companion: ${me} · companions ${compCount(acc)}/${compMax()}${(raise.box[acc] || []).length ? ` (in book: ${raise.box[acc].map((x) => x.name).join(", ")})` : ""} · last move ${reactLast.get(p.id) || "-"} · eggs ${B ? B.count(p, ITEM_EGG) : 0} · year ${yearOfP(p) || "?"}${farm.comp.byYear === false ? " (by year off)" : ""} · egg pool ${eggPool(p).map(([sp, w]) => `${sp.toLowerCase()} ${w}`).join("/")} · game sounds ${Object.entries(farm.comp.snd || {}).map(([k, v]) => `${k} ${v || "-"}`).join("/")} · last sound ${sndLast.get(p.id) || "-"} · book pictures ${BOOK_FILES.length - missB.length}/${BOOK_FILES.length}${missB.length ? ` (missing: ${missB.join(", ")})` : ""} · book key ${settings.bookKey || "none (/petbook)"} · hatch ${cfgN("hatchMin", 0, 1440, 30)} min · band ${band().join("-")}`;
 }
-const BOOK_FILES = ["cover.webp", "list.webp", "hatch.webp", "detail_puffskein.webp", "detail_mooncalf.webp", "detail_niffler.webp", "history.webp", "egg.webp", "egg_wing.webp", "portrait_bg.webp", "card_puffskein.webp", "card_mooncalf.webp", "card_niffler.webp"];
+const BOOK_FILES = ["book_closed.webp", "cover_fur.webp", "cover_fur_m.webp", "egg_nest.webp", "egg_wing.webp", ...EGG_SP.map((sp) => `sk_${sp.toLowerCase()}.webp`)];  // v1.12.0 สมุดพลิกหน้า
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petbook") return;
   pushBook(player, true);
+});
+// v1.12.0 /petsound <ชื่อเสียง> ลองฟังเสียงของเกม (แอดมินฟาร์ม) · ใช้หาชื่อเสียงไปใส่ที่หน้าแอดมิน 🔊 เสียงตอนฟักไข่
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "petsound") return;
+  if (!can(player, "petsFarm")) return notify(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  const ev = String(message || "").replace(/^\/?\s*petsound\b/i, "").trim().split(/\s+/)[0] || "";
+  if (!/^[A-Za-z0-9_]{1,80}$/.test(ev)) return tryCall("chat", () => player.sendChat("[pets] /petsound <ชื่อเสียงของเกม> เช่น /petsound ui_loot_pickup"));
+  const e = gameSound(player, ev);
+  tryCall("chat", () => player.sendChat(`[pets] sound ${sndLast.get(player.id) || ev}${e ? ` · ${e}` : " · เล่นแล้ว ถ้าได้ยินใช้ชื่อนี้ได้"}`));
 });
 
 // ---------------------------------------------------------------------
@@ -1104,7 +1164,7 @@ Events.onClient("pets:hello", (p) => {
   const r = recOf(p);
   if (r && !beasts.has(p.id)) setTimeout(() => { if (recOf(p) && !beasts.has(p.id)) { const e = spawnPet(p, recOf(p)); if (e) notify(p, e, false); else pushStatus(p); } }, 3000);
 });
-Events.on("playerDisconnect", (p) => { unspawnPet(p); compUnspawn(p); spawnFail.delete(p.id); ready.delete(p.id); save("raise"); });
+Events.on("playerDisconnect", (p) => { clearTimeout(afterT.get(p.id)); afterT.delete(p.id); unspawnPet(p); compUnspawn(p); spawnFail.delete(p.id); ready.delete(p.id); save("raise"); });
 
 // ---------------------------------------------------------------------
 // หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN
@@ -1128,7 +1188,7 @@ function pageState(p) {
     zones: farm.zones.map((z) => ({ ...z, d: dist(z), pets: Object.values(raise.byAcc).filter((r) => r.zone === z.id).length })),
     wild: [...wild.entries()].map(([id, w]) => ({ id, th: w.th, em: w.em, img: w.img || "", by: w.by, d: dist(w) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9)),
     settings, look: lookNow(),
-    comp: { ...farm.comp, list: all().map((pl) => { const c = compOf(pl); return c ? { sid: String(sidOf(pl)), player: nameOf(pl), name: c.name, th: (spInfo(c.sp) || { th: c.sp }).th, img: imageOf(c.sp), em: (spInfo(c.sp) || { em: "🐾" }).em, happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: compBeasts.has(pl.id) } : null; }).filter(Boolean), total: Object.keys(raise.comp).length },
+    comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), list: all().map((pl) => { const c = compOf(pl); return c ? { sid: String(sidOf(pl)), player: nameOf(pl), name: c.name, th: (spInfo(c.sp) || { th: c.sp }).th, img: imageOf(c.sp), em: (spInfo(c.sp) || { em: "🐾" }).em, happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: compBeasts.has(pl.id) } : null; }).filter(Boolean), total: Object.keys(raise.comp).length },
   };
 }
 const err = (e) => ({ error: e });
@@ -1290,7 +1350,10 @@ const ADMIN_ACTS = {
     if (d.dieMin !== undefined) C.dieMin = int(d.dieMin, 1, 1440, C.dieMin);
     if (d.dropMin !== undefined) C.dropMin = int(d.dropMin, 1, 1440, C.dropMin);
     if (d.odds && typeof d.odds === "object") { C.odds = { ...C.odds }; for (const sp of EGG_SP) if (d.odds[sp] !== undefined) C.odds[sp] = int(d.odds[sp], 0, 100, C.odds[sp] || 0); }
-    if (!EGG_SP.some((sp) => (C.odds[sp] || 0) > 0)) C.odds = { Puffskein: 50, Mooncalf: 35, Niffler: 15 };
+    if (!EGG_SP.some((sp) => (C.odds[sp] || 0) > 0)) C.odds = EGG_ODDS0();
+    if (d.years && typeof d.years === "object") { C.years = { ...C.years }; for (const sp of EGG_SP) if (d.years[sp] !== undefined) C.years[sp] = int(d.years[sp], 1, 7, eggYear(sp)); }
+    if (d.byYear !== undefined) C.byYear = !!d.byYear;
+    if (d.snd && typeof d.snd === "object") { C.snd = { ...EGG_SND0(), ...C.snd }; for (const k of Object.keys(EGG_SND0())) if (d.snd[k] !== undefined) C.snd[k] = clip(String(d.snd[k] || "").replace(/[^A-Za-z0-9_]/g, ""), 80); }
     save("farm"); registerItems(); return "บันทึกแล้ว";
   },
   compKill(a, d) {
