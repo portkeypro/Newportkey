@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.7.0
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
 // - ส่งรายงานกลับเซิร์ฟ (ไว้ใช้ /skillcheck): ชื่อคาถาที่เกมรู้จัก · id Talent ที่หาเจอ
@@ -97,6 +97,7 @@
   }
 
   // ---------------- นำไปใช้ ----------------
+  const logicMine = new Set();   // v1.7.0 ชื่อที่ปลดผ่าน Doors.setLock (ไว้ล็อกกลับ)
   function applyNow(fill = true) {
     if (!policy) return;
     const rep = { policy: false, policyErr: "", resolved: {}, talentIds: [], granted: 0, removed: 0, points: null, talentsReady: false, incantations: null };
@@ -114,6 +115,16 @@
         const ok = (id) => known.has(norm(String(id).replace(/^Spell_/, "")));
         try { Spells.setPolicy((policy.lockIds || []).filter(ok), Number(policy.bonusLoadouts) || 0, (policy.relockIds || []).filter(ok)); rep.policy = true; rep.policyErr += " (retried with known names only)"; } catch (e2) { warn("setPolicy retry", e2); }
       }
+    }
+    // v1.7.0 ชื่อที่เกมยืนยันว่ามี แต่ยังล็อก (เช่น Revelio) › ปลดผ่านระบบล็อกของเกมอีกทาง
+    rep.logic = 0;
+    if (!policy.blocked && Array.isArray(policy.logicUnlock) && typeof Doors !== "undefined" && has(Doors, "setLock") && has(Doors, "isUnlocked")) {
+      for (const id of policy.logicUnlock) { try { if (Doors.isUnlocked(id) === false && Doors.setLock(id, true)) { rep.logic++; logicMine.add(id); } } catch (e) { warn(`logic ${id}`, e); } }
+    }
+    // ที่ระบบนี้ปลดไว้ แต่ตอนนี้ไม่มีแล้ว (แอดมินถอน / ด่านร่ายเวทปิด) › ล็อกกลับ
+    if (typeof Doors !== "undefined" && has(Doors, "setLock")) {
+      const keep = new Set(policy.blocked ? [] : policy.logicUnlock || []);
+      for (const id of [...logicMine]) if (!keep.has(id)) { try { Doors.setLock(id, false); } catch (e) { warn(`relock ${id}`, e); } logicMine.delete(id); }
     }
     try { rep.slots = fixSlots(fill); } catch (e) { warn("slots", e); }
     // Talent
@@ -211,6 +222,16 @@
   const onRespawn = safe("respawn", () => { setTimeout(reapply(true), 500); setTimeout(reapply(true), 3000); });
   try { Events.on("localDownedEnded", onRespawn); } catch (e) { warn("localDownedEnded", e); }
   setInterval(reapply(false), 30000);
+  // v1.7.0 /skilltest: ชื่อปลดล็อกไหนมีในเกม (Doors.isUnlocked: true/false = มี · null = ไม่มี)
+  on("pkskills:probe", (raw) => {
+    const d = parse(raw); if (!d || !d.cands) return;
+    if (typeof Doors === "undefined" || !has(Doors, "isUnlocked")) { toServer("pkskills:probe", { ok: false, err: "no Doors.isUnlocked" }); return; }
+    const res = {};
+    for (const [k, ids] of Object.entries(d.cands)) {
+      res[k] = (Array.isArray(ids) ? ids : []).slice(0, 20).map((id) => { let st = null; try { const v = Doors.isUnlocked(String(id)); st = v === true || v === false ? v : null; } catch { st = null; } return [String(id), st]; });
+    }
+    toServer("pkskills:probe", { ok: true, res });
+  });
   on("pkskills:notify", (raw) => { const d = parse(raw); if (d && d.msg) notify(d.msg); });
 
   // เลเวลขึ้นแล้วเกมแจกแต้ม Talent: ตั้งกลับเป็น 0 · Talent หายหลังเกิดใหม่: ใส่กลับ

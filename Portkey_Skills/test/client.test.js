@@ -47,6 +47,7 @@ function makeClient(opts = {}) {
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: (i) => { if (intervals[i - 1]) intervals[i - 1].dead = true; },
     Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
     Game: { notify: (t) => notes.push(t) },
+    Doors: opts.noDoors ? undefined : { isUnlocked: (id) => (id in (opts.locks || {}) ? opts.locks[id] : null), setLock: (id, v) => { (opts.setLocks = opts.setLocks || []).push([id, v]); opts.locks[id] = v; return true; } },
     Web, Settings, Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
   };
   vm.createContext(ctx);
@@ -55,7 +56,7 @@ function makeClient(opts = {}) {
   const reports = () => sent.filter(([e]) => e === "pkskills:report").map(([, d]) => d);
   const tick = (ms) => intervals.filter((i) => i.ms === ms && !i.dead).forEach((i) => i.fn());
   const runTimers = (ms) => timers.filter((t) => !t.dead && (ms == null || t.ms === ms)).forEach((t) => { t.dead = true; t.fn(); });
-  return { views, hud, intervals, handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
+  return { opts, views, hud, intervals, handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
 }
 const T = (key, en, own, id = null) => ({ key, en, own, id });
 
@@ -255,6 +256,29 @@ test("ทุก 30 วิ: ส่งค่าเดิมซ้ำ แต่ไ�
   assert.strictEqual(c.policyCalls.length, n + 1);
   assert.strictEqual(c.reports().length, r + 1);      // ฝั่งเกมตอบกลับทุกครั้ง (/skillcheck ไม่ขึ้น none yet)
   assert.strictEqual(c.loadouts[0][1], null);
+});
+
+test("/skilltest: ถามเกมทีละชื่อ ตอบ true/false/null", () => {
+  const c = makeClient({ locks: { Spell_Accio: true, Revelio: false } });
+  c.handlers["pkskills:probe"](JSON.stringify({ cands: { accio: ["Spell_Accio"], revelio: ["Spell_Revelio", "Revelio"] } }));
+  const r = c.sent.filter(([e]) => e === "pkskills:probe").pop()[1];
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(JSON.stringify(r.res), JSON.stringify({ accio: [["Spell_Accio", true]], revelio: [["Spell_Revelio", null], ["Revelio", false]] }));
+  const n = makeClient({ noDoors: true });
+  n.handlers["pkskills:probe"](JSON.stringify({ cands: { accio: ["Spell_Accio"] } }));
+  assert.strictEqual(n.sent.filter(([e]) => e === "pkskills:probe").pop()[1].ok, false);
+});
+
+test("ปลดผ่านระบบล็อกของเกม: เฉพาะชื่อที่ยังล็อก · ด่านร่ายเวทปิด = ไม่ปลด", () => {
+  const c = makeClient({ locks: { Revelio: false, Spell_Lumos: true } });
+  c.apply({ ...P0, bar: false, slotNames: [], ownNames: [], logicUnlock: ["Revelio", "Spell_Lumos", "Nope"] });
+  assert.strictEqual(JSON.stringify(c.opts.setLocks), JSON.stringify([["Revelio", true]]));
+  assert.strictEqual(c.reports().pop().logic, 1);
+  c.apply({ ...P0, bar: false, slotNames: [], ownNames: [], logicUnlock: [] });     // แอดมินถอน › ล็อกกลับเฉพาะที่ระบบนี้ปลด
+  assert.strictEqual(JSON.stringify(c.opts.setLocks), JSON.stringify([["Revelio", true], ["Revelio", false]]));
+  const g = makeClient({ locks: { Revelio: false } });
+  g.apply({ ...P0, bar: false, slotNames: [], ownNames: [], blocked: true, logicUnlock: ["Revelio"] });
+  assert.strictEqual(g.opts.setLocks, undefined);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
