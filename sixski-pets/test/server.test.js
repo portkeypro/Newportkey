@@ -118,7 +118,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.9\.2 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.10\.0 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -164,7 +164,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.9\.2 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.10\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
@@ -741,7 +741,7 @@ test("ฟักไข่: ไม่มีไข่ = เตือน · ฟั�
   assert.strictEqual(JSON.stringify([c.name, c.sp, c.happy, c.lv, c.mood, c.g, bookOf(p).hatch]), JSON.stringify(["มูมู่b", "Mooncalf", 100, 1, "ok", { feed: 60, play: 60, brush: 60 }, null]));
   assert.strictEqual(w.beastsMade.pop().sp, "MooncalfOffspring");
   bact(w, p, { type: "start" });
-  assert.ok(/มีสัตว์คู่ใจอยู่แล้ว/.test(bookMsg(p).msg)); assert.strictEqual(w.bagApi.items.pet_egg, 1);
+  assert.ok(/ฟักอีก 30 นาที/.test(bookMsg(p).msg), "v1.10.0 มีคู่ใจแล้วก็ฟักตัวที่ 2 ได้"); assert.strictEqual(w.bagApi.items.pet_egg, 0);
 });
 test("แอดมินตั้งเวลาฟักได้ (0 = ฟักทันที) · สุ่มชนิดตามโอกาส 50/35/15 · แอดมินปรับได้", () => {
   for (const [r, sp] of [[0.1, "Puffskein"], [0.6, "Mooncalf"], [0.9, "Niffler"]]) {
@@ -854,7 +854,7 @@ test("/petbook เปิดสมุด · /petcheck บอกสัตว์ค
   w.fire("chatCommand", p, "/petbook", "petbook"); assert.strictEqual(bookOf(p).open, true);
   w.clientHandlers["pets:card"](p, JSON.stringify({ type: "book" })); assert.strictEqual(bookOf(p).open, true);
   w.fire("chatCommand", p, "/petcheck", "petcheck");
-  assert.ok(p.chat.some((l) => l === "[pets] Companion: no companion · eggs 0 · odds puffskein 50/mooncalf 35/niffler 15 · book pictures 13/13 · book key none (/petbook) · hatch 30 min · band 40-80"), p.chat.join("\n"));
+  assert.ok(p.chat.some((l) => l === "[pets] Companion: no companion · companions 0/3 · last move - · eggs 0 · odds puffskein 50/mooncalf 35/niffler 15 · book pictures 13/13 · book key none (/petbook) · hatch 30 min · band 40-80"), p.chat.join("\n"));
   hatched(w, p); p.chat = [];
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((l) => /Companion: บับเบิ้ล \(puffskein\) happy 100% ok · gauges feed 60\/play 60\/brush 60 · bond Lv1 · out/.test(l)), p.chat.join("\n"));
@@ -866,6 +866,46 @@ test("/petbook เปิดสมุด · /petcheck บอกสัตว์ค
   // แอดมินเห็นและลบสัตว์คู่ใจได้
   const st = w.admin(p, "compKill", { sid: 1 });
   assert.strictEqual(st, "ลบสัตว์คู่ใจของ P1 แล้ว"); bact(w, p, { type: "open" }); assert.strictEqual(bookOf(p).comp, null);
+});
+test("v1.10.0 เลี้ยงได้ 3 ตัว: ฟักตัวใหม่ = ตัวเดิมเข้าสมุด · ครบ 3 ฟักไม่ได้ · ตัวในสมุดหลอดหยุด · เลือกพาออกมา · ปล่อยในสมุด / ตัวที่เลือก", () => {
+  const seq = [0.1, 0.6, 0.9]; const w = makeWorld({ random: () => (seq.length ? seq.shift() : 0.5), host: true, perms: ADMIN }), p = w.player(1);
+  hatched(w, p, "พัฟ"); hatched(w, p, "มูน"); hatched(w, p, "นิฟ");
+  let bk = bookOf(p);
+  assert.strictEqual(JSON.stringify([bk.comp.name, bk.box.map((x) => x.name), bk.full, bk.maxComp]), JSON.stringify(["นิฟ", ["พัฟ", "มูน"], true, 3]));
+  assert.strictEqual(bk.box[0].out, false);
+  w.bagApi.give(p, "pet_egg", 1); bact(w, p, { type: "start" });
+  assert.ok(/ครบ 3 ตัวแล้ว/.test(bookMsg(p).msg)); assert.strictEqual(w.bagApi.items.pet_egg, 1, "ครบแล้ว = ไม่เสียไข่");
+  const before = JSON.stringify(bk.box[0].g);
+  for (let i = 0; i < 60; i++) w.tickFast(10000);  // 10 นาที
+  bact(w, p, { type: "open" }); bk = bookOf(p);
+  assert.strictEqual(JSON.stringify(bk.box[0].g), before, "อยู่ในสมุด = หลอดหยุด");
+  assert.ok(bk.comp.g.feed < 60, "ตัวที่พาออกมา = หลอดลด");
+  const spawned = w.beastsMade.length;
+  bact(w, p, { type: "pick", i: 1 }); bk = bookOf(p);
+  assert.ok(/มูน ออกมาเดินตามคุณแล้ว · นิฟ กลับเข้าสมุด/.test(bookMsg(p).msg), bookMsg(p).msg);
+  assert.strictEqual(JSON.stringify([bk.comp.name, bk.comp.out, bk.box.map((x) => x.name)]), JSON.stringify(["มูน", true, ["พัฟ", "นิฟ"]]));
+  assert.strictEqual(w.beastsMade.length, spawned + 1); assert.strictEqual(w.beastsMade[spawned - 1].dead, true, "ตัวเดิมหายจากโลก");
+  bact(w, p, { type: "pick", i: 9 }); assert.strictEqual(bookMsg(p).ok, false);
+  // ปล่อยตัวในสมุด
+  bact(w, p, { type: "release", i: 0, confirm: "ผิด" }); assert.strictEqual(bookOf(p).box.length, 2);
+  bact(w, p, { type: "release", i: 0, confirm: "พัฟ" }); bk = bookOf(p);
+  assert.strictEqual(JSON.stringify([bk.comp.name, bk.box.map((x) => x.name), bk.full]), JSON.stringify(["มูน", ["นิฟ"], false]));
+  // ปล่อยตัวที่เลือก = ตัวในสมุดขึ้นมาแทน (ยังอยู่ในสมุด)
+  bact(w, p, { type: "release", confirm: "มูน" }); bk = bookOf(p);
+  assert.strictEqual(JSON.stringify([bk.comp.name, bk.comp.out, bk.box.length]), JSON.stringify(["นิฟ", false, 0]));
+  w.fire("chatCommand", p, "/petcheck", "petcheck");
+  assert.ok(p.chat.some((l) => /companions 1\/3/.test(l)), p.chat.join("\n"));
+  w.admin(p, "compCfg", { maxComp: 1 }); bact(w, p, { type: "open" }); assert.strictEqual(bookOf(p).full, true, "แอดมินตั้งจำนวนได้");
+});
+test("v1.10.0 เล่นด้วย = ท่าลอยตัว แล้วตื่นตัว (ไม่ใช้ท่า play ที่เกมไม่มี) · /petcheck บอกท่าล่าสุด", () => {
+  const w = makeWorld({ random: () => 0.1 }), p = w.player(1);
+  hatched(w, p); const b = w.beastsMade[w.beastsMade.length - 1];
+  bact(w, p, { type: "play" });
+  assert.ok(b.calls.some((c) => c[0] === "react" && c[1] === "levitate")); assert.ok(!b.calls.some((c) => c[1] === "play"));
+  w.bagApi.give(p, "pet_food", 1); bact(w, p, { type: "feed" }); bact(w, p, { type: "brush" });
+  assert.ok(b.calls.some((c) => c[1] === "forage") && b.calls.some((c) => c[1] === "groom"));
+  w.fire("chatCommand", p, "/petcheck", "petcheck");
+  assert.ok(p.chat.some((l) => /last move groom ok/.test(l)), p.chat.join("\n"));
 });
 test("ปิด resource / ออกเกม = สัตว์คู่ใจหายจากโลก", () => {
   const w = makeWorld({ random: () => 0.1 }), p = w.player(1);
