@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_Skills v1.9.0 📖 สมุดคาถา (กด T) · สมุดเปิด 2 หน้า ออกแบบที่ 1920x1080 แล้วย่อขยายตามจอ -->
+<!-- Portkey_Skills v1.9.0 📖 สมุดคาถา (กด I) · สมุดเปิด 2 หน้า ออกแบบที่ 1920x1080 แล้วย่อขยายตามจอ -->
 <style>
   @font-face { font-family: Pridi; src: url(fonts/Pridi-Medium.ttf); font-weight: 400 500; }
   @font-face { font-family: Pridi; src: url(fonts/Pridi-SemiBold.ttf); font-weight: 600 700; }
@@ -204,8 +204,8 @@
   document.addEventListener("keydown", (e) => {
     const typing = e.target && e.target.tagName === "INPUT";
     if (e.code === "Escape" || e.key === "Escape") { e.preventDefault(); if (modal) { modal = null; return render(); } return emit("bk:close"); }
-    // ปุ่ม T ตามตำแหน่งปุ่ม ใช้ได้ทั้งคีย์บอร์ดไทยและอังกฤษ
-    if (e.code === "KeyT" && !typing && !e.repeat && Date.now() - born > 400) { e.preventDefault(); emit("bk:close"); }
+    // ปุ่ม I ตามตำแหน่งปุ่ม ใช้ได้ทั้งคีย์บอร์ดไทยและอังกฤษ
+    if (e.code === "KeyI" && !typing && !e.repeat && Date.now() - born > 400) { e.preventDefault(); emit("bk:close"); }
     return undefined;
   });
   const listen = (ev, fn) => window.addEventListener(ev, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } if (d) fn(d); });

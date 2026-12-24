@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.11.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.12.0
+// - v1.12.0 เปิด/ปิดสมุดคาถาด้วยปุ่ม I (เดิม T) · T เหลือแค่แชท
 // - v1.11.0 ช่องคาถาโล่งจนกว่าผู้เล่นจะวางเอง · ที่วางไว้เซิร์ฟจำให้ (เข้าเกม / เกิดใหม่ได้คืน)
 // - v1.10.0 Swift ใช้มานา: แจ้งเซิร์ฟตอนหายตัวแวบ · มานาไม่พอ = ถอด Swift ไว้ก่อน ยังกลิ้งหลบได้
 // - v1.9.0 id จริงของ Talent ครบ + ใส่ความสามารถซ้ำถ้าไม่ติด · แถบคาถาซ่อนเองเมื่อไม่ได้ใช้ (v1.10.0 = 1 นาที)
-// - v1.8.0 📖 กด T = สมุดคาถาของเซิร์ฟ (ปิดหน้า T ของเกมไว้) · เปิดไม่ได้ = คืนหน้าของเกมให้
+// - v1.8.0 📖 สมุดคาถาของเซิร์ฟ (ปิดหน้า T ของเกมไว้) · เปิดไม่ได้ = คืนหน้าของเกมให้
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
 // - ส่งรายงานกลับเซิร์ฟ (ไว้ใช้ /skillcheck): ชื่อคาถาที่เกมรู้จัก · id Talent ที่หาเจอ
@@ -313,17 +314,22 @@
   const uiOpen = (v) => { try { Events.emit("portkey:uiOpen", v); } catch (e) { warn("uiOpen", e); } };
   const bookEmit = (ev, d) => { if (!book || !book.ready) return; try { Web.emit(book.id, ev, JSON.stringify(d)); } catch (e) { warn(ev, e); } };
   // ปิดหน้า T ของเกมไว้ · resource หยุด = เกมคืนให้เอง
+  const BOOK_KEY = "i";
+  // กันเกมเปิดกระเป๋าของเกมจากปุ่มเดียวกัน
+  const swallowKey = (v) => { if (has(Game, "setKeySwallowed")) try { Game.setKeySwallowed(BOOK_KEY, v); } catch (e) { warn("swallow key", e); } };
   function holdGameScreen() {
     if (bookBroken) return;
     if (typeof Web === "undefined" || !has(Web, "createView")) { bookStatus = "game screen (no Web)"; return; }
     if (typeof Game === "undefined" || !has(Game, "setActionScreenEnabled")) { bookStatus = "game screen (no setActionScreenEnabled)"; bookBroken = true; return; }
-    try { Game.setActionScreenEnabled(false); bookStatus = "ok"; } catch (e) { bookFail(e && e.message ? e.message : String(e)); }
+    try { Game.setActionScreenEnabled(false); bookStatus = "ok"; } catch (e) { return bookFail(e && e.message ? e.message : String(e)); }
+    swallowKey(true);
   }
   function bookFail(why) {
     bookBroken = true; bookStatus = `game screen (${why})`; warn("spellbook", why);
     bookClose();
     try { Game.setActionScreenEnabled(true); } catch { /* ไม่มี */ }
-    notify("เปิดสมุดคาถาไม่ได้ กด T อีกครั้งเพื่อใช้หน้าของเกม");
+    swallowKey(false);
+    notify("เปิดสมุดคาถาไม่ได้ กด T เพื่อใช้หน้าของเกมแทน");
   }
   const keyOf = (name) => { const m = ((policy && policy.barMap) || {})[norm(name)]; return m ? m.key : ""; };
   const slotsOf = (i) => { let lo = null; try { lo = Spells.loadout(i); } catch { lo = null; } return [0, 1, 2, 3].map((k) => (lo && Array.isArray(lo.slots) && lo.slots[k] != null ? lo.slots[k] : null)); };
@@ -356,7 +362,7 @@
   }
   function bookOpen() {
     if (book) return;
-    if (!policy) { toServer("pkskills:hello"); notify("กำลังโหลดคาถา รอสักครู่แล้วกด T ใหม่"); return; }
+    if (!policy) { toServer("pkskills:hello"); notify("กำลังโหลดคาถา รอสักครู่แล้วกด I ใหม่"); return; }
     let id = null;
     try { id = Web.createView(BOOK_URL, { focus: true, zIndex: 118 }); } catch (e) { return bookFail(e && e.message ? e.message : String(e)); }
     if (id === null || id === undefined || (typeof id === "number" && id < 0)) return bookFail("view failed");
@@ -401,10 +407,11 @@
 
   // สมุดใช้ไม่ได้ (เกมเก่า) = ทำงานแบบเดิม: หน้า T ของเกม + ซ่อนแชท
   const useBook = () => !bookBroken && typeof Web !== "undefined" && has(Web, "createView");
-  const onT = safe("key t", () => { if (book) bookClose(); else if (useBook()) bookOpen(); else if (chatHidden) showChat(); else hideChat(); });
+  const onBook = safe("key book", () => { if (book) bookClose(); else if (useBook()) bookOpen(); else notify("เครื่องนี้เปิดสมุดคาถาไม่ได้ กด T เพื่อใช้หน้าของเกมแทน"); });
+  const onT = safe("key t", () => { if (useBook()) return; if (chatHidden) showChat(); else hideChat(); });
   const onEsc = safe("key esc", () => { if (book) bookClose(); else showChat(); });
   const bindKey = (k, fn) => { try { Key.bind(k, "down", fn); return true; } catch { try { Key.bind(k, fn); return true; } catch (e) { warn(`bind ${k}`, e); return false; } } };
-  if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
+  if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey(BOOK_KEY, onBook); bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
 
   toServer("pkskills:hello");
   setInterval(safe("hello again", () => { if (!policy) toServer("pkskills:hello"); }), 5000);   // v1.8.0 ข้อความแรกอาจหายตอนกำลังเข้าเกม
