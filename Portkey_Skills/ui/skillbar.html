@@ -2,51 +2,55 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_Skills v1.3.0 แถบคาถาแบบเกม Hogwarts Legacy + ตัวเลขคูลดาวน์ -->
+<!-- Portkey_Skills v1.8.0 แถบคาถามุมขวาล่าง: ช่องมุมตัด + ชื่อคาถา + ตัวเลขคูลดาวน์ -->
 <style>
-  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif; }
-  #bar { position: absolute; right: 3.2vw; bottom: 4.5vh; display: flex; align-items: flex-end; gap: 6px; transform-origin: right bottom; }
-  .slots { display: flex; gap: 14px; }
-  .slot { position: relative; width: 74px; height: 74px; }
-  .dia { position: absolute; inset: 9px; transform: rotate(45deg); border: 2px solid #b9955a; border-radius: 5px; overflow: hidden; background: #2a2620; box-shadow: 0 0 0 1px #0009, 0 3px 10px #000a; }
-  .dia .art { position: absolute; inset: -30%; transform: rotate(-45deg); background-size: cover; background-position: center; }
-  .dia .ph { position: absolute; inset: 0; transform: rotate(-45deg); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: 15px; text-shadow: 0 1px 2px #000; }
-  .dia .cd { position: absolute; inset: -30%; transform: rotate(-45deg); }
-  .empty .dia { background: #1b1916cc; border-color: #6d5b3e; }
-  .num { position: absolute; left: -2px; top: -6px; width: 22px; height: 22px; background: #2b2b2b; border: 1px solid #8a8a8a; border-radius: 4px; color: #fff; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; z-index: 2; }
-  .sec { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 19px; font-weight: 800; text-shadow: 0 0 4px #000, 0 0 8px #000; z-index: 3; }
-  .slot.cooling .art { filter: grayscale(.6) brightness(.55); }
-  .dots { display: flex; flex-direction: column; gap: 7px; margin-left: 8px; margin-bottom: 8px; }
-  .dot { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid #b9955a; background: #3a3024; }
-  .dot.on { width: 13px; height: 13px; margin-left: -2px; background: #f4efe4; border-color: #f0c674; box-shadow: 0 0 6px #f0c67488; }
-  .dot.off { opacity: .3; }
-  .c-control { background: #9c7a14 !important; } .c-force { background: #5a2f86 !important; } .c-damage { background: #7c1712 !important; }
-  .c-utility { background: #4f7391 !important; } .c-transfig { background: #5f7a4c !important; } .c-unforgivable { background: #135c45 !important; } .c-essential { background: #8a6a2a !important; }
+  @font-face { font-family: Pridi; src: url(fonts/Pridi-Medium.ttf); font-weight: 400 500; }
+  @font-face { font-family: Pridi; src: url(fonts/Pridi-SemiBold.ttf); font-weight: 600 700; }
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; pointer-events: none; font-family: Pridi, "Segoe UI", Tahoma, sans-serif; }
+  /* ขนาดออกแบบที่จอ 1920x1080 ย่อเหลือ .58 (คิดตามความสูงจอใน script) */
+  #bar { position: absolute; right: 0; bottom: 0; padding: 0 12px 48px 0; display: flex; align-items: center; gap: 18px; transform-origin: right bottom; color: #F2F0E7; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .oct { clip-path: polygon(14% 0, 86% 0, 100% 14%, 100% 86%, 86% 100%, 14% 100%, 0 86%, 0 14%); }
+  .slot { position: relative; width: 118px; text-align: center; font-size: 21px; line-height: 1.4; }
+  .f { width: 98px; height: 98px; margin: 0 auto 6px; background: #D1AA6C; padding: 3px; }
+  .i { position: relative; width: 100%; height: 100%; background-size: cover; background-position: center; display: flex; align-items: center; justify-content: center; }
+  .ph { font-size: 34px; font-weight: 700; color: #fff; text-shadow: none; }
+  .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .empty { color: #c9c0b0; } .empty .f { background: #8d7b62; } .empty .i { background: #38302b; }
+  .num { position: absolute; left: 0; top: -7px; width: 30px; height: 30px; box-sizing: border-box; background: #F2F0E7; color: #604940; border: 2px solid #D1AA6C; font-weight: 700; font-size: 17px; line-height: 27px; text-shadow: none; z-index: 2; }
+  .cd { position: absolute; inset: 0; } .sec { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 36px; font-weight: 700; text-shadow: 0 2px 6px #000; }
+  .dots { display: flex; flex-direction: column; gap: 9px; align-items: center; width: 76px; font-size: 19px; }
+  .dot { width: 11px; height: 11px; transform: rotate(45deg); border: 1.5px solid #D1AA6C; }
+  .dot.on { width: 16px; height: 16px; background: #F2F0E7; }
+  .dot.off { opacity: .35; }
+  .c-control { background-color: #9a7418; } .c-force { background-color: #5a3f78; } .c-damage { background-color: #812019; } .c-utility { background-color: #4c728c; }
+  .c-transfig { background-color: #5f7a4c; } .c-unforgivable { background-color: #235447; } .c-essential, .c- { background-color: #604940; }
 </style>
 </head>
 <body>
 <div id="bar"></div>
 <script>
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let S = null;
   const short = (en) => { const w = String(en || "").replace(/[^A-Za-z ]/g, " ").split(" ").filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2)).toUpperCase(); };
+  // ชื่อยาวหลายคำ: ใช้คำแรก (Wingardium Leviosa -> Wingardium)
+  const label = (en) => { const n = String(en || ""); return n.length > 12 ? n.split(" ")[0] : n; };
   function slotHtml(s, i) {
-    if (!s) return `<div class="slot empty"><div class="dia"></div><div class="num">${i + 1}</div></div>`;
+    if (!s) return `<div class="slot empty"><div class="num">${i + 1}</div><div class="f oct"><div class="i oct"></div></div><div class="nm">ว่าง</div></div>`;
     const cd = s.cd && s.cd.left > 0.05 && s.cd.total > 0 ? s.cd : null;
-    const pct = cd ? Math.min(100, (cd.left / cd.total) * 100) : 0;
-    const art = s.img ? `<div class="art" style="background-image:url('${esc(s.img)}')"></div>` : `<div class="ph c-${esc(s.cat)}">${esc(short(s.en))}</div>`;
-    const over = cd ? `<div class="cd" style="background:conic-gradient(#000a ${pct}%, transparent ${pct}%)"></div>` : "";
-    const sec = cd ? `<div class="sec">${cd.left >= 10 ? Math.ceil(cd.left) : cd.left.toFixed(1)}</div>` : "";
-    return `<div class="slot${cd ? " cooling" : ""}" title="${esc(s.en)}"><div class="dia c-${esc(s.cat)}">${art}${over}</div><div class="num">${i + 1}</div>${sec}</div>`;
+    const pct = cd ? Math.min(100, (cd.left / cd.total) * 100).toFixed(1) : 0;
+    const over = cd ? `<div class="cd" style="background:conic-gradient(#000b ${pct}%, #0006 ${pct}%)"></div><div class="sec">${cd.left >= 10 ? Math.ceil(cd.left) : cd.left.toFixed(1)}</div>` : "";
+    return `<div class="slot${cd ? " cooling" : ""}"><div class="num">${i + 1}</div><div class="f oct"><div class="i oct c-${esc(s.cat)}"${s.img ? ` style="background-image:url('${esc(s.img)}')"` : ""}>${s.img ? "" : `<div class="ph">${esc(short(s.en))}</div>`}${over}</div></div><div class="nm"${label(s.en).length > 11 ? ' style="font-size:16px"' : ""}>${esc(label(s.en))}</div></div>`;
   }
   function render() {
     if (!S) { $("bar").innerHTML = ""; return; }
     const slots = (S.slots || [null, null, null, null]).slice(0, 4);
     while (slots.length < 4) slots.push(null);
     const dots = [0, 1, 2, 3].map((i) => `<div class="dot${i === S.set ? " on" : ""}${i >= (S.sets || 1) ? " off" : ""}"></div>`).join("");
-    $("bar").innerHTML = `<div class="slots">${slots.map(slotHtml).join("")}</div><div class="dots">${dots}</div>`;
+    $("bar").innerHTML = `${slots.map(slotHtml).join("")}<div class="dots">${dots}<div class="nm">ชุดที่ ${Number(S.set) + 1 || 1}</div></div>`;
   }
+  const fit = () => { if ($("bar").style) $("bar").style.transform = `scale(${(0.58 * (window.innerHeight || 1080)) / 1080})`; };
+  fit(); window.addEventListener("resize", fit);
   let got = false;
   window.addEventListener("bar:state", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } got = true; S = d; render(); });
   render();

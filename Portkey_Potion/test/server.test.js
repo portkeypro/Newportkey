@@ -128,7 +128,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.16.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.17.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -1366,6 +1366,12 @@ test("v1.16.0 ผูกตัวยากับไอเท็มในกระ
   assert.strictEqual(W.errors.length + S.W.errors.length, 0, JSON.stringify(W.errors));
 });
 
+test("v1.17.0 Talent Wiggenweld Potency: ยาเพิ่มเลือดแรงขึ้น 25% · ไม่เกินเลือดสูงสุด", () => {
+  const { W, p } = setup({}), B = W.bag(), menu = B.menus.Portkey_Potion;
+  W.apis.Portkey_Skills = { healBonus: () => 25 };
+  B.give(p, "potion_wiggenweld", 2); p.health = 100; menu.run(p, "potion_wiggenweld", "drink"); assert.strictEqual(p.health, 600);
+  W.wait(60); p.health = 900; menu.run(p, "potion_wiggenweld", "drink"); assert.strictEqual(p.health, 1000);
+});
 test("v1.16.0 ไฟล์ config ผูกไอเท็มซ้ำ 2 สูตร = สูตรหลังกลับไปใช้ขวดของระบบ", () => {
   const dir = tmp(); makeWorld(dir).stop();
   const f = path.join(dir, "config.json"), c = JSON.parse(fs.readFileSync(f, "utf8"));

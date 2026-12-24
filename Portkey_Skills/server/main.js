@@ -1,15 +1,16 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.7.0 — 📜 ระบบสกิล
-// - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.8.0 — 📜 ระบบสกิล
+// - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
-// - เริ่มต้นมีแค่คาถาเริ่มต้น (ตั้งได้) · คาถาอื่นในเซฟเดิมของเกมถูกล็อกกลับตอนเข้าเซิร์ฟ
-// - Talent ใช้เลเวลจาก sixski-dungeon (ตัวเดียวกับที่โชว์ใน HUD) · ขั้นเลเวล 5 / 16 / 22
+// - v1.8.0 📖 สมุดคาถาของเซิร์ฟ (กด T, ui/spellbook.html) แทนหน้า T ของเกม · แยกปี 1 / ปี 2-7 · แอดมินใช้ได้ทุกคาถา · เปลี่ยนรูปจากคลังของ Portkey_Bag
+// - นักเรียนใหม่ยังไม่มีคาถา ต้องเรียนจากคัมภีร์ (คาถาเริ่มต้นตั้งเพิ่มได้) · คาถาในเซฟเดิมของเกมถูกล็อกกลับตอนเข้าเซิร์ฟ
+// - Talent ใช้เลเวลจาก sixski-dungeon (ตัวเดียวกับที่โชว์ใน HUD) · เลเวลของแต่ละอันแก้ได้ที่ ⚙️ ตั้งค่า
 // - แต้ม Talent ของเกมถูกตั้งเป็น 0 เสมอ (ได้ Talent จากแอดมิน/คัมภีร์เท่านั้น)
 // - คาถาต้องห้าม (Avada Kedavra, Crucio, Imperio) ให้ได้เฉพาะแอดมิน (คัมภีร์ก็มีแต่แอดมินเป็นคนแจก)
 // - /myskills ดูสกิลของตัวเอง · /skillcheck เช็กระบบ · /skillids ชื่อคาถา/Talent ในโค้ดเกม (v1.1.0)
 // - v1.5.0 ด่านร่ายเวท: resource อื่นสั่งล็อกทุกคาถาของคนหนึ่งได้ (api.setCastGate) เช่น ยังไม่มีไม้กายสิทธิ์ = ร่ายไม่ได้ รวมคลิกซ้าย
-// - v1.4.0 💾 บันทึกค่า / ↩️ คืนค่า (เฉพาะ Head_Admin) · ตาย/เกิดใหม่ ส่งคาถาให้เกมใหม่
+// - v1.4.0 ตาย/เกิดใหม่ ส่งคาถาให้เกมใหม่
 // - v1.3.0 แถบคาถาแบบเกม (ui/skillbar.html) + ตัวเลขคูลดาวน์ · /skillbar สลับกลับแถบเดิมของเกม
 // ข้อมูล: data\Portkey_Skills\ (skills.json, config.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
@@ -18,10 +19,12 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
+const SCHOOL = "Portkey_School";
+const HUD = "sixski-hud";
 const PAGE_ID = "skills";
 const MENU_ID = "pkskills";
 
@@ -72,55 +75,63 @@ const SPELLS = [
 // Talent: [key, ชื่อในเกม, ผล (ไทย), หมวด, เลเวล, ต้องมีคาถานี้ก่อน]
 const TALENT_CATS = { core: "Core", spells: "Spells", room: "Room of Requirement", stealth: "Stealth", dark: "Dark Arts" };
 const TALENTS = [
-  ["basic_cast_mastery", "Basic Cast Mastery", "คูลดาวน์คาถาเร็วขึ้น", "core", 5],
-  ["protego_absorption", "Protego Absorption", "กันได้แล้วเติมเกจเวทโบราณ", "core", 5],
-  ["am_throw_expertise", "Ancient Magic Throw Expertise", "ขว้างอาวุธที่ปลดจากศัตรูได้", "core", 5],
+  ["basic_cast_mastery", "Basic Cast Mastery", "คูลดาวน์คาถาเร็วขึ้น", "core", 3, "stupefy"],
+  ["protego_absorption", "Protego Absorption", "กันได้แล้วเติมเกจเวทโบราณ", "core", 31, "protego"],
+  ["protego_mana", "Protego Mana", "ร่าย Protego แล้วได้มานาคืน", "core", 11, "protego", true],   // ของเซิร์ฟเอง เกมไม่มี
+  ["am_throw_expertise", "Ancient Magic Throw Expertise", "ขว้างอาวุธที่ปลดจากศัตรูได้", "core", 25],
   ["swift", "Swift", "หลบแบบหายตัวแวบ", "core", 5],
-  ["spell_knowledge_1", "Spell Knowledge I", "เพิ่มชุดช่องคาถา 1 ชุด", "core", 5],
-  ["spell_knowledge_2", "Spell Knowledge II", "เพิ่มชุดช่องคาถา 1 ชุด", "core", 5],
-  ["wiggenweld_1", "Wiggenweld Potency I", "ยาฮีลแรงขึ้น", "core", 5],
-  ["spell_knowledge_3", "Spell Knowledge III", "เพิ่มชุดช่องคาถา 1 ชุด", "core", 16],
-  ["wiggenweld_2", "Wiggenweld Potency II", "ยาฮีลแรงขึ้นอีก", "core", 16],
-  ["stupefy_mastery", "Stupefy Mastery", "สตันนานขึ้น", "core", 16],
-  ["evasion_absorption", "Evasion Absorption", "หลบแล้วเติมเกจเวทโบราณ", "core", 16],
-  ["revelio_mastery", "Revelio Mastery", "Revelio ไกลขึ้น", "core", 16],
-  ["protego_expertise", "Protego Expertise", "กันจังหวะพอดีสะท้อนกระสุนกลับ", "core", 16],
-  ["airborne_absorption", "Basic Cast Airborne Absorption", "ตีศัตรูกลางอากาศเติมเกจเร็วขึ้น", "core", 16],
-  ["protego_mastery", "Protego Mastery", "กันจังหวะพอดีแตกโล่ศัตรู", "core", 22],
-  ["stupefy_expertise", "Stupefy Expertise", "Stupefy ทำดาเมจ", "core", 22],
-  ["incendio_mastery", "Incendio Mastery", "วงไฟรอบตัว", "spells", 5, "incendio"],
-  ["accio_mastery", "Accio Mastery", "ดึงศัตรูรอบ ๆ มาด้วย", "spells", 5, "accio"],
-  ["levioso_mastery", "Levioso Mastery", "ลอยศัตรูรอบ ๆ ด้วย", "spells", 5, "levioso"],
-  ["confringo_mastery", "Confringo Mastery", "ลูกไฟวิ่งหาศัตรูเพิ่ม", "spells", 5, "confringo"],
-  ["diffindo_mastery", "Diffindo Mastery", "โดนหลายเป้า", "spells", 5, "diffindo"],
-  ["depulso_mastery", "Depulso Mastery", "ระเบิดผลักรอบตัว", "spells", 5, "depulso"],
-  ["bombarda_mastery", "Bombarda Mastery", "ระเบิดวงกว้าง", "spells", 16, "bombarda"],
-  ["descendo_mastery", "Descendo Mastery", "กระแทกพื้นเป็นคลื่น", "spells", 16, "descendo"],
-  ["glacius_mastery", "Glacius Mastery", "ศัตรูแข็งแล้วแตกเป็นเศษน้ำแข็ง", "spells", 16, "glacius"],
-  ["transformation_mastery", "Transformation Mastery", "เปลี่ยนศัตรูเป็นของที่ระเบิดได้", "spells", 22, "transformation"],
-  ["edurus_potency", "Edurus Potion Potency", "อมตะชั่วคราว + สะท้อนกระสุน", "room", 5],
-  ["invisibility_potency", "Invisibility Potion Potency", "ล่องหนนานขึ้น", "room", 5],
-  ["fertiliser", "Fertiliser", "ได้ Chinese Chomping Cabbage เพิ่ม", "room", 5],
-  ["headache", "Headache", "Mandrake แรงขึ้น", "room", 16],
-  ["maxima_potency", "Maxima Potion Potency", "ดาเมจเพิ่ม + แตกโล่", "room", 16],
-  ["thunderbrew_potency", "Thunderbrew Potency", "ยาพายุแรงและกว้างขึ้น", "room", 22],
-  ["focus_potency", "Focus Potion Potency", "ยา Focus นานขึ้น", "room", 22],
-  ["noxious", "Noxious", "ต้น Tentacula ดาเมจเพิ่ม + แตกโล่", "room", 22],
-  ["secrecy_1", "Sense of Secrecy I", "ศัตรูเห็นช้าลง", "stealth", 5],
-  ["human_demiguise", "Human Demiguise", "วิ่งได้ตอนล่องหน", "stealth", 5, "disillusionment"],
-  ["secrecy_2", "Sense of Secrecy II", "ศัตรูเห็นช้าลงอีก", "stealth", 16],
-  ["petrificus_mastery", "Petrificus Totalus Mastery", "สะกดคนรอบเป้าด้วย", "stealth", 22, "petrificus"],
-  ["knockback_curse", "Knockback Curse", "Flipendo ติดคำสาป", "dark", 5, "flipendo"],
-  ["disarming_curse", "Disarming Curse", "Expelliarmus ติดคำสาป", "dark", 5, "expelliarmus"],
-  ["stunning_curse", "Stunning Curse", "Stupefy ติดคำสาป", "dark", 5],
-  ["blood_curse", "Blood Curse", "ดาเมจกระจายไปทุกตัวที่ติดสาป", "dark", 5],
-  ["imperio_mastery", "Imperio Mastery", "ศัตรูที่ถูกควบคุมสาปคนอื่นต่อ", "dark", 16, "imperio"],
-  ["crucio_mastery", "Crucio Mastery", "สาปลามไปศัตรูใกล้ ๆ", "dark", 16, "crucio"],
-  ["slowing_curse", "Slowing Curse", "Arresto Momentum ติดคำสาป", "dark", 16, "arresto"],
-  ["enduring_curse", "Enduring Curse", "คำสาปอยู่นานขึ้น", "dark", 16],
-  ["avada_mastery", "Avada Kedavra Mastery", "ฆ่าแล้วลามไปตัวที่ติดสาป", "dark", 22, "avada"],
-  ["curse_sapper", "Curse Sapper", "ฆ่าตัวติดสาปแล้วได้เลือดคืน", "dark", 22],
-].map(([key, en, th, cat, lv, needs]) => ({ key, en, th, cat, lv, needs: needs || null }));
+  ["spell_knowledge_1", "Spell Knowledge I", "เพิ่มชุดช่องคาถา 1 ชุด", "core", 22],
+  ["spell_knowledge_2", "Spell Knowledge II", "เพิ่มชุดช่องคาถา 1 ชุด", "core", 28],
+  ["wiggenweld_1", "Wiggenweld Potency I", "ยาเพิ่มเลือดแรงขึ้น", "core", 7],
+  ["spell_knowledge_3", "Spell Knowledge III", "เพิ่มชุดช่องคาถา 1 ชุด", "core", 34],
+  ["wiggenweld_2", "Wiggenweld Potency II", "ยาเพิ่มเลือดแรงขึ้นอีก (แทนขั้น I)", "core", 28],
+  ["stupefy_mastery", "Stupefy Mastery", "สตันนานขึ้น", "core", 15, "stupefy"],
+  ["evasion_absorption", "Evasion Absorption", "หลบแล้วเติมเกจเวทโบราณ", "core", 31],
+  ["revelio_mastery", "Revelio Mastery", "Revelio ไกลขึ้น", "core", 28, "revelio"],
+  ["protego_expertise", "Protego Expertise", "กันจังหวะพอดีสะท้อนกระสุนกลับ", "core", 20, "protego"],
+  ["airborne_absorption", "Basic Cast Airborne Absorption", "ตีศัตรูกลางอากาศเติมเกจเร็วขึ้น", "core", 17, "levioso"],
+  ["protego_mastery", "Protego Mastery", "กันจังหวะพอดีแตกโล่ศัตรู", "core", 40, "protego"],
+  ["stupefy_expertise", "Stupefy Expertise", "Stupefy ทำดาเมจ", "core", 40, "stupefy"],
+  ["incendio_mastery", "Incendio Mastery", "วงไฟรอบตัว", "spells", 22, "incendio"],
+  ["accio_mastery", "Accio Mastery", "ดึงศัตรูรอบ ๆ มาด้วย", "spells", 22, "accio"],
+  ["levioso_mastery", "Levioso Mastery", "ลอยศัตรูรอบ ๆ ด้วย", "spells", 9, "levioso"],
+  ["confringo_mastery", "Confringo Mastery", "ลูกไฟวิ่งหาศัตรูเพิ่ม", "spells", 25, "confringo"],
+  ["diffindo_mastery", "Diffindo Mastery", "โดนหลายเป้า", "spells", 13, "diffindo"],
+  ["depulso_mastery", "Depulso Mastery", "ระเบิดผลักรอบตัว", "spells", 25, "depulso"],
+  ["bombarda_mastery", "Bombarda Mastery", "ระเบิดวงกว้าง", "spells", 37, "bombarda"],
+  ["descendo_mastery", "Descendo Mastery", "กระแทกพื้นเป็นคลื่น", "spells", 34, "descendo"],
+  ["glacius_mastery", "Glacius Mastery", "ศัตรูแข็งแล้วแตกเป็นเศษน้ำแข็ง", "spells", 34, "glacius"],
+  ["transformation_mastery", "Transformation Mastery", "เปลี่ยนศัตรูเป็นของที่ระเบิดได้", "spells", 40, "transformation"],
+  ["edurus_potency", "Edurus Potion Potency", "อมตะชั่วคราว + สะท้อนกระสุน", "room", 28],
+  ["invisibility_potency", "Invisibility Potion Potency", "ล่องหนนานขึ้น", "room", 31],
+  ["fertiliser", "Fertiliser", "ได้ Chinese Chomping Cabbage เพิ่ม", "room", 25],
+  ["headache", "Headache", "Mandrake แรงขึ้น", "room", 34],
+  ["maxima_potency", "Maxima Potion Potency", "ดาเมจเพิ่ม + แตกโล่", "room", 37],
+  ["thunderbrew_potency", "Thunderbrew Potency", "ยาพายุแรงและกว้างขึ้น", "room", 40],
+  ["focus_potency", "Focus Potion Potency", "ยา Focus นานขึ้น", "room", 37],
+  ["noxious", "Noxious", "ต้น Tentacula ดาเมจเพิ่ม + แตกโล่", "room", 40],
+  ["secrecy_1", "Sense of Secrecy I", "ศัตรูเห็นช้าลง", "stealth", 22],
+  ["human_demiguise", "Human Demiguise", "วิ่งได้ตอนล่องหน", "stealth", 31, "disillusionment"],
+  ["secrecy_2", "Sense of Secrecy II", "ศัตรูเห็นช้าลงอีก", "stealth", 37],
+  ["petrificus_mastery", "Petrificus Totalus Mastery", "สะกดคนรอบเป้าด้วย", "stealth", 40, "petrificus"],
+  ["knockback_curse", "Knockback Curse", "Flipendo ติดคำสาป", "dark", 44, "flipendo"],
+  ["disarming_curse", "Disarming Curse", "Expelliarmus ติดคำสาป", "dark", 44, "expelliarmus"],
+  ["stunning_curse", "Stunning Curse", "Stupefy ติดคำสาป", "dark", 44, "stupefy"],
+  ["blood_curse", "Blood Curse", "ดาเมจกระจายไปทุกตัวที่ติดสาป", "dark", 47],
+  ["imperio_mastery", "Imperio Mastery", "ศัตรูที่ถูกควบคุมสาปคนอื่นต่อ", "dark", 50, "imperio"],
+  ["crucio_mastery", "Crucio Mastery", "สาปลามไปศัตรูใกล้ ๆ", "dark", 50, "crucio"],
+  ["slowing_curse", "Slowing Curse", "Arresto Momentum ติดคำสาป", "dark", 44, "arresto"],
+  ["enduring_curse", "Enduring Curse", "คำสาปอยู่นานขึ้น", "dark", 47],
+  ["avada_mastery", "Avada Kedavra Mastery", "ฆ่าแล้วลามไปตัวที่ติดสาป", "dark", 50, "avada"],
+  ["curse_sapper", "Curse Sapper", "ฆ่าตัวติดสาปแล้วได้เลือดคืน", "dark", 47],
+].map(([key, en, th, cat, lv, needs, server]) => ({ key, en, th, cat, lv, needs: needs || null, server: !!server }));
+// Talent ที่มีหลายขั้น: ต้องเรียนขั้นก่อนหน้าก่อน (เฉพาะตอนเรียนจากคัมภีร์)
+const PREV = { spell_knowledge_2: "spell_knowledge_1", spell_knowledge_3: "spell_knowledge_2", wiggenweld_2: "wiggenweld_1", secrecy_2: "secrecy_1" };
+// v1.8.0 รายการปี 1 (ย้ายเข้าออกได้ในสมุดคาถา / เมนูแอดมิน) · ที่เหลือ = ปี 2 ถึงปี 7
+const YEAR1_SPELLS = ["basic_cast", "stupefy", "protego", "lumos", "levioso", "wingardium", "diffindo"];
+const YEAR1_TALENTS = ["basic_cast_mastery", "swift", "wiggenweld_1", "levioso_mastery", "protego_mana", "diffindo_mastery", "stupefy_mastery", "airborne_absorption", "protego_expertise"];
+// ตัวเลขที่แอดมินปรับได้: [ค่าเริ่มต้น, ต่ำสุด, สูงสุด]
+const NUMS = { y1Cap: [20, 0, 999], healPct1: [25, 0, 500], healPct2: [50, 0, 500], manaGain: [15, 0, 1000], manaCd: [10, 1, 600] };
 
 // v1.2.0 id ของ Talent ในโค้ดเกม (จากรูป /skillids บนเซิร์ฟจริง) · ที่ยังไม่รู้ ระบบเดาจากชื่อเหมือนเดิม
 // แก้ / เพิ่มเองได้ที่ data\Portkey_Skills\config.json › talentIds (ชนะค่าในนี้)
@@ -150,7 +161,6 @@ for (const [k, v] of Object.entries(ALT_LOCKS_EXTRA)) ALT_LOCKS[k] = [...(ALT_LO
 const lockCands = (s) => ALT_LOCKS[s.key] || [];
 const SPELL = new Map(SPELLS.map((s) => [s.key, s]));
 const TALENT = new Map(TALENTS.map((t) => [t.key, t]));
-const DEFAULT_STARTER = ["basic_cast", "protego", "stupefy", "revelio", "lumos"];
 const ALWAYS = SPELLS.filter((s) => !s.game).map((s) => s.key);   // เกมคุมเอง: มีตลอด ไม่มีคัมภีร์
 const SPELL_KNOWLEDGE = ["spell_knowledge_1", "spell_knowledge_2", "spell_knowledge_3"];
 const itemOf = (kind, key) => `skl_${kind === "talent" ? "t" : "s"}_${key}`;
@@ -176,19 +186,31 @@ const DATA_DIR = path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; } }
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { skills: path.join(DATA_DIR, "skills.json"), config: path.join(DATA_DIR, "config.json") };
-const SNAP_FILE = path.join(DATA_DIR, "snapshot.json");   // v1.4.0 ค่าที่ Head_Admin กดบันทึก
 // skills.byChar["<character id>"] = { name, spells: [key], talents: [key], at }
 const skills = readJson(FILES.skills, {});
 if (!skills.byChar || typeof skills.byChar !== "object") skills.byChar = {};
 const config = readJson(FILES.config, {});
-config.starter = Array.isArray(config.starter) ? config.starter.filter((k) => SPELL.has(k)) : DEFAULT_STARTER.slice();
-if (!config.starter.includes("stupefy")) config.starter.push("stupefy");   // ล็อก Stupefy = ร่ายพื้นฐาน (คลิกซ้าย) หายไปด้วย
+config.starter = Array.isArray(config.starter) ? config.starter.filter((k) => SPELL.has(k)) : [];
+// v1.8.0 คาถาทุกอันต้องเรียนจากคัมภีร์ › ล้างคาถาเริ่มต้นเดิมครั้งเดียว (ของเดิมเก็บไว้ใน starterOld)
+let migrated = false;
+if (!config.v180) { if (config.starter.length) config.starterOld = config.starter; config.starter = []; config.v180 = true; migrated = true; }
+const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+{
+  const y = obj(config.year1);
+  config.year1 = { spells: Array.isArray(y.spells) ? y.spells.filter((k) => SPELL.has(k)) : YEAR1_SPELLS.slice(), talents: Array.isArray(y.talents) ? y.talents.filter((k) => TALENT.has(k)) : YEAR1_TALENTS.slice() };
+}
+config.talentLv = obj(config.talentLv);     // { talentKey: เลเวล } ที่แอดมินแก้
+config.img = obj(config.img);               // { "spell:accio": "<รูปในคลังของ Portkey_Bag>" }
+config.scrollImg = obj(config.scrollImg);   // รูปคัมภีร์ แยกจากรูปคาถา
+if (typeof config.scrollAll !== "string") config.scrollAll = "";   // รูปเดียวใช้กับคัมภีร์ทุกเล่ม
+for (const [k, [def, lo, hi]] of Object.entries(NUMS)) { const n = Number(config[k]); config[k] = config[k] !== undefined && config[k] !== null && Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : def; }
 if (!config.lockIds || typeof config.lockIds !== "object") config.lockIds = {};       // { spellKey: "Spell_xxx" } แก้ชื่อในโค้ดเกมเอง
 if (!config.autoLockIds || typeof config.autoLockIds !== "object") config.autoLockIds = {}; // v1.7.0 ชื่อที่ /skilltest หาเจอในเกม (จำไว้อัตโนมัติ)
 if (!config.talentIds || typeof config.talentIds !== "object") config.talentIds = {}; // { talentKey: "<id ในเกม>" } แก้เองได้ (ชนะทุกอย่าง)
 if (!config.autoTalentIds || typeof config.autoTalentIds !== "object") config.autoTalentIds = {}; // ที่ฝั่งเกมเดาจากชื่อได้ (จำไว้อัตโนมัติ)
 // v1.2.0: v1.0–1.1 เก็บค่าที่เดาเองไว้ใน talentIds (อาจผิด) › ย้ายไป autoTalentIds ครั้งเดียว
-if (!config.v120) { Object.assign(config.autoTalentIds, config.talentIds); config.talentIds = {}; config.v120 = true; try { writeJson(FILES.config, config); } catch { /* ไม่เป็นไร */ } }
+if (!config.v120) { Object.assign(config.autoTalentIds, config.talentIds); config.talentIds = {}; config.v120 = true; migrated = true; }
+if (migrated) { try { writeJson(FILES.config, config); } catch { /* ไม่เป็นไร */ } }
 const talentIdOf = (key) => config.talentIds[key] || DEFAULT_TALENT_IDS[key] || config.autoTalentIds[key] || null;
 if (config.zeroTalentPoints === undefined) config.zeroTalentPoints = true;
 const timers = {};
@@ -231,6 +253,20 @@ function levelOf(p) {
   try { const a = Exports.get(LEVELS, "api"); if (a && typeof a.expOf === "function") { const e = a.expOf(p); const lv = Number(e && e.lv); if (Number.isFinite(lv)) return lv; } } catch { /* ไม่มี */ }
   return null;
 }
+// ชั้นปีจาก Portkey_School (1-7, มากกว่านั้น = จบแล้ว) · ไม่มีระบบโรงเรียน = 0 (ไม่แยกชั้นปี)
+function yearOf(p) {
+  try { const a = Exports.get(SCHOOL, "api"); if (a && typeof a.yearOf === "function") { const y = Number(a.yearOf(p)); if (y >= 1) return y; } } catch { /* ไม่มี */ }
+  return 0;
+}
+const isHead = (p) => { try { const h = host(); return !!(h && typeof h.isHead === "function" && h.isHead(p)); } catch { return false; } };
+const asStudent = new Set();   // accountId ของแอดมินที่กำลังดูแบบนักเรียน (/skillstudent)
+const staffRank = (p) => can(p, "skillsGrant") || isHead(p);
+const isStaff = (p) => staffRank(p) && !asStudent.has(p.accountId);
+const isY1 = (kind, key) => config.year1[kind === "talent" ? "talents" : "spells"].includes(key);
+const lvOf = (t) => Number(config.talentLv[t.key]) || t.lv;
+// นักเรียนปี 1: ใช้ได้ชุดเดียว เลเวลตัน เห็นเฉพาะของปี 1
+const isFirstYear = (p) => yearOf(p) === 1 && !isStaff(p);
+const levelCap = (p) => (config.y1Cap > 0 && isFirstYear(p) ? config.y1Cap : 0);
 function recOf(cid) { return cid ? skills.byChar[cid] || null : null; }
 function ensureRec(p) {
   const c = characterOf(p); if (!c) return null;
@@ -241,8 +277,12 @@ function ensureRec(p) {
   if (!Array.isArray(r.talents)) r.talents = [];
   return r;
 }
-// คาถาที่มีจริง = เริ่มต้น + เกมคุมเอง + ที่ได้มา
-function spellsOf(r) { return [...new Set([...ALWAYS, ...config.starter, ...((r && r.spells) || [])])].filter((k) => SPELL.has(k)); }
+// คาถาที่มีจริง = เริ่มต้น + เกมคุมเอง + ที่ได้มา · ร่ายพื้นฐานมาคู่กับ Stupefy (เกมผูก 2 อันนี้ไว้ด้วยกัน)
+function spellsOf(r) {
+  const own = new Set([...ALWAYS, ...config.starter, ...((r && r.spells) || [])]);
+  if (!own.has("stupefy")) own.delete("basic_cast");
+  return [...own].filter((k) => SPELL.has(k));
+}
 function hasSpell(r, key) { return spellsOf(r).includes(key); }
 function talentsOf(r) { return ((r && r.talents) || []).filter((k) => TALENT.has(k)); }
 const lockIdOf = (s) => (s.game ? String(config.lockIds[s.key] || config.autoLockIds[s.key] || `Spell_${s.game}`) : null);
@@ -257,13 +297,18 @@ function spellImg(key) {
   try { if (/^[a-z_]+$/.test(key) && fs.existsSync(path.join(IMG_DIR, `spell_${key}.png`))) url = `fw://resources/${RES}/ui/img/spell_${key}.png`; } catch { /* ไม่มี */ }
   imgCache.set(key, url); return url;
 }
+// v1.8.0 รูปที่แอดมินเลือกจากคลังของ Portkey_Bag (path ในคลัง) · ไม่ตั้ง = รูปเดิม
+const libUrl = (v) => (!v ? "" : /^(https?:|\/|data:|fw:)/.test(v) ? v : `fw://resources/${BAG}/ui/${v}`);
+const rawImg = (kind, key) => config.img[`${kind}:${key}`] || (kind === "spell" ? spellImg(key) : "");
+const rawScroll = (kind, key) => config.scrollImg[`${kind}:${key}`] || config.scrollAll || rawImg(kind, key);
+const imgUrl = (kind, key) => libUrl(rawImg(kind, key));
 // ชื่อในแถบคาถาของเกม (Spells.loadout) -> ข้อมูลไว้วาดแถบคาถา
 const normName = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 function barMap() {
   const out = {};
   for (const s of SPELLS) {
     if (!s.game) continue;
-    const v = { key: s.key, en: s.en, cat: s.cat, img: spellImg(s.key) };
+    const v = { key: s.key, en: s.en, cat: s.cat, img: imgUrl("spell", s.key) };
     out[normName(s.game)] = v; out[normName(s.en)] = v; out[normName(s.key)] = v;
     for (const a of ALT_LOCKS[s.key] || []) out[normName(a.replace(/^Spell_/, ""))] = v;
   }
@@ -285,8 +330,8 @@ function castBlock(p) {
   return "";
 }
 function policyOf(r, p) {
-  const blocked = castBlock(p);
-  const own = new Set(blocked ? [] : spellsOf(r));
+  const blocked = castBlock(p), staff = isStaff(p);
+  const own = new Set(blocked ? [] : staff ? SPELLS.map((s) => s.key) : spellsOf(r));   // แอดมินใช้ได้ทุกคาถา (ไม่แก้ข้อมูลที่เรียนไว้)
   const lockIds = SPELLS.filter((s) => s.game && own.has(s.key)).flatMap(lockIdsOf);
   const relockIds = SPELLS.filter((s) => s.game && !own.has(s.key)).flatMap(lockIdsOf);
   const tal = new Set(talentsOf(r));
@@ -295,8 +340,9 @@ function policyOf(r, p) {
     lockIds, relockIds,
     ownNames: owned.map((s) => s.game),
     slotNames: owned.filter((s) => s.cat !== "essential").map((s) => s.game),   // คาถาพื้นฐานใช้ปุ่มของตัวเอง ไม่ต้องวางช่อง
-    bonusLoadouts: SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
-    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key) })),
+    bonusLoadouts: staff ? 3 : yearOf(p) === 1 ? 0 : SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
+    protegoMana: tal.has("protego_mana"),
+    talents: TALENTS.filter((t) => !t.server).map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key) })),
     zeroPoints: config.zeroTalentPoints !== false,
     bar: !(r && r.bar === false),   // v1.3.0 แถบคาถาแบบเกม (/skillbar ปิด/เปิด ต่อตัวละคร)
     barMap: barMap(),
@@ -309,8 +355,14 @@ function apply(p) {
   const r = ensureRec(p);
   if (!r) return false;
   send(p, "pkskills:apply", policyOf(r, p));
+  lastSig.set(p.id, sigOf(p));
   return true;
 }
+// v1.8.0 เช็กทุก 20 วิ: เกมยังไม่เคยตอบกลับ / เลื่อนชั้น / ยศเปลี่ยน / ด่านร่ายเวทเปลี่ยน › ส่งให้ใหม่เอง ไม่ต้องพิมพ์คำสั่ง
+const lastSig = new Map();   // player.id -> สถานะตอนส่งล่าสุด
+const sigOf = (p) => `${cidOf(p)}|${yearOf(p)}|${isStaff(p)}|${castBlock(p)}`;
+function recheck() { for (const p of all()) if (cidOf(p) && (!lastReport.has(p.id) || lastSig.get(p.id) !== sigOf(p))) apply(p); }
+setInterval(recheck, 20000);
 // รอให้ hmp-core โหลดตัวละครเสร็จก่อน (v1.3.0: รอจนกว่าจะเลือกตัวละครเสร็จ ไม่จำกัดเวลา ตราบที่ยังออนไลน์)
 // ส่งแล้วส่งซ้ำอีกรอบหลัง 5 วิ เผื่อเกมยังโหลดโลกไม่เสร็จ
 const waiting = new Set();
@@ -356,11 +408,14 @@ function revoke(r, kind, key) {
 }
 // ใช้ตอนเรียนจากคัมภีร์: เช็กเลเวล / คาถาที่ต้องมีก่อน
 function scrollBlock(p, r, kind, def) {
-  if (kind === "spell") return hasSpell(r, def.key) ? `มีคาถา ${def.en} อยู่แล้ว` : null;
+  const early = isFirstYear(p) && !isY1(kind, def.key) ? `${def.en} เป็นของปี 2 ขึ้นไป เลื่อนชั้นก่อนถึงเรียนได้` : null;
+  if (kind === "spell") return hasSpell(r, def.key) ? `มีคาถา ${def.en} อยู่แล้ว` : early;
   if (r.talents.includes(def.key)) return `มี Talent ${def.en} อยู่แล้ว`;
+  if (early) return early;
   const lv = levelOf(p);
   if (lv == null) return "อ่านเลเวลไม่ได้ (sixski-dungeon ไม่ทำงาน) ลองใหม่ภายหลัง";
-  if (lv < def.lv) return `ต้องเลเวล ${def.lv} ขึ้นไป (ตอนนี้เลเวล ${lv})`;
+  if (lv < lvOf(def)) return `ต้องเลเวล ${lvOf(def)} ขึ้นไป (ตอนนี้เลเวล ${lv})`;
+  if (PREV[def.key] && !r.talents.includes(PREV[def.key])) return `ต้องมี Talent ${TALENT.get(PREV[def.key]).en} ก่อน`;
   if (def.needs && !hasSpell(r, def.needs)) return `ต้องมีคาถา ${SPELL.get(def.needs).en} ก่อน`;
   return null;
 }
@@ -374,18 +429,22 @@ function registerItems() {
   try {
     B.ensureCategory({ id: "skills", label: "คัมภีร์สกิล", icon: "📜" });
     for (const s of SPELLS) if (scrollable(s)) {
-      B.registerItem(itemOf("spell", s.key), { label: `คัมภีร์ ${s.en}`, icon: s.forbidden ? "☠️" : "📜", image: spellImg(s.key), category: "skills", weight: 1, maxStack: 10, managedBy: RES,
+      B.registerItem(itemOf("spell", s.key), { label: `คัมภีร์ ${s.en}`, icon: s.forbidden ? "☠️" : "📜", image: rawScroll("spell", s.key), category: "skills", weight: 1, maxStack: 10, managedBy: RES,
         desc: `คลิกขวา › 📖 เรียน = ได้คาถา ${s.en} (${s.th}) · หมวด${SPELL_CATS[s.cat]}${s.forbidden ? " · คาถาต้องห้าม" : ""}` });
     }
     for (const t of TALENTS) {
-      B.registerItem(itemOf("talent", t.key), { label: `คัมภีร์ ${t.en}`, icon: "📘", category: "skills", weight: 1, maxStack: 10, managedBy: RES,
-        desc: `คลิกขวา › 📖 เรียน = ได้ Talent ${t.en}: ${t.th} · ต้องเลเวล ${t.lv}+${t.needs ? ` · ต้องมีคาถา ${SPELL.get(t.needs).en}` : ""}` });
+      B.registerItem(itemOf("talent", t.key), { label: `คัมภีร์ ${t.en}`, icon: "📘", image: rawScroll("talent", t.key), category: "skills", weight: 1, maxStack: 10, managedBy: RES,
+        desc: `คลิกขวา › 📖 เรียน = ได้ Talent ${t.en}: ${t.th} · ต้องเลเวล ${lvOf(t)}+${t.needs ? ` · ต้องมีคาถา ${SPELL.get(t.needs).en}` : ""}` });
     }
     if (typeof B.registerItemMenu === "function") B.registerItemMenu(MENU_ID, { list: itemMenuList, run: itemMenuRun });
     itemsReady = true;
     return true;
   } catch (e) { console.warn(`[${RES}] register bag items: ${e.message}`); return false; }
 }
+const itemCount = (p, kind, key) => { try { const B = bag(); return B && typeof B.count === "function" ? Number(B.count(p, itemOf(kind, key))) || 0 : 0; } catch { return 0; } };
+// รูปในกระเป๋า: ล้างรูปแล้ว registerItem จะเก็บของเดิมไว้ จึงต้องสั่งแก้ตรงๆ
+function syncImage(kind, key) { const B = bag(); if (!B || typeof B.setItem !== "function") return; try { B.setItem(itemOf(kind, key), { image: rawScroll(kind, key) }); } catch (e) { console.warn(`[${RES}] item image: ${e.message}`); } }
+function syncAllImages() { for (const s of SPELLS) if (scrollable(s)) syncImage("spell", s.key); for (const t of TALENTS) syncImage("talent", t.key); }
 function itemMenuList(p, itemId) { return fromItem(itemId) ? [{ key: "learn", name: "📖 เรียน" }] : []; }
 function itemMenuRun(p, itemId, key) {
   const B = bag(); if (!B || key !== "learn") return;
@@ -440,7 +499,7 @@ Events.onClient("pkskills:report", (p, raw) => {
     resolved: d.resolved && typeof d.resolved === "object" ? d.resolved : {},
     talentIds: Array.isArray(d.talentIds) ? d.talentIds.map((x) => String(x).slice(0, 80)).slice(0, 300) : [],
     talentNames: Array.isArray(d.talentNames) ? d.talentNames.map((x) => String(x).slice(0, 140)).slice(0, 300) : [],
-    bar: String(d.bar || "").slice(0, 80),
+    bar: String(d.bar || "").slice(0, 80), book: String(d.book || "").slice(0, 80),
     logic: Number(d.logic) || 0,
     slots: d.slots && typeof d.slots === "object" ? { cleared: Number(d.slots.cleared) || 0, filled: Number(d.slots.filled) || 0 } : null,
     granted: Number(d.granted) || 0, removed: Number(d.removed) || 0, points: Number.isFinite(Number(d.points)) ? Number(d.points) : null,
@@ -455,7 +514,66 @@ Events.onClient("pkskills:report", (p, raw) => {
   }
   if (changed) save("config");
 });
-Events.on("playerDisconnect", (p) => { probeOf.delete(p.id); lastReport.delete(p.id); waiting.delete(p.id); });
+// v1.8.0 Protego Mana: ร่าย Protego แล้วได้มานา (เซิร์ฟเช็กสิทธิ์และเวลาพักเอง)
+const manaAt = new Map();   // character id -> เวลาที่ได้ล่าสุด
+Events.onClient("pkskills:protego", (p) => {
+  const cid = cidOf(p), r = recOf(cid);
+  if (!r || !talentsOf(r).includes("protego_mana") || castBlock(p) || !(isStaff(p) || hasSpell(r, "protego"))) return;
+  if (Date.now() - (manaAt.get(cid) || 0) < config.manaCd * 1000 || config.manaGain <= 0) return;
+  let h = null; try { h = Exports.get(HUD, "api"); } catch { h = null; }
+  if (!h || typeof h.addMana !== "function") return;
+  manaAt.set(cid, Date.now());
+  try { h.addMana(p, config.manaGain); } catch (e) { console.warn(`[${RES}] addMana: ${e.message}`); }
+});
+
+// ---------------------------------------------------------------------
+// v1.8.0 📖 สมุดคาถา (กด T)
+// ---------------------------------------------------------------------
+function bookState(p) {
+  const r = ensureRec(p); if (!r) return null;
+  const staff = isStaff(p), first = isFirstYear(p), year = yearOf(p), lv = levelOf(p), pol = policyOf(r, p);
+  const learned = new Set(spellsOf(r)), tal = new Set(talentsOf(r));
+  const spells = SPELLS.map((s) => {
+    const own = staff || learned.has(s.key);
+    return { key: s.key, en: s.en, th: s.th, cat: s.cat, game: s.game, slot: !!s.game && s.cat !== "essential", img: imgUrl("spell", s.key), y1: isY1("spell", s.key), own,
+      scroll: !own && itemCount(p, "spell", s.key === "basic_cast" ? "stupefy" : s.key) > 0 };
+  }).filter((s) => !first || s.y1 || (s.own && s.game));   // ปี 1 เห็นเฉพาะของปี 1 (และที่เคยได้มาแล้ว)
+  const talents = TALENTS.map((t) => {
+    const own = tal.has(t.key);
+    return { key: t.key, en: t.en, th: talentText(t), lv: lvOf(t), img: imgUrl("talent", t.key), y1: isY1("talent", t.key), own, scroll: !own && itemCount(p, "talent", t.key) > 0, why: own ? null : scrollBlock(p, r, "talent", t) };
+  }).filter((t) => !first || t.y1 || t.own);
+  return {
+    name: r.name, year, lv, cap: levelCap(p), staff, first, head: staff && isHead(p), canScroll: staff && can(p, "skillsScroll") && itemsReady,
+    blocked: castBlock(p), sets: 1 + pol.bonusLoadouts, spells, talents,
+    players: staff && can(p, "skillsScroll") ? all().map((x) => { const c = characterOf(x); return c ? { sid: String(sidOf(x)), name: c.name, year: yearOf(x) } : null; }).filter(Boolean) : [],
+  };
+}
+// ข้อความผลของ Talent ที่ขึ้นกับตัวเลขที่แอดมินตั้ง
+function talentText(t) {
+  if (t.key === "protego_mana") return `ร่าย Protego แล้วได้มานา +${config.manaGain} (ทุก ${config.manaCd} วินาที)`;
+  if (t.key === "wiggenweld_1") return `ยาเพิ่มเลือดแรงขึ้น ${config.healPct1}%`;
+  if (t.key === "wiggenweld_2") return `ยาเพิ่มเลือดแรงขึ้น ${config.healPct2}% (แทนขั้น I)`;
+  return t.th;
+}
+function sendBook(p) { const s = bookState(p); if (s) send(p, "pkskills:book", s); else notify(p, "ยังโหลดตัวละครไม่เสร็จ ลองใหม่อีกครั้ง", false); }
+Events.onClient("pkskills:bookGet", (p) => { sendBook(p); });
+// คลังรูปของกระเป๋า (เฉพาะคนที่เปลี่ยนรูปได้) ส่งเป็นชุด กันข้อความยาวเกิน
+function libImages() { const B = bag(); try { return B && typeof B.images === "function" ? (B.images() || []).filter((x) => x && typeof x.path === "string").map((x) => ({ path: x.path, name: String(x.name || "") })) : []; } catch { return []; } }
+Events.onClient("pkskills:bookImages", (p) => {
+  if (!isHead(p)) return;
+  const L = libImages().map((x) => ({ ...x, url: libUrl(x.path) }));
+  for (let i = 0; i === 0 || i < L.length; i += 120) send(p, "pkskills:images", { first: i === 0, list: L.slice(i, i + 120) });
+});
+// ปุ่มแอดมินในสมุด: ใช้คำสั่งเดียวกับเมนูแอดมิน (เช็กสิทธิ์ในแต่ละคำสั่ง)
+const BOOK_ACTS = ["image", "year", "scroll"];
+Events.onClient("pkskills:bookAct", (p, raw) => {
+  const d = parseD(raw), type = String(d.type || "");
+  if (!BOOK_ACTS.includes(type)) return;
+  const r = ADMIN_ACTS[type](p, obj(d.data));
+  if (r && r.error) notify(p, r.error, false); else if (typeof r === "string") notify(p, r);
+  refreshAdmin(); sendBook(p);
+});
+Events.on("playerDisconnect", (p) => { lastSig.delete(p.id); probeOf.delete(p.id); lastReport.delete(p.id); waiting.delete(p.id); });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชท
@@ -468,6 +586,7 @@ function mySkillsLines(p) {
   const lv = levelOf(p);
   return [
     `[skills] ${r.name}${lv != null ? ` · Lv ${lv}` : ""}`,
+    `${yearOf(p) ? `ปี ${yearOf(p)} · ` : ""}${isStaff(p) ? "โหมดแอดมิน: ใช้ได้ทุกคาถา" : `ชุดคาถา ${1 + policyOf(r, p).bonusLoadouts} ชุด${levelCap(p) ? ` · เลเวลตัน ${levelCap(p)}` : ""}`}`,
     `คาถา ${sp.length}/${SPELLS.length}: ${sp.join(", ")}`,
     `Talent ${tl.length}/${TALENTS.length}: ${tl.length ? tl.join(", ") : "-"}`,
     ...(castBlock(p) ? [`🔒 ตอนนี้ร่ายเวทไม่ได้: ${castBlock(p)}`] : []),
@@ -479,6 +598,7 @@ function checkLines(p) {
   out.push(`Character: ${c ? `${c.name} (id ${c.id})` : "NOT LOADED (hmp-core)"}`);
   const lv = levelOf(p);
   out.push(`Level (${LEVELS}): ${lv != null ? lv : "MISSING"}`);
+  out.push(`Year (${SCHOOL}): ${yearOf(p) || "MISSING"} · view: ${isStaff(p) ? "admin (all spells)" : staffRank(p) ? "student (/skillstudent)" : "student"} · level cap: ${levelCap(p) || "off"} · spellbook: ${rep && rep.book ? rep.book : "?"}`);
   const why = castBlock(p);
   out.push(`Cast gate: ${why ? `LOCKED · ${why}` : "open"}${castGates.size ? ` (${[...castGates.keys()].join(", ")})` : ""}`);
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
@@ -491,8 +611,8 @@ function checkLines(p) {
     out.push(`Not in voice list (info only, spells can still unlock): ${miss.length ? miss.join(", ") : "none"}`);
   }
   const res = Object.values(rep.resolved || {}).filter(Boolean).length;
-  out.push(`Talent tree: ${rep.talentsReady ? "OK" : "NOT READY"} · matched ${res}/${TALENTS.length} · game ids ${rep.talentIds.length}`);
-  const unmatched = TALENTS.filter((t) => !(rep.resolved || {})[t.key]).map((t) => t.en);
+  out.push(`Talent tree: ${rep.talentsReady ? "OK" : "NOT READY"} · matched ${res}/${TALENTS.filter((t) => !t.server).length} · game ids ${rep.talentIds.length}`);
+  const unmatched = TALENTS.filter((t) => !t.server && !(rep.resolved || {})[t.key]).map((t) => t.en);
   if (unmatched.length) out.push(`Talents not matched: ${unmatched.slice(0, 12).join(", ")}${unmatched.length > 12 ? ` +${unmatched.length - 12}` : ""}`);
   out.push(`Talent points: ${rep.points == null ? "?" : rep.points} (should be 0) · granted ${rep.granted} · removed ${rep.removed}`);
   return out;
@@ -532,6 +652,12 @@ Events.on("chatCommand", (player, message, command) => {
     r.bar = r.bar === false; save("skills"); apply(player);
     return notify(player, r.bar ? "🪄 ใช้แถบคาถาแบบใหม่ (มีตัวเลขคูลดาวน์)" : "🪄 กลับไปใช้แถบคาถาเดิมของเกม");
   }
+  if (cmd === "skillstudent") {
+    if (!staffRank(player)) return notify(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน", false);
+    const on = !asStudent.has(player.accountId); if (on) asStudent.add(player.accountId); else asStudent.delete(player.accountId);
+    apply(player);
+    return notify(player, on ? "🎓 ดูแบบนักเรียนแล้ว พิมพ์ /skillstudent อีกครั้งเพื่อกลับ" : "👑 กลับเป็นโหมดแอดมินแล้ว");
+  }
   if (cmd === "skillids") { apply(player); chat(player, "[skills] กำลังขอข้อมูลจากเกม รอ 3 วินาที…"); setTimeout(() => { if (all().includes(player)) for (const l of idsLines(player)) chat(player, l); }, 3000); return; }
   if (cmd === "skilltest") {
     probeOf.delete(player.id); sendProbe(player); chat(player, "[skills] กำลังลองชื่อปลดล็อกในเกม รอ 3 วินาที…");
@@ -551,49 +677,28 @@ Events.on("consoleCommand", (command, args) => {
 // ---------------------------------------------------------------------
 const PERMS = [["skillsGrant", "ให้ / ถอน สกิลผู้เล่น"], ["skillsScroll", "แจกคัมภีร์สกิล"], ["skillsSettings", "ตั้งค่าระบบสกิล (คาถาเริ่มต้น)"]];
 const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
-// v1.4.0 💾 บันทึกค่า / ↩️ คืนค่า (เฉพาะ Head_Admin)
-const isHead = (p) => { try { const h = host(); return !!(h && typeof h.isHead === "function" && h.isHead(p)); } catch { return false; } };
-const SNAP_CONFIG = ["starter", "zeroTalentPoints", "lockIds", "talentIds"];
-let snapshot = readJson(SNAP_FILE, null);
-if (!snapshot || typeof snapshot !== "object" || !snapshot.byChar) snapshot = null;
-const snapInfo = () => (snapshot ? { at: snapshot.at, by: snapshot.by, chars: Object.keys(snapshot.byChar).length } : null);
-function takeSnapshot(by) {
-  const cfg = {}; for (const k of SNAP_CONFIG) cfg[k] = JSON.parse(JSON.stringify(config[k]));
-  snapshot = { at: Date.now(), by, version: VERSION, byChar: JSON.parse(JSON.stringify(skills.byChar)), config: cfg };
-  writeJson(SNAP_FILE, snapshot);
-  return snapshot;
-}
-function restoreSnapshot() {
-  if (!snapshot) return 0;
-  skills.byChar = JSON.parse(JSON.stringify(snapshot.byChar));
-  const c = snapshot.config || {};
-  if (Array.isArray(c.starter)) { config.starter = c.starter.filter((k) => SPELL.has(k)); if (!config.starter.includes("stupefy")) config.starter.push("stupefy"); }
-  if (typeof c.zeroTalentPoints === "boolean") config.zeroTalentPoints = c.zeroTalentPoints;
-  if (c.lockIds && typeof c.lockIds === "object") config.lockIds = c.lockIds;
-  if (c.talentIds && typeof c.talentIds === "object") config.talentIds = c.talentIds;
-  saveAllNow();
-  for (const pl of all()) apply(pl);
-  return Object.keys(skills.byChar).length;
-}
 const findOnline = (sid) => all().find((x) => String(sidOf(x)) === String(sid)) || null;
 function pageState(p, opts) {
   if (!anyPerm(p)) return null;
   const sel = opts && opts.sid != null ? findOnline(opts.sid) : null;
   const players = all().map((pl) => { const c = characterOf(pl), r = c ? recOf(c.id) : null;
-    return { sid: String(sidOf(pl)), name: nameOf(pl), char: c ? c.name : null, lv: levelOf(pl), spells: r ? spellsOf(r).length : null, talents: r ? talentsOf(r).length : null }; });
+    return { sid: String(sidOf(pl)), name: nameOf(pl), char: c ? c.name : null, lv: levelOf(pl), year: yearOf(pl), spells: r ? spellsOf(r).length : null, talents: r ? talentsOf(r).length : null }; });
   let target = null;
   if (sel) {
     const c = characterOf(sel), r = c ? ensureRec(sel) : null;
-    target = { sid: String(sidOf(sel)), name: nameOf(sel), char: c ? c.name : null, lv: levelOf(sel), loaded: !!r,
+    target = { sid: String(sidOf(sel)), name: nameOf(sel), char: c ? c.name : null, lv: levelOf(sel), year: yearOf(sel), staff: isStaff(sel), loaded: !!r,
+      // คัมภีร์ที่มีในกระเป๋าแต่ยังไม่กดเรียน
+      bagSpells: r ? SPELLS.filter((s) => scrollable(s) && itemCount(sel, "spell", s.key) > 0).map((s) => s.key) : [], bagTalents: r ? TALENTS.filter((t) => itemCount(sel, "talent", t.key) > 0).map((t) => t.key) : [],
       spells: r ? spellsOf(r) : [], talents: r ? talentsOf(r) : [] };
   }
   return {
     version: VERSION, bag: itemsReady, perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
     spellCats: SPELL_CATS, talentCats: TALENT_CATS,
-    spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s) })),
-    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: t.th, cat: t.cat, lv: t.lv, needs: t.needs })),
+    spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s), y1: isY1("spell", s.key), img: rawImg("spell", s.key), scrollImg: rawScroll("spell", s.key) })),
+    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: talentText(t), cat: t.cat, lv: lvOf(t), needs: t.needs, y1: isY1("talent", t.key), img: rawImg("talent", t.key), scrollImg: rawScroll("talent", t.key) })),
     players, target, starter: config.starter, zeroTalentPoints: config.zeroTalentPoints !== false,
-    head: isHead(p), snapshot: snapInfo(),
+    head: isHead(p),
+    nums: Object.fromEntries(Object.keys(NUMS).map((k) => [k, config[k]])),
   };
 }
 const ADMIN_ACTS = {
@@ -638,31 +743,77 @@ const ADMIN_ACTS = {
     log("skills", a, pl, { scroll: key, kind, n });
     return `ให้คัมภีร์ ${def.en} x${n} แก่ ${nameOf(pl)} แล้ว`;
   },
+  // v1.8.0 ให้คัมภีร์ที่ยังขาดทั้งกลุ่ม: { sid, kind, y1 } · Talent ให้เฉพาะที่เลเวลถึงแล้ว
+  scrollMissing(a, d) {
+    if (!can(a, "skillsScroll")) return err("คุณไม่มีสิทธิ์");
+    const B = bag(); if (!B || !itemsReady) return err("ไม่พบ Portkey_Bag");
+    const pl = findOnline(d.sid); if (!pl) return err("ผู้เล่นออกไปแล้ว");
+    const r = ensureRec(pl); if (!r) return err("ผู้เล่นยังโหลดตัวละครไม่เสร็จ");
+    const kind = d.kind === "talent" ? "talent" : "spell", lv = levelOf(pl);
+    if (kind === "talent" && lv == null) return err("อ่านเลเวลไม่ได้ (sixski-dungeon ไม่ทำงาน)");
+    const list = (kind === "spell" ? SPELLS.filter((s) => scrollable(s) && !s.forbidden && !hasSpell(r, s.key)) : TALENTS.filter((t) => !r.talents.includes(t.key) && lv >= lvOf(t)))
+      .filter((x) => isY1(kind, x.key) === !!d.y1 && !itemCount(pl, kind, x.key));
+    let n = 0, stop = "";
+    for (const x of list) { const g = B.give(pl, itemOf(kind, x.key), 1); if (g && g.ok === false) { stop = g.msg || "ใส่กระเป๋าไม่ได้"; break; } n++; }
+    if (n) { notify(pl, `📜 ได้รับคัมภีร์ ${n} เล่ม · เปิดกระเป๋า F5 › คลิกขวา › 📖 เรียน`); log("skills", a, pl, { scrollMissing: kind, y1: !!d.y1, n }); }
+    if (stop) return err(`ให้ได้ ${n} เล่ม แล้วหยุด: ${stop}`);
+    return n ? `ให้คัมภีร์ ${n} เล่มแก่ ${nameOf(pl)} แล้ว` : "ไม่มีคัมภีร์ที่ยังขาด";
+  },
+  // v1.8.0 เปลี่ยนรูปจากคลัง (เฉพาะ Head_Admin): { kind, key, path, scroll } · path ว่าง = ใช้รูปเดิม · { all: true, path } = รูปเดียวให้คัมภีร์ทุกเล่ม
+  image(a, d) {
+    if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
+    const img = String(d.path || "");
+    if (img && !libImages().some((x) => x.path === img)) return err("ไม่พบรูปนี้ในคลังของกระเป๋า");
+    if (d.all) {
+      config.scrollAll = img; if (img) config.scrollImg = {};
+      save("config"); syncAllImages(); log("skills", a, null, { scrollImageAll: img || "default" });
+      return img ? "🖼️ ใช้รูปนี้กับคัมภีร์ทุกเล่มแล้ว" : "🖼️ คัมภีร์กลับไปใช้รูปเดิมแล้ว";
+    }
+    const kind = d.kind === "talent" ? "talent" : "spell", key = String(d.key || ""), def = (kind === "talent" ? TALENT : SPELL).get(key);
+    if (!def) return err("ไม่รู้จักสกิลนี้");
+    const map = d.scroll ? config.scrollImg : config.img;
+    if (img) map[`${kind}:${key}`] = img; else delete map[`${kind}:${key}`];
+    save("config");
+    if (kind === "talent" || scrollable(def)) syncImage(kind, key);
+    if (kind === "spell" && !d.scroll) for (const pl of all()) apply(pl);   // แถบคาถาของทุกคนเปลี่ยนตาม
+    log("skills", a, null, { image: key, kind, scroll: !!d.scroll, path: img || "default" });
+    return `🖼️ ${img ? "เปลี่ยนรูป" : "กลับไปใช้รูปเดิมของ"}${d.scroll ? "คัมภีร์ " : " "}${def.en} แล้ว`;
+  },
+  // v1.8.0 ย้ายชั้นปี (เฉพาะ Head_Admin): { kind, key, y1 } · Basic Cast กับ Stupefy ย้ายคู่กัน
+  year(a, d) {
+    if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
+    const kind = d.kind === "talent" ? "talent" : "spell", key = String(d.key || ""), def = (kind === "talent" ? TALENT : SPELL).get(key);
+    if (!def) return err("ไม่รู้จักสกิลนี้");
+    const keys = kind === "spell" && ["basic_cast", "stupefy"].includes(key) ? ["basic_cast", "stupefy"] : [key], f = kind === "talent" ? "talents" : "spells";
+    config.year1[f] = config.year1[f].filter((k) => !keys.includes(k)).concat(d.y1 ? keys : []);
+    save("config"); log("skills", a, null, { year: d.y1 ? "1" : "2-7", kind, key });
+    for (const pl of all()) apply(pl);
+    return `ย้าย ${def.en} ไป${d.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"} แล้ว`;
+  },
+  // v1.8.0 ตัวเลขในหน้าตั้งค่า: { key, value }
+  num(a, d) {
+    if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
+    const def = Object.prototype.hasOwnProperty.call(NUMS, d.key) ? NUMS[d.key] : null, n = Math.round(Number(d.value));
+    if (!def || d.value === "" || d.value == null || !Number.isFinite(n) || n < def[1] || n > def[2]) return err(def ? `ใส่ตัวเลข ${def[1]} ถึง ${def[2]}` : "ไม่รู้จักค่านี้");
+    config[d.key] = n; save("config"); log("skills", a, null, { set: d.key, value: n });
+    return "บันทึกแล้ว";
+  },
+  talentLv(a, d) {
+    if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
+    const t = TALENT.get(String(d.key || "")), n = Math.round(Number(d.value));
+    if (!t || !Number.isFinite(n) || n < 1 || n > 999) return err("ใส่เลเวล 1 ถึง 999");
+    if (n === t.lv) delete config.talentLv[t.key]; else config.talentLv[t.key] = n;
+    save("config"); registerItems(); log("skills", a, null, { talentLv: t.key, value: n });
+    return `${t.en}: เลเวล ${n} แล้ว`;
+  },
   // คาถาเริ่มต้น: { key, on }
   starter(a, d) {
     if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
     const s = SPELL.get(String(d.key || "")); if (!s || !s.game) return err("เลือกคาถานี้ไม่ได้");
-    if (s.key === "stupefy" && !d.on) return err("Stupefy ต้องเป็นคาถาเริ่มต้น (ถ้าล็อก ร่ายพื้นฐานจะใช้ไม่ได้ด้วย)");
     config.starter = d.on ? [...new Set([...config.starter, s.key])] : config.starter.filter((k) => k !== s.key);
     save("config");
     for (const pl of all()) apply(pl);
     return null;
-  },
-  // 💾 บันทึกค่าทั้งหมด (เฉพาะ Head_Admin)
-  snapSave(a) {
-    if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
-    saveAllNow();
-    let sn; try { sn = takeSnapshot(nameOf(a)); } catch (e) { return err(`บันทึกไม่ได้: ${e.message}`); }
-    log("skills", a, null, { snapshot: "save", chars: Object.keys(sn.byChar).length });
-    return `💾 บันทึกค่าแล้ว (${Object.keys(sn.byChar).length} ตัวละคร)`;
-  },
-  // ↩️ คืนค่าตามที่บันทึกไว้ (เฉพาะ Head_Admin)
-  snapRestore(a) {
-    if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
-    if (!snapshot) return err("ยังไม่มีค่าที่บันทึกไว้");
-    const n = restoreSnapshot();
-    log("skills", a, null, { snapshot: "restore", chars: n });
-    return `↩️ คืนค่าตามที่บันทึกไว้แล้ว (${n} ตัวละคร)`;
   },
   zeroPoints(a, d) {
     if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
@@ -679,6 +830,7 @@ function registerWithHost() {
   api.registerPerms(RES, PERMS, "สกิล");
   api.registerPage({ id: PAGE_ID, name: "สกิล", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
     act(p, type, data) { const fn = ADMIN_ACTS[type]; return fn ? fn(p, data || {}) : null; } });
+  setTimeout(recheck, 300);   // เพิ่งรู้ยศ: แอดมินที่ออนไลน์อยู่ได้คาถาครบทันที
   return true;
 }
 
@@ -688,7 +840,7 @@ function registerWithHost() {
 Exports.register("api", {
   version: VERSION,
   spells: () => SPELLS.map((s) => ({ ...s })),
-  talents: () => TALENTS.map((t) => ({ ...t })),
+  talents: () => TALENTS.map((t) => ({ ...t, lv: lvOf(t) })),
   has(p, kind, key) { const r = ensureRec(p); return !!r && (kind === "talent" ? r.talents.includes(key) : hasSpell(r, key)); },
   grant(p, kind, key) { const r = ensureRec(p); if (!r) return "character not loaded"; const e = grant(r, kind === "talent" ? "talent" : "spell", key); if (!e) { apply(p); refreshAdmin(); } return e; },
   revoke(p, kind, key) { const r = ensureRec(p); if (!r) return "character not loaded"; const e = revoke(r, kind === "talent" ? "talent" : "spell", key); if (!e) { apply(p); refreshAdmin(); } return e; },
@@ -697,6 +849,10 @@ Exports.register("api", {
   setCastGate(res, fn) { if (typeof fn !== "function") return false; castGates.set(String(res), fn); for (const pl of all()) apply(pl); return true; },
   removeCastGate(res) { if (!castGates.delete(String(res))) return false; for (const pl of all()) apply(pl); return true; },
   castBlocked: (p) => castBlock(p),
+  /** v1.8.0 โบนัสยาเพิ่มเลือดจาก Wiggenweld Potency (0 / 25 / 50 %) */
+  healBonus(p) { const t = talentsOf(recOf(cidOf(p))); return t.includes("wiggenweld_2") ? config.healPct2 : t.includes("wiggenweld_1") ? config.healPct1 : 0; },
+  /** v1.8.0 เลเวลสูงสุดของคนนี้ตามชั้นปี (0 = ไม่จำกัด) */
+  levelCap: (p) => levelCap(p),
   /** ส่งคาถาให้เกมใหม่ (เช่น เพิ่งได้ไม้ / โดนเอาไม้คืน) */
   refresh(p) { return p ? apply(p) : false; },
 });

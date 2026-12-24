@@ -6,10 +6,10 @@ let page = null; const acts = [];
 const SX = { esc, row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b}${r || ""}</div>`, sw: (on, at, dis) => `<button class="sw${on ? " on" : ""}" ${at} ${dis ? "disabled" : ""}></button>`,
   act: (id, t, d) => acts.push([t, d]), get: () => {}, renderAll: () => {}, askText: (t, m, v, fn) => fn(), toast: () => {}, registerPage: (id, def) => { page = def; } };
 vm.runInNewContext(SRC, { window: { SX }, document: {} });
-const spells = [{ key: "accio", en: "Accio", th: "ดึง", cat: "force", forbidden: false, always: false, starter: false, scroll: true }, { key: "stupefy", en: "Stupefy", th: "สตัน", cat: "essential", always: false, starter: true, scroll: true }];
-const talents = [{ key: "swift", en: "Swift", th: "หลบ", cat: "core", lv: 5, needs: null }];
+const spells = [{ key: "accio", en: "Accio", th: "ดึง", cat: "force", forbidden: false, always: false, starter: false, scroll: true, y1: false }, { key: "stupefy", en: "Stupefy", th: "สตัน", cat: "essential", always: false, starter: true, scroll: true, y1: true }];
+const talents = [{ key: "swift", en: "Swift", th: "หลบ", cat: "core", lv: 5, needs: null, y1: true }];
 const X = { version: "1.0.0", bag: true, perms: { skillsGrant: true, skillsScroll: true, skillsSettings: true }, spellCats: { essential: "พื้นฐาน", force: "ผลัก" }, talentCats: { core: "Core" },
-  spells, talents, players: [{ sid: "2", name: "P2", char: "<b>x</b>", lv: 3 }], target: { sid: "2", name: "P2", char: "C", lv: 3, loaded: true, spells: ["stupefy"], talents: [] }, starter: ["stupefy"], zeroTalentPoints: true };
+  spells, talents, players: [{ sid: "2", name: "P2", char: "<b>x</b>", lv: 3 }], target: { sid: "2", name: "P2", char: "C", lv: 3, loaded: true, spells: ["stupefy"], talents: [], bagSpells: ["accio"], bagTalents: [], year: 1 }, nums: { y1Cap: 20, healPct1: 25, healPct2: 50, manaGain: 15, manaCd: 10 }, starter: ["stupefy"], zeroTalentPoints: true };
 page.data(X);
 let pass = 0;
 const clickOn = (attrs) => page.click({ target: { closest: () => ({ dataset: attrs, classList: { contains: () => false } }) } });
@@ -18,23 +18,24 @@ clickOn({ sk: "tab", v: "players" }); clickOn({ sk: "pick", v: "2" }); clickOn({
 assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["set", { sid: "2", kind: "spell", key: "accio", on: true }]); pass++;
 assert.ok(page.render().includes('data-k="stupefy"  disabled') || /data-k="stupefy"[^>]*disabled/.test(page.render()), "starter locked"); pass++;
 assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); pass++;
-// 💾 บันทึกค่า: เห็นเฉพาะ Head_Admin
+// v1.8.0 แจกคัมภีร์แยกชั้นปี + สถานะ + ตั้งค่าตัวเลข
 {
-  page.data({ ...X, head: false, snapshot: null });
-  assert.ok(!page.render().includes('data-v="snap"'), "no snap tab"); pass++;
-  page.data({ ...X, head: true, snapshot: { at: 1766250000000, by: "<b>Head</b>", chars: 3 } });
-  assert.ok(page.render().includes('data-v="snap"')); clickOn({ sk: "tab", v: "snap" });
-  const h = page.render(); assert.ok(h.includes('data-sk="snapSave"') && h.includes('data-sk="snapRestore"') && !h.includes("<b>Head</b>")); pass++;
-  clickOn({ sk: "snapSave" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["snapSave", {}]); pass++;
-  clickOn({ sk: "snapRestore" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["snapRestore", {}]); pass++;
+  page.data({ ...X, head: true });
+  assert.ok(!page.render().includes('data-v="snap"'), "แท็บบันทึกค่าย้ายไป sixski-admin แล้ว"); pass++;
+  clickOn({ sk: "tab", v: "scroll" });
+  const h = page.render(), a = h.indexOf("คัมภีร์คาถา ปี 1 "), b = h.indexOf("คัมภีร์คาถา ปี 2 ถึงปี 7");
+  assert.ok(a > 0 && b > a && h.indexOf("Stupefy") > a && h.indexOf("Stupefy") < b && h.indexOf("Accio") > b); pass++;
+  assert.ok(h.includes("เรียนแล้ว</span>") && h.includes("มีคัมภีร์ในกระเป๋า ยังไม่กดเรียน")); pass++;
+  clickOn({ sk: "missing", y1: "1" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["scrollMissing", { sid: "2", kind: "spell", y1: true }]); pass++;
+  clickOn({ sk: "tab", v: "settings" }); assert.ok(page.render().includes("เลเวลตันของปี 1") && page.render().includes("เลเวล 5")); pass++;
   page.data(X); clickOn({ sk: "tab", v: "players" });
 }
 // แถบคาถา (ui/skillbar.html)
 {
   const html = fs.readFileSync(path.join(__dirname, "..", "ui", "skillbar.html"), "utf8");
   const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const el = { innerHTML: "" }, ls = {}, calls = [], iv = [];
-  vm.runInNewContext(js, { document: { getElementById: () => el }, window: { addEventListener: (e, fn) => { ls[e] = fn; } },
+  const el = { innerHTML: "", style: {} }, ls = {}, calls = [], iv = [];
+  vm.runInNewContext(js, { document: { getElementById: () => el }, window: { innerHeight: 1080, addEventListener: (e, fn) => { ls[e] = fn; } },
     callEvent: (n) => calls.push(n), setInterval: (fn) => { iv.push(fn); return 1; }, clearInterval: () => { iv.length = 0; }, JSON, Math, String });
   assert.strictEqual(calls[0], "bar:ready"); iv[0](); assert.strictEqual(calls.length, 2); pass++;
   ls["bar:state"]({ detail: JSON.stringify({ set: 1, sets: 2, slots: [{ en: "Accio", cat: "control", img: "fw://x/spell_accio.png", cd: null },

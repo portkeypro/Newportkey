@@ -25,7 +25,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 // v1.12.0 ยาแก้พิษ (effects.cure): ดื่มแล้วหายจากพิษหีบต้องคำสาปของ Portkey_Treasure
 function curePoison(p) { try { const t = Exports.get("Portkey_Treasure", "api"); return !!(t && typeof t.cure === "function" && t.cure(p)); } catch { return false; } }
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
@@ -354,6 +354,8 @@ const log = (type, a, t, d) => { try { host() && typeof host().log === "function
 function needsApi() { try { const a = Exports.get("rp-needs", "api"); return a && typeof a.add === "function" ? a : null; } catch { return null; } }
 function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a && typeof a.addMana === "function" ? a : null; } catch { return null; } }
 
+function healBonus(p) { try { const a = Exports.get("Portkey_Skills", "api"); return a && typeof a.healBonus === "function" ? Math.max(0, Number(a.healBonus(p)) || 0) : 0; } catch { return 0; } }
+
 const ingById = (id) => config.ingredients.find((g) => g.id === id) || null;
 const recipeById = (id) => config.recipes.find((r) => r.id === id) || null;
 // v1.16.0 ตัวยา 1 สูตรมีไอเท็มได้ 2 ชิ้น: ขวดของระบบ (potion_<id> มีเสมอ ขวดเก่าของผู้เล่นยังดื่มได้) และไอเท็มที่แอดมินผูก (recipe.item)
@@ -466,10 +468,12 @@ function drink(p, itemId) {
   if (!B.take(p, itemId, 1)) { notify(p, `ไม่มี${r.label}ในกระเป๋า`, "bad"); return false; }
   drinkCd.set(k, now() + config.drinkSec * 1000);
   const e = r.effects;
+  // v1.17.0 Talent Wiggenweld Potency (Portkey_Skills) ทำให้ยาเพิ่มเลือดแรงขึ้น
+  const pct = e.heal > 0 ? healBonus(p) : 0, heal = pct ? Math.round(e.heal * (1 + pct / 100)) : e.heal;
   if (e.heal) {
     try {
       const max = Number(p.maxHealth) || 1000, cur = Number(p.health);
-      p.setHealth(Number.isFinite(cur) && cur > 0 ? Math.min(max, cur + e.heal) : max);
+      p.setHealth(Number.isFinite(cur) && cur > 0 ? Math.min(max, cur + heal) : max);
     } catch (ex) { warnOnce("heal", `heal failed: ${ex && ex.message}`); }
   }
   if (e.mana) { const h = hudApi(); if (h) { try { h.addMana(p, e.mana); } catch (ex) { warnOnce("mana", `addMana failed: ${ex && ex.message}`); } } else warnOnce("mana0", "sixski-hud is not running, mana skipped"); }
@@ -477,8 +481,8 @@ function drink(p, itemId) {
   if (e.cure) curePoison(p);
   try { if (typeof B.closeBag === "function") B.closeBag(p); } catch { /* ไม่เป็นไร */ }
   send(p, "pkpot:anim", { clips: config.anims.drink ? [config.anims.drink] : [], ms: config.drinkSec * 1000 });
-  const fx = effectText(e);
-  notify(p, `${r.icon} ดื่ม${r.label}${fx ? ` · ${fx}` : ""}`, "good");
+  const fx = effectText({ ...e, heal });
+  notify(p, `${r.icon} ดื่ม${r.label}${fx ? ` · ${fx}` : ""}${pct ? ` (Talent +${pct}%)` : ""}`, "good");
   log("potionDrink", p, null, { potion: r.id });
   return true;
 }

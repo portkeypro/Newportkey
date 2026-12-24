@@ -33,7 +33,7 @@ function makeWorld(opts = {}) {
   if (opts.img) { fs.mkdirSync(path.join(dir, "ui", "img"), { recursive: true }); for (const k of opts.img) fs.writeFileSync(path.join(dir, "ui", "img", `spell_${k}.png`), "x"); }
   if (opts.config) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "config.json"), JSON.stringify(opts.config)); }
   if (opts.skills) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "skills.json"), JSON.stringify(opts.skills)); }
-  const handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [];
+  const intervals = [], handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [];
   const bagApi = makeBag();
   const levels = {};   // player.id -> lv
   const chars = {};    // player.id -> { id, name }
@@ -50,7 +50,7 @@ function makeWorld(opts = {}) {
     require, process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error, Promise, RegExp,
     __dirname: path.join(dir, "server"),
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => warns.push(a.join(" ")), error: (...a) => warns.push(a.join(" ")) },
-    setInterval: () => 1, clearInterval: () => {},
+    setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: () => {},
     setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
     Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { clientHandlers[n] = fn; } },
     Exports: { register: (n, api) => { exported = api; }, get: (res) => apis[res] || null },
@@ -78,7 +78,7 @@ function makeWorld(opts = {}) {
   const notes = (p) => p.events.filter(([e]) => e === "pkskills:notify").map(([, d]) => d);
   const learn = (p, item) => bagApi.menus.pkskills.run(p, item, "learn");
   const dataFile = (n) => JSON.parse(fs.readFileSync(path.join(root, "data", "Portkey_Skills", `${n}.json`), "utf8"));
-  return { runOne, pending, root, bagApi, logs, warns, fire, clientHandlers, player, runTimers, admin, state, applies, lastApply, notes, learn, levels, chars, players, dataFile, adminLogs, get api() { return exported; } };
+  return { intervals, apis, runOne, pending, root, bagApi, logs, warns, fire, clientHandlers, player, runTimers, admin, state, applies, lastApply, notes, learn, levels, chars, players, dataFile, adminLogs, get api() { return exported; } };
 }
 
 let pass = 0, fail = 0;
@@ -87,26 +87,29 @@ function test(name, fn) {
 }
 const ADMIN = ["Portkey_Skills.skillsGrant", "Portkey_Skills.skillsScroll", "Portkey_Skills.skillsSettings"];
 
+// คาถาเริ่มต้นแบบก่อน v1.8.0 (แอดมินยังตั้งเองได้)
+const START = { v180: true, starter: ["basic_cast", "protego", "stupefy", "revelio", "lumos"] };
+
 console.log("Portkey_Skills server");
 
-test("รายการครบ: คาถา 34 · Talent 48 · คัมภีร์ 31 + 48 = 79 ชิ้น", () => {
+test("รายการครบ: คาถา 34 · Talent 49 · คัมภีร์ 31 + 49 = 80 ชิ้น", () => {
   const w = makeWorld();
   assert.strictEqual(w.api.spells().length, 34);
-  assert.strictEqual(w.api.talents().length, 48);
-  assert.strictEqual(Object.keys(w.bagApi.catalog).length, 31 + 48);
+  assert.strictEqual(w.api.talents().length, 49);
+  assert.strictEqual(Object.keys(w.bagApi.catalog).length, 31 + 49);
   assert.ok(w.bagApi.cats.includes("skills"));
   assert.ok(w.bagApi.catalog.skl_s_avada && w.bagApi.catalog.skl_t_curse_sapper);
   assert.ok(!w.bagApi.catalog.skl_s_basic_cast, "basic cast ไม่มีคัมภีร์");
   // key ไม่ซ้ำ · Talent ที่ต้องมีคาถาก่อน ชี้คาถาที่มีจริง
   const sk = w.api.spells().map((s) => s.key), tk = w.api.talents().map((t) => t.key);
   assert.strictEqual(new Set(sk).size, sk.length); assert.strictEqual(new Set(tk).size, tk.length);
-  for (const t of w.api.talents()) { if (t.needs) assert.ok(sk.includes(t.needs), t.key); assert.ok([5, 16, 22].includes(t.lv), t.key); }
-  assert.strictEqual(w.api.talents().filter((t) => t.cat === "core").length, 16);
+  for (const t of w.api.talents()) { if (t.needs) assert.ok(sk.includes(t.needs), t.key); assert.ok(t.lv >= 3 && t.lv <= 50, t.key); }
+  assert.strictEqual(w.api.talents().filter((t) => t.cat === "core").length, 17);
   assert.strictEqual(w.api.talents().filter((t) => t.cat === "dark").length, 10);
 });
 
 test("เข้าเกม: ได้แค่คาถาเริ่มต้น คาถาอื่นถูกล็อกกลับ (ล้างเซฟเดิม)", () => {
-  const w = makeWorld();
+  const w = makeWorld({ config: START });
   const p = w.player(1);
   w.clientHandlers["pkskills:hello"](p);
   const a = w.lastApply(p);
@@ -184,7 +187,7 @@ test("แอดมินปลดคาถา: ผูกกับตัวละ
 });
 
 test("ถอนคาถา: คาถาเริ่มต้น / เกมคุมเอง ถอนไม่ได้", () => {
-  const w = makeWorld({ perms: { acc1: ADMIN } });
+  const w = makeWorld({ config: START, perms: { acc1: ADMIN } });
   const adm = w.player(1), p = w.player(2);
   w.admin(adm, "set", { sid: 2, kind: "spell", key: "glacius", on: true });
   assert.strictEqual(w.admin(adm, "set", { sid: 2, kind: "spell", key: "glacius", on: false }), null);
@@ -219,7 +222,7 @@ test("Talent: แอดมินให้ได้เลย ไม่สนเ�
 });
 
 test("ให้ทั้งหมวด / ถอนทั้งหมวด", () => {
-  const w = makeWorld({ perms: { acc1: ADMIN } });
+  const w = makeWorld({ config: START, perms: { acc1: ADMIN } });
   const adm = w.player(1), p = w.player(2);
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", cat: "damage", on: true }), /5 อัน/);
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "talent", cat: "dark", on: true }), /10 อัน/);
@@ -250,17 +253,17 @@ test("คัมภีร์คาถา: แอดมินแจก › ผู�
 
 test("คัมภีร์ Talent: เลเวลไม่ถึง = ใช้ไม่ได้ · ถึงแล้วได้ · ต้องมีคาถาก่อน", () => {
   const w = makeWorld();
-  const p = w.player(2, 300, 10);
+  const p = w.player(2, 300, 22);
   w.bagApi.give(p, "skl_t_bombarda_mastery", 1);
   w.bagApi.give(p, "skl_t_incendio_mastery", 1);
   w.bagApi.give(p, "skl_t_protego_mastery", 1);
-  w.learn(p, "skl_t_protego_mastery");                       // ต้อง 22
+  w.learn(p, "skl_t_protego_mastery");                       // ต้อง 40
   assert.strictEqual(w.bagApi.items.skl_t_protego_mastery, 1);
-  assert.ok(w.notes(p).some((n) => /เลเวล 22/.test(n.msg)));
-  w.learn(p, "skl_t_incendio_mastery");                      // Lv 5 แต่ยังไม่มี Incendio
+  assert.ok(w.notes(p).some((n) => /เลเวล 40/.test(n.msg)));
+  w.learn(p, "skl_t_incendio_mastery");                      // Lv 22 แต่ยังไม่มี Incendio
   assert.strictEqual(w.bagApi.items.skl_t_incendio_mastery, 1);
   assert.ok(w.notes(p).some((n) => /ต้องมีคาถา Incendio/.test(n.msg)));
-  w.levels[2] = 22;
+  w.levels[2] = 40; w.api.grant(p, "spell", "protego");
   w.learn(p, "skl_t_protego_mastery");
   assert.strictEqual(w.bagApi.items.skl_t_protego_mastery, 0);
   assert.ok(w.lastApply(p).talents.find((t) => t.key === "protego_mastery").own);
@@ -268,7 +271,7 @@ test("คัมภีร์ Talent: เลเวลไม่ถึง = ใช�
 
 test("คาถาต้องห้าม: Avada Kedavra Mastery ต้องมี Avada Kedavra ก่อน", () => {
   const w = makeWorld({ perms: { acc1: ADMIN } });
-  const adm = w.player(1), p = w.player(2, 400, 30);
+  const adm = w.player(1), p = w.player(2, 400, 50);
   w.bagApi.give(p, "skl_t_avada_mastery", 1);
   w.learn(p, "skl_t_avada_mastery");
   assert.strictEqual(w.bagApi.items.skl_t_avada_mastery, 1);
@@ -278,22 +281,24 @@ test("คาถาต้องห้าม: Avada Kedavra Mastery ต้อง�
   assert.ok(w.bagApi.catalog.skl_s_avada.icon === "☠️");
 });
 
-test("ตั้งค่าคาถาเริ่มต้น: เพิ่ม Accio = ทุกคนได้ · Stupefy ปิดไม่ได้", () => {
+test("ตั้งค่าคาถาเริ่มต้น: เพิ่ม Accio = ทุกคนได้ · Stupefy เปิดปิดได้", () => {
   const w = makeWorld({ perms: { acc1: ADMIN } });
   const adm = w.player(1), p = w.player(2);
   assert.strictEqual(w.admin(adm, "starter", { key: "accio", on: true }), null);
   assert.ok(w.lastApply(p).lockIds.includes("Spell_Accio"));
-  assert.match(w.admin(adm, "starter", { key: "stupefy", on: false }).error, /Stupefy/);
+  w.admin(adm, "starter", { key: "stupefy", on: true }); assert.ok(w.lastApply(p).lockIds.includes("Spell_Stupefy"));
+  w.admin(adm, "starter", { key: "stupefy", on: false }); assert.ok(w.lastApply(p).relockIds.includes("Spell_Stupefy"));
   w.admin(adm, "zeroPoints", { on: false });
   assert.strictEqual(w.lastApply(p).zeroPoints, false);
 });
 
-test("config.json: ไม่มี Stupefy ในคาถาเริ่มต้น = ใส่กลับให้ · แก้ชื่อ lock ได้", () => {
+test("config.json เก่า: คาถาเริ่มต้นเดิมถูกล้างครั้งเดียว (เก็บไว้ใน starterOld) · แก้ชื่อ lock ได้", () => {
   const w = makeWorld({ config: { starter: ["protego"], lockIds: { nab_sack: "Spell_Nabsack" } } });
   const p = w.player(2);
   w.clientHandlers["pkskills:hello"](p);
   const a = w.lastApply(p);
-  assert.ok(a.lockIds.includes("Spell_Stupefy"));
+  assert.ok(a.relockIds.includes("Spell_Stupefy") && a.relockIds.includes("Spell_Protego"));
+  assert.deepStrictEqual(w.dataFile("config").starterOld, ["protego"]);
   assert.ok(a.relockIds.includes("Spell_Nabsack"));
 });
 
@@ -317,7 +322,7 @@ test("รายงานจากเกม: จำ id Talent ที่หาเ�
 });
 
 test("/myskills และ /skillcheck", () => {
-  const w = makeWorld();
+  const w = makeWorld({ config: START });
   const p = w.player(2, 500, 7);
   w.fire("chatCommand", p, "/myskills", "myskills");
   assert.ok(p.chat.some((l) => /Char500 · Lv 7/.test(l)));
@@ -336,7 +341,7 @@ test("/myskills และ /skillcheck", () => {
 });
 
 test("v1.1.0 ส่งชื่อคาถาที่มี + คาถาที่วางช่องได้ (ไม่รวมคาถาพื้นฐาน)", () => {
-  const w = makeWorld();
+  const w = makeWorld({ config: START });
   const p = w.player(2);
   w.clientHandlers["pkskills:hello"](p);
   const a = w.lastApply(p);
@@ -379,7 +384,7 @@ test("/skillids: โชว์ชื่อคาถาและ Talent ของ�
 });
 
 test("หน้าแอดมิน: รายชื่อผู้เล่น + สกิลของคนที่เลือก", () => {
-  const w = makeWorld({ perms: { acc1: ["Portkey_Skills.skillsGrant"] } });
+  const w = makeWorld({ config: START, perms: { acc1: ["Portkey_Skills.skillsGrant"] } });
   const adm = w.player(1), p = w.player(2, 600, 12);
   const s = w.state(adm, { sid: 2 });
   assert.strictEqual(s.players.length, 2);
@@ -407,41 +412,8 @@ test("ข้อมูลเดิมในไฟล์โหลดกลับ�
   assert.ok(a.talents.find((t) => t.key === "swift").own);
 });
 
-test("💾 บันทึกค่า / ↩️ คืนค่า: เฉพาะ Head_Admin", () => {
-  const w = makeWorld({ perms: { acc1: ADMIN, acc3: ADMIN }, heads: ["acc1"] });
-  const head = w.player(1), adm = w.player(3), p = w.player(2, 777);
-  assert.strictEqual(w.state(head).head, true); assert.strictEqual(w.state(adm).head, false);
-  assert.strictEqual(w.state(head).snapshot, null);
-  w.admin(adm, "set", { sid: 2, kind: "spell", key: "accio", on: true });
-  assert.match(JSON.stringify(w.admin(adm, "snapSave", {})), /Head_Admin/);
-  assert.match(w.admin(head, "snapSave", {}), /บันทึกค่าแล้ว \(1 ตัวละคร\)/);
-  const snap = JSON.parse(fs.readFileSync(path.join(w.root, "data", "Portkey_Skills", "snapshot.json"), "utf8"));
-  assert.deepStrictEqual(snap.byChar["777"].spells, ["accio"]);
-  assert.strictEqual(w.state(head).snapshot.by, "P1");
-  // แอดมินอื่นแก้หลังบันทึก: มีผลทันที
-  w.admin(adm, "set", { sid: 2, kind: "spell", key: "glacius", on: true });
-  w.admin(adm, "starter", { key: "accio", on: true });
-  assert.ok(w.lastApply(p).lockIds.includes("Spell_Glacius"));
-  assert.match(String(JSON.stringify(w.admin(adm, "snapRestore", {}))), /Head_Admin/);
-  // Head คืนค่า: กลับไปตามที่บันทึก และส่งให้เกมทันที
-  assert.match(w.admin(head, "snapRestore", {}), /คืนค่า/);
-  assert.ok(!w.lastApply(p).lockIds.includes("Spell_Glacius"));
-  assert.ok(w.lastApply(p).lockIds.includes("Spell_Accio"));
-  assert.ok(!w.state(head).starter.includes("accio"));
-  assert.deepStrictEqual(w.dataFile("skills").byChar["777"].spells, ["accio"]);
-});
-
-test("💾 คืนค่าตอนยังไม่เคยบันทึก = แจ้งเตือน · ไฟล์บันทึกโหลดกลับหลัง restart", () => {
-  const w = makeWorld({ perms: { acc1: ADMIN }, heads: ["acc1"] });
-  const head = w.player(1);
-  assert.match(JSON.stringify(w.admin(head, "snapRestore", {})), /ยังไม่มี/);
-  w.admin(head, "snapSave", {});
-  const again = makeWorld({ perms: { acc1: ADMIN }, heads: ["acc1"], root: w.root });
-  assert.ok(again.state(again.player(1)).snapshot);
-});
-
 test("v1.5.0 ประตูกันร่ายเวท: ยังไม่มีไม้ = ล็อกทุกคาถารวม Stupefy · ได้ไม้แล้วปลดทันที · เอาประตูออก = กลับปกติ", () => {
-  const w = makeWorld();
+  const w = makeWorld({ config: START });
   const p = w.player(1); w.clientHandlers["pkskills:hello"](p);
   assert.ok(!w.lastApply(p).relockIds.includes("Spell_Stupefy"), "ปกติมี Stupefy เสมอ");
   let hasWand = false;
@@ -470,7 +442,7 @@ test("v1.5.0 /myskills บอกว่าร่ายเวทไม่ได้
 });
 
 test("/skilltest: เกมบอกว่าชื่อไหนมี › จำชื่อสำรองไว้ใช้ · ปลดผ่านระบบล็อก · แอดมินแก้เองชนะ", () => {
-  const w = makeWorld();
+  const w = makeWorld({ config: START });
   const p = w.player(1);
   w.clientHandlers["pkskills:hello"](p); w.runTimers();
   const probe = p.events.filter(([e]) => e === "pkskills:probe").pop();
@@ -492,7 +464,7 @@ test("/skilltest: เกมบอกว่าชื่อไหนมี › จ
   assert.match(lines, /Revelio: Revelio=locked · ใช้: Revelio/);
   assert.match(lines, /Lumos: not found/);
   // แอดมินแก้เองใน config.lockIds ชนะ
-  const w2 = makeWorld({ config: { lockIds: { revelio: "Spell_RevealX" }, autoLockIds: { revelio: "Revelio" } } });
+  const w2 = makeWorld({ config: { ...START, lockIds: { revelio: "Spell_RevealX" }, autoLockIds: { revelio: "Revelio" } } });
   const p2 = w2.player(1); w2.clientHandlers["pkskills:hello"](p2);
   assert.ok(w2.lastApply(p2).lockIds.includes("Spell_RevealX") && !w2.lastApply(p2).lockIds.includes("Revelio"));
 });
@@ -508,6 +480,117 @@ test("/skilltest: เกมไม่มี Doors.isUnlocked = บอกตรง
   w.api.setCastGate("X", () => true);
   w.api.refresh(p);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(w.lastApply(p).logicUnlock)), []);
+});
+
+// ------------------------------- v1.8.0 -------------------------------
+const school = (w, years) => { w.apis.Portkey_School = { yearOf: (p) => years[p.id] || 1 }; };
+const book = (w, p) => { w.clientHandlers["pkskills:bookGet"](p); return p.events.filter(([e]) => e === "pkskills:book").pop()[1]; };
+
+test("นักเรียนใหม่: ยังไม่มีคาถา · ได้ Stupefy แล้วได้ Basic Cast ด้วย", () => {
+  const w = makeWorld(); school(w, {});
+  const p = w.player(2, 700, 1);
+  w.clientHandlers["pkskills:hello"](p);
+  assert.strictEqual(w.lastApply(p).lockIds.length, 0);
+  let b = book(w, p);
+  assert.strictEqual(b.first, true); assert.strictEqual(b.cap, 20); assert.strictEqual(b.sets, 1); assert.strictEqual(b.staff, false);
+  assert.deepStrictEqual(b.spells.map((s) => s.key).sort(), ["basic_cast", "diffindo", "levioso", "lumos", "protego", "stupefy", "wingardium"]);
+  assert.ok(b.spells.every((s) => !s.own)); assert.strictEqual(b.talents.length, 9); assert.deepStrictEqual(b.players, []);
+  w.bagApi.give(p, "skl_s_stupefy", 1);
+  b = book(w, p); assert.ok(b.spells.find((s) => s.key === "stupefy").scroll && b.spells.find((s) => s.key === "basic_cast").scroll);
+  w.learn(p, "skl_s_stupefy");
+  b = book(w, p); assert.ok(b.spells.find((s) => s.key === "basic_cast").own);
+});
+
+test("ปี 1: เรียนของปี 2 ไม่ได้ ชุดคาถาเปิดชุดเดียว · เลื่อนชั้นแล้วระบบส่งให้ใหม่เอง", () => {
+  const w = makeWorld(); const years = { 2: 1 }; school(w, years);
+  const p = w.player(2, 701, 60);
+  w.bagApi.give(p, "skl_s_accio", 1); w.learn(p, "skl_s_accio");
+  assert.strictEqual(w.bagApi.items.skl_s_accio, 1); assert.ok(w.notes(p).some((n) => /ปี 2 ขึ้นไป/.test(n.msg)));
+  w.api.grant(p, "talent", "spell_knowledge_1");
+  assert.strictEqual(w.lastApply(p).bonusLoadouts, 0); assert.strictEqual(w.api.levelCap(p), 20);
+  w.clientHandlers["pkskills:report"](p, "{}");
+  const re = w.intervals.find((i) => i.ms === 20000), n = w.applies(p).length;
+  re.fn(); assert.strictEqual(w.applies(p).length, n, "ไม่มีอะไรเปลี่ยน = ไม่ส่งซ้ำ");
+  years[2] = 2; re.fn();
+  assert.strictEqual(w.applies(p).length, n + 1); assert.strictEqual(w.lastApply(p).bonusLoadouts, 1); assert.strictEqual(w.api.levelCap(p), 0);
+  w.learn(p, "skl_s_accio"); assert.strictEqual(w.bagApi.items.skl_s_accio, 0);
+  assert.strictEqual(book(w, p).spells.length, 34);
+});
+
+test("เกมยังไม่ตอบกลับ: ส่งซ้ำทุก 20 วิ จนตอบ", () => {
+  const w = makeWorld(); const p = w.player(2); const re = w.intervals.find((i) => i.ms === 20000);
+  re.fn(); re.fn(); assert.strictEqual(w.applies(p).length, 2);
+  w.clientHandlers["pkskills:report"](p, "{}"); re.fn(); assert.strictEqual(w.applies(p).length, 2);
+});
+
+test("แอดมิน: ใช้ได้ทุกคาถา 4 ชุด โดยไม่แก้ข้อมูลที่เรียน · /skillstudent สลับดูแบบนักเรียน", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN }, heads: ["acc3"] }); school(w, {});
+  const a = w.player(1), h = w.player(3), p = w.player(2);
+  w.clientHandlers["pkskills:hello"](a);
+  assert.strictEqual(w.lastApply(a).relockIds.length, 0); assert.strictEqual(w.lastApply(a).bonusLoadouts, 3);
+  assert.strictEqual(w.api.has(a, "spell", "avada"), false); assert.strictEqual(w.api.levelCap(a), 0);
+  let b = book(w, a); assert.ok(b.staff && !b.head && b.canScroll && b.spells.length === 34 && b.players.length === 3);
+  b = book(w, h); assert.ok(b.staff && b.head && !b.canScroll);
+  w.fire("chatCommand", a, "/skillstudent", "skillstudent");
+  assert.strictEqual(w.lastApply(a).lockIds.length, 0); assert.strictEqual(book(w, a).first, true);
+  w.fire("chatCommand", a, "/skillstudent", "skillstudent"); assert.strictEqual(w.lastApply(a).bonusLoadouts, 3);
+  w.fire("chatCommand", p, "/skillstudent", "skillstudent"); assert.ok(!book(w, p).staff);
+});
+
+test("ย้ายชั้นปี / เปลี่ยนรูป: เฉพาะ Head_Admin · รูปต้องอยู่ในคลัง · รูปคัมภีร์แยกได้", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN, acc3: ADMIN }, heads: ["acc1"], img: ["accio"] }); school(w, {});
+  w.bagApi.images = () => [{ path: "img/a.png", name: "A" }, { path: "img/b.png", name: "B" }];
+  w.bagApi.setItem = (id, d) => { Object.assign(w.bagApi.catalog[id], d); return true; };
+  const h = w.player(1), a = w.player(3), p = w.player(2);
+  const bookAct = (x, type, data) => w.clientHandlers["pkskills:bookAct"](x, JSON.stringify({ type, data }));
+  assert.match(w.admin(a, "year", { kind: "spell", key: "accio", y1: true }).error, /Head_Admin/);
+  assert.match(w.admin(a, "image", { kind: "spell", key: "accio", path: "img/a.png" }).error, /Head_Admin/);
+  bookAct(p, "year", { kind: "spell", key: "accio", y1: true }); assert.strictEqual(book(w, p).spells.length, 7);
+  bookAct(h, "starter", { key: "accio", on: true }); assert.ok(!w.state(h).starter.includes("accio"), "สมุดสั่งได้แค่ 3 อย่าง");
+  bookAct(h, "year", { kind: "spell", key: "accio", y1: true }); assert.ok(book(w, p).spells.some((s) => s.key === "accio"));
+  w.admin(h, "year", { kind: "spell", key: "stupefy", y1: false }); assert.ok(!book(w, p).spells.some((s) => s.key === "basic_cast"));
+  assert.match(w.admin(h, "image", { kind: "spell", key: "accio", path: "../x.png" }).error, /ไม่พบรูป/);
+  w.admin(h, "image", { kind: "spell", key: "accio", path: "img/a.png" });
+  assert.strictEqual(w.bagApi.catalog.skl_s_accio.image, "img/a.png");
+  assert.strictEqual(w.lastApply(p).barMap.accio.img, "fw://resources/Portkey_Bag/ui/img/a.png");
+  w.admin(h, "image", { kind: "spell", key: "accio", path: "img/b.png", scroll: true });
+  assert.strictEqual(w.bagApi.catalog.skl_s_accio.image, "img/b.png"); assert.match(book(w, h).spells.find((s) => s.key === "accio").img, /a\.png$/);
+  w.admin(h, "image", { all: true, path: "img/a.png" }); assert.strictEqual(w.bagApi.catalog.skl_t_swift.image, "img/a.png");
+  w.admin(h, "image", { all: true, path: "" }); assert.strictEqual(w.bagApi.catalog.skl_t_swift.image, "");
+  w.admin(h, "image", { kind: "spell", key: "accio", path: "" }); assert.match(w.bagApi.catalog.skl_s_accio.image, /spell_accio\.png$/);
+  w.clientHandlers["pkskills:bookImages"](p); assert.ok(!p.events.some(([e]) => e === "pkskills:images"));
+  w.clientHandlers["pkskills:bookImages"](h); assert.strictEqual(h.events.filter(([e]) => e === "pkskills:images").pop()[1].list.length, 2);
+});
+
+test("ให้คัมภีร์ที่ยังขาด: ปี 1 คาถา 6 เล่ม · Talent เฉพาะเลเวลถึง · ไม่ให้ซ้ำ", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }); const a = w.player(1), p = w.player(2, 800, 8);
+  assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /6 เล่ม/);
+  assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /ไม่มีคัมภีร์ที่ยังขาด/);
+  assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "talent", y1: true }), /3 เล่ม/);
+  const t = w.state(a, { sid: 2 }).target; assert.strictEqual(t.bagSpells.length, 6); assert.strictEqual(t.bagTalents.length, 3);
+  assert.match(w.admin(p, "scrollMissing", { sid: 2, kind: "spell", y1: true }).error, /สิทธิ์/);
+});
+
+test("Talent หลายขั้น: ต้องเรียนขั้นก่อนหน้าก่อน · แก้เลเวลได้", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }); const a = w.player(1), p = w.player(2, 801, 50);
+  w.bagApi.give(p, "skl_t_wiggenweld_2", 1); w.learn(p, "skl_t_wiggenweld_2");
+  assert.ok(w.notes(p).some((n) => /ต้องมี Talent Wiggenweld Potency I ก่อน/.test(n.msg)));
+  assert.strictEqual(w.api.healBonus(p), 0);
+  w.bagApi.give(p, "skl_t_wiggenweld_1", 1); w.learn(p, "skl_t_wiggenweld_1"); assert.strictEqual(w.api.healBonus(p), 25);
+  w.learn(p, "skl_t_wiggenweld_2"); assert.strictEqual(w.api.healBonus(p), 50);
+  assert.match(w.admin(a, "num", { key: "healPct2", value: "80" }), /บันทึก/); assert.strictEqual(w.api.healBonus(p), 80);
+  assert.ok(w.admin(a, "num", { key: "healPct2", value: "" }).error); assert.ok(w.admin(a, "num", { key: "constructor", value: "1" }).error);
+  assert.match(w.admin(a, "talentLv", { key: "swift", value: "60" }), /60/); assert.match(w.bagApi.catalog.skl_t_swift.desc, /เลเวล 60\+/);
+  w.bagApi.give(p, "skl_t_swift", 1); w.learn(p, "skl_t_swift"); assert.ok(!w.api.has(p, "talent", "swift"));
+});
+
+test("Protego Mana: ได้มานา +15 เว้น 10 วิ · ไม่มี Talent / ด่านปิด = ไม่ได้ · ไม่ส่งไปให้เกม", () => {
+  const w = makeWorld(); const p = w.player(2); let mana = 0; w.apis["sixski-hud"] = { addMana: (x, n) => { mana += n; } };
+  const cast = () => w.clientHandlers["pkskills:protego"](p);
+  cast(); assert.strictEqual(mana, 0);
+  w.api.grant(p, "talent", "protego_mana"); cast(); assert.strictEqual(mana, 0, "ยังไม่มีคาถา Protego");
+  w.api.grant(p, "spell", "protego"); cast(); cast(); assert.strictEqual(mana, 15);
+  assert.strictEqual(w.lastApply(p).protegoMana, true); assert.ok(!w.lastApply(p).talents.some((t) => t.key === "protego_mana"));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

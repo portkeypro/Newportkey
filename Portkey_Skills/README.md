@@ -11,4 +11,5 @@
 
 API ให้ resource อื่น: `Exports.get("Portkey_Skills", "api")` → `has(p, kind, key)`, `grant(p, kind, key)`, `revoke(p, kind, key)`, `spells()`, `talents()`, `scrollItem(kind, key)` (kind = "spell" หรือ "talent")
 
-- 💾 บันทึกค่า / ↩️ คืนค่า (v1.4.0): เมนูแอดมิน › 📜 สกิล › 💾 บันทึกค่า · เฉพาะ Head_Admin · ไฟล์ data\Portkey_Skills\snapshot.json
+- สมุดคาถา (v1.8.0): กด T · ui/spellbook.html · แอดมินพิมพ์ `/skillstudent` เพื่อดูแบบนักเรียน
+- `healBonus(p)` โบนัสยาเพิ่มเลือด (%), `levelCap(p)` เลเวลตันตามชั้นปี (0 = ไม่จำกัด)

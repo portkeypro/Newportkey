@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- Portkey_Skills v1.8.0 📖 สมุดคาถา (กด T) · ออกแบบที่ 1920x1080 แล้วย่อขยายตามจอ -->
+<style>
+  @font-face { font-family: Pridi; src: url(fonts/Pridi-Medium.ttf); font-weight: 400 500; }
+  @font-face { font-family: Pridi; src: url(fonts/Pridi-SemiBold.ttf); font-weight: 600 700; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0007; user-select: none; }
+  body, input, button { font-family: Pridi, "Leelawadee UI", Tahoma, sans-serif; color: #3a2a22; }
+  button { border: 0; margin: 0; cursor: pointer; }
+  #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; margin: -540px 0 0 -960px; }
+  .c { --k: 10px; clip-path: polygon(var(--k) 0, calc(100% - var(--k)) 0, 100% var(--k), 100% calc(100% - var(--k)), calc(100% - var(--k)) 100%, var(--k) 100%, 0 calc(100% - var(--k)), 0 var(--k)); }
+  .shadow { filter: drop-shadow(0 18px 30px #0009); }
+  .fr { --k: 26px; background: #604940; padding: 8px; height: 100%; } .gd { --k: 24px; background: #D1AA6C; padding: 3px; height: 100%; } .pp { --k: 22px; background: #F2F0E7; height: 100%; padding: 26px 36px; display: flex; flex-direction: column; }
+  #book { position: absolute; inset: 44px 90px; }
+  .row { display: flex; align-items: center; gap: 12px; } .sp { margin-left: auto; }
+  h1 { font-size: 33px; margin: 0 16px 0 0; font-weight: 600; } h2 { font-size: 22px; margin: 0; color: #604940; font-weight: 600; }
+  .n { font-size: 17px; color: #72665E; }
+  .t { background: #e3dccb; color: #604940; padding: 8px 20px; font-size: 19px; font-weight: 600; } .t.on { background: #604940; color: #F2F0E7; } .t:hover { filter: brightness(1.08); } .t:disabled { opacity: .5; cursor: default; }
+  .ln { height: 2px; background: #D1AA6C; margin: 16px 0 18px; position: relative; flex: none; } .ln::before, .ln::after { content: ""; position: absolute; width: 10px; height: 10px; background: #D1AA6C; transform: rotate(45deg); top: -4px; } .ln::after { right: 0; }
+  .m { display: flex; gap: 34px; flex: 1; min-height: 0; } .l { width: 560px; display: flex; flex-direction: column; gap: 12px; flex: none; } .r { flex: 1; border-left: 2px solid #D1AA6C88; padding-left: 34px; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .set { --k: 14px; background: #e8e1d1; padding: 14px 18px; display: flex; align-items: center; gap: 14px; font-size: 18px; height: 116px; } .set.on { background: #604940; color: #F2F0E7; } .set b { width: 82px; font-weight: 600; line-height: 1.3; } .set small { display: block; font-size: 14px; font-weight: 500; opacity: .85; } .set.off { background: #ece7da; color: #72665E; }
+  .slot { position: relative; cursor: pointer; } .slot .k { position: absolute; left: -6px; top: -6px; width: 26px; height: 26px; background: #F2F0E7; color: #604940; border: 2px solid #D1AA6C; font-size: 15px; font-weight: 700; line-height: 22px; text-align: center; z-index: 1; }
+  .slot.drop .f { background: #fff; }
+  .f { background: #D1AA6C; padding: 3px; width: var(--s); height: var(--s); } .i { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: calc(var(--s) * .32); font-weight: 700; background-size: cover; background-position: center; } .i.e { background: #d5ccb8; }
+  .i svg { width: 60%; fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .sc { flex: 1; overflow-y: auto; min-height: 0; padding-right: 18px; } .sc::-webkit-scrollbar { width: 9px; } .sc::-webkit-scrollbar-track { background: #e0d6bf; } .sc::-webkit-scrollbar-thumb { background: #604940; }
+  .yh { display: flex; align-items: center; gap: 14px; margin: 4px 0 0; } .yh::after { content: ""; flex: 1; height: 2px; background: #D1AA6C88; }
+  .g { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px 8px; margin: 8px 0 18px; } .g.big { grid-template-columns: repeat(4, 1fr); gap: 18px 12px; margin-top: 16px; }
+  .x { --s: 84px; position: relative; text-align: center; font-size: 16px; font-weight: 600; line-height: 1.35; padding: 8px 2px; background: none; cursor: pointer; } .x .f { margin: 0 auto 6px; } .x small { display: block; font-weight: 500; font-size: 14px; color: #72665E; } .x.sel { background: #e8dcc0; }
+  .big .x { --s: 116px; font-size: 20px; } .big .x small { font-size: 16px; } .x .st { color: #2f6b2a; } .x.no .st { color: #8a2a1c; }
+  .x.no .i { filter: grayscale(1) brightness(.75); opacity: .55; } .x.no .f { background: #b9b0a0; }
+  .pad { position: absolute; left: 50%; top: calc(var(--s) - 20px); margin-left: calc(var(--s) * .26); width: 30px; height: 30px; }
+  .ed { background: #e8e1d1; padding: 14px 22px; margin-top: 14px; display: flex; align-items: center; gap: 12px; min-height: 86px; }
+  .tg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 16px; margin: 12px 0 22px; } .tc { --k: 14px; background: #e8e1d1; padding: 14px 18px; display: flex; gap: 16px; align-items: center; min-height: 128px; text-align: left; font-size: 17px; line-height: 1.35; }
+  .lv { width: 74px; height: 74px; flex: none; background: #c9bfa9; color: #604940; display: grid; place-content: center; text-align: center; line-height: 1.05; font-size: 29px; font-weight: 600; background-size: cover; background-position: center; } .lv small { font-size: 14px; font-weight: 500; }
+  .tc b { font-size: 20px; font-weight: 600; display: block; line-height: 1.25; } .tc i { font-style: normal; color: #72665E; display: block; } .tc u { text-decoration: none; font-size: 16px; color: #8a2a1c; } .tc.can { background: #f0dfb8; } .tc.can .lv { background-color: #D1AA6C; } .tc.can u { color: #2f6b2a; }
+  .tc.own { background: #604940; color: #F2F0E7; } .tc.own i { color: #e3d3b2; } .tc.own u { color: #f0d9a6; } .tc.own .lv { background-color: #D1AA6C; color: #3f2d25; } .tc.sel { box-shadow: inset 0 0 0 4px #D1AA6C; }
+  .note { background: #e8e1d1; padding: 13px 20px; color: #72665E; font-size: 18px; } .warn { background: #ecd2c4; color: #8a2a1c; padding: 9px 20px; font-size: 18px; margin-bottom: 14px; }
+  .dim { position: absolute; inset: 0; background: #0008; display: grid; place-items: center; } .box { width: 1180px; height: 780px; } .box .pp { padding: 22px 28px; }
+  input { background: #fff; border: 2px solid #D1AA6C; padding: 7px 14px; font-size: 18px; width: 260px; outline: none; }
+  .im { display: grid; grid-template-columns: repeat(8, 1fr); gap: 10px; } .im button { background: #e8e1d1; padding: 8px 4px; font-size: 13px; overflow: hidden; } .im span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .im img { width: 88px; height: 88px; object-fit: contain; display: block; margin: 0 auto 4px; } .im button:hover { background: #f0dfb8; }
+  .pl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .pl button { background: #e8e1d1; padding: 13px 18px; font-size: 19px; text-align: left; } .pl button:hover { background: #f0dfb8; }
+  #ghost { position: fixed; z-index: 9; pointer-events: none; display: none; --s: 76px; transform: translate(-50%, -50%); }
+  .c-control { background-color: #9a7418; } .c-force { background-color: #5a3f78; } .c-damage { background-color: #812019; } .c-utility { background-color: #4c728c; } .c-transfig { background-color: #5f7a4c; } .c-unforgivable { background-color: #235447; } .c-essential { background-color: #604940; }
+</style>
+</head>
+<body>
+<div id="stage"></div><div id="ghost"></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const emit = (ev, d) => { if (typeof callEvent === "function") callEvent(ev, JSON.stringify(d || {})); };
+  // ไอคอนลายเส้นของเราเอง ใช้ตอนยังไม่ได้ตั้งรูป · คาถาอื่นใช้ตัวย่อ
+  const GLYPH = {
+    basic_cast: '<path d="M12 52L44 20M44 8v10M56 20H46M53 11l-6 6"/>', stupefy: '<path d="M36 6L16 36h14l-4 22 22-32H34z"/>', protego: '<path d="M10 46a22 22 0 0 1 44 0M20 46a12 12 0 0 1 24 0"/>',
+    lumos: '<circle cx="32" cy="32" r="9"/><path d="M32 8v7M32 49v7M8 32h7M49 32h7M15 15l5 5M44 44l5 5M49 15l-5 5M20 44l-5 5"/>', levioso: '<path d="M32 46V14M20 26l12-12 12 12M18 54h28"/>',
+    wingardium: '<rect x="18" y="30" width="28" height="22"/><path d="M32 22V6M24 13l8-7 8 7"/>', diffindo: '<path d="M14 50L50 14M12 32L32 12M32 52L52 32"/>',
+  };
+  const LOCK = '<svg class="pad" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#604940" stroke-width="3"/><rect x="4" y="10" width="16" height="12" fill="#D1AA6C" stroke="#604940" stroke-width="2"/></svg>';
+  const short = (en) => { const w = String(en).split(/[ -]/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2)).toUpperCase(); };
+  let S = null, L = null, tab = "spell", sel = null, modal = null, images = [], drag = null;   // sel = { kind, key }
+  const spell = (k) => (S ? S.spells.find((x) => x.key === k) : null);
+  const selected = () => (sel && S ? (sel.kind === "talent" ? S.talents : S.spells).find((x) => x.key === sel.key) || null : null);
+  const tile = (x) => (x ? `<div class="f c"><div class="i c c-${esc(x.cat)}"${x.img ? ` style="background-image:url('${esc(x.img)}')"` : ""}>${x.img ? "" : GLYPH[x.key] ? `<svg viewBox="0 0 64 64">${GLYPH[x.key]}</svg>` : esc(short(x.en))}</div></div>` : `<div class="f c"><div class="i e c"></div></div>`);
+  const frame = (body) => `<div class="fr c"><div class="gd c"><div class="pp c">${body}</div></div></div>`;
+  const yearText = () => (S.staff ? "แอดมิน" : S.year > 7 ? "จบการศึกษา" : S.year ? `ปี ${S.year}` : "");
+  // ข้อความสถานะของคาถา
+  const spellNote = (x) => (x.own ? (x.slot ? "ใช้ได้" : "ใช้ได้ ไม่ต้องวางช่อง") : x.scroll ? "มีคัมภีร์แล้ว กดเรียนในกระเป๋า" : "รอคัมภีร์จากอาจารย์");
+  const talentNote = (t) => (t.own ? "มีแล้ว" : t.why || (t.scroll ? "มีคัมภีร์แล้ว กดเรียนในกระเป๋า" : "เลเวลถึงแล้ว ใช้คัมภีร์เรียนได้"));
+
+  function setsHtml() {
+    return [0, 1, 2, 3].map((i) => {
+      if (i >= S.sets) return `<div class="set off c"><b>ชุดที่ ${i + 1}</b>${S.first ? "ล็อกอยู่ เปิดได้ตั้งแต่ปี 2" : "ล็อกอยู่ เปิดด้วย Talent Spell Knowledge"}</div>`;
+      const row = (L && L.sets[i]) || [null, null, null, null], on = L && L.cur === i;
+      return `<div class="set c${on ? " on" : ""}"><b>ชุดที่ ${i + 1}${on ? "<small>ใช้อยู่</small>" : ""}</b>${row.map((k, j) => `<div class="slot" style="--s:78px" data-slot="${j}" data-set="${i}">${tile(k ? spell(k) || { key: k, en: k, cat: "essential" } : null)}<div class="k">${j + 1}</div></div>`).join("")}</div>`;
+    }).join("");
+  }
+  const cell = (x) => `<button class="x c${x.own ? "" : " no"}${sel && sel.kind === "spell" && sel.key === x.key ? " sel" : ""}" data-spell="${esc(x.key)}">${tile(x)}${x.own ? "" : LOCK}${esc(x.en)}<small>${esc(x.th)}</small>${S.first ? `<small class="st">${esc(spellNote(x))}</small>` : ""}</button>`;
+  const group = (title, note, list, draw, cls) => (list.length ? `<div class="yh"><h2>${title}</h2><span class="n">${note}</span></div><div class="${cls}">${list.map(draw).join("")}</div>` : "");
+  const learned = (list) => (S.staff ? `${list.length} คาถา` : `เรียนแล้ว ${list.filter((x) => x.own).length} จาก ${list.length}`);
+  function spellPage() {
+    const y1 = S.spells.filter((x) => x.y1), rest = S.spells.filter((x) => !x.y1), cls = S.first ? "g big" : "g";
+    return `<div class="m"><div class="l"><h2>ชุดคาถาของฉัน</h2>${setsHtml()}<div class="n" style="margin-top:auto;line-height:1.6">ลากคาถาไปใส่ช่อง หรือคลิกคาถาแล้วคลิกช่อง<br>คลิกขวาที่ช่องเพื่อเอาออก${S.sets > 1 ? " · หมุนลูกกลิ้งหรือกด F1-F4 ตอนเล่นเพื่อสลับชุด" : ""}</div></div>
+      <div class="r">${S.blocked ? `<div class="warn c">ตอนนี้ร่ายเวทไม่ได้: ${esc(S.blocked)}</div>` : ""}<div class="sc" id="sc">${group("คาถาปี 1", learned(y1), y1, cell, cls)}${group(S.first ? "คาถาอื่นที่มีแล้ว" : "ปี 2 ถึงปี 7", S.first ? "" : learned(rest), rest, cell, cls)}${S.first ? `<div class="note c">คาถาปี 2 ขึ้นไป จะแสดงเมื่อเลื่อนชั้น</div>` : ""}</div>${editor()}</div></div>`;
+  }
+  const card = (t) => `<button class="tc c${t.own ? " own" : t.why ? "" : " can"}${sel && sel.kind === "talent" && sel.key === t.key ? " sel" : ""}" data-talent="${esc(t.key)}"><div class="lv c"${t.img ? ` style="background-image:url('${esc(t.img)}')"` : ""}>${t.img ? "" : `<small>เลเวล</small>${esc(t.lv)}`}</div><div><b>${esc(t.en)}</b><i>${esc(t.th)}</i><u>${t.img ? `เลเวล ${esc(t.lv)} · ` : ""}${esc(talentNote(t))}</u></div></button>`;
+  function talentPage() {
+    const y1 = S.talents.filter((x) => x.y1), rest = S.talents.filter((x) => !x.y1), cnt = (l) => `เรียนแล้ว ${l.filter((x) => x.own).length} จาก ${l.length}`;
+    return `<div class="sc" id="sc">${group("Talent ปี 1", cnt(y1), y1.sort((a, b) => a.lv - b.lv), card, "tg")}${group(S.first ? "Talent อื่นที่มีแล้ว" : "ปี 2 ถึงปี 7", S.first ? "" : cnt(rest), rest.sort((a, b) => a.lv - b.lv), card, "tg")}</div>${S.staff ? editor() : ""}`;
+  }
+  // แถบล่าง: รายละเอียด + ปุ่มแอดมิน
+  function editor() {
+    const x = selected();
+    if (!x || (sel.kind === "talent") !== (tab === "talent")) return `<div class="ed c"><span class="n">${tab === "talent" ? "กดที่ Talent" : "กดที่คาถา"}เพื่อดูรายละเอียด</span></div>`;
+    const note = sel.kind === "talent" ? x.th : `${x.th} · ${spellNote(x)}`;
+    const btn = S.staff ? `${S.head ? `<button class="t c on" data-a="img">เปลี่ยนรูป</button><button class="t c on" data-a="year">ย้ายไป${x.y1 ? "ปี 2 ถึงปี 7" : "ปี 1"}</button>` : ""}${S.canScroll && (sel.kind === "talent" || x.game || x.key === "basic_cast") ? `<button class="t c on" data-a="give">แจกคัมภีร์</button>` : ""}` : "";
+    return `<div class="ed c"><div><h2>${esc(x.en)} · ${x.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"}</h2><span class="n">${esc(note)}${S.head ? " · เปลี่ยนรูปหรือย้ายปี มีผลกับทุกคน" : ""}</span></div><span class="sp"></span>${btn}</div>`;
+  }
+  function modalHtml() {
+    const x = selected(); if (!modal || !x) return "";
+    let head = "", body = "";
+    if (modal.type === "img") {
+      const word = sel.kind === "talent" ? "Talent" : "คาถา", hasScroll = sel.kind === "talent" || !!x.game;
+      const T = [["skill", `รูป${word}`]].concat(hasScroll ? [["scroll", "รูปคัมภีร์เล่มนี้"]] : [], [["all", "คัมภีร์ทุกเล่ม"]]);
+      head = `<h2>เปลี่ยนรูป ${esc(x.en)}</h2>${T.map(([k, l]) => `<button class="t c${modal.to === k ? " on" : ""}" data-to="${k}">${l}</button>`).join("")}<input id="q" class="sp" placeholder="ค้นชื่อรูป" value="${esc(modal.q)}"><button class="t c" data-img="">ใช้รูปเดิม</button><button class="t c on" data-a="mclose">ปิด</button>`;
+      body = `<div class="im" id="im">${imagesHtml()}</div>`;
+    } else {
+      head = `<h2>แจกคัมภีร์ ${esc(x.key === "basic_cast" ? "Stupefy (มี Basic Cast ด้วย)" : x.en)} ให้ใคร</h2><button class="t c on sp" data-a="mclose">ปิด</button>`;
+      body = `<div class="pl">${S.players.map((p) => `<button class="c" data-to-player="${esc(p.sid)}">[${esc(p.sid)}] ${esc(p.name)}${p.year ? ` · ${p.year > 7 ? "จบแล้ว" : `ปี ${esc(p.year)}`}` : ""}</button>`).join("") || `<span class="n">ไม่มีผู้เล่นออนไลน์</span>`}</div>`;
+    }
+    return `<div class="dim"><div class="box shadow">${frame(`<div class="row">${head}</div><div class="ln"></div><div class="sc">${body}</div>`)}</div></div>`;
+  }
+  function imagesHtml() {
+    const q = modal.q.trim().toLowerCase(), hit = images.filter((x) => !q || `${x.name} ${x.path}`.toLowerCase().includes(q));
+    return hit.length ? hit.map((x) => `<button class="c" data-img="${esc(x.path)}" title="${esc(x.path)}"><img src="${esc(x.url)}" loading="lazy" alt=""><span>${esc(x.name || x.path.split("/").pop())}</span></button>`).join("") : `<span class="n" style="grid-column:1/-1">${images.length ? "ไม่พบรูปที่ค้น" : "คลังรูปยังว่าง เพิ่มรูปได้ที่เมนูแอดมิน › กระเป๋า › คลังรูป"}</span>`;
+  }
+  function render() {
+    const old = $("sc"), top = old ? old.scrollTop : 0;
+    if (!S) { $("stage").innerHTML = `<div id="book" class="shadow">${frame(`<div class="row"><h1>สมุดคาถา</h1><span class="n">กำลังโหลด…</span><button class="t c on sp" data-a="close">Esc ปิด</button></div><div class="ln"></div>`)}</div>`; return; }
+    const lv = S.lv == null ? "" : ` · เลเวล ${esc(S.lv)}${S.cap ? ` / ${esc(S.cap)}` : ""}`;
+    $("stage").innerHTML = `<div id="book" class="shadow">${frame(`<div class="row"><h1>สมุดคาถา</h1><button class="t c${tab === "spell" ? " on" : ""}" data-tab="spell">คาถา</button><button class="t c${tab === "talent" ? " on" : ""}" data-tab="talent">Talent</button><span class="sp n">${esc([S.name, yearText()].filter(Boolean).join(" · "))}${lv}</span><button class="t c on" data-a="close">Esc ปิด</button></div><div class="ln"></div>${tab === "talent" ? talentPage() : spellPage()}`)}</div>${modalHtml()}`;
+    const sc = $("sc"); if (sc) sc.scrollTop = top;
+  }
+  const act = (type, data) => emit("bk:act", { type, data });
+  const place = (set, slot, key) => emit("bk:place", { set, slot, key: key || null });
+
+  document.addEventListener("click", (e) => {
+    if (drag && drag.moved) return;
+    const q = (s) => e.target.closest(s);
+    let b;
+    if ((b = q("[data-a]"))) {
+      const a = b.dataset.a;
+      if (a === "close") return emit("bk:close");
+      if (a === "mclose") { modal = null; return render(); }
+      if (a === "img") { modal = { type: "img", to: "skill", q: "" }; images = []; emit("bk:images"); return render(); }
+      if (a === "give") { modal = { type: "give" }; return render(); }
+      if (a === "year") { const x = selected(); if (x) act("year", { kind: sel.kind, key: x.key, y1: !x.y1 }); }
+      return;
+    }
+    if ((b = q("[data-to]"))) { modal.to = b.dataset.to; return render(); }
+    if ((b = q("[data-img]"))) {
+      act("image", modal.to === "all" ? { all: true, path: b.dataset.img } : { kind: sel.kind, key: sel.key, path: b.dataset.img, scroll: modal.to === "scroll" });
+      modal = null; return render();
+    }
+    if ((b = q("[data-to-player]"))) { act("scroll", { sid: b.dataset.toPlayer, kind: sel.kind, key: sel.key === "basic_cast" ? "stupefy" : sel.key, count: 1 }); modal = null; return render(); }
+    if (modal) return;
+    if ((b = q("[data-tab]"))) { tab = b.dataset.tab; const sc = $("sc"); if (sc) sc.scrollTop = 0; return render(); }
+    if ((b = q("[data-slot]"))) { const x = sel && sel.kind === "spell" ? selected() : null; if (x && x.own && x.slot) place(Number(b.dataset.set), Number(b.dataset.slot), x.key); return; }
+    if ((b = q("[data-spell]"))) { sel = { kind: "spell", key: b.dataset.spell }; return render(); }
+    if ((b = q("[data-talent]"))) { sel = { kind: "talent", key: b.dataset.talent }; return render(); }
+  });
+  document.addEventListener("contextmenu", (e) => { e.preventDefault(); const b = e.target.closest("[data-slot]"); if (b && !modal) place(Number(b.dataset.set), Number(b.dataset.slot), null); });
+  document.addEventListener("input", (e) => { if (e.target.id === "q" && modal) { modal.q = e.target.value; $("im").innerHTML = imagesHtml(); } });
+  // ลากวาง (ทำเอง ไม่ใช้ drag ของเบราว์เซอร์)
+  document.addEventListener("mousedown", (e) => {
+    drag = null; if (e.button !== 0 || modal || !S) return;
+    const a = e.target.closest("[data-spell]"), b = e.target.closest("[data-slot]");
+    const key = a ? a.dataset.spell : b && L ? L.sets[Number(b.dataset.set)][Number(b.dataset.slot)] : null, x = key ? spell(key) : null;
+    if (x && x.own && x.slot) drag = { x, sx: e.clientX, sy: e.clientY, moved: false };
+  });
+  const over = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); return el ? el.closest("[data-slot]") : null; };
+  document.addEventListener("mousemove", (e) => {
+    if (!drag || drag.done) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+    const g = $("ghost"); if (!drag.moved) { drag.moved = true; g.innerHTML = tile(drag.x); g.style.display = "block"; }
+    g.style.left = `${e.clientX}px`; g.style.top = `${e.clientY}px`;
+    const hit = over(e); for (const el of document.querySelectorAll(".slot.drop")) if (el !== hit) el.classList.remove("drop"); if (hit) hit.classList.add("drop");
+  });
+  document.addEventListener("mouseup", (e) => {
+    if (!drag) return;
+    if (!drag.moved) { drag = null; return; }
+    drag.done = true; $("ghost").style.display = "none"; for (const el of document.querySelectorAll(".slot.drop")) el.classList.remove("drop");
+    const b = over(e); if (b) place(Number(b.dataset.set), Number(b.dataset.slot), drag.x.key);
+    setTimeout(() => { drag = null; render(); }, 0);   // ให้ click ที่ตามมาถูกข้ามก่อน
+  });
+  const born = Date.now();
+  document.addEventListener("keydown", (e) => {
+    const typing = e.target && e.target.tagName === "INPUT";
+    if (e.code === "Escape" || e.key === "Escape") { e.preventDefault(); if (modal) { modal = null; return render(); } return emit("bk:close"); }
+    // ปุ่ม T ตามตำแหน่งปุ่ม ใช้ได้ทั้งคีย์บอร์ดไทยและอังกฤษ
+    if (e.code === "KeyT" && !typing && !e.repeat && Date.now() - born > 400) { e.preventDefault(); emit("bk:close"); }
+    return undefined;
+  });
+  const listen = (ev, fn) => window.addEventListener(ev, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } if (d) fn(d); });
+  let got = false;
+  const paint = () => { if (drag && drag.moved && !drag.done) return; const q = document.activeElement && document.activeElement.id === "q"; render(); if (q && $("q")) { $("q").focus(); $("q").setSelectionRange(99, 99); } };
+  listen("bk:state", (d) => { got = true; S = d; paint(); });
+  listen("bk:slots", (d) => { L = d; paint(); });
+  listen("bk:images", (d) => { images = d.first ? d.list : images.concat(d.list); if (modal && modal.type === "img") $("im").innerHTML = imagesHtml(); });
+  const fit = () => { $("stage").style.transform = `scale(${Math.min(window.innerWidth / 1920, window.innerHeight / 1080)})`; };
+  fit(); window.addEventListener("resize", fit); render();
+  const ready = () => emit("bk:ready"); ready(); const rt = setInterval(() => { if (got) clearInterval(rt); else ready(); }, 1000);
+})();
+</script>
+</body>
+</html>

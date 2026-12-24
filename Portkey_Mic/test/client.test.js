@@ -41,7 +41,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(keys.has("pgup"), "pageup ใช้ไม่ได้ ใช้ pgup แทน");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.1.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.2.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้าย PgUp", () => {
   web.on.get("m:ready")();
