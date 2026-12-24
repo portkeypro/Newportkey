@@ -282,7 +282,7 @@ function petCard(s, list) {
   if (live) {
     const col = (c.stored || []).length ? `🎁 เก็บของ ${(c.stored || []).length}` : `🎁 ${c.out ? `อีก ${c.nextDropMin} นาที` : "ยังไม่มีของ"}`;
     h += `<div class="acts">${Object.keys(GN).map((g) => `<button class="btn" data-b="${g}">${GN[g][1]}${g === "feed" ? ` <small>(${D.food || 0})</small>` : ""}</button>`).join("")}</div>
-      <div class="acts">${sick ? `<button class="btn" data-b="med">💊 ให้ยา <small>(${D.med || 0})</small></button>` : `<button class="btn" data-b="collect">${col}</button>`}<button class="btn" data-b="toggle">${c.out ? "🏠 เก็บเข้าสมุด" : "🐾 พาออกมา"}</button><button class="btn rel" data-b="release" data-i="-1">🌿 ปล่อย</button></div>`;
+      <div class="acts">${sick ? `<button class="btn" data-b="med">💊 ให้ยา <small>(${D.med || 0})</small></button>` : `<button class="btn" data-b="collect">${col}</button>`}<button class="btn" data-b="toggle">${c.out ? "🏠 เก็บเข้าสมุด" : "🐾 พาออกมา"}</button>${c.out ? `<button class="btn" data-b="perch">${c.perch ? "🚶 ลงเดิน" : "🦜 เกาะบ่า"}</button>` : ""}<button class="btn rel" data-b="release" data-i="-1">🌿 ปล่อย</button></div>`;
   } else h += `<div class="acts"><button class="btn" data-b="pick" data-i="${i - 1}">🐾 พาออกมาเดิน</button><button class="btn rel" data-b="release" data-i="${i - 1}">🌿 ปล่อยคืนป่า</button></div>`;
   return h + `</div>`;
 }
@@ -575,7 +575,7 @@ stage.addEventListener("click", (e) => {
     relAsk = null; const i = +b.dataset.i; return send("release", i >= 0 ? { confirm: c.name, i } : { confirm: c.name });
   }
   if (t === "pick") return send("pick", { i: +b.dataset.i });
-  if (["feed", "play", "brush", "med", "collect", "toggle"].includes(t)) send(t);
+  if (["feed", "play", "brush", "med", "collect", "toggle", "perch"].includes(t)) send(t);
 });
 document.addEventListener("submit", (e) => {
   if (!e.target || e.target.id !== "nmform") return; e.preventDefault();

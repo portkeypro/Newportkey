@@ -54,7 +54,7 @@ function makeWorld(opts = {}) {
   const FakeDate = { now: () => clock.t };
   const beastsMade = [];
   const Beast = { create: (sp, o) => { const b = { sp, spawn: { ...o }, position: { x: o.x, y: o.y, z: o.z }, area: undefined, calls: [], dead: false,
-    follow(p, f) { this.calls.push(["follow", p.id]); }, stop(m) { this.calls.push(["stop", m]); }, react(m) { this.calls.push(["react", m]); }, kill() {}, destroy() { this.dead = true; } };
+    follow(p, f) { this.calls.push(["follow", p.id]); this.gait = f && f.gait; }, stop(m) { this.calls.push(["stop", m]); }, react(m) { this.calls.push(["react", m]); }, cancelAbility(ch) { this.calls.push(["cancel", ch]); }, kill() {}, destroy() { this.dead = true; } };
     beastsMade.push(b); return b; } };
   const noop = new Proxy(function () {}, { get: () => noop, apply: () => undefined });
   // v1.7.0 โมเดลของในโลก + ไฟ (จำลอง)
@@ -83,13 +83,13 @@ function makeWorld(opts = {}) {
   const player = (id) => {
     const p = { id, accountId: `acc${id}`, nickname: `P${id}`, chat: [], events: [], at: { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" },
       sendChat(m) { this.chat.push(m); }, emit(ev, d) { this.events.push([ev, JSON.parse(d)]); },
-      location() { return { ...this.at }; }, teleport(x, y, z) { this.at = { ...this.at, x, y, z }; } };
+      location() { return { ...this.at }; }, perch: null, setPerch(v) { if (v && v.species === "BadPerch") throw new RangeError("bad"); this.perch = v; }, teleport(x, y, z) { this.at = { ...this.at, x, y, z }; } };
     players.push(p); return p;
   };
   const tick = () => intervals.filter((i) => i.ms === 2000).forEach((i) => i.fn());
   const tickFast = (ms) => { clock.t += ms; tick(); };  // tick จำกัด dt ที่ 10 วิ/รอบ
   const tick1s = (ms = 0) => { clock.t += ms; intervals.filter((i) => i.ms === 1000).forEach((i) => i.fn()); };
-  const admin = (p, type, data) => apis["sixski-admin"].page.act(p, type, data);
+  const admin = (p, type, data) => (type === "get" ? apis["sixski-admin"].page.state(p) : apis["sixski-admin"].page.act(p, type, data));  // v1.13.0 "get" = ข้อมูลหน้าแอดมิน
   const notes = (p) => p.events.filter(([e]) => e === "pets:notify").map(([, d]) => d);
   const release = (p, sp = "puffskein") => bagApi.menus.sixskipets.run(p, `pet_baby_${sp}`, "release");
   const runTimeouts = () => { const t = timeouts.splice(0); t.forEach((fn) => fn()); return t.length; };  // v1.12.0
@@ -125,7 +125,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.12\.3 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.13\.0 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -171,7 +171,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.12\.3 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.13\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
@@ -986,15 +986,95 @@ test("v1.12.0 เสียงของเกมตอนฟัก: แอดม�
   bact(w2, p2, { type: "start" }); w2.fire("chatCommand", p2, "/petcheck", "petcheck");
   assert.ok(p2.chat.some((l) => /last sound ui_loot_pickup no Audio/.test(l)), "เซิร์ฟไม่มี Audio = ไม่พัง");
 });
-test("v1.12.0 ดูแล / เล่นด้วย: จบท่าแล้วสัตว์กลับมาเดินตาม (ไม่ค้างท่า) · เก็บเข้าสมุดก่อน = ไม่สั่งเดินตาม", () => {
+test("v1.13.0 ให้อาหาร = ยกเลิกท่าแล้วเดินตาม · เล่นด้วย = ท่าเดียว แล้วเรียกตัวเดิมใหม่ตรงจุดเดิม · เก็บเข้าสมุดก่อน = ไม่สั่งเดินตาม", () => {
   const w = makeWorld({ random: () => 0.1 }), p = w.player(1);
   hatched(w, p); w.bagApi.give(p, "pet_food", 2); w.runTimeouts();
   const b = w.beastsMade[w.beastsMade.length - 1]; b.calls.length = 0;
-  bact(w, p, { type: "play" }); w.runTimeouts();
-  const i = b.calls.findIndex((c) => c[0] === "stop" && c[1] === "relax");
-  assert.ok(i >= 0 && b.calls.slice(i).some((c) => c[0] === "follow"), JSON.stringify(b.calls));
-  b.calls.length = 0; bact(w, p, { type: "feed" }); bact(w, p, { type: "toggle" }); w.runTimeouts();
-  assert.strictEqual(b.calls.some((c) => c[0] === "follow"), false, "เก็บเข้าสมุดแล้ว ไม่ต้องเดินตาม");
+  bact(w, p, { type: "feed" }); w.runTimeouts();
+  const i = b.calls.findIndex((c) => c[0] === "cancel" && c[1] === "FullBody");
+  assert.ok(i >= 0 && b.calls.slice(i).some((c) => c[0] === "stop") && b.calls.slice(i).some((c) => c[0] === "follow"), JSON.stringify(b.calls));
+  const n0 = w.beastsMade.length; b.calls.length = 0; b.position = { x: 333, y: 44, z: 5 };
+  bact(w, p, { type: "play" });
+  assert.deepStrictEqual(b.calls.filter((c) => c[0] === "react"), [["react", "levitate"]], "เล่นด้วย = ท่าเดียว ไม่ซ้อน");
+  w.runTimeouts();
+  assert.strictEqual(b.dead, true, "ตัวที่ค้างท่าถูกลบ");
+  const nb = w.beastsMade[n0]; assert.ok(nb && !nb.dead, "เรียกตัวใหม่");
+  assert.deepStrictEqual([nb.spawn.x, nb.spawn.y, nb.spawn.z], [333, 44, p.at.z], "ตรงจุดเดิม · ความสูงของเจ้าของ (ไม่ลอยกลางอากาศ)");
+  assert.ok(nb.calls.some((c) => c[0] === "follow"));
+  assert.strictEqual(bookOf(p).comp.out, true);
+  nb.calls.length = 0; bact(w, p, { type: "feed" }); bact(w, p, { type: "toggle" }); w.runTimeouts();
+  assert.strictEqual(nb.calls.some((c) => c[0] === "follow"), false, "เก็บเข้าสมุดแล้ว ไม่ต้องเดินตาม");
+  assert.strictEqual(w.beastsMade.length, n0 + 1, "เก็บแล้วไม่เรียกใหม่");
+});
+// ---------------- v1.13.0 ออกเกม · วาร์ป · เดินห่าง · ท่าเดิน · เกาะบ่า ----------------
+test("v1.13.0 ออกเกม (playerDisconnected ตามคู่มือ) = สัตว์คู่ใจหายจากโลก แต่ยังอยู่ในสมุด · ชื่อเก่าก็ยังได้ · ซ้ำไม่พัง", () => {
+  for (const ev of ["playerDisconnected", "playerDisconnect"]) {
+    const w = makeWorld({ random: () => 0.1 }), p = w.player(1); hatched(w, p);
+    const b = w.beastsMade[w.beastsMade.length - 1]; assert.ok(b && !b.dead);
+    w.fire(ev, p); w.fire("playerDisconnected", p); w.fire("playerDisconnect", p);
+    assert.strictEqual(b.dead, true, ev);
+    const p2 = w.player(7); p2.accountId = p.accountId; w.clientHandlers["pets:hello"](p2); w.tick();
+    const nb = w.beastsMade[w.beastsMade.length - 1]; assert.ok(nb !== b && !nb.dead, `${ev}: เข้าเกมใหม่ได้ตัวเดิมคืน`);
+    bact(w, p2, { type: "open" }); assert.strictEqual(bookOf(p2).comp.name, "บับเบิ้ล", "ข้อมูลยังอยู่ในสมุด");
+  }
+});
+test("v1.13.0 วาร์ป / เปลี่ยนพื้นที่ / เดินทางข้ามแผนที่ = เก็บเข้าสมุดทันที พร้อมแชทบอก · เปลี่ยนแค่ region = ไม่เก็บ", () => {
+  const w = makeWorld({ random: () => 0.1 }), p = w.player(1); hatched(w, p);
+  const b = w.beastsMade[w.beastsMade.length - 1];
+  w.fire("playerLocationChanged", p, { areaId: "Overland", region: "B" }, { areaId: "Overland", region: "A" });
+  assert.strictEqual(b.dead, false); assert.strictEqual(bookOf(p).comp.out, true);
+  w.fire("playerLocationChanged", p, { areaId: "Hogwarts" }, { areaId: "Overland" });
+  assert.strictEqual(b.dead, true); assert.strictEqual(bookOf(p).comp.out, false);
+  assert.ok(w.notes(p).some((n) => /เก็บ .* เข้าสมุดแล้ว เพราะวาร์ปไปที่อื่น/.test(n.msg)), JSON.stringify(w.notes(p)));
+  const n0 = w.beastsMade.length; w.clock.t += 60000; w.tick(); assert.strictEqual(w.beastsMade.length, n0, "ไม่โผล่เอง");
+  bact(w, p, { type: "toggle" }); const nb = w.beastsMade[w.beastsMade.length - 1]; assert.ok(nb && !nb.dead, "พาออกมาเองได้");
+  w.fire("playerLocationChanged", p, null, { areaId: "Hogwarts" });
+  assert.strictEqual(nb.dead, true, "ระหว่างเดินทางข้ามแผนที่ (null) = เก็บ");
+});
+test("v1.13.0 เดินห่างเกินระยะ (เริ่ม 10 ม. · แอดมินตั้งได้) = เก็บเข้าสมุดทันที · ไม่หายถาวร · 3 วิแรกหลังเรียกยังไม่เช็ก", () => {
+  const w = makeWorld({ random: () => 0.1, host: true, perms: ADMIN }), a = w.player(1), p = w.player(2); w.bagApi.give(p, "pet_egg", 1);
+  hatched(w, p);
+  const b = w.beastsMade[w.beastsMade.length - 1]; b.position = { x: 0, y: 0, z: 0 };
+  p.at.x = 1500; w.tick(); assert.strictEqual(b.dead, false, "เพิ่งเรียก = ยังไม่เช็ก");
+  w.clock.t += 4000; p.at.x = 900; w.tick(); assert.strictEqual(b.dead, false, "9 ม. ยังไม่เกิน");
+  p.at.x = 1100; w.tick(); assert.strictEqual(b.dead, true);
+  assert.strictEqual(bookOf(p).comp.out, false); assert.ok(bookOf(p).comp.name, "ยังอยู่ในสมุด");
+  assert.ok(w.notes(p).some((n) => /เพราะเดินห่างเกิน 10 เมตร/.test(n.msg)));
+  w.admin(a, "compCfg", { leashM: 30 });
+  bact(w, p, { type: "toggle" }); const nb = w.beastsMade[w.beastsMade.length - 1]; nb.position = { x: 0, y: 0, z: 0 };
+  w.clock.t += 4000; p.at.x = 2500; w.tick(); assert.strictEqual(nb.dead, false, "ตั้ง 30 ม. แล้ว 25 ม. ไม่เก็บ");
+  p.at.x = 3200; w.tick(); assert.strictEqual(nb.dead, true);
+  w.admin(a, "compCfg", { leashM: 1 }); assert.ok(w.admin(a, "get").comp.leashM >= 3, "ต่ำสุด 3 ม.");
+});
+test("v1.13.0 ท่าเดินตาม: ค่าเริ่มวิ่งเหยาะ · แอดมินตั้งรายชนิด · /petgait ลองแล้วบันทึก (ต้องมีสิทธิ์)", () => {
+  const w = makeWorld({ random: () => 0.1, host: true, perms: ADMIN }), p = w.player(1); hatched(w, p);
+  const b = w.beastsMade[w.beastsMade.length - 1]; assert.strictEqual(b.gait, "jog");
+  const sp = bookOf(p).comp.sp;
+  w.fire("chatCommand", p, "/petgait sprint", "petgait");
+  assert.strictEqual(b.gait, "sprint"); assert.ok(p.chat.some((l) => /ใช้ท่า sprint \(วิ่งเร็ว\)/.test(l)), p.chat.join("\n"));
+  assert.strictEqual(w.admin(p, "get").comp.eggSp.find((e) => e.sp === sp).gait, "sprint");
+  w.admin(p, "compCfg", { gait: { [sp]: "walk" } }); assert.strictEqual(b.gait, "walk", "ตั้งในแอดมิน = เปลี่ยนทันที");
+  w.admin(p, "compCfg", { gait: { [sp]: "fly" } }); assert.strictEqual(w.admin(p, "get").comp.eggSp.find((e) => e.sp === sp).gait, "walk", "ค่าแปลก = ไม่รับ");
+  w.fire("chatCommand", p, "/petgait", "petgait"); assert.ok(p.chat.some((l) => /\/petgait walk \| jog \| sprint/.test(l)));
+  const w2 = makeWorld({ random: () => 0.1, host: true, perms: {} }), q = w2.player(1); hatched(w2, q);
+  w2.fire("chatCommand", q, "/petgait sprint", "petgait");
+  assert.ok(w2.notes(q).some((n) => /ไม่มีสิทธิ์/.test(n.msg))); assert.strictEqual(w2.beastsMade[w2.beastsMade.length - 1].gait, "jog");
+});
+test("v1.13.0 เกาะบ่า / ลงเดิน: ไม่มีตัวเดินในโลก · ดูแลได้ไม่มีท่า · วาร์ป/เดินห่างไม่เก็บ · เก็บเข้าสมุด/ออกเกม = เอาลงจากบ่า", () => {
+  const w = makeWorld({ random: () => 0.1 }), p = w.player(1); hatched(w, p); w.bagApi.give(p, "pet_food", 2);
+  const b = w.beastsMade[w.beastsMade.length - 1];
+  bact(w, p, { type: "perch" });
+  assert.strictEqual(b.dead, true); assert.ok(p.perch && p.perch.shoulder === "right", JSON.stringify(p.perch));
+  assert.strictEqual(bookOf(p).comp.perch, true); assert.strictEqual(bookOf(p).comp.inWorld, true);
+  const n0 = w.beastsMade.length; w.clock.t += 60000; w.tick(); assert.strictEqual(w.beastsMade.length, n0, "เกาะบ่า = ไม่เรียกตัวเดิน");
+  bact(w, p, { type: "feed" }); w.runTimeouts(); assert.strictEqual(w.beastsMade.length, n0);
+  w.fire("playerLocationChanged", p, { areaId: "Hogwarts" }, { areaId: "Overland" }); p.at.x = 99999; w.tick();
+  assert.strictEqual(bookOf(p).comp.out, true, "เกาะบ่าติดตัวไป ไม่เก็บ");
+  bact(w, p, { type: "perch" }); assert.strictEqual(p.perch, null);
+  const nb = w.beastsMade[w.beastsMade.length - 1]; assert.ok(nb !== b && !nb.dead, "ลงมาเดินตาม");
+  bact(w, p, { type: "perch" }); bact(w, p, { type: "toggle" }); assert.strictEqual(p.perch, null, "เก็บเข้าสมุด = ลงจากบ่า");
+  bact(w, p, { type: "toggle" }); assert.ok(p.perch, "พาออกมาใหม่ = ยังเกาะบ่า");
+  w.fire("playerDisconnected", p); assert.strictEqual(p.perch, null, "ออกเกม = ลงจากบ่า");
 });
 // ---------------- v1.12.2 ปกด้านใน: ชื่อตัวละคร · เมนูแอดมินไม่หาย ----------------
 test("v1.12.2 ชื่อตัวละครบนปกด้านใน: ได้จาก hmp:character:loaded (ชื่อ-นามสกุล) · ยังไม่มี = ชื่อผู้เล่น · ออกเกม = ลืม", () => {
@@ -1010,7 +1090,7 @@ test("v1.12.2 ชื่อตัวละครบนปกด้านใน: �
 test("v1.12.2 เมนูแอดมิน: ลงทะเบียนก่อนขั้นอื่น · NPC พังตอนเปิดระบบก็ยังมีเมนู · /petcheck บอก Admin page + ขั้นที่พัง", () => {
   const w = makeWorld({ host: true, perms: ADMIN, farm: { npcs: [{ id: "n1", kind: "shop", name: "ร้าน", x: 0, y: 0, z: 0, yaw: 0, bad: { toString() { throw new Error("x"); } } }] } }), p = w.player(1);
   w.fire("chatCommand", p, "/petcheck", "petcheck");
-  assert.ok(p.chat.some((l) => /^\[pets\] sixski-pets v1\.12\.3 · Bag OK · items OK · Admin page OK/.test(l)), p.chat.join("\n"));
+  assert.ok(p.chat.some((l) => /^\[pets\] sixski-pets v1\.13\.0 · Bag OK · items OK · Admin page OK/.test(l)), p.chat.join("\n"));
   const w2 = makeWorld(), p2 = w2.player(1); w2.fire("chatCommand", p2, "/petcheck", "petcheck");
   assert.ok(p2.chat.some((l) => /Admin page sixski-admin not found/.test(l)), p2.chat.join("\n"));
 });
