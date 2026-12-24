@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_Skills v1.9.0 แถบคาถามุมขวาล่าง: ช่องมุมตัด + ชื่อคาถา + ตัวเลขคูลดาวน์ -->
+<!-- Portkey_Skills v1.10.0 แถบคาถามุมขวาล่าง: ช่องมุมตัด + ชื่อคาถา + ตัวเลขคูลดาวน์ -->
 <style>
   @font-face { font-family: Pridi; src: url(fonts/Pridi-Medium.ttf); font-weight: 400 500; }
   @font-face { font-family: Pridi; src: url(fonts/Pridi-SemiBold.ttf); font-weight: 600 700; }
@@ -52,8 +52,8 @@
   }
   const fit = () => { if ($("bar").style) $("bar").style.transform = `scale(${(0.58 * (window.innerHeight || 1080)) / 1080})`; };
   fit(); window.addEventListener("resize", fit);
-  // v1.9.0 ไม่ได้ใช้คาถา 10 วิ = จางหาย · ร่าย / เปลี่ยนชุด / เปลี่ยนคาถาในช่อง = ขึ้นใหม่แล้วนับใหม่
-  const HIDE_MS = 10000;
+  // v1.10.0 ไม่ได้ใช้คาถา 1 นาที = จางหาย · ร่าย / เปลี่ยนชุด / เปลี่ยนคาถาในช่อง = ขึ้นใหม่แล้วนับใหม่
+  const HIDE_MS = 60000;
   let hideT = null, mark = "";
   const show = () => { $("bar").className = ""; if (hideT) clearTimeout(hideT); hideT = setTimeout(() => { hideT = null; $("bar").className = "hide"; }, HIDE_MS); };
   // เทียบเฉพาะชุดกับคาถาในช่อง ไม่รวมตัวเลขคูลดาวน์ที่เดินอยู่

@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.9.0
-// - v1.9.0 id จริงของ Talent ครบ + ใส่ความสามารถซ้ำถ้าไม่ติด · แถบคาถาซ่อนเองเมื่อไม่ได้ใช้ 10 วิ
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.10.0
+// - v1.10.0 Swift ใช้มานา: แจ้งเซิร์ฟตอนหายตัวแวบ · มานาไม่พอ = ถอด Swift ไว้ก่อน ยังกลิ้งหลบได้
+// - v1.9.0 id จริงของ Talent ครบ + ใส่ความสามารถซ้ำถ้าไม่ติด · แถบคาถาซ่อนเองเมื่อไม่ได้ใช้ (v1.10.0 = 1 นาที)
 // - v1.8.0 📖 กด T = สมุดคาถาของเซิร์ฟ (ปิดหน้า T ของเกมไว้) · เปิดไม่ได้ = คืนหน้าของเกมให้
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
@@ -115,6 +116,7 @@
     const t = (policy.talents || []).find((x) => x.key === "swift"), id = t && resolved.swift;
     if (!t) return "";
     if (!id) return "id not found";
+    if (policy.swiftHold) return "paused (not enough mana)";
     if (!Talents.has(id)) return "not granted";
     return has(Talents, "hasAbilityTag") ? (Talents.hasAbilityTag(t.tag) ? "OK (hold dodge)" : "granted, ability missing") : "granted";
   }
@@ -224,7 +226,7 @@
     const j = JSON.stringify(st); if (j === barLast) return; barLast = j;
     try { Web.emit(bar, "bar:state", j); } catch (e) { warn("bar emit", e); }
   }
-  // v1.9.0 แถบซ่อนเองเมื่อไม่ได้ใช้ 10 วิ (นับในหน้า) · ร่าย / เปลี่ยนชุด / ปิดสมุด = ขึ้นมาใหม่
+  // v1.9.0 แถบซ่อนเองเมื่อไม่ได้ใช้ 1 นาที (นับในหน้า) · ร่าย / เปลี่ยนชุด / ปิดสมุด = ขึ้นมาใหม่
   const barShow = () => { if (bar === null || !barReady) return; barPush(); try { Web.emit(bar, "bar:show", "{}"); } catch (e) { warn("bar show", e); } };
   function barOpen() {
     if (bar !== null || typeof Web === "undefined" || !has(Web, "createView")) return;
@@ -387,6 +389,14 @@
   on("spellLoadoutChanged", () => { pushSlots(); barShow(); });
   on("portkey:adminOpen", (open) => { if (open && open !== "false") bookClose(); });
   on("localDowned", () => bookClose());
+  // v1.10.0 Swift ใช้มานา · กลิ้ง / หลบธรรมดาไม่เสียมานา
+  on("localDodged", (info) => { if (info && info.kind === "blink" && !info.refused) toServer("pkskills:swift"); });
+  on("pkskills:swift", (raw) => {
+    const d = parse(raw), t = d && policy && (policy.talents || []).find((x) => x.key === "swift"); if (!t) return;
+    policy.swiftHold = !!d.hold; t.own = !d.hold;
+    const id = resolved.swift; if (!id || typeof Talents === "undefined" || !gameTalents()) return;   // ยังไม่เข้าโลก: applyNow รอบถัดไปจัดให้
+    if (t.own && !Talents.has(id)) { Talents.grant(id); setTimeout(repairTalents, 500); } else if (!t.own && Talents.has(id)) Talents.remove(id);
+  });
   // v1.8.0 Protego Mana: บอกเซิร์ฟว่าร่าย Protego (เซิร์ฟเช็กสิทธิ์และเวลาพักเอง)
   on("localSpellCast", (spell) => { barShow(); if (policy && policy.protegoMana && /protego/i.test(String(spell || ""))) toServer("pkskills:protego"); });
 

@@ -60,8 +60,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.9.2 ready")));
-  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
+  assert.ok(w.logs.some((l) => l.includes("v2.10.0 ready")));
+  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
 test("hello sends conf, layout and full state from every source", () => {
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.9.2");
+  assert.strictEqual(p.last("sxhud:conf").version, "2.10.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -145,7 +145,7 @@ test("leaving and rejoining restarts the 30s wait", () => {
 });
 
 test("casting spends default and per-spell cost, remembers spells", () => {
-  const w = makeWorld(tmp());
+  const w = makeWorld(tmp()); assert.strictEqual(w.api().getConfig().mana.defaultCost, 1); w.api().setConfig({ mana: { defaultCost: 10 } });
   const p = w.addPlayer(makePlayer(1, "acc1", "Hermione"));
   w.api().setConfig({ mana: { costs: { "/Game/Spell_Confringo": 25 } } });
   w.client("sxhud:cast", p, { spell: "/Game/Spell_Stupefy" });
@@ -157,10 +157,26 @@ test("casting spends default and per-spell cost, remembers spells", () => {
   assert.deepStrictEqual(w.api().getConfig().mana.costs, {}, "null removes a per-spell cost");
 });
 
+test("v2.10.0 old config: default cast cost becomes 1 once, admin value after that is kept, per-spell cost kept", () => {
+  const dir = tmp(), f = path.join(dir, "config.json");
+  fs.writeFileSync(f, JSON.stringify({ mana: { max: 200, defaultCost: 10, costs: { A: 7 } } }));
+  let m = makeWorld(dir).api().getConfig().mana;
+  assert.strictEqual(m.defaultCost, 1); assert.strictEqual(m.max, 200); assert.deepStrictEqual({ ...m.costs }, { A: 7 });
+  const w = makeWorld(dir); assert.strictEqual(w.api().getConfig().mana.defaultCost, 1);
+  w.api().setConfig({ mana: { defaultCost: 10 } });
+  assert.strictEqual(makeWorld(dir).api().getConfig().mana.defaultCost, 10);
+});
+
+test("v2.10.0 talent mana from Portkey_Skills is added to the cast cost; a broken api costs nothing", () => {
+  let extra = 3; const apis = { Portkey_Skills: { castMana: (p, s) => { if (extra === "x") throw new Error("boom"); return s === "Levioso" ? extra : 0; } } };
+  const w = makeWorld(tmp(), { apis }), p = w.addPlayer(makePlayer(1, "acc1", "Luna")), cast = (spell) => { w.client("sxhud:cast", p, { spell }); return w.api().getMana(p); };
+  assert.strictEqual(cast("Accio"), 99); assert.strictEqual(cast("Levioso"), 95); extra = "x"; assert.strictEqual(cast("Levioso"), 94);
+});
+
 test("out of mana blocks, regen unblocks at unblockAt", () => {
   const w = makeWorld(tmp());
   const p = w.addPlayer(makePlayer(1, "acc1", "Neville"));
-  w.api().setConfig({ mana: { regen: 4, unblockAt: 10 } });
+  w.api().setConfig({ mana: { regen: 4, unblockAt: 10, defaultCost: 10 } });
   w.api().setMana(p, 5);
   w.client("sxhud:cast", p, { spell: "x" });
   assert.strictEqual(w.api().getMana(p), 0);

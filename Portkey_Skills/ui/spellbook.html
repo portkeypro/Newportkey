@@ -104,7 +104,7 @@
     const right = `${head("คาถาปี 1", learned(y1, "คาถา"))}${S.blocked ? `<div class="warn c">ตอนนี้ร่ายเวทไม่ได้: ${esc(S.blocked)}</div>` : ""}<div class="sc" id="sc"><div class="${cls}">${y1.map(cell).join("")}</div>${other}${S.first ? `<div class="note">คาถาปี 2 ขึ้นไป จะแสดงเมื่อเลื่อนชั้น</div>` : ""}</div>${editor()}`;
     return pages(left, right);
   }
-  const card = (t) => `<button class="tc${t.own ? " own" : t.why ? "" : " can"}${sel && sel.kind === "talent" && sel.key === t.key ? " sel" : ""}" data-talent="${esc(t.key)}"><div class="lv c${t.img && !t.own ? " im0" : ""}"${t.img ? ` style="background-image:url('${esc(t.img)}')"` : ""}>${t.img ? "" : `<small>เลเวล</small>${esc(t.lv)}`}</div><div><b>${esc(t.en)}</b><i>${esc(t.th)}</i><u>${t.img && !/เลเวล \d/.test(t.why || "") ? `เลเวล ${esc(t.lv)} · ` : ""}${esc(talentNote(t))}</u></div></button>`;
+  const card = (t) => `<button class="tc${t.own ? " own" : t.why ? "" : " can"}${sel && sel.kind === "talent" && sel.key === t.key ? " sel" : ""}" data-talent="${esc(t.key)}"><div class="lv c${t.img && !t.own ? " im0" : ""}"${t.img ? ` style="background-image:url('${esc(t.img)}')"` : ""}>${t.img ? "" : `<small>เลเวล</small>${esc(t.lv)}`}</div><div><b>${esc(t.en)}</b><i>${esc(t.th)}${t.mana > 0 ? ` · ใช้มานา ${esc(t.mana)}` : ""}</i><u>${t.img && !/เลเวล \d/.test(t.why || "") ? `เลเวล ${esc(t.lv)} · ` : ""}${esc(talentNote(t))}</u></div></button>`;
   // ปี 1: รายการต่อกันจากหน้าซ้ายไปหน้าขวา · ปี 2 ขึ้นไป / แอดมิน: ซ้าย = ปี 1 ขวา = ปี 2 ถึงปี 7
   function talentPage() {
     const [y1, rest] = byYear(S.talents.slice().sort((a, b) => a.lv - b.lv)), list = (id, l, cls) => `<div class="sc${cls || ""}" id="${id}">${l.map(card).join("")}</div>`;
@@ -118,7 +118,7 @@
   function editor() {
     const x = selected();
     if (!x || (sel.kind === "talent") !== (tab === "talent")) return `<div class="ed"><span class="n">${tab === "talent" ? "กดที่ Talent" : "กดที่คาถา"}เพื่อดูรายละเอียด</span></div>`;
-    const note = sel.kind === "talent" ? x.th : `${x.th} · ${spellNote(x)}`;
+    const note = sel.kind === "talent" ? `${x.th}${x.mana > 0 ? ` · ใช้มานา ${x.mana}` : ""}` : `${x.th} · ${spellNote(x)}`;
     const btn = S.staff ? `${S.head ? `<button class="t c on" data-a="img">เปลี่ยนรูป</button><button class="t c on" data-a="year" title="มีผลกับทุกคน">ย้ายไป${x.y1 ? "ปี 2-7" : "ปี 1"}</button>` : ""}${S.canScroll && (sel.kind === "talent" || x.game || x.key === "basic_cast") ? `<button class="t c on" data-a="give">แจกคัมภีร์</button>` : ""}` : "";
     return `<div class="ed"><div><h2>${esc(x.en)}</h2><span class="n">${x.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"} · ${esc(note)}</span></div><span class="sp"></span>${btn}</div>`;
   }

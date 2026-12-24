@@ -7,7 +7,7 @@ const SX = { esc, row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b}${r || ""}<
   act: (id, t, d) => acts.push([t, d]), get: () => {}, renderAll: () => {}, askText: (t, m, v, fn) => fn(), toast: () => {}, registerPage: (id, def) => { page = def; } };
 vm.runInNewContext(SRC, { window: { SX }, document: {} });
 const spells = [{ key: "accio", en: "Accio", th: "ดึง", cat: "force", forbidden: false, always: false, starter: false, scroll: true, y1: false }, { key: "stupefy", en: "Stupefy", th: "สตัน", cat: "essential", always: false, starter: true, scroll: true, y1: true }];
-const talents = [{ key: "swift", en: "Swift", th: "หลบ", cat: "core", lv: 5, needs: null, y1: true }];
+const talents = [{ key: "swift", en: "Swift", th: "หลบ", cat: "core", lv: 5, needs: null, y1: true, mana: 1, manaOwn: false }];
 const X = { version: "1.0.0", bag: true, perms: { skillsGrant: true, skillsScroll: true, skillsSettings: true }, spellCats: { essential: "พื้นฐาน", force: "ผลัก" }, talentCats: { core: "Core" },
   spells, talents, players: [{ sid: "2", name: "P2", char: "<b>x</b>", lv: 3 }], target: { sid: "2", name: "P2", char: "C", lv: 3, loaded: true, spells: ["stupefy"], talents: [], bagSpells: ["accio"], bagTalents: [], year: 1 }, nums: { y1Cap: 20, healPct1: 25, healPct2: 50, manaGain: 15, manaCd: 10 }, starter: ["stupefy"], zeroTalentPoints: true };
 page.data(X);
@@ -28,6 +28,7 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); p
   assert.ok(h.includes("เรียนแล้ว</span>") && h.includes("มีคัมภีร์ในกระเป๋า ยังไม่กดเรียน")); pass++;
   clickOn({ sk: "missing", y1: "1" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["scrollMissing", { sid: "2", kind: "spell", y1: true }]); pass++;
   clickOn({ sk: "tab", v: "settings" }); assert.ok(page.render().includes("เลเวลตันของปี 1") && page.render().includes("เลเวล 5")); pass++;
+  assert.ok(page.render().includes("💧 1 (ค่ากลาง)") && page.render().includes("Talent ใช้มานา (ค่ากลาง)")); clickOn({ sk: "tmana", k: "swift" }); assert.strictEqual(acts.pop()[0], "talentMana"); pass++;
   page.data(X); clickOn({ sk: "tab", v: "players" });
 }
 // แถบคาถา (ui/skillbar.html)
@@ -47,9 +48,9 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); p
   assert.ok(!h.includes("<b>R</b>") && !h.includes("<b>T</b>"), "no R/T labels"); pass++;
   assert.strictEqual((h.match(/class="dot on/g) || []).length, 1); assert.strictEqual((h.match(/ off"/g) || []).length, 2); pass++;
   iv[0] && iv[0](); assert.strictEqual(calls.length, 2, "stop ready after data"); pass++;
-  // v1.9.0 ซ่อนเองใน 10 วิ · bar:show = ขึ้นใหม่และนับใหม่ · แค่คูลดาวน์ขยับ ไม่นับใหม่
+  // v1.9.0 ซ่อนเองใน 1 นาที · bar:show = ขึ้นใหม่และนับใหม่ · แค่คูลดาวน์ขยับ ไม่นับใหม่
   const live = () => to.filter(Boolean);
-  assert.strictEqual(live().length, 1); assert.strictEqual(live()[0][1], 10000); live()[0][0](); assert.strictEqual(el.className, "hide"); pass++;
+  assert.strictEqual(live().length, 1); assert.strictEqual(live()[0][1], 60000); live()[0][0](); assert.strictEqual(el.className, "hide"); pass++;
   ls["bar:show"]({}); assert.strictEqual(el.className, ""); const last = to.length; pass++;
   const st = (cd) => ls["bar:state"]({ detail: JSON.stringify({ set: 1, sets: 2, slots: [{ en: "Accio", cat: "control", img: "", cd }, null, null, null] }) });
   st(null); const n1 = to.length; assert.ok(n1 > last, "วางคาถาใหม่ = ขึ้น"); st({ left: 3, total: 8 }); assert.strictEqual(to.length, n1); pass++;
