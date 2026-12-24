@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>สมุดสัตว์วิเศษ</title>
-<!-- sixski-pets v1.12.2 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
+<!-- sixski-pets v1.12.3 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#1a100866,#0a0603cc);color:#3a2614;font-family:"Sarabun","Leelawadee UI","Segoe UI",Tahoma,sans-serif;user-select:none;-webkit-user-select:none}
 #fit{position:absolute;left:50%;top:50%;width:1040px;height:680px;transform-origin:0 0}
@@ -432,6 +432,7 @@ function turn(dir, corner = "b") {
   if ((dir > 0 && spread === 0) || (dir < 0 && spread === 1)) return dir > 0 ? openBook() : hinge(dir);
   if (!startTurn(dir, corner)) return;
   const { C } = T; draw({ x: C.x - dir * 2, y: C.y + (corner === "t" ? 2 : -2) });
+  SFX.page(0.55);  // v1.12.3
   animateTo({ x: -C.x, y: C.y }, 700, () => finish(true));
 }
 // ---------- ปกแข็ง: กด/ลากที่ปก แล้วปกค่อยๆ หมุนเปิดเอง ----------
@@ -485,10 +486,11 @@ function showClosed() { const c = $("closed"); c.style.transition = "opacity .7s
 function openBook() {
   const c = $("closed"), pw = $("paw"); if (HG || anim || T || pw.classList.contains("on")) return;
   pw.classList.add("on");
-  setTimeout(() => { stage.style.transition = "none"; stage.classList.remove("hid"); void stage.offsetWidth; stage.style.transition = ""; c.classList.add("gone"); pw.classList.add("hide"); hinge(1, 2900); }, 750);
+  setTimeout(() => { stage.style.transition = "none"; stage.classList.remove("hid"); void stage.offsetWidth; stage.style.transition = ""; c.classList.add("gone"); pw.classList.add("hide"); hinge(1, 2900); SFX.coverOpen(2.9); }, 750);
 }
 function hinge(dir, ms) {
   if (!hingeStart(dir)) return;
+  if (dir < 0) SFX.coverClose((ms || 2400) / 1000);  // v1.12.3 เปิดปกมีเสียงใน openBook
   hingeTo(dir > 0 ? 1 : 0, ms || 2400, () => hingeEnd(dir > 0));
 }
 function coverHit() {
@@ -516,14 +518,14 @@ function addHits() {
       e.preventDefault(); h.setPointerCapture(e.pointerId);
       if (anim) { cancelAnimationFrame(anim); anim = null; }
       if (!T && !startTurn(dir, corner)) return;
-      peek = false; drag = { dir, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId, h };
+      peek = false; drag = { dir, sx: e.clientX, sy: e.clientY, moved: false, id: e.pointerId, h }; SFX.rustle(0.1);
       h.style.cursor = "grabbing"; draw(toBook(e));
     });
-    h.addEventListener("pointermove", (e) => { if (!drag || drag.h !== h) return; if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 6) drag.moved = true; draw(toBook(e)); });
+    h.addEventListener("pointermove", (e) => { if (!drag || drag.h !== h) return; if (Math.abs(e.clientX - drag.sx) + Math.abs(e.clientY - drag.sy) > 6) drag.moved = true; if (drag.moved && Math.abs(e.movementX || 0) + Math.abs(e.movementY || 0) > 3) SFX.rustle(0.08); draw(toBook(e)); });
     const up = (e) => {
       if (!drag || drag.h !== h) return; const d = drag; drag = null;
       const M = T.M, go = !d.moved || (d.dir > 0 ? M.x < 0 : M.x > 0) || (d.dir > 0 ? M.x < W * 0.35 && e.clientX - d.sx < -40 : M.x > -W * 0.35 && e.clientX - d.sx > 40);
-      if (go) animateTo({ x: -T.C.x, y: T.C.y }, 520, () => finish(true)); else animateTo({ ...T.C }, 320, () => finish(false));
+      if (go) { SFX.page(0.5); animateTo({ x: -T.C.x, y: T.C.y }, 520, () => finish(true)); } else { SFX.rustle(0.14); animateTo({ ...T.C }, 320, () => finish(false)); }
     };
     h.addEventListener("pointerup", up); h.addEventListener("pointercancel", up);
     stage.appendChild(h);
@@ -585,10 +587,13 @@ document.addEventListener("submit", (e) => {
 const SFX = (() => {
   let C = null, M = null, amb = null, muted = false;
   const ok = () => { if (!C) { C = new (window.AudioContext || window.webkitAudioContext)(); M = C.createGain(); M.gain.value = 0.9; M.connect(C.destination); } if (C.state === "suspended") C.resume(); return C; };
-  const nbuf = () => { const b = C.createBuffer(1, C.sampleRate * 0.5, C.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
+  const nbuf = () => { const b = C.createBuffer(1, C.sampleRate * 2, C.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
   let NB = null;
   function noise(t, dur, f, q, g, type = "bandpass") { const s = C.createBufferSource(); s.buffer = NB || (NB = nbuf()); const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const a = C.createGain(); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(fl).connect(a).connect(M); s.start(t, Math.random() * 0.4); s.stop(t + dur + 0.02); }
   function tone(t, f, dur, g, type = "sine", f2) { const o = C.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); const a = C.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.008); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(a).connect(M); o.start(t); o.stop(t + dur + 0.05); }
+  // v1.12.3 เสียงกระดาษ / ปก: noise ที่กวาดความถี่ (f1 → f2) ดังขึ้นแล้วค่อยเบาลง
+  function sweep(t, dur, f1, f2, q, g, type = "bandpass", atk = 0.25) { const s = C.createBufferSource(); s.buffer = NB || (NB = nbuf()); const fl = C.createBiquadFilter(); fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f1, t); fl.frequency.exponentialRampToValueAtTime(f2, t + dur); const a = C.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + dur * atk); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(fl).connect(a).connect(M); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); }
+  let lastRustle = 0;
   const PENTA = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093, 2349.3];
   return {
     get muted() { return muted; },
@@ -599,6 +604,15 @@ const SFX = (() => {
       const lfo = C.createOscillator(), lg = C.createGain(); lfo.frequency.value = 0.18; lg.gain.value = 0.05; lfo.connect(lg).connect(g.gain); lfo.start(); o.push(lfo);
       g.gain.setTargetAtTime(0.12, C.currentTime, 1.2); amb = { g, o }; },
     chime(n = 1, g = 0.05) { ok(); const t = C.currentTime; for (let i = 0; i < n; i++) { const f = PENTA[(Math.random() * PENTA.length) | 0]; tone(t + i * 0.09, f, 1.4, g); tone(t + i * 0.09, f * 2.01, 0.6, g * 0.3); } },
+    // v1.12.3 พลิกหน้า "ฟึ่บ" · ลากมุมกระดาษ (เสียดสี) · ปกแข็งเปิด / ปิด
+    page(g = 0.5) { ok(); const t = C.currentTime; sweep(t, 0.32, 700, 3600, 0.9, g * 0.55, "bandpass", 0.55); sweep(t + 0.05, 0.22, 4800, 2200, 1.2, g * 0.25, "bandpass", 0.4); noise(t + 0.3, 0.06, 500, 1, g * 0.25, "lowpass"); },
+    rustle(g = 0.12) { ok(); const t = C.currentTime; if (t - lastRustle < 0.12) return; lastRustle = t; sweep(t, 0.1 + Math.random() * 0.08, 1800 + Math.random() * 1500, 2600 + Math.random() * 1800, 1.4, g, "bandpass", 0.3); },
+    coverOpen(sec = 2.9) { ok(); const t = C.currentTime; noise(t, 0.05, 2600, 3, 0.18); tone(t, 520, 0.06, 0.05, "triangle", 300);  // หัวเข็มขัดหลุด
+      sweep(t + 0.15, Math.min(1.6, sec * 0.55), 260, 900, 6, 0.09, "bandpass", 0.5);  // หนังเอี๊ยด
+      sweep(t + sec * 0.35, sec * 0.45, 900, 2400, 0.8, 0.12, "bandpass", 0.5);  // ลมจากปกที่กาง
+      tone(t + sec * 0.97, 105, 0.32, 0.32, "sine", 48); noise(t + sec * 0.97, 0.12, 420, 1, 0.22, "lowpass"); },  // ปกวางลง "ตึบ"
+    coverClose(sec = 2.4) { ok(); const t = C.currentTime; sweep(t, sec * 0.6, 2200, 800, 0.8, 0.1, "bandpass", 0.5);
+      tone(t + sec * 0.97, 120, 0.3, 0.42, "sine", 45); noise(t + sec * 0.97, 0.14, 380, 1, 0.3, "lowpass"); noise(t + sec * 0.97 + 0.02, 0.04, 2400, 3, 0.1); },  // ปิด "ปึ้บ"
     knock(g = 0.5) { ok(); const t = C.currentTime; tone(t, 190, 0.12, g * 0.5, "sine", 80); noise(t, 0.05, 1100, 2.5, g * 0.6); },
     tick() { ok(); const t = C.currentTime; noise(t, 0.025, 3200, 4, 0.22); tone(t, 1800, 0.03, 0.04, "square"); },
     crackle(n = 5, g = 0.5) { ok(); const t0 = C.currentTime; let t = t0; for (let i = 0; i < n; i++) { t += 0.03 + Math.random() * 0.09; noise(t, 0.03 + Math.random() * 0.05, 2200 + Math.random() * 3000, 1.5 + Math.random() * 3, g * (0.6 + Math.random() * 0.6)); if (Math.random() < 0.4) noise(t, 0.08, 700, 1.2, g * 0.35); } },
