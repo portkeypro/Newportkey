@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const EFFECTS = "Portkey_Effects";
 const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;

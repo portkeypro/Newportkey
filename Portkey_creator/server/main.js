@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.3.4";
+const VERSION = "1.3.5";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;

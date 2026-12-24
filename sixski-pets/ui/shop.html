@@ -77,7 +77,10 @@
         <small>โตใน ${fmtMin(s.growMin)} · ขายตัวโตได้ ${s.sell} · ต้องให้อาหารภายใน ${s.feedMin} นาที/รอบ${s.have ? ` · <span class="have">มี ${s.have}</span>` : ""}</small></div>
         ${qty(s.sp)}<button class="btn" data-buy="${esc(s.sp)}">ซื้อ ${(s.price * q(s.sp)).toLocaleString()}</button></div>`).join("");
     const sup = ["food", "water"].map((k) => { const o = D[k] || { price: 0, have: 0 }; return `<div class="row"><div class="ic">${icon({ img: o.img, em: k === "food" ? "🥕" : "💧" })}</div><div class="t"><b>${k === "food" ? "อาหารสัตว์" : "น้ำสะอาด"}</b><small>ใช้ 1 ชิ้นต่อรอบ · <span class="have">มี ${o.have}</span></small></div>${qty(k)}<button class="btn" data-buy="${k}">ซื้อ ${(o.price * q(k)).toLocaleString()}</button></div>`; }).join("");
-    $("list").innerHTML = `<div class="sec">ลูกสัตว์</div>${pets || `<div class="empty">ยังไม่มีสัตว์เปิดขาย</div>`}<div class="sec">อาหาร / น้ำ</div>${sup}`;
+    // v1.9.0 ไข่สัตว์วิเศษ (ฟักเป็นสัตว์คู่ใจ) + ยารักษาสัตว์
+    const cmp = [["egg", "ไข่สัตว์วิเศษ", "🥚", "คลิกขวาในกระเป๋า > ฟักไข่ · สุ่มได้ พัฟสกีน / มูนคาล์ฟ / นิฟเฟลอร์ เป็นสัตว์คู่ใจ"], ["med", "ยารักษาสัตว์", "💊", "ให้สัตว์คู่ใจตอนป่วย · หายป่วยทันที"]]
+      .filter(([k]) => D[k]).map(([k, n, em, tip]) => { const o = D[k]; return `<div class="row"><div class="ic">${icon({ img: o.img, em })}</div><div class="t"><b>${n}</b><small>${tip} · <span class="have">มี ${o.have}</span></small></div>${qty(k)}<button class="btn" data-buy="${k}">ซื้อ ${(o.price * q(k)).toLocaleString()}</button></div>`; }).join("");
+    $("list").innerHTML = `<div class="sec">ลูกสัตว์</div>${pets || `<div class="empty">ยังไม่มีสัตว์เปิดขาย</div>`}${cmp ? `<div class="sec">สัตว์คู่ใจ</div>${cmp}` : ""}<div class="sec">อาหาร / น้ำ</div>${sup}`;
     $("extra").textContent = "";
   }
   function toast(m, ok) { const t = $("toast"); t.textContent = m; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3000); }

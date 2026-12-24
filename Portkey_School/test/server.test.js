@@ -235,6 +235,18 @@ test("ตั้งให้รอแอดมินอนุมัติ: ส่
   pages.get("school").act(boss, "savePromote", { needAll: true, minSubjects: 1, needApprove: false, onlyOpen: false });
 });
 
+test("v1.5.0 แอดมินแก้ปีเอง: คำขอที่ค้างถูกยกเลิก · คำขอที่ปีไม่ตรงแล้วอนุมัติไม่ได้", () => {
+  const ask = (key, from) => { S.pending[key] = { name: "Alice", from, to: from + 1, house: "Gryffindor", at: 1 }; };
+  const now = years.get("c101");
+  ask("c101", now); ask("c999", 1);
+  assert.strictEqual(S.api.cancelPending(["c101", "nope", "toString"]), 1);
+  assert.ok(!S.pending.c101 && S.pending.c999);
+  delete S.pending.c999;
+  ask("c101", now - 1);
+  assert.match(pages.get("school").act(boss, "approve", { key: "c101", ok: true }).error, /ถูกยกเลิก/);
+  assert.strictEqual(years.get("c101"), now, "ปีไม่เปลี่ยน");
+  assert.ok(!S.pending.c101);
+});
 test("ไม่มีสมุดเวทมนตร์: เลื่อนชั้นต้องรอแอดมินแทน", () => {
   delete bookApi.finishedOf;
   fromClient("pkschool:enroll", alice, { subject: "คาถา" });

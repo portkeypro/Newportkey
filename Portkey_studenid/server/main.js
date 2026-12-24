@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.4.2";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -433,7 +433,8 @@ function pageState(player) {
     return { key: k, name: c.name || "?", house: (o && houseOf(o)) || c.house || "", year: Number(c.year) || 1,
       online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo };
   }).sort((a, b) => a.name.localeCompare(b.name));
-  return { version: VERSION, list, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
+  const undo = lastYear ? { by: lastYear.by, at: lastYear.at, text: changeText(lastYear.list) } : null;
+  return { version: VERSION, list, undo, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
 }
 /** รูปบัตร 4 บ้าน + คลังรูปของกระเป๋า สำหรับหน้าแอดมิน */
 function bagView() {
@@ -452,28 +453,55 @@ function bagView() {
 const keyOk = (k) => (Object.prototype.hasOwnProperty.call(cards, String(k || "")) ? String(k) : null);
 function playerByKey(k) { return onlinePlayers().find((p) => cardKey(p) === k) || null; }
 
+// v1.5.0 แก้ชั้นปีครั้งล่าสุด (ไว้กดย้อนกลับ) { at, by, list: [{ key, name, from, to }] }
+let lastYear = null;
+const changeText = (list) => list.slice(0, 50).map((u) => `${u.name} ${yearText(u.from)} → ${yearText(u.to)}`).join(" · ") + (list.length > 50 ? ` และอีก ${list.length - 50} คน` : "");
+// แก้ปีด้วยมือแล้ว คำขอเลื่อนชั้นที่ค้างใน Portkey_School ใช้ไม่ได้อีก (ไม่งั้นกดอนุมัติทีหลังจะเปลี่ยนปีกลับ)
+function cancelPromote(keys) {
+  try { const s = Exports.get("Portkey_School", "api"); return s && typeof s.cancelPending === "function" ? Number(s.cancelPending(keys)) || 0 : 0; } catch { return 0; }
+}
+// ผู้เล่นที่แอดมินเลือก: sid = เลข ID ในเมนูแอดมิน (หน้า แจกของ) · key = ตัวละคร
+function pickPlayer(p) {
+  if (p.sid != null && p.sid !== "") { const a = admin(); try { return (a && typeof a.findPlayer === "function" && a.findPlayer(p.sid)) || null; } catch { return null; } }
+  const k = keyOk(p.key); return k ? playerByKey(k) : null;
+}
+function applyYears(list) {
+  for (const u of list) {
+    cards[u.key].year = u.to;
+    const pl = playerByKey(u.key);
+    if (pl) toast(pl, `🎓 ชั้นปีบนบัตรของคุณเปลี่ยนเป็น ${yearText(u.to)}`);
+  }
+  save("cards");
+  return cancelPromote(list.map((u) => u.key));
+}
+
 const ADMIN = {
   setYear(actor, p) {
     const y = Math.trunc(Number(p.year));
     if (!(y >= 1 && y <= GRADUATED)) return err("ชั้นปีไม่ถูกต้อง");
     const keys = (Array.isArray(p.keys) ? p.keys : []).slice(0, 1000).map(keyOk).filter(Boolean);
     if (!keys.length) return err("ยังไม่ได้เลือกใคร");
-    const names = [];
-    for (const k of keys) {
-      const c = cards[k];
-      if (!c || Number(c.year) === y) continue;
-      c.year = y; names.push(c.name || "?");
-      const pl = playerByKey(k);
-      if (pl) toast(pl, `🎓 ชั้นปีบนบัตรของคุณเปลี่ยนเป็น ${yearText(y)}`);
-    }
-    save("cards");
-    log("studentCard", actor, null, { year: yearText(y), count: names.length, names: names.slice(0, 50).join(", ") });
+    const list = [...new Set(keys)].filter((k) => cards[k] && Number(cards[k].year) !== y).map((k) => ({ key: k, name: cards[k].name || "?", from: Number(cards[k].year) || 1, to: y }));
+    if (!list.length) return `ทุกคนที่เลือกเป็น ${yearText(y)} อยู่แล้ว`;
+    const gone = applyYears(list);
+    lastYear = { at: Date.now(), by: nameOf(actor), list };
+    log("studentCard", actor, null, { year: yearText(y), count: list.length, changes: changeText(list) });
     refreshPage();
-    return names.length ? `🎓 ตั้ง ${names.length} คนเป็น ${yearText(y)} แล้ว` : `ทุกคนที่เลือกเป็น ${yearText(y)} อยู่แล้ว`;
+    return `🎓 ตั้ง ${list.length} คนเป็น ${yearText(y)} แล้ว${gone ? ` · ยกเลิกคำขอเลื่อนชั้นที่ค้าง ${gone} คน` : ""}`;
+  },
+  // v1.5.0 ย้อนการแก้ชั้นปีครั้งล่าสุด (คนที่ปีเปลี่ยนไปอีกหลังจากนั้น ไม่แตะ)
+  undoYear(actor) {
+    if (!lastYear) return err("ไม่มีรายการให้ย้อนกลับ");
+    const list = lastYear.list.filter((u) => cards[u.key] && Number(cards[u.key].year) === u.to).map((u) => ({ key: u.key, name: u.name, from: u.to, to: u.from }));
+    lastYear = null;
+    if (!list.length) { refreshPage(); return err("ย้อนกลับไม่ได้ ชั้นปีของทุกคนเปลี่ยนไปหลังจากนั้นแล้ว"); }
+    applyYears(list);
+    log("studentCard", actor, null, { undo: true, count: list.length, changes: changeText(list) });
+    refreshPage();
+    return `↩️ ย้อนกลับ ${list.length} คนแล้ว`;
   },
   give(actor, p) {
-    const k = keyOk(p.key);
-    const pl = k ? playerByKey(k) : null;
+    const pl = pickPlayer(p);
     if (!pl) return err("ผู้เล่นต้องออนไลน์อยู่จึงแจกบัตรได้");
     const r = giveCard(pl, true);
     if (!r.ok) return err(`แจกบัตรไม่ได้: ${r.msg}`);

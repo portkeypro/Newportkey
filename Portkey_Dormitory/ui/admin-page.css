@@ -1,14 +1,14 @@
 /* Portkey_Dormitory v0.3.0: หน้า คัดสรรบ้าน ในเมนู ADMIN (คลาสขึ้นต้น pd- ไม่ชนกับ style.css ของ sixski-admin) */
-.pd-tip { margin: 6px 4px; background: #0f2e1f55; border: 1px solid #1d5a3a; color: #cff3dd; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
-.pd-tip.off { background: #3d2a10; border-color: #a86b1f; color: #ffd9a3; }
+.pd-tip { margin: 6px 4px; background: var(--c0f2e1f55, #0f2e1f55); border: 1px solid var(--c1d5a3a, #1d5a3a); color: var(--tcff3dd, #cff3dd); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pd-tip.off { background: var(--c3d2a10, #3d2a10); border-color: var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); }
 .pd-houses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 4px; }
-.pd-h { background: #18181b; border-radius: 12px; padding: 8px 10px; border-left: 4px solid #555; }
-.pd-h small { display: block; font-size: 11px; color: #8d8d94; }
+.pd-h { background: var(--c18181b, #18181b); border-radius: 12px; padding: 8px 10px; border-left: 4px solid var(--c555, #555); }
+.pd-h small { display: block; font-size: 11px; color: var(--t8d8d94, #8d8d94); }
 .pd-h b { font-size: 20px; }
-.pd-Gryffindor { border-left-color: #e0574c; } .pd-Slytherin { border-left-color: #4fae78; }
-.pd-Ravenclaw { border-left-color: #6f96e6; } .pd-Hufflepuff { border-left-color: #e3b93c; }
-.pd-badge { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; background: #26262b; }
-.pd-badge.Gryffindor { color: #ff8d84; } .pd-badge.Slytherin { color: #7ee2a8; }
-.pd-badge.Ravenclaw { color: #9db9ff; } .pd-badge.Hufflepuff { color: #f3d36b; }
-.pd-mu { font-size: 11px; color: #8d8d94; }
+.pd-Gryffindor { border-left-color: var(--ce0574c, #e0574c); } .pd-Slytherin { border-left-color: var(--c4fae78, #4fae78); }
+.pd-Ravenclaw { border-left-color: var(--c6f96e6, #6f96e6); } .pd-Hufflepuff { border-left-color: var(--ce3b93c, #e3b93c); }
+.pd-badge { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; background: var(--c26262b, #26262b); }
+.pd-badge.Gryffindor { color: var(--tff8d84, #ff8d84); } .pd-badge.Slytherin { color: var(--t7ee2a8, #7ee2a8); }
+.pd-badge.Ravenclaw { color: var(--t9db9ff, #9db9ff); } .pd-badge.Hufflepuff { color: var(--tf3d36b, #f3d36b); }
+.pd-mu { font-size: 11px; color: var(--t8d8d94, #8d8d94); }
 .pd-acts { display: flex; gap: 6px; align-items: center; }

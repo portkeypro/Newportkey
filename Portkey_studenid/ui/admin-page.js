@@ -39,7 +39,26 @@ body.sid-dock .app .side{display:none!important}`;
   }
   function tabs() {
     const T = [["year", "🎓 จัดชั้นปี"], ["cards", "🪪 บัตรทั้งหมด"], ["set", "⚙️ ตั้งค่าบัตร"]];
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sid="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sid="tab" data-v="${k}">${l}</button>`).join("")}</div>${SX.links ? SX.links([["school", "📚 กติกาเลื่อนชั้น"], ["give", "🎁 แจกบัตร", "card"]]) : ""}`;
+  }
+
+  // v1.5.0 กันมือลั่น: ปุ่มชั้นปีล็อกไว้จนกว่าจะกดปลดล็อก · ล็อกเองหลังแก้เสร็จ ออกจากหน้า หรือครบ 2 นาที
+  let lock = true, lockTimer = 0;
+  function setLock(on) { clearTimeout(lockTimer); lock = on; if (!on) lockTimer = setTimeout(() => { lock = true; if (SX.S.page === ID) SX.renderAll(); }, 120000); }
+  setInterval(() => { if (!lock && SX.S.page !== ID) setLock(true); }, 300);
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("#btn-close")) setLock(true); }, true);
+  const undoBar = () => { const u = X.undo; return u ? `<div class="pl-lock pl-last"><span>แก้ล่าสุดโดย ${esc(u.by)}: ${esc(u.text)}</span><button class="btn sm" data-sid="undo">↩ ย้อนกลับ</button></div>` : ""; };
+  function askYear() {
+    const y = target, list = X.list.filter((c) => picked.has(c.key) && Number(c.year) !== y);
+    if (!picked.size) return SX.toast("ติ๊กเลือกนักเรียนก่อน", false);
+    if (!list.length) return SX.toast(`ทุกคนที่เลือกเป็น ${yearLabel(y)} อยู่แล้ว`, false);
+    const odd = (c) => (y < c.year ? "ลดชั้น" : y - c.year > 1 ? `ข้าม ${y - c.year} ชั้น` : "");
+    SX.openSheet(`<h4>⚠️ แก้ชั้นปี ${list.length} คน</h4><p>ตรวจชื่อกับปีก่อนยืนยัน</p>
+      <div class="pl-chg">${list.map((c) => `<div><b>${esc(c.name)}</b><span>${yearLabel(c.year)} → ${yearLabel(y)}</span>${odd(c) ? `<em>${odd(c)}</em>` : "<i></i>"}</div>`).join("")}</div>
+      <p>ชุดประจำปีจะเปลี่ยนตาม และคำขอเลื่อนชั้นที่ค้างอยู่จะถูกยกเลิก</p>
+      <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn ${list.some(odd) ? "d" : "p"}" data-ok>ยืนยันแก้ ${list.length} คน</button></div>`, () => {
+      act("setYear", { keys: list.map((c) => c.key), year: y }); picked.clear(); setLock(true); SX.renderAll();
+    });
   }
 
   function yearTab() {
@@ -63,17 +82,20 @@ body.sid-dock .app .side{display:none!important}`;
     const years = ["", "1", "2", "3", "4", "5", "6", "7", "8"];
     const yb = [1, 2, 3, 4, 5, 6, 7, 8].map((y) => `<button class="sid-yb ${target === y ? "on" : ""}" data-sid="target" data-v="${y}">${yearLabel(y)}</button>`).join("");
     const cnt = [1, 2, 3, 4, 5, 6, 7, 8].map((y) => `<div>${yearLabel(y)}<b>${counts[y] || 0}</b></div>`).join("");
-    return `<div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${X.list.length} คน</div>
+    const edit = picked.size ? `<div class="sid-card pl-year"><div class="sid-h">ตั้งชั้นปีให้คนที่เลือก (${picked.size} คน)</div>
+        <div class="pl-lock${lock ? "" : " open"}"><span>${lock ? "🔒 ล็อกอยู่ แก้ชั้นปีไม่ได้" : "🔓 ปลดล็อกแล้ว · แก้เสร็จหรือครบ 2 นาทีจะล็อกเอง"}</span><button class="btn sm" data-sid="lock">${lock ? "🔓 ปลดล็อก" : "🔒 ล็อก"}</button></div>
+        ${lock ? "" : `<div class="sid-years">${yb}</div>
+        <div class="sid-acts"><button class="btn p" data-sid="apply">🎓 ตั้งเป็น ${yearLabel(target)} (${picked.size} คน)</button><button class="btn" data-sid="none">ล้างที่เลือก</button></div>
+        <div class="sid-mu" style="margin-top:6px">คนที่ออฟไลน์จะเห็นปีใหม่ตอนเข้าเกมครั้งหน้า · บันทึกปีเดิมและปีใหม่ไว้ใน กิจกรรมแอดมิน</div>`}${undoBar()}</div>`
+      : X.undo ? `<div class="sid-card pl-year">${undoBar()}</div>` : "";
+    return `<div class="sid-card pl-count"><div class="sid-h">🎓 จำนวนนักเรียนแต่ละปี · รวม ${X.list.length} คน</div><div class="sid-cnt pl-dash">${cnt}</div></div>
+      <div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${X.list.length} คน</div>
         <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อเพื่อค้นหา" value="${esc(q)}" autocomplete="off">
           <select id="sid-fh">${houses.map((h) => opt(h, fHouse, h ? `บ้าน: ${h}` : "บ้าน: ทั้งหมด")).join("")}</select>
           <select id="sid-fy">${years.map((y) => opt(y, fYear, y ? `ปี: ${yearLabel(y)}` : "ปี: ทั้งหมด")).join("")}</select></div>
         <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>ปีตอนนี้</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
         <div class="sid-bar"><span class="sid-mu">พบ ${list.length} คน · เลือกไว้ ${picked.size} คน</span><span>${nav}</span></div></div>
-      <div class="sid-card"><div class="sid-h">ตั้งชั้นปีให้คนที่เลือก (${picked.size} คน)</div>
-        <div class="sid-years">${yb}</div>
-        <div class="sid-acts"><button class="btn p" data-sid="apply">🎓 ตั้งเป็น ${yearLabel(target)} (${picked.size} คน)</button><button class="btn" data-sid="none">ล้างที่เลือก</button></div>
-        <div class="sid-mu" style="margin-top:6px">คนที่ออฟไลน์จะเห็นปีใหม่ตอนเข้าเกมครั้งหน้า · ทุกครั้งลง Log</div>
-        <div class="sid-h" style="margin-top:10px">จำนวนนักเรียนแต่ละปี</div><div class="sid-cnt">${cnt}</div></div>`;
+      ${edit}`;
   }
 
   function cardsTab() {
@@ -93,7 +115,7 @@ body.sid-dock .app .side{display:none!important}`;
   function bagImgs() {
     const B = X.bag || {};
     if (!B.ok) return `<div class="sid-card"><div class="sid-h">🖼️ รูปบัตรในกระเป๋า</div><div class="sid-mu">ไม่พบ Portkey_Bag</div></div>`;
-    const url = (p) => (!p || /^(https?:|data:|\/)/.test(p) ? p : (B.base || "/Portkey_Bag/ui/") + p);
+    const url = (p) => (!p || /^(https?:|data:|fw:|\/)/.test(p) ? p : (B.base || "/Portkey_Bag/ui/") + p);
     const boxes = (B.houses || []).map((x) => `<div class="sid-hb ${pickH === x.house ? "on" : ""}">
         <img src="${esc(x.url)}" alt="">
         <div>${tag(x.house)}</div><div class="sid-mu">${x.custom ? "ตั้งเอง" : "รูปเริ่มต้น"}</div>
@@ -113,7 +135,7 @@ body.sid-dock .app .side{display:none!important}`;
         <div class="sid-mu">${all.length > part.length ? `แสดง ${part.length} จาก ${all.length} รูป พิมพ์ค้นหาเพื่อหารูปอื่น · ` : ""}เพิ่มรูปใหม่เข้าคลังได้ที่ ADMIN › 🎒 กระเป๋า › คลังรูป (แบบเดียวกับรูปของในร้านค้า)</div></div>`;
     }
     return `<div class="sid-card"><div class="sid-h">🖼️ รูปบัตรในกระเป๋า (ผู้เล่นเห็นรูปตามบ้านของตัวเอง)</div>
-      ${B.virtual ? "" : `<div class="sid-mu" style="color:#e3b93c">กระเป๋าเวอร์ชันนี้ยังไม่รองรับรูปตามบ้าน (ต้องใช้ Portkey_Bag 2.7.0 ขึ้นไป)</div>`}
+      ${B.virtual ? "" : `<div class="sid-mu" style="color:var(--te3b93c, #e3b93c)">กระเป๋าเวอร์ชันนี้ยังไม่รองรับรูปตามบ้าน (ต้องใช้ Portkey_Bag 2.7.0 ขึ้นไป)</div>`}
       <div class="sid-hs">${boxes}</div>${picker}
       <div class="sid-mu" style="margin-top:6px">เปลี่ยนรูปแล้วผู้เล่นเห็นทันทีตอนเปิดกระเป๋าครั้งถัดไป</div></div>`;
   }
@@ -151,12 +173,9 @@ body.sid-dock .app .side{display:none!important}`;
     if (a === "page") { page = Math.max(0, page + Number(d.v)); SX.renderAll(); return true; }
     if (a === "target") { target = Number(d.v); SX.renderAll(); return true; }
     if (a === "none") { picked.clear(); SX.renderAll(); return true; }
-    if (a === "apply") {
-      if (!picked.size) { SX.toast("ติ๊กเลือกนักเรียนก่อน", false); return true; }
-      const keys = [...picked], y = target;
-      SX.askText("ตั้งชั้นปี", `ตั้งนักเรียน ${keys.length} คนเป็น ${yearLabel(y)}?`, null, () => { act("setYear", { keys, year: y }); picked.clear(); SX.renderAll(); }, { ok: "ตั้งชั้นปี" });
-      return true;
-    }
+    if (a === "lock") { setLock(!lock); SX.renderAll(); return true; }
+    if (a === "undo") { if (X.undo) SX.askText("ย้อนกลับชั้นปี", `คืนชั้นปีเดิม: ${X.undo.text} ?`, null, () => act("undoYear", {}), { ok: "ย้อนกลับ" }); return true; }
+    if (a === "apply") { if (!lock) askYear(); return true; }
     if (a === "give") { SX.askText("แจกบัตร", `แจกบัตรนักเรียนให้ ${d.name} อีกใบ? (ถ้ามีบัตรอยู่แล้วจะไม่แจกซ้ำ)`, null, () => act("give", { key: d.key }), { ok: "แจกบัตร" }); return true; }
     if (a === "clear") { SX.askText("ลบรูปบนบัตร", `ลบรูปบนบัตรของ ${d.name}?`, null, () => act("clearPhoto", { key: d.key }), { ok: "ลบรูป", danger: true }); return true; }
     if (a === "giveAll") { SX.askText("แจกบัตร", "แจกบัตรให้ทุกคนที่ออนไลน์ มีบ้าน แต่ยังไม่เคยได้บัตร?", null, () => act("giveAll", {}), { ok: "แจกบัตร" }); return true; }

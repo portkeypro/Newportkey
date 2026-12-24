@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.0.4";
+const VERSION = "1.0.5";
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];

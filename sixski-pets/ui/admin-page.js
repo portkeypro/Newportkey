@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-pets v1.5.0: หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN (sixski-admin v1.9.0+)
+// sixski-pets v1.9.0 (เพิ่ม 🥚 ไข่ + สัตว์คู่ใจ) · v1.5.0: หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN (sixski-admin v1.9.0+)
 // แท็บ: 🐾 กำลังเลี้ยง · 🏡 ฟาร์ม (NPC + ชนิด/ราคา/เวลา) · 📍 เขตเลี้ยง · 🌿 สัตว์ป่า · ⚙️ ตั้งค่า
 // =====================================================================
 (() => {
@@ -13,17 +13,32 @@
   const STAGE = ["⏸ รอให้อาหาร รอบ 1", "🌱 กำลังโต", "⏸ รอให้อาหาร รอบ 2", "🌱 กำลังโต", "✅ โตแล้ว"];
   const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} น.` : ""}` : `${m} นาที`);
 
+  // v1.11.0 วาง ย้าย ลบ NPC ร้าน อยู่ที่หน้า 🏪 ร้านค้า (Portkey_Shop 1.7.0+) · หน้านี้เหลือชนิดและราคา
+  const center = () => !!(SX.shopCenter && SX.sees && SX.sees("shop"));
+  function takeOpen() {
+    const w = SX.openShop, n = w && w.ext === ID ? X.npcs.find((x) => x.id === w.id) : null;
+    if (!n) return;
+    SX.openShop = null; tab = "farm";
+    setTimeout(() => npcEdit({ ...n, buys: [...(n.buys || [])] }), 0);
+  }
   function tabs() {
     const T = [["raise", `🐾 กำลังเลี้ยง (${X.raising.length})`, P("petsManage")], ["farm", "🏡 ฟาร์ม", P("petsFarm")], ["zones", `📍 เขตเลี้ยง (${(X.zones || []).length})`, P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "raise";
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function raiseTab() {
     const rows = X.raising.map((r) => SX.row("", `<span class="ic">${icon(r)}</span>`, `${esc(r.th)} <span class="mu" style="font-weight:500">ของ [${esc(r.sid)}] ${esc(r.player)}</span>`,
       `${STAGE[r.stage] || ""} · ${r.pct}%${r.leftMin != null ? ` · ตายใน ${r.leftMin} นาที (🥕${r.food ? "✔" : "✖"} 💧${r.water ? "✔" : "✖"})` : ""}${r.out ? "" : " · ยังไม่โผล่"}`,
       `<button class="btn sm d" data-pt="kill" data-sid="${esc(r.sid)}">ลบ</button>`, false)).join("");
     return `<div class="sec"><span class="grow">ผู้เล่นออนไลน์ที่กำลังเลี้ยงสัตว์${X.offlineRaising > 0 ? ` · ออฟไลน์อีก ${X.offlineRaising} คน (เวลาหยุดนับ)` : ""}</span><button class="btn sm" data-pt="reload">↻</button></div>
+      ${compList()}
       ${rows || `<div class="empty">ยังไม่มีใครเลี้ยงสัตว์<br><span class="mu">ผู้เล่นซื้อลูกสัตว์ที่ NPC 🏡 แล้วคลิกขวาในกระเป๋า F5 > ปล่อยออกมาเลี้ยง</span></div>`}`;
+  }
+  function compList() {  // v1.9.0
+    const L = (X.comp && X.comp.list) || [];
+    if (!L.length) return "";
+    return `<div class="sec">🐾 สัตว์คู่ใจของผู้เล่นออนไลน์ (${L.length} · ทั้งหมด ${X.comp.total})</div>` + L.map((c) => SX.row("", `<span class="ic">${icon(c)}</span>`, `${esc(c.name)} <span class="mu" style="font-weight:500">ลูก${esc(c.th)} ของ [${esc(c.sid)}] ${esc(c.player)}</span>`,
+      `${esc(c.mood)} ${c.happy}% · 💞 Lv ${c.lv}${c.out ? "" : " · อยู่ในสมุด"}`, `<button class="btn sm d" data-pt="compKill" data-sid="${esc(c.sid)}">ลบ</button>`, false)).join("") + `<div class="sec">ลูกสัตว์ที่ซื้อมาเลี้ยงขาย</div>`;
   }
   function farmTab() {
     const npcRows = X.npcs.map((n) => SX.row("", `<span class="ic">${n.kind === "buyer" ? "💰" : "🏡"}</span>`, esc(n.name),
@@ -34,15 +49,40 @@
       <td>${SX.sw(s.on, `data-pt="spOn" data-sp="${esc(s.sp)}"`)}</td>
       ${["price", "growMin", "feedMin", "sell", "dropPrice", "weight"].map((k) => `<td><input class="in pt-num" type="number" min="0" step="${k === "weight" ? "0.1" : "1"}" value="${s[k]}" data-sp="${esc(s.sp)}" data-k="${k}"></td>`).join("")}</tr>`).join("");
     return `${X.bag ? "" : `<div class="pt-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1 · ร้านและไอเทมใช้ไม่ได้จนกว่าจะติดตั้ง</div>`}
-      <div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
+      ${center() ? "" : `<div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
       <div class="pt-chips"><span class="pt-chip on" data-pt="npcAdd" data-v="shop">＋ 🏡 ร้านขาย ตรงนี้</span><span class="pt-chip on" data-pt="npcAdd" data-v="buyer">＋ 💰 รับซื้อ ตรงนี้</span></div>
-      ${npcRows || `<div class="empty">ยังไม่มี NPC</div>`}
+      ${npcRows || `<div class="empty">ยังไม่มี NPC</div>`}`}
       <div class="sec h"><span class="grow">ชนิดที่ขาย · แก้ตัวเลขแล้วกดออกจากช่อง = บันทึก</span><button class="btn sm" data-pt="preset">⚡ ใช้ราคาแนะนำ</button></div>
       <div class="pt-tw"><table class="pt-t"><tr><th></th><th>ชนิด</th><th>ขาย</th><th>ราคา</th><th>โตใน (นาที)</th><th>ให้อาหารภายใน (นาที)</th><th>รับซื้อ</th><th title="ราคารับซื้อของดรอป 1 ชิ้น">ของดรอป</th><th>น้ำหนัก</th></tr>${spRows}</table></div>
       <div class="sec h">อาหาร / น้ำ (${esc(X.currency)})</div>
       ${SX.row('data-pt="price" data-v="foodPrice"', `<span class="ic">🥕</span>`, "ราคาอาหารสัตว์", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.foodPrice}</span><span class="ch">›</span>`)}
       ${SX.row('data-pt="price" data-v="waterPrice"', `<span class="ic">💧</span>`, "ราคาน้ำสะอาด", "ใช้ 1 ชิ้นต่อรอบ (2 รอบต่อตัว)", `<span class="v">${X.waterPrice}</span><span class="ch">›</span>`)}
-      ${dropRows()}`;
+      ${dropRows()}
+      ${compRows()}`;
+  }
+  // v1.9.0 🥚 ไข่สัตว์วิเศษ + สัตว์คู่ใจ
+  function compRows() {
+    const C = X.comp || {}, o = C.odds || {};
+    const r = (v, i, a, b, val) => SX.row(`data-pt="comp" data-v="${v}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${val}</span><span class="ch">›</span>`);
+    return `<div class="sec h">🥚 ไข่สัตว์วิเศษ + สัตว์คู่ใจ (ขายไม่ได้ · ผู้เล่นเปิดสมุดด้วย /petbook หรือปุ่ม ${esc(String((X.settings || {}).cardKey || "z").toUpperCase())})</div>
+      ${SX.row("", `<span class="ic">🥚</span>`, "ขายไข่ที่ร้าน 🏡", "ปิด = ซื้อไข่ไม่ได้ (ไข่ที่มีอยู่ยังฟักได้)", SX.sw(C.eggOn !== false, 'data-pt="compEgg"'), false)}
+      ${r("eggPrice", "💰", "ราคาไข่", "", `${C.eggPrice} ${esc(X.currency)}`)}
+      ${r("medPrice", "💊", "ราคายารักษาสัตว์", "ใช้ตอนป่วย · กลับมา 30%", `${C.medPrice} ${esc(X.currency)}`)}
+      ${r("odds:Puffskein", "🟣", "โอกาสได้พัฟสกีน", "น้ำหนักสุ่ม (รวมกันไม่ต้องเท่า 100)", `${o.Puffskein || 0}`)}
+      ${r("odds:Mooncalf", "🌙", "โอกาสได้มูนคาล์ฟ", "", `${o.Mooncalf || 0}`)}
+      ${r("odds:Niffler", "🦡", "โอกาสได้นิฟเฟลอร์", "", `${o.Niffler || 0}`)}
+      ${r("maxComp", "🐾", "เก็บสัตว์คู่ใจได้สูงสุด", "เก็บในสมุด พาออกมาเดินได้ทีละตัว", `${C.maxComp ?? 3} ตัว`)}
+      ${r("hatchMin", "⏳", "เวลาฟักไข่", "นับเฉพาะตอนเจ้าของออนไลน์ · 0 = ฟักได้ทันที", `${C.hatchMin ?? 30} นาที`)}
+      ${r("gFeed", "🥕", "หลอดอิ่มลดต่อชั่วโมง", "ดูแลเป็นหลอด กดได้ไม่จำกัด", `${C.gFeed ?? 60}%`)}
+      ${r("gPlay", "🎾", "หลอดสนุกลดต่อชั่วโมง", "", `${C.gPlay ?? 40}%`)}
+      ${r("gBrush", "🪮", "หลอดสะอาดลดต่อชั่วโมง", "", `${C.gBrush ?? 20}%`)}
+      ${r("careAdd", "➕", "กดดูแล 1 ครั้ง เพิ่มหลอด", "", `${C.careAdd ?? 20}%`)}
+      ${r("bandLo", "⬇️", "ช่วงพอดี ต่ำสุด", "ต่ำกว่านี้ = ความสุขลด", `${C.bandLo ?? 40}%`)}
+      ${r("bandHi", "⬆️", "ช่วงพอดี สูงสุด", "เกินนี้ = ความสุขลด และไม่ได้ความผูกพัน", `${C.bandHi ?? 80}%`)}
+      ${r("happyUp", "😊", "ความสุขขึ้นต่อชั่วโมง", "เมื่อ 3 หลอดอยู่ในช่วงพอดี", `${C.happyUp ?? 10}%`)}
+      ${r("happyDown", "😟", "ความสุขลดต่อชั่วโมง ต่อหลอดที่หลุดช่วง", "พัฟสกีนลดช้ากว่า 25%", `${C.happyDown ?? 5}%`)}
+      ${r("dieMin", "💀", "ความสุข 0% นานเท่านี้ = ตาย", "", `${C.dieMin} นาที`)}
+      ${r("dropMin", "🎁", "หาของมาให้ทุก", "ตอนพาออกมาเดินด้วย · เก็บค้างได้ 3 ชิ้น", `${C.dropMin} นาที`)}`;
   }
   // v1.7.0 🎁 ของดรอประหว่างเลี้ยง
   function dropRows() {
@@ -66,8 +106,8 @@
   }
   function zoneEdit(z) {
     SX.openSheet(`<h4>📍 แก้เขตเลี้ยงสัตว์</h4>
-      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:#8d8d94">${esc(z.name)}</small></div><span class="ch">›</span></div>
-      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:#8d8d94">${z.r} ม.</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(z.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:var(--t8d8d94, #8d8d94)">${z.r} ม.</small></div><span class="ch">›</span></div>
       <div class="op" data-pick="here"><div>📍 ย้ายกลางเขตมาตรงที่ฉันยืน</div></div>
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -107,6 +147,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    takeOpen();
     const warn = X.api ? "" : `<div class="pt-warn">⚠️ เซิร์ฟไม่มีระบบสัตว์ (Beast) ของ ArcaneMP: เรียกสัตว์ออกมาไม่ได้</div>`;
     return `<div class="pt">${warn}${tabs()}${tab === "farm" ? farmTab() : tab === "zones" ? zonesTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : raiseTab()}</div>`;
   }
@@ -115,7 +156,7 @@
     const looks = X.looks.map(([id, l]) => `<div class="op" data-pick="look:${esc(id)}"><div>${esc(l)}</div>${id === n.look ? '<span class="ck">✓</span>' : ""}</div>`).join("");
     const buys = n.kind === "buyer" ? `<h4 style="margin-top:12px">รับซื้อชนิด (ไม่เลือก = ทุกชนิด)</h4><div class="pt-grid">${X.species.map((s) => `<div class="pt-sp${n.buys && n.buys.includes(s.sp) ? " on" : ""}" data-pick="buy:${esc(s.sp)}"><span>${icon(s)}</span><b>${esc(s.th)}</b></div>`).join("")}</div>` : "";
     SX.openSheet(`<h4>${n.kind === "buyer" ? "💰" : "🏡"} แก้ NPC</h4>
-      <div class="op" data-pick="name"><div>ชื่อป้าย<small style="display:block;color:#8d8d94">${esc(n.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="name"><div>ชื่อป้าย<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(n.name)}</small></div><span class="ch">›</span></div>
       <div class="op" data-pick="here"><div>📍 ย้ายมาตรงที่ฉันยืน</div></div>
       <h4 style="margin-top:12px">หน้าตา NPC</h4><div style="max-height:180px;overflow-y:auto">${looks}</div>${buys}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
@@ -132,6 +173,15 @@
     const d = el.dataset, a = d.pt;
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "reload") { SX.get(ID); return true; }
+    if (a === "compKill") { SX.askText("ลบสัตว์คู่ใจ", "ลบถาวร ผู้เล่นจะไม่ได้อะไรคืน?", null, () => act("compKill", { sid: d.sid }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "compEgg") { act("compCfg", { eggOn: !(X.comp && X.comp.eggOn !== false) }); return true; }
+    if (a === "comp") {
+      const C = X.comp || {};
+      if (d.v.startsWith("odds:")) { const sp = d.v.slice(5); askNum("โอกาส (น้ำหนักสุ่ม)", (C.odds || {})[sp] || 0, "", 0, 100, (n) => act("compCfg", { odds: { [sp]: n } })); return true; }
+      const L = { eggPrice: ["ราคาไข่", "", 0, 1e7], medPrice: ["ราคายา", "", 0, 1e7], maxComp: ["เก็บสัตว์คู่ใจได้สูงสุด", "ตัว", 1, 10], hatchMin: ["เวลาฟักไข่", "นาที", 0, 1440], gFeed: ["หลอดอิ่มลดต่อชั่วโมง", "%", 0, 600], gPlay: ["หลอดสนุกลดต่อชั่วโมง", "%", 0, 600], gBrush: ["หลอดสะอาดลดต่อชั่วโมง", "%", 0, 600], careAdd: ["กดดูแล 1 ครั้ง เพิ่มหลอด", "%", 1, 100], bandLo: ["ช่วงพอดี ต่ำสุด", "%", 0, 99], bandHi: ["ช่วงพอดี สูงสุด", "%", 1, 100], happyUp: ["ความสุขขึ้นต่อชั่วโมง", "%", 0, 100], happyDown: ["ความสุขลดต่อชั่วโมง ต่อหลอดที่หลุดช่วง", "%", 0, 100], dieMin: ["ความสุข 0% นานเท่านี้ = ตาย", "นาที", 1, 1440], dropMin: ["หาของมาให้ทุก", "นาที", 1, 1440] }[d.v];
+      if (L) askNum(L[0], C[d.v], L[1], L[2], L[3], (n) => act("compCfg", { [d.v]: n }));
+      return true;
+    }
     if (a === "kill") { SX.askText("ลบสัตว์ที่กำลังเลี้ยง", "ลบถาวร ผู้เล่นจะไม่ได้ของคืน?", null, () => act("kill", { sid: d.sid }), { ok: "ลบ", danger: true }); return true; }
     if (a === "npcAdd") { act("npcAdd", { kind: d.v }); return true; }
     if (a === "npcEdit") { const n = X.npcs.find((x) => x.id === d.id); if (n) npcEdit({ ...n, buys: [...(n.buys || [])] }); return true; }

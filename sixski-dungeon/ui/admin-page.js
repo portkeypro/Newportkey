@@ -65,7 +65,7 @@
   }
   function mobSheet(d, sid) {
     const boss = sid === "boss", s = boss ? d.boss : d.spawns.find((x) => x.id === sid); if (!s) return;
-    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}<small style="display:block;color:#8d8d94">${b}</small></div><span class="ch">›</span></div>`;
+    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}<small style="display:block;color:var(--t8d8d94, #8d8d94)">${b}</small></div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>${boss ? "👑 ตั้งค่าบอส" : "👾 ตั้งค่าจุดเกิด"}</h4>
       ${boss ? op("name", "ชื่อบอส (ป้ายลอย)", esc(s.name || "บอส")) : ""}
       ${op("enemy", "ชนิดมอน", esc(s.enemy))}
@@ -89,7 +89,7 @@
     const drops = (s.drops || []).map((x) => ({ ...x }));
     const save = () => act("dropSet", { id: d.id, spawn: sid, drops });
     SX.openSheet(`<h4>🎁 ของดรอป · ${esc(boss ? s.name || "บอส" : s.enemy)}</h4><p>ทอยทีละรายการ · ได้แล้วสุ่มว่าใครได้ตามดาเมจ · ${X.settings.groundOn !== false ? "หล่นลงพื้น เจ้าของกด F เก็บเข้ากระเป๋า F5" : "เข้ากระเป๋า F5"}</p>
-      ${drops.map((x, i) => `<div class="op" data-pick="e:${i}"><div>${esc(itemName(x.item))}<small style="display:block;color:#8d8d94">×${x.min === x.max ? x.min : `${x.min}–${x.max}`} · โอกาส ${x.chance}%</small></div><span class="ch">✎</span></div>`).join("") || (() => { const def = X.settings.autoLoot !== false && (X.lootDefaults || {})[s.enemy]; return def && def.length ? `<div class="empty">ยังไม่ได้ตั้งเอง · ใช้ของดรอปเริ่มต้น: ${def.map((x) => `${esc(itemName(x.item))} ×${x.min === x.max ? x.min : `${x.min}–${x.max}`} (${x.chance}%)`).join(" · ")}<br><small>เพิ่มของดรอปเอง = ไม่ใช้ค่าเริ่มต้น</small></div>` : `<div class="empty">ยังไม่มีของดรอป</div>`; })()}
+      ${drops.map((x, i) => `<div class="op" data-pick="e:${i}"><div>${esc(itemName(x.item))}<small style="display:block;color:var(--t8d8d94, #8d8d94)">×${x.min === x.max ? x.min : `${x.min}–${x.max}`} · โอกาส ${x.chance}%</small></div><span class="ch">✎</span></div>`).join("") || (() => { const def = X.settings.autoLoot !== false && (X.lootDefaults || {})[s.enemy]; return def && def.length ? `<div class="empty">ยังไม่ได้ตั้งเอง · ใช้ของดรอปเริ่มต้น: ${def.map((x) => `${esc(itemName(x.item))} ×${x.min === x.max ? x.min : `${x.min}–${x.max}`} (${x.chance}%)`).join(" · ")}<br><small>เพิ่มของดรอปเอง = ไม่ใช้ค่าเริ่มต้น</small></div>` : `<div class="empty">ยังไม่มีของดรอป</div>`; })()}
       ${drops.length < 20 ? `<div class="op" data-pick="add"><div>＋ เพิ่มของดรอป</div></div>` : ""}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -114,11 +114,11 @@
     });
   }
   function editSheet(d) {
-    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}<small style="display:block;color:#8d8d94">${b}</small></div><span class="ch">›</span></div>`;
+    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}<small style="display:block;color:var(--t8d8d94, #8d8d94)">${b}</small></div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>⚔️ ตั้งค่าดันเจียน</h4>
       ${op("name", "ชื่อ", esc(d.name))}${op("icon", "ไอคอน", esc(d.icon || "⚔️"))}
       ${op("radiusM", "รัศมีเขตดันเจียน", `${d.radiusM} ม.`)}${op("minLevel", "เลเวลขั้นต่ำ", d.minLevel ? `Lv ${d.minLevel}+ (ต่ำกว่านี้: ไม่ได้ EXP/ของดรอป · กด F เข้าไม่ได้)` : "ไม่จำกัด")}
-      <div class="op" data-pick="on"><div>เปิดใช้งาน<small style="display:block;color:#8d8d94">ปิด = ล้างมอน + ซ่อนป้ายทางเข้า</small></div>${SX.sw(d.on !== false, "")}</div>
+      <div class="op" data-pick="on"><div>เปิดใช้งาน<small style="display:block;color:var(--t8d8d94, #8d8d94)">ปิด = ล้างมอน + ซ่อนป้ายทางเข้า</small></div>${SX.sw(d.on !== false, "")}</div>
       ${op("center", "📍 ย้ายจุดกลางเขตมาตรงที่ฉันยืน", "")}${op("start", "🚩 จุดเริ่ม (ที่ทางเข้าวาร์ปมา) = ตรงที่ฉันยืน", "")}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -202,7 +202,7 @@
       ${pts || `<div class="empty">ยังไม่มี</div>`}`;
   }
   function gdSheet(g) {
-    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:#8d8d94">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
+    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:var(--t8d8d94, #8d8d94)">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>🏰 ${esc(g.name)}</h4><p>${esc(g.region)} · ชื่อในเกม <code>${esc(g.tag)}</code><br>มอน (จากเว็บ): ${esc(g.enemies)}<br>มอนที่จะใส่ให้: ${g.mobs.length ? g.mobs.map(esc).join(", ") : "—"}</p>
       ${op("go", "🚪 วาร์ปไปหน้าทางเข้า (ด้วยชื่อ)", "เกมโหลดแผนที่ใหม่แล้วพาไปยืนหน้าประตู · ใช้ออกจากในถ้ำได้ด้วย")}
       ${g.inner ? op("goin", "🕳️ วาร์ปเข้าข้างในถ้ำ (ทดลอง)", "โหลดแผนที่ข้างในของดันเจียนนี้ · เข้าแล้วกด ⚔️ สร้างดันเจียน ตรงห้องที่ต้องการ") : ""}
@@ -224,7 +224,7 @@
     });
   }
   function ptSheet(x) {
-    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:#8d8d94">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
+    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:var(--t8d8d94, #8d8d94)">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>📌 ${esc(x.name)}</h4><p>${xyz(x)} · ทิศ ${Math.round(x.yaw || 0)}° · ${esc(x.areaId || "")}<br>จดโดย ${esc(x.by || "?")}</p>
       ${op("go", "📍 วาร์ปไป", "")}${op("create", "⚔️ สร้างดันเจียนที่จุดนี้", "")}${op("copy", "📋 ดู / คัดลอกพิกัด", "")}${op("del", "🗑 ลบจุดนี้", "")}
       <div class="ba"><button class="btn p" data-cancel>ปิด</button></div>`, (v) => {
@@ -237,7 +237,7 @@
     });
   }
   function showText(t) {
-    SX.openSheet(`<h4>📋 คัดลอก</h4><p>คลิกในกล่องแล้วกด Ctrl+A, Ctrl+C</p><textarea id="dg-copy" readonly style="width:100%;height:220px;background:#111;color:#eee;border:1px solid #333;border-radius:8px;padding:8px;font-family:Consolas,monospace;font-size:12px">${esc(t)}</textarea><div class="ba"><button class="btn p" data-cancel>ปิด</button></div>`, () => false);
+    SX.openSheet(`<h4>📋 คัดลอก</h4><p>คลิกในกล่องแล้วกด Ctrl+A, Ctrl+C</p><textarea id="dg-copy" readonly style="width:100%;height:220px;background:var(--c111, #111);color:var(--teee, #eee);border:1px solid var(--c333, #333);border-radius:8px;padding:8px;font-family:Consolas,monospace;font-size:12px">${esc(t)}</textarea><div class="ba"><button class="btn p" data-cancel>ปิด</button></div>`, () => false);
     setTimeout(() => { const el = document.getElementById("dg-copy"); if (el) { el.focus(); el.select(); try { document.execCommand("copy"); SX.toast("คัดลอกแล้ว"); } catch { /* */ } } }, 50);
   }
   function exportAll() {

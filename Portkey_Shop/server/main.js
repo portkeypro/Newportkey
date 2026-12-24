@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -190,7 +190,7 @@ const acctKey = (player) => { try { return bag().accountKey(player); } catch { r
 function images() { try { return (bag() && bag().images()) || []; } catch { return []; } }
 const imageInLib = (rel, cat) => images().some((x) => x.path === rel && (!cat || x.cat === cat));
 const IMG_BASE = `/${BAG}/ui/`;
-const imgUrl = (p) => (!p || /^(https?:|\/|data:)/.test(p) ? p || "" : IMG_BASE + p);
+const imgUrl = (p) => (!p || /^(https?:|fw:|\/|data:)/.test(p) ? p || "" : IMG_BASE + p);
 function soldBook(player) {
   const k = acctKey(player);
   let b = soldData[k];

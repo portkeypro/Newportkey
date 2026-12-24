@@ -11,9 +11,9 @@
   const P = (k) => !!(X && X.perms && X.perms[k]);
 
   function tabs() {
-    const T = [["players", "👥 ผู้เล่น", P("skillsGrant")], ["scroll", "📜 คัมภีร์", P("skillsScroll")], ["settings", "⚙️ ตั้งค่า", P("skillsSettings")], ["snap", "💾 บันทึกค่า", !!(X && X.head)]].filter((t) => t[2]);
+    const T = [["players", "👥 ผู้เล่น", P("skillsGrant")], ["scroll", "📜 คัมภีร์", P("skillsScroll") && !(SX.sees && SX.sees("give"))], ["settings", "⚙️ ตั้งค่า", P("skillsSettings")], ["snap", "💾 บันทึกค่า", !!(X && X.head)]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "players";
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sk="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sk="tab" data-v="${k}">${l}</button>`).join("")}</div>${SX.links && P("skillsScroll") ? SX.links([["give", "🎁 แจกคัมภีร์", "scroll"]]) : ""}`;
   }
   function playerPicker() {
     const rows = X.players.map((p) => `<span class="sk-chip${String(p.sid) === String(sid) ? " on" : ""}" data-sk="pick" data-v="${esc(p.sid)}">[${esc(p.sid)}] ${esc(p.char || p.name)}${p.lv != null ? ` · Lv ${p.lv}` : ""}</span>`).join("");

@@ -127,5 +127,60 @@ test("admin-page.js: ตั้งโอกาสของดี / ของห�
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   assert.ok(s.includes('act("dropCfg", { good: n })') && s.includes('act("dropCfg", { rare: n })'));
 });
+// v1.9.0 📖 สมุดสัตว์เลี้ยง
+test("book.html: สคริปต์ไม่มี syntax error · รูปที่ใช้มีครบใน ui/book", () => {
+  const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8");
+  new vm.Script(scriptOf("book/book.html"), { filename: "book.html" });
+  const used = new Set([...h.matchAll(/["'(`]([a-z_]+\.webp)/g)].map((m) => m[1]));
+  for (const f of ["cover.webp", "list.webp", "hatch.webp", "detail_puffskein.webp", "detail_mooncalf.webp", "detail_niffler.webp", "history.webp", "portrait_bg.webp"]) assert.ok(used.has(f), f);
+  for (const f of used) assert.ok(fs.existsSync(path.join(UI, "book", f)), `ไม่มีไฟล์ ${f}`);
+  for (const sp of ["puffskein", "mooncalf", "niffler"]) assert.ok(fs.existsSync(path.join(UI, "book", `card_${sp}.webp`)), sp);
+});
+test("book.html: ปุ่มดูแลส่งไปเซิร์ฟ · ฟักไข่รอเซิร์ฟสุ่ม · ไม่ใช้ prompt / ฟอนต์จากเน็ต · กันโค้ดแปลกในชื่อ", () => {
+  const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
+  for (const b of ["feed", "play", "brush", "collect", "toggle", "release", "med"]) assert.ok(h.includes(`B("${b}"`), b);
+  assert.ok(js.includes('send("start")') && js.includes('onEv("book:live"') && !js.includes("mock") && !h.includes('id="demo"'));
+  assert.ok(js.includes('send("hatch")') && js.includes('onEv("book:hatch"') && js.includes('send("name", { name: v })'));
+  assert.ok(!/prompt\(|confirm\(|alert\(/.test(js)); assert.ok(!h.includes("fonts.googleapis"));
+  assert.ok(js.includes("${esc(c.name)}") && !/\$\{c\.name\}<|>\$\{c\.name\}/.test(js));
+  assert.ok(js.includes('callEvent("book:ready"'));
+});
+test("hud.html: ปุ่ม 📖 สมุด · shop.html: แถวไข่ / ยา", () => {
+  assert.ok(fs.readFileSync(path.join(UI, "hud.html"), "utf8").includes('data-a="book"'));
+  const sh = fs.readFileSync(path.join(UI, "shop.html"), "utf8"); assert.ok(sh.includes('["egg", "ไข่สัตว์วิเศษ"') && sh.includes('["med", "ยารักษาสัตว์"'));
+});
+test("client/main.js: เปิดสมุด · ปุ่มสมุดผูก/ถอดตามแอดมิน · ปิดตอน resource หยุด", () => {
+  const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8");
+  new vm.Script(c);
+  assert.ok(c.includes('URL("book/book")') && c.includes('on("pets:book"') && c.includes('Events.emitServer("pets:bookAct", a)'));
+  assert.ok(c.includes("if (bookKey) bindKey(bookKey, toggleBook)") && c.includes("shopClose(); bookClose();"));
+});
+test("v1.9.1 client: ไข่มุมจอ (egg.html กดไม่ได้ ซ่อนตอนเปิดหน้าต่างอื่น) · สมุดเปิดค้างขออัปเดตทุก 15 วิ", () => {
+  const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8"), e = fs.readFileSync(path.join(UI, "egg.html"), "utf8");
+  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && shop === null && !hudInteractive && !otherUi"));
+  assert.ok(c.includes('{ type: "live" }') && c.includes('Web.emit(book, "book:live"'));
+  assert.ok(e.includes("pointer-events:none") && e.includes("book/egg_wing.webp") && fs.existsSync(path.join(UI, "book", "egg_wing.webp")));
+});
+test("v1.9.2 book.html: ปุ่มใสเต็มกรอบรูปปุ่ม (เดิมขนาด 0 กดไม่ได้) · เก็บของกดได้ตลอด ไม่มีของ = บอกเวลา", () => {
+  const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
+  const css = (h.match(/\.hsb\{[^}]*\}/) || [""])[0];
+  assert.ok(/width:100%/.test(css) && /height:100%/.test(css) && /display:block/.test(css), css);
+  assert.ok(!/B\("collect"[^\n]*!c\.stored\.length\)/.test(js), "เก็บของต้องไม่ disabled");
+  assert.ok(js.includes('t === "collect" && D.comp && !(D.comp.stored || []).length') && js.includes("D.comp.nextDropMin"));
+});
+test("v1.10.0 book.html: หลายตัว (◀ ▶ · กดรูปในหน้าสัตว์ของฉัน · ตัวในสมุดกดพาออกมา = pick) · โอกาสจริงในหน้าฟักไข่", () => {
+  const js = scriptOf("book/book.html");
+  assert.ok(js.includes('data-vi="-1"') && js.includes('data-vi="1"') && js.includes("data-pv=") && js.includes('send("pick", { i })'));
+  assert.ok(js.includes('send("release", { confirm: c.name, i })') && js.includes("D.full") && js.includes("(D.odds || []).map"));
+  assert.ok(fs.readFileSync(path.join(UI, "admin-page.js"), "utf8").includes('r("maxComp"'));
+});
+test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
+  for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);
+});
+test("admin-page.js: ตั้งค่าไข่ / สัตว์คู่ใจ + ลบสัตว์คู่ใจ", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
+  assert.ok(s.includes('act("compCfg", { odds: { [sp]: n } })') && s.includes('act("compKill", { sid: d.sid })'));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

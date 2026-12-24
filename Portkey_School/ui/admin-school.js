@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.4.3: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
+// Portkey_School v1.5.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
 //   📍 จุดลงทะเบียน · 📚 หลักสูตร · 🗓 ช่วงเปิดลง · 🎓 เลื่อนชั้น · 📋 ใครลงอะไร
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -12,7 +12,7 @@
   const yl = (y) => (Number(y) >= 8 ? "จบแล้ว" : `Year ${y}`);
   let X = null, tab = "pts", yr = 1, q = "";
 
-  const tabs = () => `<div class="tabs">${[["pts", "📍 จุดลงทะเบียน"], ["cur", "📚 หลักสูตร"], ["time", "🗓 ช่วงเปิดลง"], ["up", `🎓 เลื่อนชั้น${X.pending.length ? ` (${X.pending.length})` : ""}`], ["who", "📋 ใครลงอะไร"]]
+  const tabs = () => `${SX.links ? SX.links([["studenid", "🪪 ไปหน้าบัตรนักเรียน"]]) : ""}<div class="tabs">${[["pts", "📍 จุดลงทะเบียน"], ["cur", "📚 หลักสูตร"], ["time", "🗓 ช่วงเปิดลง"], ["up", `🎓 เลื่อนชั้น${X.pending.length ? ` (${X.pending.length})` : ""}`], ["who", "📋 ใครลงอะไร"]]
     .map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sch="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
 
@@ -75,7 +75,7 @@
         <label class="sch-ln"><input type="checkbox" id="sch-pp" ${P.needApprove ? "checked" : ""}> ต้องให้แอดมินกดอนุมัติก่อน</label>
         <label class="sch-ln"><input type="checkbox" id="sch-po" ${P.onlyOpen ? "checked" : ""}> เลื่อนได้เฉพาะช่วงเปิดลงทะเบียน</label>
         <div class="sch-row" style="justify-content:flex-end"><button class="btn p" data-sch="savePr">💾 บันทึก</button></div>
-        <div class="sch-mu">เลื่อนชั้นแล้วชั้นปีบนบัตรนักเรียนเปลี่ยนให้เอง · ปี 7 เลื่อนแล้วเป็น "จบแล้ว"${X.links.book ? "" : ` · <b style="color:#e3b93c">ยังไม่เจอสมุดเวทมนตร์ (Portkey_Book) ระหว่างนี้ทุกคำขอต้องรอแอดมินอนุมัติ</b>`}${X.links.studenid ? "" : ` · <b style="color:#e3b93c">ไม่เจอบัตรนักเรียน (Portkey_studenid 1.4.0+)</b>`}</div></div>
+        <div class="sch-mu">เลื่อนชั้นแล้วชั้นปีบนบัตรนักเรียนเปลี่ยนให้เอง · ปี 7 เลื่อนแล้วเป็น "จบแล้ว"${X.links.book ? "" : ` · <b style="color:var(--te3b93c, #e3b93c)">ยังไม่เจอสมุดเวทมนตร์ (Portkey_Book) ระหว่างนี้ทุกคำขอต้องรอแอดมินอนุมัติ</b>`}${X.links.studenid ? "" : ` · <b style="color:var(--te3b93c, #e3b93c)">ไม่เจอบัตรนักเรียน (Portkey_studenid 1.4.0+)</b>`}</div></div>
       <div class="sch-card"><div class="sch-h">รออนุมัติ ${X.pending.length} คน</div><table class="sch-t"><tr><th>นักเรียน</th><th>บ้าน</th><th>จาก → ไป</th><th></th></tr>${rows}</table></div>`;
   }
   function whoTab() {

@@ -16,14 +16,28 @@
   let X = null;                         // ข้อมูลจากเซิร์ฟ
   let sub = "shops", draft = null, reload = false, picker = null, pending = false, newKind = "", newName = "ร้านค้าป้าแมว";
   const KINDS = [["", "🛒 ร้านขายของ"], ["clothes", "👗 ร้านชุด"], ["wand", "🪄 ร้านไม้กายสิทธิ์"]];
+  // v1.7.0 ร้านของระบบอื่น: สร้าง ย้าย ลบ เปลี่ยนชื่อที่หน้านี้ · ร้านยังเป็นของระบบเดิม คำสั่งและสิทธิ์ตรวจที่ระบบนั้น · ราคาตั้งที่หน้าของระบบนั้น
+  SX.shopCenter = true;
+  const OTHER = [
+    { ext: "fishing", name: "🎣 ตกปลา", kinds: [["bait", "🪱 ร้านขายเหยื่อ"], ["fish", "🐟 ร้านรับซื้อปลา"], ["both", "🎣 ร้านตกปลา (เหยื่อ + รับซื้อ)"]],
+      ok: () => true, list: (d) => (d.shops || []).map((s) => ({ id: s.id, name: s.name, kind: s.type, d: s.d })),
+      add: (kind, name) => ["shopAdd", { type: kind, name }], move: (id) => ["shopEdit", { id, moveHere: true }], rename: (id, name) => ["shopEdit", { id, name }], del: (id) => ["shopDel", { id }], go: (id) => ["shopGo", { id }] },
+    { ext: "pets", name: "🐾 สัตว์เลี้ยง", kinds: [["shop", "🏡 ร้านขายสัตว์"], ["buyer", "💰 ร้านรับซื้อสัตว์"]],
+      ok: (d) => !!(d.perms && d.perms.petsFarm), list: (d) => (d.npcs || []).map((n) => ({ id: n.id, name: n.name, kind: n.kind === "buyer" ? "buyer" : "shop", d: n.d })),
+      add: (kind, name) => ["npcAdd", { kind, name }], move: (id) => ["npcSet", { id, here: true }], rename: (id, name) => ["npcSet", { id, name }], del: (id) => ["npcDel", { id }], go: (id) => ["npcGoto", { id }] },
+  ];
+  const others = () => { const E = (SX.S && SX.S.exts) || {}, D = (SX.S && SX.S.extData) || {}; return OTHER.filter((o) => E[o.ext] && D[o.ext] && o.ok(D[o.ext])).map((o) => ({ ...o, rows: o.list(D[o.ext]) })); };
+  const otherOf = (v) => { const [ext, kind] = String(v || "").split(":"); const o = kind ? others().find((x) => x.ext === ext) : null; return o && o.kinds.some(([k]) => k === kind) ? { o, kind } : null; };
+  const newKindOk = (v) => (otherOf(v) ? v : kindOk(v));
+  const farText = (d) => (d == null ? "คนละแผนที่" : `${Math.round(d)} ม.`);
   const kindOk = (v) => (KINDS.some(([k]) => k === v) ? v : "");
   const kindSel = (cur, attr, dis) => `<select ${attr} ${dis}>${KINDS.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   const kindNote = (k) => (k === "clothes" ? clothesNote() : k === "wand" ? wandNote() : "");
-  const wandNote = () => `<div class="muted">ร้านไม้กายสิทธิ์: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าไม้เลือกเจ้าของ (ตอบคำถาม › ได้ไม้) · มีไม้แล้วเปิดร้านสกินไม้ · ราคา คำถาม ทรงไม้ ด้าม ตั้งที่ Home › <b>🪄 ร้านไม้กายสิทธิ์</b>${X.schoolOk ? "" : ` · <span style="color:#e06b6b">ยังไม่พบ Portkey_School 1.4.0 (พิมพ์ restart Portkey_School)</span>`}</div>`;
-  const clothesNote = () => `<div class="muted">ร้านชุด: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าร้านชุด (ลองใส่ได้) · เลือกชุดที่ขายและราคาที่เมนูซ้าย <b>👗 ร้านชุด</b>${X.clothesOk ? "" : ` · <span style="color:#e06b6b">ยังไม่พบ Portkey_Clothes (พิมพ์ ensure Portkey_Clothes)</span>`}</div>`;
+  const wandNote = () => `<div class="muted">ร้านไม้กายสิทธิ์: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าไม้เลือกเจ้าของ (ตอบคำถาม › ได้ไม้) · มีไม้แล้วเปิดร้านสกินไม้ · ราคา คำถาม ทรงไม้ ด้าม ตั้งที่ Home › <b>🪄 ร้านไม้กายสิทธิ์</b>${X.schoolOk ? "" : ` · <span style="color:var(--te06b6b, #e06b6b)">ยังไม่พบ Portkey_School 1.4.0 (พิมพ์ restart Portkey_School)</span>`}</div>`;
+  const clothesNote = () => `<div class="muted">ร้านชุด: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าร้านชุด (ลองใส่ได้) · เลือกชุดที่ขายและราคาที่เมนูซ้าย <b>👗 ร้านชุด</b>${X.clothesOk ? "" : ` · <span style="color:var(--te06b6b, #e06b6b)">ยังไม่พบ Portkey_Clothes (พิมพ์ ensure Portkey_Clothes)</span>`}</div>`;
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const keyLabel = (k) => { k = String(k || ""); if (/^num(pad)?\d$/.test(k)) return "Num" + k.slice(-1); return k.charAt(0).toUpperCase() + k.slice(1); };
-  const U = (p) => (!p || /^(https?:|\/|data:)/.test(p) ? p : ((X && X.imgBase) || "/Portkey_Bag/ui/") + p);
+  const U = (p) => (!p || /^(https?:|fw:|\/|data:)/.test(p) ? p : ((X && X.imgBase) || "/Portkey_Bag/ui/") + p);
   const cat = () => (X && X.catalog) || {};
   // v1.5.0 ปุ่มหมวดกรองไอเท็ม (หมวดเดียวกับเมนูกระเป๋า) · "" = ทั้งหมด · แยกกล่องสินค้า / รับซื้อ
   const catF = { stock: "", buy: "" };
@@ -59,7 +73,7 @@
   }
   // v1.4.0 ร้านไม้กายสิทธิ์: NPC ตายตัวเป็นโอลิแวนเดอร์ · สร้างตัวที่เลือกไม่ได้ = บอกว่ายืนอยู่เป็นใคร
   function npcField(id, current, kind, disabled, now) {
-    const warn = now && now !== (kind === "wand" ? "GerboldOllivander" : current) ? `<div class="muted" style="color:#e3b93c">⚠️ เกมสร้าง ${esc(npcLabel(kind === "wand" ? "GerboldOllivander" : current))} ไม่ได้ ตอนนี้ใช้ ${esc(npcLabel(now))} ยืนแทน</div>` : "";
+    const warn = now && now !== (kind === "wand" ? "GerboldOllivander" : current) ? `<div class="muted" style="color:var(--te3b93c, #e3b93c)">⚠️ เกมสร้าง ${esc(npcLabel(kind === "wand" ? "GerboldOllivander" : current))} ไม่ได้ ตอนนี้ใช้ ${esc(npcLabel(now))} ยืนแทน</div>` : "";
     if (kind === "wand") return `<div class="muted" data-shop-npcfixed="1">🧙 Gerbold Ollivander (ร้านไม้กายสิทธิ์ใช้ตัวนี้เสมอ)</div>${warn}`;
     return npcSelect(id, current, disabled) + warn;
   }
@@ -120,17 +134,36 @@
   // =====================================================================
   // หน้า
   // =====================================================================
+  function newKindSel() {
+    const opt = (v, l) => `<option value="${v}" ${newKind === v ? "selected" : ""}>${l}</option>`;
+    return `<select id="shop-new-kind" data-shop-newkind="1">${P("shopManage") ? KINDS.map(([k, l]) => opt(k, l)).join("") : ""}${others().map((o) => o.kinds.map(([k, l]) => opt(`${o.ext}:${k}`, l)).join("")).join("")}</select>`;
+  }
+  function newShopBox() {
+    if (!P("shopManage") && !otherOf(newKind)) { const o = others()[0]; if (!o) return ""; newKind = `${o.ext}:${o.kinds[0][0]}`; }
+    if (newKind.includes(":") && !otherOf(newKind)) newKind = "";
+    const ot = otherOf(newKind), nameIn = `<div class="col"><label>ชื่อร้าน</label><input id="shop-new-name" maxlength="${ot ? 30 : 60}" value="${esc(newName)}"></div>`;
+    const kind = `<div class="col"><label>ระบบร้าน</label>${newKindSel()}</div>`;
+    if (ot) return `<div class="box"><h3>สร้างร้านใหม่</h3>${kind}${nameIn}
+      <div class="muted">ร้านจะขึ้นตรงที่คุณยืน (หันหน้าไปทางที่ลูกค้าจะเดินมา) · หน้าตา NPC และราคา ตั้งต่อได้ที่ปุ่ม ⚙️ ตั้งค่า</div>
+      <div class="row"><button class="btn" data-shop-onew="1">📍 สร้างร้านตรงที่ฉันยืน</button></div></div>`;
+    return `<div class="box"><h3>สร้างร้านใหม่</h3>${kind}
+          <div class="two">${nameIn}
+          <div class="col"><label>NPC คนขาย</label>${npcField("shop-new-npc", "AlbieWeekes", newKind, false, "")}</div></div>
+          ${kindNote(newKind)}
+          <div class="row"><button class="btn" data-shop-build="create">🎮 สร้างร้านในเกม (มีเงา NPC ให้ดู)</button></div></div>`;
+  }
+  function otherRows() {
+    return others().map((o) => o.rows.map((s) => { const at = `data-id="${esc(s.id)}" data-ext="${o.ext}"`;
+      return `<tr><td><b>${esc(s.name)}</b><div class="muted">${o.name} · ${farText(s.d)}</div></td><td>${(o.kinds.find(([k]) => k === s.kind) || [0, ""])[1]}</td>
+      <td class="shop-oa"><button class="btn" data-shop-oa="open" ${at} title="ราคา / รายละเอียด">⚙️ ตั้งค่า</button> <button class="btn alt" data-shop-oa="rename" ${at} title="เปลี่ยนชื่อ">✏️</button> <button class="btn alt" data-shop-oa="go" ${at} title="วาร์ปไปที่ร้าน">📍</button> <button class="btn alt" data-shop-oa="move" ${at} title="ย้ายมาตรงที่ฉันยืน">ย้ายมานี่</button> <button class="btn bad" data-shop-oa="del" ${at}>ลบ</button></td></tr>`; }).join("")).join("");
+  }
   function shopsPage() {
     if (draft) return shopPanel();
     const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "wand" ? "🪄 ร้านไม้กายสิทธิ์" : s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
       <td style="text-align:right"><button class="btn" data-shop-edit="${esc(s.id)}">แก้ไข</button></td></tr>`).join("");
     return `<div class="box"><h3>ร้านค้าทั้งหมด</h3>
-        <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
-      ${P("shopManage") ? `<div class="box"><h3>สร้างร้านใหม่</h3>
-          <div class="two"><div class="col"><label>ชื่อร้าน</label><input id="shop-new-name" value="${esc(newName)}"></div>
-          <div class="col"><label>NPC คนขาย</label>${npcField("shop-new-npc", "AlbieWeekes", newKind, false, "")}</div></div>
-          <div class="col"><label>ระบบร้าน</label>${kindSel(newKind, 'id="shop-new-kind" data-shop-newkind="1"', "")}</div>${kindNote(newKind)}
-          <div class="row"><button class="btn" data-shop-build="create">🎮 สร้างร้านในเกม (มีเงา NPC ให้ดู)</button></div></div>` : ""}`;
+        <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list + otherRows() || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
+      ${newShopBox()}`;
   }
   const addBtn = (k, label, list, cf = "") => { const free = !!freeItem(list, cf), none = !Object.keys(cat()).length;
     return `<div class="row"><button class="btn alt" data-shop-${k}="1" ${free ? "" : "disabled"}>${label}</button>${!free && !none ? `<span class="muted">${cf ? "ใส่ครบทุกไอเท็มในหมวดนี้แล้ว" : "ใส่ครบทุกไอเท็มแล้ว"}</span>` : ""}</div>`; };
@@ -251,6 +284,21 @@
       SX.toast(`${move ? "ย้ายร้าน" : "สร้างร้าน"}: เดินไปจุดที่ต้องการ กด ${keyLabel(k.add || "num0")} วาง · กด ${keyLabel(X.menuKey || "home")} ยกเลิก`);
       return true;
     }
+    if (d.shopOnew) {
+      const ot = otherOf(newKind), name = val("shop-new-name").trim();
+      if (ot) SX.act(ot.o.ext, ...ot.o.add(ot.kind, name));
+      return true;
+    }
+    if (d.shopOa) {
+      const o = others().find((x) => x.ext === d.ext), s = o && o.rows.find((x) => x.id === d.id); if (!s) return true;
+      const send = (a) => SX.act(o.ext, ...a);
+      if (d.shopOa === "open") { SX.openShop = { ext: o.ext, id: s.id }; SX.go(o.ext); }
+      if (d.shopOa === "go") send(o.go(s.id));
+      if (d.shopOa === "rename") SX.askText("ชื่อร้าน", "ไม่เกิน 30 ตัว", s.name, (t) => { if (!String(t || "").trim()) return false; send(o.rename(s.id, t)); }, { value: s.name, max: 30, ok: "บันทึก" });
+      if (d.shopOa === "move" && await confirmBox(`ย้ายร้าน ${s.name} มาตรงที่คุณยืน?`)) send(o.move(s.id));
+      if (d.shopOa === "del" && await confirmBox(`ลบร้าน ${s.name}? NPC จะหายไปด้วย`)) send(o.del(s.id));
+      return true;
+    }
     if (d.shopCatf !== undefined) { const i = d.shopCatf.indexOf(":"), box = d.shopCatf.slice(0, i), id = d.shopCatf.slice(i + 1); if (box in catF) { catF[box] = catF[box] === id ? "" : id; render(); } return true; }
     if (d.shopAddline) { const first = freeItem(draft.stock, catF.stock); if (!first) { SX.toast(Object.keys(cat()).length ? "ใส่ครบทุกไอเท็มแล้ว" : "ยังไม่มีไอเท็ม สร้างที่ 🎒 กระเป๋า › 📦 ไอเท็ม ก่อน", false); return true; } draft.stock.push({ itemId: first, price: 10, limited: false, qty: 0 }); render(); return true; }
     if (d.shopAddbuy) {
@@ -289,7 +337,7 @@
   function onChange(e) {
     const el = e.target;
     if (draft && el.dataset.shopKind) { draft.kind = kindOk(el.value); el.blur(); render(); return; }
-    if (el.dataset.shopNewkind) { newName = val("shop-new-name") || newName; newKind = kindOk(el.value); el.blur(); render(); return; }
+    if (el.dataset.shopNewkind) { newName = val("shop-new-name") || newName; newKind = newKindOk(el.value); el.blur(); render(); return; }
     if (draft && el.dataset.shopSl) {
       const [i, k] = el.dataset.shopSl.split(":");
       draft.stock[Number(i)][k] = el.type === "checkbox" ? el.checked : (k === "itemId" ? el.value : Number(el.value));
@@ -309,6 +357,7 @@
 
   const inPage = (e) => !!(e.target && e.target.closest && e.target.closest("#content") && SX.S.page === ID);
   SX.registerPage(ID, {
+    also: OTHER.map((o) => o.ext), draw: () => render(),
     render() { return pageHtml(); },
     click(e) { if (!inPage(e)) return false; const b = e.target.closest && e.target.closest("button"); if (!b || !Object.keys(b.dataset).some((k) => k.startsWith("shop"))) return false; onClick(e); return true; },
     input(e) { if (!inPage(e)) return false; onInput(e); return true; },

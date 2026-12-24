@@ -127,7 +127,7 @@
     const hasPanel = exts.some((x) => x.playerPanel);
     return [
       ...extTabs,
-      { id: "players", label: "👥 ผู้เล่น", show: () => hasPanel && (P("viewBag") || P("money") || P("items")), render: playersPage },
+      { id: "players", label: "👥 ผู้เล่น", show: () => hasPanel && !(SX.sees && SX.sees("give")) && (P("viewBag") || P("money") || P("items")), render: playersPage },
       { id: "settings", label: "⚙️ ตั้งค่า", subs: extSettings, show: () => true },
     ];
   }

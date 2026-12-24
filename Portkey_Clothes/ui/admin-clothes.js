@@ -12,7 +12,7 @@
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d || {});
   let X = null, tab = "shop", shopId = "", find = "", dock = false, draft = null;
-  let yYear = 1, yHouse = "", yPick = null;   // แท็บชุดประจำปี: ปี / บ้าน ("" = ทุกบ้าน) ที่กำลังแก้ · ช่องที่กำลังเลือก
+  let yYear = 1, yHouse = "", yG = "", yPick = null;   // แท็บชุดประจำปี: ปี / บ้าน ("" = ทุกบ้าน) ที่กำลังแก้ · ช่องที่กำลังเลือก
   // หน้าต่างหดชิดขวา: เลือกชุดแล้วเห็นตัวละครที่ใส่ชุดนั้นไปด้วย
   const st = document.createElement("style");
   st.textContent = `body.pkc-dock .app{position:fixed!important;left:auto!important;right:16px!important;top:50%!important;transform:translateY(-50%)!important;width:430px!important;max-width:40vw!important;height:auto!important;max-height:86vh!important;grid-template-columns:1fr!important}
@@ -66,8 +66,11 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     document.body.classList.toggle("pkc-dock", dock);
     act("fitView", { on: dock });   // ขยายกลับ = เซิร์ฟคืนชุดเดิมให้
   }
-  setInterval(() => { if (gp && SX.S.page !== ID) gpClose(); }, 500);
-  setInterval(() => { if (dock && (SX.S.page !== ID || (tab !== "shop" && tab !== "year" && tab !== "fly"))) setDock(false); }, 300);
+  // v1.6.0 ชุดประจำปีย้ายไปหน้า 🎓 ชุดนักเรียน (sixski-admin 1.14.0+) หน้านั้นเรียกส่วนนี้ไปวาด · เมนูรุ่นเก่ายังเป็นแท็บในหน้านี้
+  const FIT = SX.fit || null;
+  const fitOpen = () => SX.S.page === "fit" && !!FIT && FIT.part === "clothes";
+  setInterval(() => { if (gp && SX.S.page !== ID && !fitOpen()) gpClose(); }, 500);
+  setInterval(() => { if (dock && !fitOpen() && (SX.S.page !== ID || (tab !== "shop" && tab !== "year" && tab !== "fly"))) setDock(false); }, 300);
   function tryGear(id) {
     if (!id) return;
     if (!dock) setDock(true);
@@ -151,7 +154,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   const myG = () => (X && X.myG === "F" ? "F" : "M");
   function gearFor(slot) {
     const all = ((X && X.gear) || {})[slot] || [], hid = new Set(((X && X.hidden) || {})[myG()] || []), q = find.trim().toLowerCase();
-    const sold = new Set(tab === "shop" ? ((curShop() || {}).lines || []).map((x) => x.id) : []);
+    const sold = new Set(tab === "shop" && !fitOpen() ? ((curShop() || {}).lines || []).map((x) => x.id) : []);
     return all.filter((x) => !hid.has(x) && !sold.has(x) && (!q || x.toLowerCase().includes(q)));
   }
   // ของตกแต่งที่ยังไม่ได้วางขายในร้านนี้ ตามเพศที่ลองอยู่ (พิมพ์ค้น = เห็นทั้งสองเพศ) · ค้นได้ทั้งชื่อไทยและรหัส
@@ -226,20 +229,31 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   // =====================================================================
   // แท็บ 🎓 ชุดประจำปี: เลือกปี › บ้าน (ทุกบ้าน = ใช้กับทุกบ้าน · บ้าน = ทับเฉพาะช่องที่ตั้ง) › ตั้งทีละช่อง
   // =====================================================================
+  // yG: "" = ชายและหญิงใช้เหมือนกัน · M / F = ทับเฉพาะเพศนั้น (เก็บแยกคีย์ เช่น "all:F")
+  const yKey = () => (yHouse || "all") + (yG ? ":" + yG : "");
+  const G_TH = { "": "ชายและหญิง", M: "ชาย", F: "หญิง" };
+  /** ช่องที่ไม่ได้ตั้งในชุดที่กำลังแก้ จะได้ของจากที่ไหน */
+  function yearFrom(slot) {
+    const keys = [];
+    if (yG && yHouse) keys.push([yHouse, `${houseTh(yHouse)} (ชายและหญิง)`], ["all:" + yG, `ทุกบ้าน (${G_TH[yG]})`]);
+    if (yHouse || yG) keys.push(["all", "ทุกบ้าน (ชายและหญิง)"]);
+    for (const [k, th] of keys) { const id = yearMap(yYear, k)[slot]; if (id) return { id, th }; }
+    return null;
+  }
   function yearMap(y, h) { const d = ((X && X.yearOutfits) || {})[String(y)] || {}; return d[h || "all"] || {}; }
-  function yearTab() {
+  function yearTab(inFit) {
     const out = [];
     if (!X.schoolOk) out.push(`<div class="pkc-tip off">ไม่พบ Portkey_School (ระบบลงทะเบียนเรียน) · ตั้งชุดไว้ก่อนได้ แต่จะยังไม่เข้าตู้และไม่เปลี่ยนชุดให้จนกว่าจะเปิด Portkey_School</div>`);
     out.push(`<div class="pkc-tip">ชุดของปีที่ผู้เล่นอยู่ <b>เข้าตู้เสื้อผ้าให้เอง</b> (ไม่ต้องซื้อ) · พอปีในบัตรนักเรียนเปลี่ยน (เลื่อนชั้น หรือแอดมินแก้) <b>ใส่ชุดประจำปีใหม่ให้ทันที</b> · ชุดปีเก่ายังอยู่ในตู้</div>`);
-    out.push(`<div class="tabs pkc-wrap">${(X.years || []).map(([y, th]) => { const n = Object.keys(yearMap(y)).length + HOUSES_OF().reduce((a, h) => a + Object.keys(yearMap(y, h)).length, 0); return `<button class="${yYear === y ? "on" : ""}" data-pkc="yy" data-v="${y}">🎓 ${esc(th)}${n ? ` (${n})` : ""}</button>`; }).join("")}</div>`);
-    out.push(`<div class="tabs pkc-wrap"><button class="${yHouse ? "" : "on"}" data-pkc="yh" data-v="">ทุกบ้าน</button>${(X.houses || []).map(([h, th]) => `<button class="${yHouse === h ? "on" : ""}" data-pkc="yh" data-v="${esc(h)}">${esc(th)}</button>`).join("")}</div>`);
+    if (!inFit) out.push(`<div class="tabs pkc-wrap">${(X.years || []).map(([y, th]) => { const n = Object.keys(yearMap(y)).length + HOUSES_OF().reduce((a, h) => a + Object.keys(yearMap(y, h)).length, 0); return `<button class="${yYear === y ? "on" : ""}" data-pkc="yy" data-v="${y}">🎓 ${esc(th)}${n ? ` (${n})` : ""}</button>`; }).join("")}</div>`);
+    if (!inFit) out.push(`<div class="tabs pkc-wrap"><button class="${yHouse ? "" : "on"}" data-pkc="yh" data-v="">ทุกบ้าน</button>${(X.houses || []).map(([h, th]) => `<button class="${yHouse === h ? "on" : ""}" data-pkc="yh" data-v="${esc(h)}">${esc(th)}</button>`).join("")}</div>`);
     out.push(fitBar());
-    const m = yearMap(yYear, yHouse), base = yearMap(yYear);
+    const m = yearMap(yYear, yKey());
     if (X.gear) out.push(`<div class="rw"><input id="pkc-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นรหัสชุด เช่น Gryf, Huff, Raven, Slyth, Basic" value="${esc(find)}" /></div>`);
-    out.push(`<div class="sec h"><span class="grow">ชุดประจำ${esc(yearTh(yYear))} · ${esc(yHouse ? houseTh(yHouse) : "ทุกบ้าน")}</span></div>`);
+    out.push(`<div class="sec h"><span class="grow">ชุดประจำ${esc(yearTh(yYear))} · ${esc(yHouse ? houseTh(yHouse) : "ทุกบ้าน")} · ${G_TH[yG]}</span></div>`);
     for (const s of X.slots || []) {
-      const id = m[s.id] || "", inherit = !id && yHouse && base[s.id] ? base[s.id] : "";
-      const sub = id ? esc(id) : inherit ? `ใช้ของทุกบ้าน: ${esc(inherit)}` : "ไม่ได้ตั้ง (ไม่เปลี่ยนช่องนี้)";
+      const id = m[s.id] || "", from = id ? null : yearFrom(s.id), inherit = from ? from.id : "";
+      const sub = id ? esc(id) : inherit ? `ใช้ของ ${esc(from.th)}: ${esc(inherit)}` : "ไม่ได้ตั้ง (ใช้ชุดพื้นฐานให้เอง)";
       const n = gearFor(s.id).length;
       const right = `<div class="pkc-acts">${id ? `<button class="btn sm" data-pkc="try" data-v="${esc(id)}">${X.trying === id ? "👁 ลองอยู่" : "👁"}</button>` : ""}<button class="btn sm" data-pkc="ypick" data-v="${esc(s.id)}" ${X.gear ? (n ? "" : "disabled") : ""}>${id ? "เปลี่ยน" : "เลือก"}</button>${X.gear ? "" : `<button class="btn sm" data-pkc="ytype" data-v="${esc(s.id)}">✏️ รหัส</button>`}${id ? `<button class="btn sm d" data-pkc="yclear" data-v="${esc(s.id)}">ล้าง</button>` : ""}</div>`;
       out.push(SX.row("", id || inherit ? pic(id || inherit, "") : `<span class="ic">${esc(s.icon)}</span>`, esc(s.th), sub, right, false));
@@ -355,8 +369,8 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     if (!P()) return `<div class="empty">คุณไม่มีสิทธิ์ในหน้านี้</div>`;
-    const T = [["shop", "👗 ชุดที่ขาย"], ["year", "🎓 ชุดประจำปี"], ["fly", "🧹 ชุดการบิน"], ["pt", "📍 ตู้ / ร้านตัดผม"], ["set", "⚙️ ตั้งค่า"]];
-    const tabs = `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pkc="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    const T = [["shop", "👗 ชุดที่ขาย"], ["year", "🎓 ชุดประจำปี"], ["fly", "🧹 ชุดการบิน"], ["pt", "📍 ตู้ / ร้านตัดผม"], ["set", "⚙️ ตั้งค่า"]].filter(([k]) => k !== "year" || !FIT);
+    const tabs = `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pkc="tab" data-v="${k}">${l}</button>`).join("")}</div>${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"], ["fit", "🎓 ชุดนักเรียน"]]) : ""}`;
     let body = "";
     try { body = tab === "pt" ? pointsTab() : tab === "set" ? settingsTab() : tab === "year" ? yearTab() : tab === "fly" ? flyTab() : shopTab(); } catch (e) { body = `<div class="empty">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
     return `<div class="pkc">${tabs}${body}</div>`;
@@ -414,11 +428,11 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     }
     if (a === "yy") { yYear = Number(d.v) || 1; SX.renderAll(); return true; }
     if (a === "yh") { yHouse = d.v || ""; SX.renderAll(); return true; }
-    if (a === "yclear") { act("yearSet", { year: yYear, house: yHouse, slot: d.v, id: "" }); return true; }
-    if (a === "ytype") { const slot = d.v; SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic", "", (v) => { if (v) act("yearSet", { year: yYear, house: yHouse, slot, id: v }); }, { max: 100, ok: "บันทึก" }); return true; }
+    if (a === "yclear") { act("yearSet", { year: yYear, house: yHouse, g: yG, slot: d.v, id: "" }); return true; }
+    if (a === "ytype") { const slot = d.v; SX.askText("ใส่รหัสชุด", "เช่น Outfit_001_Basic", "", (v) => { if (v) act("yearSet", { year: yYear, house: yHouse, g: yG, slot, id: v }); }, { max: 100, ok: "บันทึก" }); return true; }
     if (a === "ypick") {
-      const slot = d.v, hit = gearFor(slot).slice(0, 500), s = slotInfo(slot), cur = yearMap(yYear, yHouse)[slot] || "";
-      yPick = { year: yYear, house: yHouse, slot };
+      const slot = d.v, hit = gearFor(slot).slice(0, 500), s = slotInfo(slot), cur = yearMap(yYear, yKey())[slot] || "";
+      yPick = { year: yYear, house: yHouse, g: yG, slot };
       gpOpen(`ชุดประจำ${yearTh(yYear)} · ${s.th}${find.trim() ? ` (ค้น "${find.trim()}")` : ""} · ${hit.length} ชิ้น`, hit, cur, (v) => { const yp = yPick; yPick = null; if (yp) act("yearSet", { ...yp, id: v }); });
       return true;
     }
@@ -485,12 +499,18 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (t.id === "pkc-dprice" && draft) { draft.price = t.value; return true; }
     return false;
   }
-  SX.registerPage(ID, {
+  const page = {
     render, click, input,
     data(d) {
       X = d;
       if (draft && draft.editing && !((curShop() || {}).lines || []).some((x) => x.id === draft.id)) draft = null;
       return !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.closest && document.activeElement.closest(".pkc"));
     },
-  });
+  };
+  if (FIT) FIT.clothes = {
+    ok: P, ready: () => !!X, click, input,
+    count: (y) => Object.values(((X && X.yearOutfits) || {})[String(y)] || {}).reduce((n, m) => n + Object.keys(m).length, 0),
+    render(y, h, g) { yYear = y; yHouse = h; yG = g; return `<div class="pkc">${yearTab(true)}</div>`; },
+  };
+  SX.registerPage(ID, page);
 })();

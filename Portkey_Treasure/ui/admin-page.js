@@ -76,7 +76,7 @@
   function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!String(v).trim() || !Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
   function askName(title, cur, max, fn) { SX.askText(title, `ไม่เกิน ${max} ตัว`, cur, (t) => { if (!t.trim()) return false; fn(t.trim()); }, { value: cur, max, ok: "บันทึก" }); }
   function editSpot(s) {
-    const op = (k, l, v) => `<div class="op" data-pick="${k}"><div>${l}${v !== undefined ? `<small style="display:block;color:#8d8d94">${esc(v)}</small>` : ""}</div><span class="ch">›</span></div>`;
+    const op = (k, l, v) => `<div class="op" data-pick="${k}"><div>${l}${v !== undefined ? `<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(v)}</small>` : ""}</div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>📍 ${esc(s.name)}</h4>${op("name", "ชื่อ (แอดมินเห็นคนเดียว)", s.name)}${op("clue", "คำใบ้บนแผนที่", s.clue || "ยังไม่มี")}${op("type", "ใช้กับแผนที่", typeName(s.type))}${X.openWith === "spell" ? op("kind", "ชนิดหีบ", kindName(s.kind)) : ""}
       ${op("on", s.on ? "🚫 ปิดจุดนี้" : "✅ เปิดจุดนี้")}${op("here", "📍 ย้ายมาตรงที่ฉันยืน")}${op("test", "🧪 ลองเล่นจุดนี้ (ไม่ใช้แผนที่)")}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.4.3: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
+// Portkey_School v1.5.0: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
 //   v1.4.0 จุดร้าน + NPC ย้ายไป ADMIN › 🏪 ร้านค้า (ระบบร้าน = ร้านไม้กายสิทธิ์) · เปิดแบบไม้เลือกเจ้าของเสมอ
 //   📍 ร้าน · 🪄 ทรงไม้ · ✋ ด้าม (ชื่อ รหัส ราคา) · ⚙️ กติกา (ราคาไม้ เงิน/ไอเท็ม) · ❓ คำถาม · 👥 ใครมีไม้ + 🎁 แจกสกิน · 🔎 รหัสในเกม
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
@@ -10,18 +10,19 @@
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
   const $ = (id) => document.getElementById(id);
+  const center = () => !!(SX.sees && SX.sees("shop")), giver = () => !!(SX.sees && SX.sees("give"));   // v1.5.0 หน้ากลางของเมนู ADMIN
   let X = null, tab = "shop", sel = null, q = "", qsel = null;
   const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
   const cn = () => (X.rule.cur === "s" ? X.sName : X.gName);
   const listOf = () => (tab === "handles" ? X.handles : X.styles);
   const NEW = () => ({ key: "", name: "", price: 0, on: true, colors: [{ code: "", name: "", hex: "#6b4428" }] });
 
-  const tabs = () => `<div class="tabs">${[["shop", "📍 ร้าน"], ["styles", "🪄 ทรงไม้"], ["handles", "✋ ด้าม"], ["rule", "⚙️ กติกา"], ["quiz", `❓ คำถาม (${X.quiz.questions.length})`], ["own", `👥 ใครมีไม้ (${X.owners.length})`], ["ids", "🔎 รหัสในเกม"]]
-    .map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-wd="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+  const tabs = () => `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"], ["give", "🎁 แจกสกินไม้", "skin"]]) : ""}<div class="tabs">${[["shop", "📍 ร้าน"], ["styles", "🪄 ทรงไม้"], ["handles", "✋ ด้าม"], ["rule", "⚙️ กติกา"], ["quiz", `❓ คำถาม (${X.quiz.questions.length})`], ["own", `👥 ใครมีไม้ (${X.owners.length})`], ["ids", "🔎 รหัสในเกม"]]
+    .filter(([k]) => k !== "shop" || !center()).map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-wd="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   function shopTab() {
     const list = X.shops.map((n) => `<span class="sch-tag">🪄 ${esc(n)}</span>`).join(" ");
     return `<div class="sch-card"><div class="sch-h">ร้านไม้อยู่ในเมนูร้านค้าแล้ว</div>
-      <div class="sch-row">${X.shopOk ? list || `<span class="sch-mu">ยังไม่มีร้านไม้</span>` : `<b style="color:#e3b93c">ไม่พบ Portkey_Shop 1.3.0+</b>`}</div>
+      <div class="sch-row">${X.shopOk ? list || `<span class="sch-mu">ยังไม่มีร้านไม้</span>` : `<b style="color:var(--te3b93c, #e3b93c)">ไม่พบ Portkey_Shop 1.3.0+</b>`}</div>
       <div class="sch-mu">ตั้งร้าน: เมนู ADMIN › 🏪 ร้านค้า › สร้างร้านใหม่ › ระบบร้าน = <b>🪄 ร้านไม้กายสิทธิ์</b> แล้วกด 🎮 สร้างร้านในเกม (เลือก NPC และป้ายได้เหมือนร้านอื่น) · ผู้เล่นกด E ที่ NPC</div>
       <div class="sch-mu">ยังไม่มีร้านไม้ = ยังไม่ล็อกร่ายเวท (ไม่งั้นไม่มีใครได้ไม้) · ราคา คำถาม และกติกาตั้งที่แท็บ ⚙️ กติกา และ ❓ คำถาม</div></div>`;
   }
@@ -65,7 +66,7 @@
       <div class="sch-card"><div class="sch-h">กติกา</div>
       <div class="sch-mu">ต้องคัดสรรบ้านก่อนถึงจะเข้าร้านไม้ได้ · มีไม้ได้ 1 อันต่อตัวละคร · ตอบคำถามแล้วเปลี่ยนไม่ได้</div>
       <div class="sch-row"><span class="sch-lb">สุ่มคำถาม</span><input class="in" id="wd-draw" type="number" min="1" max="20" value="${esc(X.quiz.draw)}" style="width:70px"><span class="sch-mu">ข้อ จากคลัง ${X.quiz.questions.length} ข้อ</span></div>
-      <label class="sch-ln"><input type="checkbox" id="wd-lock" ${r.lockCast ? "checked" : ""}> ยังไม่มีไม้ = ร่ายเวทไม่ได้ (รวมคลิกซ้าย)${X.links.skills ? "" : ` <b style="color:#e3b93c">(ต้องใช้ Portkey_Skills 1.5.0+)</b>`}</label>
+      <label class="sch-ln"><input type="checkbox" id="wd-lock" ${r.lockCast ? "checked" : ""}> ยังไม่มีไม้ = ร่ายเวทไม่ได้ (รวมคลิกซ้าย)${X.links.skills ? "" : ` <b style="color:var(--te3b93c, #e3b93c)">(ต้องใช้ Portkey_Skills 1.5.0+)</b>`}</label>
       <label class="sch-ln"><input type="checkbox" id="wd-ne" ${r.needForEnroll ? "checked" : ""}> ต้องมีไม้ก่อนลงทะเบียนเรียน</label>
       <div class="sch-row" style="justify-content:flex-end"><button class="btn p" data-wd="saveRule">💾 บันทึก</button></div></div>`;
   }
@@ -85,14 +86,15 @@
     const rows = X.owners.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.wand)}${o.got ? "" : ` <span class="sch-tag">ยังไม่ได้รับไม้</span>`}${o.look ? `<div class="sch-mu">${o.skin ? "สกิน " : ""}${esc(o.look)}</div>` : ""}</td><td><button class="btn sm d" data-wd="take" data-key="${esc(o.key)}" data-name="${esc(o.name)}">ล้างผล</button></td></tr>`).join("")
       || `<tr><td colspan="3" class="sch-mu">ยังไม่มีใครมีไม้</td></tr>`;
     const all = (l) => l.flatMap((x) => x.colors.map((c) => opt(c.code, "", `${x.name} ${c.name}`))).join("");
-    return `<div class="sch-card"><div class="sch-h">🎁 แจกสกินไม้</div><div class="sch-row">
+    const give = giver() ? "" : `<div class="sch-card"><div class="sch-h">🎁 แจกสกินไม้</div><div class="sch-row">
       <select id="wd-g-key">${X.online.map((p) => opt(p.key, "", p.name)).join("") || opt("", "", "ไม่มีผู้เล่นออนไลน์")}</select><select id="wd-g-style">${all(X.styles)}</select><select id="wd-g-handle">${all(X.handles)}</select>
-      <button class="btn p" data-wd="give">🎁 ให้สกิน</button></div><div class="sch-mu">สกินเข้ากระเป๋าผู้เล่นทันที ไม่คิดเงิน</div></div>
-      <div class="sch-card"><table class="sch-t"><tr><th>นักเรียน</th><th>ไม้</th><th></th></tr>${rows}</table>
+      <button class="btn p" data-wd="give">🎁 ให้สกิน</button></div><div class="sch-mu">สกินเข้ากระเป๋าผู้เล่นทันที ไม่คิดเงิน</div></div>`;
+    return `${give}<div class="sch-card"><table class="sch-t"><tr><th>นักเรียน</th><th>ไม้</th><th></th></tr>${rows}</table>
       <div class="sch-mu">ล้างผล = ไม้หายจากกระเป๋า ผลที่ไม้เลือกถูกลบ และทำแบบทดสอบใหม่ได้ · สกินที่ซื้อไว้ยังอยู่ · ไม่คืนเงินอัตโนมัติ</div></div>`;
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    if (tab === "shop" && center()) tab = "styles";
     return `<div class="sch">${tabs()}${tab === "styles" || tab === "handles" ? partTab() : tab === "ids" ? idsTab() : tab === "rule" ? ruleTab() : tab === "quiz" ? quizTab() : tab === "own" ? ownTab() : shopTab()}</div>`;
   }
   function click(e) {
