@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.12.1";
+const VERSION = "1.12.2";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -92,6 +92,14 @@ const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catc
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
 const accOf = (p) => String((p && (p.accountId || p.nickname)) || "");
 const nameOf = (p) => String((p && p.nickname) || "ผู้เล่น");
+// v1.12.2 ชื่อตัวละคร (ชื่อ-นามสกุลในเกม) จาก hmp:character:loaded · ยังไม่มี = ชื่อผู้เล่น
+const charName = new Map();
+function nameFromCharacter(ch) {
+  if (!ch || typeof ch !== "object") return "";
+  const full = [ch.firstName || ch.firstname || ch.first_name, ch.middleName || ch.middlename || ch.middle_name, ch.lastName || ch.lastname || ch.last_name].filter(Boolean).join(" ");
+  return String(full || ch.name || ch.fullName || ch.displayName || "").trim().slice(0, 60);
+}
+const charNameOf = (p) => (p && charName.get(p.id)) || nameOf(p);
 const sidOf = (p) => { try { return host() ? host().sidOf(p) : p.id; } catch { return p.id; } };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
@@ -759,7 +767,7 @@ const speciesHelp = () => speciesList().map((s) => s.sp.toLowerCase()).join(", "
 function checkLines() {
   const list = speciesList(), miss = list.filter((s) => !s.img).map((s) => s.sp.toLowerCase());
   const missA = list.filter((s) => !fileImg(`pet_adult_${s.sp.toLowerCase()}`)).map((s) => s.sp.toLowerCase()), missF = [["food", FOOD_IMG()], ["water", WATER_IMG()]].filter((x) => !x[1]).map((x) => x[0]);
-  return [`sixski-pets v${VERSION} · Bag ${bag() ? "OK" : "MISSING"} · items ${itemsReady ? "OK" : "not ready"}`,
+  return [`sixski-pets v${VERSION} · Bag ${bag() ? "OK" : "MISSING"} · items ${itemsReady ? "OK" : "not ready"} · Admin page ${adminReg || "not registered yet"}${startErr.length ? ` · start error: ${startErr.join(" | ")}` : ""}`,
     `Pictures: ${list.length - miss.length}/${list.length}${miss.length ? ` - no picture: ${miss.join(", ")}` : ""}`,
     `Adult pictures: ${list.length - missA.length}/${list.length}${missA.length ? ` - no picture: ${missA.join(", ")}` : ""} · Food/water pictures: ${2 - missF.length}/2${missF.length ? ` - no picture: ${missF.join(", ")}` : ""}`];
 }
@@ -993,7 +1001,7 @@ function bookData(p) {
     comp, box, maxComp: compMax(), full: compCount(acc) >= compMax(), hatch: h ? (h.open ? { ...spOut(h.sp), ready: true } : { ready: hatchReady(h), left: Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000)), total: Math.max(1, Math.round(hatchNeed(h) / 60000)) }) : null,
     eggs: B ? B.count(p, ITEM_EGG) : 0, food: B ? B.count(p, ITEM_FOOD) : 0, med: B ? B.count(p, ITEM_MED) : 0,
     odds: (() => { const o = eggPool(p), t = o.reduce((a, [, w]) => a + w, 0) || 1; return o.map(([sp, w]) => ({ ...spOut(sp), w: Math.round((w / t) * 1000) / 10 })); })(),
-    year: yearOfP(p), byYear: farm.comp.byYear !== false, hatchMin: cfgN("hatchMin", 0, 1440, 30),
+    owner: charNameOf(p), year: yearOfP(p), byYear: farm.comp.byYear !== false, hatchMin: cfgN("hatchMin", 0, 1440, 30),
     species: EGG_SP.map((sp) => ({ ...spOut(sp), year: eggYear(sp), rare: (EGG_META[sp] || [1, 0])[1], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]], drop: DROPS[sp] ? dropName(sp, 0) : "", on: num((farm.comp.odds || {})[sp], 0, 100, 0) > 0 })),
     gameSnd: Object.fromEntries(Object.keys(EGG_SND0()).map((k) => [k, !!String((farm.comp.snd || {})[k] || "").trim()])),
     eggPrice: farm.comp.eggPrice, medPrice: farm.comp.medPrice, currency: B ? B.currency() : "ซิกเกิ้ล",
@@ -1139,7 +1147,7 @@ function compLine(p) {
   const acc = accOf(p);
   return `Companion: ${me} · companions ${compCount(acc)}/${compMax()}${(raise.box[acc] || []).length ? ` (in book: ${raise.box[acc].map((x) => x.name).join(", ")})` : ""} · last move ${reactLast.get(p.id) || "-"} · eggs ${B ? B.count(p, ITEM_EGG) : 0} · year ${yearOfP(p) || "?"}${farm.comp.byYear === false ? " (by year off)" : ""} · egg pool ${eggPool(p).map(([sp, w]) => `${sp.toLowerCase()} ${w}`).join("/")} · game sounds ${Object.entries(farm.comp.snd || {}).map(([k, v]) => `${k} ${v || "-"}`).join("/")} · last sound ${sndLast.get(p.id) || "-"} · book pictures ${BOOK_FILES.length - missB.length}/${BOOK_FILES.length}${missB.length ? ` (missing: ${missB.join(", ")})` : ""} · book key ${settings.bookKey || "none (/petbook)"} · hatch ${cfgN("hatchMin", 0, 1440, 30)} min · band ${band().join("-")}`;
 }
-const BOOK_FILES = ["book_closed.webp", "cover_fur.webp", "cover_fur_m.webp", "egg_nest.webp", "egg_wing.webp", ...EGG_SP.map((sp) => `sk_${sp.toLowerCase()}.webp`)];  // v1.12.0 สมุดพลิกหน้า
+const BOOK_FILES = ["book_closed.webp", "cover_fur.webp", "cover_fur_m.webp", "egg_nest.webp", "egg_wing.webp", "logo_hogwhat.webp", ...EGG_SP.map((sp) => `sk_${sp.toLowerCase()}.webp`)];  // v1.12.0 สมุดพลิกหน้า
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petbook") return;
   pushBook(player, true);
@@ -1164,7 +1172,12 @@ Events.onClient("pets:hello", (p) => {
   const r = recOf(p);
   if (r && !beasts.has(p.id)) setTimeout(() => { if (recOf(p) && !beasts.has(p.id)) { const e = spawnPet(p, recOf(p)); if (e) notify(p, e, false); else pushStatus(p); } }, 3000);
 });
-Events.on("playerDisconnect", (p) => { clearTimeout(afterT.get(p.id)); afterT.delete(p.id); unspawnPet(p); compUnspawn(p); spawnFail.delete(p.id); ready.delete(p.id); save("raise"); });
+Events.on("hmp:character:loaded", (payload) => {  // v1.12.2 ชื่อตัวละครขึ้นปกด้านในสมุด
+  const p = payload && typeof payload === "object" ? (payload.player || (payload.session && payload.session.player) || null) : null;
+  const n = nameFromCharacter(payload && payload.character);
+  if (p && n) charName.set(p.id, n);  // สมุดที่เปิดอยู่ได้ชื่อใหม่ตอนอัปเดตรอบถัดไป (ทุก 15 วิ)
+});
+Events.on("playerDisconnect", (p) => { charName.delete(p.id); clearTimeout(afterT.get(p.id)); afterT.delete(p.id); unspawnPet(p); compUnspawn(p); spawnFail.delete(p.id); ready.delete(p.id); save("raise"); });
 
 // ---------------------------------------------------------------------
 // หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN
@@ -1364,15 +1377,16 @@ const ADMIN_ACTS = {
     return `ลบสัตว์คู่ใจของ ${nameOf(pl)} แล้ว`;
   },
 };
-let warned = false;
+let warned = false, adminReg = "", startErr = [];  // v1.12.2 สถานะหน้าแอดมินให้ /petcheck
 function registerWithHost() {
   const api = host();
-  if (!api) { if (!warned) console.warn(`[${RES}] ${HOST} v1.9.0+ not found: admin page off`); warned = true; return false; }
+  if (!api) { if (!warned) console.warn(`[${RES}] ${HOST} v1.9.0+ not found: admin page off`); warned = true; adminReg = `${HOST} not found`; return false; }
   warned = false;
-  api.registerPerms(RES, PERMS, "สัตว์เลี้ยง");
-  api.registerPage({ id: PAGE_ID, name: "สัตว์เลี้ยง", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
+  try { api.registerPerms(RES, PERMS, "สัตว์เลี้ยง"); } catch (e) { console.warn(`[${RES}] registerPerms: ${e.message}`); }
+  const ok = api.registerPage({ id: PAGE_ID, name: "สัตว์เลี้ยง", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
     act(p, type, data) { const fn = ADMIN_ACTS[type]; return fn ? fn(p, data || {}) : null; } });
-  return true;
+  adminReg = ok === false ? "refused by sixski-admin" : "OK";
+  return ok !== false;
 }
 
 // ---------------------------------------------------------------------
@@ -1390,9 +1404,12 @@ Exports.register("api", {
 let started = false;
 function startUp() {
   if (started) return; started = true;
-  for (const s of speciesList()) cfgOf(s.sp);
-  for (const n of farm.npcs) spawnNpc(n);
-  if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
+  // v1.12.2 ลงทะเบียนหน้าแอดมินก่อน · ขั้นอื่นพังก็ไม่ทำให้เมนูหาย
+  const step = (name, fn) => { try { fn(); } catch (e) { startErr.push(`${name}: ${e && e.message ? e.message : e}`); console.warn(`[${RES}] start ${name} failed: ${e && e.stack ? e.stack : e}`); } };
+  let reg = false; step("admin page", () => { reg = registerWithHost(); });
+  step("species", () => { for (const s of speciesList()) cfgOf(s.sp); });
+  step("npc", () => { for (const n of farm.npcs) spawnNpc(n); });
+  if (!reg) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   if (!registerItems()) { console.warn(`[${RES}] ${BAG} v1.3.1+ not found: shop / items off until it starts`); let k = 0; const t = setInterval(() => { if (registerItems() || ++k > 30) clearInterval(t); }, 2000); }
   for (const p of all()) { pushNpcs(p); pushStatus(p); }
   console.log(`[${RES}] v${VERSION} ready · ${speciesList().length} species · pictures ${speciesList().filter((s) => s.img).length} · drop pictures ${Object.keys(DROPS).flatMap((sp) => variantsOf(sp).map((v) => dropImg(sp, v))).filter(Boolean).length} · ${farm.npcs.length} NPC · raising ${Object.keys(raise.byAcc).length} · companions ${Object.keys(raise.comp).length + Object.values(raise.box).reduce((n, b) => n + (Array.isArray(b) ? b.length : 0), 0)} · Beast API ${hasBeastApi() ? "OK" : "MISSING"} · Bag ${bag() ? "OK" : "MISSING"} · data: ${DATA_DIR}`);
