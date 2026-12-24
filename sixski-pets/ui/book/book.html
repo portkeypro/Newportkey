@@ -233,7 +233,13 @@ const fmtDate = (t) => { try { return new Date(t).toLocaleDateString("th-TH", { 
 // สถานะ: idle (ยังไม่วางไข่) · wait (กำลังฟัก) · ready (พร้อมฟัก) · spin (วงล้อหมุน) · naming (ตั้งชื่อ)
 const HS = { spin: false, wait: false, sp: null };
 function hst() { const h = D.hatch; if (HS.spin) return "spin"; if (!h) return "idle"; if (h.sp) return "naming"; return h.ready ? "ready" : "wait"; }
-const hk = () => { const h = D.hatch; if (!h) return 0; if (h.ready || h.sp) return 1; return Math.max(0, Math.min(1, (h.total - h.left) / Math.max(1, h.total))); };
+// v1.13.1 หลอดฟักวิ่งทุกวินาที: เซิร์ฟส่งวินาที (leftS/totalS) · ระหว่างรออัปเดต นับลดเองจากเวลาที่ได้ข้อมูล (เซิร์ฟเก่า = ใช้นาที)
+let HT = { leftS: 0, at: 0 };
+const hatchClock = () => { const h = D.hatch; HT = { leftS: h && Number.isFinite(h.leftS) ? h.leftS : h ? (h.left || 0) * 60 : 0, at: performance.now() }; };
+const hLeftS = () => Math.max(0, HT.leftS - (performance.now() - HT.at) / 1000);
+const hTotalS = () => { const h = D.hatch; return Math.max(1, h && Number.isFinite(h.totalS) ? h.totalS : ((h && h.total) || 1) * 60); };
+const hk = () => { const h = D.hatch; if (!h) return 0; if (h.ready || h.sp) return 1; return Math.max(0, Math.min(1, 1 - hLeftS() / hTotalS())); };
+const hLeftTxt = () => { const t = Math.ceil(hLeftS()); return t <= 0 ? "อีกไม่กี่วินาที" : t < 60 ? `อีก ${t} วินาที` : `อีก ${Math.ceil(t / 60)} นาที`; };
 function sparks() { let h = ""; for (let i = 0; i < 18; i++) h += `<i class="spark" style="left:${(i * 53) % 460 + 30}px;top:${(i * 97) % 620 + 30}px;animation-delay:${(i % 6) * .5}s"></i>`; return h; }
 const CRACKS = ["M50 0 L47 12 L52 20 L46 31", "M46 31 L38 38 L41 47 L33 55", "M46 31 L55 39 L52 48 L61 57 L58 66", "M33 55 L26 60 M41 47 L48 52 L45 60", "M58 66 L66 70 M52 48 L44 52 M61 57 L70 55"];
 function eggPage() {
@@ -253,7 +259,7 @@ function hatchPage() {
   if (st === "idle") act = D.full ? `<div class="desc">มีสัตว์คู่ใจครบ ${D.maxComp || 3} ตัวแล้ว<br><small>ปล่อยคืนป่าก่อนถ้าอยากฟักตัวใหม่</small></div>`
     : D.eggs > 0 ? `<button class="btn big" data-hatch="start">🥚 วางไข่บนรัง</button><div class="desc" style="font-size:14px;margin-top:6px">มีไข่ ${D.eggs} ฟอง · ฟัก ${D.hatchMin ?? 30} นาที (นับเฉพาะตอนออนไลน์)</div>`
     : `<div class="desc">ไม่มีไข่สัตว์วิเศษ<br><small>ซื้อได้ที่ NPC 🏡 ฟองละ ${esc(D.eggPrice)} ${esc(D.currency || "")}</small></div>`;
-  else if (st === "wait") act = `<div class="bar"><em style="width:${(hk() * 100).toFixed(1)}%"></em></div><div class="desc" style="font-size:15px">กำลังฟัก · อีก ${h.left} นาที · ไข่เริ่มมีรอยร้าว</div>`;
+  else if (st === "wait") act = `<div class="bar"><em id="hbar" style="width:${(hk() * 100).toFixed(1)}%"></em></div><div class="desc" style="font-size:15px">กำลังฟัก · <span id="hleft">${hLeftTxt()}</span> · ไข่เริ่มมีรอยร้าว</div>`;
   else if (st === "spin") act = `<div class="desc" style="font-size:15px">ไข่กำลังแตก… จะได้ตัวไหนนะ?</div>`;
   else if (st === "ready") act = `<button class="btn big" data-hatch="open"${HS.wait ? " disabled" : ""}>✨ ฟักไข่!</button><div class="desc" style="font-size:14px;margin-top:6px">ไข่พร้อมฟักแล้ว ได้ยินเสียงเคาะจากข้างใน…</div>`;
   else { const m = META(h.sp), s = SPS[SPI(h.sp)] || {}; act = `<div class="desc"><b>ได้ลูก${esc(m.th)} (${esc(s.en || h.sp)})!</b>${m.role ? `<br><small>${esc(m.role)}</small>` : ""}<br>ตั้งชื่อให้เพื่อนใหม่ของคุณ</div><form id="nmform" style="display:flex;gap:8px;margin-top:10px"><input class="nm" id="nm" maxlength="16" placeholder="ชื่อสัตว์" autocomplete="off" aria-label="ชื่อสัตว์"><button class="btn">ตั้งชื่อ</button></form>`; }
@@ -666,7 +672,7 @@ const onEv = (n, f) => window.addEventListener(n, (e) => { let d = e.detail; if 
 let first = true;
 onEv("book:data", (d) => {
   const prevH = D.hatch, prevSt = hst();
-  D = { comp: null, box: [], hatch: null, eggs: 0, odds: [], species: [], dex: [], hist: [], gameSnd: {}, ...d };
+  D = { comp: null, box: [], hatch: null, eggs: 0, odds: [], species: [], dex: [], hist: [], gameSnd: {}, ...d }; hatchClock();
   const named = !!(prevH && prevH.sp && !D.hatch && D.comp);
   if (!HS.spin) { if (!D.hatch || !D.hatch.ready) HS.wait = false; }
   if (first) { first = false; lastSt = hst(); return refresh(); }
@@ -674,7 +680,16 @@ onEv("book:data", (d) => {
   if (named) { const i = SPI(D.comp.sp); SEL[D.comp.sp] = 0; toast(`ยินดีต้อนรับ ${D.comp.name}! ออกมาเดินตามคุณแล้ว`); if (i >= 0 && !busy() && spread > 0) { spread = 3 + i; renderBase(); addHits(); return; } }
   refresh();
 });
-onEv("book:live", (d) => { D = { ...D, ...d }; const st = hst(); onState(lastSt, st); lastSt = st; refresh(); });
+// v1.13.1 ทุกวินาทีตอนกำลังฟัก: ขยับหลอด + ข้อความ (ไม่วาดหน้าใหม่) · ครบเวลาแล้วขอข้อมูลจากเซิร์ฟ (ห่างกัน 5 วิ)
+let hAsked = 0;
+setInterval(() => {
+  if (hst() !== "wait") return;
+  const bar = document.getElementById("hbar"), lt = document.getElementById("hleft");
+  if (bar) bar.style.width = `${(hk() * 100).toFixed(1)}%`;
+  if (lt) lt.textContent = hLeftTxt();
+  if (hLeftS() <= 0 && performance.now() - hAsked > 5000) { hAsked = performance.now(); send("live"); }
+}, 1000);
+onEv("book:live", (d) => { D = { ...D, ...d }; hatchClock(); const st = hst(); onState(lastSt, st); lastSt = st; refresh(); });
 onEv("book:hatch", (d) => { if (d.sp) spinTo(d.sp); });
 onEv("book:msg", (d) => { if (d.msg) toast(d.msg); if (!d.ok && HS.wait) { HS.wait = false; refresh(); } });
 const SIZE = 0.8;  // v1.12.1 ขนาดสมุด (เดิมเต็มความสูงจอ) · 0.8 = สูงประมาณ 75% ของจอ
