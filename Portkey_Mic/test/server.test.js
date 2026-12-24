@@ -192,7 +192,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.1\.0/);
+  assert.match(text, /Portkey_Mic v1\.2\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");

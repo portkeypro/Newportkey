@@ -122,6 +122,6 @@ const H = 3600e3;
   fs.mkdirSync(path.join(w.root, "resources", "Portkey_Shop"), { recursive: true }); fs.writeFileSync(path.join(w.root, "resources", "Portkey_Shop", "package.json"), '{"version":"1.6.0"}');
   w.fire("chatCommand", n, "/admincheck", "admincheck"); ok("/admincheck: players without a rank see nothing", !chat.length);
   w.needs = { setFrozen: () => true }; w.ACTIONS.godmode(a, {}); w.fire("chatCommand", a, "/admincheck", "admincheck");
-  ok("/admincheck: version, god mode, old systems", chat.length === 3 && /v1\.14\.0/.test(chat[0]) && /God mode: ON.*stop: OK/.test(chat[1]) && /OLD Portkey_Shop 1\.6\.0 \(need 1\.7\.0\)/.test(chat[2]) && !/[\u0E00-\u0E7F]/.test(chat.join("")), chat.join(" | "));
+  ok("/admincheck: version, god mode, old systems", chat.length === 3 && /v1\.14\.1/.test(chat[0]) && /God mode: ON.*stop: OK/.test(chat[1]) && /OLD Portkey_Shop 1\.6\.0 \(need 1\.7\.0\)/.test(chat[2]) && !/[\u0E00-\u0E7F]/.test(chat.join("")), chat.join(" | "));
 }
 console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

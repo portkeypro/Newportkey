@@ -25,7 +25,7 @@ function world() {
     console: { log() {}, warn() {}, error() {} },
     setInterval: () => 0, clearInterval: () => {}, setTimeout: () => 0, clearTimeout: () => {}, Date: FakeDate, Math, JSON,
     Events: { on: () => {}, onClient: (n, f) => { client[n] = f; }, emit: () => {} },
-    Exports: { get: (r) => { if (r !== "sixski-admin") throw new Error("no " + r); return host; }, register: (n, v) => { ctx.__api = v; }, set: () => {} },
+    Exports: { get: (r) => { if (r === "Portkey_Skills" && ctx.__skills) return ctx.__skills; if (r !== "sixski-admin") throw new Error("no " + r); return host; }, register: (n, v) => { ctx.__api = v; }, set: () => {} },
     PlayerManager: { getAll: () => [me] },
     Character: { create: () => ({ setVirtualWorld() {} }), destroy: () => {}, isAllowed: () => true },
   };
@@ -64,6 +64,11 @@ t("กดช่องลัด: ใช้ได้ ลด 1 ชิ้น แล�
   w.tick(3001);
   w.client["pkbag:useHot"](w.me, { slot: 0 });
   eq(w.api.count(w.me, "hot_potion"), 1, "ครบเวลาแล้วใช้ได้");
+});
+t("v2.12.0 Talent Wiggenweld Potency: ไอเท็มเพิ่มเลือดแรงขึ้น 50%", () => {
+  const w = world(); w.ctx.__skills = { healBonus: () => 50 };
+  w.api.give(w.me, "hot_potion", 1); w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 0 }); w.client["pkbag:useHot"](w.me, { slot: 0 });
+  eq(w.me.health, 650);
 });
 t("ใช้ไม่สำเร็จ (ของหมด / ช่องว่าง) ไม่เริ่มคูลดาวน์", () => {
   const w = world();

@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.11.0";
+const VERSION = "2.12.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -561,6 +561,7 @@ const BUILTIN_FX = ["anim", "eat", "drink", "heal", "mana", "give", "money", "ms
 const NEED_OF = { eat: "food", drink: "water" };
 function needsApi() { try { const a = Exports.get("rp-needs", "api"); return a && typeof a.add === "function" ? a : null; } catch { return null; } }
 function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a && typeof a.addMana === "function" ? a : null; } catch { return null; } }
+function healBonus(p) { try { const a = Exports.get("Portkey_Skills", "api"); return a && typeof a.healBonus === "function" ? Math.max(0, Number(a.healBonus(p)) || 0) : 0; } catch { return 0; } }
 const fxWarned = new Set();
 const fxWarn = (k, text) => { if (fxWarned.has(k)) return; fxWarned.add(k); console.warn(`[${RES}] ${text}`); };
 const isGamePath = (p) => /^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(String(p || ""));
@@ -740,7 +741,10 @@ function runCmd(player, itemId, key) {
         const max = Number(player.maxHealth) || 1000;
         const cur = Number(player.health);
         // อ่านเลือดปัจจุบันไม่ได้ -> ฮีลเต็ม (กันไม่ให้เลือดลดลง)
-        player.setHealth(Number.isFinite(cur) && cur > 0 ? Math.min(max, cur + e.amount) : max);
+        // v2.12.0 Talent Wiggenweld Potency (Portkey_Skills) ทำให้ยาเพิ่มเลือดแรงขึ้น
+        const pct = e.amount > 0 ? healBonus(player) : 0, add = pct ? Math.round(e.amount * (1 + pct / 100)) : e.amount;
+        player.setHealth(Number.isFinite(cur) && cur > 0 ? Math.min(max, cur + add) : max);
+        if (pct) chat(player, `เลือด +${add} (Talent +${pct}%)`, true);
       } else if (NEED_OF[e.type]) {
         const n = needsApi();
         if (n) n.add(player, NEED_OF[e.type], e.amount); else fxWarn("needs", `item ${itemId}: rp-needs is not running, ${e.type} effect skipped`);

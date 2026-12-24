@@ -46,10 +46,12 @@ const GIVE_BODY = {
   scroll() {
     const x = S.extData.skills; if (!x || !x.perms || !x.perms.skillsScroll) return extWait("skills");
     if (!x.bag) return `<div class="empty">แจกคัมภีร์ไม่ได้ ไม่พบระบบกระเป๋า</div>`;
-    const list = GP.sk === "spell" ? x.spells.filter((s) => s.scroll) : x.talents, cats = GP.sk === "spell" ? x.spellCats : x.talentCats;
-    return `<div class="pl-bar">${chips([["spell", "🪄 คาถา"], ["talent", "📘 Talent"]], GP.sk, "sk")}<span class="mu">จำนวน</span>${giveCount(10)}</div>` + Object.entries(cats || {}).map(([cat, label]) => {
-      const L = list.filter((s) => s.cat === cat);
-      return L.length ? `<div class="sec h">${esc(label)}</div>` + L.map((s) => row("", `<span class="ic">${GP.sk === "spell" ? (s.forbidden ? "☠️" : "📜") : "📘"}</span>`, `คัมภีร์ ${esc(s.en)}`, `${esc(s.th)}${s.lv ? ` · ต้องเลเวล ${s.lv} ขึ้นไป` : ""}`, `<button class="btn sm" data-md="scroll" data-v="${esc(s.key)}">ให้</button>`, false)).join("") : "";
+    const sp = GP.sk === "spell", list = sp ? x.spells.filter((s) => s.scroll) : x.talents;
+    // Portkey_Skills 1.8.0: แยกตามชั้นปี · รุ่นเก่ากว่าไม่มีข้อมูลชั้นปี = แยกตามหมวดเหมือนเดิม
+    const groups = list.some((s) => s.y1 !== undefined) ? [["ปี 1", (s) => s.y1], ["ปี 2 ถึงปี 7", (s) => !s.y1]] : Object.entries((sp ? x.spellCats : x.talentCats) || {}).map(([cat, label]) => [label, (s) => s.cat === cat]);
+    return `<div class="pl-bar">${chips([["spell", "🪄 คาถา"], ["talent", "📘 Talent"]], GP.sk, "sk")}<span class="mu">จำนวน</span>${giveCount(10)}</div>` + groups.map(([label, test]) => {
+      const L = list.filter(test);
+      return L.length ? `<div class="sec h">${esc(label)}</div>` + L.map((s) => row("", `<span class="ic">${sp ? (s.forbidden ? "☠️" : "📜") : "📘"}</span>`, `คัมภีร์ ${esc(s.en)}`, `${esc(s.th)}${s.lv ? ` · ต้องเลเวล ${s.lv} ขึ้นไป` : ""}`, `<button class="btn sm" data-md="scroll" data-v="${esc(s.key)}">ให้</button>`, false)).join("") : "";
     }).join("");
   },
   skin() {

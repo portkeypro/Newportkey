@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -188,6 +188,8 @@ const cleanEnemy = (s) => String(s || "").replace(/[^A-Za-z0-9_/.]/g, "").slice(
 // เลเวล + EXP
 // ---------------------------------------------------------------------
 const maxLv = () => int(settings.maxLevel, 1, 999, 50);
+// v1.8.0 เลเวลตันตามชั้นปี (Portkey_Skills: ปี 1 = 20) · ไม่มีระบบสกิล = ใช้เลเวลสูงสุดของเซิร์ฟ
+function capOf(p) { try { const a = Exports.get("Portkey_Skills", "api"); const c = a && typeof a.levelCap === "function" ? Number(a.levelCap(p)) || 0 : 0; return c > 0 ? Math.min(maxLv(), c) : maxLv(); } catch { return maxLv(); } }
 const needOf = (l) => { const t = settings.expTable; return Math.max(1, Math.round(Number(t[Math.min(t.length, l) - 1]) || Number(t[t.length - 1]) || 500)); };
 function recOf(p) {
   const a = accOf(p); if (!a) return null;
@@ -199,7 +201,7 @@ function recOf(p) {
 const levelOf = (p) => { const r = recOf(p); return r ? r.lv : 1; };
 function mePayload(p) {
   const r = recOf(p) || { lv: 1, exp: 0 };
-  const max = r.lv >= maxLv();
+  const max = r.lv >= capOf(p);
   return { lv: r.lv, exp: max ? needOf(r.lv) : r.exp, need: needOf(r.lv), max, bar: settings.bar, enterKey: "f" };
 }
 const pushMe = (p) => send(p, "pkdun:me", mePayload(p));
@@ -207,12 +209,15 @@ const pushMe = (p) => send(p, "pkdun:me", mePayload(p));
 function addExp(p, n, why) {
   const r = recOf(p); if (!r) return null;
   n = Math.round(Number(n) || 0); if (!n) return { lv: r.lv, up: 0 };
-  const before = r.lv;
+  const before = r.lv, cap = capOf(p);
+  // ตันตามชั้นปี: ไม่ได้ EXP เพิ่ม เลเวลที่มีอยู่ไม่ลด · เลื่อนชั้นแล้วเก็บต่อได้
+  if (n > 0 && cap < maxLv() && r.lv >= cap) { pushMe(p); return { lv: r.lv, up: 0 }; }
   r.exp += n;
-  while (r.lv < maxLv() && r.exp >= needOf(r.lv)) { r.exp -= needOf(r.lv); r.lv++; }
+  while (r.lv < cap && r.exp >= needOf(r.lv)) { r.exp -= needOf(r.lv); r.lv++; }
   while (r.exp < 0 && r.lv > 1) { r.lv--; r.exp += needOf(r.lv); }
   if (r.exp < 0) r.exp = 0;
   if (r.lv >= maxLv()) r.exp = Math.min(r.exp, needOf(r.lv));
+  else if (n > 0 && r.lv >= cap) r.exp = 0;
   save("levels");
   if (n > 0) send(p, "pkdun:gain", { n, why: why || "" });
   if (r.lv !== before) {
