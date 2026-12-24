@@ -146,7 +146,7 @@ test("book.html: สคริปต์ไม่มี syntax error · รูป�
 });
 test("book.html: ปุ่มดูแลส่งไปเซิร์ฟ · ฟักไข่รอเซิร์ฟสุ่ม · ไม่ใช้ prompt / ฟอนต์จากเน็ต · กันโค้ดแปลกในชื่อ · ไม่โชว์ %", () => {
   const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
-  assert.ok(js.includes('["feed", "play", "brush", "med", "collect", "toggle"].includes(t)') && js.includes("send(t)"));
+  assert.ok(js.includes('["feed", "play", "brush", "med", "collect", "toggle", "perch"].includes(t)') && js.includes("send(t)"));
   for (const b of ["collect", "toggle", "release", "med", "pick"]) assert.ok(h.includes(`data-b="${b}"`), b);
   assert.ok(js.includes('send("start")') && js.includes('onEv("book:live"') && !js.includes("mock") && !h.includes('id="demo"'));
   assert.ok(js.includes('send("hatch")') && js.includes('onEv("book:hatch"') && js.includes('send("name", { name: v })'));
@@ -207,6 +207,13 @@ test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
 test("admin-page.js: ตั้งค่าไข่ / สัตว์คู่ใจ + ลบสัตว์คู่ใจ", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   assert.ok(s.includes('act("compCfg", { odds: { [sp]: n } })') && s.includes('act("compKill", { sid: d.sid })'));
+});
+test("v1.13.0 book.html: ปุ่มเกาะบ่า / ลงเดิน (โชว์เฉพาะตอนพาออกมา) · admin-page.js: ระยะเก็บเข้าสมุด + ท่าเดินรายชนิด", () => {
+  const h = fs.readFileSync(path.join(__dirname, "..", "ui", "book", "book.html"), "utf8");
+  assert.ok(h.includes('${c.out ? `<button class="btn" data-b="perch">${c.perch ? "🚶 ลงเดิน" : "🦜 เกาะบ่า"}</button>` : ""}'));
+  const a = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
+  assert.ok(a.includes('r("leashM", "📏"') && a.includes('leashM: ["เดินห่างเกินเท่านี้ = เก็บเข้าสมุด", "เมตร", 3, 500]'));
+  assert.ok(a.includes('data-v="gait:${esc(e.sp)}"') && a.includes('G[(G.indexOf(e.gait || "jog") + 1) % 3]'));
 });
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

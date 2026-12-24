@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.12.3";
+const VERSION = "1.13.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -58,8 +58,12 @@ const RARE_TH = ["ธรรมดา", "หายาก", "หายากมา
 const EGG_ODDS0 = () => Object.fromEntries(Object.entries(EGG_META).map(([sp, [, r]]) => [sp, RARE_W[r]]));
 const EGG_YEARS0 = () => Object.fromEntries(Object.entries(EGG_META).map(([sp, [y]]) => [sp, y]));
 const EGG_SND0 = () => ({ start: "", ready: "", crack: "", born: "" });  // v1.12.0 ชื่อเสียงของเกม (Wwise) แต่ละจังหวะ · "" = ใช้เสียงในสมุด
-farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: EGG_ODDS0(), years: EGG_YEARS0(), byYear: true, snd: EGG_SND0(), decayPerHour: 10, dieMin: 30, dropMin: 60, hatchMin: 30, gFeed: 60, gPlay: 40, gBrush: 20, careAdd: 20, bandLo: 40, bandHi: 80, happyUp: 10, happyDown: 5, maxComp: 3, ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
+farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: EGG_ODDS0(), years: EGG_YEARS0(), byYear: true, snd: EGG_SND0(), decayPerHour: 10, dieMin: 30, dropMin: 60, hatchMin: 30, gFeed: 60, gPlay: 40, gBrush: 20, careAdd: 20, bandLo: 40, bandHi: 80, happyUp: 10, happyDown: 5, maxComp: 3, leashM: 10, gait: {}, ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
 const raise = readJson(FILES.raise, {});
+if (!farm.comp.gait || typeof farm.comp.gait !== "object") farm.comp.gait = {};
+const GAITS = ["walk", "jog", "sprint"], GAIT_TH = { walk: "เดิน", jog: "วิ่งเหยาะ", sprint: "วิ่งเร็ว" };
+const gaitOf = (sp) => (GAITS.includes(farm.comp.gait[sp]) ? farm.comp.gait[sp] : "jog");  // v1.13.0 ท่าเดินตาม (ค่าเริ่มวิ่งเหยาะ · เดิน = ตามไม่ทันจนตัวไหล)
+const leashM = () => num(farm.comp.leashM, 3, 500, 10);
 if (!raise.byAcc || typeof raise.byAcc !== "object") raise.byAcc = {};
 if (!raise.cardPos || typeof raise.cardPos !== "object") raise.cardPos = {};
 if (!raise.shopPos || typeof raise.shopPos !== "object") raise.shopPos = {};   // v1.3.1: ตำแหน่งหน้าต่างร้าน (% ของจอ) ต่อผู้เล่น
@@ -894,25 +898,53 @@ const eggSnd = (p, k) => gameSound(p, (farm.comp.snd || {})[k]);
 function compLog(c, msg) { c.log = [{ t: Date.now(), msg }].concat(c.log || []).slice(0, 12); }
 const compBeasts = new Map();  // player.id -> beast ของสัตว์คู่ใจ
 const compFail = new Map();    // player.id -> เวลาที่เรียกสัตว์ไม่สำเร็จล่าสุด (ลองใหม่ทุก 30 วิ)
-function compSpawn(p, c) {
-  if (compBeasts.has(p.id)) return null;
-  if (!hasBeastApi()) return "เซิร์ฟนี้ไม่มีระบบสัตว์ (Beast) ของ ArcaneMP";
+const compPerch = new Set();  // v1.13.0 player.id ที่สัตว์คู่ใจเกาะบ่าอยู่ (ไม่มีตัวเดินในโลก)
+const compBorn = new Map();   // player.id -> เวลาที่เรียกออกมา (ช่วงแรกยังไม่เช็กระยะ)
+function compSpawn(p, c, at0) {
+  if (compBeasts.has(p.id) || compPerch.has(p.id)) return null;
   const s = spInfo(c.sp); if (!s) return "ไม่รู้จักสัตว์ชนิดนี้";
+  if (c.perch) {  // เกาะบ่า = ใช้ player.setPerch ของ ArcaneMP ติดตัวไปตอนเดิน ร่ายเวท และบิน
+    if (typeof p.setPerch !== "function") return "เซิร์ฟนี้เกาะบ่าไม่ได้";
+    let ok = false;
+    for (const sp of [s.baby, s.sp]) { if (ok || !sp) continue; try { p.setPerch({ species: sp, shoulder: "right", pose: "sit" }); ok = true; } catch { /* ลองชื่อถัดไป */ } }
+    if (!ok) { compFail.set(p.id, Date.now()); return `${s.th}เกาะบ่าไม่ได้`; }
+    compPerch.add(p.id); return null;
+  }
+  if (!hasBeastApi()) return "เซิร์ฟนี้ไม่มีระบบสัตว์ (Beast) ของ ArcaneMP";
   const at = posOf(p); if (!at) return "อ่านตำแหน่งไม่ได้";
   const rad = (at.yaw * Math.PI) / 180;
+  const x = at0 ? at0.x : at.x - Math.cos(rad + 0.6) * 160, y = at0 ? at0.y : at.y - Math.sin(rad + 0.6) * 160, z = at0 ? at0.z : at.z;
   let b = null;
-  try { b = Beast.create(s.baby, { x: at.x - Math.cos(rad + 0.6) * 160, y: at.y - Math.sin(rad + 0.6) * 160, z: at.z, yaw: at.yaw, preferredOwnerId: p.id }); } catch (e) { compFail.set(p.id, Date.now()); return `เรียกสัตว์ไม่ได้: ${e.message}`; }
+  try { b = Beast.create(s.baby, { x, y, z, yaw: at.yaw, preferredOwnerId: p.id }); } catch (e) { compFail.set(p.id, Date.now()); return `เรียกสัตว์ไม่ได้: ${e.message}`; }
   if (!b) { compFail.set(p.id, Date.now()); return "เรียกสัตว์ไม่ได้"; }
   tryCall("capturable", () => { b.capturable = false; });
-  compBeasts.set(p.id, b); compMode(p, c);
+  compBeasts.set(p.id, b); compBorn.set(p.id, Date.now()); compMode(p, c);
   return null;
 }
 function compMode(p, c) {
   const b = compBeasts.get(p.id); if (!b) return;
   if (moodOf(c) === "sick" || moodOf(c) === "dying") tryCall("comp stop", () => b.stop("relax"));  // ป่วย = ไม่เดินตาม
-  else tryCall("comp follow", () => b.follow(p, { teleportBeyond: 40 }));
+  else tryCall("comp follow", () => b.follow(p, { teleportBeyond: 40, gait: gaitOf(c.sp) }));
 }
-function compUnspawn(p) { const b = compBeasts.get(p.id); if (b) { despawn(b); compBeasts.delete(p.id); } compFail.delete(p.id); }
+function compUnspawn(p) {
+  const b = compBeasts.get(p.id); if (b) { despawn(b); compBeasts.delete(p.id); }
+  if (compPerch.delete(p.id)) tryCall("perch off", () => p.setPerch(null));
+  compBorn.delete(p.id); compFail.delete(p.id);
+}
+// v1.13.0 เดินห่างเกินระยะ / วาร์ป = เก็บเข้าสมุดทันที (ไม่หาย · พาออกมาใหม่ได้จากสมุด)
+function compAutoStore(p, why) {
+  const c = compOf(p); if (!c || !c.out) return false;
+  clearTimeout(afterT.get(p.id)); afterT.delete(p.id);
+  compUnspawn(p); c.out = false; save("raise");
+  notify(p, `🏠 เก็บ ${c.name} เข้าสมุดแล้ว เพราะ${why} · เปิดสมุด (/petbook) แล้วกด 🐾 พาออกมา`, false);
+  pushBook(p); return true;
+}
+function compLeash(p) {
+  const b = compBeasts.get(p.id); if (!b || Date.now() - (compBorn.get(p.id) || 0) < 3000) return false;
+  const at = posOf(p), v = beastPos(b); if (!at || !v) return false;
+  const m = Math.hypot(at.x - v.x, at.y - v.y, at.z - v.z) / 100;
+  return m > leashM() ? compAutoStore(p, `เดินห่างเกิน ${leashM()} เมตร`) : false;
+}
 function compDrop(p, c) {
   if ((c.stored || []).length >= STORE_MAX || !DROPS[c.sp]) return false;
   const m = moodOf(c); if (m === "sick" || m === "dying") return false;
@@ -933,6 +965,7 @@ function compDrop(p, c) {
 function compDie(p, c) {
   const b = compBeasts.get(p.id);
   if (b) { tryCall("kill", () => b.kill({})); setTimeout(() => despawn(b), 4000); compBeasts.delete(p.id); }
+  if (compPerch.delete(p.id)) tryCall("perch off", () => p.setPerch(null));
   const acc = accOf(p), s = spInfo(c.sp) || { th: c.sp };
   dexAdd(acc, { ev: "died", sp: c.sp, name: c.name });
   delete raise.comp[acc]; compPromote(acc); save("raise");
@@ -952,7 +985,8 @@ function compTick() {
   const now = Date.now(), dt = Math.min(10000, now - compLast); compLast = now;
   for (const p of all()) {
     const c = compOf(p); if (!c) continue;
-    if (c.out && !compBeasts.has(p.id) && ready.has(p.id) && hasBeastApi() && now - (compFail.get(p.id) || 0) > 30000) { const e = compSpawn(p, c); if (e) console.warn(`[${RES}] companion for ${nameOf(p)}: ${e}`); }
+    if (c.out && compLeash(p)) continue;
+    if (c.out && !compBeasts.has(p.id) && !compPerch.has(p.id) && ready.has(p.id) && (c.perch || hasBeastApi()) && now - (compFail.get(p.id) || 0) > 30000) { const e = compSpawn(p, c); if (e) console.warn(`[${RES}] companion for ${nameOf(p)}: ${e}`); }
     if (!c.out) continue;  // v1.10.0 อยู่ในสมุด = หลอด/ความสุขหยุด ไม่หาของ
     const before = moodOf(c), g = gaugesOf(c);
     for (const k of GKEYS) g[k] = Math.max(0, g[k] - (cfgN(CARE[k][2], 0, 600, CARE[k][3]) * dt) / 3600000);
@@ -964,7 +998,7 @@ function compTick() {
       if (!c.warnAt || now - c.warnAt >= 5 * 60000) { c.warnAt = now; notify(p, `🤒 ${c.name} ป่วยอยู่ (ความสุข ${Math.floor(c.happy)}%) · ให้ 💊 ยารักษาสัตว์ หรือดูแลด่วน ไม่งั้นจะตาย`, false); }
     } else c.warnAt = 0;
     if (m === "dying") { c.zeroMs = (c.zeroMs || 0) + dt; if (c.zeroMs >= num(farm.comp.dieMin, 1, 1440, 30) * 60000) { compDie(p, c); continue; } } else c.zeroMs = 0;
-    if (c.out && compBeasts.has(p.id) && m !== "sick" && m !== "dying" && (c.stored || []).length < STORE_MAX) {
+    if (c.out && (compBeasts.has(p.id) || compPerch.has(p.id)) && m !== "sick" && m !== "dying" && (c.stored || []).length < STORE_MAX) {
       c.dropMs = (c.dropMs || 0) + dt;
       if (c.dropMs >= num(farm.comp.dropMin, 1, 1440, 60) * 60000) { c.dropMs = 0; compDrop(p, c); }
     }
@@ -993,7 +1027,7 @@ function bookData(p) {
     return { ...spOut(c.sp), name: c.name, born: c.born, happy: Math.floor(c.happy), mood: moodOf(c), moodTh: MOOD_TH[moodOf(c)], lv, xp: c.xp, xpNext: BOND_XP[lv] ?? null, xpFrom: BOND_XP[lv - 1],
       g: Object.fromEntries(GKEYS.map((k) => [k, Math.round(g[k])])), band: [lo, hi], careAdd: cfgN("careAdd", 1, 100, 20),
       stored: (c.stored || []).map((x) => ({ name: dropName(x.sp, x.v), v: x.v, img: dropImg(x.sp, x.v) })), storeMax: STORE_MAX,
-      nextDropMin: Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000)), out: live && !!c.out, inWorld: live && compBeasts.has(p.id),
+      nextDropMin: Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000)), out: live && !!c.out, inWorld: live && (compBeasts.has(p.id) || compPerch.has(p.id)), perch: !!c.perch,
       stats: c.stats || {}, log: (c.log || []).slice(0, 6), zeroLeftMin: moodOf(c) === "dying" ? Math.max(0, Math.ceil((num(farm.comp.dieMin, 1, 1440, 30) * 60000 - (c.zeroMs || 0)) / 60000)) : null };
   };
   const comp = c ? view(c, true) : null, box = (raise.box[acc] || []).map((x) => view(x, false));
@@ -1056,9 +1090,18 @@ function compReact(p, name) {
 }
 // v1.12.0 ทำท่าเสร็จแล้ว สั่งกลับไปเดินตามเจ้าของ (เดิมค้างท่าเล่นด้วย ไม่เดินต่อ)
 const afterT = new Map();
-function compAfter(p, ms) {
+function compAfter(p, ms, fresh) {
   clearTimeout(afterT.get(p.id));
-  afterT.set(p.id, setTimeout(() => { afterT.delete(p.id); const c = compOf(p), b = compBeasts.get(p.id); if (!c || !b || !c.out) return; tryCall("comp stop react", () => b.stop("relax")); compMode(p, c); reactLast.set(p.id, `${String(reactLast.get(p.id) || "").split(" ")[0]} ok · back to follow`); }, ms));
+  afterT.set(p.id, setTimeout(() => {
+    afterT.delete(p.id); const c = compOf(p), b = compBeasts.get(p.id); if (!c || !b || !c.out) return;
+    const mv = String(reactLast.get(p.id) || "").split(" ")[0];
+    tryCall("comp cancel pose", () => { if (typeof b.cancelAbility === "function") b.cancelAbility("FullBody"); });  // v1.13.0 คืนตัวให้ AI ตามคู่มือ ArcaneMP
+    if (fresh) {  // v1.13.0 ท่าลอยตัวมักค้างท่าเดิม = เรียกตัวเดิมออกมาใหม่ตรงจุดเดิม (เหมือนเก็บแล้วเรียกเอง)
+      const v = beastPos(b), at = posOf(p); compUnspawn(p); const e = compSpawn(p, c, v && at ? { x: v.x, y: v.y, z: at.z } : null);  // ความสูงของเจ้าของ = ไม่เกิดกลางอากาศจากท่าลอยตัว
+      reactLast.set(p.id, `${mv} ok · ${e ? `respawn failed: ${e}` : "respawned"}`); return;
+    }
+    tryCall("comp stop react", () => b.stop("relax")); compMode(p, c); reactLast.set(p.id, `${mv} ok · back to follow`);
+  }, ms));
 }
 function compCare(p, kind) {
   const c = compOf(p); if (!c) return "ยังไม่มีสัตว์คู่ใจ";
@@ -1068,9 +1111,10 @@ function compCare(p, kind) {
   g[kind] = Math.min(100, was + add);
   const lv0 = lvOf(c), xp = was < hi ? Math.round(CARE_XP * (c.sp === "Puffskein" ? 1.25 : 1)) : 0;  // พัฟสกีน: ความผูกพันขึ้นเร็วขึ้น 25%
   c.xp += xp;
-  compReact(p, kind === "feed" ? "forage" : kind === "brush" ? "groom" : "levitate");
-  if (kind === "play") setTimeout(() => compReact(p, "alert"), 2500);  // v1.10.0 เล่นด้วย = ลอยตัวเล่น แล้วตื่นตัวหูตั้ง (ท่า "play" ไม่มีในเกม)
-  compAfter(p, kind === "play" ? 5500 : 4000);
+  if (compBeasts.has(p.id)) {  // เกาะบ่าอยู่ = ไม่มีท่า (หลอดยังขึ้นตามปกติ)
+    compReact(p, kind === "feed" ? "forage" : kind === "brush" ? "groom" : "levitate");  // v1.13.0 เล่นด้วย = ท่าเดียว ไม่สั่งท่าซ้อน
+    compAfter(p, kind === "play" ? 3500 : 4000, kind === "play");
+  }
   const up = lvOf(c) > lv0;
   if (up) compLog(c, `ความผูกพันขึ้นเป็น Lv ${lvOf(c)}`);
   save("raise");
@@ -1109,6 +1153,16 @@ const BOOK_ACTS = {
     c.out = !c.out; save("raise");
     if (c.out) { const e = compSpawn(p, c); return e || { msg: `${c.name} ออกมาเดินตามคุณแล้ว` }; }
     compUnspawn(p); return { msg: `${c.name} กลับเข้าสมุดแล้ว (อยู่ในสมุด = หลอดหยุด ไม่หาของ)` };
+  },
+  perch(p) {  // v1.13.0 เกาะบ่า / ลงเดิน
+    const c = compOf(p); if (!c) return "ยังไม่มีสัตว์คู่ใจ";
+    if (!c.out) return `พา ${c.name} ออกมาจากสมุดก่อน`;
+    if (!c.perch && typeof p.setPerch !== "function") return "เซิร์ฟนี้เกาะบ่าไม่ได้";
+    clearTimeout(afterT.get(p.id)); afterT.delete(p.id);
+    compUnspawn(p); c.perch = !c.perch; save("raise");
+    const e = compSpawn(p, c);
+    if (e && c.perch) { c.perch = false; save("raise"); compSpawn(p, c); return e; }
+    return e || { msg: c.perch ? `🦜 ${c.name} ขึ้นมาเกาะบ่าแล้ว` : `🐾 ${c.name} ลงมาเดินตามแล้ว` };
   },
   pick(p, d) {  // v1.10.0 เลือกตัวในสมุดพาออกมา · ตัวเดิมกลับเข้าสมุด
     const acc = accOf(p), b = boxOf(acc), i = int(d.i, 0, 99, -1), n = b[i]; if (!n) return "ไม่พบสัตว์ตัวนี้ในสมุด";
@@ -1162,6 +1216,18 @@ Events.on("chatCommand", (player, message, command) => {
   tryCall("chat", () => player.sendChat(`[pets] sound ${sndLast.get(player.id) || ev}${e ? ` · ${e}` : " · เล่นแล้ว ถ้าได้ยินใช้ชื่อนี้ได้"}`));
 });
 
+// v1.13.0 /petgait walk|jog|sprint เปลี่ยนท่าเดินตามของชนิดสัตว์ที่เดินตามเราอยู่ (แอดมินฟาร์ม) · บันทึกเป็นค่าของชนิดนั้นเลย
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "petgait") return;
+  if (!can(player, "petsFarm")) return notify(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  const g = String(message || "").replace(/^\/?\s*petgait\b/i, "").trim().split(/\s+/)[0].toLowerCase();
+  const c = compOf(player); if (!c) return notify(player, "ยังไม่มีสัตว์คู่ใจ", false);
+  const s = spInfo(c.sp) || { th: c.sp };
+  if (!GAITS.includes(g)) return tryCall("chat", () => player.sendChat(`[pets] /petgait walk | jog | sprint · ${s.th} ตอนนี้ ${gaitOf(c.sp)} (${GAIT_TH[gaitOf(c.sp)]})`));
+  farm.comp.gait = { ...farm.comp.gait, [c.sp]: g }; save("farm"); compMode(player, c); refreshAdmin();
+  tryCall("chat", () => player.sendChat(`[pets] ${s.th} ใช้ท่า ${g} (${GAIT_TH[g]}) แล้ว${compBeasts.has(player.id) ? "" : " · พาออกมาเดินเพื่อดูท่า"}`));
+});
+
 // ---------------------------------------------------------------------
 // ผู้เล่นเข้า / ออก
 // ---------------------------------------------------------------------
@@ -1177,7 +1243,20 @@ Events.on("hmp:character:loaded", (payload) => {  // v1.12.2 ชื่อตั�
   const n = nameFromCharacter(payload && payload.character);
   if (p && n) charName.set(p.id, n);  // สมุดที่เปิดอยู่ได้ชื่อใหม่ตอนอัปเดตรอบถัดไป (ทุก 15 วิ)
 });
-Events.on("playerDisconnect", (p) => { charName.delete(p.id); clearTimeout(afterT.get(p.id)); afterT.delete(p.id); unspawnPet(p); compUnspawn(p); spawnFail.delete(p.id); ready.delete(p.id); save("raise"); });
+// v1.13.0 คู่มือ ArcaneMP ใช้ชื่อ "playerDisconnected" (เดิมฟังแค่ "playerDisconnect" = สัตว์ค้างในโลก) · ฟังทั้งสองชื่อ ลบซ้ำได้ไม่พัง
+function playerGone(p) {
+  if (!p) return;
+  charName.delete(p.id); clearTimeout(afterT.get(p.id)); afterT.delete(p.id);
+  unspawnPet(p); compUnspawn(p); spawnFail.delete(p.id); ready.delete(p.id); save("raise");
+}
+Events.on("playerDisconnect", playerGone);
+Events.on("playerDisconnected", playerGone);
+// v1.13.0 วาร์ป / เปลี่ยนพื้นที่ / เดินทางข้ามแผนที่ = เก็บสัตว์คู่ใจเข้าสมุดทันที (ตัวที่เกาะบ่าติดตัวไปเอง ไม่ต้องเก็บ)
+const areaKey = (l) => (l && typeof l === "object" ? String(l.areaId ?? l.area ?? "") + "|" + String(l.virtualWorld ?? l.world ?? "") : "");
+Events.on("playerLocationChanged", (p, cur, prev) => {
+  if (!p || !compBeasts.has(p.id)) return;
+  if (!cur || (prev && areaKey(cur) !== areaKey(prev))) compAutoStore(p, "วาร์ปไปที่อื่น");
+});
 
 // ---------------------------------------------------------------------
 // หน้า 🐾 สัตว์เลี้ยง ในเมนู ADMIN
@@ -1201,7 +1280,7 @@ function pageState(p) {
     zones: farm.zones.map((z) => ({ ...z, d: dist(z), pets: Object.values(raise.byAcc).filter((r) => r.zone === z.id).length })),
     wild: [...wild.entries()].map(([id, w]) => ({ id, th: w.th, em: w.em, img: w.img || "", by: w.by, d: dist(w) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9)),
     settings, look: lookNow(),
-    comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), list: all().map((pl) => { const c = compOf(pl); return c ? { sid: String(sidOf(pl)), player: nameOf(pl), name: c.name, th: (spInfo(c.sp) || { th: c.sp }).th, img: imageOf(c.sp), em: (spInfo(c.sp) || { em: "🐾" }).em, happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: compBeasts.has(pl.id) } : null; }).filter(Boolean), total: Object.keys(raise.comp).length },
+    comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), gait: gaitOf(sp), gaitTh: GAIT_TH[gaitOf(sp)], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), list: all().map((pl) => { const c = compOf(pl); return c ? { sid: String(sidOf(pl)), player: nameOf(pl), name: c.name, th: (spInfo(c.sp) || { th: c.sp }).th, img: imageOf(c.sp), em: (spInfo(c.sp) || { em: "🐾" }).em, happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: compBeasts.has(pl.id) } : null; }).filter(Boolean), total: Object.keys(raise.comp).length },
   };
 }
 const err = (e) => ({ error: e });
@@ -1366,6 +1445,8 @@ const ADMIN_ACTS = {
     if (!EGG_SP.some((sp) => (C.odds[sp] || 0) > 0)) C.odds = EGG_ODDS0();
     if (d.years && typeof d.years === "object") { C.years = { ...C.years }; for (const sp of EGG_SP) if (d.years[sp] !== undefined) C.years[sp] = int(d.years[sp], 1, 7, eggYear(sp)); }
     if (d.byYear !== undefined) C.byYear = !!d.byYear;
+    if (d.leashM !== undefined) C.leashM = int(d.leashM, 3, 500, C.leashM);
+    if (d.gait && typeof d.gait === "object") { C.gait = { ...C.gait }; for (const sp of EGG_SP) if (GAITS.includes(d.gait[sp])) C.gait[sp] = d.gait[sp]; for (const [pid, b] of compBeasts) { const pl = all().find((x) => x.id === pid), c = pl && compOf(pl); if (c && b) compMode(pl, c); } }
     if (d.snd && typeof d.snd === "object") { C.snd = { ...EGG_SND0(), ...C.snd }; for (const k of Object.keys(EGG_SND0())) if (d.snd[k] !== undefined) C.snd[k] = clip(String(d.snd[k] || "").replace(/[^A-Za-z0-9_]/g, ""), 80); }
     save("farm"); registerItems(); return "บันทึกแล้ว";
   },
