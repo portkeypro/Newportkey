@@ -356,5 +356,14 @@ test("v1.9.0 Talent: ให้ตาม id จริง ไม่เดาจา
   c.apply({ ...P0, bar: false, ownNames: [], slotNames: [], talents: t("Nope") }); assert.strictEqual(c.reports().pop().swift, "id not found");
 });
 
+test("v1.10.0 Swift ใช้มานา: แจ้งเฉพาะหายตัวแวบ · เซิร์ฟสั่งพัก = ถอด แล้วใส่คืน", () => {
+  const c = makeClient({ list: [{ id: "Talent_Core_DodgeFast", name: "Swift", state: "available" }] }), n = () => c.sent.filter(([e]) => e === "pkskills:swift").length;
+  c.apply({ ...P0, bar: false, ownNames: [], slotNames: [], talents: [T("swift", "Swift", true, "Talent_Core_DodgeFast")] });
+  for (const i of [{ kind: "roll", refused: false }, { kind: "combat", refused: false }, { kind: "blink", refused: true }, null]) c.handlers.localDodged(i);
+  assert.strictEqual(n(), 0); c.handlers.localDodged({ kind: "blink", refused: false }); assert.strictEqual(n(), 1);
+  c.handlers["pkskills:swift"](JSON.stringify({ hold: true })); assert.ok(!c.tree.owned.has("Talent_Core_DodgeFast")); c.tick(30000); assert.ok(!c.tree.owned.has("Talent_Core_DodgeFast")); assert.match(c.reports().pop().swift, /paused/);
+  c.handlers["pkskills:swift"](JSON.stringify({ hold: false })); assert.ok(c.tree.owned.has("Talent_Core_DodgeFast"));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

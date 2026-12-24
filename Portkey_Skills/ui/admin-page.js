@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills v1.8.0: หน้า 📜 สกิล ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Skills v1.10.0: หน้า 📜 สกิล ในเมนู ADMIN (sixski-admin v1.9.0+)
 // แท็บ: 👥 ผู้เล่น (ให้ / ถอน สกิล) · 📜 แจกคัมภีร์ (แยก ปี 1 / ปี 2 ถึงปี 7) · ⚙️ ตั้งค่า
 // =====================================================================
 (() => {
@@ -70,14 +70,15 @@
       ${!T ? `<div class="empty">เลือกผู้เล่นด้านบนก่อน</div>` : T.loaded ? rows : `<div class="empty">ผู้เล่นยังโหลดตัวละครไม่เสร็จ</div>`}`;
   }
   const NUM = [["y1Cap", "🎓", "เลเวลตันของปี 1", "0 = ไม่จำกัด", ""], ["healPct1", "🧪", "Wiggenweld Potency I", "ยาเพิ่มเลือดแรงขึ้นกี่ %", "%"], ["healPct2", "🧪", "Wiggenweld Potency II", "ใช้แทนขั้น I ไม่บวกซ้อน", "%"],
-    ["manaGain", "🛡️", "Protego Mana: มานาที่ได้", "ต่อการร่าย Protego 1 ครั้ง", "มานา"], ["manaCd", "⏱️", "Protego Mana: เวลาพัก", "ได้มานาอีกครั้งหลังกี่วินาที", "วิ"]];
+    ["manaGain", "🛡️", "Protego Mana: มานาที่ได้", "ต่อการร่าย Protego 1 ครั้ง", "มานา"], ["manaCd", "⏱️", "Protego Mana: เวลาพัก", "ได้มานาอีกครั้งหลังกี่วินาที", "วิ"],
+    ["talentMana", "💧", "Talent ใช้มานา (ค่ากลาง)", "หักทุกครั้งที่ใช้ Talent · 0 = ไม่หัก · ตั้งแยกทีละอันได้ด้านล่าง", "มานา"]];
   function settingsTab() {
     const rows = X.spells.filter((s) => !s.always).map((s) => SX.row("", `<span class="ic">${s.forbidden ? "☠️" : "🪄"}</span>`, esc(s.en), esc(s.th) + (s.key === "stupefy" ? " · ได้ Basic Cast ด้วย" : ""),
       SX.sw(s.starter, `data-sk="starter" data-k="${esc(s.key)}"`), false)).join("");
     return `<div class="sec h">ตั้งค่า</div>
       ${SX.row("", `<span class="ic">0️⃣</span>`, "ตั้งแต้ม Talent ของเกมเป็น 0", "เปิด = ผู้เล่นกด Talent ในเมนูเกมเองไม่ได้ ได้จากแอดมิน / คัมภีร์เท่านั้น", SX.sw(X.zeroTalentPoints, `data-sk="zero"`), false)}
       ${NUM.map(([k, ic, name, sub, unit]) => SX.row("", `<span class="ic">${ic}</span>`, name, sub, `<button class="btn sm" data-sk="num" data-k="${k}">${esc((X.nums || {})[k])} ${unit} ✏️</button>`, false)).join("")}
-      <div class="sec h">เลเวลของ Talent (กดเพื่อแก้)</div>${X.talents.slice().sort((a, b) => a.lv - b.lv).map((t) => SX.row("", pic(t.img, "📘"), esc(t.en), `${esc(t.th)} · ${t.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"}`, `<button class="btn sm" data-sk="tlv" data-k="${esc(t.key)}">เลเวล ${t.lv} ✏️</button>`, false)).join("")}
+      <div class="sec h">เลเวลและมานาของ Talent (กดเพื่อแก้)</div>${X.talents.slice().sort((a, b) => a.lv - b.lv).map((t) => SX.row("", pic(t.img, "📘"), esc(t.en), `${esc(t.th)} · ${t.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"}`, `${t.mana == null ? "" : `<button class="btn sm" data-sk="tmana" data-k="${esc(t.key)}">💧 ${t.mana}${t.manaOwn ? "" : " (ค่ากลาง)"} ✏️</button> `}<button class="btn sm" data-sk="tlv" data-k="${esc(t.key)}">เลเวล ${t.lv} ✏️</button>`, false)).join("")}
       <div class="sec h">คาถาเริ่มต้น (ทุกตัวละครมีตั้งแต่แรก ไม่ต้องใช้คัมภีร์)</div>${rows}`;
   }
   function render() {
@@ -102,6 +103,7 @@
     if (a === "missing") { act("scrollMissing", { sid, kind, y1: d.y1 === "1" }); return true; }
     if (a === "num") { const n = NUM.find((x) => x[0] === d.k); SX.askText(n[2], n[3], String(X.nums[d.k]), (v) => act("num", { key: d.k, value: v }), { ok: "บันทึก" }); return true; }
     if (a === "tlv") { const t = X.talents.find((x) => x.key === d.k); SX.askText(t.en, "ต้องเลเวลเท่าไหร่ถึงเรียนได้", String(t.lv), (v) => act("talentLv", { key: d.k, value: v }), { ok: "บันทึก" }); return true; }
+    if (a === "tmana") { const t = X.talents.find((x) => x.key === d.k); SX.askText(t.en, `ใช้มานาครั้งละเท่าไหร่ · 0 = ไม่หัก · เว้นว่าง = ใช้ค่ากลาง (${(X.nums || {}).talentMana})`, String(t.mana), (v) => act("talentMana", { key: d.k, value: v }), { ok: "บันทึก" }); return true; }
     if (a === "zero") { act("zeroPoints", { on: !el.classList.contains("on") }); return true; }
     return true;
   }

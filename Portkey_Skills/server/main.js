@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.9.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.10.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
+// - v1.10.0 💧 Talent ใช้มานา (sixski-hud v2.10.0+): Swift / คาถาที่มี Talent / ยาเพิ่มเลือด · ปรับได้ที่ ⚙️ ตั้งค่า
 // - v1.8.0 📖 สมุดคาถาของเซิร์ฟ (กด T, ui/spellbook.html) แทนหน้า T ของเกม · แยกปี 1 / ปี 2-7 · แอดมินใช้ได้ทุกคาถา · เปลี่ยนรูปจากคลังของ Portkey_Bag
 // - นักเรียนใหม่ยังไม่มีคาถา ต้องเรียนจากคัมภีร์ (คาถาเริ่มต้นตั้งเพิ่มได้) · คาถาในเซฟเดิมของเกมถูกล็อกกลับตอนเข้าเซิร์ฟ
 // - Talent ใช้เลเวลจาก sixski-dungeon (ตัวเดียวกับที่โชว์ใน HUD) · เลเวลของแต่ละอันแก้ได้ที่ ⚙️ ตั้งค่า
@@ -19,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -131,7 +132,7 @@ const PREV = { spell_knowledge_2: "spell_knowledge_1", spell_knowledge_3: "spell
 const YEAR1_SPELLS = ["basic_cast", "stupefy", "protego", "revelio", "lumos", "levioso", "wingardium", "diffindo"];
 const YEAR1_TALENTS = ["basic_cast_mastery", "swift", "wiggenweld_1", "levioso_mastery", "protego_mana", "diffindo_mastery", "stupefy_mastery", "airborne_absorption", "protego_expertise"];
 // ตัวเลขที่แอดมินปรับได้: [ค่าเริ่มต้น, ต่ำสุด, สูงสุด]
-const NUMS = { y1Cap: [20, 0, 999], healPct1: [25, 0, 500], healPct2: [50, 0, 500], manaGain: [15, 0, 1000], manaCd: [10, 1, 600] };
+const NUMS = { y1Cap: [20, 0, 999], healPct1: [25, 0, 500], healPct2: [50, 0, 500], manaGain: [15, 0, 1000], manaCd: [10, 1, 600], talentMana: [1, 0, 1000] };
 
 // v1.9.0 id จริงของ Talent ทุกอัน จากคู่มือ ArcaneMP (docs: guides/Players/progression)
 // ระวัง: INF_Swift = Human Demiguise ไม่ใช่ Swift (หายตัวแวบ)
@@ -167,6 +168,19 @@ const TALENT_TAGS = {
 // คาถาหนึ่งที่มีหลาย lock (ชื่อ lock อื่นตรงกับ Spell_<ชื่อในเกม> จากคู่มือแล้ว)
 const ALT_LOCKS = { alohomora: ["Spell_Alohomora_L2", "Spell_Alohomora_L3"] };
 const lockCands = (s) => ALT_LOCKS[s.key] || [];
+// v1.10.0 Talent ที่ใช้มานา: "dodge" = หายตัวแวบ · "heal" = ดื่มยาเพิ่มเลือด · รายชื่อ = ร่ายคาถานั้น (ชื่อใน DA_<ชื่อ>SpellRecord ของเกม)
+// ที่ไม่อยู่ในนี้ = ทำงานเองตลอด ไม่มีจังหวะให้หัก
+// ระวัง: ในเกม DA_StupefySpellRecord คือคลิกซ้ายธรรมดา (Basic Cast) ส่วน Stupefy จริงคือ StupefySpecialSend / Stinging
+const STUPEFY_CASTS = ["StupefySpecialSend", "Stinging"];
+const TALENT_USE = {
+  swift: "dodge", wiggenweld_1: "heal", wiggenweld_2: "heal",
+  stupefy_mastery: STUPEFY_CASTS, stupefy_expertise: STUPEFY_CASTS, stunning_curse: STUPEFY_CASTS,
+  protego_expertise: ["Protego"], protego_mastery: ["Protego"], revelio_mastery: ["Revelio"], am_throw_expertise: ["Oppugno"], petrificus_mastery: ["StealthTakedown", "Petrificus"],
+  incendio_mastery: ["Incendio"], accio_mastery: ["Accio"], levioso_mastery: ["Levioso"], confringo_mastery: ["Confringo"], diffindo_mastery: ["Diffindo"],
+  depulso_mastery: ["Depulso"], bombarda_mastery: ["Expulso"], descendo_mastery: ["Descendo"], glacius_mastery: ["Glacius"], transformation_mastery: ["TransformationOverland"],
+  knockback_curse: ["Flipendo"], disarming_curse: ["Expelliarmus"], slowing_curse: ["ArrestoMomentum"],
+  crucio_mastery: ["Crucio"], imperio_mastery: ["Imperius"], avada_mastery: ["AvadaKedavra"],
+};
 const SPELL = new Map(SPELLS.map((s) => [s.key, s]));
 const TALENT = new Map(TALENTS.map((t) => [t.key, t]));
 const ALWAYS = SPELLS.filter((s) => !s.game).map((s) => s.key);   // เกมคุมเอง: มีตลอด ไม่มีคัมภีร์
@@ -208,6 +222,7 @@ const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
   config.year1 = { spells: Array.isArray(y.spells) ? y.spells.filter((k) => SPELL.has(k)) : YEAR1_SPELLS.slice(), talents: Array.isArray(y.talents) ? y.talents.filter((k) => TALENT.has(k)) : YEAR1_TALENTS.slice() };
 }
 config.talentLv = obj(config.talentLv);     // { talentKey: เลเวล } ที่แอดมินแก้
+config.talentManaBy = obj(config.talentManaBy);   // v1.10.0 { talentKey: มานา } ที่แอดมินตั้งแยก · ไม่มี = ค่ากลาง config.talentMana
 config.img = obj(config.img);               // { "spell:accio": "<รูปในคลังของ Portkey_Bag>" }
 config.scrollImg = obj(config.scrollImg);   // รูปคัมภีร์ แยกจากรูปคาถา
 if (typeof config.scrollAll !== "string") config.scrollAll = "";   // รูปเดียวใช้กับคัมภีร์ทุกเล่ม
@@ -359,13 +374,14 @@ function policyOf(r, p) {
   const relockIds = SPELLS.filter((s) => s.game && !own.has(s.key)).flatMap(lockIdsOf);
   const tal = new Set(talentsOf(r));
   const owned = SPELLS.filter((s) => s.game && own.has(s.key));
+  const noSwift = swiftHeld.has(p && p.id);   // v1.10.0 มานาไม่พอ = ปิด Swift ชั่วคราว (ยังกลิ้งหลบได้)
   return {
-    lockIds, relockIds,
+    lockIds, relockIds, swiftHold: noSwift,
     ownNames: owned.map((s) => s.game),
     slotNames: owned.filter((s) => s.cat !== "essential").map((s) => s.game),   // คาถาพื้นฐานใช้ปุ่มของตัวเอง ไม่ต้องวางช่อง
     bonusLoadouts: staff ? 3 : yearOf(p) === 1 ? 0 : SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
     protegoMana: tal.has("protego_mana"),
-    talents: TALENTS.filter(inGame).map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key), tag: TALENT_TAGS[t.key] ? TAG + TALENT_TAGS[t.key] : undefined })),
+    talents: TALENTS.filter(inGame).map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key) && !(noSwift && t.key === "swift"), tag: TALENT_TAGS[t.key] ? TAG + TALENT_TAGS[t.key] : undefined })),
     zeroPoints: config.zeroTalentPoints !== false,
     bar: !(r && r.bar === false),   // v1.3.0 แถบคาถาแบบเกม (/skillbar ปิด/เปิด ต่อตัวละคร)
     barMap: barMap(),
@@ -537,14 +553,63 @@ Events.onClient("pkskills:report", (p, raw) => {
   }
   if (changed) save("config");
 });
+// ---------------------------------------------------------------------
+// v1.10.0 💧 Talent ใช้มานา (มานาอยู่ใน sixski-hud · ไม่มี sixski-hud = ไม่หัก ทุก Talent ใช้ได้ปกติ)
+// ---------------------------------------------------------------------
+function hudApi() { try { const h = Exports.get(HUD, "api"); return h && typeof h.addMana === "function" && typeof h.getMana === "function" ? h : null; } catch { return null; } }
+const talentMana = (key) => (!TALENT_USE[key] ? 0 : config.talentManaBy[key] != null ? Number(config.talentManaBy[key]) || 0 : config.talentMana);
+const lastCast = new Map();   // player.id -> ข้อความไว้ดูใน /skillcheck
+// "/Game/.../DA_AccioSpellRecord.DA_AccioSpellRecord" -> "accio"
+const castName = (path) => normName(String(path || "").split(/[./]/).pop().replace(/^DA_/, "").replace(/^Spell_/, "").replace(/SpellRecord(DH)?$/, ""));
+// มานาที่ Talent กินเพิ่มจากการร่ายครั้งนี้ (sixski-hud เรียกตอนร่าย แล้วหักรวมกับค่าคาถา) · หลาย Talent ในคาถาเดียว = คิดเฉพาะอันที่แพงสุด
+function castMana(p, spell) {
+  const name = castName(spell);
+  let cost = 0, by = "";
+  for (const key of talentsOf(recOf(cidOf(p)))) {
+    const use = TALENT_USE[key];
+    if (Array.isArray(use) && use.some((n) => normName(n) === name) && talentMana(key) > cost) { cost = talentMana(key); by = key; }
+  }
+  lastCast.set(p.id, `${name || "?"} +${cost}${by ? ` (${by})` : ""}`);
+  return cost;
+}
+// Swift: หายตัวแวบแล้วหักมานา · มานาไม่พอ = ให้เกมถอด Swift ไว้ก่อน พอมานาถึงแล้วใส่คืน
+const swiftHeld = new Set();   // player.id
+function swiftCheck(p) {
+  const h = hudApi(), cost = talentMana("swift");
+  let hold = false;
+  if (h && cost > 0 && talentsOf(recOf(cidOf(p))).includes("swift")) { try { hold = Number(h.getMana(p)) < cost; } catch { hold = false; } }
+  if (hold === swiftHeld.has(p.id)) return;
+  if (hold) swiftHeld.add(p.id); else swiftHeld.delete(p.id);
+  send(p, "pkskills:swift", { hold });
+}
+setInterval(() => { for (const p of all()) swiftCheck(p); }, 1000);
+Events.onClient("pkskills:swift", (p) => {
+  const h = hudApi(), cost = talentMana("swift");
+  if (!h || cost <= 0 || !talentsOf(recOf(cidOf(p))).includes("swift")) return;
+  try { h.addMana(p, -cost); } catch (e) { console.warn(`[${RES}] swift mana: ${e.message}`); }
+  lastCast.set(p.id, `swift -${cost}`);
+  swiftCheck(p);
+});
+// ยาเพิ่มเลือด: มานาไม่พอ = ดื่มได้ แต่ไม่ได้โบนัส · ยาขวดเดียวมีหลายผล = หักครั้งเดียว
+const healPaid = new Map();   // character id -> เวลาที่หักล่าสุด
+function healBonus(p) {
+  const cid = cidOf(p), t = talentsOf(recOf(cid));
+  const key = t.includes("wiggenweld_2") ? "wiggenweld_2" : t.includes("wiggenweld_1") ? "wiggenweld_1" : null;
+  if (!key) return 0;
+  const cost = talentMana(key), h = hudApi();
+  if (h && cost > 0 && Date.now() - (healPaid.get(cid) || 0) > 500) {
+    try { if (Number(h.getMana(p)) < cost) return 0; h.addMana(p, -cost); healPaid.set(cid, Date.now()); } catch (e) { console.warn(`[${RES}] potion mana: ${e.message}`); }
+  }
+  return key === "wiggenweld_2" ? config.healPct2 : config.healPct1;
+}
 // v1.8.0 Protego Mana: ร่าย Protego แล้วได้มานา (เซิร์ฟเช็กสิทธิ์และเวลาพักเอง)
 const manaAt = new Map();   // character id -> เวลาที่ได้ล่าสุด
 Events.onClient("pkskills:protego", (p) => {
   const cid = cidOf(p), r = recOf(cid);
   if (!r || !talentsOf(r).includes("protego_mana") || castBlock(p) || !(isStaff(p) || hasSpell(r, "protego"))) return;
   if (Date.now() - (manaAt.get(cid) || 0) < config.manaCd * 1000 || config.manaGain <= 0) return;
-  let h = null; try { h = Exports.get(HUD, "api"); } catch { h = null; }
-  if (!h || typeof h.addMana !== "function") return;
+  const h = hudApi();
+  if (!h) return;
   manaAt.set(cid, Date.now());
   try { h.addMana(p, config.manaGain); } catch (e) { console.warn(`[${RES}] addMana: ${e.message}`); }
 });
@@ -563,7 +628,7 @@ function bookState(p) {
   }).filter((s) => !first || s.y1 || (s.own && s.game));   // ปี 1 เห็นเฉพาะของปี 1 (และที่เคยได้มาแล้ว)
   const talents = TALENTS.map((t) => {
     const own = tal.has(t.key);
-    return { key: t.key, en: t.en, th: talentText(t), lv: lvOf(t), img: imgUrl("talent", t.key), y1: isY1("talent", t.key), own, scroll: !own && itemCount(p, "talent", t.key) > 0, why: own ? null : scrollBlock(p, r, "talent", t) };
+    return { key: t.key, en: t.en, th: talentText(t), lv: lvOf(t), mana: talentMana(t.key), img: imgUrl("talent", t.key), y1: isY1("talent", t.key), own, scroll: !own && itemCount(p, "talent", t.key) > 0, why: own ? null : scrollBlock(p, r, "talent", t) };
   }).filter((t) => !first || t.y1 || t.own);
   return {
     name: r.name, year, lv, exp: expPct(p), cap: levelCap(p), staff, first, head: staff && isHead(p), canScroll: staff && can(p, "skillsScroll") && itemsReady,
@@ -596,7 +661,7 @@ Events.onClient("pkskills:bookAct", (p, raw) => {
   if (r && r.error) notify(p, r.error, false); else if (typeof r === "string") notify(p, r);
   refreshAdmin(); sendBook(p);
 });
-Events.on("playerDisconnect", (p) => { lastSig.delete(p.id); probeOf.delete(p.id); lastReport.delete(p.id); waiting.delete(p.id); });
+Events.on("playerDisconnect", (p) => { lastSig.delete(p.id); probeOf.delete(p.id); lastReport.delete(p.id); waiting.delete(p.id); swiftHeld.delete(p.id); lastCast.delete(p.id); });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชท
@@ -626,6 +691,8 @@ function checkLines(p) {
   out.push(`Cast gate: ${why ? `LOCKED · ${why}` : "open"}${castGates.size ? ` (${[...castGates.keys()].join(", ")})` : ""}`);
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
   out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"} · Skill bar: ${r && r.bar === false ? "off (game bar)" : "on"}${rep && rep.bar ? ` · ${rep.bar}` : ""}${rep && rep.slotData != null ? ` · slot data from game: ${rep.slotData ? "OK" : "NONE (bar shows empty slots)"}` : ""}`);
+  const H = hudApi();
+  out.push(`Talent mana: ${H ? `OK (mana ${Math.floor(Number(H.getMana(p)) || 0)})` : "OFF (sixski-hud not running)"} · each ${config.talentMana} · set separately ${Object.keys(config.talentManaBy).length} · last use: ${lastCast.get(p.id) || "none (casts need sixski-hud 2.10.0+)"}`);
   if (!rep) { out.push("Game report: none yet (wait a few seconds after joining)"); return out; }
   out.push(`Spell policy: ${rep.policy ? "OK" : `FAILED ${rep.policyErr}`}${rep.slots ? ` · slots cleared ${rep.slots.cleared} · filled ${rep.slots.filled}` : ""}${rep.logic ? ` · logic unlock ${rep.logic}` : ""}`);
   if (rep.incantations) {
@@ -719,7 +786,7 @@ function pageState(p, opts) {
     version: VERSION, bag: itemsReady, perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
     spellCats: SPELL_CATS, talentCats: TALENT_CATS,
     spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s), y1: isY1("spell", s.key), img: rawImg("spell", s.key), scrollImg: rawScroll("spell", s.key) })),
-    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: talentText(t), cat: t.cat, lv: lvOf(t), needs: t.needs, y1: isY1("talent", t.key), img: rawImg("talent", t.key), scrollImg: rawScroll("talent", t.key) })),
+    talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: talentText(t), cat: t.cat, lv: lvOf(t), mana: TALENT_USE[t.key] ? talentMana(t.key) : null, manaOwn: config.talentManaBy[t.key] != null, needs: t.needs, y1: isY1("talent", t.key), img: rawImg("talent", t.key), scrollImg: rawScroll("talent", t.key) })),
     players, target, starter: config.starter, zeroTalentPoints: config.zeroTalentPoints !== false,
     head: isHead(p),
     nums: Object.fromEntries(Object.keys(NUMS).map((k) => [k, config[k]])),
@@ -830,6 +897,16 @@ const ADMIN_ACTS = {
     save("config"); registerItems(); log("skills", a, null, { talentLv: t.key, value: n });
     return `${t.en}: เลเวล ${n} แล้ว`;
   },
+  // v1.10.0 มานาที่ Talent ใช้ ตั้งแยกทีละอัน: { key, value } · value ว่าง = กลับไปใช้ค่ากลาง
+  talentMana(a, d) {
+    if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
+    const t = TALENT.get(String(d.key || "")), v = String(d.value == null ? "" : d.value).trim(), n = Math.round(Number(v));
+    if (!t || !Object.prototype.hasOwnProperty.call(TALENT_USE, t.key)) return err("Talent นี้ไม่ใช้มานา");
+    if (v !== "" && (!Number.isFinite(n) || n < 0 || n > 1000)) return err("ใส่ตัวเลข 0 ถึง 1000 (เว้นว่าง = ใช้ค่ากลาง)");
+    if (v === "") delete config.talentManaBy[t.key]; else config.talentManaBy[t.key] = n;
+    save("config"); log("skills", a, null, { talentMana: t.key, value: v === "" ? "default" : n });
+    return `${t.en}: ${talentMana(t.key) > 0 ? `ใช้มานา ${talentMana(t.key)}` : "ไม่ใช้มานา"}${v === "" ? " (ค่ากลาง)" : ""}`;
+  },
   // คาถาเริ่มต้น: { key, on }
   starter(a, d) {
     if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
@@ -873,8 +950,10 @@ Exports.register("api", {
   setCastGate(res, fn) { if (typeof fn !== "function") return false; castGates.set(String(res), fn); for (const pl of all()) apply(pl); return true; },
   removeCastGate(res) { if (!castGates.delete(String(res))) return false; for (const pl of all()) apply(pl); return true; },
   castBlocked: (p) => castBlock(p),
-  /** v1.8.0 โบนัสยาเพิ่มเลือดจาก Wiggenweld Potency (0 / 25 / 50 %) */
-  healBonus(p) { const t = talentsOf(recOf(cidOf(p))); return t.includes("wiggenweld_2") ? config.healPct2 : t.includes("wiggenweld_1") ? config.healPct1 : 0; },
+  /** v1.10.0 มานาที่ Talent กินเพิ่มจากการร่ายคาถานี้ (sixski-hud เรียกตอนร่าย) */
+  castMana: (p, spell) => castMana(p, spell),
+  /** v1.8.0 โบนัสยาเพิ่มเลือดจาก Wiggenweld Potency (0 / 25 / 50 %) · v1.10.0 เรียกตอนดื่มจริงเท่านั้น เพราะหักมานาด้วย */
+  healBonus: (p) => healBonus(p),
   /** v1.8.0 เลเวลสูงสุดของคนนี้ตามชั้นปี (0 = ไม่จำกัด) */
   levelCap: (p) => levelCap(p),
   /** ส่งคาถาให้เกมใหม่ (เช่น เพิ่งได้ไม้ / โดนเอาไม้คืน) */

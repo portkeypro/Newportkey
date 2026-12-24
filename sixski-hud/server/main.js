@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.2.8 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.10.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.9.2";
+const VERSION = "2.10.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -37,7 +37,7 @@ function readJson(file, fallback) {
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 
 const DEFAULT_CONFIG = {
-  mana: { max: 100, regen: 1, defaultCost: 10, costs: {}, block: true, unblockAt: 10 },
+  mana: { max: 100, regen: 1, defaultCost: 1, costs: {}, block: true, unblockAt: 10 },
   hud: { pos: "bl", x: 50, y: 100, scale: 70, labelPct: 200, hotFadeSec: 5, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
   // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
@@ -73,6 +73,7 @@ function cleanConfig(c) {
     defLayout: c && c.defLayout && c.defLayout.v === 3 ? cleanLayout(c.defLayout) : null,
     // v2.5.1 ล็อก: ทุกคนเห็นจัดวางของแอดมิน (defLayout) เสมอ · แบบที่ผู้เล่นจัดเองเก็บไว้แต่ไม่ใช้ · แอดมินยังเห็นแบบของตัวเองเพื่อจัดต่อ
     lockLayout: !!(c && c.lockLayout === true),
+    costV: 1, // v2.10.0 ย้ายค่ากลางการร่ายเป็น 1 แล้ว (ทำครั้งเดียว)
   };
 }
 const REGEN_MODES = ["game", "off", "custom"];
@@ -96,7 +97,13 @@ function cleanStarve(v) {
     hospital: okH ? { x: Number(h.x), y: Number(h.y), z: Number(h.z), yaw: num(h.yaw, -360, 360, 0) } : null,
   };
 }
-let config = cleanConfig(readJson(FILES.config, DEFAULT_CONFIG));
+const rawConfig = readJson(FILES.config, DEFAULT_CONFIG);
+let config = cleanConfig(rawConfig);
+// v2.10.0 ร่ายคาถาทุกอันใช้ 1 มานา: เปลี่ยนค่ากลางเดิมในไฟล์ครั้งเดียว · คาถาที่ตั้งแยกไว้คงเดิม · หลังจากนี้แอดมินปรับได้ตามปกติ
+if (fs.existsSync(FILES.config) && rawConfig !== DEFAULT_CONFIG && !(rawConfig && rawConfig.costV)) {
+  config.mana.defaultCost = DEFAULT_CONFIG.mana.defaultCost;
+  try { writeJson(FILES.config, config); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); }
+}
 // v2.4.1 ผลการบันทึกค่าตั้ง (ดูใน /checkhud) · ค่าจากเมนูแอดมินเขียนลงไฟล์ทันที ไม่รอ
 const cfgSave = { ok: null, at: 0, err: "" };
 console.log(`[${RES}] settings file: ${FILES.config} (${fs.existsSync(FILES.config) ? "loaded" : "not saved yet, using defaults"})`);
@@ -270,6 +277,11 @@ function costOf(spell) {
   const m = config.mana;
   return Object.prototype.hasOwnProperty.call(m.costs, spell) ? m.costs[spell] : m.defaultCost;
 }
+// v2.10.0 มานาที่ Talent กินเพิ่ม (Portkey_Skills v1.10.0+) · ไม่มี / รุ่นเก่า = 0
+function talentCost(p, spell) {
+  const a = api("Portkey_Skills", "castMana"); if (!a) return 0;
+  try { return Math.max(0, Number(a.castMana(p, spell)) || 0); } catch (e) { warnOnce("castMana", `Portkey_Skills castMana failed: ${e && e.message}`); return 0; }
+}
 function rememberSpell(spell) {
   if (!spell || config.knownSpells.includes(spell)) return;
   config.knownSpells.push(spell);
@@ -280,7 +292,7 @@ function cast(p, spell) {
   const r = rec(p);
   spell = String(spell || "").slice(0, 160);
   rememberSpell(spell);
-  const cost = costOf(spell);
+  const cost = costOf(spell) + talentCost(p, spell);
   r.mana = Math.max(0, r.mana - cost);
   updateBlock(r);
   save("players");

@@ -582,7 +582,7 @@ test("Talent หลายขั้น: ต้องเรียนขั้น�
 });
 
 test("Protego Mana: ได้มานา +15 เว้น 10 วิ · ไม่มี Talent / ด่านปิด = ไม่ได้ · ไม่ส่งไปให้เกม", () => {
-  const w = makeWorld(); const p = w.player(2); let mana = 0; w.apis["sixski-hud"] = { addMana: (x, n) => { mana += n; } };
+  const w = makeWorld(); const p = w.player(2); let mana = 0; w.apis["sixski-hud"] = { getMana: () => mana, addMana: (x, n) => { mana += n; } };
   const cast = () => w.clientHandlers["pkskills:protego"](p);
   cast(); assert.strictEqual(mana, 0);
   w.api.grant(p, "talent", "protego_mana"); cast(); assert.strictEqual(mana, 0, "ยังไม่มีคาถา Protego");
@@ -603,6 +603,44 @@ test("v1.9.0 สมุดได้เลเวลและ % EXP จากระ
   w.apis["sixski-dungeon"].expOf = () => ({ lv: 9, exp: 624, need: 1000, max: false });
   const b = book(w, p); assert.strictEqual(b.lv, 9); assert.ok(Math.abs(b.exp - 62.4) < 0.11, String(b.exp));
   w.apis["sixski-dungeon"].expOf = () => ({ lv: 99, exp: 0, need: 0, max: true }); assert.strictEqual(book(w, p).exp, 100);
+});
+
+const HUD_API = (w, start = 100) => { const s = { mana: start }; w.apis["sixski-hud"] = { getMana: () => s.mana, addMana: (x, n) => { s.mana = Math.max(0, s.mana + n); return s.mana; } }; return s; };
+const REC = (n) => `/Game/Gameplay/ToolSet/Spells/${n}/DA_${n}SpellRecord.DA_${n}SpellRecord`;
+
+test("v1.10.0 มานาตอนร่าย: เฉพาะ Talent ที่มี · คลิกซ้ายไม่ใช่ Stupefy · หลาย Talent คิดอันแพงสุด · ปรับค่าได้", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }), a = w.player(1), p = w.player(2), c = (n) => w.api.castMana(p, REC(n));
+  assert.strictEqual(c("Levioso"), 0);
+  for (const k of ["levioso_mastery", "stupefy_mastery", "stupefy_expertise", "bombarda_mastery", "basic_cast_mastery", "imperio_mastery", "transformation_mastery"]) w.api.grant(p, "talent", k);
+  assert.strictEqual(c("Levioso"), 1); assert.strictEqual(c("Accio"), 0); assert.strictEqual(c("Expulso"), 1); assert.strictEqual(c("Imperius"), 1);
+  assert.strictEqual(c("TransformationOverland"), 1); assert.strictEqual(c("Transformation"), 0, "Altering Spell ไม่ใช่ Transformation");
+  assert.strictEqual(c("Stupefy"), 0, "คลิกซ้ายธรรมดา"); assert.strictEqual(c("StupefySpecialSend"), 1);
+  assert.match(w.admin(a, "talentMana", { key: "stupefy_expertise", value: "7" }), /ใช้มานา 7/); assert.strictEqual(c("StupefySpecialSend"), 7);
+  w.admin(a, "num", { key: "talentMana", value: "3" }); assert.strictEqual(c("Levioso"), 3); assert.strictEqual(c("StupefySpecialSend"), 7);
+  assert.match(w.admin(a, "talentMana", { key: "levioso_mastery", value: "0" }), /ไม่ใช้มานา/); assert.strictEqual(c("Levioso"), 0);
+  assert.match(w.admin(a, "talentMana", { key: "levioso_mastery", value: "" }), /ค่ากลาง/); assert.strictEqual(c("Levioso"), 3);
+  for (const d of [{ key: "basic_cast_mastery", value: "5" }, { key: "constructor", value: "5" }, { key: "swift", value: "-1" }, { key: "swift", value: "x" }]) assert.ok(w.admin(a, "talentMana", d).error, JSON.stringify(d));
+  assert.match(w.admin(p, "talentMana", { key: "swift", value: "5" }).error, /สิทธิ์/);
+  const S = w.state(a).talents; assert.strictEqual(S.filter((t) => t.mana != null).length, 27); assert.ok(S.find((t) => t.key === "stupefy_expertise").manaOwn);
+  assert.strictEqual(book(w, a).talents.find((t) => t.key === "swift").mana, 3); assert.strictEqual(book(w, a).talents.find((t) => t.key === "protego_mana").mana, 0);
+});
+
+test("v1.10.0 Swift: หายตัวแวบหักมานา · ไม่พอ = พัก Swift แล้วคืนเอง · ไม่มี Talent / ไม่มี sixski-hud = ไม่หัก", () => {
+  const w = makeWorld(), p = w.player(2), H = HUD_API(w, 2), tick = () => w.intervals.find((i) => i.ms === 1000).fn();
+  const blink = () => w.clientHandlers["pkskills:swift"](p), holds = () => p.events.filter(([e]) => e === "pkskills:swift").map(([, d]) => d.hold);
+  blink(); assert.strictEqual(H.mana, 2);
+  w.api.grant(p, "talent", "swift"); blink(); assert.strictEqual(H.mana, 1); assert.deepStrictEqual(holds(), []);
+  blink(); assert.strictEqual(H.mana, 0); assert.deepStrictEqual(holds(), [true]);
+  w.api.refresh(p); assert.strictEqual(w.lastApply(p).talents.find((t) => t.key === "swift").own, false); assert.strictEqual(w.lastApply(p).swiftHold, true);
+  tick(); H.mana = 1; tick(); assert.deepStrictEqual(holds(), [true, false]); w.api.refresh(p); assert.strictEqual(w.lastApply(p).talents.find((t) => t.key === "swift").own, true);
+  delete w.apis["sixski-hud"]; blink(); tick(); assert.deepStrictEqual(holds(), [true, false]);
+});
+
+test("v1.10.0 ยาเพิ่มเลือด: หักครั้งเดียวต่อขวด · มานาไม่พอ = ไม่ได้โบนัส", () => {
+  const w = makeWorld(), p = w.player(2), H = HUD_API(w, 1); assert.strictEqual(w.api.healBonus(p), 0); assert.strictEqual(H.mana, 1);
+  w.api.grant(p, "talent", "wiggenweld_1"); assert.strictEqual(w.api.healBonus(p), 25); assert.strictEqual(H.mana, 0); assert.strictEqual(w.api.healBonus(p), 25);
+  const q = w.player(3); w.api.grant(q, "talent", "wiggenweld_2"); assert.strictEqual(w.api.healBonus(q), 0);
+  w.fire("chatCommand", p, "/skillcheck", "skillcheck"); assert.ok(p.chat.some((l) => /Talent mana: OK \(mana 0\) · each 1/.test(l)));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
