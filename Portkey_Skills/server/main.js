@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.8.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.9.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -19,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -43,11 +43,11 @@ const SPELLS = [
   ["ancient_magic", "Ancient Magic", "เวทโบราณ", "essential", null],
   ["am_throw", "Ancient Magic Throw", "ขว้างด้วยเวทโบราณ", "essential", null],
   ["alohomora", "Alohomora", "ไขกุญแจ", "essential", "Alohomora"],
-  ["petrificus", "Petrificus Totalus", "สะกดร่าง", "essential", "PetrificusTotalus"],
+  ["petrificus", "Petrificus Totalus", "สะกดร่าง", "essential", "Petrificus"],
   ["arresto", "Arresto Momentum", "หยุดการเคลื่อนไหว", "control", "ArrestoMomentum"],
   ["glacius", "Glacius", "แช่แข็ง", "control", "Glacius"],
   ["levioso", "Levioso", "ลอยตัว", "control", "Levioso"],
-  ["transformation", "Transformation", "แปลงศัตรู", "control", "Transformation"],
+  ["transformation", "Transformation", "แปลงศัตรู", "control", "TransformationOverland"],
   ["accio", "Accio", "ดึงเข้าหา", "force", "Accio"],
   ["depulso", "Depulso", "ผลักออก", "force", "Depulso"],
   ["descendo", "Descendo", "กระแทกลง", "force", "Descendo"],
@@ -65,7 +65,7 @@ const SPELLS = [
   ["beast_feed", "Beast Feed", "อาหารสัตว์วิเศษ", "utility", "BeastFeed"],
   ["nab_sack", "Nab-Sack", "ถุงจับสัตว์", "utility", "NabSack"],
   ["conjuring", "Conjuring Spell", "เสกของ", "transfig", "Conjuration"],
-  ["altering", "Altering Spell", "เปลี่ยนรูปของ", "transfig", "Alteration"],
+  ["altering", "Altering Spell", "เปลี่ยนรูปของ", "transfig", "Transformation"],
   ["evanesco", "Evanesco", "ทำให้หายไป", "transfig", "Vanishment"],
   ["avada", "Avada Kedavra", "คำสาปพิฆาต", "unforgivable", "AvadaKedavra", true],
   ["crucio", "Crucio", "คำสาปทรมาน", "unforgivable", "Crucio", true],
@@ -128,36 +128,44 @@ const TALENTS = [
 // Talent ที่มีหลายขั้น: ต้องเรียนขั้นก่อนหน้าก่อน (เฉพาะตอนเรียนจากคัมภีร์)
 const PREV = { spell_knowledge_2: "spell_knowledge_1", spell_knowledge_3: "spell_knowledge_2", wiggenweld_2: "wiggenweld_1", secrecy_2: "secrecy_1" };
 // v1.8.0 รายการปี 1 (ย้ายเข้าออกได้ในสมุดคาถา / เมนูแอดมิน) · ที่เหลือ = ปี 2 ถึงปี 7
-const YEAR1_SPELLS = ["basic_cast", "stupefy", "protego", "lumos", "levioso", "wingardium", "diffindo"];
+const YEAR1_SPELLS = ["basic_cast", "stupefy", "protego", "revelio", "lumos", "levioso", "wingardium", "diffindo"];
 const YEAR1_TALENTS = ["basic_cast_mastery", "swift", "wiggenweld_1", "levioso_mastery", "protego_mana", "diffindo_mastery", "stupefy_mastery", "airborne_absorption", "protego_expertise"];
 // ตัวเลขที่แอดมินปรับได้: [ค่าเริ่มต้น, ต่ำสุด, สูงสุด]
 const NUMS = { y1Cap: [20, 0, 999], healPct1: [25, 0, 500], healPct2: [50, 0, 500], manaGain: [15, 0, 1000], manaCd: [10, 1, 600] };
 
-// v1.2.0 id ของ Talent ในโค้ดเกม (จากรูป /skillids บนเซิร์ฟจริง) · ที่ยังไม่รู้ ระบบเดาจากชื่อเหมือนเดิม
-// แก้ / เพิ่มเองได้ที่ data\Portkey_Skills\config.json › talentIds (ชนะค่าในนี้)
+// v1.9.0 id จริงของ Talent ทุกอัน จากคู่มือ ArcaneMP (docs: guides/Players/progression)
+// ระวัง: INF_Swift = Human Demiguise ไม่ใช่ Swift (หายตัวแวบ)
+// แก้เองได้ที่ data\Portkey_Skills\config.json › talentIds (ชนะค่าในนี้)
 const DEFAULT_TALENT_IDS = {
-  swift: "INF_Swift",
-  secrecy_1: "Talent_Infil_Evasion1",
-  secrecy_2: "Talent_Infil_Evasion2",
-  petrificus_mastery: "Talent_Infil_PetrificusTotalus",
-  edurus_potency: "Talent_Sanc_EdurusPotion",
-  invisibility_potency: "Talent_Sanc_InvisibilityPotion",
-  fertiliser: "Talent_Sanc_Cabbage",
-  maxima_potency: "Talent_Sanc_MaximaPotion",
-  headache: "Talent_Sanc_Mandrake",
-  thunderbrew_potency: "Talent_Sanc_AutoDamagePotion",
-  noxious: "Talent_Sanc_Venomous",
+  basic_cast_mastery: "Talent_Core_JinxCooldown", airborne_absorption: "Talent_Core_JinxAM",
+  protego_absorption: "SKILL_FocusGain", protego_expertise: "DUEL_Deflect1", protego_mastery: "Talent_Core_ProtegoBlast",
+  am_throw_expertise: "Talent_Core_OppugnoQuick", revelio_mastery: "Talent_Core_RevelioUpgrade",
+  swift: "Talent_Core_DodgeFast", evasion_absorption: "Talent_Core_DodgeAM",
+  stupefy_mastery: "Talent_Core_StupefyStun", stupefy_expertise: "Talent_Core_StupefyAOE",
+  spell_knowledge_1: "GEN_SpellLoadouts_1", spell_knowledge_2: "GEN_SpellLoadouts_2", spell_knowledge_3: "GEN_SpellLoadouts_3",
+  wiggenweld_1: "LOW_WoundCleaningUpgrade1", wiggenweld_2: "LOW_WoundCleaningUpgrade2",
+  accio_mastery: "Talent_Spell_Accio", confringo_mastery: "Talent_Spell_Confringo", depulso_mastery: "Talent_Spell_Depulso",
+  diffindo_mastery: "Talent_Spell_Diffindo", incendio_mastery: "Talent_Spell_Incendio", levioso_mastery: "Talent_Spell_Levioso",
+  bombarda_mastery: "Talent_Spell_Bombarda", descendo_mastery: "Talent_Spell_Descendo", glacius_mastery: "Talent_Spell_Glacius",
+  transformation_mastery: "Talent_Spell_Transformation",
+  stunning_curse: "Talent_Curse_CurseStupefy", disarming_curse: "Talent_Spell_Expelliarmus", knockback_curse: "Talent_Spell_Flippendo",
+  slowing_curse: "Talent_Spell_Arresto", blood_curse: "DAC_CurseReflect1", enduring_curse: "Talent_Curse_CurseLong",
+  crucio_mastery: "Talent_Curse_Crucio", imperio_mastery: "Talent_Curse_Imperio", avada_mastery: "Talent_Curse_AvadaKedavra", curse_sapper: "Talent_Curse_CurseHealth",
+  human_demiguise: "INF_Swift", secrecy_1: "Talent_Infil_Evasion1", secrecy_2: "Talent_Infil_Evasion2", petrificus_mastery: "Talent_Infil_PetrificusTotalus",
+  fertiliser: "Talent_Sanc_Cabbage", edurus_potency: "Talent_Sanc_EdurusPotion", invisibility_potency: "Talent_Sanc_InvisibilityPotion",
+  headache: "Talent_Sanc_Mandrake", maxima_potency: "Talent_Sanc_MaximaPotion", focus_potency: "Talent_Sanc_AMPotion",
+  thunderbrew_potency: "Talent_Sanc_AutoDamagePotion", noxious: "Talent_Sanc_Venomous",
 };
-// v1.3.0 ชื่อ lock สำรอง (ชื่อแรกผิด: ส่งทุกชื่อ ชื่อที่เกมไม่รู้จักจะถูกข้ามเอง)
-// v1.7.0 คาถาพื้นฐาน / Lumos ปลดไม่ได้ด้วย Spell_<ชื่อ> › ลองชื่อแบบอื่นด้วย
-const ALT_LOCKS_EXTRA = {
-  revelio: ["Revelio", "Spell_RevelioSpell", "Spell_Revelio_Unlock", "Unlock_Revelio", "Spell_Reveal"],
-  lumos: ["Lumos", "Spell_LumosSpell", "Spell_Lumos_Unlock", "Unlock_Lumos", "Spell_LumosMaxima"],
-  petrificus: ["PetrificusTotalus", "Spell_Petrificus", "Spell_PetrificusTotalusSpell", "Unlock_PetrificusTotalus"],
-  alohomora: ["Alohomora", "Spell_Alohomora1", "Spell_AlohomoraLevel1", "Alohomora_Level1", "Unlock_Alohomora"],
+// v1.9.0 tag ที่ขึ้นบนตัวละครเมื่อ Talent ทำงานจริง · มี Talent แต่ไม่มี tag = ฝั่งเกมใส่ความสามารถซ้ำ (เฉพาะที่รู้ tag แน่)
+const TAG = "RPGAbility.";
+const TALENT_TAGS = {
+  swift: "Talent.Core.Talent_Core_DodgeFast", am_throw_expertise: "Talent.Core.OppugnoQuick", evasion_absorption: "Talent.Core.DodgeAM",
+  protego_mastery: "SpellUpgrade.Protego.AOE", revelio_mastery: "SpellUpgrade.Revelio.Occluded", stupefy_mastery: "SpellUpgrade.Stupefy.StunDuration", stupefy_expertise: "SpellUpgrade.Parry.Upgrade",
+  accio_mastery: "SpellUpgrade.Accio.Upgrade", depulso_mastery: "SpellUpgrade.Depulso.Upgrade", diffindo_mastery: "SpellUpgrade.Diffindo.Upgrade", incendio_mastery: "SpellUpgrade.Incendio.Upgrade",
+  levioso_mastery: "SpellUpgrade.Levioso.Upgrade", bombarda_mastery: "SpellUpgrade.Bombarda.AOE", descendo_mastery: "SpellUpgrade.Descendo.AOE", glacius_mastery: "SpellUpgrade.Glacius.AOE",
 };
-const ALT_LOCKS = { transformation: ["Spell_Transfiguration", "Spell_Transform", "Spell_TransformationSpell", "Spell_TransformationOverland"] };
-for (const [k, v] of Object.entries(ALT_LOCKS_EXTRA)) ALT_LOCKS[k] = [...(ALT_LOCKS[k] || []), ...v];
+// คาถาหนึ่งที่มีหลาย lock (ชื่อ lock อื่นตรงกับ Spell_<ชื่อในเกม> จากคู่มือแล้ว)
+const ALT_LOCKS = { alohomora: ["Spell_Alohomora_L2", "Spell_Alohomora_L3"] };
 const lockCands = (s) => ALT_LOCKS[s.key] || [];
 const SPELL = new Map(SPELLS.map((s) => [s.key, s]));
 const TALENT = new Map(TALENTS.map((t) => [t.key, t]));
@@ -210,6 +218,12 @@ if (!config.talentIds || typeof config.talentIds !== "object") config.talentIds 
 if (!config.autoTalentIds || typeof config.autoTalentIds !== "object") config.autoTalentIds = {}; // ที่ฝั่งเกมเดาจากชื่อได้ (จำไว้อัตโนมัติ)
 // v1.2.0: v1.0–1.1 เก็บค่าที่เดาเองไว้ใน talentIds (อาจผิด) › ย้ายไป autoTalentIds ครั้งเดียว
 if (!config.v120) { Object.assign(config.autoTalentIds, config.talentIds); config.talentIds = {}; config.v120 = true; migrated = true; }
+// v1.9.0 รู้ชื่อจริงครบแล้ว › ล้างชื่อที่เคยเดา/ลองไว้ + ใส่ Revelio เป็นคาถาปี 1 (ครั้งเดียว)
+if (!config.v190) {
+  config.autoLockIds = {}; config.autoTalentIds = {}; config.lockSeen = {};
+  if (!config.year1.spells.includes("revelio")) config.year1.spells.push("revelio");
+  config.v190 = true; migrated = true;
+}
 if (migrated) { try { writeJson(FILES.config, config); } catch { /* ไม่เป็นไร */ } }
 const talentIdOf = (key) => config.talentIds[key] || DEFAULT_TALENT_IDS[key] || config.autoTalentIds[key] || null;
 if (config.zeroTalentPoints === undefined) config.zeroTalentPoints = true;
@@ -253,6 +267,10 @@ function levelOf(p) {
   try { const a = Exports.get(LEVELS, "api"); if (a && typeof a.expOf === "function") { const e = a.expOf(p); const lv = Number(e && e.lv); if (Number.isFinite(lv)) return lv; } } catch { /* ไม่มี */ }
   return null;
 }
+// หลอด EXP เดียวกับใต้เลือด (0-100) · เลเวลตัน = 100
+function expPct(p) {
+  try { const e = Exports.get(LEVELS, "api").expOf(p); if (e.max) return 100; const n = (Number(e.exp) / Number(e.need)) * 100; return Number.isFinite(n) ? Math.max(0, Math.min(100, Math.round(n * 10) / 10)) : null; } catch { return null; }
+}
 // ชั้นปีจาก Portkey_School (1-7, มากกว่านั้น = จบแล้ว) · ไม่มีระบบโรงเรียน = 0 (ไม่แยกชั้นปี)
 function yearOf(p) {
   try { const a = Exports.get(SCHOOL, "api"); if (a && typeof a.yearOf === "function") { const y = Number(a.yearOf(p)); if (y >= 1) return y; } } catch { /* ไม่มี */ }
@@ -288,29 +306,32 @@ function talentsOf(r) { return ((r && r.talents) || []).filter((k) => TALENT.has
 const lockIdOf = (s) => (s.game ? String(config.lockIds[s.key] || config.autoLockIds[s.key] || `Spell_${s.game}`) : null);
 // v1.7.0 ชื่อสำรอง: ส่งทุกชื่อ ชื่อที่เกมไม่รู้จักจะถูกข้าม · แอดมินแก้เอง (lockIds) = ส่งชื่อนั้นชื่อเดียว
 const lockIdsOf = (s) => (s.game ? (config.lockIds[s.key] ? [lockIdOf(s)] : [...new Set([lockIdOf(s), `Spell_${s.game}`, ...lockCands(s)])]) : []);
-// v1.3.0 รูปไอคอนคาถา (ตัดจากหน้าวางคาถาของเกม) ui/img/spell_<key>.png · ไม่มีไฟล์ = ""
+// v1.3.0 รูปไอคอนคาถา (ตัดจากหน้าวางคาถาของเกม) ui/img/spell_<key>.png, talent_<key>.png · ไม่มีไฟล์ = ""
 const IMG_DIR = path.join(findResDir(), "ui", "img");
 const imgCache = new Map();
-function spellImg(key) {
-  if (imgCache.has(key)) return imgCache.get(key);
+function ownImg(kind, key) {
+  const file = `${kind}_${key}`;
+  if (imgCache.has(file)) return imgCache.get(file);
   let url = "";
-  try { if (/^[a-z_]+$/.test(key) && fs.existsSync(path.join(IMG_DIR, `spell_${key}.png`))) url = `fw://resources/${RES}/ui/img/spell_${key}.png`; } catch { /* ไม่มี */ }
-  imgCache.set(key, url); return url;
+  try { if (/^[a-z0-9_]+$/.test(file) && fs.existsSync(path.join(IMG_DIR, `${file}.png`))) url = `fw://resources/${RES}/ui/img/${file}.png`; } catch { /* ไม่มี */ }
+  imgCache.set(file, url); return url;
 }
 // v1.8.0 รูปที่แอดมินเลือกจากคลังของ Portkey_Bag (path ในคลัง) · ไม่ตั้ง = รูปเดิม
 const libUrl = (v) => (!v ? "" : /^(https?:|\/|data:|fw:)/.test(v) ? v : `fw://resources/${BAG}/ui/${v}`);
-const rawImg = (kind, key) => config.img[`${kind}:${key}`] || (kind === "spell" ? spellImg(key) : "");
+const rawImg = (kind, key) => config.img[`${kind}:${key}`] || ownImg(kind, key);
 const rawScroll = (kind, key) => config.scrollImg[`${kind}:${key}`] || config.scrollAll || rawImg(kind, key);
 const imgUrl = (kind, key) => libUrl(rawImg(kind, key));
 // ชื่อในแถบคาถาของเกม (Spells.loadout) -> ข้อมูลไว้วาดแถบคาถา
 const normName = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const byGame = new Set(SPELLS.filter((s) => s.game).map((s) => normName(s.game)));
 function barMap() {
   const out = {};
   for (const s of SPELLS) {
     if (!s.game) continue;
     const v = { key: s.key, en: s.en, cat: s.cat, img: imgUrl("spell", s.key) };
-    out[normName(s.game)] = v; out[normName(s.en)] = v; out[normName(s.key)] = v;
-    for (const a of ALT_LOCKS[s.key] || []) out[normName(a.replace(/^Spell_/, ""))] = v;
+    // ชื่อในเกมชนะเสมอ ("Transformation" ในเกม = Altering Spell ไม่ใช่คาถา Transformation)
+    for (const n of [s.en, s.key]) if (!byGame.has(normName(n))) out[normName(n)] = v;
+    out[normName(s.game)] = v;
   }
   return out;
 }
@@ -329,6 +350,8 @@ function castBlock(p) {
   }
   return "";
 }
+// Talent ที่ต้องสั่งเกมเอง · Spell Knowledge เกมจัดให้ตาม bonusLoadouts (สั่งซ้ำจะตีกัน)
+const inGame = (t) => !t.server && !SPELL_KNOWLEDGE.includes(t.key);
 function policyOf(r, p) {
   const blocked = castBlock(p), staff = isStaff(p);
   const own = new Set(blocked ? [] : staff ? SPELLS.map((s) => s.key) : spellsOf(r));   // แอดมินใช้ได้ทุกคาถา (ไม่แก้ข้อมูลที่เรียนไว้)
@@ -342,7 +365,7 @@ function policyOf(r, p) {
     slotNames: owned.filter((s) => s.cat !== "essential").map((s) => s.game),   // คาถาพื้นฐานใช้ปุ่มของตัวเอง ไม่ต้องวางช่อง
     bonusLoadouts: staff ? 3 : yearOf(p) === 1 ? 0 : SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
     protegoMana: tal.has("protego_mana"),
-    talents: TALENTS.filter((t) => !t.server).map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key) })),
+    talents: TALENTS.filter(inGame).map((t) => ({ key: t.key, en: t.en, id: talentIdOf(t.key), own: tal.has(t.key), tag: TALENT_TAGS[t.key] ? TAG + TALENT_TAGS[t.key] : undefined })),
     zeroPoints: config.zeroTalentPoints !== false,
     bar: !(r && r.bar === false),   // v1.3.0 แถบคาถาแบบเกม (/skillbar ปิด/เปิด ต่อตัวละคร)
     barMap: barMap(),
@@ -499,7 +522,7 @@ Events.onClient("pkskills:report", (p, raw) => {
     resolved: d.resolved && typeof d.resolved === "object" ? d.resolved : {},
     talentIds: Array.isArray(d.talentIds) ? d.talentIds.map((x) => String(x).slice(0, 80)).slice(0, 300) : [],
     talentNames: Array.isArray(d.talentNames) ? d.talentNames.map((x) => String(x).slice(0, 140)).slice(0, 300) : [],
-    bar: String(d.bar || "").slice(0, 80), book: String(d.book || "").slice(0, 80),
+    bar: String(d.bar || "").slice(0, 80), slotData: typeof d.slotData === "boolean" ? d.slotData : null, swift: String(d.swift || "").slice(0, 80), repaired: Number(d.repaired) || 0, book: String(d.book || "").slice(0, 80),
     logic: Number(d.logic) || 0,
     slots: d.slots && typeof d.slots === "object" ? { cleared: Number(d.slots.cleared) || 0, filled: Number(d.slots.filled) || 0 } : null,
     granted: Number(d.granted) || 0, removed: Number(d.removed) || 0, points: Number.isFinite(Number(d.points)) ? Number(d.points) : null,
@@ -543,7 +566,7 @@ function bookState(p) {
     return { key: t.key, en: t.en, th: talentText(t), lv: lvOf(t), img: imgUrl("talent", t.key), y1: isY1("talent", t.key), own, scroll: !own && itemCount(p, "talent", t.key) > 0, why: own ? null : scrollBlock(p, r, "talent", t) };
   }).filter((t) => !first || t.y1 || t.own);
   return {
-    name: r.name, year, lv, cap: levelCap(p), staff, first, head: staff && isHead(p), canScroll: staff && can(p, "skillsScroll") && itemsReady,
+    name: r.name, year, lv, exp: expPct(p), cap: levelCap(p), staff, first, head: staff && isHead(p), canScroll: staff && can(p, "skillsScroll") && itemsReady,
     blocked: castBlock(p), sets: 1 + pol.bonusLoadouts, spells, talents,
     players: staff && can(p, "skillsScroll") ? all().map((x) => { const c = characterOf(x); return c ? { sid: String(sidOf(x)), name: c.name, year: yearOf(x) } : null; }).filter(Boolean) : [],
   };
@@ -602,7 +625,7 @@ function checkLines(p) {
   const why = castBlock(p);
   out.push(`Cast gate: ${why ? `LOCKED · ${why}` : "open"}${castGates.size ? ` (${[...castGates.keys()].join(", ")})` : ""}`);
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
-  out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"} · Skill bar: ${r && r.bar === false ? "off (game bar)" : "on"}${rep && rep.bar ? ` · ${rep.bar}` : ""}`);
+  out.push(`Bag scrolls: ${itemsReady ? "OK" : "MISSING (Portkey_Bag)"} · Admin page: ${host() ? "OK" : "MISSING (sixski-admin)"} · Skill bar: ${r && r.bar === false ? "off (game bar)" : "on"}${rep && rep.bar ? ` · ${rep.bar}` : ""}${rep && rep.slotData != null ? ` · slot data from game: ${rep.slotData ? "OK" : "NONE (bar shows empty slots)"}` : ""}`);
   if (!rep) { out.push("Game report: none yet (wait a few seconds after joining)"); return out; }
   out.push(`Spell policy: ${rep.policy ? "OK" : `FAILED ${rep.policyErr}`}${rep.slots ? ` · slots cleared ${rep.slots.cleared} · filled ${rep.slots.filled}` : ""}${rep.logic ? ` · logic unlock ${rep.logic}` : ""}`);
   if (rep.incantations) {
@@ -611,9 +634,10 @@ function checkLines(p) {
     out.push(`Not in voice list (info only, spells can still unlock): ${miss.length ? miss.join(", ") : "none"}`);
   }
   const res = Object.values(rep.resolved || {}).filter(Boolean).length;
-  out.push(`Talent tree: ${rep.talentsReady ? "OK" : "NOT READY"} · matched ${res}/${TALENTS.filter((t) => !t.server).length} · game ids ${rep.talentIds.length}`);
-  const unmatched = TALENTS.filter((t) => !t.server && !(rep.resolved || {})[t.key]).map((t) => t.en);
+  out.push(`Talent tree: ${rep.talentsReady ? "OK" : "NOT READY"} · matched ${res}/${TALENTS.filter(inGame).length} · game ids ${rep.talentIds.length}`);
+  const unmatched = TALENTS.filter((t) => inGame(t) && !(rep.resolved || {})[t.key]).map((t) => t.en);
   if (unmatched.length) out.push(`Talents not matched: ${unmatched.slice(0, 12).join(", ")}${unmatched.length > 12 ? ` +${unmatched.length - 12}` : ""}`);
+  out.push(`Swift: ${r && talentsOf(r).includes("swift") ? "learned" : "NOT LEARNED (needs scroll)"} · game: ${rep.swift || "?"} · abilities re-added ${rep.repaired} · note: Swift does not work inside the castle`);
   out.push(`Talent points: ${rep.points == null ? "?" : rep.points} (should be 0) · granted ${rep.granted} · removed ${rep.removed}`);
   return out;
 }

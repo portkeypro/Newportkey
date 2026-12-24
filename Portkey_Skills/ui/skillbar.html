@@ -2,13 +2,14 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_Skills v1.8.0 แถบคาถามุมขวาล่าง: ช่องมุมตัด + ชื่อคาถา + ตัวเลขคูลดาวน์ -->
+<!-- Portkey_Skills v1.9.0 แถบคาถามุมขวาล่าง: ช่องมุมตัด + ชื่อคาถา + ตัวเลขคูลดาวน์ -->
 <style>
   @font-face { font-family: Pridi; src: url(fonts/Pridi-Medium.ttf); font-weight: 400 500; }
   @font-face { font-family: Pridi; src: url(fonts/Pridi-SemiBold.ttf); font-weight: 600 700; }
   html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; pointer-events: none; font-family: Pridi, "Segoe UI", Tahoma, sans-serif; }
   /* ขนาดออกแบบที่จอ 1920x1080 ย่อเหลือ .58 (คิดตามความสูงจอใน script) */
-  #bar { position: absolute; right: 0; bottom: 0; padding: 0 12px 48px 0; display: flex; align-items: center; gap: 18px; transform-origin: right bottom; color: #F2F0E7; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  #bar { position: absolute; right: 0; bottom: 0; padding: 0 12px 48px 0; display: flex; align-items: center; gap: 18px; transform-origin: right bottom; color: #F2F0E7; text-shadow: 0 1px 3px #000, 0 0 6px #000; opacity: 1; transition: opacity .15s; }
+  #bar.hide { opacity: 0; transition: opacity .7s; }
   .oct { clip-path: polygon(14% 0, 86% 0, 100% 14%, 100% 86%, 86% 100%, 14% 100%, 0 86%, 0 14%); }
   .slot { position: relative; width: 118px; text-align: center; font-size: 21px; line-height: 1.4; }
   .f { width: 98px; height: 98px; margin: 0 auto 6px; background: #D1AA6C; padding: 3px; }
@@ -51,8 +52,15 @@
   }
   const fit = () => { if ($("bar").style) $("bar").style.transform = `scale(${(0.58 * (window.innerHeight || 1080)) / 1080})`; };
   fit(); window.addEventListener("resize", fit);
+  // v1.9.0 ไม่ได้ใช้คาถา 10 วิ = จางหาย · ร่าย / เปลี่ยนชุด / เปลี่ยนคาถาในช่อง = ขึ้นใหม่แล้วนับใหม่
+  const HIDE_MS = 10000;
+  let hideT = null, mark = "";
+  const show = () => { $("bar").className = ""; if (hideT) clearTimeout(hideT); hideT = setTimeout(() => { hideT = null; $("bar").className = "hide"; }, HIDE_MS); };
+  // เทียบเฉพาะชุดกับคาถาในช่อง ไม่รวมตัวเลขคูลดาวน์ที่เดินอยู่
+  const markOf = (d) => (d ? JSON.stringify([d.set, d.sets, (d.slots || []).map((x) => (x ? x.en : null))]) : "");
+  window.addEventListener("bar:show", show);
   let got = false;
-  window.addEventListener("bar:state", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } got = true; S = d; render(); });
+  window.addEventListener("bar:state", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } got = true; S = d; render(); const m = markOf(d); if (m !== mark) { mark = m; show(); } });
   render();
   // บอกฝั่งเกมว่าพร้อม · ส่งซ้ำทุก 1 วิ จนได้ข้อมูลแรก (กันกรณีหน้าโหลดเสร็จก่อนฝั่งเกมฟัง)
   const ready = () => { if (!got && typeof callEvent === "function") callEvent("bar:ready", null); };

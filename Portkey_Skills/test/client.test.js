@@ -19,7 +19,7 @@ function makeClient(opts = {}) {
     grant: (id) => { tree.owned.add(id); return true; },
     remove: (id) => { const h = tree.owned.delete(id); return h; },
     getPoints: () => tree.points,
-    addPoints: (n) => { tree.points += n; return true; },
+    addPoints: (n) => { tree.points += n; return true; }, ...(opts.talentApi || {}),
   };
   const policyCalls = [], hold = { v: true }, uiEv = [];
   const loadouts = opts.loadouts || null, slotCalls = [];
@@ -333,6 +333,27 @@ test("ปี 1: อยู่ชุดที่ล็อก = กลับไป�
   c.apply({ ...P0, bonusLoadouts: 0, bar: false, ownNames: [], slotNames: [], protegoMana: true });
   c.handlers.localSpellCast("/Game/Spells/Accio"); c.handlers.localSpellCast("/Game/Spells/Protego");
   assert.strictEqual(c.sent.filter(([e]) => e === "pkskills:protego").length, 1);
+});
+
+test("v1.9.0 แถบคาถา: เกมไม่ส่งข้อมูลช่อง = 4 ช่องว่าง · ร่ายคาถา = สั่งแถบขึ้น", () => {
+  const c = makeClient({ loadouts: [] });
+  c.apply({ ...P0, bar: true, ownNames: [], slotNames: [] }); c.views[0].on["bar:ready"]();
+  const st = c.views[0].emits.filter(([e]) => e === "bar:state").pop()[1]; assert.deepStrictEqual(JSON.parse(JSON.stringify(st.slots)), [null, null, null, null]);
+  assert.strictEqual(c.reports().pop().slotData, false);
+  c.handlers.localSpellCast("/Game/Spells/Accio"); assert.strictEqual(c.views[0].emits.pop()[0], "bar:show");
+});
+
+test("v1.9.0 Talent: ให้ตาม id จริง ไม่เดาจากชื่อ · ความสามารถไม่ติด = ใส่ซ้ำไม่เกิน 3 ครั้ง เกิดใหม่นับใหม่", () => {
+  const added = []; let tag = false;
+  const c = makeClient({ list: [{ id: "INF_Swift", name: "Swift", state: "available" }, { id: "Talent_Core_DodgeFast", name: "Swift", state: "available" }],
+    talentApi: { hasAbilityTag: () => tag, addAbility: (id) => { added.push(id); return true; } } });
+  const t = (id) => [{ key: "swift", en: "Swift", id, own: true, tag: "RPGAbility.Talent.Core.Talent_Core_DodgeFast" }];
+  const go = () => { c.apply({ ...P0, bar: false, ownNames: [], slotNames: [], talents: t("Talent_Core_DodgeFast") }); c.runTimers(2000); };
+  go(); assert.deepStrictEqual(added, ["Talent_Core_DodgeFast"]); assert.deepStrictEqual([...c.tree.owned], ["Talent_Core_DodgeFast"]); assert.match(c.reports().pop().swift, /ability missing/);
+  go(); go(); go(); assert.strictEqual(added.length, 3);
+  c.handlers.localDownedEnded(); go(); assert.strictEqual(added.length, 4);
+  tag = true; go(); assert.strictEqual(added.length, 4); assert.match(c.reports().pop().swift, /^OK/);
+  c.apply({ ...P0, bar: false, ownNames: [], slotNames: [], talents: t("Nope") }); assert.strictEqual(c.reports().pop().swift, "id not found");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
