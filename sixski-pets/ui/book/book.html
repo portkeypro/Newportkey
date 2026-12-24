@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>สมุดสัตว์วิเศษ</title>
-<!-- sixski-pets v1.12.1 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
+<!-- sixski-pets v1.12.2 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#1a100866,#0a0603cc);color:#3a2614;font-family:"Sarabun","Leelawadee UI","Segoe UI",Tahoma,sans-serif;user-select:none;-webkit-user-select:none}
 #fit{position:absolute;left:50%;top:50%;width:1040px;height:680px;transform-origin:0 0}
@@ -114,6 +114,9 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 .pg.endp>*{z-index:1}
 .endp{background:#2a190c radial-gradient(circle,#c9a24e33 1.5px,#0000 2px) 0 0/22px 22px}
 .plate{position:absolute;left:70px;right:70px;top:190px;padding:28px 20px;text-align:center}
+/* v1.12.2 ปกด้านใน: ชื่อตัวละครเจ้าของสมุด + โลโก้ */
+.plate .owner{margin-top:8px;font:700 20px Georgia,"Sarabun",serif;color:#7a4e1c;letter-spacing:.3px;word-break:break-word}
+.elogo{position:absolute;left:50%;top:505px;width:420px;transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 4px 10px #000c)}
 /* turning layers */
 .shade{position:absolute;transform-origin:0 0;pointer-events:none}
 .hit{position:absolute;width:96px;height:96px;z-index:50;cursor:grab;transform:translateZ(60px)}
@@ -306,7 +309,7 @@ function historyPage() {
 }
 const PAGES = [
   { cls: "cover", html: () => `<div class="cvwrap"><img class="cvimg core" src="cover_fur.webp" alt="สมุดสัตว์เลี้ยง"></div>` },
-  { cls: "endp", html: () => `<div class="cvwrap m"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="plate paper" style="border-radius:6px;box-shadow:0 6px 18px #000a"><div style="font:italic 20px Georgia,serif;color:#6b4a1e">Ex Libris</div><h2 style="margin-top:10px">สมุดสัตว์วิเศษ</h2><div class="desc" style="margin:18px auto 0;font-size:15px">จับมุมกระดาษแล้วลากเพื่อพลิกหน้า<br>หรือกดปุ่มลูกศร ← → · Esc ปิดสมุด</div></div>` },
+  { cls: "endp", html: () => `<div class="cvwrap m"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="plate paper" style="border-radius:6px;box-shadow:0 6px 18px #000a"><div style="font:italic 20px Georgia,serif;color:#6b4a1e">Ex Libris</div><h2 style="margin-top:10px">สมุดสัตว์วิเศษ</h2><div class="owner">ของ ${esc(D.owner || "นักเรียนฮอกวอตส์")}</div><div class="desc" style="margin:14px auto 0;font-size:15px">จับมุมกระดาษแล้วลากเพื่อพลิกหน้า<br>หรือกดปุ่มลูกศร ← → · Esc ปิดสมุด</div></div><img class="elogo" src="logo_hogwhat.webp" alt="HOGWHAT LEGAZU" draggable="false">` },
   { cls: "paper", html: mineGrid },
   { cls: "paper", html: eggPage },
   { cls: "paper", html: hatchPage },

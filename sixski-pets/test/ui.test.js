@@ -132,7 +132,8 @@ test("book.html: สคริปต์ไม่มี syntax error · รูป�
   const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8");
   new vm.Script(scriptOf("book/book.html"), { filename: "book.html" });
   const used = new Set([...h.matchAll(/["'(`]([a-z_]+\.webp)/g)].map((m) => m[1]));
-  for (const f of ["book_closed.webp", "cover_fur.webp", "cover_fur_m.webp", "egg_nest.webp"]) assert.ok(used.has(f), f);
+  for (const f of ["book_closed.webp", "cover_fur.webp", "cover_fur_m.webp", "egg_nest.webp", "logo_hogwhat.webp"]) assert.ok(used.has(f), f);
+  assert.ok(h.includes('<div class="owner">ของ ${esc(D.owner || "นักเรียนฮอกวอตส์")}</div>'), "v1.12.2 ชื่อตัวละครใต้ สมุดสัตว์วิเศษ (กันโค้ดแปลก)");
   for (const f of used) assert.ok(fs.existsSync(path.join(UI, "book", f)), `ไม่มีไฟล์ ${f}`);
   assert.ok(h.includes("img: `sk_${sp.toLowerCase()}.webp`"), "รูปร่างแต่ละชนิด = sk_<ชนิด>.webp");
   const SPN = { puffskein: "Puffskein", jobberknoll: "Jobberknoll", fwooper: "Fwooper", giantpurpletoad: "GiantPurpleToad", mooncalf: "Mooncalf", kneazle: "Kneazle", diricawl: "Diricawl", niffler: "Niffler", graphorn: "Graphorn", hippogriff: "Hippogriff", unicorn: "Unicorn", thestral: "Thestral", phoenix: "Phoenix" };
