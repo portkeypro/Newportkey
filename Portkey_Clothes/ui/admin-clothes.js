@@ -152,10 +152,14 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   const shops = () => (X && X.shops) || [];
   const curShop = () => shops().find((s) => s.id === shopId) || null;
   const myG = () => (X && X.myG === "F" ? "F" : "M");
+  // v1.7.0 ชุดจากม็อดที่ใส่ได้เฉพาะเพศ: { รหัส: "M"|"F" }
+  const modG = () => { const o = {}; for (const r of ((X && X.mods) || {}).rows || []) if (r.g) o[r.id] = r.g; return o; };
+  const sexOk = (id, g, mg) => !mg[id] || mg[id] === g;
   function gearFor(slot) {
     const all = ((X && X.gear) || {})[slot] || [], hid = new Set(((X && X.hidden) || {})[myG()] || []), q = find.trim().toLowerCase();
     const sold = new Set(tab === "shop" && !fitOpen() ? ((curShop() || {}).lines || []).map((x) => x.id) : []);
-    return all.filter((x) => !hid.has(x) && !sold.has(x) && (!q || x.toLowerCase().includes(q)));
+    const mg = modG(), g = myG();
+    return all.filter((x) => !hid.has(x) && !sold.has(x) && sexOk(x, g, mg) && (!q || x.toLowerCase().includes(q)));
   }
   // ของตกแต่งที่ยังไม่ได้วางขายในร้านนี้ ตามเพศที่ลองอยู่ (พิมพ์ค้น = เห็นทั้งสองเพศ) · ค้นได้ทั้งชื่อไทยและรหัส
   function charmList() {
@@ -283,8 +287,8 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   }
   // รายชื่อชุดของช่องนี้ ไม่เอาชิ้นที่ซ่อนไว้ของเพศนี้
   function gearForG(slot, g) {
-    const all = ((X && X.gear) || {})[slot] || [], hid = new Set(((X && X.hidden) || {})[g] || []), q = find.trim().toLowerCase();
-    return all.filter((x) => !hid.has(x) && (!q || x.toLowerCase().includes(q)));
+    const all = ((X && X.gear) || {})[slot] || [], hid = new Set(((X && X.hidden) || {})[g] || []), q = find.trim().toLowerCase(), mg = modG();
+    return all.filter((x) => !hid.has(x) && sexOk(x, g, mg) && (!q || x.toLowerCase().includes(q)));
   }
   const HOUSES_OF = () => ((X && X.houses) || []).map((x) => x[0]);
 
@@ -328,8 +332,41 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="pkc-tip">🖼️ ไอคอนวงล้อ ${k(s.keys.wheel)} · เลือกรูปจากคลังรูปของกระเป๋า (${nImg} รูป) · ช่องที่ไม่ตั้ง = ใช้อีโมจิ</div>`);
     for (const sl of X.slots) out.push(SX.row(`data-pkc="icon" data-k="wheel" data-v="${esc(sl.id)}"`, `<span class="ic">${esc(sl.icon)}</span>`, `ช่อง${esc(sl.th)}`, ic.wheel[sl.id] ? esc(ic.wheel[sl.id]) : "ใช้อีโมจิ", icRight(ic.wheel[sl.id], sl.icon)));
     out.push(SX.row(`data-pkc="icon" data-k="set" data-v=""`, `<span class="ic">🧺</span>`, "รูปชุดเซตในกระเป๋า", ic.set ? `${esc(ic.set)} · ใช้กับชุดเซตทุกอัน` : "ใช้อีโมจิ 👔 · ใช้กับชุดเซตทุกอัน", icRight(ic.set, "👔")));
+    modSection(out);
     out.push(`<div class="pkc-mu" style="padding:8px 10px">Portkey_Clothes v${esc(X.version)} · ผู้เล่นพิมพ์ /clothescheck ในแชทเพื่อเช็กระบบชุดของตัวเอง</div>`);
     return out.join("");
+  }
+  // ---------------- v1.7.0 รหัสชุดจากม็อด ----------------
+  let modEd = null; // { id, slot, g, name, isNew }
+  const MG_TH = { "": "ทุกเพศ", M: "เฉพาะชาย", F: "เฉพาะหญิง" };
+  const slotTh = (id) => { const sl = (X.slots || []).find((x) => x.id === id); return sl ? sl.th : id; };
+  const slotIc = (id) => { const sl = (X.slots || []).find((x) => x.id === id); return sl ? sl.icon : "🧩"; };
+  const inGameTag = (v) => (v === true ? `<span class="pkc-ok">✅ เกมมี</span>` : v === false ? `<span class="pkc-bad">❌ เกมไม่มี</span>` : "");
+  function modSection(out) {
+    const M = X.mods || { rows: [], removed: [] };
+    const miss = M.rows.filter((r) => r.inGame === false).length;
+    out.push(`<div class="pkc-tip">🧩 รหัสชุดจากม็อด ${M.rows.length} รหัส${M.gameOk ? ` · เกมมี ${M.rows.length - miss} ✅${miss ? ` · ไม่พบ ${miss} ❌` : ""}` : " · อ่านรายชื่อของเกมไม่ได้"} · ใช้กับรหัสที่ไม่ได้ขึ้นต้นด้วยชื่อช่อง (เช่น Varsity_Gryff1_Common) · หอพักใช้รายชื่อเดียวกัน</div>`);
+    if (modEd) {
+      const e = modEd;
+      out.push(`<div class="pkc-modedit">`);
+      out.push(SX.row(`data-pkc="mid"`, `<span class="ic">🔤</span>`, "รหัสชุด", e.isNew ? "กดเพื่อพิมพ์รหัส" : "แก้รหัสไม่ได้ (ลบแล้วเพิ่มใหม่)", `<span class="v">${e.id ? esc(e.id) : "พิมพ์รหัส"}</span>`));
+      out.push(`<div class="pkc-mu" style="padding:6px 10px 2px">ช่อง</div><div class="tabs pkc-wrap">${(X.slots || []).map((sl) => `<button class="${e.slot === sl.id ? "on" : ""}" data-pkc="mslot" data-v="${esc(sl.id)}">${esc(sl.icon)} ${esc(sl.th)}</button>`).join("")}</div>`);
+      out.push(`<div class="pkc-mu" style="padding:6px 10px 2px">ใส่ได้</div><div class="tabs pkc-wrap">${Object.entries(MG_TH).map(([g, th]) => `<button class="${e.g === g ? "on" : ""}" data-pkc="mg" data-v="${g}">${g === "M" ? "👦 " : g === "F" ? "👧 " : ""}${th}</button>`).join("")}</div>`);
+      out.push(SX.row(`data-pkc="mname"`, `<span class="ic">🏷️</span>`, "ชื่อไทย", "ผู้เล่นเห็นชื่อนี้ในร้าน / ตู้ · เว้นว่าง = ใช้รหัส", `<span class="v">${e.name ? esc(e.name) : "ตั้งชื่อ"}</span>`));
+      out.push(`<div class="pkc-acts" style="padding:8px 10px"><button class="btn" data-pkc="mcancel">ยกเลิก</button><button class="btn primary" data-pkc="msave"${e.id && e.slot ? "" : " disabled"}>💾 บันทึก</button></div>`);
+      out.push(`</div>`);
+    } else {
+      out.push(SX.row(`data-pkc="madd"`, `<span class="ic">➕</span>`, "เพิ่มรหัสชุดจากม็อด", "พิมพ์รหัส เลือกช่อง เพศ และชื่อไทย", `<span class="v">เพิ่ม</span>`));
+    }
+    for (const r of M.rows) {
+      const sub = `${esc(r.id)} · ช่อง${esc(slotTh(r.slot))}${r.g ? ` · ${MG_TH[r.g]}` : ""}${r.builtin ? (r.edited ? " · ตั้งต้น (แก้แล้ว)" : " · ตั้งต้น") : ""}`;
+      const right = `${inGameTag(r.inGame)}<div class="pkc-acts">${r.edited ? `<button class="btn sm" data-pkc="mrest" data-v="${esc(r.id)}">↩️</button>` : ""}<button class="btn sm" data-pkc="medit" data-v="${esc(r.id)}">✏️</button><button class="btn sm" data-pkc="mdel" data-v="${esc(r.id)}">🗑</button></div>`;
+      out.push(SX.row("", `<span class="ic">${esc(slotIc(r.slot))}</span>`, esc(r.name || r.id), sub, right, false));
+    }
+    if ((M.removed || []).length) {
+      out.push(`<div class="pkc-mu" style="padding:6px 10px">รหัสตั้งต้นที่ลบไว้ (กดคืนได้)</div>`);
+      for (const r of M.removed) out.push(SX.row(`data-pkc="mrest" data-v="${esc(r.id)}"`, `<span class="ic">${esc(slotIc(r.slot))}</span>`, esc(r.name || r.id), `${esc(r.id)} · ช่อง${esc(slotTh(r.slot))}`, `<span class="v">↩️ คืน</span>`));
+    }
   }
   // v1.4.0 หน้าต่างเลือกรูปจากคลังของ Portkey_Bag
   const bagImg = (p) => (typeof window.PKBagImg === "function" ? window.PKBagImg(p) : "/Portkey_Bag/ui/" + p);
@@ -482,6 +519,17 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     }
     if (a === "setrange") { SX.askText("ระยะเริ่มต้นของจุดใหม่", "ตัวเลข 0.5 ถึง 10 เมตร", "", (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 0.5 || n > 10) { SX.toast("ต้องเป็นตัวเลข 0.5 ถึง 10", false); return false; } saveSettings({ rangeCm: Math.round(n * 100) }); }, { value: String(X.settings.rangeCm / 100), max: 6, ok: "บันทึก" }); return true; }
     if (a === "setmax") { SX.askText("เก็บเซตได้สูงสุด", "ตัวเลข 1 ถึง 30 ต่อตัวละคร", "", (v) => { const n = Math.trunc(Number(v)); if (!(n >= 1 && n <= 30)) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 30", false); return false; } saveSettings({ maxSets: n }); }, { value: String(X.settings.maxSets), max: 3, ok: "บันทึก" }); return true; }
+    // v1.7.0 รหัสชุดจากม็อด
+    if (a === "madd") { modEd = { id: "", slot: "", g: "", name: "", isNew: true }; SX.renderAll(); return true; }
+    if (a === "mcancel") { modEd = null; SX.renderAll(); return true; }
+    if (a === "mid") { if (!modEd || !modEd.isNew) return true; SX.askText("รหัสชุดจากม็อด", "เช่น Varsity_Gryff1_Common", "", (v) => { const t = String(v || "").trim(); if (!t) return false; const ex = (((X.mods || {}).rows) || []).find((r) => r.id === t); modEd = ex ? { ...ex, isNew: false } : { ...modEd, id: t }; SX.renderAll(); }, { value: modEd.id, max: 100, ok: "ต่อไป" }); return true; }
+    if (a === "mslot") { if (modEd) { modEd.slot = d.v; SX.renderAll(); } return true; }
+    if (a === "mg") { if (modEd) { modEd.g = d.v; SX.renderAll(); } return true; }
+    if (a === "mname") { if (!modEd) return true; SX.askText("ชื่อไทย", "เว้นว่าง = ใช้รหัส", "", (v) => { modEd.name = String(v || "").trim(); SX.renderAll(); }, { value: modEd.name, max: 40, ok: "ตกลง" }); return true; }
+    if (a === "msave") { if (!modEd || !modEd.id || !modEd.slot) return true; const e = modEd; modEd = null; act("modSave", { id: e.id, slot: e.slot, g: e.g, name: e.name }); return true; }
+    if (a === "medit") { const r = (((X.mods || {}).rows) || []).find((x) => x.id === d.v); if (r) { modEd = { id: r.id, slot: r.slot, g: r.g || "", name: r.name || "", isNew: false }; SX.renderAll(); } return true; }
+    if (a === "mdel") { const r = (((X.mods || {}).rows) || []).find((x) => x.id === d.v); SX.askText("ลบรหัสชุดจากม็อด", `ลบ ${r ? r.name || r.id : d.v}? ชุดนี้จะหายจากร้าน / หน้าเลือกชุด${r && r.builtin ? " (รหัสตั้งต้น กดคืนได้ทีหลัง)" : ""}`, null, () => act("modDel", { id: d.v }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "mrest") { act("modRestore", { id: d.v }); return true; }
     if (a === "setcam") { saveSettings({ camera: !X.settings.camera }); return true; }
     if (a === "icon") {
       const ic = X.settings.icons || { wheel: {} }, sl = X.slots.find((x) => x.id === d.v);

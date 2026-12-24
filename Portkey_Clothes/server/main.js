@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -105,8 +105,49 @@ const SLOTS = [
 ];
 const SLOT_IDS = SLOTS.map((s) => s.id);
 const GEAR_RX = /^[A-Za-z0-9][A-Za-z0-9-]{0,40}_[A-Za-z0-9_-]{1,60}$/;
-// ชุดจากม็อด Stylish Slytherin Uniforms (CurseForge 1276644): ทุกชิ้นอยู่ช่องชุด (Outfit)
-const MOD_OUTFIT_IDS = new Set(["Casual-vest1_Common", "Casual-vest2_Common", "Jacket-pants1_Common", "Jacket-pants2_Common", "Jacket-skirt_Common", "Jacket1_Common", "Jacket2_Common", "Vest-pants_Common", "Vest-skirt1_Common", "Vest-skirt2_Common", "Vest1_Common", "Vest2_Common"]);
+// v1.7.0 ชุดจากม็อด: รหัสที่ไม่ได้ขึ้นต้นด้วยชื่อช่อง (เช่น Varsity_Gryff1_Common) ต้องบอกช่องเอง · g = เพศที่ใส่ได้ ("" = ทุกเพศ)
+// รายชื่อตั้งต้นข้างล่าง + แอดมินเพิ่ม / แก้ / ลบได้ที่ ADMIN › ร้านชุด › ⚙️ ตั้งค่า (เก็บใน data/modgear.json)
+// Portkey_Dormitory 0.4.1+ ใช้รายชื่อเดียวกันนี้ (api.modSlots)
+const MOD_BUILTIN = (() => {
+  const m = new Map();
+  const add = (id, slot, name, g = "") => m.set(id, { slot, g, name });
+  // Stylish Slytherin Uniforms (CurseForge 1276644): ช่องชุด
+  for (const id of ["Casual-vest1_Common", "Casual-vest2_Common", "Jacket-pants1_Common", "Jacket-pants2_Common", "Jacket-skirt_Common", "Jacket1_Common", "Jacket2_Common", "Vest-pants_Common", "Vest-skirt1_Common", "Vest-skirt2_Common", "Vest1_Common", "Vest2_Common"]) add(id, "Outfit", "");
+  // Dia de los Muertos (1362134) · Flower Crown Dark (1226465)
+  add("SkullMask_Common", "Face", "หน้ากากกะโหลก");
+  add("FlowerCrown_Dark_Common", "Head", "มงกุฎดอกไม้ดำแดง");
+  // Niffler Outfit (1211791): ช่องชุด
+  add("NifflerOutfit_Common", "Outfit", "ชุดนิฟเฟลอร์");
+  add("NifflerOutfitGold_Common", "Outfit", "ชุดนิฟเฟลอร์น้ำตาล");
+  add("NifflerOutfitWhite_Common", "Outfit", "ชุดนิฟเฟลอร์ขาว");
+  add("NifflerPerry_Common", "Outfit", "ชุดนิฟเฟลอร์เพอร์รี่");
+  // Varsity Jackets (1337656): ช่องผ้าคลุม บ้านละ 3 แบบ
+  for (const [h, th] of [["Gryff", "กริฟฟินดอร์"], ["Huff", "ฮัฟเฟิลพัฟ"], ["Rav", "เรเวนคลอ"], ["Sly", "สลิธีริน"], ["Hog", "ฮอกวอตส์"]]) for (const n of [1, 2, 3]) add(`Varsity_${h}${n}_Common`, "Back", `แจ็กเก็ต${th} ${n}`);
+  // Gothic Outfit (1226945): เฉพาะผู้ชาย
+  add("Gothicoutfit_male01_Common", "Outfit", "ชุดกอธิคสีเงิน", "M");
+  add("Gothicoutfit_male02_Common", "Outfit", "ชุดกอธิคสีแดง", "M");
+  add("MaskPS_male_Common", "Face", "หน้ากากพรานเถื่อน", "M");
+  add("Sleep_Token_Mask_male_Common", "Face", "หน้ากาก Sleep Token", "M");
+  return m;
+})();
+// ผู้คุมวิญญาณ (1196581) ขึ้นต้นด้วย Outfit_ อยู่แล้ว ใส่ชื่อไทยไว้ (ไม่ต้องบอกช่อง)
+const MOD_NAMES = { Outfit_Dementor_Common: "ชุดผู้คุมวิญญาณ", Outfit_Dementor_Flames_Common: "ชุดผู้คุมวิญญาณ (มีแสงไฟ)" };
+const MOD_G = ["", "M", "F"];
+const modStore = store("modgear", { add: {}, off: [] });
+if (!modStore.add || typeof modStore.add !== "object") modStore.add = {};
+if (!Array.isArray(modStore.off)) modStore.off = [];
+let MOD = new Map();
+function rebuildMods() {
+  const m = new Map();
+  const off = new Set(modStore.off);
+  for (const [id, v] of MOD_BUILTIN) if (!off.has(id)) m.set(id, { ...v });
+  for (const [id, v] of Object.entries(modStore.add)) {
+    if (!GEAR_RX.test(id) || !v || !SLOT_IDS.includes(v.slot)) continue;
+    m.set(id, { slot: v.slot, g: MOD_G.includes(v.g) ? v.g : "", name: String(v.name || "").slice(0, 40) });
+  }
+  MOD = m;
+}
+rebuildMods();
 // v1.5.0 ของตกแต่งจากม็อด: เกมไม่ยอมให้เข้ากระเป๋า (INVALID_ITEM) = แสดงบนตัวด้วย player.setCosmetic ของ ArcaneMP
 // ไม่แย่งช่องชุดของเกม ใส่พร้อมกันได้อย่างละ 1 ชิ้น · g = เพศที่ใส่ได้ ("" = ทุกเพศ)
 // หูแมว CurseForge 1287937 · ปีก 1392754 · หน้ากาก 1466924
@@ -129,7 +170,7 @@ const CHARMS = new Map([
   ["VictorianMaskF1_Common", { slot: "Mask", g: "F", name: "หน้ากากวิกตอเรียน (หญิง)", cmd: "mask" }],
 ]);
 const isCharm = (id) => CHARMS.has(String(id || ""));
-function slotOf(id) { if (isCharm(id)) return CHARMS.get(String(id)).slot; if (MOD_OUTFIT_IDS.has(String(id || ""))) return "Outfit"; const p = String(id || "").split("_")[0].toLowerCase(); return SLOT_IDS.find((s) => s.toLowerCase() === p) || ""; }
+function slotOf(id) { if (isCharm(id)) return CHARMS.get(String(id)).slot; const md = MOD.get(String(id || "")); if (md) return md.slot; const p = String(id || "").split("_")[0].toLowerCase(); return SLOT_IDS.find((s) => s.toLowerCase() === p) || ""; }
 // isGear = ชุดของเกม (ช่อง gear) · isItem = ขายในร้านได้ (ชุดของเกม + ของตกแต่ง)
 const isGear = (id) => !isCharm(id) && GEAR_RX.test(String(id || "")) && !!slotOf(id);
 const isItem = (id) => isCharm(id) || isGear(id);
@@ -217,6 +258,9 @@ const pointById = (id) => pointsData.list.find((x) => x.id === id) || null;
 const linesOf = (shopId) => linesData[shopId] || [];
 function gearName(id) {
   for (const list of Object.values(linesData)) { const l = list.find((x) => x.id === id); if (l && l.name) return l.name; }
+  const md = MOD.get(String(id || ""));
+  if (md && md.name) return md.name;
+  if (MOD_NAMES[id]) return MOD_NAMES[id];
   return prettyGear(id);
 }
 
@@ -283,7 +327,9 @@ const forYear = (line, year) => !line.years || !line.years.length || !year || li
 const forPlayer = (line, player) => forHouse(line, houseOf(player)) && forYear(line, yearOf(player));
 // แอดมินที่จัดการร้านได้ เห็นชุดของทุกบ้าน / ทุกปีในร้าน (มีป้ายบอก)
 // v1.5.0 ของตกแต่งที่มีแบบแยกเพศ: เห็น / ซื้อ / ใส่ได้เฉพาะแบบที่ตรงกับตัวละคร
-const fitsBody = (player, id) => !isCharm(id) || !CHARMS.get(id).g || CHARMS.get(id).g === genderOf(player);
+// v1.7.0 ชุดจากม็อดที่ตั้งเพศไว้ (เช่น กอธิค = ชาย) ก็เหมือนกัน
+const genderOnly = (id) => (isCharm(id) ? CHARMS.get(id).g : (MOD.get(String(id || "")) || {}).g) || "";
+const fitsBody = (player, id) => { const g = genderOnly(id); return !g || g === genderOf(player); };
 const shopSees = (player, line) => fitsBody(player, line.id) && (forPlayer(line, player) || can(player, "manage"));
 // ชุดประจำปีของปีนี้ + บ้านนี้: { slot: gear }
 // ทับกันทีละช่อง: ทุกบ้าน › ทุกบ้าน เฉพาะเพศ › บ้าน › บ้าน เฉพาะเพศ
@@ -513,7 +559,7 @@ function wardrobeItems(player) {
   const mine = ownedList(player);
   const out = [];
   for (const s of SLOTS) {
-    const ids = new Set([...nativeOf(player, s.id).map((g) => g && g.itemId).filter((id) => isGear(id) && !trialOnly(player, id) && !flyOnly(player, id)), ...mine.filter((id) => slotOf(id) === s.id)]);
+    const ids = new Set([...nativeOf(player, s.id).map((g) => g && g.itemId).filter((id) => isGear(id) && !trialOnly(player, id) && !flyOnly(player, id)), ...mine.filter((id) => slotOf(id) === s.id)].filter((id) => fitsBody(player, id)));
     const worn = wornId(player, s.id);
     for (const id of ids) out.push({ id, slot: s.id, name: gearName(id), worn: !!(worn && worn.itemId === id), pic: picOf(id) });
   }
@@ -1035,6 +1081,23 @@ Events.on("playerDisconnect", (player) => {
 // รายชื่อชุดของเกม: ใช้ของ Portkey_Dormitory (เมนูชุดประจำบ้าน) ก่อน ไม่มีค่อยอ่านเอง
 // ชุดที่ซ่อนไว้ (ใส่แล้วไม่ขึ้น) ใช้รายการเดียวกับหอพัก แยกชาย/หญิง
 // ---------------------------------------------------------------------
+// v1.7.0 รหัสที่เกมมีจริง (ม็อดลงติด = มีในรายชื่อของเกม) · อ่านใหม่ทุก 60 วินาที
+let rawGear = null, rawAt = 0;
+function gameHas() {
+  if (rawGear && Date.now() - rawAt < 60000) return rawGear;
+  let list = [];
+  try { list = (InventoryCatalog.list({ kind: "gear" }) || []).map((x) => String((x && x.itemId) || "")); } catch { list = []; }
+  rawGear = list.length ? new Set(list) : null; rawAt = Date.now();
+  return rawGear;
+}
+const modList = () => [...MOD.entries()].map(([id, v]) => ({ id, ...v }));
+// รายชื่อชุดจากม็อดเปลี่ยน: จัดรายชื่อชุดของเกมใหม่ (ของเราเอง + ของหอพัก)
+function modsChanged() {
+  rebuildMods();
+  ownCatalog = null;
+  const d = dorm();
+  try { if (d && typeof d.refreshGear === "function") d.refreshGear(); } catch (e) { console.warn(`[${RES}] Dormitory refreshGear: ${errText(e)}`); }
+}
 let ownCatalog = null;
 function gameGear() {
   const d = dorm();
@@ -1092,6 +1155,7 @@ function adminState(player) {
     schoolOk: !!school(), years: YEARS.map((y) => [y, yearTh(y)]), yearOutfits: yearData, flying: flyData, flyItem: FLY_ITEM,
     points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
     settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera, icons: settings.icons },
+    mods: modsView(),
     bagImages: bagImages(),
     trying: (trials.get(me.id) || {}).id || "", seatEditing: seatEditing.get(me.id) || "",
   };
@@ -1100,6 +1164,13 @@ function adminState(player) {
 function bagImages() {
   const b = bag();
   try { return b && typeof b.images === "function" ? (b.images() || []).filter((x) => x && okImg(x.path)).map((x) => ({ path: x.path, name: x.name || "", cat: x.cat || "" })) : []; } catch { return []; }
+}
+// v1.7.0 แถวรหัสชุดจากม็อดในหน้าตั้งค่า: inGame true = เกมมี · false = ไม่พบ · null = อ่านรายชื่อของเกมไม่ได้
+function modsView() {
+  const has = gameHas(), off = new Set(modStore.off);
+  const rows = modList().map((x) => ({ ...x, builtin: MOD_BUILTIN.has(x.id), edited: MOD_BUILTIN.has(x.id) && !!modStore.add[x.id], inGame: has ? has.has(x.id) : null }));
+  const removed = [...MOD_BUILTIN.entries()].filter(([id]) => off.has(id)).map(([id, v]) => ({ id, ...v, builtin: true, removed: true, inGame: has ? has.has(id) : null }));
+  return { rows, removed, gameOk: !!has };
 }
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function pointHere(actor, kind) {
@@ -1376,6 +1447,47 @@ const actions = {
     log("settings", actor, null, { resource: RES, before: { icons: before }, after: { icons: settings.icons } });
     return path ? `ตั้ง${what}แล้ว` : `${what} กลับไปใช้อีโมจิแล้ว`;
   },
+  /** v1.7.0 เพิ่ม / แก้รหัสชุดจากม็อด: { id, slot, g: ""|"M"|"F", name } */
+  modSave(actor, p) {
+    const e = need(actor); if (e) return e;
+    const id = String(p.id || "").trim();
+    if (!GEAR_RX.test(id)) return err("รหัสชุดไม่ถูกต้อง (ตัวอย่าง Varsity_Gryff1_Common)");
+    if (isCharm(id)) return err("รหัสนี้เป็นของตกแต่ง (หูแมว / ปีก / หน้ากากวิกตอเรียน) ตั้งช่องเองไม่ได้");
+    const slot = SLOT_IDS.find((x) => x === String(p.slot || ""));
+    if (!slot) return err("เลือกช่องก่อน");
+    const g = MOD_G.includes(p.g) ? p.g : "";
+    const name = clean(p.name, 40);
+    const before = MOD.get(id) || null;
+    modStore.add[id] = { slot, g, name };
+    modStore.off = modStore.off.filter((x) => x !== id);
+    save("modgear"); modsChanged();
+    log("clothesMod", actor, null, { resource: RES, id, before, after: modStore.add[id] });
+    const has = gameHas();
+    return `${before ? "แก้" : "เพิ่ม"} ${name || id} (ช่อง${SLOTS.find((x) => x.id === slot).th}${g ? ` · เฉพาะ${g === "F" ? "หญิง" : "ชาย"}` : ""}) แล้ว${has && !has.has(id) ? " · ⚠️ เกมยังไม่มีรหัสนี้ (ม็อดยังไม่ลง หรือรหัสผิด)" : ""}`;
+  },
+  /** ลบรหัสชุดจากม็อด · รายชื่อตั้งต้น = ซ่อนไว้ (คืนได้) */
+  modDel(actor, p) {
+    const e = need(actor); if (e) return e;
+    const id = String(p.id || "");
+    if (!MOD.has(id)) return err("ไม่พบรหัสนี้");
+    const before = MOD.get(id);
+    delete modStore.add[id];
+    if (MOD_BUILTIN.has(id) && !modStore.off.includes(id)) modStore.off.push(id);
+    save("modgear"); modsChanged();
+    log("clothesMod", actor, null, { resource: RES, id, before, after: null });
+    return `ลบ ${before.name || id} ออกจากรายชื่อชุดจากม็อดแล้ว`;
+  },
+  /** คืนรหัสตั้งต้นที่ลบไป (หรือที่แก้ไว้ ให้กลับเป็นแบบตั้งต้น) */
+  modRestore(actor, p) {
+    const e = need(actor); if (e) return e;
+    const id = String(p.id || "");
+    if (!MOD_BUILTIN.has(id)) return err("รหัสนี้ไม่ได้อยู่ในรายชื่อตั้งต้น");
+    delete modStore.add[id];
+    modStore.off = modStore.off.filter((x) => x !== id);
+    save("modgear"); modsChanged();
+    log("clothesMod", actor, null, { resource: RES, id, restore: true });
+    return `คืน ${MOD_BUILTIN.get(id).name || id} เป็นแบบตั้งต้นแล้ว`;
+  },
   settingsSave(actor, p) {
     const e = need(actor); if (e) return e;
     const k = p.keys || {};
@@ -1444,6 +1556,14 @@ function checkLines(player) {
   const ch = CHARM_SLOTS.map((s) => { const id = charmWorn(player, s.id); return id ? `${s.id}=${id}${shown ? (shown.includes(s.key) ? " (on)" : " (NOT ON) ❌") : ""}` : null; }).filter(Boolean);
   out.push(`Accessories: ${canCharm(player) ? "OK ✅" : "NOT AVAILABLE, update ArcaneMP ❌"} · owned ${ownedList(player).filter(isCharm).length} · wearing: ${ch.join(", ") || "none"}`);
   const icn = Object.keys(settings.icons.wheel).length;
+  // v1.7.0 ชุดจากม็อดลงติดไหม (เกมมีรหัสนี้ในรายชื่อของเกม)
+  const has = gameHas(), ml = [...MOD.keys(), ...Object.keys(MOD_NAMES)];
+  if (!has) out.push("ชุดจากม็อด: อ่านรายชื่อของเกมไม่ได้ ❌");
+  else {
+    const miss = ml.filter((id) => !has.has(id));
+    out.push(`ชุดจากม็อด ${ml.length} ชิ้น · เกมมี ${ml.length - miss.length} ✅${miss.length ? ` · ไม่พบ ${miss.length} ❌` : ""}`);
+    if (miss.length) out.push(`ไม่พบ: ${miss.slice(0, 12).map(gearName).join(", ")}${miss.length > 12 ? ` และอีก ${miss.length - 12}` : ""} (ม็อดยังไม่ลง / ต้องรีสตาร์ทเซิร์ฟ / รหัสผิด) ❌`);
+  }
   out.push(`รูปไอคอน: วงล้อ F4 ตั้งแล้ว ${icn}/${SLOTS.length} ช่อง · ชุดเซตในกระเป๋า ${settings.icons.set ? "ตั้งรูปแล้ว" : "ใช้อีโมจิ 👔"}`);
   const sets = setsOf(player), last = r && r.lastSet && setsData[r.lastSet];
   out.push(`เซต ${sets.length}/${settings.maxSets} (ในกระเป๋า ${sets.filter((x) => x.inBag).length}) · เซตล่าสุด: ${last ? last.name : "ไม่มี"}`);
@@ -1562,6 +1682,10 @@ const api = {
   /** v1.2.0 ใส่ชุดการบินอยู่ไหม */
   flying: (player) => flying(player),
   /** v1.4.0 ตัวละครนี้มีชุดที่ร้านชุดจำไว้ไหม (มี = Portkey_Dormitory ไม่ต้องเติมชุดประจำบ้านตอนเข้าเกม) */
+  /** v1.7.0 ช่องของชุดจากม็อด { รหัส: ช่อง } (Portkey_Dormitory ใช้จัดรายชื่อชุดของเกม) */
+  modSlots: () => { const o = {}; for (const [id, v] of MOD) o[id] = v.slot; return o; },
+  /** v1.7.0 เพศที่ใส่ได้ของชิ้นนี้ ("" = ทุกเพศ) */
+  genderOnly: (id) => genderOnly(id),
   keepsLook: (player) => { const r = player ? rec(player) : null; return !!(r && r.look); },
   /** v1.4.0 resource อื่นเปลี่ยนชุดให้แล้ว (เช่น ได้บ้าน) ให้จำชุดที่ใส่อยู่ตอนนี้แทน */
   noteLook: (player) => snapLook(player),

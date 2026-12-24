@@ -1,0 +1,94 @@
+/* =========================================================
+   ธีมแบบเมนู ADMIN (sixski-admin หน้าตากระดาษการ์ด + ทอง + ฟอนต์ Pridi)
+   ใช้กับร้านชุด ตู้เสื้อผ้า ร้านตัดผม วงล้อ F4 · ใส่หลัง theme.css เพื่อทับสี
+   ฟอนต์ Pridi อ่านจากไฟล์ของ sixski-admin (ไม่มี = ใช้ฟอนต์ไทยของเครื่อง)
+   ลายกระดาษ / เส้นทอง คัดลอกมาจาก sixski-admin/ui/themes.css
+   ========================================================= */
+@import url("fw://resources/sixski-admin/ui/pridi.css");
+:root { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .38 0 0 0 0 .29 0 0 0 0 .2 0 0 0 .13 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); --foil: #b98f4e; }
+:root { --emb: url("data:image/webp;base64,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"); --emb2: url("data:image/webp;base64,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");
+ --foilg: linear-gradient(115deg, #a87529 0%, #e6c27a 20%, #b48234 40%, #f0d596 58%, #a9782d 78%, #dcb56c 100%);
+ --foiltx: linear-gradient(100deg, #7a5216 0%, #a87a2c 28%, #7d5518 52%, #ad7f32 74%, #7a5216 100%);
+ --soft: 1px 1px 1px rgba(96,73,64,.16), 3px 4px 7px rgba(96,73,64,.16), 8px 12px 22px rgba(96,73,64,.17); }
+:root { --fr-line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120' width='120' height='120'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='120' y2='120'%3E%3Cstop offset='0' stop-color='%23a87529'/%3E%3Cstop offset='.3' stop-color='%23e6c27a'/%3E%3Cstop offset='.62' stop-color='%23b48234'/%3E%3Cstop offset='1' stop-color='%23dcb56c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g)' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(0 0) scale(1 1)'%3E%3Cpath d='M4 60V15.500H9.700V9.700H15.500V4H60' stroke-width='1.3'/%3E%3Cpath d='M8.500 60V20H14.200V14.200H20V8.500H60' stroke-width='.8'/%3E%3C/g%3E%3Cg transform='translate(120 0) scale(-1 1)'%3E%3Cpath d='M4 60V15.500H9.700V9.700H15.500V4H60' stroke-width='1.3'/%3E%3Cpath d='M8.500 60V20H14.200V14.200H20V8.500H60' stroke-width='.8'/%3E%3C/g%3E%3Cg transform='translate(0 120) scale(1 -1)'%3E%3Cpath d='M4 60V15.500H9.700V9.700H15.500V4H60' stroke-width='1.3'/%3E%3Cpath d='M8.500 60V20H14.200V14.200H20V8.500H60' stroke-width='.8'/%3E%3C/g%3E%3Cg transform='translate(120 120) scale(-1 -1)'%3E%3Cpath d='M4 60V15.500H9.700V9.700H15.500V4H60' stroke-width='1.3'/%3E%3Cpath d='M8.500 60V20H14.200V14.200H20V8.500H60' stroke-width='.8'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"); --rule-l: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 16' width='40' height='16'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='40' y2='16'%3E%3Cstop offset='0' stop-color='%23a87529'/%3E%3Cstop offset='.3' stop-color='%23e6c27a'/%3E%3Cstop offset='.62' stop-color='%23b48234'/%3E%3Cstop offset='1' stop-color='%23dcb56c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g)' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg%3E%3Cpath d='M1 8L9 3.500L17 8L9 12.500Z' stroke-width='1.1'/%3E%3Cpath d='M6 8L9 6.200L12 8L9 9.800Z' fill='url(%23g)' stroke='none'/%3E%3Ccircle cx='21.500' cy='8' r='1.500' fill='url(%23g)' stroke='none'/%3E%3Cpath d='M25 8H40' stroke-width='1.2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"); --rule-r: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 16' width='40' height='16'%3E%3Cdefs%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='40' y2='16'%3E%3Cstop offset='0' stop-color='%23a87529'/%3E%3Cstop offset='.3' stop-color='%23e6c27a'/%3E%3Cstop offset='.62' stop-color='%23b48234'/%3E%3Cstop offset='1' stop-color='%23dcb56c'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g)' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='translate(40 0) scale(-1 1)'%3E%3Cpath d='M1 8L9 3.500L17 8L9 12.500Z' stroke-width='1.1'/%3E%3Cpath d='M6 8L9 6.200L12 8L9 9.800Z' fill='url(%23g)' stroke='none'/%3E%3Ccircle cx='21.500' cy='8' r='1.500' fill='url(%23g)' stroke='none'/%3E%3Cpath d='M25 8H40' stroke-width='1.2'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"); }
+:root {
+  --bg: #F2F0E7; --panel: #F2F0E7; --panel-2: #fbf9f3; --tile: #fbf9f3; --line: #d6c7ac;
+  --gold: #80591f; --gold-frame: #604940; --gold-dark: #b98f4e; --cyan: #80591f;
+  --text: #33241d; --muted: #72665E; --bad: #a3392b; --ok: #3f6f3a; --input: #fffefa;
+  --ink: #33241d; --title-font: Pridi, Trirong, "Leelawadee UI", "Noto Serif Thai", serif;
+}
+html, body { color: var(--ink); }
+body, body * { font-family: Pridi, "Leelawadee UI", "Noto Serif Thai", serif !important; }
+kbd { font-family: "Segoe UI", Tahoma, sans-serif !important; }
+
+/* หน้าต่าง: กรอบหนังน้ำตาล + กระดาษการ์ดครีม + เส้นทองมุมหัก (แบบหน้าเนื้อหาของ ADMIN) */
+.panel, .shopwin {
+  background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 45%, rgba(120,90,60,.10)), var(--emb) 0 0 / 210px, #F2F0E7 !important;
+  border: 12px solid #49352c !important; border-radius: 8px !important; overflow: visible !important;
+  box-shadow: 0 0 0 1px #241914, inset 0 0 0 1px #fffdf7, 0 0 0 13px rgba(36, 25, 20, .0), 0 22px 60px rgba(0, 0, 0, .55) !important;
+  outline: 1px solid #6b5347; outline-offset: -1px; color: var(--ink);
+}
+.panel::before, .shopwin::before { content: ""; position: absolute; inset: 4px; pointer-events: none; z-index: 1; border: 1px solid transparent; border-image: var(--fr-line) 40 / 40px stretch; }
+.panel::after, .shopwin::after { display: none !important; }
+.orn, .panel .corner, .panel .gem { display: none !important; }
+
+/* หัวหน้าต่าง: ชื่อสีทองเข้ม + เส้นทองมีหัวเพชรสองปลาย */
+.panel > header, .shopwin > header { margin: 10px 18px 0; padding: 10px 2px 20px; border: 0 !important;
+  background: var(--rule-l) 0 100% / 40px 16px no-repeat, var(--rule-r) 100% 100% / 40px 16px no-repeat, linear-gradient(transparent 7.4px, #c08f41 7.4px, #c08f41 8.6px, transparent 8.6px) 40px 100% / calc(100% - 80px) 16px no-repeat; }
+header h1 { color: #80591f !important; text-shadow: 0 1px 0 #fff !important; font-family: var(--title-font) !important; font-weight: 600; letter-spacing: .3px; }
+.panel > .pills, .panel > .namebar, .panel > .grid, .panel > .foot, .panel > .hint, .panel > .body,
+.shopwin > nav, .shopwin > main, .shopwin > .hint { margin-left: 18px; margin-right: 18px; }
+.panel > .hint, .shopwin > .hint { margin-bottom: 16px; }
+
+.chip { background: #fbf9f3 !important; border: 1px solid #d6c7ac !important; color: #33241d !important; border-radius: 3px !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), 1px 2px 4px rgba(96,73,64,.2); }
+.chip.gold { color: #80591f !important; }
+.x { background: #F2F0E7 !important; border: 1px solid #cdbda2 !important; color: #33241d !important; border-radius: 3px !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), 1px 2px 4px rgba(96,73,64,.2); }
+.x:hover { background: #f6ecd8 !important; }
+
+/* แท็บ / ปุ่ม แบบ ADMIN: ปุ่มกระดาษขอบน้ำตาลอ่อน · ปุ่มหลัก/แท็บที่เลือก = น้ำตาลเข้ม ขอบทอง */
+.pills button, .tabs button, .btn { background: #F2F0E7 !important; border: 1px solid #cdbda2 !important; color: #33241d !important; border-radius: 3px !important; box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), 1px 2px 4px rgba(96,73,64,.2) !important; }
+.pills button:hover, .tabs button:hover, .btn:not(:disabled):hover { background: #f6ecd8 !important; border-color: #b98f4e !important; }
+.pills button.on, .tabs button.on, .btn.gold { background: linear-gradient(135deg, #7d6255, #604940 45%, #4d3931) !important; color: #F2F0E7 !important; border: 1px solid !important; border-image: var(--foilg) 1 !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 2px 3px 6px rgba(96,73,64,.35) !important; }
+.btn.gold:not(:disabled):hover { background: linear-gradient(135deg, #8c7062, #6d544a 45%, #594339) !important; }
+.btn.bad { background: #f5e1dc !important; border-color: #d9aaa0 !important; color: #7a2e2a !important; }
+.btn:disabled { opacity: .45; }
+input, select, textarea { background: #fffefa !important; color: #33241d !important; border: 1px solid #cdbda2 !important; border-radius: 3px !important; }
+input:focus { border-color: #80591f !important; outline: none; }
+kbd { background: #fbf9f3 !important; border: 1px solid #cdbda2 !important; color: #33241d !important; border-radius: 3px; }
+
+/* ช่องชุด = การ์ดกระดาษนูน */
+.tile, .card { background: linear-gradient(135deg, rgba(255,255,255,.6), rgba(255,255,255,0) 50%, rgba(150,115,75,.07)), var(--emb2) 0 0 / 210px, #fbf9f3 !important; border: 1px solid #e6dac3 !important; border-right-color: #cfbfa4 !important; border-bottom-color: #cfbfa4 !important; color: #33241d !important; border-radius: 3px !important; box-shadow: var(--soft) !important; }
+.tile:hover, .card:hover { border-color: #b98f4e !important; }
+.tile.sel { border: 2px solid #80591f !important; box-shadow: 0 0 0 2px rgba(209, 170, 108, .45), var(--soft) !important; }
+.ph { background: radial-gradient(circle at 50% 40%, #fffdf7, #e9dfcb 85%) !important; border-bottom: 1px solid #e3d9c6 !important; }
+.pr, .card > span:first-of-type { color: #80591f !important; font-weight: 600; }
+.sellp { color: var(--ok) !important; }
+.badge { background: #80591f !important; border: none !important; color: #fff !important; border-radius: 3px !important; }
+.badge.own, .badge.wear { background: #3f6f3a !important; color: #fff !important; }
+.badge.hs { background: #1f3a68 !important; color: #ecd9bd !important; }
+.desc, .muted, .hint { color: #72665E !important; }
+.foot { border-top: 1px solid #e3d9c6 !important; }
+.toast { background: #fbf9f3 !important; color: #33241d !important; border: 1px solid #d6c7ac !important; border-radius: 3px; box-shadow: var(--soft); }
+.toast.bad { background: #f5e1dc !important; color: #7a2e2a !important; border-color: #d9aaa0 !important; }
+.modal .box { background: var(--emb) 0 0 / 210px, #F2F0E7 !important; color: #33241d; border: 1px solid transparent !important; border-image: var(--fr-line) 40 / 40px stretch !important; border-radius: 3px !important; }
+::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: #c9b897; border-radius: 4px; } ::-webkit-scrollbar-track { background: transparent; }
+
+/* ร้านตัดผม */
+.sec { background: linear-gradient(135deg, rgba(255,255,255,.6), rgba(255,255,255,0) 50%, rgba(150,115,75,.07)), var(--emb2) 0 0 / 210px, #fbf9f3 !important; border: 1px solid #e6dac3 !important; border-radius: 3px !important; box-shadow: var(--soft) !important; }
+.sec .lb b, .sec .th { color: #80591f !important; }
+.card .n { background: linear-gradient(transparent, rgba(51, 36, 29, .85)) !important; color: #F2F0E7 !important; }
+.card.on, .sw.on { border-color: #80591f !important; box-shadow: 0 0 0 2px rgba(209, 170, 108, .6) !important; }
+.card .num { color: #80591f !important; }
+.dot { background: #b9ab9c !important; } .dot.on { background: #604940 !important; box-shadow: 0 0 0 2px #d1aa6c !important; }
+.dots .track::before { background: #d6c7ac !important; }
+.arrow { background: #F2F0E7 !important; border: 1px solid #cdbda2 !important; color: #33241d !important; border-radius: 3px !important; }
+
+/* วงล้อถอดชุด (F4): ช่องหนังน้ำตาล · ช่องที่ชี้ = น้ำตาลอ่อนขอบทอง · กลางวง = กระดาษการ์ด */
+#wrap .seg { fill: rgba(73, 53, 44, .95) !important; stroke: #241914 !important; stroke-width: 2 !important; }
+#wrap .seg:not(.off):hover { fill: rgba(96, 73, 64, .97) !important; }
+#wrap .seg.on { fill: rgba(128, 98, 82, .98) !important; stroke: #e6c27a !important; stroke-width: 3 !important; }
+#wrap .lb .c { color: #e3c084 !important; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+#mid { background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 45%, rgba(120,90,60,.10)), var(--emb) 0 0 / 210px, #F2F0E7 !important; border: 2px solid #c08f41 !important; box-shadow: 0 0 0 5px #49352c, 0 0 0 6px #241914, 0 10px 30px rgba(0, 0, 0, .55) !important; color: #33241d !important; }
+#mid b { color: #80591f !important; }
+#tip { background: var(--emb) 0 0 / 210px, #F2F0E7 !important; border: 1px solid #c08f41 !important; color: #33241d !important; border-radius: 3px; }
+#svg circle { stroke: #c08f41 !important; stroke-width: 1.5 !important; }

@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.4.0";
+const VERSION = "0.4.1";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -943,6 +943,8 @@ const api = {
   removeGate(name) { gates.delete(String(name)); },
   // v0.3.43 รายชื่อชุดของเกม + ชุดที่ซ่อนไว้ ให้ Portkey_Clothes (ร้านชุด) ใช้รายการเดียวกับเมนูชุดประจำบ้าน
   /** ชุดทั้งหมดของเกม แยกตามช่อง { Outfit: [...], Back: [...], ... } หรือ null (เกมยังไม่ส่งรายการมา) */
+  /** v0.4.1 Portkey_Clothes เปลี่ยนรายชื่อชุดจากม็อด: อ่านใหม่ + จัดรายชื่อชุดของเกมใหม่ */
+  refreshGear() { modAt = 0; refreshModSlots(); gearCatalog = null; return true; },
   gearCatalog() { const c = gameGear(); if (!c) return null; const o = {}; for (const k of Object.keys(c)) o[k] = c[k].slice(); return o; },
   /** ชุดที่ซ่อนไว้ (ใส่แล้วไม่ขึ้น) ของเพศนี้ ("M" / "F") */
   gearHidden(g) { return (gearHidden[g === "F" ? "F" : "M"] || []).slice(); },
@@ -998,9 +1000,42 @@ const OUTFIT_SLOTS = [["Outfit", "ชุด", "🧥"], ["Back", "ผ้าคล
 const OUTFIT_SLOT_IDS = OUTFIT_SLOTS.map((s) => s[0]);
 const slotTh = (slot) => (OUTFIT_SLOTS.find((s) => s[0] === slot) || [slot, slot])[1];
 const GEAR_RX = /^[A-Za-z0-9][A-Za-z0-9-]{0,40}_[A-Za-z0-9_-]{1,60}$/;
-// ชุดจากม็อด Stylish Slytherin Uniforms อยู่ช่องชุด (Outfit) ทั้งหมด (เหมือน Portkey_character)
-const MOD_OUTFIT_IDS = new Set(["Casual-vest1_Common", "Casual-vest2_Common", "Jacket-pants1_Common", "Jacket-pants2_Common", "Jacket-skirt_Common", "Jacket1_Common", "Jacket2_Common", "Vest-pants_Common", "Vest-skirt1_Common", "Vest-skirt2_Common", "Vest1_Common", "Vest2_Common"]);
-function slotOf(id) { if (MOD_OUTFIT_IDS.has(String(id || ""))) return "Outfit"; const p = String(id || "").split("_")[0].toLowerCase(); return OUTFIT_SLOT_IDS.find((s) => s.toLowerCase() === p) || ""; }
+// ชุดจากม็อด: รหัสที่ไม่ได้ขึ้นต้นด้วยชื่อช่อง (เช่น Varsity_Gryff1_Common) ต้องบอกช่องเอง
+// v0.4.1 รายชื่อหลักอยู่ที่ Portkey_Clothes 1.7.0+ (แอดมินเพิ่ม/แก้/ลบได้ที่ ADMIN › ร้านชุด › ⚙️ ตั้งค่า) · จำล่าสุดไว้ใน data
+// ไม่มี Portkey_Clothes / ยังไม่เปิด = ใช้ที่จำไว้ + รายชื่อตั้งต้นข้างล่าง ชุดที่ตั้งไว้ในชุดประจำบ้านจะได้ไม่หาย
+const MOD_SLOTS_BUILTIN = (() => {
+  const o = {};
+  for (const id of ["Casual-vest1_Common", "Casual-vest2_Common", "Jacket-pants1_Common", "Jacket-pants2_Common", "Jacket-skirt_Common", "Jacket1_Common", "Jacket2_Common", "Vest-pants_Common", "Vest-skirt1_Common", "Vest-skirt2_Common", "Vest1_Common", "Vest2_Common",
+    "NifflerOutfit_Common", "NifflerOutfitGold_Common", "NifflerOutfitWhite_Common", "NifflerPerry_Common", "Gothicoutfit_male01_Common", "Gothicoutfit_male02_Common"]) o[id] = "Outfit";
+  for (const h of ["Gryff", "Huff", "Rav", "Sly", "Hog"]) for (const n of [1, 2, 3]) o[`Varsity_${h}${n}_Common`] = "Back";
+  o.FlowerCrown_Dark_Common = "Head";
+  for (const id of ["SkullMask_Common", "MaskPS_male_Common", "Sleep_Token_Mask_male_Common"]) o[id] = "Face";
+  return o;
+})();
+const MODSLOT_FILE = path.join(DATA_DIR, "modslots.json");
+function cleanModSlots(m) { const o = {}; for (const [k, v] of Object.entries(m || {})) if (GEAR_RX.test(k) && OUTFIT_SLOT_IDS.includes(v)) o[k] = v; return o; }
+let modSlots = { ...MOD_SLOTS_BUILTIN, ...cleanModSlots(readJson(MODSLOT_FILE, {})) };
+let modAt = 0;
+let gearCatalog = null;   // รายชื่อชุดของเกมแยกตามช่อง (อ่านครั้งแรกตอนใช้)
+function refreshModSlots() {
+  modAt = Date.now();
+  let a = null;
+  try { a = Exports.get("Portkey_Clothes", "api"); } catch { a = null; }
+  if (!a || typeof a.modSlots !== "function") return;
+  let m = null;
+  try { m = cleanModSlots(a.modSlots()); } catch { return; }
+  if (!m || JSON.stringify(m) === JSON.stringify(modSlots)) return;
+  modSlots = m;
+  gearCatalog = null;   // รายชื่อชุดของเกมจัดช่องใหม่
+  try { writeJson(MODSLOT_FILE, m); } catch (e) { console.warn(`[${RES}] save modslots failed: ${e && e.message}`); }
+}
+function slotOf(id) {
+  const k = String(id || "");
+  if (Date.now() - modAt > 5000) refreshModSlots();
+  if (modSlots[k]) return modSlots[k];
+  const p = k.split("_")[0].toLowerCase();
+  return OUTFIT_SLOT_IDS.find((s) => s.toLowerCase() === p) || "";
+}
 const isGear = (id) => GEAR_RX.test(String(id || "")) && !!slotOf(id);
 
 function cleanSet(v) { const o = {}; for (const slot of OUTFIT_SLOT_IDS) { const id = String((v && v[slot]) || ""); if (isGear(id) && slotOf(id) === slot) o[slot] = id; } return o; }
@@ -1035,7 +1070,6 @@ const genderOf = (p) => { try { return String(p.gender || "") === "female" ? "F"
 const setIds = (set, g) => OUTFIT_SLOT_IDS.map((s) => ((outfits[set] || {})[g] || {})[s]).filter(isGear);
 const errText = (e) => (e && (e.code || e.message)) || String(e || "");
 // v0.3.23 รายชื่อชุดทั้งหมดของเกม (แบบเดียวกับ Portkey_character: InventoryCatalog)
-let gearCatalog = null;
 function gameGear() {
   if (gearCatalog) return gearCatalog;
   let list = [];
@@ -1762,6 +1796,7 @@ function startUp() {
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
   if (started && name === HOST) { hostApi = null; setTimeout(registerWithHost, 500); }   // sixski-admin เปิดใหม่ ต้องลงทะเบียนหน้าใหม่
+  if (name === "Portkey_Clothes") setTimeout(() => { modAt = 0; refreshModSlots(); }, 2000);   // v0.4.1 รายชื่อชุดจากม็อด
 });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
@@ -1780,5 +1815,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { api, _slotOf: (id) => slotOf(id), testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
 }
