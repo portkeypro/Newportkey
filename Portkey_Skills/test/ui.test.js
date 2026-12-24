@@ -34,9 +34,9 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); p
 {
   const html = fs.readFileSync(path.join(__dirname, "..", "ui", "skillbar.html"), "utf8");
   const js = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const el = { innerHTML: "", style: {} }, ls = {}, calls = [], iv = [];
+  const el = { innerHTML: "", style: {} }, ls = {}, calls = [], iv = [], to = [];
   vm.runInNewContext(js, { document: { getElementById: () => el }, window: { innerHeight: 1080, addEventListener: (e, fn) => { ls[e] = fn; } },
-    callEvent: (n) => calls.push(n), setInterval: (fn) => { iv.push(fn); return 1; }, clearInterval: () => { iv.length = 0; }, JSON, Math, String });
+    callEvent: (n) => calls.push(n), setInterval: (fn) => { iv.push(fn); return 1; }, clearInterval: () => { iv.length = 0; }, setTimeout: (fn, ms) => { to.push([fn, ms]); return to.length; }, clearTimeout: (i) => { to[i - 1] = null; }, JSON, Math, String });
   assert.strictEqual(calls[0], "bar:ready"); iv[0](); assert.strictEqual(calls.length, 2); pass++;
   ls["bar:state"]({ detail: JSON.stringify({ set: 1, sets: 2, slots: [{ en: "Accio", cat: "control", img: "fw://x/spell_accio.png", cd: null },
     { en: "Bombarda", cat: "damage", img: "", cd: { left: 4.25, total: 8 } }, null, { en: "<img onerror=1>", cat: "", img: "", cd: { left: 12.2, total: 20 } }] }) });
@@ -47,5 +47,11 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); p
   assert.ok(!h.includes("<b>R</b>") && !h.includes("<b>T</b>"), "no R/T labels"); pass++;
   assert.strictEqual((h.match(/class="dot on/g) || []).length, 1); assert.strictEqual((h.match(/ off"/g) || []).length, 2); pass++;
   iv[0] && iv[0](); assert.strictEqual(calls.length, 2, "stop ready after data"); pass++;
+  // v1.9.0 ซ่อนเองใน 10 วิ · bar:show = ขึ้นใหม่และนับใหม่ · แค่คูลดาวน์ขยับ ไม่นับใหม่
+  const live = () => to.filter(Boolean);
+  assert.strictEqual(live().length, 1); assert.strictEqual(live()[0][1], 10000); live()[0][0](); assert.strictEqual(el.className, "hide"); pass++;
+  ls["bar:show"]({}); assert.strictEqual(el.className, ""); const last = to.length; pass++;
+  const st = (cd) => ls["bar:state"]({ detail: JSON.stringify({ set: 1, sets: 2, slots: [{ en: "Accio", cat: "control", img: "", cd }, null, null, null] }) });
+  st(null); const n1 = to.length; assert.ok(n1 > last, "วางคาถาใหม่ = ขึ้น"); st({ left: 3, total: 8 }); assert.strictEqual(to.length, n1); pass++;
 }
 console.log(`Portkey_Skills ui\n\n${pass} passed, 0 failed`);

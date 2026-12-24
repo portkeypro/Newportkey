@@ -113,12 +113,11 @@ test("เข้าเกม: ได้แค่คาถาเริ่มต้
   const p = w.player(1);
   w.clientHandlers["pkskills:hello"](p);
   const a = w.lastApply(p);
-  assert.deepStrictEqual([...a.lockIds].sort(), ["Lumos", "Revelio", "Spell_Lumos", "Spell_LumosMaxima", "Spell_LumosSpell", "Spell_Lumos_Unlock", "Spell_Protego", "Spell_Reveal",
-    "Spell_Revelio", "Spell_RevelioSpell", "Spell_Revelio_Unlock", "Spell_Stupefy", "Unlock_Lumos", "Unlock_Revelio"]);   // v1.7.0 ชื่อสำรอง Revelio / Lumos
+  assert.deepStrictEqual([...a.lockIds].sort(), ["Spell_Lumos", "Spell_Protego", "Spell_Revelio", "Spell_Stupefy"]);
   assert.ok(a.relockIds.includes("Spell_Accio") && a.relockIds.includes("Spell_AvadaKedavra") && a.relockIds.includes("Spell_Expulso"));
-  assert.strictEqual(a.lockIds.length + a.relockIds.length, 54);   // 31 + สำรอง Transformation 4 + Revelio 5 + Lumos 5 + Petrificus 4 + Alohomora 5
+  assert.strictEqual(a.lockIds.length + a.relockIds.length, 33);   // 31 + Alohomora L2, L3
   assert.strictEqual(a.bonusLoadouts, 0);
-  assert.strictEqual(a.talents.length, 48);
+  assert.strictEqual(a.talents.length, 45);   // 48 - Spell Knowledge 3 (เปิดชุดผ่าน bonusLoadouts)
   assert.ok(a.talents.every((t) => !t.own));
   assert.strictEqual(a.zeroPoints, true);
 });
@@ -157,7 +156,7 @@ test("แถบคาถา: ส่ง barMap + รูป · /skillbar ปิด
   assert.strictEqual(a.barMap.accio.en, "Accio");
   assert.match(a.barMap.accio.img, /^fw:\/\/resources\/Portkey_Skills\/ui\/img\/spell_accio\.png$/);
   assert.strictEqual(a.barMap.expulso.img, "");               // ไม่มีไฟล์รูป = ว่าง (ใช้ตัวย่อแทน)
-  assert.strictEqual(a.barMap.transfiguration.key, "transformation");  // ชื่อสำรองก็หาเจอ
+  assert.strictEqual(a.barMap.transformationoverland.key, "transformation"); assert.strictEqual(a.barMap.transformation.key, "altering");  // ชื่อในเกมชนะชื่อที่โชว์
   w.fire("chatCommand", p, "/skillbar", "skillbar");
   assert.strictEqual(w.lastApply(p).bar, false);
   w.runTimers();
@@ -229,9 +228,9 @@ test("ให้ทั้งหมวด / ถอนทั้งหมวด", ()
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: true }), /ให้แล้ว/);
   const a = w.lastApply(p);
   assert.strictEqual(a.relockIds.length, 0);
-  assert.strictEqual(a.lockIds.length, 54);
+  assert.strictEqual(a.lockIds.length, 33);
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: false }), /ถอนแล้ว 27 อัน/);  // 31 - 4 คาถาเริ่มต้น
-  assert.strictEqual(w.lastApply(p).lockIds.length, 14);   // คาถาเริ่มต้น 4 + ชื่อสำรอง Revelio/Lumos 10
+  assert.strictEqual(w.lastApply(p).lockIds.length, 4);   // เหลือคาถาเริ่มต้น
 });
 
 test("คัมภีร์คาถา: แอดมินแจก › ผู้เล่นเรียน › ได้คาถา คัมภีร์หาย 1", () => {
@@ -302,23 +301,20 @@ test("config.json เก่า: คาถาเริ่มต้นเดิม
   assert.ok(a.relockIds.includes("Spell_Nabsack"));
 });
 
-test("รายงานจากเกม: จำ id Talent ที่หาเจอ แล้วส่งให้ครั้งหน้า", () => {
+test("v1.9.0 id จริงของ Talent ครบทุกอัน · ค่าที่เกมเดาไม่มีผล", () => {
   const w = makeWorld();
   const p = w.player(2);
   w.clientHandlers["pkskills:hello"](p);
   w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, resolved: { swift: "Talent_Core_DodgeFast", bogus: "x" }, talentIds: ["Talent_Core_DodgeFast"], points: 0, talentsReady: true }));
   w.runTimers();
-  // swift มี id จริงในโค้ดแล้ว (INF_Swift) ไม่จำค่าที่เดา
-  assert.ok(!w.dataFile("config").autoTalentIds.swift);
-  w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, resolved: { blood_curse: "Talent_DA_Blood" }, talentIds: [], talentsReady: true }));
-  w.runTimers();
-  assert.strictEqual(w.dataFile("config").autoTalentIds.blood_curse, "Talent_DA_Blood");
-  assert.ok(!w.dataFile("config").autoTalentIds.bogus);
+  // v1.9.0 id จริงอยู่ในโค้ดครบแล้ว ไม่จำค่าที่เดา
+  assert.deepStrictEqual(w.dataFile("config").autoTalentIds, {});
   w.clientHandlers["pkskills:hello"](p);
-  const T = w.lastApply(p).talents;
-  assert.strictEqual(T.find((t) => t.key === "swift").id, "INF_Swift");
-  assert.strictEqual(T.find((t) => t.key === "blood_curse").id, "Talent_DA_Blood");
-  assert.strictEqual(T.find((t) => t.key === "noxious").id, "Talent_Sanc_Venomous");
+  const T = w.lastApply(p).talents, id = (k) => T.find((t) => t.key === k).id;
+  assert.strictEqual(id("swift"), "Talent_Core_DodgeFast"); assert.strictEqual(id("human_demiguise"), "INF_Swift");
+  assert.strictEqual(T.find((t) => t.key === "swift").tag, "RPGAbility.Talent.Core.Talent_Core_DodgeFast");
+  assert.ok(T.every((t) => t.id)); assert.strictEqual(new Set(T.map((t) => t.id)).size, 45, "id ไม่ซ้ำ");
+  assert.ok(!T.some((t) => /^spell_knowledge/.test(t.key)));
 });
 
 test("/myskills และ /skillcheck", () => {
@@ -332,11 +328,12 @@ test("/myskills และ /skillcheck", () => {
   assert.ok(p.chat[0].startsWith("Portkey_Skills v"));
   assert.ok(p.chat.some((l) => /Character: Char500 \(id 500\)/.test(l)));
   assert.ok(p.chat.some((l) => /Game report: none yet/.test(l)));
-  w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, incantations: ["Accio", "Stupefy"], resolved: { swift: "a" }, talentIds: ["a"], points: 0, talentsReady: true }));
+  w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, incantations: ["Accio", "Stupefy"], resolved: { swift: "a" }, talentIds: ["a"], points: 0, talentsReady: true, swift: "OK (hold dodge)", repaired: 2, slotData: false }));
   p.chat.length = 0;
   w.fire("chatCommand", p, "/skillcheck", "skillcheck");
   assert.ok(p.chat.some((l) => /Spell policy: OK/.test(l)));
-  assert.ok(p.chat.some((l) => /matched 1\/48/.test(l)));
+  assert.ok(p.chat.some((l) => /matched 1\/45/.test(l)));
+  assert.ok(p.chat.some((l) => /Swift: NOT LEARNED.*OK \(hold dodge\).*re-added 2/.test(l))); assert.ok(p.chat.some((l) => /slot data from game/.test(l)));
   assert.ok(p.chat.some((l) => /Talent points: 0/.test(l)));
 });
 
@@ -354,9 +351,9 @@ test("v1.2.0 config เก่า: ค่าที่เคยเดาใน tal
   const p = w.player(2);
   w.clientHandlers["pkskills:hello"](p);
   let T = w.lastApply(p).talents;
-  assert.strictEqual(T.find((t) => t.key === "swift").id, "INF_Swift");
+  assert.strictEqual(T.find((t) => t.key === "swift").id, "Talent_Core_DodgeFast");
   const c = w.dataFile("config");
-  assert.strictEqual(c.autoTalentIds.swift, "Wrong_Guess"); assert.strictEqual(Object.keys(c.talentIds).length, 0); assert.strictEqual(c.v120, true);
+  assert.deepStrictEqual(c.autoTalentIds, {}); assert.strictEqual(Object.keys(c.talentIds).length, 0); assert.strictEqual(c.v120, true);
   const w2 = makeWorld({ config: { v120: true, talentIds: { swift: "Manual_Swift" } } });
   const q = w2.player(3); w2.clientHandlers["pkskills:hello"](q);
   assert.strictEqual(w2.lastApply(q).talents.find((t) => t.key === "swift").id, "Manual_Swift");
@@ -442,29 +439,29 @@ test("v1.5.0 /myskills บอกว่าร่ายเวทไม่ได้
 });
 
 test("/skilltest: เกมบอกว่าชื่อไหนมี › จำชื่อสำรองไว้ใช้ · ปลดผ่านระบบล็อก · แอดมินแก้เองชนะ", () => {
-  const w = makeWorld({ config: START });
+  const w = makeWorld({ config: { ...START, starter: [...START.starter, "alohomora"] } });
   const p = w.player(1);
   w.clientHandlers["pkskills:hello"](p); w.runTimers();
   const probe = p.events.filter(([e]) => e === "pkskills:probe").pop();
   assert.ok(probe, "probe sent after join");
-  assert.ok(probe[1].cands.revelio.includes("Spell_Revelio") && probe[1].cands.revelio.includes("Revelio"));
+  assert.ok(probe[1].cands.alohomora.includes("Spell_Alohomora") && probe[1].cands.alohomora.includes("Spell_Alohomora_L2"));
   w.fire("chatCommand", p, "/skilltest", "skilltest");
   const res = {};
-  for (const [k, ids] of Object.entries(probe[1].cands)) res[k] = ids.map((id) => [id, id === "Spell_Accio" ? true : id === "Revelio" ? false : null]);
+  for (const [k, ids] of Object.entries(probe[1].cands)) res[k] = ids.map((id) => [id, id === "Spell_Accio" ? true : id === "Spell_Alohomora_L2" ? false : null]);
   w.clientHandlers["pkskills:probe"](p, JSON.stringify({ ok: true, res }));
   const a = w.lastApply(p);
-  assert.ok(a.lockIds.includes("Revelio"));
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(a.logicUnlock)), ["Revelio"]);   // มีแค่ที่เกมยืนยัน และผู้เล่นมี
+  assert.ok(a.lockIds.includes("Spell_Alohomora_L2"));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a.logicUnlock)), ["Spell_Alohomora_L2"]);   // มีแค่ที่เกมยืนยัน และผู้เล่นมี
   w.runTimers();
   const cfg = w.dataFile("config");
-  assert.strictEqual(cfg.autoLockIds.revelio, "Revelio");
+  assert.strictEqual(cfg.autoLockIds.alohomora, "Spell_Alohomora_L2");
   assert.strictEqual(cfg.autoLockIds.accio, undefined);              // ชื่อหลักถูกอยู่แล้ว ไม่ต้องจำ
   const lines = p.chat.join("\n");
   assert.match(lines, /ชื่อปลดล็อกที่เกมรู้จัก: 2\/31/);
-  assert.match(lines, /Revelio: Revelio=locked · ใช้: Revelio/);
+  assert.match(lines, /Alohomora: Spell_Alohomora_L2=locked · ใช้: Spell_Alohomora_L2/);
   assert.match(lines, /Lumos: not found/);
   // แอดมินแก้เองใน config.lockIds ชนะ
-  const w2 = makeWorld({ config: { ...START, lockIds: { revelio: "Spell_RevealX" }, autoLockIds: { revelio: "Revelio" } } });
+  const w2 = makeWorld({ config: { ...START, v190: true, lockIds: { revelio: "Spell_RevealX" }, autoLockIds: { revelio: "Revelio" } } });
   const p2 = w2.player(1); w2.clientHandlers["pkskills:hello"](p2);
   assert.ok(w2.lastApply(p2).lockIds.includes("Spell_RevealX") && !w2.lastApply(p2).lockIds.includes("Revelio"));
 });
@@ -493,7 +490,7 @@ test("นักเรียนใหม่: ยังไม่มีคาถา
   assert.strictEqual(w.lastApply(p).lockIds.length, 0);
   let b = book(w, p);
   assert.strictEqual(b.first, true); assert.strictEqual(b.cap, 20); assert.strictEqual(b.sets, 1); assert.strictEqual(b.staff, false);
-  assert.deepStrictEqual(b.spells.map((s) => s.key).sort(), ["basic_cast", "diffindo", "levioso", "lumos", "protego", "stupefy", "wingardium"]);
+  assert.deepStrictEqual(b.spells.map((s) => s.key).sort(), ["basic_cast", "diffindo", "levioso", "lumos", "protego", "revelio", "stupefy", "wingardium"]);
   assert.ok(b.spells.every((s) => !s.own)); assert.strictEqual(b.talents.length, 9); assert.deepStrictEqual(b.players, []);
   w.bagApi.give(p, "skl_s_stupefy", 1);
   b = book(w, p); assert.ok(b.spells.find((s) => s.key === "stupefy").scroll && b.spells.find((s) => s.key === "basic_cast").scroll);
@@ -545,7 +542,7 @@ test("ย้ายชั้นปี / เปลี่ยนรูป: เฉพ
   const bookAct = (x, type, data) => w.clientHandlers["pkskills:bookAct"](x, JSON.stringify({ type, data }));
   assert.match(w.admin(a, "year", { kind: "spell", key: "accio", y1: true }).error, /Head_Admin/);
   assert.match(w.admin(a, "image", { kind: "spell", key: "accio", path: "img/a.png" }).error, /Head_Admin/);
-  bookAct(p, "year", { kind: "spell", key: "accio", y1: true }); assert.strictEqual(book(w, p).spells.length, 7);
+  bookAct(p, "year", { kind: "spell", key: "accio", y1: true }); assert.strictEqual(book(w, p).spells.length, 8);
   bookAct(h, "starter", { key: "accio", on: true }); assert.ok(!w.state(h).starter.includes("accio"), "สมุดสั่งได้แค่ 3 อย่าง");
   bookAct(h, "year", { kind: "spell", key: "accio", y1: true }); assert.ok(book(w, p).spells.some((s) => s.key === "accio"));
   w.admin(h, "year", { kind: "spell", key: "stupefy", y1: false }); assert.ok(!book(w, p).spells.some((s) => s.key === "basic_cast"));
@@ -556,18 +553,18 @@ test("ย้ายชั้นปี / เปลี่ยนรูป: เฉพ
   w.admin(h, "image", { kind: "spell", key: "accio", path: "img/b.png", scroll: true });
   assert.strictEqual(w.bagApi.catalog.skl_s_accio.image, "img/b.png"); assert.match(book(w, h).spells.find((s) => s.key === "accio").img, /a\.png$/);
   w.admin(h, "image", { all: true, path: "img/a.png" }); assert.strictEqual(w.bagApi.catalog.skl_t_swift.image, "img/a.png");
-  w.admin(h, "image", { all: true, path: "" }); assert.strictEqual(w.bagApi.catalog.skl_t_swift.image, "");
+  w.admin(h, "image", { all: true, path: "" }); assert.strictEqual(w.bagApi.catalog.skl_t_swift.image, "");   // โฟลเดอร์จำลองไม่มี talent_swift.png
   w.admin(h, "image", { kind: "spell", key: "accio", path: "" }); assert.match(w.bagApi.catalog.skl_s_accio.image, /spell_accio\.png$/);
   w.clientHandlers["pkskills:bookImages"](p); assert.ok(!p.events.some(([e]) => e === "pkskills:images"));
   w.clientHandlers["pkskills:bookImages"](h); assert.strictEqual(h.events.filter(([e]) => e === "pkskills:images").pop()[1].list.length, 2);
 });
 
-test("ให้คัมภีร์ที่ยังขาด: ปี 1 คาถา 6 เล่ม · Talent เฉพาะเลเวลถึง · ไม่ให้ซ้ำ", () => {
+test("ให้คัมภีร์ที่ยังขาด: ปี 1 คาถา 7 เล่ม · Talent เฉพาะเลเวลถึง · ไม่ให้ซ้ำ", () => {
   const w = makeWorld({ perms: { acc1: ADMIN } }); const a = w.player(1), p = w.player(2, 800, 8);
-  assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /6 เล่ม/);
+  assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /7 เล่ม/);
   assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /ไม่มีคัมภีร์ที่ยังขาด/);
   assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "talent", y1: true }), /3 เล่ม/);
-  const t = w.state(a, { sid: 2 }).target; assert.strictEqual(t.bagSpells.length, 6); assert.strictEqual(t.bagTalents.length, 3);
+  const t = w.state(a, { sid: 2 }).target; assert.strictEqual(t.bagSpells.length, 7); assert.strictEqual(t.bagTalents.length, 3);
   assert.match(w.admin(p, "scrollMissing", { sid: 2, kind: "spell", y1: true }).error, /สิทธิ์/);
 });
 
@@ -591,6 +588,21 @@ test("Protego Mana: ได้มานา +15 เว้น 10 วิ · ไม�
   w.api.grant(p, "talent", "protego_mana"); cast(); assert.strictEqual(mana, 0, "ยังไม่มีคาถา Protego");
   w.api.grant(p, "spell", "protego"); cast(); cast(); assert.strictEqual(mana, 15);
   assert.strictEqual(w.lastApply(p).protegoMana, true); assert.ok(!w.lastApply(p).talents.some((t) => t.key === "protego_mana"));
+});
+
+test("v1.9.0 อัปเดตจากของเดิม: ล้างชื่อที่เดาไว้ + Revelio เข้าปี 1 ครั้งเดียว · ย้ายออกทีหลังไม่ถูกใส่กลับ", () => {
+  const cfg = { v120: true, v180: true, starter: [], year1: { spells: ["lumos"], talents: ["swift"] }, autoLockIds: { revelio: "Revelio" }, autoTalentIds: { avada_mastery: "x" }, lockSeen: { Revelio: true } };
+  const w = makeWorld({ config: cfg }); w.runTimers(); const c = w.dataFile("config");
+  assert.deepStrictEqual(c.year1.spells, ["lumos", "revelio"]); assert.deepStrictEqual([c.autoLockIds, c.autoTalentIds, c.lockSeen], [{}, {}, {}]);
+  c.year1.spells = ["lumos"]; const w2 = makeWorld({ config: c }); w2.runTimers();
+  assert.deepStrictEqual(w2.dataFile("config").year1.spells, ["lumos"]);
+});
+
+test("v1.9.0 สมุดได้เลเวลและ % EXP จากระบบเลเวลเดียวกับหลอดใต้เลือด", () => {
+  const w = makeWorld(); school(w, {}); const p = w.player(2, 900, 9);
+  w.apis["sixski-dungeon"].expOf = () => ({ lv: 9, exp: 624, need: 1000, max: false });
+  const b = book(w, p); assert.strictEqual(b.lv, 9); assert.ok(Math.abs(b.exp - 62.4) < 0.11, String(b.exp));
+  w.apis["sixski-dungeon"].expOf = () => ({ lv: 99, exp: 0, need: 0, max: true }); assert.strictEqual(book(w, p).exp, 100);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

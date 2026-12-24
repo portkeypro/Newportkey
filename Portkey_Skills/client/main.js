@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.8.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.9.0
+// - v1.9.0 id จริงของ Talent ครบ + ใส่ความสามารถซ้ำถ้าไม่ติด · แถบคาถาซ่อนเองเมื่อไม่ได้ใช้ 10 วิ
 // - v1.8.0 📖 กด T = สมุดคาถาของเซิร์ฟ (ปิดหน้า T ของเกมไว้) · เปิดไม่ได้ = คืนหน้าของเกมให้
 // - รับรายการสกิลจากเซิร์ฟ แล้วสั่งเกม: ปลดคาถาที่มี · ล็อกคาถาที่ไม่มี (รวมของในเซฟเดิม) · ให้ / ถอน Talent
 // - แต้ม Talent ของเกมตั้งเป็น 0 (ได้ Talent จากแอดมิน / คัมภีร์เท่านั้น)
@@ -55,7 +56,7 @@
     }
     for (const pass of ["eq", "inc"]) {
       for (const t of talents) {
-        if (out[t.key]) continue;
+        if (out[t.key] || t.id) continue;   // v1.9.0 รู้ id จริงแล้ว ไม่เดาจากชื่อ
         const n = norm(t.en);
         for (let i = 0; i < list.length; i++) {
           const id = ids[i]; if (!id || used.has(id)) continue;
@@ -97,6 +98,25 @@
       });
     }
     return out;
+  }
+
+  // v1.9.0 เกมบันทึกว่ามี Talent แต่ความสามารถไม่ติดกับตัวละคร (ไม่มี tag) › ใส่ซ้ำ ไม่เกิน 3 ครั้งต่อ Talent ต่อการเกิดหนึ่งครั้ง
+  let tagTries = {}, repaired = 0;
+  const lacksTag = (t) => { const id = resolved[t.key]; return !!(id && t.own && t.tag && Talents.has(id) && !Talents.hasAbilityTag(t.tag)); };
+  const repairTalents = safe("repair", () => {
+    if (!policy || typeof Talents === "undefined" || !has(Talents, "hasAbilityTag") || !has(Talents, "addAbility") || !gameTalents()) return;
+    for (const t of policy.talents || []) {
+      if (!lacksTag(t) || (tagTries[t.key] || 0) >= 3) continue;
+      tagTries[t.key] = (tagTries[t.key] || 0) + 1;
+      try { if (Talents.addAbility(resolved[t.key])) repaired++; } catch (e) { warn(`addAbility ${t.key}`, e); }
+    }
+  });
+  function swiftState() {
+    const t = (policy.talents || []).find((x) => x.key === "swift"), id = t && resolved.swift;
+    if (!t) return "";
+    if (!id) return "id not found";
+    if (!Talents.has(id)) return "not granted";
+    return has(Talents, "hasAbilityTag") ? (Talents.hasAbilityTag(t.tag) ? "OK (hold dodge)" : "granted, ability missing") : "granted";
   }
 
   // ---------------- นำไปใช้ ----------------
@@ -154,13 +174,15 @@
         if (policy.zeroPoints) { const pts = Talents.getPoints(); if (pts > 0) Talents.addPoints(-pts); }
         rep.points = Talents.getPoints();
       } catch (e) { warn("talent points", e); }
+      try { rep.swift = swiftState(); } catch (e) { warn("swift", e); }
+      setTimeout(repairTalents, 2000);   // ให้เกมใส่ความสามารถเสร็จก่อนค่อยเช็ก
     } else if (!retry) {
       // ต้นไม้ Talent ยังไม่พร้อม (ยังไม่เข้าโลก) ลองใหม่ทุก 3 วิ
       let n = 0;
       retry = setInterval(() => { if (++n > 40) { clearInterval(retry); retry = null; return; } let l = null; try { l = gameTalents(); } catch { l = null; } if (l) { clearInterval(retry); retry = null; applyNow(false); } }, 3000);
     }
     rep.bar = policy.bar === false ? "off" : barStatus || "starting";
-    rep.book = bookStatus;
+    rep.book = bookStatus; rep.repaired = repaired; rep.slotData = hasSlotData();
     toServer("pkskills:report", rep);
   }
 
@@ -175,10 +197,12 @@
       else if (gameSpellHud !== null) { Settings.setHud({ spell: gameSpellHud }); gameSpellHud = null; }
     } catch (e) { barStatus = `setHud failed: ${e && e.message ? e.message : e}`; warn("setHud", e); }
   }
+  function hasSlotData() { try { const lo = Spells.loadout(); return !!(lo && Array.isArray(lo.slots)); } catch { return false; } }
   function barState() {
     if (typeof Spells === "undefined" || !has(Spells, "loadout")) return null;
     let cur = 0; try { const c = Spells.currentLoadout(); if (Number.isInteger(c)) cur = c; } catch { /* ไม่มี */ }
-    const lo = Spells.loadout(cur); if (!lo || !Array.isArray(lo.slots)) return null;
+    const got = Spells.loadout(cur);
+    const lo = got && Array.isArray(got.slots) ? got : { slots: [null, null, null, null] };   // v1.9.0 เกมไม่ส่งข้อมูลช่อง = 4 ช่องว่าง (เดิมหายทั้งแถบ)
     const map = (policy && policy.barMap) || {};
     const cds = {};
     try { for (const c of (has(Spells, "cooldowns") ? Spells.cooldowns() : []) || []) if (c && c.spell) cds[norm(c.spell)] = c; } catch { /* ไม่มี */ }
@@ -200,6 +224,8 @@
     const j = JSON.stringify(st); if (j === barLast) return; barLast = j;
     try { Web.emit(bar, "bar:state", j); } catch (e) { warn("bar emit", e); }
   }
+  // v1.9.0 แถบซ่อนเองเมื่อไม่ได้ใช้ 10 วิ (นับในหน้า) · ร่าย / เปลี่ยนชุด / ปิดสมุด = ขึ้นมาใหม่
+  const barShow = () => { if (bar === null || !barReady) return; barPush(); try { Web.emit(bar, "bar:show", "{}"); } catch (e) { warn("bar show", e); } };
   function barOpen() {
     if (bar !== null || typeof Web === "undefined" || !has(Web, "createView")) return;
     const size = (() => { try { return Web.getScreenSize(); } catch { return null; } })() || { width: 1920, height: 1080 };
@@ -234,7 +260,7 @@
   // v1.4.0 ตาย/เกิดใหม่ เกมล้างคาถาที่ปลดไว้: ส่งค่าเดิมกลับไปทับทันที + อีกรอบหลัง 3 วิ · และทุก 30 วิ กันกรณีอื่น (วาร์ป/โหลดฉาก)
   // ทุก 30 วิ: ไม่เติมช่องว่างให้ (ผู้เล่นอาจตั้งใจเว้นช่องไว้) · หลังเกิดใหม่: เติมให้
   const reapply = (fill) => safe("reapply", () => { if (policy) { applyNow(fill); barLast = ""; } });
-  const onRespawn = safe("respawn", () => { if (!policy) return toServer("pkskills:hello"); setTimeout(reapply("empty"), 500); setTimeout(reapply("empty"), 3000); });
+  const onRespawn = safe("respawn", () => { tagTries = {}; if (!policy) return toServer("pkskills:hello"); setTimeout(reapply("empty"), 500); setTimeout(reapply("empty"), 3000); });
   try { Events.on("localDownedEnded", onRespawn); } catch (e) { warn("localDownedEnded", e); }
   setInterval(reapply(false), 30000);
   // v1.7.0 /skilltest: ชื่อปลดล็อกไหนมีในเกม (Doors.isUnlocked: true/false = มี · null = ไม่มี)
@@ -354,15 +380,15 @@
     const id = book.id; book = null; bookData = null;
     try { Web.focusView(id, false); } catch { /* ไม่เป็นไร */ }
     try { Web.destroyView(id); } catch { /* ปิดไปแล้ว */ }
-    uiOpen(false); showChat();
+    uiOpen(false); showChat(); barShow();
   }
   on("pkskills:book", (raw) => { const d = parse(raw); if (!d || !book) return; bookData = d; bookEmit("bk:state", d); pushSlots(); });
   on("pkskills:images", (raw) => { const d = parse(raw); if (d) bookEmit("bk:images", d); });
-  on("spellLoadoutChanged", () => pushSlots());
+  on("spellLoadoutChanged", () => { pushSlots(); barShow(); });
   on("portkey:adminOpen", (open) => { if (open && open !== "false") bookClose(); });
   on("localDowned", () => bookClose());
   // v1.8.0 Protego Mana: บอกเซิร์ฟว่าร่าย Protego (เซิร์ฟเช็กสิทธิ์และเวลาพักเอง)
-  on("localSpellCast", (spell) => { if (policy && policy.protegoMana && /protego/i.test(String(spell || ""))) toServer("pkskills:protego"); });
+  on("localSpellCast", (spell) => { barShow(); if (policy && policy.protegoMana && /protego/i.test(String(spell || ""))) toServer("pkskills:protego"); });
 
   // สมุดใช้ไม่ได้ (เกมเก่า) = ทำงานแบบเดิม: หน้า T ของเกม + ซ่อนแชท
   const useBook = () => !bookBroken && typeof Web !== "undefined" && has(Web, "createView");
