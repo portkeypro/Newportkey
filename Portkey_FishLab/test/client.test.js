@@ -59,7 +59,7 @@ test("เปิด: สร้างหน้าจอ ล็อกตัวล�
   const ks = [...c.shapes.keys()];
   for (const k of ["pt:start", "pt:peak", "pt:end", "ax:f", "ax:r", "ax:u", "ring:0", "face", "cv:1", "cv:24"]) assert.ok(ks.includes(`Portkey_FishLab:gz:${k}`), k);
   c.web("g:ready");
-  assert.ok(c.state.urls[0].endsWith("/ui/gizmo.html?v=1.4.0"), `v1.3.1 ต่อเลขเวอร์ชัน: ${c.state.urls[0]}`);
+  assert.ok(c.state.urls[0].endsWith("/ui/gizmo.html?v=1.4.1"), `v1.3.1 ต่อเลขเวอร์ชัน: ${c.state.urls[0]}`);
   const s = lastState(c);
   assert.strictEqual(s.sel, "start"); assert.strictEqual(s.cfg.start.f, 400); assert.ok(s.defaults);
 });
@@ -142,8 +142,8 @@ test("v1.1.0 วงแดงตะแคง: วาดได้ ลากแล�
 test("v1.1.0 เสียงตามช่วง: เปิดหน้าเสียง (มองไม่เห็น) แล้วเล่นไฟล์ · ท่าตอนถึงมือ", () => {
   const c = makeClient();
   c.fire("pkflab:moment", { k: "start", sound: { file: "sound-effect-3006.mp3", vol: 0.5 } });
-  assert.ok(c.state.urls.some((u) => u.endsWith("/ui/sound.html?v=1.4.0")));
-  assert.ok(/new Audio\(`\/Portkey_Effects\/ui\/sounds\//.test(fs.readFileSync(path.join(__dirname, "..", "ui", "sound.html"), "utf8")), "v1.4.0 หน้าเสียงเล่นจากคลังกลาง");
+  assert.ok(c.state.urls.some((u) => u.endsWith("/ui/sound.html?v=1.4.1")));
+  assert.ok(/new Audio\(`\/Portkey_Effects\/ui\/sounds\//.test(fs.readFileSync(path.join(__dirname, "..", "ui", "sound.html"), "utf8")), "v1.4.1 หน้าเสียงเล่นจากคลังกลาง");
   assert.ok(!c.webSent.some(([n]) => n === "snd:s:play"), "รอหน้าเสียงพร้อมก่อน");
   c.webHandlers["snd:s:ready"]("{}");
   assert.ok(c.webSent.some(([n, d]) => n === "snd:s:play" && d.file === "sound-effect-3006.mp3" && d.vol === 0.5));

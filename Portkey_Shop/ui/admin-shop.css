@@ -3,20 +3,22 @@
 @import url("/Portkey_Bag/ui/admin-ext.css");
 @import url("signs.css");
 
-.pks-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; color: #ececee; font-size: 13px; }
+.pks-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; color: var(--tececee, #ececee); font-size: 13px; }
 .pks-modal.show { display: flex; }
-.pks-box { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; }
+.pks-box { background: var(--c1d1d21, #1d1d21); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; }
 .pks-mrow { display: flex; justify-content: flex-end; gap: 7px; }
-.pks-modal .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
-.pks-modal .btn.alt { background: #232327; }
-.pks-modal .btn.d { background: #3a1715; color: #ff9a8d; }
+.pks-modal .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); cursor: pointer; font-size: 12px; font-weight: 700; }
+.pks-modal .btn.alt { background: var(--c232327, #232327); }
+.pks-modal .btn.d { background: var(--c3a1715, #3a1715); color: var(--tff9a8d, #ff9a8d); }
 .pks-modal .picker header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
 .pks-modal .picker header h1 { flex: 1; margin: 0; }
-.pks-modal input { font-family: inherit; font-size: 13px; background: #0f0f11; color: #ececee; border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
-.pks-modal .x { background: #2a2a2f; border: none; color: #ececee; width: 30px; height: 30px; border-radius: 8px; font-size: 18px; cursor: pointer; }
-.pks-modal .muted { color: #9a9aa2; }
+.pks-modal input { font-family: inherit; font-size: 13px; background: var(--c0f0f11, #0f0f11); color: var(--tececee, #ececee); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 5px 8px; outline: none; }
+.pks-modal .x { background: var(--c2a2a2f, #2a2a2f); border: none; color: var(--tececee, #ececee); width: 30px; height: 30px; border-radius: 8px; font-size: 18px; cursor: pointer; }
+.pks-modal .muted { color: var(--t9a9aa2, #9a9aa2); }
 /* v1.0.1 แถวที่ของซ้ำกับแถวบน */
 .pkb tr.dup td { background: rgba(255, 176, 32, .07); }
-.pkb .dupx { color: #ffb020; font-size: 11px; margin-top: 2px; }
+.pkb .dupx { color: var(--tffb020, #ffb020); font-size: 11px; margin-top: 2px; }
 /* v1.5.0 ปุ่มหมวดกรองไอเท็ม (สินค้า / รับซื้อ) */
 .pkb .shop-cats { flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
+.pks .two > .col { min-width: 0; } .pks .two select, .pks .two input { max-width: 100%; box-sizing: border-box; }
+.pks .shop-oa { text-align: right; white-space: nowrap; } .pks .shop-oa .btn { padding-left: 8px; padding-right: 8px; }

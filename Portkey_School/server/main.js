@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.4.3";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -1132,6 +1132,13 @@ const api = {
   enrolledOf(player, year) { return enrolledIn(stu(player, false), Number(year) || yearOf(player)).slice(); },
   /** ชั้นปี 1-7 (8 = จบแล้ว) */
   yearOf(player) { return yearOf(player); },
+  /** v1.5.0 แอดมินแก้ชั้นปีเองในบัตรนักเรียน: ยกเลิกคำขอเลื่อนชั้นที่ค้างของคนเหล่านี้ · คืนจำนวนที่ยกเลิก */
+  cancelPending(keys) {
+    let n = 0;
+    for (const k of Array.isArray(keys) ? keys : []) if (Object.prototype.hasOwnProperty.call(pending, String(k))) { delete pending[String(k)]; n++; }
+    if (n) { save("pending"); refreshPages(); }
+    return n;
+  },
   /** ข้อความไม้กายสิทธิ์ หรือ "" */
   wandOf(player) { return wandText(wandOf(player)); },
   hasWand(player) { return !!wandOf(player); },
@@ -1306,6 +1313,8 @@ const REG_ACT = {
     if (!r) return err("ไม่พบคำขอนี้");
     delete pending[k]; save("pending");
     const ok = !!p.ok;
+    // v1.5.0 ปีถูกแก้ไปแล้วหลังส่งคำขอ = คำขอเก่าใช้ไม่ได้
+    if (ok && yearOfKey(k) !== Number(r.from)) { refreshPages(); return err(`${r.name} ไม่ได้อยู่ ${yearText(r.from)} แล้ว (ตอนนี้ ${yearText(yearOfKey(k))}) คำขอนี้ถูกยกเลิก`); }
     if (ok) setYearKey(k, r.to, actor);
     const pl = playerByKey(k);
     if (pl) toast(pl, ok ? `🎓 แอดมินอนุมัติแล้ว คุณเป็น ${yearText(r.to)}` : "คำขอเลื่อนชั้นไม่ผ่าน ติดต่อแอดมินหรืออาจารย์", ok);
@@ -1356,7 +1365,9 @@ const WAND_ACT = {
   },
   askIds(actor) { send(actor, "pkschool:askids", {}); return "🔎 กำลังถามรหัสไม้จากเกมของคุณ (ผลขึ้นในแชท)"; },
   giveSkin(actor, p) {
-    const pl = playerByKey(String(p.key || ""));
+    // sid = เลข ID ในเมนูแอดมิน (หน้า แจกของ) · key = ตัวละคร
+    const a = p.sid != null && p.sid !== "" ? admin() : null;
+    const pl = a && typeof a.findPlayer === "function" ? a.findPlayer(p.sid) : playerByKey(String(p.key || ""));
     if (!pl) return err("ผู้เล่นไม่ได้อยู่ในเกม");
     const s = findPart(cfg.wandStyles, p.style), h = findPart(cfg.wandHandles, p.handle);
     if (!s || !h) return err("เลือกทรงและด้ามก่อน");

@@ -7,7 +7,7 @@
 // =====================================================================
 (() => {
   const RES = "Portkey_FishLab";
-  const VERSION = "1.4.0";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
+  const VERSION = "1.4.1";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
   const UI = `fw://resources/${RES}/ui/gizmo.html?v=${VERSION}`;
   const PREFIX = `${RES}:gz:`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };

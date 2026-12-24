@@ -17,11 +17,11 @@
   function render() {
     if (!D) return `<div class="empty">กำลังโหลด…</div>`;
     const s = D.s, dis = !D.canSet;
-    const spot = s.spot ? `<b>${esc(s.spot.name || "จุดที่ตั้งไว้")}</b> <span class="mu">x ${s.spot.x} · y ${s.spot.y} · z ${s.spot.z} · หัน ${s.spot.yaw}°</span>` : `<span style="color:#ff9a8d">ยังไม่ได้ตั้ง (ผู้เล่นจะแต่งตรงที่ยืนอยู่)</span>`;
+    const spot = s.spot ? `<b>${esc(s.spot.name || "จุดที่ตั้งไว้")}</b> <span class="mu">x ${s.spot.x} · y ${s.spot.y} · z ${s.spot.z} · หัน ${s.spot.yaw}°</span>` : `<span style="color:var(--tff9a8d, #ff9a8d)">ยังไม่ได้ตั้ง (ผู้เล่นจะแต่งตรงที่ยืนอยู่)</span>`;
     let h = "";
     h += `<div class="pkc-card"><div class="pkc-h">⚙️ ทั่วไป <span class="mu">v${esc(D.version)} · แต่งอยู่ตอนนี้ ${D.open} คน · แต่งแล้ว ${D.done} ตัวละคร</span></div>${tg("enabled", "เปิดหน้าของเราให้ตัวละครใหม่", "หลังสร้างตัวละครใน Foundations แล้วเกิดในโลกครั้งแรก")}${tg("letter", "จดหมายตอบรับเข้าโรงเรียนก่อนสร้างตัวละคร", "ขึ้นเฉพาะตัวละครใหม่ · ผู้เล่นกด ✕ หรือ Esc แล้วไปหน้าสร้างตัวละคร")}</div>`;
     const f = D.foundations || {};
-    const warn = (ok, text) => (ok ? "" : `<small style="color:#ff9a8d">${esc(text)}</small>`);
+    const warn = (ok, text) => (ok ? "" : `<small style="color:var(--tff9a8d, #ff9a8d)">${esc(text)}</small>`);
     h += `<div class="pkc-card"><div class="pkc-h">🚪 ตอนเข้าเกม</div>
       <div class="pkc-row"><div class="l">ข้ามหน้าเลือกตัวละครของ Foundations<small>มีตัวละคร = เข้าตัวล่าสุดเลย · ยังไม่มี = เปิดหน้าของเราให้สร้าง · พิมพ์ /characters เพื่อสลับตัว</small>${warn(!D.s.login || f.selectorOff, 'ยังไม่ทำงาน: ต้องตั้ง "autoOpenOnJoin": false ใน data\\hmp-characters.json แล้ว restart hmp-characters')}</div>${sw(D.s.login, 'data-pkc-toggle="login"', dis)}</div>
       <div class="pkc-row"><div class="l">ข้ามหน้าเลือกจุดเกิด<small>ตั้งใน data\\hmp-spawn.json ("showSelector": false)</small>${warn(f.spawnSelectorOff, "ยังไม่ได้ตั้ง: ผู้เล่นจะยังเห็นหน้า Where will your story continue?")}</div><b style="font-size:12px">${f.spawnSelectorOff ? "✅" : "❌"}</b></div>

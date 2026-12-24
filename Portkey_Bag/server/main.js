@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.10.2";
+const VERSION = "2.11.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -952,7 +952,7 @@ const extActions = {
     save("players");
     log("money", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { amount, currency: name, before, after: a[field] });
     chat(t.player, `${amount > 0 ? "ได้รับ" : "ถูกหัก"} ${Math.abs(amount)} ${name} (คงเหลือ ${a[field]})`, amount > 0);
-    admin().sendToAdminUI(actor, "bag.view", bagView(t.player));
+    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", bagView(t.player));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${amount > 0 ? "ให้" : "หัก"} ${Math.abs(amount)} ${name} ${t.name}: ${before} → ${a[field]}`;
   },
@@ -970,7 +970,7 @@ const extActions = {
     const after = a.items[id] || 0;
     log("item", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: id, label: catalog[id].label, qty: after - before, before, after });
     chat(t.player, `${after > before ? "ได้รับ" : "ถูกหัก"} ${catalog[id].label} x${Math.abs(after - before)}`, after > before);
-    admin().sendToAdminUI(actor, "bag.view", bagView(t.player));
+    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", bagView(t.player));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${after > before ? "ให้" : "หัก"} ${catalog[id].label} x${Math.abs(after - before)} ${t.name}: ${before} → ${after}`;
   },

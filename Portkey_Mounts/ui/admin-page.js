@@ -29,8 +29,8 @@
   function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
   function edit(z) {
     SX.openSheet(`<h4>🚫 แก้เขตห้ามขี่</h4>
-      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:#8d8d94">${esc(z.name)}</small></div><span class="ch">›</span></div>
-      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:#8d8d94">${z.r} ม.</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(z.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:var(--t8d8d94, #8d8d94)">${z.r} ม.</small></div><span class="ch">›</span></div>
       <div class="op" data-pick="here"><div>📍 ย้ายกลางเขตมาตรงที่ฉันยืน</div></div>
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;

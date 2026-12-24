@@ -1,26 +1,26 @@
 /* sixski-dungeon v1.4.0 — หน้า ⚔️ ดันเจียน ในเมนู ADMIN */
-.dn-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
-.dn-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.dn-warn { margin: 6px 4px; background: var(--c3d2a10, #3d2a10); border: 1px solid var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.dn-tip { margin: 6px 4px; background: var(--c17304d55, #17304d55); border: 1px solid var(--c2c4a6e, #2c4a6e); color: var(--tcfe3ff, #cfe3ff); border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
 .dn-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
-.dn-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
-.dn-chip.on { background: #2f6fde; color: #fff; }
-.dn-chip.on.gold { background: #8a5a12; }
-.dn-chip.on.red { background: #8a2a26; }
-.dn-bp { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #2a2a2f; color: #c8c8ce; vertical-align: 1px; }
-.dn-bp.on { background: #173a2b; color: #7ee2a8; }
-.dn-bp.off { background: #2a2a2f; color: #8d8d94; }
-.dn-bp.gold { background: #3d2a10; color: #ffd9a3; }
-.dn-bp.lv { background: #26215C; color: #CECBF6; }
+.dn-chip { background: var(--c232327, #232327); border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--ta9a9b0, #a9a9b0); cursor: pointer; }
+.dn-chip.on { background: var(--c2f6fde, #2f6fde); color: var(--on, var(--tfff, #fff)); }
+.dn-chip.on.gold { background: var(--c8a5a12, #8a5a12); }
+.dn-chip.on.red { background: var(--c8a2a26, #8a2a26); }
+.dn-bp { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: var(--c2a2a2f, #2a2a2f); color: var(--tc8c8ce, #c8c8ce); vertical-align: 1px; }
+.dn-bp.on { background: var(--c173a2b, #173a2b); color: var(--t7ee2a8, #7ee2a8); }
+.dn-bp.off { background: var(--c2a2a2f, #2a2a2f); color: var(--t8d8d94, #8d8d94); }
+.dn-bp.gold { background: var(--c3d2a10, #3d2a10); color: var(--tffd9a3, #ffd9a3); }
+.dn-bp.lv { background: var(--c26215c, #26215c); color: var(--tcecbf6, #cecbf6); }
 .dn-head { display: flex; align-items: center; gap: 6px; padding: 4px; flex-wrap: wrap; }
 .dn-head b { flex: 1; font-size: 15px; min-width: 120px; }
 .dn-row .t { min-width: 0; }
-.dn-row.boss { background: #2b241055; border-radius: 10px; }
-.dn-tw { max-height: 260px; overflow-y: auto; margin: 4px; border: 1px solid #2a2a2f; border-radius: 10px; }
+.dn-row.boss { background: var(--c2b241055, #2b241055); border-radius: 10px; }
+.dn-tw { max-height: 260px; overflow-y: auto; margin: 4px; border: 1px solid var(--c2a2a2f, #2a2a2f); border-radius: 10px; }
 .dn-t { width: 100%; border-collapse: collapse; font-size: 12px; }
-.dn-t th { position: sticky; top: 0; background: #18181b; color: #8d8d94; font-weight: 500; text-align: left; padding: 6px; font-size: 11px; }
-.dn-t td { padding: 3px 6px; border-top: 1px solid #222226; }
+.dn-t th { position: sticky; top: 0; background: var(--c18181b, #18181b); color: var(--t8d8d94, #8d8d94); font-weight: 500; text-align: left; padding: 6px; font-size: 11px; }
+.dn-t td { padding: 3px 6px; border-top: 1px solid var(--c222226, #222226); }
 .dn-t .in { width: 110px; padding: 4px 6px; }
-.dn-t .mu { color: #8d8d94; }
+.dn-t .mu { color: var(--t8d8d94, #8d8d94); }
 #sheet .op > div:first-child { flex: 1; min-width: 0; }
-.dn-mu { color: #8d8d94; font-size: 11px; }
-.dg code, #sheet code { background: #232327; border-radius: 4px; padding: 0 4px; font-size: 11px; }
+.dn-mu { color: var(--t8d8d94, #8d8d94); font-size: 11px; }
+.dg code, #sheet code { background: var(--c232327, #232327); border-radius: 4px; padding: 0 4px; font-size: 11px; }

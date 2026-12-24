@@ -29,6 +29,7 @@ function world(opts = {}) {
     version: "0.3.43", houseOf: (p) => p.houseName || "",
     gearCatalog: () => { const o = {}; for (const s of SLOTS) o[s] = GEAR.filter((id) => slotOf(id) === s); return o; },
     gearHidden: (g) => hidden[g].slice(), hideGear: (g, id) => { if (hidden[g].includes(id)) return false; hidden[g].push(id); return true; },
+    ...(opts.base ? { baseOutfit: (g) => opts.base[g] || {} } : {}),
     unhideGear: (g) => { const n = hidden[g].length; hidden[g] = []; return n; },
   };
   const exportsMap = { "sixski-admin": host };

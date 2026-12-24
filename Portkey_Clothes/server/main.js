@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -181,13 +181,15 @@ for (const k of Object.keys(linesData)) {
   linesData[k] = linesData[k].filter((x) => x && isItem(x.id) && !seen.has(x.id) && seen.add(x.id))
     .map((x) => ({ id: x.id, name: clean(x.name, 40) || prettyGear(x.id), price: cleanPrice(x.price), houses: cleanHouses(x.houses), years: cleanYears(x.years) }));
 }
+// v1.6.0 ต่อท้ายคีย์ด้วย ":M" / ":F" = ทับเฉพาะเพศนั้น เช่น "all:F" · ข้อมูลเดิมที่ไม่มีเพศ = ใช้ทั้งชายและหญิง
+const YEAR_KEY = (k) => { const m = /^([A-Za-z]+)(:[MF])?$/.exec(String(k)); return !!m && (m[1] === "all" || HOUSES.includes(m[1])); };
 // v1.1.0 ชุดประจำปี: { "<ปี>": { all: { slot: gear }, <บ้าน>: { slot: gear } } } · บ้านทับ all ทีละช่อง
 const yearData = store("years", {});
 for (const k of Object.keys(yearData)) {
   if (!YEARS.includes(Number(k)) || !yearData[k] || typeof yearData[k] !== "object") { delete yearData[k]; continue; }
   for (const h of Object.keys(yearData[k])) {
     const m = yearData[k][h];
-    if ((h !== "all" && !HOUSES.includes(h)) || !m || typeof m !== "object") { delete yearData[k][h]; continue; }
+    if (!YEAR_KEY(h) || !m || typeof m !== "object") { delete yearData[k][h]; continue; }
     for (const sl of Object.keys(m)) if (!isGear(m[sl]) || slotOf(m[sl]) !== sl) delete m[sl];
   }
 }
@@ -284,9 +286,10 @@ const forPlayer = (line, player) => forHouse(line, houseOf(player)) && forYear(l
 const fitsBody = (player, id) => !isCharm(id) || !CHARMS.get(id).g || CHARMS.get(id).g === genderOf(player);
 const shopSees = (player, line) => fitsBody(player, line.id) && (forPlayer(line, player) || can(player, "manage"));
 // ชุดประจำปีของปีนี้ + บ้านนี้: { slot: gear }
-function yearOutfit(year, house) {
+// ทับกันทีละช่อง: ทุกบ้าน › ทุกบ้าน เฉพาะเพศ › บ้าน › บ้าน เฉพาะเพศ
+function yearOutfit(year, house, g) {
   const d = yearData[String(year)] || {};
-  return { ...(d.all || {}), ...((house && d[house]) || {}) };
+  return { ...(d.all || {}), ...((g && d["all:" + g]) || {}), ...((house && d[house]) || {}), ...((house && g && d[`${house}:${g}`]) || {}) };
 }
 
 // ---------------------------------------------------------------------
@@ -805,12 +808,20 @@ function grantYear(player, year) {
   const r = rec(player);
   if (!r || !year) return 0;
   let n = 0;
-  for (const id of Object.values(yearOutfit(year, houseOf(player)))) if (!r.owned.includes(id)) { r.owned.push(id); n++; }
+  for (const id of Object.values(yearOutfit(year, houseOf(player), genderOf(player)))) if (!r.owned.includes(id)) { r.owned.push(id); n++; }
   if (n) save("players");
   return n;
 }
-async function wearYear(player, year) {
-  const fit = yearOutfit(year, houseOf(player));
+// v1.6.0 ช่องที่ชุดปีเก่าตั้งไว้แต่ปีใหม่ไม่ได้ตั้ง = กลับไปใช้ชุดนักเรียนพื้นฐาน (หน้า ชุดนักเรียน › ทุกปี)
+function yearFit(player, year, prev) {
+  const h = houseOf(player), g = genderOf(player), fit = yearOutfit(year, h, g), old = prev ? yearOutfit(prev, h, g) : {};
+  let base = {};
+  try { const d = dorm(); if (h && d && typeof d.baseOutfit === "function") base = d.baseOutfit(g) || {}; } catch { /* ไม่มีชุดพื้นฐาน */ }
+  const out = {};
+  for (const sl of SLOT_IDS) { const w = old[sl] && !fit[sl] ? wornId(player, sl) : null; if (w && w.itemId === old[sl] && isGear(base[sl])) out[sl] = base[sl]; }
+  return { ...out, ...fit };
+}
+async function wearYear(player, fit) {
   let skipped = 0;
   for (const id of Object.values(fit)) { try { await wear(player, id); } catch { skipped++; } }
   snapLook(player);
@@ -830,11 +841,11 @@ async function checkYear(player) {
   if (prev === y) { if (got) toast(player, `ชุดประจำ${yearTh(y)}เพิ่ม ${got} ชิ้น อยู่ในตู้เสื้อผ้าแล้ว`); return; }
   r.year = y; save("players");
   if (!prev) { if (got) say(player, `ชุดประจำ${yearTh(y)} ${got} ชิ้น อยู่ในตู้เสื้อผ้าแล้ว`); return; }
-  const fit = yearOutfit(y, houseOf(player));
+  const fit = yearFit(player, y, prev);
   if (!Object.keys(fit).length) { if (y > prev) say(player, `เลื่อนเป็น${yearTh(y)} แล้ว (ยังไม่มีชุดประจำปีนี้)`); return; }
   yearBusy.add(player.id);
   try {
-    const res = await queued(player, () => wearYear(player, y));
+    const res = await queued(player, () => wearYear(player, fit));
     log("clothesYear", player, null, { from: prev, to: y, gear: fit });
     say(player, `${y > prev ? "เลื่อน" : "เปลี่ยน"}เป็น${yearTh(y)} แล้ว เปลี่ยนเป็นชุดประจำ${yearTh(y)} ให้แล้ว${res.skipped ? ` (ใส่ไม่ได้ ${res.skipped} ชิ้น)` : ""} 🎓`);
     pushUi(player);
@@ -1232,7 +1243,8 @@ const actions = {
   yearSet(actor, p) {
     const e = need(actor); if (e) return e;
     const y = Math.trunc(Number(p.year)); if (!YEARS.includes(y)) return err("ชั้นปีไม่ถูกต้อง");
-    const h = p.house ? String(p.house) : "all"; if (h !== "all" && !HOUSES.includes(h)) return err("บ้านไม่ถูกต้อง");
+    const hs = p.house ? String(p.house) : "all"; if (hs !== "all" && !HOUSES.includes(hs)) return err("บ้านไม่ถูกต้อง");
+    const g = p.g === "M" || p.g === "F" ? p.g : "", h = hs + (g ? ":" + g : "");
     const id = String(p.id || "").trim();
     const slot = id ? slotOf(id) : SLOT_IDS.find((x) => x === String(p.slot || ""));
     if (id && !isGear(id)) return err("รหัสชุดไม่ถูกต้อง");
@@ -1246,7 +1258,7 @@ const actions = {
     save("years");
     log("clothesYear", actor, null, { year: y, house: h, slot, before, after: id });
     refreshAdmin();
-    const who = h === "all" ? "ทุกบ้าน" : HOUSE_TH[h];
+    const who = (hs === "all" ? "ทุกบ้าน" : HOUSE_TH[hs]) + (g ? (g === "F" ? " หญิง" : " ชาย") : "");
     return id ? `ชุดประจำ${yearTh(y)} (${who}) ช่อง${(SLOTS.find((x) => x.id === slot) || {}).th}: ${gearName(id)} · คนที่อยู่ปีนี้ได้เข้าตู้ภายใน 5 วินาที` : `ล้างช่อง${(SLOTS.find((x) => x.id === slot) || {}).th}ของชุดประจำ${yearTh(y)} (${who}) แล้ว`;
   },
   // v1.2.0 ชุดการบิน: { g: "M"|"F", slot, id ("" = ล้าง) }
@@ -1414,7 +1426,7 @@ function checkLines(player) {
   if (!school()) out.push("ชั้นปี: ไม่พบ Portkey_School (ชุดที่จำกัดปีขายให้ทุกคน · ชุดประจำปีปิดอยู่)");
   else if (!y) out.push("ชั้นปี: ยังอ่านไม่ได้ ❌");
   else {
-    const fit = Object.values(yearOutfit(y, houseOf(player))), have = fit.filter((id) => owns(player, id)).length;
+    const fit = Object.values(yearOutfit(y, houseOf(player), genderOf(player))), have = fit.filter((id) => owns(player, id)).length;
     out.push(`ชั้นปี: ${yearTh(y)} · ชุดประจำปี ${fit.length ? `${fit.length} ชิ้น เข้าตู้แล้ว ${have}/${fit.length} ${ok(have === fit.length)}` : "ยังไม่ได้ตั้ง"}`);
   }
   if (can(player, "manage")) out.push(`ลองชุดเป็นเพศอื่น (แอดมิน): ${swapCap === true ? "สลับร่างได้ ✅" : swapCap === false ? "เกมยังสลับร่างไม่ได้ (สลับแค่รายชื่อชุด)" : "ยังไม่เคยลอง"}`);

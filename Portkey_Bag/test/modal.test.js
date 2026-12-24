@@ -55,7 +55,7 @@ const NK = path.join(ROOT, "..");
   ok("dialog box centered", Math.abs(inner.x + inner.w / 2 - 800) < 3 && inner.y > 100, JSON.stringify(inner));
   const hit = await page.evaluate(() => { const r = document.getElementById("bag-dlg-go").getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el && el.id; });
   ok("create button is on top (clickable)", hit === "bag-dlg-go", hit);
-  ok("buttons styled like the menu", (await page.$eval("#bag-dlg-go", (x) => getComputedStyle(x).borderRadius)) === "9px");
+  ok("buttons styled like the menu", (await page.$eval("#bag-dlg-go", (x) => getComputedStyle(x).borderRadius)) === "3px");
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   await page.fill("#bag-dlg-id", "test_drink");
   await page.click("#bag-dlg-go");

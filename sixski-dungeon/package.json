@@ -1,6 +1,6 @@
 {
   "name": "sixski-dungeon",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "⚔️ ดันเจียน: จุดเกิดมอน + บอส (ตั้งเวลาเกิด) · ทางเข้ากด F · EXP แบ่งตามดาเมจ + เลเวล (หลอด EXP กลางล่างจอ · เลือด/ดาเมจเพิ่ม · เลเวลขั้นต่ำ) · ของดรอปเข้ากระเป๋า F5 · ต้องมี sixski-admin v1.9.1+ และ Portkey_Bag v1.4.0+",
   "mafiahub": {
     "serverScripts": [

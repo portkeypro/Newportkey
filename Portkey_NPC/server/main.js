@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 

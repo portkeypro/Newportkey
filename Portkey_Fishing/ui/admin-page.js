@@ -17,9 +17,17 @@
   const pic = (img, icon) => `<span class="ic pf-ic">${esc(icon)}${img ? `<img class="pf-pic" src="${esc(img)}" alt="" onerror="this.remove()">` : ""}</span>`;
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
 
+  // v1.12.0 สร้าง ย้าย ลบร้าน อยู่ที่หน้า 🏪 ร้านค้า (Portkey_Shop 1.7.0+) · หน้านี้เหลือราคา และรายละเอียดของแต่ละร้าน
+  const center = () => !!(SX.shopCenter && SX.sees && SX.sees("shop"));
+  function takeOpen() {
+    const w = SX.openShop;
+    if (w && w.ext === ID && X.shops.some((s) => s.id === w.id)) { open = w.id; tab = "shop"; SX.openShop = null; }
+    if (center() && tab === "shop" && !X.shops.some((s) => s.id === open)) { open = ""; tab = "price"; }
+  }
+  const rangeRow = () => SX.row(`data-pf="range"`, `<span class="ic">📏</span>`, "ระยะกด E ที่ร้าน", `${X.shopRangeM} ม.`, `<span class="ch">›</span>`);
   function tabs() {
     const T = [["shop", "🏪 ร้าน"], ["price", "💰 ราคา"], ["spot", "📍 จุดตกปลา"], ["time", "⏱ เวลา"]];
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pf="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.filter(([k]) => k !== "shop" || !center()).map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pf="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function warns() {
     return [!X.bag ? "ไม่พบ Portkey_Bag · ซื้อขายไม่ได้" : "", !X.npcApi ? "เซิร์ฟไม่มีคำสั่งสร้าง NPC (Character) · ร้านไม่มีคนขาย แต่ยังกด E ได้" : "", !X.objApi ? "เซิร์ฟไม่มีคำสั่งวางของ (WorldObject) · ร้านไม่มีแผง" : ""]
@@ -35,7 +43,7 @@
       <div class="pf-chips"><span class="pf-chip on" data-pf="add" data-v="bait">＋ 🪱 ร้านขายเหยื่อ</span><span class="pf-chip on gold" data-pf="add" data-v="fish">＋ 🐟 ร้านรับซื้อปลา</span><span class="pf-chip on" data-pf="add" data-v="both">＋ 🎣 ร้านรวม</span></div>
       ${rows || `<div class="empty">ยังไม่มีร้าน · ผู้เล่นยังซื้อเหยื่อ / ขายปลาไม่ได้</div>`}
       <div class="sec h">⚙️ ตั้งค่า</div>
-      ${SX.row(`data-pf="range"`, `<span class="ic">📏</span>`, "ระยะกด E ที่ร้าน", `${X.shopRangeM} ม.`, `<span class="ch">›</span>`)}`;
+      ${rangeRow()}`;
   }
   function shopDetail(s) {
     const st = s.status || {};
@@ -67,7 +75,7 @@
     const fish = X.fish.map((f) => SX.row(`data-pf="fprice" data-id="${esc(f.id)}"`, pic(f.image, f.icon), `${esc(f.label)} <span class="pf-bp ${esc(f.tier)}">${TN[f.tier] || ""}</span>`, `แช่แข็ง ${Math.round(f.price * 1.2)} · ย่าง ${Math.round(f.price * 1.5)} · ไหม้ ${Math.round(f.price * 0.5)}`, `${f.model ? `<button class="btn sm" data-pf="fmodel" data-id="${esc(f.id)}" title="โมเดลปลาในเกม (กดเพื่อเปลี่ยน แล้วปลาเด้งให้ดู)">🐟 แบบ ${esc(f.model)}</button>` : ""}<b class="pf-price">${f.price}</b><span class="ch">›</span>`)).join("");
     return `${warns()}<div class="sec h">🪱 ราคาเหยื่อที่ร้าน (${esc(X.currency)})</div><div class="pf-tip">🔗 ไอเท็ม = ให้เหยื่อแบบนี้ใช้ไอเท็มจากกระเป๋า (ร้านขายไอเท็มนั้น เหวี่ยงเบ็ดใช้ไอเท็มนั้น) · สวิตช์ = เปิด/ปิดขายที่ร้าน (ปิดแล้วคนที่มีอยู่ยังใช้ได้) · วัตถุดิบปรุงยาผูกไม่ได้</div>${baits}
       ${SX.row("", `<span class="ic">🚫</span>`, "ไม่มีเหยื่อ = เหวี่ยงเบ็ดไม่ได้", X.baitNeed ? "เปิด · ต้องซื้อเหยื่อก่อนตก" : "ปิด · ไม่มีเหยื่อก็ตกได้ (ไม่มีโบนัส)", SX.sw(X.baitNeed, `data-pf="need"`), false)}
-      <div class="sec h">🐟 ราคารับซื้อปลา (ตัวละ · ${esc(X.currency)})</div><div class="pf-tip">ปุ่ม 🐟 แบบ A/B/C = โมเดลปลาของเกมที่ลอยจากน้ำและอยู่ในมือ · กดเพื่อเปลี่ยน แล้วปลาจะเด้งให้ดูตรงหน้า</div>${fish}`;
+      <div class="sec h">🐟 ราคารับซื้อปลา (ตัวละ · ${esc(X.currency)})</div><div class="pf-tip">ปุ่ม 🐟 แบบ A/B/C = โมเดลปลาของเกมที่ลอยจากน้ำและอยู่ในมือ · กดเพื่อเปลี่ยน แล้วปลาจะเด้งให้ดูตรงหน้า</div>${fish}${center() ? `<div class="sec h">⚙️ ร้าน</div>${rangeRow()}` : ""}`;
   }
   // ---------------- 📍 จุดตกปลา ----------------
   function spotTab() {
@@ -127,6 +135,7 @@
   function curOf(k) { const T = X.timing || {}; const [a, b] = k.split("."); return b ? (T[a] || {})[b] : T[a]; }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    takeOpen();
     return `<div class="pf">${tabs()}${tab === "price" ? priceTab() : tab === "spot" ? spotTab() : tab === "time" ? timeTab() : shopTab()}</div>`;
   }
   // v1.11.1 กล่องผูกไอเท็ม (แบบหน้าปรุงยา): ปุ่มหมวด + ดรอปดาวน์พิมพ์ค้นได้ · เลือก = ผูกทันที
@@ -151,7 +160,7 @@
     if (a === "tab") { tab = d0.v; open = ""; SX.renderAll(); return true; }
     if (a === "add") { SX.askText(`สร้าง${typeName(d0.v)}`, "ตั้งชื่อร้าน (ภาษาไทยได้) · NPC จะยืนตรงที่คุณยืน", typeName(d0.v), (t) => act("shopAdd", { type: d0.v, name: t }), { value: typeName(d0.v), max: 30, ok: "สร้างตรงนี้" }); return true; }
     if (a === "open") { open = d0.id; SX.renderAll(); return true; }
-    if (a === "back") { open = ""; SX.renderAll(); return true; }
+    if (a === "back") { open = ""; if (center()) { SX.go("shop"); return true; } SX.renderAll(); return true; }
     if (a === "range") { askNum("ระยะกด E ที่ร้าน", X.shopRangeM, "เมตร", 1, 20, (n) => act("settings", { shopRangeM: n })); return true; }
     if (sh) {
       if (a === "go") { act("shopGo", { id: sh.id }); return true; }

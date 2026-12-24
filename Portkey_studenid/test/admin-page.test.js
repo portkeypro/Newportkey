@@ -6,8 +6,10 @@ const path = require("node:path");
 const acts = [], toasts = [], asks = [];
 let def = null;
 const els = {};
-global.document = { createElement: () => ({}), head: { appendChild() {} }, body: { classList: { toggle() {}, remove() {} } }, getElementById: (id) => els[id] || null };
-global.window = { SX: { esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), act: (id, t, d) => acts.push([id, t, d]), toast: (m, ok) => toasts.push([m, ok]),
+global.setInterval = () => 0;
+global.document = { addEventListener() {}, createElement: () => ({}), head: { appendChild() {} }, body: { classList: { toggle() {}, remove() {} } }, getElementById: (id) => els[id] || null };
+const sheets = [];
+global.window = { SX: { S: { page: "studenid" }, openSheet: (h, fn) => sheets.push([h, fn]), esc: (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), act: (id, t, d) => acts.push([id, t, d]), toast: (m, ok) => toasts.push([m, ok]),
   askText: (t, m, ph, fn) => asks.push(fn), renderAll() {}, registerPage: (id, d) => { assert.strictEqual(id, "studenid"); def = d; } } };
 global.setTimeout = () => 0; global.clearTimeout = () => {};
 new Function(fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8"))();
@@ -19,15 +21,26 @@ let html = def.render();
 assert.ok(html.includes("&#60;b&#62;Alice") && !html.includes("<b>Alice"), "ชื่อถูก escape");
 assert.ok(!/OWL/i.test(html), "ไม่มี OWL POST ในหน้าจัดชั้นปี");
 const btn = (data) => ({ target: { closest: (sel) => (sel === "[data-sid]" ? { disabled: false, dataset: data } : null) } });
-// ยังไม่เลือกใคร
-def.click(btn({ sid: "apply" }));
-assert.strictEqual(toasts.pop()[1], false);
+// ยังไม่เลือกใคร = ไม่มีกล่องแก้ปี
+assert.ok(!html.includes('data-sid="lock"'), "กล่องแก้ปีโผล่เฉพาะตอนเลือกคน");
+assert.ok(html.indexOf("จำนวนนักเรียนแต่ละปี") < html.indexOf("รายชื่อนักเรียน"));
 // ติ๊กคนแรก แล้วตั้งปี 3
 def.change({ target: { dataset: { sidPick: "c1" }, checked: true } });
+html = def.render();
+assert.ok(html.includes('data-sid="lock"') && !html.includes('data-sid="apply"'), "ล็อกไว้ก่อน");
+def.click(btn({ sid: "apply" }));
+assert.strictEqual(sheets.length, 0, "ล็อกอยู่ = สั่งไม่ได้");
+def.click(btn({ sid: "lock" }));
 def.click(btn({ sid: "target", v: "3" }));
 def.click(btn({ sid: "apply" }));
-asks.pop()();
+const [sheetHtml, confirm] = sheets.pop();
+assert.ok(/Year 1 → Year 3/.test(sheetHtml) && /ข้าม 2 ชั้น/.test(sheetHtml) && !sheetHtml.includes("<b>Alice"), "ยืนยันเห็นปีเดิม ปีใหม่ และเตือนข้ามชั้น");
+assert.strictEqual(acts.length, 0, "ยังไม่ส่งจนกว่าจะยืนยัน");
+confirm();
 assert.deepStrictEqual(acts.pop(), ["studenid", "setYear", { keys: ["c1"], year: 3 }]);
+def.change({ target: { dataset: { sidPick: "c1" }, checked: true } });
+assert.ok(!def.render().includes('data-sid="apply"'), "แก้เสร็จแล้วล็อกเอง");
+def.click(btn({ sid: "none" }));
 // แท็บบัตร / ตั้งค่า
 def.click(btn({ sid: "tab", v: "cards" }));
 assert.match(def.render(), /บัตรทั้งหมด 2 ใบ/);

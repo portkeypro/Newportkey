@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -1138,7 +1138,7 @@ const ADMIN_ACTS = {
     if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
     const at = posOf(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
     const kind = d.kind === "buyer" ? "buyer" : "shop";
-    const n = { id: newId(), kind, name: kind === "buyer" ? "รับซื้อสัตว์" : "ฟาร์มสัตว์วิเศษ", look: kind === "buyer" ? "T3TownspersonFemale2" : "T3TownspersonMale3", x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round((at.yaw + 180) % 360), areaId: at.areaId, buys: [] };
+    const n = { id: newId(), kind, name: clip(d.name, 30) || (kind === "buyer" ? "รับซื้อสัตว์" : "ฟาร์มสัตว์วิเศษ"), look: kind === "buyer" ? "T3TownspersonFemale2" : "T3TownspersonMale3", x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round((at.yaw + 180) % 360), areaId: at.areaId, buys: [] };
     farm.npcs.push(n); save("farm"); spawnNpc(n); pushNpcs();
     log("pets", a, null, { npcAdd: kind });
     return `วาง NPC ${kind === "buyer" ? "💰 รับซื้อ" : "🏡 ร้านขาย"} แล้ว · เดินออกมาให้พ้นตัว NPC`;

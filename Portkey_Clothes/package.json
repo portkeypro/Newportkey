@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Clothes",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "author": "Portkey",
   "description": "ร้านชุด (ใช้ NPC ของ Portkey_Shop ประเภทร้านชุด · ลองใส่ได้) + ตู้เสื้อผ้า (กด F) + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม (นั่งเก้าอี้) · หน้า 👗 ร้านชุด ในเมนู ADMIN · ข้อมูลผูกกับตัวละคร (ต้องมี Portkey_Bag 2.7.0+, Portkey_Shop 1.1.0+, sixski-admin v1.9.1+ · Portkey_Dormitory 0.3.43+ ใช้รายชื่อชุดร่วมกัน · Portkey_School ใช้ชั้นปี)",
   "scripts": {

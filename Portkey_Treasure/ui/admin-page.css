@@ -1,8 +1,8 @@
 /* Portkey_Treasure v1.2.0 — หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN */
-.trs-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
-.trs-tip { margin: 6px 4px; background: #17304d55; border: 1px solid #2c4a6e; color: #cfe3ff; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
-.trs-tip code { background: #0f1a2a; border-radius: 5px; padding: 0 5px; }
+.trs-warn { margin: 6px 4px; background: var(--c3d2a10, #3d2a10); border: 1px solid var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.trs-tip { margin: 6px 4px; background: var(--c17304d55, #17304d55); border: 1px solid var(--c2c4a6e, #2c4a6e); color: var(--tcfe3ff, #cfe3ff); border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.trs-tip code { background: var(--c0f1a2a, #0f1a2a); border-radius: 5px; padding: 0 5px; }
 .trs-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
-.trs-chip { background: #33333b; color: #fff; border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
-.trs-chip.on { background: #2f6fde; }
+.trs-chip { background: var(--c33333b, #33333b); color: var(--tfff, #fff); border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.trs-chip.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
 .trs-chip:hover { filter: brightness(1.15); }
