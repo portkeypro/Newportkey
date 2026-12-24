@@ -66,6 +66,7 @@ function test(name, fn) { try { fn(); pass++; console.log(`  ✓ ${name}`); } ca
 
 console.log("Portkey_Skills client");
 
+const LUMOS = { key: "lumos", en: "Lumos", cat: "utility", img: "" };
 const BARMAP = { accio: { key: "accio", en: "Accio", cat: "control", img: "fw://resources/Portkey_Skills/ui/img/spell_accio.png" },
   expulso: { key: "bombarda", en: "Bombarda", cat: "damage", img: "" } };
 const P0 = { lockIds: [], relockIds: [], bonusLoadouts: 1, talents: [], zeroPoints: false, barMap: BARMAP };
@@ -78,6 +79,7 @@ test("แถบคาถา: เปิดแถบใหม่ ซ่อนแ�
   assert.strictEqual(c.views[0].url, "fw://resources/Portkey_Skills/ui/skillbar.html");
   assert.strictEqual(c.views[0].o.focus, false);
   assert.strictEqual(c.hud.spell, false);                       // แถบเดิมของเกมซ่อน
+  c.loadouts[0] = ["Accio", "Expulso", null, "Lumos"];
   c.views[0].on["bar:ready"]();
   const st = c.views[0].emits.pop()[1];
   assert.strictEqual(st.sets, 2); assert.strictEqual(st.set, 0);
@@ -197,16 +199,31 @@ test("ชื่อคาถาที่เกมไม่รู้จักท�
   assert.strictEqual(JSON.stringify(c.policyCalls[0]), JSON.stringify([["Spell_Stupefy", "Spell_Accio"], 0, ["Spell_Expulso"]]));
 });
 
-test("ช่องคาถา: ล้างคาถาที่ถูกล็อก (วงกลมห้าม) แล้วใส่คาถาที่มีลงช่องว่างของชุดที่เลือก", () => {
+const BM = { ...BARMAP, lumos: LUMOS }, SL = (...sets) => [0, 1, 2, 3].map((i) => sets[i] || [null, null, null, null]);
+test("v1.11.0 ช่องคาถา: ไม่เคยวาง = โล่งทุกชุด · ได้คาถาใหม่ก็ไม่ใส่ให้เอง", () => {
   const c = makeClient({ loadouts: [["Confringo", "Lumos", "Crucio", null], [null, "Glacius", null, null], [null, null, null, null], [null, null, null, null]] });
-  c.apply({ lockIds: [], relockIds: [], talents: [], zeroPoints: true, ownNames: ["Stupefy", "Lumos", "Accio"], slotNames: ["Lumos", "Accio"] });
-  assert.strictEqual(JSON.stringify(c.loadouts[0]), JSON.stringify(["Accio", "Lumos", null, null]));
-  assert.strictEqual(JSON.stringify(c.loadouts[1]), JSON.stringify([null, null, null, null]));
-  const r = c.reports()[0];
-  assert.strictEqual(r.slots.cleared, 3); assert.strictEqual(r.slots.filled, 1);
-  // รอบสอง: ไม่มีอะไรให้แก้
-  c.apply({ lockIds: [], relockIds: [], talents: [], zeroPoints: true, ownNames: ["Stupefy", "Lumos", "Accio"], slotNames: ["Lumos", "Accio"] });
-  assert.strictEqual(c.reports()[1].slots.cleared, 0); assert.strictEqual(c.reports()[1].slots.filled, 0);
+  const A = { ...P0, bar: false, barMap: BM, cid: "9", slots: SL(), ownNames: ["Stupefy", "Lumos"], slotNames: ["Lumos"] };
+  c.apply(A); assert.deepStrictEqual(c.loadouts, SL());
+  assert.strictEqual(c.reports()[0].slots.cleared, 4); assert.strictEqual(c.reports()[0].slots.filled, 0);
+  c.apply({ ...A, ownNames: ["Stupefy", "Lumos", "Accio"], slotNames: ["Lumos", "Accio"] }); assert.deepStrictEqual(c.loadouts, SL());
+  assert.ok(!c.sent.some(([e]) => e === "pkskills:slots"));
+});
+
+test("v1.11.0 ช่องคาถา: เข้าเกมได้ที่วางไว้คืน · ถูกล็อก = ว่างชั่วคราวแล้วกลับมา · เปลี่ยนตัวละครใช้ของตัวใหม่", () => {
+  const c = makeClient({ loadouts: [["Expulso", "Accio", null, null], ["Lumos", null, null, null], [null, null, null, null], [null, null, null, null]] });
+  const A = { ...P0, bar: false, barMap: BM, cid: "9", slots: SL(["accio", null, "bombarda", null], [null, "lumos"]), ownNames: ["Lumos", "Accio", "Expulso"], slotNames: ["Lumos", "Accio", "Expulso"] };
+  c.apply(A); const full = SL(["Accio", null, "Expulso", null], [null, "Lumos", null, null]); assert.deepStrictEqual(c.loadouts, full);
+  c.apply({ ...A, ownNames: ["Lumos"], slotNames: ["Lumos"], slots: SL() }); assert.deepStrictEqual(c.loadouts[0], [null, null, null, null]);
+  c.apply(A); assert.deepStrictEqual(c.loadouts, full);
+  c.apply({ ...A, cid: "10", slots: SL() }); assert.deepStrictEqual(c.loadouts, SL());
+});
+
+test("v1.11.0 สมุดใช้ไม่ได้ (วางจากหน้าของเกม): ไม่ทับที่ผู้เล่นวาง · เกิดใหม่ช่องหาย = ใส่ของที่จำไว้", () => {
+  const c = makeClient({ noWeb: true, loadouts: [[null, null, null, null]] });
+  const A = { ...P0, barMap: BM, cid: "9", slots: SL(["accio"]), ownNames: ["Accio", "Lumos"], slotNames: ["Accio", "Lumos"] };
+  c.apply({ ...A }); assert.strictEqual(c.loadouts[0][0], "Accio");
+  c.loadouts[0] = ["Lumos", null, null, null]; c.tick(30000); assert.strictEqual(c.loadouts[0][0], "Lumos");
+  c.loadouts[0] = [null, null, null, null]; c.handlers.localDownedEnded({}); c.runTimers(500); assert.strictEqual(c.loadouts[0][0], "Accio");
 });
 
 test("รายงานชื่อ Talent คู่ id (ไว้ใช้ /skillids)", () => {
@@ -236,9 +253,9 @@ test("ข้อความแจ้งเตือนจากเซิร์�
   assert.deepStrictEqual(c.notes, ["hi"]);
 });
 
-test("ตาย/เกิดใหม่: ส่งค่าเดิมกลับไปให้เกมทันที (0.5 วิ + 3 วิ) และเติมช่องว่าง", () => {
+test("ตาย/เกิดใหม่: ส่งค่าเดิมกลับไปให้เกมทันที (0.5 วิ + 3 วิ) และใส่คาถาที่วางไว้คืน", () => {
   const c = makeClient({ loadouts: [[null, null, null, null]] });
-  c.apply({ ...P0, lockIds: ["Spell_Accio"], bar: false, slotNames: ["Accio"], ownNames: ["Accio"] });
+  c.apply({ ...P0, cid: "9", slots: [["accio", null, null, null]], lockIds: ["Spell_Accio"], bar: false, slotNames: ["Accio"], ownNames: ["Accio"] });
   const n = c.policyCalls.length;
   c.loadouts[0] = [null, null, null, null];           // เกมล้างช่องตอนเกิดใหม่
   c.handlers.localDownedEnded({ wasDead: true });
@@ -250,7 +267,7 @@ test("ตาย/เกิดใหม่: ส่งค่าเดิมกล�
 
 test("ทุก 30 วิ: ส่งค่าเดิมซ้ำ แต่ไม่เติมช่องที่ผู้เล่นเว้นไว้", () => {
   const c = makeClient({ loadouts: [["Accio", null, null, null]] });
-  c.apply({ ...P0, lockIds: ["Spell_Accio", "Spell_Expulso"], bar: false, slotNames: ["Accio", "Expulso"], ownNames: ["Accio", "Expulso"] });
+  c.apply({ ...P0, cid: "9", slots: [["accio", null, null, null]], lockIds: ["Spell_Accio", "Spell_Expulso"], bar: false, slotNames: ["Accio", "Expulso"], ownNames: ["Accio", "Expulso"] });
   c.loadouts[0][1] = null;
   const n = c.policyCalls.length, r = c.reports().length;
   c.tick(30000);
@@ -290,7 +307,7 @@ const lastOf = (v, ev) => v.emits.filter(([e]) => e === ev).pop()[1];
 test("สมุดคาถา: กด T เปิดของเรา ปิดหน้าเกม ซ่อนแชท · ปิดแล้วแชทกลับมา", () => {
   const c = makeClient({ loadouts: [["Accio", null, null, null], [null, null, null, null]] });
   c.keys.t(); assert.strictEqual(c.views.length, 0, "ยังไม่ได้ข้อมูล = ยังไม่เปิด");
-  c.apply({ ...P0, bar: false, ownNames: ["Accio", "Expulso"], slotNames: [] });
+  c.apply({ ...P0, bar: false, slots: [["accio"]], ownNames: ["Accio", "Expulso"], slotNames: ["Accio", "Expulso"] });
   assert.strictEqual(c.hold.v, false);
   const v = openBook(c);
   assert.match(v.url, /spellbook\.html$/); assert.strictEqual(v.o.focus, true); assert.strictEqual(c.chat.visible, false);
@@ -303,16 +320,18 @@ test("สมุดคาถา: กด T เปิดของเรา ปิ�
 
 test("สมุดคาถา: วาง สลับ เอาออก · กันวางคาถาที่ไม่มี / ไม่ต้องวาง / ชุดที่ล็อก", () => {
   const c = makeClient({ loadouts: [["Accio", "Expulso", null, null], [null, null, null, null]] });
-  c.apply({ ...P0, bar: false, ownNames: ["Accio", "Expulso"], slotNames: [] });
+  c.apply({ ...P0, bar: false, cid: "9", slots: [["accio", "bombarda"]], ownNames: ["Accio", "Expulso"], slotNames: ["Accio", "Expulso"] });
+  const saved = () => c.sent.filter(([e]) => e === "pkskills:slots").pop()[1];
   const v = openBook(c), put = (set, slot, key) => v.on["bk:place"](JSON.stringify({ set, slot, key }));
   put(0, 0, "bombarda"); assert.deepStrictEqual(c.loadouts[0], ["Expulso", "Accio", null, null]);
+  assert.strictEqual(saved().cid, "9"); assert.deepStrictEqual(saved().sets[0], ["bombarda", "accio", null, null]);
   put(0, 2, "accio"); assert.deepStrictEqual(c.loadouts[0], ["Expulso", null, "Accio", null]);
   put(0, 0, null); assert.deepStrictEqual(c.loadouts[0], [null, null, "Accio", null]);
   put(0, 1, "lumos"); put(0, 1, "protego"); put(1, 0, "accio"); put(0, 9, "accio"); put(0, 1, "x");
   assert.deepStrictEqual(c.loadouts, [[null, null, "Accio", null], [null, null, null, null]]);
-  // เซิร์ฟส่งซ้ำ = ไม่เติมช่องที่เอาออกเอง · ได้คาถาใหม่ = ใส่ช่องว่างให้
-  c.apply({ ...P0, bar: false, ownNames: ["Accio", "Expulso"], slotNames: ["Accio", "Expulso"] }); assert.strictEqual(c.loadouts[0][0], null);
-  c.apply({ ...P0, bar: false, ownNames: ["Accio", "Expulso", "Lumos"], slotNames: ["Accio", "Expulso", "Lumos"] }); assert.strictEqual(c.loadouts[0][0], "Lumos"); assert.strictEqual(c.loadouts[0][1], null);
+  assert.deepStrictEqual(saved().sets[0], [null, null, "accio", null]);
+  // เซิร์ฟส่งข้อมูลเก่ามาทีหลัง = ยึดที่วางในเครื่อง
+  c.apply({ ...P0, bar: false, cid: "9", slots: [["accio", "bombarda"]], ownNames: ["Accio", "Expulso"], slotNames: ["Accio", "Expulso"] }); assert.deepStrictEqual(c.loadouts[0], [null, null, "Accio", null]);
 });
 
 test("สมุดเปิดไม่ขึ้นใน 6 วิ: คืนหน้า T ของเกม", () => {

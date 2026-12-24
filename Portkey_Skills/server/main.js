@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.10.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.11.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -377,6 +377,7 @@ function policyOf(r, p) {
   const noSwift = swiftHeld.has(p && p.id);   // v1.10.0 มานาไม่พอ = ปิด Swift ชั่วคราว (ยังกลิ้งหลบได้)
   return {
     lockIds, relockIds, swiftHold: noSwift,
+    cid: cidOf(p), slots: cleanSlots(r && r.slots),   // v1.11.0 คาถาที่ผู้เล่นวางไว้ (ไม่เคยวาง = โล่ง)
     ownNames: owned.map((s) => s.game),
     slotNames: owned.filter((s) => s.cat !== "essential").map((s) => s.game),   // คาถาพื้นฐานใช้ปุ่มของตัวเอง ไม่ต้องวางช่อง
     bonusLoadouts: staff ? 3 : yearOf(p) === 1 ? 0 : SPELL_KNOWLEDGE.filter((k) => tal.has(k)).length,
@@ -390,6 +391,16 @@ function policyOf(r, p) {
     logicUnlock: blocked ? [] : owned.map(lockIdOf).filter((id) => config.lockSeen && config.lockSeen[id]),
   };
 }
+// v1.11.0 ช่องคาถา 4 ชุด x 4 ช่อง: เก็บเป็น key ของคาถาที่วางช่องได้ · ในชุดเดียวกันไม่ซ้ำ
+const slotable = (k) => { const s = typeof k === "string" ? SPELL.get(k) : null; return !!(s && s.game && s.cat !== "essential"); };
+function cleanSlots(v) {
+  return [0, 1, 2, 3].map((i) => { const L = Array.isArray(v) && Array.isArray(v[i]) ? v[i] : []; return [0, 1, 2, 3].map((k) => (slotable(L[k]) && L.indexOf(L[k]) === k ? L[k] : null)); });
+}
+Events.onClient("pkskills:slots", (p, raw) => {
+  const d = parseD(raw), r = ensureRec(p);
+  if (!r || String(d.cid) !== cidOf(p) || !Array.isArray(d.sets)) return;   // เปลี่ยนตัวละครไปแล้ว = ไม่เก็บ
+  r.slots = cleanSlots(d.sets); save("skills");
+});
 function apply(p) {
   const r = ensureRec(p);
   if (!r) return false;
