@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Esc (ฝั่งเซิร์ฟ)  v1.0.0
+// Portkey_Esc (ฝั่งเซิร์ฟ)  v1.1.0
 // การปิดแท็บทำที่เครื่องผู้เล่น (client/main.js) · ที่นี่มีแค่ /esccheck ไว้ดูผลในแชท
 // =====================================================================
 const RES = "Portkey_Esc";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const WAIT_MS = 5000;
 const PAGE_TH = { gear: "ชุดสวมใส่", inventory: "กระเป๋าของเกม", talents: "พรสวรรค์", quests: "เควสต์", mail: "จดหมายนกฮูก",
-  collections: "สมุดสะสม", challenges: "ความท้าทาย", map: "แผนที่", settings: "ตั้งค่า" };
+  collections: "สมุดสะสม", challenges: "ความท้าทาย", wheel: "วงล้อปุ่ม Tab", map: "แผนที่", settings: "ตั้งค่า" };
 
 const pending = new Map();   // player.id -> ตัวจับเวลา (ใช้แค่ช่วงรอคำตอบ ไม่เก็บข้อมูลผู้เล่น)
 

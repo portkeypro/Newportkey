@@ -13,7 +13,8 @@ function player(id, live = true) {
   const p = { id, emit: () => {} }, holds = new Set(), h = {};
   if (live) {
     vm.runInNewContext(read("client/main.js"), {
-      Game: { setMenuPageEnabled: (g, v) => { v ? holds.delete(g) : holds.add(g); }, isMenuPageEnabled: (g) => !holds.has(g) },
+      Game: { setMenuPageEnabled: (g, v) => { v ? holds.delete(g) : holds.add(g); }, isMenuPageEnabled: (g) => !holds.has(g),
+        setToolWheelEnabled: (v) => { v ? holds.delete("wheel") : holds.add("wheel"); }, isToolWheelEnabled: () => !holds.has("wheel") },
       Events: { on: (k, f) => { h[k] = f; }, emitServer: (k, d) => fromClient[k](p, d) }, setInterval: () => 1, clearInterval() {}, console: { warn() {} } });
     p.emit = (k, d) => h[k](d);
   }
@@ -23,8 +24,8 @@ let n = 0; const test = (name, f) => { chat.length = 0; f(); n++; console.log(`o
 
 test("/esccheck ครบวง เซิร์ฟ > ผู้เล่น > แชท", () => {
   on.chatCommand(player(1), "/esccheck", "EscCheck");
-  assert.strictEqual(chat.length, 3); assert.match(chat[0][1], /v1\.0\.0 · ✅ ปกติ/);
-  assert.match(chat[1][1], /ชุดสวมใส่ · กระเป๋าของเกม · พรสวรรค์ · เควสต์ · จดหมายนกฮูก · สมุดสะสม · ความท้าทาย$/);
+  assert.strictEqual(chat.length, 3); assert.match(chat[0][1], /v1\.1\.0 · ✅ ปกติ/);
+  assert.match(chat[1][1], /ชุดสวมใส่ · กระเป๋าของเกม · พรสวรรค์ · เควสต์ · จดหมายนกฮูก · สมุดสะสม · ความท้าทาย · วงล้อปุ่ม Tab$/);
   assert.match(chat[2][1], /เปิด: แผนที่ · ตั้งค่า$/); assert.strictEqual(timers.size, 0);
 });
 test("คำสั่งอื่นไม่ยุ่ง", () => { on.chatCommand(player(1), "/miccheck", "miccheck"); assert.strictEqual(chat.length, 0); });

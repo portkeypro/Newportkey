@@ -1,12 +1,17 @@
 // =====================================================================
-// Portkey_Esc (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Esc (ฝั่งผู้เล่น)  v1.1.0
 // ปิดแท็บในเมนู ESC ของเกม (Field Guide): แท็บเป็นสีเทา กดเข้าไม่ได้ ปุ่มลัดของหน้านั้นใช้ไม่ได้
-// อยากเปิดแท็บไหนกลับ: ลบชื่อออกจาก CLOSED · หยุด resource = เกมคืนทุกแท็บให้เอง
+// v1.1.0 ปิดวงล้อเลือกของของเกม (ปุ่ม Tab) ด้วย = ชื่อ "wheel"
+// อยากเปิดอันไหนกลับ: ลบชื่อออกจาก CLOSED · หยุด resource = เกมคืนทุกแท็บให้เอง
 // =====================================================================
 const RES = "Portkey_Esc";
-const CLOSED = ["gear", "inventory", "talents", "quests", "mail", "collections", "challenges"];
+const CLOSED = ["gear", "inventory", "talents", "quests", "mail", "collections", "challenges", "wheel"];
 const PAGES = [...CLOSED, "map", "settings"];   // ลำดับที่ /esccheck รายงาน
 const RETRY_MS = 2000;
+
+// "wheel" ไม่ใช่แท็บของเมนู ESC: ใช้คำสั่งของเกมคนละตัว
+const shut = (page) => (page === "wheel" ? Game.setToolWheelEnabled(false) : Game.setMenuPageEnabled(page, false));
+const isOpen = (page) => !!(page === "wheel" ? Game.isToolWheelEnabled() : Game.isMenuPageEnabled(page));
 
 const held = new Set(), errors = {};
 let retryTimer = null;
@@ -15,7 +20,7 @@ let retryTimer = null;
 function closePages() {
   for (const page of CLOSED) {
     if (held.has(page)) continue;
-    try { Game.setMenuPageEnabled(page, false); held.add(page); delete errors[page]; }
+    try { shut(page); held.add(page); delete errors[page]; }
     catch (e) {
       if (!errors[page]) console.warn(`[${RES}] cannot close page ${page}`, e);
       errors[page] = String((e && e.message) || e).slice(0, 80);
@@ -29,7 +34,7 @@ if (!closePages()) retryTimer = setInterval(closePages, RETRY_MS);   // เก�
 // /esccheck: อ่านค่าจริงจากเกมส่งให้เซิร์ฟพิมพ์ในแชท
 function readPage(page) {
   const out = { page, want: !CLOSED.includes(page), open: null, err: errors[page] || "" };
-  try { out.open = !!Game.isMenuPageEnabled(page); }
+  try { out.open = isOpen(page); }
   catch (e) { out.err = out.err || String((e && e.message) || e).slice(0, 80); }
   return out;
 }
