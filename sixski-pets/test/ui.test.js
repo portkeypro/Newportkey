@@ -221,5 +221,33 @@ test("v1.13.1 book.html: หลอดฟักวิ่งทุกวินา�
   assert.ok(h.includes("1 - hLeftS() / hTotalS()") && h.includes('`อีก ${t} วินาที`') && h.includes('send("live")'));
   assert.ok(!h.includes("อีก ${h.left} นาที"), "ไม่ใช้นาทีเต็มแบบเดิม");
 });
+test("v1.13.2 book.html: วงล้อหยุดแล้วรูปไม่หลุดจากแถว · กลางกรอบ · หมุนอยู่พลิกหน้าไม่ได้", () => {
+  const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
+  assert.ok(js.includes('ri.classList.add("won")') && !js.includes('ri.classList.add("hit")') && h.includes(".ri.won img"));
+  assert.ok(!/(^|[}\n])\.won\{/.test(h), "won ต้องไม่มีสไตล์อื่นที่ย้ายรูปออกจากแถว");
+  assert.ok(h.includes(".ri{flex:0 0 94px;min-width:0;") && h.includes("display:flex;gap:10px") && js.includes("it = 104") && js.includes("x0 = cw / 2 - 47"));
+  assert.ok(js.includes("function startTurn(dir, corner) {\n  if (HS.spin) return false;") && js.includes("if (busy() || HS.spin) return;"));
+});
+test("v1.13.2 book.html: ชิ้นเปลือก + เปลือกล่างปิดรูปไข่ครบ ไม่ทับกัน · รอยร้าวตรงกับขอบชิ้น", () => {
+  const js = scriptOf("book/book.html"), a = js.indexOf("const EW = 831"), b = js.indexOf("function crackSvg");
+  const G = new vm.Script(`(() => { ${js.slice(a, b)}; return { EW, EH, CUP, SHARDS, CRACKS, EV, ring, edge, clipOf }; })()`).runInNewContext({ Math });
+  const area = (p) => Math.abs(p.reduce((s, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return s + x * v - u * y; }, 0) / 2);
+  const sum = [G.CUP, ...G.SHARDS].reduce((s, v) => s + area(G.ring(v)), 0);
+  assert.ok(Math.abs(sum - G.EW * G.EH) < 1, `พื้นที่รวม ${sum} ต้องเท่ารูปเต็ม ${G.EW * G.EH}`);
+  assert.deepStrictEqual(JSON.stringify(G.edge("P", "M")), JSON.stringify(G.edge("M", "P").slice().reverse()), "ขอบเดียวกันไม่ว่าไล่จากไหน");
+  const cut = new Set(); for (const v of [G.CUP, ...G.SHARDS]) [...v].forEach((c, i) => cut.add([c, v[(i + 1) % v.length]].sort().join("")));
+  for (const [, v] of G.CRACKS) for (let i = 1; i < v.length; i++) assert.ok(cut.has([v[i - 1], v[i]].sort().join("")), `รอยร้าว ${v}`);
+  assert.deepStrictEqual([...new Set(G.CRACKS.map((c) => c[0]))].join(), "0,1,2,3");
+});
+test("v1.13.2 book.html: เสียงเปลือกไข่ ไม่แตกพร่า ไม่เงียบ · ปิดได้เมื่อใช้เสียงเกม", () => {
+  const js = scriptOf("book/book.html"), a = js.indexOf("function eggWave"), b = js.indexOf("\n}\n", a) + 2;
+  const f = new vm.Script(`(${js.slice(a, b)})`).runInNewContext({ Math, Float32Array });
+  for (const sr of [44100, 48000]) for (const k of ["crackle", "crack", "shatter"]) {
+    let mx = 0; for (const v of f(k, sr)) { assert.ok(Number.isFinite(v)); mx = Math.max(mx, Math.abs(v)); }
+    assert.ok(mx > 0.1 && mx <= 0.901, `${k} ${sr}: ${mx}`);
+  }
+  assert.ok(js.includes('if (!G("crack")) SFX.crack(') && js.includes('if (!G("born")) { SFX.shatter();') && js.includes("[4300, 4720, 5120]") && js.includes("}, 5500);"));
+  assert.ok(!js.includes("SFX.burst"));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

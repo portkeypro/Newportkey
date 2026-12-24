@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>สมุดสัตว์วิเศษ</title>
-<!-- sixski-pets v1.12.3 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
+<!-- sixski-pets v1.13.2 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#1a100866,#0a0603cc);color:#3a2614;font-family:"Sarabun","Leelawadee UI","Segoe UI",Tahoma,sans-serif;user-select:none;-webkit-user-select:none}
 #fit{position:absolute;left:50%;top:50%;width:1040px;height:680px;transform-origin:0 0}
@@ -130,7 +130,7 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 #prev{left:18px}#next{right:18px}
 .egg{position:absolute;left:50%;top:48%;width:400px;transform:translate(-50%,-50%)}
 .egg img{position:relative;z-index:1;width:100%;display:block;filter:drop-shadow(0 10px 10px #4a2e1255)}
-.egg svg{position:absolute;z-index:3;left:26%;top:9%;width:44%;height:50%;overflow:visible}
+.egg svg{position:absolute;z-index:3;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .egg .orb{position:absolute;z-index:0;left:48%;top:38%;width:82%;aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity 1s}
 .egg.on .orb{opacity:.75}.egg.ready .orb{opacity:1}
 .egg .orb i{position:absolute;inset:0;border-radius:50%;animation:orbspin 6s linear infinite}
@@ -140,15 +140,25 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 .egg .orb b s{position:absolute;left:0;top:0}.egg .orb b s::after{content:"";position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:radial-gradient(circle,#fffbe8,#ffd56a 40%,#0000 70%);transform:translateY(calc(var(--r) * -1));box-shadow:0 0 10px 4px #f2b13aaa}
 .egg.ready .orb i{animation-duration:3.5s}.egg.ready .orb b{animation-duration:2.6s}
 @keyframes orbspin{to{transform:rotate(360deg)}}
-.egg path{fill:none;stroke:#ffe7a0;stroke-width:1.3;filter:drop-shadow(0 0 1.5px #ffcf5a) drop-shadow(0 0 .6px #1a0f05);stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;transition:stroke-dashoffset .8s}
+/* v1.13.2 รอยร้าว: เส้นเข้มหนาบางไม่เท่ากัน (.ck) มีแสงลอดกลางรอย (.cl) · แต่ละท่อนโผล่ไล่กัน (--d) */
+.egg .ck,.egg .cl{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .05s linear var(--d,0ms)}
+.egg .lit{filter:drop-shadow(0 0 5px #ffb52e)}.egg .ck{stroke:#1c1008}.egg .cl{stroke:#ffe9a0}
+.egg .ck.on{opacity:.92}.egg .cl.on{opacity:.95}
+.egg.jolt{animation:jolt .26s ease-out}
+@keyframes jolt{0%{transform:translate(-50%,-50%)}18%{transform:translate(-51.2%,-50.8%) rotate(-2.4deg)}42%{transform:translate(-48.9%,-50%) rotate(1.9deg)}70%{transform:translate(-50.4%,-50%) rotate(-.8deg)}100%{transform:translate(-50%,-50%)}}
+/* v1.13.2 ไข่แตก: รูปไข่ใบเดิมตัดเป็นชิ้นตามรอยร้าว · เปลือกล่างอยู่ในรัง ลูกสัตว์โผล่จากข้างใน */
+.egg .shell{position:absolute;inset:0;visibility:hidden}
+.egg .shell img{position:absolute;inset:0;width:100%;height:100%;filter:none}
+.egg .shell .in0{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.egg .shell .pup{z-index:2;left:20%;top:12%;width:60%;height:auto;opacity:0;-webkit-mask-image:radial-gradient(circle,#000 45%,#0000 70%);mask-image:radial-gradient(circle,#000 45%,#0000 70%)}
+.egg .shell .cup{z-index:3}.egg .shell .sh{z-index:4;will-change:transform,opacity}
+.egg.broken>img,.egg.broken>svg,.egg.broken>.glow{visibility:hidden}.egg.broken .shell{visibility:visible}
 .egg .glow{position:absolute;z-index:2;mix-blend-mode:screen;left:48%;top:37%;width:62%;height:62%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,#ffe8a0aa,#ffc95a44 45%,#0000 70%);opacity:0;transition:opacity .6s;pointer-events:none}
 .egg.ready .glow{opacity:1;animation:pulse 1.6s infinite}
 @keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.12);opacity:.7}}
-.egg.shake{animation:shk .12s 10 linear}
-@keyframes shk{25%{transform:translate(-51%,-50%) rotate(-2deg)}75%{transform:translate(-49%,-50%) rotate(2deg)}}
-.flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#fff8e0,#fff0 70%);opacity:0;pointer-events:none}
+.flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#fff3cc,#fff0 55%);opacity:0;pointer-events:none}
 .flash.on{animation:fl 1s ease-out}
-@keyframes fl{20%{opacity:1}100%{opacity:0}}
+@keyframes fl{15%{opacity:.55}100%{opacity:0}}
 .born img{width:100%;mix-blend-mode:multiply;-webkit-mask-image:radial-gradient(ellipse 70% 70% at 50% 50%,#000 55%,#0000 100%);mask-image:radial-gradient(ellipse 70% 70% at 50% 50%,#000 55%,#0000 100%)}
 .bar{width:100%;height:16px;border:1px solid #6b4a1e88;border-radius:9px;background:#00000014;overflow:hidden;margin:6px 0 2px}
 .bar em{display:block;height:100%;background:linear-gradient(#d9a441,#a8701f);transition:width .9s linear}
@@ -161,8 +171,9 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 .reel .win{position:absolute;z-index:2;left:50%;top:6px;bottom:6px;width:104px;transform:translateX(-50%);border:2px solid #c99a45;border-radius:8px;box-shadow:0 0 10px #f2c45a,inset 0 0 8px #f2c45a88;pointer-events:none}
 .reel .strip{position:absolute;left:0;top:12px;display:flex;gap:10px;will-change:transform}
 .reel .strip.go{transition:transform 4.2s cubic-bezier(.1,.62,.12,1)}
-.ri{flex:0 0 94px;text-align:center;font-size:12.5px;color:#4a321a}.ri img{width:84px;height:84px;object-fit:cover;border-radius:8px;mix-blend-mode:multiply;display:block;margin:0 auto 3px}
-.ri.hit img{animation:rhit .5s ease 2;outline:2px solid #e8b44a;box-shadow:0 0 14px #f2c45a}@keyframes rhit{50%{transform:scale(1.12)}}
+.ri{flex:0 0 94px;min-width:0;text-align:center;font-size:12.5px;color:#4a321a}.ri img{width:84px;height:84px;object-fit:cover;border-radius:8px;mix-blend-mode:multiply;display:block;margin:0 auto 3px}
+.ri span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ri.won img{animation:rhit .5s ease 2;outline:2px solid #e8b44a;box-shadow:0 0 14px #f2c45a}@keyframes rhit{50%{transform:scale(1.12)}}
 .odds{display:flex;gap:10px;width:100%;margin-top:10px}
 .odds div{flex:1;text-align:center;border:1px solid #8a6a3a55;border-radius:8px;padding:6px 4px;background:#fff3;font-size:14px}
 .odds img{width:64px;height:64px;object-fit:cover;border-radius:6px;mix-blend-mode:multiply;filter:grayscale(.3)}
@@ -241,15 +252,82 @@ const hTotalS = () => { const h = D.hatch; return Math.max(1, h && Number.isFini
 const hk = () => { const h = D.hatch; if (!h) return 0; if (h.ready || h.sp) return 1; return Math.max(0, Math.min(1, 1 - hLeftS() / hTotalS())); };
 const hLeftTxt = () => { const t = Math.ceil(hLeftS()); return t <= 0 ? "อีกไม่กี่วินาที" : t < 60 ? `อีก ${t} วินาที` : `อีก ${Math.ceil(t / 60)} นาที`; };
 function sparks() { let h = ""; for (let i = 0; i < 18; i++) h += `<i class="spark" style="left:${(i * 53) % 460 + 30}px;top:${(i * 97) % 620 + 30}px;animation-delay:${(i % 6) * .5}s"></i>`; return h; }
-const CRACKS = ["M50 0 L47 12 L52 20 L46 31", "M46 31 L38 38 L41 47 L33 55", "M46 31 L55 39 L52 48 L61 57 L58 66", "M33 55 L26 60 M41 47 L48 52 L45 60", "M58 66 L66 70 M52 48 L44 52 M61 57 L70 55"];
+// v1.13.2 รอยร้าว / ชิ้นเปลือก: พิกัดตามรูป egg_nest.webp (831x823) · รอยร้าวกับขอบชิ้นเปลือกใช้เส้นเดียวกัน แตกตรงรอยพอดี
+const EW = 831, EH = 823;
+const EV = { a: [0, 0], b: [330, 0], c: [490, 0], d: [831, 0], e: [0, 395], f: [831, 372], g: [0, 823], h: [831, 823],
+  T: [345, 48], U: [470, 50], m: [368, 110], n: [440, 118], P: [392, 150], q: [330, 190], r: [470, 200], L: [255, 250], M: [400, 262], R: [555, 245],
+  0: [150, 395], 1: [205, 352], 2: [262, 402], 3: [318, 350], 4: [372, 408], 5: [425, 362], 6: [486, 415], 7: [540, 356], 8: [598, 404], 9: [652, 372] };
+const JAG = "0123456789", FRAME = "abcdefgh";
+const edgeMemo = {};
+// เส้นหยักระหว่าง 2 จุด (หยักเท่าเดิมทุกครั้ง ไม่ว่าจะไล่จากปลายไหน) · ขอบนอกรูปเป็นเส้นตรง
+function edge(a, b) {
+  if (a > b) return edge(b, a).slice().reverse();
+  const k = a + b; if (edgeMemo[k]) return edgeMemo[k];
+  const A = EV[a], B = EV[b], L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = FRAME.includes(a) || FRAME.includes(b) ? 1 : Math.max(2, Math.round(L / 13));
+  let sd = a.charCodeAt(0) * 131 + b.charCodeAt(0) * 17; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647; rnd(); rnd();
+  const out = [A];
+  for (let i = 1; i < n; i++) { const t = (i + (rnd() - 0.5) * 0.5) / n, o = (rnd() - 0.5) * 11; out.push([A[0] + (B[0] - A[0]) * t - ((B[1] - A[1]) / L) * o, A[1] + (B[1] - A[1]) * t + ((B[0] - A[0]) / L) * o]); }
+  out.push(B); return (edgeMemo[k] = out);
+}
+const ring = (v) => [...v].flatMap((a, i) => edge(a, v[(i + 1) % v.length]).slice(0, -1));
+const clipOf = (pts) => `polygon(${pts.map(([x, y]) => `${((x / EW) * 100).toFixed(2)}% ${((y / EH) * 100).toFixed(2)}%`).join(",")})`;
+const CUP = "e0123456789fhg";  // เปลือกล่าง + รัง (ไม่ขยับ)
+const SHARDS = ["bTmPnUc", "abTmPqL10e", "cdf98RrPnU", "Pq3M", "qL123", "34M", "PM45r", "r567R", "R78"];
+// ร้าว 3 จังหวะ [จังหวะ, เส้นที่ไล่ผ่านจุด, ความหนาต้น, ปลาย] · จังหวะ 0 = เส้นบางใกล้ยอดไข่ระหว่างรอฟัก
+const CRACKS = [[0, "Pm", 4.4, 2.8], [0, "Pn", 3.6, 1.8], [0, "Pq", 3.2, 1.4],
+  [1, "PmT", 12, 5], [1, "PnU", 10, 4], [1, "Pq", 12, 8], [1, "Pr", 12, 8], [1, "PM", 10, 6],
+  [2, "qL", 10, 6], [2, "q3", 8, 5], [2, "rR", 10, 6], [2, "r5", 8, 5], [2, "M3", 8, 5], [2, "M4", 8, 5],
+  [3, "L1", 10, 6], [3, "R7", 10, 6], [3, "R8", 8, 6], [3, "43210", 12, 6], [3, "456789", 12, 6]];
+const chain = (v) => [...v].slice(1).flatMap((b, i) => (i ? edge(v[i], b).slice(1) : edge(v[i], b)));
+function crackSvg(k, spin) {
+  let dark = "", light = "";  // วาดเส้นเข้มทั้งหมดก่อน แล้วแสงทับบน
+  for (const [g, v, w0, w1] of CRACKS) {
+    const pts = chain(v), n = pts.length - 1;
+    for (let i = 0; i < n; i++) {
+      const t = i / n, w = w0 + (w1 - w0) * t, d = `M${pts[i].map((x) => x.toFixed(1)).join(" ")}L${pts[i + 1].map((x) => x.toFixed(1)).join(" ")}`;
+      const on = g === 0 && (spin || k > (i + 1) / (n + 1)) ? " on" : "", st = `style="--d:${Math.round(t * 150)}ms"`;
+      dark += `<path class="ck${on}" data-g="${g}" d="${d}" stroke-width="${(w * (0.8 + ((i * 7) % 5) * 0.12)).toFixed(1)}" ${st}/>`;
+      light += `<path class="cl${on}" data-g="${g}" d="${d}" stroke-width="${(w * 0.36).toFixed(1)}" ${st}/>`;
+    }
+  }
+  return `<g>${dark}</g><g class="lit">${light}</g>`;
+}
+function shellHtml(sp) {
+  const s = SPS[SPI(sp)] || SPS[0], im = (cls, v) => `<img class="${cls}" src="egg_nest.webp" alt="" style="clip-path:${clipOf(ring(v))}">`;
+  let chips = ""; for (let i = 0; i < 16; i++) { const x = 230 + ((i * 97) % 350), y = 130 + ((i * 61) % 230), z = 9 + (i % 4) * 4; chips += `<img class="sh chip" data-c="${x},${y}" src="egg_nest.webp" alt="" style="clip-path:${clipOf([[x - z, y - z * 0.4], [x + z * 0.3, y - z], [x + z, y + z * 0.5], [x - z * 0.2, y + z]])}">`; }
+  return `<div class="shell" id="shell"><svg class="in0" viewBox="0 0 ${EW} ${EH}" preserveAspectRatio="none"><defs><radialGradient id="ing" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffe9a8"/><stop offset=".45" stop-color="#c98a35"/><stop offset="1" stop-color="#2a180b"/></radialGradient></defs><path d="M151 396L190 344L236 366L290 322L345 346L402 312L462 344L520 318L572 352L618 338L651 373L640 470L400 520L160 470Z" fill="url(#ing)" stroke="#1c1008" stroke-width="3"/></svg>
+  <img class="pup" id="pup" src="${s.img}" alt="">${im("cup", CUP)}${SHARDS.map((v) => { const p = [...v].filter((c) => !FRAME.includes(c)).map((c) => EV[c]), c = [0, 1].map((j) => Math.round(p.reduce((a, q) => a + q[j], 0) / p.length)); return im("sh", v).replace("<img ", `<img data-c="${c}" `); }).join("")}${chips}</div>`;
+}
+// ร้าวเพิ่ม 1 จังหวะ + ไข่กระตุก
+function crackStage(g) {
+  const eg = $("egg"); if (!eg) return;
+  eg.querySelectorAll(`[data-g="${g}"]`).forEach((e) => e.classList.add("on"));
+  eg.classList.remove("jolt"); void eg.offsetWidth; eg.classList.add("jolt");
+}
+// เปลือกแตกกระเด็นแบบมีน้ำหนัก: พุ่งออก ตกลงรัง เด้งเบาๆ 1 ที แล้วจาง · ลูกสัตว์โผล่จากเปลือกล่าง
+function breakEgg() {
+  const eg = $("egg"); if (!eg) return;
+  eg.classList.remove("jolt"); eg.classList.add("broken");
+  eg.querySelectorAll(".sh").forEach((e, i) => {
+    const [cx, cy] = e.dataset.c.split(",").map(Number), chip = e.classList.contains("chip"), sd = ((i * 37) % 11) / 11;
+    const vx = (cx - 400) * (chip ? 1.9 : 1.15) + (sd - 0.5) * 160, vy = -(chip ? 420 : 300) - sd * 260 - (i === 0 ? 220 : 0), rot = (cx < 400 ? -1 : 1) * (chip ? 420 : 70 + sd * 90), floor = 560 + sd * 110 - cy, G_ = 2300, T_ = 1.25;
+    const land = (-vy + Math.sqrt(vy * vy + 2 * G_ * floor)) / G_, vb = -(vy + G_ * land) * 0.22, kf = [];
+    for (let j = 0; j <= 24; j++) {
+      const t = (j / 24) * T_, u = Math.max(0, t - land), y = t < land ? vy * t + (G_ * t * t) / 2 : Math.min(floor, floor + vb * u + (G_ * u * u) / 2), x = vx * Math.min(t, land) + vx * 0.25 * Math.min(u, 0.25), a = rot * (Math.min(t, land) + Math.min(u, 0.25) * 0.25);
+      kf.push({ transform: `translate(${((x / EW) * 100).toFixed(2)}%,${((y / EH) * 100).toFixed(2)}%) rotate(${a.toFixed(1)}deg)`, opacity: j < 18 ? 1 : (24 - j) / 6 });
+    }
+    e.style.transformOrigin = `${((cx / EW) * 100).toFixed(1)}% ${((cy / EH) * 100).toFixed(1)}%`;
+    e.animate(kf, { duration: T_ * 1000, delay: -40, fill: "forwards" });  // เริ่มที่ 40 มิลลิวิ = เห็นแยกชิ้นตั้งแต่ภาพแรก
+  });
+  const pu = $("pup"); if (pu) pu.animate([{ opacity: 0, transform: "translateY(38%) scale(.6)" }, { opacity: 1, transform: "translateY(16%) scale(.8)", offset: 0.4 }, { opacity: 1, transform: "translateY(-6%) scale(1)" }], { duration: 1100, delay: 350, easing: "cubic-bezier(.2,.7,.3,1)", fill: "forwards" });
+}
 function eggPage() {
   const st = hst();
   if (st === "naming") { const s = SPS[SPI(D.hatch.sp)] || SPS[0]; return `<div class="sk born"><img src="${s.img}" alt=""></div><div class="cap">ฟักออกมาแล้ว! · ${esc(s.en)}</div>`; }
   const k = hk();
-  const cr = CRACKS.map((d, i) => { const t = Math.max(0, Math.min(1, (k - i * 0.18) / 0.18)); return `<path pathLength="1" d="${d}" style="stroke-dashoffset:${(1 - t).toFixed(3)}"/>`; }).join("");
   const now = performance.now(), dl = (ms) => `animation-delay:-${(now % ms).toFixed(0)}ms`, R = st === "ready" || st === "spin";
   const orb = `<div class="orb"><i style="${dl(R ? 3500 : 6000)}"></i><i style="${dl(9000)}"></i>${[0, 1, 2].map((j) => `<b style="--r:175px;${dl(R ? 2600 : 4500)}"><s style="display:block;rotate:${j * 120}deg"></s></b>`).join("")}</div>`;
-  return `<div class="egg ${st === "ready" ? "ready" : st === "spin" ? "ready spin" : st === "wait" ? "on" : ""}" id="egg">${orb}<i class="glow"></i><img src="egg_nest.webp" alt="ไข่สัตว์วิเศษ"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${cr}</svg></div><i class="flash" id="flash"></i>
+  return `<div class="egg ${st === "ready" ? "ready" : st === "spin" ? "ready spin" : st === "wait" ? "on" : ""}" id="egg">${orb}<i class="glow"></i><img src="egg_nest.webp" alt="ไข่สัตว์วิเศษ"><svg viewBox="0 0 ${EW} ${EH}" preserveAspectRatio="none">${crackSvg(k, st === "spin")}</svg>${st === "spin" ? shellHtml(HS.sp) : ""}</div><i class="flash" id="flash"></i>
   <div class="cap">ไข่มังกรเกล็ดเวทมนตร์ · Mystic Dragon Egg</div>`;
 }
 let REEL = null;
@@ -363,6 +441,7 @@ function clipHalf(poly, f) { // เก็บจุดที่ f(p) >= 0
   return out;
 }
 function startTurn(dir, corner) {
+  if (HS.spin) return false;  // v1.13.2 พลิกหน้าระหว่างหมุน = วงล้อวาดใหม่จากต้น ภาพไม่ตรงกับตัวที่ได้
   if (anim || T) return null;
   if (dir > 0 ? !canFwd() : !canBack()) return null;
   const C = { x: dir * W, y: corner === "t" ? 0 : H };
@@ -559,7 +638,7 @@ setInterval(() => { if (pend) refresh(); }, 400);
 function jump(s) { if (busy() || spread === 0) return; spread = s; renderBase(); addHits(); }
 let relAsk = null;
 stage.addEventListener("click", (e) => {
-  if (busy()) return;
+  if (busy() || HS.spin) return;  // v1.13.2 วงล้อหมุนอยู่ = ไม่พลิกหน้า
   const j = e.target.closest("[data-jump]"); if (j) return jump(+j.dataset.jump);
   const sl = e.target.closest("[data-sel]");
   if (sl) { const s = SPS[spread - 3]; if (!s) return; const n = mineOf(s.sp).length; SEL[s.sp] = ((SEL[s.sp] || 0) + +sl.dataset.sel + n) % Math.max(1, n); return refresh(); }
@@ -589,6 +668,35 @@ document.addEventListener("submit", (e) => {
   $("nm").blur(); send("name", { name: v });
 });
 
+// v1.13.2 คลื่นเสียงเปลือกไข่: เปลือกแข็งบาง = "เป๊าะ" สั้นมาก (กระแทก 1 มิลลิวิ + เปลือกสั่นเสียงแหลมหลายความถี่ที่ดับใน 2-9 มิลลิวิ) หลายครั้งห่างไม่เท่ากัน
+function eggWave(kind, sr, n = 5) {
+  const R = Math.random, dur = kind === "shatter" ? 1.3 : kind === "crack" ? 0.4 : 0.08 + n * 0.09, out = new Float32Array(Math.ceil(sr * dur));
+  // เป๊าะ 1 ครั้ง: t วิ · g ดัง · f ความถี่หลัก (ชิ้นเล็ก = แหลม) · body = เสียงทึบของใบไข่
+  const snap = (t, g, f, body = 0) => {
+    const i0 = Math.floor(t * sr), len = Math.floor(sr * (body ? 0.06 : 0.03));
+    const md = [1, 1.47, 2.09, 2.83].map((r) => ({ w: (2 * Math.PI * Math.min(f * r * (0.93 + R() * 0.14), sr * 0.42)) / sr, d: 1 / (sr * (0.009 / r) * (0.6 + R() * 0.6)), p: R() * 6.28, a: (0.5 + R() * 0.5) / r }));
+    let prev = 0;
+    for (let i = 0; i < len && i0 + i < out.length; i++) {
+      const w = R() * 2 - 1, hp = w - prev; prev = w;  // เสียงซ่าเฉพาะย่านแหลม
+      let v = hp * 0.6 * Math.exp(-i / (sr * 0.0011));
+      for (const m of md) v += m.a * 0.42 * Math.sin(m.w * i + m.p) * Math.exp(-i * m.d);
+      if (body) v += body * Math.sin((2 * Math.PI * 620 * i) / sr) * Math.exp(-i / (sr * 0.012));
+      out[i0 + i] += v * g * Math.min(1, i / (sr * 0.0002));
+    }
+  };
+  if (kind === "crackle") { let t = 0.005; for (let i = 0; i < n; i++) { snap(t, 0.25 + R() * 0.4, 2600 + R() * 2600); t += 0.012 + R() * R() * 0.14; } }
+  else if (kind === "crack") {  // แกร๊ก: เป๊าะหลัก แล้วรอยวิ่งลามถี่ๆ เบาลง
+    snap(0.004, 0.9, 1900 + R() * 500, 0.5); snap(0.016 + R() * 0.01, 0.6, 2700 + R() * 800);
+    let t = 0.035; for (let i = 0; i < 15; i++) { snap(t, (0.45 * (1 - i / 17)) * (0.4 + R() * 0.6), 2600 + R() * 3000); t += 0.004 + R() * R() * 0.045; }
+  } else {
+    snap(0.004, 1, 1500, 0.7); snap(0.034, 0.85, 2100, 0.4); snap(0.078, 0.95, 1750, 0.5); snap(0.125, 0.6, 2500, 0.2);  // หักเป็นชิ้น
+    let t = 0.012; while (t < 0.42) { snap(t, (0.5 - t * 0.85) * (0.4 + R() * 0.6), 2300 + R() * 3200); t += 0.004 + R() * R() * 0.04; }
+    for (let i = 0; i < 13; i++) { const b = 0.45 + i * 0.045 + R() * 0.04, f = 2400 + R() * 3400, g = 0.34 * (1 - i / 18) * (0.5 + R() * 0.5); snap(b, g, f); snap(b + 0.03 + R() * 0.025, g * 0.4, f * 1.06); }  // เศษร่วงลงรัง เด้ง 1 ที
+  }
+  let mx = 0; for (const v of out) mx = Math.max(mx, Math.abs(v)); if (mx > 0.9) for (let i = 0; i < out.length; i++) out[i] *= 0.9 / mx;
+  return out;
+}
+
 // ---- เสียงเอฟเฟกต์ (สร้างด้วย Web Audio ไม่ใช้ไฟล์) ----
 const SFX = (() => {
   let C = null, M = null, amb = null, muted = false;
@@ -599,6 +707,7 @@ const SFX = (() => {
   function tone(t, f, dur, g, type = "sine", f2) { const o = C.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); const a = C.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.008); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(a).connect(M); o.start(t); o.stop(t + dur + 0.05); }
   // v1.12.3 เสียงกระดาษ / ปก: noise ที่กวาดความถี่ (f1 → f2) ดังขึ้นแล้วค่อยเบาลง
   function sweep(t, dur, f1, f2, q, g, type = "bandpass", atk = 0.25) { const s = C.createBufferSource(); s.buffer = NB || (NB = nbuf()); const fl = C.createBiquadFilter(); fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f1, t); fl.frequency.exponentialRampToValueAtTime(f2, t + dur); const a = C.createGain(); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + dur * atk); a.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(fl).connect(a).connect(M); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05); }
+  function play(wave, g) { ok(); const b = C.createBuffer(1, wave.length, C.sampleRate); b.getChannelData(0).set(wave); const s = C.createBufferSource(), a = C.createGain(); s.buffer = b; a.gain.value = g; s.connect(a).connect(M); s.start(); }
   let lastRustle = 0;
   const PENTA = [1046.5, 1174.7, 1318.5, 1568, 1760, 2093, 2349.3];
   return {
@@ -621,9 +730,11 @@ const SFX = (() => {
       tone(t + sec * 0.97, 120, 0.3, 0.42, "sine", 45); noise(t + sec * 0.97, 0.14, 380, 1, 0.3, "lowpass"); noise(t + sec * 0.97 + 0.02, 0.04, 2400, 3, 0.1); },  // ปิด "ปึ้บ"
     knock(g = 0.5) { ok(); const t = C.currentTime; tone(t, 190, 0.12, g * 0.5, "sine", 80); noise(t, 0.05, 1100, 2.5, g * 0.6); },
     tick() { ok(); const t = C.currentTime; noise(t, 0.025, 3200, 4, 0.22); tone(t, 1800, 0.03, 0.04, "square"); },
-    crackle(n = 5, g = 0.5) { ok(); const t0 = C.currentTime; let t = t0; for (let i = 0; i < n; i++) { t += 0.03 + Math.random() * 0.09; noise(t, 0.03 + Math.random() * 0.05, 2200 + Math.random() * 3000, 1.5 + Math.random() * 3, g * (0.6 + Math.random() * 0.6)); if (Math.random() < 0.4) noise(t, 0.08, 700, 1.2, g * 0.35); } },
-    burst() { ok(); const t = C.currentTime; noise(t, 0.35, 1800, 0.8, 0.7); noise(t + 0.02, 0.22, 4200, 1.5, 0.5); tone(t, 150, 0.3, 0.35, "sine", 55); this.crackle(9, 0.45);
-      [0, 1, 2, 3, 4].forEach((i) => tone(t + 0.25 + i * 0.07, [1318.5, 1568, 2093, 2637, 3136][i], 1.6, 0.06)); },
+    // v1.13.2 เสียงเปลือกไข่: crackle = กระเทาะเบาๆ ระหว่างรอ · crack = ร้าว 1 จังหวะ · shatter = เปลือกหัก + เศษร่วง
+    crackle(n = 5, g = 0.5) { ok(); play(eggWave("crackle", C.sampleRate, n), g); },
+    crack(g = 0.7) { ok(); play(eggWave("crack", C.sampleRate), g); },
+    shatter() { ok(); play(eggWave("shatter", C.sampleRate), 1); },
+    born() { ok(); const t = C.currentTime; [0, 1, 2, 3].forEach((i) => tone(t + i * 0.09, [1318.5, 1568, 2093, 2637][i], 1.3, 0.025)); },
   };
 })();
 
@@ -638,17 +749,19 @@ function spinTo(sp) {
   renderBase(); addHits();
   const st = $("strip");
   if (st) {
-    const it = 104, cw = st.parentElement.clientWidth, x0 = cw / 2 - it / 2;
+    const it = 104, cw = st.parentElement.clientWidth, x0 = cw / 2 - 47;  // ช่องละ 94 + ห่าง 10 · กลางช่อง = 47
     st.style.transform = `translateX(${x0}px)`; void st.offsetWidth;
     requestAnimationFrame(() => { st.classList.add("go"); st.style.transform = `translateX(${x0 - N_ * it}px)`; });
     let li = 0; const tk = () => { if (!HS.spin) return; const m = new DOMMatrix(getComputedStyle(st).transform), idx = Math.round((x0 - m.m41) / it); if (idx !== li) { li = idx; SFX.tick(); } requestAnimationFrame(tk); }; requestAnimationFrame(tk);
   }
   SFX.knock(0.6);
-  setTimeout(() => { const ri = st && st.children[N_]; if (ri) ri.classList.add("hit"); const eg = $("egg"); if (eg) eg.classList.add("shake"); if (!G("crack")) { SFX.crackle(7, 0.5); setTimeout(() => SFX.crackle(6, 0.55), 500); } }, 4300);
-  setTimeout(() => {
-    const f = $("flash"); if (f) f.classList.add("on"); if (!G("born")) SFX.burst(); SFX.ambient(false);
-    setTimeout(() => { HS.spin = false; if (D.hatch && !D.hatch.sp) D.hatch = { ...D.hatch, sp, ready: true }; renderBase(); addHits(); const n = $("nm"); if (n) n.focus(); toast(`ได้ลูก${META(sp).th}! ตั้งชื่อให้มันเลย`); }, 350);
-  }, 5500);
+  // v1.13.2 วงล้อหยุด → ร้าว 3 จังหวะ → 5.5 วิ เปลือกแตก (เวลาตรงกับเสียงของเกมที่เซิร์ฟสั่ง) → ลูกสัตว์โผล่ → ตั้งชื่อ
+  [4300, 4720, 5120].forEach((ms, i) => setTimeout(() => {
+    if (!i) { const ri = st && st.children[N_]; if (ri) ri.classList.add("won"); }  // ห้ามใช้ class "hit" (เป็นของมุมกระดาษ position:absolute รูปจะหลุดจากแถว)
+    crackStage(i + 1); if (!G("crack")) SFX.crack(0.55 + i * 0.2);
+  }, ms));
+  setTimeout(() => { const f = $("flash"); if (f) f.classList.add("on"); breakEgg(); if (!G("born")) { SFX.shatter(); setTimeout(() => SFX.born(), 900); } SFX.ambient(false); }, 5500);
+  setTimeout(() => { HS.spin = false; if (D.hatch && !D.hatch.sp) D.hatch = { ...D.hatch, sp, ready: true }; renderBase(); addHits(); const n = $("nm"); if (n) n.focus(); toast(`ได้ลูก${META(sp).th}! ตั้งชื่อให้มันเลย`); }, 7300);
 }
 // ---------- เสียงตามสถานะไข่ ----------
 let lastK = 0, lastSt = null;
