@@ -521,6 +521,30 @@ t("year outfit: promotion (year on the card changes) → new year outfit worn ri
   await flush(); await flush();
   eq(p.worn.Outfit, "Outfit_014_Common");
 });
+t("v1.6.0 year outfit per gender: everyone < gender < house < house+gender; old data without gender still used", async () => {
+  const { w, act } = setup({ lines: {}, school: true });
+  act("yearSet", { year: 1, id: "Outfit_001_Basic" });
+  act("yearSet", { year: 1, g: "F", id: "Outfit_014_Common" });
+  act("yearSet", { year: 1, house: "Gryffindor", id: "Neck_005_Common" });
+  act("yearSet", { year: 1, house: "Gryffindor", g: "F", id: "Neck_012_Gryf" });
+  const fit = w.clo.run("yearOutfit");
+  eq(fit(1, "Gryffindor", "M"), { Outfit: "Outfit_001_Basic", Neck: "Neck_005_Common" });
+  eq(fit(1, "Gryffindor", "F"), { Outfit: "Outfit_014_Common", Neck: "Neck_012_Gryf" });
+  eq(fit(1, "", "F"), { Outfit: "Outfit_014_Common" });
+  act("yearSet", { year: 1, g: "F", slot: "Outfit", id: "" });
+  eq(fit(1, "", "F"), { Outfit: "Outfit_001_Basic" }, "cleared = back to both");
+  eq(["all", "all:F", "Gryffindor:M", "x:F", "all:Z", "Foo"].map((k) => w.clo.run("YEAR_KEY")(k)), [true, true, true, false, false, false]);
+});
+t("v1.6.0 slot the new year leaves empty goes back to the base school outfit (only if still wearing the old year piece)", async () => {
+  const { w, p, act } = setup({ lines: {}, school: true, base: { M: { Outfit: "Outfit_022_Common", Head: "Head_010_Common" } } });
+  p.houseName = "Gryffindor";
+  act("yearSet", { year: 1, id: "Outfit_001_Basic" }); act("yearSet", { year: 1, id: "Head_010_Common" });
+  act("yearSet", { year: 2, id: "Neck_005_Common" });
+  p.year = 1; await w.clo.run("checkYear")(p); await flush();
+  p.inventory.give("Outfit_001_Basic", 1, {}, () => {}); p.worn.Outfit = "Outfit_001_Basic"; delete p.worn.Head;
+  p.year = 2; await w.clo.run("checkYear")(p); await flush();
+  eq([p.worn.Outfit, p.worn.Neck, p.worn.Head], ["Outfit_022_Common", "Neck_005_Common", undefined]);
+});
 t("year outfit: tied to the character, not the player id; trying on in a shop = wait", async () => {
   const { w, p, act, open, cli } = setup({ school: true });
   act("yearSet", { year: 2, id: "Outfit_022_Common" });

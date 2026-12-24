@@ -235,6 +235,21 @@ test("v1.4.0 api: อ่าน/ตั้งชั้นปีด้วยกุ�
   assert.strictEqual(api.yearOfKey("c101"), before >= 7 ? 2 : before + 1);
   assert.strictEqual(api.yearOfKey("c999"), 1);
 });
+test("v1.5.0 แก้ชั้นปี: จดปีเดิม → ปีใหม่ · ย้อนกลับได้ครั้งเดียว · ไม่ทับคนที่ปีเปลี่ยนไปแล้ว", () => {
+  const page = pages.get("studenid");
+  const boss = players.find((p) => p.admin) || players.find((p) => p.id === 11), a = S.cards.c101, b = S.cards.c202;
+  a.year = 2; b.year = 4;
+  assert.match(page.act(boss, "setYear", { keys: ["c101", "c202", "c101"], year: 5 }), /ตั้ง 2 คนเป็น Year 5/);
+  const u = page.state(boss).undo;
+  assert.ok(/Year 2 → Year 5/.test(u.text) && /Year 4 → Year 5/.test(u.text), u.text);
+  b.year = 6;
+  assert.match(page.act(boss, "undoYear", {}), /ย้อนกลับ 1 คน/);
+  assert.deepStrictEqual([a.year, b.year], [2, 6]);
+  assert.strictEqual(page.state(boss).undo, null);
+  assert.ok(page.act(boss, "undoYear", {}).error);
+  assert.match(page.act(boss, "setYear", { keys: ["c101"], year: 2 }), /อยู่แล้ว/);
+  assert.strictEqual(page.state(boss).undo, null, "ไม่มีใครเปลี่ยน = ไม่มีรายการย้อน");
+});
 test("บันทึกไฟล์ cards.json ได้", () => {
   S.flushAll();
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, "cards.json"), "utf8"));

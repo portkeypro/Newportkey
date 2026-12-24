@@ -201,7 +201,7 @@
     if (!S2) return `<div class="empty">ต้องมีสิทธิ์ จัดการจุดนั่ง</div>`;
     const rows = S2.list.map((s) => `<div class="rw pp-row">
         <span class="ic">${s.propId ? "🪑" : "📍"}</span>
-        <div class="t"><div class="a">${esc(poseTh(s.pose))} <span class="pp-bp blue">${esc(groupTh(s.group))}</span>${s.auto ? ` <span class="pp-bp">อัตโนมัติ</span>` : ""}${s.rite ? ` <span class="pp-bp" style="background:#3c3489;color:#cecbf6">🎩 จุดพิธี: ${esc(s.rite)}</span>` : ""}</div>
+        <div class="t"><div class="a">${esc(poseTh(s.pose))} <span class="pp-bp blue">${esc(groupTh(s.group))}</span>${s.auto ? ` <span class="pp-bp">อัตโนมัติ</span>` : ""}${s.rite ? ` <span class="pp-bp" style="background:var(--c3c3489, #3c3489);color:var(--tcecbf6, #cecbf6)">🎩 จุดพิธี: ${esc(s.rite)}</span>` : ""}</div>
           <div class="b">${s.propId ? esc(s.prop) : "จุดนั่งลอย"}${s.d != null ? ` · ${s.d < 10 ? s.d.toFixed(1) : Math.round(s.d)} ม.` : s.other ? " · คนละแผนที่" : ""}${s.who ? ` · 🧍 ${esc(s.who)} นั่งอยู่` : ""}</div></div>
         ${S2.mine === s.id ? `<button class="btn sm d" data-pp="sstand">ลุก</button>` : `<button class="btn sm p" data-pp="stry" data-id="${esc(s.id)}" title="นั่งเลย (จากไกลได้ 30 ม.)">🧪 ลองนั่ง</button>`}
         <button class="btn sm" data-pp="spose" data-id="${esc(s.id)}" title="เลือกท่า">🎭</button>
@@ -269,13 +269,13 @@
     const rows = R.list.map((r) => `<div class="rw pp-row">
         <span class="ic">🎩</span>
         <div class="t"><div class="a">${esc(r.name)} <span class="pp-bp blue">นั่ง ${r.sitSec} วิ</span></div>
-          <div class="b">${r.seat ? `💺 ${esc(r.seat.name)}${r.seat.d != null ? ` (ห่างจุด ${r.seat.d < 10 ? r.seat.d.toFixed(1) : Math.round(r.seat.d)} ม.)` : ""}` : `<span style="color:#ff9a8d">ยังไม่ได้เลือกเก้าอี้</span>`} · ${esc(hatText(r.hat))}${r.d != null ? ` · ${r.d < 10 ? r.d.toFixed(1) : Math.round(r.d)} ม.` : " · คนละแผนที่"}${r.who ? ` · 🧍 ${esc(r.who)}` : ""}</div></div>
+          <div class="b">${r.seat ? `💺 ${esc(r.seat.name)}${r.seat.d != null ? ` (ห่างจุด ${r.seat.d < 10 ? r.seat.d.toFixed(1) : Math.round(r.seat.d)} ม.)` : ""}` : `<span style="color:var(--tff9a8d, #ff9a8d)">ยังไม่ได้เลือกเก้าอี้</span>`} · ${esc(hatText(r.hat))}${r.d != null ? ` · ${r.d < 10 ? r.d.toFixed(1) : Math.round(r.d)} ม.` : " · คนละแผนที่"}${r.who ? ` · 🧍 ${esc(r.who)}` : ""}</div></div>
         <button class="btn sm p" data-pp="rtry" data-id="${esc(r.id)}" ${r.seat ? "" : "disabled"} title="เดินไปนั่งเอง (จากไกลได้ 30 ม.)">🧪 ลอง</button>
         <button class="btn sm" data-pp="redit" data-id="${esc(r.id)}" title="ตั้งค่า">✎ ตั้งค่า</button>
         <button class="btn sm" data-pp="rgoto" data-id="${esc(r.id)}" ${r.d == null ? "disabled" : ""} title="ไปที่จุด">📍</button>
         <button class="btn sm d" data-pp="rdel" data-id="${esc(r.id)}" title="ลบ">🗑</button>
       </div>`).join("");
-    return `${warn.map((w) => `<div class="pp-tip" style="border-color:#7a3a33;color:#ffb3a8">⚠️ ${esc(w)}</div>`).join("")}
+    return `${warn.map((w) => `<div class="pp-tip" style="border-color:var(--c7a3a33, #7a3a33);color:var(--tffb3a8, #ffb3a8)">⚠️ ${esc(w)}</div>`).join("")}
       <div class="pp-tip">ผู้เล่นเข้าใกล้จุดแล้วกด <kbd>F</kbd> → เดินไปนั่งเก้าอี้ที่ผูกไว้ → หมวกหล่นลงบนหัว → นั่งครบเวลาแล้วลุกเอง (ลุก = หมวกหาย)<br>
         ไปยืนตรงที่จะให้ผู้เล่นกด F แล้วกด ＋ · ระบบผูกเก้าอี้ที่ใกล้ที่สุดให้ก่อน (เก้าอี้ต้องมีจุดนั่งในแท็บ 💺)</div>
       <div class="pp-chips"><span class="pp-chip on" data-pp="radd">＋ จุดพิธีตรงที่ฉันยืน</span>${R.mine ? `<span class="pp-chip" data-pp="sstand">ลุก (เลิกลอง)</span>` : ""}</div>
@@ -299,14 +299,14 @@
   }
   function riteSheet(id) {
     const r = X.rites && X.rites.list.find((x) => x.id === id); if (!r) return;
-    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:#8d8d94">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
+    const op = (v, a, b) => `<div class="op" data-pick="${v}"><div>${a}${b ? `<small style="display:block;color:var(--t8d8d94, #8d8d94)">${b}</small>` : ""}</div><span class="ch">›</span></div>`;
     SX.openSheet(`<h4>🎩 ตั้งค่าจุดพิธี</h4>
       ${op("name", "ชื่อป้าย", esc(r.name))}
       ${op("seat", "💺 เก้าอี้ที่จะเดินไปนั่ง", r.seat ? `${esc(r.seat.name)} · ท่า ${esc(poseTh(r.seat.pose))}` : "ยังไม่ได้เลือก")}
       ${op("sec", "⏱ เวลานั่ง", `${r.sitSec} วินาที แล้วลุกเอง`)}
       ${op("hat", "🎩 หมวก", esc(hatText(r.hat)))}
       ${r.hat && r.hat.kind === "sorting" ? `${op("lines", "💬 คำพูดหมวก", `${r.customLines ? "แก้เองแล้ว" : "ชุดเริ่มต้น"} · ${r.lines.length} ประโยค + ประกาศบ้าน`)}
-        <div class="op" data-pick="sound"><div>🔊 เสียงตอนประกาศบ้าน<small style="display:block;color:#8d8d94">เสียงของเกม (อาจเป็นดนตรีสั้น ๆ)</small></div>${SX.sw(r.sound, "")}</div>` : ""}
+        <div class="op" data-pick="sound"><div>🔊 เสียงตอนประกาศบ้าน<small style="display:block;color:var(--t8d8d94, #8d8d94)">เสียงของเกม (อาจเป็นดนตรีสั้น ๆ)</small></div>${SX.sw(r.sound, "")}</div>` : ""}
       ${op("here", "📍 ย้ายจุดกด F มาตรงที่ฉันยืน", "")}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -337,14 +337,14 @@
     SX.openSheet(`<h4 id="pp-hatsheet" data-id="${esc(id)}">🎩 หมวกของจุดนี้</h4><p>หมวกติดกับหัวตัวละคร ไม่ยุ่งกับกระเป๋าหรือชุดที่ใส่อยู่ · กด 🧪 ลองใส่ เพื่อดูบนตัวคุณ</p>
       ${pick("sorting", "🎩 หมวกคัดสรร (Sorting Hat) · โมเดลจริงของเกม · ผู้เล่นเลือกบ้านก่อนนั่ง · หมวกพูด + ประกาศบ้าน", h.kind === "sorting")}
       ${R.presets.map(([pp, l], i) => pick("pre:" + i, esc(l), h.kind === "mesh" && h.path === pp)).join("")}
-      ${pick("custom", `🧩 โมเดลอื่น (ใส่ path เอง)${h.kind === "mesh" && !R.presets.some(([pp]) => pp === h.path) ? ` <small style="color:#8d8d94">${esc(shortName(h.path))}</small>` : ""}`, h.kind === "mesh" && !R.presets.some(([pp]) => pp === h.path))}
-      ${pick("gear", `👒 หมวกของชุดในเกม (GearID)${h.kind === "gear" && h.gear ? ` <small style="color:#8d8d94">${esc(h.gear)}</small>` : ""}`, h.kind === "gear")}
+      ${pick("custom", `🧩 โมเดลอื่น (ใส่ path เอง)${h.kind === "mesh" && !R.presets.some(([pp]) => pp === h.path) ? ` <small style="color:var(--t8d8d94, #8d8d94)">${esc(shortName(h.path))}</small>` : ""}`, h.kind === "mesh" && !R.presets.some(([pp]) => pp === h.path))}
+      ${pick("gear", `👒 หมวกของชุดในเกม (GearID)${h.kind === "gear" && h.gear ? ` <small style="color:var(--t8d8d94, #8d8d94)">${esc(h.gear)}</small>` : ""}`, h.kind === "gear")}
       ${pick("gearlist", "📥 ดึงรายชื่อหมวกที่ตัวฉันใส่ได้ (จากเกม)", false)}${gear}
       ${pick("none", "🚫 ไม่มีหมวก (เดินไปนั่งอย่างเดียว)", h.kind === "none")}
-      ${h.kind === "mesh" || h.kind === "sorting" ? `<h4 style="margin-top:12px">ตำแหน่งหมวกบนหัว <small style="color:#8d8d94">หน้า ${h.ox} · ข้าง ${h.oy} · สูง ${h.oz} ซม.</small></h4>
+      ${h.kind === "mesh" || h.kind === "sorting" ? `<h4 style="margin-top:12px">ตำแหน่งหมวกบนหัว <small style="color:var(--t8d8d94, #8d8d94)">หน้า ${h.ox} · ข้าง ${h.oy} · สูง ${h.oz} ซม.</small></h4>
         <div class="pp-chips">${[1, 2, 5, 10].map((n) => `<span class="pp-chip${hatStep === n ? " on" : ""}" data-pick="st:${n}">${n} ซม.</span>`).join("")}</div>
         <div class="pp-pad">${b("z:1", "⤒ สูงขึ้น")}${b("z:-1", "⤓ ต่ำลง")}${b("x:1", "⬆ หน้า")}${b("x:-1", "⬇ หลัง")}${b("y:-1", "⬅ ซ้าย")}${b("y:1", "ขวา ➡")}</div>
-        <h4 style="margin-top:12px">หมุน / ขนาด <small style="color:#8d8d94">ก้มเงย ${h.pitch || 0}° · หมุน ${h.yaw || 0}° · ตะแคง ${h.roll || 0}° · ขนาด ×${h.scale || 1}</small></h4>
+        <h4 style="margin-top:12px">หมุน / ขนาด <small style="color:var(--t8d8d94, #8d8d94)">ก้มเงย ${h.pitch || 0}° · หมุน ${h.yaw || 0}° · ตะแคง ${h.roll || 0}° · ขนาด ×${h.scale || 1}</small></h4>
         <p style="margin:2px 0 6px">หมวกนอนตะแคง? ลองกด ↻ ตะแคง 90° หรือ ↻ ก้ม 90° ทีละครั้งจนหมวกตั้งตรง</p>
         <div class="pp-chips">${[15, 45, 90].map((n) => `<span class="pp-chip${rotStep === n ? " on" : ""}" data-pick="rs:${n}">${n}°</span>`).join("")}</div>
         <div class="pp-pad">${b("pitch:1", "↻ ก้ม")}${b("pitch:-1", "↺ เงย")}${b("roll:1", "↻ ตะแคงขวา")}${b("roll:-1", "↺ ตะแคงซ้าย")}${b("yaw:1", "⟳ หมุนขวา")}${b("yaw:-1", "⟲ หมุนซ้าย")}</div>
@@ -384,7 +384,7 @@
       ${lines.map((t, i) => `<div class="op" data-pick="e:${i}"><div>${i + 1}. ${esc(t)}</div><span class="ch">✎</span></div>`).join("")}
       ${lines.length < 8 ? `<div class="op" data-pick="add"><div>＋ เพิ่มประโยค</div></div>` : ""}
       <h4 style="margin-top:12px">ประโยคประกาศบ้าน</h4>
-      ${Object.keys(T).map((h) => `<div class="op" data-pick="h:${h}"><div>${esc(T[h][0])} ${esc(T[h][1])}<small style="display:block;color:#8d8d94">${esc(hl[h] || "")}</small></div><span class="ch">✎</span></div>`).join("")}
+      ${Object.keys(T).map((h) => `<div class="op" data-pick="h:${h}"><div>${esc(T[h][0])} ${esc(T[h][1])}<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(hl[h] || "")}</small></div><span class="ch">✎</span></div>`).join("")}
       <div class="ba"><button class="btn" data-pick="reset">↺ คืนค่าชุดเริ่มต้น</button><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
       if (v === "add") { SX.askText("เพิ่มประโยค", "ไม่เกิน 80 ตัวอักษร", "", (t) => { if (!t) return false; saveLines(lines.concat(t)); setTimeout(() => linesSheet(id), 50); }, { max: 80, ok: "เพิ่ม" }); return false; }

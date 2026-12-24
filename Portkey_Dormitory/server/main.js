@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.3.46";
+const VERSION = "0.4.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -948,6 +948,8 @@ const api = {
   gearHidden(g) { return (gearHidden[g === "F" ? "F" : "M"] || []).slice(); },
   /** ซ่อนชุดนี้จากรายการของเพศนี้ คืน true ถ้าเพิ่งซ่อน */
   hideGear(g, id) { return hideGear(g === "F" ? "F" : "M", String(id || "")); },
+  /** v0.4.0 ชุดนักเรียนพื้นฐาน (ทุกปี ทุกบ้าน) ของเพศนี้ { slot: gear } · Portkey_Clothes ใช้กับช่องที่ชุดประจำปีไม่ได้ตั้ง */
+  baseOutfit(g) { const m = (outfits[SCHOOL] || {})[g === "F" ? "F" : "M"] || {}, o = {}; for (const s of OUTFIT_SLOT_IDS) if (isGear(m[s])) o[s] = m[s]; return o; },
   /** คืนชุดที่ซ่อนไว้ทั้งหมดของเพศนี้ คืนจำนวนที่คืน */
   unhideGear(g) { const k = g === "F" ? "F" : "M", n = gearHidden[k].length; gearHidden[k] = []; saveHidden(); return n; },
 };

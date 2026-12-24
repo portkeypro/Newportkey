@@ -13,10 +13,18 @@
   const STAGE = ["⏸ รอให้อาหาร รอบ 1", "🌱 กำลังโต", "⏸ รอให้อาหาร รอบ 2", "🌱 กำลังโต", "✅ โตแล้ว"];
   const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} น.` : ""}` : `${m} นาที`);
 
+  // v1.11.0 วาง ย้าย ลบ NPC ร้าน อยู่ที่หน้า 🏪 ร้านค้า (Portkey_Shop 1.7.0+) · หน้านี้เหลือชนิดและราคา
+  const center = () => !!(SX.shopCenter && SX.sees && SX.sees("shop"));
+  function takeOpen() {
+    const w = SX.openShop, n = w && w.ext === ID ? X.npcs.find((x) => x.id === w.id) : null;
+    if (!n) return;
+    SX.openShop = null; tab = "farm";
+    setTimeout(() => npcEdit({ ...n, buys: [...(n.buys || [])] }), 0);
+  }
   function tabs() {
     const T = [["raise", `🐾 กำลังเลี้ยง (${X.raising.length})`, P("petsManage")], ["farm", "🏡 ฟาร์ม", P("petsFarm")], ["zones", `📍 เขตเลี้ยง (${(X.zones || []).length})`, P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "raise";
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function raiseTab() {
     const rows = X.raising.map((r) => SX.row("", `<span class="ic">${icon(r)}</span>`, `${esc(r.th)} <span class="mu" style="font-weight:500">ของ [${esc(r.sid)}] ${esc(r.player)}</span>`,
@@ -41,9 +49,9 @@
       <td>${SX.sw(s.on, `data-pt="spOn" data-sp="${esc(s.sp)}"`)}</td>
       ${["price", "growMin", "feedMin", "sell", "dropPrice", "weight"].map((k) => `<td><input class="in pt-num" type="number" min="0" step="${k === "weight" ? "0.1" : "1"}" value="${s[k]}" data-sp="${esc(s.sp)}" data-k="${k}"></td>`).join("")}</tr>`).join("");
     return `${X.bag ? "" : `<div class="pt-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1 · ร้านและไอเทมใช้ไม่ได้จนกว่าจะติดตั้ง</div>`}
-      <div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
+      ${center() ? "" : `<div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
       <div class="pt-chips"><span class="pt-chip on" data-pt="npcAdd" data-v="shop">＋ 🏡 ร้านขาย ตรงนี้</span><span class="pt-chip on" data-pt="npcAdd" data-v="buyer">＋ 💰 รับซื้อ ตรงนี้</span></div>
-      ${npcRows || `<div class="empty">ยังไม่มี NPC</div>`}
+      ${npcRows || `<div class="empty">ยังไม่มี NPC</div>`}`}
       <div class="sec h"><span class="grow">ชนิดที่ขาย · แก้ตัวเลขแล้วกดออกจากช่อง = บันทึก</span><button class="btn sm" data-pt="preset">⚡ ใช้ราคาแนะนำ</button></div>
       <div class="pt-tw"><table class="pt-t"><tr><th></th><th>ชนิด</th><th>ขาย</th><th>ราคา</th><th>โตใน (นาที)</th><th>ให้อาหารภายใน (นาที)</th><th>รับซื้อ</th><th title="ราคารับซื้อของดรอป 1 ชิ้น">ของดรอป</th><th>น้ำหนัก</th></tr>${spRows}</table></div>
       <div class="sec h">อาหาร / น้ำ (${esc(X.currency)})</div>
@@ -98,8 +106,8 @@
   }
   function zoneEdit(z) {
     SX.openSheet(`<h4>📍 แก้เขตเลี้ยงสัตว์</h4>
-      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:#8d8d94">${esc(z.name)}</small></div><span class="ch">›</span></div>
-      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:#8d8d94">${z.r} ม.</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="name"><div>ชื่อเขต<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(z.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="r"><div>รัศมี<small style="display:block;color:var(--t8d8d94, #8d8d94)">${z.r} ม.</small></div><span class="ch">›</span></div>
       <div class="op" data-pick="here"><div>📍 ย้ายกลางเขตมาตรงที่ฉันยืน</div></div>
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -139,6 +147,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
+    takeOpen();
     const warn = X.api ? "" : `<div class="pt-warn">⚠️ เซิร์ฟไม่มีระบบสัตว์ (Beast) ของ ArcaneMP: เรียกสัตว์ออกมาไม่ได้</div>`;
     return `<div class="pt">${warn}${tabs()}${tab === "farm" ? farmTab() : tab === "zones" ? zonesTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : raiseTab()}</div>`;
   }
@@ -147,7 +156,7 @@
     const looks = X.looks.map(([id, l]) => `<div class="op" data-pick="look:${esc(id)}"><div>${esc(l)}</div>${id === n.look ? '<span class="ck">✓</span>' : ""}</div>`).join("");
     const buys = n.kind === "buyer" ? `<h4 style="margin-top:12px">รับซื้อชนิด (ไม่เลือก = ทุกชนิด)</h4><div class="pt-grid">${X.species.map((s) => `<div class="pt-sp${n.buys && n.buys.includes(s.sp) ? " on" : ""}" data-pick="buy:${esc(s.sp)}"><span>${icon(s)}</span><b>${esc(s.th)}</b></div>`).join("")}</div>` : "";
     SX.openSheet(`<h4>${n.kind === "buyer" ? "💰" : "🏡"} แก้ NPC</h4>
-      <div class="op" data-pick="name"><div>ชื่อป้าย<small style="display:block;color:#8d8d94">${esc(n.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="name"><div>ชื่อป้าย<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(n.name)}</small></div><span class="ch">›</span></div>
       <div class="op" data-pick="here"><div>📍 ย้ายมาตรงที่ฉันยืน</div></div>
       <h4 style="margin-top:12px">หน้าตา NPC</h4><div style="max-height:180px;overflow-y:auto">${looks}</div>${buys}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {

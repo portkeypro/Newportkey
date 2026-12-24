@@ -1,10 +1,10 @@
 /* Portkey_Effects: แท็บ 🎬 คลังเอฟเฟกต์ (ใช้สีจากตัวแปรธีมของ Admin) */
 .fx-split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; align-items: start; }
 .fx-list { display: flex; flex-direction: column; gap: 8px; }
-.fx-search { width: 100%; box-sizing: border-box; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text, #e9eef2); }
+.fx-search { width: 100%; box-sizing: border-box; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text, var(--te9eef2, #e9eef2)); }
 .fx-search:focus { outline: none; border-color: var(--gold); }
 .fx-items { display: flex; flex-direction: column; gap: 5px; max-height: calc(88vh - 330px); overflow: auto; padding-right: 2px; }
-.fx-it { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text, #e9eef2); cursor: pointer; text-align: left; }
+.fx-it { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text, var(--te9eef2, #e9eef2)); cursor: pointer; text-align: left; }
 .fx-it b { font-weight: 600; }
 .fx-it small { color: var(--muted); font-size: 12px; }
 .fx-it:hover { border-color: var(--gold); }
@@ -13,9 +13,9 @@
 .fx-edit > .row { gap: 8px; align-items: center; flex-wrap: wrap; }
 .fx-tl { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .fx-tlbar { position: relative; height: 26px; border-radius: 6px; background: var(--panel-2); overflow: hidden; }
-.fx-blk { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; color: #0b1620; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; min-width: 14px; opacity: .9; }
+.fx-blk { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; color: var(--t0b1620, #0b1620); font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; min-width: 14px; opacity: .9; }
 .fx-tlax { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 3px; }
-.c0 { background: #f3d58e; } .c1 { background: #5fd4e8; } .c2 { background: #7ed49a; } .c3 { background: #e89a6a; } .c4 { background: #b49aff; } .c5 { background: #ff8ab0; }
+.c0 { background: var(--cf3d58e, #f3d58e); } .c1 { background: var(--c5fd4e8, #5fd4e8); } .c2 { background: var(--c7ed49a, #7ed49a); } .c3 { background: var(--ce89a6a, #e89a6a); } .c4 { background: var(--cb49aff, #b49aff); } .c5 { background: var(--cff8ab0, #ff8ab0); }
 .fx-tab { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .fx-row { display: grid; gap: 8px; align-items: center; padding: 6px 8px; min-height: 44px; border-bottom: 1px solid var(--line); }
 .fx-row:last-child { border-bottom: none; }
@@ -23,9 +23,9 @@
 .fx-row.head { min-height: 0; background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; }
 .fx-row select, .fx-row input:not([type="number"]) { width: 100%; box-sizing: border-box; }
 .fx-row .row { gap: 4px; flex-wrap: nowrap; align-items: center; }
-.fx-n { width: 22px; height: 22px; border-radius: 50%; color: #0b1620; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.fx-n { width: 22px; height: 22px; border-radius: 50%; color: var(--t0b1620, #0b1620); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .fx-hands { display: flex; gap: 4px; }
-.fx-hand { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text, #e9eef2); cursor: pointer; }
+.fx-hand { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text, var(--te9eef2, #e9eef2)); cursor: pointer; }
 .fx-hand b { font-size: 16px; line-height: 1.1; }
 .fx-hand small { font-size: 10px; color: var(--muted); }
 .fx-hand.on { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
@@ -37,7 +37,7 @@
 .fxl-root .box { display: flex; flex-direction: column; gap: 8px; }
 .fxl-cats { flex-wrap: wrap; gap: 6px; }
 .fxl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; max-height: 56vh; overflow-y: auto; }
-.fxl-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: #0f1d2a; }
+.fxl-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--c0f1d2a, #0f1d2a); }
 .fxl-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fxl-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fxl-name small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45,10 +45,10 @@
 .fx-atts { display: flex; flex-direction: column; gap: 4px; padding: 4px 8px 8px 50px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .fx-att { display: grid; grid-template-columns: 22px minmax(0, 1fr) 80px 150px 170px 36px; gap: 6px; align-items: center; }
 .fx-att select { width: 100%; box-sizing: border-box; }
-.fx-pick { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--gold, #d9b46a); }
+.fx-pick { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--gold, var(--cd9b46a, #d9b46a)); }
 .fx-pick .fxl-list { max-height: 300px; }
 button.fx-pk { width: 100%; text-align: left; color: inherit; cursor: pointer; font: inherit; }
-button.fx-pk:hover, button.fx-pk.on { border-color: #d9b46a; }
+button.fx-pk:hover, button.fx-pk.on { border-color: var(--cd9b46a, #d9b46a); }
 
 /* v2.0.0 ชุดท่าทาง: ของที่ซ้อนในขั้น */
 .fx-step { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }

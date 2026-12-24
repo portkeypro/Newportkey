@@ -1,18 +1,23 @@
 /* Portkey_Bag v1.4.0 — หน้า 🎒 กระเป๋า ในเมนู ADMIN (sixski-admin) · ธีมเดิมของเมนู F6 ปรับเป็นโทนเมนู ADMIN */
 :root {
-  --bg: #0c0c0e; --panel: #18181b; --panel-2: #1f1f23; --line: #2c2c31;
-  --gold: #7bb6ff; --text: #ececee; --muted: #9a9aa2; --ok: #34c759; --bad: #ff8a7a; --accent: #2f6fde; --radius: 12px;
+  --bg: var(--c0c0c0e, #0c0c0e); --panel: var(--c18181b, #18181b); --panel-2: var(--c1f1f23, #1f1f23); --line: var(--c2c2c31, #2c2c31);
+  --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
+  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
+}
+:root[data-look="1"] :is(.main, .sheet, .modal, .picker, .pkbv) {
+  --bg: var(--c0c0c0e, #0c0c0e); --panel: var(--c18181b, #18181b); --panel-2: var(--c1f1f23, #1f1f23); --line: var(--c2c2c31, #2c2c31);
+  --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
   --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
 }
 .pkb { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 12px; color: var(--text); font-size: 13px; }
-.pkb .btn, .modal .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: #2a2a2f; color: #ececee; cursor: pointer; font-size: 12px; font-weight: 700; }
-.pkb .btn:hover:not(:disabled), .modal .btn:hover:not(:disabled) { background: #333339; }
-.pkb .btn.alt, .modal .btn.alt { background: #232327; }
-.pkb .btn.bad, .modal .btn.bad { background: #3a1715; color: #ff9a8d; }
-.pkb .btn.blue, .modal .btn.blue { background: #2f6fde; color: #fff; }
+.pkb .btn, .modal .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); cursor: pointer; font-size: 12px; font-weight: 700; }
+.pkb .btn:hover:not(:disabled), .modal .btn:hover:not(:disabled) { background: var(--c333339, #333339); }
+.pkb .btn.alt, .modal .btn.alt { background: var(--c232327, #232327); }
+.pkb .btn.bad, .modal .btn.bad { background: var(--c3a1715, #3a1715); color: var(--tff9a8d, #ff9a8d); }
+.pkb .btn.blue, .modal .btn.blue { background: var(--c2f6fde, #2f6fde); color: var(--on, var(--tfff, #fff)); }
 .pkb .btn:disabled, .modal .btn:disabled { opacity: .35; cursor: default; }
-.pkb input, .pkb select, .pkb textarea, .modal input, .modal select, .modal textarea { font-family: inherit; font-size: 13px; background: #0f0f11; color: var(--text); border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; outline: none; }
-.pkb input:focus, .pkb select:focus, .pkb textarea:focus, .modal input:focus, .modal select:focus, .modal textarea:focus { border-color: #2f6fde; }
+.pkb input, .pkb select, .pkb textarea, .modal input, .modal select, .modal textarea { font-family: inherit; font-size: 13px; background: var(--c0f0f11, #0f0f11); color: var(--text); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 5px 8px; outline: none; }
+.pkb input:focus, .pkb select:focus, .pkb textarea:focus, .modal input:focus, .modal select:focus, .modal textarea:focus { border-color: var(--c2f6fde, #2f6fde); }
 .pkb textarea, .modal textarea { width: 100%; min-height: 60px; resize: vertical; }
 .pkb label, .modal label { color: var(--muted); font-size: 12px; }
 .pkb .row, .modal .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -24,73 +29,73 @@
 .pkb .icon, .modal .icon { font-size: 38px; line-height: 1; }
 .pkb .pic, .modal .pic { width: 52px; height: 52px; object-fit: contain; }
 .pkb table { width: 100%; border-collapse: collapse; }
-.pkb th, .pkb td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #26262b; vertical-align: middle; }
+.pkb th, .pkb td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--c26262b, #26262b); vertical-align: middle; }
 .pkb th { color: var(--muted); font-weight: 600; font-size: 12px; }
 .pkb tr[data-pick] { cursor: pointer; }
-.pkb tr[data-pick]:hover { background: #202024; }
-.pkb tr.sel { background: #1d2a3d; }
+.pkb tr[data-pick]:hover { background: var(--c202024, #202024); }
+.pkb tr.sel { background: var(--c1d2a3d, #1d2a3d); }
 .pkb .subwrap { display: flex; gap: 12px; align-items: flex-start; }
 .pkb .side { width: 140px; flex: none; display: flex; flex-direction: column; gap: 3px; position: sticky; top: 0; }
 .pkb .side button { text-align: left; padding: 8px 10px; border-radius: 9px; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; font-weight: 700; }
-.pkb .side button:hover { color: var(--text); background: #202024; }
-.pkb .side button.on { background: #1d2a3d; color: #7bb6ff; }
+.pkb .side button:hover { color: var(--text); background: var(--c202024, #202024); }
+.pkb .side button.on { background: var(--c1d2a3d, #1d2a3d); color: var(--t7bb6ff, #7bb6ff); }
 .pkb .subpage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
 .pkb .split { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
 .pkb .split.wide { grid-template-columns: 1fr 1.5fr; }
 .pkb .box { width: auto; max-height: none; overflow: visible; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.pkb .box h3, .modal .box h3 { margin: 0; color: #fff; font-size: 15px; }
+.pkb .box h3, .modal .box h3 { margin: 0; color: var(--tfff, #fff); font-size: 15px; }
 .pkb .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid currentColor; color: inherit; margin-left: 0; }
 .pkb td input[type=number] { width: 64px; }
 .pkb td select { max-width: 170px; }
 .pkb td .icon { font-size: 20px; }
-.pkb kbd, .modal kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+.pkb kbd, .modal kbd { background: var(--c2a2a2f, #2a2a2f); border: 1px solid var(--c3a3a3f, #3a3a3f); border-radius: 5px; padding: 0 5px; color: var(--tfff, #fff); font-family: inherit; }
 .pkb-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; }
 .pkb-modal.show { display: flex; }
-.pkb-mbox { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; color: #ececee; font-size: 13px; }
+.pkb-mbox { background: var(--c1d1d21, #1d1d21); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 16px; padding: 16px; width: min(400px, 90vw); display: flex; flex-direction: column; gap: 12px; color: var(--tececee, #ececee); font-size: 13px; }
 .pkb-mrow { display: flex; justify-content: flex-end; gap: 7px; }
 /* หน้าต่างดูกระเป๋าผู้เล่น (ลอยทับเมนู) */
-.pkbv-back .x { background: #2a2a2f; border: none; color: #ececee; width: 30px; height: 30px; border-radius: 8px; font-size: 18px; cursor: pointer; }
-.pkbv-back .x:hover { background: #3a1715; color: #ff9a8d; }
-.pkbv-back .chip { background: #1f1f23; border: 1px solid #2c2c31; padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+.pkbv-back .x { background: var(--c2a2a2f, #2a2a2f); border: none; color: var(--tececee, #ececee); width: 30px; height: 30px; border-radius: 8px; font-size: 18px; cursor: pointer; }
+.pkbv-back .x:hover { background: var(--c3a1715, #3a1715); color: var(--tff9a8d, #ff9a8d); }
+.pkbv-back .chip { background: var(--c1f1f23, #1f1f23); border: 1px solid var(--c2c2c31, #2c2c31); padding: 4px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
 
 /* v2.0.0 ไล่ดูในจอเกม: ซ่อนเมนูทั้งหมด เหลือแผงเล็กด้านขวา + ภาพตัวอย่างรูป */
 html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibility: hidden !important; }
-#pkb-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: rgba(18,18,21,.92); border: 1px solid #2c2c31; border-radius: 14px; padding: 12px; color: #ececee; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
-#pkb-shrink .t { font-weight: 700; color: #7bb6ff; }
+#pkb-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: var(--c121215eb, rgba(18,18,21,.92)); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 14px; padding: 12px; color: var(--tececee, #ececee); font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
+#pkb-shrink .t { font-weight: 700; color: var(--t7bb6ff, #7bb6ff); }
 #pkb-shrink .l { font-size: 15px; font-weight: 700; word-break: break-word; }
-#pkb-shrink .i { color: #9a9aa2; font-size: 12px; }
-#pkb-shrink .k { display: flex; flex-direction: column; gap: 3px; color: #c9c9cf; font-size: 12px; }
-#pkb-shrink kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+#pkb-shrink .i { color: var(--t9a9aa2, #9a9aa2); font-size: 12px; }
+#pkb-shrink .k { display: flex; flex-direction: column; gap: 3px; color: var(--tc9c9cf, #c9c9cf); font-size: 12px; }
+#pkb-shrink kbd { background: var(--c2a2a2f, #2a2a2f); border: 1px solid var(--c3a3a3f, #3a3a3f); border-radius: 5px; padding: 0 5px; color: var(--tfff, #fff); font-family: inherit; }
 #pkb-shrink .b { display: flex; gap: 5px; }
-#pkb-shrink .b button { flex: 1; padding: 6px 0; border-radius: 8px; border: none; background: #2a2a2f; color: #ececee; cursor: pointer; font-weight: 700; }
-#pkb-shrink .b button:hover { background: #333339; }
+#pkb-shrink .b button { flex: 1; padding: 6px 0; border-radius: 8px; border: none; background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); cursor: pointer; font-weight: 700; }
+#pkb-shrink .b button:hover { background: var(--c333339, #333339); }
 /* v2.2.0 แผงหดแบบมีตัวตั้งค่า (▶ ลองทั้งคำสั่ง) */
 #pkb-shrink.wide { width: 290px; max-height: 92vh; overflow-y: auto; }
 #pkb-shrink .pb { display: flex; flex-direction: column; gap: 8px; }
-#pkb-shrink .pf { display: flex; flex-direction: column; gap: 5px; background: #1d1d21; border: 1px solid #2c2c31; border-radius: 10px; padding: 8px; }
-#pkb-shrink select, #pkb-shrink input { width: 100%; box-sizing: border-box; background: #0f0f11; border: 1px solid #2c2c31; border-radius: 8px; padding: 5px 8px; color: #ececee; font: inherit; }
+#pkb-shrink .pf { display: flex; flex-direction: column; gap: 5px; background: var(--c1d1d21, #1d1d21); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 10px; padding: 8px; }
+#pkb-shrink select, #pkb-shrink input { width: 100%; box-sizing: border-box; background: var(--c0f0f11, #0f0f11); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 5px 8px; color: var(--tececee, #ececee); font: inherit; }
 #pkb-shrink .pr { display: flex; align-items: center; gap: 6px; }
 #pkb-shrink .pr input { width: 70px; flex: none; }
-#pkb-shrink .pr button, #pkb-shrink .pall { margin-left: auto; padding: 5px 10px; border-radius: 8px; border: none; background: #2f6fde; color: #fff; cursor: pointer; font-weight: 700; }
+#pkb-shrink .pr button, #pkb-shrink .pall { margin-left: auto; padding: 5px 10px; border-radius: 8px; border: none; background: var(--c2f6fde, #2f6fde); color: var(--on, var(--tfff, #fff)); cursor: pointer; font-weight: 700; }
 #pkb-shrink .pall { margin: 0; width: 100%; }
 
 /* v2.2.1 กล่องลอยของหน้ากระเป๋า (➕ เพิ่ม ไอเท็ม/หมวด · เลือกรูป · ดูรูปจากเว็บ) อยู่นอก .pkb
    ก่อนหน้านี้ไม่มีสไตล์ในเมนู ADMIN เลยไปโผล่ท้ายหน้า (มองไม่เห็น) = กด ➕ เพิ่ม แล้วเหมือนไม่มีอะไรเกิดขึ้น */
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 85; color: var(--text); font: 13px var(--font); }
 .modal.show { display: flex; }
-.modal > .box { background: #1d1d21; border: 1px solid #2c2c31; border-radius: 16px; padding: 16px; width: min(420px, 90vw); display: flex; flex-direction: column; gap: 12px; }
+.modal > .box { background: var(--c1d1d21, #1d1d21); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 16px; padding: 16px; width: min(420px, 90vw); display: flex; flex-direction: column; gap: 12px; }
 .modal .err { color: var(--bad); min-height: 1em; }
 .modal .row { flex-wrap: wrap; }
 /* v2.3.0 แผงไล่ดู: ช่องค้นหา / ชื่อ เต็มความกว้าง */
 #pkb-shrink input.pq { width: 100%; flex: 1; }
-#pkb-shrink .okx { color: #34c759; font-weight: 700; }
+#pkb-shrink .okx { color: var(--t34c759, #34c759); font-weight: 700; }
 /* v2.4.0 แถบปรับการถือในแผงไล่ดู */
-#pkb-shrink .sl { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; font-size: 12px; color: #c9c9cf; }
-#pkb-shrink .sl b { color: #7bb6ff; font-weight: 700; }
-#pkb-shrink .sl input[type=range] { grid-column: 1 / -1; padding: 0; border: none; background: transparent; accent-color: #2f6fde; }
+#pkb-shrink .sl { display: grid; grid-template-columns: 1fr auto; gap: 2px 6px; font-size: 12px; color: var(--tc9c9cf, #c9c9cf); }
+#pkb-shrink .sl b { color: var(--t7bb6ff, #7bb6ff); font-weight: 700; }
+#pkb-shrink .sl input[type=range] { grid-column: 1 / -1; padding: 0; border: none; background: transparent; accent-color: var(--c2f6fde, #2f6fde); }
 /* v2.5.0 🎥 กล้องในแผงไล่ดู */
-#pkb-shrink .cam .pr button { margin: 0; flex: 1; background: #2a2a2f; padding: 5px 6px; white-space: nowrap; }
-#pkb-shrink .cam .pr button.on { background: #2f6fde; }
+#pkb-shrink .cam .pr button { margin: 0; flex: 1; background: var(--c2a2a2f, #2a2a2f); padding: 5px 6px; white-space: nowrap; }
+#pkb-shrink .cam .pr button.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
 /* v2.5.1 ⏸ ค้างท่า */
-#pkb-shrink .hold .pr button.frz { margin: 0; flex: none; white-space: nowrap; background: #2a2a2f; }
-#pkb-shrink .hold .pr button.frz.on { background: #2f6fde; }
+#pkb-shrink .hold .pr button.frz { margin: 0; flex: none; white-space: nowrap; background: var(--c2a2a2f, #2a2a2f); }
+#pkb-shrink .hold .pr button.frz.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }

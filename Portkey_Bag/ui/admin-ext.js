@@ -14,7 +14,7 @@
   const act = (type, data) => A.act(`bag.${type}`, data);
   // พาธรูปของ Portkey_Bag · v1.8.0 รูปจากเว็บที่เพิ่งเข้าคลัง (ยังไม่ ensure) แสดงจากเว็บไปก่อน
   const U = (p) => {
-    if (!p || /^(https?:|\/|data:)/.test(p)) return p;
+    if (!p || /^(https?:|fw:|\/|data:)/.test(p)) return p;
     const b = B(), w = b && b.webImg && b.webImg[p];
     if (w && (b.images || []).some((x) => x.path === p && x.isNew)) return (b.webBase || WEB) + w;
     return BASE + p;
@@ -130,7 +130,7 @@
     m.innerHTML = `<div class="box"><b style="color:var(--gold)">${title}</b>
       <div class="col"><label>รหัส (ภาษาอังกฤษตัวเล็ก ตัวเลข หรือ _ )</label><input id="bag-dlg-id" placeholder="${kind === "cat" ? "potion" : "pumpkin_juice"}" value="${px ? esc(nextId(px)) : ""}" autocomplete="off"></div>
       ${kind === "cat" ? `<div class="col"><label>ชื่อที่แสดง</label><input id="bag-dlg-name" placeholder="ยา" autocomplete="off"></div>` : `<div class="muted">${px ? `รันเลขต่อจากเลขล่าสุดของหมวดนี้ (${esc(px)}_…) · ` : "ตั้งคำนำหน้ารหัสของหมวดได้ที่ 🗂️ ตั้งค่าหมวด จะรันเลขให้เอง · "}ชื่อไปตั้งในหน้าตั้งค่าไอเท็ม (ยังไม่ตั้ง = แสดงเป็นรหัส)</div>`}
-      <div id="bag-dlg-warn" class="muted" style="color:#e0a84b"></div>
+      <div id="bag-dlg-warn" class="muted" style="color:var(--te0a84b, #e0a84b)"></div>
       <div id="bag-dlg-err" class="err"></div>
       <div class="row" style="justify-content:flex-end"><button class="btn alt" id="bag-dlg-no">ยกเลิก</button>
         ${kind === "cat" ? `<button class="btn" id="bag-dlg-yes" data-go="1">สร้าง</button>` : `<button class="btn alt" id="bag-dlg-yes">สร้างแล้วจัดต่อ</button><button class="btn" id="bag-dlg-go" data-go="1">สร้างแล้วไปตั้งค่า</button>`}</div></div>`;
@@ -900,7 +900,7 @@
           <div class="kv"><span>จำนวน</span><span>${sel.count} / ${sel.max}</span><span>น้ำหนัก</span><span>${sel.weight} ต่อชิ้น (รวม ${sel.weight * sel.count})</span>
           <span>รหัส</span><span>${esc(sel.id)}</span>${(sel.cmds || []).length ? `<span>คลิกขวา</span><span>${sel.cmds.map((c) => esc(c.name)).join(" · ")}</span>` : ""}</div>`
           : `<div class="muted">ชี้ที่ไอเท็มเพื่อดูรายละเอียด</div>`}
-          <div class="muted foot">ให้หรือหักเงิน/ไอเท็ม ใช้ปุ่มในแผงผู้เล่นเหมือนเดิม</div></aside></div></div>`;
+          <div class="muted foot">ให้หรือหักเงิน/ไอเท็ม ใช้หน้า 🎁 แจกของ</div></aside></div></div>`;
   }
   document.addEventListener("mouseover", (e) => {
     const s = e.target.closest && e.target.closest("[data-bag-vitem]");

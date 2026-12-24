@@ -17,7 +17,7 @@ function world(root) {
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
-  vm.runInContext(src + "\n;outranks = () => true; globalThis.__A = ACTIONS; globalThis.__I = INFO_ACTIONS; globalThis.__bans = bans;", ctx, { filename: "main.js" });
+  vm.runInContext(src + "\n;outranks = () => true; can = () => true; globalThis.__A = ACTIONS; globalThis.__I = INFO_ACTIONS; globalThis.__bans = bans;", ctx, { filename: "main.js" });
   const mk = (id, name, extra = {}) => { const p = { id, nickname: name, accountId: "acc" + id + "0000000000", got: [], kicked: null, emit(e, d) { p.got.push([e, JSON.parse(d)]); }, kick(r) { p.kicked = r; }, ...extra }; players.push(p); return p; };
   const connect = (c) => { let rej = null; const con = { nickname: "x", rejected: null, reject(m) { rej = m; }, ...c }; for (const f of on.playerConnecting || []) f(con); return rej; };
   return { root, A: ctx.__A, I: ctx.__I, bans: ctx.__bans, errors, logs, mk, connect, on };
@@ -48,7 +48,7 @@ const sidOf = (p) => p.got.length; // noop
   ok("unrelated player -> allowed", w.connect({ accountId: "good1", steamId: "76561198000000777", hardwareId: "HW-OTHER" }) === null);
   ok("empty / zero ids never match", w.connect({ accountId: "good2", steamId: "0", hardwareId: "", epicId: "  " }) === null);
   w.I.bans[1](admin, {});
-  const row = lastData(admin, "bans")[0];
+  const row = (lastData(admin, "bans") || [])[0] || {};
   ok("ban list shows what is banned", JSON.stringify(row.has) === JSON.stringify(["steam", "epic", "hw"]) && row.alts >= 2 && row.tries >= 4, JSON.stringify(row));
   // IP
   const bad2 = w.mk(3, "Griefer", { hardwareId: "HW-9", getIP: () => "198.51.100.4" });
@@ -85,17 +85,14 @@ const sidOf = (p) => p.got.length; // noop
   const t = await page.$eval("#content", (e) => e.textContent);
   ok("ui: ban list shows Steam · Epic · เครื่อง + alts + tries", /แบน: บัญชี · Steam · Epic · เครื่อง/.test(t) && /บัญชีอื่น 2/.test(t) && /พยายามเข้า 4 ครั้ง/.test(t), t);
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
-  // ช่องแบน IP ในหน้าต่างแบน
-  await page.evaluate(() => { const el = document.createElement("button"); el.dataset.pa = "ban"; el.id = "fakeban"; document.body.appendChild(el); });
-  const hasFn = await page.evaluate(() => typeof askText === "function");
-  ok("ui: askText exists", hasFn);
-  await page.evaluate(() => askText("แบนผู้เล่น", "x", "เหตุผลที่แบน", (r) => emit("ban", { targetId: 2, reason: r, ip: !!($("ask-ip") && $("ask-ip").checked) }), { ok: "แบน", danger: true, check: { id: "ask-ip", label: "แบน IP ด้วย" } }));
+  // หน้าต่างแบน: เหตุผลสำเร็จรูป · ระยะเวลา · แบน IP
+  await page.evaluate(() => banSheet({ name: "Cheater", id: 2, warns: 1 }));
   ok("ui: ip checkbox shown, off by default", await page.$eval("#ask-ip", (e) => !e.checked));
-  await page.fill("#ask-in", "เสกของ"); await page.check("#ask-ip"); await page.click("#sheet-box [data-ok]");
+  await page.click("#sheet-box [data-ok]");
+  ok("ui: no reason = not sent", !(await page.evaluate(() => window.sent)).some((x) => x.action === "ban") && await page.$eval("#md-why", (e) => e.classList.contains("bad")));
+  await page.click('[data-pick="len:4320"]'); await page.click('[data-pick^="why:"]'); await page.check("#ask-ip"); await page.click("#sheet-box [data-ok]");
   const s = (await page.evaluate(() => window.sent)).filter((x) => x.action === "ban").pop();
-  ok("ui: ban sends ip:true when ticked", s && s.ip === true && s.reason === "เสกของ", JSON.stringify(s));
-  const src = fs.readFileSync(path.join(__dirname, "..", "ui", "app.js"), "utf8");
-  ok("ui: player ban button uses the ip checkbox", /d\.pa === "ban"\) return askText\([^\n]*check: \{ id: "ask-ip"/.test(src));
+  ok("ui: ban sends 3 days + ready-made reason + ip", s && s.targetId === 2 && s.ip === true && s.mins === 4320 && s.reason === "ก่อกวนผู้เล่นอื่น", JSON.stringify(s));
   ok("ui: no page errors", errs.length === 0, errs.join(" | "));
   await b.close();
   console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

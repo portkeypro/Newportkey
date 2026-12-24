@@ -88,7 +88,10 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     act("fitView", dock ? { on: true, ...(oColor ? { house: oColor } : {}) } : { on: false });
     if (!dock) { oColor = ""; const n = drafts().length; if (n) SX.toast(`ยังไม่บันทึก ${n} ช่อง · กด 💾 บันทึก ก่อน ไม่งั้นชุดที่ลองจะไม่ถูกเก็บ`, false); }
   }
-  setInterval(() => { if (dock && (SX.S.page !== ID || tab !== "fit")) setDock(false); }, 300);
+  // v0.4.0 ชุดประจำบ้านย้ายไปหน้า 🎓 ชุดนักเรียน (sixski-admin 1.14.0+) หน้านั้นเรียกส่วนนี้ไปวาด · เมนูรุ่นเก่ายังเป็นแท็บในหน้านี้
+  const FIT = SX.fit || null;
+  const fitOpen = () => (SX.S.page === ID && tab === "fit") || (SX.S.page === "fit" && !!FIT && FIT.part === "dorm");
+  setInterval(() => { if (dock && !fitOpen()) setDock(false); }, 300);
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
   const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
@@ -97,9 +100,9 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   const when = (ms) => { if (!ms) return ""; const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
   function tabs() {
-    const T = [["set", "📍 จุดและเวลา", P("setpoint") || P("open")], ["res", "🎩 ผลคัดสรร", P("view") || P("reset")], ["fit", "🧥 ชุดประจำบ้าน", P("outfit")]].filter((t) => t[2]);
+    const T = [["set", "📍 จุดและเวลา", P("setpoint") || P("open")], ["res", "🎩 ผลคัดสรร", P("view") || P("reset")], ["fit", "🧥 ชุดประจำบ้าน", P("outfit") && !FIT]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "set";
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pd="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pd="tab" data-v="${k}">${l}</button>`).join("")}</div>${SX.links ? SX.links([["fit", "🎓 ชุดนักเรียน"]]) : ""}`;
   }
   function status() {
     return `<div class="pd-tip${X.open ? "" : " off"}">เวลาในเกมตอนนี้ <b>${esc(X.clock)}</b> · ${X.open ? "กำลังเปิดรับลงทะเบียน" : "ปิดรับลงทะเบียนอยู่"}${X.forceOpen ? " (เปิดตลอดเวลา)" : ` · เปิดรับ ${esc(X.from)} ถึง ${esc(X.to)}`} · ผู้เล่นพิมพ์ /${esc(X.command)}</div>`;
@@ -149,16 +152,16 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     return out.join("");
   }
   // v0.3.22 ชุดประจำบ้าน: เลือกบ้าน (หรือ ไม่มีบ้าน) · ชาย/หญิง · ช่องละหนึ่งชิ้น
-  function fitTab() {
+  function fitTab(inFit) {
     const sets = X.outfitSets || [], slots = X.outfitSlots || [], cur = (((X.outfits || {})[oSet] || {})[oG]) || {}, lists = X.gearList || null;
     const q = oFind.trim().toLowerCase(), label = X.gearAll ? "เลือกจากชุดทั้งหมดของเกม" : "เลือกจากชุดที่คุณมี";
     const out = [];
     out.push(`<div class="pd-tip">หมวกประกาศบ้านแล้ว ตั้งบ้านในเกมให้ แล้วใส่ชุดนักเรียน (เกมเปลี่ยนสีตามบ้านเอง) · ล้างผลคัดสรรแล้ว ล้างบ้าน ถอดชุดนักเรียนคืน แล้วใส่ชุด "ไม่มีบ้าน" · ช่องที่ว่าง = ไม่เปลี่ยนช่องนั้น</div>`);
-    out.push(`<div class="tabs">${sets.map(([k, th]) => `<button class="${oSet === k ? "on" : ""}" data-pd="oset" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
+    if (!inFit) out.push(`<div class="tabs">${sets.map(([k, th]) => `<button class="${oSet === k ? "on" : ""}" data-pd="oset" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
     // v0.3.28 ดูสีบ้าน: ตัวแอดมินเปลี่ยนบ้านชั่วคราว เกมเปลี่ยนสีชุดนักเรียนให้ · ขยายกลับ/ปิดเมนู = คืนบ้านเดิม
     const colors = X.colorHouses || [];
     if (colors.length) out.push(`<div class="sec"><span class="grow">ดูสีบ้าน</span></div><div class="tabs">${colors.map(([k, th]) => `<button class="${oColor === k ? "on" : ""}" data-pd="ocolor" data-v="${esc(k)}">${esc(th)}</button>`).join("")}</div>`);
-    out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
+    if (!inFit) out.push(`<div class="tabs">${[["M", "👦 ชาย"], ["F", "👧 หญิง"]].map(([k, l]) => `<button class="${oG === k ? "on" : ""}" data-pd="og" data-v="${k}">${l}</button>`).join("")}</div>`);
     // v0.3.31 เกมสลับร่างไม่ได้: ลองได้แค่ชุดของเพศตัวเอง
     if (X.myG && oG !== X.myG) { const me = X.myG === "F" ? "หญิง" : "ชาย", ot = oG === "F" ? "หญิง" : "ชาย"; out.push(`<div class="pd-tip off">ตัวละครของคุณเป็น${me} ชุด${ot}จะไม่ขึ้นบนตัวคุณ (เกมสลับร่างไม่ได้) ตั้งรหัสได้ แต่ถ้าจะดูต้องใช้ตัวละคร${ot}ลอง</div>`); }
     const dr = drafts();
@@ -239,5 +242,9 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
     return false;
   }
+  if (FIT) FIT.dorm = {
+    ok: () => P("outfit"), ready: () => !!X, myG: () => (X && X.myG) || "M", click, input,
+    render(set, g) { oSet = set; oG = g; return `<div class="pdg">${fitTab(true)}</div>`; },
+  };
   SX.registerPage(ID, { render, click, input, data(d) { if (!X && d && (d.myG === "F" || d.myG === "M")) oG = d.myG; X = d; return true; } });
 })();
