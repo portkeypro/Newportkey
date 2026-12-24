@@ -53,8 +53,9 @@ const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
     assert.strictEqual(await page.$$eval('#det .ig.miss', (e) => e.length), 2);
     assert.ok((await txt("#det .why")).includes("วัตถุดิบไม่พอ"));
     assert.ok(await page.$eval("#go", (e) => e.classList.contains("off")), "brew disabled");
-    const ok = await page.$$eval("img", (a) => a.filter((i) => i.src.includes("/img/")).every((i) => i.complete && i.naturalWidth > 0));
-    assert.ok(ok, "all game images loaded");
+    const bad = () => page.$$eval("img", (a) => a.filter((i) => i.src.includes("/img/") && !(i.complete && i.naturalWidth > 0)).map((i) => i.src));
+    for (let i = 0; i < 30 && (await bad()).length; i++) await page.waitForTimeout(100); // รูปโหลดหลังวาดการ์ดใหม่ เครื่องช้าต้องรอ
+    assert.deepStrictEqual(await bad(), [], "all game images loaded");
   });
   await check("tabs filter by category", async () => {
     await page.click('.tab[data-tab="fight"]');

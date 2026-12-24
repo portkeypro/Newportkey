@@ -128,7 +128,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.15.1 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.16.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -1333,6 +1333,45 @@ test("v1.15.0 /potionforage go พิมพ์ซ้ำ = กอถัดไป 
   makeWorld(dir).stop();
   const F = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).forage.kinds;
   assert.deepStrictEqual([F.LacewingFly.pct, F.Horklump.pct, F.LacewingFly.cmin, F.LacewingFly.cmax, F.LacewingFly.rad], [10, 50, 3, 4, 20]);
+});
+
+test("v1.16.0 ผูกตัวยากับไอเท็มในกระเป๋า: ได้ไอเท็มที่ผูก ดื่มได้ผล ขวดเก่ายังดื่มได้ · ห้ามซ้ำ · กลับค่าเดิม", () => {
+  const dir = tmp(), cat = { my_wig: { label: "ยาของฉัน", image: "img/items/my.webp", category: "drink" }, bait_x: { label: "เหยื่อ", category: "fishbait" }, food_a: { label: "แอปเปิล" } };
+  const { W, p } = setup({ dir, bagOpts: { catalog: cat } }), B = W.bag(), ed = (d) => W.admin(p, "recipeEdit", { id: "wiggenweld", ...d });
+  const view = () => W.page().state(p).recipes.find((r) => r.id === "wiggenweld"), menu = B.menus.Portkey_Potion;
+  assert.deepStrictEqual([view().item, view().linked, view().changed], ["potion_wiggenweld", false, false]);
+  for (const bad of ["nope_item", "bait_x", "potion_felix", "mat_horklump", "herb_dittanyplant"]) assert.ok(ed({ potion: bad }).error, bad);
+  const events = []; W.apis.Portkey_Book = { event: (q, t, d) => events.push([t, d.id]) };
+  assert.ok(String(ed({ potion: "my_wig" })).includes("my_wig"));
+  assert.deepStrictEqual([view().item, view().linked, view().changed, view().img], ["my_wig", true, false, "/Portkey_Bag/ui/img/items/my.webp"]);
+  assert.strictEqual(B.catalog.my_wig.label, "ยาของฉัน", "user's item untouched"); assert.strictEqual(B.catalog.my_wig.category, "drink");
+  assert.ok(W.admin(p, "recipeEdit", { id: "felix", potion: "my_wig" }).error.includes("อยู่แล้ว"), "one item per recipe");
+  assert.ok(ed({ addItem: "my_wig" }).error, "own potion is not an ingredient");
+  assert.ok(W.admin(p, "forage", { link: "LacewingFly", item: "my_wig" }).error, "potion item is not a foraged ingredient");
+  const brewOne = () => { B.give(p, "mat_horklump", 1); B.give(p, "ing_dittany", 1); W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.wait(120); W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:collect", {}); };
+  brewOne();
+  assert.deepStrictEqual([B.count(p, "my_wig"), B.count(p, "potion_wiggenweld")], [1, 0]);
+  assert.ok(events.some((e) => e[0] === "brew" && e[1] === "my_wig"), JSON.stringify(events));
+  assert.strictEqual(menu.list(p, "my_wig")[0].key, "drink"); assert.strictEqual(menu.list(p, "food_a").length, 0);
+  p.health = 100; menu.run(p, "my_wig", "drink"); assert.deepStrictEqual([p.health, B.count(p, "my_wig")], [500, 0]);
+  B.give(p, "potion_wiggenweld", 1); W.wait(60); p.health = 100; menu.run(p, "potion_wiggenweld", "drink");
+  assert.deepStrictEqual([p.health, B.count(p, "potion_wiggenweld")], [500, 0], "old bottle");
+  ed({ reset: true }); assert.ok(view().linked, "recipe reset keeps the link");
+  // โหลดใหม่ยังอยู่ · ไอเท็มถูกลบ = ได้ขวดของระบบ
+  W.stop(); const S = setup({ dir, bagOpts: { catalog: cat } });
+  assert.strictEqual(S.W.page().state(S.p).recipes.find((r) => r.id === "wiggenweld").item, "my_wig");
+  S.W.cmd(S.p, "/potioncheck"); assert.ok(S.p.chat.some((l) => l.includes("wiggenweld -> my_wig") && !l.includes("FAIL")), S.p.chat.join("\n"));
+  delete B.catalog.my_wig; brewOne(); assert.strictEqual(B.count(p, "potion_wiggenweld"), 1); assert.ok(view().gone);
+  ed({ potion: "" }); assert.deepStrictEqual([view().item, view().linked, view().gone], ["potion_wiggenweld", false, false]);
+  assert.strictEqual(W.errors.length + S.W.errors.length, 0, JSON.stringify(W.errors));
+});
+
+test("v1.16.0 ไฟล์ config ผูกไอเท็มซ้ำ 2 สูตร = สูตรหลังกลับไปใช้ขวดของระบบ", () => {
+  const dir = tmp(); makeWorld(dir).stop();
+  const f = path.join(dir, "config.json"), c = JSON.parse(fs.readFileSync(f, "utf8"));
+  c.recipes[0].item = "my_x"; c.recipes[1].item = "my_x"; c.recipes[2].item = "potion_felix"; c.recipes[3].item = "BAD ID";
+  fs.writeFileSync(f, JSON.stringify(c));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(makeWorld(dir).api().recipes().slice(0, 4).map((r) => r.item || ""))), ["my_x", "", "", ""]);
 });
 
 let pass = 0;

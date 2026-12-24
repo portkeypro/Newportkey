@@ -7,7 +7,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "table", sel = "", part = "cauldron", slot = "", rsel = "", icat = "", lastPick = "", fsel = "", fmore = "";
+  let X = null, tab = "table", sel = "", part = "cauldron", slot = "", rsel = "", icat = "", lastPick = "", fsel = "", fmore = "", psel = "";
   const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
   const lbl = (list, k) => { const t = (list || []).find(([x]) => x === k); return t ? t[1] : k; };
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
@@ -151,7 +151,15 @@
   const FXN = { boilScale: ["ขนาดน้ำเดือด", "เท่า", 0.1, 10], repeatSec: ["เล่นน้ำเดือดซ้ำทุกกี่วิ", "วินาที (0 = ไม่ซ้ำ)", 0, 600], burstScale: ["ขนาดตอนใส่วัตถุดิบ", "เท่า", 0.1, 10], burstSec: ["ตอนใส่วัตถุดิบ นานกี่วิ", "วินาที", 0.5, 30] };
   const SECS = { enterSec: ["เวลาเดินเข้าโต๊ะ", 0, 15], stirSec: ["เวลาใส่วัตถุดิบ", 0, 30], exitSec: ["เวลาออกจากโต๊ะ", 0, 15], drinkSec: ["เวลาดื่มยา", 0.5, 15] };
   // ---------------- v1.13.0 📜 สูตร ----------------
-  const pic = (img, icon, px = 22) => (img ? `<img class="pp-img" src="${esc(img)}" alt="" style="width:${px}px;height:${px}px;object-fit:contain;vertical-align:middle">` : `<span style="font-size:${Math.round(px * 0.8)}px">${esc(icon || "🌿")}</span>`);
+  // v1.16.0 รูปที่เพิ่งเพิ่มเข้าคลังกระเป๋า (ยังไม่ restart) ไฟล์ยังไม่ถึงเครื่องผู้เล่น: ให้เมนูกระเป๋าหาที่อยู่ให้ (PKBagImg) · โหลดไม่ได้ = ไอคอนแทนรูปแตก
+  const BAGUI = "/Portkey_Bag/ui/";
+  const src = (u) => (u && u.startsWith(BAGUI) && typeof window.PKBagImg === "function" ? window.PKBagImg(u.slice(BAGUI.length)) : u);
+  document.addEventListener("error", (e) => {
+    const im = e.target;
+    if (!im || im.tagName !== "IMG" || !im.classList.contains("pp-img")) return;
+    const sp = document.createElement("span"); sp.style.fontSize = `${Math.round((parseInt(im.style.width, 10) || 22) * 0.8)}px`; sp.textContent = im.dataset.fb || "🌿"; im.replaceWith(sp);
+  }, true);
+  const pic = (img, icon, px = 22) => (img ? `<img class="pp-img" src="${esc(src(img))}" data-fb="${esc(icon || "🌿")}" alt="" style="width:${px}px;height:${px}px;object-fit:contain;vertical-align:middle">` : `<span style="font-size:${Math.round(px * 0.8)}px">${esc(icon || "🌿")}</span>`);
   // v1.13.1 ช่องเลือกไอเท็มจากคลังกระเป๋า: DD ค้นได้ (data-search ของเมนู ADMIN) + ปุ่มหมวด แบบหน้าฟาร์ม
   const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
   const itemCats = () => { const ids = [...new Set((X.bagItems || []).map((x) => x[4]))], order = (X.bagCats || []).map((c) => c[0]); return ids.sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999)); };
@@ -178,8 +186,10 @@
     return `<div class="pp-tip">เลือกสูตร แล้วแก้ได้เลย · ที่ขึ้นอยู่คือค่าที่ใช้ตอนนี้ · ✎ = แก้จากค่าเดิมแล้ว · ⛔ = ปิดสูตร (ไม่ขึ้นในการ์ด)</div>
       ${list}
       <div class="sec h">${esc(r.label)} · ${esc(r.en)}${r.off ? " · ⛔ ปิดอยู่" : ""}</div>
-      <div class="rw pp-row"><span class="ic" style="width:84px;height:84px;display:flex;align-items:center;justify-content:center">${pic(r.img, r.icon, 80)}</span><div class="t"><div class="a">${esc(r.label)}</div><div class="b">${esc(r.en)} · ไอเท็มในกระเป๋า: potion_${esc(r.id)}${r.img ? "" : " · ยังไม่มีรูป"}</div></div>
+      <div class="rw pp-row"><span class="ic" style="width:84px;height:84px;display:flex;align-items:center;justify-content:center">${pic(r.img, r.icon, 80)}</span><div class="t"><div class="a">${esc(r.label)}</div><div class="b">${esc(r.en)} · ${r.gone ? `⚠️ ไอเท็ม ${esc(r.item)} ถูกลบจากกระเป๋าแล้ว ตอนนี้ได้ขวดของระบบแทน` : `ปรุงเสร็จได้ไอเท็ม: ${esc(r.item || `potion_${r.id}`)}${r.linked ? "" : " (ของระบบ)"}`}${r.img ? "" : " · ยังไม่มีรูป"}</div></div>
+        <button class="btn sm" data-pp="plink" title="เลือกว่าปรุงเสร็จแล้วได้ไอเท็มไหน">🔗 ไอเท็ม</button>
         <button class="btn sm" data-pp="rname" data-k="label" title="เปลี่ยนชื่อไทย">✎ ชื่อไทย</button><button class="btn sm" data-pp="rname" data-k="en" title="เปลี่ยนชื่ออังกฤษ">✎ ชื่ออังกฤษ</button></div>
+      ${psel === r.id ? `${itemPick(new Set([r.item]), "potion")}<div class="pp-tip">เลือกไอเท็ม = ปรุงเสร็จแล้วได้ชิ้นนั้น คลิกขวา › ดื่ม ได้ผลตามสูตร · ขวดเดิมที่ผู้เล่นมียังดื่มได้ · ถ้าไอเท็มนั้นมีคำสั่งของตัวเองในกระเป๋า ช่องลัดจะใช้คำสั่งนั้นก่อน ให้ลบคำสั่งออก</div>${r.linked ? `<div class="pp-chips"><span class="pp-chip" data-pp="punlink">↩ กลับไปใช้ขวดของระบบ</span></div>` : ""}` : ""}
       ${D ? `<div class="pp-tip">📜 <b>ค่าเดิม (ตามเกม):</b> ${esc(D.label)} (${esc(D.en)}) · ${esc(D.ings)} · ${fmtS(D.secs)} · ได้ ${D.yield} ขวด${D.fx ? ` · ${esc(D.fx)}` : ""}${r.changed ? `<br>ตอนนี้ต่างจากค่าเดิม` : `<br>ตอนนี้ตรงกับค่าเดิม`}</div>` : `<div class="pp-tip">สูตรนี้แอดมินเพิ่มเอง ไม่มีค่าเดิม</div>`}
       <div class="sec h">🌿 วัตถุดิบที่ใช้ (${r.ings.length}/${X.ingMax || 4})</div>
       ${ingRows}
@@ -201,7 +211,7 @@
     const F = X.forage || { kinds: [] };
     if (!F.api) return `<div class="pp-warn">⚠️ ArcaneMP ของเซิร์ฟยังไม่มีระบบจุดเก็บของ (LootSpots) ต้องอัปเดตโปรแกรมเซิร์ฟก่อน</div>`;
     const rng = (a, b) => (a === b ? a : `${a}–${b}`), bt = (pp, k, t, l) => `<button class="btn sm" data-pp="${pp}" data-k="${esc(k)}" title="${t}">${l}</button>`;
-    const rows = F.kinds.map((x) => `<div class="rw pp-row ${fsel === x.k || fmore === x.k ? "pp-sel" : ""}"><span class="ic">${x.linked && x.img ? `<img src="${esc(x.img)}" alt="" style="width:30px;height:30px;object-fit:contain">` : "🌿"}</span><div class="t"><div class="a">${esc(x.label)}</div><div class="b">${x.linked ? `ไอเท็ม: ${esc(x.item)} · เปิด ${x.open} กอ จาก ${x.total} จุด · กอละ ${rng(x.cmin, x.cmax)} อัน ในวง ${x.rad} ม. · ได้อันละ ${rng(x.min, x.max)} ชิ้น` : "⚠️ ยังไม่ได้เลือกไอเท็ม · ยังไม่เกิดในแมพ กด 🔗 เพื่อเลือก"}</div></div>
+    const rows = F.kinds.map((x) => `<div class="rw pp-row ${fsel === x.k || fmore === x.k ? "pp-sel" : ""}"><span class="ic">${x.linked ? pic(x.img, "🌿", 30) : "🌿"}</span><div class="t"><div class="a">${esc(x.label)}</div><div class="b">${x.linked ? `ไอเท็ม: ${esc(x.item)} · เปิด ${x.open} กอ จาก ${x.total} จุด · กอละ ${rng(x.cmin, x.cmax)} อัน ในวง ${x.rad} ม. · ได้อันละ ${rng(x.min, x.max)} ชิ้น` : "⚠️ ยังไม่ได้เลือกไอเท็ม · ยังไม่เกิดในแมพ กด 🔗 เพื่อเลือก"}</div></div>
       ${bt("fglink", x.k, "เลือกไอเท็มในกระเป๋า", "🔗 ไอเท็ม")}${bt("fgmore", x.k, "ตั้งค่าชนิดนี้", "⚙️")}${x.linked ? bt("fggo", x.k, "วาร์ปไปกอถัดไป", "📍") : ""}</div>
       ${fsel === x.k ? itemPick(new Set([x.item]), x.k) : ""}
       ${fmore === x.k ? `<div class="pp-chips">${[["pct", `เปิด ${x.pct}% ของจุด`], ["cmin", `กอละน้อยสุด ${x.cmin}`], ["cmax", `กอละมากสุด ${x.cmax}`], ["rad", `วงกว้างจากกลาง ${x.rad} ม.`], ["min", `ได้อันละน้อยสุด ${x.min}`], ["max", `ได้อันละมากสุด ${x.max}`]].map(([f, l]) => `<span class="pp-chip" data-pp="fgk" data-k="${esc(x.k)}" data-f="${f}">✎ ${l}</span>`).join("")}</div>` : ""}`).join("");
@@ -228,9 +238,11 @@
     const rc = (X.recipes || []).find((x) => x.id === rsel) || (X.recipes || [])[0];
     if (a === "rsel") { rsel = d0.v; SX.renderAll(); return true; }
     if (rc) {
+      if (a === "plink") { psel = psel === rc.id ? "" : rc.id; SX.renderAll(); return true; }
+      if (a === "punlink") { psel = ""; act("recipeEdit", { id: rc.id, potion: "" }); return true; }
       if (a === "ringn") { act("recipeEdit", { id: rc.id, ing: d0.k, n: Number(d0.v) }); return true; }
       if (a === "ringask") { askNum(`จำนวน ${d0.l}`, Number(d0.v), "ชิ้น (0 = เอาออก)", 0, 99, (n) => act("recipeEdit", { id: rc.id, ing: d0.k, n })); return true; }
-      if (a === "rname") { const en = d0.k === "en"; SX.askText(en ? "ชื่อยา (อังกฤษ)" : "ชื่อยา (ไทย)", "ขึ้นในการ์ดโต๊ะปรุงยา และชื่อขวดในกระเป๋า", en ? rc.en : rc.label, (t) => { if (!t) return false; act("recipeEdit", { id: rc.id, [en ? "en" : "label"]: t }); }, { value: en ? rc.en : rc.label, max: 40, ok: "บันทึก" }); return true; }
+      if (a === "rname") { const en = d0.k === "en"; SX.askText(en ? "ชื่อยา (อังกฤษ)" : "ชื่อยา (ไทย)", rc.linked ? "ขึ้นในการ์ดโต๊ะปรุงยา (ชื่อในกระเป๋าแก้ที่เมนูกระเป๋า)" : "ขึ้นในการ์ดโต๊ะปรุงยา และชื่อขวดในกระเป๋า", en ? rc.en : rc.label, (t) => { if (!t) return false; act("recipeEdit", { id: rc.id, [en ? "en" : "label"]: t }); }, { value: en ? rc.en : rc.label, max: 40, ok: "บันทึก" }); return true; }
       if (a === "rnum" && RNUM[d0.k]) { const [t, u, lo, hi] = RNUM[d0.k]; askNum(t, d0.k === "secs" || d0.k === "yield" ? rc[d0.k] : (rc.effects || {})[d0.k] || 0, u, lo, hi, (n) => act("recipeEdit", { id: rc.id, [d0.k]: n })); return true; }
       if (a === "rcure") { act("recipeEdit", { id: rc.id, cure: !(rc.effects || {}).cure }); return true; }
       if (a === "roff") { act("recipeEdit", { id: rc.id, off: !rc.off }); return true; }
@@ -309,6 +321,7 @@
     const el = e.target;
     if (!el || !el.dataset || !el.dataset.ppIsel || !X) return false;
     const rc = (X.recipes || []).find((x) => x.id === rsel) || (X.recipes || [])[0], v = el.value;
+    if (el.dataset.ppIsel === "potion") { if (rc && v) { psel = ""; act("recipeEdit", { id: rc.id, potion: v }); } return true; }
     if (el.dataset.ppIsel !== "1") { if (v) { act("forage", { link: el.dataset.ppIsel, item: v }); fsel = ""; } return true; }
     if (rc && v) { lastPick = v; act("recipeEdit", { id: rc.id, addItem: v }); }
     return true;
