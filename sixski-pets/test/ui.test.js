@@ -168,6 +168,12 @@ test("v1.9.2 book.html: ปุ่มใสเต็มกรอบรูปป�
   assert.ok(!/B\("collect"[^\n]*!c\.stored\.length\)/.test(js), "เก็บของต้องไม่ disabled");
   assert.ok(js.includes('t === "collect" && D.comp && !(D.comp.stored || []).length') && js.includes("D.comp.nextDropMin"));
 });
+test("v1.10.0 book.html: หลายตัว (◀ ▶ · กดรูปในหน้าสัตว์ของฉัน · ตัวในสมุดกดพาออกมา = pick) · โอกาสจริงในหน้าฟักไข่", () => {
+  const js = scriptOf("book/book.html");
+  assert.ok(js.includes('data-vi="-1"') && js.includes('data-vi="1"') && js.includes("data-pv=") && js.includes('send("pick", { i })'));
+  assert.ok(js.includes('send("release", { confirm: c.name, i })') && js.includes("D.full") && js.includes("(D.odds || []).map"));
+  assert.ok(fs.readFileSync(path.join(UI, "admin-page.js"), "utf8").includes('r("maxComp"'));
+});
 test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);
