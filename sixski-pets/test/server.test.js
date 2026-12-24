@@ -125,7 +125,7 @@ test("ลงทะเบียนไอเท็มลูก + ตัวโต �
   }
   assert.strictEqual(w.bagApi.catalog.pet_food.image, "fw://resources/sixski-pets/ui/img/pet_food.webp");
   assert.strictEqual(w.bagApi.catalog.pet_water.image, "fw://resources/sixski-pets/ui/img/pet_water.webp");
-  assert.ok(w.logs.some((l) => /v1\.13\.0 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /v1\.13\.1 ready .* pictures 13 · drop pictures 39 .* companions 0 /.test(l)), w.logs.join("\n"));
   assert.deepStrictEqual(w.warns.filter((x) => !/sixski-admin/.test(x)), []);
 });
 
@@ -171,7 +171,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/water pictures: 2/2"), p.chat.join("\n"));
-  assert.ok(p.chat.some((m) => /sixski-pets v1\.13\.0 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
+  assert.ok(p.chat.some((m) => /sixski-pets v1\.13\.1 · Bag OK · items OK/.test(m)), p.chat.join("\n"));
   const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
 });
 
@@ -723,11 +723,11 @@ test("ฟักไข่: ไม่มีไข่ = เตือน · ฟั�
   w.bagApi.give(p, "pet_egg", 2);
   bact(w, p, { type: "start" });
   assert.ok(/ฟักอีก 30 นาที/.test(bookMsg(p).msg)); assert.strictEqual(w.bagApi.items.pet_egg, 1);
-  assert.strictEqual(JSON.stringify(bookOf(p).hatch), JSON.stringify({ ready: false, left: 30, total: 30 }), "ยังไม่บอกชนิด");
+  assert.strictEqual(JSON.stringify(bookOf(p).hatch), JSON.stringify({ ready: false, left: 30, total: 30, leftS: 1800, totalS: 1800 }), "ยังไม่บอกชนิด");
   bact(w, p, { type: "start" }); assert.ok(/ฟักได้ทีละฟอง/.test(bookMsg(p).msg)); assert.strictEqual(w.bagApi.items.pet_egg, 1);
   bact(w, p, { type: "hatch" }); assert.ok(/ไข่ยังไม่พร้อม/.test(bookMsg(p).msg));
   for (let i = 0; i < 90; i++) w.tickFast(10000);  // 15 นาที
-  bact(w, p, { type: "open" }); assert.strictEqual(bookOf(p).hatch.left, 15);
+  bact(w, p, { type: "open" }); assert.strictEqual(bookOf(p).hatch.left, 15); assert.strictEqual(bookOf(p).hatch.leftS, 900, "v1.13.1 วินาที");
   w.fire("playerDisconnect", p);
   for (let i = 0; i < 200; i++) w.tickFast(10000);  // ออฟไลน์ ไม่นับ
   w.clientHandlers["pets:hello"](p, "{}");
@@ -1090,7 +1090,7 @@ test("v1.12.2 ชื่อตัวละครบนปกด้านใน: �
 test("v1.12.2 เมนูแอดมิน: ลงทะเบียนก่อนขั้นอื่น · NPC พังตอนเปิดระบบก็ยังมีเมนู · /petcheck บอก Admin page + ขั้นที่พัง", () => {
   const w = makeWorld({ host: true, perms: ADMIN, farm: { npcs: [{ id: "n1", kind: "shop", name: "ร้าน", x: 0, y: 0, z: 0, yaw: 0, bad: { toString() { throw new Error("x"); } } }] } }), p = w.player(1);
   w.fire("chatCommand", p, "/petcheck", "petcheck");
-  assert.ok(p.chat.some((l) => /^\[pets\] sixski-pets v1\.13\.0 · Bag OK · items OK · Admin page OK/.test(l)), p.chat.join("\n"));
+  assert.ok(p.chat.some((l) => /^\[pets\] sixski-pets v1\.13\.1 · Bag OK · items OK · Admin page OK/.test(l)), p.chat.join("\n"));
   const w2 = makeWorld(), p2 = w2.player(1); w2.fire("chatCommand", p2, "/petcheck", "petcheck");
   assert.ok(p2.chat.some((l) => /Admin page sixski-admin not found/.test(l)), p2.chat.join("\n"));
 });

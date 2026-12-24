@@ -215,5 +215,11 @@ test("v1.13.0 book.html: ปุ่มเกาะบ่า / ลงเดิน 
   assert.ok(a.includes('r("leashM", "📏"') && a.includes('leashM: ["เดินห่างเกินเท่านี้ = เก็บเข้าสมุด", "เมตร", 3, 500]'));
   assert.ok(a.includes('data-v="gait:${esc(e.sp)}"') && a.includes('G[(G.indexOf(e.gait || "jog") + 1) % 3]'));
 });
+test("v1.13.1 book.html: หลอดฟักวิ่งทุกวินาทีจาก leftS/totalS · ใกล้ครบบอกวินาที · ครบแล้วขอข้อมูลเซิร์ฟ", () => {
+  const h = fs.readFileSync(path.join(__dirname, "..", "ui", "book", "book.html"), "utf8");
+  assert.ok(h.includes('<em id="hbar"') && h.includes('<span id="hleft">${hLeftTxt()}</span>'));
+  assert.ok(h.includes("1 - hLeftS() / hTotalS()") && h.includes('`อีก ${t} วินาที`') && h.includes('send("live")'));
+  assert.ok(!h.includes("อีก ${h.left} นาที"), "ไม่ใช้นาทีเต็มแบบเดิม");
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);
