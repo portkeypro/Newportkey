@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>สมุดสัตว์วิเศษ</title>
-<!-- sixski-pets v1.12.0 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
+<!-- sixski-pets v1.12.1 📖 สมุดเวทมนตร์ แบบพลิกหน้า: ปกแข็งเปิดด้วยรอยเท้า · ลากมุมกระดาษเพื่อพลิก · ห้องฟักไข่ + วงล้อสุ่ม · 13 ชนิด -->
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 50%,#1a100866,#0a0603cc);color:#3a2614;font-family:"Sarabun","Leelawadee UI","Segoe UI",Tahoma,sans-serif;user-select:none;-webkit-user-select:none}
 #fit{position:absolute;left:50%;top:50%;width:1040px;height:680px;transform-origin:0 0}
@@ -117,8 +117,6 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 /* turning layers */
 .shade{position:absolute;transform-origin:0 0;pointer-events:none}
 .hit{position:absolute;width:96px;height:96px;z-index:50;cursor:grab;transform:translateZ(60px)}
-.navb{position:fixed;top:50%;z-index:60;width:56px;height:56px;margin-top:-28px;border-radius:50%;border:3px solid #e2bf6a;background:radial-gradient(circle at 35% 30%,#8a5a2a,#3d240f 70%);color:#ffe9a8;font-size:24px;cursor:pointer;box-shadow:0 6px 16px #000a,0 0 16px #e2bf6a55;display:grid;place-items:center;padding:0}
-.navb:disabled{opacity:.3;cursor:default}
 #prev{left:18px}#next{right:18px}
 .egg{position:absolute;left:50%;top:48%;width:400px;transform:translate(-50%,-50%)}
 .egg img{position:relative;z-index:1;width:100%;display:block;filter:drop-shadow(0 10px 10px #4a2e1255)}
@@ -183,8 +181,6 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 </style>
 </head>
 <body>
-<button class="navb" id="prev" aria-label="หน้าก่อน" title="หน้าก่อน (←)">◀</button>
-<button class="navb" id="next" aria-label="หน้าถัดไป" title="หน้าถัดไป (→)">▶</button>
 <button id="bx" aria-label="ปิดสมุด" title="ปิด (Esc)">✕</button>
 <button id="mute" aria-label="เปิด/ปิดเสียง">🔊 เสียง</button>
 <div id="fit"><img id="closed" src="book_closed.webp" alt="สมุดสัตว์เลี้ยง" draggable="false"><div id="paw" title="แตะรอยเท้าเพื่อเปิดสมุด"></div><div id="stage"><div id="bsh"></div><div class="leather" id="lthL"></div><div class="leather" id="lthR"></div></div></div>
@@ -310,7 +306,7 @@ function historyPage() {
 }
 const PAGES = [
   { cls: "cover", html: () => `<div class="cvwrap"><img class="cvimg core" src="cover_fur.webp" alt="สมุดสัตว์เลี้ยง"></div>` },
-  { cls: "endp", html: () => `<div class="cvwrap m"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="plate paper" style="border-radius:6px;box-shadow:0 6px 18px #000a"><div style="font:italic 20px Georgia,serif;color:#6b4a1e">Ex Libris</div><h2 style="margin-top:10px">สมุดสัตว์วิเศษ</h2><div class="desc" style="margin:18px auto 0;font-size:15px">จับมุมกระดาษแล้วลากเพื่อพลิกหน้า<br>หรือกด ◀ ▶ · ปุ่มลูกศร · Esc ปิดสมุด</div></div>` },
+  { cls: "endp", html: () => `<div class="cvwrap m"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="plate paper" style="border-radius:6px;box-shadow:0 6px 18px #000a"><div style="font:italic 20px Georgia,serif;color:#6b4a1e">Ex Libris</div><h2 style="margin-top:10px">สมุดสัตว์วิเศษ</h2><div class="desc" style="margin:18px auto 0;font-size:15px">จับมุมกระดาษแล้วลากเพื่อพลิกหน้า<br>หรือกดปุ่มลูกศร ← → · Esc ปิดสมุด</div></div>` },
   { cls: "paper", html: mineGrid },
   { cls: "paper", html: eggPage },
   { cls: "paper", html: hatchPage },
@@ -336,7 +332,6 @@ function renderBase() {
   baseL = pageEl(leftOf(spread)); baseR = pageEl(rightOf(spread)); place(baseL, 0); place(baseR, W);
   stage.append(baseL, baseR);
   $("lthL").style.display = spread > 0 ? "" : "none"; $("lthR").style.display = rightOf(spread) < N ? "" : "none";
-  $("prev").disabled = !canBack(); $("next").disabled = !canFwd();
   shift(spread === 0 ? 1 : 0);
 }
 function shift(k) { stage.style.transform = `translateX(${(-W / 2) * k}px)`; }
@@ -527,7 +522,6 @@ function addHits() {
 }
 
 // ---------- ปุ่ม / คีย์บอร์ด / ปุ่มในหน้า ----------
-$("prev").onclick = () => turn(-1); $("next").onclick = () => turn(1);
 $("bx").onclick = () => send("close");
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.preventDefault(); return send("close"); }
@@ -659,7 +653,8 @@ onEv("book:data", (d) => {
 onEv("book:live", (d) => { D = { ...D, ...d }; const st = hst(); onState(lastSt, st); lastSt = st; refresh(); });
 onEv("book:hatch", (d) => { if (d.sp) spinTo(d.sp); });
 onEv("book:msg", (d) => { if (d.msg) toast(d.msg); if (!d.ok && HS.wait) { HS.wait = false; refresh(); } });
-function fit() { const s = Math.min((innerWidth - 160) / (2 * W + 40), (innerHeight - 40) / (H + 190)); const f = $("fit"); f.style.transform = `scale(${s}) translate(-50%,-50%)`; }
+const SIZE = 0.8;  // v1.12.1 ขนาดสมุด (เดิมเต็มความสูงจอ) · 0.8 = สูงประมาณ 75% ของจอ
+function fit() { const s = SIZE * Math.min((innerWidth - 40) / (2 * W + 40), (innerHeight - 40) / (H + 190)); const f = $("fit"); f.style.transform = `scale(${s}) translate(-50%,-50%)`; }
 { const mb = $("mute"); let m = false; try { m = localStorage.getItem("sixski-pets.mute") === "1"; } catch { /* */ } if (m) SFX.toggle();
   const lab = () => { mb.textContent = SFX.muted ? "🔇 ปิดเสียง" : "🔊 เสียง"; }; lab();
   mb.onclick = () => { SFX.toggle(); lab(); try { localStorage.setItem("sixski-pets.mute", SFX.muted ? "1" : "0"); } catch { /* */ } }; }
