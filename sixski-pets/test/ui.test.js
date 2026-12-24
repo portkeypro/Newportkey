@@ -189,6 +189,9 @@ test("v1.12.0 book.html: ลากมุมพลิกหน้า · ปกเ
   assert.ok(js.includes("function spinTo(sp)") && js.includes("REEL[N_] = sp"), "วงล้อหยุดที่ตัวที่เซิร์ฟสุ่มมา");
   assert.ok(js.includes('if (!G("crack"))') && js.includes('if (!G("born"))') && js.includes('if (!G("start"))') && js.includes('if (!G("ready"))'));
   assert.ok(js.includes('"ArrowRight"') && js.includes('"ArrowLeft"') && js.includes("sixski-pets.mute"));
+  // v1.12.3 เสียงปกเปิด / พลิกหน้า / ลากมุม / ปิดปก
+  for (const k of ["page(", "rustle(", "coverOpen(", "coverClose("]) assert.ok(js.includes(k), k);
+  assert.ok(js.includes("hinge(1, 2900); SFX.coverOpen(2.9);") && js.includes("if (dir < 0) SFX.coverClose(") && js.includes("SFX.page(0.55);") && js.includes("SFX.rustle(0.08)"));
 });
 test("v1.12.0 admin-page.js: โอกาส / ชั้นปี 13 ชนิด · เปิดปิดสุ่มตามปี · ชื่อเสียงของเกม 4 จังหวะ", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
