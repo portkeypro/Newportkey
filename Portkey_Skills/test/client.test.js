@@ -21,7 +21,7 @@ function makeClient(opts = {}) {
     getPoints: () => tree.points,
     addPoints: (n) => { tree.points += n; return true; }, ...(opts.talentApi || {}),
   };
-  const policyCalls = [], hold = { v: true }, uiEv = [];
+  const policyCalls = [], hold = { v: true, i: false }, uiEv = [];
   const loadouts = opts.loadouts || null, slotCalls = [];
   const slotApi = loadouts ? {
     loadout: (i) => (loadouts[i] ? { index: i, current: opts.current || 0, source: "quick-actions", slots: loadouts[i].slice() } : null),
@@ -47,7 +47,7 @@ function makeClient(opts = {}) {
     console: { warn: () => {}, log: () => {} },
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: (i) => { if (intervals[i - 1]) intervals[i - 1].dead = true; },
     Events: { on: (n, fn) => { handlers[n] = fn; }, emit: (ev, v) => uiEv.push([ev, v]), emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
-    Game: { notify: (t) => notes.push(t), ...(opts.noHold ? {} : { setActionScreenEnabled: (v) => { hold.v = v; } }) },
+    Game: { notify: (t) => notes.push(t), ...(opts.noHold ? {} : { setKeySwallowed: (k, v) => { hold[k] = v; }, setActionScreenEnabled: (v) => { hold.v = v; } }) },
     Doors: opts.noDoors ? undefined : { isUnlocked: (id) => (id in (opts.locks || {}) ? opts.locks[id] : null), setLock: (id, v) => { (opts.setLocks = opts.setLocks || []).push([id, v]); opts.locks[id] = v; return true; } },
     Web, Settings, Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
   };
@@ -301,14 +301,15 @@ test("ปลดผ่านระบบล็อกของเกม: เฉพ
 
 // ------------------------------- v1.8.0 -------------------------------
 const BOOK = (over = {}) => ({ sets: 1, blocked: "", spells: [{ key: "accio", game: "Accio", own: true, slot: true }, { key: "bombarda", game: "Expulso", own: true, slot: true }, { key: "lumos", game: "Lumos", own: false, slot: true }, { key: "protego", game: "Protego", own: true, slot: false }], ...over });
-const openBook = (c, over) => { c.keys.t(); const v = c.views[c.views.length - 1]; v.on["bk:ready"](); c.handlers["pkskills:book"](JSON.stringify(BOOK(over))); return v; };
+const openBook = (c, over) => { c.keys.i(); const v = c.views[c.views.length - 1]; v.on["bk:ready"](); c.handlers["pkskills:book"](JSON.stringify(BOOK(over))); return v; };
 const lastOf = (v, ev) => v.emits.filter(([e]) => e === ev).pop()[1];
 
-test("สมุดคาถา: กด T เปิดของเรา ปิดหน้าเกม ซ่อนแชท · ปิดแล้วแชทกลับมา", () => {
+test("สมุดคาถา: กด I เปิดของเรา ปิดหน้าเกม ซ่อนแชท · ปิดแล้วแชทกลับมา", () => {
   const c = makeClient({ loadouts: [["Accio", null, null, null], [null, null, null, null]] });
-  c.keys.t(); assert.strictEqual(c.views.length, 0, "ยังไม่ได้ข้อมูล = ยังไม่เปิด");
+  c.keys.i(); assert.strictEqual(c.views.length, 0, "ยังไม่ได้ข้อมูล = ยังไม่เปิด");
   c.apply({ ...P0, bar: false, slots: [["accio"]], ownNames: ["Accio", "Expulso"], slotNames: ["Accio", "Expulso"] });
-  assert.strictEqual(c.hold.v, false);
+  assert.strictEqual(c.hold.v, false); assert.strictEqual(c.hold.i, true, "เกมไม่รับปุ่ม I");
+  c.keys.t(); assert.strictEqual(c.views.length, 0, "T ไม่เปิดสมุดแล้ว"); assert.strictEqual(c.chat.visible, true, "T = แชทใช้ได้ปกติ");
   const v = openBook(c);
   assert.match(v.url, /spellbook\.html$/); assert.strictEqual(v.o.focus, true); assert.strictEqual(c.chat.visible, false);
   assert.ok(c.sent.some(([e]) => e === "pkskills:bookGet"));
@@ -316,6 +317,7 @@ test("สมุดคาถา: กด T เปิดของเรา ปิ�
   c.runTimers(120000); assert.strictEqual(c.chat.visible, false, "สมุดยังเปิดอยู่ แชทยังซ่อน");
   v.on["bk:close"](); assert.ok(v.dead); assert.strictEqual(c.chat.visible, true);
   assert.deepStrictEqual(c.uiEv, [["portkey:uiOpen", true], ["portkey:uiOpen", false]]);
+  const w = openBook(c); c.keys.i(); assert.ok(w.dead, "I ซ้ำ = ปิด");
 });
 
 test("สมุดคาถา: วาง สลับ เอาออก · กันวางคาถาที่ไม่มี / ไม่ต้องวาง / ชุดที่ล็อก", () => {
@@ -337,10 +339,11 @@ test("สมุดคาถา: วาง สลับ เอาออก · ก
 test("สมุดเปิดไม่ขึ้นใน 6 วิ: คืนหน้า T ของเกม", () => {
   const c = makeClient({ loadouts: [[null, null, null, null]] });
   c.apply({ ...P0, bar: false, ownNames: [], slotNames: [] });
-  c.keys.t(); c.runTimers(6000);
-  assert.strictEqual(c.hold.v, true); assert.ok(c.views[0].dead); assert.strictEqual(c.chat.visible, true);
+  c.keys.i(); c.runTimers(6000);
+  assert.strictEqual(c.hold.v, true); assert.strictEqual(c.hold.i, false); assert.ok(c.views[0].dead); assert.strictEqual(c.chat.visible, true);
   c.apply({ ...P0, bar: false, ownNames: [], slotNames: [] }); assert.strictEqual(c.hold.v, true);
-  c.keys.t(); assert.strictEqual(c.views.length, 1); assert.match(c.reports().pop().book, /game screen/);
+  c.keys.i(); assert.strictEqual(c.views.length, 1); assert.match(c.notes.pop(), /กด T/);
+  c.keys.t(); assert.strictEqual(c.chat.visible, false); assert.match(c.reports().pop().book, /game screen/);
 });
 
 test("ปี 1: อยู่ชุดที่ล็อก = กลับไปชุดที่ 1 · hello ซ้ำจนได้ข้อมูล · ร่าย Protego แจ้งเซิร์ฟเฉพาะคนมี Talent", () => {
