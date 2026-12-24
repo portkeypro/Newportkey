@@ -110,9 +110,10 @@ test("เข้าเกม: ได้แค่คาถาเริ่มต้
   const p = w.player(1);
   w.clientHandlers["pkskills:hello"](p);
   const a = w.lastApply(p);
-  assert.deepStrictEqual([...a.lockIds].sort(), ["Spell_Lumos", "Spell_Protego", "Spell_Revelio", "Spell_Stupefy"]);
+  assert.deepStrictEqual([...a.lockIds].sort(), ["Lumos", "Revelio", "Spell_Lumos", "Spell_LumosMaxima", "Spell_LumosSpell", "Spell_Lumos_Unlock", "Spell_Protego", "Spell_Reveal",
+    "Spell_Revelio", "Spell_RevelioSpell", "Spell_Revelio_Unlock", "Spell_Stupefy", "Unlock_Lumos", "Unlock_Revelio"]);   // v1.7.0 ชื่อสำรอง Revelio / Lumos
   assert.ok(a.relockIds.includes("Spell_Accio") && a.relockIds.includes("Spell_AvadaKedavra") && a.relockIds.includes("Spell_Expulso"));
-  assert.strictEqual(a.lockIds.length + a.relockIds.length, 35);   // 31 + ชื่อสำรอง Transformation 4 ชื่อ
+  assert.strictEqual(a.lockIds.length + a.relockIds.length, 54);   // 31 + สำรอง Transformation 4 + Revelio 5 + Lumos 5 + Petrificus 4 + Alohomora 5
   assert.strictEqual(a.bonusLoadouts, 0);
   assert.strictEqual(a.talents.length, 48);
   assert.ok(a.talents.every((t) => !t.own));
@@ -225,9 +226,9 @@ test("ให้ทั้งหมวด / ถอนทั้งหมวด", ()
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: true }), /ให้แล้ว/);
   const a = w.lastApply(p);
   assert.strictEqual(a.relockIds.length, 0);
-  assert.strictEqual(a.lockIds.length, 35);
+  assert.strictEqual(a.lockIds.length, 54);
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: false }), /ถอนแล้ว 27 อัน/);  // 31 - 4 คาถาเริ่มต้น
-  assert.strictEqual(w.lastApply(p).lockIds.length, 4);
+  assert.strictEqual(w.lastApply(p).lockIds.length, 14);   // คาถาเริ่มต้น 4 + ชื่อสำรอง Revelio/Lumos 10
 });
 
 test("คัมภีร์คาถา: แอดมินแจก › ผู้เล่นเรียน › ได้คาถา คัมภีร์หาย 1", () => {
@@ -466,6 +467,47 @@ test("v1.5.0 /myskills บอกว่าร่ายเวทไม่ได้
   w.api.setCastGate("Portkey_School", () => "ยังไม่มีไม้กายสิทธิ์ (ไปรับที่ร้านไม้)");
   w.fire("chatCommand", p, "/myskills", "myskills", []);
   assert.match(p.chat.join("\n"), /ร่ายเวทไม่ได้: ยังไม่มีไม้กายสิทธิ์/);
+});
+
+test("/skilltest: เกมบอกว่าชื่อไหนมี › จำชื่อสำรองไว้ใช้ · ปลดผ่านระบบล็อก · แอดมินแก้เองชนะ", () => {
+  const w = makeWorld();
+  const p = w.player(1);
+  w.clientHandlers["pkskills:hello"](p); w.runTimers();
+  const probe = p.events.filter(([e]) => e === "pkskills:probe").pop();
+  assert.ok(probe, "probe sent after join");
+  assert.ok(probe[1].cands.revelio.includes("Spell_Revelio") && probe[1].cands.revelio.includes("Revelio"));
+  w.fire("chatCommand", p, "/skilltest", "skilltest");
+  const res = {};
+  for (const [k, ids] of Object.entries(probe[1].cands)) res[k] = ids.map((id) => [id, id === "Spell_Accio" ? true : id === "Revelio" ? false : null]);
+  w.clientHandlers["pkskills:probe"](p, JSON.stringify({ ok: true, res }));
+  const a = w.lastApply(p);
+  assert.ok(a.lockIds.includes("Revelio"));
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(a.logicUnlock)), ["Revelio"]);   // มีแค่ที่เกมยืนยัน และผู้เล่นมี
+  w.runTimers();
+  const cfg = w.dataFile("config");
+  assert.strictEqual(cfg.autoLockIds.revelio, "Revelio");
+  assert.strictEqual(cfg.autoLockIds.accio, undefined);              // ชื่อหลักถูกอยู่แล้ว ไม่ต้องจำ
+  const lines = p.chat.join("\n");
+  assert.match(lines, /ชื่อปลดล็อกที่เกมรู้จัก: 2\/31/);
+  assert.match(lines, /Revelio: Revelio=locked · ใช้: Revelio/);
+  assert.match(lines, /Lumos: not found/);
+  // แอดมินแก้เองใน config.lockIds ชนะ
+  const w2 = makeWorld({ config: { lockIds: { revelio: "Spell_RevealX" }, autoLockIds: { revelio: "Revelio" } } });
+  const p2 = w2.player(1); w2.clientHandlers["pkskills:hello"](p2);
+  assert.ok(w2.lastApply(p2).lockIds.includes("Spell_RevealX") && !w2.lastApply(p2).lockIds.includes("Revelio"));
+});
+
+test("/skilltest: เกมไม่มี Doors.isUnlocked = บอกตรงๆ · ด่านร่ายเวทปิดอยู่ = ไม่ปลดผ่านระบบล็อก", () => {
+  const w = makeWorld();
+  const p = w.player(1);
+  w.clientHandlers["pkskills:hello"](p);
+  w.fire("chatCommand", p, "/skilltest", "skilltest");
+  w.clientHandlers["pkskills:probe"](p, JSON.stringify({ ok: false, err: "no Doors.isUnlocked" }));
+  w.runTimers();
+  assert.ok(p.chat.some((l) => /ลองชื่อไม่ได้: no Doors.isUnlocked/.test(l)));
+  w.api.setCastGate("X", () => true);
+  w.api.refresh(p);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(w.lastApply(p).logicUnlock)), []);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
