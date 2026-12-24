@@ -114,9 +114,16 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 .pg.endp>*{z-index:1}
 .endp{background:#2a190c radial-gradient(circle,#c9a24e33 1.5px,#0000 2px) 0 0/22px 22px}
 .plate{position:absolute;left:70px;right:70px;top:190px;padding:28px 20px;text-align:center}
-/* v1.12.2 ปกด้านใน: ชื่อตัวละครเจ้าของสมุด + โลโก้ */
-.plate .owner{margin-top:8px;font:700 20px Georgia,"Sarabun",serif;color:#7a4e1c;letter-spacing:.3px;word-break:break-word}
-.elogo{position:absolute;left:50%;top:505px;width:420px;transform:translateX(-50%);pointer-events:none;filter:drop-shadow(0 4px 10px #000c)}
+/* v1.12.2 ปกด้านใน: โลโก้บน · ป้ายกลาง (ชื่อตัวละคร) · คำแนะนำล่าง · เรียงกลางหน้า ห่างเท่ากัน */
+.epx{position:absolute;left:60px;right:60px;top:70px;bottom:70px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.epx .plate{position:static;width:100%;box-sizing:border-box;padding:26px 24px 24px;border-radius:6px;box-shadow:0 6px 18px #000a}
+.epx .exl{font:italic 20px Georgia,serif;color:#6b4a1e}.epx .plate h2{margin:6px 0 0}
+.epx .rule{width:60%;height:1px;margin:14px auto;background:linear-gradient(90deg,#0000,#8a6a3a,#0000)}
+.epx .ofl{font-size:14px;color:#7a5a3a}
+.epx .owner{margin-top:6px;font:700 26px Georgia,"Sarabun",serif;color:#5a3412;word-break:break-word}
+.elogo{width:400px;pointer-events:none;filter:drop-shadow(0 4px 10px #000c)}
+.orn{color:#c9a24e;font-size:15px;letter-spacing:2px;opacity:.85}
+.epx .hint{font-size:13px;color:#d9c08a;opacity:.75;text-align:center}
 /* turning layers */
 .shade{position:absolute;transform-origin:0 0;pointer-events:none}
 .hit{position:absolute;width:96px;height:96px;z-index:50;cursor:grab;transform:translateZ(60px)}
@@ -309,7 +316,7 @@ function historyPage() {
 }
 const PAGES = [
   { cls: "cover", html: () => `<div class="cvwrap"><img class="cvimg core" src="cover_fur.webp" alt="สมุดสัตว์เลี้ยง"></div>` },
-  { cls: "endp", html: () => `<div class="cvwrap m"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="plate paper" style="border-radius:6px;box-shadow:0 6px 18px #000a"><div style="font:italic 20px Georgia,serif;color:#6b4a1e">Ex Libris</div><h2 style="margin-top:10px">สมุดสัตว์วิเศษ</h2><div class="owner">ของ ${esc(D.owner || "นักเรียนฮอกวอตส์")}</div><div class="desc" style="margin:14px auto 0;font-size:15px">จับมุมกระดาษแล้วลากเพื่อพลิกหน้า<br>หรือกดปุ่มลูกศร ← → · Esc ปิดสมุด</div></div><img class="elogo" src="logo_hogwhat.webp" alt="HOGWHAT LEGAZU" draggable="false">` },
+  { cls: "endp", html: () => `<div class="cvwrap m"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="epx"><img class="elogo" src="logo_hogwhat.webp" alt="HOGWHAT LEGAZU" draggable="false"><div class="orn">✦ ━━━━━ ❖ ━━━━━ ✦</div><div class="plate paper"><div class="exl">Ex Libris</div><h2>สมุดสัตว์วิเศษ</h2><div class="rule"></div><div class="ofl">หนังสือเล่มนี้เป็นของ</div><div class="owner">${esc(D.owner || "นักเรียนฮอกวอตส์")}</div></div><div class="orn">✦ ━━━━━ ❖ ━━━━━ ✦</div><div class="hint">จับมุมกระดาษแล้วลากเพื่อพลิกหน้า · ปุ่มลูกศร ← → · Esc ปิดสมุด</div></div>` },
   { cls: "paper", html: mineGrid },
   { cls: "paper", html: eggPage },
   { cls: "paper", html: hatchPage },
