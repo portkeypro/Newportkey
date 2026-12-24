@@ -1,0 +1,14 @@
+{
+  "name": "Portkey_Esc",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "เมนู ESC ของเกม: ปิดแท็บที่ไม่ใช้ (ชุดสวมใส่ กระเป๋า พรสวรรค์ เควสต์ จดหมายนกฮูก สมุดสะสม ความท้าทาย) เหลือแผนที่กับตั้งค่า · /esccheck",
+  "scripts": {
+    "test": "node test/client.test.js && node test/server.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "errorBehavior": "continue"
+  }
+}
