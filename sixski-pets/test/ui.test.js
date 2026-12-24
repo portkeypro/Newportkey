@@ -181,7 +181,9 @@ test("v1.10.0 book.html: หลายตัว (◀ ▶ · กดรูปใน
 });
 test("v1.12.0 book.html: ลากมุมพลิกหน้า · ปกเปิดด้วยรอยเท้า · วงล้อหยุดที่ตัวที่เซิร์ฟสุ่ม · เสียงเกมตั้งไว้ = ไม่เล่นเสียงในสมุด · ปิดเสียงได้", () => {
   const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
-  assert.ok(h.includes('id="paw"') && h.includes('id="prev"') && h.includes('id="next"') && h.includes('id="bx"') && h.includes('id="mute"'));
+  assert.ok(h.includes('id="paw"') && h.includes('id="bx"') && h.includes('id="mute"'));
+  assert.ok(!h.includes('id="prev"') && !h.includes('id="next"') && !h.includes("navb"), "v1.12.1 ไม่มีปุ่ม ◀ ▶ (ลากมุม / ปุ่มลูกศรคีย์บอร์ด)");
+  assert.ok(js.includes("const SIZE = 0.8;") && js.includes("SIZE * Math.min("), "v1.12.1 สมุดเล็กลง");
   assert.ok(js.includes("function spinTo(sp)") && js.includes("REEL[N_] = sp"), "วงล้อหยุดที่ตัวที่เซิร์ฟสุ่มมา");
   assert.ok(js.includes('if (!G("crack"))') && js.includes('if (!G("born"))') && js.includes('if (!G("start"))') && js.includes('if (!G("ready"))'));
   assert.ok(js.includes('"ArrowRight"') && js.includes('"ArrowLeft"') && js.includes("sixski-pets.mute"));
