@@ -12,6 +12,18 @@ body{font-family:MicThai,"Leelawadee UI",Tahoma,sans-serif}
 /* ไอคอนไมค์ มุมขวาล่าง · v1.2.0 อยู่เหนือแถบคาถาของ Portkey_Skills */
 #mic{position:fixed;right:1vw;bottom:11.2vh;display:none;align-items:center;gap:.5em;font-size:clamp(11px,.85vw,18px)}
 #mic.on{display:flex}
+/* v1.3.0 โหมดจัดวาง (/micedit) */
+body.edit{pointer-events:auto;background:rgba(0,0,0,.18)}
+body.edit #mic{display:flex;pointer-events:auto;cursor:move;outline:2px dashed #e9c46a;outline-offset:6px;border-radius:8px}
+#panel{position:fixed;left:50%;top:7vh;transform:translateX(-50%);display:none;flex-direction:column;gap:10px;min-width:320px;padding:14px 16px;border-radius:12px;
+ background:rgba(18,14,9,.94);border:1px solid #6b5a33;color:#f3e3b5;font-size:14px;pointer-events:auto;text-shadow:none}
+body.edit #panel{display:flex}
+#panel b{color:#e9c46a;font-size:15px}
+#panel .row{display:flex;align-items:center;gap:10px}
+#panel input[type=range]{flex:1;accent-color:#e9c46a}
+#panel button{font:600 13px MicThai,"Leelawadee UI",Tahoma,sans-serif;border-radius:8px;border:1px solid #6b5a33;background:#1c1710;color:#f3e3b5;padding:7px 12px;cursor:pointer}
+#panel button.p{background:#e9c46a;color:#1c1710;border-color:#e9c46a}
+#panel small{color:#cbb98a}
 #mic .b{--c:#fff;position:relative;flex:none;width:2.1em;height:2.1em;border-radius:50%;border:2px solid var(--c);background:rgba(0,0,0,.25);
  display:grid;place-items:center;opacity:.75;transition:opacity .15s,box-shadow .15s;filter:drop-shadow(0 0 2px #000)}
 #mic .b svg{width:1.1em;height:1.1em;fill:var(--c)}
@@ -41,8 +53,14 @@ body{font-family:MicThai,"Leelawadee UI",Tahoma,sans-serif}
   <div class="t"><b id="top"></b><span id="sub"></span></div>
 </div>
 <div id="toast"></div>
+<div id="panel">
+  <b>🎙 จัดไอคอนไมค์</b>
+  <small>ลากไอคอนไปวางตรงไหนก็ได้ · Esc = ยกเลิก</small>
+  <div class="row">ขนาด <input type="range" id="scale" min="50" max="200" step="5" value="100"> <span id="scaleV">100%</span></div>
+  <div class="row"><button class="p" id="done">✔ เสร็จ</button><button id="cancel">ยกเลิก</button><button id="def">↩ มุมขวาล่าง</button></div>
+</div>
 <script>
-// Portkey_Mic v1.1.0: ไอคอนไมค์มุมขวาล่าง + ป้ายเด้งตอนเปลี่ยนระยะ (ไม่รับเมาส์)
+// Portkey_Mic v1.3.0: ไอคอนไมค์ (มุมขวาล่าง หรือที่ผู้เล่นจัดเอง /micedit) + ป้ายเด้งตอนเปลี่ยนระยะ · ไม่รับเมาส์ ยกเว้นตอนจัดวาง
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[Portkey_Mic]", n, e); } };
   window.addEventListener("error", (e) => send("m:error", { msg: String(e.message || "page error") }));
@@ -72,9 +90,65 @@ body{font-family:MicThai,"Leelawadee UI",Tahoma,sans-serif}
     el.className = "out show";
     clearTimeout(tt); tt = setTimeout(() => { el.className = "out"; }, 2200);
   }
-  on("m:state", render);
+  // ---------------------------------------------------------------
+  // v1.3.0 ตำแหน่ง/ขนาด { x, y = มุมซ้ายบน (สัดส่วนจอ 0–1), s = 0.5–2 } · null = มุมขวาล่าง
+  // ---------------------------------------------------------------
+  let cur = null, draft = null, editing = false, dirty = false, drag = null;
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+  function applyLayout(l) {
+    const st = $("mic").style;
+    if (l) { st.left = `${l.x * 100}vw`; st.top = `${l.y * 100}vh`; st.right = "auto"; st.bottom = "auto"; st.transformOrigin = "top left"; }
+    else { st.left = ""; st.top = ""; st.right = ""; st.bottom = ""; st.transformOrigin = "bottom right"; }
+    const s = l ? l.s : 1;
+    st.transform = s === 1 ? "" : `scale(${s})`;
+  }
+  function showScale(s) { $("scale").value = String(Math.round(s * 100)); $("scaleV").textContent = `${Math.round(s * 100)}%`; }
+  /** ตำแหน่งตอนนี้บนจอ (ใช้ตอนเริ่มลาก/ย่อขยายจากตำแหน่งเริ่มต้น) */
+  function fromRect(s) {
+    const r = $("mic").getBoundingClientRect(), W = window.innerWidth || 1, H = window.innerHeight || 1;
+    return { x: clamp(r.left / W, 0, 1), y: clamp(r.top / H, 0, 1), s };
+  }
+  function setEdit(d) {
+    editing = !!(d && d.on);
+    if (d && d.layout !== undefined) cur = d.layout || null;
+    draft = cur ? { ...cur } : null; dirty = false; drag = null;
+    document.body.className = editing ? "edit" : "";
+    showScale(draft ? draft.s : 1);
+    applyLayout(draft);
+  }
+  function finish(save) {
+    if (save && dirty) { send("m:layout", draft ? draft : { reset: true }); cur = draft ? { ...draft } : null; }
+    if (!save) applyLayout(cur);
+    editing = false; document.body.className = ""; drag = null;
+    send("m:editDone");
+  }
+  $("mic").addEventListener("pointerdown", (e) => {
+    if (!editing) return;
+    const r = $("mic").getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, w: r.width, h: r.height };
+    if (e.preventDefault) e.preventDefault();
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!editing || !drag) return;
+    const W = window.innerWidth || 1, H = window.innerHeight || 1;
+    const s = draft ? draft.s : Number($("scale").value) / 100 || 1;
+    draft = { x: clamp((e.clientX - drag.dx) / W, 0, Math.max(0, 1 - drag.w / W)), y: clamp((e.clientY - drag.dy) / H, 0, Math.max(0, 1 - drag.h / H)), s };
+    dirty = true; applyLayout(draft);
+  });
+  window.addEventListener("pointerup", () => { drag = null; });
+  $("scale").addEventListener("input", (e) => {
+    const s = clamp(Number(e.target.value) / 100 || 1, 0.5, 2);
+    draft = draft ? { ...draft, s } : fromRect(s);
+    dirty = true; showScale(s); applyLayout(draft);
+  });
+  $("done").addEventListener("click", () => finish(true));
+  $("cancel").addEventListener("click", () => finish(false));
+  $("def").addEventListener("click", () => { draft = null; dirty = true; showScale(1); applyLayout(null); });
+  window.addEventListener("keydown", (e) => { if (editing && e.key === "Escape") finish(false); });
+  on("m:state", (s) => { render(s); if (!s) return; if (!editing) { cur = s.layout || null; applyLayout(cur); } });
+  on("m:edit", setEdit);
   on("m:toast", toast);
-  window.__mic = { render, toast };   // ให้ชุดทดสอบเรียก
+  window.__mic = { render, toast, setEdit, finish, state: () => ({ cur, draft, editing, dirty }) };   // ให้ชุดทดสอบเรียก
   send("m:ready");
 })();
 </script>

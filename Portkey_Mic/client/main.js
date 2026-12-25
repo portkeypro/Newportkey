@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.3.0
+// v1.3.0 /micedit: หน้าไมค์รับเมาส์ ลากไอคอน + แถบย่อขยาย · กดเสร็จ = ส่งตำแหน่งให้เซิร์ฟจำกับตัวละคร
 // v1.1.0 เส้นวงระยะบางลงและจางลง (หนา 1 สีหม่น ทึบ 25%)
 // - ไอคอนไมค์มุมขวาล่าง (ui/mic.html) : จางตอนเงียบ · สว่างมีคลื่นตอนพูด · สีตามระยะ (กระซิบฟ้า ปกติขาว ตะโกนแดง)
 //   ใต้ไอคอน "ปกติ · 15 ม." และป้าย [PgUp] เปลี่ยนระยะ · ถูกใบ้ / ไม่มีไมค์ = ไอคอนเทามีขีดแดง
@@ -10,7 +11,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -23,8 +24,8 @@ const LABEL = "(speaking)";
 const LABEL_COLOR = 0xff9be37a;
 const LABEL_MS = 1500;
 
-let view = null, ready = false, retry = null, hidden = false;
-let state = { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false };
+let view = null, ready = false, retry = null, hidden = false, editing = false;
+let state = { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, layout: null };
 let talkingSelf = false, ringKey = "", warned = false;
 let ringTimer = null, fadeTimer = null;
 const sent = {};
@@ -54,10 +55,16 @@ function ui(name, data, force) {
 function viewState() {
   const t = localTier();
   return { tier: t, meters: meters(t), talking: talkingSelf && !state.muted && hasMic() && voiceOn(), muted: !!state.muted, noMic: !hasMic() || !voiceOn(),
-    key: ringKey ? keyLabel() : "", hidden };
+    key: ringKey ? keyLabel() : "", hidden, layout: state.layout || null };
 }
 function keyLabel() { try { return String(Key.getLabel(ringKey) || "PgUp"); } catch { return "PgUp"; } }
 function pushView(force) { ui("m:state", viewState(), force); }
+function setEdit(on, layout) {
+  editing = !!on;
+  if (view === null) openView();
+  if (view !== null) { try { Web.focusView(view, editing); } catch (e) { err("focusView", e); } }
+  ui("m:edit", { on: editing, layout: layout === undefined ? state.layout || null : layout }, true);
+}
 function openView() {
   if (view !== null) return;
   let id = null;
@@ -72,8 +79,10 @@ function openView() {
   for (const k of Object.keys(sent)) delete sent[k];
   try { Web.focusView(id, false); } catch { /* ไม่เป็นไร */ }
   try {
-    Web.on(id, "m:ready", () => { if (view !== id) return; ready = true; pushView(true); });
+    Web.on(id, "m:ready", () => { if (view !== id) return; ready = true; pushView(true); if (editing) ui("m:edit", { on: true, layout: state.layout || null }, true); });
     Web.on(id, "m:error", (raw) => err("mic page", raw));
+    Web.on(id, "m:layout", (raw) => { const d = parse(raw); if (d) toServer("pkmic:layout", d); });
+    Web.on(id, "m:editDone", () => setEdit(false));
   } catch (e) { err("Web.on", e); }
   setTimeout(() => { if (view === id && !ready) { ready = true; pushView(true); } }, 2000);
 }
@@ -149,13 +158,14 @@ setInterval(() => {
 Events.on("pkmic:state", (raw) => {
   const d = parse(raw); if (!d) return;
   const was = state.muted;
-  state = { tier: [0, 1, 2].includes(d.tier) ? d.tier : state.tier, ranges: d.ranges || state.ranges, muted: !!d.muted };
+  state = { tier: [0, 1, 2].includes(d.tier) ? d.tier : state.tier, ranges: d.ranges || state.ranges, muted: !!d.muted, layout: d.layout || null };
   if (view === null) openView();
   if (d.ring) showRing(localTier());
   if (state.muted !== was) notify(state.muted ? "🔇 แอดมินปิดไมค์ของคุณ" : "🔊 แอดมินเปิดไมค์ให้แล้ว");
   pushView();
   warnOnce();
 });
+Events.on("pkmic:edit", (raw) => { const d = parse(raw) || {}; setEdit(d.on !== false, d.layout === undefined ? undefined : d.layout || null); });
 Events.on("pkmic:self", (raw) => { const d = parse(raw); if (d) setSelf(!!d.on); });
 // ป้ายเหนือหัวคนอื่นที่กำลังพูด: ป้ายอยู่ทีละ 1.5 วินาที ต่ออายุทุก 1 วินาทีระหว่างที่ยังพูด
 // (ถ้าสัญญาณ "หยุดพูด" หายไป ป้ายก็หายเองไม่ค้าง)
