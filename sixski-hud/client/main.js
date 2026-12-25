@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งผู้เล่น)  v3.0.0
+// sixski-hud (ฝั่งผู้เล่น)  v3.0.1
 // - หน้า HUD เต็มจอ โปร่งใส (ui/hud.html) ไม่รับเมาส์ ยกเว้นตอนจัดวาง (/hudedit)
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟให้หักมานา · มานาหมด = ปิดการร่ายไว้ก่อน (Spells.blockCasts)
 // - ซ่อน UI ของเกมเสมอ (ไม่มีสวิตช์) เริ่มทันทีตอนโหลด และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
@@ -204,5 +204,13 @@ Events.on("resourceStop", (name) => {
   closeView();
 });
 
-toServer("sxhud:hello", {});
+// v3.0.1 ขอค่าจากเซิร์ฟ · ข้อความแรกอาจหายตอนเพิ่งโหลด จึงขอซ้ำทุก 3 วินาทีจนกว่าจะได้ (ไม่เกิน 20 ครั้ง)
+let helloN = 0;
+function hello() {
+  if (stopped || conf || helloN >= 20) return;
+  helloN++;
+  toServer("sxhud:hello", {});
+  try { setTimeout(hello, 3000); } catch (e) { noteErr("setTimeout", e); }
+}
+hello();
 })();

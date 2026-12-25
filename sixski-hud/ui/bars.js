@@ -1,4 +1,4 @@
-// sixski-hud v3.0.0: วาดหลอด (พลังชีวิต มานา อาหาร น้ำ) และตราบ้านลงบน canvas
+// sixski-hud v3.0.1: วาดหลอด (พลังชีวิต มานา อาหาร น้ำ) และตราบ้านลงบน canvas
 // ภาพอยู่ใน art/<บ้าน>.js โหลดเฉพาะบ้านของตัวละคร · T = นาฬิกาของความพลิ้ว (วินาที) · amp = ความแรง (0 = ภาพนิ่ง)
 window.SXBARS = (() => {
   const SIZE = { logo: [180, 139], hp: [498, 52], mp: [498, 52], food: [348, 52], water: [348, 52] };
@@ -17,7 +17,7 @@ window.SXBARS = (() => {
     if (window.SXART && window.SXART[h]) decode();
     else {
       const s = document.createElement("script");
-      s.src = `art/${h}.js?v=3.0.0`; s.onload = () => { s.remove(); window.SXART && window.SXART[h] ? decode() : fail("empty file"); }; s.onerror = () => { s.remove(); fail("file not found"); };
+      s.src = `art/${h}.js?v=3.0.1`; s.onload = () => { s.remove(); window.SXART && window.SXART[h] ? decode() : fail("empty file"); }; s.onerror = () => { s.remove(); fail("file not found"); };
       document.head.appendChild(s);
     }
     return null;
@@ -141,8 +141,9 @@ window.SXBARS = (() => {
   const topOf = (i, hs) => CY[i][hs] - 16;
   const FLOW = { hp: "255,150,90", mp: "150,235,255", food: "255,225,130", water: "160,235,255" };
   const numAt = (i, w, hs) => (i === "hp" || i === "mp" ? { x: w - 75, y: topOf(i, hs) + 16.5, fs: 20 } : { x: w - 36, y: 26, fs: 15 });
+  // v3.0.1 เต็ม = สีถึงปลายหลอด (เดิมหยุดก่อนตัวเลข เลือดเต็มแล้วดูเหมือนไม่เต็ม) · ตัวเลขทับบนสี
   function big(c, I, i, hs, W, v, a) {
-    const y = topOf(i, hs), full = Math.max(1, W - 148), T_ = I[`${i}T`], end = hs === "n" ? 60 : 70;
+    const y = topOf(i, hs), full = Math.max(1, W - 40), T_ = I[`${i}T`], end = hs === "n" ? 60 : 70;
     c.drawImage(I[`${i}B`], 20, y, W - 40, 32);
     const w = Math.max(0, full * v + (v > 0 ? a * 1.6 * Math.sin(T * 1.2 + (i === "mp" ? 1 : 0)) : 0)), tip = 9 + a * 1.6 * Math.sin(T * 1.5);
     if (w > 1) {
@@ -174,7 +175,7 @@ window.SXBARS = (() => {
   }
   // ภาพยังไม่มา: หลอดสีล้วน ผู้เล่นยังเห็นค่า
   const PLAIN = { hp: "#b3261e", mp: "#2a62b8", food: "#c98a1b", water: "#2f8fb0" };
-  function plain(c, i, W, v) { const s = i === "food" || i === "water", x = s ? 46 : 20, w = s ? W - 60.6 : W - 148; c.fillStyle = "rgba(12,9,7,.7)"; c.fillRect(x, s ? 16 : 10, W - x - 14, s ? 20 : 32); c.fillStyle = PLAIN[i]; c.fillRect(x, s ? 16 : 10, Math.max(0, w * v), s ? 20 : 32); }
+  function plain(c, i, W, v) { const s = i === "food" || i === "water", x = s ? 46 : 20, w = s ? W - 60.6 : W - 40; c.fillStyle = "rgba(12,9,7,.7)"; c.fillRect(x, s ? 16 : 10, W - x - 14, s ? 20 : 32); c.fillStyle = PLAIN[i]; c.fillRect(x, s ? 16 : 10, Math.max(0, w * v), s ? 20 : 32); }
 
   // o = { house, look, amp, T, pct (0-1), len, scale, dpr, ready }
   function draw(cv, i, o) {

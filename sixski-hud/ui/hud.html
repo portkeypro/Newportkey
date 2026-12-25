@@ -64,9 +64,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาดได้ในกล่องด้านบน (หลอดปรับความยาวได้ด้วย) · "ขนาดทั้งหมด" ย่อขยายทั้งชุดพร้อมกัน · จัดวางนี้ใช้กับแบบ UI ที่เห็นอยู่ อีกแบบจำแยกกัน</div>
   </div>
 </div>
-<script src="bars.js?v=3.0.0"></script>
+<script src="bars.js?v=3.0.1"></script>
 <script>
-// sixski-hud v3.0.0: HUD HOGWHAT หลอดนอนตามบ้าน 2 แบบ (cloth ผ้าพลิ้ว / flame ตราเปลวไฟ) + EXP + ID/Lv + ช่องลัด · จัดวางได้ (/hudedit)
+// sixski-hud v3.0.1: HUD HOGWHAT หลอดนอนตามบ้าน 2 แบบ (cloth ผ้าพลิ้ว / flame ตราเปลวไฟ) + EXP + ID/Lv + ช่องลัด · จัดวางได้ (/hudedit)
 // ภาพของหลอดและตราวาดใน bars.js · ไฟล์นี้ดูแลค่า ตำแหน่ง และการลาก
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[sixski-hud] callEvent", n, e); } };
