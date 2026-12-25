@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// v1.1.0 นักเรียนแต่ละบ้าน (Portkey_Dormitory) · เวลารีเซิร์ฟ + เตือนก่อน 10 นาที (แจ้งอย่างเดียว ไม่ได้รีให้)
 // 🟢 สถานะเซิร์ฟในห้อง Discord ผ่าน Webhook (ไม่ต้องมีบอท)
 // - การ์ด 1 ใบ แก้ใบเดิมทุก 1 นาที: ออนไลน์ / กำลังรีสตาร์ท / ปิดอยู่ · ผู้เล่น · เปิดเมื่อ · อัปเดตล่าสุด
 // - ปุ่ม "เข้าเซิร์ฟ": Discord รับแค่ลิงก์เว็บ จึงเปิดหน้า docs/join (GitHub Pages) แล้วหน้านั้นเปิด arcanemp://
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Status";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -20,6 +21,10 @@ const TICK_MS = 60e3;
 const RESTART_MAX_MS = 15 * 60e3;   // กดแจ้งรีสตาร์ทแล้วไม่ได้ปิดจริง = กลับเป็นออนไลน์เอง
 const ANNOUNCE_MAX_MS = 10 * 60e3;  // ส่ง "เซิร์ฟเปิดแล้ว" ไม่สำเร็จเกินนี้ = เลิกลอง
 const SAME_BOOT_SEC = 60;
+const WARN_MS = 10 * 60e3;          // เตือนก่อนรีเซิร์ฟ
+const LATE_MS = 2 * 60e3;           // เลยเวลาไม่เกินนี้ยังนับว่าถึงรอบ
+const DAY_MS = 86400e3, TH_MS = 7 * 3600e3;   // เวลาไทย (ไม่มีเวลาออมแสง)
+const HOUSES = [["Gryffindor", "🦁 กริฟฟินดอร์"], ["Slytherin", "🐍 สลิธีริน"], ["Ravenclaw", "🦅 เรเวนคลอ"], ["Hufflepuff", "🦡 ฮัฟเฟิลพัฟ"]];
 const JOIN_PAGE = "https://portkeypro.github.io/Newportkey/join/";
 const ICON_URL = "https://raw.githubusercontent.com/portkeypro/Newportkey/main/docs/join/icon.png";
 const URL_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,30}\/[\w-]{20,200}$/;
@@ -36,7 +41,20 @@ function say(p, text) {
   try { Chat.sendToPlayer(p, text, { author: "🟢 สถานะเซิร์ฟ", color: 0x9be37aff }); }
   catch { try { p.sendChat(text); } catch { /* ออกไปแล้ว */ } }
 }
-function playerCount() { try { return [...(PlayerManager.getAll() || [])].filter(Boolean).length; } catch { return 0; } }
+function onlinePlayers() { try { return [...(PlayerManager.getAll() || [])].filter(Boolean); } catch { return []; } }
+const playerCount = () => onlinePlayers().length;
+/** นักเรียนแต่ละบ้านเป็นข้อความ · ไม่มี Portkey_Dormitory = "" · รุ่นเก่ากว่า 0.4.3 = มีแต่จำนวนออนไลน์ */
+function houseText() {
+  let d = null;
+  try { d = Exports.get("Portkey_Dormitory", "api"); } catch { /* ไม่ได้เปิด */ }
+  if (!d || typeof d.houseOf !== "function") return "";
+  const on = {}; let none = 0, all = null;
+  for (const p of onlinePlayers()) { let h = ""; try { h = d.houseOf(p); } catch { /* นับเป็นไม่มีบ้าน */ } if (h) on[h] = (on[h] || 0) + 1; else none++; }
+  try { if (typeof d.houseCounts === "function") all = d.houseCounts(); } catch { /* ใช้แค่ออนไลน์ */ }
+  const lines = HOUSES.map(([h, th]) => `${th} **${on[h] || 0}**${all ? ` / ${Number(all[h]) || 0}` : ""}`);
+  if (none) lines.push(`🎩 ยังไม่มีบ้าน **${none}**`);
+  return lines.join("\n");
+}
 
 // ---------------------------------------------------------------------
 // ไฟล์
@@ -76,12 +94,31 @@ function cleanName(v) {
   const s = String(v || "").replace(/[\u0000-\u001f`*_~|<>@\\]/g, "").trim().slice(0, 60);
   return s && !/discord|clyde/i.test(s) ? s : null;
 }
+/** "6:00, 18.00" → ["06:00", "18:00"] เรียงแล้ว · ว่าง = [] · ผิด = null */
+function cleanTimes(v) {
+  const out = new Set();
+  for (const s of (Array.isArray(v) ? v : String(v == null ? "" : v).split(/[\s,]+/)).map(String).filter(Boolean)) {
+    const m = /^(\d{1,2})[:.](\d{2})$/.exec(s);
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+    out.add(`${m[1].padStart(2, "0")}:${m[2]}`);
+  }
+  return out.size > 8 ? null : [...out].sort();
+}
+/** รอบรีเซิร์ฟแรกที่เวลา >= from (ms) หรือ 0 = ไม่มี */
+function slotAfter(from) {
+  const day = Math.floor((from + TH_MS) / DAY_MS) * DAY_MS - TH_MS;
+  const at = config.times.map((t) => day + (Number(t.slice(0, 2)) * 60 + Number(t.slice(3))) * 60e3);
+  return at.length ? at.find((t) => t >= from) || at[0] + DAY_MS : 0;
+}
+const clockTH = (ms) => new Date(ms + TH_MS).toISOString().slice(11, 16);
 const rawCfg = readJson(path.join(DATA_DIR, "config.json"));
 const config = {
   url: URL_RE.test(String(rawCfg.url || "")) ? rawCfg.url : "",
   address: cleanAddress(rawCfg.address) || "",
   name: cleanName(rawCfg.name) || "Portkey",
   card: rawCfg.card !== false, players: rawCfg.players !== false, announce: rawCfg.announce !== false,
+  houses: rawCfg.houses !== false, warn: rawCfg.warn !== false,
+  times: (rawCfg.times === undefined ? null : cleanTimes(rawCfg.times)) || ["06:00", "18:00"],
 };
 const rawState = readJson(path.join(DATA_DIR, "state.json"));
 const idOf = (v) => (/^\d{5,30}$/.test(String(v || "")) ? String(v) : "");
@@ -89,6 +126,8 @@ const state = {
   cardId: idOf(rawState.cardId), openId: idOf(rawState.openId),
   boot: Number(rawState.boot) || 0, restartAt: Number(rawState.restartAt) || 0,
   announceUntil: Number(rawState.announceUntil) || 0,
+  warnId: idOf(rawState.warnId), warnDue: Number(rawState.warnDue) || 0,         // รอบที่ยังต้องส่งเตือนใน Discord
+  warned: Number(rawState.warned) || 0, passed: Number(rawState.passed) || 0,    // รอบที่เตือนแล้ว / ถึงเวลาแล้ว
 };
 const saveConfig = () => writeJson("config.json", config);
 const saveState = () => writeJson("state.json", state);
@@ -131,6 +170,9 @@ function buildCard(mode) {
   if (config.players) fields.push({ name: "ผู้เล่น", value: on ? `${playerCount()} / ${MAX}` : "-", inline: true });
   if (on) fields.push({ name: "เปิดเมื่อ", value: `<t:${bootSec()}:R>`, inline: true });
   fields.push({ name: "อัปเดตล่าสุด", value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true });
+  const houses = on && config.houses ? houseText() : "";
+  if (houses) fields.push({ name: "นักเรียนแต่ละบ้าน (ออนไลน์ / ทั้งหมด)", value: houses });
+  if (on && config.times.length) fields.push({ name: `🔁 รีเซิร์ฟทุกวัน ${config.times.map((t) => `${t} น.`).join(" และ ")}`, value: `รอบถัดไป <t:${slotAfter(Date.now() + 1) / 1000}:R>` });
   return {
     content: "",
     embeds: [{ title, color, description: text() + (link && plainLink ? `\n\n**[🎮 เข้าเซิร์ฟ](${link})**` : ""), thumbnail: { url: ICON_URL }, fields }],
@@ -172,7 +214,7 @@ function queue(fn) {
   chain = p;
   return p.then((ok) => { refreshPage(); return ok; });
 }
-let stopping = false;
+let started = false, stopping = false;
 function modeNow() {
   if (state.restartAt && Date.now() - state.restartAt > RESTART_MAX_MS) { state.restartAt = 0; saveState(); }
   return state.restartAt ? "restart" : stopping ? "off" : "on";
@@ -191,9 +233,37 @@ function sync(ms) {
         await dropMessage(config.url, old);
       }
     }
+    if (!stopping && state.warnDue) {
+      const slot = state.warnDue;
+      if (!config.warn || Date.now() >= slot) { state.warnDue = 0; saveState(); }
+      else if (!fail) {
+        const old = state.warnId;
+        const r = await call("POST", `${config.url}?wait=true`, { ...who(), content: `🔁 เซิร์ฟจะรีเวลา ${clockTH(slot)} น. (<t:${slot / 1000}:R>) เตรียมออกจากเกมได้เลย`, allowed_mentions: { parse: [] } });
+        state.warnId = idOf(r.id); state.warnDue = 0; saveState(); did = true;
+        await dropMessage(config.url, old);
+      }
+    }
     if (fail) throw fail;
     return did;
   });
+}
+
+/** เรียกทุก 10 วินาที: เตือนก่อนรีเซิร์ฟ และเปลี่ยนการ์ดเป็น 🟡 ตอนถึงเวลา */
+function checkSchedule() {
+  if (!started || !config.times.length) return;
+  const now = Date.now(), next = slotAfter(now + 1), last = slotAfter(now - LATE_MS);
+  let changed = false;
+  if (config.warn && next - now <= WARN_MS && state.warned !== next) {
+    state.warned = next; state.warnDue = config.url ? next : 0; changed = true;
+    const text = `🔁 เซิร์ฟจะรีเวลา ${clockTH(next)} น. (ในอีก ${Math.ceil((next - now) / 60e3)} นาที) เตรียมออกจากเกมได้เลย`;
+    for (const p of onlinePlayers()) say(p, text);
+  }
+  // เซิร์ฟที่เพิ่งเปิดไม่ถึง 10 นาที = รีไปก่อนเวลาแล้ว ไม่ต้องขึ้น 🟡
+  if (last <= now && state.passed !== last) {
+    state.passed = last; changed = true;
+    if (process.uptime() * 1000 > WARN_MS) state.restartAt = now;
+  }
+  if (changed) { saveState(); sync(); }
 }
 
 // ---------------------------------------------------------------------
@@ -203,10 +273,11 @@ const err = (msg) => ({ error: msg });
 function pageState() {
   return { set: !!config.url, url: maskUrl(config.url), address: config.address, name: config.name,
     card: config.card, players: config.players, announce: config.announce, openText: OPEN_TEXT,
+    houses: config.houses, dorm: !!houseText(), warn: config.warn, times: config.times.join(", "),
     restarting: modeNow() === "restart", plainLink, online: playerCount(), max: MAX, stat: { ...stat } };
 }
 function apply(actor, detail) { if (!saveConfig()) return err("บันทึกไฟล์ไม่ได้ ดูใน console"); log(actor, detail); sync(); return null; }
-const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด" };
+const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด", houses: "นักเรียนแต่ละบ้าน", warn: "เตือนก่อนรีเซิร์ฟ" };
 const ADMIN = {
   url(actor, d) {
     const v = String(d.url || "").trim();
@@ -214,8 +285,8 @@ const ADMIN = {
     if (v === config.url) return v ? "ใช้ลิงก์นี้อยู่แล้ว" : null;
     // สลับลิงก์ในคิว: งานที่ค้างอยู่ต้องจบกับห้องเดิมก่อน แล้วลบของเก่าในห้องเดิม
     queue(async () => {
-      await dropMessage(config.url, state.cardId); await dropMessage(config.url, state.openId);
-      state.cardId = ""; state.openId = ""; saveState();
+      await dropMessage(config.url, state.cardId); await dropMessage(config.url, state.openId); await dropMessage(config.url, state.warnId);
+      state.cardId = ""; state.openId = ""; state.warnId = ""; saveState();
       config.url = v; saveConfig();
       plainLink = false; waitUntil = 0; stat.lastErr = ""; stat.lastOk = 0;
       return false;
@@ -235,6 +306,12 @@ const ADMIN = {
     // ชื่อคนส่งของข้อความเดิมแก้ไม่ได้ ต้องลบแล้วส่งใบใหม่
     queue(async () => { const id = state.cardId; state.cardId = ""; saveState(); await dropMessage(config.url, id); return false; });
     return apply(actor, { msg: `ชื่อใน Discord: ${v}` }) || `ใช้ชื่อ ${v} แล้ว`;
+  },
+  times(actor, d) {
+    const v = cleanTimes(d.times);
+    if (!v) return err("เวลาไม่ถูกต้อง ใส่แบบ 06:00, 18:00 (ไม่เกิน 8 เวลา)");
+    config.times = v; state.warnDue = 0; saveState();
+    return apply(actor, { msg: `เวลารีเซิร์ฟ: ${v.join(", ") || "ไม่มี"}` }) || (v.length ? `ตั้งเวลารีเซิร์ฟเป็น ${v.join(", ")} แล้ว` : "เอาเวลารีเซิร์ฟออกแล้ว");
   },
   toggle(actor, d) {
     if (!Object.hasOwn(TOGGLES, d.key)) return null;
@@ -284,6 +361,7 @@ Events.on("chatCommand", (player, message, command) => {
   if (!can(player)) return say(player, "คำสั่งนี้สำหรับแอดมินที่ตั้งค่าสถานะ Discord ได้");
   say(player, `Portkey_Status v${VERSION} · ลิงก์ Webhook ${config.url ? "✅" : "❌ ยังไม่ได้ใส่"} · การ์ด ${config.card ? "✅ เปิด" : "ปิด"} · ผู้เล่น ${playerCount()} / ${MAX}`);
   say(player, `ปุ่มเข้าเซิร์ฟ: ${config.address ? `✅ ${config.address}${plainLink ? " (Discord ไม่รับปุ่ม ใช้ลิงก์ในการ์ดแทน)" : ""}` : "❌ ยังไม่ได้ใส่ไอพี"}`);
+  say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(slotAfter(Date.now() + 1))} น. · เตือน ${config.warn ? "✅" : "ปิด"}` : "ไม่ได้ตั้งเวลา"}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
 Events.on("consoleCommand", (cmd) => {
@@ -294,7 +372,7 @@ Events.on("consoleCommand", (cmd) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, tick = null, retry = null;
+let tick = null, clockTick = null, retry = null;
 function stopRetry() { if (retry) { clearInterval(retry); retry = null; } }
 function startRetry() {
   stopRetry();
@@ -307,10 +385,12 @@ function startUp() {
   const boot = bootSec();
   if (Math.abs(boot - state.boot) > SAME_BOOT_SEC) {   // เซิร์ฟเปิดใหม่จริง ไม่ใช่แค่ restart resource
     if (state.boot) state.announceUntil = Date.now() + ANNOUNCE_MAX_MS;   // ติดตั้งครั้งแรกไม่ต้องประกาศ
-    state.boot = boot; state.restartAt = 0; saveState();
+    state.boot = boot; state.restartAt = 0; state.warnDue = 0; saveState();
+    queue(async () => { const id = state.warnId; if (!id) return false; state.warnId = ""; saveState(); await dropMessage(config.url, id); return false; });
   }
   if (!registerWithAdmin()) startRetry();
   tick = setInterval(() => sync(), TICK_MS);
+  clockTick = setInterval(checkSchedule, 10e3);
   sync();
   console.log(`[${RES}] v${VERSION} ready · webhook ${config.url ? "set" : "not set (Home menu)"} · admin page ${adminOk ? "ok" : "waiting"}`);
 }
@@ -323,7 +403,7 @@ Events.on("resourceStop", (name) => {
   if (name === HOST) { adminOk = false; if (started) startRetry(); return undefined; }
   if (name !== RES || !started) return undefined;
   started = false; stopping = true;
-  stopRetry(); clearInterval(tick);
+  stopRetry(); clearInterval(tick); clearInterval(clockTick);
   try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   return sync(4000);   // คืน promise ให้เซิร์ฟรอส่งการ์ดสีแดงเสร็จ (ถ้าเซิร์ฟรอ)
 });
@@ -331,4 +411,4 @@ Events.on("resourceStop", (name) => {
 try { Exports.register("api", { version: VERSION, mode: modeNow }); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
 
 // ให้ชุดทดสอบเรียกใช้ (ในเกมไม่มีผล)
-if (typeof module === "object" && module && module.exports) module.exports = { cleanAddress, cleanName, config, state, stat, startUp, sync, idle: () => chain };
+if (typeof module === "object" && module && module.exports) module.exports = { cleanAddress, cleanName, cleanTimes, config, state, stat, startUp, sync, idle: () => chain };

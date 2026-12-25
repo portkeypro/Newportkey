@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.4.2";
+const VERSION = "0.4.3";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -945,6 +945,8 @@ const api = {
   houses: HOUSES.slice(),
   /** บ้านจากการคัดสรร: "Gryffindor" | "Slytherin" | "Ravenclaw" | "Hufflepuff" | "" (ยังไม่มีบ้าน) */
   houseOf(player) { try { return currentHouse(player); } catch { return ""; } },
+  /** v0.4.3 นักเรียนที่คัดสรรแล้วทั้งหมด (รวมคนออฟไลน์) ต่อบ้าน { Gryffindor: 12, ... } */
+  houseCounts() { const o = {}; for (const h of HOUSES) o[h] = 0; for (const r of Object.values(records)) if (r && HOUSES.includes(r.house)) o[r.house]++; return o; },
   label(house) { return HOUSE_TH[house] || "ยังไม่มีบ้าน"; },
   /** วันเวลาที่ได้บ้าน (ms) หรือ 0 */
   sortedAt(player) { try { const r = records[accKey(player)]; return r ? Number(r.at) || 0 : 0; } catch { return 0; } },
