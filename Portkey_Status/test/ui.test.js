@@ -17,7 +17,7 @@ const types = { ".html": "text/html", ".js": "application/javascript", ".css": "
   await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => window.sent.push([n, p ? JSON.parse(p) : null]); });
   await page.goto("http://sx.test/ui/index.html");
   const fire = (n, d) => page.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: x })), [n, d]);
-  const D = { set: true, url: "…/webhooks/1234…/abcd…", address: "203.0.113.10", name: "<b>Portkey", card: true, players: true, announce: false, openText: "🟢 เซิร์ฟเปิดแล้ว", restarting: false, online: 3, max: 32, stat: { lastOk: Date.now(), lastErr: "" } };
+  const D = { set: true, url: "…/webhooks/1234…/abcd…", address: "203.0.113.10", name: "<b>Portkey", card: true, players: true, announce: false, houses: true, dorm: true, warn: true, times: "06:00, 18:00", openText: "🟢 เซิร์ฟเปิดแล้ว", restarting: false, online: 3, max: 32, stat: { lastOk: Date.now(), lastErr: "" } };
   const data = (d) => fire("ui:data", { kind: "ext", data: { id: "dcstatus", data: d } });
   await fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [], exts: [{ id: "dcstatus", script: "/Portkey_Status/ui/admin-page.js" }], menu: { items: [{ id: "dcstatus", kind: "page", page: "dcstatus", name: "สถานะ Discord", ranks: [] }], shortcuts: {} } });
   await page.waitForTimeout(300); await page.evaluate(() => go("dcstatus"));
@@ -29,9 +29,11 @@ const types = { ".html": "text/html", ".js": "application/javascript", ".css": "
   await data(D);
   ok("ชื่อถูก escape", (await page.textContent("#content")).includes("<b>Portkey"));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "menu.png") });
-  await btn("toggle").nth(2).click(); ok("สวิตช์ส่งค่าใหม่", /"key":"announce","on":true/.test(await last()));
+  await btn("toggle").nth(3).click(); ok("สวิตช์ส่งค่าใหม่", /"key":"announce","on":true/.test(await last()));
   await btn("restart").click(); ok("แจ้งรีสตาร์ท", /"t":"restart".*"on":true/.test(await last()));
   await data({ ...D, restarting: true }); ok("กำลังแจ้งอยู่ = ปุ่มยกเลิก", (await btn("restart").textContent()).includes("ยกเลิก"));
+  await btn("times").click(); ok("ช่องเวลามีค่าเดิม", (await page.inputValue("#ask-in")) === "06:00, 18:00");
+  await page.fill("#ask-in", "07:00"); await page.click("#sheet [data-ok]"); ok("ส่งเวลาใหม่", /"times":"07:00"/.test(await last()));
   await btn("address").click(); ok("ช่องไอพีมีค่าเดิม", (await page.inputValue("#ask-in")) === "203.0.113.10");
   await page.fill("#ask-in", "play.example.com:28015"); await page.click("#sheet [data-ok]");
   ok("ส่งไอพีใหม่", /"address":"play\.example\.com:28015"/.test(await last()));

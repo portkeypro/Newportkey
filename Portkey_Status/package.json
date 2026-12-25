@@ -1,8 +1,8 @@
 {
   "name": "Portkey_Status",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Portkey",
-  "description": "🟢 สถานะเซิร์ฟใน Discord: การ์ดออนไลน์ / กำลังรีสตาร์ท / ปิดอยู่ จำนวนผู้เล่น ปุ่มเข้าเซิร์ฟ และข้อความตอนเซิร์ฟเปิด · ตั้งค่าในเมนู Home › สถานะ Discord (ต้องมี sixski-admin 1.9.1+) · /statuscheck",
+  "description": "🟢 สถานะเซิร์ฟใน Discord: การ์ดออนไลน์ / กำลังรีสตาร์ท / ปิดอยู่ จำนวนผู้เล่น นักเรียนแต่ละบ้าน ปุ่มเข้าเซิร์ฟ เวลารีเซิร์ฟ ข้อความเตือนก่อนรีและตอนเซิร์ฟเปิด · ตั้งค่าในเมนู Home › สถานะ Discord (ต้องมี sixski-admin 1.9.1+) · /statuscheck",
   "scripts": {
     "test": "node test/server.test.js && node test/ui.test.js"
   },

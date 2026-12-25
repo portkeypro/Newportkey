@@ -37,7 +37,8 @@ global.PlayerManager = { getAll: () => players };
 global.Chat = { sendToPlayer: (p, t) => chat.push(t) };
 const host = { registerPerms: (r, l) => l.forEach(([k]) => perms.add(`${r}.${k}`)), registerPage: (d) => { pages.set(d.id, d); return true; }, unregisterPage: (id) => pages.delete(id),
   can: (p, k) => !!p.admin && perms.has(k), log() {}, refreshPage() {}, notify: (p, m, ok) => notes.push([m, ok]) };
-global.Exports = { register() {}, get: (n) => (n === "sixski-admin" && hostUp ? host : null) };
+let dorm = null;
+global.Exports = { register() {}, get: (n) => (n === "sixski-admin" && hostUp ? host : n === "Portkey_Dormitory" ? dorm : null) };
 const boss = { id: 1, admin: true }, kid = { id: 2 };
 
 let ROOT, S;
@@ -53,7 +54,7 @@ async function fresh(cfg) {
   ROOT = fs.mkdtempSync(path.join(os.tmpdir(), "pkstatus-")); process.env.PKSTATUS_ROOT = ROOT;
   fs.writeFileSync(path.join(ROOT, "server.json"), JSON.stringify({ maxplayers: 48 }));
   if (cfg) { fs.mkdirSync(path.join(ROOT, "data", "Portkey_Status"), { recursive: true }); fs.writeFileSync(path.join(ROOT, "data", "Portkey_Status", "config.json"), JSON.stringify(cfg)); }
-  msgs = new Map(); reqs = []; mode = "ok"; gate = null; players = []; hostUp = true; chat.length = 0; notes.length = 0;
+  msgs = new Map(); reqs = []; mode = "ok"; gate = null; players = []; hostUp = true; dorm = null; chat.length = 0; notes.length = 0;
   await load();
 }
 const act = async (t, d, p = boss) => { const r = pages.get("dcstatus").act(p, t, d); await S.idle(); await S.idle(); await Promise.resolve(); return r; };
@@ -158,6 +159,55 @@ test("ทดสอบส่ง แจ้งผลแอดมิน", async () =
 test("เปิดก่อน sixski-admin ก็ลงหน้าเมนูให้เองทีหลัง", async () => {
   await fresh(cfg); hostUp = false; fire("resourceStop", "sixski-admin"); pages.clear(); hostUp = true;
   intervals.filter((t) => t.ms === 2000).forEach((t) => t.f()); assert.ok(pages.has("dcstatus")); assert.ok(!intervals.some((t) => t.ms === 2000));
+});
+
+// ---- v1.1.0 ----
+const at = (hhmm, day = 26) => Date.parse(`2026-12-${day}T${hhmm}:00+07:00`);
+const sched = async () => { intervals.filter((t) => t.ms === 10000).forEach((t) => t.f()); await S.idle(); };
+const warns = () => [...msgs.values()].filter((m) => /เซิร์ฟจะรี/.test(m.content || ""));
+const RE = "🔁 รีเซิร์ฟทุกวัน 06:00 น. และ 18:00 น.";
+test("นักเรียนแต่ละบ้าน: ออนไลน์ / ทั้งหมด · หอพักรุ่นเก่ามีแต่ออนไลน์ · ไม่มีหอพัก = ไม่แสดง · ปิดได้", async () => {
+  await fresh(cfg); const N = "นักเรียนแต่ละบ้าน (ออนไลน์ / ทั้งหมด)"; assert.strictEqual(field(N), undefined);
+  players = [boss, kid, { id: 3 }]; dorm = { houseOf: (p) => (p.id === 3 ? "" : "Slytherin"), houseCounts: () => ({ Gryffindor: 5, Slytherin: 7, Ravenclaw: 0, Hufflepuff: 1 }) };
+  await tick(); assert.strictEqual(field(N), "🦁 กริฟฟินดอร์ **0** / 5\n🐍 สลิธีริน **2** / 7\n🦅 เรเวนคลอ **0** / 0\n🦡 ฮัฟเฟิลพัฟ **0** / 1\n🎩 ยังไม่มีบ้าน **1**");
+  delete dorm.houseCounts; await tick(); assert.match(field(N), /สลิธีริน \*\*2\*\*\n/);
+  await act("toggle", { key: "houses", on: false }); assert.strictEqual(field(N), undefined);
+});
+test("รอบถัดไปตามเวลาไทย ข้ามวันได้", async () => {
+  clock = at("05:40"); up = 40000; await fresh(cfg); assert.strictEqual(field(RE), `รอบถัดไป <t:${at("06:00") / 1000}:R>`);
+  clock = at("06:00"); await tick(); assert.strictEqual(field(RE), `รอบถัดไป <t:${at("18:00") / 1000}:R>`);
+  clock = at("23:30"); await tick(); assert.strictEqual(field(RE), `รอบถัดไป <t:${at("06:00", 27) / 1000}:R>`);
+});
+test("เตือนก่อน 10 นาทีครั้งเดียว ทั้ง Discord และแชทเกม → ถึงเวลาเหลือง → เปิดใหม่เขียว ลบข้อความเตือน", async () => {
+  clock = at("05:49"); up = 40000; await fresh(cfg); players = [boss, kid];
+  await sched(); assert.strictEqual(warns().length, 0);
+  for (let i = 0; i < 9; i++) { advance(60); await sched(); await tick(); }
+  assert.strictEqual(warns().length, 1); assert.strictEqual(chat.length, 2); assert.match(chat[0], /06:00 น\. \(ในอีก 10 นาที\)/); assert.match(title(), /ออนไลน์/);
+  clock = at("06:00") + 5000; await sched(); assert.match(title(), /กำลังรีสตาร์ท/);
+  await stop(); clock += 60000; up = 3; await load(); await sched();
+  assert.match(title(), /ออนไลน์/); assert.strictEqual(warns().length, 0); assert.strictEqual(openMsgs().length, 1); assert.strictEqual(cards().length, 1);
+});
+test("ถึงเวลาแต่ไม่มีใครรี: 15 นาทีกลับเป็นเขียว · รอบเย็นเตือนอีก", async () => {
+  clock = at("06:00") + 1000; up = 40000; await fresh(cfg); await sched(); assert.match(title(), /กำลังรีสตาร์ท/);
+  for (let i = 0; i < 16; i++) { advance(60); await sched(); await tick(); } assert.match(title(), /ออนไลน์/);
+  clock = at("17:52"); await sched(); assert.strictEqual(warns().length, 1);
+});
+test("รีไปก่อนเวลาแล้ว (เปิดใหม่ 05:55): ถึง 06:00 ไม่ขึ้นเหลือง", async () => {
+  clock = at("05:55"); up = 5; await fresh(cfg); clock = at("06:00") + 1000; up = 306; await sched(); assert.match(title(), /ออนไลน์/);
+});
+test("เน็ตล่มตอนเตือน: ส่งทีหลังถ้ายังไม่ถึงเวลา แชทเกมไม่ซ้ำ · เลยเวลาแล้วไม่ส่ง", async () => {
+  clock = at("17:51"); up = 40000; await fresh(cfg); players = [kid]; mode = "down"; await sched(); mode = "ok"; advance(60); await sched(); await tick();
+  assert.strictEqual(warns().length, 1); assert.strictEqual(chat.length, 1);
+  clock = at("17:51"); await fresh(cfg); mode = "down"; await sched(); clock = at("18:01"); mode = "ok"; await tick(); assert.strictEqual(warns().length, 0);
+});
+test("ตั้งเวลา / ปิดเตือน / ไม่ใส่ลิงก์ก็ยังเตือนในเกม", async () => {
+  clock = at("11:55"); up = 40000; await fresh(cfg); players = [kid];
+  for (const t of ["25:00", "6", "06:60", "abc"]) assert.ok((await act("times", { times: t })).error, t);
+  assert.deepStrictEqual(S.cleanTimes("18.00, 6:00 06:00"), ["06:00", "18:00"]);
+  await act("toggle", { key: "warn", on: false }); await act("times", { times: "12:00" }); await sched(); assert.strictEqual(chat.length + warns().length, 0);
+  await act("times", { times: "" }); await sched(); assert.ok(!cards()[0].embeds[0].fields.some((f) => /รีเซิร์ฟ/.test(f.name)));
+  await load(); assert.deepStrictEqual(S.config.times, [], "เว้นว่างแล้วต้องไม่กลับเป็นค่าเริ่มต้น");
+  clock = at("05:55"); await fresh(); players = [kid]; await sched(); assert.strictEqual(chat.length, 1); assert.strictEqual(reqs.length, 0);
 });
 
 (async () => {
