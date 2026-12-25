@@ -57,6 +57,14 @@ const conf = (hud) => ({ version: "2.0.0", hud: { pos: "bc", scale: 100, showId:
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test("v3.0.1 asks again until the server settings arrive, then stops", () => {
+  const n = (c) => c.toServer.filter((x) => x[0] === "sxhud:hello").length;
+  const c = makeClient(); assert.strictEqual(n(c), 1);
+  c.runTimeouts(); c.runTimeouts(); assert.strictEqual(n(c), 3, "asks again");
+  c.server("sxhud:conf", conf()); c.runTimeouts(); c.runTimeouts(); assert.strictEqual(n(c), 3, "stops after conf");
+  const d = makeClient(); for (let i = 0; i < 50; i++) d.runTimeouts(); assert.strictEqual(n(d), 20, "gives up after 20");
+});
+
 test("says hello on start", () => {
   const c = makeClient();
   assert.deepStrictEqual(c.toServer[0], ["sxhud:hello", {}]);

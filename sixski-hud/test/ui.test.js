@@ -30,7 +30,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 
   const rects = () => page.evaluate(() => [...document.querySelectorAll(".el")].map((e) => e.getBoundingClientRect()).map((b) => ({ x: b.x, y: b.y, w: b.width, h: b.height })));
   // จุดกลางหลอดที่สัดส่วน f ของช่อง: สว่าง = มีค่า · มืด = ว่าง
-  const lit = (id, f) => page.evaluate(([n, f]) => { const c = document.querySelectorAll(".el")[n].querySelector("canvas"), W = c.width, d = c.getContext("2d").getImageData(Math.round(W * (0.045 + f * 0.68)), Math.round(c.height * 0.35), 6, Math.round(c.height * 0.3)).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2]; return t / (d.length / 4); }, [{ hp: 1, mp: 2 }[id], f]);
+  const lit = (id, f) => page.evaluate(([n, f]) => { const c = document.querySelectorAll(".el")[n].querySelector("canvas"), W = c.width, d = c.getContext("2d").getImageData(Math.round(W * (0.045 + f * 0.91)), Math.round(c.height * 0.35), 6, Math.round(c.height * 0.3)).data; let t = 0; for (let i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2]; return t / (d.length / 4); }, [{ hp: 1, mp: 2 }[id], f]);
   const pic = (n) => page.evaluate((n) => document.querySelectorAll(".el")[n].querySelector("canvas").toDataURL(), n);
   const lastLayout = async () => (await sent()).filter((s) => s[0] === "v:layout").pop()[1];
 
@@ -51,6 +51,16 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     const low = await lit("hp", 0.6);
     assert.ok(low < full * 0.6, `10%: ${full} -> ${low}`);
     await emit("v:state", s(72)); await page.waitForTimeout(1200);
+  });
+  await check("v3.0.1 full = colour reaches the end, half = half of the bar", async () => {
+    const s = (cur) => ({ name: "Harry", id: 7, house: "Gryffindor", hp: { cur, max: 585 }, mp: { cur, max: 585 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
+    await emit("v:state", s(0)); await page.waitForTimeout(1200);
+    const dark = { hp: await lit("hp", 0.93), mp: await lit("mp", 0.93) }, mid = await lit("hp", 0.56);
+    await emit("v:state", s(585)); await page.waitForTimeout(1200);
+    for (const id of ["hp", "mp"]) assert.ok(await lit(id, 0.93) > dark[id] * 1.5, `${id} full reaches the end: ${dark[id]} -> ${await lit(id, 0.93)}`);
+    await emit("v:state", s(292)); await page.waitForTimeout(1200);
+    assert.ok(await lit("hp", 0.44) > mid * 1.5 && await lit("hp", 0.56) < mid * 1.3, "half");
+    await emit("v:state", { ...s(0), hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 } }); await page.waitForTimeout(1200);
   });
   await check("bars and logo sway; motion off = still picture and no drawing", async () => {
     const all = async () => [await pic(0), await pic(1), await pic(2), await pic(4)];
