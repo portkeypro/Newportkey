@@ -838,7 +838,8 @@ $("content").addEventListener("click", (e) => {
   if (d.secon) { if (el.disabled) return; return emit("secOn", { kind: d.secon, on: !el.classList.contains("on") }); }
   if (d.secw) return emit("secWatch", { patch: { on: !el.classList.contains("on") } });
   if (d.sec) return secPick(d.sec);
-  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : d.hdsw === "deathDown" ? { starve: { deathDown: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", deathDown: "ตายทุกแบบแล้วล้มรอ", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
+  if (d.hdlook) { if (S.hudCfg && S.hudCfg.cfg && S.hudCfg.cfg.hud.look === d.hdlook) return; return emit("hdSet", { patch: { hud: { look: d.hdlook } }, what: `แบบ UI: ${HUD_LOOKS[d.hdlook][0]}` }); }
+  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : d.hdsw === "deathDown" ? { starve: { deathDown: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", deathDown: "ตายทุกแบบแล้วล้มรอ", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", sway: "หลอดและโลโก้พลิ้วไหว", showLabel: "ชื่อเหนือหลอด", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
   if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: d.ndsw === "freeConsume" ? "กินฟรีด้วยคำสั่ง" : "หยุดลดตอนออฟไลน์" });
@@ -895,6 +896,12 @@ $("content").addEventListener("input", (e) => e.target.classList && e.target.cla
 // v1.12.0 ช่องค้นหาสิทธิ์ · Esc = ล้างคำค้น
 $("content").addEventListener("input", (e) => { if (e.target.id === "perm-q") { S.permQ = e.target.value; applyPermFilter(); } });
 $("content").addEventListener("keydown", (e) => { if (e.target.id === "perm-q" && e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; S.permQ = ""; applyPermFilter(); } });
+// v1.15.0 แถบความแรง / ความเร็วของ HUD: ลากดูตัวเลข ปล่อยแล้วบันทึก
+$("content").addEventListener("input", (e) => { if (e.target.dataset && e.target.dataset.hdrange) e.target.nextElementSibling.textContent = `${e.target.value}%`; });
+$("content").addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.hdrange; if (!k) return;
+  emit("hdSet", { patch: { hud: { [k]: Number(e.target.value) } }, what: `${k === "swayAmp" ? "ความแรงของความพลิ้ว" : "ความเร็วของความพลิ้ว"} ${e.target.value}%` });
+});
 // v1.11.5 ช่องในตารางเลือด / มานา: พิมพ์แล้วกด Enter หรือคลิกที่อื่น = บันทึก · ลบให้ว่าง = กลับไปไล่ระดับ
 $("content").addEventListener("change", (e) => { const el = e.target; if (el && el.dataset && el.dataset.lvcell) lvtCell(el); });
 $("content").addEventListener("keydown", (e) => {
@@ -952,6 +959,18 @@ function shortcutBtn(d) {
 // v1.7.0 สถานะตัวละคร: มานา + HUD (sixski-hud)
 // ---------------------------------------------------------------------
 function renderNeedsCfg() { return RENDER._needs(); }
+// v1.15.0 🎨 แบบ UI บนจอผู้เล่น (sixski-hud v3.0.0)
+const HUD_LOOKS = { cloth: ["แบบที่ 1 ผ้าพลิ้ว", "โลโก้ HOGWHAT ประจำบ้าน ผ้าและปีกไหว", "hud-look-1.webp"], flame: ["แบบที่ 2 ตราเปลวไฟ", "โล่ประจำบ้าน มีเปลวไฟสีบ้านล้อมรอบ", "hud-look-2.webp"] };
+function hudLookRows(u) {
+  const head = `<div class="sec h">🎨 แบบ UI บนจอผู้เล่น</div>`;
+  if (!("look" in u)) return [head, row("", `<span class="ic">⚠️</span>`, "ต้องใช้ sixski-hud v3.0.0 ขึ้นไป", "อัปเดตแล้ว restart sixski-hud", "", false)];
+  const slide = (k, ic, a) => row("", `<span class="ic">${ic}</span>`, a, "", `<input type="range" class="hdr" id="hd-${k}" data-hdrange="${k}" data-keep="no" aria-label="${a}" min="20" max="250" step="5" value="${u[k]}" ${u.sway ? "" : "disabled"}><span class="v hdrv">${u[k]}%</span>`, false);
+  return [head, `<div class="sec">กดเลือกแบบ ทุกคนในเซิร์ฟเปลี่ยนตามทันที · แต่ละแบบจำตำแหน่งของตัวเอง</div>`,
+    `<div class="uis">${Object.entries(HUD_LOOKS).map(([k, [name, sub, pic]]) => `<button class="uic${u.look === k ? " on" : ""}" data-hdlook="${k}" aria-pressed="${u.look === k}"><img src="${pic}?v=1.15.0" alt=""><span>${name}<i>ใช้อยู่</i></span><small>${sub}</small></button>`).join("")}</div>`,
+    row("", `<span class="ic">🌊</span>`, "หลอดและโลโก้พลิ้วไหว", "ปิด = ภาพนิ่งทุกคน · ผู้เล่นที่เครื่องไม่แรงปิดเฉพาะตัวเองได้ด้วย /hudsway", sw(u.sway, 'data-hdsw="sway"'), false),
+    slide("swayAmp", "💪", "ความแรง"), slide("swaySpeed", "⏱", "ความเร็ว"),
+    row("", `<span class="ic">🔤</span>`, "แสดงชื่อเหนือหลอด", "", sw(u.showLabel, 'data-hdsw="showLabel"'), false)];
+}
 function renderHudCfg() {
   const h = S.hudCfg;
   if (!h) return `<div class="empty">กำลังโหลด…</div>`;
@@ -974,10 +993,11 @@ function renderHudCfg() {
     row('data-hd="unblockAt"', `<span class="ic">🔓</span>`, "ร่ายได้อีกครั้งเมื่อฟื้นถึง", "", `<span class="v">${m.unblockAt}</span><span class="ch">›</span>`),
     ...regenRows(h.cfg.regen),
     ...starveRows(h.cfg.starve),
+    ...hudLookRows(u),
     `<div class="sec h">🖥 HUD บนจอผู้เล่น</div><div class="sec">ID · เลือด · มานา · อาหาร · น้ำ · พื้นหลังใส · ผู้เล่นกด H ซ่อน/แสดง</div>`,
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
-    row('data-hd="scale"', `<span class="ic">🔍</span>`, "ขนาด", "100% = กว้างประมาณ 420px บนจอ 1920", `<span class="v">${u.scale}%</span><span class="ch">›</span>`),
-    row('data-hd="labelPct"', `<span class="ic">🔤</span>`, "ขนาดชื่อใต้หลอด", "เลือด · มานา · อาหาร · น้ำ (sixski-hud 2.4.0)", `<span class="v">${u.labelPct || 200}%</span><span class="ch">›</span>`),
+    row('data-hd="scale"', `<span class="ic">🔍</span>`, "ขนาด", "100% = ขนาดปกติ · ย่อขยายทั้งชุด", `<span class="v">${u.scale}%</span><span class="ch">›</span>`),
+    row('data-hd="labelPct"', `<span class="ic">🔤</span>`, "ขนาดชื่อเหนือหลอด", "พลังชีวิต · มานา · อาหาร · น้ำ", `<span class="v">${u.labelPct || 100}%</span><span class="ch">›</span>`),
     ...("hotFadeSec" in u ? [row('data-hd="hotFadeSec"', `<span class="ic">⏳</span>`, "แถบช่องลัดจางหายหลังใช้", "Ctrl+1–5 โชว์ตอนกดใช้ แล้วจางหายเมื่อครบเวลา (sixski-hud 2.5.2)", `<span class="v">${u.hotFadeSec === 0 ? "โชว์ตลอด" : `${u.hotFadeSec == null ? 5 : u.hotFadeSec} วิ`}</span><span class="ch">›</span>`)] : []), // v1.10.1 (sixski-hud 2.5.2)
     row("", `<span class="ic">🪪</span>`, "แสดง ID + ชื่อ บน HUD", "ป้ายมุมบนซ้ายของจอ", sw(u.showId !== false, 'data-hdsw="showId"'), false),
     // v1.9.6: ค่าจัดวางเริ่มต้นของทุกคน (sixski-hud v2.2.6 · ตั้งในเกมด้วย /hudsetdefault)
@@ -1107,7 +1127,7 @@ function hudPick(k) {
     <div class="fl">หรือกำหนดเอง (% ของจอ · มุมซ้ายบนของ HUD)</div><div class="r2"><input id="px-in" class="in" placeholder="x %" value="${u.x}" /><input id="py-in" class="in" placeholder="y %" value="${u.y}" /></div><div class="ba"><button class="btn p" data-ok>ใช้ค่ากำหนดเอง${u.pos === "custom" ? " ✓" : ""}</button></div>`,
     (v) => { if (v != null) return emit("hdSet", { patch: { hud: { pos: v } }, what: "ตำแหน่ง HUD" }); const x = Number($("px-in").value), y = Number($("py-in").value); if (!(x >= 0 && x <= 100)) { $("px-in").classList.add("bad"); return false; } if (!(y >= 0 && y <= 100)) { $("py-in").classList.add("bad"); return false; } emit("hdSet", { patch: { hud: { pos: "custom", x, y } }, what: `ตำแหน่ง HUD x ${x}% y ${y}%` }); });
   if (k === "hotFadeSec") return pickList("แถบช่องลัดจางหายหลังใช้", [[0, "โชว์ตลอด"], ...[2, 3, 5, 8, 10, 15, 20, 30, 60].map((v) => [v, `${v} วินาที`])], u.hotFadeSec == null ? 5 : u.hotFadeSec, (v) => emit("hdSet", { patch: { hud: { hotFadeSec: Number(v) } }, what: Number(v) ? `แถบช่องลัดจางหายหลังใช้ ${v} วินาที` : "แถบช่องลัดโชว์ตลอด" }));
-  if (k === "labelPct") return pickList("ขนาดชื่อใต้หลอด", [100, 125, 150, 175, 200, 250, 300].map((v) => [v, `${v}%`]), u.labelPct || 200, (v) => emit("hdSet", { patch: { hud: { labelPct: Number(v) } }, what: `ขนาดชื่อใต้หลอด ${v}%` }));
+  if (k === "labelPct") return pickList("ขนาดชื่อเหนือหลอด", [50, 75, 100, 125, 150, 200, 250, 300].map((v) => [v, `${v}%`]), u.labelPct || 100, (v) => emit("hdSet", { patch: { hud: { labelPct: Number(v) } }, what: `ขนาดชื่อเหนือหลอด ${v}%` }));
   if (k === "scale") return pickList("ขนาด HUD", [70, 80, 90, 100, 110, 120, 140, 160].map((v) => [v, `${v}%`]), u.scale, (v) => emit("hdSet", { patch: { hud: { scale: Number(v) } }, what: `ขนาด HUD ${v}%` }));
 }
 function hudSpellPick(sp) {
