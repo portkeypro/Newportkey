@@ -33,6 +33,11 @@ let chromium; try { ({ chromium } = require("playwright")); } catch { console.lo
   assert.ok(await p.evaluate(() => document.getElementById("bar").getBoundingClientRect().bottom <= innerHeight && document.getElementById("chat").getBoundingClientRect().right <= innerWidth));
   await p.keyboard.press("Enter"); assert.deepStrictEqual((await calls("c:send")).pop(), { text: "test!", mode: "me", range: 2 }); ok("กดปุ่มโหมด/ระยะแล้วพิมพ์ต่อได้ · Enter ส่ง");
   await emit("c:closed"); await emit("c:open"); assert.strictEqual(await p.inputValue("#in"), ""); await p.keyboard.press("Enter"); await p.keyboard.press("Escape"); assert.strictEqual((await calls("c:close")).length, 2); ok("Enter ว่าง / Esc = ปิด");
+  await emit("c:closed"); await emit("c:open"); await p.clock.runFor(300); await p.evaluate(() => { window.calls = []; });
+  const ty = async () => (await calls("c:typing")).map((x) => x.on);
+  await p.keyboard.type("/weartest x"); assert.deepStrictEqual(await ty(), []); await p.fill("#in", "/me "); assert.deepStrictEqual(await ty(), []);
+  await p.keyboard.type("hi"); assert.deepStrictEqual(await ty(), [true]); await p.clock.runFor(2100); await p.keyboard.type("a"); assert.deepStrictEqual(await ty(), [true, true]);
+  await p.clock.runFor(5100); assert.deepStrictEqual(await ty(), [true, true, false]); await p.keyboard.type("b"); await p.fill("#in", ""); assert.deepStrictEqual(await ty(), [true, true, false, true, false]); ok("กำลังพิมพ์: คำสั่งอื่นไม่นับ · บอกซ้ำทุก 2 วิ · หยุด 5 วิ / ลบหมด = เลิก");
   for (let i = 0; i < 130; i++) await emit("c:line", { mode: "say", name: "a", text: `บรรทัด ${i}` });
   const s = () => p.evaluate(() => { const l = document.getElementById("log"); return { n: l.children.length, gap: l.scrollHeight - l.scrollTop - l.clientHeight, bar: document.getElementById("bar").getBoundingClientRect().bottom, h: innerHeight }; });
   let r = await s(); assert.strictEqual(r.n, 100); assert.ok(r.gap < 3); assert.ok(r.bar <= r.h, "ปุ่มไม่ตกขอบ");

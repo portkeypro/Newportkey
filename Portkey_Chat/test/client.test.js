@@ -52,6 +52,12 @@ test("ส่ง: ข้อความใช้โหมดที่เลือ
   assert.strictEqual(send({ text: "/meow", mode: "me", range: 0 }), undefined); assert.strictEqual(g.chat.sent[1], "/meow");
   assert.strictEqual(send({ text: "  ", mode: "me", range: 0 }), undefined); assert.strictEqual(g.v.focus, false);
 });
+test("กำลังพิมพ์: ส่งต่อให้เซิร์ฟ · ปิด/ส่งแล้วบอกเลิกครั้งเดียว · ช่องปิดอยู่ไม่ส่ง", () => {
+  const g = start(); const t = () => g.server.filter((s) => s[0].startsWith("pkchat:") && /typing|say/.test(s[0])).map((s) => (s[0] === "pkchat:say" ? "say" : s[1].on));
+  g.v.h["c:typing"]('{"on":true}'); assert.deepStrictEqual(t(), []);
+  g.press("t"); g.v.h["c:close"](); assert.deepStrictEqual(t(), []);
+  g.press("t"); g.v.h["c:typing"]('{"on":true}'); g.v.h["c:send"](JSON.stringify({ text: "hi", mode: "say", range: 1 })); assert.deepStrictEqual(t(), [true, false, "say"]);
+});
 test("ไม่แสดงคนเข้า/ออก แต่คำตอบคำสั่ง ประกาศ และผู้เล่นที่พิมพ์ประโยคนั้นยังขึ้น", () => {
   const g = start(); const n = () => g.v.sent.filter((s) => s[0] === "c:line").length;
   g.fire("chatMessage", { author: "", text: "Player sixski666 has left the session!", color: 0 });

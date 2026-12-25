@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Chat (ฝั่งผู้เล่น)  v1.1.0
 // - กด T เปิดช่องพิมพ์ · Enter ส่ง · Esc ปิด (ในหน้า ui/chat.html)
 // - ซ่อนแชทของเกม แล้ววาดกล่องของเราเองซ้ายบน · ไม่แสดงข้อความคนเข้า/ออกเซิร์ฟ
 // - /me /do /ooc และข้อความธรรมดา ส่งให้เซิร์ฟของ resource นี้ · คำสั่ง / อื่นส่งเข้าเกมตามเดิม
@@ -10,7 +10,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Chat";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const UI_URL = `fw://resources/${RES}/ui/chat.html`;
 const FONT = "PortkeyChat";
 const Z = 60;
@@ -22,7 +22,7 @@ const MAX_WAITING = 60;
 let view = null, ready = false, broken = false, tries = 0;
 let open = false, ackTimer = null, hidden = false, openKey = "t", fontOk = false;
 let config = { mode: "say", range: 1, ranges: [1.5, 10, 20] };
-let screen = "";
+let screen = "", typing = false;
 const waiting = [];   // ข้อความที่มาก่อนหน้าโหลดเสร็จ
 
 function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
@@ -79,6 +79,7 @@ function createView() {
     });
     Web.on(id, "c:opened", () => { clearTimeout(ackTimer); ackTimer = null; });
     Web.on(id, "c:close", () => { if (view === id) closeInput(); });
+    Web.on(id, "c:typing", (raw) => { if (view === id && open) setTyping(!!(parse(raw) || {}).on); });
     Web.on(id, "c:pick", (raw) => { if (view === id) pick(parse(raw)); });
     Web.on(id, "c:send", (raw) => { if (view !== id) return; const d = parse(raw) || {}; pick(d); closeInput(); submit(String(d.text || "")); });
     Web.on(id, "c:error", (raw) => err("chat page", raw));
@@ -93,6 +94,12 @@ function line(l) {
 // ---------------------------------------------------------------------
 // เปิด / ปิดช่องพิมพ์
 // ---------------------------------------------------------------------
+// v1.1.0 กำลังพิมพ์ (จุด 3 จุดบนหัว) · หน้าแชทบอกซ้ำทุก 2 วินาทีระหว่างที่ยังพิมพ์
+function setTyping(on) {
+  if (!on && !typing) return;
+  typing = on;
+  toServer("pkchat:typing", { on });
+}
 function openInput() {
   if (broken || !ready || open) return;
   open = true;
@@ -108,6 +115,7 @@ function closeInput() {
   clearTimeout(ackTimer); ackTimer = null;
   if (!open) return;
   open = false;
+  setTyping(false);
   try { Web.focusView(view, false); } catch { /* ไม่เป็นไร */ }
   ui("c:closed", {});
   local("portkey:chatOpen", false);
