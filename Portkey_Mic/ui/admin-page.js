@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic v1.7.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.8.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
 //   v1.6.0 แบบ "ม่านควันสีตามวง" (ค่าเริ่มต้น) + แถบ ความสูงม่าน / ความเข้มม่าน · ช่องควันของเกมโชว์เฉพาะแบบที่ใช้ควันของเกม
 //   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
@@ -68,9 +68,9 @@
       ${sl("seconds", "โชว์นาน", 0.5, L.seconds, (v) => `${v} วิ`)}
       <div class="mic-row sel"><span>สีเส้นวง</span><select id="mic-l-color"><option value="tier"${L.color !== "grey" ? " selected" : ""}>ตามระยะ (ฟ้า / ขาว / แดง)</option><option value="grey"${L.color === "grey" ? " selected" : ""}>เทาขาว</option></select></div>
       <div class="mic-row sel"><span>แบบควัน</span><select id="mic-l-smoke">${styles}</select></div>
-      ${L.smoke === "veil" ? `${sl("strength", "ความเข้มม่าน", 0.05, L.strength, (v) => `${Math.round(v * 100)}%`)}
+      ${(L.smoke === "veil" || L.smoke === "soft") ? `${sl("strength", "ความเข้มม่าน", 0.05, L.strength, (v) => `${Math.round(v * 100)}%`)}
       ${sl("height", "ความสูงม่าน", 0.1, L.height, (v) => `${v} ม.`)}` : NAMES.map((n, i) => `<div class="mic-row sel"><span>ควัน${n}</span><select id="mic-l-fx${i}" data-search="1">${fxOptions(((L.fxs || [])[i]) || "", i)}</select></div>`).join("")}
-      ${sl("size", L.smoke === "veil" ? "ความหนาริ้ว" : "ขนาดควัน", 0.1, L.size, (v) => `×${v}`)}
+      ${sl("size", (L.smoke === "veil" || L.smoke === "soft") ? "ความหนาริ้ว" : "ขนาดควัน", 0.1, L.size, (v) => `×${v}`)}
       ${sl("lift", "ความสูงควัน", 5, L.lift, (v) => `${v > 0 ? "+" : ""}${v} ซม.`)}
       <div class="mic-row sel"><span>ลองระยะ</span><select id="mic-l-tier">${NAMES.map((n, i) => `<option value="${i}"${i === pvTier ? " selected" : ""}>${n} ${fmt(X.ranges[KEYS[i]] || 0)}</option>`).join("")}</select></div>
       <div class="mic-acts"><button class="btn" data-mic="preview">▶ ลองดู (ปิดเมนูแล้วดูรอบตัว)</button><button class="btn p" data-mic="lookSave">💾 บันทึก${dirty ? " *" : ""}</button><button class="btn" data-mic="lookReset">↩ ค่าเริ่มต้น</button></div>

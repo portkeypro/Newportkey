@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.7.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.8.0
+// v1.8.0 ม่านควันนุ่ม: แปลงขอบวงเป็นตำแหน่งบนจอ (Camera.worldToScreen) ให้หน้าเว็บวาดควันเบลอแบบตัวอย่าง
 // v1.7.0 ควันอัตโนมัติลอง Steam Puff / Steam (ควันขาวที่ resource อื่นใช้แล้วขึ้นจริง) ก่อน · ความสูง 0 ไม่จมพื้น · ส่งคลังเอฟเฟกต์ให้เซิร์ฟเมื่อขอ
 // v1.6.0 "ม่านควันสีตามวง" (ค่าเริ่มต้น): ริ้วควันตั้งโปร่งแสงรอบขอบวง ค่อยๆ ลอยขึ้นแล้วจาง สีตรงกับเส้นวง
 //        วาดด้วย Shapes (เส้นโปร่งแสง ระบายสีได้ เห็นเครื่องเดียว เดินตามตัว) แทนควันของเกม
@@ -18,7 +19,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -29,10 +30,12 @@ const RING_THICK = 1;
 // ชื่อปุ่ม [ ที่เกมอาจใช้ (ลองทีละชื่อ) · ผูกไม่ได้เลย = ใช้ PgUp แบบเดิม
 const KEY_NAMES = ["leftbracket", "[", "lbracket", "bracketleft", "openbracket", "left_bracket"];
 const KEY_FALLBACK = ["pageup", "pgup", "prior", "page_up"];
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 0.8 };
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 0.8 };
 // v1.6.0 สีริ้วควัน (สว่างกว่าเส้นวงนิดหน่อย ให้เห็นชัด) กระซิบฟ้า · ปกติขาว · ตะโกนแดง
 const VEIL_COLORS = [{ r: 0.45, g: 0.68, b: 1 }, { r: 0.9, g: 0.9, b: 0.9 }, { r: 1, g: 0.38, b: 0.28 }];
 const VEIL_GREY = { r: 0.75, g: 0.75, b: 0.75 };
+// v1.8.0 ม่านควันนุ่ม: จุดบนขอบวง ≤48 · ส่งตำแหน่งบนจอให้หน้าเว็บทุก 33 มิลลิวินาที (~30 ครั้ง/วิ) · ห่างกัน 1.2 ม.
+const SOFT_MAX = 48, SOFT_STEP_MS = 33, SOFT_SPACING = 1.2;
 const VEIL_MAX = 48, VEIL_STEP_MS = 80, VEIL_LIFE_MS = 1600, VEIL_SPACING = 0.8;   // ริ้วสูงสุด · ขยับทุก 80 มิลลิวินาที · ริ้วหนึ่งอยู่ 1.6 วิ · ห่างกัน 0.8 ม.
 // คำบอกสีในชื่อเอฟเฟกต์ของแต่ละระยะ (กระซิบ ฟ้า · ปกติ ขาว · ตะโกน แดงส้ม)
 const TIER_WORDS = [["blue", "ice", "frost", "frozen", "cold", "glacius", "aqua", "cyan"], ["white", "steam", "mist", "fog", "vapor", "vapour", "cloud"], ["red", "ember", "embers", "orange", "fire", "flame", "incendio", "lava", "heat"]];
@@ -127,6 +130,7 @@ function clearRing() {
   try { Shapes.destroy(RING_KEY); } catch { /* ไม่มี */ }
   clearSmoke();
   clearVeil();
+  clearSoft();
 }
 /** วาดวง (+ ควัน) · L = หน้าตาที่ใช้ (ไม่ส่ง = ของเซิร์ฟ · ปุ่มลองดูของแอดมินส่งค่าที่ยังไม่บันทึกมา) */
 function showRing(t, L) {
@@ -144,7 +148,7 @@ function showRing(t, L) {
       line = true;
     } catch (e) { err("Shapes.create", e); }
   }
-  const smoke = L.smoke === "veil" ? startVeil(m, L, t, ms) : spawnSmoke(m, L, t);
+  const smoke = L.smoke === "soft" ? startSoft(m, L, t, ms) : L.smoke === "veil" ? startVeil(m, L, t, ms) : spawnSmoke(m, L, t);
   if (!line && !smoke) return false;
   ringTimer = setTimeout(() => {
     clearSmoke();
@@ -159,6 +163,59 @@ function showRing(t, L) {
     };
     fade();
   }, ms);
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// v1.8.0 ม่านควันนุ่ม (แบบตัวอย่าง): เกมวาดควันฟุ้งไม่ได้ → แปลงจุดขอบวงในโลกเป็นตำแหน่งบนจอ (Camera.worldToScreen)
+//   แล้วให้หน้าเว็บของไอคอนไมค์วาดริ้วควันเบลอตรงนั้น · ติดตัวผู้เล่น ตามกล้อง · วาดบนจอ = ลอยทับกำแพงได้
+// ---------------------------------------------------------------------
+let soft = null;   // { timer, born }
+function clearSoft() {
+  if (!soft) return;
+  clearTimeout(soft.timer);
+  soft = null;
+  ui("m:smoke", { on: false }, true);
+}
+function toScreen(x, y, z) {
+  let p = null;
+  try { p = Camera.worldToScreen(typeof Vector3 === "function" ? new Vector3(x, y, z) : { x, y, z }); } catch { p = null; }
+  return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? p : null;
+}
+const r4 = (n) => Math.round(n * 10000) / 10000;
+function startSoft(m, L, t, ms) {
+  if (typeof Camera !== "object" || !Camera || typeof Camera.worldToScreen !== "function") { err("soft smoke", "Camera.worldToScreen not found"); return false; }
+  if (view === null || !ready) return false;
+  const r = m * 100;
+  const n = Math.min(SOFT_MAX, Math.max(8, Math.round((2 * Math.PI * m) / SOFT_SPACING)));
+  const H = Math.max(30, (Number(L.height) || LOOK_DEFAULTS.height) * 100 * (m < 3 ? 0.6 : 1));   // กระซิบวงเล็ก ม่านเตี้ยลง
+  const lift = Number.isFinite(Number(L.lift)) ? Number(L.lift) : LOOK_DEFAULTS.lift;
+  const strength = Math.min(1.5, Math.max(0.1, Number(L.strength) || LOOK_DEFAULTS.strength));
+  const size = Math.min(2.5, Math.max(0.3, Number(L.size) || 1));
+  const c = veilColor(t, L);
+  const rgb = [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)];
+  const s = { timer: null, born: Date.now(), shown: 0 };
+  soft = s;
+  const step = () => {
+    if (soft !== s) return;
+    const el = Date.now() - s.born;
+    if (el >= ms) { clearSoft(); return; }
+    let pos = null;
+    try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
+    if (pos && Number.isFinite(pos.x)) {
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, x = pos.x + Math.cos(a) * r, y = pos.y + Math.sin(a) * r, z = pos.z + lift;
+        const b = toScreen(x, y, z), top = b ? toScreen(x, y, z + H) : null;
+        pts.push(b && top ? [r4(b.x), r4(b.y), r4(top.x), r4(top.y)] : null);
+      }
+      s.shown = pts.filter(Boolean).length;
+      const fade = el > ms - RING_FADE_MS ? Math.max(0, (ms - el) / RING_FADE_MS) : 1;
+      ui("m:smoke", { on: true, pts, rgb, a: strength, size, fade: r4(fade) }, true);
+    }
+    s.timer = setTimeout(step, SOFT_STEP_MS);
+  };
+  step();
   return true;
 }
 
@@ -406,8 +463,10 @@ Events.on("pkmic:talk", (raw) => {
 Events.on("pkmic:check", () => {
   toServer("pkmic:report", { hasMic: hasMic(), enabled: voiceOn(), mode: v("getTransmitMode") || "pushToTalk", ptt: v("getPushToTalkKey") || "v",
     ringKey: ringKey ? keyLabel() : "", view: view !== null, tier: localTier(), talking: talkingSelf,
-    smoke: state.look.smoke === "veil" || SMOKE[state.look.smoke] ? state.look.smoke : "none", fxName: state.look.smoke === "veil" ? "" : lastFx.name, fxOk: state.look.smoke === "veil" ? !!veil || null : lastFx.ok,
-    fxMade: lastFx.made || 0, fxTried: lastFx.tried || 0, fxCount: catalog().length });
+    smoke: state.look.smoke === "veil" || state.look.smoke === "soft" || SMOKE[state.look.smoke] ? state.look.smoke : "none",
+    fxName: state.look.smoke === "veil" || state.look.smoke === "soft" ? "" : lastFx.name,
+    fxOk: state.look.smoke === "veil" ? !!veil || null : state.look.smoke === "soft" ? (typeof Camera === "object" && Camera && typeof Camera.worldToScreen === "function") : lastFx.ok,
+    fxMade: state.look.smoke === "soft" ? 0 : lastFx.made || 0, fxTried: state.look.smoke === "soft" ? 0 : lastFx.tried || 0, fxCount: catalog().length });
 });
 
 function warnOnce() {

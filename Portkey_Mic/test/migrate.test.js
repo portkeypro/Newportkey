@@ -15,8 +15,9 @@ global.Exports = { register() {}, get: () => null };
 const S = require("../server/main.js");
 let pass = 0;
 function test(name, fn) { fn(); pass++; process.stdout.write(`ok - ${name}\n`); }
-test("ม่านรูปทรง (ค่าเดิม) → ม่านควันของเกม · ความสูง 0 · ขนาด 1.5 · ควันที่เลือกไว้ยังจำไว้", () => {
-  assert.strictEqual(S.config.look.smoke, "curtain");
+test("ม่านรูปทรง (ค่าเดิม) → v1.7.0 ความสูง 0 · ขนาด 1.5 → v1.8.0 ม่านควันนุ่ม · ควันที่เลือกไว้ยังจำไว้", () => {
+  assert.strictEqual(S.config.look.smoke, "soft");
+  assert.strictEqual(S.config.smokeV18, true);
   assert.deepStrictEqual([S.config.look.lift, S.config.look.size], [0, 1.5]);
   assert.strictEqual(S.config.smokeV17, true);
   assert.deepStrictEqual(S.config.look.fxs, ["/Game/VFX/A.A", "/Game/VFX/A.A", "/Game/VFX/A.A"]);
@@ -25,6 +26,6 @@ test("ย้ายแล้วครั้งเดียว: แอดมิน
   S.setLook({ ...S.look(), smoke: "veil", lift: -85 }, null);
   assert.strictEqual(S.config.look.smoke, "veil");
   assert.strictEqual(S.config.look.lift, -85);
-  assert.strictEqual(S.config.smokeV17, true);
+  assert.strictEqual(S.config.smokeV18, true);
 });
 console.info(`\n${pass} passed`);

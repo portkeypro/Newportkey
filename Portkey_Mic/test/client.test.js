@@ -26,6 +26,11 @@ global.Fx = { catalog: () => [{ category: "fire", items: [{ name: "Torch", path:
   spawn: (p, x, y, z, o) => { if (FXC.fail || FXC.bad.has(p)) return 0; const h = FXC.next++; FXC.live.set(h, p); FXC.spawned.push({ p, x, y, z, o }); return h; },
   destroy: (h) => FXC.live.delete(h) };
 global.LocalPlayer = { getPosition: () => ({ x: 1000, y: 2000, z: 300 }) };
+// v1.8.0 กล้องจำลอง: มองลงจากด้านบน · จุดหลังตัวละคร (y < 1950) อยู่นอกจอ = null
+const CAM = { calls: 0, off: false };
+global.Vector3 = function (x, y, z) { this.x = x; this.y = y; this.z = z; };
+global.Camera = { worldToScreen: (p) => { CAM.calls++; if (CAM.off) throw new Error("no camera"); if (!(p instanceof global.Vector3)) throw new Error("need Vector3"); if (p.y < 1950) return null;
+  return { x: 0.5 + (p.x - 1000) / 8000, y: 0.6 + (p.y - 2000) / 16000 - (p.z - 300) / 4000 }; } };
 const web = { created: [], emits: [], on: new Map() };
 const focus = [];
 global.Web = { getScreenSize: () => ({ width: 1920, height: 1080 }), createView: (url, o) => { web.created.push([url, o]); return 7; }, focusView: (id, on) => focus.push(on),
@@ -53,7 +58,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.7.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.8.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -122,7 +127,8 @@ test("/miccheck: ส่งค่าจากเครื่องให้เซ
   fire("pkmic:check", {});
   const r = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
   assert.deepStrictEqual({ hasMic: r.hasMic, enabled: r.enabled, mode: r.mode, ptt: r.ptt, ringKey: r.ringKey, view: r.view }, { hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "[", view: true });
-  assert.strictEqual(r.smoke, "curtain", "v1.7.0 ค่าเริ่มต้น = ม่านควันของเกม (ควันขาว)");
+  assert.strictEqual(r.smoke, "soft", "v1.8.0 ค่าเริ่มต้น = ม่านควันนุ่ม (แบบตัวอย่าง)");
+  assert.strictEqual(r.fxOk, true, "เกมมี Camera.worldToScreen");
   assert.strictEqual(r.fxCount, 7, "บอกว่าเครื่องนี้เห็นคลังควันกี่แบบ");
 });
 test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลากเสร็จส่งตำแหน่งให้เซิร์ฟ → ปิดรับเมาส์", () => {
@@ -254,5 +260,49 @@ test("v1.7.0 เซิร์ฟขอรายชื่อควัน (pkmic:ne
   const d = toServer.filter((x) => x[0] === "pkmic:fxlist").pop()[1];
   assert.ok(Array.isArray(d.list) && d.list.length === 7);
   assert.ok(d.list.some((x) => x.path === "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" && x.cat === "smoke"));
+});
+test("v1.8.0 ม่านควันนุ่ม (ค่าเริ่มต้น): ส่งตำแหน่งขอบวงบนจอให้หน้าเว็บ ~30 ครั้ง/วิ · สีตามระยะ · จางแล้วปิด · ไม่ใช้ควัน/รูปทรงของเกม", () => {
+  const smokes = () => web.emits.filter((e) => e[0] === "m:smoke");
+  for (const [tier, rgb] of [[0, [115, 173, 255]], [1, [230, 230, 230]], [2, [255, 97, 71]]]) {
+    web.emits.length = 0; FXC.spawned.length = 0; VC.tier = tier;
+    const veilBefore = [...shapes.keys()].filter((k) => k.startsWith("pkmic:veil:")).length;
+    fire("pkmic:state", { tier, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true, look: { smoke: "soft", seconds: 3 } });
+    const first = smokes()[0][1];
+    assert.strictEqual(first.on, true);
+    assert.deepStrictEqual(first.rgb, rgb, `สีระยะ ${tier}`);
+    const m = [1.5, 10, 20][tier], n = Math.min(48, Math.max(8, Math.round((2 * Math.PI * m) / 1.2)));
+    assert.strictEqual(first.pts.length, n, "จุดบนขอบวง ≤48");
+    assert.ok(first.pts.some((p) => p === null) && first.pts.some((p) => Array.isArray(p)), "จุดหลังกล้อง = null · จุดหน้ากล้องมีตำแหน่ง");
+    const p = first.pts.find(Boolean);
+    assert.ok(p[3] < p[1], "ยอดม่านอยู่สูงกว่าฐานบนจอ");
+    assert.strictEqual(FXC.spawned.length, 0, "ไม่ใช้ควันของเกม");
+    assert.strictEqual([...shapes.keys()].filter((k) => k.startsWith("pkmic:veil:")).length, veilBefore, "ไม่ใช้รูปทรงของเกม");
+    const t = timers; timers = []; t.forEach((f) => f());
+    assert.ok(smokes().length >= 2 && smokes().every((e) => e[1].on), "ส่งต่อเนื่อง");
+    flush();
+    assert.deepStrictEqual(smokes().pop()[1], { on: false }, "หมดเวลา = ปิดควัน");
+  }
+});
+test("v1.8.0 ม่านควันนุ่ม: ติดตัวผู้เล่น (เดินแล้วจุดบนจอเลื่อนตาม) · เกมไม่มีกล้อง = ยังมีเส้นวง และ /miccheck บอก", () => {
+  web.emits.length = 0; VC.tier = 1;
+  const realPos = LocalPlayer.getPosition;
+  fire("pkmic:preview", { tier: 1, look: { smoke: "soft", line: true } });
+  const a = web.emits.filter((e) => e[0] === "m:smoke")[0][1].pts.find(Boolean);
+  LocalPlayer.getPosition = () => ({ x: 1400, y: 2000, z: 300 });
+  const t = timers; timers = []; t.forEach((f) => f());
+  const b = web.emits.filter((e) => e[0] === "m:smoke").pop()[1].pts.find(Boolean);
+  assert.ok(b[0] > a[0], "เดินไปทางขวา ควันเลื่อนตาม");
+  LocalPlayer.getPosition = realPos; flush();
+  const realCam = global.Camera; global.Camera = undefined; web.emits.length = 0;
+  fire("pkmic:preview", { tier: 1, look: { smoke: "soft", line: true } });
+  assert.ok(shapes.has("pkmic:ring"), "ยังมีเส้นวง");
+  assert.ok(!web.emits.some((e) => e[0] === "m:smoke" && e[1].on));
+  fire("pkmic:check", {});
+  assert.strictEqual(toServer.filter((x) => x[0] === "pkmic:report").pop()[1].fxOk, false);
+  global.Camera = realCam; flush();
+  CAM.off = true; web.emits.length = 0;
+  fire("pkmic:preview", { tier: 1, look: { smoke: "soft" } });
+  assert.ok(web.emits.filter((e) => e[0] === "m:smoke" && e[1].on).every((e) => e[1].pts.every((p) => p === null)), "กล้องพัง = ไม่มีจุด ไม่ค้าง");
+  CAM.off = false; flush();
 });
 console.info(`\n${pass} passed`);

@@ -8,6 +8,11 @@ const html = fs.readFileSync(path.join(__dirname, "..", "ui", "mic.html"), "utf8
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const els = {};
 const elListen = new Map();
+// v1.8.0 แคนวาสจำลอง (ม่านควันนุ่ม): จดว่าวาดอะไรไปบ้าง
+const ctxLog = [];
+const ctx = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (...args) => { ctxLog.push([k, args]); return k === "createRadialGradient" ? { addColorStop: (s, c) => ctxLog.push(["stop", [s, c]]) } : undefined; }),
+  set: (o, k, v) => { o[k] = v; ctxLog.push(["set:" + String(k), [v]]); return true; } });
+els.fx = { id: "fx", width: 0, height: 0, style: {}, getContext: () => ctx, addEventListener() {} };
 for (const id of ["mic", "top", "sub", "toast", "panel", "scale", "scaleV", "done", "cancel", "def"]) {
   els[id] = { id, className: "", textContent: "", innerHTML: "", value: "100", style: {}, rect: { left: 1700, top: 900, width: 150, height: 40 },
     getBoundingClientRect() { return this.rect; }, addEventListener: (n, h) => elListen.set(`${id}:${n}`, h) };
@@ -106,4 +111,34 @@ test("เข้าแล้วกดเสร็จเลย (ไม่ได้
   assert.strictEqual(sent("m:layout").length, n);
 });
 assert.ok(!called.some((c) => c[0] === "m:error"), JSON.stringify(called));
+test("v1.8.0 ม่านควันนุ่ม: ได้ตำแหน่งขอบวงแล้ววาดริ้วควันเบลอ สีตามที่ส่งมา · ปิดแล้วจางหมด หยุดวาด", () => {
+  const frames = []; let clock = 1000;
+  global.requestAnimationFrame = (f) => frames.push(f);
+  const run = (n, dt) => { for (let k = 0; k < n && frames.length; k++) { clock += dt; frames.shift()(clock); } };
+  const orig = Math.random; Math.random = () => 0.3;
+  emit("m:smoke", { on: true, pts: [[0.5, 0.7, 0.5, 0.4], null, [0.3, 0.65, 0.3, 0.45]], rgb: [115, 173, 255], a: 0.8, size: 1.5, fade: 1 });
+  assert.strictEqual(frames.length, 1, "เริ่มวาด");
+  run(30, 80);
+  assert.strictEqual(els.fx.width, 1920); assert.strictEqual(els.fx.height, 1080);
+  const fx = window.__mic.fx;
+  assert.ok(fx.parts.length > 0 && fx.parts.every((p) => p.i !== 1), "จุดที่อยู่นอกจอไม่มีควัน");
+  assert.ok(ctxLog.some(([k, a]) => k === "stop" && /rgba\(115,173,255,0\.\d+/.test(a[1])), "สีตามระยะ");
+  assert.ok(ctxLog.some(([k, a]) => k === "scale" && a[1] === 3.2), "ริ้วยืดสูงแบบตัวอย่าง");
+  emit("m:smoke", { on: false });
+  run(200, 80);
+  assert.strictEqual(fx.parts.length, 0, "ปิดแล้วควันจางหมด");
+  assert.strictEqual(frames.length, 0, "หยุดวาด");
+  assert.strictEqual(fx.run, false);
+  Math.random = orig;
+});
+test("v1.8.0 ม่านควันนุ่ม: ค่าแปลกไม่ทำหน้าพัง (จุดมั่ว · สีมั่ว · ไม่มีจุด)", () => {
+  const frames = []; global.requestAnimationFrame = (f) => frames.push(f);
+  emit("m:smoke", { on: true, pts: "x", rgb: ["a", 999, -5], a: "zz", size: 99 });
+  const fx = window.__mic.fx;
+  assert.deepStrictEqual(fx.rgb, [0, 255, 0]); assert.strictEqual(fx.size, 2.5); assert.deepStrictEqual(fx.pts, []);
+  for (let k = 0; k < 5 && frames.length; k++) frames.shift()(5000 + k * 80);
+  emit("m:smoke", { on: false });
+  for (let k = 0; k < 50 && frames.length; k++) frames.shift()(6000 + k * 80);
+  assert.strictEqual(frames.length, 0);
+});
 console.info(`\n${pass} passed`);
