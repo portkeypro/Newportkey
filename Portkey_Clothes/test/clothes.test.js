@@ -261,7 +261,7 @@ t("v1.4.0 no remembered outfit = last set as before; /clothescheck shows the rem
   w.clo.run("api").noteLook(p);
   w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
   yes(w.chat.some((x) => /ชุดที่จำไว้: ชุด ถอดไว้/.test(x[1]) && /✅/.test(x[1])), w.chat.map((x) => x[1]).join("\n"));
-  yes(w.chat.some((x) => /รูปไอคอน: วงล้อ F4 ตั้งแล้ว 0\/6 ช่อง/.test(x[1])));
+  yes(w.chat.some((x) => /รูปไอคอน: วงล้อ F4 ตั้งแล้ว 0\/8 ช่อง/.test(x[1])));
 });
 
 // ---------------- v1.4.0 รูปไอคอนจากคลังรูปของกระเป๋า ----------------
@@ -278,7 +278,8 @@ t("v1.4.0 icons: admin picks a bag library picture for F4 slots and outfit sets 
   cli("pkclo:wheelOpen", p);
   const sl = last(p, "pkclo:wheel").slots;
   eq(sl.find((s) => s.id === "Back").img, "fw://resources/Portkey_Bag/ui/img/icons/cape.png");
-  eq(sl.find((s) => s.id === "Head").img, "", "not set = emoji");
+  eq(sl.find((s) => s.id === "Head").img, "img/wheel/hat.png", "v1.8.0 not set = default gold icon");
+  eq(sl.length, 8); eq(sl.find((s) => s.id === "Head").def, "img/wheel/hat.png");
   // ชุดเซตในกระเป๋า
   p.inv.set("Head_010_Common", 1); p.worn.Head = "Head_010_Common";
   cli("pkclo:open", p, { id: "w1" });
@@ -698,7 +699,8 @@ t("accessories: buy, wear all three with a hat, swap ears, take off in the wardr
   eq(p.cos, { pkclo_ears: CAT2, pkclo_wings: WM });
   cli("pkclo:closed", p); await flush();
   cli("pkclo:off", p, { slot: "Ears" }); await flush();
-  const wh = last(p, "pkclo:wheel").slots; eq(wh.slice(6).map((s) => [s.id, !!s.item.back]), [["Ears", true], ["Wings", false], ["Mask", true]]);
+  // v1.8.0 วงล้อ 8 ช่อง: หน้ากากอยู่ช่องแว่นตา (Face) · หูแมวช่อง Ears · ปีกช่อง Wings
+  const wh = last(p, "pkclo:wheel").slots; eq(["Face", "Ears", "Wings"].map((id) => { const s = wh.find((x) => x.id === id); return [id, s.item ? !!s.item.back : null]; }), [["Face", true], ["Ears", true], ["Wings", false]]);
   eq(p.cos, { pkclo_wings: WM });
   cli("pkclo:on", p, { slot: "Ears" }); await flush();
   eq(p.cos.pkclo_ears, CAT2);
@@ -725,7 +727,8 @@ t("accessories: old ArcaneMP without setCosmetic → no money taken, nothing own
 t("accessories admin: list, try, sell by code; not usable as year / flying outfit", async () => {
   const { w, admin, act } = setup({ lines: {} });
   const st = w.page("clothes").state(admin);
-  eq(st.charms.length, 10); eq(st.charmOk, true);
+  eq(st.charms.filter((c) => !c.mod).length, 10); eq(st.charmOk, true);
+  eq(st.charms.filter((c) => c.mod).length, 39, "v1.8.0 mod gear listed as accessories too");
   act("tryOn", { id: CAT }); await flush(); eq(admin.cos, { pkclo_ears: CAT });
   eq(w.hidden, { M: [], F: [] });
   act("fitView", { on: false }); await flush(); eq(admin.cos, {});
@@ -751,24 +754,25 @@ t("/wear: admin only; wears + keeps, m / f, off, help; args or plain message", a
 t("v1.7.0 mod gear: built-in slots + Thai names; admin add / edit / delete / restore; kept in data", async () => {
   const { w, act } = setup({ lines: {} });
   const slot = w.clo.run("slotOf"), name = w.clo.run("gearName");
+  // v1.8.0 ใส่แบบของตกแต่ง: ช่องของตกแต่ง Mod<ช่องของเกม>
   eq(["Varsity_Gryff1_Common", "Varsity_Hog3_Common", "NifflerPerry_Common", "Gothicoutfit_male02_Common", "FlowerCrown_Dark_Common", "SkullMask_Common", "Sleep_Token_Mask_male_Common", "Jacket1_Common", "Outfit_Dementor_Common"].map(slot),
-    ["Back", "Back", "Outfit", "Outfit", "Head", "Face", "Face", "Outfit", "Outfit"]);
+    ["ModBack", "ModBack", "ModOutfit", "ModOutfit", "ModHead", "ModFace", "ModFace", "ModOutfit", "ModOutfit"]);
   eq(name("Varsity_Rav2_Common"), "แจ็กเก็ตเรเวนคลอ 2"); eq(name("Outfit_Dementor_Flames_Common"), "ชุดผู้คุมวิญญาณ (มีแสงไฟ)");
   eq(w.C().modSlots()["Varsity_Sly1_Common"], "Back"); eq(w.C().genderOnly("MaskPS_male_Common"), "M");
   let st = w.page("clothes").state(w.mkP(9, { name: "A2" })).mods;
-  eq(st.rows.length, 37); eq(st.rows.find((r) => r.id === "SkullMask_Common").inGame, false, "not in the fake game list");
+  eq(st.rows.length, 39); eq(st.charmOk, true);
   // เพิ่มใหม่
   yes(act("modSave", { id: "bad id!", slot: "Back" }).error); yes(act("modSave", { id: "Cape_X_Common", slot: "Nope" }).error);
   yes(/เพิ่ม ผ้าคลุมใหม่ \(ช่องผ้าคลุม · เฉพาะหญิง\)/.test(act("modSave", { id: "Cape_X_Common", slot: "Back", g: "F", name: "ผ้าคลุมใหม่" })));
-  eq(slot("Cape_X_Common"), "Back"); eq(w.C().genderOnly("Cape_X_Common"), "F");
+  eq(slot("Cape_X_Common"), "ModBack"); eq(w.C().genderOnly("Cape_X_Common"), "F");
   // แก้รหัสตั้งต้น → ↩️ คืน
-  act("modSave", { id: "SkullMask_Common", slot: "Head", name: "กะโหลก" }); eq(slot("SkullMask_Common"), "Head");
+  act("modSave", { id: "SkullMask_Common", slot: "Head", name: "กะโหลก" }); eq(slot("SkullMask_Common"), "ModHead");
   st = w.page("clothes").state(w.mkP(9, { name: "A2" })).mods; eq(st.rows.find((r) => r.id === "SkullMask_Common").edited, true);
-  act("modRestore", { id: "SkullMask_Common" }); eq(slot("SkullMask_Common"), "Face"); eq(name("SkullMask_Common"), "หน้ากากกะโหลก");
+  act("modRestore", { id: "SkullMask_Common" }); eq(slot("SkullMask_Common"), "ModFace"); eq(name("SkullMask_Common"), "หน้ากากกะโหลก");
   // ลบตั้งต้น = ซ่อน (คืนได้) · ลบของที่เพิ่มเอง = หายไปเลย
   act("modDel", { id: "Varsity_Hog1_Common" }); eq(slot("Varsity_Hog1_Common"), "");
   st = w.page("clothes").state(w.mkP(9, { name: "A2" })).mods; eq(st.removed.map((r) => r.id), ["Varsity_Hog1_Common"]);
-  act("modRestore", { id: "Varsity_Hog1_Common" }); eq(slot("Varsity_Hog1_Common"), "Back");
+  act("modRestore", { id: "Varsity_Hog1_Common" }); eq(slot("Varsity_Hog1_Common"), "ModBack");
   act("modDel", { id: "Cape_X_Common" }); eq(slot("Cape_X_Common"), "");
   yes(act("modRestore", { id: "Cape_X_Common" }).error);
   // ไฟล์ข้อมูล
@@ -778,32 +782,80 @@ t("v1.7.0 mod gear: built-in slots + Thai names; admin add / edit / delete / res
   // ของตกแต่งตั้งช่องเองไม่ได้
   yes(act("modSave", { id: "Head_CatWhite_Common", slot: "Head" }).error);
 });
-t("v1.7.0 male-only mod gear: hidden from a girl in the shop, wardrobe and admin pickers; boys see it", async () => {
+t("v1.7.0 male-only mod gear: hidden from a girl in the shop, wardrobe; boys see it", async () => {
   const add = ["Gothicoutfit_male01_Common", "Varsity_Gryff1_Common"];
-  GEAR.push(...add);
-  try {
-    const lines = { s1: add.map((id) => ({ id, name: "", price: 10, houses: [] })) };
-    const { w, p, open, cli } = setup({ lines });
-    const girl = w.mkP(3, { name: "Hermione", at: { x: 50, y: 0, z: 95 } }); girl.gender = "female";
-    w.bag.run("acct")(girl).money = 1000;
-    open(); eq(last(p, "pkclo:ui").items.map((x) => x.id).sort(), [...add].sort());
-    open(girl); eq(last(girl, "pkclo:ui").items.map((x) => x.id), ["Varsity_Gryff1_Common"]);
-    const r = w.clo.run("fitsBody");
-    eq([r(p, add[0]), r(girl, add[0]), r(girl, add[1])], [true, false, true]);
-    // ตู้เสื้อผ้า: แม้ได้มาแล้ว ผู้หญิงก็ไม่เห็นชุดเฉพาะชาย
-    girl.gearInv = girl.gearInv || null;
-    const items = w.clo.run("wardrobeItems")(girl);
-    yes(!JSON.stringify(items).includes("Gothicoutfit_male01_Common"), "wardrobe hides male-only");
-    // /clothescheck: 2 อยู่ในเกม ที่เหลือไม่พบ
-    w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
-    const text = w.chat.filter((x) => x[0] === 2).map((x) => x[1]).join("\n");
-    const cl = w.clo.run("checkLines")(p).map((l) => (Array.isArray(l) ? l[0] : String(l)));
-    const ml = cl.filter((l) => /ชุดจากม็อด|^ไม่พบ/.test(l)).join(" | ");
-    yes(/ชุดจากม็อด 39 ชิ้น · เกมมี 3 ✅ · ไม่พบ 36 ❌/.test(ml), ml);
-    yes(/ไม่พบ: Casual-vest1 Common.*หน้ากากกะโหลก และอีก 24/.test(ml), ml);
-    yes(text.includes("ชุดจากม็อด 39 ชิ้น"), "sent in chat");
-    void cli;
-  } finally { GEAR.splice(GEAR.length - add.length, add.length); }
+  const lines = { s1: add.map((id) => ({ id, name: "", price: 10, houses: [] })) };
+  const { w, p, open } = setup({ lines });
+  const girl = w.mkP(3, { name: "Hermione", at: { x: 50, y: 0, z: 95 } }); girl.gender = "female";
+  w.bag.run("acct")(girl).money = 1000;
+  open(); eq(last(p, "pkclo:ui").items.map((x) => x.id).sort(), [...add].sort());
+  open(girl); eq(last(girl, "pkclo:ui").items.map((x) => x.id), ["Varsity_Gryff1_Common"]);
+  const r = w.clo.run("fitsBody");
+  eq([r(p, add[0]), r(girl, add[0]), r(girl, add[1])], [true, false, true]);
+  w.clo.run("rec")(girl).owned.push(add[0]);
+  yes(!JSON.stringify(w.clo.run("wardrobeItems")(girl)).includes(add[0]), "wardrobe hides male-only");
+});
+// ---------------- v1.8.0 ชุดจากม็อดใส่แบบของตกแต่ง ----------------
+const NIF = "NifflerOutfit_Common", VAR = "Varsity_Gryff1_Common";
+t("v1.8.0 mod outfit in the shop: try = shown as accessory + game outfit taken off; leave = outfit back; buy = kept", async () => {
+  const lines = { s1: [{ id: NIF, name: "", price: 100, houses: [] }, { id: "Outfit_014_Common", name: "", price: 10, houses: [] }] };
+  const { w, p, open, cli } = setup({ lines });
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common";
+  w.clo.run("rec")(p).owned.push("Outfit_022_Common");
+  open();
+  const ui = last(p, "pkclo:ui");
+  eq(ui.items.find((x) => x.id === NIF).slot, "ModOutfit");
+  eq(ui.charmSlots.find((x) => x.id === "ModOutfit").nat, "Outfit");
+  cli("pkclo:try", p, { id: NIF }); await flush();
+  eq(p.cos, { pkclo_mod_outfit: NIF }); eq(p.worn.Outfit, undefined, "game outfit off under it");
+  // ลองชุดของเกมช่องเดียวกัน = ชุดม็อดหลบไปก่อน
+  cli("pkclo:try", p, { id: "Outfit_014_Common" }); await flush();
+  eq(p.cos, {}); eq(p.worn.Outfit, "Outfit_014_Common");
+  cli("pkclo:closed", p); await flush();
+  eq(p.cos, {}); eq(p.worn.Outfit, "Outfit_022_Common", "own outfit back after leaving");
+  open(); cli("pkclo:try", p, { id: NIF }); await flush();
+  cli("pkclo:buy", p, { id: NIF }); await flush();
+  cli("pkclo:closed", p); await flush();
+  eq(p.cos, { pkclo_mod_outfit: NIF }); eq(p.worn.Outfit, undefined);
+  eq(w.clo.run("rec")(p).natHide.Outfit.itemId, "Outfit_022_Common");
+  eq(w.B().money(p), 900);
+});
+t("v1.8.0 wardrobe + F4: wear mod jacket hides the cape, wheel takes it off (cape back), again = jacket on; game cape wins", async () => {
+  const { w, admin, p, act, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Back_003_Common", 1); p.worn.Back = "Back_003_Common"; r.owned.push("Back_003_Common", VAR);
+  act("here", { kind: "wardrobe" }); Object.assign(p.at, admin.at);
+  cli("pkclo:open", p, { id: w.page("clothes").state(admin).points[0].id });
+  const it = last(p, "pkclo:ui").items.find((x) => x.id === VAR);
+  eq([it.slot, it.worn], ["ModBack", false]);
+  cli("pkclo:wear", p, { id: VAR }); await flush();
+  eq(p.cos, { pkclo_mod_back: VAR }); eq(p.worn.Back, undefined);
+  cli("pkclo:closed", p); await flush();
+  cli("pkclo:wheelOpen", p);
+  let sl = last(p, "pkclo:wheel").slots.find((x) => x.id === "Back");
+  eq([sl.item.id, !!sl.item.back, sl.th], [VAR, false, "ถอดผ้าคลุม"]);
+  cli("pkclo:segOff", p, { slot: "Back" }); await flush();
+  eq(p.cos, {}); eq(p.worn.Back, "Back_003_Common", "game cape back");
+  sl = last(p, "pkclo:wheel").slots.find((x) => x.id === "Back"); eq(sl.item.id, "Back_003_Common");
+  cli("pkclo:segOff", p, { slot: "Back" }); await flush();
+  eq(p.worn.Back, undefined, "second press = cape off too");
+  cli("pkclo:segOn", p, { slot: "Back" }); await flush();
+  eq(p.cos, { pkclo_mod_back: VAR }, "put back = jacket"); eq(p.worn.Back, undefined);
+  // ใส่ผ้าคลุมของเกมจากตู้ = เลิกใส่แจ็กเก็ต
+  cli("pkclo:open", p, { id: w.page("clothes").state(admin).points[0].id });
+  cli("pkclo:wear", p, { id: "Back_003_Common" }); await flush();
+  eq(p.cos, {}); eq(p.worn.Back, "Back_003_Common");
+});
+t("v1.8.0 mod gear comes back after rejoin with the game outfit still hidden; /clothescheck says so", async () => {
+  const data = { "players.json": { "c:55": { name: "H", owned: ["Outfit_022_Common", NIF], trial: null, charms: { ModOutfit: NIF }, natHide: { Outfit: { itemId: "Outfit_022_Common" } }, look: { Outfit: "Outfit_022_Common" } } } };
+  const { w } = setup({ data });
+  const a = w.mkP(31, { cid: 55 });
+  a.inv.set("Outfit_022_Common", 1); a.worn.Outfit = "Outfit_022_Common";   // เกมใส่ชุดเดิมกลับมาตอนเข้า
+  load(w, a); await flush(); await flush();
+  eq(a.cos, { pkclo_mod_outfit: NIF }); eq(a.worn.Outfit, undefined, "hidden again under the niffler");
+  w.fire("Portkey_Clothes", "chatCommand", a, "/clothescheck", "clothescheck");
+  const text = w.chat.filter((x) => x[0] === a.id).map((x) => x[1]).join("\n");
+  yes(/Mod gear: 39 codes, worn as accessories ✅ · wearing: NifflerOutfit_Common · game clothes hidden under it: Outfit=Outfit_022_Common/.test(text), text);
 });
 
 t("v1.7.1 /weartest: admin only; shows a mod code as a cosmetic (keeps the code's case); off; old ArcaneMP says so", async () => {

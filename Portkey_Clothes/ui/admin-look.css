@@ -1,6 +1,6 @@
 /* =========================================================
    ธีมแบบเมนู ADMIN (sixski-admin หน้าตากระดาษการ์ด + ทอง + ฟอนต์ Pridi)
-   ใช้กับร้านชุด ตู้เสื้อผ้า ร้านตัดผม วงล้อ F4 · ใส่หลัง theme.css เพื่อทับสี
+   ใช้กับร้านชุด ตู้เสื้อผ้า ร้านตัดผม (วงล้อ F4 มีหน้าตาของตัวเองใน wheel.html) · ใส่หลัง theme.css เพื่อทับสี
    ฟอนต์ Pridi อ่านจากไฟล์ของ sixski-admin (ไม่มี = ใช้ฟอนต์ไทยของเครื่อง)
    ลายกระดาษ / เส้นทอง คัดลอกมาจาก sixski-admin/ui/themes.css
    ========================================================= */
@@ -83,12 +83,3 @@ kbd { background: #fbf9f3 !important; border: 1px solid #cdbda2 !important; colo
 .dots .track::before { background: #d6c7ac !important; }
 .arrow { background: #F2F0E7 !important; border: 1px solid #cdbda2 !important; color: #33241d !important; border-radius: 3px !important; }
 
-/* วงล้อถอดชุด (F4): ช่องหนังน้ำตาล · ช่องที่ชี้ = น้ำตาลอ่อนขอบทอง · กลางวง = กระดาษการ์ด */
-#wrap .seg { fill: rgba(73, 53, 44, .95) !important; stroke: #241914 !important; stroke-width: 2 !important; }
-#wrap .seg:not(.off):hover { fill: rgba(96, 73, 64, .97) !important; }
-#wrap .seg.on { fill: rgba(128, 98, 82, .98) !important; stroke: #e6c27a !important; stroke-width: 3 !important; }
-#wrap .lb .c { color: #e3c084 !important; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
-#mid { background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 45%, rgba(120,90,60,.10)), var(--emb) 0 0 / 210px, #F2F0E7 !important; border: 2px solid #c08f41 !important; box-shadow: 0 0 0 5px #49352c, 0 0 0 6px #241914, 0 10px 30px rgba(0, 0, 0, .55) !important; color: #33241d !important; }
-#mid b { color: #80591f !important; }
-#tip { background: var(--emb) 0 0 / 210px, #F2F0E7 !important; border: 1px solid #c08f41 !important; color: #33241d !important; border-radius: 3px; }
-#svg circle { stroke: #c08f41 !important; stroke-width: 1.5 !important; }

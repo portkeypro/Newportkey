@@ -56,8 +56,10 @@
   const thumbs = {};          // gear id -> src ("" = ไม่มีรูป)
   const asked = new Set();
   const CH = "charm";         // แท็บ ✨ ของตกแต่ง (หูแมว ปีก หน้ากาก) รวมหลายช่องไว้ด้วยกัน
-  const isCh = (sid) => !!D && (D.charmSlots || []).some((s) => s.id === sid);
-  const inTab = (x, t) => (t === CH ? isCh(x.slot) : x.slot === t);
+  // v1.8.0 ชุดจากม็อด (ช่องของตกแต่งที่มี nat) อยู่ในแท็บช่องของเกมที่ตรงกัน ไม่อยู่ในแท็บ ✨
+  const natOf = (sid) => { const c = D && (D.charmSlots || []).find((s) => s.id === sid); return (c && c.nat) || ""; };
+  const isCh = (sid) => !!D && (D.charmSlots || []).some((s) => s.id === sid && !s.nat);
+  const inTab = (x, t) => (t === CH ? isCh(x.slot) : x.slot === t || natOf(x.slot) === t);
   const slotOf = (id) => { const it = D && D.items.find((x) => x.id === id), hit = it && [...D.slots, ...(D.charmSlots || [])].find((s) => s.id === it.slot); if (hit) return hit; const p = String(id || "").split("_")[0].toLowerCase(); return D ? (D.slots.find((s) => s.id.toLowerCase() === p) || null) : null; };
   const fmt = (n) => Number(n || 0).toLocaleString("en-US");
 
@@ -65,7 +67,7 @@
     if (!D) return [];
     if (D.mode === "shop") return [{ id: "", label: "ทั้งหมด" }, ...D.slots.map((s) => ({ id: s.id, label: s.th })), ...(D.items.some((x) => isCh(x.slot)) ? [{ id: CH, label: "✨ ของตกแต่ง" }] : [])];
     const n = (sid) => D.items.filter((x) => inTab(x, sid)).length;
-    return [...D.slots.map((s) => ({ id: s.id, label: `${s.th} (${n(s.id)})` })), ...((D.charmSlots || []).length ? [{ id: CH, label: `✨ ของตกแต่ง (${n(CH)})` }] : []), { id: "sets", label: `💾 เซต (${(D.sets || []).length})` }];
+    return [...D.slots.map((s) => ({ id: s.id, label: `${s.th} (${n(s.id)})` })), ...((D.charmSlots || []).some((s) => !s.nat) ? [{ id: CH, label: `✨ ของตกแต่ง (${n(CH)})` }] : []), { id: "sets", label: `💾 เซต (${(D.sets || []).length})` }];
   }
   function shown() { return D.items.filter((x) => !tab || inTab(x, tab)); }
   function tile(x) {

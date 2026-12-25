@@ -129,7 +129,7 @@ function closeView(tellServer) {
   if (tellServer && (v.page === "wardrobe" || v.page === "barber")) Events.emitServer("pkclo:closed", {});
   sendPrompt();
 }
-const FORWARD = ["try", "buy", "wear", "off", "on", "setSave", "setWear", "setDel"];
+const FORWARD = ["try", "buy", "wear", "off", "on", "segOff", "segOn", "setSave", "setWear", "setDel"];
 function openView(page, data) {
   if (view && view.page === page) { view.data = data; if (view.ready) Web.emit(view.id, "pk:data", data); return; }
   closeView(true);
