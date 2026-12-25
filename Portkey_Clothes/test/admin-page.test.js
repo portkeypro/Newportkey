@@ -166,6 +166,29 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   await page.click('[data-pkc="icon"][data-k="set"]');
   await page.click("#pkc-imgs [data-inone]");
   ok("ไม่ใช้รูป = iconSet set with no path", (await acts()).some((a) => a[1] === "iconSet" && a[2].kind === "set" && a[2].path === ""));
+  // v1.7.0 รหัสชุดจากม็อด
+  await load(PAGE.state(admin));
+  ok("mods v1.7.0: built-in rows with ✅/❌ + add row", (await page.$$('[data-pkc="medit"]')).length === 37 && (await text()).includes("แจ็กเก็ตกริฟฟินดอร์ 1") && (await text()).includes("❌ เกมไม่มี") && !!(await page.$('[data-pkc="madd"]')));
+  await page.click('[data-pkc="madd"]');
+  await page.click('[data-pkc="mid"]'); await page.fill("#ask-in", "Cape_New_Common"); await page.click("#sheet [data-ok]");
+  await page.click('[data-pkc="mslot"][data-v="Back"]'); await page.click('[data-pkc="mg"][data-v="F"]');
+  await page.click('[data-pkc="mname"]'); await page.fill("#ask-in", "ผ้าคลุมใหม่"); await page.click("#sheet [data-ok]");
+  await page.click('[data-pkc="msave"]');
+  ok("add mod code → modSave with slot / gender / name", (await acts()).some((a) => a[1] === "modSave" && a[2].id === "Cape_New_Common" && a[2].slot === "Back" && a[2].g === "F" && a[2].name === "ผ้าคลุมใหม่"));
+  await page.click('[data-pkc="medit"][data-v="SkullMask_Common"]');
+  ok("edit opens the form with the code's slot", (await text()).includes("SkullMask_Common") && !!(await page.$('[data-pkc="mslot"][data-v="Face"].on')));
+  await page.click('[data-pkc="mcancel"]');
+  await page.click('[data-pkc="mdel"][data-v="Varsity_Hog1_Common"]'); await page.click("#sheet [data-ok]");
+  ok("delete → modDel", (await acts()).some((a) => a[1] === "modDel" && a[2].id === "Varsity_Hog1_Common"));
+  // ช่องเลือกชุด: ชุดเฉพาะชายไม่ขึ้นตอนลองเป็นหญิง
+  {
+    const st = PAGE.state(admin), g2 = { ...st.gear, Outfit: [...(st.gear.Outfit || []), "Gothicoutfit_male01_Common"] };
+    const n = async (myG) => { await load({ ...st, gear: g2, myG }); await page.click('[data-pkc="tab"][data-v="shop"]'); return page.textContent('[data-pkc="pick"][data-v="Outfit"]'); };
+    const m = await n("M"), f = await n("F");
+    const num = (t) => Number((String(t).match(/\((\d+)\)/) || [])[1]);
+    ok("male-only mod outfit: counted for 👦, not for 👧", num(m) === num(f) + 1, `${m} / ${f}`);
+    await page.click('[data-pkc="tab"][data-v="set"]');
+  }
   // ไม่มีสิทธิ์
   await load({ ...PAGE.state(admin), perms: { manage: false } });
   ok("no permission → says so", (await text()).includes("ไม่มีสิทธิ์"));

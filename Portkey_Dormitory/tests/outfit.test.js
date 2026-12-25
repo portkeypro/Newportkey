@@ -36,7 +36,7 @@ function loadServer(opts = {}) {
     Exports: { get: (r, n) => (opts.exports && opts.exports[r]) || null, register() {} },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => [] }, Fx: undefined,
     Imports: { get: (n) => (n === "hmp-houses" ? HOUSES_MOCK : n === "hmp-core" ? { characters: { active: (p) => (p && p.cid ? { id: p.cid } : null) } } : null) },
-    InventoryCatalog: { list: () => [{ itemId: "Outfit_001_Gryf" }, { itemId: "Back_002_Gryf" }, { itemId: "Outfit_001_Basic" }, { itemId: "Wand_Oak" }, { itemId: "Jacket1_Common" }] },
+    InventoryCatalog: { list: () => (opts.catalog || ["Outfit_001_Gryf", "Back_002_Gryf", "Outfit_001_Basic", "Wand_Oak", "Jacket1_Common"]).map((itemId) => ({ itemId })) },
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
@@ -335,4 +335,22 @@ test("api: gearCatalog / gearHidden / hideGear / unhideGear", () => {
   assert.equal(JSON.stringify(m.api.gearHidden("F")), JSON.stringify([]));
   assert.equal(m.api.unhideGear("M"), 1);
   assert.equal(JSON.stringify(m.api.gearHidden("M")), JSON.stringify([]));
+});
+
+test("v0.4.1 ชุดจากม็อด: รู้ช่องเองจากรายชื่อตั้งต้น · ใช้รายชื่อของ Portkey_Clothes เมื่อมี · จำไว้ในไฟล์", () => {
+  const cat = ["Outfit_001_Basic", "Varsity_Gryff1_Common", "Varsity_Hog1_Common", "SkullMask_Common", "FlowerCrown_Dark_Common", "NifflerOutfit_Common", "Cape_Z_Common"];
+  const a = loadServer({ catalog: cat });
+  assert.equal(a.m._slotOf("Varsity_Gryff1_Common"), "Back");
+  assert.equal(a.m._slotOf("SkullMask_Common"), "Face");
+  assert.equal(a.m._slotOf("Cape_Z_Common"), "");
+  assert.deepEqual([...a.m._gameGear().Back].sort(), ["Varsity_Gryff1_Common", "Varsity_Hog1_Common"]);
+  // Portkey_Clothes: แอดมินลบ Varsity_Hog1 + เพิ่ม Cape_Z เป็นหมวก
+  const slots = { Varsity_Gryff1_Common: "Back", SkullMask_Common: "Face", FlowerCrown_Dark_Common: "Head", NifflerOutfit_Common: "Outfit", Cape_Z_Common: "Head", "bad id": "Back", Wand_X: "Wand" };
+  const b = loadServer({ catalog: cat, exports: { Portkey_Clothes: { modSlots: () => slots } } });
+  b.m.api.refreshGear();
+  assert.equal(b.m._slotOf("Cape_Z_Common"), "Head");
+  assert.equal(b.m._slotOf("Varsity_Hog1_Common"), "");
+  assert.deepEqual([...b.m._gameGear().Head], ["Cape_Z_Common", "FlowerCrown_Dark_Common"]);
+  const f = JSON.parse(fs.readFileSync(path.join(b.root, "data", "Portkey_Dormitory", "modslots.json"), "utf8"));
+  assert.equal(f.Cape_Z_Common, "Head"); assert.equal(f["bad id"], undefined); assert.equal(f.Wand_X, undefined);
 });

@@ -40,3 +40,7 @@
 #pkc-imgs .pkc-gt .ic img { object-fit: contain; }
 #pkc-imgs input { flex: 1; max-width: 240px; background: var(--c0e0e10, #0e0e10); border: 1px solid var(--c3a3a40, #3a3a40); color: var(--te8e8ea, #e8e8ea); border-radius: 8px; padding: 5px 8px; }
 .pkc-icn { width: 30px; height: 30px; object-fit: contain; border-radius: 6px; background: var(--c1f1a14, #1f1a14); }
+/* v1.7.0 รหัสชุดจากม็อด */
+.pkc-ok { color: var(--t6fdc8c, #6fdc8c); font-size: 12px; margin-right: 6px; white-space: nowrap; }
+.pkc-bad { color: var(--tff8a80, #ff8a80); font-size: 12px; margin-right: 6px; white-space: nowrap; }
+.pkc-modedit { margin: 6px 4px; border: 1px solid var(--c3a4a5c, #3a4a5c); border-radius: 10px; padding: 4px 0; }

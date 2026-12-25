@@ -1,7 +1,7 @@
 // เทส Portkey_Clothes v1.0.0: node Portkey_Clothes/test/clothes.test.js
 // รัน Portkey_Bag + Portkey_Shop + Portkey_Clothes จริงในเซิร์ฟจำลอง (test/world.js)
 const fs = require("fs"), path = require("path");
-const { world, last, flush, runner, eq, yes } = require("./world");
+const { world, last, flush, runner, eq, yes, GEAR } = require("./world");
 const { t, done } = runner();
 
 const SHOP = (o = {}) => ({ id: "s1", name: "ร้านชุดมาดาม", npc: "X", x: 0, y: 0, z: 0, areaId: "Overland", stock: [], buy: [], signCfg: {}, kind: "clothes", ...o });
@@ -745,6 +745,65 @@ t("/wear: admin only; wears + keeps, m / f, off, help; args or plain message", a
   yes(w.C().owned(admin).includes(MM));
   chat(w, admin, "/clothescheck"); yes(w.chat.some((c) => /Accessories: OK .*owned 3 .*Ears=Head_CatWhite_Common \(on\)/.test(c[1])), JSON.stringify(w.chat.slice(-12)));
   chat(w, admin, "/wear off"); await flush(); eq(admin.cos, {}); eq(w.C().owned(admin).length, 3);
+});
+
+// ---------------- v1.7.0 รหัสชุดจากม็อด ----------------
+t("v1.7.0 mod gear: built-in slots + Thai names; admin add / edit / delete / restore; kept in data", async () => {
+  const { w, act } = setup({ lines: {} });
+  const slot = w.clo.run("slotOf"), name = w.clo.run("gearName");
+  eq(["Varsity_Gryff1_Common", "Varsity_Hog3_Common", "NifflerPerry_Common", "Gothicoutfit_male02_Common", "FlowerCrown_Dark_Common", "SkullMask_Common", "Sleep_Token_Mask_male_Common", "Jacket1_Common", "Outfit_Dementor_Common"].map(slot),
+    ["Back", "Back", "Outfit", "Outfit", "Head", "Face", "Face", "Outfit", "Outfit"]);
+  eq(name("Varsity_Rav2_Common"), "แจ็กเก็ตเรเวนคลอ 2"); eq(name("Outfit_Dementor_Flames_Common"), "ชุดผู้คุมวิญญาณ (มีแสงไฟ)");
+  eq(w.C().modSlots()["Varsity_Sly1_Common"], "Back"); eq(w.C().genderOnly("MaskPS_male_Common"), "M");
+  let st = w.page("clothes").state(w.mkP(9, { name: "A2" })).mods;
+  eq(st.rows.length, 37); eq(st.rows.find((r) => r.id === "SkullMask_Common").inGame, false, "not in the fake game list");
+  // เพิ่มใหม่
+  yes(act("modSave", { id: "bad id!", slot: "Back" }).error); yes(act("modSave", { id: "Cape_X_Common", slot: "Nope" }).error);
+  yes(/เพิ่ม ผ้าคลุมใหม่ \(ช่องผ้าคลุม · เฉพาะหญิง\)/.test(act("modSave", { id: "Cape_X_Common", slot: "Back", g: "F", name: "ผ้าคลุมใหม่" })));
+  eq(slot("Cape_X_Common"), "Back"); eq(w.C().genderOnly("Cape_X_Common"), "F");
+  // แก้รหัสตั้งต้น → ↩️ คืน
+  act("modSave", { id: "SkullMask_Common", slot: "Head", name: "กะโหลก" }); eq(slot("SkullMask_Common"), "Head");
+  st = w.page("clothes").state(w.mkP(9, { name: "A2" })).mods; eq(st.rows.find((r) => r.id === "SkullMask_Common").edited, true);
+  act("modRestore", { id: "SkullMask_Common" }); eq(slot("SkullMask_Common"), "Face"); eq(name("SkullMask_Common"), "หน้ากากกะโหลก");
+  // ลบตั้งต้น = ซ่อน (คืนได้) · ลบของที่เพิ่มเอง = หายไปเลย
+  act("modDel", { id: "Varsity_Hog1_Common" }); eq(slot("Varsity_Hog1_Common"), "");
+  st = w.page("clothes").state(w.mkP(9, { name: "A2" })).mods; eq(st.removed.map((r) => r.id), ["Varsity_Hog1_Common"]);
+  act("modRestore", { id: "Varsity_Hog1_Common" }); eq(slot("Varsity_Hog1_Common"), "Back");
+  act("modDel", { id: "Cape_X_Common" }); eq(slot("Cape_X_Common"), "");
+  yes(act("modRestore", { id: "Cape_X_Common" }).error);
+  // ไฟล์ข้อมูล
+  act("modSave", { id: "Cape_Y_Common", slot: "Back" });
+  const f = JSON.parse(fs.readFileSync(path.join(w.dataDir("Portkey_Clothes"), "modgear.json"), "utf8"));
+  eq(f.add.Cape_Y_Common, { slot: "Back", g: "", name: "" }); eq(f.off, []);
+  // ของตกแต่งตั้งช่องเองไม่ได้
+  yes(act("modSave", { id: "Head_CatWhite_Common", slot: "Head" }).error);
+});
+t("v1.7.0 male-only mod gear: hidden from a girl in the shop, wardrobe and admin pickers; boys see it", async () => {
+  const add = ["Gothicoutfit_male01_Common", "Varsity_Gryff1_Common"];
+  GEAR.push(...add);
+  try {
+    const lines = { s1: add.map((id) => ({ id, name: "", price: 10, houses: [] })) };
+    const { w, p, open, cli } = setup({ lines });
+    const girl = w.mkP(3, { name: "Hermione", at: { x: 50, y: 0, z: 95 } }); girl.gender = "female";
+    w.bag.run("acct")(girl).money = 1000;
+    open(); eq(last(p, "pkclo:ui").items.map((x) => x.id).sort(), [...add].sort());
+    open(girl); eq(last(girl, "pkclo:ui").items.map((x) => x.id), ["Varsity_Gryff1_Common"]);
+    const r = w.clo.run("fitsBody");
+    eq([r(p, add[0]), r(girl, add[0]), r(girl, add[1])], [true, false, true]);
+    // ตู้เสื้อผ้า: แม้ได้มาแล้ว ผู้หญิงก็ไม่เห็นชุดเฉพาะชาย
+    girl.gearInv = girl.gearInv || null;
+    const items = w.clo.run("wardrobeItems")(girl);
+    yes(!JSON.stringify(items).includes("Gothicoutfit_male01_Common"), "wardrobe hides male-only");
+    // /clothescheck: 2 อยู่ในเกม ที่เหลือไม่พบ
+    w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+    const text = w.chat.filter((x) => x[0] === 2).map((x) => x[1]).join("\n");
+    const cl = w.clo.run("checkLines")(p).map((l) => (Array.isArray(l) ? l[0] : String(l)));
+    const ml = cl.filter((l) => /ชุดจากม็อด|^ไม่พบ/.test(l)).join(" | ");
+    yes(/ชุดจากม็อด 39 ชิ้น · เกมมี 3 ✅ · ไม่พบ 36 ❌/.test(ml), ml);
+    yes(/ไม่พบ: Casual-vest1 Common.*หน้ากากกะโหลก และอีก 24/.test(ml), ml);
+    yes(text.includes("ชุดจากม็อด 39 ชิ้น"), "sent in chat");
+    void cli;
+  } finally { GEAR.splice(GEAR.length - add.length, add.length); }
 });
 
 done();
