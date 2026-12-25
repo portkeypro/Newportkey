@@ -5,10 +5,10 @@
 //   โหมด seen : คนที่ยืนใกล้เจ้าของบัตร (ระยะ 1 เมตร) เห็นบัตรเดียวกัน · Backspace = ปิดเฉพาะของตัวเอง
 //   v1.0.2 ตำแหน่ง/ขนาดบัตรตามที่แอดมินตั้งในเมนู Home (pos, size มากับข้อความจากเซิร์ฟ) · preview = ตัวอย่างจากเมนู Home (ลอยเหนือเมนู)
 //   โหมด edit : เจ้าของกด "แก้ไขบัตร" ใส่ลิงก์รูป (เปิดเมาส์ให้หน้าเว็บ) · Esc / ยกเลิก = ปิด
-// ไม่แย่ง T / Enter ของ Portkey_THChat: ตอนเปิดช่องแชทอยู่ Backspace จะลบตัวอักษรตามปกติ ไม่ปิดบัตร
+// ไม่แย่งปุ่มของแชท (Portkey_Chat): ตอนเปิดช่องแชทอยู่ Backspace จะลบตัวอักษรตามปกติ ไม่ปิดบัตร
 // =====================================================================
 const RES = "Portkey_studenid";
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 const UI = `fw://resources/${RES}/ui/card.html`;
 const SEEN_MS = 60000;   // บัตรของคนอื่นปิดเองหลัง 60 วินาที
 
@@ -17,14 +17,20 @@ function parse(raw) { if (raw == null) return null; if (typeof raw === "object")
 function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 
 // ---------------------------------------------------------------------
-// เดาว่าช่องแชทเปิดอยู่ไหม (Portkey_THChat เปิดด้วย T / Enter / ส่งหรือยกเลิกด้วย Enter / Esc)
+// เดาว่าช่องแชทเปิดอยู่ไหม (แชทแบบเดิมที่เปิดด้วย T / Enter / ส่งหรือยกเลิกด้วย Enter / Esc)
 // ---------------------------------------------------------------------
 let chatUntil = 0;
 const chatting = () => Date.now() < chatUntil;
 function safeBind(k, h) { try { Key.bind(k, "down", h); } catch { /* ไม่เป็นไร */ } }
-safeBind("t", () => { if (!chatting() && !(view && view.focus)) chatUntil = Date.now() + 20000; });
-safeBind("enter", () => { if (view && view.focus) return; chatUntil = chatting() ? 0 : Date.now() + 20000; });
+safeBind("t", () => { if (!ownChat && !chatting() && !(view && view.focus)) chatUntil = Date.now() + 20000; });
+safeBind("enter", () => { if (ownChat || (view && view.focus)) return; chatUntil = chatting() ? 0 : Date.now() + 20000; });
 safeBind("escape", () => { chatUntil = 0; });
+// Portkey_Chat บอกเองว่าช่องพิมพ์เปิด/ปิด (แม่นกว่าเดา) · พอได้ยินครั้งแรกก็เลิกเดาจากปุ่ม
+let ownChat = false;
+try {
+  Events.on("portkey:chatOpen", (v) => { ownChat = true; chatUntil = v === true || v === "true" ? Infinity : 0; });
+  Events.emit("portkey:chatWho");
+} catch { /* ไม่เป็นไร */ }
 
 // Backspace ปิดบัตร (โหมด own / seen) · โหมด edit ให้หน้าเว็บจัดการเอง
 safeBind("backspace", () => {

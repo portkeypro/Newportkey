@@ -1,0 +1,16 @@
+{
+  "name": "Portkey_Chat",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "💬 แชทของ Portkey: กด T เปิด Esc ปิด · กล่องซ้ายบน · พูด / me / do / ooc เลือกระยะ 1.5 / 10 / 20 ม. · ข้อความขึ้นบนหัวคนพิมพ์ เห็นเฉพาะคนในระยะ · ไม่มีข้อความคนเข้าออก · แอดมินตั้งค่าในเมนู Home (sixski-admin) · /chatcheck เช็กแชท",
+  "scripts": {
+    "test": "node test/server.test.js && node test/client.test.js && node test/admin-page.test.js && node test/ui.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}
