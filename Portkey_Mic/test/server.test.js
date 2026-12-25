@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.8\.0/);
+  assert.match(text, /Portkey_Mic v1\.9\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -310,7 +310,7 @@ test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่าน�
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
   assert.strictEqual(last(p, "pkmic:state").look.smoke, "soft");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.8.0");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.9.0");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);

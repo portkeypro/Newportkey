@@ -58,7 +58,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.8.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.9.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -270,8 +270,9 @@ test("v1.8.0 ม่านควันนุ่ม (ค่าเริ่มต�
     const first = smokes()[0][1];
     assert.strictEqual(first.on, true);
     assert.deepStrictEqual(first.rgb, rgb, `สีระยะ ${tier}`);
-    const m = [1.5, 10, 20][tier], n = Math.min(48, Math.max(8, Math.round((2 * Math.PI * m) / 1.2)));
-    assert.strictEqual(first.pts.length, n, "จุดบนขอบวง ≤48");
+    const m = [1.5, 10, 20][tier], n = Math.min(96, Math.max(8, Math.round((2 * Math.PI * m) / 0.5)));
+    assert.strictEqual(first.pts.length, n, "v1.9.0 จุดทุก 0.5 ม. ≤96");
+    if (tier === 2) assert.strictEqual(n, 96);
     assert.ok(first.pts.some((p) => p === null) && first.pts.some((p) => Array.isArray(p)), "จุดหลังกล้อง = null · จุดหน้ากล้องมีตำแหน่ง");
     const p = first.pts.find(Boolean);
     assert.ok(p[3] < p[1], "ยอดม่านอยู่สูงกว่าฐานบนจอ");
