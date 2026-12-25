@@ -15,7 +15,16 @@ const handlers = new Map(), toServer = [];
 global.Events = { on: (n, f) => handlers.set(n, f), emitServer: (n, d) => toServer.push([n, JSON.parse(d)]) };
 const fire = (n, d) => handlers.get(n)(typeof d === "string" ? d : JSON.stringify(d));
 const keys = new Map();
-global.Key = { bind: (k, st, fn) => { if (k === "pageup") throw new Error("unknown key"); keys.set(k, fn); return true; }, getLabel: (k) => (k === "pgup" ? "PgUp" : k.toUpperCase()) };
+// v1.4.0 ปุ่ม [ : ชื่อ "leftbracket" ใช้ไม่ได้ ต้องลองชื่อสำรอง "["
+global.Key = { bind: (k, st, fn) => { if (k === "pageup" || k === "leftbracket") throw new Error("unknown key"); keys.set(k, fn); return true; }, getLabel: (k) => (k === "[" ? "[" : k === "pgup" ? "PgUp" : k.toUpperCase()) };
+// เอฟเฟกต์ของเกม (เห็นเครื่องเดียว)
+const FXC = { live: new Map(), spawned: [], next: 1, fail: false };
+global.Fx = { catalog: () => [{ category: "fire", items: [{ name: "Torch", path: "/Game/VFX/NS_Torch.NS_Torch" }] },
+    { category: "smoke", items: [{ name: "Smoke Column", path: "/Game/VFX/NS_SmokeColumn.NS_SmokeColumn" }, { name: "Steam Puff", path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }] },
+    { category: "magic", items: [{ name: "Sparkle Dust", path: "/Game/VFX/NS_SparkleDust.NS_SparkleDust" }] }],
+  spawn: (p, x, y, z, o) => { if (FXC.fail) return 0; const h = FXC.next++; FXC.live.set(h, p); FXC.spawned.push({ p, x, y, z, o }); return h; },
+  destroy: (h) => FXC.live.delete(h) };
+global.LocalPlayer = { getPosition: () => ({ x: 1000, y: 2000, z: 300 }) };
 const web = { created: [], emits: [], on: new Map() };
 const focus = [];
 global.Web = { getScreenSize: () => ({ width: 1920, height: 1080 }), createView: (url, o) => { web.created.push([url, o]); return 7; }, focusView: (id, on) => focus.push(on),
@@ -36,19 +45,20 @@ let pass = 0;
 function test(name, fn) { fn(); pass++; process.stdout.write(`ok - ${name}\n`); }
 const lastUi = (n) => { for (let i = web.emits.length - 1; i >= 0; i--) if (web.emits[i][0] === n) return web.emits[i][1]; return null; };
 
-test("เปิดหน้าไอคอนไมค์ (ไม่รับเมาส์) + ผูกปุ่ม PgUp (ลองชื่อสำรองได้) + ขอค่าจากเซิร์ฟ", () => {
+test("เปิดหน้าไอคอนไมค์ (ไม่รับเมาส์) + ผูกปุ่ม [ (ลองชื่อสำรองได้) + ขอค่าจากเซิร์ฟ", () => {
   assert.strictEqual(web.created[0][0], "fw://resources/Portkey_Mic/ui/mic.html");
   assert.strictEqual(web.created[0][1].focus, false);
-  assert.ok(keys.has("pgup"), "pageup ใช้ไม่ได้ ใช้ pgup แทน");
+  assert.ok(keys.has("["), "leftbracket ใช้ไม่ได้ ใช้ [ แทน");
+  assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.3.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.4.0" });
 });
-test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้าย PgUp", () => {
+test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
   fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 15, shout: 40 }, muted: false });
   const s = lastUi("m:state");
-  assert.deepStrictEqual(s, { tier: 1, meters: 15, talking: false, muted: false, noMic: false, key: "PgUp", hidden: false, layout: null });
+  assert.deepStrictEqual(s, { tier: 1, meters: 15, talking: false, muted: false, noMic: false, key: "[", hidden: false, layout: null });
 });
 test("พูด (กด V) → ไอคอนสว่าง · หยุด → จาง", () => {
   VC.talking = true; tick();
@@ -56,8 +66,8 @@ test("พูด (กด V) → ไอคอนสว่าง · หยุด �
   VC.talking = false; tick();
   assert.strictEqual(lastUi("m:state").talking, false);
 });
-test("PgUp: ปกติ → ตะโกน · วงกลมบางๆ จางๆ 40 ม. ติดตัว แล้วจางหาย", () => {
-  keys.get("pgup")();
+test("ปุ่ม [: ปกติ → ตะโกน · วงกลมบางๆ จางๆ 40 ม. ติดตัว แล้วจางหาย", () => {
+  keys.get("[")();
   assert.deepStrictEqual(VC.setTier, [2]);
   const ring = shapes.get("pkmic:ring");
   assert.strictEqual(ring.type, "ring"); assert.strictEqual(ring.attachTo, "localPlayer"); assert.strictEqual(ring.ground, true);
@@ -71,7 +81,7 @@ test("PgUp: ปกติ → ตะโกน · วงกลมบางๆ จ�
   flush();
   assert.ok(!shapes.has("pkmic:ring"), "3 วินาทีแล้วหายไป");
   assert.ok(shapeLog.filter((x) => x[0] === "update").length >= 2, "ค่อยๆ จาง");
-  keys.get("pgup")();
+  keys.get("[")();
   assert.deepStrictEqual(VC.setTier, [2, 0]);
   assert.strictEqual(shapes.get("pkmic:ring").radius, 150, "กระซิบ 1.5 ม.");
   assert.ok(shapes.get("pkmic:ring").color.b > shapes.get("pkmic:ring").color.r, "กระซิบสีฟ้า");
@@ -110,7 +120,10 @@ test("/miccheck: ส่งค่าจากเครื่องให้เซ
   assert.strictEqual(lastUi("m:state").noMic, true);
   fire("pkmic:check", {});
   const r = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
-  assert.deepStrictEqual({ hasMic: r.hasMic, enabled: r.enabled, mode: r.mode, ptt: r.ptt, ringKey: r.ringKey, view: r.view }, { hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "PgUp", view: true });
+  assert.deepStrictEqual({ hasMic: r.hasMic, enabled: r.enabled, mode: r.mode, ptt: r.ptt, ringKey: r.ringKey, view: r.view }, { hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "[", view: true });
+  assert.strictEqual(r.smoke, "curtain");
+  assert.strictEqual(r.fxName, "Smoke Column");
+  assert.strictEqual(r.fxOk, true);
 });
 test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลากเสร็จส่งตำแหน่งให้เซิร์ฟ → ปิดรับเมาส์", () => {
   fire("pkmic:edit", { on: true, layout: { x: 0.5, y: 0.5, s: 1 } });
@@ -123,6 +136,62 @@ test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลาก�
   assert.strictEqual(lastUi("m:edit").on, false);
   fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, layout: { x: 0.2, y: 0.3, s: 1.5 } });
   assert.deepStrictEqual(lastUi("m:state").layout, { x: 0.2, y: 0.3, s: 1.5 });
+});
+test("v1.4.0 ม่านควัน (ค่าเริ่มต้น): ควันของเกมเรียงรอบขอบวง 3 ชั้น ไม่เกิน 48 · ใช้หมวดควัน · หายพร้อมวง", () => {
+  FXC.spawned.length = 0; VC.tier = 1;
+  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true });
+  const n = FXC.spawned.length;
+  assert.ok(n > 0 && n <= 48, `จำนวน ${n}`);
+  assert.ok(FXC.spawned.every((x) => x.p === "/Game/VFX/NS_SmokeColumn.NS_SmokeColumn"), "เลือกควันจากหมวด smoke (ไม่ใช่ไฟ)");
+  const zs = [...new Set(FXC.spawned.map((x) => x.z))].sort((a, b) => a - b);
+  assert.deepStrictEqual(zs, [215, 305, 395], "3 ชั้น (ตัว z300 − 85 + 0/90/180)");
+  for (const x of FXC.spawned) { const d = Math.hypot(x.x - 1000, x.y - 2000); assert.ok(Math.abs(d - 1000) < 0.01, "อยู่บนขอบวง 10 ม."); }
+  assert.ok(FXC.live.size === n);
+  flush();
+  assert.strictEqual(FXC.live.size, 0, "หมดเวลาแล้วลบควันทั้งหมด");
+  assert.ok(!shapes.has("pkmic:ring"));
+});
+test("v1.4.0 แอดมินตั้งหน้าตา: ไม่มีเส้น · เลือกควันเอง · ขนาด/ความสูง · สีเทา", () => {
+  FXC.spawned.length = 0; VC.tier = 0;
+  fire("pkmic:state", { tier: 0, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true,
+    look: { line: false, alpha: 0.4, seconds: 5, color: "grey", smoke: "mist", fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", size: 2, lift: 0 } });
+  assert.ok(!shapes.has("pkmic:ring"), "ปิดเส้นวง");
+  assert.ok(FXC.spawned.length >= 4 && FXC.spawned.every((x) => x.p.endsWith("NS_Steam_Puff") && x.z === 300 && x.o.scale === 1), "หมอก ×2 = 1");
+  flush();
+  assert.strictEqual(FXC.live.size, 0);
+  VC.tier = 2;
+  fire("pkmic:state", { tier: 2, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true, look: { line: true, alpha: 0.4, color: "grey", smoke: "none" } });
+  const ring = shapes.get("pkmic:ring");
+  assert.strictEqual(ring.color.a, 0.4); assert.strictEqual(ring.color.r, ring.color.b, "สีเทา");
+  assert.strictEqual(FXC.live.size, 0, "ไม่มีควัน");
+  flush();
+});
+test("v1.4.0 แบบหมุนวน/คลื่น ทยอยขึ้น · ประกายเวทมนตร์หาเอฟเฟกต์ประกาย · ลองดูของแอดมิน", () => {
+  FXC.spawned.length = 0;
+  fire("pkmic:preview", { tier: 1, look: { smoke: "swirl", line: true } });
+  assert.strictEqual(FXC.spawned.length, 0, "ยังไม่ขึ้นทันที ทยอยขึ้น");
+  assert.ok(shapes.has("pkmic:ring"));
+  const t = timers; timers = []; t.forEach((f) => f());
+  assert.ok(FXC.spawned.length > 0, "ทยอยขึ้นรอบวง");
+  flush(); assert.strictEqual(FXC.live.size, 0);
+  FXC.spawned.length = 0;
+  fire("pkmic:preview", { tier: 1, look: { smoke: "wave" } });
+  const half = FXC.spawned.length;
+  assert.ok(half > 0 && FXC.spawned.every((x) => Math.abs(Math.hypot(x.x - 1000, x.y - 2000) - 450) < 0.01), "เริ่มที่ครึ่งทาง");
+  flush();
+  FXC.spawned.length = 0;
+  fire("pkmic:preview", { tier: 1, look: { smoke: "spark" } });
+  assert.ok(FXC.spawned.every((x) => x.p.endsWith("NS_SparkleDust")), "ประกาย");
+  flush();
+});
+test("v1.4.0 เอฟเฟกต์เปิดไม่ได้ = ยังมีเส้นวง และ /miccheck บอกว่าเปิดควันไม่ได้", () => {
+  FXC.fail = true;
+  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true, look: { smoke: "curtain", line: true } });
+  assert.ok(shapes.has("pkmic:ring"));
+  fire("pkmic:check", {});
+  assert.strictEqual(toServer.filter((x) => x[0] === "pkmic:report").pop()[1].fxOk, false);
+  flush(); FXC.fail = false;
+  errors.splice(0, errors.length, ...errors.filter((e) => !/Fx\.spawn/.test(e)));
 });
 assert.deepStrictEqual(errors, []);
 console.info(`\n${pass} passed`);

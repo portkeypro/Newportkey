@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Mic v1.1.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
-//   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 15 / 40
+// Portkey_Mic v1.4.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+//   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
+//   💨 วงไมค์ & ควัน (v1.4.0) : เส้นวง / ความจาง / กี่วินาที / สี / แบบควัน / ควันในเกม / ขนาด / ความสูง · ▶ ลองดู (เห็นคนเดียว) · บันทึก
 //   👥 ผู้เล่นออนไลน์ : จุดเขียว = กำลังพูด · โหมดตอนนี้ · ปุ่มใบ้ / เลิกใบ้ (ผูกกับตัวละคร)
 //   🔇 ใบ้ไว้แต่ออฟไลน์ : เลิกใบ้ได้
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
@@ -25,10 +26,13 @@
 .mic-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#4a4235;margin-right:6px}
 .mic-dot.on{background:#9be37a;box-shadow:0 0 6px #9be37a}
 .mic-off{color:#ff8f73}
-.mic-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}`;
+.mic-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.mic-row select{width:100%}
+.mic-row.sel{grid-template-columns:90px 1fr}`;
   document.head.appendChild(st);
 
-  let X = null, draft = null;
+  let X = null, draft = null, lookDraft = null, pvTier = 1;
+  const LOOK_IDS = ["line", "alpha", "seconds", "color", "smoke", "fx", "size", "lift"];
   const fmt = (m) => `${Math.round(Number(m) * 10) / 10} ม.`;
 
   function rangesCard() {
@@ -38,9 +42,45 @@
       return `<div class="mic-row"><span>${NAMES[i]}</span><input type="range" id="mic-${k}" min="${lo}" max="${hi}" step="0.5" value="${R[k]}"><b id="mic-${k}-v">${fmt(R[k])}</b></div>`;
     }).join("");
     const D = X.defaults || { whisper: 1.5, normal: 10, shout: 20 };
-    return `<div class="mic-card"><div class="mic-h">🎙 ระยะเสียง (ผู้เล่นกด PgUp สลับโหมด)</div>${rows}
+    return `<div class="mic-card"><div class="mic-h">🎙 ระยะเสียง (ผู้เล่นกดปุ่ม [ หรือ บ สลับโหมด)</div>${rows}
       <div class="mic-acts"><button class="btn p" data-mic="save">💾 บันทึก</button><button class="btn" data-mic="reset">↩ ค่าเริ่มต้น (${D.whisper} / ${D.normal} / ${D.shout} ม.)</button></div>
       <div class="mic-mu" style="margin-top:6px">เสียงดังเต็มตอนใกล้ แล้วค่อยๆ เบาลงจนเงียบที่ขอบระยะ · ได้ยินพร้อมกันสูงสุด 6 คน (ข้อจำกัดของเกม)${X.voice ? "" : ` · <span class="mic-off">เซิร์ฟนี้ไม่มีแชทเสียงของเกม (อัปเดต ArcaneMP)</span>`}</div></div>`;
+  }
+  const FX_TH = { smoke: "💨 ควัน", magic: "✨ เวทมนตร์", ambient: "🍃 บรรยากาศ", weather: "🌧️ อากาศ", fire: "🔥 ไฟ", water: "💧 น้ำ", explosions: "💥 ระเบิด" };
+  function fxOptions(sel) {
+    const list = X.fx || [];
+    const cats = [...new Set(list.map((x) => x.cat))];
+    const known = !sel || list.some((x) => x.path === sel);
+    return `<option value="">(อัตโนมัติ: หาควันที่เข้ากับแบบที่เลือก)</option>${known ? "" : `<option value="${esc(sel)}" selected>${esc(sel.split("/").pop().split(".")[0])}</option>`}`
+      + cats.map((c) => `<optgroup label="${esc(FX_TH[c] || c || "อื่นๆ")}">${list.filter((x) => x.cat === c).map((x) => `<option value="${esc(x.path)}"${x.path === sel ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("");
+  }
+  function lookCard() {
+    const L = lookDraft || X.look || {}, LL = X.lookLimits || {}, D = X.lookDefaults || {};
+    const sl = (id, label, step, val, show) => { const [lo, hi] = LL[id] || [0, 1]; return `<div class="mic-row"><span>${label}</span><input type="range" id="mic-l-${id}" min="${lo}" max="${hi}" step="${step}" value="${val}"><b id="mic-l-${id}-v">${show(val)}</b></div>`; };
+    const styles = (X.styles || []).map(([k, n]) => `<option value="${esc(k)}"${k === L.smoke ? " selected" : ""}>${esc(n)}${k === D.smoke ? " (ค่าเริ่มต้น)" : ""}</option>`).join("");
+    const dirty = lookDraft && JSON.stringify(lookDraft) !== JSON.stringify(X.look);
+    return `<div class="mic-card"><div class="mic-h">💨 วงไมค์ & ควัน (ขึ้นตอนผู้เล่นกด [ เห็นแค่คนที่กด)</div>
+      <div class="mic-row sel"><span>เส้นวง</span><label><input type="checkbox" id="mic-l-line"${L.line !== false ? " checked" : ""}> มีเส้นวงบางๆ บนพื้น</label></div>
+      ${sl("alpha", "ความเข้มเส้น", 0.05, L.alpha, (v) => `${Math.round(v * 100)}%`)}
+      ${sl("seconds", "โชว์นาน", 0.5, L.seconds, (v) => `${v} วิ`)}
+      <div class="mic-row sel"><span>สีเส้นวง</span><select id="mic-l-color"><option value="tier"${L.color !== "grey" ? " selected" : ""}>ตามระยะ (ฟ้า / ขาว / แดง)</option><option value="grey"${L.color === "grey" ? " selected" : ""}>เทาขาว</option></select></div>
+      <div class="mic-row sel"><span>แบบควัน</span><select id="mic-l-smoke">${styles}</select></div>
+      <div class="mic-row sel"><span>ควันในเกม</span><select id="mic-l-fx" data-search="1">${fxOptions(L.fx || "")}</select></div>
+      ${sl("size", "ขนาดควัน", 0.1, L.size, (v) => `×${v}`)}
+      ${sl("lift", "ความสูงควัน", 5, L.lift, (v) => `${v > 0 ? "+" : ""}${v} ซม.`)}
+      <div class="mic-row sel"><span>ลองระยะ</span><select id="mic-l-tier">${NAMES.map((n, i) => `<option value="${i}"${i === pvTier ? " selected" : ""}>${n} ${fmt(X.ranges[KEYS[i]] || 0)}</option>`).join("")}</select></div>
+      <div class="mic-acts"><button class="btn" data-mic="preview">▶ ลองดู (ปิดเมนูแล้วดูรอบตัว)</button><button class="btn p" data-mic="lookSave">💾 บันทึก${dirty ? " *" : ""}</button><button class="btn" data-mic="lookReset">↩ ค่าเริ่มต้น</button></div>
+      <div class="mic-mu" style="margin-top:6px">สีของควันเปลี่ยนไม่ได้ (ใช้สีของเอฟเฟกต์เกม) · ${(X.fx || []).length ? `ควันในเกม ${(X.fx || []).length} แบบ` : `<span class="mic-off">เซิร์ฟอ่านคลังเอฟเฟกต์ของเกมไม่ได้ (ยังใช้แบบอัตโนมัติได้)</span>`} · ความสูงติดลบ = ต่ำลงใกล้พื้น</div></div>`;
+  }
+  function readLook() {
+    const base = lookDraft || X.look || {}, out = { ...base };
+    const el = (id) => document.getElementById(`mic-l-${id}`);
+    for (const id of LOOK_IDS) {
+      const e = el(id); if (!e) continue;
+      out[id] = id === "line" ? !!e.checked : ["color", "smoke", "fx"].includes(id) ? String(e.value) : Number(e.value);
+    }
+    const t = el("tier"); if (t) pvTier = Number(t.value) || 0;
+    return out;
   }
   function onlineCard() {
     const body = (X.online || []).map((p) => `<tr><td><span class="mic-dot${p.talking ? " on" : ""}"></span>[${esc(p.sid)}] ${esc(p.name)}</td>
@@ -61,7 +101,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="mic">${rangesCard()}${onlineCard()}${offCard()}</div>`;
+    return `<div class="mic">${rangesCard()}${lookCard()}${onlineCard()}${offCard()}</div>`;
   }
   function readDraft() {
     const out = {};
@@ -78,6 +118,9 @@
       act("ranges", r); draft = null; return true;
     }
     if (a === "reset") { SX.askText("คืนค่าเริ่มต้น", `ตั้งระยะกลับเป็น กระซิบ ${(X.defaults || {}).whisper} · ปกติ ${(X.defaults || {}).normal} · ตะโกน ${(X.defaults || {}).shout} เมตร?`, null, () => { draft = null; act("reset", {}); }, { ok: "คืนค่า" }); return true; }
+    if (a === "preview") { lookDraft = readLook(); act("preview", { look: lookDraft, tier: pvTier }); return true; }
+    if (a === "lookSave") { const l = readLook(); lookDraft = null; act("look", l); return true; }
+    if (a === "lookReset") { SX.askText("คืนค่าเริ่มต้น", "ตั้งวงไมค์กลับเป็นค่าเริ่มต้น (ม่านควันบางสูง · เส้นวงสีตามระยะ)?", null, () => { lookDraft = null; act("lookReset", {}); }, { ok: "คืนค่า" }); return true; }
     if (a === "mute") {
       const on = d.on === "1";
       if (on) SX.askText("ใบ้ผู้เล่น", `ใบ้ ${d.name}? ไม่มีใครได้ยินเสียงจนกว่าจะเลิกใบ้ (เข้าเกมใหม่ก็ยังโดน)`, null, () => act("mute", { key: d.key, on: true }), { ok: "🔇 ใบ้", danger: true });
@@ -86,12 +129,21 @@
     }
     return false;
   }
+  const SHOW = { alpha: (v) => `${Math.round(v * 100)}%`, seconds: (v) => `${v} วิ`, size: (v) => `×${v}`, lift: (v) => `${v > 0 ? "+" : ""}${v} ซม.` };
+  function lookInput(t) {
+    const m = /^mic-l-([a-z]+)$/.exec((t && t.id) || "");
+    if (!m || !X) return false;
+    lookDraft = readLook();
+    const v = document.getElementById(`${t.id}-v`); if (v && SHOW[m[1]]) v.textContent = SHOW[m[1]](Number(t.value));
+    return true;
+  }
   function input(e) {
     const t = e.target;
+    if (lookInput(t)) return true;
     if (!t || !X || !/^mic-(whisper|normal|shout)$/.test(t.id || "")) return false;
     draft = readDraft();
     const v = document.getElementById(`${t.id}-v`); if (v) v.textContent = fmt(t.value);
     return true;
   }
-  SX.registerPage(ID, { render, click, input, change: () => false, data(d) { X = d; return true; } });
+  SX.registerPage(ID, { render, click, input, change: (e) => lookInput(e.target), data(d) { X = d; return true; } });
 })();
