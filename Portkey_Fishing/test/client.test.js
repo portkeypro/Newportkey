@@ -598,6 +598,37 @@ test("v1.7.1 caught card: picture + name + tier only, no price line, see-through
   assert.ok(!pg.els.cPr || !pg.els.cPr.textContent, "nothing written to a price line");
 });
 
+test("v1.13 right-click at a spot asks for baits, page opens with focus; left-click picks + casts; leaving closes", () => {
+  const c = makeClient({ pos: { x: 300, y: 0, z: 0 } });
+  c.ready();
+  c.server("pkfish:spots", { list: [{ id: "s1", name: "Lake", x: 0, y: 0, z: 0, r: 800 }] });
+  c.tick();
+  assert.strictEqual(typeof c.keys.mouse2, "function"); assert.strictEqual(typeof c.keys.mouse1, "function");
+  c.keys.mouse2();
+  assert.deepStrictEqual(c.toServer[c.toServer.length - 1], ["pkfish:baits", {}]);
+  c.server("pkfish:baits", { list: [{ id: "lacewing", label: "L", owned: 5 }], picked: "lacewing" });
+  assert.ok(c.lastView("fish:pick"), "picker shown"); assert.strictEqual(c.focus, true);
+  c.webOn["fish:pickCast"](JSON.stringify({ bait: "lacewing" }));
+  assert.deepStrictEqual(c.toServer[c.toServer.length - 1], ["pkfish:click", { bait: "lacewing" }]);
+  assert.strictEqual(c.focus, false, "focus back to the game");
+  c.server("pkfish:phase", { phase: "bite" });
+  c.keys.mouse1();
+  assert.deepStrictEqual(c.toServer[c.toServer.length - 1], ["pkfish:click", {}], "left-click at bite");
+  c.server("pkfish:phase", { phase: "idle" });
+  c.keys.mouse2(); c.server("pkfish:baits", { list: [], picked: null });
+  c.setPos({ x: 5000, y: 0, z: 0 }); c.tick();
+  assert.ok(c.lastView("fish:pickHide"), "walking away closes the picker");
+});
+test("v1.13 clicks away from a spot do nothing", () => {
+  const c = makeClient({ pos: { x: 5000, y: 0, z: 0 } });
+  c.ready();
+  c.server("pkfish:spots", { list: [{ id: "s1", name: "Lake", x: 0, y: 0, z: 0, r: 800 }] });
+  c.tick();
+  const n = c.toServer.length;
+  c.keys.mouse1(); c.keys.mouse2();
+  assert.strictEqual(c.toServer.length, n);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok - ${name}`); } catch (e) { failed++; console.log(`FAIL - ${name}\n  ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n  ") : e}`); }

@@ -37,48 +37,64 @@
   .toast.good { background: rgba(20, 40, 24, .92); border-color: #5DCAA5; }
   .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
   /* v1.8.0 มินิเกมดึงปลา โฉมใหม่: ใช้กรอบลายทองจากรูปตัวอย่าง (img/frame_*.webp) · ทุกขนาดเป็นสัดส่วนของจอ */
-  .game { position: fixed; inset: 0; display: none; pointer-events: none; --glow: rgba(176, 120, 255, .45); }
+  /* v1.13.0 กรอบมินิเกมแบบใหม่ (จากรูปของแอดมิน) · ตำแหน่งในหน่วยพิกเซลของรูปกรอบ (กว้าง 845) */
+  .game { position: fixed; inset: 0; display: none; pointer-events: none; --k: 0.07444vw; }
   .game.show { display: block; }
-  .game.rare { --glow: rgba(106, 168, 255, .55); }
-  .game.legend { --glow: rgba(255, 204, 77, .6); }
-  .gpanel { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 61.6vw; aspect-ratio: 1030 / 340; background: url(img/frame_panel.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 0 0.837vw var(--glow)); pointer-events: auto; }
+  .gpanel { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: calc(845 * var(--k)); height: calc(262 * var(--k)); background: url(img/frame_panel.webp) center / 100% 100% no-repeat; pointer-events: auto; }
   .gpanel > * { position: absolute; box-sizing: border-box; }
-  .medal { left:8.252%;top:43.529%;width:8.155%;height:24.706%; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1c3644, #070f14 72%); font-size: 2.392vw; overflow: hidden; }
-  .medal img { width: 74%; height: 74%; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
-  .track { left:19.515%;top:45.588%;width:61.845%;height:21.765%; border-radius: 2.213vw; background: radial-gradient(ellipse at 50% 50%, rgba(150, 235, 255, .28), rgba(0,0,0,0) 62%), linear-gradient(180deg, #0f6f8c, #0a4258 50%, #0d5a73); box-shadow: inset 0 0 0.837vw rgba(0,0,0,.65), inset 0 0 0.179vw rgba(160,235,255,.7); overflow: hidden; cursor: grab; touch-action: none; }
-  .track::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: linear-gradient(90deg, rgba(190,240,255,0), rgba(190,240,255,.6), rgba(190,240,255,0)); }
+  .gwater { left: calc(176 * var(--k)); top: calc(118 * var(--k)); width: calc(496 * var(--k)); height: calc(57 * var(--k)); border-radius: calc(28 * var(--k)); overflow: hidden; }
+  .gwater canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .gwater .gl { position: absolute; inset: 0; background: repeating-linear-gradient(100deg, transparent 0 18%, rgba(190,255,240,.10) 22%, transparent 27% 45%); background-size: 200% 100%; animation: glint 14s linear infinite; mix-blend-mode: screen; }
+  .gwater .gl.b { animation-duration: 23s; animation-direction: reverse; opacity: .7; }
+  .gwater.still .gl { animation-play-state: paused; }
+  @keyframes glint { to { background-position: -200% 0; } }
+  .medal { left: calc(70 * var(--k)); top: calc(114 * var(--k)); width: calc(66 * var(--k)); height: calc(66 * var(--k)); border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, #1d3346, #0d1824 75%); font-size: calc(30 * var(--k)); overflow: hidden; }
+  .medal img { width: 86%; height: 86%; object-fit: contain; filter: drop-shadow(0 2px 4px rgba(0,0,0,.8)); }
+  .track { left: calc(178 * var(--k)); top: calc(100 * var(--k)); width: calc(500 * var(--k)); height: calc(93 * var(--k)); }
   .track.drag { cursor: grabbing; }
-  .zone { position: absolute; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.12) 35%, rgba(255,226,140,.12) 65%, rgba(255,226,140,0)); }
-  .zone::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 0.179vw; margin-left: -0.090vw; background: linear-gradient(180deg, rgba(255,240,180,.2), #fff1b8 30%, #fff1b8 70%, rgba(255,240,180,.2)); box-shadow: 0 0 0.598vw #ffd75e, 0 0 0.239vw #fff; }
-  .zone.in { background: linear-gradient(90deg, rgba(255,226,140,0), rgba(255,226,140,.3) 35%, rgba(255,226,140,.3) 65%, rgba(255,226,140,0)); }
-  .shadow { position: absolute; top: 30%; width: 2.631vw; height: 40%; margin-left: -1.316vw; border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
+  /* วงดักปลาแบบนุ่ม สบายตา · ปลาเข้าวง = เขียวอ่อน */
+  .zone { position: absolute; top: 12%; height: 76%; border-radius: 40% / 50%; background: radial-gradient(ellipse at center, rgba(255,232,170,.26), rgba(255,224,150,.12) 60%, rgba(255,224,150,.05)); box-shadow: inset 0 0 0 2px rgba(255,228,170,.6), 0 0 8px rgba(255,214,120,.25); transition: background .25s, box-shadow .25s; }
+  .zone.in { background: radial-gradient(ellipse at center, rgba(170,245,200,.30), rgba(150,240,190,.14) 60%, rgba(150,240,190,.06)); box-shadow: inset 0 0 0 2px rgba(180,248,210,.75), 0 0 12px rgba(120,230,170,.35); }
+  .shadow { position: absolute; top: 30%; width: calc(36 * var(--k)); height: 40%; margin-left: calc(-18 * var(--k)); border-radius: 50%; background: rgba(190, 150, 255, .35); border: 1.5px dashed #c9a8ff; display: none; }
   .shadow.show { display: block; }
-  .fishsvg { position: absolute; top: 22%; height: 56%; width: 4.665vw; margin-left: -2.332vw; filter: drop-shadow(0 0 0.299vw rgba(200, 240, 255, .8)); }
-  .fishimg { position: absolute; top: -4%; height: 108%; width: 14%; margin-left: -7%; object-fit: contain; display: none; filter: drop-shadow(0 0 5px rgba(200, 240, 255, .7)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+  .fishsvg { position: absolute; top: 30%; height: 40%; width: calc(64 * var(--k)); margin-left: calc(-32 * var(--k)); filter: drop-shadow(0 0 4px rgba(200, 240, 255, .8)); }
+  .fishimg { position: absolute; top: 18%; height: 64%; width: 20%; margin-left: -10%; object-fit: contain; display: none; filter: drop-shadow(0 0 6px rgba(200,255,240,.6)) drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
   .fishimg.show { display: block; }
-  .diff { left:82.718%;top:44.118%;width:11.942%;height:27.941%; text-align: center; text-shadow: 0 2px 4px #000; }
-  .diff small { display: block; font-size: 0.897vw; font-weight: 700; color: #efe2bf; }
-  .diff b { display: block; font-size: 1.495vw; font-weight: 900; color: #fff7e2; margin: 0.239vw 0 0.120vw; }
-  .stars { font-size: 1.376vw; letter-spacing: 0.299vw; color: #45413a; }
-  .stars i { font-style: normal; color: #ffcc4d; text-shadow: 0 0 0.478vw rgba(255, 204, 77, .9); }
-  .plabel { left:23.107%;top:70.588%;width:56.311%;height:6.471%; display: flex; justify-content: space-between; align-items: center; font-size: 0.837vw; font-weight: 700; color: #efe2bf; text-shadow: 0 1px 2px #000; }
-  .pbar { left:22.913%;top:78.235%;width:55.922%;height:3.529%; border-radius: 0.359vw; background: #12100c; box-shadow: inset 0 0 0 1px rgba(217,180,90,.55); }
-  .pbar i { display: block; height: 100%; width: 30%; border-radius: 0.359vw; background: #ffd75e; box-shadow: 0 0 0.478vw rgba(255, 215, 94, .6); }
-  .pbar em { position: absolute; top: 50%; width: 1.435vw; height: 1.435vw; margin: -0.718vw 0 0 -0.718vw; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff3c4, #d7a64a 55%, #6b4a14); border: 1px solid #2a1c06; box-shadow: 0 0 0.478vw #ffd75e; }
-  .ghelp { left:20.583%;top:85.882%;width:57.087%;height:11.765%; display: flex; justify-content: center; align-items: center; gap: 0.957vw; font-size: 0.897vw; font-weight: 700; color: #f6ecd2; text-shadow: 0 1px 2px #000; white-space: nowrap; }
-  .ghelp .sep { width: 1px; height: 55%; background: #d9b45a; opacity: .8; }
-  .ghelp kbd, .gesc kbd { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-right: .25em; border-radius: .3em; border: 1px solid #d9b45a; background: #1b150d; color: #ffe29a; font: inherit; font-weight: 900; text-align: center; }
-  .gmsg { left:20.583%;top:99.412%;width:57.087%;height:8.824%; text-align: center; font-size: 0.957vw; font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-  .gtarget { position: absolute; left: 84.33vw; top: 26.6vh; width: 14.35vw; aspect-ratio: 240 / 310; background: url(img/frame_target.webp) center / 100% 100% no-repeat; filter: drop-shadow(0 0 0.598vw var(--glow)); text-align: center; text-shadow: 0 2px 4px #000; }
-  .gtarget > * { position: absolute; left: 10%; right: 10%; }
-  .gtarget .tpic { top: 22%; height: 26%; display: flex; align-items: center; justify-content: center; font-size: 2.631vw; }
+  .diff { left: calc(706 * var(--k)); top: calc(112 * var(--k)); width: calc(74 * var(--k)); height: calc(72 * var(--k)); background: #132232; text-align: center; color: #f4ead0; }
+  .diff small { display: block; font-size: calc(8.5 * var(--k)); font-weight: 700; margin-top: calc(6 * var(--k)); }
+  .diff b { display: block; font-size: calc(16 * var(--k)); font-weight: 900; color: #fff; line-height: 1.3; padding-bottom: calc(2 * var(--k)); border-bottom: 1px solid rgba(210,170,90,.5); margin: 0 calc(8 * var(--k)) calc(3 * var(--k)); }
+  .stars { font-size: calc(11 * var(--k)); letter-spacing: calc(3 * var(--k)); color: #59544a; }
+  .stars i { font-style: normal; color: #ffcc4d; text-shadow: 0 0 calc(6 * var(--k)) rgba(255, 204, 77, .9); }
+  .plabel { left: calc(194 * var(--k)); top: calc(185 * var(--k)); width: calc(478 * var(--k)); height: calc(14 * var(--k)); display: flex; justify-content: space-between; align-items: center; font-size: calc(10 * var(--k)); font-weight: 700; color: #f4ead0; text-shadow: 0 1px 2px #000; }
+  .plabel span:first-child { visibility: hidden; } /* "แรงดึงสาย" อยู่ในรูปกรอบแล้ว */
+  .pbar { left: calc(194 * var(--k)); top: calc(207 * var(--k)); width: calc(478 * var(--k)); height: calc(11 * var(--k)); border-radius: calc(6 * var(--k)); background: #0b1117; box-shadow: inset 0 0 0 1px rgba(210,170,90,.5); }
+  .pbar i { display: block; height: 100%; width: 30%; border-radius: calc(6 * var(--k)); background: linear-gradient(90deg, #1f7a3e, #3fae5a 55%, #d8b24a 85%, #f3d27a); }
+  .pbar em { position: absolute; top: 50%; width: calc(18 * var(--k)); height: calc(18 * var(--k)); margin: calc(-9 * var(--k)) 0 0 calc(-9 * var(--k)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff6cf, #e6b84f 55%, #7a5317); box-shadow: 0 0 calc(8 * var(--k)) #ffd66e; }
+  .ghelp { display: none; } /* วิธีเล่นอยู่ในรูปกรอบแล้ว */
+  .gmsg { left: 0; width: 100%; top: calc(266 * var(--k)); text-align: center; font-size: calc(11 * var(--k)); font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .gtarget { position: absolute; left: 84.45vw; top: 26.3vh; width: 13.91vw; aspect-ratio: 374 / 504; background: url(img/frame_target.webp) center / 100% 100% no-repeat; text-align: center; text-shadow: 0 2px 4px #000; --t: 0.07439vw; }
+  .gtarget > * { position: absolute; left: 6%; right: 6%; }
+  .gtarget .tpic { top: 20.6%; height: 27.8%; left: 16%; right: 16%; display: flex; align-items: center; justify-content: center; font-size: calc(40 * var(--t)); }
   .gtarget .tpic img { height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
-  .gtarget b { top: 51%; font-size: 1.016vw; color: #fff7e2; }
-  .gtarget .ttier { top: 59.5%; font-size: 0.777vw; font-weight: 700; color: #efe2bf; }
+  .gtarget b { top: 50%; font-size: calc(13 * var(--t)); color: #fff; }
+  .gtarget .ttier { top: 58.3%; font-size: calc(9 * var(--t)); font-weight: 700; color: #e9dcc0; }
   .game.rare .gtarget .ttier { color: #8fc0ff; } .game.legend .gtarget .ttier { color: #ffd75e; }
-  .gtarget .tl { top: 69%; padding-top: 5%; border-top: 1px solid rgba(217,180,90,.55); font-size: 0.777vw; font-weight: 700; color: #efe2bf; }
-  .gtarget .tl span { display: block; font-size: 1.196vw; font-weight: 900; color: #fff7e2; margin-top: 3%; font-variant-numeric: tabular-nums; }
+  .gtarget .tl { top: 77.5%; font-size: 0; color: transparent; text-shadow: none; } /* "จับให้ได้ภายในเวลา" อยู่ในรูปกรอบแล้ว */
+  .gtarget .tl span { display: block; font-size: calc(15 * var(--t)); font-weight: 900; color: #fff; text-shadow: 0 2px 4px #000; font-variant-numeric: tabular-nums; }
   .gtarget .tl.low span { color: #ff9a8a; }
+  /* v1.13.0 คลิกขวาเลือกเหยื่อ: หมุนล้อเมาส์ · คลิกซ้ายเหวี่ยง · คลิกขวา/Esc ปิด */
+  .pick { position: fixed; inset: 0; display: none; pointer-events: auto; }
+  .pick.show { display: block; }
+  .pick .row { position: absolute; left: 50%; bottom: 22vh; transform: translateX(-50%); display: flex; gap: .8vw; align-items: flex-end; }
+  .pick .bt { width: 6.8vw; padding: .6vw .4vw; border-radius: .8vw; border: 1px solid rgba(209,170,108,.5); background: rgba(13,24,36,.88); text-align: center; opacity: .6; transform: scale(.88); transition: transform .18s, opacity .18s, box-shadow .18s; }
+  .pick .bt .pic { width: 70%; aspect-ratio: 1; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 2.4vw; }
+  .pick .bt img { width: 100%; height: 100%; object-fit: contain; }
+  .pick .bt b { display: block; font-size: .72vw; color: #fff; }
+  .pick .bt small { display: block; font-size: .56vw; color: #cdbf9f; min-height: 2.4em; }
+  .pick .bt i { display: block; font-style: normal; font-size: .6vw; color: #f0d48a; }
+  .pick .bt.on { opacity: 1; transform: scale(1.08); border: 2px solid #D1AA6C; box-shadow: 0 0 1vw rgba(209,170,108,.55); }
+  .pick .bt.none { filter: grayscale(1); }
+  .pick .tip { position: absolute; left: 50%; bottom: 18.5vh; transform: translateX(-50%); font-size: .75vw; font-weight: 700; color: #f4ead0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
   .gesc { position: absolute; left: 1.2vw; bottom: 2.7vh; width: 10.17vw; aspect-ratio: 170 / 85; background: url(img/frame_esc.webp) center / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; font-size: 1.2vw; font-weight: 800; color: #fff7e2; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; }
   .leapbox { position: fixed; left: 50%; top: 46%; width: 0; height: 0; display: none; }
   .leapbox.show { display: block; }
@@ -139,12 +155,13 @@
 <div class="shint" id="shint"></div>
 <div class="shop" id="shop"><div class="hd"><h2 id="shName"></h2><span class="money" id="shMoney"></span><button class="x" data-sh="close">✕</button></div><div class="tabs" id="shTabs"></div><div class="list" id="shList"></div><div class="ft" id="shFt"></div></div>
 <div class="wait" id="wait">🎣 รอปลากินเหยื่อ... <small>· กด X เลิกตกปลา</small></div>
-<div class="bite" id="bite"><b>ปลากินเหยื่อ! ร่ายเลย!</b><div class="bar"><i id="biteBar"></i></div></div>
+<div class="bite" id="bite"><b>ปลากินเหยื่อ! คลิกซ้ายเลย!</b><div class="bar"><i id="biteBar"></i></div></div>
 <div class="card" id="card"><div class="ic" id="cIc"></div><div class="nm" id="cNm"></div><div class="tr" id="cTr"></div></div>
 <div class="rev" id="rev"></div>
 <div class="toast" id="toast"></div>
 <div class="game" id="game">
   <div class="gpanel">
+    <div class="gwater" id="gWater"><canvas id="gWc" width="992" height="114"></canvas><div class="gl"></div><div class="gl b"></div></div>
     <div class="medal" id="gMedal">🐟</div>
     <div class="track" id="track">
       <div class="zone" id="zone"></div>
@@ -161,6 +178,7 @@
   <div class="gtarget"><div class="tpic" id="gTPic">🐟</div><b id="gTName">ปลาปริศนา</b><div class="ttier" id="gTTier"></div><div class="tl" id="gTl">⏱ จับให้ได้ภายในเวลา<span id="gTime"></span></div></div>
   <div class="gesc" id="gEsc"><kbd>Esc</kbd> ยกเลิก</div>
 </div>
+<div class="pick" id="pick"><div class="row" id="pickRow"></div><div class="tip">🖱 หมุนล้อเมาส์เลือกเหยื่อ · คลิกซ้าย เหวี่ยงเบ็ด · คลิกขวา ปิด</div></div>
 <div class="flash" id="flash"></div>
 <div class="leapbox" id="leap"><div class="sp"></div><div class="sp sp2"></div><div class="dr d1"></div><div class="dr d2"></div><div class="dr d3"></div><div class="dr d4"></div><div class="dr d5"></div><div class="dr d6"></div><div class="spark"></div><div class="fl"><svg width="120" height="76" viewBox="0 0 56 36" aria-hidden="true"><path id="leapPath" d="M6 18c8-12 26-14 36-4l10-8v24l-10-8c-10 10-28 8-36-4z" fill="#e8f6f9" stroke="#0b1d24" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="#0b1d24"/></svg></div></div>
 <script>
@@ -171,7 +189,7 @@
   let phase = "idle", nearName = "", tt = null, ct = null, biteT = null, revT = null;
   function drawHint() {
     const h = $("hint");
-    h.textContent = `🎣 ${nearName} · ร่ายเวทใส่น้ำเพื่อเหวี่ยงเบ็ด`;
+    h.textContent = `🎣 ${nearName} · คลิกขวาเลือกเหยื่อ · คลิกซ้ายเหวี่ยงเบ็ด`;
     h.classList.toggle("show", !!nearName && phase === "idle");
     $("wait").classList.toggle("show", phase === "wait");
   }
@@ -191,6 +209,10 @@
   });
   on("fish:phase", (d) => {
     phase = (d && d.phase) || "idle";
+    if (d && d.sounds) SND = d.sounds;
+    if (phase !== "idle" && PK) pickHide();
+    if (phase === "wait") playS("cast");
+    if (phase === "bite") playS("bite");
     drawHint();
     const b = $("bite"); clearInterval(biteT);
     if (phase === "bite") {
@@ -209,6 +231,7 @@
   }
   on("fish:caught", (d) => {
     if (!d) return;
+    stopLoop(); const lp = playS("leap"); setTimeout(() => playS("win"), lp ? 450 : 0);
     const c = $("card");
     setPic($("cIc"), d.image, d.icon || "🐟");
     $("cNm").innerHTML = "";
@@ -241,7 +264,7 @@
     const fi = $("gFishImg"); fi.style.left = `${G.f * 100}%`; fi.style.transform = `scaleX(${G.vel < 0 ? 1 : -1})`; // รูปปลาหันซ้าย: ว่ายขวา = กลับด้าน
     $("shadow").style.left = `${G.target * 100}%`;
     $("gPct").textContent = `${Math.round(G.p * 100)}%`;
-    const b = $("gBar"), col = G.p > 0.66 ? "#7fe0a0" : G.p > 0.33 ? "#ffd75e" : "#ff8a7a"; b.style.width = `${G.p * 100}%`; b.style.background = col;
+    const b = $("gBar"); b.style.width = `${G.p * 100}%`;
     $("gKnob").style.left = `${G.p * 100}%`;
     const sec = Math.ceil(G.t); $("gTime").textContent = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
     $("gTl").className = sec <= 5 ? "tl low" : "tl";
@@ -249,11 +272,12 @@
   }
   function finish(win) {
     if (!G) return;
-    G = null; cancelAnimationFrame(raf);
+    G = null; cancelAnimationFrame(raf); cancelAnimationFrame(wRaf); stopLoop();
+    if (!win) playS("lose");
     $("game").className = "game";
     send("fish:result", { win });
   }
-  function stopGame() { G = null; cancelAnimationFrame(raf); $("game").className = "game"; }
+  function stopGame() { G = null; cancelAnimationFrame(raf); cancelAnimationFrame(wRaf); stopLoop(); $("game").className = "game"; }
   function step(ts) {
     if (!G) return;
     const C = G.cfg, dt = G.last ? Math.min(0.05, (ts - G.last) / 1000) : 0; G.last = ts;
@@ -267,6 +291,8 @@
     G.vel += (want - G.vel) * Math.min(1, dt * 4);
     G.f = clamp(G.f + G.vel * dt, 0.04, 0.96);
     G.inside = Math.abs(G.zone - G.f) <= C.zone / 2;
+    if (G.wasIn !== null && G.inside !== G.wasIn && ts - G.sndAt > 350) { playS(G.inside ? "in" : "out"); G.sndAt = ts; }
+    G.wasIn = G.inside;
     G.p = clamp(G.p + (G.inside ? C.gain : -C.loss) * dt, 0, 1);
     G.t = Math.max(0, G.t - dt);
     drawGame();
@@ -281,6 +307,9 @@
     cancelAnimationFrame(raf);
     G = { cfg, f: 0.5, zone: 0.5, p: clamp(num(d.start, 0.3), 0.05, 0.95), t: Math.max(1, num(d.secs, 15)), target: 0.5, vel: 0, nextTurn: 0, last: 0, inside: true };
     $("game").className = `game show ${d.tier || ""}`;
+    if (d.sounds) SND = d.sounds;
+    stopLoop(); playS("start"); loopA = playS("loop", true); G.wasIn = null; G.sndAt = 0;
+    waterStart(d.water);
     const tier = DIFF[d.tier] ? d.tier : "common", D = DIFF[tier];
     $("gDiff").textContent = D.name;
     $("gStars").innerHTML = "<i>★</i>".repeat(D.stars) + "★".repeat(3 - D.stars);
@@ -314,6 +343,7 @@
     if (k === "arrowright" || k === "d") { keys.r = true; e.preventDefault(); }
   });
   addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (k === "arrowleft" || k === "a") keys.l = false; if (k === "arrowright" || k === "d") keys.r = false; });
+  // (เสียง น้ำ เลือกเหยื่อ อยู่ท้ายสคริปต์)
   // ---------------- v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา ----------------
   let SH = null, shTab = "bait", shNear = null;
   const escH = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -395,7 +425,7 @@
     } catch (e) { /* เครื่องนี้เล่นเสียงไม่ได้ */ }
   }
   on("fish:leap", (d) => {
-    playCatchSound((d && d.tier) || "common", Math.max(0, Math.min(1, Number(d && d.sound) || 0)));
+    if (!(SND.leap && SND.leap.file)) playCatchSound((d && d.tier) || "common", Math.max(0, Math.min(1, Number(d && d.sound) || 0))); // v1.13.0 ตั้งเสียงปลาโดดน้ำไว้ = ใช้ไฟล์นั้นแทน
     if (d && d.show === false) return;
     const box = $("leap");
     $("leapPath").setAttribute("fill", COLOR[d && d.tier] || COLOR.common);
@@ -414,6 +444,69 @@
   });
   on("fish:toast", (d) => { if (d && d.msg) toast(d.msg, d.kind); });
   on("fish:hide", (d) => document.body.classList.toggle("hide", !!(d && d.hide)));
+  // ---------------- v1.13.0 เสียงแต่ละช่วง (ไฟล์จากคลังกลาง Portkey_Effects) ----------------
+  let SND = {}, loopA = null;
+  const SND_OK = /^[A-Za-z0-9_.-]{1,80}\.(mp3|ogg|wav)$/;
+  function playS(k, loop) {
+    const c = SND && SND[k];
+    if (!c || !c.file || !SND_OK.test(String(c.file))) return null;
+    try {
+      const a = new Audio(`/Portkey_Effects/ui/sounds/${c.file}`);
+      a.volume = Math.max(0, Math.min(1, (Number(c.vol) || 0) / 100)); a.loop = !!loop;
+      const pr = a.play(); if (pr && pr.catch) pr.catch(() => {});
+      return a;
+    } catch { return null; }
+  }
+  function stopLoop() { if (loopA) { try { loopA.pause(); } catch {} loopA = null; } }
+  // ---------------- v1.13.0 น้ำในรางกระเพื่อม: วาดลายน้ำจากรูปกรอบแล้วเลื่อนเป็นคลื่น ----------------
+  // เครื่องที่วาดผืนผ้าใบไม่ได้ = น้ำนิ่ง (ลายน้ำในรูปกรอบยังอยู่)
+  let wcx = null, wtx = null, wTex = null, wOK = false, wRaf = 0, wT = 0, wLast = 0, WATER = { on: true, amp: 100, speed: 100 };
+  try {
+    const WC = $("gWc"), wTmp = document.createElement("canvas");
+    wcx = WC && typeof WC.getContext === "function" ? WC.getContext("2d") : null;
+    if (wTmp && typeof wTmp.getContext === "function") { wTmp.width = 992; wTmp.height = 114; wtx = wTmp.getContext("2d"); wtx && (wtx.cv = wTmp); }
+    if (wcx && wtx && typeof Image === "function") { wTex = new Image(); wTex.onload = () => { wOK = true; waterDraw(0, true); }; wTex.src = "img/frame_panel.webp"; }
+  } catch { wcx = null; }
+  function waterDraw(t, once) {
+    if (!wOK || !wcx || !wtx) return;
+    const A = WATER.on ? WATER.amp / 100 : 0, S = WATER.speed / 100, SX = 352, SY = 236, SW = 992, SH = 114;
+    if (wLast) wT += ((t - wLast) / 1000) * S; wLast = t;
+    wtx.clearRect(0, 0, SW, SH);
+    for (let y = 0; y < SH; y += 2) { const dx = A * (5 * Math.sin(y * 0.07 + wT * 1.1) + 3 * Math.sin(y * 0.15 - wT * 0.7)); wtx.drawImage(wTex, SX - 8, SY + y, SW + 16, 2, dx - 8, y, SW + 16, 2); }
+    wcx.clearRect(0, 0, SW, SH);
+    for (let x = 0; x < SW; x += 4) { const dy = A * (3.5 * Math.sin(x * 0.018 - wT * 0.9) + 2 * Math.sin(x * 0.041 + wT * 0.6)); wcx.drawImage(wtx.cv, x, 0, 4, SH, x, dy, 4, SH); wcx.drawImage(wtx.cv, x, dy > 0 ? 0 : SH - 1, 4, 1, x, dy > 0 ? 0 : SH + dy, 4, Math.abs(dy) + 1); }
+    if (!once && WATER.on && G) wRaf = requestAnimationFrame((n) => waterDraw(n));
+  }
+  function waterStart(w) {
+    const n = (v, d) => (Number.isFinite(Number(v)) ? Math.max(20, Math.min(250, Number(v))) : d);
+    WATER = { on: !(w && w.on === false), amp: n(w && w.amp, 100), speed: n(w && w.speed, 100) };
+    $("gWater").classList.toggle("still", !WATER.on);
+    cancelAnimationFrame(wRaf); wLast = 0;
+    if (WATER.on) wRaf = requestAnimationFrame((t) => waterDraw(t)); else waterDraw(0, true);
+  }
+  // ---------------- v1.13.0 คลิกขวาเลือกเหยื่อ ----------------
+  let PK = null;
+  function drawPick() {
+    if (!PK) return;
+    $("pickRow").innerHTML = PK.list.map((b, i) => `<div class="bt ${i === PK.i ? "on" : ""} ${b.owned > 0 ? "" : "none"}">${picH(b.image, b.icon || "🪱")}<b>${escH(b.label)}</b><small>${escH(b.note || "")}</small><i>มี ${Math.max(0, Number(b.owned) || 0)} ชิ้น</i></div>`).join("");
+  }
+  function pickHide() { PK = null; $("pick").classList.remove("show"); }
+  on("fish:pick", (d) => {
+    const list = Array.isArray(d && d.list) ? d.list.filter((b) => b && b.id) : [];
+    if (!list.length) { toast("🪱 ยังไม่มีเหยื่อให้เลือก", "bad"); send("fish:pickClose", {}); return; }
+    let i = list.findIndex((b) => b.id === (d && d.picked)); if (i < 0) i = Math.max(0, list.findIndex((b) => b.owned > 0));
+    PK = { list, i }; drawPick(); $("pick").classList.add("show");
+  });
+  on("fish:pickHide", () => pickHide());
+  $("pick").addEventListener("wheel", (e) => { if (!PK) return; e.preventDefault(); PK.i = (PK.i + (e.deltaY > 0 ? 1 : -1) + PK.list.length) % PK.list.length; drawPick(); }, { passive: false });
+  $("pick").addEventListener("mousedown", (e) => {
+    if (!PK) return; e.preventDefault();
+    if (e.button === 2) { pickHide(); send("fish:pickClose", {}); return; }
+    if (e.button !== 0) return;
+    const b = PK.list[PK.i]; pickHide(); send("fish:pickCast", { bait: b ? b.id : "" });
+  });
+  $("pick").addEventListener("contextmenu", (e) => e.preventDefault());
+  addEventListener("keydown", (e) => { if (PK && e.key === "Escape") { e.preventDefault(); pickHide(); send("fish:pickClose", {}); } });
   if (typeof callEvent === "function") callEvent("fish:ready", null);
 </script>
 </body>
