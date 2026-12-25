@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // 💬 แชทของ Portkey (แทน Portkey_THChat)
 // - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
 // - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
 // - บนหัว = TextLabel ติดกับผู้เล่น ฟอนต์ไทยของเราเอง (ฝั่งผู้เล่นลงทะเบียนไว้)
+// - v1.1.0 กำลังพิมพ์ = จุดขาว 3 จุดบนหัว สว่างไล่กัน คนในระยะที่เลือกเห็น
 // - โหมด/ระยะที่เลือกล่าสุดจำไว้กับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช้ player id
 // - คำสั่งอื่น (/checkhud ฯลฯ) ฝั่งผู้เล่นส่งเข้าเกมตามปกติ ไม่ผ่านไฟล์นี้
 // - /chatcheck เช็กแชท · console: pkchat
@@ -13,11 +14,12 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";
 const PERM = "manage";
+const DOT = "•";
 const FONT = "PortkeyChat";      // ชื่อเดียวกับที่ฝั่งผู้เล่นลงทะเบียน
 const MODES = ["say", "me", "do", "ooc"];
 const COLORS = { say: "#FFFFFF", me: "#FFDD55", do: "#FF8A80", ooc: "#D2CDC3" };
@@ -28,6 +30,7 @@ const MAX_TEXT = 250;
 const MAX_SECONDS = 15;          // ข้อความยาวอยู่บนหัวนานขึ้น แต่ไม่เกินเท่านี้ (หรือเท่าที่แอดมินตั้ง ถ้ามากกว่า)
 const LINE_WIDTH = 34;           // ตัวอักษรต่อบรรทัดบนหัว
 const CAMERA_SLACK = 1500;       // ซม. · เกมวัดระยะวาดจากกล้อง ซึ่งอยู่หลังตัวละคร จึงเผื่อไว้ (ใครเห็นตัดสินจากรายชื่อ ไม่ใช่ค่านี้)
+const DOT_MS = 380, TYPING_MS = 6000, TYPING_GAP_MS = 250;   // จุดเลื่อนทุก 0.38 วิ · ไม่ได้ข่าวจากผู้เล่น 6 วิ = ลบเอง
 const GAP_MS = 700, BURST = 6, BURST_MS = 10000;   // กันส่งรัว
 
 // ---------------------------------------------------------------------
@@ -169,7 +172,7 @@ function wrap(text, width = LINE_WIDTH) {
   if (line.trim()) lines.push(line.trimEnd());
   return lines.join("\n");
 }
-const labels = new Map();   // player.id -> { label, timer }
+const labels = new Map();   // player.id -> { label, timer, dots } · dots = กำลังพิมพ์ (ขั้นของจุด)
 let labelError = "";
 function dropLabel(id) {
   const l = labels.get(id);
@@ -178,28 +181,71 @@ function dropLabel(id) {
   clearTimeout(l.timer);
   try { l.label.destroy(); } catch { /* หายไปแล้ว */ }
 }
-function showLabel(player, mode, text, meters, who) {
+const drawOf = (meters) => Math.round(meters * 100 + CAMERA_SLACK);
+/** สร้างป้ายบนหัวแทนอันเก่า · look = ส่วนที่ต่างกันของข้อความกับจุด · ไม่ได้ = null */
+function makeLabel(player, text, meters, who, look) {
   dropLabel(player.id);
   const at = placeOf(player);
-  if (!at) return false;
-  let label;
+  if (!at) return null;
   try {
-    label = TextLabel.create(at.x, at.y, at.z, wrap(mode === "say" ? text : `${mode}  ${text}`), {
+    const label = TextLabel.create(at.x, at.y, at.z, text, {
       attachTo: player, offset: { x: 0, y: 0, z: config.height }, anchor: "bottom", align: "center",
-      font: FONT, fontSize: 18, color: COLORS[mode], style: "none", background: { padding: 7, radius: 7, color: "#0E0E10B3" },
-      drawDistance: Math.round(meters * 100 + CAMERA_SLACK), occlusion: true, showTo: who,
+      font: FONT, style: "none", drawDistance: drawOf(meters), occlusion: true, showTo: who, ...look,
     });
     labelError = "";
+    return label;
   } catch (e) {
     const msg = String((e && e.message) || e);
     if (msg !== labelError) console.error(`[${RES}] text over head failed: ${msg}`);
     labelError = msg;
-    return false;
+    return null;
   }
+}
+function showLabel(player, mode, text, meters, who) {
+  const label = makeLabel(player, wrap(mode === "say" ? text : `${mode}  ${text}`), meters, who,
+    { fontSize: 18, color: COLORS[mode], background: { padding: 7, radius: 7, color: "#0E0E10B3" } });
+  if (!label) return false;
   const secs = Math.max(config.seconds, Math.min(MAX_SECONDS, config.seconds + Math.max(0, widthOf(text) - 40) * 0.06));
   const timer = setTimeout(() => { if (labels.get(player.id) && labels.get(player.id).label === label) dropLabel(player.id); }, Math.round(secs * 1000));
   labels.set(player.id, { label, timer });
   return true;
+}
+
+// ---------------------------------------------------------------------
+// v1.1.0 กำลังพิมพ์: จุดขาว 3 จุด ไม่มีกรอบ
+// ---------------------------------------------------------------------
+const DOT_ALPHA = ["FF", "8C", "40"];   // จุดที่สว่างอยู่ · เพิ่งผ่านไป · จางสุด
+const dotText = (step) => [0, 1, 2].map((i) => `{#FFFFFF${DOT_ALPHA[(step - i + 3) % 3]}}${DOT}`).join(" ");
+let dotTimer = null;
+const typedAt = new Map();   // player.id -> เวลาที่จุดขึ้นล่าสุด
+function tickDots() {
+  let any = false;
+  for (const [id, l] of [...labels]) {
+    if (l.dots === undefined) continue;
+    if (Date.now() - l.at > TYPING_MS) { dropLabel(id); continue; }
+    any = true;
+    l.dots = (l.dots + 1) % 3;
+    try { l.label.setText(dotText(l.dots)); } catch { dropLabel(id); }
+  }
+  if (!any && dotTimer) { clearInterval(dotTimer); dotTimer = null; }
+}
+function setTyping(player, on) {
+  if (!player) return;
+  const l = labels.get(player.id), now = Date.now();
+  const mine = !!(l && l.dots !== undefined);
+  if (!on) { if (mine) dropLabel(player.id); return; }
+  if (now - (typedAt.get(player.id) || 0) < TYPING_GAP_MS) return;
+  typedAt.set(player.id, now);
+  const meters = ranges()[choiceOf(player).range], who = hearers(player, meters);
+  if (mine) {   // ยังพิมพ์อยู่: ต่อเวลา + คนที่เดินเข้า/ออกระยะ
+    l.at = now;
+    try { l.label.update({ showTo: who, drawDistance: drawOf(meters) }); } catch { dropLabel(player.id); }
+    return;
+  }
+  const label = makeLabel(player, dotText(0), meters, who, { fontSize: 32, color: "#FFFFFF", markup: true, shadow: { offsetX: 0, offsetY: 1, blur: 3 } });
+  if (!label) return;
+  labels.set(player.id, { label, timer: null, dots: 0, at: now });
+  if (!dotTimer) dotTimer = setInterval(tickDots, DOT_MS);
 }
 
 // ---------------------------------------------------------------------
@@ -234,6 +280,7 @@ function speak(player, mode, raw, range) {
 }
 function parse(raw) { if (raw && typeof raw === "object") return raw; try { const d = JSON.parse(raw); return d && typeof d === "object" ? d : {}; } catch { return {}; } }
 Events.onClient("pkchat:say", (player, raw) => { const d = parse(raw); speak(player, d.mode, d.text, d.range); });
+Events.onClient("pkchat:typing", (player, raw) => setTyping(player, parse(raw).on === true));
 Events.onClient("pkchat:pick", (player, raw) => { if (!player) return; const d = parse(raw); setChoice(player, d.mode, d.range); });
 Events.onClient("pkchat:hello", (player) => { if (player) pushConfig(player); });
 // ทางสำรอง: ผู้เล่นที่กล่องใหม่เปิดไม่ขึ้น พิมพ์จากแชทของเกม · มีตัวรับ chatMessage = เซิร์ฟเลิกกระจายข้อความให้ทุกคนเอง
@@ -253,7 +300,7 @@ Events.on("hmp:character:loaded", (payload) => {
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
   dropLabel(player.id);
-  for (const m of [charId, picked, recent, warnedAt, pendingCheck]) m.delete(player.id);
+  for (const m of [charId, picked, recent, warnedAt, pendingCheck, typedAt]) m.delete(player.id);
 });
 
 // ---------------------------------------------------------------------
@@ -357,6 +404,7 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   stopRetry();
   for (const id of [...labels.keys()]) dropLabel(id);
+  if (dotTimer) { clearInterval(dotTimer); dotTimer = null; }
   for (const n of Object.keys(files)) if (timers[n]) writeNow(n);
   try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   started = false;

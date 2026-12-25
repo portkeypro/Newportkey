@@ -11,7 +11,7 @@ let now = 1e12; Date.now = () => now;
 let timers = [];
 global.setTimeout = (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; };
 global.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
-global.setInterval = () => 1; global.clearInterval = () => {};
+const ticks = new Set(); global.setInterval = (fn) => { ticks.add(fn); return fn; }; global.clearInterval = (fn) => ticks.delete(fn);
 const run = () => { const t = timers; timers = []; t.forEach((x) => x.fn()); };
 const errors = []; console.log = () => {}; console.warn = () => {}; console.error = (...a) => errors.push(a.join(" "));
 
@@ -22,7 +22,7 @@ let online = []; global.PlayerManager = { getAll: () => online };
 const told = []; global.Chat = { sendToPlayer: (p, t) => told.push([p.id, t]) };
 global.Imports = { get: () => null };
 let labels = [], labelFail = false;
-global.TextLabel = { create: (x, y, z, text, o) => { if (labelFail) throw new TypeError("bad option"); const l = { x, y, z, text, o, dead: false, destroy() { this.dead = true; } }; labels.push(l); return l; } };
+global.TextLabel = { create: (x, y, z, text, o) => { if (labelFail) throw new TypeError("bad option"); const l = { x, y, z, text, o, dead: false, setText(t) { this.text = t; }, update(u) { Object.assign(this.o, u); }, destroy() { this.dead = true; } }; labels.push(l); return l; } };
 const pages = new Map(), perms = [];
 const admin = { registerPerms: (r, l) => perms.push(...l), registerPage: (d) => { pages.set(d.id, d); return true; }, unregisterPage: (i) => pages.delete(i), can: (p, k) => !!p.admin && k === "Portkey_Chat.manage", log() {}, refreshPage() {} };
 global.Exports = { register() {}, get: (r) => (r === "sixski-admin" ? admin : null) };
@@ -38,7 +38,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], version: "1.0.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], version: "1.1.0" });
 });
 test("แต่ละระยะ: คนในระยะเท่านั้นที่เห็น ทั้งแชทและบนหัว · คนละโลกไม่เห็น", () => {
   for (const [range, who] of [[0, [A, B]], [1, [A, B, C]], [2, [A, B, C, D]]]) {
@@ -127,6 +127,22 @@ test("ป้ายบนหัวสร้างไม่ได้: แชทย
   const t = told.map((x) => x[1]).join("\n"); assert.match(t, /bad option/); assert.match(t, /Portkey_THChat/);
   const n = told.length; const rep = () => client.get("pkchat:report")(A, JSON.stringify({ view: true, key: "t", font: true, native: false }));
   rep(); rep(); assert.strictEqual(told.length, n + 1); assert.match(told[n][1], /กล่องแชท ✅ · ปุ่มเปิด T/);
+});
+const typing = (p, on) => client.get("pkchat:typing")(p, JSON.stringify({ on }));
+test("กำลังพิมพ์: จุดขาว 3 จุดไม่มีกรอบ ไล่สว่าง คนในระยะเห็น · ส่งแล้วเปลี่ยนเป็นข้อความ", () => {
+  typing(A, true); const d = labels[0];
+  assert.strictEqual((d.text.match(/●|•/g) || []).length, 3); assert.ok(d.o.markup); assert.ok(!d.o.background); assert.deepStrictEqual(d.o.showTo, [A, B, C]);
+  assert.strictEqual(ticks.size, 1); const seen = new Set([d.text]); for (let i = 0; i < 3; i++) { now += 380; [...ticks].forEach((f) => f()); seen.add(d.text); } assert.strictEqual(seen.size, 3);
+  B.position.x = 5000; now += 1000; typing(A, true); assert.strictEqual(labels.length, 1); assert.deepStrictEqual(d.o.showTo, [A, C]); B.position.x = 140;
+  say(A, { mode: "say", text: "hi", range: 1 }); assert.ok(d.dead && !labels[1].dead);
+  typing(A, false); assert.ok(!labels[1].dead, "หยุดพิมพ์ไม่ลบข้อความ"); [...ticks].forEach((f) => f()); assert.strictEqual(ticks.size, 0);
+});
+test("กำลังพิมพ์: เลิกพิมพ์ = หาย · ข่าวขาดหาย 6 วิ = หายเอง · ส่งรัวไม่สร้างซ้ำ · ข้อความเก่าโดนแทน", () => {
+  say(A, { mode: "say", text: "old", range: 1 }); typing(A, true); assert.ok(labels[0].dead); typing(A, false); assert.ok(labels[1].dead);
+  for (let i = 0; i < 20; i++) { typing(A, true); typing(A, false); } assert.strictEqual(labels.length, 2);
+  now += 1000; typing(A, true); now += 6100; [...ticks].forEach((f) => f()); assert.ok(labels[2].dead); assert.strictEqual(ticks.size, 0); assert.strictEqual(S.labels.size, 0);
+  now += 1000; typing(A, true); fire("playerDisconnect", A); assert.ok(labels[3].dead);
+  client.get("pkchat:typing")(A, "{"); client.get("pkchat:typing")(A, null);
 });
 test("ปิด resource: ลบป้าย ถอนหน้าแอดมิน", () => {
   say(A, { mode: "say", text: "x", range: 1 }); fire("resourceStop", "Portkey_Chat");
