@@ -8,15 +8,17 @@
 @font-face{font-family:ChatThai;font-weight:400;src:url(fonts/sarabun-400-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
 @font-face{font-family:ChatThai;font-weight:600;src:url(fonts/sarabun-600-thai.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
 @font-face{font-family:ChatThai;font-weight:600;src:url(fonts/sarabun-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
-/* 1rem = 10 พิกเซลของแบบ (หน้าสูง 470) ขยายตามจอเอง */
-html{font-size:calc(100vh / 47)}
+/* 1rem = 10 พิกเซลของแบบ (หน้าสูง 276) ขยายตามจอเอง */
+html{font-size:calc(100vh / 27.6)}
 *{box-sizing:border-box;margin:0}
 html,body{width:100%;height:100%;overflow:hidden;background:transparent;user-select:none}
 body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-serif;color:#f2f0e7}
-#chat{width:40rem;transition:opacity .5s}
+/* ช่องพิมพ์อยู่ขอบล่างเสมอ ข้อความอยู่เหนือช่องพิมพ์ เปิด/ปิดแล้วไม่ขยับ */
+#chat{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100vh;padding-bottom:7.5rem;transition:opacity .5s}
 #chat.idle{opacity:0}
 #chat.hide{display:none}
-#log{max-height:24rem;overflow:hidden;background:rgba(14,14,16,.6);border-radius:.6rem;padding:.8rem 1.2rem .8rem 1rem;text-shadow:0 1px 2px #000;overflow-wrap:anywhere}
+/* สูงสุด 8 บรรทัดพอดี · ขอบใสแทน padding บรรทัดบนจึงไม่โผล่มาครึ่งเดียว */
+#log{max-height:19.6rem;overflow:hidden;background:rgba(14,14,16,.6);border-radius:.6rem;border:solid transparent;border-width:.8rem 0;padding:0 1.2rem 0 1rem;text-shadow:0 1px 2px #000;overflow-wrap:anywhere}
 #log:empty{display:none}
 .open #log{overflow-y:auto}
 #log::-webkit-scrollbar{width:.5rem}
@@ -24,9 +26,9 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
 .l s{text-decoration:none;color:#8b8b8b;font-size:1.3rem;margin-right:.6rem}
 .l b{font-weight:600;color:#e8b44a;margin-right:.5rem}
 .me,.me b{color:#ffdd55}.do,.do b{color:#ff8a80}.ooc,.ooc b{color:#d2cdc3}
-#type{display:none}
+#type{display:none;position:absolute;left:0;right:0;bottom:0}
 .open #type{display:block}
-#in{display:block;width:100%;margin-top:.6rem;background:rgba(14,14,20,.88);color:#f2f0e7;border:1px solid #a8843f;border-radius:.6rem;padding:.7rem 1rem;font:inherit;outline:none}
+#in{display:block;width:100%;background:rgba(14,14,20,.88);color:#f2f0e7;border:1px solid #a8843f;border-radius:.6rem;padding:.7rem 1rem;font:inherit;outline:none}
 #in::placeholder{color:#8b8b8b}
 #bar{display:flex;justify-content:space-between;padding-top:.6rem}
 .g{display:flex;gap:.4rem}
@@ -44,13 +46,13 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
   <div id="type">
     <input id="in" maxlength="250" autocomplete="off" spellcheck="false" placeholder="พิมพ์ข้อความ... (Enter ส่ง, Esc ปิด)">
     <div id="bar">
-      <div class="g" id="modes"><button data-mode="say">พูด</button><button data-mode="me">/me</button><button data-mode="do">/do</button><button data-mode="ooc">/ooc</button></div>
+      <div class="g" id="modes"><button data-mode="say">พูด</button><button data-mode="me">/ME</button><button data-mode="do">/DO</button><button data-mode="ooc">/OOC</button></div>
       <div class="g" id="ranges"><button data-range="0"></button><button data-range="1"></button><button data-range="2"></button></div>
     </div>
   </div>
 </div>
 <script>
-// Portkey_Chat v1.2.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
+// Portkey_Chat v1.3.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[Portkey_Chat]", n, e); } };
   window.addEventListener("error", (e) => send("c:error", { msg: String(e.message || "page error") }));
@@ -80,8 +82,9 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
     // สีจากเซิร์ฟ 0xRRGGBBAA · 0 = สีปกติของกล่อง
     const c = d.color ? `#${(Number(d.color) >>> 8).toString(16).padStart(6, "0")}` : "";
     const name = String(d.name || "");
-    if (name) row.append(el("b", (m ? `${m} ` : "") + name + (d.mode === "sys" ? ":" : ""), c));
-    row.append(el("span", String(d.text == null ? "" : d.text), name ? "" : c));
+    const head = [m.toUpperCase(), name].filter(Boolean).join(" ");   // me / do เซิร์ฟไม่ส่งชื่อมา
+    if (head) row.append(el("b", head + (d.mode === "sys" ? ":" : ""), c));
+    row.append(el("span", String(d.text == null ? "" : d.text), head ? "" : c));
     log.append(row);
     while (log.children.length > MAX_LINES) log.firstChild.remove();
     if (!open || near) bottom();   // เลื่อนอ่านข้อความเก่าอยู่ = ไม่ดึงลงมา

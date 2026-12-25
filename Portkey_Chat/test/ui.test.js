@@ -4,7 +4,7 @@ const assert = require("node:assert"), path = require("node:path");
 let chromium; try { ({ chromium } = require("playwright")); } catch { console.log("skip - no playwright"); process.exit(0); }
 (async () => {
   const b = await chromium.launch(process.env.PKCHAT_CHROME ? { executablePath: process.env.PKCHAT_CHROME } : {});
-  const p = await b.newPage({ viewport: { width: 420, height: 470 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  const p = await b.newPage({ viewport: { width: 460, height: 276 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
   await p.addInitScript(() => { window.calls = []; window.callEvent = (n, d) => window.calls.push([n, d && JSON.parse(d)]); });
   await p.clock.install();
   await p.goto(`file://${path.join(__dirname, "..", "ui", "chat.html")}`);
@@ -16,11 +16,11 @@ let chromium; try { ({ chromium } = require("playwright")); } catch { console.lo
   assert.strictEqual((await calls("c:ready")).length, 1);
   await emit("c:config", { mode: "say", range: 1, ranges: [1.5, 10, 20] });
   await emit("c:line", { mode: "say", name: "sixski666", text: "สวัสดี ไปร้านป้าแมวกันไหม" });
-  await emit("c:line", { mode: "do", name: "sixski666", text: "ลมหนาวพัดผ่านหน้าร้าน" });
-  await emit("c:line", { mode: "me", name: "nxcoko", text: "หยิบไม้กายสิทธิ์ขึ้นมา <img src=x onerror=alert(1)>" });
+  await emit("c:line", { mode: "do", name: "", text: "ลมหนาวพัดผ่านหน้าร้าน" });
+  await emit("c:line", { mode: "me", name: "", text: "หยิบไม้กายสิทธิ์ขึ้นมา <img src=x onerror=alert(1)>" });
   await emit("c:line", { mode: "sys", name: "📢 ประกาศ", text: "ปิดเซิร์ฟ 5 นาที", color: 0xfacc15ff });
   assert.strictEqual(await p.locator(".l").count(), 4); assert.strictEqual(await p.locator("#log img").count(), 0);
-  assert.match(await p.locator(".l").nth(2).innerText(), /me nxcoko/);
+  assert.match(await p.locator(".l").nth(2).innerText(), /\d\d:\d\d\s*ME\s*หยิบ/);
   assert.strictEqual(await p.locator(".l").nth(3).locator("b").evaluate((e) => getComputedStyle(e).color), "rgb(250, 204, 21)"); ok("แสดงข้อความ 4 แบบ · HTML ไม่ทำงาน · สีประกาศ");
   await shot("play.png");
   await p.clock.runFor(10500); assert.match(await cls(), /idle/); await emit("c:line", { mode: "ooc", name: "a", text: "b" }); assert.doesNotMatch(await cls(), /idle/); ok("จางเองหลัง 10 วินาที ข้อความใหม่กลับมา");
@@ -42,7 +42,8 @@ let chromium; try { ({ chromium } = require("playwright")); } catch { console.lo
   const s = () => p.evaluate(() => { const l = document.getElementById("log"); return { n: l.children.length, gap: l.scrollHeight - l.scrollTop - l.clientHeight, bar: document.getElementById("bar").getBoundingClientRect().bottom, h: innerHeight }; });
   let r = await s(); assert.strictEqual(r.n, 100); assert.ok(r.gap < 3); assert.ok(r.bar <= r.h, "ปุ่มไม่ตกขอบ");
   await p.evaluate(() => { document.getElementById("log").scrollTop = 0; }); await emit("c:line", { mode: "say", name: "a", text: "new" }); r = await s(); assert.ok(r.gap > 100); ok("เก็บ 100 บรรทัด เลื่อนอ่านเก่าได้ไม่โดนดึงลง");
-  await emit("c:closed"); r = await s(); assert.ok(r.gap < 3); await emit("c:hide", { hide: true }); assert.ok(!(await p.isVisible("#log"))); await emit("c:hide", { hide: false }); assert.ok(await p.isVisible("#log")); ok("ซ่อน / แสดง");
+  const top = () => p.evaluate(() => { const l = document.getElementById("log").getBoundingClientRect(); return [l.top, l.bottom]; });
+  const opened = await top(); await emit("c:closed"); r = await s(); assert.ok(r.gap < 3); assert.deepStrictEqual(await top(), opened); assert.ok(opened[0] >= 0); await shot("full.png"); ok("เปิด/ปิดช่องพิมพ์ ข้อความไม่ขยับ ไม่ล้นกล่อง"); await emit("c:hide", { hide: true }); assert.ok(!(await p.isVisible("#log"))); await emit("c:hide", { hide: false }); assert.ok(await p.isVisible("#log")); ok("ซ่อน / แสดง");
   assert.deepStrictEqual([errs, await calls("c:error")], [[], []]);
   await b.close(); console.log(`${n} passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

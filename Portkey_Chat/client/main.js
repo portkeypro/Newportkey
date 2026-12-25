@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Chat (ฝั่งผู้เล่น)  v1.3.0
 // - กด T เปิดช่องพิมพ์ · Enter ส่ง · Esc ปิด (ในหน้า ui/chat.html)
 // - ซ่อนแชทของเกม แล้ววาดกล่องของเราเองซ้ายบน · ไม่แสดงข้อความคนเข้า/ออกเซิร์ฟ
 // - /me /do /ooc และข้อความธรรมดา ส่งให้เซิร์ฟของ resource นี้ · คำสั่ง / อื่นส่งเข้าเกมตามเดิม
@@ -10,11 +10,11 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Chat";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const UI_URL = `fw://resources/${RES}/ui/chat.html`;
 const FONT = "PortkeyChat";
 const Z = 60;
-const BOX = { x: 18, y: 42, w: 420, h: 470 };   // บนจอสูง 1080
+const BOX = { w: 460, h: 276 };   // บนจอสูง 1080 · ช่องพิมพ์อยู่ขอบล่างของกล่องเสมอ
 const JOIN_LEAVE = /^Player .+ has (joined|left) the session!?$/i;
 const COMMAND = /^\/(me|do|ooc)(?:\s+([\s\S]*))?$/i;
 const MAX_WAITING = 60;
@@ -22,6 +22,7 @@ const MAX_WAITING = 60;
 let view = null, ready = false, broken = false, tries = 0;
 let open = false, ackTimer = null, hidden = false, openKey = "t", fontOk = false;
 let config = { mode: "say", range: 1, ranges: [1.5, 10, 20] };
+let pos = { x: 20, y: 42 };   // แอดมินตั้ง (บนจอสูง 1080)
 let screen = "", typing = false;
 const waiting = [];   // ข้อความที่มาก่อนหน้าโหลดเสร็จ
 
@@ -47,7 +48,16 @@ function swallow(key, on) { try { Game.setKeySwallowed(key, on); } catch { /* �
 function box() {
   let s = null; try { s = Web.getScreenSize(); } catch { /* ใช้ค่ากลาง */ }
   const h = s && s.height > 0 ? s.height : 1080, k = Math.max(0.65, Math.min(3, h / 1080));
-  return { x: Math.round(BOX.x * k), y: Math.round(BOX.y * k), width: Math.round(BOX.w * k), height: Math.round(BOX.h * k) };
+  const sw = s && s.width > 0 ? s.width : 1920, width = Math.round(BOX.w * k), height = Math.round(BOX.h * k);
+  const inside = (v, max) => Math.max(0, Math.min(Math.round(v * k), max));   // ไม่หลุดขอบจอ
+  return { x: inside(pos.x, sw - width), y: inside(pos.y, h - height), width, height };
+}
+function place() {
+  if (view === null) return;
+  const b = box(), js = JSON.stringify(b);
+  if (js === screen) return;
+  screen = js;
+  try { Web.resizeView(view, b.width, b.height); Web.setViewPosition(view, b.x, b.y); } catch (e) { err("resize", e); }
 }
 function fallback(why) {
   if (broken) return;
@@ -148,6 +158,7 @@ Events.on("pkchat:line", (raw) => { const d = parse(raw); if (d) line({ mode: d.
 Events.on("pkchat:config", (raw) => {
   const d = parse(raw); if (!d) return;
   config = { mode: d.mode || "say", range: [0, 1, 2].includes(d.range) ? d.range : 1, ranges: Array.isArray(d.ranges) && d.ranges.length === 3 ? d.ranges : config.ranges };
+  if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) { pos = { x: d.pos.x, y: d.pos.y }; place(); }
   ui("c:config", config);
 });
 // ทุกบรรทัดที่เซิร์ฟส่งด้วย Chat.sendTo... / sendChat (คำตอบคำสั่ง ประกาศ)
@@ -172,8 +183,7 @@ Events.on("portkey:needT", () => { if (openKey === "enter") return; openKey = "e
 // จอเปลี่ยนขนาด · resource อื่นเปิดแชทของเกมกลับมา = ซ่อนให้อีก
 setInterval(() => {
   if (view === null || !ready) return;
-  const b = box(), js = JSON.stringify(b);
-  if (js !== screen) { screen = js; try { Web.resizeView(view, b.width, b.height); Web.setViewPosition(view, b.x, b.y); } catch (e) { err("resize", e); } }
+  place();
   if (nativeShown()) setNative(false);
 }, 2000);
 

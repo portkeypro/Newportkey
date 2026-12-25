@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.2.0
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.3.0
 // 💬 แชทของ Portkey (แทน Portkey_THChat)
 // - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
 // - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";
@@ -23,9 +23,9 @@ const DOT = "•";
 const FONT = "PortkeyChat";      // ชื่อเดียวกับที่ฝั่งผู้เล่นลงทะเบียน
 const MODES = ["say", "me", "do", "ooc"];
 const COLORS = { say: "#FFFFFF", me: "#FFDD55", do: "#FF8A80", ooc: "#D2CDC3" };
-const DEFAULTS = { near: 1.5, mid: 10, far: 20, seconds: 6, height: -20, size: 22 };   // height = ซม. จากจุดเหนือหัวของเกม (ติดลบ = ต่ำลง) · size = ขนาดตัวหนังสือบนหัว
+const DEFAULTS = { near: 1.5, mid: 10, far: 20, seconds: 6, height: -20, size: 22, x: 20, y: 42 };   // x/y = กล่องแชทห่างจากขอบซ้าย/บน (พิกเซลของจอสูง 1080) · height = ซม. จากจุดเหนือหัวของเกม (ติดลบ = ต่ำลง) · size = ขนาดตัวหนังสือบนหัว
 const RANGE_KEYS = ["near", "mid", "far"];
-const LIMITS = { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [-60, 150], size: [12, 40] };
+const LIMITS = { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [-60, 150], size: [12, 40], x: [0, 3000], y: [0, 800] };
 const MAX_TEXT = 250;
 const MAX_SECONDS = 15;          // ข้อความยาวอยู่บนหัวนานขึ้น แต่ไม่เกินเท่านี้ (หรือเท่าที่แอดมินตั้ง ถ้ามากกว่า)
 const LINE_WIDTH = 34;           // ตัวอักษรต่อบรรทัดบนหัว
@@ -80,15 +80,16 @@ function writeNow(name) {
 }
 function save(name) { if (!timers[name]) timers[name] = setTimeout(() => writeNow(name), 1000); }
 
+const WHOLE = new Set(["size", "x", "y"]);   // ค่าที่เป็นจำนวนเต็ม
 /** ตรวจค่าตั้ง คืน { ok, value } หรือ { ok:false, msg } */
-const FIELD_TH = { near: "ระยะใกล้", mid: "ระยะกลาง", far: "ระยะไกล", seconds: "เวลาบนหัว", height: "ความสูงบนหัว", size: "ขนาดตัวหนังสือบนหัว" };
+const FIELD_TH = { near: "ระยะใกล้", mid: "ระยะกลาง", far: "ระยะไกล", seconds: "เวลาบนหัว", height: "ความสูงบนหัว", size: "ขนาดตัวหนังสือบนหัว", x: "ห่างจากขอบซ้าย", y: "ห่างจากขอบบน" };
 function cleanConfig(input) {
   const out = {};
   for (const k of Object.keys(DEFAULTS)) {
     const raw = input ? input[k] : undefined;
     const n = raw === null || raw === "" ? NaN : Number(raw), [lo, hi] = LIMITS[k];
     if (!Number.isFinite(n) || n < lo || n > hi) return { ok: false, msg: `${FIELD_TH[k]}ต้องอยู่ระหว่าง ${lo} ถึง ${hi}` };
-    out[k] = k === "size" ? Math.round(n) : Math.round(n * 10) / 10;
+    out[k] = WHOLE.has(k) ? Math.round(n) : Math.round(n * 10) / 10;
   }
   if (!(out.near < out.mid && out.mid < out.far)) return { ok: false, msg: "ระยะต้องเรียง ใกล้ < กลาง < ไกล" };
   return { ok: true, value: out };
@@ -108,16 +109,25 @@ const ranges = () => RANGE_KEYS.map((k) => config[k]);
 // ---------------------------------------------------------------------
 const charId = new Map();     // player.id -> เลขตัวละคร
 const picked = new Map();     // player.id -> { mode, range } (ใช้ระหว่างที่ตัวละครยังโหลดไม่เสร็จด้วย)
+const charName = new Map();   // player.id -> ชื่อตัวละคร
+function activeChar(player) {
+  try { const core = Imports.get("hmp-core"); return (core && core.characters && core.characters.active(player)) || null; } catch { return null; }
+}
 function keyOf(player) {
   const c = charId.get(player.id);
   if (c) return `c${c}`;
-  try {
-    const core = Imports.get("hmp-core");
-    const ch = core && core.characters && core.characters.active(player);
-    if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") return `c${ch.id}`;
-  } catch { /* ยังไม่มี */ }
-  return null;
+  const ch = activeChar(player);
+  return ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "" ? `c${ch.id}` : null;
 }
+function nameFromCharacter(ch) {
+  if (!ch || typeof ch !== "object") return "";
+  const full = [ch.firstName || ch.firstname || ch.first_name, ch.middleName || ch.middlename || ch.middle_name, ch.lastName || ch.lastname || ch.last_name].filter(Boolean).join(" ");
+  return cleanText(full || ch.name || ch.fullName || ch.displayName || "").slice(0, 60);
+}
+/** ชื่อที่กรอกตอนสร้างตัวละคร · ยังโหลดไม่เสร็จ = ชื่อในเกม */
+const roleName = (player) => nameFromCharacter(activeChar(player)) || charName.get(player.id) || nameOf(player);
+/** ชื่อหน้าข้อความ: พูด = ตัวละคร · ooc = ชื่อในเกม (นอกบท) · me / do = ไม่มี */
+const lineName = (player, mode) => (mode === "say" ? roleName(player) : mode === "ooc" ? nameOf(player) : "");
 const nameOf = (p) => { try { return String(p.nickname || p.name || "ผู้เล่น").slice(0, 60); } catch { return "ผู้เล่น"; } };   // ชื่อเดียวกับป้ายเหนือหัว
 const okMode = (m) => MODES.includes(m);
 const okRange = (r) => r === 0 || r === 1 || r === 2;
@@ -133,7 +143,7 @@ function setChoice(player, mode, range) {
   if (k && (!players[k] || players[k].mode !== next.mode || players[k].range !== next.range)) { players[k] = next; save("players"); }
   return next;
 }
-function pushConfig(player) { send(player, "pkchat:config", { ...choiceOf(player), ranges: ranges(), version: VERSION }); }
+function pushConfig(player) { send(player, "pkchat:config", { ...choiceOf(player), ranges: ranges(), pos: { x: config.x, y: config.y }, version: VERSION }); }
 
 // ---------------------------------------------------------------------
 // ใครอยู่ในระยะ (ซม.) · คนละโลก / คนละแผนที่ = ไม่เห็น
@@ -206,7 +216,7 @@ function makeLabel(player, text, meters, who, look) {
   }
 }
 function showLabel(player, mode, text, meters, who) {
-  const label = makeLabel(player, wrap(mode === "say" ? text : `${mode}  ${text}`), meters, who,
+  const label = makeLabel(player, wrap(mode === "say" ? text : `${mode.toUpperCase()}  ${text}`), meters, who,
     { fontSize: config.size, color: COLORS[mode], background: { padding: 7, radius: 7, color: "#0E0E10B3" } });
   if (!label) return false;
   const secs = Math.max(config.seconds, Math.min(MAX_SECONDS, config.seconds + Math.max(0, widthOf(text) - 40) * 0.06));
@@ -277,7 +287,7 @@ function speak(player, mode, raw, range) {
   if (!text) { if (mode !== "say") tell(player, `พิมพ์ข้อความต่อท้ายด้วย เช่น /${mode} โบกมือ`); return false; }
   if (tooFast(player)) return false;
   const meters = ranges()[range], who = hearers(player, meters);
-  const line = { mode, name: nameOf(player), text };
+  const line = { mode, name: lineName(player, mode), text };
   for (const p of who) send(p, "pkchat:line", line);
   showLabel(player, mode, text, meters, who);
   return true;
@@ -298,13 +308,15 @@ Events.on("hmp:character:loaded", (payload) => {
   if (!player) return;
   const ch = payload.character;
   if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") charId.set(player.id, String(ch.id));
+  const n = nameFromCharacter(ch);
+  if (n) charName.set(player.id, n); else charName.delete(player.id);
   picked.delete(player.id);   // เปลี่ยนตัวละคร = ใช้ค่าของตัวละครนั้น
   pushConfig(player);
 });
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
   dropLabel(player.id);
-  for (const m of [charId, picked, recent, warnedAt, pendingCheck, typedAt]) m.delete(player.id);
+  for (const m of [charId, charName, picked, recent, warnedAt, pendingCheck, typedAt]) m.delete(player.id);
 });
 
 // ---------------------------------------------------------------------
@@ -317,16 +329,16 @@ function setConfig(input, by) {
   Object.assign(config, c.value);
   save("config");
   for (const p of onlinePlayers()) pushConfig(p);
-  try { admin() && admin().log("chat", by || null, null, { set: `${ranges().join(" / ")} ม. · ${config.seconds} วินาที · สูง ${config.height} · ขนาด ${config.size}` }); } catch { /* ไม่เป็นไร */ }
+  try { admin() && admin().log("chat", by || null, null, { set: `${ranges().join(" / ")} ม. · ${config.seconds} วินาที · สูง ${config.height} · ขนาด ${config.size} · กล่อง ${config.x},${config.y}` }); } catch { /* ไม่เป็นไร */ }
   refreshPage();
-  return `💬 บันทึกแล้ว: ระยะ ${ranges().join(" / ")} ม. · อยู่บนหัว ${config.seconds} วินาที · สูง ${config.height} ซม. · ตัวหนังสือ ${config.size}`;
+  return `💬 บันทึกแล้ว: ระยะ ${ranges().join(" / ")} ม. · อยู่บนหัว ${config.seconds} วินาที · สูง ${config.height} ซม. · ตัวหนังสือ ${config.size} · กล่องห่างซ้าย ${config.x} บน ${config.y}`;
 }
 let adminOk = false;
 function registerWithAdmin(quiet) {
   const a = admin();
   if (!a) { adminOk = false; if (!quiet) console.error(`[${RES}] ${HOST} not found! Start ${HOST} first (admin page off).`); return false; }
   try {
-    a.registerPerms(RES, [[PERM, "ตั้งค่าแชท (ระยะ / เวลาบนหัว)"]], "แชท");
+    a.registerPerms(RES, [[PERM, "ตั้งค่าแชท (ระยะ / ข้อความบนหัว / ตำแหน่งกล่อง)"]], "แชท");
     adminOk = !!a.registerPage({
       id: PAGE_ID, name: "แชท", resource: RES,
       script: `/${RES}/ui/admin-page.js?v=${VERSION}`,
@@ -362,7 +374,7 @@ function onCommand(player, message, command) {
   if (cmd !== "chatcheck") return;
   const c = choiceOf(player), k = keyOf(player);
   tell(player, `Portkey_Chat v${VERSION} · เมนู Home ${yn(adminOk)} · ตัวละคร ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"}`);
-  tell(player, `โหมด ${c.mode === "say" ? "พูด" : c.mode} · ระยะ ${ranges()[c.range]} ม. · ตอนนี้มีคนในระยะ ${hearers(player, ranges()[c.range]).length - 1} คน`);
+  tell(player, `ชื่อที่ขึ้นตอนพูด ${roleName(player)} · โหมด ${c.mode === "say" ? "พูด" : c.mode.toUpperCase()} · ระยะ ${ranges()[c.range]} ม. · ตอนนี้มีคนในระยะ ${hearers(player, ranges()[c.range]).length - 1} คน`);
   tell(player, labelError ? `ข้อความบนหัว ❌ ${labelError.slice(0, 120)}` : "ข้อความบนหัว ✅");
   if (oldChatThere()) tell(player, `⚠ ยังมีแชทเดิม ${OLD_CHAT} อยู่ในเซิร์ฟ ให้แอดมินปิดและย้ายโฟลเดอร์ออก`);
   pendingCheck.set(player.id, true);

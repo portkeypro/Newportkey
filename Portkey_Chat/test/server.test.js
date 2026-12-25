@@ -21,7 +21,7 @@ global.Events = { on: (n, f) => { if (!handlers.has(n)) handlers.set(n, []); han
 const fire = (n, ...a) => (handlers.get(n) || []).forEach((f) => f(...a));
 let online = []; global.PlayerManager = { getAll: () => online };
 const told = []; global.Chat = { sendToPlayer: (p, t) => told.push([p.id, t]) };
-global.Imports = { get: () => null };
+const active = new Map(); global.Imports = { get: () => ({ characters: { active: (p) => active.get(p.id) || null } }) };
 let labels = [], labelFail = false;
 global.TextLabel = { create: (x, y, z, text, o) => { if (labelFail) throw new TypeError("bad option"); const l = { x, y, z, text, o, dead: false, setText(t) { this.text = t; }, update(u) { Object.assign(this.o, u); }, destroy() { this.dead = true; } }; labels.push(l); return l; } };
 const pages = new Map(), perms = [];
@@ -39,7 +39,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], version: "1.2.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.3.0" });
 });
 test("แต่ละระยะ: คนในระยะเท่านั้นที่เห็น ทั้งแชทและบนหัว · คนละโลกไม่เห็น", () => {
   for (const [range, who] of [[0, [A, B]], [1, [A, B, C]], [2, [A, B, C, D]]]) {
@@ -47,7 +47,7 @@ test("แต่ละระยะ: คนในระยะเท่านั้
     assert.deepStrictEqual(online.filter((p) => lines(p).length), who);
     assert.deepStrictEqual(labels[0].o.showTo, who);
   }
-  assert.deepStrictEqual(lines(B)[0], { mode: "me", name: "Ada", text: "โบกมือ" });
+  assert.deepStrictEqual(lines(B)[0], { mode: "me", name: "", text: "โบกมือ" });
 });
 test("คนละแผนที่ พิกัดเดียวกัน = ไม่เห็น", () => {
   const X = mk(9, "X", 0, { location: () => ({ x: 0, y: 0, z: 0, areaId: "dungeon" }) }); online.push(X);
@@ -57,7 +57,7 @@ test("คนละแผนที่ พิกัดเดียวกัน = �
 test("บนหัว: me เหลือง do แดง ไม่มี / · พูดไม่มีคำนำ · ฟอนต์ไทย · ติดตัว", () => {
   const got = {};
   for (const mode of ["say", "me", "do", "ooc"]) { clear(); say(A, { mode, text: "สวัสดี", range: 1 }); got[mode] = labels[0]; }
-  assert.strictEqual(got.say.text, "สวัสดี"); assert.strictEqual(got.me.text, "me  สวัสดี"); assert.strictEqual(got.ooc.text, "ooc  สวัสดี");
+  assert.strictEqual(got.say.text, "สวัสดี"); assert.strictEqual(got.me.text, "ME  สวัสดี"); assert.strictEqual(got.ooc.text, "OOC  สวัสดี");
   assert.strictEqual(got.me.o.color, "#FFDD55"); assert.strictEqual(got.do.o.color, "#FF8A80");
   assert.strictEqual(got.me.o.font, "PortkeyChat"); assert.strictEqual(got.me.o.attachTo, A);
   assert.ok(!("markup" in got.me.o));
@@ -95,7 +95,7 @@ test("ข้อมูลแปลกจากผู้เล่นไม่ท�
 test("แชทของเกม (ทางสำรอง): ข้อความธรรมดา + /me · /me เปล่าบอกวิธีใช้", () => {
   fire("chatMessage", A, "hello"); assert.strictEqual(lines(A)[0].text, "hello"); assert.strictEqual(lines(E).length, 0);
   now += 2000; fire("chatCommand", A, "/ME wave hand", "ME", ["wave", "hand"]);
-  assert.deepStrictEqual(lines(A)[1], { mode: "me", name: "Ada", text: "wave hand" });
+  assert.deepStrictEqual(lines(A)[1], { mode: "me", name: "", text: "wave hand" });
   now += 2000; fire("chatCommand", A, "/do", "do", []); assert.strictEqual(lines(A).length, 2); assert.match(told[0][1], /\/do/);
   fire("chatCommand", A, "/checkhud", "checkhud", []); assert.strictEqual(lines(A).length, 2);
 });
@@ -121,6 +121,21 @@ test("จำโหมด/ระยะกับตัวละคร: โหล�
   assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(DATA, "players.json"), "utf8")).c42, { mode: "do", range: 0 });
   fire("hmp:character:loaded", { player: B, character: { id: 43 } });
   assert.deepStrictEqual([cfg().mode, cfg().range], ["say", 1]);
+});
+test("ชื่อ: พูด = ตัวละคร · ooc = ชื่อในเกม · me/do ไม่ส่งชื่อ · เปลี่ยนตัวละครชื่อเปลี่ยน · ยังไม่โหลด = ชื่อในเกม", () => {
+  const nm = (mode) => { now += 2000; say(A, { mode, text: "x", range: 1 }); return lines(A).pop().name; };
+  assert.strictEqual(nm("say"), "Ada");
+  fire("hmp:character:loaded", { player: A, character: { id: 7, name: "Luna Hart" } });
+  assert.deepStrictEqual(["say", "me", "do", "ooc"].map(nm), ["Luna Hart", "", "", "Ada"]);
+  fire("hmp:character:loaded", { player: A, character: { id: 8, firstName: "Edmund", lastName: "Vale" } }); assert.strictEqual(nm("say"), "Edmund Vale");
+  active.set(1, { id: 8, name: "Ed Vale" }); assert.strictEqual(nm("say"), "Ed Vale"); active.clear();
+  fire("hmp:character:loaded", { player: A, character: { id: 9 } }); assert.strictEqual(nm("say"), "Ada");
+});
+test("ตำแหน่งกล่อง: บันทึกแล้วส่งให้ทุกคน · ปัดเป็นจำนวนเต็ม · นอกช่วงไม่รับ", () => {
+  const act = pages.get("chat").act, pos = (p) => p.sent.filter((s) => s[0] === "pkchat:config").pop()[1].pos;
+  act(A, "save", { x: 100.4, y: 300 }); for (const p of [A, C, E]) assert.deepStrictEqual(pos(p), { x: 100, y: 300 });
+  assert.ok(act(A, "save", { x: -1 }).error); assert.ok(act(A, "save", { y: 801 }).error); assert.ok(act(B, "save", { x: 5 }).error);
+  act(A, "reset", {}); assert.deepStrictEqual(pos(C), { x: 20, y: 42 }); run();
 });
 test("แอดมิน: ตั้งค่าได้และส่งให้ทุกคน · ค่าผิดไม่รับ · คนไม่มีสิทธิ์ไม่ได้ · คืนค่าเริ่มต้น", () => {
   const act = pages.get("chat").act;
