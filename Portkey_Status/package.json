@@ -1,0 +1,16 @@
+{
+  "name": "Portkey_Status",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "🟢 สถานะเซิร์ฟใน Discord: การ์ดออนไลน์ / กำลังรีสตาร์ท / ปิดอยู่ จำนวนผู้เล่น ปุ่มเข้าเซิร์ฟ และข้อความตอนเซิร์ฟเปิด · ตั้งค่าในเมนู Home › สถานะ Discord (ต้องมี sixski-admin 1.9.1+) · /statuscheck",
+  "scripts": {
+    "test": "node test/server.test.js && node test/ui.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}

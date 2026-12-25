@@ -1,0 +1,334 @@
+// =====================================================================
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// 🟢 สถานะเซิร์ฟในห้อง Discord ผ่าน Webhook (ไม่ต้องมีบอท)
+// - การ์ด 1 ใบ แก้ใบเดิมทุก 1 นาที: ออนไลน์ / กำลังรีสตาร์ท / ปิดอยู่ · ผู้เล่น · เปิดเมื่อ · อัปเดตล่าสุด
+// - ปุ่ม "เข้าเซิร์ฟ": Discord รับแค่ลิงก์เว็บ จึงเปิดหน้า docs/join (GitHub Pages) แล้วหน้านั้นเปิด arcanemp://
+// - เซิร์ฟเปิดใหม่ = ส่งข้อความ "เซิร์ฟเปิดแล้ว" (ลบอันเก่า) · restart แค่ resource นี้ไม่ส่ง
+// - ตั้งค่าในเมนู Home › สถานะ Discord (sixski-admin) · /statuscheck · console: pkstatus
+// ข้อมูลอยู่ที่ data/Portkey_Status/ · URL ของ Webhook เป็นความลับ ไม่ขึ้น git ไม่ส่งให้เครื่องผู้เล่น
+// เซิร์ฟเด้ง = resource ดับไปด้วย การ์ดจะค้าง ให้ดู "อัปเดตล่าสุด"
+// =====================================================================
+const fs = require("fs");
+const path = require("path");
+
+const RES = "Portkey_Status";
+const VERSION = "1.0.0";
+const HOST = "sixski-admin";
+const PAGE_ID = "dcstatus";
+const PERM = "manage";
+const TICK_MS = 60e3;
+const RESTART_MAX_MS = 15 * 60e3;   // กดแจ้งรีสตาร์ทแล้วไม่ได้ปิดจริง = กลับเป็นออนไลน์เอง
+const ANNOUNCE_MAX_MS = 10 * 60e3;  // ส่ง "เซิร์ฟเปิดแล้ว" ไม่สำเร็จเกินนี้ = เลิกลอง
+const SAME_BOOT_SEC = 60;
+const JOIN_PAGE = "https://portkeypro.github.io/Newportkey/join/";
+const ICON_URL = "https://raw.githubusercontent.com/portkeypro/Newportkey/main/docs/join/icon.png";
+const URL_RE = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d{5,30}\/[\w-]{20,200}$/;
+const OPEN_TEXT = "🟢 เซิร์ฟเปิดแล้ว เข้าเล่นได้เลย";
+
+// ---------------------------------------------------------------------
+// เชื่อมกับ resource อื่น
+// ---------------------------------------------------------------------
+function admin() { try { const a = Exports.get(HOST, "api"); return a && typeof a.registerPage === "function" ? a : null; } catch { return null; } }
+const can = (p) => { try { const a = admin(); return !!(a && a.can(p, `${RES}.${PERM}`)); } catch { return false; } };
+const log = (actor, detail) => { try { admin() && admin().log("dcstatus", actor, null, detail); } catch { /* ไม่เป็นไร */ } };
+const refreshPage = () => { try { admin() && admin().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
+function say(p, text) {
+  try { Chat.sendToPlayer(p, text, { author: "🟢 สถานะเซิร์ฟ", color: 0x9be37aff }); }
+  catch { try { p.sendChat(text); } catch { /* ออกไปแล้ว */ } }
+}
+function playerCount() { try { return [...(PlayerManager.getAll() || [])].filter(Boolean).length; } catch { return 0; } }
+
+// ---------------------------------------------------------------------
+// ไฟล์
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const ROOT = process.env.PKSTATUS_ROOT || path.resolve(findResDir(), "..", "..");
+const DATA_DIR = path.join(ROOT, "data", RES);
+function readJson(file) { try { const v = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
+function writeJson(name, value) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const file = path.join(DATA_DIR, name), tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(value, null, 2)); fs.renameSync(tmp, file);
+    return true;
+  } catch (e) { console.error(`[${RES}] save ${name} failed: ${e.message}`); return false; }
+}
+const serverJson = readJson(path.join(ROOT, "server.json"));
+const MAX = Number(serverJson.maxplayers) > 0 ? Math.floor(Number(serverJson.maxplayers)) : 32;
+
+/** "ไอพีหรือโดเมน[:พอร์ต]" → แบบสะอาด · ผิด = null */
+function cleanAddress(v) {
+  const s = String(v || "").trim().replace(/^arcanemp:\/\//i, "").replace(/\/$/, "").toLowerCase();
+  const m = /^([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?)(?::(\d{1,5}))?$/.exec(s);
+  if (!m || m[1].includes("..")) return null;
+  if (/^[\d.]+$/.test(m[1]) && !(/^\d{1,3}(\.\d{1,3}){3}$/.test(m[1]) && m[1].split(".").every((n) => Number(n) <= 255))) return null;
+  if (m[2] !== undefined && !(Number(m[2]) >= 1 && Number(m[2]) <= 65535)) return null;
+  return m[1] + (m[2] ? `:${Number(m[2])}` : "");
+}
+/** ชื่อที่โชว์ใน Discord · Discord ไม่รับชื่อที่มีคำว่า discord / clyde */
+function cleanName(v) {
+  const s = String(v || "").replace(/[\u0000-\u001f`*_~|<>@\\]/g, "").trim().slice(0, 60);
+  return s && !/discord|clyde/i.test(s) ? s : null;
+}
+const rawCfg = readJson(path.join(DATA_DIR, "config.json"));
+const config = {
+  url: URL_RE.test(String(rawCfg.url || "")) ? rawCfg.url : "",
+  address: cleanAddress(rawCfg.address) || "",
+  name: cleanName(rawCfg.name) || "Portkey",
+  card: rawCfg.card !== false, players: rawCfg.players !== false, announce: rawCfg.announce !== false,
+};
+const rawState = readJson(path.join(DATA_DIR, "state.json"));
+const idOf = (v) => (/^\d{5,30}$/.test(String(v || "")) ? String(v) : "");
+const state = {
+  cardId: idOf(rawState.cardId), openId: idOf(rawState.openId),
+  boot: Number(rawState.boot) || 0, restartAt: Number(rawState.restartAt) || 0,
+  announceUntil: Number(rawState.announceUntil) || 0,
+};
+const saveConfig = () => writeJson("config.json", config);
+const saveState = () => writeJson("state.json", state);
+const maskUrl = (u) => { const m = /\/webhooks\/(\d+)\/([\w-]+)$/.exec(u || ""); return m ? `…/webhooks/${m[1].slice(0, 4)}…/${m[2].slice(0, 4)}…` : ""; };
+const bootSec = () => Math.round(Date.now() / 1000 - process.uptime());
+
+// ---------------------------------------------------------------------
+// ส่งไป Discord
+// ---------------------------------------------------------------------
+const stat = { lastOk: 0, lastErr: "", lastErrAt: 0 };
+let waitUntil = 0;      // โดนจำกัดความถี่ (429) = พักถึงเวลานี้
+let plainLink = false;  // Discord ไม่รับปุ่มจาก Webhook นี้ = ใช้ลิงก์ในการ์ดแทน
+const ERR_TH = { webhook: "ลิงก์ Webhook ใช้ไม่ได้แล้ว (ถูกลบ?) สร้างใหม่แล้วใส่อีกครั้ง", rate: "Discord ให้รอสักครู่", net: "ต่อ Discord ไม่ได้" };
+
+async function call(method, url, body, ms = 10000) {
+  if (Date.now() < waitUntil) throw Object.assign(new Error("rate limited, waiting"), { th: ERR_TH.rate });
+  let r;
+  try {
+    r = await fetch(url, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ms) });
+  } catch (e) { throw Object.assign(new Error(`network: ${e && e.message}`), { th: ERR_TH.net }); }
+  let j = null;
+  try { j = await r.json(); } catch { /* 204 ไม่มีเนื้อหา */ }
+  if (r.ok) return j || {};
+  const err = Object.assign(new Error(`HTTP ${r.status}${j && j.message ? ` ${String(j.message).slice(0, 120)}` : ""}`), { status: r.status, code: j && j.code });
+  err.th = `Discord ตอบ ${r.status}`;
+  if (r.status === 429) { waitUntil = Date.now() + Math.max(1, Number(j && j.retry_after) || 5) * 1000; err.th = ERR_TH.rate; }
+  else if (r.status === 401 || (r.status === 404 && err.code !== 10008)) err.th = ERR_TH.webhook;
+  throw err;
+}
+const goneMessage = (e) => e.status === 404 && e.code === 10008;
+const joinLink = () => (config.address ? `${JOIN_PAGE}#${config.address}` : "");
+const FACE = {
+  on: ["🟢 ออนไลน์", 0x23a55a, () => `${config.name} เปิดให้เล่นอยู่`],
+  restart: ["🟡 กำลังรีสตาร์ท", 0xf0b232, () => "รอสักครู่ เดี๋ยวกลับมานะ"],
+  off: ["🔴 ปิดอยู่", 0xf23f43, () => "เซิร์ฟปิดอยู่ตอนนี้"],
+};
+function buildCard(mode) {
+  const [title, color, text] = FACE[mode], on = mode === "on", link = on ? joinLink() : "";
+  const fields = [];
+  if (config.players) fields.push({ name: "ผู้เล่น", value: on ? `${playerCount()} / ${MAX}` : "-", inline: true });
+  if (on) fields.push({ name: "เปิดเมื่อ", value: `<t:${bootSec()}:R>`, inline: true });
+  fields.push({ name: "อัปเดตล่าสุด", value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true });
+  return {
+    content: "",
+    embeds: [{ title, color, description: text() + (link && plainLink ? `\n\n**[🎮 เข้าเซิร์ฟ](${link})**` : ""), thumbnail: { url: ICON_URL }, fields }],
+    components: link && !plainLink ? [{ type: 1, components: [{ type: 2, style: 5, label: "เข้าเซิร์ฟ", emoji: { name: "🎮" }, url: link }] }] : [],
+    allowed_mentions: { parse: [] },
+  };
+}
+const who = () => ({ username: config.name, avatar_url: ICON_URL });
+async function putCard(url, mode, ms) {
+  const send = async () => {
+    const body = buildCard(mode);
+    if (state.cardId) {
+      try { await call("PATCH", `${url}/messages/${state.cardId}?with_components=true`, body, ms); return; }
+      catch (e) { if (!goneMessage(e)) throw e; state.cardId = ""; saveState(); }   // มีคนลบการ์ด = ส่งใบใหม่
+    }
+    const r = await call("POST", `${url}?wait=true&with_components=true`, { ...who(), ...body }, ms);
+    state.cardId = idOf(r.id); saveState();
+  };
+  try { await send(); }
+  catch (e) {
+    if (e.status !== 400 || plainLink || mode !== "on" || !joinLink()) throw e;
+    plainLink = true;
+    console.warn(`[${RES}] Discord refused the button (${e.message}), using a text link instead`);
+    await send();
+  }
+}
+async function dropMessage(url, id) {
+  if (!url || !id) return;
+  try { await call("DELETE", `${url}/messages/${id}`); } catch (e) { if (!goneMessage(e)) console.warn(`[${RES}] delete old message failed: ${e.message}`); }
+}
+
+// ทำทีละอย่างตามลำดับ (การ์ดสีแดงตอนปิดต้องไม่ถูกการ์ดเขียวที่ส่งค้างอยู่ทับ)
+let chain = Promise.resolve();
+function queue(fn) {
+  const p = chain.then(async () => {
+    try { const r = await fn(); if (r !== false) { stat.lastOk = Date.now(); stat.lastErr = ""; } return true; }
+    catch (e) { stat.lastErr = e.th || "ส่งไม่ได้"; stat.lastErrAt = Date.now(); console.error(`[${RES}] discord failed: ${e.message}`); return false; }
+  });
+  chain = p;
+  return p.then((ok) => { refreshPage(); return ok; });
+}
+let stopping = false;
+function modeNow() {
+  if (state.restartAt && Date.now() - state.restartAt > RESTART_MAX_MS) { state.restartAt = 0; saveState(); }
+  return state.restartAt ? "restart" : stopping ? "off" : "on";
+}
+function sync(ms) {
+  return queue(async () => {
+    if (!config.url) return false;
+    let did = false, fail = null;
+    if (config.card) { try { await putCard(config.url, modeNow(), ms); did = true; } catch (e) { fail = e; } }
+    if (!stopping && state.announceUntil) {
+      if (!config.announce || Date.now() > state.announceUntil) { state.announceUntil = 0; saveState(); }
+      else if (!fail) {
+        const old = state.openId;
+        const r = await call("POST", `${config.url}?wait=true`, { ...who(), content: OPEN_TEXT, allowed_mentions: { parse: [] } });
+        state.openId = idOf(r.id); state.announceUntil = 0; saveState(); did = true;
+        await dropMessage(config.url, old);
+      }
+    }
+    if (fail) throw fail;
+    return did;
+  });
+}
+
+// ---------------------------------------------------------------------
+// หน้า "สถานะ Discord" ในเมนู Home
+// ---------------------------------------------------------------------
+const err = (msg) => ({ error: msg });
+function pageState() {
+  return { set: !!config.url, url: maskUrl(config.url), address: config.address, name: config.name,
+    card: config.card, players: config.players, announce: config.announce, openText: OPEN_TEXT,
+    restarting: modeNow() === "restart", plainLink, online: playerCount(), max: MAX, stat: { ...stat } };
+}
+function apply(actor, detail) { if (!saveConfig()) return err("บันทึกไฟล์ไม่ได้ ดูใน console"); log(actor, detail); sync(); return null; }
+const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด" };
+const ADMIN = {
+  url(actor, d) {
+    const v = String(d.url || "").trim();
+    if (v && !URL_RE.test(v)) return err("ลิงก์ไม่ถูกต้อง ต้องขึ้นต้นด้วย https://discord.com/api/webhooks/…");
+    if (v === config.url) return v ? "ใช้ลิงก์นี้อยู่แล้ว" : null;
+    // สลับลิงก์ในคิว: งานที่ค้างอยู่ต้องจบกับห้องเดิมก่อน แล้วลบของเก่าในห้องเดิม
+    queue(async () => {
+      await dropMessage(config.url, state.cardId); await dropMessage(config.url, state.openId);
+      state.cardId = ""; state.openId = ""; saveState();
+      config.url = v; saveConfig();
+      plainLink = false; waitUntil = 0; stat.lastErr = ""; stat.lastOk = 0;
+      return false;
+    });
+    return apply(actor, { msg: v ? "ตั้งลิงก์ Webhook สถานะเซิร์ฟ" : "ลบลิงก์ Webhook สถานะเซิร์ฟ" }) || (v ? "บันทึกแล้ว กำลังส่งการ์ดไปที่ห้อง" : "เลิกส่งสถานะไป Discord แล้ว");
+  },
+  address(actor, d) {
+    const raw = String(d.address || "").trim(), v = cleanAddress(raw);
+    if (raw && !v) return err("ไอพีไม่ถูกต้อง ใส่แบบ 203.0.113.10 หรือ 203.0.113.10:27015");
+    config.address = v || "";
+    return apply(actor, { msg: `ไอพีปุ่มเข้าเซิร์ฟ: ${v || "ไม่มี"}` }) || (v ? `ปุ่มเข้าเซิร์ฟจะพาไป ${v}` : "ซ่อนปุ่มเข้าเซิร์ฟแล้ว");
+  },
+  name(actor, d) {
+    const v = cleanName(d.name);
+    if (!v) return err("ชื่อว่างไม่ได้ และห้ามมีคำว่า discord หรือ clyde");
+    config.name = v;
+    // ชื่อคนส่งของข้อความเดิมแก้ไม่ได้ ต้องลบแล้วส่งใบใหม่
+    queue(async () => { const id = state.cardId; state.cardId = ""; saveState(); await dropMessage(config.url, id); return false; });
+    return apply(actor, { msg: `ชื่อใน Discord: ${v}` }) || `ใช้ชื่อ ${v} แล้ว`;
+  },
+  toggle(actor, d) {
+    if (!Object.hasOwn(TOGGLES, d.key)) return null;
+    config[d.key] = !!d.on;
+    if (d.key === "card" && !d.on) queue(async () => { const id = state.cardId; state.cardId = ""; saveState(); await dropMessage(config.url, id); return false; });
+    return apply(actor, { msg: `${TOGGLES[d.key]}: ${d.on ? "เปิด" : "ปิด"}` });
+  },
+  test(actor) {
+    if (!config.url) return err("ยังไม่ได้ใส่ลิงก์ Webhook");
+    queue(() => call("POST", `${config.url}?wait=true`, { ...who(), content: "✅ ทดสอบจากเซิร์ฟ ส่งมาที่ห้องนี้ได้แล้ว", allowed_mentions: { parse: [] } }).then(() => {}))
+      .then((ok) => { try { admin().notify(actor, ok ? "ส่งแล้ว ดูในห้อง Discord ได้เลย" : `ส่งไม่ได้: ${stat.lastErr}`, ok); } catch { /* ไม่เป็นไร */ } });
+    return null;
+  },
+  restart(actor, d) {
+    if (d.on && (!config.url || !config.card)) return err("ต้องใส่ลิงก์ Webhook และเปิดการ์ดสถานะก่อน");
+    state.restartAt = d.on ? Date.now() : 0; saveState();
+    log(actor, { msg: d.on ? "แจ้งว่ากำลังรีสตาร์ท" : "ยกเลิกแจ้งรีสตาร์ท" });
+    sync().then((ok) => { try { admin().notify(actor, !ok ? `ส่งไม่ได้: ${stat.lastErr}` : d.on ? "การ์ดเป็น 🟡 แล้ว ปิดเซิร์ฟได้เลย" : "การ์ดกลับเป็น 🟢 แล้ว", ok); } catch { /* ไม่เป็นไร */ } });
+    return null;
+  },
+};
+let adminOk = false;
+function registerWithAdmin() {
+  const a = admin();
+  if (!a) { adminOk = false; return false; }
+  try {
+    a.registerPerms(RES, [[PERM, "ตั้งค่าสถานะเซิร์ฟใน Discord"]], "สถานะ Discord");
+    adminOk = !!a.registerPage({
+      id: PAGE_ID, name: "สถานะ Discord", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`,
+      show: can, state: pageState,
+      act(p, type, data) {
+        if (!Object.hasOwn(ADMIN, type)) return null;
+        if (!can(p)) return err("คุณไม่มีสิทธิ์ตั้งค่าสถานะ Discord");
+        return ADMIN[type](p, data || {});
+      },
+    });
+  } catch (e) { adminOk = false; console.warn(`[${RES}] register admin page failed: ${e && e.message}`); }
+  return adminOk;
+}
+
+// ---------------------------------------------------------------------
+// /statuscheck · console: pkstatus
+// ---------------------------------------------------------------------
+const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s} วินาทีที่แล้ว` : `${Math.round(s / 60)} นาทีที่แล้ว`; };
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").toLowerCase() !== "statuscheck") return;
+  if (!can(player)) return say(player, "คำสั่งนี้สำหรับแอดมินที่ตั้งค่าสถานะ Discord ได้");
+  say(player, `Portkey_Status v${VERSION} · ลิงก์ Webhook ${config.url ? "✅" : "❌ ยังไม่ได้ใส่"} · การ์ด ${config.card ? "✅ เปิด" : "ปิด"} · ผู้เล่น ${playerCount()} / ${MAX}`);
+  say(player, `ปุ่มเข้าเซิร์ฟ: ${config.address ? `✅ ${config.address}${plainLink ? " (Discord ไม่รับปุ่ม ใช้ลิงก์ในการ์ดแทน)" : ""}` : "❌ ยังไม่ได้ใส่ไอพี"}`);
+  say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
+});
+Events.on("consoleCommand", (cmd) => {
+  if (String(cmd).toLowerCase() !== "pkstatus") return;
+  console.log(`[${RES}] v${VERSION} · webhook ${config.url ? "set" : "MISSING"} · address ${config.address || "MISSING"} · mode ${modeNow()} · admin page ${adminOk ? "ok" : "MISSING"} · ${stat.lastErr ? "last send FAILED" : stat.lastOk ? "last send ok" : "nothing sent yet"}`);
+});
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+let started = false, tick = null, retry = null;
+function stopRetry() { if (retry) { clearInterval(retry); retry = null; } }
+function startRetry() {
+  stopRetry();
+  let n = 0;
+  retry = setInterval(() => { if (registerWithAdmin() || ++n >= 60) stopRetry(); }, 2000);
+}
+function startUp() {
+  if (started) return;
+  started = true; stopping = false;
+  const boot = bootSec();
+  if (Math.abs(boot - state.boot) > SAME_BOOT_SEC) {   // เซิร์ฟเปิดใหม่จริง ไม่ใช่แค่ restart resource
+    if (state.boot) state.announceUntil = Date.now() + ANNOUNCE_MAX_MS;   // ติดตั้งครั้งแรกไม่ต้องประกาศ
+    state.boot = boot; state.restartAt = 0; saveState();
+  }
+  if (!registerWithAdmin()) startRetry();
+  tick = setInterval(() => sync(), TICK_MS);
+  sync();
+  console.log(`[${RES}] v${VERSION} ready · webhook ${config.url ? "set" : "not set (Home menu)"} · admin page ${adminOk ? "ok" : "waiting"}`);
+}
+Events.on("resourceStart", (name) => {
+  if (name === RES) startUp();
+  else if (started && name === HOST) setTimeout(() => { if (started) registerWithAdmin(); }, 500);
+});
+setTimeout(startUp, 1500);
+Events.on("resourceStop", (name) => {
+  if (name === HOST) { adminOk = false; if (started) startRetry(); return undefined; }
+  if (name !== RES || !started) return undefined;
+  started = false; stopping = true;
+  stopRetry(); clearInterval(tick);
+  try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  return sync(4000);   // คืน promise ให้เซิร์ฟรอส่งการ์ดสีแดงเสร็จ (ถ้าเซิร์ฟรอ)
+});
+
+try { Exports.register("api", { version: VERSION, mode: modeNow }); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
+
+// ให้ชุดทดสอบเรียกใช้ (ในเกมไม่มีผล)
+if (typeof module === "object" && module && module.exports) module.exports = { cleanAddress, cleanName, config, state, stat, startUp, sync, idle: () => chain };
