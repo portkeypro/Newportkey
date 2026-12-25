@@ -6,14 +6,16 @@
 // - ของในคลังเกมให้ตอนจะขี่ และเอาคืนเมื่อไอเทมในกระเป๋าหมด (คลังเกมไม่ถูกบันทึก ออกเกมแล้วหาย)
 // - 📍 เขตห้ามขี่: เข้าเขตแล้วลงจากพาหนะเอง ขี่ใหม่ไม่ได้จนกว่าจะออกจากเขต
 // - หน้า 🐎 พาหนะ ในเมนู ADMIN (sixski-admin v1.9.0+) · /checkmount เช็กสถานะ
-// ข้อมูลอยู่ที่ data/Portkey_Mounts/zones.json
+// - v1.1.0 ปุ่มลัด: กด Tab ค้าง = ขึ้นช่องทรงเพชร 2 ช่อง · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (กดอีกครั้ง = ลง)
+//   ใช้ตัวที่ใช้ล่าสุดของตัวละคร ถ้าไม่มีใช้ตัวแรกที่เจอในกระเป๋า
+// ข้อมูลอยู่ที่ data/Portkey_Mounts/zones.json และ quick.json (ตัวที่ใช้ล่าสุด)
 // =====================================================================
 
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -53,6 +55,7 @@ function findResDir() {
 }
 const DATA_DIR = path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 const ZONES_FILE = path.join(DATA_DIR, "zones.json");
+const QUICK_FILE = path.join(DATA_DIR, "quick.json");
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { return fallback; } }
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const store = readJson(ZONES_FILE, {});
@@ -62,6 +65,16 @@ function save() {
   if (saveTimer) return;
   saveTimer = setTimeout(() => { saveTimer = null; try { writeJson(ZONES_FILE, store); } catch (e) { console.error(`[${RES}] save zones: ${e.message}`); } }, 500);
 }
+// v1.1.0 ปุ่มลัด: last[ตัวละคร] = { animal, broom } (ไอเทมที่ใช้ล่าสุด) · known[itemId] = gameId (ไอเทมที่ใส่ผล "ขี่พาหนะ")
+const quick = readJson(QUICK_FILE, {});
+if (!quick.last || typeof quick.last !== "object") quick.last = {};
+if (!quick.known || typeof quick.known !== "object") quick.known = {};
+let quickTimer = null;
+function saveQuick() {
+  if (quickTimer) return;
+  quickTimer = setTimeout(() => { quickTimer = null; try { writeJson(QUICK_FILE, quick); } catch (e) { console.error(`[${RES}] save quick: ${e.message}`); } }, 1000);
+}
+function saveQuickNow() { if (quickTimer) { clearTimeout(quickTimer); quickTimer = null; } try { writeJson(QUICK_FILE, quick); } catch (e) { console.error(`[${RES}] save quick: ${e.message}`); } }
 function saveNow() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } try { writeJson(ZONES_FILE, store); } catch (e) { console.error(`[${RES}] save zones: ${e.message}`); } }
 
 // ---------------------------------------------------------------------
@@ -171,7 +184,7 @@ async function ride(p, gameId, itemId) {
   try {
     const ok = await giveGame(p, gameId);
     if (!ok) { notify(p, "เรียกพาหนะไม่ได้ (เกมไม่รับของ) แจ้งแอดมินด้วย", false); return false; }
-    if (itemId) givenOf(p).set(gameId, itemId);   // เรียกผ่าน api โดยไม่มีไอเทม = ไม่เอาคืนเอง
+    if (itemId) { givenOf(p).set(gameId, itemId); remember(p, gameId, itemId); }   // เรียกผ่าน api โดยไม่มีไอเทม = ไม่เอาคืนเอง
     send(p, "pkmount:ride", { id: gameId, kind: GAME[gameId].kind, name: GAME[gameId].th });
     return true;
   } finally { pending.delete(p.id); }
@@ -184,7 +197,11 @@ const EFFECT = {
   type: "mount", label: "ขี่พาหนะ", icon: "🐎", resource: RES,
   fields: [{ key: "mount", label: "พาหนะ", kind: "select", default: "HippogriffMount", options: () => Object.entries(GAME).map(([id, g]) => [id, g.th]) }],
   check(p, e) { return refuseReason(p, e.mount); },
-  run(p, e, ctx) { ride(p, e.mount, ctx && ctx.itemId); },
+  run(p, e, ctx) {
+    const itemId = ctx && ctx.itemId;
+    if (itemId && GAME[e.mount] && !ITEMS[itemId] && quick.known[itemId] !== e.mount) { quick.known[itemId] = e.mount; saveQuick(); }
+    ride(p, e.mount, itemId);
+  },
 };
 const MENU = {
   list(p, itemId) { return ITEMS[itemId] ? [{ key: "ride", name: "ขี่ / ลง" }] : []; },
@@ -202,6 +219,67 @@ function registerWithBag() {
     return true;
   } catch (e) { console.warn(`[${RES}] register with ${BAG}: ${e.message}`); return false; }
 }
+
+// ---------------------------------------------------------------------
+// v1.1.0 ปุ่มลัด Tab+2 (สัตว์ขี่) / Tab+3 (ไม้กวาด) + ช่องทรงเพชร
+// ---------------------------------------------------------------------
+const SLOT_KINDS = { animal: ["fly", "ground"], broom: ["broom"] };
+const slotOfKind = (kind) => (kind === "broom" ? "broom" : "animal");
+// รูปของเกมที่ติดมากับ resource (ui/img) · ไม่มีรูปเฉพาะตัว = ใช้รูปไม้กวาดทั่วไป
+const GAME_IMG = {
+  HippogriffMount: "UI_T_Mount_Hippogriff_M_Default", OnyxHippogriffMount: "UI_T_Mount_Onyxhippogriff", ThestralMount: "UI_T_Thestral_M_Default", GraphornMount: "UI_T_Graphorn",
+  BroomFlyingClass1: "UI_T_Broom8", BroomFlyingClass2: "UI_T_Broom9", BroomFlyingClass3: "UI_T_Broom10", BroomHouse: "UI_T_Item_BroomWindWisp", BroomInfiltrator: "UI_T_Item_BroomWindWisp",
+};
+for (const b of BROOMS) if (!GAME_IMG[b]) GAME_IMG[b] = `UI_T_Item_${b}`;
+const EMPTY_IMG = { animal: "UI_T_Empty_FlyingMount", broom: "UI_T_Empty_Broom" };
+const ownImg = (n) => `fw://resources/${RES}/ui/img/${n}.webp`;
+// รูปของไอเทมในกระเป๋า (แอดมินตั้งไว้) แปลงแบบเดียวกับ Portkey_Bag
+const bagImg = (p) => (!p ? "" : /^(https?:|data:|fw:)/.test(p) ? p : `fw://resources/${BAG}/ui/${String(p).replace(/^\/+/, "")}`);
+function charKey(p) {
+  try { const B = bag(); if (B && typeof B.accountKey === "function") { const k = B.accountKey(p); if (k) return String(k); } } catch { /* ใช้ค่าสำรอง */ }
+  return String(p.accountId || "") || `nick:${p.nickname || "?"}`;
+}
+function remember(p, gameId, itemId) {
+  const g = GAME[gameId]; if (!g || !itemId) return;
+  const k = charKey(p), slot = slotOfKind(g.kind);
+  const m = quick.last[k] || (quick.last[k] = {});
+  if (m[slot] !== itemId) { m[slot] = itemId; saveQuick(); }
+}
+const gameOfItem = (itemId) => (ITEMS[itemId] ? ITEMS[itemId].game : GAME[quick.known[itemId]] ? quick.known[itemId] : null);
+// ไอเทมพาหนะที่ผู้เล่นมีในช่องนั้น (เรียงตามรายการไอเทมพาหนะ)
+function ownedFor(p, slot) {
+  const B = bag(); if (!B) return [];
+  const ids = [...Object.keys(ITEMS), ...Object.keys(quick.known).filter((id) => !ITEMS[id])];
+  return ids.filter((id) => {
+    const g = GAME[gameOfItem(id)];
+    if (!g || !SLOT_KINDS[slot].includes(g.kind)) return false;
+    try { return Number(B.count(p, id)) > 0; } catch { return false; }
+  });
+}
+function pickFor(p, slot) {
+  const owned = ownedFor(p, slot); if (!owned.length) return null;
+  const last = (quick.last[charKey(p)] || {})[slot];
+  return owned.includes(last) ? last : owned[0];
+}
+function slotView(p, slot) {
+  const itemId = pickFor(p, slot);
+  if (!itemId) return { has: false, name: slot === "broom" ? "ไม่มีไม้กวาด" : "ไม่มีสัตว์ขี่", img: ownImg(EMPTY_IMG[slot]) };
+  const gameId = gameOfItem(itemId);
+  let label = ITEMS[itemId] ? ITEMS[itemId].label : itemId, image = "";
+  try { const B = bag(); const it = B && typeof B.items === "function" ? B.items().find((x) => x.id === itemId) : null; if (it) { label = it.label || label; image = it.image || ""; } } catch { /* ใช้ค่าตั้งต้น */ }
+  return { has: true, itemId, kind: GAME[gameId].kind, name: label, img: bagImg(image) || ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
+}
+const slotsOf = (p) => ({ animal: slotView(p, "animal"), broom: slotView(p, "broom") });
+Events.onClient("pkmount:slots", (p) => send(p, "pkmount:slots", slotsOf(p)));
+Events.onClient("pkmount:quick", (p, raw) => {
+  const d = parseD(raw);
+  const slot = d.slot === "broom" ? "broom" : d.slot === "animal" ? "animal" : null;
+  if (!slot) return;
+  // กำลังขี่ชนิดนี้อยู่ (client บอกมา) = ลง · ฝั่ง client ลงเองแล้ว ไม่ต้องทำอะไร
+  const itemId = pickFor(p, slot);
+  if (!itemId) return notify(p, slot === "broom" ? "ไม่มีไม้กวาดในกระเป๋า" : "ไม่มีสัตว์ขี่ในกระเป๋า", false);
+  ride(p, gameOfItem(itemId), itemId);
+});
 
 // ---------------------------------------------------------------------
 // หน้า 🐎 พาหนะ ในเมนู ADMIN
@@ -278,6 +356,7 @@ function checkLines(p) {
   return [
     `Portkey_Mounts v${VERSION} · Bag ${B ? (bagReady ? "OK" : "found, not registered") : "MISSING"} · admin page ${host() ? "OK" : "MISSING"}`,
     `Mount items in bag: ${owned.length ? owned.join(", ") : "none"} · game mounts given: ${[...givenOf(p).keys()].join(", ") || "none"}`,
+    `Hotkeys: Tab+2 animal = ${pickFor(p, "animal") || "none"} · Tab+3 broom = ${pickFor(p, "broom") || "none"}`,
     `No-ride zones: ${store.zones.length} · ${z ? `you are INSIDE "${z.name}" (riding blocked)` : "you are outside all zones"}`,
   ];
 }
@@ -324,7 +403,7 @@ setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearInterval(zoneTimer); clearInterval(sweepTimer);
-  saveNow();
+  saveNow(); saveQuickNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   try { const B = bag(); if (B) { B.unregisterItemMenu && B.unregisterItemMenu("pkmounts"); B.unregisterEffect && B.unregisterEffect("mount"); } } catch { /* ไม่เป็นไร */ }
 });

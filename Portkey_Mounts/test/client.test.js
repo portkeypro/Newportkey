@@ -19,20 +19,26 @@ function mountApi(opts = {}) {
 }
 function makeClient(opts = {}) {
   const handlers = {}, intervals = [], toServer = [], notes = [], wheel = [];
+  const keys = {}, down = new Set(), swallowed = new Set(), views = [], webOn = {}, webSent = [], timeouts = [];
   const A = { Broom: mountApi(opts.broom), FlyingMount: mountApi(opts.fly), GroundMount: mountApi(opts.ground) };
   const ctx = {
     JSON, Number, String, Object, Array, Math,
     console: { log() {}, warn() {} },
     setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: (i) => { intervals[i - 1] = null; },
     Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (n, d) => toServer.push([n, d]) },
-    Game: { notify: (t) => notes.push(t), setToolWheelEnabled: (on) => wheel.push(on) },
+    Game: { notify: (t) => notes.push(t), setToolWheelEnabled: (on) => wheel.push(on), setKeySwallowed: (k, on) => (on ? swallowed.add(k) : swallowed.delete(k)) },
+    setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; },
+    Key: { bind: (k, st, h) => { keys[k] = { st, h }; }, unbind: (k) => { delete keys[k]; }, isDown: (k) => down.has(k) },
+    Web: { createView: (url, o) => { views.push({ url, o }); return views.length; }, destroyView: (id) => { views[id - 1].gone = true; },
+      on: (id, ev, fn) => { webOn[`${id}:${ev}`] = fn; }, emit: (id, ev, d) => webSent.push([id, ev, J(d)]) },
     ...(opts.noFly ? { Broom: A.Broom, GroundMount: A.GroundMount } : A),
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
   const fire = (n, d) => handlers[n](JSON.stringify(d));
   const tick = (n = 1) => { for (let k = 0; k < n; k++) intervals.forEach((fn) => fn && fn()); };
-  return { A, fire, tick, toServer, notes, wheel, handlers };
+  const press = (k, state) => { if (state === "down") down.add(k); else down.delete(k); const b = keys[k]; if (b && (b.st === "both" || b.st === state)) b.h(k, state); };
+  return { A, fire, tick, toServer, notes, wheel, handlers, keys, press, swallowed, views, webOn, webSent, timeouts };
 }
 
 let pass = 0, fail = 0;
@@ -115,6 +121,57 @@ test("/checkmount: ตอบสถานะกลับเซิร์ฟ · ป
   assert.deepStrictEqual(J(c.toServer[0]), ["pkmount:state", { broom: false, fly: false, ground: false, canMount: true, wheel: false }]);
   c.handlers.resourceStop("Portkey_Mounts");
   assert.deepStrictEqual(c.wheel, [false, true]);
+});
+
+
+// ---------------- v1.1.0 ปุ่มลัด Tab+2 / Tab+3 ----------------
+test("กด Tab ค้าง: ขอข้อมูลช่อง · เปิดหน้าช่อง (ไม่แย่งเมาส์) · กลืนปุ่ม 2 / 3 · ปล่อยแล้วคืน", () => {
+  const c = makeClient();
+  c.press("tab", "down");
+  assert.deepStrictEqual(J(c.toServer), [["pkmount:slots", {}]]);
+  assert.strictEqual(c.views.length, 1);
+  assert.strictEqual(c.views[0].url, "fw://resources/Portkey_Mounts/ui/quick.html");
+  assert.strictEqual(c.views[0].o.focus, false);
+  assert.deepStrictEqual([...c.swallowed].sort(), ["2", "3"]);
+  c.webOn["1:mq:ready"]();
+  c.fire("pkmount:slots", { animal: { has: true, name: "A" }, broom: { has: false, name: "B" } });
+  assert.deepStrictEqual(c.webSent.pop(), [1, "mq:data", { show: true, slots: { animal: { has: true, name: "A" }, broom: { has: false, name: "B" } }, riding: {} }]);
+  c.press("tab", "up");
+  assert.deepStrictEqual([...c.swallowed], []);
+  assert.strictEqual(c.webSent.pop()[2].show, false);
+  c.press("tab", "down");
+  assert.strictEqual(c.views.length, 1, "เปิดหน้าเดิมซ้ำ ไม่สร้างใหม่");
+});
+
+test("Tab+2 = ขอขี่สัตว์ · Tab+3 = ขอขี่ไม้กวาด · กด 2 เฉย ๆ = ไม่ทำอะไร (ให้เกมร่ายเวท)", () => {
+  const c = makeClient();
+  c.press("2", "down");
+  assert.deepStrictEqual(c.toServer, []);
+  c.press("tab", "down");
+  c.press("2", "down"); c.press("2", "up");
+  c.press("3", "down");
+  assert.deepStrictEqual(J(c.toServer.slice(1)), [["pkmount:quick", { slot: "animal" }], ["pkmount:quick", { slot: "broom" }]]);
+});
+
+test("กำลังขี่อยู่ กด Tab+2 / Tab+3 = ลง ไม่ขอขี่ใหม่ · ช่องที่ขี่อยู่เรืองทอง", () => {
+  const c = makeClient();
+  c.A.FlyingMount.mounted = true;
+  c.press("tab", "down");
+  c.webOn["1:mq:ready"]();
+  assert.deepStrictEqual(c.webSent.pop()[2].riding, { animal: true });
+  c.press("3", "down");
+  assert.strictEqual(c.A.FlyingMount.mounted, false);
+  assert.deepStrictEqual(J(c.toServer), [["pkmount:slots", {}]]);
+  assert.strictEqual(c.notes[0], "ลงจากพาหนะแล้ว");
+});
+
+test("ปิด resource: เลิกกลืนปุ่ม · ปิดหน้าช่อง · ถอดปุ่ม", () => {
+  const c = makeClient();
+  c.press("tab", "down");
+  c.handlers.resourceStop("Portkey_Mounts");
+  assert.deepStrictEqual([...c.swallowed], []);
+  assert.strictEqual(c.views[0].gone, true);
+  assert.strictEqual(c.keys.tab, undefined);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Mounts (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Mounts (ฝั่งผู้เล่น)  v1.1.0
 // เรียกขี่ / ลง ตามที่เซิร์ฟสั่ง · เข้าเขตห้ามขี่ = ลงเอง + ปิดวงล้อเครื่องมือ · ตอบ /checkmount
+// v1.1.0 กด Tab ค้าง = ช่องทรงเพชร · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (ระหว่างกด Tab เกมไม่เห็นปุ่ม 2 / 3 = ไม่ร่ายเวท)
 // =====================================================================
 
 const RES = "Portkey_Mounts";
@@ -81,8 +82,63 @@ Events.on("pkmount:check", () => {
   try { Events.emitServer("pkmount:state", { broom: st(A.broom), fly: st(A.fly), ground: st(A.ground), canMount: cm === null ? null : !!cm, wheel: !wheelOff }); } catch { /* ไม่เป็นไร */ }
 });
 
+// ---------------------------------------------------------------------
+// v1.1.0 ปุ่มลัด Tab+2 / Tab+3 + ช่องทรงเพชร (หน้า ui/quick.html ไม่แย่งเมาส์)
+// ---------------------------------------------------------------------
+const QUICK_KEYS = { 2: "animal", 3: "broom" };
+const KIND_SLOT = { fly: "animal", ground: "animal", broom: "broom" };
+let tabDown = false, quickView = null, quickReady = false, slots = null;
+const quickBound = [];
+const ridingSlot = () => { const r = {}; for (const k of ridingAny()) r[KIND_SLOT[k]] = true; return r; };
+function quickPush() {
+  if (quickView === null || !quickReady) return;
+  safe(() => Web.emit(quickView, "mq:data", { show: tabDown, slots, riding: ridingSlot() }));
+}
+function quickOpen() {
+  if (quickView !== null) return quickPush();
+  try {
+    const id = Web.createView(`fw://resources/${RES}/ui/quick.html`, { focus: false, zIndex: 45 });
+    quickView = id; quickReady = false;
+    Web.on(id, "mq:ready", () => { if (quickView === id) { quickReady = true; quickPush(); } });
+  } catch (e) { console.warn(`[${RES}] quick slots view`, e); }
+}
+function quickSwallow(on) { for (const k of Object.keys(QUICK_KEYS)) { try { Game.setKeySwallowed(k, on); } catch (e) { console.warn(`[${RES}] setKeySwallowed ${k} failed`, e); } } }
+function onTab(_, state) {
+  const down = state === "down";
+  if (down === tabDown) return;
+  tabDown = down;
+  quickSwallow(down);
+  if (down) { try { Events.emitServer("pkmount:slots", {}); } catch { /* ไม่เป็นไร */ } quickOpen(); }
+  quickPush();
+}
+function onQuick(key) {
+  return () => {
+    let held = tabDown;
+    try { held = !!Key.isDown("tab"); } catch { /* ใช้ค่าที่จำไว้ */ }
+    if (!held) return;
+    const slot = QUICK_KEYS[key];
+    // กำลังขี่อะไรอยู่ = ลง (เหมือนใช้ไอเทมอีกครั้ง)
+    const now = ridingAny();
+    if (now.length) { stopTrying(); now.forEach(getOff); notify("ลงจากพาหนะแล้ว"); setTimeout(quickPush, 300); return; }
+    try { Events.emitServer("pkmount:quick", { slot }); } catch { /* ไม่เป็นไร */ }
+  };
+}
+Events.on("pkmount:slots", (raw) => { slots = parse(raw); quickPush(); });
+function quickBind() {
+  const bind = (k, st, h) => { try { Key.bind(k, st, h); quickBound.push([k, st, h]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e); } };
+  bind("tab", "both", onTab);
+  for (const k of Object.keys(QUICK_KEYS)) bind(k, "down", onQuick(k));
+}
+quickBind();
+// ขี่ขึ้น / ลงแล้ว ช่องที่เปิดอยู่เรืองทองตาม
+const quickTimer = setInterval(() => { if (tabDown) quickPush(); }, 500);
+
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   stopTrying();
+  clearInterval(quickTimer);
+  for (const [k, st, h] of quickBound) safe(() => Key.unbind(k, st, h));
+  if (tabDown) quickSwallow(false);
+  if (quickView !== null) safe(() => Web.destroyView(quickView));
   if (wheelOff) safe(() => Game.setToolWheelEnabled(true));
 });
