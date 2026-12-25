@@ -12,7 +12,7 @@ const helpers = (src) => { const lines = src.split("\n").filter((l) => /^\s*cons
 console.log("sixski-pets ui");
 for (const f of ["shop.html", "hud.html", "labels.html"]) test(`${f}: สคริปต์ไม่มี syntax error`, () => { new vm.Script(scriptOf(f), { filename: f }); });
 test("admin-page.js: ไม่มี syntax error", () => { new vm.Script(fs.readFileSync(path.join(UI, "admin-page.js"), "utf8")); });
-for (const f of ["shop.html", "hud.html"]) {
+for (const f of ["shop.html"]) {
   test(`${f}: มีรูป = <img> · ไม่มีรูป = อีโมจิ · กันโค้ดแปลก`, () => {
     const { icon } = helpers(scriptOf(f));
     assert.strictEqual(icon({ em: "🦡", img: "fw://resources/sixski-pets/ui/img/pet_niffler.webp" }), '<img class="pi" src="fw://resources/sixski-pets/ui/img/pet_niffler.webp" alt="">');
@@ -23,41 +23,13 @@ for (const f of ["shop.html", "hud.html"]) {
 }
 test("admin-page.js: ใช้ icon() ทุกจุดที่เคยโชว์อีโมจิสัตว์", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  assert.ok(!/esc\((r|w|s)\.em\)/.test(s)); assert.strictEqual((s.match(/icon\((r|w|s)\)/g) || []).length, 5);
+  assert.ok(!/esc\((c|w|s)\.em\)/.test(s)); assert.strictEqual((s.match(/icon\((c|w|s)\)/g) || []).length, 5);
 });
-test("shop.html / hud.html: ใช้ icon() แทนอีโมจิสัตว์", () => {
-  assert.ok(!/esc\(s\.em\)/.test(scriptOf("shop.html"))); assert.ok(!/esc\(st\.em\)/.test(scriptOf("hud.html")));
+test("shop.html: ใช้ icon() แทนอีโมจิสัตว์", () => {
+  assert.ok(!/esc\(s\.em\)/.test(scriptOf("shop.html")));
 });
-// v1.5.0
-test("hud.html: การ์ดพื้นใส + ปุ่มให้อาหาร/น้ำ ส่ง feed ไปเซิร์ฟ", () => {
-  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
-  assert.ok(/\.card, \.card\.pet \{ background: transparent;/.test(h));
-  assert.ok(h.includes('data-f="food"') && h.includes('data-f="water"'));
-  assert.ok(h.includes('send("feed", { kind: f.dataset.f })'));
-});
-test("hud.html: รูปสัตว์ 56px · ไม่มีไอคอนพืช · หลอดบาง · ไม่มีบรรทัดขายได้ที่ NPC", () => {
-  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
-  assert.ok(h.includes(".card.pet .ch .ic img.pi { width: 56px; height: 56px; }"));
-  assert.ok(!h.includes("🌱 การเจริญเติบโต")); assert.ok(h.includes(".card .bar { height: 5px;"));
-  assert.ok(!h.includes("ที่ NPC รับซื้อ</span>"));
-});
-test("labels.html: ป้ายเขตไม่มีบรรทัดกด F", () => {
-  const h = fs.readFileSync(path.join(UI, "labels.html"), "utf8");
-  assert.ok(h.includes('.zone .f { display: none !important; }')); assert.ok(h.includes('zone: "📍"'));
-});
-test("admin-page.js: มีแท็บ 📍 เขตเลี้ยง และปุ่ม เพิ่ม/แก้/ไป/ลบ", () => {
-  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  for (const k of ["zoneAdd", "zoneEdit", "zoneGoto", "zoneDel"]) assert.ok(s.includes(`a === "${k}"`), k);
-});
-// v1.6.0
-test("hud.html: ไม่บอกรอบให้อาหารตอนกำลังโต · ปุ่มให้อาหาร/น้ำมีรูป", () => {
-  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
-  assert.ok(!h.includes("ให้อาหารรอบ ${st.round"), "ลบบรรทัด ให้อาหารรอบ 1 ✓ · รอบ 2 ตอน 50%");
-  assert.ok(!h.includes("ปุ่มจะขึ้นตอนถึงรอบ"));
-  assert.ok(h.includes("st.foodImg") && h.includes("st.waterImg"));
-});
-test("shop.html: แถวอาหาร / น้ำ ใช้รูป (ไม่มีรูป = อีโมจิ)", () => {
-  assert.ok(scriptOf("shop.html").includes('icon({ img: o.img, em: k === "food" ? "🥕" : "💧" })'));
+test("shop.html: แถวขายของใช้รูป (ไม่มีรูป = อีโมจิ)", () => {
+  assert.ok(scriptOf("shop.html").includes('icon({ img: o.img, em })'));
 });
 // v1.7.0
 function domRun(file) {
@@ -67,61 +39,20 @@ function domRun(file) {
   vm.createContext(ctx); vm.runInContext(scriptOf(file), ctx);
   return { els, fire: (n, d) => listeners[n]({ detail: JSON.stringify(d) }) };
 }
-test("labels.html: ป้ายของดรอป (v1.7.3) = ชื่อ + กด F เก็บ · ไม่มีรูปถุง/ไอคอน · พื้นใส · ซ่อนบรรทัดคำอธิบาย", () => {
-  const L = domRun("labels.html");
-  L.fire("labels:defs", [{ id: "drop_a", kind: "drop", name: "ขนพัฟสกีน", img: "fw://resources/sixski-pets/ui/img/drop_puffskein.webp" }, { id: "drop_b", kind: "drop", name: "<b>x", img: '"><script>' }]);
-  assert.strictEqual(L.els[0].className, "lb drop");
-  assert.ok(!L.els[0].innerHTML.includes("<img") && !L.els[0].innerHTML.includes("🎁"), L.els[0].innerHTML);
-  assert.ok(L.els[0].innerHTML.includes('<div class="t">ขนพัฟสกีน</div>') && L.els[0].innerHTML.includes("<b>F</b> เก็บ"), L.els[0].innerHTML);
-  assert.ok(!L.els[1].innerHTML.includes("<script>") && L.els[1].innerHTML.includes("&lt;b&gt;x"));
-  const h = fs.readFileSync(path.join(UI, "labels.html"), "utf8");
-  assert.ok(h.includes(".drop .bx { background: transparent; border: 0;") && h.includes(".drop .s { display: none; }"));
-});
 test("labels.html: ป้าย NPC ยังมีไอคอนเหมือนเดิม", () => {
   const L = domRun("labels.html");
-  L.fire("labels:defs", [{ id: "n1", kind: "buyer", name: "รับซื้อ" }, { id: "z1", kind: "zone", name: "เขต" }]);
-  assert.ok(L.els[0].innerHTML.includes('<div class="t">💰 รับซื้อ</div>') && L.els[1].innerHTML.includes("📍 เขต"));
+  L.fire("labels:defs", [{ id: "n1", kind: "buyer", name: "รับซื้อ" }, { id: "n2", kind: "shop", name: "<b>ร้าน" }]);
+  assert.ok(L.els[0].innerHTML.includes('<div class="t">💰 รับซื้อ</div>') && L.els[1].innerHTML.includes("🏡 &lt;b&gt;ร้าน") && L.els[1].innerHTML.includes("ขายไข่ · อาหาร · ยา"));
 });
 test("shop.html: หมวดของจากสัตว์ + ปุ่มขายทีละชิ้น (sellDrop)", () => {
   const sc = scriptOf("shop.html");
-  assert.ok(sc.includes('data-selld="${esc(s.item || s.sp)}"') && sc.includes('send("sellDrop", { item: sd.dataset.selld, qty: 1 })'));
-  assert.ok(sc.includes("ของจากสัตว์") && sc.includes("(D.sell || []).concat(D.drops || [])"));
-});
-test("client: ของดรอปอยู่ในป้าย + หาของใกล้ตัว · กด F ใกล้ของ = pets:pick", () => {
-  const c = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
-  new vm.Script(c);
-  assert.ok(c.includes('Events.emitServer(near.kind === "drop" ? "pets:pick" : "pets:npc", { id: near.id })'));
-  assert.ok(c.includes("for (const n of npcs.concat(drops))") && c.includes('on("pets:drops"'));
+  assert.ok(sc.includes('data-selld="${esc(s.item)}"') && sc.includes('send("sellDrop", { item: sd.dataset.selld, qty: 1 })'));
+  assert.ok(!sc.includes("data-sell=") && !sc.includes("ลูกสัตว์</div>"), "ไม่มีขายสัตว์ตัวโต / ลูกสัตว์");
 });
 test("admin-page.js: ปุ่มใช้ราคาแนะนำ + ตั้งค่าดรอป + คอลัมน์ราคาของดรอป", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
   assert.ok(s.includes('a === "preset"') && s.includes('act("preset", {})'));
-  for (const k of ["chance", "lifeSec", "glow", "zCm"]) assert.ok(s.includes(`act("dropCfg", { ${k}: n })`), k);
-  assert.ok(s.includes('"sell", "dropPrice", "weight"'));
-});
-// v1.7.1
-test("hud.html: หลอดเหลือแค่ % · ไม่มีคำว่าการเจริญเติบโต / เวลา · แถวรอบเหลือแค่ 🥕 💧", () => {
-  const h = fs.readFileSync(path.join(UI, "hud.html"), "utf8");
-  assert.ok(h.includes('<div class="bl"><span></span><span>${st.pct}%</span></div>'));
-  for (const x of ["การเจริญเติบโต", "หยุดโต", "ตายใน", "totalLeftMs", "รอบ ${st.round}:"]) assert.ok(!h.includes(x), x);
-  assert.ok(h.includes('🥕 ${st.food ? "✔" : "✖"}') && h.includes('💧 ${st.water ? "✔" : "✖"}'));
-});
-test("admin-page.js: ตั้งระยะห่างสูงสุดของสัตว์ได้ (0 = ปิด)", () => {
-  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  assert.ok(s.includes('r("maxDistM"') && s.includes('act("settings", { maxDistM: n })'));
-});
-// v1.7.2
-test("labels.html: วงแสงของดรอป = สีตามที่ส่งมา · สีแปลกใช้สีสำรอง · มีประกาย", () => {
-  const L = domRun("labels.html");
-  L.fire("labels:defs", [{ id: "drop_a_g", kind: "glow", color: "#c58bff" }, { id: "drop_b_g", kind: "glow", color: "red;}" }]);
-  assert.strictEqual(L.els[0].className, "lb glow");
-  assert.ok(L.els[0].innerHTML.includes('class="h"') && (L.els[0].innerHTML.match(/class="sp"/g) || []).length === 3);
-  assert.strictEqual(L.els[0].style.props["--c"], "#c58bff"); assert.strictEqual(L.els[1].style.props["--c"], "#ffd98a");
-});
-test("client: ส่งวงแสงไปหน้าเว็บ · ไม่เช็กว่าพื้นบัง · ย่อตามระยะ", () => {
-  const c = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
-  assert.ok(c.includes('drops.map((d) => ({ ...d, id: `${d.id}_g`, kind: "glow" }))') && c.includes("npcs.concat(zones, drops, glows())"));
-  assert.ok(c.includes('if (n.kind === "glow") seen.visible = true;') && c.includes("500 / Math.max(1, dist)"));
+  assert.ok(s.includes('data-k="dropPrice"')); for (const k of ["zoneAdd", "waterPrice", "growMin", "maxDistM", "petCardHeightCm", "raising"]) assert.ok(!s.includes(k), k);
 });
 test("admin-page.js: ตั้งโอกาสของดี / ของหายาก", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
@@ -146,8 +77,8 @@ test("book.html: สคริปต์ไม่มี syntax error · รูป�
 });
 test("book.html: ปุ่มดูแลส่งไปเซิร์ฟ · ฟักไข่รอเซิร์ฟสุ่ม · ไม่ใช้ prompt / ฟอนต์จากเน็ต · กันโค้ดแปลกในชื่อ · ไม่โชว์ %", () => {
   const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8"), js = scriptOf("book/book.html");
-  assert.ok(js.includes('["feed", "play", "brush", "med", "collect", "toggle", "perch"].includes(t)') && js.includes("send(t)"));
-  for (const b of ["collect", "toggle", "release", "med", "pick"]) assert.ok(h.includes(`data-b="${b}"`), b);
+  assert.ok(js.includes('["play", "brush", "med", "collect", "toggle", "perch"].includes(t)) send(t)'));
+  for (const b of ["collect", "toggle", "release", "med", "pick", "feed", "honey"]) assert.ok(h.includes(`data-b="${b}"`), b);
   assert.ok(js.includes('send("start")') && js.includes('onEv("book:live"') && !js.includes("mock") && !h.includes('id="demo"'));
   assert.ok(js.includes('send("hatch")') && js.includes('onEv("book:hatch"') && js.includes('send("name", { name: v })'));
   assert.ok(!/prompt\(|confirm\(|alert\(/.test(js)); assert.ok(!h.includes("fonts.googleapis"));
@@ -155,9 +86,8 @@ test("book.html: ปุ่มดูแลส่งไปเซิร์ฟ · �
   assert.ok(js.includes('callEvent("book:ready"') && js.includes('send("close")') && js.includes('e.key === "Escape"'));
   assert.ok(!/pct\(|\$\{[^}]*\.w\}%/.test(js), "ไม่แสดงเปอร์เซ็นต์โอกาส");
 });
-test("hud.html: ปุ่ม 📖 สมุด · shop.html: แถวไข่ / ยา", () => {
-  assert.ok(fs.readFileSync(path.join(UI, "hud.html"), "utf8").includes('data-a="book"'));
-  const sh = fs.readFileSync(path.join(UI, "shop.html"), "utf8"); assert.ok(sh.includes('["egg", "ไข่สัตว์วิเศษ"') && sh.includes('["med", "ยารักษาสัตว์"'));
+test("shop.html: แถวไข่ / ยา / น้ำผึ้ง + ปุ่มแลก", () => {
+  const sh = fs.readFileSync(path.join(UI, "shop.html"), "utf8"); assert.ok(sh.includes('["egg", "ไข่สัตว์วิเศษ"') && sh.includes('["med", "ยารักษาสัตว์"') && sh.includes('["honey", "น้ำผึ้งฟีนิกซ์"') && sh.includes('data-a="honeyTrade"'));
 });
 test("client/main.js: เปิดสมุด · ปุ่มสมุดผูก/ถอดตามแอดมิน · ปิดตอน resource หยุด", () => {
   const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8");
@@ -167,7 +97,7 @@ test("client/main.js: เปิดสมุด · ปุ่มสมุดผู
 });
 test("v1.9.1 client: ไข่มุมจอ (egg.html กดไม่ได้ ซ่อนตอนเปิดหน้าต่างอื่น) · สมุดเปิดค้างขออัปเดตทุก 15 วิ", () => {
   const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8"), e = fs.readFileSync(path.join(UI, "egg.html"), "utf8");
-  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && shop === null && !hudInteractive && !otherUi"));
+  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && shop === null && !otherUi"));
   assert.ok(c.includes('{ type: "live" }') && c.includes('Web.emit(book, "book:live"'));
   assert.ok(e.includes("pointer-events:none") && e.includes("book/egg_wing.webp") && fs.existsSync(path.join(UI, "book", "egg_wing.webp")));
 });
@@ -177,8 +107,8 @@ test("v1.9.2 book.html: เก็บของกดได้ตลอด ไม�
 });
 test("v1.10.0 book.html: หลายตัว (◀ ▶ · กดรูปในหน้าสัตว์ของฉัน · ตัวในสมุดกดพาออกมา = pick) · โอกาสจริงในหน้าฟักไข่", () => {
   const js = scriptOf("book/book.html");
-  assert.ok(js.includes("data-sel") && js.includes("data-jump") && js.includes('send("pick", { i: +b.dataset.i })'));
-  assert.ok(js.includes('send("release", i >= 0 ? { confirm: c.name, i } : { confirm: c.name })') && js.includes("D.full") && js.includes("D.odds"));
+  assert.ok(js.includes("data-sel") && js.includes("data-jump") && js.includes('["feed", "honey", "pick"].includes(t)) return send(t, { id: c.id })'));
+  assert.ok(js.includes('send("release", { confirm: c.name, id: c.id })') && js.includes("D.full") && js.includes("D.odds"));
   assert.ok(fs.readFileSync(path.join(UI, "admin-page.js"), "utf8").includes('r("maxComp"'));
 });
 test("v1.12.0 book.html: ลากมุมพลิกหน้า · ปกเปิดด้วยรอยเท้า · วงล้อหยุดที่ตัวที่เซิร์ฟสุ่ม · เสียงเกมตั้งไว้ = ไม่เล่นเสียงในสมุด · ปิดเสียงได้", () => {
@@ -186,7 +116,7 @@ test("v1.12.0 book.html: ลากมุมพลิกหน้า · ปกเ
   assert.ok(h.includes('id="paw"') && h.includes('id="bx"') && h.includes('id="mute"'));
   assert.ok(!h.includes('id="prev"') && !h.includes('id="next"') && !h.includes("navb"), "v1.12.1 ไม่มีปุ่ม ◀ ▶ (ลากมุม / ปุ่มลูกศรคีย์บอร์ด)");
   assert.ok(js.includes("const SIZE = 0.8;") && js.includes("SIZE * Math.min("), "v1.12.1 สมุดเล็กลง");
-  assert.ok(js.includes("function spinTo(sp)") && js.includes("REEL[N_] = sp"), "วงล้อหยุดที่ตัวที่เซิร์ฟสุ่มมา");
+  assert.ok(js.includes("function spinTo(sp, star)") && js.includes("REEL[N_] = sp"), "วงล้อหยุดที่ตัวที่เซิร์ฟสุ่มมา");
   assert.ok(js.includes('if (!G("crack"))') && js.includes('if (!G("born"))') && js.includes('if (!G("start"))') && js.includes('if (!G("ready"))'));
   assert.ok(js.includes('"ArrowRight"') && js.includes('"ArrowLeft"') && js.includes("sixski-pets.mute"));
   // v1.12.3 เสียงปกเปิด / พลิกหน้า / ลากมุม / ปิดปก
@@ -202,11 +132,11 @@ test("v1.12.0 admin-page.js: โอกาส / ชั้นปี 13 ชนิ�
 });
 test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);
+  for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown", "bookFeed", "dayCap", "honeyPrice", "honeyTrade", "honeyDays", "honeyCool"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);
 });
 test("admin-page.js: ตั้งค่าไข่ / สัตว์คู่ใจ + ลบสัตว์คู่ใจ", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  assert.ok(s.includes('act("compCfg", { odds: { [sp]: n } })') && s.includes('act("compKill", { sid: d.sid })'));
+  assert.ok(s.includes('act("compCfg", { odds: { [sp]: n } })') && s.includes('act("compKill", { sid: d.sid, id: d.id })'));
 });
 test("v1.13.0 book.html: ปุ่มเกาะบ่า / ลงเดิน (โชว์เฉพาะตอนพาออกมา) · admin-page.js: ระยะเก็บเข้าสมุด + ท่าเดินรายชนิด", () => {
   const h = fs.readFileSync(path.join(__dirname, "..", "ui", "book", "book.html"), "utf8");
@@ -248,6 +178,16 @@ test("v1.13.2 book.html: เสียงเปลือกไข่ ไม่แ
   }
   assert.ok(js.includes('if (!G("crack")) SFX.crack(') && js.includes('if (!G("born")) { SFX.shatter();') && js.includes("[4300, 4720, 5120]") && js.includes("}, 5500);"));
   assert.ok(!js.includes("SFX.burst"));
+});
+test("v1.14.0 client: ไม่มีการ์ด / ของบนพื้น / เขต ของระบบเก่า · ปุ่ม Z = เปิดสมุด", () => {
+  const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8"); new vm.Script(c);
+  for (const x of ["pets:card", "pets:status", "pets:drops", "pets:pos", "pets:pick", "hudInteractive", "toggleCard", "anchor"]) assert.ok(!c.includes(x), x);
+  assert.ok(c.includes("bindKey(cardKey, toggleBook)"));
+});
+test("v1.14.0 book.html: เสียงแตะรอยเท้า + พลิกหน้าเป็นไฟล์ (มีไฟล์จริง · ปิดเสียงได้ · เล่นไม่ได้ = เสียงสำรอง)", () => {
+  const js = scriptOf("book/book.html");
+  for (const f of ["paw-belt.mp3", "page-flip.mp3"]) { assert.ok(js.includes(`"${f}"`)); assert.ok(fs.statSync(path.join(UI, "book", f)).size > 1000, f); }
+  assert.ok(js.includes('pw.classList.add("on"); SFX.paw();') && js.includes("if (muted) return; const a = FILES[k]"));
 });
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

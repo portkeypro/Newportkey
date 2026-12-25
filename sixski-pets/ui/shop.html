@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>ฟาร์มสัตว์</title>
 <style>
-  /* sixski-pets v1.3.1 — หน้าต่าง NPC ร้านขาย / รับซื้อ · ลากแถบหัวเพื่อย้าย (จำตำแหน่ง) */
+  /* sixski-pets v1.14.0 — หน้าต่าง NPC ร้านขาย / รับซื้อ · ลากแถบหัวเพื่อย้าย (จำตำแหน่ง) */
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: transparent; font-family: "Segoe UI", Tahoma, sans-serif; font-size: 13px; color: #ececee; }
   body { display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.25); }
@@ -30,7 +30,7 @@
   .qty button { width: 24px; height: 24px; border-radius: 7px; border: none; background: #2a2a2f; cursor: pointer; }
   .qty span { min-width: 18px; text-align: center; font-weight: 700; }
   .btn { background: #2f6fde; border: none; border-radius: 9px; padding: 7px 12px; font-weight: 700; color: #fff; cursor: pointer; white-space: nowrap; }
-  .btn.g { background: #2f8f5e; } .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn.h { background: #a86a00; } .btn.g { background: #2f8f5e; } .btn:disabled { opacity: .35; cursor: not-allowed; }
   .empty { text-align: center; color: #8d8d94; padding: 30px 10px; line-height: 1.8; }
   .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; font-size: 11px; color: #8d8d94; }
   .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #232327; border-left: 4px solid #34c759; border-radius: 9px; padding: 8px 13px; font-weight: 700; display: none; white-space: nowrap; }
@@ -52,7 +52,6 @@
   const icon = (s) => (s && s.img ? `<img class="pi" src="${esc(s.img)}" alt="">` : esc(s && s.em)); // v1.4.0 รูปสัตว์ (ไม่มีรูป = อีโมจิ)
   const send = (type, extra) => { if (typeof callEvent === "function") callEvent("shop:act", JSON.stringify({ type, ...(extra || {}) })); };
   let D = null, tt = null; const Q = {};
-  const fmtMin = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ""}` : `${m} นาที`);
   const q = (k) => Q[k] || 1;
   const qty = (k) => `<div class="qty"><button data-q="${k}" data-d="-1">−</button><span>${q(k)}</span><button data-q="${k}" data-d="1">＋</button></div>`;
   function render() {
@@ -60,36 +59,29 @@
     $("title").textContent = `${D.kind === "buyer" ? "💰" : "🏡"} ${D.name}`;
     $("money").textContent = `${Number(D.money || 0).toLocaleString()} ${D.currency}`;
     if (D.kind === "buyer") {
-      const has = (D.sell || []).concat(D.drops || []).filter((s) => s.have > 0);
-      $("sub").textContent = "รับซื้อสัตว์ตัวโต และของจากสัตว์ในกระเป๋า";
-      const pets = (D.sell || []).map((s) => `<div class="row"><div class="ic">${icon(s)}</div><div class="t"><b>${esc(s.th)}</b><small>รับซื้อตัวละ ${s.price} ${esc(D.currency)} · <span class="have">มี ${s.have} ตัว</span></small></div>
-        <button class="btn g" data-sell="${esc(s.sp)}" ${s.have ? "" : "disabled"}>ขาย 1 ตัว</button></div>`).join("");
-      // v1.7.0 ของจากสัตว์ (ของดรอป)
+      const has = (D.drops || []).filter((s) => s.have > 0);
+      $("sub").textContent = "รับซื้อของที่สัตว์หามา (อยู่ในกระเป๋า)";
       const drops = (D.drops || []).map((s) => `<div class="row"><div class="ic">${icon(s)}</div><div class="t"><b>${esc(s.th)}</b><small>รับซื้อชิ้นละ ${s.price} ${esc(D.currency)} · <span class="have">มี ${s.have} ชิ้น</span></small></div>
-        <button class="btn g" data-selld="${esc(s.item || s.sp)}" ${s.have ? "" : "disabled"}>ขาย 1 ชิ้น</button></div>`).join("");
-      $("list").innerHTML = pets || drops ? `${pets ? `<div class="sec">สัตว์ตัวโต</div>${pets}` : ""}${drops ? `<div class="sec">ของจากสัตว์</div>${drops}` : ""}` : `<div class="empty">NPC นี้ยังไม่รับซื้อสัตว์ชนิดใด</div>`;
+        <button class="btn g" data-selld="${esc(s.item)}" ${s.have ? "" : "disabled"}>ขาย 1 ชิ้น</button></div>`).join("");
+      $("list").innerHTML = drops || `<div class="empty">NPC นี้ยังไม่รับซื้อของชนิดใด</div>`;
       const total = has.reduce((t, s) => t + s.price * s.have, 0);
       $("extra").innerHTML = has.length ? `<button class="btn g" data-a="sellAll">ขายทั้งหมด (${total.toLocaleString()} ${esc(D.currency)})</button>` : "";
       return;
     }
-    $("sub").textContent = `เลี้ยงได้ทีละ 1 ตัว${D.raising ? " (ตอนนี้เลี้ยงอยู่ 1 ตัว · ซื้อเก็บไว้ได้)" : ""} · ให้อาหารและน้ำตอนเกิดกับตอน 50% · เวลาโตนับเฉพาะตอนออนไลน์`;
-    const pets = (D.pets || []).map((s) => `<div class="row"><div class="ic">${icon(s)}</div><div class="t"><b>${esc(s.th)}</b>
-        <small>โตใน ${fmtMin(s.growMin)} · ขายตัวโตได้ ${s.sell} · ต้องให้อาหารภายใน ${s.feedMin} นาที/รอบ${s.have ? ` · <span class="have">มี ${s.have}</span>` : ""}</small></div>
-        ${qty(s.sp)}<button class="btn" data-buy="${esc(s.sp)}">ซื้อ ${(s.price * q(s.sp)).toLocaleString()}</button></div>`).join("");
-    const sup = ["food", "water"].map((k) => { const o = D[k] || { price: 0, have: 0 }; return `<div class="row"><div class="ic">${icon({ img: o.img, em: k === "food" ? "🥕" : "💧" })}</div><div class="t"><b>${k === "food" ? "อาหารสัตว์" : "น้ำสะอาด"}</b><small>ใช้ 1 ชิ้นต่อรอบ · <span class="have">มี ${o.have}</span></small></div>${qty(k)}<button class="btn" data-buy="${k}">ซื้อ ${(o.price * q(k)).toLocaleString()}</button></div>`; }).join("");
-    // v1.9.0 ไข่สัตว์วิเศษ (ฟักเป็นสัตว์คู่ใจ) + ยารักษาสัตว์
-    const cmp = [["egg", "ไข่สัตว์วิเศษ", "🥚", "คลิกขวาในกระเป๋า > ฟักไข่ · สุ่มได้ พัฟสกีน / มูนคาล์ฟ / นิฟเฟลอร์ เป็นสัตว์คู่ใจ"], ["med", "ยารักษาสัตว์", "💊", "ให้สัตว์คู่ใจตอนป่วย · หายป่วยทันที"]]
-      .filter(([k]) => D[k]).map(([k, n, em, tip]) => { const o = D[k]; return `<div class="row"><div class="ic">${icon({ img: o.img, em })}</div><div class="t"><b>${n}</b><small>${tip} · <span class="have">มี ${o.have}</span></small></div>${qty(k)}<button class="btn" data-buy="${k}">ซื้อ ${(o.price * q(k)).toLocaleString()}</button></div>`; }).join("");
-    $("list").innerHTML = `<div class="sec">ลูกสัตว์</div>${pets || `<div class="empty">ยังไม่มีสัตว์เปิดขาย</div>`}${cmp ? `<div class="sec">สัตว์คู่ใจ</div>${cmp}` : ""}<div class="sec">อาหาร / น้ำ</div>${sup}`;
+    $("sub").textContent = "เลี้ยงสัตว์ในสมุด 📖 (พิมพ์ /petbook) · หิวหมด = ตาย แม้ออกเกม อย่าลืมให้อาหารทุกวัน";
+    const H = D.honey || {};
+    const ROWS = [["egg", "ไข่สัตว์วิเศษ", "🥚", "ฟักในสมุด · สุ่มชนิด และสุ่มดาว ★ ถึง ★★★"], ["food", "อาหารสัตว์", "🥕", "ให้ในสมุด · อิ่มขึ้นทีละนิด"], ["med", "ยารักษาสัตว์", "💊", "ให้ตอนสัตว์ป่วย · หายทันที"],
+      ["honey", "น้ำผึ้งฟีนิกซ์", "🍯", `ไม่หิวไม่ตาย ${H.days} วัน · ตัวเดิมกินได้ทุก ${H.cool} วัน`]];
+    $("list").innerHTML = ROWS.filter(([k]) => D[k]).map(([k, n, em, tip]) => { const o = D[k]; return `<div class="row"><div class="ic">${icon({ img: o.img, em })}</div><div class="t"><b>${n}</b><small>${esc(tip)} · <span class="have">มี ${o.have}</span></small></div>${qty(k)}<button class="btn" data-buy="${k}">ซื้อ ${(o.price * q(k)).toLocaleString()}</button></div>`; }).join("")
+      + (H.need > 0 ? `<div class="row"><div class="ic">💎</div><div class="t"><b>แลกน้ำผึ้งฟีนิกซ์</b><small>ใช้ของหายากจากสัตว์ ${H.need} ชิ้น (ชนิดไหนก็ได้ · ใช้ชิ้นราคาถูกก่อน) · <span class="have">มี ${H.rare}</span></small></div><button class="btn h" data-a="honeyTrade" ${H.rare >= H.need ? "" : "disabled"}>แลก 1 ขวด</button></div>` : "");
     $("extra").textContent = "";
   }
   function toast(m, ok) { const t = $("toast"); t.textContent = m; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3000); }
   document.addEventListener("click", (e) => {
     const qb = e.target.closest("[data-q]"); if (qb) { Q[qb.dataset.q] = Math.max(1, Math.min(20, q(qb.dataset.q) + Number(qb.dataset.d))); return render(); }
     const b = e.target.closest("[data-buy]"); if (b) return send("buy", { what: b.dataset.buy, qty: q(b.dataset.buy) });
-    const s = e.target.closest("[data-sell]"); if (s && !s.disabled) return send("sell", { sp: s.dataset.sell, qty: 1 });
     const sd = e.target.closest("[data-selld]"); if (sd && !sd.disabled) return send("sellDrop", { item: sd.dataset.selld, qty: 1 });
-    const a = e.target.closest("[data-a]"); if (a) return send(a.dataset.a);
+    const a = e.target.closest("[data-a]"); if (a && !a.disabled) return send(a.dataset.a);
     if (e.target.closest("[data-r]")) { setPos(null); return send("pos", { x: null }); }
   });
   // ---------------- v1.3.1: ลากย้ายหน้าต่าง (จับที่แถบหัว) ----------------

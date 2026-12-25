@@ -4,154 +4,23 @@
 <meta charset="utf-8">
 <title>สัตว์เลี้ยง</title>
 <style>
-  /* sixski-pets v1.5.0 (การ์ดพื้นใส · ปุ่มให้อาหาร/น้ำ) · v1.3.0 — การ์ดสัตว์ (ลอยบนหัวสัตว์) + ป้าย NPC (เฉพาะตอนปิดป้ายบนหัว) · ใสทั้งจอ (ไม่รับเมาส์ ยกเว้นตอนกดปุ่มการ์ด Z) */
-  * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", Tahoma, sans-serif; color: #ececee; font-size: 13px; user-select: none; }
-  body:not(.int) { pointer-events: none; }
-  body.int { background: rgba(0, 0, 0, .25); }
-  .card { position: fixed; width: 290px; background: rgba(12, 12, 14, .9); border: 1px solid #2c2c31; border-radius: 16px; padding: 10px 12px; display: none; }
-  .card.show { display: block; }
-  body.int .card { cursor: grab; border-color: #2f6fde; box-shadow: 0 0 0 3px rgba(47, 111, 222, .25); }
-  body.int .card.drag { cursor: grabbing; }
-  .ch { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
-  .ch .ic { font-size: 24px; } .ch .ic img.pi { width: 34px; height: 34px; object-fit: contain; display: block; } .card.pet .ch .ic img.pi { width: 30px; height: 30px; } .ch b { display: block; font-size: 14px; } .ch small { color: #a9a9b0; font-size: 11px; }
-  .grip { margin-left: auto; color: #6a6a72; font-size: 11px; display: none; } body.int .grip { display: block; }
-  .bl { display: flex; justify-content: space-between; font-size: 11px; color: #a9a9b0; margin: 4px 0 3px; }
-  .bar { height: 9px; border-radius: 5px; background: #2a2a2f; overflow: hidden; } .bar i { display: block; height: 100%; background: #5dbb63; transition: width .4s; }
-  .bar i.wait { background: #e8a33d; }
-  .feed { display: flex; gap: 6px; margin-top: 8px; align-items: center; font-size: 12px; white-space: nowrap; }
-  .feed > span { white-space: nowrap; }
-  .pill { padding: 3px 8px; border-radius: 8px; background: #2a2a2f; font-weight: 700; }
-  .pill.ok { background: #173a2b; color: #7ee2a8; } .pill.no { background: #3a1715; color: #ff9a8d; }
-  .left { margin-left: auto; color: #ffcf8a; font-weight: 700; font-size: 11px; } .left.bad { color: #ff8a7a; }
-  .btns { display: none; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 9px; } body.int .btns { display: grid; }
-  .b { background: #2a2a2f; border: 1px solid transparent; border-radius: 10px; padding: 8px 4px; font-weight: 700; color: #ececee; cursor: pointer; font-family: inherit; font-size: 12px; }
-  .b:hover { background: #333339; } .b.on { background: #173a2b; border-color: #2f8f5e; color: #7ee2a8; } .b.store { grid-column: 1 / -1; background: #2f6fde; color: #fff; }
-  .hint { font-size: 11px; color: #8d8d94; margin-top: 6px; } body.int .hint.p { display: none; } .hint.i { display: none; } body.int .hint.i { display: block; }
-  kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; font-size: 11px; }
+  /* sixski-pets v1.14.0 — แถบ "กด F" ล่างจอ (ใช้เฉพาะตอนแอดมินปิดป้ายบนหัว NPC) · ใสทั้งจอ ไม่รับเมาส์ */
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, sans-serif; color: #ececee; }
   .npc { position: fixed; left: 50%; bottom: 27%; transform: translateX(-50%); display: none; align-items: center; gap: 10px; background: rgba(16, 16, 18, .88); border: 1px solid #34343a; border-radius: 14px; padding: 9px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; }
-  .npc.show { display: flex; } body.int .npc { display: none; }
-  .npc kbd { background: #2f6fde; border: none; padding: 2px 9px; font-size: 14px; }
-  .toast { position: fixed; left: 50%; top: 12%; transform: translateX(-50%); background: #232327; border-left: 4px solid #34c759; border-radius: 9px; padding: 9px 14px; font-weight: 700; display: none; }
-  .toast.bad { border-left-color: #e5483c; } .toast.show { display: block; }
-  .top { position: fixed; left: 50%; top: 4%; transform: translateX(-50%); background: rgba(16,16,18,.9); border: 1px solid #2f6fde; border-radius: 12px; padding: 7px 14px; font-weight: 700; display: none; }
-  body.int .top { display: block; }
-  /* v1.3.0: การ์ดลอยบนหัวสัตว์ */
-  .card.pet { width: 236px; padding: 8px 10px; border-radius: 14px; left: 0; top: 0; transform-origin: 50% 100%; will-change: transform, opacity; cursor: default !important; }
-  .card.pet::after { content: ""; position: absolute; left: 50%; bottom: -7px; margin-left: -7px; border: 7px solid transparent; border-bottom: 0; border-top-color: rgba(12, 12, 14, .9); }
-  .card.pet .ch { margin-bottom: 5px; } .card.pet .ch .ic { font-size: 20px; } .card.pet .ch b { font-size: 13px; }
-  .card.pet .grip { display: none !important; }
-  .card.pet .feed { font-size: 11px; margin-top: 6px; } .card.pet .hint { font-size: 10px; margin-top: 4px; }
-  .card.pet.off { opacity: 0 !important; }
-  .card.pet .hx { display: none; }
-  /* v1.5.0: การ์ดพื้นใส (ไม่มีกล่อง · ตัวหนังสือมีเงาให้อ่านออก) */
-  .card, .card.pet { background: transparent; border-color: transparent; box-shadow: none; text-shadow: 0 1px 2px rgba(0,0,0,.95), 0 0 6px rgba(0,0,0,.8); }
-  body.int .card { border-color: transparent; box-shadow: none; }
-  .card.pet::after { display: none; }
-  .card .bar { background: rgba(0,0,0,.45); box-shadow: 0 0 0 1px rgba(255,255,255,.12); }
-  .card .pill, .card .b { text-shadow: none; }
-  .b.feedb { background: #3a2a12; color: #ffcf8a; } .b.feedb.w { background: #12283a; color: #8fd0ff; }
-  .b:disabled { opacity: .4; cursor: not-allowed; }
-  .zn { font-size: 11px; color: #9fe1cb; margin-top: 4px; } .zn.away { color: #ffcf8a; }
-  /* v1.5.0: รูปสัตว์ใหญ่ขึ้น · หลอดบางลง */
-  .ch .ic img.pi, .card.pet .ch .ic img.pi { width: 56px; height: 56px; }
-  .card .bar { height: 5px; border-radius: 3px; }
-  /* v1.6.0 รูปอาหาร / น้ำ ในปุ่ม */
-  .b.feedb { display: flex; align-items: center; justify-content: center; gap: 5px; } .b .fi { width: 26px; height: 26px; object-fit: contain; }
+  .npc.show { display: flex; }
+  .npc kbd { background: #2f6fde; border-radius: 5px; padding: 2px 9px; color: #fff; font-family: inherit; font-size: 14px; }
 </style>
 </head>
 <body>
-<div class="top">🐾 จัดการสัตว์<span id="dragtip"> · ลากการ์ดเพื่อย้าย</span> · กด <kbd id="k1">Z</kbd> หรือ <kbd>Esc</kbd> เพื่อกลับไปเล่น</div>
-<div class="card" id="card"></div>
 <div class="npc" id="npc"></div>
-<div class="toast" id="toast"></div>
 <script>
-  const $ = (i) => document.getElementById(i);
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const icon = (s) => (s && s.img ? `<img class="pi" src="${esc(s.img)}" alt="">` : esc(s && s.em)); // v1.4.0 รูปสัตว์ (ไม่มีรูป = อีโมจิ)
-  const send = (type, extra) => { if (typeof callEvent === "function") callEvent("hud:act", JSON.stringify({ type, ...(extra || {}) })); };
-  let S = { status: { has: false }, near: null, interactive: false }, placed = false, tt = null;
-  let A = null;   // v1.3.0: ตำแหน่งหัวสัตว์บนจอ { x, y (0..1), s, a } · { off } = อยู่นอกจอ · null = ใช้มุมจอ
-  function place() {
-    const c = $("card");
-    const pet = !!(A && S.status && S.status.has);
-    c.classList.toggle("pet", pet);
-    c.classList.toggle("off", !!(pet && A.off));
-    $("dragtip").style.display = pet ? "none" : "";
-    if (pet) {
-      c.style.left = "0px"; c.style.top = "0px";
-      if (A.off) return;
-      const w = c.offsetWidth, h = c.offsetHeight;
-      const x = Math.max(4, Math.min(innerWidth - w - 4, A.x * innerWidth - w / 2)), y = Math.max(4, Math.min(innerHeight - h - 4, A.y * innerHeight - h - 10));
-      c.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${S.interactive ? 1 : A.s})`;
-      c.style.opacity = String(S.interactive ? 1 : A.a);
-      return;
-    }
-    c.style.transform = ""; c.style.opacity = "";
-    const p = S.status && S.status.cardPos;
-    const x = p ? p.x : 1.5, y = p ? p.y : 66;
-    c.style.left = `${Math.min(x, 100 - (c.offsetWidth / innerWidth) * 100)}%`; c.style.top = `${Math.min(y, 100 - (c.offsetHeight / innerHeight) * 100)}%`;
-  }
-  function render() {
-    document.body.classList.toggle("int", !!S.interactive);
-    const st = S.status || {}, c = $("card");
-    $("k1").textContent = String(st.key || "z").toUpperCase();
-    c.classList.toggle("show", !!st.has);
-    if (st.has) {
-      const adult = st.stage >= 4, wait = st.waiting;
-      const state = adult ? "โตเต็มวัย · พร้อมขาย" : wait ? "ถึงเวลาให้อาหารและน้ำ" : st.mode === "stay" ? "นั่งรอ · กำลังโต" : "เดินตามคุณ · กำลังโต";
-      c.innerHTML = `<div class="ch"><span class="ic">${icon(st)}</span><div><b>${esc(st.th)}</b><small>${state}</small></div><span class="grip">⠿ ลาก</span></div>
-        <div class="bl"><span></span><span>${st.pct}%</span></div>
-        <div class="bar"><i class="${wait ? "wait" : ""}" style="width:${st.pct}%"></i></div>
-        ${adult ? ""
-          : wait ? `<div class="feed"><span class="pill ${st.food ? "ok" : "no"}">🥕 ${st.food ? "✔" : "✖"}</span><span class="pill ${st.water ? "ok" : "no"}">💧 ${st.water ? "✔" : "✖"}</span></div>`
-          : ""}
-        ${st.zone ? `<div class="zn ${st.away ? "away" : ""}">📍 ${esc(st.zone)}${st.away ? " · รอในเขต (คุณอยู่นอกเขต)" : ""}</div>` : ""}
-        <div class="btns">${adult ? "" : `<button class="b ${st.mode !== "stay" ? "on" : ""}" data-m="follow">🐾 ตามฉัน</button><button class="b ${st.mode === "stay" ? "on" : ""}" data-m="stay">🪑 นั่งรอ</button>`}
-          ${wait ? `<button class="b feedb" data-f="food" ${st.food || !st.haveFood ? "disabled" : ""}>${st.foodImg ? `<img class="fi" src="${esc(st.foodImg)}" alt="">` : "🥕"} ให้อาหาร${st.food ? " ✔" : ` (มี ${Number(st.haveFood) || 0})`}</button><button class="b feedb w" data-f="water" ${st.water || !st.haveWater ? "disabled" : ""}>${st.waterImg ? `<img class="fi" src="${esc(st.waterImg)}" alt="">` : "💧"} ให้น้ำ${st.water ? " ✔" : ` (มี ${Number(st.haveWater) || 0})`}</button>` : ""}
-          ${adult ? `<button class="b store" data-a="store">📦 เก็บเข้ากระเป๋า (ไปขาย)</button>` : ""}<button class="b" data-a="book">📖 สมุดสัตว์เลี้ยง</button></div>
-        <div class="hint p">กด <kbd>${esc(String(st.key || "z").toUpperCase())}</kbd> จัดการ<span class="hx">${adult ? " · เก็บเข้ากระเป๋า" : " · ให้อาหาร / น้ำ"}</span></div>
-        <div class="hint i"></div>`;
-      if (!placed || !drag) place(); placed = true;
-    }
-    const n = $("npc");
-    n.classList.toggle("show", !!S.near);
-    if (S.near) n.innerHTML = `<kbd>F</kbd> ${S.near.kind === "buyer" ? "💰" : S.near.kind === "drop" ? "🎁 เก็บ" : "🏡"} ${esc(S.near.name)}`;
-  }
-  let drag = null;
-  document.addEventListener("mousedown", (e) => {
-    if (!S.interactive) return;
-    const c = e.target.closest(".card"); if (!c || e.target.closest("button") || c.classList.contains("pet")) return;
-    const r = c.getBoundingClientRect(); drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; c.classList.add("drag");
+  window.addEventListener("hud:state", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
+    const n = document.getElementById("npc"), near = d && d.near;
+    n.classList.toggle("show", !!near);
+    if (near) n.innerHTML = `<kbd>F</kbd> ${near.kind === "buyer" ? "💰" : "🏡"} ${esc(near.name)}`;
   });
-  document.addEventListener("mousemove", (e) => {
-    if (!drag) return; const c = $("card");
-    const x = Math.max(0, Math.min(innerWidth - c.offsetWidth, e.clientX - drag.dx)), y = Math.max(0, Math.min(innerHeight - c.offsetHeight, e.clientY - drag.dy));
-    c.style.left = `${(x / innerWidth) * 100}%`; c.style.top = `${(y / innerHeight) * 100}%`;
-  });
-  document.addEventListener("mouseup", () => {
-    if (!drag) return; drag = null; const c = $("card"); c.classList.remove("drag");
-    const x = (parseFloat(c.style.left) || 0), y = (parseFloat(c.style.top) || 0);
-    if (S.status) S.status.cardPos = { x, y };
-    send("pos", { x, y });
-  });
-  document.addEventListener("click", (e) => {
-    if (!S.interactive) return;
-    const m = e.target.closest("[data-m]"); if (m) return send("mode", { mode: m.dataset.m });
-    const a = e.target.closest("[data-a]"); if (a) return send(a.dataset.a);
-    const f = e.target.closest("[data-f]"); if (f && !f.disabled) return send("feed", { kind: f.dataset.f });
-  });
-  document.addEventListener("keydown", (e) => {
-    if (!S.interactive) return;
-    const k = String((S.status && S.status.key) || "z").toLowerCase();
-    if (e.key === "Escape" || e.key.toLowerCase() === k) { e.preventDefault(); send("close"); }
-  });
-  const onEv = (n, f) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* */ } } f(d || {}); });
-  onEv("hud:state", (d) => { S = d; render(); place(); });
-  window.addEventListener("hud:anchor", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } A = d && (d.off || Number.isFinite(d.x)) ? d : null; place(); });
-  onEv("hud:toast", (d) => { if (!d.msg) return; const t = $("toast"); t.textContent = d.msg; t.classList.toggle("bad", d.ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200); });
-  addEventListener("resize", () => place());
-  render();
   if (typeof callEvent === "function") callEvent("hud:ready", null);
 </script>
 </body>
