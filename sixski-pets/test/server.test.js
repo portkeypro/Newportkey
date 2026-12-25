@@ -557,8 +557,9 @@ test("v1.13.0 ออกเกม (playerDisconnected ตามคู่มือ
     w.fire(ev, p); w.fire("playerDisconnected", p); w.fire("playerDisconnect", p);
     assert.strictEqual(b.dead, true, ev);
     const p2 = w.player(7); p2.accountId = p.accountId; w.clientHandlers["pets:hello"](p2); w.tick();
-    const nb = w.beastsMade[w.beastsMade.length - 1]; assert.ok(nb !== b && !nb.dead, `${ev}: เข้าเกมใหม่ได้ตัวเดิมคืน`);
-    bact(w, p2, { type: "open" }); assert.strictEqual(bookOf(p2).comp.name, "บับเบิ้ล", "ข้อมูลยังอยู่ในสมุด");
+    assert.strictEqual(w.beastsMade[w.beastsMade.length - 1], b, `${ev}: v1.14.2 เข้าใหม่ = ไม่ออกมาเอง`);
+    bact(w, p2, { type: "open" }); assert.deepStrictEqual([bookOf(p2).comp.name, bookOf(p2).comp.out], ["บับเบิ้ล", false], "ข้อมูลยังอยู่ในสมุด");
+    bact(w, p2, { type: "toggle" }); assert.ok(!w.beastsMade[w.beastsMade.length - 1].dead && w.beastsMade[w.beastsMade.length - 1] !== b, "กดพาออกมาเองได้");
   }
 });
 test("v1.13.0 วาร์ป / เปลี่ยนพื้นที่ / เดินทางข้ามแผนที่ = เก็บเข้าสมุดทันที พร้อมแชทบอก · เปลี่ยนแค่ region = ไม่เก็บ", () => {
@@ -644,6 +645,7 @@ const HR = 3600000;
 const petOf = (o = {}) => ({ id: "a1", sp: "Puffskein", star: 1, name: "ฟู", born: 1, happy: 100, xp: 0, g: { feed: 80, play: 60, brush: 60 }, fAt: 1700000000000, out: false, stored: [], ...o });
 const raiseOf = (o) => ({ v114: true, ...o });
 const hello = (w, p) => w.clientHandlers["pets:hello"](p, "{}");
+const out = (w, p) => { hello(w, p); bact(w, p, { type: "toggle" }); };  // เข้าเกมแล้วกดพาออกมา (v1.14.2 เปิดระบบใหม่ = อยู่ในสมุดเสมอ)
 const openB = (w, p) => { bact(w, p, { type: "open" }); return bookOf(p); };
 test("v1.14.0 สัตว์แบบเก่า: ในกระเป๋า + ตัวที่เลี้ยงค้าง ย้ายเข้าสมุดเองตอนเข้าเกม · ปล่อยเข้าป่าทีละตัว · ขาย/เลี้ยงไม่ได้ · ผูกกับตัวละคร", () => {
   const w = makeWorld({ host: true, perms: ADMIN, items: { pet_baby_niffler: 2, pet_adult_unicorn: 1 }, raise: { byAcc: { acc1: { sp: "Puffskein", stage: 1 } } } }), p = w.player(1);
@@ -710,7 +712,7 @@ test("v1.14.0 ความหิว: ในสมุด/ออฟไลน์ 2%
   bact(w, p2, { type: "seenDead", ids: ["zzz"] }); assert.strictEqual(openB(w, p2).dead.length, 1);
   bact(w, p2, { type: "seenDead", ids: [b.dead[0].id] }); assert.strictEqual(openB(w, p2).dead.length, 0, "เห็นแล้ว = ไม่ขึ้นอีก"); assert.strictEqual(bookOf(p2).hist[0].ev, "died", "บันทึกยังอยู่");
   // พาออกมาเดิน 4 ชม. ตาย · หายจากโลก
-  const w2 = makeWorld({ raise: raiseOf({ comp: { acc1: petOf({ out: true, star: 3 }) } }) }), q = w2.player(1); hello(w2, q); w2.tick();
+  const w2 = makeWorld({ raise: raiseOf({ comp: { acc1: petOf({ star: 3 }) } }) }), q = w2.player(1); out(w2, q); w2.tick();
   for (let i = 0; i < 360; i++) w2.tickFast(10000);
   assert.strictEqual(openB(w2, q).comp.g.feed, 60);
   for (let i = 0; i < 1085; i++) w2.tickFast(10000);
@@ -718,7 +720,7 @@ test("v1.14.0 ความหิว: ในสมุด/ออฟไลน์ 2%
   assert.ok(w2.notes(q).some((n) => /ตายเพราะหิว/.test(n.msg)));
 });
 test("v1.14.0 เก็บเข้าสมุด / ออกเกม ไม่ทำให้เวลาที่ค้างคิดผิดอัตรา · ปิดความหิวได้", () => {
-  const w = makeWorld({ raise: raiseOf({ comp: { acc1: petOf({ out: true }) } }) }), p = w.player(1); hello(w, p); w.tick();
+  const w = makeWorld({ raise: raiseOf({ comp: { acc1: petOf() } }) }), p = w.player(1); out(w, p); w.tick();
   for (let i = 0; i < 360; i++) w.tickFast(10000);
   bact(w, p, { type: "toggle" }); w.clock.t += 10 * HR; assert.strictEqual(openB(w, p).comp.g.feed, 40);
   const w2 = makeWorld({ farm: { comp: { bookFeed: 0 } }, raise: raiseOf({ comp: { acc1: petOf() } }) }); w2.clock.t += 900 * HR; const q = w2.player(1); hello(w2, q);
@@ -762,7 +764,7 @@ test("v1.14.0 ร้าน: ซื้อน้ำผึ้ง 1000 · แลก 
   I.pet_drop_phoenix_rare = 5; act("b1", { type: "honeyTrade" }); assert.strictEqual(I.pet_honey, 2, "แลกได้เฉพาะที่ร้านขาย");
 });
 test("v1.14.0 ของต่อวัน: 5 ชิ้นต่อตัวละคร รวมทุกตัว · เริ่มใหม่เที่ยงคืนเวลาไทย · โบนัสดาว +5/+1 +10/+3", () => {
-  const w = makeWorld({ random: () => 0.99, farm: { comp: { dropMin: 1, bookFeed: 0, gFeed: 0 } }, raise: raiseOf({ comp: { acc1: petOf({ out: true }) }, box: { acc1: [petOf({ id: "b1", name: "สอง" })] } }) }), p = w.player(1); hello(w, p); w.tick();
+  const w = makeWorld({ random: () => 0.99, farm: { comp: { dropMin: 1, bookFeed: 0, gFeed: 0 } }, raise: raiseOf({ comp: { acc1: petOf() }, box: { acc1: [petOf({ id: "b1", name: "สอง" })] } }) }), p = w.player(1); out(w, p); w.tick();
   const min = (n) => { for (let i = 0; i < n * 6; i++) w.tickFast(10000); };
   assert.strictEqual(openB(w, p).dayLeft, 5); min(4); bact(w, p, { type: "collect" }); assert.strictEqual(bookOf(p).dayLeft, 2);
   bact(w, p, { type: "pick", id: "b1" }); min(6); assert.deepStrictEqual([openB(w, p).comp.name, bookOf(p).comp.stored.length, bookOf(p).dayLeft], ["สอง", 2, 0]);
@@ -770,7 +772,7 @@ test("v1.14.0 ของต่อวัน: 5 ชิ้นต่อตัวล�
   // 1700000000000 = 05:13 เวลาไทย → เที่ยงคืนอยู่อีก 18 ชม. 46 นาที
   w.clock.t = 1700000000000 + 18 * HR; assert.strictEqual(openB(w, p).dayLeft, 0); w.clock.t += HR; assert.strictEqual(openB(w, p).dayLeft, 5);
   for (const [star, r, v] of [[1, 0.055, 1], [2, 0.055, 2], [3, 0.075, 2], [1, 0.31, 0], [2, 0.31, 1], [3, 0.37, 1], [3, 0.44, 0]]) {
-    const x = makeWorld({ random: () => r, farm: { comp: { dropMin: 1 } }, raise: raiseOf({ comp: { acc1: petOf({ star, out: true }) } }) }), q = x.player(1); hello(x, q); for (let i = 0; i < 7; i++) x.tickFast(10000);
+    const x = makeWorld({ random: () => r, farm: { comp: { dropMin: 1 } }, raise: raiseOf({ comp: { acc1: petOf({ star }) } }) }), q = x.player(1); out(x, q); for (let i = 0; i < 7; i++) x.tickFast(10000);
     assert.strictEqual(openB(x, q).comp.stored[0].v, v, `★${star} ${r}`);
   }
 });
@@ -789,5 +791,26 @@ test("v1.14.0 แอดมิน: เห็นสัตว์ทุกตัว 
 });
 
 
+// ---------------- v1.14.2 ออกเกมตอนเกาะบ่า · วางใหม่ตอนเปลี่ยนชุด ----------------
+test("v1.14.2 เกาะบ่าแล้วออกเกม / เซิร์ฟดับ = อยู่ในสมุด เข้าใหม่ไม่ขึ้นบ่าเอง · กดพาออกมา = ขึ้นบ่า", () => {
+  const w = makeWorld({ raise: raiseOf({ comp: { acc1: petOf({ out: true, perch: true }) } }) }), p = w.player(1); hello(w, p); w.tick();
+  assert.deepStrictEqual([p.perch, openB(w, p).comp.out], [null, false], "เซิร์ฟดับตอนเกาะบ่า");
+  bact(w, p, { type: "toggle" }); assert.ok(p.perch);
+  w.fire("chatCommand", p, "/petcheck", "petcheck"); assert.ok(p.chat.some((l) => /on shoulder/.test(l)), p.chat.join("\n"));
+  w.fire("playerDisconnected", p); assert.strictEqual(p.perch, null);
+  const p2 = w.player(5); p2.accountId = "acc1"; hello(w, p2); w.clock.t += 60000; w.tick(); w.tick();
+  assert.deepStrictEqual([p2.perch, openB(w, p2).comp.out], [null, false]);
+  bact(w, p2, { type: "toggle" }); assert.ok(p2.perch);
+  const ghost = { id: 1, accountId: "acc1", setPerch() {} }; w.fire("playerDisconnect", ghost);
+  assert.strictEqual(openB(w, p2).comp.out, true, "ตัวเก่าหลุดทีหลัง ไม่เก็บสัตว์ของคนที่เข้าใหม่แล้ว");
+});
+test("v1.14.2 เปลี่ยนหน้าตา / ชุดตอนเกาะบ่า = เอาลงแล้ววางใหม่สีเดิม · ไม่ได้เกาะ / เก็บระหว่างรอ = ไม่ทำอะไร", () => {
+  const w = makeWorld({ rollColor: "Blue", raise: raiseOf({ comp: { acc1: petOf({ perch: true, color: "Blue" }) } }) }), p = w.player(1); out(w, p);
+  const seen = []; const set = p.setPerch; p.setPerch = function (v) { seen.push(v && v.color); set.call(this, v); };
+  w.runTimeouts(); w.fire("playerAppearanceChanged", p, {}, 1); w.runTimeouts(); assert.deepStrictEqual(seen, [null]); w.tick(); assert.deepStrictEqual(seen, [null], "ระหว่างรอ ไม่วางซ้ำ");
+  w.runTimeouts(); assert.deepStrictEqual(seen, [null, "Blue"]); assert.strictEqual(p.perch.shoulder, "right");
+  w.fire("playerAppearanceChanged", p, {}, 2); w.runTimeouts(); bact(w, p, { type: "toggle" }); w.runTimeouts(); assert.strictEqual(p.perch, null, "เก็บเข้าสมุดระหว่างรอ = ไม่ขึ้นบ่าเอง");
+  const n = seen.length; w.fire("playerAppearanceChanged", p, {}, 3); w.runTimeouts(); w.runTimeouts(); assert.strictEqual(seen.length, n);
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

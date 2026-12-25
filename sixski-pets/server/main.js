@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.14.1";
+const VERSION = "1.14.2";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -595,7 +595,7 @@ function upgradePet(c) {
   if (!c.star) c.star = rollStar();
   if (!Number.isFinite(Number(c.fAt)) || !c.fAt) { gaugesOf(c).feed = 80; c.fAt = Date.now(); }
 }
-for (const acc of new Set([...Object.keys(raise.comp), ...Object.keys(raise.box)])) for (const c of petsOf(acc)) upgradePet(c);
+for (const acc of new Set([...Object.keys(raise.comp), ...Object.keys(raise.box)])) for (const c of petsOf(acc)) { upgradePet(c); c.out = false; }  // v1.14.2 เปิดระบบใหม่ (รีสตาร์ท / เซิร์ฟดับ) = ทุกตัวเริ่มในสมุด
 if (!raise.v114) { raise.v114 = true; saveNow("raise"); }
 // หาสัตว์จาก id (สมุด v1.14.0) หรือลำดับในสมุด i · ไม่ระบุ = ตัวที่เลือกอยู่
 function findPet(acc, d) {
@@ -678,7 +678,23 @@ function compMode(p, c) {
   if (moodOf(c) === "sick" || moodOf(c) === "dying") tryCall("comp stop", () => b.stop("relax"));  // ป่วย = ไม่เดินตาม
   else tryCall("comp follow", () => b.follow(p, { teleportBeyond: 40, gait: gaitOf(c.sp) }));
 }
+// v1.14.2 เปลี่ยนหน้าตา / ชุด = วางสัตว์บนบ่าใหม่ให้ตรงตัวล่าสุด (รอให้เปลี่ยนเสร็จก่อน กันลอย)
+const perchT = new Map();     // player.id -> ตัวจับเวลา
+function rePerch(p) {
+  if (!p || !compPerch.has(p.id)) return;
+  clearTimeout(perchT.get(p.id));
+  perchT.set(p.id, setTimeout(() => {
+    if (!compPerch.has(p.id)) return;
+    tryCall("perch off", () => p.setPerch(null));
+    perchT.set(p.id, setTimeout(() => {
+      perchT.delete(p.id);
+      const c = compOf(p); if (!compPerch.has(p.id) || !c || !c.out || !c.perch) return;
+      compPerch.delete(p.id); compSpawn(p, c);
+    }, 300));
+  }, 1500));
+}
 function compUnspawn(p) {
+  clearTimeout(perchT.get(p.id)); perchT.delete(p.id);
   const b = compBeasts.get(p.id); if (b) { despawn(b); compBeasts.delete(p.id); }
   if (compPerch.delete(p.id)) tryCall("perch off", () => p.setPerch(null));
   compBorn.delete(p.id); compFail.delete(p.id);
@@ -1022,7 +1038,7 @@ function petLines(p) {
 // /petcheck บรรทัดสัตว์คู่ใจ
 function compLine(p) {
   const c = compOf(p), h = raise.hatch[accOf(p)], B = bag();
-  const me = c ? `${c.name} (${c.sp.toLowerCase()}) happy ${Math.floor(c.happy)}% ${moodOf(c)} · gauges ${GKEYS.map((k) => `${k} ${Math.round(gaugesOf(c)[k])}`).join("/")} · bond Lv${lvOf(c)} · ${c.out ? (compBeasts.has(p.id) ? "out" : "out (not in world)") : "in book"} · stored ${(c.stored || []).length}/${STORE_MAX} · next drop ${Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000))} min` : h ? (h.open ? `hatched ${h.sp.toLowerCase()}, waiting for a name` : hatchReady(h) ? "egg ready to hatch" : `egg on nest, ${Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000))} min left`) : "no companion";
+  const me = c ? `${c.name} (${c.sp.toLowerCase()}) happy ${Math.floor(c.happy)}% ${moodOf(c)} · gauges ${GKEYS.map((k) => `${k} ${Math.round(gaugesOf(c)[k])}`).join("/")} · bond Lv${lvOf(c)} · ${c.out ? (compBeasts.has(p.id) ? "out" : compPerch.has(p.id) ? "on shoulder" : "out (not in world)") : "in book"} · stored ${(c.stored || []).length}/${STORE_MAX} · next drop ${Math.max(0, Math.ceil((num(farm.comp.dropMin, 1, 1440, 60) * 60000 - (c.dropMs || 0)) / 60000))} min` : h ? (h.open ? `hatched ${h.sp.toLowerCase()}, waiting for a name` : hatchReady(h) ? "egg ready to hatch" : `egg on nest, ${Math.max(0, Math.ceil((hatchNeed(h) - (Number(h.doneMs) || 0)) / 60000))} min left`) : "no companion";
   const missB = BOOK_FILES.filter((f) => !fs.existsSync(path.join(findResDir(), "ui", "book", f)));
   const acc = accOf(p);
   return `Companion: ${me} · companions ${compCount(acc)}/${compMax()}${(raise.box[acc] || []).length ? ` (in book: ${raise.box[acc].map((x) => x.name).join(", ")})` : ""} · last move ${reactLast.get(p.id) || "-"} · eggs ${B ? B.count(p, ITEM_EGG) : 0} · honey ${B ? B.count(p, ITEM_HONEY) : 0} · year ${yearOfP(p) || "?"}${farm.comp.byYear === false ? " (by year off)" : ""} · egg pool ${eggPool(p).map(([sp, w]) => `${sp.toLowerCase()} ${w}`).join("/")} · game sounds ${Object.entries(farm.comp.snd || {}).map(([k, v]) => `${k} ${v || "-"}`).join("/")} · last sound ${sndLast.get(p.id) || "-"} · book pictures ${BOOK_FILES.length - missB.length}/${BOOK_FILES.length}${missB.length ? ` (missing: ${missB.join(", ")})` : ""} · book key ${settings.bookKey || "none (/petbook)"} · hatch ${cfgN("hatchMin", 0, 1440, 30)} min · band ${band().join("-")}`;
@@ -1073,10 +1089,14 @@ Events.on("hmp:character:loaded", (payload) => {  // v1.12.2 ชื่อตั�
 function playerGone(p) {
   if (!p) return;
   charName.delete(p.id); clearTimeout(afterT.get(p.id)); afterT.delete(p.id);
-  compUnspawn(p); ready.delete(p.id); save("raise");
+  compUnspawn(p); ready.delete(p.id);
+  // v1.14.2 ออกเกม = เก็บเข้าสมุด (เดิมจำว่าพาออกมาอยู่ เข้าใหม่เลยขึ้นบ่าเองก่อนตัวละครโหลดเสร็จ = ลอย) · เข้าใหม่ซ้อนกับตัวเก่าที่ยังไม่หลุด = ไม่ยุ่ง
+  const c = compOf(p); if (c && !all().some((x) => x.id !== p.id && accOf(x) === accOf(p))) c.out = false;
+  save("raise");
 }
 Events.on("playerDisconnect", playerGone);
 Events.on("playerDisconnected", playerGone);
+Events.on("playerAppearanceChanged", rePerch);
 // v1.13.0 วาร์ป / เปลี่ยนพื้นที่ / เดินทางข้ามแผนที่ = เก็บสัตว์คู่ใจเข้าสมุดทันที (ตัวที่เกาะบ่าติดตัวไปเอง ไม่ต้องเก็บ)
 const areaKey = (l) => (l && typeof l === "object" ? String(l.areaId ?? l.area ?? "") + "|" + String(l.virtualWorld ?? l.world ?? "") : "");
 Events.on("playerLocationChanged", (p, cur, prev) => {
