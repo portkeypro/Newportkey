@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>ปุ่มลัดพาหนะ</title>
+  <!-- v1.1.0 กด Tab ค้าง = ช่องทรงเพชร 2 ช่องกลางล่างจอ (ไม่รับเมาส์ ไม่บังเกม) · Tab+2 สัตว์ขี่ · Tab+3 ไม้กวาด -->
+  <link rel="stylesheet" href="fw://resources/Portkey_Bag/ui/fonts/fonts.css">
+  <style>
+    html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; }
+    #bar { position: fixed; left: 50%; bottom: 15vh; transform: translateX(-50%) translateY(8px); display: flex; gap: 46px; align-items: flex-start;
+      opacity: 0; transition: opacity .12s ease, transform .12s ease; font-family: Pridi, "Leelawadee UI", "Noto Sans Thai", sans-serif; }
+    #bar.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .slot { position: relative; width: 130px; display: flex; flex-direction: column; align-items: center; }
+    .dm { position: relative; width: 104px; height: 104px; }
+    .dm svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .dm .edge { fill: none; stroke: #c9a24f; stroke-width: 3; transition: stroke .15s; }
+    .dm .inner { fill: none; stroke: rgba(90, 68, 32, .9); stroke-width: 1.5; }
+    .slot.on .dm .edge { stroke: #ffe08a; filter: drop-shadow(0 0 6px rgba(255, 220, 130, .95)); }
+    .dm .ic { position: absolute; inset: 14px; display: flex; align-items: center; justify-content: center; }
+    .dm .ic img { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .7)); }
+    .slot.off .dm .ic img { opacity: .5; }
+    .key { position: absolute; left: -18px; top: 4px; display: flex; align-items: center; gap: 3px; }
+    .key b { min-width: 22px; height: 24px; padding: 0 5px; border-radius: 4px; background: #4a4a4e; border: 1px solid #9a9aa0; color: #fff;
+      font: 700 15px/24px sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+    .key i { font: 600 10px sans-serif; color: #ddd; font-style: normal; text-shadow: 0 1px 2px #000; }
+    .nm { margin-top: 8px; color: #f0e6cf; font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px #000; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+    .slot.off .nm { color: #b9ad92; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <div class="slot off" id="animal">
+      <div class="key"><i>Tab+</i><b>2</b></div>
+      <div class="dm"><svg viewBox="0 0 104 104"><polygon class="edge" points="52,3 101,52 52,101 3,52"/><polygon class="inner" points="52,9 95,52 52,95 9,52"/></svg>
+        <div class="ic"><img alt="" src="img/UI_T_Empty_FlyingMount.webp"></div></div>
+      <div class="nm">สัตว์ขี่</div>
+    </div>
+    <div class="slot off" id="broom">
+      <div class="key"><i>Tab+</i><b>3</b></div>
+      <div class="dm"><svg viewBox="0 0 104 104"><polygon class="edge" points="52,3 101,52 52,101 3,52"/><polygon class="inner" points="52,9 95,52 52,95 9,52"/></svg>
+        <div class="ic"><img alt="" src="img/UI_T_Empty_Broom.webp"></div></div>
+      <div class="nm">ไม้กวาด</div>
+    </div>
+  </div>
+  <script>
+    const FALLBACK = { animal: "img/UI_T_Empty_FlyingMount.webp", broom: "img/UI_T_Empty_Broom.webp" };
+    function paint(slot, v, riding) {
+      const el = document.getElementById(slot);
+      v = v || {};
+      el.classList.toggle("off", !v.has);
+      el.classList.toggle("on", !!riding);
+      const img = el.querySelector("img");
+      const src = String(v.img || FALLBACK[slot]);
+      if (img.getAttribute("src") !== src) {
+        img.onerror = () => { img.onerror = null; img.src = FALLBACK[slot]; };
+        img.src = src;
+      }
+      el.querySelector(".nm").textContent = v.name || (slot === "broom" ? "ไม้กวาด" : "สัตว์ขี่");
+    }
+    window.addEventListener("mq:data", (e) => {
+      let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+      d = d || {};
+      const s = d.slots || {}, r = d.riding || {};
+      paint("animal", s.animal, r.animal);
+      paint("broom", s.broom, r.broom);
+      document.getElementById("bar").classList.toggle("show", !!d.show);
+    });
+    if (typeof callEvent === "function") callEvent("mq:ready", null);
+  </script>
+</body>
+</html>

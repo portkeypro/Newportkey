@@ -91,7 +91,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.0\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.1\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -212,13 +212,14 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.0.1 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.1.0 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
+    "[mounts] Hotkeys: Tab+2 animal = mount_graphorn · Tab+3 broom = none",
     '[mounts] No-ride zones: 1 · you are INSIDE "Castle" (riding blocked)',
   ]);
   eq(w.sent(p, "pkmount:check"), [{}]);
   w.clientHandlers["pkmount:state"](p, JSON.stringify({ broom: false, fly: true, ground: false, canMount: true, wheel: false }));
-  assert.strictEqual(p.chat[3], "[mounts] Client: broom no · flying mount yes · ground mount no · can mount here yes · tool wheel OFF");
+  assert.strictEqual(p.chat[4], "[mounts] Client: broom no · flying mount yes · ground mount no · can mount here yes · tool wheel OFF");
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   w.runTimeouts();
   assert.strictEqual(p.chat[p.chat.length - 1], "[mounts] Client: no answer (Portkey_Mounts client script not running?)");
@@ -235,6 +236,91 @@ test("client ขี่ไม่ขึ้น: บันทึกใน console", 
   const w = makeWorld(), p = w.player(1);
   w.clientHandlers["pkmount:fail"](p, JSON.stringify({ id: "ThestralMount", reason: "mount timeout" }));
   assert.ok(w.warns.some((x) => x.includes("P1: cannot ride ThestralMount (mount timeout)")));
+});
+
+
+// ---------------- v1.1.0 ปุ่มลัด Tab+2 / Tab+3 ----------------
+const quickFile = (w) => path.join(w.root, "data", "Portkey_Mounts", "quick.json");
+test("Tab: ช่องว่าง = รูปช่องว่างของเกม + ชื่อ ไม่มี...", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.clientHandlers["pkmount:slots"](p, "{}");
+  const s = w.sent(p, "pkmount:slots")[0];
+  eq(s.animal, { has: false, name: "ไม่มีสัตว์ขี่", img: "fw://resources/Portkey_Mounts/ui/img/UI_T_Empty_FlyingMount.webp" });
+  eq(s.broom, { has: false, name: "ไม่มีไม้กวาด", img: "fw://resources/Portkey_Mounts/ui/img/UI_T_Empty_Broom.webp" });
+});
+test("Tab: มีของ = ตัวแรกในกระเป๋า · รูปของเกมตามพาหนะ · รูปในกระเป๋ามาก่อน", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.items[1].mount_graphorn = 1; w.bagApi.items[1].mount_thestral = 1; w.bagApi.items[1].mount_broom = 1;
+  w.apis.Portkey_Bag.items = () => [{ id: "mount_broom", label: "ไม้กวาดของฉัน", image: "img/web/broom.png" }];
+  w.clientHandlers["pkmount:slots"](p, "{}");
+  const s = w.sent(p, "pkmount:slots")[0];
+  eq(s.animal, { has: true, itemId: "mount_thestral", kind: "fly", name: "นกหวีดเทสตรัล", img: "fw://resources/Portkey_Mounts/ui/img/UI_T_Thestral_M_Default.webp" });
+  eq(s.broom, { has: true, itemId: "mount_broom", kind: "broom", name: "ไม้กวาดของฉัน", img: "fw://resources/Portkey_Bag/ui/img/web/broom.png" });
+});
+test("Tab+2: ขี่ตัวที่ใช้ล่าสุด (จำต่อตัวละคร บันทึกลงไฟล์)", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.items[1].mount_hippogriff = 1; w.bagApi.items[1].mount_graphorn = 1;
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "animal" }));
+  await w.flush();
+  eq(w.sent(p, "pkmount:ride").pop(), { id: "HippogriffMount", kind: "fly", name: "ฮิปโปกริฟฟ์" });
+  // ใช้กราฟอร์นจากกระเป๋า -> ครั้งต่อไป Tab+2 = กราฟอร์น
+  w.bagApi.menus.pkmounts.run(p, "mount_graphorn");
+  await w.flush();
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "animal" }));
+  await w.flush();
+  assert.strictEqual(w.sent(p, "pkmount:ride").pop().id, "GraphornMount");
+  w.runTimeouts();
+  eq(JSON.parse(fs.readFileSync(quickFile(w), "utf8")).last, { acc1: { animal: "mount_graphorn" } });
+});
+test("Tab+3: ไม่มีไม้กวาด = แจ้ง ไม่ขี่ · ขอช่องแปลก ๆ = ไม่ทำอะไร", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" }));
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "x" }));
+  await w.flush();
+  eq(w.sent(p, "pkmount:ride"), []);
+  eq(w.notes.map((n) => [n.msg, n.ok]), [["ไม่มีไม้กวาดในกระเป๋า", false]]);
+});
+test("Tab+3: ใช้ key ตัวละครจากกระเป๋า (accountKey) · เขตห้ามขี่ยังห้าม", async () => {
+  const w = makeWorld({ zones: [{ id: "z1", name: "Castle", x: 0, y: 0, z: 0, areaId: "Overland", r: 30 }] }), p = w.player(1);
+  w.apis.Portkey_Bag.accountKey = () => "char:Harry";
+  w.bagApi.items[1].mount_broom = 1;
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" }));
+  await w.flush();
+  eq(w.sent(p, "pkmount:ride"), []);
+  assert.match(w.notes[0].msg, /Castle/);
+  p.at = { x: 99999, y: 0, z: 0, areaId: "Overland" };
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" }));
+  await w.flush();
+  assert.strictEqual(w.sent(p, "pkmount:ride").pop().id, "BroomHouse");
+  w.fire("resourceStop", "Portkey_Mounts");
+  eq(JSON.parse(fs.readFileSync(quickFile(w), "utf8")).last, { "char:Harry": { broom: "mount_broom" } });
+});
+test("ไอเทมที่ใส่ผล ขี่พาหนะ: ใช้ครั้งแรกแล้วขึ้นในช่อง Tab · จำข้ามรีสตาร์ท", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.items[1].my_nimbus = 1;
+  w.bagApi.effects.mount.run(p, { mount: "BroomSilverArrow" }, { itemId: "my_nimbus" });
+  await w.flush();
+  w.clientHandlers["pkmount:slots"](p, "{}");
+  const s = w.sent(p, "pkmount:slots").pop();
+  eq([s.broom.itemId, s.broom.img], ["my_nimbus", "fw://resources/Portkey_Mounts/ui/img/UI_T_Item_BroomSilverArrow.webp"]);
+  w.fire("resourceStop", "Portkey_Mounts");
+  eq(JSON.parse(fs.readFileSync(quickFile(w), "utf8")).known, { my_nimbus: "BroomSilverArrow" });
+});
+test("รูปของเกมทุกตัวมีไฟล์อยู่จริงใน ui/img", async () => {
+  const w = makeWorld(), p = w.player(1);
+  const games = w.bagApi.effects.mount.fields[0].options().map(([v]) => v);
+  for (const gid of games) {
+    w.bagApi.items[1] = { my_x: 1 };
+    w.bagApi.effects.mount.run(p, { mount: gid }, { itemId: "my_x" });
+    await w.flush();
+    w.clientHandlers["pkmount:slots"](p, "{}");
+    const s = w.sent(p, "pkmount:slots").pop();
+    const v = s.broom.itemId ? s.broom : s.animal;
+    const file = path.join(RES_DIR, "ui", v.img.replace("fw://resources/Portkey_Mounts/ui/", ""));
+    assert.ok(fs.existsSync(file), `${gid}: ${file}`);
+  }
+  assert.ok(games.length === 23);
+  for (const f of ["UI_T_Empty_FlyingMount", "UI_T_Empty_Broom"]) assert.ok(fs.existsSync(path.join(RES_DIR, "ui", "img", `${f}.webp`)));
 });
 
 (async () => {
