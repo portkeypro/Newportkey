@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.9\.0/);
+  assert.match(text, /Portkey_Mic v1\.10\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -310,11 +310,11 @@ test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่าน�
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
   assert.strictEqual(last(p, "pkmic:state").look.smoke, "soft");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.9.0");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.10.0");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);
-  assert.deepStrictEqual(l, { line: false, alpha: 0.8, seconds: 1, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 0.3, lift: 200, height: 1.8, strength: 0.8 });
+  assert.deepStrictEqual(l, { line: false, alpha: 0.8, seconds: 1, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 0.3, lift: 200, height: 1.8, strength: 1.5 });
   assert.deepStrictEqual([S.cleanLook({ height: 99, strength: 0 }).height, S.cleanLook({ height: 99, strength: 0 }).strength], [4, 0.1], "ตัดค่าเกิน");
   // v1.5.0 ค่าแบบเก่า (fx ช่องเดียว) = ใช้กับทุกระยะ · แยก 3 ช่อง · path มั่วในช่องเดียวใช้ค่าเดิมช่องนั้น
   assert.deepStrictEqual(S.cleanLook({ fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }).fxs, Array(3).fill("/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff"));
@@ -371,6 +371,12 @@ test("v1.7.0 เซิร์ฟอ่านคลังเอฟเฟกต์�
   nowShift += 5000; const n1 = A2.sent.length; client.get("pkmic:hello")(A2);
   assert.ok(!A2.sent.slice(n1).some(([e]) => e === "pkmic:needfx"), "มีรายชื่อแล้วไม่ขอซ้ำ");
   global.Fx.catalog = realCat; S.resetFxCache();
+});
+test("v1.10.0 /miccheck บอกฐานควันลงพื้น + เตือนเครื่องยังใช้รุ่นเก่า", () => {
+  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.10.0" }).join("\n");
+  assert.match(t, /ฐานควันลงพื้น ✅/); assert.doesNotMatch(t, /รุ่นเก่า|ยังใช้ v/);
+  assert.match(S.clientLines({ smoke: "soft", fxOk: true, ground: "guess" }).join("\n"), /หาพื้นไม่เจอ ใช้ค่าประมาณ/);
+  assert.match(S.clientLines({ smoke: "soft", fxOk: true, cv: "1.9.0" }).join("\n"), /เครื่องคุณยังใช้ v1\.9\.0 \(ออกเกมแล้วเข้าใหม่\)/);
 });
 test("v1.8.0 /miccheck แบบม่านควันนุ่ม: วาดบนจอ / แปลงตำแหน่งไม่ได้", () => {
   assert.match(S.clientLines({ smoke: "soft", fxOk: true }).join("\n"), /ควันรอบวง: soft · วาดบนจอ ✅/);
