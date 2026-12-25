@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -1071,6 +1071,7 @@ Events.on("loadingFinished", (player) => {
   setTimeout(() => { if (!foundations.seen && !charOf.has(player.id)) afterLoad(player); }, 8000);
 });
 Events.on("playerDisconnect", (player) => {
+  try { testing.delete(player.id); } catch { /* ไม่เป็นไร */ }
   // ออกระหว่างลองใส่: rec.trial ยังอยู่ เข้ามาใหม่จะเอาออกให้
   trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); offMemo.delete(player.id); charmOn.delete(player.id);
   freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id); fitG.delete(player.id); yearBusy.delete(player.id);
@@ -1616,6 +1617,39 @@ Events.on("chatCommand", (player, message, command, args) => {
     say(player, off ? "Accessories taken off" : `Wearing ${id} (saved in your wardrobe)`);
     pushUi(player);
   }).catch((e) => say(player, `Could not do that: ${errText(e)}`, false));
+});
+
+// ---------------------------------------------------------------------
+// v1.7.1 /weartest <รหัส>: แอดมินลองแสดงชุดจากม็อดบนตัวแบบของตกแต่ง (setCosmetic) · ไม่เก็บ ไม่จำ
+// ไว้ดูว่าชุดที่เกมไม่มีในรายชื่อของ (เช่น NifflerOutfit_Common) ขึ้นบนตัวได้ไหม · /weartest off = ถอด
+// แชทในเกมไม่มีฟอนต์ไทย ข้อความเป็นภาษาอังกฤษ
+// ---------------------------------------------------------------------
+const TEST_KEY = "pkclo_test";
+const testing = new Map(); // player.id → รหัสที่ลองอยู่
+function wearTest(player, raw) {
+  if (!can(player, "manage")) return say(player, "/weartest is for admins only", false);
+  const arg = String(raw || "").trim().split(/\s+/).filter(Boolean)[0] || "";
+  if (!arg) return say(player, "Use: /weartest <code> (example: /weartest NifflerOutfit_Common) · /weartest off", false);
+  if (!canCharm(player)) return say(player, "This server's ArcaneMP has no setCosmetic, update ArcaneMP first", false);
+  if (arg.toLowerCase() === "off") {
+    try { player.setCosmetic(TEST_KEY, null); } catch { /* ไม่เป็นไร */ }
+    testing.delete(player.id);
+    return say(player, "weartest: taken off");
+  }
+  if (!GEAR_RX.test(arg)) return say(player, `weartest: "${arg}" is not a gear code (example: Varsity_Gryff1_Common)`, false);
+  const has = gameHas(), inList = has ? has.has(arg) : null;
+  try { player.setCosmetic(TEST_KEY, { gear: arg }); }
+  catch (e) { log("clothesWearTest", player, null, { gear: arg, error: errText(e) }); return say(player, `weartest: the game said no to ${arg}: ${errText(e)}`, false); }
+  testing.set(player.id, arg);
+  let shown = null;
+  try { shown = typeof player.getCosmetics === "function" ? Object.keys(player.getCosmetics() || {}).map((x) => x.toLowerCase()).includes(TEST_KEY) : null; } catch { shown = null; }
+  log("clothesWearTest", player, null, { gear: arg, inList, shown });
+  say(player, `weartest: sent ${arg} to your character${shown === false ? " but the game did not keep it" : ""} · in the game's item list: ${inList === null ? "unknown" : inList ? "yes" : "no"}`, shown !== false);
+  say(player, "Take a picture: does it show? Does it sit on top of your clothes? Type /weartest off to take it off");
+}
+Events.on("chatCommand", (player, message, command, args) => {
+  if (String(command || "").toLowerCase() !== "weartest") return;
+  wearTest(player, Array.isArray(args) ? args.join(" ") : String(message || "").replace(/^\s*\/?weartest\b/i, ""));
 });
 
 // ---------------------------------------------------------------------
