@@ -1,49 +1,12 @@
 // หน้าร้านค้า: ซื้อของ และขายของให้ร้าน (v1.6.0) · เซิร์ฟเวอร์ตรวจเงิน ระยะ น้ำหนัก สต็อก และจำนวนของเอง
+// v1.8.0 การ์ดเล็ก (รูป ชื่อ ราคา) · กดเลือกแล้วรายละเอียด จำนวน และปุ่มซื้อ/ขายอยู่แถบล่างที่เดียว
 let data = null;
 let tab = "buy";
+let qty = 1;
+let sent = false;                       // กดซื้อ/ขายแล้ว รอเซิร์ฟตอบ · สำเร็จ = จำนวนกลับเป็น 1 · ไม่สำเร็จ = คงเลขเดิม
+const sel = { buy: "", sell: "" };      // ของที่เลือกไว้ แยกตามแท็บ
 const $ = (id) => document.getElementById(id);
 
-function renderBuy() {
-  if (!data.stock.length) return `<div class="muted">ร้านนี้ไม่มีของขาย${data.buy.length ? " ลองดูแท็บ 💰 ขาย" : ""}</div>`;
-  return data.stock.map((it) => {
-    const out = it.limited && it.qty <= 0;
-    const full = it.owned >= it.maxStack;
-    return `
-    <div class="card">
-      ${PK.iconHtml(it)}
-      <b>${PK.esc(it.label)}</b>
-      <span>${it.price} ${PK.esc(data.currency)}</span>
-      <div class="desc">${PK.esc(it.desc || "")}</div>
-      <span class="muted">${it.limited ? `เหลือ ${it.qty}` : "ไม่จำกัด"} · มีอยู่ ${it.owned}/${it.maxStack}</span>
-      <div class="row" style="justify-content:center">
-        <input type="number" min="1" value="1" style="width:56px" id="q-${PK.esc(it.itemId)}">
-        <button class="btn alt" data-buymax="${PK.esc(it.itemId)}" title="ใส่จำนวนมากที่สุดที่ซื้อได้" ${out || full ? "disabled" : ""}>สูงสุด</button>
-        <button class="btn" data-buy="${PK.esc(it.itemId)}" ${out || full ? "disabled" : ""}>${out ? "หมด" : full ? "เต็ม" : "ซื้อ"}</button>
-      </div>
-    </div>`;
-  }).join("");
-}
-
-function renderSell() {
-  // v1.6.0 ขึ้นของที่ร้านรับซื้อครบทุกอย่าง · ไม่มีในตัว = 0 ชิ้น (จาง กดไม่ได้) · ที่มีขึ้นก่อน
-  const list = data.buy.slice().sort((a, b) => (b.owned > 0 ? 1 : 0) - (a.owned > 0 ? 1 : 0));
-  return list.map((it) => {
-    const none = !(it.owned > 0), off = none || it.left === 0;
-    return `
-    <div class="card${none ? " none" : ""}">
-      ${PK.iconHtml(it)}
-      <b>${PK.esc(it.label)}</b>
-      <span class="sellp">รับซื้อชิ้นละ ${it.price} ${PK.esc(data.currency)}</span>
-      <div class="desc">${PK.esc(it.desc || "")}</div>
-      <span class="muted">มีอยู่ ${it.owned || 0} ชิ้น${it.left !== null && it.left !== undefined ? ` · วันนี้ขายได้อีก ${it.left} ชิ้น` : ""}</span>
-      <div class="row" style="justify-content:center">
-        <input type="number" min="1" max="${it.owned || 0}" value="${none ? 0 : 1}" style="width:56px" id="s-${PK.esc(it.itemId)}" ${none ? "disabled" : ""}>
-        <button class="btn alt" data-sellmax="${PK.esc(it.itemId)}" title="ใส่จำนวนมากที่สุดที่ขายได้" ${off ? "disabled" : ""}>สูงสุด</button>
-        <button class="btn" data-sell="${PK.esc(it.itemId)}" ${off ? "disabled" : ""}>ขาย</button>
-      </div>
-    </div>`;
-  }).join("");
-}
 // v1.6.0 จำนวนมากที่สุดที่ซื้อ/ขายได้ (กดแล้วแค่ใส่เลข ยังไม่ซื้อ/ขาย)
 function buyMax(it) {
   const caps = [Math.max(0, (it.maxStack || Infinity) - (it.owned || 0))];
@@ -58,6 +21,48 @@ function sellMax(it) {
   return it.left !== null && it.left !== undefined ? Math.min(n, it.left) : n;
 }
 
+// v1.6.0 แท็บขายขึ้นของที่ร้านรับซื้อครบทุกอย่าง · ที่มีในตัวขึ้นก่อน
+const items = () => (tab === "sell" ? data.buy.slice().sort((a, b) => (b.owned > 0 ? 1 : 0) - (a.owned > 0 ? 1 : 0)) : data.stock);
+const picked = () => items().find((x) => x.itemId === sel[tab]);
+const maxOf = (it) => Math.max(1, tab === "sell" ? sellMax(it) : buyMax(it));
+const clampQty = (n, it) => Math.min(Math.max(1, Math.floor(Number(n)) || 1), maxOf(it));
+// ทำไมถึงซื้อ/ขายไม่ได้ (ว่าง = ทำได้) · ขึ้นเป็นข้อความบนปุ่ม
+function blocked(it) {
+  if (tab === "sell") return !(it.owned > 0) ? "ไม่มีของ" : it.left === 0 ? "ขายครบแล้ววันนี้" : "";
+  if (it.limited && it.qty <= 0) return "หมด";
+  if (it.owned >= it.maxStack) return "ถือเต็มแล้ว";
+  if (it.price > data.money) return "เงินไม่พอ";
+  return buyMax(it) < 1 ? "กระเป๋าหนักเกิน" : "";
+}
+function renderGrid() {
+  const list = items();
+  if (!list.length) { $("bar").hidden = true; return `<div class="muted">ร้านนี้ไม่มีของขาย</div>`; }
+  if (!picked()) { sel[tab] = (list.find((x) => !blocked(x)) || list[0]).itemId; qty = 1; }
+  return list.map((it) => {
+    const none = tab === "sell" ? !(it.owned > 0) : it.limited && it.qty <= 0;
+    const price = none ? (tab === "sell" ? "ไม่มีของ" : "หมด") : `${it.price} ${PK.esc(data.currency)}`;
+    return `<button class="it${none ? " none" : ""}" data-pick="${PK.esc(it.itemId)}" aria-pressed="${it.itemId === sel[tab]}" title="${PK.esc(it.label)}">
+      ${PK.iconHtml(it)}<b>${PK.esc(it.label)}</b><span class="pr">${price}</span></button>`;
+  }).join("");
+}
+function renderBar() {
+  const it = picked(); if (!it) return;
+  const why = blocked(it), off = why ? "disabled" : "";
+  qty = clampQty(qty, it);
+  const have = tab === "sell"
+    ? `มีอยู่ ${it.owned || 0} ชิ้น${it.left !== null && it.left !== undefined ? ` · วันนี้ขายได้อีก ${it.left} ชิ้น` : ""}`
+    : `${it.limited ? `ร้านเหลือ ${it.qty}` : "ไม่จำกัด"} · มีอยู่ ${it.owned}/${it.maxStack}`;
+  $("bar").hidden = false;
+  $("bar").innerHTML = `<div class="inf"><b>${PK.esc(it.label)}</b><div>${PK.esc(it.desc || "")}</div><small>${have}</small></div>
+    <div class="qty"><button class="btn alt" data-step="-1" aria-label="ลดจำนวน" ${off}>−</button><input id="qty" type="number" min="1" max="${maxOf(it)}" value="${qty}" aria-label="จำนวน" ${off}><button class="btn alt" data-step="1" aria-label="เพิ่มจำนวน" ${off}>+</button><button class="btn alt" data-most="1" title="ใส่จำนวนมากที่สุดที่ทำได้ (ยังไม่ซื้อ/ขาย)" ${off}>สูงสุด</button></div>
+    <button class="btn go" data-go="1" ${off}></button>`;
+  drawTotal();
+}
+function drawTotal() {
+  const it = picked(), go = document.querySelector("#bar .go"); if (!it || !go) return;
+  go.textContent = blocked(it) || `${tab === "sell" ? "ขาย" : "ซื้อ"} ${qty} ชิ้น · ${qty * it.price} ${data.currency}`;
+}
+
 function render() {
   if (!data) return;
   data.stock = data.stock || []; data.buy = data.buy || [];
@@ -69,40 +74,43 @@ function render() {
   $("title").textContent = data.name;
   $("money").textContent = `💰 ${data.money} ${data.currency}`;
   $("weight").textContent = `⚖️ ${data.weight} / ${data.maxWeight}`;
-  $("grid").innerHTML = tab === "sell" ? renderSell() : renderBuy();
+  $("grid").innerHTML = renderGrid();
+  renderBar();
 }
 
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "qty") return;
+  qty = clampQty(e.target.value, picked()); drawTotal();
+});
+document.addEventListener("change", (e) => { if (e.target.id === "qty") e.target.value = qty; });
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || !data) return;
   if (b.closest("#dlg")) { $("dlg").classList.remove("show"); return; }
-  if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
-  if (b.dataset.buy) {
-    const qty = Math.max(1, parseInt($(`q-${b.dataset.buy}`).value, 10) || 1);
-    PK.send("pk:buy", { shopId: data.id, itemId: b.dataset.buy, qty });
-    return;
+  if (b.dataset.tab) { tab = b.dataset.tab; qty = 1; sent = false; render(); return; }
+  if (b.dataset.pick) {
+    sel[tab] = b.dataset.pick; qty = 1; sent = false;
+    document.querySelectorAll("[data-pick]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    renderBar(); return;
   }
-  if (b.dataset.sell) {
-    const qty = Math.max(1, parseInt($(`s-${b.dataset.sell}`).value, 10) || 1);
-    PK.send("pk:sell", { shopId: data.id, itemId: b.dataset.sell, qty });
-    return;
+  const it = picked(); if (!it) return;
+  if (b.dataset.step || b.dataset.most) {
+    qty = b.dataset.most ? maxOf(it) : clampQty(qty + Number(b.dataset.step), it);
+    $("qty").value = qty; drawTotal(); return;
   }
-  if (b.dataset.buymax) {
-    const it = data.stock.find((x) => x.itemId === b.dataset.buymax);
-    if (it) $(`q-${it.itemId}`).value = Math.max(1, buyMax(it));
-    return;
-  }
-  if (b.dataset.sellmax) {
-    const it = data.buy.find((x) => x.itemId === b.dataset.sellmax);
-    if (it) $(`s-${it.itemId}`).value = Math.max(1, sellMax(it));
-  }
+  if (b.dataset.go) { sent = true; PK.send(tab === "sell" ? "pk:sell" : "pk:buy", { shopId: data.id, itemId: it.itemId, qty }); }
 });
 
-PK.on("pk:data", (d) => { data = d; render(); });
-PK.on("pk:msg", (d) => d && PK.toast(d.msg, d.ok !== false));
+PK.on("pk:data", (d) => {
+  const other = !!(data && d && data.id !== d.id);
+  if (sent || other) { qty = 1; sent = false; }
+  data = d; render();
+});
+PK.on("pk:msg", (d) => { if (!d) return; if (d.ok === false) sent = false; PK.toast(d.msg, d.ok !== false); });
 PK.on("pk:alert", (d) => {
   if (!d) return;
-  $("dlg-box").innerHTML = `<b style="color:#fca5a5">${PK.esc(d.title)}</b><div>${PK.esc(d.text)}</div><div class="row" style="justify-content:flex-end"><button class="btn">ตกลง</button></div>`;
+  sent = false;
+  $("dlg-box").innerHTML = `<b>${PK.esc(d.title)}</b><div>${PK.esc(d.text)}</div><div class="row" style="justify-content:flex-end"><button class="btn">ตกลง</button></div>`;
   $("dlg").classList.add("show");
 });
 PK.ready();

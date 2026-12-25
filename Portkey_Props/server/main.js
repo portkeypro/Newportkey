@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.18";
+const VERSION = "1.6.19";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -916,7 +916,8 @@ function sitDown(player, s, opts = {}) {
   const at = posOf(player); if (!at) return "อ่านตำแหน่งไม่ได้";
   if (at.areaId && w.areaId && at.areaId !== w.areaId) return "จุดนั่งอยู่คนละแผนที่";
   const lim = opts.far ? 3000 : num(settings.seatRangeCm, 50, 500, 150) + 150;
-  if (Math.hypot(at.x - w.x, at.y - w.y) > lim || Math.abs(at.z - num(settings.groundOffsetCm, 0, 300, 95) - w.z) > (opts.far ? 3000 : 250)) return "อยู่ไกลจุดนั่งเกินไป";
+  // พิธี: เพิ่งเดินหรือวาร์ปมาถึง ตำแหน่งที่เซิร์ฟเห็นอาจยังเก่า จึงไม่เช็กระยะ
+  if (!opts.rite && (Math.hypot(at.x - w.x, at.y - w.y) > lim || Math.abs(at.z - num(settings.groundOffsetCm, 0, 300, 95) - w.z) > (opts.far ? 3000 : 250))) return "อยู่ไกลจุดนั่งเกินไป";
   const taker = seatTaker(s.id);
   if (taker != null && taker !== player.id && onlineById(taker)) return "มีคนนั่งแล้ว";
   if (!opts.rite && riteReserved(s.id, player.id)) return "มีคนกำลังเดินมานั่ง";
@@ -1276,12 +1277,18 @@ function riteArrive(player, how) {
   const rite = riteById(v.riteId), s = seatById(v.seatId);
   if (!rite || !s) return riteEnd(player, "fail");
   for (const t of v.timers) clearTimeout(t); v.timers = [];
+  v.phase = "sit";   // ตั้งก่อน stopMoving: playerMoveEnded ที่ตามมาจะได้ไม่ทำซ้ำ
   try { player.stopMoving(MOVE_OWNER); } catch { /* ไม่เป็นไร */ }
-  if (how === "died" || how === "travel") return riteEnd(player, "fail");
   const f = frontOf(s), at = posOf(player);
   // ไม่ถึงหน้าเก้าอี้ (ติดของ / ช้าเกิน) = วาร์ปไปให้
-  if (f && (!at || Math.hypot(at.x - f.x, at.y - f.y) > 150 || Math.abs(at.z - f.z) > 200)) { try { player.teleport(f.x, f.y, f.z, { snapToGround: true }); } catch { /* ไม่เป็นไร */ } }
-  v.phase = "sit";
+  const warped = !!f && (!at || Math.hypot(at.x - f.x, at.y - f.y) > 150 || Math.abs(at.z - f.z) > 200);
+  lastWalk = { name: pname(player), at: Date.now(), tries: v.tries || 0, warped, why: v.why || how };
+  if (!warped) return riteSit(player, v, rite, s);
+  try { player.teleport(f.x, f.y, f.z, { snapToGround: true }); } catch { /* ไม่เป็นไร */ }
+  // v1.6.19 รอวาร์ปถึงก่อนค่อยนั่ง ไม่งั้นวาร์ปที่มาทีหลังดึงออกจากเก้าอี้
+  v.timers.push(setTimeout(() => { if (riting.get(player.id) === v) riteSit(player, v, rite, s); }, 1200));
+}
+function riteSit(player, v, rite, s) {
   const e = sitDown(player, s, { far: true, rite: true });
   if (e) { send(player, "pkprops:sitno", { msg: e }); return riteEnd(player, "fail"); }
   v.timers.push(setTimeout(() => hatOn(player, rite, s), 450));
@@ -1319,26 +1326,51 @@ function riteStart(player, rite, opts = {}) {
   const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !fromDorm && !!houseOf(player), silent: !!opts.silent };
   riting.set(player.id, v);
   schedulePushRites();
-  const dist = Math.hypot(at.x - f.x, at.y - f.y);
-  const ttl = Math.round(Math.min(60000, (dist / 140) * 1000 + 6000));
-  let walking = false;
-  if (dist > 80 && typeof player.moveTo === "function") {
-    try { player.moveTo(f.x, f.y, f.z, { owner: MOVE_OWNER, gait: "walk", acceptRadius: 60, lockInput: true, ttlMs: ttl }); walking = true; } catch (e) { console.warn(`[${RES}] moveTo: ${e.message}`); }
-  }
-  if (!walking) { send(player, "pkprops:ritego", { name: rite.name, id: rite.id, here: true }); riteArrive(player, "direct"); return null; }
-  v.timers.push(setTimeout(() => riteArrive(player, "timeout"), ttl + 1500));
-  send(player, "pkprops:ritego", { name: rite.name, id: rite.id });
+  const here = Math.hypot(at.x - f.x, at.y - f.y) <= 80 || typeof player.moveTo !== "function";
+  // บอกเครื่องผู้เล่นก่อนสั่งเดิน: เลิกท่า/ปล่อยตัวที่ตรึงอยู่ ไม่งั้นเดินไม่ออก
+  send(player, "pkprops:ritego", { name: rite.name, id: rite.id, here });
+  if (here) riteArrive(player, "direct");
+  else if (opts.delayMs) riteWalkLater(player, v, opts.delayMs);
+  else riteWalk(player, v);
   return null;
 }
-// เกมบอกว่าเดินจบ (arrived / blocked / interrupted / died / travel …)
-Events.on("playerMoveEnded", (player, a, b) => {
+// v1.6.19 สั่งเดิน · เดินไม่ออกหรือโดนขัด = สั่งใหม่ (ไม่เกิน RITE_TRIES ครั้ง) · ครบแล้วยังไม่ถึง = วาร์ปไปให้
+const RITE_TRIES = 4;
+let lastWalk = null;   // ผลเดินครั้งล่าสุด ให้ /checkdormi บอกในแชต
+function riteWalkLater(player, v, ms) {
+  for (const t of v.timers) clearTimeout(t);
+  v.timers = [setTimeout(() => { if (riting.get(player.id) === v && v.phase === "walk") riteWalk(player, v); }, ms)];
+}
+function riteWalk(player, v) {
+  const s = seatById(v.seatId), f = s && frontOf(s), at = posOf(player);
+  if (!f) return riteEnd(player, "fail");
+  if (at && at.areaId && f.areaId && at.areaId !== f.areaId) return riteEnd(player, "fail");
+  v.tries = (v.tries || 0) + 1;
+  const dist = at ? Math.hypot(at.x - f.x, at.y - f.y) : 1000;
+  if (at && dist <= 80) return riteArrive(player, "arrived");
+  const ttl = Math.round(Math.min(60000, (dist / 140) * 1000 + 6000));
+  let ok = false;
+  try { ok = player.moveTo(f.x, f.y, f.z, { owner: MOVE_OWNER, gait: "walk", acceptRadius: 60, lockInput: true, ttlMs: ttl }) !== false; } catch (e) { console.warn(`[${RES}] moveTo: ${e.message}`); }
+  if (riting.get(player.id) !== v || v.phase !== "walk") return;
+  if (!ok) return riteRetry(player, v, "nobody");
+  for (const t of v.timers) clearTimeout(t);
+  v.timers = [setTimeout(() => riteArrive(player, "timeout"), ttl + 1500)];
+}
+function riteRetry(player, v, reason) {
+  rdbg("walk stopped", pname(player), reason, `${v.tries}/${RITE_TRIES}`);
+  v.why = reason;
+  if (v.tries >= RITE_TRIES || (reason === "blocked" && (v.blocked = (v.blocked || 0) + 1) >= 2)) return riteArrive(player, reason);
+  riteWalkLater(player, v, 1000);
+}
+// เกมบอกว่าเดินจบ: (player, owner, reason)
+// v1.6.19 เดิมอ่านชื่อเจ้าของเป็นเหตุผล ทุกครั้งที่เดินโดนขัดจึงนับว่า "ถึงแล้ว" แล้ววาร์ปไปนั่งทันที
+Events.on("playerMoveEnded", (player, owner, reason) => {
   try {
-    if (!player || !riting.has(player.id)) return;
-    const info = a && typeof a === "object" ? a : b && typeof b === "object" ? b : {};
-    const owner = info.owner != null ? String(info.owner) : "";
-    if (owner && owner !== MOVE_OWNER) return;
-    const reason = String(typeof a === "string" ? a : info.reason || info.result || "arrived");
-    riteArrive(player, reason);
+    if (!player || owner !== MOVE_OWNER) return;
+    const v = riting.get(player.id); if (!v || v.phase !== "walk") return;
+    if (reason === "died" || reason === "disconnect") return riteEnd(player, "fail");
+    if (reason === "arrived" || reason === "expired") return riteArrive(player, reason);
+    riteRetry(player, v, String(reason));   // travel / interrupted / blocked / replaced / released
   } catch (e) { console.warn(`[${RES}] playerMoveEnded: ${e.message}`); }
 });
 Events.onClient("pkprops:rite", (player, d) => {
@@ -1352,7 +1384,10 @@ Events.onClient("pkprops:rite", (player, d) => {
   if (e) send(player, "pkprops:sitno", { msg: e });
 });
 Events.onClient("pkprops:ritesHello", (player) => { const d = ritesClientData(); send(player, "pkprops:rites", d); applyHouse(player); rdbg("hello", pname(player), "rites sent:", d.list.length, "of", ritesData.list.length, d.list.length < ritesData.list.length ? "(บางจุดยังไม่ได้เลือกเก้าอี้)" : ""); });
-Events.on("playerDisconnect", (player) => { const hk0 = riteHooks.get(player.id); if (hk0) { riteHooks.delete(player.id); try { hk0("fail"); } catch { /* ไม่เป็นไร */ } } const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } if (typeof sortingOff === "function") sortingOff(player, true); });
+function riteGone(player) { const hk0 = riteHooks.get(player.id); if (hk0) { riteHooks.delete(player.id); try { hk0("fail"); } catch { /* ไม่เป็นไร */ } } const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } if (typeof sortingOff === "function") sortingOff(player, true); }
+// ชื่อ event ในคู่มือคือ playerDisconnected · ฟังทั้งสองชื่อ (ทำซ้ำได้)
+Events.on("playerDisconnect", riteGone);
+Events.on("playerDisconnected", riteGone);
 // ---------------- หน้าแอดมิน 🎩 จุดพิธี ----------------
 function ritesState(player) {
   const at = posOf(player);
@@ -1590,10 +1625,15 @@ const api = {
     if (!rite) return "ยังไม่ได้ตั้งจุดหมวกคัดสรร";
     if (typeof opts.onEnd === "function") riteHooks.set(player.id, opts.onEnd);
     if (typeof opts.onHat === "function") riteHatHooks.set(player.id, opts.onHat);
-    const e = riteStart(player, rite, { far: true, house: String(opts.house || ""), silent: !!opts.silent });
+    // v1.6.19 นั่งรอคิวอยู่บนเก้าอี้อื่น = ให้ลุกก่อนแล้วค่อยเดิน (เดิมปฏิเสธ ผู้เล่นจึงไม่เดิน)
+    const seated = sitting.get(player.id);
+    const rose = !!(seated && !seated.lock && standUp(player, "server"));
+    const e = riteStart(player, rite, { far: true, delayMs: rose ? 700 : 0, house: String(opts.house || ""), silent: !!opts.silent });
     if (e) { riteHooks.delete(player.id); riteHatHooks.delete(player.id); return e; }
     return null;
   },
+  /** v1.6.19 ผลเดินไปเก้าอี้พิธีครั้งล่าสุด { name, at, tries, warped, why } หรือ null */
+  lastRiteWalk() { return lastWalk; },
   /** v1.6.15 เลิกพิธีของผู้เล่นคนนี้ (เช่น แอดมินเอาออกจากคิว): ลุกจากเก้าอี้ ถอดหมวก · ไม่เรียก onEnd · คืน true ถ้ามีพิธีอยู่ */
   stopRite(player) {
     if (!player || !riting.has(player.id)) return false;

@@ -133,7 +133,7 @@ $("btn-close").addEventListener("click", () => emit("close"));
 // ---------------------------------------------------------------------
 const ZOOMS = [70, 80, 90, 100, 110, 120, 130];
 const MIN_W = 640, MIN_H = 420;
-let win = { x: null, y: null, w: null, h: null, zoom: 100, mini: false }, winDrag = null, winSize = null;
+let win = { x: null, y: null, w: null, h: null, zoom: 100, mini: false, dark: false }, winDrag = null, winSize = null;
 const winZ = () => win.zoom / 100;
 function applyWin() {
   const a = $("app"), moved = win.x != null, sized = win.w != null && !win.mini, z = winZ();
@@ -141,6 +141,10 @@ function applyWin() {
   a.classList.toggle("sized", sized);
   a.classList.toggle("mini", !!win.mini);
   a.classList.toggle("custom", moved || sized || z !== 1 || !!win.mini);
+  // v1.16.0 โหมดมืด (เฉพาะเมนูแอดมิน · สีอยู่ใน dark.css)
+  if (win.dark) document.documentElement.dataset.dark = "1"; else delete document.documentElement.dataset.dark;
+  $("btn-dark").setAttribute("aria-pressed", String(!!win.dark));
+  $("btn-dark").title = win.dark ? "เปลี่ยนเป็นโหมดสว่าง" : "เปลี่ยนเป็นโหมดมืด";
   a.style.transform = z !== 1 ? `scale(${z})` : "";
   a.style.transformOrigin = moved ? "top left" : "center";
   if (sized) {
@@ -161,11 +165,11 @@ function applyWin() {
   $("btn-zoom-in").title = `ซูมเข้า (ตอนนี้ ${win.zoom}%)`;
 }
 const r1 = (v) => (v == null ? null : Math.round(v * 10) / 10);
-function saveWin() { emit("uiPos", { x: r1(win.x), y: r1(win.y), w: win.w == null ? null : Math.round(win.w), h: win.h == null ? null : Math.round(win.h), zoom: win.zoom, mini: !!win.mini }); }
+function saveWin() { emit("uiPos", { x: r1(win.x), y: r1(win.y), w: win.w == null ? null : Math.round(win.w), h: win.h == null ? null : Math.round(win.h), zoom: win.zoom, mini: !!win.mini, dark: !!win.dark }); }
 function loadWin(p) {
   p = p || {};
   const num = (v) => (v != null && Number.isFinite(Number(v)) ? Number(v) : null);
-  win = { x: num(p.x), y: num(p.y), w: num(p.w), h: num(p.h), zoom: ZOOMS.includes(Number(p.zoom)) ? Number(p.zoom) : 100, mini: p.mini === true };
+  win = { x: num(p.x), y: num(p.y), w: num(p.w), h: num(p.h), zoom: ZOOMS.includes(Number(p.zoom)) ? Number(p.zoom) : 100, mini: p.mini === true, dark: p.dark === true };
   if (win.x == null || win.y == null) win.x = win.y = null;
   if (win.w == null || win.h == null) win.w = win.h = null;
   applyWin();
@@ -224,7 +228,8 @@ function setMiniWin(on) {
 }
 $("btn-mini").addEventListener("click", () => setMiniWin(!win.mini));
 onEvent("ui:unmini", () => { if (win.mini) { win.mini = false; applyWin(); saveWin(); } });
-$("btn-center").addEventListener("click", () => { loadWin(null); emit("uiPos", { reset: true }); });
+$("btn-center").addEventListener("click", () => { const dark = !!win.dark; loadWin({ dark }); emit("uiPos", { reset: true, dark }); }); // คืนขนาดและตำแหน่ง ไม่เปลี่ยนโหมดสี
+$("btn-dark").addEventListener("click", () => { win.dark = !win.dark; applyWin(); saveWin(); });
 
 // v1.12.2 กล่องที่เลื่อนได้ในหน้า (เช่น รูปจากเว็บ รายการไอเท็ม) จำตำแหน่งเลื่อนไว้ตอนหน้าวาดใหม่ · ทุกหน้า รวมหน้าจาก resource อื่น
 let lastDrawn = "";

@@ -1,32 +1,21 @@
 <!doctype html>
 <html lang="th">
-<head><meta charset="utf-8"><title>ร้านค้า</title><link rel="stylesheet" href="theme.css">
-<style>
-  html, body { background: transparent; }
-  .shopwin { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(860px, 94vw); max-height: 86vh;
-    display: flex; flex-direction: column; background: linear-gradient(var(--panel), var(--bg)); border: 2px solid #b8913f; border-radius: var(--radius);
-    box-shadow: 0 24px 70px rgba(0,0,0,.75); animation: pk-open .35s cubic-bezier(.2,.9,.3,1.2) both; }
-  @keyframes pk-open { from { opacity: 0; transform: translate(-50%, -46%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
-  .desc { font-size: 12px; color: var(--muted); min-height: 32px; }
-  /* v1.6.0 แท็บ ซื้อ / ขาย */
-  .tabs { display: flex; gap: 6px; padding: 10px 16px 0; }
-  .tabs button { padding: 7px 16px; border-radius: 8px 8px 0 0; border: 1px solid #8a6a2e; border-bottom: none; background: var(--panel); color: var(--muted); cursor: pointer; font-size: 14px; font-weight: 600; }
-  .tabs button.on { background: #4a3820; color: var(--gold); }
-  .sellp { color: #86efac; }
-</style></head>
+<head><meta charset="utf-8"><title>ร้านค้า</title>
+<link rel="stylesheet" href="pridi.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="shop.css"></head>
 <body>
 <section class="shopwin">
   <header>
     <h1 id="title">ร้านค้า</h1>
     <span class="chip" id="weight">⚖️ 0 / 200</span>
     <span class="chip" id="money">💰 0</span>
-    <button class="x" id="close">&times;</button>
+    <button class="x" id="close" aria-label="ปิด">&times;</button>
   </header>
   <nav class="tabs" id="tabs" style="display:none">
     <button data-tab="buy" class="on">🛒 ซื้อ</button>
     <button data-tab="sell">💰 ขาย</button>
   </nav>
-  <main><div class="grid" id="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))"></div></main>
+  <main><div class="grid" id="grid"></div></main>
+  <div id="bar" hidden></div>
   <div class="hint">กด Esc เพื่อปิด</div>
 </section>
 <div class="modal" id="dlg"><div class="box" id="dlg-box"></div></div>

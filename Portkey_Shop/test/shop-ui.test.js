@@ -12,48 +12,76 @@ const path = require("path");
   const hidden = () => page.$eval("#tabs", (e) => getComputedStyle(e).display === "none");
   const bb = [{ itemId: "fang", label: "เขี้ยวแมงมุม", icon: "🦷", price: 5, owned: 7, dayLimit: 0, left: null, desc: "" },
     { itemId: "silk", label: "ใยแมงมุม", icon: "🕸️", price: 2, owned: 5, dayLimit: 3, left: 0, desc: "" }];
+  const cards = () => page.$$eval("[data-pick]", (l) => l.map((e) => e.dataset.pick));
+  const pick = (id) => page.click(`[data-pick="${id}"]`);
+  const go = () => page.$eval("[data-go]", (e) => ({ text: e.textContent, off: e.disabled }));
+  const sentOf = async (n) => (await page.evaluate(() => window.sent)).filter((x) => x[0] === n).map((x) => x[1]);
+  const msg = (d) => page.evaluate((x) => window.dispatchEvent(new CustomEvent("pk:msg", { detail: x })), d);
   // ร้านรับซื้ออย่างเดียว: ไม่มีแท็บ เปิดหน้าขายเลย
   await data({ ...base, stock: [], buy: bb });
   ok("buy-only shop hides tabs", await hidden());
-  ok("sell cards shown", (await page.$$("[data-sell]")).length === 2);
-  ok("capped item disabled + says left 0", (await page.$eval('[data-sell="silk"]', (e) => e.disabled)) && (await page.textContent("#grid")).includes("วันนี้ขายได้อีก 0 ชิ้น"));
-  await page.fill("#s-fang", "3"); await page.click('[data-sell="fang"]');
-  await page.click('[data-sellmax="fang"]');
-  ok("v1.6.0 sell max fills owned (7) without selling", (await page.inputValue("#s-fang")) === "7" && (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:sell").length === 1);
-  await page.click('[data-sell="fang"]');
-  const sent = (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:sell");
-  ok("sell sends qty", JSON.stringify(sent[0]) === JSON.stringify(["pk:sell", { shopId: "s1", itemId: "fang", qty: 3 }]));
-  ok("sell after max sends 7", JSON.stringify(sent[1]) === JSON.stringify(["pk:sell", { shopId: "s1", itemId: "fang", qty: 7 }]));
+  ok("sell cards shown", (await cards()).length === 2);
+  await pick("silk");
+  ok("capped item disabled + says left 0", (await go()).off && (await page.textContent("#bar")).includes("วันนี้ขายได้อีก 0 ชิ้น"));
+  await pick("fang"); await page.fill("#qty", "3");
+  ok("v1.8.0 button shows qty and total", (await go()).text === "ขาย 3 ชิ้น · 15 ซิกเกิ้ล");
+  await page.click("[data-go]");
+  ok("sell sends qty", JSON.stringify(await sentOf("pk:sell")) === JSON.stringify([{ shopId: "s1", itemId: "fang", qty: 3 }]));
+  await msg({ msg: "ไม่สำเร็จ", ok: false }); await data({ ...base, stock: [], buy: bb });
+  ok("v1.8.0 failed sale keeps the number", (await page.inputValue("#qty")) === "3" && (await go()).text.startsWith("ขาย 3 "));
+  await page.click("[data-most]");
+  ok("v1.6.0 sell max fills owned (7) without selling", (await page.inputValue("#qty")) === "7" && (await sentOf("pk:sell")).length === 1);
+  await page.click("[data-go]");
+  ok("sell after max sends 7", (await sentOf("pk:sell"))[1].qty === 7);
+  await data({ ...base, stock: [], buy: bb });
+  ok("v1.8.0 done: number back to 1, same item picked", (await page.inputValue("#qty")) === "1" && (await page.$eval('[data-pick="fang"]', (e) => e.getAttribute("aria-pressed"))) === "true");
+  await page.fill("#qty", "4"); await data({ ...base, stock: [], buy: bb });
+  ok("v1.8.0 unrelated refresh keeps typed number", (await page.inputValue("#qty")) === "4");
   // v1.6.0 แท็บขายขึ้นครบทุกอย่างที่รับซื้อ · ไม่มีในตัว = 0 (จาง กดไม่ได้) · ที่มีขึ้นก่อน
   await data({ ...base, stock: [], buy: [{ itemId: "eye", label: "ตาแมงมุม", icon: "👁", price: 9, owned: 0, left: null, desc: "" }, ...bb] });
-  ok("v1.6.0 item not owned still shown", (await page.$$("[data-sell]")).length === 3 && (await page.textContent("#grid")).includes("มีอยู่ 0 ชิ้น"));
-  ok("v1.6.0 not owned: sell + max disabled, card dimmed", await page.$eval('[data-sell="eye"]', (e) => e.disabled) && await page.$eval('[data-sellmax="eye"]', (e) => e.disabled) && await page.$eval('[data-sell="eye"]', (e) => e.closest(".card").classList.contains("none")));
-  ok("v1.6.0 owned first", (await page.$$eval("[data-sell]", (l) => l.map((e) => e.dataset.sell))).join() === "fang,silk,eye");
-  ok("v1.6.0 no empty message", !(await page.textContent("#grid")).includes("ยังไม่มีของที่ร้านนี้รับซื้อ"));
+  ok("v1.6.0 owned first, not owned still shown", (await cards()).join() === "fang,silk,eye");
+  await pick("eye");
+  ok("v1.6.0 not owned: sell + max disabled, card dimmed", (await go()).off && (await page.$eval("[data-most]", (e) => e.disabled)) && (await page.$eval('[data-pick="eye"]', (e) => e.classList.contains("none"))) && (await page.textContent("#bar")).includes("มีอยู่ 0 ชิ้น"));
   await data({ ...base, stock: [], buy: [{ ...bb[0], dayLimit: 4, left: 4 }] });
-  await page.click('[data-sellmax="fang"]');
-  ok("v1.6.0 sell max capped by day limit", (await page.inputValue("#s-fang")) === "4");
-  if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
+  await page.click("[data-most]");
+  ok("v1.6.0 sell max capped by day limit", (await page.inputValue("#qty")) === "4");
   // ร้านทั้งซื้อและขาย: มีแท็บ เริ่มที่ซื้อ
   await page.reload();
-  const stock = [{ itemId: "w", label: "บัตเตอร์เบียร์", icon: "🍺", price: 3, limited: false, qty: 0, owned: 0, maxStack: 10, desc: "" }];
+  const stock = [{ itemId: "w", label: "บัตเตอร์เบียร์", icon: "🍺", price: 3, limited: false, qty: 0, owned: 0, maxStack: 10, desc: "หวานอุ่น" }];
   await data({ ...base, stock, buy: bb });
   ok("both: tabs visible", !(await hidden()));
-  ok("both: buy tab first", (await page.$$("[data-buy]")).length === 1 && (await page.$$("[data-sell]")).length === 0);
+  ok("both: buy tab first", (await cards()).join() === "w" && (await go()).text === "ซื้อ 1 ชิ้น · 3 ซิกเกิ้ล");
+  await page.click('[data-step="1"]'); await page.click("[data-go]");
+  ok("v1.8.0 buy sends qty", JSON.stringify(await sentOf("pk:buy")) === JSON.stringify([{ shopId: "s1", itemId: "w", qty: 2 }]));
   await page.click('[data-tab="sell"]');
-  ok("both: sell tab switches", (await page.$$("[data-sell]")).length === 2);
+  ok("both: sell tab switches", (await cards()).join() === "fang,silk" && (await go()).text.startsWith("ขาย 1 "));
   // v1.6.0 ซื้อสูงสุด: น้อยสุดของ เงิน / ที่ว่างในกอง / ของร้านเหลือ / น้ำหนัก
-  const mx = async (it, extra) => { await page.reload(); await data({ ...base, ...(extra || {}), stock: [{ ...stock[0], ...it }], buy: [] }); await page.click('[data-buymax="w"]'); return page.inputValue("#q-w"); };
+  const one = async (it, extra) => { await page.reload(); await data({ ...base, ...(extra || {}), stock: [{ ...stock[0], ...it }], buy: [] }); };
+  const mx = async (it) => { await one(it); await page.click("[data-most]"); return page.inputValue("#qty"); };
   ok("v1.6.0 buy max by money (40/3=13 · stack 10 → 10)", (await mx({})) === "10");
   ok("v1.6.0 buy max by money", (await mx({ maxStack: 99 })) === "13");
   ok("v1.6.0 buy max by stack room", (await mx({ owned: 8 })) === "2");
   ok("v1.6.0 buy max by shop stock", (await mx({ maxStack: 99, limited: true, qty: 5 })) === "5");
   ok("v1.6.0 buy max by weight", (await mx({ maxStack: 99, weight: 50 })) === "3");
-  ok("v1.6.0 buy max does not buy", (await page.evaluate(() => window.sent)).filter((x) => x[0] === "pk:buy").length === 0);
+  ok("v1.6.0 buy max does not buy", (await sentOf("pk:buy")).length === 0);
+  await page.fill("#qty", "999"); await page.click("[data-go]");
+  ok("v1.8.0 typed too many = capped", (await sentOf("pk:buy"))[0].qty === 3);
+  for (const [n, it, extra] of [["หมด", { limited: true, qty: 0 }], ["ถือเต็มแล้ว", { owned: 10 }], ["เงินไม่พอ", { price: 99 }], ["กระเป๋าหนักเกิน", { weight: 500 }]]) {
+    await one(it, extra); const g = await go(); ok(`v1.8.0 says why: ${n}`, g.off && g.text === n);
+  }
   // ร้านขายอย่างเดียว (แบบเดิม)
   await page.reload();
   await data({ ...base, stock, buy: [] });
-  ok("old shop: no tabs, buy cards", (await hidden()) && (await page.$$("[data-buy]")).length === 1);
+  ok("old shop: no tabs, buy cards", (await hidden()) && (await cards()).length === 1);
+  await data({ ...base, stock: [], buy: [] });
+  ok("empty shop: message, no bar", (await page.textContent("#grid")).includes("ไม่มีของขาย") && !(await page.isVisible("#bar")));
+  // จอเล็ก / ของเยอะ: หน้าต่างและปุ่มซื้อไม่หลุดจอ
+  const many = Array.from({ length: 30 }, (_, i) => ({ ...stock[0], itemId: "m" + i, label: "ของในร้านชื่อยาวมากชิ้นที่ " + i }));
+  for (const [w, h] of [[1920, 1080], [1280, 720], [640, 480]]) {
+    await page.setViewportSize({ width: w, height: h }); await data({ ...base, stock: many, buy: bb }); await page.waitForTimeout(350);
+    ok(`v1.8.0 fits ${w}x${h}`, await page.evaluate(() => [".shopwin", "[data-go]"].every((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && document.documentElement.scrollWidth <= innerWidth));
+    if (process.argv[2]) await page.screenshot({ path: process.argv[2].replace(/\.png$/, `-${w}.png`) });
+  }
   ok("no page errors", errs.length === 0);
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
 })();
