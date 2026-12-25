@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.4\.0/);
+  assert.match(text, /Portkey_Mic v1\.5\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -309,12 +309,15 @@ test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่าน�
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
   assert.strictEqual(last(p, "pkmic:state").look.smoke, "curtain");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.4.0");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.5.0");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);
-  assert.deepStrictEqual(l, { line: false, alpha: 0.8, seconds: 1, color: "tier", smoke: "curtain", fx: "", size: 0.3, lift: 200 });
-  assert.strictEqual(S.cleanLook({ fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }).fx, "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff");
+  assert.deepStrictEqual(l, { line: false, alpha: 0.8, seconds: 1, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 0.3, lift: 200 });
+  // v1.5.0 ค่าแบบเก่า (fx ช่องเดียว) = ใช้กับทุกระยะ · แยก 3 ช่อง · path มั่วในช่องเดียวใช้ค่าเดิมช่องนั้น
+  assert.deepStrictEqual(S.cleanLook({ fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }).fxs, Array(3).fill("/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff"));
+  assert.deepStrictEqual(S.cleanLook({ fxs: ["/Game/A.A", "C:/x", ""] }, { fxs: ["", "/Game/B.B", "/Game/C.C"] }).fxs, ["/Game/A.A", "/Game/B.B", ""]);
+  assert.ok(!("fx" in S.cleanLook({ fx: "/Game/A.A" })), "ไม่เก็บช่องเก่าซ้ำ");
 });
 test("v1.4.0 เมนูแอดมิน: รายการควันในเกม (หมวดควันก่อน ตัด path แปลก) · บันทึก · ลองดูเห็นคนเดียว · ไม่มีสิทธิ์ทำไม่ได้", () => {
   const A2 = players.find((x) => x.admin), P = players.find((x) => !x.admin);
@@ -330,9 +333,9 @@ test("v1.4.0 เมนูแอดมิน: รายการควันใ�
   assert.deepStrictEqual(last(A2, "pkmic:preview"), { look: { ...S.LOOK_DEFAULTS, smoke: "dark", line: false }, tier: 2 });
   assert.strictEqual(P.sent.length, before, "คนอื่นไม่ได้อะไร");
   assert.strictEqual(S.look().smoke, "curtain", "ลองดูไม่บันทึก");
-  act(A2, "look", { ...S.look(), smoke: "mist", fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", color: "grey" });
+  act(A2, "look", { ...S.look(), smoke: "mist", fxs: ["", "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", ""], color: "grey" });
   assert.strictEqual(S.config.look.smoke, "mist");
-  assert.strictEqual(last(P, "pkmic:state").look.fx, "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", "ส่งให้ทุกคน");
+  assert.deepStrictEqual(last(P, "pkmic:state").look.fxs, ["", "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", ""], "ส่งให้ทุกคน");
   assert.ok(logs.some((l) => JSON.stringify(l).includes("หมอกบางเรี่ยพื้น")));
   assert.deepStrictEqual(act(P, "look", { smoke: "none" }), { error: "คุณไม่มีสิทธิ์ตั้งค่าไมค์" });
   act(A2, "lookReset", {});

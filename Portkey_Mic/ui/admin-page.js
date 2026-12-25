@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic v1.4.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.5.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+//   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
 //   💨 วงไมค์ & ควัน (v1.4.0) : เส้นวง / ความจาง / กี่วินาที / สี / แบบควัน / ควันในเกม / ขนาด / ความสูง · ▶ ลองดู (เห็นคนเดียว) · บันทึก
 //   👥 ผู้เล่นออนไลน์ : จุดเขียว = กำลังพูด · โหมดตอนนี้ · ปุ่มใบ้ / เลิกใบ้ (ผูกกับตัวละคร)
@@ -32,7 +33,8 @@
   document.head.appendChild(st);
 
   let X = null, draft = null, lookDraft = null, pvTier = 1;
-  const LOOK_IDS = ["line", "alpha", "seconds", "color", "smoke", "fx", "size", "lift"];
+  const LOOK_IDS = ["line", "alpha", "seconds", "color", "smoke", "size", "lift"];
+  const AUTO_TH = ["โทนฟ้า", "โทนขาว", "โทนแดงส้ม"];
   const fmt = (m) => `${Math.round(Number(m) * 10) / 10} ม.`;
 
   function rangesCard() {
@@ -47,11 +49,11 @@
       <div class="mic-mu" style="margin-top:6px">เสียงดังเต็มตอนใกล้ แล้วค่อยๆ เบาลงจนเงียบที่ขอบระยะ · ได้ยินพร้อมกันสูงสุด 6 คน (ข้อจำกัดของเกม)${X.voice ? "" : ` · <span class="mic-off">เซิร์ฟนี้ไม่มีแชทเสียงของเกม (อัปเดต ArcaneMP)</span>`}</div></div>`;
   }
   const FX_TH = { smoke: "💨 ควัน", magic: "✨ เวทมนตร์", ambient: "🍃 บรรยากาศ", weather: "🌧️ อากาศ", fire: "🔥 ไฟ", water: "💧 น้ำ", explosions: "💥 ระเบิด" };
-  function fxOptions(sel) {
+  function fxOptions(sel, i) {
     const list = X.fx || [];
     const cats = [...new Set(list.map((x) => x.cat))];
     const known = !sel || list.some((x) => x.path === sel);
-    return `<option value="">(อัตโนมัติ: หาควันที่เข้ากับแบบที่เลือก)</option>${known ? "" : `<option value="${esc(sel)}" selected>${esc(sel.split("/").pop().split(".")[0])}</option>`}`
+    return `<option value="">(อัตโนมัติ: หาควัน${AUTO_TH[i] || ""} ไม่เอาควันดำ)</option>${known ? "" : `<option value="${esc(sel)}" selected>${esc(sel.split("/").pop().split(".")[0])}</option>`}`
       + cats.map((c) => `<optgroup label="${esc(FX_TH[c] || c || "อื่นๆ")}">${list.filter((x) => x.cat === c).map((x) => `<option value="${esc(x.path)}"${x.path === sel ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("");
   }
   function lookCard() {
@@ -65,12 +67,12 @@
       ${sl("seconds", "โชว์นาน", 0.5, L.seconds, (v) => `${v} วิ`)}
       <div class="mic-row sel"><span>สีเส้นวง</span><select id="mic-l-color"><option value="tier"${L.color !== "grey" ? " selected" : ""}>ตามระยะ (ฟ้า / ขาว / แดง)</option><option value="grey"${L.color === "grey" ? " selected" : ""}>เทาขาว</option></select></div>
       <div class="mic-row sel"><span>แบบควัน</span><select id="mic-l-smoke">${styles}</select></div>
-      <div class="mic-row sel"><span>ควันในเกม</span><select id="mic-l-fx" data-search="1">${fxOptions(L.fx || "")}</select></div>
+      ${NAMES.map((n, i) => `<div class="mic-row sel"><span>ควัน${n}</span><select id="mic-l-fx${i}" data-search="1">${fxOptions(((L.fxs || [])[i]) || "", i)}</select></div>`).join("")}
       ${sl("size", "ขนาดควัน", 0.1, L.size, (v) => `×${v}`)}
       ${sl("lift", "ความสูงควัน", 5, L.lift, (v) => `${v > 0 ? "+" : ""}${v} ซม.`)}
       <div class="mic-row sel"><span>ลองระยะ</span><select id="mic-l-tier">${NAMES.map((n, i) => `<option value="${i}"${i === pvTier ? " selected" : ""}>${n} ${fmt(X.ranges[KEYS[i]] || 0)}</option>`).join("")}</select></div>
       <div class="mic-acts"><button class="btn" data-mic="preview">▶ ลองดู (ปิดเมนูแล้วดูรอบตัว)</button><button class="btn p" data-mic="lookSave">💾 บันทึก${dirty ? " *" : ""}</button><button class="btn" data-mic="lookReset">↩ ค่าเริ่มต้น</button></div>
-      <div class="mic-mu" style="margin-top:6px">สีของควันเปลี่ยนไม่ได้ (ใช้สีของเอฟเฟกต์เกม) · ${(X.fx || []).length ? `ควันในเกม ${(X.fx || []).length} แบบ` : `<span class="mic-off">เซิร์ฟอ่านคลังเอฟเฟกต์ของเกมไม่ได้ (ยังใช้แบบอัตโนมัติได้)</span>`} · ความสูงติดลบ = ต่ำลงใกล้พื้น</div></div>`;
+      <div class="mic-mu" style="margin-top:6px">เกมเปลี่ยนสีควันไม่ได้ จึงเลือกควันที่สีใกล้เส้นวงของแต่ละระยะ (ไม่มีสีตรง = ใช้ควันขาว) · ${(X.fx || []).length ? `ควันในเกม ${(X.fx || []).length} แบบ` : `<span class="mic-off">เซิร์ฟอ่านคลังเอฟเฟกต์ของเกมไม่ได้ (ยังใช้แบบอัตโนมัติได้)</span>`} · ความสูงติดลบ = ต่ำลงใกล้พื้น</div></div>`;
   }
   function readLook() {
     const base = lookDraft || X.look || {}, out = { ...base };
@@ -79,6 +81,8 @@
       const e = el(id); if (!e) continue;
       out[id] = id === "line" ? !!e.checked : ["color", "smoke", "fx"].includes(id) ? String(e.value) : Number(e.value);
     }
+    const fxs = [0, 1, 2].map((i) => { const e = el(`fx${i}`); return e ? String(e.value) : ((base.fxs || [])[i] || ""); });
+    out.fxs = fxs; delete out.fx;
     const t = el("tier"); if (t) pvTier = Number(t.value) || 0;
     return out;
   }
@@ -131,7 +135,7 @@
   }
   const SHOW = { alpha: (v) => `${Math.round(v * 100)}%`, seconds: (v) => `${v} วิ`, size: (v) => `×${v}`, lift: (v) => `${v > 0 ? "+" : ""}${v} ซม.` };
   function lookInput(t) {
-    const m = /^mic-l-([a-z]+)$/.exec((t && t.id) || "");
+    const m = /^mic-l-([a-z]+[0-2]?)$/.exec((t && t.id) || "");
     if (!m || !X) return false;
     lookDraft = readLook();
     const v = document.getElementById(`${t.id}-v`); if (v && SHOW[m[1]]) v.textContent = SHOW[m[1]](Number(t.value));

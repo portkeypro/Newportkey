@@ -1,5 +1,7 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.5.0
+// v1.5.0 ควันแยกตามระยะ: กระซิบหาโทนฟ้า · ปกติหาโทนขาว · ตะโกนหาโทนแดงส้ม (เกมเปลี่ยนสีควันไม่ได้ เลยเลือกเอฟเฟกต์ที่สีใกล้)
+//        แบบอัตโนมัติเลี่ยงควันดำ/ไฟจริง ยกเว้นแบบ "ควันดำ" · แอดมินเลือกเองได้ทีละระยะ
 // v1.4.0 ปุ่มเปลี่ยนระยะเป็น [ (ไทย = บ) · ควันรอบขอบวง ใช้เอฟเฟกต์ของเกมแบบเห็นคนเดียว (Fx.spawn)
 //        หน้าตาวง (เส้น / ความจาง / กี่วินาที / สี) + แบบควัน มาจากเซิร์ฟ (แอดมินตั้งใน Home › ไมค์)
 // v1.3.0 /micedit: หน้าไมค์รับเมาส์ ลากไอคอน + แถบย่อขยาย · กดเสร็จ = ส่งตำแหน่งให้เซิร์ฟจำกับตัวละคร
@@ -13,7 +15,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -24,7 +26,11 @@ const RING_THICK = 1;
 // ชื่อปุ่ม [ ที่เกมอาจใช้ (ลองทีละชื่อ) · ผูกไม่ได้เลย = ใช้ PgUp แบบเดิม
 const KEY_NAMES = ["leftbracket", "[", "lbracket", "bracketleft", "openbracket", "left_bracket"];
 const KEY_FALLBACK = ["pageup", "pgup", "prior", "page_up"];
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fx: "", size: 1, lift: -85 };
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 1, lift: -85 };
+// คำบอกสีในชื่อเอฟเฟกต์ของแต่ละระยะ (กระซิบ ฟ้า · ปกติ ขาว · ตะโกน แดงส้ม)
+const TIER_WORDS = [["blue", "ice", "frost", "frozen", "cold", "glacius", "aqua", "cyan"], ["white", "steam", "mist", "fog", "vapor", "vapour", "cloud"], ["red", "ember", "embers", "orange", "fire", "flame", "incendio", "lava", "heat"]];
+const SMOKY = ["smoke", "smokey", "smoky", "steam", "mist", "fog", "vapor", "vapour", "cloud", "puff", "dust", "haze"];
+const DARK = ["dark", "black", "shadow", "soot", "dementor", "inferi"];
 // แบบควัน: rows = ความสูงแต่ละชั้น (ซม. จากพื้น) · step = ห่างกันกี่เมตรตามขอบวง · scale = ขนาดเอฟเฟกต์
 //          seq = ทยอยขึ้นวนรอบวง (มิลลิวินาที) · wave = ขยายจากตัวออกไปถึงขอบ (มิลลิวินาที) · kw = คำที่ใช้หาเอฟเฟกต์ในคลังของเกม
 const SMOKE = {
@@ -130,7 +136,7 @@ function showRing(t, L) {
       line = true;
     } catch (e) { err("Shapes.create", e); }
   }
-  const smoke = spawnSmoke(m, L);
+  const smoke = spawnSmoke(m, L, t);
   if (!line && !smoke) return false;
   ringTimer = setTimeout(() => {
     clearSmoke();
@@ -172,26 +178,38 @@ function catalog() {
   if (out.length) fxList = out;
   return out;
 }
-/** เลือกเอฟเฟกต์: แอดมินเลือกไว้ > หาในคลังของเกมจากคำของแบบควัน (หมวดควันได้คะแนนก่อน) */
-function pickFx(L, style) {
-  if (L.fx) { const x = catalog().find((y) => y.path === L.fx); return { path: L.fx, name: x ? x.name : L.fx.split("/").pop().split(".")[0] }; }
+/** เลือกเอฟเฟกต์ของระยะนี้: แอดมินเลือกไว้ > หาในคลังของเกม
+ *  ต้องเป็นควัน (หรือประกาย สำหรับแบบประกาย) · สีตรงระยะได้คะแนนมากสุด · ควันดำโดนตัดทิ้ง (ยกเว้นแบบควันดำ) · ไม่มีสีตรง = ควันอ่อนตัวที่ดีที่สุด */
+function pickFx(L, style, tier) {
+  const own = (Array.isArray(L.fxs) && L.fxs[tier]) || L.fx;   // fx = ค่าแบบเก่า (ช่องเดียว)
+  if (typeof own === "string" && own) { const x = catalog().find((y) => y.path === own); return { path: own, name: x ? x.name : own.split("/").pop().split(".")[0] }; }
   const words = (x) => (x.name + " " + x.path).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
+  const darkStyle = L.smoke === "dark", sparkStyle = L.smoke === "spark";
+  const colour = TIER_WORDS[tier] || TIER_WORDS[1];
   let best = null, bs = 0;
   for (const x of catalog()) {
-    const w = words(x);
-    let sc = 0;
+    const w = words(x), has = (list) => list.some((k) => w.includes(k));
+    const smoky = x.cat === "smoke" || has(SMOKY);
+    if (sparkStyle ? !has(style.kw) : !smoky) continue;   // แบบประกาย = ต้องเป็นประกาย · แบบอื่น = ต้องเป็นควัน (ไฟ/ระเบิดล้วนไม่เอา)
+    const dark = has(DARK);
+    if (dark && !darkStyle) continue;
+    let sc = 1;
     style.kw.forEach((k, i) => { if (w.includes(k)) sc = Math.max(sc, (style.kw.length - i) * 10); });
-    if (!sc) continue;
+    if (darkStyle) sc += dark ? 100 : 0;
+    else {
+      if (has(colour)) sc += 60;                                // สีตรงกับเส้นวงของระยะนี้
+      if (TIER_WORDS.some((c, i) => i !== tier && i !== 1 && c.some((k) => w.includes(k)))) sc -= 70;   // มีสีฟ้า/แดงของระยะอื่น
+    }
     if (x.cat === "smoke") sc += 5;
     if (sc > bs) { bs = sc; best = x; }
   }
   return best ? { path: best.path, name: best.name } : null;
 }
-function spawnSmoke(m, L) {
+function spawnSmoke(m, L, tier) {
   const style = SMOKE[L.smoke];
   if (!style) { lastFx = { name: "", ok: null }; return false; }
   if (typeof Fx !== "object" || !Fx || typeof Fx.spawn !== "function") { lastFx = { name: "", ok: false }; return false; }
-  const fx = pickFx(L, style);
+  const fx = pickFx(L, style, tier);
   if (!fx) { lastFx = { name: "", ok: false }; err("smoke", "no smoke effect in Fx.catalog"); return false; }
   let pos = null;
   try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
