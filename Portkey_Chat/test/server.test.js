@@ -6,6 +6,7 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkchat-"));
 const OLD = path.join(DATA, "old");
 process.env.PKCHAT_DATA_DIR = DATA; process.env.PKCHAT_OLD_DIR = OLD;
 fs.writeFileSync(path.join(DATA, "players.json"), JSON.stringify({ c42: { mode: "me", range: 2 } }));
+fs.writeFileSync(path.join(DATA, "config.json"), JSON.stringify({ near: 1.5, mid: 10, far: 20, seconds: 6, height: 0 }));   // ไฟล์จาก v1.1.0
 
 let now = 1e12; Date.now = () => now;
 let timers = [];
@@ -38,7 +39,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], version: "1.1.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], version: "1.2.0" });
 });
 test("แต่ละระยะ: คนในระยะเท่านั้นที่เห็น ทั้งแชทและบนหัว · คนละโลกไม่เห็น", () => {
   for (const [range, who] of [[0, [A, B]], [1, [A, B, C]], [2, [A, B, C, D]]]) {
@@ -97,6 +98,20 @@ test("แชทของเกม (ทางสำรอง): ข้อควา
   assert.deepStrictEqual(lines(A)[1], { mode: "me", name: "Ada", text: "wave hand" });
   now += 2000; fire("chatCommand", A, "/do", "do", []); assert.strictEqual(lines(A).length, 2); assert.match(told[0][1], /\/do/);
   fire("chatCommand", A, "/checkhud", "checkhud", []); assert.strictEqual(lines(A).length, 2);
+});
+test("v1.2.0 ความสูง/ขนาด: ไฟล์เก่าได้ค่าใหม่ · ปรับแล้วข้อความถัดไปใช้ทันที · จุดความสูงเดียวกัน · นอกช่วงไม่รับ", () => {
+  assert.deepStrictEqual({ ...S.config }, S.DEFAULTS); assert.deepStrictEqual([S.config.height, S.config.size], [-20, 22]);
+  const act = pages.get("chat").act;
+  say(A, { mode: "me", text: "hello", range: 1 }); assert.deepStrictEqual([labels[0].o.offset.z, labels[0].o.fontSize], [-20, 22]);
+  act(A, "save", { height: -35, size: 30 }); now += 2000;
+  client.get("pkchat:typing")(A, JSON.stringify({ on: true })); assert.deepStrictEqual([labels[1].o.offset.z, labels[1].o.fontSize], [-35, 32]);
+  say(A, { mode: "me", text: "hello", range: 1 }); assert.deepStrictEqual([labels[2].o.offset.z, labels[2].o.fontSize], [-35, 30]);
+  for (const bad of [{ size: 11 }, { size: 41 }, { size: "" }, { height: -61 }]) assert.ok(act(A, "save", bad).error);
+  assert.deepStrictEqual([S.config.height, S.config.size], [-35, 30]);
+  run(); const file = require.resolve("../server/main.js"), old = require.cache[file], keep = new Map([...handlers].map(([k, v]) => [k, [...v]])), kc = new Map(client), page = pages.get("chat");
+  delete require.cache[file]; const again = require(file); assert.deepStrictEqual([again.config.height, again.config.size], [-35, 30], "เปิดเซิร์ฟใหม่ค่าที่ตั้งไม่หาย");
+  require.cache[file] = old; handlers.clear(); keep.forEach((v, k) => handlers.set(k, v)); client.clear(); kc.forEach((v, k) => client.set(k, v));
+  run(); pages.set("chat", page); act(A, "reset", {}); run();   // run แรก = ตัวที่โหลดซ้ำเปิดเสร็จ แล้วคืนหน้าเดิม
 });
 test("จำโหมด/ระยะกับตัวละคร: โหลดจากไฟล์ · บันทึก · คนละตัวละครคนละค่า", () => {
   fire("hmp:character:loaded", { player: B, character: { id: 42 } });

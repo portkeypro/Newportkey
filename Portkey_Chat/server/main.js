@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.2.0
 // 💬 แชทของ Portkey (แทน Portkey_THChat)
 // - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
 // - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";
@@ -23,9 +23,9 @@ const DOT = "•";
 const FONT = "PortkeyChat";      // ชื่อเดียวกับที่ฝั่งผู้เล่นลงทะเบียน
 const MODES = ["say", "me", "do", "ooc"];
 const COLORS = { say: "#FFFFFF", me: "#FFDD55", do: "#FF8A80", ooc: "#D2CDC3" };
-const DEFAULTS = { near: 1.5, mid: 10, far: 20, seconds: 6, height: 35 };
+const DEFAULTS = { near: 1.5, mid: 10, far: 20, seconds: 6, height: -20, size: 22 };   // height = ซม. จากจุดเหนือหัวของเกม (ติดลบ = ต่ำลง) · size = ขนาดตัวหนังสือบนหัว
 const RANGE_KEYS = ["near", "mid", "far"];
-const LIMITS = { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [0, 150] };
+const LIMITS = { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [-60, 150], size: [12, 40] };
 const MAX_TEXT = 250;
 const MAX_SECONDS = 15;          // ข้อความยาวอยู่บนหัวนานขึ้น แต่ไม่เกินเท่านี้ (หรือเท่าที่แอดมินตั้ง ถ้ามากกว่า)
 const LINE_WIDTH = 34;           // ตัวอักษรต่อบรรทัดบนหัว
@@ -81,20 +81,24 @@ function writeNow(name) {
 function save(name) { if (!timers[name]) timers[name] = setTimeout(() => writeNow(name), 1000); }
 
 /** ตรวจค่าตั้ง คืน { ok, value } หรือ { ok:false, msg } */
-const FIELD_TH = { near: "ระยะใกล้", mid: "ระยะกลาง", far: "ระยะไกล", seconds: "เวลาบนหัว", height: "ความสูงบนหัว" };
+const FIELD_TH = { near: "ระยะใกล้", mid: "ระยะกลาง", far: "ระยะไกล", seconds: "เวลาบนหัว", height: "ความสูงบนหัว", size: "ขนาดตัวหนังสือบนหัว" };
 function cleanConfig(input) {
   const out = {};
   for (const k of Object.keys(DEFAULTS)) {
     const raw = input ? input[k] : undefined;
     const n = raw === null || raw === "" ? NaN : Number(raw), [lo, hi] = LIMITS[k];
-    if (!Number.isFinite(n) || n < lo || n > hi) return { ok: false, msg: `${FIELD_TH[k]}ต้องอยู่ระหว่าง ${lo}–${hi}` };
-    out[k] = Math.round(n * 10) / 10;
+    if (!Number.isFinite(n) || n < lo || n > hi) return { ok: false, msg: `${FIELD_TH[k]}ต้องอยู่ระหว่าง ${lo} ถึง ${hi}` };
+    out[k] = k === "size" ? Math.round(n) : Math.round(n * 10) / 10;
   }
   if (!(out.near < out.mid && out.mid < out.far)) return { ok: false, msg: "ระยะต้องเรียง ใกล้ < กลาง < ไกล" };
   return { ok: true, value: out };
 }
 const config = { ...DEFAULTS };
-{ const c = cleanConfig({ ...DEFAULTS, ...readJson(files.config) }); if (c.ok) Object.assign(config, c.value); }
+{
+  const saved = readJson(files.config);
+  if (saved.size === undefined) delete saved.height;   // ไฟล์ก่อน v1.2.0: ความสูงเดิมต่ำสุดได้แค่ 0 ให้ใช้ค่าใหม่
+  const c = cleanConfig({ ...DEFAULTS, ...saved }); if (c.ok) Object.assign(config, c.value);
+}
 // { "c<เลขตัวละคร>": { mode, range } }
 const players = readJson(files.players);
 const ranges = () => RANGE_KEYS.map((k) => config[k]);
@@ -203,7 +207,7 @@ function makeLabel(player, text, meters, who, look) {
 }
 function showLabel(player, mode, text, meters, who) {
   const label = makeLabel(player, wrap(mode === "say" ? text : `${mode}  ${text}`), meters, who,
-    { fontSize: 18, color: COLORS[mode], background: { padding: 7, radius: 7, color: "#0E0E10B3" } });
+    { fontSize: config.size, color: COLORS[mode], background: { padding: 7, radius: 7, color: "#0E0E10B3" } });
   if (!label) return false;
   const secs = Math.max(config.seconds, Math.min(MAX_SECONDS, config.seconds + Math.max(0, widthOf(text) - 40) * 0.06));
   const timer = setTimeout(() => { if (labels.get(player.id) && labels.get(player.id).label === label) dropLabel(player.id); }, Math.round(secs * 1000));
@@ -313,9 +317,9 @@ function setConfig(input, by) {
   Object.assign(config, c.value);
   save("config");
   for (const p of onlinePlayers()) pushConfig(p);
-  try { admin() && admin().log("chat", by || null, null, { set: `${ranges().join(" / ")} ม. · ${config.seconds} วินาที · สูง ${config.height}` }); } catch { /* ไม่เป็นไร */ }
+  try { admin() && admin().log("chat", by || null, null, { set: `${ranges().join(" / ")} ม. · ${config.seconds} วินาที · สูง ${config.height} · ขนาด ${config.size}` }); } catch { /* ไม่เป็นไร */ }
   refreshPage();
-  return `💬 บันทึกแล้ว: ระยะ ${ranges().join(" / ")} ม. · อยู่บนหัว ${config.seconds} วินาที`;
+  return `💬 บันทึกแล้ว: ระยะ ${ranges().join(" / ")} ม. · อยู่บนหัว ${config.seconds} วินาที · สูง ${config.height} ซม. · ตัวหนังสือ ${config.size}`;
 }
 let adminOk = false;
 function registerWithAdmin(quiet) {
