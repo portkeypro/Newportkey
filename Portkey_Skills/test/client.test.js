@@ -46,7 +46,7 @@ function makeClient(opts = {}) {
     JSON, Math, Number, String, Object, Array, Set, Map, Error,
     console: { warn: () => {}, log: () => {} },
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: (i) => { if (intervals[i - 1]) intervals[i - 1].dead = true; },
-    Events: { on: (n, fn) => { handlers[n] = fn; }, emit: (ev, v) => uiEv.push([ev, v]), emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
+    Events: { on: (n, fn) => { handlers[n] = fn; }, emit: (ev, v) => { if (ev !== "portkey:chatWho") uiEv.push([ev, v]); }, emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
     Game: { notify: (t) => notes.push(t), ...(opts.noHold ? {} : { setKeySwallowed: (k, v) => { hold[k] = v; }, setActionScreenEnabled: (v) => { hold.v = v; } }) },
     Doors: opts.noDoors ? undefined : { isUnlocked: (id) => (id in (opts.locks || {}) ? opts.locks[id] : null), setLock: (id, v) => { (opts.setLocks = opts.setLocks || []).push([id, v]); opts.locks[id] = v; return true; } },
     Web, Settings, Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },

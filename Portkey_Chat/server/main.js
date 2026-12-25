@@ -1,0 +1,366 @@
+// =====================================================================
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// 💬 แชทของ Portkey (แทน Portkey_THChat)
+// - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
+// - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
+// - บนหัว = TextLabel ติดกับผู้เล่น ฟอนต์ไทยของเราเอง (ฝั่งผู้เล่นลงทะเบียนไว้)
+// - โหมด/ระยะที่เลือกล่าสุดจำไว้กับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช้ player id
+// - คำสั่งอื่น (/checkhud ฯลฯ) ฝั่งผู้เล่นส่งเข้าเกมตามปกติ ไม่ผ่านไฟล์นี้
+// - /chatcheck เช็กแชท · console: pkchat
+// =====================================================================
+
+const fs = require("fs");
+const path = require("path");
+
+const RES = "Portkey_Chat";
+const VERSION = "1.0.0";
+const HOST = "sixski-admin";
+const OLD_CHAT = "Portkey_THChat";
+const PAGE_ID = "chat";
+const PERM = "manage";
+const FONT = "PortkeyChat";      // ชื่อเดียวกับที่ฝั่งผู้เล่นลงทะเบียน
+const MODES = ["say", "me", "do", "ooc"];
+const COLORS = { say: "#FFFFFF", me: "#FFDD55", do: "#FF8A80", ooc: "#D2CDC3" };
+const DEFAULTS = { near: 1.5, mid: 10, far: 20, seconds: 6, height: 35 };
+const RANGE_KEYS = ["near", "mid", "far"];
+const LIMITS = { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [0, 150] };
+const MAX_TEXT = 250;
+const MAX_SECONDS = 15;          // ข้อความยาวอยู่บนหัวนานขึ้น แต่ไม่เกินเท่านี้ (หรือเท่าที่แอดมินตั้ง ถ้ามากกว่า)
+const LINE_WIDTH = 34;           // ตัวอักษรต่อบรรทัดบนหัว
+const CAMERA_SLACK = 1500;       // ซม. · เกมวัดระยะวาดจากกล้อง ซึ่งอยู่หลังตัวละคร จึงเผื่อไว้ (ใครเห็นตัดสินจากรายชื่อ ไม่ใช่ค่านี้)
+const GAP_MS = 700, BURST = 6, BURST_MS = 10000;   // กันส่งรัว
+
+// ---------------------------------------------------------------------
+// เชื่อมกับ resource อื่น
+// ---------------------------------------------------------------------
+const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
+function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
+const can = (player) => { try { const a = admin(); return !!(a && a.can(player, `${RES}.${PERM}`)); } catch { return false; } };
+const refreshPage = () => { try { admin() && admin().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
+function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
+function tell(p, text) {
+  try { Chat.sendToPlayer(p, text, { author: "💬 แชท", color: 0xe8b44aff }); }
+  catch { try { p.sendChat(text); } catch { /* ออกไปแล้ว */ } }
+}
+function onlinePlayers() {
+  try { const all = PlayerManager.getAll(); return all ? [...all].filter(Boolean) : []; } catch { return []; }
+}
+
+// ---------------------------------------------------------------------
+// ที่เก็บไฟล์ (data/Portkey_Chat/)
+// ---------------------------------------------------------------------
+function findResDir() {
+  const tries = [];
+  try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  for (const dir of tries) if (fs.existsSync(path.join(dir, "package.json"))) return dir;
+  return tries[tries.length - 1];
+}
+const RES_DIR = findResDir();
+const DATA_DIR = process.env.PKCHAT_DATA_DIR || path.join(path.resolve(RES_DIR, "..", ".."), "data", RES);
+const OLD_DIR = process.env.PKCHAT_OLD_DIR || path.join(path.resolve(RES_DIR, ".."), OLD_CHAT);
+const oldChatThere = () => { try { return fs.existsSync(path.join(OLD_DIR, "package.json")); } catch { return false; } };
+
+function readJson(file) {
+  try { const d = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); return d && typeof d === "object" && !Array.isArray(d) ? d : {}; } catch { return {}; }
+}
+const files = { config: path.join(DATA_DIR, "config.json"), players: path.join(DATA_DIR, "players.json") };
+const timers = {};
+function writeNow(name) {
+  clearTimeout(timers[name]); timers[name] = null;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = files[name] + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(name === "config" ? config : players, null, 2));
+    fs.renameSync(tmp, files[name]);
+  } catch (e) { console.warn(`[${RES}] save ${name} failed: ${e && e.message}`); }
+}
+function save(name) { if (!timers[name]) timers[name] = setTimeout(() => writeNow(name), 1000); }
+
+/** ตรวจค่าตั้ง คืน { ok, value } หรือ { ok:false, msg } */
+const FIELD_TH = { near: "ระยะใกล้", mid: "ระยะกลาง", far: "ระยะไกล", seconds: "เวลาบนหัว", height: "ความสูงบนหัว" };
+function cleanConfig(input) {
+  const out = {};
+  for (const k of Object.keys(DEFAULTS)) {
+    const raw = input ? input[k] : undefined;
+    const n = raw === null || raw === "" ? NaN : Number(raw), [lo, hi] = LIMITS[k];
+    if (!Number.isFinite(n) || n < lo || n > hi) return { ok: false, msg: `${FIELD_TH[k]}ต้องอยู่ระหว่าง ${lo}–${hi}` };
+    out[k] = Math.round(n * 10) / 10;
+  }
+  if (!(out.near < out.mid && out.mid < out.far)) return { ok: false, msg: "ระยะต้องเรียง ใกล้ < กลาง < ไกล" };
+  return { ok: true, value: out };
+}
+const config = { ...DEFAULTS };
+{ const c = cleanConfig({ ...DEFAULTS, ...readJson(files.config) }); if (c.ok) Object.assign(config, c.value); }
+// { "c<เลขตัวละคร>": { mode, range } }
+const players = readJson(files.players);
+const ranges = () => RANGE_KEYS.map((k) => config[k]);
+
+// ---------------------------------------------------------------------
+// ตัวละคร
+// ---------------------------------------------------------------------
+const charId = new Map();     // player.id -> เลขตัวละคร
+const picked = new Map();     // player.id -> { mode, range } (ใช้ระหว่างที่ตัวละครยังโหลดไม่เสร็จด้วย)
+function keyOf(player) {
+  const c = charId.get(player.id);
+  if (c) return `c${c}`;
+  try {
+    const core = Imports.get("hmp-core");
+    const ch = core && core.characters && core.characters.active(player);
+    if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") return `c${ch.id}`;
+  } catch { /* ยังไม่มี */ }
+  return null;
+}
+const nameOf = (p) => { try { return String(p.nickname || p.name || "ผู้เล่น").slice(0, 60); } catch { return "ผู้เล่น"; } };   // ชื่อเดียวกับป้ายเหนือหัว
+const okMode = (m) => MODES.includes(m);
+const okRange = (r) => r === 0 || r === 1 || r === 2;
+function choiceOf(player) {
+  const k = keyOf(player), r = (k && players[k]) || picked.get(player.id) || {};
+  return { mode: okMode(r.mode) ? r.mode : "say", range: okRange(r.range) ? r.range : 1 };
+}
+function setChoice(player, mode, range) {
+  const now = choiceOf(player);
+  const next = { mode: okMode(mode) ? mode : now.mode, range: okRange(range) ? range : now.range };
+  picked.set(player.id, next);
+  const k = keyOf(player);
+  if (k && (!players[k] || players[k].mode !== next.mode || players[k].range !== next.range)) { players[k] = next; save("players"); }
+  return next;
+}
+function pushConfig(player) { send(player, "pkchat:config", { ...choiceOf(player), ranges: ranges(), version: VERSION }); }
+
+// ---------------------------------------------------------------------
+// ใครอยู่ในระยะ (ซม.) · คนละโลก / คนละแผนที่ = ไม่เห็น
+// ---------------------------------------------------------------------
+function placeOf(player) {
+  let loc = null, p = null, world = 0;
+  try { loc = player.location(); } catch { /* ยังไม่พร้อม */ }
+  try { p = player.position; } catch { /* ยังไม่พร้อม */ }
+  const src = p || loc;
+  if (!src || !Number.isFinite(src.x)) return null;
+  try { world = Number(player.virtualWorld) || 0; } catch { world = 0; }
+  return { x: src.x, y: src.y, z: src.z, area: (loc && loc.areaId) || "", world };
+}
+function hearers(player, meters) {
+  const me = placeOf(player);
+  if (!me) return [player];
+  return onlinePlayers().filter((o) => {
+    if (o.id === player.id) return true;
+    const p = placeOf(o);
+    if (!p || p.world !== me.world || (me.area && p.area && me.area !== p.area)) return false;
+    return Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z) <= meters * 100;
+  });
+}
+
+// ---------------------------------------------------------------------
+// ข้อความบนหัว
+// ---------------------------------------------------------------------
+const MARK = /[\u0E31\u0E34-\u0E3A\u0E47-\u0E4E]|\p{M}|\u200d|\ufe0f/u;   // สระบน/ล่าง วรรณยุกต์: ไม่กินที่
+const widthOf = (s) => { let n = 0; for (const c of s) if (!MARK.test(c)) n++; return n; };
+const segmenter = (g) => { try { return new Intl.Segmenter("th", { granularity: g }); } catch { return null; } };
+const WORDS = segmenter("word"), GRAPHEMES = segmenter("grapheme");
+const split = (seg, s) => (seg ? [...seg.segment(s)].map((x) => x.segment) : [...s]);
+/** ตัดบรรทัดตามคำไทย (เกมตัดเองได้เฉพาะตรงช่องว่าง) */
+function wrap(text, width = LINE_WIDTH) {
+  const lines = []; let line = "";
+  const add = (part) => {
+    if (widthOf(line + part) > width && line.trim()) { lines.push(line.trimEnd()); line = part.trimStart(); } else line += part;
+  };
+  for (const w of split(WORDS, text)) { if (widthOf(w) <= width) add(w); else for (const g of split(GRAPHEMES, w)) add(g); }
+  if (line.trim()) lines.push(line.trimEnd());
+  return lines.join("\n");
+}
+const labels = new Map();   // player.id -> { label, timer }
+let labelError = "";
+function dropLabel(id) {
+  const l = labels.get(id);
+  if (!l) return;
+  labels.delete(id);
+  clearTimeout(l.timer);
+  try { l.label.destroy(); } catch { /* หายไปแล้ว */ }
+}
+function showLabel(player, mode, text, meters, who) {
+  dropLabel(player.id);
+  const at = placeOf(player);
+  if (!at) return false;
+  let label;
+  try {
+    label = TextLabel.create(at.x, at.y, at.z, wrap(mode === "say" ? text : `${mode}  ${text}`), {
+      attachTo: player, offset: { x: 0, y: 0, z: config.height }, anchor: "bottom", align: "center",
+      font: FONT, fontSize: 18, color: COLORS[mode], style: "none", background: { padding: 7, radius: 7, color: "#0E0E10B3" },
+      drawDistance: Math.round(meters * 100 + CAMERA_SLACK), occlusion: true, showTo: who,
+    });
+    labelError = "";
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (msg !== labelError) console.error(`[${RES}] text over head failed: ${msg}`);
+    labelError = msg;
+    return false;
+  }
+  const secs = Math.max(config.seconds, Math.min(MAX_SECONDS, config.seconds + Math.max(0, widthOf(text) - 40) * 0.06));
+  const timer = setTimeout(() => { if (labels.get(player.id) && labels.get(player.id).label === label) dropLabel(player.id); }, Math.round(secs * 1000));
+  labels.set(player.id, { label, timer });
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// พิมพ์ข้อความ
+// ---------------------------------------------------------------------
+// ตัดขึ้นบรรทัดใหม่ ตัวควบคุม และตัวกลับทิศอักษร
+const cleanText = (raw) => [...String(raw == null ? "" : raw).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").replace(/[\u200b\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, "")
+  .replace(/\s+/g, " ").trim()].slice(0, MAX_TEXT).join("").trim();
+const recent = new Map();   // player.id -> เวลาที่ส่งล่าสุด (ไม่เกิน BURST ครั้ง)
+const warnedAt = new Map();
+function tooFast(player) {
+  const now = Date.now(), list = (recent.get(player.id) || []).filter((t) => now - t < BURST_MS);
+  const bad = list.length >= BURST || (list.length && now - list[list.length - 1] < GAP_MS);
+  if (!bad) list.push(now);
+  recent.set(player.id, list);
+  if (bad && now - (warnedAt.get(player.id) || 0) > 2000) { warnedAt.set(player.id, now); tell(player, "พิมพ์เร็วไป รอสักครู่แล้วส่งใหม่"); }
+  return bad;
+}
+function speak(player, mode, raw, range) {
+  if (!player) return false;
+  const text = cleanText(raw);
+  const c = choiceOf(player);
+  mode = okMode(mode) ? mode : c.mode;
+  range = okRange(range) ? range : c.range;
+  if (!text) { if (mode !== "say") tell(player, `พิมพ์ข้อความต่อท้ายด้วย เช่น /${mode} โบกมือ`); return false; }
+  if (tooFast(player)) return false;
+  const meters = ranges()[range], who = hearers(player, meters);
+  const line = { mode, name: nameOf(player), text };
+  for (const p of who) send(p, "pkchat:line", line);
+  showLabel(player, mode, text, meters, who);
+  return true;
+}
+function parse(raw) { if (raw && typeof raw === "object") return raw; try { const d = JSON.parse(raw); return d && typeof d === "object" ? d : {}; } catch { return {}; } }
+Events.onClient("pkchat:say", (player, raw) => { const d = parse(raw); speak(player, d.mode, d.text, d.range); });
+Events.onClient("pkchat:pick", (player, raw) => { if (!player) return; const d = parse(raw); setChoice(player, d.mode, d.range); });
+Events.onClient("pkchat:hello", (player) => { if (player) pushConfig(player); });
+// ทางสำรอง: ผู้เล่นที่กล่องใหม่เปิดไม่ขึ้น พิมพ์จากแชทของเกม · มีตัวรับ chatMessage = เซิร์ฟเลิกกระจายข้อความให้ทุกคนเอง
+Events.on("chatMessage", (player, message) => { speak(player, "say", message); });
+
+// ---------------------------------------------------------------------
+// เข้าเกม / ออก
+// ---------------------------------------------------------------------
+Events.on("hmp:character:loaded", (payload) => {
+  const player = payload && (payload.player || (payload.session && payload.session.player));
+  if (!player) return;
+  const ch = payload.character;
+  if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") charId.set(player.id, String(ch.id));
+  picked.delete(player.id);   // เปลี่ยนตัวละคร = ใช้ค่าของตัวละครนั้น
+  pushConfig(player);
+});
+Events.on("playerDisconnect", (player) => {
+  if (!player) return;
+  dropLabel(player.id);
+  for (const m of [charId, picked, recent, warnedAt, pendingCheck]) m.delete(player.id);
+});
+
+// ---------------------------------------------------------------------
+// หน้า "แชท" ในเมนู Home (sixski-admin)
+// ---------------------------------------------------------------------
+const err = (msg) => ({ error: msg });
+function setConfig(input, by) {
+  const c = cleanConfig({ ...config, ...(input || {}) });
+  if (!c.ok) return err(c.msg);
+  Object.assign(config, c.value);
+  save("config");
+  for (const p of onlinePlayers()) pushConfig(p);
+  try { admin() && admin().log("chat", by || null, null, { set: `${ranges().join(" / ")} ม. · ${config.seconds} วินาที · สูง ${config.height}` }); } catch { /* ไม่เป็นไร */ }
+  refreshPage();
+  return `💬 บันทึกแล้ว: ระยะ ${ranges().join(" / ")} ม. · อยู่บนหัว ${config.seconds} วินาที`;
+}
+let adminOk = false;
+function registerWithAdmin(quiet) {
+  const a = admin();
+  if (!a) { adminOk = false; if (!quiet) console.error(`[${RES}] ${HOST} not found! Start ${HOST} first (admin page off).`); return false; }
+  try {
+    a.registerPerms(RES, [[PERM, "ตั้งค่าแชท (ระยะ / เวลาบนหัว)"]], "แชท");
+    adminOk = !!a.registerPage({
+      id: PAGE_ID, name: "แชท", resource: RES,
+      script: `/${RES}/ui/admin-page.js?v=${VERSION}`,
+      show: (p) => can(p),
+      state: () => ({ config: { ...config }, limits: LIMITS, defaults: DEFAULTS, oldChat: oldChatThere() }),
+      act(p, type, data) {
+        if (type !== "save" && type !== "reset") return null;
+        if (!can(p)) return err("คุณไม่มีสิทธิ์ตั้งค่าแชท");
+        return setConfig(type === "reset" ? DEFAULTS : data, p);
+      },
+    });
+  } catch (e) { adminOk = false; console.warn(`[${RES}] register admin page failed: ${e && e.message}`); }
+  return adminOk;
+}
+
+const api = {
+  version: VERSION,
+  modes: () => [...MODES],
+  ranges: () => ranges(),
+  /** ให้ผู้เล่นพูดผ่านสคริปต์: speak(player, "me", "หยิบไม้กายสิทธิ์", 1) · range 0 ใกล้ 1 กลาง 2 ไกล */
+  speak: (player, mode, text, range) => speak(player, mode, text, range),
+};
+try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
+
+// ---------------------------------------------------------------------
+// คำสั่งในแชท: /me /do /ooc (จากแชทของเกม) · /chatcheck
+// ---------------------------------------------------------------------
+const pendingCheck = new Map();
+const yn = (v) => (v ? "✅" : "❌");
+function onCommand(player, message, command) {
+  const cmd = String(command || "").replace(/^\//, "").toLowerCase();
+  if (cmd !== "say" && okMode(cmd)) { speak(player, cmd, String(message || "").replace(/^\s*\/?\S+\s*/, "")); return; }
+  if (cmd !== "chatcheck") return;
+  const c = choiceOf(player), k = keyOf(player);
+  tell(player, `Portkey_Chat v${VERSION} · เมนู Home ${yn(adminOk)} · ตัวละคร ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"}`);
+  tell(player, `โหมด ${c.mode === "say" ? "พูด" : c.mode} · ระยะ ${ranges()[c.range]} ม. · ตอนนี้มีคนในระยะ ${hearers(player, ranges()[c.range]).length - 1} คน`);
+  tell(player, labelError ? `ข้อความบนหัว ❌ ${labelError.slice(0, 120)}` : "ข้อความบนหัว ✅");
+  if (oldChatThere()) tell(player, `⚠ ยังมีแชทเดิม ${OLD_CHAT} อยู่ในเซิร์ฟ ให้แอดมินปิดและย้ายโฟลเดอร์ออก`);
+  pendingCheck.set(player.id, true);
+  send(player, "pkchat:check", {});
+}
+Events.on("chatCommand", onCommand);
+Events.onClient("pkchat:report", (player, raw) => {
+  if (!player || !pendingCheck.delete(player.id)) return;
+  const d = parse(raw);
+  tell(player, `เครื่องคุณ: กล่องแชท ${yn(d.view)} · ปุ่มเปิด ${String(d.key || "-").slice(0, 12).toUpperCase()} · ฟอนต์บนหัว ${yn(d.font)} · แชทเดิมของเกม ${d.native ? "❌ ยังโชว์อยู่" : "✅ ซ่อนแล้ว"}`);
+});
+Events.on("consoleCommand", (cmd) => {
+  if (String(cmd).toLowerCase() !== "pkchat") return;
+  console.log(`[${RES}] v${VERSION} · ranges ${ranges().join("/")} m · ${config.seconds}s over head · admin page ${adminOk ? "ok" : "MISSING"} · label ${labelError ? `ERROR ${labelError}` : "ok"} · old chat ${oldChatThere() ? "STILL THERE" : "gone"}`);
+});
+
+// ---------------------------------------------------------------------
+// เริ่ม / หยุด
+// ---------------------------------------------------------------------
+let started = false, retryTimer = null;
+function stopRetry() { if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
+function startRetry() {
+  stopRetry();
+  let tries = 0;
+  retryTimer = setInterval(() => { tries++; if (registerWithAdmin(tries < 60) || tries >= 60) stopRetry(); }, 2000);
+}
+function startUp() {
+  if (started) return;
+  started = true;
+  registerWithAdmin(true);
+  console.log(`[${RES}] v${VERSION} ready · ranges ${ranges().join("/")} m · admin page ${adminOk ? "ok" : "waiting"} (data: ${DATA_DIR})`);
+  if (oldChatThere()) console.warn(`[${RES}] ${OLD_CHAT} is still in the resources folder: stop it and move the folder out, or two chats will show`);
+  if (!adminOk) startRetry();
+  for (const p of onlinePlayers()) pushConfig(p);
+}
+Events.on("resourceStart", (name) => {
+  if (name === RES) startUp();
+  if (started && name === HOST) setTimeout(() => registerWithAdmin(false), 500);
+});
+setTimeout(startUp, 1500);
+Events.on("resourceStop", (name) => {
+  if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
+  if (name !== RES) return;
+  stopRetry();
+  for (const id of [...labels.keys()]) dropLabel(id);
+  for (const n of Object.keys(files)) if (timers[n]) writeNow(n);
+  try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  started = false;
+});
+
+// ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
+if (typeof module === "object" && module && module.exports) module.exports = { VERSION, DEFAULTS, config, players, labels, wrap, widthOf, cleanText, cleanConfig, choiceOf };

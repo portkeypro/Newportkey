@@ -14,15 +14,21 @@ function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไ�
 function toServer(ev, d) { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch { /* ไม่เป็นไร */ } }
 
 // ---------------------------------------------------------------------
-// เดาว่าช่องแชทเปิดอยู่ไหม (Portkey_THChat เปิดด้วย T / Enter)
+// เดาว่าช่องแชทเปิดอยู่ไหม (แชทแบบเดิมที่เปิดด้วย T / Enter)
 // ---------------------------------------------------------------------
 let chatUntil = 0;
 const chatting = () => Date.now() < chatUntil;
 let otherUi = false;   // resource อื่นเปิดหน้าจอแก้/วางของอยู่ (เช่น วางกระถางของฟาร์ม วางพร็อพ)
 function safeBind(k, h) { try { Key.bind(k, "down", h); } catch { /* ไม่เป็นไร */ } }
-safeBind("t", () => { if (!chatting() && !letter) chatUntil = Date.now() + 20000; });
-safeBind("enter", () => { if (letter) return; chatUntil = chatting() ? 0 : Date.now() + 20000; });
+safeBind("t", () => { if (!ownChat && !chatting() && !letter) chatUntil = Date.now() + 20000; });
+safeBind("enter", () => { if (ownChat || letter) return; chatUntil = chatting() ? 0 : Date.now() + 20000; });
 safeBind("escape", () => { chatUntil = 0; });
+// Portkey_Chat บอกเองว่าช่องพิมพ์เปิด/ปิด (แม่นกว่าเดา) · พอได้ยินครั้งแรกก็เลิกเดาจากปุ่ม
+let ownChat = false;
+try {
+  Events.on("portkey:chatOpen", (v) => { ownChat = true; chatUntil = v === true || v === "true" ? Infinity : 0; });
+  Events.emit("portkey:chatWho");
+} catch { /* ไม่เป็นไร */ }
 try { Events.on("portkey:uiOpen", (raw) => { const v = parse(raw); otherUi = v === true || v === "true" || (v && v.open === true); }); } catch { /* ไม่เป็นไร */ }
 
 // ---------------------------------------------------------------------

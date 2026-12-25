@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.12.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.12.1
 // - v1.12.0 เปิด/ปิดสมุดคาถาด้วยปุ่ม I (เดิม T) · T เหลือแค่แชท
 // - v1.11.0 ช่องคาถาโล่งจนกว่าผู้เล่นจะวางเอง · ที่วางไว้เซิร์ฟจำให้ (เข้าเกม / เกิดใหม่ได้คืน)
 // - v1.10.0 Swift ใช้มานา: แจ้งเซิร์ฟตอนหายตัวแวบ · มานาไม่พอ = ถอด Swift ไว้ก่อน ยังกลิ้งหลบได้
@@ -290,6 +290,10 @@
   const HIDE_MS = 120000;
   let chatHidden = false, hideTimer = null;
   const hasChat = () => typeof Chat !== "undefined" && Chat && has(Chat, "setUIVisible");
+  // v1.12.1 มี Portkey_Chat = แชทของเกมซ่อนถาวร ห้ามเปิดกลับมา (กล่องใหม่ซ่อนเองตอนเปิดสมุด)
+  let ownChat = false;
+  on("portkey:chatOpen", () => { ownChat = true; chatHidden = false; if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; } if (bookBroken) needT(); });
+  function needT() { try { Events.emit("portkey:needT"); } catch (e) { warn("needT", e); } }
   function showChat() {
     if (!chatHidden) return;
     chatHidden = false;
@@ -297,7 +301,7 @@
     try { Chat.setUIVisible(true); } catch (e) { warn("chat show", e); }
   }
   function hideChat() {
-    if (!hasChat()) return;
+    if (ownChat || !hasChat()) return;
     try { if (has(Chat, "isOpen") && Chat.isOpen() && has(Chat, "close")) Chat.close(); } catch (e) { warn("chat close", e); }
     try { Chat.setUIVisible(false); } catch (e) { warn("chat hide", e); return; }
     chatHidden = true;
@@ -329,6 +333,7 @@
     bookClose();
     try { Game.setActionScreenEnabled(true); } catch { /* ไม่มี */ }
     swallowKey(false);
+    if (ownChat) needT();   // คืนปุ่ม T ให้หน้าคาถาของเกม แชทย้ายไป Enter
     notify("เปิดสมุดคาถาไม่ได้ กด T เพื่อใช้หน้าของเกมแทน");
   }
   const keyOf = (name) => { const m = ((policy && policy.barMap) || {})[norm(name)]; return m ? m.key : ""; };
@@ -413,6 +418,7 @@
   const bindKey = (k, fn) => { try { Key.bind(k, "down", fn); return true; } catch { try { Key.bind(k, fn); return true; } catch (e) { warn(`bind ${k}`, e); return false; } } };
   if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey(BOOK_KEY, onBook); bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
 
+  try { Events.emit("portkey:chatWho"); } catch (e) { warn("chatWho", e); }
   toServer("pkskills:hello");
   setInterval(safe("hello again", () => { if (!policy) toServer("pkskills:hello"); }), 5000);   // v1.8.0 ข้อความแรกอาจหายตอนกำลังเข้าเกม
  } catch (e) {

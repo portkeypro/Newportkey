@@ -1,0 +1,43 @@
+// เทสหน้าแชทจริงในเบราว์เซอร์: node test/ui.test.js (ไม่มี playwright = ข้าม) · PKCHAT_SHOT=โฟลเดอร์ = เก็บรูป
+"use strict";
+const assert = require("node:assert"), path = require("node:path");
+let chromium; try { ({ chromium } = require("playwright")); } catch { console.log("skip - no playwright"); process.exit(0); }
+(async () => {
+  const b = await chromium.launch(process.env.PKCHAT_CHROME ? { executablePath: process.env.PKCHAT_CHROME } : {});
+  const p = await b.newPage({ viewport: { width: 420, height: 470 } }); const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+  await p.addInitScript(() => { window.calls = []; window.callEvent = (n, d) => window.calls.push([n, d && JSON.parse(d)]); });
+  await p.clock.install();
+  await p.goto(`file://${path.join(__dirname, "..", "ui", "chat.html")}`);
+  const emit = (n, d) => p.evaluate(([n, d]) => { const e = new CustomEvent(n, { detail: d, bubbles: true }); document.dispatchEvent(e); }, [n, d || {}]);
+  const calls = (n) => p.evaluate((n) => window.calls.filter((c) => c[0] === n).map((c) => c[1]), n);
+  const cls = () => p.evaluate(() => document.getElementById("chat").className);
+  const shot = (n) => process.env.PKCHAT_SHOT && p.screenshot({ path: path.join(process.env.PKCHAT_SHOT, n), omitBackground: true });
+  let n = 0; const ok = (m) => { n++; console.log(`ok - ${m}`); };
+  assert.strictEqual((await calls("c:ready")).length, 1);
+  await emit("c:config", { mode: "say", range: 1, ranges: [1.5, 10, 20] });
+  await emit("c:line", { mode: "say", name: "sixski666", text: "สวัสดี ไปร้านป้าแมวกันไหม" });
+  await emit("c:line", { mode: "do", name: "sixski666", text: "ลมหนาวพัดผ่านหน้าร้าน" });
+  await emit("c:line", { mode: "me", name: "nxcoko", text: "หยิบไม้กายสิทธิ์ขึ้นมา <img src=x onerror=alert(1)>" });
+  await emit("c:line", { mode: "sys", name: "📢 ประกาศ", text: "ปิดเซิร์ฟ 5 นาที", color: 0xfacc15ff });
+  assert.strictEqual(await p.locator(".l").count(), 4); assert.strictEqual(await p.locator("#log img").count(), 0);
+  assert.match(await p.locator(".l").nth(2).innerText(), /me nxcoko/);
+  assert.strictEqual(await p.locator(".l").nth(3).locator("b").evaluate((e) => getComputedStyle(e).color), "rgb(250, 204, 21)"); ok("แสดงข้อความ 4 แบบ · HTML ไม่ทำงาน · สีประกาศ");
+  await shot("play.png");
+  await p.clock.runFor(10500); assert.match(await cls(), /idle/); await emit("c:line", { mode: "ooc", name: "a", text: "b" }); assert.doesNotMatch(await cls(), /idle/); ok("จางเองหลัง 10 วินาที ข้อความใหม่กลับมา");
+  await emit("c:open"); assert.strictEqual((await calls("c:opened")).length, 1);
+  await p.keyboard.insertText("ะ"); assert.strictEqual(await p.inputValue("#in"), ""); await p.keyboard.press("t"); assert.strictEqual(await p.inputValue("#in"), "");
+  await p.clock.runFor(300); await p.keyboard.type("test"); assert.strictEqual(await p.inputValue("#in"), "test"); ok("ตัวอักษรของปุ่มเปิดไม่ติดมา พิมพ์ t ต่อได้");
+  await p.clock.runFor(11000); assert.doesNotMatch(await cls(), /idle/);
+  await p.click("[data-mode=me]"); await p.click("[data-range='2']"); assert.deepStrictEqual((await calls("c:pick")).pop(), { mode: "me", range: 2 });
+  assert.strictEqual(await p.evaluate(() => document.activeElement.id), "in"); await p.keyboard.type("!"); await shot("open.png");
+  assert.ok(await p.evaluate(() => document.getElementById("bar").getBoundingClientRect().bottom <= innerHeight && document.getElementById("chat").getBoundingClientRect().right <= innerWidth));
+  await p.keyboard.press("Enter"); assert.deepStrictEqual((await calls("c:send")).pop(), { text: "test!", mode: "me", range: 2 }); ok("กดปุ่มโหมด/ระยะแล้วพิมพ์ต่อได้ · Enter ส่ง");
+  await emit("c:closed"); await emit("c:open"); assert.strictEqual(await p.inputValue("#in"), ""); await p.keyboard.press("Enter"); await p.keyboard.press("Escape"); assert.strictEqual((await calls("c:close")).length, 2); ok("Enter ว่าง / Esc = ปิด");
+  for (let i = 0; i < 130; i++) await emit("c:line", { mode: "say", name: "a", text: `บรรทัด ${i}` });
+  const s = () => p.evaluate(() => { const l = document.getElementById("log"); return { n: l.children.length, gap: l.scrollHeight - l.scrollTop - l.clientHeight, bar: document.getElementById("bar").getBoundingClientRect().bottom, h: innerHeight }; });
+  let r = await s(); assert.strictEqual(r.n, 100); assert.ok(r.gap < 3); assert.ok(r.bar <= r.h, "ปุ่มไม่ตกขอบ");
+  await p.evaluate(() => { document.getElementById("log").scrollTop = 0; }); await emit("c:line", { mode: "say", name: "a", text: "new" }); r = await s(); assert.ok(r.gap > 100); ok("เก็บ 100 บรรทัด เลื่อนอ่านเก่าได้ไม่โดนดึงลง");
+  await emit("c:closed"); r = await s(); assert.ok(r.gap < 3); await emit("c:hide", { hide: true }); assert.ok(!(await p.isVisible("#log"))); await emit("c:hide", { hide: false }); assert.ok(await p.isVisible("#log")); ok("ซ่อน / แสดง");
+  assert.deepStrictEqual([errs, await calls("c:error")], [[], []]);
+  await b.close(); console.log(`${n} passed`);
+})().catch((e) => { console.error(e); process.exit(1); });
