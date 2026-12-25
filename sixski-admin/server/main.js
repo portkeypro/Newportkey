@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.14.1";
+const VERSION = "1.15.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์

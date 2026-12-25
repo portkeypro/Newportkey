@@ -60,8 +60,8 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v2.10.0 ready")));
-  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
+  assert.ok(w.logs.some((l) => l.includes("v3.0.0 ready")));
+  assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
 test("hello sends conf, layout and full state from every source", () => {
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "2.10.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.0.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -206,7 +206,7 @@ test("data is keyed by character, not server id, and survives restart", () => {
   const a = w.addPlayer(makePlayer(5, "accX", "Ginny"));
   const b = w.addPlayer(makePlayer(6, "accX", "Fred"));
   w.api().setMana(a, 40);
-  w.client("sxhud:layout", a, { layout: { pos: { hp: { x: 0.1, y: 0.2 } }, sz: { hp: 150 }, scale: 30 } });
+  w.client("sxhud:layout", a, { look: "cloth", layout: { pos: { hp: { x: 0.1, y: 0.2 } }, sz: { hp: 150 }, scale: 30 } });
   assert.strictEqual(w.api().getMana(b), 100, "other character on same account untouched");
   w.stop(); // บันทึกทันที
   const saved = JSON.parse(fs.readFileSync(path.join(dir, "players.json"), "utf8"));
@@ -215,7 +215,7 @@ test("data is keyed by character, not server id, and survives restart", () => {
   const a2 = w2.addPlayer(makePlayer(99, "accX", "Ginny")); // id ใหม่หลังเข้าเซิร์ฟใหม่
   assert.strictEqual(w2.api().getMana(a2), 40);
   w2.client("sxhud:hello", a2);
-  const l = a2.last("sxhud:layout");
+  const l = a2.last("sxhud:layout").looks.cloth;
   assert.deepStrictEqual(l.pos.hp, { x: 0.1, y: 0.2 });
   assert.strictEqual(l.sz.hp, 150); assert.strictEqual(l.scale, 30);
 });
@@ -223,35 +223,37 @@ test("data is keyed by character, not server id, and survives restart", () => {
 test("layout is cleaned and reset works", () => {
   const w = makeWorld(tmp());
   const p = w.addPlayer(makePlayer(1, "a", "Cho"));
-  w.client("sxhud:layout", p, { layout: { pos: { hp: { x: 9, y: -9 }, bogus: { x: 1, y: 1 } }, sz: { hp: 9999 }, scale: 0 } });
-  const l = p.last("sxhud:layout");
+  const save = (look, layout) => w.client("sxhud:layout", p, { look, layout });
+  save("cloth", { pos: { hp: { x: 9, y: -9 }, bogus: { x: 1, y: 1 } }, sz: { hp: 9999 }, len: { hp: 9999, food: 10, logo: 200, exp: 90 }, scale: 0 });
+  const all = p.last("sxhud:layout"), l = all.looks.cloth;
+  assert.strictEqual(all.v, 4); assert.strictEqual(all.looks.flame, undefined, "the other look keeps its default");
   assert.deepStrictEqual(l.pos.hp, { x: 1.5, y: -0.5 });
   assert.strictEqual(l.pos.bogus, undefined);
-  assert.strictEqual(l.sz.hp, 300); assert.strictEqual(l.scale, 10);
-  assert.strictEqual(l.v, undefined, "old layout has no v");
-  w.client("sxhud:layout", p, { layout: { v: 2, len: { exp: 81 } } });
-  assert.strictEqual(p.last("sxhud:layout").v, undefined, "v2 (horizontal bars) layout is not kept as v3");
-  w.client("sxhud:layout", p, { layout: { v: 3, len: { hp: 9999, food: 10, logo: 200, exp: 9999 }, flip: { hp: true } } });
-  const l2 = p.last("sxhud:layout");
-  assert.strictEqual(l2.v, 3);
-  assert.deepStrictEqual(l2.len, { exp: 400 }, "only EXP has a length");
-  assert.strictEqual(l2.flip, undefined, "vials have no flip");
-  w.client("sxhud:layout", p, { reset: true });
+  assert.strictEqual(l.sz.hp, 300); assert.strictEqual(l.scale, 30);
+  assert.deepStrictEqual(l.len, { hp: 250, food: 40, exp: 90 }, "bars have a length, the logo does not");
+  save("flame", { pos: { hp: { x: 0.3, y: 0.3 } } });
+  assert.deepStrictEqual(Object.keys(p.last("sxhud:layout").looks).sort(), ["cloth", "flame"], "each look keeps its own layout");
+  w.client("sxhud:layout", p, { look: "cloth", reset: true });
+  assert.deepStrictEqual(Object.keys(p.last("sxhud:layout").looks), ["flame"], "reset forgets only this look");
+  w.client("sxhud:layout", p, { look: "flame", reset: true });
   assert.strictEqual(p.last("sxhud:layout"), null);
-  w.client("sxhud:layout", p, { layout: "junk" });
+  save("cloth", "junk");
+  assert.strictEqual(p.last("sxhud:layout"), null);
+  save("constructor", { pos: {} });
+  assert.ok(w.errors.some((e) => e.includes("unknown look")));
   assert.ok(w.errors.some((e) => e.includes("bad layout")), "bad layout logged");
 });
 
-test("v2.4.0 vial label size: default 200%, clamped 100-300, kept, sent, in /checkhud", () => {
+test("bar name size: default 100%, clamped 50-300, kept, sent, in /checkhud", () => {
   const dir = tmp();
   const w = makeWorld(dir);
-  assert.strictEqual(w.api().getConfig().hud.labelPct, 200);
+  assert.strictEqual(w.api().getConfig().hud.labelPct, 100);
   w.api().setConfig({ hud: { labelPct: 999 } });
   assert.strictEqual(w.api().getConfig().hud.labelPct, 300, "max 300");
   w.api().setConfig({ hud: { labelPct: 10 } });
-  assert.strictEqual(w.api().getConfig().hud.labelPct, 100, "min 100");
+  assert.strictEqual(w.api().getConfig().hud.labelPct, 50, "min 50");
   w.api().setConfig({ hud: { labelPct: 150 } });
-  assert.strictEqual(w.api().getConfig().hud.scale, 70, "other hud keys kept");
+  assert.strictEqual(w.api().getConfig().hud.scale, 100, "other hud keys kept");
   w.stop();
   const w2 = makeWorld(dir);
   assert.strictEqual(w2.api().getConfig().hud.labelPct, 150, "kept after restart");
@@ -260,10 +262,10 @@ test("v2.4.0 vial label size: default 200%, clamped 100-300, kept, sent, in /che
   assert.strictEqual(p.last("sxhud:conf").hud.labelPct, 150, "sent on join");
 });
 
-test("default HUD size is 70% and an admin-set size survives a restart", () => {
+test("default HUD size is 100% and an admin-set size survives a restart", () => {
   const dir = tmp();
   const w = makeWorld(dir);
-  assert.strictEqual(w.api().getConfig().hud.scale, 70, "new server starts at 70%");
+  assert.strictEqual(w.api().getConfig().hud.scale, 100, "new server starts at 100%");
   w.api().setConfig({ hud: { scale: 85 } });
   w.stop();
   const w2 = makeWorld(dir);
@@ -312,9 +314,9 @@ test("v2.5.0 hotbar: bag slots go to the HUD, /checkhotbar lists them, layout ke
   w.command(p, "checkhotbar");
   assert.ok(p.chat.some((l) => l.includes("Slot 1 [numpad1]: item x3 - ready in 2s")), p.chat.join("\n"));
   assert.ok(p.chat.some((l) => l.includes("Slot 2 [numpad2]: empty")));
-  w.client("sxhud:layout", p, { layout: { v: 3, pos: { hot: { x: 0.5, y: 0.9 } }, sz: { hot: 120 }, len: {}, scale: 26 } });
-  assert.deepStrictEqual(p.last("sxhud:layout").pos.hot, { x: 0.5, y: 0.9 });
-  assert.strictEqual(p.last("sxhud:layout").sz.hot, 120);
+  w.client("sxhud:layout", p, { look: "cloth", layout: { pos: { hot: { x: 0.5, y: 0.9 } }, sz: { hot: 120 }, len: {}, scale: 100 } });
+  assert.deepStrictEqual(p.last("sxhud:layout").looks.cloth.pos.hot, { x: 0.5, y: 0.9 });
+  assert.strictEqual(p.last("sxhud:layout").looks.cloth.sz.hot, 120);
   const w2 = makeWorld(tmp());
   const q = w2.addPlayer(makePlayer(4, "acc2", "Ron"));
   w2.client("sxhud:hello", q);
@@ -333,8 +335,8 @@ test("max level is flagged so the HUD shows MAX", () => {
 test("ID and Lv tags keep their own position and size in the layout", () => {
   const w = makeWorld(tmp());
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
-  w.client("sxhud:layout", p, { layout: { v: 3, pos: { idtag: { x: 0.1, y: 0.9 }, lvtag: { x: 0.3, y: 0.95 } }, sz: { idtag: 150, lvtag: 9999 } } });
-  const l = p.last("sxhud:layout");
+  w.client("sxhud:layout", p, { look: "cloth", layout: { pos: { idtag: { x: 0.1, y: 0.9 }, lvtag: { x: 0.3, y: 0.95 } }, sz: { idtag: 150, lvtag: 9999 } } });
+  const l = p.last("sxhud:layout").looks.cloth;
   assert.deepStrictEqual(l.pos.idtag, { x: 0.1, y: 0.9 }); assert.deepStrictEqual(l.pos.lvtag, { x: 0.3, y: 0.95 });
   assert.strictEqual(l.sz.idtag, 150); assert.strictEqual(l.sz.lvtag, 300);
 });
@@ -389,26 +391,26 @@ test("/hudsetdefault: admin layout becomes everyone's default, survives restart,
   const apis = { "sixski-admin": { can: (p, perm) => allow && perm === "needsCfg" } };
   const w = makeWorld(dir, { apis });
   const admin = w.addPlayer(makePlayer(1, "a1", "Admin")), other = w.addPlayer(makePlayer(2, "a2", "Ron")), own = w.addPlayer(makePlayer(3, "a3", "Mine"));
-  w.client("sxhud:layout", own, { layout: { v: 3, pos: { hp: { x: 0.5, y: 0.5 } } } });
-  const lay = { v: 3, pos: { hp: { x: 0.2, y: 0.8 }, idtag: { x: 0.01, y: 0.01 } }, sz: { lvtag: 120 }, len: { exp: 90 }, scale: 30 };
+  w.client("sxhud:layout", own, { look: "cloth", layout: { pos: { hp: { x: 0.5, y: 0.5 } } } });
+  const lay = { pos: { hp: { x: 0.2, y: 0.8 }, idtag: { x: 0.01, y: 0.01 } }, sz: { lvtag: 120 }, len: { exp: 90 }, scale: 30 };
   w.command(admin, "hudsetdefault");
   assert.ok(/No permission/.test(admin.chat.pop()), "non-admin refused");
   assert.strictEqual(w.api().getConfig().defLayout, null);
   allow = true;
   w.command(admin, "hudsetdefault");
   assert.ok(/no saved layout/.test(admin.chat.pop()), "needs a saved layout first");
-  w.client("sxhud:layout", admin, { layout: lay });
+  w.client("sxhud:layout", admin, { look: "cloth", layout: lay });
   w.command(admin, "hudsetdefault");
   assert.ok(/default layout for everyone/.test(admin.chat.pop()));
-  assert.deepStrictEqual(other.last("sxhud:layout").pos.hp, { x: 0.2, y: 0.8 }, "online player without own layout gets it now");
-  assert.deepStrictEqual(own.last("sxhud:layout").pos.hp, { x: 0.5, y: 0.5 }, "own layout kept");
+  assert.deepStrictEqual(other.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.2, y: 0.8 }, "online player without own layout gets it now");
+  assert.deepStrictEqual(own.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.5, y: 0.5 }, "own layout kept");
   w.command(own, "hudreset");
-  assert.deepStrictEqual(own.last("sxhud:layout").pos.hp, { x: 0.2, y: 0.8 }, "/hudreset falls back to the server default");
+  assert.deepStrictEqual(own.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.2, y: 0.8 }, "/hudreset falls back to the server default");
   w.flush();
   const w2 = makeWorld(dir, { apis });
   const late = w2.addPlayer(makePlayer(4, "a4", "Late"));
   w2.client("sxhud:hello", late);
-  assert.strictEqual(late.last("sxhud:layout").sz.lvtag, 120, "survives restart");
+  assert.strictEqual(late.last("sxhud:layout").looks.cloth.sz.lvtag, 120, "survives restart");
   w2.api().setConfig({ hud: { scale: 80 } });
   assert.ok(w2.api().getConfig().defLayout, "other settings keep it");
   w2.api().setConfig({ defLayout: null });
@@ -422,24 +424,24 @@ test("v2.5.1 lock: everyone gets the admin layout, players cannot change it, adm
   const apis = { "sixski-admin": { can: (p, perm) => perm === "needsCfg" && admins.has(p.id) } };
   const w = makeWorld(dir, { apis });
   const admin = w.addPlayer(makePlayer(1, "a1", "Admin")), ron = w.addPlayer(makePlayer(2, "a2", "Ron"));
-  w.client("sxhud:layout", ron, { layout: { v: 3, pos: { hp: { x: 0.5, y: 0.5 } } } });
+  w.client("sxhud:layout", ron, { look: "cloth", layout: { pos: { hp: { x: 0.5, y: 0.5 } } } });
   const r0 = w.api().setConfig({ defLayoutFrom: "me" }, admin);
   assert.strictEqual(r0.ok, false); assert.ok(/hudedit/.test(r0.error), "admin without a layout is told how");
-  w.client("sxhud:layout", admin, { layout: { v: 3, pos: { hp: { x: 0.1, y: 0.9 } }, sz: { hot: 80 } } });
+  w.client("sxhud:layout", admin, { look: "cloth", layout: { pos: { hp: { x: 0.1, y: 0.9 } }, sz: { hot: 80 } } });
   assert.strictEqual(w.api().setConfig({ defLayoutFrom: "me" }, admin).ok, true);
-  assert.deepStrictEqual(w.api().getConfig().defLayout.pos.hp, { x: 0.1, y: 0.9 }, "admin menu button sets the default");
-  assert.deepStrictEqual(ron.last("sxhud:layout").pos.hp, { x: 0.5, y: 0.5 }, "not locked yet: own layout kept");
+  assert.deepStrictEqual(w.api().getConfig().defLayout.looks.cloth.pos.hp, { x: 0.1, y: 0.9 }, "admin menu button sets the default");
+  assert.deepStrictEqual(ron.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.5, y: 0.5 }, "not locked yet: own layout kept");
   assert.strictEqual(w.api().setConfig({ lockLayout: true }).ok, true);
-  assert.deepStrictEqual(ron.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 }, "locked: pushed the admin layout now");
-  assert.deepStrictEqual(admin.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 }, "admin sees own layout");
+  assert.deepStrictEqual(ron.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.1, y: 0.9 }, "locked: pushed the admin layout now");
+  assert.deepStrictEqual(admin.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.1, y: 0.9 }, "admin sees own layout");
   const before = ron.emitted.length;
   w.command(ron, "hudedit");
   assert.ok(/locked by admin/.test(ron.chat.pop()), "/hudedit refused");
   assert.ok(!ron.emitted.slice(before).some(([e]) => e === "sxhud:edit"), "edit mode not opened");
   w.command(ron, "hudreset");
   assert.ok(/locked by admin/.test(ron.chat.pop()), "/hudreset refused");
-  w.client("sxhud:layout", ron, { layout: { v: 3, pos: { hp: { x: 0.7, y: 0.7 } } } });
-  assert.deepStrictEqual(ron.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 }, "change refused, admin layout sent back");
+  w.client("sxhud:layout", ron, { look: "cloth", layout: { pos: { hp: { x: 0.7, y: 0.7 } } } });
+  assert.deepStrictEqual(ron.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.1, y: 0.9 }, "change refused, admin layout sent back");
   assert.ok(w.errors.some((e) => e.includes("refused: layout is locked")), "logged");
   w.command(admin, "hudedit");
   assert.ok(admin.last("sxhud:edit").on, "admin can still edit");
@@ -454,9 +456,9 @@ test("v2.5.1 lock: everyone gets the admin layout, players cannot change it, adm
   const ron2 = w2.addPlayer(makePlayer(2, "a2", "Ron"));
   w2.client("sxhud:hello", ron2);
   assert.strictEqual(w2.api().getConfig().lockLayout, true, "lock survives restart");
-  assert.deepStrictEqual(ron2.last("sxhud:layout").pos.hp, { x: 0.1, y: 0.9 });
+  assert.deepStrictEqual(ron2.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.1, y: 0.9 });
   w2.api().setConfig({ lockLayout: false });
-  assert.deepStrictEqual(ron2.last("sxhud:layout").pos.hp, { x: 0.5, y: 0.5 }, "unlock: own layout comes back (never deleted)");
+  assert.deepStrictEqual(ron2.last("sxhud:layout").looks.cloth.pos.hp, { x: 0.5, y: 0.5 }, "unlock: own layout comes back (never deleted)");
 });
 
 test("/hudsetdefault without sixski-admin says why", () => {
@@ -1043,11 +1045,54 @@ test("v2.9.2 /checkhud shows real HUD size = /hudedit x admin", () => {
   const w = makeWorld(tmp());
   const p = w.addPlayer(makePlayer(5, "acc5", "Ginny"));
   w.api().setConfig({ hud: { scale: 110 } });
-  w.client("sxhud:layout", p, { layout: { v: 3, pos: {}, sz: {}, scale: 24 } });
+  w.client("sxhud:layout", p, { look: "cloth", layout: { pos: {}, sz: {}, scale: 92 } });
   w.command(p, "checkhud");
   const line = p.chat.find((l) => l.includes("HUD size on screen"));
   assert.ok(line, p.chat.join("\n"));
   assert.match(line, /101% = layout 92% \(\/hudedit\) x admin 110%/);
+});
+
+test("v3.0.0 updating from the glass vials: size, name size, position and old layouts start over once; the rest is kept", () => {
+  const dir = tmp(), f = path.join(dir, "config.json");
+  fs.writeFileSync(f, JSON.stringify({ costV: 1, mana: { max: 200, defaultCost: 7 }, hud: { pos: "br", scale: 70, labelPct: 200, showId: false, hotFadeSec: 9 }, lockLayout: true, defLayout: { v: 3, pos: { hp: { x: 0.2, y: 0.2 } } } }));
+  fs.writeFileSync(path.join(dir, "players.json"), JSON.stringify({ "acc|Luna": { mana: 55, layout: { v: 3, pos: { hp: { x: 0.4, y: 0.4 } } } } }));
+  const w = makeWorld(dir), c = w.api().getConfig();
+  assert.deepStrictEqual([c.hud.pos, c.hud.scale, c.hud.labelPct, c.hud.look, c.hud.sway], ["bl", 100, 100, "cloth", true]);
+  assert.deepStrictEqual([c.hud.showId, c.hud.hotFadeSec, c.mana.max, c.mana.defaultCost, c.lockLayout, c.defLayout], [false, 9, 200, 7, true, null], "other settings kept");
+  const p = w.addPlayer(makePlayer(3, "acc", "Luna")); w.client("sxhud:hello", p);
+  assert.strictEqual(p.last("sxhud:layout"), null, "vial layout not used"); assert.strictEqual(w.api().getMana(p), 55, "mana kept");
+  w.api().setConfig({ hud: { scale: 70, pos: "br" } }); w.stop();
+  assert.deepStrictEqual([makeWorld(dir).api().getConfig().hud.scale, makeWorld(dir).api().getConfig().hud.pos], [70, "br"], "only once: admin values after that survive");
+});
+
+test("v3.0.0 look and motion: admin switches everyone at once, bad values refused, /hudsway is per character", () => {
+  const dir = tmp(), w = makeWorld(dir);
+  const a = w.addPlayer(makePlayer(1, "a", "Ron")), b = w.addPlayer(makePlayer(2, "b", "Cho"));
+  w.client("sxhud:hello", a); w.client("sxhud:hello", b);
+  w.api().setConfig({ hud: { look: "flame", swayAmp: 999, swaySpeed: 1 } });
+  for (const p of [a, b]) { const h = p.last("sxhud:conf").hud; assert.deepStrictEqual([h.look, h.swayAmp, h.swaySpeed, h.sway], ["flame", 250, 20, true], "pushed now"); }
+  w.api().setConfig({ hud: { look: "nope" } }); assert.strictEqual(w.api().getConfig().hud.look, "cloth");
+  w.command(a, "hudsway");
+  assert.strictEqual(a.last("sxhud:conf").hud.sway, false); assert.strictEqual(b.last("sxhud:conf").hud.sway, true);
+  assert.strictEqual(w.api().getConfig().hud.sway, true, "server setting untouched");
+  w.command(a, "checkhud"); assert.ok(a.chat.some((l) => /HUD look: 1 \(cloth logo\)/.test(l)) && a.chat.some((l) => /HUD motion: OFF for you/.test(l)), a.chat.join("|"));
+  w.stop();
+  const w2 = makeWorld(dir), a2 = w2.addPlayer(makePlayer(77, "a", "Ron")); w2.client("sxhud:hello", a2);
+  assert.strictEqual(a2.last("sxhud:conf").hud.sway, false, "remembered by character");
+  w2.command(a2, "hudsway"); assert.strictEqual(a2.last("sxhud:conf").hud.sway, true);
+  w2.api().setConfig({ hud: { sway: false } }); assert.strictEqual(a2.last("sxhud:conf").hud.sway, false, "admin off = off for everyone");
+});
+
+test("v3.0.0 /hudsetdefault on one look keeps the admin layout of the other look", () => {
+  const w = makeWorld(tmp(), { apis: { "sixski-admin": { can: () => true, sidOf: () => 1 } } });
+  const p = w.addPlayer(makePlayer(1, "a", "Ron"));
+  w.client("sxhud:layout", p, { look: "cloth", layout: { pos: { hp: { x: 0.1, y: 0.1 } } } });
+  assert.strictEqual(w.api().setConfig({ defLayoutFrom: "me" }, p).ok, true);
+  w.client("sxhud:layout", p, { look: "cloth", reset: true });
+  w.client("sxhud:layout", p, { look: "flame", layout: { pos: { hp: { x: 0.2, y: 0.2 } } } });
+  assert.strictEqual(w.api().setConfig({ defLayoutFrom: "me" }, p).ok, true);
+  const d = w.api().getConfig().defLayout.looks;
+  assert.deepStrictEqual([d.cloth.pos.hp.x, d.flame.pos.hp.x], [0.1, 0.2]);
 });
 
 for (const [name, fn] of tests) {

@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v2.10.0 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.0.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -7,6 +7,7 @@
 // - API ให้ sixski-admin: getConfig() / setConfig(patch) (หน้า "มานา / HUD" เดิม)
 // - v2.3.4 แอดมินชุบคนที่สลบ: ลุก เลือดเต็ม อาหาร/น้ำ ทันที (ไม่รอ 3 วิ) · หลังฟื้น 10 วิ ระบบหิวไม่ลดเลือด/ไม่ทำให้สลบซ้ำ
 // - v2.3.0 หิว/กระหาย: อาหารหรือน้ำหมด = เลือดลดทีละนิด · เลือดหมด = ล้มลง (ragdoll) รอ 5 นาที แล้วฟื้นที่โรงพยาบาล (/sethospital)
+// - v3.0.0 หลอดนอน 2 แบบ (cloth = ผ้าพลิ้ว · flame = ตราเปลวไฟ) แอดมินเลือกให้ทุกคน · แต่ละแบบจำจัดวางแยกกัน · /hudsway ปิดความพลิ้วเฉพาะตัวเอง
 // ข้อมูล: data\sixski-hud\ (config.json, players.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้าพัง จะเขียน log ใน console แทนการหยุดทำงาน
 // =====================================================================
@@ -14,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "2.10.0";
+const VERSION = "3.0.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -38,7 +39,7 @@ function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true
 
 const DEFAULT_CONFIG = {
   mana: { max: 100, regen: 1, defaultCost: 1, costs: {}, block: true, unblockAt: 10 },
-  hud: { pos: "bl", x: 50, y: 100, scale: 70, labelPct: 200, hotFadeSec: 5, showId: true, hideAllNative: true, hideNativeHealth: true },
+  hud: { look: "cloth", sway: true, swayAmp: 100, swaySpeed: 100, showLabel: true, pos: "bl", x: 50, y: 100, scale: 100, labelPct: 100, hotFadeSec: 5, showId: true, hideAllNative: true, hideNativeHealth: true },
   knownSpells: [],
   // v2.3.0 หิว/กระหาย · hospital = จุดฟื้น (ตั้งในเกมด้วย /sethospital) · null = ฟื้นตรงที่ล้ม
   // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
@@ -47,6 +48,8 @@ const DEFAULT_CONFIG = {
   starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, deathDown: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+const LOOKS = ["cloth", "flame"]; // v3.0.0 แบบ UI
+const LAYOUT_V = 4; // จัดวางของหลอดนอน v3.0.0: { v: 4, looks: { cloth: {...}, flame: {...} } } · ของหลอดแก้ว (v3) ใช้ไม่ได้
 const POS = ["bl", "tl", "br", "bc", "custom"];
 function cleanConfig(c) {
   const m = (c && c.mana) || {}, u = (c && c.hud) || {}, D = DEFAULT_CONFIG;
@@ -58,8 +61,11 @@ function cleanConfig(c) {
       costs, block: typeof m.block === "boolean" ? m.block : D.mana.block, unblockAt: num(m.unblockAt, 1, 100000, D.mana.unblockAt),
     },
     hud: {
+      look: LOOKS.includes(u.look) ? u.look : D.hud.look, sway: typeof u.sway === "boolean" ? u.sway : D.hud.sway,
+      showLabel: typeof u.showLabel === "boolean" ? u.showLabel : D.hud.showLabel, // ชื่อเหนือหลอด
+      swayAmp: num(u.swayAmp, 20, 250, D.hud.swayAmp), swaySpeed: num(u.swaySpeed, 20, 250, D.hud.swaySpeed),
       pos: POS.includes(u.pos) ? u.pos : D.hud.pos, x: num(u.x, 0, 100, D.hud.x), y: num(u.y, 0, 100, D.hud.y), scale: num(u.scale, 30, 300, D.hud.scale),
-      labelPct: num(u.labelPct, 100, 300, D.hud.labelPct), // v2.4.0 ขนาดชื่อใต้หลอด (%)
+      labelPct: num(u.labelPct, 50, 300, D.hud.labelPct), // ขนาดชื่อเหนือหลอด (%)
       hotFadeSec: num(u.hotFadeSec, 0, 600, D.hud.hotFadeSec), // v2.5.2 แถบช่องลัดจางหายหลังใช้กี่วินาที · 0 = โชว์ตลอด
       showId: typeof u.showId === "boolean" ? u.showId : D.hud.showId,
       // v2.2.1: ซ่อน UI เกมทั้งหมดเสมอ ไม่มีสวิตช์ (ค่าเดิมในไฟล์ตั้งค่าไม่มีผล) · คีย์ยังส่งให้หน้าแอดมินรุ่นเก่าอ่านได้
@@ -70,9 +76,10 @@ function cleanConfig(c) {
     regen: cleanRegen(c && c.regen),
     knownSpells: Array.isArray(c && c.knownSpells) ? c.knownSpells.map((s) => String(s).slice(0, 160)).filter(Boolean).slice(0, 300) : [],
     // v2.2.6: ค่าจัดวางเริ่มต้นของทุกคน (ตั้งด้วย /hudsetdefault) · null = ใช้ค่าเริ่มต้นของโค้ด
-    defLayout: c && c.defLayout && c.defLayout.v === 3 ? cleanLayout(c.defLayout) : null,
+    defLayout: cleanLayouts(c && c.defLayout),
     // v2.5.1 ล็อก: ทุกคนเห็นจัดวางของแอดมิน (defLayout) เสมอ · แบบที่ผู้เล่นจัดเองเก็บไว้แต่ไม่ใช้ · แอดมินยังเห็นแบบของตัวเองเพื่อจัดต่อ
     lockLayout: !!(c && c.lockLayout === true),
+    hudV: 3, // v3.0.0 คืนขนาด / ขนาดชื่อ / ตำแหน่ง ของหลอดแก้วเป็นค่ากลางแล้ว (ทำครั้งเดียว)
     costV: 1, // v2.10.0 ย้ายค่ากลางการร่ายเป็น 1 แล้ว (ทำครั้งเดียว)
   };
 }
@@ -100,8 +107,12 @@ function cleanStarve(v) {
 const rawConfig = readJson(FILES.config, DEFAULT_CONFIG);
 let config = cleanConfig(rawConfig);
 // v2.10.0 ร่ายคาถาทุกอันใช้ 1 มานา: เปลี่ยนค่ากลางเดิมในไฟล์ครั้งเดียว · คาถาที่ตั้งแยกไว้คงเดิม · หลังจากนี้แอดมินปรับได้ตามปกติ
-if (fs.existsSync(FILES.config) && rawConfig !== DEFAULT_CONFIG && !(rawConfig && rawConfig.costV)) {
-  config.mana.defaultCost = DEFAULT_CONFIG.mana.defaultCost;
+const hadConfig = fs.existsSync(FILES.config) && rawConfig !== DEFAULT_CONFIG;
+const oldCost = hadConfig && !(rawConfig && rawConfig.costV), oldHud = hadConfig && !(rawConfig && rawConfig.hudV);
+if (oldCost || oldHud) {
+  if (oldCost) config.mana.defaultCost = DEFAULT_CONFIG.mana.defaultCost;
+  // v3.0.0 ขนาด ขนาดชื่อ และตำแหน่งเดิมตั้งไว้สำหรับหลอดแก้ว ใช้กับหลอดนอนแล้วเพี้ยน → เริ่มที่ค่ากลางครั้งเดียว หลังจากนี้แอดมินปรับได้ตามปกติ
+  if (oldHud) { const D = DEFAULT_CONFIG.hud; Object.assign(config.hud, { pos: D.pos, x: D.x, y: D.y, scale: D.scale, labelPct: D.labelPct }); console.log(`[${RES}] new HUD bars: size, label size and position start from the new defaults (old glass-vial layouts are not used)`); }
   try { writeJson(FILES.config, config); } catch (e) { console.error(`[${RES}] save config failed: ${e.message}`); }
 }
 // v2.4.1 ผลการบันทึกค่าตั้ง (ดูใน /checkhud) · ค่าจากเมนูแอดมินเขียนลงไฟล์ทันที ไม่รอ
@@ -239,7 +250,8 @@ function stateOf(p) {
     down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "",
   };
 }
-function confView() { return { version: VERSION, hud: config.hud }; }
+// v3.0.0 /hudsway: คนที่เครื่องไม่แรงปิดความพลิ้วเฉพาะตัวเองได้ (จำกับตัวละคร)
+function confView(p) { return { version: VERSION, hud: { ...config.hud, sway: config.hud.sway && !rec(p).swayOff } }; }
 
 const lastSent = new Map(); // player.id → json (ส่งเฉพาะตอนค่าเปลี่ยน)
 function pushState(p, force) {
@@ -248,19 +260,28 @@ function pushState(p, force) {
   lastSent.set(p.id, js);
   try { p.emit("sxhud:state", js); } catch (e) { warnOnce("emit:state", `send state failed: ${e && e.message}`); }
 }
-function pushConf(p) { send(p, "sxhud:conf", confView()); }
+function pushConf(p) { send(p, "sxhud:conf", confView(p)); }
 function canCfg(p) { // เช็กสิทธิ์แบบเงียบ (ไม่ส่งแชต) ใช้ตอนเลือกจัดวาง
   const a = api("sixski-admin", "can");
   try { return !!(a && a.can(p, "needsCfg")); } catch (e) { console.error(`[${RES}] sixski-admin can failed: ${e && e.message}`); return false; }
 }
+// จัดวางของแต่ละแบบ (look) เลือกแยกกัน: ของผู้เล่น → ของแอดมิน → ค่าของโค้ด
+const lookOf = (l, look) => (l && l.v === LAYOUT_V && l.looks && l.looks[look]) || null;
 function layoutOf(p) {
-  const own = rec(p).layout;
-  if (config.lockLayout && !canCfg(p)) return config.defLayout || null;
-  return own || config.defLayout || null;
+  const own = config.lockLayout && !canCfg(p) ? null : rec(p).layout, looks = {};
+  for (const k of LOOKS) { const l = lookOf(own, k) || lookOf(config.defLayout, k); if (l) looks[k] = l; }
+  return Object.keys(looks).length ? { v: LAYOUT_V, looks } : null;
 }
 function layoutSource(p) {
-  if (config.lockLayout && !canCfg(p)) return config.defLayout ? "admin layout (LOCKED by admin)" : "built-in default (LOCKED by admin)";
-  return rec(p).layout ? `your own (/hudreset to drop)${config.lockLayout ? " - admin: others are LOCKED to the server default" : ""}` : config.defLayout ? "server default (/hudsetdefault)" : "built-in default";
+  const k = config.hud.look, def = lookOf(config.defLayout, k);
+  if (config.lockLayout && !canCfg(p)) return def ? "admin layout (LOCKED by admin)" : "built-in default (LOCKED by admin)";
+  return lookOf(rec(p).layout, k) ? `your own (/hudreset to drop)${config.lockLayout ? " - admin: others are LOCKED to the server default" : ""}` : def ? "server default (/hudsetdefault)" : "built-in default";
+}
+// ลืมจัดวางของตัวเองเฉพาะแบบนี้
+function dropLook(r, look) {
+  if (!lookOf(r.layout, look)) { if (r.layout && r.layout.v !== LAYOUT_V) delete r.layout; return; }
+  delete r.layout.looks[look];
+  if (!Object.keys(r.layout.looks).length) delete r.layout;
 }
 function pushLayout(p) { send(p, "sxhud:layout", layoutOf(p)); }
 
@@ -584,16 +605,23 @@ Events.onClient("sxhud:cast", (p, raw) => {
 function cleanLayout(l) {
   if (!l || typeof l !== "object") return null;
   const IDS = ["logo", "hp", "mp", "food", "water", "exp", "idtag", "lvtag", "hot"]; // v2.5.0 hot = แถบช่องลัด
-  const out = { pos: {}, sz: {}, len: {} }; // v2.2.0: หลอดแก้วไม่มีกลับฝั่ง · ปรับความยาวได้เฉพาะ EXP
-  if (l.v === 3) out.v = 3; // v2.2.0: ค่าจัดวางของหลอดแก้ว (ค่าของหลอดนอน v2 ใช้ไม่ได้)
+  const BARS = ["hp", "mp", "food", "water", "exp"]; // v3.0.0 ปรับความยาวได้ทุกหลอด
+  const out = { pos: {}, sz: {}, len: {} };
   for (const id of IDS) {
     const q = l.pos && l.pos[id];
     if (q && Number.isFinite(Number(q.x)) && Number.isFinite(Number(q.y))) out.pos[id] = { x: num(q.x, -0.5, 1.5, 0), y: num(q.y, -0.5, 1.5, 0) };
     if (l.sz && Number.isFinite(Number(l.sz[id]))) out.sz[id] = num(l.sz[id], 20, 300, 100);
-    if (id === "exp" && l.len && Number.isFinite(Number(l.len[id]))) out.len[id] = num(l.len[id], 40, 400, 100);
+    if (BARS.includes(id) && l.len && Number.isFinite(Number(l.len[id]))) out.len[id] = num(l.len[id], 40, 250, 100);
   }
-  if (Number.isFinite(Number(l.scale))) out.scale = num(l.scale, 10, 100, 26);
+  if (Number.isFinite(Number(l.scale))) out.scale = num(l.scale, 30, 300, 100);
   return out;
+}
+// { v: 4, looks: {...} } · รุ่นเก่าหรือข้อมูลเสีย = null
+function cleanLayouts(l) {
+  if (!l || typeof l !== "object" || l.v !== LAYOUT_V || !l.looks || typeof l.looks !== "object") return null;
+  const looks = {};
+  for (const k of LOOKS) { const c = cleanLayout(l.looks[k]); if (c) looks[k] = c; }
+  return Object.keys(looks).length ? { v: LAYOUT_V, looks } : null;
 }
 Events.onClient("sxhud:layout", (p, raw) => {
   const d = parse(raw);
@@ -603,8 +631,15 @@ Events.onClient("sxhud:layout", (p, raw) => {
     say(p, "HUD layout is locked by admin.");
     return pushLayout(p);
   }
-  if (d.reset) delete r.layout;
-  else { const l = cleanLayout(d.layout); if (!l) return console.error(`[${RES}] bad layout from ${nameOf(p)}`); r.layout = l; }
+  const look = LOOKS.includes(d.look) ? d.look : null;
+  if (!look) return console.error(`[${RES}] bad layout from ${nameOf(p)}: unknown look`);
+  if (d.reset) dropLook(r, look);
+  else {
+    const l = cleanLayout(d.layout);
+    if (!l) return console.error(`[${RES}] bad layout from ${nameOf(p)}`);
+    if (!r.layout || r.layout.v !== LAYOUT_V || !r.layout.looks) r.layout = { v: LAYOUT_V, looks: {} };
+    r.layout.looks[look] = l;
+  }
   save("players");
   pushLayout(p);
 });
@@ -633,7 +668,8 @@ function checkLines(p) {
   }
   out.push(`FOOD/WATER (rp-needs): ${ok(s.needs)}${s.needs ? ` ${s.needs.food}/${s.needs.water}` : " - rp-needs not running or no api.get"}`);
   out.push(`EXP (sixski-dungeon): ${ok(s.exp)}${s.exp ? ` Lv ${s.exp.lv} ${s.exp.cur}/${s.exp.max}` : " - sixski-dungeon not running or no api.expOf"}`);
-  out.push(`Vial labels: ${config.hud.labelPct}% (ADMIN > HUD)`);
+  out.push(`HUD look: ${config.hud.look === "flame" ? "2 (flame crest)" : "1 (cloth logo)"} - bar names ${config.hud.labelPct}% (ADMIN > HUD)`);
+  out.push(`HUD motion: ${!config.hud.sway ? "OFF for everyone (ADMIN > HUD)" : rec(p).swayOff ? "OFF for you (/hudsway to turn on)" : `ON - strength ${config.hud.swayAmp}%, speed ${config.hud.swaySpeed}% (/hudsway to turn off for you)`}`);
   out.push(`House (Portkey_Dormitory): ${s.house ? `OK ${s.house}` : (api("Portkey_Dormitory", "houseOf") ? "OK (no house yet)" : "FAIL - Portkey_Dormitory not running")}`);
   out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
   out.push(`Spells seen: ${config.knownSpells.length}`);
@@ -649,7 +685,7 @@ function checkLines(p) {
   out.push(`Layout: ${layoutSource(p)}`);
   out.push(`Layout lock: ${config.lockLayout ? "ON - everyone sees the admin layout" : "off - players can arrange their own"}`);
   // v2.9.2 ขนาดจริง = /hudedit (ต่อคน หรือของแอดมินตอนล็อก) × ADMIN › HUD › ขนาด
-  { const l = layoutOf(p), lp = Math.round(((l && l.scale != null ? l.scale : 26) / 26) * 100), ap = Math.round(Number(config.hud.scale) || 100);
+  { const l = lookOf(layoutOf(p), config.hud.look), lp = Math.round(l && l.scale != null ? l.scale : 100), ap = Math.round(Number(config.hud.scale) || 100);
     out.push(`HUD size on screen: ${Math.round(lp * ap / 100)}% = layout ${lp}% (/hudedit) x admin ${ap}% (ADMIN > HUD)`); }
   return out;
 }
@@ -684,18 +720,24 @@ const COMMANDS = {
     if (config.lockLayout && !canCfg(p)) return say(p, "HUD layout is locked by admin.");
     send(p, "sxhud:edit", { on: true }); say(p, "Layout mode ON: drag parts, then press DONE on screen.");
   },
+  hudsway: (p) => {
+    const r = rec(p);
+    if (r.swayOff) delete r.swayOff; else r.swayOff = true;
+    save("players"); pushConf(p);
+    say(p, r.swayOff ? "HUD motion OFF for you. Type /hudsway to turn it on." : config.hud.sway ? "HUD motion ON." : "HUD motion ON for you, but the admin turned it off for everyone.");
+  },
   hudsetdefault: (p) => {
     if (!isAdmin(p, "hudsetdefault")) return;
     const r = rec(p);
-    if (!r.layout || r.layout.v !== 3) return say(p, "You have no saved layout. Use /hudedit, arrange, press DONE, then /hudsetdefault.");
-    config.defLayout = cleanLayout(JSON.parse(JSON.stringify(r.layout)));
+    if (!cleanLayouts(r.layout)) return say(p, "You have no saved layout. Use /hudedit, arrange, press DONE, then /hudsetdefault.");
+    config.defLayout = { v: LAYOUT_V, looks: { ...((config.defLayout && config.defLayout.looks) || {}), ...cleanLayouts(r.layout).looks } };
     const err = saveConfigNow();
     if (err) say(p, `FAIL - could not save the settings file: ${err}`);
     const n = pushAllLayouts();
     console.log(`[${RES}] default layout set by ${nameOf(p)}`);
     say(p, `Saved as the default layout for everyone (${n} online player(s) updated).${config.lockLayout ? "" : " Players with their own layout: /hudreset, or lock it in ADMIN > HUD"}`);
   },
-  hudreset: (p) => { const r = rec(p); if (config.lockLayout && !canCfg(p)) return say(p, "HUD layout is locked by admin."); delete r.layout; save("players"); pushLayout(p); say(p, "HUD layout reset to default."); },
+  hudreset: (p) => { const r = rec(p); if (config.lockLayout && !canCfg(p)) return say(p, "HUD layout is locked by admin."); dropLook(r, config.hud.look); save("players"); pushLayout(p); say(p, "HUD layout reset to default."); },
 };
 Events.on("chatCommand", (player, message, command) => {
   const fn = COMMANDS[String(command || "").toLowerCase()];
@@ -724,9 +766,9 @@ const hudApi = {
       let def = patch.defLayout === null ? null : config.defLayout; // v2.2.6: ล้างได้จากเมนูแอดมิน ตั้งได้ด้วย /hudsetdefault
       // v2.5.1 ปุ่ม "ใช้จัดวางของฉันเป็นของทุกคน" ในเมนูแอดมิน (เหมือน /hudsetdefault) · actor = แอดมินที่กด
       if (patch.defLayoutFrom === "me") {
-        const own = actor && rec(actor).layout;
-        if (!own || own.v !== 3) return { ok: false, error: "คุณยังไม่ได้จัดวางของตัวเอง: พิมพ์ /hudedit จัดให้เสร็จ กด เสร็จ แล้วกดปุ่มนี้อีกครั้ง" };
-        def = cleanLayout(JSON.parse(JSON.stringify(own)));
+        const own = actor && cleanLayouts(rec(actor).layout);
+        if (!own) return { ok: false, error: "คุณยังไม่ได้จัดวางของตัวเอง: พิมพ์ /hudedit จัดให้เสร็จ กด เสร็จ แล้วกดปุ่มนี้อีกครั้ง" };
+        def = { v: LAYOUT_V, looks: { ...((def && def.looks) || {}), ...own.looks } }; // แบบที่แอดมินไม่ได้จัด ใช้ของเดิม
         console.log(`[${RES}] default layout set from the admin menu by ${nameOf(actor)}`);
       }
       const lock = typeof patch.lockLayout === "boolean" ? patch.lockLayout : config.lockLayout;

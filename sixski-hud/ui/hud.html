@@ -12,11 +12,12 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .el{position:absolute;touch-action:none}
 .el img{display:block;pointer-events:none;-webkit-user-drag:none}
 .art{position:absolute;inset:0}
+.el canvas{display:block;width:100%;height:100%;pointer-events:none}
 .edit .el{pointer-events:auto;outline:2px dashed rgba(255,215,120,.85);outline-offset:2px;cursor:move}
 .edit .el.sel{outline:3px solid #ffd166}
 .num{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;color:#fff;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #000;pointer-events:none}
 .info{position:absolute;display:flex;align-items:center;white-space:nowrap;color:#fff;font-family:system-ui,"Segoe UI",sans-serif;font-weight:700;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000;pointer-events:none}
-#panel{position:fixed;right:16px;top:16px;width:260px;box-sizing:border-box;padding:14px;border-radius:12px;background:rgba(18,14,9,.92);border:1px solid #6b5a33;color:#f3e3b5;font:13px system-ui,sans-serif;display:none;flex-direction:column;gap:10px;pointer-events:auto}
+#panel{position:fixed;right:16px;top:12%;width:260px;box-sizing:border-box;padding:14px;border-radius:12px;background:rgba(18,14,9,.92);border:1px solid #6b5a33;color:#f3e3b5;font:13px system-ui,sans-serif;display:none;flex-direction:column;gap:10px;pointer-events:auto}
 .edit #panel{display:flex}
 #panel b{color:#e9c46a;font-size:15px}
 #panel button{font:600 13px system-ui,sans-serif;border-radius:8px;border:1px solid #6b5a33;background:#1c1710;color:#f3e3b5;padding:8px 10px;cursor:pointer}
@@ -26,17 +27,14 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #panel .row{display:flex;justify-content:space-between}
 #selbox{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid #e9c46a;background:rgba(233,196,106,.08)}
 #hint{font-size:12px;line-height:1.5;color:#cbb98a}
-/* v2.4.0 ชื่อใต้หลอด (เดิมเป็นตัวหนังสือในรูป) · ขนาดตั้งใน ADMIN › มานา / HUD */
-.vlb{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;pointer-events:none;color:#f3e3b5;font-family:SxThai,"Leelawadee UI",Tahoma,sans-serif;font-weight:700;line-height:1;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000}
-.num{font-family:system-ui,"Segoe UI",sans-serif;font-weight:800;letter-spacing:.5px;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
+/* v3.0.0 ชื่อเหนือหลอด · ขนาดตั้งใน ADMIN › สถานะตัวละคร */
+.vlb{position:absolute;white-space:nowrap;pointer-events:none;color:#fff;font-family:SxThai,"Leelawadee UI",Tahoma,sans-serif;font-weight:600;line-height:1;text-shadow:0 1px 2px #000,0 0 4px #000}
+.num{font-family:SxThai,system-ui,"Segoe UI",sans-serif;font-weight:700;line-height:1;transform:translate(-50%,-50%);text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
 /* v2.3.0 ป้ายหิว / ล้ม (กลางจอด้านบน · แสดงแม้ซ่อน HUD) */
 #sxstatus{position:fixed;left:50%;top:14%;transform:translateX(-50%);display:none;padding:10px 22px;border-radius:12px;background:rgba(15,8,8,.72);border:1px solid rgba(201,162,74,.7);color:#fff;font:700 20px system-ui,"Segoe UI",sans-serif;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
 #sxstatus.warn{top:auto;bottom:22%;font-size:15px;padding:6px 14px;background:rgba(60,20,10,.6);animation:sxpulse 1.6s ease-in-out infinite}
 #sxstatus small{display:block;font-size:13px;font-weight:600;color:#f3e3b5;margin-top:4px}
 @keyframes sxpulse{0%,100%{opacity:.75}50%{opacity:1}}
-@keyframes vsurf{from{-webkit-mask-position:0 0,0 0;mask-position:0 0,0 0}to{-webkit-mask-position:calc(var(--w) * -1) 0,0 0;mask-position:calc(var(--w) * -1) 0,0 0}}
-@keyframes vcaus{0%{transform:translate(-8%,4%) scale(1.05)}50%{transform:translate(8%,-6%) scale(1.15)}100%{transform:translate(-8%,4%) scale(1.05)}}
-@keyframes vslosh{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}
 /* v2.5.0 ช่องลัด: วงกลมทองแบบในเกม */
 .hotbar{display:flex;transition:opacity .6s ease}
 .hotbar.faded{opacity:0;pointer-events:none}
@@ -56,18 +54,20 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 <div id="root" class="hide">
   <div id="panel">
     <b>จัดวาง HUD</b>
-    <label><span class="row"><span>ขนาดทั้งหมด</span><span id="scaleShow"></span></span><input id="scale" type="range" min="40" max="385" step="5"></label>
+    <label><span class="row"><span>ขนาดทั้งหมด</span><span id="scaleShow"></span></span><input id="scale" type="range" min="30" max="300" step="5"></label>
     <div id="selbox">
       <b id="selName" style="font-size:13px"></b>
       <label><span class="row"><span>ย่อ / ขยาย</span><span id="szShow"></span></span><input id="sz" type="range" min="20" max="300"></label>
-      <label id="lenRow"><span class="row"><span>หลอดสั้น / ยาว</span><span id="lenShow"></span></span><input id="len" type="range" min="40" max="400"></label>
+      <label id="lenRow"><span class="row"><span>หลอดสั้น / ยาว</span><span id="lenShow"></span></span><input id="len" type="range" min="40" max="250"></label>
     </div>
     <div style="display:flex;gap:6px"><button id="done" class="on" style="flex:1">เสร็จ (บันทึก)</button><button id="reset">คืนค่าเดิม</button></div>
-    <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาดได้ในกล่องด้านบน (หลอด EXP ปรับความยาวได้ด้วย) · "ขนาดทั้งหมด" ย่อขยายทั้งชุดพร้อมกัน</div>
+    <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาดได้ในกล่องด้านบน (หลอดปรับความยาวได้ด้วย) · "ขนาดทั้งหมด" ย่อขยายทั้งชุดพร้อมกัน · จัดวางนี้ใช้กับแบบ UI ที่เห็นอยู่ อีกแบบจำแยกกัน</div>
   </div>
 </div>
+<script src="bars.js?v=3.0.0"></script>
 <script>
-// sixski-hud v2.2.1: HUD HOGWHAT (โลโก้ตามบ้าน + หลอดแก้ว HP MP WATER FOOD ของเหลวขึ้นลงตามค่า + EXP หลอดบางสีเทาใส มีแถว ID/Lv เหนือหลอด) · จัดวางได้ (/hudedit)
+// sixski-hud v3.0.0: HUD HOGWHAT หลอดนอนตามบ้าน 2 แบบ (cloth ผ้าพลิ้ว / flame ตราเปลวไฟ) + EXP + ID/Lv + ช่องลัด · จัดวางได้ (/hudedit)
+// ภาพของหลอดและตราวาดใน bars.js · ไฟล์นี้ดูแลค่า ตำแหน่ง และการลาก
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[sixski-hud] callEvent", n, e); } };
   const report = (msg) => { console.error("[sixski-hud]", msg); send("v:error", { msg: String(msg) }); };
@@ -79,47 +79,34 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   };
   const $ = (id) => document.getElementById(id);
 
-  // ขนาดออกแบบ 1600x900: ตำแหน่งเก็บเป็นสัดส่วนของจอ (0-1)
-  const BW = 1600, BH = 900;
-  // หลอดแก้ว (v2.2.0): ภาพ 168x494 · ช่องของเหลวอยู่ที่ x 46-122, y 118-353 (โค้งมุม 37) · ตัวเลขอยู่บนป้ายช่วง y ~430
-  // vial_*_empty.png = ภาพเดียวกันแต่ช่องของเหลวมืด · VK = ขนาดหลอดเทียบกับโลโก้
-  const VW = 168, VH = 494, TX0 = 46, TX1 = 122, TY0 = 118, TY1 = 353, TR = 37, NUM_Y = 236, VK = 1.25, LB_Y = 422, LB_W = 118, LB_FS = 26; // v2.4.2: LB_Y = กลางป้ายใต้หลอด (วัดจากรูป: ขอบทอง 392–452) · LB_W = ความกว้างที่ชื่อใช้ได้ในป้าย · v2.4.0 · LB_FS = ขนาดชื่อที่ 100% // v2.2.8: NUM_Y = กลางหลอดแก้ว (เดิม 438 = บนแป้นใต้หลอด)
-  const VIALS = [
-    { id: "hp", label: "HP", th: "เลือด", c: "255,110,100", wave: 1.6, caus: 4 },
-    { id: "mp", label: "MP", th: "มานา", c: "130,190,255", wave: 1.6, caus: 5 },
-    { id: "water", label: "WATER", th: "น้ำ", c: "150,230,255", wave: 2.2, caus: 6 },
-    { id: "food", label: "FOOD", th: "อาหาร", c: "255,210,120", wave: 2.2, caus: 6 },
-  ];
-  const WAVE = 'url("data:image/svg+xml,' + encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 10' preserveAspectRatio='none'><path d='M0 5 Q10 0 20 5 T40 5 V10 H0Z' fill='black'/></svg>") + '")';
-  const LOGOS = { "": "img/logo.png", Gryffindor: "img/house_gryffindor.png", Hufflepuff: "img/house_hufflepuff.png", Ravenclaw: "img/house_ravenclaw.png", Slytherin: "img/house_slytherin.png" };
-  const NAMES = { logo: "โลโก้", hp: "HP", mp: "MP", food: "FOOD", water: "WATER", exp: "EXP", idtag: "ป้าย ID", lvtag: "ตัวเลข Lv / EXP", hot: "ช่องลัด" };
-  // ค่าเริ่มต้นตามหน้าตัวอย่าง: อาหาร | เลือด | โลโก้ | มานา | น้ำ ชิดกันที่มุมซ้ายล่าง · EXP ยาวเท่าแผงอยู่ใต้
-  const DEF_PX = { logo: { x: 107, y: 752 }, hp: { x: 69, y: 747 }, mp: { x: 264, y: 747 }, water: { x: 301, y: 787 }, food: { x: 45, y: 787 }, exp: { x: 47, y: 882 }, idtag: { x: 47, y: 876 }, lvtag: { x: 245, y: 876 }, hot: { x: 340, y: 836 } };
-  const DEF_SZ = { logo: 90, hp: 80, mp: 80, water: 55, food: 55, exp: 103, idtag: 100, lvtag: 100, hot: 100 };
+  // ขนาดออกแบบ 1920x1080: ตำแหน่งเก็บเป็นสัดส่วนของจอ (0-1)
+  const BW = 1920, BH = 1080;
+  const BARS = [{ id: "hp", th: "พลังชีวิต" }, { id: "mp", th: "พลังเวท / มานา" }, { id: "water", th: "น้ำ" }, { id: "food", th: "อาหาร" }];
+  const LOOKS = ["cloth", "flame"];
+  const NAMES = { logo: "โลโก้", hp: "พลังชีวิต", mp: "พลังเวท / มานา", food: "อาหาร", water: "น้ำ", exp: "EXP", idtag: "ป้าย ID", lvtag: "ตัวเลข Lv / EXP", hot: "ช่องลัด" };
+  // ค่าเริ่มต้น: โลโก้มุมซ้ายล่าง หลอดอยู่ขวา · โลโก้ผ้ากว้างกว่าตราเปลวไฟ หลอดจึงเริ่มห่างกว่า 30
+  const DEF_X = { cloth: 240, flame: 210 };
+  const DEF_PX = (look) => { const x = DEF_X[look]; return { logo: { x: 0, y: 870 }, hp: { x, y: 943 }, mp: { x, y: 1001 }, food: { x: x + 94, y: 904 }, water: { x: x + 249, y: 904 }, exp: { x, y: 1056 }, lvtag: { x: x + 140, y: 1052 } }; };
+  const DEF_SZ = { logo: 143, hp: 90, mp: 90, water: 74, food: 74, exp: 95, idtag: 100, lvtag: 100, hot: 105 };
   // v2.5.0 ช่องลัด 5 ช่อง (ไอเทมจากกระเป๋า): วงกลม HD ช่องละ HD หน่วย ห่าง HG · อยู่ขวาของหลอดน้ำ
   const HD = 150, HG = 22, HN = 5;
-  const DEF_LEN = { exp: 81 };
-  const LAYOUT_V = 3; // ค่าจัดวางของหลอดนอน (v2) ใช้กับหลอดแก้วไม่ได้ → ใช้ค่าเริ่มต้นแทน
-  const DEF_SCALE = 26;
-  const CLUSTER = { x0: 45, x1: 562, y0: 747, y1: 896 }; // v2.5.0 รวมช่องลัดด้วย (x1 เดิม 332) // กรอบรวมของค่าเริ่มต้น (หน่วยออกแบบ)
+  const DEF_LEN = { hp: 92, mp: 92, food: 60, water: 60, exp: 100 };
+  const hasLen = (id) => id in DEF_LEN;
+  const LAYOUT_V = 4; // { v: 4, looks: { cloth, flame } } · จัดวางของหลอดแก้ว (v3) ใช้ไม่ได้
+  const CLUSTER = () => ({ x0: 0, x1: DEF_X[look] + 413, y0: 870, y1: 1080 }); // กรอบรวมของค่าเริ่มต้น (ไม่รวมช่องลัดและป้าย ID)
 
-  let conf = { hud: { pos: "bl", x: 50, y: 100, scale: 70, showId: true } };
-  let st = null, lay = null, edit = false, sel = null, drag = null;
+  let conf = { hud: { pos: "bl", x: 50, y: 100, scale: 100, showId: true } };
+  let st = null, look = "cloth", lays = {}, lay = null, edit = false, sel = null, drag = null;
 
   // ---------- สร้างชิ้น ----------
   const root = $("root");
   const mk = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; parent.appendChild(e); return e; };
   const els = {};
-  const logo = mk("div", "el", root); const logoImg = mk("img", "", logo); logo.style.zIndex = 2; els.logo = { box: logo };
-  for (const b of VIALS) {
-    const box = mk("div", "el", root);
-    const empty = mk("img", "", box); empty.src = `img/vial_${b.id}_empty.png`; empty.alt = b.label;
-    const clip = mk("div", "", box);
-    const full = mk("img", "", clip); full.src = `img/vial_${b.id}.png`; full.alt = "";
-    const fx = mk("div", "", clip); const fx1 = mk("div", "", fx); const fx3 = mk("div", "", fx);
-    const numEl = mk("div", "num", box);
-    const lbEl = mk("div", "vlb", box); lbEl.textContent = b.th;
-    els[b.id] = { b, box, empty, clip, full, fx, fx1, fx3, num: numEl, lb: lbEl };
+  els.logo = { box: mk("div", "el", root) }; els.logo.cv = mk("canvas", "", els.logo.box); 
+  for (const b of BARS) {
+    const box = mk("div", "el", root), cv = mk("canvas", "", box), num = mk("div", "num", box), lb = mk("div", "vlb", box);
+    lb.textContent = b.th;
+    els[b.id] = { box, cv, num, lb };
   }
   {
     const box = mk("div", "el", root); const art = mk("div", "art", box);
@@ -141,31 +128,32 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   // ---------- ค่าจัดวาง ----------
   // ตำแหน่งที่เก็บ = ตำแหน่งที่ขนาด 100% · ขนาดทั้งหมด (ของผู้เล่นและแอดมิน) ย่อ/ขยายทั้งชุดเข้าหาจุดยึดของกลุ่ม จึงไม่เกิดช่องว่าง
   const sw = () => window.innerWidth || BW, sh = () => window.innerHeight || BH;
+  const unit = () => Math.min(sw() / BW, sh() / BH); // จอกว้างพิเศษ: ยึดด้านที่เล็กกว่า หลอดจึงไม่ทับกัน
   function clusterShift() {
-    const h = conf.hud || {}, cw = (CLUSTER.x1 - CLUSTER.x0) / BW, ch = (CLUSTER.y1 - CLUSTER.y0) / BH;
-    const cx0 = CLUSTER.x0 / BW, cy0 = CLUSTER.y0 / BH, m = 0.01;
+    const h = conf.hud || {}, C = CLUSTER(), cw = (C.x1 - C.x0) / BW, ch = (C.y1 - C.y0) / BH;
+    const cx0 = C.x0 / BW, cy0 = C.y0 / BH;
     let tx = cx0, ty = cy0;
-    if (h.pos === "bl") { tx = m; ty = 1 - ch - m; }
-    else if (h.pos === "br") { tx = 1 - cw - m; ty = 1 - ch - m; }
-    else if (h.pos === "tl") { tx = m; ty = m; }
+    if (h.pos === "br") tx = 0.99 - cw;
+    else if (h.pos === "tl") ty = 0.04; // ใต้ป้าย ID
+    else if (h.pos === "bc") tx = 0.5 - cw / 2;
     else if (h.pos === "custom") { tx = (Number(h.x) || 0) / 100 - cw / 2; ty = (Number(h.y) || 0) / 100 - ch; }
     return { dx: tx - cx0, dy: ty - cy0 };
   }
   function anchor() {
-    const s = clusterShift(), h = conf.hud || {};
-    const x0 = CLUSTER.x0 / BW + s.dx, x1 = CLUSTER.x1 / BW + s.dx, y0 = CLUSTER.y0 / BH + s.dy, y1 = CLUSTER.y1 / BH + s.dy;
-    const ax = h.pos === "bl" ? x0 : h.pos === "br" ? x1 : h.pos === "tl" ? x0 : (x0 + x1) / 2;
-    return { x: ax, y: h.pos === "tl" ? y0 : y1 };
+    const s = clusterShift(), h = conf.hud || {}, C = CLUSTER();
+    const x0 = C.x0 / BW + s.dx, x1 = C.x1 / BW + s.dx, y0 = C.y0 / BH + s.dy, y1 = C.y1 / BH + s.dy;
+    return { x: h.pos === "br" ? x1 : h.pos === "bc" || h.pos === "custom" ? (x0 + x1) / 2 : x0, y: h.pos === "tl" ? y0 : y1 };
   }
-  const scaleOf = () => (lay && lay.scale != null ? lay.scale : DEF_SCALE);
-  const labelPct = () => { const n = Number(conf.hud && conf.hud.labelPct); return Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(50, n)) : 200; };
-  const factor = () => (scaleOf() / DEF_SCALE) * ((Number(conf.hud && conf.hud.scale) || 100) / 100);
+  const labelPct = () => { const n = Number(conf.hud && conf.hud.labelPct); return Number.isFinite(n) && n > 0 ? Math.min(300, Math.max(50, n)) : 100; };
   // v2.9.2 ขนาดที่เห็นจริง = ขนาดจาก /hudedit × ขนาดจาก ADMIN › HUD
-  const layPct = () => Math.round((scaleOf() / DEF_SCALE) * 100);
+  const layPct = () => (lay && lay.scale != null ? lay.scale : 100);
   const adminPct = () => Math.round(Number(conf.hud && conf.hud.scale) || 100);
+  const factor = () => (layPct() / 100) * (adminPct() / 100);
   const totalPct = () => Math.round(factor() * 100);
-  // v2.2.6: ป้าย ID อยู่มุมบนซ้ายของจอ แยกจากกลุ่มหลอด (ไม่เลื่อนตามตำแหน่ง HUD และไม่ย่อเข้าหาจุดยึด)
-  const FREE = { idtag: { x: 0.01, y: 0.012 } };
+  // ป้าย ID (ซ้ายบน) และช่องลัด (ขวาบน ซ้ายของนาฬิกา) อยู่แยกจากกลุ่มหลอด: ไม่เลื่อนตามตำแหน่ง HUD
+  const HOT_K = 0.32, HOT_RIGHT = 1780, HOT_Y = 18;
+  const hotW = () => (HN * HD + (HN - 1) * HG) * HOT_K * unit() * factor() * szOf("hot") / 100;
+  const FREE = { idtag: () => ({ x: 0.01, y: 0.012 }), hot: () => ({ x: (HOT_RIGHT / BW) - hotW() / sw(), y: HOT_Y / BH }) };
   // v2.2.8: ป้าย Lv · % อยู่กลางหลอด EXP เอง (ตามหลอด EXP ไปทุกที่) จนกว่าจะลากย้ายเองใน /hudedit
   const autoPos = {};
   const custom = (id) => !!(lay && lay.pos && lay.pos[id]);
@@ -173,19 +161,35 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     const p = lay && lay.pos && lay.pos[id];
     if (p) return p;
     if (autoPos[id]) return { ...autoPos[id] };
-    if (FREE[id]) return { ...FREE[id] };
-    const s = clusterShift();
-    return { x: DEF_PX[id].x / BW + s.dx, y: DEF_PX[id].y / BH + s.dy };
+    if (FREE[id]) return FREE[id]();
+    const s = clusterShift(), d = DEF_PX(look)[id];
+    return { x: d.x / BW + s.dx, y: d.y / BH + s.dy };
   }
-  function screenPos(id) { const p = posOf(id), a = anchor(), f = factor(); if (FREE[id]) return p; return { x: a.x + (p.x - a.x) * f, y: a.y + (p.y - a.y) * f }; }
+  // ตำแหน่งบนจอ (px) · กลุ่มหลอดย่อ/ขยายเข้าหาจุดยึด
+  function screenPos(id) {
+    const p = posOf(id), W = sw(), H = sh();
+    if (FREE[id]) return { x: p.x * W, y: p.y * H };
+    const a = anchor(), k = unit() * factor();
+    return { x: a.x * W + (p.x - a.x) * BW * k, y: a.y * H + (p.y - a.y) * BH * k };
+  }
+  function fromScreen(id, x, y) {
+    const W = sw(), H = sh();
+    if (FREE[id]) return { x: x / W, y: y / H };
+    const a = anchor(), k = unit() * factor() || 1;
+    return { x: a.x + (x - a.x * W) / BW / k, y: a.y + (y - a.y * H) / BH / k };
+  }
   const szOf = (id) => (lay && lay.sz && lay.sz[id] != null ? lay.sz[id] : DEF_SZ[id] || 100);
   const lenOf = (id) => (lay && lay.len && lay.len[id] != null ? lay.len[id] : DEF_LEN[id] || 100);
   function curLayout() {
-    const out = { v: LAYOUT_V, pos: {}, sz: {}, len: { exp: lenOf("exp") }, scale: scaleOf() };
-    for (const id of Object.keys(els)) { if (id !== "lvtag" || custom(id)) out.pos[id] = posOf(id); out.sz[id] = szOf(id); }
+    const out = { pos: {}, sz: {}, len: {}, scale: layPct() };
+    for (const id of Object.keys(els)) {
+      if ((id !== "lvtag" && id !== "hot") || custom(id)) out.pos[id] = posOf(id);
+      out.sz[id] = szOf(id);
+      if (hasLen(id)) out.len[id] = lenOf(id);
+    }
     return out;
   }
-  function saveLayout() { lay = curLayout(); send("v:layout", { layout: lay }); }
+  function saveLayout() { lay = curLayout(); lays[look] = lay; send("v:layout", { look, layout: lay }); }
 
   // ---------- วาด ----------
   const pctOf = (v) => (v && v.max > 0 ? Math.max(0, Math.min(1, v.cur / v.max)) : 0);
@@ -214,95 +218,93 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       box.style.display = "block";
     } else box.style.display = "none";
   }
-  // v2.4.2 วัดหมึกจริงของตัวหนังสือ (ฟอนต์ในเกมอาจต่างจากเบราว์เซอร์) แล้ววางให้กลางหมึกอยู่กลางป้าย · ยาวเกินป้าย = ย่อลง
-  const LB_FONT = 'SxThai,"Leelawadee UI",Tahoma,sans-serif';
-  let lbCtx = null;
-  function fitLabel(text, fs, maxW, cy) {
-    let m = null;
-    try { lbCtx = lbCtx || document.createElement("canvas").getContext("2d"); lbCtx.font = `700 ${fs}px ${LB_FONT}`; m = lbCtx.measureText(text); } catch (e) { m = null; }
-    if (m && m.width > maxW && m.width > 0) { fs = Math.max(4, fs * maxW / m.width); lbCtx.font = `700 ${fs}px ${LB_FONT}`; m = lbCtx.measureText(text); }
-    const h = fs * 1.4;
-    if (!m || !Number.isFinite(m.actualBoundingBoxAscent) || !Number.isFinite(m.fontBoundingBoxAscent)) return { fs, h, top: cy - h / 2 };
-    const fA = m.fontBoundingBoxAscent, fD = m.fontBoundingBoxDescent, base = (h - (fA + fD)) / 2 + fA; // เส้นฐานในกล่องสูง h (line-height = h)
-    const inkMid = base - (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-    return { fs, h, top: cy - inkMid };
+  // ---------- ภาพของหลอดและตรา (bars.js) ----------
+  const HOUSE = { Gryffindor: "g", Ravenclaw: "r", Slytherin: "s", Hufflepuff: "h" };
+  const houseOf = () => (st && HOUSE[st.house]) || "n";
+  const shown = {}; // ค่าที่วาดอยู่ (0-1) ค่อย ๆ วิ่งไปหาค่าจริง
+  const PIECES = ["logo", "hp", "mp", "food", "water"];
+  const visible = () => !!st && (!st.hidden || edit);
+  let broken = false, raf = 0, last = 0, avg = 1 / 60, T = 0, cost = 0, odd = false, frames = 0, perfAt = 0;
+  const swayOn = () => !broken && !(conf.hud && conf.hud.sway === false);
+  const pctNum = (v) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 100; };
+  const settled = () => BARS.every((b) => shown[b.id] === pctOf(valOf(b.id)));
+  function paint() {
+    const amp = swayOn() ? pctNum(conf.hud && conf.hud.swayAmp) / 100 : 0;
+    const base = { house: houseOf(), look, amp, T, dpr: Math.min(3, window.devicePixelRatio || 1), ready: () => { if (!raf) paint(); } };
+    for (const id of PIECES) SXBARS.draw(els[id].cv, id, { ...base, pct: shown[id] || 0, len: lenOf(id) / 100, scale: unit() * factor() * szOf(id) / 100 });
   }
+  function frame(t) {
+    raf = 0;
+    if (!visible()) { last = 0; return; }
+    const dt = last ? Math.min(0.05, (t - last) / 1000) : 1 / 60; last = t;
+    avg += (dt - avg) * 0.12; T += avg * pctNum(conf.hud && conf.hud.swaySpeed) / 100;
+    for (const b of BARS) { const to = pctOf(valOf(b.id)), d = to - shown[b.id]; shown[b.id] = Math.abs(d) < 0.002 ? to : shown[b.id] + d * Math.min(1, dt * 9); }
+    odd = !odd;
+    if (cost < 10 || odd || !swayOn()) { // เครื่องไม่แรง: วาดเฟรมเว้นเฟรม
+      const t0 = performance.now();
+      try { paint(); } catch (e) { if (broken) return report(`draw: ${e.message}`); broken = true; report(`motion off: ${e.message}`); return wake(); }
+      cost += (performance.now() - t0 - cost) * 0.1; frames++;
+    }
+    if (!perfAt) { perfAt = t; frames = 0; }
+    else if (t - perfAt > 5000) { send("v:perf", { ms: Math.round(cost * 10) / 10, fps: Math.round(frames * 1000 / (t - perfAt)) }); perfAt = t; frames = 0; }
+    if (swayOn() || !settled()) wake(); else { last = 0; perfAt = 0; }
+  }
+  function wake() { if (!raf && visible()) raf = requestAnimationFrame(frame); }
   function render() {
     renderStatus();
     root.classList.toggle("hide", !st || (!!st.hidden && !edit));
     root.classList.toggle("edit", edit);
-    const W = sw(), H = sh(), u = W / BW, s = (DEF_SCALE / 100) * factor() * u;
+    const s = unit() * factor(); // 1 = ขนาดออกแบบบนจอ 1920x1080
     let expGeom = null;
-    // โลโก้
-    const lp = screenPos("logo"), lw = 700 * s * szOf("logo") / 100;
-    const src = LOGOS[st && LOGOS[st.house] ? st.house : ""];
-    if (logoImg.getAttribute("src") !== src) logoImg.src = src;
-    const lh = lw * 503 / 700; // ทุกโลโก้สูงเท่าโลโก้รวม (รูปบ้านสัดส่วนไม่เท่ากัน)
-    Object.assign(logo.style, { left: `${lp.x * W}px`, top: `${lp.y * H}px`, width: `${lw}px`, height: `${lh}px` });
-    logoImg.style.cssText = "height:100%;width:auto;max-width:none;margin:0 auto";
-    logo.classList.toggle("sel", edit && sel === "logo");
-    // หลอดแก้ว
-    for (const b of VIALS) {
-      const e = els[b.id], p = screenPos(b.id), k = s * VK * szOf(b.id) / 100, v = valOf(b.id), pct = pctOf(v);
-      const Wd = VW * k, Hd = VH * k, cut = (TY1 - (TY1 - TY0) * pct) * k;
-      const wv = Math.max(3, 9 * k), ww = Math.max(14, 40 * k);
-      e.box.classList.toggle("sel", edit && sel === b.id);
-      Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${Wd}px`, height: `${Hd}px` });
-      e.empty.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
-      // ชั้นของเหลว: ตัดภาพเต็มตามระดับค่า · ขอบบนเป็นคลื่นที่เลื่อนไปเรื่อย ๆ (ผิวน้ำ)
-      const mask = `${WAVE} 0 0/${ww}px ${wv}px repeat-x,linear-gradient(#000,#000) 0 ${wv}px/100% 100% no-repeat`;
-      e.clip.style.cssText = `position:absolute;left:0;top:${cut - wv}px;width:${Wd}px;height:${Hd - cut + wv}px;overflow:hidden;transition:top .25s,height .25s;-webkit-mask:${mask};mask:${mask};--w:${ww}px;animation:vsurf ${b.wave}s linear infinite`;
-      e.full.style.cssText = `position:absolute;left:0;top:${-(cut - wv)}px;width:${Wd}px;height:${Hd}px;max-width:none;transition:top .25s`;
-      // แสงในน้ำส่ายไปมา + เงาขอบหลอดให้ดูกลม + แสงผิวน้ำโยก
-      e.fx.style.cssText = `position:absolute;left:${TX0 * k}px;top:${TY0 * k - cut + wv}px;width:${(TX1 - TX0) * k}px;height:${(TY1 - TY0) * k}px;border-radius:${TR * k}px;overflow:hidden;pointer-events:none;box-shadow:inset ${3 * k + 1}px 0 ${6 * k + 2}px rgba(255,255,255,.22),inset ${-8 * k - 2}px 0 ${10 * k + 3}px rgba(0,0,0,.5)`;
-      e.fx1.style.cssText = `position:absolute;left:-30%;top:-10%;width:160%;height:120%;background:radial-gradient(ellipse 30% 12% at 30% 30%,rgba(${b.c},.55),transparent 70%),radial-gradient(ellipse 25% 10% at 70% 55%,rgba(255,255,255,.35),transparent 70%),radial-gradient(ellipse 35% 14% at 40% 80%,rgba(${b.c},.45),transparent 70%);mix-blend-mode:screen;filter:blur(${Math.max(1, 2 * k)}px);animation:vcaus ${b.caus}s ease-in-out infinite`;
-      e.fx3.style.cssText = `position:absolute;left:-10%;top:${Math.max(0, cut - TY0 * k) - 1}px;width:120%;height:${Math.max(2, 5 * k)}px;background:linear-gradient(rgba(255,255,255,.5),rgba(${b.c},0));transform-origin:50% 50%;animation:vslosh 2.6s ease-in-out infinite`;
-      // ตัวเลข: โชว์แค่ค่าปัจจุบัน (ค่าเต็มคือ 100 อยู่แล้ว) · ไม่มีค่า = "-"
-      const fs = Math.max(9, Math.min(34 * k, (TX1 - TX0) * k * 0.5)); // ไม่ให้เลขกว้างเกินหลอด
-      e.num.textContent = v ? `${Math.round(v.cur)}` : "-";
-      e.num.style.cssText = `left:-20px;top:${NUM_Y * k - fs / 2}px;width:${Wd + 40}px;height:${fs}px;font-size:${fs}px`;
-      // v2.4.0 ชื่อบนป้ายใต้หลอด · ล้นขอบป้ายได้นิดหน่อย
-      const lfs = Math.max(5 * labelPct() / 100, LB_FS * k * labelPct() / 100); // หลอดเล็กมาก: ชื่อไม่เล็กกว่า 10px ที่ 200%
-      const L = fitLabel(b.th, lfs, LB_W * k, LB_Y * k); // v2.4.2 กลางป้าย ไม่ล้นป้าย
-      e.lb.style.cssText = `left:${-Wd}px;top:${L.top}px;width:${Wd * 3}px;height:${L.h}px;line-height:${L.h}px;font-size:${L.fs}px`;
+    const h = conf.hud || {}, names = h.showLabel !== false, none = houseOf() === "n";
+    for (const id of PIECES) {
+      const e = els[id], p = screenPos(id), k = s * szOf(id) / 100, [bw, bh] = SXBARS.SIZE[id], w = bw * (hasLen(id) ? lenOf(id) / 100 : 1);
+      e.box.classList.toggle("sel", edit && sel === id);
+      Object.assign(e.box.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${w * k}px`, height: `${bh * k}px` });
+      if (id === "logo") { e.box.style.zIndex = look === "flame" ? 0 : 2; continue; } // เปลวไฟอยู่หลังชื่อหลอด · ชายผ้าอยู่หน้าหัวหลอด
+      const v = valOf(id), small = id === "food" || id === "water";
+      if (shown[id] == null) shown[id] = pctOf(v);
+      e.num.textContent = !v ? "-" : small ? `${Math.round(v.cur)}` : `${Math.round(v.cur)} / ${Math.round(v.max)}`;
+      const n = SXBARS.numAt(id, w, houseOf());
+      e.num.style.cssText = `left:${n.x * k}px;top:${n.y * k}px;font-size:${Math.max(7, n.fs * k)}px`;
+      e.lb.style.cssText = `display:${names ? "block" : "none"};color:${none ? "#ecd09a" : "#fff"};font-size:${18 * k * labelPct() / 100}px;left:${(small ? 56 : 22) * k}px;bottom:calc(100% - ${(small ? 9 : 1) * k}px)`;
     }
     // EXP (v2.2.1: หลอดบางลงครึ่งหนึ่ง · ข้อความอยู่เหนือหลอด)
     {
       const e = els.exp, p = screenPos("exp"), k = s * szOf("exp") / 100, v = valOf("exp"), pct = pctOf(v);
-      const L = 1300 * k * lenOf("exp") / 100, h = Math.max(4, 15 * k);
+      const L = 420 * k * lenOf("exp") / 100, h = Math.max(4, 8 * k);
       e.box.classList.toggle("sel", edit && sel === "exp");
-      Object.assign(e.box.style, { left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${L}px`, height: `${h}px` });
-      expGeom = { x: p.x * W, y: p.y * H, L, h };
+      Object.assign(e.box.style, { left: `${p.x}px`, top: `${p.y}px`, width: `${L}px`, height: `${h}px` });
+      expGeom = { x: p.x, y: p.y, L, h };
       e.track.style.cssText = `position:absolute;inset:0;border-radius:${h / 2}px;background:rgba(10,10,12,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.35),0 0 0 1px rgba(201,162,74,.35)`;
       e.fill.style.cssText = `position:absolute;left:0;top:0;width:${L * pct}px;height:${h}px;border-radius:${h / 2}px;transition:width .25s;background:linear-gradient(rgba(240,240,240,.55),rgba(170,170,170,.45) 45%,rgba(120,120,120,.4) 55%,rgba(150,150,150,.45))`;
     }
     // ป้าย ID (ซ้าย) และ Lv · % (ขวา) · เต็มเลเวลขึ้น MAX
     for (const id of ["idtag", "lvtag"]) {
-      const e = els[id], p = screenPos(id), fs = Math.max(8, 40 * s * szOf(id) / 100);
+      const e = els[id], p = screenPos(id), fs = Math.max(8, 16 * s * szOf(id) / 100);
       let txt = "";
       if (id === "lvtag") { const v = valOf("exp"); txt = v ? `Lv ${v.lv || 1} · ${v.top ? "MAX" : `${(pctOf(v) * 100).toFixed(1)}%`}` : "Lv -"; }
       else if (st && !(conf.hud && conf.hud.showId === false)) txt = `${st.id != null ? `ID ${st.id} · ` : ""}${st.name || ""}`;
       e.box.textContent = txt;
       e.box.classList.toggle("sel", edit && sel === id);
-      e.box.style.cssText = `left:${p.x * W}px;top:${p.y * H}px;height:${fs + 2}px;font-size:${fs}px;display:${txt ? "flex" : "none"}`;
+      e.box.style.cssText = `left:${p.x}px;top:${p.y}px;height:${fs + 2}px;font-size:${fs}px;display:${txt ? "flex" : "none"}`;
       if (id === "lvtag" && !custom(id) && txt && expGeom) {
         const left = expGeom.x + expGeom.L / 2 - e.box.offsetWidth / 2, top = expGeom.y + expGeom.h / 2 - (fs + 2) / 2;
         e.box.style.left = `${left}px`; e.box.style.top = `${top}px`;
-        const a = anchor(), f = factor() || 1;
-        autoPos.lvtag = { x: a.x + (left / W - a.x) / f, y: a.y + (top / H - a.y) / f };
+        autoPos.lvtag = fromScreen("lvtag", left, top);
       }
     }
-    renderHot(s, W, H);
+    renderHot(s);
+    wake();
     // แผงจัดวาง
     if (edit) {
-      // v2.9.2 แถบนี้เป็น % ของขนาดปกติ (100% = ปกติ) · เดิมแสดงค่าดิบ 10-100 (ปกติ = 26%) ทำให้เข้าใจผิดว่าเล็ก
       $("scale").value = layPct(); $("scaleShow").textContent = `${layPct()}% · จริง ${totalPct()}% (แอดมินตั้ง ${adminPct()}%)`;
       $("selbox").style.display = sel ? "flex" : "none";
       if (sel) {
         $("selName").textContent = `ชิ้นที่เลือก: ${NAMES[sel]}`;
         $("sz").value = szOf(sel); $("szShow").textContent = `${szOf(sel)}%`;
-        $("lenRow").style.display = sel === "exp" ? "" : "none";
-        if (sel === "exp") { $("len").value = lenOf("exp"); $("lenShow").textContent = `${lenOf("exp")}%`; }
+        $("lenRow").style.display = hasLen(sel) ? "" : "none";
+        if (hasLen(sel)) { $("len").value = lenOf(sel); $("lenShow").textContent = `${lenOf(sel)}%`; }
       }
     }
   }
@@ -328,7 +330,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     }
     if (more) hotRaf = requestAnimationFrame(drawCd);
   }
-  function renderHot(s, W, H) {
+  function renderHot(s) {
     const e = els.hot, list = st && Array.isArray(st.hot) ? st.hot : null;
     e.box.classList.toggle("sel", edit && sel === "hot");
     if (!list && !edit) { e.box.style.display = "none"; return; }
@@ -336,8 +338,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     if (sig !== hotSig) { hotSig = sig; hotWake(); } // ใช้ไอเทม (จำนวนลด / เริ่มคูลดาวน์) · ใส่ของในช่อง · เข้าเกม
     const sec = fadeSec();
     e.box.classList.toggle("faded", !edit && sec > 0 && performance.now() - hotSeen >= sec * 1000);
-    const p = screenPos("hot"), k = s * szOf("hot") / 100, d = HD * k, g = HG * k;
-    Object.assign(e.box.style, { display: "block", left: `${p.x * W}px`, top: `${p.y * H}px`, width: `${HN * d + (HN - 1) * g}px`, height: `${d}px` });
+    const p = screenPos("hot"), k = s * HOT_K * szOf("hot") / 100, d = HD * k, g = HG * k;
+    Object.assign(e.box.style, { display: "block", left: `${p.x}px`, top: `${p.y}px`, width: `${HN * d + (HN - 1) * g}px`, height: `${d}px` });
     const now = performance.now();
     e.slots.forEach((h, i) => {
       const v = (list && list[i]) || {}, has = !!v.label;
@@ -369,30 +371,34 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     e.preventDefault();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ไม่เป็นไร */ }
     lay = curLayout();
-    const p = posOf(id);
-    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y, f: FREE[id] ? 1 : factor() || 1 };
+    const p = screenPos(id);
+    sel = id; drag = { id, sx: e.clientX, sy: e.clientY, ox: p.x, oy: p.y };
     render();
   }
   window.addEventListener("pointermove", (e) => {
     if (!drag) return;
-    // ระยะบนจอหารด้วยขนาดทั้งหมด เพื่อให้ชิ้นตามเมาส์พอดีไม่ว่าจะย่ออยู่เท่าไร
-    lay.pos[drag.id] = { x: drag.ox + (e.clientX - drag.sx) / sw() / drag.f, y: drag.oy + (e.clientY - drag.sy) / sh() / drag.f };
+    lay.pos[drag.id] = fromScreen(drag.id, drag.ox + e.clientX - drag.sx, drag.oy + e.clientY - drag.sy);
     render();
   });
   window.addEventListener("pointerup", () => { if (!drag) return; drag = null; saveLayout(); });
-  $("scale").addEventListener("input", (e) => { lay = curLayout(); lay.scale = Math.max(10, Math.min(100, Math.round(Number(e.target.value) * DEF_SCALE / 10) / 10)); render(); });
+  $("scale").addEventListener("input", (e) => { lay = curLayout(); lay.scale = Number(e.target.value); render(); });
   $("scale").addEventListener("change", saveLayout);
   $("sz").addEventListener("input", (e) => { if (!sel) return; lay = curLayout(); lay.sz[sel] = Number(e.target.value); render(); });
   $("sz").addEventListener("change", saveLayout);
-  $("len").addEventListener("input", (e) => { if (sel !== "exp") return; lay = curLayout(); lay.len.exp = Number(e.target.value); render(); });
+  $("len").addEventListener("input", (e) => { if (!hasLen(sel)) return; lay = curLayout(); lay.len[sel] = Number(e.target.value); render(); });
   $("len").addEventListener("change", saveLayout);
-  $("reset").addEventListener("click", () => { lay = null; sel = null; render(); send("v:layout", { reset: true }); });
+  $("reset").addEventListener("click", () => { lay = null; delete lays[look]; sel = null; render(); send("v:layout", { look, reset: true }); });
   $("done").addEventListener("click", () => { sel = null; drag = null; send("v:editDone", null); });
 
-  on("v:conf", (d) => { if (d) conf = d; render(); });
+  on("v:conf", (d) => {
+    if (d) conf = d;
+    const next = LOOKS.includes(conf.hud && conf.hud.look) ? conf.hud.look : "cloth";
+    if (next !== look) { look = next; lay = lays[look] || null; drag = null; delete autoPos.lvtag; }
+    render();
+  });
   try { document.fonts.addEventListener("loadingdone", () => render()); document.fonts.ready.then(() => render()); } catch (e) { /* เบราว์เซอร์เก่า */ }
   on("v:state", (d) => { if (d) st = d; render(); });
-  on("v:layout", (d) => { if (!drag) { lay = d && typeof d === "object" && d.v === LAYOUT_V ? d : null; render(); } });
+  on("v:layout", (d) => { if (!drag) { lays = d && typeof d === "object" && d.v === LAYOUT_V && d.looks ? { ...d.looks } : {}; lay = lays[look] || null; render(); } });
   on("v:edit", (d) => { edit = !!(d && d.on); if (!edit) { sel = null; drag = null; } render(); });
   window.addEventListener("resize", render);
   render();

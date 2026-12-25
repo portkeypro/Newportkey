@@ -219,3 +219,12 @@ select.dd-open { border-color: var(--c2f6fde, #2f6fde) !important; }
 .lvn { font-size: 12px; color: var(--t8d8d94, #8d8d94); text-align: right; padding-right: 4px; }
 .lvc { width: 100%; text-align: right; font-weight: 700; }
 .lvc::placeholder { color: var(--t5d5d63, #5d5d63); font-weight: 400; }
+/* v1.15.0 การ์ดเลือกแบบ UI */
+.uis{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 8px 10px}
+.uic{display:block;text-align:left;padding:0;font:inherit;color:inherit;border:2px solid #b98f4e66;border-radius:12px;overflow:hidden;cursor:pointer;background:var(--c232327,#232327)}
+.uic img{display:block;width:100%}
+.uic span{display:flex;align-items:center;gap:8px;padding:8px 10px;font-weight:700;font-size:14px}
+.uic small{display:block;padding:0 10px 10px;font-size:12px;opacity:.8}
+.uic i{margin-left:auto;font-style:normal;font-size:12px;padding:2px 9px;border-radius:8px;background:#2f6b3f;color:#fff;display:none}
+.uic.on{border-color:#d9a441;box-shadow:0 0 0 2px #d9a441}.uic.on i{display:block}.uic:hover{border-color:#d9a441}
+.hdr{width:180px;accent-color:#d9a441;cursor:pointer}.hdr:disabled{opacity:.4;cursor:default}.hdrv{width:46px;text-align:right}
