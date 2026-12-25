@@ -1,10 +1,11 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.4.0
+// v1.4.0 ปุ่มเปลี่ยนระยะเป็น [ (ไทย = บ) · ควันรอบขอบวงไมค์ (เห็นคนเดียว) · เมนู Home › ไมค์ ตั้งเส้นวง / สี / แบบควัน / ควันในเกม + ปุ่มลองดู
 // v1.3.0 ย้าย/ย่อขยายไอคอนไมค์: /micedit (ลาก + แถบขนาด 50–200%) · /micreset · /micsetdefault (แอดมิน) จำกับตัวละคร
 // v1.1.0 ระยะเริ่มต้นใหม่ กระซิบ 1.5 / ปกติ 10 / ตะโกน 20 ม. (เซิร์ฟที่ยังใช้ค่าเริ่มต้นเดิม 1.5 / 15 / 40 เปลี่ยนให้เอง)
 // 🎙 ไมค์ = แชทเสียงในตัวของ ArcaneMP (กด V ค้างเพื่อพูด) + สิ่งที่ resource นี้เพิ่ม:
 // - ระยะเสียง 3 โหมด กระซิบ / ปกติ / ตะโกน (เริ่มต้น 1.5 / 10 / 20 เมตร) แอดมินตั้งได้ในเมนู Home › ไมค์
-// - ผู้เล่นกด PgUp เปลี่ยนโหมด (ฝั่งผู้เล่น) เซิร์ฟจำโหมดไว้กับตัวละคร ออกแล้วเข้าใหม่ไม่หาย
+// - ผู้เล่นกด [ (ไทย = บ) เปลี่ยนโหมด (ฝั่งผู้เล่น) เซิร์ฟจำโหมดไว้กับตัวละคร ออกแล้วเข้าใหม่ไม่หาย
 // - ใบ้ผู้เล่น (ไม่มีใครได้ยิน) ผูกกับตัวละคร เข้าใหม่ก็ยังโดนอยู่ จนกว่าแอดมินจะเลิกใบ้
 // - บอกทุกคนว่าใครกำลังพูด (ป้าย "(speaking)" เหนือหัว ทำฝั่งผู้เล่น)
 // - /miccheck เช็กไมค์ของตัวเอง · console: pkmic
@@ -17,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -116,6 +117,32 @@ function cleanLayout(d) {
   const r3 = (n) => Math.round(n * 1000) / 1000;
   return { x: r3(x), y: r3(y), s: Math.round(s * 100) / 100 };
 }
+// ---------------------------------------------------------------------
+// v1.4.0 หน้าตาวงไมค์ + ควัน (ตั้งในเมนูแอดมิน ใช้กับทุกคน)
+// ---------------------------------------------------------------------
+const SMOKE_STYLES = [
+  ["none", "ไม่มีควัน"], ["curtain", "ม่านควันบางสูง"], ["mist", "หมอกบางเรี่ยพื้น"], ["puff", "ควันฟุ้งเป็นก้อน"], ["wisp", "ควันเส้นลอยขึ้น"],
+  ["swirl", "ควันหมุนวนรอบวง"], ["dark", "ควันดำ"], ["spark", "หมอก + ประกายเวทมนตร์"], ["wave", "คลื่นควันกระจายออก"],
+];
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fx: "", size: 1, lift: -85 };
+const LOOK_LIMITS = { alpha: [0.05, 0.8], seconds: [1, 10], size: [0.3, 2.5], lift: [-200, 200] };
+const isFxPath = (v) => typeof v === "string" && v.length <= 200 && /^\/Game\/[A-Za-z0-9_\/.-]+$/.test(v);
+/** ตรวจค่าหน้าตาวง/ควัน · ค่าที่ผิดใช้ค่าเดิม (base) */
+function cleanLook(d, base) {
+  const b = { ...LOOK_DEFAULTS, ...(base || {}) }, o = d && typeof d === "object" ? d : {};
+  const num = (k, step) => { const n = Number(o[k]); const [lo, hi] = LOOK_LIMITS[k]; return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n / step) * step)) : b[k]; };
+  const r = (n, d2) => Math.round(n * 10 ** d2) / 10 ** d2;
+  return {
+    line: o.line === undefined ? !!b.line : !!o.line,
+    alpha: r(num("alpha", 0.05), 2),
+    seconds: r(num("seconds", 0.5), 1),
+    color: o.color === "grey" || o.color === "tier" ? o.color : (b.color === "grey" ? "grey" : "tier"),
+    smoke: SMOKE_STYLES.some(([k]) => k === o.smoke) ? o.smoke : (SMOKE_STYLES.some(([k]) => k === b.smoke) ? b.smoke : LOOK_DEFAULTS.smoke),
+    fx: o.fx === "" ? "" : isFxPath(o.fx) ? o.fx : (isFxPath(b.fx) ? b.fx : ""),
+    size: r(num("size", 0.1), 1),
+    lift: Math.round(num("lift", 5)),
+  };
+}
 const config = store("config", { ...DEFAULTS });
 {
   const c = cleanRanges(config);
@@ -126,6 +153,8 @@ const config = store("config", { ...DEFAULTS });
 const players = store("players", {});
 const ranges = () => ({ whisper: config.whisper, normal: config.normal, shout: config.shout });
 if (config.layout !== undefined && config.layout !== null && !cleanLayout(config.layout)) { config.layout = null; save("config"); }
+{ const l = cleanLook(config.look); if (JSON.stringify(l) !== JSON.stringify(config.look)) { config.look = l; save("config"); } }
+const look = () => cleanLook(config.look);
 
 // ---------------------------------------------------------------------
 // หน่วยระยะของเกม + ตั้งระยะ 3 โหมด
@@ -198,7 +227,7 @@ function layoutOf(player) {
 }
 /** ส่งสถานะไมค์ให้ผู้เล่น (ring = ให้วาดวงระยะ) */
 function pushState(player, ring) {
-  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, layout: layoutOf(player), version: VERSION });
+  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, layout: layoutOf(player), look: look(), version: VERSION });
 }
 /** ใช้ค่าที่จำไว้กับตัวละครนี้ (โหมด + ใบ้) */
 function applyPlayer(player) {
@@ -326,7 +355,7 @@ function setRanges(input, by) {
 // ---------------------------------------------------------------------
 // หน้า "ไมค์" ในเมนู Home (sixski-admin)
 // ---------------------------------------------------------------------
-const PERMS = [[PERM, "ตั้งระยะไมค์ / ใบ้ผู้เล่น"]];
+const PERMS = [[PERM, "ตั้งระยะไมค์ / หน้าตาวงไมค์ / ใบ้ผู้เล่น"]];
 function pageState() {
   const online = onlinePlayers().map((p) => {
     const k = keyOf(p);
@@ -335,12 +364,60 @@ function pageState() {
   const onKeys = new Set(online.map((o) => o.key));
   const offMuted = Object.entries(players).filter(([k, r]) => r && r.muted && !onKeys.has(k))
     .map(([k, r]) => ({ key: k, name: r.name || k, mutedBy: r.mutedBy || "" }));
-  return { ranges: ranges(), limits: LIMITS, defaults: DEFAULTS, online, offMuted, voice: hasVoice() };
+  return { ranges: ranges(), limits: LIMITS, defaults: DEFAULTS, online, offMuted, voice: hasVoice(),
+    look: look(), lookDefaults: LOOK_DEFAULTS, lookLimits: LOOK_LIMITS, styles: SMOKE_STYLES, fx: fxCatalog() };
+}
+// ---------------------------------------------------------------------
+// v1.4.0 รายการเอฟเฟกต์ของเกม (Fx.catalog) ให้แอดมินเลือก · หมวดควันขึ้นก่อน
+// ---------------------------------------------------------------------
+const FX_CATS = ["smoke", "magic", "ambient", "weather", "fire", "water"];
+let fxCache = null;
+function fxCatalog() {
+  if (fxCache) return fxCache;
+  const out = [];
+  try {
+    const raw = typeof Fx === "object" && Fx && typeof Fx.catalog === "function" ? Fx.catalog() : null;
+    const push = (cat, x) => {
+      if (!x) return;
+      const p = typeof x === "string" ? x : x.path || x.asset || "";
+      if (!isFxPath(p) || out.some((y) => y.path === p)) return;
+      const c = String((typeof x === "object" && (x.category || x.cat)) || cat || "other").toLowerCase();
+      out.push({ cat: c, name: String((typeof x === "object" && (x.name || x.label)) || p.split("/").pop().split(".")[0]).slice(0, 60), path: p });
+    };
+    const walk = (cat, v) => {
+      if (Array.isArray(v)) v.forEach((x) => (x && typeof x === "object" && (x.items || x.effects) ? walk(x.category || x.name || cat, x.items || x.effects) : push(cat, x)));
+      else if (v && typeof v === "object") { if (v.path) push(cat, v); else for (const [k, x] of Object.entries(v)) walk(k, x); }
+    };
+    walk("", raw);
+  } catch (e) { console.warn(`[${RES}] Fx.catalog failed: ${e && e.message}`); }
+  const rank = (c) => { const i = FX_CATS.indexOf(c); return i < 0 ? 99 : i; };
+  out.sort((a, b) => rank(a.cat) - rank(b.cat) || a.name.localeCompare(b.name));
+  if (out.length) fxCache = out;
+  return out;
+}
+function setLook(input, by) {
+  const l = cleanLook(input, look());
+  config.look = l;
+  save("config");
+  for (const p of onlinePlayers()) pushState(p, false);
+  const st = (SMOKE_STYLES.find(([k]) => k === l.smoke) || [])[1] || l.smoke;
+  log("mic", by || null, null, { look: `เส้นวง ${l.line ? "มี" : "ไม่มี"} · สี${l.color === "grey" ? "เทาขาว" : "ตามระยะ"} · ${st}${l.fx ? ` (${l.fx.split("/").pop().split(".")[0]})` : ""}` });
+  refreshPage();
+  return { ok: true, msg: `🎙 บันทึกหน้าตาวงไมค์แล้ว: ${st}` };
 }
 const err = (msg) => ({ error: msg });
 const ADMIN = {
   ranges(actor, d) { const r = setRanges(d, actor); return r.ok ? r.msg : err(r.msg); },
   reset(actor) { const r = setRanges(DEFAULTS, actor); return r.ok ? `คืนค่าระยะเริ่มต้นแล้ว (${DEFAULTS.whisper} / ${DEFAULTS.normal} / ${DEFAULTS.shout} ม.)` : err(r.msg); },
+  look(actor, d) { return setLook(d, actor).msg; },
+  lookReset(actor) { setLook({ ...LOOK_DEFAULTS }, actor); return "คืนหน้าตาวงไมค์เป็นค่าเริ่มต้นแล้ว (ม่านควันบางสูง)"; },
+  /** ลองดู: ส่งค่าที่ยังไม่บันทึกให้แอดมินคนนี้เห็นวง+ควันในเกม (คนอื่นไม่เห็น) */
+  preview(actor, d) {
+    const l = cleanLook(d && d.look, look());
+    const t = [0, 1, 2].includes(Number(d && d.tier)) ? Number(d.tier) : tierOf(actor);
+    send(actor, "pkmic:preview", { look: l, tier: t });
+    return "▶ ดูวงไมค์ในเกมได้เลย (ปิดเมนูก่อนจะเห็นชัด)";
+  },
   mute(actor, d) {
     const k = String(d.key || "");
     const pl = playerByKey(k);
@@ -408,6 +485,7 @@ function clientLines(d) {
   return [
     `เครื่องคุณ: ไมค์ ${d.hasMic ? "✅ พบ" : "❌ ไม่พบ"} · แชทเสียง ${d.enabled ? "✅ เปิด" : "❌ ปิดอยู่ (Settings › ArcaneMP)"} · โหมดส่งเสียง ${d.mode === "voiceActivity" ? "พูดแล้วส่งเอง" : `กดค้าง ${s(d.ptt || "V", 12).toUpperCase()}`}`,
     `ปุ่มเปลี่ยนระยะ: ${d.ringKey ? s(d.ringKey, 12).toUpperCase() : "❌ ผูกปุ่มไม่ได้"} · ไอคอนไมค์บนจอ ${yn(!!d.view)}`,
+    `ควันรอบวง: ${s(d.smoke || "-", 40)}${d.fxOk === false ? " · ❌ เปิดเอฟเฟกต์ควันไม่ได้" : d.fxName ? ` · ใช้ ${s(d.fxName, 40)}` : ""}`,
   ];
 }
 function onChat(player, message, command) {
@@ -540,5 +618,6 @@ Events.on("resourceStop", (name) => {
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, DEFAULTS, LIMITS, config, players, cleanRanges, setRanges, setMutedKey, applyPlayer, applyRanges, detectUnit,
     onTierChange, onVoiceStart, onVoiceStop, onCharacterLoaded, onChat, serverLines, clientLines, pageState, ADMIN, api, registerWithAdmin,
-    startUp, flushAll, keyOf, cleanLayout, onLayout, layoutOf, unitNow: () => unit, talking, mutedByUs };
+    startUp, flushAll, keyOf, cleanLayout, onLayout, layoutOf, unitNow: () => unit, talking, mutedByUs,
+    cleanLook, setLook, look, LOOK_DEFAULTS, SMOKE_STYLES, fxCatalog, resetFxCache: () => { fxCache = null; } };
 }
