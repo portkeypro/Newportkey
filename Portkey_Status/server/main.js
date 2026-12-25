@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.1.0
-// v1.1.0 นักเรียนแต่ละบ้าน (Portkey_Dormitory) · เวลารีเซิร์ฟ + เตือนก่อน 10 นาที (แจ้งอย่างเดียว ไม่ได้รีให้)
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.2.0
+// v1.2.0 เตือน 15/10/5/2 นาที · รีเซิร์ฟอัตโนมัติ: เขียน restart.request ให้ start-server.ps1 ปิดแล้วเปิดเซิร์ฟใหม่
+// v1.1.0 นักเรียนแต่ละบ้าน (Portkey_Dormitory) · เวลารีเซิร์ฟ + เตือนก่อนรี
 // 🟢 สถานะเซิร์ฟในห้อง Discord ผ่าน Webhook (ไม่ต้องมีบอท)
 // - การ์ด 1 ใบ แก้ใบเดิมทุก 1 นาที: ออนไลน์ / กำลังรีสตาร์ท / ปิดอยู่ · ผู้เล่น · เปิดเมื่อ · อัปเดตล่าสุด
 // - ปุ่ม "เข้าเซิร์ฟ": Discord รับแค่ลิงก์เว็บ จึงเปิดหน้า docs/join (GitHub Pages) แล้วหน้านั้นเปิด arcanemp://
@@ -13,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Status";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -21,7 +22,10 @@ const TICK_MS = 60e3;
 const RESTART_MAX_MS = 15 * 60e3;   // กดแจ้งรีสตาร์ทแล้วไม่ได้ปิดจริง = กลับเป็นออนไลน์เอง
 const ANNOUNCE_MAX_MS = 10 * 60e3;  // ส่ง "เซิร์ฟเปิดแล้ว" ไม่สำเร็จเกินนี้ = เลิกลอง
 const SAME_BOOT_SEC = 60;
-const WARN_MS = 10 * 60e3;          // เตือนก่อนรีเซิร์ฟ
+const WARN_MINS = [15, 10, 5, 2];   // เตือนก่อนรีเซิร์ฟ (นาที)
+const FRESH_MS = 10 * 60e3;         // เปิดมาไม่ถึงนี้ = มีคนรีไปก่อนเวลาแล้ว (ใช้ตอนไม่มีตัวรีอัตโนมัติ)
+const NOW_WAIT_MS = 30e3;           // กด "รีเซิร์ฟเลย" แล้วรอให้ผู้เล่นเห็นข้อความก่อน
+const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
 const LATE_MS = 2 * 60e3;           // เลยเวลาไม่เกินนี้ยังนับว่าถึงรอบ
 const DAY_MS = 86400e3, TH_MS = 7 * 3600e3;   // เวลาไทย (ไม่มีเวลาออมแสง)
 const HOUSES = [["Gryffindor", "🦁 กริฟฟินดอร์"], ["Slytherin", "🐍 สลิธีริน"], ["Ravenclaw", "🦅 เรเวนคลอ"], ["Hufflepuff", "🦡 ฮัฟเฟิลพัฟ"]];
@@ -117,7 +121,7 @@ const config = {
   address: cleanAddress(rawCfg.address) || "",
   name: cleanName(rawCfg.name) || "Portkey",
   card: rawCfg.card !== false, players: rawCfg.players !== false, announce: rawCfg.announce !== false,
-  houses: rawCfg.houses !== false, warn: rawCfg.warn !== false,
+  houses: rawCfg.houses !== false, warn: rawCfg.warn !== false, auto: rawCfg.auto !== false,
   times: (rawCfg.times === undefined ? null : cleanTimes(rawCfg.times)) || ["06:00", "18:00"],
 };
 const rawState = readJson(path.join(DATA_DIR, "state.json"));
@@ -127,7 +131,7 @@ const state = {
   boot: Number(rawState.boot) || 0, restartAt: Number(rawState.restartAt) || 0,
   announceUntil: Number(rawState.announceUntil) || 0,
   warnId: idOf(rawState.warnId), warnDue: Number(rawState.warnDue) || 0,         // รอบที่ยังต้องส่งเตือนใน Discord
-  warned: Number(rawState.warned) || 0, passed: Number(rawState.passed) || 0,    // รอบที่เตือนแล้ว / ถึงเวลาแล้ว
+  warnedMin: Number(rawState.warnedMin) || 0, warned: Number(rawState.warned) || 0, passed: Number(rawState.passed) || 0,    // รอบที่เตือนแล้ว / ถึงเวลาแล้ว
 };
 const saveConfig = () => writeJson("config.json", config);
 const saveState = () => writeJson("state.json", state);
@@ -238,7 +242,7 @@ function sync(ms) {
       if (!config.warn || Date.now() >= slot) { state.warnDue = 0; saveState(); }
       else if (!fail) {
         const old = state.warnId;
-        const r = await call("POST", `${config.url}?wait=true`, { ...who(), content: `🔁 เซิร์ฟจะรีเวลา ${clockTH(slot)} น. (<t:${slot / 1000}:R>) เตรียมออกจากเกมได้เลย`, allowed_mentions: { parse: [] } });
+        const r = await call("POST", `${config.url}?wait=true`, { ...who(), content: warnText(slot), allowed_mentions: { parse: [] } });
         state.warnId = idOf(r.id); state.warnDue = 0; saveState(); did = true;
         await dropMessage(config.url, old);
       }
@@ -248,22 +252,41 @@ function sync(ms) {
   });
 }
 
+const warnText = (slot) => `🔁 เซิร์ฟจะรีเวลา ${clockTH(slot)} น. (ในอีก ${Math.max(1, Math.ceil((slot - Date.now()) / 60e3))} นาที) เตรียมออกจากเกมได้เลย`;
+const sayAll = (text) => { for (const p of onlinePlayers()) say(p, text); };
+/** เซิร์ฟถูกเปิดด้วย start-server.bat และหน้าต่างนั้นยังทำงานอยู่ */
+const launcherAlive = () => Math.abs(Date.now() - (Number(readJson(path.join(DATA_DIR, "launcher.json")).at) || 0)) < LAUNCHER_ALIVE_MS;
+function requestRestart(why) {
+  if (!started) return;
+  console.log(`[${RES}] asking start-server to restart (${why})`);
+  writeJson("restart.request", { at: Date.now(), why });
+}
 /** เรียกทุก 10 วินาที: เตือนก่อนรีเซิร์ฟ และเปลี่ยนการ์ดเป็น 🟡 ตอนถึงเวลา */
 function checkSchedule() {
   if (!started || !config.times.length) return;
   const now = Date.now(), next = slotAfter(now + 1), last = slotAfter(now - LATE_MS);
   let changed = false;
-  if (config.warn && next - now <= WARN_MS && state.warned !== next) {
-    state.warned = next; state.warnDue = config.url ? next : 0; changed = true;
-    const text = `🔁 เซิร์ฟจะรีเวลา ${clockTH(next)} น. (ในอีก ${Math.ceil((next - now) / 60e3)} นาที) เตรียมออกจากเกมได้เลย`;
-    for (const p of onlinePlayers()) say(p, text);
+  const min = WARN_MINS.filter((m) => next - now <= m * 60e3).pop();   // ครั้งที่ใกล้เวลาที่สุด (เปิดกลางช่วง = ไม่ส่งย้อนหลัง)
+  if (config.warn && min && (state.warned !== next || min < state.warnedMin)) {
+    state.warned = next; state.warnedMin = min; state.warnDue = config.url ? next : 0; changed = true;
+    sayAll(warnText(next));
   }
-  // เซิร์ฟที่เพิ่งเปิดไม่ถึง 10 นาที = รีไปก่อนเวลาแล้ว ไม่ต้องขึ้น 🟡
+  let auto = false;
   if (last <= now && state.passed !== last) {
     state.passed = last; changed = true;
-    if (process.uptime() * 1000 > WARN_MS) state.restartAt = now;
+    // เปิดหลังเวลารอบนี้ = เพิ่งรีเสร็จ ห้ามรีซ้ำ
+    auto = config.auto && bootSec() * 1000 < last && launcherAlive();
+    if (auto || process.uptime() * 1000 > FRESH_MS) state.restartAt = now;
   }
-  if (changed) { saveState(); sync(); }
+  if (!changed) return;
+  saveState();
+  const done = sync();
+  if (!auto) return;
+  sayAll("🔁 กำลังรีเซิร์ฟ เดี๋ยวกลับมานะ");
+  // รอการ์ดเป็น 🟡 ก่อน แต่ Discord ช้าหรือล่มก็ต้องรีตามเวลา
+  let sent = false;
+  const go = () => { if (!sent) { sent = true; requestRestart("schedule"); } };
+  done.then(go); setTimeout(go, 10e3);
 }
 
 // ---------------------------------------------------------------------
@@ -273,11 +296,12 @@ const err = (msg) => ({ error: msg });
 function pageState() {
   return { set: !!config.url, url: maskUrl(config.url), address: config.address, name: config.name,
     card: config.card, players: config.players, announce: config.announce, openText: OPEN_TEXT,
-    houses: config.houses, dorm: !!houseText(), warn: config.warn, times: config.times.join(", "),
+    houses: config.houses, dorm: !!houseText(), warn: config.warn, auto: config.auto, launcher: launcherAlive(), times: config.times.join(", "),
     restarting: modeNow() === "restart", plainLink, online: playerCount(), max: MAX, stat: { ...stat } };
 }
 function apply(actor, detail) { if (!saveConfig()) return err("บันทึกไฟล์ไม่ได้ ดูใน console"); log(actor, detail); sync(); return null; }
-const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด", houses: "นักเรียนแต่ละบ้าน", warn: "เตือนก่อนรีเซิร์ฟ" };
+const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด", houses: "นักเรียนแต่ละบ้าน", warn: "เตือนก่อนรีเซิร์ฟ", auto: "รีเซิร์ฟอัตโนมัติ" };
+let nowPending = false;
 const ADMIN = {
   url(actor, d) {
     const v = String(d.url || "").trim();
@@ -325,6 +349,16 @@ const ADMIN = {
       .then((ok) => { try { admin().notify(actor, ok ? "ส่งแล้ว ดูในห้อง Discord ได้เลย" : `ส่งไม่ได้: ${stat.lastErr}`, ok); } catch { /* ไม่เป็นไร */ } });
     return null;
   },
+  /** รีเซิร์ฟเลย */
+  now(actor) {
+    if (!launcherAlive()) return err("ต้องเปิดเซิร์ฟด้วย start-server.bat ก่อน ถึงจะสั่งรีจากในเกมได้");
+    if (nowPending) return err("กำลังจะรีเซิร์ฟอยู่แล้ว");
+    nowPending = true; state.restartAt = Date.now(); saveState();
+    log(actor, { msg: "สั่งรีเซิร์ฟเลย" });
+    sync(); sayAll("🔁 เซิร์ฟจะรีในอีก 30 วินาที เตรียมออกจากเกมได้เลย");
+    setTimeout(() => { nowPending = false; requestRestart("admin"); }, NOW_WAIT_MS);
+    return "เซิร์ฟจะรีในอีก 30 วินาที";
+  },
   restart(actor, d) {
     if (d.on && (!config.url || !config.card)) return err("ต้องใส่ลิงก์ Webhook และเปิดการ์ดสถานะก่อน");
     state.restartAt = d.on ? Date.now() : 0; saveState();
@@ -361,12 +395,12 @@ Events.on("chatCommand", (player, message, command) => {
   if (!can(player)) return say(player, "คำสั่งนี้สำหรับแอดมินที่ตั้งค่าสถานะ Discord ได้");
   say(player, `Portkey_Status v${VERSION} · ลิงก์ Webhook ${config.url ? "✅" : "❌ ยังไม่ได้ใส่"} · การ์ด ${config.card ? "✅ เปิด" : "ปิด"} · ผู้เล่น ${playerCount()} / ${MAX}`);
   say(player, `ปุ่มเข้าเซิร์ฟ: ${config.address ? `✅ ${config.address}${plainLink ? " (Discord ไม่รับปุ่ม ใช้ลิงก์ในการ์ดแทน)" : ""}` : "❌ ยังไม่ได้ใส่ไอพี"}`);
-  say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(slotAfter(Date.now() + 1))} น. · เตือน ${config.warn ? "✅" : "ปิด"}` : "ไม่ได้ตั้งเวลา"}`);
+  say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(slotAfter(Date.now() + 1))} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
 Events.on("consoleCommand", (cmd) => {
   if (String(cmd).toLowerCase() !== "pkstatus") return;
-  console.log(`[${RES}] v${VERSION} · webhook ${config.url ? "set" : "MISSING"} · address ${config.address || "MISSING"} · mode ${modeNow()} · admin page ${adminOk ? "ok" : "MISSING"} · ${stat.lastErr ? "last send FAILED" : stat.lastOk ? "last send ok" : "nothing sent yet"}`);
+  console.log(`[${RES}] v${VERSION} · webhook ${config.url ? "set" : "MISSING"} · address ${config.address || "MISSING"} · mode ${modeNow()} · admin page ${adminOk ? "ok" : "MISSING"} · start-server ${launcherAlive() ? "ok" : "MISSING"} · ${stat.lastErr ? "last send FAILED" : stat.lastOk ? "last send ok" : "nothing sent yet"}`);
 });
 
 // ---------------------------------------------------------------------
