@@ -105,20 +105,34 @@ W.bag.run("acct")(p).money = 1000;
     ok("wardrobe page: 🧺 opens the name bar", !(await page.$eval("#namebar", (e) => e.classList.contains("hide"))));
     await page.close();
   }
-  // ---- วงล้อ ----
+  // ---- วงล้อ (v1.8.0 8 ช่องตายตัว โทนน้ำตาล ไอคอนทอง) ----
   {
     const { page, errs, sent } = await open("wheel.html", [["pk:boot", { wheelKey: "f4" }], ["pk:data", wheelData]]);
     ok("wheel page: no script error + ready", !errs.length && (await sent()).some((x) => x[0] === "pk:ready"), errs.join(" | "));
-    ok("wheel page: no picture set = emoji", !(await page.$(".lb .i img")));
+    const hrefs = await page.$$eval("image.ic", (e) => e.map((x) => x.getAttribute("href")));
+    ok("wheel page v1.8.0: 8 slices, default gold icons", (await page.$$(".seg")).length === 8 && hrefs.join() === ["outfit", "cape", "hat", "scarf", "hand", "glasses", "ears", "wings"].map((n) => `img/wheel/${n}.png`).join(), JSON.stringify(hrefs));
+    const icOk = await page.$$eval("image.ic", (e) => Promise.all(e.map((x) => new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth > 0); im.onerror = () => res(false); im.src = x.href.baseVal; }))));
+    ok("wheel page v1.8.0: icon files load", icOk.every(Boolean), JSON.stringify(icOk));
+    const txt = await page.textContent("#svg");
+    ok("wheel page v1.8.0: small labels + centre title", txt.includes("ถอดผ้าคลุม") && txt.includes("ถอดปีก / อุปกรณ์หลัง") && txt.includes("ถอดเครื่องแต่งกาย") && txt.includes("UNEQUIP GEAR"), txt.slice(0, 200));
+    ok("wheel page: empty slots faded", (await page.$$(".sg.off")).length === wheelData.slots.filter((x) => !x.item).length);
+    if (process.argv[5]) await page.screenshot({ path: process.argv[5] });
     await page.close();
   }
-  // v1.4.0 วงล้อ: ช่องที่ตั้งรูป = รูป · รูปเปิดไม่ได้ = กลับเป็นอีโมจิ
+  // วงล้อ: ชี้ช่องที่ใส่อยู่ = เรืองแสง + ชื่อชิ้นตรงกลาง · คลิก = segOff · รูปที่ตั้งเปิดไม่ได้ = ไอคอนเริ่มต้น
   {
-    const wd = { ...wheelData, slots: wheelData.slots.map((x, i) => (i === 0 ? { ...x, img: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGM8YWTEgA0wYRUdtBIA76YBPGvKGPUAAAAASUVORK5CYII=" } : i === 1 ? { ...x, img: "http://ui.test/missing.png" } : x)) };
-    const { page, errs } = await open("wheel.html", [["pk:boot", { wheelKey: "f4" }], ["pk:data", wd]]);
-    await page.waitForTimeout(200);
-    const lbs = await page.$$eval(".lb .i", (e) => e.map((x) => (x.querySelector("img") ? "img" : x.textContent)));
-    ok("wheel page v1.4.0: slot picture shown, broken picture falls back to emoji", lbs[0] === "img" && lbs[1] === wheelData.slots[1].icon && !errs.length, JSON.stringify(lbs) + errs.join("|"));
+    const worn = { id: "Back", th: "ถอดผ้าคลุม", name: "ผ้าคลุม", img: "http://ui.test/missing.png", def: "img/wheel/cape.png", item: { id: "Back_003_Common", name: "ผ้าคลุมขนสัตว์" } };
+    const wd = { ...wheelData, slots: wheelData.slots.map((x) => (x.id === "Back" ? worn : x)) };
+    const { page, errs, sent } = await open("wheel.html", [["pk:boot", { wheelKey: "f4" }], ["pk:data", wd]]);
+    await page.waitForTimeout(300);
+    const box = await page.$('.seg[data-i="1"]').then((e) => e.boundingBox());
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    ok("wheel hover: glow + item name in the centre", !!(await page.$(".sg.on .glow")) && (await page.textContent("#mn")) === "ผ้าคลุมขนสัตว์" && (await page.textContent("#mt")) === "ผ้าคลุม", await page.textContent("#svg"));
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    ok("wheel click worn slice = pk:segOff Back", (await sent()).some((x) => x[0] === "pk:segOff" && x[1].slot === "Back"));
+    await page.mouse.move(5, 5); await page.waitForTimeout(300);
+    const h = await page.$$eval("image.ic", (e) => e[1].getAttribute("href"));
+    ok("wheel: broken custom picture falls back to the default icon", h === "img/wheel/cape.png" && !errs.length, h + errs.join("|"));
     await page.close();
   }
   // ---- v1.3.0 ร้านตัดผมแบบหน้าสร้างตัวละคร ----
@@ -174,7 +188,7 @@ W.bag.run("acct")(p).money = 1000;
     await s2.page.close();
     W2.clo.client["pkclo:wheelOpen"](q, {});
     const s3 = await open("wheel.html", [["pk:data", last(q, "pkclo:wheel")]]);
-    ok("wheel page v1.5.0: worn accessories get their own slices", (await s3.page.$$(".seg")).length === 8 && (await s3.page.textContent("#labels")).includes("ปีก") && !s3.errs.length);
+    ok("wheel page v1.8.0: worn accessories live in the ears / face / wings slices", (await s3.page.$$(".seg")).length === 8 && (await s3.page.$$(".sg:not(.off)")).length >= 2 && (await s3.page.textContent("#svg")).includes("ถอดปีก") && !s3.errs.length);
     if (process.argv[4]) await s3.page.screenshot({ path: process.argv[4] });
     await s3.page.close();
   }

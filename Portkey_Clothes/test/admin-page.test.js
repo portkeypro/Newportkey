@@ -155,7 +155,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("camera switch sends settingsSave", (await acts()).some((a) => a[1] === "settingsSave" && a[2].camera === false));
   // v1.4.0 รูปไอคอนวงล้อ / ชุดเซต จากคลังรูปของกระเป๋า
   await load({ ...PAGE.state(admin), bagImages: [{ path: "img/icons/cape.png", name: "ผ้าคลุม", cat: "icons" }, { path: "img/items/set.webp", name: "เซต", cat: "items" }] });
-  ok("settings v1.4.0: 6 wheel icon rows + set picture row", (await page.$$('[data-pkc="icon"][data-k="wheel"]')).length === 6 && !!(await page.$('[data-pkc="icon"][data-k="set"]')) && (await text()).includes("รูปชุดเซตในกระเป๋า"));
+  ok("settings v1.4.0: 8 wheel icon rows (v1.8.0) + set picture row", (await page.$$('[data-pkc="icon"][data-k="wheel"]')).length === 8 && !!(await page.$('[data-pkc="icon"][data-k="set"]')) && (await text()).includes("รูปชุดเซตในกระเป๋า"));
   await page.click('[data-pkc="icon"][data-k="wheel"][data-v="Back"]');
   ok("icon picker shows the bag pictures", (await page.$$("#pkc-imgs [data-ipath]")).length === 2);
   await page.fill("#pkc-iq", "เซต");
@@ -168,7 +168,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   ok("ไม่ใช้รูป = iconSet set with no path", (await acts()).some((a) => a[1] === "iconSet" && a[2].kind === "set" && a[2].path === ""));
   // v1.7.0 รหัสชุดจากม็อด
   await load(PAGE.state(admin));
-  ok("mods v1.7.0: built-in rows with ✅/❌ + add row", (await page.$$('[data-pkc="medit"]')).length === 37 && (await text()).includes("แจ็กเก็ตกริฟฟินดอร์ 1") && (await text()).includes("❌ เกมไม่มี") && !!(await page.$('[data-pkc="madd"]')));
+  ok("mods v1.8.0: built-in rows marked ✨ ของตกแต่ง + add row", (await page.$$('[data-pkc="medit"]')).length === 39 && (await text()).includes("แจ็กเก็ตกริฟฟินดอร์ 1") && (await text()).includes("✨ ของตกแต่ง") && !!(await page.$('[data-pkc="madd"]')));
   await page.click('[data-pkc="madd"]');
   await page.click('[data-pkc="mid"]'); await page.fill("#ask-in", "Cape_New_Common"); await page.click("#sheet [data-ok]");
   await page.click('[data-pkc="mslot"][data-v="Back"]'); await page.click('[data-pkc="mg"][data-v="F"]');
@@ -186,7 +186,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
     const n = async (myG) => { await load({ ...st, gear: g2, myG }); await page.click('[data-pkc="tab"][data-v="shop"]'); return page.textContent('[data-pkc="pick"][data-v="Outfit"]'); };
     const m = await n("M"), f = await n("F");
     const num = (t) => Number((String(t).match(/\((\d+)\)/) || [])[1]);
-    ok("male-only mod outfit: counted for 👦, not for 👧", num(m) === num(f) + 1, `${m} / ${f}`);
+    ok("male-only mod outfits (2 gothic, sold as accessories) counted for 👦, not for 👧", num(m) === num(f) + 2, `${m} / ${f}`);
     await page.click('[data-pkc="tab"][data-v="set"]');
   }
   // ไม่มีสิทธิ์

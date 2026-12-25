@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -130,8 +130,10 @@ const MOD_BUILTIN = (() => {
   add("Sleep_Token_Mask_male_Common", "Face", "หน้ากาก Sleep Token", "M");
   return m;
 })();
-// ผู้คุมวิญญาณ (1196581) ขึ้นต้นด้วย Outfit_ อยู่แล้ว ใส่ชื่อไทยไว้ (ไม่ต้องบอกช่อง)
-const MOD_NAMES = { Outfit_Dementor_Common: "ชุดผู้คุมวิญญาณ", Outfit_Dementor_Flames_Common: "ชุดผู้คุมวิญญาณ (มีแสงไฟ)" };
+// v1.8.0 ผู้คุมวิญญาณ (1196581) ก็ไม่อยู่ในรายชื่อของของเกม = ใส่แบบของตกแต่งเหมือนกัน
+MOD_BUILTIN.set("Outfit_Dementor_Common", { slot: "Outfit", g: "", name: "ชุดผู้คุมวิญญาณ" });
+MOD_BUILTIN.set("Outfit_Dementor_Flames_Common", { slot: "Outfit", g: "", name: "ชุดผู้คุมวิญญาณ (มีแสงไฟ)" });
+const MOD_NAMES = {};
 const MOD_G = ["", "M", "F"];
 const modStore = store("modgear", { add: {}, off: [] });
 if (!modStore.add || typeof modStore.add !== "object") modStore.add = {};
@@ -146,8 +148,8 @@ function rebuildMods() {
     m.set(id, { slot: v.slot, g: MOD_G.includes(v.g) ? v.g : "", name: String(v.name || "").slice(0, 40) });
   }
   MOD = m;
+  syncModCharms();
 }
-rebuildMods();
 // v1.5.0 ของตกแต่งจากม็อด: เกมไม่ยอมให้เข้ากระเป๋า (INVALID_ITEM) = แสดงบนตัวด้วย player.setCosmetic ของ ArcaneMP
 // ไม่แย่งช่องชุดของเกม ใส่พร้อมกันได้อย่างละ 1 ชิ้น · g = เพศที่ใส่ได้ ("" = ทุกเพศ)
 // หูแมว CurseForge 1287937 · ปีก 1392754 · หน้ากาก 1466924
@@ -169,7 +171,19 @@ const CHARMS = new Map([
   ["VictorianMaskM1_Common", { slot: "Mask", g: "M", name: "หน้ากากวิกตอเรียน (ชาย)", cmd: "mask" }],
   ["VictorianMaskF1_Common", { slot: "Mask", g: "F", name: "หน้ากากวิกตอเรียน (หญิง)", cmd: "mask" }],
 ]);
+// v1.8.0 ชุดจากม็อดไม่อยู่ในรายชื่อของของเกม (ใส่แบบชุดปกติไม่ได้) = ใส่แบบของตกแต่ง (setCosmetic) เหมือนหูแมว
+// ช่องของตกแต่งแยกตามช่องชุดของเกม (nat) · ใส่ชุดม็อดช่องไหน = ถอดชุดของเกมช่องเดียวกันออกให้ก่อน (ไม่โผล่ทะลุ) ถอดแล้วใส่คืน
+const MOD_SLOT_OF = (nat) => "Mod" + nat;
+for (const s of SLOTS) CHARM_SLOTS.push({ id: MOD_SLOT_OF(s.id), th: `${s.th} (ม็อด)`, icon: s.icon, key: "pkclo_mod_" + s.id.toLowerCase(), nat: s.id });
+CHARM_SLOT_IDS.splice(0, CHARM_SLOT_IDS.length, ...CHARM_SLOTS.map((s) => s.id));
+const natOf = (charmSlot) => (CHARM_SLOTS.find((s) => s.id === charmSlot) || {}).nat || "";
+const isModItem = (id) => !!(CHARMS.get(String(id || "")) || {}).mod;
+function syncModCharms() {
+  for (const [id, c] of [...CHARMS]) if (c.mod) CHARMS.delete(id);
+  for (const [id, v] of MOD) if (!CHARMS.has(id)) CHARMS.set(id, { slot: MOD_SLOT_OF(v.slot), g: v.g || "", name: v.name || String(id).replace(/_/g, " "), mod: true });
+}
 const isCharm = (id) => CHARMS.has(String(id || ""));
+rebuildMods();
 function slotOf(id) { if (isCharm(id)) return CHARMS.get(String(id)).slot; const md = MOD.get(String(id || "")); if (md) return md.slot; const p = String(id || "").split("_")[0].toLowerCase(); return SLOT_IDS.find((s) => s.toLowerCase() === p) || ""; }
 // isGear = ชุดของเกม (ช่อง gear) · isItem = ขายในร้านได้ (ชุดของเกม + ของตกแต่ง)
 const isGear = (id) => !isCharm(id) && GEAR_RX.test(String(id || "")) && !!slotOf(id);
@@ -193,7 +207,7 @@ const okImg = (v) => { const x = String(v || ""); return IMG_RX.test(x) && !x.in
 if (!settings.icons || typeof settings.icons !== "object") settings.icons = {};
 if (!settings.icons.wheel || typeof settings.icons.wheel !== "object") settings.icons.wheel = {};
 settings.icons.set = okImg(settings.icons.set);
-for (const k of Object.keys(settings.icons.wheel)) { const v = okImg(settings.icons.wheel[k]); if (!SLOT_IDS.includes(k) || !v) delete settings.icons.wheel[k]; else settings.icons.wheel[k] = v; }
+for (const k of Object.keys(settings.icons.wheel)) { const v = okImg(settings.icons.wheel[k]); if (![...SLOT_IDS, "Ears", "Wings"].includes(k) || !v) delete settings.icons.wheel[k]; else settings.icons.wheel[k] = v; }
 // รูปในหน้าของผู้เล่น (ร้านชุด/ตู้/วงล้อ) เปิดไฟล์ของ Portkey_Bag ตรง ๆ
 const bagImgUrl = (p) => (p ? `fw://resources/Portkey_Bag/ui/${p}` : "");
 
@@ -429,7 +443,8 @@ function applyCharms(player, force) {
   const t = trials.get(player.id), on = force ? {} : charmOn.get(player.id) || {}, now = {};
   let fail = null;
   for (const s of CHARM_SLOTS) {
-    const id = t && t.charm && t.slot === s.id ? t.id : charmWorn(player, s.id);
+    // กำลังลองชุดของเกมช่องเดียวกัน = ซ่อนชุดม็อดช่องนั้นไว้ก่อน
+    const id = t && t.charm && t.slot === s.id ? t.id : t && !t.charm && s.nat && t.slot === s.nat ? "" : charmWorn(player, s.id);
     if (!force && (on[s.id] || "") === id) { now[s.id] = id; continue; }
     try { player.setCosmetic(s.key, id ? { gear: id } : null); now[s.id] = id; } catch (e) { fail = e; now[s.id] = ""; }
   }
@@ -443,6 +458,33 @@ function clearCharms(player) {
   if (!canCharm(player)) return;
   for (const s of CHARM_SLOTS) { try { player.setCosmetic(s.key, null); } catch { /* ออกไปแล้ว */ } }
 }
+// v1.8.0 ชุดม็อดที่แสดงอยู่ช่องไหน = ถอดชุดของเกมช่องเดียวกันออก (จำไว้ใน rec.natHide) · เลิกแสดงแล้ว = ใส่คืน
+async function syncNat(player) {
+  const r = rec(player);
+  if (!r || !gearReady(player)) return false;
+  const shown = charmOn.get(player.id) || {}, t = trials.get(player.id);
+  const hide = (r.natHide && typeof r.natHide === "object") ? r.natHide : {};
+  let changed = false, lookChanged = false;
+  for (const s of CHARM_SLOTS) {
+    if (!s.nat) continue;
+    const w = wornId(player, s.nat);
+    if (shown[s.id]) {
+      if (!w) continue;
+      if (!(t && !t.charm && t.slot === s.nat)) hide[s.nat] = { itemId: w.itemId, variation: w.variation || undefined };
+      changed = true;
+      try { await unequipP(player, s.nat); lookChanged = true; } catch (e) { console.warn(`[${RES}] hide ${s.nat} under mod gear: ${errText(e)}`); }
+    } else if (hide[s.nat]) {
+      if (t && !t.charm && t.slot === s.nat) continue;   // กำลังลองชุดของเกมช่องนี้อยู่
+      const back = hide[s.nat]; delete hide[s.nat]; changed = true;
+      if (w || !owns(player, back.itemId)) continue;
+      try { await wear(player, back.itemId); lookChanged = true; } catch (e) { console.warn(`[${RES}] put ${back.itemId} back: ${errText(e)}`); }
+    }
+  }
+  if (changed) { r.natHide = hide; save("players"); }
+  if (lookChanged) snapLook(player);
+  return changed;
+}
+const syncNatQuiet = (player) => syncNat(player).catch((e) => console.warn(`[${RES}] syncNat ${nameOf(player)}: ${errText(e)}`));
 // ใส่ (id) หรือถอด ("") ของตกแต่งช่องนี้ แล้วจำไว้กับตัวละคร
 function setCharm(player, slot, id) {
   const r = rec(player);
@@ -452,6 +494,7 @@ function setCharm(player, slot, id) {
   if (id) next[slot] = id; else delete next[slot];
   r.charms = next; save("players");
   applyCharms(player);
+  return syncNatQuiet(player);
 }
 // ใส่ชิ้นที่เป็นของผู้เล่น (ถ้าในเกมหายไป เช่น เพิ่งเข้าเซิร์ฟ ให้คืนก่อนแล้วใส่)
 async function wear(player, id) {
@@ -496,9 +539,13 @@ async function endTrial(player, keep) {
   trials.delete(player.id);
   const r = rec(player);
   if (r) { r.trial = null; save("players"); }
-  if (t.charm) { if (keep) setCharm(player, t.slot, t.id); else applyCharmsQuiet(player); return; }
-  if (keep) return;
+  if (t.charm) { if (keep) await setCharm(player, t.slot, t.id); else { applyCharmsQuiet(player); await syncNatQuiet(player); } return; }
+  // v1.8.0 ซื้อชุดของเกมที่ลองอยู่ = เลิกใส่ชุดม็อดช่องเดียวกัน
+  const ms = MOD_SLOT_OF(t.slot);
+  if (keep) { if (charmsOf(player)[ms]) await setCharm(player, ms, ""); else applyCharmsQuiet(player); return; }
   try { if (t.prev) await equipP(player, t.prev.itemId, t.prev.variation); else await unequipP(player, t.slot); } catch { /* ไม่เป็นไร */ }
+  applyCharmsQuiet(player);
+  await syncNatQuiet(player);
   const mine = () => ownedList(player).includes(t.id);
   if (!t.had && !mine()) {
     await removeOne(player, t.id);
@@ -513,6 +560,7 @@ async function tryOn(player, id) {
     if (!canCharm(player)) throw new Error("เซิร์ฟนี้ยังใส่ของตกแต่งไม่ได้ (ต้องอัปเดต ArcaneMP)");
     trials.set(player.id, { id, slot, charm: true, prev: null, had: owns(player, id) });
     try { applyCharms(player); } catch (e) { trials.delete(player.id); applyCharmsQuiet(player, true); throw e; }
+    await syncNatQuiet(player);
     return;
   }
   const had = owns(player, id);
@@ -524,6 +572,7 @@ async function tryOn(player, id) {
   try {
     if (!ownsNative(player, id)) await giveNative(player, id);
     await equipP(player, id);
+    applyCharmsQuiet(player);
   } catch (e) {
     await endTrial(player, false);
     throw e;
@@ -543,7 +592,7 @@ function cleanupTrial(player) {
 // ---------------------------------------------------------------------
 const openUi = new Map();   // player.id -> { mode: "shop"|"wardrobe"|"barber", shopId?, pointId? }
 const slotsView = () => SLOTS.map((s) => ({ id: s.id, th: s.th, icon: s.icon, img: bagImgUrl(settings.icons.wheel[s.id]) }));
-const charmSlotsView = () => CHARM_SLOTS.map((s) => ({ id: s.id, th: s.th, icon: s.icon }));
+const charmSlotsView = () => CHARM_SLOTS.map((s) => ({ id: s.id, th: s.th, icon: s.icon, ...(s.nat ? { nat: s.nat } : {}) }));
 function shopView(player, shopId) {
   const b = bag(), shop = shopById(shopId), house = houseOf(player);
   const t = trials.get(player.id);
@@ -730,15 +779,21 @@ onClient("pkclo:wear", (player, p) => {
   if (!fitsBody(player, id)) return toast(player, "ชิ้นนี้ใส่กับตัวละครของคุณไม่ได้", false);
   const memo = offMemo.get(player.id);
   if (memo) delete memo[slotOf(id)];   // ใส่ชิ้นใหม่แทน ให้ลืมชิ้นที่ถอดไว้ของช่องนั้น
-  guarded(player, () => queued(player, async () => { if (isCharm(id)) return setCharm(player, slotOf(id), id); await wear(player, id); snapLook(player); }));
+  guarded(player, () => queued(player, async () => {
+    if (isCharm(id)) return setCharm(player, slotOf(id), id);
+    const ms = MOD_SLOT_OF(slotOf(id)), r = rec(player);
+    if (r && r.natHide) { delete r.natHide[slotOf(id)]; save("players"); }
+    if (charmsOf(player)[ms]) await setCharm(player, ms, "");
+    await wear(player, id); snapLook(player);
+  }));
 });
 onClient("pkclo:off", (player, p) => {
   const cs = CHARM_SLOT_IDS.find((s) => s === String(p.slot || ""));
-  if (cs) return guarded(player, () => queued(player, () => {
+  if (cs) return guarded(player, () => queued(player, async () => {
     const id = charmWorn(player, cs);
     if (!id) return;
     offMemo.set(player.id, { ...(offMemo.get(player.id) || {}), [cs]: id });
-    setCharm(player, cs, "");
+    await setCharm(player, cs, "");
     pushWheel(player);
   }));
   const slot = SLOT_IDS.find((s) => s === String(p.slot || ""));
@@ -756,12 +811,12 @@ onClient("pkclo:off", (player, p) => {
 });
 onClient("pkclo:on", (player, p) => {
   const cs = CHARM_SLOT_IDS.find((s) => s === String(p.slot || ""));
-  if (cs) return guarded(player, () => queued(player, () => {
+  if (cs) return guarded(player, () => queued(player, async () => {
     const memo = offMemo.get(player.id) || {}, id = memo[cs];
     if (!id || charmWorn(player, cs)) return;
     delete memo[cs];
     if (!owns(player, id) || !fitsBody(player, id)) return toast(player, "คุณไม่มีชุดนี้แล้ว", false);
-    setCharm(player, cs, id);
+    await setCharm(player, cs, id);
     pushWheel(player);
   }));
   const slot = SLOT_IDS.find((s) => s === String(p.slot || ""));
@@ -954,21 +1009,60 @@ setInterval(() => {
 // ---- วงล้อถอดชุด ----
 // ชิ้นที่เพิ่งถอดจากวงล้อ (ต่อผู้เล่น ต่อช่อง) กดอีกครั้งเพื่อใส่คืน
 const offMemo = new Map();   // player.id -> { slot: itemId } (แค่ระหว่างออนไลน์)
+// v1.8.0 วงล้อ 8 ช่องตายตัว · ช่องหนึ่งรวมหลายชิ้น (ชุดของเกม + ชุดม็อด + ของตกแต่ง) · img = รูปที่แอดมินตั้ง หรือไอคอนเริ่มต้น ui/img/wheel
+const WHEEL_SEGS = [
+  { id: "Outfit", th: "ถอดชุด", name: "ชุด", parts: ["Outfit", "ModOutfit"], img: "outfit" },
+  { id: "Back", th: "ถอดผ้าคลุม", name: "ผ้าคลุม", parts: ["Back", "ModBack"], img: "cape" },
+  { id: "Head", th: "ถอดหมวก", name: "หมวก", parts: ["Head"], img: "hat" },
+  { id: "Neck", th: "ถอดผ้าพันคอ", name: "ผ้าพันคอ", parts: ["Neck", "ModNeck"], img: "scarf" },
+  { id: "Hand", th: "ถอดถุงมือ", name: "ถุงมือ", parts: ["Hand", "ModHand"], img: "hand" },
+  { id: "Face", th: "ถอดแว่นตา", name: "แว่นตา / หน้ากาก", parts: ["Face", "ModFace", "Mask"], img: "glasses" },
+  { id: "Ears", th: "ถอดหูแมว / เครื่องประดับหัว", name: "หูแมว / เครื่องประดับหัว", parts: ["Ears", "ModHead"], img: "ears" },
+  { id: "Wings", th: "ถอดปีก / อุปกรณ์หลัง", name: "ปีก / อุปกรณ์หลัง", parts: ["Wings"], img: "wings" },
+];
+const WHEEL_IDS = WHEEL_SEGS.map((x) => x.id);
+const isCharmSlot = (id) => CHARM_SLOT_IDS.includes(id);
+const partWorn = (player, part) => (isCharmSlot(part) ? charmWorn(player, part) : ((wornId(player, part) || {}).itemId || ""));
 function pushWheel(player) {
   const memo = offMemo.get(player.id) || {};
-  // ช่องของตกแต่งโผล่เฉพาะที่ใส่อยู่ หรือเพิ่งถอดจากวงล้อ
-  const extra = CHARM_SLOTS.map((s) => {
-    const on = charmWorn(player, s.id), id = on || (memo[s.id] && owns(player, memo[s.id]) ? memo[s.id] : "");
-    return id ? { id: s.id, th: s.th, icon: s.icon, img: "", item: { id, name: gearName(id), ...(on ? {} : { back: true }) } } : null;
-  }).filter(Boolean);
-  send(player, "pkclo:wheel", { slots: [...SLOTS.map((s) => {
-    const w = wornId(player, s.id), img = bagImgUrl(settings.icons.wheel[s.id]);
-    if (w) return { id: s.id, th: s.th, icon: s.icon, img, item: { id: w.itemId, name: gearName(w.itemId) } };
-    const back = memo[s.id];
-    const ok = !!back && owns(player, back);
-    return { id: s.id, th: s.th, icon: s.icon, img, item: ok ? { id: back, name: gearName(back), back: true } : null };
-  }), ...extra] });
+  send(player, "pkclo:wheel", { slots: WHEEL_SEGS.map((g) => {
+    const def = `img/wheel/${g.img}.png`, img = bagImgUrl(settings.icons.wheel[g.id]) || def;
+    const on = g.parts.map((pt) => partWorn(player, pt)).filter(Boolean);
+    if (on.length) return { id: g.id, th: g.th, name: g.name, img, def, item: { id: on[0], name: on.map(gearName).join(" + ") } };
+    const back = g.parts.map((pt) => memo[pt]).filter((id) => id && owns(player, id) && fitsBody(player, id));
+    return { id: g.id, th: g.th, name: g.name, img, def, item: back.length ? { id: back[0], name: back.map(gearName).join(" + "), back: true } : null };
+  }) });
 }
+// ถอดทุกชิ้นของช่องวงล้อนี้ (จำไว้ กดอีกครั้ง = ใส่คืน)
+onClient("pkclo:segOff", (player, p) => {
+  const g = WHEEL_SEGS.find((x) => x.id === String((p && p.slot) || ""));
+  if (!g) return;
+  guarded(player, () => queued(player, async () => {
+    const memo = { ...(offMemo.get(player.id) || {}) };
+    // ชุดม็อดก่อน (ถอดแล้วชุดของเกมที่ซ่อนไว้กลับมา) แล้วค่อยชุดของเกม = ช่องว่างจริง
+    let did = false;
+    for (const pt of g.parts.filter(isCharmSlot)) { const id = charmWorn(player, pt); if (!id) continue; memo[pt] = id; did = true; await setCharm(player, pt, ""); }
+    if (!did) for (const pt of g.parts.filter((x) => !isCharmSlot(x))) { const w = wornId(player, pt); if (!w) continue; memo[pt] = w.itemId; await unequipP(player, pt); snapLook(player); }
+    offMemo.set(player.id, memo);
+    pushWheel(player);
+  }));
+});
+onClient("pkclo:segOn", (player, p) => {
+  const g = WHEEL_SEGS.find((x) => x.id === String((p && p.slot) || ""));
+  if (!g) return;
+  guarded(player, () => queued(player, async () => {
+    const memo = offMemo.get(player.id) || {};
+    for (const pt of g.parts) {
+      const id = memo[pt];
+      if (!id || partWorn(player, pt)) continue;
+      delete memo[pt];
+      if (!owns(player, id) || !fitsBody(player, id)) continue;
+      if (isCharmSlot(pt)) await setCharm(player, pt, id);
+      else { await wear(player, id); snapLook(player); }
+    }
+    pushWheel(player);
+  }));
+});
 onClient("pkclo:wheelOpen", (player) => { if (gearReady(player)) pushWheel(player); else toast(player, "ตัวละครยังโหลดไม่เสร็จ", false); });
 
 // ---------------------------------------------------------------------
@@ -1037,7 +1131,7 @@ function afterLoad(player, tries = 0) {
   cleanupTrial(player);
   applyCharmsQuiet(player, true);
   // v1.4.0 มีชุดที่จำไว้ = ใส่ให้ตรงตามนั้น (ช่องที่ถอดไว้ก็ถอด) · ยังไม่มี = ใส่เซตล่าสุดแบบเดิม
-  queued(player, async () => { const r = rec(player); if (r && r.look) await restoreLook(player); else await restoreLastSet(player); })
+  queued(player, async () => { const r = rec(player); if (r && r.look) await restoreLook(player); else await restoreLastSet(player); await syncNat(player); })
     .catch((e) => console.warn(`[${RES}] restore outfit failed: ${errText(e)}`))
     .then(() => checkYear(player)).catch(() => {});
   // เกมเปลี่ยนชุดตามบ้านช้า (hmp-houses) = เช็กอีกรอบ ถ้าผู้เล่นยังไม่ได้เปิดตู้/ร้าน
@@ -1151,12 +1245,13 @@ function adminState(player) {
     version: VERSION, perms: { manage: can(player, "manage") }, slots: slotsView(), houses: HOUSES.map((h) => [h, HOUSE_TH[h]]),
     shops: shops.map((s) => ({ ...s, lines: linesOf(s.id).map((x) => ({ ...x, slot: slotOf(x.id), pic: picOf(x.id) })) })),
     shopOk: !!shopApi(), bagOk: !!b, dormOk: !!(dorm() && typeof dorm().gearCatalog === "function"), coreOk: !!hmpCore(), currency,
-    charmSlots: charmSlotsView(), charms: [...CHARMS].map(([id, c]) => ({ id, name: c.name, slot: c.slot, g: c.g })), charmOk: canCharm(me),
+    charmSlots: charmSlotsView(), charms: [...CHARMS].map(([id, c]) => ({ id, name: c.name, slot: c.slot, g: c.g, ...(c.mod ? { mod: true, nat: natOf(c.slot) } : {}) })), charmOk: canCharm(me),
     gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: listG(me), realG: genderOf(me), swapCap, who: { ...whoOf(me), g: listG(me) },
     schoolOk: !!school(), years: YEARS.map((y) => [y, yearTh(y)]), yearOutfits: yearData, flying: flyData, flyItem: FLY_ITEM,
     points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
     settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera, icons: settings.icons },
-    mods: modsView(),
+    mods: modsView(me),
+    wheelSegs: WHEEL_SEGS.map((g) => ({ id: g.id, th: g.name, icon: { Outfit: "👕", Back: "🧙", Head: "🎩", Neck: "🧣", Hand: "🧤", Face: "👓", Ears: "🐱", Wings: "🕊️" }[g.id] })),
     bagImages: bagImages(),
     trying: (trials.get(me.id) || {}).id || "", seatEditing: seatEditing.get(me.id) || "",
   };
@@ -1166,12 +1261,12 @@ function bagImages() {
   const b = bag();
   try { return b && typeof b.images === "function" ? (b.images() || []).filter((x) => x && okImg(x.path)).map((x) => ({ path: x.path, name: x.name || "", cat: x.cat || "" })) : []; } catch { return []; }
 }
-// v1.7.0 แถวรหัสชุดจากม็อดในหน้าตั้งค่า: inGame true = เกมมี · false = ไม่พบ · null = อ่านรายชื่อของเกมไม่ได้
-function modsView() {
-  const has = gameHas(), off = new Set(modStore.off);
-  const rows = modList().map((x) => ({ ...x, builtin: MOD_BUILTIN.has(x.id), edited: MOD_BUILTIN.has(x.id) && !!modStore.add[x.id], inGame: has ? has.has(x.id) : null }));
-  const removed = [...MOD_BUILTIN.entries()].filter(([id]) => off.has(id)).map(([id, v]) => ({ id, ...v, builtin: true, removed: true, inGame: has ? has.has(id) : null }));
-  return { rows, removed, gameOk: !!has };
+// v1.7.0 แถวรหัสชุดจากม็อดในหน้าตั้งค่า · v1.8.0 ใส่แบบของตกแต่งทั้งหมด (เกมไม่มีในรายชื่อของ) · charmOk = ArcaneMP ใส่ของตกแต่งได้
+function modsView(me) {
+  const off = new Set(modStore.off);
+  const rows = modList().map((x) => ({ ...x, builtin: MOD_BUILTIN.has(x.id), edited: MOD_BUILTIN.has(x.id) && !!modStore.add[x.id] }));
+  const removed = [...MOD_BUILTIN.entries()].filter(([id]) => off.has(id)).map(([id, v]) => ({ id, ...v, builtin: true, removed: true }));
+  return { rows, removed, charmOk: me ? canCharm(me) : true };
 }
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function pointHere(actor, kind) {
@@ -1434,10 +1529,10 @@ const actions = {
     const before = JSON.parse(JSON.stringify(settings.icons));
     let what = "";
     if (p.kind === "wheel") {
-      const slot = SLOT_IDS.find((x) => x === String(p.slot || ""));
+      const slot = WHEEL_IDS.find((x) => x === String(p.slot || ""));
       if (!slot) return err("ไม่พบช่องนี้");
       if (path) settings.icons.wheel[slot] = path; else delete settings.icons.wheel[slot];
-      what = `ไอคอนวงล้อช่อง${SLOTS.find((x) => x.id === slot).th}`;
+      what = `ไอคอนวงล้อช่อง${WHEEL_SEGS.find((x) => x.id === slot).name}`;
     } else if (p.kind === "set") {
       settings.icons.set = path;
       what = "รูปชุดเซตในกระเป๋า";
@@ -1453,7 +1548,7 @@ const actions = {
     const e = need(actor); if (e) return e;
     const id = String(p.id || "").trim();
     if (!GEAR_RX.test(id)) return err("รหัสชุดไม่ถูกต้อง (ตัวอย่าง Varsity_Gryff1_Common)");
-    if (isCharm(id)) return err("รหัสนี้เป็นของตกแต่ง (หูแมว / ปีก / หน้ากากวิกตอเรียน) ตั้งช่องเองไม่ได้");
+    if (isCharm(id) && !isModItem(id)) return err("รหัสนี้เป็นของตกแต่ง (หูแมว / ปีก / หน้ากากวิกตอเรียน) ตั้งช่องเองไม่ได้");
     const slot = SLOT_IDS.find((x) => x === String(p.slot || ""));
     if (!slot) return err("เลือกช่องก่อน");
     const g = MOD_G.includes(p.g) ? p.g : "";
@@ -1463,8 +1558,7 @@ const actions = {
     modStore.off = modStore.off.filter((x) => x !== id);
     save("modgear"); modsChanged();
     log("clothesMod", actor, null, { resource: RES, id, before, after: modStore.add[id] });
-    const has = gameHas();
-    return `${before ? "แก้" : "เพิ่ม"} ${name || id} (ช่อง${SLOTS.find((x) => x.id === slot).th}${g ? ` · เฉพาะ${g === "F" ? "หญิง" : "ชาย"}` : ""}) แล้ว${has && !has.has(id) ? " · ⚠️ เกมยังไม่มีรหัสนี้ (ม็อดยังไม่ลง หรือรหัสผิด)" : ""}`;
+    return `${before ? "แก้" : "เพิ่ม"} ${name || id} (ช่อง${SLOTS.find((x) => x.id === slot).th}${g ? ` · เฉพาะ${g === "F" ? "หญิง" : "ชาย"}` : ""}) แล้ว · ใส่แบบของตกแต่ง`;
   },
   /** ลบรหัสชุดจากม็อด · รายชื่อตั้งต้น = ซ่อนไว้ (คืนได้) */
   modDel(actor, p) {
@@ -1557,15 +1651,12 @@ function checkLines(player) {
   const ch = CHARM_SLOTS.map((s) => { const id = charmWorn(player, s.id); return id ? `${s.id}=${id}${shown ? (shown.includes(s.key) ? " (on)" : " (NOT ON) ❌") : ""}` : null; }).filter(Boolean);
   out.push(`Accessories: ${canCharm(player) ? "OK ✅" : "NOT AVAILABLE, update ArcaneMP ❌"} · owned ${ownedList(player).filter(isCharm).length} · wearing: ${ch.join(", ") || "none"}`);
   const icn = Object.keys(settings.icons.wheel).length;
-  // v1.7.0 ชุดจากม็อดลงติดไหม (เกมมีรหัสนี้ในรายชื่อของเกม)
-  const has = gameHas(), ml = [...MOD.keys(), ...Object.keys(MOD_NAMES)];
-  if (!has) out.push("ชุดจากม็อด: อ่านรายชื่อของเกมไม่ได้ ❌");
-  else {
-    const miss = ml.filter((id) => !has.has(id));
-    out.push(`ชุดจากม็อด ${ml.length} ชิ้น · เกมมี ${ml.length - miss.length} ✅${miss.length ? ` · ไม่พบ ${miss.length} ❌` : ""}`);
-    if (miss.length) out.push(`ไม่พบ: ${miss.slice(0, 12).map(gearName).join(", ")}${miss.length > 12 ? ` และอีก ${miss.length - 12}` : ""} (ม็อดยังไม่ลง / ต้องรีสตาร์ทเซิร์ฟ / รหัสผิด) ❌`);
-  }
-  out.push(`รูปไอคอน: วงล้อ F4 ตั้งแล้ว ${icn}/${SLOTS.length} ช่อง · ชุดเซตในกระเป๋า ${settings.icons.set ? "ตั้งรูปแล้ว" : "ใช้อีโมจิ 👔"}`);
+  // v1.8.0 ชุดจากม็อดใส่แบบของตกแต่ง (เกมไม่มีในรายชื่อของ) · บอกชิ้นที่ใส่อยู่ + ชุดของเกมที่ซ่อนไว้ข้างใต้
+  const mods = [...CHARMS.values()].filter((c) => c.mod).length;
+  const modOn = CHARM_SLOTS.filter((x) => x.nat).map((x) => charmWorn(player, x.id)).filter(Boolean);
+  const nh = r && r.natHide ? Object.entries(r.natHide).map(([k, v]) => `${k}=${v.itemId}`) : [];
+  out.push(`Mod gear: ${mods} codes, worn as accessories ${canCharm(player) ? "✅" : "❌ update ArcaneMP"} · wearing: ${modOn.join(", ") || "none"}${nh.length ? ` · game clothes hidden under it: ${nh.join(", ")}` : ""}`);
+  out.push(`รูปไอคอน: วงล้อ F4 ตั้งแล้ว ${icn}/${WHEEL_SEGS.length} ช่อง · ชุดเซตในกระเป๋า ${settings.icons.set ? "ตั้งรูปแล้ว" : "ใช้อีโมจิ 👔"}`);
   const sets = setsOf(player), last = r && r.lastSet && setsData[r.lastSet];
   out.push(`เซต ${sets.length}/${settings.maxSets} (ในกระเป๋า ${sets.filter((x) => x.inBag).length}) · เซตล่าสุด: ${last ? last.name : "ไม่มี"}`);
   const shops = clothesShops();

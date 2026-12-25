@@ -3,70 +3,111 @@
 <head>
 <meta charset="utf-8">
 <title>วงล้อถอดชุด</title>
-<link rel="stylesheet" href="theme.css">
+<!-- v1.8.0 วงล้อ 8 ช่อง โทนน้ำตาล ขอบทอง ไอคอนทอง (ui/img/wheel) · ฟอนต์ Pridi จาก sixski-admin (ไม่มี = ฟอนต์ไทยของเครื่อง) -->
+<link rel="stylesheet" href="fw://resources/sixski-admin/ui/pridi.css">
 <style>
-  body { background: radial-gradient(circle at 50% 50%, rgba(0,0,0,.1), rgba(0,0,0,.55)); }
-  #wrap { position: absolute; left: 50%; top: 50%; width: 560px; height: 560px; transform: translate(-50%, -50%); }
-  svg { position: absolute; inset: 0; overflow: visible; }
-  .seg { fill: rgba(12, 26, 38, .85); stroke: var(--gold-frame); stroke-width: 1.5; cursor: pointer; transition: fill .12s; }
-  .seg.on { fill: rgba(95, 212, 232, .28); stroke: var(--cyan); stroke-width: 3; }
-  .seg.off { opacity: .4; cursor: default; }
-  .seg.back { opacity: .7; }
-  .lb { position: absolute; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
-  .lb .i { font-size: 34px; line-height: 1.1; }
-  .lb .i img { width: 44px; height: 44px; object-fit: contain; display: block; margin: 0 auto 2px; }
-  .lb .c { font-size: 14px; color: var(--gold); font-weight: 600; }
-  .lb.off { opacity: .4; }
-  .lb.back { opacity: .7; }
-  #mid { position: absolute; left: 50%; top: 50%; width: 176px; height: 176px; transform: translate(-50%, -50%); border-radius: 50%;
-    background: rgba(12, 26, 38, .94); border: 2px solid var(--gold-frame); display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 14px; box-shadow: 0 0 0 5px rgba(12, 26, 38, .7), 0 0 0 6px rgba(217, 180, 106, .5); pointer-events: none; }
-  #mid b { color: var(--cyan); font-size: 15px; }
-  #mid .n { font-size: 13.5px; margin: 5px 0; word-break: break-word; }
-  #tip { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); background: rgba(12, 26, 38, .9); border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 16px; font-size: 13.5px; white-space: nowrap; }
+  html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; }
+  body { background: radial-gradient(circle at 50% 50%, rgba(0,0,0,.05), rgba(0,0,0,.5)); font-family: Pridi, "Leelawadee UI", "Noto Serif Thai", serif; }
+  #wrap { position: absolute; left: 50%; top: 50%; width: min(86vh, 700px); height: min(86vh, 700px); transform: translate(-50%, -50%); }
+  svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .seg { cursor: pointer; }
+  .sg.off { filter: brightness(.55) saturate(.7); }
+  .sg.off .seg { cursor: default; }
+  .sg.back { filter: brightness(.8); }
+  .lb { font-size: 20px; font-weight: 500; fill: #e0c58a; paint-order: stroke; stroke: #1a120b; stroke-width: 3px; pointer-events: none; }
+  .sg.on .lb { fill: #fff4d6; }
+  .ic, .orn, .glow, .spk { pointer-events: none; }
+  #mt { font-size: 32px; font-weight: 600; fill: #e8cf92; }
+  #ms { font-size: 18px; letter-spacing: 2px; fill: #bfa774; }
+  #mn { font-size: 21px; font-weight: 500; fill: #f3dfae; }
+  #tip { position: absolute; left: 50%; bottom: 3vh; transform: translateX(-50%); white-space: nowrap; font-size: 14px; color: #f2e3c0;
+    background: linear-gradient(#3e2a1c, #2a1b12); border: 1px solid #b8995c; border-radius: 6px; padding: 7px 16px; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+  kbd { font-family: "Segoe UI", Tahoma, sans-serif; background: #1e140d; border: 1px solid #9c8350; border-radius: 4px; padding: 0 6px; color: #ffe3a3; }
 </style>
-<link rel="stylesheet" href="admin-look.css">
 </head>
 <body>
-<div id="wrap"><svg id="svg" viewBox="0 0 560 560"></svg><div id="labels"></div><div id="mid"></div></div>
+<div id="wrap"><svg id="svg" viewBox="0 0 1024 1024"></svg></div>
 <div id="tip"></div>
 <script src="common.js"></script>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
   const esc = PK.esc;
-  const C = 280, R = 270, r = 100;
+  const C = 512, RO = 470, RI = 196, GAP = 1.6;
   let D = null, hover = -1, wheelKey = "f4";
-  function arc(i, n) {
-    const step = (Math.PI * 2) / n, a0 = -Math.PI / 2 - step / 2 + i * step + 0.03, a1 = a0 + step - 0.06;
-    const P = (rad, a) => `${C + rad * Math.cos(a)},${C + rad * Math.sin(a)}`;
-    return `M${P(R, a0)} A${R},${R} 0 0 1 ${P(R, a1)} L${P(r, a1)} A${r},${r} 0 0 0 ${P(r, a0)} Z`;
+  const bad = new Set();   // รูปที่ตั้งไว้แต่เปิดไม่ได้ (วาดใหม่ไม่ต้องลองอีก)
+  const rad = (d) => (d * Math.PI) / 180;
+  const pt = (r, a) => [C + r * Math.cos(rad(a)), C + r * Math.sin(rad(a))];
+  const P = (r, a) => pt(r, a).map((v) => v.toFixed(2)).join(",");
+  // ช่องหนึ่ง: ขอบนอกโค้งสองลอนเว้าตรงกลาง · ขอบในเป็นวงกลม
+  function seg(i, n, ro, ri, gap) {
+    const step = 360 / n, a0 = -90 - step / 2 + i * step + gap, a1 = a0 + step - 2 * gap, am = (a0 + a1) / 2, sp = a1 - a0;
+    const gi = gap * ro / ri * 0.55, b0 = a0 + gi - gap, b1 = a1 - gi + gap;
+    const k = ro / RO, notch = 16 * k, bulge = 13 * k;
+    return `M${P(ro - 8 * k, a0)} C${P(ro + bulge, a0 + sp * .12)} ${P(ro + bulge * .9, am - sp * .16)} ${P(ro - notch, am)} C${P(ro + bulge * .9, am + sp * .16)} ${P(ro + bulge, a1 - sp * .12)} ${P(ro - 8 * k, a1)} L${P(ri, b1)} A${ri},${ri} 0 0 0 ${P(ri, b0)} Z`;
   }
-  function mid() {
+  // ประกายรอบช่องที่ชี้ (ตำแหน่งคงที่ต่อช่อง ไม่กระพริบตอนวาดใหม่)
+  function sparkles(i, n) {
+    let s = "", seed = i * 9301 + 49297;
+    const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    for (let k = 0; k < 24; k++) { const a = -90 + i * (360 / n) + (rnd() - .5) * (360 / n), r = RO - 10 + rnd() * 56, [x, y] = pt(r, a); s += `<circle class="spk" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(rnd() * 2.4 + .6).toFixed(1)}" fill="#ffe7a8" opacity="${(rnd() * .7 + .3).toFixed(2)}"/>`; }
+    return s;
+  }
+  const DEFS = `<defs>
+    <radialGradient id="f" cx="512" cy="512" r="480" gradientUnits="userSpaceOnUse"><stop offset=".38" stop-color="#2a1b12"/><stop offset=".68" stop-color="#4a3222" stop-opacity=".97"/><stop offset="1" stop-color="#8a6446" stop-opacity=".94"/></radialGradient>
+    <radialGradient id="fon" cx="512" cy="512" r="480" gradientUnits="userSpaceOnUse"><stop offset=".38" stop-color="#3d2814"/><stop offset=".72" stop-color="#7a5326"/><stop offset="1" stop-color="#c8913f"/></radialGradient>
+    <radialGradient id="mid" cx="512" cy="512" r="180" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#3e2a1c"/><stop offset="1" stop-color="#1e140d"/></radialGradient>
+    <filter id="bright"><feComponentTransfer><feFuncR type="linear" slope="1.25"/><feFuncG type="linear" slope="1.25"/><feFuncB type="linear" slope="1.2"/></feComponentTransfer></filter>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>`;
+  function center() {
     const s = D && D.slots[hover];
-    $("mid").innerHTML = s
-      ? `<b>${esc(s.th)}</b><div class="n">${s.item ? esc(s.item.name) + (s.item.back ? " (ถอดไว้)" : "") : "ไม่ได้ใส่"}</div><div class="muted">${s.item ? (s.item.back ? "คลิกเพื่อใส่คืน" : "คลิกเพื่อถอด") : ""}</div>`
-      : `<b>ถอดชุด</b><div class="muted">ชี้ที่ช่อง แล้วคลิกเพื่อถอดชิ้นนั้น</div>`;
+    const lines = s && s.item
+      ? [`<text id="mt" x="512" y="478" text-anchor="middle">${esc(s.name || s.th)}</text>`,
+         `<text id="mn" x="512" y="524" text-anchor="middle">${esc(cut(s.item.name, 22))}</text>`,
+         `<text id="ms" x="512" y="562" text-anchor="middle">${s.item.back ? "คลิกเพื่อใส่คืน" : "คลิกเพื่อถอด"}</text>`]
+      : [`<text id="mt" x="512" y="500" text-anchor="middle">ถอดเครื่องแต่งกาย</text>`, `<text id="ms" x="512" y="544" text-anchor="middle">UNEQUIP GEAR</text>`];
+    return `<circle cx="512" cy="512" r="182" fill="url(#mid)" stroke="#a88a52" stroke-width="3"/>
+      <circle cx="512" cy="512" r="168" fill="none" stroke="#d8b46c" stroke-width="2.4"/>
+      <circle cx="512" cy="512" r="160" fill="none" stroke="#c9a764" stroke-width=".8" opacity=".6"/>
+      ${lines.join("")}
+      <g transform="translate(512,604)" fill="none" stroke="#d8b46c" stroke-width="3"><circle r="22"/><path d="M-9,-6 A11,11 0 1 1 -6,8 M-9,-6 L-12,-14 M-9,-6 L-1,-6" stroke-linecap="round"/></g>`;
   }
+  const cut = (t, n) => { t = String(t || ""); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
   function render() {
     if (!D) return;
-    const n = D.slots.length;
-    $("svg").innerHTML = D.slots.map((s, i) => `<path class="seg ${s.item ? (s.item.back ? "back" : "") : "off"} ${i === hover && s.item ? "on" : ""}" data-i="${i}" d="${arc(i, n)}"/>`).join("")
-      + `<circle cx="${C}" cy="${C}" r="${R + 6}" fill="none" stroke="rgba(217,180,106,.5)" stroke-width="1"/>`;
-    $("labels").innerHTML = D.slots.map((s, i) => {
-      const a = -Math.PI / 2 + i * ((Math.PI * 2) / n), m = (R + r) / 2;
-      return `<div class="lb ${s.item ? (s.item.back ? "back" : "") : "off"}" style="left:${C + m * Math.cos(a)}px;top:${C + m * Math.sin(a)}px"><div class="i">${s.img ? `<img src="${esc(s.img)}" alt="" onerror="this.replaceWith(document.createTextNode('${esc(s.icon)}'))">` : esc(s.icon)}</div><div class="c">${esc(s.th)}</div></div>`;
-    }).join("");
-    mid();
-    $("tip").innerHTML = `คลิกช่องเพื่อถอดชิ้นนั้น · ช่องจาง = ไม่ได้ใส่ · ช่องที่เพิ่งถอดคลิกอีกครั้งเพื่อใส่คืน · <kbd>${esc(PK.keyLabel(wheelKey))}</kbd> / <kbd>Esc</kbd> / คลิกขวา = ปิด`;
+    const n = D.slots.length, step = 360 / n;
+    let out = DEFS;
+    D.slots.forEach((s, i) => {
+      const on = i === hover && !!s.item, cls = s.item ? (s.item.back ? "back" : "") : "off";
+      const a = -90 + i * step, [ix, iy] = pt(338, a);
+      out += `<g class="sg ${cls}${on ? " on" : ""}">`;
+      if (on) out += `<path class="glow" d="${seg(i, n, RO + 4, RI - 2, GAP)}" fill="none" stroke="#ffd98a" stroke-width="14" filter="url(#glow)" opacity=".9"/>`;
+      out += `<path class="seg" data-i="${i}" d="${seg(i, n, RO, RI, GAP)}" fill="url(#${on ? "fon" : "f"})" stroke="${on ? "#ffe3a3" : "#9c8350"}" stroke-width="${on ? 4 : 3}"/>`;
+      out += `<path class="orn" d="${seg(i, n, RO - 13, RI + 12, GAP + 1.6)}" fill="none" stroke="${on ? "#ffe9b8" : "#b8995c"}" stroke-width="1.6" opacity=".85"/>`;
+      out += `<path class="orn" d="${seg(i, n, RO - 19, RI + 18, GAP + 2.1)}" fill="none" stroke="#c9a764" stroke-width=".8" opacity=".45"/>`;
+      for (const side of [-1, 1]) { const [cx, cy] = pt(RO - 44, a + side * 17); out += `<g class="orn" transform="translate(${cx},${cy}) rotate(${a + 90}) scale(${side},1)" stroke="#c9a764" stroke-width="1.3" fill="none" opacity=".55"><path d="M0,0 C6,-8 16,-6 14,2 C12,8 4,6 6,0 M14,2 C20,10 18,20 8,24 M-4,8 C-10,14 -8,22 0,26"/></g>`; }
+      const [ox, oy] = pt(RO - 30, a);
+      out += `<g class="orn" transform="translate(${ox},${oy}) rotate(${a + 90})" stroke="#c9a764" stroke-width="1.4" fill="none" opacity=".7"><path d="M-26,0 C-16,-8 -6,-8 0,0 C6,-8 16,-8 26,0 M-8,6 C-4,2 4,2 8,6"/></g>`;
+      out += `<image class="ic" href="${esc(s.img && !bad.has(s.img) ? s.img : s.def || s.img || "")}" x="${ix - 54}" y="${iy - 80}" width="108" height="108" preserveAspectRatio="xMidYMid meet"${on ? ' filter="url(#bright)"' : ""}/>`;
+      const th = String(s.th || ""), parts = th.length > 22 && th.includes(" / ") ? th.split(" / ").map((x, k) => (k ? x : x + " /")) : [th];
+      parts.forEach((t, k) => { out += `<text class="lb" x="${ix}" y="${iy + 54 + k * 24}" text-anchor="middle">${esc(t)}</text>`; });
+      out += `</g>`;
+    });
+    if (hover >= 0 && D.slots[hover] && D.slots[hover].item) out += sparkles(hover, n);
+    for (let k = 0; k < n; k++) { const a = -90 + step / 2 + k * step, [x, y] = pt(186, a); out += `<g class="orn" transform="translate(${x},${y}) rotate(${a + 90})"><path d="M0,-12 L7,0 L0,12 L-7,0 Z" fill="#2a1a10" stroke="#d8b46c" stroke-width="2"/><circle r="2.5" fill="#d8b46c"/></g>`; }
+    out += center();
+    $("svg").innerHTML = out;
+    $("tip").innerHTML = `คลิกช่องเพื่อถอด · ช่องจาง = ไม่ได้ใส่ · ช่องที่เพิ่งถอด คลิกอีกครั้งเพื่อใส่คืน · <kbd>${esc(PK.keyLabel(wheelKey))}</kbd> / <kbd>Esc</kbd> / คลิกขวา = ปิด`;
   }
+  // รูปไอคอนที่ตั้งไว้โหลดไม่ขึ้น = ใช้ไอคอนเริ่มต้น
+  $("svg").addEventListener("error", (e) => { const t = e.target; if (t && t.tagName === "image" && !t.dataset.fb) { const s = D && D.slots[[...$("svg").querySelectorAll("image.ic")].indexOf(t)]; if (s && s.def) { bad.add(s.img); t.dataset.fb = "1"; t.setAttribute("href", s.def); } } }, true);
   $("svg").addEventListener("mousemove", (e) => { const p = e.target.closest(".seg"); const i = p ? Number(p.dataset.i) : -1; if (i !== hover) { hover = i; render(); } });
   $("svg").addEventListener("mouseleave", () => { hover = -1; render(); });
   $("svg").addEventListener("click", (e) => {
     const p = e.target.closest(".seg"); if (!p || !D) return;
     const s = D.slots[Number(p.dataset.i)];
-    if (s && s.item) PK.send(s.item.back ? "pk:on" : "pk:off", { slot: s.id });
+    if (s && s.item) PK.send(s.item.back ? "pk:segOn" : "pk:segOff", { slot: s.id });
   });
   document.addEventListener("contextmenu", (e) => { e.preventDefault(); PK.send("pk:close", null); });
   document.addEventListener("keydown", (e) => {
