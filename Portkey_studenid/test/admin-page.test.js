@@ -15,7 +15,7 @@ global.setTimeout = () => 0; global.clearTimeout = () => {};
 new Function(fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8"))();
 assert.ok(def, "registerPage");
 assert.match(def.render(), /กำลังโหลด/);
-def.data({ list: [{ key: "c1", name: "<b>Alice</b>", house: "Gryffindor", year: 1, online: true, given: true, photo: true },
+def.data({ list: [{ key: "c1", studentId: "482913", name: "<b>Alice</b>", house: "Gryffindor", year: 1, online: true, given: true, photo: true },
   { key: "c2", name: "Bob", house: "", year: 2, online: false, given: false, photo: false }], settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, sizeMin: 15, sizeMax: 70 });
 let html = def.render();
 assert.ok(html.includes("&#60;b&#62;Alice") && !html.includes("<b>Alice"), "ชื่อถูก escape");
@@ -45,6 +45,11 @@ def.click(btn({ sid: "none" }));
 def.click(btn({ sid: "tab", v: "cards" }));
 assert.match(def.render(), /บัตรทั้งหมด 2 ใบ/);
 assert.ok(!/OWL|undefined/.test(def.render()), "ไม่มี OWL POST ในหน้าบัตรทั้งหมด");
+assert.ok(def.render().includes("482913"), "v1.6.0 คอลัมน์ Student ID");
+def.input({ target: { id: "sid-q2", value: "4829", selectionStart: 4, selectionEnd: 4 } });
+assert.match(def.render(), /&#60;b&#62;Alice/, "ค้นด้วย Student ID เจอ");
+assert.ok(!def.render().includes(">Bob<"), "คนอื่นไม่ขึ้น");
+def.input({ target: { id: "sid-q2", value: "", selectionStart: 0, selectionEnd: 0 } });
 def.click(btn({ sid: "tab", v: "set" }));
 assert.match(def.render(), /ตำแหน่งบัตรบนจอ/);
 def.click(btn({ sid: "pos", v: "bl" }));

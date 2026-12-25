@@ -8,6 +8,7 @@
 // - บนบัตร: รูป · ชื่อตัวละคร · บ้าน · วันเกิด / สัญชาติ / ตำแหน่ง = Unknown (ไว้ก่อน)
 //   ชั้นปี (แอดมินตั้งในเมนู Home) · ลายเซ็นสร้างจากชื่อ · v1.2.0 ไม่มี OWL POST แล้ว
 // - เมนู Home (sixski-admin) หน้า 🪪 บัตรนักเรียน: จัดชั้นปีทีละหลายคน / บัตรทั้งหมด / ตั้งค่าบัตร
+// - v1.6.0 STUDENT ID เลข 6 หลักใต้รูป (ตัวละครละเลข ไม่ซ้ำ) · กรอบรูปสั้นลงถึงใต้แขน
 // - คำสั่งแชท /checkid ตรวจบัตรของตัวเองและการเชื่อมต่อ
 // v1.3.0 รูปบัตรในกระเป๋าตามบ้านของเจ้าของ (ไอเท็มเฉพาะตัวของ Portkey_Bag 2.7.0+) แอดมินเลือกรูปแต่ละบ้านจากคลังรูปกระเป๋าได้
 //        บัตรแบบเดิมในกระเป๋าเปลี่ยนเป็นแบบใหม่ให้เอง
@@ -20,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -112,6 +113,30 @@ function flushAll() {
 const cards = store("cards", {});
 // v1.2.0 เอา OWL POST ออก: ลบเลขเก่าที่เคยสุ่มไว้ในไฟล์
 { let n = 0; for (const c of Object.values(cards)) if (c && typeof c === "object" && "owl" in c) { delete c.owl; n++; } if (n) save("cards"); }
+// v1.6.0 STUDENT ID เลข 6 หลักบนบัตร: ตัวละครละเลข ไม่ซ้ำกัน ใช้เลขเดิมตลอด
+const SID_RX = /^[1-9]\d{5}$/;
+function newStudentId() {
+  const used = new Set(Object.values(cards).map((c) => c && c.studentId).filter(Boolean));
+  for (let i = 0; i < 2000; i++) { const n = String(100000 + Math.floor(Math.random() * 900000)); if (!used.has(n)) return n; }
+  for (let n = 100000; n <= 999999; n++) if (!used.has(String(n))) return String(n);
+  return "";
+}
+/** บัตรที่ยังไม่มีเลข (หรือเลขซ้ำ/ผิดรูปแบบ) ได้เลขใหม่ · คืนจำนวนที่ให้ */
+function assignStudentIds() {
+  const seen = new Set();
+  let n = 0;
+  for (const c of Object.values(cards)) {
+    if (!c || typeof c !== "object") continue;
+    const v = String(c.studentId || "");
+    if (SID_RX.test(v) && !seen.has(v)) { seen.add(v); continue; }
+    c.studentId = "";
+    c.studentId = newStudentId();
+    seen.add(c.studentId); n++;
+  }
+  if (n) save("cards");
+  return n;
+}
+assignStudentIds();
 const settings = store("settings", { range: 100, autoGive: true, pos: "tr", size: 34 });
 if (!Number.isFinite(Number(settings.range))) settings.range = 100;
 if (settings.autoGive === undefined) settings.autoGive = true;
@@ -162,7 +187,8 @@ function cardOf(player, create) {
   if (!k) return null;
   if (!cards[k]) { const old = legacyKey(player); if (old) { cards[k] = cards[old]; delete cards[old]; save("cards"); } }
   let c = cards[k];
-  if (!c && create) { c = cards[k] = { name: nameOf(player), year: 1, photo: "", house: houseOf(player), given: false, at: Date.now() }; save("cards"); }
+  if (!c && create) { c = cards[k] = { name: nameOf(player), year: 1, photo: "", house: houseOf(player), given: false, studentId: newStudentId(), at: Date.now() }; save("cards"); }
+  if (c && !c.studentId) { c.studentId = newStudentId(); save("cards"); }
   return c || null;
 }
 // อัปเดตชื่อ/บ้านล่าสุด (รายชื่อในเมนูแอดมินใช้ตอนผู้เล่นออฟไลน์)
@@ -176,7 +202,7 @@ function touch(player) {
 const yearText = (y) => (Number(y) >= GRADUATED ? "Graduated" : `Year ${Math.max(1, Math.min(MAX_YEAR, Number(y) || 1))}`);
 function view(player, c) {
   return { name: c.name || nameOf(player), house: houseOf(player) || c.house || "", year: yearText(c.year),
-    photo: c.photo || "", dob: "Unknown", nationality: "Unknown", position: "Unknown" };
+    photo: c.photo || "", dob: "Unknown", nationality: "Unknown", position: "Unknown", studentId: c.studentId || "" };
 }
 function cleanPhoto(url) {
   const s = String(url || "").trim().slice(0, 600);
@@ -431,7 +457,7 @@ function pageState(player) {
   const list = Object.entries(cards).map(([k, c]) => {
     const o = on[k];
     return { key: k, name: c.name || "?", house: (o && houseOf(o)) || c.house || "", year: Number(c.year) || 1,
-      online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo };
+      online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo, studentId: c.studentId || "" };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const undo = lastYear ? { by: lastYear.by, at: lastYear.at, text: changeText(lastYear.list) } : null;
   return { version: VERSION, list, undo, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
@@ -547,7 +573,7 @@ const ADMIN = {
     const pos = POSITIONS.includes(String(p.pos)) ? String(p.pos) : settings.pos;
     const size = Math.max(SIZE_MIN, Math.min(SIZE_MAX, Math.round(Number(p.size) || settings.size)));
     const c = cardOf(actor, false);
-    const v = c ? view(actor, c) : { name: nameOf(actor) || "Student Name", house: houseOf(actor) || "Gryffindor", year: "Year 1", photo: "", dob: "Unknown", nationality: "Unknown", position: "Unknown" };
+    const v = c ? view(actor, c) : { name: nameOf(actor) || "Student Name", house: houseOf(actor) || "Gryffindor", year: "Year 1", photo: "", dob: "Unknown", nationality: "Unknown", position: "Unknown", studentId: "123456" };
     if (!v.house) v.house = "Gryffindor";
     send(actor, "pksid:show", { preview: true, mode: "own", card: v, pos, size, ms: 8000 });
     return null;
@@ -666,7 +692,7 @@ function checkLines(p) {
   const lines = [
     `Portkey_studenid v${VERSION} · กระเป๋า ${yn(!!b)} · หอพัก (บ้าน) ${yn(!!dorm())} ${houseHooked ? "" : "(ยังไม่เชื่อมตอนคัดสรร)"} · เมนู Home ${yn(adminOk)}`,
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ชื่อ ${nameOf(p) || "-"} · บ้าน ${h || "ยังไม่มี"}`,
-    c ? `บัตรของคุณ: ${yearText(c.year)} · ${c.given ? "ได้บัตรแล้ว" : "ยังไม่ได้บัตร"} · อยู่ในกระเป๋า ${yn(have)} · รูปบนบัตร ${c.photo ? "มี" : "ไม่มี"}`
+    c ? `บัตรของคุณ: STUDENT ID ${c.studentId || "-"} · ${yearText(c.year)} · ${c.given ? "ได้บัตรแล้ว" : "ยังไม่ได้บัตร"} · อยู่ในกระเป๋า ${yn(have)} · รูปบนบัตร ${c.photo ? "มี" : "ไม่มี"}`
       : `บัตรของคุณ: ยังไม่มี${h ? "" : " (ต้องมีบ้านก่อน)"}`,
     `บัตรในกระเป๋า: ${virt ? "รูปตามบ้าน ✅" : "แบบเดิม รูปเดียวทุกบ้าน (ต้องใช้ Portkey_Bag 2.7.0+)"}${t ? ` · รูปบ้าน ${h}: ${t.custom ? "แอดมินตั้งเอง" : "รูปเริ่มต้น"}` : ""} · ให้คนอื่น/ทิ้งไม่ได้ ${yn(!!b)}`,
   ];
@@ -695,7 +721,7 @@ Events.on("consoleCommand", (cmd, args) => {
   const a = Array.isArray(args) ? args : String(args || "").split(/\s+/).filter(Boolean);
   const sub = String(a[0] || "").toLowerCase();
   if (sub === "list") {
-    for (const p of onlinePlayers()) { const c = cardOf(p, false); console.log(`[${RES}] [${sidOf(p)}] ${nameOf(p)}: ${c ? `${yearText(c.year)}${c.given ? "" : " (no card yet)"}` : "no card"}`); }
+    for (const p of onlinePlayers()) { const c = cardOf(p, false); console.log(`[${RES}] [${sidOf(p)}] ${nameOf(p)}: ${c ? `ID ${c.studentId || "-"} · ${yearText(c.year)}${c.given ? "" : " (no card yet)"}` : "no card"}`); }
     return;
   }
   const t = (sub === "year" || sub === "give") ? findBySid(a[1]) : null;
@@ -779,7 +805,7 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { VERSION, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
+  module.exports = { VERSION, assignStudentIds, newStudentId, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
     pageState, ADMIN, api, linkMissing, linkState: () => ({ adminOk, bagOk, virtualOk, houseHooked, retrying: !!retryTimer }),
     VID, TPL_ID, BAG_IMG, OWN_IMG, OLD_IDS, virtualProvider, migrate, hasCard, tplOf, bagView, copyImagesToBag, registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
 }

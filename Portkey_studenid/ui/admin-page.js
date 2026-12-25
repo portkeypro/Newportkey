@@ -35,7 +35,7 @@ body.sid-dock .app .side{display:none!important}`;
   function filtered() {
     const s = q.trim().toLowerCase();
     return X.list.filter((c) => (!fHouse || c.house === fHouse) && (!fYear || String(c.year) === fYear)
-      && (!s || c.name.toLowerCase().includes(s)));
+      && (!s || c.name.toLowerCase().includes(s) || String(c.studentId || "").includes(s)));
   }
   function tabs() {
     const T = [["year", "🎓 จัดชั้นปี"], ["cards", "🪪 บัตรทั้งหมด"], ["set", "⚙️ ตั้งค่าบัตร"]];
@@ -90,7 +90,7 @@ body.sid-dock .app .side{display:none!important}`;
       : X.undo ? `<div class="sid-card pl-year">${undoBar()}</div>` : "";
     return `<div class="sid-card pl-count"><div class="sid-h">🎓 จำนวนนักเรียนแต่ละปี · รวม ${X.list.length} คน</div><div class="sid-cnt pl-dash">${cnt}</div></div>
       <div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${X.list.length} คน</div>
-        <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อเพื่อค้นหา" value="${esc(q)}" autocomplete="off">
+        <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อหรือ Student ID เพื่อค้นหา" value="${esc(q)}" autocomplete="off">
           <select id="sid-fh">${houses.map((h) => opt(h, fHouse, h ? `บ้าน: ${h}` : "บ้าน: ทั้งหมด")).join("")}</select>
           <select id="sid-fy">${years.map((y) => opt(y, fYear, y ? `ปี: ${yearLabel(y)}` : "ปี: ทั้งหมด")).join("")}</select></div>
         <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>ปีตอนนี้</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
@@ -100,14 +100,14 @@ body.sid-dock .app .side{display:none!important}`;
 
   function cardsTab() {
     const s = q2.trim().toLowerCase();
-    const list = X.list.filter((c) => !s || c.name.toLowerCase().includes(s)).slice(0, 200);
-    const r = list.map((c) => `<tr><td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
+    const list = X.list.filter((c) => !s || c.name.toLowerCase().includes(s) || String(c.studentId || "").includes(s)).slice(0, 200);
+    const r = list.map((c) => `<tr><td>${esc(c.name)}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
       <td>${c.given ? "✅" : `<span class="sid-mu">ยังไม่ได้</span>`}</td><td>${c.photo ? "🖼️" : `<span class="sid-mu">-</span>`}</td>
       <td class="sid-acts">${c.online ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
         ${c.photo ? `<button class="btn sm d" data-sid="clear" data-key="${esc(c.key)}" data-name="${esc(c.name)}">ลบรูป</button>` : ""}</td></tr>`).join("");
     return `<div class="sid-card"><div class="sid-h">🪪 บัตรทั้งหมด ${X.list.length} ใบ</div>
-      <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อ" value="${esc(q2)}" autocomplete="off">
-      <table class="sid-t"><tr><th>ชื่อ</th><th>บ้าน</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="6" class="sid-mu">ไม่มี</td></tr>`}</table>
+      <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อหรือ Student ID" value="${esc(q2)}" autocomplete="off">
+      <table class="sid-t"><tr><th>ชื่อ</th><th>Student ID</th><th>บ้าน</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="7" class="sid-mu">ไม่มี</td></tr>`}</table>
       <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น</div></div>`;
   }
 
