@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.3.5");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.3.6");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -241,7 +241,7 @@ test("ไม่มีข้อมูลตัวละคร: เปิดไม
   const p = mkPlayer(10);
   errors.length = 0;
   assert.ok(S.openFor(p, null).error);
-  assert.ok(errors.some((e) => e.includes("no Foundations character loaded")));
+  assert.ok(errors.some((e) => e.includes("no active Foundations character")));
   handlers.get("hmp:character:loaded")({ session: { player: p }, character: {} });
   assert.ok(errors.some((e) => e.includes("without character id")));
 });
@@ -561,6 +561,26 @@ test("v1.3.1 ปิดหน้า (แต่งตรงที่ยืน): �
   client.get("pkcreator:cancel")(q);
   client.get("pkcreator:settle")(q, JSON.stringify({ x: 9000, y: 21, z: 450 }));
   assert.strictEqual(q.teleports.length, 0);
+});
+
+test("v1.3.6 restart ตอนผู้เล่นออนไลน์: ไม่ได้รับสัญญาณโหลดตัวละคร ก็เปิดแต่งตัวใหม่ได้ (ถาม Foundations) · ไม่มีตัวละครจริง = บอกให้เข้าใหม่", () => {
+  const p = mkPlayer(48);
+  accounts.set(48, { id: 4800, chars: [{ id: 4801, name: "Ann Lee", createdAt: "2020-01-01T00:00:00Z" }], active: { id: 4801, name: "Ann Lee", createdAt: "2020-01-01T00:00:00Z" } });
+  S.charOf.delete(48);
+  const r = S.openFor(p, null);
+  assert.ok(!(r && r.error), JSON.stringify(r));
+  assert.strictEqual(S.charOf.get(48), "4801");
+  assert.strictEqual(p.teleports.length, 0, "ตัวละครเดิม = แต่งตรงที่ยืน");
+  client.get("pkcreator:cancel")(p);
+  const q = mkPlayer(49);
+  accounts.set(49, { id: 4900, chars: [], active: null });
+  const r2 = S.openFor(q, null);
+  assert.match(r2.error, /ยังไม่ได้เลือกตัวละคร/);
+  const z = mkPlayer(50);
+  accounts.set(50, { id: 5000, chars: [], active: { id: 5001, name: "Zed Ko" } });
+  S.learnAll();
+  assert.strictEqual(S.charOf.get(50), "5001");
+  assert.ok(S.spawned.has(50), "คนที่ออนไลน์อยู่ถือว่าเกิดในโลกแล้ว");
 });
 
 (async () => {
