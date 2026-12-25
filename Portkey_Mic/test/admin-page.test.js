@@ -60,7 +60,7 @@ test("ปุ่มที่ไม่ใช่ของหน้านี้ไ�
   assert.strictEqual(def.input({ target: { id: "other" } }), false);
 });
 test("v1.4.0 การ์ดวงไมค์ & ควัน: แบบควัน 9 แบบ · ควันในเกมแบ่งหมวด · ชื่อเอฟเฟกต์ถูก escape", () => {
-  def.data({ ...D, look: { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fx: "", size: 1, lift: -85 },
+  def.data({ ...D, look: { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fxs: ["", "/Game/VFX/NS_Sp.NS_Sp", ""], size: 1, lift: -85 },
     lookDefaults: { smoke: "curtain" }, lookLimits: { alpha: [0.05, 0.8], seconds: [1, 10], size: [0.3, 2.5], lift: [-200, 200] },
     styles: [["none", "ไม่มีควัน"], ["curtain", "ม่านควันบางสูง"], ["mist", "หมอกบางเรี่ยพื้น"]],
     fx: [{ cat: "smoke", name: "<i>Steam</i>", path: "/Game/VFX/NS_Steam.NS_Steam" }, { cat: "magic", name: "Sparkle", path: "/Game/VFX/NS_Sp.NS_Sp" }] });
@@ -71,14 +71,18 @@ test("v1.4.0 การ์ดวงไมค์ & ควัน: แบบคว�
   assert.ok(h.includes("&#60;i&#62;Steam") && !h.includes("<i>Steam"));
   assert.match(h, /id="mic-l-alpha" min="0.05" max="0.8"/);
   assert.match(h, /ปุ่ม \[ หรือ บ/);
+  // v1.5.0 ควันแยก 3 ระยะ
+  assert.match(h, /id="mic-l-fx0"/); assert.match(h, /id="mic-l-fx1"/); assert.match(h, /id="mic-l-fx2"/);
+  assert.match(h, /อัตโนมัติ: หาควันโทนฟ้า/); assert.match(h, /อัตโนมัติ: หาควันโทนแดงส้ม/);
+  assert.ok(/id="mic-l-fx1"[^]*?value="\/Game\/VFX\/NS_Sp\.NS_Sp" selected/.test(h), "ช่องปกติเลือกไว้");
 });
 test("v1.4.0 ลองดู ส่งค่าที่ยังไม่บันทึก · บันทึก · คืนค่าต้องยืนยัน", () => {
   const vals = { "mic-l-line": { checked: false }, "mic-l-alpha": { value: "0.5" }, "mic-l-seconds": { value: "4" }, "mic-l-color": { value: "grey" },
-    "mic-l-smoke": { value: "mist" }, "mic-l-fx": { value: "/Game/VFX/NS_Steam.NS_Steam" }, "mic-l-size": { value: "1.5" }, "mic-l-lift": { value: "-40" }, "mic-l-tier": { value: "2" } };
+    "mic-l-smoke": { value: "mist" }, "mic-l-fx0": { value: "" }, "mic-l-fx1": { value: "/Game/VFX/NS_Steam.NS_Steam" }, "mic-l-fx2": { value: "/Game/VFX/NS_Sp.NS_Sp" }, "mic-l-size": { value: "1.5" }, "mic-l-lift": { value: "-40" }, "mic-l-tier": { value: "2" } };
   Object.assign(els, vals);
   acts.length = 0;
   assert.ok(def.click(btn({ mic: "preview" })));
-  assert.deepStrictEqual(acts.pop(), ["mic", "preview", { look: { line: false, alpha: 0.5, seconds: 4, color: "grey", smoke: "mist", fx: "/Game/VFX/NS_Steam.NS_Steam", size: 1.5, lift: -40 }, tier: 2 }]);
+  assert.deepStrictEqual(acts.pop(), ["mic", "preview", { look: { line: false, alpha: 0.5, seconds: 4, color: "grey", smoke: "mist", fxs: ["", "/Game/VFX/NS_Steam.NS_Steam", "/Game/VFX/NS_Sp.NS_Sp"], size: 1.5, lift: -40 }, tier: 2 }]);
   assert.match(def.render(), /บันทึก \*/, "มีค่าที่ยังไม่บันทึก");
   assert.ok(def.click(btn({ mic: "lookSave" })));
   assert.strictEqual(acts.pop()[1], "look");

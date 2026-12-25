@@ -20,7 +20,8 @@ global.Key = { bind: (k, st, fn) => { if (k === "pageup" || k === "leftbracket")
 // เอฟเฟกต์ของเกม (เห็นเครื่องเดียว)
 const FXC = { live: new Map(), spawned: [], next: 1, fail: false };
 global.Fx = { catalog: () => [{ category: "fire", items: [{ name: "Torch", path: "/Game/VFX/NS_Torch.NS_Torch" }] },
-    { category: "smoke", items: [{ name: "Smoke Column", path: "/Game/VFX/NS_SmokeColumn.NS_SmokeColumn" }, { name: "Steam Puff", path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }] },
+    { category: "smoke", items: [{ name: "Black Smoke", path: "/Game/VFX/NS_BlackSmoke.NS_BlackSmoke" }, { name: "Smoke Column", path: "/Game/VFX/NS_SmokeColumn.NS_SmokeColumn" }, { name: "Steam Puff", path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" },
+      { name: "Blue Mist", path: "/Game/VFX/NS_BlueMist.NS_BlueMist" }, { name: "Ember Smoke", path: "/Game/VFX/NS_EmberSmoke.NS_EmberSmoke" }] },
     { category: "magic", items: [{ name: "Sparkle Dust", path: "/Game/VFX/NS_SparkleDust.NS_SparkleDust" }] }],
   spawn: (p, x, y, z, o) => { if (FXC.fail) return 0; const h = FXC.next++; FXC.live.set(h, p); FXC.spawned.push({ p, x, y, z, o }); return h; },
   destroy: (h) => FXC.live.delete(h) };
@@ -52,7 +53,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.4.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.5.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -122,7 +123,7 @@ test("/miccheck: ส่งค่าจากเครื่องให้เซ
   const r = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
   assert.deepStrictEqual({ hasMic: r.hasMic, enabled: r.enabled, mode: r.mode, ptt: r.ptt, ringKey: r.ringKey, view: r.view }, { hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "[", view: true });
   assert.strictEqual(r.smoke, "curtain");
-  assert.strictEqual(r.fxName, "Smoke Column");
+  assert.ok(!/Black/.test(r.fxName), "ไม่ใช่ควันดำ");
   assert.strictEqual(r.fxOk, true);
 });
 test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลากเสร็จส่งตำแหน่งให้เซิร์ฟ → ปิดรับเมาส์", () => {
@@ -142,7 +143,7 @@ test("v1.4.0 ม่านควัน (ค่าเริ่มต้น): ค�
   fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true });
   const n = FXC.spawned.length;
   assert.ok(n > 0 && n <= 48, `จำนวน ${n}`);
-  assert.ok(FXC.spawned.every((x) => x.p === "/Game/VFX/NS_SmokeColumn.NS_SmokeColumn"), "เลือกควันจากหมวด smoke (ไม่ใช่ไฟ)");
+  assert.ok(FXC.spawned.every((x) => x.p === "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff"), "ปกติ = ควันขาว (ไม่ใช่ควันดำ/ไฟ) " + FXC.spawned[0].p + " tier " + VC.tier);
   const zs = [...new Set(FXC.spawned.map((x) => x.z))].sort((a, b) => a - b);
   assert.deepStrictEqual(zs, [215, 305, 395], "3 ชั้น (ตัว z300 − 85 + 0/90/180)");
   for (const x of FXC.spawned) { const d = Math.hypot(x.x - 1000, x.y - 2000); assert.ok(Math.abs(d - 1000) < 0.01, "อยู่บนขอบวง 10 ม."); }
@@ -154,7 +155,7 @@ test("v1.4.0 ม่านควัน (ค่าเริ่มต้น): ค�
 test("v1.4.0 แอดมินตั้งหน้าตา: ไม่มีเส้น · เลือกควันเอง · ขนาด/ความสูง · สีเทา", () => {
   FXC.spawned.length = 0; VC.tier = 0;
   fire("pkmic:state", { tier: 0, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true,
-    look: { line: false, alpha: 0.4, seconds: 5, color: "grey", smoke: "mist", fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", size: 2, lift: 0 } });
+    look: { line: false, alpha: 0.4, seconds: 5, color: "grey", smoke: "mist", fxs: ["/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", "", ""], size: 2, lift: 0 } });
   assert.ok(!shapes.has("pkmic:ring"), "ปิดเส้นวง");
   assert.ok(FXC.spawned.length >= 4 && FXC.spawned.every((x) => x.p.endsWith("NS_Steam_Puff") && x.z === 300 && x.o.scale === 1), "หมอก ×2 = 1");
   flush();
@@ -183,6 +184,16 @@ test("v1.4.0 แบบหมุนวน/คลื่น ทยอยขึ้�
   fire("pkmic:preview", { tier: 1, look: { smoke: "spark" } });
   assert.ok(FXC.spawned.every((x) => x.p.endsWith("NS_SparkleDust")), "ประกาย");
   flush();
+});
+test("v1.5.0 ควันอัตโนมัติตามสีระยะ: กระซิบฟ้า · ปกติขาว · ตะโกนแดงส้ม · ควันดำเฉพาะแบบควันดำ · ไม่มีสีตรง = ควันขาว", () => {
+  const pathOf = (tier, look) => { FXC.spawned.length = 0; fire("pkmic:preview", { tier, look }); const p = FXC.spawned[0] && FXC.spawned[0].p; flush(); return p; };
+  assert.match(pathOf(0, { smoke: "curtain" }), /NS_BlueMist/);
+  assert.match(pathOf(1, { smoke: "curtain" }), /NS_Steam_Puff/);
+  assert.match(pathOf(2, { smoke: "curtain" }), /NS_EmberSmoke/);
+  assert.match(pathOf(2, { smoke: "dark" }), /NS_BlackSmoke/);
+  assert.match(pathOf(0, { smoke: "curtain", fxs: ["", "", "/Game/VFX/NS_Torch.NS_Torch"] }), /NS_BlueMist/, "ช่องอื่นไม่ยุ่ง");
+  assert.match(pathOf(2, { smoke: "curtain", fxs: ["", "", "/Game/VFX/NS_Torch.NS_Torch"] }), /NS_Torch/, "แอดมินเลือกเองได้");
+  assert.match(pathOf(1, { smoke: "curtain", fx: "/Game/VFX/NS_Torch.NS_Torch" }), /NS_Torch/, "ค่าแบบเก่า (ช่องเดียว) ยังใช้ได้");
 });
 test("v1.4.0 เอฟเฟกต์เปิดไม่ได้ = ยังมีเส้นวง และ /miccheck บอกว่าเปิดควันไม่ได้", () => {
   FXC.fail = true;

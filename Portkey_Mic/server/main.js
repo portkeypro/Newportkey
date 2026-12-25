@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.4.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.5.0
+// v1.5.0 ควันแยกตามระยะ 3 ช่อง (กระซิบ / ปกติ / ตะโกน) ให้สีใกล้เส้นวง · แบบอัตโนมัติเลี่ยงควันดำ
 // v1.4.0 ปุ่มเปลี่ยนระยะเป็น [ (ไทย = บ) · ควันรอบขอบวงไมค์ (เห็นคนเดียว) · เมนู Home › ไมค์ ตั้งเส้นวง / สี / แบบควัน / ควันในเกม + ปุ่มลองดู
 // v1.3.0 ย้าย/ย่อขยายไอคอนไมค์: /micedit (ลาก + แถบขนาด 50–200%) · /micreset · /micsetdefault (แอดมิน) จำกับตัวละคร
 // v1.1.0 ระยะเริ่มต้นใหม่ กระซิบ 1.5 / ปกติ 10 / ตะโกน 20 ม. (เซิร์ฟที่ยังใช้ค่าเริ่มต้นเดิม 1.5 / 15 / 40 เปลี่ยนให้เอง)
@@ -18,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -124,7 +125,8 @@ const SMOKE_STYLES = [
   ["none", "ไม่มีควัน"], ["curtain", "ม่านควันบางสูง"], ["mist", "หมอกบางเรี่ยพื้น"], ["puff", "ควันฟุ้งเป็นก้อน"], ["wisp", "ควันเส้นลอยขึ้น"],
   ["swirl", "ควันหมุนวนรอบวง"], ["dark", "ควันดำ"], ["spark", "หมอก + ประกายเวทมนตร์"], ["wave", "คลื่นควันกระจายออก"],
 ];
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fx: "", size: 1, lift: -85 };
+// fxs = ควันในเกมของแต่ละระยะ [กระซิบ, ปกติ, ตะโกน] · "" = อัตโนมัติ (หาควันสีใกล้เส้นวง)
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 1, lift: -85 };
 const LOOK_LIMITS = { alpha: [0.05, 0.8], seconds: [1, 10], size: [0.3, 2.5], lift: [-200, 200] };
 const isFxPath = (v) => typeof v === "string" && v.length <= 200 && /^\/Game\/[A-Za-z0-9_\/.-]+$/.test(v);
 /** ตรวจค่าหน้าตาวง/ควัน · ค่าที่ผิดใช้ค่าเดิม (base) */
@@ -138,7 +140,13 @@ function cleanLook(d, base) {
     seconds: r(num("seconds", 0.5), 1),
     color: o.color === "grey" || o.color === "tier" ? o.color : (b.color === "grey" ? "grey" : "tier"),
     smoke: SMOKE_STYLES.some(([k]) => k === o.smoke) ? o.smoke : (SMOKE_STYLES.some(([k]) => k === b.smoke) ? b.smoke : LOOK_DEFAULTS.smoke),
-    fx: o.fx === "" ? "" : isFxPath(o.fx) ? o.fx : (isFxPath(b.fx) ? b.fx : ""),
+    fxs: [0, 1, 2].map((i) => {
+      const v = Array.isArray(o.fxs) ? o.fxs[i] : o.fx;   // v1.4.0 มีช่องเดียว (fx) = ใช้กับทุกระยะ
+      if (v === "") return "";
+      if (isFxPath(v)) return v;
+      const old = Array.isArray(b.fxs) ? b.fxs[i] : b.fx;
+      return isFxPath(old) ? old : "";
+    }),
     size: r(num("size", 0.1), 1),
     lift: Math.round(num("lift", 5)),
   };
@@ -401,7 +409,7 @@ function setLook(input, by) {
   save("config");
   for (const p of onlinePlayers()) pushState(p, false);
   const st = (SMOKE_STYLES.find(([k]) => k === l.smoke) || [])[1] || l.smoke;
-  log("mic", by || null, null, { look: `เส้นวง ${l.line ? "มี" : "ไม่มี"} · สี${l.color === "grey" ? "เทาขาว" : "ตามระยะ"} · ${st}${l.fx ? ` (${l.fx.split("/").pop().split(".")[0]})` : ""}` });
+  log("mic", by || null, null, { look: `เส้นวง ${l.line ? "มี" : "ไม่มี"} · สี${l.color === "grey" ? "เทาขาว" : "ตามระยะ"} · ${st} · ควัน ${l.fxs.map((f) => (f ? f.split("/").pop().split(".")[0] : "อัตโนมัติ")).join(" / ")}` });
   refreshPage();
   return { ok: true, msg: `🎙 บันทึกหน้าตาวงไมค์แล้ว: ${st}` };
 }
