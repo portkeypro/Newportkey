@@ -50,7 +50,7 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
   </div>
 </div>
 <script>
-// Portkey_Chat v1.1.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
+// Portkey_Chat v1.2.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[Portkey_Chat]", n, e); } };
   window.addEventListener("error", (e) => send("c:error", { msg: String(e.message || "page error") }));

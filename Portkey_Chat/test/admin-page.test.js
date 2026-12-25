@@ -7,8 +7,8 @@ global.window = { SX: { esc: String, act: (...a) => acts.push(a), toast: (...a) 
 new Function(fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8"))();
 const btn = (pkc) => ({ target: { closest: () => ({ dataset: { pkc } }) } });
 assert.match(def.render(), /กำลังโหลด/);
-const D = { near: 1.5, mid: 10, far: 20, seconds: 6, height: 35 };
-def.data({ config: { ...D }, defaults: D, limits: { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [0, 150] }, oldChat: true });
+const D = { near: 1.5, mid: 10, far: 20, seconds: 6, height: -20, size: 22 };
+def.data({ config: { ...D }, defaults: D, limits: { near: [0.5, 100], mid: [0.5, 100], far: [0.5, 100], seconds: [2, 20], height: [-60, 150], size: [12, 40] }, oldChat: true });
 assert.match(def.render(), /id="pkc-near"[^>]*value="1.5"/); assert.match(def.render(), /Portkey_THChat/);
 for (const k of Object.keys(D)) els[`pkc-${k}`] = { value: String(D[k]) };
 els["pkc-far"].value = "30"; assert.ok(def.input({ target: { id: "pkc-far" } })); assert.match(def.render(), /id="pkc-far"[^>]*value="30"/, "วาดใหม่แล้วค่าที่กำลังพิมพ์ไม่หาย");
