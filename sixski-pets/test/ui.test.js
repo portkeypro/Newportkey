@@ -189,5 +189,11 @@ test("v1.14.0 book.html: เสียงแตะรอยเท้า + พล�
   for (const f of ["paw-belt.mp3", "page-flip.mp3"]) { assert.ok(js.includes(`"${f}"`)); assert.ok(fs.statSync(path.join(UI, "book", f)).size > 1000, f); }
   assert.ok(js.includes('pw.classList.add("on"); SFX.paw();') && js.includes("if (muted) return; const a = FILES[k]"));
 });
+test("v1.14.1 book.html: ปกหลัง (หน้าสุดท้าย) ไม่วาดปกซ้อนกับปกขวา และไม่ใช้ตำแหน่งของปกซ้าย", () => {
+  const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8");
+  assert.ok(h.includes(".pg.endp.sideR{left:0}") && h.includes(".pg.endp.sideR::after{display:none}"));
+  const ends = h.split("\n").filter((l) => l.trim().startsWith('{ cls: "endp"')); assert.strictEqual(ends.length, 2);
+  assert.ok(ends[0].includes("cover_fur.webp") && !ends[1].includes("cover_fur.webp"));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

@@ -110,7 +110,8 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 .spark{position:absolute;width:3px;height:3px;border-radius:50%;background:#ffe08a;box-shadow:0 0 6px 2px #ffcf6a;animation:tw 3s infinite ease-in-out;opacity:0}
 @keyframes tw{50%{opacity:1}}
 .pg.endp{top:-60px;height:800px;width:540px;left:-20px;border-radius:0;overflow:visible;background:none!important;display:flex;align-items:center;justify-content:center}
-.hinge .pg.endp{left:0}
+.hinge .pg.endp,.pg.endp.sideR{left:0}
+.pg.endp.sideR::after{display:none}  /* v1.14.1 ปกหลัง (หน้าสุดท้าย): ใช้ปกขวา #lthR ที่อยู่ข้างใต้ ไม่วาดปกซ้อน */
 .pg.endp>*{z-index:1}
 .endp{background:#2a190c radial-gradient(circle,#c9a24e33 1.5px,#0000 2px) 0 0/22px 22px}
 .plate{position:absolute;left:70px;right:70px;top:190px;padding:28px 20px;text-align:center}
@@ -444,7 +445,7 @@ const PAGES = [
   { cls: "paper", html: hatchPage },
   ...SPS.flatMap((s) => [{ cls: "paper", html: () => speciesSketch(s) }, { cls: "paper", html: () => speciesInfo(s) }]),
   { cls: "paper", html: historyPage },
-  { cls: "endp", html: () => `<div class="cvwrap r"><img class="cvimg core" src="cover_fur.webp" alt=""></div><div class="plate paper" style="border-radius:6px;top:250px"><div class="desc" style="margin:0 auto">ยังมีสัตว์วิเศษอีกมาก<br>รอให้คุณค้นพบ…</div></div>` },
+  { cls: "endp", html: () => `<div class="plate paper" style="border-radius:6px;top:250px;left:57px;right:83px"><div class="desc" style="margin:0 auto">ยังมีสัตว์วิเศษอีกมาก<br>รอให้คุณค้นพบ…</div></div>` },
 ];
 
 const N = PAGES.length;

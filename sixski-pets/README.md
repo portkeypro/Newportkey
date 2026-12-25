@@ -1,12 +1,12 @@
-# sixski-pets v1.14.0 — 🐾 สัตว์เลี้ยงในสมุด
+# sixski-pets v1.14.1 — 🐾 สัตว์เลี้ยงในสมุด
 
 ต้องมี **sixski-admin v1.9.0+** (หน้าแอดมิน) และ **Portkey_Bag v1.3.1+** (กระเป๋า F5 + เงิน ซิกเกิ้ล)
 มีก็ดี: Portkey_School (สุ่มไข่ตามชั้นปี) · Portkey_Book (ภารกิจ "เลี้ยงสัตว์") · Portkey_Props (ระยะมองเห็นป้าย)
 
 ## ติดตั้ง / อัปเดต
 1. อัปเดตไฟล์ (ไม่ต้องลบ data) → `restart sixski-pets`
-2. console ต้องขึ้น `[sixski-pets] v1.14.0 ready · …`
-3. ออกเกมแล้วเข้าใหม่ → พิมพ์ `/petcheck` ต้องเห็น `v1.14.0`
+2. console ต้องขึ้น `[sixski-pets] v1.14.1 ready · …`
+3. ออกเกมแล้วเข้าใหม่ → พิมพ์ `/petcheck` ต้องเห็น `v1.14.1`
 
 ครั้งแรกที่เปิด v1.14.0 ระบบสำรองข้อมูลเดิมไว้ที่ `data\sixski-pets\raise.before-1.14.0.json`
 
