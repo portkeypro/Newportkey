@@ -1,0 +1,11 @@
+name: tmp-start-server
+on: { push: { branches: [claude/tmp-windows-test] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File _tests\start-server.test.ps1
