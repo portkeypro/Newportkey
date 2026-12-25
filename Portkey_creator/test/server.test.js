@@ -84,7 +84,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.3.6");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.4.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -581,6 +581,59 @@ test("v1.3.6 restart ตอนผู้เล่นออนไลน์: ไม
   S.learnAll();
   assert.strictEqual(S.charOf.get(50), "5001");
   assert.ok(S.spawned.has(50), "คนที่ออนไลน์อยู่ถือว่าเกิดในโลกแล้ว");
+});
+
+test("v1.4.0 จุดเข้าเซิร์ฟ: ตั้งตรงที่ยืน = World.setSpawn · นอก Overland ไม่รับ · ลบ = คืนจุดเดิม", () => {
+  const before = { position: { x: 1, y: 2, z: 3 }, yaw: 0 };
+  global.World = { spawn: before, setSpawn(sp) { this.spawn = sp; return !!(sp === null || (sp && sp.position)); } };
+  const admin = players.find((x) => x.id === 1);
+  const page = pages.get("pkcreator");
+  admin.location = () => ({ areaId: "Overland" });
+  page.act(admin, "pointHere", { key: "join" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 500, y: 600, z: 700, yaw: 45 }));
+  assert.deepStrictEqual(S.settings().points.join, { x: 500, y: 600, z: 700, yaw: 45, name: "จุดเข้าเซิร์ฟ", areaId: "Overland" });
+  assert.deepStrictEqual(World.spawn, { position: { x: 500, y: 600, z: 795 }, yaw: 45 });
+  assert.strictEqual(S.joinState().ok, true);
+  assert.strictEqual(S.pageState(admin).join.ok, true);
+  // แมปอื่น = ไม่รับ จุดเดิมยังอยู่
+  notes.length = 0;
+  admin.location = () => ({ areaId: "RoomOfRequirement" });
+  page.act(admin, "pointHere", { key: "join" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 1, y: 1, z: 1 }));
+  assert.strictEqual(S.settings().points.join.x, 500);
+  assert.ok(notes.some((n) => n[2] === false && /Overland/.test(n[1])));
+  // วาร์ปไปดู / ลบ
+  assert.match(page.act(admin, "pointGo", { key: "join" }), /วาร์ป/);
+  assert.ok(page.act(admin, "pointGo", { key: "noHouse" }).error);
+  page.act(admin, "pointClear", { key: "join" });
+  assert.strictEqual(S.settings().points.join, undefined);
+  assert.deepStrictEqual(World.spawn, before, "คืนจุดเดิมของเกม / hmp-spawn");
+  assert.ok(page.act(admin, "pointHere", { key: "nope" }).error);
+});
+test("v1.4.0 จุดเกิด: ไม่มีบ้าน / บ้านยังไม่ตั้งห้อง = จุดคนไม่มีบ้าน · มีห้อง = ห้องนั่งเล่น · ตัวละครใหม่ = จุดเกิดตัวละครใหม่", async () => {
+  const admin = players.find((x) => x.id === 1);
+  const page = pages.get("pkcreator");
+  admin.location = () => ({ areaId: "Overland" });
+  page.act(admin, "pointHere", { key: "noHouse" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 10, y: 20, z: 30, yaw: 0 }));
+  page.act(admin, "pointHere", { key: "newChar" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 40, y: 50, z: 60, yaw: 90 }));
+  const lastOf = (cid) => [...metaCalls].reverse().find((c) => c[0] === cid && c[1] === "hmp-spawn:last-location")[2];
+  metaCalls.length = 0;
+  assert.strictEqual(await S.prepareSpawn(7777), true);
+  assert.deepStrictEqual(lastOf(7777), { x: 10, y: 20, z: 125, yaw: 0, areaId: "Overland" }, "ไม่มีบ้าน");
+  await S.prepareSpawn(11);
+  assert.strictEqual(lastOf(11).x, 100, "ravenclaw มีห้องนั่งเล่น");
+  await S.prepareSpawn(902);
+  assert.strictEqual(lastOf(902).x, 10, "gryffindor ยังไม่ตั้งห้อง = จุดคนไม่มีบ้าน");
+  await S.prepareSpawn(11, { fresh: true });
+  assert.deepStrictEqual(lastOf(11), { x: 40, y: 50, z: 155, yaw: 90, areaId: "Overland" }, "ตัวละครใหม่");
+  // ลบจุด = ไม่ยุ่ง (เกิดที่จุดล่าสุด)
+  page.act(admin, "pointClear", { key: "noHouse" });
+  page.act(admin, "pointClear", { key: "newChar" });
+  metaCalls.length = 0;
+  assert.strictEqual(await S.prepareSpawn(7777), false);
+  assert.ok(!metaCalls.length);
 });
 
 (async () => {
