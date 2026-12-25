@@ -11,7 +11,8 @@ let clock = 1800000000000, up = 100;
 Date.now = () => clock; process.uptime = () => up;
 const advance = (s) => { clock += s * 1000; up += s; };
 let intervals = [];
-global.setTimeout = () => 0; global.setInterval = (f, ms) => { const t = { f, ms }; intervals.push(t); return t; };
+let later = [];
+global.setTimeout = (f, ms) => { later.push({ f, ms }); return 0; }; global.setInterval = (f, ms) => { const t = { f, ms }; intervals.push(t); return t; };
 global.clearInterval = (t) => { intervals = intervals.filter((x) => x !== t); };
 
 // ---- Discord ปลอม ----
@@ -178,11 +179,12 @@ test("รอบถัดไปตามเวลาไทย ข้ามวั�
   clock = at("06:00"); await tick(); assert.strictEqual(field(RE), `รอบถัดไป <t:${at("18:00") / 1000}:R>`);
   clock = at("23:30"); await tick(); assert.strictEqual(field(RE), `รอบถัดไป <t:${at("06:00", 27) / 1000}:R>`);
 });
-test("เตือนก่อน 10 นาทีครั้งเดียว ทั้ง Discord และแชทเกม → ถึงเวลาเหลือง → เปิดใหม่เขียว ลบข้อความเตือน", async () => {
-  clock = at("05:49"); up = 40000; await fresh(cfg); players = [boss, kid];
+test("เตือน 15/10/5/2 นาที ทั้ง Discord (เหลืออันล่าสุด) และแชทเกม → ถึงเวลาเหลือง → เปิดใหม่เขียว ลบข้อความเตือน", async () => {
+  clock = at("05:44"); up = 40000; await fresh(cfg); players = [boss, kid];
   await sched(); assert.strictEqual(warns().length, 0);
-  for (let i = 0; i < 9; i++) { advance(60); await sched(); await tick(); }
-  assert.strictEqual(warns().length, 1); assert.strictEqual(chat.length, 2); assert.match(chat[0], /06:00 น\. \(ในอีก 10 นาที\)/); assert.match(title(), /ออนไลน์/);
+  for (let i = 0; i < 90; i++) { advance(10); await sched(); if (i % 6 === 5) await tick(); assert.ok(warns().length <= 1); }
+  assert.strictEqual(warns().length, 1); assert.match(warns()[0].content, /06:00 น\. \(ในอีก 2 นาที\)/);
+  assert.deepStrictEqual(chat.map((t) => Number(/ในอีก (\d+) นาที/.exec(t)[1])), [15, 15, 10, 10, 5, 5, 2, 2]); assert.match(title(), /ออนไลน์/);
   clock = at("06:00") + 5000; await sched(); assert.match(title(), /กำลังรีสตาร์ท/);
   await stop(); clock += 60000; up = 3; await load(); await sched();
   assert.match(title(), /ออนไลน์/); assert.strictEqual(warns().length, 0); assert.strictEqual(openMsgs().length, 1); assert.strictEqual(cards().length, 1);
@@ -196,7 +198,7 @@ test("รีไปก่อนเวลาแล้ว (เปิดใหม่
   clock = at("05:55"); up = 5; await fresh(cfg); clock = at("06:00") + 1000; up = 306; await sched(); assert.match(title(), /ออนไลน์/);
 });
 test("เน็ตล่มตอนเตือน: ส่งทีหลังถ้ายังไม่ถึงเวลา แชทเกมไม่ซ้ำ · เลยเวลาแล้วไม่ส่ง", async () => {
-  clock = at("17:51"); up = 40000; await fresh(cfg); players = [kid]; mode = "down"; await sched(); mode = "ok"; advance(60); await sched(); await tick();
+  clock = at("17:51"); up = 40000; await fresh(cfg); players = [kid]; mode = "down"; await sched(); mode = "ok"; advance(30); await sched(); await tick();
   assert.strictEqual(warns().length, 1); assert.strictEqual(chat.length, 1);
   clock = at("17:51"); await fresh(cfg); mode = "down"; await sched(); clock = at("18:01"); mode = "ok"; await tick(); assert.strictEqual(warns().length, 0);
 });
@@ -208,6 +210,40 @@ test("ตั้งเวลา / ปิดเตือน / ไม่ใส่�
   await act("times", { times: "" }); await sched(); assert.ok(!cards()[0].embeds[0].fields.some((f) => /รีเซิร์ฟ/.test(f.name)));
   await load(); assert.deepStrictEqual(S.config.times, [], "เว้นว่างแล้วต้องไม่กลับเป็นค่าเริ่มต้น");
   clock = at("05:55"); await fresh(); players = [kid]; await sched(); assert.strictEqual(chat.length, 1); assert.strictEqual(reqs.length, 0);
+});
+
+// ---- v1.2.0 รีเซิร์ฟอัตโนมัติ ----
+const dataFile = (n) => path.join(ROOT, "data", "Portkey_Status", n);
+const beat = () => fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock }));
+const asked = () => { try { return JSON.parse(fs.readFileSync(dataFile("restart.request"))).why; } catch { return null; } };
+const settle = async () => { for (let i = 0; i < 5; i++) await S.idle(); };
+test("ถึงเวลา: การ์ดเหลืองก่อน แล้วขอรี · เปิดใหม่แล้วไม่รีซ้ำ", async () => {
+  clock = at("06:00") + 4000; up = 40000; await fresh(cfg); beat(); players = [kid]; await sched(); await settle();
+  assert.match(title(), /กำลังรีสตาร์ท/); assert.strictEqual(asked(), "schedule"); assert.match(chat.pop(), /กำลังรีเซิร์ฟ/);
+  await stop(); fs.unlinkSync(dataFile("restart.request")); clock += 20000; up = 3; await load(); beat();
+  await stop(); fs.writeFileSync(dataFile("state.json"), "{}"); msgs.clear(); await load();   // ไฟล์จำรอบหาย ก็ต้องไม่รีวนซ้ำ
+  for (let i = 0; i < 12; i++) { advance(10); beat(); await sched(); } await settle(); assert.strictEqual(asked(), null); assert.match(title(), /ออนไลน์/);
+});
+test("ไม่ได้เปิดด้วย start-server / หน้าต่างปิดไปแล้ว / ปิดสวิตช์ = ไม่ขอรี", async () => {
+  clock = at("06:00") + 1000; up = 40000; await fresh(cfg); await sched(); await settle(); assert.strictEqual(asked(), null);
+  await fresh(cfg); beat(); clock += 70000; await sched(); await settle(); assert.strictEqual(asked(), null);
+  clock = at("06:00") + 1000; await fresh({ ...cfg, auto: false }); beat(); await sched(); await settle(); assert.strictEqual(asked(), null);
+});
+test("เซิร์ฟเพิ่งเปิดกลางช่วงเตือน: เตือนแค่ครั้งที่ใกล้สุด และรีตามที่เตือน", async () => {
+  clock = at("17:56"); up = 5; await fresh(cfg); beat(); players = [kid]; await sched(); assert.strictEqual(chat.length, 1); assert.match(chat[0], /ในอีก 4 นาที/);
+  clock = at("18:00") + 1000; up = 246; beat(); await sched(); await settle(); assert.strictEqual(asked(), "schedule");
+});
+test("Discord ค้าง: ครบ 10 วินาทีก็รีตามเวลา · ไม่มี Webhook ก็รีได้", async () => {
+  clock = at("06:00") + 1000; up = 40000; await fresh(cfg); beat(); let open; gate = new Promise((r) => { open = r; }); later = [];
+  intervals.filter((t) => t.ms === 10000).forEach((t) => t.f()); await Promise.resolve(); assert.strictEqual(asked(), null);
+  later.filter((t) => t.ms === 10000).forEach((t) => t.f()); assert.strictEqual(asked(), "schedule"); open(); gate = null; await settle();
+  await fresh(); fs.mkdirSync(path.dirname(dataFile("x")), { recursive: true }); beat(); await sched(); await settle(); assert.strictEqual(asked(), "schedule");
+});
+test("รีเซิร์ฟเลย: ต้องมี start-server และสิทธิ์ · เตือน 30 วินาที · กดซ้ำไม่ได้", async () => {
+  clock = at("12:00"); up = 40000; await fresh(cfg); players = [kid]; assert.ok((await act("now", {})).error);
+  beat(); assert.ok((await act("now", {}, kid)).error); later = [];
+  assert.match(await act("now", {}), /30 วินาที/); assert.ok((await act("now", {})).error); assert.match(title(), /กำลังรีสตาร์ท/); assert.strictEqual(chat.length, 1);
+  assert.strictEqual(asked(), null); later.filter((t) => t.ms === 30000).forEach((t) => t.f()); assert.strictEqual(asked(), "admin");
 });
 
 (async () => {

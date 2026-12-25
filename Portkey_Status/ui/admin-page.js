@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Status v1.1.0: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
+// Portkey_Status v1.2.0: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
 // แค่แสดงผลและส่งปุ่มที่กด · สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง · URL เต็มของ Webhook ไม่ถูกส่งมาที่นี่
 // =====================================================================
 (() => {
@@ -25,11 +25,12 @@
       tg("players", "แสดงจำนวนผู้เล่น", `ตอนนี้ ${Number(X.online)} / ${Number(X.max)}`),
       tg("houses", "แสดงจำนวนนักเรียนแต่ละบ้าน", X.dorm ? "ออนไลน์ / ทั้งหมด" : "⚠️ ไม่พบ Portkey_Dormitory"),
       tg("announce", "ส่งข้อความตอนเซิร์ฟเปิด", esc(X.openText)),
-      `<div class="sec">รีเซิร์ฟ (แจ้งอย่างเดียว ไม่ได้รีให้)</div>`,
+      `<div class="sec">รีเซิร์ฟ</div>`,
       SX.row('data-dcs="times"', `<span class="ic">🔁</span>`, "เวลารีเซิร์ฟ", X.times ? `${esc(X.times)} (เวลาไทย)` : "ไม่ได้ตั้ง", right("เปลี่ยน")),
-      tg("warn", "เตือนก่อนรีเซิร์ฟ 10 นาที", "ใน Discord และแชทเกม", false),
+      tg("warn", "เตือนก่อนรีเซิร์ฟ 15, 10, 5 และ 2 นาที", "ใน Discord และแชทเกม", false),
+      tg("auto", "รีเซิร์ฟอัตโนมัติตามเวลา", X.launcher ? "✅ เปิดเซิร์ฟด้วย start-server.bat อยู่" : "⚠️ ต้องเปิดเซิร์ฟด้วย start-server.bat", false),
       `<div class="sec">${status}</div>`,
-      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn p" data-dcs="test"${dis ? " disabled" : ""}>ทดสอบส่ง</button><button class="btn" data-dcs="restart"${dis || !X.card ? " disabled" : ""}>${X.restarting ? "ยกเลิกแจ้งรีสตาร์ท" : "แจ้งว่ากำลังรีสตาร์ท"}</button>${X.set ? `<button class="btn d" data-dcs="clear">เลิกส่งไป Discord</button>` : ""}</div>`,
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn p" data-dcs="test"${dis ? " disabled" : ""}>ทดสอบส่ง</button><button class="btn" data-dcs="restart"${dis || !X.card ? " disabled" : ""}>${X.restarting ? "ยกเลิกแจ้งรีสตาร์ท" : "แจ้งว่ากำลังรีสตาร์ท"}</button><button class="btn d" data-dcs="now"${X.launcher ? "" : " disabled"}>รีเซิร์ฟเลย</button>${X.set ? `<button class="btn d" data-dcs="clear">เลิกส่งไป Discord</button>` : ""}</div>`,
     ].join("");
   }
   function click(e) {
@@ -43,6 +44,7 @@
     else if (a === "name") SX.askText("ชื่อที่โชว์ใน Discord", "", "ชื่อเซิร์ฟ", (v) => act("name", { name: v }), { value: X.name, max: 60 });
     else if (a === "times") SX.askText("เวลารีเซิร์ฟ", "เวลาไทย คั่นด้วยจุลภาค · เว้นว่าง = ไม่แสดงและไม่เตือน", "06:00, 18:00", (v) => act("times", { times: v }), { value: X.times });
     else if (a === "toggle") act("toggle", { key: el.dataset.key, on: !X[el.dataset.key] });
+    else if (a === "now") SX.askText("รีเซิร์ฟเลย?", `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · มีข้อความเตือนในแชทก่อน 30 วินาที`, null, () => act("now", {}), { ok: "รีเซิร์ฟ", danger: true });
     else if (a === "test") act("test", {});
     else if (a === "restart") act("restart", { on: !X.restarting });
     else return false;
