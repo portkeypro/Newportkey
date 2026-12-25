@@ -806,4 +806,22 @@ t("v1.7.0 male-only mod gear: hidden from a girl in the shop, wardrobe and admin
   } finally { GEAR.splice(GEAR.length - add.length, add.length); }
 });
 
+t("v1.7.1 /weartest: admin only; shows a mod code as a cosmetic (keeps the code's case); off; old ArcaneMP says so", async () => {
+  const { w, admin, p } = setup({ lines: {} });
+  const said = (pl) => w.chat.filter((x) => x[0] === pl.id).map((x) => x[1]).join("\n");
+  chat(w, p, "/weartest NifflerOutfit_Common", ["NifflerOutfit_Common"]);
+  yes(/admins only/.test(said(p))); eq(p.cos, {});
+  chat(w, admin, "/weartest", []); yes(/Use: \/weartest/.test(said(admin)));
+  chat(w, admin, "/weartest bad!", ["bad!"]); yes(/not a gear code/.test(said(admin)));
+  chat(w, admin, "/weartest NifflerOutfit_Common", ["NifflerOutfit_Common"]);
+  eq(admin.cos, { pkclo_test: "NifflerOutfit_Common" });
+  yes(/sent NifflerOutfit_Common .*item list: no/.test(said(admin)), said(admin));
+  eq(w.C().owned(admin).length, 0, "nothing owned");
+  chat(w, admin, "/weartest Varsity_Gryff1_Common", ["Varsity_Gryff1_Common"]);
+  eq(admin.cos, { pkclo_test: "Varsity_Gryff1_Common" }, "one test at a time");
+  chat(w, admin, "/weartest off", ["off"]); eq(admin.cos, {}); yes(/taken off/.test(said(admin)));
+  const old = w.mkP(5, { name: "Admin2", noCosmetic: true });
+  chat(w, old, "/weartest SkullMask_Common", ["SkullMask_Common"]); yes(/update ArcaneMP/.test(said(old)));
+});
+
 done();
