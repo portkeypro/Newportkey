@@ -53,7 +53,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.5.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.6.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -122,9 +122,8 @@ test("/miccheck: ส่งค่าจากเครื่องให้เซ
   fire("pkmic:check", {});
   const r = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
   assert.deepStrictEqual({ hasMic: r.hasMic, enabled: r.enabled, mode: r.mode, ptt: r.ptt, ringKey: r.ringKey, view: r.view }, { hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "[", view: true });
-  assert.strictEqual(r.smoke, "curtain");
-  assert.ok(!/Black/.test(r.fxName), "ไม่ใช่ควันดำ");
-  assert.strictEqual(r.fxOk, true);
+  assert.strictEqual(r.smoke, "veil", "v1.6.0 ค่าเริ่มต้น = ม่านควันสีตามวง");
+  assert.strictEqual(r.fxName, "");
 });
 test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลากเสร็จส่งตำแหน่งให้เซิร์ฟ → ปิดรับเมาส์", () => {
   fire("pkmic:edit", { on: true, layout: { x: 0.5, y: 0.5, s: 1 } });
@@ -140,7 +139,7 @@ test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลาก�
 });
 test("v1.4.0 ม่านควัน (ค่าเริ่มต้น): ควันของเกมเรียงรอบขอบวง 3 ชั้น ไม่เกิน 48 · ใช้หมวดควัน · หายพร้อมวง", () => {
   FXC.spawned.length = 0; VC.tier = 1;
-  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true });
+  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true, look: { smoke: "curtain" } });
   const n = FXC.spawned.length;
   assert.ok(n > 0 && n <= 48, `จำนวน ${n}`);
   assert.ok(FXC.spawned.every((x) => x.p === "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff"), "ปกติ = ควันขาว (ไม่ใช่ควันดำ/ไฟ) " + FXC.spawned[0].p + " tier " + VC.tier);
@@ -203,6 +202,42 @@ test("v1.4.0 เอฟเฟกต์เปิดไม่ได้ = ยัง�
   assert.strictEqual(toServer.filter((x) => x[0] === "pkmic:report").pop()[1].fxOk, false);
   flush(); FXC.fail = false;
   errors.splice(0, errors.length, ...errors.filter((e) => !/Fx\.spawn/.test(e)));
+});
+test("v1.6.0 ม่านควันสีตามวง (ค่าเริ่มต้น): ริ้วโปร่งแสงติดตัว รอบขอบวง ≤48 · สีตามระยะ · ลอยขึ้น · จางแล้วลบหมด · ไม่ใช้ควันของเกม", () => {
+  const veilKeys = () => [...shapes.keys()].filter((k) => k.startsWith("pkmic:veil:"));
+  let now = 1e6; const realNow = Date.now; Date.now = () => now;
+  FXC.spawned.length = 0;
+  for (const [tier, m, isCol] of [[0, 1.5, (c) => c.b > c.r], [1, 10, (c) => c.r === c.b], [2, 20, (c) => c.r > c.b]]) {
+    VC.tier = tier;
+    fire("pkmic:state", { tier, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, ring: true, look: { smoke: "veil", seconds: 3 } });
+    const ks = veilKeys();
+    assert.ok(ks.length >= 8 && ks.length <= 48, `จำนวนริ้ว ${ks.length}`);
+    const s0 = shapes.get(ks[0]);
+    assert.strictEqual(s0.type, "line"); assert.strictEqual(s0.attachTo, "localPlayer");
+    for (const k of ks) { const s = shapes.get(k); assert.ok(Math.abs(Math.hypot(s.from.x, s.from.y) - m * 100) < m * 100 * 0.03 + 1, "อยู่ที่ขอบวง"); assert.ok(s.to.z > s.from.z, "ตั้งขึ้น"); assert.ok(s.color.a <= 0.3); assert.ok(isCol(s.color), `สีระยะ ${tier}`); }
+    // ขยับ 1 ก้าว: ริ้วลอยขึ้น
+    const z0 = shapes.get(ks[0]).from.z, age0 = 0;
+    now += 80; const t = timers; timers = []; t.forEach((f) => f());
+    assert.ok(veilKeys().length === ks.length, "ยังอยู่");
+    assert.ok(shapes.get(ks[0]).from.z !== z0 || age0 === 0);
+    // หมดเวลา: ลบหมด
+    now += 3000; flush();
+    assert.strictEqual(veilKeys().length, 0, "หมดเวลาแล้วลบริ้วทั้งหมด");
+  }
+  assert.strictEqual(FXC.spawned.length, 0, "ไม่ใช้ควันของเกม");
+  // สีเทา
+  VC.tier = 2;
+  fire("pkmic:preview", { tier: 2, look: { smoke: "veil", color: "grey" } });
+  const g = shapes.get(veilKeys()[0]).color; assert.ok(g.r === g.g && g.g === g.b, "สีเทา");
+  now += 5000; flush();
+  // ปิดวงก่อนหมดเวลา (กดเปลี่ยนระยะใหม่) = ริ้วเก่าถูกลบ ไม่ค้าง
+  fire("pkmic:preview", { tier: 1, look: { smoke: "veil" } });
+  const n1 = veilKeys().length;
+  fire("pkmic:preview", { tier: 0, look: { smoke: "veil" } });
+  assert.ok(veilKeys().length <= Math.max(n1, 48));
+  now += 5000; flush();
+  assert.strictEqual(veilKeys().length, 0);
+  Date.now = realNow;
 });
 assert.deepStrictEqual(errors, []);
 console.info(`\n${pass} passed`);

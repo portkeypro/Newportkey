@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic v1.5.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.6.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+//   v1.6.0 แบบ "ม่านควันสีตามวง" (ค่าเริ่มต้น) + แถบ ความสูงม่าน / ความเข้มม่าน · ช่องควันของเกมโชว์เฉพาะแบบที่ใช้ควันของเกม
 //   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
 //   💨 วงไมค์ & ควัน (v1.4.0) : เส้นวง / ความจาง / กี่วินาที / สี / แบบควัน / ควันในเกม / ขนาด / ความสูง · ▶ ลองดู (เห็นคนเดียว) · บันทึก
@@ -33,7 +34,7 @@
   document.head.appendChild(st);
 
   let X = null, draft = null, lookDraft = null, pvTier = 1;
-  const LOOK_IDS = ["line", "alpha", "seconds", "color", "smoke", "size", "lift"];
+  const LOOK_IDS = ["line", "alpha", "seconds", "color", "smoke", "size", "lift", "height", "strength"];
   const AUTO_TH = ["โทนฟ้า", "โทนขาว", "โทนแดงส้ม"];
   const fmt = (m) => `${Math.round(Number(m) * 10) / 10} ม.`;
 
@@ -67,8 +68,9 @@
       ${sl("seconds", "โชว์นาน", 0.5, L.seconds, (v) => `${v} วิ`)}
       <div class="mic-row sel"><span>สีเส้นวง</span><select id="mic-l-color"><option value="tier"${L.color !== "grey" ? " selected" : ""}>ตามระยะ (ฟ้า / ขาว / แดง)</option><option value="grey"${L.color === "grey" ? " selected" : ""}>เทาขาว</option></select></div>
       <div class="mic-row sel"><span>แบบควัน</span><select id="mic-l-smoke">${styles}</select></div>
-      ${NAMES.map((n, i) => `<div class="mic-row sel"><span>ควัน${n}</span><select id="mic-l-fx${i}" data-search="1">${fxOptions(((L.fxs || [])[i]) || "", i)}</select></div>`).join("")}
-      ${sl("size", "ขนาดควัน", 0.1, L.size, (v) => `×${v}`)}
+      ${L.smoke === "veil" ? `${sl("strength", "ความเข้มม่าน", 0.05, L.strength, (v) => `${Math.round(v * 100)}%`)}
+      ${sl("height", "ความสูงม่าน", 0.1, L.height, (v) => `${v} ม.`)}` : NAMES.map((n, i) => `<div class="mic-row sel"><span>ควัน${n}</span><select id="mic-l-fx${i}" data-search="1">${fxOptions(((L.fxs || [])[i]) || "", i)}</select></div>`).join("")}
+      ${sl("size", L.smoke === "veil" ? "ความหนาริ้ว" : "ขนาดควัน", 0.1, L.size, (v) => `×${v}`)}
       ${sl("lift", "ความสูงควัน", 5, L.lift, (v) => `${v > 0 ? "+" : ""}${v} ซม.`)}
       <div class="mic-row sel"><span>ลองระยะ</span><select id="mic-l-tier">${NAMES.map((n, i) => `<option value="${i}"${i === pvTier ? " selected" : ""}>${n} ${fmt(X.ranges[KEYS[i]] || 0)}</option>`).join("")}</select></div>
       <div class="mic-acts"><button class="btn" data-mic="preview">▶ ลองดู (ปิดเมนูแล้วดูรอบตัว)</button><button class="btn p" data-mic="lookSave">💾 บันทึก${dirty ? " *" : ""}</button><button class="btn" data-mic="lookReset">↩ ค่าเริ่มต้น</button></div>
@@ -124,7 +126,7 @@
     if (a === "reset") { SX.askText("คืนค่าเริ่มต้น", `ตั้งระยะกลับเป็น กระซิบ ${(X.defaults || {}).whisper} · ปกติ ${(X.defaults || {}).normal} · ตะโกน ${(X.defaults || {}).shout} เมตร?`, null, () => { draft = null; act("reset", {}); }, { ok: "คืนค่า" }); return true; }
     if (a === "preview") { lookDraft = readLook(); act("preview", { look: lookDraft, tier: pvTier }); return true; }
     if (a === "lookSave") { const l = readLook(); lookDraft = null; act("look", l); return true; }
-    if (a === "lookReset") { SX.askText("คืนค่าเริ่มต้น", "ตั้งวงไมค์กลับเป็นค่าเริ่มต้น (ม่านควันบางสูง · เส้นวงสีตามระยะ)?", null, () => { lookDraft = null; act("lookReset", {}); }, { ok: "คืนค่า" }); return true; }
+    if (a === "lookReset") { SX.askText("คืนค่าเริ่มต้น", "ตั้งวงไมค์กลับเป็นค่าเริ่มต้น (ม่านควันสีตามวง · เส้นวงสีตามระยะ)?", null, () => { lookDraft = null; act("lookReset", {}); }, { ok: "คืนค่า" }); return true; }
     if (a === "mute") {
       const on = d.on === "1";
       if (on) SX.askText("ใบ้ผู้เล่น", `ใบ้ ${d.name}? ไม่มีใครได้ยินเสียงจนกว่าจะเลิกใบ้ (เข้าเกมใหม่ก็ยังโดน)`, null, () => act("mute", { key: d.key, on: true }), { ok: "🔇 ใบ้", danger: true });
@@ -133,7 +135,7 @@
     }
     return false;
   }
-  const SHOW = { alpha: (v) => `${Math.round(v * 100)}%`, seconds: (v) => `${v} วิ`, size: (v) => `×${v}`, lift: (v) => `${v > 0 ? "+" : ""}${v} ซม.` };
+  const SHOW = { alpha: (v) => `${Math.round(v * 100)}%`, seconds: (v) => `${v} วิ`, size: (v) => `×${v}`, lift: (v) => `${v > 0 ? "+" : ""}${v} ซม.`, strength: (v) => `${Math.round(v * 100)}%`, height: (v) => `${v} ม.` };
   function lookInput(t) {
     const m = /^mic-l-([a-z]+[0-2]?)$/.exec((t && t.id) || "");
     if (!m || !X) return false;
@@ -149,5 +151,5 @@
     const v = document.getElementById(`${t.id}-v`); if (v) v.textContent = fmt(t.value);
     return true;
   }
-  SX.registerPage(ID, { render, click, input, change: (e) => lookInput(e.target), data(d) { X = d; return true; } });
+  SX.registerPage(ID, { render, click, input, change: (e) => { const ok = lookInput(e.target); if (ok && e.target.id === "mic-l-smoke" && typeof SX.renderAll === "function") SX.renderAll(); return ok; }, data(d) { X = d; return true; } });
 })();

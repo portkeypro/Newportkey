@@ -1,5 +1,7 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.5.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.6.0
+// v1.6.0 "ม่านควันสีตามวง" (ค่าเริ่มต้น): ริ้วควันตั้งโปร่งแสงรอบขอบวง ค่อยๆ ลอยขึ้นแล้วจาง สีตรงกับเส้นวง
+//        วาดด้วย Shapes (เส้นโปร่งแสง ระบายสีได้ เห็นเครื่องเดียว เดินตามตัว) แทนควันของเกม
 // v1.5.0 ควันแยกตามระยะ: กระซิบหาโทนฟ้า · ปกติหาโทนขาว · ตะโกนหาโทนแดงส้ม (เกมเปลี่ยนสีควันไม่ได้ เลยเลือกเอฟเฟกต์ที่สีใกล้)
 //        แบบอัตโนมัติเลี่ยงควันดำ/ไฟจริง ยกเว้นแบบ "ควันดำ" · แอดมินเลือกเองได้ทีละระยะ
 // v1.4.0 ปุ่มเปลี่ยนระยะเป็น [ (ไทย = บ) · ควันรอบขอบวง ใช้เอฟเฟกต์ของเกมแบบเห็นคนเดียว (Fx.spawn)
@@ -15,7 +17,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -26,7 +28,11 @@ const RING_THICK = 1;
 // ชื่อปุ่ม [ ที่เกมอาจใช้ (ลองทีละชื่อ) · ผูกไม่ได้เลย = ใช้ PgUp แบบเดิม
 const KEY_NAMES = ["leftbracket", "[", "lbracket", "bracketleft", "openbracket", "left_bracket"];
 const KEY_FALLBACK = ["pageup", "pgup", "prior", "page_up"];
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 1, lift: -85 };
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "veil", fxs: ["", "", ""], size: 1, lift: -85, height: 1.8, strength: 0.8 };
+// v1.6.0 สีริ้วควัน (สว่างกว่าเส้นวงนิดหน่อย ให้เห็นชัด) กระซิบฟ้า · ปกติขาว · ตะโกนแดง
+const VEIL_COLORS = [{ r: 0.45, g: 0.68, b: 1 }, { r: 0.9, g: 0.9, b: 0.9 }, { r: 1, g: 0.38, b: 0.28 }];
+const VEIL_GREY = { r: 0.75, g: 0.75, b: 0.75 };
+const VEIL_MAX = 48, VEIL_STEP_MS = 80, VEIL_LIFE_MS = 1600, VEIL_SPACING = 0.8;   // ริ้วสูงสุด · ขยับทุก 80 มิลลิวินาที · ริ้วหนึ่งอยู่ 1.6 วิ · ห่างกัน 0.8 ม.
 // คำบอกสีในชื่อเอฟเฟกต์ของแต่ละระยะ (กระซิบ ฟ้า · ปกติ ขาว · ตะโกน แดงส้ม)
 const TIER_WORDS = [["blue", "ice", "frost", "frozen", "cold", "glacius", "aqua", "cyan"], ["white", "steam", "mist", "fog", "vapor", "vapour", "cloud"], ["red", "ember", "embers", "orange", "fire", "flame", "incendio", "lava", "heat"]];
 const SMOKY = ["smoke", "smokey", "smoky", "steam", "mist", "fog", "vapor", "vapour", "cloud", "puff", "dust", "haze"];
@@ -119,6 +125,7 @@ function clearRing() {
   clearTimeout(ringTimer); clearTimeout(fadeTimer); ringTimer = fadeTimer = null;
   try { Shapes.destroy(RING_KEY); } catch { /* ไม่มี */ }
   clearSmoke();
+  clearVeil();
 }
 /** วาดวง (+ ควัน) · L = หน้าตาที่ใช้ (ไม่ส่ง = ของเซิร์ฟ · ปุ่มลองดูของแอดมินส่งค่าที่ยังไม่บันทึกมา) */
 function showRing(t, L) {
@@ -136,7 +143,7 @@ function showRing(t, L) {
       line = true;
     } catch (e) { err("Shapes.create", e); }
   }
-  const smoke = spawnSmoke(m, L, t);
+  const smoke = L.smoke === "veil" ? startVeil(m, L, t, ms) : spawnSmoke(m, L, t);
   if (!line && !smoke) return false;
   ringTimer = setTimeout(() => {
     clearSmoke();
@@ -151,6 +158,67 @@ function showRing(t, L) {
     };
     fade();
   }, ms);
+  return true;
+}
+
+// ---------------------------------------------------------------------
+// v1.6.0 ม่านควันสีตามวง: ริ้วตั้งโปร่งแสง (Shapes line) ติดตัวผู้เล่น ค่อยๆ ลอยขึ้น + ฟุ้งออก แล้วจาง
+//   ริ้วหนึ่งเกิดที่ขอบวง (มุมสุ่มนิดๆ) ยาวขึ้นและลอยขึ้นตลอด 1.6 วิ ทึบสุดตอนกลางอายุ แล้วเกิดใหม่
+//   ช่วง 0.6 วิสุดท้ายของเวลาโชว์ ทุกริ้วจางลงพร้อมกัน
+// ---------------------------------------------------------------------
+let veil = null;   // { keys, streaks, timer }
+function veilColor(t, L) { return L.color === "grey" ? VEIL_GREY : VEIL_COLORS[t] || VEIL_COLORS[1]; }
+function clearVeil() {
+  if (!veil) return;
+  clearTimeout(veil.timer);
+  for (const k of veil.keys) { try { Shapes.destroy(k); } catch { /* หายไปแล้ว */ } }
+  veil = null;
+}
+function startVeil(m, L, t, ms) {
+  if (typeof Shapes !== "object" || !Shapes || typeof Shapes.create !== "function") return false;
+  const r = m * 100;
+  const n = Math.min(VEIL_MAX, Math.max(8, Math.round((2 * Math.PI * m) / VEIL_SPACING)));
+  const H = Math.max(30, (Number(L.height) || LOOK_DEFAULTS.height) * 100 * (m < 3 ? 0.6 : 1));   // กระซิบวงเล็ก ม่านเตี้ยลง
+  const base = Number.isFinite(Number(L.lift)) ? Number(L.lift) : LOOK_DEFAULTS.lift;
+  const strength = Math.min(1.5, Math.max(0.1, Number(L.strength) || LOOK_DEFAULTS.strength));
+  const thick = Math.max(2, Math.round(10 * (Number(L.size) || 1)));
+  const col = veilColor(t, L);
+  const v = { keys: [], streaks: [], timer: null, born: Date.now() };
+  for (let i = 0; i < n; i++) {
+    v.streaks.push({ key: `pkmic:veil:${i}`, slot: (i / n) * Math.PI * 2, a: 0, age: Math.random(), len: 0.35 + Math.random() * 0.45, w: thick * (0.6 + Math.random() * 0.9) });
+    v.keys.push(`pkmic:veil:${i}`);
+  }
+  const place = (s, fade, create) => {
+    const k = s.age;                                        // 0 → 1 ตลอดอายุริ้ว
+    const bottom = base + H * 0.45 * k;                     // ลอยขึ้น
+    const top = bottom + H * s.len * (0.55 + 0.45 * k);     // ยืดยาวขึ้น
+    const rr = r * (1 + 0.02 * k);                          // ฟุ้งออกนิดๆ
+    const x = Math.cos(s.a) * rr, y = Math.sin(s.a) * rr;
+    const alpha = Math.max(0, 0.3 * strength * Math.sin(Math.PI * k) * fade);
+    const shape = { from: { x, y, z: bottom }, to: { x, y, z: top }, color: { r: col.r, g: col.g, b: col.b, a: alpha } };
+    if (create) Shapes.create(s.key, { type: "line", attachTo: "localPlayer", thickness: Math.round(s.w), ...shape });
+    else Shapes.update(s.key, shape);
+  };
+  const reborn = (s) => { s.age = 0; s.a = s.slot + (Math.random() - 0.5) * ((Math.PI * 2) / n) * 0.8; s.len = 0.35 + Math.random() * 0.45; };
+  try {
+    for (const s of v.streaks) { s.a = s.slot + (Math.random() - 0.5) * ((Math.PI * 2) / n) * 0.8; place(s, 1, true); }
+  } catch (e) { err("Shapes.create veil", e); for (const k of v.keys) { try { Shapes.destroy(k); } catch { /* ไม่เป็นไร */ } } return false; }
+  veil = v;
+  const step = () => {
+    if (veil !== v) return;
+    const el = Date.now() - v.born;
+    if (el >= ms) { clearVeil(); return; }
+    const fade = el > ms - RING_FADE_MS ? Math.max(0, (ms - el) / RING_FADE_MS) : 1;
+    try {
+      for (const s of v.streaks) {
+        s.age += VEIL_STEP_MS / VEIL_LIFE_MS;
+        if (s.age >= 1) reborn(s);
+        place(s, fade, false);
+      }
+    } catch (e) { err("Shapes.update veil", e); clearVeil(); return; }
+    v.timer = setTimeout(step, VEIL_STEP_MS);
+  };
+  v.timer = setTimeout(step, VEIL_STEP_MS);
   return true;
 }
 
@@ -313,7 +381,7 @@ Events.on("pkmic:talk", (raw) => {
 Events.on("pkmic:check", () => {
   toServer("pkmic:report", { hasMic: hasMic(), enabled: voiceOn(), mode: v("getTransmitMode") || "pushToTalk", ptt: v("getPushToTalkKey") || "v",
     ringKey: ringKey ? keyLabel() : "", view: view !== null, tier: localTier(), talking: talkingSelf,
-    smoke: SMOKE[state.look.smoke] ? state.look.smoke : "none", fxName: lastFx.name, fxOk: lastFx.ok });
+    smoke: state.look.smoke === "veil" || SMOKE[state.look.smoke] ? state.look.smoke : "none", fxName: state.look.smoke === "veil" ? "" : lastFx.name, fxOk: state.look.smoke === "veil" ? !!veil || null : lastFx.ok });
 });
 
 function warnOnce() {

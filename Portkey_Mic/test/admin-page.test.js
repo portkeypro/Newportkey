@@ -93,4 +93,20 @@ test("v1.4.0 ลองดู ส่งค่าที่ยังไม่บั
   assert.deepStrictEqual(acts.pop(), ["mic", "lookReset", {}]);
   for (const k of Object.keys(vals)) delete els[k];
 });
+test("v1.6.0 แบบม่านควันสีตามวง: โชว์แถบความเข้ม/ความสูงม่าน แทนช่องควันของเกม · เปลี่ยนแบบแล้ววาดใหม่", () => {
+  def.data({ ...D, look: { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "veil", fxs: ["", "", ""], size: 1, lift: -85, height: 1.8, strength: 0.8 },
+    lookDefaults: { smoke: "veil" }, lookLimits: { alpha: [0.05, 0.8], seconds: [1, 10], size: [0.3, 2.5], lift: [-200, 200], height: [0.3, 4], strength: [0.1, 1.5] },
+    styles: [["veil", "ม่านควันสีตามวง"], ["curtain", "ม่านควันบางสูง (ควันของเกม)"]], fx: [] });
+  const h = def.render();
+  assert.match(h, /<option value="veil" selected>ม่านควันสีตามวง \(ค่าเริ่มต้น\)/);
+  assert.match(h, /id="mic-l-strength" min="0.1" max="1.5"/); assert.match(h, /id="mic-l-height" min="0.3" max="4"/);
+  assert.match(h, /ความหนาริ้ว/);
+  assert.ok(!/id="mic-l-fx0"/.test(h), "ไม่โชว์ช่องควันของเกม");
+  let drawn = 0; window.SX.renderAll = () => { drawn++; };
+  els["mic-l-smoke"] = { id: "mic-l-smoke", value: "curtain" };
+  assert.ok(def.change({ target: els["mic-l-smoke"] }));
+  assert.strictEqual(drawn, 1, "เปลี่ยนแบบแล้ววาดหน้าใหม่");
+  assert.match(def.render(), /id="mic-l-fx0"/, "แบบควันของเกม = มีช่องควันของเกม");
+  delete els["mic-l-smoke"];
+});
 console.info(`\n${pass} passed`);
