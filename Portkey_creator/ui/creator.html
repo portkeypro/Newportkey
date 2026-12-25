@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Portkey · สร้างตัวละคร</title>
+<link rel="stylesheet" href="creator-look.css">
 <style>
 @font-face { font-family: "Taviraj"; src: url("fonts/Taviraj-Bold.ttf") format("truetype"); font-weight: 700; }
 :root { --bg: #0c1a26; --panel: #132636; --panel-2: #1b3446; --tile: #0f2130; --line: #2c4658; --gold: #f3d58e; --gold-frame: #d9b46a; --gold-dark: #6d5a34; --text: #e9e2cf; --muted: #8fa3ad; }
@@ -79,46 +80,42 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #saving { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,.35); font-family: "Taviraj", serif; color: var(--gold); font-size: 22px; }
 
-/* ===== v1.3.4 ธีมกระดาษเก่า แบบร้านชุด (Portkey_Clothes 1.4.0) · รูปอยู่ img/parchment ===== */
-:root { --bg: #c9a473; --panel: #d2ae7d; --panel-2: #c49b66; --tile: rgba(80,48,18,.14); --line: #8f6a3e;
-  --gold: #3f210a; --gold-frame: #4e2f12; --gold-dark: #7a5630; --accent: #7a2a12; --text: #2a1a0c; --muted: #5e4429; --input: #ead2ab;
-  --title-font: "Palatino Linotype", "Book Antiqua", Georgia, "Taviraj", serif; }
-#panel, #time { background: linear-gradient(rgba(120,72,28,.38), rgba(90,52,18,.42)), url("img/parchment/paper.jpg") center / 100% 100% no-repeat, #c9a473;
-  border: none; border-radius: 3px; overflow: visible; color: var(--text);
-  box-shadow: 0 0 0 2px #2e1a08, 0 0 0 5px rgba(46,26,8,.55), 0 0 40px 10px rgba(0,0,0,.75), inset 0 0 0 9px #3a2410, inset 0 0 0 10px #1e1006, inset 0 0 70px rgba(70,40,12,.55); }
-#panel::before { content: ""; position: absolute; inset: 9px; border: 3px double #2e1a08; pointer-events: none; z-index: 1; }
-#panel::after { content: ""; position: absolute; inset: 14px; border: 1px solid rgba(74,48,24,.55); pointer-events: none; z-index: 1; }
-.orn { position: absolute; left: 50%; width: 200px; height: 72px; margin-left: -100px; background: center / contain no-repeat; pointer-events: none; z-index: 3; }
-.orn.top { top: -24px; background-image: url("img/parchment/orn-top.png"); } .orn.bot { bottom: -24px; background-image: url("img/parchment/orn-bot.png"); }
-#head { margin: 26px 22px 0; } #tabs, #body, #foot { margin-left: 22px; margin-right: 22px; } #foot { margin-bottom: 24px; padding-left: 0; padding-right: 0; } #body { padding-left: 4px; padding-right: 4px; }
-#tabTitle { margin: 0 22px; }
-#head h1, #tabTitle, .tab, .sex b, .card .num { font-family: var(--title-font); }
-#head h1 { color: var(--gold); letter-spacing: 1.5px; }
-.tab { background: transparent; border: 1px solid var(--line); color: var(--muted); }
-.tab.on { background: #4e2f12; border: 2px solid #2e1a08; color: #f6e2bd; box-shadow: none; }
-.arrow { background: transparent; border-color: var(--gold-frame); color: var(--gold); }
-.sec .th { color: var(--gold); }
-.card, .sw, .sex, .field .ro, .field input { background: var(--tile); border-color: var(--line); color: var(--text); }
-.field input { background: var(--input); }
-.card .n { background: linear-gradient(transparent, rgba(58,40,22,.85)); color: #f6e2bd; }
-.card.on, .sw.on, .sex.on { border: 2px solid var(--accent); box-shadow: 0 0 0 2px rgba(138,59,30,.25); background: rgba(80,48,18,.22); }
-.sex .ico, .sex.on .ico, .sex.on b, .field label { color: var(--gold); }
-.dot { background: #7a5630; } .dot.on { background: var(--accent); box-shadow: none; }
-.dots .track::before { background: rgba(90,60,30,.35); }
-#prev, #skip { background: transparent; border: 1px solid var(--gold-frame); color: var(--gold); }
-#next { background: #4e2f12; border: 1px solid #2e1a08; color: #f6e2bd; }
-#body::-webkit-scrollbar-thumb { background: #b99a6e; }
-.choice.on { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(138,59,30,.25); }
-#time { padding: 18px 20px; }
-#help { background: rgba(58,36,16,.85); color: #f6e2bd; border: 1px solid #2e1a08; }
-.toast { background: #d9b989; color: var(--text); border: 1px solid var(--gold-frame); }
-.toast.bad { background: #e5c49a; color: #a3352a; border-color: #a3352a; }
-#saving { color: #f6e2bd; }
+/* ===== v1.3.6 ธีมครีมทองแบบ Portkey_Clothes 1.7.0 / เมนู ADMIN · ลายกระดาษ เส้นทอง อยู่ใน creator-look.css ===== */
+:root { --bg: #F2F0E7; --panel: #F2F0E7; --panel-2: #fbf9f3; --tile: #fbf9f3; --line: #d6c7ac; --gold: #80591f; --gold-frame: #604940; --gold-dark: #b98f4e; --text: #33241d; --muted: #72665E; }
+#panel, #time { background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 45%, rgba(120,90,60,.10)), var(--emb) 0 0 / 210px, #F2F0E7;
+  border: 12px solid #49352c; border-radius: 8px; overflow: visible; outline: 1px solid #6b5347; outline-offset: -1px; color: var(--ink);
+  box-shadow: 0 0 0 1px #241914, inset 0 0 0 1px #fffdf7, 0 22px 60px rgba(0,0,0,.55); }
+#panel::before { content: ""; position: absolute; inset: 4px; pointer-events: none; z-index: 1; border: 1px solid transparent; border-image: var(--fr-line) 40 / 40px stretch; }
+#head { margin: 10px 18px 0; padding: 10px 2px 20px; border: 0;
+  background: var(--rule-l) 0 100% / 40px 16px no-repeat, var(--rule-r) 100% 100% / 40px 16px no-repeat, linear-gradient(transparent 7.4px, #c08f41 7.4px, #c08f41 8.6px, transparent 8.6px) 40px 100% / calc(100% - 80px) 16px no-repeat; }
+#head h1 { color: #80591f; text-shadow: 0 1px 0 #fff; font-weight: 600; letter-spacing: .3px; }
+#tabs, #body, #foot { margin-left: 18px; margin-right: 18px; } #tabTitle { margin: 0 18px; border-bottom: 1px solid #e3d9c6; } #foot { margin-bottom: 14px; padding: 12px 0 4px; border-top: 1px solid #e3d9c6; }
+#head h1, #tabTitle, .tab, .sex b, .card .num, .choice { font-family: var(--title-font); }
+#tabTitle, .sec .th, .field label { color: #80591f; }
+.tab, .arrow, #prev, #skip, .choice { background: #F2F0E7; border: 1px solid #cdbda2; color: #33241d; border-radius: 3px; box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), 1px 2px 4px rgba(96,73,64,.2); }
+.tab { border-radius: 50%; } .arrow { border-radius: 50%; }
+.tab.on, #next { background: linear-gradient(135deg, #7d6255, #604940 45%, #4d3931); color: #F2F0E7; border: 1px solid #b98f4e; box-shadow: inset 0 1px 0 rgba(255,255,255,.18), 2px 3px 6px rgba(96,73,64,.35); }
+#next { border-radius: 3px; }
+.card, .sw, .sex, .field .ro { background: linear-gradient(135deg, rgba(255,255,255,.6), rgba(255,255,255,0) 50%, rgba(150,115,75,.07)), var(--emb2) 0 0 / 210px, #fbf9f3; border: 1px solid #e6dac3; border-right-color: #cfbfa4; border-bottom-color: #cfbfa4; color: #33241d; box-shadow: var(--soft); }
+.card { border-radius: 3px; }
+.field input { background: #fffefa; color: #33241d; border: 1px solid #cdbda2; border-radius: 3px; } .field input:focus { border-color: #80591f; }
+.card .n { background: linear-gradient(transparent, rgba(51,36,29,.85)); color: #F2F0E7; }
+.card.on, .sw.on, .sex.on, .choice.on { border: 2px solid #80591f; box-shadow: 0 0 0 2px rgba(209,170,108,.6); }
+.sex .ico, .sex.on .ico, .sex.on b, .choice.on { color: #80591f; }
+.sex.on { background: #f6ecd8; } .sex b { color: #33241d; }
+.dot { background: #b9ab9c; } .dot.on { background: #604940; box-shadow: 0 0 0 2px #d1aa6c; }
+.dots .track::before { background: #d6c7ac; }
+#time { padding: 14px 16px; } #time b { color: #80591f; }
+#help { background: #fbf9f3; color: #33241d; border: 1px solid #d6c7ac; border-radius: 3px; box-shadow: var(--soft); }
+.toast { background: #fbf9f3; color: #33241d; border: 1px solid #d6c7ac; border-radius: 3px; }
+.toast.bad { background: #f5e1dc; color: #7a2e2a; border-color: #d9aaa0; }
+#saving { color: #F2F0E7; }
+#body::-webkit-scrollbar-thumb { background: #c9b897; }
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div id="panel"><span class="orn top"></span><span class="orn bot"></span>
+<div id="panel">
   <div id="head"><h1>สร้างตัวละคร</h1><div class="sub">เลือกได้ทุกหมวด กด "บันทึก" ที่ขั้นสุดท้าย</div></div>
   <div id="tabs"></div>
   <div id="tabTitle"></div>

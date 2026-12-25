@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.3.4
+// Portkey_creator (ฝั่งเซิร์ฟเวอร์)  v1.3.6
 // หน้าสร้างตัวละครของ Portkey
 // - ตัวละครใหม่: สร้างใน Foundations ก่อน พอเกิดในโลกครั้งแรก พาไปจุดสร้างตัวละครแล้วเปิดหน้าของเรา
 // - ระหว่างแต่ง: อยู่มิติของตัวเอง · ผู้เล่นปรับเวลาบนจอตัวเองได้ · บันทึก = เก็บหน้าตาติดตัวละคร (Foundations)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.3.5";
+const VERSION = "1.3.6";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -183,6 +183,25 @@ function setWorld(p, w) {
 // ---------------------------------------------------------------------
 // ตัดสินว่าตัวละครนี้ต้องเปิดหน้าสร้างตัวละครไหม
 // ---------------------------------------------------------------------
+// v1.3.6 ไม่รู้ว่าผู้เล่นใช้ตัวละครไหน (เช่น restart resource ตอนผู้เล่นออนไลน์) = ถาม Foundations ตรงๆ
+function learnChar(player) {
+  if (!player) return null;
+  if (charOf.has(player.id)) return charOf.get(player.id);
+  const c = core();
+  if (!c || !c.characters || typeof c.characters.active !== "function") return null;
+  let ch = null;
+  try { ch = c.characters.active(player); } catch (e) { fail(`read active character of player ${player.id} failed`, e); return null; }
+  if (!ch || ch.id === undefined || ch.id === null) return null;
+  charOf.set(player.id, String(ch.id));
+  charInfo.set(player.id, { createdAt: timeOf(ch.createdAt || ch.created_at || ch.created), name: characterName(ch) });
+  return String(ch.id);
+}
+function learnAll() {
+  let n = 0;
+  for (const p of allPlayers()) if (p && p.connected !== false && !charOf.has(p.id) && learnChar(p)) { spawned.add(p.id); n++; }
+  if (n) console.log(`[${RES}] picked up the active character of ${n} online player(s) from Foundations`);
+}
+
 function isNewCharacter(playerId) {
   const cid = charOf.get(playerId);
   if (!cid || chars[cid]) return false;
@@ -289,8 +308,8 @@ function openFor(player, by, opts) {
   const create = !!(opts && opts.create);
   if (!player || !player.connected) return { error: "ผู้เล่นไม่อยู่ในเซิร์ฟแล้ว" };
   if (sessions.has(player.id)) return { error: "ผู้เล่นคนนี้เปิดหน้าสร้างตัวละครอยู่แล้ว" };
-  const cid = create ? null : charOf.get(player.id);
-  if (!cid && !create) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no Foundations character loaded`); return { error: "ยังไม่ได้โหลดตัวละครของผู้เล่นคนนี้ (Foundations)" }; }
+  const cid = create ? null : learnChar(player);
+  if (!cid && !create) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no active Foundations character`); return { error: "ผู้เล่นคนนี้ยังไม่ได้เลือกตัวละคร ให้ออกแล้วเข้าเกมใหม่" }; }
   // วาร์ปไปจุดสร้างตัวละคร: เฉพาะตัวละครใหม่ (สร้างใหม่ / เพิ่งเกิดครั้งแรก) · รีสกินตัวละครเดิม = แต่งตรงที่ยืน
   const warp = !!settings.spot && (create || !!(opts && opts.fresh));
   const here = posOf(player);
@@ -667,7 +686,7 @@ const api = {
   version: VERSION,
   /** คำอ่านภาษาไทยของชื่อตัวละคร (characterId หรือ player) */
   thaiName(x) {
-    const cid = x && typeof x === "object" ? charOf.get(x.id) : String(x);
+    const cid = x && typeof x === "object" ? learnChar(x) : String(x);
     return (cid && chars[cid] && chars[cid].thai) || "";
   },
   /** เปิดหน้าสร้างตัวละครให้ผู้เล่น: คืนข้อความ หรือ { error } */
@@ -748,7 +767,7 @@ function say(p, text) {
 }
 const yn = (v) => (v ? "✅" : "❌");
 function checkLines(p) {
-  const cid = charOf.get(p.id);
+  const cid = learnChar(p);
   const rec = cid ? chars[cid] : null;
   const lines = [
     `Portkey_creator v${VERSION} · Foundations ${yn(!!core())} · เมนูแอดมิน ${yn(registered)}`,
@@ -809,7 +828,8 @@ let tries = 0;
   console.error(`[${RES}] sixski-admin not found: admin page "หน้าสร้างตัวละคร" is not available (install sixski-admin v1.9.0+)`);
 })();
 if (!core()) console.error(`[${RES}] hmp-core (Foundations) not found: looks cannot be saved to characters`);
+learnAll(); setTimeout(learnAll, 3000);   // restart ตอนผู้เล่นออนไลน์: จำตัวละครของทุกคนใหม่
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api, learnChar, learnAll, spawned };
