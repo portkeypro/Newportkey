@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic v1.6.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.7.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
 //   v1.6.0 แบบ "ม่านควันสีตามวง" (ค่าเริ่มต้น) + แถบ ความสูงม่าน / ความเข้มม่าน · ช่องควันของเกมโชว์เฉพาะแบบที่ใช้ควันของเกม
 //   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
@@ -74,7 +74,7 @@
       ${sl("lift", "ความสูงควัน", 5, L.lift, (v) => `${v > 0 ? "+" : ""}${v} ซม.`)}
       <div class="mic-row sel"><span>ลองระยะ</span><select id="mic-l-tier">${NAMES.map((n, i) => `<option value="${i}"${i === pvTier ? " selected" : ""}>${n} ${fmt(X.ranges[KEYS[i]] || 0)}</option>`).join("")}</select></div>
       <div class="mic-acts"><button class="btn" data-mic="preview">▶ ลองดู (ปิดเมนูแล้วดูรอบตัว)</button><button class="btn p" data-mic="lookSave">💾 บันทึก${dirty ? " *" : ""}</button><button class="btn" data-mic="lookReset">↩ ค่าเริ่มต้น</button></div>
-      <div class="mic-mu" style="margin-top:6px">เกมเปลี่ยนสีควันไม่ได้ จึงเลือกควันที่สีใกล้เส้นวงของแต่ละระยะ (ไม่มีสีตรง = ใช้ควันขาว) · ${(X.fx || []).length ? `ควันในเกม ${(X.fx || []).length} แบบ` : `<span class="mic-off">เซิร์ฟอ่านคลังเอฟเฟกต์ของเกมไม่ได้ (ยังใช้แบบอัตโนมัติได้)</span>`} · ความสูงติดลบ = ต่ำลงใกล้พื้น</div></div>`;
+      <div class="mic-mu" style="margin-top:6px">เกมเปลี่ยนสีควันไม่ได้ · อัตโนมัติ = ควันไอน้ำสีขาว (Steam Puff) · ${(X.fx || []).length ? `ควันในเกม ${(X.fx || []).length} แบบ` : `<span class="mic-off">ยังไม่มีรายชื่อควันของเกม · ออกเกมแล้วเข้าใหม่ด้วยตัวแอดมิน แล้วเปิดเมนูนี้อีกครั้ง (ระหว่างนี้ใช้แบบอัตโนมัติ = ควันขาว)</span>`} · ความสูงติดลบ = ต่ำลงใกล้พื้น</div></div>`;
   }
   function readLook() {
     const base = lookDraft || X.look || {}, out = { ...base };

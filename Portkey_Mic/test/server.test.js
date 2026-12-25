@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.6\.0/);
+  assert.match(text, /Portkey_Mic v1\.7\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -305,15 +305,16 @@ test("console pkmic mute <ID>", () => {
 });
 test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่านควัน · ส่งให้ผู้เล่นพร้อมสถานะ", () => {
   assert.deepStrictEqual(S.look(), S.LOOK_DEFAULTS);
-  assert.strictEqual(S.look().smoke, "veil", "v1.6.0 ค่าเริ่มต้น = ม่านควันสีตามวง");
+  assert.strictEqual(S.look().smoke, "curtain", "v1.7.0 ค่าเริ่มต้น = ม่านควันของเกม (ควันขาว)");
+  assert.deepStrictEqual([S.look().lift, S.look().size], [0, 1.5], "v1.7.0 ไม่จมพื้น · ใหญ่ขึ้น");
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
-  assert.strictEqual(last(p, "pkmic:state").look.smoke, "veil");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.6.0");
+  assert.strictEqual(last(p, "pkmic:state").look.smoke, "curtain");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.7.0");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);
-  assert.deepStrictEqual(l, { line: false, alpha: 0.8, seconds: 1, color: "tier", smoke: "veil", fxs: ["", "", ""], size: 0.3, lift: 200, height: 1.8, strength: 0.8 });
+  assert.deepStrictEqual(l, { line: false, alpha: 0.8, seconds: 1, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 0.3, lift: 200, height: 1.8, strength: 0.8 });
   assert.deepStrictEqual([S.cleanLook({ height: 99, strength: 0 }).height, S.cleanLook({ height: 99, strength: 0 }).strength], [4, 0.1], "ตัดค่าเกิน");
   // v1.5.0 ค่าแบบเก่า (fx ช่องเดียว) = ใช้กับทุกระยะ · แยก 3 ช่อง · path มั่วในช่องเดียวใช้ค่าเดิมช่องนั้น
   assert.deepStrictEqual(S.cleanLook({ fx: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }).fxs, Array(3).fill("/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff"));
@@ -327,14 +328,14 @@ test("v1.4.0 เมนูแอดมิน: รายการควันใ�
   assert.deepStrictEqual(st.fx.map((x) => x.cat), ["smoke", "fire"]);
   assert.ok(!st.fx.some((x) => x.path.includes("evil")));
   assert.ok(st.styles.some(([k]) => k === "curtain"));
-  assert.strictEqual(st.look.smoke, "veil");
+  assert.strictEqual(st.look.smoke, "curtain");
   assert.strictEqual(st.styles[0][0], "veil", "แบบใหม่อยู่บนสุด");
   const before = P.sent.length;
   const r = act(A2, "preview", { look: { smoke: "dark", line: false }, tier: 2 });
   assert.match(String(r), /ลองดู|ดูวง/);
   assert.deepStrictEqual(last(A2, "pkmic:preview"), { look: { ...S.LOOK_DEFAULTS, smoke: "dark", line: false }, tier: 2 });
   assert.strictEqual(P.sent.length, before, "คนอื่นไม่ได้อะไร");
-  assert.strictEqual(S.look().smoke, "veil", "ลองดูไม่บันทึก");
+  assert.strictEqual(S.look().smoke, "curtain", "ลองดูไม่บันทึก");
   act(A2, "look", { ...S.look(), smoke: "mist", fxs: ["", "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", ""], color: "grey" });
   assert.strictEqual(S.config.look.smoke, "mist");
   assert.deepStrictEqual(last(P, "pkmic:state").look.fxs, ["", "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", ""], "ส่งให้ทุกคน");
@@ -348,6 +349,34 @@ test("v1.4.0 /miccheck บอกเรื่องควันจากเคร
   assert.match(lines.join("\n"), /ปุ่มเปลี่ยนระยะ: \[/);
   assert.match(lines.join("\n"), /ควันรอบวง: curtain · ใช้ Steam Puff/);
   assert.match(S.clientLines({ smoke: "curtain", fxOk: false }).join("\n"), /เปิดเอฟเฟกต์ควันไม่ได้/);
+});
+test("v1.7.0 เซิร์ฟอ่านคลังเอฟเฟกต์ไม่ได้ → ขอรายชื่อจากเครื่องแอดมิน · คนไม่มีสิทธิ์ส่งไม่ได้ · เก็บไว้ใช้หลัง restart", () => {
+  const A2 = players.find((x) => x.admin), P = players.find((x) => !x.admin);
+  const realCat = global.Fx.catalog; global.Fx.catalog = () => [];
+  S.resetFxCache();
+  assert.strictEqual(pages.get("mic").state().fx.length, 0);
+  nowShift += 5000; client.get("pkmic:hello")(A2);
+  assert.ok(A2.sent.some(([e]) => e === "pkmic:needfx"), "แอดมินเข้าเกม = เซิร์ฟขอรายชื่อ");
+  nowShift += 5000; const n0 = P.sent.length; client.get("pkmic:hello")(P);
+  assert.ok(!P.sent.slice(n0).some(([e]) => e === "pkmic:needfx"), "คนทั่วไปไม่ถูกขอ");
+  const list = [{ cat: "smoke", name: "Steam Puff", path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff" }, { cat: "fire", name: "Torch", path: "/Game/VFX/NS_Torch.NS_Torch" },
+    { cat: "smoke", name: "Evil", path: "C:/evil.exe" }, { cat: "smoke", name: "Dup", path: "/Game/VFX/NS_Torch.NS_Torch" }];
+  client.get("pkmic:fxlist")(P, JSON.stringify({ list }));
+  assert.strictEqual(pages.get("mic").state().fx.length, 0, "ไม่มีสิทธิ์ = ไม่รับ");
+  client.get("pkmic:fxlist")(A2, JSON.stringify({ list }));
+  const fx = pages.get("mic").state().fx;
+  assert.deepStrictEqual(fx.map((x) => x.name), ["Steam Puff", "Torch"], "ตัด path แปลก/ซ้ำ · หมวดควันก่อน");
+  client.get("pkmic:fxlist")(A2, JSON.stringify({ list: list.slice(0, 1) }));
+  assert.strictEqual(pages.get("mic").state().fx.length, 2, "รายการสั้นกว่าเดิมไม่ทับ");
+  nowShift += 5000; const n1 = A2.sent.length; client.get("pkmic:hello")(A2);
+  assert.ok(!A2.sent.slice(n1).some(([e]) => e === "pkmic:needfx"), "มีรายชื่อแล้วไม่ขอซ้ำ");
+  global.Fx.catalog = realCat; S.resetFxCache();
+});
+test("v1.7.0 /miccheck บอกวางควันได้กี่จุด + จำนวนคลังควัน", () => {
+  const t = S.clientLines({ smoke: "curtain", fxOk: true, fxName: "Steam Puff", fxMade: 30, fxTried: 32, fxCount: 120 }).join("\n");
+  assert.match(t, /ใช้ Steam Puff · วางได้ 30\/32 จุด/);
+  assert.match(t, /เครื่องคุณเห็น 120 แบบ/);
+  assert.match(S.clientLines({ smoke: "curtain", fxOk: null, fxName: "" }).join("\n"), /เครื่องคุณอ่านไม่ได้/);
 });
 assert.deepStrictEqual(errors, []);
 console.info(`\n${pass} passed`);
