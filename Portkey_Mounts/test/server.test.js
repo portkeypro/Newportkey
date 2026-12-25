@@ -91,7 +91,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.1\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.1\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -142,7 +142,7 @@ test("ผล 🐎 ขี่พาหนะ บนไอเทมอื่น: ch
   assert.match(ef.check(p, { mount: "Unicorn" }), /ไม่รู้จักพาหนะ/);
   w.bagApi.items[1].vip_broom = 1;
   ef.run(p, { type: "mount", mount: "BroomSilverArrow" }, { itemId: "vip_broom", cmd: "ขี่" }); await w.flush();
-  eq(w.sent(p, "pkmount:ride")[0], { id: "BroomSilverArrow", kind: "broom", name: "ไม้กวาด SilverArrow" });
+  eq(w.sent(p, "pkmount:ride")[0], { id: "BroomSilverArrow", kind: "broom", name: "ไม้กวาด Silver Arrow" });
   w.bagApi.items[1].vip_broom = 0; w.tick(15000);
   eq(w.sent(p, "pkmount:revoke"), [{ kind: "broom", why: "item" }]);
 });
@@ -212,14 +212,15 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.1.0 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.1.1 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
+    "[mounts] Mounts in game inventory: none",
     "[mounts] Hotkeys: Tab+2 animal = mount_graphorn · Tab+3 broom = none",
     '[mounts] No-ride zones: 1 · you are INSIDE "Castle" (riding blocked)',
   ]);
   eq(w.sent(p, "pkmount:check"), [{}]);
   w.clientHandlers["pkmount:state"](p, JSON.stringify({ broom: false, fly: true, ground: false, canMount: true, wheel: false }));
-  assert.strictEqual(p.chat[4], "[mounts] Client: broom no · flying mount yes · ground mount no · can mount here yes · tool wheel OFF");
+  assert.strictEqual(p.chat[5], "[mounts] Client: broom no · flying mount yes · ground mount no · can mount here yes · tool wheel OFF");
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   w.runTimeouts();
   assert.strictEqual(p.chat[p.chat.length - 1], "[mounts] Client: no answer (Portkey_Mounts client script not running?)");
@@ -321,6 +322,44 @@ test("รูปของเกมทุกตัวมีไฟล์อยู�
   }
   assert.ok(games.length === 23);
   for (const f of ["UI_T_Empty_FlyingMount", "UI_T_Empty_Broom"]) assert.ok(fs.existsSync(path.join(RES_DIR, "ui", "img", `${f}.webp`)));
+});
+
+
+// ---------------- v1.1.1 พาหนะในคลังของเกม ----------------
+test("ไม้กวาดในคลังเกม (จาก resource อื่น) ขึ้นช่อง Tab+3 · รูป/ชื่อของเกม · ขี่ได้ ไม่ยึดคืน", async () => {
+  const w = makeWorld(), p = w.player(1, { BroomEmberDash: 1 });
+  w.clientHandlers["pkmount:slots"](p, "{}");
+  const s = w.sent(p, "pkmount:slots").pop();
+  eq(s.broom, { has: true, itemId: "game:BroomEmberDash", kind: "broom", name: "ไม้กวาด Ember Dash", img: "fw://resources/Portkey_Mounts/ui/img/UI_T_Item_BroomEmberDash.webp" });
+  assert.strictEqual(s.animal.has, false);
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" }));
+  await w.flush(); await w.flush();
+  eq(w.sent(p, "pkmount:ride").pop(), { id: "BroomEmberDash", kind: "broom", name: "ไม้กวาด Ember Dash" });
+  eq(p.invLog, [], "มีในคลังเกมแล้ว ไม่ให้ซ้ำ");
+  w.tick(15000); w.runTimeouts();
+  eq(p.invLog, [], "ไม่ยึดคืน");
+  eq(JSON.parse(fs.readFileSync(quickFile(w), "utf8")).last, { acc1: { broom: "game:BroomEmberDash" } });
+});
+test("มีทั้งในกระเป๋าและคลังเกม: ตัวในกระเป๋ามาก่อน · ใช้ตัวในคลังเกมล่าสุดแล้วจำ", async () => {
+  const w = makeWorld(), p = w.player(1, { BroomEmberDash: 1, HippogriffMount: 1 });
+  w.bagApi.items[1].mount_broom = 1;
+  w.fire("chatCommand", p, "/checkmount", "checkmount");
+  assert.ok(p.chat.includes("[mounts] Mounts in game inventory: HippogriffMount, BroomEmberDash"), p.chat.join("\n"));
+  assert.ok(p.chat.includes("[mounts] Hotkeys: Tab+2 animal = game:HippogriffMount · Tab+3 broom = mount_broom"), p.chat.join("\n"));
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" }));
+  await w.flush();
+  assert.strictEqual(w.sent(p, "pkmount:ride").pop().id, "BroomHouse");
+});
+test("ของที่เราให้จากไอเทมในกระเป๋า ไม่นับซ้ำเป็นของในคลังเกม", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.items[1].mount_hippogriff = 1;
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "animal" }));
+  await w.flush();
+  assert.strictEqual(p.inv.HippogriffMount, 1);
+  w.clientHandlers["pkmount:slots"](p, "{}");
+  assert.strictEqual(w.sent(p, "pkmount:slots").pop().animal.itemId, "mount_hippogriff");
+  w.fire("chatCommand", p, "/checkmount", "checkmount");
+  assert.ok(p.chat.includes("[mounts] Mounts in game inventory: none"), p.chat.join("\n"));
 });
 
 (async () => {
