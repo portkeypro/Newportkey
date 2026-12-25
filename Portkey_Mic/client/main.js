@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.6.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.7.0
+// v1.7.0 ควันอัตโนมัติลอง Steam Puff / Steam (ควันขาวที่ resource อื่นใช้แล้วขึ้นจริง) ก่อน · ความสูง 0 ไม่จมพื้น · ส่งคลังเอฟเฟกต์ให้เซิร์ฟเมื่อขอ
 // v1.6.0 "ม่านควันสีตามวง" (ค่าเริ่มต้น): ริ้วควันตั้งโปร่งแสงรอบขอบวง ค่อยๆ ลอยขึ้นแล้วจาง สีตรงกับเส้นวง
 //        วาดด้วย Shapes (เส้นโปร่งแสง ระบายสีได้ เห็นเครื่องเดียว เดินตามตัว) แทนควันของเกม
 // v1.5.0 ควันแยกตามระยะ: กระซิบหาโทนฟ้า · ปกติหาโทนขาว · ตะโกนหาโทนแดงส้ม (เกมเปลี่ยนสีควันไม่ได้ เลยเลือกเอฟเฟกต์ที่สีใกล้)
@@ -17,7 +18,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -28,7 +29,7 @@ const RING_THICK = 1;
 // ชื่อปุ่ม [ ที่เกมอาจใช้ (ลองทีละชื่อ) · ผูกไม่ได้เลย = ใช้ PgUp แบบเดิม
 const KEY_NAMES = ["leftbracket", "[", "lbracket", "bracketleft", "openbracket", "left_bracket"];
 const KEY_FALLBACK = ["pageup", "pgup", "prior", "page_up"];
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "veil", fxs: ["", "", ""], size: 1, lift: -85, height: 1.8, strength: 0.8 };
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "curtain", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 0.8 };
 // v1.6.0 สีริ้วควัน (สว่างกว่าเส้นวงนิดหน่อย ให้เห็นชัด) กระซิบฟ้า · ปกติขาว · ตะโกนแดง
 const VEIL_COLORS = [{ r: 0.45, g: 0.68, b: 1 }, { r: 0.9, g: 0.9, b: 0.9 }, { r: 1, g: 0.38, b: 0.28 }];
 const VEIL_GREY = { r: 0.75, g: 0.75, b: 0.75 };
@@ -225,7 +226,12 @@ function startVeil(m, L, t, ms) {
 // ---------------------------------------------------------------------
 // v1.4.0 ควันรอบขอบวง: เอฟเฟกต์ของเกม วางเรียงรอบขอบ ณ จุดที่กด (Fx.spawn = เห็นเครื่องนี้เครื่องเดียว)
 // ---------------------------------------------------------------------
-let smokeFx = [], smokeTimers = [], fxList = null, lastFx = { name: "", ok: null };
+let smokeFx = [], smokeTimers = [], fxList = null, lastFx = { name: "", ok: null, made: 0, tried: 0 };
+// ควันขาวที่ resource อื่นในเซิร์ฟใช้แล้วขึ้นจริง (Portkey_Potion, Portkey_Farm) · แบบอัตโนมัติลองตัวพวกนี้ก่อน
+const KNOWN_WHITE = [
+  { path: "/Game/VFX/Env/NS_Steam_Puff.NS_Steam_Puff", name: "Steam Puff" },
+  { path: "/Game/VFX/NS_Steam.NS_Steam", name: "Steam" },
+];
 function clearSmoke() {
   for (const t of smokeTimers) clearTimeout(t);
   smokeTimers = [];
@@ -248,9 +254,17 @@ function catalog() {
 }
 /** เลือกเอฟเฟกต์ของระยะนี้: แอดมินเลือกไว้ > หาในคลังของเกม
  *  ต้องเป็นควัน (หรือประกาย สำหรับแบบประกาย) · สีตรงระยะได้คะแนนมากสุด · ควันดำโดนตัดทิ้ง (ยกเว้นแบบควันดำ) · ไม่มีสีตรง = ควันอ่อนตัวที่ดีที่สุด */
-function pickFx(L, style, tier) {
+/** รายการควันที่จะลองตามลำดับ: แอดมินเลือกไว้ > ควันขาวที่รู้ว่าขึ้นจริง > หาในคลังของเกม */
+function fxCandidates(L, style, tier) {
   const own = (Array.isArray(L.fxs) && L.fxs[tier]) || L.fx;   // fx = ค่าแบบเก่า (ช่องเดียว)
-  if (typeof own === "string" && own) { const x = catalog().find((y) => y.path === own); return { path: own, name: x ? x.name : own.split("/").pop().split(".")[0] }; }
+  if (typeof own === "string" && own) { const x = catalog().find((y) => y.path === own); return [{ path: own, name: x ? x.name : own.split("/").pop().split(".")[0] }]; }
+  const out = [];
+  if (L.smoke !== "dark" && L.smoke !== "spark") out.push(...KNOWN_WHITE);
+  const best = pickFx(L, style, tier);
+  if (best && !out.some((x) => x.path === best.path)) out.push(best);
+  return out;
+}
+function pickFx(L, style, tier) {
   const words = (x) => (x.name + " " + x.path).replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z]+/);
   const darkStyle = L.smoke === "dark", sparkStyle = L.smoke === "spark";
   const colour = TIER_WORDS[tier] || TIER_WORDS[1];
@@ -277,8 +291,8 @@ function spawnSmoke(m, L, tier) {
   const style = SMOKE[L.smoke];
   if (!style) { lastFx = { name: "", ok: null }; return false; }
   if (typeof Fx !== "object" || !Fx || typeof Fx.spawn !== "function") { lastFx = { name: "", ok: false }; return false; }
-  const fx = pickFx(L, style, tier);
-  if (!fx) { lastFx = { name: "", ok: false }; err("smoke", "no smoke effect in Fx.catalog"); return false; }
+  const list = fxCandidates(L, style, tier);
+  if (!list.length) { lastFx = { name: "", ok: false, made: 0, tried: 0 }; err("smoke", "no smoke effect in Fx.catalog"); return false; }
   let pos = null;
   try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
   if (!pos || !Number.isFinite(pos.x)) return false;
@@ -286,28 +300,39 @@ function spawnSmoke(m, L, tier) {
   const scale = style.scale * (Number(L.size) || 1);
   const per = Math.max(1, Math.floor(FX_MAX / (style.rows.length * (style.wave ? 2 : 1))));
   const n = Math.min(per, Math.max(4, Math.round((2 * Math.PI * m) / style.step)));
-  let made = 0, tried = 0;
-  lastFx = { name: fx.name, ok: false };
+  // ลองวางจุดแรกด้วยควันแต่ละตัว ตัวไหนขึ้น (ได้ handle) ใช้ตัวนั้นทั้งวง
+  let fx = null, first = 0;
+  const r0 = style.wave ? m * 0.45 : m;   // จุดแรก = จุดแรกของแบบนั้นจริงๆ
+  for (const c of list) {
+    try { first = Fx.spawn(c.path, pos.x + r0 * 100, pos.y, pos.z + lift + style.rows[0], { scale, yaw: 0 }); } catch (e) { err("Fx.spawn", e); first = 0; }
+    if (first) { fx = c; break; }
+  }
+  if (!fx) { lastFx = { name: list[0].name, ok: false, made: 0, tried: list.length }; err("Fx.spawn", `cannot spawn ${list.map((c) => c.path).join(", ")}`); return false; }
+  smokeFx.push(first);
+  let made = 1, tried = 1;
+  lastFx = { name: fx.name, ok: true, made, tried };
   const one = (a, r, z) => {
     tried++;
     let h = 0;
     try { h = Fx.spawn(fx.path, pos.x + Math.cos(a) * r * 100, pos.y + Math.sin(a) * r * 100, pos.z + lift + z, { scale, yaw: (a * 180) / Math.PI }); } catch (e) { if (tried === 1) err("Fx.spawn", e); h = 0; }
-    if (h) { smokeFx.push(h); made++; lastFx.ok = true; }
+    if (h) { smokeFx.push(h); made++; }
+    lastFx.made = made; lastFx.tried = tried;
     return !!h;
   };
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
     for (const z of style.rows) {
+      const done = i === 0 && z === style.rows[0];   // จุดแรกวางไปแล้วตอนลองควัน
+      if (done && !style.wave) continue;
       if (style.seq) smokeTimers.push(setTimeout(() => one(a, m, z), Math.round((i / n) * style.seq)));
       else if (style.wave) {
         // คลื่น: ขึ้นที่ครึ่งทางก่อน แล้วขึ้นที่ขอบ
-        one(a, m * 0.45, z);
+        if (!done) one(a, m * 0.45, z);
         smokeTimers.push(setTimeout(() => one(a, m, z), style.wave));
       } else one(a, m, z);
     }
   }
-  if (!made && !style.seq) err("Fx.spawn", `cannot spawn ${fx.path}`);
-  return made > 0 || !!style.seq;
+  return true;
 }
 
 // ---------------------------------------------------------------------
@@ -381,7 +406,8 @@ Events.on("pkmic:talk", (raw) => {
 Events.on("pkmic:check", () => {
   toServer("pkmic:report", { hasMic: hasMic(), enabled: voiceOn(), mode: v("getTransmitMode") || "pushToTalk", ptt: v("getPushToTalkKey") || "v",
     ringKey: ringKey ? keyLabel() : "", view: view !== null, tier: localTier(), talking: talkingSelf,
-    smoke: state.look.smoke === "veil" || SMOKE[state.look.smoke] ? state.look.smoke : "none", fxName: state.look.smoke === "veil" ? "" : lastFx.name, fxOk: state.look.smoke === "veil" ? !!veil || null : lastFx.ok });
+    smoke: state.look.smoke === "veil" || SMOKE[state.look.smoke] ? state.look.smoke : "none", fxName: state.look.smoke === "veil" ? "" : lastFx.name, fxOk: state.look.smoke === "veil" ? !!veil || null : lastFx.ok,
+    fxMade: lastFx.made || 0, fxTried: lastFx.tried || 0, fxCount: catalog().length });
 });
 
 function warnOnce() {
@@ -390,6 +416,12 @@ function warnOnce() {
   if (!hasMic()) notify("🎙 ไม่พบไมโครโฟน · เลือกไมค์ได้ที่ Settings › ArcaneMP");
   else if (!voiceOn()) notify("🎙 แชทเสียงปิดอยู่ · เปิดได้ที่ Settings › ArcaneMP");
 }
+
+// เซิร์ฟอ่านคลังเอฟเฟกต์ไม่ได้ → ส่งรายชื่อจากเครื่องนี้ให้ (เซิร์ฟขอเฉพาะแอดมิน)
+Events.on("pkmic:needfx", () => {
+  const list = catalog().slice(0, 600).map((x) => ({ cat: x.cat, name: x.name, path: x.path }));
+  if (list.length) toServer("pkmic:fxlist", { list });
+});
 
 openView();
 setTimeout(() => toServer("pkmic:hello", { v: VERSION }), 500);
