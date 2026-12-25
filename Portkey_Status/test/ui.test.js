@@ -1,0 +1,45 @@
+// เทสหน้าเมนูในเมนู Home ตัวจริง + หน้าเว็บเข้าเซิร์ฟ (ต้องมี playwright): node test/ui.test.js [โฟลเดอร์เก็บรูป]
+"use strict";
+const { chromium } = require("playwright");
+const fs = require("fs"), path = require("path");
+const REPO = path.join(__dirname, "..", ".."), SHOTS = process.argv[2];
+const types = { ".html": "text/html", ".js": "application/javascript", ".css": "text/css", ".png": "image/png" };
+(async () => {
+  let pass = 0, fail = 0;
+  const ok = (n, c) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n); } };
+  const b = await chromium.launch(), page = await b.newPage({ viewport: { width: 1200, height: 800 } }), errs = [];
+  page.on("pageerror", (e) => errs.push(e.message));
+  await page.route("http://sx.test/**", (route) => {
+    const p = new URL(route.request().url()).pathname;
+    const f = /^\/(Portkey_Status|docs)\//.test(p) ? path.join(REPO, p) : path.join(REPO, "sixski-admin", p);
+    return fs.existsSync(f) ? route.fulfill({ body: fs.readFileSync(f), contentType: types[path.extname(f)] || "application/octet-stream" }) : route.fulfill({ status: 404, body: "" });
+  });
+  await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => window.sent.push([n, p ? JSON.parse(p) : null]); });
+  await page.goto("http://sx.test/ui/index.html");
+  const fire = (n, d) => page.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: x })), [n, d]);
+  const D = { set: true, url: "…/webhooks/1234…/abcd…", address: "203.0.113.10", name: "<b>Portkey", card: true, players: true, announce: false, openText: "🟢 เซิร์ฟเปิดแล้ว", restarting: false, online: 3, max: 32, stat: { lastOk: Date.now(), lastErr: "" } };
+  const data = (d) => fire("ui:data", { kind: "ext", data: { id: "dcstatus", data: d } });
+  await fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [], exts: [{ id: "dcstatus", script: "/Portkey_Status/ui/admin-page.js" }], menu: { items: [{ id: "dcstatus", kind: "page", page: "dcstatus", name: "สถานะ Discord", ranks: [] }], shortcuts: {} } });
+  await page.waitForTimeout(300); await page.evaluate(() => go("dcstatus"));
+  const btn = (k) => page.locator(`#content [data-dcs="${k}"]`);
+  const last = () => page.evaluate(() => { const a = window.sent.filter((s) => JSON.stringify(s).includes('"xAct"') || (s[1] && s[1].t)).pop(); return JSON.stringify(a || null); });
+
+  await data({ ...D, set: false, url: "" });
+  ok("ยังไม่ใส่ลิงก์: ปุ่มส่งและสวิตช์กดไม่ได้", (await btn("test").isDisabled()) && (await btn("restart").isDisabled()) && (await btn("toggle").first().isDisabled()));
+  await data(D);
+  ok("ชื่อถูก escape", (await page.textContent("#content")).includes("<b>Portkey"));
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "menu.png") });
+  await btn("toggle").nth(2).click(); ok("สวิตช์ส่งค่าใหม่", /"key":"announce","on":true/.test(await last()));
+  await btn("restart").click(); ok("แจ้งรีสตาร์ท", /"t":"restart".*"on":true/.test(await last()));
+  await data({ ...D, restarting: true }); ok("กำลังแจ้งอยู่ = ปุ่มยกเลิก", (await btn("restart").textContent()).includes("ยกเลิก"));
+  await btn("address").click(); ok("ช่องไอพีมีค่าเดิม", (await page.inputValue("#ask-in")) === "203.0.113.10");
+  await page.fill("#ask-in", "play.example.com:28015"); await page.click("#sheet [data-ok]");
+  ok("ส่งไอพีใหม่", /"address":"play\.example\.com:28015"/.test(await last()));
+
+  const join = async (hash) => { await page.goto("about:blank"); await page.goto(`http://sx.test/docs/join/index.html${hash}`); return { ok: await page.isVisible("#ok"), href: await page.getAttribute("#go", "href") }; };
+  let j = await join("#203.0.113.10:28015"); ok("หน้าเว็บ: ลิงก์เปิดเกมถูก", j.ok && j.href === "arcanemp://203.0.113.10:28015");
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "join.png") });
+  for (const bad of ["", "#a..b", "#x.com:99999", "#x.com?ticket=1", "#%22%3E%3Cimg%3E", "#x.com/evil"]) { j = await join(bad); ok(`หน้าเว็บ: ไม่รับ ${bad || "(ว่าง)"}`, !j.ok && j.href === null); }
+  ok("ไม่มี error ในหน้า", errs.length === 0); if (errs.length) console.log(errs);
+  console.log(`${pass}/${pass + fail} passed`); await b.close(); process.exit(fail ? 1 : 0);
+})();

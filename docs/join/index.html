@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>เข้าเซิร์ฟ</title>
+<link rel="icon" href="icon.png">
+<style>
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0c0c07; color: #ece2d2; font: 17px/1.6 "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; }
+main { max-width: 420px; padding: 24px; text-align: center; }
+img { width: 168px; height: 168px; border-radius: 50%; }
+h1 { font-size: 24px; margin: 16px 0 4px; color: #ecd09a; }
+p { margin: 8px 0; }
+.go { display: inline-block; margin: 16px 0; padding: 12px 32px; border-radius: 6px; background: #d1aa6c; color: #1a190e; font-weight: 700; text-decoration: none; }
+.go:hover { background: #e3c084; }
+.go:focus-visible, .help a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.help { margin-top: 16px; padding-top: 16px; border-top: 1px solid #38372a; font-size: 15px; color: #c9bba8; text-align: left; }
+.help a { color: #e3c084; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon.png" alt="ไอคอนเซิร์ฟ">
+  <div id="ok" hidden>
+    <h1>กำลังเปิดเกม</h1>
+    <p>ถ้าเบราว์เซอร์ถาม ให้กดเปิด ArcaneMP</p>
+    <a class="go" id="go">เข้าเซิร์ฟ</a>
+    <div class="help">
+      <p>กดแล้วไม่มีอะไรขึ้น: ต้องลง ArcaneMP และเปิดตัว launcher อย่างน้อย 1 ครั้งก่อน แล้วกลับมากดใหม่</p>
+      <p>ดาวน์โหลดได้ที่ห้อง #releases ใน <a href="https://discord.gg/RzqENjGe99">Discord ของ ArcaneMP</a></p>
+      <p>หรือพิมพ์ไอพีนี้ในหน้า Play ของ launcher: <b id="addr"></b></p>
+    </div>
+  </div>
+  <div id="bad" hidden>
+    <h1>ลิงก์ไม่ถูกต้อง</h1>
+    <p>กลับไปกดปุ่มเข้าเซิร์ฟใน Discord อีกครั้ง</p>
+  </div>
+</main>
+<script>
+// ไอพีมาจากท้ายลิงก์ (#ไอพี:พอร์ต) ที่ Portkey_Status ใส่ให้ · รับเฉพาะ ไอพี/โดเมน[:พอร์ต]
+const addr = location.hash.slice(1).toLowerCase();
+const m = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?(?::(\d{1,5}))?$/.exec(addr);
+const ok = !!m && !addr.includes("..") && (m[1] === undefined || (Number(m[1]) >= 1 && Number(m[1]) <= 65535));
+document.getElementById(ok ? "ok" : "bad").hidden = false;
+if (ok) {
+  const link = "arcanemp://" + addr;
+  document.getElementById("go").href = link;
+  document.getElementById("addr").textContent = addr;
+  setTimeout(() => { location.href = link; }, 400);
+}
+</script>
+</body>
+</html>
