@@ -1,4 +1,4 @@
-# Portkey_Mic v1.1.0
+# Portkey_Mic v1.3.0
 
 🎙 ไมค์ของเซิร์ฟ ใช้แชทเสียงในตัวของ ArcaneMP (กด **V** ค้างเพื่อพูด) แล้วเพิ่มสิ่งเหล่านี้
 
@@ -24,6 +24,7 @@
 - รายชื่อที่ใบ้ไว้แต่ออฟไลน์ เลิกใบ้ได้
 
 ## คำสั่ง
+- แชท `/micedit` : ย้าย/ย่อขยายไอคอนไมค์ (ลาก + แถบขนาด 50–200% + ✔ เสร็จ) จำกับตัวละคร · `/micreset` กลับที่เดิม · `/micsetdefault` (แอดมิน) ใช้ตำแหน่งของตัวเองเป็นค่าเริ่มต้นของทุกคน
 - แชท `/miccheck` : มีไมค์ไหม · แชทเสียงเปิดไหม · ปุ่มพูด · โหมด/ระยะ · ถูกใบ้ไหม · เซิร์ฟได้ยินเราพูดไหม (กด V ค้างแล้วพิมพ์)
 - console `pkmic` สถานะ · `pkmic mute <ID>` · `pkmic unmute <ID>` (ID = เลขในเมนู Home)
 
@@ -34,7 +35,7 @@ mic.tierOf(player); mic.isTalking(player); mic.isMuted(player); mic.setMuted(pla
 ```
 
 ## ข้อมูล
-`data\Portkey_Mic\` (config.json = ระยะ 3 โหมด, players.json = โหมด + ใบ้ ของแต่ละตัวละคร)
+`data\Portkey_Mic\` (config.json = ระยะ 3 โหมด, players.json = โหมด + ใบ้ + ตำแหน่งไอคอน ของแต่ละตัวละคร)
 
 ## เทส
 `node test/server.test.js && node test/client.test.js && node test/ui.test.js && node test/admin-page.test.js`

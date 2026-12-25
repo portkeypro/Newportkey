@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// v1.3.0 ย้าย/ย่อขยายไอคอนไมค์: /micedit (ลาก + แถบขนาด 50–200%) · /micreset · /micsetdefault (แอดมิน) จำกับตัวละคร
 // v1.1.0 ระยะเริ่มต้นใหม่ กระซิบ 1.5 / ปกติ 10 / ตะโกน 20 ม. (เซิร์ฟที่ยังใช้ค่าเริ่มต้นเดิม 1.5 / 15 / 40 เปลี่ยนให้เอง)
 // 🎙 ไมค์ = แชทเสียงในตัวของ ArcaneMP (กด V ค้างเพื่อพูด) + สิ่งที่ resource นี้เพิ่ม:
 // - ระยะเสียง 3 โหมด กระซิบ / ปกติ / ตะโกน (เริ่มต้น 1.5 / 10 / 20 เมตร) แอดมินตั้งได้ในเมนู Home › ไมค์
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -105,6 +106,16 @@ function cleanRanges(input) {
   if (!(out.whisper <= out.normal && out.normal <= out.shout)) return { ok: false, msg: "ระยะต้องเรียง กระซิบ ≤ ปกติ ≤ ตะโกน" };
   return { ok: true, value: out };
 }
+const SCALE_MIN = 0.5, SCALE_MAX = 2;
+/** ตำแหน่ง/ขนาดไอคอน { x, y = มุมซ้ายบน เป็นสัดส่วนของจอ 0–1, s = ขนาด 0.5–2 } · ผิด = null (ใช้ตำแหน่งเริ่มต้น) */
+function cleanLayout(d) {
+  if (!d || typeof d !== "object") return null;
+  const x = Number(d.x), y = Number(d.y), s = Number(d.s);
+  if (![x, y, s].every(Number.isFinite)) return null;
+  if (x < 0 || x > 1 || y < 0 || y > 1 || s < SCALE_MIN || s > SCALE_MAX) return null;
+  const r3 = (n) => Math.round(n * 1000) / 1000;
+  return { x: r3(x), y: r3(y), s: Math.round(s * 100) / 100 };
+}
 const config = store("config", { ...DEFAULTS });
 {
   const c = cleanRanges(config);
@@ -114,6 +125,7 @@ const config = store("config", { ...DEFAULTS });
 // เสียงของแต่ละตัวละคร { "c<เลขตัวละคร>": { name, tier, muted, mutedBy, at } }
 const players = store("players", {});
 const ranges = () => ({ whisper: config.whisper, normal: config.normal, shout: config.shout });
+if (config.layout !== undefined && config.layout !== null && !cleanLayout(config.layout)) { config.layout = null; save("config"); }
 
 // ---------------------------------------------------------------------
 // หน่วยระยะของเกม + ตั้งระยะ 3 โหมด
@@ -179,9 +191,14 @@ const tierOf = (player) => {
 };
 const isMuted = (player) => { const r = recOf(player, false); return !!(r && r.muted); };
 
+/** ตำแหน่งไอคอนของผู้เล่น: ที่จัดเอง > ค่าเริ่มต้นที่แอดมินตั้ง > null (มุมขวาล่าง) */
+function layoutOf(player) {
+  const r = recOf(player, false);
+  return (r && cleanLayout(r.layout)) || cleanLayout(config.layout) || null;
+}
 /** ส่งสถานะไมค์ให้ผู้เล่น (ring = ให้วาดวงระยะ) */
 function pushState(player, ring) {
-  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, version: VERSION });
+  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, layout: layoutOf(player), version: VERSION });
 }
 /** ใช้ค่าที่จำไว้กับตัวละครนี้ (โหมด + ใบ้) */
 function applyPlayer(player) {
@@ -269,7 +286,7 @@ Events.on("playerDisconnect", (player) => {
   if (!player) return;
   if (talking.has(player.id)) { talking.delete(player.id); broadcastTalk(player, false); }
   charId.delete(player.id); charName.delete(player.id); mutedByUs.delete(player.id);
-  pendingCheck.delete(player.id); lastHello.delete(player.id);
+  pendingCheck.delete(player.id); lastHello.delete(player.id); lastLayout.delete(player.id);
   refreshPage();
 });
 
@@ -394,11 +411,58 @@ function clientLines(d) {
   ];
 }
 function onChat(player, message, command) {
-  if (String(command || "").toLowerCase() !== "miccheck") return;
+  const c = String(command || "").toLowerCase();
+  if (c === "micedit") return micEdit(player);
+  if (c === "micreset") return micReset(player);
+  if (c === "micsetdefault") return micSetDefault(player);
+  if (c !== "miccheck") return;
   for (const l of serverLines(player)) say(player, l);
   pendingCheck.set(player.id, Date.now());
   send(player, "pkmic:check", {});
 }
+
+// ---------------------------------------------------------------------
+// v1.3.0 ย้าย / ย่อขยายไอคอนไมค์ (จำกับตัวละคร)
+// ---------------------------------------------------------------------
+function micEdit(player) {
+  if (!keyOf(player)) return say(player, "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้งนะคะ");
+  send(player, "pkmic:edit", { on: true, layout: layoutOf(player) });
+  say(player, "ลากไอคอนไมค์ไปวางที่ต้องการ · แถบเลื่อนย่อ/ขยาย · กด \"เสร็จ\" เพื่อบันทึก");
+}
+function micReset(player) {
+  const r = recOf(player, false);
+  if (r && r.layout) { delete r.layout; save("players"); }
+  pushState(player, false);
+  say(player, config.layout ? "ไอคอนไมค์กลับไปตำแหน่งเริ่มต้นของเซิร์ฟแล้ว" : "ไอคอนไมค์กลับไปมุมขวาล่าง ขนาดปกติแล้ว");
+}
+function micSetDefault(player) {
+  if (!can(player, PERM)) return say(player, "คำสั่งนี้สำหรับแอดมินที่ตั้งค่าไมค์ได้");
+  const r = recOf(player, false);
+  const l = r ? cleanLayout(r.layout) : null;
+  config.layout = l;
+  save("config");
+  for (const p of onlinePlayers()) pushState(p, false);
+  log("mic", player, null, { layout: l ? `x ${l.x} y ${l.y} ขนาด ${Math.round(l.s * 100)}%` : "มุมขวาล่าง (ค่าเดิม)" });
+  say(player, l ? "ตั้งตำแหน่ง/ขนาดไอคอนไมค์ของคุณเป็นค่าเริ่มต้นของทุกคนแล้ว (คนที่จัดเองไว้ไม่เปลี่ยน)" : "คุณยังไม่ได้จัดไอคอนเอง ค่าเริ่มต้นของทุกคนกลับเป็นมุมขวาล่าง");
+}
+const lastLayout = new Map();
+function onLayout(player, raw) {
+  if (!player) return;
+  const now = Date.now();
+  if (now - (lastLayout.get(player.id) || 0) < 500) return;
+  lastLayout.set(player.id, now);
+  let d = raw;
+  if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } }
+  const r = recOf(player, true);
+  if (!r) return;
+  if (d && d.reset) { delete r.layout; save("players"); pushState(player, false); return; }
+  const l = cleanLayout(d);
+  if (!l) return;
+  r.layout = l; r.at = now;
+  save("players");
+  pushState(player, false);
+}
+Events.onClient("pkmic:layout", onLayout);
 Events.on("chatCommand", onChat);
 
 // ---------------------------------------------------------------------
@@ -476,5 +540,5 @@ Events.on("resourceStop", (name) => {
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, DEFAULTS, LIMITS, config, players, cleanRanges, setRanges, setMutedKey, applyPlayer, applyRanges, detectUnit,
     onTierChange, onVoiceStart, onVoiceStop, onCharacterLoaded, onChat, serverLines, clientLines, pageState, ADMIN, api, registerWithAdmin,
-    startUp, flushAll, keyOf, unitNow: () => unit, talking, mutedByUs };
+    startUp, flushAll, keyOf, cleanLayout, onLayout, layoutOf, unitNow: () => unit, talking, mutedByUs };
 }

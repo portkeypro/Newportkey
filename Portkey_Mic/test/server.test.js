@@ -53,6 +53,8 @@ const sixski = { registerPerms: (res, list) => { for (const [k] of list) perms.a
 const exported = {};
 global.Exports = { register: (n, v) => { exported[n] = v; }, get: (res) => ({ "sixski-admin": sixski })[res] || null };
 
+let nowShift = 0; const realNow = Date.now; Date.now = () => realNow() + nowShift;
+const lastLayoutReset = () => { nowShift += 1000; };
 const S = require("../server/main.js");
 let pass = 0;
 function test(name, fn) { fn(); pass++; process.stdout.write(`ok - ${name}\n`); }
@@ -192,7 +194,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.2\.0/);
+  assert.match(text, /Portkey_Mic v1\.3\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -218,6 +220,63 @@ test("หน้าแอดมิน: รายชื่อออนไลน์
   assert.strictEqual(bob.tier, 2); assert.strictEqual(bob.muted, false); assert.strictEqual(bob.name, "Bob Ogden");
   assert.deepStrictEqual(st.ranges, { whisper: 1.5, normal: 10, shout: 20 });
   assert.strictEqual(st.voice, true);
+});
+test("v1.3.0 /micedit /micreset /micsetdefault + จำตำแหน่งกับตัวละคร", () => {
+  const B3 = players.find((p) => p.id === 22);
+  chat.length = 0;
+  S.onChat(B3, "/micedit", "micedit");
+  assert.deepStrictEqual(last(B3, "pkmic:edit"), { on: true, layout: null });
+  assert.match(chat.pop()[1], /ลากไอคอนไมค์/);
+  // ค่าผิดไม่บันทึก
+  for (const bad of [{ x: 2, y: 0.5, s: 1 }, { x: 0.5, y: 0.5, s: 9 }, { x: "a", y: 0, s: 1 }, null]) { lastLayoutReset(); S.onLayout(B3, JSON.stringify(bad)); }
+  assert.strictEqual(S.players.c42.layout, undefined);
+  lastLayoutReset();
+  S.onLayout(B3, JSON.stringify({ x: 0.12345, y: 0.5, s: 1.333 }));
+  assert.deepStrictEqual(S.players.c42.layout, { x: 0.123, y: 0.5, s: 1.33 });
+  assert.deepStrictEqual(last(B3, "pkmic:state").layout, { x: 0.123, y: 0.5, s: 1.33 });
+  // ออกแล้วเข้าใหม่ ตำแหน่งเดิม
+  fire("playerDisconnect", B3);
+  const B4 = mkPlayer(32, "Bob", "42"); players = [A, B4];
+  fire("hmp:character:loaded", { player: B4, character: { id: 42 } }); flush();
+  assert.deepStrictEqual(last(B4, "pkmic:state").layout, { x: 0.123, y: 0.5, s: 1.33 });
+  // คนธรรมดาตั้งค่าเริ่มต้นไม่ได้
+  chat.length = 0;
+  S.onChat(B4, "/micsetdefault", "micsetdefault");
+  assert.match(chat.pop()[1], /สำหรับแอดมิน/);
+  assert.ok(!S.config.layout);
+  // แอดมินจัดเองแล้วตั้งเป็นค่าเริ่มต้น: คนที่จัดเองไว้ไม่เปลี่ยน
+  S.onLayout(A, { x: 0.8, y: 0.7, s: 0.8 });
+  S.onChat(A, "/micsetdefault", "micsetdefault");
+  assert.deepStrictEqual(S.config.layout, { x: 0.8, y: 0.7, s: 0.8 });
+  assert.deepStrictEqual(last(B4, "pkmic:state").layout, { x: 0.123, y: 0.5, s: 1.33 });
+  // B4 รีเซ็ต = ใช้ค่าเริ่มต้นของเซิร์ฟ
+  chat.length = 0;
+  S.onChat(B4, "/micreset", "micreset");
+  assert.strictEqual(S.players.c42.layout, undefined);
+  assert.deepStrictEqual(last(B4, "pkmic:state").layout, { x: 0.8, y: 0.7, s: 0.8 });
+  assert.match(chat.pop()[1], /ตำแหน่งเริ่มต้นของเซิร์ฟ/);
+  // ส่ง reset จากหน้าจอ
+  lastLayoutReset();
+  S.onLayout(B4, { x: 0.3, y: 0.3, s: 1 });
+  assert.ok(S.players.c42.layout);
+  lastLayoutReset();
+  S.onLayout(B4, { reset: true });
+  assert.strictEqual(S.players.c42.layout, undefined);
+  // แอดมินเลิกจัดเอง แล้ว setdefault = กลับเป็นมุมขวาล่าง
+  lastLayoutReset();
+  S.onLayout(A, { reset: true });
+  S.onChat(A, "/micsetdefault", "micsetdefault");
+  assert.strictEqual(S.config.layout, null);
+  assert.strictEqual(last(B4, "pkmic:state").layout, null);
+  // ตัวละครยังไม่โหลด
+  const N = mkPlayer(40, "New"); players.push(N);
+  chat.length = 0;
+  S.onChat(N, "/micedit", "micedit");
+  assert.match(chat.pop()[1], /ยังโหลดไม่เสร็จ/);
+  players = players.filter((p) => p !== N);
+  fire("playerDisconnect", B4);
+  const B5 = mkPlayer(22, "Bob", "42"); players = [A, B5];
+  fire("hmp:character:loaded", { player: B5, character: { id: 42, firstName: "Bob", lastName: "Ogden" } }); flush();
 });
 test("ปิด resource: ปลดใบ้ที่ resource นี้ใบ้ไว้ + ลบหน้าแอดมิน + เซฟไฟล์", () => {
   const B3 = players.find((p) => p.id === 22);

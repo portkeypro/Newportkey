@@ -17,7 +17,8 @@ const fire = (n, d) => handlers.get(n)(typeof d === "string" ? d : JSON.stringif
 const keys = new Map();
 global.Key = { bind: (k, st, fn) => { if (k === "pageup") throw new Error("unknown key"); keys.set(k, fn); return true; }, getLabel: (k) => (k === "pgup" ? "PgUp" : k.toUpperCase()) };
 const web = { created: [], emits: [], on: new Map() };
-global.Web = { getScreenSize: () => ({ width: 1920, height: 1080 }), createView: (url, o) => { web.created.push([url, o]); return 7; }, focusView() {},
+const focus = [];
+global.Web = { getScreenSize: () => ({ width: 1920, height: 1080 }), createView: (url, o) => { web.created.push([url, o]); return 7; }, focusView: (id, on) => focus.push(on),
   on: (id, n, f) => web.on.set(n, f), emit: (id, n, d) => web.emits.push([n, JSON.parse(JSON.stringify(d))]) };
 const shapes = new Map(), shapeLog = [];
 global.Shapes = { create: (k, o) => { shapes.set(k, o); shapeLog.push(["create", o]); return true; }, update: (k, c) => { Object.assign(shapes.get(k), c); shapeLog.push(["update", c]); return true; },
@@ -41,13 +42,13 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(keys.has("pgup"), "pageup ใช้ไม่ได้ ใช้ pgup แทน");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.2.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.3.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้าย PgUp", () => {
   web.on.get("m:ready")();
   fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 15, shout: 40 }, muted: false });
   const s = lastUi("m:state");
-  assert.deepStrictEqual(s, { tier: 1, meters: 15, talking: false, muted: false, noMic: false, key: "PgUp", hidden: false });
+  assert.deepStrictEqual(s, { tier: 1, meters: 15, talking: false, muted: false, noMic: false, key: "PgUp", hidden: false, layout: null });
 });
 test("พูด (กด V) → ไอคอนสว่าง · หยุด → จาง", () => {
   VC.talking = true; tick();
@@ -110,6 +111,18 @@ test("/miccheck: ส่งค่าจากเครื่องให้เซ
   fire("pkmic:check", {});
   const r = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
   assert.deepStrictEqual({ hasMic: r.hasMic, enabled: r.enabled, mode: r.mode, ptt: r.ptt, ringKey: r.ringKey, view: r.view }, { hasMic: false, enabled: true, mode: "pushToTalk", ptt: "v", ringKey: "PgUp", view: true });
+});
+test("v1.3.0 /micedit: หน้าจอรับเมาส์ → ลากเสร็จส่งตำแหน่งให้เซิร์ฟ → ปิดรับเมาส์", () => {
+  fire("pkmic:edit", { on: true, layout: { x: 0.5, y: 0.5, s: 1 } });
+  assert.strictEqual(focus[focus.length - 1], true);
+  assert.deepStrictEqual(lastUi("m:edit"), { on: true, layout: { x: 0.5, y: 0.5, s: 1 } });
+  web.on.get("m:layout")(JSON.stringify({ x: 0.2, y: 0.3, s: 1.5 }));
+  assert.deepStrictEqual(toServer.filter((x) => x[0] === "pkmic:layout").pop()[1], { x: 0.2, y: 0.3, s: 1.5 });
+  web.on.get("m:editDone")();
+  assert.strictEqual(focus[focus.length - 1], false);
+  assert.strictEqual(lastUi("m:edit").on, false);
+  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, layout: { x: 0.2, y: 0.3, s: 1.5 } });
+  assert.deepStrictEqual(lastUi("m:state").layout, { x: 0.2, y: 0.3, s: 1.5 });
 });
 assert.deepStrictEqual(errors, []);
 console.info(`\n${pass} passed`);
