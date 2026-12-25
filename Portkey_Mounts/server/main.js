@@ -8,6 +8,7 @@
 // - หน้า 🐎 พาหนะ ในเมนู ADMIN (sixski-admin v1.9.0+) · /checkmount เช็กสถานะ
 // - v1.1.0 ปุ่มลัด: กด Tab ค้าง = ขึ้นช่องทรงเพชร 2 ช่อง · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (กดอีกครั้ง = ลง)
 //   ใช้ตัวที่ใช้ล่าสุดของตัวละคร ถ้าไม่มีใช้ตัวแรกที่เจอในกระเป๋า
+// - v1.1.1 ช่อง Tab เห็นพาหนะที่อยู่ในคลังของเกมแล้วด้วย (เช่น ได้จาก resource อื่น) · ของพวกนี้ไม่ยึดคืน
 // ข้อมูลอยู่ที่ data/Portkey_Mounts/zones.json และ quick.json (ตัวที่ใช้ล่าสุด)
 // =====================================================================
 
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.1.0";
+const VERSION = "1.1.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -185,7 +186,7 @@ async function ride(p, gameId, itemId) {
     const ok = await giveGame(p, gameId);
     if (!ok) { notify(p, "เรียกพาหนะไม่ได้ (เกมไม่รับของ) แจ้งแอดมินด้วย", false); return false; }
     if (itemId) { givenOf(p).set(gameId, itemId); remember(p, gameId, itemId); }   // เรียกผ่าน api โดยไม่มีไอเทม = ไม่เอาคืนเอง
-    send(p, "pkmount:ride", { id: gameId, kind: GAME[gameId].kind, name: GAME[gameId].th });
+    send(p, "pkmount:ride", { id: gameId, kind: GAME[gameId].kind, name: prettyName(gameId) });
     return true;
   } finally { pending.delete(p.id); }
 }
@@ -245,16 +246,29 @@ function remember(p, gameId, itemId) {
   const m = quick.last[k] || (quick.last[k] = {});
   if (m[slot] !== itemId) { m[slot] = itemId; saveQuick(); }
 }
-const gameOfItem = (itemId) => (ITEMS[itemId] ? ITEMS[itemId].game : GAME[quick.known[itemId]] ? quick.known[itemId] : null);
+// v1.1.1 "game:<รหัสเกม>" = พาหนะที่อยู่ในคลังของเกมแล้ว (ไม่ได้มาจากไอเทมในกระเป๋า)
+const GAME_KEY = "game:";
+const isGameKey = (id) => String(id || "").startsWith(GAME_KEY);
+function gameOfItem(itemId) {
+  if (isGameKey(itemId)) { const g = String(itemId).slice(GAME_KEY.length); return GAME[g] ? g : null; }
+  return ITEMS[itemId] ? ITEMS[itemId].game : GAME[quick.known[itemId]] ? quick.known[itemId] : null;
+}
+// พาหนะในคลังของเกมที่ไม่ได้มาจากไอเทมในกระเป๋าของเรา
+function gameOwned(p, slot) {
+  const ours = givenOf(p);
+  return Object.keys(GAME).filter((g) => (!slot || SLOT_KINDS[slot].includes(GAME[g].kind)) && !ours.has(g) && invHas(p, g)).map((g) => GAME_KEY + g);
+}
+const prettyName = (g) => GAME[g].th.replace(/([a-z])([A-Z0-9])/g, "$1 $2");
 // ไอเทมพาหนะที่ผู้เล่นมีในช่องนั้น (เรียงตามรายการไอเทมพาหนะ)
 function ownedFor(p, slot) {
-  const B = bag(); if (!B) return [];
+  const B = bag();
   const ids = [...Object.keys(ITEMS), ...Object.keys(quick.known).filter((id) => !ITEMS[id])];
-  return ids.filter((id) => {
+  const inBag = !B ? [] : ids.filter((id) => {
     const g = GAME[gameOfItem(id)];
     if (!g || !SLOT_KINDS[slot].includes(g.kind)) return false;
     try { return Number(B.count(p, id)) > 0; } catch { return false; }
   });
+  return [...inBag, ...gameOwned(p, slot)];
 }
 function pickFor(p, slot) {
   const owned = ownedFor(p, slot); if (!owned.length) return null;
@@ -265,6 +279,7 @@ function slotView(p, slot) {
   const itemId = pickFor(p, slot);
   if (!itemId) return { has: false, name: slot === "broom" ? "ไม่มีไม้กวาด" : "ไม่มีสัตว์ขี่", img: ownImg(EMPTY_IMG[slot]) };
   const gameId = gameOfItem(itemId);
+  if (isGameKey(itemId)) return { has: true, itemId, kind: GAME[gameId].kind, name: prettyName(gameId), img: ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
   let label = ITEMS[itemId] ? ITEMS[itemId].label : itemId, image = "";
   try { const B = bag(); const it = B && typeof B.items === "function" ? B.items().find((x) => x.id === itemId) : null; if (it) { label = it.label || label; image = it.image || ""; } } catch { /* ใช้ค่าตั้งต้น */ }
   return { has: true, itemId, kind: GAME[gameId].kind, name: label, img: bagImg(image) || ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
@@ -278,7 +293,9 @@ Events.onClient("pkmount:quick", (p, raw) => {
   // กำลังขี่ชนิดนี้อยู่ (client บอกมา) = ลง · ฝั่ง client ลงเองแล้ว ไม่ต้องทำอะไร
   const itemId = pickFor(p, slot);
   if (!itemId) return notify(p, slot === "broom" ? "ไม่มีไม้กวาดในกระเป๋า" : "ไม่มีสัตว์ขี่ในกระเป๋า", false);
-  ride(p, gameOfItem(itemId), itemId);
+  // พาหนะจากคลังเกม: ขี่โดยไม่ผูกไอเทม (ไม่ยึดคืน) แต่จำว่าใช้ตัวนี้ล่าสุด
+  if (isGameKey(itemId)) { const g = gameOfItem(itemId); return ride(p, g, null).then((ok) => { if (ok) remember(p, g, itemId); }); }
+  return ride(p, gameOfItem(itemId), itemId);
 });
 
 // ---------------------------------------------------------------------
@@ -356,6 +373,7 @@ function checkLines(p) {
   return [
     `Portkey_Mounts v${VERSION} · Bag ${B ? (bagReady ? "OK" : "found, not registered") : "MISSING"} · admin page ${host() ? "OK" : "MISSING"}`,
     `Mount items in bag: ${owned.length ? owned.join(", ") : "none"} · game mounts given: ${[...givenOf(p).keys()].join(", ") || "none"}`,
+    `Mounts in game inventory: ${gameOwned(p).map((k) => k.slice(GAME_KEY.length)).join(", ") || "none"}`,
     `Hotkeys: Tab+2 animal = ${pickFor(p, "animal") || "none"} · Tab+3 broom = ${pickFor(p, "broom") || "none"}`,
     `No-ride zones: ${store.zones.length} · ${z ? `you are INSIDE "${z.name}" (riding blocked)` : "you are outside all zones"}`,
   ];
