@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.9.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.10.0
+// v1.10.0 ขอบวงชัด (ฝั่งเครื่องผู้เล่น) · ค่าเริ่มต้นความเข้มม่าน 150% · /miccheck บอกระดับพื้น + รุ่นของเครื่อง
 // v1.9.0 ม่านควันนุ่ม หนาขึ้น ชิดขึ้น (ฝั่งเครื่องผู้เล่น/หน้าจอ)
 // v1.8.0 "ม่านควันนุ่ม (แบบตัวอย่าง)" เป็นค่าเริ่มต้น: เครื่องผู้เล่นวาดควันเบลอบนจอตรงขอบวง
 // v1.7.0 ควันจริงของเกม (สีขาว) กลับเป็นค่าเริ่มต้น · เครื่องแอดมินส่งรายชื่อเอฟเฟกต์ให้เซิร์ฟ · /miccheck บอกวางควันได้กี่จุด
@@ -23,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -130,7 +131,7 @@ const SMOKE_STYLES = [
   ["swirl", "ควันหมุนวนรอบวง"], ["dark", "ควันดำ"], ["spark", "หมอก + ประกายเวทมนตร์"], ["wave", "คลื่นควันกระจายออก"],
 ];
 // fxs = ควันในเกมของแต่ละระยะ [กระซิบ, ปกติ, ตะโกน] · "" = อัตโนมัติ (หาควันสีใกล้เส้นวง)
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 0.8 };
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 1.5 };
 const LOOK_LIMITS = { alpha: [0.05, 0.8], seconds: [1, 10], size: [0.3, 2.5], lift: [-200, 200], height: [0.3, 4], strength: [0.1, 1.5] };
 const isFxPath = (v) => typeof v === "string" && v.length <= 200 && /^\/Game\/[A-Za-z0-9_\/.-]+$/.test(v);
 /** ตรวจค่าหน้าตาวง/ควัน · ค่าที่ผิดใช้ค่าเดิม (base) */
@@ -169,6 +170,14 @@ const ranges = () => ({ whisper: config.whisper, normal: config.normal, shout: c
 if (config.layout !== undefined && config.layout !== null && !cleanLayout(config.layout)) { config.layout = null; save("config"); }
 // v1.7.0 ม่านรูปทรง (veil) ดูเป็นแท่งแข็ง ไม่ใช่ควัน → กลับไปใช้ควันจริงของเกม (สีขาว) ครั้งเดียว
 // ความสูง −85 ทำควันจมพื้น (ตำแหน่งตัวละครอยู่ที่เท้า) → 0 · ขนาด 1 → 1.5 ให้เห็นชัดขึ้น
+// v1.10.0 ค่าเริ่มต้นตามตัวอย่าง: ความเข้มม่าน 0.8 → 1.5 · ความหนาริ้วต่ำกว่า ×1 (ควันแทบมองไม่เห็น) → ×1.5 · ครั้งเดียว
+function migrate110() {
+  if (config.smokeV110) return;
+  const l = config.look && typeof config.look === "object" ? config.look : null;
+  if (l && Number(l.strength) === 0.8) l.strength = 1.5;
+  if (l && Number.isFinite(Number(l.size)) && Number(l.size) < 1) l.size = 1.5;
+  config.smokeV110 = true; save("config");
+}
 if (!config.smokeV17) {
   const l = config.look && typeof config.look === "object" ? config.look : null;
   if (l) { if (l.smoke === "veil") l.smoke = "curtain"; if (Number(l.lift) === -85) l.lift = 0; if (Number(l.size) === 1) l.size = 1.5; }
@@ -181,6 +190,7 @@ if (!config.smokeV18) {
   if (l && Number(l.lift) === -155) l.lift = 0;
   config.smokeV18 = true; save("config");
 }
+migrate110();
 { const l = cleanLook(config.look); if (JSON.stringify(l) !== JSON.stringify(config.look)) { config.look = l; save("config"); } }
 const look = () => cleanLook(config.look);
 
@@ -538,7 +548,7 @@ function clientLines(d) {
   return [
     `เครื่องคุณ: ไมค์ ${d.hasMic ? "✅ พบ" : "❌ ไม่พบ"} · แชทเสียง ${d.enabled ? "✅ เปิด" : "❌ ปิดอยู่ (Settings › ArcaneMP)"} · โหมดส่งเสียง ${d.mode === "voiceActivity" ? "พูดแล้วส่งเอง" : `กดค้าง ${s(d.ptt || "V", 12).toUpperCase()}`}`,
     `ปุ่มเปลี่ยนระยะ: ${d.ringKey ? s(d.ringKey, 12).toUpperCase() : "❌ ผูกปุ่มไม่ได้"} · ไอคอนไมค์บนจอ ${yn(!!d.view)}`,
-    `ควันรอบวง: ${s(d.smoke || "-", 40)}${d.smoke === "soft" ? (d.fxOk === false ? " · ❌ เกมนี้แปลงตำแหน่งบนจอไม่ได้ (ใช้แบบอื่นแทน)" : " · วาดบนจอ ✅") : ""}${d.smoke === "soft" ? "" : d.fxOk === false ? " · ❌ เปิดเอฟเฟกต์ควันไม่ได้" : d.fxName ? ` · ใช้ ${s(d.fxName, 40)}` : ""}${Number(d.fxTried) > 0 ? ` · วางได้ ${Math.max(0, Math.round(Number(d.fxMade) || 0))}/${Math.round(Number(d.fxTried))} จุด` : ""}${d.fxName && d.fxOk == null && !(Number(d.fxTried) > 0) ? " · (กด PgUp ก่อนแล้วค่อยเช็ก)" : ""}`,
+    `ควันรอบวง: ${s(d.smoke || "-", 40)}${d.smoke === "soft" ? (d.fxOk === false ? " · ❌ เกมนี้แปลงตำแหน่งบนจอไม่ได้ (ใช้แบบอื่นแทน)" : " · วาดบนจอ ✅") : ""}${d.smoke === "soft" && d.ground ? (d.ground === "trace" ? " · ฐานควันลงพื้น ✅" : " · หาพื้นไม่เจอ ใช้ค่าประมาณ") : ""}${d.cv && d.cv !== VERSION ? ` · ⚠ เครื่องคุณยังใช้ v${s(d.cv, 10)} (ออกเกมแล้วเข้าใหม่)` : ""}${d.smoke === "soft" ? "" : d.fxOk === false ? " · ❌ เปิดเอฟเฟกต์ควันไม่ได้" : d.fxName ? ` · ใช้ ${s(d.fxName, 40)}` : ""}${Number(d.fxTried) > 0 ? ` · วางได้ ${Math.max(0, Math.round(Number(d.fxMade) || 0))}/${Math.round(Number(d.fxTried))} จุด` : ""}${d.fxName && d.fxOk == null && !(Number(d.fxTried) > 0) ? " · (กด PgUp ก่อนแล้วค่อยเช็ก)" : ""}`,
     `คลังควันในเมนู: ${Number(d.fxCount) > 0 ? `เครื่องคุณเห็น ${Math.round(Number(d.fxCount))} แบบ` : "เครื่องคุณอ่านไม่ได้"} · เซิร์ฟมี ${fxCatalog().length} แบบ`,
   ];
 }

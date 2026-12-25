@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.9.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.10.0
+// v1.10.0 ขอบวงชัด: ฐานควันลงพื้นจริง (ยิงเส้นหาพื้น) ตรงเส้นวง + แถบเรืองแสงตามขอบ
 // v1.9.0 ม่านควันนุ่ม หนาขึ้น ชิดขึ้น: จุดทุก 0.5 ม. สูงสุด 96 จุด
 // v1.8.0 ม่านควันนุ่ม: แปลงขอบวงเป็นตำแหน่งบนจอ (Camera.worldToScreen) ให้หน้าเว็บวาดควันเบลอแบบตัวอย่าง
 // v1.7.0 ควันอัตโนมัติลอง Steam Puff / Steam (ควันขาวที่ resource อื่นใช้แล้วขึ้นจริง) ก่อน · ความสูง 0 ไม่จมพื้น · ส่งคลังเอฟเฟกต์ให้เซิร์ฟเมื่อขอ
@@ -20,7 +21,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -31,12 +32,14 @@ const RING_THICK = 1;
 // ชื่อปุ่ม [ ที่เกมอาจใช้ (ลองทีละชื่อ) · ผูกไม่ได้เลย = ใช้ PgUp แบบเดิม
 const KEY_NAMES = ["leftbracket", "[", "lbracket", "bracketleft", "openbracket", "left_bracket"];
 const KEY_FALLBACK = ["pageup", "pgup", "prior", "page_up"];
-const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 0.8 };
+const LOOK_DEFAULTS = { line: true, alpha: 0.25, seconds: 3, color: "tier", smoke: "soft", fxs: ["", "", ""], size: 1.5, lift: 0, height: 1.8, strength: 1.5 };
 // v1.6.0 สีริ้วควัน (สว่างกว่าเส้นวงนิดหน่อย ให้เห็นชัด) กระซิบฟ้า · ปกติขาว · ตะโกนแดง
 const VEIL_COLORS = [{ r: 0.45, g: 0.68, b: 1 }, { r: 0.9, g: 0.9, b: 0.9 }, { r: 1, g: 0.38, b: 0.28 }];
 const VEIL_GREY = { r: 0.75, g: 0.75, b: 0.75 };
 // ม่านควันนุ่ม: จุดบนขอบวง ≤96 · ส่งตำแหน่งบนจอให้หน้าเว็บทุก 33 มิลลิวินาที (~30 ครั้ง/วิ) · v1.9.0 ห่างกัน 0.5 ม. (เดิม 1.2 ม. ≤48 = ห่างเกินไป)
 const SOFT_MAX = 96, SOFT_STEP_MS = 33, SOFT_SPACING = 0.5;
+// v1.10.0 ตำแหน่งตัวละครที่เกมให้อยู่กลางตัว (ไม่ใช่เท้า) · หาพื้นไม่เจอ = ลดลงเท่านี้แทน (ซม.)
+const HALF_HEIGHT = 90;
 const VEIL_MAX = 48, VEIL_STEP_MS = 80, VEIL_LIFE_MS = 1600, VEIL_SPACING = 0.8;   // ริ้วสูงสุด · ขยับทุก 80 มิลลิวินาที · ริ้วหนึ่งอยู่ 1.6 วิ · ห่างกัน 0.8 ม.
 // คำบอกสีในชื่อเอฟเฟกต์ของแต่ละระยะ (กระซิบ ฟ้า · ปกติ ขาว · ตะโกน แดงส้ม)
 const TIER_WORDS = [["blue", "ice", "frost", "frozen", "cold", "glacius", "aqua", "cyan"], ["white", "steam", "mist", "fog", "vapor", "vapour", "cloud"], ["red", "ember", "embers", "orange", "fire", "flame", "incendio", "lava", "heat"]];
@@ -172,6 +175,15 @@ function showRing(t, L) {
 //   แล้วให้หน้าเว็บของไอคอนไมค์วาดริ้วควันเบลอตรงนั้น · ติดตัวผู้เล่น ตามกล้อง · วาดบนจอ = ลอยทับกำแพงได้
 // ---------------------------------------------------------------------
 let soft = null;   // { timer, born }
+let lastGround = null;   // v1.10.0 /miccheck: "trace" = หาพื้นเจอ · "guess" = หาไม่เจอ ใช้ค่าประมาณ
+/** ระดับพื้นใต้จุดนี้ (แบบเดียวกับเส้นวง ground: true: หาจาก 50 ซม. เหนือ ถึง 10 ม. ล่าง ไม่นับตัวคน) · ไม่เจอ = null */
+function groundZ(x, y, z) {
+  try {
+    if (typeof World !== "object" || !World || typeof World.lineTrace !== "function") return null;
+    const hit = World.lineTrace({ x, y, z: z + 50 }, { x, y, z: z - 1000 }, { objectTypes: ["worldStatic", "shallowWater", "deepWater"] });
+    return hit && !hit.startPenetrating && hit.location && Number.isFinite(hit.location.z) ? hit.location.z : null;
+  } catch { return null; }
+}
 function clearSoft() {
   if (!soft) return;
   clearTimeout(soft.timer);
@@ -204,9 +216,13 @@ function startSoft(m, L, t, ms) {
     let pos = null;
     try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
     if (pos && Number.isFinite(pos.x)) {
+      // v1.10.0 ฐานควัน = พื้นใต้ตัว (ระดับเดียวกับเส้นวง) ไม่ใช่กลางตัว
+      const g = groundZ(pos.x, pos.y, pos.z);
+      lastGround = g === null ? "guess" : "trace";
+      const floor = (g === null ? pos.z - HALF_HEIGHT : g) + 2 + lift;
       const pts = [];
       for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2, x = pos.x + Math.cos(a) * r, y = pos.y + Math.sin(a) * r, z = pos.z + lift;
+        const a = (i / n) * Math.PI * 2, x = pos.x + Math.cos(a) * r, y = pos.y + Math.sin(a) * r, z = floor;
         const b = toScreen(x, y, z), top = b ? toScreen(x, y, z + H) : null;
         pts.push(b && top ? [r4(b.x), r4(b.y), r4(top.x), r4(top.y)] : null);
       }
@@ -239,7 +255,7 @@ function startVeil(m, L, t, ms) {
   const n = Math.min(VEIL_MAX, Math.max(8, Math.round((2 * Math.PI * m) / VEIL_SPACING)));
   const H = Math.max(30, (Number(L.height) || LOOK_DEFAULTS.height) * 100 * (m < 3 ? 0.6 : 1));   // กระซิบวงเล็ก ม่านเตี้ยลง
   const base = Number.isFinite(Number(L.lift)) ? Number(L.lift) : LOOK_DEFAULTS.lift;
-  const strength = Math.min(1.5, Math.max(0.1, Number(L.strength) || LOOK_DEFAULTS.strength));
+  const strength = Math.min(1, Math.max(0.1, Number(L.strength) || 0.8));   // v1.10.0 แบบเส้น (เก่า) เข้มสุด 100% เหมือนเดิม แม้ค่าเริ่มต้นใหม่เป็น 150%
   const thick = Math.max(2, Math.round(10 * (Number(L.size) || 1)));
   const col = veilColor(t, L);
   const v = { keys: [], streaks: [], timer: null, born: Date.now() };
@@ -467,6 +483,7 @@ Events.on("pkmic:check", () => {
     smoke: state.look.smoke === "veil" || state.look.smoke === "soft" || SMOKE[state.look.smoke] ? state.look.smoke : "none",
     fxName: state.look.smoke === "veil" || state.look.smoke === "soft" ? "" : lastFx.name,
     fxOk: state.look.smoke === "veil" ? !!veil || null : state.look.smoke === "soft" ? (typeof Camera === "object" && Camera && typeof Camera.worldToScreen === "function") : lastFx.ok,
+    ground: state.look.smoke === "soft" ? lastGround : null, cv: VERSION,
     fxMade: state.look.smoke === "soft" ? 0 : lastFx.made || 0, fxTried: state.look.smoke === "soft" ? 0 : lastFx.tried || 0, fxCount: catalog().length });
 });
 

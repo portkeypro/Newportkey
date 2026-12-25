@@ -186,6 +186,27 @@ body.edit #panel{display:flex}
     fx.parts = fx.parts.filter((p) => t - p.born < p.life);
     const [R, G, B] = fx.rgb;
     x.globalCompositeOperation = "screen";
+    // v1.10.0 แถบเรืองแสงนุ่มตามขอบวงบนพื้น (ลากผ่านฐานของทุกจุดที่เห็นบนจอ) ให้เห็นชัดว่าขอบอยู่ตรงไหน
+    const bandA = fx.on ? fx.fade : Math.max(0, 1 - (t - fx.offAt) / 600);
+    if (bandA > 0.01 && fx.pts.length > 2) {
+      const n = fx.pts.length;
+      const path = () => {
+        x.beginPath();
+        for (let i = 0; i < n; i++) {
+          const P = fx.pts[i], Q = fx.pts[(i + 1) % n];
+          if (!P || !Q) continue;
+          x.moveTo(P[0] * W, P[1] * H); x.lineTo(Q[0] * W, Q[1] * H);
+        }
+      };
+      x.lineCap = "round";
+      for (const [w, a] of [[30, 0.16], [16, 0.26], [6, 0.45]]) {
+        x.strokeStyle = `rgba(${R},${G},${B},${a * bandA * Math.min(1, fx.a)})`;
+        x.lineWidth = w;
+        try { x.filter = "blur(4px)"; } catch { /* ไม่มี filter ก็วาดได้ */ }
+        path(); x.stroke();
+      }
+      try { x.filter = "none"; } catch { /* ไม่เป็นไร */ }
+    }
     for (const p of fx.parts) {
       const P = fx.pts[p.i];
       if (!P) continue;
@@ -196,7 +217,7 @@ body.edit #panel{display:flex}
       if (!(h > 2) || h > H * 3) continue;
       const k = (t - p.born) / p.life;
       const up = 0.08 + p.rise * k * 0.8;                               // ลอยจากพื้นขึ้นไปตามความสูงม่าน
-      const rr = Math.min(320, h * (0.09 + 0.1 * k) * fx.size);           // ใกล้กล้อง = ใหญ่ · ไกล = เล็ก · v1.9.0 กว้างขึ้น ~2 เท่า
+      const rr = Math.max(8, Math.min(320, h * (0.09 + 0.1 * k) * fx.size));   // v1.10.0 ฝั่งไกลไม่เล็กจนหาย           // ใกล้กล้อง = ใหญ่ · ไกล = เล็ก · v1.9.0 กว้างขึ้น ~2 เท่า
       const px = bx + (tx - bx) * up + p.ox * rr * 0.8, py = by + (ty - by) * up;
       const al = 0.13 * fx.a * Math.sin(Math.PI * k) * (fx.on ? fx.fade : Math.max(0, 1 - (t - fx.offAt) / 600));
       if (!(al > 0.002)) continue;

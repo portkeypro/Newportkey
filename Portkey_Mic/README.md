@@ -1,4 +1,4 @@
-# Portkey_Mic v1.9.0
+# Portkey_Mic v1.10.0
 
 🎙 ไมค์ของเซิร์ฟ ใช้แชทเสียงในตัวของ ArcaneMP (กด **V** ค้างเพื่อพูด) แล้วเพิ่มสิ่งเหล่านี้
 
@@ -15,7 +15,7 @@
 ## ติดตั้ง
 1. Merge PR แล้วดับเบิลคลิก `C:\Portkey\Newportkey\update-all.bat`
 2. console: `ensure Portkey_Mic` (ครั้งต่อไปที่อัปเดตใช้ `restart Portkey_Mic`)
-3. console ต้องขึ้น `[Portkey_Mic] v1.9.0 ready · ranges 1.5/10/20 m · unit cm · admin page ok`
+3. console ต้องขึ้น `[Portkey_Mic] v1.10.0 ready · ranges 1.5/10/20 m · unit cm · admin page ok`
 4. ออกเกมแล้วเข้าใหม่ จะเห็นไอคอนไมค์มุมขวาล่าง · พิมพ์ `/miccheck` ในแชท
 
 ## แอดมิน (เมนู Home › ไมค์) ต้องมีสิทธิ์ "ตั้งระยะไมค์ / ใบ้ผู้เล่น"

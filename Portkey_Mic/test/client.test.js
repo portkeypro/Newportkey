@@ -58,7 +58,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.9.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.10.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -305,5 +305,31 @@ test("v1.8.0 ม่านควันนุ่ม: ติดตัวผู้�
   fire("pkmic:preview", { tier: 1, look: { smoke: "soft" } });
   assert.ok(web.emits.filter((e) => e[0] === "m:smoke" && e[1].on).every((e) => e[1].pts.every((p) => p === null)), "กล้องพัง = ไม่มีจุด ไม่ค้าง");
   CAM.off = false; flush();
+});
+test("v1.10.0 ฐานควันลงพื้นจริง (ยิงเส้นหาพื้น) ไม่ใช่กลางตัว · หาไม่เจอ = ลด 90 ซม. · /miccheck บอก", () => {
+  const seen = [];
+  const realCam = global.Camera;
+  global.Camera = { worldToScreen: (p) => { seen.push(p.z); return { x: 0.5, y: 0.5 }; } };
+  const traces = [];
+  global.World = { lineTrace: (a, b, o) => { traces.push([a, b, o]); return { location: { x: a.x, y: a.y, z: 120 }, startPenetrating: false }; } };
+  fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0, height: 1.8 } });
+  assert.ok(traces.length >= 1 && traces[0][0].z > 300 && traces[0][1].z < 120, "ยิงจากเหนือตัวลงล่าง");
+  assert.deepStrictEqual(traces[0][2].objectTypes, ["worldStatic", "shallowWater", "deepWater"]);
+  assert.strictEqual(seen[0], 122, "ฐาน = พื้น (120) + 2 ซม. ไม่ใช่ตำแหน่งตัว (300)");
+  assert.strictEqual(seen[1], 122 + 180, "ยอดม่าน = ฐาน + ความสูงม่าน");
+  fire("pkmic:check", {});
+  let rep = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
+  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.10.0");
+  flush(); seen.length = 0;
+  global.World = { lineTrace: () => null };
+  fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0 } });
+  assert.strictEqual(seen[0], 300 - 90 + 2, "หาพื้นไม่เจอ = ลดลงครึ่งตัว");
+  fire("pkmic:check", {});
+  assert.strictEqual(toServer.filter((x) => x[0] === "pkmic:report").pop()[1].ground, "guess");
+  flush(); seen.length = 0;
+  global.World = { lineTrace: () => { throw new Error("boom"); } };
+  fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0 } });
+  assert.strictEqual(seen[0], 212, "ยิงเส้นพัง = ไม่ค้าง ใช้ค่าประมาณ");
+  flush(); delete global.World; global.Camera = realCam;
 });
 console.info(`\n${pass} passed`);
