@@ -246,6 +246,48 @@ test("รีเซิร์ฟเลย: ต้องมี start-server แล�
   assert.strictEqual(asked(), null); later.filter((t) => t.ms === 30000).forEach((t) => t.f()); assert.strictEqual(asked(), "admin");
 });
 
+// ---- v1.3.0 เว็บควบคุมเซิร์ฟ ----
+const webFile = (n) => { try { return fs.readFileSync(dataFile(n), "utf8"); } catch { return null; } };
+const webTick = () => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true })); intervals.filter((t) => t.ms === 3000).forEach((t) => t.f()); };
+const rights = {};
+async function freshWeb() {
+  clock = at("12:00"); up = 40000; await fresh(cfg); later = []; for (const k of Object.keys(rights)) delete rights[k];
+  host.can = (p, k) => (typeof p === "string" ? (rights[p] || []).includes(k.split(".")[1]) : !!p.admin && perms.has(k));
+  fs.writeFileSync(dataFile("web.json"), '{"url":"https://box.tail1234.ts.net/"}'); webTick();
+}
+const ann = { id: 7, accountId: "acc-ann", nickname: "Ann\tB" }, bob = { id: 8, accountId: "acc-bob", nickname: "บ๊อบ" };
+const ask = (p) => { chat.length = 0; fire("chatCommand", p, "", "webcode"); return chat.join("\n"); };
+test("/webcode: ต้องมีสิทธิ์ · ติดตั้งแล้ว · เปิดด้วย start-server · เลขใหม่แทนเลขเก่า", async () => {
+  await freshWeb(); assert.match(ask(ann), /ยังไม่มีสิทธิ์/); assert.strictEqual(webFile("web-codes.txt"), null);
+  rights["acc-ann"] = ["web"]; const code = /เลขเข้าเว็บ: (\d{6}) /.exec(ask(ann))[1]; assert.match(chat[1], /box\.tail1234\.ts\.net/);
+  assert.strictEqual(webFile("web-codes.txt"), `${code}\tacc-ann\t${clock + 300000}\n`); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tv\n");
+  const again = /(\d{6}) /.exec(ask(ann))[1]; assert.strictEqual(webFile("web-codes.txt").split("\n").length, 2); assert.ok(webFile("web-codes.txt").startsWith(again));
+  assert.match(ask({ id: 9 }), /ยังไม่มีสิทธิ์/);
+  advance(301); webTick(); assert.strictEqual(webFile("web-codes.txt"), "");
+  clock += 70000; assert.match(ask(ann), /start-server\.bat/); fs.unlinkSync(dataFile("web.json")); assert.match(ask(ann), /setup-web\.bat/);
+});
+test("สิทธิ์เปลี่ยนมีผลใน 3 วินาที แม้คนนั้นไม่ออนไลน์ · sixski-admin restart สิทธิ์ไม่หาย · จำข้าม restart", async () => {
+  await freshWeb(); rights["acc-ann"] = ["webCmd"]; rights["acc-bob"] = ["web", "webPower", "webCmd"]; ask(ann); ask(bob);
+  assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvc\nacc-bob\tบ๊อบ\tvpc\n");
+  hostUp = false; rights["acc-ann"] = []; webTick(); assert.match(webFile("web-access.txt"), /acc-ann/);
+  hostUp = true; webTick(); assert.strictEqual(webFile("web-access.txt"), "acc-bob\tบ๊อบ\tvpc\n");
+  await stop(); await load(); rights["acc-ann"] = ["web"]; webTick(); assert.match(webFile("web-access.txt"), /acc-ann\tAnn B\tv\n/);
+  advance(32 * 86400); webTick(); assert.strictEqual(webFile("web-access.txt"), "");
+});
+test("รายชื่อผู้เล่นตามบ้านให้เว็บ", async () => {
+  await freshWeb(); players = [bob, ann]; dorm = { houseOf: (p) => (p === ann ? "Ravenclaw" : "") }; webTick();
+  assert.deepStrictEqual(JSON.parse(webFile("web-live.json")), { max: 48, next: "18:00", players: [{ n: "บ๊อบ", h: "" }, { n: "Ann B", h: "Ravenclaw" }] });
+});
+test("เว็บสั่งรี/ปิด: เตือน 30 วินาทีก่อน · ไม่มีคนออนไลน์ทำเลย · สั่งซ้อนไม่ได้ · ปิด = การ์ดแดง", async () => {
+  const kind = () => { try { return JSON.parse(webFile("restart.request")).kind; } catch { return null; } };
+  const press = (k) => { fs.writeFileSync(dataFile("web-power.request"), k); webTick(); };
+  await freshWeb(); players = [kid]; press("restart"); await settle(); assert.strictEqual(webFile("web-power.request"), null); assert.match(chat.pop(), /จะรีในอีก 30/); assert.match(title(), /กำลังรีสตาร์ท/);
+  press("stop"); assert.strictEqual(later.filter((t) => t.ms === 30000).length, 1); later.find((t) => t.ms === 30000).f(); assert.strictEqual(kind(), "restart");
+  await freshWeb(); players = [kid]; press("stop"); assert.match(chat.pop(), /จะปิดในอีก 30/); later.find((t) => t.ms === 30000).f(); assert.strictEqual(kind(), "stop"); await stop(); assert.match(title(), /ปิดอยู่/);
+  await freshWeb(); chat.length = 0; press("restart"); assert.strictEqual(chat.length, 0); later.find((t) => t.ms === 0).f(); assert.strictEqual(kind(), "restart");
+  await freshWeb(); press("format c:"); assert.strictEqual(later.length, 0);
+});
+
 (async () => {
   let n = 0;
   for (const [name, f] of tests) { try { await f(); n++; process.stdout.write(`ok - ${name}\n`); } catch (e) { process.stdout.write(`FAIL - ${name}\n${e.stack}\n`); process.exitCode = 1; } }

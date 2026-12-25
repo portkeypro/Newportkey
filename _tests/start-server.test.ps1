@@ -5,7 +5,8 @@ $repo = Split-Path -Parent $PSScriptRoot
 $root = Join-Path ([IO.Path]::GetTempPath()) ("ss-" + [guid]::NewGuid())
 $my = Join-Path $root "Newportkey"; $data = Join-Path $root "data\Portkey_Status"
 New-Item -ItemType Directory $my, (Join-Path $root "resources") | Out-Null
-Copy-Item (Join-Path $repo "start-server.bat"), (Join-Path $repo "start-server.ps1") $my
+Copy-Item (Join-Path $repo "start-server.bat"), (Join-Path $repo "start-server.ps1"), (Join-Path $repo "setup-web.bat"), (Join-Path $repo "setup-web.ps1") $my
+Copy-Item (Join-Path $repo "web-control") $my -Recurse
 Set-Content (Join-Path $root "run.bat") "@echo off`r`nset DB_HOST=127.0.0.1`r`nset `"DB_PASS=a b&c`"`r`nArcaneMPServer.exe --port 28015`r`npause"
 Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $root "ArcaneMPServer.exe") -TypeDefinition @"
 using System; using System.IO; using System.Threading;
@@ -30,7 +31,15 @@ function Wait-Until([scriptblock]$c, [int]$sec) { $u = (Get-Date).AddSeconds($se
 function Count($text, $what) { [regex]::Matches($text, $what).Count }
 function Ask { Set-Content (Join-Path $data "restart.request") '{}' }
 function Flag($n) { Set-Content (Join-Path $root $n) "" }
-$win = Start-Process cmd.exe -ArgumentList "/c", "`"`"$my\start-server.bat`" -StopWaitSec 4 -CrashWaitSec 2`"" -PassThru
+function Web($method, $path, $body) {
+    $q = [Net.HttpWebRequest]::Create("http://127.0.0.1:8377$path"); $q.Method = $method; $q.Proxy = $null; $q.Timeout = 5000; $q.Headers.Add("X-Pk", "1")
+    if ($script:cookie) { $q.Headers.Add("Cookie", $script:cookie) }
+    if ($method -eq "POST") { $b = [Text.Encoding]::UTF8.GetBytes($body); $q.ContentLength = $b.Length; $s = $q.GetRequestStream(); $s.Write($b, 0, $b.Length); $s.Close() }
+    try { $a = $q.GetResponse() } catch [Net.WebException] { if ($_.Exception.Response) { return "error $([int]$_.Exception.Response.StatusCode)" }; return "no answer" }
+    if ($a.Headers["Set-Cookie"]) { $script:cookie = ($a.Headers["Set-Cookie"] -split ";")[0] }
+    $t = (New-Object IO.StreamReader $a.GetResponseStream(), ([Text.Encoding]::UTF8)).ReadToEnd(); $a.Close(); return $t
+}
+$win = Start-Process cmd.exe -ArgumentList "/c", "`"`"$my\start-server.bat`" -StopWaitSec 4 -CrashWaitSec 2 -WebWaitSec 3`"" -PassThru
 try {
     Check "starts the server" (Wait-Until { (Count (Fake) "(?m)^start") -eq 1 } 40)
     Check "uses variables and arguments of the old start file" ((Fake) -match "start --port 28015 127\.0\.0\.1 a b&c")
@@ -49,10 +58,41 @@ try {
     Check "crash loop: gives up" (Wait-Until { (Launch-Log) -match "Not trying again" } 25)
     $n = Count (Fake) "(?m)^start"; Start-Sleep 4
     Check "crash loop: stays closed" ((Count (Fake) "(?m)^start") -eq $n)
+
+    # ---- web control panel ----
+    Check "web is off before setup-web" ((Web "GET" "/") -eq "no answer")
+    Remove-Item (Join-Path $root "crash.flag"), (Join-Path $root "crash.keep") -ErrorAction SilentlyContinue
+    Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $root "faketail.exe") -TypeDefinition @"
+using System; using System.IO;
+class T { static int Main(string[] a) {
+    string d = AppDomain.CurrentDomain.BaseDirectory, l = string.Join(" ", a); File.AppendAllText(d + "tail.log", l + "\n");
+    bool on = File.Exists(d + "tail.in");
+    if (l == "status --json") { Console.WriteLine("{\"BackendState\":\"" + (on ? "Running" : "NeedsLogin") + "\",\"Self\":{\"DNSName\":\"box.tail1234.ts.net.\"}}"); return 0; }
+    if (a[0] == "up") { Console.Error.WriteLine("To authenticate, visit:\n\n\thttps://login.tailscale.com/a/abc"); File.WriteAllText(d + "tail.in", ""); }
+    return 0; } }
+"@
+    $setup = & powershell -NoProfile -ExecutionPolicy Bypass -File "$my\setup-web.ps1" -Tailscale (Join-Path $root "faketail.exe") -NoBrowser 2>&1 | Out-String
+    Check "setup-web logs in, turns Funnel on and finds the web running" ($LASTEXITCODE -eq 0 -and $setup -match "Done\. Your web address" -and $setup -match "https://box\.tail1234\.ts\.net/")
+    Check "setup-web runs the right commands" ((Read-Shared (Join-Path $root "tail.log")) -match "(?s)up --unattended.*funnel --bg 8377")
+    Check "web address is saved" ((Read-Shared (Join-Path $data "web.json")) -eq '{"url":"https://box.tail1234.ts.net/"}')
+    $exp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 300000
+    [IO.File]::WriteAllText((Join-Path $data "web-codes.txt"), "123456`tacc1`t$exp`n"); [IO.File]::WriteAllText((Join-Path $data "web-access.txt"), "acc1`tAnn`tvpc`n")
+    Check "login with the code" ((Web "POST" "/api/login" "123456") -eq "{}")
+    Check "server is shown as closed" ((Web "GET" "/api/state") -match '"state":"off"')
+    Check "start from the web" ((Web "POST" "/api/power" "start") -eq "{}" -and (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 1) } 10))
+    Check "heartbeat says the web is on" (Wait-Until { (Read-Shared (Join-Path $data "launcher.json")) -match '"web":true' } 15)
+    Check "a command from the web reaches the server window" ((Web "POST" "/api/cmd" "restart Portkey_Status") -eq "{}" -and (Wait-Until { (Fake) -match "cmd restart Portkey_Status" } 5))
+    Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -eq "restart" } 3))
+    Check "no answer: restarts anyway" (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 2) } 20)
+    Check "stop from the web, answered by Portkey_Status" ((Web "POST" "/api/power" "stop") -eq "{}" -and (Wait-Until { Test-Path (Join-Path $data "web-power.request") } 3))
+    Remove-Item (Join-Path $data "web-power.request"); Set-Content (Join-Path $data "restart.request") '{"at":1,"why":"web","kind":"stop"}'
+    Check "server closes and stays closed" ((Wait-Until { (Web "GET" "/api/state") -match '"state":"off"' } 10) -and -not (Wait-Until { (Count (Fake) "(?m)^start") -ne ($n + 2) } 5))
+    [void](Web "POST" "/api/power" "start"); [void](Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 3) } 10)
+    Check "stop typed on the web closes the server and it can be started again" ((Web "POST" "/api/cmd" "stop") -eq "{}" -and (Wait-Until { (Web "GET" "/api/state") -match '"state":"off"' } 10) -and (Web "POST" "/api/power" "start") -eq "{}" -and (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 4) } 10))
 } finally {
     & taskkill.exe /PID $win.Id /T /F 2>&1 | Out-Null
     Get-Process ArcaneMPServer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root*" } | Stop-Process -Force
-    if ($fails) { Write-Host "--- fake.log"; Fake; Write-Host "--- launcher.log"; Launch-Log }
+    if ($fails) { Write-Host "--- fake.log"; Fake; Write-Host "--- launcher.log"; Launch-Log; Write-Host "--- setup"; $setup }
 }
 Write-Host "$(if ($fails) { "$fails FAILED" } else { 'all passed' })"
 exit $fails

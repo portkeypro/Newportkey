@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.2.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// v1.3.0 เว็บควบคุมเซิร์ฟ: /webcode · สิทธิ์เว็บ 3 อย่างในหน้าสิทธิ์ยศ · ตัวเว็บอยู่ที่ web-control/ เปิดโดย start-server.ps1
 // v1.2.0 เตือน 15/10/5/2 นาที · รีเซิร์ฟอัตโนมัติ: เขียน restart.request ให้ start-server.ps1 ปิดแล้วเปิดเซิร์ฟใหม่
 // v1.1.0 นักเรียนแต่ละบ้าน (Portkey_Dormitory) · เวลารีเซิร์ฟ + เตือนก่อนรี
 // 🟢 สถานะเซิร์ฟในห้อง Discord ผ่าน Webhook (ไม่ต้องมีบอท)
@@ -12,9 +13,10 @@
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -26,6 +28,8 @@ const WARN_MINS = [15, 10, 5, 2];   // เตือนก่อนรีเซ�
 const FRESH_MS = 10 * 60e3;         // เปิดมาไม่ถึงนี้ = มีคนรีไปก่อนเวลาแล้ว (ใช้ตอนไม่มีตัวรีอัตโนมัติ)
 const NOW_WAIT_MS = 30e3;           // กด "รีเซิร์ฟเลย" แล้วรอให้ผู้เล่นเห็นข้อความก่อน
 const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
+const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"]];
+const WEB_CODE_MS = 5 * 60e3, WEB_KEEP_MS = 31 * 86400e3;   // อายุเลข 6 หลัก · จำคนที่เคยขอเลขไว้นานกว่าที่เว็บจำเบราว์เซอร์ (30 วัน)
 const LATE_MS = 2 * 60e3;           // เลยเวลาไม่เกินนี้ยังนับว่าถึงรอบ
 const DAY_MS = 86400e3, TH_MS = 7 * 3600e3;   // เวลาไทย (ไม่มีเวลาออมแสง)
 const HOUSES = [["Gryffindor", "🦁 กริฟฟินดอร์"], ["Slytherin", "🐍 สลิธีริน"], ["Ravenclaw", "🦅 เรเวนคลอ"], ["Hufflepuff", "🦡 ฮัฟเฟิลพัฟ"]];
@@ -256,10 +260,94 @@ const warnText = (slot) => `🔁 เซิร์ฟจะรีเวลา ${cl
 const sayAll = (text) => { for (const p of onlinePlayers()) say(p, text); };
 /** เซิร์ฟถูกเปิดด้วย start-server.bat และหน้าต่างนั้นยังทำงานอยู่ */
 const launcherAlive = () => Math.abs(Date.now() - (Number(readJson(path.join(DATA_DIR, "launcher.json")).at) || 0)) < LAUNCHER_ALIVE_MS;
-function requestRestart(why) {
+function requestRestart(why, kind = "restart") {
   if (!started) return;
-  console.log(`[${RES}] asking start-server to restart (${why})`);
-  writeJson("restart.request", { at: Date.now(), why });
+  console.log(`[${RES}] asking start-server to ${kind} (${why})`);
+  writeJson("restart.request", { at: Date.now(), why, kind });
+}
+
+// ---------------------------------------------------------------------
+// เว็บควบคุมเซิร์ฟ: คุยกับ start-server.ps1 (web-control/PkWeb.cs) ผ่านไฟล์ใน data/Portkey_Status
+// เว็บต้องอยู่ได้แม้เซิร์ฟดับ จึงเขียนสิทธิ์ลงไฟล์ให้เว็บอ่านเอง · ผูกกับ accountId ไม่ใช่เลขผู้เล่น
+// ---------------------------------------------------------------------
+const oneLine = (v) => String(v || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 60);
+const accOf = (p) => { try { return oneLine(p.accountId); } catch { return ""; } };
+const nickOf = (p) => { try { return oneLine(p.nickname || p.name) || "ผู้เล่น"; } catch { return "ผู้เล่น"; } };
+const webCodes = new Map();   // accountId -> { code, exp }
+const webUsers = readJson(path.join(DATA_DIR, "web-users.json"));   // accountId -> { name, at }
+let webAccess = null;
+function writeText(name, text) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const file = path.join(DATA_DIR, name);
+    fs.writeFileSync(file + ".tmp", text); fs.renameSync(file + ".tmp", file);
+    return true;
+  } catch (e) { console.error(`[${RES}] save ${name} failed: ${e.message}`); return false; }
+}
+const webUrl = () => { const u = String(readJson(path.join(DATA_DIR, "web.json")).url || ""); return /^https:\/\/[a-z0-9.-]+\/$/.test(u) ? u : ""; };
+const webOn = () => launcherAlive() && readJson(path.join(DATA_DIR, "launcher.json")).web === true;
+/** สิทธิ์เว็บตอนนี้ เช่น "vpc" · กดหรือพิมพ์ได้ = ต้องดูได้ด้วย · null = sixski-admin ยังไม่พร้อม */
+function webRights(acc) {
+  const a = admin();
+  if (!a) return null;
+  try { const r = WEB_PERMS.filter(([k]) => a.can(acc, `${RES}.${k}`)).map(([, f]) => f).join(""); return r && !r.includes("v") ? `v${r}` : r; } catch { return null; }
+}
+function saveAccess() {
+  const lines = [];
+  for (const [acc, u] of Object.entries(webUsers)) {
+    if (!u || Date.now() - Number(u.at) > WEB_KEEP_MS) { delete webUsers[acc]; continue; }
+    const r = webRights(acc);
+    if (r === null) return webAccess !== null;   // sixski-admin กำลัง restart: ใช้ไฟล์เดิมไปก่อน
+    if (r) lines.push(`${acc}\t${oneLine(u.name)}\t${r}\n`);
+  }
+  const text = lines.join("");
+  if (text === webAccess) return true;
+  if (!writeText("web-access.txt", text)) return false;
+  webAccess = text;
+  return true;
+}
+function saveCodes() {
+  for (const [acc, c] of webCodes) if (c.exp < Date.now()) webCodes.delete(acc);
+  return writeText("web-codes.txt", [...webCodes].map(([acc, c]) => `${c.code}\t${acc}\t${c.exp}\n`).join(""));
+}
+function webCode(player) {
+  const acc = accOf(player), r = acc ? webRights(acc) : "";
+  if (!r) return say(player, "ยศของคุณยังไม่มีสิทธิ์เข้าเว็บ ให้ Head_Admin เปิดให้ในหน้าสิทธิ์ยศ หัวข้อ เว็บควบคุมเซิร์ฟ");
+  const url = webUrl();
+  if (!url) return say(player, "ยังไม่ได้ติดตั้งเว็บ เปิด setup-web.bat บนเครื่องเซิร์ฟก่อน");
+  if (!webOn()) return say(player, "เว็บยังไม่ทำงาน ต้องเปิดเซิร์ฟด้วย start-server.bat");
+  let code;
+  do code = String(crypto.randomInt(0, 1e6)).padStart(6, "0"); while ([...webCodes.values()].some((c) => c.code === code));
+  webUsers[acc] = { name: nickOf(player), at: Date.now() };
+  webCodes.set(acc, { code, exp: Date.now() + WEB_CODE_MS });
+  if (!writeJson("web-users.json", webUsers) || !saveAccess() || !saveCodes()) return say(player, "บันทึกไฟล์ไม่ได้ ลองใหม่อีกครั้ง");
+  say(player, `เลขเข้าเว็บ: ${code} (ใช้ได้ 5 นาที ครั้งเดียว ห้ามบอกใคร)`);
+  say(player, `เปิด ${url}`);
+}
+let powerPending = false;
+/** รีเซิร์ฟ / ปิดเซิร์ฟ โดยเตือนผู้เล่น 30 วินาทีก่อน */
+function powerSoon(kind, why) {
+  if (powerPending) return false;
+  powerPending = true;
+  const stop = kind === "stop", wait = playerCount() ? NOW_WAIT_MS : 0;
+  state.restartAt = stop ? 0 : Date.now(); saveState();
+  sync(); if (wait) sayAll(`${stop ? "🔴 เซิร์ฟจะปิด" : "🔁 เซิร์ฟจะรี"}ในอีก 30 วินาที เตรียมออกจากเกมได้เลย`);
+  setTimeout(() => { powerPending = false; requestRestart(why, kind); }, wait);
+  return true;
+}
+/** เรียกทุก 3 วินาที */
+function webTick() {
+  if (!started || !webOn()) return;
+  let d = null;
+  try { d = Exports.get("Portkey_Dormitory", "api"); } catch { /* ไม่ได้เปิด */ }
+  const players = onlinePlayers().map((p) => { let h = ""; try { h = (d && d.houseOf(p)) || ""; } catch { /* ไม่มีบ้าน */ } return { n: nickOf(p), h }; }).sort((a, b) => a.n.localeCompare(b.n, "th"));
+  writeText("web-live.json", JSON.stringify({ max: MAX, next: config.times.length ? clockTH(slotAfter(Date.now() + 1)) : "", players }));
+  saveAccess();
+  if (webCodes.size && [...webCodes.values()].some((c) => c.exp < Date.now())) saveCodes();
+  const file = path.join(DATA_DIR, "web-power.request");
+  let kind = "";
+  try { kind = fs.readFileSync(file, "utf8").trim(); fs.unlinkSync(file); } catch { return; }
+  if (kind === "restart" || kind === "stop") powerSoon(kind, "web");
 }
 /** เรียกทุก 10 วินาที: เตือนก่อนรีเซิร์ฟ และเปลี่ยนการ์ดเป็น 🟡 ตอนถึงเวลา */
 function checkSchedule() {
@@ -301,7 +389,6 @@ function pageState() {
 }
 function apply(actor, detail) { if (!saveConfig()) return err("บันทึกไฟล์ไม่ได้ ดูใน console"); log(actor, detail); sync(); return null; }
 const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด", houses: "นักเรียนแต่ละบ้าน", warn: "เตือนก่อนรีเซิร์ฟ", auto: "รีเซิร์ฟอัตโนมัติ" };
-let nowPending = false;
 const ADMIN = {
   url(actor, d) {
     const v = String(d.url || "").trim();
@@ -352,11 +439,8 @@ const ADMIN = {
   /** รีเซิร์ฟเลย */
   now(actor) {
     if (!launcherAlive()) return err("ต้องเปิดเซิร์ฟด้วย start-server.bat ก่อน ถึงจะสั่งรีจากในเกมได้");
-    if (nowPending) return err("กำลังจะรีเซิร์ฟอยู่แล้ว");
-    nowPending = true; state.restartAt = Date.now(); saveState();
+    if (!powerSoon("restart", "admin")) return err("กำลังจะรีหรือปิดเซิร์ฟอยู่แล้ว");
     log(actor, { msg: "สั่งรีเซิร์ฟเลย" });
-    sync(); sayAll("🔁 เซิร์ฟจะรีในอีก 30 วินาที เตรียมออกจากเกมได้เลย");
-    setTimeout(() => { nowPending = false; requestRestart("admin"); }, NOW_WAIT_MS);
     return "เซิร์ฟจะรีในอีก 30 วินาที";
   },
   restart(actor, d) {
@@ -373,6 +457,7 @@ function registerWithAdmin() {
   if (!a) { adminOk = false; return false; }
   try {
     a.registerPerms(RES, [[PERM, "ตั้งค่าสถานะเซิร์ฟใน Discord"]], "สถานะ Discord");
+    a.registerPerms(RES, WEB_PERMS.map(([k, , label]) => [k, label]), "เว็บควบคุมเซิร์ฟ");
     adminOk = !!a.registerPage({
       id: PAGE_ID, name: "สถานะ Discord", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`,
       show: can, state: pageState,
@@ -391,22 +476,25 @@ function registerWithAdmin() {
 // ---------------------------------------------------------------------
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s} วินาทีที่แล้ว` : `${Math.round(s / 60)} นาทีที่แล้ว`; };
 Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").toLowerCase() !== "statuscheck") return;
+  const cmd = String(command || "").toLowerCase();
+  if (cmd === "webcode") return webCode(player);
+  if (cmd !== "statuscheck") return;
   if (!can(player)) return say(player, "คำสั่งนี้สำหรับแอดมินที่ตั้งค่าสถานะ Discord ได้");
   say(player, `Portkey_Status v${VERSION} · ลิงก์ Webhook ${config.url ? "✅" : "❌ ยังไม่ได้ใส่"} · การ์ด ${config.card ? "✅ เปิด" : "ปิด"} · ผู้เล่น ${playerCount()} / ${MAX}`);
   say(player, `ปุ่มเข้าเซิร์ฟ: ${config.address ? `✅ ${config.address}${plainLink ? " (Discord ไม่รับปุ่ม ใช้ลิงก์ในการ์ดแทน)" : ""}` : "❌ ยังไม่ได้ใส่ไอพี"}`);
   say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(slotAfter(Date.now() + 1))} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
+  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
 Events.on("consoleCommand", (cmd) => {
   if (String(cmd).toLowerCase() !== "pkstatus") return;
-  console.log(`[${RES}] v${VERSION} · webhook ${config.url ? "set" : "MISSING"} · address ${config.address || "MISSING"} · mode ${modeNow()} · admin page ${adminOk ? "ok" : "MISSING"} · start-server ${launcherAlive() ? "ok" : "MISSING"} · ${stat.lastErr ? "last send FAILED" : stat.lastOk ? "last send ok" : "nothing sent yet"}`);
+  console.log(`[${RES}] v${VERSION} · webhook ${config.url ? "set" : "MISSING"} · address ${config.address || "MISSING"} · mode ${modeNow()} · admin page ${adminOk ? "ok" : "MISSING"} · start-server ${launcherAlive() ? "ok" : "MISSING"} · web ${!webUrl() ? "not set up" : webOn() ? "ok" : "OFF"} · ${stat.lastErr ? "last send FAILED" : stat.lastOk ? "last send ok" : "nothing sent yet"}`);
 });
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let tick = null, clockTick = null, retry = null;
+let tick = null, clockTick = null, webTimer = null, retry = null;
 function stopRetry() { if (retry) { clearInterval(retry); retry = null; } }
 function startRetry() {
   stopRetry();
@@ -425,6 +513,7 @@ function startUp() {
   if (!registerWithAdmin()) startRetry();
   tick = setInterval(() => sync(), TICK_MS);
   clockTick = setInterval(checkSchedule, 10e3);
+  webTimer = setInterval(webTick, 3000);
   sync();
   console.log(`[${RES}] v${VERSION} ready · webhook ${config.url ? "set" : "not set (Home menu)"} · admin page ${adminOk ? "ok" : "waiting"}`);
 }
@@ -437,7 +526,7 @@ Events.on("resourceStop", (name) => {
   if (name === HOST) { adminOk = false; if (started) startRetry(); return undefined; }
   if (name !== RES || !started) return undefined;
   started = false; stopping = true;
-  stopRetry(); clearInterval(tick); clearInterval(clockTick);
+  stopRetry(); clearInterval(tick); clearInterval(clockTick); clearInterval(webTimer);
   try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   return sync(4000);   // คืน promise ให้เซิร์ฟรอส่งการ์ดสีแดงเสร็จ (ถ้าเซิร์ฟรอ)
 });

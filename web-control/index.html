@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>ควบคุมเซิร์ฟ</title><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/pridi.css">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:#0c0c07;color:#ece2d2;font:16px/1.5 Pridi,serif}main{max-width:980px;margin:auto;padding:24px 20px}
+header{display:flex;align-items:center;gap:14px;margin-bottom:20px}header img{width:60px;height:60px;border-radius:50%}header div{margin-right:auto}h1{margin:0;font-size:22px;font-weight:600;color:#ecd09a}header p,.hint{margin:0;font-size:14px;color:#b9a995}
+.st{display:flex;flex-wrap:wrap;align-items:center;gap:14px 28px;padding:18px 20px;background:#17170e;border-radius:8px}.st strong{font-size:22px;font-weight:600;margin-right:auto}.st span{font-size:14px;color:#b9a995}.st span b{display:block;font-size:17px;color:#ece2d2;font-weight:500}
+.act{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}button{font:500 15px Pridi;color:#ece2d2;background:#232216;border:1px solid #5b5941;border-radius:6px;padding:9px 18px;cursor:pointer}button:hover:not(:disabled){background:#312f20}button:disabled{opacity:.4;cursor:default}button:focus-visible,input:focus-visible,pre:focus-visible{outline:2px solid #ecd09a;outline-offset:2px}.p{background:#d1aa6c;border-color:#d1aa6c;color:#1a190e}.p:hover:not(:disabled){background:#e3c084}.d{background:#572a26;border-color:#87473f;color:#ffd9d0}.d:hover:not(:disabled){background:#6d3630}
+h2{font-size:17px;font-weight:600;color:#e3c084;margin:0 0 10px}.g{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:28px;margin-top:28px}@media(max-width:760px){.g{grid-template-columns:minmax(0,1fr)}}
+pre{margin:0;height:340px;overflow:auto;background:#050504;border-radius:6px;padding:14px;font:13px/1.6 Consolas,"DejaVu Sans Mono",monospace;color:#c9c4b8;white-space:pre-wrap;overflow-wrap:anywhere}form{display:flex;gap:8px;margin-top:10px}input{flex:1;min-width:0;font:16px Consolas,"DejaVu Sans Mono",monospace;background:#17170e;color:#ece2d2;border:1px solid #5b5941;border-radius:6px;padding:9px 12px}
+#h{max-height:390px;overflow:auto}.r{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #232218;font-size:15px}.r span:first-child{overflow-wrap:anywhere;min-width:0}.r span:last-child{color:#b9a995;text-align:right;flex:none;max-width:50%;overflow-wrap:anywhere}
+.pl{margin-top:28px}#ps{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:20px 28px;align-items:start}#ps h3{display:flex;justify-content:space-between;margin:0;padding-bottom:6px;border-bottom:1px solid #5b5941;font-size:15.5px;font-weight:600}#ps h3 b{color:#e3c084}#ps ul{list-style:none;margin:0;padding:6px 0 0}#ps li{padding:3px 0;overflow-wrap:anywhere}
+dialog{background:#17170e;color:#ece2d2;border:1px solid #5b5941;border-radius:8px;max-width:380px;padding:20px}dialog::backdrop{background:#000a}dialog div{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}dialog p{margin:0}
+#msg{min-height:24px;margin:10px 0 0;color:#ffb9a8}#in{max-width:400px;margin:12vh auto 0;text-align:center}#in img{width:96px;border-radius:50%}#in form{margin:20px 0 0}#in input{text-align:center;font-size:24px;letter-spacing:.3em}
+</style></head><body><main>
+<section id="in" hidden><img src="/icon.png" alt="ไอคอนเซิร์ฟ"><h1>ควบคุมเซิร์ฟ</h1><p class="hint">พิมพ์ /webcode ในแชทเกม แล้วใส่เลข 6 หลักที่ได้</p>
+<form id="lf"><input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="เลข 6 หลัก"><button class="p">เข้าเว็บ</button></form><p id="lm" class="hint" role="alert"></p></section>
+<div id="app" hidden>
+<header><img src="/icon.png" alt="ไอคอนเซิร์ฟ"><div><h1>ควบคุมเซิร์ฟ</h1><p id="me"></p></div><button id="out">ออกจากเว็บ</button></header>
+<div class="st"><strong id="s" aria-live="polite"></strong><span>ผู้เล่น<b id="n">-</b></span><span>เปิดมาแล้ว<b id="u">-</b></span><span>รีเซิร์ฟรอบถัดไป<b id="nx">-</b></span></div>
+<div class="act" id="pw"><button class="p" id="re">รีเซิร์ฟ</button><button id="on">เปิดเซิร์ฟ</button><button class="d" id="off">ปิดเซิร์ฟ</button></div>
+<p id="msg" role="alert"></p>
+<div class="g"><section><h2>หน้าจอเซิร์ฟ</h2><pre id="l" tabindex="0" aria-label="หน้าจอเซิร์ฟ"></pre><form id="f"><input id="c" aria-label="คำสั่ง" placeholder="พิมพ์คำสั่ง เช่น restart Portkey_Status" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="400"><button id="send">ส่ง</button></form></section>
+<section><h2>ใครทำอะไรล่าสุด</h2><div id="h"></div></section></div>
+<section class="pl"><h2>ผู้เล่นออนไลน์</h2><div id="ps"></div></section>
+</div></main>
+<dialog id="q"><p id="qt"></p><div><button id="no">ยกเลิก</button><button class="d" id="yes">ยืนยัน</button></div></dialog>
+<script src="/app.js"></script></body></html>
