@@ -123,7 +123,8 @@ test("v1.8.0 ม่านควันนุ่ม: ได้ตำแหน่�
   const fx = window.__mic.fx;
   assert.ok(fx.parts.length > 0 && fx.parts.every((p) => p.i !== 1), "จุดที่อยู่นอกจอไม่มีควัน");
   assert.ok(ctxLog.some(([k, a]) => k === "stop" && /rgba\(115,173,255,0\.\d+/.test(a[1])), "สีตามระยะ");
-  assert.ok(ctxLog.some(([k, a]) => k === "scale" && a[1] === 3.2), "ริ้วยืดสูงแบบตัวอย่าง");
+  assert.ok(ctxLog.some(([k, a]) => k === "scale" && a[1] === 2.2), "ริ้วยืดสูงน้อยลง (ม่านฟุ้ง)");
+  assert.ok(fx.parts.some((p) => p.f > 0 && p.f < 1), "v1.9.0 ควันเกิดระหว่างจุด");
   emit("m:smoke", { on: false });
   run(200, 80);
   assert.strictEqual(fx.parts.length, 0, "ปิดแล้วควันจางหมด");
