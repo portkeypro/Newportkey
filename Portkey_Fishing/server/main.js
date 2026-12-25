@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -33,7 +33,7 @@ function watch(player, what, pts, detail) {
   try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
   console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
 }
-const RATE = { "pkfish:cast": [10, 10000], "pkfish:fightEnd": [10, 10000], "pkfish:shopAct": [30, 10000] };
+const RATE = { "pkfish:cast": [10, 10000], "pkfish:click": [10, 10000], "pkfish:baits": [10, 10000], "pkfish:fightEnd": [10, 10000], "pkfish:shopAct": [30, 10000] };
 const rateSeen = new Map();
 function rateOk(player, name) {
   const [max, ms] = RATE[name] || [60, 5000];
@@ -194,6 +194,14 @@ const DEFAULT_CONFIG = {
   leap: { world: true, screen: true, sound: true, volume: 0.6, model: "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_A.SM_Troll_Camp_Fish_A", aheadCm: 400, heightCm: 300, scale: 1.5, ms: 2500, hang: 0.8, pitch: 0, roll: 90, yawOff: 0, fly: true, stepMs: 33 },
   // v1.6.0 fly = ปลาลอยจากน้ำมาหาตัว (false = น้ำกระเซ็นแล้วปลาโผล่ในมือเลย) · stepMs = ขยับปลาทุกกี่มิลลิวินาที (น้อย = ลื่นขึ้น)
   // v1.6.0 ปลาในมือ (ของในมือแบบหมวก · ทุกคนเห็น) + ท่าตกปลา Accio ของเกม: in = ดึงปลาเข้ามือ · hold = ถือปลา (วน) · out = เก็บปลา
+  // v1.13.0 น้ำในรางมินิเกมกระเพื่อม (แบบหลอดเลือด sixski-hud): แอดมินเปิด/ปิด แรง เร็ว ให้ทุกคน · /fishsway ปิดเฉพาะตัว
+  water: { on: true, amp: 100, speed: 100 },
+  // v1.13.0 เสียงแต่ละช่วง (ไฟล์จากคลังกลาง Portkey_Effects/ui/sounds) · file "" = ไม่มีเสียง · vol 0-100
+  sounds: {
+    cast: { file: "fish-splash-small.mp3", vol: 60 }, bite: { file: "ding.mp3", vol: 60 }, start: { file: "sound-effect-3007.mp3", vol: 70 },
+    loop: { file: "water.mp3", vol: 25 }, in: { file: "pop.mp3", vol: 40 }, out: { file: "drip.mp3", vol: 40 },
+    leap: { file: "fish-splash.mp3", vol: 80 }, win: { file: "sparkle.mp3", vol: 70 }, lose: { file: "sound-effect-3006.mp3", vol: 60 },
+  },
   hand: {
     on: true, socket: "SKT_RightHandSocket", ms: 3000, scale: 1, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0,
     in: `${ANIM_FS}HUM_STN_STND_FS_AccioFish_Tr_Base2Fish_anm.HUM_STN_STND_FS_AccioFish_Tr_Base2Fish_anm`, inMs: 700,
@@ -271,6 +279,31 @@ function cleanLeap(l) {
     hang: num(l.hang, 0, 0.95, D.hang), pitch: num(l.pitch, -360, 360, D.pitch), roll: num(l.roll, -360, 360, D.roll), yawOff: num(l.yawOff, -360, 360, D.yawOff),
     fly: bool(l.fly, D.fly), stepMs: Math.round(num(l.stepMs, 16, 200, D.stepMs)) };
 }
+const SOUND_KEYS = ["cast", "bite", "start", "loop", "in", "out", "leap", "win", "lose"];
+const SOUND_RX = /^[A-Za-z0-9_.-]{1,80}\.(mp3|ogg|wav)$/;
+function cleanSounds(x) {
+  const D = DEFAULT_CONFIG.sounds, o = x && typeof x === "object" ? x : {}, out = {};
+  for (const k of SOUND_KEYS) {
+    const v = o[k] && typeof o[k] === "object" ? o[k] : {};
+    const f = v.file === "" ? "" : SOUND_RX.test(String(v.file || "")) ? String(v.file) : D[k].file;
+    out[k] = { file: f, vol: Math.round(num(v.vol, 0, 100, D[k].vol)) };
+  }
+  return out;
+}
+// รายชื่อไฟล์เสียงในคลังกลาง (Portkey_Effects api.sounds() v2.1.3+) · ไม่มี = ใช้แค่ไฟล์ที่ตั้งไว้
+function soundFiles() {
+  let L = [];
+  try { const E = Exports.get("Portkey_Effects", "api"); if (E && typeof E.sounds === "function") L = E.sounds() || []; } catch { L = []; }
+  const out = (Array.isArray(L) ? L : []).filter((x) => x && SOUND_RX.test(String(x.file || ""))).map((x) => ({ file: String(x.file), name: String(x.name || x.file).slice(0, 60) }));
+  for (const k of SOUND_KEYS) { const f = config.sounds[k].file; if (f && !out.some((x) => x.file === f)) out.push({ file: f, name: `📁 ${f}` }); }
+  return out;
+}
+function cleanWater(w) {
+  const D = DEFAULT_CONFIG.water; w = w && typeof w === "object" ? w : {};
+  return { on: bool(w.on, D.on), amp: Math.round(num(w.amp, 20, 250, D.amp)), speed: Math.round(num(w.speed, 20, 250, D.speed)) };
+}
+// น้ำที่ผู้เล่นคนนี้เห็น: ปิดทั้งเซิร์ฟ หรือปิดเฉพาะตัว (/fishsway) = นิ่ง
+const waterFor = (p) => { const W = config.water; return { on: !!W.on && !rec(p).swayOff, amp: W.amp, speed: W.speed }; };
 function cleanHand(h) {
   h = h && typeof h === "object" ? h : {};
   const D = DEFAULT_CONFIG.hand, anim = (v, d) => (v === "" ? "" : isGamePath(v) ? String(v).slice(0, 300) : d);
@@ -362,6 +395,8 @@ function cleanConfig(c) {
     minigame: cleanMinigame(c.minigame),
     leap: cleanLeap(c.leap),
     hand: cleanHand(c.hand),
+    water: cleanWater(c.water),
+    sounds: cleanSounds(c.sounds),
     fx: cleanFx(c.fx),
     fxList: cleanFxList(c.fxList),
     spells: { revelio: words(sp.revelio, D.spells.revelio), levioso: words(sp.levioso, D.spells.levioso), glacius: words(sp.glacius, D.spells.glacius), incendio: words(sp.incendio, D.spells.incendio) },
@@ -619,7 +654,7 @@ function startCast(p, s, spot, quick) {
   // v1.5.0 หันหน้าเข้าน้ำ: จุดที่ตั้งทิศน้ำไว้ใช้ทิศนั้น · ไม่ได้ตั้ง = ทิศที่ผู้เล่นหันอยู่
   const at = locOf(p);
   s.lockYaw = Number.isFinite(spot.yaw) ? spot.yaw : at ? at.yaw : null;
-  send(p, "pkfish:phase", { phase: "wait", quick, lock: !!config.lockLegs, yaw: s.lockYaw, anims: WAIT_STYLES[config.waitAnim.style].anims, swapMs: config.waitAnim.swapMs });
+  send(p, "pkfish:phase", { phase: "wait", quick, lock: !!config.lockLegs, yaw: s.lockYaw, anims: WAIT_STYLES[config.waitAnim.style].anims, swapMs: config.waitAnim.swapMs, sounds: config.sounds });
   const left = B ? (() => { const k = baitLook(B); return ` · ${k.icon} ${k.label} เหลือ ${baitCount(p, B.id)}`; })() : "";
   notify(p, `${quick ? "🪶 เหวี่ยงเบ็ดเบา ๆ (Levioso) รอปลาเล็กกินเหยื่อ..." : "🎣 เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ... (อย่าเพิ่งร่ายนะ)"}${left}`);
 }
@@ -643,6 +678,7 @@ function hook(p, s) {
     tier, secs, start: M.start, revelio: now() < s.revelioUntil, anim: config.catchAnim,
     label: fish.label, icon: fish.icon, image: imageOf(itemIdOf(fish.id)), // v1.8.0 กล่องเป้าหมายบนหน้ามินิเกม
     speed: T.speed * (s.quick ? M.quickSpeed : 1), turnMin: T.turnMin, turnMax: T.turnMax, zone: T.zone, gain, loss: T.loss, dart: T.dart,
+    water: waterFor(p), sounds: config.sounds,
   });
   return null;
 }
@@ -973,6 +1009,35 @@ onClient("pkfish:cast", (p, raw) => {
   const d = parse(raw);
   try { onCast(p, d.spell); } catch (e) { console.error(`[${RES}] cast failed for ${nameOf(p)}: ${e && e.message}`); }
 });
+// v1.13.0 คลิกขวาที่จุดตกปลา = ขอรายการเหยื่อ (หน้าจอโชว์ให้หมุนล้อเมาส์เลือก)
+onClient("pkfish:baits", (p) => {
+  try {
+    const R = rec(p), L = bagList();
+    const list = BAITS.filter(baitOn).map((b) => ({ id: b.id, ...baitLook(b, L), note: b.note, owned: baitCount(p, b.id) }));
+    const next = chooseBait(p);
+    send(p, "pkfish:baits", { list, picked: R.bait && baitById(R.bait) ? R.bait : next ? next.id : "" });
+  } catch (e) { console.error(`[${RES}] baits failed for ${nameOf(p)}: ${e && e.message}`); }
+});
+// v1.13.0 คลิกซ้าย = เหวี่ยงเบ็ด (ตอนว่าง) / ดึงปลา (ตอนปลากินเหยื่อ) · bait = เหยื่อที่เลือกจากล้อเมาส์
+onClient("pkfish:click", (p, raw) => {
+  try { clickCast(p, parse(raw)); } catch (e) { console.error(`[${RES}] click failed for ${nameOf(p)}: ${e && e.message}`); }
+});
+function clickCast(p, d) {
+  const s = st(p), t = now();
+  const b = d && typeof d.bait === "string" ? baitById(d.bait) : null;
+  if (b && baitOn(b) && s.phase === "idle") {
+    if (baitCount(p, b.id) <= 0) { notify(p, `🪱 ${baitLook(b).label} หมดแล้ว คลิกขวาเลือกเหยื่อตัวอื่น`, "bad"); return "none"; }
+    const R = rec(p); if (R.bait !== b.id) { R.bait = b.id; save("players"); }
+  }
+  if (t - s.lastCastAt < config.timing.castGap * 1000) return "gap"; // คลิกพร้อมร่ายเวท (คลิกซ้ายของเกม = ร่ายเวท) นับครั้งเดียว
+  if (s.phase === "fight" || s.phase === "wait") return s.phase;
+  const spot = spotNear(p);
+  if (!spot) return "nospot";
+  s.lastCastAt = t;
+  if (s.phase === "idle") { startCast(p, s, spot, false); return "cast"; }
+  if (s.phase === "bite") { hook(p, s); return "hook"; }
+  return s.phase;
+}
 onClient("pkfish:quit", (p) => {
   try { quit(p, st(p)); } catch (e) { console.error(`[${RES}] quit failed for ${nameOf(p)}: ${e && e.message}`); }
 });
@@ -1002,6 +1067,8 @@ function checkLines(p) {
   out.push(`Position: ${at ? "OK" : "FAIL - server cannot read your position"}`);
   out.push(`Spots: ${config.spots.length}${nearest ? ` - nearest "${nearest.s.name}" ${Math.round(nearest.d / 100)}m (range ${Math.round(radiusCm(nearest.s) / 100)}m)` : ""} - here: ${spot ? `YES "${spot.name}"` : "NO"}`);
   out.push(`State: ${s.phase}${now() < s.revelioUntil ? ` - Revelio ${Math.ceil((s.revelioUntil - now()) / 1000)}s` : ""}`);
+  out.push(`Sounds: ${SOUND_KEYS.map((k) => `${k} ${config.sounds[k].file || "-"}`).join(" | ")} (library: ${soundFiles().length} files)`);
+  out.push(`Minigame water: ${!config.water.on ? "OFF for everyone (ADMIN > Fishing > Time)" : rec(p).swayOff ? "OFF for you (/fishsway to turn on)" : `ON - strength ${config.water.amp}%, speed ${config.water.speed}% (/fishsway to turn off for you)`}`);
   out.push(`Timing: wait ${config.timing.waitMin}-${config.timing.waitMax}s - pull common ${pullSecs("common")}s, rare ${pullSecs("rare")}s, legend ${pullSecs("legend")}s (max ${config.minigame.secs}s) - leap ${r1(config.leap.ms / 1000)}s, turn pitch ${config.leap.pitch} roll ${config.leap.roll} yaw ${config.leap.yawOff} - lock legs ${config.lockLegs ? "ON" : "off"} - wait moves ${config.waitAnim.style}`);
   { const sp = spotNear(p); if (sp) out.push(`Here: "${sp.name}" - water direction ${Number.isFinite(sp.yaw) ? `${sp.yaw} deg` : "NOT SET (uses where you face)"}`); }
   out.push(`Hand: ${config.hand.on ? (typeof p.equipProp === "function" ? `ON - ${config.hand.socket}, ${r1(config.hand.ms / 1000)}s` : "FAIL - no equipProp") : "off"} - fly ${config.leap.fly ? `ON (${config.leap.stepMs}ms steps)` : "off"}`);
@@ -1080,6 +1147,11 @@ function fishFx(p, args) {
 }
 const COMMANDS = {
   fishcheck: (p) => { for (const l of checkLines(p)) say(p, l); },
+  // v1.13.0 ปิด/เปิดน้ำกระเพื่อมในมินิเกมเฉพาะตัวเอง (จำกับตัวละคร)
+  fishsway: (p) => {
+    const r = rec(p); r.swayOff = !r.swayOff; save("players");
+    say(p, r.swayOff ? "Minigame water motion OFF for you. Type /fishsway to turn it on." : config.water.on ? "Minigame water motion ON." : "Minigame water motion ON for you, but the admin turned it off for everyone.");
+  },
   fishbag: (p) => {
     const list = fishItems(p);
     if (!list.length) return say(p, bag() ? "No fish in your bag." : "Portkey_Bag not running.");
@@ -1130,6 +1202,8 @@ function timingView() {
     lockLegs: config.lockLegs, waitAnim: config.waitAnim.style, waitStyles: Object.entries(WAIT_STYLES).map(([k, v]) => [k, v.label]), waitMin: T.waitMin, waitMax: T.waitMax, biteWindow: T.biteWindow,
     mgSecs: M.secs, start: Math.round(M.start * 100), pull: Object.fromEntries(TIERS.map((t) => [t, pullSecs(t)])),
     leap: { secs: r1(L.ms / 1000), heightCm: L.heightCm, hang: Math.round(L.hang * 100), pitch: L.pitch, roll: L.roll, yawOff: L.yawOff, fly: L.fly },
+    water: { ...config.water },
+    sounds: config.sounds, soundFiles: soundFiles(),
     hand: (() => { const H = config.hand; return { on: H.on, secs: r1(H.ms / 1000), scale: H.scale, x: H.x, y: H.y, z: H.z, pitch: H.pitch, yaw: H.yaw, roll: H.roll }; })(),
   };
 }
@@ -1157,6 +1231,25 @@ function setTiming(p, d) {
     }
     if (lp.fly !== undefined) L.fly = !!lp.fly;
     if (lp.reset) { const D = DEFAULT_CONFIG.leap; Object.assign(L, { ms: D.ms, heightCm: D.heightCm, hang: D.hang, pitch: D.pitch, roll: D.roll, yawOff: D.yawOff, fly: D.fly }); }
+  }
+  const wt = d.water && typeof d.water === "object" ? d.water : null;
+  if (wt) {
+    const W = config.water;
+    if (wt.on !== undefined) W.on = !!wt.on;
+    if (wt.amp !== undefined) W.amp = Math.round(num(wt.amp, 20, 250, W.amp));
+    if (wt.speed !== undefined) W.speed = Math.round(num(wt.speed, 20, 250, W.speed));
+    if (wt.reset) Object.assign(W, DEFAULT_CONFIG.water);
+  }
+  const sd = d.sounds && typeof d.sounds === "object" ? d.sounds : null;
+  if (sd) {
+    const next = { ...config.sounds };
+    for (const k of SOUND_KEYS) if (sd[k] && typeof sd[k] === "object") {
+      const v = { ...sd[k] };
+      if ("file" in v && v.file !== "" && !SOUND_RX.test(String(v.file))) delete v.file; // ชื่อไฟล์แปลก = คงไฟล์เดิมไว้
+      next[k] = { ...next[k], ...v };
+    }
+    if (sd.reset) Object.assign(next, DEFAULT_CONFIG.sounds);
+    config.sounds = cleanSounds(next);
   }
   // v1.6.0 ปลาในมือ: on · secs · scale · nudge { x, y, z, pitch, yaw, roll } · reset · test
   const hd = d.hand && typeof d.hand === "object" ? d.hand : null;

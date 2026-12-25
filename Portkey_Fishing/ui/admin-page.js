@@ -109,6 +109,13 @@
       ${row("pull.legend", "🌟", "ปลาตำนาน", `${P.legend} วิ`)}
       ${row("start", "📊", "แถบดึงขึ้นตอนเริ่ม", `${T.start}%`)}
       ${row("mgSecs", "⏰", "ให้เวลาสูงสุด (หมดเวลา = ปลาหลุด)", `${T.mgSecs} วิ`)}
+      <div class="sec h">💧 น้ำในรางมินิเกม</div>
+      ${SX.row("", `<span class="ic">🌊</span>`, "น้ำกระเพื่อม", (T.water || {}).on ? "เปิด · ทุกคนเห็นน้ำกระเพื่อมช้าๆ (คนที่เครื่องไม่แรงพิมพ์ /fishsway ปิดเฉพาะตัว)" : "ปิด · น้ำนิ่ง", SX.sw(!!(T.water || {}).on, `data-pf="won"`), false)}
+      ${row("water.amp", "〰️", "แรงกระเพื่อม", `${(T.water || {}).amp}%`)}
+      ${row("water.speed", "⏩", "เร็วกระเพื่อม", `${(T.water || {}).speed}%`)}
+      <div class="sec h">🔊 เสียงตกปลา (ไฟล์จากคลังกลาง หน้า 🎬)</div>
+      <div class="pf-tip">กดชื่อช่วงเพื่อเลือกเสียง · ▶ ฟังตัวอย่าง · 🔉 ปรับความดัง · เพิ่มไฟล์เสียงได้ที่คลังกลาง</div>
+      ${SNDK.map(([k, ic, l]) => { const c = (T.sounds || {})[k] || {}; return `${SX.row(`data-pf="sfile" data-k="${k}"`, `<span class="ic">${ic}</span>`, l, c.file ? `${esc(sndName(c.file))} · ดัง ${c.vol}%` : "ไม่มีเสียง", `<span class="ch">›</span>`)}<div class="pf-chips"><span class="pf-chip on" data-pf="splay" data-k="${k}">▶ ฟัง</span><span class="pf-chip" data-pf="svol" data-k="${k}">🔉 ความดัง</span></div>`; }).join("")}
       <div class="sec h">🐟 ปลาเด้งขึ้นจากน้ำ</div>
       ${SX.row("", `<span class="ic">🪽</span>`, "ปลาลอยจากน้ำมาหาตัว", L.fly ? "เปิด · ปลาลอยโค้งมาถึงมือ" : "ปิด · น้ำกระเซ็นแล้วปลาโผล่ในมือเลย", SX.sw(L.fly, `data-pf="fly"`), false)}
       ${row("leap.secs", "🐢", "เวลาลอยจากน้ำถึงมือ", `${L.secs} วิ`)}
@@ -126,11 +133,19 @@
       ${hturn("roll", "ตะแคง")}${hturn("pitch", "ก้ม/เงย")}${hturn("yaw", "หันซ้าย/ขวา")}
       <div class="pf-chips"><span class="pf-chip on" data-pf="htest">✋ ลองปลาในมือ</span><span class="pf-chip" data-pf="hreset">↩ ค่าปลาในมือเริ่มต้น</span></div>`;
   }
+  const SNDK = [["cast", "🎣", "เหวี่ยงเบ็ด"], ["bite", "🔔", "ปลากินเหยื่อ"], ["start", "🎮", "เริ่มมินิเกม"], ["loop", "🌊", "น้ำระหว่างดึง (วนเล่น)"], ["in", "🟢", "ปลาเข้าวง"], ["out", "🟠", "ปลาหลุดวง"], ["leap", "🐟", "ปลาโดดขึ้นน้ำ"], ["win", "✨", "ได้ปลา"], ["lose", "💨", "ปลาหนีไป"]];
+  const sndName = (f) => { const x = ((X && X.timing && X.timing.soundFiles) || []).find((v) => v.file === f); return x ? x.name : f; };
+  let sndPrev = null;
+  function sndPlay(k) {
+    const c = ((X.timing || {}).sounds || {})[k];
+    if (!c || !c.file) return SX.toast ? SX.toast("ช่วงนี้ยังไม่มีเสียง") : null;
+    try { if (sndPrev) sndPrev.pause(); sndPrev = new Audio(`/Portkey_Effects/ui/sounds/${encodeURIComponent(c.file)}`); sndPrev.volume = Math.max(0, Math.min(1, c.vol / 100)); const pr = sndPrev.play(); if (pr && pr.catch) pr.catch(() => {}); if (k === "loop") { const a = sndPrev; setTimeout(() => a.pause(), 4000); } } catch { /* ไม่เป็นไร */ }
+  }
   const TM = {
     waitMin: ["รอปลาน้อยสุด", "วินาที", 1, 600], waitMax: ["รอปลานานสุด", "วินาที", 1, 600], biteWindow: ["เวลาให้ร่ายตอนปลากินเหยื่อ", "วินาที", 0.5, 30],
     "pull.common": ["ปลาธรรมดา: ดึงกี่วิ", "วินาที", 1, 120], "pull.rare": ["ปลาหายาก: ดึงกี่วิ", "วินาที", 1, 120], "pull.legend": ["ปลาตำนาน: ดึงกี่วิ", "วินาที", 1, 120],
     start: ["แถบดึงขึ้นตอนเริ่ม", "%", 5, 95], mgSecs: ["ให้เวลามินิเกมสูงสุด", "วินาที", 3, 120],
-    "leap.secs": ["เวลาปลาลอยจากน้ำถึงมือ", "วินาที", 0.3, 8], "hand.secs": ["ถือปลานานกี่วิ", "วินาที", 0.5, 15], "hand.scale": ["ขนาดปลาในมือ", "เท่า", 0.1, 10], "leap.heightCm": ["ความสูงที่ปลาลอย", "ซม.", 0, 2000], "leap.hang": ["ค้างกลางอากาศ", "% (0 = ไม่ค้าง)", 0, 95],
+    "water.amp": ["แรงกระเพื่อมของน้ำ (100 = ปกติ)", "%", 20, 250], "water.speed": ["เร็วกระเพื่อมของน้ำ (100 = ปกติ)", "%", 20, 250], "leap.secs": ["เวลาปลาลอยจากน้ำถึงมือ", "วินาที", 0.3, 8], "hand.secs": ["ถือปลานานกี่วิ", "วินาที", 0.5, 15], "hand.scale": ["ขนาดปลาในมือ", "เท่า", 0.1, 10], "leap.heightCm": ["ความสูงที่ปลาลอย", "ซม.", 0, 2000], "leap.hang": ["ค้างกลางอากาศ", "% (0 = ไม่ค้าง)", 0, 95],
   };
   function curOf(k) { const T = X.timing || {}; const [a, b] = k.split("."); return b ? (T[a] || {})[b] : T[a]; }
   function render() {
@@ -202,6 +217,10 @@
     if (a === "lturn") { act("timing", { leap: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
     if (a === "wanim") { const T = X.timing || {}; SX.pickList("ท่าระหว่างรอปลา", (T.waitStyles || []).map(([k, l]) => [k, l, ""]), T.waitAnim, (v) => act("timing", { waitAnim: v })); return true; }
     if (a === "fly") { act("timing", { leap: { fly: !((X.timing || {}).leap || {}).fly } }); return true; }
+    if (a === "sfile") { const T = X.timing || {}, cur = ((T.sounds || {})[d0.k] || {}).file || ""; SX.pickList("เลือกเสียง", [["", "— ไม่มีเสียง —", ""], ...(T.soundFiles || []).map((f) => [f.file, f.name, f.file])], cur, (v) => { act("timing", { sounds: { [d0.k]: { file: v } } }); }); return true; }
+    if (a === "splay") { sndPlay(d0.k); return true; }
+    if (a === "svol") { const c = ((X.timing || {}).sounds || {})[d0.k] || {}; askNum("ความดังของเสียง", c.vol, "% (0-100)", 0, 100, (n) => act("timing", { sounds: { [d0.k]: { vol: n } } })); return true; }
+    if (a === "won") { act("timing", { water: { on: !((X.timing || {}).water || {}).on } }); return true; }
     if (a === "hon") { act("timing", { hand: { on: !((X.timing || {}).hand || {}).on } }); return true; }
     if (a === "hnudge") { act("timing", { hand: { nudge: { [d0.k]: Number(d0.v) } } }); return true; }
     if (a === "htest") { act("timing", { hand: { test: true } }); return true; }

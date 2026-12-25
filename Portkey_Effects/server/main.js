@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "2.1.4";
+const VERSION = "2.1.5";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -248,7 +248,7 @@ const data = readJson(SETS_FILE, null) || { version: VERSION, anim: [], snd: [],
 for (const k of Object.keys(KINDS)) data[k] = (Array.isArray(data[k]) ? data[k] : []).map((s) => { const c = cleanSet(k, s, s); c.id = s.id || c.id; return c; });
 const STARTER_SOUNDS = [
   ["leaves", "🍃 ใบไม้เสียดสี"], ["dig", "🟫 ขุดดิน"], ["ding", "🔔 ติ๊ง (ได้ของ)"], ["pop", "🫧 ป๊อป"], ["water", "💧 น้ำไหล"],
-  ["drip", "💧 น้ำหยด"], ["sparkle", "✨ ประกายวิ้ง"], ["chime", "🎐 กระดิ่งเวทมนตร์"], ["scream", "😱 กรีดร้อง (แมนเดรก)"], ["bite", "🦷 งับ"],
+  ["drip", "💧 น้ำหยด"], ["sparkle", "✨ ประกายวิ้ง"], ["chime", "🎐 กระดิ่งเวทมนตร์"], ["scream", "😱 กรีดร้อง (แมนเดรก)"], ["bite", "🦷 งับ"], ["fish-splash-small", "🐟 ปลากระโดดน้ำ (เล็ก)"], ["fish-splash", "🐟 ปลากระโดดน้ำ (กลาง)"], ["fish-splash-big", "🐟 ปลากระโดดน้ำ (ใหญ่)"],
 ];
 function addStarters() {
   if (data.starters) return;

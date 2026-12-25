@@ -138,7 +138,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.12.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.13.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -396,7 +396,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.12.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.13.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1279,6 +1279,119 @@ test("v1.11.3 sixski-admin restart: the 🎣 page and perms come back by themsel
   w.startRes("sixski-admin", H2);
   assert.ok(H2.page && H2.page.id === "fishing", "page registered on the new host");
   assert.ok(H2.perms, "perms registered on the new host");
+});
+
+// ---------------------------------------------------------------------
+// v1.13.0 คลิกขวาเลือกเหยื่อ / คลิกซ้ายเหวี่ยง · น้ำกระเพื่อม · เสียงแต่ละช่วง
+// ---------------------------------------------------------------------
+test("v1.13 right-click list: baits with owned counts + picked", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.apis.Portkey_Bag.give(p, "bait_flobber", 3);
+  w.client("pkfish:baits", p, {});
+  const m = p.last("pkfish:baits");
+  assert.ok(m && Array.isArray(m.list) && m.list.length >= 2, "list sent");
+  const lw = m.list.find((b) => b.id === "lacewing"), fl = m.list.find((b) => b.id === "flobber");
+  assert.strictEqual(lw.owned, 50); assert.strictEqual(fl.owned, 3);
+  assert.ok(typeof lw.label === "string" && lw.label.length > 0);
+});
+test("v1.13 left-click: idle = cast with the chosen bait, bite = hook, too fast = ignored", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.apis.Portkey_Bag.give(p, "bait_flobber", 3);
+  w.clock.t += 1000;
+  w.client("pkfish:click", p, { bait: "flobber" });
+  assert.strictEqual(p.last("pkfish:phase").phase, "wait", "click casts");
+  assert.strictEqual(w.apis.Portkey_Bag.count(p, "bait_flobber"), 2, "chosen bait used");
+  assert.strictEqual(w.apis.Portkey_Bag.count(p, "bait_lacewing"), 50, "other bait kept");
+  w.client("pkfish:click", p, {}); // ระหว่างรอ = ไม่มีผล
+  assert.strictEqual(p.last("pkfish:phase").phase, "wait");
+  w.wait(20);
+  assert.strictEqual(p.last("pkfish:phase").phase, "bite");
+  w.clock.t += 1000;
+  const before = p.emitted.filter((e) => e[0] === "pkfish:fight").length;
+  w.client("pkfish:click", p, {});
+  const fights = p.emitted.filter((e) => e[0] === "pkfish:fight");
+  assert.strictEqual(fights.length, before + 1, "click at bite hooks into the minigame");
+  const f = fights[fights.length - 1][1];
+  assert.ok(f.water && typeof f.water.on === "boolean" && f.water.amp === 100 && f.water.speed === 100, "fight gets water");
+  assert.ok(f.sounds && f.sounds.leap && f.sounds.leap.file === "fish-splash.mp3", "fight gets sounds");
+});
+test("v1.13 left-click + spell at the same moment = one cast only", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.clock.t += 1000;
+  w.client("pkfish:click", p, {});
+  w.clientRaw = null;
+  // ร่ายเวทพื้นฐานมาทันที (ไม่ขยับเวลา) = ต้องไม่ทำให้ปลาตกใจ
+  w.apis; const h = p.emitted.length;
+  w.client("pkfish:cast", p, { spell: "BasicCast" });
+  assert.strictEqual(p.last("pkfish:phase").phase, "wait", "still waiting");
+  assert.ok(!p.toasts().some((m) => m.includes("ตกใจ")), "fish not scared by the double");
+  assert.strictEqual(w.apis.Portkey_Bag.count(p, "bait_lacewing"), 49, "one bait only");
+  void h;
+});
+test("v1.13 used-up bait: click tells to pick another, nothing cast; away from spot = nothing", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.clock.t += 1000;
+  w.client("pkfish:click", p, { bait: "flobber" });
+  assert.ok(p.toasts().some((m) => m.includes("หมดแล้ว")), "used-up notice");
+  assert.notStrictEqual((p.last("pkfish:phase") || {}).phase, "wait");
+  const q = w.addPlayer(makePlayer(2, "acc2", "Ron", { x: 99999, y: 99999, z: 0 }));
+  w.clock.t += 1000;
+  w.client("pkfish:click", q, {});
+  assert.notStrictEqual((q.last("pkfish:phase") || {}).phase, "wait", "no spot = no cast");
+});
+test("v1.13 /fishsway turns the water ripple off for this character only", () => {
+  const w = makeWorld(withSpot(tmp()), { autoWin: false });
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.command(p, "fishsway");
+  assert.ok(p.chat.some((l) => l.includes("water motion OFF")), "English reply");
+  w.cast(p); w.wait(20); w.cast(p);
+  assert.strictEqual(p.last("pkfish:fight").water.on, false, "off for Harry");
+  const q = w.addPlayer(makePlayer(2, "acc2", "Ron"));
+  w.cast(q); w.wait(20); w.cast(q);
+  assert.strictEqual(q.last("pkfish:fight").water.on, true, "still on for Ron");
+  w.command(p, "fishsway");
+  w.fightEnd(p, false); w.clock.t += 5000;
+  w.cast(p); w.wait(20); w.cast(p);
+  assert.strictEqual(p.last("pkfish:fight").water.on, true, "back on");
+});
+test("v1.13 admin ⏱ water + sounds: set, bounds, bad file refused, reset; check lines", () => {
+  const w = makeWorld(withSpot(tmp()), { perms: ADMIN_PERMS });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  const pg = w.page();
+  w.admin(adm, "timing", { water: { on: false, amp: 999, speed: 5 } });
+  let tm = pg.state(adm).timing;
+  assert.strictEqual(JSON.stringify(tm.water), JSON.stringify({ on: false, amp: 250, speed: 20 }));
+  w.admin(adm, "timing", { water: { reset: true } });
+  assert.strictEqual(JSON.stringify(pg.state(adm).timing.water), JSON.stringify({ on: true, amp: 100, speed: 100 }));
+  w.admin(adm, "timing", { sounds: { win: { file: "chime.mp3", vol: 150 } } });
+  tm = pg.state(adm).timing;
+  assert.strictEqual(tm.sounds.win.file, "chime.mp3"); assert.strictEqual(tm.sounds.win.vol, 100);
+  w.admin(adm, "timing", { sounds: { win: { file: "../evil.js" } } });
+  assert.strictEqual(pg.state(adm).timing.sounds.win.file, "chime.mp3", "bad name refused");
+  w.admin(adm, "timing", { sounds: { lose: { file: "" } } });
+  assert.strictEqual(pg.state(adm).timing.sounds.lose.file, "", "empty = no sound");
+  assert.ok(Array.isArray(tm.soundFiles), "admin gets the sound list");
+  w.admin(adm, "timing", { sounds: { reset: true } });
+  assert.strictEqual(pg.state(adm).timing.sounds.win.file, "sparkle.mp3");
+  w.command(adm, "fishcheck");
+  assert.ok(adm.chat.some((l) => l.includes("] Sounds: cast fish-splash-small.mp3")) && adm.chat.some((l) => l.includes("Minigame water: ON")), "check lines");
+});
+test("v1.13 config file: bad water/sound values are cleaned", () => {
+  const dir = withSpot(tmp());
+  const fs = require("fs"), path = require("path");
+  const f = path.join(dir, "config.json");
+  const c = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {};
+  c.water = { on: "yes", amp: -5, speed: "x" }; c.sounds = { win: { file: "a b.exe", vol: "loud" }, bogus: { file: "x.mp3" } };
+  fs.writeFileSync(f, JSON.stringify(c));
+  const w = makeWorld(dir, { perms: ADMIN_PERMS });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  const tm = w.page().state(adm).timing;
+  assert.strictEqual(tm.water.amp, 20); assert.strictEqual(tm.water.speed, 100);
+  assert.strictEqual(tm.sounds.win.file, "sparkle.mp3"); assert.ok(!("bogus" in tm.sounds));
 });
 
 let failed = 0;

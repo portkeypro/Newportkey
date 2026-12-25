@@ -9,6 +9,7 @@
 //          มินิเกม: ปิดการเดิน/หมุนกล้องของเกม (stopPlayerInput) ระหว่างเล่น · วงแสงตามเมาส์เอง หรือ A / D
 // - v1.6.0 ปลาเข้ามือ: เซิร์ฟส่ง pkfish:hand ตอนปลาถึงตัว → เล่นท่าของเกม ดึงปลาเข้ามือ → ถือปลา (วน) → เก็บปลา แล้วหยุด
 // - v1.7.0 ระหว่างรอปลา: เล่นท่าของเกม (ส่องหาปลา / ตวัดไม้) วนสลับ จนเข้ามินิเกม / เลิกตก
+// - v1.13.0 ที่จุดตกปลา: คลิกขวา = โชว์เหยื่อ (หมุนล้อเมาส์เลือก) · คลิกซ้าย = เหวี่ยงเบ็ด / ดึงปลาตอนปลากินเหยื่อ (ร่ายเวทแบบเดิมก็ยังได้)
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
 // =====================================================================
 (() => {
@@ -37,6 +38,8 @@
     view = id; ready = false;
     try { Web.on(id, "fish:result", safe("result", (raw) => { const d = parse(raw) || {}; endFight(); toServer("pkfish:fightEnd", { win: d.win === true }); })); } catch (e) { console.warn(`[${RES}] Web.on result`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:shopAct", safe("shopAct", (raw) => { const d = parse(raw) || {}; if (shopOpen) toServer("pkfish:shopAct", { ...d, id: shopOpen }); })); } catch (e) { console.warn(`[${RES}] Web.on shopAct`, e && e.message ? e.message : e); }
+    try { Web.on(id, "fish:pickCast", safe("pickCast", (raw) => { const d = parse(raw) || {}; closePick(false); toServer("pkfish:click", { bait: String(d.bait || "") }); })); } catch (e) { console.warn(`[${RES}] Web.on pickCast`, e && e.message ? e.message : e); }
+    try { Web.on(id, "fish:pickClose", safe("pickClose", () => closePick(false))); } catch (e) { console.warn(`[${RES}] Web.on pickClose`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:shopClose", safe("shopClose", () => closeShop(false))); } catch (e) { console.warn(`[${RES}] Web.on shopClose`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:ready", safe("ready", () => { if (view !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); })); } catch (e) { console.warn(`[${RES}] Web.on`, e && e.message ? e.message : e); }
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
@@ -50,7 +53,7 @@
     let best = null;
     if (at) for (const s of spots) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
     const n = best ? best.s.id : null;
-    if (n !== near) { near = n; emit("fish:near", { near: !!best, name: best ? best.s.name : "", fade: hintFade }); }
+    if (n !== near) { near = n; if (!best) closePick(true); emit("fish:near", { near: !!best, name: best ? best.s.name : "", fade: hintFade }); }
     let bs = null;
     if (at) for (const s of shops) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!bs || d < bs.d)) bs = { s, d }; }
     const ns = bs ? bs.s.id : null;
@@ -144,6 +147,31 @@
     try { Key.bind("x", "down", f); xKey = f; return; } catch { /* ลองแบบเก่า */ }
     try { Key.bind("x", f); xKey = f; } catch (e) { console.warn(`[${RES}] bind x failed`, e && e.message ? e.message : e); }
   }
+  // ---------------- v1.13.0 คลิกขวาเลือกเหยื่อ · คลิกซ้ายเหวี่ยง ----------------
+  let picking = false, mKeys = [];
+  const isDown = (st) => st === undefined || st === "down" || st === true || st === 1;
+  const canFish = () => !!near && !shopOpen && !fighting && !uiBusy();
+  function closePick(tellPage) {
+    if (!picking) return;
+    picking = false;
+    if (tellPage) emit("fish:pickHide", {});
+    if (!fighting && !shopOpen) focus(false);
+  }
+  function onRight(k, st) {
+    if (!isDown(st)) return;
+    if (picking) return closePick(true);
+    if (!canFish() || phase !== "idle") return;
+    toServer("pkfish:baits", {});
+  }
+  function onLeft(k, st) {
+    if (!isDown(st) || picking || !canFish()) return;
+    if (phase === "idle" || phase === "bite") toServer("pkfish:click", {});
+  }
+  function bindMouse() {
+    for (const [k, f] of [["mouse2", safe("mouse2", onRight)], ["mouse1", safe("mouse1", onLeft)]]) {
+      try { Key.bind(k, "down", f); mKeys.push([k, f]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e && e.message ? e.message : e); }
+    }
+  }
   function focus(on) { if (view === null) return; try { Web.focusView(view, !!on); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
   function stopClip() { if (animTimer) { clearTimeout(animTimer); animTimer = null; } try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   function startFight(d) {
@@ -170,6 +198,7 @@
     on("pkfish:phase", (raw) => {
       const d = parse(raw) || {};
       phase = String(d.phase || "idle");
+      if (phase !== "idle") closePick(true);
       if (phase !== "fight" && fighting) { endFight(); emit("fish:fightStop", {}); }
       if (phase === "wait" && d.lock) lockOn(d.yaw);
       if (phase === "wait") waitStart(d.anims, d.swapMs);
@@ -177,7 +206,14 @@
       if (phase === "idle") { waitStop(true); lockOff(); }
       emit("fish:phase", d);
     });
-    on("pkfish:fight", (raw) => { if (shopOpen) { closeShop(true); } startFight(parse(raw) || {}); });
+    on("pkfish:baits", (raw) => {
+      const d = parse(raw) || {};
+      if (!canFish() || phase !== "idle" || picking) return;
+      picking = true;
+      emit("fish:pick", d);
+      focus(true); // ให้หน้าจอรับล้อเมาส์ + คลิก (กล้องหยุดหมุนชั่วคราว)
+    });
+    on("pkfish:fight", (raw) => { closePick(true); if (shopOpen) { closeShop(true); } startFight(parse(raw) || {}); });
     on("pkfish:shops", (raw) => { const d = parse(raw) || {}; shops = Array.isArray(d.list) ? d.list : []; nearShop = undefined; scan(); });
     on("pkfish:shop", (raw) => { const d = parse(raw) || {}; if (!d.id || fighting) return; ensureView(); shopOpen = d.id; emit("fish:shop", d); focus(true); });
     on("pkfish:shopClose", () => closeShop(true));
@@ -186,10 +222,11 @@
     on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
     on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim, d.animMs); });
     on("pkfish:hand", (raw) => { const d = parse(raw) || {}; if (uiBusy() || fighting) return; playSeq([[d.in, false, d.inMs], [d.hold, true, d.holdMs], [d.out, false, d.outMs]]); });
-    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { endFight(); waitStop(true); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
+    on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { for (const [k, f] of mKeys) { try { Key.unbind(k, "down", f); } catch { /* ไม่เป็นไร */ } } mKeys = []; closePick(false); endFight(); waitStop(true); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
     bindE();
     bindX();
+    bindMouse();
     toServer("pkfish:hello", {});
   }
   setTimeout(safe("start", start), 3000);
