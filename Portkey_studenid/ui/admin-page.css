@@ -34,3 +34,4 @@
 .sid-im.on { border: 2px solid var(--ce3b93c, #e3b93c); background: rgba(243, 213, 142, .08); }
 .sid-im img { width: 64px; height: 64px; object-fit: contain; }
 .sid-im span { font-size: 10px; color: var(--t8d8d94, #8d8d94); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sid-no { font-variant-numeric: tabular-nums; letter-spacing: 1px; }

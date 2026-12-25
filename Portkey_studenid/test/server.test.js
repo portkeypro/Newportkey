@@ -210,7 +210,7 @@ test("/checkid บอกสถานะบัตรในแชท", () => {
   assert.ok(text.includes(`Portkey_studenid v${S.VERSION}`));
   assert.match(text, /ตัวละคร: เลข 101/);
   assert.ok(!/OWL/i.test(text), "/checkid ไม่มี OWL POST");
-  assert.match(text, /บัตรของคุณ: (Year \d|Graduated) · ได้บัตรแล้ว/);
+  assert.match(text, /บัตรของคุณ: STUDENT ID \d{6} · (Year \d|Graduated) · ได้บัตรแล้ว/);
   assert.match(text, /อยู่ในกระเป๋า ✅/);
   assert.match(text, /บัตรในกระเป๋า: แบบเดิม/);
   assert.match(text, /ให้คนอื่น\/ทิ้งไม่ได้ ✅/);
@@ -250,10 +250,35 @@ test("v1.5.0 แก้ชั้นปี: จดปีเดิม → ปีใ
   assert.match(page.act(boss, "setYear", { keys: ["c101"], year: 2 }), /อยู่แล้ว/);
   assert.strictEqual(page.state(boss).undo, null, "ไม่มีใครเปลี่ยน = ไม่มีรายการย้อน");
 });
+test("v1.6.0 STUDENT ID: ทุกบัตรมีเลข 6 หลัก ไม่ซ้ำ ใช้เลขเดิม", () => {
+  const ids = Object.values(S.cards).map((c) => c.studentId);
+  assert.ok(ids.length >= 3 && ids.every((v) => /^[1-9]\d{5}$/.test(v)), ids.join(","));
+  assert.strictEqual(new Set(ids).size, ids.length, "ไม่ซ้ำ");
+  const me = players.find((p) => p.id === 7);
+  const before = S.cards.c101.studentId;
+  assert.strictEqual(S.cardOf(me, true).studentId, before, "เลขเดิมตลอด");
+  me.sent = [];
+  menus.get("studenid").run(me, S.ITEM_ID, "use");
+  assert.ok(me.sent.some(([ev, d]) => ev === "pksid:show" && d.card.studentId === before), "บัตรที่โชว์มีเลข");
+  // เลขซ้ำ / ผิดรูปแบบ / ไม่มีเลข = ได้เลขใหม่
+  S.cards.c202.studentId = before; S.cards.c303.studentId = "12ab"; S.cards.cOld = { name: "No Id", year: 1, photo: "", house: "", given: false, at: 1 };
+  assert.strictEqual(S.assignStudentIds(), 3);
+  assert.ok(/^\d{6}$/.test(S.cards.cOld.studentId)); delete S.cards.cOld;
+  assert.strictEqual(S.cards.c101.studentId, before);
+  const again = Object.values(S.cards).map((c) => c.studentId);
+  assert.strictEqual(new Set(again).size, again.length);
+  // เมนูแอดมินเห็นเลข · /checkid บอกเลข
+  const boss = players.find((p) => p.id === 11);
+  assert.ok(pages.get("studenid").state(boss).list.find((c) => c.key === "c101").studentId === before);
+  chat.length = 0;
+  fire("chatCommand", me, "/checkid", "checkid");
+  assert.ok(chat.some(([, t]) => t.includes(`STUDENT ID ${before}`)));
+});
 test("บันทึกไฟล์ cards.json ได้", () => {
   S.flushAll();
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, "cards.json"), "utf8"));
   assert.ok(saved.c101 && saved.c202 && saved.c303 && !saved["acc-legacy"]);
+  assert.ok(/^\d{6}$/.test(saved.c101.studentId), "เลขบันทึกลงไฟล์");
 });
 test("version ตรงกันทุกไฟล์", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8"));
