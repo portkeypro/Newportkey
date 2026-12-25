@@ -23,7 +23,7 @@ function game(opts = {}) {
       Fonts: { register: (n, f) => g.fonts.push([n, f]) },
       Web: { getScreenSize: () => g.size, createView: (url, o) => { if (opts.noWeb) return -1; const v = { url, o, focus: !!o.focus, h: {}, sent: [], dead: false }; g.views.push(v); return g.views.length; },
         on: (id, n, f) => { g.views[id - 1].h[n] = f; }, emit: (id, n, d) => g.views[id - 1].sent.push([n, typeof d === "string" ? d : JSON.parse(JSON.stringify(d))]), focusView: (id, f = true) => { g.views[id - 1].focus = f; }, destroyView: (id) => { g.views[id - 1].dead = true; g.views[id - 1].focus = false; },
-        resizeView: (id, w, h) => { g.views[id - 1].size = [w, h]; }, setViewPosition() {} },
+        resizeView: (id, w, h) => { g.views[id - 1].size = [w, h]; }, setViewPosition: (id, x, y) => { g.views[id - 1].pos = [x, y]; } },
       Settings: { getHud: () => ({}), setHud() {} },
     };
     vm.runInContext(read(res), vm.createContext(ctx));
@@ -74,10 +74,18 @@ test("หน้าไม่โหลด / สร้างไม่ได้ = �
   const h = game({ noWeb: true }); h.load("Portkey_Chat"); h.chat.visible = false; for (let i = 0; i < 6; i++) h.run(); assert.strictEqual(h.chat.visible, true);
   const k = start(); k.press("t"); k.run(); assert.strictEqual(k.v.focus, false);
 });
+test("ตำแหน่งกล่อง: แอดมินย้าย = ย้ายทันที · ขยายตามจอ · เลขมากไปไม่หลุดจอ · ค่าเพี้ยนไม่ขยับ", () => {
+  const g = start(); const cfg = (pos) => g.fire("pkchat:config", JSON.stringify({ mode: "say", range: 1, ranges: [1.5, 10, 20], pos }));
+  assert.deepStrictEqual([g.v.o.x, g.v.o.y, g.v.o.width, g.v.o.height], [20, 42, 460, 276]);
+  cfg({ x: 100, y: 300 }); assert.deepStrictEqual(g.v.pos, [100, 300]);
+  cfg({ x: 3000, y: 800 }); assert.deepStrictEqual(g.v.pos, [1460, 800]);
+  g.size = { width: 1280, height: 720 }; g.ticks.forEach((t) => t.fn()); assert.deepStrictEqual(g.v.pos, [1280 - 307, 533]);
+  cfg(undefined); cfg({ x: "a" }); assert.deepStrictEqual(g.v.pos, [973, 533]); assert.deepStrictEqual(g.errors, []);
+});
 test("หน้าจออื่นเปิด = ซ่อน+ปิดช่องพิมพ์ · จอเปลี่ยนขนาด · แชทเกมโผล่ = ซ่อนอีก · ปิด resource คืนแชทเกม", () => {
   const g = start(); g.press("t"); g.fire("portkey:uiOpen", true); assert.strictEqual(g.v.focus, false); assert.deepStrictEqual(last(g.v, "c:hide"), { hide: true });
   g.fire("portkey:uiOpen", false); assert.deepStrictEqual(last(g.v, "c:hide"), { hide: false });
-  g.size = { width: 3840, height: 2160 }; g.chat.visible = true; g.ticks.forEach((t) => t.fn()); assert.deepStrictEqual(g.v.size, [840, 940]); assert.strictEqual(g.chat.visible, false);
+  g.size = { width: 3840, height: 2160 }; g.chat.visible = true; g.ticks.forEach((t) => t.fn()); assert.deepStrictEqual(g.v.size, [920, 552]); assert.strictEqual(g.chat.visible, false);
   g.fire("resourceStop", "Portkey_Chat"); assert.strictEqual(g.chat.visible, true);
 });
 for (const chatFirst of [true, false]) test(`คู่กับ Portkey_Skills (${chatFirst ? "แชท" : "สกิล"}เปิดก่อน): เปิด/ปิดสมุดคาถา แชทเกมไม่กลับมา`, () => {
