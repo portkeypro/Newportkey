@@ -1,15 +1,17 @@
-# start-server 1.0.0
+# start-server 1.1.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
 #  - "stop" typed by hand (normal exit)                        -> ask before starting again
+#  - after setup-web.bat: hosts the web control panel (web-control\PkWeb.cs) on 127.0.0.1:8377
 param(
     [string]$Root = "",          # folder with ArcaneMPServer.exe (default: found automatically)
     [int]$StopWaitSec = 60,      # how long a clean stop may take before the next, stronger step
-    [int]$CrashWaitSec = 10
+    [int]$CrashWaitSec = 10,
+    [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.0.0"
+$Version = "1.1.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -68,6 +70,9 @@ New-Item -ItemType Directory -Force $DataDir | Out-Null
 $Request = Join-Path $DataDir "restart.request"
 $Beat = Join-Path $DataDir "launcher.json"
 $LogFile = Join-Path $DataDir "launcher.log"
+$WebPower = Join-Path $DataDir "web-power.request"
+$WebPort = 8377
+$WebLoaded = $false; $WebRetry = Get-Date
 
 function Say([string]$text) {
     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] $text" -ForegroundColor Yellow
@@ -76,9 +81,26 @@ function Say([string]$text) {
         Add-Content -LiteralPath $LogFile "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $text"
     } catch { }
 }
+# ---- web control panel (a problem here must never stop the game server) ----
+function Test-Web { $script:WebLoaded -and [PkWeb]::Running }
+function Start-Web {
+    if ((Test-Web) -or (Get-Date) -lt $script:WebRetry -or -not (Test-Path -LiteralPath (Join-Path $DataDir "web.json"))) { return }
+    $script:WebRetry = (Get-Date).AddSeconds(60)
+    try {
+        if (-not $script:WebLoaded) {
+            Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "web-control\PkWeb.cs")))
+            $script:WebLoaded = $true
+        }
+        [PkWeb]::Start($DataDir, (Join-Path $Root "logs\hogwarts-mp.log"), $PSScriptRoot, $WebPort)
+        Say "Web control panel is on"
+    } catch { Say "Web control panel could not start: $($_.Exception.Message)" }
+}
+function Set-Web([string]$state) { if ($script:WebLoaded) { [PkWeb]::State = $state } }
+function Add-WebAudit([string]$what) { if ($script:WebLoaded) { [PkWeb]::Audit("", $what) } }
+function Get-WebPower { if ($script:WebLoaded) { return , [PkWeb]::NextPower() } }
 function Write-Beat {
     try {
-        $json = '{{"at":{0},"version":"{1}"}}' -f [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(), $Version
+        $json = '{{"at":{0},"version":"{1}","web":{2}}}' -f [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds(), $Version, "$(Test-Web)".ToLower()
         [IO.File]::WriteAllText("$Beat.tmp", $json)
         Move-Item -LiteralPath "$Beat.tmp" $Beat -Force
     } catch { }
@@ -87,8 +109,9 @@ function Wait-Exit($proc, [int]$sec) {
     for ($i = 0; $i -lt $sec * 2; $i++) { if ($proc.WaitForExit(500)) { return $true }; if ($i % 20 -eq 0) { Write-Beat } }
     return $false
 }
-function Stop-Server($proc) {
-    Say 'Restart requested: sending "stop"'
+function Stop-Server($proc, [string]$why) {
+    Say "$why requested: sending ""stop"""
+    Set-Web "stopping"
     try { [PkConsole]::TypeLine("stop") } catch { Say "Could not type into the window: $($_.Exception.Message)" }
     if (Wait-Exit $proc $StopWaitSec) { return }
     Say 'Still running: sending Ctrl+C'
@@ -101,8 +124,15 @@ function Stop-Server($proc) {
 function Clear-Keys { while ([Console]::KeyAvailable) { [Console]::ReadKey($true) | Out-Null } }
 function Wait-ForR {
     Say "Press R to start again, or close this window"
+    Set-Web "off"
     Clear-Keys
-    while ([Console]::ReadKey($true).Key -ne "R") { }
+    while ($true) {
+        if ([Console]::KeyAvailable -and [Console]::ReadKey($true).Key -eq "R") { return }
+        Start-Web
+        $ask = Get-WebPower
+        if ($ask -and $ask[0] -eq "start") { Say "Start requested on the web by $($ask[1])"; return }
+        Start-Sleep -Milliseconds 200
+    }
 }
 
 # ---- settings from the old start file (set NAME=VALUE lines and server arguments) ----
@@ -131,28 +161,59 @@ Write-Host "start-server $Version  -  $Root"
 $fast = 0
 try {
     while ($true) {
-        Remove-Item -LiteralPath $Request -Force -ErrorAction SilentlyContinue
+        Remove-Item -LiteralPath $Request, $WebPower -Force -ErrorAction SilentlyContinue
+        Start-Web
         Write-Beat
         $psi = New-Object Diagnostics.ProcessStartInfo $Exe, $ServerArgs
         $psi.WorkingDirectory = $Root; $psi.UseShellExecute = $false
         [PkConsole]::IgnoreCtrlC($false)
         $proc = [Diagnostics.Process]::Start($psi)
         [PkConsole]::IgnoreCtrlC($true)
-        $began = Get-Date; $asked = $false; $n = 0
+        if ($WebLoaded) { [PkWeb]::MarkStarted(0) }
+        $began = Get-Date; $asked = ""; $beatAt = Get-Date; $webAsk = $null; $webSince = $null
         Say "Server started"
-        while (-not $proc.WaitForExit(1000)) {
-            if (++$n % 10 -eq 0) { Write-Beat }
-            if (Test-Path -LiteralPath $Request) {
-                $asked = $true
-                Remove-Item -LiteralPath $Request -Force -ErrorAction SilentlyContinue
-                Stop-Server $proc
+        while (-not $proc.WaitForExit(250)) {
+            if (((Get-Date) - $beatAt).TotalSeconds -ge 10) {
+                $beatAt = Get-Date
+                if (-not (Test-Web)) { Start-Web; if (Test-Web) { [PkWeb]::MarkStarted([int]((Get-Date) - $began).TotalSeconds) } }
+                Write-Beat
             }
+            if ($WebLoaded) {
+                while ($line = [PkWeb]::NextCommand()) { try { [PkConsole]::TypeLine($line) } catch { Say "Could not type into the window: $($_.Exception.Message)" } }
+                $ask = Get-WebPower
+                if ($ask -and $ask[0] -ne "start") {
+                    # Portkey_Status takes this file, warns the players and answers with restart.request
+                    $webAsk = $ask[0]; $webSince = Get-Date
+                    Say "$webAsk requested on the web"
+                    Set-Web "pending"
+                    try { [IO.File]::WriteAllText("$WebPower.tmp", $webAsk); Move-Item -LiteralPath "$WebPower.tmp" $WebPower -Force } catch { }
+                }
+                if ($webAsk) {
+                    $waited = ((Get-Date) - $webSince).TotalSeconds
+                    if ($waited -gt 90) { $webAsk = $null; Set-Web "on" }
+                    elseif ($waited -gt $WebWaitSec -and (Test-Path -LiteralPath $WebPower)) {
+                        Say "Portkey_Status does not answer, doing it without a warning in the game"
+                        Remove-Item -LiteralPath $WebPower -Force -ErrorAction SilentlyContinue
+                        $asked = $webAsk
+                    }
+                }
+            }
+            if (Test-Path -LiteralPath $Request) {
+                $text = ""; try { $text = [IO.File]::ReadAllText($Request) } catch { }
+                $asked = if ($text -match '"kind":\s*"stop"') { "stop" } else { "restart" }
+                Remove-Item -LiteralPath $Request -Force -ErrorAction SilentlyContinue
+                if (-not $webAsk) { Add-WebAudit "auto:restart" }
+            }
+            if ($asked) { Stop-Server $proc $asked }
         }
+        Set-Web "off"
         $code = $proc.ExitCode
+        if ($asked -eq "stop") { $fast = 0; Say "Server stopped"; Wait-ForR; continue }
         if ($asked) { $fast = 0; Say "Server closed. Starting again..."; Start-Sleep -Seconds 3; continue }
         if ($code -eq 0) { $fast = 0; Say "Server stopped"; Wait-ForR; continue }
         if (((Get-Date) - $began).TotalSeconds -lt 60) { $fast++ } else { $fast = 0 }
         Say "Server closed by itself (code $code)"
+        Add-WebAudit "auto:crash"
         if ($fast -ge 3) { $fast = 0; Say "It closed 3 times in a row right after starting. Not trying again."; Wait-ForR; continue }
         Say "Starting again in $CrashWaitSec seconds. Press C to cancel"
         Clear-Keys

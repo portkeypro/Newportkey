@@ -1,0 +1,300 @@
+// Web control panel. Compiled and hosted by start-server.ps1 (Windows PowerShell 5.1 = C# 5 only).
+// Listens on 127.0.0.1 only; Tailscale Funnel (setup-web.bat) puts it on the internet with HTTPS.
+// Files in data\Portkey_Status (tab separated, one entry per line):
+//   web-codes.txt     code, account, expiry ms         written by the resource (/webcode in the game chat)
+//   web-access.txt    account, name, rights (v p c)    written by the resource from the ranks in sixski-admin
+//   web-live.json     players online                   written by the resource, passed on as it is
+//   web-sessions.txt  sha256(token), account, expiry   written here
+//   web-audit.log     time ms, name, action            written here
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+public static class PkWeb {
+    const long DayMs = 86400000L;
+    const int SessionDays = 30, MaxClients = 64, MaxHead = 16384, MaxBody = 2048, TailBytes = 60000, ChunkBytes = 200000;
+    const int IpFails = 5, AllFails = 30;            // wrong codes allowed: per address in 10 minutes / everyone in 1 minute
+    public static volatile string State = "off";     // on, pending, stopping, off (set by start-server.ps1)
+    public static long StartedAt;
+    static string data, logFile;
+    static Dictionary<string, string[]> pages;
+    static TcpListener listener;
+    static int clients;
+    static readonly object gate = new object();
+    static readonly ConcurrentQueue<string> commands = new ConcurrentQueue<string>();
+    static readonly ConcurrentQueue<string[]> powers = new ConcurrentQueue<string[]>();
+    static readonly Dictionary<string, string[]> sessions = new Dictionary<string, string[]>();
+    static readonly Dictionary<string, long> used = new Dictionary<string, long>();
+    static readonly Dictionary<string, List<long>> fails = new Dictionary<string, List<long>>();
+    static readonly List<string[]> audit = new List<string[]>();
+    static Dictionary<string, string[]> access = new Dictionary<string, string[]>();
+    static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
+
+    public static bool Running { get { return listener != null; } }
+    public static string NextCommand() { string s; return commands.TryDequeue(out s) ? s : null; }
+    /// <summary>{ "restart" | "stop" | "start", name } or null</summary>
+    public static string[] NextPower() { string[] s; return powers.TryDequeue(out s) ? s : null; }
+    static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
+    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; State = "on"; string s; while (commands.TryDequeue(out s)) { } }
+
+    public static void Start(string dataDir, string serverLog, string repoDir, int port) {
+        data = dataDir; logFile = serverLog;
+        string web = Path.Combine(repoDir, "web-control");
+        pages = new Dictionary<string, string[]> {
+            { "/", new[] { Path.Combine(web, "index.html"), "text/html; charset=utf-8" } },
+            { "/app.js", new[] { Path.Combine(web, "app.js"), "text/javascript; charset=utf-8" } },
+            { "/pridi.css", new[] { Path.Combine(repoDir, "sixski-admin", "ui", "pridi.css"), "text/css; charset=utf-8" } },
+            { "/icon.png", new[] { Path.Combine(repoDir, "docs", "join", "icon.png"), "image/png" } },
+        };
+        lock (gate) {
+            sessions.Clear(); audit.Clear();
+            foreach (string[] r in Rows("web-sessions.txt", 3) ?? new List<string[]>()) if (Num(r[2]) > Now()) sessions[r[0]] = r;
+            List<string[]> old = Rows("web-audit.log", 3) ?? new List<string[]>();
+            for (int i = Math.Max(0, old.Count - 30); i < old.Count; i++) audit.Add(old[i]);
+        }
+        TcpListener l = new TcpListener(IPAddress.Loopback, port);
+        l.Start(); listener = l;
+        Thread t = new Thread(Accept); t.IsBackground = true; t.Start(l);
+    }
+    public static void Stop() { TcpListener l = listener; listener = null; if (l != null) l.Stop(); }
+
+    static void Accept(object o) {
+        TcpListener l = (TcpListener)o;
+        while (listener == l) {
+            TcpClient c;
+            try { c = l.AcceptTcpClient(); } catch { if (listener != l) return; Thread.Sleep(200); continue; }
+            if (Interlocked.Increment(ref clients) > MaxClients) { Interlocked.Decrement(ref clients); c.Close(); continue; }
+            Thread t = new Thread(delegate() { try { Serve(c); } catch { } finally { c.Close(); Interlocked.Decrement(ref clients); } });
+            t.IsBackground = true; t.Start();
+        }
+    }
+
+    // ---- files ----
+    static byte[] ReadAll(string file) {
+        // share everything: the resource replaces these files while they may be open here
+        using (FileStream s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+            MemoryStream m = new MemoryStream(); s.CopyTo(m); return m.ToArray();
+        }
+    }
+    /// <summary>null = the file could not be read</summary>
+    static List<string[]> Rows(string name, int columns) {
+        try {
+            List<string[]> list = new List<string[]>();
+            foreach (string line in Utf8.GetString(ReadAll(Path.Combine(data, name))).Split('\n')) {
+                string[] p = line.TrimEnd('\r').Split('\t');
+                if (p.Length == columns) list.Add(p);
+            }
+            return list;
+        } catch { return null; }
+    }
+    static long Num(string s) { long n; return long.TryParse(s, out n) ? n : 0; }
+    static void SaveSessions() {
+        StringBuilder b = new StringBuilder();
+        foreach (string[] r in sessions.Values) b.Append(string.Join("\t", r)).Append('\n');
+        try {
+            string f = Path.Combine(data, "web-sessions.txt");
+            File.WriteAllText(f + ".tmp", b.ToString(), Utf8);
+            if (File.Exists(f)) File.Replace(f + ".tmp", f, null); else File.Move(f + ".tmp", f);
+        } catch { }
+    }
+    static string Clean(string s, int max) {
+        s = Regex.Replace(s ?? "", @"[\p{C}\u2028\u2029]+", " ").Trim();
+        return s.Length > max ? s.Substring(0, max) : s;
+    }
+    public static void Audit(string who, string what) {
+        string[] r = { Now().ToString(), Clean(who, 60), Clean(what, 300) };
+        lock (gate) {
+            audit.Add(r); if (audit.Count > 30) audit.RemoveAt(0);
+            try {
+                string f = Path.Combine(data, "web-audit.log");
+                if (File.Exists(f) && new FileInfo(f).Length > 2000000) { File.Delete(f + ".old"); File.Move(f, f + ".old"); }
+                File.AppendAllText(f, string.Join("\t", r) + "\n", Utf8);
+            } catch { }
+        }
+    }
+
+    // ---- who is asking ----
+    static string Hash(string s) {
+        using (SHA256 h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(s))).Replace("-", "");
+    }
+    static string NewToken() {
+        byte[] b = new byte[32];
+        using (RandomNumberGenerator r = RandomNumberGenerator.Create()) r.GetBytes(b);
+        return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+    }
+    /// <summary>{ account, name, rights } as set right now in the game, or null</summary>
+    static string[] AccessOf(string account) {
+        List<string[]> rows = Rows("web-access.txt", 3);
+        lock (gate) {
+            if (rows != null) { access = new Dictionary<string, string[]>(); foreach (string[] r in rows) access[r[0]] = r; }
+            string[] a; return access.TryGetValue(account, out a) && a[2].IndexOf('v') >= 0 ? a : null;
+        }
+    }
+    static bool TooMany(string who, int max, long window) {
+        List<long> l; if (!fails.TryGetValue(who, out l)) return false;
+        long from = Now() - window; l.RemoveAll(delegate(long t) { return t < from; });
+        if (l.Count == 0) fails.Remove(who);
+        return l.Count >= max;
+    }
+    static void Failed(string who) { List<long> l; if (!fails.TryGetValue(who, out l)) fails[who] = l = new List<long>(); l.Add(Now()); }
+    static string TakeCode(string code, string ip, out string account) {
+        account = null;
+        List<string[]> codes = Rows("web-codes.txt", 3) ?? new List<string[]>();
+        lock (gate) {
+            if (fails.Count > 5000) fails.Clear();
+            if (TooMany("ip " + ip, IpFails, 600000) || TooMany("all", AllFails, 60000)) return "slow";
+            foreach (string k in new List<string>(used.Keys)) if (used[k] < Now()) used.Remove(k);
+            foreach (string[] r in codes) {
+                string key = r[0] + " " + r[2];      // each code works once
+                if (r[0] != code || Num(r[2]) < Now() || used.ContainsKey(key)) continue;
+                used[key] = Num(r[2]); account = r[1]; return null;
+            }
+            Failed("ip " + ip); Failed("all"); return "code";
+        }
+    }
+
+    // ---- http ----
+    class Req { public string Method, Path, Query, Body; public Dictionary<string, string> Head = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+    static Req ReadRequest(NetworkStream s) {
+        byte[] buf = new byte[MaxHead + MaxBody]; int n = 0, end = -1;
+        DateTime until = DateTime.UtcNow.AddSeconds(10);
+        while (end < 0) {
+            if (n >= MaxHead || DateTime.UtcNow > until) return null;
+            int got = s.Read(buf, n, MaxHead - n); if (got <= 0) return null;
+            int from = Math.Max(0, n - 3); n += got;
+            for (int i = from; i + 3 < n; i++) if (buf[i] == 13 && buf[i + 1] == 10 && buf[i + 2] == 13 && buf[i + 3] == 10) { end = i + 4; break; }
+        }
+        string[] lines = Encoding.ASCII.GetString(buf, 0, end).Split(new[] { "\r\n" }, StringSplitOptions.None);
+        string[] first = lines[0].Split(' '); if (first.Length != 3) return null;
+        Req q = new Req(); q.Method = first[0];
+        int mark = first[1].IndexOf('?');
+        q.Path = mark < 0 ? first[1] : first[1].Substring(0, mark); q.Query = mark < 0 ? "" : first[1].Substring(mark + 1);
+        for (int i = 1; i < lines.Length; i++) { int c = lines[i].IndexOf(':'); if (c > 0) q.Head[lines[i].Substring(0, c).Trim()] = lines[i].Substring(c + 1).Trim(); }
+        if (q.Head.ContainsKey("Transfer-Encoding")) return null;
+        long len = q.Head.ContainsKey("Content-Length") ? Num(q.Head["Content-Length"]) : 0;
+        if (len < 0 || len > MaxBody) return null;
+        while (n < end + len) { if (DateTime.UtcNow > until) return null; int got = s.Read(buf, n, end + (int)len - n); if (got <= 0) return null; n += got; }
+        q.Body = Utf8.GetString(buf, end, (int)len);
+        return q;
+    }
+    static void Send(NetworkStream s, int code, string type, byte[] body, string extra) {
+        string head = "HTTP/1.1 " + code + (code == 200 ? " OK" : " Error") + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.Length +
+            "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nX-Robots-Tag: noindex" +
+            "\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\n" + extra + "\r\n";
+        byte[] h = Encoding.ASCII.GetBytes(head); s.Write(h, 0, h.Length); s.Write(body, 0, body.Length); s.Flush();
+    }
+    static void Json(NetworkStream s, int code, string json, string extra = "") { Send(s, code, "application/json; charset=utf-8", Utf8.GetBytes(json), extra); }
+    static void Error(NetworkStream s, int code, string why) { Json(s, code, "{\"error\":" + Q(why) + "}"); }
+    static string Q(string s) {
+        StringBuilder b = new StringBuilder("\"");
+        foreach (char c in s ?? "") {
+            if (c == '"' || c == '\\') b.Append('\\').Append(c);
+            else if (c < 32 || c == '\u2028' || c == '\u2029' || c == '\ufffd') b.Append("\\u").Append(((int)c).ToString("x4"));
+            else b.Append(c);
+        }
+        return b.Append('"').ToString();
+    }
+
+    static void Serve(TcpClient c) {
+        c.ReceiveTimeout = c.SendTimeout = 10000;
+        NetworkStream s = c.GetStream();
+        Req q = ReadRequest(s); if (q == null) return;
+        string[] page;
+        if (q.Method == "GET" && pages.TryGetValue(q.Path, out page)) {
+            byte[] body; try { body = ReadAll(page[0]); } catch { Error(s, 404, "missing"); return; }
+            Send(s, 200, page[1], body, ""); return;
+        }
+        if (!q.Path.StartsWith("/api/")) { Error(s, 404, "missing"); return; }
+        // only our own page can send this header, so another site cannot press buttons for a logged in admin
+        if (!q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
+        bool post = q.Method == "POST";
+
+        if (post && q.Path == "/api/login") {
+            string ip; if (!q.Head.TryGetValue("X-Forwarded-For", out ip)) ip = "local";
+            string account, why = TakeCode(q.Body.Trim(), Clean(ip, 60), out account);
+            if (why != null) { Error(s, why == "slow" ? 429 : 403, why); return; }
+            string[] a = AccessOf(account); if (a == null) { Error(s, 403, "rights"); return; }
+            string token = NewToken();
+            lock (gate) {
+                foreach (string k in new List<string>(sessions.Keys)) if (Num(sessions[k][2]) < Now()) sessions.Remove(k);
+                string id = Hash(token); sessions[id] = new[] { id, account, (Now() + SessionDays * DayMs).ToString() }; SaveSessions();
+            }
+            Audit(a[1], "login");
+            Json(s, 200, "{}", Cookie(token, SessionDays * 86400)); return;
+        }
+
+        string session = null; string[] me = null;
+        string cookies; if (q.Head.TryGetValue("Cookie", out cookies)) {
+            Match m = Regex.Match(cookies, @"(?:^|;\s*)pk=([0-9a-f]{64})(?:;|$)");
+            if (m.Success) {
+                string id = Hash(m.Groups[1].Value); string[] row;
+                lock (gate) { if (sessions.TryGetValue(id, out row) && Num(row[2]) > Now()) session = id; else row = null; }
+                if (row != null) me = AccessOf(row[1]);
+            }
+        }
+        if (session == null) { Error(s, 401, "login"); return; }
+        if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
+        if (me == null) { Error(s, 403, "rights"); return; }
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0;
+
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me[1], power, cmd, q.Query)); return; }
+        if (post && q.Path == "/api/cmd") {
+            if (!cmd) { Error(s, 403, "rights"); return; }
+            string text = Clean(q.Body, 400);
+            if (text == "") { Error(s, 400, "empty"); return; }
+            if (State != "on" && State != "pending") { Error(s, 409, "state"); return; }
+            if (commands.Count > 20) { Error(s, 429, "slow"); return; }
+            Audit(me[1], "> " + text); commands.Enqueue(text); Json(s, 200, "{}"); return;
+        }
+        if (post && q.Path == "/api/power") {
+            if (!power) { Error(s, 403, "rights"); return; }
+            string what = q.Body.Trim();
+            if (what != "start" && what != "stop" && what != "restart") { Error(s, 400, "what"); return; }
+            lock (gate) {
+                if (State != (what == "start" ? "off" : "on") || powers.Count > 0) { Error(s, 409, "state"); return; }
+                powers.Enqueue(new[] { what, me[1] });
+            }
+            Audit(me[1], what); Json(s, 200, "{}"); return;
+        }
+        Error(s, 404, "missing");
+    }
+    static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
+
+    static string StateJson(string name, bool power, bool cmd, string query) {
+        string live = "null", state = State;
+        try {
+            string f = Path.Combine(data, "web-live.json");
+            if (state != "off" && (DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds < 20) { string t = Utf8.GetString(ReadAll(f)).Trim(); if (t.StartsWith("{") && t.EndsWith("}")) live = t; }
+        } catch { }
+        StringBuilder b = new StringBuilder();
+        b.Append("{\"name\":").Append(Q(name)).Append(",\"power\":").Append(power ? "true" : "false").Append(",\"cmd\":").Append(cmd ? "true" : "false")
+            .Append(",\"state\":").Append(Q(state)).Append(",\"up\":").Append(state == "off" ? 0 : Math.Max(0, (Now() - StartedAt) / 1000)).Append(",\"live\":").Append(live).Append(",\"audit\":[");
+        lock (gate) for (int i = audit.Count - 1, n = 0; i >= 0; i--, n++) b.Append(n > 0 ? "," : "").Append("[").Append(Num(audit[i][0])).Append(",").Append(Q(audit[i][1])).Append(",").Append(Q(audit[i][2])).Append("]");
+        b.Append("],\"log\":");
+        Match m = Regex.Match(query, @"(?:^|&)pos=(\d{1,15})(?:&|$)");
+        LogJson(b, m.Success ? Num(m.Groups[1].Value) : -1);
+        return b.Append("}").ToString();
+    }
+    // The server prints the same lines to its window and to this file.
+    static void LogJson(StringBuilder b, long pos) {
+        try {
+            using (FileStream f = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                long len = f.Length; bool fresh = pos < 0 || pos > len || len - pos > ChunkBytes;
+                long from = fresh ? Math.Max(0, len - TailBytes) : pos;
+                byte[] buf = new byte[len - from]; f.Seek(from, SeekOrigin.Begin);
+                int n = 0, got; while (n < buf.Length && (got = f.Read(buf, n, buf.Length - n)) > 0) n += got;
+                int start = 0, end = n; while (end > 0 && buf[end - 1] != 10) end--;          // whole lines only
+                if (fresh && from > 0) { while (start < end && buf[start] != 10) start++; if (start < end) start++; }
+                string text = Regex.Replace(Utf8.GetString(buf, start, end - start), "\u001b\\[[0-9;?]*[A-Za-z]|\r", "");
+                b.Append("{\"pos\":").Append(from + end).Append(",\"fresh\":").Append(fresh ? "true" : "false").Append(",\"text\":").Append(Q(text)).Append("}");
+            }
+        } catch { b.Append("null"); }
+    }
+}
