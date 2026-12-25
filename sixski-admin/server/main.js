@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -97,6 +97,7 @@ function cleanWin(d) {
   if (w != null && h != null) { o.w = Math.round(w); o.h = Math.round(h); }
   const z = n(d.zoom, 70, 130); if (z != null && Math.round(z) !== 100) o.zoom = Math.round(z / 10) * 10;
   if (d.mini === true) o.mini = true;
+  if (d.dark === true) o.dark = true; // v1.16.0 โหมดมืด
   return Object.keys(o).length ? o : null;
 }
 const saveUiPos = () => { if (uiPosTimer) return; uiPosTimer = setTimeout(() => { uiPosTimer = null; try { writeJson(UIPOS_FILE, uiPos); } catch (e) { console.warn(`[${RES}] uipos: ${e.message}`); } }, 1500); };
@@ -1259,9 +1260,9 @@ const MENU_ACTIONS = {
   // v1.9.2 จำตำแหน่งหน้าต่าง (x == null = กลางจอ) · v1.9.9 + ขนาด (w/h px) ซูม (70–130%) ย่อเก็บ · reset = คืนค่าเริ่มต้นทั้งหมด
   uiPos: [false, (player, d) => {
     const acc = accOf(player); if (!acc) return;
-    const w = cleanWin(d);
+    const w = cleanWin(d.reset ? { dark: d.dark } : d); // v1.16.0 คืนค่าเริ่มต้น = โหมดสีคงเดิม
     const fold = uiPos[acc] && Array.isArray(uiPos[acc].fold) && uiPos[acc].fold.length ? uiPos[acc].fold : null; // v1.12.0 กลุ่มที่หุบไว้ไม่หายตอนย้ายหน้าต่าง
-    if (d.reset || !w) { if (fold) uiPos[acc] = { fold }; else delete uiPos[acc]; } else uiPos[acc] = fold ? { ...w, fold } : w;
+    if (!w) { if (fold) uiPos[acc] = { fold }; else delete uiPos[acc]; } else uiPos[acc] = fold ? { ...w, fold } : w;
     saveUiPos();
   }],
   // v1.12.0 หัวข้อกลุ่มในเมนูซ้ายที่หุบไว้ (ต่อบัญชี)

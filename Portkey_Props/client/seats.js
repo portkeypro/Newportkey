@@ -141,17 +141,22 @@
     if (d.barFadeSec !== undefined) { const n = Number(d.barFadeSec); barFade = Number.isFinite(n) && n >= 0 ? n : 5; }
     scan();
   });
-  on("pkprops:sitok", (raw) => {
-    const d = parse(raw) || {};
+  // v1.6.19 เก้าอี้พิธี: ระหว่างวาร์ปเกมยังไม่ให้นั่ง = ลองใหม่ทุก 0.4 วินาที (ไม่เกิน 3 วินาที)
+  let sitSeq = 0;
+  const sitOk = (d, seq, left) => {
+    if (seq !== sitSeq) return;
     waitUntil = 0;
-    if (!doAnchor(d)) { notify("นั่งไม่ได้ตอนนี้"); Events.emitServer("pkprops:stand", {}); sit = null; return refreshUi(); }
+    const held = doAnchor(d);
+    if (!held && d.lock && left > 0) { setTimeout(safe("sit retry", () => sitOk(d, seq, left - 1)), 400); return; }
+    if (!held) { notify("นั่งไม่ได้ตอนนี้"); Events.emitServer("pkprops:stand", {}); sit = null; return refreshUi(); }
     const samePose = sit && sit.id === d.id && sit.pose === d.pose;
     sit = { id: d.id, x: d.x, y: d.y, z: d.z, yaw: d.yaw, group: d.group, pose: d.pose, lock: !!d.lock, at: sit && d.again ? sit.at : Date.now() };
     if (!samePose || !d.again) playPose(d.pose);
     refreshUi();
-  });
+  };
+  on("pkprops:sitok", (raw) => sitOk(parse(raw) || {}, ++sitSeq, 7));
   on("pkprops:sitno", (raw) => { waitUntil = 0; const d = parse(raw) || {}; if (d.msg) notify(d.msg); });
-  on("pkprops:sitend", () => stand(false));
+  on("pkprops:sitend", () => { sitSeq++; stand(false); });
   on("resourceStop", (name) => {
     if (name !== RES) return;
     stand(false);

@@ -13,6 +13,8 @@ const path = require("path"), fs = require("fs"), vm = require("vm");
   ok("server: all default -> null (delete)", cleanWin({ x: null, y: null, w: null, h: null, zoom: 100, mini: false }) === null);
   ok("server: mini kept", cleanWin({ mini: true }).mini === true);
 
+  ok("server: dark kept", JSON.stringify(cleanWin({ zoom: 100, dark: true })) === JSON.stringify({ dark: true }) && cleanWin({ dark: "yes" }) === null);
+
   // ---- หน้า ----
   const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1600, height: 900 } });
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
@@ -69,6 +71,19 @@ const path = require("path"), fs = require("fs"), vm = require("vm");
   let r7 = await box();
   ok("old saved {x,y} still works", Math.abs(r7.x - 160) < 2 && Math.round(r7.w) === 900, JSON.stringify(r7));
   if (process.argv[2]) { await dispatchBoot({ x: 30, y: 10, w: 1000, h: 640, zoom: 100 }); await page.screenshot({ path: process.argv[2] }); }
+  // v1.16.0 โหมดมืด
+  const dark = () => page.evaluate(() => document.documentElement.dataset.dark === "1");
+  const bg = () => page.$eval(".main", (e) => getComputedStyle(e).backgroundImage + getComputedStyle(e).backgroundColor);
+  await dispatchBoot(null);
+  ok("dark: default is light", !(await dark())); const light = await bg();
+  await page.click("#btn-dark");
+  ok("dark: click turns on, colours change, saved", (await dark()) && (await bg()) !== light && (await last()).dark === true);
+  ok("dark: toggle does not move or pin the window", (await last()).x === null && !(await box()).cls.includes("custom"));
+  await page.click("#btn-zoom-out"); ok("dark: kept when zooming", (await last()).dark === true);
+  await page.click("#btn-center"); s = await last();
+  ok("dark: ⟲ resets size but keeps dark", (await dark()) && s.reset === true && s.dark === true);
+  await dispatchBoot({ dark: true }); ok("dark: restored on boot", await dark());
+  await page.click("#btn-dark"); ok("dark: click again = light", !(await dark()) && (await last()).dark === false);
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
 })();

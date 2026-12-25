@@ -115,6 +115,14 @@
   }
   function bind(k, fn) { const f = safe("key " + k, fn); try { Key.bind(k, "down", f); return true; } catch { try { Key.bind(k, f); return true; } catch { return false; } } }
 
+  // v1.6.19 ก่อนเดินไปพิธี: เลิกท่าและปล่อยตัวที่ตรึงอยู่ (ท่าจากเมนู /e หรือที่นั่งอื่น) ไม่งั้นตัวละครเดินไม่ออก
+  function freeBody() {
+    try { if (typeof LocalPlayer.getAnchor !== "function" || !LocalPlayer.getAnchor()) return; } catch { return; }
+    try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
+    try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
+    try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ }
+  }
+
   function start() {
     try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
     if (!bind("f", () => pressF("F"))) console.warn(`[${RES}] rites: bind F failed`);
@@ -122,7 +130,7 @@
     on("pkprops:rites", (raw) => { const d = parse(raw) || {}; const n0 = rites.length; rites = Array.isArray(d.list) ? d.list : [];
       if (mineId && (Date.now() - mineAt > 3000) && !rites.some((x) => x.id === mineId && x.busy)) mineId = ""; range = Number(d.range) || 200;
       if (d.look) { const f = Math.max(0, Math.min(100, Number(d.look.fade) || 0)) / 100; MAX_CM = (Number(d.look.riteM) || 30) * 100; FADE_CM = MAX_CM * f; SAY_CM = (Number(d.look.sayM) || 40) * 100; SAY_FADE = SAY_CM * f; } if (rites.length !== n0) console.log(`[${RES}] rites: ${rites.length} point(s)`); scan(); sync(); });
-    on("pkprops:ritego", (raw) => { const d = parse(raw) || {}; mineId = String(d.id || ""); mineAt = Date.now(); if (!d.here) notify(`🎩 ${d.name || ""} · กำลังเดินไปนั่ง`); });
+    on("pkprops:ritego", (raw) => { const d = parse(raw) || {}; mineId = String(d.id || ""); mineAt = Date.now(); if (!d.here) freeBody(); if (!d.here) notify(`🎩 ${d.name || ""} · กำลังเดินไปนั่ง`); });
     on("pkprops:riteend", () => { waitUntil = 0; mineId = ""; });
     on("pkprops:ritechoose", (raw) => { waitUntil = 0; console.log(`[${RES}] rites: choose house`); chooseOpen(parse(raw) || {}); });
     on("pkprops:ritemsg", (raw) => { const d = parse(raw) || {}; if (d.msg) notify(d.msg); });

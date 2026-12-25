@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.4.1";
+const VERSION = "0.4.2";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -196,7 +196,8 @@ function atPoint(p, which) { const d = distToPoint(p, which); return d === null 
 /** v0.3.0 วาร์ปผู้เล่นไปที่จุด (วิธีเดียวกับ sixski-admin) · คืน true ถ้าสำเร็จ */
 // v0.3.18 เอฟเฟกต์ตอนวาร์ปไปจุดเริ่มเดิน (ตัวเดียวกับตอนสวมหมวกใน Portkey_Props)
 const WARP_FX = "/Game/VFX/Particles/Magic/Apparition/P_Apparition_In.P_Apparition_In";
-const WARP_DELAY_MS = 1000;
+const WARP_DELAY_MS = 1000;      // วาร์ปถึงแล้ว พักก่อนเริ่มเดิน
+const WARP_MAX_MS = 12000;       // v0.4.2 ฉากโหลดช้า: รอวาร์ปถึงไม่เกินเท่านี้
 function playWarpFx(pos, tag) {
   if (!pos || typeof Fx === "undefined" || !Fx || typeof Fx.create !== "function") return;
   const key = `${RES}-warp-${tag}-${Date.now()}`;
@@ -206,9 +207,10 @@ function playWarpFx(pos, tag) {
   } catch (e) { console.warn(`[${RES}] เล่นเอฟเฟกต์วาร์ปไม่ได้: ${e && e.message}`); }
   setTimeout(() => { try { Fx.destroy(key); } catch { /* หมดเวลาเองแล้ว */ } }, 3500);
 }
+let teleportId = 0;   // เลขคำสั่งวาร์ปล่าสุด (เกมส่งกลับมาใน playerTeleportCompleted)
 function teleportTo(p, pt) {
   if (!pt) return false;
-  try { p.teleport(pt.x, pt.y, pt.z, { snapToGround: true }); return true; }
+  try { teleportId = Number(p.teleport(pt.x, pt.y, pt.z, { snapToGround: true })) || 0; return true; }
   catch { try { p.position = { x: pt.x, y: pt.y, z: pt.z }; return true; } catch { return false; } }
 }
 
@@ -692,13 +694,9 @@ function pump() {
     playWarpFx(posOf(p), "from");
     if (teleportTo(p, start)) {
       playWarpFx(start, "to");
-      ceremony = { player: p, stage: "turn", timer: null, walk: false, warping: true, until: Date.now() + WARP_DELAY_MS + 1000 };
-      ceremony.timer = setTimeout(() => {
-        if (!isCer(p) || !ceremony.warping) return;
-        clearCeremony();
-        if (!online.has(p) || !sessions.get(sk(p))) { pushQueue(); pump(); return; }
-        startTurn(p, sessions.get(sk(p)));
-      }, WARP_DELAY_MS);
+      // v0.4.2 รอเกมบอกว่าวาร์ปถึงจริงก่อนค่อยสั่งเดิน (เดิมรอ 1 วินาทีตายตัว ฉากโหลดช้ากว่านั้น = คำสั่งเดินถูกวาร์ปยกเลิก)
+      ceremony = { player: p, stage: "turn", timer: null, walk: false, warping: true, warpId: teleportId, until: Date.now() + WARP_MAX_MS + 1000 };
+      ceremony.timer = setTimeout(() => warpDone(p), WARP_MAX_MS);
       pushQueue();
       return;
     }
@@ -706,6 +704,20 @@ function pump() {
   }
   startTurn(p, s);
 }
+
+function warpDone(p) {
+  if (!isCer(p) || !ceremony.warping) return;
+  clearCeremony();
+  if (!online.has(p) || !sessions.get(sk(p))) { pushQueue(); pump(); return; }
+  startTurn(p, sessions.get(sk(p)));
+}
+Events.on("playerTeleportCompleted", (p, requestId) => {
+  if (!p || !isCer(p) || !ceremony.warping || ceremony.landed) return;
+  if (ceremony.warpId && Number(requestId) !== ceremony.warpId) return;
+  ceremony.landed = true;
+  clearTimeout(ceremony.timer);
+  ceremony.timer = setTimeout(() => warpDone(ceremony ? ceremony.player : p), WARP_DELAY_MS);
+});
 
 /** เริ่มเทิร์นของผู้เล่นที่ถึงคิว (หลังวาร์ปเสร็จ): ให้ Props พาไปนั่ง หรือเดินเอง/กดพร้อม */
 function startTurn(p, s) {
@@ -1654,6 +1666,7 @@ Events.onClient("dorm:gsign", (p) => groupSign(p));
 Events.onClient("dorm:gleave", (p) => groupLeave(p));
 Events.onClient("dorm:gvote", (p, raw) => groupVote(p, String(parse(raw).choice || "")));
 
+const WALK_TH = { blocked: "มีของขวางทาง", interrupted: "โดนขัด (ขี่ไม้กวาด ว่ายน้ำ ล้ม)", travel: "โดนวาร์ประหว่างเดิน", replaced: "ระบบอื่นสั่งเดินทับ", released: "ระบบอื่นสั่งหยุด", timeout: "เดินไม่ทันเวลา", expired: "เดินไม่ทันเวลา", nobody: "ตัวละครยังโหลดไม่เสร็จ" };
 // คำสั่งแชต /sorting: เปิดโต๊ะลงทะเบียน
 // /checkdormi: ตรวจสถานะของตัวเองในแชต (ไม่ต้องเปิดคอนโซลเซิร์ฟ)
 Events.on("chatCommand", (player, message, command) => {
@@ -1671,6 +1684,11 @@ Events.on("chatCommand", (player, message, command) => {
   if (house) why.push(`มีบ้านแล้ว (${HOUSE_TH[house] || house}) ต้องรีเซ็ตในหน้าแอดมินก่อน`);
   if (s && !(s.phase === "register" || s.phase === "closed")) why.push(`สถานะ ${s.phase} ยังไม่จบ`);
   if (BANK.categories.length === 0) why.push("ยังไม่มีคำถาม");
+  // v0.4.2 บอกว่าถึงคิวแล้วตัวละครจะไปเก้าอี้แบบไหน และครั้งล่าสุดเดินถึงไหม
+  const pr = propsHat();
+  say(player, `เก้าอี้หมวก: ${pr ? "เดินไปนั่งเอง" : pointOf("hat") ? "วาร์ปไปนั่ง ไม่เดิน (ยังไม่ได้ตั้งจุดพิธีหมวกคัดสรรในเมนูพร็อพ)" : "ยังไม่ได้ตั้ง"}`);
+  let w = null; try { w = pr && typeof pr.lastRiteWalk === "function" ? pr.lastRiteWalk() : null; } catch { /* Props รุ่นเก่า */ }
+  if (w) say(player, `เดินครั้งล่าสุด: ${w.name} ${w.warped ? "เดินไม่ถึง จึงวาร์ปไปให้" : "เดินถึงเก้าอี้"} · สั่งเดิน ${w.tries} ครั้ง${w.warped || w.tries > 1 ? ` · เหตุ ${WALK_TH[w.why] || w.why}` : ""}`);
   say(player, `ป้าย F: ${c.show ? "แสดงอยู่" : "ซ่อนอยู่"}${why.length ? " · เพราะ " + why.join(", ") : ""}`);
 });
 
