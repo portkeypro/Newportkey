@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mounts (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Mounts (ฝั่งผู้เล่น)  v1.2.1
 // เรียกขี่ / ลง ตามที่เซิร์ฟสั่ง · เข้าเขตห้ามขี่ = ลงเอง + ปิดวงล้อเครื่องมือ · ตอบ /checkmount
 // v1.2.0 Tab+1 หรือ /brooms = หน้าเลือกไม้กวาด / สัตว์ขี่ (ui/picker.html)
 // v1.1.0 กด Tab ค้าง = ช่องทรงเพชร · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (ระหว่างกด Tab เกมไม่เห็นปุ่ม 2 / 3 = ไม่ร่ายเวท)
@@ -139,9 +139,10 @@ function pickerOpen(tab) {
       picker = { id, ready: false, tab, data: null };
       Web.on(id, "mq:ready", () => { if (picker && picker.id === id) { picker.ready = true; pickerPush(); } });
       Web.on(id, "mq:close", () => { if (picker && picker.id === id) pickerClose(); });
-      Web.on(id, "mq:tab", (d) => { if (picker && picker.id === id && d && typeof d.tab === "string") picker.tab = d.tab; });
-      Web.on(id, "mq:fav", (d) => { if (d && d.itemId) Events.emitServer("pkmount:fav", { itemId: String(d.itemId), on: !!d.on }); });
-      Web.on(id, "mq:pick", (d) => {
+      Web.on(id, "mq:tab", (raw) => { const d = parse(raw); if (picker && picker.id === id && d && typeof d.tab === "string") picker.tab = d.tab; });
+      Web.on(id, "mq:fav", (raw) => { const d = parse(raw); if (d && d.itemId) Events.emitServer("pkmount:fav", { itemId: String(d.itemId), on: !!d.on }); });
+      Web.on(id, "mq:pick", (raw) => {
+        const d = parse(raw);
         if (!d || !d.itemId) return;
         pickerClose();
         const itemId = String(d.itemId);
