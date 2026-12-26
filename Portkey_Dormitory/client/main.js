@@ -2,6 +2,7 @@
 // Portkey_Dormitory (ฝั่งผู้เล่น)  v0.3.0
 // - แผงกลางจอ (รับเมาส์): โต๊ะลงทะเบียน · แบบทดสอบ · ถึงคิวของคุณ
 // - ป้ายลอย (ไม่รับเมาส์ เดินได้ตามปกติ): ลำดับคิว · คำพูดของหมวก · ประกาศบ้าน
+// - v0.5.0 นั่งเก้าอี้หมวก และเสียงหมวก (โหมดลากจัดตำแหน่งอยู่ใน client/gizmo.js)
 // - v0.3.0 overlay (ไม่รับเมาส์): ป้าย "F ลงทะเบียนคัดสรร" ที่จุดลงทะเบียน · ป้ายคิวเหนือหัวในระยะ
 // เครื่องผู้เล่นแค่แสดงผลและส่งปุ่มที่กด คะแนนและคำถามอยู่ที่เซิร์ฟ
 // =====================================================================
@@ -53,6 +54,7 @@ function hud(event, data) {
   if (hudId === null) {
     try { hudId = Web.createView(HUD_UI, { focus: false, zIndex: 125 }); }
     catch (e) { console.warn(`[${RES}] hud failed`, e); hudId = null; return; }
+    Web.on(hudId, "h:noaudio", () => Events.emitServer("dorm:noAudio", {}));
     Web.on(hudId, "h:ready", () => { hudReady = true; for (const [ev, d] of hudQueue.splice(0)) Web.emit(hudId, ev, d); });
   }
   if (hudReady) Web.emit(hudId, event, data || {}); else hudQueue.push([event, data || {}]);
@@ -69,25 +71,45 @@ Events.on("dorm:groupMsg", (raw) => { if (panelId !== null) panelShow("groupMsg"
 Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
 Events.on("dorm:left", () => { panelClose(); hud("h:queue", { off: true }); });
 Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
+// v0.5.0 เก้าอี้หมวก: ปล่อยตัว > (เซิร์ฟสั่งเดิน) > นั่ง > ลุก · ทำเองทั้งหมด ไม่ใช้จุดนั่งของ resource อื่น
 const SIT_CLIP = "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/Player/YF/SitChair/Idle/HU_YF_SitChair_Idle_anm.HU_YF_SitChair_Idle_anm";
-let seated = false;
-// เซิร์ฟสั่งให้ตัวละครไปนั่งที่เก้าอี้หมวก (วิธีเดียวกับ Portkey_character และ Portkey_Props)
+const SIT_TRIES = 7, SIT_RETRY_MS = 400;   // เพิ่งวาร์ปมา เกมยังไม่ให้นั่ง: ลองซ้ำ
+let seatAt = null;
+function bodyFree() {
+  let held = null; try { held = LocalPlayer.getAnchor(); } catch { held = null; }
+  if (!held) return;
+  try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
+  try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
+  try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ }
+}
+function seatSit(s, tries) {
+  if (seatAt !== s) return;
+  let ok = false;
+  try { ok = LocalPlayer.anchor({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, seated: true }) !== false; } catch (e) { console.warn(`[${RES}] นั่งเก้าอี้หมวกไม่ได้:`, e && e.message ? e.message : e); }
+  if (!ok) { if (tries > 1) setTimeout(() => seatSit(s, tries - 1), SIT_RETRY_MS); return; }   // นั่งไม่ได้จริงๆ: เซิร์ฟทำพิธีต่อเอง
+  try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
+  try { LocalPlayer.playClip(SIT_CLIP, { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
+  Events.emitServer("dorm:seated", {});
+}
+function seatStand() {
+  const s = seatAt; if (!s) return;
+  seatAt = null;
+  try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
+  const r = (s.yaw * Math.PI) / 180;
+  try { LocalPlayer.releaseAnchor({ x: s.x + Math.cos(r) * 70, y: s.y + Math.sin(r) * 70, z: s.z, yaw: s.yaw }); } catch { /* ไม่เป็นไร */ }
+}
+Events.on("dorm:free", () => { panelClose(); hud("h:queue", { pos: 0 }); seatAt = null; bodyFree(); });
 Events.on("dorm:seat", (raw) => {
   const s = parse(raw);
-  if (!s || !Number.isFinite(Number(s.x))) return;
-  try {
-    const ok = LocalPlayer.anchor({ x: s.x, y: s.y, z: s.z, yaw: s.yaw || 0, seated: true });
-    if (ok === false) return;
-    seated = true;
-    try { LocalPlayer.playClip(SIT_CLIP, { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
-    Events.emitServer("dorm:seated", {});
-  } catch (e) { console.warn(`[${RES}] นั่งเก้าอี้หมวกไม่ได้:`, e && e.message ? e.message : e); }
+  if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return;
+  seatAt = { x: s.x, y: s.y, z: s.z, yaw: Number(s.yaw) || 0 };
+  seatSit(seatAt, SIT_TRIES);
 });
-Events.on("dorm:walk", (raw) => {
-  const d = parse(raw);
-  if (d && d.off && seated) { seated = false; try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
-  panelClose(); hud("h:queue", { pos: 0 }); hud("h:walk", d);
-});
+Events.on("dorm:stand", () => { seatStand(); hud("h:quiet", {}); });
+Events.on("resourceStop", (name) => { if (name === RES) seatStand(); });
+// v0.5.0 เสียงหมวก: เก็บไฟล์ไว้ในหน้าป้ายลอย แล้วเล่นต่อกันตามที่เซิร์ฟสั่ง
+Events.on("dorm:clip", (raw) => hud("h:clip", parse(raw)));
+Events.on("dorm:say", (raw) => hud("h:say", parse(raw)));
 Events.on("dorm:hat", (raw) => { const d = parse(raw); if (d.mine) { panelClose(); hud("h:queue", { pos: 0 }); } hud("h:hat", d); });
 Events.on("dorm:announce", (raw) => hud("h:announce", parse(raw)));
 

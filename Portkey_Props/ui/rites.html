@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Portkey_Props rites</title>
-<!-- v1.6.0: ป้ายภาษาไทยลอยตรงจุดพิธี 🎩 + คำพูดหมวกคัดสรร (หน้าโปร่งใส ไม่รับเมาส์) -->
+<!-- v1.6.0: ป้ายภาษาไทยลอยตรงจุดพิธี 🎩 (หน้าโปร่งใส ไม่รับเมาส์) -->
 <style>
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; }
   body { font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; }
@@ -16,16 +16,6 @@
   .near .bx { border-width: 2px; border-color: #CECBF6; background: rgba(28, 22, 52, .94); }
   .near .t { color: #fff; } .near .f { display: block; }
   .busy .f { background: #A32D2D; } .busy .fk { display: none; } .mine .f { background: #534AB7; }
-  /* คำพูดหมวกคัดสรร */
-  .say .bub { position: relative; display: inline-block; max-width: 360px; white-space: normal; border-radius: 14px; padding: 8px 14px; background: rgba(48, 36, 22, .92); border: 1.5px solid #c9a46a; color: #fbeed3; font-size: 16px; font-weight: 600; line-height: 1.35; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
-  .say .bub::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -8px; border: 8px solid transparent; border-bottom: 0; border-top-color: #c9a46a; }
-  .say.pop .bub { animation: pop .35s ease-out; }
-  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  .say.h .bub { font-size: 26px; font-weight: 800; padding: 10px 20px; border-width: 2.5px; }
-  .say.Gryffindor .bub { background: rgba(116, 0, 1, .94); border-color: #d3a625; color: #ffe9a8; } .say.Gryffindor .bub::after { border-top-color: #d3a625; }
-  .say.Hufflepuff .bub { background: rgba(60, 46, 6, .94); border-color: #ecb939; color: #fff1b8; } .say.Hufflepuff .bub::after { border-top-color: #ecb939; }
-  .say.Ravenclaw .bub { background: rgba(14, 26, 64, .94); border-color: #946b2d; color: #d9e4ff; } .say.Ravenclaw .bub::after { border-top-color: #946b2d; }
-  .say.Slytherin .bub { background: rgba(26, 71, 42, .94); border-color: #aaaaaa; color: #e6f5ea; } .say.Slytherin .bub::after { border-top-color: #aaaaaa; }
 </style>
 </head>
 <body>
@@ -41,30 +31,20 @@
       if (!el) { el = document.createElement("div"); el.className = "lb"; el.style.opacity = "0"; document.body.appendChild(el); els[r.id] = el; }
       el.innerHTML = `<div class="bx"><div class="t">${esc(r.name || "🎩 นั่งเก้าอี้")}</div><div class="s">เดินไปนั่ง · รับหมวก</div><div class="f"><span class="fk">กด <b>F</b> </span><span class="fx">เริ่ม</span></div></div>`;
     }
-    for (const id of Object.keys(els)) if (!keep.has(id) && !els[id]._say) { els[id].remove(); delete els[id]; }
+    for (const id of Object.keys(els)) if (!keep.has(id)) { els[id].remove(); delete els[id]; }
   }
   function frame(list) {
     const W = window.innerWidth, H = window.innerHeight, seen = new Set();
     for (const f of Array.isArray(list) ? list : []) {
-      if (f.say) {
-        let el = els[f.id];
-        if (!el) { el = document.createElement("div"); el.className = "lb say"; el.innerHTML = `<div class="bub"></div>`; document.body.appendChild(el); els[f.id] = el; el._say = true; }
-        if (el._t !== f.text || el._h !== f.house) {
-          el._t = f.text; el._h = f.house;
-          el.className = "lb say" + (f.house ? " h " + f.house : "");
-          el.querySelector(".bub").textContent = f.text;
-          el.classList.remove("pop"); void el.offsetWidth; el.classList.add("pop");
-        }
-      }
       const el = els[f.id]; if (!el) continue; seen.add(f.id);
       el.classList.toggle("near", !!f.near); el.classList.toggle("busy", !!f.busy);
-      const fx = !el._say && el.querySelector(".fx"); if (fx) fx.textContent = f.busy === "mine" ? "คุณกำลังทำพิธีอยู่…" : f.busy ? "มีคนนั่งอยู่ รอสักครู่" : "เริ่ม";
+      const fx = el.querySelector(".fx"); if (fx) fx.textContent = f.busy === "mine" ? "คุณกำลังทำพิธีอยู่…" : f.busy ? "มีคนนั่งอยู่ รอสักครู่" : "เริ่ม";
       el.classList.toggle("mine", f.busy === "mine");
       const w = el.offsetWidth, h = el.offsetHeight;
       el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - h)}px) scale(${f.s})`;
       el.style.opacity = String(f.a);
     }
-    for (const id of Object.keys(els)) if (!seen.has(id)) { if (els[id]._say) { els[id].remove(); delete els[id]; } else els[id].style.opacity = "0"; }
+    for (const id of Object.keys(els)) if (!seen.has(id)) els[id].style.opacity = "0";
   }
   window.addEventListener("rites:defs", (e) => defs(parse(e.detail)));
   window.addEventListener("rites:frame", (e) => frame(parse(e.detail)));

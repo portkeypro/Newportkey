@@ -261,12 +261,16 @@
   }
 
   // ---------------- v1.5.0 🎩 จุดพิธี ----------------
-  const hatText = (h) => (!h || h.kind === "none" ? "ไม่มีหมวก" : h.kind === "sorting" ? "🎩 หมวกคัดสรร (เลือกบ้าน)" : h.kind === "gear" ? `ชุดเกม: ${h.gear || "(ยังไม่ใส่ GearID)"}` : (() => { const pr = ((X.rites && X.rites.presets) || []).find(([pp]) => pp === h.path); return pr ? pr[1] : `โมเดล: ${shortName(h.path)}`; })());
+  const hatText = (h) => (!h || h.kind === "none" ? "ไม่มีหมวก" : h.kind === "gear" ? `ชุดเกม: ${h.gear || "(ยังไม่ใส่ GearID)"}` : (() => { const pr = ((X.rites && X.rites.presets) || []).find(([pp]) => pp === h.path); return pr ? pr[1] : `โมเดล: ${shortName(h.path)}`; })());
   function ritesTab() {
     const R = X.rites;
     if (!R) return `<div class="empty">ต้องมีสิทธิ์ จัดการจุดพิธี</div>`;
     const warn = [!R.walk ? "เซิร์ฟนี้ไม่มีคำสั่งเดินอัตโนมัติ (moveTo) · จะวาร์ปไปนั่งแทน" : "", !R.cosmetic ? "เซิร์ฟนี้ไม่มีคำสั่งใส่ของบนหัว (setCosmetic) · หมวกจะไม่ขึ้น" : ""].filter(Boolean);
-    const rows = R.list.map((r) => `<div class="rw pp-row">
+    const rows = R.list.map((r) => r.moved ? `<div class="rw pp-row">
+        <span class="ic">🎩</span>
+        <div class="t"><div class="a">${esc(r.name)}</div><div class="b">หมวกคัดสรรย้ายไปตั้งที่หน้า คัดสรรบ้าน แล้ว · จุดนี้ไม่ทำงาน ลบได้</div></div>
+        <button class="btn sm d" data-pp="rdel" data-id="${esc(r.id)}">ลบ</button>
+      </div>` : `<div class="rw pp-row">
         <span class="ic">🎩</span>
         <div class="t"><div class="a">${esc(r.name)} <span class="pp-bp blue">นั่ง ${r.sitSec} วิ</span></div>
           <div class="b">${r.seat ? `💺 ${esc(r.seat.name)}${r.seat.d != null ? ` (ห่างจุด ${r.seat.d < 10 ? r.seat.d.toFixed(1) : Math.round(r.seat.d)} ม.)` : ""}` : `<span style="color:var(--tff9a8d, #ff9a8d)">ยังไม่ได้เลือกเก้าอี้</span>`} · ${esc(hatText(r.hat))}${r.d != null ? ` · ${r.d < 10 ? r.d.toFixed(1) : Math.round(r.d)} ม.` : " · คนละแผนที่"}${r.who ? ` · 🧍 ${esc(r.who)}` : ""}</div></div>
@@ -280,22 +284,7 @@
         ไปยืนตรงที่จะให้ผู้เล่นกด F แล้วกด ＋ · ระบบผูกเก้าอี้ที่ใกล้ที่สุดให้ก่อน (เก้าอี้ต้องมีจุดนั่งในแท็บ 💺)</div>
       <div class="pp-chips"><span class="pp-chip on" data-pp="radd">＋ จุดพิธีตรงที่ฉันยืน</span>${R.mine ? `<span class="pp-chip" data-pp="sstand">ลุก (เลิกลอง)</span>` : ""}</div>
       <div class="sec"><span class="grow">${R.list.length} จุด</span><button class="btn sm" data-pp="reload">↻</button></div>
-      ${rows || `<div class="empty">ยังไม่มีจุดพิธี</div>`}
-      ${housesHtml(R)}`;
-  }
-  // 🏠 บ้านของผู้เล่น (จากหมวกคัดสรร)
-  let houseQ = "";
-  function housesHtml(R) {
-    const T = R.houseTh || {}, list = (R.houses || []).filter((h) => !houseQ || String(h.name).toLowerCase().includes(houseQ.toLowerCase()));
-    const cnt = Object.entries(R.houseCount || {}).map(([h, n]) => `<span class="pp-bp">${esc((T[h] || [""])[0])} ${esc((T[h] || ["", h])[1])} ${n}</span>`).join(" ");
-    const rows = list.slice(0, 100).map((h) => `<div class="rw pp-row"><span class="ic">${esc((T[h.house] || ["🏠"])[0])}</span>
-        <div class="t"><div class="a">${esc(h.name)} ${h.on ? `<span class="pp-bp blue">ออนไลน์</span>` : ""}</div><div class="b">${esc((T[h.house] || ["", h.house])[1])} · ${h.at ? new Date(h.at).toLocaleDateString("th-TH") : ""}${h.by ? ` · โดย ${esc(h.by)}` : ""}</div></div>
-        <button class="btn sm" data-pp="hmove" data-acc="${esc(h.acc)}" data-n="${esc(h.name)}">ย้ายบ้าน</button>
-        <button class="btn sm d" data-pp="hreset" data-acc="${esc(h.acc)}" data-n="${esc(h.name)}">รีเซ็ต</button></div>`).join("");
-    return `<div class="sec h" style="margin-top:14px"><span class="grow">🏠 บ้านของผู้เล่น (คัดจากหมวกคัดสรร) · ${(R.houses || []).length} คน</span></div>
-      <div class="pp-chips">${cnt}</div>
-      <input class="in" id="pp-hq" placeholder="ค้นหาชื่อผู้เล่น" value="${esc(houseQ)}" style="margin:6px 0">
-      <div id="pp-hlist">${rows || `<div class="empty">ยังไม่มีใครถูกคัดบ้าน</div>`}</div>`;
+      ${rows || `<div class="empty">ยังไม่มีจุดพิธี</div>`}`;
   }
   function riteSheet(id) {
     const r = X.rites && X.rites.list.find((x) => x.id === id); if (!r) return;
@@ -305,8 +294,6 @@
       ${op("seat", "💺 เก้าอี้ที่จะเดินไปนั่ง", r.seat ? `${esc(r.seat.name)} · ท่า ${esc(poseTh(r.seat.pose))}` : "ยังไม่ได้เลือก")}
       ${op("sec", "⏱ เวลานั่ง", `${r.sitSec} วินาที แล้วลุกเอง`)}
       ${op("hat", "🎩 หมวก", esc(hatText(r.hat)))}
-      ${r.hat && r.hat.kind === "sorting" ? `${op("lines", "💬 คำพูดหมวก", `${r.customLines ? "แก้เองแล้ว" : "ชุดเริ่มต้น"} · ${r.lines.length} ประโยค + ประกาศบ้าน`)}
-        <div class="op" data-pick="sound"><div>🔊 เสียงตอนประกาศบ้าน<small style="display:block;color:var(--t8d8d94, #8d8d94)">เสียงของเกม (อาจเป็นดนตรีสั้น ๆ)</small></div>${SX.sw(r.sound, "")}</div>` : ""}
       ${op("here", "📍 ย้ายจุดกด F มาตรงที่ฉันยืน", "")}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
@@ -314,8 +301,6 @@
       if (v === "sec") { askNum("เวลานั่ง", r.sitSec, "วินาที", 3, 120, (n) => act("riteSet", { id, sitSec: Math.round(n) })); return false; }
       if (v === "here") { act("riteHere", { id }); return; }
       if (v === "hat") { hatSheet(id); return false; }
-      if (v === "lines") { linesSheet(id); return false; }
-      if (v === "sound") { act("riteSet", { id, sound: !r.sound }); r.sound = !r.sound; riteSheet(id); return false; }
       if (v === "seat") {
         const seats = X.rites.seats || [];
         if (!seats.length) { SX.toast("ไม่มีจุดนั่งในระยะ 40 ม. จากตัวคุณ · เพิ่มจุดนั่งในแท็บ 💺 ก่อน", false); return false; }
@@ -335,13 +320,12 @@
     const b = (v, l) => `<button class="btn" data-pick="${v}">${l}</button>`;
     const gear = R.gear && R.gear.list && R.gear.list.length ? `<div style="max-height:140px;overflow-y:auto">${R.gear.list.map((g) => pick("g:" + esc(g), esc(g), h.kind === "gear" && h.gear === g)).join("")}</div>` : "";
     SX.openSheet(`<h4 id="pp-hatsheet" data-id="${esc(id)}">🎩 หมวกของจุดนี้</h4><p>หมวกติดกับหัวตัวละคร ไม่ยุ่งกับกระเป๋าหรือชุดที่ใส่อยู่ · กด 🧪 ลองใส่ เพื่อดูบนตัวคุณ</p>
-      ${pick("sorting", "🎩 หมวกคัดสรร (Sorting Hat) · โมเดลจริงของเกม · ผู้เล่นเลือกบ้านก่อนนั่ง · หมวกพูด + ประกาศบ้าน", h.kind === "sorting")}
       ${R.presets.map(([pp, l], i) => pick("pre:" + i, esc(l), h.kind === "mesh" && h.path === pp)).join("")}
       ${pick("custom", `🧩 โมเดลอื่น (ใส่ path เอง)${h.kind === "mesh" && !R.presets.some(([pp]) => pp === h.path) ? ` <small style="color:var(--t8d8d94, #8d8d94)">${esc(shortName(h.path))}</small>` : ""}`, h.kind === "mesh" && !R.presets.some(([pp]) => pp === h.path))}
       ${pick("gear", `👒 หมวกของชุดในเกม (GearID)${h.kind === "gear" && h.gear ? ` <small style="color:var(--t8d8d94, #8d8d94)">${esc(h.gear)}</small>` : ""}`, h.kind === "gear")}
       ${pick("gearlist", "📥 ดึงรายชื่อหมวกที่ตัวฉันใส่ได้ (จากเกม)", false)}${gear}
       ${pick("none", "🚫 ไม่มีหมวก (เดินไปนั่งอย่างเดียว)", h.kind === "none")}
-      ${h.kind === "mesh" || h.kind === "sorting" ? `<h4 style="margin-top:12px">ตำแหน่งหมวกบนหัว <small style="color:var(--t8d8d94, #8d8d94)">หน้า ${h.ox} · ข้าง ${h.oy} · สูง ${h.oz} ซม.</small></h4>
+      ${h.kind === "mesh" ? `<h4 style="margin-top:12px">ตำแหน่งหมวกบนหัว <small style="color:var(--t8d8d94, #8d8d94)">หน้า ${h.ox} · ข้าง ${h.oy} · สูง ${h.oz} ซม.</small></h4>
         <div class="pp-chips">${[1, 2, 5, 10].map((n) => `<span class="pp-chip${hatStep === n ? " on" : ""}" data-pick="st:${n}">${n} ซม.</span>`).join("")}</div>
         <div class="pp-pad">${b("z:1", "⤒ สูงขึ้น")}${b("z:-1", "⤓ ต่ำลง")}${b("x:1", "⬆ หน้า")}${b("x:-1", "⬇ หลัง")}${b("y:-1", "⬅ ซ้าย")}${b("y:1", "ขวา ➡")}</div>
         <h4 style="margin-top:12px">หมุน / ขนาด <small style="color:var(--t8d8d94, #8d8d94)">ก้มเงย ${h.pitch || 0}° · หมุน ${h.yaw || 0}° · ตะแคง ${h.roll || 0}° · ขนาด ×${h.scale || 1}</small></h4>
@@ -354,7 +338,6 @@
       const setHat = (hat) => { act("riteSet", { id, hat }); setTimeout(() => hatSheet(id), 350); };
       if (v.startsWith("pre:")) { setHat({ kind: "mesh", path: R.presets[Number(v.slice(4))][0] }); return false; }
       if (v === "none") { setHat({ kind: "none" }); return false; }
-      if (v === "sorting") { setHat({ kind: "sorting" }); return false; }
       if (v === "custom") { SX.askText("โมเดลหมวก (path)", "เช่น /Game/.../SM_Name.SM_Name (ต้องเป็นโมเดลชิ้นเดียว SM_)", "/Game/...", (t) => { if (!/^\/Game\/.+\..+$/.test(t)) { SX.toast("path ต้องเป็นแบบ /Game/.../SM_Name.SM_Name", false); return false; } setHat({ kind: "mesh", path: t }); }, { value: h.kind === "mesh" ? h.path : "", max: 300, ok: "ใช้โมเดลนี้" }); return false; }
       if (v === "gear") { SX.askText("GearID ของหมวก", "รหัสชุดของเกม (กด 📥 ดึงรายชื่อ เพื่อดูของที่ตัวคุณมี)", "GearID", (t) => { if (!t) return false; setHat({ kind: "gear", gear: t }); }, { value: h.gear || "", max: 96, ok: "ใช้หมวกนี้" }); return false; }
       if (v.startsWith("g:")) { setHat({ kind: "gear", gear: v.slice(2) }); return false; }
@@ -369,36 +352,6 @@
       if (k === "sc") { const sc = Math.round(Math.min(3, Math.max(0.2, (h.scale || 1) + Number(n) * 0.1)) * 100) / 100; act("riteSet", { id, hat: { scale: sc } }); act("riteHatTry", { id }); hatAgain(id); return false; }
       if (v === "rot0") { act("riteSet", { id, hat: { pitch: 0, yaw: 0, roll: 0, scale: 1 } }); act("riteHatTry", { id }); hatAgain(id); return false; }
       if (k === "x" || k === "y" || k === "z") { const o = { ox: h.ox, oy: h.oy, oz: h.oz }; o["o" + k] = Math.round((o["o" + k] + m) * 10) / 10; act("riteSet", { id, hat: o }); act("riteHatTry", { id }); hatAgain(id); return false; }
-      return false;
-    });
-  }
-
-  // 💬 คำพูดหมวกคัดสรร: แก้ทีละประโยค · ประกาศของแต่ละบ้าน · คืนค่าเริ่มต้น
-  function linesSheet(id) {
-    const r = X.rites && X.rites.list.find((x) => x.id === id); if (!r) return;
-    const R = X.rites, T = R.houseTh || {};
-    const lines = r.lines.slice(), hl = { ...r.houseLines };
-    const saveLines = (a) => { act("riteSet", { id, lines: a }); r.lines = a; r.customLines = true; };
-    const saveHL = (o) => { act("riteSet", { id, houseLines: o }); r.houseLines = o; };
-    SX.openSheet(`<h4 id="pp-linesheet">💬 คำพูดหมวกคัดสรร</h4><p>หมวกพูดทีละประโยคระหว่างนั่ง แล้วประกาศบ้านก่อนลุก 3 วิ · เวลานั่งสั้นเกินไป หมวกจะข้ามประโยคแรก ๆ (ประโยคละ ≥ 1.5 วิ)</p>
-      ${lines.map((t, i) => `<div class="op" data-pick="e:${i}"><div>${i + 1}. ${esc(t)}</div><span class="ch">✎</span></div>`).join("")}
-      ${lines.length < 8 ? `<div class="op" data-pick="add"><div>＋ เพิ่มประโยค</div></div>` : ""}
-      <h4 style="margin-top:12px">ประโยคประกาศบ้าน</h4>
-      ${Object.keys(T).map((h) => `<div class="op" data-pick="h:${h}"><div>${esc(T[h][0])} ${esc(T[h][1])}<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(hl[h] || "")}</small></div><span class="ch">✎</span></div>`).join("")}
-      <div class="ba"><button class="btn" data-pick="reset">↺ คืนค่าชุดเริ่มต้น</button><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
-      if (v == null) return false;
-      if (v === "add") { SX.askText("เพิ่มประโยค", "ไม่เกิน 80 ตัวอักษร", "", (t) => { if (!t) return false; saveLines(lines.concat(t)); setTimeout(() => linesSheet(id), 50); }, { max: 80, ok: "เพิ่ม" }); return false; }
-      if (v.startsWith("e:")) {
-        const i = Number(v.slice(2));
-        SX.askText(`ประโยคที่ ${i + 1}`, "เว้นว่าง = ลบประโยคนี้", "", (t) => { const a = lines.slice(); if (t) a[i] = t; else a.splice(i, 1); if (!a.length) { SX.toast("ต้องมีอย่างน้อย 1 ประโยค", false); return false; } saveLines(a); setTimeout(() => linesSheet(id), 50); }, { value: lines[i], max: 80, ok: "บันทึก" });
-        return false;
-      }
-      if (v.startsWith("h:")) {
-        const h = v.slice(2);
-        SX.askText(`ประกาศบ้าน ${(T[h] || ["", h])[1]}`, "ขึ้นตัวใหญ่สีประจำบ้าน · ไม่เกิน 60 ตัวอักษร", "", (t) => { if (!t) return false; saveHL({ ...hl, [h]: t }); setTimeout(() => linesSheet(id), 50); }, { value: hl[h] || "", max: 60, ok: "บันทึก" });
-        return false;
-      }
-      if (v === "reset") { act("riteSet", { id, lines: null, houseLines: null }); r.lines = R.defLines.slice(); r.houseLines = { ...R.defHouseLines }; r.customLines = false; linesSheet(id); return false; }
       return false;
     });
   }
@@ -447,10 +400,10 @@
       ${r('data-pp="set" data-v="seatRange"', "📡", "ระยะขึ้น \"กด E นั่ง\"", "เข้าใกล้จุดนั่งเท่านี้", `${s.seatRangeCm || 150} ซม.`)}
       ${r('data-pp="set" data-v="seatFade"', "⏳", "แถบท่านั่งจางหายหลัง", "นั่ง / เปลี่ยนท่าแล้วแถบ ← → E ลุก จางหายเมื่อครบเวลา · 0 = โชว์ตลอด", s.seatBarFadeSec === 0 ? "โชว์ตลอด" : `${s.seatBarFadeSec == null ? 5 : s.seatBarFadeSec} วิ`)}
       ${r('data-pp="set" data-v="riteRange"', "🎩", "ระยะกด F ที่จุดพิธี", "เข้าใกล้จุดพิธีเท่านี้ถึงกด F ได้", `${s.riteRangeCm || 200} ซม.`)}
-      ${SX.row("", `<span class="ic">📝</span>`, "log จุดพิธี / หมวกคัดสรร", "เขียนทุกขั้นลง console เซิร์ฟ (ไว้หาสาเหตุ) · ทดสอบหมวก: พิมพ์ /hattest", SX.sw(s.riteDebug !== false, 'data-pp="sw" data-v="riteDebug"'), false)}
+      ${SX.row("", `<span class="ic">📝</span>`, "log จุดพิธี", "เขียนทุกขั้นลง console เซิร์ฟ (ไว้หาสาเหตุ)", SX.sw(s.riteDebug !== false, 'data-pp="sw" data-v="riteDebug"'), false)}
       <div class="sec h">👁 ระยะมองเห็นป้าย (ทุกระบบ · มีผลทันที)</div>
       ${(() => { const L = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50, ...(s.labels || {}) }; const m = (v) => (v == null ? "ค่าเดิม (หน้าสัตว์เลี้ยง)" : `${v} ม.`);
-        return [["rite", "🎩", "ป้ายจุดพิธี", "Portkey_Props"], ["say", "💬", "คำพูดหมวกคัดสรร / ประกาศบ้าน", "Portkey_Props"], ["npc", "🏡", "ป้ายบนหัว NPC ฟาร์ม", "sixski-pets v1.3.2+"], ["pet", "🐾", "การ์ดสถานะบนหัวสัตว์", "sixski-pets v1.3.2+"], ["shop", "🏪", "ป้ายร้านค้า NPC กระเป๋า", "Portkey_Bag v1.4.1+"], ["dun", "⚔️", "ป้ายทางเข้า / บอส ดันเจียน", "sixski-dungeon v1.0.0+"], ["warp", "🌀", "ป้ายสถานีวาร์ป", "sixski-warp v1.0.0+"]]
+        return [["rite", "🎩", "ป้ายจุดพิธี", "Portkey_Props"], ["npc", "🏡", "ป้ายบนหัว NPC ฟาร์ม", "sixski-pets v1.3.2+"], ["pet", "🐾", "การ์ดสถานะบนหัวสัตว์", "sixski-pets v1.3.2+"], ["shop", "🏪", "ป้ายร้านค้า NPC กระเป๋า", "Portkey_Bag v1.4.1+"], ["dun", "⚔️", "ป้ายทางเข้า / บอส ดันเจียน", "sixski-dungeon v1.0.0+"], ["warp", "🌀", "ป้ายสถานีวาร์ป", "sixski-warp v1.0.0+"]]
           .map(([k, ic, a2, b2]) => r(`data-pp="set" data-v="lb:${k}"`, ic, a2, b2, m(L[k]))).join("")
           + r('data-pp="set" data-v="lbfade"', "🌫️", "ระยะเริ่มจาง (ทุกป้าย)", "% ของระยะเห็น · 100% = ไม่จาง หายทันทีที่สุดระยะ", `${L.fade}%`)
           + r('data-pp="set" data-v="lball"', "🟰", "ใช้ระยะเดียวกันทุกป้าย", "ใส่ตัวเลขครั้งเดียว ใช้กับทุกป้าย", ""); })()}
@@ -571,8 +524,6 @@
     if (a === "rtry") { act("riteTry", { id: d.id }); return true; }
     if (a === "redit") { riteSheet(d.id); return true; }
     if (a === "rgoto") { act("riteGoto", { id: d.id }); return true; }
-    if (a === "hreset") { SX.askText("รีเซ็ตบ้าน", `ให้ ${d.n} กลับไปไม่มีบ้าน (คัดใหม่ได้ที่จุดพิธี)?`, null, () => act("houseReset", { acc: d.acc }), { ok: "รีเซ็ต", danger: true }); return true; }
-    if (a === "hmove") { const T = (X.rites && X.rites.houseTh) || {}; SX.pickList(`ย้ายบ้านของ ${d.n}`, Object.keys(T).map((h) => [h, `${T[h][0]} ${T[h][1]}`]), "", (h) => act("houseSet", { acc: d.acc, house: h })); return true; }
     if (a === "rdel") { SX.askText("ลบจุดพิธี", "ลบจุดนี้? (เก้าอี้และจุดนั่งยังอยู่)", null, () => act("riteDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     if (a === "sw") { save({ [d.v]: !el.classList.contains("on") }); return true; }
     return true;
@@ -587,7 +538,6 @@
       qTimer = setTimeout(() => (was !== searching() ? SX.renderAll() : refreshGrid()), 180);
       return true;
     }
-    if (el.id === "pp-hq") { houseQ = el.value; const box = document.getElementById("pp-hlist"); if (box && X.rites) { const tmp = document.createElement("div"); tmp.innerHTML = housesHtml(X.rites); const nl = tmp.querySelector("#pp-hlist"); if (nl) box.innerHTML = nl.innerHTML; } return true; }
     if (el.id === "pp-lq") { listQ = el.value; clearTimeout(lqTimer); lqTimer = setTimeout(() => SX.get(ID), 300); return true; }
     return false;
   }

@@ -19,7 +19,7 @@ function load(players) {
     { id: "s1", propId: "", group: "bench", pose: "", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" },
     { id: "s2", propId: "", group: "bench", pose: "", x: 5000, y: 0, z: 0, yaw: 0, areaId: "Overland" }] }));
   fs.writeFileSync(path.join(data, "rites.json"), JSON.stringify({ list: [
-    { id: "r1", name: "หมวก", x: 300, y: 0, z: 0, areaId: "Overland", seatId: "s1", sitSec: 10, hat: { kind: "sorting" } }] }));
+    { id: "r1", name: "หมวก", x: 300, y: 0, z: 0, areaId: "Overland", seatId: "s1", sitSec: 10, hat: { kind: "none" } }, { id: "old", name: "หมวกเก่า", x: 4900, y: 0, z: 0, areaId: "Overland", seatId: "s2", sitSec: 10, hat: { kind: "sorting" } }] }));
   let now = 0, seq = 0; const timers = new Map();
   const on = {}, onClient = {}, exported = {};
   const ctx = {
@@ -39,14 +39,16 @@ function load(players) {
   return { api: exported.api, onClient, tick, fire };
 }
 function player(id, x = 1500) {
-  const p = { id, nickname: "p" + id, accountId: "a" + id, position: { x, y: 0, z: 95 }, moves: [], warps: [], sent: [], canMove: true,
+  const p = { id, nickname: "p" + id, accountId: "a" + id, position: { x, y: 0, z: 95 }, moves: [], warps: [], sent: [], data: [], canMove: true,
     location() { return { areaId: "Overland", position: p.position }; },
     moveTo(mx, my, mz, o) { if (!p.canMove) return false; p.moves.push(o); p.dest = { x: mx, y: my, z: mz }; return true; },
     stopMoving() { return true; }, teleport(tx, ty, tz) { p.warps.push(tx); return 1; },
-    emit(e, d) { p.sent.push(e); }, sendChat() {} };
+    emit(e, d) { p.sent.push(e); p.data.push([e, d]); }, sendChat() {} };
   return p;
 }
-const start = (sv, p, ends = []) => { const e = sv.api.startRite(p, { house: "Ravenclaw", silent: true, onEnd: (w) => ends.push(w) }); assert.equal(e, null); return ends; };
+const send = (sv, p, id = "r1") => sv.onClient["pkprops:rite"](p, { id });
+const start = (sv, p) => { const at = p.position; p.position = { x: 300, y: 0, z: 95 }; send(sv, p); p.position = at; };
+const ended = (p) => p.sent.includes("pkprops:riteend");
 const sat = (p) => p.sent.includes("pkprops:sitok");
 const OWN = "Portkey_Props";
 
@@ -55,7 +57,6 @@ test("เดินถึง: นั่งโดยไม่วาร์ป", () 
   assert.equal(p.moves.length, 1); assert.equal(sat(p), false);
   p.position = p.dest; sv.fire("playerMoveEnded", p, OWN, "arrived");
   assert.equal(sat(p), true); assert.equal(p.warps.length, 0);
-  assert.equal(sv.api.lastRiteWalk().warped, false);
 });
 test("วาร์ปที่มาช้าขัดการเดิน (travel): เดินใหม่ ไม่กระโดดไปนั่งทันที", () => {
   const p = player(1), sv = load([p]); start(sv, p);
@@ -72,22 +73,28 @@ test("ติดของขวาง 2 ครั้ง: วาร์ปไปแ
   const p = player(1, 6000), sv = load([p]); start(sv, p);
   sv.fire("playerMoveEnded", p, OWN, "blocked"); sv.tick(1000); sv.fire("playerMoveEnded", p, OWN, "blocked");
   assert.equal(p.warps.length, 1); assert.equal(sat(p), false); sv.tick(1200); assert.equal(sat(p), true);
-  assert.equal(sv.api.lastRiteWalk().why, "blocked");
 });
 test("การเดินของระบบอื่นไม่เกี่ยว · ตายระหว่างเดิน = จบแบบไม่สำเร็จ", () => {
-  const p = player(1), sv = load([p]), ends = start(sv, p);
-  sv.fire("playerMoveEnded", p, "other", "arrived"); assert.equal(sat(p), false); assert.equal(ends.length, 0);
-  sv.fire("playerMoveEnded", p, OWN, "died"); assert.deepEqual(ends, ["fail"]);
+  const p = player(1), sv = load([p]); start(sv, p);
+  sv.fire("playerMoveEnded", p, "other", "arrived"); assert.equal(sat(p), false); assert.equal(ended(p), false);
+  sv.fire("playerMoveEnded", p, OWN, "died"); assert.equal(ended(p), true);
 });
-test("ถึงคิวตอนนั่งเก้าอี้อื่นอยู่: ลุกแล้วเดิน", () => {
-  const p = player(1, 5000), sv = load([p]);
-  sv.onClient["pkprops:sit"](p, { id: "s2" }); assert.equal(sat(p), true); p.sent.length = 0;
-  start(sv, p); assert.ok(p.sent.includes("pkprops:sitend")); assert.equal(p.moves.length, 0);
-  sv.tick(700); assert.equal(p.moves.length, 1);
+test("จุดพิธีหมวกคัดสรรเก่า: ไม่ส่งให้ผู้เล่น กด F ไม่ทำงาน และเก้าอี้นั่งด้วย E ได้", () => {
+  const p = player(1, 4900), sv = load([p]);
+  send(sv, p, "old"); assert.equal(p.moves.length, 0); assert.equal(sat(p), false);
+  sv.onClient["pkprops:ritesHello"](p, "{}");
+  const d = p.data.filter(([e]) => e === "pkprops:rites").pop()[1], list = (typeof d === "string" ? JSON.parse(d) : d).list;
+  assert.deepEqual([...list.map((r) => r.id)], ["r1"]);
+  sv.onClient["pkprops:sit"](p, { id: "s2" }); assert.equal(sat(p), true);
+});
+test("api ไม่มีเรื่องบ้านและหมวกคัดสรรแล้ว", () => {
+  const sv = load([]);
+  for (const k of ["houseOf", "setHouse", "clearHouse", "hatRite", "startRite", "stopRite"]) assert.equal(sv.api[k], undefined);
+  assert.equal(typeof sv.api.labelRanges, "function");
 });
 test("ออกเกมระหว่างเดิน (playerDisconnected): เก้าอี้ว่างให้คนถัดไป", () => {
-  const p = player(1), q = player(2), sv = load([p, q]), ends = start(sv, p);
-  sv.fire("playerDisconnected", p); assert.deepEqual(ends, ["fail"]); start(sv, q); assert.equal(q.moves.length, 1);
+  const p = player(1), q = player(2), sv = load([p, q]); start(sv, p);
+  sv.fire("playerDisconnected", p); start(sv, q); assert.equal(q.moves.length, 1);
 });
 test("เดินไม่ถึงไม่รู้จบไม่ได้: โดนขัดซ้ำครบแล้วต้องได้นั่ง", () => {
   const p = player(1), sv = load([p]); start(sv, p);

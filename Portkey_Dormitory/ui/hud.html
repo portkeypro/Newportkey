@@ -11,10 +11,6 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 #queue.on{display:flex}
 #queue small{font-size:14px;color:#b9b29d}
 #queue b{font-size:22px;color:#e0b04f}
-#walk{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:2px;padding:12px 26px;border:1px solid #e0b04f;border-radius:14px;background:rgba(15,20,36,.9);text-align:center}
-#walk.on{display:flex}
-#walk small{font-size:14px;color:#b9b29d}
-#walk b{font-size:22px;color:#e0b04f}
 #center{position:fixed;left:50%;top:16%;transform:translateX(-50%);width:820px;max-width:calc(100vw - 32px);display:none;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:26px 32px;border:1px solid #5a4a22;border-radius:18px;background:rgba(15,20,36,.9);box-shadow:0 24px 60px rgba(0,0,0,.55)}
 #center.on{display:flex}
 #who{font-size:15px;font-weight:600;color:#e0b04f}
@@ -46,7 +42,6 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 </head>
 <body>
 <div id="queue"><small>คิวพิธีสวมหมวก</small><b id="q-pos"></b><small id="q-size"></small></div>
-<div id="walk"><small>ถึงคิวของคุณแล้ว</small><b>เดินไปที่หมวกคัดสรร</b><small id="w-info"></small></div>
 <div id="center"><div id="who"></div><div id="speech"></div><div id="house"></div></div>
 <div id="scroll"><img class="paper" src="img/scroll/paper.webp" alt=""><img class="l" src="img/scroll/roll-left.webp" alt=""><img class="r" src="img/scroll/roll-right.webp" alt="">
   <div id="s-txt"><div id="s-top">ยินดีต้อนรับเข้าสู่บ้าน</div><div id="s-house"></div><div id="s-name"></div></div></div>
@@ -68,21 +63,47 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     $("q-pos").textContent = `ลำดับที่ ${pos}`;
     $("q-size").textContent = d.size ? `จากทั้งหมด ${d.size} คน` : "";
   });
-  on("h:walk", (d) => {
-    $("walk").classList.toggle("on", !d.off);
-    const dist = d.dist == null ? "" : `อีก ${d.dist} ม.`;
-    const sec = d.sec == null ? "" : `เหลือเวลา ${d.sec} วินาที`;
-    $("w-info").textContent = [dist, sec].filter(Boolean).join(" · ");
-  });
   on("h:hat", (d) => {
-    $("walk").classList.remove("on");
     clearTimeout(hide);
     $("who").textContent = d.mine ? "หมวกคัดสรรกำลังพิจารณาคุณ" : `หมวกคัดสรรกำลังพิจารณา ${d.name || ""}`;
     $("speech").textContent = d.speech || "";
     $("house").classList.remove("on");
     $("center").classList.add("on");
-    hide = setTimeout(() => $("center").classList.remove("on"), 30000);   // กันค้าง ถ้าประกาศไม่มา
+    hide = setTimeout(() => $("center").classList.remove("on"), 60000);   // กันค้าง ถ้าประกาศไม่มา
   });
+  // ---------- v0.5.0 เสียงหมวก: เล่นต่อกันทีละท่อน ตัวหนังสือขึ้นตรงกับเสียง ----------
+  const clips = new Map();            // รหัสไฟล์ -> ที่อยู่ในหน้านี้
+  const sayQ = []; let sayNow = null, sayRun = 0, toldBad = false;
+  on("h:clip", (d) => {
+    if (!d.ver || !d.b64 || clips.has(d.ver)) return;
+    try { const b = atob(d.b64), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); clips.set(d.ver, URL.createObjectURL(new Blob([a], { type: "audio/mpeg" }))); } catch (e) { console.warn("clip", e); }
+  });
+  function quiet() { sayRun++; sayQ.length = 0; if (sayNow) { try { sayNow.pause(); } catch { /* หยุดแล้ว */ } } sayNow = null; }
+  /** เล่น 1 ท่อน แล้วเรียก done ครั้งเดียว (จบเสียง หรือเล่นไม่ได้ก็รอเท่าความยาวเสียง) */
+  function playOne(x, vol, done) {
+    const run = sayRun, sec = (Number(x.sec) || 1) * 1000; let over = false, bad = false;
+    const end = () => { if (over) return; over = true; clearTimeout(t); if (run === sayRun) done(); };
+    let t = setTimeout(end, sec + 1500);
+    const fail = () => { if (over || bad) return; bad = true; if (!toldBad) { toldBad = true; send("h:noaudio"); } clearTimeout(t); t = setTimeout(end, sec); };
+    const url = clips.get(x.ver); if (!url) { fail(); return; }
+    const a = sayNow = new Audio(url); a.volume = vol; a.onended = end; a.onerror = fail;
+    const pr = a.play(); if (pr && pr.catch) pr.catch(fail);
+  }
+  function sayNext() {
+    const d = sayQ[0]; if (!d) { sayNow = null; return; }
+    if (!d.segs.length) { sayQ.shift(); sayNext(); return; }
+    const x = d.segs.shift(), run = sayRun;
+    if (d.show && d.house) { const h = $("house"); h.textContent = x.text; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on"); $("center").classList.add("on"); }
+    else if (d.show) { $("speech").textContent += x.text; $("center").classList.add("on"); }
+    playOne(x, d.vol, () => setTimeout(() => { if (run === sayRun) sayNext(); }, d.segs.length ? d.gapMs : 0));
+  }
+  on("h:say", (d) => {
+    if (!Array.isArray(d.segs) || !d.segs.length) return;
+    if (d.cut) quiet();
+    sayQ.push({ segs: d.segs.slice(), show: !!d.show, house: d.house || "", gapMs: Number(d.gapMs) || 0, vol: Math.max(0, Math.min(1, Number(d.vol))) });
+    if (sayQ.length === 1) sayNext();
+  });
+  on("h:quiet", () => { quiet(); clearTimeout(hide); $("center").classList.remove("on"); });
   // ---------- v0.3.37 ม้วนกระดาษประกาศบ้าน ----------
   const INK = { Gryffindor: "#8e1b1b", Slytherin: "#1f5e3a", Ravenclaw: "#1e3f7a", Hufflepuff: "#8a6200" };
   const PW = 1150, sc = $("scroll"), sp = sc.querySelector(".paper"), sl = sc.querySelector(".l"), sr = sc.querySelector(".r"), st = $("s-txt");

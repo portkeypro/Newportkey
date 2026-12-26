@@ -87,26 +87,16 @@ test("เข้าเกมใหม่ด้วยตัวละครเด�
   assert.ok(mine, "ป้ายของตัวเองต้องติดธง me");
 });
 
-test("ถึงคิวแบบ Props: ส่งบ้านให้ Props ได้ (0.3.35 พังตรงนี้ ทำให้พิธีค้าง)", () => {
-  const got = [];
-  const props = { hatRite: () => ({ id: "r1" }), startRite: (p, o) => { got.push(o.house); return null; }, stopRite() {} };
-  const sv = boot(props);
-  const A = player(1, "anna");
-  join(sv, A); register(sv, A);
-  assert.equal(got.length, 1);
-  assert.ok(got[0]);
-});
-
-test("แอดมินเอาคนที่ Props พาไปนั่งเก้าอี้ออกได้ และสั่ง Props เลิกพิธี", () => {
-  const stopped = [];
-  const props = { hatRite: () => ({ id: "r1" }), startRite: () => null, stopRite: (p) => stopped.push(p) };
-  const sv = boot(props);
+test("แอดมินเอาคนที่กำลังเดินไปเก้าอี้หมวกออกได้: ลุก ถอดหมวก และคิวถัดไปได้ขึ้น", () => {
+  const sv = boot();
+  sv.m._cfg().points = { register: null, start: null, hat: { x: 500, y: 0, z: 95, yaw: 0, areaId: "" } };
   const A = player(1, "anna"), B = player(2, "ben");
   join(sv, A); join(sv, B);
   register(sv, A); register(sv, B);
-  assert.equal(sv.m._ceremony().props, true);
+  assert.equal(sv.m._ceremony().chair, true);
+  assert.ok(A.last("dorm:free"));
   assert.equal(sv.m.leaveQueue(A, true), true);
-  assert.deepEqual(stopped, [A]);
+  assert.ok(A.last("dorm:stand"));
   assert.equal(sv.m._ceremony().player, B);
 });
 
