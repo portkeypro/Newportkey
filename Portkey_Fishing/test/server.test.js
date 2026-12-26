@@ -138,7 +138,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.13.1 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.14.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -396,7 +396,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.13.1"));
+  assert.ok(t.includes("Portkey_Fishing v1.14.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1392,6 +1392,27 @@ test("v1.13 config file: bad water/sound values are cleaned", () => {
   const tm = w.page().state(adm).timing;
   assert.strictEqual(tm.water.amp, 20); assert.strictEqual(tm.water.speed, 100);
   assert.strictEqual(tm.sounds.win.file, "sparkle.mp3"); assert.ok(!("bogus" in tm.sounds));
+});
+
+test("v1.14 tab 🧪: FishLab page state comes in, lab actions are passed on; lab-only rank sees only the tab", () => {
+  const calls = [];
+  const LAB = { labPage: { show: (p) => p.accountId === "adm" || p.accountId === "lab", state: () => ({ version: "1.5.0", cfg: { model: "A" } }), act: (p, t, d) => { calls.push([p.accountId, t, d]); return { ok: true }; } } };
+  const w = makeWorld(withSpot(tmp()), { perms: ADMIN_PERMS, apis: { Portkey_FishLab: LAB } });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin")), lab = w.addPlayer(makePlayer(2, "lab", "Lab")), nobody = w.addPlayer(makePlayer(3, "x", "X"));
+  const pg = w.page();
+  assert.strictEqual(w.api().labTab, true, "FishLab sees the tab flag");
+  assert.strictEqual(pg.state(adm).lab.version, "1.5.0"); assert.strictEqual(pg.state(adm).fishOk, true);
+  assert.strictEqual(pg.show(lab), true, "lab-only rank sees the page"); assert.strictEqual(pg.state(lab).fishOk, false);
+  assert.strictEqual(pg.show(nobody), false); assert.strictEqual(pg.state(nobody).lab, null);
+  assert.strictEqual(pg.act(lab, "lab", { t: "snd", d: { k: "start", file: "water.mp3" } }).ok, true);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(calls[0])), ["lab", "snd", { k: "start", file: "water.mp3" }]);
+  assert.ok(pg.act(lab, "timing", { waitMax: 25 }).error, "lab-only rank cannot change fishing");
+});
+test("v1.14 no FishLab: no tab, fishing page as before", () => {
+  const w = makeWorld(withSpot(tmp()), { perms: ADMIN_PERMS });
+  const adm = w.addPlayer(makePlayer(1, "adm", "Admin"));
+  assert.strictEqual(w.page().state(adm).lab, null);
+  assert.ok(w.page().act(adm, "lab", { t: "snd" }).error);
 });
 
 let failed = 0;

@@ -26,8 +26,8 @@
   }
   const rangeRow = () => SX.row(`data-pf="range"`, `<span class="ic">📏</span>`, "ระยะกด E ที่ร้าน", `${X.shopRangeM} ม.`, `<span class="ch">›</span>`);
   function tabs() {
-    const T = [["shop", "🏪 ร้าน"], ["price", "💰 ราคา"], ["spot", "📍 จุดตกปลา"], ["time", "⏱ เวลา"]];
-    return `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.filter(([k]) => k !== "shop" || !center()).map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pf="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+    const T = (X.fishOk === false ? [] : [["shop", "🏪 ร้าน"], ["price", "💰 ราคา"], ["spot", "📍 จุดตกปลา"], ["time", "⏱ เวลา"]]).concat(X.lab ? [["lab", "🧪 ปลาลอย"]] : []);
+    return `${SX.links && X.fishOk !== false ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.filter(([k]) => k !== "shop" || !center()).map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pf="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function warns() {
     return [!X.bag ? "ไม่พบ Portkey_Bag · ซื้อขายไม่ได้" : "", !X.npcApi ? "เซิร์ฟไม่มีคำสั่งสร้าง NPC (Character) · ร้านไม่มีคนขาย แต่ยังกด E ได้" : "", !X.objApi ? "เซิร์ฟไม่มีคำสั่งวางของ (WorldObject) · ร้านไม่มีแผง" : ""]
@@ -150,8 +150,10 @@
   function curOf(k) { const T = X.timing || {}; const [a, b] = k.split("."); return b ? (T[a] || {})[b] : T[a]; }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    takeOpen();
-    return `<div class="pf">${tabs()}${tab === "price" ? priceTab() : tab === "spot" ? spotTab() : tab === "time" ? timeTab() : shopTab()}</div>`;
+    if (X.fishOk === false && X.lab) tab = "lab";   // ยศที่มีแค่สิทธิ์ทดลองปลาลอย
+    if (tab === "lab" && !X.lab) tab = "price";
+    if (tab !== "lab") takeOpen();
+    return `<div class="pf">${tabs()}${tab === "lab" ? labTab() : tab === "price" ? priceTab() : tab === "spot" ? spotTab() : tab === "time" ? timeTab() : shopTab()}</div>`;
   }
   // v1.11.1 กล่องผูกไอเท็ม (แบบหน้าปรุงยา): ปุ่มหมวด + ดรอปดาวน์พิมพ์ค้นได้ · เลือก = ผูกทันที
   const catName = (id) => { const c = (X.bagCats || []).find((x) => x[0] === id); return c ? `${c[2] || "📁"} ${c[1]}` : id === "other" ? "📦 อื่น ๆ" : id; };
@@ -167,12 +169,86 @@
       ${b.link ? `<button class="btn sm" data-pf="lunlink" data-id="${esc(b.id)}">↩ ยกเลิกผูก</button>` : ""}<button class="btn sm" data-pf="lclose">ปิด</button></div>
       <div class="pf-tip">เลือกไอเท็ม = ผูกทันที · ไอเท็มทั้งหมด ${L.length} อย่าง (ไม่มีปลา เหยื่อเดิม และวัตถุดิบปรุงยา)</div></div>`;
   }
+  // ---------------- v1.14.0 🧪 ปลาลอย (หน้าของ Portkey_FishLab ย้ายมาอยู่ที่นี่) ----------------
+  const lact = (t, d) => act("lab", { t, d: d || {} });
+  const EASE = { line: "คงที่", slow: "ช้าลงตอนท้าย", hang: "ค้างกลางอากาศ" };
+  const MOM = [["start", "💦 โผล่จากน้ำ"], ["peak", "⛰ จุดสูงสุด"], ["trail", "🌊 ระหว่างลอย"], ["end", "✨ ถึงมือ"]];
+  const lpt = (q) => `หน้า ${q.f} · ขวา ${q.r} · สูง ${q.u} ซม.`;
+  const sName = (L, f) => (f ? (L.soundNames || {})[f] || f : "— ไม่มีเสียง —");
+  const fName = (L, r) => { if (!r) return "— ไม่มีเอฟเฟกต์ —"; const x = (L.fxSets || []).find((q) => q.ref === r); return x ? x.name : `(หาไม่เจอ) ${r}`; };
+  let labAudio = null;
+  function labPlay(file, vol) { if (!file) return; try { if (labAudio) labAudio.pause(); labAudio = new Audio(`/Portkey_Effects/ui/sounds/${encodeURIComponent(file)}`); labAudio.volume = Math.max(0, Math.min(1, Number(vol) || 0)); labAudio.play().catch(() => {}); } catch { /* ไม่เป็นไร */ } }
+  function labMom([k, label]) {
+    const L = X.lab, c = L.cfg, s = c.sounds[k] || { file: "", vol: 0.8 }, f = (c.fx[k] || {}).set || "", v = Math.round((s.vol || 0) * 100);
+    return `<div class="fl-mom"><h5>${label}</h5>
+      <div class="fl-line"><span>🔊 เสียง</span><button class="fl-pick${s.file ? "" : " none"}" data-pf="lsnd" data-k="${k}">${esc(sName(L, s.file))}</button><button class="fl-b" data-pf="lhear" data-k="${k}" ${s.file ? "" : "disabled"} title="ฟัง">▶</button></div>
+      <div class="fl-line"><span>ระดับเสียง</span><button class="fl-b" data-pf="lvol" data-k="${k}" data-d="-1" ${v <= 0 ? "disabled" : ""}>−</button><span class="fl-v">${v}%</span><button class="fl-b" data-pf="lvol" data-k="${k}" data-d="1" ${v >= 100 ? "disabled" : ""}>+</button></div>
+      <div class="fl-line"><span>✨ เอฟเฟกต์</span><button class="fl-pick${f ? "" : " none"}" data-pf="lfx" data-k="${k}" ${L.effects ? "" : "disabled"}>${esc(L.effects ? fName(L, f) : "ไม่พบหน้า 🎬")}</button></div>
+      ${k === "trail" ? `<div class="fl-line"><span>ขึ้นทุก</span><button class="fl-b" data-pf="levery" data-d="-1" ${c.fx.trail.everyMs <= 100 ? "disabled" : ""}>−</button><span class="fl-v">${c.fx.trail.everyMs} ms</span><button class="fl-b" data-pf="levery" data-d="1" ${c.fx.trail.everyMs >= 3000 ? "disabled" : ""}>+</button></div>` : ""}
+      <button class="fl-try" data-pf="ltry" data-k="${k}" ${s.file || f ? "" : "disabled"}>👁 ลองดูในเกม</button>
+    </div>`;
+  }
+  function labTab() {
+    const L = X.lab; if (!L || !L.cfg) return `<div class="empty">ไม่พบตัวทดลองปลาลอย</div>`;
+    const c = L.cfg, nm = esc(L.curName || "");
+    return `<div class="fl">
+      ${L.worldObject ? "" : `<div class="fl-warn">⚠️ เซิร์ฟไม่มีคำสั่งวางของในโลก (WorldObject) · ปลาไม่ขึ้น</div>`}
+      <div class="fl-tip">แท็บนี้มาจากตัวทดลองปลาลอย (Portkey_FishLab v${esc(L.version || "")}) · <b>แยกจากตกปลาจริง</b> ปรับเล่นได้เลย</div>
+      <div class="sec h">📚 ชุด <span class="fl-sub">กดเพื่อเลือกชุดที่จะปรับและเล่นดู</span></div>
+      <div class="fl-chips">${(L.sets || []).map((x) => `<span class="fl-chip${x.id === L.cur ? " on" : ""}" data-pf="lpick" data-id="${esc(x.id)}">${esc(x.name)} <small>· ${esc(x.model)} ×${esc(x.scale)}</small></span>`).join("")}</div>
+      <div class="fl-tip">สร้างชุดใหม่ / เปลี่ยนชื่อ / ลบชุด ได้ในแผงขวาตอนปรับในเกมค่ะ</div>
+      ${SX.row(`data-pf="ledit"`, `<span class="ic">🎯</span>`, `เริ่มปรับในเกม · ${nm}`, "ลากลูกศร 3 จุด · วงทองหันปลา · ล้อเมาส์ปรับขนาด", `<span class="ch">›</span>`)}
+      ${SX.row(`data-pf="lplay"`, `<span class="ic">▶</span>`, "เล่นดู", "ปลาลอยจากน้ำมาที่มือ ตรงหน้าคุณ 1 รอบ", `<span class="ch">›</span>`)}
+      <div class="sec h">🔊 เสียง + ✨ เอฟเฟกต์ ของชุด "${nm}" <span class="fl-sub">ปรับแล้วบันทึกทันที ตรงกับแผงขวาในเกม</span></div>
+      <div class="fl-moms">${MOM.map(labMom).join("")}</div>
+      <div class="sec h">🐟 ปลา</div>
+      <div class="fl-chips">${(L.models || []).map((m) => `<span class="fl-chip${c.model === m ? " on" : ""}" data-pf="lmodel" data-v="${esc(m)}">แบบ ${esc(m)}</span>`).join("")}</div>
+      <div class="sec h">📍 ค่าของชุด "${nm}"</div>
+      ${SX.row("", `<span class="ic">💧</span>`, "จุดโผล่จากน้ำ", esc(lpt(c.start)), "", false)}
+      ${SX.row("", `<span class="ic">⛰</span>`, "จุดสูงสุด", esc(lpt(c.peak)), "", false)}
+      ${SX.row("", `<span class="ic">✋</span>`, "จุดถึงมือ", esc(lpt(c.end)), "", false)}
+      ${SX.row("", `<span class="ic">⏱</span>`, `ลอย ${(c.ms / 1000).toFixed(1)} วิ · ${esc(EASE[c.ease] || c.ease)}`, `ค้าง ${c.hang} · ดิ้นส่าย ${c.wiggle}°`, "", false)}
+      ${SX.row("", `<span class="ic">🔄</span>`, `ขนาด ×${c.scale}`, `ก้ม ${c.pitch}° · ตะแคง ${c.roll}° · หัน ${c.yaw}°`, "", false)}
+      ${SX.row(`data-pf="lreset"`, `<span class="ic">↩</span>`, "กลับเป็นค่าเริ่มต้น", "ล้างค่าที่ปรับทั้งหมดของชุดนี้", `<span class="ch">›</span>`)}
+      <div class="fl-tip">เช็กในเกม: พิมพ์ <b>/fishlabcheck</b> · ปรับ: <b>/fishlab</b> · เล่นดู: <b>/fishlabplay</b></div>
+    </div>`;
+  }
+  // รายการเลือกเสียง: แต่ละแถวมีปุ่ม ▶ ฟังก่อนเลือก
+  let labSheetFn = null;
+  if (typeof document !== "undefined" && document && typeof document.addEventListener === "function") document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest("[data-flplay]");
+    if (b) { e.stopPropagation(); e.preventDefault(); labPlay(b.dataset.flplay, 0.8); return; }
+    const o = e.target.closest && e.target.closest("[data-flpick]");
+    if (o && labSheetFn) { e.stopPropagation(); const fn = labSheetFn; labSheetFn = null; SX.closeSheet(); fn(o.dataset.flpick === "__none__" ? "" : o.dataset.flpick); }
+  }, true);
+  function labSheet(title, list, cur, fn, withPlay) {
+    if (!SX.openSheet || !SX.closeSheet) { SX.pickList(title, list.map(([v, l]) => [v, l, ""]), cur, fn); return; }
+    labSheetFn = fn;
+    SX.openSheet(`<h4>${esc(title)}</h4>${list.map(([v, l]) => `<div class="op" data-flpick="${esc(v === "" ? "__none__" : v)}"><div>${esc(l)}</div>${withPlay && v ? `<button class="fl-b fl-ply" data-flplay="${esc(v)}" title="ฟัง">▶</button>` : ""}${v === cur ? `<span class="ck">✓</span>` : ""}</div>`).join("")}<div class="ba"><button class="btn sm" data-cancel="1">ปิด</button></div>`);
+  }
+  function labClick(a, d0) {
+    const L = X.lab; if (!L) return false;
+    const k = d0.k, lab = (MOM.find((m) => m[0] === k) || [0, ""])[1], c = L.cfg;
+    if (a === "lpick") { lact("pick", { id: d0.id }); return true; }
+    if (a === "ledit") { lact("edit"); return true; }
+    if (a === "lplay") { lact("play"); return true; }
+    if (a === "lmodel") { lact("model", { v: d0.v }); return true; }
+    if (a === "lreset") { lact("reset"); return true; }
+    if (a === "lhear") { labPlay(c.sounds[k].file, c.sounds[k].vol); return true; }
+    if (a === "lsnd") { labSheet(`🔊 เสียงช่วง ${lab}`, [["", "— ไม่มีเสียง —"]].concat((L.soundFiles || []).map((f) => [f, sName(L, f)])), c.sounds[k].file, (v) => lact("snd", { k, file: v }), true); return true; }
+    if (a === "lvol") { const nv = Math.round(Math.max(0, Math.min(1, c.sounds[k].vol + Number(d0.d) * 0.1)) * 10) / 10; lact("vol", { k, v: nv }); labPlay(c.sounds[k].file, nv); return true; }
+    if (a === "lfx") { labSheet(`✨ เอฟเฟกต์ช่วง ${lab}`, [["", "— ไม่มีเอฟเฟกต์ —"]].concat((L.fxSets || []).map((x) => [x.ref, x.name])), c.fx[k].set, (v) => lact("fx", { k, set: v })); return true; }
+    if (a === "levery") { lact("every", { v: c.fx.trail.everyMs + Number(d0.d) * 100 }); return true; }
+    if (a === "ltry") { lact("try", { k }); return true; }
+    return false;
+  }
   // ---------------- คลิก ----------------
   function click(e) {
     const el = e.target.closest && e.target.closest("[data-pf]");
     if (!el || !X) return false;
     const a = el.dataset.pf, d0 = el.dataset, sh = X.shops.find((s) => s.id === open);
     if (a === "tab") { tab = d0.v; open = ""; SX.renderAll(); return true; }
+    if (a.startsWith("l") && /^l(pick|edit|play|model|reset|hear|snd|vol|fx|every|try)$/.test(a)) return labClick(a, d0);
     if (a === "add") { SX.askText(`สร้าง${typeName(d0.v)}`, "ตั้งชื่อร้าน (ภาษาไทยได้) · NPC จะยืนตรงที่คุณยืน", typeName(d0.v), (t) => act("shopAdd", { type: d0.v, name: t }), { value: typeName(d0.v), max: 30, ok: "สร้างตรงนี้" }); return true; }
     if (a === "open") { open = d0.id; SX.renderAll(); return true; }
     if (a === "back") { open = ""; if (center()) { SX.go("shop"); return true; } SX.renderAll(); return true; }

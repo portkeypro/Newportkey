@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.13.1";
+const VERSION = "1.14.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -1273,8 +1273,14 @@ function setTiming(p, d) {
   if (lp && (lp.test || lp.nudge)) { const r = worldLeap(p, "rare"); send(p, "pkfish:leap", { tier: "rare", sound: L.sound ? L.volume : 0 }); return r === "ok" ? "บันทึกแล้ว · ดูปลาเด้งตรงหน้า" : `บันทึกแล้ว แต่ปลาเด้งในโลกเกมไม่ขึ้น: ${r}`; }
   return "บันทึกแล้ว";
 }
+// v1.14.0 แท็บ 🧪 ปลาลอย = หน้าของ Portkey_FishLab (1.5+) มาอยู่ในหน้านี้ · ไม่มีตัวทดลอง = ไม่มีแท็บ
+function labPage() { try { const L = Exports.get("Portkey_FishLab", "api"); return L && L.labPage && typeof L.labPage.act === "function" ? L.labPage : null; } catch { return null; } }
+const labSees = (p) => { const L = labPage(); try { return !!(L && L.show(p)); } catch { return false; } };
 function pageState(p) {
+  const L = labSees(p) ? labPage() : null;
+  let lab = null; try { lab = L ? L.state(p) : null; } catch { lab = null; }
   return {
+    lab, fishOk: can(p, "fishAdmin"),
     admin: can(p, "fishAdmin"), currency: currency(), bag: !!bag(), npcApi: hasCharacter(), objApi: hasWorldObject(),
     spotRadiusM: config.spotRadiusM, hintFadeSec: config.hintFadeSec, shopRangeM: config.shopRangeM, baitNeed: config.bait.need,
     spots: config.spots.map((x) => ({ id: x.id, name: x.name, r: Math.round(radiusCm(x) / 100), custom: !!x.r, d: mOf(p, x), faced: Number.isFinite(x.yaw) })),
@@ -1436,8 +1442,15 @@ function registerPage() {
   try {
     pageDone = !!H.registerPage({
       id: PAGE_ID, name: "🎣 ตกปลา", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`,
-      show: (p) => can(p, "fishAdmin"), state: pageState,
+      show: (p) => can(p, "fishAdmin") || labSees(p), state: pageState,
       act(p, type, data) {
+        if (type === "lab") { // ส่งต่อให้ตัวทดลอง (ตัวทดลองเช็กสิทธิ์ lab เอง)
+          const L = labPage(); if (!L) return err("ไม่พบตัวทดลองปลาลอย (Portkey_FishLab 1.5+)");
+          const d = data && typeof data === "object" ? data : {};
+          const r = L.act(p, String(d.t || ""), d.d && typeof d.d === "object" ? d.d : {});
+          refreshPage();
+          return r;
+        }
         if (!can(p, "fishAdmin")) return err("คุณไม่มีสิทธิ์ (ยศต้องมี ตกปลา › fishAdmin)");
         const fn = Object.prototype.hasOwnProperty.call(ADMIN, type) ? ADMIN[type] : null;
         if (!fn) return null;
@@ -1465,6 +1478,7 @@ const permTimer = setInterval(() => { registerPerms(); registerPage(); }, 5000);
 
 Exports.register("api", {
   version: VERSION,
+  labTab: true, // v1.14.0 ตัวทดลองปลาลอยดูค่านี้แล้วไม่ลงหน้าแยก
   /** ราคาขายของไอเท็มปลา (0 = ไม่ใช่ปลา) */
   priceOf: (itemId) => priceOf(itemId),
   isFish: (itemId) => itemIndex.has(itemId),

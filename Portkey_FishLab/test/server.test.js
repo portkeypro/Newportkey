@@ -82,7 +82,7 @@ const ADMIN = { A1: ["Portkey_FishLab.lab"] };
 
 test("โหลดได้ บอกเวอร์ชัน ลงทะเบียนสิทธิ์และหน้าแอดมิน", (dir) => {
   const w = makeWorld(dir, { perms: ADMIN });
-  assert.ok(w.logs.some((l) => l.includes("v1.4.1 ready")), w.logs.join("|"));
+  assert.ok(w.logs.some((l) => l.includes("v1.5.0 ready")), w.logs.join("|"));
   assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_FishLab");
   assert.strictEqual(w.page().id, "fishlab");
   assert.strictEqual(w.page().name, "🧪 ทดลองปลาลอย");
@@ -96,7 +96,7 @@ test("ค่าเริ่มต้น + api ให้ resource อื่นอ
   deq(c.start, { f: 400, r: 0, u: -60 });
   deq(c.end, { f: 70, r: 0, u: 60 });
   assert.strictEqual(c.model, "A");
-  assert.strictEqual(w.api().version, "1.4.1");
+  assert.strictEqual(w.api().version, "1.5.0");
   assert.ok(w.api().modelPath("B").endsWith("SM_Troll_Camp_Fish_B.SM_Troll_Camp_Fish_B"));
   c.model = "Z"; assert.strictEqual(w.api().config().model, "A", "คืนสำเนา ไม่ใช่ตัวจริง");
 });
@@ -256,7 +256,7 @@ test("หน้าแอดมิน: ไม่มีสิทธิ์ทำไ
   assert.strictEqual(w.page().act(p, "set", { k: "start", v: {} }), null, "ตั้งจุดจากหน้าแอดมินไม่ได้ (ต้องลากในเกม)");
   w.page().act(p, "set", { k: "hang", v: 0.4 });
   const st = w.page().state(p);
-  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.4.1");
+  assert.strictEqual(st.cfg.model, "B"); assert.strictEqual(st.cfg.hang, 0.4); assert.strictEqual(st.version, "1.5.0");
   assert.strictEqual(st.path.length, 13);
   assert.strictEqual(w.page().act(p, "play", {}).ok, true);
   assert.ok([...w.WO.objs.keys()].some((k) => k.startsWith("pkflab_fly_1_")));
@@ -285,7 +285,7 @@ test("/fishlabcheck เป็นภาษาอังกฤษล้วน (แ�
   const p = w.addPlayer(1, "A1");
   w.command(p, "fishlabcheck");
   assert.ok(p.chats.length >= 6);
-  assert.ok(p.chats[0].includes("Portkey_FishLab v1.4.1"));
+  assert.ok(p.chats[0].includes("Portkey_FishLab v1.5.0"));
   for (const c of p.chats) assert.ok(/^[\x20-\x7e]*$/.test(c), c);
   w.command(p, "fishlabplay");
   assert.ok(p.chats.some((c) => c.includes("Fish leap played")));
@@ -604,6 +604,48 @@ test("v1.4.0 เสียงจาก 📚 คลังกลางของห�
   const p2 = w2.addPlayer(2, "A1"); w2.command(p2, "fishlab");
   deq(last(p2, "pkflab:giz").soundFiles, []); deq(last(p2, "pkflab:giz").soundNames, {});
   fs.rmSync(empty, { recursive: true, force: true });
+});
+
+test("v1.5.0 หน้าแอดมิน: เสียง / ระดับเสียง / เอฟเฟกต์ / ถี่ของช่วงลอย / 👁 ลองดู · ไฟล์ปลอมไม่รับ", (dir) => {
+  const sd = fs.mkdtempSync(path.join(os.tmpdir(), "pkflsnd-")); for (const f of ["water.mp3", "chime.mp3"]) fs.writeFileSync(path.join(sd, f), "x");
+  const E = makeEffects();
+  const w = makeWorld(dir, { perms: ADMIN, apis: { Portkey_Effects: E }, soundDir: sd });
+  const p = w.addPlayer(1, "A1", { x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" }), q = w.addPlayer(2, "B2");
+  const L = w.api().labPage;
+  assert.ok(L && L.show(p) && !L.show(q), "api.labPage + สิทธิ์ lab");
+  assert.strictEqual(L.act(q, "snd", { k: "start", file: "water.mp3" }).ok, false, "ไม่มีสิทธิ์");
+  assert.strictEqual(L.act(p, "snd", { k: "start", file: "water.mp3" }).ok, true);
+  assert.strictEqual(L.act(p, "snd", { k: "start", file: "../x.mp3" }).ok, false, "ชื่อแปลก");
+  assert.strictEqual(L.act(p, "snd", { k: "start", file: "nothere.mp3" }).ok, false, "ไม่มีในคลัง");
+  assert.strictEqual(L.act(p, "snd", { k: "nope", file: "water.mp3" }), null);
+  assert.strictEqual(L.state(p).cfg.sounds.start.file, "water.mp3");
+  L.act(p, "vol", { k: "start", v: 0.3 }); assert.strictEqual(L.state(p).cfg.sounds.start.vol, 0.3);
+  L.act(p, "vol", { k: "start", d: 1 }); assert.strictEqual(L.state(p).cfg.sounds.start.vol, 0.4);
+  L.act(p, "vol", { k: "start", v: 9 }); assert.strictEqual(L.state(p).cfg.sounds.start.vol, 1);
+  assert.strictEqual(L.act(p, "fx", { k: "end", set: "combo:combob2" }).ok, true);
+  assert.strictEqual(L.act(p, "fx", { k: "end", set: "fx:ghost" }).ok, false, "ชุดที่ไม่มี");
+  assert.strictEqual(L.state(p).cfg.fx.end.set, "combo:combob2");
+  L.act(p, "every", { v: 50 }); assert.strictEqual(L.state(p).cfg.fx.trail.everyMs, 100);
+  L.act(p, "every", { d: 1 }); assert.strictEqual(L.state(p).cfg.fx.trail.everyMs, 200);
+  assert.strictEqual(L.act(p, "try", { k: "peak" }).ok, false, "ช่วงว่าง");
+  assert.strictEqual(L.act(p, "try", { k: "start" }).ok, true);
+  deq(last(p, "pkflab:moment"), { k: "start", sound: { file: "water.mp3", vol: 1 } });
+  assert.strictEqual(L.act(p, "try", { k: "end" }).ok, true);
+  assert.strictEqual(E.plays.length, 1); deq(E.plays[0].refs, { combo: "combob2" });
+  L.act(p, "snd", { k: "start", file: "" }); assert.strictEqual(L.state(p).cfg.sounds.start.file, "", "ปิดเสียงได้");
+  w.flush();
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).sets[0];
+  assert.strictEqual(saved.fx.end.set, "combo:combob2"); assert.strictEqual(saved.sounds.start.vol, 1);
+  fs.rmSync(sd, { recursive: true, force: true });
+});
+test("v1.5.0 ตกปลารุ่นใหม่มีแท็บ = ไม่ลงหน้าแยก · ตกปลาหยุด = ลงหน้าแยกกลับมา", (dir) => {
+  const F = { labTab: true };
+  const w = makeWorld(dir, { perms: ADMIN, apis: { Portkey_Fishing: F } });
+  assert.ok(!w.page(), "ไม่ลงหน้าแยก");
+  delete w.apis.Portkey_Fishing; w.fire("resourceStop", "Portkey_Fishing"); w.flush();
+  assert.ok(w.page() && w.page().id === "fishlab", "ลงหน้าแยกกลับมา");
+  w.apis.Portkey_Fishing = F; w.fire("resourceStart", "Portkey_Fishing"); w.flush();
+  assert.strictEqual(w.apis["sixski-admin"].unreg, "fishlab", "เอาหน้าแยกออกเมื่อตกปลากลับมา");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
