@@ -10,6 +10,8 @@
 //   ใช้ตัวที่ใช้ล่าสุดของตัวละคร ถ้าไม่มีใช้ตัวแรกที่เจอในกระเป๋า
 // - v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ (Tab+1 หรือ /brooms): รูปของเกม · คลิก = ตั้งช่อง Tab แล้วขี่ · ⭐ โปรด
 // - v1.1.1 ช่อง Tab เห็นพาหนะที่อยู่ในคลังของเกมแล้วด้วย (เช่น ได้จาก resource อื่น) · ของพวกนี้ไม่ยึดคืน
+// - v1.3.0 ไอเทมไม้กวาดในกระเป๋าของระบบอื่น (รหัส broom_… หรือชื่อมีคำว่า ไม้กวาด) ขึ้นในหน้าเลือก + ช่อง Tab+3
+//   เลือก = ใช้ไอเทมนั้นเหมือนกดในกระเป๋า แล้วขึ้นไม้กวาดที่ได้ในคลังเกม (ต้องมี Portkey_Bag 2.12.1+)
 // ข้อมูลอยู่ที่ data/Portkey_Mounts/zones.json และ quick.json (ตัวที่ใช้ล่าสุด)
 // =====================================================================
 
@@ -17,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.2.1";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -72,6 +74,7 @@ const quick = readJson(QUICK_FILE, {});
 if (!quick.last || typeof quick.last !== "object") quick.last = {};
 if (!quick.known || typeof quick.known !== "object") quick.known = {};
 if (!quick.fav || typeof quick.fav !== "object") quick.fav = {};   // v1.2.0 fav[ตัวละคร] = [itemId]
+if (!quick.useGame || typeof quick.useGame !== "object") quick.useGame = {};   // v1.3.0 useGame[itemId] = ไม้กวาดของเกมที่ได้ตอนใช้ไอเทมนั้น
 let quickTimer = null;
 function saveQuick() {
   if (quickTimer) return;
@@ -251,8 +254,23 @@ function remember(p, gameId, itemId) {
 // v1.1.1 "game:<รหัสเกม>" = พาหนะที่อยู่ในคลังของเกมแล้ว (ไม่ได้มาจากไอเทมในกระเป๋า)
 const GAME_KEY = "game:";
 const isGameKey = (id) => String(id || "").startsWith(GAME_KEY);
+// v1.3.0 "use:<ไอเทม>" = ไอเทมไม้กวาดของระบบอื่นในกระเป๋า · ขี่ = ใช้ไอเทมนั้น
+const USE_KEY = "use:";
+const isUseKey = (id) => String(id || "").startsWith(USE_KEY);
+const useItemOf = (key) => String(key).slice(USE_KEY.length);
+const useGameOf = (itemId) => (GAME[quick.useGame[itemId]] ? quick.useGame[itemId] : "BroomHouse");
+function isBroomItem(it) {
+  if (!it || !it.id || ITEMS[it.id] || quick.known[it.id]) return false;
+  return /^broom[_-]/i.test(it.id) || /ไม้กวาด/.test(String(it.label || ""));
+}
+function bagBrooms(p) {
+  const B = bag(); if (!B || typeof B.items !== "function" || typeof B.use !== "function") return [];
+  let list = []; try { list = B.items().filter(isBroomItem); } catch (e) { warnOnce("items", `bag items(): ${e.message}`); return []; }
+  return list.filter((it) => { try { return Number(B.count(p, it.id)) > 0; } catch { return false; } }).map((it) => USE_KEY + it.id);
+}
 function gameOfItem(itemId) {
   if (isGameKey(itemId)) { const g = String(itemId).slice(GAME_KEY.length); return GAME[g] ? g : null; }
+  if (isUseKey(itemId)) return useGameOf(useItemOf(itemId));
   return ITEMS[itemId] ? ITEMS[itemId].game : GAME[quick.known[itemId]] ? quick.known[itemId] : null;
 }
 // พาหนะในคลังของเกมที่ไม่ได้มาจากไอเทมในกระเป๋าของเรา
@@ -270,7 +288,7 @@ function ownedFor(p, slot) {
     if (!g || !SLOT_KINDS[slot].includes(g.kind)) return false;
     try { return Number(B.count(p, id)) > 0; } catch { return false; }
   });
-  return [...inBag, ...gameOwned(p, slot)];
+  return [...inBag, ...(slot === "broom" ? bagBrooms(p) : []), ...gameOwned(p, slot)];
 }
 function pickFor(p, slot) {
   const owned = ownedFor(p, slot); if (!owned.length) return null;
@@ -282,6 +300,11 @@ function entryView(itemId) {
   const gameId = gameOfItem(itemId), slot = slotOfKind(GAME[gameId].kind);
   const base = { has: true, itemId, kind: GAME[gameId].kind, gameId, src: isGameKey(itemId) ? "game" : "bag" };
   if (isGameKey(itemId)) return { ...base, name: prettyName(gameId), img: ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
+  if (isUseKey(itemId)) {
+    const id = useItemOf(itemId); let label = id, image = "";
+    try { const it = bag().items().find((x) => x.id === id); if (it) { label = it.label || id; image = it.image || ""; } } catch { /* ใช้ค่าตั้งต้น */ }
+    return { ...base, src: "use", name: label, img: bagImg(image) || ownImg(quick.useGame[id] ? GAME_IMG[quick.useGame[id]] : EMPTY_IMG[slot]) };
+  }
   let label = ITEMS[itemId] ? ITEMS[itemId].label : itemId, image = "";
   try { const B = bag(); const it = B && typeof B.items === "function" ? B.items().find((x) => x.id === itemId) : null; if (it) { label = it.label || label; image = it.image || ""; } } catch { /* ใช้ค่าตั้งต้น */ }
   return { ...base, name: label, img: bagImg(image) || ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
@@ -304,10 +327,31 @@ Events.onClient("pkmount:quick", (p, raw) => {
   return rideKey(p, itemId);
 });
 // พาหนะจากคลังเกม: ขี่โดยไม่ผูกไอเทม (ไม่ยึดคืน) แต่จำว่าใช้ตัวนี้ล่าสุด
+const BROOM_IDS = () => Object.keys(GAME).filter((g) => GAME[g].kind === "broom");
 function rideKey(p, itemId) {
   const g = gameOfItem(itemId);
   if (isGameKey(itemId)) return ride(p, g, null).then((ok) => { if (ok) remember(p, g, itemId); return ok; });
+  if (isUseKey(itemId)) return rideUse(p, itemId);
   return ride(p, g, itemId);
+}
+
+// v1.3.0 ใช้ไอเทมไม้กวาดของระบบอื่น แล้วขึ้นไม้กวาดที่ได้ในคลังเกม
+function rideUse(p, key) {
+  const id = useItemOf(key), B = bag();
+  if (!B || typeof B.use !== "function") { notify(p, "ต้องใช้ Portkey_Bag 2.12.1 ขึ้นไป", false); return Promise.resolve(false); }
+  const before = new Set(BROOM_IDS().filter((g) => invHas(p, g)));
+  let ok = false;
+  try { ok = B.use(p, id) === true; } catch (e) { console.warn(`[${RES}] use ${id} for ${p.nickname || p.id}: ${e.message}`); }
+  if (!ok) return Promise.resolve(false);   // กระเป๋าแจ้งเหตุผลเองแล้ว
+  remember(p, useGameOf(id), key);
+  return new Promise((resolve) => setTimeout(() => {
+    const now = BROOM_IDS().filter((g) => invHas(p, g));
+    const got = now.find((g) => !before.has(g)) || (now.includes(quick.useGame[id]) ? quick.useGame[id] : null) || now[0] || null;
+    if (!got) { console.warn(`[${RES}] used ${id} but no game broom appeared for ${p.nickname || p.id}`); notify(p, "ใช้ไอเทมแล้ว แต่ไม่พบไม้กวาดในคลังเกม", false); return resolve(false); }
+    if (quick.useGame[id] !== got) { quick.useGame[id] = got; saveQuick(); }
+    send(p, "pkmount:ride", { id: got, kind: "broom", name: prettyName(got), keep: true });
+    resolve(true);
+  }, 1500));
 }
 
 // ---------------------------------------------------------------------
@@ -421,6 +465,7 @@ function checkLines(p) {
     `Portkey_Mounts v${VERSION} · Bag ${B ? (bagReady ? "OK" : "found, not registered") : "MISSING"} · admin page ${host() ? "OK" : "MISSING"}`,
     `Mount items in bag: ${owned.length ? owned.join(", ") : "none"} · game mounts given: ${[...givenOf(p).keys()].join(", ") || "none"}`,
     `Mounts in game inventory: ${gameOwned(p).map((k) => k.slice(GAME_KEY.length)).join(", ") || "none"}`,
+    `Broom items from other resources in bag: ${bagBrooms(p).map(useItemOf).join(", ") || "none"}${B && typeof B.use !== "function" ? " (Portkey_Bag too old: need 2.12.1+)" : ""}`,
     `Hotkeys: Tab+2 animal = ${pickFor(p, "animal") || "none"} · Tab+3 broom = ${pickFor(p, "broom") || "none"}`,
     `No-ride zones: ${store.zones.length} · ${z ? `you are INSIDE "${z.name}" (riding blocked)` : "you are outside all zones"}`,
   ];
