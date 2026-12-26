@@ -7,6 +7,16 @@ $my = Join-Path $root "Newportkey"; $data = Join-Path $root "data\Portkey_Status
 New-Item -ItemType Directory $my, (Join-Path $root "resources") | Out-Null
 Copy-Item (Join-Path $repo "start-server.bat"), (Join-Path $repo "start-server.ps1"), (Join-Path $repo "setup-web.bat"), (Join-Path $repo "setup-web.ps1") $my
 Copy-Item (Join-Path $repo "web-control") $my -Recurse
+# a real git copy, so "update scripts" on the web pulls for real
+Copy-Item (Join-Path $repo "update-all.ps1") $my
+$ErrorActionPreference = "Continue"
+$origin = Join-Path $root "origin.git"; $dev = Join-Path $root "dev"
+function Git-Quiet { & git -c user.name=t -c user.email=t@t -c core.autocrlf=false @args 2>&1 | Out-Null }
+function Set-Pkg($name, $version) { New-Item -ItemType Directory -Force (Join-Path $dev $name) | Out-Null; [IO.File]::WriteAllText((Join-Path $dev "$name\package.json"), "{`"name`":`"$name`",`"version`":`"$version`"}") }
+Git-Quiet init -b main $my; Git-Quiet -C $my add -A; Git-Quiet -C $my commit -m one; Git-Quiet clone --bare $my $origin
+Git-Quiet -C $my remote add origin $origin; Git-Quiet -C $my fetch origin; Git-Quiet -C $my branch --set-upstream-to=origin/main main; Git-Quiet clone $origin $dev
+Set-Pkg "Portkey_Mic" "1.0.0"; Git-Quiet -C $dev add -A; Git-Quiet -C $dev commit -m two; Git-Quiet -C $dev push origin main
+$ErrorActionPreference = "Stop"
 Set-Content (Join-Path $root "run.bat") "@echo off`r`nset DB_HOST=127.0.0.1`r`nset `"DB_PASS=a b&c`"`r`nArcaneMPServer.exe --port 28015`r`npause"
 Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $root "ArcaneMPServer.exe") -TypeDefinition @"
 using System; using System.IO; using System.Threading;
@@ -76,14 +86,25 @@ class T { static int Main(string[] a) {
     Check "setup-web runs the right commands" ((Read-Shared (Join-Path $root "tail.log")) -match "(?s)up --unattended.*funnel --bg 8377")
     Check "web address is saved" ((Read-Shared (Join-Path $data "web.json")) -eq '{"url":"https://box.tail1234.ts.net/"}')
     $exp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 300000
-    [IO.File]::WriteAllText((Join-Path $data "web-codes.txt"), "123456`tacc1`t$exp`n"); [IO.File]::WriteAllText((Join-Path $data "web-access.txt"), "acc1`tAnn`tvpc`n")
+    [IO.File]::WriteAllText((Join-Path $data "web-codes.txt"), "123456`tacc1`t$exp`n"); [IO.File]::WriteAllText((Join-Path $data "web-access.txt"), "acc1`tAnn`tvpcu`n")
     Check "login with the code" ((Web "POST" "/api/login" "123456") -eq "{}")
     Check "server is shown as closed" ((Web "GET" "/api/state") -match '"state":"off"')
     Check "start from the web" ((Web "POST" "/api/power" "start") -eq "{}" -and (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 1) } 10))
     Check "heartbeat says the web is on" (Wait-Until { (Read-Shared (Join-Path $data "launcher.json")) -match '"web":true' } 15)
     Check "a command from the web reaches the server window" ((Web "POST" "/api/cmd" "restart Portkey_Status") -eq "{}" -and (Wait-Until { (Fake) -match "cmd restart Portkey_Status" } 5))
+    [void](Web "POST" "/api/update" "")
+    Check "update from the web: git pull and copy to resources" ((Wait-Until { (Web "GET" "/api/state") -match '"busy":false,"at":[1-9].*"pending":\[\["Portkey_Mic","","1\.0\.0","new"\]\]' } 60) -and (Test-Path (Join-Path $root "resources\Portkey_Mic\package.json")))
+    [void](Web "POST" "/api/apply" "*")
+    Check "new script: refresh, then ensure, one line at a time" (Wait-Until { (Fake) -match "cmd refresh\s+cmd ensure Portkey_Mic\s" } 8)
+    Set-Pkg "Portkey_Mic" "1.1.0"; Set-Pkg "sixski-hud" "2.0.0"; $ErrorActionPreference = "Continue"; Git-Quiet -C $dev add -A; Git-Quiet -C $dev commit -m three; Git-Quiet -C $dev push origin main; $ErrorActionPreference = "Stop"
+    [void](Web "POST" "/api/update" "")
+    Check "second update shows old and new version" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"Portkey_Mic","1\.0\.0","1\.1\.0","old"' } 60)
+    Rename-Item $origin "gone.git"; [void](Web "POST" "/api/update" "")
+    Check "failed pull is explained, waiting scripts are kept" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"error":"git pull failed.*"pending":\[\["Portkey_Mic"' } 60)
+    Rename-Item (Join-Path $root "gone.git") "origin.git"
     Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -eq "restart" } 3))
     Check "no answer: restarts anyway" (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 2) } 20)
+    Check "after a restart nothing waits to be loaded" ((Web "GET" "/api/state") -match '"pending":\[\]')
     Check "stop from the web, answered by Portkey_Status" ((Web "POST" "/api/power" "stop") -eq "{}" -and (Wait-Until { Test-Path (Join-Path $data "web-power.request") } 3))
     Remove-Item (Join-Path $data "web-power.request"); Set-Content (Join-Path $data "restart.request") '{"at":1,"why":"web","kind":"stop"}'
     Check "server closes and stays closed" ((Wait-Until { (Web "GET" "/api/state") -match '"state":"off"' } 10) -and -not (Wait-Until { (Count (Fake) "(?m)^start") -ne ($n + 2) } 5))

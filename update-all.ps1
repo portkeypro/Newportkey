@@ -1,15 +1,16 @@
-# update-all 0.3.2
+# update-all 0.4.0
 # Run by update-all.bat. Pulls the latest code, then mirrors every folder
 # that has a package.json into the server's resources folder.
 # Only folders whose files really changed are listed, with old -> new version
 # and the console command to type (restart = already on server, ensure = new).
 param(
     [string]$ResourcesDir = "C:\Portkey\resources",
-    [switch]$NoPull   # used by the tests only
+    [switch]$NoPull,          # used by the tests only
+    [string]$ResultFile = ""  # used by the web control panel: tab separated result (error / failed / changed lines)
 )
 
 $ErrorActionPreference = "Continue"
-$Version = "0.3.2"
+$Version = "0.4.0"
 $RepoDir = $PSScriptRoot
 
 function Get-ResVersion([string]$dir) {
@@ -22,10 +23,15 @@ function Get-ResVersion([string]$dir) {
     return "?"
 }
 
+$result = New-Object Collections.Generic.List[string]
+function Save-Result { if ($ResultFile) { [IO.File]::WriteAllText($ResultFile, (($result -join "`n") + "`n")) } }
+function Add-Error([string]$text) { $result.Add("error`t" + ($text -replace '\s+', ' ')); Save-Result }
+
 Write-Host "update-all $Version"
 
 if (-not (Test-Path -LiteralPath $ResourcesDir)) {
     Write-Host "[X] Folder not found: $ResourcesDir"
+    Add-Error "Folder not found: $ResourcesDir"
     exit 1
 }
 
@@ -35,6 +41,7 @@ if (-not $NoPull) {
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[X] git pull failed. Nothing was copied."
         $out | ForEach-Object { Write-Host "    $_" }
+        Add-Error "git pull failed: $($out -join ' ')"
         exit 1
     }
 }
@@ -75,6 +82,10 @@ foreach ($res in $resources) {
     }
 }
 
+foreach ($f in $failed) { $result.Add("failed`t$f") }
+foreach ($c in $changed) { $result.Add("changed`t$($c.Name)`t$($c.Old)`t$($c.New)`t$(if ($c.IsNew) { 'new' } else { 'old' })") }
+Save-Result
+
 Write-Host ""
 foreach ($f in $failed) {
     Write-Host "[X] Copy failed: $f  (close anything that has the folder open, then run again)"
@@ -92,7 +103,8 @@ foreach ($c in $changed) {
     Write-Host ("  " + $c.Name.PadRight($width) + $ver)
 }
 Write-Host ""
-Write-Host "Type in the server console:"
+Write-Host "Type in the server console, one line at a time:"
+if (@($changed | Where-Object { $_.IsNew }).Count) { Write-Host "  refresh" }
 foreach ($c in $changed) {
     $cmd = if ($c.IsNew) { "ensure" } else { "restart" }
     Write-Host "  $cmd $($c.Name)"

@@ -56,6 +56,7 @@ $o = Run
 Check "first run lists hmp-houses with real version" ($o -match "hmp-houses\s+0\.13\.0  \(new\)")
 Check "first run lists Portkey_Props with real version" ($o -match "Portkey_Props\s+1\.6\.11  \(new\)")
 Check "no wrong version text" (-not ($o -match "vname|>=1\.8\.0"))
+Check "new resources are found with refresh first" ($o -match "(?s)refresh.*ensure Portkey_Emote")
 Check "new resources use ensure" ($o -match "ensure Portkey_Emote" -and -not ($o -match "restart"))
 Check "folder without package.json skipped" (-not (Test-Path (Join-Path $res "notes")))
 
@@ -69,6 +70,7 @@ Write-Pkg "Portkey_Emote" '{ "name": "Portkey_Emote", "version": "1.3.3" }'
 $o = Run
 Check "bump shows old -> new" ($o -match "Portkey_Emote\s+1\.3\.2 -> 1\.3\.3")
 Check "bump uses restart" ($o -match "restart Portkey_Emote")
+Check "no refresh without new folders" (-not ($o -match "(?m)^\s*refresh"))
 Check "unchanged ones not listed" (-not ($o -match "Portkey_Props|hmp-houses"))
 
 # 4) file changed without a version bump -> still listed for restart
@@ -76,6 +78,14 @@ Check "unchanged ones not listed" (-not ($o -match "Portkey_Props|hmp-houses"))
 $o = Run
 Check "same version change listed" ($o -match "Portkey_Props\s+1\.6\.11  \(same version, files changed\)")
 Check "same version change uses restart" ($o -match "restart Portkey_Props")
+
+# 4b) result file for the web control panel
+$rf = Join-Path $root "result.txt"
+Write-Pkg "Portkey_Emote" '{ "name": "Portkey_Emote", "version": "1.3.4" }'; Write-Pkg "Portkey_Web" '{ "name": "Portkey_Web", "version": "0.1.0" }'
+& (Join-Path $repo "update-all.ps1") -ResourcesDir $res -NoPull -ResultFile $rf *>&1 | Out-Null
+Check "result file lists changes" ([IO.File]::ReadAllText($rf) -eq "changed`tPortkey_Emote`t1.3.3`t1.3.4`told`nchanged`tPortkey_Web`t`t0.1.0`tnew`n")
+& (Join-Path $repo "update-all.ps1") -ResourcesDir (Join-Path $root "nowhere") -NoPull -ResultFile $rf *>&1 | Out-Null
+Check "result file explains an error" ([IO.File]::ReadAllText($rf) -match "^error`tFolder not found")
 
 # 5) file deleted in repo -> removed on server and listed
 Remove-Item (Join-Path $repo "Portkey_Props\main.js")

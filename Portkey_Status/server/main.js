@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.4.0
+// v1.4.0 เว็บ: รหัสผ่านที่คิดเอง · สิทธิ์อัปเดตสคริปต์
 // v1.3.0 เว็บควบคุมเซิร์ฟ: /webcode · สิทธิ์เว็บ 3 อย่างในหน้าสิทธิ์ยศ · ตัวเว็บอยู่ที่ web-control/ เปิดโดย start-server.ps1
 // v1.2.0 เตือน 15/10/5/2 นาที · รีเซิร์ฟอัตโนมัติ: เขียน restart.request ให้ start-server.ps1 ปิดแล้วเปิดเซิร์ฟใหม่
 // v1.1.0 นักเรียนแต่ละบ้าน (Portkey_Dormitory) · เวลารีเซิร์ฟ + เตือนก่อนรี
@@ -16,7 +17,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -28,7 +29,7 @@ const WARN_MINS = [15, 10, 5, 2];   // เตือนก่อนรีเซ�
 const FRESH_MS = 10 * 60e3;         // เปิดมาไม่ถึงนี้ = มีคนรีไปก่อนเวลาแล้ว (ใช้ตอนไม่มีตัวรีอัตโนมัติ)
 const NOW_WAIT_MS = 30e3;           // กด "รีเซิร์ฟเลย" แล้วรอให้ผู้เล่นเห็นข้อความก่อน
 const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
-const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"]];
+const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"]];
 const WEB_CODE_MS = 5 * 60e3, WEB_KEEP_MS = 31 * 86400e3;   // อายุเลข 6 หลัก · จำคนที่เคยขอเลขไว้นานกว่าที่เว็บจำเบราว์เซอร์ (30 วัน)
 const LATE_MS = 2 * 60e3;           // เลยเวลาไม่เกินนี้ยังนับว่าถึงรอบ
 const DAY_MS = 86400e3, TH_MS = 7 * 3600e3;   // เวลาไทย (ไม่มีเวลาออมแสง)
@@ -294,8 +295,10 @@ function webRights(acc) {
 }
 function saveAccess() {
   const lines = [];
+  let own = null;   // คนที่ตั้งรหัสผ่านแล้วเข้าเว็บได้โดยไม่ต้องขอเลขใหม่ จึงห้ามลืม
+  try { own = new Set(fs.readFileSync(path.join(DATA_DIR, "web-logins.txt"), "utf8").split("\n").map((l) => l.split("\t")[0])); } catch (e) { if (e.code !== "ENOENT") return webAccess !== null; }
   for (const [acc, u] of Object.entries(webUsers)) {
-    if (!u || Date.now() - Number(u.at) > WEB_KEEP_MS) { delete webUsers[acc]; continue; }
+    if (!u || (Date.now() - Number(u.at) > WEB_KEEP_MS && !(own && own.has(acc)))) { delete webUsers[acc]; continue; }
     const r = webRights(acc);
     if (r === null) return webAccess !== null;   // sixski-admin กำลัง restart: ใช้ไฟล์เดิมไปก่อน
     if (r) lines.push(`${acc}\t${oneLine(u.name)}\t${r}\n`);

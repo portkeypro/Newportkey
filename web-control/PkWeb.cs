@@ -2,13 +2,15 @@
 // Listens on 127.0.0.1 only; Tailscale Funnel (setup-web.bat) puts it on the internet with HTTPS.
 // Files in data\Portkey_Status (tab separated, one entry per line):
 //   web-codes.txt     code, account, expiry ms         written by the resource (/webcode in the game chat)
-//   web-access.txt    account, name, rights (v p c)    written by the resource from the ranks in sixski-admin
+//   web-access.txt    account, name, rights (v p c u)   written by the resource from the ranks in sixski-admin
 //   web-live.json     players online                   written by the resource, passed on as it is
 //   web-sessions.txt  sha256(token), account, expiry   written here
+//   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -19,11 +21,17 @@ using System.Threading;
 
 public static class PkWeb {
     const long DayMs = 86400000L;
-    const int SessionDays = 30, MaxClients = 64, MaxHead = 16384, MaxBody = 2048, TailBytes = 60000, ChunkBytes = 200000;
+    const int SessionDays = 30, MaxClients = 64, MaxHead = 16384, MaxBody = 2048, TailBytes = 400000, ChunkBytes = 500000, TailChars = 60000;
     const int IpFails = 5, AllFails = 30;            // wrong codes allowed: per address in 10 minutes / everyone in 1 minute
+    const int Rounds = 200000, FreshMinutes = 10;    // password hashing / a login this recent may replace an existing password
+    public static string Shell = "powershell.exe";
     public static volatile string State = "off";     // on, pending, stopping, off (set by start-server.ps1)
     public static long StartedAt;
-    static string data, logFile;
+    static string data, logFile, repo, loaded;
+    static readonly Dictionary<string, string[]> logins = new Dictionary<string, string[]>();      // by account
+    static readonly SemaphoreSlim hashing = new SemaphoreSlim(2);
+    static readonly SortedDictionary<string, string[]> pending = new SortedDictionary<string, string[]>(StringComparer.Ordinal);   // name, old version, new version, new|old: copied, not loaded by the server yet
+    static bool updating; static long updatedAt; static string updateError = ""; static List<string> updateFailed = new List<string>();
     static Dictionary<string, string[]> pages;
     static TcpListener listener;
     static int clients;
@@ -42,10 +50,10 @@ public static class PkWeb {
     /// <summary>{ "restart" | "stop" | "start", name } or null</summary>
     public static string[] NextPower() { string[] s; return powers.TryDequeue(out s) ? s : null; }
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
-    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; State = "on"; string s; while (commands.TryDequeue(out s)) { } }
+    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; State = "on"; string s; while (commands.TryDequeue(out s)) { } if (secondsAgo == 0) lock (gate) pending.Clear(); }
 
     public static void Start(string dataDir, string serverLog, string repoDir, int port) {
-        data = dataDir; logFile = serverLog;
+        data = dataDir; logFile = serverLog; repo = repoDir; loaded = CodeStamp();
         string web = Path.Combine(repoDir, "web-control");
         pages = new Dictionary<string, string[]> {
             { "/", new[] { Path.Combine(web, "index.html"), "text/html; charset=utf-8" } },
@@ -54,7 +62,8 @@ public static class PkWeb {
             { "/icon.png", new[] { Path.Combine(repoDir, "docs", "join", "icon.png"), "image/png" } },
         };
         lock (gate) {
-            sessions.Clear(); audit.Clear();
+            sessions.Clear(); audit.Clear(); logins.Clear();
+            foreach (string[] r in Rows("web-logins.txt", 5) ?? new List<string[]>()) logins[r[0]] = r;
             foreach (string[] r in Rows("web-sessions.txt", 3) ?? new List<string[]>()) if (Num(r[2]) > Now()) sessions[r[0]] = r;
             List<string[]> old = Rows("web-audit.log", 3) ?? new List<string[]>();
             for (int i = Math.Max(0, old.Count - 30); i < old.Count; i++) audit.Add(old[i]);
@@ -95,14 +104,16 @@ public static class PkWeb {
         } catch { return null; }
     }
     static long Num(string s) { long n; return long.TryParse(s, out n) ? n : 0; }
-    static void SaveSessions() {
+    static void SaveSessions() { SaveRows("web-sessions.txt", sessions.Values); }
+    static bool SaveRows(string name, IEnumerable<string[]> rows) {
         StringBuilder b = new StringBuilder();
-        foreach (string[] r in sessions.Values) b.Append(string.Join("\t", r)).Append('\n');
+        foreach (string[] r in rows) b.Append(string.Join("\t", r)).Append('\n');
         try {
-            string f = Path.Combine(data, "web-sessions.txt");
+            string f = Path.Combine(data, name);
             File.WriteAllText(f + ".tmp", b.ToString(), Utf8);
             if (File.Exists(f)) File.Replace(f + ".tmp", f, null); else File.Move(f + ".tmp", f);
-        } catch { }
+            return true;
+        } catch { return false; }
     }
     static string Clean(string s, int max) {
         s = Regex.Replace(s ?? "", @"[\p{C}\u2028\u2029]+", " ").Trim();
@@ -158,6 +169,94 @@ public static class PkWeb {
             }
             Failed("ip " + ip); Failed("all"); return "code";
         }
+    }
+
+    // ---- own passwords ----
+    static string HashPassword(string password, string salt, int rounds) {
+        byte[] s = new byte[salt.Length / 2]; for (int i = 0; i < s.Length; i++) s[i] = Convert.ToByte(salt.Substring(i * 2, 2), 16);
+        hashing.Wait();
+        try { using (Rfc2898DeriveBytes k = new Rfc2898DeriveBytes(password, s, rounds)) return BitConverter.ToString(k.GetBytes(20)).Replace("-", ""); } finally { hashing.Release(); }
+    }
+    static bool Same(string a, string b) { int d = a.Length ^ b.Length; for (int i = 0; i < a.Length && i < b.Length; i++) d |= a[i] ^ b[i]; return d == 0; }
+    static string[] LoginByUser(string user) { foreach (string[] r in logins.Values) if (string.Equals(r[1], user, StringComparison.OrdinalIgnoreCase)) return r; return null; }
+    static string CheckPassword(string user, string password, string ip, out string account) {
+        account = null; string[] row; string who = "ip " + ip;
+        lock (gate) {
+            if (fails.Count > 5000) fails.Clear();
+            if (TooMany(who, IpFails, 600000) || TooMany("all", AllFails, 60000)) return "slow";
+            Failed(who); Failed("all");      // counted before the slow hashing, taken back when the password is right
+            row = LoginByUser(user);
+        }
+        // an unknown name takes as long as a wrong password, so names cannot be guessed
+        string hash = HashPassword(password, row == null ? "00000000000000000000000000000000" : row[2], row == null ? Rounds : (int)Num(row[4]));
+        if (row == null || !Same(hash, row[3])) return "password";
+        lock (gate) foreach (string k in new[] { who, "all" }) { List<long> l; if (fails.TryGetValue(k, out l) && l.Count > 0) l.RemoveAt(l.Count - 1); }
+        account = row[1 - 1]; return null;
+    }
+    static string SetPassword(string account, string session, string user, string password) {
+        if (!Regex.IsMatch(user, @"^[\p{L}\p{M}\p{Nd}_.-]{3,20}$") || Regex.IsMatch(user, @"^\d+$")) return "user";
+        if (password.Length < 10 || password.Length > 100 || password.IndexOf(user, StringComparison.OrdinalIgnoreCase) >= 0) return "weak";
+        lock (gate) {
+            string[] mine = sessions[session];
+            if (logins.ContainsKey(account) && Now() > Num(mine[2]) - SessionDays * DayMs + FreshMinutes * 60000L) return "old";
+            string[] other = LoginByUser(user); if (other != null && other[0] != account) return "taken";
+        }
+        string salt = NewToken().Substring(0, 32), hash = HashPassword(password, salt, Rounds);
+        lock (gate) {
+            string[] other = LoginByUser(user), before; if (other != null && other[0] != account) return "taken";
+            logins.TryGetValue(account, out before);
+            logins[account] = new[] { account, user, salt, hash, Rounds.ToString() };
+            if (!SaveRows("web-logins.txt", logins.Values)) { if (before == null) logins.Remove(account); else logins[account] = before; return "save"; }
+            // a new password logs out the other browsers of this person
+            foreach (string k in new List<string>(sessions.Keys)) if (sessions[k][1] == account && k != session) sessions.Remove(k);
+            SaveSessions();
+        }
+        return null;
+    }
+
+    // ---- update scripts (same as update-all.bat) ----
+    static string CodeStamp() {
+        string s = "";
+        foreach (string f in new[] { "start-server.ps1", Path.Combine("web-control", "PkWeb.cs") }) try { s += Hash(Encoding.UTF8.GetString(ReadAll(Path.Combine(repo, f)))); } catch { }
+        return s;
+    }
+    static void RunUpdate() {
+        string error = ""; List<string> bad = new List<string>(); List<string[]> good = new List<string[]>();
+        try {
+            string file = Path.Combine(data, "web-update.txt"); File.Delete(file);
+            string root = Path.GetFullPath(Path.Combine(data, "..", ".."));
+            ProcessStartInfo i = new ProcessStartInfo(Shell, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(repo, "update-all.ps1") + "\" -ResourcesDir \"" + Path.Combine(root, "resources") + "\" -ResultFile \"" + file + "\"");
+            i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = repo;
+            i.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0"; i.EnvironmentVariables["GCM_INTERACTIVE"] = "never";     // never wait for a password nobody can type
+            using (Process p = Process.Start(i)) {
+                if (!p.WaitForExit(300000)) { try { p.Kill(); } catch { } error = "timeout"; }
+                else if (!File.Exists(file)) error = "update-all.ps1 stopped (code " + p.ExitCode + ")";
+            }
+            if (error == "") foreach (string line in Utf8.GetString(ReadAll(file)).Split('\n')) {
+                string[] c = line.TrimEnd('\r').Split('\t');
+                if (c[0] == "error" && c.Length == 2) error = Clean(c[1], 400);
+                else if (c[0] == "failed" && c.Length == 2) bad.Add(c[1]);
+                else if (c[0] == "changed" && c.Length == 5 && Regex.IsMatch(c[1], @"^[\w.-]{1,80}$")) good.Add(new[] { c[1], c[2], c[3], c[4] });
+            }
+        } catch (Exception e) { error = Clean(e.Message, 400); }
+        lock (gate) {
+            foreach (string[] g in good) {
+                string[] was; if (pending.TryGetValue(g[0], out was)) { g[1] = was[1]; g[3] = was[3]; }     // updated twice before a restart
+                pending[g[0]] = g;
+            }
+            updateError = error; updateFailed = bad; updatedAt = Now(); updating = false;
+        }
+    }
+    /// <summary>Loads the updated scripts: "ensure" also reads package.json again, "refresh" finds new folders.</summary>
+    static int Apply(string which, string who) {
+        List<string[]> list = new List<string[]>(); bool fresh = false;
+        lock (gate) {
+            foreach (string[] p in pending.Values) if (which == "*" || which == p[0]) { list.Add(p); fresh |= p[3] == "new"; }
+            foreach (string[] p in list) pending.Remove(p[0]);
+        }
+        if (fresh) commands.Enqueue("refresh");
+        foreach (string[] p in list) { Audit(who, "> ensure " + p[0]); commands.Enqueue("ensure " + p[0]); }
+        return list.Count;
     }
 
     // ---- http ----
@@ -218,7 +317,9 @@ public static class PkWeb {
 
         if (post && q.Path == "/api/login") {
             string ip; if (!q.Head.TryGetValue("X-Forwarded-For", out ip)) ip = "local";
-            string account, why = TakeCode(q.Body.Trim(), Clean(ip, 60), out account);
+            string account, why; int cut = q.Body.IndexOf('\n');       // "123456" or "user name\npassword"
+            if (cut < 0) why = TakeCode(q.Body.Trim(), Clean(ip, 60), out account);
+            else why = CheckPassword(q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1), Clean(ip, 60), out account);
             if (why != null) { Error(s, why == "slow" ? 429 : 403, why); return; }
             string[] a = AccessOf(account); if (a == null) { Error(s, 403, "rights"); return; }
             string token = NewToken();
@@ -242,9 +343,29 @@ public static class PkWeb {
         if (session == null) { Error(s, 401, "login"); return; }
         if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
         if (me == null) { Error(s, 403, "rights"); return; }
-        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0;
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0;
 
-        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me[1], power, cmd, q.Query)); return; }
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, q.Query)); return; }
+        if (post && q.Path == "/api/password") {
+            int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
+            string why = SetPassword(me[0], session, q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1));
+            if (why != null) { Error(s, 400, why); return; }
+            Audit(me[1], "password"); Json(s, 200, "{}"); return;
+        }
+        if (post && q.Path == "/api/update") {
+            if (!update) { Error(s, 403, "rights"); return; }
+            lock (gate) { if (updating) { Error(s, 409, "busy"); return; } updating = true; }
+            Audit(me[1], "update");
+            Thread t = new Thread(RunUpdate); t.IsBackground = true; t.Start();
+            Json(s, 200, "{}"); return;
+        }
+        if (post && q.Path == "/api/apply") {
+            if (!update) { Error(s, 403, "rights"); return; }
+            if (State != "on") { Error(s, 409, "state"); return; }
+            lock (gate) if (updating) { Error(s, 409, "busy"); return; }
+            if (Apply(q.Body.Trim(), me[1]) == 0) { Error(s, 400, "what"); return; }
+            Json(s, 200, "{}"); return;
+        }
         if (post && q.Path == "/api/cmd") {
             if (!cmd) { Error(s, 403, "rights"); return; }
             string text = Clean(q.Body, 400);
@@ -267,23 +388,33 @@ public static class PkWeb {
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 
-    static string StateJson(string name, bool power, bool cmd, string query) {
+    static string StateJson(string[] me, bool power, bool cmd, bool update, string query) {
         string live = "null", state = State;
         try {
             string f = Path.Combine(data, "web-live.json");
             if (state != "off" && (DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds < 20) { string t = Utf8.GetString(ReadAll(f)).Trim(); if (t.StartsWith("{") && t.EndsWith("}")) live = t; }
         } catch { }
         StringBuilder b = new StringBuilder();
-        b.Append("{\"name\":").Append(Q(name)).Append(",\"power\":").Append(power ? "true" : "false").Append(",\"cmd\":").Append(cmd ? "true" : "false")
+        b.Append("{\"name\":").Append(Q(me[1])).Append(",\"power\":").Append(power ? "true" : "false").Append(",\"cmd\":").Append(cmd ? "true" : "false")
             .Append(",\"state\":").Append(Q(state)).Append(",\"up\":").Append(state == "off" ? 0 : Math.Max(0, (Now() - StartedAt) / 1000)).Append(",\"live\":").Append(live).Append(",\"audit\":[");
         lock (gate) for (int i = audit.Count - 1, n = 0; i >= 0; i--, n++) b.Append(n > 0 ? "," : "").Append("[").Append(Num(audit[i][0])).Append(",").Append(Q(audit[i][1])).Append(",").Append(Q(audit[i][2])).Append("]");
-        b.Append("],\"log\":");
+        b.Append("]");
+        lock (gate) { string[] l; b.Append(",\"login\":").Append(Q(logins.TryGetValue(me[0], out l) ? l[1] : "")); }
+        if (update) lock (gate) {
+            b.Append(",\"update\":{\"busy\":").Append(updating ? "true" : "false").Append(",\"at\":").Append(updatedAt).Append(",\"error\":").Append(Q(updateError))
+                .Append(",\"stale\":").Append(CodeStamp() != loaded ? "true" : "false").Append(",\"failed\":[");
+            for (int i = 0; i < updateFailed.Count; i++) b.Append(i > 0 ? "," : "").Append(Q(updateFailed[i]));
+            b.Append("],\"pending\":["); int n = 0;
+            foreach (string[] p in pending.Values) b.Append(n++ > 0 ? "," : "").Append("[").Append(Q(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append("]");
+            b.Append("]}");
+        }
+        b.Append(",\"log\":");
         Match m = Regex.Match(query, @"(?:^|&)pos=(\d{1,15})(?:&|$)");
-        LogJson(b, m.Success ? Num(m.Groups[1].Value) : -1);
+        LogJson(b, m.Success ? Num(m.Groups[1].Value) : -1, Regex.IsMatch(query, @"(?:^|&)all=1(?:&|$)"));
         return b.Append("}").ToString();
     }
     // The server prints the same lines to its window and to this file.
-    static void LogJson(StringBuilder b, long pos) {
+    static void LogJson(StringBuilder b, long pos, bool all) {
         try {
             using (FileStream f = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
                 long len = f.Length; bool fresh = pos < 0 || pos > len || len - pos > ChunkBytes;
@@ -293,6 +424,8 @@ public static class PkWeb {
                 int start = 0, end = n; while (end > 0 && buf[end - 1] != 10) end--;          // whole lines only
                 if (fresh && from > 0) { while (start < end && buf[start] != 10) start++; if (start < end) start++; }
                 string text = Regex.Replace(Utf8.GetString(buf, start, end - start), "\u001b\\[[0-9;?]*[A-Za-z]|\r", "");
+                if (!all) text = Regex.Replace(text, @"^\[[^\]\n]*\] \[[^\]\n]*\] \[(?:debug|trace)\][^\n]*\n", "", RegexOptions.Multiline);
+                if (fresh && text.Length > TailChars) text = text.Substring(text.IndexOf('\n', text.Length - TailChars) + 1);
                 b.Append("{\"pos\":").Append(from + end).Append(",\"fresh\":").Append(fresh ? "true" : "false").Append(",\"text\":").Append(Q(text)).Append("}");
             }
         } catch { b.Append("null"); }

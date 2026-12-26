@@ -274,6 +274,11 @@ test("สิทธิ์เปลี่ยนมีผลใน 3 วินา�
   await stop(); await load(); rights["acc-ann"] = ["web"]; webTick(); assert.match(webFile("web-access.txt"), /acc-ann\tAnn B\tv\n/);
   advance(32 * 86400); webTick(); assert.strictEqual(webFile("web-access.txt"), "");
 });
+test("ตั้งรหัสผ่านแล้ว: สิทธิ์ไม่หายแม้ไม่ได้ขอเลขนาน · ถอดยศแล้วหาย · สิทธิ์อัปเดต", async () => {
+  await freshWeb(); rights["acc-ann"] = ["webUpdate"]; ask(ann); fs.writeFileSync(dataFile("web-logins.txt"), "acc-ann\tann\tsalt\thash\t1\n");
+  advance(90 * 86400); webTick(); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvu\n");
+  rights["acc-ann"] = []; webTick(); assert.strictEqual(webFile("web-access.txt"), "");
+});
 test("รายชื่อผู้เล่นตามบ้านให้เว็บ", async () => {
   await freshWeb(); players = [bob, ann]; dorm = { houseOf: (p) => (p === ann ? "Ravenclaw" : "") }; webTick();
   assert.deepStrictEqual(JSON.parse(webFile("web-live.json")), { max: 48, next: "18:00", players: [{ n: "บ๊อบ", h: "" }, { n: "Ann B", h: "Ravenclaw" }] });

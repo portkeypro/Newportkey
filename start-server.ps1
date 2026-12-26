@@ -1,4 +1,4 @@
-# start-server 1.1.0
+# start-server 1.2.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
@@ -11,7 +11,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.1.0"
+$Version = "1.2.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -170,7 +170,7 @@ try {
         $proc = [Diagnostics.Process]::Start($psi)
         [PkConsole]::IgnoreCtrlC($true)
         if ($WebLoaded) { [PkWeb]::MarkStarted(0) }
-        $began = Get-Date; $asked = ""; $beatAt = Get-Date; $webAsk = $null; $webSince = $null
+        $began = Get-Date; $asked = ""; $beatAt = Get-Date; $typeAt = Get-Date; $webAsk = $null; $webSince = $null
         Say "Server started"
         while (-not $proc.WaitForExit(250)) {
             if (((Get-Date) - $beatAt).TotalSeconds -ge 10) {
@@ -179,7 +179,8 @@ try {
                 Write-Beat
             }
             if ($WebLoaded) {
-                while ($line = [PkWeb]::NextCommand()) { try { [PkConsole]::TypeLine($line) } catch { Say "Could not type into the window: $($_.Exception.Message)" } }
+                # one line a second: lines typed faster can run together in the server window
+                if ((Get-Date) -ge $typeAt -and ($line = [PkWeb]::NextCommand())) { $typeAt = (Get-Date).AddSeconds(1); try { [PkConsole]::TypeLine($line) } catch { Say "Could not type into the window: $($_.Exception.Message)" } }
                 $ask = Get-WebPower
                 if ($ask -and $ask[0] -ne "start") {
                     # Portkey_Status takes this file, warns the players and answers with restart.request
