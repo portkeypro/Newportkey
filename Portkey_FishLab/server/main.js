@@ -15,11 +15,12 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.4.1";
+const VERSION = "1.5.0";
 const EFFECTS = "Portkey_Effects";
 const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
 const HOST = "sixski-admin";
+const FISHING = "Portkey_Fishing"; // v1.5.0 Portkey_Fishing 1.14+ โชว์หน้านี้เป็นแท็บ 🧪 ปลาลอย ในหน้า 🎣 ตกปลา
 const PAGE_ID = "fishlab";
 const TROLL_FISH = "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_";
 const MODELS = ["A", "B", "C"];
@@ -206,7 +207,9 @@ function vec(x, y, z) { try { if (typeof Vector3 === "function") return new Vect
 let hostApi = null, permsDone = false, pageDone = false;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api") || null; } catch { hostApi = null; } } return hostApi && typeof hostApi.can === "function" ? hostApi : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
-function refreshPage() { const H = host(); try { if (H && typeof H.refreshPage === "function") H.refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
+function refreshPage() { const H = host(); try { if (H && typeof H.refreshPage === "function") { if (pageDone) H.refreshPage(PAGE_ID); H.refreshPage("fishing"); } } catch { /* ไม่เป็นไร */ } }
+// v1.5.0 ตกปลารุ่นใหม่รับหน้านี้ไปเป็นแท็บ = ไม่ลงหน้าแยกในเมนูแอดมิน (ไม่มีตกปลา = ลงหน้าแยกเหมือนเดิม)
+function fishingHasTab() { try { const F = Exports.get(FISHING, "api"); return !!(F && F.labTab === true); } catch { return false; } }
 
 // ---------------------------------------------------------------------
 // v1.2.0 ชุดเอฟเฟกต์ของ Portkey_Effects (หน้า 🎬) · ไม่มี = ช่องเอฟเฟกต์ใช้ไม่ได้ ที่เหลือทำงานปกติ
@@ -321,7 +324,7 @@ function endEdit(p, reopen) {
   const e = edits.get(p.id); if (!e) return;
   edits.delete(p.id); dropPreview(e); stopFlight(p.id);
   send(p, "pkflab:giz", { on: false });
-  if (reopen) send(p, "sixski:reopen", { page: PAGE_ID });
+  if (reopen) send(p, "sixski:reopen", { page: pageDone ? PAGE_ID : "fishing" });
 }
 const OPS = {
   set(p, e, v) {   // ค่าที่ลาก/เลื่อนในเกม
@@ -394,6 +397,45 @@ const ADMIN = {
   model(p, d) { if (!MODELS.includes(d.v)) return null; setCur({ ...config, model: d.v }); saveSoon(); return { ok: true }; },
   set(p, d) { if (!d || typeof d.k !== "string" || !["ms", "hang", "ease", "wiggle", "scale", "pitch", "roll", "yaw"].includes(d.k)) return null; setCur({ ...config, [d.k]: d.v }); saveSoon(); return { ok: true }; },
   reset() { setCur(DEFAULTS); saveNow(); return { ok: true, msg: `↩ ชุด "${curSet().name}" กลับเป็นค่าเริ่มต้นแล้ว` }; },
+  // v1.5.0 กล่องละช่วงในหน้าแอดมิน: เสียง · ระดับเสียง · เอฟเฟกต์ · ถี่ของช่วงลอย · 👁 ลองดูในเกม
+  snd(p, d) {
+    if (!FX_MOMENTS.includes(d.k)) return null;
+    const f = typeof d.file === "string" ? d.file : null;
+    if (f === null || (f !== "" && !(SOUND_RX.test(f) && soundFiles().includes(f)))) return { ok: false, msg: "ไม่พบไฟล์เสียงนี้ในคลังกลาง" };
+    setCur({ ...config, sounds: { ...config.sounds, [d.k]: { ...config.sounds[d.k], file: f } } }); saveSoon();
+    return { ok: true, msg: f ? `🔊 ตั้งเสียง ${soundNames()[f] || f} แล้ว` : "🔇 ปิดเสียงช่วงนี้แล้ว" };
+  },
+  vol(p, d) {
+    if (!FX_MOMENTS.includes(d.k)) return null;
+    const step = Math.sign(Number(d.d) || 0), cur = config.sounds[d.k].vol;
+    const v = Number.isFinite(Number(d.v)) ? Number(d.v) : cur + step * 0.1;
+    setCur({ ...config, sounds: { ...config.sounds, [d.k]: { ...config.sounds[d.k], vol: Math.round(Math.max(0, Math.min(1, v)) * 10) / 10 } } }); saveSoon();
+    return { ok: true };
+  },
+  fx(p, d) {
+    if (!FX_MOMENTS.includes(d.k)) return null;
+    const r = typeof d.set === "string" ? d.set : null;
+    if (r === null || (r !== "" && !fxSets().some((x) => x.ref === r))) return { ok: false, msg: "ไม่พบชุดเอฟเฟกต์นี้ในหน้า 🎬" };
+    setCur({ ...config, fx: { ...config.fx, [d.k]: { ...config.fx[d.k], set: r } } }); saveSoon();
+    return { ok: true, msg: r ? "✨ ตั้งเอฟเฟกต์แล้ว" : "ปิดเอฟเฟกต์ช่วงนี้แล้ว" };
+  },
+  every(p, d) {
+    const cur = config.fx.trail.everyMs, v = Number.isFinite(Number(d.v)) ? Number(d.v) : cur + Math.sign(Number(d.d) || 0) * 100;
+    setCur({ ...config, fx: { ...config.fx, trail: { ...config.fx.trail, everyMs: Math.round(Math.max(100, Math.min(3000, v))) } } }); saveSoon();
+    return { ok: true };
+  },
+  try(p, d) {
+    if (!FX_MOMENTS.includes(d.k)) return null;
+    const snd = config.sounds[d.k], ref = config.fx[d.k].set;
+    if (!snd.file && !ref) return { ok: false, msg: "ช่วงนี้ยังไม่ได้เลือกเสียงหรือเอฟเฟกต์" };
+    if (snd.file) send(p, "pkflab:moment", { k: d.k, sound: { file: snd.file, vol: snd.vol } });
+    if (ref) {
+      if (!effects()) return { ok: false, msg: "ไม่พบ Portkey_Effects (ต้อง ensure ก่อน)" };
+      const at = locOf(p); if (!at) return { ok: false, msg: "อ่านตำแหน่งไม่ได้" };
+      playFx(p, ref, { ...fxAt(at, config, d.k), areaId: at.areaId });
+    }
+    return { ok: true, msg: "👁 เล่นในเกมตรงหน้าคุณแล้ว" };
+  },
   pick(p, d) { if (!pickSet(d.id)) return null; saveSoon(); return { ok: true, msg: `เลือกชุด "${curSet().name}" แล้ว` }; },
 };
 function registerPerms() {
@@ -401,20 +443,23 @@ function registerPerms() {
   const H = host(); if (!H || typeof H.registerPerms !== "function") return;
   try { H.registerPerms(RES, [["lab", "หน้า 🧪 ทดลองปลาลอย: ปรับทางปลาเด้งในเกม (+ /fishlab /fishlabplay)"]]); permsDone = true; } catch (e) { warnOnce("perms", `registerPerms failed: ${e && e.message}`); }
 }
+function labAct(p, type, data) {
+  if (!can(p, "lab")) return { ok: false, msg: "คุณไม่มีสิทธิ์ (ยศต้องมี ทดลองปลาลอย › lab)" };
+  const fn = Object.prototype.hasOwnProperty.call(ADMIN, type) ? ADMIN[type] : null; if (!fn) return null;
+  const r = fn(p, data && typeof data === "object" ? data : {});
+  refreshPage();
+  return r;
+}
+function dropOwnPage() { if (!pageDone) return; try { const H = host(); if (H && typeof H.unregisterPage === "function") H.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } pageDone = false; }
 function registerPage() {
+  if (fishingHasTab()) return dropOwnPage();
   if (pageDone) return;
   const H = host(); if (!H || typeof H.registerPage !== "function") return;
   try {
     pageDone = !!H.registerPage({
       id: PAGE_ID, name: "🧪 ทดลองปลาลอย", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`,
       show: (p) => can(p, "lab"), state: pageState,
-      act(p, type, data) {
-        if (!can(p, "lab")) return { ok: false, msg: "คุณไม่มีสิทธิ์ (ยศต้องมี ทดลองปลาลอย › lab)" };
-        const fn = Object.prototype.hasOwnProperty.call(ADMIN, type) ? ADMIN[type] : null; if (!fn) return null;
-        const r = fn(p, data && typeof data === "object" ? data : {});
-        refreshPage();
-        return r;
-      },
+      act: labAct,
     });
   } catch (e) { warnOnce("page", `registerPage failed: ${e && e.message}`); }
 }
@@ -459,10 +504,11 @@ Events.on("chatCommand", (player, message, command) => {
 function playerGone(p) { const e = edits.get(p && p.id); if (e) { edits.delete(p.id); dropPreview(e); } stopFlight(p && p.id); }
 Events.on("playerLeave", playerGone);
 Events.on("playerDisconnect", playerGone);
-Events.on("resourceStart", (name) => { if (name === EFFECTS) fxApi = null; if (name === HOST) { forgetHost(); setTimeout(() => { registerPerms(); registerPage(); }, 500); } });
+Events.on("resourceStart", (name) => { if (name === EFFECTS) fxApi = null; if (name === FISHING) setTimeout(registerPage, 500); if (name === HOST) { forgetHost(); setTimeout(() => { registerPerms(); registerPage(); }, 500); } });
 Events.on("resourceStop", (name) => {
   if (name === EFFECTS) { fxApi = null; return; }
   if (name === HOST) return forgetHost();
+  if (name === FISHING) { setTimeout(registerPage, 300); return; } // ตกปลาหยุด = ลงหน้าแยกกลับมา
   if (name !== RES) return;
   clearInterval(regTimer);
   if (saveTimer) saveNow();
@@ -478,6 +524,8 @@ Exports.register("api", {
   sets: () => JSON.parse(JSON.stringify(store.sets)),
   pose: (idOrName) => { const x = idOrName == null ? curSet() : store.sets.find((q) => q.id === idOrName || q.name === idOrName); return x ? poseOf(cfgOf(x)) : null; },
   modelPath: (m) => modelPath(MODELS.includes(m) ? m : config.model),
+  // v1.5.0 แท็บ 🧪 ปลาลอย ในหน้า 🎣 ตกปลา (Portkey_Fishing 1.14+)
+  labPage: { show: (p) => can(p, "lab"), state: () => pageState(), act: (p, type, data) => labAct(p, type, data) },
   pathAt: (base, t) => { const b = { yaw: 0, ...base }; const S = toWorld(b, config.start), P = toWorld(b, config.peak), E = toWorld(b, config.end); return curveAt(S, P, E, easeK(num(t, 0, 1, 0), config.ease, config.hang)); },
 });
 console.log(`[${RES}] v${VERSION} ready`);

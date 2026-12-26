@@ -646,6 +646,34 @@ test("v1.13.1 notices: emoji removed, gold line icon picked, ' · ' splits into 
   assert.ok(h.includes("Lake &lt;x&gt;") && h.includes("<kbd>คลิกขวา</kbd>") && h.includes('href="#i-fish"'), h);
 });
 
+test("v1.14 admin-page.js: 🧪 tab draws 4 boxes from FishLab state and sends lab actions", () => {
+  const SRC_PAGE = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
+  const acts = [];
+  let page = null;
+  const SX = { esc: (t) => String(t), act: (id, t, d) => acts.push([id, t, d]), row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b || ""}${r || ""}</div>`, sw: (on, at) => `<button ${at}></button>`,
+    toast: () => {}, renderAll: () => {}, askText: () => {}, pickList: () => {}, registerPage: (id, def) => { page = def; } };
+  const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
+  vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
+  const LAB = { version: "1.5.0", cur: "s1", curName: "A เล็ก", sets: [{ id: "s1", name: "A เล็ก", model: "A", scale: 0.7 }], models: ["A", "B", "C"], worldObject: true, effects: true,
+    soundFiles: ["water.mp3"], soundNames: { "water.mp3": "💧 น้ำไหล" }, fxSets: [{ ref: "fx:a", name: "✨ น้ำ" }],
+    cfg: { model: "A", scale: 0.7, ms: 2500, ease: "hang", hang: 0.8, wiggle: 45, pitch: 0, roll: 0, yaw: 0, start: { f: 1, r: 0, u: 0 }, peak: { f: 1, r: 0, u: 0 }, end: { f: 1, r: 0, u: 0 },
+      sounds: { start: { file: "water.mp3", vol: 0.8 }, peak: { file: "", vol: 0.8 }, trail: { file: "", vol: 0.8 }, end: { file: "", vol: 0.8 } }, fx: { start: { set: "fx:a" }, peak: { set: "" }, trail: { set: "", everyMs: 400 }, end: { set: "" } } } };
+  page.data({ spots: [], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [], timing: { pull: {}, leap: {}, hand: {} }, lab: LAB, fishOk: false });
+  const html = page.render();
+  assert.ok(html.includes("🧪 ปลาลอย") && !html.includes("💰 ราคา"), "lab-only = only the 🧪 tab");
+  assert.strictEqual((html.match(/class="fl-mom"/g) || []).length, 4);
+  assert.ok(html.includes("💧 น้ำไหล") && html.includes("80%") && html.includes("✨ น้ำ") && html.includes("400 ms"));
+  const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
+  click({ pf: "lvol", k: "start", d: "1" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "lab", { t: "vol", d: { k: "start", v: 0.9 } }]);
+  click({ pf: "ltry", k: "start" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "lab", { t: "try", d: { k: "start" } }]);
+  click({ pf: "levery", d: "-1" });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "lab", { t: "every", d: { v: 300 } }]);
+  page.data({ spots: [], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [], timing: { pull: {}, leap: {}, hand: {} }, lab: null, fishOk: true });
+  assert.ok(!page.render().includes("🧪 ปลาลอย"), "no FishLab = no tab");
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { fn(); console.log(`ok - ${name}`); } catch (e) { failed++; console.log(`FAIL - ${name}\n  ${e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n  ") : e}`); }

@@ -19,3 +19,27 @@
 
 /* v1.11.1 กล่องผูกไอเท็มของเหยื่อ */
 .pf-link { margin: 2px 4px 8px 4px; background: var(--c1b1b1f, #1b1b1f); border: 1px solid var(--c2c4a6e, #2c4a6e); border-radius: 10px; padding: 6px; }
+
+/* v1.14.0 แท็บ 🧪 ปลาลอย (มาจาก Portkey_FishLab) */
+.fl-warn { margin: 6px 4px; background: var(--c3d2a10, #3d2a10); border: 1px solid var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.fl-tip { margin: 6px 4px; background: var(--c17304d55, #17304d55); border: 1px solid var(--c2c4a6e, #2c4a6e); color: var(--tcfe3ff, #cfe3ff); border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.fl-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.fl-chip { background: var(--c232327, #232327); border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--ta9a9b0, #a9a9b0); cursor: pointer; }
+.fl-chip.on { background: var(--c2f6fde, #2f6fde); color: var(--on, var(--tfff, #fff)); }
+.fl-sub { font-size: 11px; color: var(--t9fb3bf, #9fb3bf); font-weight: 400; }
+.fl-chip small { font-weight: 400; opacity: .8; }
+.fl-moms { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px; }
+.fl-mom { background: var(--c1f1f23, #1f1f23); border: 1px solid var(--c2a2a2f, #2a2a2f); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.fl-mom h5 { margin: 0 0 6px; font-size: 13px; }
+.fl-line { display: flex; align-items: center; gap: 6px; margin: 5px 0; font-size: 12px; }
+.fl-line > span:first-child { width: 76px; flex: none; white-space: nowrap; color: var(--t8d8d94, #8d8d94); }
+.fl-pick { flex: 1; min-width: 0; text-align: left; background: var(--c232327, #232327); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 4px 8px; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl-pick:hover { border-color: var(--c4a4a52, #4a4a52); }
+.fl-pick.none, .fl-pick:disabled { color: var(--t8d8d94, #8d8d94); }
+.fl-b { background: var(--c232327, #232327); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 7px; min-width: 26px; padding: 3px 6px; font: inherit; color: inherit; cursor: pointer; }
+.fl-b:hover { background: var(--c2f2f34, #2f2f34); }
+.fl-b:disabled { opacity: .35; cursor: default; }
+.fl-v { min-width: 54px; text-align: center; font-weight: 700; }
+.fl-try { width: 100%; margin-top: 6px; background: var(--c2f6fde, #2f6fde); color: var(--on, var(--tfff, #fff)); border: 0; border-radius: 8px; padding: 5px; font-weight: 700; font-size: 12px; font-family: inherit; cursor: pointer; }
+.fl-try:disabled { opacity: .4; cursor: default; }
+.op .fl-ply { margin-left: auto; } .op .fl-ply + .ck { margin-left: 10px; }
