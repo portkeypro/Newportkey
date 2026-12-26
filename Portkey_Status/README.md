@@ -10,7 +10,7 @@
 - เว็บควบคุมเซิร์ฟ: เปิดเซิร์ฟด้วย `start-server.bat` แล้วดับเบิลคลิก `setup-web.bat` บนเครื่องเซิร์ฟ 1 ครั้ง · แอดมินพิมพ์ `/webcode` ในแชทเพื่อขอเลขเข้าเว็บ · ให้สิทธิ์ในหน้าสิทธิ์ยศ หัวข้อ "เว็บควบคุมเซิร์ฟ"
   - คนที่มีสิทธิ์ "พิมพ์คำสั่งในเว็บ" ทำได้ทุกอย่างที่หน้าจอเซิร์ฟทำได้ รวมทั้งปิดเซิร์ฟและตั้ง Head_Admin
   - รหัสผ่านที่คิดเอง: เข้าเว็บด้วยเลขจาก `/webcode` แล้วกด ตั้งรหัสผ่าน · เก็บแบบเข้ารหัสใน `data/Portkey_Status/web-logins.txt`
-  - อัปเดตสคริปต์: ทำงานเหมือน `update-all.bat` · ถ้า `start-server` หรือระบบเว็บมีรุ่นใหม่ ต้องปิดแล้วเปิด `start-server.bat` เอง
+  - อัปเดตสคริปต์: ทำงานเหมือน `update-all.bat` แล้วโหลดตัวที่เปลี่ยนเข้าเซิร์ฟเอง (`ensure` ทีละตัว ตัวใหม่ `refresh` ก่อน) บอกผล ✅ / ❌ ทีละตัว · ตัวที่ลงไฟล์ด้วย `update-all.bat` ไว้แล้วแต่ยังไม่โหลดก็โหลดให้ด้วย · ถ้า `start-server` หรือระบบเว็บมีรุ่นใหม่ ต้องปิดแล้วเปิด `start-server.bat` เอง
   - ปิดเว็บ: ลบ `data/Portkey_Status/web.json` แล้วเปิด `start-server.bat` ใหม่ และพิมพ์ `tailscale funnel reset` ใน Command Prompt
   - Tailscale จะให้ล็อกอินใหม่ทุกประมาณ 6 เดือน ถ้าไม่กด Disable key expiry ที่ https://login.tailscale.com/admin/machines
 - ประวัติการเปิด/ปิด: `data/Portkey_Status/launcher.log`

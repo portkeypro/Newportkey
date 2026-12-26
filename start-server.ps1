@@ -1,4 +1,4 @@
-# start-server 1.2.0
+# start-server 1.3.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
@@ -11,7 +11,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.2.0"
+$Version = "1.3.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -38,7 +38,8 @@ public static class PkConsole {
         for (int i = 0; i < s.Length; i++)
             for (int k = 0; k < 2; k++) {
                 r[i * 2 + k].Type = 1; r[i * 2 + k].Down = k == 0 ? 1 : 0; r[i * 2 + k].Repeat = 1; r[i * 2 + k].Ch = s[i];
-                r[i * 2 + k].Key = s[i] == '\r' ? (ushort)13 : (ushort)char.ToUpperInvariant(s[i]);
+                // only letters, digits, space and Enter have the same key code as character: "-" would be Insert, "." Delete, "'" an arrow
+                r[i * 2 + k].Key = s[i] == '\r' || s[i] == ' ' || (s[i] < 128 && char.IsLetterOrDigit(s[i])) ? (ushort)char.ToUpperInvariant(s[i]) : (ushort)0;
                 r[i * 2 + k].Scan = s[i] == '\r' ? (ushort)28 : (ushort)0;
             }
         IntPtr h = CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);

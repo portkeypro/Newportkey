@@ -14,7 +14,7 @@ dialog{background:#17170e;color:#ece2d2;border:1px solid #5b5941;border-radius:8
 #msg{min-height:24px;margin:10px 0 0;color:#ffb9a8}#in{max-width:400px;margin:12vh auto 0;text-align:center}#in img{width:96px;border-radius:50%}#in form{margin:20px 0 0}#in input{text-align:center;font-size:24px;letter-spacing:.3em}
 #in form.pw{flex-direction:column}#in form.pw input,dialog input{text-align:left;font:16px Pridi,serif;letter-spacing:0;flex:none;width:100%}.link{background:none;border:0;color:#ecd09a;text-decoration:underline;margin-top:14px;padding:6px}.link:hover:not(:disabled){background:none;color:#fff}header{flex-wrap:wrap}header span{display:flex;gap:8px}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.bar h2{margin:0}.bar label{font-size:14px;color:#b9a995;display:flex;gap:6px;align-items:center;cursor:pointer}.bar input{flex:none;width:16px;height:16px;accent-color:#d1aa6c}
-#up{margin-top:16px;padding:16px 20px;background:#17170e;border-radius:8px}#up p{margin:0 0 10px}#up p:last-child{margin:0}#ul .r{align-items:center}#ua{margin-top:12px}.warn{color:#f3cf85}.bad{color:#ffb9a8;overflow-wrap:anywhere}#pd form{flex-direction:column}#pd label{font-size:14px;color:#b9a995}#pd{width:min(380px,92vw)}
+#up{margin-top:16px;padding:16px 20px;background:#17170e;border-radius:8px}#up p{margin:0 0 10px}#up p:last-child{margin:0}#ul .r{align-items:center}#ul small{display:block;font-size:13px;margin-top:2px}#ua{margin-top:12px}.warn{color:#f3cf85}.bad{color:#ffb9a8;overflow-wrap:anywhere}#pd form{flex-direction:column}#pd label{font-size:14px;color:#b9a995}#pd{width:min(380px,92vw)}
 </style></head><body><main>
 <section id="in" hidden><img src="/icon.png" alt="ไอคอนเซิร์ฟ"><h1>ควบคุมเซิร์ฟ</h1>
 <div id="bypw"><p class="hint">ใส่ชื่อผู้ใช้กับรหัสผ่านที่ตั้งไว้</p>
@@ -25,7 +25,7 @@ dialog{background:#17170e;color:#ece2d2;border:1px solid #5b5941;border-radius:8
 <header><img src="/icon.png" alt="ไอคอนเซิร์ฟ"><div><h1>ควบคุมเซิร์ฟ</h1><p id="me"></p></div><span><button id="pb">ตั้งรหัสผ่าน</button><button id="out">ออกจากเว็บ</button></span></header>
 <div class="st"><strong id="s" aria-live="polite"></strong><span>ผู้เล่น<b id="n">-</b></span><span>เปิดมาแล้ว<b id="u">-</b></span><span>รีเซิร์ฟรอบถัดไป<b id="nx">-</b></span></div>
 <div class="act"><button class="p" id="re">รีเซิร์ฟ</button><button id="on">เปิดเซิร์ฟ</button><button class="d" id="off">ปิดเซิร์ฟ</button><button id="ub">อัปเดตสคริปต์</button></div>
-<div id="up" hidden><p id="ut"></p><p id="us" class="warn" hidden>ตัวเปิดเซิร์ฟหรือระบบเว็บมีรุ่นใหม่ ต้องปิดแล้วเปิดหน้าต่าง start-server.bat บนเครื่องเซิร์ฟใหม่ ถึงจะใช้รุ่นใหม่</p><div id="ul"></div><button class="p" id="ua">โหลดใหม่ทั้งหมด</button></div>
+<div id="up" hidden><p id="ut"></p><p id="us" class="warn" hidden>ตัวเปิดเซิร์ฟหรือระบบเว็บมีรุ่นใหม่ ต้องปิดแล้วเปิดหน้าต่าง start-server.bat บนเครื่องเซิร์ฟใหม่ ถึงจะใช้รุ่นใหม่</p><div id="ul"></div><button class="p" id="ua">โหลดทั้งหมด</button></div>
 <p id="msg" role="alert"></p>
 <div class="g"><section><div class="bar"><h2>หน้าจอเซิร์ฟ</h2><label><input type="checkbox" id="all">แสดง debug ด้วย</label></div><pre id="l" tabindex="0" aria-label="หน้าจอเซิร์ฟ"></pre><form id="f"><input id="c" aria-label="คำสั่ง" placeholder="พิมพ์คำสั่ง เช่น restart Portkey_Status" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="400"><button id="send">ส่ง</button></form></section>
 <section><h2>ใครทำอะไรล่าสุด</h2><div id="h"></div></section></div>
