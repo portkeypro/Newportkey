@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Mounts (ฝั่งผู้เล่น)  v1.1.1
+// Portkey_Mounts (ฝั่งผู้เล่น)  v1.2.0
 // เรียกขี่ / ลง ตามที่เซิร์ฟสั่ง · เข้าเขตห้ามขี่ = ลงเอง + ปิดวงล้อเครื่องมือ · ตอบ /checkmount
+// v1.2.0 Tab+1 หรือ /brooms = หน้าเลือกไม้กวาด / สัตว์ขี่ (ui/picker.html)
 // v1.1.0 กด Tab ค้าง = ช่องทรงเพชร · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (ระหว่างกด Tab เกมไม่เห็นปุ่ม 2 / 3 = ไม่ร่ายเวท)
 // =====================================================================
 
@@ -85,7 +86,7 @@ Events.on("pkmount:check", () => {
 // ---------------------------------------------------------------------
 // v1.1.0 ปุ่มลัด Tab+2 / Tab+3 + ช่องทรงเพชร (หน้า ui/quick.html ไม่แย่งเมาส์)
 // ---------------------------------------------------------------------
-const QUICK_KEYS = { 2: "animal", 3: "broom" };
+const QUICK_KEYS = { 1: "picker", 2: "animal", 3: "broom" };
 const KIND_SLOT = { fly: "animal", ground: "animal", broom: "broom" };
 let tabDown = false, quickView = null, quickReady = false, slots = null;
 const quickBound = [];
@@ -117,12 +118,46 @@ function onQuick(key) {
     try { held = !!Key.isDown("tab"); } catch { /* ใช้ค่าที่จำไว้ */ }
     if (!held) return;
     const slot = QUICK_KEYS[key];
+    if (slot === "picker") return pickerOpen("broom");
     // กำลังขี่อะไรอยู่ = ลง (เหมือนใช้ไอเทมอีกครั้ง)
     const now = ridingAny();
     if (now.length) { stopTrying(); now.forEach(getOff); notify("ลงจากพาหนะแล้ว"); setTimeout(quickPush, 300); return; }
     try { Events.emitServer("pkmount:quick", { slot }); } catch { /* ไม่เป็นไร */ }
   };
 }
+// ---------------------------------------------------------------------
+// v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ (แย่งเมาส์ · Esc ปิด)
+// ---------------------------------------------------------------------
+let picker = null;   // { id, ready, tab, data }
+function pickerPush() { if (picker && picker.ready && picker.data) safe(() => Web.emit(picker.id, "mq:list", { tab: picker.tab, ...picker.data })); }
+function pickerClose() { if (!picker) return; const id = picker.id; picker = null; safe(() => Web.destroyView(id)); }
+function pickerOpen(tab) {
+  if (picker) { picker.tab = tab; pickerPush(); }
+  else {
+    try {
+      const id = Web.createView(`fw://resources/${RES}/ui/picker.html`, { focus: true, zIndex: 115 });
+      picker = { id, ready: false, tab, data: null };
+      Web.on(id, "mq:ready", () => { if (picker && picker.id === id) { picker.ready = true; pickerPush(); } });
+      Web.on(id, "mq:close", () => { if (picker && picker.id === id) pickerClose(); });
+      Web.on(id, "mq:tab", (d) => { if (picker && picker.id === id && d && typeof d.tab === "string") picker.tab = d.tab; });
+      Web.on(id, "mq:fav", (d) => { if (d && d.itemId) Events.emitServer("pkmount:fav", { itemId: String(d.itemId), on: !!d.on }); });
+      Web.on(id, "mq:pick", (d) => {
+        if (!d || !d.itemId) return;
+        pickerClose();
+        const itemId = String(d.itemId);
+        // ขี่อยู่ = ลงก่อน แล้วค่อยขึ้นตัวใหม่
+        const now = ridingAny();
+        if (!now.length) return Events.emitServer("pkmount:pick", { itemId });
+        stopTrying(); now.forEach(getOff);
+        setTimeout(() => { try { Events.emitServer("pkmount:pick", { itemId }); } catch { /* ไม่เป็นไร */ } }, 1500);
+      });
+    } catch (e) { console.warn(`[${RES}] picker view`, e); notify("เปิดหน้าเลือกพาหนะไม่ได้"); return; }
+  }
+  try { Events.emitServer("pkmount:pickerOpen", {}); } catch { /* ไม่เป็นไร */ }
+}
+Events.on("pkmount:picker", (raw) => { const d = parse(raw); if (picker) { picker.data = d; pickerPush(); } });
+Events.on("pkmount:pickerKey", (raw) => { const d = parse(raw); pickerOpen(d.tab === "animal" ? "animal" : "broom"); });
+
 Events.on("pkmount:slots", (raw) => { slots = parse(raw); quickPush(); });
 function quickBind() {
   const bind = (k, st, h) => { try { Key.bind(k, st, h); quickBound.push([k, st, h]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e); } };
@@ -140,5 +175,6 @@ Events.on("resourceStop", (name) => {
   for (const [k, st, h] of quickBound) safe(() => Key.unbind(k, st, h));
   if (tabDown) quickSwallow(false);
   if (quickView !== null) safe(() => Web.destroyView(quickView));
+  pickerClose();
   if (wheelOff) safe(() => Game.setToolWheelEnabled(true));
 });

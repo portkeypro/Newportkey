@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>เลือกพาหนะ</title>
+  <!-- v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ ชิดขวาจอ (แบบเมนูท่าทาง) · ชี้ค้าง = รูปใหญ่ · คลิก = ตั้งช่อง Tab แล้วขี่ · ☆ โปรด · Esc ปิด -->
+  <link rel="stylesheet" href="fw://resources/Portkey_Bag/ui/fonts/fonts.css">
+  <style>
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: Pridi, "Leelawadee UI", "Noto Sans Thai", sans-serif; user-select: none; }
+    #p { position: fixed; right: 24px; top: 6vh; bottom: 6vh; width: 360px; display: flex; flex-direction: column; color: #f0e2bf;
+      background: linear-gradient(rgba(29, 24, 16, .94), rgba(18, 14, 9, .94)); border: 1px solid #8a6d36; border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, .65); }
+    #p::before { content: ""; position: absolute; inset: 5px; border: 1px solid rgba(201, 162, 79, .33); border-radius: 7px; pointer-events: none; }
+    .hd { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px 8px; }
+    .hd b { font-size: 20px; color: #e9c77a; }
+    .hd .r { display: flex; gap: 6px; align-items: center; }
+    .hd i { font-style: normal; font-size: 12px; color: #b9a77f; border: 1px solid #6d5830; border-radius: 5px; padding: 1px 7px; }
+    .hd button { pointer-events: auto; background: none; border: 1px solid #6d5830; color: #d9c29a; border-radius: 5px; width: 26px; height: 24px; cursor: pointer; font-size: 14px; }
+    .tabs { display: flex; gap: 6px; padding: 0 16px 10px; }
+    .tabs button { flex: 1; font: inherit; font-size: 13px; padding: 6px 0; border-radius: 6px; border: 1px solid #5e4c2a; color: #cdb98c; background: none; cursor: pointer; }
+    .tabs button.on { background: linear-gradient(#d7b062, #a98236); color: #2a1d0b; font-weight: 700; border-color: #e3c27a; }
+    .big { margin: 0 16px 10px; height: 150px; flex: none; border: 1px solid #6d5830; border-radius: 8px; background: radial-gradient(circle at 50% 55%, #3a2f1c, #16110b);
+      display: flex; align-items: center; justify-content: center; position: relative; }
+    .big img { width: 128px; height: 128px; object-fit: contain; filter: drop-shadow(0 4px 8px #000); }
+    .big .nm { position: absolute; left: 12px; bottom: 8px; right: 12px; font-size: 15px; font-weight: 700; color: #f3dfae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .big .k { position: absolute; right: 10px; top: 8px; font-size: 11px; color: #b9a77f; }
+    #list { flex: 1; overflow-y: auto; padding: 0 10px 6px 16px; scrollbar-width: thin; scrollbar-color: rgba(201, 162, 79, .55) transparent; }
+    #list::-webkit-scrollbar { width: 5px; } #list::-webkit-scrollbar-thumb { background: rgba(201, 162, 79, .55); border-radius: 3px; }
+    .row { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: 7px; margin-bottom: 4px; border: 1px solid transparent; cursor: pointer; }
+    .row:hover { background: #3b2f1a; border-color: #c9a24f; }
+    .row .ic { width: 54px; height: 54px; border: 1px solid #6d5830; border-radius: 6px; background: #0f0c08; display: flex; align-items: center; justify-content: center; flex: none; }
+    .row .ic img { width: 46px; height: 46px; object-fit: contain; }
+    .row .t { flex: 1; min-width: 0; }
+    .row .t b { display: block; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row .t small { font-size: 11.5px; color: #a99670; }
+    .row.cur .t small { color: #e9c77a; }
+    .row .st { font-size: 19px; color: #8a7650; background: none; border: 0; cursor: pointer; padding: 4px 6px; }
+    .row .st.f { color: #f1c75b; }
+    .empty { padding: 24px 8px; text-align: center; color: #a99670; font-size: 14px; line-height: 1.6; }
+    .ft { padding: 9px 16px 13px; font-size: 11.5px; color: #a99670; border-top: 1px solid #3b311f; }
+    .ft kbd { font: 700 11px sans-serif; background: #3e3a33; border: 1px solid #8d887c; border-radius: 3px; padding: 0 5px; color: #fff; }
+  </style>
+</head>
+<body>
+  <div id="p">
+    <div class="hd"><b id="title">🧹 เลือกไม้กวาด</b><span class="r"><i id="key">Tab+3</i><button id="x" title="ปิด">✕</button></span></div>
+    <div class="tabs"><button data-tab="broom">🧹 ไม้กวาด</button><button data-tab="animal">🐎 สัตว์ขี่</button><button data-tab="fav">⭐ โปรด</button></div>
+    <div class="big"><span class="k">ชี้ค้างเพื่อดูใกล้ ๆ</span><img id="bi" alt=""><span class="nm" id="bn"></span></div>
+    <div id="list"></div>
+    <div class="ft" id="ft"></div>
+  </div>
+  <script>
+    const FALLBACK = { broom: "img/UI_T_Empty_Broom.webp", animal: "img/UI_T_Empty_FlyingMount.webp" };
+    const SRC = { bag: "กระเป๋า", game: "คลังเกม" };
+    let D = { broom: [], animal: [], fav: [] }, tab = "broom", hoverTimer = null;
+    const send = (ev, d) => { if (typeof callEvent === "function") callEvent(ev, d == null ? null : d); };
+    const slotOf = (e) => (e.kind === "broom" ? "broom" : "animal");
+    const keyOf = (s) => (s === "broom" ? "Tab+3" : "Tab+2");
+    function setImg(img, src, slot) {
+      src = String(src || FALLBACK[slot]);
+      img.onerror = () => { img.onerror = null; img.src = FALLBACK[slot]; };
+      if (img.getAttribute("src") !== src) img.src = src;
+    }
+    function rows() {
+      if (tab === "fav") { const all = [...D.broom, ...D.animal]; return D.fav.map((id) => all.find((e) => e.itemId === id)).filter(Boolean); }
+      return D[tab] || [];
+    }
+    function showBig(e) {
+      const slot = e ? slotOf(e) : (tab === "animal" ? "animal" : "broom");
+      setImg(document.getElementById("bi"), e && e.img, slot);
+      document.getElementById("bn").textContent = e ? e.name : (slot === "broom" ? "ยังไม่มีไม้กวาด" : "ยังไม่มีสัตว์ขี่");
+    }
+    function render() {
+      const animal = tab === "animal";
+      document.getElementById("title").textContent = tab === "fav" ? "⭐ พาหนะโปรด" : animal ? "🐎 เลือกสัตว์ขี่" : "🧹 เลือกไม้กวาด";
+      document.getElementById("key").textContent = tab === "fav" ? "Tab+2 / Tab+3" : keyOf(animal ? "animal" : "broom");
+      document.getElementById("ft").innerHTML = `คลิก = ใช้กับช่อง ${tab === "fav" ? "Tab" : keyOf(animal ? "animal" : "broom")} แล้วขี่ทันที · ☆ = โปรด · ล้อเมาส์ = เลื่อน · <kbd>Esc</kbd> ปิด`;
+      for (const b of document.querySelectorAll(".tabs button")) b.classList.toggle("on", b.dataset.tab === tab);
+      const list = document.getElementById("list"), R = rows();
+      list.textContent = "";
+      if (!R.length) {
+        const m = document.createElement("div"); m.className = "empty";
+        m.textContent = tab === "fav" ? "ยังไม่มีพาหนะโปรด กด ☆ ที่แถวไหนก็ได้" : animal ? "ยังไม่มีสัตว์ขี่ในกระเป๋าหรือในคลังเกม" : "ยังไม่มีไม้กวาดในกระเป๋าหรือในคลังเกม";
+        list.appendChild(m);
+      }
+      for (const e of R) {
+        const row = document.createElement("div"); row.className = "row" + (e.cur ? " cur" : "");
+        const ic = document.createElement("div"); ic.className = "ic"; const img = document.createElement("img"); img.alt = ""; setImg(img, e.img, slotOf(e)); ic.appendChild(img);
+        const t = document.createElement("div"); t.className = "t";
+        const b = document.createElement("b"); b.textContent = e.name;
+        const sm = document.createElement("small"); sm.textContent = (SRC[e.src] || "") + (e.cur ? " · ใช้อยู่" : "") + (tab === "fav" ? ` · ${keyOf(slotOf(e))}` : "");
+        t.append(b, sm);
+        const fav = D.fav.includes(e.itemId);
+        const st = document.createElement("button"); st.className = "st" + (fav ? " f" : ""); st.textContent = fav ? "★" : "☆"; st.title = fav ? "เอาออกจากโปรด" : "เก็บไว้ในโปรด";
+        st.addEventListener("click", (ev) => { ev.stopPropagation(); send("mq:fav", { itemId: e.itemId, on: !fav }); });
+        row.append(ic, t, st);
+        row.addEventListener("mouseenter", () => { clearTimeout(hoverTimer); hoverTimer = setTimeout(() => showBig(e), 120); });
+        row.addEventListener("click", () => send("mq:pick", { itemId: e.itemId }));
+        list.appendChild(row);
+      }
+      showBig(R.find((e) => e.cur) || R[0] || null);
+    }
+    for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => { tab = b.dataset.tab; send("mq:tab", { tab }); render(); document.getElementById("list").scrollTop = 0; });
+    document.getElementById("x").addEventListener("click", () => send("mq:close"));
+    window.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("mq:close"); } });
+    window.addEventListener("mq:list", (e) => {
+      let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+      d = d || {};
+      const keep = document.getElementById("list").scrollTop, sameTab = !d.tab || d.tab === tab;
+      D = { broom: Array.isArray(d.broom) ? d.broom : [], animal: Array.isArray(d.animal) ? d.animal : [], fav: Array.isArray(d.fav) ? d.fav : [] };
+      if (d.tab === "broom" || d.tab === "animal" || d.tab === "fav") tab = d.tab;
+      render();
+      if (sameTab) document.getElementById("list").scrollTop = keep;
+    });
+    send("mq:ready");
+  </script>
+</body>
+</html>

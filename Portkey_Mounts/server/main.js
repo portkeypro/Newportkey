@@ -8,6 +8,7 @@
 // - หน้า 🐎 พาหนะ ในเมนู ADMIN (sixski-admin v1.9.0+) · /checkmount เช็กสถานะ
 // - v1.1.0 ปุ่มลัด: กด Tab ค้าง = ขึ้นช่องทรงเพชร 2 ช่อง · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (กดอีกครั้ง = ลง)
 //   ใช้ตัวที่ใช้ล่าสุดของตัวละคร ถ้าไม่มีใช้ตัวแรกที่เจอในกระเป๋า
+// - v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ (Tab+1 หรือ /brooms): รูปของเกม · คลิก = ตั้งช่อง Tab แล้วขี่ · ⭐ โปรด
 // - v1.1.1 ช่อง Tab เห็นพาหนะที่อยู่ในคลังของเกมแล้วด้วย (เช่น ได้จาก resource อื่น) · ของพวกนี้ไม่ยึดคืน
 // ข้อมูลอยู่ที่ data/Portkey_Mounts/zones.json และ quick.json (ตัวที่ใช้ล่าสุด)
 // =====================================================================
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.1.1";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -70,6 +71,7 @@ function save() {
 const quick = readJson(QUICK_FILE, {});
 if (!quick.last || typeof quick.last !== "object") quick.last = {};
 if (!quick.known || typeof quick.known !== "object") quick.known = {};
+if (!quick.fav || typeof quick.fav !== "object") quick.fav = {};   // v1.2.0 fav[ตัวละคร] = [itemId]
 let quickTimer = null;
 function saveQuick() {
   if (quickTimer) return;
@@ -275,14 +277,20 @@ function pickFor(p, slot) {
   const last = (quick.last[charKey(p)] || {})[slot];
   return owned.includes(last) ? last : owned[0];
 }
+// ข้อมูลแสดงผลของไอเทมพาหนะ 1 ชิ้น (ช่อง Tab + หน้าเลือก)
+function entryView(itemId) {
+  const gameId = gameOfItem(itemId), slot = slotOfKind(GAME[gameId].kind);
+  const base = { has: true, itemId, kind: GAME[gameId].kind, gameId, src: isGameKey(itemId) ? "game" : "bag" };
+  if (isGameKey(itemId)) return { ...base, name: prettyName(gameId), img: ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
+  let label = ITEMS[itemId] ? ITEMS[itemId].label : itemId, image = "";
+  try { const B = bag(); const it = B && typeof B.items === "function" ? B.items().find((x) => x.id === itemId) : null; if (it) { label = it.label || label; image = it.image || ""; } } catch { /* ใช้ค่าตั้งต้น */ }
+  return { ...base, name: label, img: bagImg(image) || ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
+}
 function slotView(p, slot) {
   const itemId = pickFor(p, slot);
   if (!itemId) return { has: false, name: slot === "broom" ? "ไม่มีไม้กวาด" : "ไม่มีสัตว์ขี่", img: ownImg(EMPTY_IMG[slot]) };
-  const gameId = gameOfItem(itemId);
-  if (isGameKey(itemId)) return { has: true, itemId, kind: GAME[gameId].kind, name: prettyName(gameId), img: ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
-  let label = ITEMS[itemId] ? ITEMS[itemId].label : itemId, image = "";
-  try { const B = bag(); const it = B && typeof B.items === "function" ? B.items().find((x) => x.id === itemId) : null; if (it) { label = it.label || label; image = it.image || ""; } } catch { /* ใช้ค่าตั้งต้น */ }
-  return { has: true, itemId, kind: GAME[gameId].kind, name: label, img: bagImg(image) || ownImg(GAME_IMG[gameId] || EMPTY_IMG[slot]) };
+  const { gameId, src, ...v } = entryView(itemId);   // ช่อง Tab ไม่ต้องใช้ 2 ค่านี้
+  return v;
 }
 const slotsOf = (p) => ({ animal: slotView(p, "animal"), broom: slotView(p, "broom") });
 Events.onClient("pkmount:slots", (p) => send(p, "pkmount:slots", slotsOf(p)));
@@ -293,9 +301,48 @@ Events.onClient("pkmount:quick", (p, raw) => {
   // กำลังขี่ชนิดนี้อยู่ (client บอกมา) = ลง · ฝั่ง client ลงเองแล้ว ไม่ต้องทำอะไร
   const itemId = pickFor(p, slot);
   if (!itemId) return notify(p, slot === "broom" ? "ไม่มีไม้กวาดในกระเป๋า" : "ไม่มีสัตว์ขี่ในกระเป๋า", false);
-  // พาหนะจากคลังเกม: ขี่โดยไม่ผูกไอเทม (ไม่ยึดคืน) แต่จำว่าใช้ตัวนี้ล่าสุด
-  if (isGameKey(itemId)) { const g = gameOfItem(itemId); return ride(p, g, null).then((ok) => { if (ok) remember(p, g, itemId); }); }
-  return ride(p, gameOfItem(itemId), itemId);
+  return rideKey(p, itemId);
+});
+// พาหนะจากคลังเกม: ขี่โดยไม่ผูกไอเทม (ไม่ยึดคืน) แต่จำว่าใช้ตัวนี้ล่าสุด
+function rideKey(p, itemId) {
+  const g = gameOfItem(itemId);
+  if (isGameKey(itemId)) return ride(p, g, null).then((ok) => { if (ok) remember(p, g, itemId); return ok; });
+  return ride(p, g, itemId);
+}
+
+// ---------------------------------------------------------------------
+// v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ (ui/picker.html)
+// ---------------------------------------------------------------------
+const favOf = (p) => { const k = charKey(p); return Array.isArray(quick.fav[k]) ? quick.fav[k] : []; };
+function pickerData(p) {
+  const last = quick.last[charKey(p)] || {};
+  const list = (slot) => { const cur = pickFor(p, slot); return ownedFor(p, slot).map((id) => ({ ...entryView(id), cur: id === cur })); };
+  return { broom: list("broom"), animal: list("animal"), fav: favOf(p).slice(), last: { broom: last.broom || "", animal: last.animal || "" } };
+}
+const sendPicker = (p, open) => send(p, "pkmount:picker", { open: !!open, ...pickerData(p) });
+Events.onClient("pkmount:pickerOpen", (p) => sendPicker(p, true));
+Events.onClient("pkmount:pick", (p, raw) => {
+  const d = parseD(raw);
+  const itemId = clip(d.itemId, 60), g = GAME[gameOfItem(itemId)];
+  if (!g) return notify(p, "ไม่รู้จักพาหนะนี้", false);
+  const slot = slotOfKind(g.kind);
+  if (!ownedFor(p, slot).includes(itemId)) return notify(p, "ไม่มีพาหนะนี้แล้ว", false);
+  remember(p, gameOfItem(itemId), itemId);   // ตั้งช่อง Tab ทันที แม้ขี่ไม่ได้ (เช่น อยู่ในเขตห้ามขี่)
+  if (d.ride === false) return sendPicker(p, false);
+  return rideKey(p, itemId);
+});
+Events.onClient("pkmount:fav", (p, raw) => {
+  const d = parseD(raw);
+  const itemId = clip(d.itemId, 60);
+  if (!GAME[gameOfItem(itemId)]) return;
+  const k = charKey(p), list = favOf(p).filter((x) => x !== itemId);
+  if (d.on) list.unshift(itemId);
+  quick.fav[k] = list.slice(0, 40); saveQuick();
+  sendPicker(p, false);
+});
+Events.on("chatCommand", (p, message, command) => {
+  const c = String(command || "").toLowerCase();
+  if (c === "brooms" || c === "mounts") send(p, "pkmount:pickerKey", { tab: c === "mounts" ? "animal" : "broom" });
 });
 
 // ---------------------------------------------------------------------

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>ปุ่มลัดพาหนะ</title>
-  <!-- v1.1.0 กด Tab ค้าง = ช่องทรงเพชร 2 ช่องกลางล่างจอ (ไม่รับเมาส์ ไม่บังเกม) · Tab+2 สัตว์ขี่ · Tab+3 ไม้กวาด -->
+  <!-- v1.2.0 บอก Tab+1 เลือกพาหนะ · v1.1.0 กด Tab ค้าง = ช่องทรงเพชร 2 ช่องกลางล่างจอ (ไม่รับเมาส์ ไม่บังเกม) · Tab+2 สัตว์ขี่ · Tab+3 ไม้กวาด -->
   <link rel="stylesheet" href="fw://resources/Portkey_Bag/ui/fonts/fonts.css">
   <style>
     html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; }
@@ -25,6 +25,8 @@
     .key i { font: 600 10px sans-serif; color: #ddd; font-style: normal; text-shadow: 0 1px 2px #000; }
     .nm { margin-top: 8px; color: #f0e6cf; font-size: 14px; font-weight: 600; text-shadow: 0 1px 3px #000; white-space: nowrap; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
     .slot.off .nm { color: #b9ad92; }
+    .tip { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 6px; white-space: nowrap; font-size: 12px; color: #d9c9a3; text-shadow: 0 1px 2px #000; }
+    .tip b { font: 700 11px sans-serif; background: #4a4a4e; border: 1px solid #9a9aa0; border-radius: 3px; padding: 0 5px; color: #fff; }
   </style>
 </head>
 <body>
@@ -41,6 +43,7 @@
         <div class="ic"><img alt="" src="img/UI_T_Empty_Broom.webp"></div></div>
       <div class="nm">ไม้กวาด</div>
     </div>
+    <div class="tip">Tab+<b>1</b> เลือกพาหนะ</div>
   </div>
   <script>
     const FALLBACK = { animal: "img/UI_T_Empty_FlyingMount.webp", broom: "img/UI_T_Empty_Broom.webp" };

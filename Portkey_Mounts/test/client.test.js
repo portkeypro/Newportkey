@@ -125,14 +125,14 @@ test("/checkmount: ตอบสถานะกลับเซิร์ฟ · ป
 
 
 // ---------------- v1.1.0 ปุ่มลัด Tab+2 / Tab+3 ----------------
-test("กด Tab ค้าง: ขอข้อมูลช่อง · เปิดหน้าช่อง (ไม่แย่งเมาส์) · กลืนปุ่ม 2 / 3 · ปล่อยแล้วคืน", () => {
+test("กด Tab ค้าง: ขอข้อมูลช่อง · เปิดหน้าช่อง (ไม่แย่งเมาส์) · กลืนปุ่ม 1 / 2 / 3 · ปล่อยแล้วคืน", () => {
   const c = makeClient();
   c.press("tab", "down");
   assert.deepStrictEqual(J(c.toServer), [["pkmount:slots", {}]]);
   assert.strictEqual(c.views.length, 1);
   assert.strictEqual(c.views[0].url, "fw://resources/Portkey_Mounts/ui/quick.html");
   assert.strictEqual(c.views[0].o.focus, false);
-  assert.deepStrictEqual([...c.swallowed].sort(), ["2", "3"]);
+  assert.deepStrictEqual([...c.swallowed].sort(), ["1", "2", "3"]);
   c.webOn["1:mq:ready"]();
   c.fire("pkmount:slots", { animal: { has: true, name: "A" }, broom: { has: false, name: "B" } });
   assert.deepStrictEqual(c.webSent.pop(), [1, "mq:data", { show: true, slots: { animal: { has: true, name: "A" }, broom: { has: false, name: "B" } }, riding: {} }]);
@@ -172,6 +172,40 @@ test("ปิด resource: เลิกกลืนปุ่ม · ปิดห�
   assert.deepStrictEqual([...c.swallowed], []);
   assert.strictEqual(c.views[0].gone, true);
   assert.strictEqual(c.keys.tab, undefined);
+});
+
+
+// ---------------- v1.2.0 หน้าเลือกพาหนะ ----------------
+test("Tab+1 = เปิดหน้าเลือก (แย่งเมาส์) · ส่งรายการให้หน้า · Esc / ปิด = ปิดหน้า", () => {
+  const c = makeClient();
+  c.press("tab", "down"); c.press("1", "down");
+  const v = c.views.find((x) => x.url.endsWith("/picker.html"));
+  assert.ok(v && v.o.focus === true);
+  const id = c.views.indexOf(v) + 1;
+  assert.deepStrictEqual(J(c.toServer.pop()), ["pkmount:pickerOpen", {}]);
+  c.webOn[`${id}:mq:ready`]();
+  c.fire("pkmount:picker", { open: true, broom: [{ itemId: "mount_broom" }], animal: [], fav: [] });
+  assert.deepStrictEqual(c.webSent.pop(), [id, "mq:list", { tab: "broom", open: true, broom: [{ itemId: "mount_broom" }], animal: [], fav: [] }]);
+  c.webOn[`${id}:mq:close`]();
+  assert.strictEqual(v.gone, true);
+});
+test("/mounts เปิดแท็บสัตว์ · คลิกตอนไม่ได้ขี่ = ขอขี่ทันที · ขี่อยู่ = ลงก่อนแล้วค่อยขอ", () => {
+  const c = makeClient();
+  c.fire("pkmount:pickerKey", { tab: "animal" });
+  let id = c.views.length;
+  c.webOn[`${id}:mq:ready`]();
+  c.fire("pkmount:picker", { broom: [], animal: [], fav: [] });
+  assert.strictEqual(c.webSent.pop()[2].tab, "animal");
+  c.webOn[`${id}:mq:pick`]({ itemId: "mount_graphorn" });
+  assert.deepStrictEqual(J(c.toServer.pop()), ["pkmount:pick", { itemId: "mount_graphorn" }]);
+  c.A.Broom.mounted = true;
+  c.fire("pkmount:pickerKey", { tab: "broom" });
+  id = c.views.length;
+  c.webOn[`${id}:mq:pick`]({ itemId: "game:BroomEmberDash" });
+  assert.strictEqual(c.A.Broom.mounted, false);
+  assert.notDeepStrictEqual(J(c.toServer[c.toServer.length - 1]), ["pkmount:pick", { itemId: "game:BroomEmberDash" }]);
+  c.timeouts.forEach((fn) => fn());
+  assert.deepStrictEqual(J(c.toServer.pop()), ["pkmount:pick", { itemId: "game:BroomEmberDash" }]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
