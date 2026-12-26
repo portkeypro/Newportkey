@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.0.1 — 🏁 สนามแข่งไม้กวาด
+// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.1.0 — 🏁 สนามแข่งไม้กวาด
+// - v1.1.0 ส่งเส้นทางเดิมของด่านเกม (Races.getTrack) ให้แอดมินใช้ · เก็บของเดิมไว้ก่อนเราเปลี่ยนเส้นทาง
 // - v1.0.1 เกมเริ่มด่านแล้ววางผู้เล่นไว้ที่แท่นของเกม: พาทุกคนไปรวมก่อนจุดแรกของสนามเรา หันไปทางจุดถัดไป
 // - ป้ายเริ่ม: ยืนใกล้ป้าย = ขึ้น [F] ลงแข่ง · กด F = เข้าคิว (คนอื่นกด F ร่วมได้ภายในเวลารอ)
 // - เริ่มแข่ง: ใช้สนามแข่งของเกม (Races) ตั้งเส้นทางของเรา · ห่วง ฟองเร่ง หน้าจอนับเวลา เป็นของเกมเอง
@@ -55,6 +56,18 @@
   let racing = null;   // { raceId, startedSent }
   function fail(reason, detail) { racing = null; toServer("pkrace:fail", { reason, detail: String(detail || "").slice(0, 200) }); hudEmit("br:lobby", { off: true }); }
   function loaded(raceId) { try { return (Races.list() || []).some((r) => r && (r.raceId === raceId || r.id === raceId)); } catch { return false; } }
+  // v1.1.0 เส้นทางเดิมของด่านเกม: อ่านก่อน setTrack ครั้งแรก แล้วจำไว้ (setTrack เขียนทับในเครื่องนี้)
+  const origTrack = {};
+  function toPts(v) {
+    const a = Array.isArray(v) ? v : v && Array.isArray(v.points) ? v.points : [];
+    return a.map((q) => (Array.isArray(q) ? { x: +q[0], y: +q[1], z: +q[2] } : q ? { x: +q.x, y: +q.y, z: +q.z } : null)).filter((q) => q && Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z));
+  }
+  function gameTrack(raceId) {
+    if (origTrack[raceId]) return origTrack[raceId];
+    let pts = []; try { if (typeof Races.getTrack === "function") pts = toPts(Races.getTrack(raceId)); } catch (e) { warn("getTrack", e); }
+    if (pts.length >= 3) origTrack[raceId] = pts;
+    return pts;
+  }
   function begin(d) {
     hudEmit("br:lobby", { off: true });
     hudEmit("br:result", { off: true });
@@ -62,6 +75,7 @@
     if (!loaded(d.raceId)) return fail("far", d.raceId);
     try { if (typeof Races.hasBroom === "function" && Races.hasBroom() === false) return fail("nobroom"); } catch { /* ไม่ทราบ ลองต่อ */ }
     racing = { raceId: d.raceId, startedSent: false, points: d.points };
+    gameTrack(d.raceId);   // จำเส้นทางเดิมไว้ก่อนเปลี่ยน
     try {
       Races.setTrack(d.raceId, d.points);
       try { Races.setLeash(d.raceId, false); } catch (e) { warn("leash", e); }
@@ -135,6 +149,7 @@
       if (!hasRaces()) return toServer("pkrace:pads", { ok: false, list: [] });
       let list = [];
       try { list = (Races.list() || []).map((r) => { const id = r && (r.raceId || r.id); let at = r && (r.position || r); try { const i = Races.info(id); if (i && (i.position || Number.isFinite(i.x))) at = i.position || i; } catch { /* ไม่เป็นไร */ } return id ? { raceId: String(id), x: at && at.x, y: at && at.y, z: at && at.z } : null; }).filter(Boolean); } catch (e) { warn("list", e); }
+      for (const r of list) r.track = gameTrack(r.raceId).slice(0, 200);
       toServer("pkrace:pads", { ok: true, list });
     });
     on("pkrace:check", () => {

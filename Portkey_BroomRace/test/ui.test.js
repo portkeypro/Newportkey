@@ -41,6 +41,10 @@ const DATA = { version: "1.0.0", bag: true, dun: false, pad: "BRR_01", maxPoints
   await page.click('[data-br="edit"][data-k="perRing"]');
   await page.fill("#ask-in", "12"); await page.click("[data-ok]");
   const pr = await last(); ok("แก้พ้อยท์ต่อห่วง ส่ง perRing 12", pr.t === "set" && pr.data.perRing === 12);
+  await page.click('[data-br="gameTrack"]'); await page.click("[data-ok]");
+  const gt = await last(); ok("🎮 ใช้เส้นทางของเกม (มีจุดแล้ว = ถามก่อน) ส่ง gameTrack id t1", gt.t === "gameTrack" && gt.data.id === "t1");
+  await page.click('[data-br="gameNew"]'); await page.fill("#ask-in", "ด่านเกม"); await page.click("[data-ok]");
+  const gn = await last(); ok("🎮 สร้างจากด่านของเกม ส่ง gameTrack ชื่อใหม่", gn.t === "gameTrack" && gn.data.name === "ด่านเกม" && !gn.data.id);
   await page.click('[data-br="sel"][data-id="t2"]');
   ok("สลับไปสนามที่ยังไม่มีจุด = บอกให้เพิ่มจุด", /ยังไม่มีจุด/.test(await page.$eval("#content", (e) => e.textContent)));
   ok("ไม่มี error ในหน้า", errs.length === 0);

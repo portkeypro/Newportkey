@@ -15,7 +15,7 @@ function makeClient(opts = {}) {
     setTrack(id, pts) { this.calls.push(["setTrack", id, pts.length]); }, setLeash(id, on) { this.calls.push(["setLeash", id, on]); },
     fitBounds(id) { this.calls.push(["fitBounds", id]); }, start(id) { this.calls.push(["start", id]); return this.startOk; },
     spawnBoosts(id, f) { this.calls.push(["spawnBoosts", id, J(f)]); }, clearBoosts() { this.calls.push(["clearBoosts"]); }, restoreBounds() { this.calls.push(["restoreBounds"]); },
-    abandon(id) { this.calls.push(["abandon", id]); }, watchEvents() { this.calls.push(["watch"]); },
+    abandon(id) { this.calls.push(["abandon", id]); }, track: opts.track || null, getTrack() { return this.track; }, watchEvents() { this.calls.push(["watch"]); },
   };
   let pos = { x: 0, y: 0, z: 0 };
   const ctx = {
@@ -131,7 +131,7 @@ test("ลอดห่วง = แจ้งพ้อยท์แบบข้อ�
 test("แอดมินสร้างสนาม: ส่งรายการแท่นที่โหลดพร้อมพิกัด", () => {
   const c = makeClient();
   c.fire("pkrace:padQuery", {});
-  assert.deepStrictEqual(c.sent("pkrace:pads"), [{ ok: true, list: [{ raceId: "BRR_01", x: 10, y: 20, z: 30 }] }]);
+  assert.deepStrictEqual(c.sent("pkrace:pads"), [{ ok: true, list: [{ raceId: "BRR_01", x: 10, y: 20, z: 30, track: [] }] }]);
   const na = makeClient({ noRaces: true }); na.fire("pkrace:padQuery", {});
   assert.strictEqual(na.sent("pkrace:pads")[0].ok, false);
 });
@@ -170,6 +170,15 @@ test("v1.0.1 อยู่ใกล้จุดแรกแล้ว = ไม่�
   assert.deepStrictEqual(c2.B.tp[1][0], { x: 1000, y: 0, z: 0 });
   assert.ok(c2.notes.some((n) => /ย้ายไปจุดเริ่มไม่ได้/.test(n)), J(c2.notes));
   assert.strictEqual(c2.sent("pkrace:fail").length, 0, "ไม่ยกเลิกรอบ");
+});
+
+test("v1.1.0 ส่งเส้นทางเดิมของด่านเกม · จำของเดิมไว้ก่อน setTrack ทับ", () => {
+  const orig = [{ x: 1, y: 2, z: 3 }, [4, 5, 6], { x: 7, y: 8, z: 9 }, { x: "bad" }];
+  const c = makeClient({ track: orig });
+  c.fire("pkrace:begin", BEGIN);
+  c.R.track = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 2 }];   // เกมคืนเส้นทางของเราหลัง setTrack
+  c.fire("pkrace:padQuery", {});
+  assert.deepStrictEqual(c.sent("pkrace:pads")[0].list[0].track, [{ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 }, { x: 7, y: 8, z: 9 }]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
