@@ -48,7 +48,7 @@
   const house = (h) => { if (h !== undefined) document.body.dataset.h = HOUSE[String(h).toLowerCase()] || "n"; };
   // ข้อความยาวเกินจอ = ย่อตัวอักษรลงให้พอดี
   const fit = (e) => { e.style.fontSize = ""; const w = e.offsetWidth, max = innerWidth * 0.94; if (w > max) e.style.fontSize = `${(2.1 * max) / w}vh`; };
-  const FAR = { here: "อยู่แถวนี้ มองหาหีบเรืองแสง", far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
+  const FAR = { up: "สมบัติอยู่ชั้นบน", down: "สมบัติอยู่ชั้นล่าง", here: "อยู่แถวนี้ มองหาหีบเรืองแสง", far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
   const SND = { near: "sparkle", alarm: "scream", wrong: "pop", bite: "bite", coins: "chime" };
   let hunt = null, close = false, leftAt = 0, openT = 0, poisonAt = 0, toastT = 0, gotT = 0, biteT = 0;
   const parse = (d) => { if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } return d || {}; };

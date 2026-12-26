@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Treasure v1.6.1: หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Treasure v1.6.2: หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // 📍 จุดซ่อน · 💰 รางวัล · 🛒 ราคา + ร้าน · ⚙️ กับดัก เคอร์ฟิว เขตปลอดภัย ลองหีบ
 // =====================================================================
 (() => {
@@ -7,7 +7,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "spots";
+  let X = null, tab = "spots", seen = "", all = false, asked = "", askedAt = 0, goAt = 0, step = 25; // all = กดดูทุกจุดทั้งที่ยืนใกล้หีบ
   const TABS = [["spots", "📍 จุดซ่อน"], ["loot", "💰 รางวัล"], ["shop", "🛒 ราคา + ร้าน"], ["set", "⚙️ ตั้งค่า"]];
   const SET = [
     ["trailSec", "รอยเท้านำทางอยู่นาน", "วินาที", 3, 30], ["rareWaitSec", "แผนที่หายาก รอก่อนกด V ใหม่", "วินาที", 0, 300],
@@ -24,14 +24,29 @@
   const kindName = (k) => (k === "random" ? "สุ่มชนิดหีบ" : (X.kinds.find((x) => x[0] === k) || [k, k])[1]);
   const itemName = (id) => { const i = X.items.find((x) => x.id === id); return i ? i.label : id; };
 
+  /** จุดที่กำลังแก้: ที่กดขยับไว้ก่อน ไม่มี = หีบที่ยืนใกล้ (เว้นแต่กดดูทุกจุด) */
+  const current = () => (tab !== "spots" || !X ? null : X.spots.find((s) => s.id === (X.edit ? X.edit.id : all ? "" : X.near)) || null);
   const V = {
+    /** หน้าของหีบที่ยืนใกล้ใบเดียว: ขยับ หมุน แนบพื้น บันทึก ลบ */
+    one(s) {
+      const E = X.edit && X.edit.id === s.id ? X.edit : null, dis = E && E.dirty ? "" : "disabled";
+      const m = (to, label) => `<button class="btn sm" data-trs="move" data-id="${to}" ${E ? "" : "disabled"}>${label}</button>`;
+      return `<div class="sec h">📦 ${esc(s.name)}</div>
+        <div class="trs-tip">หีบตัวอย่างอยู่ตรงจุดจริง · หน้า / หลัง / ซ้าย / ขวา นับจากทิศที่ตัวคุณหัน${s.busy ? "<br>มีคนล่าหีบนี้อยู่ ที่แก้จะมีผลรอบถัดไป" : ""}</div>
+        <div class="trs-chips">${[5, 25, 100].map((n) => `<span class="trs-chip ${step === n ? "on" : ""}" data-trs="step" data-v="${n}">ทีละ ${n} ซม.</span>`).join("")}</div>
+        <div class="trs-pad">${m("turnL", "↺ หมุน")}${m("front", "↑ ไปหน้า")}${m("turnR", "หมุน ↻")}${m("left", "← ซ้าย")}${m("back", "↓ ถอยหลัง")}${m("right", "ขวา →")}${m("up", "⤒ ขึ้น")}<button class="btn sm" data-trs="ground" ${E ? "" : "disabled"}>วางแนบพื้น</button>${m("down", "⤓ ลง")}</div>
+        <div class="trs-pad"><button class="btn p" data-trs="moveSave" ${dis}>💾 บันทึก</button><button class="btn" data-trs="moveReset" ${dis}>ยกเลิก</button><button class="btn d" data-trs="spotDel" data-id="${esc(s.id)}">🗑 ลบหีบใบนี้</button></div>
+        <div class="trs-chips"><span class="trs-chip" data-trs="all">ดูทุกจุด</span></div>`;
+    },
     spots() {
+      const cur = current(); if (cur) return V.one(cur);
+      const by = X.near && X.spots.find((s) => s.id === X.near);
       const rows = X.spots.map((s) => SX.row("", `<span class="ic">${s.on ? "📍" : "🚫"}</span>`, esc(s.name),
         `${esc(typeName(s.type))}${X.openWith === "spell" ? ` · ${esc(kindName(s.kind))}` : ""}${s.on ? "" : " · ปิดอยู่"}${s.busy ? " · มีคนล่าอยู่" : ""}${s.d != null ? ` · ห่าง ${s.d} ม.` : ""}<br>${s.clue ? esc(s.clue) : "ยังไม่มีคำใบ้"}`,
-        btn("spot", s.id, "✎") + btn("spotGo", s.id, "📍") + btn("spotDel", s.id, "🗑", "d"), false)).join("");
+        btn("spot", s.id, "✎") + btn("moveGo", s.id, "↔️ ขยับ") + btn("spotGo", s.id, "📍") + btn("spotDel", s.id, "🗑", "d"), false)).join("");
       const who = X.hunting.map((h) => `${esc(h.name)} → ${esc(h.spot)}`).concat(X.carrying.map((c) => `${esc(c.name)} หิ้วสมบัติ ${esc(c.grade)}`)).join("<br>");
       return `<div class="trs-tip">ไปยืนตรงที่อยากให้หีบโผล่แล้วกดเพิ่ม · แผนที่หายากรอยเท้าจางและไม่บอกระยะ ควรใส่คำใบ้</div>
-        <div class="trs-chips"><span class="trs-chip on" data-trs="spotAdd">＋ จุดใหม่ ตรงที่ฉันยืน</span></div>
+        <div class="trs-chips"><span class="trs-chip on" data-trs="spotAdd">＋ จุดใหม่ ตรงที่ฉันยืน</span>${by ? `<span class="trs-chip" data-trs="one">📦 หีบตรงหน้า: ${esc(by.name)}</span>` : ""}</div>
         ${rows || `<div class="empty">ยังไม่มีจุดซ่อน · ผู้เล่นเปิดแผนที่ยังไม่ได้</div>`}
         ${who ? `<div class="sec h">🏃 กำลังเล่น</div><div class="trs-tip">${who}</div>` : ""}`;
     },
@@ -58,6 +73,8 @@
         <div class="trs-tip">มีผลกับแผนที่ใบถัดไป</div>
         <div class="sec h">🌙 เคอร์ฟิว (เวลาในเกม)</div>${row("from", "เริ่ม", X.curfew.from, "น.")}${row("to", "จบ", X.curfew.to, "น.")}
         <div class="trs-tip">${X.curfewNow === null ? "⚠️ อ่านเวลาในเกมไม่ได้ แผนที่หายากเปิดไม่ได้" : X.curfewNow ? `ตอนนี้เป็นเคอร์ฟิว เหลืออีก ${Math.ceil(X.curfewNow / 60)} นาทีจริง` : "ตอนนี้ไม่ใช่เคอร์ฟิว"}</div>
+        <div class="sec h">⏳ คูลดาวน์แผนที่ (0 = ไม่ต้องรอ)</div>${X.types.map(([t, n]) => row(`mapWait_${t}`, n, X.mapWaitMin[t], "นาที")).join("")}
+        <div class="trs-tip">ผู้เล่นแต่ละตัวละครต้องรอก่อนกดใช้แผนที่ใบต่อไป นับจากตอนกดใช้ · ธรรมดากับหายากนับแยกกัน</div>
         <div class="sec h">👣 หีบโผล่เมื่อผู้เล่นเข้าใกล้</div>${X.types.map(([t, n]) => row(`scramble_${t}`, n, X.scramble[t], "ม.")).join("")}
         <div class="sec h">⏱️ เสียงนาฬิกา ยิ่งใกล้หีบยิ่งถี่</div>
         <div class="trs-chips">${[[1, "เปิดเสียง"], ["", "ปิดเสียง"]].map(([v, l]) => `<span class="trs-chip ${X.clockOn === !!v ? "on" : ""}" data-trs="clockOn" data-v="${v}">${l}</span>`).join("")}</div>
@@ -104,6 +121,14 @@
   const editItem = (grade, id, cur) => askNum(`${itemName(id)}: จำนวน`, cur.n, "ชิ้น", 1, 999, (n) => { setTimeout(() => askNum(`${itemName(id)}: โอกาสได้`, cur.chance, "%", 0, 100, (c) => act("itemSet", { grade, id, n, chance: c })), 0); });
   const C = {
     tab(d) { tab = d.id; SX.renderAll(); },
+    move(d) { act("move", { to: d.id, step }); },
+    step(d) { step = Number(d.v); SX.renderAll(); },
+    ground() { act("moveGround", {}); },
+    moveSave() { act("moveSave", {}); },
+    moveReset() { act("moveReset", {}); },
+    moveGo(d) { all = false; asked = d.id; askedAt = goAt = Date.now(); act("moveGo", { id: d.id }); },
+    all() { all = true; asked = ""; act("moveEnd", {}); },
+    one() { all = false; begin(); SX.renderAll(); },
     spotAdd() { act("spotAdd", {}); },
     spot(d) { const s = X.spots.find((x) => x.id === d.id); if (s) editSpot({ ...s }); },
     spotGo(d) { act("spotGo", { id: d.id }); },
@@ -119,6 +144,7 @@
     set(d) {
       const k = d.id;
       if (k === "from" || k === "to") return askNum(k === "from" ? "เคอร์ฟิวเริ่ม" : "เคอร์ฟิวจบ", X.curfew[k], "น.", 0, 23, (n) => act("settings", { [k]: n }));
+      if (k.startsWith("mapWait_")) return askNum("คูลดาวน์แผนที่", X.mapWaitMin[k.slice(8)], "นาที", 0, 10080, (n) => act("settings", { [k]: n }));
       if (k.startsWith("scramble_")) return askNum("หีบโผล่เมื่อเข้าใกล้", X.scramble[k.slice(9)], "ม.", 5, 300, (n) => act("settings", { [k]: n }));
       if (k.startsWith("mob_")) return askName("รหัสมอนของเกม (อังกฤษ)", X.mobs[k.slice(4)], 60, (t) => act("settings", { [k]: t }));
       const s = SET.concat(CLOCK).find((x) => x[0] === k); if (s) askNum(s[1], X[k], s[2], s[3], s[4], (n) => act("settings", { [k]: n }));
@@ -133,10 +159,27 @@
     zoneDel(d) { const z = X.zones.find((x) => x.id === d.id); SX.askText("ลบเขตปลอดภัย", `ลบ "${z ? z.name : ""}"?`, null, () => act("zoneDel", { id: d.id }), { ok: "ลบ", danger: true }); },
     lid(d) { act("lid", { [d.k]: d.k === "grade" ? d.v : d.k === "on" || d.k === "reset" ? !!d.v : Number(d.v) }); },
   };
+  // ยืนใกล้หีบ = เริ่มแสดงหีบตัวอย่างให้เอง (ขอครั้งเดียวต่อใบ)
+  function begin() {
+    if (!X.near) all = false;
+    // เดินออกจากหีบที่ไม่ได้แก้ค้างไว้ = กลับหน้ารวม หรือเปลี่ยนไปใบที่ยืนใกล้ (เพิ่งวาร์ปมา รอตำแหน่งใหม่ก่อน)
+    if (X.edit && !X.edit.dirty && X.near !== X.edit.id && Date.now() - goAt > 6000) { X.edit = null; asked = ""; if (!X.near) return act("moveEnd", {}); }
+    const s = current(); if (!s || X.edit || (asked === s.id && Date.now() - askedAt < 4000)) return;
+    asked = s.id; askedAt = Date.now(); act("moveStart", { id: s.id });
+  }
+  // เดินไปหีบอื่นทั้งที่เปิดเมนูอยู่ก็เปลี่ยนตาม · ปิดเมนู = หยุดถาม เซิร์ฟเก็บหีบตัวอย่างเอง
+  setInterval(() => {
+    if (!X || SX.S.page !== ID) return;
+    if (tab === "spots") SX.get(ID); else if (X.edit) { X.edit = null; asked = ""; act("moveEnd", {}); }
+  }, 2000);
   function click(e) {
     const el = e.target.closest("[data-trs]"); if (!el || el.disabled) return !!e.target.closest(".trs");
     const f = C[el.dataset.trs]; if (f && X) f(el.dataset);
     return true;
   }
-  SX.registerPage(ID, { render, click, data(d) { X = d; return true; } });
+  SX.registerPage(ID, { render, click, data(d) {
+    // ข้อมูลเดิม = ไม่วาดใหม่ (ไม่นับเวลาที่เดินเองทุกวินาที)
+    const k = JSON.stringify({ ...d, curfewNow: d && d.curfewNow === null ? null : d && d.curfewNow ? Math.ceil(d.curfewNow / 60) : 0 }), same = k === seen;
+    X = d; seen = k; if (X) begin(); return !same;
+  } });
 })();

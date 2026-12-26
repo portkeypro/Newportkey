@@ -6,3 +6,5 @@
 .trs-chip { background: var(--c33333b, #33333b); color: var(--tfff, #fff); border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; }
 .trs-chip.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
 .trs-chip:hover { filter: brightness(1.15); }
+.trs-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px; max-width: 460px; }
+.trs-pad .btn:disabled { opacity: .45; cursor: default; }

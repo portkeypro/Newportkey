@@ -71,14 +71,14 @@ test("เดินตามรอย: ผ่านแล้วรอยจาง
   c.S.pos = { x: 9000, y: 5000, z: 95 }; c.step(2500); const P = steps(c); assert.ok(P.length > 5 && P.length < 25); assert.ok(wide(P) < 0.1);
 });
 test("ยืนเฉย ๆ: เดินครบแล้วเริ่มเดินใหม่ ไม่หยุดนิ่ง", () => { const c = start(0); c.step(9500); assert.ok(steps(c).some((p) => p[7] > 0.5), "fresh steps again"); });
-test("เลี่ยงกำแพงใกล้ ๆ · รอยหลังกำแพงจางครึ่งหนึ่งแต่ไม่หาย", () => {
+test("อ้อมกำแพง · รอยหลังกำแพงซ่อนสนิท ไม่เห็นทะลุ", () => {
   const free = start(0), wall = start(0, { S: { wall: { x: 900, y0: -400, y1: 400 } } }); free.step(5800); wall.step(5800);
-  assert.ok(wide(steps(free)) < 0.1); assert.ok(wide(steps(wall)) > 0.12, "goes around"); const dim = steps(wall).filter((p) => p[6] < 0.9 && p[7] < 0.1 && Math.abs(p[0] - 0.5) > 0.08); assert.ok(dim.length); assert.ok(dim.every((p) => p[6] >= 0.49));
+  assert.ok(wide(steps(free)) < 0.1); assert.ok(wide(steps(wall)) > 0.12, "goes around"); assert.ok(steps(wall).length < steps(free).length - 3, "hidden behind the wall"); assert.ok(steps(wall).every((p) => p[6] > 0));
 });
-test("ทางเดินของเกม: ใช้ถ้ามี · คำตอบแปลก / ไม่มีทาง / พัง = ชี้เอง", () => {
-  const L = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1200, z: 0 }, { x: 4000, y: 1200, z: 0 }];
-  const c = start(0, { nav: () => ({ length: 5200, points: L }) }); c.step(6500); assert.ok(wide(steps(c)) > 0.3, "follows the corner");
-  for (const nav of [() => null, () => { throw new Error("no"); }, () => ({ partial: true, points: L }), () => ({ points: [1, 2] }), () => 5, () => ({ points: [{ x: 99999, y: 0, z: 0 }, L[1]] })]) { const d = start(0, { nav }); d.step(4000); assert.ok(steps(d).length > 15 && wide(steps(d)) < 0.1); assert.deepStrictEqual(d.errors, []); }
+test("ทางเดินของเกม: ใช้เฉพาะที่ไปถึงหีบ · คำตอบแปลก / ไปไม่ถึง / พัง = หาทางเอง", () => {
+  const goal = { x: 4000, y: 0, z: 95 }, L = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 1200, z: 0 }, { x: 4000, y: 1200, z: 0 }, { x: 4000, y: 0, z: 0 }];
+  const c = start(0, { nav: () => ({ length: 5200, points: L }) }, {}, { goal }); c.step(6500); assert.ok(wide(steps(c)) > 0.3, "follows the corner");
+  for (const nav of [() => null, () => { throw new Error("no"); }, () => ({ partial: true, points: L }), () => ({ points: [1, 2] }), () => 5, () => ({ points: [{ x: 99999, y: 0, z: 0 }, L[3]] }), () => ({ points: L.slice(0, 3) })]) { const d = start(0, { nav }, {}, { goal }); d.step(4000); assert.ok(steps(d).length > 15 && wide(steps(d)) < 0.1); assert.deepStrictEqual(d.errors, []); }
 });
 test("แผนที่ธรรมดา: ไปที่หีบตรงจุด ไม่เลยหีบ · หายาก: จางและขาดเป็นช่วง", () => {
   const c = start(0, {}, {}, { goal: { x: 1500, y: 0, z: 0 } }); c.step(3000); assert.ok(steps(c).length >= 15 && steps(c).length <= 20, String(steps(c).length));
@@ -89,13 +89,13 @@ const ahead = (p) => 195 * (16 / 9) / 2 / (p[1] - 0.5) - 400;
 test("ตรงไปหยุดหน้าหีบราว 1 ม. ทั้ง 2 แผนที่ · กด V ตอนใกล้ก็พาไป ไม่วน · ทิศจากเซิร์ฟคลาดก็ยังตรงหีบ", () => {
   for (const type of ["normal", "rare"]) for (const D of [600, 1500]) {
     const c = start(40, {}, { type }, { goal: { x: D, y: 0, z: 0 } }); let max = 0; for (let i = 0; i < 35; i++) { c.step(100); for (const p of steps(c) || []) { max = Math.max(max, ahead(p)); assert.ok(Math.abs(p[0] - 0.5) < 0.05, "straight"); assert.ok(p[3] < 0, "always forward"); } }
-    assert.ok(max <= D - 90 && max > D - (type === "rare" ? 420 : 180), `${type} ${D}: ${max}`); assert.deepStrictEqual(c.errors, []);
+    assert.ok(max <= D - 80 && max > D - (type === "rare" ? 420 : 180), `${type} ${D}: ${max}`); assert.deepStrictEqual(c.errors, []);
   }
   const n = start(0, {}, {}, { goal: { x: 60, y: 0, z: 0 } }); n.step(3000); assert.strictEqual(steps(n).length, 0, "already there"); assert.deepStrictEqual(n.errors, []);
 });
-test("ของเตี้ย (สูงไม่ถึงหัว) ไม่ทำให้เบี่ยง · กำแพงสูงอ้อมแล้ววกกลับเข้าหาหีบ · หีบชิดกำแพงก็ถึง", () => {
+test("รั้วเตี้ยแนวยาวข้ามไปตรง ๆ · กำแพงสูงอ้อม ไม่เห็นรอยทะลุ · หีบชิดกำแพงก็ถึง", () => {
   const go = (wall, ms = 6500, D = 2000) => { const c = start(0, { S: { wall } }, {}, { goal: { x: D, y: 0, z: 0 } }); c.step(ms); return c; };
-  assert.ok(wide(steps(go({ x: 900, y0: -400, y1: 400, h: 150 }))) < 0.1, "low"); const P = steps(go({ x: 900, y0: -400, y1: 400 })); assert.ok(wide(P) > 0.12, "tall"); assert.ok(P.some((p) => ahead(p) > 1750 && Math.abs(p[0] - 0.5) < 0.05), "back at the chest");
+  assert.ok(wide(steps(go({ x: 900, y0: -4000, y1: 4000, h: 150 }))) < 0.1, "low"); const P = steps(go({ x: 900, y0: -400, y1: 400 })); assert.ok(wide(P) > 0.12, "tall"); assert.ok(!P.some((p) => ahead(p) > 950 && Math.abs(p[0] - 0.5) < 0.05), "nothing seen through the wall");
   const near = steps(go({ x: 1990, y0: -500, y1: 500 }, 4500)); assert.ok(wide(near) < 0.1 && near.some((p) => ahead(p) > 1750));
 });
 test("ไม่ส่งอะไรก่อนรู้ทิศ · จบภารกิจกลางคันรอยหาย · ส่งระยะให้เสียงนาฬิกา · /treasurecheck ลองเสียงแล้วเงียบเอง", () => {
@@ -125,7 +125,7 @@ test("หิ้วห่อแล้วขี่ = ลงเอง · ไม่�
   c.server("pktr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); c.tick(); assert.strictEqual(c.S.riding, false); assert.ok(c.last("tr:toast"));
 });
 test("/treasurecheck ฝั่งเกม: รายงานปุ่ม ท่า รอยเท้า พื้น · สร้างหน้าจอไม่ได้ก็ไม่พัง · หยุดระบบคืนปุ่ม V", () => {
-  const c = makeClient(); c.server("pktr:watch", { ms: 60000, c: "#ffffff" }); c.step(2000); assert.ok(steps(c).length > 8 && c.last("tr:steps").c === "#ffffff", "demo without a map"); c.timeouts[c.timeouts.length - 1](); const R = c.toServer.find((x) => x[0] === "pktr:report" && x[1].line)[1]; assert.deepStrictEqual([R.key, R.clip, R.screen, R.ground, R.line.page, R.line.dim, R.line.route], [true, true, true, true, true, 0, false]); assert.ok(R.line.seen > 8);
+  const c = makeClient(); c.server("pktr:watch", { ms: 60000, c: "#ffffff" }); c.step(2000); assert.ok(steps(c).length > 8 && c.last("tr:steps").c === "#ffffff", "demo without a map"); c.timeouts[c.timeouts.length - 1](); const R = c.toServer.find((x) => x[0] === "pktr:report" && x[1].line)[1]; assert.deepStrictEqual([R.key, R.clip, R.screen, R.ground, R.line.page, R.line.dim, R.line.route], [true, true, true, true, true, 0, "own"]); assert.ok(R.line.seen > 8);
   for (let i = 0; i < 20; i++) c.tick(); assert.deepStrictEqual(c.last("tr:steps"), { off: true }); assert.strictEqual(c.S.swallowed.v, false);
   c.server("pktr:state", HUNT); c.fire("resourceStop", "Portkey_Treasure"); assert.strictEqual(c.S.destroyed, 1); assert.ok(!c.keys.f && !c.keys.v); assert.strictEqual(c.S.swallowed.v, false); assert.deepStrictEqual(c.errors, []);
   const d = makeClient({ viewFails: true }); d.server("pktr:state", HUNT); d.server("pktr:compass", { ms: 6000, book: true }); d.tick(); assert.deepStrictEqual(d.errors, []);
@@ -136,6 +136,10 @@ test("กด F เปิดหีบ: ป้ายขึ้นเมื่อใ
   assert.deepStrictEqual(C.last("tr:prompt"), { on: true, chest: true }); C.keys.f(); assert.strictEqual(C.count("pktr:open"), 1); assert.strictEqual(C.count("pktr:pick"), 0);
   C.server("pktr:drops", { list: [{ id: 1, x: 100, y: 0, z: 0 }], r: 250 }); C.tick(); assert.deepStrictEqual(C.last("tr:prompt"), { on: true, chest: false }); C.keys.f(); assert.strictEqual(C.count("pktr:pick"), 1);
   C.server("pktr:drops", { list: [], r: 250 }); C.server("pktr:state", { ...HUNT, hunt: { ...HUNT.hunt, phase: "fight" } }); C.tick(); assert.strictEqual(C.last("tr:prompt").on, false); C.keys.f(); assert.strictEqual(C.count("pktr:open"), 1); assert.deepStrictEqual(C.errors, []);
+});
+
+test("วางแนบพื้น: ตอบระดับพื้นใต้หีบ · ไม่เจอตอบ null", () => {
+  const c = makeClient(); c.S.ground = -40; c.server("pktr:ground", { x: 5, y: 5, z: 0 }); assert.deepStrictEqual(c.toServer.pop(), ["pktr:ground", { z: -40 }]); c.S.ground = null; c.server("pktr:ground", { x: 5, y: 5, z: 0 }); assert.deepStrictEqual(c.toServer.pop(), ["pktr:ground", { z: null }]);
 });
 
 let bad = 0;
