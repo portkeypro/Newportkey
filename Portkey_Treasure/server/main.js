@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.6.0 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.6.1 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
+// - v1.6.1 รอยเท้าตรงไปถึงหน้าหีบทั้ง 2 แผนที่ · เสียงนาฬิกาพกตามระยะ ยิ่งใกล้ยิ่งถี่ (clock*) · แจ้งเตือนกรอบเดียวกับหลอดเลือด ตามบ้าน
 // - v1.6.0 เข็มทิศเป็นรอยเท้าเรืองแสงบนพื้น (เอาเส้นทอง หมุดบนแผนที่ใหญ่ และ /compassfx ออก) · สีรอยเท้าเลือกได้ในเมนู (stepColor)
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ รอยเท้าเดินนำไปทางหีบชั่วครู่
-//   เซิร์ฟส่งทิศเฉพาะตอนเปิดหนังสืออยู่ · พิกัดส่งเฉพาะแผนที่ธรรมดา แผนที่หายากไม่ส่ง (กันโกง) · ใกล้แล้วรอยเท้าเดินวนแล้วหาย หีบโผล่ ต้องมองหาเอง
+//   เซิร์ฟส่งจุดหีบเฉพาะตอนเปิดหนังสืออยู่ · เข้าใกล้ (scramble) หีบถึงโผล่
 // - v1.4.0 เปิดหีบด้วยปุ่ม F ไม่ต้องใช้คาถา หีบวางบนพื้น (ตั้งต้น) · เมนูสลับกลับไปใช้คาถาได้ (openWith)
 // - แบบใช้คาถา: ยืนใกล้หีบแล้วร่ายคาถาให้ตรงชนิด: น้ำแข็ง = Incendio · เงามืด = Lumos (Revelio ใช้แทนได้) · ลอย = Accio / Levioso
 // - กับดัก (ตั้งต้น 12%): มิมิคงับ + มอนโผล่ (ชนะถึงได้ของ) · หีบต้องคำสาป = ควันพิษ (แก้ด้วยยาแก้พิษของ Portkey_Potion)
@@ -18,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -89,11 +90,12 @@ const DEFAULTS = {
   },
   trapPct: 12, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5,
   curfew: { from: 22, to: 5 },                    // ชั่วโมงในเกม
-  scramble: { normal: 30, rare: 80 },             // ม. รอยเท้าเดินวนแล้วหาย + หีบโผล่
+  scramble: { normal: 30, rare: 80 },             // ม. ใกล้แค่นี้หีบถึงโผล่
   trailSec: 6, rareWaitSec: 15,                   // รอยเท้าอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
   openWith: "f",                                  // f = กด F เปิดหีบ · spell = ร่ายคาถาให้ตรงชนิดหีบ
+  clockOn: true, clockRangeM: 200, clockVol: 50,   // เสียงนาฬิกาตามระยะหีบ: เปิด/ปิด · เริ่มดังที่ (ม.) · ความดัง %
   stepColor: "#ffcd6e",                           // สีรอยเท้านำทาง
 };
 const num = (v, lo, hi, d) => { if (v === null || v === "" || typeof v === "boolean") return d; const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -134,6 +136,7 @@ function cleanConfig(c) {
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
     openWith: c.openWith === "spell" ? "spell" : "f",
+    clockOn: c.clockOn !== false, clockRangeM: int(c.clockRangeM, 20, 1000, D.clockRangeM), clockVol: int(c.clockVol, 0, 100, D.clockVol),
     stepColor: isColor(c.stepColor) ? c.stepColor.toLowerCase() : D.stepColor,
     mobs: Object.fromEntries(Object.keys(GRADES).map((g) => [g, /^[A-Za-z0-9_]{2,60}$/.test(String(mo[g] || "")) ? String(mo[g]) : MOBS[g]])),
   };
@@ -176,7 +179,9 @@ function posOf(p) {
 const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const sameArea = (a, b) => a.areaId === b.areaId;
 const say = (p, text) => { try { p.sendChat(`[Treasure] ${text}`); } catch (e) { warnOnce("chat", `sendChat failed: ${e && e.message}`); } };
-const notify = (p, msg, kind = "info") => send(p, "pktr:notify", { msg, kind });
+const notify = (p, msg, kind = "info") => send(p, "pktr:notify", { msg, kind, house: houseOf(p) });
+/** บ้านของตัวละคร (ลายกรอบแจ้งเตือน เหมือนหลอดเลือดของ sixski-hud) */
+const houseOf = (p) => { try { const a = apiOf("Portkey_Dormitory", "houseOf"); return a ? String(a.houseOf(p) || "") : ""; } catch { return ""; } };
 const sound = (p, name) => send(p, "pktr:sound", { name });
 const later = (fn, ms) => setTimeout(() => { try { fn(); } catch (e) { console.error(`[${RES}] timer failed: ${e && e.message}`); } }, ms);
 
@@ -294,7 +299,7 @@ function freeSpots(p, type) {
 function startHunt(p, type, spot, trap) {
   const able = Object.keys(KINDS).filter((k) => hasSpell(p, k));
   const kind = config.openWith === "f" ? "plain" : spot.kind !== "random" ? spot.kind : pickOne(able.length ? able : Object.keys(KINDS));
-  const h = { key: charKey(p), p, type, spot: { ...spot }, kind, grade: rollGrade(type), phase: "hunt", chest: null, mob: null, until: 0, trailUntil: 0, trailNext: 0, seed: Math.random() * 1000, trap: trap || "", lastNav: "", castAt: 0 };
+  const h = { key: charKey(p), p, type, spot: { ...spot }, kind, grade: rollGrade(type), phase: "hunt", chest: null, mob: null, until: 0, trailUntil: 0, trailNext: 0, seed: Math.random() * 1000, trap: trap || "", lastNav: "", castAt: 0, clock: "-1" };
   hunts.set(p.id, h);
   pushState(p);
   compass(p);
@@ -302,27 +307,27 @@ function startHunt(p, type, spot, trap) {
 }
 function openMap(p, type) {
   const T = TYPES[type], B = bag();
-  if (!B) return notify(p, "ระบบกระเป๋าไม่ทำงาน", "bad");
-  if (hunts.has(p.id)) return notify(p, "กำลังล่าสมบัติอยู่ จบอันนี้ก่อนค่อยเปิดแผนที่ใบใหม่", "bad");
-  if (carries.has(p.id)) return notify(p, "หิ้วห่อสมบัติอยู่ เอากลับเขตปลอดภัยก่อน", "bad");
-  if (isDown(p)) return notify(p, "ล้มอยู่ เปิดแผนที่ไม่ได้", "bad");
+  if (!B) return notify(p, "กระเป๋าใช้งานไม่ได้ โปรดแจ้งแอดมิน", "bad");
+  if (hunts.has(p.id)) return notify(p, "คุณกำลังตามแผนที่ใบอื่นอยู่", "bad");
+  if (carries.has(p.id)) return notify(p, "นำห่อสมบัติกลับเขตปลอดภัยก่อน", "bad");
+  if (isDown(p)) return notify(p, "คุณหมดสติอยู่ กางแผนที่ไม่ได้", "bad");
   if (type === "rare") {
     const left = curfewLeft();
-    if (left === null) return notify(p, "อ่านเวลาในเกมไม่ได้ แจ้งแอดมินด้วย", "bad");
-    if (!left) return notify(p, `แผนที่หายากเปิดได้เฉพาะเคอร์ฟิว ${curfewText()} (เวลาในเกม)`, "bad");
+    if (left === null) return notify(p, "อ่านเวลาไม่ได้ โปรดแจ้งแอดมิน", "bad");
+    if (!left) return notify(p, `แผนที่หายากเผยตัวเฉพาะเคอร์ฟิว ${curfewText()}`, "bad");
   }
   const S = freeSpots(p, type);
-  if (!S.on.length) return notify(p, "ยังไม่มีจุดซ่อนสมบัติ แจ้งแอดมินด้วย (แผนที่ยังอยู่ในกระเป๋า)", "bad");
-  if (!S.free.length) return notify(p, "จุดซ่อนสมบัติมีคนล่าอยู่ทุกจุด ลองใหม่อีกสักครู่", "bad");
-  if (!S.able.length) return notify(p, "ยังไม่มีคาถาที่ใช้เปิดหีบได้ ไปเรียนคาถาก่อน (Incendio / Lumos / Accio / Levioso)", "bad");
-  if (!B.take(p, T.item, 1)) return notify(p, "ไม่มีแผนที่ในกระเป๋า", "bad");
+  if (!S.on.length) return notify(p, "ยังไม่มีสมบัติซ่อนอยู่ โปรดแจ้งแอดมิน", "bad");
+  if (!S.free.length) return notify(p, "สมบัติทุกแห่งมีผู้ตามล่าอยู่ ลองใหม่อีกสักครู่", "bad");
+  if (!S.able.length) return notify(p, "ต้องเรียน Incendio, Lumos, Accio หรือ Levioso ก่อน", "bad");
+  if (!B.take(p, T.item, 1)) return notify(p, "ไม่มีแผนที่สมบัติในกระเป๋า", "bad");
   const R = rec(p), fresh = S.able.filter((s) => s.id !== R.lastSpot);
   const spot = pickOne(fresh.length ? fresh : S.able);
   R.lastSpot = spot.id; save("players");
   startHunt(p, type, spot);
   closeBag(p);
   log("treasureOpen", p, { map: type, spot: spot.name });
-  notify(p, "🗺️ เปิดแผนที่แล้ว ตามรอยเท้าไป · กด V ดูรอยเท้าอีกครั้ง · ออกเกม = แผนที่หาย", "good");
+  notify(p, "กางแผนที่แล้ว จงตามรอยเท้าไป · กด V เรียกรอยเท้า", "good");
 }
 const closeBag = (p) => { try { const B = bag(); if (B && typeof B.closeBag === "function") B.closeBag(p); } catch { /* ไม่เป็นไร */ } };
 function propOff(p, key) { for (const m of ["clearProp", "unequipProp", "removeProp"]) { try { if (typeof p[m] === "function") { p[m](key); return; } } catch { /* ลองอันถัดไป */ } } }
@@ -331,18 +336,19 @@ function propOn(p, model, key, socket) { try { if (typeof p.equipProp === "funct
 function compass(p, riding) {
   const h = hunts.get(p.id), t = now();
   if (!h || h.phase !== "hunt" || isDown(p) || t < h.trailUntil) return false;
-  if (t < h.trailNext) { notify(p, `เข็มทิศกำลังฟื้นพลัง อีก ${Math.ceil((h.trailNext - t) / 1000)} วินาที`, "bad"); return false; }
+  if (t < h.trailNext) { notify(p, `เข็มทิศกำลังรวบรวมเวทมนตร์ อีก ${Math.ceil((h.trailNext - t) / 1000)} วินาที`, "bad"); return false; }
   const at = posOf(p); if (!at) return false;
-  if (!sameArea(at, h.spot)) { notify(p, "สมบัติอยู่คนละพื้นที่ ลองเข้าหรือออกจากอาคารก่อน", "bad"); return false; }
+  if (!sameArea(at, h.spot)) { notify(p, "สมบัติไม่ได้อยู่ในบริเวณนี้ ลองเข้าหรือออกจากอาคาร", "bad"); return false; }
   const ms = config.trailSec * 1000;
   h.trailUntil = t + ms; h.trailNext = t + Math.max(ms, h.type === "rare" ? config.rareWaitSec * 1000 : 0); h.lastNav = "";
   if (!riding) { propOn(p, BOOK, BOOK_KEY, "SKT_LeftHandSocket"); later(() => { if (now() >= h.trailUntil) propOff(p, BOOK_KEY); }, ms); }
-  send(p, "pktr:compass", { ms, book: !riding, c: config.stepColor, goal: h.type !== "rare" && navOf(h, at, t).mode === "point" ? { x: h.spot.x, y: h.spot.y, z: h.spot.z } : null });
+  send(p, "pktr:compass", { ms, book: !riding, c: config.stepColor, goal: { x: h.spot.x, y: h.spot.y, z: h.spot.z } });
   return true;
 }
 function endHunt(p, h, keepChest) {
   if (hunts.get(p.id) === h) hunts.delete(p.id);
   if (h.trailUntil > now()) { h.trailUntil = 0; propOff(p, BOOK_KEY); send(p, "pktr:compass", { ms: 0 }); }
+  clockTo(p, h, null);
   if (h.mob) mobGone(h);
   if (h.chest && !keepChest) chestDel(h.chest);
   pushState(p);
@@ -351,7 +357,7 @@ function failHunt(p, h, why) {
   const r = obj(players[h.key]); players[h.key] = r; r.failed = (Number(r.failed) || 0) + 1; save("players");
   endHunt(p, h);
   log("treasureFail", p, { spot: h.spot.name, why });
-  notify(p, `ภารกิจล้มเหลว: ${why}`, "bad");
+  notify(p, `การล่าสมบัติล้มเหลว · ${why}`, "bad");
 }
 
 // ---------------------------------------------------------------------
@@ -370,7 +376,7 @@ function onCast(p, raw) {
   h.castAt = now();
   const s = spell.toLowerCase(), hit = Object.keys(KINDS).filter((k) => KINDS[k].words.some((w) => s.includes(w)));
   if (hit.includes(h.kind)) return openChest(p, h);
-  if (hit.length && h.kind !== "plain") { sound(p, "wrong"); notify(p, `คาถานี้ใช้กับหีบใบนี้ไม่ได้ · ${KINDS[h.kind].hint}`, "bad"); }
+  if (hit.length && h.kind !== "plain") { sound(p, "wrong"); notify(p, `คาถานี้ไม่ได้ผล · ${KINDS[h.kind].hint}`, "bad"); }
 }
 /** กด F ที่หีบ (แบบไม่ใช้คาถา) */
 function onOpen(p) {
@@ -394,7 +400,7 @@ function alertAround(p, h) {
   for (const o of all()) {
     if (o.id === p.id) continue;
     const at = posOf(o); if (!at || !sameArea(at, h.spot) || flat(at, h.spot) > a) continue;
-    sound(o, "alarm"); notify(o, `🚨 มีคนเปิดหีบ ${GRADES[h.grade]} ห่างจากคุณราว ${Math.max(10, Math.round(flat(at, h.spot) / 1000) * 10)} ม. มองหาลำแสง`, "warn");
+    sound(o, "alarm"); notify(o, `มีผู้เปิดหีบ ${GRADES[h.grade]} ห่างจากคุณราว ${Math.max(10, Math.round(flat(at, h.spot) / 1000) * 10)} เมตร`, "warn");
   }
 }
 function mimic(p, h) {
@@ -403,9 +409,9 @@ function mimic(p, h) {
   send(p, "pktr:bite", {}); sound(p, "bite");
   fxAt(FX_DUST, h.chest.at);
   const id = spawnMob(h);
-  if (id === null) { notify(p, "🦷 มิมิคงับแล้วหนีไป ทิ้งสมบัติไว้!", "warn"); return win(p, h); }
-  h.phase = "fight"; h.until = now() + config.fightMin * 60000; h.mob.id = id;
-  notify(p, "🦷 มิมิค! จัดการสัตว์ร้ายที่เฝ้าหีบให้ได้ก่อน ถึงจะได้สมบัติ", "bad");
+  if (id === null) { notify(p, "มิมิคงับคุณแล้วหนีไป ทิ้งสมบัติไว้!", "warn"); return win(p, h); }
+  h.phase = "fight"; clockTo(p, h, null); h.until = now() + config.fightMin * 60000; h.mob.id = id;
+  notify(p, "มิมิค! ปราบสัตว์ร้ายที่เฝ้าสมบัติให้ได้", "bad");
   pushState(p);
 }
 function spawnMob(h) {
@@ -441,10 +447,10 @@ function curse(p, h) {
     if (o.id !== p.id && !(at && sameArea(at, h.spot) && flat(at, h.spot) <= config.poisonRangeM * 100)) continue;
     poisons.set(o.id, { until: now() + config.poisonSec * 1000, next: now() + 3000 });
     send(o, "pktr:poison", { sec: config.poisonSec });
-    notify(o, "☠️ ควันพิษ! ดื่มยาแก้พิษ หรือทนจนหมดฤทธิ์", "bad");
+    notify(o, "ควันพิษ! รีบดื่มยาแก้พิษ", "bad");
   }
 }
-function cure(p) { if (!poisons.delete(p.id)) return false; send(p, "pktr:poison", { sec: 0 }); notify(p, "🌿 หายจากพิษแล้ว", "good"); return true; }
+function cure(p) { if (!poisons.delete(p.id)) return false; send(p, "pktr:poison", { sec: 0 }); notify(p, "พิษสลายไปแล้ว", "good"); return true; }
 
 // ---------------- รางวัล ----------------
 function rollReward(grade) {
@@ -474,13 +480,13 @@ function win(p, h) {
   if (chest) chestOpen(chest, h.type === "rare" ? 60000 : 15000);
   if (h.type === "rare") {
     startCarry(p, { ...rw, grade: h.grade, from: { x: h.spot.x, y: h.spot.y, areaId: h.spot.areaId } });
-    return notify(p, `💰 ได้ห่อสมบัติ ${GRADES[h.grade]}! หิ้วกลับปราสาทหรือฮอกส์มี้ดให้ได้`, "good");
+    return notify(p, `พบสมบัติ ${GRADES[h.grade]}! นำกลับปราสาทหรือฮอกส์มี้ด`, "good");
   }
   const left = giveReward(p, rw, "ล่าสมบัติ");
   if (left) {
     const at = posOf(p) || h.spot;
     dropBundle(at, { ...left, grade: h.grade, owner: h.key });
-    notify(p, "กระเป๋าเต็ม! ของที่เหลืออยู่บนพื้น จัดที่ว่างแล้วกด F เก็บ", "bad");
+    notify(p, "กระเป๋าเต็ม! ของที่เหลือวางอยู่บนพื้น กด F เก็บ", "bad");
   }
 }
 
@@ -503,7 +509,7 @@ function dropCarry(p, why, at) {
   stopCarry(p);
   dropBundle(spot, { money: c.money, items: c.items, grade: c.grade, from: c.from });
   log("treasureDrop", p, { grade: c.grade, why });
-  notify(p, `ห่อสมบัติตกพื้น: ${why}`, "bad");
+  notify(p, `ห่อสมบัติหล่น · ${why}`, "bad");
 }
 function dropBundle(at, b) {
   const x = { ...b, id: ++seq, x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z - 95), areaId: at.areaId || "Overland", until: now() + config.bundleMin * 60000, keys: [] };
@@ -520,13 +526,13 @@ function pick(p) {
   if (!x) return;
   if (x.owner) {
     const left = giveReward(p, x, "ล่าสมบัติ");
-    if (!left) bundleDel(x); else { x.money = left.money; x.items = left.items; notify(p, "กระเป๋ายังเต็มอยู่ จัดที่ว่างก่อน", "bad"); }
+    if (!left) bundleDel(x); else { x.money = left.money; x.items = left.items; notify(p, "กระเป๋ายังเต็มอยู่", "bad"); }
   } else {
-    if (hunts.has(p.id)) return notify(p, "กำลังล่าสมบัติอยู่ หิ้วห่อไม่ได้", "bad");
+    if (hunts.has(p.id)) return notify(p, "กำลังล่าสมบัติอยู่ เก็บห่อนี้ไม่ได้", "bad");
     bundleDel(x);
     startCarry(p, x);
     log("treasurePick", p, { grade: x.grade });
-    notify(p, `💰 เก็บห่อสมบัติ ${GRADES[x.grade]} ได้! หิ้วกลับปราสาทหรือฮอกส์มี้ด`, "good");
+    notify(p, `ได้ห่อสมบัติ ${GRADES[x.grade]}! นำกลับปราสาทหรือฮอกส์มี้ด`, "good");
   }
   pushDrops(p);
 }
@@ -545,13 +551,13 @@ function carryTick(p, c, t) {
   const left = giveReward(p, c, `ล่าสมบัติ ${GRADES[c.grade]}`);
   if (left) {
     c.money = left.money; c.items = left.items;
-    if (!c.told) { c.told = true; notify(p, "ถึงเขตปลอดภัยแล้ว แต่กระเป๋าเต็ม จัดที่ว่างก่อนนะ", "bad"); }
+    if (!c.told) { c.told = true; notify(p, "ถึงเขตปลอดภัยแล้ว แต่กระเป๋าเต็ม", "bad"); }
     return;
   }
   rec(p).delivered++; save("players");
   stopCarry(p);
   log("treasureDeliver", p, { grade: c.grade });
-  notify(p, `🏰 หนีรอด! สมบัติ ${GRADES[c.grade]} เป็นของคุณแล้ว`, "good");
+  notify(p, `รอดมาได้! สมบัติ ${GRADES[c.grade]} เป็นของคุณ`, "good");
 }
 
 // ---------------------------------------------------------------------
@@ -560,18 +566,25 @@ function carryTick(p, c, t) {
 function pushState(p) {
   const h = hunts.get(p.id), c = carries.get(p.id);
   send(p, "pktr:state", {
+    house: houseOf(p),
     hunt: h ? { type: h.type, title: TYPES[h.type].label, clue: h.spot.clue, phase: h.phase, hint: h.chest ? kindOf(h.kind).hint : "", left: h.type === "rare" && h.phase === "hunt" ? curfewLeft() || 0 : 0 } : null,
     carry: c ? { grade: c.grade, label: GRADES[c.grade] } : null,
   });
 }
-/** ทิศของรอยเท้า + ระยะคร่าว ๆ (แผนที่หายากทิศส่าย ไม่บอกระยะ) */
-function navOf(h, at, t) {
+/** ทิศไปหาหีบ + ระยะคร่าว ๆ (แผนที่หายากไม่บอกระยะ จนกว่าหีบจะโผล่) */
+function navOf(h, at) {
   if (!sameArea(at, h.spot)) return { mode: "area" };
-  const d = flat(at, h.spot) / 100;
-  if (h.chest || d <= config.scramble[h.type]) return { mode: "spin" };
-  let b = (Math.atan2(h.spot.y - at.y, h.spot.x - at.x) * 180) / Math.PI;
-  if (h.type === "rare") b += 28 * Math.sin(t / 2300 + h.seed) + 12 * Math.sin(t / 900 + h.seed * 3);
-  return { mode: "point", b: ((Math.round(b) % 360) + 360) % 360, far: h.type === "rare" ? "" : d > 500 ? "far" : d > 150 ? "mid" : "near" };
+  const d = flat(at, h.spot) / 100, b = (Math.atan2(h.spot.y - at.y, h.spot.x - at.x) * 180) / Math.PI;
+  const far = h.chest || d <= config.scramble[h.type] ? "here" : h.type === "rare" ? "" : d > 500 ? "far" : d > 150 ? "mid" : "near";
+  return { mode: "point", b: ((Math.round(b) % 360) + 360) % 360, far };
+}
+/** เสียงนาฬิกา: บอกระยะ (ม.) เฉพาะตอนเปลี่ยน · -1 = เงียบ */
+function clockTo(p, h, at) {
+  let d = -1;
+  if (at && config.clockOn && config.clockVol > 0 && h.phase === "hunt" && sameArea(at, h.spot)) { d = Math.round(flat(at, h.spot) / 100); if (d > config.clockRangeM) d = -1; else if (d > 40) d = Math.round(d / 4) * 4; }
+  const k = d < 0 ? "-1" : `${d}|${config.clockVol}`;
+  if (k === h.clock) return;
+  h.clock = k; send(p, "pktr:clock", { d, vol: config.clockVol });
 }
 function huntTick(p, h, t, slow) {
   if (h.key !== charKey(p)) return failHunt(p, h, "เปลี่ยนตัวละคร");
@@ -583,9 +596,10 @@ function huntTick(p, h, t, slow) {
     return;
   }
   if (slow && h.type === "rare" && !h.test && curfewLeft() === 0) return failHunt(p, h, "เช้าแล้ว หีบกลางคืนหายไป");
-  if (!h.chest && sameArea(at, h.spot) && flat(at, h.spot) <= config.scramble[h.type] * 100) { h.chest = chestAdd(h.spot, h.kind, h.grade); sound(p, "near"); notify(p, "✨ สมบัติอยู่แถวนี้ มองหาหีบเรืองแสง", "good"); pushState(p); }
+  if (!h.chest && sameArea(at, h.spot) && flat(at, h.spot) <= config.scramble[h.type] * 100) { h.chest = chestAdd(h.spot, h.kind, h.grade); sound(p, "near"); notify(p, "สมบัติซ่อนอยู่ใกล้ๆ นี้ มองหาหีบเรืองแสง", "good"); pushState(p); }
+  clockTo(p, h, at);
   const plain = h.kind === "plain", close = nearChest(h, at, plain ? F_RANGE_M : config.openRangeM);
-  const nav = { ...(t < h.trailUntil ? navOf(h, at, t) : { mode: "off" }), close, ...(plain && close ? { f: { x: h.chest.at.x, y: h.chest.at.y } } : {}) }, k = JSON.stringify(nav);
+  const nav = { ...(t < h.trailUntil ? navOf(h, at) : { mode: "off" }), close, ...(plain && close ? { f: { x: h.chest.at.x, y: h.chest.at.y } } : {}) }, k = JSON.stringify(nav);
   if (k !== h.lastNav) { h.lastNav = k; send(p, "pktr:nav", nav); }
 }
 const dropSent = new Map();
@@ -639,7 +653,7 @@ Events.on("playerDied", (p) => {
 const casts = new Map(); // player.id -> { t, n }
 function rateOk(p) { const t = now(), r = casts.get(p.id); if (!r || t - r.t > 5000) { casts.set(p.id, { t, n: 1 }); return true; } return ++r.n <= 40; }
 function onClient(name, fn) { Events.onClient(name, (p, raw) => { try { if (rateOk(p)) fn(p, parse(raw)); } catch (e) { console.error(`[${RES}] ${name} failed for ${nameOf(p)}: ${e && e.message}`); } }); }
-onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p); const h = hunts.get(p.id); if (h) h.lastNav = ""; });
+onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p); const h = hunts.get(p.id); if (h) { h.lastNav = ""; h.clock = "-1"; } });
 onClient("pktr:cast", (p, d) => onCast(p, d.spell));
 onClient("pktr:pick", (p) => pick(p));
 onClient("pktr:open", (p) => onOpen(p));
@@ -650,7 +664,7 @@ onClient("pktr:report", (p, d) => {
   const f = (v) => (v === true ? "OK" : "FAIL");
   say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - footprints ${f(d.screen)} - ground scan ${f(d.ground)}`);
   const c = (v) => int(v, 0, 999, 0);
-  if (d.line) say(p, `Footprint test: ${c(d.line.seen)} of ${c(d.line.all)} on screen, ${c(d.line.dim)} behind walls - route ${d.line.route === true ? "GAME PATH (goes around buildings)" : "SIMPLE (avoids near walls only)"} - screen page ${f(d.line.page)}. Glowing footprints show in front of you for 5s. Not visible? Send a screenshot.`);
+  if (d.line) say(p, `Footprint test: ${c(d.line.seen)} of ${c(d.line.all)} on screen, ${c(d.line.dim)} behind walls - route ${d.line.route === true ? "GAME PATH (goes around buildings)" : "SIMPLE (avoids near walls only)"} - screen page ${f(d.line.page)}. Footprints show in front of you and the clock ticks faster for 5s. Not visible? Send a screenshot.`);
 });
 
 // ---------------------------------------------------------------------
@@ -695,14 +709,14 @@ function checkLines(p) {
     `Game time: ${m === null ? "FAIL - cannot read" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`} - curfew ${curfewText()}: ${left ? `NOW, ${Math.ceil(left / 60)} min left` : "no"}`,
     `You: ${h ? `hunting (${h.type}, ${h.phase})` : "no map open"}${carries.has(p.id) ? " - CARRYING a bundle" : ""} - safe zone here: ${at && inSafe(at) ? "YES" : "NO"} (region ${(at && at.regionId) || "?"}, area ${(at && at.areaId) || "?"}) - HP ${hp ? `${Math.round(hp.cur)}/${Math.round(hp.max)}` : "FAIL"}`,
     `World: model ${apiStat.obj} - light ${apiStat.light} - mimic monster ${apiStat.mob}`,
-    `Compass: footprints ${config.stepColor}, ${config.trailSec}s`,
+    `Compass: footprints ${config.stepColor}, ${config.trailSec}s - Clock sound: ${config.clockOn ? `ON from ${config.clockRangeM}m, volume ${config.clockVol}%` : "OFF"} - House frame: ${houseOf(p) || "none"}`,
     `Open chests with: ${config.openWith === "f" ? "F key (no spell)" : "spells"}`,
     `Stats: opened ${R.opened}, delivered ${R.delivered}, failed ${R.failed}, earned ${R.earned}`,
     "Spell test: cast any spell in the next 60s (try Lumos) and its name shows here.",
   ];
 }
 const COMMANDS = {
-  treasurecheck(p) { for (const l of checkLines(p)) say(p, l); watchers.set(p.id, now() + 60000); send(p, "pktr:watch", { ms: 60000, c: config.stepColor }); },
+  treasurecheck(p) { for (const l of checkLines(p)) say(p, l); watchers.set(p.id, now() + 60000); send(p, "pktr:watch", { ms: 60000, c: config.stepColor, vol: config.clockOn ? config.clockVol : 0 }); },
   tmap(p) { if (!hunts.has(p.id)) say(p, "No map is open. Buy a treasure map and open it from your bag."); else compass(p); },
 };
 Events.on("chatCommand", (p, message, command, args) => {
@@ -734,7 +748,7 @@ function pageState(p) {
   };
 }
 const SETTINGS = {
-  trapPct: [0, 100], biteDmgPct: [0, 90], poisonPct: [0, 50], poisonSec: [3, 300], poisonRangeM: [1, 30], openRangeM: [2, 20], alertRangeM: [0, 2000], minRunM: [0, 2000], bundleMin: [1, 120], fightMin: [1, 60], trailSec: [3, 30], rareWaitSec: [0, 300],
+  trapPct: [0, 100], biteDmgPct: [0, 90], poisonPct: [0, 50], poisonSec: [3, 300], poisonRangeM: [1, 30], openRangeM: [2, 20], alertRangeM: [0, 2000], minRunM: [0, 2000], bundleMin: [1, 120], fightMin: [1, 60], trailSec: [3, 30], rareWaitSec: [0, 300], clockRangeM: [20, 1000], clockVol: [0, 100],
 };
 function here(p) { const at = posOf(p); return at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(at.yaw), areaId: at.areaId } : null; }
 const go = (p, o) => { if (carries.has(p.id)) return err("หิ้วห่อสมบัติอยู่ วาร์ปแล้วห่อจะตก"); try { p.teleport(o.x, o.y, o.z, { snapToGround: true }); return "วาร์ปแล้ว"; } catch (e) { return err(`วาร์ปไม่ได้: ${e && e.message}`); } };
@@ -798,6 +812,7 @@ const ADMIN = {
   settings(p, d) {
     for (const [k, [lo, hi]] of Object.entries(SETTINGS)) if (d[k] !== undefined) config[k] = num(d[k], lo, hi, config[k]);
     if (d.openWith === "f" || d.openWith === "spell") config.openWith = d.openWith;
+    if (d.clockOn !== undefined) config.clockOn = d.clockOn === true;
     if (isColor(d.stepColor)) config.stepColor = d.stepColor.toLowerCase();
     for (const k of ["from", "to"]) if (d[k] !== undefined) config.curfew[k] = int(d[k], 0, 23, config.curfew[k]);
     for (const k of Object.keys(TYPES)) if (d[`scramble_${k}`] !== undefined) config.scramble[k] = int(d[`scramble_${k}`], 5, 300, config.scramble[k]);

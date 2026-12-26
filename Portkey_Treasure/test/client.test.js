@@ -21,7 +21,7 @@ function makeClient(opts = {}) {
     World: { lineTrace: (a, b) => {
       if (S.traceFails) throw new Error("no trace");
       if (a.x === b.x && a.y === b.y) return S.ground === null ? null : { location: { x: a.x, y: a.y, z: S.ground } };
-      const w = S.wall; if (!w || (a.x - w.x) * (b.x - w.x) > 0) return null; // กำแพงขวางแนว x = w.x ช่วง y0..y1
+      const w = S.wall; if (!w || (w.h && a.z > w.h) || (a.x - w.x) * (b.x - w.x) > 0) return null; // กำแพงขวางแนว x = w.x ช่วง y0..y1
       const k = (w.x - a.x) / (b.x - a.x), y = a.y + (b.y - a.y) * k; return y > w.y0 && y < w.y1 ? { distance: Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) * k, location: { x: w.x, y, z: 0 } } : null;
     } },
     LocalPlayer: { getPosition: () => S.pos, playClip: (c) => { S.clips.push(c); return true; }, stopEmote: () => { S.stopped++; } },
@@ -84,10 +84,25 @@ test("แผนที่ธรรมดา: ไปที่หีบตรงจ
   const c = start(0, {}, {}, { goal: { x: 1500, y: 0, z: 0 } }); c.step(3000); assert.ok(steps(c).length >= 15 && steps(c).length <= 20, String(steps(c).length));
   const r = start(0, {}, { type: "rare" }); r.step(5800); const P = steps(r); assert.ok(P.length > 15 && P.length < 25, String(P.length)); assert.ok(P.every((p) => p[6] <= 0.55));
 });
-test("ใกล้หีบ = รอยเดินวนรอบ ๆ แล้วหาย ไม่บอกทิศ · ไม่ส่งอะไรก่อนรู้ทิศ · จบภารกิจกลางคันรอยหาย", () => {
-  const c = makeClient(); c.server("pktr:state", HUNT); c.server("pktr:compass", { ms: 20000, book: false }); c.step(300); assert.strictEqual(c.last("tr:steps"), undefined);
-  c.server("pktr:nav", { mode: "spin", close: true }); const dirs = new Set(); let max = 0; for (let i = 0; i < 80; i++) { c.step(100); for (const p of steps(c)) dirs.add(`${Math.sign(p[2])}${Math.sign(p[3])}`); max = Math.max(max, steps(c).length); }
-  assert.ok(dirs.size >= 4, "turns every way"); assert.ok(max > 3 && max <= 12, String(max)); c.server("pktr:state", { hunt: null, carry: null }); assert.deepStrictEqual(c.last("tr:steps"), { off: true });
+// ระยะข้างหน้ากล้อง (ซม.) ของรอยบนพื้นราบ: กล้องสูง 195 ห่างหลังตัว 400 มองตรง fov 90 จอ 16:9
+const ahead = (p) => 195 * (16 / 9) / 2 / (p[1] - 0.5) - 400;
+test("ตรงไปหยุดหน้าหีบราว 1 ม. ทั้ง 2 แผนที่ · กด V ตอนใกล้ก็พาไป ไม่วน · ทิศจากเซิร์ฟคลาดก็ยังตรงหีบ", () => {
+  for (const type of ["normal", "rare"]) for (const D of [600, 1500]) {
+    const c = start(40, {}, { type }, { goal: { x: D, y: 0, z: 0 } }); let max = 0; for (let i = 0; i < 35; i++) { c.step(100); for (const p of steps(c) || []) { max = Math.max(max, ahead(p)); assert.ok(Math.abs(p[0] - 0.5) < 0.05, "straight"); assert.ok(p[3] < 0, "always forward"); } }
+    assert.ok(max <= D - 90 && max > D - (type === "rare" ? 420 : 180), `${type} ${D}: ${max}`); assert.deepStrictEqual(c.errors, []);
+  }
+  const n = start(0, {}, {}, { goal: { x: 60, y: 0, z: 0 } }); n.step(3000); assert.strictEqual(steps(n).length, 0, "already there"); assert.deepStrictEqual(n.errors, []);
+});
+test("ของเตี้ย (สูงไม่ถึงหัว) ไม่ทำให้เบี่ยง · กำแพงสูงอ้อมแล้ววกกลับเข้าหาหีบ · หีบชิดกำแพงก็ถึง", () => {
+  const go = (wall, ms = 6500, D = 2000) => { const c = start(0, { S: { wall } }, {}, { goal: { x: D, y: 0, z: 0 } }); c.step(ms); return c; };
+  assert.ok(wide(steps(go({ x: 900, y0: -400, y1: 400, h: 150 }))) < 0.1, "low"); const P = steps(go({ x: 900, y0: -400, y1: 400 })); assert.ok(wide(P) > 0.12, "tall"); assert.ok(P.some((p) => ahead(p) > 1750 && Math.abs(p[0] - 0.5) < 0.05), "back at the chest");
+  const near = steps(go({ x: 1990, y0: -500, y1: 500 }, 4500)); assert.ok(wide(near) < 0.1 && near.some((p) => ahead(p) > 1750));
+});
+test("ไม่ส่งอะไรก่อนรู้ทิศ · จบภารกิจกลางคันรอยหาย · ส่งระยะให้เสียงนาฬิกา · /treasurecheck ลองเสียงแล้วเงียบเอง", () => {
+  const c = makeClient(); c.server("pktr:state", { ...HUNT, house: "Ravenclaw" }); assert.strictEqual(c.last("tr:state").house, "Ravenclaw"); c.server("pktr:compass", { ms: 20000, book: false }); c.step(300); assert.strictEqual(c.last("tr:steps"), undefined);
+  c.server("pktr:nav", { mode: "point", b: 0, close: true }); c.step(1000); assert.ok(steps(c).length); c.server("pktr:clock", { d: 12, vol: 50 }); assert.deepStrictEqual(c.last("tr:clock"), { d: 12, vol: 50 }); c.server("pktr:state", { hunt: null, carry: null }); assert.deepStrictEqual(c.last("tr:steps"), { off: true });
+  const w = makeClient(); w.server("pktr:watch", { ms: 60000, vol: 50 }); for (let i = 0; i < w.timeouts.length && i < 60; i++) if (i) w.timeouts[i](); const D = w.toView.filter((x) => x[0] === "tr:clock").map((x) => x[1].d); assert.ok(D.length > 8 && D[0] === 74 && D[D.length - 1] === -1, D.join());
+  const m = makeClient(); m.server("pktr:watch", { ms: 60000, vol: 0 }); assert.strictEqual(m.last("tr:clock"), undefined);
 });
 test("ท่าเปิดหนังสือ: หยิบ ถือ เก็บ แล้วหยุด · ออกเดิน = เลิกท่าทันที รอยเท้ายังอยู่", () => {
   const c = makeClient(), mark = () => c.timeouts.length; c.server("pktr:state", HUNT); let m = mark(); c.server("pktr:compass", { ms: 6000, book: true }); c.timeouts.slice(m).forEach((f) => f());
@@ -95,8 +110,8 @@ test("ท่าเปิดหนังสือ: หยิบ ถือ เก�
   m = mark(); c.server("pktr:compass", { ms: 6000, book: true }); c.server("pktr:nav", { mode: "point", b: 0 }); c.S.pos = { x: 100, y: 0, z: 95 }; c.tick(); assert.strictEqual(c.S.stopped, 2); const n = c.S.clips.length; c.timeouts.slice(m).forEach((f) => f()); assert.strictEqual(c.S.clips.length, n); c.tick(); assert.ok(steps(c).length);
 });
 test("ร่ายเวท: ส่งเฉพาะตอนใกล้หีบ หรือหลัง /treasurecheck", () => {
-  const c = makeClient(); c.fire("localSpellCast", "Lumos"); c.server("pktr:state", HUNT); c.server("pktr:nav", { mode: "spin", close: false }); c.fire("localSpellCast", "Lumos"); assert.strictEqual(c.count("pktr:cast"), 0);
-  c.server("pktr:nav", { mode: "spin", close: true }); c.fire("localSpellCast", "Lumos"); c.fire("localSpellCast", "Lumos"); assert.strictEqual(c.count("pktr:cast"), 1);
+  const c = makeClient(); c.fire("localSpellCast", "Lumos"); c.server("pktr:state", HUNT); c.server("pktr:nav", { mode: "point", b: 0, close: false }); c.fire("localSpellCast", "Lumos"); assert.strictEqual(c.count("pktr:cast"), 0);
+  c.server("pktr:nav", { mode: "point", b: 0, close: true }); c.fire("localSpellCast", "Lumos"); c.fire("localSpellCast", "Lumos"); assert.strictEqual(c.count("pktr:cast"), 1);
   const d = makeClient(); d.server("pktr:watch", { ms: 1000 }); d.fire("localSpellCast", "Lumos"); assert.strictEqual(d.count("pktr:cast"), 1); d.clock.t += 2000; d.fire("localSpellCast", "Lumos"); assert.strictEqual(d.count("pktr:cast"), 1);
 });
 test("ปุ่ม F: เฉพาะตอนอยู่ใกล้ห่อ · ป้ายอื่นใกล้กว่าได้ก่อน · เปิดหน้าต่างอื่นอยู่ไม่ทำงาน", () => {

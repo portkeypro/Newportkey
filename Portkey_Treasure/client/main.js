@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.6.0
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.6.1
+// - v1.6.1 รอยเท้าตรงไปหยุดหน้าหีบ ไม่เดินวน ทิศไม่ส่าย · เลี่ยงเฉพาะกำแพงที่ขวางจริง · ส่งระยะให้หน้าจอเล่นเสียงนาฬิกา
 // - v1.6.0 เข็มทิศ = รอยเท้าเรืองแสงบนพื้น เดินนำไปทางหีบทีละก้าว (แทนเส้นทอง ละออง และหมุดบนแผนที่ใหญ่)
-//   ธรรมดา: คมชัด ตรงไปทางหีบ · หายาก: จาง ขาดเป็นช่วง ทิศส่าย · ใกล้หีบ: เดินวนแล้วหายไป
+//   ธรรมดา: คมชัด · หายาก: จาง ขาดเป็นช่วง
 // - v1.4.0 หีบแบบไม่ใช้คาถา: ป้าย "F เปิดหีบ" ใช้ปุ่ม F ร่วมกับห่อสมบัติ (ใกล้สุดได้ก่อน)
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นทาง
 //   วาดบน ui/hud.html (ไม่รับเมาส์ เดินได้) จากจุดในโลกตามพื้น · เห็นคนเดียว · ระหว่างล่าอยู่ ปุ่ม V ของเกมถูกปิดไว้
@@ -18,7 +19,7 @@
   const BOOK = { take: `${INV}Equip_anm.Hu_BM_Inv_MapHelp_Equip_anm`, hold: `${INV}Idle_anm.Hu_BM_Inv_MapHelp_Idle_anm`, put: `${INV}Release_02_anm.Hu_BM_Inv_MapHelp_Release_02_anm` };
   const TAKE_MS = 900, PUT_MS = 800;
   // รอยเท้า: ระยะก้าว / เยื้องซ้ายขวา (ซม.) · จำนวนก้าวที่เดินนำ (~25 ม.) · เวลาต่อก้าว · อายุ / เวลาจาง (มิลลิวินาที)
-  const STRIDE = 68, SIDE = 10, LEAD = 37, LAY_MS = 160, LAY_FAST_MS = 55, LIFE_MS = 9000, NEAR_LAY_MS = 200, NEAR_LIFE_MS = 2200, FADE_MS = 1200, HOLD_MS = 1200, PASS_CM = 120, LOST_CM = 900;
+  const STRIDE = 68, SIDE = 10, LEAD = 37, LAY_MS = 160, LAY_FAST_MS = 55, LIFE_MS = 9000, FADE_MS = 1200, HOLD_MS = 1200, PASS_CM = 120, LOST_CM = 900, STOP_CM = 100; // หยุดหน้าหีบ
   const STEP_CM = 250, HIDDEN_A = 0.5, DEMO_MS = 5000, TURNS = [0, 25, -25, 50, -50, 75, -75, 100, -100];
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (label, e) => console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e);
@@ -104,7 +105,9 @@
     const g = ray({ x, y, z: n.z + 220 }, { x, y, z: n.z - 700 });
     if (g && g.startPenetrating) return null;
     const z = g && g.location ? g.location.z : n.z;
-    return ray({ x: n.x, y: n.y, z: n.z + 110 }, { x, y, z: z + 110 }) ? null : { x, y, z };
+    // ขวางจริง = ติดทั้งระดับอกและเหนือหัว (ก้อนหิน พุ่ม รั้วเตี้ย เนิน ไม่นับ)
+    const hit = (up) => ray({ x: n.x, y: n.y, z: n.z + up }, { x, y, z: z + up });
+    return hit(110) && hit(210) ? null : { x, y, z };
   }
   const isPt = (q) => !!q && [q.x, q.y, q.z].every(Number.isFinite);
   const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -125,11 +128,13 @@
   const bearing = (nav, from) => (trail.goal && !trail.demo ? Math.atan2(trail.goal.y - from.y, trail.goal.x - from.x) : (nav.b * Math.PI) / 180);
   /** จุดถัดไปที่คนเดินนำจะไป: ทางเดินของเกมก่อน · ไม่มี = ชี้ตามทิศ เจอกำแพงเบี่ยงข้างทีละนิด · ตันทุกทาง = ตรงไป */
   function nextNode(w, nav, at, t) {
+    const G = trail.demo ? null : trail.goal;
+    if (G && flat(G, w) <= STEP_CM * 1.2) { w.way = []; return { x: G.x, y: G.y, z: w.z }; } // ถึงแล้ว: ตรงเข้าหาหีบ (ตัวหีบไม่นับเป็นกำแพง)
     if (!w.way.length && t >= w.wayAt) {
       w.wayAt = t + 1000;
       const yaw = bearing(nav, at), far = { x: at.x + Math.cos(yaw) * 4000, y: at.y + Math.sin(yaw) * 4000, z: at.z };
       try { const g = ray({ ...far, z: at.z + 1500 }, { ...far, z: at.z - 3000 }); if (g && g.location) far.z = g.location.z; } catch { /* ใช้ระดับเดิม */ }
-      const route = (trail.goal && !trail.demo && flat(trail.goal, at) < 15000 ? gameRoute(at, trail.goal) : null) || gameRoute(at, far);
+      const route = (G && flat(G, at) < 15000 ? gameRoute(at, G) : null) || gameRoute(at, far);
       if (route) {
         let best = 0; route.forEach((q, i) => { if (flat(q, w) < flat(route[best], w)) best = i; });
         if (flat(route[best], w) < 300) { w.way = route.slice(best + 1); trail.route = true; }
@@ -149,12 +154,11 @@
   /** เริ่มเดินใหม่จากตัวผู้เล่น · รอยชุดเก่าค่อย ๆ จาง */
   function walkStart(nav, at, t) {
     for (const p of trail.prints) p.die = Math.min(p.die, t + FADE_MS);
-    const near = nav.mode === "spin"; let yaw = 0;
-    if (near) { try { yaw = ((Number(Camera.capture().rotation.yaw) || 0) * Math.PI) / 180; } catch { yaw = 0; } } else yaw = bearing(nav, at);
-    const lead = near ? 300 : Math.max(160, Math.min(1500, trail.speed * 0.8)); // วิ่ง / ขี่เร็ว = เริ่มไกลขึ้น จะได้ทันเห็น
+    const yaw = bearing(nav, at), room = trail.goal && !trail.demo ? Math.max(0, flat(trail.goal, at) - STOP_CM - STRIDE) : Infinity;
+    const lead = Math.min(room, Math.max(160, Math.min(1500, trail.speed * 0.8))); // วิ่ง / ขี่เร็ว = เริ่มไกลขึ้น จะได้ทันเห็น · ไม่เลยหีบ
     let z = at.z - 95;
     try { const g = ray({ x: at.x, y: at.y, z: at.z }, { x: at.x, y: at.y, z: at.z - 20000 }); if (g && g.location) z = g.location.z; } catch { /* ใช้ระดับเท้า */ }
-    trail.walk = { near, x: at.x + Math.cos(yaw) * lead, y: at.y + Math.sin(yaw) * lead, z, yaw, side: 0, to: null, way: [], wayAt: 0, run: ++trail.runs, n: 0, passed: 0, next: t, full: 0 };
+    trail.walk = { x: at.x + Math.cos(yaw) * lead, y: at.y + Math.sin(yaw) * lead, z, yaw, side: 0, to: null, way: [], wayAt: 0, run: ++trail.runs, n: 0, passed: 0, next: t, full: 0 };
   }
   /** เหยียบ 1 รอย: วางตามความเอียงของพื้น */
   function stamp(t, life, gain) {
@@ -173,14 +177,9 @@
   /** เดินหน้า 1 ก้าว · คืน false = หยุดยืน (ถึงแถวหีบแล้ว) */
   function stride(nav, at, t) {
     const w = trail.walk;
-    if (w.near) { // ใกล้หีบ: เดินวนไปมา ไม่บอกทิศ
-      w.yaw += (Math.floor(w.n / 17) % 2 ? -0.37 : 0.37); // 17 ก้าว = ครบวง แล้วสลับข้าง (เลขแปดตรงหน้า)
-      try { if (ray({ x: w.x, y: w.y, z: w.z + 90 }, { x: w.x + Math.cos(w.yaw) * STRIDE, y: w.y + Math.sin(w.yaw) * STRIDE, z: w.z + 90 })) { w.yaw += Math.PI / 2; w.n++; return true; } } catch { /* เดินต่อ */ }
-      w.x += Math.cos(w.yaw) * STRIDE; w.y += Math.sin(w.yaw) * STRIDE;
-      stamp(t, NEAR_LIFE_MS, 1); w.n++; return true;
-    }
-    if (trail.goal && !trail.demo && flat(trail.goal, w) < 200) return false;
-    for (let left = STRIDE, guard = 0; left > 0.5 && guard < 8; guard++) {
+    const room = trail.goal && !trail.demo ? flat(trail.goal, w) - STOP_CM : Infinity;
+    if (room < STRIDE / 2) return false;
+    for (let left = Math.min(STRIDE, room), guard = 0; left > 0.5 && guard < 8; guard++) {
       if (!w.to) w.to = nextNode(w, nav, at, t);
       const d = flat(w.to, w), m = Math.min(d, left), dir = Math.atan2(w.to.y - w.y, w.to.x - w.x);
       if (d > 1) {
@@ -195,18 +194,18 @@
     return true;
   }
   function walkTick(nav, at, t) {
-    const near = nav.mode === "spin"; let w = trail.walk;
-    if (!w || w.near !== near) { walkStart(nav, at, t); w = trail.walk; }
+    let w = trail.walk;
+    if (!w) { walkStart(nav, at, t); w = trail.walk; }
     // เดินผ่านรอยไหนแล้ว รอยนั้นกับรอยก่อนหน้าจางหายไล่หลัง
     let closest = flat(w, at);
-    for (const p of trail.prints) { if (p.run !== w.run) continue; const d = flat(p, at); closest = Math.min(closest, d); if (!near && d < PASS_CM) w.passed = Math.max(w.passed, p.i); }
-    if (!near) for (const p of trail.prints) if (p.run === w.run && p.i < w.passed) p.die = Math.min(p.die, t + FADE_MS);
-    if (closest > (near ? 500 : LOST_CM) || (w.full && t - w.full > HOLD_MS)) { walkStart(nav, at, t); w = trail.walk; }
+    for (const p of trail.prints) { if (p.run !== w.run) continue; const d = flat(p, at); closest = Math.min(closest, d); if (d < PASS_CM) w.passed = Math.max(w.passed, p.i); }
+    for (const p of trail.prints) if (p.run === w.run && p.i < w.passed) p.die = Math.min(p.die, t + FADE_MS);
+    if (closest > LOST_CM || (w.full && t - w.full > HOLD_MS)) { walkStart(nav, at, t); w = trail.walk; }
     for (let guard = 0; t >= w.next && guard < 12; guard++) {
-      if (!near && w.n - w.passed >= LEAD) { w.next = t; if (!w.full) w.full = t; break; }
+      if (w.n - w.passed >= LEAD) { w.next = t; if (!w.full) w.full = t; break; }
       if (!stride(nav, at, Math.min(t, w.next))) { w.next = t; if (!w.full) w.full = t; break; }
       w.full = 0;
-      w.next += near ? NEAR_LAY_MS : w.n - w.passed < 6 ? LAY_FAST_MS : LAY_MS;
+      w.next += w.n - w.passed < 6 ? LAY_FAST_MS : LAY_MS;
     }
   }
   const newTrail = (ms, more) => { const t = Date.now(); return { start: t, until: t + ms, prints: [], walk: null, runs: 0, look: 0, speed: 0, was: null, goal: null, route: false, stat: null, ...more }; };
@@ -217,7 +216,7 @@
     const t = Date.now(), nav = trail.demo || navNow();
     if (t >= trail.until || (!trail.demo && (!hunt || hunt.phase !== "hunt"))) return trailStop();
     if (nav && nav.mode === "area") return trailStop();
-    const at = myPos(); if (!at || !nav || (nav.mode !== "point" && nav.mode !== "spin")) return;
+    const at = myPos(); if (!at || !nav || nav.mode !== "point") return;
     if (trail.was && t > trail.was.t) trail.speed += (Math.min(6000, (flat(at, trail.was) * 1000) / (t - trail.was.t)) - trail.speed) * 0.2;
     trail.was = { x: at.x, y: at.y, t };
     walkTick(nav, at, t);
@@ -272,18 +271,20 @@
     for (const M of mounts()) {
       let off = false; try { off = M.dismount(true) !== false; } catch { off = false; }
       if (!off) { try { M.dismount(); } catch { /* ไม่เป็นไร */ } }
-      emit("tr:toast", { msg: "หิ้วห่อสมบัติอยู่ ขี่ไม่ได้", kind: "bad" });
+      emit("tr:toast", { msg: "หิ้วห่อสมบัติอยู่ ขี่พาหนะไม่ได้", kind: "bad" });
     }
   }
 
   // ---------------- จากเซิร์ฟ ----------------
+  let clockDemo = 0; // เสียงนาฬิกาตัวอย่างของ /treasurecheck: เดินเข้าใกล้ใน 5 วิ
+  function clockTry(vol, d) { emit("tr:clock", { d, vol }); clockDemo = d < 0 ? 0 : setTimeout(() => clockTry(vol, d <= 2 ? -1 : Math.max(2, d - 8)), 500); }
   on("pktr:state", (raw) => {
     const d = parse(raw), was = hunt;
     hunt = d.hunt || null; carry = d.carry || null;
     if (!hunt || !was) nav = null;
     lockKey(!!hunt);
     if (!hunt || hunt.phase !== "hunt") { trailStop(); clipStop(); }
-    emit("tr:state", { hunt, carry });
+    emit("tr:state", { hunt, carry, house: d.house || "" });
   });
   on("pktr:nav", (raw) => { nav = parse(raw); emit("tr:nav", { mode: nav.mode, far: nav.far || "", close: !!nav.close }); });
   on("pktr:compass", (raw) => {
@@ -293,6 +294,7 @@
     emit("tr:compass", { ms });
     if (d.book) clipStart(ms);
   });
+  on("pktr:clock", (raw) => { clearTimeout(clockDemo); emit("tr:clock", parse(raw)); });
   on("pktr:drops", (raw) => { const d = parse(raw); drops = Array.isArray(d.list) ? d.list : []; pickCm = Number(d.r) || 250; });
   on("pktr:notify", (raw) => emit("tr:toast", parse(raw)));
   on("pktr:got", (raw) => emit("tr:got", parse(raw)));
@@ -317,12 +319,13 @@
       let b = 0; try { b = Camera.capture().rotation.yaw; } catch { b = 0; }
       trail = newTrail(DEMO_MS, { color: W.c, demo: { mode: "point", b: Number(b) || 0 } });
     }
+    if (!hunt && Number(W.vol) > 0) { clearTimeout(clockDemo); clockTry(Number(W.vol), 74); }
     setTimeout(safe("report", () => toServer("pktr:report", { key: keyOk === true, clip: played, screen, ground, line: { ...((trail && trail.stat) || { all: 0, seen: 0, dim: 0, route: false }), page: view !== null && ready } })), 2000);
   });
   on("portkey:uiOpen", (v) => { otherUi = !!v && v !== "false"; otherUiAt = Date.now(); });
   on("resourceStop", (name) => {
     if (name !== RES) return;
-    hunt = null; carry = null; drops = [];
+    hunt = null; carry = null; drops = []; clearTimeout(clockDemo);
     lockKey(false); trailStop(); clipStop();
     try { Key.unbind("f", "down", onF); Key.unbind("v", "down", onV); } catch { /* ไม่เป็นไร */ }
     if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
