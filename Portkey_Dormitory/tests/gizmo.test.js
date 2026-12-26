@@ -28,7 +28,7 @@ function load(file, opt = {}) {
     sh: (k) => shapes.get(`Portkey_Dormitory:gz:${k}`), shapes, px, sent, log, later, state: () => view.last, hat: () => offset, seat: () => anchor };
 }
 const CHAIRS = [{ id: "a", name: "A", clip: "/c/a" }, { id: "b", name: "B", clip: "/c/b" }];
-const TUNE = { mode: "chair", obj: { id: "a", x: 1000, y: 0, z: 0, yaw: 0 }, seat: { f: 0, r: 0, u: 0, yaw: 0 }, chairs: CHAIRS, hat: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 }, axes: { m: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], mid: [0, 0, 10] }, hatPath: "/Game/h", hatKey: "k" };
+const TUNE = { mode: "chair", obj: { id: "a", x: 1000, y: 0, z: 0, yaw: 0 }, seat: { f: 0, r: 0, u: 0, yaw: 0 }, chairs: CHAIRS, hat: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 }, axes: { m: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], mid: [0, 0, 10], rot: "s" }, hatPath: "/Game/h", hatKey: "k" };
 const boot = (mode = "chair", o, more) => { const g = load("gizmo.js", o); g.ev("dorm:tune", { ...TUNE, mode, ...more }); g.v("g:ready"); g.step(); return g; };
 const saved = (g) => { g.v("g:op", { op: "save" }); return g.sent.filter((x) => x[0] === "dorm:tuneSave").at(-1)[1]; };
 /** ลากจากปลายลูกศรไปอีก cm ตามแกน */
@@ -76,15 +76,19 @@ const Rz = (d) => { const c = Math.cos(d * RAD), s = Math.sin(d * RAD); return [
 const Ry = (d) => { const c = Math.cos(d * RAD), s = Math.sin(d * RAD); return [[c, 0, -s], [0, 1, 0], [s, 0, c]]; };
 const Rx = (d) => { const c = Math.cos(d * RAD), s = Math.sin(d * RAD); return [[1, 0, 0], [0, c, s], [0, -s, c]]; };
 const ue = (o) => mul(Rz(o.yaw), mul(Ry(o.pitch), Rx(o.roll)));
+const T = (m) => m[0].map((_, i) => m.map((r) => r[i]));
+/** เกมนับทิศหมุนได้ 5 แบบ */
+const GAME = { s: ue, a: (o) => ue({ pitch: -o.pitch, yaw: -o.yaw, roll: -o.roll }), p: (o) => ue({ pitch: -o.pitch, yaw: o.yaw, roll: -o.roll }), y: (o) => ue({ ...o, yaw: -o.yaw }), b: (o) => T(ue(o)) };
+let game = "a";
 const HEADS = []; { const U = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]; for (const x of U) for (const y of U) if (!(x[0] * y[0] + x[1] * y[1] + x[2] * y[2])) { const z = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; HEADS.push([0, 1, 2].map((i) => [x[i], y[i], z[i]])); } }
 const MID = [0, 0, 14];
 /** หมวกจริงในโลก: กลางหมวก และทิศของหมวก (เก้าอี้หัน 0 = กรอบเดียวกับโลก) */
-function world(g, M) { const o = g.hat(), R = mul(M, ue(o)), a = app(M, [o.x, o.y, o.z]), b = app(R, MID.map((v) => v * o.scale)), s = g.seat(); return { c: [s.x + a[0] + b[0], s.y + a[1] + b[1], s.z + 128 + a[2] + b[2]], R }; }
-function calibrate(g, M, off = [0, 0]) { for (let i = 0; i < 3; i++) { g.step(); const c = world(g, M).c, p = g.px({ x: c[0], y: c[1], z: c[2] }); g.v("g:down", { x: p.x + off[0] / W, y: p.y + off[1] / H }); g.v("g:up"); [0, 1].forEach(() => g.v("g:move", p)); g.step(); g.step(); g.step(); } }
+function world(g, M) { const o = g.hat(), R = mul(M, GAME[game](o)), a = app(M, [o.x, o.y, o.z]), b = app(R, MID.map((v) => v * o.scale)), s = g.seat(); return { c: [s.x + a[0] + b[0], s.y + a[1] + b[1], s.z + 128 + a[2] + b[2]], R }; }
+function calibrate(g, M, off = [0, 0]) { for (let i = 0; i < 4; i++) { g.step(); const c = world(g, M).c, p = g.px({ x: c[0], y: c[1], z: c[2] }); g.v("g:down", { x: p.x + off[0] / W, y: p.y + off[1] / H }); g.v("g:up"); [0, 1].forEach(() => g.v("g:move", p)); g.step(); g.step(); g.step(); } }
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const hubOf = (g) => { const h = g.sh("hub").center; return [h.x, h.y, h.z]; };
 
-test("หาทิศหมวก: คลิก 3 ครั้ง ได้ทิศจริงทั้ง 24 แบบ แม้หัวก้มและคลิกพลาดเล็กน้อย · ลูกศรอยู่กลางหมวก ลากแล้วไปทางลูกศร", () => {
+test("หาทิศหมวก: คลิก 4 ครั้ง ได้ทิศจริงทั้ง 24 แบบ แม้หัวก้มและคลิกพลาดเล็กน้อย · ลูกศรอยู่กลางหมวก ลากแล้วไปทางลูกศร", () => {
   assert.equal(HEADS.length, 24);
   HEADS.forEach((H0, n) => {
     const M = mul(mul(Rz(4), Ry(-10)), H0), g = boot("hat", {}, { axes: null });
@@ -96,24 +100,31 @@ test("หาทิศหมวก: คลิก 3 ครั้ง ได้ท�
     assert.ok(dist(hubOf(g), world(g, M).c) < 5, "ลูกศรตามหมวกไป");
   });
 });
-/** ลากวง: จับจุดบนวงที่ไม่ทับลูกศร แล้วลากตามวง */
-function twist(g, k, steps = 8) {
-  for (let i = 0; i < 28; i++) {
-    const seg = (n) => g.px(g.sh(`ring:${k}:${((n % 28) + 28) % 28}`).start); g.v("g:move", seg(i)); if (g.state().hover !== k) continue;
-    const pts = Array.from({ length: steps + 1 }, (_, n) => seg(i + (n * 3) / steps >= 0 ? Math.round(i + (n * 3) / steps) : 0)); g.v("g:down", pts[0]); if (!g.state().drag) continue; pts.slice(1).forEach((p) => g.v("g:move", p)); g.v("g:up"); g.step(); return true;
-  }
+/** ลากวงไปตามวง 30 องศา จากแกนแรกไปแกนที่สอง (dir -1 = ย้อน) */
+const AXES3 = { f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] }, RING = { yaw: ["f", "r"], pitch: ["f", "u"], roll: ["u", "r"] };
+function twist(g, k, dir = 1, deg = 30) {
+  const hub = hubOf(g), s0 = g.sh(`ring:${k}:0`).start, R = dist([s0.x, s0.y, s0.z], hub), [a, b] = RING[k].map((n) => AXES3[n]);
+  const at = (d) => { const p = hub.map((v, i) => v + (a[i] * Math.cos(d * RAD) + b[i] * Math.sin(d * RAD)) * R); return g.px({ x: p[0], y: p[1], z: p[2] }); };
+  for (let d = 0; d < 360; d += 7) { g.v("g:move", at(d)); if (g.state().hover !== k) continue; g.v("g:down", at(d)); for (let n = 1; n <= 10; n++) g.v("g:move", at(d + (dir * deg * n) / 10)); g.v("g:up"); g.step(); return true; }
   return false;
 }
-test("หมุนหมวก: หมุนรอบกลางหมวก กลางหมวกอยู่ที่เดิม และหมุนรอบแกนของวงแม้หมวกเอียงอยู่ · ย่อขยายก็อยู่ที่เดิม", () => {
-  for (const n of [0, 7, 13, 22]) {
-    const M = HEADS[n], g = boot("hat", {}, { axes: null, hat: { x: 3, y: -6, z: 4, pitch: 25, yaw: -40, roll: 30, scale: 1.2 } }); calibrate(g, M); g.v("g:op", { op: "tilt" }); g.step();
-    [["yaw", 2], ["pitch", 1], ["roll", 0]].forEach(([k, axis]) => {
-      const a = world(g, M); assert.ok(twist(g, k), `จับวง ${k} ได้`); const b = world(g, M);
-      assert.ok(dist(a.c, b.c) < 0.6, `แบบ ${n} หมุน ${k} กลางหมวกขยับ ${dist(a.c, b.c)}`);
-      const D = mul(b.R, a.R[0].map((_, i) => a.R.map((r) => r[i]))), ang = Math.acos((D[0][0] + D[1][1] + D[2][2] - 1) / 2) / RAD; assert.ok(ang > 5, `หมุนได้ ${ang}`); assert.ok(D[axis][axis] > 0.995, `แบบ ${n} หมุนรอบแกนของวง ${k}: ${D[axis][axis]}`);
-    });
-    const a = world(g, M).c; pull(g, "size", 6); assert.ok(dist(a, world(g, M).c) < 0.6);
+test("หมุนหมวก: เกมนับทิศแบบไหนก็หมุนตามเมาส์เท่าที่ลาก รอบแกนของวง กลางหมวกอยู่ที่เดิม แม้หมวกเอียงอยู่ · ย่อขยายก็อยู่ที่เดิม", () => {
+  for (const kind of Object.keys(GAME)) for (const n of [0, 7, 13, 22]) {
+    game = kind;
+    const M = HEADS[n], g = boot("hat", {}, { axes: null, hat: { x: 3, y: -6, z: 4, pitch: 25, yaw: -40, roll: 30, scale: 1.2 } }); calibrate(g, M, [3, -3]); assert.equal(g.sent.find((x) => x[0] === "dorm:tuneAxes")[1].rot, kind); g.v("g:op", { op: "tilt" }); g.step();
+    for (const k of Object.keys(RING)) for (const dir of [1, -1]) {
+      const a = world(g, M); assert.ok(twist(g, k, dir), `จับวง ${k} ได้`); const b = world(g, M), D = mul(b.R, T(a.R)), [i, j] = RING[k].map((x) => "fru".indexOf(x));
+      assert.ok(dist(a.c, b.c) < 1.5, `${kind} ${n} หมุน ${k} กลางหมวกขยับ ${dist(a.c, b.c)}`);
+      close(Math.atan2(D[j][i], D[i][i]) / RAD, 30 * dir, 4, `${kind} ${n} วง ${k}`); assert.ok(D[3 - i - j][3 - i - j] > 0.99, "หมุนรอบแกนของวง");
+    }
+    const a = world(g, M).c; pull(g, "size", 6); assert.ok(dist(a, world(g, M).c) < 1.5);
   }
+  game = "a";
+});
+test("ทิศที่หาไว้จากรุ่นก่อน (ไม่มีทิศหมุน) = ให้คลิกใหม่ · คลิกที่ 4 ไม่ตรง = เริ่มใหม่", () => {
+  assert.equal(boot("hat", {}, { axes: { m: TUNE.axes.m, mid: [0, 0, 10] } }).state().cal, 1);
+  const g = boot("hat", {}, { axes: null }), M = HEADS[0]; for (let i = 0; i < 4; i++) { g.step(); const c = world(g, M).c, h = [1000, 0, 128]; const q = i === 3 ? h : c; g.v("g:down", g.px({ x: q[0], y: q[1], z: q[2] })); g.step(); g.step(); g.step(); }
+  assert.equal(g.state().cal, 1); assert.equal(g.state().calBad, true); assert.ok(!g.sent.some((x) => x[0] === "dorm:tuneAxes"));
 });
 test("หาทิศหมวก: คลิกมั่ว = เริ่มใหม่ ไม่บันทึก · ระหว่างหาทิศ ลาก บันทึก หมุนกล้องไม่ได้ · กดย้ำไม่นับ · หาทิศใหม่แล้วเลิก = ค่าเดิม", () => {
   const g = boot("hat", {}, { axes: null }); for (let i = 0; i < 3; i++) { g.v("g:down", { x: 0.5, y: 0.5 }); g.step(); g.step(); g.step(); }

@@ -159,9 +159,9 @@ test("จัดหมวก: บันทึกเฉพาะหมวก เ�
   assert.equal(A.ev("dorm:tuneOff").length, 1); assert.equal(s.m._ceremony().player, B); assert.ok(s.asked.some((x) => /^release:.+/.test(x)));
 });
 test("ทิศหมวก: จำทันทีและอยู่หลัง restart · ค่าเพี้ยน คนอื่น หรือตอนจัดเก้าอี้ = ไม่รับ", () => {
-  const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben"), ok = { m: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], mid: [1, 2, 14] };
+  const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben"), ok = { m: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], mid: [1, 2, 14], rot: "a" };
   s.act(A, "tune", { mode: "hat" }); assert.equal(A.ev("dorm:tune")[0].d.axes, null);
-  for (const v of [{}, { m: ok.m }, { ...ok, m: [[1, 0, 0], [1, 0, 0], [0, 0, 1]] }, { ...ok, mid: [1, 2, 900] }, { ...ok, m: [[1, 0], [0, 1, 0], [0, 0, 1]] }]) s.c("dorm:tuneAxes", A, v);
+  for (const v of [{}, { m: ok.m }, { ...ok, m: [[1, 0, 0], [1, 0, 0], [0, 0, 1]] }, { ...ok, mid: [1, 2, 900] }, { ...ok, rot: "x" }, { ...ok, m: [[1, 0], [0, 1, 0], [0, 0, 1]] }]) s.c("dorm:tuneAxes", A, v);
   s.c("dorm:tuneAxes", B, ok); assert.equal(s.m._cfg().hatAxes, null);
   s.c("dorm:tuneAxes", A, ok); s.c("dorm:tuneCancel", A); s.act(A, "tune", { mode: "hat" }); assert.deepEqual(A.ev("dorm:tune")[1].d.axes, ok); s.c("dorm:tuneCancel", A);
   s.act(A, "tune", { mode: "chair" }); s.c("dorm:tuneAxes", A, { ...ok, mid: [0, 0, 0] }); assert.equal(s.m._cfg().hatAxes.mid[2], 14);

@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Dormitory v0.7.0 (ฝั่งแอดมิน): 🪑 วางเก้าอี้หมวก · 🎩 ตำแหน่งหมวกคัดสรร ลากด้วยเมาส์
+// Portkey_Dormitory v0.7.1 (ฝั่งแอดมิน): 🪑 วางเก้าอี้หมวก · 🎩 ตำแหน่งหมวกคัดสรร ลากด้วยเมาส์
 // - ตัวแอดมินนั่งเป็นแบบ เห็นผลจริงทันที · ยังไม่บันทึกจนกว่าจะกดบันทึก
 // - เก้าอี้: เปลี่ยนแบบ ลาก หมุน คนนั่งตามไปด้วย · ปรับเฉพาะคนนั่งได้ และกลับด้านคนนั่งได้
 // - หมวก: ลูกศร 3 แกน + วงหันและวงตะแคง (วงก้ม/เงยกดเปิด) + จุดขาวลากขนาด
-// - v0.7.0 เกมไม่บอกว่ากระดูกหัวหันแกนไปทางไหน: ครั้งแรกให้แอดมินคลิกกลางหมวก 3 ครั้ง แล้วคำนวณเอง (gz.axes) จำไว้ในเซิร์ฟ
+// - v0.7.0 เกมไม่บอกว่ากระดูกหัวหันแกนไปทางไหน: ครั้งแรกให้แอดมินคลิกกลางหมวก แล้วคำนวณเอง (gz.axes) จำไว้ในเซิร์ฟ
+// - v0.7.1 คลิกที่ 4 วัดว่าเกมนับทิศหมุนของหมวกแบบไหน (gz.axes.rot)
 // - คลิกขวาลาก = หมุนกล้อง · ล้อเมาส์ = ซูม · Shift ค้าง = ละเอียด
 // =====================================================================
 (() => {
@@ -36,6 +37,12 @@
     const yaw = Math.atan2(x[1], x[0]), side = [-Math.sin(yaw), Math.cos(yaw), 0];
     return { pitch: r1(Math.atan2(x[2], Math.hypot(x[0], x[1])) / RAD), yaw: r1(yaw / RAD), roll: r1(Math.atan2(dot(z, side), dot(y, side)) / RAD) };
   }
+
+  /** เกมนับก้ม/หัน/ตะแคงของของที่ติดบนตัวแบบไหน: s ปกติ · a กลับทั้งสามค่า · p กลับก้มกับตะแคง · y กลับหัน · b หมุนย้อนทั้งชุด */
+  const signed = (p, y, r) => { const f = (h) => ({ pitch: h.pitch * p, yaw: h.yaw * y, roll: h.roll * r }); return { to: (h) => axesOf(f(h)), from: (m) => f(anglesOf(m)) }; };
+  const flipM = (m) => [0, 1, 2].map((i) => m.map((a) => a[i]));
+  const ROTS = { a: signed(-1, -1, -1), s: signed(1, 1, 1), p: signed(-1, 1, -1), y: signed(1, -1, 1), b: { to: (h) => flipM(axesOf(h)), from: (m) => anglesOf(flipM(m)) } };
+  const rot = () => ROTS[gz.axes.rot];
 
   let gz = null;
 
@@ -86,13 +93,14 @@
   /** จุดที่ห่างจากหัว v (หน้า ขวา ขึ้น) */
   const offHead = (v) => { const D = dirs(); return add(add(add(head(), D.f, v[0]), D.r, v[1]), D.u, v[2]); };
   /** กลางหมวก เทียบกับกระดูกหัว (ในกรอบของกระดูก) */
-  const hatMid = (h) => plus([h.x, h.y, h.z], out(axesOf(h), gz.axes.mid), h.scale);
+  const hatMid = (h) => plus([h.x, h.y, h.z], out(rot().to(h), gz.axes.mid), h.scale);
   /** ค่าหมวกใหม่ที่หมุน/ย่อขยายแล้ว แต่กลางหมวกอยู่ที่ c */
-  function hatAt(h, c) { const p = plus(c, out(axesOf(h), gz.axes.mid), -h.scale); ["x", "y", "z"].forEach((k, i) => { h[k] = r1(clamp(p[i], -100, 100)); }); return h; }
+  function hatAt(h, c) { const p = plus(c, out(rot().to(h), gz.axes.mid), -h.scale); ["x", "y", "z"].forEach((k, i) => { h[k] = r1(clamp(p[i], -100, 100)); }); return h; }
 
-  // ---- หาทิศของกระดูกหัว: หมวกอยู่ที่ 0 แล้วเลื่อนตามแกน x และ y ของกระดูก แอดมินคลิกกลางหมวกทั้ง 3 ที่ ----
+  // ---- หาทิศของกระดูกหัว: หมวกอยู่ที่ 0 แล้วเลื่อนตามแกน x และ y ของกระดูก แอดมินคลิกกลางหมวกทั้ง 3 ที่ แล้วเอียงให้ดู 1 ท่า ----
   const CAL_CM = 25, CAL_MS = 400;
-  const calPose = () => { const n = gz.cal.hits.length; return { x: n === 1 ? CAL_CM : 0, y: n === 2 ? CAL_CM : 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 }; };
+  const SPIN_POSE = { pitch: 90, yaw: 60, roll: 0, scale: 2 };   // ท่านี้กลางหมวกไปอยู่คนละที่ในทุกแบบของ ROTS
+  const calPose = () => { const n = gz.cal.hits.length; if (n === 3) return { x: 0, y: 0, z: 0, ...SPIN_POSE }; return { x: n === 1 ? CAL_CM : 0, y: n === 2 ? CAL_CM : 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 }; };
   function calStart(bad) {
     gz.cal = { hits: [], at: Date.now(), bad: !!bad }; gz.drag = null; gz.hover = ""; gz.focus = null;
     // มองเฉียงจากบน: แกนหน้า ขวา ขึ้น ห่างกันบนจอเท่าๆ กัน แยกออกง่ายที่สุด
@@ -103,10 +111,18 @@
   function calClick(m) {
     const now = Date.now(); if (!Number.isFinite(m.x) || now - gz.cal.at < CAL_MS) return;   // กดย้ำ
     gz.cal.hits.push({ x: m.x, y: m.y }); gz.cal.at = now;
-    if (gz.cal.hits.length < 3) { show(); return; }
-    const a = solveAxes(gz.cal.hits);
-    if (!a) { calStart(true); return; }
+    const n = gz.cal.hits.length;
+    if (n === 3 && !(gz.cal.found = solveAxes(gz.cal.hits))) { calStart(true); return; }
+    if (n < 4) { show(); return; }
+    const a = gz.cal.found; a.rot = solveSpin(a, gz.cal.hits[3]);
+    if (!a.rot) { calStart(true); return; }
     gz.axes = a; Events.emitServer("dorm:tuneAxes", a); calDone();
+  }
+  /** คลิกตอนหมวกเอียง → แบบใน ROTS ที่กลางหมวกตกใกล้จุดคลิกที่สุด · แยกไม่ออก = "" */
+  function solveSpin(a, hit) {
+    if (Math.hypot(...a.mid) < 4) return "a";   // จุดยึดอยู่กลางหมวกพอดี วัดจากกลางหมวกไม่ได้: ใช้แบบที่เห็นในเกม
+    const miss = Object.keys(ROTS).map((k) => { const q = project(offHead(out(a.m, out(ROTS[k].to(SPIN_POSE), a.mid)).map((v) => v * SPIN_POSE.scale))); return { k, d: q ? Math.hypot(q.x - hit.x, q.y - hit.y) : Infinity }; }).sort((x, y) => x.d - y.d);
+    return miss[0].d < miss[1].d * 0.7 ? miss[0].k : "";
   }
   /** จาก 3 คลิก → { m: แกน x y z ของกระดูกหัว (หน้า ขวา ขึ้น), mid: กลางหมวกเทียบกับจุดยึด } · คลิกไม่เข้าเค้า = null */
   function solveAxes(hits) {
@@ -213,11 +229,16 @@
       const cm = (p) => { const f = ((p.x - c2.x) * v.x + (p.y - c2.y) * v.y) / len; return f / Math.max(A * 0.05, A - E * f); };
       d.step = (p, q) => cm(q) - cm(p);
     } else {
-      const R = ringR(hit.k), a = project(ringPt(c, hit.k, R, hit.t)), b = project(ringPt(c, hit.k, R, hit.t + 0.05)); if (!a || !b) return;
-      const ang = (p) => Math.atan2(p.y - c2.y, p.x - c2.x), turn = (p, q) => { let x = ang(q) - ang(p); if (x > Math.PI) x -= 2 * Math.PI; if (x < -Math.PI) x += 2 * Math.PI; return x; };
-      const rate = turn(a, b) / 0.05;
-      if (Math.abs(rate) >= 0.35) d.step = (p, q) => (turn(p, q) * Math.sign(rate)) / RAD;   // เห็นเป็นวง: หมุนตามเมาส์รอบจุดกลาง
-      else { const tx = b.x - a.x, ty = b.y - a.y, len = Math.hypot(tx, ty) || 1, per = Math.max(20, len / 0.05); d.step = (p, q) => (((q.x - p.x) * tx + (q.y - p.y) * ty) / len / per) / RAD; }   // เห็นเป็นเส้น: ลากตามเส้น
+      // จุดบนวงที่ใกล้เมาส์สุด (หาแถวๆ จุดเดิม ไม่กระโดดไปอีกฝั่งของวง): จุดที่จับอยู่ใต้เมาส์ตลอด
+      const R = ringR(hit.k); let t = hit.t;
+      const near = (m) => {
+        const from = t, off = (x) => { const p = project(ringPt(c, hit.k, R, x)); return p ? Math.hypot(p.x - m.x, p.y - m.y) + Math.abs(x - from) * 2 : Infinity; };
+        let best = off(t);
+        for (const [step, n] of [[6, 8], [1.5, 3], [0.4, 3], [0.1, 3]]) { const mid = t; for (let i = -n; i <= n; i++) { const x = mid + i * step * RAD, v = off(x); if (v < best) { best = v; t = x; } } }
+        return t;
+      };
+      near(m);
+      d.step = (p, q) => { const was = t; return (near(q) - was) / RAD; };
     }
     gz.drag = d; tell();
   }
@@ -228,7 +249,7 @@
     if (gz.part === "hat") {
       const h = { ...d.start }, c = hatMid(d.start), m = gz.axes.m, unit = (n) => ["f", "r", "u"].map((x) => (x === n ? 1 : 0));
       if (k === "size") h.scale = Math.round(clamp(h.scale * (1 + d.sum / gz.L), 0.3, 3) * 100) / 100;
-      else if (turned) { const a = into(m, cross(unit(turned[0]), unit(turned[1]))); Object.assign(h, anglesOf(axesOf(h).map((v) => about(a, d.sum * RAD, v)))); }
+      else if (turned) { const a = into(m, cross(unit(turned[0]), unit(turned[1]))); Object.assign(h, rot().from(rot().to(h).map((v) => about(a, d.sum * RAD, v)))); }
       gz.hat = hatAt(h, turned || k === "size" ? c : plus(c, into(m, unit(k)), d.sum));   // หมุนและย่อขยายรอบกลางหมวก
     } else if (gz.part === "seat") gz.seat = { ...gz.seat, [k]: r1(turned ? wrap(d.start.yaw + d.sum) : clamp(d.start[k] + d.sum, -100, 100)) };
     else if (turned) gz.obj = { ...gz.obj, yaw: r1(wrap(d.start.yaw + d.sum)) };
@@ -280,7 +301,7 @@
   function start(d) {
     stop();
     const hat = d.mode === "hat";
-    gz = { mode: hat ? "hat" : "chair", part: hat ? "hat" : "chair", obj: d.obj, seat: d.seat, chairs: d.chairs, hat: d.hat, axes: d.axes && Array.isArray(d.axes.m) && Array.isArray(d.axes.mid) ? d.axes : null, cal: null, tilt: false, path: d.hatPath, key: d.hatKey, view: null, ready: false, hover: "", drag: null, L: 40, dirty: true, seatJs: "", hatJs: "", clip: "", label: "", objJs: JSON.stringify(d.obj), objAt: 0, timer: null,
+    gz = { mode: hat ? "hat" : "chair", part: hat ? "hat" : "chair", obj: d.obj, seat: d.seat, chairs: d.chairs, hat: d.hat, axes: d.axes && Array.isArray(d.axes.m) && Array.isArray(d.axes.mid) && ROTS[d.axes.rot] ? d.axes : null, cal: null, tilt: false, path: d.hatPath, key: d.hatKey, view: null, ready: false, hover: "", drag: null, L: 40, dirty: true, seatJs: "", hatJs: "", clip: "", label: "", objJs: JSON.stringify(d.obj), objAt: 0, timer: null,
       cam: { yaw: 0, pitch: -12, dist: hat ? 130 : 360, at: { x: 0, y: 0, z: 0 }, last: "" } };
     gz.cam.yaw = wrap(body().yaw + 150);
     gz.saved = snap();
