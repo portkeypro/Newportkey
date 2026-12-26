@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.14.0";
+const VERSION = "1.14.1";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -1013,9 +1013,11 @@ onClient("pkfish:cast", (p, raw) => {
 onClient("pkfish:baits", (p) => {
   try {
     const R = rec(p), L = bagList();
-    const list = BAITS.filter(baitOn).map((b) => ({ id: b.id, ...baitLook(b, L), note: b.note, owned: baitCount(p, b.id) }));
+    // v1.14.1 ส่งเฉพาะเหยื่อที่มีในกระเป๋า (0 ชิ้น = ไม่ขึ้น)
+    const list = BAITS.filter(baitOn).map((b) => ({ id: b.id, ...baitLook(b, L), note: b.note, owned: baitCount(p, b.id) })).filter((b) => b.owned > 0);
     const next = chooseBait(p);
-    send(p, "pkfish:baits", { list, picked: R.bait && baitById(R.bait) ? R.bait : next ? next.id : "" });
+    const has = (id) => list.some((b) => b.id === id);
+    send(p, "pkfish:baits", { list, picked: R.bait && has(R.bait) ? R.bait : next && has(next.id) ? next.id : list[0] ? list[0].id : "" });
   } catch (e) { console.error(`[${RES}] baits failed for ${nameOf(p)}: ${e && e.message}`); }
 });
 // v1.13.0 คลิกซ้าย = เหวี่ยงเบ็ด (ตอนว่าง) / ดึงปลา (ตอนปลากินเหยื่อ) · bait = เหยื่อที่เลือกจากล้อเมาส์
