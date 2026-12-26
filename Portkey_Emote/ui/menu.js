@@ -1,5 +1,6 @@
 // =====================================================================
-// เมนูท่าทาง (F3) ของ Portkey_Emote  v1.4.0
+// เมนูท่าทาง (F3) ของ Portkey_Emote  v1.4.1
+// v1.4.1 โหมดกลางคืนแบบเมนูแอดมิน · ไอคอนหมวด/ค้นหา/ตัวอย่างเป็นลายเส้นทอง (ui/icons.js)
 // v1.4.0 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ปุ่ม 👁 ตัวอย่าง เปิด/ปิด จำไว้ในเครื่อง)
 // คลิกชื่อท่า = เล่นทันที · ⭐ = เก็บเป็นท่าโปรด · X = หยุดท่า · Esc / F3 = ปิด
 // =====================================================================
@@ -26,7 +27,7 @@ function itemsOf(t) {
 const catLabel = (id) => { const c = D && D.cats.find((x) => x.id === id); return c ? c.label : ""; };
 
 function renderTabs() {
-  $("tabs").innerHTML = D.cats.map((c) => `<button data-tab="${esc(c.id)}" class="${c.id === tab ? "on" : ""}"><b>${esc(c.icon)}</b>${esc(c.label)}</button>`).join("");
+  $("tabs").innerHTML = D.cats.map((c) => `<button data-tab="${esc(c.id)}" class="${c.id === tab ? "on" : ""}"><b>${(Object.prototype.hasOwnProperty.call(PKICON, c.id) && PKICON[c.id]) || esc(c.icon)}</b>${esc(c.label)}</button>`).join("");
 }
 function renderList() {
   const all = itemsOf(tab);
@@ -57,7 +58,7 @@ function renderFoot() {
 }
 function renderPv() {
   const b = $("pv");
-  b.textContent = preview ? "👁 ตัวอย่าง: เปิด" : "👁 ตัวอย่าง: ปิด";
+  b.innerHTML = (preview ? PKICON.eye : PKICON.eyeOff) + (preview ? "ตัวอย่าง: เปิด" : "ตัวอย่าง: ปิด");
   b.classList.toggle("on", preview);
 }
 function sendHover(id) {
@@ -85,7 +86,7 @@ document.addEventListener("click", (e) => {
     render();
     return;
   }
-  if (e.target.id === "pv") {
+  if (e.target.closest("#pv")) {   // v1.4.1 ปุ่มมีไอคอนข้างใน คลิกโดนไอคอนก็ต้องนับ
     preview = !preview;
     try { localStorage.setItem("pkemote.preview", preview ? "1" : "0"); } catch { /* ไม่เป็นไร */ }
     hoverSent = ""; clearTimeout(hoverTimer); hoverTimer = null;
@@ -121,6 +122,7 @@ PK.on("pk:state", (d) => {
   state = { playing: d.playing || "", anchored: !!d.anchored };
   if (D) renderList();
 });
+$("q-ico").innerHTML = PKICON.search;
 renderPv();
 PK.ready();
 PK.send("pk:previewMode", { on: preview });

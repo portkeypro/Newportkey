@@ -261,7 +261,7 @@ test("คำสั่งแชท /emote ตอบเวอร์ชันแล
   assert.equal(sv.chats.length, 0);
   sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/emote", "EMOTE"));
   const text = sv.chats.map((c) => c.text).join("\n");
-  assert.match(text, /Portkey_Emote v1\.4\.0 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
+  assert.match(text, /Portkey_Emote v\d+\.\d+\.\d+ พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
   assert.match(text, /F3 เมนู · X หยุด · G ปรับตำแหน่ง/);
   assert.match(text, /ปิด \(ไม่มี Portkey_Admin\)/);
   assert.ok(sv.chats.every((c) => c.p === p), "ตอบเฉพาะคนที่พิมพ์");
@@ -513,7 +513,7 @@ test("/emoteprobe3 ฝั่งเซิร์ฟ: ส่งท่ากิน�
   runCmd(sv, p, "emoteprobe3");
   const req = p.sent.find((m) => m.event === "pkemote:probe3");
   assert.ok(req && /TavernTable_Eating/.test(req.data.clip) && req.data.ms === 10000);
-  assert.match(chatText(sv), /\/emoteprobe3 \(Portkey_Emote v1\.4\.0\) รอบ 3/);
+  assert.match(chatText(sv), /\/emoteprobe3 \(Portkey_Emote v\d+\.\d+\.\d+\) รอบ 3/);
   runCmd(sv, p, "emoteprobe3");
   assert.match(chatText(sv), /emoteprobe3: รอ 15 วินาที/);
   assert.equal(p.sent.filter((m) => m.event === "pkemote:probe3").length, 1);
@@ -675,16 +675,17 @@ function loadMenuUi(stored) {
     callEvent: (n, p) => sent.push([n, p == null ? null : JSON.parse(p)]),
   };
   vm.createContext(ctx);
-  for (const f of ["common.js", "menu.js"]) vm.runInContext(fs.readFileSync(path.join(RES_SRC, "ui", f), "utf8"), ctx, { filename: f });
+  for (const f of ["common.js", "icons.js", "menu.js"]) vm.runInContext(fs.readFileSync(path.join(RES_SRC, "ui", f), "utf8"), ctx, { filename: f });
   const rowEv = (id) => ({ target: { id: "", closest: (sel) => (sel === ".row[data-id]" ? { dataset: { id } } : null) } });
-  const pvEv = { target: { id: "pv", closest: () => null } };
-  return { sent, timers, docH, els, store, rowEv, pvEv };
+  const pvEv = { target: { id: "", tagName: "path", closest: (sel) => (sel === "#pv" ? { id: "pv" } : null) } };   // คลิกโดนไอคอนในปุ่ม
+  const fire = (n, d) => { for (const f of winH[n] || []) f({ detail: JSON.stringify(d) }); };
+  return { sent, timers, docH, els, store, rowEv, pvEv, fire };
 }
 
 test("หน้าเมนู: ชี้ค้าง 0.25 วิ = ขอตัวอย่าง · ชี้ผ่านเร็ว ๆ ไม่ขอ · คลิกแล้วชี้แถวเดิมไม่ขอซ้ำ", () => {
   const u = loadMenuUi();
   assert.deepEqual(u.sent.filter((x) => x[0] === "pk:previewMode").pop(), ["pk:previewMode", { on: true }]);
-  assert.equal(u.els.pv.textContent, "👁 ตัวอย่าง: เปิด");
+  assert.match(u.els.pv.innerHTML, /<svg[\s\S]*ตัวอย่าง: เปิด$/);
   u.docH.mouseover(u.rowEv("a"));
   u.docH.mouseover(u.rowEv("b"));
   const live = u.timers.filter((t) => t.fn && t.ms === 250);
@@ -705,9 +706,31 @@ test("หน้าเมนู: ปุ่ม 👁 ปิด = บอก client �
   u.docH.click(u.pvEv);
   assert.deepEqual(u.sent.pop(), ["pk:previewMode", { on: false }]);
   assert.equal(u.store["pkemote.preview"], "0");
-  assert.equal(u.els.pv.textContent, "👁 ตัวอย่าง: ปิด");
+  assert.match(u.els.pv.innerHTML, /<svg[\s\S]*ตัวอย่าง: ปิด$/);
   const v = loadMenuUi(u.store);
   assert.deepEqual(v.sent.filter((x) => x[0] === "pk:previewMode").pop(), ["pk:previewMode", { on: false }]);
   v.docH.mouseover(v.rowEv("a"));
   assert.equal(v.timers.filter((t) => t.fn && t.ms === 250).length, 0);
+});
+
+test("v1.4.1 โหมดกลางคืน: ทุกหมวดของเซิร์ฟมีไอคอนเส้นทอง · หมวดแปลกใช้อีโมจิเดิม · ไม่เหลือสีฟ้าเดิม · ฟอนต์ Pridi อยู่ในตัว", () => {
+  const ui = (f) => fs.readFileSync(path.join(RES_SRC, "ui", f), "utf8");
+  const ctx = {}; vm.createContext(ctx); vm.runInContext(ui("icons.js") + ";this.I = PKICON;", ctx);
+  const src = fs.readFileSync(path.join(RES_SRC, "server", "main.js"), "utf8");
+  const ids = [...src.match(/const CATS = \[([\s\S]*?)\];/)[1].matchAll(/\["(\w+)"/g)].map((m) => m[1]);
+  assert.ok(ids.length >= 10);
+  for (const id of [...ids, "search", "eye", "eyeOff"]) assert.match(ctx.I[id] || "", /^<svg [^>]*stroke="currentColor"/, "ไอคอน " + id);
+  assert.ok(/class="si"/.test(ui("menu.html")) && /icons\.js[\s\S]*menu\.js/.test(ui("menu.html")), "โหลด icons.js ก่อน menu.js");
+  for (const f of ["theme.css", "menu.css", "hint.html"]) assert.doesNotMatch(ui(f), /cyan|95, 212, 232|#5fd4e8|#0c1a26/, f + " ยังมีสีเดิม");
+  assert.match(ui("theme.css"), /^@import url\("pridi\.css"\);/);
+  assert.match(ui("pridi.css"), /font-family: 'Pridi'[\s\S]*url\(data:font\/woff2;base64,/);
+});
+
+test("v1.4.1 แท็บหมวด: ใช้ไอคอนเส้นทอง · หมวดที่ไม่มีไอคอนใช้อีโมจิ (กันชื่อแปลกอย่าง __proto__)", () => {
+  const u = loadMenuUi();
+  u.fire("pk:data", { cats: [{ id: "eat", icon: "🍎", label: "กิน" }, { id: "__proto__", icon: "🧪", label: "ลอง" }, { id: "emote", icon: "😊", label: "อารมณ์" }], list: [], favs: [] });
+  const html = u.els.tabs.innerHTML;
+  assert.match(html, /data-tab="eat"[^>]*><b><svg/);
+  assert.match(html, /data-tab="__proto__"[^>]*><b>🧪<\/b>/);
+  assert.doesNotMatch(html, /🍎|😊/);
 });
