@@ -6,7 +6,7 @@ const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
 const DATA = {
-  version: "1.4.0", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  version: "1.6.0", stepColor: "#ffcd6e", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
   grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
   trapPct: 12, trailSec: 6, rareWaitSec: 15, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
@@ -29,15 +29,20 @@ const DATA = {
   const HUNT = { type: "rare", title: "แผนที่สมบัติหายาก", clue: "จงจุดไฟใต้สะพานที่นกฮูกมองไม่เห็น ในยามที่จันทร์ขึ้นตรงศีรษะ", phase: "hunt", hint: "หีบถูกแช่แข็ง ใช้ไฟละลาย (Incendio)", left: 125 };
   await hud("tr:state", { hunt: HUNT, carry: null });
   const lit = () => h.evaluate(() => { const c = document.getElementById("trail"); if (!c.width) return 0; const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n; });
-  const PTS = Array.from({ length: 21 }, (_, i) => { const d = i * 125, z = 400 + d, y = 0.5 + (170 / z) * 0.9, a = Math.min(1, d / 400); return [0.5 + ((d * 0.35 + Math.sin(d / 260) * 28 * a) / z) * 0.5, y, Math.min(1.6, 500 / Math.max(120, z))]; });
-  ok("ยังไม่กด V = ไม่มีคำใบ้ ไม่มีเส้น", !(await vis("clue")) && (await lit()) === 0);
-  await hud("tr:compass", { ms: 6000 }); await hud("tr:nav", { mode: "point", far: "far", close: false }); await hud("tr:trail", { a: 1, pts: PTS });
+  // กล้องสูง 2 ม. มองไปข้างหน้า: รอยเท้าบนพื้นราบ
+  const at = (x, y) => [0.5 + (x / y) * 0.6, 0.5 + (2 / y) * 1.07 - 0.12];
+  const foot = (x, y, r, a = 1, fl = 0) => { const c = at(x, y), f = at(x, y + 0.3), s = at(x + 0.15, y); return [...c, f[0] - c[0], f[1] - c[1], s[0] - c[0], s[1] - c[1], a, fl, r]; };
+  const P = Array.from({ length: 32 }, (_, i) => foot(0.4 + i * 0.03 + (i % 2 ? 0.1 : -0.1), 3.4 + i * 0.68, i % 2, 1, i > 28 ? 1 : 0));
+  ok("ยังไม่กด V = ไม่มีคำใบ้ ไม่มีรอยเท้า", !(await vis("clue")) && (await lit()) === 0);
+  await hud("tr:compass", { ms: 6000 }); await hud("tr:nav", { mode: "point", far: "far", close: false }); await hud("tr:steps", { c: "#ffcd6e", p: P });
   ok("เปิดเข็มทิศ: คำใบ้ ระยะ เวลาเคอร์ฟิว", (await vis("clue")) && /นกฮูก/.test(await h.textContent("#text")) && (await h.textContent("#far")) === "ไกลมาก" && /2:0\d/.test(await h.textContent("#left")));
-  ok("สายละอองทองขึ้นบนจอ", (await lit()) > 1500);
+  ok("รอยเท้าขึ้นบนจอ", (await lit()) > 1500);
   await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud1.png" });
-  await hud("tr:trail", { a: 1, pts: PTS.map((p, i) => (i % 4 ? p : null)) }); await hud("tr:trail", { a: 1, dust: true, pts: PTS }); ok("จุดนอกจอไม่ทำให้พัง · ละอองขึ้น", (await lit()) > 500);
+  const blue = () => h.evaluate(() => { const c = document.getElementById("trail"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let b = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) b += d[i + 2] > d[i] + 20 ? 1 : 0; return b; });
+  const b0 = await blue(); await hud("tr:steps", { c: "#7fd4ff", p: P }); ok("เปลี่ยนสีรอยเท้าได้", b0 < 50 && (await blue()) > 800);
+  await hud("tr:steps", { c: "javascript", p: [foot(0, 4, 1, 0.5)] }); const one = await lit(); await hud("tr:steps", { p: [] }); ok("สีมั่วใช้สีตั้งต้น · ไม่มีรอยก็ไม่พัง", one > 200 && (await lit()) === 0);
   await hud("tr:nav", { mode: "spin", close: true }); ok("ใกล้หีบ: บอกคาถา · ป้ายไม่ทับคำใบ้", /Incendio/.test(await h.textContent("#hint")) && await h.evaluate(() => document.getElementById("hint").getBoundingClientRect().top >= document.getElementById("clue").getBoundingClientRect().bottom));
-  await hud("tr:trail", { off: true }); ok("เส้นหายหมด", (await lit()) === 0);
+  await hud("tr:steps", { c: "#ffcd6e", p: P }); await hud("tr:steps", { off: true }); ok("รอยเท้าหายหมด", (await lit()) === 0);
   await hud("tr:compass", { ms: 0 }); ok("ปิดหนังสือ = คำใบ้หาย แต่ยังบอกคาถา", !(await vis("clue")) && (await vis("hint")));
   await hud("tr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); await hud("tr:poison", { sec: 30 }); await hud("tr:prompt", { on: true }); await hud("tr:toast", { msg: "<i>x</i> ทดสอบ", kind: "warn" }); await hud("tr:got", { list: ["700 ซิกเกิ้ล", "อัญมณี x2"] });
   await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud2.png" });
@@ -66,6 +71,8 @@ const DATA = {
   await page.click('[data-trs="tab"][data-id="shop"]'); await page.click('[data-trs="sell"][data-type="rare"]'); await page.click('[data-trs="sell"][data-type="normal"]'); ok("วางขาย / เอาออก", (await got("sell", (d) => d.type === "rare" && d.on === true)) && (await got("sell", (d) => d.type === "normal" && d.on === false)));
   await page.click('[data-trs="tab"][data-id="set"]'); await page.click('[data-trs="set"][data-id="trapPct"]'); await page.fill("#ask-in", "15"); await page.click("[data-ok]"); await page.click('[data-trs="lid"][data-k="z"]');
   await page.click('[data-trs="openWith"][data-v="f"]'); ok("สลับวิธีเปิดหีบ", await got("settings", (d) => d.openWith === "f"));
+  await page.click('[data-trs="stepColor"][data-v="#7fd4ff"]'); await page.click('[data-trs="stepOther"]'); await page.fill("#ask-in", "zz"); await page.click("[data-ok]"); await page.fill("#ask-in", "12ab34"); await page.click("[data-ok]");
+  ok("เลือกสีรอยเท้า + ใส่สีเอง", (await got("settings", (d) => d.stepColor === "#7fd4ff")) && (await got("settings", (d) => d.stepColor === "#12ab34")) && !(await got("settings", (d) => d.stepColor === "#zz")));
   ok("ตั้งโอกาสกับดัก + ขยับฝา", (await got("settings", (d) => d.trapPct === 15)) && (await got("lid", (d) => d.z === 5)) && !/undefined|NaN/.test(await text()));
   await page.screenshot({ path: "/tmp/tr-admin2.png" });
   await fire("ui:data", { kind: "ext", data: { id: "treasure", data: { ...DATA, bag: false, shops: null, spots: [], curfewNow: null } } });

@@ -1,10 +1,9 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.6.0 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
-// - v1.5.0 เส้นนำทางใช้ Charmed Compass ตัวจริงของเกม (ArcaneMP 1.19+) · เกมเก่ากว่าหรือหาทางไม่ได้ = เส้นที่วาดเอง
-// - v1.4.1 เส้นทองวาดเองเสมอ · เอฟเฟกต์ของเกม (Fx.catalog) เป็นของเสริม เฉพาะตัวที่แอดมินเลือกด้วย /compassfx use
-// - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ เส้นแสงทองลอยไปทางหีบชั่วครู่
-//   เซิร์ฟส่งแค่ทิศ และส่งเฉพาะตอนเปิดหนังสืออยู่ ไม่ส่งพิกัด (กันโกง) · ใกล้แล้วเส้นแตกเป็นละออง หีบโผล่ ต้องมองหาเอง
+// - v1.6.0 เข็มทิศเป็นรอยเท้าเรืองแสงบนพื้น (เอาเส้นทอง หมุดบนแผนที่ใหญ่ และ /compassfx ออก) · สีรอยเท้าเลือกได้ในเมนู (stepColor)
+// - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ รอยเท้าเดินนำไปทางหีบชั่วครู่
+//   เซิร์ฟส่งทิศเฉพาะตอนเปิดหนังสืออยู่ · พิกัดส่งเฉพาะแผนที่ธรรมดา แผนที่หายากไม่ส่ง (กันโกง) · ใกล้แล้วรอยเท้าเดินวนแล้วหาย หีบโผล่ ต้องมองหาเอง
 // - v1.4.0 เปิดหีบด้วยปุ่ม F ไม่ต้องใช้คาถา หีบวางบนพื้น (ตั้งต้น) · เมนูสลับกลับไปใช้คาถาได้ (openWith)
 // - แบบใช้คาถา: ยืนใกล้หีบแล้วร่ายคาถาให้ตรงชนิด: น้ำแข็ง = Incendio · เงามืด = Lumos (Revelio ใช้แทนได้) · ลอย = Accio / Levioso
 // - กับดัก (ตั้งต้น 12%): มิมิคงับ + มอนโผล่ (ชนะถึงได้ของ) · หีบต้องคำสาป = ควันพิษ (แก้ด้วยยาแก้พิษของ Portkey_Potion)
@@ -19,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -90,17 +89,17 @@ const DEFAULTS = {
   },
   trapPct: 12, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5,
   curfew: { from: 22, to: 5 },                    // ชั่วโมงในเกม
-  scramble: { normal: 30, rare: 80 },             // ม. เส้นแสงแตกเป็นละออง + หีบโผล่
-  trailSec: 6, rareWaitSec: 15,                   // เส้นแสงอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
+  scramble: { normal: 30, rare: 80 },             // ม. รอยเท้าเดินวนแล้วหาย + หีบโผล่
+  trailSec: 6, rareWaitSec: 15,                   // รอยเท้าอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
   openWith: "f",                                  // f = กด F เปิดหีบ · spell = ร่ายคาถาให้ตรงชนิดหีบ
-  trailFx: "",                                    // เอฟเฟกต์ของเกมที่เสริมเส้นนำทาง (path) · "" = ไม่ใช้
+  stepColor: "#ffcd6e",                           // สีรอยเท้านำทาง
 };
 const num = (v, lo, hi, d) => { if (v === null || v === "" || typeof v === "boolean") return d; const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
 const clip = (v, n) => String(v == null ? "" : v).replace(/[<>\r\n]/g, " ").trim().slice(0, n);
-const isFxPath = (v) => typeof v === "string" && /^\/Game\/[A-Za-z0-9_/.-]{3,220}$/.test(v);
+const isColor = (v) => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 const ITEM_RX = /^[a-z0-9_]{2,40}$/;
 const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 function cleanSpot(s, i) {
@@ -135,7 +134,7 @@ function cleanConfig(c) {
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
     openWith: c.openWith === "spell" ? "spell" : "f",
-    trailFx: isFxPath(c.trailFx) ? c.trailFx : "",
+    stepColor: isColor(c.stepColor) ? c.stepColor.toLowerCase() : D.stepColor,
     mobs: Object.fromEntries(Object.keys(GRADES).map((g) => [g, /^[A-Za-z0-9_]{2,60}$/.test(String(mo[g] || "")) ? String(mo[g]) : MOBS[g]])),
   };
 }
@@ -323,76 +322,12 @@ function openMap(p, type) {
   startHunt(p, type, spot);
   closeBag(p);
   log("treasureOpen", p, { map: type, spot: spot.name });
-  notify(p, "🗺️ เปิดแผนที่แล้ว ตามเส้นแสงทองไป · กด V ดูเส้นอีกครั้ง · ออกเกม = แผนที่หาย", "good");
+  notify(p, "🗺️ เปิดแผนที่แล้ว ตามรอยเท้าไป · กด V ดูรอยเท้าอีกครั้ง · ออกเกม = แผนที่หาย", "good");
 }
 const closeBag = (p) => { try { const B = bag(); if (B && typeof B.closeBag === "function") B.closeBag(p); } catch { /* ไม่เป็นไร */ } };
 function propOff(p, key) { for (const m of ["clearProp", "unequipProp", "removeProp"]) { try { if (typeof p[m] === "function") { p[m](key); return; } } catch { /* ลองอันถัดไป */ } } }
 function propOn(p, model, key, socket) { try { if (typeof p.equipProp === "function") p.equipProp(model, { key, socket, offset: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 } }); } catch (e) { warnOnce(`prop:${key}`, `equipProp ${key} failed: ${e && e.message}`); } }
-// ---------------- เส้นนำทางด้วยเอฟเฟกต์ของเกม (v1.3.0) ----------------
-const fxOk = () => typeof Fx !== "undefined" && !!Fx && typeof Fx.create === "function";
-const fxShort = (v) => String(v).split("/").pop().split(".")[0];
-let fxCache = null;
-/** รายชื่อเอฟเฟกต์ของเกม [path] (Fx.catalog แบบเดียวกับ Portkey_Potion) */
-function fxCatalog() {
-  if (fxCache && fxCache.length) return fxCache;
-  const out = new Set();
-  const walk = (v) => {
-    if (typeof v === "string") { if (isFxPath(v)) out.add(v); } else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") { const s = v.path || v.asset; if (s) walk(s); else Object.values(v).forEach(walk); }
-  };
-  try { if (fxOk() && typeof Fx.catalog === "function") walk(Fx.catalog()); } catch (e) { warnOnce("fxcat", `Fx.catalog failed: ${e && e.message}`); }
-  return (fxCache = [...out]);
-}
-// ชื่อจริงของเอฟเฟกต์เข็มทิศยังไม่รู้: เรียงตามชื่อที่น่าจะใช่ ไว้ให้แอดมินไล่ดูใน /compassfx
-const FX_STRONG = /compass|breadcrumb|pathfind|waypoint|clairvoy|navpath|navigationpath|guidepath|pathguide|questpath|pathtrail/;
-const FX_WEAK = [[/path(?!s?_?finder)/, 3], [/guid(e|ing|ance)/, 3], [/trail/, 2], [/quest/, 2], [/gold/, 2], [/wisp|sparkle|magicdust/, 1]];
-const FX_BAD = /broom|foot|blood|enemy|troll|spider|projectile|impact|weapon|sword/;
-function fxScore(v) {
-  const s = fxShort(v).toLowerCase(), k = s.replace(/_/g, "");
-  return (FX_STRONG.test(k) ? 15 : 0) + FX_WEAK.reduce((n, [r, w]) => n + (r.test(s) ? w : 0), 0) - (FX_BAD.test(k) ? 8 : 0);
-}
-const fxRanked = () => fxCatalog().map((v) => [v, fxScore(v)]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).map((x) => x[0]);
-/** เอฟเฟกต์ของเกมที่แอดมินเลือกให้ขึ้นเสริมเส้นที่วาดเอง · "" = ไม่ใช้ (ชื่อตรงไม่ได้แปลว่ามองเห็น จึงไม่เลือกให้เอง) */
-const trailFx = () => (fxOk() ? config.trailFx : "");
-const trails = new Map(); // player.id -> { keys, run, at }
-function trailDel(id) {
-  const T = trails.get(id); if (!T) return;
-  trails.delete(id);
-  for (const k of T.keys) { try { Fx.destroy(k); } catch { /* หมดเวลาเองแล้ว */ } }
-}
-/** วางเอฟเฟกต์ไล่ไปทีละจุดตามทาง · คืน false ถ้าเกมไม่รับ */
-function trailPut(p, model, pts, areaId, ms) {
-  trailDel(p.id);
-  const T = { keys: [], at: now() }, end = now() + ms;
-  const put = (i) => {
-    const a = pts[i], b = pts[i + 1] || a, c = pts[i + 1] ? a : pts[i - 1] || a;
-    const key = `${RES}-trail-${++seq}`, yaw = (Math.atan2(b.y - c.y, b.x - c.x) * 180) / Math.PI;
-    const e = Fx.create(key, model, { x: a.x, y: a.y, z: a.z, yaw, scale: 1, ttl: Math.max(300, end - now()), streamRange: 6000 });
-    T.keys.push(key);
-    try { if (e && areaId !== "Overland" && typeof e.setVirtualWorld === "function") e.setVirtualWorld(0, areaId); } catch { /* ไม่เป็นไร */ }
-  };
-  try { put(0); } catch (e) { warnOnce(`trail:${model}`, `trail effect ${model}: ${e && e.message}`); return false; }
-  trails.set(p.id, T);
-  for (let i = 1; i < pts.length; i++) later(() => { if (trails.get(p.id) === T) { try { put(i); } catch { /* ข้ามจุดนี้ */ } } }, i * 90);
-  later(() => { if (trails.get(p.id) === T) trailDel(p.id); }, ms);
-  return true;
-}
-/** ผู้เล่นส่งจุดตามทางมา (เครื่องผู้เล่นเป็นคนดูพื้น/กำแพง) → เซิร์ฟวางเอฟเฟกต์ของเกม */
-function onPath(p, d) {
-  const h = hunts.get(p.id), at = posOf(p), T = trails.get(p.id), left = h ? h.trailUntil - now() : 0;
-  if (!h || h.phase !== "hunt" || left < 300 || !at || (T && now() - T.at < 1000)) return;
-  const pts = (Array.isArray(d.pts) ? d.pts : []).slice(0, 14).map((q) => (Array.isArray(q) && q.length === 3 && q.every(Number.isFinite) ? { x: q[0], y: q[1], z: q[2] } : null))
-    .filter((q) => q && flat(q, at) < 4000 && Math.abs(q.z - at.z) < 4000);
-  const model = trailFx();
-  if (pts.length && model) trailPut(p, model, pts, at.areaId, left);
-}
-/** จุดหมายของ Charmed Compass: แผนที่ธรรมดา = จุดหีบ · หายาก = จุดเยื้องคงที่ต่อภารกิจ (ยังพาเข้าเขตที่หีบโผล่) · r = ใกล้แค่นี้ (ซม.) เลิกนำทาง */
-function goalOf(h) {
-  const m = config.scramble[h.type] * 100;
-  if (h.type !== "rare") return { x: h.spot.x, y: h.spot.y, z: h.spot.z, r: m };
-  return { x: Math.round(h.spot.x + Math.cos(h.seed) * m * 0.4), y: Math.round(h.spot.y + Math.sin(h.seed) * m * 0.4), z: h.spot.z, r: m * 0.5 };
-}
-/** เข็มทิศเวทมนตร์: เปิดหนังสือ + เส้นแสงทอง trailSec วินาที · riding = ขี่อยู่ (มีแต่เส้น ไม่หยิบหนังสือ) */
+/** เข็มทิศเวทมนตร์: เปิดหนังสือ + รอยเท้านำทาง trailSec วินาที · riding = ขี่อยู่ (มีแต่รอยเท้า ไม่หยิบหนังสือ) */
 function compass(p, riding) {
   const h = hunts.get(p.id), t = now();
   if (!h || h.phase !== "hunt" || isDown(p) || t < h.trailUntil) return false;
@@ -402,12 +337,11 @@ function compass(p, riding) {
   const ms = config.trailSec * 1000;
   h.trailUntil = t + ms; h.trailNext = t + Math.max(ms, h.type === "rare" ? config.rareWaitSec * 1000 : 0); h.lastNav = "";
   if (!riding) { propOn(p, BOOK, BOOK_KEY, "SKT_LeftHandSocket"); later(() => { if (now() >= h.trailUntil) propOff(p, BOOK_KEY); }, ms); }
-  send(p, "pktr:compass", { ms, book: !riding, game: !!trailFx(), goal: navOf(h, at, t).mode === "point" ? goalOf(h) : null });
+  send(p, "pktr:compass", { ms, book: !riding, c: config.stepColor, goal: h.type !== "rare" && navOf(h, at, t).mode === "point" ? { x: h.spot.x, y: h.spot.y, z: h.spot.z } : null });
   return true;
 }
 function endHunt(p, h, keepChest) {
   if (hunts.get(p.id) === h) hunts.delete(p.id);
-  trailDel(p.id);
   if (h.trailUntil > now()) { h.trailUntil = 0; propOff(p, BOOK_KEY); send(p, "pktr:compass", { ms: 0 }); }
   if (h.mob) mobGone(h);
   if (h.chest && !keepChest) chestDel(h.chest);
@@ -464,7 +398,6 @@ function alertAround(p, h) {
   }
 }
 function mimic(p, h) {
-  trailDel(p.id);
   if (h.trailUntil > now()) { h.trailUntil = 0; propOff(p, BOOK_KEY); send(p, "pktr:compass", { ms: 0 }); }
   hurt(p, config.biteDmgPct);
   send(p, "pktr:bite", {}); sound(p, "bite");
@@ -631,7 +564,7 @@ function pushState(p) {
     carry: c ? { grade: c.grade, label: GRADES[c.grade] } : null,
   });
 }
-/** ทิศของเส้นแสง + ระยะคร่าว ๆ (แผนที่หายากเส้นส่าย ไม่บอกระยะ) */
+/** ทิศของรอยเท้า + ระยะคร่าว ๆ (แผนที่หายากทิศส่าย ไม่บอกระยะ) */
 function navOf(h, at, t) {
   if (!sameArea(at, h.spot)) return { mode: "area" };
   const d = flat(at, h.spot) / 100;
@@ -688,7 +621,7 @@ function leave(p) {
   if (!p) return;
   const h = hunts.get(p.id); if (h) failHunt(p, h, "ออกจากเกม");
   if (carries.has(p.id)) dropCarry(p, "ออกจากเกม", carries.get(p.id).last);
-  poisons.delete(p.id); dropSent.delete(p.id); watchers.delete(p.id); casts.delete(p.id); fxPick.delete(p.id); trailDel(p.id);
+  poisons.delete(p.id); dropSent.delete(p.id); watchers.delete(p.id); casts.delete(p.id);
 }
 Events.on("playerDisconnect", leave);
 Events.on("playerDisconnected", leave);
@@ -710,19 +643,14 @@ onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p
 onClient("pktr:cast", (p, d) => onCast(p, d.spell));
 onClient("pktr:pick", (p) => pick(p));
 onClient("pktr:open", (p) => onOpen(p));
-onClient("pktr:path", onPath);
 onClient("pktr:compass", (p, d) => compass(p, d.riding === true));
 // ผลเช็กฝั่งเกม หลัง /treasurecheck
 onClient("pktr:report", (p, d) => {
   if ((watchers.get(p.id) || 0) <= now()) return;
-  if (d.guide) {
-    const G = { ok: `OK - the game's gold line started after ${num(d.sec, 0, 60, 0).toFixed(1)}s`, old: "NOT AVAILABLE - the server and your game need ArcaneMP 1.19.0 or newer", refused: "FAIL - the game refused the route", nopath: "FAIL - the game found no path here, try another place" };
-    return say(p, `Charmed Compass: ${Object.prototype.hasOwnProperty.call(G, d.guide) ? G[d.guide] : "FAIL"}`);
-  }
   const f = (v) => (v === true ? "OK" : "FAIL");
-  say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - gold line ${f(d.screen)} - ground scan ${f(d.ground)}`);
+  say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - footprints ${f(d.screen)} - ground scan ${f(d.ground)}`);
   const c = (v) => int(v, 0, 999, 0);
-  if (d.line) say(p, `Gold line test: ${c(d.line.seen)} of ${c(d.line.all)} points on screen, ${c(d.line.dim)} behind walls - screen page ${f(d.line.page)}. A gold line shows in front of you for 5s. Not visible? Send a screenshot.`);
+  if (d.line) say(p, `Footprint test: ${c(d.line.seen)} of ${c(d.line.all)} on screen, ${c(d.line.dim)} behind walls - route ${d.line.route === true ? "GAME PATH (goes around buildings)" : "SIMPLE (avoids near walls only)"} - screen page ${f(d.line.page)}. Glowing footprints show in front of you for 5s. Not visible? Send a screenshot.`);
 });
 
 // ---------------------------------------------------------------------
@@ -767,42 +695,14 @@ function checkLines(p) {
     `Game time: ${m === null ? "FAIL - cannot read" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`} - curfew ${curfewText()}: ${left ? `NOW, ${Math.ceil(left / 60)} min left` : "no"}`,
     `You: ${h ? `hunting (${h.type}, ${h.phase})` : "no map open"}${carries.has(p.id) ? " - CARRYING a bundle" : ""} - safe zone here: ${at && inSafe(at) ? "YES" : "NO"} (region ${(at && at.regionId) || "?"}, area ${(at && at.areaId) || "?"}) - HP ${hp ? `${Math.round(hp.cur)}/${Math.round(hp.max)}` : "FAIL"}`,
     `World: model ${apiStat.obj} - light ${apiStat.light} - mimic monster ${apiStat.mob}`,
-    fxLine(),
+    `Compass: footprints ${config.stepColor}, ${config.trailSec}s`,
     `Open chests with: ${config.openWith === "f" ? "F key (no spell)" : "spells"}`,
     `Stats: opened ${R.opened}, delivered ${R.delivered}, failed ${R.failed}, earned ${R.earned}`,
     "Spell test: cast any spell in the next 60s (try Lumos) and its name shows here.",
   ];
 }
-function fxLine() {
-  const f = trailFx(), n = fxCatalog().length;
-  return `Compass trail: gold line${f ? ` + GAME effect ${fxShort(f)}` : ""} - ${n} game effects`;
-}
-const fxPick = new Map(); // player.id -> { list, i }
-/** /compassfx = ดูเอฟเฟกต์ถัดไปเป็นเส้นตรงหน้า · find <คำ> · use · off */
-function compassFx(p, a) {
-  if (!can(p, "treasureAdmin")) return say(p, "Admins only.");
-  const sub = String(a[0] || "").toLowerCase();
-  if (sub === "off" || sub === "draw") { config.trailFx = ""; save("config"); return say(p, fxLine()); }
-  let S = fxPick.get(p.id);
-  if (sub === "use") {
-    if (!S || S.i < 0) return say(p, "Type /compassfx first to see an effect.");
-    config.trailFx = S.list[S.i]; save("config"); return say(p, fxLine());
-  }
-  if (sub === "find" || !S) {
-    const w = sub === "find" ? a.slice(1).map((x) => String(x).toLowerCase()).filter(Boolean) : [];
-    S = { list: w.length ? fxCatalog().filter((v) => w.some((x) => fxShort(v).toLowerCase().includes(x))) : fxRanked(), i: -1 };
-    fxPick.set(p.id, S);
-  }
-  if (!S.list.length) { fxPick.delete(p.id); return say(p, `No match in ${fxCatalog().length} game effects. Try /compassfx find gold`); }
-  const at = posOf(p); if (!at) return say(p, "Cannot read your position.");
-  S.i = (S.i + 1) % S.list.length;
-  const yr = (at.yaw * Math.PI) / 180, pts = Array.from({ length: 8 }, (_, i) => ({ x: at.x + Math.cos(yr) * (200 + i * 250), y: at.y + Math.sin(yr) * (200 + i * 250), z: at.z }));
-  const ok = trailPut(p, S.list[S.i], pts, at.areaId, 6000);
-  say(p, `[${S.i + 1}/${S.list.length}] ${fxShort(S.list[S.i])}${ok ? "" : " - FAILED"} - /compassfx = next, /compassfx use = pick this`);
-}
 const COMMANDS = {
-  compassfx: compassFx,
-  treasurecheck(p) { for (const l of checkLines(p)) say(p, l); watchers.set(p.id, now() + 60000); send(p, "pktr:watch", { ms: 60000 }); },
+  treasurecheck(p) { for (const l of checkLines(p)) say(p, l); watchers.set(p.id, now() + 60000); send(p, "pktr:watch", { ms: 60000, c: config.stepColor }); },
   tmap(p) { if (!hunts.has(p.id)) say(p, "No map is open. Buy a treasure map and open it from your bag."); else compass(p); },
 };
 Events.on("chatCommand", (p, message, command, args) => {
@@ -862,7 +762,7 @@ const ADMIN = {
     const s = config.spots.find((x) => x.id === d.id); if (!s) return err("ไม่พบจุดนี้");
     if (hunts.has(p.id) || carries.has(p.id)) return err("คุณกำลังล่าหรือหิ้วห่ออยู่ ทิ้งแผนที่ในกระเป๋าก่อน");
     const type = TYPES[d.type] ? d.type : s.type === "rare" ? "rare" : "normal", h = startHunt(p, type, s, ["none", "mimic", "curse"].includes(d.trap) ? d.trap : "");
-    h.test = true; return `เริ่มลอง "${s.name}" แล้ว ปิดเมนูแล้วกด V ดูเส้นทาง`;
+    h.test = true; return `เริ่มลอง "${s.name}" แล้ว ปิดเมนูแล้วกด V ดูรอยเท้า`;
   },
   zoneAdd(p, d) { const at = here(p); if (!at) return err("อ่านตำแหน่งคุณไม่ได้"); if (config.zones.length >= 50) return err("เขตเต็ม 50 เขตแล้ว"); const z = cleanZone({ ...at, id: newId(config.zones, "z"), name: d.name, r: d.r }, config.zones.length); config.zones.push(z); return `เพิ่ม "${z.name}" แล้ว`; },
   zoneEdit(p, d) { const z = config.zones.find((x) => x.id === d.id); if (!z) return err("ไม่พบเขตนี้"); if (d.name !== undefined) z.name = clip(d.name, 30) || z.name; if (d.r !== undefined) z.r = num(d.r, 3, 500, z.r); return `บันทึก "${z.name}"`; },
@@ -898,6 +798,7 @@ const ADMIN = {
   settings(p, d) {
     for (const [k, [lo, hi]] of Object.entries(SETTINGS)) if (d[k] !== undefined) config[k] = num(d[k], lo, hi, config[k]);
     if (d.openWith === "f" || d.openWith === "spell") config.openWith = d.openWith;
+    if (isColor(d.stepColor)) config.stepColor = d.stepColor.toLowerCase();
     for (const k of ["from", "to"]) if (d[k] !== undefined) config.curfew[k] = int(d[k], 0, 23, config.curfew[k]);
     for (const k of Object.keys(TYPES)) if (d[`scramble_${k}`] !== undefined) config.scramble[k] = int(d[`scramble_${k}`], 5, 300, config.scramble[k]);
     for (const g of Object.keys(GRADES)) if (d[`mob_${g}`] !== undefined && /^[A-Za-z0-9_]{2,60}$/.test(String(d[`mob_${g}`]))) config.mobs[g] = String(d[`mob_${g}`]);
@@ -958,7 +859,6 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearInterval(tickTimer); clearInterval(linkTimer);
   for (const h of hunts.values()) if (h.mob) mobGone(h);
-  for (const id of [...trails.keys()]) trailDel(id);
   for (const c of [...chests]) chestDel(c);
   for (const b of [...bundles.values()]) bundleDel(b);
   for (const c of carries.values()) propOff(c.p, BUNDLE_KEY);
