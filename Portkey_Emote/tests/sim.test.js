@@ -261,7 +261,7 @@ test("คำสั่งแชท /emote ตอบเวอร์ชันแล
   assert.equal(sv.chats.length, 0);
   sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/emote", "EMOTE"));
   const text = sv.chats.map((c) => c.text).join("\n");
-  assert.match(text, /Portkey_Emote v1\.3\.4 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
+  assert.match(text, /Portkey_Emote v1\.3\.5 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
   assert.match(text, /F3 เมนู · X หยุด · G ปรับตำแหน่ง/);
   assert.match(text, /ปิด \(ไม่มี Portkey_Admin\)/);
   assert.ok(sv.chats.every((c) => c.p === p), "ตอบเฉพาะคนที่พิมพ์");
@@ -501,4 +501,65 @@ test("/emoteprobe2 ฝั่งเครื่องผู้เล่น: emote
   const text = c.toServer.find((x) => x[0] === "pkemote:probe2Res")[1].lines.join("\n");
   assert.match(text, /C\. ลอง emotePreview: ✖ ท่า: nope · ท่า, วนซ้ำ: nope · \{clip\}: nope/);
   assert.equal(c.timers.filter((x) => x.ms === 10000).length, 0);
+});
+
+// ---------------------------------------------------------------------
+// v1.3.5 /emoteprobe3
+// ---------------------------------------------------------------------
+test("/emoteprobe3 ฝั่งเซิร์ฟ: ส่งท่ากินให้เครื่องผู้เล่น · บอกในแชท · กันกดรัว 15 วิ · ไม่เสกอะไรฝั่งเซิร์ฟ", () => {
+  const ch = fakeCharacterApi();
+  const sv = loadServer(null, { Character: ch.api });
+  const p = probePlayer(1);
+  runCmd(sv, p, "emoteprobe3");
+  const req = p.sent.find((m) => m.event === "pkemote:probe3");
+  assert.ok(req && /TavernTable_Eating/.test(req.data.clip) && req.data.ms === 10000);
+  assert.match(chatText(sv), /\/emoteprobe3 \(Portkey_Emote v1\.3\.5\) รอบ 3/);
+  runCmd(sv, p, "emoteprobe3");
+  assert.match(chatText(sv), /emoteprobe3: รอ 15 วินาที/);
+  assert.equal(p.sent.filter((m) => m.event === "pkemote:probe3").length, 1);
+  assert.equal(ch.made.length, 0);
+  runCmd(sv, probePlayer(2), "emoteprobe3");
+  assert.equal(sv.chats.filter((c) => /รอ 15 วินาที/.test(c.text)).length, 1, "คนอื่นใช้ได้ไม่ต้องรอ");
+});
+
+test("/emoteprobe3 ฝั่งเครื่องผู้เล่น: โคลน → (1.5 วิ) ลองย่อ/เล่นท่าทุกแบบ → emotePreview หยุดที่แบบแรกที่แสดง → (10 วิ) ปิด", () => {
+  const calls = [];
+  const c = loadClient({
+    LocalPlayer: {
+      playClip() { return true; }, stopEmote() {}, releaseAnchor() {}, getAnchor: () => null,
+      _ghostLookProbe() { calls.push(["ghost"]); return { ok: true, index: 0 }; },
+      _scaleProbe(...a) { calls.push(["scale", a]); if (a.length === 2) throw new Error("bad"); return { actorScale: 1 }; },
+      _poseClipProbe(...a) { calls.push(["pose", a]); return { ok: true }; },
+      emotePreview(a) { calls.push(["preview", a]); if (a === null) return { visible: false }; return { visible: !!(a && a.path) }; },
+    },
+  });
+  c.fire("pkemote:probe3", JSON.stringify({ clip: "/Game/X.X", ms: 10000 }));
+  const res = () => c.toServer.filter((x) => x[0] === "pkemote:probe2Res").map((x) => x[1].lines.join("\n"));
+  assert.match(res()[0], /1\. _ghostLookProbe\(\): ✔ \{"ok":true,"index":0\}/);
+  assert.equal(calls.length, 1, "ยังไม่ลองต่อจนกว่าจะครบ 1.5 วิ");
+  c.timers.find((x) => x.ms === 1500).fn();
+  const mid = res()[1];
+  assert.equal(calls.filter((x) => x[0] === "scale").length, 4, "ลองย่อครบ 4 แบบ");
+  assert.match(mid, /2\. _scaleProbe\(0\.5\): ✔/);
+  assert.match(mid, /2\. _scaleProbe\(0, 0\.5\): ✖ bad/);
+  assert.equal(calls.filter((x) => x[0] === "pose").length, 4);
+  assert.match(mid, /3\. _proxyAnimProbe: ไม่มีคำสั่ง/);
+  assert.match(mid, /4\. emotePreview\(\{clip,visible\}\): ยังไม่แสดง/);
+  assert.match(mid, /4\. emotePreview\(\{path\}\): ✔ แสดงอยู่/);
+  assert.doesNotMatch(mid, /emotePreview\(\{anim\}\)/, "แสดงแล้วไม่ลองแบบถัดไป");
+  c.timers.find((x) => x.ms === 10000).fn();
+  const end = res()[2];
+  assert.match(end, /5\. ปิด emotePreview\(null\)/);
+  assert.match(end, /สรุป: emotePreview แสดงได้ด้วยแบบ \{path\}/);
+});
+
+test("/emoteprobe3 ฝั่งเครื่องผู้เล่น: ไม่มีคำสั่งลองเลย ก็ตอบครบไม่พัง", () => {
+  const c = loadClient();
+  c.fire("pkemote:probe3", JSON.stringify({ clip: "/Game/X.X" }));
+  c.timers.find((x) => x.ms === 1500).fn();
+  c.timers.find((x) => x.ms === 10000).fn();
+  const all = c.toServer.filter((x) => x[0] === "pkemote:probe2Res").map((x) => x[1].lines.join("\n")).join("\n");
+  assert.match(all, /_ghostLookProbe: ไม่มีคำสั่ง/);
+  assert.match(all, /4\. emotePreview: ไม่มีคำสั่ง/);
+  assert.match(all, /สรุป: emotePreview ยังไม่แสดงสักแบบ/);
 });
