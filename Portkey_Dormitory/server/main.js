@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.7.0
+// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.7.1
 // 🎩 คัดสรรบ้าน (ตัวทดสอบ คนเดียว ยังไม่มีกลุ่ม และยังไม่มีขอตามเพื่อน)
 // ลำดับ: ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน
 // - เริ่มด้วยการกด F ที่จุดลงทะเบียน (v0.3.0) หรือคำสั่งแชต /sorting
@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -37,7 +37,7 @@ const DEFAULTS = {
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน (ตอนเสียงยังไม่ครบ ขึ้นเป็นตัวหนังสืออย่างเดียว)
   sitSec: 15,                    // v0.5.0 นั่งเก้าอี้หมวกอย่างน้อยกี่วินาที (เสียงยาวกว่านี้ = นั่งจนพูดจบ)
   hatPose: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 },   // v0.5.0 ตำแหน่งหมวกบนหัว (ปรับด้วยเมาส์ในเมนู)
-  hatAxes: null,                 // v0.7.0 ทิศของกระดูกหัว หาจากการคลิกหมวก 3 ครั้ง (ใช้ตอนลากหมวก)
+  hatAxes: null,                 // v0.7.0 ทิศของกระดูกหัว หาจากการคลิกหมวก 4 ครั้ง (ใช้ตอนลากหมวก)
   voice: { volume: 80, gapMs: 120, shoutM: 40 },   // v0.5.0 เสียงหมวก: ความดัง % · เว้นระหว่างคำ · ประกาศบ้านได้ยินกี่เมตร
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
   ribbonSec: 4,                  // v0.3.39 ริบบิ้นประกาศบ้านสำหรับคนอื่น ค้างกี่วินาที
@@ -1494,13 +1494,13 @@ function cleanPose(v) {
   o.scale = Math.round(inRange(v && v.scale, 0.3, 3, 1) * 100) / 100;
   return o;
 }
-/** v0.7.0 ทิศของกระดูกหัว { m: แกน x y z (หน้า ขวา ขึ้น), mid: กลางหมวกเทียบกับจุดยึด } · ใช้ไม่ได้ = null (ให้แอดมินคลิกหาใหม่) */
+/** v0.7.0 ทิศของกระดูกหัว { m: แกน x y z (หน้า ขวา ขึ้น), mid: กลางหมวกเทียบกับจุดยึด, rot: เกมนับทิศหมุนแบบไหน } · ใช้ไม่ได้ = null (ให้แอดมินคลิกหาใหม่) */
 function cleanAxes(v) {
   const row = (a) => Array.isArray(a) && a.length === 3 && a.every((n) => Number.isFinite(n) && Math.abs(n) <= 200);
-  if (!v || !Array.isArray(v.m) || v.m.length !== 3 || !v.m.every(row) || !row(v.mid)) return null;
+  if (!v || !Array.isArray(v.m) || v.m.length !== 3 || !v.m.every(row) || !row(v.mid) || !["a", "s", "p", "y", "b"].includes(v.rot)) return null;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   for (let i = 0; i < 3; i++) for (let j = i; j < 3; j++) if (Math.abs(dot(v.m[i], v.m[j]) - (i === j ? 1 : 0)) > 0.01) return null;   // ต้องเป็น 3 แกนตั้งฉากกัน
-  return { m: v.m.map((a) => a.slice()), mid: v.mid.slice() };
+  return { m: v.m.map((a) => a.slice()), mid: v.mid.slice(), rot: v.rot };
 }
 /** d.mode = "hat" ปรับหมวก · "chair" ปรับเก้าอี้ (d.place = วางตรงหน้าแอดมิน) */
 function tuneStart(p, a, d) {
@@ -1916,6 +1916,7 @@ Events.on("chatCommand", (player, message, command) => {
   // v0.5.0 เก้าอี้หมวกและเสียงหมวก
   say(player, `เก้าอี้หมวก: ${chairOf() ? "เดินไปนั่งเอง" : pointOf("hat") ? "ต้องวางเก้าอี้ใหม่ 1 ครั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)" : "ยังไม่ได้ตั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)"}`);
   say(player, `เสียงหมวก: มี ${voice.count()} จาก ${voice.total} เสียง${voice.count() < voice.total ? " · ประโยคที่เสียงขาดจะขึ้นเป็นตัวหนังสืออย่างเดียว" : ""}`);
+  { const x = cleanAxes(cfg.hatAxes); say(player, `ทิศหมวก: ${x ? `หาแล้ว (แบบ ${x.rot})` : "ยังไม่ได้หา (เปิด 🎩 จัดหมวก แล้วคลิกกลางหมวก 4 ครั้ง)"}`); }
   const w = rite.last();
   if (w) say(player, `เดินครั้งล่าสุด: ${w.name} ${w.warped ? "เดินไม่ถึง จึงวาร์ปไปให้" : "เดินถึงเก้าอี้"} · สั่งเดิน ${w.tries} ครั้ง${w.warped || w.tries > 1 ? ` · เหตุ ${WALK_TH[w.why] || w.why}` : ""}`);
   say(player, `ป้าย F: ${c.show ? "แสดงอยู่" : "ซ่อนอยู่"}${why.length ? " · เพราะ " + why.join(", ") : ""}`);

@@ -69,7 +69,7 @@ button:focus-visible{outline:2px solid #80591f;outline-offset:2px}
     $("model").textContent = d.model; $("axes").textContent = d.cal ? "เลิกหาทิศ" : "หาทิศใหม่"; $("axes").hidden = !hat || (!!d.cal && !d.known);
     $("pc").setAttribute("aria-pressed", d.part === "chair"); $("ps").setAttribute("aria-pressed", d.part === "seat"); $("tilt").setAttribute("aria-pressed", !!d.tilt);
     $("undo").disabled = !d.moved;
-    $("tip").innerHTML = d.cal ? `${d.calBad ? "คลิกยังไม่ตรงหมวก ลองใหม่นะคะ · " : ""}<b>ครั้งที่ ${d.cal}/3</b> ${d.cal > 1 ? "หมวกย้ายที่แล้ว " : ""}คลิกตรงกลางหมวก` : hot ? `<b>${NAME[hot]}</b>` : TIP + (hat ? " · จุดขาว = ขนาด" : "");
+    $("tip").innerHTML = d.cal ? `${d.calBad ? "คลิกยังไม่ตรงหมวก ลองใหม่นะคะ · " : ""}<b>ครั้งที่ ${d.cal}/4</b> ${d.cal === 4 ? "หมวกเอียงและใหญ่ขึ้นชั่วคราว " : d.cal > 1 ? "หมวกย้ายที่แล้ว " : ""}คลิกตรงกลางหมวก` : hot ? `<b>${NAME[hot]}</b>` : TIP + (hat ? " · จุดขาว = ขนาด" : "");
   });
   addEventListener("g:label", (e) => { const d = read(e), f = $("face"); f.hidden = !!d.off; if (!d.off) { f.style.left = d.x * 100 + "%"; f.style.top = d.y * 100 + "%"; } });
   const min = (on) => $("p").classList.toggle("min", on);
