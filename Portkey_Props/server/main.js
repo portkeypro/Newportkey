@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.6.19";
+const VERSION = "1.7.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -871,7 +871,7 @@ function seatPayload(s) {
   return { id: s.id, x: w.x, y: w.y, z: w.z, yaw: w.yaw, areaId: w.areaId, group: s.group, pose: s.pose };
 }
 // v1.6.3 เก้าอี้ที่ผูกกับจุดพิธี: ไม่ขึ้น "E นั่ง" · นั่งเองไม่ได้ · ต้องเข้าผ่านจุดพิธี
-const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId) || null; } catch { return null; } };
+const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId && !riteMoved(r)) || null; } catch { return null; } };
 function seatsClientData() {
   return {
     list: seatsData.list.filter((x) => !riteSeatOf(x.id)).map(seatPayload).filter(Boolean),
@@ -933,7 +933,7 @@ function sitDown(player, s, opts = {}) {
   schedulePushSeats();
   return null;
 }
-Events.onClient("pkprops:hello", (player) => { send(player, "pkprops:seats", seatsClientData()); send(player, "pkprops:rites", ritesClientData()); applyHouse(player); });
+Events.onClient("pkprops:hello", (player) => { send(player, "pkprops:seats", seatsClientData()); send(player, "pkprops:rites", ritesClientData()); });
 Events.onClient("pkprops:sit", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const s = seatById(String(d.id || "")); if (!s) { send(player, "pkprops:sitno", { msg: "ไม่พบจุดนั่งนี้" }); return; }
@@ -1112,7 +1112,7 @@ const riting = new Map(); // player.id -> { riteId, seatId, phase: "walk" | "sit
 const riteReserved = (seatId, except) => { for (const [pid, v] of riting) if (v.seatId === seatId && pid !== except) return pid; return null; };
 function cleanHat(h) {
   h = h || {};
-  const kind = h.kind === "gear" ? "gear" : h.kind === "none" ? "none" : h.kind === "sorting" ? "sorting" : "mesh";
+  const kind = h.kind === "gear" ? "gear" : h.kind === "none" ? "none" : "mesh";
   return {
     kind,
     path: isGamePath(h.path) ? h.path : HAT_PRESETS[0][0],
@@ -1123,32 +1123,12 @@ function cleanHat(h) {
     scale: round(num(h.scale, 0.2, 3, 1), 2),
   };
 }
-// ---------------- v1.6.0 🎩 หมวกคัดสรร + บ้าน ----------------
-const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
+// v1.7.0 หมวกคัดสรร คำพูดหมวก และบ้านของผู้เล่น อยู่ที่ Portkey_Dormitory ที่เดียว
+// จุดพิธีหมวกคัดสรรที่เคยตั้งไว้: ไม่ทำงานแล้ว เหลือแถวในหน้าแอดมินให้กดลบ
+const riteMoved = (r) => !!(r && r.hat && r.hat.kind === "sorting");
 // v1.6.1 log ทุกขั้นของจุดพิธี (ปิดได้ที่ ⚙️ ตั้งค่า › log จุดพิธี)
 const rdbg = (...a) => { if (settings.riteDebug !== false) { try { console.log(`[${RES}] 🎩`, ...a); } catch { /* ไม่เป็นไร */ } } };
 const pname = (pl) => `${(pl && pl.nickname) || "?"}#${pl && pl.id}`;
-const HOUSE_TH = { Gryffindor: ["🦁", "กริฟฟินดอร์"], Hufflepuff: ["🦡", "ฮัฟเฟิลพัฟ"], Ravenclaw: ["🦅", "เรเวนคลอ"], Slytherin: ["🐍", "สลิธีริน"] };
-const DEFAULT_LINES = ["อืมม… ยากแฮะ ยากจริง ๆ", "หัวไม่เลวเลย… มีความกล้าอยู่ไม่น้อย", "ใจก็ดี มีพรสวรรค์ด้วย… อยากพิสูจน์ตัวเองสินะ", "งั้นก็ต้องเป็น…"];
-const DEFAULT_HOUSE_LINES = { Gryffindor: "🦁 กริฟฟินดอร์!", Hufflepuff: "🦡 ฮัฟเฟิลพัฟ!", Ravenclaw: "🦅 เรเวนคลอ!", Slytherin: "🐍 สลิธีริน!" };
-const housesData = store("houses", { byAcc: {} });
-if (!housesData.byAcc || typeof housesData.byAcc !== "object") housesData.byAcc = {};
-const accOf = (pl) => String((pl && (pl.accountId || pl.nickname)) || "");
-const houseOf = (pl) => { const h = housesData.byAcc[accOf(pl)]; return h && HOUSES.includes(h.house) ? h.house : ""; };
-function applyHouse(pl) {
-  if (dormOn()) return;   // v1.6.17 มี Portkey_Dormitory = บ้านมาจาก Dormitory (ผ่าน hmp-houses) ที่เดียว · ไม่ตั้งบ้านเก่าจากไฟล์ของ Props ทับ
-  const h = houseOf(pl); if (!h) return;
-  try { if (pl.house !== h) pl.house = h; } catch (e) { console.warn(`[${RES}] house: ${e.message}`); }
-}
-function setHouse(pl, house, by) {
-  if (!HOUSES.includes(house)) return false;
-  housesData.byAcc[accOf(pl)] = { house, name: String(pl.nickname || ""), at: Date.now(), by: String(by || "หมวกคัดสรร") };
-  save("houses"); applyHouse(pl);
-  return true;
-}
-const cleanLines = (a) => (Array.isArray(a) ? a.map((x) => String(x || "").trim().slice(0, 80)).filter(Boolean).slice(0, 8) : null);
-const linesOf = (r) => (Array.isArray(r.lines) && r.lines.length ? r.lines : DEFAULT_LINES);
-const houseLineOf = (r, h) => ((r.houseLines && r.houseLines[h]) || DEFAULT_HOUSE_LINES[h]);
 function riteNew(o) {
   const r = {
     id: "r" + newId(), name: String(o.name || "🎩 นั่งเก้าอี้").slice(0, 30),
@@ -1164,14 +1144,11 @@ function labelLook() {
   const d = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50 }, L = settings.labels && typeof settings.labels === "object" ? settings.labels : {};
   return { ...d, ...L };
 }
-// v1.6.14 มี Portkey_Dormitory = จุดพิธีหมวกคัดสรรไม่มีปุ่ม F ให้ผู้เล่น (เข้าพิธีทางคิวของ Dormitory เท่านั้น)
-function dormOn() { try { return !!Exports.get("Portkey_Dormitory", "api"); } catch { return false; } }
-const dormOwns = (r) => !!(r && r.hat && r.hat.kind === "sorting" && dormOn());
 function ritesClientData() {
   const L = labelLook();
   return {
     look: { riteM: L.rite, sayM: L.say, fade: L.fade },
-    list: ritesData.list.filter((r) => seatById(r.seatId) && !dormOwns(r)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
+    list: ritesData.list.filter((r) => seatById(r.seatId) && !riteMoved(r)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
     range: num(settings.riteRangeCm, 80, 600, 200),
   };
 }
@@ -1183,9 +1160,7 @@ saveHooks.rites = () => { schedulePushRites(); schedulePushSeats(); };
 const hatKey = (pl) => `${RES}-hat-${pl.id}`;
 function headSpot(s) { const w = seatWorld(s); return w ? { x: w.x, y: w.y, z: w.z + 128, yaw: w.yaw, areaId: w.areaId } : null; }
 // v1.6.2 หมวกโมเดล (พร็อพ / หมวกคัดสรร) ใส่ด้วย player.equipProp ที่กระดูกหัว (หมุน/ย่อขยายได้) · หมวกชุดเกม (GearID) ใช้ setCosmetic
-const SORT_HAT_PATH = "/Game/RiggedObjects/Props/SortingHat/SK_SortingHat.SK_SortingHat";
 const PROP_KEY = "pkprops_hat";
-const hatPath = (hat) => (hat.kind === "sorting" ? SORT_HAT_PATH : hat.path);
 function unequipHat(player) {
   for (const m of ["unequipProp", "removeProp", "clearProp"]) { try { if (typeof player[m] === "function") { player[m](PROP_KEY); break; } } catch { /* ลองอันถัดไป */ } }
   try { if (typeof player.setCosmetic === "function") player.setCosmetic(HAT_SLOT, null); } catch { /* ไม่เป็นไร */ }
@@ -1197,7 +1172,7 @@ function setHat(player, hat) {
       if (!hat.gear || typeof player.setCosmetic !== "function") return false;
       player.setCosmetic(HAT_SLOT, { gear: hat.gear }); return true;
     }
-    const path = hatPath(hat);
+    const path = hat.path;
     if (typeof player.equipProp === "function") {
       try { if (typeof player.setCosmetic === "function") player.setCosmetic(HAT_SLOT, null); } catch { /* ไม่เป็นไร */ }
       player.equipProp(path, { key: PROP_KEY, socket: "head", offset: { x: hat.ox || 0, y: hat.oy || 0, z: hat.oz || 0, pitch: hat.pitch || 0, yaw: hat.yaw || 0, roll: hat.roll || 0, scale: hat.scale || 1 } });
@@ -1227,7 +1202,6 @@ function poof(player, tag) {
 function hatOn(player, rite, s) {
   const v = riting.get(player.id); if (!v) return;
   const hat = rite.hat, h = headSpot(s);
-  if (hat.kind === "sorting") return sortingOn(player, rite, s, v);
   const wear = () => { const cur = riting.get(player.id); if (cur !== v) return; v.hat = setHat(player, hat); };
   if (hat.kind !== "mesh" || !h) return wear();
   const key = hatKey(player);
@@ -1238,7 +1212,6 @@ function hatOn(player, rite, s) {
 }
 // ถอดหมวก: ยกขึ้นแล้วหาย
 function hatOff(player, rite, seatId) {
-  if (rite && rite.hat.kind === "sorting") return sortingOff(player);
   setHat(player, null);
   if (rite && rite.hat.kind === "gear") poof(player, "off");
   const s = seatById(seatId), h = s && headSpot(s);
@@ -1249,21 +1222,15 @@ function hatOff(player, rite, seatId) {
   setTimeout(() => { try { obj.position = vec(h.x, h.y, h.z + 170); } catch { /* ไม่เป็นไร */ } }, 60);
   setTimeout(() => dropObject(key), 650);
 }
-const riteHatHooks = new Map();   // v1.6.12 player.id -> onHat(house) ตอนใส่หมวกคัดสรร (Portkey_Dormitory ใช้ประกาศบ้านทันที)
-const riteHooks = new Map();   // v1.6.7 player.id -> onEnd(why) ให้ Portkey_Dormitory รู้ตอนพิธีจบ
 function riteEnd(player, why) {
   const v = riting.get(player.id); if (!v) return;
   riting.delete(player.id);
   for (const t of v.timers) clearTimeout(t);
   dropObject(hatKey(player));
   if (v.phase === "walk") { try { player.stopMoving(MOVE_OWNER); } catch { /* ไม่เป็นไร */ } }
-  if (v.phase !== "sit") sortingOff(player, true);
   if (v.phase === "sit" || v.hat) hatOff(player, riteById(v.riteId), v.seatId);
   if (why === "fail") send(player, "pkprops:riteend", {});
   schedulePushRites();
-  riteHatHooks.delete(player.id);
-  const hk = riteHooks.get(player.id); riteHooks.delete(player.id);
-  if (hk) { try { hk(why === "stand" ? "stand" : "fail"); } catch (e) { console.warn(`[${RES}] onEnd: ${e.message}`); } }
 }
 // ---------------- เดิน → นั่ง ----------------
 function frontOf(s) {
@@ -1282,7 +1249,6 @@ function riteArrive(player, how) {
   const f = frontOf(s), at = posOf(player);
   // ไม่ถึงหน้าเก้าอี้ (ติดของ / ช้าเกิน) = วาร์ปไปให้
   const warped = !!f && (!at || Math.hypot(at.x - f.x, at.y - f.y) > 150 || Math.abs(at.z - f.z) > 200);
-  lastWalk = { name: pname(player), at: Date.now(), tries: v.tries || 0, warped, why: v.why || how };
   if (!warped) return riteSit(player, v, rite, s);
   try { player.teleport(f.x, f.y, f.z, { snapToGround: true }); } catch { /* ไม่เป็นไร */ }
   // v1.6.19 รอวาร์ปถึงก่อนค่อยนั่ง ไม่งั้นวาร์ปที่มาทีหลังดึงออกจากเก้าอี้
@@ -1298,19 +1264,8 @@ function riteSit(player, v, rite, s) {
   log("props", player, null, { rite: rite.id });
 }
 function riteStart(player, rite, opts = {}) {
+  if (riteMoved(rite)) return MOVED_TH;
   const s = seatById(rite.seatId); if (!s) return "จุดนี้ยังไม่ได้เลือกเก้าอี้";
-  // หมวกคัดสรร: มีบ้านแล้ว = ประกาศบ้านเดิม · ยังไม่มี = ต้องเลือกก่อน (หรือให้หมวกสุ่ม)
-  let house = "";
-  // v1.6.17 Dormitory ส่งบ้านมา = ใช้บ้านนั้นเสมอ (ไม่ใช้บ้านเก่าที่ Props จดไว้)
-  const fromDorm = !!(opts.silent && HOUSES.includes(opts.house));
-  if (rite.hat.kind === "sorting") {
-    house = fromDorm ? opts.house : houseOf(player);
-    if (!house) {
-      if (opts.house === "random") house = HOUSES[Math.floor(Math.random() * HOUSES.length)];
-      else if (HOUSES.includes(opts.house)) house = opts.house;
-      else return "choose";
-    }
-  }
   if (riting.has(player.id)) return "กำลังทำอยู่";
   if (sitting.has(player.id)) return "ลุกจากที่นั่งก่อน";
   if (edits.has(player.id) || scenes.has(player.id)) return "ออกจากโหมดจัดวางก่อน";
@@ -1323,20 +1278,18 @@ function riteStart(player, rite, opts = {}) {
   if ((taker != null && onlineById(taker)) || riteReserved(s.id, player.id)) return "มีคนนั่งอยู่ รอสักครู่";
   const f = frontOf(s); if (!f) return "ไม่พบเก้าอี้";
   if (at.areaId && f.areaId && at.areaId !== f.areaId) return "เก้าอี้อยู่คนละแผนที่";
-  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false, house, keep: !fromDorm && !!houseOf(player), silent: !!opts.silent };
+  const v = { riteId: rite.id, seatId: s.id, phase: "walk", timers: [], hat: false };
   riting.set(player.id, v);
   schedulePushRites();
   const here = Math.hypot(at.x - f.x, at.y - f.y) <= 80 || typeof player.moveTo !== "function";
   // บอกเครื่องผู้เล่นก่อนสั่งเดิน: เลิกท่า/ปล่อยตัวที่ตรึงอยู่ ไม่งั้นเดินไม่ออก
   send(player, "pkprops:ritego", { name: rite.name, id: rite.id, here });
   if (here) riteArrive(player, "direct");
-  else if (opts.delayMs) riteWalkLater(player, v, opts.delayMs);
   else riteWalk(player, v);
   return null;
 }
 // v1.6.19 สั่งเดิน · เดินไม่ออกหรือโดนขัด = สั่งใหม่ (ไม่เกิน RITE_TRIES ครั้ง) · ครบแล้วยังไม่ถึง = วาร์ปไปให้
 const RITE_TRIES = 4;
-let lastWalk = null;   // ผลเดินครั้งล่าสุด ให้ /checkdormi บอกในแชต
 function riteWalkLater(player, v, ms) {
   for (const t of v.timers) clearTimeout(t);
   v.timers = [setTimeout(() => { if (riting.get(player.id) === v && v.phase === "walk") riteWalk(player, v); }, ms)];
@@ -1358,7 +1311,6 @@ function riteWalk(player, v) {
 }
 function riteRetry(player, v, reason) {
   rdbg("walk stopped", pname(player), reason, `${v.tries}/${RITE_TRIES}`);
-  v.why = reason;
   if (v.tries >= RITE_TRIES || (reason === "blocked" && (v.blocked = (v.blocked || 0) + 1) >= 2)) return riteArrive(player, reason);
   riteWalkLater(player, v, 1000);
 }
@@ -1377,14 +1329,12 @@ Events.onClient("pkprops:rite", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const rite = riteById(String(d.id || "")); if (!rite) { rdbg("F from", pname(player), "unknown rite", d.id); return send(player, "pkprops:sitno", { msg: "ไม่พบจุดนี้" }); }
   const tryMode = !!d.try && can(player, "propsRites");
-  if (!tryMode && dormOwns(rite)) return send(player, "pkprops:sitno", { msg: "ลงทะเบียนคัดสรรบ้านด้วย /sorting แล้วรอคิว" });
-  const e = riteStart(player, rite, { house: String(d.house || ""), far: tryMode });
-  rdbg("F from", pname(player), "rite", rite.id, "hat", rite.hat.kind, "house", d.house || "-", "=>", e || "start");
-  if (e === "choose") return send(player, "pkprops:ritechoose", { id: rite.id, name: rite.name, try: tryMode });
+  const e = riteStart(player, rite, { far: tryMode });
+  rdbg("F from", pname(player), "rite", rite.id, "hat", rite.hat.kind, "=>", e || "start");
   if (e) send(player, "pkprops:sitno", { msg: e });
 });
-Events.onClient("pkprops:ritesHello", (player) => { const d = ritesClientData(); send(player, "pkprops:rites", d); applyHouse(player); rdbg("hello", pname(player), "rites sent:", d.list.length, "of", ritesData.list.length, d.list.length < ritesData.list.length ? "(บางจุดยังไม่ได้เลือกเก้าอี้)" : ""); });
-function riteGone(player) { const hk0 = riteHooks.get(player.id); if (hk0) { riteHooks.delete(player.id); try { hk0("fail"); } catch { /* ไม่เป็นไร */ } } const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } if (typeof sortingOff === "function") sortingOff(player, true); }
+Events.onClient("pkprops:ritesHello", (player) => { const d = ritesClientData(); send(player, "pkprops:rites", d); rdbg("hello", pname(player), "rites sent:", d.list.length, "of", ritesData.list.length, d.list.length < ritesData.list.length ? "(บางจุดยังไม่ได้เลือกเก้าอี้)" : ""); });
+function riteGone(player) { const v = riting.get(player.id); if (v) { for (const t of v.timers) clearTimeout(t); riting.delete(player.id); dropObject(hatKey(player)); schedulePushRites(); } }
 // ชื่อ event ในคู่มือคือ playerDisconnected · ฟังทั้งสองชื่อ (ทำซ้ำได้)
 Events.on("playerDisconnect", riteGone);
 Events.on("playerDisconnected", riteGone);
@@ -1396,15 +1346,13 @@ function ritesState(player) {
     const s = seatById(r.seatId), w = s && seatWorld(s), p = s && s.propId ? propById(s.propId) : null;
     const who = [...riting].find(([, v]) => v.riteId === r.id);
     const pl = who ? onlineById(who[0]) : null;
-    return { id: r.id, name: r.name, sitSec: r.sitSec, hat: r.hat, lines: linesOf(r), customLines: !!(r.lines && r.lines.length), houseLines: Object.fromEntries(HOUSES.map((h) => [h, houseLineOf(r, h)])), sound: r.sound !== false, d: dist(r), seat: s ? { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: w ? Math.round(Math.hypot(w.x - r.x, w.y - r.y) / 10) / 10 : null } : null, who: pl ? String(pl.nickname || "") : "" };
+    return { id: r.id, name: r.name, sitSec: r.sitSec, hat: r.hat, moved: riteMoved(r), d: dist(r), seat: s ? { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: w ? Math.round(Math.hypot(w.x - r.x, w.y - r.y) / 10) / 10 : null } : null, who: pl ? String(pl.nickname || "") : "" };
   }).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0));
   // เก้าอี้ใกล้ตัวแอดมิน (ไว้เลือกผูก)
   const seats = at ? seatsData.list.map((s) => { const w = seatWorld(s); if (!w || (w.areaId && at.areaId && w.areaId !== at.areaId)) return null; const d = Math.hypot(w.x - at.x, w.y - at.y) / 100; if (d > 40) return null; const p = s.propId ? propById(s.propId) : null; return { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: Math.round(d * 10) / 10 }; }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 40) : [];
-  const online = new Set(PlayerManager.getAll().map(accOf));
-  const houses = Object.entries(housesData.byAcc).map(([acc, h]) => ({ acc, name: h.name, house: h.house, at: h.at, by: h.by || "", on: online.has(acc) })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 300);
-  const count = Object.fromEntries(HOUSES.map((h) => [h, 0])); for (const h of Object.values(housesData.byAcc)) if (count[h.house] != null) count[h.house]++;
-  return { list, seats, presets: HAT_PRESETS, houses, houseCount: count, houseTh: HOUSE_TH, defLines: DEFAULT_LINES, defHouseLines: DEFAULT_HOUSE_LINES, gear: gearLists.get(player.id) || null, mine: riting.has(player.id), cosmetic: typeof player.setCosmetic === "function", walk: typeof player.moveTo === "function" };
+  return { list, seats, presets: HAT_PRESETS, gear: gearLists.get(player.id) || null, mine: riting.has(player.id), cosmetic: typeof player.setCosmetic === "function", walk: typeof player.moveTo === "function" };
 }
+const MOVED_TH = "หมวกคัดสรรย้ายไปตั้งที่หน้าคัดสรรบ้านแล้ว";
 const riteActions = {
   riteAdd(actor) {
     const e = need(actor, "propsRites"); if (e) return e;
@@ -1420,13 +1368,11 @@ const riteActions = {
   riteSet(actor, p) {
     const e = need(actor, "propsRites"); if (e) return e;
     const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    if (riteMoved(r)) return err(MOVED_TH);
     if (p.name !== undefined) { const n = String(p.name).trim().slice(0, 30); if (n) r.name = n; }
     if (p.sitSec !== undefined) r.sitSec = Math.round(num(p.sitSec, 3, 120, 10));
     if (p.seatId !== undefined) { if (p.seatId && !seatById(p.seatId)) return err("ไม่พบจุดนั่ง"); r.seatId = p.seatId; }
     if (p.hat) r.hat = cleanHat({ ...r.hat, ...p.hat });
-    if (p.lines !== undefined) r.lines = p.lines === null ? null : cleanLines(p.lines);
-    if (p.houseLines !== undefined) r.houseLines = p.houseLines === null ? null : Object.fromEntries(HOUSES.map((h) => [h, String((p.houseLines || {})[h] || "").trim().slice(0, 60) || DEFAULT_HOUSE_LINES[h]]));
-    if (p.sound !== undefined) r.sound = !!p.sound;
     save("rites");
     return "บันทึกแล้ว";
   },
@@ -1457,14 +1403,14 @@ const riteActions = {
     const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
     const at = posOf(actor), s = seatById(r.seatId), w = s && seatWorld(s);
     if (at && w && Math.hypot(at.x - w.x, at.y - w.y) > 3000) return err("อยู่ไกลเก้าอี้เกิน 30 ม.");
-    const x = riteStart(actor, r, { far: true, house: p.house });
-    if (x === "choose") { send(actor, "pkprops:ritechoose", { id: r.id, name: r.name, try: true }); return null; }
+    const x = riteStart(actor, r, { far: true });
     return x ? err(x) : null;
   },
   // 🎩 ลองใส่หมวก (ใส่ / ถอด) โดยไม่ต้องนั่ง
   riteHatTry(actor, p) {
     const e = need(actor, "propsRites"); if (e) return e;
     const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
+    if (riteMoved(r)) return err(MOVED_TH);
     if (p.off) { setHat(actor, null); return "ถอดหมวกแล้ว"; }
     if (r.hat.kind === "none") return err("จุดนี้ตั้งเป็นไม่มีหมวก");
     if (r.hat.kind === "gear" && !r.hat.gear) return err("ยังไม่ได้ใส่ GearID");
@@ -1484,103 +1430,7 @@ const riteActions = {
     return err("ไม่พบรายการหมวกจากตัวคุณ · ใส่ GearID เองได้");
   },
 };
-Object.assign(riteActions, {
-  // 🏠 บ้านของผู้เล่น: รีเซ็ต (คัดใหม่ได้) / ย้ายบ้าน
-  houseReset(actor, p) {
-    const e = need(actor, "propsRites"); if (e) return e;
-    const h = housesData.byAcc[String(p.acc || "")]; if (!h) return err("ไม่พบ");
-    delete housesData.byAcc[String(p.acc)]; save("houses");
-    const pl = PlayerManager.getAll().find((x) => accOf(x) === String(p.acc));
-    if (pl && !dormOn()) { try { pl.house = "Unaffiliated"; } catch { /* ไม่เป็นไร */ } }   // v1.6.17 มี Dormitory = บ้านในเกมเป็นของ Dormitory ไม่แตะ
-    log("props", actor, pl || null, { houseReset: h.name });
-    return `รีเซ็ตบ้านของ ${h.name} แล้ว · คัดใหม่ได้`;
-  },
-  houseSet(actor, p) {
-    const e = need(actor, "propsRites"); if (e) return e;
-    if (!HOUSES.includes(p.house)) return err("บ้านไม่ถูกต้อง");
-    const h = housesData.byAcc[String(p.acc || "")]; if (!h) return err("ไม่พบ");
-    h.house = p.house; h.at = Date.now(); h.by = sessionOf(actor).name; save("houses");
-    const pl = PlayerManager.getAll().find((x) => accOf(x) === String(p.acc)); if (pl) applyHouse(pl);
-    log("props", actor, pl || null, { houseSet: p.house });
-    return `ย้าย ${h.name} ไปบ้าน ${HOUSE_TH[p.house][1]} แล้ว`;
-  },
-});
 Object.assign(extActions, riteActions);
-
-// ---------------- v1.6.1 /hattest: ทดสอบหมวกคัดสรร + เสียง + เอฟเฟกต์ ----------------
-function hatTest(player) {
-  const at = posOf(player); if (!at) return ["no position"];
-  const out = [];
-  out.push(`equipProp=${typeof player.equipProp === "function" ? "yes" : "NO"} setCosmetic=${typeof player.setCosmetic === "function" ? "yes" : "NO"} Fx=${typeof Fx !== "undefined" && Fx ? "yes" : "NO"} Audio=${typeof Audio !== "undefined" && Audio ? "yes" : "NO"}`);
-  const hat = cleanHat({ kind: "sorting" });
-  out.push(`hat: ${setHat(player, hat) ? "equipped SK_SortingHat on head (10s)" : "FAILED"}`);
-  out.push(poof(player, "test"));
-  out.push(`sound: ${playHouseSound("gryffindor", at)}`);
-  setTimeout(() => { if (!sortOn.has(player.id) && !riting.has(player.id)) setHat(player, null); }, 10000);
-  rdbg("hattest", pname(player), "|", out.join(" | "));
-  return out;
-}
-Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").toLowerCase() !== "hattest") return;
-  if (!can(player, "propsRites")) return toast(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
-  const res = hatTest(player);
-  // แชตแสดงภาษาไทยไม่ได้ → ผลเป็นภาษาอังกฤษ
-  for (const line of res) { try { player.sendChat(`[hattest] ${line}`); } catch { /* ไม่เป็นไร */ } }
-  toast(player, "🎩 hattest: หมวกคัดสรรอยู่บนหัวคุณ 10 วิ · ผลอยู่ในแชต (ภาษาอังกฤษ)");
-});
-
-// ---------------- หมวกคัดสรร: ตัวละคร SortingHat บนหัว + คำพูดไทย + ประกาศบ้าน ----------------
-// v1.6.2 หมวกคัดสรร = โมเดล SK_SortingHat ติดหัว (equipProp) · ตัวละคร SortingHat ลอยไม่ได้ (ยืนบนพื้นเสมอ)
-const sortOn = new Map(); // player.id -> spot (ไว้ซ่อนป้ายคำพูด)
-function sortingOff(pl, now) {
-  const spot = sortOn.get(pl.id);
-  sortOn.delete(pl.id);
-  setHat(pl, null);
-  if (spot) { hatSay(pl, spot, null); if (!now) poof(pl, "off"); }
-}
-// ป้ายคำพูดไทยเหนือหัว (ผู้เล่นในระยะ 40 ม. เห็น) · text null = ซ่อน
-function hatSay(pl, spot, text, house) {
-  const p = { x: spot.x, y: spot.y, z: spot.z + 70 };
-  const d = text ? { id: String(pl.id), x: Math.round(p.x), y: Math.round(p.y), z: Math.round(p.z), text, house: house || "" } : { id: String(pl.id), off: true };
-  for (const o of PlayerManager.getAll()) {
-    const at = posOf(o);
-    if (text && (!at || (spot.areaId && at.areaId && at.areaId !== spot.areaId) || Math.hypot(at.x - p.x, at.y - p.y) > labelLook().say * 100)) continue;
-    send(o, "pkprops:hatsay", d);
-  }
-}
-function playHouseSound(house, spot) {
-  if (typeof Audio === "undefined" || !Audio || typeof Audio.playSoundAt !== "function") return "no Audio.playSoundAt";
-  const ev = `sortinghat_selectedhouse_${String(house).toLowerCase()}`;
-  try { const id = Audio.playSoundAt(ev, spot.x, spot.y, spot.z, { range: 3000 }); return `${ev} id=${id}`; } catch (e) { return `${ev} ERROR ${e.message}`; }
-}
-function sortingOn(player, rite, s, v) {
-  const spot = headSpot(s); if (!spot) { rdbg("sortingOn: no seat spot"); return; }
-  sortOn.set(player.id, spot);
-  rdbg("sortingOn", pname(player), "house", v.house || houseOf(player) || "(สุ่ม)", poof(player, "on"));
-  v.hat = setHat(player, rite.hat);
-  const house = v.house || houseOf(player) || HOUSES[Math.floor(Math.random() * HOUSES.length)];
-  // เวลา: นั่งทั้งหมด sitSec · ประกาศบ้านก่อนลุก 3 วิ · คำพูดเฉลี่ยในช่วงก่อนหน้า (สั้นไปก็ตัดประโยคแรก ๆ ทิ้ง)
-  const T = (rite.sitSec || 10) * 1000, announceAt = Math.max(1600, T - 3000), from = 900, to = announceAt - 300;
-  let lines = linesOf(rite).slice();
-  while (lines.length && (to - from) / lines.length < 1500) lines.shift();
-  const gap = lines.length ? (to - from) / lines.length : 0;
-  lines.forEach((t, i) => v.timers.push(setTimeout(() => { if (riting.get(player.id) === v) hatSay(player, spot, t); }, from + i * gap)));
-  v.timers.push(setTimeout(() => {
-    if (riting.get(player.id) !== v) return;
-    // v1.6.10 silent (Portkey_Dormitory ประกาศบ้านเอง): จำบ้านไว้อย่างเดียว ไม่พูด ไม่มีเสียง ไม่ส่งข้อความบ้าน
-    if (v.silent) {
-      // v1.6.13 ประกาศให้ Dormitory หลังคำพูดหมวกจบ (ตอนยังนั่งอยู่ ก่อนลุก ~3 วิ)
-      const hh = riteHatHooks.get(player.id); if (hh) { try { hh(house); } catch (e) { console.warn(`[${RES}] onHat: ${e.message}`); } }
-      if (!v.keep) setHouse(player, house, "หมวกคัดสรร"); rdbg("silent", pname(player), house); return;
-    }
-    hatSay(player, spot, houseLineOf(rite, house), house);
-    if (rite.sound !== false) rdbg("sound", playHouseSound(house, spot));
-    if (!v.keep) { setHouse(player, house, "หมวกคัดสรร"); log("props", player, null, { house }); }
-    let now = "?"; try { now = String(player.house); } catch { /* ไม่เป็นไร */ }
-    rdbg("announce", pname(player), house, v.keep ? "(มีบ้านอยู่แล้ว)" : "(บันทึกใหม่)", "player.house =", now);
-    send(player, "pkprops:ritemsg", { msg: v.keep ? `🎩 คุณอยู่บ้าน${HOUSE_TH[house][1]}` : `🎩 หมวกคัดสรร: คุณได้อยู่บ้าน${HOUSE_TH[house][1]}! ${HOUSE_TH[house][0]}` });
-  }, announceAt));
-}
 
 // ---------------------------------------------------------------------
 // API ให้ resource อื่นใช้ (เช่น ระบบฟาร์มในอนาคต): Exports.get("Portkey_Props", "api")
@@ -1603,46 +1453,8 @@ const api = {
   remove(id) { const p = propById(id); if (!p) return false; hideProp(p); propsData.list = propsData.list.filter((x) => x !== p); save("props"); return true; },
   /** พร็อพที่มี tag นี้ (resource อื่นใช้แยกของตัวเอง) */
   byTag(tag) { return propsData.list.filter((p) => p.tag === tag).map((p) => ({ ...p })); },
-  /** v1.6.0 บ้านที่หมวกคัดสรรให้ ("Gryffindor" | "Hufflepuff" | "Ravenclaw" | "Slytherin" | "") */
-  houseOf(player) { return houseOf(player); },
-  /** ตั้งบ้านให้ผู้เล่น (บันทึก + ตั้งในเกม) */
-  setHouse(player, house) { return setHouse(player, house, "api"); },
-  /** v1.6.17 ลบบ้านที่ Props จดไว้ (Portkey_Dormitory ใช้ตอนล้างผลคัดสรร) · รับตัวผู้เล่นหรือรหัสบัญชี · คืน true ถ้ามีให้ลบ */
-  clearHouse(who) {
-    const acc = who && typeof who === "object" ? accOf(who) : String(who || "");
-    if (!acc || !housesData.byAcc[acc]) return false;
-    delete housesData.byAcc[acc]; save("houses");
-    return true;
-  },
   /** v1.6.4 ระยะมองเห็นป้าย (ม.): { rite, say, npc (null = ค่าของระบบนั้นเอง), pet, shop, fade (%) } */
   labelRanges() { return labelLook(); },
-  /** v1.6.7 เก้าอี้หมวกคัดสรรตัวแรกที่ตั้งไว้ (Portkey_Dormitory ใช้) · คืน { id, name } หรือ null */
-  hatRite() { const r = ritesData.list.find((x) => x.hat && x.hat.kind === "sorting" && seatById(x.seatId)); return r ? { id: r.id, name: r.name } : null; },
-  /** v1.6.7 พาผู้เล่นไปพิธี (เดินไปนั่ง นั่ง ใส่หมวก) · opts: { riteId?, house, onEnd(why) }
-   *  why = "stand" เมื่อนั่งครบเวลา, "fail" เมื่อไปไม่ถึง/ออกเกม · คืน null = เริ่มแล้ว หรือข้อความผิดพลาด */
-  startRite(player, opts = {}) {
-    const rite = opts.riteId ? riteById(String(opts.riteId)) : ritesData.list.find((x) => x.hat && x.hat.kind === "sorting" && seatById(x.seatId));
-    if (!rite) return "ยังไม่ได้ตั้งจุดหมวกคัดสรร";
-    if (typeof opts.onEnd === "function") riteHooks.set(player.id, opts.onEnd);
-    if (typeof opts.onHat === "function") riteHatHooks.set(player.id, opts.onHat);
-    // v1.6.19 นั่งรอคิวอยู่บนเก้าอี้อื่น = ให้ลุกก่อนแล้วค่อยเดิน (เดิมปฏิเสธ ผู้เล่นจึงไม่เดิน)
-    const seated = sitting.get(player.id);
-    const rose = !!(seated && !seated.lock && standUp(player, "server"));
-    const e = riteStart(player, rite, { far: true, delayMs: rose ? 700 : 0, house: String(opts.house || ""), silent: !!opts.silent });
-    if (e) { riteHooks.delete(player.id); riteHatHooks.delete(player.id); return e; }
-    return null;
-  },
-  /** v1.6.19 ผลเดินไปเก้าอี้พิธีครั้งล่าสุด { name, at, tries, warped, why } หรือ null */
-  lastRiteWalk() { return lastWalk; },
-  /** v1.6.15 เลิกพิธีของผู้เล่นคนนี้ (เช่น แอดมินเอาออกจากคิว): ลุกจากเก้าอี้ ถอดหมวก · ไม่เรียก onEnd · คืน true ถ้ามีพิธีอยู่ */
-  stopRite(player) {
-    if (!player || !riting.has(player.id)) return false;
-    riteHooks.delete(player.id); riteHatHooks.delete(player.id);
-    const v = riting.get(player.id);
-    if (v && v.phase === "sit") standUp(player, "server"); else riteEnd(player, "fail");
-    if (riting.has(player.id)) riteEnd(player, "fail");
-    return true;
-  },
 };
 Exports.register("api", api);
 

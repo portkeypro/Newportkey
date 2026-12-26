@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Dormitory v0.3.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
-// แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เปิดปิดรับ) · 🎩 ผลคัดสรร (คิว · ผล · ล้างผล) · 🧥 ชุดประจำบ้าน (v0.3.22)
+// Portkey_Dormitory v0.5.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เก้าอี้หมวก · เปิดปิดรับ) · 🔊 เสียงหมวก · 🎩 ผลคัดสรร (คิว · ผล · ย้ายบ้าน · ล้างผล) · 🧥 ชุดประจำบ้าน (v0.3.22)
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 (() => {
@@ -95,12 +95,12 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
   const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
-    ["start", "🚶", "จุดเริ่มเดิน", "ถึงคิวแล้วผู้เล่นถูกวาร์ปมาที่จุดนี้ แล้วเดินไปที่หมวกเอง", "ยังไม่ตั้ง: ผู้เล่นเดินจากที่ที่ยืนอยู่"],
-    ["hat", "🎩", "จุดหมวกคัดสรร", "ถึงคิวแล้วผู้เล่นเดินมาที่จุดนี้ หมวกจะเริ่มพูดเอง", "ยังไม่ตั้ง: ผู้เล่นกดปุ่ม \"พร้อมแล้ว\" แทน"]];
+    ["start", "🚶", "จุดเริ่มเดิน", "ถึงคิวแล้วผู้เล่นถูกวาร์ปมาที่จุดนี้ แล้วเดินไปนั่งเก้าอี้หมวกเอง", "ยังไม่ตั้ง: ผู้เล่นเดินจากที่ที่ยืนอยู่"],
+    ["hat", "🎩", "เก้าอี้หมวกคัดสรร", "ยืนชิดหน้าเก้าอี้ หันหน้าไปทางที่จะให้นั่ง แล้วกดตั้ง · ผู้เล่นจะเดินมานั่งแล้วหมวกพูดเอง", "ยังไม่ตั้ง: ผู้เล่นไม่ได้เดินไปนั่ง ต้องกดปุ่ม \"พร้อมแล้ว\" แทน"]];
   const when = (ms) => { if (!ms) return ""; const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
   function tabs() {
-    const T = [["set", "📍 จุดและเวลา", P("setpoint") || P("open")], ["res", "🎩 ผลคัดสรร", P("view") || P("reset")], ["fit", "🧥 ชุดประจำบ้าน", P("outfit") && !FIT]].filter((t) => t[2]);
+    const T = [["set", "📍 จุดและเวลา", P("setpoint") || P("open")], ["voice", "🔊 เสียงหมวก", P("setpoint") && !!X.voice], ["res", "🎩 ผลคัดสรร", P("view") || P("reset")], ["fit", "🧥 ชุดประจำบ้าน", P("outfit") && !FIT]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "set";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pd="tab" data-v="${k}">${l}</button>`).join("")}</div>${SX.links ? SX.links([["fit", "🎓 ชุดนักเรียน"]]) : ""}`;
   }
@@ -111,15 +111,18 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const out = [status()];
     if (P("setpoint")) {
       out.push(`<div class="sec h">📍 จุดในเกม · ไปยืนตรงจุดแล้วกด "ตั้งตรงนี้"</div>`);
+      if (!X.chairOk) out.push(`<div class="pd-tip bad">${X.chairOld ? "เก้าอี้หมวกต้องตั้งใหม่ 1 ครั้ง: จุดเดิมไม่ได้เก็บทิศที่นั่งไว้" : "ยังไม่ได้ตั้งเก้าอี้หมวก: ผู้เล่นที่ถึงคิวจะไม่เดินไปนั่ง"} · ยืนชิดหน้าเก้าอี้ แล้วกด "${X.chairOld ? "ย้ายมาตรงนี้" : "ตั้งตรงนี้"}"</div>`);
       if (!X.canRead) out.push(`<div class="pd-tip off">⚠️ เซิร์ฟอ่านตำแหน่งของคุณไม่ได้ ตั้งจุดไม่ได้ในตอนนี้</div>`);
       for (const [k, icon, name, hint, unset] of POINTS) {
         const pt = X.points[k] || {};
         const sub = pt.set ? `${hint}<br><span class="pd-mu">ตั้งโดย ${esc(pt.by || "-")} · ${pt.dist == null ? "" : pt.dist < 0 ? "คุณอยู่คนละพื้นที่กับจุดนี้" : `คุณอยู่ห่างจุดนี้ ${pt.dist} ม.`}</span>` : `${hint}<br><span class="pd-mu">${unset}</span>`;
         const right = `<div class="pd-acts">${pt.set ? `<button class="btn sm d" data-pd="clear" data-v="${k}">ลบจุด</button>` : ""}<button class="btn sm p" data-pd="point" data-v="${k}" ${X.canRead ? "" : "disabled"}>📍 ${pt.set ? "ย้ายมาตรงนี้" : "ตั้งตรงนี้"}</button></div>`;
-        out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${pt.set ? "✓" : ""}`, sub, right, false));
+        out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${pt.set && (k !== "hat" || X.chairOk) ? "✓" : ""}`, sub, right, false));
       }
-      out.push(SX.row(`data-pd="radius"`, `<span class="ic">⭕</span>`, "ระยะรอบจุด", "อยู่ห่างจุดไม่เกินนี้ถือว่าถึงแล้ว", `<span class="v">${X.radiusM} ม.</span><span class="ch">›</span>`));
-      out.push(SX.row(`data-pd="turnSec"`, `<span class="ic">⏱</span>`, "เวลาที่ให้เดินไปถึงหมวก", "ไม่ถึงทันเวลา = ไปต่อท้ายคิว", `<span class="v">${X.turnSec} วิ</span><span class="ch">›</span>`));
+      if (X.chairOk) out.push(SX.row("", `<span class="ic">🎯</span>`, "ลองและจัดตำแหน่ง", "ลอง = เดินไปนั่งให้ดู ไม่บันทึกบ้าน · จัดตำแหน่ง = ลากเก้าอี้และหมวกด้วยเมาส์", `<div class="pd-acts"><button class="btn sm" data-pd="tryRite">🧪 ลอง</button><button class="btn sm p" data-pd="tune">🎯 จัดตำแหน่ง</button></div>`, false));
+      out.push(SX.row(`data-pd="radius"`, `<span class="ic">⭕</span>`, "ระยะรอบจุด", "ยืนห่างจุดลงทะเบียนไม่เกินนี้ถึงกด F ได้", `<span class="v">${X.radiusM} ม.</span><span class="ch">›</span>`));
+      out.push(SX.row(`data-pd="sitSec"`, `<span class="ic">🪑</span>`, "เวลานั่งเก้าอี้หมวก", "นั่งอย่างน้อยเท่านี้ ถ้าเสียงหมวกยาวกว่าจะนั่งจนพูดจบ", `<span class="v">${X.sitSec} วิ</span><span class="ch">›</span>`));
+      if (!X.chairOk) out.push(SX.row(`data-pd="turnSec"`, `<span class="ic">⏱</span>`, "เวลาให้กด \"พร้อมแล้ว\"", "ไม่กดทันเวลา = ไปต่อท้ายคิว", `<span class="v">${X.turnSec} วิ</span><span class="ch">›</span>`));
     }
     if (P("open")) {
       out.push(`<div class="sec h">🕔 เวลารับลงทะเบียน</div>`);
@@ -129,13 +132,68 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="sec h">สิทธิ์อยู่ที่ 👑 จัดการยศ › หัวข้อ "คัดสรรบ้าน"</div>`);
     return out.join("");
   }
+  // ---------------- v0.5.0 🔊 เสียงหมวก ----------------
+  const VT = { t1: "", t2: "", house: "", tie: "" };   // ประโยคที่จะลองฟัง ("" = สุ่ม / ไม่เสมอ)
+  let upLeft = 0;
+  const secTh = (n) => `${(Math.round(n * 10) / 10).toFixed(1)} วิ`;
+  function voiceTab() {
+    const V = X.voice, have = V.slots.filter((s) => s.sec).length, miss = V.slots.length - have, tr = Object.fromEntries(V.traits), hs = Object.fromEntries(HOUSES);
+    const out = [`<div class="pd-tip${miss ? " off" : ""}">${miss ? `มีเสียงแล้ว <b>${have}</b> จาก ${V.slots.length} · ประโยคที่เสียงขาด หมวกจะขึ้นเป็นตัวหนังสืออย่างเดียว` : `เสียงครบทั้ง ${V.slots.length} เสียงแล้ว`}</div>`];
+    out.push(`<div class="sec"><span class="grow">อัปโหลด</span><button class="btn sm" data-pd="vload">↻ โหลดเสียงใหม่</button><button class="btn sm p" data-pd="vup" ${upLeft ? "disabled" : ""}>${upLeft ? `กำลังส่ง เหลือ ${upLeft} ไฟล์` : "⬆ เลือกไฟล์ .mp3 หลายไฟล์"}</button></div>`);
+    out.push(`<div class="pd-mu pd-pad">ชื่อไฟล์ตรงกับสคริปต์ ระบบใส่ช่องให้เอง · ไฟล์ละไม่เกิน 500 KB<br>กดแล้วหน้าต่างเลือกไฟล์ไม่ขึ้น: วางไฟล์ในโฟลเดอร์ <b>${esc(V.dir)}</b> บนเซิร์ฟ แล้วกด โหลดเสียงใหม่</div>`);
+    const pick = (k, label, v) => `<button class="btn sm" data-pd="vpick" data-v="${k}">${label}: ${esc(v)}</button>`;
+    out.push(`<div class="sec h">ลองฟังทั้งประโยค (ได้ยินคนเดียว)</div><div class="pd-acts pd-wrap">${pick("t1", "นิสัย 1", tr[VT.t1] || "สุ่ม")}${pick("t2", "นิสัย 2", tr[VT.t2] || "สุ่ม")}${pick("house", "บ้าน", hs[VT.house] || "สุ่ม")}${pick("tie", "คะแนนเสมอกับ", hs[VT.tie] || "ไม่เสมอ")}<button class="btn sm p" data-pd="vplay">▶ ฟัง</button></div>`);
+    out.push(`<div class="sec h">การเล่นเสียง</div>`);
+    const num = (k, ic, a, b, v) => SX.row(`data-pd="vset" data-v="${k}"`, `<span class="ic">${ic}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
+    out.push(num("volume", "🔊", "ความดัง", "", `${V.volume}%`));
+    out.push(num("gapMs", "⏸", "เว้นระหว่างคำ", "1000 = 1 วินาที", `${V.gapMs}`));
+    out.push(num("shoutM", "📣", "ประกาศชื่อบ้านได้ยินไกล", "วัดจากเก้าอี้หมวก · ประโยคยาวได้ยินแค่คนที่นั่ง", `${V.shoutM} ม.`));
+    let g = "";
+    for (const s of V.slots) {
+      if (s.group !== g) { g = s.group; out.push(`<div class="sec h">${esc(g)}</div>`); }
+      const right = `<div class="pd-acts">${s.sec ? `<button class="btn sm" data-pd="vplay1" data-v="${s.id}">▶ ฟัง</button>` : ""}<button class="btn sm${s.sec ? "" : " p"}" data-pd="vup" data-v="${s.id}" ${upLeft ? "disabled" : ""}>${s.sec ? "เปลี่ยน" : "⬆ อัปโหลด"}</button>${s.sec ? `<button class="btn sm d" data-pd="vdel" data-v="${s.id}" data-name="${esc(s.text)}">ลบ</button>` : ""}</div>`;
+      out.push(SX.row("", `<span class="ic">${s.sec ? "✓" : "○"}</span>`, `"${esc(s.text)}"`, `${s.id}.mp3 · ${s.sec ? secTh(s.sec) : `<span class="pd-miss">ยังไม่มีเสียง</span>`}`, right, false));
+    }
+    return out.join("");
+  }
+  // ช่องเลือกไฟล์สร้างแยกจากหน้า (หน้าวาดใหม่ระหว่างเลือกไฟล์อยู่ได้) · ส่งทีละไฟล์
+  function pickVoice(slot) {
+    const f = document.createElement("input");
+    f.type = "file"; f.accept = ".mp3,audio/mpeg"; f.multiple = !slot;
+    f.onchange = () => sendVoice([...f.files], slot);
+    f.click();
+  }
+  const readB64 = (file) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => no(r.error); r.readAsDataURL(file); });
+  async function sendVoice(files, slot) {
+    if (!files.length || upLeft) return;
+    upLeft = files.length;
+    let sent = 0;
+    for (const f of files) {
+      SX.renderAll();
+      if (f.size > 500 * 1024) SX.toast(`${f.name}: ไฟล์ใหญ่เกิน 500 KB`, false);
+      else { try { act("voicePut", { slot: slot || "", name: f.name, b64: await readB64(f), quiet: files.length > 1 }); sent++; } catch { SX.toast(`${f.name}: อ่านไฟล์ไม่ได้`, false); } }
+      upLeft--;
+      await new Promise((r) => setTimeout(r, 400));   // เมนูรับคำสั่งได้จำกัดต่อวินาที
+    }
+    if (files.length > 1) SX.toast(`ส่งแล้ว ${sent} ไฟล์ ดูช่องที่ยังขาดด้านล่าง`);
+    SX.renderAll();
+  }
+  function pickSay(k) {
+    const list = k === "t1" || k === "t2" ? [["", "สุ่ม"], ...X.voice.traits] : [["", k === "tie" ? "ไม่เสมอ" : "สุ่ม"], ...HOUSES];
+    SX.pickList({ t1: "นิสัยแรก", t2: "นิสัยที่สอง", house: "บ้านที่ได้", tie: "คะแนนเสมอกับบ้าน" }[k], list, VT[k], (v) => { VT[k] = v; SX.renderAll(); });
+  }
+  function askVoice(k) {
+    const [t, h, lo, hi] = { volume: ["ความดัง", "ตัวเลข 0 ถึง 100", 0, 100], gapMs: ["เว้นระหว่างคำ", "ตัวเลข 0 ถึง 2000 (1000 = 1 วินาที)", 0, 2000], shoutM: ["ประกาศชื่อบ้านได้ยินไกล", "ตัวเลข 5 ถึง 200 เมตร", 5, 200] }[k];
+    const cur = String(X.voice[k]);
+    SX.askText(t, h, cur, (v) => { const n = Number(v); if (v === "" || !Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo} ถึง ${hi}`, false); return false; } act("voiceSet", { k, v: n }); }, { value: cur, ok: "บันทึก" });
+  }
   function resTab() {
     const c = X.counts || {};
     const out = [status()];
     out.push(`<div class="pd-houses">${HOUSES.map(([h, th]) => `<div class="pd-h pd-${h}"><small>${th}</small><b>${Number(c[h]) || 0}</b><small>ยังเล่นอยู่</small></div>`).join("")}</div>`);
     const q = X.queue || [];
     out.push(`<div class="sec h">🪑 พิธีตอนนี้</div>`);
-    out.push(`<div class="pd-tip">${X.now ? `${X.now.stage === "turn" ? "ถึงคิวของ" : "หมวกกำลังพิจารณา"} <b>${esc(X.now.name)}</b>` : "ไม่มีใครอยู่ในพิธี"} · รอคิว ${q.length} คน${q.length ? `: ${q.map(esc).join(", ")}` : ""} · กำลังทำแบบทดสอบ ${Number(X.testing) || 0} คน</div>`);
+    out.push(`<div class="pd-tip">${X.now ? `${X.now.stage === "test" ? "แอดมินกำลังลองพิธี" : X.now.stage === "turn" ? "ถึงคิวของ" : X.now.stage === "sit" ? "ประกาศบ้านแล้ว" : "หมวกกำลังพิจารณา"} <b>${esc(X.now.name)}</b>` : "ไม่มีใครอยู่ในพิธี"} · รอคิว ${q.length} คน${q.length ? `: ${q.map(esc).join(", ")}` : ""} · กำลังทำแบบทดสอบ ${Number(X.testing) || 0} คน</div>`);
     // v0.3.32 เอาออกจากคิว (ต้องลงทะเบียนใหม่)
     if (P("reset")) for (const w of X.queueList || []) out.push(SX.row("", `<span class="ic">${w.turn ? "🪑" : "⏳"}</span>`, esc(w.name), w.turn ? "ถึงคิวอยู่" : "รอคิว", `<div class="pd-acts"><button class="btn sm d" data-pd="qleave" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ออกจากคิว</button></div>`, false));
     // v0.3.36 คนที่กำลังทำแบบทดสอบ / รวมกลุ่ม (ยังไม่เข้าคิว)
@@ -146,7 +204,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="rw"><input id="pd-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นชื่อหรือบ้าน" value="${esc(find)}" /></div>`);
     out.push(list.map((r) => {
       const sc = r.scores ? HOUSES.map(([h]) => `${h[0]}${Number(r.scores[h]) || 0}`).join(" ") : "";
-      const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("reset") ? `<button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
+      const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("reset") ? `<button class="btn sm" data-pd="move" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-v="${esc(r.house)}">ย้ายบ้าน</button><button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
       return SX.row("", `<span class="ic">🧙</span>`, `${esc(r.name)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}`, `${when(r.at)} · คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`, right, false);
     }).join("") || `<div class="empty">${f ? "ไม่พบ" : "ยังไม่มีใครผ่านการคัดสรร"}</div>`);
     return out.join("");
@@ -183,7 +241,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="pdg">${tabs()}${tab === "res" ? resTab() : tab === "fit" ? fitTab() : setTab()}</div>`;
+    return `<div class="pdg">${tabs()}${tab === "res" ? resTab() : tab === "voice" ? voiceTab() : tab === "fit" ? fitTab() : setTab()}</div>`;
   }
   function click(e) {
     const el = e.target.closest("[data-pd]");
@@ -192,10 +250,21 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "refresh") { SX.get(ID); return true; }
     if (a === "point") { act("setPoint", { which: d.v }); return true; }
-    if (a === "clear") { SX.askText("ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : d.v === "start" ? "ลบแล้วผู้เล่นเดินจากที่ที่ยืนอยู่ตอนถึงคิว" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปที่หมวก", null, () => act("clearPoint", { which: d.v }), { ok: "ลบจุด", danger: true }); return true; }
+    if (a === "clear") { SX.askText("ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : d.v === "start" ? "ลบแล้วผู้เล่นเดินจากที่ที่ยืนอยู่ตอนถึงคิว" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปนั่ง", null, () => act("clearPoint", { which: d.v }), { ok: "ลบจุด", danger: true }); return true; }
     if (a === "force") { act("forceOpen", { on: !X.forceOpen }); return true; }
     if (a === "radius") { SX.askText("ระยะรอบจุด", "ตัวเลข 1 ถึง 200 เมตร", String(X.radiusM), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1 || n > 200) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 200", false); return false; } act("radius", { m: n }); }, { value: String(X.radiusM), ok: "บันทึก" }); return true; }
-    if (a === "turnSec") { SX.askText("เวลาที่ให้เดินไปถึงหมวก", "ตัวเลข 10 ถึง 600 วินาที", String(X.turnSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 10 || n > 600) { SX.toast("ต้องเป็นตัวเลข 10 ถึง 600", false); return false; } act("turnSec", { sec: n }); }, { value: String(X.turnSec), ok: "บันทึก" }); return true; }
+    if (a === "turnSec") { SX.askText("เวลาให้กดพร้อมแล้ว", "ตัวเลข 10 ถึง 600 วินาที", String(X.turnSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 10 || n > 600) { SX.toast("ต้องเป็นตัวเลข 10 ถึง 600", false); return false; } act("turnSec", { sec: n }); }, { value: String(X.turnSec), ok: "บันทึก" }); return true; }
+    if (a === "sitSec") { SX.askText("เวลานั่งเก้าอี้หมวก", "ตัวเลข 3 ถึง 120 วินาที", String(X.sitSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 3 || n > 120) { SX.toast("ต้องเป็นตัวเลข 3 ถึง 120", false); return false; } act("sitSec", { sec: n }); }, { value: String(X.sitSec), ok: "บันทึก" }); return true; }
+    if (a === "tryRite") { act("tryRite", {}); return true; }
+    if (a === "tune") { act("tune", {}); return true; }
+    if (a === "vup") { pickVoice(d.v || ""); return true; }
+    if (a === "vload") { act("voiceLoad", {}); return true; }
+    if (a === "vpick") { pickSay(d.v); return true; }
+    if (a === "vplay") { act("voicePlay", VT); return true; }
+    if (a === "vplay1") { act("voicePlay", { slot: d.v }); return true; }
+    if (a === "vset") { askVoice(d.v); return true; }
+    if (a === "vdel") { SX.askText("ลบเสียง", `ลบเสียง "${d.name}" ออกจากเซิร์ฟ ถ้าจะใช้อีกต้องอัปโหลดใหม่`, null, () => act("voiceDel", { slot: d.v }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "move") { SX.pickList(`ย้าย ${d.name} ไปบ้าน`, HOUSES, d.v, (v) => { if (v !== d.v) act("move", { key: d.key, house: v }); }); return true; }
     if (a === "hours") {
       SX.askText("ช่วงเวลาเปิดรับ (เวลาในเกม)", "พิมพ์แบบ 17:00-19:00", `${X.from}-${X.to}`, (v) => {
         const m = /^\s*(\d{1,2}[:.]\d{2})\s*(?:-|ถึง)\s*(\d{1,2}[:.]\d{2})\s*$/.exec(v);

@@ -12,3 +12,8 @@
 .pd-badge.Ravenclaw { color: var(--t9db9ff, #9db9ff); } .pd-badge.Hufflepuff { color: var(--tf3d36b, #f3d36b); }
 .pd-mu { font-size: 11px; color: var(--t8d8d94, #8d8d94); }
 .pd-acts { display: flex; gap: 6px; align-items: center; }
+/* v0.5.0 เก้าอี้หมวก + เสียงหมวก */
+.pd-tip.bad { background: var(--c3d1717, #3d1717); border-color: var(--ca14a4a, #a14a4a); color: var(--tffb3a8, #ffb3a8); }
+.pd-miss { color: var(--tff8d84, #ff8d84); font-weight: 700; }
+.pd-wrap { flex-wrap: wrap; margin: 6px 4px; }
+.pd-pad { margin: 4px 6px; line-height: 1.6; }

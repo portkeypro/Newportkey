@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.3.1
+// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.5.0
 // 🎩 คัดสรรบ้าน (ตัวทดสอบ คนเดียว ยังไม่มีกลุ่ม และยังไม่มีขอตามเพื่อน)
 // ลำดับ: ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน
 // - เริ่มด้วยการกด F ที่จุดลงทะเบียน (v0.3.0) หรือคำสั่งแชต /sorting
 // - v0.3.0 คิวลอยเหนือหัว · ถึงคิวแล้ววาร์ปไปจุดเริ่มเดิน แล้วเดินไปที่หมวกเอง
+// - v0.5.0 เก้าอี้ หมวก คำพูด และเสียงของหมวกอยู่ที่นี่ทั้งหมด (server/rite.js, server/voice.js) ไม่ผูกกับ Portkey_Props
 // - เซิร์ฟเป็นคนสุ่มคำถาม เก็บคำตอบ และคิดคะแนน ผู้เล่นส่งมาแค่ "เลือกตัวเลือกที่เท่าไหร่"
 // - ทำงานได้ด้วยตัวเอง ไม่เรียกและไม่พึ่ง resource อื่น
 // - ผลคัดสรรเก็บใน data\\Portkey_Dormitory\\sortings.json · resource อื่นถามบ้านได้ทาง Exports.get("Portkey_Dormitory", "api")
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.4.3";
+const VERSION = "0.5.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -32,12 +33,16 @@ const DEFAULTS = {
   anchorGame: "06:00",           // เวลาในเกมตอนเซิร์ฟกลับมา
   activeDays: 7,                 // "ยังเล่นอยู่" นับย้อนหลังกี่วัน (ใช้ตอนคะแนนเสมอ)
   rejoinGraceSec: 120,           // หลุดระหว่างรอคิว กลับมาภายในกี่วินาทีจึงต่อท้ายคิวได้
-  turnTimeoutSec: 60,            // ถึงคิวแล้วไม่กด "พร้อมแล้ว" ภายในกี่วินาที ไปต่อท้ายคิว
-  hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน
+  turnTimeoutSec: 60,            // ยังไม่ตั้งเก้าอี้หมวก: ถึงคิวแล้วไม่กด "พร้อมแล้ว" ภายในกี่วินาที ไปต่อท้ายคิว
+  hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน (ตอนเสียงยังไม่ครบ ขึ้นเป็นตัวหนังสืออย่างเดียว)
+  sitSec: 15,                    // v0.5.0 นั่งเก้าอี้หมวกอย่างน้อยกี่วินาที (เสียงยาวกว่านี้ = นั่งจนพูดจบ)
+  hatPose: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 },   // v0.5.0 ตำแหน่งหมวกบนหัว (ปรับด้วยเมาส์ในเมนู)
+  hatTurn: 0,                    // v0.5.0 หมุนทิศลูกศรตอนปรับหมวก (0 / 90 / 180 / 270)
+  voice: { volume: 80, gapMs: 120, shoutM: 40 },   // v0.5.0 เสียงหมวก: ความดัง % · เว้นระหว่างคำ · ประกาศบ้านได้ยินกี่เมตร
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
   ribbonSec: 4,                  // v0.3.39 ริบบิ้นประกาศบ้านสำหรับคนอื่น ค้างกี่วินาที
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
-  points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่
+  points: { register: null, hat: null, start: null },   // start = จุดเริ่มเดิน (v0.3.0) ถึงคิวแล้ววาร์ปมาที่นี่ · hat = เก้าอี้หมวก มี yaw ด้วย (v0.5.0)
   pointRadiusM: 5,               // ต้องอยู่ห่างจุดไม่เกินกี่เมตร
   queueTagHeightCm: 85,          // v0.3.34 ป้ายคิวลอยสูงจากกลางตัวผู้เล่นกี่ซม. ให้อยู่ใต้ชื่อ (เดิม 105)
   queueTagRangeM: 8,             // v0.3.34 ป้ายคิวของคนอื่นเริ่มโผล่ที่กี่เมตร (เดิม 40)
@@ -100,7 +105,8 @@ function writeJson(file, value) {
   fs.renameSync(tmp, file);
 }
 
-let cfg = { ...DEFAULTS, hatLines: { ...DEFAULTS.hatLines }, points: { ...DEFAULTS.points } };
+const merged = (s) => ({ ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) }, points: { ...DEFAULTS.points, ...(s.points || {}) }, hatPose: { ...DEFAULTS.hatPose, ...(s.hatPose || {}) }, voice: { ...DEFAULTS.voice, ...(s.voice || {}) } });
+let cfg = merged({});
 function saveConfig() { try { writeJson(CONFIG_FILE, cfg); return true; } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); return false; } }
 function loadConfig() {
   let saved = null;
@@ -108,7 +114,7 @@ function loadConfig() {
   const s = saved && typeof saved === "object" ? saved : {};
   if ([60, 100, 105, 120].includes(s.queueTagHeightCm)) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.34 ย้ายค่าเริ่มต้นเดิม (60, 100, 105, 120) → 85 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
   if (s.queueTagRangeM === 40) s.queueTagRangeM = DEFAULTS.queueTagRangeM; // v0.3.34 ค่าเริ่มต้นเดิม 40 → 8
-  cfg = { ...DEFAULTS, ...s, hatLines: { ...DEFAULTS.hatLines, ...(s.hatLines || {}) }, points: { ...DEFAULTS.points, ...(s.points || {}) } };
+  cfg = merged(s);
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
   try { writeJson(CONFIG_FILE, cfg); } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); }
 }
@@ -178,11 +184,13 @@ const parse = (raw) => { if (typeof raw !== "string") return raw || {}; try { re
 // ตำแหน่งและจุด (หน่วยของเกม = เซนติเมตร · วิธีอ่านตำแหน่งเหมือน sixski-admin)
 // ---------------------------------------------------------------------
 function posOf(p) {
-  try { const l = typeof p.location === "function" ? p.location() : null; const at = l && (l.position && Number.isFinite(Number(l.position.x)) ? { ...l.position, areaId: l.areaId } : l); if (at && Number.isFinite(Number(at.x))) return { x: +at.x, y: +at.y, z: +at.z, areaId: String(at.areaId || "") }; } catch { /* ไม่มี */ }
-  try { const a = p.position; if (a && Number.isFinite(Number(a.x))) return { x: +a.x, y: +a.y, z: +a.z, areaId: "" }; } catch { /* ไม่มี */ }
+  try { const l = typeof p.location === "function" ? p.location() : null; const at = l && (l.position && Number.isFinite(Number(l.position.x)) ? { ...l.position, areaId: l.areaId } : l); if (at && Number.isFinite(Number(at.x))) return { x: +at.x, y: +at.y, z: +at.z, yaw: Number(l.yaw ?? at.yaw ?? (l.rotation && l.rotation.yaw)) || 0, areaId: String(at.areaId || "") }; } catch { /* ไม่มี */ }
+  try { const a = p.position; if (a && Number.isFinite(Number(a.x))) return { x: +a.x, y: +a.y, z: +a.z, yaw: 0, areaId: "" }; } catch { /* ไม่มี */ }
   return null;
 }
 const pointOf = (which) => { const pt = cfg.points && cfg.points[which]; return pt && Number.isFinite(Number(pt.x)) ? pt : null; };
+/** v0.5.0 เก้าอี้หมวกที่ตั้งแล้ว (จุดจากรุ่นก่อนไม่มีทิศที่นั่ง ต้องตั้งใหม่ 1 ครั้ง) */
+const chairOf = () => { const c = pointOf("hat"); return c && typeof c.yaw === "number" && Number.isFinite(c.yaw) ? c : null; };
 const radiusM = () => Math.min(200, Math.max(1, Number(cfg.pointRadiusM) || 5));
 /** ระยะจากผู้เล่นถึงจุด (เมตร) · null = ยังไม่ตั้งจุด หรืออ่านตำแหน่งไม่ได้ · Infinity = คนละพื้นที่ */
 function distToPoint(p, which) {
@@ -194,7 +202,7 @@ function distToPoint(p, which) {
 /** อยู่ที่จุดไหม · ยังไม่ตั้งจุดหรืออ่านตำแหน่งไม่ได้ = ผ่าน (ไม่กันผู้เล่นเพราะระบบอ่านตำแหน่งไม่ได้) */
 function atPoint(p, which) { const d = distToPoint(p, which); return d === null || d <= radiusM(); }
 /** v0.3.0 วาร์ปผู้เล่นไปที่จุด (วิธีเดียวกับ sixski-admin) · คืน true ถ้าสำเร็จ */
-// v0.3.18 เอฟเฟกต์ตอนวาร์ปไปจุดเริ่มเดิน (ตัวเดียวกับตอนสวมหมวกใน Portkey_Props)
+// v0.3.18 เอฟเฟกต์ตอนวาร์ปไปจุดเริ่มเดิน (ตัวเดียวกับตอนสวมหมวก)
 const WARP_FX = "/Game/VFX/Particles/Magic/Apparition/P_Apparition_In.P_Apparition_In";
 const WARP_DELAY_MS = 1000;      // วาร์ปถึงแล้ว พักก่อนเริ่มเดิน
 const WARP_MAX_MS = 12000;       // v0.4.2 ฉากโหลดช้า: รอวาร์ปถึงไม่เกินเท่านี้
@@ -302,13 +310,49 @@ function hatSpeech(result) {
 }
 
 // ---------------------------------------------------------------------
+// v0.5.0 เก้าอี้หมวก และเสียงหมวก
+// ---------------------------------------------------------------------
+const { createRite } = require(path.join(RES_DIR, "server", "rite.js"));
+const { createVoice } = require(path.join(RES_DIR, "server", "voice.js"));
+const warnLine = (t) => console.warn(`[${RES}] ${t}`);
+const rite = createRite({ setTimeout, clearTimeout, Fx: typeof Fx === "undefined" ? null : Fx, posOf, nameOf, send, warn: warnLine, teleport: (p, pt) => teleportTo(p, pt) });
+const voice = createVoice({ dir: path.join(DATA_DIR, "voice"), traits: Object.fromEntries(Object.entries(TRAITS).map(([k, v]) => [k, v[0]])), houses: HOUSE_TH, warn: warnLine });
+const inRange = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
+const voiceGap = () => inRange(cfg.voice.gapMs, 0, 2000, 120);
+const voiceVol = () => inRange(cfg.voice.volume, 0, 100, 80) / 100;
+const voiceSent = new WeakMap();          // ผู้เล่น -> Set(ไฟล์เสียงที่ส่งไปแล้ว)
+/** ส่งไฟล์เสียงที่เครื่องนี้ยังไม่มี */
+function voiceGive(p, segs) {
+  if (!voiceSent.has(p)) voiceSent.set(p, new Set());
+  const had = voiceSent.get(p);
+  for (const s of segs) { if (had.has(s.ver)) continue; had.add(s.ver); send(p, "dorm:clip", { ver: s.ver, b64: voice.data(s.ver) }); }
+}
+/** สั่งเล่นเสียงต่อกัน · o.show = ขึ้นตัวหนังสือตามเสียงด้วย · o.house = ขึ้นเป็นชื่อบ้านตัวใหญ่ · o.cut = หยุดเสียงเก่าก่อน */
+function voicePlay(p, segs, o = {}) {
+  voiceGive(p, segs);
+  send(p, "dorm:say", { segs: segs.map((s) => ({ ver: s.ver, text: s.text, sec: s.sec })), gapMs: voiceGap(), vol: voiceVol(), ...o });
+}
+/** คนที่อยู่ใกล้เก้าอี้พอจะได้ยินประกาศบ้าน (รวมคนที่นั่ง) */
+function hearers(p) {
+  const c = chairOf() || posOf(p), m = inRange(cfg.voice.shoutM, 5, 200, 40) * 100;
+  const out = [p];
+  for (const q of livePlayers() || []) {
+    if (q === p || same(q, p)) continue;
+    const at = posOf(q);
+    if (!c || !at || (c.areaId && at.areaId && c.areaId !== at.areaId)) continue;
+    if (Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) <= m) out.push(q);
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------
 // สถานะของผู้เล่น
 // ---------------------------------------------------------------------
 const online = new Set();                 // ผู้เล่นที่ออนไลน์
 const sessions = new Map();               // player -> { phase, quiz, idx, tally, answers, result }
 const queue = [];                         // ผู้เล่นที่ตอบครบแล้ว รอขึ้นพิธี
 const waiting = new Map();                // accountKey -> { result, until } (หลุดระหว่างรอคิว)
-let ceremony = null;                      // { player, stage: "turn"|"speech", timer }
+let ceremony = null;                      // { player, stage: "turn"|"speech"|"sit"|"test", timer, chair (นั่งเก้าอี้หมวก), test (แอดมินลอง) }
 
 function questionPayload(s) {
   const item = s.quiz[s.idx];
@@ -602,7 +646,12 @@ function pushQueue() {
   const ahead = ceremony ? 1 : 0;
   queue.forEach((p, i) => send(p, "dorm:queue", { pos: i + 1 + ahead, size: queue.length + ahead }));
 }
-function clearCeremony() { if (ceremony && ceremony.timer) clearTimeout(ceremony.timer); ceremony = null; }
+function clearCeremony() {
+  if (ceremony && ceremony.timer) clearTimeout(ceremony.timer);
+  const chair = ceremony && ceremony.chair;
+  ceremony = null;
+  if (chair) rite.stop();   // ลุก ถอดหมวก
+}
 /** v0.3.36 คนที่ยังไม่เข้าคิว: กำลังทำแบบทดสอบ รวมกลุ่มในห้องรอ หรือรอเพื่อนในกลุ่มตอบ */
 const TEST_PHASE = { quiz: "กำลังทำแบบทดสอบ", group: "รวมกลุ่มอยู่ในห้องรอ", gwait: "ตอบครบแล้ว รอเพื่อนในกลุ่ม" };
 function testingList() {
@@ -638,16 +687,11 @@ function cancelTest(key) {
 const qKey = (x) => (x && x.fake ? String(x.id) : accKey(x));
 function leaveQueue(p, byAdmin) {
   const qi = qIndex(p);
-  // v0.3.36 ถึงคิวแบบไหนก็เอาออกได้ รวมคนที่ Props พาไปนั่งเก้าอี้แล้ว (ยกเว้นหมวกประกาศบ้านไปแล้ว)
+  // v0.3.36 ถึงคิวแล้วก็เอาออกได้ (ยกเว้นหมวกเริ่มพูดแล้ว)
   const inTurn = !!(isCer(p) && ceremony.stage === "turn" && !ceremony.announced);
   if (qi < 0 && !inTurn) return false;
   if (qi >= 0) queue.splice(qi, 1);
-  if (inTurn) {
-    const walked = ceremony.walk, viaProps = ceremony.props, who = ceremony.player;
-    clearCeremony();
-    if (viaProps) propsStop(who);
-    if (walked && !p.fake) send(p, "dorm:walk", { off: true });
-  }
+  if (inTurn) clearCeremony();
   if (!p.fake) {
     sessions.delete(sk(p));
     waiting.delete(accKey(p));
@@ -667,10 +711,10 @@ function makeFake() {
   return { fake: true, id: `fake-${fakeSeq}`, nickname: name, name, emit() {}, location() { return null; } };
 }
 function pump() {
-  if (ceremony || !queue.length) return;
+  if (ceremony || tuning.size || !queue.length) return;
   const first = queue.shift();
   if (first && first.fake) {
-    ceremony = { player: first, stage: "turn", timer: null, walk: false, fake: true, until: Date.now() + FAKE_TURN_SEC * 1000 };
+    ceremony = { player: first, stage: "turn", timer: null, fake: true, until: Date.now() + FAKE_TURN_SEC * 1000 };
     ceremony.timer = setTimeout(() => { if (isCer(first)) { clearCeremony(); pushQueue(); pump(); } }, FAKE_TURN_SEC * 1000);
     pushQueue();
     return;
@@ -695,7 +739,7 @@ function pump() {
     if (teleportTo(p, start)) {
       playWarpFx(start, "to");
       // v0.4.2 รอเกมบอกว่าวาร์ปถึงจริงก่อนค่อยสั่งเดิน (เดิมรอ 1 วินาทีตายตัว ฉากโหลดช้ากว่านั้น = คำสั่งเดินถูกวาร์ปยกเลิก)
-      ceremony = { player: p, stage: "turn", timer: null, walk: false, warping: true, warpId: teleportId, until: Date.now() + WARP_MAX_MS + 1000 };
+      ceremony = { player: p, stage: "turn", timer: null, warping: true, warpId: teleportId, until: Date.now() + WARP_MAX_MS + 1000 };
       ceremony.timer = setTimeout(() => warpDone(p), WARP_MAX_MS);
       pushQueue();
       return;
@@ -719,52 +763,107 @@ Events.on("playerTeleportCompleted", (p, requestId) => {
   ceremony.timer = setTimeout(() => warpDone(ceremony ? ceremony.player : p), WARP_DELAY_MS);
 });
 
-/** เริ่มเทิร์นของผู้เล่นที่ถึงคิว (หลังวาร์ปเสร็จ): ให้ Props พาไปนั่ง หรือเดินเอง/กดพร้อม */
+/** เริ่มเทิร์นของผู้เล่นที่ถึงคิว (หลังวาร์ปเสร็จ): เดินไปนั่งเก้าอี้หมวกเอง · ยังไม่ตั้งเก้าอี้ = กดปุ่ม "พร้อมแล้ว" */
+const RITE_MAX_SEC = 180;                 // พิธีนานสุด (เดิน + พูด + นั่ง) เกินนี้ sweepGhosts เลิกพิธีให้
 function startTurn(p, s) {
-  const sec = Number(cfg.turnTimeoutSec) || 60;
-  const hatSet = !!pointOf("hat");
-  const posKnown = !!posOf(p);
-  // ตั้งจุดหมวกแล้ว = ให้เดินไปที่หมวก ไม่ต้องกดปุ่ม (ถ้าอ่านตำแหน่งไม่ได้ตอนเริ่ม ยังเข้าโหมดเดินและให้ระบบอ่านใหม่ทุกวินาที)
-  // v0.3.12 ถ้า Portkey_Props มีจุดหมวกคัดสรร ให้ Props พาไปนั่งและใส่หมวก (เดินไปนั่ง นั่ง หมวก)
-  const pr = propsHat();
-  if (pr) {
-    ceremony = { player: p, stage: "turn", timer: null, walk: false, props: true, until: Date.now() + (sec + 120) * 1000 };
-    // v0.3.14 คำนวณบ้านครั้งเดียวตรงนี้ แล้วเก็บไว้ในผลคัดสรร ตอนประกาศจะใช้ค่านี้ ไม่คำนวณซ้ำ
-    const r0 = s.result;
-    if (r0.groupHouse) { r0.house = r0.groupHouse; r0.tied = r0.tied || [r0.groupHouse]; r0.rule = "group"; }   // v0.3.35 กลุ่ม: บ้านตัดสินจากคะแนนรวมแล้ว
-    else { const dec = decideHouse(r0.scores, activeCounts()); r0.house = dec.house; r0.tied = dec.tied; r0.rule = dec.rule; }
-    r0.top = topTraits(r0.traits);
-    // silent: Props ใส่หมวกอย่างเดียว ไม่พูดและไม่ประกาศบ้าน (ประกาศที่ Dormitory ที่เดียว)
-    const err = pr.startRite(p, { house: r0.house, silent: true, onEnd: (why) => propsEnded(p, why), onHat: (h) => propsHatOn(p, h) });
-    if (!err) {
-      if (isCer(p)) {
-        ceremony.timer = setTimeout(() => propsEnded(p, "timeout"), (sec + 120) * 1000);
-        say(p, "ถึงคิวของคุณแล้ว ตัวละครจะไปนั่งที่เก้าอี้หมวกคัดสรร");
-      }
-      pushQueue();
-      return;
-    }
-    console.warn(`[${RES}] Props ไม่รับเทิร์น: ${err} · ใช้โหมดเดินเองแทน`);
-    clearCeremony();
+  decide(s.result);                       // v0.3.14 คิดบ้านครั้งเดียวตรงนี้
+  const chair = chairOf();
+  if (chair) {
+    ceremony = { player: p, stage: "turn", timer: null, chair: true, until: Date.now() + RITE_MAX_SEC * 1000 };
+    hatPrepare(p, s.result);
+    rite.start(p, chair, () => cfg.hatPose, () => { if (ceremony && ceremony.chair && isCer(p)) hatSpeak(ceremony.player, sessions.get(sk(p)) && sessions.get(sk(p)).result, false); });
+    say(p, "ถึงคิวของคุณแล้ว ตัวละครจะเดินไปนั่งที่เก้าอี้หมวกคัดสรร");
+    pushQueue();
+    return;
   }
-  const walk = hatSet;
-  console.log(`[${RES}] เทิร์น ${nameOf(p)}: จุดหมวก=${hatSet ? "ตั้งแล้ว" : "ยังไม่ตั้ง"} · อ่านตำแหน่งได้=${posKnown} · โหมด=${walk ? "เดินไปหมวก" : "ปุ่มพร้อมแล้ว"}`);
-  ceremony = { player: p, stage: "turn", timer: null, walk, until: Date.now() + sec * 1000 };
-  if (walk) { send(p, "dorm:seat", pointOf("hat")); sendWalk(); say(p, "ถึงคิวของคุณแล้ว ตัวละครจะไปนั่งที่เก้าอี้หมวกคัดสรร"); }
-  else send(p, "dorm:turn", { timeoutSec: sec });
+  const sec = Number(cfg.turnTimeoutSec) || 60;
+  ceremony = { player: p, stage: "turn", timer: null, until: Date.now() + sec * 1000 };
+  send(p, "dorm:turn", { timeoutSec: sec });
   ceremony.timer = setTimeout(() => {
     // ไม่กดพร้อมทันเวลา: ไปต่อท้ายคิว
     if (!isCer(p) || ceremony.stage !== "turn") return;
-    const walked = ceremony.walk;
     clearCeremony();
-    if (walked) send(p, "dorm:walk", { off: true });
-    if (online.has(p) && sessions.get(sk(p))) { sessions.get(sk(p)).phase = "queue"; queue.push(p); say(p, walked ? "คุณไปถึงหมวกไม่ทันเวลา จึงไปต่อท้ายคิว" : "คุณไม่ได้กดพร้อมทันเวลา จึงไปต่อท้ายคิว"); }
+    if (online.has(p) && sessions.get(sk(p))) { sessions.get(sk(p)).phase = "queue"; queue.push(p); say(p, "คุณไม่ได้กดพร้อมทันเวลา จึงไปต่อท้ายคิว"); }
     pushQueue(); pump();
   }, sec * 1000);
   pushQueue();
 }
+/** คิดบ้านของผลนี้ (ครั้งเดียว) และนิสัยเด่น 2 อย่าง */
+function decide(r) {
+  if (!r.house) {
+    if (r.groupHouse) { r.house = r.groupHouse; r.tied = [r.groupHouse]; r.rule = "group"; }   // v0.3.35 กลุ่ม: บ้านตัดสินจากคะแนนรวมแล้ว
+    else { const dec = decideHouse(r.scores, activeCounts()); r.house = dec.house; r.tied = dec.tied; r.rule = dec.rule; }
+  }
+  if (!r.top) r.top = topTraits(r.traits);
+}
 
-/** โหมดเดินไปที่หมวก: บอกระยะที่เหลือบนจอ และเริ่มพิธีเองเมื่อถึงจุด (เรียกทุก 1 วินาที) */
+// ---------------------------------------------------------------------
+// v0.5.0 หมวกพูด แล้วประกาศบ้าน (นั่งเก้าอี้หมวก กดพร้อม และปุ่มลองของแอดมิน ใช้ชุดเดียวกัน)
+// ประโยคยาว: ได้ยินและเห็นแค่คนที่นั่ง · ชื่อบ้าน: ได้ยินพร้อมกันทุกคนใกล้เก้าอี้
+// ---------------------------------------------------------------------
+/** ส่งไฟล์เสียงไปรอไว้ก่อน จะได้พูดตรงเวลา */
+function hatPrepare(p, r) { const segs = voice.speech(r); if (segs) voiceGive(p, segs); const sh = voice.shout(r.house); if (sh) voiceGive(p, sh); }
+const later = (sec, fn) => { const c = ceremony; clearTimeout(c.timer); c.timer = setTimeout(() => { if (ceremony === c) fn(c); }, Math.round(sec * 1000)); };
+function hatSpeak(p, r, test) {
+  if (!isCer(p) || !r || !r.house) return;
+  const s = sessions.get(sk(p));
+  if (!test) { if (!s) return; s.phase = "speech"; ceremony.stage = "speech"; }
+  ceremony.hatAt = Date.now();
+  ceremony.until = ceremony.hatAt + RITE_MAX_SEC * 1000;   // เดินนานแค่ไหนก็ยังมีเวลาพูดและนั่งครบ
+  const segs = voice.speech(r), sh = voice.shout(r.house);
+  send(p, "dorm:hat", { name: nameOf(p), speech: segs ? "" : hatSpeech(r), mine: true });
+  const near = sh ? (test ? [p] : hearers(p)) : [];
+  for (const q of near) voiceGive(q, sh);
+  let sec = Number(cfg.hatSpeechSec) || 7;
+  if (segs) { voicePlay(p, segs, { show: true }); sec = voice.seconds(segs, voiceGap()) + 0.8; }
+  later(sec, () => hatShout(p, r, test, sh));
+}
+function hatShout(p, r, test, sh) {
+  if (!sh) { hatDone(p, r, test); return; }
+  const near = test ? [p] : hearers(p);
+  for (const q of near) voicePlay(q, sh, same(q, p) ? { show: true, house: r.house } : {});
+  later(voice.seconds(sh, 0) + 0.2, () => hatDone(p, r, test));   // เสียงประกาศเดิมดังต่อจากเสียงหมวก พร้อมม้วนกระดาษ
+}
+/** ประกาศบ้านแล้ว: บันทึกผล ขึ้นม้วนกระดาษ แล้วนั่งต่อจนครบเวลา */
+function hatDone(p, r, test) {
+  const s = sessions.get(sk(p)), chair = ceremony.chair;
+  if (test) send(p, "dorm:announce", { name: nameOf(p), house: r.house, houseTh: HOUSE_TH[r.house], mine: true });
+  else {
+    if (!s || !s.result) { clearCeremony(); pushQueue(); pump(); return; }
+    ceremony.announced = true;
+    publishHouse(p, s);
+  }
+  if (!chair) { clearCeremony(); finishTurn(p); return; }
+  ceremony.stage = test ? "test" : "sit";
+  const sat = (Date.now() - ceremony.hatAt) / 1000;
+  later(Math.max(3, inRange(cfg.sitSec, 3, 120, 15) - sat), () => { clearCeremony(); if (test) { pushQueue(); pump(); } else finishTurn(p); });
+}
+
+/** 🧪 ลองพิธี (แอดมิน): เดิน นั่ง ใส่หมวก พูด ประกาศ ให้ดูคนเดียว · ไม่บันทึกบ้าน ไม่เข้าคิว */
+const TRY_FAR_M = 30;
+function tryRite(p, opt = {}) {
+  const chair = chairOf();
+  if (!chair) return "ยังไม่ได้ตั้งเก้าอี้หมวก";
+  if (ceremony) return ceremony.test ? "กำลังลองอยู่" : "มีคนอยู่ในพิธี รอให้จบก่อน";
+  const s = sessions.get(sk(p));
+  if (s && s.phase !== "register" && s.phase !== "closed") return "คุณกำลังลงทะเบียนหรืออยู่ในคิว ออกก่อนแล้วค่อยลอง";
+  const at = posOf(p); if (!at) return "อ่านตำแหน่งของคุณไม่ได้ ลองขยับตัวแล้วกดใหม่";
+  if ((chair.areaId && at.areaId && chair.areaId !== at.areaId) || Math.hypot(at.x - chair.x, at.y - chair.y, at.z - chair.z) > TRY_FAR_M * 100) return `ต้องยืนห่างเก้าอี้ไม่เกิน ${TRY_FAR_M} ม.`;
+  const r = sample(opt);
+  ceremony = { player: p, stage: "test", timer: null, chair: true, test: true, until: Date.now() + RITE_MAX_SEC * 1000 };
+  hatPrepare(p, r);
+  rite.start(p, chair, () => cfg.hatPose, () => hatSpeak(p, r, true));
+  return "";
+}
+/** ผลสมมติสำหรับลอง: เลือกนิสัย 2 อย่าง บ้าน และคะแนนเสมอได้ ไม่เลือก = สุ่ม */
+function sample(o) {
+  const ks = Object.keys(TRAITS), mix = shuffled(ks);
+  const a = TRAITS[o.t1] ? o.t1 : mix.find((k) => k !== o.t2), b = TRAITS[o.t2] && o.t2 !== a ? o.t2 : mix.find((k) => k !== a);
+  const house = HOUSES.includes(o.house) ? o.house : HOUSES[rnd(HOUSES.length)];
+  const other = HOUSES.includes(o.tie) && o.tie !== house ? o.tie : "";
+  return { top: [a, b], house, tied: other ? HOUSES.filter((h) => h === house || h === other) : [house] };
+}
+
 // ---------------------------------------------------------------------
 // v0.3.36 กันคิวผี: คนที่ออกจากเกมไปแล้วแต่ยังค้างในคิวหรือในพิธี (ชื่อหาย เหลือเลขไอดี)
 // ---------------------------------------------------------------------
@@ -780,9 +879,11 @@ function adoptLive(p) {
   // แทนเฉพาะตัวเก่าที่ไม่อยู่ในเกมแล้ว (ทดสอบด้วย 2 เครื่องที่ชื่อตัวละครเดียวกัน = ไม่แย่งกัน)
   const all = livePlayers(), gone = (x) => !!all && !inGame(all, x);
   for (let i = 0; i < queue.length; i++) if (queue[i] !== p && same(queue[i], p) && gone(queue[i])) queue[i] = p;
-  if (ceremony && ceremony.player !== p && same(ceremony.player, p) && gone(ceremony.player)) ceremony.player = p;
+  if (ceremony && ceremony.player !== p && same(ceremony.player, p) && gone(ceremony.player)) cerSwap(p);
   for (const x of [...online]) if (x !== p && same(x, p) && gone(x)) online.delete(x);
 }
+/** คนในพิธีได้ตัวใหม่ (เข้าเกมใหม่) */
+function cerSwap(p) { ceremony.player = p; if (ceremony.chair) rite.swap(p); }
 /** หลุดจากคิว/พิธีแบบเดียวกับตอนออกจากเกม: เก็บคะแนนไว้ตามเวลาผ่อนผัน */
 function keepForRejoin(p) {
   const s = sessions.get(sk(p));
@@ -808,7 +909,7 @@ function sweepGhosts() {
   }
   if (ceremony && !ceremony.fake && !isLive(ceremony.player)) {
     const n = all.find((y) => same(ceremony.player, y));
-    if (n) ceremony.player = n;
+    if (n) cerSwap(n);
     else if (!ceremony.announced) {
       const x = ceremony.player;
       console.log(`[${RES}] ล้างพิธีที่ค้าง: ${nameOf(x)} ไม่ได้อยู่ในเกมแล้ว`);
@@ -817,10 +918,9 @@ function sweepGhosts() {
   }
   // กันพิธีค้างตลอดไป: เกินเวลาที่ตั้งไว้ 30 วินาทีแล้วยังไม่จบ = เลิกพิธี แล้วให้ไปต่อท้ายคิว
   if (ceremony && !ceremony.fake && !ceremony.announced && ceremony.until && Date.now() > ceremony.until + 30000) {
-    const x = ceremony.player, viaProps = ceremony.props;
+    const x = ceremony.player;
     console.log(`[${RES}] พิธีของ ${nameOf(x)} ค้างเกินเวลา เลิกพิธีแล้วไปต่อท้ายคิว`);
     clearCeremony();
-    if (viaProps) propsStop(x);
     const st = sessions.get(sk(x));
     if (st && st.result) { st.phase = "queue"; queue.push(x); say(x, "พิธีของคุณค้างเกินเวลา จึงไปต่อท้ายคิว"); }
     changed = true;
@@ -828,59 +928,13 @@ function sweepGhosts() {
   if (changed) { pushQueue(); pump(); }
 }
 
-function sendWalk() {
-  if (!ceremony || ceremony.stage !== "turn" || !ceremony.walk) return;
-  const p = ceremony.player;
-  const d = distToPoint(p, "hat");
-  if (d !== null && d <= radiusM()) { ready(p, true); return; }   // ถึงหมวกแล้ว
-  // อ่านตำแหน่งไม่ได้ (d = null): ยังไม่ข้ามขั้นเดิน ให้รอจนกว่าจะอ่านได้ หรือหมดเวลาแล้วไปต่อท้ายคิว
-  send(p, "dorm:walk", { dist: d !== null && Number.isFinite(d) ? Math.round(d) : null, sec: Math.max(0, Math.ceil((ceremony.until - Date.now()) / 1000)) });
-}
-
-/** v0.3.12 Props แจ้งว่าพิธีจบ: "stand" = นั่งครบแล้ว ไปประกาศบ้าน · อื่นๆ = ไปต่อท้ายคิว */
-function propsEnded(p, why) {
-  if (!isCer(p) || !ceremony.props) return;
-  if (ceremony.announced) { clearCeremony(); finishTurn(p); return; }   // ประกาศไปแล้วตอนใส่หมวก
-  if (why === "stand") { ready(p, true); return; }
-  clearCeremony();
-  const s = sessions.get(sk(p));
-  if (online.has(p) && s) { s.phase = "queue"; queue.push(p); say(p, "คุณยังไม่ได้ไปถึงที่นั่งพิธี จึงไปต่อท้ายคิว"); }
-  pushQueue(); pump();
-}
-
-/** v0.3.36 สั่ง Props เลิกพิธีของคนนี้ (ลุกจากเก้าอี้ ถอดหมวก) · Props เก่าที่ยังไม่มีคำสั่งนี้ = ปล่อยให้หมดเวลาเอง */
-function propsStop(p) {
-  try { const api = Exports.get("Portkey_Props", "api"); if (api && typeof api.stopRite === "function") api.stopRite(p); } catch (e) { console.warn(`[${RES}] Props stopRite: ${e && e.message}`); }
-}
-
-/** v0.3.12 คืน API ของ Portkey_Props ถ้ามีจุดหมวกคัดสรรตั้งไว้ · ไม่มีคืน null */
-function propsHat() {
-  let api = null;
-  try { api = Exports.get("Portkey_Props", "api"); } catch { return null; }
-  if (!api || typeof api.startRite !== "function" || typeof api.hatRite !== "function") return null;
-  try { return api.hatRite() ? api : null; } catch { return null; }
-}
-
-function ready(p, arrived) {
-  if (!isCer(p) || ceremony.stage !== "turn") return;
-  if (ceremony.walk && !arrived) return;         // โหมดเดิน: ต้องถึงจุดหมวกจริง กดปุ่มข้ามไม่ได้
+/** กดปุ่ม "พร้อมแล้ว" (ตอนยังไม่ได้ตั้งเก้าอี้หมวก) */
+function ready(p) {
+  if (!isCer(p) || ceremony.stage !== "turn" || ceremony.chair || ceremony.warping) return;
   const s = sessions.get(sk(p));
   if (!s || !s.result) return;
-  clearTimeout(ceremony.timer);
-  if (ceremony.walk) send(p, "dorm:walk", { off: true });
-  const r = s.result;
-  if (!r.house && r.groupHouse) { r.house = r.groupHouse; r.tied = [r.groupHouse]; r.rule = "group"; }   // v0.3.35
-  if (!r.house) {   // v0.3.14 ถ้าเริ่มเทิร์นแบบ Props คำนวณไว้แล้ว ไม่คำนวณซ้ำ
-    const decided = decideHouse(r.scores, activeCounts());
-    r.house = decided.house; r.tied = decided.tied; r.rule = decided.rule;
-  }
-  if (!r.top) r.top = topTraits(r.traits);
-  s.phase = "speech";
-  ceremony.stage = "speech";
-  const who = nameOf(p);
-  // v0.3.15 ตัดคำพูดหมวกออก เหลือป้ายประกาศบ้านอย่างเดียว · ผู้เล่นที่กำลังถูกคัดเห็นแค่ว่าหมวกกำลังพิจารณา
-  send(p, "dorm:hat", { name: who, speech: "", mine: true });
-  ceremony.timer = setTimeout(() => announce(p), (Number(cfg.hatSpeechSec) || 7) * 1000);
+  decide(s.result);
+  hatSpeak(p, s.result, false);
 }
 
 function publishHouse(p, s) {
@@ -910,24 +964,6 @@ function finishTurn(p) {
   pushQueue();
   pump();
 }
-function announce(p) {
-  if (!isCer(p)) return;
-  const s = sessions.get(sk(p));
-  clearCeremony();
-  if (!s || !s.result || !s.result.house) { pushQueue(); pump(); return; }
-  publishHouse(p, s);
-  finishTurn(p);
-}
-/** v0.3.16 Props ใส่หมวกแล้ว (ยังนั่งอยู่) → ประกาศบ้านทันที ไม่รอให้ลุก */
-function propsHatOn(p, house) {
-  if (!isCer(p) || !ceremony.props || ceremony.announced) return;
-  const s = sessions.get(sk(p));
-  if (!s || !s.result || !s.result.house) return;
-  ceremony.announced = true;
-  send(p, "dorm:hat", { name: nameOf(p), speech: "", mine: true });
-  publishHouse(p, s);
-}
-
 // ---------------------------------------------------------------------
 // API ให้ resource อื่นถามผล (ไม่บังคับใช้): Exports.get("Portkey_Dormitory", "api")
 // ---------------------------------------------------------------------
@@ -979,8 +1015,6 @@ function resetRecord(key) {
   if (!r) return null;
   delete records[key];
   delete starterGiven[key]; saveStarter();   // v0.3.32 ล้างผล = นับเป็นคนไม่มีบ้านใหม่
-  // v0.3.44 ลบบ้านเก่าที่ Portkey_Props จดไว้ด้วย (กันชุดเด้งกลับเป็นบ้านเก่าตอน Props เริ่มใหม่)
-  try { const pa = Exports.get("Portkey_Props", "api"); if (pa && typeof pa.clearHouse === "function") pa.clearHouse(key); } catch (e) { console.warn(`[${RES}] Props clearHouse: ${e && e.message}`); }
   waiting.delete(key);
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
@@ -1209,7 +1243,7 @@ function outfitOnSorted(p, house) {
     playWarpFx(posOf(p), "robe");
     const { ids, given } = await wearSet(p, SCHOOL, true);
     const r = records[accKey(p)];
-    if (r && r.house === house) { r.gave = given; saveRecords(); }
+    if (r && r.house === house) { r.gave = [...new Set([...(r.gave || []), ...given])]; saveRecords(); }
     if (ids.length) say(p, `ได้รับชุดประจำบ้าน${HOUSE_TH[house]}แล้ว`);
   }));
 }
@@ -1357,7 +1391,7 @@ function outfitOnJoin(p) {
 // หน้า "คัดสรรบ้าน" ในเมนู ADMIN ของ sixski-admin (v1.9.1+)
 // สิทธิ์อยู่ที่ จัดการยศ > หัวข้อ "คัดสรรบ้าน" · Head ใช้ได้ทุกอย่าง
 // ---------------------------------------------------------------------
-const PERMS = [["view", "ดูผลคัดสรรและคิว"], ["setpoint", "กำหนดจุดลงทะเบียน / จุดหมวก"], ["open", "เปิดปิดรับลงทะเบียน"], ["reset", "ล้างผลคัดสรร"], ["outfit", "ตั้งชุดประจำบ้าน"]];
+const PERMS = [["view", "ดูผลคัดสรรและคิว"], ["setpoint", "กำหนดจุดลงทะเบียน / เก้าอี้หมวก / เสียงหมวก"], ["open", "เปิดปิดรับลงทะเบียน"], ["reset", "ล้างผลคัดสรร / ย้ายบ้าน"], ["outfit", "ตั้งชุดประจำบ้าน"]];
 let hostApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
@@ -1365,7 +1399,7 @@ const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 const hostLog = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
 const sidOf = (p) => { try { const h = host(); if (h && typeof h.sidOf === "function") return String(h.sidOf(p)); } catch { /* ไม่มี */ } return String(p.id); };
 const err = (m) => ({ error: m });
-const POINT_TH = { register: "จุดลงทะเบียน", hat: "จุดหมวกคัดสรร", start: "จุดเริ่มเดิน" };
+const POINT_TH = { register: "จุดลงทะเบียน", hat: "เก้าอี้หมวกคัดสรร", start: "จุดเริ่มเดิน" };
 
 function pageState(p) {
   const perms = {}; for (const [k] of PERMS) perms[k] = can(p, k);
@@ -1376,6 +1410,10 @@ function pageState(p) {
     points[k] = pt ? { set: true, x: Math.round(pt.x), y: Math.round(pt.y), z: Math.round(pt.z), area: pt.areaId || "", by: pt.by || "", dist: d === null ? null : (Number.isFinite(d) ? Math.round(d * 10) / 10 : -1) } : { set: false };
   }
   const out = { version: VERSION, perms, clock: fmtMin(min), open: isOpen(min), forceOpen: !!cfg.forceOpen, from: cfg.openFrom, to: cfg.openTo, command: cfg.command, points, radiusM: radiusM(), turnSec: Number(cfg.turnTimeoutSec) || 60, canRead: !!posOf(p), questions: BANK.categories.length };
+  out.chairOk = !!chairOf();
+  out.chairOld = !!pointOf("hat") && !out.chairOk;   // จุดจากรุ่นก่อน ต้องตั้งใหม่ 1 ครั้ง
+  out.sitSec = inRange(cfg.sitSec, 3, 120, 15);
+  if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 40), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
   if (perms.view || perms.reset) {
     const onlineKeys = new Map([...online].map((x) => [accKey(x), x]));
     out.counts = activeCounts();
@@ -1416,19 +1454,71 @@ function previewHouse(p, h) {
   if (!previewOrig.has(k)) { let cur = "Unaffiliated"; try { cur = String(p.house || "") || "Unaffiliated"; } catch { /* ไม่เป็นไร */ } previewOrig.set(k, cur); }
   try { p.house = NATIVE_HOUSE(h); } catch (e) { say(p, `เปลี่ยนสีบ้านชั่วคราวไม่ได้: ${errText(e)}`); }
 }
+const closeMenu = (a) => { try { a.emit("sixski:close", "{}"); } catch { /* ไม่เป็นไร */ } };
+
+// ---------------------------------------------------------------------
+// v0.5.0 🎯 จัดตำแหน่งเก้าอี้และหมวกด้วยเมาส์ (แอดมินนั่งเป็นแบบเอง) · เซิร์ฟบันทึกเฉพาะตอนกดบันทึก
+// ---------------------------------------------------------------------
+const tuning = new Map();                 // ผู้เล่น -> ตัวที่ sixski-admin ส่งมา
+const POSE_LIM = { x: 100, y: 100, z: 100, pitch: 180, yaw: 180, roll: 180 };
+function cleanPose(v) {
+  const o = {}; for (const [k, m] of Object.entries(POSE_LIM)) o[k] = Math.round(inRange(v && v[k], -m, m, 0) * 10) / 10;
+  o.scale = Math.round(inRange(v && v.scale, 0.3, 3, 1) * 100) / 100;
+  return o;
+}
+function tuneStart(p, a) {
+  const c = chairOf(); if (!c) return "ตั้งเก้าอี้หมวกก่อน แล้วค่อยจัดตำแหน่ง";
+  if (ceremony) return "มีคนอยู่ในพิธี รอให้จบก่อน";
+  if (tuning.size) return tunerOf(p) ? "กำลังจัดตำแหน่งอยู่" : "แอดมินอีกคนกำลังจัดตำแหน่งอยู่";
+  const s = sessions.get(sk(p));
+  if (s && s.phase !== "register" && s.phase !== "closed") return "คุณกำลังลงทะเบียนหรืออยู่ในคิว ออกก่อนแล้วค่อยจัด";
+  const at = posOf(p); if (!at) return "อ่านตำแหน่งของคุณไม่ได้ ลองขยับตัวแล้วกดใหม่";
+  if ((c.areaId && at.areaId && c.areaId !== at.areaId) || Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) > TRY_FAR_M * 100) return `ต้องยืนห่างเก้าอี้ไม่เกิน ${TRY_FAR_M} ม.`;
+  tuning.set(p, a);
+  try { host() && host().hold(a); } catch { /* ไม่เป็นไร */ }
+  send(p, "dorm:tune", { chair: { x: c.x, y: c.y, z: c.z, yaw: c.yaw }, hat: cleanPose(cfg.hatPose), turn: Number(cfg.hatTurn) || 0, hatPath: rite.HAT_PATH, hatKey: rite.HAT_KEY });
+  return "";
+}
+const tunerOf = (p) => [...tuning.keys()].find((k) => same(k, p)) || null;
+function tuneEnd(p, back) {
+  const a = tuning.get(p); tuning.delete(p);
+  send(p, "dorm:tuneOff", {});
+  try { host() && host().release(a, back ? PAGE_ID : ""); } catch { /* ไม่เป็นไร */ }
+  pump();
+}
+function tuneSave(q, d) {
+  const p = tunerOf(q); if (!p) return;
+  if (!can(tuning.get(p), "setpoint")) { tuneEnd(p, true); return; }
+  const c = chairOf(), n = d.chair || {};
+  const near = c && [n.x, n.y, n.z, n.yaw].every((v) => typeof v === "number" && Number.isFinite(v)) && Math.hypot(n.x - c.x, n.y - c.y, n.z - c.z) <= 1000;
+  if (!near) { say(p, "บันทึกไม่ได้: เก้าอี้ถูกย้ายไกลเกิน 10 ม. ให้ไปยืนที่ใหม่แล้วกดตั้งตรงนี้แทน"); return; }
+  cfg.points = { ...cfg.points, hat: { ...c, x: n.x, y: n.y, z: n.z, yaw: Math.round(n.yaw * 10) / 10, by: nameOf(p), at: Date.now() } };
+  cfg.hatPose = cleanPose(d.hat);
+  cfg.hatTurn = [0, 90, 180, 270].includes(Number(d.turn)) ? Number(d.turn) : 0;
+  say(p, saveConfig() ? "บันทึกตำแหน่งเก้าอี้และหมวกแล้ว" : "บันทึกไม่ได้ ดู console เซิร์ฟ");
+  hostLog("dormPoint", tuning.get(p), POINT_TH.hat, { tune: true });
+  tuneEnd(p, true);
+}
+/** ย้ายบ้าน: เปลี่ยนในผลคัดสรร ในเกม และชุด (คนออฟไลน์ บ้านในเกมปรับให้ตอนเข้าเกม) */
+function moveHouse(key, to) {
+  records[key].house = to;
+  records[key].rule = "moved";
+  saveRecords();
+  const t = [...online].find((x) => accKey(x) === key);
+  if (!t) return;
+  houseSet(t, to, "Dormitory: แอดมินย้ายบ้าน").finally(() => outfitOnSorted(t, to));
+  for (const [name, fn] of sortedListeners) { try { fn(t, to); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
+  say(t, `แอดมินย้ายคุณไปอยู่บ้าน${HOUSE_TH[to]}แล้ว`);
+}
 const ADMIN = {
   setPoint(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
     const which = String(d.which || ""); if (!POINT_TH[which]) return err("ไม่รู้จักจุดนี้");
     const at = posOf(a); if (!at) return err("อ่านตำแหน่งของคุณไม่ได้ ลองขยับตัวแล้วกดใหม่");
-    cfg.points = { ...cfg.points, [which]: { x: at.x, y: at.y, z: at.z, areaId: at.areaId, by: nameOf(a), at: Date.now() } };
+    cfg.points = { ...cfg.points, [which]: { x: at.x, y: at.y, z: at.z, ...(which === "hat" ? { yaw: Math.round(at.yaw * 10) / 10 } : {}), areaId: at.areaId, by: nameOf(a), at: Date.now() } };
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormPoint", a, POINT_TH[which], { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z) });
-    // v0.3.0 จุดเริ่มเดินอยู่ในระยะของจุดหมวก = วาร์ปมาแล้วหมวกเริ่มพูดทันที ไม่ได้เดิน
-    const st = pointOf("start"), hat = pointOf("hat");
-    if (st && hat && (which === "start" || which === "hat") && Math.hypot(st.x - hat.x, st.y - hat.y, st.z - hat.z) / 100 <= radiusM()) {
-      return `ตั้ง${POINT_TH[which]}แล้ว แต่จุดเริ่มเดินอยู่ใกล้จุดหมวกไม่เกิน ${radiusM()} ม. ผู้เล่นจะไม่ได้เดิน หมวกจะเริ่มพูดทันที`;
-    }
+    if (which === "hat") return "ตั้งเก้าอี้หมวกแล้ว นั่งหันหน้าไปทางเดียวกับที่คุณหันอยู่ กด 🧪 ลอง เพื่อดู";
     return `ตั้ง${POINT_TH[which]}ไว้ตรงที่คุณยืนแล้ว`;
   },
   clearPoint(a, d) {
@@ -1438,7 +1528,7 @@ const ADMIN = {
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormPoint", a, POINT_TH[which], { cleared: true });
     if (which === "start") return `ลบ${POINT_TH[which]}แล้ว ถึงคิวแล้วผู้เล่นเดินจากที่ที่ยืนอยู่`;
-    return which === "register" ? `ลบ${POINT_TH[which]}แล้ว ผู้เล่นพิมพ์ /${cfg.command} ได้ทุกที่` : `ลบ${POINT_TH[which]}แล้ว ผู้เล่นกดปุ่ม "พร้อมแล้ว" แทนการเดินไปที่หมวก`;
+    return which === "register" ? `ลบ${POINT_TH[which]}แล้ว ผู้เล่นพิมพ์ /${cfg.command} ได้ทุกที่` : `ลบ${POINT_TH[which]}แล้ว ผู้เล่นกดปุ่ม "พร้อมแล้ว" แทนการเดินไปนั่ง`;
   },
   radius(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
@@ -1452,7 +1542,76 @@ const ADMIN = {
     const n = Number(d.sec); if (!Number.isFinite(n) || n < 10 || n > 600) return err("เวลาต้องเป็น 10 ถึง 600 วินาที");
     cfg.turnTimeoutSec = Math.round(n);
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
-    return `เวลาเดินไปถึงหมวก = ${cfg.turnTimeoutSec} วินาที (มีผลกับคิวถัดไป)`;
+    return `เวลาให้กด "พร้อมแล้ว" = ${cfg.turnTimeoutSec} วินาที (มีผลกับคิวถัดไป)`;
+  },
+  // v0.5.0 เก้าอี้หมวก
+  sitSec(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
+    const n = Number(d.sec); if (!Number.isFinite(n) || n < 3 || n > 120) return err("เวลานั่งต้องเป็น 3 ถึง 120 วินาที");
+    cfg.sitSec = Math.round(n);
+    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+    return `นั่งเก้าอี้หมวกอย่างน้อย ${cfg.sitSec} วินาที`;
+  },
+  tryRite(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ลองพิธี");
+    const me = selfOf(a);
+    if (tunerOf(me)) return err("ออกจากโหมดจัดตำแหน่งก่อน");
+    const why = tryRite(me, d); if (why) return err(why);
+    closeMenu(a);
+    return null;
+  },
+  tune(a) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
+    const why = tuneStart(selfOf(a), a); return why ? err(why) : null;
+  },
+  // v0.5.0 เสียงหมวก
+  voicePut(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ตั้งเสียงหมวก");
+    const slot = String(d.slot || "") || voice.slotOfFile(d.name);
+    if (!slot) return err(`${String(d.name || "ไฟล์นี้").slice(0, 60)}: ชื่อไม่ตรงช่องไหน กดอัปโหลดที่ช่องนั้นแทน`);
+    const why = voice.put(slot, d.b64); if (why) return err(`${String(d.name || slot).slice(0, 60)}: ${why}`);
+    hostLog("dormVoice", a, slot, { put: true });
+    return d.quiet ? null : "บันทึกเสียงแล้ว";
+  },
+  voiceDel(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ตั้งเสียงหมวก");
+    const why = voice.remove(String(d.slot || "")); if (why) return err(why);
+    hostLog("dormVoice", a, String(d.slot), { del: true });
+    return "ลบเสียงแล้ว";
+  },
+  voiceLoad(a) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ตั้งเสียงหมวก");
+    const r = voice.load();
+    return r.bad.length ? err(`โหลดได้ ${r.ok} จาก ${voice.total} เสียง · ใช้ไม่ได้: ${r.bad.slice(0, 3).join(" / ")}${r.bad.length > 3 ? ` และอีก ${r.bad.length - 3} ไฟล์` : ""}`) : `โหลดเสียงแล้ว ${r.ok} จาก ${voice.total} เสียง`;
+  },
+  voicePlay(a, d) {   // slot = ฟังช่องเดียว · ไม่มี slot = ฟังทั้งประโยค
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ตั้งเสียงหมวก");
+    const me = selfOf(a);
+    if (d.slot) { const one = voice.one(String(d.slot)); if (!one) return err("ช่องนี้ยังไม่มีเสียง"); voicePlay(me, one, { cut: true }); return null; }
+    const r = sample(d), segs = voice.sentence(r), sh = voice.shout(r.house), full = voice.ready(segs);
+    if (!full || !sh) { const have = new Set(voice.state().filter((x) => x.sec).map((x) => x.id)); const miss = [...new Set(segs.filter((x) => !have.has(x.slot)).map((x) => x.text))]; if (!sh) miss.push(`${HOUSE_TH[r.house]}! (ประกาศ)`); return err(`ยังขาดเสียง: ${miss.join(", ")}`); }
+    voicePlay(me, [...full, ...sh], { cut: true });
+    return null;
+  },
+  voiceSet(a, d) {
+    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ตั้งเสียงหมวก");
+    const lim = { volume: [0, 100], gapMs: [0, 2000], shoutM: [5, 200] }[d.k], n = Number(d.v);
+    if (!lim) return err("ไม่รู้จักค่านี้");
+    if (!Number.isFinite(n) || n < lim[0] || n > lim[1]) return err(`ต้องเป็นตัวเลข ${lim[0]} ถึง ${lim[1]}`);
+    cfg.voice = { ...cfg.voice, [d.k]: Math.round(n) };
+    return saveConfig() ? "บันทึกแล้ว" : err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+  },
+  // v0.5.0 ย้ายบ้าน (เดิมอยู่ในเมนูพร็อพ)
+  move(a, d) {
+    if (!can(a, "reset")) return err("คุณไม่มีสิทธิ์ย้ายบ้าน");
+    const key = String(d.key || ""), to = String(d.house || ""), r = records[key];
+    if (!r) return err("ไม่พบผลคัดสรรของคนนี้");
+    if (!HOUSES.includes(to)) return err("ไม่รู้จักบ้านนี้");
+    if (r.house === to) return err(`${r.name} อยู่บ้าน${HOUSE_TH[to]}อยู่แล้ว`);
+    const from = r.house;
+    moveHouse(key, to);
+    hostLog("dormMove", a, String(r.name || ""), { from, to });
+    return `ย้าย ${r.name} จาก${HOUSE_TH[from] || from}ไป${HOUSE_TH[to]}แล้ว`;
   },
   forceOpen(a, d) {
     if (!can(a, "open")) return err("คุณไม่มีสิทธิ์เปิดปิดรับลงทะเบียน");
@@ -1654,8 +1813,12 @@ Events.onClient("dorm:fitNote", (p, raw) => { if (can(p, "outfit")) say(p, Strin
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
 Events.onClient("dorm:leave", (p) => { if (!leaveQueue(p, false)) say(p, "คุณไม่ได้อยู่ในคิว หรือหมวกกำลังพิจารณาอยู่ ออกตอนนี้ไม่ได้"); });   // v0.3.32
-// ผู้เล่นนั่งที่เก้าอี้หมวกแล้ว (client เรียกหลัง anchor สำเร็จ) = ถึงหมวก
-Events.onClient("dorm:seated", (p) => { if (isCer(p) && ceremony.stage === "turn" && ceremony.walk) ready(p, true); });
+// v0.5.0 นั่งเก้าอี้หมวกแล้ว / เดินไปเก้าอี้จบ
+Events.onClient("dorm:seated", (p) => rite.seated(p));
+Events.on("playerMoveEnded", (p, owner, reason) => rite.moveEnded(p, owner, reason));
+Events.onClient("dorm:noAudio", (p) => { if (can(p, "setpoint")) say(p, "เกมในเครื่องคุณเล่นไฟล์เสียงหมวกไม่ได้ (.mp3) ตัวหนังสือยังขึ้นตามปกติ"); });
+Events.onClient("dorm:tuneSave", (p, raw) => tuneSave(p, parse(raw)));
+Events.onClient("dorm:tuneCancel", (q) => { const p = tunerOf(q); if (p) tuneEnd(p, true); });
 Events.onClient("dorm:cancel", (p) => {
   const s = sessions.get(sk(p));
   if (s && (s.phase === "register" || s.phase === "closed")) sessions.delete(sk(p));
@@ -1686,10 +1849,10 @@ Events.on("chatCommand", (player, message, command) => {
   if (house) why.push(`มีบ้านแล้ว (${HOUSE_TH[house] || house}) ต้องรีเซ็ตในหน้าแอดมินก่อน`);
   if (s && !(s.phase === "register" || s.phase === "closed")) why.push(`สถานะ ${s.phase} ยังไม่จบ`);
   if (BANK.categories.length === 0) why.push("ยังไม่มีคำถาม");
-  // v0.4.2 บอกว่าถึงคิวแล้วตัวละครจะไปเก้าอี้แบบไหน และครั้งล่าสุดเดินถึงไหม
-  const pr = propsHat();
-  say(player, `เก้าอี้หมวก: ${pr ? "เดินไปนั่งเอง" : pointOf("hat") ? "วาร์ปไปนั่ง ไม่เดิน (ยังไม่ได้ตั้งจุดพิธีหมวกคัดสรรในเมนูพร็อพ)" : "ยังไม่ได้ตั้ง"}`);
-  let w = null; try { w = pr && typeof pr.lastRiteWalk === "function" ? pr.lastRiteWalk() : null; } catch { /* Props รุ่นเก่า */ }
+  // v0.5.0 เก้าอี้หมวกและเสียงหมวก
+  say(player, `เก้าอี้หมวก: ${chairOf() ? "เดินไปนั่งเอง" : pointOf("hat") ? "ต้องตั้งใหม่ 1 ครั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)" : "ยังไม่ได้ตั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)"}`);
+  say(player, `เสียงหมวก: มี ${voice.count()} จาก ${voice.total} เสียง${voice.count() < voice.total ? " · ประโยคที่เสียงขาดจะขึ้นเป็นตัวหนังสืออย่างเดียว" : ""}`);
+  const w = rite.last();
   if (w) say(player, `เดินครั้งล่าสุด: ${w.name} ${w.warped ? "เดินไม่ถึง จึงวาร์ปไปให้" : "เดินถึงเก้าอี้"} · สั่งเดิน ${w.tries} ครั้ง${w.warped || w.tries > 1 ? ` · เหตุ ${WALK_TH[w.why] || w.why}` : ""}`);
   say(player, `ป้าย F: ${c.show ? "แสดงอยู่" : "ซ่อนอยู่"}${why.length ? " · เพราะ " + why.join(", ") : ""}`);
 });
@@ -1753,11 +1916,12 @@ Events.on("playerDisconnect", (p) => {
   if (qi >= 0) queue.splice(qi, 1);
   const inCeremony = isCer(p);
   // หลุดระหว่างรอคิว/ถึงคิว: เก็บคะแนนไว้ตามเวลาผ่อนผัน · หลุดระหว่างทำแบบทดสอบ: เริ่มใหม่ตั้งแต่ข้อแรก
-  if (s && s.result && (qi >= 0 || inCeremony)) {
+  if (s && s.result && (qi >= 0 || (inCeremony && !ceremony.announced))) {
     const { house, tied, rule, top, ...keep } = s.result;   // groupHouse อยู่ใน keep (v0.3.35 กลุ่มยังไปบ้านเดิม)
     waiting.set(accKey(p), { result: keep, until: Date.now() + (Number(cfg.rejoinGraceSec) || 120) * 1000 });
   }
   if (inCeremony) clearCeremony();
+  if (tunerOf(p)) tuneEnd(tunerOf(p), false);
   pushQueue();
   pump();
 });
@@ -1796,12 +1960,13 @@ Events.on("consoleCommand", (cmd, args) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, walkTimer = null, confTimer = null, tagTimer = null, ghostTimer = null;
+let started = false, confTimer = null, tagTimer = null, ghostTimer = null;
 function startUp() {
   if (started) return;
   started = true;
   loadConfig();
   const ok = loadBank();
+  voice.load();
   // v0.3.0 คนที่ออนไลน์อยู่ตอนเปิด resource (เช่นหลัง restart) ให้นับว่าออนไลน์เลย ไม่ต้องรอเข้าเกมใหม่
   try { for (const p of PlayerManager.getAll()) online.add(p); } catch { /* ไม่มีรายชื่อ */ }
   // v0.3.33 restart ระหว่างมีคนลองชุดอยู่: คืนชุดเดิมให้ (เครื่องผู้เล่นออกจากโหมดลองชุดเองตอน resource หยุด)
@@ -1809,7 +1974,6 @@ function startUp() {
   confTimer = setInterval(() => { try { syncConf(); } catch (e) { console.warn(`[${RES}] conf: ${e && e.message}`); } }, 1000);
   tagTimer = setInterval(() => { try { syncTags(); } catch (e) { console.warn(`[${RES}] tags: ${e && e.message}`); } }, 50);   // v0.3.35 เดิม 100 (0.3.22 เดิม 200)
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
-  walkTimer = setInterval(() => { try { sendWalk(); } catch (e) { console.warn(`[${RES}] walk: ${e && e.message}`); } }, 1000);
   ghostTimer = setInterval(() => { try { sweepGhosts(); } catch (e) { console.warn(`[${RES}] ghosts: ${e && e.message}`); } }, 3000);   // v0.3.36
   console.log(`[${RES}] v${VERSION} ready: คำถาม ${ok ? BANK.categories.reduce((n, c) => n + c.questions.length, 0) : 0} ข้อ ${BANK.categories.length} หมวด · เปิดรับ ${cfg.openFrom}-${cfg.openTo} ในเกม · เวลาในเกมตอนนี้ ${fmtMin(gameMinutes())} · กด F ที่จุดลงทะเบียน หรือพิมพ์ /${cfg.command} (data: ${DATA_DIR})`);
 }
@@ -1822,7 +1986,7 @@ setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearCeremony();
-  if (walkTimer) { clearInterval(walkTimer); walkTimer = null; }
+  for (const p of [...tuning.keys()]) tuneEnd(p, false);
   if (confTimer) { clearInterval(confTimer); confTimer = null; }
   if (tagTimer) { clearInterval(tagTimer); tagTimer = null; }
   if (ghostTimer) { clearInterval(ghostTimer); ghostTimer = null; }
@@ -1835,5 +1999,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { api, _slotOf: (id) => slotOf(id), testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, api, ADMIN, pageState, sendWalk, distToPoint, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { api, _slotOf: (id) => slotOf(id), testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, ADMIN, pageState, distToPoint, startTurn, tryRite, sample, _voice: () => voice, _rite: () => rite, _tuning: () => tuning, _cfg: () => cfg, _bank: () => BANK };
 }
