@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1412,6 +1412,12 @@ const MENU_ACTIONS = {
     notify(player, "บันทึกแล้ว");
     const cfg = h.getConfig();
     for (const p of allPlayers()) if (can(p, "needsCfg")) sendData(p, "hudCfg", { available: true, cfg });
+  }],
+  // v1.17.0 ปุ่ม "ฟัง" เสียงเจ็บ: HUD เล่นให้แอดมินที่กดได้ยินคนเดียว
+  hdSound: [false, (player, d) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const h = hudApi();
+    if (!h || typeof h.previewSound !== "function" || !h.previewSound(player, String(d.set || ""))) notify(player, "เล่นเสียงไม่ได้ ต้องใช้ sixski-hud v3.1.0 ขึ้นไป", false);
   }],
   // v1.11.5 📈 ตารางเลือด / มานาตามเลเวล (sixski-dungeon 1.7.0)
   lvtGet: [false, (player) => {

@@ -9,7 +9,7 @@ const shot = process.argv[2];
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
   const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -138,12 +138,45 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     const txt = () => page.$eval("#sxstatus", (e) => (getComputedStyle(e).display === "none" ? "" : e.textContent));
     assert.strictEqual(await txt(), "", "hidden when fine");
     await emit("v:state", { ...base, starve: "food" });
+    assert.strictEqual(await txt(), "", "v3.1.0 hidden by default, the sound replaces it");
+    await emit("v:conf", { version: "3.1.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { banner: true, on: false } });
+    await emit("v:state", { ...base, starve: "food" });
     assert.ok((await txt()).includes("หิว"), await txt());
     await emit("v:state", { ...base, hidden: true, down: 125 });
     assert.ok((await txt()).includes("ฟื้นในอีก 2:05"), await txt());
     if (shot) await page.screenshot({ path: shot.replace(/\.png$/, "-down.png") });
     await emit("v:state", { ...base, needs: { food: 88, water: 30 } });
     assert.strictEqual(await txt(), "");
+  });
+  await check("v3.1.0 hurt sound: repeats while food or water is 0, by gender, stops after eating or when down", async () => {
+    const base = { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, exp: { lv: 4, cur: 391, max: 1000 }, hidden: true };
+    const hurt = (x) => ({ version: "3.1.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { banner: false, on: true, set: "auto", sec: 2, vol: 60, red: true, ...x } });
+    const played = async () => (await sent()).filter((s) => s[0] === "v:sound").map((s) => s[1]);
+    await emit("v:conf", hurt());
+    await emit("v:state", { ...base, needs: { food: 88, water: 30 }, g: "F" });
+    await page.waitForTimeout(300); assert.strictEqual((await played()).length, 0, "quiet when fine");
+    await emit("v:state", { ...base, needs: { food: 0, water: 30 }, starve: "food", g: "F" });
+    await page.waitForTimeout(4600);
+    let p = await played();
+    assert.strictEqual(p.length, 3, JSON.stringify(p));
+    assert.ok(p.every((x) => x.ok && /^female-[123]$/.test(x.file)) && p[0].file !== p[1].file && p[1].file !== p[2].file, JSON.stringify(p));
+    await emit("v:state", { ...base, needs: { food: 40, water: 30 }, starve: "food", g: "F" });
+    await page.waitForTimeout(2300); assert.strictEqual((await played()).length, 3, "quiet right after eating");
+    await emit("v:state", { ...base, needs: { food: 0, water: 30 }, starve: "food", down: 60, g: "F" });
+    await page.waitForTimeout(300); assert.strictEqual((await played()).length, 3, "quiet when unconscious");
+    await emit("v:conf", hurt({ on: false }));
+    await emit("v:state", { ...base, needs: { food: 0, water: 30 }, starve: "food", g: "M" });
+    await page.waitForTimeout(300); assert.strictEqual((await played()).length, 3, "quiet when switched off");
+  });
+  await check("v3.1.0 preview plays every set (all files exist)", async () => {
+    await page.evaluate(() => { window.__sent.length = 0; });
+    await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, needs: { food: 88, water: 30 }, g: "M" });
+    for (const set of ["auto", "male", "male", "male", "male", "female", "female", "male-soft", "female-soft", "male-long", "heart"]) { await emit("v:sound", { set }); await page.waitForTimeout(150); }
+    const p = (await sent()).filter((s) => s[0] === "v:sound").map((s) => s[1]);
+    assert.ok(p.length === 11 && p.every((x) => x.ok) && /^male-\d$/.test(p[0].file), JSON.stringify(p));
+    for (const f of ["male-1", "male-2", "male-3", "male-4", "male-5", "female-1", "female-2", "female-3"]) assert.ok(require("fs").statSync(path.join(__dirname, "..", "ui", "sounds", f + ".mp3")).size > 1000);
+    await emit("v:conf", { version: "2.2.5", hud: { pos: "bc", scale: 100, showId: true } });
+    await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
   });
   await check("default position (no admin setting) is bottom-left", async () => {
     await emit("v:conf", { version: "2.2.5", hud: { scale: 100, showId: true, pos: "bl" } });

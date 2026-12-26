@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.0.1 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.1.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.0.1");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.1.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -1093,6 +1093,34 @@ test("v3.0.0 /hudsetdefault on one look keeps the admin layout of the other look
   assert.strictEqual(w.api().setConfig({ defLayoutFrom: "me" }, p).ok, true);
   const d = w.api().getConfig().defLayout.looks;
   assert.deepStrictEqual([d.cloth.pos.hp.x, d.flame.pos.hp.x], [0.1, 0.2]);
+});
+
+test("v3.1.0 hurt sound: defaults, cleaning, sent to players, gender in state", () => {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ hudV: 3, costV: 1, starve: { foodPct: 4 } })); // ไฟล์ตั้งค่าเดิมก่อน 3.1.0
+  const w = starveWorld(dir, { food: 0, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Luna", { gender: "female" }));
+  const q = w.addPlayer(bodyPlayer(2, "acc2", "Ron", { gender: "male" }));
+  w.api().setConfig({});
+  assert.deepStrictEqual(p.last("sxhud:conf").hurt, { banner: false, on: true, set: "auto", sec: 5, vol: 60, red: false });
+  seconds(w, 10);
+  assert.deepStrictEqual([p.last("sxhud:state").g, q.last("sxhud:state").g, p.last("sxhud:state").starve], ["F", "M", "food"]);
+  w.api().setConfig({ starve: { sndSet: "../x", sndSec: 0, sndVol: 900, sndRed: "yes" } });
+  const c = w.api().getConfig().starve;
+  assert.deepStrictEqual([c.sndSet, c.sndSec, c.sndVol, c.sndRed, c.foodPct], ["auto", 2, 100, false, 4]);
+  w.api().setConfig({ starve: { sndSet: "heart", sndSec: 8, banner: true } });
+  assert.deepStrictEqual([q.last("sxhud:conf").hurt.set, q.last("sxhud:conf").hurt.sec, q.last("sxhud:conf").hurt.banner], ["heart", 8, true]);
+  assert.strictEqual(starveWorld(dir, { food: 1, water: 1 }).api().getConfig().starve.sndSet, "heart", "kept after restart");
+  w.command(p, "checkhud");
+  assert.ok(p.chat.some((l) => /Hurt sound: ON \(heart\) every 8s, volume 100%.*female.*banner ON/.test(l)), p.chat.join("|"));
+});
+test("v3.1.0 previewSound reaches only the admin who pressed, unknown set refused", () => {
+  const w = starveWorld(tmp(), { food: 50, water: 50 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Ron")), q = w.addPlayer(bodyPlayer(2, "acc2", "Luna"));
+  assert.strictEqual(w.api().previewSound(p, "male-soft"), true);
+  assert.deepStrictEqual(p.last("sxhud:sound"), { set: "male-soft" });
+  assert.ok(!q.last("sxhud:sound"));
+  assert.strictEqual(w.api().previewSound(p, "nope"), false);
 });
 
 for (const [name, fn] of tests) {

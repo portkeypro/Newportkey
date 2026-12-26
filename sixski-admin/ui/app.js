@@ -844,7 +844,9 @@ $("content").addEventListener("click", (e) => {
   if (d.secw) return emit("secWatch", { patch: { on: !el.classList.contains("on") } });
   if (d.sec) return secPick(d.sec);
   if (d.hdlook) { if (S.hudCfg && S.hudCfg.cfg && S.hudCfg.cfg.hud.look === d.hdlook) return; return emit("hdSet", { patch: { hud: { look: d.hdlook } }, what: `แบบ UI: ${HUD_LOOKS[d.hdlook][0]}` }); }
-  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : d.hdsw === "deathDown" ? { starve: { deathDown: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", deathDown: "ตายทุกแบบแล้วล้มรอ", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", sway: "หลอดและโลโก้พลิ้วไหว", showLabel: "ชื่อเหนือหลอด", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
+  if (d.hsplay) return emit("hdSound", { set: d.hsplay });
+  if (d.hsset) { const t = S.hudCfg && S.hudCfg.cfg && S.hudCfg.cfg.starve; if (t && t.sndSet === d.hsset) return; return emit("hdSet", { patch: { starve: { sndSet: d.hsset } }, what: `เสียงเจ็บ: ${HURT_SETS[d.hsset][0]}` }); }
+  if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : ["deathDown", "snd", "sndRed", "banner"].includes(d.hdsw) ? { starve: { [d.hdsw]: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", deathDown: "ตายทุกแบบแล้วล้มรอ", snd: "เสียงเจ็บตอนหิว/กระหาย", sndRed: "ขอบจอแดงวาบ", banner: "ป้ายเตือนหิว/กระหาย", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", sway: "หลอดและโลโก้พลิ้วไหว", showLabel: "ชื่อเหนือหลอด", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
   if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: d.ndsw === "freeConsume" ? "กินฟรีด้วยคำสั่ง" : "หยุดลดตอนออฟไลน์" });
@@ -906,6 +908,12 @@ $("content").addEventListener("input", (e) => { if (e.target.dataset && e.target
 $("content").addEventListener("change", (e) => {
   const k = e.target.dataset && e.target.dataset.hdrange; if (!k) return;
   emit("hdSet", { patch: { hud: { [k]: Number(e.target.value) } }, what: `${k === "swayAmp" ? "ความแรงของความพลิ้ว" : "ความเร็วของความพลิ้ว"} ${e.target.value}%` });
+});
+// v1.17.0 แถบความถี่ / ความดังของเสียงเจ็บ
+$("content").addEventListener("input", (e) => { const k = e.target.dataset && e.target.dataset.hsrange; if (k) e.target.nextElementSibling.textContent = `${e.target.value}${HURT_RANGE[k][1]}`; });
+$("content").addEventListener("change", (e) => {
+  const k = e.target.dataset && e.target.dataset.hsrange; if (!k) return;
+  emit("hdSet", { patch: { starve: { [k]: Number(e.target.value) } }, what: `${HURT_RANGE[k][0]} ${e.target.value}${HURT_RANGE[k][1]}` });
 });
 // v1.11.5 ช่องในตารางเลือด / มานา: พิมพ์แล้วกด Enter หรือคลิกที่อื่น = บันทึก · ลบให้ว่าง = กลับไปไล่ระดับ
 $("content").addEventListener("change", (e) => { const el = e.target; if (el && el.dataset && el.dataset.lvcell) lvtCell(el); });
@@ -976,6 +984,20 @@ function hudLookRows(u) {
     slide("swayAmp", "💪", "ความแรง"), slide("swaySpeed", "⏱", "ความเร็ว"),
     row("", `<span class="ic">🔤</span>`, "แสดงชื่อเหนือหลอด", "", sw(u.showLabel, 'data-hdsw="showLabel"'), false)];
 }
+// v1.17.0 เสียงเจ็บตอนหิว / กระหาย (sixski-hud 3.1.0)
+const HURT_SETS = { auto: ["ตามเพศตัวละคร", "ชายใช้ชุดชายเจ็บ หญิงใช้ชุดหญิงเจ็บ"], male: ["ชายเจ็บ", "สลับ 5 เสียง"], female: ["หญิงเจ็บ", "สลับ 3 เสียง"], "male-soft": ["ชายเบา", "เสียงสั้น 1 เสียง"], "female-soft": ["หญิงเบา", "เสียงสั้น 1 เสียง"], "male-long": ["ชายร้องยาว", "1 เสียง"], heart: ["หัวใจเต้น", "ไม่ใช่เสียงคน"] };
+const HURT_RANGE = { sndSec: ["เสียงดังทุกๆ", " วินาที"], sndVol: ["ความดังเสียงเจ็บ", "%"] };
+function hurtRows(t) {
+  const head = `<div class="sec h">🔊 เสียงเจ็บตอนหิว / กระหาย</div>`;
+  if (!t || !("sndSet" in t)) return [head, row("", `<span class="ic">⚠️</span>`, "ต้องใช้ sixski-hud v3.1.0 ขึ้นไป", "อัปเดตแล้ว restart sixski-hud", "", false)];
+  const slide = (k, ic, lo, hi, step) => row("", `<span class="ic">${ic}</span>`, HURT_RANGE[k][0], "", `<input type="range" class="hdr" id="hs-${k}" data-hsrange="${k}" data-keep="no" aria-label="${HURT_RANGE[k][0]}" min="${lo}" max="${hi}" step="${step}" value="${t[k]}" ${t.snd ? "" : "disabled"}><span class="v hdrv hsv">${t[k]}${HURT_RANGE[k][1]}</span>`, false);
+  return [head, `<div class="sec">อาหารหรือน้ำหมดจนเลือดลด = ได้ยินเสียงเจ็บ (ได้ยินเฉพาะคนที่หิว) · กินหรือดื่มแล้วเงียบ</div>`,
+    row("", `<span class="ic">🔊</span>`, "เปิดเสียงเจ็บ", t.on ? "" : "ระบบหิว/กระหายแล้วเลือดลดปิดอยู่ เสียงจึงไม่ดัง", sw(t.snd, 'data-hdsw="snd"'), false),
+    `<div class="hss">${Object.entries(HURT_SETS).map(([k, [name, sub]]) => `<div class="hs${t.sndSet === k ? " on" : ""}"><button class="hsp" data-hsplay="${k}" aria-label="ฟัง ${name}">▶ ฟัง</button><button class="hsc" data-hsset="${k}" aria-pressed="${t.sndSet === k}"><b>${name}</b><small>${sub}</small><i>${t.sndSet === k ? "ใช้อยู่" : "เลือก"}</i></button></div>`).join("")}</div>`,
+    slide("sndSec", "⏱", 2, 30, 1), slide("sndVol", "🎚", 5, 100, 5),
+    row("", `<span class="ic">🟥</span>`, "ขอบจอแดงวาบพร้อมเสียง", "ช่วยคนที่ปิดเสียงเกม", sw(t.sndRed, 'data-hdsw="sndRed"'), false),
+    row("", `<span class="ic">🪧</span>`, "ป้ายเตือนหิว / กระหายบนจอ", "ปิด = ซ่อนป้าย ใช้เสียงแทน · ป้ายนับเวลาตอนหมดสติยังขึ้นเสมอ", sw(t.banner, 'data-hdsw="banner"'), false)];
+}
 function renderHudCfg() {
   const h = S.hudCfg;
   if (!h) return `<div class="empty">กำลังโหลด…</div>`;
@@ -998,6 +1020,7 @@ function renderHudCfg() {
     row('data-hd="unblockAt"', `<span class="ic">🔓</span>`, "ร่ายได้อีกครั้งเมื่อฟื้นถึง", "", `<span class="v">${m.unblockAt}</span><span class="ch">›</span>`),
     ...regenRows(h.cfg.regen),
     ...starveRows(h.cfg.starve),
+    ...hurtRows(h.cfg.starve),
     ...hudLookRows(u),
     `<div class="sec h">🖥 HUD บนจอผู้เล่น</div><div class="sec">ID · เลือด · มานา · อาหาร · น้ำ · พื้นหลังใส · ผู้เล่นกด H ซ่อน/แสดง</div>`,
     row('data-hd="pos"', `<span class="ic">📐</span>`, "ตำแหน่ง", u.pos === "custom" ? `x ${u.x}% · y ${u.y}% ของจอ` : "ทุกคนเห็นตรงเดียวกัน", `<span class="v">${posTxt}</span><span class="ch">›</span>`),
@@ -1087,7 +1110,7 @@ function starveRows(t) {
   return [`<div class="sec h">🍞 หิว / กระหาย · 💀 ตาย</div><div class="sec">อาหารหรือน้ำหมด = เลือดลด · เลือดหมดหรือตาย = ล้มลงรอ แล้วฟื้นที่โรงพยาบาล</div>`,
     row("", `<span class="ic">🩸</span>`, "หิว/กระหายแล้วเลือดลด", "ปิด = อาหาร/น้ำหมดไม่มีผลกับเลือด", sw(t.on, 'data-hdsw="starveOn"'), false),
     "deathDown" in t ? row("", `<span class="ic">💀</span>`, "ตายทุกแบบแล้วล้มรอ", "มอน สัตว์ PvP ตกที่สูง · นอนตรงที่ตายตามเวลา ล้มลงนาน แล้วฟื้นที่โรงพยาบาล · ปิด = เกิดใหม่แบบเกม", sw(t.deathDown, 'data-hdsw="deathDown"'), false) : row("", `<span class="ic">💀</span>`, "ตายทุกแบบแล้วล้มรอ", "ต้องใช้ sixski-hud v2.9.0 ขึ้นไป", "", false),
-    "chat" in t ? row("", `<span class="ic">💬</span>`, "แจ้งเตือนในแชท", "ข้อความ [HUD] หิว / กระหาย / สลบ / ฟื้น / หัก EXP · ปิดแล้วยังเห็นบน HUD", sw(t.chat, 'data-hdsw="starveChat"'), false) : "",
+    "chat" in t ? row("", `<span class="ic">💬</span>`, "แจ้งเตือนในแชท", "ข้อความ [HUD] หิว / กระหาย / สลบ / ฟื้น / หัก EXP", sw(t.chat, 'data-hdsw="starveChat"'), false) : "",
     row('data-hd="stEvery"', `<span class="ic">⏱</span>`, "ลดเลือดทุก", "", `<span class="v">${t.everySec} วินาที</span><span class="ch">›</span>`),
     row('data-hd="stFood"', `<span class="ic">🍗</span>`, "อาหารหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม", `<span class="v">${t.foodPct}%</span><span class="ch">›</span>`),
     row('data-hd="stWater"', `<span class="ic">💧</span>`, "น้ำหมด ลดเลือดครั้งละ", "% ของเลือดเต็ม · หมดทั้งคู่ลดรวมกัน", `<span class="v">${t.waterPct}%</span><span class="ch">›</span>`),

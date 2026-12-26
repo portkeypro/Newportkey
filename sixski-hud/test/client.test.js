@@ -211,6 +211,16 @@ test("resource stop restores game HUD and unblocks", () => {
   assert.strictEqual(c.spells.blocked, false);
 });
 
+test("v3.1.0 hurt sound: preview goes to the page every time, result shown in /checkhud", () => {
+  const c = makeClient();
+  c.server("sxhud:conf", conf()); c.ready();
+  c.server("sxhud:sound", { set: "heart" }); c.server("sxhud:sound", { set: "heart" });
+  assert.strictEqual(c.toView.filter((x) => JSON.stringify(x).includes("v:sound")).length, 2);
+  const line = () => { c.fire("sxhud:diag"); return c.toServer.at(-1)[1].lines.find((l) => l.startsWith("Hurt sound")); };
+  assert.ok(/none yet/.test(line()));
+  c.webOn["v:sound"](JSON.stringify({ file: "heart", ok: true })); assert.ok(/heart OK/.test(line()));
+  c.webOn["v:sound"](JSON.stringify({ file: "heart", ok: false, err: "NotAllowedError" })); assert.ok(/heart FAIL NotAllowedError/.test(line()));
+});
 let fail = 0;
 test("v2.9.1: unconscious locks controls once, awake gives them back", () => {
   const c = makeClient();

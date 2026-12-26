@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.0.1 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.1.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.0.1";
+const VERSION = "3.1.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -45,8 +45,11 @@ const DEFAULT_CONFIG = {
   // v2.3.1: เลือดตอนฟื้นเปลี่ยนชื่อเป็น wakeHpPct (ค่าเริ่ม 30) เพื่อไม่ใช้ 50 ที่บันทึกไว้เดิม
   // v2.7.0 ฟื้นเลือด: game = ใช้ของเกม · off = ไม่ฟื้นเอง · custom = เซิร์ฟเติมให้ perSec ต่อวินาที (ปิดของเกม)
   regen: { mode: "game", perSec: 1, hitPauseSec: 10, minNeedsPct: 0 },
-  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, deathDown: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null },
+  starve: { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, deathDown: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null,
+    // v3.1.0 เสียงเจ็บแทนป้ายเตือน: snd เปิด/ปิด · sndSet ชุดเสียง · sndSec ดังทุกกี่วินาที · sndVol ความดัง · sndRed ขอบจอแดงวาบ · banner ป้ายเตือนบนจอ
+    banner: false, snd: true, sndSet: "auto", sndSec: 5, sndVol: 60, sndRed: false },
 };
+const SND_SETS = ["auto", "male", "female", "male-soft", "female-soft", "male-long", "heart"]; // ไฟล์ของแต่ละชุดอยู่ใน ui/hud.html (SND_FILES)
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const LOOKS = ["cloth", "flame"]; // v3.0.0 แบบ UI
 const LAYOUT_V = 4; // จัดวางของหลอดนอน v3.0.0: { v: 4, looks: { cloth: {...}, flame: {...} } } · ของหลอดแก้ว (v3) ใช้ไม่ได้
@@ -101,6 +104,9 @@ function cleanStarve(v) {
     everySec: num(t.everySec, 1, 600, D.everySec), foodPct: num(t.foodPct, 0, 100, D.foodPct), waterPct: num(t.waterPct, 0, 100, D.waterPct),
     downMin: num(t.downMin, 0, 120, D.downMin), expLoss: Math.round(num(t.expLoss, 0, 1e6, D.expLoss)), wakeHpPct: num(t.wakeHpPct, 1, 100, D.wakeHpPct),
     reviveFood: num(t.reviveFood, 0, 100, D.reviveFood), reviveWater: num(t.reviveWater, 0, 100, D.reviveWater),
+    banner: typeof t.banner === "boolean" ? t.banner : D.banner, snd: typeof t.snd === "boolean" ? t.snd : D.snd,
+    sndSet: SND_SETS.includes(t.sndSet) ? t.sndSet : D.sndSet, sndSec: Math.round(num(t.sndSec, 2, 60, D.sndSec)), sndVol: Math.round(num(t.sndVol, 5, 100, D.sndVol)),
+    sndRed: typeof t.sndRed === "boolean" ? t.sndRed : D.sndRed,
     hospital: okH ? { x: Number(h.x), y: Number(h.y), z: Number(h.z), yaw: num(h.yaw, -360, 360, 0) } : null,
   };
 }
@@ -240,6 +246,7 @@ function sidOf(p) {
   if (!a) return null;
   try { const s = a.sidOf(p); return s == null ? null : s; } catch (e) { warnOnce("sid", `sixski-admin sidOf failed: ${e && e.message}`); return null; }
 }
+const genderOf = (p) => { try { return String(p.gender || "") === "female" ? "F" : "M"; } catch { return "M"; } };
 function stateOf(p) {
   const r = rec(p);
   return {
@@ -247,11 +254,14 @@ function stateOf(p) {
     hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: r.max }, needs: needsOf(p), exp: expOf(p), hot: hotOf(p),
     blocked: !!r.blocked, hidden: !!r.hidden,
     // v2.3.0 ล้มอยู่ = down (วินาทีที่เหลือ) · หิว/กระหายอยู่ = starve ("food" / "water" / "both")
-    down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "",
+    down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "", g: genderOf(p),
   };
 }
 // v3.0.0 /hudsway: คนที่เครื่องไม่แรงปิดความพลิ้วเฉพาะตัวเองได้ (จำกับตัวละคร)
-function confView(p) { return { version: VERSION, hud: { ...config.hud, sway: config.hud.sway && !rec(p).swayOff } }; }
+function confView(p) {
+  const s = config.starve;
+  return { version: VERSION, hud: { ...config.hud, sway: config.hud.sway && !rec(p).swayOff }, hurt: { banner: s.banner, on: s.snd, set: s.sndSet, sec: s.sndSec, vol: s.sndVol, red: s.sndRed } };
+}
 
 const lastSent = new Map(); // player.id → json (ส่งเฉพาะตอนค่าเปลี่ยน)
 function pushState(p, force) {
@@ -677,6 +687,7 @@ function checkLines(p) {
   const g = config.regen;
   out.push(`HP regen: ${g.mode === "game" ? "GAME (game's own recovery)" : g.mode === "off" ? "OFF (no recovery)" : `CUSTOM ${g.perSec} HP/s, pause ${g.hitPauseSec}s after a hit${g.minNeedsPct ? `, only when food and water >= ${g.minNeedsPct}%` : ""}`} - now: ${r.down ? "down" : starving.has(p.id) ? "paused (starving)" : g.mode === "custom" && Date.now() - (lastHitAt.get(p.id) || 0) < g.hitPauseSec * 1000 ? "paused (hit)" : "ok"}${g.mode === "custom" ? ` - healed ${regenStat.healed} times since start` : ""}`);
   out.push(`Hunger damage: ${st.on ? `ON every ${st.everySec}s, food ${st.foodPct}% / water ${st.waterPct}% of max HP` : "OFF"} - chat messages ${st.chat ? "ON" : "OFF"} - now: ${r.down ? `DOWN ${Math.ceil(r.down.leftMs / 1000)}s left` : starving.get(p.id) ? `losing HP (${starving.get(p.id)})` : "fine"}`);
+  out.push(`Hurt sound: ${st.snd ? `ON (${st.sndSet}) every ${st.sndSec}s, volume ${st.sndVol}%, red edge ${st.sndRed ? "ON" : "OFF"}` : "OFF"} - your character: ${genderOf(p) === "F" ? "female" : "male"} - warning banner ${st.banner ? "ON" : "OFF"}`);
   out.push(`rp-needs faint: ${faintSync === "off" ? "OFF (sixski-hud handles it)" : faintSync === "on" ? "ON (hunger damage is off)" : faintSync === "old" ? "FAIL - rp-needs is older than 1.6.0: food/water jump back to 30 at 0" : faintSync === "missing" ? "FAIL - rp-needs not running" : faintSync === "error" ? "FAIL - see server console" : "not checked yet"}`);
   out.push(`Faint EXP loss (sixski-dungeon): ${!st.expLoss ? "OFF" : api("sixski-dungeon", "addExp") ? (expSync === "error" ? "FAIL - see server console" : `OK -${st.expLoss}`) : "FAIL - sixski-dungeon not running, EXP is not taken"}`);
   out.push(`Death: ${st.deathDown ? `DOWN ${st.downMin} min then ${st.hospital ? "hospital" : "where they died"} (every death)` : "OFF (game respawn)"} - knocked out ${deathStat.downs} times since start${deathStat.last ? `, last ${deathStat.last}` : ""} - hunger rounds skipped after a hit: ${starveStat.skipped}`);
@@ -789,6 +800,8 @@ const hudApi = {
       return { ok: true };
     } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
   },
+  // v3.1.0 ปุ่ม "ฟัง" ในเมนูแอดมิน: เล่นให้คนที่กดได้ยินคนเดียว ด้วยความดังที่ตั้งไว้
+  previewSound(p, set) { if (!SND_SETS.includes(set)) return false; send(p, "sxhud:sound", { set }); return true; },
   getMana: (p) => rec(p).mana,
   setMana(p, n) { const r = rec(p); r.mana = num(n, 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
