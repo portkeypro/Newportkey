@@ -27,7 +27,8 @@
     const warn = (!X.bag ? `<div class="br-warn">⚠️ ไม่พบ Portkey_Bag · จ่ายรางวัลเป็นเงินไม่ได้</div>` : "") + (!X.dun ? `<div class="br-warn">⚠️ ไม่พบ sixski-dungeon · จ่ายรางวัลเป็น EXP ไม่ได้</div>` : "");
     if (!X.tracks.find((t) => t.id === sel)) sel = X.tracks.length ? X.tracks[0].id : "";
     const tabs = X.tracks.map((t) => `<span class="br-tab${t.id === sel ? " on" : ""}" data-br="sel" data-id="${esc(t.id)}">${t.on ? "" : "⏸ "}${esc(t.name)}</span>`).join("")
-      + `<span class="br-tab add" data-br="create">＋ สร้างสนามใหม่ตรงนี้</span>`;
+      + `<span class="br-tab add" data-br="create">＋ สร้างสนามใหม่ตรงนี้</span>`
+      + `<span class="br-tab add" data-br="gameNew">🎮 สร้างจากด่านของเกม</span>`;
     const head = `<div class="br">${warn}<div class="br-tip">สร้างสนาม: ยืนใกล้แท่นแข่งของเกม (เช่น ${esc(X.pad)} ข้างสนามควิดดิช) แล้วกด ＋ สร้างสนามใหม่ · ป้ายเริ่มอยู่ตรงที่ยืน<br>จากนั้นขี่ไม้กวาดบินไปตามเส้นทาง กด 📍 เพิ่มจุดตรงที่ยืน ทีละจุด (อย่างน้อย 3 จุด · จุดสุดท้าย = เส้นชัย)<br>ผู้เล่นยืนที่ป้ายแล้วกด F หรือพิมพ์ <code>/race</code> · เช็กด้วย <code>/checkrace</code></div>
       <div class="br-chips"><span class="br-chip y" data-br="warpPad">🌀 วาร์ปไปแท่น ${esc(X.pad)}</span></div>
       <div class="br-tabs">${tabs}</div>`;
@@ -60,6 +61,7 @@
         <span class="br-chip" data-br="stop">⏹ หยุดรอบของฉัน</span>
         <span class="br-chip" data-br="goto">🏁 วาร์ปไปป้าย</span>
         <span class="br-chip" data-br="sign">📌 ย้ายป้ายมาตรงที่ยืน</span>
+        <span class="br-chip y" data-br="gameTrack">🎮 ใช้เส้นทางของเกม</span>
       </div>
       <div class="sec h">⚙️ ตั้งค่า${t.racing ? ` · กำลังแข่ง ${t.racing} คน` : ""}</div>${settings}
       <div class="sec h">⭕ จุดในสนาม ${t.points.length} จุด · ฟองเร่ง ${t.points.filter((q) => q.boost).length}${t.lengthM ? ` · ยาวประมาณ ${t.lengthM} ม.` : ""}</div>${pts || `<div class="empty">ยังไม่มีจุด</div>`}
@@ -79,6 +81,7 @@
     const d = el.dataset, a = d.br, t = X && X.tracks.find((x) => x.id === sel);
     if (a === "sel") { sel = d.id; SX.renderAll(); return true; }
     if (a === "create") { SX.askText("สร้างสนามใหม่", "ยืนใกล้แท่นแข่งของเกมก่อน · ป้ายเริ่มจะอยู่ตรงที่ยืน", "ชื่อสนาม", (v) => { if (!v.trim()) return false; act("create", { name: v.trim() }); }, { max: 30, ok: "สร้าง" }); return true; }
+    if (a === "gameNew") { SX.askText("สร้างจากด่านของเกม", "ยืนใกล้แท่นแข่งของเกม · ห่วงจะอยู่ตามด่านเดิม · ป้ายเริ่มอยู่ตรงที่ยืน", "ชื่อสนาม", (v) => { act("gameTrack", { name: v.trim() }); }, { max: 30, ok: "สร้าง" }); return true; }
     if (a === "warpPad") { act("warpPad", t ? { id: t.id } : {}); return true; }
     if (!t) return true;
     const id = t.id;
@@ -95,6 +98,7 @@
     if (a === "goto") { act("goto", { id }); return true; }
     if (a === "sign") { act("sign", { id }); return true; }
     if (a === "resetBest") { SX.askText("ล้างตารางอันดับ", `ล้างสถิติทั้งหมดของ "${t.name}"?`, null, () => act("resetBest", { id }), { ok: "ล้าง", danger: true }); return true; }
+    if (a === "gameTrack") { if (!t.points.length) { act("gameTrack", { id }); return true; } SX.askText("ใช้เส้นทางของเกม", `แทนจุดเดิม ${t.points.length} จุดของ "${t.name}" ด้วยเส้นทางของด่านเกม? (ยืนใกล้แท่นแข่ง · ป้ายเริ่มย้ายมาตรงที่ยืน)`, null, () => act("gameTrack", { id }), { ok: "ใช้เส้นทางของเกม" }); return true; }
     if (a === "clear") { SX.askText("ล้างจุดทั้งหมด", `ล้างจุดทั้งหมดของ "${t.name}"? ต้องวางเส้นทางใหม่`, null, () => act("clear", { id }), { ok: "ล้าง", danger: true }); return true; }
     if (a === "del") { SX.askText("ลบสนาม", `ลบ "${t.name}" พร้อมตารางอันดับ?`, null, () => act("del", { id }), { ok: "ลบ", danger: true }); return true; }
     return true;
