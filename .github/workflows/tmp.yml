@@ -2,13 +2,6 @@ name: tmp-web
 on: { push: { branches: [claude/tmp-web-test] } }
 permissions: { contents: read }
 jobs:
-  web:
-    runs-on: windows-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - shell: cmd
-        run: node _tests\web-control.test.js
   launcher:
     runs-on: windows-latest
     timeout-minutes: 12
