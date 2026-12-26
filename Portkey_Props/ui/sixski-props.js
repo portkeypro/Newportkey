@@ -266,11 +266,7 @@
     const R = X.rites;
     if (!R) return `<div class="empty">ต้องมีสิทธิ์ จัดการจุดพิธี</div>`;
     const warn = [!R.walk ? "เซิร์ฟนี้ไม่มีคำสั่งเดินอัตโนมัติ (moveTo) · จะวาร์ปไปนั่งแทน" : "", !R.cosmetic ? "เซิร์ฟนี้ไม่มีคำสั่งใส่ของบนหัว (setCosmetic) · หมวกจะไม่ขึ้น" : ""].filter(Boolean);
-    const rows = R.list.map((r) => r.moved ? `<div class="rw pp-row">
-        <span class="ic">🎩</span>
-        <div class="t"><div class="a">${esc(r.name)}</div><div class="b">หมวกคัดสรรย้ายไปตั้งที่หน้า คัดสรรบ้าน แล้ว · จุดนี้ไม่ทำงาน ลบได้</div></div>
-        <button class="btn sm d" data-pp="rdel" data-id="${esc(r.id)}">ลบ</button>
-      </div>` : `<div class="rw pp-row">
+    const rows = R.list.map((r) => `<div class="rw pp-row">
         <span class="ic">🎩</span>
         <div class="t"><div class="a">${esc(r.name)} <span class="pp-bp blue">นั่ง ${r.sitSec} วิ</span></div>
           <div class="b">${r.seat ? `💺 ${esc(r.seat.name)}${r.seat.d != null ? ` (ห่างจุด ${r.seat.d < 10 ? r.seat.d.toFixed(1) : Math.round(r.seat.d)} ม.)` : ""}` : `<span style="color:var(--tff9a8d, #ff9a8d)">ยังไม่ได้เลือกเก้าอี้</span>`} · ${esc(hatText(r.hat))}${r.d != null ? ` · ${r.d < 10 ? r.d.toFixed(1) : Math.round(r.d)} ม.` : " · คนละแผนที่"}${r.who ? ` · 🧍 ${esc(r.who)}` : ""}</div></div>

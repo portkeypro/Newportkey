@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -871,7 +871,7 @@ function seatPayload(s) {
   return { id: s.id, x: w.x, y: w.y, z: w.z, yaw: w.yaw, areaId: w.areaId, group: s.group, pose: s.pose };
 }
 // v1.6.3 เก้าอี้ที่ผูกกับจุดพิธี: ไม่ขึ้น "E นั่ง" · นั่งเองไม่ได้ · ต้องเข้าผ่านจุดพิธี
-const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId && !riteMoved(r)) || null; } catch { return null; } };
+const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId) || null; } catch { return null; } };
 function seatsClientData() {
   return {
     list: seatsData.list.filter((x) => !riteSeatOf(x.id)).map(seatPayload).filter(Boolean),
@@ -1101,6 +1101,8 @@ Object.assign(extActions, seatActions);
 // ---------------------------------------------------------------------
 const ritesData = store("rites", { list: [] });
 if (!Array.isArray(ritesData.list)) ritesData.list = [];
+// v1.7.1 หมวกคัดสรรอยู่ที่ Portkey_Dormitory ที่เดียว: จุดพิธีหมวกคัดสรรเก่าที่ยังค้างอยู่ ลบทิ้ง
+if (ritesData.list.some((r) => r && r.hat && r.hat.kind === "sorting")) { ritesData.list = ritesData.list.filter((r) => !(r && r.hat && r.hat.kind === "sorting")); save("rites"); }
 const riteById = (id) => ritesData.list.find((r) => r.id === id) || null;
 const HAT_SLOT = "pkprops_hat";
 const MOVE_OWNER = "Portkey_Props";
@@ -1124,8 +1126,6 @@ function cleanHat(h) {
   };
 }
 // v1.7.0 หมวกคัดสรร คำพูดหมวก และบ้านของผู้เล่น อยู่ที่ Portkey_Dormitory ที่เดียว
-// จุดพิธีหมวกคัดสรรที่เคยตั้งไว้: ไม่ทำงานแล้ว เหลือแถวในหน้าแอดมินให้กดลบ
-const riteMoved = (r) => !!(r && r.hat && r.hat.kind === "sorting");
 // v1.6.1 log ทุกขั้นของจุดพิธี (ปิดได้ที่ ⚙️ ตั้งค่า › log จุดพิธี)
 const rdbg = (...a) => { if (settings.riteDebug !== false) { try { console.log(`[${RES}] 🎩`, ...a); } catch { /* ไม่เป็นไร */ } } };
 const pname = (pl) => `${(pl && pl.nickname) || "?"}#${pl && pl.id}`;
@@ -1148,7 +1148,7 @@ function ritesClientData() {
   const L = labelLook();
   return {
     look: { riteM: L.rite, sayM: L.say, fade: L.fade },
-    list: ritesData.list.filter((r) => seatById(r.seatId) && !riteMoved(r)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
+    list: ritesData.list.filter((r) => seatById(r.seatId)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
     range: num(settings.riteRangeCm, 80, 600, 200),
   };
 }
@@ -1264,7 +1264,6 @@ function riteSit(player, v, rite, s) {
   log("props", player, null, { rite: rite.id });
 }
 function riteStart(player, rite, opts = {}) {
-  if (riteMoved(rite)) return MOVED_TH;
   const s = seatById(rite.seatId); if (!s) return "จุดนี้ยังไม่ได้เลือกเก้าอี้";
   if (riting.has(player.id)) return "กำลังทำอยู่";
   if (sitting.has(player.id)) return "ลุกจากที่นั่งก่อน";
@@ -1346,13 +1345,12 @@ function ritesState(player) {
     const s = seatById(r.seatId), w = s && seatWorld(s), p = s && s.propId ? propById(s.propId) : null;
     const who = [...riting].find(([, v]) => v.riteId === r.id);
     const pl = who ? onlineById(who[0]) : null;
-    return { id: r.id, name: r.name, sitSec: r.sitSec, hat: r.hat, moved: riteMoved(r), d: dist(r), seat: s ? { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: w ? Math.round(Math.hypot(w.x - r.x, w.y - r.y) / 10) / 10 : null } : null, who: pl ? String(pl.nickname || "") : "" };
+    return { id: r.id, name: r.name, sitSec: r.sitSec, hat: r.hat, d: dist(r), seat: s ? { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: w ? Math.round(Math.hypot(w.x - r.x, w.y - r.y) / 10) / 10 : null } : null, who: pl ? String(pl.nickname || "") : "" };
   }).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0));
   // เก้าอี้ใกล้ตัวแอดมิน (ไว้เลือกผูก)
   const seats = at ? seatsData.list.map((s) => { const w = seatWorld(s); if (!w || (w.areaId && at.areaId && w.areaId !== at.areaId)) return null; const d = Math.hypot(w.x - at.x, w.y - at.y) / 100; if (d > 40) return null; const p = s.propId ? propById(s.propId) : null; return { id: s.id, name: p ? p.name : "จุดนั่งลอย", pose: s.pose, d: Math.round(d * 10) / 10 }; }).filter(Boolean).sort((a, b) => a.d - b.d).slice(0, 40) : [];
   return { list, seats, presets: HAT_PRESETS, gear: gearLists.get(player.id) || null, mine: riting.has(player.id), cosmetic: typeof player.setCosmetic === "function", walk: typeof player.moveTo === "function" };
 }
-const MOVED_TH = "หมวกคัดสรรย้ายไปตั้งที่หน้าคัดสรรบ้านแล้ว";
 const riteActions = {
   riteAdd(actor) {
     const e = need(actor, "propsRites"); if (e) return e;
@@ -1368,7 +1366,6 @@ const riteActions = {
   riteSet(actor, p) {
     const e = need(actor, "propsRites"); if (e) return e;
     const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
-    if (riteMoved(r)) return err(MOVED_TH);
     if (p.name !== undefined) { const n = String(p.name).trim().slice(0, 30); if (n) r.name = n; }
     if (p.sitSec !== undefined) r.sitSec = Math.round(num(p.sitSec, 3, 120, 10));
     if (p.seatId !== undefined) { if (p.seatId && !seatById(p.seatId)) return err("ไม่พบจุดนั่ง"); r.seatId = p.seatId; }
@@ -1410,7 +1407,6 @@ const riteActions = {
   riteHatTry(actor, p) {
     const e = need(actor, "propsRites"); if (e) return e;
     const r = riteById(p.id); if (!r) return err("ไม่พบจุด");
-    if (riteMoved(r)) return err(MOVED_TH);
     if (p.off) { setHat(actor, null); return "ถอดหมวกแล้ว"; }
     if (r.hat.kind === "none") return err("จุดนี้ตั้งเป็นไม่มีหมวก");
     if (r.hat.kind === "gear" && !r.hat.gear) return err("ยังไม่ได้ใส่ GearID");

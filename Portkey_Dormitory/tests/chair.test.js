@@ -8,7 +8,7 @@ const vm = require("vm");
 
 const SRC = path.join(__dirname, "..");
 const OWN = "Portkey_Dormitory:rite";
-const CHAIR = { x: 1000, y: 0, z: 95, yaw: 0, areaId: "Hog" };
+const CHAIR = { x: 1000, y: 0, z: 95, yaw: 0, areaId: "Hog", obj: { id: "stool", x: 1000, y: 0, z: 0, yaw: 0 }, seat: { f: 0, r: 0, u: 0, yaw: 0 } };
 /** mp3 จำลอง: 44.1 kHz 128 kbps เฟรมละ 26.12 มิลลิวินาที */
 function mp3(sec) {
   const f = Buffer.alloc(417); f[0] = 0xff; f[1] = 0xfb; f[2] = 0x90;
@@ -25,9 +25,10 @@ function load(opt = {}) {
   fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json"));
   fs.cpSync(path.join(SRC, "server"), path.join(res, "server"), { recursive: true });
   for (const s of opt.voice || []) fs.writeFileSync(path.join(data, "voice", `${s}.mp3`), mp3(1));
+  if (opt.saved) fs.writeFileSync(path.join(data, "config.json"), JSON.stringify(opt.saved));
   const T0 = 1.8e12; let now = 0, seq = 0;
   class D extends Date { constructor(...a) { super(...(a.length ? a : [T0 + now])); } static now() { return T0 + now; } }
-  const timers = new Map(), on = {}, onClient = {}, mod = { exports: {} }, all = [], asked = [];
+  const timers = new Map(), on = {}, onClient = {}, mod = { exports: {} }, all = [], asked = [], world = new Map(), pass = [];
   let page = null;
   const host = { gameMinutes: () => 18 * 60, can: (p) => !!p.admin, registerPerms() {}, registerPage: (o) => { page = o; }, unregisterPage() {}, log() {}, refreshPage() {},
     hold: (p) => asked.push("hold"), release: (p, id) => asked.push(`release:${id}`) };
@@ -35,12 +36,14 @@ function load(opt = {}) {
     setTimeout: (f, ms) => { timers.set(++seq, { f, at: now + (ms || 0) }); return seq; }, clearTimeout: (i) => timers.delete(i), setInterval: () => 0, clearInterval() {},
     Events: { on: (n, f) => { (on[n] ||= []).push(f); }, onClient: (n, f) => { onClient[n] = f; } },
     Exports: { get: (r) => { asked.push(r); return r === "sixski-admin" ? host : null; }, register() {} },
+    Vector3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } },
+    WorldObject: { create: (k, model, o) => { if (opt.noWorld) throw new Error("x"); const w = { model, ...o, position: { x: o.x, y: o.y, z: o.z }, setVirtualWorld(n, a) { w.area = a; }, setCollisionFor(p, on) { pass.push([p.id, on, now]); return true; } }; world.set(k, w); return w; }, destroy: (k) => world.delete(k) },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => all } };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
   for (const f of on.resourceStart || []) f("Portkey_Dormitory");
   const m = mod.exports;
-  m._cfg().points = { register: null, start: null, hat: opt.chair === undefined ? { ...CHAIR } : opt.chair };
+  if (!opt.saved) m._cfg().points = { register: null, start: null, hat: opt.chair === undefined ? { ...CHAIR } : opt.chair };
   const tick = (ms) => { const end = now + ms; for (;;) { const n = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]; if (!n) break; now = n[1].at; timers.delete(n[0]); n[1].f(); } now = end; };
   const add = (id, name, x = 0, o = {}) => {
     const p = { id, nickname: name, accountId: "acc-" + name, position: { x, y: 0, z: 95 }, yaw: 90, sent: [], moves: [], warps: [], props: {}, canMove: true, ...o,
@@ -55,7 +58,7 @@ function load(opt = {}) {
   const register = (p) => { c("dorm:open", p); c("dorm:start", p); for (let i = 0; i < 10; i++) c("dorm:answer", p, { no: p.ev("dorm:question").at(-1).d.no, pick: 0 }); };
   const fire = (n, ...a) => (on[n] || []).forEach((f) => f(...a));
   const sitNow = (p) => { tick(400); p.position = p.dest; fire("playerMoveEnded", p, OWN, "arrived"); c("dorm:seated", p); tick(450); };
-  return { m, c, tick, add, register, fire, sitNow, asked, data, act: (p, t, d) => page.act(p, t, d), state: (p) => page.state(p), now: () => now };
+  return { m, c, tick, add, register, fire, sitNow, asked, data, pass, obj: () => world.get("Portkey_Dormitory-hatchair"), act: (p, t, d) => page.act(p, t, d), state: (p) => page.state(p), now: () => now };
 }
 const bad = (r) => r && r.error;
 
@@ -64,7 +67,7 @@ test("ถึงคิว: เดินไปหน้าเก้าอี้ �
   assert.ok(A.ev("dorm:free").length); s.tick(400);
   assert.equal(A.moves.length, 1); assert.equal(A.dest.x, 1070); assert.equal(A.moves[0].owner, OWN);
   A.position = A.dest; s.fire("playerMoveEnded", A, OWN, "arrived");
-  assert.deepEqual(A.ev("dorm:seat")[0].d, { x: 1000, y: 0, z: 0, yaw: 0 });
+  assert.deepEqual(A.ev("dorm:seat")[0].d, { x: 1000, y: 0, z: 0, yaw: 0, clip: "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM" });
   assert.equal(Object.keys(A.props).length, 0);
   s.c("dorm:seated", A); s.tick(450);
   assert.ok(A.props.pkdorm_hat); assert.ok(A.ev("dorm:hat")[0].d.speech.length > 5, "ไม่มีเสียง = ขึ้นตัวหนังสือทั้งประโยค");
@@ -109,24 +112,50 @@ test("ปุ่มลอง: เดิน นั่ง ประกาศให�
   assert.equal(Object.keys(s.m._records()).length, 0); assert.equal(s.m._ceremony(), null);
   A.position = { x: 9000, y: 0, z: 95 }; assert.match(bad(s.act(A, "tryRite", {})), /30 ม/);
 });
-test("จุดจากรุ่นก่อนไม่มีทิศที่นั่ง: ให้กดพร้อมแทน และหน้าแอดมินบอกให้ตั้งใหม่ · ตั้งแล้วเก็บทิศที่ยืน", () => {
-  const s = load({ chair: { x: 1, y: 1, z: 95, areaId: "Hog" } }), A = s.add(1, "boss", 500, { admin: true });
-  assert.equal(s.state(A).chairOk, false); assert.equal(s.state(A).chairOld, true); assert.ok(bad(s.act(A, "tune", {})));
+test("เก้าอี้จากรุ่นก่อน: ให้กดพร้อมแทน และหน้าแอดมินบอกให้วางใหม่ · ตั้งแบบเดิม (ยืนแล้วกดตั้ง) ไม่ได้แล้ว", () => {
+  const s = load({ chair: { x: 1, y: 1, z: 95, yaw: 10, areaId: "Hog" } }), A = s.add(1, "boss", 500, { admin: true });
+  assert.equal(s.state(A).chairOk, false); assert.equal(s.state(A).chairOld, true); assert.ok(bad(s.act(A, "tune", { mode: "hat" }))); assert.ok(bad(s.act(A, "setPoint", { which: "hat" })));
   s.register(A); assert.equal(A.ev("dorm:turn").length, 1); assert.equal(A.moves.length, 0);
-  const B = s.add(2, "boss2", 700, { admin: true, yaw: -45 }); const r = s.act(B, "setPoint", { which: "hat" }) || {}; assert.ok(!r.error, r.error);
-  assert.equal(s.m._cfg().points.hat.yaw, -45); assert.equal(s.state(B).chairOk, true);
 });
-test("จัดตำแหน่ง: บันทึกเฉพาะตอนกดบันทึก · ยกเลิกแล้วค่าเดิม · คิวรอจนเสร็จ", () => {
+test("วางเก้าอี้: ขึ้นตรงหน้า หันหาแอดมิน ไม่ว่าแอดมินหันทางไหน · ลากแล้วเก้าอี้ขยับตาม · บันทึกแล้วคนนั่งตามเก้าอี้", () => {
+  const s = load({ chair: null }), A = s.add(1, "boss", 500, { admin: true, yaw: 90 });
+  assert.equal(s.obj(), undefined); assert.ok(!bad(s.act(A, "tune", { mode: "chair", place: true })));
+  const t = A.ev("dorm:tune")[0].d; assert.deepEqual([t.obj.x, t.obj.y, t.obj.z, t.obj.yaw, t.mode], [500, 120, 0, -90, "chair"]); assert.ok(t.chairs.length >= 10);
+  assert.equal(s.obj().collision, false); assert.equal(s.obj().area, "Hog");
+  s.c("dorm:tuneMove", A, { ...t.obj, x: 520 }); assert.equal(s.obj().position.x, 520);
+  s.c("dorm:tuneMove", A, { ...t.obj, id: "arm", yaw: 0 }); assert.match(s.obj().model, /ArmChair/); assert.equal(s.obj().yaw, 0);
+  s.c("dorm:tuneMove", A, { ...t.obj, x: 9000 }); s.c("dorm:tuneMove", A, { ...t.obj, id: "../x" }); assert.equal(s.obj().position.x, 500);
+  assert.equal(s.m._cfg().points.hat, null);
+  s.c("dorm:tuneSave", A, { obj: { id: "arm", x: 500, y: 100, z: 0, yaw: 90 }, seat: { f: 20, r: 0, u: 5, yaw: 180 } });
+  const h = JSON.parse(fs.readFileSync(path.join(s.data, "config.json"), "utf8")).points.hat;
+  assert.deepEqual([h.x, h.y, h.z, h.yaw, h.areaId], [500, 120, 100, -90, "Hog"]); assert.equal(s.obj().collision, true); assert.equal(s.obj().yaw, 90);
+  assert.equal(s.state(A).chairOk, true); assert.equal(s.state(A).points.hat.name, "อาร์มแชร์หนัง");
+  assert.ok(!bad(s.act(A, "clearPoint", { which: "hat" }))); assert.equal(s.obj(), undefined);
+});
+test("วางเก้าอี้แล้วยกเลิก: ตัวเดิมกลับที่เดิม · ยังไม่เคยวาง = เก้าอี้หายไป · ออกเกมกลางคันก็เหมือนยกเลิก", () => {
+  const s = load(), A = s.add(1, "boss", 0, { admin: true });
+  s.act(A, "tune", { mode: "chair", place: true }); assert.equal(s.obj().position.x, 0); s.c("dorm:tuneCancel", A); assert.equal(s.obj().position.x, 1000); assert.equal(s.obj().collision, true);
+  s.act(A, "tune", { mode: "chair", place: true }); s.fire("playerDisconnect", A); assert.equal(s.obj().position.x, 1000);
+  const q = load({ chair: null }), B = q.add(1, "boss", 0, { admin: true }); q.act(B, "tune", { place: true }); q.c("dorm:tuneCancel", B); assert.equal(q.obj(), undefined);
+  const w = load({ chair: null, noWorld: true }), C = w.add(1, "boss", 0, { admin: true }); assert.match(bad(w.act(C, "tune", { place: true })), /วางเก้าอี้/); assert.equal(C.ev("dorm:tune").length, 0);
+});
+test("restart: เก้าอี้ที่บันทึกไว้ขึ้นเอง · ปิด resource แล้วเก้าอี้ไม่ค้าง", () => {
+  const s = load({ saved: { points: { hat: CHAIR } } }); assert.equal(s.obj().x, 1000); assert.equal(s.obj().collision, true);
+  s.fire("resourceStop", "Portkey_Dormitory"); assert.equal(s.obj(), undefined);
+});
+test("คนที่ไปนั่งเดินผ่านเก้าอี้ได้ ลุกแล้วกลับมาชนตามปกติ · คนอื่นไม่เปลี่ยน", () => {
+  const s = load({ saved: { points: { hat: CHAIR } } }), A = s.add(1, "anna"); s.add(2, "ben"); s.register(A);
+  assert.deepEqual(s.pass.map((x) => x.slice(0, 2)), [[1, false]]); s.sitNow(A); s.tick(40000);
+  assert.deepEqual(s.pass.map((x) => x.slice(0, 2)), [[1, false], [1, true]]); assert.ok(s.pass[1][2] >= A.ev("dorm:stand")[0].t + 1500);
+});
+test("จัดหมวก: บันทึกเฉพาะหมวก เก้าอี้ไม่ขยับ · คนอื่นบันทึกแทนไม่ได้ · คิวรอจนเสร็จ", () => {
   const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben");
-  assert.equal(bad(s.act(A, "tune", {})), null); assert.deepEqual(A.ev("dorm:tune")[0].d.chair, { x: 1000, y: 0, z: 95, yaw: 0 });
-  s.register(B); assert.equal(s.m._ceremony(), null);
-  s.c("dorm:tuneSave", B, { chair: { x: 1001, y: 0, z: 95, yaw: 5 } }); assert.equal(s.m._cfg().points.hat.x, 1000);
-  s.c("dorm:tuneCancel", A); assert.equal(s.m._cfg().points.hat.x, 1000); assert.equal(A.ev("dorm:tuneOff").length, 1); assert.equal(s.m._ceremony().player, B);
-  s.m.leaveQueue(B, true); s.act(A, "tune", {});
-  s.c("dorm:tuneSave", A, { chair: { x: 1012, y: 3, z: 99, yaw: 30 }, hat: { x: 2, z: 500, roll: 90, scale: 1.1 }, turn: 90 });
-  const g = s.m._cfg(); assert.equal(g.points.hat.x, 1012); assert.equal(g.points.hat.yaw, 30); assert.equal(g.hatPose.z, 100); assert.equal(g.hatPose.roll, 90); assert.equal(g.hatTurn, 90);
-  const saved = JSON.parse(fs.readFileSync(path.join(s.data, "config.json"), "utf8")); assert.equal(saved.points.hat.x, 1012);
-  assert.ok(s.asked.some((x) => /^release:.+/.test(x)));
+  assert.equal(bad(s.act(A, "tune", { mode: "hat" })), null); assert.equal(A.ev("dorm:tune")[0].d.mode, "hat");
+  s.register(B); assert.equal(s.m._ceremony(), null); assert.ok(bad(s.act(A, "clearPoint", { which: "hat" })));
+  s.c("dorm:tuneSave", B, { hat: { x: 9 }, turn: 90 }); assert.equal(s.m._cfg().hatPose.x, 0);
+  s.c("dorm:tuneMove", A, { ...CHAIR.obj, x: 1100 }); s.c("dorm:tuneSave", A, { hat: { x: 2, z: 500, roll: 90, scale: 1.1 }, turn: 450, obj: { ...CHAIR.obj, x: 1100 } });
+  const g = s.m._cfg(); assert.equal(g.points.hat.x, 1000); assert.equal(g.hatPose.z, 100); assert.equal(g.hatPose.roll, 90); assert.equal(g.hatTurn, 450);
+  assert.equal(A.ev("dorm:tuneOff").length, 1); assert.equal(s.m._ceremony().player, B); assert.ok(s.asked.some((x) => /^release:.+/.test(x)));
 });
 test("อัปโหลดเสียง: จับช่องจากชื่อไฟล์ · ไม่ใช่ mp3 หรือชื่อไม่ตรงถูกปฏิเสธ · ลบได้ · วางไฟล์เองแล้วโหลดใหม่ได้", () => {
   const s = load(), A = s.add(1, "boss", 0, { admin: true }), b64 = mp3(2).toString("base64");

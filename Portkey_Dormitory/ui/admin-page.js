@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory v0.5.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Dormitory v0.6.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เก้าอี้หมวก · เปิดปิดรับ) · 🔊 เสียงหมวก · 🎩 ผลคัดสรร (คิว · ผล · ย้ายบ้าน · ล้างผล) · 🧥 ชุดประจำบ้าน (v0.3.22)
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -96,7 +96,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   const HOUSES = [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]];
   const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
     ["start", "🚶", "จุดเริ่มเดิน", "ถึงคิวแล้วผู้เล่นถูกวาร์ปมาที่จุดนี้ แล้วเดินไปนั่งเก้าอี้หมวกเอง", "ยังไม่ตั้ง: ผู้เล่นเดินจากที่ที่ยืนอยู่"],
-    ["hat", "🎩", "เก้าอี้หมวกคัดสรร", "ยืนชิดหน้าเก้าอี้ หันหน้าไปทางที่จะให้นั่ง แล้วกดตั้ง · ผู้เล่นจะเดินมานั่งแล้วหมวกพูดเอง", "ยังไม่ตั้ง: ผู้เล่นไม่ได้เดินไปนั่ง ต้องกดปุ่ม \"พร้อมแล้ว\" แทน"]];
+    ["hat", "🪑", "เก้าอี้หมวกคัดสรร", "ผู้เล่นที่ถึงคิวจะเดินมานั่งเอง แล้วหมวกพูด", "ยังไม่วาง: ผู้เล่นไม่ได้เดินไปนั่ง ต้องกดปุ่ม \"พร้อมแล้ว\" แทน"]];
   const when = (ms) => { if (!ms) return ""; const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
   function tabs() {
@@ -111,15 +111,23 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const out = [status()];
     if (P("setpoint")) {
       out.push(`<div class="sec h">📍 จุดในเกม · ไปยืนตรงจุดแล้วกด "ตั้งตรงนี้"</div>`);
-      if (!X.chairOk) out.push(`<div class="pd-tip bad">${X.chairOld ? "เก้าอี้หมวกต้องตั้งใหม่ 1 ครั้ง: จุดเดิมไม่ได้เก็บทิศที่นั่งไว้" : "ยังไม่ได้ตั้งเก้าอี้หมวก: ผู้เล่นที่ถึงคิวจะไม่เดินไปนั่ง"} · ยืนชิดหน้าเก้าอี้ แล้วกด "${X.chairOld ? "ย้ายมาตรงนี้" : "ตั้งตรงนี้"}"</div>`);
+      if (!X.chairOk) out.push(`<div class="pd-tip bad">${X.chairOld ? "เก้าอี้หมวกต้องวางใหม่ 1 ครั้ง: ตอนนี้เก้าอี้เป็นของคัดสรรบ้านเอง" : "ยังไม่ได้วางเก้าอี้หมวก: ผู้เล่นที่ถึงคิวจะไม่เดินไปนั่ง"} · ไปยืนตรงที่จะวาง แล้วกด "เลือกและวางเก้าอี้"</div>`);
       if (!X.canRead) out.push(`<div class="pd-tip off">⚠️ เซิร์ฟอ่านตำแหน่งของคุณไม่ได้ ตั้งจุดไม่ได้ในตอนนี้</div>`);
       for (const [k, icon, name, hint, unset] of POINTS) {
         const pt = X.points[k] || {};
         const sub = pt.set ? `${hint}<br><span class="pd-mu">ตั้งโดย ${esc(pt.by || "-")} · ${pt.dist == null ? "" : pt.dist < 0 ? "คุณอยู่คนละพื้นที่กับจุดนี้" : `คุณอยู่ห่างจุดนี้ ${pt.dist} ม.`}</span>` : `${hint}<br><span class="pd-mu">${unset}</span>`;
+        if (k === "hat") {
+          const ok = X.chairOk, dis = X.canRead ? "" : "disabled";
+          out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${ok ? "✓" : ""}`, ok ? `แบบ: ${esc(pt.name)} · ${sub}` : sub, `<div class="pd-acts pd-wrap">${pt.set ? `<button class="btn sm d" data-pd="clear" data-v="hat">ลบ</button>` : ""}${ok ? `<button class="btn sm" data-pd="tune" data-v="place" ${dis}>ย้ายมาตรงหน้าฉัน</button><button class="btn sm p" data-pd="tune" data-v="chair">🎯 จัดเก้าอี้</button>` : `<button class="btn sm p" data-pd="tune" data-v="place" ${dis}>🪑 เลือกและวางเก้าอี้</button>`}</div>`, false));
+          if (ok) {
+            out.push(SX.row("", `<span class="ic">🎩</span>`, "ตำแหน่งหมวกคัดสรร", "ลากและหมุนหมวกบนหัวตัวละครของคุณในเกมด้วยเมาส์", `<div class="pd-acts"><button class="btn sm p" data-pd="tune" data-v="hat">🎩 จัดหมวก</button></div>`, false));
+            out.push(SX.row("", `<span class="ic">🧪</span>`, "ลองพิธี", "เดินไปนั่ง ใส่หมวก และประกาศบ้านให้คุณดู ไม่บันทึกบ้าน", `<div class="pd-acts"><button class="btn sm" data-pd="tryRite">🧪 ลอง</button></div>`, false));
+          }
+          continue;
+        }
         const right = `<div class="pd-acts">${pt.set ? `<button class="btn sm d" data-pd="clear" data-v="${k}">ลบจุด</button>` : ""}<button class="btn sm p" data-pd="point" data-v="${k}" ${X.canRead ? "" : "disabled"}>📍 ${pt.set ? "ย้ายมาตรงนี้" : "ตั้งตรงนี้"}</button></div>`;
-        out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${pt.set && (k !== "hat" || X.chairOk) ? "✓" : ""}`, sub, right, false));
+        out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${pt.set ? "✓" : ""}`, sub, right, false));
       }
-      if (X.chairOk) out.push(SX.row("", `<span class="ic">🎯</span>`, "ลองและจัดตำแหน่ง", "ลอง = เดินไปนั่งให้ดู ไม่บันทึกบ้าน · จัดตำแหน่ง = ลากเก้าอี้และหมวกด้วยเมาส์", `<div class="pd-acts"><button class="btn sm" data-pd="tryRite">🧪 ลอง</button><button class="btn sm p" data-pd="tune">🎯 จัดตำแหน่ง</button></div>`, false));
       out.push(SX.row(`data-pd="radius"`, `<span class="ic">⭕</span>`, "ระยะรอบจุด", "ยืนห่างจุดลงทะเบียนไม่เกินนี้ถึงกด F ได้", `<span class="v">${X.radiusM} ม.</span><span class="ch">›</span>`));
       out.push(SX.row(`data-pd="sitSec"`, `<span class="ic">🪑</span>`, "เวลานั่งเก้าอี้หมวก", "นั่งอย่างน้อยเท่านี้ ถ้าเสียงหมวกยาวกว่าจะนั่งจนพูดจบ", `<span class="v">${X.sitSec} วิ</span><span class="ch">›</span>`));
       if (!X.chairOk) out.push(SX.row(`data-pd="turnSec"`, `<span class="ic">⏱</span>`, "เวลาให้กด \"พร้อมแล้ว\"", "ไม่กดทันเวลา = ไปต่อท้ายคิว", `<span class="v">${X.turnSec} วิ</span><span class="ch">›</span>`));
@@ -250,13 +258,13 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "refresh") { SX.get(ID); return true; }
     if (a === "point") { act("setPoint", { which: d.v }); return true; }
-    if (a === "clear") { SX.askText("ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : d.v === "start" ? "ลบแล้วผู้เล่นเดินจากที่ที่ยืนอยู่ตอนถึงคิว" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปนั่ง", null, () => act("clearPoint", { which: d.v }), { ok: "ลบจุด", danger: true }); return true; }
+    if (a === "clear") { SX.askText(d.v === "hat" ? "ลบเก้าอี้หมวก" : "ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : d.v === "start" ? "ลบแล้วผู้เล่นเดินจากที่ที่ยืนอยู่ตอนถึงคิว" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปนั่ง เก้าอี้ในฉากหายไปด้วย", null, () => act("clearPoint", { which: d.v }), { ok: "ลบ", danger: true }); return true; }
     if (a === "force") { act("forceOpen", { on: !X.forceOpen }); return true; }
     if (a === "radius") { SX.askText("ระยะรอบจุด", "ตัวเลข 1 ถึง 200 เมตร", String(X.radiusM), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1 || n > 200) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 200", false); return false; } act("radius", { m: n }); }, { value: String(X.radiusM), ok: "บันทึก" }); return true; }
     if (a === "turnSec") { SX.askText("เวลาให้กดพร้อมแล้ว", "ตัวเลข 10 ถึง 600 วินาที", String(X.turnSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 10 || n > 600) { SX.toast("ต้องเป็นตัวเลข 10 ถึง 600", false); return false; } act("turnSec", { sec: n }); }, { value: String(X.turnSec), ok: "บันทึก" }); return true; }
     if (a === "sitSec") { SX.askText("เวลานั่งเก้าอี้หมวก", "ตัวเลข 3 ถึง 120 วินาที", String(X.sitSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 3 || n > 120) { SX.toast("ต้องเป็นตัวเลข 3 ถึง 120", false); return false; } act("sitSec", { sec: n }); }, { value: String(X.sitSec), ok: "บันทึก" }); return true; }
     if (a === "tryRite") { act("tryRite", {}); return true; }
-    if (a === "tune") { act("tune", {}); return true; }
+    if (a === "tune") { act("tune", { mode: d.v === "hat" ? "hat" : "chair", place: d.v === "place" }); return true; }
     if (a === "vup") { pickVoice(d.v || ""); return true; }
     if (a === "vload") { act("voiceLoad", {}); return true; }
     if (a === "vpick") { pickSay(d.v); return true; }

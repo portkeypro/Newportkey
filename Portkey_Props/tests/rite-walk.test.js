@@ -79,7 +79,7 @@ test("การเดินของระบบอื่นไม่เกี�
   sv.fire("playerMoveEnded", p, "other", "arrived"); assert.equal(sat(p), false); assert.equal(ended(p), false);
   sv.fire("playerMoveEnded", p, OWN, "died"); assert.equal(ended(p), true);
 });
-test("จุดพิธีหมวกคัดสรรเก่า: ไม่ส่งให้ผู้เล่น กด F ไม่ทำงาน และเก้าอี้นั่งด้วย E ได้", () => {
+test("จุดพิธีหมวกคัดสรรเก่า: ลบทิ้งตอนเปิด ไม่ส่งให้ผู้เล่น กด F ไม่ทำงาน และเก้าอี้นั่งด้วย E ได้", () => {
   const p = player(1, 4900), sv = load([p]);
   send(sv, p, "old"); assert.equal(p.moves.length, 0); assert.equal(sat(p), false);
   sv.onClient["pkprops:ritesHello"](p, "{}");
