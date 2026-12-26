@@ -6,7 +6,7 @@ const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
 const DATA = {
-  version: "1.6.0", stepColor: "#ffcd6e", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  version: "1.6.1", clockOn: true, clockRangeM: 200, clockVol: 50, stepColor: "#ffcd6e", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
   grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
   trapPct: 12, trailSec: 6, rareWaitSec: 15, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
@@ -41,13 +41,25 @@ const DATA = {
   const blue = () => h.evaluate(() => { const c = document.getElementById("trail"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let b = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 40) b += d[i + 2] > d[i] + 20 ? 1 : 0; return b; });
   const b0 = await blue(); await hud("tr:steps", { c: "#7fd4ff", p: P }); ok("เปลี่ยนสีรอยเท้าได้", b0 < 50 && (await blue()) > 800);
   await hud("tr:steps", { c: "javascript", p: [foot(0, 4, 1, 0.5)] }); const one = await lit(); await hud("tr:steps", { p: [] }); ok("สีมั่วใช้สีตั้งต้น · ไม่มีรอยก็ไม่พัง", one > 200 && (await lit()) === 0);
-  await hud("tr:nav", { mode: "spin", close: true }); ok("ใกล้หีบ: บอกคาถา · ป้ายไม่ทับคำใบ้", /Incendio/.test(await h.textContent("#hint")) && await h.evaluate(() => document.getElementById("hint").getBoundingClientRect().top >= document.getElementById("clue").getBoundingClientRect().bottom));
+  await hud("tr:nav", { mode: "point", far: "here", close: true }); ok("ใกล้หีบ: บอกคาถา · ป้ายไม่ทับคำใบ้", /อยู่แถวนี้/.test(await h.textContent("#far")) && /Incendio/.test(await h.textContent("#hint")) && await h.evaluate(() => document.getElementById("hint").getBoundingClientRect().top >= document.getElementById("clue").getBoundingClientRect().bottom));
   await hud("tr:steps", { c: "#ffcd6e", p: P }); await hud("tr:steps", { off: true }); ok("รอยเท้าหายหมด", (await lit()) === 0);
   await hud("tr:compass", { ms: 0 }); ok("ปิดหนังสือ = คำใบ้หาย แต่ยังบอกคาถา", !(await vis("clue")) && (await vis("hint")));
   await hud("tr:state", { hunt: null, carry: { grade: "epic", label: "Epic" } }); await hud("tr:poison", { sec: 30 }); await hud("tr:prompt", { on: true }); await hud("tr:toast", { msg: "<i>x</i> ทดสอบ", kind: "warn" }); await hud("tr:got", { list: ["700 ซิกเกิ้ล", "อัญมณี x2"] });
   await h.waitForTimeout(700); await h.screenshot({ path: "/tmp/tr-hud2.png" });
   ok("หิ้วห่อ / พิษ / ปุ่ม F / ข้อความ / ของที่ได้ แสดงครบ", (await vis("carry")) && (await vis("poison")) && (await vis("prompt")) && (await h.textContent("#toast")).includes("<i>x</i>") && (await h.$$("#got div")).length === 2 && !(await vis("hint")));
   await hud("tr:poison", { sec: 0 }); ok("หายพิษ = ป้ายหาย", !(await vis("poison")));
+
+  // กรอบแบบหลอดเลือด
+  const frame = () => h.evaluate(() => getComputedStyle(document.getElementById("toast"), "::after").borderImageSource);
+  await hud("tr:toast", { msg: "ทดสอบ", kind: "bad", house: "Gryffindor" }); const f1 = await frame(); await hud("tr:toast", { msg: "ทดสอบ" }); const f2 = await frame(); await hud("tr:toast", { msg: "ทดสอบ", house: "" }); ok("กรอบเปลี่ยนตามบ้าน · ไม่ส่งบ้านมา = คงเดิม · ไม่มีบ้าน = กรอบกลาง", /frames\/g\./.test(f1) && f1 === f2 && /frames\/n\./.test(await frame()));
+  ok("ไฟล์กรอบและเสียงมีจริง", ["g", "r", "s", "h", "n"].every((x) => require("fs").existsSync(path.join(UI, "frames", `${x}.webp`))) && ["tick", "tock"].every((x) => require("fs").existsSync(path.join(UI, "sounds", `${x}.mp3`))));
+  await hud("tr:toast", { msg: "ข้อความยาวมาก ".repeat(25), kind: "warn" }); ok("ข้อความยาวไม่ล้นจอ", await h.evaluate(() => { const r = document.getElementById("toast").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }));
+  // เสียงนาฬิกา
+  await h.evaluate(() => { window.beats = []; HTMLMediaElement.prototype.play = function () { window.beats.push([Date.now(), this.src.split("/").pop(), this.volume]); return Promise.resolve(); }; });
+  const beats = async (d, ms) => { await h.evaluate(() => { window.beats = []; }); await hud("tr:clock", { d, vol: 50 }); await h.waitForTimeout(ms); return h.evaluate(() => window.beats); };
+  const farB = await beats(100, 2600), nearB = await beats(3, 1300); await hud("tr:clock", { d: -1, vol: 50 }); const offB = await beats(-1, 500);
+  ok("ยิ่งใกล้ยิ่งถี่และดังขึ้น · สลับติ๊กต๊อก · เงียบได้", farB.length >= 2 && farB.length <= 3 && nearB.length >= 6 && nearB[0][2] > farB[0][2] && nearB[0][1] !== nearB[1][1] && offB.length === 0);
+  await hud("tr:clock", { d: 100, vol: 50 }); await h.evaluate(() => { window.beats = []; }); for (let i = 0; i < 14; i++) { await hud("tr:clock", { d: 100 - i, vol: 50 }); await h.waitForTimeout(200); } ok("ระยะเปลี่ยนรัว ๆ จังหวะไม่ขาด", (await h.evaluate(() => window.beats.length)) >= 2); await hud("tr:clock", { d: -1 });
 
   // ---------- ADMIN ----------
   const page = await b.newPage({ viewport: { width: 1280, height: 860 } }); page.on("pageerror", (e) => errs.push(e.message));
@@ -71,6 +83,7 @@ const DATA = {
   await page.click('[data-trs="tab"][data-id="shop"]'); await page.click('[data-trs="sell"][data-type="rare"]'); await page.click('[data-trs="sell"][data-type="normal"]'); ok("วางขาย / เอาออก", (await got("sell", (d) => d.type === "rare" && d.on === true)) && (await got("sell", (d) => d.type === "normal" && d.on === false)));
   await page.click('[data-trs="tab"][data-id="set"]'); await page.click('[data-trs="set"][data-id="trapPct"]'); await page.fill("#ask-in", "15"); await page.click("[data-ok]"); await page.click('[data-trs="lid"][data-k="z"]');
   await page.click('[data-trs="openWith"][data-v="f"]'); ok("สลับวิธีเปิดหีบ", await got("settings", (d) => d.openWith === "f"));
+  await page.click('[data-trs="clockOn"][data-v=""]'); await page.click('[data-trs="set"][data-id="clockRangeM"]'); await page.fill("#ask-in", "150"); await page.click("[data-ok]"); ok("ตั้งเสียงนาฬิกา", (await got("settings", (d) => d.clockOn === false)) && (await got("settings", (d) => d.clockRangeM === 150)));
   await page.click('[data-trs="stepColor"][data-v="#7fd4ff"]'); await page.click('[data-trs="stepOther"]'); await page.fill("#ask-in", "zz"); await page.click("[data-ok]"); await page.fill("#ask-in", "12ab34"); await page.click("[data-ok]");
   ok("เลือกสีรอยเท้า + ใส่สีเอง", (await got("settings", (d) => d.stepColor === "#7fd4ff")) && (await got("settings", (d) => d.stepColor === "#12ab34")) && !(await got("settings", (d) => d.stepColor === "#zz")));
   ok("ตั้งโอกาสกับดัก + ขยับฝา", (await got("settings", (d) => d.trapPct === 15)) && (await got("lid", (d) => d.z === 5)) && !/undefined|NaN/.test(await text()));

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Treasure v1.6.0: หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Treasure v1.6.1: หน้า 🗺️ ล่าสมบัติ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // 📍 จุดซ่อน · 💰 รางวัล · 🛒 ราคา + ร้าน · ⚙️ กับดัก เคอร์ฟิว เขตปลอดภัย ลองหีบ
 // =====================================================================
 (() => {
@@ -16,6 +16,7 @@
     ["openRangeM", "ยืนใกล้หีบแค่ไหนถึงร่ายเปิดได้ (แบบใช้คาถา)", "ม.", 2, 20], ["alertRangeM", "แจ้งเตือนคนรอบหีบ Epic / Legendary", "ม.", 0, 2000],
     ["minRunM", "ต้องหนีห่างจากหีบอย่างน้อย", "ม.", 0, 2000], ["bundleMin", "ห่อบนพื้นอยู่นาน", "นาที", 1, 120],
   ];
+  const CLOCK = [["clockRangeM", "เริ่มดังเมื่อห่างหีบ", "ม.", 20, 1000], ["clockVol", "ความดัง", "%", 0, 100]];
   const COLORS = [["#ffcd6e", "ทองอ่อน"], ["#7fd4ff", "ฟ้า"], ["#8df59a", "เขียว"], ["#c9a0ff", "ม่วง"], ["#ff8f7a", "แดง"], ["#ffffff", "ขาว"]];
   const dot = (c) => `<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${esc(c)};border:1px solid rgba(0,0,0,.45);margin-right:6px;vertical-align:-1px"></i>`;
   const btn = (a, id, label, cls, extra) => `<button class="btn sm ${cls || ""}" data-trs="${a}" data-id="${esc(id)}" ${extra || ""}>${label}</button>`;
@@ -29,7 +30,7 @@
         `${esc(typeName(s.type))}${X.openWith === "spell" ? ` · ${esc(kindName(s.kind))}` : ""}${s.on ? "" : " · ปิดอยู่"}${s.busy ? " · มีคนล่าอยู่" : ""}${s.d != null ? ` · ห่าง ${s.d} ม.` : ""}<br>${s.clue ? esc(s.clue) : "ยังไม่มีคำใบ้"}`,
         btn("spot", s.id, "✎") + btn("spotGo", s.id, "📍") + btn("spotDel", s.id, "🗑", "d"), false)).join("");
       const who = X.hunting.map((h) => `${esc(h.name)} → ${esc(h.spot)}`).concat(X.carrying.map((c) => `${esc(c.name)} หิ้วสมบัติ ${esc(c.grade)}`)).join("<br>");
-      return `<div class="trs-tip">ไปยืนตรงที่อยากให้หีบโผล่แล้วกดเพิ่ม · แผนที่หายากรอยเท้าจาง ขาดเป็นช่วง และไม่บอกระยะ ควรใส่คำใบ้</div>
+      return `<div class="trs-tip">ไปยืนตรงที่อยากให้หีบโผล่แล้วกดเพิ่ม · แผนที่หายากรอยเท้าจางและไม่บอกระยะ ควรใส่คำใบ้</div>
         <div class="trs-chips"><span class="trs-chip on" data-trs="spotAdd">＋ จุดใหม่ ตรงที่ฉันยืน</span></div>
         ${rows || `<div class="empty">ยังไม่มีจุดซ่อน · ผู้เล่นเปิดแผนที่ยังไม่ได้</div>`}
         ${who ? `<div class="sec h">🏃 กำลังเล่น</div><div class="trs-tip">${who}</div>` : ""}`;
@@ -57,7 +58,10 @@
         <div class="trs-tip">มีผลกับแผนที่ใบถัดไป</div>
         <div class="sec h">🌙 เคอร์ฟิว (เวลาในเกม)</div>${row("from", "เริ่ม", X.curfew.from, "น.")}${row("to", "จบ", X.curfew.to, "น.")}
         <div class="trs-tip">${X.curfewNow === null ? "⚠️ อ่านเวลาในเกมไม่ได้ แผนที่หายากเปิดไม่ได้" : X.curfewNow ? `ตอนนี้เป็นเคอร์ฟิว เหลืออีก ${Math.ceil(X.curfewNow / 60)} นาทีจริง` : "ตอนนี้ไม่ใช่เคอร์ฟิว"}</div>
-        <div class="sec h">👣 รอยเท้าเดินวนแล้วหาย + หีบโผล่ เมื่อใกล้</div>${X.types.map(([t, n]) => row(`scramble_${t}`, n, X.scramble[t], "ม.")).join("")}
+        <div class="sec h">👣 หีบโผล่เมื่อผู้เล่นเข้าใกล้</div>${X.types.map(([t, n]) => row(`scramble_${t}`, n, X.scramble[t], "ม.")).join("")}
+        <div class="sec h">⏱️ เสียงนาฬิกา ยิ่งใกล้หีบยิ่งถี่</div>
+        <div class="trs-chips">${[[1, "เปิดเสียง"], ["", "ปิดเสียง"]].map(([v, l]) => `<span class="trs-chip ${X.clockOn === !!v ? "on" : ""}" data-trs="clockOn" data-v="${v}">${l}</span>`).join("")}</div>
+        ${CLOCK.map(([k, l, u]) => row(k, l, X[k], u)).join("")}
         <div class="sec h">🎨 สีรอยเท้า</div>
         <div class="trs-chips">${COLORS.map(([c, l]) => `<span class="trs-chip ${X.stepColor === c ? "on" : ""}" data-trs="stepColor" data-v="${c}">${dot(c)}${l}</span>`).join("")}<span class="trs-chip ${COLORS.some((x) => x[0] === X.stepColor) ? "" : "on"}" data-trs="stepOther">${COLORS.some((x) => x[0] === X.stepColor) ? "" : dot(X.stepColor)}สีอื่น…</span></div>
         <div class="trs-tip">ดูสีจริงได้ด้วยแชต <code>/treasurecheck</code></div>
@@ -115,10 +119,11 @@
     set(d) {
       const k = d.id;
       if (k === "from" || k === "to") return askNum(k === "from" ? "เคอร์ฟิวเริ่ม" : "เคอร์ฟิวจบ", X.curfew[k], "น.", 0, 23, (n) => act("settings", { [k]: n }));
-      if (k.startsWith("scramble_")) return askNum("รอยเท้าเดินวนแล้วหายเมื่อใกล้", X.scramble[k.slice(9)], "ม.", 5, 300, (n) => act("settings", { [k]: n }));
+      if (k.startsWith("scramble_")) return askNum("หีบโผล่เมื่อเข้าใกล้", X.scramble[k.slice(9)], "ม.", 5, 300, (n) => act("settings", { [k]: n }));
       if (k.startsWith("mob_")) return askName("รหัสมอนของเกม (อังกฤษ)", X.mobs[k.slice(4)], 60, (t) => act("settings", { [k]: t }));
-      const s = SET.find((x) => x[0] === k); if (s) askNum(s[1], X[k], s[2], s[3], s[4], (n) => act("settings", { [k]: n }));
+      const s = SET.concat(CLOCK).find((x) => x[0] === k); if (s) askNum(s[1], X[k], s[2], s[3], s[4], (n) => act("settings", { [k]: n }));
     },
+    clockOn(d) { act("settings", { clockOn: !!d.v }); },
     stepColor(d) { act("settings", { stepColor: d.v }); },
     stepOther() { SX.askText("สีรอยเท้า", "รหัสสี เช่น #ffcd6e", X.stepColor, (v) => { const c = `#${v.trim().replace(/^#/, "")}`; if (!/^#[0-9a-f]{6}$/i.test(c)) { SX.toast("รหัสสีไม่ถูกต้อง ต้องเป็น # ตามด้วย 6 ตัว", false); return false; } act("settings", { stepColor: c }); }, { value: X.stepColor, max: 7, ok: "บันทึก" }); },
     openWith(d) { act("settings", { openWith: d.v }); },

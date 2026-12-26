@@ -11,23 +11,23 @@
   html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: PkS, "Leelawadee UI", Tahoma, sans-serif; color: #f4ead2; }
   [hidden] { display: none !important; }
   #trail { position: fixed; inset: 0; width: 100%; height: 100%; }
-  .clue { position: fixed; left: 50%; top: 25vh; transform: translateX(-50%); max-width: 62vh; text-align: center; color: #ffe9b0; text-shadow: 0 .2vh .5vh #000, 0 0 1.4vh rgba(0,0,0,.9); animation: open .5s ease-out; }
-  .clue b { display: block; font-size: 1.8vh; font-weight: 600; color: #ffd34d; }
+  .clue { position: fixed; left: 50%; top: 25vh; transform: translateX(-50%); max-width: 62vh; text-align: center; color: #fff; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 6px #000; animation: open .5s ease-out; }
+  .clue b { display: block; font-size: 1.8vh; font-weight: 600; color: #ffe19a; }
   .clue div { font-size: 2.3vh; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
   .clue small { display: block; font-size: 1.7vh; font-weight: 600; color: #ffb9a0; }
-  .hint, .toast, .carry, .prompt, .poison { position: fixed; left: 50%; transform: translateX(-50%); text-shadow: 0 1px 3px #000; font-weight: 600; white-space: nowrap; }
-  .hint { bottom: 22vh; font-size: 2vh; padding: .7vh 1.8vh; background: rgba(30,20,10,.85); border-radius: 1vh; }
-  .prompt { bottom: 28vh; font-size: 2vh; padding: .7vh 1.6vh; background: rgba(30,20,10,.85); border-radius: 1vh; }
-  .prompt b { display: inline-block; min-width: 2.6vh; text-align: center; background: #f4ead2; color: #2a190c; border-radius: .5vh; margin-right: .8vh; text-shadow: none; }
-  .carry { top: 3vh; font-size: 2vh; padding: .8vh 2vh; background: rgba(60,38,8,.9); border-radius: 1vh; color: #ffe19a; }
-  .poison { top: 9vh; font-size: 2vh; padding: .7vh 1.8vh; background: rgba(20,48,16,.9); border-radius: 1vh; color: #b9f29a; }
+  /* ป้ายทุกแบบ: กรอบปลายแหลมลายเดียวกับหลอดเลือด (sixski-hud) เปลี่ยนตามบ้าน · --a ขอบ --c กลาง */
+  body { --f: url(frames/n.webp); } body[data-h="g"] { --f: url(frames/g.webp); } body[data-h="r"] { --f: url(frames/r.webp); } body[data-h="s"] { --f: url(frames/s.webp); } body[data-h="h"] { --f: url(frames/h.webp); }
+  .bar { --a: #17100a; --c: #3a2814; position: relative; isolation: isolate; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: max-content; height: 2.6em; padding: 0 2.7em; font-size: 2.1vh; font-weight: 600; line-height: 1; white-space: nowrap; color: #fff; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 4px #000; }
+  .bar::before { content: ""; position: absolute; z-index: -2; inset: .39em .7em; background: linear-gradient(90deg, var(--a), var(--c) 50%, var(--a)); opacity: .93; clip-path: polygon(1.04em 0, calc(100% - 1.04em) 0, 100% 50%, calc(100% - 1.04em) 100%, 1.04em 100%, 0 50%); }
+  .bar::after { content: ""; position: absolute; z-index: -1; inset: 0; border: 0 solid transparent; border-width: 0 2.35em; border-image: var(--f) 0 138 fill / 0 2.35em stretch; }
+  .bar.good, .poison { --a: #0d2413; --c: #1f5a30; } .bar.bad { --a: #3a0d0a; --c: #7a1c14; } .bar.warn { --a: #3a2206; --c: #8a5410; }
+  .hint, .toast, .carry, .prompt, .poison { position: fixed; left: 50%; transform: translateX(-50%); }
+  .hint { bottom: 22vh; } .prompt { bottom: 28vh; } .prompt b { color: #ffe19a; margin-right: .7em; }
+  .carry { top: 3vh; } .poison { top: 9.5vh; } .toast { top: 16vh; }
   .veil { position: fixed; inset: 0; opacity: 0; transition: opacity .5s; background: radial-gradient(ellipse at center, transparent 45%, rgba(60,140,30,.5)); }
   .veil.on { opacity: 1; }
   .veil.bite { opacity: 1; transition: none; background: radial-gradient(ellipse at center, transparent 35%, rgba(150,10,10,.75)); }
-  .toast { top: 16vh; max-width: 80vw; box-sizing: border-box; white-space: normal; text-align: center; font-size: 2.1vh; line-height: 1.45; padding: .9vh 2.2vh; background: rgba(28,22,16,.92); border-radius: 1vh; }
-  .toast.good { background: rgba(22,48,28,.93); } .toast.bad { background: rgba(66,20,16,.93); } .toast.warn { background: rgba(78,48,8,.94); }
-  .got { position: fixed; left: 50%; top: 27vh; transform: translateX(-50%); text-align: center; font-weight: 600; text-shadow: 0 2px 5px #000, 0 0 12px rgba(0,0,0,.8); animation: open .35s ease-out; }
-  .got div { font-size: 2.6vh; line-height: 1.5; color: #ffe19a; }
+  .got { position: fixed; left: 50%; top: 27vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .6vh; animation: open .35s ease-out; }
   @keyframes open { from { opacity: 0; } to { opacity: 1; } }
 </style>
 </head>
@@ -35,20 +35,24 @@
 <div class="veil" id="veil"></div>
 <canvas id="trail"></canvas>
 <div class="clue" id="clue" hidden><b id="far"></b><div id="text"></div><small id="left" hidden></small></div>
-<div class="carry" id="carry" hidden></div>
-<div class="poison" id="poison" hidden></div>
-<div class="hint" id="hint" hidden></div>
-<div class="prompt" id="prompt" hidden><b>F</b><span id="ptext">เก็บห่อสมบัติ</span></div>
-<div class="toast" id="toast" hidden></div>
+<div class="bar carry" id="carry" hidden></div>
+<div class="bar poison" id="poison" hidden></div>
+<div class="bar hint" id="hint" hidden></div>
+<div class="bar prompt" id="prompt" hidden><b>F</b><span id="ptext">เก็บห่อสมบัติ</span></div>
+<div class="bar toast" id="toast" hidden></div>
 <div class="got" id="got" hidden></div>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
-  const FAR = { far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
+  const HOUSE = { gryffindor: "g", ravenclaw: "r", slytherin: "s", hufflepuff: "h" };
+  const house = (h) => { if (h !== undefined) document.body.dataset.h = HOUSE[String(h).toLowerCase()] || "n"; };
+  // ข้อความยาวเกินจอ = ย่อตัวอักษรลงให้พอดี
+  const fit = (e) => { e.style.fontSize = ""; const w = e.offsetWidth, max = innerWidth * 0.94; if (w > max) e.style.fontSize = `${(2.1 * max) / w}vh`; };
+  const FAR = { here: "อยู่แถวนี้ มองหาหีบเรืองแสง", far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
   const SND = { near: "sparkle", alarm: "scream", wrong: "pop", bite: "bite", coins: "chime" };
   let hunt = null, close = false, leftAt = 0, openT = 0, poisonAt = 0, toastT = 0, gotT = 0, biteT = 0;
   const parse = (d) => { if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } return d || {}; };
-  const text = (id, t) => { $(id).textContent = t || ""; $(id).hidden = !t; };
+  const text = (id, t) => { const e = $(id); if (e.textContent === (t || "") && e.hidden === !t) return; e.textContent = t || ""; e.hidden = !t; if (t && e.classList.contains("bar")) fit(e); };
   const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   function hint() { text("hint", hunt && hunt.phase === "hunt" && close ? hunt.hint : ""); }
   function play(name) { if (!SND[name]) return; try { const a = new Audio(`sounds/${SND[name]}.mp3`); a.volume = 0.5; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ } }
@@ -56,10 +60,26 @@
     const n = Date.now();
     text("left", leftAt && hunt && leftAt > n ? `เหลือเวลาเคอร์ฟิว ${clock(leftAt - n)}` : "");
     if (poisonAt && n >= poisonAt) poisonAt = 0;
-    text("poison", poisonAt ? `☠️ ติดพิษ ${clock(poisonAt - n)}` : "");
+    text("poison", poisonAt ? `ติดพิษ ${clock(poisonAt - n)}` : "");
     $("veil").classList.toggle("on", !!poisonAt);
   }
   function closeBook() { clearTimeout(openT); $("clue").hidden = true; draw({ off: true }); }
+  // เสียงนาฬิกาพก: d = ระยะหีบ (ม.) ยิ่งใกล้ยิ่งถี่และดังขึ้น · -1 = เงียบ
+  const GAP = [[3, 170], [10, 280], [20, 420], [50, 750], [100, 1200], [200, 1800], [400, 2400]];
+  const gapOf = (d) => { if (d <= GAP[0][0]) return GAP[0][1]; for (let i = 1; i < GAP.length; i++) { const [a, x] = GAP[i - 1], [b, y] = GAP[i]; if (d <= b) return x + ((y - x) * (d - a)) / (b - a); } return GAP[GAP.length - 1][1]; };
+  const beat = { d: -1, vol: 0, n: 0, last: 0, timer: 0, pool: null };
+  function tick() {
+    if (beat.d < 0) return;
+    if (!beat.pool) beat.pool = Array.from({ length: 6 }, (_, i) => new Audio(`sounds/${i % 2 ? "tock" : "tick"}.mp3`)); // สลับใช้ เสียงถี่ ๆ ไม่ตัดกัน
+    const a = beat.pool[beat.n++ % 6]; beat.last = Date.now();
+    try { a.volume = Math.max(0, Math.min(1, (beat.vol / 100) * (0.55 + 0.45 * (1 - Math.min(1, beat.d / 200))))); a.currentTime = 0; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ }
+    beat.timer = setTimeout(tick, gapOf(beat.d));
+  }
+  function clockSet(d) {
+    const n = Number(d.d); clearTimeout(beat.timer);
+    beat.d = Number.isFinite(n) && n >= 0 && d.d !== null ? n : -1; beat.vol = Number(d.vol) || 0;
+    if (beat.d >= 0) beat.timer = setTimeout(tick, Math.max(0, beat.last + gapOf(beat.d) - Date.now())); // เปลี่ยนระยะกลางจังหวะ = นับต่อจากติ๊กล่าสุด
+  }
   // รอยเท้าเรืองแสง จากฝั่งเกม: [x, y, ปลายเท้า dx dy, ขวา dx dy, ความชัด, เพิ่งเหยียบ 0..1, เท้าขวา] (สัดส่วนจอ)
   // วาดรูปรอยเท้าเก็บไว้ครั้งเดียวต่อสี แล้วบิดให้แนบพื้นทีละรอย
   const C = $("trail"), X = C.getContext("2d");
@@ -98,23 +118,24 @@
   }
   const H = {
     "tr:state"(d) {
-      hunt = d.hunt; if (!hunt) close = false;
+      house(d.house); hunt = d.hunt; if (!hunt) close = false;
       if (hunt) $("text").textContent = hunt.clue || "";
       if (!hunt || hunt.phase !== "hunt") closeBook();
       leftAt = hunt && hunt.left ? Date.now() + hunt.left * 1000 : 0;
-      text("carry", d.carry ? `💰 หิ้วสมบัติ ${d.carry.label} · หนีกลับปราสาทหรือฮอกส์มี้ด` : "");
+      text("carry", d.carry ? `หิ้วสมบัติ ${d.carry.label} · หนีกลับปราสาทหรือฮอกส์มี้ด` : "");
       hint(); second();
     },
     "tr:nav"(d) {
       close = !!d.close;
-      if (d.mode !== "off") $("far").textContent = d.mode === "spin" ? "อยู่แถวนี้ มองหาหีบเรืองแสง" : FAR[d.far] || "ตามรอยเท้าไป";
+      if (d.mode !== "off") $("far").textContent = FAR[d.far] || "ตามรอยเท้าไป";
       hint();
     },
     "tr:compass"(d) { clearTimeout(openT); if (!(d.ms > 0) || !hunt) return closeBook(); $("clue").hidden = false; openT = setTimeout(closeBook, d.ms); },
     "tr:steps"(d) { draw(d); },
     "tr:prompt"(d) { $("ptext").textContent = d.chest ? "เปิดหีบ" : "เก็บห่อสมบัติ"; $("prompt").hidden = !d.on; },
-    "tr:toast"(d) { if (!d.msg) return; const T = $("toast"); T.className = `toast ${["good", "bad", "warn"].includes(d.kind) ? d.kind : ""}`; T.textContent = d.msg; T.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { T.hidden = true; }, 5000); },
-    "tr:got"(d) { const G = $("got"); G.replaceChildren(...(d.list || []).slice(0, 8).map((t) => { const e = document.createElement("div"); e.textContent = `+ ${t}`; return e; })); G.hidden = false; clearTimeout(gotT); gotT = setTimeout(() => { G.hidden = true; }, 5000); },
+    "tr:toast"(d) { if (!d.msg) return; house(d.house); const T = $("toast"); T.className = `bar toast ${["good", "bad", "warn"].includes(d.kind) ? d.kind : ""}`; T.textContent = d.msg; T.hidden = false; fit(T); clearTimeout(toastT); toastT = setTimeout(() => { T.hidden = true; }, 5000); },
+    "tr:got"(d) { const G = $("got"); G.replaceChildren(...(d.list || []).slice(0, 8).map((t) => { const e = document.createElement("div"); e.className = "bar good"; e.textContent = `+ ${t}`; return e; })); G.hidden = false; [...G.children].forEach(fit); clearTimeout(gotT); gotT = setTimeout(() => { G.hidden = true; }, 5000); },
+    "tr:clock"(d) { clockSet(d); },
     "tr:sound"(d) { play(d.name); },
     "tr:bite"() { const V = $("veil"); V.classList.add("bite"); clearTimeout(biteT); biteT = setTimeout(() => V.classList.remove("bite"), 450); },
     "tr:poison"(d) { poisonAt = d.sec > 0 ? Date.now() + d.sec * 1000 : 0; second(); },

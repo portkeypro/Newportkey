@@ -108,7 +108,7 @@ test("เปิดแผนที่ไม่ได้ = แผนที่ไ�
   W.open(q); assert.strictEqual(W.bag.count(q, "tmap_normal"), 1, "spot busy");
   W.open(p); assert.strictEqual(W.bag.count(p, "tmap_normal"), 1, "already hunting");
 });
-test("เข็มทิศ: ชี้ถูกทิศ บอกระยะ ไม่ส่งพิกัด · ใกล้ 30 ม. ไม่บอกทิศและหีบโผล่ · คนละพื้นที่บอก", () => {
+test("เข็มทิศ: ชี้ถูกทิศ บอกระยะ ไม่ส่งพิกัด · ใกล้ 30 ม. หีบโผล่และยังชี้ทาง · คนละพื้นที่บอก", () => {
   const W = makeWorld({ trailSec: 30 }), p = W.player(1, "a", "Harry");
   W.open(p); W.wait(1);
   assert.deepStrictEqual(p.last("pktr:nav"), { mode: "point", b: 0, far: "far", close: false });
@@ -119,7 +119,7 @@ test("เข็มทิศ: ชี้ถูกทิศ บอกระยะ �
   assert.strictEqual(W.chest().length, 0);
   p.area = "Hogwarts"; W.wait(1); assert.strictEqual(p.last("pktr:nav").mode, "area"); p.area = "Overland";
   p.at.x = SPOT.x + 2500; W.wait(1);
-  assert.strictEqual(p.last("pktr:nav").mode, "spin"); assert.strictEqual(W.chest().length, 2); assert.strictEqual(Object.keys(W.lights).length, 1);
+  assert.deepStrictEqual(p.last("pktr:nav"), { mode: "point", b: 180, far: "here", close: false }); assert.strictEqual(W.chest().length, 2); assert.strictEqual(Object.keys(W.lights).length, 1);
   assert.ok(!JSON.stringify(p.sent.filter((x) => x[0] !== "pktr:compass")).includes("100000"), "position only in the compass goal");
 });
 test("กด V: เปิดหนังสือ + ส่งทิศ 6 วินาทีแล้วหยุดส่ง · กดซ้ำระหว่างเปิดไม่มีผล · ขี่อยู่ไม่หยิบหนังสือ", () => {
@@ -138,11 +138,25 @@ test("เจอมิมิค / จบภารกิจระหว่าง�
   const W = makeWorld({ trapPct: 100 }), p = W.player(1, "a", "Harry"); W.open(p); reach(W, p); W.cast(p, "Incendio"); assert.strictEqual(p.last("pktr:compass").ms, 0); assert.ok(!p.props.pktr_book); V(W, p); assert.strictEqual(p.last("pktr:compass").ms, 0);
   const Z = makeWorld(), q = Z.player(1, "a", "Harry"); Z.open(q); Z.bag.virt.treasure.run(q, "map", "quit"); assert.strictEqual(q.last("pktr:compass").ms, 0); assert.ok(!q.props.pktr_book);
 });
-test("แผนที่หายาก: ทิศส่าย ไม่บอกระยะ ไม่ส่งพิกัด ไม่บอกทิศตั้งแต่ 80 ม.", () => {
-  const W = makeWorld({ trailSec: 30 }), p = W.player(1, "a", "Harry"); W.game.min = NIGHT; W.open(p, "tmap_rare");
-  const seen = new Set(); for (let i = 0; i < 20; i++) { W.wait(1); const n = p.last("pktr:nav"); assert.strictEqual(n.far, ""); seen.add(n.b); }
-  assert.ok(seen.size > 5); assert.ok([...seen].every((b) => b <= 41 || b >= 319));
-  assert.strictEqual(p.last("pktr:compass").goal, null); p.at.x = SPOT.x - 7500; W.wait(1); assert.strictEqual(p.last("pktr:nav").mode, "spin");
+test("แผนที่หายาก: ชี้ตรงไม่ส่าย ส่งจุดหีบตอนกด V · ไม่บอกระยะจนหีบโผล่ที่ 80 ม. · ใกล้แล้วกด V ก็ยังพาไป", () => {
+  const W = makeWorld({ trailSec: 30, rareWaitSec: 0 }), p = W.player(1, "a", "Harry"); W.game.min = NIGHT; W.open(p, "tmap_rare");
+  for (let i = 0; i < 20; i++) { W.wait(1); assert.deepStrictEqual(p.last("pktr:nav"), { mode: "point", b: 0, far: "", close: false }); }
+  assert.deepStrictEqual(p.last("pktr:compass").goal, { x: SPOT.x, y: SPOT.y, z: SPOT.z }); p.at.x = SPOT.x - 7500; W.wait(1); assert.strictEqual(p.last("pktr:nav").far, "here"); assert.strictEqual(W.chest().length, 2);
+  W.wait(12); p.at.x = SPOT.x - 800; V(W, p); W.wait(0.25); assert.strictEqual(p.last("pktr:compass").ms, 30000); assert.ok(p.last("pktr:compass").goal); assert.strictEqual(p.last("pktr:nav").mode, "point");
+});
+test("เสียงนาฬิกา: ดังในระยะ 200 ม. ไม่ต้องกด V · เฉพาะคนถือแผนที่ · เงียบเมื่อไกล เปลี่ยนพื้นที่ เปิดหีบ เลิกล่า · ปิดในเมนูได้", () => {
+  const W = makeWorld(), p = W.player(1, "a", "Harry"), q = W.player(2, "b", "Ron", SPOT.x - 100), d = () => (p.last("pktr:clock") || {}).d; W.perms.a = true;
+  W.open(p); W.wait(8); assert.strictEqual(d(), undefined, "far = nothing sent"); p.at.x = SPOT.x - 20000; W.wait(1); assert.strictEqual(d(), 200); p.at.x = SPOT.x - 1200; W.wait(1); assert.deepStrictEqual(p.last("pktr:clock"), { d: 12, vol: 50 });
+  const n = p.sent.filter((x) => x[0] === "pktr:clock").length; W.wait(5); assert.strictEqual(p.sent.filter((x) => x[0] === "pktr:clock").length, n, "only when it changes");
+  p.area = "Hogwarts"; W.wait(1); assert.strictEqual(d(), -1); p.area = "Overland"; W.wait(1); assert.strictEqual(d(), 12);
+  W.admin(p, "settings", { clockOn: false }); W.wait(1); assert.strictEqual(d(), -1); W.admin(p, "settings", { clockOn: true }); W.admin(p, "settings", { clockVol: 999 }); W.admin(p, "settings", { clockRangeM: 20 }); W.wait(1); assert.deepStrictEqual(p.last("pktr:clock"), { d: 12, vol: 100 }); p.at.x = SPOT.x - 2500; W.wait(1); assert.strictEqual(d(), -1);
+  reach(W, p); assert.strictEqual(d(), 3); W.cast(p, "Incendio"); assert.ok(!W.state(p).hunt); assert.strictEqual(d(), -1); assert.strictEqual(q.last("pktr:clock"), undefined); assert.deepStrictEqual(W.errors, []);
+  const Z = makeWorld({ trapPct: 100 }), z = Z.player(1, "a", "Harry"); Z.open(z); reach(Z, z); Z.cast(z, "Incendio"); assert.strictEqual(Z.state(z).hunt.phase, "fight"); assert.strictEqual(z.last("pktr:clock").d, -1); Z.wait(2); assert.strictEqual(z.last("pktr:clock").d, -1);
+});
+test("แจ้งเตือน: ไม่มีอีโมจิ · บอกบ้านของตัวละคร · ไม่มีหอพักก็ไม่พัง", () => {
+  const emoji = /\p{Extended_Pictographic}/u; for (const m of SRC.matchAll(/notify\([po], (["`].*?["`]), "/g)) assert.ok(!emoji.test(m[1]), m[1]); assert.ok([...SRC.matchAll(/notify\([po], (["`].*?["`]), "/g)].length >= 28);
+  const W = makeWorld({}, { apis: { Portkey_Dormitory: { houseOf: (p) => (p.id === 1 ? "Slytherin" : null) } } }), p = W.player(1, "a", "Harry"), q = W.player(2, "b", "Ron"); W.open(p); V(W, q); W.client(q, "pktr:hello");
+  assert.strictEqual(p.last("pktr:notify").house, "Slytherin"); assert.strictEqual(W.state(p).house, "Slytherin"); assert.strictEqual(W.state(q).house, ""); const Z = makeWorld(), z = Z.player(1, "a", "Harry"); Z.open(z); assert.strictEqual(z.last("pktr:notify").house, "");
 });
 test("คาถา: ไกลไม่ได้ · ผิดชนิดไม่ได้ · ถูก = เงินเข้ากระเป๋า หีบหายเอง", () => {
   const W = makeWorld({ grades: { common: { items: [{ id: "gem", n: 2, chance: 100 }] } } }), p = W.player(1, "a", "Harry");
@@ -254,7 +268,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: true } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.6\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.6\.1/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
