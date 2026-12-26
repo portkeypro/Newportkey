@@ -75,7 +75,7 @@ console.log("Portkey_BroomRace server");
 test("เริ่มระบบ: ลงทะเบียนหน้าแอดมิน + บอกเวอร์ชันใน console", () => {
   const w = makeWorld();
   assert.ok(w.apis["sixski-admin"].page && w.apis["sixski-admin"].page.id === "broomrace");
-  assert.ok(w.logs.some((l) => /v1\.0\.1 ready/.test(l)));
+  assert.ok(w.logs.some((l) => /v1\.1\.0 ready/.test(l)));
 });
 
 test("สร้างสนาม: ถามแท่นจากเครื่องแอดมิน แล้วผูกแท่นที่ใกล้ที่สุด + ป้ายตรงที่ยืน", () => {
@@ -90,6 +90,36 @@ test("สร้างสนาม: ถามแท่นจากเครื่
   assert.deepStrictEqual(s.tracks[0].sign, { x: 500, y: 500, z: 0 });
 });
 
+test("v1.1.0 สร้างจากด่านของเกม: ใช้จุดทั้งหมดของแท่นที่ใกล้สุด + ป้ายตรงที่ยืน + log", () => {
+  const w = makeWorld(); const a = w.player(1, { x: 500, y: 500, z: 0 });
+  const track = [{ x: 1000, y: 0, z: 500 }, { x: 5000, y: 0, z: 800 }, { x: 9000, y: 0, z: 900 }, { x: 13000, y: 0, z: 900 }];
+  w.admin(a, "gameTrack", { name: "ด่านควิดดิช" });
+  w.client(a, "pkrace:pads", { ok: true, list: [{ raceId: "BRR_09", x: 900000, y: 0, z: 0, track: [] }, { raceId: "BRR_01", x: 600, y: 600, z: 0, track }] });
+  const t = w.state(a).tracks[0];
+  assert.strictEqual(t.name, "ด่านควิดดิช");
+  assert.strictEqual(t.raceId, "BRR_01");
+  assert.deepStrictEqual(t.points.map((q) => q.x), [1000, 5000, 9000, 13000]);
+  assert.deepStrictEqual(t.sign, { x: 500, y: 500, z: 0 });
+  assert.ok(w.sent(a, "pkrace:notify").some((n) => /ใช้เส้นทางของด่าน BRR_01 แล้ว · 4 จุด/.test(n.msg)));
+});
+test("v1.1.0 ใช้เส้นทางของเกมกับสนามเดิม = แทนจุดเดิม · เกินจุดสูงสุด = ย่อ · อ่านไม่ได้ = แจ้ง + log", () => {
+  const w = makeWorld(); const a = w.player(1, { x: 500, y: 500, z: 0 });
+  w.admin(a, "create", { name: "เดิม" });
+  w.client(a, "pkrace:pads", { ok: true, list: [{ raceId: "BRR_01", x: 600, y: 600, z: 0 }] });
+  const id = w.state(a).tracks[0].id;
+  const big = Array.from({ length: 150 }, (_, i) => ({ x: i * 1000, y: 0, z: 500 }));
+  w.admin(a, "gameTrack", { id });
+  w.client(a, "pkrace:pads", { ok: true, list: [{ raceId: "BRR_01", x: 600, y: 600, z: 0, track: big }] });
+  let t = w.state(a).tracks[0];
+  assert.strictEqual(w.state(a).tracks.length, 1);
+  assert.strictEqual(t.points.length, 60);
+  assert.strictEqual(t.points[0].x, 0); assert.strictEqual(t.points[59].x, 149000, "จุดสุดท้าย = เส้นชัยเดิม");
+  w.admin(a, "gameTrack", { id });
+  w.client(a, "pkrace:pads", { ok: true, list: [{ raceId: "BRR_01", x: 600, y: 600, z: 0, track: [{ x: 1, y: 1, z: 1 }] }] });
+  assert.strictEqual(w.state(a).tracks[0].points.length, 60, "อ่านไม่ได้ = ไม่แตะของเดิม");
+  assert.ok(w.sent(a, "pkrace:notify").some((n) => /อ่านเส้นทางของด่าน BRR_01 ไม่ได้/.test(n.msg)));
+  assert.ok(w.warns.some((x) => /game track of BRR_01/.test(x)), w.warns.join("\n"));
+});
 test("สร้างสนามไม่ได้เมื่อไม่มีแท่นแถวนั้น: แจ้งให้วาร์ปไปแท่น", () => {
   const w = makeWorld(); const a = w.player(1);
   w.admin(a, "create", { name: "x" });
@@ -341,7 +371,7 @@ test("/race ไม่ได้อยู่ที่ป้าย = บอกร�
 test("/checkrace: สรุปเป็นภาษาอังกฤษ + ถามเครื่องผู้เล่น · ไม่ตอบก็แจ้ง", () => {
   const w = makeWorld({ tracks: [T1()] }); const p = w.player(2);
   w.fire("chatCommand", p, "/checkrace", "checkrace");
-  assert.match(p.chat[0], /Portkey_BroomRace v1\.0\.1 · tracks 1 \(ready 1\)/);
+  assert.match(p.chat[0], /Portkey_BroomRace v1\.1\.0 · tracks 1 \(ready 1\)/);
   assert.match(p.chat[1], /Nearest sign: pad BRR_01 · 0 m · points 4 · ready · rewarded today 0\/3/);
   assert.match(p.chat[3], /money OK · EXP sixski-dungeon missing/);
   w.client(p, "pkrace:checked", { races: true, pads: ["BRR_01"], broom: true, signs: 1, near: true });

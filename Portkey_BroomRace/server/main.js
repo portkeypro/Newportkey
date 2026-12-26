@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_BroomRace (ฝั่งเซิร์ฟเวอร์)  v1.0.1 — 🏁 สนามแข่งไม้กวาด
+// Portkey_BroomRace (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — 🏁 สนามแข่งไม้กวาด
 // - ใช้สนามแข่งของเกมเอง (Races): ห่วง · ฟองเร่ง · หน้าจอนับเวลาของเกม · เกมพาขึ้นไม้กวาดเอง
 // - แอดมินวางเส้นทางเอง: ยืนใกล้แท่นแข่งของเกม (เช่น BRR_01 ข้างสนามควิดดิช) แล้วสร้างสนาม
 //   บินไปกด "เพิ่มจุดตรงที่ยืน" ทีละจุด (อย่างน้อย 3 จุด) · ⚡ ฟองเร่ง ที่จุดใดก็ได้
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_BroomRace";
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DUN = "sixski-dungeon";
@@ -280,6 +280,23 @@ Events.onClient("pkrace:pads", (p, data) => {
     store.tracks.push(t); save("tracks");
     log("raceCreate", p, null, { track: t.name, raceId: t.raceId });
     notify(p, `🏁 สร้างสนาม "${t.name}" ที่แท่น ${t.raceId} แล้ว · บินไปกด "เพิ่มจุดตรงที่ยืน"`);
+  } else if (want.type === "game") {
+    // v1.1.0 ใช้เส้นทางเดิมของด่านเกม
+    const pts = (Array.isArray(best.track) ? best.track : []).map((q) => ({ x: +q.x, y: +q.y, z: +q.z })).filter((q) => [q.x, q.y, q.z].every(Number.isFinite));
+    if (pts.length < 3) { console.warn(`[${RES}] game track of ${best.raceId} for ${nameOf(p)}: ${pts.length} points`); notify(p, `อ่านเส้นทางของด่าน ${best.raceId} ไม่ได้ (เกมส่งมา ${pts.length} จุด) · ลองออกเกมแล้วเข้าใหม่ก่อนกด`, false); return refreshAdmin(); }
+    const keep = pts.length <= MAX_POINTS ? pts : Array.from({ length: MAX_POINTS }, (_, i) => pts[Math.round((i * (pts.length - 1)) / (MAX_POINTS - 1))]);
+    let t = want.id ? trackOf(want.id) : null;
+    if (want.id && !t) return refreshAdmin();
+    if (!t) {
+      if (store.tracks.length >= 50) return notify(p, "มีสนามครบ 50 สนามแล้ว", false);
+      t = norm({ id: newId(), name: want.name || `ด่าน ${best.raceId}`, raceId: String(best.raceId).slice(0, 40), sign: at, points: [], by: nameOf(p), at: now() });
+      store.tracks.push(t);
+    }
+    t.raceId = String(best.raceId).slice(0, 40); t.sign = at;
+    t.points = keep.map((q) => ({ ...q, boost: false }));
+    save("tracks"); pushSigns();
+    log("raceGameTrack", p, null, { track: t.name, raceId: t.raceId, points: t.points.length });
+    notify(p, `🎮 ใช้เส้นทางของด่าน ${t.raceId} แล้ว · ${t.points.length} จุด${pts.length > keep.length ? ` (ย่อจาก ${pts.length})` : ""} · ป้ายเริ่มอยู่ตรงที่ยืน`);
   } else if (want.type === "sign") {
     const t = trackOf(want.id); if (!t) return;
     t.sign = at; t.raceId = String(best.raceId).slice(0, 40); save("tracks"); pushSigns();
@@ -363,6 +380,14 @@ const ADMIN = {
     send(a, "pkrace:padQuery", {});
     setTimeout(() => { if (padAsk.has(a.id)) { padAsk.delete(a.id); notify(a, "เครื่องของคุณไม่ตอบ (สคริปต์ฝั่งผู้เล่นไม่ทำงาน?)", false); } }, 5000);
     return "กำลังหาแท่นแข่งของเกมแถวนี้…";
+  },
+  gameTrack(a, d) {
+    if (!can(a, "raceManage")) return err("คุณไม่มีสิทธิ์");
+    if (d.id && !trackOf(d.id)) return err("ไม่พบสนาม");
+    padAsk.set(a.id, { type: "game", id: d.id ? String(d.id) : "", name: clip(d.name, 30) });
+    send(a, "pkrace:padQuery", {});
+    setTimeout(() => { if (padAsk.has(a.id)) { padAsk.delete(a.id); notify(a, "เครื่องของคุณไม่ตอบ (สคริปต์ฝั่งผู้เล่นไม่ทำงาน?)", false); } }, 5000);
+    return "กำลังอ่านเส้นทางของด่านเกมแถวนี้…";
   },
   warpPad(a, d) {
     if (!can(a, "raceManage")) return err("คุณไม่มีสิทธิ์");
