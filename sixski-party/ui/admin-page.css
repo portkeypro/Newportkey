@@ -1,0 +1,12 @@
+/* sixski-party v1.0.0 — หน้า 👥 ปาร์ตี้ ในเมนู ADMIN (คลาสขึ้นต้น pp- ไม่ชนกับ style.css ของ sixski-admin) */
+.pp-tip { margin: 6px 4px; background: #0f2e1f55; border: 1px solid #1d5a3a; color: #cff3dd; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pp-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.pp-card { margin: 6px 4px; background: #18181b; border-radius: 12px; padding: 8px 10px; }
+.pp-ch { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pp-ch b { flex: 1; font-size: 14px; }
+.pp-bp { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 7px; background: #173a2b; color: #7ee2a8; }
+.pp-mu { font-size: 11px; color: #8d8d94; }
+.pp-m { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 12px; }
+.pp-m span { width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-hp { flex: 1; height: 5px; border-radius: 3px; background: #2a2a2f; overflow: hidden; }
+.pp-hp i { display: block; height: 100%; background: #36c46e; }

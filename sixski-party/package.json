@@ -1,0 +1,20 @@
+{
+  "name": "sixski-party",
+  "version": "1.0.0",
+  "description": "👥 ปาร์ตี้: ชวน · หัวหน้า · แถบสมาชิก + หลอดเลือด · ชื่อลอยเห็นเฉพาะในปาร์ตี้ · กันตีเพื่อน · แอดมินตั้งจำนวนคนสูงสุด · sixski-dungeon v1.2.0+ แบ่ง EXP + ของดรอปให้ปาร์ตี้ · ต้องมี sixski-admin v1.9.1+",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
+    "exports": [
+      "api"
+    ],
+    "errorBehavior": "continue"
+  }
+}

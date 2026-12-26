@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>sixski-party</title>
+<!-- sixski-party v1.0.0 — แถบสมาชิก · ชื่อลอยบนหัว · การ์ดคำชวน (หน้าโปร่งใส ไม่รับเมาส์) -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #ececee; }
+  body.hide .tag, body.hide #bar { display: none !important; }
+  #bar { position: fixed; left: 14px; top: 32%; width: 210px; display: flex; flex-direction: column; gap: 5px; }
+  #bar .h { font-size: 11px; font-weight: 700; color: #a6e3bf; text-shadow: 0 1px 2px #000; padding-left: 2px; }
+  .m { background: rgba(10, 22, 16, .72); border: 1px solid rgba(110, 200, 150, .35); border-radius: 9px; padding: 5px 8px 6px; }
+  .m .n { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-shadow: 0 1px 2px #000; }
+  .m .n span { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .m .n small { font-size: 10px; color: #9aa; font-weight: 600; }
+  .m .hp { margin-top: 4px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.55); overflow: hidden; }
+  .m .hp i { display: block; height: 100%; background: linear-gradient(90deg, #36c46e, #7ee2a8); transition: width .3s; }
+  .m .hp i.low { background: linear-gradient(90deg, #d8453c, #ff8a7a); }
+  .m.far { opacity: .5; } .m.me { border-color: rgba(242, 201, 76, .5); }
+  .tag { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; text-align: center; white-space: nowrap; will-change: transform, opacity; }
+  .tag .t { display: inline-block; font-size: 15px; font-weight: 800; color: #9cf2bf; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.8); }
+  .tag .b { width: 70px; height: 4px; margin: 3px auto 0; border-radius: 2px; background: rgba(0,0,0,.6); overflow: hidden; }
+  .tag .b i { display: block; height: 100%; background: #5fd690; }
+  .inv { position: fixed; left: 50%; top: 20%; transform: translateX(-50%); background: rgba(10, 22, 16, .92); border: 1.5px solid #5fd690; border-radius: 14px; padding: 12px 20px; text-align: center; display: none; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
+  .inv.show { display: block; animation: pop .3s ease-out; }
+  .inv b { font-size: 17px; display: block; } .inv small { color: #a6e3bf; font-size: 13px; }
+  .inv kbd { background: #1f3a2a; border: 1px solid #5fd690; border-radius: 5px; padding: 0 7px; color: #fff; font-family: inherit; font-weight: 800; }
+  @keyframes pop { from { opacity: 0; transform: translate(-50%, 8px) scale(.94); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+  .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); background: rgba(10, 22, 16, .92); border: 1.5px solid #5fd690; border-radius: 12px; padding: 9px 18px; font-weight: 700; font-size: 15px; display: none; white-space: nowrap; }
+  .toast.show { display: block; } .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div class="inv" id="inv"></div>
+<div class="toast" id="toast"></div>
+<script>
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
+  const on = (n, f) => window.addEventListener(n, (e) => f(parse(e.detail) || {}));
+  let tt = null, key = "P", invT = null, invUntil = 0, invFrom = "";
+  function toast(msg, ok) { const t = $("toast"); t.textContent = msg; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200); }
+  function invDraw() {
+    const s = Math.ceil((invUntil - Date.now()) / 1000);
+    if (s <= 0 || !invFrom) { $("inv").classList.remove("show"); clearInterval(invT); invT = null; return; }
+    $("inv").innerHTML = `<b>✉️ ${esc(invFrom)} ชวนเข้าปาร์ตี้</b><small>กด <kbd>${esc(key)}</kbd> เพื่อรับ / ปฏิเสธ · ${s} วิ</small>`;
+  }
+  function showInvite(from, sec) { invFrom = from; invUntil = Date.now() + sec * 1000; $("inv").classList.add("show"); invDraw(); clearInterval(invT); invT = setInterval(invDraw, 500); }
+  on("hud:toast", (d) => { if (d.msg) toast(d.msg, d.ok); });
+  on("hud:hide", (d) => { document.body.classList.toggle("hide", !!d.hide); if (d.hide) $("inv").classList.remove("show"); });
+  on("hud:invite", (d) => showInvite(d.from, d.sec || 30));
+  on("hud:state", (d) => {
+    if (d.cfg && d.cfg.key) key = String(d.cfg.key).toUpperCase();
+    if (!d.invite) { invFrom = ""; invDraw(); }
+    const P = d.party;
+    if (!P || (d.cfg && d.cfg.barOn === false)) { $("bar").innerHTML = ""; return; }
+    $("bar").innerHTML = `<div class="h">👥 ปาร์ตี้ ${P.size}/${P.max}</div>` + P.members.map((m) => {
+      const hp = m.hp == null ? null : m.hp;
+      return `<div class="m${m.far && !m.me ? " far" : ""}${m.me ? " me" : ""}"><div class="n">${m.leader ? "👑" : ""}<span>${esc(m.name)}</span>${!m.on ? "<small>ออฟไลน์</small>" : m.far && !m.me && m.d != null ? `<small>${m.d} ม.</small>` : ""}</div><div class="hp"><i class="${hp != null && hp <= 30 ? "low" : ""}" style="width:${hp == null ? 100 : hp}%"></i></div></div>`;
+    }).join("");
+  });
+  const els = {};
+  on("hud:tags", (list) => {
+    const W = innerWidth, H = innerHeight, seen = new Set();
+    for (const f of Array.isArray(list) ? list : []) {
+      seen.add(f.id);
+      let el = els[f.id];
+      if (!el) { el = document.createElement("div"); el.className = "tag"; el.innerHTML = `<div class="t"></div><div class="b"><i></i></div>`; document.body.appendChild(el); els[f.id] = el; }
+      const t = `${f.leader ? "👑 " : ""}${f.name}`;
+      if (el._t !== t) { el._t = t; el.firstChild.textContent = t; }
+      el.lastChild.firstChild.style.width = `${f.hp == null ? 100 : f.hp}%`;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - h)}px) scale(${f.s})`;
+      el.style.opacity = String(f.a);
+    }
+    for (const id of Object.keys(els)) if (!seen.has(id) && !seen.has(Number(id))) { els[id].remove(); delete els[id]; }
+  });
+  if (typeof callEvent === "function") callEvent("hud:ready", null);
+</script>
+</body>
+</html>

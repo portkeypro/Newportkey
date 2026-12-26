@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ปาร์ตี้</title>
+<style>
+  /* sixski-party v1.0.0 — หน้าต่างปาร์ตี้ · ลากแถบหัวเพื่อย้าย (จำตำแหน่ง) */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; font-size: 13px; color: #ececee; }
+  body { display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.25); }
+  button, input { font-family: inherit; font-size: inherit; color: inherit; }
+  .win { position: relative; width: 440px; max-width: 94vw; max-height: 88vh; display: flex; flex-direction: column; background: #0c0c0e; border: 1px solid #234a36; border-radius: 18px; padding: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  .win.moved { position: fixed; margin: 0; }
+  .hd { display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px; cursor: grab; user-select: none; }
+  .hd .grip { color: #6a6a72; font-size: 14px; letter-spacing: -2px; }
+  body.drag, body.drag .hd { cursor: grabbing; }
+  .hd b { font-size: 17px; flex: 1; }
+  .cnt { background: #173a2b; color: #7ee2a8; border-radius: 9px; padding: 3px 10px; font-weight: 700; font-size: 12px; }
+  .x, .rs { background: #232327; border: none; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+  .rs { display: none; } .win.moved .rs { display: inline-block; }
+  .body { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; }
+  .sec { color: #8d8d94; font-size: 11px; margin: 8px 4px 0; display: flex; align-items: center; gap: 6px; }
+  .sec span { flex: 1; }
+  .row { display: flex; align-items: center; gap: 9px; background: #18181b; border-radius: 12px; padding: 8px 10px; }
+  .row .ic { font-size: 18px; width: 26px; text-align: center; }
+  .row .t { flex: 1; min-width: 0; } .row .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row .t small { color: #8d8d94; font-size: 11px; }
+  .row.me { background: #1d1a10; }
+  .hp { height: 5px; background: #2a2a2f; border-radius: 3px; overflow: hidden; margin-top: 4px; } .hp i { display: block; height: 100%; background: #36c46e; } .hp i.low { background: #d8453c; }
+  .btn { background: #232327; border: none; border-radius: 9px; padding: 6px 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .btn.g { background: #1f7a4d; color: #fff; } .btn.r { background: #7a2622; color: #fff; } .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .inv { background: #10241a; border: 1.5px solid #5fd690; border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; gap: 8px; }
+  .inv .t { flex: 1; } .inv b { display: block; font-size: 14px; } .inv small { color: #a6e3bf; }
+  .empty { text-align: center; color: #8d8d94; padding: 18px 10px; line-height: 1.7; }
+  .in { width: 100%; background: #18181b; border: 1px solid #2a2a2f; border-radius: 10px; padding: 7px 10px; outline: none; }
+  .in:focus { border-color: #5fd690; }
+  .foot { display: flex; gap: 6px; justify-content: flex-end; padding-top: 10px; }
+  .foot .sp { flex: 1; color: #8d8d94; font-size: 11px; align-self: center; }
+  .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #232327; border-left: 4px solid #34c759; border-radius: 9px; padding: 8px 13px; font-weight: 700; display: none; white-space: nowrap; z-index: 5; }
+  .toast.bad { border-left-color: #e5483c; } .toast.show { display: block; }
+  kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="win" id="win">
+  <div class="hd" id="hd" title="คลิกค้างแล้วลากเพื่อย้ายหน้าต่าง"><span class="grip">⠿</span><b>👥 ปาร์ตี้</b><span class="cnt" id="cnt"></span><button class="rs" data-r="1" title="กลับไปกลางจอ">⟲</button><button class="x" data-a="close">✕</button></div>
+  <div class="body" id="body"></div>
+  <div class="foot" id="foot"></div>
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+  const $ = (i) => document.getElementById(i);
+  const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const send = (type, extra) => { if (typeof callEvent === "function") callEvent("pt:act", JSON.stringify({ type, ...(extra || {}) })); };
+  let D = null, q = "", qTimer = 0, tt = null, confirmId = "";
+  function render() {
+    if (!D) return;
+    const P = D.party, me = P && P.members.find((m) => m.me), lead = !!(me && me.leader), max = (D.cfg && D.cfg.max) || (P && P.max) || 4;
+    $("cnt").textContent = P ? `${P.size}/${P.max}` : `สูงสุด ${max} คน`;
+    let h = "";
+    if (D.invite) h += `<div class="inv"><div class="t"><b>✉️ ${esc(D.invite.from)} ชวนเข้าปาร์ตี้</b><small>ตอบภายใน ${D.invite.sec} วิ${P ? " · ต้องออกจากปาร์ตี้ตอนนี้ก่อน" : ""}</small></div><button class="btn g" data-a="accept" ${P ? "disabled" : ""}>รับ</button><button class="btn" data-a="decline">ปฏิเสธ</button></div>`;
+    if (P) {
+      h += `<div class="sec"><span>สมาชิก</span></div>`;
+      h += P.members.map((m) => `<div class="row${m.me ? " me" : ""}"><div class="ic">${m.leader ? "👑" : "🧙"}</div><div class="t"><b>${esc(m.name)}${m.me ? " (คุณ)" : ""}</b><small>${!m.on ? "ออฟไลน์" : m.me ? "" : m.far ? `ไกล ${m.d} ม. · ไม่ได้ส่วนแบ่ง` : `${m.d} ม.`}</small><div class="hp"><i class="${m.hp != null && m.hp <= 30 ? "low" : ""}" style="width:${m.hp == null ? 100 : m.hp}%"></i></div></div>
+        ${lead && !m.me ? `<button class="btn" data-a="lead" data-id="${m.id}" title="ส่งต่อหัวหน้า">👑</button><button class="btn r" data-a="kick" data-id="${m.id}">${confirmId === "k" + m.id ? "ยืนยัน?" : "เตะ"}</button>` : ""}</div>`).join("");
+    } else h += `<div class="empty">ยังไม่มีปาร์ตี้<br>ชวนคนด้านล่างเพื่อตั้งปาร์ตี้ (คุณเป็นหัวหน้า)</div>`;
+    const canInvite = !P || (lead && P.size < P.max);
+    h += `<div class="sec"><span>${q ? "ผลค้นหา (ทุกคนในเซิร์ฟ)" : "คนใกล้ ๆ"}</span><button class="btn" data-a="near" title="รีเฟรช">⟳</button></div>
+      <input class="in" id="q" placeholder="ค้นหาชื่อผู้เล่น" value="${esc(q)}">`;
+    const list = D.nearby || [];
+    h += list.length ? list.map((x) => `<div class="row"><div class="ic">🧑</div><div class="t"><b>${esc(x.name)}</b><small>${x.d != null ? `${x.d} ม.` : "คนละแผนที่"}${x.party ? " · อยู่ในปาร์ตี้แล้ว" : ""}</small></div><button class="btn g" data-a="invite" data-id="${x.id}" ${!canInvite || x.party ? "disabled" : ""}>✉️ ชวน</button></div>`).join("")
+      : `<div class="empty">${q ? "ไม่พบชื่อนี้" : "ไม่มีใครอยู่ใกล้ ๆ"}</div>`;
+    if (P && !lead) h += `<div class="empty" style="padding:6px">เฉพาะหัวหน้า 👑 ที่ชวนคนเพิ่มได้</div>`;
+    else if (P && P.size >= P.max) h += `<div class="empty" style="padding:6px">ปาร์ตี้เต็ม (${P.size}/${P.max})</div>`;
+    const focused = document.activeElement && document.activeElement.id === "q", caret = focused ? document.activeElement.selectionStart : 0;
+    $("body").innerHTML = h;
+    if (focused) { const i = $("q"); i.focus(); try { i.setSelectionRange(caret, caret); } catch { /* */ } }
+    $("foot").innerHTML = `<span class="sp"><kbd>Esc</kbd> ปิด</span>${P ? `<button class="btn" data-a="leave">${confirmId === "leave" ? "ยืนยันออก?" : "🚪 ออกจากปาร์ตี้"}</button>${lead ? `<button class="btn r" data-a="disband">${confirmId === "disband" ? "ยืนยันยุบ?" : "ยุบปาร์ตี้"}</button>` : ""}` : ""}`;
+  }
+  function toast(m, ok) { const t = $("toast"); t.textContent = m; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3000); }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("[data-r]")) { setPos(null); return send("pos", { x: null }); }
+    const b = e.target.closest("[data-a]"); if (!b || b.disabled) return;
+    const a = b.dataset.a, id = b.dataset.id;
+    if (a === "close") return send("close");
+    if (a === "near") return send("near", { q });
+    if (a === "kick" || a === "leave" || a === "disband") { const k = a === "kick" ? "k" + id : a; if (confirmId !== k) { confirmId = k; render(); setTimeout(() => { if (confirmId === k) { confirmId = ""; render(); } }, 3000); return; } confirmId = ""; }
+    send(a, id ? { id: Number(id) } : {});
+  });
+  document.addEventListener("input", (e) => { if (e.target.id !== "q") return; q = e.target.value; clearTimeout(qTimer); qTimer = setTimeout(() => send("near", { q }), 300); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("close"); } });
+  // ---------- ลากย้ายหน้าต่าง ----------
+  const W = () => $("win");
+  let pos = null, drag = null, posLoaded = false;
+  function setPos(p) {
+    const w = W(); pos = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
+    w.classList.toggle("moved", !!pos);
+    if (!pos) { w.style.left = ""; w.style.top = ""; return; }
+    const maxX = Math.max(0, 100 - (w.offsetWidth / innerWidth) * 100), maxY = Math.max(0, 100 - (w.offsetHeight / innerHeight) * 100);
+    pos = { x: Math.max(0, Math.min(maxX, pos.x)), y: Math.max(0, Math.min(maxY, pos.y)) };
+    w.style.left = `${pos.x}%`; w.style.top = `${pos.y}%`;
+  }
+  $("hd").addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    const r = W().getBoundingClientRect();
+    if (!pos) setPos({ x: (r.left / innerWidth) * 100, y: (r.top / innerHeight) * 100 });
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; document.body.classList.add("drag"); e.preventDefault();
+  });
+  addEventListener("mousemove", (e) => { if (!drag) return; setPos({ x: ((e.clientX - drag.dx) / innerWidth) * 100, y: ((e.clientY - drag.dy) / innerHeight) * 100 }); });
+  addEventListener("mouseup", () => { if (!drag) return; drag = null; document.body.classList.remove("drag"); if (pos) send("pos", { x: Math.round(pos.x * 10) / 10, y: Math.round(pos.y * 10) / 10 }); });
+  addEventListener("resize", () => { if (pos) setPos(pos); });
+  const onEv = (n, f) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* */ } } f(d || {}); });
+  onEv("pt:data", (d) => { D = d; if (d.q !== undefined) q = d.q; render(); if (!posLoaded) { posLoaded = true; setPos(d.pos || null); } else if (pos) setPos(pos); });
+  onEv("pt:state", (d) => { if (!D) return; D.party = d.party; D.invite = d.invite; D.cfg = d.cfg; render(); });
+  onEv("pt:msg", (d) => { if (d.msg) toast(d.msg, d.ok); });
+  if (typeof callEvent === "function") callEvent("pt:ready", null);
+</script>
+</body>
+</html>
