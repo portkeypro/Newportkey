@@ -28,7 +28,7 @@ function makeBag() {
 const SPOT = { id: "t1", name: "Bridge", clue: "ใต้สะพาน", x: 100000, y: 0, z: 0, yaw: 0, areaId: "Overland", type: "both", kind: "ice" };
 function makeWorld(cfg = {}, opts = {}) {
   const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), "pktr-"));
-  if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, openWith: "spell", ...cfg }));
+  if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, openWith: "spell", mapWaitMin: { normal: 0, rare: 0 }, ...cfg }));
   const handlers = {}, client = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [], players = [], objects = {}, lights = {}, npcs = [], clock = { t: 1e6 };
   const game = { min: DAY }, rand = { v: 0 }, perms = {}, stock = { shop1: [] };
   const M = Object.create(Math); M.random = () => rand.v;
@@ -158,6 +158,29 @@ test("แจ้งเตือน: ไม่มีอีโมจิ · บอ�
   const W = makeWorld({}, { apis: { Portkey_Dormitory: { houseOf: (p) => (p.id === 1 ? "Slytherin" : null) } } }), p = W.player(1, "a", "Harry"), q = W.player(2, "b", "Ron"); W.open(p); V(W, q); W.client(q, "pktr:hello");
   assert.strictEqual(p.last("pktr:notify").house, "Slytherin"); assert.strictEqual(W.state(p).house, "Slytherin"); assert.strictEqual(W.state(q).house, ""); const Z = makeWorld(), z = Z.player(1, "a", "Harry"); Z.open(z); assert.strictEqual(z.last("pktr:notify").house, "");
 });
+test("คูลดาวน์แผนที่: รอตามเวลา แผนที่ไม่หาย · นับแยกแบบ แยกตัวละคร · อยู่ข้ามการปิดเปิดเซิร์ฟ · ปรับ / ปิดได้ · ลองจุดไม่ติด", () => {
+  const W = makeWorld({ mapWaitMin: undefined, spots: [SPOT, { ...SPOT, id: "t2", x: 200000 }] }), p = W.player(1, "a", "Harry"), q = W.player(2, "b", "Ron"), quit = (w, x) => w.bag.virt.treasure.run(x, "map", "quit"); W.perms.a = true; W.game.min = NIGHT;
+  W.open(p); assert.ok(W.state(p).hunt); quit(W, p); W.wait(125); W.open(p); assert.ok(!W.state(p).hunt); assert.strictEqual(p.toast(), "แผนที่ยังหลับใหล อีก 8 นาที"); assert.strictEqual(W.bag.count(p, "tmap_normal"), 1);
+  W.open(p, "tmap_rare"); assert.ok(W.state(p).hunt, "rare counts on its own"); quit(W, p); W.open(q); assert.ok(W.state(q).hunt, "other character"); quit(W, q);
+  W.stop(); const Z = makeWorld({}, { dir: W.dir }), z = Z.player(7, "a", "Harry"); Z.clock.t = W.clock.t + 60000; Z.perms.a = true; Z.open(z); assert.strictEqual(z.toast(), "แผนที่ยังหลับใหล อีก 7 นาที");
+  Z.chat(z, "treasurecheck"); assert.ok(/Map cooldown: normal 10 min \(ready in 7 min\)/.test(z.chat.join("\n"))); Z.admin(z, "settings", { mapWait_normal: 3 }); Z.wait(1); Z.open(z); assert.ok(/อีก \d+ วินาที/.test(z.toast()) || Z.state(z).hunt);
+  Z.admin(z, "spotTest", { id: "t1" }); if (!Z.state(z).hunt) assert.fail("test ignores cooldown"); quit(Z, z); Z.admin(z, "settings", { mapWait_normal: 0 }); Z.open(z); assert.ok(Z.state(z).hunt); assert.deepStrictEqual(Z.errors, []);
+});
+test("คนละชั้น: บอกชั้นบน / ล่าง · นาฬิกาไม่ถี่สุด · กด F ทะลุชั้นไม่ได้", () => {
+  const W = makeWorld({ openWith: "f", trailSec: 30, spots: [{ ...SPOT, z: 500 }] }), p = W.player(1, "a", "Harry", SPOT.x - 200); W.open(p); W.wait(1); assert.strictEqual(p.last("pktr:nav").far, "up"); assert.strictEqual(p.last("pktr:nav").close, false); assert.strictEqual(p.last("pktr:clock").d, 20);
+  W.client(p, "pktr:open"); assert.ok(W.state(p).hunt); p.at.z = 1000; W.wait(1); assert.strictEqual(p.last("pktr:nav").far, "down"); p.at.z = 480; W.wait(1); assert.strictEqual(p.last("pktr:nav").far, "here"); assert.strictEqual(p.last("pktr:clock").d, 2); W.client(p, "pktr:open"); assert.ok(!W.state(p).hunt);
+});
+test("ขยับหีบ: ยืนใกล้ = บอกใบนั้น · เลื่อนตามทิศที่หัน หมุน แนบพื้น · บันทึก / ยกเลิก · ปิดเมนู ลบ ออกเกม = หีบตัวอย่างหาย", () => {
+  const W = makeWorld({ spots: [SPOT, { ...SPOT, id: "t2", name: "Tower", x: SPOT.x + 300 }] }), p = W.player(1, "a", "Harry"); W.perms.a = true; const page = () => W.apis["sixski-admin"].page.state(p), body = () => W.chest().find((o) => !/_Lid/.test(o.model));
+  assert.strictEqual(page().near, ""); p.at.x = SPOT.x + 260; assert.strictEqual(page().near, "t2"); p.at.z = 500; assert.strictEqual(page().near, "", "other floor"); p.at.z = 0;
+  assert.ok(W.admin(p, "move", { to: "up" }).error); W.admin(p, "moveStart", { id: "t2" }); assert.strictEqual(JSON.stringify(page().edit), JSON.stringify({ id: "t2", dirty: false })); assert.strictEqual(W.chest().length, 2); assert.strictEqual(body().collision, false); assert.strictEqual(body().x, SPOT.x + 300);
+  W.admin(p, "move", { to: "front", step: 100 }); W.admin(p, "move", { to: "right", step: 5 }); W.admin(p, "move", { to: "up", step: 25 }); W.admin(p, "move", { to: "turnL" }); W.admin(p, "move", { to: "hack", step: 1e9 }); assert.deepStrictEqual([body().x, body().y, body().z, body().yaw], [SPOT.x + 400, 5, -70, 345]); assert.strictEqual(W.chest().length, 2); assert.strictEqual(page().edit.dirty, true); assert.ok(/ยกเลิก|กลับ/.test(W.admin(p, "moveReset"))); assert.strictEqual(body().x, SPOT.x + 300);
+  W.client(p, "pktr:ground", { z: -300 }); assert.strictEqual(body().z, -95, "not asked"); W.admin(p, "moveGround"); assert.strictEqual(p.last("pktr:ground").z, -95); W.client(p, "pktr:ground", { z: null }); assert.strictEqual(body().z, -95); W.admin(p, "moveGround"); W.client(p, "pktr:ground", { z: -130 }); assert.strictEqual(body().z, -130);
+  W.admin(p, "move", { to: "back", step: 100 }); assert.ok(/บันทึก/.test(W.admin(p, "moveSave"))); W.wait(6); page(); W.wait(6); assert.strictEqual(W.chest().length, 2, "menu still open"); W.wait(9); assert.strictEqual(W.chest().length, 0, "menu closed"); assert.strictEqual(page().edit, null);
+  W.admin(p, "moveStart", { id: "t2" }); W.admin(p, "spotDel", { id: "t2" }); assert.strictEqual(W.chest().length, 0); W.admin(p, "moveGo", { id: "t1" }); assert.strictEqual(W.chest().length, 2); W.fire("playerDisconnect", p); assert.strictEqual(W.chest().length, 0);
+  p.at.x = 0; W.admin(p, "moveGo", { id: "t1" }); assert.strictEqual(p.at.x, SPOT.x, "teleported"); W.stop(); const C = JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8")); assert.strictEqual(C.spots.length, 1); assert.strictEqual(W.chest().length, 0); assert.deepStrictEqual(W.errors, []);
+  const Z = makeWorld({ spots: [SPOT] }), z = Z.player(1, "a", "Harry"), y = Z.player(2, "b", "Ron", SPOT.x - 200); Z.perms.a = true; Z.open(y); Z.admin(z, "moveGo", { id: "t1" }); Z.admin(z, "move", { to: "front", step: 100 }); assert.ok(/รอบถัดไป/.test(Z.admin(z, "moveSave"))); assert.strictEqual(y.last("pktr:compass").goal.x, SPOT.x); Z.open(z); assert.ok(Z.admin(y, "moveStart", { id: "t1" }).error, "needs permission");
+});
 test("คาถา: ไกลไม่ได้ · ผิดชนิดไม่ได้ · ถูก = เงินเข้ากระเป๋า หีบหายเอง", () => {
   const W = makeWorld({ grades: { common: { items: [{ id: "gem", n: 2, chance: 100 }] } } }), p = W.player(1, "a", "Harry");
   W.open(p); p.at.x = SPOT.x - 1500; W.wait(1); W.cast(p, "Incendio"); assert.ok(W.state(p).hunt, "too far");
@@ -267,8 +290,8 @@ test("แอดมิน: ลองจุดตอนกลางวันได
   const n = W.chest().length; W.admin(p, "lid", { grade: "epic" }); W.admin(p, "lid", { z: 5 }); assert.strictEqual(W.chest().length, n + 2); W.wait(25); assert.strictEqual(W.chest().length, n);
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
-  const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: true } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.6\.1/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: "game" } });
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.6\.2/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });

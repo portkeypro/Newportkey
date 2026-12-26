@@ -1,6 +1,7 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.6.1 — 🗺️ ล่าสมบัติ
+// Portkey_Treasure (ฝั่งเซิร์ฟเวอร์)  v1.6.2 — 🗺️ ล่าสมบัติ
 // - ซื้อแผนที่ที่ร้าน (Portkey_Shop) → คลิกขวาในกระเป๋า "เปิดแผนที่" → สุ่มจุดที่แอดมินตั้งไว้ 1 จุด
+// - v1.6.2 รอยเท้าอ้อมกำแพง (ฝั่งผู้เล่น) · บอกเมื่อหีบอยู่คนละชั้น · แอดมินขยับ / หมุน / ลบหีบที่ยืนใกล้ (edits) · คูลดาวน์กดใช้แผนที่ (mapWaitMin)
 // - v1.6.1 รอยเท้าตรงไปถึงหน้าหีบทั้ง 2 แผนที่ · เสียงนาฬิกาพกตามระยะ ยิ่งใกล้ยิ่งถี่ (clock*) · แจ้งเตือนกรอบเดียวกับหลอดเลือด ตามบ้าน
 // - v1.6.0 เข็มทิศเป็นรอยเท้าเรืองแสงบนพื้น (เอาเส้นทอง หมุดบนแผนที่ใหญ่ และ /compassfx ออก) · สีรอยเท้าเลือกได้ในเมนู (stepColor)
 // - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V = ตัวละครเปิดหนังสือ รอยเท้าเดินนำไปทางหีบชั่วครู่
@@ -19,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.6.1";
+const VERSION = "1.6.2";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -92,6 +93,7 @@ const DEFAULTS = {
   curfew: { from: 22, to: 5 },                    // ชั่วโมงในเกม
   scramble: { normal: 30, rare: 80 },             // ม. ใกล้แค่นี้หีบถึงโผล่
   trailSec: 6, rareWaitSec: 15,                   // รอยเท้าอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
+  mapWaitMin: { normal: 10, rare: 30 },            // นาทีที่ต้องรอก่อนกดใช้แผนที่ใบต่อไป (ต่อตัวละคร · 0 = ไม่ต้องรอ)
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
   openWith: "f",                                  // f = กด F เปิดหีบ · spell = ร่ายคาถาให้ตรงชนิดหีบ
@@ -121,7 +123,7 @@ function cleanGrade(g, d) {
     items: (Array.isArray(g.items) ? g.items : []).filter((x) => x && ITEM_RX.test(String(x.id || ""))).slice(0, 20).map((x) => ({ id: String(x.id), n: int(x.n, 1, 999, 1), chance: num(x.chance, 0, 100, 10) })) };
 }
 function cleanConfig(c) {
-  c = obj(c); const D = DEFAULTS, pr = obj(c.prices), gr = obj(c.grades), cu = obj(c.curfew), sc = obj(c.scramble), li = obj(c.lid), mo = obj(c.mobs);
+  c = obj(c); const D = DEFAULTS, pr = obj(c.prices), gr = obj(c.grades), cu = obj(c.curfew), sc = obj(c.scramble), li = obj(c.lid), mo = obj(c.mobs), mw = obj(c.mapWaitMin);
   const uniq = (l) => { const seen = new Set(); return l.filter((x) => x && !seen.has(x.id) && seen.add(x.id)); };
   return {
     spots: uniq((Array.isArray(c.spots) ? c.spots : []).map(cleanSpot)), zones: uniq((Array.isArray(c.zones) ? c.zones : []).map(cleanZone)),
@@ -132,6 +134,7 @@ function cleanConfig(c) {
     curfew: { from: int(cu.from, 0, 23, D.curfew.from), to: int(cu.to, 0, 23, D.curfew.to) },
     scramble: { normal: int(sc.normal, 5, 300, D.scramble.normal), rare: int(sc.rare, 5, 300, D.scramble.rare) },
     trailSec: int(c.trailSec, 3, 30, D.trailSec), rareWaitSec: int(c.rareWaitSec, 0, 300, D.rareWaitSec),
+    mapWaitMin: { normal: int(mw.normal, 0, 10080, D.mapWaitMin.normal), rare: int(mw.rare, 0, 10080, D.mapWaitMin.rare) },
     openRangeM: num(c.openRangeM, 2, 20, D.openRangeM), alertRangeM: int(c.alertRangeM, 0, 2000, D.alertRangeM), minRunM: int(c.minRunM, 0, 2000, D.minRunM),
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
@@ -257,11 +260,11 @@ function fxAt(model, at, ms = 3000) {
 // หีบ
 // ---------------------------------------------------------------------
 const chests = new Set(); // หีบทุกใบที่อยู่ในโลก
-function chestAdd(spot, kind, grade) {
+function chestAdd(spot, kind, grade, solid = true) {
   const K = kindOf(kind), yr = (spot.yaw * Math.PI) / 180, L = config.lid;
   const at = { x: spot.x, y: spot.y, z: spot.z - 95 + K.up, yaw: spot.yaw, areaId: spot.areaId };
   const c = { at, keys: [], lid: null, grade };
-  objAdd(c.keys, chestBody(grade), at, { collision: true });
+  objAdd(c.keys, chestBody(grade), at, { collision: solid });
   if (L.on) { c.lidAt = { ...at, x: at.x + Math.cos(yr) * L.fwd, y: at.y + Math.sin(yr) * L.fwd, z: at.z + L.z }; c.lid = objAdd(c.keys, chestLid(grade), c.lidAt); }
   lightAdd(c.keys, { x: at.x, y: at.y, z: at.z + 90 }, K.color, 500, 7200);
   chests.add(c);
@@ -305,12 +308,19 @@ function startHunt(p, type, spot, trap) {
   compass(p);
   return h;
 }
+/** คูลดาวน์: อีกกี่มิลลิวินาทีถึงกดใช้แผนที่แบบนี้ได้ (นับจากตอนกดใช้ใบก่อน) */
+function mapWait(p, type) {
+  const all = config.mapWaitMin[type] * 60000, at = Number(obj(rec(p).used)[type]);
+  return at > 0 && all > 0 ? Math.min(all, Math.max(0, at + all - now())) : 0;
+}
 function openMap(p, type) {
   const T = TYPES[type], B = bag();
+  const wait = mapWait(p, type);
   if (!B) return notify(p, "กระเป๋าใช้งานไม่ได้ โปรดแจ้งแอดมิน", "bad");
   if (hunts.has(p.id)) return notify(p, "คุณกำลังตามแผนที่ใบอื่นอยู่", "bad");
   if (carries.has(p.id)) return notify(p, "นำห่อสมบัติกลับเขตปลอดภัยก่อน", "bad");
   if (isDown(p)) return notify(p, "คุณหมดสติอยู่ กางแผนที่ไม่ได้", "bad");
+  if (wait > 0) return notify(p, `แผนที่ยังหลับใหล อีก ${wait >= 60000 ? `${Math.ceil(wait / 60000)} นาที` : `${Math.ceil(wait / 1000)} วินาที`}`, "bad");
   if (type === "rare") {
     const left = curfewLeft();
     if (left === null) return notify(p, "อ่านเวลาไม่ได้ โปรดแจ้งแอดมิน", "bad");
@@ -323,7 +333,7 @@ function openMap(p, type) {
   if (!B.take(p, T.item, 1)) return notify(p, "ไม่มีแผนที่สมบัติในกระเป๋า", "bad");
   const R = rec(p), fresh = S.able.filter((s) => s.id !== R.lastSpot);
   const spot = pickOne(fresh.length ? fresh : S.able);
-  R.lastSpot = spot.id; save("players");
+  R.lastSpot = spot.id; R.used = { ...obj(R.used), [type]: now() }; save("players");
   startHunt(p, type, spot);
   closeBag(p);
   log("treasureOpen", p, { map: type, spot: spot.name });
@@ -365,7 +375,7 @@ function failHunt(p, h, why) {
 // ---------------------------------------------------------------------
 const seenSpells = [];
 const watchers = new Map(); // player.id -> เวลาที่เลิกบอกชื่อคาถาในแชท (/treasurecheck)
-const nearChest = (h, at, m) => !!(h.chest && at && sameArea(at, h.spot) && flat(at, h.spot) <= m * 100 && Math.abs(at.z - h.spot.z) < 600);
+const nearChest = (h, at, m, up = 600) => !!(h.chest && at && sameArea(at, h.spot) && flat(at, h.spot) <= m * 100 && Math.abs(at.z - h.spot.z) < up);
 function onCast(p, raw) {
   const spell = clip(raw, 80); if (!spell) return;
   if (!seenSpells.includes(spell)) { seenSpells.push(spell); if (seenSpells.length > 40) seenSpells.shift(); }
@@ -381,7 +391,7 @@ function onCast(p, raw) {
 /** กด F ที่หีบ (แบบไม่ใช้คาถา) */
 function onOpen(p) {
   const h = hunts.get(p.id);
-  if (!h || h.phase !== "hunt" || h.kind !== "plain" || isDown(p) || !nearChest(h, posOf(p), F_RANGE_M)) return;
+  if (!h || h.phase !== "hunt" || h.kind !== "plain" || isDown(p) || !nearChest(h, posOf(p), F_RANGE_M, FLOOR_CM)) return;
   openChest(p, h);
 }
 function openChest(p, h) {
@@ -571,17 +581,19 @@ function pushState(p) {
     carry: c ? { grade: c.grade, label: GRADES[c.grade] } : null,
   });
 }
+const FLOOR_CM = 350; // ต่างระดับเกินนี้ = คนละชั้น
 /** ทิศไปหาหีบ + ระยะคร่าว ๆ (แผนที่หายากไม่บอกระยะ จนกว่าหีบจะโผล่) */
 function navOf(h, at) {
   if (!sameArea(at, h.spot)) return { mode: "area" };
   const d = flat(at, h.spot) / 100, b = (Math.atan2(h.spot.y - at.y, h.spot.x - at.x) * 180) / Math.PI;
-  const far = h.chest || d <= config.scramble[h.type] ? "here" : h.type === "rare" ? "" : d > 500 ? "far" : d > 150 ? "mid" : "near";
+  const dz = h.spot.z - at.z, floor = d <= 12 && Math.abs(dz) > FLOOR_CM ? (dz > 0 ? "up" : "down") : "";
+  const far = floor || (h.chest || d <= config.scramble[h.type] ? "here" : h.type === "rare" ? "" : d > 500 ? "far" : d > 150 ? "mid" : "near");
   return { mode: "point", b: ((Math.round(b) % 360) + 360) % 360, far };
 }
 /** เสียงนาฬิกา: บอกระยะ (ม.) เฉพาะตอนเปลี่ยน · -1 = เงียบ */
 function clockTo(p, h, at) {
   let d = -1;
-  if (at && config.clockOn && config.clockVol > 0 && h.phase === "hunt" && sameArea(at, h.spot)) { d = Math.round(flat(at, h.spot) / 100); if (d > config.clockRangeM) d = -1; else if (d > 40) d = Math.round(d / 4) * 4; }
+  if (at && config.clockOn && config.clockVol > 0 && h.phase === "hunt" && sameArea(at, h.spot)) { const dz = Math.abs(h.spot.z - at.z); d = Math.round(Math.hypot(flat(at, h.spot), dz > FLOOR_CM ? dz * 4 : 0) / 100); /* คนละชั้น = ไม่ถี่สุด */ if (d > config.clockRangeM) d = -1; else if (d > 40) d = Math.round(d / 4) * 4; }
   const k = d < 0 ? "-1" : `${d}|${config.clockVol}`;
   if (k === h.clock) return;
   h.clock = k; send(p, "pktr:clock", { d, vol: config.clockVol });
@@ -598,7 +610,7 @@ function huntTick(p, h, t, slow) {
   if (slow && h.type === "rare" && !h.test && curfewLeft() === 0) return failHunt(p, h, "เช้าแล้ว หีบกลางคืนหายไป");
   if (!h.chest && sameArea(at, h.spot) && flat(at, h.spot) <= config.scramble[h.type] * 100) { h.chest = chestAdd(h.spot, h.kind, h.grade); sound(p, "near"); notify(p, "สมบัติซ่อนอยู่ใกล้ๆ นี้ มองหาหีบเรืองแสง", "good"); pushState(p); }
   clockTo(p, h, at);
-  const plain = h.kind === "plain", close = nearChest(h, at, plain ? F_RANGE_M : config.openRangeM);
+  const plain = h.kind === "plain", close = nearChest(h, at, plain ? F_RANGE_M : config.openRangeM, plain ? FLOOR_CM : 600);
   const nav = { ...(t < h.trailUntil ? navOf(h, at) : { mode: "off" }), close, ...(plain && close ? { f: { x: h.chest.at.x, y: h.chest.at.y } } : {}) }, k = JSON.stringify(nav);
   if (k !== h.lastNav) { h.lastNav = k; send(p, "pktr:nav", nav); }
 }
@@ -624,6 +636,7 @@ function tick() {
       pushDrops(p);
     } catch (e) { warnOnce(`tick:${e && e.message}`, `tick failed for ${nameOf(p)}: ${e && e.stack}`); }
   }
+  if (slow) editTick(t);
   if (slow) for (const b of [...bundles.values()]) if (t >= b.until) bundleDel(b);
 }
 const tickTimer = setInterval(tick, TICK_MS);
@@ -635,7 +648,7 @@ function leave(p) {
   if (!p) return;
   const h = hunts.get(p.id); if (h) failHunt(p, h, "ออกจากเกม");
   if (carries.has(p.id)) dropCarry(p, "ออกจากเกม", carries.get(p.id).last);
-  poisons.delete(p.id); dropSent.delete(p.id); watchers.delete(p.id); casts.delete(p.id);
+  poisons.delete(p.id); dropSent.delete(p.id); watchers.delete(p.id); casts.delete(p.id); editEnd(p);
 }
 Events.on("playerDisconnect", leave);
 Events.on("playerDisconnected", leave);
@@ -658,13 +671,20 @@ onClient("pktr:cast", (p, d) => onCast(p, d.spell));
 onClient("pktr:pick", (p) => pick(p));
 onClient("pktr:open", (p) => onOpen(p));
 onClient("pktr:compass", (p, d) => compass(p, d.riding === true));
+onClient("pktr:ground", (p, d) => {
+  const e = edits.get(p.id); if (!e || !(e.ask > now()) || !can(p, "treasureAdmin")) return;
+  e.ask = 0;
+  const z = d.z === null || d.z === undefined ? NaN : Number(d.z), base = e.pos.z - 95;
+  if (!Number.isFinite(z) || z > base + 250 || z < base - 3100) return notify(p, "หาพื้นใต้หีบไม่เจอ ใช้ปุ่มขึ้น / ลงแทน", "bad");
+  e.pos.z = Math.round(z + 95); e.dirty = true; e.seen = now(); editDraw(e); refreshOne(p);
+});
 // ผลเช็กฝั่งเกม หลัง /treasurecheck
 onClient("pktr:report", (p, d) => {
   if ((watchers.get(p.id) || 0) <= now()) return;
   const f = (v) => (v === true ? "OK" : "FAIL");
   say(p, `Compass on your PC: V key lock ${f(d.key)} - book anim ${f(d.clip)} - footprints ${f(d.screen)} - ground scan ${f(d.ground)}`);
   const c = (v) => int(v, 0, 999, 0);
-  if (d.line) say(p, `Footprint test: ${c(d.line.seen)} of ${c(d.line.all)} on screen, ${c(d.line.dim)} behind walls - route ${d.line.route === true ? "GAME PATH (goes around buildings)" : "SIMPLE (avoids near walls only)"} - screen page ${f(d.line.page)}. Footprints show in front of you and the clock ticks faster for 5s. Not visible? Send a screenshot.`);
+  if (d.line) say(p, `Footprint test: ${c(d.line.seen)} of ${c(d.line.all)} on screen, ${c(d.line.dim)} behind walls - route ${{ game: "GAME PATH (goes around buildings)", own: "OWN PATH (searches a way around walls)", stuck: "BLOCKED (no way found in front of you)" }[String(d.line.route)] || "NOT READY"} - screen page ${f(d.line.page)}. Footprints show in front of you and the clock ticks faster for 5s. Not visible? Send a screenshot.`);
 });
 
 // ---------------------------------------------------------------------
@@ -710,6 +730,7 @@ function checkLines(p) {
     `You: ${h ? `hunting (${h.type}, ${h.phase})` : "no map open"}${carries.has(p.id) ? " - CARRYING a bundle" : ""} - safe zone here: ${at && inSafe(at) ? "YES" : "NO"} (region ${(at && at.regionId) || "?"}, area ${(at && at.areaId) || "?"}) - HP ${hp ? `${Math.round(hp.cur)}/${Math.round(hp.max)}` : "FAIL"}`,
     `World: model ${apiStat.obj} - light ${apiStat.light} - mimic monster ${apiStat.mob}`,
     `Compass: footprints ${config.stepColor}, ${config.trailSec}s - Clock sound: ${config.clockOn ? `ON from ${config.clockRangeM}m, volume ${config.clockVol}%` : "OFF"} - House frame: ${houseOf(p) || "none"}`,
+    `Map cooldown: ${Object.keys(TYPES).map((k) => { const w = mapWait(p, k); return `${k} ${config.mapWaitMin[k]} min (${w ? `ready in ${Math.ceil(w / 60000)} min` : "ready"})`; }).join(", ")}`,
     `Open chests with: ${config.openWith === "f" ? "F key (no spell)" : "spells"}`,
     `Stats: opened ${R.opened}, delivered ${R.delivered}, failed ${R.failed}, earned ${R.earned}`,
     "Spell test: cast any spell in the next 60s (try Lumos) and its name shows here.",
@@ -737,9 +758,11 @@ function shopsView() {
 }
 function pageState(p) {
   const at = posOf(p), d = (o) => (at && sameArea(at, o) ? Math.round(flat(at, o) / 100) : null);
-  const { spots, zones, ...rest } = config;
+  const { spots, zones, ...rest } = config, e = edits.get(p.id), n = nearSpot(p);
+  if (e) e.seen = now(); // เมนูยังเปิดอยู่
   let items = []; try { items = bag().items().map((i) => ({ id: i.id, label: i.label, icon: i.icon })); } catch { items = []; }
   return {
+    near: n ? n.id : "", edit: e ? { id: e.id, dirty: e.dirty } : null,
     version: VERSION, currency: currency(), bag: !!bag(), curfewNow: curfewLeft(), ...rest,
     spots: spots.map((s) => ({ id: s.id, name: s.name, clue: s.clue, type: s.type, kind: s.kind, on: s.on, d: d(s), busy: [...hunts.values()].some((h) => h.spot.id === s.id) })),
     zones: zones.map((z) => ({ id: z.id, name: z.name, r: z.r, d: d(z) })), items, shops: shopsView(),
@@ -766,10 +789,36 @@ const ADMIN = {
     if (d.type === "both" || TYPES[d.type]) s.type = d.type;
     if (d.kind === "random" || KINDS[d.kind]) s.kind = d.kind;
     if (d.on !== undefined) s.on = !!d.on;
-    if (d.here) { const at = here(p); if (!at) return err("อ่านตำแหน่งคุณไม่ได้"); Object.assign(s, at); }
+    if (d.here) { const at = here(p); if (!at) return err("อ่านตำแหน่งคุณไม่ได้"); Object.assign(s, at); for (const e of edits.values()) if (e.id === s.id) { e.pos = posOfSpot(s); e.dirty = false; editDraw(e); } }
     return `บันทึก "${s.name}"`;
   },
-  spotDel(p, d) { const i = config.spots.findIndex((x) => x.id === d.id); if (i < 0) return err("ไม่พบจุดนี้"); return `ลบ "${config.spots.splice(i, 1)[0].name}" แล้ว`; },
+  // ขยับหีบ: เริ่ม (ยืนใกล้) · วาร์ปไปแล้วเริ่ม · เลื่อน / หมุน · แนบพื้น · บันทึก · กลับที่เดิม · เลิก
+  moveStart(p, d) { const s = config.spots.find((x) => x.id === d.id); if (!s) return err("ไม่พบจุดนี้"); editStart(p, s); return null; },
+  moveGo(p, d) {
+    const s = config.spots.find((x) => x.id === d.id); if (!s) return err("ไม่พบจุดนี้");
+    const at = posOf(p), here5 = at && sameArea(at, s) && flat(at, s) <= NEAR_M * 100 && Math.abs(at.z - s.z) < FLOOR_CM;
+    if (!here5) { const r = go(p, s); if (r && r.error) return r; }
+    editStart(p, s); return here5 ? null : "วาร์ปมาที่หีบแล้ว";
+  },
+  move(p, d) {
+    const e = edits.get(p.id); if (!e) return err("หีบตัวอย่างหายไปแล้ว เปิดเมนูใหม่อีกครั้ง");
+    const step = [5, 25, 100].includes(Number(d.step)) ? Number(d.step) : 25, at = posOf(p), a = ((at ? at.yaw : e.pos.yaw) * Math.PI) / 180, P = e.pos;
+    const by = { front: [Math.cos(a), Math.sin(a)], back: [-Math.cos(a), -Math.sin(a)], right: [-Math.sin(a), Math.cos(a)], left: [Math.sin(a), -Math.cos(a)] }[d.to];
+    if (by) { P.x = Math.round(P.x + by[0] * step); P.y = Math.round(P.y + by[1] * step); }
+    else if (d.to === "up" || d.to === "down") P.z += d.to === "up" ? step : -step;
+    else if (d.to === "turnL" || d.to === "turnR") P.yaw = (P.yaw + (d.to === "turnR" ? 15 : 345)) % 360;
+    else return null;
+    e.dirty = true; e.seen = now(); editDraw(e); return null;
+  },
+  moveGround(p) { const e = edits.get(p.id); if (!e) return err("หีบตัวอย่างหายไปแล้ว เปิดเมนูใหม่อีกครั้ง"); e.ask = now() + 5000; send(p, "pktr:ground", { x: e.pos.x, y: e.pos.y, z: e.pos.z - 95 }); return null; },
+  moveSave(p) {
+    const e = edits.get(p.id), s = e && config.spots.find((x) => x.id === e.id); if (!s) return err("หีบตัวอย่างหายไปแล้ว เปิดเมนูใหม่อีกครั้ง");
+    Object.assign(s, e.pos); e.dirty = false; e.seen = now();
+    return `บันทึกที่วางของ "${s.name}" แล้ว${[...hunts.values()].some((h) => h.spot.id === s.id) ? " (มีคนล่าอยู่ มีผลรอบถัดไป)" : ""}`;
+  },
+  moveReset(p) { const e = edits.get(p.id), s = e && config.spots.find((x) => x.id === e.id); if (!s) return null; e.pos = posOfSpot(s); e.dirty = false; e.seen = now(); editDraw(e); return "กลับที่เดิมแล้ว"; },
+  moveEnd(p) { editEnd(p); return null; },
+  spotDel(p, d) { const i = config.spots.findIndex((x) => x.id === d.id); if (i < 0) return err("ไม่พบจุดนี้"); for (const e of [...edits.values()]) if (e.id === d.id) editEnd(e.p); return `ลบ "${config.spots.splice(i, 1)[0].name}" แล้ว`; },
   spotGo(p, d) { const s = config.spots.find((x) => x.id === d.id); return s ? go(p, s) : err("ไม่พบจุดนี้"); },
   // ลองเล่นจุดนี้ทันที ไม่ใช้แผนที่ ไม่เช็กเคอร์ฟิว (ได้ของจริง)
   spotTest(p, d) {
@@ -815,6 +864,7 @@ const ADMIN = {
     if (d.clockOn !== undefined) config.clockOn = d.clockOn === true;
     if (isColor(d.stepColor)) config.stepColor = d.stepColor.toLowerCase();
     for (const k of ["from", "to"]) if (d[k] !== undefined) config.curfew[k] = int(d[k], 0, 23, config.curfew[k]);
+    for (const k of Object.keys(TYPES)) if (d[`mapWait_${k}`] !== undefined) config.mapWaitMin[k] = int(d[`mapWait_${k}`], 0, 10080, config.mapWaitMin[k]);
     for (const k of Object.keys(TYPES)) if (d[`scramble_${k}`] !== undefined) config.scramble[k] = int(d[`scramble_${k}`], 5, 300, config.scramble[k]);
     for (const g of Object.keys(GRADES)) if (d[`mob_${g}`] !== undefined && /^[A-Za-z0-9_]{2,60}$/.test(String(d[`mob_${g}`]))) config.mobs[g] = String(d[`mob_${g}`]);
     return "บันทึกแล้ว";
@@ -833,7 +883,27 @@ const ADMIN = {
   },
 };
 const testChests = new Map();
+
+// ---------------- ขยับหีบ: หีบตัวอย่างต่อแอดมิน 1 คน (ยังไม่บันทึกจนกดบันทึก) ----------------
+const NEAR_M = 5, EDIT_IDLE_MS = 7000; // หน้าเมนูถามข้อมูลทุก 2 วิ · เงียบเกินนี้ = ปิดเมนูแล้ว
+const edits = new Map(); // player.id -> { p, id, pos: { x, y, z, yaw, areaId }, chest, dirty, seen }
+const posOfSpot = (s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, areaId: s.areaId });
+/** จุดที่ใกล้ที่สุดในระยะ 5 ม. ชั้นเดียวกัน */
+function nearSpot(p) {
+  const at = posOf(p); if (!at) return null;
+  return config.spots.filter((s) => sameArea(s, at) && flat(s, at) <= NEAR_M * 100 && Math.abs(s.z - at.z) < FLOOR_CM).sort((a, b) => flat(a, at) - flat(b, at))[0] || null;
+}
+function editEnd(p) { const e = edits.get(p.id); if (!e) return; edits.delete(p.id); if (e.chest) chestDel(e.chest); }
+/** วาดหีบตัวอย่างใหม่ตรงตำแหน่งที่กำลังขยับ (ไม่ชนตัว เปิดไม่ได้) */
+function editDraw(e) {
+  const s = config.spots.find((x) => x.id === e.id), old = e.chest;
+  e.chest = chestAdd(e.pos, "plain", s && s.type === "rare" ? "epic" : "common", false);
+  if (old) chestDel(old);
+}
+function editStart(p, s) { editEnd(p); const e = { p, id: s.id, pos: posOfSpot(s), chest: null, dirty: false, seen: now() }; edits.set(p.id, e); editDraw(e); return e; }
+const editTick = (t) => { for (const e of [...edits.values()]) if (t - e.seen > EDIT_IDLE_MS || !config.spots.some((s) => s.id === e.id)) editEnd(e.p); };
 let hostSeen = null;
+const refreshOne = (p) => { try { const h = host(); if (h && typeof h.refreshPage === "function") h.refreshPage(PAGE_ID, p); } catch { /* ไม่เป็นไร */ } };
 const refreshPage = () => { try { const h = host(); if (h && typeof h.refreshPage === "function") h.refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function registerHost() {
   const h = host(); if (!h || typeof h.registerPage !== "function") { hostSeen = null; return false; }
@@ -846,7 +916,7 @@ function registerHost() {
         if (!can(p, "treasureAdmin")) return err("คุณไม่มีสิทธิ์ (ยศต้องมี ล่าสมบัติ)");
         if (!Object.prototype.hasOwnProperty.call(ADMIN, type)) return null;
         const r = ADMIN[type](p, obj(data));
-        if (!(r && r.error)) { save("config"); if (type !== "spotGo") log("treasureAdmin", p, { act: type, ...obj(data) }); }
+        if (!(r && r.error)) { if (type.startsWith("move") && type !== "moveSave") { refreshOne(p); return r; } save("config"); if (type !== "spotGo") log("treasureAdmin", p, { act: type, ...obj(data) }); }
         refreshPage();
         return r;
       } });
