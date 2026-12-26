@@ -1,0 +1,23 @@
+/* Portkey_BroomRace v1.0.0 — หน้า 🏁 สนามแข่ง ในเมนู ADMIN */
+.br-warn { margin: 6px 4px; background: var(--c3d2a10, #3d2a10); border: 1px solid var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.br-tip { margin: 6px 4px; background: var(--c17304d55, #17304d55); border: 1px solid var(--c2c4a6e, #2c4a6e); color: var(--tcfe3ff, #cfe3ff); border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.br-tip code { background: var(--c0f1a2a, #0f1a2a); border-radius: 5px; padding: 0 5px; }
+.br-chips, .br-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.br-chip, .br-tab { border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; background: var(--c2a2a30, #2a2a30); color: var(--tddd, #ddd); }
+.br-chip:hover, .br-tab:hover { filter: brightness(1.15); }
+.br-chip.g { background: var(--c2c6b3c, #2c6b3c); color: #fff; }
+.br-chip.y { background: var(--c6b5a2c, #6b5a2c); color: #fff; }
+.br-chip.r { background: var(--c6b2c2c, #6b2c2c); color: #fff; }
+.br-tab.on { background: var(--c3a3220, #3a3220); color: var(--tf1d38a, #f1d38a); }
+.br-tab.add { background: var(--c2f6fde, #2f6fde); color: #fff; }
+.br-map { display: block; width: calc(100% - 8px); max-height: 280px; margin: 6px 4px 0; background: radial-gradient(circle at 30% 40%, #2d3b2a, #1a2118); border: 1px solid #2c2c33; border-radius: 10px; }
+.br-map.empty { padding: 30px 10px; text-align: center; color: #9a9; font-size: 12px; }
+.br-map path { fill: none; stroke: #f1d38a; stroke-width: 2.5; stroke-dasharray: 7 5; }
+.br-map .ring { fill: #15161a; stroke: #ffcf5a; stroke-width: 3; }
+.br-map .fin { fill: #15161a; stroke: #7fe08a; stroke-width: 3; }
+.br-map .bst { fill: #5ad0ff; }
+.br-map .me { fill: #ff6b9a; }
+.br-map text { fill: #fff; font-size: 9px; text-anchor: middle; font-weight: 700; }
+.br-map text.sg { font-size: 16px; }
+.br-leg { margin: 2px 6px 4px; font-size: 11px; color: #9a9a9a; }
+.br-leg .g { color: #7fe08a; } .br-leg .b { color: #5ad0ff; } .br-leg .m { color: #ff6b9a; }

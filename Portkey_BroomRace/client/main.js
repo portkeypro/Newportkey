@@ -1,0 +1,134 @@
+// =====================================================================
+// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.0.0 — 🏁 สนามแข่งไม้กวาด
+// - ป้ายเริ่ม: ยืนใกล้ป้าย = ขึ้น [F] ลงแข่ง · กด F = เข้าคิว (คนอื่นกด F ร่วมได้ภายในเวลารอ)
+// - เริ่มแข่ง: ใช้สนามแข่งของเกม (Races) ตั้งเส้นทางของเรา · ห่วง ฟองเร่ง หน้าจอนับเวลา เป็นของเกมเอง
+// - ส่งห่วงที่ลอด / จบ ให้เซิร์ฟ (เซิร์ฟจับเวลาและให้รางวัลเอง) · หน้าสรุปผลตอนจบ
+// =====================================================================
+(() => {
+ try {
+  const RES = "Portkey_BroomRace";
+  const URL = `fw://resources/${RES}/ui/hud.html`;
+  const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p); } catch { return {}; } };
+  const warn = (label, e) => { try { console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e); } catch { /* ไม่เป็นไร */ } };
+  const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label, e); return undefined; } };
+  const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { warn(`listen ${name}`, e); } };
+  const toServer = (ev, d) => { try { Events.emitServer(ev, d || {}); } catch (e) { warn(`emit ${ev}`, e); } };
+  const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
+  const hasRaces = () => typeof Races !== "undefined" && Races && typeof Races.start === "function";
+  const keyLabel = () => { try { return Key.getLabel("f") || "F"; } catch { return "F"; } };
+
+  // ---------------- HUD (ป้าย · คิว · ผลการแข่ง) ----------------
+  let hud = null, hudReady = false, queue = [];
+  function hudEmit(ev, d) { if (hud !== null && hudReady) { try { Web.emit(hud, ev, d); } catch (e) { warn("hud emit", e); } } else queue.push([ev, d]); }
+  function hudCreate() {
+    if (hud !== null) return;
+    try { hud = Web.createView(URL, { focus: false, zIndex: 40 }); } catch (e) { warn("hud", e); hud = null; return; }
+    const id = hud;
+    Web.on(id, "br:ready", safe("ready", () => { if (hud !== id) return; hudReady = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
+  }
+
+  // ---------------- ป้ายเริ่ม ----------------
+  let signs = [], near = null, shown = "", otherUi = false, otherUiAt = 0;
+  const busy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
+  function myPos() { try { const p = LocalPlayer.getPosition(); return p && Number.isFinite(p.x) ? p : null; } catch { return null; } }
+  function nearSign() {
+    const p = myPos(); if (!p) return null;
+    let best = null, bd = Infinity;
+    for (const s of signs) { const d = Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z); if (d < bd) { bd = d; best = s; } }
+    return best && bd <= 550 ? best : null;
+  }
+  function signTick() {
+    near = racing ? null : nearSign();
+    const want = near && !busy() ? near.id : "";
+    if (want === shown) return;
+    shown = want;
+    hudEmit("br:prompt", near && want ? { on: true, key: keyLabel(), name: near.name, rings: near.rings } : { on: false });
+  }
+  const fKey = (...a) => { try { onF(...a); } catch (e) { warn("f", e); } };
+  function onF() {
+    if (!near || racing || busy()) return;
+    toServer("pkrace:join", { id: near.id });
+  }
+
+  // ---------------- การแข่ง ----------------
+  let racing = null;   // { raceId, startedSent }
+  function fail(reason, detail) { racing = null; toServer("pkrace:fail", { reason, detail: String(detail || "").slice(0, 200) }); hudEmit("br:lobby", { off: true }); }
+  function loaded(raceId) { try { return (Races.list() || []).some((r) => r && (r.raceId === raceId || r.id === raceId)); } catch { return false; } }
+  function begin(d) {
+    hudEmit("br:lobby", { off: true });
+    hudEmit("br:result", { off: true });
+    if (!hasRaces()) return fail("noapi");
+    if (!loaded(d.raceId)) return fail("far", d.raceId);
+    try { if (typeof Races.hasBroom === "function" && Races.hasBroom() === false) return fail("nobroom"); } catch { /* ไม่ทราบ ลองต่อ */ }
+    racing = { raceId: d.raceId, startedSent: false, points: d.points };
+    try {
+      Races.setTrack(d.raceId, d.points);
+      try { Races.setLeash(d.raceId, false); } catch (e) { warn("leash", e); }
+      try { Races.fitBounds(d.raceId, d.points); } catch (e) { warn("bounds", e); }
+      if (!Races.start(d.raceId)) return fail("start");
+      if (Array.isArray(d.boosts) && d.boosts.length) { try { Races.spawnBoosts(d.raceId, d.boosts); } catch (e) { warn("boosts", e); } }
+    } catch (e) { warn("start race", e); return fail("start", e && e.message); }
+    toServer("pkrace:begun", {});
+    if (d.test) notify("▶ รอบทดลอง ไม่นับสถิติและรางวัล");
+  }
+  function cleanup() {
+    if (!hasRaces()) return;
+    try { Races.clearBoosts(); } catch { /* ไม่เป็นไร */ }
+    try { Races.restoreBounds(); } catch { /* ไม่เป็นไร */ }
+  }
+  function abort() {
+    const r = racing; racing = null;
+    if (r && hasRaces()) { try { Races.abandon(r.raceId); } catch (e) { warn("abandon", e); } }
+    cleanup();
+  }
+
+  function start() {
+    hudCreate();
+    try { if (hasRaces() && typeof Races.watchEvents === "function") Races.watchEvents(); } catch (e) { warn("watchEvents", e); }
+    try { Key.bind("f", "down", fKey); } catch { try { Key.bind("f", fKey); } catch (e) { warn("bind f", e); } }
+    try { setInterval(safe("sign", signTick), 200); } catch (e) { warn("interval", e); }
+    on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); });
+    on("pkrace:signs", (raw) => { const l = parse(raw); signs = Array.isArray(l) ? l : []; shown = "-"; });
+    on("pkrace:lobby", (raw) => hudEmit("br:lobby", parse(raw)));
+    on("pkrace:begin", (raw) => begin(parse(raw)));
+    on("pkrace:abort", (raw) => { const d = parse(raw); abort(); hudEmit("br:lobby", { off: true }); if (d.why === "deleted") notify("สนามนี้ถูกลบแล้ว"); });
+    on("pkrace:ring", (raw) => { const d = parse(raw); notify(d.pts > 0 ? `+${d.pts} พ้อยท์ · ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}` : `ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}`); });
+    on("pkrace:result", (raw) => hudEmit("br:result", parse(raw)));
+    on("pkrace:notify", (raw) => { const d = parse(raw); if (d.msg) notify(d.msg); });
+    on("gameEvent", (fn) => {
+      if (fn !== "OnRaceStart" || !racing || racing.startedSent) return;
+      racing.startedSent = true; toServer("pkrace:started", {});
+    });
+    on("raceGate", (raceId, gate, hit, timer) => {
+      if (!racing || raceId !== racing.raceId) return;
+      let total = 0; try { const g = Races.gates(); total = Array.isArray(g) ? g.length : 0; } catch { /* ไม่เป็นไร */ }
+      toServer("pkrace:gate", { gate: Number(gate), hit: !!hit, total });
+    });
+    on("raceEnded", (raceId, finished, newBest, timer) => {
+      if (!racing || raceId !== racing.raceId) return;
+      racing = null;
+      cleanup();
+      toServer("pkrace:ended", { finished: !!finished, penalty: timer && Number.isFinite(Number(timer.penalty)) ? Number(timer.penalty) : 0 });
+    });
+    on("pkrace:padQuery", () => {
+      if (!hasRaces()) return toServer("pkrace:pads", { ok: false, list: [] });
+      let list = [];
+      try { list = (Races.list() || []).map((r) => { const id = r && (r.raceId || r.id); let at = r && (r.position || r); try { const i = Races.info(id); if (i && (i.position || Number.isFinite(i.x))) at = i.position || i; } catch { /* ไม่เป็นไร */ } return id ? { raceId: String(id), x: at && at.x, y: at && at.y, z: at && at.z } : null; }).filter(Boolean); } catch (e) { warn("list", e); }
+      toServer("pkrace:pads", { ok: true, list });
+    });
+    on("pkrace:check", () => {
+      let pads = [], broom = null;
+      if (hasRaces()) { try { pads = (Races.list() || []).map((r) => String(r && (r.raceId || r.id))); } catch { /* ไม่เป็นไร */ } try { broom = Races.hasBroom(); } catch { /* ไม่เป็นไร */ } }
+      toServer("pkrace:checked", { races: hasRaces(), pads, broom, signs: signs.length, near: !!nearSign() });
+    });
+    on("resourceStop", (name) => {
+      if (name !== RES) return;
+      try { Key.unbind("f", "down", fKey); } catch { try { Key.unbind("f", fKey); } catch { /* ไม่เป็นไร */ } }
+      cleanup();
+      if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; }
+    });
+    toServer("pkrace:hello", {});
+  }
+  setTimeout(safe("start", start), 3000);
+ } catch (e) { try { console.error("[Portkey_BroomRace] client disabled:", e && e.message ? e.message : e); } catch { /* ไม่เป็นไร */ } }
+})();
