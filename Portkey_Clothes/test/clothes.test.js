@@ -876,4 +876,59 @@ t("v1.7.1 /weartest: admin only; shows a mod code as a cosmetic (keeps the code'
   chat(w, old, "/weartest SkullMask_Common", ["SkullMask_Common"]); yes(/update ArcaneMP/.test(said(old)));
 });
 
+// ---------------- v1.8.1 ถอดชุดแล้วเกมใส่ชุดตั้งต้นให้เอง (Outfit_001_Common) ----------------
+const DEF = "Outfit_001_Common";
+function autoDefault(p) { const orig = p.gear.unequip; p.gear.unequip = (slot, cb) => orig(slot, (e) => { if (!e && slot === "Outfit") { p.inv.set(DEF, 1); p.worn.Outfit = DEF; } cb(e); }); }
+const wheelOutfit = (p) => last(p, "pkclo:wheel").slots.find((x) => x.id === "Outfit").item;
+t("v1.8.1 F4: take off uniform, game puts its default outfit on, press again = uniform back", async () => {
+  const { w, p, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  autoDefault(p);
+  cli("pkclo:wheelOpen", p);
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, DEF, "game default on");
+  eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", true], "wheel offers the uniform back");
+  // กดถอดซ้ำ (เผื่อ) = ไม่ถอดชุดตั้งต้น ไม่ลืมชุดนักเรียน
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(w.clo.run("offMemo").get(p.id).Outfit, "Outfit_022_Common");
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  const text = w.chat.filter((x) => x[0] === p.id).map((x) => x[1]).join("\n");
+  yes(/ถอดค้างไว้รอใส่คืน: ชุด Outfit 022 Common \(เกมใส่ Outfit 001 Common แทน\)/.test(text), text);
+  cli("pkclo:segOn", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common", "uniform back over the default");
+  eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", false]);
+  eq(w.clo.run("offMemo").get(p.id).auto, {});
+  // ถอดอีกรอบ / ใส่คืนอีกรอบ ยังได้
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush(); eq(p.worn.Outfit, DEF);
+  cli("pkclo:segOn", p, { slot: "Outfit" }); await flush(); eq(p.worn.Outfit, "Outfit_022_Common");
+});
+t("v1.8.1 wardrobe off / on buttons: same, uniform comes back over the game's default", async () => {
+  const { w, p, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  autoDefault(p);
+  cli("pkclo:off", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, DEF);
+  cli("pkclo:on", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common");
+});
+t("v1.8.1 mod outfit over a uniform when the game refills the slot: uniform is remembered (not the default) and comes back", async () => {
+  const { w, admin, p, act, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common", NIF);
+  autoDefault(p);
+  act("here", { kind: "wardrobe" }); Object.assign(p.at, admin.at);
+  cli("pkclo:open", p, { id: w.page("clothes").state(admin).points[0].id });
+  cli("pkclo:wear", p, { id: NIF }); await flush();
+  eq(p.cos, { pkclo_mod_outfit: NIF }); eq(p.worn.Outfit, DEF);
+  eq(r.natHide.Outfit.itemId, "Outfit_022_Common"); eq(r.natHide.Outfit.auto, DEF);
+  await w.clo.run("syncNat")(p);
+  eq(r.natHide.Outfit.itemId, "Outfit_022_Common", "a second sync keeps the uniform");
+  cli("pkclo:closed", p); await flush();
+  cli("pkclo:wheelOpen", p);
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(p.cos, {}); eq(p.worn.Outfit, "Outfit_022_Common", "uniform back over the default");
+});
+
 done();
