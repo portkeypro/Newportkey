@@ -24,16 +24,17 @@ function makeServerDir(existingEmotes) {
   return { root, res };
 }
 
-function loadServer(existingEmotes) {
+function loadServer(existingEmotes, extra) {
   const dir = makeServerDir(existingEmotes);
   const handlers = { on: {}, onClient: {} };
   const logs = [];
   const chats = [];
+  const timers = [];
   const ctx = {
     require, console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push(a.join(" ")), error: (...a) => logs.push(a.join(" ")) },
     __dirname: path.join(dir.res, "server"),
     process, Buffer,
-    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].fn = null; }, setInterval: () => 0, clearInterval: () => {},
     Events: {
       on: (name, fn) => { (handlers.on[name] ||= []).push(fn); },
       onClient: (name, fn) => { handlers.onClient[name] = fn; },
@@ -42,12 +43,13 @@ function loadServer(existingEmotes) {
     Exports: { get: () => null },
     PlayerManager: { getAll: () => [] },
     Chat: { sendToPlayer: (p, text) => chats.push({ p, text }) },
+    ...(extra || {}),
   };
   vm.createContext(ctx);
   const file = path.join(dir.res, "server", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   for (const fn of handlers.on["resourceStart"] || []) fn("Portkey_Emote");
-  return { handlers, logs, chats, ctx, dir };
+  return { handlers, logs, chats, timers, ctx, dir };
 }
 
 // จำลองเกม: ถือได้หลายชิ้น · clearProp เก็บทีละชิ้น (ในเกมจริงเก็บครั้งเดียวแล้วมีดยังค้าง)
@@ -184,7 +186,7 @@ test("แก้ชื่อท่าใน F6 ไม่ทำให้ของ�
 // ---------------------------------------------------------------------
 // ฝั่งผู้เล่น
 // ---------------------------------------------------------------------
-function loadClient() {
+function loadClient(extra) {
   const handlers = {}, web = {}, toServer = [], played = [], keys = {};
   let viewId = 0;
   const ctx = {
@@ -195,6 +197,7 @@ function loadClient() {
     Key: { bind: (k, h) => { keys[k] = h; }, unbind() {}, isDown: () => false },
     Game: { notify() {} },
     LocalPlayer: { playClip: (c) => { played.push(c); return true; }, stopEmote() {}, releaseAnchor() {}, getAnchor: () => null },
+    ...(extra || {}),
   };
   vm.createContext(ctx);
   const file = path.join(RES_SRC, "client", "main.js");
@@ -258,7 +261,7 @@ test("คำสั่งแชท /emote ตอบเวอร์ชันแล
   assert.equal(sv.chats.length, 0);
   sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/emote", "EMOTE"));
   const text = sv.chats.map((c) => c.text).join("\n");
-  assert.match(text, /Portkey_Emote v1\.3\.2 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
+  assert.match(text, /Portkey_Emote v1\.3\.3 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
   assert.match(text, /F3 เมนู · X หยุด · G ปรับตำแหน่ง/);
   assert.match(text, /ปิด \(ไม่มี Portkey_Admin\)/);
   assert.ok(sv.chats.every((c) => c.p === p), "ตอบเฉพาะคนที่พิมพ์");
@@ -304,4 +307,120 @@ test("Portkey_Props นั่งด้วย E: ส่ง portkey:clipStart ก�
   const a = fn.indexOf('Events.emit("portkey:clipStart"'), b = fn.indexOf("LocalPlayer.playClip");
   assert.ok(a > 0 && b > a, "ต้องส่งสัญญาณก่อน playClip");
   assert.match(fn, /by: RES/);
+});
+
+// ---------------------------------------------------------------------
+// v1.3.3 /emoteprobe
+// ---------------------------------------------------------------------
+class FakeChar {
+  constructor(key, model, at) { this.key = key; this.model = model; this.at = at; this.calls = []; }
+  setScale(v) { this.calls.push(["scale", v]); }
+  setLook(look, cb) { this.calls.push(["look", look]); cb && cb(); }
+  setVirtualWorld(w, area) { this.calls.push(["vw", w, area]); }
+}
+function fakeCharacterApi(opts = {}) {
+  const made = [], destroyed = [];
+  return {
+    made, destroyed,
+    api: {
+      create(key, model, at) { if (opts.fail) throw new Error("not allowed"); const c = new (opts.cls || FakeChar)(key, model, at); made.push(c); return c; },
+      destroy(key) { destroyed.push(key); },
+    },
+  };
+}
+const runCmd = (sv, p, cmd) => sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/" + cmd, cmd));
+const chatText = (sv) => sv.chats.map((c) => c.text).join("\n");
+function probePlayer(id) {
+  const p = fakePlayer(id);
+  p.position = { x: 1000, y: 2000, z: 300 };
+  p.location = () => ({ x: 1000, y: 2000, z: 300, yaw: 90, areaId: "Overland" });
+  p.getLook = () => ({ presets: { hair: 3 } });
+  return p;
+}
+
+test("/emoteprobe: เสกตัวลองหน้าเรา 1.5 ม. หันมาหาเรา · ย่อ 50% · คัดลอกหน้าตา · ตอบในแชท · หายใน 10 วิ", () => {
+  const ch = fakeCharacterApi();
+  const sv = loadServer(null, { Character: ch.api });
+  const p = probePlayer(1);
+  runCmd(sv, p, "emoteprobe");
+  assert.equal(ch.made.length, 1);
+  const c = ch.made[0];
+  assert.equal(c.model, "T3TownspersonMale3");
+  assert.ok(Math.abs(c.at.x - 1000) < 0.01 && Math.abs(c.at.y - 2150) < 0.01, "อยู่หน้าเรา 150 ซม. ตามทิศที่หัน");
+  assert.equal(c.at.yaw, 270, "หันหน้ามาหาเรา");
+  assert.deepEqual(JSON.parse(JSON.stringify(c.calls)), [["scale", 0.5], ["look", { presets: { hair: 3 } }]]);
+  const text = chatText(sv);
+  assert.match(text, /1\. เสกตัวลอง: ✔ ได้ \(Character\.create/);
+  assert.match(text, /2\. ย่อเหลือ 50%: ✔ สั่งได้ \(setScale\)/);
+  assert.match(text, /3\. คัดลอกหน้าตาเรา: ✔ สั่งได้ \(setLook\)/);
+  assert.match(text, /4\. สั่งตัวลองเล่นท่ากิน: ✖ ไม่มีคำสั่ง/);
+  assert.match(text, /5\. ให้เห็นแค่เรา: มีคำสั่งที่น่าจะใช้ได้ setVirtualWorld/);
+  assert.match(text, /คำสั่งทั้งหมดของตัวลอง \(3\): setLook, setScale, setVirtualWorld/);
+  assert.ok(p.sent.some((m) => m.event === "pkemote:probe"), "ขอผลฝั่งเครื่องผู้เล่น");
+  const t = sv.timers.find((x) => x.ms === 10000);
+  assert.ok(t && t.fn, "ตั้งเวลาลบ 10 วิ");
+  assert.equal(ch.destroyed.length, 1, "ลบตัวลองเก่าที่อาจค้างก่อนเสก");
+  t.fn();
+  assert.deepEqual(ch.destroyed, ["Portkey_Emote-probe", "Portkey_Emote-probe"]);
+  runCmd(sv, p, "emoteprobe");
+  assert.equal(ch.made.length, 2, "ลบแล้วลองใหม่ได้");
+  sv.handlers.on["resourceStop"].forEach((fn) => fn("Portkey_Emote"));
+  assert.equal(ch.destroyed.length, 4, "หยุด resource = ลบตัวลองที่ค้าง");
+});
+
+test("/emoteprobe: มีคนลองอยู่ = คนที่สองรอ · คำสั่ง error ไม่ทำเซิร์ฟพัง · เล่นท่าได้ = บอกชื่อคำสั่ง", () => {
+  class Odd extends FakeChar {
+    setScale() { throw new Error("bad scale"); }
+    playClip(p, opt) { this.calls.push(["clip", p, opt.loop]); }
+  }
+  const ch = fakeCharacterApi({ cls: Odd });
+  const sv = loadServer(null, { Character: ch.api });
+  const a = probePlayer(1), b = probePlayer(2);
+  delete a.getLook;
+  runCmd(sv, a, "emoteprobe");
+  runCmd(sv, b, "emoteprobe");
+  assert.equal(ch.made.length, 1);
+  assert.match(sv.chats.filter((c) => c.p === b).map((c) => c.text).join("\n"), /มีคนกำลังลองอยู่/);
+  const text = sv.chats.filter((c) => c.p === a).map((c) => c.text).join("\n");
+  assert.match(text, /2\. ย่อเหลือ 50%: ✖ สั่งแล้ว error \(setScale: bad scale\)/);
+  assert.match(text, /3\. คัดลอกหน้าตาเรา: ✖ อ่านหน้าตาเราไม่ได้ \(ตัวเราไม่มี getLook\)/);
+  assert.match(text, /4\. สั่งตัวลองเล่นท่ากิน: ✔ สั่งได้ \(playClip\)/);
+  const clip = ch.made[0].calls.find((x) => x[0] === "clip");
+  assert.match(clip[1], /HUM_STN_SIT_TavernTable_Eating_ANM/, "ใช้ท่านั่งกินไส้กรอก");
+});
+
+test("/emoteprobe: เสกไม่ได้ = บอกเหตุผลในแชท ไม่ค้างสถานะ · ไม่มี API เลยก็ตอบ · อ่านตำแหน่งไม่ได้ก็ตอบ", () => {
+  const ch = fakeCharacterApi({ fail: true });
+  const sv = loadServer(null, { Character: ch.api });
+  const p = probePlayer(1);
+  runCmd(sv, p, "emoteprobe");
+  assert.match(chatText(sv), /1\. เสกตัวลอง: ✖ ไม่ได้ · Character: not allowed/);
+  runCmd(sv, p, "emoteprobe");
+  assert.doesNotMatch(chatText(sv), /มีคนกำลังลองอยู่/);
+  const sv2 = loadServer(null);
+  runCmd(sv2, probePlayer(1), "emoteprobe");
+  assert.match(chatText(sv2), /เซิร์ฟไม่มี Character\.create หรือ NPC\.create/);
+  const sv3 = loadServer(null, { Character: fakeCharacterApi().api });
+  runCmd(sv3, fakePlayer(3), "emoteprobe");
+  assert.match(chatText(sv3), /อ่านตำแหน่งตัวเราไม่ได้/);
+});
+
+test("/emoteprobe: ผลจากเครื่องผู้เล่นตอบในแชท และกรองตัวอักษรแปลก", () => {
+  const sv = loadServer(null);
+  const p = fakePlayer(1);
+  sv.handlers.onClient["pkemote:probeRes"](p, { creators: ["Character", "Bad<b>Name"], local: ["playClip"] });
+  const text = chatText(sv);
+  assert.match(text, /ระบบที่มี create: Character, BadbName/);
+  assert.match(text, /คำสั่งตัวเราที่เกี่ยวกับท่า\/หน้าตา: playClip/);
+});
+
+test("/emoteprobe ฝั่งผู้เล่น: ส่งรายชื่อระบบที่เสกของได้ และคำสั่งตัวเราที่เกี่ยวกับท่า กลับไปเซิร์ฟ (ไม่เสกอะไรเอง)", () => {
+  let made = 0;
+  const c = loadClient({ Pawn: { create() { made++; } }, Helper: { other() {} } });
+  c.fire("pkemote:probe", "{}");
+  const res = c.toServer.find((x) => x[0] === "pkemote:probeRes");
+  assert.ok(res, "ส่งผลกลับ");
+  assert.deepEqual(res[1].creators, ["Pawn"]);
+  assert.deepEqual(res[1].local, ["playClip", "stopEmote"]);
+  assert.equal(made, 0);
 });

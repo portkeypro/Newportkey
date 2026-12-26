@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.2
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.3
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.3.3 /emoteprobe: ส่งรายชื่อระบบในเครื่องที่เสกของได้ และคำสั่งของตัวเราที่เกี่ยวกับท่า/หน้าตา กลับไปให้เซิร์ฟตอบในแชท
 // v1.3.2 ระบบอื่นส่ง "portkey:clipStart" ก่อนเล่นท่า (เช่น Portkey_Props นั่งด้วย E) = เลิกท่าและเก็บของในมือ
 // v1.3.0 ท่าที่มีของในมือ: บอกเซิร์ฟให้ถือของตอนเล่น และเก็บของตอนหยุดท่า
 // =====================================================================
@@ -275,4 +276,32 @@ Events.on("resourceStop", (name) => {
   closeView();
   stopAll();
   showHint(false);
+});
+
+// ---------------------------------------------------------------------
+// v1.3.3 /emoteprobe (ฝั่งเครื่องผู้เล่น): อ่านอย่างเดียว ไม่เสกอะไร
+// ---------------------------------------------------------------------
+function probeNames(o) {
+  const out = new Set();
+  for (let cur = o; cur && cur !== Object.prototype && cur !== Function.prototype; cur = Object.getPrototypeOf(cur)) {
+    let names = [];
+    try { names = Object.getOwnPropertyNames(cur); } catch { names = []; }
+    for (const n of names) out.add(n);
+  }
+  return [...out];
+}
+const JS_BUILTINS = new Set(["Object", "Function", "Array", "Reflect", "Proxy", "Promise", "Symbol", "WebAssembly", "Atomics", "Intl", "JSON", "Math"]);
+Events.on("pkemote:probe", () => {
+  const g = typeof globalThis !== "undefined" ? globalThis : this;
+  const creators = [];
+  for (const n of probeNames(g)) {
+    if (!/^[A-Z]/.test(n) || JS_BUILTINS.has(n)) continue;
+    let v = null;
+    try { v = g[n]; } catch { v = null; }
+    if (!v || (typeof v !== "object" && typeof v !== "function")) continue;
+    try { if (typeof v.create === "function" || typeof v.spawn === "function") creators.push(n); } catch { /* อ่านไม่ได้ */ }
+  }
+  let local = [];
+  try { local = probeNames(LocalPlayer).filter((n) => { try { return !n.startsWith("__") && typeof LocalPlayer[n] === "function" && /clip|anim|emote|scale|look|appear|clone|copy|preview|spawn|mesh|model/i.test(n); } catch { return false; } }); } catch { local = []; }
+  try { Events.emitServer("pkemote:probeRes", { creators: creators.sort(), local: local.sort() }); } catch { /* ไม่เป็นไร */ }
 });

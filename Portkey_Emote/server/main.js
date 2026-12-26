@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.2
+// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.3
 // เมนูท่าทางของผู้เล่น (F3): รายชื่อท่า / ท่าโปรด
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
+// v1.3.3: คำสั่งแชท /emoteprobe ลองเสกตัวจิ๋ว (ย่อตัว / คัดลอกหน้าตา / เล่นท่า) แล้วตอบผลในแชท
 // v1.3.2: มีดค้างตอนเปลี่ยนท่า: เก็บของครบทุกชิ้น · ท่านั่งกินไส้กรอกถือแค่มีด (มือซ้ายใช้ไม่ได้ในเกม)
 // v1.3.1: ไม่บังคับต้องมี Portkey_Admin (ไม่มีก็ใช้ F3 ได้ แค่ไม่มีแท็บใน F6) · คำสั่งแชท /emote เช็คสถานะ
 // v1.3.0: ท่าที่มีของในมือ (hold) เซิร์ฟให้ถือของตอนเล่นท่า และเก็บของตอนหยุด · ท่าใหม่ "นั่งกินไส้กรอก"
@@ -14,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.3.2";
+const VERSION = "1.3.3";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -352,8 +353,150 @@ function statusLines() {
   ];
 }
 Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").toLowerCase() !== "emote") return;
-  for (const line of statusLines()) say(player, line);
+  const c = String(command || "").toLowerCase();
+  if (c === "emote") { for (const line of statusLines()) say(player, line); return; }
+  if (c === "emoteprobe") startProbe(player);
+});
+
+// ---------------------------------------------------------------------
+// v1.3.3 คำสั่งแชท /emoteprobe: ลองว่าเกมทำ "ตัวเราจิ๋วโชว์ท่า" ได้ไหม
+//   เสกตัวละครชั่วคราวหน้าเรา 1.5 ม. → ลองย่อ 50% · คัดลอกหน้าตาเรา · เล่นท่า → ตอบผลในแชท → ลบทิ้งใน 10 วิ
+//   คนอื่นเห็นตัวลองด้วย · ใช้ได้ทีละคน (ทั้งเซิร์ฟ)
+// ---------------------------------------------------------------------
+const PROBE_MODEL = "T3TownspersonMale3";        // ตัวที่ Portkey_School เสกได้จริง
+const PROBE_LIFE_MS = 10000;
+const PROBE_FRONT_CM = 150;
+const PROBE_SCALE = 0.5;
+const PROBE_TRY = {
+  scale: ["setScale", "setSize", "setActorScale"],
+  look: ["setLook", "applyLook", "setAppearance", "copyLook"],
+  clip: ["playClip", "playAnimation", "playAnim", "playMontage", "playEmote"],
+};
+const PROBE_ONLY_ME = /visib|owner|showto|hidefrom|streamto|private|virtualworld/i;
+let probe = null;   // { key, obj, api, timer }
+
+function probePos(player) {
+  let loc = null, p = null;
+  try { loc = typeof player.location === "function" ? player.location() : null; } catch { loc = null; }
+  try { p = player.position; } catch { p = null; }
+  const src = p && typeof p.x === "number" ? p : loc;
+  if (!src || typeof src.x !== "number") return null;
+  return { x: src.x, y: src.y, z: src.z, yaw: Number((loc && loc.yaw) ?? src.yaw) || 0, areaId: (loc && loc.areaId) || "" };
+}
+/** ชื่อคำสั่ง (function) ทั้งหมดของวัตถุ รวมที่สืบทอดมา (ไม่นับคำสั่งพื้นฐานที่ทุกวัตถุมี) */
+const BASE_NAMES = new Set([...Object.getOwnPropertyNames(Object.prototype), ...Object.getOwnPropertyNames(Function.prototype)]);
+function methodsOf(o) {
+  const out = new Set();
+  for (let cur = o; cur && Object.getPrototypeOf(cur) !== null; cur = Object.getPrototypeOf(cur)) {
+    let names = [];
+    try { names = Object.getOwnPropertyNames(cur); } catch { names = []; }
+    for (const n of names) {
+      if (BASE_NAMES.has(n) || n.startsWith("__")) continue;
+      try { if (typeof o[n] === "function") out.add(n); } catch { /* อ่านไม่ได้ */ }
+    }
+  }
+  return [...out].sort();
+}
+const errText = (e) => String((e && e.message) || e || "?").slice(0, 120);
+/** ลองคำสั่งชื่อแรกที่มี: { name, ok, err } · ไม่มีสักชื่อ = null */
+function tryFirst(o, names, args) {
+  for (const n of names) {
+    let fn = null;
+    try { fn = o && o[n]; } catch { fn = null; }
+    if (typeof fn !== "function") continue;
+    try { const r = fn.apply(o, args); return { name: n, ok: r !== false }; } catch (e) { return { name: n, ok: false, err: errText(e) }; }
+  }
+  return null;
+}
+function tryLine(label, r) {
+  if (!r) return `${label}: ✖ ไม่มีคำสั่ง`;
+  return `${label}: ${r.ok ? "✔ สั่งได้" : "✖ สั่งแล้ว error"} (${r.name}${r.err ? ": " + r.err : ""})`;
+}
+/** แบ่งรายชื่อยาวเป็นหลายบรรทัดแชท */
+function chunkList(head, items, width = 220) {
+  if (!items.length) return [`${head}: (ไม่มี)`];
+  const lines = []; let cur = `${head}: `;
+  for (const it of items) {
+    if (cur.length + it.length + 2 > width && cur.length > head.length + 2) { lines.push(cur.replace(/, $/, "")); cur = "  "; }
+    cur += it + ", ";
+  }
+  lines.push(cur.replace(/, $/, ""));
+  return lines;
+}
+function probeClip() {
+  const e = emotes.list.find((x) => x.id === "eat20") || emotes.list.find((x) => x.cat === "eat") || emotes.list[0];
+  return e ? e.path : "";
+}
+function spawnProbe(key, at) {
+  const errs = [];
+  if (typeof Character !== "undefined" && Character && typeof Character.create === "function") {
+    try {
+      if (typeof Character.isAllowed === "function" && !Character.isAllowed(PROBE_MODEL)) throw new Error(`${PROBE_MODEL} ไม่อยู่ในรายชื่อที่เสกได้`);
+      try { Character.destroy(key); } catch { /* ยังไม่มี */ }
+      const o = Character.create(key, PROBE_MODEL, { x: at.x, y: at.y, z: at.z, yaw: at.yaw });
+      if (o) return { obj: o, api: "Character" };
+      errs.push("Character: ไม่ได้ตัวกลับมา");
+    } catch (e) { errs.push("Character: " + errText(e)); }
+  }
+  if (typeof NPC !== "undefined" && NPC && typeof NPC.create === "function") {
+    try {
+      const o = NPC.create(PROBE_MODEL, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, disposition: "friendly" });
+      if (o) return { obj: o, api: "NPC" };
+      errs.push("NPC: ไม่ได้ตัวกลับมา");
+    } catch (e) { errs.push("NPC: " + errText(e)); }
+  }
+  return { obj: null, errs: errs.length ? errs : ["เซิร์ฟไม่มี Character.create หรือ NPC.create"] };
+}
+function endProbe() {
+  if (!probe) return;
+  const p = probe; probe = null;
+  try { clearTimeout(p.timer); } catch { /* ไม่เป็นไร */ }
+  let gone = false;
+  if (p.api === "Character") { try { Character.destroy(p.key); gone = true; } catch { gone = false; } }
+  if (!gone) for (const m of ["destroy", "despawn", "remove"]) { try { if (typeof p.obj[m] === "function") { p.obj[m](); break; } } catch { /* ลองอันถัดไป */ } }
+}
+function startProbe(player) {
+  if (probe) { say(player, "/emoteprobe: มีคนกำลังลองอยู่ รอ 10 วินาทีแล้วลองใหม่นะคะ"); return; }
+  const me = probePos(player);
+  if (!me) { say(player, "/emoteprobe: อ่านตำแหน่งตัวเราไม่ได้ ลองเดินสักนิดแล้วพิมพ์ใหม่"); return; }
+  const rad = me.yaw * Math.PI / 180;
+  const at = { x: me.x + Math.cos(rad) * PROBE_FRONT_CM, y: me.y + Math.sin(rad) * PROBE_FRONT_CM, z: me.z, yaw: (me.yaw + 180) % 360 };
+  const key = `${RES}-probe`;
+  const lines = [`/emoteprobe (Portkey_Emote v${VERSION}) ลองเสกตัวจิ๋วหน้าเรา ${PROBE_FRONT_CM / 100} ม.`];
+  const s = spawnProbe(key, at);
+  if (!s.obj) {
+    lines.push("1. เสกตัวลอง: ✖ ไม่ได้ · " + s.errs.join(" · "));
+    for (const l of lines) say(player, l);
+    return;
+  }
+  probe = { key, obj: s.obj, api: s.api, timer: null };
+  probe.timer = setTimeout(endProbe, PROBE_LIFE_MS);
+  try { if (me.areaId && me.areaId !== "Overland" && typeof s.obj.setVirtualWorld === "function") s.obj.setVirtualWorld(0, me.areaId); } catch { /* ไม่เป็นไร */ }
+  lines.push(`1. เสกตัวลอง: ✔ ได้ (${s.api}.create, ${PROBE_MODEL})`);
+  lines.push(tryLine(`2. ย่อเหลือ ${PROBE_SCALE * 100}%`, tryFirst(s.obj, PROBE_TRY.scale, [PROBE_SCALE])));
+  let look = null, lookErr = "";
+  try { look = typeof player.getLook === "function" ? player.getLook() : null; if (typeof player.getLook !== "function") lookErr = "ตัวเราไม่มี getLook"; } catch (e) { lookErr = errText(e); }
+  if (!look) lines.push(`3. คัดลอกหน้าตาเรา: ✖ อ่านหน้าตาเราไม่ได้ (${lookErr || "getLook ไม่ส่งค่ากลับ"})`);
+  else lines.push(tryLine("3. คัดลอกหน้าตาเรา", tryFirst(s.obj, PROBE_TRY.look, [look, () => {}])));
+  const clip = probeClip();
+  lines.push(tryLine("4. สั่งตัวลองเล่นท่ากิน", clip ? tryFirst(s.obj, PROBE_TRY.clip, [clip, { loop: true }]) : null));
+  const all = methodsOf(s.obj);
+  const onlyMe = all.filter((n) => PROBE_ONLY_ME.test(n));
+  lines.push(onlyMe.length ? `5. ให้เห็นแค่เรา: มีคำสั่งที่น่าจะใช้ได้ ${onlyMe.join(", ")}` : "5. ให้เห็นแค่เรา: ✖ ไม่เจอคำสั่งที่น่าจะใช้ได้");
+  lines.push(...chunkList(`คำสั่งทั้งหมดของตัวลอง (${all.length})`, all));
+  lines.push(...chunkList("คำสั่งเกี่ยวกับหน้าตาของตัวเรา", methodsOf(player).filter((n) => /look|appear|outfit|gear|model|mesh|clone|copy|scale/i.test(n))));
+  lines.push(`ตัวลองจะหายเองใน ${PROBE_LIFE_MS / 1000} วิ · ดูว่าตัวเล็กลง หน้าตาเหมือนเรา และขยับท่ากินไหม แล้วแคปแชทนี้ส่งมานะคะ`);
+  for (const l of lines) say(player, l);
+  send(player, "pkemote:probe", {});
+}
+// ผลฝั่งเครื่องผู้เล่น: ระบบในเครื่องที่เสกของได้ และคำสั่งของตัวเราในเครื่อง
+Events.onClient("pkemote:probeRes", (player, raw) => {
+  let d = raw;
+  if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } }
+  if (!d || typeof d !== "object") return;
+  const clean = (a) => (Array.isArray(a) ? a : []).map((x) => String(x).replace(/[^A-Za-z0-9_.$]/g, "").slice(0, 60)).filter(Boolean).slice(0, 80);
+  for (const l of chunkList("ในเครื่องเรา: ระบบที่มี create", clean(d.creators))) say(player, l);
+  for (const l of chunkList("ในเครื่องเรา: คำสั่งตัวเราที่เกี่ยวกับท่า/หน้าตา", clean(d.local))) say(player, l);
 });
 
 // ---------------------------------------------------------------------
@@ -379,6 +522,7 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   flushAll();
   for (const pl of onlinePlayers()) clearHold(pl);
+  endProbe();
   try { admin() && admin().unregisterExtension("emote"); } catch { /* ไม่เป็นไร */ }
   started = false;
 });
