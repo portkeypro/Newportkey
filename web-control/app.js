@@ -1,10 +1,12 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const HOUSES = { Gryffindor: "🦁 กริฟฟินดอร์", Slytherin: "🐍 สลิธีริน", Ravenclaw: "🦅 เรเวนคลอ", Hufflepuff: "🦡 ฮัฟเฟิลพัฟ", "": "🎩 ยังไม่มีบ้าน" };
-const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง" };
+const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปเดตสคริปต์", password: "ตั้งรหัสผ่าน", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง" };
 const WHY = {
   code: "เลขไม่ถูกต้องหรือหมดอายุ พิมพ์ /webcode ในเกมเพื่อขอใหม่", slow: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่", rights: "ยศของคุณไม่มีสิทธิ์ทำสิ่งนี้",
   state: "ทำตอนนี้ไม่ได้ เซิร์ฟกำลังเปลี่ยนสถานะหรือปิดอยู่", net: "ต่อเว็บไม่ได้ กำลังลองใหม่",
+  password: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", user: "ชื่อผู้ใช้ต้องยาว 3-20 ตัว ใช้ตัวอักษร ตัวเลข _ . - และห้ามเป็นตัวเลขล้วน", weak: "รหัสผ่านต้องยาวอย่างน้อย 10 ตัว และห้ามมีชื่อผู้ใช้อยู่ข้างใน",
+  taken: "มีคนใช้ชื่อผู้ใช้นี้แล้ว", old: "จะเปลี่ยนรหัสต้องเพิ่งเข้าเว็บไม่เกิน 10 นาที กดออกจากเว็บ แล้วเข้าใหม่ก่อน", save: "บันทึกไฟล์ไม่ได้ ลองใหม่อีกครั้ง", busy: "กำลังอัปเดตอยู่ รอสักครู่", what: "ไม่มีตัวที่ต้องโหลดใหม่แล้ว",
 };
 const LOG_MAX = 200000;
 let last = null, pos = -1, timer = 0, busy = false, todo = null;
@@ -16,7 +18,13 @@ async function api(path, body) {
   try { j = await r.json(); } catch { return { error: "net" }; }
   return j;
 }
-function show(login) { $("in").hidden = !login; $("app").hidden = login; if (login) { pos = -1; last = null; $("l").textContent = ""; $("code").focus(); } }
+const store = { get: () => { try { return localStorage.getItem("pk-user") || ""; } catch { return ""; } }, set: (v) => { try { localStorage.setItem("pk-user", v); } catch { /* ไม่จำก็ได้ */ } } };
+function mode(pw) {
+  $("bypw").hidden = !pw; $("bycode").hidden = pw; $("sw").textContent = pw ? "ลืมรหัส หรือยังไม่มีรหัส: ใช้เลขจาก /webcode" : "มีรหัสผ่านแล้ว: เข้าด้วยรหัสผ่าน";
+  if (pw && !$("pu").value) $("pu").value = store.get();
+  (pw ? $("pu").value ? $("pp") : $("pu") : $("code")).focus();
+}
+function show(login) { $("in").hidden = !login; $("app").hidden = login; if (login) { pos = -1; last = null; $("l").textContent = ""; for (const d of document.querySelectorAll("dialog[open]")) d.close(); mode(!!store.get()); } }
 const time = (ms) => { const d = new Date(ms), t = d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }); return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString("th-TH", { day: "numeric", month: "short" })} ${t}`; };
 const span = (s) => (s < 60 ? `${s} วินาที` : s < 3600 ? `${Math.floor(s / 60)} นาที` : `${Math.floor(s / 3600)} ชม. ${Math.floor((s % 3600) / 60)} นาที`);
 
@@ -42,6 +50,25 @@ function drawPlayers(live) {
   }
   $("ps").replaceChildren(...(out.length ? out : [el("span", live ? "ไม่มีผู้เล่นออนไลน์" : "ยังไม่มีข้อมูลผู้เล่น", "hint")]));
 }
+const ver = ([, from, to, kind]) => (kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
+let upKey = "";
+function drawUpdate(d) {
+  const u = d.update;
+  $("ub").hidden = !u;
+  $("up").hidden = !u || !(u.busy || u.at || u.stale || u.pending.length);
+  if (!u) return;
+  $("ub").disabled = u.busy;
+  $("us").hidden = !u.stale || u.busy;
+  $("ut").className = u.error && !u.busy ? "bad" : "";
+  $("ut").textContent = u.busy ? "กำลังดึงโค้ดล่าสุดจาก GitHub" : u.error ? `อัปเดตไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
+    : u.failed.length ? `คัดลอกไม่สำเร็จ: ${u.failed.join(", ")} ลองกดอัปเดตอีกครั้ง`
+      : u.pending.length ? (d.state === "on" ? "ได้ของใหม่แล้ว กดโหลดใหม่เพื่อให้เซิร์ฟใช้ ถ้าแก้หน้าตาในเกม ผู้เล่นต้องออกแล้วเข้าใหม่" : "ได้ของใหม่แล้ว เซิร์ฟจะใช้เองตอนเปิด") : u.at ? "ไม่มีตัวที่รอโหลดใหม่ เซิร์ฟเป็นรุ่นล่าสุดแล้ว" : "";
+  const can = d.state === "on" && !u.busy, key = JSON.stringify([u.pending, can]);
+  $("ua").hidden = u.pending.length < 2; $("ua").disabled = !can;
+  if (key === upKey) return;   // ไม่วาดปุ่มใหม่ทุก 1.5 วินาที (กดไม่ติด)
+  upKey = key;
+  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), b = el("button", "โหลดใหม่"); b.disabled = !can; b.onclick = () => send("apply", p[0]); r.append(el("span", `${p[0]}  ${ver(p)}`), b); return r; }));
+}
 function draw(d) {
   const { live } = d, booting = d.state === "on" && !live && d.up < 120;
   $("me").textContent = `เข้าเว็บเป็น ${d.name}`;
@@ -49,7 +76,7 @@ function draw(d) {
   $("n").textContent = live ? `${live.players.length} / ${live.max}` : "-";
   $("u").textContent = d.state === "off" ? "-" : span(d.up);
   $("nx").textContent = live && live.next ? `${live.next} น.` : "-";
-  $("pw").hidden = !d.power; $("f").hidden = !d.cmd;
+  $("re").hidden = $("on").hidden = $("off").hidden = !d.power; $("pb").textContent = d.login ? "เปลี่ยนรหัสผ่าน" : "ตั้งรหัสผ่าน"; drawUpdate(d); $("f").hidden = !d.cmd;
   $("re").disabled = $("off").disabled = d.state !== "on"; $("on").disabled = d.state !== "off";
   $("send").disabled = d.state !== "on" && d.state !== "pending";
   $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"); r.append(el("span", WHAT[what] || what.replace(/^> /, "")), el("span", `${who || "อัตโนมัติ"} ${time(t)}`)); return r; }));
@@ -59,8 +86,9 @@ async function poll() {
   clearTimeout(timer);
   if (busy) return;
   busy = true;
-  const d = await api("state" + (pos >= 0 ? `?pos=${pos}` : ""));
+  const all = $("all").checked, d = await api(`state?all=${all ? 1 : 0}${pos >= 0 ? `&pos=${pos}` : ""}`);
   busy = false;
+  if (all !== $("all").checked) { pos = -1; poll(); return; }   // เพิ่งสลับ debug: ขอใหม่ทั้งหน้าจอ
   if (d.error === "login") { show(true); return; }
   if (d.error === "rights") { show(true); $("lm").textContent = "ยศของคุณไม่มีสิทธิ์เข้าเว็บแล้ว"; return; }
   if (d.error) $("msg").textContent = WHY[d.error] || d.error;
@@ -78,6 +106,31 @@ $("lf").onsubmit = async (e) => {
   $("lm").textContent = r.error ? WHY[r.error] || r.error : "";
   if (!r.error) poll();
 };
+$("pf").onsubmit = async (e) => {
+  e.preventDefault();
+  const user = $("pu").value.trim(), pass = $("pp").value;
+  if (!user || !pass) { $("lm").textContent = "ใส่ชื่อผู้ใช้และรหัสผ่าน"; return; }
+  $("lm").textContent = "กำลังตรวจรหัส";
+  const r = await api("login", `${user}\n${pass}`);
+  $("pp").value = "";
+  $("lm").textContent = r.error ? WHY[r.error] || r.error : "";
+  if (!r.error) { store.set(user); poll(); }
+};
+$("sw").onclick = () => { $("lm").textContent = ""; mode($("bypw").hidden); };
+$("all").onchange = () => { pos = -1; poll(); };
+$("pb").onclick = () => { $("nu").value = (last && last.login) || ""; $("np").value = $("nq").value = $("pm").textContent = ""; $("pd").showModal(); };
+$("pn").onclick = () => $("pd").close();
+$("ps2").onsubmit = async (e) => {
+  e.preventDefault();
+  const user = $("nu").value.trim(), pass = $("np").value;
+  if (pass !== $("nq").value) { $("pm").textContent = "รหัสผ่าน 2 ช่องไม่ตรงกัน"; return; }
+  const r = await api("password", `${user}\n${pass}`);
+  $("pm").textContent = r.error ? WHY[r.error] || r.error : "";
+  if (r.error) return;
+  store.set(user); $("np").value = $("nq").value = ""; $("pd").close(); $("msg").textContent = `ตั้งรหัสผ่านแล้ว ครั้งหน้าเข้าด้วยชื่อ ${user} ได้เลย`; poll();
+};
+$("ub").onclick = () => send("update", "");
+$("ua").onclick = () => ask(`โหลดใหม่ ${last.update.pending.length} ตัว? บางระบบอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม`, () => send("apply", "*"));
 $("out").onclick = async () => { await api("logout", ""); clearTimeout(timer); show(true); };
 function ask(text, fn) { $("qt").textContent = text; todo = fn; $("q").showModal(); }
 $("no").onclick = () => $("q").close();

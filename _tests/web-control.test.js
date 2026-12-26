@@ -4,12 +4,17 @@
 const assert = require("node:assert"), fs = require("node:fs"), os = require("node:os"), path = require("node:path"), http = require("node:http"), net = require("node:net");
 const { spawn } = require("node:child_process");
 const REPO = path.join(__dirname, ".."), PORT = 18377, dir = fs.mkdtempSync(path.join(os.tmpdir(), "pkweb-"));
-const f = (n) => path.join(dir, n), write = (n, t) => fs.writeFileSync(f(n), t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const f = (n) => path.join(dir, /^web-/.test(n) && !n.endsWith("png") ? `data/x/${n}` : n), write = (n, t) => fs.writeFileSync(f(n), t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// repo จำลอง: หน้าเว็บจริง + update-all ปลอมที่เขียนผลตามไฟล์ update.txt
+const FAKE = f("repo"); fs.mkdirSync(FAKE); fs.mkdirSync(f("data/x"), { recursive: true });
+for (const p of ["web-control", "docs/join", "sixski-admin/ui/pridi.css", "start-server.ps1"]) fs.cpSync(path.join(REPO, p), path.join(FAKE, p), { recursive: true });
+fs.writeFileSync(path.join(FAKE, "update-all.ps1"), "param($ResourcesDir,$ResultFile)\n[IO.File]::WriteAllText(\"$PSScriptRoot/args.txt\", \"$ResourcesDir\")\nStart-Sleep -Milliseconds 700\nif (Test-Path \"$PSScriptRoot/update.txt\") { Copy-Item \"$PSScriptRoot/update.txt\" $ResultFile }\nexit 7\n");
 const LOG = f("server.log"), OUT = f("out.txt");
 write("host.ps1", `param($Repo,$Dir)
 $ErrorActionPreference='Stop'
-Add-Type -TypeDefinition ([IO.File]::ReadAllText("$Repo/web-control/PkWeb.cs"))
-[PkWeb]::Start($Dir, "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65)
+$quiet = @{}; if ($PSVersionTable.PSVersion.Major -gt 5) { $quiet.IgnoreWarnings = $true; $quiet.WarningAction = 'SilentlyContinue' }
+Add-Type @quiet -TypeDefinition ([IO.File]::ReadAllText("$Repo/web-control/PkWeb.cs"))
+[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65)
 $last=''
 while (-not (Test-Path "$Dir/quit")) {
   try { $s=[IO.File]::ReadAllText("$Dir/set-state"); if ($s -and $s -ne $last) { $last=$s; [PkWeb]::State=$s } } catch {}
@@ -22,7 +27,7 @@ while (-not (Test-Path "$Dir/quit")) {
 let host;
 async function up() {
   fs.rmSync(f("quit"), { force: true });
-  host = spawn(process.env.PWSH || (process.platform === "win32" ? "powershell" : "pwsh"), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f("host.ps1"), REPO, dir], { stdio: "inherit" });
+  host = spawn(process.env.PWSH || (process.platform === "win32" ? "powershell" : "pwsh"), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f("host.ps1"), FAKE, dir], { stdio: "inherit" });
   for (let i = 0; i < 150; i++) { try { await req("GET", "/"); return; } catch { await sleep(200); } }
   throw new Error("host did not start");
 }
@@ -40,6 +45,7 @@ async function login(c, ip) { const r = await req("POST", "/api/login", { body: 
 const out = async (re) => { for (let i = 0; i < 40; i++) { try { if (re.test(fs.readFileSync(OUT, "utf8"))) return true; } catch { /* ยังไม่มี */ } await sleep(50); } return false; };
 const live = () => write("web-live.json", JSON.stringify({ max: 32, next: "18:00", players: [{ n: "Aurora", h: "Gryffindor" }, { n: "<b>Tom</b>", h: "Slytherin" }, { n: "Mia", h: "" }] }));
 let nextCode = 100000;
+const state = async (t, q = "") => (await req("GET", `/api/state${q}`, { cookie: t })).j;
 const enter = async (acc) => { const c = String(++nextCode); code(c, acc); return (await login(c, `ok-${c}`)).token; };
 
 const tests = [];
@@ -103,30 +109,81 @@ test("ต่อค้างไว้เฉยๆ หลายสาย คนอ
   const s = []; for (let i = 0; i < 40; i++) { const c = net.connect(PORT, "127.0.0.1"); c.on("error", () => {}); c.write("GET / HT"); s.push(c); }
   await sleep(200); assert.strictEqual((await req("GET", "/")).code, 200); s.forEach((c) => c.destroy());
 });
+const setPw = (t, u, p) => req("POST", "/api/password", { cookie: t, body: `${u}\n${p}` });
+test("รหัสผ่านคิดเอง: ตั้ง เข้า ผิด ชื่อซ้ำ รหัสอ่อน · เก็บแบบเข้ารหัส · เปลี่ยนรหัสเตะเครื่องอื่น", async () => {
+  access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
+  const a = await enter("full"), a2 = await enter("full"), b = await enter("view");
+  for (const [u, p, why] of [["ab", "longpassword1", "user"], ["123456", "longpassword1", "user"], ["a\tb c", "longpassword1", "user"], ["บอส", "short", "weak"], ["บอส", "xxบอสxxxxxxxx", "weak"]]) assert.strictEqual((await setPw(a, u, p)).j.error, why, u);
+  assert.strictEqual((await setPw(a, "บอส", "รหัส ยาวๆ 99!")).code, 200); assert.strictEqual((await state(a)).login, "บอส"); assert.strictEqual((await state(a2)).error, "login", "เครื่องอื่นของคนเดิมต้องหลุด");
+  assert.strictEqual((await setPw(b, "บอส", "longpassword1")).j.error, "taken"); assert.ok(!fs.readFileSync(f("web-logins.txt"), "utf8").includes("ยาวๆ"));
+  const r = await login("บอส\nรหัส ยาวๆ 99!", "p1"); assert.strictEqual(r.code, 200); assert.strictEqual((await state(r.token)).name, "FULL");
+  assert.strictEqual((await login("บอส\nรหัส ยาวๆ 98!", "p1")).j.error, "password"); assert.strictEqual((await login("nobody\nรหัส ยาวๆ 99!", "p1")).j.error, "password");
+  await setPw(b, "Viewer", "longpassword1"); assert.strictEqual((await login("viewer\nlongpassword1", "p1")).code, 200);
+  await down();   // เข้าไว้นานแล้ว = เปลี่ยนรหัสไม่ได้ (คนอื่นมาใช้เครื่องที่เปิดทิ้งไว้)
+  fs.writeFileSync(f("web-sessions.txt"), fs.readFileSync(f("web-sessions.txt"), "utf8").replace(/\t(\d+)(?=\n)/g, (m, t) => `\t${Number(t) - 3600000}`)); await up();
+  assert.strictEqual((await setPw(r.token, "บอส", "newpassword22")).j.error, "old"); assert.strictEqual((await login("บอส\nรหัส ยาวๆ 99!", "p2")).code, 200, "รหัสต้องอยู่ข้ามการเปิดใหม่");
+  const c = await enter("full"); assert.strictEqual((await setPw(c, "บอส", "newpassword22")).code, 200, "ลืมรหัส = เข้าด้วยเลขแล้วตั้งใหม่ได้"); assert.strictEqual((await login("บอส\nรหัส ยาวๆ 99!", "p2")).code, 403);
+  access({ view: "v", pow: "vp", cmd: "vc" }); assert.strictEqual((await login("บอส\nnewpassword22", "p2")).j.error, "rights", "ถอดยศแล้วรหัสใช้ไม่ได้"); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
+});
+test("เดารหัสผ่าน: ยิงพร้อมกันก็โดนล็อก · เข้าถูกไม่กินโควตา", async () => {
+  for (let i = 0; i < 6; i++) assert.strictEqual((await login("บอส\nnewpassword22", "good2")).code, 200);
+  const r = await Promise.all(Array.from({ length: 12 }, (_, i) => login(`บอส\nwrongpass${i}xx`, "bad2"))); assert.strictEqual(r.filter((x) => x.code === 403).length, 5); assert.strictEqual(r.filter((x) => x.code === 429).length, 7);
+  assert.strictEqual((await login("บอส\nnewpassword22", "bad2")).code, 429);
+});
+const UPD = path.join(FAKE, "update.txt"), updated = async (t) => { for (let i = 0; i < 200; i++) { const u = (await state(t)).update; if (!u.busy) return u; await sleep(50); } throw new Error("still updating"); };
+test("อัปเดตสคริปต์: ต้องมีสิทธิ์ · กดซ้อนไม่ได้ · ของใหม่ refresh ก่อน · โหลดเฉพาะที่เปลี่ยน · บอกสาเหตุที่พัง", async () => {
+  const t = await enter("full"), c = await enter("cmd"); assert.strictEqual((await state(c)).update, undefined);
+  for (const u of ["update", "apply"]) assert.strictEqual((await req("POST", `/api/${u}`, { cookie: c, body: "*" })).code, 403);
+  fs.writeFileSync(UPD, "failed\tPortkey_Bag\nchanged\tPortkey_Mic\t1.0.0\t1.1.0\told\nchanged\tPortkey_New\t\t0.1.0\tnew\nchanged\tbad;stop\t1\t2\told\n");
+  assert.strictEqual((await req("POST", "/api/update", { cookie: t, body: "" })).code, 200); assert.strictEqual((await req("POST", "/api/update", { cookie: t, body: "" })).code, 409); assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "*" })).code, 409);
+  let u = await updated(t); assert.deepStrictEqual([u.failed, u.pending, u.error, u.stale], [["Portkey_Bag"], [["Portkey_Mic", "1.0.0", "1.1.0", "old"], ["Portkey_New", "", "0.1.0", "new"]], "", false]);
+  const to = fs.readFileSync(path.join(FAKE, "args.txt"), "utf8"); assert.strictEqual(path.basename(to), "resources"); assert.strictEqual(fs.realpathSync.native(path.dirname(to)), fs.realpathSync.native(dir));
+  fs.writeFileSync(UPD, "changed\tPortkey_Mic\t1.1.0\t1.2.0\told\n"); await req("POST", "/api/update", { cookie: t, body: "" }); u = await updated(t); assert.deepStrictEqual(u.pending[0], ["Portkey_Mic", "1.0.0", "1.2.0", "old"]);
+  assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "sixski-admin" })).code, 400); await req("POST", "/api/apply", { cookie: t, body: "Portkey_Mic" }); assert.ok(await out(/cmd ensure Portkey_Mic\n$/));
+  await req("POST", "/api/apply", { cookie: t, body: "*" }); assert.ok(await out(/cmd refresh\ncmd ensure Portkey_New\n$/)); assert.deepStrictEqual((await state(t)).update.pending, []);
+  fs.writeFileSync(UPD, "error\tgit pull failed: x\n"); await req("POST", "/api/update", { cookie: t, body: "" }); assert.strictEqual((await updated(t)).error, "git pull failed: x");
+  fs.rmSync(UPD); await req("POST", "/api/update", { cookie: t, body: "" }); assert.match((await updated(t)).error, /code 7/);
+  fs.appendFileSync(path.join(FAKE, "start-server.ps1"), "# new"); assert.strictEqual((await state(t)).update.stale, true); fs.cpSync(path.join(REPO, "start-server.ps1"), path.join(FAKE, "start-server.ps1")); assert.strictEqual((await state(t)).update.stale, false);
+});
+test("หน้าจอเซิร์ฟซ่อน debug · เลือกดูทั้งหมดได้", async () => {
+  const t = await enter("full"), d = "[2026-12-26 06:46:03.188] [Scripting] [debug] [] Imported 8 exports\n";
+  fs.writeFileSync(LOG, d + "[2026-12-26 06:46:04.000] [Server] [info] พูดว่า [debug] ได้\n  at line 2\n" + d + d);
+  const l = (await state(t)).log; assert.strictEqual(l.text, "[2026-12-26 06:46:04.000] [Server] [info] พูดว่า [debug] ได้\n  at line 2\n"); assert.strictEqual(l.pos, fs.statSync(LOG).size);
+  assert.strictEqual((await state(t, "?all=1")).log.text.split("\n").length, 6);
+});
 let pw = null; try { pw = require("playwright"); } catch { /* ไม่มี = ข้าม */ }
 if (pw) test("หน้าเว็บจริงในเบราว์เซอร์: ใส่เลข พิมพ์คำสั่ง ยืนยันปิด ถอดสิทธิ์", async () => {
-  const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1060, height: 1120 } }), errs = [];
+  const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1060, height: 1120 } }), errs = []; p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/status of 4/.test(m.text())) errs.push(m.text()); });
   const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); };
   try {
     fs.writeFileSync(LOG, "[06:40:01] Server successfully started\n[06:40:02] [Portkey_Status] v1.3.0 ready\n"); live();
-    await p.goto(`http://localhost:${PORT}/`); await p.waitForSelector("#lf"); await p.fill("#code", "999999"); await p.click("#lf button"); await p.waitForFunction(() => /ไม่ถูกต้อง/.test(document.querySelector("#lm").textContent)); await shot("web-login.png");
+    await p.goto(`http://localhost:${PORT}/`); await p.waitForSelector("#lf"); assert.ok(!(await p.isVisible("#pf"))); await p.fill("#code", "999999"); await p.click("#lf button"); await p.waitForFunction(() => /ไม่ถูกต้อง/.test(document.querySelector("#lm").textContent)); await shot("web-login.png");
     code("555555", "full"); await p.fill("#code", "555555"); await p.click("#lf button"); await p.waitForSelector("#app:not([hidden])");
     assert.match(await p.innerText("#s"), /ออนไลน์/); assert.strictEqual(await p.innerText("#n"), "3 / 32"); assert.strictEqual(await p.innerText("#nx"), "18:00 น."); assert.match(await p.innerText("#ps"), /สลิธีริน\s*1 คน\s*<b>Tom<\/b>/); assert.match(await p.innerText("#l"), /v1\.3\.0 ready/);
     await p.fill("#c", "restart Portkey_Status"); await p.press("#c", "Enter"); assert.ok(await out(/cmd restart Portkey_Status/)); fs.appendFileSync(LOG, "[06:41:10] ใหม่ <i>x</i>\n"); await p.waitForFunction(() => /<i>x/.test(document.querySelector("#l").textContent)); live(); await shot("web-app.png");
     await p.fill("#c", "stop"); await p.press("#c", "Enter"); assert.match(await p.innerText("#qt"), /ปิดทั้งเซิร์ฟ/); await p.click("#no"); assert.ok(!/cmd stop\n/.test(fs.readFileSync(OUT, "utf8")));
     await p.click("#off"); assert.match(await p.innerText("#qt"), /ผู้เล่น 3 คน/); await p.click("#yes"); assert.ok(await out(/power stop by FULL/));
     write("set-state", "off"); await p.waitForFunction(() => /ปิดอยู่/.test(document.querySelector("#s").textContent)); assert.ok(await p.isEnabled("#on")); assert.ok(await p.isDisabled("#send")); write("set-state", "on");
-    await p.reload(); await p.waitForSelector("#app:not([hidden])"); await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390); await shot("web-phone.png");
-    access({ full: "v" }); await p.waitForSelector("#f", { state: "hidden" }); assert.ok(!(await p.isVisible("#pw"))); access({}); await p.waitForSelector("#lf"); assert.match(await p.innerText("#lm"), /ไม่มีสิทธิ์/); assert.deepStrictEqual(errs, []);
+    await p.reload(); await p.waitForSelector("#app:not([hidden])"); await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390);
+    await p.setViewportSize({ width: 1060, height: 1120 }); fs.rmSync(f("web-logins.txt"), { force: true }); await down(); await up();
+    code("565656", "full"); await p.context().clearCookies(); await p.waitForSelector("#lf"); await p.fill("#code", "565656"); await p.click("#lf button"); await p.waitForSelector("#app:not([hidden])");
+    await p.click("#pb"); await p.fill("#nu", "Boss"); await p.fill("#np", "correct horse 1"); await p.fill("#nq", "correct horse 2"); await p.click("#ps2 .p"); await p.waitForFunction(() => /ไม่ตรงกัน/.test(document.querySelector("#pm").textContent)); await shot("web-password.png");
+    await p.fill("#nq", "correct horse 1"); await p.click("#ps2 .p"); await p.waitForFunction(() => /ตั้งรหัสผ่านแล้ว/.test(document.querySelector("#msg").textContent));
+    await p.click("#out"); await p.waitForSelector("#pf"); assert.strictEqual(await p.inputValue("#pu"), "Boss"); await shot("web-login.png"); await p.fill("#pp", "wrong wrong 1"); await p.press("#pp", "Enter"); await p.waitForFunction(() => /ไม่ถูกต้อง/.test(document.querySelector("#lm").textContent)); await p.fill("#pp", "correct horse 1"); await p.press("#pp", "Enter"); await p.waitForSelector("#app:not([hidden])");
+    fs.writeFileSync(UPD, "changed\tPortkey_Mic\t1.4.0\t1.5.0\told\nchanged\tPortkey_Quiz\t\t1.0.0\tnew\n"); live(); await p.click("#ub"); await p.waitForSelector("#ul .r button:enabled"); assert.match(await p.innerText("#ul"), /Portkey_Mic\s+1\.4\.0 → 1\.5\.0[\s\S]*Portkey_Quiz\s+1\.0\.0 \(ใหม่\)/); live(); await sleep(1700); await shot("web-app.png");
+    await p.click("#ul .r button"); assert.ok(await out(/cmd ensure Portkey_Mic\n$/)); await p.waitForFunction(() => document.querySelectorAll("#ul .r").length === 1);
+    fs.appendFileSync(LOG, "[x] [Scripting] [debug] ลับ\n"); await sleep(1700); assert.ok(!/ลับ/.test(await p.innerText("#l"))); await p.check("#all"); await p.waitForFunction(() => /ลับ/.test(document.querySelector("#l").textContent)); await p.uncheck("#all"); await p.waitForFunction(() => !/ลับ/.test(document.querySelector("#l").textContent));
+    await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390); await shot("web-phone.png");
+    access({ full: "v" }); await p.waitForSelector("#f", { state: "hidden" }); for (const b of ["#re", "#on", "#off", "#ub", "#up"]) assert.ok(!(await p.isVisible(b)), b); access({}); await p.waitForSelector("#pf"); assert.match(await p.innerText("#lm"), /ไม่มีสิทธิ์/); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); }
 });
 
 (async () => {
   let n = 0;
-  access({ view: "v", pow: "vp", cmd: "vc", full: "vpc" }); write("web-codes.txt", ""); write("server.log", "");
+  access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); write("web-codes.txt", ""); write("server.log", "");
   await up();
-  for (const [name, fn] of tests) { try { await fn(); n++; console.log(`ok - ${name}`); } catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); process.exitCode = 1; } }
+  for (const [name, fn] of tests.filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY))) { try { await fn(); n++; console.log(`ok - ${name}`); } catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); process.exitCode = 1; } }
   await down(); fs.rmSync(dir, { recursive: true, force: true });
   console.log(`${n}/${tests.length} passed`);
 })();
