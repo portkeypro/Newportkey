@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.4
+// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.5
 // เมนูท่าทางของผู้เล่น (F3): รายชื่อท่า / ท่าโปรด
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
+// v1.3.5: คำสั่งแชท /emoteprobe3 ลองตัวโคลนเรา (ย่อ 50% / เล่นท่า) และเปิด emotePreview หลายแบบ ในเครื่องผู้เล่น
 // v1.3.4: คำสั่งแชท /emoteprobe2 อ่านวิธีเรียกคำสั่ง · ลอง emotePreview ในเครื่องเรา · ลองซ่อนตัวลองจากคนอื่น (setVisibleTo)
 // v1.3.3: คำสั่งแชท /emoteprobe ลองเสกตัวจิ๋ว (ย่อตัว / คัดลอกหน้าตา / เล่นท่า) แล้วตอบผลในแชท
 // v1.3.2: มีดค้างตอนเปลี่ยนท่า: เก็บของครบทุกชิ้น · ท่านั่งกินไส้กรอกถือแค่มีด (มือซ้ายใช้ไม่ได้ในเกม)
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.3.4";
+const VERSION = "1.3.5";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -358,6 +359,7 @@ Events.on("chatCommand", (player, message, command) => {
   if (c === "emote") { for (const line of statusLines()) say(player, line); return; }
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
+  if (c === "emoteprobe3") startProbe3(player);
 });
 
 // ---------------------------------------------------------------------
@@ -597,3 +599,17 @@ Events.onClient("pkemote:probe2Res", (player, raw) => {
   // ข้อความจากเครื่องผู้เล่น: ตัดอักขระควบคุม จำกัดความยาวและจำนวนบรรทัด
   for (const l of d.lines.slice(0, 40)) say(player, String(l).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 240));
 });
+
+// ---------------------------------------------------------------------
+// v1.3.5 คำสั่งแชท /emoteprobe3: ทำในเครื่องผู้เล่นอย่างเดียว (ตัวโคลนเห็นแค่เรา) · ผลส่งกลับทาง pkemote:probe2Res
+// ---------------------------------------------------------------------
+const probe3At = new Map();   // player.id -> เวลาที่สั่งล่าสุด (กันกดรัว)
+function startProbe3(player) {
+  const now = Date.now();
+  if (now - (probe3At.get(player.id) || 0) < 15000) { say(player, "/emoteprobe3: รอ 15 วินาทีแล้วลองใหม่นะคะ"); return; }
+  probe3At.set(player.id, now);
+  say(player, `/emoteprobe3 (Portkey_Emote v${VERSION}) รอบ 3: สร้างตัวโคลนเรา → ลองย่อ 50% → ลองเล่นท่ากิน → ลองเปิด emotePreview`);
+  say(player, "ดูตัวโคลนว่าเล็กลงไหม ขยับท่ากินไหม และมีอะไรโผล่ขึ้นมาไหม แล้วแคปจอกับแชทส่งมานะคะ (ผลขึ้นใน 2 วิ และอีกครั้งใน 12 วิ)");
+  send(player, "pkemote:probe3", { clip: probeClip(), ms: PROBE_LIFE_MS });
+}
+Events.on("playerDisconnect", (player) => { if (player) probe3At.delete(player.id); });

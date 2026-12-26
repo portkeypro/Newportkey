@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.4
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.5
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.3.5 /emoteprobe3: ตัวโคลนเรา (_ghostLookProbe) · ลองย่อ (_scaleProbe) · ลองเล่นท่า (_poseClipProbe/_proxyAnimProbe) · ลองเปิด emotePreview หลายแบบ
 // v1.3.4 /emoteprobe2: บอกวิธีเรียกคำสั่งในเครื่อง · ลอง emotePreview ท่ากิน 10 วิ แล้วสั่งหยุด
 // v1.3.3 /emoteprobe: ส่งรายชื่อระบบในเครื่องที่เสกของได้ และคำสั่งของตัวเราที่เกี่ยวกับท่า/หน้าตา กลับไปให้เซิร์ฟตอบในแชท
 // v1.3.2 ระบบอื่นส่ง "portkey:clipStart" ก่อนเล่นท่า (เช่น Portkey_Props นั่งด้วย E) = เลิกท่าและเก็บของในมือ
@@ -371,4 +372,62 @@ Events.on("pkemote:probe2", (raw) => {
     if (!stop) stop = probeCall(LocalPlayer, "emotePreview", [["null", [null]], ["false", [false]], ["ไม่ใส่ค่า", []]]).line;
     probe2Send([`C. หยุด emotePreview หลัง ${ms / 1000} วิ: ${stop}`]);
   }, ms);
+});
+
+// ---------------------------------------------------------------------
+// v1.3.5 /emoteprobe3 (ฝั่งเครื่องผู้เล่น)
+//   ลองทุกแบบที่ไล่ไว้ (ไม่หยุดที่แบบแรก เพราะคำสั่งลองของเกมตอบ ok แม้ไม่ได้ทำอะไร) · ผลเป็นค่าที่เกมตอบ ย่อเหลือ 120 ตัวอักษร
+// ---------------------------------------------------------------------
+function probeEach(o, n, variants) {
+  let fn = null;
+  try { fn = o && o[n]; } catch { fn = null; }
+  if (typeof fn !== "function") return [`${n}: ไม่มีคำสั่ง`];
+  const out = [];
+  for (const [how, args] of variants) {
+    try { out.push(`${n}(${how}): ✔ ${probeShow(fn.apply(o, args)).slice(0, 120)}`); }
+    catch (e) { out.push(`${n}(${how}): ✖ ${String((e && e.message) || e).slice(0, 80)}`); }
+  }
+  return out;
+}
+const isShown = (v) => !!(v && typeof v === "object" && v.visible === true);
+Events.on("pkemote:probe3", (raw) => {
+  const d = parse(raw) || {};
+  const clip = String(d.clip || "");
+  const ms = Math.max(3000, Math.min(20000, Number(d.ms) || 10000));
+  const first = ["รอบ 3 ในเครื่องเรา"];
+  first.push(...probeEach(LocalPlayer, "_ghostLookProbe", [["", []]]).map((l) => "1. " + l));
+  probe2Send(first);
+  // ให้เกมสร้างตัวโคลนเสร็จก่อน แล้วค่อยลองย่อและเล่นท่า
+  setTimeout(() => {
+    const lines = [];
+    lines.push(...probeEach(LocalPlayer, "_scaleProbe", [["0.5", [0.5]], ["{scale:0.5}", [{ scale: 0.5 }]], ["0, 0.5", [0, 0.5]], ["{index:0,scale:0.5}", [{ index: 0, scale: 0.5 }]]]).map((l) => "2. " + l));
+    if (clip) {
+      lines.push(...probeEach(LocalPlayer, "_poseClipProbe", [["ท่า", [clip]], ["ท่า, วนซ้ำ", [clip, { loop: true }]], ["{clip}", [{ clip, loop: true }]], ["0, ท่า", [0, clip]]]).map((l) => "3. " + l));
+      lines.push(...probeEach(LocalPlayer, "_proxyAnimProbe", [["ท่า", [clip]], ["{clip}", [{ clip, loop: true }]], ["0, ท่า", [0, clip]]]).map((l) => "3. " + l));
+    }
+    // emotePreview: ไล่แบบจนกว่าเกมตอบว่าแสดงอยู่ (visible: true)
+    let shown = "";
+    let fn = null;
+    try { fn = LocalPlayer.emotePreview; } catch { fn = null; }
+    if (typeof fn === "function" && clip) {
+      const tries = [
+        ["{clip,visible}", [{ clip, loop: true, visible: true }]], ["{clip,show}", [{ clip, show: true }]], ["{path}", [{ path: clip, loop: true }]],
+        ["{anim}", [{ anim: clip, loop: true }]], ["{clip,backdrop}", [{ clip, backdrop: true }]], ["ท่า, true", [clip, true]],
+        ["true", [true]], ["\"show\"", ["show"]], ["\"open\"", ["open"]],
+      ];
+      for (const [how, args] of tries) {
+        let r;
+        try { r = fn.apply(LocalPlayer, args); } catch (e) { lines.push(`4. emotePreview(${how}): ✖ ${String((e && e.message) || e).slice(0, 80)}`); continue; }
+        lines.push(`4. emotePreview(${how}): ${isShown(r) ? "✔ แสดงอยู่" : "ยังไม่แสดง"} ${probeShow(r).slice(0, 100)}`);
+        if (isShown(r)) { shown = how; break; }
+      }
+    } else lines.push("4. emotePreview: ไม่มีคำสั่ง หรือไม่มีท่าให้ลอง");
+    probe2Send(lines.length ? lines : ["(ไม่มีผล)"]);
+    setTimeout(() => {
+      const end = [];
+      try { if (typeof LocalPlayer.emotePreview === "function") end.push(`5. ปิด emotePreview(null): ${probeShow(LocalPlayer.emotePreview(null)).slice(0, 120)}`); } catch (e) { end.push(`5. ปิด emotePreview: ✖ ${String((e && e.message) || e).slice(0, 80)}`); }
+      end.push(shown ? `สรุป: emotePreview แสดงได้ด้วยแบบ ${shown}` : "สรุป: emotePreview ยังไม่แสดงสักแบบ");
+      probe2Send(end);
+    }, ms);
+  }, 1500);
 });
