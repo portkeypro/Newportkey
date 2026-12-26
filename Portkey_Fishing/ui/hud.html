@@ -92,16 +92,16 @@
   /* v1.13.0 คลิกขวาเลือกเหยื่อ: หมุนล้อเมาส์ · คลิกซ้ายเหวี่ยง · คลิกขวา/Esc ปิด */
   .pick { position: fixed; inset: 0; display: none; pointer-events: auto; }
   .pick.show { display: block; }
-  .pick .row { position: absolute; left: 50%; bottom: 22vh; transform: translateX(-50%); display: flex; gap: .8vw; align-items: flex-end; }
-  .pick .bt { width: 6.8vw; padding: .6vw .4vw; border-radius: .8vw; border: 1px solid rgba(209,170,108,.5); background: rgba(13,24,36,.88); text-align: center; opacity: .6; transform: scale(.88); transition: transform .18s, opacity .18s, box-shadow .18s; }
-  .pick .bt .pic { width: 70%; aspect-ratio: 1; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 2.4vw; }
+  .pick .row { position: absolute; left: 50%; bottom: 20vh; transform: translateX(-50%); display: flex; gap: .55vw; align-items: flex-end; }
+  .pick .bt { width: 4.6vw; padding: .4vw .3vw; border-radius: .6vw; border: 1px solid rgba(209,170,108,.5); background: rgba(13,24,36,.82); text-align: center; opacity: .6; transform: scale(.9); transition: transform .18s, opacity .18s, box-shadow .18s; }
+  .pick .bt .pic { width: 68%; aspect-ratio: 1; margin: 0 auto; display: flex; align-items: center; justify-content: center; font-size: 1.6vw; }
   .pick .bt img { width: 100%; height: 100%; object-fit: contain; }
-  .pick .bt b { display: block; font-size: .72vw; color: #fff; }
-  .pick .bt small { display: block; font-size: .56vw; color: #cdbf9f; min-height: 2.4em; }
-  .pick .bt i { display: block; font-style: normal; font-size: .6vw; color: #f0d48a; }
-  .pick .bt.on { opacity: 1; transform: scale(1.08); border: 2px solid #D1AA6C; box-shadow: 0 0 1vw rgba(209,170,108,.55); }
+  .pick .bt b { display: block; font-size: .56vw; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick .bt small { display: block; font-size: .46vw; color: #cdbf9f; min-height: 2.3em; line-height: 1.15; }
+  .pick .bt i { display: block; font-style: normal; font-size: .5vw; color: #f0d48a; }
+  .pick .bt.on { opacity: 1; transform: scale(1.04); border: 2px solid #D1AA6C; box-shadow: 0 0 .7vw rgba(209,170,108,.5); }
   .pick .bt.none { filter: grayscale(1); }
-  .pick .tip { position: absolute; left: 50%; bottom: 18.5vh; transform: translateX(-50%); font-size: .75vw; font-weight: 700; color: #f4ead0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
+  .pick .tip { position: absolute; left: 50%; bottom: 17vh; transform: translateX(-50%); font-size: .62vw; font-weight: 700; color: #f4ead0; text-shadow: 0 1px 3px #000; white-space: nowrap; }
   .gesc { position: absolute; left: 1.2vw; bottom: 2.7vh; width: 10.17vw; aspect-ratio: 170 / 85; background: url(img/frame_esc.webp) center / 100% 100% no-repeat; display: flex; align-items: center; justify-content: center; font-size: 1.2vw; font-weight: 800; color: #fff7e2; text-shadow: 0 1px 2px #000; pointer-events: auto; cursor: pointer; }
   .leapbox { position: fixed; left: 50%; top: 46%; width: 0; height: 0; display: none; }
   .leapbox.show { display: block; }
@@ -520,8 +520,8 @@
   }
   function pickHide() { PK = null; $("pick").classList.remove("show"); }
   on("fish:pick", (d) => {
-    const list = Array.isArray(d && d.list) ? d.list.filter((b) => b && b.id) : [];
-    if (!list.length) { toast("🪱 ยังไม่มีเหยื่อให้เลือก", "bad"); send("fish:pickClose", {}); return; }
+    const list = Array.isArray(d && d.list) ? d.list.filter((b) => b && b.id && Number(b.owned) > 0) : [];
+    if (!list.length) { toast("🪱 ไม่มีเหยื่อในกระเป๋า · ไปซื้อที่ร้านขายเหยื่อก่อนนะ", "bad"); send("fish:pickClose", {}); return; }
     let i = list.findIndex((b) => b.id === (d && d.picked)); if (i < 0) i = Math.max(0, list.findIndex((b) => b.owned > 0));
     PK = { list, i }; drawPick(); $("pick").classList.add("show");
   });

@@ -138,7 +138,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.14.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.14.1 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
@@ -396,7 +396,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.14.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.14.1"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1294,6 +1294,24 @@ test("v1.13 right-click list: baits with owned counts + picked", () => {
   const lw = m.list.find((b) => b.id === "lacewing"), fl = m.list.find((b) => b.id === "flobber");
   assert.strictEqual(lw.owned, 50); assert.strictEqual(fl.owned, 3);
   assert.ok(typeof lw.label === "string" && lw.label.length > 0);
+});
+test("v1.14.1 right-click list shows only baits in the bag; empty picked falls back to one owned", () => {
+  const w = makeWorld(withSpot(tmp()));
+  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+  w.apis.Portkey_Bag.give(p, "bait_flobber", 2);
+  w.client("pkfish:baits", p, {});
+  let m = p.last("pkfish:baits");
+  assert.ok(m.list.every((b) => b.owned > 0), "no zero-count baits");
+  assert.ok(!m.list.some((b) => b.id === "murtlap"), "murtlap (0) hidden");
+  assert.ok(m.list.some((b) => b.id === m.picked), "picked is in the list");
+  const lw = w.apis.Portkey_Bag.count(p, "bait_lacewing");
+  if (lw > 0) w.apis.Portkey_Bag.take(p, "bait_lacewing", lw);
+  w.apis.Portkey_Bag.take(p, "bait_flobber", 2);
+  w.clock.t += 20000;
+  w.client("pkfish:baits", p, {});
+  m = p.last("pkfish:baits");
+  assert.strictEqual(m.list.length, 0, "nothing owned = empty list");
+  assert.strictEqual(m.picked, "");
 });
 test("v1.13 left-click: idle = cast with the chosen bait, bite = hook, too fast = ignored", () => {
   const w = makeWorld(withSpot(tmp()));
