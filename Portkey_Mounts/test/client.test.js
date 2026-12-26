@@ -196,12 +196,17 @@ test("/mounts เปิดแท็บสัตว์ · คลิกตอน�
   c.webOn[`${id}:mq:ready`]();
   c.fire("pkmount:picker", { broom: [], animal: [], fav: [] });
   assert.strictEqual(c.webSent.pop()[2].tab, "animal");
-  c.webOn[`${id}:mq:pick`]({ itemId: "mount_graphorn" });
+  c.webOn[`${id}:mq:pick`](JSON.stringify({ itemId: "mount_graphorn" }));   // หน้าเว็บส่งเป็นข้อความ JSON
   assert.deepStrictEqual(J(c.toServer.pop()), ["pkmount:pick", { itemId: "mount_graphorn" }]);
   c.A.Broom.mounted = true;
   c.fire("pkmount:pickerKey", { tab: "broom" });
   id = c.views.length;
-  c.webOn[`${id}:mq:pick`]({ itemId: "game:BroomEmberDash" });
+  c.webOn[`${id}:mq:tab`](JSON.stringify({ tab: "fav" }));
+  c.webOn[`${id}:mq:ready`](); c.fire("pkmount:picker", { broom: [], animal: [], fav: [] });
+  assert.strictEqual(c.webSent.pop()[2].tab, "fav", "จำแท็บที่กดในหน้า");
+  c.webOn[`${id}:mq:fav`](JSON.stringify({ itemId: "mount_broom", on: true }));
+  assert.deepStrictEqual(J(c.toServer.pop()), ["pkmount:fav", { itemId: "mount_broom", on: true }]);
+  c.webOn[`${id}:mq:pick`](JSON.stringify({ itemId: "game:BroomEmberDash" }));
   assert.strictEqual(c.A.Broom.mounted, false);
   assert.notDeepStrictEqual(J(c.toServer[c.toServer.length - 1]), ["pkmount:pick", { itemId: "game:BroomEmberDash" }]);
   c.timeouts.forEach((fn) => fn());

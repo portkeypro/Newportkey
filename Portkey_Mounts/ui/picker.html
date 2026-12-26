@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>เลือกพาหนะ</title>
-  <!-- v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ ชิดขวาจอ (แบบเมนูท่าทาง) · ชี้ค้าง = รูปใหญ่ · คลิก = ตั้งช่อง Tab แล้วขี่ · ☆ โปรด · Esc ปิด -->
+  <!-- v1.2.1 แก้แท็บกดไม่ติด · v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ ชิดขวาจอ (แบบเมนูท่าทาง) · ชี้ค้าง = รูปใหญ่ · คลิก = ตั้งช่อง Tab แล้วขี่ · ☆ โปรด · Esc ปิด -->
   <link rel="stylesheet" href="fw://resources/Portkey_Bag/ui/fonts/fonts.css">
   <style>
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: Pridi, "Leelawadee UI", "Noto Sans Thai", sans-serif; user-select: none; }
@@ -52,7 +52,8 @@
     const FALLBACK = { broom: "img/UI_T_Empty_Broom.webp", animal: "img/UI_T_Empty_FlyingMount.webp" };
     const SRC = { bag: "กระเป๋า", game: "คลังเกม" };
     let D = { broom: [], animal: [], fav: [] }, tab = "broom", hoverTimer = null;
-    const send = (ev, d) => { if (typeof callEvent === "function") callEvent(ev, d == null ? null : d); };
+    // v1.2.1 ส่งเป็นข้อความ JSON (เกมรับแค่ข้อความ: ส่งเป็น object แล้วพัง ปุ่มแท็บเลยกดไม่ติด)
+    const send = (ev, d) => { try { if (typeof callEvent === "function") callEvent(ev, d == null ? null : JSON.stringify(d)); } catch (e) { console.warn("callEvent " + ev, e); } };
     const slotOf = (e) => (e.kind === "broom" ? "broom" : "animal");
     const keyOf = (s) => (s === "broom" ? "Tab+3" : "Tab+2");
     function setImg(img, src, slot) {
@@ -99,7 +100,7 @@
       }
       showBig(R.find((e) => e.cur) || R[0] || null);
     }
-    for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => { tab = b.dataset.tab; send("mq:tab", { tab }); render(); document.getElementById("list").scrollTop = 0; });
+    for (const b of document.querySelectorAll(".tabs button")) b.addEventListener("click", () => { tab = b.dataset.tab; render(); document.getElementById("list").scrollTop = 0; send("mq:tab", { tab }); });
     document.getElementById("x").addEventListener("click", () => send("mq:close"));
     window.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("mq:close"); } });
     window.addEventListener("mq:list", (e) => {
