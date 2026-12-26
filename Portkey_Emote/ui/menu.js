@@ -1,5 +1,6 @@
 // =====================================================================
-// เมนูท่าทาง (F3) ของ Portkey_Emote  v1.2.0
+// เมนูท่าทาง (F3) ของ Portkey_Emote  v1.4.0
+// v1.4.0 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ปุ่ม 👁 ตัวอย่าง เปิด/ปิด จำไว้ในเครื่อง)
 // คลิกชื่อท่า = เล่นทันที · ⭐ = เก็บเป็นท่าโปรด · X = หยุดท่า · Esc / F3 = ปิด
 // =====================================================================
 let D = null;                          // { cats, list, favs }
@@ -8,6 +9,10 @@ let state = { playing: "", anchored: false };
 let tab = "emote";
 try { tab = localStorage.getItem("pkemote.tab") || "emote"; } catch { /* ไม่เป็นไร */ }
 let q = "";
+let preview = true;
+try { preview = localStorage.getItem("pkemote.preview") !== "0"; } catch { /* ไม่เป็นไร */ }
+const HOVER_MS = 250;                  // ชี้ค้างเท่านี้ถึงเปลี่ยนตัวอย่าง (ชี้ผ่านเร็ว ๆ ไม่เปลี่ยน)
+let hoverTimer = null, hoverWant = "", hoverSent = "";
 const $ = (id) => document.getElementById(id);
 const esc = PK.esc;
 
@@ -44,10 +49,22 @@ function renderList() {
 }
 function renderFoot() {
   const L = PK.keyLabel;
-  $("foot").innerHTML = `<span><span class="k">คลิก</span>เล่นท่า</span>
+  $("foot").innerHTML = `<span><span class="k">ชี้</span>ดูตัวอย่าง</span>
+    <span><span class="k">คลิก</span>เล่นท่า</span>
     <span><span class="k red">${esc(L(keys.stop))}</span>หยุดท่า</span>
     <span><span class="k">Esc</span>/ <span class="k">${esc(L(keys.menu))}</span>ปิดเมนู</span>
     <span class="sub">ปิดเมนูแล้วกด <b>${esc(L(keys.place))}</b> เพื่อขยับตัวให้ตรงจุด (เช่น นั่งบนม้านั่ง)</span>`;
+}
+function renderPv() {
+  const b = $("pv");
+  b.textContent = preview ? "👁 ตัวอย่าง: เปิด" : "👁 ตัวอย่าง: ปิด";
+  b.classList.toggle("on", preview);
+}
+function sendHover(id) {
+  clearTimeout(hoverTimer); hoverTimer = null;
+  hoverWant = id;
+  if (!preview || !id || id === hoverSent) return;
+  hoverTimer = setTimeout(() => { hoverTimer = null; if (hoverWant !== id || !preview) return; hoverSent = id; PK.send("pk:hover", { id }); }, HOVER_MS);
 }
 function render() {
   if (!D) return;
@@ -68,9 +85,22 @@ document.addEventListener("click", (e) => {
     render();
     return;
   }
+  if (e.target.id === "pv") {
+    preview = !preview;
+    try { localStorage.setItem("pkemote.preview", preview ? "1" : "0"); } catch { /* ไม่เป็นไร */ }
+    hoverSent = ""; clearTimeout(hoverTimer); hoverTimer = null;
+    renderPv();
+    PK.send("pk:previewMode", { on: preview });
+    return;
+  }
   if (e.target.id === "q-clear") { q = ""; $("q").value = ""; renderList(); return; }
   const row = e.target.closest(".row[data-id]");
-  if (row) PK.send("pk:play", { id: row.dataset.id });
+  // คลิกแล้วไม่โชว์ตัวโคลนท่าเดิมซ้ำ (เมาส์ยังค้างอยู่บนแถวนี้)
+  if (row) { clearTimeout(hoverTimer); hoverTimer = null; hoverSent = row.dataset.id; PK.send("pk:play", { id: row.dataset.id }); }
+});
+document.addEventListener("mouseover", (e) => {
+  const row = e.target.closest && e.target.closest(".row[data-id]");
+  if (row) sendHover(row.dataset.id);
 });
 $("q").addEventListener("input", (e) => { q = e.target.value; renderList(); });
 
@@ -91,4 +121,6 @@ PK.on("pk:state", (d) => {
   state = { playing: d.playing || "", anchored: !!d.anchored };
   if (D) renderList();
 });
+renderPv();
 PK.ready();
+PK.send("pk:previewMode", { on: preview });
