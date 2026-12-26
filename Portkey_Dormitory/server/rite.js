@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory v0.6.0: 🪑 พาผู้เล่นไปนั่งเก้าอี้หมวก (ทำเองทั้งหมด ไม่เรียก resource อื่น)
+// Portkey_Dormitory v0.7.0: 🪑 พาผู้เล่นไปนั่งเก้าอี้หมวก (ทำเองทั้งหมด ไม่เรียก resource อื่น)
 // ปล่อยตัว > เดินไปหน้าเก้าอี้ > นั่ง > หมวกลงหัว > (คัดสรร: พูด + ประกาศ) > ลุก
 // เดินไม่ถึง (ติดของ / โดนขัดหลายครั้ง) = วาร์ปไปหน้าเก้าอี้ แล้วนั่งต่อ ไม่ค้าง
 // =====================================================================
@@ -68,7 +68,7 @@ function createRite(d) {
   }
   function sit(r) {
     const c = r.chair;
-    d.send(r.p, "dorm:seat", { x: c.x, y: c.y, z: c.z - FLOOR_CM, yaw: c.yaw, clip: c.clip });
+    d.send(r.p, "dorm:seat", { x: c.x, y: c.y, z: c.z - FLOOR_CM, yaw: c.yaw, clip: c.clip, still: r.still });
     wait(r, 4000, () => seated(r));   // เครื่องผู้เล่นไม่ตอบ: ทำพิธีต่อ ไม่ให้คิวค้าง
   }
   function seated(r) {
@@ -88,10 +88,10 @@ function createRite(d) {
   }
   return {
     OWNER, HAT_PATH, HAT_KEY, front, stop,
-    /** chair = { x, y, z (กลางตัว), yaw, areaId, clip } · hat() = ค่าปรับหมวกตอนนั้น */
-    start(p, chair, hat, onHat) {
+    /** chair = { x, y, z (กลางตัว), yaw, areaId, clip } · hat() = ค่าปรับหมวกตอนนั้น · still = นั่งนิ่งไม่ขยับ (ตอนลอง) */
+    start(p, chair, hat, onHat, still = false) {
       stop();
-      const r = run = { p, chair, hat, onHat, step: "walk", tries: 0, blocked: 0, timer: null, why: "" };
+      const r = run = { p, chair, hat, onHat, still, step: "walk", tries: 0, blocked: 0, timer: null, why: "" };
       d.pass(p, true);                       // เดินผ่านเก้าอี้ตัวนี้ได้ ไม่ติดแม้มาจากด้านหลัง
       d.send(p, "dorm:free", {});            // เลิกท่า / ปล่อยตัวที่ตรึงอยู่ ไม่งั้นเดินไม่ออก
       wait(r, 400, () => walk(r));

@@ -87,7 +87,7 @@ function seatSit(s, tries) {
   try { ok = LocalPlayer.anchor({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, seated: true }) !== false; } catch (e) { console.warn(`[${RES}] นั่งเก้าอี้หมวกไม่ได้:`, e && e.message ? e.message : e); }
   if (!ok) { if (tries > 1) setTimeout(() => seatSit(s, tries - 1), SIT_RETRY_MS); return; }   // นั่งไม่ได้จริงๆ: เซิร์ฟทำพิธีต่อเอง
   try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
-  try { LocalPlayer.playClip(s.clip, { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
+  try { LocalPlayer.playClip(s.clip, s.still ? { loop: true, rate: 0.01 } : { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
   Events.emitServer("dorm:seated", {});
 }
 function seatStand() {
@@ -101,7 +101,7 @@ Events.on("dorm:free", () => { panelClose(); hud("h:queue", { pos: 0 }); seatAt 
 Events.on("dorm:seat", (raw) => {
   const s = parse(raw);
   if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return;
-  seatAt = { x: s.x, y: s.y, z: s.z, yaw: Number(s.yaw) || 0, clip: String(s.clip || "") };
+  seatAt = { x: s.x, y: s.y, z: s.z, yaw: Number(s.yaw) || 0, clip: String(s.clip || ""), still: !!s.still };
   seatSit(seatAt, SIT_TRIES);
 });
 Events.on("dorm:stand", () => { seatStand(); hud("h:quiet", {}); });

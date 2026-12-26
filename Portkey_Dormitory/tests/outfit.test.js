@@ -35,7 +35,7 @@ function loadServer(opts = {}) {
     Events: { on: (n, fn) => { (handlers.on[n] ||= []).push(fn); }, onClient: (n, fn) => { handlers.onClient[n] = fn; } },
     Exports: { get: (r, n) => (opts.exports && opts.exports[r]) || null, register() {} },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => [] }, Fx: undefined,
-    Imports: { get: (n) => (n === "hmp-houses" ? HOUSES_MOCK : n === "hmp-core" ? { characters: { active: (p) => (p && p.cid ? { id: p.cid } : null) } } : null) },
+    Imports: { get: (n) => (n === "hmp-houses" ? HOUSES_MOCK : n === "hmp-core" ? { characters: { active: (p) => (p && p.cid ? { id: p.cid, name: p.chName } : null) } } : null) },
     InventoryCatalog: { list: () => (opts.catalog || ["Outfit_001_Gryf", "Back_002_Gryf", "Outfit_001_Basic", "Wand_Oak", "Jacket1_Common"]).map((itemId) => ({ itemId })) },
   };
   vm.createContext(ctx);
@@ -149,6 +149,9 @@ test("v0.3.28 เข้าเกม: บ้านใน hmp-houses ไม่ต�
   await m._houseSyncNow(p, false);
   assert.deepEqual(HOUSES_MOCK.calls.at(-1), ["set", p.cid, "hufflepuff"]);
   assert.equal(m._records()["acc-cedric"].cid, p.cid);
+  assert.equal(m._records()["acc-cedric"].name, "cedric", "ไม่รู้ชื่อตัวละคร = ชื่อเดิม");
+  p.chName = "Cedric Diggory"; await m._houseSyncNow(p, false);   // v0.7.0 คนที่คัดไปแล้ว ชื่อเปลี่ยนตามตัวละครตอนเข้าเกม
+  assert.equal(m._records()["acc-cedric"].name, "Cedric Diggory"); assert.equal(m._records()["acc-cedric"].acc, "cedric"); assert.equal(m._records()["acc-cedric"].house, "Hufflepuff");
 });
 
 test("v0.3.31 ออกจากโหมดลองชุด: ใส่ชุดเดิมคืน และเอาชิ้นที่ลองออกจากกระเป๋า", async () => {

@@ -72,7 +72,7 @@ p{margin:0;font-size:18px;color:var(--soft)}
 .mem{display:flex;flex-direction:column;gap:8px}
 .m{display:flex;align-items:center;gap:12px;border:1px solid rgba(110,70,30,.3);border-radius:12px;padding:8px 16px;background:rgba(255,246,222,.4);font-size:17px;min-height:46px}
 .m.me{border:2px solid var(--red);background:rgba(255,246,222,.75);padding:7px 15px}
-.m .n{flex:0 0 190px;font-weight:600}
+.m .n{flex:0 0 190px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 .m.wide .n{flex:1}
 .m .sl{position:relative;flex:1;height:44px;border-bottom:2px dashed rgba(90,55,25,.5);background:none;border-top:0;border-left:0;border-right:0;padding:0;text-align:left;color:inherit}
 .m .sl.mine{border-bottom-color:var(--red)}
@@ -213,6 +213,12 @@ p{margin:0;font-size:18px;color:var(--soft)}
   // ระหว่างเซ็น: กดอะไรไม่ได้ และขยับเมาส์แล้วขนนกไม่ตาม
   for (const ev of ["mousedown", "mouseup", "click", "keydown"]) window.addEventListener(ev, (e) => { if (locked) { e.preventDefault(); e.stopPropagation(); } }, true);
 
+  /** ชื่อยาว: ย่อตัวหนังสือให้อยู่ในเส้นลงนาม */
+  document.fonts.load("36px Sig").catch(() => {});   // โหลดฟอนต์ลายเซ็นไว้ก่อน จะได้วัดความกว้างถูก
+  function fitSig(s) {
+    const room = s.parentNode.clientWidth - s.offsetLeft - 8, w = s.scrollWidth;
+    if (room > 0 && w > room) s.style.fontSize = Math.max(11, Math.floor(parseFloat(getComputedStyle(s).fontSize) * (room / w))) + "px";
+  }
   /** ลายเซ็นค่อยๆ เขียนจากซ้ายไปขวา ขนนกวิ่งตามปลายเส้น ล็อกเมาส์จนเสร็จ แล้วเรียก done */
   function signInto(box, name, done) {
     if (locked) return;
@@ -221,10 +227,10 @@ p{margin:0;font-size:18px;color:var(--soft)}
     const s = el("span", "sig", name || "?");
     s.style.clipPath = "inset(0 100% 0 0)";
     box.append(s);
-    const r = s.getBoundingClientRect();
     const MS = 1000, t0 = performance.now();
     const step = (now) => {
       const k = Math.min(1, (now - t0) / MS);
+      fitSig(s); const r = s.getBoundingClientRect();
       s.style.clipPath = `inset(0 ${(1 - k) * 100}% 0 0)`;
       place(r.left + r.width * k, r.top + r.height * 0.72 - Math.sin(k * Math.PI * 9) * r.height * 0.18);
       if (k < 1) { requestAnimationFrame(step); return; }
@@ -297,6 +303,7 @@ p{margin:0;font-size:18px;color:var(--soft)}
     $("l-invlab").textContent = "เชิญเพื่อนด้วยไอดีผู้เล่น (ต้องอยู่ใกล้โต๊ะในระยะ 2 เมตรและยังไม่มีบ้าน)";
     $("l-leave").textContent = g.lead ? "ยกเลิกกลุ่ม" : "ฉันยังไม่พร้อม";
     $("l-leave").disabled = false;
+    document.fonts.load("24px Sig").catch(() => {}).then(() => { if (!locked) box.querySelectorAll(".sig").forEach(fitSig); });
   }
   function renderWait(g) {
     const box = $("w-mem"); box.textContent = "";

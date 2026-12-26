@@ -36,6 +36,7 @@ function load(opt = {}) {
     setTimeout: (f, ms) => { timers.set(++seq, { f, at: now + (ms || 0) }); return seq; }, clearTimeout: (i) => timers.delete(i), setInterval: () => 0, clearInterval() {},
     Events: { on: (n, f) => { (on[n] ||= []).push(f); }, onClient: (n, f) => { onClient[n] = f; } },
     Exports: { get: (r) => { asked.push(r); return r === "sixski-admin" ? host : null; }, register() {} },
+    Imports: { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => p.ch || null } } : null) },
     Vector3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } },
     WorldObject: { create: (k, model, o) => { if (opt.noWorld) throw new Error("x"); const w = { model, ...o, position: { x: o.x, y: o.y, z: o.z }, setVirtualWorld(n, a) { w.area = a; }, setCollisionFor(p, on) { pass.push([p.id, on, now]); return true; } }; world.set(k, w); return w; }, destroy: (k) => world.delete(k) },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => all } };
@@ -67,7 +68,7 @@ test("ถึงคิว: เดินไปหน้าเก้าอี้ �
   assert.ok(A.ev("dorm:free").length); s.tick(400);
   assert.equal(A.moves.length, 1); assert.equal(A.dest.x, 1070); assert.equal(A.moves[0].owner, OWN);
   A.position = A.dest; s.fire("playerMoveEnded", A, OWN, "arrived");
-  assert.deepEqual(A.ev("dorm:seat")[0].d, { x: 1000, y: 0, z: 0, yaw: 0, clip: "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM" });
+  assert.deepEqual(A.ev("dorm:seat")[0].d, { x: 1000, y: 0, z: 0, yaw: 0, clip: "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM", still: false });
   assert.equal(Object.keys(A.props).length, 0);
   s.c("dorm:seated", A); s.tick(450);
   assert.ok(A.props.pkdorm_hat); assert.ok(A.ev("dorm:hat")[0].d.speech.length > 5, "ไม่มีเสียง = ขึ้นตัวหนังสือทั้งประโยค");
@@ -152,10 +153,34 @@ test("จัดหมวก: บันทึกเฉพาะหมวก เ�
   const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben");
   assert.equal(bad(s.act(A, "tune", { mode: "hat" })), null); assert.equal(A.ev("dorm:tune")[0].d.mode, "hat");
   s.register(B); assert.equal(s.m._ceremony(), null); assert.ok(bad(s.act(A, "clearPoint", { which: "hat" })));
-  s.c("dorm:tuneSave", B, { hat: { x: 9 }, turn: 90 }); assert.equal(s.m._cfg().hatPose.x, 0);
-  s.c("dorm:tuneMove", A, { ...CHAIR.obj, x: 1100 }); s.c("dorm:tuneSave", A, { hat: { x: 2, z: 500, roll: 90, scale: 1.1 }, turn: 450, obj: { ...CHAIR.obj, x: 1100 } });
-  const g = s.m._cfg(); assert.equal(g.points.hat.x, 1000); assert.equal(g.hatPose.z, 100); assert.equal(g.hatPose.roll, 90); assert.equal(g.hatTurn, 450);
+  s.c("dorm:tuneSave", B, { hat: { x: 9 }}); assert.equal(s.m._cfg().hatPose.x, 0);
+  s.c("dorm:tuneMove", A, { ...CHAIR.obj, x: 1100 }); s.c("dorm:tuneSave", A, { hat: { x: 2, z: 500, roll: 90, scale: 1.1 }, obj: { ...CHAIR.obj, x: 1100 } });
+  const g = s.m._cfg(); assert.equal(g.points.hat.x, 1000); assert.equal(g.hatPose.z, 100); assert.equal(g.hatPose.roll, 90);
   assert.equal(A.ev("dorm:tuneOff").length, 1); assert.equal(s.m._ceremony().player, B); assert.ok(s.asked.some((x) => /^release:.+/.test(x)));
+});
+test("ทิศหมวก: จำทันทีและอยู่หลัง restart · ค่าเพี้ยน คนอื่น หรือตอนจัดเก้าอี้ = ไม่รับ", () => {
+  const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben"), ok = { m: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], mid: [1, 2, 14] };
+  s.act(A, "tune", { mode: "hat" }); assert.equal(A.ev("dorm:tune")[0].d.axes, null);
+  for (const v of [{}, { m: ok.m }, { ...ok, m: [[1, 0, 0], [1, 0, 0], [0, 0, 1]] }, { ...ok, mid: [1, 2, 900] }, { ...ok, m: [[1, 0], [0, 1, 0], [0, 0, 1]] }]) s.c("dorm:tuneAxes", A, v);
+  s.c("dorm:tuneAxes", B, ok); assert.equal(s.m._cfg().hatAxes, null);
+  s.c("dorm:tuneAxes", A, ok); s.c("dorm:tuneCancel", A); s.act(A, "tune", { mode: "hat" }); assert.deepEqual(A.ev("dorm:tune")[1].d.axes, ok); s.c("dorm:tuneCancel", A);
+  s.act(A, "tune", { mode: "chair" }); s.c("dorm:tuneAxes", A, { ...ok, mid: [0, 0, 0] }); assert.equal(s.m._cfg().hatAxes.mid[2], 14);
+  const r = load({ saved: { points: { hat: CHAIR }, hatAxes: ok, hatTurn: 90 } }); assert.equal(r.m._cfg().hatAxes.mid[2], 14);
+});
+test("ลองพิธี: สั่งให้นั่งนิ่ง", () => {
+  const s = load(), A = s.add(1, "boss", 900, { admin: true }); s.act(A, "tryRite", {}); s.sitNow(A); assert.equal(A.ev("dorm:seat")[0].d.still, true);
+});
+test("ชื่อตัวละคร: ใบลงทะเบียน ประกาศบ้าน และผลคัดสรรใช้ชื่อที่กรอกตอนสร้างตัว · แอดมินเห็นชื่อบัญชีต่อท้าย · รหัสบันทึกไม่เปลี่ยน", () => {
+  const s = load(), A = s.add(1, "anna99", 0, { ch: { id: 5, firstName: "Anna", middleName: "", lastName: "Blackwood" } }), B = s.add(2, "ben", 0, { admin: true });
+  s.register(A); assert.equal(A.ev("dorm:register")[0].d.name, "Anna Blackwood"); assert.equal(s.state(B).queueList.concat(s.state(B).now ? [{ name: s.state(B).now.name }] : [])[0].name, "Anna Blackwood");
+  s.sitNow(A); s.tick(40000); assert.equal(A.ev("dorm:announce")[0].d.name, "Anna Blackwood"); assert.equal(B.ev("dorm:announce")[0].d.name, "Anna Blackwood");
+  const [key, r] = Object.entries(s.m._records())[0]; assert.match(key, /anna99/); assert.equal(r.name, "Anna Blackwood"); const row = s.state(B).records[0]; assert.equal(row.name, "Anna Blackwood"); assert.equal(row.acc, "anna99");
+  s.c("dorm:open", B); assert.equal(B.ev("dorm:register")[0].d.name, "ben", "ยังไม่มีตัวละคร = ชื่อบัญชี");
+});
+test("ชื่อตัวละคร: กลุ่มและคำเชิญ", () => {
+  const s = load(), A = s.add(1, "anna99", 0, { ch: { id: 5, firstName: "Anna", lastName: "Blackwood" } }), B = s.add(2, "ben01", 0, { ch: { id: 6, name: "Ben Fox" } });
+  s.c("dorm:open", A); s.c("dorm:open", B); s.m.groupCreate(A); s.m.groupInvite(A, "2"); const iv = B.ev("dorm:invite")[0].d; assert.equal(iv.from, "Anna Blackwood"); assert.equal(iv.me, "Ben Fox");
+  s.m.inviteAnswer(B, true); assert.deepEqual(A.ev("dorm:group").at(-1).d.members.map((x) => x.name).sort(), ["Anna Blackwood", "Ben Fox"]);
 });
 test("อัปโหลดเสียง: จับช่องจากชื่อไฟล์ · ไม่ใช่ mp3 หรือชื่อไม่ตรงถูกปฏิเสธ · ลบได้ · วางไฟล์เองแล้วโหลดใหม่ได้", () => {
   const s = load(), A = s.add(1, "boss", 0, { admin: true }), b64 = mp3(2).toString("base64");
