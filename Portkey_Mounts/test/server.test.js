@@ -91,7 +91,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.1\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.2\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -212,7 +212,7 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.1.1 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.2.0 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
     "[mounts] Mounts in game inventory: none",
     "[mounts] Hotkeys: Tab+2 animal = mount_graphorn · Tab+3 broom = none",
@@ -360,6 +360,49 @@ test("ของที่เราให้จากไอเทมในกร�
   assert.strictEqual(w.sent(p, "pkmount:slots").pop().animal.itemId, "mount_hippogriff");
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   assert.ok(p.chat.includes("[mounts] Mounts in game inventory: none"), p.chat.join("\n"));
+});
+
+
+// ---------------- v1.2.0 หน้าเลือกพาหนะ ----------------
+test("หน้าเลือก: รายการจากกระเป๋า + คลังเกม · บอกตัวที่ใช้อยู่ · /brooms /mounts เปิดแท็บ", async () => {
+  const w = makeWorld(), p = w.player(1, { BroomEmberDash: 1, BroomSilverArrow: 1 });
+  w.bagApi.items[1].mount_broom = 1; w.bagApi.items[1].mount_graphorn = 1;
+  w.clientHandlers["pkmount:pickerOpen"](p, "{}");
+  const d = w.sent(p, "pkmount:picker").pop();
+  assert.strictEqual(d.open, true);
+  eq(d.broom.map((e) => [e.itemId, e.src, e.cur]), [["mount_broom", "bag", true], ["game:BroomEmberDash", "game", false], ["game:BroomSilverArrow", "game", false]]);
+  eq(d.animal.map((e) => e.itemId), ["mount_graphorn"]);
+  assert.strictEqual(d.broom[1].name, "ไม้กวาด Ember Dash");
+  w.fire("chatCommand", p, "/brooms", "brooms"); w.fire("chatCommand", p, "/mounts", "mounts");
+  eq(w.sent(p, "pkmount:pickerKey"), [{ tab: "broom" }, { tab: "animal" }]);
+});
+test("หน้าเลือก: คลิก = ตั้งช่อง Tab ทันที + ขี่ · ของที่ไม่มี = ไม่ทำ · อยู่ในเขตห้ามขี่ = ตั้งช่องได้แต่ไม่ขี่", async () => {
+  const w = makeWorld({ zones: [{ id: "z1", name: "Castle", x: 0, y: 0, z: 0, areaId: "Overland", r: 30 }] }), p = w.player(1, { BroomEmberDash: 1 });
+  w.bagApi.items[1].mount_broom = 1;
+  w.clientHandlers["pkmount:pick"](p, JSON.stringify({ itemId: "game:BroomEmberDash" }));
+  await w.flush();
+  eq(w.sent(p, "pkmount:ride"), []);
+  assert.match(w.notes.pop().msg, /Castle/);
+  w.clientHandlers["pkmount:slots"](p, "{}");
+  assert.strictEqual(w.sent(p, "pkmount:slots").pop().broom.itemId, "game:BroomEmberDash");
+  p.at = { x: 99999, y: 0, z: 0, areaId: "Overland" };
+  w.clientHandlers["pkmount:pick"](p, JSON.stringify({ itemId: "mount_broom" }));
+  await w.flush();
+  assert.strictEqual(w.sent(p, "pkmount:ride").pop().id, "BroomHouse");
+  w.clientHandlers["pkmount:pick"](p, JSON.stringify({ itemId: "game:ThestralMount" }));
+  w.clientHandlers["pkmount:pick"](p, JSON.stringify({ itemId: "nope" }));
+  await w.flush();
+  eq(w.notes.slice(-2).map((n) => n.msg), ["ไม่มีพาหนะนี้แล้ว", "ไม่รู้จักพาหนะนี้"]);
+});
+test("หน้าเลือก: ⭐ โปรด ต่อตัวละคร บันทึกลงไฟล์ · เอาออกได้", async () => {
+  const w = makeWorld(), p = w.player(1, { BroomEmberDash: 1 });
+  w.clientHandlers["pkmount:fav"](p, JSON.stringify({ itemId: "game:BroomEmberDash", on: true }));
+  w.clientHandlers["pkmount:fav"](p, JSON.stringify({ itemId: "mount_graphorn", on: true }));
+  w.clientHandlers["pkmount:fav"](p, JSON.stringify({ itemId: "bad", on: true }));
+  eq(w.sent(p, "pkmount:picker").pop().fav, ["mount_graphorn", "game:BroomEmberDash"]);
+  w.clientHandlers["pkmount:fav"](p, JSON.stringify({ itemId: "mount_graphorn", on: false }));
+  w.fire("resourceStop", "Portkey_Mounts");
+  eq(JSON.parse(fs.readFileSync(quickFile(w), "utf8")).fav, { acc1: ["game:BroomEmberDash"] });
 });
 
 (async () => {
