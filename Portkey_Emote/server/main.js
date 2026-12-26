@@ -4,6 +4,7 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
+// v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
 // v1.3.5: คำสั่งแชท /emoteprobe3 ลองตัวโคลนเรา (ย่อ 50% / เล่นท่า) และเปิด emotePreview หลายแบบ ในเครื่องผู้เล่น
 // v1.3.4: คำสั่งแชท /emoteprobe2 อ่านวิธีเรียกคำสั่ง · ลอง emotePreview ในเครื่องเรา · ลองซ่อนตัวลองจากคนอื่น (setVisibleTo)
 // v1.3.3: คำสั่งแชท /emoteprobe ลองเสกตัวจิ๋ว (ย่อตัว / คัดลอกหน้าตา / เล่นท่า) แล้วตอบผลในแชท
@@ -18,7 +19,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -361,6 +362,8 @@ Events.on("chatCommand", (player, message, command) => {
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
   if (c === "emoteprobe3") startProbe3(player);
+  if (c === "emotepvoff") { say(player, "/emotepvoff: สั่งปิดตัวโคลนในเครื่องเราแล้ว ผลจะขึ้นในแชทค่ะ"); send(player, "pkemote:pvoff", {}); }
+  if (c === "emoteprobe4") startProbe4(player);
 });
 
 // ---------------------------------------------------------------------
@@ -613,4 +616,13 @@ function startProbe3(player) {
   say(player, "ดูตัวโคลนว่าเล็กลงไหม ขยับท่ากินไหม และมีอะไรโผล่ขึ้นมาไหม แล้วแคปจอกับแชทส่งมานะคะ (ผลขึ้นใน 2 วิ และอีกครั้งใน 12 วิ)");
   send(player, "pkemote:probe3", { clip: probeClip(), ms: PROBE_LIFE_MS });
 }
-Events.on("playerDisconnect", (player) => { if (player) probe3At.delete(player.id); });
+// v1.4.2 /emoteprobe4: ลองวิธีปิดตัวโคลนทีละแบบในเครื่องผู้เล่น · กันกดรัว 60 วิ (ลองครบใช้เวลาราว 40 วิ)
+const probe4At = new Map();
+function startProbe4(player) {
+  const now = Date.now();
+  if (now - (probe4At.get(player.id) || 0) < 60000) { say(player, "/emoteprobe4: กำลังลองอยู่ หรือเพิ่งลองไป รอ 1 นาทีแล้วลองใหม่นะคะ"); return; }
+  probe4At.set(player.id, now);
+  say(player, `/emoteprobe4 (Portkey_Emote v${VERSION}): ตัวโคลนจะโผล่แล้วลองปิดทีละแบบ ยืนนิ่ง ๆ ดูตัวโคลนไว้นะคะ`);
+  send(player, "pkemote:probe4", { clip: probeClip() });
+}
+Events.on("playerDisconnect", (player) => { if (player) { probe3At.delete(player.id); probe4At.delete(player.id); } });

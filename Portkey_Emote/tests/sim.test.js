@@ -567,6 +567,7 @@ test("/emoteprobe3 ฝั่งเครื่องผู้เล่น: ไ�
 // ---------------------------------------------------------------------
 // v1.4.0 ตัวโคลนโชว์ท่าในเมนู F3
 // ---------------------------------------------------------------------
+const HIDE_ALL = [{ show: false }, { clip: "/Game/A.A", show: false }, { visible: false }, false, null, ""];
 function cloneClient(opts = {}) {
   const calls = [];
   let shown = false;
@@ -580,6 +581,7 @@ function cloneClient(opts = {}) {
       if (opts.canHide) { shown = false; return { visible: false }; }
       return { visible: shown };
     },
+    ...(opts.extra || {}),
   };
   const c = loadClient({ LocalPlayer: lp });
   c.fire("pkemote:ui", JSON.stringify({ cats: [], favs: [], list: [
@@ -608,48 +610,92 @@ test("ตัวโคลน: เกมไม่รับค่าย่อ = เ
   assert.deepEqual(t.previews(), [{ clip: "/Game/A.A", show: true, scale: 0.5 }, { clip: "/Game/A.A", show: true }]);
 });
 
-test("ตัวโคลน: คลิกเล่นท่า = ไม่ต้องปิดเอง (เกมเก็บให้) · ปิดเมนูหลังเล่นท่าไม่หยุดท่าตัวเรา", () => {
-  const t = cloneClient();
-  t.c.web["pk:hover"](JSON.stringify({ id: "eat17" }));
+test("v1.4.2 ตัวโคลน: คลิกเล่นท่า = สั่งปิดตัวโคลนทุกแบบก่อน + หยุดท่าตัวเรา 1 ครั้ง แล้วเล่นท่า · ปิดเมนูต่อไม่ต้องปิดซ้ำ", () => {
+  const t = cloneClient({ canHide: true });
+  t.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
   t.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  assert.deepEqual(t.previews().slice(1), HIDE_ALL, "ลองครบทุกแบบ ไม่หยุดที่แบบแรกแม้เกมตอบว่าปิดแล้ว");
+  const tail = t.calls.slice(-2);
+  assert.deepEqual(tail, [["stopEmote"], ["play", "/Game/B.B"]], "หยุดท่าก่อน แล้วค่อยเล่นท่าที่เลือก");
+  const n = t.calls.length;
   t.c.web["pk:close"]();
-  assert.equal(t.calls.filter((x) => x[0] === "stopEmote").length, 0);
-  assert.equal(t.previews().length, 1, "ไม่ต้องสั่งปิดตัวโคลน");
+  assert.equal(t.calls.length, n, "ตัวโคลนปิดไปแล้ว ไม่ต้องทำอะไรเพิ่ม");
 });
 
-test("ตัวโคลน: ปิดเมนู = ลองปิดตัวอย่าง · ปิดได้ = จบ · ปิดไม่ได้ = หยุดท่าตัวเรา 1 ครั้ง · ตัวถูกตรึงอยู่ = ไม่หยุด", () => {
-  const a = cloneClient({ canHide: true });
-  a.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
-  a.c.web["pk:close"]();
-  assert.deepEqual(a.previews().slice(1), [{ show: false }]);
-  assert.equal(a.calls.filter((x) => x[0] === "stopEmote").length, 0);
+test("v1.4.2 ตัวโคลน: เล่นท่าอยู่ แล้วชี้ท่าอื่นจนตัวโคลนโผล่ แล้วปิดเมนู = ปิดทุกแบบ + เริ่มท่าเดิมใหม่ (ไม่หยุดท่าเรา)", () => {
+  const t = cloneClient();
+  t.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  t.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
+  const n = t.calls.length;
+  t.c.web["pk:close"]();
+  const after = t.calls.slice(n);
+  assert.deepEqual(after.filter((x) => x[0] === "preview").map((x) => x[1]), HIDE_ALL);
+  assert.deepEqual(after.filter((x) => x[0] !== "preview"), [["stopEmote"], ["play", "/Game/B.B"]], "เล่นท่าเดิมต่อ");
+});
 
-  const b = cloneClient();
+test("ตัวโคลน: ปิดเมนู = ลองปิดทุกแบบ + หยุดท่าตัวเรา 1 ครั้ง · ตัวถูกตรึงอยู่ = ไม่หยุด · ไม่มีตัวโคลน = ไม่ทำอะไร", () => {
+  const b = cloneClient({ canHide: true });
   b.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
   b.c.web["pk:close"]();
-  assert.deepEqual(b.previews().slice(1), [{ show: false }, false, null]);
+  assert.deepEqual(b.previews().slice(1), HIDE_ALL);
   assert.equal(b.calls.filter((x) => x[0] === "stopEmote").length, 1);
 
   const s = cloneClient({ anchored: true });
   s.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
   s.c.web["pk:close"]();
-  assert.equal(s.calls.filter((x) => x[0] === "stopEmote").length, 0, "นั่งม้านั่งอยู่ ไม่ลุก");
+  assert.equal(s.calls.filter((x) => x[0] === "stopEmote" || x[0] === "play").length, 0, "นั่งม้านั่งอยู่ ไม่ลุก");
 
   const n = cloneClient();
   n.c.web["pk:close"]();
-  assert.equal(n.previews().length, 0, "ไม่มีตัวโคลน ไม่ต้องปิด");
+  assert.equal(n.calls.length, 0, "ไม่มีตัวโคลน ไม่ต้องปิด");
+});
+
+test("v1.4.2 ตัวโคลน: เกมมีคำสั่งปิดแยก (เช่น hideEmotePreview) = เรียกด้วย · คำสั่งชื่ออื่นไม่เรียก", () => {
+  const hits = [];
+  const t = cloneClient({ extra: { hideEmotePreview() { hits.push("hide"); }, previewSomething() { hits.push("bad"); }, stopEmotePreview() { hits.push("stop"); } } });
+  t.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
+  t.c.web["pk:close"]();
+  assert.deepEqual(hits, ["hide", "stop"]);
+});
+
+test("v1.4.2 /emotepvoff ในเครื่อง: ปิดแม้ไม่รู้ว่ามีตัวโคลน · ตอบผลกลับไปขึ้นแชท", () => {
+  const t = cloneClient();
+  t.c.fire("pkemote:pvoff", "{}");
+  assert.equal(t.previews().length, 6);
+  const res = t.c.toServer.filter((x) => x[0] === "pkemote:probe2Res").pop()[1].lines.join("\n");
+  assert.match(res, /emotePreview\(\{show:false\}\): visible=false/);
+  assert.match(res, /หยุดท่าตัวเรา 1 ครั้ง/);
+});
+
+test("v1.4.2 /emoteprobe4 ในเครื่อง: เปิดตัวโคลนก่อนแต่ละแบบ · ลองแบบละ 4 วิ · จบแล้วปิดตัวโคลนและบอกให้ตอบเลขแบบ", () => {
+  const t = cloneClient();
+  t.c.fire("pkemote:probe4", JSON.stringify({ clip: "/Game/A.A" }));
+  const steps = t.c.timers.filter((x) => x.ms % 4000 === 2000);
+  assert.equal(steps.length, 8, "6 แบบ emotePreview + หยุดท่า + เล่นแล้วหยุด");
+  for (const tm of [...t.c.timers].sort((a, b) => a.ms - b.ms)) tm.fn();
+  const res = t.c.toServer.filter((x) => x[0] === "pkemote:probe2Res").map((x) => x[1].lines.join("\n")).join("\n");
+  assert.match(res, /ลองปิดตัวโคลน 8 แบบ แบบละ 4 วิ/);
+  assert.match(res, /แบบที่ 1: emotePreview\(\{show:false\}\)/);
+  assert.match(res, /แบบที่ 8: เล่นท่าตัวเราแล้วหยุด/);
+  assert.match(res, /emoteprobe4 จบแล้ว/);
+  const shows = t.previews().filter((a) => a && a.show === true);
+  assert.equal(shows.length, 8, "เปิดตัวโคลนใหม่ก่อนลองทุกแบบ");
+
+  const s = cloneClient({ anchored: true });
+  s.c.fire("pkemote:probe4", JSON.stringify({ clip: "/Game/A.A" }));
+  assert.equal(s.c.timers.filter((x) => x.ms % 4000 === 2000).length, 6, "ตัวถูกตรึงอยู่ ไม่ลองแบบหยุดท่า");
 });
 
 test("ตัวโคลน: ปุ่ม 👁 ปิด = เก็บตัวโคลน และชี้ชื่อท่าไม่เปิดอีก · เปิดใหม่ = ใช้ได้", () => {
   const t = cloneClient({ canHide: true });
   t.c.web["pk:hover"](JSON.stringify({ id: "eat20" }));
   t.c.web["pk:previewMode"](JSON.stringify({ on: false }));
-  assert.deepEqual(t.previews()[1], { show: false });
+  assert.deepEqual(t.previews().slice(1), HIDE_ALL);
   t.c.web["pk:hover"](JSON.stringify({ id: "eat17" }));
-  assert.equal(t.previews().length, 2);
+  assert.equal(t.previews().length, 7);
   t.c.web["pk:previewMode"](JSON.stringify({ on: true }));
   t.c.web["pk:hover"](JSON.stringify({ id: "eat17" }));
-  assert.equal(t.previews().length, 3);
+  assert.equal(t.previews().length, 8);
 });
 
 test("ตัวโคลน: เกมไม่มี emotePreview = ชี้ชื่อท่าไม่พัง", () => {
@@ -733,4 +779,17 @@ test("v1.4.1 แท็บหมวด: ใช้ไอคอนเส้นท�
   assert.match(html, /data-tab="eat"[^>]*><b><svg/);
   assert.match(html, /data-tab="__proto__"[^>]*><b>🧪<\/b>/);
   assert.doesNotMatch(html, /🍎|😊/);
+});
+
+test("v1.4.2 ฝั่งเซิร์ฟ: /emotepvoff ส่งให้เครื่องผู้เล่น · /emoteprobe4 ส่งท่ากิน และกันกดรัว 1 นาที", () => {
+  const sv = loadServer();
+  const p = probePlayer(7);
+  runCmd(sv, p, "emotepvoff");
+  assert.ok(p.sent.some((m) => m.event === "pkemote:pvoff"));
+  runCmd(sv, p, "emoteprobe4");
+  runCmd(sv, p, "emoteprobe4");
+  const pr = p.sent.filter((m) => m.event === "pkemote:probe4");
+  assert.equal(pr.length, 1);
+  assert.match(pr[0].data.clip, /^\/Game\//);
+  assert.match(sv.chats.map((c) => c.text).join("\n"), /รอ 1 นาที/);
 });
