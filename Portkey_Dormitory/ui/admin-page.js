@@ -121,7 +121,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
           const ok = X.chairOk, dis = X.canRead ? "" : "disabled";
           out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${ok ? "✓" : ""}`, ok ? `แบบ: ${esc(pt.name)} · ${sub}` : sub, `<div class="pd-acts pd-wrap">${pt.set ? `<button class="btn sm d" data-pd="clear" data-v="hat">ลบ</button>` : ""}${ok ? `<button class="btn sm" data-pd="tune" data-v="place" ${dis}>ย้ายมาตรงหน้าฉัน</button><button class="btn sm p" data-pd="tune" data-v="chair">🎯 จัดเก้าอี้</button>` : `<button class="btn sm p" data-pd="tune" data-v="place" ${dis}>🪑 เลือกและวางเก้าอี้</button>`}</div>`, false));
           if (ok) {
-            out.push(SX.row("", `<span class="ic">🎩</span>`, "ตำแหน่งหมวกคัดสรร", "ลากและหมุนหมวกบนหัวตัวละครของคุณในเกมด้วยเมาส์", `<div class="pd-acts"><button class="btn sm p" data-pd="tune" data-v="hat">🎩 จัดหมวก</button></div>`, false));
+            out.push(SX.row("", `<span class="ic">🎩</span>`, "ตำแหน่งหมวกคัดสรร", X.hatOk ? "ลากและหมุนหมวกบนหัวตัวละครของคุณในเกมด้วยเมาส์" : "ยังไม่ได้จัด: หมวกอาจไม่ตรงหัว กดจัดหมวกแล้วลากให้พอดี 1 ครั้ง", `<div class="pd-acts"><button class="btn sm p" data-pd="tune" data-v="hat">🎩 จัดหมวก</button></div>`, false));
             out.push(SX.row("", `<span class="ic">🧪</span>`, "ลองพิธี", "เดินไปนั่ง ใส่หมวก และประกาศบ้านให้คุณดู ไม่บันทึกบ้าน", `<div class="pd-acts"><button class="btn sm" data-pd="tryRite">🧪 ลอง</button></div>`, false));
           }
           continue;

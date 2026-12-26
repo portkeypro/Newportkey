@@ -38,6 +38,7 @@ function load(opt = {}) {
     Exports: { get: (r) => { asked.push(r); return r === "sixski-admin" ? host : null; }, register() {} },
     Imports: { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => p.ch || null } } : null) },
     Vector3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } },
+    Quaternion: class { constructor(w, x, y, z) { Object.assign(this, { w, x, y, z }); } },
     WorldObject: { create: (k, model, o) => { if (opt.noWorld) throw new Error("x"); const w = { model, ...o, position: { x: o.x, y: o.y, z: o.z }, setVirtualWorld(n, a) { w.area = a; }, setCollisionFor(p, on) { pass.push([p.id, on, now]); return true; } }; world.set(k, w); return w; }, destroy: (k) => world.delete(k) },
     Chat: { sendToPlayer() {} }, PlayerManager: { getAll: () => all } };
   vm.createContext(ctx);
@@ -59,7 +60,7 @@ function load(opt = {}) {
   const register = (p) => { c("dorm:open", p); c("dorm:start", p); for (let i = 0; i < 10; i++) c("dorm:answer", p, { no: p.ev("dorm:question").at(-1).d.no, pick: 0 }); };
   const fire = (n, ...a) => (on[n] || []).forEach((f) => f(...a));
   const sitNow = (p) => { tick(400); p.position = p.dest; fire("playerMoveEnded", p, OWN, "arrived"); c("dorm:seated", p); tick(450); };
-  return { m, c, tick, add, register, fire, sitNow, asked, data, pass, obj: () => world.get("Portkey_Dormitory-hatchair"), act: (p, t, d) => page.act(p, t, d), state: (p) => page.state(p), now: () => now };
+  return { m, c, tick, add, register, fire, sitNow, asked, data, pass, obj: () => world.get("Portkey_Dormitory-hatchair"), hat: () => world.get("Portkey_Dormitory-hat"), act: (p, t, d) => page.act(p, t, d), state: (p) => page.state(p), now: () => now };
 }
 const bad = (r) => r && r.error;
 
@@ -68,12 +69,12 @@ test("ถึงคิว: เดินไปหน้าเก้าอี้ �
   assert.ok(A.ev("dorm:free").length); s.tick(400);
   assert.equal(A.moves.length, 1); assert.equal(A.dest.x, 1070); assert.equal(A.moves[0].owner, OWN);
   A.position = A.dest; s.fire("playerMoveEnded", A, OWN, "arrived");
-  assert.deepEqual(A.ev("dorm:seat")[0].d, { x: 1000, y: 0, z: 0, yaw: 0, clip: "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM", still: false });
-  assert.equal(Object.keys(A.props).length, 0);
-  s.c("dorm:seated", A); s.tick(450);
-  assert.ok(A.props.pkdorm_hat); assert.ok(A.ev("dorm:hat")[0].d.speech.length > 5, "ไม่มีเสียง = ขึ้นตัวหนังสือทั้งประโยค");
+  assert.deepEqual(A.ev("dorm:seat")[0].d, { x: 1000, y: 0, z: 0, yaw: 0, clip: "/Game/Animation/Human/Stations/Sitting/HU_STN_SIT_Bench_Idle_ANM.HU_STN_SIT_Bench_Idle_ANM" });
+  assert.equal(s.hat(), undefined);
+  s.c("dorm:seated", A, { x: 1004, y: 0, z: 140 }); s.tick(450);
+  assert.equal(s.hat().position.z, 152); assert.equal(s.hat().position.x, 1004); assert.equal(s.hat().collision, false); assert.equal(s.hat().area, "Hog"); assert.equal(Object.keys(A.props).length, 0); assert.ok(A.ev("dorm:hat")[0].d.speech.length > 5, "ไม่มีเสียง = ขึ้นตัวหนังสือทั้งประโยค");
   s.tick(7000); assert.ok(s.m._records()["acc-anna"]); assert.equal(A.ev("dorm:stand").length, 0);
-  s.tick(8000); assert.equal(A.ev("dorm:stand").length, 1); assert.equal(A.props.pkdorm_hat, undefined);
+  s.tick(8000); assert.equal(A.ev("dorm:stand").length, 1); assert.equal(s.hat(), undefined);
   assert.equal(s.m._ceremony(), null); assert.equal(A.warps.length, 0);
   assert.ok(!s.asked.includes("Portkey_Props"));
 });
@@ -153,22 +154,34 @@ test("จัดหมวก: บันทึกเฉพาะหมวก เ�
   const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben");
   assert.equal(bad(s.act(A, "tune", { mode: "hat" })), null); assert.equal(A.ev("dorm:tune")[0].d.mode, "hat");
   s.register(B); assert.equal(s.m._ceremony(), null); assert.ok(bad(s.act(A, "clearPoint", { which: "hat" })));
-  s.c("dorm:tuneSave", B, { hat: { x: 9 }}); assert.equal(s.m._cfg().hatPose.x, 0);
-  s.c("dorm:tuneMove", A, { ...CHAIR.obj, x: 1100 }); s.c("dorm:tuneSave", A, { hat: { x: 2, z: 500, roll: 90, scale: 1.1 }, obj: { ...CHAIR.obj, x: 1100 } });
-  const g = s.m._cfg(); assert.equal(g.points.hat.x, 1000); assert.equal(g.hatPose.z, 100); assert.equal(g.hatPose.roll, 90);
+  const v = { f: 2, r: -1, u: 500, q: [0, 0, 0, 1.2], scale: 9 };
+  s.c("dorm:tuneSave", B, { hat: v }); assert.equal(s.m._cfg().hat, null);
+  for (const x of [{}, { ...v, q: [0, 0, 0, 0] }, { ...v, q: [1, 0, 0] }, { ...v, f: "1" }]) s.c("dorm:tuneSave", A, { hat: x }); assert.equal(s.m._cfg().hat, null); assert.equal(A.ev("dorm:tuneOff").length, 0);
+  s.c("dorm:tuneMove", A, { ...CHAIR.obj, x: 1100 }); s.c("dorm:tuneSave", A, { hat: v, obj: { ...CHAIR.obj, x: 1100 } });
+  const g = s.m._cfg(); assert.equal(g.points.hat.x, 1000); assert.equal(JSON.stringify(g.hat), JSON.stringify({ f: 2, r: -1, u: 100, q: [0, 0, 0, 1], scale: 3 }));
   assert.equal(A.ev("dorm:tuneOff").length, 1); assert.equal(s.m._ceremony().player, B); assert.ok(s.asked.some((x) => /^release:.+/.test(x)));
 });
-test("ทิศหมวก: จำทันทีและอยู่หลัง restart · ค่าเพี้ยน คนอื่น หรือตอนจัดเก้าอี้ = ไม่รับ", () => {
-  const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben"), ok = { m: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], mid: [1, 2, 14], rot: "a" };
-  s.act(A, "tune", { mode: "hat" }); assert.equal(A.ev("dorm:tune")[0].d.axes, null);
-  for (const v of [{}, { m: ok.m }, { ...ok, m: [[1, 0, 0], [1, 0, 0], [0, 0, 1]] }, { ...ok, mid: [1, 2, 900] }, { ...ok, rot: "x" }, { ...ok, m: [[1, 0], [0, 1, 0], [0, 0, 1]] }]) s.c("dorm:tuneAxes", A, v);
-  s.c("dorm:tuneAxes", B, ok); assert.equal(s.m._cfg().hatAxes, null);
-  s.c("dorm:tuneAxes", A, ok); s.c("dorm:tuneCancel", A); s.act(A, "tune", { mode: "hat" }); assert.deepEqual(A.ev("dorm:tune")[1].d.axes, ok); s.c("dorm:tuneCancel", A);
-  s.act(A, "tune", { mode: "chair" }); s.c("dorm:tuneAxes", A, { ...ok, mid: [0, 0, 0] }); assert.equal(s.m._cfg().hatAxes.mid[2], 14);
-  const r = load({ saved: { points: { hat: CHAIR }, hatAxes: ok, hatTurn: 90 } }); assert.equal(r.m._cfg().hatAxes.mid[2], 14);
+test("จัดหมวก: หมวกขยับตามที่ลาก ลากไกลเกินหรือคนอื่นส่งมาไม่ขยับ · ยกเลิกหรือออกเกม = หมวกหาย ค่าเดิมอยู่", () => {
+  const s = load(), A = s.add(1, "boss", 900, { admin: true }), B = s.add(2, "ben"), at = { x: 1000, y: 5, z: 140, q: [0, 0, 0, 1], scale: 1 };
+  s.act(A, "tune", { mode: "hat" }); assert.equal(s.hat(), undefined); s.c("dorm:tuneMove", B, at); assert.equal(s.hat(), undefined);
+  s.c("dorm:tuneMove", A, at); assert.equal(s.hat().position.y, 5); assert.equal(s.hat().rotation.z, 1); const h = s.hat();
+  s.c("dorm:tuneMove", A, { ...at, y: 9 }); assert.equal(s.hat(), h, "เลื่อนตัวเดิม ไม่สร้างใหม่"); assert.equal(h.position.y, 9);
+  for (const x of [{ ...at, y: 5000 }, { ...at, q: null }, { ...at, z: null }]) s.c("dorm:tuneMove", A, x); assert.equal(s.hat().position.y, 9);
+  s.c("dorm:tuneMove", A, { ...at, scale: 1.5 }); assert.equal(s.hat().scale, 1.5);
+  s.c("dorm:tuneCancel", A); assert.equal(s.hat(), undefined); assert.equal(s.m._cfg().hat, null);
+  s.act(A, "tune", { mode: "hat" }); s.c("dorm:tuneMove", A, at); s.fire("playerDisconnect", A); assert.equal(s.hat(), undefined);
 });
-test("ลองพิธี: สั่งให้นั่งนิ่ง", () => {
-  const s = load(), A = s.add(1, "boss", 900, { admin: true }); s.act(A, "tryRite", {}); s.sitNow(A); assert.equal(A.ev("dorm:seat")[0].d.still, true);
+test("ตอนพิธี: หมวกวางตามหัวของแต่ละคนและหันตามเก้าอี้ · เครื่องผู้เล่นไม่บอกหรือบอกผิดที่ = ความสูงปกติ · ค่าหมวกอยู่หลัง restart", () => {
+  const hat = { f: 10, r: 0, u: 5, q: [1, 0, 0, 0], scale: 1 }, chair = { ...CHAIR, yaw: 90 };
+  for (const [head, z] of [[{ x: 1000, y: 0, z: 150 }, 155], [{ x: 1000, y: 0, z: 120 }, 125], [{}, 133], [{ x: 3000, y: 0, z: 150 }, 133], [{ x: 1000, y: 0, z: 900 }, 133]]) {
+    const s = load({ saved: { points: { hat: chair }, hat, hatPose: { x: 9 }, hatAxes: { m: 1 } } }), A = s.add(1, "anna"); s.register(A); s.tick(400); A.position = A.dest; s.fire("playerMoveEnded", A, OWN, "arrived");
+    s.c("dorm:seated", A, head); s.tick(200); const h = s.hat(); assert.equal(h.position.z, z); assert.equal(h.position.y, 10); assert.equal(h.position.x, 1000); assert.ok(Math.abs(h.rotation.z - Math.SQRT1_2) < 1e-6 && Math.abs(h.rotation.w - Math.SQRT1_2) < 1e-6);
+  }
+});
+test("พิธีล่มกลางทาง: ออกเกมหรือปิด resource ตอนใส่หมวก = หมวกหาย · วางหมวกไม่ได้ พิธียังจบ", () => {
+  let s = load(), A = s.add(1, "anna"); s.register(A); s.sitNow(A); assert.ok(s.hat()); s.fire("playerDisconnect", A); assert.equal(s.hat(), undefined);
+  s = load(); A = s.add(1, "anna"); s.register(A); s.sitNow(A); s.fire("resourceStop", "Portkey_Dormitory"); assert.equal(s.hat(), undefined);
+  s = load({ noWorld: true }); A = s.add(1, "anna"); s.register(A); s.sitNow(A); s.tick(40000); assert.ok(s.m._records()["acc-anna"]); assert.equal(s.m._ceremony(), null);
 });
 test("ชื่อตัวละคร: ใบลงทะเบียน ประกาศบ้าน และผลคัดสรรใช้ชื่อที่กรอกตอนสร้างตัว · แอดมินเห็นชื่อบัญชีต่อท้าย · รหัสบันทึกไม่เปลี่ยน", () => {
   const s = load(), A = s.add(1, "anna99", 0, { ch: { id: 5, firstName: "Anna", middleName: "", lastName: "Blackwood" } }), B = s.add(2, "ben", 0, { admin: true });
