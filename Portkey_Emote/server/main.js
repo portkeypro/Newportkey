@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.3
+// Portkey_Emote (ฝั่งเซิร์ฟเวอร์)  v1.3.4
 // เมนูท่าทางของผู้เล่น (F3): รายชื่อท่า / ท่าโปรด
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
+// v1.3.4: คำสั่งแชท /emoteprobe2 อ่านวิธีเรียกคำสั่ง · ลอง emotePreview ในเครื่องเรา · ลองซ่อนตัวลองจากคนอื่น (setVisibleTo)
 // v1.3.3: คำสั่งแชท /emoteprobe ลองเสกตัวจิ๋ว (ย่อตัว / คัดลอกหน้าตา / เล่นท่า) แล้วตอบผลในแชท
 // v1.3.2: มีดค้างตอนเปลี่ยนท่า: เก็บของครบทุกชิ้น · ท่านั่งกินไส้กรอกถือแค่มีด (มือซ้ายใช้ไม่ได้ในเกม)
 // v1.3.1: ไม่บังคับต้องมี Portkey_Admin (ไม่มีก็ใช้ F3 ได้ แค่ไม่มีแท็บใน F6) · คำสั่งแชท /emote เช็คสถานะ
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.3.3";
+const VERSION = "1.3.4";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -356,6 +357,7 @@ Events.on("chatCommand", (player, message, command) => {
   const c = String(command || "").toLowerCase();
   if (c === "emote") { for (const line of statusLines()) say(player, line); return; }
   if (c === "emoteprobe") startProbe(player);
+  if (c === "emoteprobe2") startProbe2(player);
 });
 
 // ---------------------------------------------------------------------
@@ -525,4 +527,73 @@ Events.on("resourceStop", (name) => {
   endProbe();
   try { admin() && admin().unregisterExtension("emote"); } catch { /* ไม่เป็นไร */ }
   started = false;
+});
+
+// ---------------------------------------------------------------------
+// v1.3.4 คำสั่งแชท /emoteprobe2 (ต่อจาก /emoteprobe)
+//   ฝั่งเซิร์ฟ: เสกตัวลอง เล่นท่ากิน แล้วลองสั่ง setVisibleTo ให้เห็นแค่คนพิมพ์ · บอกวิธีเรียก (จำนวนค่าที่ต้องใส่)
+//   ฝั่งเครื่องผู้เล่น: บอกวิธีเรียก emotePreview / _ghostLookProbe / _scaleProbe ฯลฯ · ลอง emotePreview ท่ากิน 10 วิ แล้วสั่งหยุด
+// ---------------------------------------------------------------------
+/** วิธีเรียกคำสั่ง: "ชื่อ(ใส่ N ค่า)" + โค้ดต้นถ้าอ่านได้ (ของเกมจะเป็น [native code]) */
+function sigOf(o, name) {
+  let fn = null;
+  try { fn = o && o[name]; } catch { fn = null; }
+  if (typeof fn !== "function") return `${name}: ไม่มี`;
+  let src = "";
+  try { src = Function.prototype.toString.call(fn).replace(/\s+/g, " ").slice(0, 140); } catch { src = "?"; }
+  return `${name}(ใส่ ${fn.length} ค่า) ${src}`;
+}
+/** ลองเรียกทีละแบบจนกว่าจะไม่ error: { how, err } */
+function tryVariants(o, name, variants) {
+  let fn = null;
+  try { fn = o && o[name]; } catch { fn = null; }
+  if (typeof fn !== "function") return { how: null, err: "ไม่มีคำสั่ง" };
+  const errs = [];
+  for (const [how, args] of variants) {
+    try { const r = fn.apply(o, args); if (r === false) { errs.push(`${how}: ได้ false`); continue; } return { how, err: "" }; }
+    catch (e) { errs.push(`${how}: ${errText(e)}`); }
+  }
+  return { how: null, err: errs.join(" · ") };
+}
+function startProbe2(player) {
+  if (probe) { say(player, "/emoteprobe2: มีคนกำลังลองอยู่ รอ 10 วินาทีแล้วลองใหม่นะคะ"); return; }
+  const me = probePos(player);
+  if (!me) { say(player, "/emoteprobe2: อ่านตำแหน่งตัวเราไม่ได้ ลองเดินสักนิดแล้วพิมพ์ใหม่"); return; }
+  const lines = [`/emoteprobe2 (Portkey_Emote v${VERSION}) รอบ 2`];
+  if (typeof Character !== "undefined" && Character) {
+    lines.push(sigOf(Character, "create"));
+    lines.push(...chunkList("คำสั่งของ Character", methodsOf(Character)));
+  }
+  const rad = me.yaw * Math.PI / 180;
+  const at = { x: me.x + Math.cos(rad) * PROBE_FRONT_CM, y: me.y + Math.sin(rad) * PROBE_FRONT_CM, z: me.z, yaw: (me.yaw + 180) % 360 };
+  const key = `${RES}-probe`;
+  const s = spawnProbe(key, at);
+  const clip = probeClip();
+  if (!s.obj) lines.push("A. เสกตัวลองฝั่งเซิร์ฟ: ✖ ไม่ได้ · " + s.errs.join(" · "));
+  else {
+    probe = { key, obj: s.obj, api: s.api, timer: null };
+    probe.timer = setTimeout(endProbe, PROBE_LIFE_MS);
+    try { if (me.areaId && me.areaId !== "Overland" && typeof s.obj.setVirtualWorld === "function") s.obj.setVirtualWorld(0, me.areaId); } catch { /* ไม่เป็นไร */ }
+    try { if (clip && typeof s.obj.playClip === "function") s.obj.playClip(clip, { loop: true }); } catch { /* ไม่เป็นไร */ }
+    lines.push(`A. เสกตัวลองฝั่งเซิร์ฟ: ✔ ได้ (${s.api}) กำลังเล่นท่ากิน`);
+    lines.push("   " + sigOf(s.obj, "setVisibleTo"));
+    lines.push("   " + sigOf(s.obj, "setVirtualWorld"));
+    lines.push("   " + sigOf(s.obj, "playClip"));
+    const v = tryVariants(s.obj, "setVisibleTo", [
+      ["[ตัวเรา]", [[player]]], ["ตัวเรา", [player]], ["[id ตัวเรา]", [[player.id]]], ["id ตัวเรา", [player.id]],
+    ]);
+    lines.push(v.how
+      ? `B. ซ่อนตัวลองจากคนอื่น: ✔ สั่งได้แบบ setVisibleTo(${v.how}) · ให้เพื่อนที่ยืนข้าง ๆ ดูว่ายังเห็นตัวลองไหม`
+      : `B. ซ่อนตัวลองจากคนอื่น: ✖ ${v.err}`);
+  }
+  lines.push("C. กำลังลอง emotePreview ในเครื่องเรา 10 วิ ผลจะขึ้นต่อจากนี้ ดูว่ามีตัวเราจิ๋วหรือตัวโปร่งโผล่ขึ้นมาไหม แล้วแคปส่งมานะคะ");
+  for (const l of lines) say(player, l);
+  send(player, "pkemote:probe2", { clip, ms: PROBE_LIFE_MS });
+}
+Events.onClient("pkemote:probe2Res", (player, raw) => {
+  let d = raw;
+  if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } }
+  if (!d || typeof d !== "object" || !Array.isArray(d.lines)) return;
+  // ข้อความจากเครื่องผู้เล่น: ตัดอักขระควบคุม จำกัดความยาวและจำนวนบรรทัด
+  for (const l of d.lines.slice(0, 40)) say(player, String(l).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 240));
 });

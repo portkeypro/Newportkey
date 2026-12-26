@@ -187,11 +187,11 @@ test("แก้ชื่อท่าใน F6 ไม่ทำให้ของ�
 // ฝั่งผู้เล่น
 // ---------------------------------------------------------------------
 function loadClient(extra) {
-  const handlers = {}, web = {}, toServer = [], played = [], keys = {};
+  const handlers = {}, web = {}, toServer = [], played = [], keys = {}, timers = [];
   let viewId = 0;
   const ctx = {
     console: { log() {}, warn() {}, error() {} },
-    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
     Events: { on: (n, f) => { (handlers[n] ||= []).push(f); }, emit() {}, emitServer: (n, d) => toServer.push(JSON.parse(JSON.stringify([n, d]))) },
     Web: { createView: () => ++viewId, destroyView() {}, on: (id, n, f) => { web[n] = f; }, emit() {} },
     Key: { bind: (k, h) => { keys[k] = h; }, unbind() {}, isDown: () => false },
@@ -203,7 +203,7 @@ function loadClient(extra) {
   const file = path.join(RES_SRC, "client", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   const fire = (n, d) => (handlers[n] || []).forEach((f) => f(d));
-  return { fire, web, toServer, played, keys };
+  return { fire, web, toServer, played, keys, timers };
 }
 
 test("ผู้เล่น: เล่นท่ามีของ = ขอถือของ · เปลี่ยนท่า = ขอให้เก็บ · หยุด = เก็บ", () => {
@@ -261,7 +261,7 @@ test("คำสั่งแชท /emote ตอบเวอร์ชันแล
   assert.equal(sv.chats.length, 0);
   sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/emote", "EMOTE"));
   const text = sv.chats.map((c) => c.text).join("\n");
-  assert.match(text, /Portkey_Emote v1\.3\.3 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
+  assert.match(text, /Portkey_Emote v1\.3\.4 พร้อม · 168 ท่า \(ท่ามีของในมือ 1 ท่า\)/);
   assert.match(text, /F3 เมนู · X หยุด · G ปรับตำแหน่ง/);
   assert.match(text, /ปิด \(ไม่มี Portkey_Admin\)/);
   assert.ok(sv.chats.every((c) => c.p === p), "ตอบเฉพาะคนที่พิมพ์");
@@ -423,4 +423,82 @@ test("/emoteprobe ฝั่งผู้เล่น: ส่งรายชื่
   assert.deepEqual(res[1].creators, ["Pawn"]);
   assert.deepEqual(res[1].local, ["playClip", "stopEmote"]);
   assert.equal(made, 0);
+});
+
+// ---------------------------------------------------------------------
+// v1.3.4 /emoteprobe2
+// ---------------------------------------------------------------------
+test("/emoteprobe2 ฝั่งเซิร์ฟ: เสกตัวลองเล่นท่ากิน · ลอง setVisibleTo ทีละแบบ · บอกวิธีเรียก · ขอผลจากเครื่องผู้เล่น", () => {
+  class Vis extends FakeChar {
+    playClip(c, o) { this.calls.push(["clip", c, o.loop]); }
+    setVisibleTo(list) { if (!Array.isArray(list)) throw new Error("need array"); if (typeof list[0] !== "number") throw new Error("need ids"); this.calls.push(["vis", list]); }
+  }
+  const ch = fakeCharacterApi({ cls: Vis });
+  const sv = loadServer(null, { Character: ch.api });
+  const p = probePlayer(1);
+  runCmd(sv, p, "emoteprobe2");
+  const c = ch.made[0];
+  assert.ok(c.calls.some((x) => x[0] === "clip" && /TavernTable_Eating/.test(x[1])), "ตัวลองเล่นท่ากิน");
+  assert.deepEqual(JSON.parse(JSON.stringify(c.calls.find((x) => x[0] === "vis"))), ["vis", [1]]);
+  const text = chatText(sv);
+  assert.match(text, /create\(ใส่ 3 ค่า\)/);
+  assert.match(text, /คำสั่งของ Character: create, destroy/);
+  assert.match(text, /setVisibleTo\(ใส่ 1 ค่า\)/);
+  assert.match(text, /B\. ซ่อนตัวลองจากคนอื่น: ✔ สั่งได้แบบ setVisibleTo\(\[id ตัวเรา\]\)/);
+  const req = p.sent.find((m) => m.event === "pkemote:probe2");
+  assert.ok(req && /TavernTable_Eating/.test(req.data.clip) && req.data.ms === 10000);
+  runCmd(sv, probePlayer(2), "emoteprobe2");
+  assert.match(chatText(sv), /emoteprobe2: มีคนกำลังลองอยู่/);
+  sv.timers.find((x) => x.ms === 10000).fn();
+  assert.equal(ch.destroyed.length, 2, "ลบตัวลองใน 10 วิ");
+});
+
+test("/emoteprobe2 ฝั่งเซิร์ฟ: ไม่มี setVisibleTo ก็ตอบ · ผลจากเครื่องผู้เล่นตัดอักขระควบคุมและจำกัด 40 บรรทัด", () => {
+  const ch = fakeCharacterApi();
+  const sv = loadServer(null, { Character: ch.api });
+  const p = probePlayer(1);
+  runCmd(sv, p, "emoteprobe2");
+  assert.match(chatText(sv), /B\. ซ่อนตัวลองจากคนอื่น: ✖ ไม่มีคำสั่ง/);
+  const before = sv.chats.length;
+  sv.handlers.onClient["pkemote:probe2Res"](p, { lines: ["a\u0007b", ...Array(60).fill("x")] });
+  assert.equal(sv.chats.length - before, 40);
+  assert.equal(sv.chats[before].text, "a b");
+  sv.handlers.onClient["pkemote:probe2Res"](p, "not json");
+  assert.equal(sv.chats.length - before, 40);
+});
+
+test("/emoteprobe2 ฝั่งเครื่องผู้เล่น: บอกวิธีเรียก · ลอง emotePreview ทีละแบบ · หยุดหลัง 10 วิด้วยคำสั่งของผลที่ได้", () => {
+  const calls = [];
+  const handle = { stop() { calls.push("stop"); } };
+  const c = loadClient({
+    Fx: { create() {}, play() {} },
+    LocalPlayer: {
+      playClip() { return true; }, stopEmote() {}, releaseAnchor() {}, getAnchor: () => null,
+      getScale() { return 1; },
+      emotePreview(a, b) { if (!b) throw new Error("need options"); calls.push(["preview", a, b.loop]); return handle; },
+    },
+  });
+  c.fire("pkemote:probe2", JSON.stringify({ clip: "/Game/X.X", ms: 10000 }));
+  const first = c.toServer.find((x) => x[0] === "pkemote:probe2Res")[1].lines.join("\n");
+  assert.match(first, /emotePreview\(ใส่ 2 ค่า\)/);
+  assert.match(first, /_ghostLookProbe: ไม่มี/);
+  assert.match(first, /ระบบ Fx: create, play/);
+  assert.match(first, /ลอง getScale\(\): ✔ ได้ค่า 1/);
+  assert.match(first, /C\. ลอง emotePreview\(ท่า, วนซ้ำ\): ✔ ได้ค่า \{\} คำสั่ง: stop/);
+  assert.deepEqual(calls, [["preview", "/Game/X.X", true]]);
+  const t = c.timers.find((x) => x.ms === 10000);
+  t.fn();
+  assert.deepEqual(calls.slice(1), ["stop"]);
+  const last = c.toServer.filter((x) => x[0] === "pkemote:probe2Res").pop()[1].lines[0];
+  assert.match(last, /หยุด emotePreview หลัง 10 วิ: ผลที่ได้\.stop\(\)/);
+});
+
+test("/emoteprobe2 ฝั่งเครื่องผู้เล่น: emotePreview error ทุกแบบ = บอกในแชท ไม่ตั้งเวลาหยุด", () => {
+  const c = loadClient({
+    LocalPlayer: { playClip() { return true; }, stopEmote() {}, releaseAnchor() {}, getAnchor: () => null, emotePreview() { throw new Error("nope"); } },
+  });
+  c.fire("pkemote:probe2", JSON.stringify({ clip: "/Game/X.X" }));
+  const text = c.toServer.find((x) => x[0] === "pkemote:probe2Res")[1].lines.join("\n");
+  assert.match(text, /C\. ลอง emotePreview: ✖ ท่า: nope · ท่า, วนซ้ำ: nope · \{clip\}: nope/);
+  assert.equal(c.timers.filter((x) => x.ms === 10000).length, 0);
 });

@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.3
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.4
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.3.4 /emoteprobe2: บอกวิธีเรียกคำสั่งในเครื่อง · ลอง emotePreview ท่ากิน 10 วิ แล้วสั่งหยุด
 // v1.3.3 /emoteprobe: ส่งรายชื่อระบบในเครื่องที่เสกของได้ และคำสั่งของตัวเราที่เกี่ยวกับท่า/หน้าตา กลับไปให้เซิร์ฟตอบในแชท
 // v1.3.2 ระบบอื่นส่ง "portkey:clipStart" ก่อนเล่นท่า (เช่น Portkey_Props นั่งด้วย E) = เลิกท่าและเก็บของในมือ
 // v1.3.0 ท่าที่มีของในมือ: บอกเซิร์ฟให้ถือของตอนเล่น และเก็บของตอนหยุดท่า
@@ -304,4 +305,70 @@ Events.on("pkemote:probe", () => {
   let local = [];
   try { local = probeNames(LocalPlayer).filter((n) => { try { return !n.startsWith("__") && typeof LocalPlayer[n] === "function" && /clip|anim|emote|scale|look|appear|clone|copy|preview|spawn|mesh|model/i.test(n); } catch { return false; } }); } catch { local = []; }
   try { Events.emitServer("pkemote:probeRes", { creators: creators.sort(), local: local.sort() }); } catch { /* ไม่เป็นไร */ }
+});
+
+// ---------------------------------------------------------------------
+// v1.3.4 /emoteprobe2 (ฝั่งเครื่องผู้เล่น)
+// ---------------------------------------------------------------------
+const PROBE2_LOCAL = ["emotePreview", "_ghostLookProbe", "_scaleProbe", "_proxyAnimProbe", "_lookProbe", "_poseClipProbe", "_appearanceDigest", "getScale"];
+const PROBE2_SYSTEMS = ["Blueprints", "Fx", "Shapes", "Billboards", "Brewing"];
+function probeShow(v) {
+  if (v === undefined) return "undefined";
+  let t = "";
+  try { t = JSON.stringify(v); } catch { t = ""; }
+  if (!t) { try { t = String(v); } catch { t = "?"; } }
+  if (v && typeof v === "object") { try { const fns = probeNames(v).filter((n) => !n.startsWith("__") && typeof v[n] === "function" && !JS_BUILTINS.has(n) && n !== "constructor").slice(0, 12); if (fns.length) t += ` คำสั่ง: ${fns.join(", ")}`; } catch { /* ไม่เป็นไร */ } }
+  return t.replace(/\s+/g, " ").slice(0, 160);
+}
+function probeSig(o, n) {
+  let fn = null;
+  try { fn = o && o[n]; } catch { fn = null; }
+  if (typeof fn !== "function") return `${n}: ไม่มี`;
+  let src = "";
+  try { src = Function.prototype.toString.call(fn).replace(/\s+/g, " ").slice(0, 120); } catch { src = "?"; }
+  return `${n}(ใส่ ${fn.length} ค่า) ${src}`;
+}
+function probeCall(o, n, variants) {
+  let fn = null;
+  try { fn = o && o[n]; } catch { fn = null; }
+  if (typeof fn !== "function") return { line: `${n}: ไม่มีคำสั่ง`, value: undefined };
+  const errs = [];
+  for (const [how, args] of variants) {
+    try { const r = fn.apply(o, args); return { line: `${n}(${how}): ✔ ได้ค่า ${probeShow(r)}`, value: r, ok: true }; }
+    catch (e) { errs.push(`${how}: ${String((e && e.message) || e).slice(0, 80)}`); }
+  }
+  return { line: `${n}: ✖ ${errs.join(" · ")}`, value: undefined };
+}
+const probe2Send = (lines) => { try { Events.emitServer("pkemote:probe2Res", { lines }); } catch { /* ไม่เป็นไร */ } };
+Events.on("pkemote:probe2", (raw) => {
+  const d = parse(raw) || {};
+  const clip = String(d.clip || "");
+  const ms = Math.max(3000, Math.min(20000, Number(d.ms) || 10000));
+  const g = typeof globalThis !== "undefined" ? globalThis : this;
+  const lines = ["ในเครื่องเรา: วิธีเรียกคำสั่ง"];
+  for (const n of PROBE2_LOCAL) lines.push("  " + probeSig(LocalPlayer, n));
+  for (const n of PROBE2_SYSTEMS) {
+    let v = null;
+    try { v = g && g[n]; } catch { v = null; }
+    if (!v) continue;
+    const fns = probeNames(v).filter((k) => { try { return !k.startsWith("__") && typeof v[k] === "function" && k !== "constructor"; } catch { return false; } }).slice(0, 30);
+    lines.push(`ระบบ ${n}: ${fns.join(", ") || "(ไม่มีคำสั่ง)"}`);
+  }
+  // คำสั่งลองที่ไม่ต้องใส่ค่า: เรียกดูว่าได้อะไรกลับมา
+  for (const n of ["getScale", "_scaleProbe", "_ghostLookProbe", "_lookProbe", "_proxyAnimProbe"]) {
+    let fn = null;
+    try { fn = LocalPlayer[n]; } catch { fn = null; }
+    if (typeof fn === "function" && fn.length === 0) lines.push("  ลอง " + probeCall(LocalPlayer, n, [["", []]]).line);
+  }
+  const pv = clip ? probeCall(LocalPlayer, "emotePreview", [["ท่า", [clip]], ["ท่า, วนซ้ำ", [clip, { loop: true }]], ["{clip}", [{ clip, loop: true }]]]) : { line: "emotePreview: ไม่มีท่าให้ลอง" };
+  lines.push("C. ลอง " + pv.line);
+  probe2Send(lines);
+  if (!pv.ok) return;
+  setTimeout(() => {
+    const v = pv.value;
+    let stop = null;
+    if (v && typeof v === "object") for (const m of ["stop", "destroy", "remove", "close", "end"]) { try { if (typeof v[m] === "function") { v[m](); stop = `ผลที่ได้.${m}()`; break; } } catch { /* ลองอันถัดไป */ } }
+    if (!stop) stop = probeCall(LocalPlayer, "emotePreview", [["null", [null]], ["false", [false]], ["ไม่ใส่ค่า", []]]).line;
+    probe2Send([`C. หยุด emotePreview หลัง ${ms / 1000} วิ: ${stop}`]);
+  }, ms);
 });
