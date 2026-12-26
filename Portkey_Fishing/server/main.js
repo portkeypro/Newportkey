@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.13.0";
+const VERSION = "1.13.1";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -655,8 +655,8 @@ function startCast(p, s, spot, quick) {
   const at = locOf(p);
   s.lockYaw = Number.isFinite(spot.yaw) ? spot.yaw : at ? at.yaw : null;
   send(p, "pkfish:phase", { phase: "wait", quick, lock: !!config.lockLegs, yaw: s.lockYaw, anims: WAIT_STYLES[config.waitAnim.style].anims, swapMs: config.waitAnim.swapMs, sounds: config.sounds });
-  const left = B ? (() => { const k = baitLook(B); return ` · ${k.icon} ${k.label} เหลือ ${baitCount(p, B.id)}`; })() : "";
-  notify(p, `${quick ? "🪶 เหวี่ยงเบ็ดเบา ๆ (Levioso) รอปลาเล็กกินเหยื่อ..." : "🎣 เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ... (อย่าเพิ่งร่ายนะ)"}${left}`);
+  const left = B ? (() => { const k = baitLook(B); return ` · เหยื่อ ${k.label} เหลือ ${baitCount(p, B.id)} ชิ้น`; })() : "";
+  notify(p, `${quick ? "🪶 เหวี่ยงเบ็ดเบา ๆ (Levioso) รอปลาเล็กกินเหยื่อ · อย่าเพิ่งร่ายคาถา" : "🎣 เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ · อย่าเพิ่งร่ายคาถา"}${left}`);
 }
 function bite(p, s) {
   s.phase = "bite"; s.biteUntil = now() + config.timing.biteWindow * 1000;
