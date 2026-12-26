@@ -93,6 +93,8 @@ class T { static int Main(string[] a) {
     Check "start from the web" ((Web "POST" "/api/power" "start") -eq "{}" -and (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 1) } 10))
     Check "heartbeat says the web is on" (Wait-Until { (Read-Shared (Join-Path $data "launcher.json")) -match '"web":true' } 15)
     Check "a command from the web reaches the server window" ((Web "POST" "/api/cmd" "restart Portkey_Status") -eq "{}" -and (Wait-Until { (Fake) -match "cmd restart Portkey_Status" } 5))
+    [void](Web "POST" "/api/cmd" "ensure sixski-admin"); [void](Web "POST" "/api/cmd" "say a.b-c 'd' (50%) `"e`" & #1")
+    Check "signs such as - . ' reach the server window" (Wait-Until { (Fake).Contains("cmd ensure sixski-admin") -and (Fake).Contains("cmd say a.b-c 'd' (50%) `"e`" & #1") } 8)
     [void](Web "POST" "/api/update" "")
     Check "update from the web: git pull and copy to resources" ((Wait-Until { (Web "GET" "/api/state") -match '"busy":false,"at":[1-9].*"pending":\[\["Portkey_Mic","","1\.0\.0","new","ok",""\]\]' } 60) -and (Test-Path (Join-Path $root "resources\Portkey_Mic\package.json")))
     Check "new script is loaded by itself: refresh, then ensure, one line at a time" (Wait-Until { (Fake) -match "cmd refresh\s+cmd ensure Portkey_Mic\s" } 8)

@@ -38,7 +38,8 @@ public static class PkConsole {
         for (int i = 0; i < s.Length; i++)
             for (int k = 0; k < 2; k++) {
                 r[i * 2 + k].Type = 1; r[i * 2 + k].Down = k == 0 ? 1 : 0; r[i * 2 + k].Repeat = 1; r[i * 2 + k].Ch = s[i];
-                r[i * 2 + k].Key = s[i] == '\r' ? (ushort)13 : (ushort)char.ToUpperInvariant(s[i]);
+                // only letters, digits, space and Enter have the same key code as character: "-" would be Insert, "." Delete, "'" an arrow
+                r[i * 2 + k].Key = s[i] == '\r' || s[i] == ' ' || (s[i] < 128 && char.IsLetterOrDigit(s[i])) ? (ushort)char.ToUpperInvariant(s[i]) : (ushort)0;
                 r[i * 2 + k].Scan = s[i] == '\r' ? (ushort)28 : (ushort)0;
             }
         IntPtr h = CreateFileW("CONIN$", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
