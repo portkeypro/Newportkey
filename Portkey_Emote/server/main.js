@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin

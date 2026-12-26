@@ -1,20 +1,21 @@
+@import url("pridi.css");
 /* =========================================================
-   ธีมเมนูท่าทาง: น้ำเงินเข้ม กรอบทอง อัญมณีสีฟ้าเรืองแสง
+   ธีมเมนูท่าทาง v1.4.1: โหมดกลางคืนแบบเมนูแอดมิน (มะกอกเข้ม กรอบทอง อัญมณีทอง ฟอนต์ Pridi)
    อยากเปลี่ยนสี แก้ที่ตัวแปรด้านล่างนี้ได้เลย
    ========================================================= */
 :root {
-  --navy: #0c1a26;
-  --navy-2: #132636;
-  --navy-3: #1b3446;
-  --gold: #d9b46a;
-  --gold-2: #f3d58e;
-  --gold-dark: #6d5a34;
-  --cyan: #5fd4e8;
-  --text: #e9e2cf;
-  --muted: #8fa3ad;
-  --bad: #e06b6b;
-  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
-  --title-font: "Palatino Linotype", "Book Antiqua", Georgia, "Leelawadee UI", serif;
+  --navy: #0d0d08;
+  --navy-2: #15150c;
+  --navy-3: #222116;
+  --gold: #d1aa6c;
+  --gold-2: #ecd09a;
+  --gold-dark: #5b5941;
+  --text: #ece2d2;
+  --muted: #b9a995;
+  --bad: #f0907f;
+  --foil: linear-gradient(135deg, #dcb87c, #c79c5b 60%, #b2874a);
+  --font: Pridi, "Leelawadee UI", Tahoma, sans-serif;
+  --title-font: Pridi, Georgia, serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; color: var(--text); font-family: var(--font); font-size: 14px; user-select: none; overflow: hidden; }
@@ -22,9 +23,9 @@ button { font-family: inherit; }
 
 /* กรอบทองแบบหน้าเมนูในเกม: เส้นทองสองชั้น มุมหัก และอัญมณีฟ้ากลางแต่ละด้าน */
 .frame {
-  position: fixed; background: radial-gradient(ellipse at 50% 0%, var(--navy-3), var(--navy) 60%);
+  position: fixed; background: linear-gradient(135deg, rgba(255,226,180,.03), rgba(0,0,0,.08)), linear-gradient(135deg, #1a190e 0%, #12120a 50%, #0c0c07 100%);
   border: 2px solid var(--gold); border-radius: 6px;
-  box-shadow: 0 0 0 1px #3d2f17, 0 0 0 5px rgba(12, 26, 38, .92), 0 0 0 6px rgba(217, 180, 106, .5), 0 20px 60px rgba(0, 0, 0, .7), inset 0 0 40px rgba(95, 212, 232, .08);
+  box-shadow: 0 0 0 1px #0c0c06, 0 0 0 5px rgba(18, 18, 10, .94), 0 0 0 6px rgba(209, 170, 108, .45), 0 20px 60px rgba(0, 0, 0, .7), inset 1px 1px 0 rgba(255, 226, 180, .1);
   display: flex; flex-direction: column;
 }
 .frame .corner { position: absolute; width: 26px; height: 26px; border: 2px solid var(--gold-2); pointer-events: none; }
@@ -32,17 +33,17 @@ button { font-family: inherit; }
 .frame .tr { right: -4px; top: -4px; border-left: none; border-bottom: none; }
 .frame .bl { left: -4px; bottom: -4px; border-right: none; border-top: none; }
 .frame .br { right: -4px; bottom: -4px; border-left: none; border-top: none; }
-.frame .gem { position: absolute; width: 12px; height: 12px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 10px var(--cyan); border: 2px solid var(--gold); pointer-events: none; }
+.frame .gem { position: absolute; width: 12px; height: 12px; background: var(--foil); transform: rotate(45deg); box-shadow: 0 0 6px rgba(209, 170, 108, .55); border: 2px solid #242319; pointer-events: none; }
 .frame .gem.t { left: 50%; top: -8px; margin-left: -6px; }
 .frame .gem.b { left: 50%; bottom: -8px; margin-left: -6px; }
 .frame .gem.l { left: -8px; top: 50%; margin-top: -6px; }
 .frame .gem.r { right: -8px; top: 50%; margin-top: -6px; }
-.title { text-align: center; padding: 14px 0 8px; font-family: var(--title-font); font-size: 22px; letter-spacing: 2px; color: var(--gold-2); text-shadow: 0 0 8px rgba(243, 213, 142, .35); }
+.title { text-align: center; padding: 14px 0 8px; font-family: var(--title-font); font-size: 22px; letter-spacing: 2px; color: var(--gold-2); text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
 .title small { display: block; font-size: 11px; letter-spacing: 3px; color: var(--muted); font-family: var(--font); }
 .rule { height: 1px; margin: 0 30px; background: linear-gradient(90deg, transparent, var(--gold), transparent); position: relative; flex: none; }
-.rule::after { content: ""; position: absolute; left: 50%; top: -5px; width: 9px; height: 9px; margin-left: -5px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 8px var(--cyan); }
-.k { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; border: 1.5px solid var(--cyan); color: var(--cyan); font-size: 11px; font-weight: 700; margin-right: 5px; box-shadow: 0 0 6px rgba(95, 212, 232, .4); }
+.rule::after { content: ""; position: absolute; left: 50%; top: -5px; width: 9px; height: 9px; margin-left: -5px; background: var(--foil); transform: rotate(45deg); box-shadow: 0 0 6px rgba(209, 170, 108, .5); }
+.k { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; border: 1.5px solid var(--gold); color: var(--gold); font-size: 11px; font-weight: 700; margin-right: 5px; box-shadow: inset 1px 1px 0 rgba(255, 226, 180, .12); background: #1e1d11; }
 .k.red { border-color: var(--bad); color: var(--bad); box-shadow: 0 0 6px rgba(224, 107, 107, .4); }
-.toast { position: fixed; right: 40px; bottom: 7vh; max-width: 380px; padding: 10px 16px; border-radius: 6px; background: #12303d; border: 1px solid var(--cyan); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
+.toast { position: fixed; right: 40px; bottom: 7vh; max-width: 380px; padding: 10px 16px; border-radius: 6px; background: #212014; border: 1px solid var(--gold); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 50; }
 .toast.bad { background: #3d1717; border-color: var(--bad); }
 .toast.show { opacity: 1; }
