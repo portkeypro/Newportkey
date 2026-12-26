@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory v0.6.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Dormitory v0.7.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เก้าอี้หมวก · เปิดปิดรับ) · 🔊 เสียงหมวก · 🎩 ผลคัดสรร (คิว · ผล · ย้ายบ้าน · ล้างผล) · 🧥 ชุดประจำบ้าน (v0.3.22)
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -97,6 +97,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
   const POINTS = [["register", "📝", "จุดลงทะเบียน", "ผู้เล่นยืนใกล้จุดนี้แล้วกด F เพื่อลงทะเบียนและทำแบบทดสอบ", "ยังไม่ตั้ง: ไม่มีปุ่ม F ผู้เล่นพิมพ์คำสั่งลงทะเบียนได้ทุกที่"],
     ["start", "🚶", "จุดเริ่มเดิน", "ถึงคิวแล้วผู้เล่นถูกวาร์ปมาที่จุดนี้ แล้วเดินไปนั่งเก้าอี้หมวกเอง", "ยังไม่ตั้ง: ผู้เล่นเดินจากที่ที่ยืนอยู่"],
     ["hat", "🪑", "เก้าอี้หมวกคัดสรร", "ผู้เล่นที่ถึงคิวจะเดินมานั่งเอง แล้วหมวกพูด", "ยังไม่วาง: ผู้เล่นไม่ได้เดินไปนั่ง ต้องกดปุ่ม \"พร้อมแล้ว\" แทน"]];
+  const who = (r) => esc(r.name) + (r.acc ? ` <span class="pd-mu">${esc(r.acc)}</span>` : "");   // ชื่อตัวละคร + ชื่อบัญชีตัวเล็ก
   const when = (ms) => { if (!ms) return ""; const d = new Date(ms), z = (n) => String(n).padStart(2, "0"); return `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`; };
 
   function tabs() {
@@ -203,17 +204,17 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="sec h">🪑 พิธีตอนนี้</div>`);
     out.push(`<div class="pd-tip">${X.now ? `${X.now.stage === "test" ? "แอดมินกำลังลองพิธี" : X.now.stage === "turn" ? "ถึงคิวของ" : X.now.stage === "sit" ? "ประกาศบ้านแล้ว" : "หมวกกำลังพิจารณา"} <b>${esc(X.now.name)}</b>` : "ไม่มีใครอยู่ในพิธี"} · รอคิว ${q.length} คน${q.length ? `: ${q.map(esc).join(", ")}` : ""} · กำลังทำแบบทดสอบ ${Number(X.testing) || 0} คน</div>`);
     // v0.3.32 เอาออกจากคิว (ต้องลงทะเบียนใหม่)
-    if (P("reset")) for (const w of X.queueList || []) out.push(SX.row("", `<span class="ic">${w.turn ? "🪑" : "⏳"}</span>`, esc(w.name), w.turn ? "ถึงคิวอยู่" : "รอคิว", `<div class="pd-acts"><button class="btn sm d" data-pd="qleave" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ออกจากคิว</button></div>`, false));
+    if (P("reset")) for (const w of X.queueList || []) out.push(SX.row("", `<span class="ic">${w.turn ? "🪑" : "⏳"}</span>`, who(w), w.turn ? "ถึงคิวอยู่" : "รอคิว", `<div class="pd-acts"><button class="btn sm d" data-pd="qleave" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ออกจากคิว</button></div>`, false));
     // v0.3.36 คนที่กำลังทำแบบทดสอบ / รวมกลุ่ม (ยังไม่เข้าคิว)
-    for (const w of X.testingList || []) out.push(SX.row("", `<span class="ic">📝</span>`, esc(w.name) + (w.online ? "" : " (ออฟไลน์)"), esc(w.note), P("reset") ? `<div class="pd-acts"><button class="btn sm d" data-pd="tcancel" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ยกเลิก</button></div>` : "", false));
+    for (const w of X.testingList || []) out.push(SX.row("", `<span class="ic">📝</span>`, who(w) + (w.online ? "" : " (ออฟไลน์)"), esc(w.note), P("reset") ? `<div class="pd-acts"><button class="btn sm d" data-pd="tcancel" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ยกเลิก</button></div>` : "", false));
     const all = X.records || [], f = find.trim().toLowerCase();
-    const list = f ? all.filter((r) => String(r.name || "").toLowerCase().includes(f) || String(r.houseTh || "").includes(f) || String(r.house || "").toLowerCase().includes(f)) : all;
+    const list = f ? all.filter((r) => `${r.name || ""} ${r.acc || ""}`.toLowerCase().includes(f) || String(r.houseTh || "").includes(f) || String(r.house || "").toLowerCase().includes(f)) : all;
     out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน${all.length < (Number(X.total) || 0) ? ` (แสดง ${all.length} คนล่าสุด)` : ""}</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>`);
     out.push(`<div class="rw"><input id="pd-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นชื่อหรือบ้าน" value="${esc(find)}" /></div>`);
     out.push(list.map((r) => {
       const sc = r.scores ? HOUSES.map(([h]) => `${h[0]}${Number(r.scores[h]) || 0}`).join(" ") : "";
       const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("reset") ? `<button class="btn sm" data-pd="move" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-v="${esc(r.house)}">ย้ายบ้าน</button><button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
-      return SX.row("", `<span class="ic">🧙</span>`, `${esc(r.name)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}`, `${when(r.at)} · คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`, right, false);
+      return SX.row("", `<span class="ic">🧙</span>`, `${who(r)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}`, `${when(r.at)} · คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`, right, false);
     }).join("") || `<div class="empty">${f ? "ไม่พบ" : "ยังไม่มีใครผ่านการคัดสรร"}</div>`);
     return out.join("");
   }
