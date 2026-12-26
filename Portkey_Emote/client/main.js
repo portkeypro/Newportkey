@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.3.5
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.4.0
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.4.0 ตัวโคลนโชว์ท่า: ชี้ชื่อท่าในเมนู = LocalPlayer.emotePreview({ clip, show: true }) (เห็นแค่เรา) · คลิก/ปิดเมนู = ตัวโคลนหาย
 // v1.3.5 /emoteprobe3: ตัวโคลนเรา (_ghostLookProbe) · ลองย่อ (_scaleProbe) · ลองเล่นท่า (_poseClipProbe/_proxyAnimProbe) · ลองเปิด emotePreview หลายแบบ
 // v1.3.4 /emoteprobe2: บอกวิธีเรียกคำสั่งในเครื่อง · ลอง emotePreview ท่ากิน 10 วิ แล้วสั่งหยุด
 // v1.3.3 /emoteprobe: ส่งรายชื่อระบบในเครื่องที่เสกของได้ และคำสั่งของตัวเราที่เกี่ยวกับท่า/หน้าตา กลับไปให้เซิร์ฟตอบในแชท
@@ -23,6 +24,8 @@ let anchorOrigin = null;    // จุดเริ่มต้นก่อนป�
 let place = null;           // โหมดปรับตำแหน่ง { at, yaw, timer, last }
 let hintView = null;
 let previewTimer = null;
+let cloneOn = true;         // v1.4.0 ผู้เล่นเปิดตัวอย่างไว้ไหม (ปุ่ม 👁 ในเมนู)
+let cloneId = "";           // ท่าที่ตัวโคลนกำลังโชว์ ("" = ไม่มีตัวโคลน)
 const bound = [];           // [key, handler]
 
 function parse(p) {
@@ -49,6 +52,7 @@ function playEntry(e) {
   let ok = false;
   try { ok = LocalPlayer.playClip(e.path, { loop: true }); } catch (err) { console.warn(`[${RES}] playClip failed`, err); ok = false; }
   if (!ok) { notify("เล่นท่านี้ไม่ได้ตอนนี้"); return; }
+  cloneId = "";             // เกมเก็บตัวโคลนเองเมื่อตัวเราเล่นท่า
   clearTimeout(previewTimer); previewTimer = null;
   const hadHold = !!(current && current.hold);
   current = { id: e.id, path: e.path, name: e.name, hold: !!e.hold };
@@ -174,8 +178,39 @@ Events.on("anchorReleased", () => {
 // ---------------------------------------------------------------------
 function findEntry(id) { return menu ? menu.list.find((x) => x.id === id) || null : null; }
 function sendData() { if (view && view.ready && menu) Web.emit(view.id, "pk:data", menu); }
+// ---------------------------------------------------------------------
+// v1.4.0 ตัวโคลนโชว์ท่า (ระบบดูตัวอย่างของเกม เห็นแค่ในเครื่องเรา)
+// ---------------------------------------------------------------------
+const CLONE_SCALE = 0.5;    // ลองขอย่อ 50% ก่อน ถ้าเกมไม่รับ เปิดแบบขนาดปกติ
+const shownNow = (r) => !!(r && typeof r === "object" && r.visible === true);
+function previewCall(arg) {
+  try { return typeof LocalPlayer.emotePreview === "function" ? LocalPlayer.emotePreview(arg) : undefined; } catch { return undefined; }
+}
+function showClone(e) {
+  if (!cloneOn || !e || !e.path || typeof LocalPlayer.emotePreview !== "function") return false;
+  if (cloneId === e.id) return true;
+  let r = previewCall({ clip: e.path, show: true, scale: CLONE_SCALE });
+  if (!shownNow(r)) r = previewCall({ clip: e.path, show: true });
+  if (!shownNow(r)) return false;
+  cloneId = e.id;
+  return true;
+}
+function hideClone() {
+  if (!cloneId) return;
+  cloneId = "";
+  for (const arg of [{ show: false }, false, null]) {
+    const r = previewCall(arg);
+    if (r && typeof r === "object" && r.visible === false) return;
+  }
+  // ปิดตรง ๆ ไม่ได้: หยุดท่าตัวเรา 1 ครั้ง (เกมเก็บตัวโคลนตอนตัวเราเปลี่ยนท่า) · ทำเฉพาะตอนไม่ได้เล่นท่าอยู่
+  //   ไม่ทำตอนตัวถูกตรึงอยู่ (เช่น นั่งม้านั่งด้วย E ของ Portkey_Props) จะได้ไม่ลุก
+  let pinned = null;
+  try { pinned = LocalPlayer.getAnchor(); } catch { pinned = null; }
+  if (!current && !pinned) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+}
 function closeView() {
   if (!view) return;
+  hideClone();
   try { Web.destroyView(view.id); } catch { /* ปิดไปแล้ว */ }
   view = null;
   Events.emit("portkey:uiOpen", false);
@@ -197,6 +232,8 @@ function openView() {
     pushState();
   });
   Web.on(id, "pk:close", () => closeView());
+  Web.on(id, "pk:hover", (p) => { const d = parse(p) || {}; showClone(findEntry(String(d.id || ""))); });
+  Web.on(id, "pk:previewMode", (p) => { const d = parse(p) || {}; cloneOn = d.on !== false; if (!cloneOn) hideClone(); });
   Web.on(id, "pk:play", (p) => { const d = parse(p) || {}; playEntry(findEntry(String(d.id || ""))); });
   Web.on(id, "pk:stop", () => stopAll());
   Web.on(id, "pk:fav", (p) => { const d = parse(p) || {}; if (d.id) Events.emitServer("pkemote:fav", { id: String(d.id) }); });
