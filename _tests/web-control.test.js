@@ -14,11 +14,23 @@ write("host.ps1", `param($Repo,$Dir)
 $ErrorActionPreference='Stop'
 $quiet = @{}; if ($PSVersionTable.PSVersion.Major -gt 5) { $quiet.IgnoreWarnings = $true; $quiet.WarningAction = 'SilentlyContinue' }
 Add-Type @quiet -TypeDefinition ([IO.File]::ReadAllText("$Repo/web-control/PkWeb.cs"))
-[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65)
+[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
+# พิมพ์ log แบบเซิร์ฟจริง (รูปแบบจาก hogwarts-mp.log)
+function Has($file, $name) { (Test-Path "$Dir/$file") -and ("$(Get-Content -Raw "$Dir/$file")" -split '\\s+') -contains $name }
+function Log($s) { $m = ''; foreach ($l in @($s)) { $m += "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff')] $l\`n" }; [IO.File]::AppendAllText("$Dir/server.log", $m) }
+function Fake-Server($c) {
+  if ($c -notmatch '^(ensure|start) (.+)$') { return }
+  $k = $Matches[1]; $n = $Matches[2]; if (Has 'silent' $n) { return }
+  Log "[Scripting] [info] Stopped JS resource: $n"; if (Has 'drags' $n) { Log '[Scripting] [info] Stopped JS resource: Portkey_Left' }
+  Start-Sleep -Milliseconds 100
+  if (Has 'broken' $n) { Log @('[Scripting] [error] [sixski-admin] WATCH somebody', '[Server] [error] Failed to ping masterlist server: x'); if ($k -eq 'start') { Log "[Scripting] [error] [$n] SyntaxError: Unexpected token\`n    at main.js:3" } }
+  else { Log "[Scripting] [info] Started JS resource: $n" }
+  Log "[Server] [info] \${k}: '$n'"
+}
 $last=''
 while (-not (Test-Path "$Dir/quit")) {
   try { $s=[IO.File]::ReadAllText("$Dir/set-state"); if ($s -and $s -ne $last) { $last=$s; [PkWeb]::State=$s } } catch {}
-  while ($c=[PkWeb]::NextCommand()) { [IO.File]::AppendAllText("$Dir/out.txt", "cmd $c\`n") }
+  while ($c=[PkWeb]::NextCommand()) { [IO.File]::AppendAllText("$Dir/out.txt", "cmd $c\`n"); Fake-Server $c }
   $p=[PkWeb]::NextPower(); if ($p) { [IO.File]::AppendAllText("$Dir/out.txt", "power $($p[0]) by $($p[1])\`n") }
   Start-Sleep -Milliseconds 50
 }
@@ -131,19 +143,53 @@ test("เดารหัสผ่าน: ยิงพร้อมกันก็
   assert.strictEqual((await login("บอส\nnewpassword22", "bad2")).code, 429);
 });
 const UPD = path.join(FAKE, "update.txt"), updated = async (t) => { for (let i = 0; i < 200; i++) { const u = (await state(t)).update; if (!u.busy) return u; await sleep(50); } throw new Error("still updating"); };
-test("อัปเดตสคริปต์: ต้องมีสิทธิ์ · กดซ้อนไม่ได้ · ของใหม่ refresh ก่อน · โหลดเฉพาะที่เปลี่ยน · บอกสาเหตุที่พัง", async () => {
-  const t = await enter("full"), c = await enter("cmd"); assert.strictEqual((await state(c)).update, undefined);
+const pull = async (t, text) => { fs.writeFileSync(UPD, text); assert.strictEqual((await req("POST", "/api/update", { cookie: t, body: "" })).code, 200); return updated(t); };
+const sent = () => { try { return fs.readFileSync(OUT, "utf8").split("\n").filter((l) => /^cmd (ensure|refresh|start)/.test(l)).map((l) => l.slice(4)); } catch { return []; } };
+const RES = f("resources"), pkg = (dir, name, version, needs = []) => { fs.mkdirSync(path.join(dir, name), { recursive: true }); fs.writeFileSync(path.join(dir, name, "package.json"), JSON.stringify({ name, version, mafiahub: { resourceDependencies: needs.map((n) => ({ name: n, version: ">=1" })) } }, null, 2)); };
+test("อัปเดตสคริปต์กดครั้งเดียว: ต้องมีสิทธิ์ · กดซ้อนไม่ได้ · ของใหม่ refresh ก่อน · โหลดเฉพาะที่เปลี่ยน · บอกสาเหตุที่พัง", async () => {
+  const t = await enter("full"), c = await enter("cmd"); assert.strictEqual((await state(c)).update, undefined); fs.writeFileSync(LOG, "");
   for (const u of ["update", "apply"]) assert.strictEqual((await req("POST", `/api/${u}`, { cookie: c, body: "*" })).code, 403);
-  fs.writeFileSync(UPD, "failed\tPortkey_Bag\nchanged\tPortkey_Mic\t1.0.0\t1.1.0\told\nchanged\tPortkey_New\t\t0.1.0\tnew\nchanged\tbad;stop\t1\t2\told\n");
+  fs.writeFileSync(UPD, "failed\tPortkey_Bag\nchanged\tPortkey_Mic\t1.0.0\t1.1.0\told\nchanged\tPortkey_New\t\t0.1.0\tnew\nchanged\tbad;stop\t1\t2\told\n"); let n = sent().length;
   assert.strictEqual((await req("POST", "/api/update", { cookie: t, body: "" })).code, 200); assert.strictEqual((await req("POST", "/api/update", { cookie: t, body: "" })).code, 409); assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "*" })).code, 409);
-  let u = await updated(t); assert.deepStrictEqual([u.failed, u.pending, u.error, u.stale], [["Portkey_Bag"], [["Portkey_Mic", "1.0.0", "1.1.0", "old"], ["Portkey_New", "", "0.1.0", "new"]], "", false]);
+  let u = await updated(t); assert.deepStrictEqual([u.failed, u.pending, u.error, u.stale], [["Portkey_Bag"], [["Portkey_Mic", "1.0.0", "1.1.0", "old", "ok", ""], ["Portkey_New", "", "0.1.0", "new", "ok", ""]], "", false]);
+  assert.deepStrictEqual(sent().slice(n), ["refresh", "ensure Portkey_Mic", "ensure Portkey_New"]); assert.ok((await state(t)).audit.some((a) => a[1] === "FULL" && a[2] === "> ensure Portkey_Mic"));
   const to = fs.readFileSync(path.join(FAKE, "args.txt"), "utf8"); assert.strictEqual(path.basename(to), "resources"); assert.strictEqual(fs.realpathSync.native(path.dirname(to)), fs.realpathSync.native(dir));
-  fs.writeFileSync(UPD, "changed\tPortkey_Mic\t1.1.0\t1.2.0\told\n"); await req("POST", "/api/update", { cookie: t, body: "" }); u = await updated(t); assert.deepStrictEqual(u.pending[0], ["Portkey_Mic", "1.0.0", "1.2.0", "old"]);
-  assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "sixski-admin" })).code, 400); await req("POST", "/api/apply", { cookie: t, body: "Portkey_Mic" }); assert.ok(await out(/cmd ensure Portkey_Mic\n$/));
-  await req("POST", "/api/apply", { cookie: t, body: "*" }); assert.ok(await out(/cmd refresh\ncmd ensure Portkey_New\n$/)); assert.deepStrictEqual((await state(t)).update.pending, []);
-  fs.writeFileSync(UPD, "error\tgit pull failed: x\n"); await req("POST", "/api/update", { cookie: t, body: "" }); assert.strictEqual((await updated(t)).error, "git pull failed: x");
+  assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "*" })).j.error, "what", "โหลดแล้วไม่ต้องโหลดซ้ำ"); n = sent().length;
+  u = await pull(t, ""); assert.deepStrictEqual([u.pending, sent().length], [[], n], "ไม่มีของใหม่ = ไม่แตะอะไร");
+  u = await pull(t, "error\tgit pull failed: x\n"); assert.strictEqual(u.error, "git pull failed: x"); assert.strictEqual(sent().length, n);
   fs.rmSync(UPD); await req("POST", "/api/update", { cookie: t, body: "" }); assert.match((await updated(t)).error, /code 7/);
   fs.appendFileSync(path.join(FAKE, "start-server.ps1"), "# new"); assert.strictEqual((await state(t)).update.stale, true); fs.cpSync(path.join(REPO, "start-server.ps1"), path.join(FAKE, "start-server.ps1")); assert.strictEqual((await state(t)).update.stale, false);
+});
+test("โหลดไม่ขึ้น: บอก error ของตัวนั้น ตัวอื่นยังโหลดต่อ · ลองใหม่ได้ · เซิร์ฟเงียบก็ไม่ค้าง", async () => {
+  const t = await enter("full"); write("broken", "Portkey_Bad"); write("silent", "Portkey_Mute"); let n = sent().length;
+  let u = await pull(t, "changed\tPortkey_Bad\t1.0.0\t1.1.0\told\nchanged\tPortkey_Mic\t1.1.0\t1.2.0\told\nchanged\tPortkey_Mute\t1\t2\told\n");
+  assert.deepStrictEqual(u.pending.map((p) => [p[0], p[4]]), [["Portkey_Bad", "bad"], ["Portkey_Mic", "ok"], ["Portkey_Mute", "bad"]]);
+  assert.match(u.pending[0][5], /SyntaxError: Unexpected token at main\.js:3/); assert.ok(!/WATCH|masterlist/.test(u.pending[0][5]), "error ของตัวอื่นไม่เกี่ยว"); assert.strictEqual(u.pending[2][5], "");
+  assert.deepStrictEqual(sent().slice(n), ["ensure Portkey_Bad", "start Portkey_Bad", "ensure Portkey_Mic", "ensure Portkey_Mute"]);
+  write("broken", ""); write("silent", ""); n = sent().length; assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "Portkey_Bad" })).code, 200); u = await updated(t); assert.strictEqual(u.pending[0][4], "ok"); assert.deepStrictEqual(sent().slice(n), ["ensure Portkey_Bad"]);
+  u = await pull(t, "changed\tPortkey_Mute\t2\t3\told\n"); assert.deepStrictEqual(u.pending, [["Portkey_Mute", "1", "3", "old", "ok", ""]], "ตัวที่ค้างโหลดพร้อมรอบใหม่ เลขรุ่นนับจากที่เซิร์ฟใช้อยู่");
+});
+test("ลำดับ: sixski-admin ก่อน แล้วตามที่ต้องพึ่งกัน · ตัวที่หยุดตามต้องเปิดคืน", async () => {
+  const t = await enter("full"); pkg(RES, "Portkey_AFarm", "1.0.0", ["Portkey_Bag", "sixski-admin"]); pkg(RES, "Portkey_Bag", "1.0.0", ["sixski-admin"]); pkg(RES, "sixski-admin", "1.0.0"); write("drags", "sixski-admin Portkey_Left"); const n = sent().length;
+  const u = await pull(t, ["Portkey_AFarm", "Portkey_Bag", "sixski-admin"].map((x) => `changed\t${x}\t1\t2\told\n`).join("")); write("drags", "");
+  assert.deepStrictEqual(sent().slice(n), ["ensure sixski-admin", "ensure Portkey_Bag", "ensure Portkey_AFarm", "ensure Portkey_Left"]); assert.deepStrictEqual(u.pending.find((p) => p[0] === "Portkey_Left").slice(3), ["dep", "ok", ""]);
+  fs.rmSync(RES, { recursive: true });
+});
+test("ลงไฟล์ด้วย update-all.bat ไว้แล้วแต่ยังไม่โหลด: เว็บเจอเอง · ไฟล์ที่แอดมินแก้ในเกมไม่นับ", async () => {
+  const t = await enter("full"), at = (file, ms) => { for (const d of [FAKE, RES]) fs.utimesSync(path.join(d, file), new Date(ms), new Date(ms)); }, now = Date.now();
+  const stamp = (ms) => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return `[${d.toISOString().slice(0, 23).replace("T", " ")}]`; };
+  for (const n of ["Portkey_Old", "Portkey_Disk", "Portkey_Typed", "Portkey_Edited"]) { pkg(FAKE, n, "2.0.0"); pkg(RES, n, "2.0.0"); at(`${n}/package.json`, now - 1000); }
+  at("Portkey_Old/package.json", now - 86400000); fs.writeFileSync(path.join(RES, "Portkey_Edited/package.json"), "{ }"); fs.writeFileSync(path.join(RES, "Portkey_Old/made-by-server.json"), "x");
+  fs.writeFileSync(LOG, `${stamp(now)} [Scripting] [info] Started JS resource: Portkey_Typed\n${stamp(now - 20000)} [Scripting] [info] Started JS resource: Portkey_Disk\n`); const n = sent().length;
+  let u = await pull(t, ""); assert.deepStrictEqual(u.pending, [["Portkey_Disk", "", "2.0.0", "disk", "ok", ""]]); assert.deepStrictEqual(sent().slice(n), ["refresh", "ensure Portkey_Disk"]);
+  u = await pull(t, ""); assert.deepStrictEqual(u.pending, [], "โหลดแล้วไม่โหลดซ้ำ");
+  for (const x of ["Portkey_Old", "Portkey_Disk", "Portkey_Typed", "Portkey_Edited"]) fs.rmSync(path.join(FAKE, x), { recursive: true }); fs.rmSync(RES, { recursive: true });
+});
+test("เซิร์ฟปิดอยู่: ลงไฟล์อย่างเดียว ไม่พิมพ์คำสั่ง · เซิร์ฟดับกลางทางไม่ค้าง", async () => {
+  const t = await enter("full"), n = sent().length; write("set-state", "off"); await sleep(300);
+  let u = await pull(t, "changed\tPortkey_Mic\t1\t2\told\n"); assert.strictEqual(u.pending[0][4], "wait"); assert.strictEqual(sent().length, n); assert.strictEqual((await req("POST", "/api/apply", { cookie: t, body: "*" })).code, 409);
+  write("set-state", "on"); await sleep(300); write("silent", "Portkey_Mic"); await req("POST", "/api/apply", { cookie: t, body: "*" }); await sleep(400); write("set-state", "off"); u = await updated(t); assert.strictEqual(u.pending[0][4], "wait");
+  write("silent", ""); write("set-state", "on"); await sleep(300); await req("POST", "/api/apply", { cookie: t, body: "*" }); assert.strictEqual((await updated(t)).pending[0][4], "ok");
 });
 test("หน้าจอเซิร์ฟซ่อน debug · เลือกดูทั้งหมดได้", async () => {
   const t = await enter("full"), d = "[2026-12-26 06:46:03.188] [Scripting] [debug] [] Imported 8 exports\n";
@@ -171,8 +217,9 @@ if (pw) test("หน้าเว็บจริงในเบราว์เซ
     await p.click("#pb"); await p.fill("#nu", "Boss"); await p.fill("#np", "correct horse 1"); await p.fill("#nq", "correct horse 2"); await p.click("#ps2 .p"); await p.waitForFunction(() => /ไม่ตรงกัน/.test(document.querySelector("#pm").textContent)); await shot("web-password.png");
     await p.fill("#nq", "correct horse 1"); await p.click("#ps2 .p"); await p.waitForFunction(() => /ตั้งรหัสผ่านแล้ว/.test(document.querySelector("#msg").textContent));
     await p.click("#out"); await p.waitForSelector("#pf"); assert.strictEqual(await p.inputValue("#pu"), "Boss"); await shot("web-login.png"); await p.fill("#pp", "wrong wrong 1"); await p.press("#pp", "Enter"); await p.waitForFunction(() => /ไม่ถูกต้อง/.test(document.querySelector("#lm").textContent)); await p.fill("#pp", "correct horse 1"); await p.press("#pp", "Enter"); await p.waitForSelector("#app:not([hidden])");
-    fs.writeFileSync(UPD, "changed\tPortkey_Mic\t1.4.0\t1.5.0\told\nchanged\tPortkey_Quiz\t\t1.0.0\tnew\n"); live(); await p.click("#ub"); await p.waitForSelector("#ul .r button:enabled"); assert.match(await p.innerText("#ul"), /Portkey_Mic\s+1\.4\.0 → 1\.5\.0[\s\S]*Portkey_Quiz\s+1\.0\.0 \(ใหม่\)/); live(); await sleep(1700); await shot("web-app.png");
-    await p.click("#ul .r button"); assert.ok(await out(/cmd ensure Portkey_Mic\n$/)); await p.waitForFunction(() => document.querySelectorAll("#ul .r").length === 1);
+    fs.writeFileSync(UPD, "changed\tPortkey_Mic\t1.4.0\t1.5.0\told\nchanged\tPortkey_Quiz\t\t1.0.0\tnew\nchanged\tPortkey_Shop\t1.8.0\t1.9.0\told\n"); write("broken", "Portkey_Shop"); live(); await p.click("#ub"); assert.match(await p.innerText("#qt"), /โหลดเข้าเซิร์ฟเลย/); await p.click("#yes"); await p.waitForFunction(() => /เปิดไม่ขึ้น 1 ตัว/.test(document.querySelector("#ut").textContent), null, { timeout: 20000 });
+    assert.match(await p.innerText("#ul"), /Portkey_Mic\s+1\.4\.0 → 1\.5\.0\s+✅[\s\S]*Portkey_Quiz\s+1\.0\.0 \(ใหม่\)\s+✅[\s\S]*Portkey_Shop\s+1\.8\.0 → 1\.9\.0\s+SyntaxError[\s\S]*ลองใหม่/); live(); await sleep(1700); await shot("web-app.png");
+    write("broken", ""); await p.click("#ul .r button"); await p.waitForFunction(() => /ใช้งานได้ 3 ตัว/.test(document.querySelector("#ut").textContent)); assert.strictEqual(await p.locator("#ul button").count(), 0);
     fs.appendFileSync(LOG, "[x] [Scripting] [debug] ลับ\n"); await sleep(1700); assert.ok(!/ลับ/.test(await p.innerText("#l"))); await p.check("#all"); await p.waitForFunction(() => /ลับ/.test(document.querySelector("#l").textContent)); await p.uncheck("#all"); await p.waitForFunction(() => !/ลับ/.test(document.querySelector("#l").textContent));
     await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390); await shot("web-phone.png");
     access({ full: "v" }); await p.waitForSelector("#f", { state: "hidden" }); for (const b of ["#re", "#on", "#off", "#ub", "#up"]) assert.ok(!(await p.isVisible(b)), b); access({}); await p.waitForSelector("#pf"); assert.match(await p.innerText("#lm"), /ไม่มีสิทธิ์/); assert.deepStrictEqual(errs, []);
@@ -183,7 +230,7 @@ if (pw) test("หน้าเว็บจริงในเบราว์เซ
   let n = 0;
   access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); write("web-codes.txt", ""); write("server.log", "");
   await up();
-  for (const [name, fn] of tests.filter(([n]) => !process.env.ONLY || n.includes(process.env.ONLY))) { try { await fn(); n++; console.log(`ok - ${name}`); } catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); process.exitCode = 1; } }
+  for (const [name, fn] of tests.filter(([n]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(n))) { try { await fn(); n++; console.log(`ok - ${name}`); } catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); process.exitCode = 1; } }
   await down(); fs.rmSync(dir, { recursive: true, force: true });
   console.log(`${n}/${tests.length} passed`);
 })();

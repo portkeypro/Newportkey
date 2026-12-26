@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.4.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.4.1
+// v1.4.1 เว็บ: อัปเดตสคริปต์กดครั้งเดียว โหลดเข้าเซิร์ฟเอง (โค้ดอยู่ใน web-control · ไฟล์นี้ไม่มีอะไรเปลี่ยน)
 // v1.4.0 เว็บ: รหัสผ่านที่คิดเอง · สิทธิ์อัปเดตสคริปต์
 // v1.3.0 เว็บควบคุมเซิร์ฟ: /webcode · สิทธิ์เว็บ 3 อย่างในหน้าสิทธิ์ยศ · ตัวเว็บอยู่ที่ web-control/ เปิดโดย start-server.ps1
 // v1.2.0 เตือน 15/10/5/2 นาที · รีเซิร์ฟอัตโนมัติ: เขียน restart.request ให้ start-server.ps1 ปิดแล้วเปิดเซิร์ฟใหม่
@@ -17,7 +18,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";

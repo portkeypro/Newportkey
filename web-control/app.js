@@ -6,7 +6,7 @@ const WHY = {
   code: "เลขไม่ถูกต้องหรือหมดอายุ พิมพ์ /webcode ในเกมเพื่อขอใหม่", slow: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่", rights: "ยศของคุณไม่มีสิทธิ์ทำสิ่งนี้",
   state: "ทำตอนนี้ไม่ได้ เซิร์ฟกำลังเปลี่ยนสถานะหรือปิดอยู่", net: "ต่อเว็บไม่ได้ กำลังลองใหม่",
   password: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", user: "ชื่อผู้ใช้ต้องยาว 3-20 ตัว ใช้ตัวอักษร ตัวเลข _ . - และห้ามเป็นตัวเลขล้วน", weak: "รหัสผ่านต้องยาวอย่างน้อย 10 ตัว และห้ามมีชื่อผู้ใช้อยู่ข้างใน",
-  taken: "มีคนใช้ชื่อผู้ใช้นี้แล้ว", old: "จะเปลี่ยนรหัสต้องเพิ่งเข้าเว็บไม่เกิน 10 นาที กดออกจากเว็บ แล้วเข้าใหม่ก่อน", save: "บันทึกไฟล์ไม่ได้ ลองใหม่อีกครั้ง", busy: "กำลังอัปเดตอยู่ รอสักครู่", what: "ไม่มีตัวที่ต้องโหลดใหม่แล้ว",
+  taken: "มีคนใช้ชื่อผู้ใช้นี้แล้ว", old: "จะเปลี่ยนรหัสต้องเพิ่งเข้าเว็บไม่เกิน 10 นาที กดออกจากเว็บ แล้วเข้าใหม่ก่อน", save: "บันทึกไฟล์ไม่ได้ ลองใหม่อีกครั้ง", busy: "กำลังอัปเดตอยู่ รอสักครู่", what: "ไม่มีตัวที่ต้องโหลดแล้ว",
 };
 const LOG_MAX = 200000;
 let last = null, pos = -1, timer = 0, busy = false, todo = null;
@@ -50,24 +50,32 @@ function drawPlayers(live) {
   }
   $("ps").replaceChildren(...(out.length ? out : [el("span", live ? "ไม่มีผู้เล่นออนไลน์" : "ยังไม่มีข้อมูลผู้เล่น", "hint")]));
 }
-const ver = ([, from, to, kind]) => (kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
+const ver = ([, from, to, kind]) => (kind === "dep" ? "หยุดตามตัวที่โหลดใหม่ กำลังเปิดคืน" : kind === "disk" ? `${to} (ลงไฟล์ไว้ก่อนหน้า ยังไม่ได้โหลด)` : kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
+const ICON = { wait: "⚪ รอ", load: "🟡 กำลังโหลด", ok: "✅ ใช้งานได้แล้ว", bad: "❌ เปิดไม่ขึ้น" };
 let upKey = "";
 function drawUpdate(d) {
   const u = d.update;
   $("ub").hidden = !u;
   $("up").hidden = !u || !(u.busy || u.at || u.stale || u.pending.length);
   if (!u) return;
+  const left = u.pending.filter((p) => p[4] !== "ok"), bad = left.filter((p) => p[4] === "bad"), loading = u.pending.some((p) => p[4] === "load");
   $("ub").disabled = u.busy;
   $("us").hidden = !u.stale || u.busy;
   $("ut").className = u.error && !u.busy ? "bad" : "";
-  $("ut").textContent = u.busy ? "กำลังดึงโค้ดล่าสุดจาก GitHub" : u.error ? `อัปเดตไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
+  $("ut").textContent = u.busy ? (loading ? `กำลังโหลดเข้าเซิร์ฟ ${u.pending.length - left.length} / ${u.pending.length}` : "กำลังดึงโค้ดล่าสุดจาก GitHub") : u.error ? `อัปเดตไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
     : u.failed.length ? `คัดลอกไม่สำเร็จ: ${u.failed.join(", ")} ลองกดอัปเดตอีกครั้ง`
-      : u.pending.length ? (d.state === "on" ? "ได้ของใหม่แล้ว กดโหลดใหม่เพื่อให้เซิร์ฟใช้ ถ้าแก้หน้าตาในเกม ผู้เล่นต้องออกแล้วเข้าใหม่" : "ได้ของใหม่แล้ว เซิร์ฟจะใช้เองตอนเปิด") : u.at ? "ไม่มีตัวที่รอโหลดใหม่ เซิร์ฟเป็นรุ่นล่าสุดแล้ว" : "";
+      : bad.length ? `เปิดไม่ขึ้น ${bad.length} ตัว ตัวอื่นไม่กระทบ ดูสาเหตุข้างล่าง`
+        : left.length ? (d.state === "on" ? "ลงไฟล์แล้ว เหลือโหลดเข้าเซิร์ฟ" : "ลงไฟล์แล้ว เซิร์ฟจะใช้ของใหม่เองตอนเปิด")
+          : u.pending.length ? `เสร็จแล้ว ใช้งานได้ ${u.pending.length} ตัว ถ้าแก้หน้าตาในเกม ผู้เล่นต้องออกแล้วเข้าใหม่` : u.at ? "ไม่มีของใหม่ เซิร์ฟเป็นรุ่นล่าสุดแล้ว" : "";
   const can = d.state === "on" && !u.busy, key = JSON.stringify([u.pending, can]);
-  $("ua").hidden = u.pending.length < 2; $("ua").disabled = !can;
+  $("ua").hidden = left.length < 2 || u.busy; $("ua").disabled = !can;
   if (key === upKey) return;   // ไม่วาดปุ่มใหม่ทุก 1.5 วินาที (กดไม่ติด)
   upKey = key;
-  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), b = el("button", "โหลดใหม่"); b.disabled = !can; b.onclick = () => send("apply", p[0]); r.append(el("span", `${p[0]}  ${ver(p)}`), b); return r; }));
+  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), name = el("span", `${p[0]}  ${ver(p)}`), st = p[4] || "wait";
+    if (st === "bad") name.append(el("small", p[5] || "ไม่เห็นข้อความว่าเริ่มทำงาน ดูในหน้าจอเซิร์ฟ", "bad"));
+    if (st === "ok" || u.busy || d.state !== "on") { r.append(name, el("span", ICON[st])); return r; }
+    const b = el("button", st === "bad" ? "❌ ลองใหม่" : "โหลด"); b.disabled = !can; b.onclick = () => send("apply", p[0]); r.append(name, b); return r;
+  }));
 }
 function draw(d) {
   const { live } = d, booting = d.state === "on" && !live && d.up < 120;
@@ -129,8 +137,8 @@ $("ps2").onsubmit = async (e) => {
   if (r.error) return;
   store.set(user); $("np").value = $("nq").value = ""; $("pd").close(); $("msg").textContent = `ตั้งรหัสผ่านแล้ว ครั้งหน้าเข้าด้วยชื่อ ${user} ได้เลย`; poll();
 };
-$("ub").onclick = () => send("update", "");
-$("ua").onclick = () => ask(`โหลดใหม่ ${last.update.pending.length} ตัว? บางระบบอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม`, () => send("apply", "*"));
+$("ub").onclick = () => ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
+$("ua").onclick = () => ask(`โหลด ${last.update.pending.filter((p) => p[4] !== "ok").length} ตัว? บางระบบอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม`, () => send("apply", "*"));
 $("out").onclick = async () => { await api("logout", ""); clearTimeout(timer); show(true); };
 function ask(text, fn) { $("qt").textContent = text; todo = fn; $("q").showModal(); }
 $("no").onclick = () => $("q").close();

@@ -11,6 +11,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -27,10 +28,12 @@ public static class PkWeb {
     public static string Shell = "powershell.exe";
     public static volatile string State = "off";     // on, pending, stopping, off (set by start-server.ps1)
     public static long StartedAt;
+    public static int LoadWaitSec = 60;             // how long one script may take to start
+    static volatile int runs;                       // counts server starts
     static string data, logFile, repo, loaded;
     static readonly Dictionary<string, string[]> logins = new Dictionary<string, string[]>();      // by account
     static readonly SemaphoreSlim hashing = new SemaphoreSlim(2);
-    static readonly SortedDictionary<string, string[]> pending = new SortedDictionary<string, string[]>(StringComparer.Ordinal);   // name, old version, new version, new|old: copied, not loaded by the server yet
+    static readonly SortedDictionary<string, string[]> pending = new SortedDictionary<string, string[]>(StringComparer.Ordinal);   // by name: { name, old version, new version, new|old|disk|dep, wait|load|ok|bad, error text }
     static bool updating; static long updatedAt; static string updateError = ""; static List<string> updateFailed = new List<string>();
     static Dictionary<string, string[]> pages;
     static TcpListener listener;
@@ -50,7 +53,7 @@ public static class PkWeb {
     /// <summary>{ "restart" | "stop" | "start", name } or null</summary>
     public static string[] NextPower() { string[] s; return powers.TryDequeue(out s) ? s : null; }
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
-    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; State = "on"; string s; while (commands.TryDequeue(out s)) { } if (secondsAgo == 0) lock (gate) pending.Clear(); }
+    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; runs++; State = "on"; string s; while (commands.TryDequeue(out s)) { } if (secondsAgo == 0) lock (gate) pending.Clear(); }
 
     public static void Start(string dataDir, string serverLog, string repoDir, int port) {
         data = dataDir; logFile = serverLog; repo = repoDir; loaded = CodeStamp();
@@ -220,7 +223,7 @@ public static class PkWeb {
         foreach (string f in new[] { "start-server.ps1", Path.Combine("web-control", "PkWeb.cs") }) try { s += Hash(Encoding.UTF8.GetString(ReadAll(Path.Combine(repo, f)))); } catch { }
         return s;
     }
-    static void RunUpdate() {
+    static void RunUpdate(string who) {
         string error = ""; List<string> bad = new List<string>(); List<string[]> good = new List<string[]>();
         try {
             string file = Path.Combine(data, "web-update.txt"); File.Delete(file);
@@ -236,28 +239,140 @@ public static class PkWeb {
                 string[] c = line.TrimEnd('\r').Split('\t');
                 if (c[0] == "error" && c.Length == 2) error = Clean(c[1], 400);
                 else if (c[0] == "failed" && c.Length == 2) bad.Add(c[1]);
-                else if (c[0] == "changed" && c.Length == 5 && Regex.IsMatch(c[1], @"^[\w.-]{1,80}$")) good.Add(new[] { c[1], c[2], c[3], c[4] });
+                else if (c[0] == "changed" && c.Length == 5 && Regex.IsMatch(c[1], @"^[\w.-]{1,80}$")) good.Add(new[] { c[1], c[2], c[3], c[4], "wait", "" });
             }
         } catch (Exception e) { error = Clean(e.Message, 400); }
+        bool on = State == "on";
+        if (error == "" && on) try { FindUnloaded(good); } catch { }      // extra help only: the update itself is done
         lock (gate) {
+            foreach (string k in new List<string>(pending.Keys)) if (pending[k][4] == "ok") pending.Remove(k);
             foreach (string[] g in good) {
-                string[] was; if (pending.TryGetValue(g[0], out was)) { g[1] = was[1]; g[3] = was[3]; }     // updated twice before a restart
+                string[] was; if (pending.TryGetValue(g[0], out was)) { g[1] = was[1]; if (g[3] != "new") g[3] = was[3]; }     // updated twice before it was loaded
                 pending[g[0]] = g;
             }
-            updateError = error; updateFailed = bad; updatedAt = Now(); updating = false;
+            updateError = error; updateFailed = bad; updatedAt = Now();
+        }
+        if (error == "" && on) Load("*", who); else lock (gate) updating = false;
+    }
+    static string Resources { get { return Path.Combine(Path.GetFullPath(Path.Combine(data, "..", "..")), "resources"); } }
+    static string Manifest(string name) { try { return Utf8.GetString(ReadAll(Path.Combine(Resources, name, "package.json"))); } catch { return ""; } }
+    /// <summary>Adds scripts that were copied earlier (update-all.bat) but are newer than what the server is running.</summary>
+    static void FindUnloaded(List<string[]> good) {
+        DateTime boot = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(StartedAt);
+        Dictionary<string, DateTime> began = new Dictionary<string, DateTime>();
+        string dir = Path.GetDirectoryName(logFile), stem = Path.GetFileNameWithoutExtension(logFile);
+        if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir, stem + "*.log")) {      // the log goes on in name.1.log, name.2.log ...
+            if (File.GetLastWriteTimeUtc(f) < boot) continue;
+            using (StreamReader r = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Utf8)) {
+                string line; while ((line = r.ReadLine()) != null) {
+                    int at = line.IndexOf("] Started JS resource: ", StringComparison.Ordinal); if (at < 0 || line.Length < 24) continue;
+                    string name = line.Substring(at + 23).Trim(); DateTime t, old;
+                    if (!DateTime.TryParseExact(line.Substring(1, 23), "yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal | DateTimeStyles.AdjustToUniversal, out t)) continue;
+                    if (!began.TryGetValue(name, out old) || t > old) began[name] = t;
+                }
+            }
+        }
+        foreach (string from in Directory.GetDirectories(repo)) {
+            string name = Path.GetFileName(from), to = Path.Combine(Resources, name); DateTime since;
+            if (!Regex.IsMatch(name, @"^[\w.-]{1,80}$") || !File.Exists(Path.Combine(from, "package.json")) || !Directory.Exists(to)) continue;
+            if (good.Exists(delegate(string[] g) { return g[0] == name; })) continue;
+            if (!began.TryGetValue(name, out since) || since < boot) since = boot;
+            foreach (string f in Directory.GetFiles(from, "*", SearchOption.AllDirectories)) {
+                FileInfo a = new FileInfo(f), b = new FileInfo(Path.Combine(to, f.Substring(from.Length + 1)));
+                // same size and time = our copy; files the server or an admin changed do not count
+                if (!b.Exists || a.Length != b.Length || Math.Abs((a.LastWriteTimeUtc - b.LastWriteTimeUtc).TotalSeconds) > 2 || b.LastWriteTimeUtc <= since) continue;
+                Match v = Regex.Match(Manifest(name), "\"version\"\\s*:\\s*\"([^\"]{1,40})\"");
+                good.Add(new[] { name, "", v.Groups[1].Value, "disk", "wait", "" }); break;
+            }
         }
     }
-    /// <summary>Loads the updated scripts: "ensure" also reads package.json again, "refresh" finds new folders.</summary>
-    static int Apply(string which, string who) {
-        List<string[]> list = new List<string[]>(); bool fresh = false;
-        lock (gate) {
-            foreach (string[] p in pending.Values) if (which == "*" || which == p[0]) { list.Add(p); fresh |= p[3] == "new"; }
-            foreach (string[] p in list) pending.Remove(p[0]);
+    /// <summary>What others need comes first: sixski-admin, then by resourceDependencies.</summary>
+    static List<string[]> Order(List<string[]> list) {
+        List<string[]> left = new List<string[]>(list), done = new List<string[]>();
+        left.Sort(delegate(string[] a, string[] b) { return a[0] == b[0] ? 0 : a[0] == "sixski-admin" ? -1 : b[0] == "sixski-admin" ? 1 : string.CompareOrdinal(a[0], b[0]); });
+        Dictionary<string, string> needs = new Dictionary<string, string>();
+        foreach (string[] p in left) needs[p[0]] = Regex.Match(Manifest(p[0]), "\"resourceDependencies\"\\s*:\\s*\\[([^\\]]*)\\]").Groups[1].Value;
+        while (left.Count > 0) {
+            string[] next = left.Find(delegate(string[] p) { return !left.Exists(delegate(string[] o) { return o != p && needs[p[0]].Contains("\"" + o[0] + "\""); }); }) ?? left[0];
+            left.Remove(next); done.Add(next);
         }
-        if (fresh) commands.Enqueue("refresh");
-        foreach (string[] p in list) { Audit(who, "> ensure " + p[0]); commands.Enqueue("ensure " + p[0]); }
-        return list.Count;
+        return done;
     }
+
+    // ---- load updated scripts into the running server ----
+    class Tail {      // what the server has printed since this object was made
+        long pos; List<byte> rest = new List<byte>(); public string Text = "";
+        public Tail() { try { pos = new FileInfo(logFile).Length; } catch { } }
+        public string Read() {
+            try {
+                using (FileStream f = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                    if (f.Length < pos) { pos = 0; rest.Clear(); }      // a new log file was started
+                    f.Seek(pos, SeekOrigin.Begin); byte[] buf = new byte[65536]; int got;
+                    while ((got = f.Read(buf, 0, buf.Length)) > 0) { pos += got; for (int i = 0; i < got; i++) rest.Add(buf[i]); }
+                }
+                int end = rest.LastIndexOf(10) + 1;      // whole lines only
+                if (end > 0) { Text += Regex.Replace(Utf8.GetString(rest.ToArray(), 0, end), "\u001b\\[[0-9;?]*[A-Za-z]|\r", ""); rest.RemoveRange(0, end); }
+            } catch { }
+            return Text;
+        }
+    }
+    static bool Gone(int run) { return runs != run || (State != "on" && State != "pending"); }
+    static bool WaitFor(Tail tail, string pattern, int sec, int run) {
+        DateTime until = DateTime.UtcNow.AddSeconds(sec);
+        while (!Gone(run)) { if (Regex.IsMatch(tail.Read(), pattern, RegexOptions.Multiline)) return true; if (DateTime.UtcNow > until) return false; Thread.Sleep(200); }
+        return false;
+    }
+    static string Errors(string text, string name) {
+        StringBuilder b = new StringBuilder(); bool mine = false; int lines = 0;
+        foreach (string line in text.Split('\n')) {
+            Match m = Regex.Match(line, @"^\[[^\]]*\] \[([^\]]*)\] \[(\w+)\] (.*)$");
+            if (m.Success) {
+                Match tag = Regex.Match(m.Groups[3].Value, @"^\[([^\]]*)\]");      // [Scripting] lines of other scripts are not about this one
+                mine = (m.Groups[2].Value == "error" || m.Groups[2].Value == "critical") && (tag.Success && tag.Groups[1].Value != "" ? tag.Groups[1].Value == name : m.Groups[1].Value == "Scripting" || line.Contains(name));
+            }
+            if (mine && line.Trim() != "" && lines++ < 6) b.Append(m.Success ? m.Groups[3].Value : line).Append(' ');
+        }
+        return Clean(Regex.Replace(b.ToString().Replace("[" + name + "] ", ""), @"\s+", " "), 400);
+    }
+    static void Mark(string[] p, string status, string note) { lock (gate) { p[4] = status; p[5] = note; } }
+    /// <summary>"ensure" restarts or starts a script and reads package.json again. The console repeats its name even when it failed, only "Started JS resource" counts.</summary>
+    static void LoadOne(string[] p, string who, int run) {
+        string n = Regex.Escape(p[0]), ok = "\\] Started JS resource: " + n + "$";
+        Tail tail = new Tail(); Mark(p, "load", ""); Audit(who, "> ensure " + p[0]); commands.Enqueue("ensure " + p[0]);
+        bool seen = WaitFor(tail, ok + "|\\] (?:ensure: |Failed to ensure )'" + n + "'", LoadWaitSec, run);
+        if (seen && !Regex.IsMatch(tail.Text, ok, RegexOptions.Multiline)) {
+            commands.Enqueue("start " + p[0]);       // prints the reason
+            WaitFor(tail, ok + "|\\] (?:start: |Failed to start )'" + n + "'", 15, run);
+            if (!Gone(run)) { Thread.Sleep(500); tail.Read(); }
+        }
+        if (Gone(run)) { Mark(p, "wait", ""); return; }
+        if (Regex.IsMatch(tail.Text, ok, RegexOptions.Multiline)) Mark(p, "ok", ""); else Mark(p, "bad", Errors(tail.Text, p[0]));
+    }
+    /// <summary>which: "*" or one name. The caller has set "updating".</summary>
+    static void Load(string which, string who) {
+        try {
+            int run = runs; List<string[]> list = new List<string[]>(); Tail all = new Tail();
+            lock (gate) foreach (string[] p in pending.Values) if (p[4] != "ok" && (which == "*" || which == p[0])) list.Add(p);
+            if (list.Count == 0) return;
+            foreach (string[] p in list) Mark(p, "wait", "");
+            if (list.Exists(delegate(string[] p) { return p[3] != "old"; })) commands.Enqueue("refresh");       // finds folders added since the server started
+            foreach (string[] p in Order(list)) { if (Gone(run)) return; LoadOne(p, who, run); }
+            // scripts that depend on a reloaded one stop with it and must come back
+            List<string> down = Down(all.Read()); if (down.Count > 0 && !Gone(run)) { Thread.Sleep(3000); down = Down(all.Read()); }
+            foreach (string name in down) {
+                if (Gone(run)) return;
+                string[] p = { name, "", "", "dep", "wait", "" };
+                lock (gate) { if (pending.ContainsKey(name)) continue; pending[name] = p; }
+                LoadOne(p, who, run);
+            }
+        } finally { lock (gate) updating = false; }
+    }
+    static List<string> Down(string text) {
+        List<string> down = new List<string>();
+        foreach (Match m in Regex.Matches(text, @"\] (Started|Stopped) JS resource: ([\w.-]{1,80})$", RegexOptions.Multiline)) { down.Remove(m.Groups[2].Value); if (m.Groups[1].Value == "Stopped") down.Add(m.Groups[2].Value); }
+        return down;
+    }
+    static void Background(ThreadStart work) { Thread t = new Thread(work); t.IsBackground = true; t.Start(); }
 
     // ---- http ----
     class Req { public string Method, Path, Query, Body; public Dictionary<string, string> Head = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
@@ -356,14 +471,20 @@ public static class PkWeb {
             if (!update) { Error(s, 403, "rights"); return; }
             lock (gate) { if (updating) { Error(s, 409, "busy"); return; } updating = true; }
             Audit(me[1], "update");
-            Thread t = new Thread(RunUpdate); t.IsBackground = true; t.Start();
+            Background(delegate() { RunUpdate(me[1]); });
             Json(s, 200, "{}"); return;
         }
         if (post && q.Path == "/api/apply") {
             if (!update) { Error(s, 403, "rights"); return; }
             if (State != "on") { Error(s, 409, "state"); return; }
-            lock (gate) if (updating) { Error(s, 409, "busy"); return; }
-            if (Apply(q.Body.Trim(), me[1]) == 0) { Error(s, 400, "what"); return; }
+            string which = q.Body.Trim(); bool any = false;
+            lock (gate) {
+                if (updating) { Error(s, 409, "busy"); return; }
+                foreach (string[] p in pending.Values) any |= p[4] != "ok" && (which == "*" || which == p[0]);
+                if (!any) { Error(s, 400, "what"); return; }
+                updating = true;
+            }
+            Background(delegate() { Load(which, me[1]); });
             Json(s, 200, "{}"); return;
         }
         if (post && q.Path == "/api/cmd") {
@@ -405,7 +526,7 @@ public static class PkWeb {
                 .Append(",\"stale\":").Append(CodeStamp() != loaded ? "true" : "false").Append(",\"failed\":[");
             for (int i = 0; i < updateFailed.Count; i++) b.Append(i > 0 ? "," : "").Append(Q(updateFailed[i]));
             b.Append("],\"pending\":["); int n = 0;
-            foreach (string[] p in pending.Values) b.Append(n++ > 0 ? "," : "").Append("[").Append(Q(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append("]");
+            foreach (string[] p in pending.Values) b.Append(n++ > 0 ? "," : "").Append("[").Append(Q(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append("]");
             b.Append("]}");
         }
         b.Append(",\"log\":");

@@ -28,6 +28,7 @@ class P {
         Thread t = new Thread(delegate() { while (true) { if (File.Exists("crash.flag")) { if (!File.Exists("crash.keep")) File.Delete("crash.flag"); Log("crash"); Environment.Exit(3); } Thread.Sleep(100); } });
         t.IsBackground = true; t.Start();
         while (true) { string l = Console.ReadLine(); if (l == null) { Thread.Sleep(50); continue; } if (l != "") Log("cmd " + l);
+            if (l.StartsWith("ensure ")) { Directory.CreateDirectory("logs"); string n = l.Substring(7), d = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "] "; File.AppendAllText("logs/hogwarts-mp.log", d + "[Scripting] [info] Started JS resource: " + n + "\r\n" + d + "[Server] [info] ensure: '" + n + "'\r\n"); }
             if (l == "stop" && !File.Exists("deaf.flag")) { Thread.Sleep(500); Log("saved"); Environment.Exit(0); } }
     }
 }
@@ -93,14 +94,19 @@ class T { static int Main(string[] a) {
     Check "heartbeat says the web is on" (Wait-Until { (Read-Shared (Join-Path $data "launcher.json")) -match '"web":true' } 15)
     Check "a command from the web reaches the server window" ((Web "POST" "/api/cmd" "restart Portkey_Status") -eq "{}" -and (Wait-Until { (Fake) -match "cmd restart Portkey_Status" } 5))
     [void](Web "POST" "/api/update" "")
-    Check "update from the web: git pull and copy to resources" ((Wait-Until { (Web "GET" "/api/state") -match '"busy":false,"at":[1-9].*"pending":\[\["Portkey_Mic","","1\.0\.0","new"\]\]' } 60) -and (Test-Path (Join-Path $root "resources\Portkey_Mic\package.json")))
-    [void](Web "POST" "/api/apply" "*")
-    Check "new script: refresh, then ensure, one line at a time" (Wait-Until { (Fake) -match "cmd refresh\s+cmd ensure Portkey_Mic\s" } 8)
+    Check "update from the web: git pull and copy to resources" ((Wait-Until { (Web "GET" "/api/state") -match '"busy":false,"at":[1-9].*"pending":\[\["Portkey_Mic","","1\.0\.0","new","ok",""\]\]' } 60) -and (Test-Path (Join-Path $root "resources\Portkey_Mic\package.json")))
+    Check "new script is loaded by itself: refresh, then ensure, one line at a time" (Wait-Until { (Fake) -match "cmd refresh\s+cmd ensure Portkey_Mic\s" } 8)
     Set-Pkg "Portkey_Mic" "1.1.0"; Set-Pkg "sixski-hud" "2.0.0"; $ErrorActionPreference = "Continue"; Git-Quiet -C $dev add -A; Git-Quiet -C $dev commit -m three; Git-Quiet -C $dev push origin main; $ErrorActionPreference = "Stop"
     [void](Web "POST" "/api/update" "")
-    Check "second update shows old and new version" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"Portkey_Mic","1\.0\.0","1\.1\.0","old"' } 60)
+    Check "second update shows old and new version" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"Portkey_Mic","1\.0\.0","1\.1\.0","old","ok",""' } 60)
+    & powershell -NoProfile -Command "Start-Sleep 3"; Set-Pkg "Portkey_Mic" "1.2.0"; $ErrorActionPreference = "Continue"; Git-Quiet -C $dev add -A; Git-Quiet -C $dev commit -m four; Git-Quiet -C $dev push origin main; $ErrorActionPreference = "Stop"
+    & powershell -NoProfile -ExecutionPolicy Bypass -File "$my\update-all.ps1" -ResourcesDir (Join-Path $root "resources") | Out-Null
+    [void](Web "POST" "/api/update" "")
+    Check "copied earlier with update-all.bat: found and loaded" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"pending":\[\["Portkey_Mic","","1\.2\.0","disk","ok",""\]\]' } 60)
+    [void](Web "POST" "/api/update" "")
+    Check "nothing new: nothing is loaded again" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"error":"".*"pending":\[\]' } 60)
     Rename-Item $origin "gone.git"; [void](Web "POST" "/api/update" "")
-    Check "failed pull is explained, waiting scripts are kept" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"error":"git pull failed.*"pending":\[\["Portkey_Mic"' } 60)
+    Check "failed pull is explained" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"error":"git pull failed' } 60)
     Rename-Item (Join-Path $root "gone.git") "origin.git"
     Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -eq "restart" } 3))
     Check "no answer: restarts anyway" (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 2) } 20)
