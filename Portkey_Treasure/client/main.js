@@ -1,12 +1,10 @@
 // =====================================================================
-// Portkey_Treasure (ฝั่งผู้เล่น)  v1.5.0
-// - v1.5.0 เส้นนำทาง = Charmed Compass ตัวจริงของเกม (Blips.startGuide ของ ArcaneMP 1.19+) · ใช้ไม่ได้ / เกิน 3 วิยังไม่ขึ้น = เส้นที่วาดเอง
-// - v1.4.1 วาดเส้นเองเสมอ · ช่วงหลังกำแพงยังเห็นครึ่งหนึ่ง · /treasurecheck ลองแสดงเส้นตรงหน้า 5 วิ
+// Portkey_Treasure (ฝั่งผู้เล่น)  v1.6.0
+// - v1.6.0 เข็มทิศ = รอยเท้าเรืองแสงบนพื้น เดินนำไปทางหีบทีละก้าว (แทนเส้นทอง ละออง และหมุดบนแผนที่ใหญ่)
+//   ธรรมดา: คมชัด ตรงไปทางหีบ · หายาก: จาง ขาดเป็นช่วง ทิศส่าย · ใกล้หีบ: เดินวนแล้วหายไป
 // - v1.4.0 หีบแบบไม่ใช้คาถา: ป้าย "F เปิดหีบ" ใช้ปุ่ม F ร่วมกับห่อสมบัติ (ใกล้สุดได้ก่อน)
-// - v1.3.0 ถ้าแอดมินเลือกเอฟเฟกต์ของเกมไว้: ส่งจุดตามทางให้เซิร์ฟวางเสริม
-// - v1.2.0 สายละอองทองแบบในเกม: ลอยเลาะพื้น เลี่ยงกำแพง / สิ่งกีดขวางใกล้ ๆ · ช่วงที่กำแพงบังจะจางหาย
-// - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นแสงทองลอยไปทางหีบ
-//   เส้นวาดบน ui/hud.html (ไม่รับเมาส์ เดินได้) จากจุดในโลกตามพื้น · เห็นคนเดียว · ระหว่างล่าอยู่ ปุ่ม V ของเกมถูกปิดไว้
+// - v1.1.0 เข็มทิศเวทมนตร์ (แบบ Charmed Compass): กด V → ท่าเปิดหนังสือของเกม + เส้นทาง
+//   วาดบน ui/hud.html (ไม่รับเมาส์ เดินได้) จากจุดในโลกตามพื้น · เห็นคนเดียว · ระหว่างล่าอยู่ ปุ่ม V ของเกมถูกปิดไว้
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟเฉพาะตอนล่าอยู่ (หรือ 60 วิหลัง /treasurecheck)
 // - ห่อสมบัติบนพื้น: ป้าย "F เก็บ" · ใช้ปุ่ม F ร่วมกับ resource อื่น (portkey:fClaim ใกล้สุดได้ก่อน)
 // - หิ้วห่อสมบัติ = ลงจากไม้กวาด / พาหนะเอง
@@ -19,7 +17,9 @@
   const INV = "/Game/Animation/Human/Hu_BM_Inv_MapHelp_";
   const BOOK = { take: `${INV}Equip_anm.Hu_BM_Inv_MapHelp_Equip_anm`, hold: `${INV}Idle_anm.Hu_BM_Inv_MapHelp_Idle_anm`, put: `${INV}Release_02_anm.Hu_BM_Inv_MapHelp_Release_02_anm` };
   const TAKE_MS = 900, PUT_MS = 800;
-  const STEP_CM = 250, STEPS = 10, HIDDEN_A = 0.5, DEMO_MS = 5000, SUB = 4, PATH_MS = 250, TURNS = [0, 25, -25, 50, -50, 75, -75, 100, -100];
+  // รอยเท้า: ระยะก้าว / เยื้องซ้ายขวา (ซม.) · จำนวนก้าวที่เดินนำ (~25 ม.) · เวลาต่อก้าว · อายุ / เวลาจาง (มิลลิวินาที)
+  const STRIDE = 68, SIDE = 10, LEAD = 37, LAY_MS = 160, LAY_FAST_MS = 55, LIFE_MS = 9000, NEAR_LAY_MS = 200, NEAR_LIFE_MS = 2200, FADE_MS = 1200, HOLD_MS = 1200, PASS_CM = 120, LOST_CM = 900;
+  const STEP_CM = 250, HIDDEN_A = 0.5, DEMO_MS = 5000, TURNS = [0, 25, -25, 50, -50, 75, -75, 100, -100];
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (label, e) => console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e);
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label, e); return undefined; } };
@@ -60,7 +60,7 @@
   const mounts = () => [typeof Broom !== "undefined" ? Broom : null, typeof FlyingMount !== "undefined" ? FlyingMount : null, typeof GroundMount !== "undefined" ? GroundMount : null].filter((M) => { try { return !!(M && M.isMounted()); } catch { return false; } });
   const onV = safe("key v", () => { if (hunt && hunt.phase === "hunt" && !uiBusy()) toServer("pktr:compass", { riding: mounts().length > 0 }); });
 
-  // ---------------- ท่าเปิดหนังสือ: หยิบ → ถือ → เก็บ · ออกเดิน = เลิกท่า (เส้นยังอยู่) ----------------
+  // ---------------- ท่าเปิดหนังสือ: หยิบ → ถือ → เก็บ · ออกเดิน = เลิกท่า (รอยเท้ายังอยู่) ----------------
   let clip = null; // { from, timers }
   const play = (c, o) => { try { return LocalPlayer.playClip(c, o) !== false; } catch { return false; } };
   function clipStop() {
@@ -80,44 +80,9 @@
     ] };
   }
 
-  // ---------------- Charmed Compass ของเกม ----------------
-  // เกมพาไปได้เฉพาะหมุดบนแผนที่: วางหมุดชั่วคราวเฉพาะตอนนำทาง แล้วเอาออก
-  const GUIDE_KEY = "pktr:guide", GUIDE_PATH_MS = 10000, GUIDE_WAIT_MS = 3000;
-  let guide = null; // { t, ms, goal, active, done }
-  function guideStop() {
-    if (!guide) return;
-    guide = null;
-    try { Blips.stopGuide(); } catch { /* จบไปแล้ว */ }
-    try { if (Blips.route() === GUIDE_KEY) Blips.clearRoute(); } catch { /* ไม่เป็นไร */ }
-    try { Blips.remove(GUIDE_KEY); } catch { /* ไม่เป็นไร */ }
-  }
-  /** คืน "" = สั่งแล้ว · "old" = เกมไม่มีคำสั่งนี้ · "refused" = เกมไม่รับ */
-  function guideStart(goal, ms, done) {
-    guideStop();
-    if (typeof Blips === "undefined" || !Blips || typeof Blips.startGuide !== "function") return "old";
-    guide = { t: Date.now(), ms, goal, active: 0, done: done || null };
-    let ok = false;
-    try { ok = Blips.setMarker(GUIDE_KEY, goal.x, goal.y, goal.z, undefined, "Treasure", false, false) !== false && Blips.setRoute(GUIDE_KEY, "Treasure") === true && Blips.startGuide({ duration: Math.max(1, Math.round(ms / 1000)) }) === true; }
-    catch (e) { ok = false; warn("charmed compass", e); }
-    if (!ok) { guideStop(); return "refused"; }
-    return "";
-  }
-  function guideTick() {
-    if (!guide) return;
-    const t = Date.now(), G = guide; let on2 = false;
-    try { on2 = Blips.isGuideActive() === true; } catch { on2 = false; }
-    if (on2 && !G.active) { G.active = t; if (G.done) G.done("ok", (t - G.t) / 1000); }
-    const at = myPos(), here = at && G.goal.r > 0 && Math.hypot(at.x - G.goal.x, at.y - G.goal.y) <= G.goal.r;
-    const over = G.active ? !on2 || t - G.active > G.ms + 1500 : t - G.t > GUIDE_PATH_MS + 1000;
-    if (!over && !here) return;
-    if (!G.active && G.done) G.done("nopath", 0);
-    guideStop();
-  }
-  /** เส้นของเกมขึ้นแล้ว หรือกำลังรอเกมหาทาง = ยังไม่ต้องวาดเอง */
-  const guideCovers = () => !!guide && (guide.active > 0 || Date.now() - guide.t < GUIDE_WAIT_MS);
-
-  // ---------------- เส้นแสงทอง (วาดเอง: สำรอง + ละอองตอนใกล้หีบ) ----------------
-  let trail = null; // { start, until, yaw, nodes: [{ x, y, z, a }], goal: [...], pathAt }
+  // ---------------- รอยเท้านำทาง ----------------
+  // trail = { start, until, prints, walk } · prints = รอยที่เหยียบแล้ว (อยู่กับที่ในโลก) · walk = คนเดินล่องหนที่เดินนำหน้าผู้เล่น
+  let trail = null;
   function project(p) {
     try {
       if (typeof Camera.worldToScreen === "function") { const f = Camera.worldToScreen(p); if (f === null) return null; if (f && Number.isFinite(f.x)) return { x: f.x, y: f.y }; }
@@ -141,74 +106,146 @@
     const z = g && g.location ? g.location.z : n.z;
     return ray({ x: n.x, y: n.y, z: n.z + 110 }, { x, y, z: z + 110 }) ? null : { x, y, z };
   }
-  /** ทางไปหาหีบ: ชี้ตามทิศ · เจอกำแพง = เบี่ยงข้างทีละนิดแล้ววกกลับ · ตันทุกทาง = ชี้ตรง */
-  function findPath(at, goal, cam) {
-    const out = [{ x: at.x, y: at.y, z: at.z - 95, a: 1 }];
-    let side = 0;
-    for (let i = 0; i < STEPS; i++) {
-      const n = out[out.length - 1]; let next = null;
-      try {
-        for (const turn of TURNS) {
-          const d = side ? Math.abs(turn) * side * (turn < 0 ? -1 : 1) : turn; // เลี้ยวข้างเดิมก่อน กันส่ายไปมา
-          next = stepTo(n, goal + (d * Math.PI) / 180);
-          if (next) { side = Math.sign(d); break; }
-        }
-      } catch { next = null; }
-      if (!next) next = { x: n.x + Math.cos(goal) * STEP_CM, y: n.y + Math.sin(goal) * STEP_CM, z: n.z };
-      next.a = 1;
-      if (cam) { try { const p = { x: next.x, y: next.y, z: next.z + 90 }, h = ray(cam, p); if (h && Number.isFinite(h.distance) && h.distance < Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) - 60) next.a = HIDDEN_A; } catch { /* ถือว่าเห็น */ } }
-      out.push(next);
+  const isPt = (q) => !!q && [q.x, q.y, q.z].every(Number.isFinite);
+  const flat = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  /** ทางเดินจริงของเกม จากตัวเราไปจุดนี้ (คำสั่งทดสอบของ ArcaneMP อาจไม่มีหรือเปลี่ยนได้) · คืนจุดทุก ~1 ม. หรือ null */
+  function gameRoute(at, to) {
+    let r = null;
+    try { if (typeof LocalPlayer._navPath !== "function") return null; r = LocalPlayer._navPath(to.x, to.y, to.z); } catch { return null; }
+    if (!r || typeof r !== "object" || r.partial === true || r.isPartial === true || r.valid === false) return null;
+    const raw = Array.isArray(r) ? r : Object.values(r).find((v) => Array.isArray(v) && v.length > 1 && isPt(v[0]));
+    if (!raw || raw.length < 2 || !raw.every(isPt) || flat(raw[0], at) > 400) return null;
+    const out = [];
+    for (let i = 1; i < raw.length && out.length < 60; i++) {
+      const a = raw[i - 1], b = raw[i], n = Math.max(1, Math.ceil(flat(a, b) / 100));
+      for (let k = 1; k <= n && out.length < 60; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, z: a.z + ((b.z - a.z) * k) / n });
     }
     return out;
   }
-  function trailStop() { if (!trail) return; const demo = trail.demo; trail = null; if (!demo) nav = nav ? { ...nav, mode: "off" } : null; emit("tr:trail", { off: true }); }
-  /** เอฟเฟกต์ของเกม: ส่งจุดให้เซิร์ฟวาง · ส่งใหม่เมื่อเดินไปไกล หรือเข้าใกล้หีบ */
-  function gamePath(at, pts) {
-    const t = Date.now(), s = trail.sent;
-    if (s && (t - s.t < 1500 || (s.mode === nav.mode && Math.hypot(at.x - s.x, at.y - s.y) < 800))) return;
-    trail.sent = { t, x: at.x, y: at.y, mode: nav.mode };
-    toServer("pktr:path", { pts: pts().map((q) => q.map(Math.round)) });
+  const bearing = (nav, from) => (trail.goal && !trail.demo ? Math.atan2(trail.goal.y - from.y, trail.goal.x - from.x) : (nav.b * Math.PI) / 180);
+  /** จุดถัดไปที่คนเดินนำจะไป: ทางเดินของเกมก่อน · ไม่มี = ชี้ตามทิศ เจอกำแพงเบี่ยงข้างทีละนิด · ตันทุกทาง = ตรงไป */
+  function nextNode(w, nav, at, t) {
+    if (!w.way.length && t >= w.wayAt) {
+      w.wayAt = t + 1000;
+      const yaw = bearing(nav, at), far = { x: at.x + Math.cos(yaw) * 4000, y: at.y + Math.sin(yaw) * 4000, z: at.z };
+      try { const g = ray({ ...far, z: at.z + 1500 }, { ...far, z: at.z - 3000 }); if (g && g.location) far.z = g.location.z; } catch { /* ใช้ระดับเดิม */ }
+      const route = (trail.goal && !trail.demo && flat(trail.goal, at) < 15000 ? gameRoute(at, trail.goal) : null) || gameRoute(at, far);
+      if (route) {
+        let best = 0; route.forEach((q, i) => { if (flat(q, w) < flat(route[best], w)) best = i; });
+        if (flat(route[best], w) < 300) { w.way = route.slice(best + 1); trail.route = true; }
+      }
+    }
+    if (w.way.length) return w.way.shift();
+    const yaw = bearing(nav, w);
+    try {
+      for (const turn of TURNS) {
+        const d = w.side ? Math.abs(turn) * w.side * (turn < 0 ? -1 : 1) : turn; // เลี้ยวข้างเดิมก่อน กันส่ายไปมา
+        const n = stepTo(w, yaw + (d * Math.PI) / 180);
+        if (n) { w.side = Math.sign(d); return n; }
+      }
+    } catch { /* ตรวจกำแพงไม่ได้ */ }
+    return { x: w.x + Math.cos(yaw) * STEP_CM, y: w.y + Math.sin(yaw) * STEP_CM, z: w.z };
   }
+  /** เริ่มเดินใหม่จากตัวผู้เล่น · รอยชุดเก่าค่อย ๆ จาง */
+  function walkStart(nav, at, t) {
+    for (const p of trail.prints) p.die = Math.min(p.die, t + FADE_MS);
+    const near = nav.mode === "spin"; let yaw = 0;
+    if (near) { try { yaw = ((Number(Camera.capture().rotation.yaw) || 0) * Math.PI) / 180; } catch { yaw = 0; } } else yaw = bearing(nav, at);
+    const lead = near ? 300 : Math.max(160, Math.min(1500, trail.speed * 0.8)); // วิ่ง / ขี่เร็ว = เริ่มไกลขึ้น จะได้ทันเห็น
+    let z = at.z - 95;
+    try { const g = ray({ x: at.x, y: at.y, z: at.z }, { x: at.x, y: at.y, z: at.z - 20000 }); if (g && g.location) z = g.location.z; } catch { /* ใช้ระดับเท้า */ }
+    trail.walk = { near, x: at.x + Math.cos(yaw) * lead, y: at.y + Math.sin(yaw) * lead, z, yaw, side: 0, to: null, way: [], wayAt: 0, run: ++trail.runs, n: 0, passed: 0, next: t, full: 0 };
+  }
+  /** เหยียบ 1 รอย: วางตามความเอียงของพื้น */
+  function stamp(t, life, gain) {
+    const w = trail.walk, right = w.n % 2 === 0, k = right ? SIDE : -SIDE, c = Math.cos(w.yaw), s = Math.sin(w.yaw);
+    const p = { x: w.x - s * k, y: w.y + c * k, z: w.z, c, s, sf: 0, sr: 0, right, born: t, die: t + life, gain, see: 1, run: w.run, i: w.n };
+    try {
+      const h = ray({ x: p.x, y: p.y, z: w.z + 150 }, { x: p.x, y: p.y, z: w.z - 400 });
+      if (h && h.location && !h.startPenetrating) {
+        p.z = w.z = h.location.z;
+        const n = h.normal; if (isPt(n) && n.z > 0.5) { p.sf = -(n.x * c + n.y * s) / n.z; p.sr = -(-n.x * s + n.y * c) / n.z; }
+      }
+    } catch { /* ใช้ระดับเดิม */ }
+    p.z += 2;
+    trail.prints.push(p);
+  }
+  /** เดินหน้า 1 ก้าว · คืน false = หยุดยืน (ถึงแถวหีบแล้ว) */
+  function stride(nav, at, t) {
+    const w = trail.walk;
+    if (w.near) { // ใกล้หีบ: เดินวนไปมา ไม่บอกทิศ
+      w.yaw += (Math.floor(w.n / 17) % 2 ? -0.37 : 0.37); // 17 ก้าว = ครบวง แล้วสลับข้าง (เลขแปดตรงหน้า)
+      try { if (ray({ x: w.x, y: w.y, z: w.z + 90 }, { x: w.x + Math.cos(w.yaw) * STRIDE, y: w.y + Math.sin(w.yaw) * STRIDE, z: w.z + 90 })) { w.yaw += Math.PI / 2; w.n++; return true; } } catch { /* เดินต่อ */ }
+      w.x += Math.cos(w.yaw) * STRIDE; w.y += Math.sin(w.yaw) * STRIDE;
+      stamp(t, NEAR_LIFE_MS, 1); w.n++; return true;
+    }
+    if (trail.goal && !trail.demo && flat(trail.goal, w) < 200) return false;
+    for (let left = STRIDE, guard = 0; left > 0.5 && guard < 8; guard++) {
+      if (!w.to) w.to = nextNode(w, nav, at, t);
+      const d = flat(w.to, w), m = Math.min(d, left), dir = Math.atan2(w.to.y - w.y, w.to.x - w.x);
+      if (d > 1) {
+        w.yaw += Math.atan2(Math.sin(dir - w.yaw), Math.cos(dir - w.yaw)) * 0.5;
+        w.z += ((w.to.z - w.z) * m) / d; w.x += Math.cos(dir) * m; w.y += Math.sin(dir) * m; left -= m;
+      }
+      if (d - m < 1) w.to = null;
+    }
+    const rare = !trail.demo && hunt && hunt.type === "rare";
+    if (!rare || w.n % 9 < 5) stamp(t, LIFE_MS, rare ? 0.55 : 1); // หายาก: จางและขาดเป็นช่วง
+    w.n++;
+    return true;
+  }
+  function walkTick(nav, at, t) {
+    const near = nav.mode === "spin"; let w = trail.walk;
+    if (!w || w.near !== near) { walkStart(nav, at, t); w = trail.walk; }
+    // เดินผ่านรอยไหนแล้ว รอยนั้นกับรอยก่อนหน้าจางหายไล่หลัง
+    let closest = flat(w, at);
+    for (const p of trail.prints) { if (p.run !== w.run) continue; const d = flat(p, at); closest = Math.min(closest, d); if (!near && d < PASS_CM) w.passed = Math.max(w.passed, p.i); }
+    if (!near) for (const p of trail.prints) if (p.run === w.run && p.i < w.passed) p.die = Math.min(p.die, t + FADE_MS);
+    if (closest > (near ? 500 : LOST_CM) || (w.full && t - w.full > HOLD_MS)) { walkStart(nav, at, t); w = trail.walk; }
+    for (let guard = 0; t >= w.next && guard < 12; guard++) {
+      if (!near && w.n - w.passed >= LEAD) { w.next = t; if (!w.full) w.full = t; break; }
+      if (!stride(nav, at, Math.min(t, w.next))) { w.next = t; if (!w.full) w.full = t; break; }
+      w.full = 0;
+      w.next += near ? NEAR_LAY_MS : w.n - w.passed < 6 ? LAY_FAST_MS : LAY_MS;
+    }
+  }
+  const newTrail = (ms, more) => { const t = Date.now(); return { start: t, until: t + ms, prints: [], walk: null, runs: 0, look: 0, speed: 0, was: null, goal: null, route: false, stat: null, ...more }; };
+  function trailStop() { if (!trail) return; const demo = trail.demo; trail = null; if (!demo) nav = nav ? { ...nav, mode: "off" } : null; emit("tr:steps", { off: true }); }
   const navNow = () => nav;
   function trailTick() {
     if (!trail) return;
-    const t = Date.now();
-    const nav = trail.demo || navNow();
+    const t = Date.now(), nav = trail.demo || navNow();
     if (t >= trail.until || (!trail.demo && (!hunt || hunt.phase !== "hunt"))) return trailStop();
     if (nav && nav.mode === "area") return trailStop();
-    if (nav && nav.mode === "point" && guideCovers()) { if (trail.shown) { trail.shown = false; emit("tr:trail", { off: true }); } return; }
-    trail.shown = true;
     const at = myPos(); if (!at || !nav || (nav.mode !== "point" && nav.mode !== "spin")) return;
-    const age = (t - trail.start) / 1000, fade = Math.min(1, age / 0.4, (trail.until - t) / 900);
+    if (trail.was && t > trail.was.t) trail.speed += (Math.min(6000, (flat(at, trail.was) * 1000) / (t - trail.was.t)) - trail.speed) * 0.2;
+    trail.was = { x: at.x, y: at.y, t };
+    walkTick(nav, at, t);
+    trail.prints = trail.prints.filter((p) => t < p.die);
     let cam = null; try { cam = Camera.capture().position; } catch { cam = null; }
-    const size = (p) => { const d = cam ? Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) : 600; return Math.round(Math.max(0.15, Math.min(1.6, 500 / Math.max(120, d))) * 100) / 100; };
-    const pt = (p) => { const s = project(p); return s && s.x > -0.5 && s.x < 1.5 && s.y > -0.5 && s.y < 1.5 ? [Math.round(s.x * 1e4) / 1e4, Math.round(s.y * 1e4) / 1e4, size(p)] : null; };
-    const pts = [];
-    if (trail.game && nav.mode === "spin") gamePath(at, () => [0, 1, 2, 3, 4, 5].map((i) => [at.x + Math.cos(i * 1.05) * 260, at.y + Math.sin(i * 1.05) * 260, at.z]));
-    if (nav.mode === "spin") {
-      // ใกล้หีบ: ละอองทองวนรอบตัว ไม่บอกทิศ
-      for (let i = 0; i < 26; i++) { const a = i * 2.4 + age * (0.5 + (i % 3) * 0.25), d = 90 + ((i * 53) % 260); pts.push(pt({ x: at.x + Math.cos(a) * d, y: at.y + Math.sin(a) * d, z: at.z - 60 + ((i * 37) % 170) + Math.sin(age * 2 + i) * 15 })); }
-      emit("tr:trail", { dust: true, a: fade, pts });
-      return;
+    // กำแพงบังไหม: ตรวจครั้งละไม่กี่รอย วนไปเรื่อย ๆ
+    const L = trail.prints;
+    if (cam) for (let i = 0; i < Math.min(4, L.length); i++) {
+      const p = L[trail.look++ % L.length], q = { x: p.x, y: p.y, z: p.z + 15 };
+      try { const h = ray(cam, q); p.see = h && Number.isFinite(h.distance) && h.distance < Math.hypot(q.x - cam.x, q.y - cam.y, q.z - cam.z) - 60 ? HIDDEN_A : 1; } catch { p.see = 1; }
     }
-    const goal = (nav.b * Math.PI) / 180;
-    if (trail.game) gamePath(at, () => findPath(at, goal, null).slice(1).map((n) => [n.x, n.y, n.z + 95]));
-    if (trail.yaw === null) trail.yaw = goal;
-    trail.yaw += Math.atan2(Math.sin(goal - trail.yaw), Math.cos(goal - trail.yaw)) * 0.12; // เส้นเลี้ยวนุ่ม ๆ
-    if (t - trail.pathAt >= PATH_MS) { trail.pathAt = t; trail.goal = findPath(at, trail.yaw, cam); if (!trail.nodes) trail.nodes = trail.goal.map((n) => ({ ...n })); }
-    trail.nodes.forEach((n, i) => { const g = i ? trail.goal[i] : { x: at.x, y: at.y, z: at.z - 95, a: 1 }, k = i ? 0.18 : 1; for (const f of ["x", "y", "z", "a"]) n[f] += (g[f] - n[f]) * k; });
-    const N = trail.nodes, last = N.length - 1, reach = Math.min(last, 0.8 + age * 8);
-    // เส้นโค้งผ่านทุกจุด (Catmull-Rom) + พลิ้วซ้ายขวาขึ้นลง
-    const cr = (a, b, c, d, k) => 0.5 * (2 * b + (c - a) * k + (2 * a - 5 * b + 4 * c - d) * k * k + (3 * b - a - 3 * c + d) * k * k * k);
-    for (let u = 0; u <= reach + 1e-6; u += 1 / SUB) {
-      const i = Math.min(last - 1, Math.floor(u)), k = u - i, q = [N[Math.max(0, i - 1)], N[i], N[i + 1], N[Math.min(last, i + 2)]], v = (f) => cr(q[0][f], q[1][f], q[2][f], q[3][f], k);
-      const grow = Math.min(1, u / 1.6), dx = q[2].x - q[1].x, dy = q[2].y - q[1].y, len = Math.hypot(dx, dy) || 1, side = Math.sin(u * 0.95 - age * 2.6) * 26 * grow;
-      const s = pt({ x: v("x") - (dy / len) * side, y: v("y") + (dx / len) * side, z: v("z") + 95 + Math.sin(u * 1.3 - age * 2.1) * 20 * grow });
-      if (s) s.push(Math.round((q[1].a + (q[2].a - q[1].a) * k) * 100) / 100);
-      pts.push(s);
+    const end = Math.min(1, (trail.until - t) / 900), r4 = (v) => Math.round(v * 1e4) / 1e4, r2 = (v) => Math.round(v * 100) / 100;
+    const inView = (s) => !!s && s.x > -0.1 && s.x < 1.1 && s.y > -0.1 && s.y < 1.1, out = [];
+    // กรอบตัวละครเราบนจอ: รอยที่อยู่ข้างหลังตัว (มองจากกล้อง) วาดจาง ๆ ไม่ให้ดูเหมือนแปะบนตัว
+    const feet = project({ x: at.x, y: at.y, z: at.z - 95 }), head = project({ x: at.x, y: at.y, z: at.z + 70 }), me = cam ? Math.hypot(at.x - cam.x, at.y - cam.y) : 0;
+    const half = feet && head ? Math.abs(feet.y - head.y) * 0.05 : 0; // จอกว้าง 16:9 → กว้างราว 1/5 ของความสูงตัว
+    let seen = 0;
+    for (const p of L) {
+      const s = project(p); if (!inView(s)) continue;
+      const d = cam ? Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) : 600, big = 1 + Math.min(0.6, Math.max(0, (d - 800) / 2000)); // ไกล = ใหญ่ขึ้นเล็กน้อย จะได้ยังมองเห็น
+      const F = 30 * big * (1.2 + Math.min(0.6, d / 2500)), R = 15 * big, f = project({ x: p.x + p.c * F, y: p.y + p.s * F, z: p.z + p.sf * F }), r = project({ x: p.x - p.s * R, y: p.y + p.c * R, z: p.z + p.sr * R });
+      if (!f || !r) continue;
+      const a = Math.min(1, (t - p.born) / 250, (p.die - t) / FADE_MS) * p.gain * p.see * end * (half && s.y > head.y && s.y < feet.y && Math.abs(s.x - head.x) < half && Math.hypot(p.x - cam.x, p.y - cam.y) > me ? 0.4 : 1);
+      seen++;
+      if (a > 0.01) out.push([r4(s.x), r4(s.y), r4(f.x - s.x), r4(f.y - s.y), r4(r.x - s.x), r4(r.y - s.y), r2(a), r2(Math.exp((p.born - t) / 330)), p.right ? 1 : 0]);
     }
-    trail.stat = { all: pts.length, seen: pts.filter((q) => q && q[0] >= 0 && q[0] <= 1 && q[1] >= 0 && q[1] <= 1).length, dim: pts.filter((q) => q && q[3] < 0.9).length };
-    emit("tr:trail", { a: fade, pts });
+    trail.stat = { all: L.length, seen, dim: L.filter((p) => p.see < 1).length, route: trail.route };
+    emit("tr:steps", { c: trail.color || "", p: out });
   }
 
   // ---------------- หีบ / ห่อบนพื้น + ปุ่ม F ----------------
@@ -245,16 +282,14 @@
     hunt = d.hunt || null; carry = d.carry || null;
     if (!hunt || !was) nav = null;
     lockKey(!!hunt);
-    if (!hunt || hunt.phase !== "hunt") { trailStop(); clipStop(); guideStop(); }
+    if (!hunt || hunt.phase !== "hunt") { trailStop(); clipStop(); }
     emit("tr:state", { hunt, carry });
   });
   on("pktr:nav", (raw) => { nav = parse(raw); emit("tr:nav", { mode: nav.mode, far: nav.far || "", close: !!nav.close }); });
   on("pktr:compass", (raw) => {
-    const d = parse(raw), ms = Number(d.ms) || 0, t = Date.now();
-    guideStop();
+    const d = parse(raw), ms = Number(d.ms) || 0;
     if (ms <= 0) { trailStop(); clipStop(); emit("tr:compass", { ms: 0 }); return; }
-    trail = { start: t, until: t + ms, yaw: null, nodes: null, goal: null, pathAt: 0, game: d.game === true, sent: null };
-    if (d.goal && [d.goal.x, d.goal.y, d.goal.z].every(Number.isFinite)) guideStart(d.goal, ms);
+    trail = newTrail(ms, { color: d.c, goal: d.goal && [d.goal.x, d.goal.y].every(Number.isFinite) ? { x: d.goal.x, y: d.goal.y, z: Number(d.goal.z) || 0 } : null });
     emit("tr:compass", { ms });
     if (d.book) clipStart(ms);
   });
@@ -265,7 +300,8 @@
   on("pktr:bite", () => emit("tr:bite", {}));
   on("pktr:poison", (raw) => emit("tr:poison", parse(raw)));
   on("pktr:watch", (raw) => {
-    watchUntil = Date.now() + (Number(parse(raw).ms) || 0);
+    const W = parse(raw);
+    watchUntil = Date.now() + (Number(W.ms) || 0);
     // เช็กของที่เข็มทิศใช้ แล้วบอกเซิร์ฟ (ขึ้นในแชท)
     const at = myPos(), was = keyLocked;
     if (!was) { lockKey(true); lockKey(false); }
@@ -276,24 +312,18 @@
     }
     const played = play(BOOK.hold, { loop: true });
     if (played && !clip) setTimeout(() => { if (!clip) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } } }, 2000);
-    // ลองแสดงเส้นตรงหน้ากล้อง (ถ้ากำลังใช้เข็มทิศอยู่ ใช้เส้นนั้นเลย) แล้วรายงานว่าอยู่บนจอกี่จุด
+    // ลองแสดงรอยเท้าตรงหน้ากล้อง (ถ้ากำลังใช้เข็มทิศอยู่ ใช้รอยนั้นเลย) แล้วรายงานว่าอยู่บนจอกี่รอย
     if (!trail) {
       let b = 0; try { b = Camera.capture().rotation.yaw; } catch { b = 0; }
-      const t = Date.now();
-      trail = { start: t, until: t + DEMO_MS, yaw: null, nodes: null, goal: null, pathAt: 0, game: false, sent: null, demo: { mode: "point", b: Number(b) || 0 } };
-      if (at && !guide) {
-        const tell = (g, sec) => toServer("pktr:report", { guide: g, sec }), r = ((Number(b) || 0) * Math.PI) / 180;
-        const bad = guideStart({ x: at.x + Math.cos(r) * 6000, y: at.y + Math.sin(r) * 6000, z: at.z, r: 0 }, 8000, tell);
-        if (bad) tell(bad, 0);
-      }
+      trail = newTrail(DEMO_MS, { color: W.c, demo: { mode: "point", b: Number(b) || 0 } });
     }
-    setTimeout(safe("report", () => toServer("pktr:report", { key: keyOk === true, clip: played, screen, ground, line: { ...((trail && trail.stat) || { all: 0, seen: 0, dim: 0 }), page: view !== null && ready } })), 2000);
+    setTimeout(safe("report", () => toServer("pktr:report", { key: keyOk === true, clip: played, screen, ground, line: { ...((trail && trail.stat) || { all: 0, seen: 0, dim: 0, route: false }), page: view !== null && ready } })), 2000);
   });
   on("portkey:uiOpen", (v) => { otherUi = !!v && v !== "false"; otherUiAt = Date.now(); });
   on("resourceStop", (name) => {
     if (name !== RES) return;
     hunt = null; carry = null; drops = [];
-    lockKey(false); trailStop(); clipStop(); guideStop();
+    lockKey(false); trailStop(); clipStop();
     try { Key.unbind("f", "down", onF); Key.unbind("v", "down", onV); } catch { /* ไม่เป็นไร */ }
     if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
   });
@@ -305,11 +335,11 @@
   });
 
   setTimeout(safe("start", () => {
+    try { Blips.remove("pktr:guide"); } catch { /* หมุดค้างจาก v1.5 (restart กลางเกม) ไม่มีก็ไม่เป็นไร */ }
     ensureView();
     try { Key.bind("f", "down", onF); } catch { try { Key.bind("f", onF); } catch (e) { warn("bind f", e); } }
     try { Key.bind("v", "down", onV); } catch { try { Key.bind("v", onV); } catch (e) { warn("bind v", e); } }
     setInterval(safe("trail", trailTick), 33);
-    setInterval(safe("guide", guideTick), 200);
     setInterval(safe("scan", scan), 100);
     setInterval(safe("walk", () => { const p = clip && myPos(); if (p && Math.hypot(p.x - clip.from.x, p.y - clip.from.y) > 40) clipStop(); }), 100);
     setInterval(safe("mounts", offMounts), 500);
