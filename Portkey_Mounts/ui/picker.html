@@ -50,7 +50,7 @@
   </div>
   <script>
     const FALLBACK = { broom: "img/UI_T_Empty_Broom.webp", animal: "img/UI_T_Empty_FlyingMount.webp" };
-    const SRC = { bag: "กระเป๋า", game: "คลังเกม" };
+    const SRC = { bag: "กระเป๋า", game: "คลังเกม", use: "ไอเทมในกระเป๋า" };
     let D = { broom: [], animal: [], fav: [] }, tab = "broom", hoverTimer = null;
     // v1.2.1 ส่งเป็นข้อความ JSON (เกมรับแค่ข้อความ: ส่งเป็น object แล้วพัง ปุ่มแท็บเลยกดไม่ติด)
     const send = (ev, d) => { try { if (typeof callEvent === "function") callEvent(ev, d == null ? null : JSON.stringify(d)); } catch (e) { console.warn("callEvent " + ev, e); } };

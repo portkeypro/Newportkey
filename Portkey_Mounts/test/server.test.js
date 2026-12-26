@@ -13,7 +13,9 @@ const RES_DIR = path.join(__dirname, "..");
 const SRC = fs.readFileSync(path.join(RES_DIR, "server", "main.js"), "utf8");
 
 function makeBag() {
-  const catalog = {}, menus = {}, effects = {}, cats = [], items = {};
+  const catalog = {}, menus = {}, effects = {}, cats = [], ext = {};
+  // items[playerId][itemId] = จำนวน · เรียก items() = รายการไอเทมทั้งหมดแบบ api จริงของกระเป๋า
+  const items = () => [...Object.entries(catalog).map(([id, d]) => ({ id, label: d.label })), ...Object.entries(ext).map(([id, d]) => ({ id, label: d.label, image: d.image || "" }))];
   return {
     catalog, menus, effects, cats, items,
     ensureCategory: (c) => { cats.push(c); return true; },
@@ -21,6 +23,9 @@ function makeBag() {
     registerItemMenu: (id, m) => { menus[id] = m; }, unregisterItemMenu: (id) => { delete menus[id]; },
     registerEffect: (d) => { effects[d.type] = d; }, unregisterEffect: (t) => { delete effects[t]; },
     count: (p, id) => (items[p.id] && items[p.id][id]) || 0,
+    // v1.3.0 ไอเทมของระบบอื่น: ext[id] = { label, image, gives } · use() หักของ แล้วให้ไม้กวาดในคลังเกม
+    ext, useLog: [],
+    use(p, id) { this.useLog.push(id); const n = this.count(p, id); if (n <= 0) return false; items[p.id][id] = n - 1; const g = this.ext[id] && this.ext[id].gives; if (g) p.inv[g] = 1; return true; },
   };
 }
 
@@ -91,7 +96,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.2\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.3\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -212,15 +217,16 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.2.1 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.3.0 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
     "[mounts] Mounts in game inventory: none",
+    "[mounts] Broom items from other resources in bag: none",
     "[mounts] Hotkeys: Tab+2 animal = mount_graphorn · Tab+3 broom = none",
     '[mounts] No-ride zones: 1 · you are INSIDE "Castle" (riding blocked)',
   ]);
   eq(w.sent(p, "pkmount:check"), [{}]);
   w.clientHandlers["pkmount:state"](p, JSON.stringify({ broom: false, fly: true, ground: false, canMount: true, wheel: false }));
-  assert.strictEqual(p.chat[5], "[mounts] Client: broom no · flying mount yes · ground mount no · can mount here yes · tool wheel OFF");
+  assert.strictEqual(p.chat[6], "[mounts] Client: broom no · flying mount yes · ground mount no · can mount here yes · tool wheel OFF");
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   w.runTimeouts();
   assert.strictEqual(p.chat[p.chat.length - 1], "[mounts] Client: no answer (Portkey_Mounts client script not running?)");
@@ -403,6 +409,60 @@ test("หน้าเลือก: ⭐ โปรด ต่อตัวละค�
   w.clientHandlers["pkmount:fav"](p, JSON.stringify({ itemId: "mount_graphorn", on: false }));
   w.fire("resourceStop", "Portkey_Mounts");
   eq(JSON.parse(fs.readFileSync(quickFile(w), "utf8")).fav, { acc1: ["game:BroomEmberDash"] });
+});
+
+test("v1.3.0 ไอเทมไม้กวาดของระบบอื่น (broom_standard) ขึ้นในหน้าเลือก + ช่อง Tab+3 พร้อมรูปจากกระเป๋า", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.ext.broom_standard = { label: "มาตรฐาน", image: "img/broom.png", gives: "BroomFlyingClass1" };
+  w.bagApi.ext.apple = { label: "แอปเปิล" };
+  w.bagApi.ext.broom_none = { label: "หมดแล้ว" };
+  w.bagApi.items[1].broom_standard = 1; w.bagApi.items[1].apple = 3;
+  w.clientHandlers["pkmount:pickerOpen"](p);
+  const d = w.sent(p, "pkmount:picker").pop();
+  eq(d.broom.map((e) => [e.itemId, e.src, e.name, e.img]), [["use:broom_standard", "use", "มาตรฐาน", "fw://resources/Portkey_Bag/ui/img/broom.png"]]);
+  eq(d.animal, []);
+  w.clientHandlers["pkmount:slots"](p);
+  assert.strictEqual(w.sent(p, "pkmount:slots").pop().broom.itemId, "use:broom_standard");
+});
+test("v1.3.0 เลือกไอเทมไม้กวาดของระบบอื่น = ใช้ไอเทม แล้วขึ้นไม้กวาดใหม่ในคลังเกม · จำรุ่นไว้", async () => {
+  const w = makeWorld(), p = w.player(1, { BroomEmberDash: 1 });
+  w.bagApi.ext.broom_standard = { label: "มาตรฐาน", gives: "BroomFlyingClass1" };
+  w.bagApi.items[1].broom_standard = 1;
+  w.clientHandlers["pkmount:pick"](p, JSON.stringify({ itemId: "use:broom_standard" }));
+  eq(w.bagApi.useLog, ["broom_standard"]);
+  eq(w.sent(p, "pkmount:ride"), [], "รอเกมให้ไม้กวาดก่อน");
+  w.runTimeouts(); await w.flush();
+  eq(w.sent(p, "pkmount:ride"), [{ id: "BroomFlyingClass1", kind: "broom", name: w.sent(p, "pkmount:ride")[0].name, keep: true }]);
+  eq(p.invLog, [], "ไม่ให้ / ยึดของในคลังเกมเอง");
+  w.fire("resourceStop", "Portkey_Mounts");
+  const q = JSON.parse(fs.readFileSync(quickFile(w), "utf8"));
+  eq(q.useGame, { broom_standard: "BroomFlyingClass1" });
+  eq(q.last, { acc1: { broom: "use:broom_standard" } });
+});
+test("v1.3.0 ใช้ไอเทมไม่สำเร็จ = ไม่สั่งขี่ · ใช้แล้วไม่มีไม้กวาดในคลังเกม = แจ้ง + log", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.ext.broom_x = { label: "ไม้กวาดลึกลับ" };   // ไม่ให้ไม้กวาด
+  w.bagApi.items[1].broom_x = 1;
+  w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" }));
+  w.runTimeouts(); await w.flush();
+  eq(w.sent(p, "pkmount:ride"), []);
+  assert.ok(w.notes.some((n) => /ไม่พบไม้กวาดในคลังเกม/.test(n.msg)), JSON.stringify(w.notes));
+  assert.ok(w.warns.some((x) => /used broom_x but no game broom/.test(x)), w.warns.join("\n"));
+  const w2 = makeWorld(), p2 = w2.player(1);
+  w2.bagApi.ext.broom_y = { label: "y", gives: "BroomHouse" }; w2.bagApi.items[1].broom_y = 1;
+  w2.bagApi.use = () => false;
+  w2.clientHandlers["pkmount:pick"](p2, JSON.stringify({ itemId: "use:broom_y" }));
+  w2.runTimeouts(); await w2.flush();
+  eq(w2.sent(p2, "pkmount:ride"), []);
+});
+test("v1.3.0 กระเป๋าเก่า (ไม่มี use) = ไม่แสดงไอเทมของระบบอื่น · /checkmount บอกให้อัปเดต", async () => {
+  const w = makeWorld(), p = w.player(1);
+  w.bagApi.ext.broom_standard = { label: "มาตรฐาน" }; w.bagApi.items[1].broom_standard = 1;
+  delete w.bagApi.use;
+  w.clientHandlers["pkmount:pickerOpen"](p);
+  eq(w.sent(p, "pkmount:picker").pop().broom, []);
+  w.fire("chatCommand", p, "/checkmount", "checkmount");
+  assert.ok(p.chat.some((l) => /Broom items from other resources in bag: none \(Portkey_Bag too old: need 2\.12\.1\+\)/.test(l)), p.chat.join("\n"));
 });
 
 (async () => {

@@ -70,6 +70,14 @@ t("v2.12.0 Talent Wiggenweld Potency: ไอเท็มเพิ่มเลื
   w.api.give(w.me, "hot_potion", 1); w.client["pkbag:hot"](w.me, { itemId: "hot_potion", slot: 0 }); w.client["pkbag:useHot"](w.me, { slot: 0 });
   eq(w.me.health, 650);
 });
+t("v2.12.1 api.use: ระบบอื่นสั่งใช้ไอเทมแทนผู้เล่น · ของหมด = false", () => {
+  const w = world();
+  w.api.give(w.me, "hot_potion", 1);
+  eq(w.api.use(w.me, "hot_potion"), true);
+  eq(w.api.count(w.me, "hot_potion"), 0, "หักของเหมือนกดใช้เอง");
+  eq(w.api.use(w.me, "hot_potion"), false, "ไม่มีของ = false");
+  eq(w.api.use(w.me, "nope"), false, "ไม่มีไอเทมนี้ = false");
+});
 t("ใช้ไม่สำเร็จ (ของหมด / ช่องว่าง) ไม่เริ่มคูลดาวน์", () => {
   const w = world();
   w.client["pkbag:useHot"](w.me, { slot: 2 });
