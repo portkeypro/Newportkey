@@ -1,0 +1,20 @@
+{
+  "name": "Portkey_BroomRace",
+  "version": "1.0.0",
+  "description": "🏁 สนามแข่งไม้กวาดของเกม บนเส้นทางที่แอดมินวางเอง · ป้ายเริ่ม F หรือ /race · ลอดห่วงได้พ้อยท์ · เงินหรือ EXP · จำกัดรอบต่อวัน · 10 อันดับ · /checkrace · ต้องมี sixski-admin v1.9.0+ (แนะนำ Portkey_Bag / sixski-dungeon)",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
+    "exports": [
+      "api"
+    ],
+    "errorBehavior": "continue"
+  }
+}
