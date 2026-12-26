@@ -181,7 +181,7 @@ test("shops: near hint, E opens (server checks), page actions carry the shop id,
 test("page shop: bait tab buy / pick buttons, fish tab sell buttons, Esc closes", () => {
   const pg = makePage(() => 0.5);
   pg.send("fish:shopNear", { near: true, name: "ร้านรวม", type: "both" });
-  assert.ok(String(pg.els.shint.innerHTML).includes("กด <kbd>E</kbd>"));
+  assert.ok(String(pg.els.shint.innerHTML).includes("<kbd>E</kbd> เปิดร้าน"));
   pg.send("fish:shop", { id: "p1", name: "ร้านรวม", type: "both", money: 20, currency: "Sickles", bag: true,
     baits: [{ id: "lacewing", label: "แมลงปีกลูกไม้", icon: "🪰", image: "x.webp", note: "พื้นฐาน", price: 5, owned: 0, picked: false }, { id: "murtlap", label: "หนวด", icon: "🐙", note: "", price: 80, owned: 1, picked: true }],
     fish: [{ itemId: "fish_carp", label: "ปลาคาร์พ", icon: "🐟", tier: "common", price: 10, n: 3 }] });
@@ -627,6 +627,23 @@ test("v1.13 clicks away from a spot do nothing", () => {
   const n = c.toServer.length;
   c.keys.mouse1(); c.keys.mouse2();
   assert.strictEqual(c.toServer.length, n);
+});
+
+test("v1.13.1 notices: emoji removed, gold line icon picked, ' · ' splits into a second line; names are escaped", () => {
+  const pg = makePage(() => 0.5);
+  pg.send("fish:toast", { msg: "🎣 เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ... · 📦 หนวดปลาหมึก เหลือ 1" });
+  let h = String(pg.els.toast.innerHTML);
+  assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(h), "no emoji: " + h);
+  assert.ok(h.includes('href="#i-rod"'), "rod icon");
+  assert.ok(h.includes('<span class="t">เหวี่ยงเบ็ดแล้ว รอปลากินเหยื่อ...</span>') && h.includes('<span class="s">หนวดปลาหมึก เหลือ 1</span>'), h);
+  pg.send("fish:toast", { msg: "✨ ได้ <b>ปลา</b>", kind: "good" });
+  h = String(pg.els.toast.innerHTML);
+  assert.ok(h.includes('href="#i-ok"') && h.includes("&lt;b&gt;") && !h.includes('class="s"'), h);
+  pg.send("fish:toast", { msg: "❌ ปลาหลุด", kind: "bad" });
+  assert.ok(String(pg.els.toast.innerHTML).includes('href="#i-no"'));
+  pg.send("fish:near", { near: true, name: "Lake <x>", fade: 0 });
+  h = String(pg.els.hint.innerHTML);
+  assert.ok(h.includes("Lake &lt;x&gt;") && h.includes("<kbd>คลิกขวา</kbd>") && h.includes('href="#i-fish"'), h);
 });
 
 let failed = 0;

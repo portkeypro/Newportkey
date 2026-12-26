@@ -4,20 +4,22 @@
 <meta charset="utf-8">
 <title>Portkey_Fishing</title>
 <style>
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #eef4f2; }
+  @import url("https://fonts.googleapis.com/css2?family=Pridi:wght@400;500;600&display=swap");
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Pridi", "Leelawadee UI", "Segoe UI", sans-serif; color: #F2F0E7; }
   body.hide > * { display: none !important; }
-  .hint { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(10, 30, 40, .82); border: 1.5px solid #5fb7c9; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
-  .hint.show { display: block; }
+  .hint { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 18px; display: none; align-items: center; gap: 10px; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); }
+  .hint.show { display: flex; }
   .hint { transition: opacity .6s ease; }
   .hint.faded { opacity: 0; } /* v1.7.3 ป้ายจุดตกปลาจางหายหลังเดินเข้าจุด */
-  .wait { position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%); font-size: 18px; font-weight: 800; color: #bfe6ef; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.6); display: none; }
-  .wait small { font-size: 13px; font-weight: 700; color: #9fc6cf; }
-  .wait.show { display: block; animation: bob 1.6s ease-in-out infinite; }
+  .wait { position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%); font-size: 19px; display: none; align-items: center; gap: 10px; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); }
+  .wait small { font-size: 15px; font-weight: 500; color: #E2BF87; }
+  .wait.show { display: flex; animation: bob 1.6s ease-in-out infinite; }
   .bite { position: fixed; left: 50%; top: 30%; transform: translate(-50%, -50%); text-align: center; display: none; }
   .bite.show { display: block; }
-  .bite b { display: block; font-size: 42px; font-weight: 900; color: #ffd75e; text-shadow: 0 2px 6px #000, 0 0 18px rgba(255, 180, 0, .7); animation: shake .25s linear infinite; }
-  .bite .bar { width: 260px; height: 8px; margin: 10px auto 0; background: rgba(0,0,0,.55); border-radius: 5px; overflow: hidden; }
-  .bite .bar i { display: block; height: 100%; width: 100%; background: #ffd75e; }
+  .bite b { display: block; font-size: 38px; font-weight: 400; letter-spacing: .5px; color: #F0D8AB; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); animation: shake .25s linear infinite; }
+  .bite small { display: block; font-size: 17px; font-weight: 500; color: #E2BF87; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); }
+  .bite .bar { width: 280px; height: 6px; margin: 10px auto 0; background: rgba(0,0,0,.45); border: 1px solid #C39B60; border-radius: 4px; overflow: hidden; }
+  .bite .bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #C39B60, #F0D8AB); }
   /* v1.7.1 การ์ดได้ปลา: พื้นใส ไม่มีกรอบ · ตัวอักษรมีเงาดำ อ่านออกทั้งบนฟ้าและบนน้ำ */
   .card { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); min-width: 240px; text-align: center; background: transparent; border: 0; padding: 12px 22px; display: none; text-shadow: 0 2px 4px #000, 0 0 10px rgba(0,0,0,.85); }
   .card.show { display: block; animation: pop .35s ease-out; }
@@ -32,13 +34,18 @@
   .card .new { display: inline-block; margin-left: 6px; font-size: 11px; background: #e0485a; border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
   .rev { position: fixed; right: 18px; top: 38%; background: rgba(30, 20, 50, .85); border: 1.5px solid #b48cff; border-radius: 10px; padding: 6px 12px; font-weight: 700; font-size: 14px; display: none; }
   .rev.show { display: block; }
-  .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); background: rgba(16, 36, 44, .92); border: 1.5px solid #5fb7c9; border-radius: 12px; padding: 8px 18px; font-weight: 700; font-size: 16px; display: none; white-space: nowrap; }
-  .toast.show { display: block; }
-  .toast.good { background: rgba(20, 40, 24, .92); border-color: #5DCAA5; }
-  .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
+  .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); font-size: 21px; line-height: 1.25; display: none; align-items: center; gap: 10px; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); }
+  .toast .s { display: block; font-size: 15px; font-weight: 500; color: #E2BF87; }
+  .toast .rule { display: block; height: 1px; margin: 3px 0 2px; background: linear-gradient(90deg, transparent, #C39B60 15%, #C39B60 85%, transparent); }
+  .toast.show { display: flex; }
+  .toast.good .t { color: #cfe9d8; } .toast.good .ic { color: #83BF9B; }
+  .toast.bad .t { color: #f3cbc6; } .toast.bad .ic { color: #D6756E; }
+  .ic { width: 30px; height: 30px; flex: none; color: #E2BF87; filter: drop-shadow(0 1px 2px #000) drop-shadow(0 0 5px rgba(0,0,0,.9)); }
+  .hint .s, .shint .s { font-size: 15px; font-weight: 500; color: #E2BF87; }
+  .hint kbd, .wait kbd, .shint kbd, .bite kbd { display: inline-block; min-width: 1.3em; padding: 0 .35em; margin: 0 .2em; border: 1px solid #C39B60; border-radius: 4px; font: 600 13px "Pridi", sans-serif; color: #F0D8AB; background: rgba(20,14,8,.35); text-align: center; text-shadow: none; }
   /* v1.8.0 มินิเกมดึงปลา โฉมใหม่: ใช้กรอบลายทองจากรูปตัวอย่าง (img/frame_*.webp) · ทุกขนาดเป็นสัดส่วนของจอ */
   /* v1.13.0 กรอบมินิเกมแบบใหม่ (จากรูปของแอดมิน) · ตำแหน่งในหน่วยพิกเซลของรูปกรอบ (กว้าง 845) */
-  .game { position: fixed; inset: 0; display: none; pointer-events: none; --k: 0.07444vw; }
+  .game { position: fixed; inset: 0; display: none; pointer-events: none; --k: 0.055vw; }
   .game.show { display: block; }
   .gpanel { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: calc(845 * var(--k)); height: calc(262 * var(--k)); background: url(img/frame_panel.webp) center / 100% 100% no-repeat; pointer-events: auto; }
   .gpanel > * { position: absolute; box-sizing: border-box; }
@@ -71,8 +78,8 @@
   .pbar i { display: block; height: 100%; width: 30%; border-radius: calc(6 * var(--k)); background: linear-gradient(90deg, #1f7a3e, #3fae5a 55%, #d8b24a 85%, #f3d27a); }
   .pbar em { position: absolute; top: 50%; width: calc(18 * var(--k)); height: calc(18 * var(--k)); margin: calc(-9 * var(--k)) 0 0 calc(-9 * var(--k)); border-radius: 50%; background: radial-gradient(circle at 40% 35%, #fff6cf, #e6b84f 55%, #7a5317); box-shadow: 0 0 calc(8 * var(--k)) #ffd66e; }
   .ghelp { display: none; } /* วิธีเล่นอยู่ในรูปกรอบแล้ว */
-  .gmsg { left: 0; width: 100%; top: calc(266 * var(--k)); text-align: center; font-size: calc(11 * var(--k)); font-weight: 800; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-  .gtarget { position: absolute; left: 84.45vw; top: 26.3vh; width: 13.91vw; aspect-ratio: 374 / 504; background: url(img/frame_target.webp) center / 100% 100% no-repeat; text-align: center; text-shadow: 0 2px 4px #000; --t: 0.07439vw; }
+  .gmsg { left: 0; width: 100%; top: calc(266 * var(--k)); text-align: center; font-size: calc(14 * var(--k)); font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); }
+  .gtarget { position: absolute; left: calc(50% + 432 * var(--k)); top: calc(30 * var(--k)); width: calc(176 * var(--k)); aspect-ratio: 374 / 504; background: url(img/frame_target.webp) center / 100% 100% no-repeat; text-align: center; text-shadow: 0 2px 4px #000; --t: calc(var(--k) * 0.94); }
   .gtarget > * { position: absolute; left: 6%; right: 6%; }
   .gtarget .tpic { top: 20.6%; height: 27.8%; left: 16%; right: 16%; display: flex; align-items: center; justify-content: center; font-size: calc(40 * var(--t)); }
   .gtarget .tpic img { height: 100%; max-width: 100%; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,.8)); }
@@ -111,9 +118,8 @@
   .flash { position: fixed; inset: 0; background: radial-gradient(circle at 50% 45%, rgba(255,220,120,.55), rgba(255,200,60,.15) 45%, rgba(255,200,60,0) 75%); opacity: 0; pointer-events: none; }
   .flash.show { animation: flash 1.2s ease-out both; }
   /* v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา */
-  .shint { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); background: rgba(40, 28, 10, .86); border: 1.5px solid #d9a64a; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
-  .shint.show { display: block; }
-  .shint kbd { display: inline-block; min-width: 18px; padding: 0 6px; margin: 0 3px; border-radius: 5px; background: #f3e2b6; color: #2a1c06; font-family: inherit; font-weight: 900; text-align: center; }
+  .shint { position: fixed; left: 50%; bottom: 112px; transform: translateX(-50%); font-size: 18px; display: none; align-items: center; gap: 10px; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.75); }
+  .shint.show { display: flex; }
   .shop { position: fixed; left: 50%; top: 9%; transform: translateX(-50%); width: 640px; max-height: 80%; display: none; flex-direction: column; box-sizing: border-box; border-radius: 16px; background: linear-gradient(#2b2013, #1b140b); border: 2px solid #b98b3e; box-shadow: 0 0 30px rgba(0,0,0,.7), inset 0 0 40px rgba(0,0,0,.4); pointer-events: auto; color: #f4e7c8; }
   .shop.show { display: flex; animation: pop .25s ease-out; }
   .shop .hd { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; border-bottom: 1px solid rgba(185,139,62,.45); }
@@ -151,11 +157,20 @@
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-rod" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 L18 4"/><path d="M18 4 C21 9 21 13 19 16"/><path d="M19 16 v3"/><circle cx="19" cy="20.3" r="1.3"/><circle cx="7" cy="17" r="1.6"/></symbol>
+ <symbol id="i-fish" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 12 C6 6.5 13 6.5 17 12 C13 17.5 6 17.5 3 12Z"/><path d="M17 12 L21.5 8.5 V15.5Z"/><circle cx="7" cy="11" r=".9" fill="currentColor"/></symbol>
+ <symbol id="i-bait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 3 V13 C12 17 8 18 7 15"/><circle cx="12" cy="3" r="1.2"/><path d="M14 9 c3 0 4 2 3 4 c-1 2 -3 2 -4 4"/></symbol>
+ <symbol id="i-ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5 L21.5 12 L12 21.5 L2.5 12Z"/><path d="M8 12.3 l2.7 2.7 l5.3 -5.6"/></symbol>
+ <symbol id="i-no" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 2.5 L21.5 12 L12 21.5 L2.5 12Z"/><path d="M9 9 l6 6 M15 9 l-6 6"/></symbol>
+ <symbol id="i-wait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7 V12 L15.5 14"/></symbol>
+ <symbol id="i-star" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M12 3 L14.3 9.7 L21 12 L14.3 14.3 L12 21 L9.7 14.3 L3 12 L9.7 9.7Z"/></symbol>
+</svg>
 <div class="hint" id="hint"></div>
 <div class="shint" id="shint"></div>
 <div class="shop" id="shop"><div class="hd"><h2 id="shName"></h2><span class="money" id="shMoney"></span><button class="x" data-sh="close">✕</button></div><div class="tabs" id="shTabs"></div><div class="list" id="shList"></div><div class="ft" id="shFt"></div></div>
-<div class="wait" id="wait">🎣 รอปลากินเหยื่อ... <small>· กด X เลิกตกปลา</small></div>
-<div class="bite" id="bite"><b>ปลากินเหยื่อ! คลิกซ้ายเลย!</b><div class="bar"><i id="biteBar"></i></div></div>
+<div class="wait" id="wait"><svg class="ic"><use href="#i-wait"/></svg>รอปลากินเหยื่อ… <small><kbd>X</kbd> เลิกตกปลา</small></div>
+<div class="bite" id="bite"><b>ปลากินเหยื่อ!</b><small>คลิกซ้ายเพื่อเกี่ยวเบ็ด</small><div class="bar"><i id="biteBar"></i></div></div>
 <div class="card" id="card"><div class="ic" id="cIc"></div><div class="nm" id="cNm"></div><div class="tr" id="cTr"></div></div>
 <div class="rev" id="rev"></div>
 <div class="toast" id="toast"></div>
@@ -189,13 +204,27 @@
   let phase = "idle", nearName = "", tt = null, ct = null, biteT = null, revT = null;
   function drawHint() {
     const h = $("hint");
-    h.textContent = `🎣 ${nearName} · คลิกขวาเลือกเหยื่อ · คลิกซ้ายเหวี่ยงเบ็ด`;
+    h.innerHTML = `${svgI("fish")}${escH(nearName)} <span class="s"><kbd>คลิกขวา</kbd> เลือกเหยื่อ · <kbd>คลิกซ้าย</kbd> เหวี่ยงเบ็ด</span>`;
     h.classList.toggle("show", !!nearName && phase === "idle");
     $("wait").classList.toggle("show", phase === "wait");
   }
+  const escH = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // v1.13.1 ข้อความจากเซิร์ฟ: ตัดอีโมจิออก เลือกไอคอนเส้นทองแทน · " · " แรก = แบ่งเป็นบรรทัดรอง
+  const EMO = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+  const ICON_OF = [[/[🎣]/u, "rod"], [/[🪱📦🧪]/u, "bait"], [/[🐟🐠🐡🦑🐙]/u, "fish"], [/[✨🌟⭐]/u, "star"], [/[✅👍]/u, "ok"], [/[❌⚠🚫⛔]/u, "no"], [/[⏳⌛⏱]/u, "wait"]];
+  const svgI = (n) => `<svg class="ic"><use href="#i-${n}"/></svg>`;
+  function noteParts(msg, kind) {
+    const raw = String(msg == null ? "" : msg);
+    let icon = kind === "good" ? "ok" : kind === "bad" ? "no" : "";
+    if (!icon) for (const [rx, n] of ICON_OF) if (rx.test(raw)) { icon = n; break; }
+    const clean = raw.replace(EMO, "").replace(/\s{2,}/g, " ").replace(/\s+·\s+(?=·)/g, " ").trim().replace(/^·\s*/, "");
+    const i = clean.indexOf(" · ");
+    return { icon: icon || "rod", title: i < 0 ? clean : clean.slice(0, i), sub: i < 0 ? "" : clean.slice(i + 3) };
+  }
   function toast(msg, kind) {
-    const t = $("toast");
-    t.textContent = msg; t.className = `toast show ${kind || ""}`;
+    const t = $("toast"), n = noteParts(msg, kind);
+    t.innerHTML = `${svgI(n.icon)}<div><span class="t">${escH(n.title)}</span>${n.sub ? `<span class="rule"></span><span class="s">${escH(n.sub)}</span>` : ""}</div>`;
+    t.className = `toast show ${kind || ""}`;
     clearTimeout(tt); tt = setTimeout(() => { t.className = "toast"; }, 3200);
   }
   // v1.7.3 เดินเข้าจุด = โชว์ป้าย แล้วจางหายเมื่อครบ fade วินาที (0 = โชว์ตลอด) · ออกจากจุดแล้วเข้าใหม่ = โชว์อีกครั้ง
@@ -346,11 +375,10 @@
   // (เสียง น้ำ เลือกเหยื่อ อยู่ท้ายสคริปต์)
   // ---------------- v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา ----------------
   let SH = null, shTab = "bait", shNear = null;
-  const escH = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const picH = (img, icon) => `<div class="pic">${img ? `<img src="${escH(img)}" alt="" onerror="this.parentNode.textContent='${escH(icon)}'">` : escH(icon)}</div>`;
   function drawShopHint() {
     const h = $("shint");
-    if (shNear && !SH) h.innerHTML = `${shNear.type === "fish" ? "🐟" : shNear.type === "bait" ? "🪱" : "🎣"} ${escH(shNear.name)} · กด <kbd>E</kbd> เปิดร้าน`;
+    if (shNear && !SH) h.innerHTML = `${svgI(shNear.type === "fish" ? "fish" : shNear.type === "bait" ? "bait" : "rod")}${escH(shNear.name)} <span class="s"><kbd>E</kbd> เปิดร้าน</span>`;
     h.classList.toggle("show", !!shNear && !SH);
   }
   function drawShop() {
