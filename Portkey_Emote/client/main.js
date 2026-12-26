@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.4.2
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.4.2 ปิดตัวโคลนทุกแบบตอนกดใช้ท่า/ปิดเมนู (เดิมค้าง) · /emotepvoff ปิดที่ค้าง · /emoteprobe4 ลองวิธีปิดทีละแบบ
 // v1.4.0 ตัวโคลนโชว์ท่า: ชี้ชื่อท่าในเมนู = LocalPlayer.emotePreview({ clip, show: true }) (เห็นแค่เรา) · คลิก/ปิดเมนู = ตัวโคลนหาย
 // v1.3.5 /emoteprobe3: ตัวโคลนเรา (_ghostLookProbe) · ลองย่อ (_scaleProbe) · ลองเล่นท่า (_poseClipProbe/_proxyAnimProbe) · ลองเปิด emotePreview หลายแบบ
 // v1.3.4 /emoteprobe2: บอกวิธีเรียกคำสั่งในเครื่อง · ลอง emotePreview ท่ากิน 10 วิ แล้วสั่งหยุด
@@ -26,6 +27,7 @@ let hintView = null;
 let previewTimer = null;
 let cloneOn = true;         // v1.4.0 ผู้เล่นเปิดตัวอย่างไว้ไหม (ปุ่ม 👁 ในเมนู)
 let cloneId = "";           // ท่าที่ตัวโคลนกำลังโชว์ ("" = ไม่มีตัวโคลน)
+let cloneClip = "";         // v1.4.2 ไฟล์ท่าของตัวโคลน (ใช้ตอนสั่งปิดแบบ {clip, show:false})
 const bound = [];           // [key, handler]
 
 function parse(p) {
@@ -49,10 +51,11 @@ function dropHold() {
 }
 function playEntry(e) {
   if (!e || !e.path) return;
+  // v1.4.2 เกมไม่เก็บตัวโคลนเองทุกครั้ง: ปิดเองก่อนเล่นท่า (หยุดท่าตัวเราได้ เพราะกำลังจะเล่นท่าใหม่อยู่แล้ว)
+  hideClone({ beforePlay: true });
   let ok = false;
   try { ok = LocalPlayer.playClip(e.path, { loop: true }); } catch (err) { console.warn(`[${RES}] playClip failed`, err); ok = false; }
   if (!ok) { notify("เล่นท่านี้ไม่ได้ตอนนี้"); return; }
-  cloneId = "";             // เกมเก็บตัวโคลนเองเมื่อตัวเราเล่นท่า
   clearTimeout(previewTimer); previewTimer = null;
   const hadHold = !!(current && current.hold);
   current = { id: e.id, path: e.path, name: e.name, hold: !!e.hold };
@@ -193,20 +196,47 @@ function showClone(e) {
   if (!shownNow(r)) r = previewCall({ clip: e.path, show: true });
   if (!shownNow(r)) return false;
   cloneId = e.id;
+  cloneClip = e.path;
   return true;
 }
-function hideClone() {
-  if (!cloneId) return;
-  cloneId = "";
-  for (const arg of [{ show: false }, false, null]) {
-    const r = previewCall(arg);
-    if (r && typeof r === "object" && r.visible === false) return;
+// v1.4.2 วิธีปิดตัวโคลนทุกแบบที่รู้ · ลองครบทุกแบบ ไม่หยุดที่แบบแรก (เกมตอบ "ปิดแล้ว" ทั้งที่ยังเห็นอยู่ได้)
+const HIDE_TRIES = [
+  ["{show:false}", () => ({ show: false })], ["{clip,show:false}", (clip) => ({ clip, show: false })], ["{visible:false}", () => ({ visible: false })],
+  ["false", () => false], ["null", () => null], ["\"\"", () => ""],
+];
+// คำสั่งปิดตัวอย่างแยกของเกม (ถ้ามี) เช่น hideEmotePreview / stopEmotePreview
+function altHideNames() {
+  let names = [];
+  try { names = probeNames(LocalPlayer); } catch { names = []; }
+  return names.filter((n) => /^(hide|stop|clear|close|end|cancel|remove)[A-Za-z]*preview/i.test(n) && typeof LocalPlayer[n] === "function").sort();
+}
+function hideTries(clip) {
+  const out = HIDE_TRIES.map(([how, mk]) => [`emotePreview(${how})`, () => previewCall(mk(clip))]);
+  for (const n of altHideNames()) out.push([`${n}()`, () => LocalPlayer[n]()]);
+  return out;
+}
+const pinnedNow = () => { try { return !!LocalPlayer.getAnchor(); } catch { return false; } };
+// opts.force = สั่งจากแชท (/emotepvoff) แม้ไม่รู้ว่ามีตัวโคลน · opts.beforePlay = กำลังจะเล่นท่าใหม่
+function hideClone(opts = {}) {
+  if (!cloneId && !opts.force) return [];
+  const clip = cloneClip;
+  cloneId = ""; cloneClip = "";
+  const res = [];
+  for (const [how, run] of hideTries(clip)) {
+    let r;
+    try { r = run(); } catch (e) { res.push(`${how}: ✖ ${String((e && e.message) || e).slice(0, 60)}`); continue; }
+    res.push(`${how}: ${r && typeof r === "object" && "visible" in r ? `visible=${r.visible}` : "✔"}`);
   }
-  // ปิดตรง ๆ ไม่ได้: หยุดท่าตัวเรา 1 ครั้ง (เกมเก็บตัวโคลนตอนตัวเราเปลี่ยนท่า) · ทำเฉพาะตอนไม่ได้เล่นท่าอยู่
-  //   ไม่ทำตอนตัวถูกตรึงอยู่ (เช่น นั่งม้านั่งด้วย E ของ Portkey_Props) จะได้ไม่ลุก
-  let pinned = null;
-  try { pinned = LocalPlayer.getAnchor(); } catch { pinned = null; }
-  if (!current && !pinned) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  // ทางสำรอง: เกมเก็บตัวโคลนตอนตัวเราเปลี่ยนท่า = หยุดท่าตัวเรา 1 ครั้ง
+  //   ตัวถูกตรึงอยู่ (นั่งม้านั่งด้วย E ของ Portkey_Props / ปรับตำแหน่ง) ไม่ทำ จะได้ไม่ลุก
+  if (pinnedNow()) { res.push("ไม่หยุดท่าตัวเรา (ตัวถูกตรึงอยู่)"); return res; }
+  if (opts.beforePlay || !current) {
+    try { LocalPlayer.stopEmote(); res.push("หยุดท่าตัวเรา 1 ครั้ง"); } catch { /* ไม่เป็นไร */ }
+  } else {
+    // กำลังเล่นท่าจากเมนูอยู่: หยุดแล้วเล่นท่าเดิมต่อทันที (ของในมือถืออยู่ที่เซิร์ฟ ไม่หาย)
+    try { LocalPlayer.stopEmote(); LocalPlayer.playClip(current.path, { loop: true }); res.push("เริ่มท่าที่เล่นอยู่ใหม่ 1 ครั้ง"); } catch { /* ไม่เป็นไร */ }
+  }
+  return res;
 }
 function closeView() {
   if (!view) return;
@@ -409,6 +439,40 @@ Events.on("pkemote:probe2", (raw) => {
     if (!stop) stop = probeCall(LocalPlayer, "emotePreview", [["null", [null]], ["false", [false]], ["ไม่ใส่ค่า", []]]).line;
     probe2Send([`C. หยุด emotePreview หลัง ${ms / 1000} วิ: ${stop}`]);
   }, ms);
+});
+
+// ---------------------------------------------------------------------
+// v1.4.2 /emotepvoff: ปิดตัวโคลนที่ค้างจากแชท · /emoteprobe4: ลองวิธีปิดทีละแบบ (แบบละ 4 วิ)
+// ---------------------------------------------------------------------
+Events.on("pkemote:pvoff", () => {
+  const res = hideClone({ force: true });
+  probe2Send(["/emotepvoff ในเครื่องเรา:", ...res.map((l) => "  " + l), "ถ้าตัวโคลนยังอยู่ ลอง /emoteprobe4 แล้วบอกเลขแบบที่ทำให้หายนะคะ"]);
+});
+const PROBE4_STEP_MS = 4000;
+Events.on("pkemote:probe4", (raw) => {
+  const d = parse(raw) || {};
+  const clip = String(d.clip || "");
+  if (!clip || typeof LocalPlayer.emotePreview !== "function") { probe2Send(["/emoteprobe4: เกมไม่มี emotePreview หรือไม่มีท่าให้ลอง"]); return; }
+  hideClone({ force: true });
+  const pinned = pinnedNow();
+  const steps = hideTries(clip);
+  if (!pinned) {
+    steps.push(["หยุดท่าตัวเรา (stopEmote)", () => LocalPlayer.stopEmote()]);
+    steps.push(["เล่นท่าตัวเราแล้วหยุด", () => { LocalPlayer.playClip(clip, { loop: true }); LocalPlayer.stopEmote(); }]);
+  }
+  probe2Send([`/emoteprobe4 ในเครื่องเรา: ลองปิดตัวโคลน ${steps.length} แบบ แบบละ ${PROBE4_STEP_MS / 1000} วิ`, pinned ? "ตัวถูกตรึงอยู่ จึงไม่ลองแบบหยุดท่าตัวเรา" : "ดูว่าตัวโคลนหายตอนแชทขึ้นแบบที่เท่าไหร่"]);
+  steps.forEach(([how, run], i) => {
+    setTimeout(() => { previewCall({ clip, show: true, scale: CLONE_SCALE }); }, i * PROBE4_STEP_MS);
+    setTimeout(() => {
+      let r;
+      try { r = run(); } catch (e) { probe2Send([`แบบที่ ${i + 1}: ${how} ✖ ${String((e && e.message) || e).slice(0, 80)}`]); return; }
+      probe2Send([`แบบที่ ${i + 1}: ${how} → ${probeShow(r).slice(0, 100)}`]);
+    }, i * PROBE4_STEP_MS + PROBE4_STEP_MS / 2);
+  });
+  setTimeout(() => {
+    hideClone({ force: true });
+    probe2Send(["/emoteprobe4 จบแล้ว · แบบไหนทำให้ตัวโคลนหาย บอกเลขแบบนั้นมานะคะ (ถ้าไม่หายสักแบบ ก็บอกได้ค่ะ)"]);
+  }, steps.length * PROBE4_STEP_MS);
 });
 
 // ---------------------------------------------------------------------
