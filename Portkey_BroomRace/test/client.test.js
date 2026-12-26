@@ -30,6 +30,9 @@ function makeClient(opts = {}) {
       on: (id, ev, fn) => { webOn[`${id}:${ev}`] = fn; }, emit: (id, ev, d) => webSent.push([ev, J(d)]) },
   };
   if (R) ctx.Races = R;
+  const B = opts.noBroom ? undefined : { tp: [], settled: opts.settled ?? true, block: opts.block || 0,
+    state() { return { mountSettled: this.settled }; }, teleport(at, o) { this.tp.push([J(at), J(o)]); if (this.block > 0) { this.block--; return false; } return true; } };
+  if (B) ctx.Broom = B;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
   webOn["1:br:ready"] && webOn["1:br:ready"]();
@@ -37,7 +40,7 @@ function makeClient(opts = {}) {
   const tick = () => intervals.forEach((fn) => fn());
   const move = (p) => { pos = p; };
   const hudGot = (ev) => webSent.filter(([e]) => e === ev).map(([, d]) => d);
-  return { R, handlers, fire, tick, move, toServer, notes, views, keys, unbound, hudGot, sent: (ev) => toServer.filter(([e]) => e === ev).map(([, d]) => d) };
+  return { B, R, handlers, fire, tick, move, toServer, notes, views, keys, unbound, hudGot, sent: (ev) => toServer.filter(([e]) => e === ev).map(([, d]) => d) };
 }
 const BEGIN = { raceId: "BRR_01", points: [{ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 }, { x: 7, y: 8, z: 9 }], boosts: [0.5], track: "หอดูดาว" };
 
@@ -144,6 +147,29 @@ test("ปิด resource: ปลด F · เก็บฟอง · ลบ HUD", (
   c.handlers.resourceStop("Portkey_BroomRace");
   assert.ok(c.unbound.includes("f"));
   assert.ok(c.views[0].gone);
+});
+
+test("v1.0.1 เกมเริ่มด่านแล้วอยู่ไกลจุดแรก = พาไปไว้ก่อนจุดแรก 15 ม. หันไปทางจุดถัดไป", () => {
+  const c = makeClient();
+  const pts = [{ x: 100000, y: 0, z: 500 }, { x: 110000, y: 0, z: 500 }, { x: 120000, y: 0, z: 500 }];
+  c.fire("pkrace:begin", { ...BEGIN, points: pts });
+  c.move({ x: 0, y: 0, z: 0 });
+  c.handlers.gameEvent("OnRaceStart");
+  assert.deepStrictEqual(c.B.tp, [[{ x: 98500, y: 0, z: 500 }, { yaw: 0, resetCamera: true }]]);
+});
+test("v1.0.1 อยู่ใกล้จุดแรกแล้ว = ไม่ย้าย · ของขวาง = ลองที่จุดแรก แล้วแจ้งถ้ายังไม่ได้", () => {
+  const pts = [{ x: 1000, y: 0, z: 0 }, { x: 1000, y: 5000, z: 0 }, { x: 0, y: 9000, z: 0 }];
+  const c = makeClient();
+  c.fire("pkrace:begin", { ...BEGIN, points: pts }); c.move({ x: 0, y: 0, z: 0 });
+  c.handlers.gameEvent("OnRaceStart");
+  assert.deepStrictEqual(c.B.tp, [], "ห่าง 10 ม. ไม่ย้าย");
+  const c2 = makeClient({ block: 2 });
+  c2.fire("pkrace:begin", { ...BEGIN, points: pts }); c2.move({ x: 900000, y: 0, z: 0 });
+  c2.handlers.gameEvent("OnRaceStart");
+  assert.strictEqual(c2.B.tp.length, 2);
+  assert.deepStrictEqual(c2.B.tp[1][0], { x: 1000, y: 0, z: 0 });
+  assert.ok(c2.notes.some((n) => /ย้ายไปจุดเริ่มไม่ได้/.test(n)), J(c2.notes));
+  assert.strictEqual(c2.sent("pkrace:fail").length, 0, "ไม่ยกเลิกรอบ");
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
