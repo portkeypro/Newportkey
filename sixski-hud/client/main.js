@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งผู้เล่น)  v3.0.1
+// sixski-hud (ฝั่งผู้เล่น)  v3.1.0
 // - หน้า HUD เต็มจอ โปร่งใส (ui/hud.html) ไม่รับเมาส์ ยกเว้นตอนจัดวาง (/hudedit)
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟให้หักมานา · มานาหมด = ปิดการร่ายไว้ก่อน (Spells.blockCasts)
 // - ซ่อน UI ของเกมเสมอ (ไม่มีสวิตช์) เริ่มทันทีตอนโหลด และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
@@ -11,7 +11,7 @@ const UI_URL = `fw://resources/${RES}/ui/hud.html`;
 const Z = 30;
 
 let view = null, ready = false, retry = null, editing = false;
-let conf = null, state = null, layout = null, perf = "";
+let conf = null, state = null, layout = null, perf = "", sound = "";
 const sent = {};
 
 function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
@@ -51,6 +51,7 @@ function openView() {
     Web.on(id, "v:ready", () => { if (view !== id) return; ready = true; pushAll(); });
     Web.on(id, "v:layout", (raw) => { toServer("sxhud:layout", parse(raw) || {}); }); // v3.0.0 จัดวางแยกตามแบบ UI: เซิร์ฟรวมให้แล้วส่งกลับมา
     Web.on(id, "v:perf", (raw) => { const d = parse(raw) || {}; perf = `${Number(d.ms) || 0} ms per frame, ${Number(d.fps) || 0} fps`; });
+    Web.on(id, "v:sound", (raw) => { const d = parse(raw) || {}; sound = `${d.file} ${d.ok ? "OK" : `FAIL ${d.err || ""}`}`.trim(); if (!d.ok) err("hurt sound", sound); });
     Web.on(id, "v:editDone", () => setEdit(false));
     Web.on(id, "v:error", (raw) => err("hud page", raw));
   } catch (e) { err("Web.on", e); }
@@ -86,6 +87,7 @@ function setDownLock(on) {
     console.log(`[${RES}] ${on ? "unconscious: controls locked" : "awake: controls back"}`);
   } catch (e) { err(on ? "stopPlayerInput" : "restorePlayerInput", e); }
 }
+Events.on("sxhud:sound", (raw) => { const d = parse(raw); if (d) ui("v:sound", d, true); }); // v3.1.0 ปุ่ม "ฟัง" ในเมนูแอดมิน
 Events.on("sxhud:edit", (raw) => { const d = parse(raw) || {}; if (view === null) openView(); setEdit(d.on !== false); });
 
 // ---------------------------------------------------------------------
@@ -189,6 +191,7 @@ Events.on("sxhud:diag", () => {
     `Game HUD names: ${rawSample.length ? rawSample.join(", ").slice(0, 150) : "-"}`,
     `Game HUD error: ${hideErr || "none"} - hide runs: ${nativeRuns} - server conf: ${conf ? "received" : "NOT received"}`,
     `HUD motion: ${conf && conf.hud && conf.hud.sway === false ? "off" : perf || "not measured yet"}`,
+    `Hurt sound last played: ${sound || "none yet"}`,
     `Spell block: ${blocking ? "ON (out of mana)" : "off"}`,
   ] });
 });

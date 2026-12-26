@@ -1,4 +1,4 @@
-// sixski-hud v3.0.1: วาดหลอด (พลังชีวิต มานา อาหาร น้ำ) และตราบ้านลงบน canvas
+// sixski-hud v3.1.0: วาดหลอด (พลังชีวิต มานา อาหาร น้ำ) และตราบ้านลงบน canvas
 // ภาพอยู่ใน art/<บ้าน>.js โหลดเฉพาะบ้านของตัวละคร · T = นาฬิกาของความพลิ้ว (วินาที) · amp = ความแรง (0 = ภาพนิ่ง)
 window.SXBARS = (() => {
   const SIZE = { logo: [180, 139], hp: [498, 52], mp: [498, 52], food: [348, 52], water: [348, 52] };
@@ -17,7 +17,7 @@ window.SXBARS = (() => {
     if (window.SXART && window.SXART[h]) decode();
     else {
       const s = document.createElement("script");
-      s.src = `art/${h}.js?v=3.0.1`; s.onload = () => { s.remove(); window.SXART && window.SXART[h] ? decode() : fail("empty file"); }; s.onerror = () => { s.remove(); fail("file not found"); };
+      s.src = `art/${h}.js?v=3.1.0`; s.onload = () => { s.remove(); window.SXART && window.SXART[h] ? decode() : fail("empty file"); }; s.onerror = () => { s.remove(); fail("file not found"); };
       document.head.appendChild(s);
     }
     return null;

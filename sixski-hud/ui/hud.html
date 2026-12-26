@@ -35,6 +35,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #sxstatus.warn{top:auto;bottom:22%;font-size:15px;padding:6px 14px;background:rgba(60,20,10,.6);animation:sxpulse 1.6s ease-in-out infinite}
 #sxstatus small{display:block;font-size:13px;font-weight:600;color:#f3e3b5;margin-top:4px}
 @keyframes sxpulse{0%,100%{opacity:.75}50%{opacity:1}}
+/* v3.1.0 ขอบจอแดงวาบพร้อมเสียงเจ็บ (เปิดในเมนูแอดมิน) */
+#sxred{position:fixed;inset:0;opacity:0;pointer-events:none;box-shadow:inset 0 0 14vw 3vw rgba(165,15,15,.8)}
 /* v2.5.0 ช่องลัด: วงกลมทองแบบในเกม */
 .hotbar{display:flex;transition:opacity .6s ease}
 .hotbar.faded{opacity:0;pointer-events:none}
@@ -50,6 +52,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 </style>
 </head>
 <body>
+<div id="sxred"></div>
 <div id="sxstatus"></div>
 <div id="root" class="hide">
   <div id="panel">
@@ -64,9 +67,9 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
     <div id="hint">ลากชิ้นไหนก็ได้เพื่อย้าย ชิ้นที่แตะล่าสุดจะถูกเลือก แล้วปรับขนาดได้ในกล่องด้านบน (หลอดปรับความยาวได้ด้วย) · "ขนาดทั้งหมด" ย่อขยายทั้งชุดพร้อมกัน · จัดวางนี้ใช้กับแบบ UI ที่เห็นอยู่ อีกแบบจำแยกกัน</div>
   </div>
 </div>
-<script src="bars.js?v=3.0.1"></script>
+<script src="bars.js?v=3.1.0"></script>
 <script>
-// sixski-hud v3.0.1: HUD HOGWHAT หลอดนอนตามบ้าน 2 แบบ (cloth ผ้าพลิ้ว / flame ตราเปลวไฟ) + EXP + ID/Lv + ช่องลัด · จัดวางได้ (/hudedit)
+// sixski-hud v3.1.0: HUD HOGWHAT หลอดนอนตามบ้าน 2 แบบ (cloth ผ้าพลิ้ว / flame ตราเปลวไฟ) + EXP + ID/Lv + ช่องลัด · จัดวางได้ (/hudedit)
 // ภาพของหลอดและตราวาดใน bars.js · ไฟล์นี้ดูแลค่า ตำแหน่ง และการลาก
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[sixski-hud] callEvent", n, e); } };
@@ -212,11 +215,41 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
       const m = Math.floor(down / 60), sec = String(down % 60).padStart(2, "0");
       box.innerHTML = `หมดสติ · ฟื้นในอีก ${m}:${sec}<small>จะไปฟื้นที่โรงพยาบาล</small>`;
       box.style.display = "block";
-    } else if (sv) {
+    } else if (sv && conf.hurt && conf.hurt.banner) { // v3.1.0 ซ่อนเป็นค่าเริ่มต้น ใช้เสียงแทน
       box.className = "warn";
       box.textContent = sv === "both" ? "หิวและกระหาย · เลือดกำลังลด" : sv === "food" ? "หิว · เลือดกำลังลด กินอาหารด่วน" : "กระหาย · เลือดกำลังลด ดื่มน้ำด่วน";
       box.style.display = "block";
     } else box.style.display = "none";
+  }
+  // ---------- v3.1.0 เสียงเจ็บตอนอาหาร/น้ำหมด (ได้ยินคนเดียว · ดังแม้ซ่อน HUD) ----------
+  const seq = (n, c) => Array.from({ length: c }, (_, i) => `${n}-${i + 1}`);
+  const SND_FILES = { male: seq("male", 5), female: seq("female", 3), "male-soft": ["male-soft"], "female-soft": ["female-soft"], "male-long": ["male-long"], heart: ["heart"] };
+  let hurtTimer = 0, hurtSec = 0, hurtFile = "", hurtAudio = null;
+  // เลือดกำลังลดเพราะหิว/กระหายอยู่ไหม · กินหรือดื่มแล้วเงียบทันที ไม่ต้องรอรอบลดเลือด
+  function lacking() {
+    if (!st || !st.starve || Number(st.down) > 0 || (st.hp && st.hp.cur <= 0)) return false;
+    return !st.needs || st.needs.food <= 0 || st.needs.water <= 0;
+  }
+  function playHurt(set) {
+    const c = conf.hurt || {}, list = SND_FILES[set] || SND_FILES[st && st.g === "F" ? "female" : "male"]; // auto = ตามเพศตัวละคร
+    const pool = list.length > 1 ? list.filter((f) => f !== hurtFile) : list, file = pool[Math.floor(Math.random() * pool.length)];
+    hurtFile = file;
+    const done = (ok, e) => send("v:sound", { file, ok, err: e ? String(e.message || e.name || e).slice(0, 80) : "" });
+    try {
+      if (hurtAudio) hurtAudio.pause();
+      const a = hurtAudio = new Audio(`sounds/${file}.mp3?v=3.1.0`);
+      a.volume = Math.min(1, Math.max(0, (Number(c.vol) || 60) / 100));
+      a.play().then(() => done(true), (e) => { if (e.name !== "AbortError") done(false, e); }); // AbortError = เสียงใหม่มาแทน
+    } catch (e) { done(false, e); }
+    if (c.red) $("sxred").animate([{ opacity: 0 }, { opacity: 0.9, offset: 0.15 }, { opacity: 0 }], { duration: 900, easing: "ease-out" });
+  }
+  function hurtTick() {
+    const c = conf.hurt, sec = Math.max(2, Number(c && c.sec) || 5);
+    if (!c || !c.on || !lacking()) { clearTimeout(hurtTimer); hurtTimer = 0; return; }
+    if (hurtTimer && sec === hurtSec) return;
+    if (!hurtTimer) playHurt(c.set); // เปลี่ยนความถี่ระหว่างที่หิวอยู่: ตั้งเวลาใหม่ ไม่เล่นซ้ำทันที
+    clearTimeout(hurtTimer); hurtSec = sec;
+    hurtTimer = setTimeout(() => { hurtTimer = 0; hurtTick(); }, sec * 1000);
   }
   // ---------- ภาพของหลอดและตรา (bars.js) ----------
   const HOUSE = { Gryffindor: "g", Ravenclaw: "r", Slytherin: "s", Hufflepuff: "h" };
@@ -251,7 +284,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   }
   function wake() { if (!raf && visible()) raf = requestAnimationFrame(frame); }
   function render() {
-    renderStatus();
+    renderStatus(); hurtTick();
     root.classList.toggle("hide", !st || (!!st.hidden && !edit));
     root.classList.toggle("edit", edit);
     const s = unit() * factor(); // 1 = ขนาดออกแบบบนจอ 1920x1080
@@ -398,6 +431,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
   });
   try { document.fonts.addEventListener("loadingdone", () => render()); document.fonts.ready.then(() => render()); } catch (e) { /* เบราว์เซอร์เก่า */ }
   on("v:state", (d) => { if (d) st = d; render(); });
+  on("v:sound", (d) => { if (d) playHurt(d.set); });
   on("v:layout", (d) => { if (!drag) { lays = d && typeof d === "object" && d.v === LAYOUT_V && d.looks ? { ...d.looks } : {}; lay = lays[look] || null; render(); } });
   on("v:edit", (d) => { edit = !!(d && d.on); if (!edit) { sel = null; drag = null; } render(); });
   window.addEventListener("resize", render);
