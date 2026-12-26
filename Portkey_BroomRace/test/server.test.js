@@ -75,7 +75,7 @@ console.log("Portkey_BroomRace server");
 test("เริ่มระบบ: ลงทะเบียนหน้าแอดมิน + บอกเวอร์ชันใน console", () => {
   const w = makeWorld();
   assert.ok(w.apis["sixski-admin"].page && w.apis["sixski-admin"].page.id === "broomrace");
-  assert.ok(w.logs.some((l) => /v1\.0\.0 ready/.test(l)));
+  assert.ok(w.logs.some((l) => /v1\.0\.1 ready/.test(l)));
 });
 
 test("สร้างสนาม: ถามแท่นจากเครื่องแอดมิน แล้วผูกแท่นที่ใกล้ที่สุด + ป้ายตรงที่ยืน", () => {
@@ -341,7 +341,7 @@ test("/race ไม่ได้อยู่ที่ป้าย = บอกร�
 test("/checkrace: สรุปเป็นภาษาอังกฤษ + ถามเครื่องผู้เล่น · ไม่ตอบก็แจ้ง", () => {
   const w = makeWorld({ tracks: [T1()] }); const p = w.player(2);
   w.fire("chatCommand", p, "/checkrace", "checkrace");
-  assert.match(p.chat[0], /Portkey_BroomRace v1\.0\.0 · tracks 1 \(ready 1\)/);
+  assert.match(p.chat[0], /Portkey_BroomRace v1\.0\.1 · tracks 1 \(ready 1\)/);
   assert.match(p.chat[1], /Nearest sign: pad BRR_01 · 0 m · points 4 · ready · rewarded today 0\/3/);
   assert.match(p.chat[3], /money OK · EXP sixski-dungeon missing/);
   w.client(p, "pkrace:checked", { races: true, pads: ["BRR_01"], broom: true, signs: 1, near: true });

@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.0.0 — 🏁 สนามแข่งไม้กวาด
+// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.0.1 — 🏁 สนามแข่งไม้กวาด
+// - v1.0.1 เกมเริ่มด่านแล้ววางผู้เล่นไว้ที่แท่นของเกม: พาทุกคนไปรวมก่อนจุดแรกของสนามเรา หันไปทางจุดถัดไป
 // - ป้ายเริ่ม: ยืนใกล้ป้าย = ขึ้น [F] ลงแข่ง · กด F = เข้าคิว (คนอื่นกด F ร่วมได้ภายในเวลารอ)
 // - เริ่มแข่ง: ใช้สนามแข่งของเกม (Races) ตั้งเส้นทางของเรา · ห่วง ฟองเร่ง หน้าจอนับเวลา เป็นของเกมเอง
 // - ส่งห่วงที่ลอด / จบ ให้เซิร์ฟ (เซิร์ฟจับเวลาและให้รางวัลเอง) · หน้าสรุปผลตอนจบ
@@ -71,6 +72,25 @@
     toServer("pkrace:begun", {});
     if (d.test) notify("▶ รอบทดลอง ไม่นับสถิติและรางวัล");
   }
+  // v1.0.1 ห่างจุดแรกเกิน 25 ม. = พาไปไว้ก่อนจุดแรก 15 ม. (รอนั่งไม้กวาดให้เสร็จก่อน ไม่เกิน ~4 วิ)
+  const REGROUP_M = 25, BEHIND_CM = 1500;
+  function startPose(points) {
+    const a = points[0], b = points[1] || points[0];
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    return { at: { x: a.x - (dx / len) * BEHIND_CM, y: a.y - (dy / len) * BEHIND_CM, z: a.z }, yaw: (Math.atan2(dy, dx) * 180) / Math.PI };
+  }
+  function regroup(r, tries = 0) {
+    if (racing !== r || !Array.isArray(r.points) || !r.points.length) return;
+    if (typeof Broom === "undefined" || typeof Broom.teleport !== "function") return warn("regroup", "Broom.teleport not available");
+    let settled = false; try { settled = !!(Broom.state() || {}).mountSettled; } catch { /* ยังไม่รู้ */ }
+    if (!settled && tries < 20) { setTimeout(() => regroup(r, tries + 1), 200); return; }
+    const me = myPos(), p0 = r.points[0];
+    if (!me || Math.hypot(me.x - p0.x, me.y - p0.y, me.z - p0.z) / 100 <= REGROUP_M) return;
+    const s = startPose(r.points);
+    let ok = false; try { ok = Broom.teleport(s.at, { yaw: s.yaw, resetCamera: true }) !== false; } catch (e) { warn("regroup teleport", e); }
+    if (!ok) { try { ok = Broom.teleport({ ...p0 }, { yaw: s.yaw, resetCamera: true }) !== false; } catch (e) { warn("regroup teleport p0", e); } }
+    if (!ok) { warn("regroup", "teleport blocked at start"); notify("ย้ายไปจุดเริ่มไม่ได้ (มีของขวาง) บินไปห่วงแรกเองได้เลย"); }
+  }
   function cleanup() {
     if (!hasRaces()) return;
     try { Races.clearBoosts(); } catch { /* ไม่เป็นไร */ }
@@ -98,6 +118,7 @@
     on("gameEvent", (fn) => {
       if (fn !== "OnRaceStart" || !racing || racing.startedSent) return;
       racing.startedSent = true; toServer("pkrace:started", {});
+      regroup(racing);
     });
     on("raceGate", (raceId, gate, hit, timer) => {
       if (!racing || raceId !== racing.raceId) return;
