@@ -1,11 +1,9 @@
 // =====================================================================
-// Portkey_Dormitory v0.7.0: 🪑 พาผู้เล่นไปนั่งเก้าอี้หมวก (ทำเองทั้งหมด ไม่เรียก resource อื่น)
-// ปล่อยตัว > เดินไปหน้าเก้าอี้ > นั่ง > หมวกลงหัว > (คัดสรร: พูด + ประกาศ) > ลุก
+// Portkey_Dormitory v0.8.0: 🪑 พาผู้เล่นไปนั่งเก้าอี้หมวก (ทำเองทั้งหมด ไม่เรียก resource อื่น)
+// ปล่อยตัว > เดินไปหน้าเก้าอี้ > นั่ง > หมวกลงหัว (วางตามหัวคนนั่ง) > (คัดสรร: พูด + ประกาศ) > ลุก
 // เดินไม่ถึง (ติดของ / โดนขัดหลายครั้ง) = วาร์ปไปหน้าเก้าอี้ แล้วนั่งต่อ ไม่ค้าง
 // =====================================================================
 const OWNER = "Portkey_Dormitory:rite";
-const HAT_PATH = "/Game/RiggedObjects/Props/SortingHat/SK_SortingHat.SK_SortingHat";
-const HAT_KEY = "pkdorm_hat";
 const HAT_FX = "/Game/VFX/Particles/Magic/Apparition/P_Apparition_In.P_Apparition_In";
 const TRIES = 4;            // สั่งเดินซ้ำได้กี่ครั้งก่อนวาร์ปไปให้
 const NEAR_CM = 80;         // ใกล้หน้าเก้าอี้เท่านี้ = ถึงแล้ว
@@ -14,17 +12,16 @@ const FLOOR_CM = 95;        // กลางตัวผู้เล่นสู�
 
 const PASS_MS = 1500;       // ลุกแล้วกี่มิลลิวินาทีค่อยให้เก้าอี้กันตัวอีกครั้ง
 
-/** d = { setTimeout, clearTimeout, Fx, posOf, nameOf, send, warn, pass } */
+/** d = { setTimeout, clearTimeout, Fx, posOf, nameOf, send, warn, pass, hat: { on(chair, head), off() } } */
 function createRite(d) {
-  let run = null;           // { p, chair, hat, step, tries, onHat, onEnd, timer }
+  let run = null;           // { p, chair, step, tries, onHat, timer }
   let last = null;          // ผลเดินครั้งล่าสุด (ไว้บอกใน /checkdormi)
   const wait = (r, ms, fn) => { d.clearTimeout(r.timer); r.timer = d.setTimeout(() => { if (run === r) fn(); }, ms); };
   const front = (c) => { const a = (c.yaw * Math.PI) / 180; return { x: c.x + Math.cos(a) * FRONT_CM, y: c.y + Math.sin(a) * FRONT_CM, z: c.z }; };
   const far = (at, f) => !at || Math.hypot(at.x - f.x, at.y - f.y) > 150 || Math.abs(at.z - f.z) > 200;
 
-  function hatOn(p, h) {
-    try { p.equipProp(HAT_PATH, { key: HAT_KEY, socket: "head", offset: { x: h.x, y: h.y, z: h.z, pitch: h.pitch, yaw: h.yaw, roll: h.roll, scale: h.scale } }); }
-    catch (e) { d.warn(`ใส่หมวกไม่ได้: ${e && e.message}`); }
+  function hatOn(p, chair, head) {
+    d.hat.on(chair, head);
     try {
       const at = d.posOf(p); if (!d.Fx || !at) return;
       const key = `${OWNER}-poof-${Date.now()}`;
@@ -33,7 +30,6 @@ function createRite(d) {
       d.setTimeout(() => { try { d.Fx.destroy(key); } catch { /* หมดเวลาเองแล้ว */ } }, 3500);
     } catch { /* ไม่มีเอฟเฟกต์ก็ได้ */ }
   }
-  function hatOff(p) { try { p.clearProp(HAT_KEY); } catch { /* ออกไปแล้ว */ } }
 
   function walk(r) {
     if (r.step !== "walk") return;
@@ -68,13 +64,13 @@ function createRite(d) {
   }
   function sit(r) {
     const c = r.chair;
-    d.send(r.p, "dorm:seat", { x: c.x, y: c.y, z: c.z - FLOOR_CM, yaw: c.yaw, clip: c.clip, still: r.still });
+    d.send(r.p, "dorm:seat", { x: c.x, y: c.y, z: c.z - FLOOR_CM, yaw: c.yaw, clip: c.clip });
     wait(r, 4000, () => seated(r));   // เครื่องผู้เล่นไม่ตอบ: ทำพิธีต่อ ไม่ให้คิวค้าง
   }
-  function seated(r) {
+  function seated(r, head) {
     if (r.step !== "seat") return;
     r.step = "sit";
-    wait(r, 450, () => { hatOn(r.p, r.hat()); r.onHat(); });
+    wait(r, 150, () => { hatOn(r.p, r.chair, head); r.onHat(); });
   }
   /** เลิกพิธี: หยุดเดิน ถอดหมวก ลุก · เรียกซ้ำได้ */
   function stop() {
@@ -82,23 +78,24 @@ function createRite(d) {
     run = null;
     d.clearTimeout(r.timer);
     if (r.step === "walk") { try { r.p.stopMoving(OWNER); } catch { /* ไม่ได้เดินอยู่ */ } }
-    hatOff(r.p);
+    d.hat.off();
     d.send(r.p, "dorm:stand", {});
     d.setTimeout(() => { if (!run || String(run.p.id) !== String(r.p.id)) d.pass(r.p, false); }, PASS_MS);
   }
   return {
-    OWNER, HAT_PATH, HAT_KEY, front, stop,
-    /** chair = { x, y, z (กลางตัว), yaw, areaId, clip } · hat() = ค่าปรับหมวกตอนนั้น · still = นั่งนิ่งไม่ขยับ (ตอนลอง) */
-    start(p, chair, hat, onHat, still = false) {
+    OWNER, front, stop,
+    /** chair = { x, y, z (กลางตัว), yaw, areaId, clip } */
+    start(p, chair, onHat) {
       stop();
-      const r = run = { p, chair, hat, onHat, still, step: "walk", tries: 0, blocked: 0, timer: null, why: "" };
+      const r = run = { p, chair, onHat, step: "walk", tries: 0, blocked: 0, timer: null, why: "" };
       d.pass(p, true);                       // เดินผ่านเก้าอี้ตัวนี้ได้ ไม่ติดแม้มาจากด้านหลัง
       d.send(p, "dorm:free", {});            // เลิกท่า / ปล่อยตัวที่ตรึงอยู่ ไม่งั้นเดินไม่ออก
       wait(r, 400, () => walk(r));
     },
     player: () => (run ? run.p : null),
     swap(p) { if (run) { run.p = p; d.pass(p, true); } },         // คนเดิมเข้าเกมใหม่ = ใช้ตัวใหม่
-    seated(p) { if (run && p && String(p.id) === String(run.p.id)) seated(run); },
+    /** head = ตำแหน่งหัวที่เครื่องผู้เล่นบอก */
+    seated(p, head) { if (run && p && String(p.id) === String(run.p.id)) seated(run, head); },
     moveEnded(p, owner, reason) {
       const r = run;
       if (!r || owner !== OWNER || r.step !== "walk" || !p || String(p.id) !== String(r.p.id)) return;

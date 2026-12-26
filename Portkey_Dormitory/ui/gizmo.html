@@ -23,8 +23,6 @@ button:focus-visible{outline:2px solid #80591f;outline-offset:2px}
 #model{min-width:190px;padding:5px 10px;text-align:center;font-weight:600;background:#fffdf6;border:1px solid #b9a68d}
 .ok{background:#80591f;border-color:#80591f;color:#fff;font-weight:600}.ok:hover{background:#6b4918}
 .tip{margin-top:7px;text-align:center;font-size:14px;color:#6d5546}
-#p.cal [data-edit]{display:none}#p.cal .tip{font-size:17px;color:#3f2a22}
-#stage.cal{cursor:crosshair}
 .tip b{font-weight:600;color:#3f2a22}
 #face{position:fixed;transform:translate(-50%,-50%);padding:1px 10px;border-radius:7px;background:#80591f;color:#fff;font-weight:600;pointer-events:none}
 #open{padding:7px 14px;font-weight:600}
@@ -42,13 +40,12 @@ button:focus-visible{outline:2px solid #80591f;outline-offset:2px}
     <div class="seg" data-m="chair"><button data-op="model" data-v="-1" aria-label="แบบก่อนหน้า">‹</button><span id="model"></span><button data-op="model" data-v="1" aria-label="แบบถัดไป">›</button></div>
     <div class="seg" data-m="chair"><button data-op="part" data-v="chair" id="pc">ลากเก้าอี้</button><button data-op="part" data-v="seat" id="ps">ลากคนนั่ง</button></div>
     <button data-m="chair" data-op="flip">กลับด้านคนนั่ง</button>
-    <button data-m="hat" data-edit data-op="tilt" id="tilt">วงก้ม / เงย</button>
-    <button data-m="hat" data-op="axes" id="axes"></button>
-    <button data-m="hat" data-edit data-op="zero">ล้างค่า</button>
-    <div class="seg" data-edit><button data-op="view" data-v="front">หน้า</button><button data-op="view" data-v="back">หลัง</button><button data-op="view" data-v="left">ซ้าย</button><button data-op="view" data-v="right">ขวา</button></div>
-    <button data-edit data-op="undo" id="undo">คืนค่าก่อนแก้</button>
+    <button data-m="hat" data-op="tilt" id="tilt">วงก้ม / เงย</button>
+    <button data-m="hat" data-op="zero">ล้างค่า</button>
+    <div class="seg"><button data-op="view" data-v="front">หน้า</button><button data-op="view" data-v="back">หลัง</button><button data-op="view" data-v="left">ซ้าย</button><button data-op="view" data-v="right">ขวา</button></div>
+    <button data-op="undo" id="undo">คืนค่าก่อนแก้</button>
     <button data-op="cancel">ยกเลิก</button>
-    <button class="ok" data-edit data-op="save">บันทึก</button>
+    <button class="ok" data-op="save">บันทึก</button>
     <button id="min" aria-label="ย่อแถบนี้">−</button>
   </div>
   <div class="tip" id="tip"></div>
@@ -62,14 +59,13 @@ button:focus-visible{outline:2px solid #80591f;outline-offset:2px}
   const read = (e) => (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail);
   addEventListener("g:state", (e) => {
     const d = read(e), hot = d.drag || d.hover, hat = d.mode === "hat";
-    $("p").classList.toggle("cal", !!d.cal); if (d.cal) min(false);
-    stage.className = d.cal ? "cal" : d.drag ? "drag" : d.hover ? "hot" : "";
+    stage.className = d.drag ? "drag" : d.hover ? "hot" : "";
     for (const x of document.querySelectorAll("[data-m]")) x.hidden = x.dataset.m !== d.mode;
     $("ttl").textContent = $("open").textContent = hat ? "🎩 ตำแหน่งหมวก" : "🪑 เก้าอี้หมวก";
-    $("model").textContent = d.model; $("axes").textContent = d.cal ? "เลิกหาทิศ" : "หาทิศใหม่"; $("axes").hidden = !hat || (!!d.cal && !d.known);
+    $("model").textContent = d.model;
     $("pc").setAttribute("aria-pressed", d.part === "chair"); $("ps").setAttribute("aria-pressed", d.part === "seat"); $("tilt").setAttribute("aria-pressed", !!d.tilt);
     $("undo").disabled = !d.moved;
-    $("tip").innerHTML = d.cal ? `${d.calBad ? "คลิกยังไม่ตรงหมวก ลองใหม่นะคะ · " : ""}<b>ครั้งที่ ${d.cal}/4</b> ${d.cal === 4 ? "หมวกเอียงและใหญ่ขึ้นชั่วคราว " : d.cal > 1 ? "หมวกย้ายที่แล้ว " : ""}คลิกตรงกลางหมวก` : hot ? `<b>${NAME[hot]}</b>` : TIP + (hat ? " · จุดขาว = ขนาด" : "");
+    $("tip").innerHTML = hot ? `<b>${NAME[hot]}</b>` : TIP + (hat ? " · จุดขาว = ขนาด" : "");
   });
   addEventListener("g:label", (e) => { const d = read(e), f = $("face"); f.hidden = !!d.off; if (!d.off) { f.style.left = d.x * 100 + "%"; f.style.top = d.y * 100 + "%"; } });
   const min = (on) => $("p").classList.toggle("min", on);
