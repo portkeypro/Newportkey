@@ -1,10 +1,10 @@
 // =====================================================================
-// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.5.0
+// Portkey_Dormitory (ฝั่งเซิร์ฟเวอร์)  v0.6.0
 // 🎩 คัดสรรบ้าน (ตัวทดสอบ คนเดียว ยังไม่มีกลุ่ม และยังไม่มีขอตามเพื่อน)
 // ลำดับ: ลงทะเบียน > แบบทดสอบ 10 ข้อ > รอคิว > หมวกประกาศบ้าน
 // - เริ่มด้วยการกด F ที่จุดลงทะเบียน (v0.3.0) หรือคำสั่งแชต /sorting
 // - v0.3.0 คิวลอยเหนือหัว · ถึงคิวแล้ววาร์ปไปจุดเริ่มเดิน แล้วเดินไปที่หมวกเอง
-// - v0.5.0 เก้าอี้ หมวก คำพูด และเสียงของหมวกอยู่ที่นี่ทั้งหมด (server/rite.js, server/voice.js) ไม่ผูกกับ Portkey_Props
+// - v0.5.0 เก้าอี้ หมวก คำพูด และเสียงของหมวกอยู่ที่นี่ทั้งหมด (server/chair.js, server/rite.js, server/voice.js) ไม่ผูกกับ Portkey_Props
 // - เซิร์ฟเป็นคนสุ่มคำถาม เก็บคำตอบ และคิดคะแนน ผู้เล่นส่งมาแค่ "เลือกตัวเลือกที่เท่าไหร่"
 // - ทำงานได้ด้วยตัวเอง ไม่เรียกและไม่พึ่ง resource อื่น
 // - ผลคัดสรรเก็บใน data\\Portkey_Dormitory\\sortings.json · resource อื่นถามบ้านได้ทาง Exports.get("Portkey_Dormitory", "api")
@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.5.0";
+const VERSION = "0.6.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -37,7 +37,7 @@ const DEFAULTS = {
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน (ตอนเสียงยังไม่ครบ ขึ้นเป็นตัวหนังสืออย่างเดียว)
   sitSec: 15,                    // v0.5.0 นั่งเก้าอี้หมวกอย่างน้อยกี่วินาที (เสียงยาวกว่านี้ = นั่งจนพูดจบ)
   hatPose: { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, scale: 1 },   // v0.5.0 ตำแหน่งหมวกบนหัว (ปรับด้วยเมาส์ในเมนู)
-  hatTurn: 0,                    // v0.5.0 หมุนทิศลูกศรตอนปรับหมวก (0 / 90 / 180 / 270)
+  hatTurn: 0,                    // v0.5.0 ทิศลูกศรตอนปรับหมวก (0 ถึง 990 ทีละ 90 · v0.6.0 มี 12 แบบ)
   voice: { volume: 80, gapMs: 120, shoutM: 40 },   // v0.5.0 เสียงหมวก: ความดัง % · เว้นระหว่างคำ · ประกาศบ้านได้ยินกี่เมตร
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
   ribbonSec: 4,                  // v0.3.39 ริบบิ้นประกาศบ้านสำหรับคนอื่น ค้างกี่วินาที
@@ -189,8 +189,11 @@ function posOf(p) {
   return null;
 }
 const pointOf = (which) => { const pt = cfg.points && cfg.points[which]; return pt && Number.isFinite(Number(pt.x)) ? pt : null; };
-/** v0.5.0 เก้าอี้หมวกที่ตั้งแล้ว (จุดจากรุ่นก่อนไม่มีทิศที่นั่ง ต้องตั้งใหม่ 1 ครั้ง) */
-const chairOf = () => { const c = pointOf("hat"); return c && typeof c.yaw === "number" && Number.isFinite(c.yaw) ? c : null; };
+/** v0.6.0 เก้าอี้หมวกที่วางแล้ว พร้อมท่านั่งของแบบนั้น (จุดจากรุ่นก่อนไม่มีตัวเก้าอี้ ต้องวางใหม่ 1 ครั้ง) */
+function chairOf() {
+  const c = pointOf("hat"), k = c && c.obj && chairs.byId(c.obj.id);
+  return k && typeof c.yaw === "number" && Number.isFinite(c.yaw) ? { ...c, clip: k.clip } : null;
+}
 const radiusM = () => Math.min(200, Math.max(1, Number(cfg.pointRadiusM) || 5));
 /** ระยะจากผู้เล่นถึงจุด (เมตร) · null = ยังไม่ตั้งจุด หรืออ่านตำแหน่งไม่ได้ · Infinity = คนละพื้นที่ */
 function distToPoint(p, which) {
@@ -312,10 +315,14 @@ function hatSpeech(result) {
 // ---------------------------------------------------------------------
 // v0.5.0 เก้าอี้หมวก และเสียงหมวก
 // ---------------------------------------------------------------------
+const chairs = require(path.join(RES_DIR, "server", "chair.js"));
 const { createRite } = require(path.join(RES_DIR, "server", "rite.js"));
 const { createVoice } = require(path.join(RES_DIR, "server", "voice.js"));
 const warnLine = (t) => console.warn(`[${RES}] ${t}`);
-const rite = createRite({ setTimeout, clearTimeout, Fx: typeof Fx === "undefined" ? null : Fx, posOf, nameOf, send, warn: warnLine, teleport: (p, pt) => teleportTo(p, pt) });
+const chair3d = chairs.createChair({ WorldObject: typeof WorldObject === "undefined" ? null : WorldObject, Vector3: typeof Vector3 === "function" ? Vector3 : null, warn: warnLine });
+/** วางเก้าอี้หมวกตามที่บันทึกไว้ · ยังไม่ตั้ง = ไม่มีเก้าอี้ */
+function chairShow() { const c = chairOf(); if (c) chair3d.show(c.obj, c.areaId, true); else chair3d.hide(); }
+const rite = createRite({ setTimeout, clearTimeout, Fx: typeof Fx === "undefined" ? null : Fx, posOf, nameOf, send, warn: warnLine, teleport: (p, pt) => teleportTo(p, pt), pass: (p, on) => chair3d.pass(p, on) });
 const voice = createVoice({ dir: path.join(DATA_DIR, "voice"), traits: Object.fromEntries(Object.entries(TRAITS).map(([k, v]) => [k, v[0]])), houses: HOUSE_TH, warn: warnLine });
 const inRange = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
 const voiceGap = () => inRange(cfg.voice.gapMs, 0, 2000, 120);
@@ -1410,8 +1417,10 @@ function pageState(p) {
     points[k] = pt ? { set: true, x: Math.round(pt.x), y: Math.round(pt.y), z: Math.round(pt.z), area: pt.areaId || "", by: pt.by || "", dist: d === null ? null : (Number.isFinite(d) ? Math.round(d * 10) / 10 : -1) } : { set: false };
   }
   const out = { version: VERSION, perms, clock: fmtMin(min), open: isOpen(min), forceOpen: !!cfg.forceOpen, from: cfg.openFrom, to: cfg.openTo, command: cfg.command, points, radiusM: radiusM(), turnSec: Number(cfg.turnTimeoutSec) || 60, canRead: !!posOf(p), questions: BANK.categories.length };
-  out.chairOk = !!chairOf();
-  out.chairOld = !!pointOf("hat") && !out.chairOk;   // จุดจากรุ่นก่อน ต้องตั้งใหม่ 1 ครั้ง
+  const chair = chairOf();
+  out.chairOk = !!chair;
+  if (chair) out.points.hat.name = chairs.byId(chair.obj.id).name;
+  out.chairOld = !!pointOf("hat") && !out.chairOk;   // จุดจากรุ่นก่อน ต้องวางเก้าอี้ใหม่ 1 ครั้ง
   out.sitSec = inRange(cfg.sitSec, 3, 120, 15);
   if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 40), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
   if (perms.view || perms.reset) {
@@ -1459,44 +1468,63 @@ const closeMenu = (a) => { try { a.emit("sixski:close", "{}"); } catch { /* ไ�
 // ---------------------------------------------------------------------
 // v0.5.0 🎯 จัดตำแหน่งเก้าอี้และหมวกด้วยเมาส์ (แอดมินนั่งเป็นแบบเอง) · เซิร์ฟบันทึกเฉพาะตอนกดบันทึก
 // ---------------------------------------------------------------------
-const tuning = new Map();                 // ผู้เล่น -> ตัวที่ sixski-admin ส่งมา
+const tuning = new Map();                 // ผู้เล่น -> { a: ตัวที่ sixski-admin ส่งมา, mode: "chair" | "hat", areaId, obj: เก้าอี้ตอนเริ่ม }
 const POSE_LIM = { x: 100, y: 100, z: 100, pitch: 180, yaw: 180, roll: 180 };
 function cleanPose(v) {
   const o = {}; for (const [k, m] of Object.entries(POSE_LIM)) o[k] = Math.round(inRange(v && v[k], -m, m, 0) * 10) / 10;
   o.scale = Math.round(inRange(v && v.scale, 0.3, 3, 1) * 100) / 100;
   return o;
 }
-function tuneStart(p, a) {
-  const c = chairOf(); if (!c) return "ตั้งเก้าอี้หมวกก่อน แล้วค่อยจัดตำแหน่ง";
+/** d.mode = "hat" ปรับหมวก · "chair" ปรับเก้าอี้ (d.place = วางตรงหน้าแอดมิน) */
+function tuneStart(p, a, d) {
+  const c = chairOf(), mode = d.mode === "hat" ? "hat" : "chair", place = mode === "chair" && (!!d.place || !c);
+  if (mode === "hat" && !c) return "วางเก้าอี้หมวกก่อน แล้วค่อยจัดหมวก";
   if (ceremony) return "มีคนอยู่ในพิธี รอให้จบก่อน";
   if (tuning.size) return tunerOf(p) ? "กำลังจัดตำแหน่งอยู่" : "แอดมินอีกคนกำลังจัดตำแหน่งอยู่";
   const s = sessions.get(sk(p));
   if (s && s.phase !== "register" && s.phase !== "closed") return "คุณกำลังลงทะเบียนหรืออยู่ในคิว ออกก่อนแล้วค่อยจัด";
   const at = posOf(p); if (!at) return "อ่านตำแหน่งของคุณไม่ได้ ลองขยับตัวแล้วกดใหม่";
-  if ((c.areaId && at.areaId && c.areaId !== at.areaId) || Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) > TRY_FAR_M * 100) return `ต้องยืนห่างเก้าอี้ไม่เกิน ${TRY_FAR_M} ม.`;
-  tuning.set(p, a);
+  if (!place && ((c.areaId && at.areaId && c.areaId !== at.areaId) || Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) > TRY_FAR_M * 100)) return `ต้องยืนห่างเก้าอี้ไม่เกิน ${TRY_FAR_M} ม.`;
+  // วางใหม่: ห่างจากตัวแอดมิน 1.2 ม. หันหน้าเก้าอี้มาหาแอดมิน · เคยตั้งแล้ว = แบบเดิมและท่าเดิม
+  const w = (at.yaw * Math.PI) / 180, areaId = place ? at.areaId : c.areaId || at.areaId;
+  const obj = place ? chairs.cleanObj({ id: c ? c.obj.id : chairs.CHAIRS[0].id, x: at.x + Math.cos(w) * 120, y: at.y + Math.sin(w) * 120, z: at.z - chairs.FLOOR_CM, yaw: at.yaw + 180 }) : { ...c.obj };
+  if (!chair3d.show(obj, areaId, false)) { chairShow(); return "วางเก้าอี้ในเกมไม่ได้ ดู console เซิร์ฟ"; }
+  tuning.set(p, { a, mode, areaId, obj });
   try { host() && host().hold(a); } catch { /* ไม่เป็นไร */ }
-  send(p, "dorm:tune", { chair: { x: c.x, y: c.y, z: c.z, yaw: c.yaw }, hat: cleanPose(cfg.hatPose), turn: Number(cfg.hatTurn) || 0, hatPath: rite.HAT_PATH, hatKey: rite.HAT_KEY });
+  send(p, "dorm:tune", { mode, obj, seat: chairs.cleanSeat(c && c.seat), chairs: chairs.CHAIRS.map((k) => ({ id: k.id, name: k.name, clip: k.clip })), hat: cleanPose(cfg.hatPose), turn: Number(cfg.hatTurn) || 0, hatPath: rite.HAT_PATH, hatKey: rite.HAT_KEY });
   return "";
 }
 const tunerOf = (p) => [...tuning.keys()].find((k) => same(k, p)) || null;
+const TUNE_FAR_CM = 1000;
+const nearStart = (t, o) => Math.hypot(o.x - t.obj.x, o.y - t.obj.y, o.z - t.obj.z) <= TUNE_FAR_CM;
+/** แอดมินลากอยู่: ขยับเก้าอี้จริงตาม (ยังไม่บันทึก) */
+function tuneMove(q, d) {
+  const p = tunerOf(q), t = p && tuning.get(p), o = t && t.mode === "chair" ? chairs.cleanObj(d) : null;
+  if (!o || !nearStart(t, o)) return;
+  chair3d.show(o, t.areaId, false);
+}
 function tuneEnd(p, back) {
-  const a = tuning.get(p); tuning.delete(p);
+  const { a } = tuning.get(p); tuning.delete(p);
   send(p, "dorm:tuneOff", {});
+  chairShow();                            // บันทึก = ที่ใหม่ · ยกเลิก = ที่เดิม
   try { host() && host().release(a, back ? PAGE_ID : ""); } catch { /* ไม่เป็นไร */ }
   pump();
 }
 function tuneSave(q, d) {
   const p = tunerOf(q); if (!p) return;
-  if (!can(tuning.get(p), "setpoint")) { tuneEnd(p, true); return; }
-  const c = chairOf(), n = d.chair || {};
-  const near = c && [n.x, n.y, n.z, n.yaw].every((v) => typeof v === "number" && Number.isFinite(v)) && Math.hypot(n.x - c.x, n.y - c.y, n.z - c.z) <= 1000;
-  if (!near) { say(p, "บันทึกไม่ได้: เก้าอี้ถูกย้ายไกลเกิน 10 ม. ให้ไปยืนที่ใหม่แล้วกดตั้งตรงนี้แทน"); return; }
-  cfg.points = { ...cfg.points, hat: { ...c, x: n.x, y: n.y, z: n.z, yaw: Math.round(n.yaw * 10) / 10, by: nameOf(p), at: Date.now() } };
-  cfg.hatPose = cleanPose(d.hat);
-  cfg.hatTurn = [0, 90, 180, 270].includes(Number(d.turn)) ? Number(d.turn) : 0;
-  say(p, saveConfig() ? "บันทึกตำแหน่งเก้าอี้และหมวกแล้ว" : "บันทึกไม่ได้ ดู console เซิร์ฟ");
-  hostLog("dormPoint", tuning.get(p), POINT_TH.hat, { tune: true });
+  const t = tuning.get(p);
+  if (!can(t.a, "setpoint")) { tuneEnd(p, true); return; }
+  if (t.mode === "hat") {
+    cfg.hatPose = cleanPose(d.hat);
+    const n = Number(d.turn); cfg.hatTurn = Number.isInteger(n / 90) && n >= 0 && n < 1080 ? n : 0;
+  } else {
+    const o = chairs.cleanObj(d.obj), seat = chairs.cleanSeat(d.seat);
+    if (!o || !nearStart(t, o)) { say(p, "บันทึกไม่ได้: เก้าอี้ถูกลากไกลเกิน 10 ม. ให้ยกเลิก แล้วไปยืนที่ใหม่ค่อยกดวางเก้าอี้"); return; }
+    cfg.points = { ...cfg.points, hat: { ...chairs.sitPoint(o, seat), areaId: t.areaId, by: nameOf(p), at: Date.now(), obj: o, seat } };
+  }
+  const what = t.mode === "hat" ? "ตำแหน่งหมวก" : "เก้าอี้หมวก";
+  say(p, saveConfig() ? `บันทึก${what}แล้ว` : "บันทึกไม่ได้ ดู console เซิร์ฟ");
+  hostLog("dormPoint", t.a, t.mode === "hat" ? "ตำแหน่งหมวกคัดสรร" : POINT_TH.hat, { tune: true });
   tuneEnd(p, true);
 }
 /** ย้ายบ้าน: เปลี่ยนในผลคัดสรร ในเกม และชุด (คนออฟไลน์ บ้านในเกมปรับให้ตอนเข้าเกม) */
@@ -1513,18 +1541,19 @@ function moveHouse(key, to) {
 const ADMIN = {
   setPoint(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
-    const which = String(d.which || ""); if (!POINT_TH[which]) return err("ไม่รู้จักจุดนี้");
+    const which = String(d.which || ""); if (!POINT_TH[which] || which === "hat") return err("ไม่รู้จักจุดนี้");   // เก้าอี้หมวกวางผ่าน tune
     const at = posOf(a); if (!at) return err("อ่านตำแหน่งของคุณไม่ได้ ลองขยับตัวแล้วกดใหม่");
-    cfg.points = { ...cfg.points, [which]: { x: at.x, y: at.y, z: at.z, ...(which === "hat" ? { yaw: Math.round(at.yaw * 10) / 10 } : {}), areaId: at.areaId, by: nameOf(a), at: Date.now() } };
+    cfg.points = { ...cfg.points, [which]: { x: at.x, y: at.y, z: at.z, areaId: at.areaId, by: nameOf(a), at: Date.now() } };
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormPoint", a, POINT_TH[which], { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z) });
-    if (which === "hat") return "ตั้งเก้าอี้หมวกแล้ว นั่งหันหน้าไปทางเดียวกับที่คุณหันอยู่ กด 🧪 ลอง เพื่อดู";
     return `ตั้ง${POINT_TH[which]}ไว้ตรงที่คุณยืนแล้ว`;
   },
   clearPoint(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
     const which = String(d.which || ""); if (!POINT_TH[which]) return err("ไม่รู้จักจุดนี้");
+    if (which === "hat" && (ceremony || tuning.size)) return err("มีคนใช้เก้าอี้หมวกอยู่ รอให้จบก่อน");
     cfg.points = { ...cfg.points, [which]: null };
+    if (which === "hat") chairShow();
     if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
     hostLog("dormPoint", a, POINT_TH[which], { cleared: true });
     if (which === "start") return `ลบ${POINT_TH[which]}แล้ว ถึงคิวแล้วผู้เล่นเดินจากที่ที่ยืนอยู่`;
@@ -1560,9 +1589,9 @@ const ADMIN = {
     closeMenu(a);
     return null;
   },
-  tune(a) {
+  tune(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
-    const why = tuneStart(selfOf(a), a); return why ? err(why) : null;
+    const why = tuneStart(selfOf(a), a, d || {}); return why ? err(why) : null;
   },
   // v0.5.0 เสียงหมวก
   voicePut(a, d) {
@@ -1817,6 +1846,7 @@ Events.onClient("dorm:leave", (p) => { if (!leaveQueue(p, false)) say(p, "คุ
 Events.onClient("dorm:seated", (p) => rite.seated(p));
 Events.on("playerMoveEnded", (p, owner, reason) => rite.moveEnded(p, owner, reason));
 Events.onClient("dorm:noAudio", (p) => { if (can(p, "setpoint")) say(p, "เกมในเครื่องคุณเล่นไฟล์เสียงหมวกไม่ได้ (.mp3) ตัวหนังสือยังขึ้นตามปกติ"); });
+Events.onClient("dorm:tuneMove", (p, raw) => tuneMove(p, parse(raw)));
 Events.onClient("dorm:tuneSave", (p, raw) => tuneSave(p, parse(raw)));
 Events.onClient("dorm:tuneCancel", (q) => { const p = tunerOf(q); if (p) tuneEnd(p, true); });
 Events.onClient("dorm:cancel", (p) => {
@@ -1850,7 +1880,7 @@ Events.on("chatCommand", (player, message, command) => {
   if (s && !(s.phase === "register" || s.phase === "closed")) why.push(`สถานะ ${s.phase} ยังไม่จบ`);
   if (BANK.categories.length === 0) why.push("ยังไม่มีคำถาม");
   // v0.5.0 เก้าอี้หมวกและเสียงหมวก
-  say(player, `เก้าอี้หมวก: ${chairOf() ? "เดินไปนั่งเอง" : pointOf("hat") ? "ต้องตั้งใหม่ 1 ครั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)" : "ยังไม่ได้ตั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)"}`);
+  say(player, `เก้าอี้หมวก: ${chairOf() ? "เดินไปนั่งเอง" : pointOf("hat") ? "ต้องวางเก้าอี้ใหม่ 1 ครั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)" : "ยังไม่ได้ตั้ง (เมนูแอดมิน › คัดสรรบ้าน › จุดและเวลา)"}`);
   say(player, `เสียงหมวก: มี ${voice.count()} จาก ${voice.total} เสียง${voice.count() < voice.total ? " · ประโยคที่เสียงขาดจะขึ้นเป็นตัวหนังสืออย่างเดียว" : ""}`);
   const w = rite.last();
   if (w) say(player, `เดินครั้งล่าสุด: ${w.name} ${w.warped ? "เดินไม่ถึง จึงวาร์ปไปให้" : "เดินถึงเก้าอี้"} · สั่งเดิน ${w.tries} ครั้ง${w.warped || w.tries > 1 ? ` · เหตุ ${WALK_TH[w.why] || w.why}` : ""}`);
@@ -1940,7 +1970,7 @@ Events.on("consoleCommand", (cmd, args) => {
     console.log(`[${RES}] สมาชิกที่ยังเล่นอยู่: ${HOUSES.map((h) => `${h} ${c[h]}`).join(" · ")}`);
     return;
   }
-  if (sub === "reload") { loadConfig(); loadBank(); console.log(`[${RES}] โหลด config และคลังคำถามใหม่แล้ว`); refreshSoon(); return; }
+  if (sub === "reload") { loadConfig(); loadBank(); if (!tuning.size) chairShow(); console.log(`[${RES}] โหลด config และคลังคำถามใหม่แล้ว`); refreshSoon(); return; }
   if (sub === "open") { cfg.forceOpen = String(a[1] || "").toLowerCase() === "on"; saveConfig(); console.log(`[${RES}] forceOpen = ${cfg.forceOpen}`); refreshSoon(); return; }
   if (sub === "reset") {
     // ล้างผลคัดสรรของผู้เล่นที่ออนไลน์ เพื่อทดสอบซ้ำ
@@ -1967,6 +1997,7 @@ function startUp() {
   loadConfig();
   const ok = loadBank();
   voice.load();
+  chairShow();
   // v0.3.0 คนที่ออนไลน์อยู่ตอนเปิด resource (เช่นหลัง restart) ให้นับว่าออนไลน์เลย ไม่ต้องรอเข้าเกมใหม่
   try { for (const p of PlayerManager.getAll()) online.add(p); } catch { /* ไม่มีรายชื่อ */ }
   // v0.3.33 restart ระหว่างมีคนลองชุดอยู่: คืนชุดเดิมให้ (เครื่องผู้เล่นออกจากโหมดลองชุดเองตอน resource หยุด)
@@ -1987,6 +2018,7 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   clearCeremony();
   for (const p of [...tuning.keys()]) tuneEnd(p, false);
+  chair3d.hide();
   if (confTimer) { clearInterval(confTimer); confTimer = null; }
   if (tagTimer) { clearInterval(tagTimer); tagTimer = null; }
   if (ghostTimer) { clearInterval(ghostTimer); ghostTimer = null; }

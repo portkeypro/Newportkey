@@ -89,7 +89,7 @@ test("เข้าเกมใหม่ด้วยตัวละครเด�
 
 test("แอดมินเอาคนที่กำลังเดินไปเก้าอี้หมวกออกได้: ลุก ถอดหมวก และคิวถัดไปได้ขึ้น", () => {
   const sv = boot();
-  sv.m._cfg().points = { register: null, start: null, hat: { x: 500, y: 0, z: 95, yaw: 0, areaId: "" } };
+  sv.m._cfg().points = { register: null, start: null, hat: { x: 500, y: 0, z: 95, yaw: 0, areaId: "", obj: { id: "stool", x: 500, y: 0, z: 0, yaw: 0 } } };
   const A = player(1, "anna"), B = player(2, "ben");
   join(sv, A); join(sv, B);
   register(sv, A); register(sv, B);

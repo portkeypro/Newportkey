@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory v0.5.0: 🪑 พาผู้เล่นไปนั่งเก้าอี้หมวก (ทำเองทั้งหมด ไม่เรียก resource อื่น)
+// Portkey_Dormitory v0.6.0: 🪑 พาผู้เล่นไปนั่งเก้าอี้หมวก (ทำเองทั้งหมด ไม่เรียก resource อื่น)
 // ปล่อยตัว > เดินไปหน้าเก้าอี้ > นั่ง > หมวกลงหัว > (คัดสรร: พูด + ประกาศ) > ลุก
 // เดินไม่ถึง (ติดของ / โดนขัดหลายครั้ง) = วาร์ปไปหน้าเก้าอี้ แล้วนั่งต่อ ไม่ค้าง
 // =====================================================================
@@ -12,7 +12,9 @@ const NEAR_CM = 80;         // ใกล้หน้าเก้าอี้เ�
 const FRONT_CM = 70;        // จุดเดินไปถึง อยู่หน้าเก้าอี้กี่ ซม.
 const FLOOR_CM = 95;        // กลางตัวผู้เล่นสูงจากพื้นกี่ ซม.
 
-/** d = { setTimeout, clearTimeout, Fx, posOf, nameOf, send, warn } */
+const PASS_MS = 1500;       // ลุกแล้วกี่มิลลิวินาทีค่อยให้เก้าอี้กันตัวอีกครั้ง
+
+/** d = { setTimeout, clearTimeout, Fx, posOf, nameOf, send, warn, pass } */
 function createRite(d) {
   let run = null;           // { p, chair, hat, step, tries, onHat, onEnd, timer }
   let last = null;          // ผลเดินครั้งล่าสุด (ไว้บอกใน /checkdormi)
@@ -66,7 +68,7 @@ function createRite(d) {
   }
   function sit(r) {
     const c = r.chair;
-    d.send(r.p, "dorm:seat", { x: c.x, y: c.y, z: c.z - FLOOR_CM, yaw: c.yaw });
+    d.send(r.p, "dorm:seat", { x: c.x, y: c.y, z: c.z - FLOOR_CM, yaw: c.yaw, clip: c.clip });
     wait(r, 4000, () => seated(r));   // เครื่องผู้เล่นไม่ตอบ: ทำพิธีต่อ ไม่ให้คิวค้าง
   }
   function seated(r) {
@@ -82,18 +84,20 @@ function createRite(d) {
     if (r.step === "walk") { try { r.p.stopMoving(OWNER); } catch { /* ไม่ได้เดินอยู่ */ } }
     hatOff(r.p);
     d.send(r.p, "dorm:stand", {});
+    d.setTimeout(() => { if (!run || String(run.p.id) !== String(r.p.id)) d.pass(r.p, false); }, PASS_MS);
   }
   return {
     OWNER, HAT_PATH, HAT_KEY, front, stop,
-    /** chair = { x, y, z (กลางตัว), yaw, areaId } · hat() = ค่าปรับหมวกตอนนั้น */
+    /** chair = { x, y, z (กลางตัว), yaw, areaId, clip } · hat() = ค่าปรับหมวกตอนนั้น */
     start(p, chair, hat, onHat) {
       stop();
       const r = run = { p, chair, hat, onHat, step: "walk", tries: 0, blocked: 0, timer: null, why: "" };
+      d.pass(p, true);                       // เดินผ่านเก้าอี้ตัวนี้ได้ ไม่ติดแม้มาจากด้านหลัง
       d.send(p, "dorm:free", {});            // เลิกท่า / ปล่อยตัวที่ตรึงอยู่ ไม่งั้นเดินไม่ออก
       wait(r, 400, () => walk(r));
     },
     player: () => (run ? run.p : null),
-    swap(p) { if (run) run.p = p; },         // คนเดิมเข้าเกมใหม่ = ใช้ตัวใหม่
+    swap(p) { if (run) { run.p = p; d.pass(p, true); } },         // คนเดิมเข้าเกมใหม่ = ใช้ตัวใหม่
     seated(p) { if (run && p && String(p.id) === String(run.p.id)) seated(run); },
     moveEnded(p, owner, reason) {
       const r = run;

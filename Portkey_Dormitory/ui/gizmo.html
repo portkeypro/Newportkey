@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<title>จัดตำแหน่งเก้าอี้หมวก</title>
+<title>จัดเก้าอี้และหมวกคัดสรร</title>
 <style>
 @font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:500}
 @font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600}
@@ -10,59 +10,67 @@
 html,body{height:100%;margin:0;background:transparent;overflow:hidden;user-select:none;font:500 15px/1.5 Pridi,'Leelawadee UI',Tahoma,sans-serif;color:#3f2a22}
 #stage{position:fixed;inset:0;cursor:default}
 #stage.hot{cursor:grab}#stage.drag{cursor:grabbing}
-#p{position:fixed;right:24px;top:50%;transform:translateY(-50%);width:330px;max-height:94vh;overflow:auto;padding:18px;background:#f2f0e7;border:2px solid #4b3730;border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:12px}
-h1{margin:0;font-size:20px;font-weight:600}
-button{font:inherit;color:#3f2a22;background:#fffdf6;border:1px solid #b9a68d;border-radius:8px;padding:7px 10px;cursor:pointer}
+#p{position:fixed;left:0;right:0;bottom:22px;margin:0 auto;width:fit-content;max-width:calc(100vw - 32px);padding:10px 12px;background:#f2f0e7;border:2px solid #4b3730;border-radius:12px;box-shadow:0 10px 26px rgba(0,0,0,.42)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px}
+h1{margin:0 4px 0 2px;font-size:17px;font-weight:600;white-space:nowrap}
+button{font:inherit;color:#3f2a22;background:#fffdf6;border:1px solid #b9a68d;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap}
 button:hover{background:#f7ebd2}
+button:disabled{opacity:.45;cursor:default}
 button:focus-visible{outline:2px solid #80591f;outline-offset:2px}
-.seg{display:grid;grid-template-columns:1fr 1fr}
-.seg button{border-radius:8px 0 0 8px;font-weight:600}.seg button+button{border-radius:0 8px 8px 0;border-left:0}
-.seg button[aria-pressed=true]{background:#604940;border-color:#604940;color:#f2f0e7}
-.ax{margin:0;padding:0;list-style:none;display:grid;gap:3px}
-.ax li{display:grid;grid-template-columns:14px 1fr auto;gap:9px;align-items:center;padding:3px 7px;border-radius:6px}
-.ax li.on{background:#f0dcae}
-.ax i{width:14px;height:14px;border-radius:50%;background:var(--c)}.ax i.o{background:none;border:3px solid var(--c)}
-.ax b{font-weight:600;font-variant-numeric:tabular-nums}
-.row{display:flex;gap:6px}.row button{flex:1;padding:6px 4px}
-.lb{font-size:14px;color:#6d5546;margin-bottom:4px}
-.tip{font-size:14px;color:#6d5546;border-top:1px solid #d6c8b0;padding-top:10px}
-.act{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
-.act .ok{background:#80591f;border-color:#80591f;color:#fff;font-weight:600}.act .ok:hover{background:#6b4918}
+.seg{display:flex}
+.seg>*{border-radius:0;margin-left:-1px}.seg>:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg>:last-child{border-radius:0 8px 8px 0}
+[aria-pressed=true]{background:#604940;border-color:#604940;color:#f2f0e7}[aria-pressed=true]:hover{background:#604940}
+#model{min-width:190px;padding:5px 10px;text-align:center;font-weight:600;background:#fffdf6;border:1px solid #b9a68d}
+.ok{background:#80591f;border-color:#80591f;color:#fff;font-weight:600}.ok:hover{background:#6b4918}
+.tip{margin-top:7px;text-align:center;font-size:14px;color:#6d5546}
+.tip b{font-weight:600;color:#3f2a22}
+#face{position:fixed;transform:translate(-50%,-50%);padding:1px 10px;border-radius:7px;background:#80591f;color:#fff;font-weight:600;pointer-events:none}
+#open{padding:7px 14px;font-weight:600}
+#p.min{padding:0;border:0;background:none;box-shadow:none}#p.min>:not(#open){display:none}#p:not(.min)>#open{display:none}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div id="stage"></div>
+<div id="face" hidden>หน้า</div>
 <div id="p">
-  <h1>จัดตำแหน่งเก้าอี้หมวก</h1>
-  <div class="seg"><button data-op="part" data-v="chair" id="pc">เก้าอี้</button><button data-op="part" data-v="hat" id="ph">หมวก</button></div>
-  <ul class="ax" id="ax"></ul>
-  <div id="hat" hidden>
-    <div class="row"><button data-op="scale" data-v="-0.05">เล็กลง</button><button data-op="scale" data-v="0.05">ใหญ่ขึ้น</button><button data-op="zero">ล้างค่าหมวก</button></div>
-    <div class="row" style="margin-top:6px"><button data-op="turn">ลากแล้วหมวกไปคนละทางกับลูกศร? หมุนลูกศร</button></div>
+  <button id="open"></button>
+  <div class="bar">
+    <h1 id="ttl"></h1>
+    <div class="seg" data-m="chair"><button data-op="model" data-v="-1" aria-label="แบบก่อนหน้า">‹</button><span id="model"></span><button data-op="model" data-v="1" aria-label="แบบถัดไป">›</button></div>
+    <div class="seg" data-m="chair"><button data-op="part" data-v="chair" id="pc">ลากเก้าอี้</button><button data-op="part" data-v="seat" id="ps">ลากคนนั่ง</button></div>
+    <button data-m="chair" data-op="flip">กลับด้านคนนั่ง</button>
+    <button data-m="hat" data-op="tilt" id="tilt">วงก้ม / เงย</button>
+    <button data-m="hat" data-op="turn" id="turn"></button>
+    <button data-m="hat" data-op="zero">ล้างค่า</button>
+    <div class="seg"><button data-op="view" data-v="front">หน้า</button><button data-op="view" data-v="back">หลัง</button><button data-op="view" data-v="left">ซ้าย</button><button data-op="view" data-v="right">ขวา</button></div>
+    <button data-op="undo" id="undo">คืนค่าก่อนแก้</button>
+    <button data-op="cancel">ยกเลิก</button>
+    <button class="ok" data-op="save">บันทึก</button>
+    <button id="min" aria-label="ย่อแถบนี้">−</button>
   </div>
-  <div><div class="lb">มุมกล้อง</div><div class="row"><button data-op="view" data-v="front">หน้า</button><button data-op="view" data-v="back">หลัง</button><button data-op="view" data-v="left">ซ้าย</button><button data-op="view" data-v="right">ขวา</button></div></div>
-  <div class="tip">ลากลูกศรเพื่อเลื่อน ลากวงเพื่อหมุน<br>กด Shift ค้าง = ขยับละเอียด<br>คลิกขวาลาก = หมุนกล้อง · ล้อเมาส์ = ซูม</div>
-  <button data-op="undo" id="undo">คืนค่าก่อนแก้</button>
-  <div class="act"><button data-op="cancel">ยกเลิก</button><button class="ok" data-op="save">บันทึก</button></div>
+  <div class="tip" id="tip"></div>
 </div>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id), stage = $("stage");
   const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
-  const R = "#e23b3b", G = "#2fae46", B = "#3d6df0";
-  const LIST = {
-    chair: [["f", R, "หน้า / หลัง"], ["r", G, "ซ้าย / ขวา"], ["u", B, "สูง / ต่ำ"], ["yaw", B, "หมุนทิศที่นั่ง", "chair", "yaw", "°"]],
-    hat: [["f", R, "หน้า / หลัง", "hat", "x", " ซม."], ["r", G, "ซ้าย / ขวา", "hat", "y", " ซม."], ["u", B, "สูง / ต่ำ", "hat", "z", " ซม."], ["yaw", B, "หมุนซ้ายขวา", "hat", "yaw", "°"], ["pitch", G, "ก้ม / เงย", "hat", "pitch", "°"], ["roll", R, "ตะแคง", "hat", "roll", "°"]],
-  };
+  const NAME = { f: "หน้า / หลัง", r: "ซ้าย / ขวา", u: "ขึ้น / ลง", yaw: "หันซ้าย / ขวา", roll: "ตะแคงซ้าย / ขวา", pitch: "ก้ม / เงย", size: "ขนาดหมวก" };
+  const TIP = "ลากลูกศร = เลื่อน · ลากวง = หมุน · Shift ค้าง = ละเอียด · คลิกขวาลาก = หมุนกล้อง · ล้อเมาส์ = ซูม";
+  const read = (e) => (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail);
   addEventListener("g:state", (e) => {
-    let d = e.detail; if (typeof d === "string") d = JSON.parse(d);
-    const hot = d.drag || d.hover;
+    const d = read(e), hot = d.drag || d.hover, hat = d.mode === "hat";
     stage.className = d.drag ? "drag" : d.hover ? "hot" : "";
-    $("pc").setAttribute("aria-pressed", d.part === "chair"); $("ph").setAttribute("aria-pressed", d.part === "hat");
-    $("hat").hidden = d.part !== "hat"; $("undo").disabled = !d.moved;
-    $("ax").innerHTML = LIST[d.part].map(([k, c, t, o, f, u]) => `<li class="${k === hot ? "on" : ""}"><i class="${k.length > 1 ? "o" : ""}" style="--c:${c}"></i><span>${t}</span><b>${f ? Math.round(d[o][f] * 10) / 10 + u : ""}</b></li>`).join("");
+    for (const x of document.querySelectorAll("[data-m]")) x.hidden = x.dataset.m !== d.mode;
+    $("ttl").textContent = $("open").textContent = hat ? "🎩 ตำแหน่งหมวก" : "🪑 เก้าอี้หมวก";
+    $("model").textContent = d.model; $("turn").textContent = `ลูกศรไม่ตรงทาง? เปลี่ยน (${d.turn}/12)`;
+    $("pc").setAttribute("aria-pressed", d.part === "chair"); $("ps").setAttribute("aria-pressed", d.part === "seat"); $("tilt").setAttribute("aria-pressed", !!d.tilt);
+    $("undo").disabled = !d.moved;
+    $("tip").innerHTML = hot ? `<b>${NAME[hot]}</b>` : TIP + (hat ? " · จุดขาว = ขนาด" : "");
   });
+  addEventListener("g:label", (e) => { const d = read(e), f = $("face"); f.hidden = !!d.off; if (!d.off) { f.style.left = d.x * 100 + "%"; f.style.top = d.y * 100 + "%"; } });
+  const min = (on) => $("p").classList.toggle("min", on);
+  $("min").onclick = () => min(true); $("open").onclick = () => min(false);
   const pos = (e) => ({ x: e.clientX / innerWidth, y: e.clientY / innerHeight, shift: e.shiftKey });
   let orbit = null, last = 0;
   stage.addEventListener("mousedown", (e) => { if (e.button === 2) orbit = { x: e.clientX, y: e.clientY }; else if (e.button === 0) send("g:down", pos(e)); });

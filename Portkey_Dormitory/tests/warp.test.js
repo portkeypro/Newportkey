@@ -25,7 +25,7 @@ function load() {
   vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
   for (const f of on.resourceStart || []) f("Portkey_Dormitory");
   const m = mod.exports; m._online().add(p);
-  m._cfg().points = { register: null, hat: { x: 500, y: 0, z: 0, yaw: 0, areaId: "" }, start: { x: 9000, y: 0, z: 0 } };
+  m._cfg().points = { register: null, hat: { x: 500, y: 0, z: 0, yaw: 0, areaId: "", obj: { id: "stool", x: 500, y: 0, z: 0, yaw: 0 } }, start: { x: 9000, y: 0, z: 0 } };
   const c = (n, d) => onClient[n](p, d == null ? undefined : JSON.stringify(d));
   c("dorm:open"); c("dorm:start");
   for (let i = 0; i < 10; i++) { const q = p.sent.filter((s) => s.e === "dorm:question").at(-1).d; c("dorm:answer", { no: q.no, pick: 0 }); }

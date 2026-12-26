@@ -72,7 +72,6 @@ Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
 Events.on("dorm:left", () => { panelClose(); hud("h:queue", { off: true }); });
 Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
 // v0.5.0 เก้าอี้หมวก: ปล่อยตัว > (เซิร์ฟสั่งเดิน) > นั่ง > ลุก · ทำเองทั้งหมด ไม่ใช้จุดนั่งของ resource อื่น
-const SIT_CLIP = "/Game/Animation/Human/AnimForge/Body/SittingPoseGroups/Player/YF/SitChair/Idle/HU_YF_SitChair_Idle_anm.HU_YF_SitChair_Idle_anm";
 const SIT_TRIES = 7, SIT_RETRY_MS = 400;   // เพิ่งวาร์ปมา เกมยังไม่ให้นั่ง: ลองซ้ำ
 let seatAt = null;
 function bodyFree() {
@@ -88,7 +87,7 @@ function seatSit(s, tries) {
   try { ok = LocalPlayer.anchor({ x: s.x, y: s.y, z: s.z, yaw: s.yaw, seated: true }) !== false; } catch (e) { console.warn(`[${RES}] นั่งเก้าอี้หมวกไม่ได้:`, e && e.message ? e.message : e); }
   if (!ok) { if (tries > 1) setTimeout(() => seatSit(s, tries - 1), SIT_RETRY_MS); return; }   // นั่งไม่ได้จริงๆ: เซิร์ฟทำพิธีต่อเอง
   try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
-  try { LocalPlayer.playClip(SIT_CLIP, { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
+  try { LocalPlayer.playClip(s.clip, { loop: true }); } catch { /* นั่งได้แม้ท่าไม่เล่น */ }
   Events.emitServer("dorm:seated", {});
 }
 function seatStand() {
@@ -102,7 +101,7 @@ Events.on("dorm:free", () => { panelClose(); hud("h:queue", { pos: 0 }); seatAt 
 Events.on("dorm:seat", (raw) => {
   const s = parse(raw);
   if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return;
-  seatAt = { x: s.x, y: s.y, z: s.z, yaw: Number(s.yaw) || 0 };
+  seatAt = { x: s.x, y: s.y, z: s.z, yaw: Number(s.yaw) || 0, clip: String(s.clip || "") };
   seatSit(seatAt, SIT_TRIES);
 });
 Events.on("dorm:stand", () => { seatStand(); hud("h:quiet", {}); });
