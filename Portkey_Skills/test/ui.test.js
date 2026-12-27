@@ -55,4 +55,17 @@ assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); p
   const st = (cd) => ls["bar:state"]({ detail: JSON.stringify({ set: 1, sets: 2, slots: [{ en: "Accio", cat: "control", img: "", cd }, null, null, null] }) });
   st(null); const n1 = to.length; assert.ok(n1 > last, "วางคาถาใหม่ = ขึ้น"); st({ left: 3, total: 8 }); assert.strictEqual(to.length, n1); pass++;
 }
+// v1.15.0 รูปครบทุกคาถา / Talent · ไฟล์ที่สมุดเรียกใช้มีจริง
+{
+  const ui = path.join(__dirname, "..", "ui"), src = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
+  const block = (name) => { const i = src.indexOf(`const ${name} = [`); assert.ok(i > 0, name); return src.slice(i, src.indexOf("\n]", i)); };
+  const keys = (name) => [...block(name).matchAll(/^\s*\["(\w+)"/gm)].map((m) => m[1]);
+  const sp = keys("SPELLS"), ta = keys("TALENTS"); assert.ok(sp.length >= 34 && ta.length >= 49, `${sp.length} / ${ta.length}`);
+  const miss = [...sp.map((k) => `spell_${k}.png`), ...ta.map((k) => `talent_${k}.png`)].filter((f) => !fs.existsSync(path.join(ui, "img", f)));
+  assert.deepStrictEqual(miss, []); pass++;
+  const book = fs.readFileSync(path.join(ui, "spellbook.html"), "utf8");
+  const files = [...book.matchAll(/url\((?!')([^)]+)\)|snd\("([^"]+)"/g)].map((m) => m[1] || m[2]);
+  assert.ok(files.includes("img/cover.webp") && files.includes("page-flip.mp3"));
+  for (const f of files) assert.ok(fs.existsSync(path.join(ui, f)), f); pass++;
+}
 console.log(`Portkey_Skills ui\n\n${pass} passed, 0 failed`);

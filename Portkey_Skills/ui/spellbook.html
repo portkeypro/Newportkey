@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_Skills v1.9.0 📖 สมุดคาถา (กด I) · สมุดเปิด 2 หน้า ออกแบบที่ 1920x1080 แล้วย่อขยายตามจอ -->
+<!-- Portkey_Skills v1.15.0 📖 สมุดคาถา (กด I) · คลิกปกเพื่อเปิด พลิกหน้าได้ พับปกตอนปิด ออกแบบที่ 1920x1080 แล้วย่อขยายตามจอ -->
 <style>
   @font-face { font-family: Pridi; src: url(fonts/Pridi-Medium.ttf); font-weight: 400 500; }
   @font-face { font-family: Pridi; src: url(fonts/Pridi-SemiBold.ttf); font-weight: 600 700; }
@@ -19,8 +19,26 @@
   .hd { display: flex; align-items: baseline; gap: 12px; } .hd .n { margin-left: auto; text-align: right; }
   .hr { height: 2px; background: linear-gradient(90deg, transparent, #a5824c 12%, #a5824c 88%, transparent); margin: 10px 0 14px; position: relative; flex: none; } .hr::after { content: ""; position: absolute; left: 50%; top: -4px; width: 10px; height: 10px; margin-left: -5px; background: #a5824c; transform: rotate(45deg); }
   .xp { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; flex: none; } .xp b { font-size: 19px; font-weight: 600; white-space: nowrap; } .xp div { flex: 1; height: 14px; background: #d9cbb2; border: 2px solid #a5824c; padding: 1px; } .xp i { display: block; height: 100%; background: #604940; }
-  .tabs { position: absolute; left: calc(100% - 14px); top: 90px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; } .tabs.end { top: auto; bottom: 80px; }
-  .tab { width: 100px; padding: 13px 0 13px 6px; text-align: center; font-size: 19px; font-weight: 600; background: #cfc0a4; color: #604940; clip-path: polygon(0 0, 100% 0, 86% 50%, 100% 100%, 0 100%); } .tab:hover { filter: brightness(1.08); } .tab.on { width: 112px; background: #D1AA6C; color: #3a2a22; } .tab.x0 { background: #7c2a1f; color: #fff; }
+  /* แถบข้าง = ป้ายหนังสอดใต้ขอบกระดาษ · หน้าที่เปิดอยู่ = แผ่นกระดาษที่ยื่นออกมาจากหน้านั้นเอง */
+  .tabs { position: absolute; left: 1318px; top: 96px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; } .tabs.end { top: auto; bottom: 92px; }
+  .tab { position: relative; width: 122px; height: 62px; padding: 0 0 0 10px; text-align: center; font-size: 20px; font-weight: 600; color: #e3c485; text-shadow: 0 1px 1px #000, 0 -1px 0 #0008; border-radius: 0 9px 9px 0;
+    background: linear-gradient(90deg, #000c 0, #0005 9px, #0000 26px), linear-gradient(#fff2, #0000 18%, #0000 78%, #0006), url(img/leather.jpg) center / 220px; box-shadow: 4px 6px 10px #0008, inset 0 0 0 1px #1a0f0a; transition: width .18s; }
+  .tab::after { content: ""; position: absolute; inset: 6px 6px 6px -2px; border: 1.5px solid #c9a24e; border-left: 0; border-radius: 0 5px 5px 0; opacity: .75; }
+  .tab:hover { width: 130px; }
+  .tab.on { width: 134px; color: #4a2d1c; text-shadow: none; background: linear-gradient(90deg, #f2ebe1 0, #f2ebe100 40px), linear-gradient(#fff6, #0000 20%, #0000 75%, #6b4a2a40), url(img/book.jpg) -1170px -300px / 1350px 968px; box-shadow: 4px 6px 10px #0007; }
+  .tab.on::after { border-color: #a5824c; }
+  .tab.x0 { color: #f0cfa0; background: linear-gradient(90deg, #000c 0, #0005 9px, #0000 26px), linear-gradient(#fff2, #0000 18%, #0000 78%, #0006), linear-gradient(#7a1c12b0, #7a1c12b0), url(img/leather.jpg) center / 220px; }
+  /* เปิดปก / พลิกหน้า */
+  #scene { position: absolute; inset: 0; perspective: 3200px; perspective-origin: 50% 46%; } #bk { position: absolute; inset: 0; }
+  #scene.shut #book { clip-path: inset(0 0 0 50%); box-shadow: none; }
+  #bk { isolation: isolate; } .tabs { transition: opacity .3s; } #scene.shut .tabs { opacity: 0; } .spine { position: absolute; left: -1px; top: 4px; bottom: 6px; width: 50px; background: linear-gradient(90deg, #140b07, #2b1c16); } #fx { z-index: 2; position: absolute; left: 960px; top: 56px; width: 675px; height: 968px; transform-style: preserve-3d; pointer-events: none; }
+  .leaf { position: absolute; inset: 0; transform-origin: 0 50%; transform-style: preserve-3d; } .face { position: absolute; inset: 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; } .face.b { transform: rotateY(180deg); }
+  .face .pl0, .face .pr0 { position: absolute; top: 0; width: 1350px; height: 968px; background: url(img/book.jpg) center / 100% 100%; } .face .pl0 { left: 0; } .face .pr0 { left: -675px; }
+  .page .face { clip-path: inset(24px 34px 24px 0); } .page .face.b { clip-path: inset(24px 0 24px 34px); }
+  .face .sh { position: absolute; inset: 0; background: linear-gradient(90deg, #0009, #0002 60%, #0000); opacity: 0; } .face.b .sh { transform: scaleX(-1); }
+  .cover .face.f { background: url(img/cover.webp) center / 100% 100% no-repeat; overflow: visible; cursor: pointer; }
+  .cover .face.f b { position: absolute; left: 8%; right: 0; top: 158px; text-align: center; font-size: 50px; font-weight: 600; background: linear-gradient(#f3dca0, #b98d3e 60%, #e5c67c); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 2px 1px #000c); }
+  .glow { position: absolute; left: 34%; top: 23%; width: 40%; height: 52%; border-radius: 50%; background: radial-gradient(ellipse, #ffe7a077, #ffcf6a33 45%, #0000 70%); animation: gl 2.4s ease-in-out infinite; } @keyframes gl { 0%, 100% { opacity: .15; } 50% { opacity: .9; } }
   .row { display: flex; align-items: center; gap: 12px; } .sp { margin-left: auto; }
   h1 { font-size: 34px; margin: 0; font-weight: 600; } h2 { font-size: 21px; margin: 0; color: #604940; font-weight: 600; }
   .n { font-size: 16px; color: #6b5a4f; font-weight: 500; }
@@ -53,7 +71,7 @@
 </style>
 </head>
 <body>
-<div id="stage"></div><div id="ghost"></div>
+<div id="stage"><div id="scene"><div id="bk"></div><div id="fx"></div></div></div><div id="ghost"></div>
 <script>
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -99,7 +117,7 @@
   const byYear = (list) => [list.filter((x) => x.y1), list.filter((x) => !x.y1)];
   function spellPage() {
     const base = S.spells.filter((x) => x.cat === "essential"), [y1, rest] = byYear(S.spells.filter((x) => x.cat !== "essential")), cls = S.first ? "g big" : "g";
-    const left = `${setsHtml()}${sub("คาถาพื้นฐาน", "ไม่ต้องวางช่อง")}<div class="g base">${base.map(cell).join("")}</div>${S.sets < 3 ? `<div class="n" style="margin-top:auto;line-height:1.5;font-size:15px">ลากคาถาไปใส่ช่อง หรือคลิกคาถาแล้วคลิกช่อง<br>คลิกขวาที่ช่องเพื่อเอาออก${S.sets > 1 ? " · หมุนลูกกลิ้งหรือกด F1-F4 เพื่อสลับชุด" : ""}</div>` : ""}`;
+    const left = `${setsHtml()}${sub("คาถาพื้นฐาน", "ไม่ต้องวางช่อง")}<div class="g base">${base.map(cell).join("")}</div>${S.sets < 3 ? `<div class="n" style="margin-top:auto;line-height:1.5;font-size:15px">ลากคาถาไปใส่ช่อง หรือคลิกคาถาแล้วคลิกช่อง<br>คลิกขวาที่ช่องเพื่อเอาออก${S.sets > 1 ? " · หมุนลูกกลิ้งเพื่อสลับชุด" : ""}</div>` : ""}`;
     const other = rest.length ? `${sub(S.first ? "คาถาอื่นที่มีแล้ว" : "ปี 2 ถึงปี 7", S.first ? "" : learned(rest, "คาถา"))}<div class="${cls}">${rest.map(cell).join("")}</div>` : "";
     const right = `${head("คาถาปี 1", learned(y1, "คาถา"))}${S.blocked ? `<div class="warn c">ตอนนี้ร่ายเวทไม่ได้: ${esc(S.blocked)}</div>` : ""}<div class="sc" id="sc"><div class="${cls}">${y1.map(cell).join("")}</div>${other}${S.first ? `<div class="note">คาถาปี 2 ขึ้นไป จะแสดงเมื่อเลื่อนชั้น</div>` : ""}</div>${editor()}`;
     return pages(left, right);
@@ -143,21 +161,64 @@
   const wrap = (body) => `<div id="book">${body}<div class="tabs end"><button class="tab x0" data-a="close">ปิด</button></div></div>`;
   function render() {
     const tops = ["sc", "sc2"].map((id) => ($(id) ? $(id).scrollTop : 0));
-    if (!S) { $("stage").innerHTML = wrap(`<div class="pg L"><div class="hd"><h1>สมุดคาถา</h1><span class="n">กำลังโหลด…</span></div><div class="hr"></div></div>`); return; }
+    if (!S) { $("bk").innerHTML = wrap(`<div class="pg L"><div class="hd"><h1>สมุดคาถา</h1><span class="n">กำลังโหลด…</span></div><div class="hr"></div></div>`); return; }
     const mark = (k, l) => `<button class="tab${tab === k ? " on" : ""}" data-tab="${k}">${l}</button>`;
-    $("stage").innerHTML = `${wrap(`${tab === "talent" ? talentPage() : spellPage()}<div class="tabs">${mark("spell", "คาถา")}${mark("talent", "Talent")}</div>`)}${modalHtml()}`;
+    $("bk").innerHTML = `${wrap(`${tab === "talent" ? talentPage() : spellPage()}<div class="tabs">${mark("spell", "คาถา")}${mark("talent", "Talent")}</div>`)}${modalHtml()}`;
     ["sc", "sc2"].forEach((id, i) => { if ($(id)) $(id).scrollTop = tops[i]; });
+  }
+  // ---------- เปิดปก + พลิกหน้า ----------
+  const snd = (f, v) => { try { const a = new Audio(f); a.volume = v; a.play().catch(() => {}); } catch { /* ไม่มีเสียง */ } };
+  const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  let busy = false, closed = true, folding = false;   // เปิดมาเป็นสมุดปิด · คลิกปกถึงเปิด
+  function run(ms, step, done) {
+    busy = true; let end = false; const t0 = performance.now();
+    const finish = () => { if (end) return; end = true; step(1); busy = false; done(); };
+    (function f(now) { if (end) return; const t = Math.min(1, Math.max(0, (now - t0) / ms)); if (t >= 1) return finish(); step(ease(t)); requestAnimationFrame(f); })(t0);
+    setTimeout(finish, ms + 500);   // กันค้าง ถ้าเครื่องหยุดวาดภาพกลางทาง
+  }
+  const shot = (side) => { const p = document.querySelector(`#book .pg.${side}`); return p ? p.outerHTML.replace(/ id="[^"]*"/g, "") : ""; };
+  const half = (side, html) => `<div class="${side === "L" ? "pl0" : "pr0"}">${html}</div>`;
+  const pose = (el, a) => { el.style.transform = `rotateY(${-a}deg)`; const s = Math.sin(a * Math.PI / 180) * .75; for (const x of el.querySelectorAll(".sh")) x.style.opacity = s; };
+  function coverHtml() { return `<div class="spine"></div><div class="leaf cover"><div class="face f" data-open><b>สมุดคาถา</b><div class="glow"></div></div><div class="face b">${half("L", shot("L"))}<div class="sh"></div></div></div>`; }
+  function shut() { closed = true; $("scene").classList.add("shut"); $("scene").style.transform = "translateX(-337px)"; $("fx").innerHTML = coverHtml(); $("fx").style.pointerEvents = "auto"; }
+  function openBook() {
+    if (!closed || busy) return;
+    closed = false; $("fx").innerHTML = coverHtml(); $("fx").style.pointerEvents = "none";
+    const el = document.querySelector("#fx .cover"), sp = document.querySelector("#fx .spine"); el.querySelector(".glow").remove();
+    snd("paw-belt.mp3", .7); setTimeout(() => snd("page-flip.mp3", .2), 900);
+    run(1500, (t) => { pose(el, 180 * t); if (t > .45) sp.style.opacity = 0; $("scene").style.transform = `translateX(${-337 * (1 - t)}px)`; },
+      () => { $("fx").innerHTML = ""; $("scene").classList.remove("shut"); $("scene").style.transform = ""; render(); });
+  }
+  // ปิดสมุด: พับปกก่อนแล้วค่อยบอกเกม · กดระหว่างที่ยังขยับอยู่ หรือสมุดยังไม่เปิด = ปิดทันที
+  function closeBook() {
+    if (closed || folding || busy || !S) return emit("bk:close");
+    folding = true; modal = null; render(); $("scene").classList.add("shut"); $("fx").innerHTML = coverHtml();
+    const el = document.querySelector("#fx .cover"), sp = document.querySelector("#fx .spine"); el.querySelector(".glow").remove(); sp.style.opacity = 0;
+    snd("page-flip.mp3", .2);
+    run(800, (t) => { pose(el, 180 * (1 - t)); if (t > .55) sp.style.opacity = 1; $("scene").style.transform = `translateX(${-337 * t}px)`; }, () => emit("bk:close"));
+    return undefined;
+  }
+  // dir 1 = ไปหน้าถัดไป (ขวาไปซ้าย) · -1 = ย้อนกลับ
+  function flip(to) {
+    if (busy || to === tab) return; const dir = to === "talent" ? 1 : -1, oL = shot("L"), oR = shot("R"); tab = to;
+    for (const id of ["sc", "sc2"]) if ($(id)) $(id).scrollTop = 0; render(); const nL = shot("L"), nR = shot("R"), L0 = document.querySelector("#book .pg.L"), R0 = document.querySelector("#book .pg.R");
+    if (dir > 0) L0.outerHTML = oL; else R0.outerHTML = oR;
+    $("fx").innerHTML = `<div class="leaf page"><div class="face f">${half("R", dir > 0 ? oR : nR)}<div class="sh"></div></div><div class="face b">${half("L", dir > 0 ? nL : oL)}<div class="sh"></div></div></div>`;
+    const el = document.querySelector("#fx .leaf"); snd("page-flip.mp3", .2);
+    run(700, (t) => pose(el, dir > 0 ? 180 * t : 180 * (1 - t)), () => { $("fx").innerHTML = ""; render(); });
   }
   const act = (type, data) => emit("bk:act", { type, data });
   const place = (set, slot, key) => emit("bk:place", { set, slot, key: key || null });
 
   document.addEventListener("click", (e) => {
     if (drag && drag.moved) return;
+    if (closed) { if (e.target.closest("[data-open]")) openBook(); return; }
+    if (busy) return;
     const q = (s) => e.target.closest(s);
     let b;
     if ((b = q("[data-a]"))) {
       const a = b.dataset.a;
-      if (a === "close") return emit("bk:close");
+      if (a === "close") return closeBook();
       if (a === "mclose") { modal = null; return render(); }
       if (a === "img") { modal = { type: "img", to: "skill", q: "" }; images = []; emit("bk:images"); return render(); }
       if (a === "give") { modal = { type: "give" }; return render(); }
@@ -171,16 +232,16 @@
     }
     if ((b = q("[data-to-player]"))) { act("scroll", { sid: b.dataset.toPlayer, kind: sel.kind, key: sel.key === "basic_cast" ? "stupefy" : sel.key, count: 1 }); modal = null; return render(); }
     if (modal) return;
-    if ((b = q("[data-tab]"))) { tab = b.dataset.tab; for (const id of ["sc", "sc2"]) if ($(id)) $(id).scrollTop = 0; return render(); }
+    if ((b = q("[data-tab]"))) return flip(b.dataset.tab);
     if ((b = q("[data-slot]"))) { const x = sel && sel.kind === "spell" ? selected() : null; if (x && x.own && x.slot) place(Number(b.dataset.set), Number(b.dataset.slot), x.key); return; }
     if ((b = q("[data-spell]"))) { sel = { kind: "spell", key: b.dataset.spell }; return render(); }
     if ((b = q("[data-talent]"))) { sel = { kind: "talent", key: b.dataset.talent }; return render(); }
   });
-  document.addEventListener("contextmenu", (e) => { e.preventDefault(); const b = e.target.closest("[data-slot]"); if (b && !modal) place(Number(b.dataset.set), Number(b.dataset.slot), null); });
+  document.addEventListener("contextmenu", (e) => { e.preventDefault(); const b = e.target.closest("[data-slot]"); if (b && !modal && !closed && !busy) place(Number(b.dataset.set), Number(b.dataset.slot), null); });
   document.addEventListener("input", (e) => { if (e.target.id === "q" && modal) { modal.q = e.target.value; $("im").innerHTML = imagesHtml(); } });
   // ลากวาง (ทำเอง ไม่ใช้ drag ของเบราว์เซอร์)
   document.addEventListener("mousedown", (e) => {
-    drag = null; if (e.button !== 0 || modal || !S) return;
+    drag = null; if (e.button !== 0 || modal || !S || closed || busy) return;
     const a = e.target.closest("[data-spell]"), b = e.target.closest("[data-slot]");
     const key = a ? a.dataset.spell : b && L ? L.sets[Number(b.dataset.set)][Number(b.dataset.slot)] : null, x = key ? spell(key) : null;
     if (x && x.own && x.slot) drag = { x, sx: e.clientX, sy: e.clientY, moved: false };
@@ -203,9 +264,10 @@
   const born = Date.now();
   document.addEventListener("keydown", (e) => {
     const typing = e.target && e.target.tagName === "INPUT";
-    if (e.code === "Escape" || e.key === "Escape") { e.preventDefault(); if (modal) { modal = null; return render(); } return emit("bk:close"); }
+    if (e.code === "Escape" || e.key === "Escape") { e.preventDefault(); if (modal) { modal = null; return render(); } return closeBook(); }
+    if (e.code === "Enter" && closed) { e.preventDefault(); openBook(); return undefined; }
     // ปุ่ม I ตามตำแหน่งปุ่ม ใช้ได้ทั้งคีย์บอร์ดไทยและอังกฤษ
-    if (e.code === "KeyI" && !typing && !e.repeat && Date.now() - born > 400) { e.preventDefault(); emit("bk:close"); }
+    if (e.code === "KeyI" && !typing && !e.repeat && Date.now() - born > 400) { e.preventDefault(); closeBook(); }
     return undefined;
   });
   const listen = (ev, fn) => window.addEventListener(ev, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } if (d) fn(d); });
@@ -215,7 +277,7 @@
   listen("bk:slots", (d) => { L = d; paint(); });
   listen("bk:images", (d) => { images = d.first ? d.list : images.concat(d.list); if (modal && modal.type === "img") $("im").innerHTML = imagesHtml(); });
   const fit = () => { $("stage").style.transform = `scale(${0.86 * Math.min(window.innerWidth / 1920, window.innerHeight / 1080)})`; };
-  fit(); window.addEventListener("resize", fit); render();
+  fit(); window.addEventListener("resize", fit); render(); shut();
   const ready = () => emit("bk:ready"); ready(); const rt = setInterval(() => { if (got) clearInterval(rt); else ready(); }, 1000);
 })();
 </script>
