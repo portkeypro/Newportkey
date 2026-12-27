@@ -111,12 +111,53 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .toast.bad { background: #f5e1dc; color: #7a2e2a; border-color: #d9aaa0; }
 #saving { color: #F2F0E7; }
 #body::-webkit-scrollbar-thumb { background: #c9b897; }
+
+/* ===== v1.6.0 วันเกิด (ปฏิทิน) + สัญชาติ (เลื่อนเลือก) ===== */
+.cal { background: #fbf9f3; border: 1px solid #e6dac3; border-radius: 3px; padding: 10px 12px; box-shadow: var(--soft); }
+.calh { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.calh b { font-family: var(--title-font); color: #80591f; font-size: 16px; } .calh small { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: 4px; }
+.cald { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cald button { aspect-ratio: 1.6; background: transparent; border: 0; border-radius: 50%; color: #33241d; font-size: 13px; }
+.cald button:hover { background: #f6ecd8; }
+.cald button.on { background: linear-gradient(135deg, #7d6255, #604940 45%, #4d3931); color: #F2F0E7; border-radius: 4px; }
+.calf { margin-top: 8px; padding-top: 7px; border-top: 1px solid #e3d9c6; font-size: 12px; color: var(--muted); } .calf b { color: #80591f; }
+.dd { position: relative; }
+.ddb { width: 100%; display: flex; justify-content: space-between; align-items: center; background: #fffefa; border: 1px solid #cdbda2; border-radius: 3px; padding: 9px 11px; color: #33241d; text-align: left; }
+.ddb.open { border-color: #80591f; } .ddb .car { color: #80591f; }
+.ddl { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; max-height: 260px; overflow-y: auto; background: #fbf9f3; border: 1px solid #cdbda2; border-radius: 3px; box-shadow: 0 8px 24px rgba(51,36,29,.3); padding: 4px 0; }
+.ddl button { display: block; width: 100%; text-align: left; background: transparent; border: 0; padding: 8px 14px; color: #33241d; font-size: 13px; }
+.ddl button:hover { background: #f6ecd8; } .ddl button.on { background: #efe3cc; color: #80591f; font-weight: 700; border-left: 3px solid #80591f; }
+.ddl::-webkit-scrollbar { width: 8px; } .ddl::-webkit-scrollbar-thumb { background: #c9b897; border-radius: 4px; }
+
+/* ===== v1.6.0 โหมดมืด (ชุดสีเดียวกับโหมดมืดของเมนูแอดมิน) ===== */
+#head { position: relative; }
+#btn-dark { position: absolute; top: 18px; right: 14px; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #F2F0E7; border: 1px solid #cdbda2; color: #80591f; cursor: pointer; box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), 1px 2px 4px rgba(96,73,64,.2); z-index: 3; }
+#btn-dark .su, :root[data-dark="1"] #btn-dark .mo { display: none; } :root[data-dark="1"] #btn-dark .su { display: inline; }
+:root[data-dark="1"] { --text: #ece2d2; --muted: #b9a995; --gold: #e3c084; --line: #37351d; }
+:root[data-dark="1"] :is(#panel, #time) { background: linear-gradient(135deg, rgba(255,226,180,.012), rgba(0,0,0,.03)), var(--emb) 0 0 / 210px, #15150c; background-blend-mode: normal, multiply; border-color: #0c0c06; outline-color: #2b2a1b; color: #ece2d2; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #27261b, 0 22px 60px rgba(0,0,0,.65); }
+:root[data-dark="1"] #head h1 { color: #ecd09a; text-shadow: 0 1px 1px rgba(0,0,0,.6); }
+:root[data-dark="1"] :is(#tabTitle, .sec .th, .field label, .calh b, .calf b, #time b) { color: #e3c084; }
+:root[data-dark="1"] :is(#tabTitle, .calf) { border-color: #232218; } :root[data-dark="1"] #foot { border-top-color: #232218; }
+:root[data-dark="1"] :is(.tab, .arrow, #prev, #skip, .choice, #btn-dark) { background: #232216; border-color: #5b5941; color: #ece2d2; box-shadow: inset 1px 1px 0 rgba(255,226,180,.12), 1px 2px 4px rgba(0,0,0,.35); }
+:root[data-dark="1"] #btn-dark { color: #ecd09a; }
+:root[data-dark="1"] :is(.tab.on, #next, .cald button.on) { background: linear-gradient(135deg, #dcb87c, #c79c5b 60%, #b2874a); color: #1a190e; border-color: #e3c084; }
+:root[data-dark="1"] :is(.card, .sw, .sex, .field .ro, .cal, .ddl, #help, .toast) { background: linear-gradient(135deg, rgba(255,226,180,.025), rgba(0,0,0,.05)), var(--emb2) 0 0 / 210px, #0d0d08; background-blend-mode: normal, multiply; border-color: #37351d; color: #ece2d2; }
+:root[data-dark="1"] :is(.field input, .ddb) { background: #060604; border-color: #5b5941; color: #ece2d2; }
+:root[data-dark="1"] :is(.card.on, .sw.on, .sex.on, .choice.on) { border-color: #d1aa6c; box-shadow: 0 0 0 2px rgba(209,170,108,.35); }
+:root[data-dark="1"] .sex.on { background: #2a2614; } :root[data-dark="1"] :is(.sex b, .cald button, .ddl button) { color: #ece2d2; }
+:root[data-dark="1"] :is(.sex .ico, .sex.on b, .ddb .car) { color: #e3c084; }
+:root[data-dark="1"] :is(.cald button:hover, .ddl button:hover) { background: #2a2817; }
+:root[data-dark="1"] .ddl button.on { background: #2f2b17; color: #ecd09a; border-left-color: #d1aa6c; }
+:root[data-dark="1"] .dot { background: #5b5941; } :root[data-dark="1"] .dot.on { background: #d1aa6c; }
+:root[data-dark="1"] :is(#body, .ddl)::-webkit-scrollbar-thumb { background: #5b5941; }
+.cald button:disabled { visibility: hidden; }
+.dd.bad .ddb, .cal.bad { border-color: #b3473d; box-shadow: 0 0 0 2px rgba(179,71,61,.25); }
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <div id="panel">
-  <div id="head"><h1>สร้างตัวละคร</h1><div class="sub">เลือกได้ทุกหมวด กด "บันทึก" ที่ขั้นสุดท้าย</div></div>
+  <div id="head"><button id="btn-dark" title="เปลี่ยนเป็นโหมดมืด" aria-pressed="false"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path class="mo" d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/><g class="su"><circle cx="12" cy="12" r="4.6"/><path d="M12 1.5v3.2M12 19.3v3.2M1.5 12h3.2M19.3 12h3.2M4.6 4.6l2.2 2.2M17.2 17.2l2.2 2.2M19.4 4.6l-2.2 2.2M6.8 17.2l-2.2 2.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g></svg></button><h1>สร้างตัวละคร</h1><div class="sub">เลือกได้ทุกหมวด กด "บันทึก" ที่ขั้นสุดท้าย</div></div>
   <div id="tabs"></div>
   <div id="tabTitle"></div>
   <div id="body"><div class="none">กำลังโหลดตัวเลือกจากเกม…</div></div>
@@ -137,6 +178,11 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const roman = (n) => { let r = ""; for (const [v, c] of [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) while (n >= v) { r += c; n -= v; } return r || "0"; };
 let D = null, tab = 0, thai = "", first = "", last = "", pronoun = "", voice = { tone: 0, pitch: 0 };
+// v1.6.0 วันเกิด (ไม่มีปี) + สัญชาติ
+const MO = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MOT = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const DIM = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+let bdDay = 0, bdMonth = 0, calMonth = 1, nat = "", ddOpen = false;
 const NAME_RE = /^[\p{L}\p{M}' -]+$/u;
 let toastTimer = 0;
 function toast(msg, ok = true) {
@@ -199,6 +245,7 @@ function renderBody() {
     } else {
       html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>` + thaiField;
     }
+    html += profileHtml();
     if (D.pronoun) html += `<div class="field"><label>เพศตัวละคร *</label><div class="two"><button class="sex${pronoun === "wizard" ? " on" : ""}" data-pronoun="wizard"><span class="ico"><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="13" cy="19" r="8"/><path d="M19 13 27 5M19 5h8v8"/></svg></span><span class="tx"><b>ชาย</b><small>พ่อมด</small></span></button><button class="sex${pronoun === "witch" ? " on" : ""}" data-pronoun="witch"><span class="ico"><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="16" cy="12" r="8"/><path d="M16 20v10M11 25h10"/></svg></span><span class="tx"><b>หญิง</b><small>แม่มด</small></span></button></div></div>`;
     if (D.voice) html += `<div class="field"><label>เสียง</label><div class="two"><button class="choice${voice.tone === 0 ? " on" : ""}" data-tone="0">เสียงที่ 1</button><button class="choice${voice.tone === 1 ? " on" : ""}" data-tone="1">เสียงที่ 2</button></div></div><div class="sec"><div class="th"><span>ระดับเสียง</span></div>${dotsHtml({ key: "__pitch", count: 5, index: voice.pitch + 2, emptyFirst: false })}</div>`;
   }
@@ -209,10 +256,27 @@ function renderBody() {
   if (typeof syncTyping === "function") syncTyping();   // ช่องที่พิมพ์อยู่หายไปตอนวาดใหม่
 }
 function render() { if (!D) return; renderTabs(); renderBody(); }
+function profileHtml() {
+  const req = D.create ? " *" : "";
+  let days = "";
+  for (let i = 1; i <= 31; i++) days += `<button data-bday="${i}" class="${calMonth === bdMonth && i === bdDay ? "on" : ""}"${i > DIM[calMonth - 1] ? " disabled" : ""}>${i}</button>`;
+  const picked = bdDay ? `<b>${bdDay} ${MO[bdMonth - 1]}</b>` : "ยังไม่ได้เลือก";
+  let h = `<div class="field"><label>วันเกิด${req}</label><div class="cal" id="cal"><div class="calh"><button class="arrow" data-cal="-1" aria-label="เดือนก่อน">‹</button><b>${MOT[calMonth - 1]} <small>${MO[calMonth - 1]}</small></b><button class="arrow" data-cal="1" aria-label="เดือนถัดไป">›</button></div><div class="cald">${days}</div><div class="calf">เลือกแล้ว: ${picked} · ไม่ต้องใส่ปี</div></div></div>`;
+  const list = Array.isArray(D.nationalities) ? D.nationalities : [];
+  h += `<div class="field"><label>สัญชาติ${req}</label><div class="dd" id="dd"><button class="ddb${ddOpen ? " open" : ""}" data-dd="1"><span>${nat ? esc(nat) : "เลือกสัญชาติ"}</span><span class="car">▾</span></button>${ddOpen ? `<div class="ddl" id="ddl">${list.map((n) => `<button data-nat="${esc(n)}" class="${n === nat ? "on" : ""}">${esc(n)}</button>`).join("")}</div>` : ""}</div><div class="hint">กดแล้วเลื่อนเลือก ${list.length} สัญชาติ · ขึ้นบนบัตรนักเรียนเป็นภาษาอังกฤษ</div></div>`;
+  return h;
+}
 function go(i) { if (!D) return; tab = Math.max(0, Math.min(D.tabs.length - 1, i)); $("body").scrollTop = 0; render(); }
 
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b || !D) return;
+  const b = e.target.closest("button");
+  if (ddOpen && !(b && (b.dataset.nat || b.dataset.dd))) { ddOpen = false; if (D) renderBody(); }   // กดที่อื่น = ปิดรายชื่อ
+  if (!b || !D) return;
+  if (b.id === "btn-dark") return;
+  if (b.dataset.cal) { calMonth = ((calMonth - 1 + +b.dataset.cal + 12) % 12) + 1; return renderBody(); }
+  if (b.dataset.bday) { bdDay = +b.dataset.bday; bdMonth = calMonth; const c = $("cal"); if (c) c.classList.remove("bad"); return renderBody(); }
+  if (b.dataset.dd) { ddOpen = !ddOpen; renderBody(); if (ddOpen) { const l = $("ddl"), on = l && l.querySelector(".on"); if (on) l.scrollTop = on.offsetTop - 100; } return; }
+  if (b.dataset.nat) { nat = b.dataset.nat; ddOpen = false; return renderBody(); }
   if (b.dataset.tab) return go(+b.dataset.tab);
   if (b.dataset.step) return go(tab + +b.dataset.step);
   if (b.dataset.key === "__pitch") { voice.pitch = +b.dataset.i - 2; send("ck:voice", voice); return renderBody(); }
@@ -227,8 +291,14 @@ document.addEventListener("click", (e) => {
     }
     if (D.pronoun && !pronoun) return toast("เลือกเพศตัวละครก่อนนะ", false);
     if (D.thai && D.thaiRequired && !thai.trim()) { const el = $("thai"); if (el) { el.classList.add("bad"); el.focus(); } return toast("กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false); }
+    if (D.create || bdDay || nat) {
+      if (!bdDay) { const c = $("cal"); if (c) { c.classList.add("bad"); c.scrollIntoView({ block: "center" }); } return toast("เลือกวันเกิดก่อนนะ", false); }
+      if (!nat) { const c = $("dd"); if (c) { c.classList.add("bad"); c.scrollIntoView({ block: "center" }); } return toast("เลือกสัญชาติก่อนนะ", false); }
+    }
     $("next").disabled = true; setTimeout(() => { $("next").disabled = false; }, 3000);
-    return send("ck:save", { thai: thai.trim(), first: first.trim(), last: last.trim(), pronoun });
+    const out = { thai: thai.trim(), first: first.trim(), last: last.trim(), pronoun };
+    if (bdDay && nat) Object.assign(out, { birthDay: bdDay, birthMonth: bdMonth, nationality: nat });
+    return send("ck:save", out);
   }
 });
 // พิมพ์ในช่องชื่อ = ปิดปุ่ม A D E Q ชั่วคราว
@@ -290,6 +360,9 @@ on("ck:data", (d) => {
   D = d;
   if (first) {
     thai = d.thaiName || "";
+    const pr = d.profile;
+    if (pr && pr.birthMonth >= 1 && pr.birthMonth <= 12 && pr.birthDay >= 1) { bdDay = pr.birthDay | 0; bdMonth = pr.birthMonth | 0; calMonth = bdMonth; }
+    if (pr && pr.nationality) nat = String(pr.nationality);
     pronoun = d.currentPronoun === "witch" || d.currentPronoun === "wizard" ? d.currentPronoun : "";
     if (d.voice) voice = { tone: d.voice.tone ? 1 : 0, pitch: Math.max(-2, Math.min(2, d.voice.pitch | 0)) };
     $("head").querySelector(".sub").textContent = d.create ? "ตัวละครใหม่ · ตั้งชื่อที่ขั้นสุดท้าย (VI) แล้วกด \"บันทึก\"" : "เลือกได้ทุกหมวด กด \"บันทึก\" ที่ขั้นสุดท้าย";
@@ -304,6 +377,13 @@ on("ck:toast", (d) => { if (d && d.msg) toast(d.msg, d.ok !== false); if (d && d
 on("ck:saving", () => { $("saving").style.display = "flex"; });
 send("ck:ready", {});
 setTimeout(pushCam, 300);
+</script>
+<script>
+// v1.6.0 ปุ่มพระอาทิตย์ / พระจันทร์: โหมดสว่าง / มืด · จำค่าไว้ในเครื่องผู้เล่น
+(function(){const r=document.documentElement,b=document.getElementById("btn-dark");
+function set(on){if(on)r.dataset.dark="1";else delete r.dataset.dark;b.setAttribute("aria-pressed",on?"true":"false");b.title=on?"เปลี่ยนเป็นโหมดสว่าง":"เปลี่ยนเป็นโหมดมืด";try{localStorage.setItem("pkc-dark",on?"1":"0")}catch(e){}}
+try{set(localStorage.getItem("pkc-dark")==="1")}catch(e){}
+b.addEventListener("click",()=>set(r.dataset.dark!=="1"));})();
 </script>
 </body>
 </html>

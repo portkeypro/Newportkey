@@ -17,7 +17,8 @@ const origError = console.error;
 console.error = (...a) => { errors.push(a.join(" ")); };
 console.log = () => {};
 const handlers = new Map(), client = new Map(), exportsMap = new Map();
-global.Events = { on: (n, f) => handlers.set(n, f), onClient: (n, f) => client.set(n, f), emit() {} };
+const emitted = [];
+global.Events = { on: (n, f) => handlers.set(n, f), onClient: (n, f) => client.set(n, f), emit(n, d) { emitted.push([n, d]); } };
 global.Exports = {
   register: (n, v) => exportsMap.set(n, v),
   get: (res, n) => (res === "sixski-admin" && n === "api" ? sixski : null),
@@ -84,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.5.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.6.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -162,6 +163,15 @@ test("บันทึก: ต้องเลือกเพศ · เก็บ�
   assert.strictEqual(saved["101"].thai, "แฮร์รี่b");
   assert.strictEqual(exportsMap.get("api").thaiName(101), "แฮร์รี่b");
   assert.strictEqual(exportsMap.get("api").thaiName(p), "แฮร์รี่b");
+  assert.strictEqual(exportsMap.get("api").profileOf(101), null, "แต่งตัวใหม่ไม่ใส่วันเกิด = ไม่บังคับ");
+});
+
+test("v1.6.0 รายชื่อสัญชาติ + cleanProfile", () => {
+  assert.ok(S.NATIONALITIES.length >= 100 && S.NATIONALITIES.includes("Thai") && S.NATIONALITIES.includes("British"));
+  assert.strictEqual(new Set(S.NATIONALITIES).size, S.NATIONALITIES.length, "ไม่มีชื่อซ้ำ");
+  assert.deepStrictEqual(S.cleanProfile({ birthDay: "29", birthMonth: 2, nationality: "Thai" }), { birthDay: 29, birthMonth: 2, nationality: "Thai" });
+  for (const bad of [null, {}, { birthDay: 31, birthMonth: 4, nationality: "Thai" }, { birthDay: 0, birthMonth: 1, nationality: "Thai" }, { birthDay: 1, birthMonth: 13, nationality: "Thai" }, { birthDay: 1, birthMonth: 1, nationality: "thai" }])
+    assert.strictEqual(S.cleanProfile(bad), null, JSON.stringify(bad));
 });
 
 test("ตัวละครเดียวกันเข้าใหม่ (player.id ใหม่) ไม่เด้งซ้ำ", async () => {
@@ -267,8 +277,9 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
   const mine = chat.filter((c) => c[0] === 12).map((c) => c[1]);
-  assert.strictEqual(mine.length, 3);
+  assert.strictEqual(mine.length, 4);
   assert.ok(mine[1].includes("เลข 707"));
+  assert.ok(mine[2].includes("วันเกิด: -") && mine[2].includes("สัญชาติ: -"));
   assert.ok(!mine.some((l) => l.includes("[แอดมิน]")));
   const admin = players.find((x) => x.id === 1);
   chat.length = 0;
@@ -370,7 +381,17 @@ test("เข้าเกม: ยังไม่มีตัวละคร = เ
   assert.ok(!last(p, "pkcreator:commit"));
   client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry", last: "Potter", needPronoun: true }));
   assert.ok(!last(p, "pkcreator:commit"));
-  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry1 ", last: "Potter", pronoun: "wizard", needPronoun: true, thai: "แฮร์รี่" }));
+  // v1.6.0 ตัวละครใหม่ต้องมีวันเกิด + สัญชาติ
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry", last: "Potter", pronoun: "wizard", needPronoun: true, thai: "แฮร์รี่" }));
+  assert.ok(!last(p, "pkcreator:commit"));
+  assert.match(last(p, "pkcreator:toast")[1].msg, /วันเกิด/);
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry", last: "Potter", pronoun: "wizard", needPronoun: true, birthDay: 30, birthMonth: 2, nationality: "Thai" }));
+  assert.ok(!last(p, "pkcreator:commit"), "30 กุมภาพันธ์ไม่มี");
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry", last: "Potter", pronoun: "wizard", needPronoun: true, birthDay: 31, birthMonth: 7, nationality: "Martian" }));
+  assert.ok(!last(p, "pkcreator:commit"));
+  assert.match(last(p, "pkcreator:toast")[1].msg, /สัญชาติ/);
+  emitted.length = 0;
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "Harry1 ", last: "Potter", pronoun: "wizard", needPronoun: true, thai: "แฮร์รี่", birthDay: 31, birthMonth: 7, nationality: "British" }));
   assert.deepStrictEqual(last(p, "pkcreator:commit")[1], { first: "Harry", last: "Potter" });
   // revision เก่าไม่นับ
   handlers.get("playerAppearanceChanged")(p, { version: 5, presets: { a: 1 }, gear: [] }, 3);
@@ -387,6 +408,9 @@ test("เข้าเกม: ยังไม่มีตัวละคร = เ
   assert.deepStrictEqual(selects.pop(), [22, made.id]);
   assert.strictEqual(accounts.get(22).last, made.id);
   assert.ok(S.chars()[String(made.id)].t);
+  assert.deepStrictEqual(exportsMap.get("api").profileOf(made.id), { birthDay: 31, birthMonth: 7, nationality: "British" });
+  assert.deepStrictEqual(metaCalls.find((c) => c[0] === made.id && c[1] === "profile")[2], { birthDay: 31, birthMonth: 7, nationality: "British" });
+  assert.deepStrictEqual(emitted.find((e) => e[0] === "pkcreator:profile"), ["pkcreator:profile", { characterId: made.id }]);
   assert.ok(errors.some((e) => e.includes("common room spot for gryffindor is not set")), "warns once when the house room is missing");
   assert.ok(!S.sessions.has(22));
   assert.strictEqual(p.virtualWorld, 0);
@@ -400,7 +424,7 @@ test("เข้าเกม: สร้างตัวละครไม่สำ
   uiOpens.length = 0; errors.length = 0;
   const create = core.characters.create;
   core.characters.create = async () => { throw new Error("slots full"); };
-  client.get("pkcreator:save")(p, JSON.stringify({ first: "A", last: "B" }));
+  client.get("pkcreator:save")(p, JSON.stringify({ first: "A", last: "B", birthDay: 1, birthMonth: 1, nationality: "Thai" }));
   handlers.get("playerAppearanceChanged")(p, { version: 5, presets: {}, gear: [] }, 9);
   await wait(30);
   core.characters.create = create;

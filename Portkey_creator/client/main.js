@@ -124,7 +124,7 @@ function buildData() {
     create: !!sess.cfg.create, pronoun: c.pronoun === true, currentPronoun: c.pronoun === true ? currentPronoun() : "",
     voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
     tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
-    thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "",
+    thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "", profile: sess.cfg.profile || null, nationalities: Array.isArray(sess.cfg.nationalities) ? sess.cfg.nationalities : [],
   };
 }
 // เพศ (witch/wizard) ที่ติดหน้าตาอยู่ตอนนี้
@@ -192,6 +192,7 @@ function open(cfg) {
     sess.saving = true;
     const c = caps() || {};
     const out = { thai: String(d.thai || "").slice(0, 40), pronoun: String(d.pronoun || "").slice(0, 10), needPronoun: c.pronoun === true };
+    if (d.birthMonth != null || d.birthDay != null || d.nationality) Object.assign(out, { birthDay: Number(d.birthDay) || 0, birthMonth: Number(d.birthMonth) || 0, nationality: String(d.nationality || "").slice(0, 40) });
     if (sess.cfg.create) Object.assign(out, { first: String(d.first || "").slice(0, 32), last: String(d.last || "").slice(0, 32) });
     Events.emitServer("pkcreator:save", out);
     setTimeout(() => { if (sess) sess.saving = false; }, 3000);

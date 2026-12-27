@@ -197,8 +197,8 @@ test("สร้างตัวละครใหม่: หน้า VI มี�
   assert.strictEqual(d.create, true); assert.strictEqual(d.pronoun, true);
   ui("ck:voice", { tone: 1, pitch: 5 });
   assert.deepStrictEqual(Creator.voice, { tone: 1, pitch: 2 }); assert.ok(Creator.previewed);
-  ui("ck:save", { first: "Harry", last: "Potter", pronoun: "wizard", thai: "แฮร์รี่" });
-  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่", pronoun: "wizard", needPronoun: true, first: "Harry", last: "Potter" }]);
+  ui("ck:save", { first: "Harry", last: "Potter", pronoun: "wizard", thai: "แฮร์รี่", birthDay: 31, birthMonth: 7, nationality: "British" });
+  assert.deepStrictEqual(toServer.pop(), ["pkcreator:save", { thai: "แฮร์รี่", pronoun: "wizard", needPronoun: true, birthDay: 31, birthMonth: 7, nationality: "British", first: "Harry", last: "Potter" }]);
   Creator.committed = false;
   handlers.get("pkcreator:commit")(JSON.stringify({ first: "Harry", last: "Potter" }));
   assert.deepStrictEqual(Creator.name, ["Harry", "Potter"]);

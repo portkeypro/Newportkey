@@ -1,4 +1,4 @@
-Portkey_creator v1.4.0 — หน้าสร้างตัวละครของ Portkey (ArcaneMP / HMP Foundations)
+Portkey_creator v1.6.0 — หน้าสร้างตัวละครของ Portkey (ArcaneMP / HMP Foundations)
 ==============================================================================
 
 ติดตั้ง / อัปเดต
@@ -35,6 +35,7 @@ Portkey_creator v1.4.0 — หน้าสร้างตัวละครข�
 สำหรับ resource อื่น
   const pc = Exports.get("Portkey_creator", "api");
   pc.thaiName(player หรือ characterId)  // คำอ่านภาษาไทยของชื่อ ("" = ไม่มี)
+  pc.profileOf(player หรือ characterId) // v1.6.0 { birthDay, birthMonth, nationality } หรือ null · เปลี่ยนแล้วมี Events "pkcreator:profile" { characterId }
   pc.open(player) · pc.isOpen(player)
 
 เทส (บนเครื่องที่มี Node 18+): node test/server.test.js && node test/client.test.js
