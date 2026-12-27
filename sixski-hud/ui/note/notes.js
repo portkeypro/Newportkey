@@ -137,6 +137,9 @@
   const hide = (n) => { stop(n); $(n).hidden = true; };
   const loop = (n, f, ms) => { stop(n); f(); $(n).hidden = false; T[n + "I"] = setInterval(f, ms); };
 
+  // ธงรีเซิร์ฟใช้ลายเดียวกับธงคิวคัดสรร ไม่มีรูปหมวก (ไล่สีต้องแยก id เพราะสีคนละชุด)
+  { const v = $("que").querySelector("svg").cloneNode(true); v.querySelector('[style*="--ha"]').remove(); $("rsf").prepend(v); v.outerHTML = v.outerHTML.replace(/(id="|url\(#|url\(&quot;#)q(?=[fsrw]\b)/g, "$1rq"); }
+
   let hunt = null, huntEnd = 0, far = "";
   const FAR = { up: "สมบัติอยู่ชั้นบน", down: "สมบัติอยู่ชั้นล่าง", here: "อยู่แถวนี้ มองหาหีบเรืองแสง", far: "ไกลมาก", mid: "ไกล", near: "ใกล้แล้ว" };
   function clue(ms) {
@@ -179,11 +182,23 @@
     B.querySelector("b").textContent = `เตรียมแข่ง ${C.strip(d.track)}`; B.querySelector("p").textContent = `ผู้แข่ง ${(d.names || []).join(", ")}`; B.querySelector("small").textContent = d.first ? "กด F อีกครั้งเพื่อเริ่มเลย" : "";
     loop("lob", () => { const l = left(end); B.querySelector("span").textContent = l || "ไป!"; B.querySelector("small").hidden = !l || !d.first; if (!l && !T.lob0) T.lob0 = setTimeout(() => { T.lob0 = 0; if (Date.now() >= end) hide("lob"); }, 1500); }, 200);
   }
+  // ธงแดงเวลานับถอยหลังก่อนรี / ปิดเซิร์ฟ: เซิร์ฟส่งซ้ำเรื่อยๆ (คนเข้าใหม่จะได้เห็นด้วย) · รอให้ริบบิ้นประกาศหายก่อนค่อยขึ้น
+  let fEnd = 0;
+  function flag(d) {
+    const sec = Number(d && d.sec) || 0; if (!(sec > 0)) { fEnd = 0; return hide("rsf"); }
+    const B = $("rsf"), q = (x) => B.querySelector(x), end = Date.now() + sec * 1000; if (!fEnd || Math.abs(end - fEnd) > 1500) fEnd = end;
+    B.classList.toggle("try", !!d.try);
+    const put = (e, t, px) => { if (e.textContent === t && e.dataset.ok) return; e.textContent = t; e.style.fontSize = `${px}px`; if (!B.hidden && e.scrollWidth) { while (px > 8 && e.scrollWidth > e.clientWidth) e.style.fontSize = `${--px}px`; e.dataset.ok = 1; } };
+    const tick = () => { const l = left(fEnd); if (!l) { fEnd = 0; return hide("rsf"); } B.hidden = rsWait() || !$("cnt").hidden || (!d.try && !allow("rsflag")); q("span").textContent = mmss(l); put(q("b"), String(d.head || ""), 14); put(q("small"), String(d.sub || ""), 12); };
+    for (const x of ["b", "small"]) delete q(x).dataset.ok;
+    stop("rsf"); T.rsfI = setInterval(tick, 200); tick();
+  }
   // นับถอยหลังก่อนรี / ปิดเซิร์ฟ (Portkey_Status) · ครบแล้วเซิร์ฟไม่ปิดจริงใน 20 วินาที = เก็บป้าย
   function count(d) {
     const sec = Math.min(60, Number(d && d.sec) || 0); if (!(sec > 0)) return hide("cnt");
-    const B = $("cnt"), end = Date.now() + sec * 1000, what = d.stop ? "ปิด" : "รี";
-    loop("cnt", () => { const l = left(end); if (Date.now() > end + 20000) return hide("cnt"); B.querySelector("b").textContent = l ? `เซิร์ฟจะ${what}ใน` : `เซิร์ฟกำลัง${what}`; B.querySelector("span").textContent = l; B.classList.toggle("hot", l <= 3); }, 100);
+    const B = $("cnt"), end = Date.now() + sec * 1000, what = d.stop ? "ปิด" : "รี", keep = d.try ? 2000 : 20000, head = d.head || `เซิร์ฟจะ${what}ใน`, fin = d.end || `เซิร์ฟกำลัง${what}`;
+    B.querySelector("p").textContent = d.sub || "กรุณาออกจากเกม";
+    loop("cnt", () => { const l = left(end); if (Date.now() > end + keep) return hide("cnt"); B.querySelector("b").textContent = l ? head : fin; B.querySelector("span").textContent = l; B.classList.toggle("hot", l <= 3); }, 100);
   }
   function result(d) {
     if (!d || d.off || !allow("result")) return hide("rac");
@@ -227,14 +242,21 @@
     S.classList.add("faint"); loop("dwn", () => { $("dwn").querySelector("span").textContent = mmss(left(downEnd), true); }, 250);
   }
   // ประกาศ: ต่อคิวทีละหน้า
-  let bq = [], annT = 0, annOn = false;
+  let bq = [], annT = 0, annOn = false, annRs = false;   // annRs = ริบบิ้นที่ขึ้นอยู่เป็นเรื่องรีเซิร์ฟ
+  const rsWait = () => (annOn && annRs) || bq.some((x) => x.rs);
   function annNext() {
-    const x = bq.shift(), B = $("ban"); clearTimeout(annT); annOn = !!x; S.classList.toggle("b-on", annOn); if (!x) { B.style.display = "none"; B.replaceChildren(); return; }
+    const x = bq.shift(), B = $("ban"); clearTimeout(annT); annOn = !!x; annRs = !!(x && x.rs); S.classList.toggle("b-on", annOn); if (!x) { B.style.display = "none"; B.replaceChildren(); return; }
     const lead = x.text.length - x.text.trimStart().length, t = x.text.slice(lead), from = x.from + lead; if (!t) return annNext();
-    const rest = RB.page(B, t, x.st, from), n = t.length - rest.length; if (rest.trim()) bq.unshift({ text: rest, st: x.st, from: from + n });
+    const rest = RB.page(B, t, x.st, from), n = t.length - rest.length; if (rest.trim()) bq.unshift({ ...x, text: rest, from: from + n });
     annT = setTimeout(annNext, Math.min(15000, Math.max(6000, n * 75)));
   }
   function announce(d) { const t = String(d.text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!t) return; bq.push({ text: t, st: C.cleanRuns(d.st, t.length), from: 0 }); if (bq.length > 8) bq = bq.slice(-8); if (!annOn) annNext(); }
+  // ประกาศเรื่องรีเซิร์ฟ: แทนอันก่อนหน้าทันที และแซงประกาศทั่วไปที่รอคิวอยู่
+  function rsBan(d) {
+    const t = String(d.text || "").replace(/\s+/g, " ").trim().slice(0, 300), was = annOn && annRs; bq = bq.filter((x) => !x.rs);
+    if (t && (d.try || allow("rsban"))) bq.unshift({ text: t, st: C.cleanRuns(d.st, t.length), from: 0, rs: true });
+    if (was || !annOn) annNext();
+  }
 
   // ---------------- เหตุการณ์ของแต่ละระบบ ----------------
   const kindText = (res, d) => text({ res, text: d.msg, ok: d.kind });
@@ -263,7 +285,7 @@
     // ฟาร์ม
     "labels:got": (d) => { if (d.bad) text({ res: "Portkey_Farm", text: d.bad, ok: false }); many((d.items || []).slice(0, 12).map((it) => gain(it))); }, "labels:toast": (d, r) => text({ res: r, text: d.msg, ok: d.ok }), "labels:steal": (d) => show("steal", { "ข้อความ": C.strip(d.msg) }),
     // คัดสรรบ้าน · ไมค์ · แข่งไม้กวาด
-    "h:queue": queue, "m:toast": mic, "st:count": count, "br:lobby": lobby, "br:result": result, "br:ring": ring,
+    "h:queue": queue, "m:toast": mic, "st:count": count, "st:flag": flag, "st:ban": rsBan, "br:lobby": lobby, "br:result": result, "br:ring": ring,
     "br:soon": (d) => show("racesoon", { "คน": d.name, "สนาม": C.strip(d.track) }), "br:record": (d) => show("record", { "คน": d.name, "เวลา": d.time, "สนาม": C.strip(d.track) }),
   };
   on("n:note", (p) => { if (!p || typeof p !== "object") return; if (p.ev) { const f = EV[p.ev]; if (f) f(p.d || (p.ev === "hud:status" ? null : {}), String(p.res || "")); return; } text(p); });
@@ -276,7 +298,7 @@
   on("n:busy", (d) => S.classList.toggle("busy", !!(d && d.on)));
   on("n:state", (d) => { S.classList.toggle("off", !!(d && d.hidden)); down(Number(d && d.down) || 0); });
   // ระบบหนึ่งหยุดทำงาน: เก็บป้ายที่ค้างของระบบนั้น
-  const HELD = { Portkey_Treasure: () => { hunt = null; tapeDrop("clue"); carry(null); poison(0); }, Portkey_Dormitory: () => { wasQueued = false; queue({ off: true }); }, "sixski-dungeon": () => { lastDgn = null; dungeon(null); S.classList.remove("xp"); }, Portkey_BroomRace: () => { lobby(null); result(null); }, Portkey_Status: () => count(null), Portkey_Bag: () => hand(null), Portkey_Shop: () => panel(null), Portkey_Emote: () => panel(null), Portkey_Fishing: () => { hide("bit"); EV["fish:near"]({}); } };
+  const HELD = { Portkey_Treasure: () => { hunt = null; tapeDrop("clue"); carry(null); poison(0); }, Portkey_Dormitory: () => { wasQueued = false; queue({ off: true }); }, "sixski-dungeon": () => { lastDgn = null; dungeon(null); S.classList.remove("xp"); }, Portkey_BroomRace: () => { lobby(null); result(null); }, Portkey_Status: () => { count(null); flag(null); }, Portkey_Bag: () => hand(null), Portkey_Shop: () => panel(null), Portkey_Emote: () => panel(null), Portkey_Fishing: () => { hide("bit"); EV["fish:near"]({}); } };
   on("n:stop", (d) => { const f = d && HELD[d.res]; if (f) f(); });
   window.__notes = { show, text, card, classify: (p) => C.classify(rules, p) };
   send("n:ready");

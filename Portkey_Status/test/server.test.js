@@ -313,6 +313,61 @@ test("เว็บสั่งรี/ปิด: นับถอยหลัง 1
   await freshWeb(); press("format c:"); assert.strictEqual(later.length, 0);
 });
 
+// ---- v1.6.0 ริบบิ้น ธงแดง รีสตาร์ทฉุกเฉิน ----
+let scr = [], adminLog = []; const page = () => pages.get("dcstatus").state();
+function hud6() { hudOn("3.6.0"); scr = []; hud.restart = (p, kind, d) => { scr.push([kind, d.id || d.sec, d.stop || false, d.vars && d.vars["เวลา"], p.id]); if (hud.boom) throw new Error("boom"); return true; }; hud.restartText = (id, v) => (hud.boom ? (() => { throw new Error("boom"); })() : id === "chat" ? "" : `<${id} ${(v && v["นาที"]) || ""}>`); }
+const seen = (k) => scr.filter((x) => x[0] === k), discord = (re) => [...msgs.values()].filter((m) => re.test(m.content || ""));
+host.log = (t, a, x, d) => adminLog.push(d.msg);
+const P6 = { ...cfg, times: ["06:00"] };
+/** เดินเวลาทีละวินาที ตัวจับเวลาทำงานตามเวลาจริง */
+async function run(sec) { for (let i = 0; i < sec; i++) { for (const t of later) if (t.at === undefined) t.at = clock + t.ms; advance(1); beat(); for (const t of later.filter((x) => x.at <= clock)) { later.splice(later.indexOf(t), 1); t.f(); } if (Math.floor(clock / 1000) % 10 === 0) intervals.filter((t) => t.ms === 10000).forEach((t) => t.f()); if (i % 30 === 0) await settle(); } await settle(); }
+async function day(hhmm, c = P6, n = 1) { clock = at(hhmm); up = 40000; await fresh(c); hud6(); adminLog = []; players = [{ id: 7 }, { id: 8 }].slice(0, n); later = []; beat(); }
+test("รอบอัตโนมัติ: ริบบิ้นครั้งเดียว → ธงส่งซ้ำจนครบ → นับ 10 วิ → รีตรงเวลา", async () => {
+  await day("05:44"); await run(50); assert.strictEqual(scr.length, 0); await run(20); assert.deepStrictEqual(seen("ban"), [["ban", "auto", false, "06:00", 7]]); assert.ok(seen("flag").length); assert.strictEqual(seen("flag")[0][3], "06:00");
+  await run(14 * 60 + 45); assert.strictEqual(seen("ban").length, 1); assert.strictEqual(asked(), null); assert.deepStrictEqual(seen("count").map((x) => x[1]), [10]); assert.ok(seen("flag").length > 80);
+  await run(8); assert.strictEqual(asked(), "schedule"); assert.strictEqual(chat.filter((t) => /เซิร์ฟจะรีเวลา/.test(t)).length, 4); assert.ok(chat.some((t) => /chatgo/.test(t)));
+});
+test("ปิดรีอัตโนมัติแต่เปิดเตือน: ธงขึ้น ครบเวลาแล้วหาย ไม่รี · ปิดเตือน = ไม่มีริบบิ้นและธง แต่ยังรี", async () => {
+  await day("05:44", { ...P6, auto: false }); await run(17 * 60); assert.ok(seen("flag").length > 80); assert.strictEqual(seen("flag").pop()[1], 0); assert.strictEqual(asked(), null); assert.strictEqual(seen("count").length, 0);
+  await day("05:44", { ...P6, warn: false }); await run(16 * 60 + 5); assert.strictEqual(seen("ban").length + seen("flag").length, 0); assert.strictEqual(asked(), "schedule");
+  await day("05:50"); await run(20); await act("toggle", { key: "warn", on: false }); assert.strictEqual(seen("flag").pop()[1], 0);
+});
+test("จอหรือข้อความพังทั้งหมด รีอัตโนมัติยังตรงเวลา", async () => { await day("05:44"); hud.boom = true; await run(16 * 60 + 5); assert.strictEqual(asked(), "schedule"); assert.ok(chat.some((t) => /เซิร์ฟจะรีเวลา 06:00/.test(t))); });
+test("รีสตาร์ทฉุกเฉิน 5 นาที: ริบบิ้น ธง นับ แล้วรี · เหตุผลอยู่แค่ในประวัติ · กดซ้ำไม่ได้", async () => {
+  await day("12:00"); assert.match(await act("now", { mins: 5, why: "แก้บัคลับ\nมาก" }), /5 นาที/); await settle();
+  assert.deepStrictEqual(seen("ban"), [["ban", "soon", false, "12:05", 7]]); assert.deepStrictEqual(seen("flag"), [["flag", 300, false, "12:05", 7]]); assert.match(adminLog.pop(), /ในอีก 5 นาที · เหตุผล: แก้บัคลับ มาก/);
+  assert.strictEqual(discord(/<soon 5>/).length, 1); assert.match(title(), /ออนไลน์/); assert.ok((await act("now", { mins: 1 })).error); assert.strictEqual(page().plan.left, 300);
+  await run(289); assert.strictEqual(seen("count").length, 0); await run(2); assert.strictEqual(seen("count").length, 1); assert.match(title(), /กำลังรีสตาร์ท/); assert.strictEqual(asked(), null); await run(10); assert.strictEqual(asked(), "admin"); assert.strictEqual(page().plan, null);
+  assert.ok(!/แก้บัค/.test(JSON.stringify([chat, [...msgs.values()], reqs, scr, fs.readFileSync(dataFile("state.json"), "utf8")])));
+});
+test("ยกเลิก: ธงและนับหาย บอกทุกทาง ไม่รี · ไม่มีแผน = บอกว่าไม่มี · เวลาแปลกไม่รับ · ไม่มีสิทธิ์กดไม่ได้", async () => {
+  await day("12:00"); for (const m of [2, 16, -1, "x", 1.5]) assert.ok((await act("now", { mins: m })).error); assert.ok((await act("cancel", {})).error);
+  await act("now", { mins: 1 }); await run(55); assert.match(title(), /กำลังรีสตาร์ท/); assert.ok((await act("cancel", {}, kid)).error); assert.match(await act("cancel", {}), /ยกเลิกแล้ว/); await settle();
+  assert.deepStrictEqual(seen("count").pop().slice(0, 2), ["count", 0]); assert.strictEqual(seen("flag").pop()[1], 0); assert.strictEqual(seen("ban").pop()[1], "nore"); assert.match(title(), /ออนไลน์/); assert.strictEqual(discord(/<nore/).length, 1); assert.strictEqual(discord(/<soon/).length, 0); assert.ok(chat.some((t) => /<nore/.test(t)));
+  await run(30); assert.strictEqual(asked(), null); await act("now", { mins: 0 }); await run(11); assert.strictEqual(asked(), "admin");
+});
+test("รีฉุกเฉินก่อนรอบไม่เกิน 15 นาที = ข้ามรอบ แม้เปิดเซิร์ฟกลับมาแล้ว · นานกว่านั้นรอบยังรี", async () => {
+  await day("05:44"); await act("now", { mins: 5 }); await run(302); assert.strictEqual(asked(), "admin"); assert.deepStrictEqual(seen("ban").map((x) => x[1]), ["soon"]); assert.ok(seen("flag").every((x) => x[1] === 0 || x[3] === "05:49"));
+  fs.unlinkSync(dataFile("restart.request")); up = 20; await load(); later = []; scr = []; chat.length = 0; await run(20 * 60); assert.strictEqual(asked(), null); assert.strictEqual(scr.length + chat.length, 0);
+  await day("05:30"); await act("now", { mins: 5 }); await run(302); fs.unlinkSync(dataFile("restart.request")); up = 20; await load(); later = []; await run(26 * 60); assert.strictEqual(asked(), "schedule");
+});
+test("สั่งรีหลังรอบ: รอบอัตโนมัติถึงก่อน ธงบอกเวลาที่ถึงก่อน · ยกเลิกฉุกเฉินแล้วรอบอัตโนมัติยังอยู่", async () => {
+  await day("05:50"); await act("now", { mins: 15 }); assert.strictEqual(seen("flag").pop()[3], "06:00"); await run(10 * 60 + 2); assert.strictEqual(asked(), "schedule");
+  await day("05:44"); await act("now", { mins: 10 }); await run(60); assert.strictEqual(seen("flag").pop()[3], "05:54"); await act("cancel", {}); await run(20); assert.strictEqual(seen("ban").pop()[1], "auto"); assert.strictEqual(seen("flag").pop()[3], "06:00"); await run(15 * 60); assert.strictEqual(asked(), "schedule");
+});
+test("restart แค่ resource ระหว่างนับ = นับต่อ · start-server หาย = ไม่รี เก็บธง", async () => {
+  await day("12:00"); await act("now", { mins: 3 }); await run(60); await stop(); await load(); later = later.filter((t) => t.at === undefined); await run(121); assert.strictEqual(asked(), "admin");
+  await day("12:00"); await act("now", { mins: 1 }); const p = later.slice(); fs.unlinkSync(dataFile("launcher.json")); clock += 60000; p.find((t) => t.ms === 60000).f(); await settle(); assert.strictEqual(asked(), null); assert.strictEqual(page().plan, null); assert.strictEqual(seen("flag").pop()[1], 0);
+});
+test("เว็บ: เลือกเวลา เหตุผล ยกเลิก · เห็นแผนจากในเกม · ปิดเซิร์ฟข้ามรอบระหว่างทาง", async () => {
+  const send = async (l) => { fs.writeFileSync(dataFile("web-power.request"), l); webTick(); await settle(); }, live = () => { webTick(); return JSON.parse(webFile("web-live.json")).plan; };
+  await freshWeb(); clock = at("05:50"); beat(); hud6(); players = [{ id: 7 }]; adminLog = []; later = []; S.config.times = ["06:00"];
+  await send("stop\t15\tAnn B\tซ่อมเครื่อง"); assert.deepStrictEqual(live(), { kind: "stop", left: 900, mins: 15 }); assert.strictEqual(seen("ban").pop()[1], "off"); assert.deepStrictEqual(seen("flag").pop().slice(1, 4), [900, true, "06:05"]); assert.match(adminLog.pop(), /สั่งปิดเซิร์ฟ ในอีก 15 นาที \(จากเว็บ: Ann B\) · เหตุผล: ซ่อมเครื่อง/);
+  await run(11 * 60); assert.strictEqual(asked(), null); await send("restart\t1\tAnn B\t"); assert.strictEqual(live().kind, "stop"); await send("cancel\t\tAnn B\t"); assert.strictEqual(live(), undefined); assert.strictEqual(seen("ban").pop()[1], "nooff"); assert.match(adminLog.pop(), /ยกเลิกการปิดเซิร์ฟ \(จากเว็บ: Ann B\)/);
+  await act("now", { mins: 3 }); assert.strictEqual(live().kind, "restart"); await send("cancel"); assert.strictEqual(live(), undefined); await send("restart\t7\tA\t"); assert.strictEqual(live(), undefined);
+  await send("restart"); assert.deepStrictEqual(live(), { kind: "restart", left: 10, mins: 0 }); await run(11); assert.strictEqual(asked(), "web");
+});
+
 (async () => {
   let n = 0;
   for (const [name, f] of tests) { try { await f(); n++; process.stdout.write(`ok - ${name}\n`); } catch (e) { process.stdout.write(`FAIL - ${name}\n${e.stack}\n`); process.exitCode = 1; } }

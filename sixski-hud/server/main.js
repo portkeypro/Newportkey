@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.5.0 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.6.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -11,6 +11,7 @@
 // - v3.2.0 แจ้งเตือนกลางของทุกระบบ (server/notes.js + ui/notes.html) · โหมดมืดต่อตัวละคร /ondark /offdark · /checknote
 // - v3.3.0 นับถอยหลังกลางบนจอก่อนรี / ปิดเซิร์ฟ (Portkey_Status ส่ง ev "st:count" {sec, stop} ผ่าน api.note)
 // - v3.5.0 แจ้งเตือนของผงฟลู (sixski-warp 1.1.0)
+// - v3.6.0 ก่อนรี / ปิดเซิร์ฟ: ริบบิ้นประกาศ + ธงแดงนับถอยหลัง · แก้ข้อความได้ทุกอันในแท็บ "รีเซิร์ฟ" (api.restart / api.restartText)
 // - v3.4.0 ป้ายซ้ายและกระดาษล่างจอ 70% · คำเตือนหน้าปลูกหายทันที (pickClear) · ปลูกสำเร็จสองบรรทัด
 // ข้อมูล: data\sixski-hud\ (config.json, players.json, notes.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้าพัง จะเขียน log ใน console แทนการหยุดทำงาน
@@ -19,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.5.0";
+const VERSION = "3.6.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -196,7 +197,7 @@ function api(res, fn) {
 // ---------------------------------------------------------------------
 const { createNotes } = require(path.join(findResDir(), "server", "notes.js"));
 const core = require(path.join(findResDir(), "ui", "note", "core.js"));
-const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJson, writeJson, send, all, res: RES, version: VERSION, api, nameOf });
+const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJson, writeJson, send, all, res: RES, version: VERSION, api, nameOf, say: (p, t) => say(p, t) });
 const isDark = (p) => rec(p).dark === true;
 function pushDark(p) { send(p, "sxhud:dark", { on: isDark(p) }); }
 function setDark(p, on) {
@@ -828,6 +829,8 @@ const hudApi = {
   previewSound(p, set) { if (!SND_SETS.includes(set)) return false; send(p, "sxhud:sound", { set }); return true; },
   // v3.2.0 โหมดมืดของตัวละคร · ส่งแจ้งเตือนกลางจากเซิร์ฟ (d = {res, text, ok} หรือ {res, ev, d})
   getDark: (p) => isDark(p), darkChosen: (p) => typeof rec(p).dark === "boolean", cleanRuns: (st, len) => core.cleanRuns(st, len), setDark: (p, on) => setDark(p, on === true),
+  // v3.6.0 รี / ปิดเซิร์ฟ: ริบบิ้น ธงแดง นับถอยหลัง ด้วยข้อความที่แอดมินตั้ง (Portkey_Status เรียก) · restartText = ข้อความล้วนสำหรับแชทและ Discord
+  restart: (p, kind, d) => notes.restart(p, kind, d), restartText: (id, vars) => notes.rsText(id, vars),
   note(p, d) { if (!d || typeof d !== "object") return false; send(p, "sxhud:note", d); return true; },
   getMana: (p) => rec(p).mana,
   setMana(p, n) { const r = rec(p); r.mana = num(n, 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },

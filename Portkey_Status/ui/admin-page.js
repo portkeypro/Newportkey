@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Status v1.5.1: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
+// Portkey_Status v1.6.0: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
 // แค่แสดงผลและส่งปุ่มที่กด · สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง · URL เต็มของ Webhook ไม่ถูกส่งมาที่นี่
 // =====================================================================
 (() => {
@@ -7,10 +7,21 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null;
+  let X = null, endAt = 0;
   const right = (v) => `<span class="v">${v}</span><span class="ch">›</span>`;
   const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? "เมื่อสักครู่" : `${Math.round(s / 60)} นาทีที่แล้ว`; };
 
+  const left = () => { const s = X && X.plan ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) : 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  setInterval(() => { const e = document.getElementById("dcs-left"); if (e) e.textContent = left(); }, 500);
+  const MINS = [[0, "ทันที", "นับถอยหลัง 10 วินาที"], [1, "1 นาที"], [3, "3 นาที"], [5, "5 นาที"], [10, "10 นาที"], [15, "15 นาที"]];
+  // เลือกเวลา → ใส่เหตุผล (ไม่บังคับ) → ส่ง
+  function emergency() {
+    SX.pickList("รีสตาร์ทฉุกเฉิน ในอีกกี่นาที", MINS, "", (v) => {
+      const m = MINS.find((x) => String(x[0]) === String(v)); if (!m) return true;
+      SX.askText(`รีสตาร์ท: ${m[1]}`, `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · เหตุผลเก็บในประวัติแอดมินเท่านั้น ผู้เล่นไม่เห็น`, "เหตุผล (ไม่ใส่ก็ได้)", (why) => act("now", { mins: m[0], why }), { ok: "รีสตาร์ท", danger: true, max: 120 });
+      return false;
+    });
+  }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     const st = X.stat || {}, dis = !X.set;
@@ -27,10 +38,12 @@
       tg("announce", "ส่งข้อความตอนเซิร์ฟเปิด", esc(X.openText)),
       `<div class="sec">รีเซิร์ฟ</div>`,
       SX.row('data-dcs="times"', `<span class="ic">🔁</span>`, "เวลารีเซิร์ฟ", X.times ? `${esc(X.times)} (เวลาไทย)` : "ไม่ได้ตั้ง", right("เปลี่ยน")),
-      tg("warn", "เตือนก่อนรีเซิร์ฟ 15, 10, 5 และ 2 นาที", "ใน Discord และแชทเกม", false),
+      tg("warn", "เตือนก่อนรีเซิร์ฟ 15, 10, 5 และ 2 นาที", X.onScreen ? "ริบบิ้นประกาศ ธงแดงนับถอยหลัง แชท และ Discord · แก้ข้อความได้ที่ แจ้งเตือน › รีเซิร์ฟ" : "ใน Discord และแชทเกม · ⚠️ ริบบิ้นและธงแดงต้องมี sixski-hud 3.6.0", false),
       tg("auto", "รีเซิร์ฟอัตโนมัติตามเวลา", X.launcher ? "✅ เปิดเซิร์ฟด้วย start-server.bat อยู่" : "⚠️ ต้องเปิดเซิร์ฟด้วย start-server.bat", false),
+      X.plan ? SX.row("", `<span class="ic">⏳</span>`, `${X.plan.kind === "stop" ? "เซิร์ฟจะปิด" : "เซิร์ฟจะรี"}ในอีก <b id="dcs-left">${left()}</b>`, "กดยกเลิกได้จนกว่าจะครบเวลา ระบบจะบอกผู้เล่นให้", `<button class="btn d" data-dcs="cancel">ยกเลิก</button>`, false)
+        : SX.row("", `<span class="ic">⚡</span>`, "รีสตาร์ทฉุกเฉิน", X.launcher ? "เลือกเวลาได้ ไม่เกิน 15 นาที" : "⚠️ ต้องเปิดเซิร์ฟด้วย start-server.bat", `<button class="btn d" data-dcs="now"${X.launcher ? "" : " disabled"}>รีสตาร์ท</button>`, false),
       `<div class="sec">${status}</div>`,
-      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn p" data-dcs="test"${dis ? " disabled" : ""}>ทดสอบส่ง</button><button class="btn" data-dcs="restart"${dis || !X.card ? " disabled" : ""}>${X.restarting ? "ยกเลิกแจ้งรีสตาร์ท" : "แจ้งว่ากำลังรีสตาร์ท"}</button><button class="btn d" data-dcs="now"${X.launcher ? "" : " disabled"}>รีเซิร์ฟเลย</button>${X.set ? `<button class="btn d" data-dcs="clear">เลิกส่งไป Discord</button>` : ""}</div>`,
+      `<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><button class="btn p" data-dcs="test"${dis ? " disabled" : ""}>ทดสอบส่ง</button><button class="btn" data-dcs="restart"${dis || !X.card ? " disabled" : ""}>${X.restarting ? "ยกเลิกแจ้งรีสตาร์ท" : "แจ้งว่ากำลังรีสตาร์ท"}</button>${X.set ? `<button class="btn d" data-dcs="clear">เลิกส่งไป Discord</button>` : ""}</div>`,
     ].join("");
   }
   function click(e) {
@@ -44,11 +57,12 @@
     else if (a === "name") SX.askText("ชื่อที่โชว์ใน Discord", "", "ชื่อเซิร์ฟ", (v) => act("name", { name: v }), { value: X.name, max: 60 });
     else if (a === "times") SX.askText("เวลารีเซิร์ฟ", "เวลาไทย คั่นด้วยจุลภาค · เว้นว่าง = ไม่แสดงและไม่เตือน", "06:00, 18:00", (v) => act("times", { times: v }), { value: X.times });
     else if (a === "toggle") act("toggle", { key: el.dataset.key, on: !X[el.dataset.key] });
-    else if (a === "now") SX.askText("รีเซิร์ฟเลย?", `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · นับถอยหลังบนจอให้เห็นก่อน 10 วินาที`, null, () => act("now", {}), { ok: "รีเซิร์ฟ", danger: true });
+    else if (a === "now") emergency();
+    else if (a === "cancel") act("cancel", {});
     else if (a === "test") act("test", {});
     else if (a === "restart") act("restart", { on: !X.restarting });
     else return false;
     return true;
   }
-  SX.registerPage(ID, { render, click, data(d) { X = d; return true; } });
+  SX.registerPage(ID, { render, click, data(d) { X = d; if (d && d.plan) endAt = Date.now() + d.plan.left * 1000; return true; } });
 })();

@@ -116,7 +116,7 @@ class T { static int Main(string[] a) {
     Rename-Item $origin "gone.git"; [void](Web "POST" "/api/update" "")
     Check "failed pull is explained" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"error":"git pull failed' } 60)
     Rename-Item (Join-Path $root "gone.git") "origin.git"
-    Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -eq "restart" } 3))
+    Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -match "^restart`t0`t" } 3))
     Check "no answer: restarts anyway" (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 2) } 20)
     Check "after a restart nothing waits to be loaded" ((Web "GET" "/api/state") -match '"pending":\[\]')
     Check "stop from the web, answered by Portkey_Status" ((Web "POST" "/api/power" "stop") -eq "{}" -and (Wait-Until { Test-Path (Join-Path $data "web-power.request") } 3))

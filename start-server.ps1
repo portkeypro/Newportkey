@@ -1,4 +1,4 @@
-# start-server 1.4.0
+# start-server 1.5.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
@@ -11,7 +11,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.4.0"
+$Version = "1.5.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -171,7 +171,7 @@ try {
         $proc = [Diagnostics.Process]::Start($psi)
         [PkConsole]::IgnoreCtrlC($true)
         if ($WebLoaded) { [PkWeb]::MarkStarted(0) }
-        $began = Get-Date; $asked = ""; $beatAt = Get-Date; $typeAt = Get-Date; $webAsk = $null; $webSince = $null
+        $began = Get-Date; $asked = ""; $beatAt = Get-Date; $typeAt = Get-Date; $webAsk = $null; $webSince = $null; $webMins = 0; $webAlone = $false
         Say "Server started"
         while (-not $proc.WaitForExit(250)) {
             if (((Get-Date) - $beatAt).TotalSeconds -ge 10) {
@@ -185,18 +185,22 @@ try {
                 $ask = Get-WebPower
                 if ($ask -and $ask[0] -ne "start") {
                     # Portkey_Status takes this file, warns the players and answers with restart.request
-                    $webAsk = $ask[0]; $webSince = Get-Date
-                    Say "$webAsk requested on the web"
-                    Set-Web "pending"
-                    try { [IO.File]::WriteAllText("$WebPower.tmp", $webAsk); Move-Item -LiteralPath "$WebPower.tmp" $WebPower -Force } catch { }
+                    # line: kind, minutes, who, reason (tabs between)
+                    Say "$($ask[0]) requested on the web by $($ask[1])$(if ($ask[2] -ne '0') { " in $($ask[2]) min" })"
+                    if ($ask[0] -eq "cancel") {
+                        if ($webAsk) { Set-Web "on" }
+                        $alone = $webAlone; $webAsk = $null; $webAlone = $false
+                    } else { $alone = $false; $webAsk = $ask[0]; $webMins = [int]$ask[2]; $webSince = Get-Date; Set-Web "pending" }
+                    if (-not $alone) { try { [IO.File]::WriteAllText("$WebPower.tmp", ($ask -join "`t")); Move-Item -LiteralPath "$WebPower.tmp" $WebPower -Force } catch { } }
                 }
                 if ($webAsk) {
                     $waited = ((Get-Date) - $webSince).TotalSeconds
-                    if ($waited -gt 90) { $webAsk = $null; Set-Web "on" }
-                    elseif ($waited -gt $WebWaitSec -and (Test-Path -LiteralPath $WebPower)) {
+                    if ($webAlone) { if ($waited -ge $webMins * 60) { $asked = $webAsk } }
+                    elseif (-not (Test-Path -LiteralPath $WebPower)) { $webAsk = $null; Set-Web "on" }   # taken: the game counts down now
+                    elseif ($waited -gt $WebWaitSec) {
                         Say "Portkey_Status does not answer, doing it without a warning in the game"
                         Remove-Item -LiteralPath $WebPower -Force -ErrorAction SilentlyContinue
-                        $asked = $webAsk
+                        $webAlone = $true
                     }
                 }
             }
@@ -204,7 +208,7 @@ try {
                 $text = ""; try { $text = [IO.File]::ReadAllText($Request) } catch { }
                 $asked = if ($text -match '"kind":\s*"stop"') { "stop" } else { "restart" }
                 Remove-Item -LiteralPath $Request -Force -ErrorAction SilentlyContinue
-                if (-not $webAsk) { Add-WebAudit "auto:restart" }
+                if ($text -notmatch '"why":\s*"web"') { Add-WebAudit "auto:restart" }
             }
             if ($asked) { Stop-Server $proc $asked }
         }

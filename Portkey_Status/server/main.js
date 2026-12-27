@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.5.1
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.6.0
+// v1.6.0 ก่อนรี: ริบบิ้นประกาศ + ธงแดงนับถอยหลัง (sixski-hud 3.6.0) · รีสตาร์ทฉุกเฉินเลือกเวลาได้ ยกเลิกได้ · ใช้ร่วมกับเว็บ (start-server 1.5.0)
 // v1.5.1 เว็บ: เช็กอัปเดตก่อน แล้วเลือกอัปทีละตัวหรือทั้งหมด (โค้ดอยู่ใน web-control · start-server 1.4.0)
 // v1.5.0 รี/ปิดเซิร์ฟ: นับถอยหลัง 10 วินาทีกลางบนจอ (sixski-hud 3.3.0) ทุกทาง รวมรอบอัตโนมัติ
 // v1.4.1 เว็บ: อัปเดตสคริปต์กดครั้งเดียว โหลดเข้าเซิร์ฟเอง (โค้ดอยู่ใน web-control · ไฟล์นี้ไม่มีอะไรเปลี่ยน)
@@ -20,7 +21,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -32,6 +33,8 @@ const WARN_MINS = [15, 10, 5, 2];   // เตือนก่อนรีเซ�
 const FRESH_MS = 10 * 60e3;         // เปิดมาไม่ถึงนี้ = มีคนรีไปก่อนเวลาแล้ว (ใช้ตอนไม่มีตัวรีอัตโนมัติ)
 const COUNT_MS = 10e3;              // นับถอยหลังบนจอก่อนรี / ปิดเซิร์ฟ
 const HUD_NEED = [3, 3];            // sixski-hud รุ่นที่มีป้ายนับถอยหลัง
+const PLAN_MINS = [0, 1, 3, 5, 10, 15];   // รี / ปิดเซิร์ฟที่คนสั่ง: เลือกได้กี่นาที (0 = นับ 10 วินาทีแล้วทำเลย)
+const SKIP_MS = 15 * 60e3;          // คนสั่งรีก่อนรอบอัตโนมัติไม่เกินนี้ = ข้ามรอบนั้น จะได้ไม่รีซ้ำ
 const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
 const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"]];
 const WEB_CODE_MS = 5 * 60e3, WEB_KEEP_MS = 31 * 86400e3;   // อายุเลข 6 หลัก · จำคนที่เคยขอเลขไว้นานกว่าที่เว็บจำเบราว์เซอร์ (30 วัน)
@@ -123,6 +126,8 @@ function slotAfter(from) {
   const at = config.times.map((t) => day + (Number(t.slice(0, 2)) * 60 + Number(t.slice(3))) * 60e3);
   return at.length ? at.find((t) => t >= from) || at[0] + DAY_MS : 0;
 }
+/** รอบถัดไปที่จะรีจริง (ไม่นับรอบที่ข้ามเพราะเพิ่งมีคนสั่งรี) */
+function nextSlot(now = Date.now()) { const s = slotAfter(now + 1); return s && s === state.passed ? slotAfter(s + 1) : s; }
 const clockTH = (ms) => new Date(ms + TH_MS).toISOString().slice(11, 16);
 const rawCfg = readJson(path.join(DATA_DIR, "config.json"));
 const config = {
@@ -141,7 +146,12 @@ const state = {
   announceUntil: Number(rawState.announceUntil) || 0,
   warnId: idOf(rawState.warnId), warnDue: Number(rawState.warnDue) || 0,         // รอบที่ยังต้องส่งเตือนใน Discord
   warnedMin: Number(rawState.warnedMin) || 0, warned: Number(rawState.warned) || 0, passed: Number(rawState.passed) || 0,    // รอบที่เตือนแล้ว / ถึงเวลาแล้ว
+  plan: cleanPlan(rawState.plan),                       // รี / ปิดที่คนสั่งไว้ { kind, at, mins, why }
+  sayText: String(rawState.sayText || "").slice(0, 400), sayUntil: Number(rawState.sayUntil) || 0,   // ข้อความเรื่องแผนนี้ที่ยังต้องส่งใน Discord
 };
+function cleanPlan(p) {
+  return p && (p.kind === "restart" || p.kind === "stop") && Number(p.at) > 0 && PLAN_MINS.includes(p.mins) ? { kind: p.kind, at: Number(p.at), mins: p.mins, why: p.why === "web" ? "web" : "admin" } : null;
+}
 const saveConfig = () => writeJson("config.json", config);
 const saveState = () => writeJson("state.json", state);
 const maskUrl = (u) => { const m = /\/webhooks\/(\d+)\/([\w-]+)$/.exec(u || ""); return m ? `…/webhooks/${m[1].slice(0, 4)}…/${m[2].slice(0, 4)}…` : ""; };
@@ -185,7 +195,7 @@ function buildCard(mode) {
   fields.push({ name: "อัปเดตล่าสุด", value: `<t:${Math.floor(Date.now() / 1000)}:R>`, inline: true });
   const houses = on && config.houses ? houseText() : "";
   if (houses) fields.push({ name: "นักเรียนแต่ละบ้าน (ออนไลน์ / ทั้งหมด)", value: houses });
-  if (on && config.times.length) fields.push({ name: `🔁 รีเซิร์ฟทุกวัน ${config.times.map((t) => `${t} น.`).join(" และ ")}`, value: `รอบถัดไป <t:${slotAfter(Date.now() + 1) / 1000}:R>` });
+  if (on && config.times.length) fields.push({ name: `🔁 รีเซิร์ฟทุกวัน ${config.times.map((t) => `${t} น.`).join(" และ ")}`, value: `รอบถัดไป <t:${nextSlot() / 1000}:R>` });
   return {
     content: "",
     embeds: [{ title, color, description: text() + (link && plainLink ? `\n\n**[🎮 เข้าเซิร์ฟ](${link})**` : ""), thumbnail: { url: ICON_URL }, fields }],
@@ -256,12 +266,33 @@ function sync(ms) {
         await dropMessage(config.url, old);
       }
     }
+    if (!stopping && state.sayText) {
+      const text = state.sayText;
+      if (Date.now() >= state.sayUntil) { state.sayText = ""; saveState(); }
+      else if (!fail) {
+        const old = state.warnId, r = await call("POST", `${config.url}?wait=true`, { ...who(), content: text, allowed_mentions: { parse: [] } });
+        state.warnId = idOf(r.id); if (state.sayText === text) state.sayText = ""; saveState(); did = true;
+        await dropMessage(config.url, old);
+      }
+    }
     if (fail) throw fail;
     return did;
   });
 }
 
-const warnText = (slot) => `🔁 เซิร์ฟจะรีเวลา ${clockTH(slot)} น. (ในอีก ${Math.max(1, Math.ceil((slot - Date.now()) / 60e3))} นาที) เตรียมออกจากเกมได้เลย`;
+// ข้อความที่ใช้เมื่อถามจาก sixski-hud ไม่ได้ (ปกติแอดมินแก้ได้ในเมนู แจ้งเตือน › รีเซิร์ฟ)
+const TEXT = {
+  soon: "รีสตาร์ทฉุกเฉินในอีก {นาที} นาที เตรียมตัวออกจากเกมได้เลย", nore: "ยกเลิกการรีสตาร์ทแล้ว เล่นต่อได้เลย",
+  off: "เซิร์ฟจะปิดในอีก {นาที} นาที เตรียมตัวออกจากเกมได้เลย", nooff: "ยกเลิกการปิดเซิร์ฟแล้ว เล่นต่อได้เลย",
+  chat: "เซิร์ฟจะรีเวลา {เวลา} น. (ในอีก {นาที} นาที) เตรียมออกจากเกมได้เลย", chatgo: "กำลังรีเซิร์ฟ เดี๋ยวกลับมานะ",
+  chatcnt: "เซิร์ฟจะรีในอีก {วินาที} วินาที กรุณาออกจากเกม", offchatcnt: "เซิร์ฟจะปิดในอีก {วินาที} วินาที กรุณาออกจากเกม",
+};
+const varsFor = (at) => ({ "เวลา": clockTH(at), "นาที": String(Math.max(1, Math.ceil((at - Date.now()) / 60e3))) });
+function textOf(id, vars) {
+  try { const h = hud(), t = h && typeof h.restartText === "function" ? h.restartText(id, vars) : ""; if (typeof t === "string" && t) return t; } catch { /* ใช้ข้อความในไฟล์นี้ */ }
+  return TEXT[id].replace(/\{([^{}]+)\}/g, (m, k) => (vars && vars[k] !== undefined ? vars[k] : m));
+}
+const warnText = (slot) => `🔁 ${textOf("chat", varsFor(slot))}`;
 const sayAll = (text) => { for (const p of onlinePlayers()) say(p, text); };
 /** sixski-hud ที่มีป้ายนับถอยหลัง หรือ null */
 function hud() {
@@ -272,11 +303,17 @@ function hud() {
     return x > HUD_NEED[0] || (x === HUD_NEED[0] && y >= HUD_NEED[1]) ? a : null;
   } catch { return null; }
 }
+/** ขึ้นบนจอทุกคน: "ban" ริบบิ้น · "flag" ธงแดง · "count" นับ 10 วินาที · hud รุ่นเก่ามีแค่นับ · พลาดได้ ห้ามทำให้การรีหยุด */
+function onScreen(kind, d) {
+  const h = hud(); if (!h) return;
+  const all = typeof h.restart === "function"; if (!all && kind !== "count") return;
+  for (const p of onlinePlayers()) { try { if (all) h.restart(p, kind, d); else h.note(p, { res: RES, ev: "st:count", d }); } catch { /* ออกไปแล้ว */ } }
+}
 /** นับถอยหลังกลางบนจอทุกคน + บอกในแชทอีกทาง */
 function countdown(ms, stop) {
-  const sec = Math.max(1, Math.round(ms / 1000)), h = hud();
-  if (h) for (const p of onlinePlayers()) { try { h.note(p, { res: RES, ev: "st:count", d: { sec, stop } }); } catch { /* ออกไปแล้ว */ } }
-  sayAll(`${stop ? "🔴 เซิร์ฟจะปิด" : "🔁 เซิร์ฟจะรี"}ในอีก ${sec} วินาที กรุณาออกจากเกม`);
+  const sec = Math.max(1, Math.round(ms / 1000));
+  onScreen("count", { sec, stop });
+  sayAll(`${stop ? "🔴" : "🔁"} ${textOf(stop ? "offchatcnt" : "chatcnt", { "วินาที": String(sec) })}`);
 }
 /** เซิร์ฟถูกเปิดด้วย start-server.bat และหน้าต่างนั้นยังทำงานอยู่ */
 const launcherAlive = () => Math.abs(Date.now() - (Number(readJson(path.join(DATA_DIR, "launcher.json")).at) || 0)) < LAUNCHER_ALIVE_MS;
@@ -346,63 +383,128 @@ function webCode(player) {
   say(player, `เลขเข้าเว็บ: ${code} (ใช้ได้ 5 นาที ครั้งเดียว ห้ามบอกใคร)`);
   say(player, `เปิด ${url}`);
 }
-let powerPending = false;
-/** รีเซิร์ฟ / ปิดเซิร์ฟ โดยนับถอยหลังให้ผู้เล่นเห็นก่อน */
-function powerSoon(kind, why) {
-  if (powerPending) return false;
-  powerPending = true;
-  const stop = kind === "stop", wait = playerCount() ? COUNT_MS : 0;
-  state.restartAt = stop ? 0 : Date.now(); saveState();
-  sync(); if (wait) countdown(wait, stop);
-  setTimeout(() => { powerPending = false; requestRestart(why, kind); }, wait);
+// ---------------------------------------------------------------------
+// รี / ปิดเซิร์ฟที่คนสั่ง (เมนูในเกมหรือเว็บ): ประกาศ → ธงแดง → นับ 10 วินาที → ทำ · ยกเลิกได้จนกว่าจะครบเวลา
+// ---------------------------------------------------------------------
+/** แผนที่คนสั่งครอบรอบอัตโนมัตินี้แล้ว = รอบนี้ไม่ต้องเตือนและไม่ต้องรี */
+function covered(slot) {
+  const p = state.plan; if (!p || !slot) return false;
+  return slot <= p.at + SKIP_MS && (p.kind === "stop" || slot >= p.at - COUNT_MS - 5e3);
+}
+const planSay = (text, until) => { state.sayText = config.url ? text : ""; state.sayUntil = until; state.warnDue = 0; };
+function startPlan(kind, mins, why) {
+  if (state.plan || !started) return false;
+  const stop = kind === "stop", wait = mins ? mins * 60e3 : playerCount() ? COUNT_MS : 0, at = Date.now() + wait;
+  state.plan = { kind, at, mins, why };
+  if (mins) {
+    const v = varsFor(at), text = `${stop ? "🔴" : "🔁"} ${textOf(stop ? "off" : "soon", v)}`;
+    planSay(text, at); onScreen("ban", { id: stop ? "off" : "soon", vars: v }); sayAll(text);
+  }
+  saveState(); armPlan(); showFlag();
+  if (mins) sync(); refreshPage();
   return true;
 }
+function armPlan() {
+  const p = state.plan, left = p.at - Date.now();
+  if (left > COUNT_MS) setTimeout(() => planCount(p), left - COUNT_MS); else planCount(p);
+  setTimeout(() => planGo(p), Math.max(0, left));
+}
+function planCount(p) {
+  if (!started || state.plan !== p) return;
+  const left = p.at - Date.now();
+  state.restartAt = p.kind === "stop" ? 0 : Date.now(); saveState(); sync();
+  if (left > 0 && playerCount()) countdown(left, p.kind === "stop");
+}
+function planGo(p) {
+  if (!started || state.plan !== p) return;
+  const next = slotAfter(Date.now() - LATE_MS);
+  if (!launcherAlive()) { console.warn(`[${RES}] start-server is gone, ${p.kind} dropped`); state.restartAt = 0; endPlan(); sync(); return; }
+  if (covered(next)) { state.passed = state.warned = next; state.warnedMin = 0; }   // เปิดกลับมาแล้วรอบนี้ไม่รีซ้ำ ไม่เตือนซ้ำ
+  state.plan = null; state.sayText = ""; saveState();
+  requestRestart(p.why, p.kind); refreshPage();
+}
+function endPlan() { state.plan = null; state.sayText = ""; saveState(); onScreen("count", { sec: 0 }); showFlag(); refreshPage(); }
+/** ยกเลิกเฉพาะที่คนสั่ง รอบอัตโนมัติยังอยู่เหมือนเดิม */
+function cancelPlan() {
+  const p = state.plan; if (!p) return null;
+  const id = p.kind === "stop" ? "nooff" : "nore", text = `🟢 ${textOf(id, {})}`;
+  state.restartAt = 0; endPlan();
+  onScreen("ban", { id }); sayAll(text); planSay(text, Date.now() + ANNOUNCE_MAX_MS); saveState(); sync();
+  return p;
+}
+let flagOn = false;
+/** ธงแดง: เวลาที่จะถึงก่อน ระหว่างที่คนสั่งกับรอบอัตโนมัติ · ส่งซ้ำทุก 10 วินาที คนเข้าใหม่จะได้เห็นด้วย */
+function showFlag() {
+  const now = Date.now(), p = state.plan, next = config.times.length ? nextSlot(now) : 0;
+  let at = 0, stop = false;
+  if (config.warn && next && next - now <= WARN_MINS[0] * 60e3 && !covered(next)) at = next;
+  if (p && p.mins && (!at || p.at < at || !(config.auto && launcherAlive()))) { at = p.at; stop = p.kind === "stop"; }
+  if (p && !p.mins) at = 0;
+  const sec = Math.round((at - now) / 1000);
+  if (at && sec > 0) { flagOn = true; onScreen("flag", { sec, stop, vars: { "เวลา": clockTH(at) } }); }
+  else if (flagOn) { flagOn = false; onScreen("flag", { sec: 0 }); }
+}
+/** คำสั่งจากเว็บ: "restart⇥นาที⇥ชื่อ⇥เหตุผล" · "cancel⇥⇥ชื่อ" · รุ่นเก่าส่งแค่ "restart" */
+function webPower(line) {
+  const [kind, m, name, why] = line.split("\t"), by = oneLine(name) || "เว็บ";
+  if (kind === "cancel") { const p = cancelPlan(); if (p) log(null, { msg: `ยกเลิกการ${p.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟ (จากเว็บ: ${by})` }); return; }
+  const mins = Number(m || 0);
+  if ((kind !== "restart" && kind !== "stop") || !PLAN_MINS.includes(mins)) return;
+  if (startPlan(kind, mins, "web")) log(null, { msg: planLog(kind, mins, why, `จากเว็บ: ${by}`) });
+}
+// เหตุผลอยู่ในประวัติแอดมินเท่านั้น ห้ามส่งให้ผู้เล่น แชท หรือ Discord
+const planLog = (kind, mins, why, from) => `สั่ง${kind === "stop" ? "ปิดเซิร์ฟ" : "รีสตาร์ทฉุกเฉิน"} ${mins ? `ในอีก ${mins} นาที` : "ทันที"}${from ? ` (${from})` : ""}${cleanWhy(why) ? ` · เหตุผล: ${cleanWhy(why)}` : ""}`;
+const cleanWhy = (v) => String(v || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 120);
+const planView = () => (state.plan ? { kind: state.plan.kind, left: Math.max(0, Math.ceil((state.plan.at - Date.now()) / 1000)), mins: state.plan.mins } : undefined);
 /** เรียกทุก 3 วินาที */
 function webTick() {
   if (!started || !webOn()) return;
+  const file = path.join(DATA_DIR, "web-power.request");
+  try { const line = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").trim(); fs.unlinkSync(file); webPower(line); } catch (e) { if (e.code !== "ENOENT") console.error(`[${RES}] web request failed: ${e.message}`); }
   let d = null;
   try { d = Exports.get("Portkey_Dormitory", "api"); } catch { /* ไม่ได้เปิด */ }
   const players = onlinePlayers().map((p) => { let h = ""; try { h = (d && d.houseOf(p)) || ""; } catch { /* ไม่มีบ้าน */ } return { n: nickOf(p), h }; }).sort((a, b) => a.n.localeCompare(b.n, "th"));
-  writeText("web-live.json", JSON.stringify({ max: MAX, next: config.times.length ? clockTH(slotAfter(Date.now() + 1)) : "", players }));
+  writeText("web-live.json", JSON.stringify({ max: MAX, next: config.times.length ? clockTH(nextSlot()) : "", players, plan: planView() }));
   saveAccess();
   if (webCodes.size && [...webCodes.values()].some((c) => c.exp < Date.now())) saveCodes();
-  const file = path.join(DATA_DIR, "web-power.request");
-  let kind = "";
-  try { kind = fs.readFileSync(file, "utf8").trim(); fs.unlinkSync(file); } catch { return; }
-  if (kind === "restart" || kind === "stop") powerSoon(kind, "web");
 }
 let counted = 0;   // รอบที่ตั้งนับถอยหลังไว้แล้ว
 /** รอบอัตโนมัติ: นับ 10 วินาทีสุดท้าย แล้วรีตรงเวลา ไม่รอรอบตรวจถัดไป */
 function countToSlot(next, now) {
-  if (counted === next || next - now > COUNT_MS + 12e3 || !config.auto || !launcherAlive()) return;
+  if (covered(next) || counted === next || next - now > COUNT_MS + 12e3 || !config.auto || !launcherAlive()) return;
   counted = next;
-  const still = () => started && !powerPending && config.auto && slotAfter(next - 1) === next && launcherAlive();
+  const still = () => started && !covered(next) && config.auto && slotAfter(next - 1) === next && launcherAlive();
   setTimeout(() => { const ms = next - Date.now(); if (ms > 0 && still()) countdown(ms, false); }, Math.max(0, next - now - COUNT_MS));
   setTimeout(() => { if (still()) checkSchedule(); }, next - now + 50);
 }
 /** เรียกทุก 10 วินาที: เตือนก่อนรีเซิร์ฟ และเปลี่ยนการ์ดเป็น 🟡 ตอนถึงเวลา */
 function checkSchedule() {
-  if (!started || !config.times.length) return;
-  const now = Date.now(), next = slotAfter(now + 1), last = slotAfter(now - LATE_MS);
+  if (!started) return;
+  try { slotTick(); } finally { showFlag(); }
+}
+function slotTick() {
+  if (!config.times.length) return;
+  const now = Date.now(), next = nextSlot(now), last = slotAfter(now - LATE_MS);
   countToSlot(next, now);
   let changed = false;
   const min = WARN_MINS.filter((m) => next - now <= m * 60e3).pop();   // ครั้งที่ใกล้เวลาที่สุด (เปิดกลางช่วง = ไม่ส่งย้อนหลัง)
-  if (config.warn && min && (state.warned !== next || min < state.warnedMin)) {
+  if (config.warn && min && !covered(next) && (state.warned !== next || min < state.warnedMin)) {
+    if (state.warned !== next) onScreen("ban", { id: "auto", vars: varsFor(next) });   // ริบบิ้นขึ้นครั้งเดียวต่อรอบ
     state.warned = next; state.warnedMin = min; state.warnDue = config.url ? next : 0; changed = true;
     sayAll(warnText(next));
   }
   let auto = false;
   if (last <= now && state.passed !== last) {
-    state.passed = last; changed = true;
+    const skip = covered(last); state.passed = last; changed = true;
     // เปิดหลังเวลารอบนี้ = เพิ่งรีเสร็จ ห้ามรีซ้ำ
-    auto = config.auto && bootSec() * 1000 < last && launcherAlive();
-    if (auto || process.uptime() * 1000 > FRESH_MS) state.restartAt = now;
+    auto = !skip && config.auto && bootSec() * 1000 < last && launcherAlive();
+    if (auto || (!skip && process.uptime() * 1000 > FRESH_MS)) state.restartAt = now;
   }
   if (!changed) return;
   saveState();
   const done = sync();
   if (!auto) return;
-  sayAll("🔁 กำลังรีเซิร์ฟ เดี๋ยวกลับมานะ");
+  sayAll(`🔁 ${textOf("chatgo", {})}`);
   // รอการ์ดเป็น 🟡 ก่อน แต่ Discord ช้าหรือล่มก็ต้องรีตามเวลา
   let sent = false;
   const go = () => { if (!sent) { sent = true; requestRestart("schedule"); } };
@@ -417,7 +519,7 @@ function pageState() {
   return { set: !!config.url, url: maskUrl(config.url), address: config.address, name: config.name,
     card: config.card, players: config.players, announce: config.announce, openText: OPEN_TEXT,
     houses: config.houses, dorm: !!houseText(), warn: config.warn, auto: config.auto, launcher: launcherAlive(), times: config.times.join(", "),
-    restarting: modeNow() === "restart", plainLink, online: playerCount(), max: MAX, stat: { ...stat } };
+    restarting: modeNow() === "restart", plan: planView() || null, onScreen: !!(hud() && hud().restart), plainLink, online: playerCount(), max: MAX, stat: { ...stat } };
 }
 function apply(actor, detail) { if (!saveConfig()) return err("บันทึกไฟล์ไม่ได้ ดูใน console"); log(actor, detail); sync(); return null; }
 const TOGGLES = { card: "การ์ดสถานะ", players: "จำนวนผู้เล่น", announce: "ข้อความตอนเซิร์ฟเปิด", houses: "นักเรียนแต่ละบ้าน", warn: "เตือนก่อนรีเซิร์ฟ", auto: "รีเซิร์ฟอัตโนมัติ" };
@@ -453,12 +555,12 @@ const ADMIN = {
   times(actor, d) {
     const v = cleanTimes(d.times);
     if (!v) return err("เวลาไม่ถูกต้อง ใส่แบบ 06:00, 18:00 (ไม่เกิน 8 เวลา)");
-    config.times = v; state.warnDue = 0; saveState();
+    config.times = v; state.warnDue = 0; saveState(); showFlag();
     return apply(actor, { msg: `เวลารีเซิร์ฟ: ${v.join(", ") || "ไม่มี"}` }) || (v.length ? `ตั้งเวลารีเซิร์ฟเป็น ${v.join(", ")} แล้ว` : "เอาเวลารีเซิร์ฟออกแล้ว");
   },
   toggle(actor, d) {
     if (!Object.hasOwn(TOGGLES, d.key)) return null;
-    config[d.key] = !!d.on;
+    config[d.key] = !!d.on; if (d.key === "warn" || d.key === "auto") showFlag();
     if (d.key === "card" && !d.on) queue(async () => { const id = state.cardId; state.cardId = ""; saveState(); await dropMessage(config.url, id); return false; });
     return apply(actor, { msg: `${TOGGLES[d.key]}: ${d.on ? "เปิด" : "ปิด"}` });
   },
@@ -468,12 +570,20 @@ const ADMIN = {
       .then((ok) => { try { admin().notify(actor, ok ? "ส่งแล้ว ดูในห้อง Discord ได้เลย" : `ส่งไม่ได้: ${stat.lastErr}`, ok); } catch { /* ไม่เป็นไร */ } });
     return null;
   },
-  /** รีเซิร์ฟเลย */
-  now(actor) {
+  /** รีสตาร์ทฉุกเฉิน { mins, why } */
+  now(actor, d) {
+    const mins = Number(d.mins || 0);
+    if (!PLAN_MINS.includes(mins)) return err("เวลานี้เลือกไม่ได้");
     if (!launcherAlive()) return err("ต้องเปิดเซิร์ฟด้วย start-server.bat ก่อน ถึงจะสั่งรีจากในเกมได้");
-    if (!powerSoon("restart", "admin")) return err("กำลังจะรีหรือปิดเซิร์ฟอยู่แล้ว");
-    log(actor, { msg: "สั่งรีเซิร์ฟเลย" });
-    return "เซิร์ฟจะรีในอีก 10 วินาที";
+    if (!startPlan("restart", mins, "admin")) return err("กำลังจะรีหรือปิดเซิร์ฟอยู่แล้ว");
+    log(actor, { msg: planLog("restart", mins, d.why) });
+    return `เซิร์ฟจะรีในอีก ${mins ? `${mins} นาที` : "10 วินาที"}`;
+  },
+  cancel(actor) {
+    const p = cancelPlan();
+    if (!p) return err("ไม่มีอะไรให้ยกเลิก หรือเซิร์ฟเริ่มรีไปแล้ว");
+    log(actor, { msg: `ยกเลิกการ${p.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟ` });
+    return "ยกเลิกแล้ว บอกผู้เล่นให้แล้ว";
   },
   restart(actor, d) {
     if (d.on && (!config.url || !config.card)) return err("ต้องใส่ลิงก์ Webhook และเปิดการ์ดสถานะก่อน");
@@ -514,8 +624,9 @@ Events.on("chatCommand", (player, message, command) => {
   if (!can(player)) return say(player, "คำสั่งนี้สำหรับแอดมินที่ตั้งค่าสถานะ Discord ได้");
   say(player, `Portkey_Status v${VERSION} · ลิงก์ Webhook ${config.url ? "✅" : "❌ ยังไม่ได้ใส่"} · การ์ด ${config.card ? "✅ เปิด" : "ปิด"} · ผู้เล่น ${playerCount()} / ${MAX}`);
   say(player, `ปุ่มเข้าเซิร์ฟ: ${config.address ? `✅ ${config.address}${plainLink ? " (Discord ไม่รับปุ่ม ใช้ลิงก์ในการ์ดแทน)" : ""}` : "❌ ยังไม่ได้ใส่ไอพี"}`);
-  say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(slotAfter(Date.now() + 1))} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
-  say(player, `นับถอยหลังบนจอ: ${hud() ? "✅" : `❌ ต้องมี sixski-hud ${HUD_NEED.join(".")}.0 ขึ้นไป ตอนนี้เตือนในแชทอย่างเดียว`}`);
+  say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(nextSlot())} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
+  say(player, `นับถอยหลังบนจอ: ${hud() ? "✅" : `❌ ต้องมี sixski-hud ${HUD_NEED.join(".")}.0 ขึ้นไป ตอนนี้เตือนในแชทอย่างเดียว`} · ริบบิ้นและธงแดง: ${hud() && hud().restart ? "✅" : "❌ ต้องมี sixski-hud 3.6.0 ขึ้นไป"}`);
+  if (state.plan) say(player, `มีคนสั่ง${state.plan.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟไว้ เวลา ${clockTH(state.plan.at)} น. ยกเลิกได้ในเมนู Home › สถานะ Discord หรือในเว็บ`);
   say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
@@ -540,9 +651,11 @@ function startUp() {
   const boot = bootSec();
   if (Math.abs(boot - state.boot) > SAME_BOOT_SEC) {   // เซิร์ฟเปิดใหม่จริง ไม่ใช่แค่ restart resource
     if (state.boot) state.announceUntil = Date.now() + ANNOUNCE_MAX_MS;   // ติดตั้งครั้งแรกไม่ต้องประกาศ
-    state.boot = boot; state.restartAt = 0; state.warnDue = 0; saveState();
+    state.boot = boot; state.restartAt = 0; state.warnDue = 0; state.plan = null; state.sayText = ""; saveState();
     queue(async () => { const id = state.warnId; if (!id) return false; state.warnId = ""; saveState(); await dropMessage(config.url, id); return false; });
   }
+  if (state.plan && Date.now() - state.plan.at > 60e3) { state.plan = null; state.restartAt = 0; saveState(); }
+  if (state.plan) armPlan();   // restart แค่ resource นี้ระหว่างนับถอยหลัง = นับต่อ
   if (!registerWithAdmin()) startRetry();
   tick = setInterval(() => sync(), TICK_MS);
   clockTick = setInterval(checkSchedule, 10e3);

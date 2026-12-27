@@ -34,8 +34,13 @@ const types = { ".html": "text/html", ".js": "application/javascript", ".css": "
   await data({ ...D, restarting: true }); ok("กำลังแจ้งอยู่ = ปุ่มยกเลิก", (await btn("restart").textContent()).includes("ยกเลิก"));
   await btn("times").click(); ok("ช่องเวลามีค่าเดิม", (await page.inputValue("#ask-in")) === "06:00, 18:00");
   await page.fill("#ask-in", "07:00"); await page.click("#sheet [data-ok]"); ok("ส่งเวลาใหม่", /"times":"07:00"/.test(await last()));
-  ok("ไม่ได้เปิดด้วย start-server.bat: รีเซิร์ฟเลยกดไม่ได้", await btn("now").isDisabled());
-  await data({ ...D, launcher: true }); await btn("now").click(); await page.click("#sheet [data-ok]"); ok("รีเซิร์ฟเลย ถามก่อนแล้วส่ง", /"t":"now"/.test(await last()));
+  ok("ไม่ได้เปิดด้วย start-server.bat: รีสตาร์ทฉุกเฉินกดไม่ได้", await btn("now").isDisabled());
+  await data({ ...D, launcher: true }); if (SHOTS) await page.locator('#content [data-dcs="now"]').scrollIntoViewIfNeeded(), await page.screenshot({ path: path.join(SHOTS, "st-menu.png") });
+  await btn("now").click(); ok("รีสตาร์ทฉุกเฉิน: มี 6 เวลา", (await page.locator("#sheet [data-pick]").count()) === 6); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "st-pick.png") }); await page.locator("#sheet [data-pick]").nth(3).click();
+  await page.fill("#ask-in", "แก้บัค"); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "st-why.png") }); await page.click("#sheet [data-ok]"); ok("ส่งเวลาและเหตุผล", /"t":"now".*"mins":5,"why":"แก้บัค"/.test(await last())); ok("ส่งแล้วหน้าต่างปิด", !(await page.isVisible("#sheet")));
+  await btn("now").click(); await page.locator("#sheet [data-pick]").nth(0).click(); await page.click("#sheet [data-ok]"); ok("ทันที ไม่ใส่เหตุผล", /"mins":0,"why":""/.test(await last()));
+  await data({ ...D, launcher: true, plan: { kind: "restart", left: 272, mins: 5 } }); await page.waitForTimeout(700); ok("กำลังนับ: บอกเวลา ไม่มีปุ่มรีซ้ำ", /เซิร์ฟจะรีในอีก 4:3\d/.test(await page.innerText("#content")) && !(await btn("now").count())); if (SHOTS) await page.screenshot({ path: path.join(SHOTS, "st-plan.png") });
+  await btn("cancel").click(); ok("ยกเลิก", /"t":"cancel"/.test(await last())); await data({ ...D, launcher: true });
   await btn("address").click(); ok("ช่องไอพีมีค่าเดิม", (await page.inputValue("#ask-in")) === "203.0.113.10");
   await page.fill("#ask-in", "play.example.com:28015"); await page.click("#sheet [data-ok]");
   ok("ส่งไอพีใหม่", /"address":"play\.example\.com:28015"/.test(await last()));

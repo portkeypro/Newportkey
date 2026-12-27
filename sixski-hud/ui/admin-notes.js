@@ -37,17 +37,22 @@
   }
   function tabs() {
     const n = X.list.filter((x) => x.fresh).length; refs.tabs.replaceChildren();
-    for (const [k, t] of [["all", "ทั้งหมด"], ["new", `มาใหม่${n ? ` (${n})` : ""}`], ["fx", "แบบเฉพาะเรื่อง"]]) refs.tabs.append(btn(tab === k ? "on" : "", t, () => { tab = k; sys = ""; q = refs.q.value = ""; if (k === "new") { const f = X.list.find((x) => x.fresh); if (f) pick(f.id, true); } draw(); }));
-    refs.two.classList.toggle("fx", tab === "fx"); refs.fil.classList.toggle("gone", tab === "fx");
+    for (const [k, t] of [["all", "ทั้งหมด"], ["new", `มาใหม่${n ? ` (${n})` : ""}`], ["rs", "รีเซิร์ฟ"], ["fx", "แบบเฉพาะเรื่อง"]]) refs.tabs.append(btn(tab === k ? "on" : "", t, () => { tab = k; sys = ""; q = refs.q.value = ""; if (k === "new") { const f = X.list.find((x) => x.fresh); if (f) pick(f.id, true); } draw(); }));
+    const wide = tab === "fx" || tab === "rs"; refs.two.classList.toggle("fx", wide); refs.two.classList.toggle("rs", tab === "rs"); refs.fil.classList.toggle("gone", wide);
   }
   function systems() {
     const L = X.list.filter(inTab), S = refs.sy; S.replaceChildren(el("h6", "", "ระบบ"));
     const add = (k, x, c) => { const b = btn(sys === k ? "on" : "", null, () => { sys = k; q = refs.q.value = ""; const f = X.list.find((n) => inTab(n) && (!k || n.sys === k)); if (f) pick(f.id, true); draw(); }); b.setAttribute("aria-pressed", sys === k); b.append(el("span", "", x), el("em", "", c)); S.append(b); };
     add("", "ทั้งหมด", L.length); for (const s of new Set(X.list.map((n) => n.sys))) { const c = L.filter((n) => n.sys === s).length; if (c) add(s, s, c); }
   }
+  function fxRow(f) {
+    const r = el("div", `rw${f.on ? "" : " offd"}`), t = el("div", "t"); t.append(el("div", "a", f.name), el("div", "b", f.at));
+    r.append(t, f.must ? el("span", "v", "เปิดตลอด") : toggle(f.on, f.name, (on) => { f.on = on; rows(); act("toggle", { fx: true, id: f.id, on }); })); return r;
+  }
   function rows() {
     const R = refs.rows; R.replaceChildren();
-    if (tab === "fx") { for (const f of X.fx) { const r = el("div", `rw${f.on ? "" : " offd"}`), t = el("div", "t"); t.append(el("div", "a", f.name), el("div", "b", f.at)); r.append(t, f.must ? el("span", "v", "เปิดตลอด") : toggle(f.on, f.name, (on) => { f.on = on; rows(); act("toggle", { fx: true, id: f.id, on }); })); R.append(r); } return; }
+    if (tab === "rs") return rsRows(R);
+    if (tab === "fx") { for (const f of X.fx) R.append(fxRow(f)); return; }
     const l = X.list.filter((n) => inTab(n) && (!sys || n.sys === sys) && (!q || `${n.name} ${n.cur.text} ${n.sys} ${n.sample || ""}`.includes(q)));
     if (!l.length) R.append(el("div", "empty", tab === "new" && !q ? "ไม่มีแจ้งเตือนใหม่" : "ไม่พบแจ้งเตือนนี้"));
     for (const n of l) {
@@ -65,6 +70,7 @@
   }
   function edit() {
     const E = refs.ed, n = item(sel), y = E.scrollTop; E.replaceChildren();
+    if (tab === "rs") return rsEdit(E);
     if (tab === "fx") return void E.append(el("div", "why", "แจ้งเตือนกลุ่มนี้ออกแบบเฉพาะเรื่อง จึงเปลี่ยนรูปแบบไม่ได้ ปิดได้เฉพาะอันที่ไม่จำเป็นต่อการเล่น อันที่เขียนว่าเปิดตลอดปิดไม่ได้ เพราะผู้เล่นจะไม่รู้ว่าเกิดอะไรขึ้น"));
     if (!n || !draft) return void E.append(el("div", "empty", "เลือกแจ้งเตือนทางซ้าย"));
     const d = draft, h = el("div", "eh"), hd = el("div"); hd.append(el("b", "", n.name), el("small", "", `ระบบ${n.sys}`)); h.append(pic(d), hd); if (n.sample) h.append(btn("btn", "เอาออก", () => { act("forget", { id: n.id }); sel = ""; draft = null; })); E.append(h);
@@ -84,6 +90,83 @@
     const r = btn("btn", "คืนค่าเริ่มต้น", () => { draft = { ...n.def, on: draft.on }; edit(); }); r.disabled = same({ ...draft, on: 0 }, { ...n.def, on: 0 });
     const s = btn("btn p", "บันทึก", () => { act("save", { id: n.id, v: draft }); }); s.disabled = !n.fresh && same(draft, n.cur); f.append(t, r, el("span"), s);
   }
+  // ---------------- แท็บ "รีเซิร์ฟ": ข้อความทุกอันที่ขึ้นก่อนรี / ปิดเซิร์ฟ ----------------
+  // d = ที่กำลังแก้ { id, T: ข้อความ, S: รูปแบบทีละตัว {w, i, c} } · ริบบิ้นใช้ตัวอย่างและแถบเครื่องมือหน้าตาเดียวกับหน้า "ประกาศ"
+  const BASE = "/sixski-hud/ui/note/", SAMPLE = { "เวลา": "06:00", "นาที": "15" }, GROUP = { ban: "ริบบิ้นประกาศ", flag: "ธงแดงใต้นาฬิกา", cnt: "10 วินาทีสุดท้าย", chat: "แชทและ Discord" };
+  let rs = null, rsOld = "", lib = "", rsSel = [0, 0], tx = null, rr = {};
+  const rsItem = (id) => X.rs.find((r) => r.id === id);
+  const runs = () => { const o = []; for (let i = 0; i < rs.T.length; i++) { const s = rs.S[i] || {}, r = [1, s.w || "", s.i ? 1 : 0, s.c || ""], l = o[o.length - 1]; if (l && l[1] === r[1] && l[2] === r[2] && l[3] === r[3]) l[0]++; else o.push(r); } return o; };
+  const styled = () => rs.S.some((s) => s && (s.w || s.i || s.c));
+  const rsVal = () => ({ text: rs.T, st: styled() ? runs() : null });
+  const rsKey = () => JSON.stringify([rs.T.trim(), styled() ? runs() : null]);
+  function rsLoad(id, v) { const S = []; for (const r of v.st || []) for (let i = 0; i < r[0]; i++) S.push({ w: r[1], i: r[2], c: r[3] }); rs = { id, T: v.text, S }; rsSel = [0, 0]; }
+  function rsPick(id) { rsLoad(id, rsItem(id).cur); rsOld = rsKey(); }
+  function rsRows(R) {
+    if (!rs || !rsItem(rs.id)) rsPick(X.rs[0].id);
+    for (const f of X.fx) if (/^rs/.test(f.id) && !f.must) R.append(fxRow(f));
+    let g = ""; for (const r of X.rs) {
+      if (r.as !== g) { g = r.as; R.append(el("div", "gh", GROUP[g])); }
+      const w = el("div", `rw click${r.id === rs.id ? " sel" : ""}`), t = el("div", "t"); w.tabIndex = 0; t.append(el("div", "a", r.name), el("div", "b", r.cur.text)); w.append(t); if (r.cur.text !== r.def || r.cur.st) w.append(el("span", "v", "แก้แล้ว"));
+      w.onclick = () => { rsPick(r.id); rows(); edit(); }; w.onkeydown = (e) => { if (e.key === "Enter") w.onclick(); }; R.append(w);
+    }
+  }
+  function libs() {
+    if (lib) return; lib = "loading"; const css = el("link"); css.rel = "stylesheet"; css.href = `${BASE}pridi-x.css`; document.head.append(css);
+    const add = (f) => new Promise((ok, no) => { const s = el("script"); s.src = BASE + f; s.onload = ok; s.onerror = no; document.head.append(s); });
+    const end = (v) => { lib = v; if (tab === "rs" && root && root.isConnected) edit(); };
+    (window.NoteCore && window.NoteCore.fillRs ? Promise.resolve() : add("core.js")).then(() => (window.NoteRibbon ? null : add("ribbon.js"))).then(() => end(window.NoteCore && window.NoteRibbon ? "ok" : "fail"), () => end("fail"));
+  }
+  function rsEdit(E) {
+    const r = rsItem(rs.id), h = el("div", "eh"), hd = el("div"); hd.append(el("b", "", r.name), el("small", "", r.at)); h.append(hd); E.append(h); rr = {}; tx = null; refs.foot = null;
+    if (r.rich) libs();
+    const fancy = r.rich && lib === "ok", box = el("div", "ann rse");
+    if (r.rich && lib === "loading") return void E.append(el("div", "empty", "กำลังโหลด…"));
+    if (fancy) { rr.pv = el("div", "pv"); rr.ban = el("div"); rr.ban.id = "ban"; rr.pv.append(rr.ban); rr.bar = el("div", "bar2"); box.append(el("div", "fl", "ตัวอย่างที่ผู้เล่นจะเห็น"), rr.pv, el("div", "fl", "ข้อความ"), rr.bar, rich(r)); }
+    else { const i = el("input", "in"); i.value = rs.T; i.maxLength = r.max; i.setAttribute("aria-label", "ข้อความ"); i.oninput = () => { rs.T = i.value; rs.S = []; rsFoot(); }; box.append(el("div", "fl", "ข้อความ"), i); }
+    E.append(box);
+    if (r.vars.length) E.append(el("div", "hn", `คำในวงเล็บ ${r.vars.join(" ")} ระบบจะใส่ตัวเลขจริงให้เอง ย้ายที่ได้ แต่อย่าแก้ตัวคำ`));
+    if (r.max < 40) E.append(el("div", "hn", `ธงแคบ ใส่ได้ไม่เกิน ${r.max} ตัวอักษร ถ้ายาวตัวหนังสือจะเล็กลงเอง`));
+    rr.foot = el("div", "ft"); E.append(rr.foot); paint(); look();
+  }
+  // ช่องพิมพ์ที่จัดรูปแบบทีละคำได้
+  function rich(r) {
+    tx = el("div"); tx.id = "tx"; tx.contentEditable = "true"; tx.spellcheck = false; tx.setAttribute("role", "textbox"); tx.setAttribute("aria-label", "ข้อความ");
+    tx.addEventListener("input", () => {
+      let t = "", n; const st = [], w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
+      while ((n = w.nextNode())) { let p = n.parentNode; while (p !== tx && !p._s) p = p.parentNode; const v = n.data.replace(/[\r\n]/g, " "); t += v; for (let i = 0; i < v.length; i++) st.push(p._s || {}); }
+      rs.T = t; rs.S = st; rsSel = offs(); if (t.length > r.max) { rs.T = t.slice(0, r.max); rs.S = st.slice(0, r.max); const p = Math.min(rsSel[0], r.max); paint(); put(p, p); } look();
+    });
+    tx.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) return e.preventDefault(); if (!(e.ctrlKey || e.metaKey) || !["KeyB", "KeyI", "KeyU"].includes(e.code)) return; e.preventDefault(); if (e.code === "KeyB") apply("w", every("w", "b") ? "" : "b"); else if (e.code === "KeyI") apply("i", every("i", 1) ? 0 : 1); });
+    tx.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, " ")); });
+    tx.addEventListener("drop", (e) => e.preventDefault());
+    return tx;
+  }
+  document.addEventListener("selectionchange", () => { if (!tx || !tx.isConnected || !tx.contains(getSelection().anchorNode)) return; const n = offs(); if (n[0] !== rsSel[0] || n[1] !== rsSel[1]) { rsSel = n; bar(); } });
+  const css = (r) => `font-style:${r[2] ? "italic" : "normal"};font-weight:${window.NoteCore.WEIGHT[r[1]]};color:${window.NoteCore.INK[r[3]]}`;
+  function paint() { if (!tx) return; tx.replaceChildren(); let at = 0; for (const r of runs()) { const e = el("i", "", rs.T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3] }; e.style.cssText = css(r); tx.append(e); at += r[0]; } }
+  function offs() { const s = getSelection(); if (!s.rangeCount || !tx.contains(s.anchorNode)) return rsSel; const r = s.getRangeAt(0), a = document.createRange(); a.selectNodeContents(tx); a.setEnd(r.startContainer, r.startOffset); const b = a.toString().length; return [b, b + r.toString().length]; }
+  function put(a, b) { const f = (o) => { const w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT); let n, l; while ((n = w.nextNode())) { l = n; if (o <= n.length) return [n, o]; o -= n.length; } return l ? [l, l.length] : [tx, 0]; }, r = document.createRange(), s = getSelection(); r.setStart(...f(a)); r.setEnd(...f(b)); s.removeAllRanges(); s.addRange(r); }
+  const span = () => (rsSel[0] === rsSel[1] ? [0, rs.T.length] : rsSel);   // ไม่คลุมคำ = ทั้งข้อความ
+  const every = (k, v) => { const [a, b] = span(); if (a >= b) return false; for (let i = a; i < b; i++) if (((rs.S[i] || {})[k] || "") !== v) return false; return true; };
+  function apply(k, v) { const [a, b] = span(), c = rsSel; for (let i = a; i < b; i++) rs.S[i] = { ...rs.S[i], [k]: v }; paint(); tx.focus(); put(c[0], c[1]); rsSel = c; look(); }
+  function bar() {
+    if (!rr.bar) return; const C = window.NoteCore; rr.bar.replaceChildren();
+    const group = (n) => { const e = el("div", "gr"); e.append(el("small", "", n)); rr.bar.append(e); return e; };
+    const bt = (p, x, on, f, label) => { const b = btn(on ? "on" : "", x, f); b.disabled = !rs.T; b.setAttribute("aria-pressed", on); if (label) { b.title = label; b.setAttribute("aria-label", label); } b.onmousedown = (e) => e.preventDefault(); p.append(b); return b; };
+    const w = group("ความหนา"); for (const [k, x] of [["l", "ตัวบาง"], ["", "ปกติ"], ["b", "ตัวหนา"]]) bt(w, x, every("w", k), () => apply("w", k)).style.fontWeight = C.WEIGHT[k];
+    const i = group("เอียง"), it = every("i", 1); bt(i, "ตัวเอียง", it, () => apply("i", it ? 0 : 1)).style.fontStyle = "italic";
+    const c = group("สี"); for (const k of Object.keys(C.INK)) { const b = bt(c, "", every("c", k), () => apply("c", k), C.INK_TH[k]), d = el("i"); b.classList.add("k"); d.style.setProperty("--k", C.INK[k]); b.append(d); }
+  }
+  function look() {
+    if (rr.ban) { const v = rs.T.trim() ? window.NoteCore.fillRs(rsVal(), SAMPLE) : null; if (v) { rr.ban.style.zoom = 1; window.NoteRibbon.page(rr.ban, v.text, v.st, 0, BASE); const w = rr.ban.offsetWidth; if (w && rr.pv.clientWidth) rr.ban.style.zoom = Math.min(0.9, (rr.pv.clientWidth - 16) / w, (rr.pv.clientHeight - 10) / rr.ban.offsetHeight); } else rr.ban.style.display = "none"; bar(); }
+    rsFoot();
+  }
+  function rsFoot() {
+    const r = rsItem(rs.id), f = rr.foot; if (!r || !f) return; f.replaceChildren(); const no = !rs.T.trim();
+    const t = btn("btn", r.as === "chat" ? "ลองดูในแชท" : "ลองดูในเกม", () => act("rsTry", { id: r.id, v: rsVal() })), d = btn("btn", "คืนค่าเริ่มต้น", () => { rsLoad(r.id, { text: r.def, st: null }); edit(); }), s = btn("btn p", "บันทึก", () => act("rsSave", { id: r.id, v: rsVal() }));
+    t.disabled = no; d.disabled = rs.T === r.def && !styled(); s.disabled = no || rsKey() === rsOld; f.append(t, d, el("span"), s);
+  }
+
   function draw() { tabs(); systems(); rows(); edit(); }
   function mount() { const at = document.getElementById("nt-root"); if (!at || !X) return; if (!root) build(); at.replaceWith(root); if (!item(sel)) { sel = ""; if (X.list[0]) pick(X.list[0].id, true); } draw(); }
   SX.registerPage(ID, {
@@ -92,6 +175,8 @@
       const old = X; X = d; if (!old || !root || !root.isConnected) return true;
       // ค่าบนเซิร์ฟเปลี่ยน: เก็บที่กำลังแก้ค้างไว้ ถ้ายังไม่ได้แก้ก็ใช้ค่าใหม่
       const n = item(sel); if (!n) { draft = null; if (X.list[0]) pick(X.list[0].id, true); } else if (JSON.stringify(draft) === base || same(draft, n.cur)) pick(sel, true); else base = JSON.stringify(n.cur);
+      if (rs) { const r = X.rs.find((x) => x.id === rs.id); if (!r) rs = null; else if (rsKey() === rsOld) rsPick(r.id); else { const k = rs, s = rsSel; rsPick(r.id); rs = k; rsSel = s; } }
+      if (tab === "rs" && root.contains(document.activeElement) && (document.activeElement === tx || document.activeElement.tagName === "INPUT")) { tabs(); rows(); rsFoot(); return false; }
       const typing = root.contains(document.activeElement) && document.activeElement.tagName === "INPUT"; if (typing) { tabs(); systems(); rows(); foot(); } else draw(); return false;
     },
   });

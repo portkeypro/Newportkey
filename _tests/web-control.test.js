@@ -36,7 +36,7 @@ while (-not (Test-Path "$Dir/quit")) {
   try { $s=[IO.File]::ReadAllText("$Dir/set-state"); if ($s -and $s -ne $last) { $last=$s; [PkWeb]::State=$s } } catch {}
   if (Test-Path "$Dir/fresh") { Remove-Item "$Dir/fresh"; [PkWeb]::MarkStarted(0) }
   while ($c=[PkWeb]::NextCommand()) { [IO.File]::AppendAllText("$Dir/out.txt", "cmd $c\`n"); Fake-Server $c }
-  $p=[PkWeb]::NextPower(); if ($p) { [IO.File]::AppendAllText("$Dir/out.txt", "power $($p[0]) by $($p[1])\`n") }
+  $p=[PkWeb]::NextPower(); if ($p) { [IO.File]::AppendAllText("$Dir/out.txt", "power $($p[0]) by $($p[1]) mins $($p[2]) why $($p[3])\`n") }
   Start-Sleep -Milliseconds 50
 }
 [PkWeb]::Stop()
@@ -60,7 +60,7 @@ const code = (c, acc, ms = 300000) => fs.appendFileSync(f("web-codes.txt"), `${c
 const access = (o) => write("web-access.txt", Object.entries(o).map(([a, r]) => `${a}\t${a.toUpperCase()}\t${r}\n`).join(""));
 async function login(c, ip) { const r = await req("POST", "/api/login", { body: c, ip }); return { ...r, token: (/pk=([0-9a-f]{64});/.exec(r.set) || [])[1] }; }
 const out = async (re) => { for (let i = 0; i < 40; i++) { try { if (re.test(fs.readFileSync(OUT, "utf8"))) return true; } catch { /* ยังไม่มี */ } await sleep(50); } return false; };
-const live = () => write("web-live.json", JSON.stringify({ max: 32, next: "18:00", players: [{ n: "Aurora", h: "Gryffindor" }, { n: "<b>Tom</b>", h: "Slytherin" }, { n: "Mia", h: "" }] }));
+const live = (plan) => write("web-live.json", JSON.stringify({ plan, max: 32, next: "18:00", players: [{ n: "Aurora", h: "Gryffindor" }, { n: "<b>Tom</b>", h: "Slytherin" }, { n: "Mia", h: "" }] }));
 let nextCode = 100000;
 const state = async (t, q = "") => (await req("GET", `/api/state${q}`, { cookie: t })).j;
 const enter = async (acc) => { const c = String(++nextCode); code(c, acc); return (await login(c, `ok-${c}`)).token; };
@@ -109,6 +109,15 @@ test("ปุ่มตามสถานะ: เปิดได้เฉพาะ
   assert.strictEqual(await go("start"), 409); assert.strictEqual(await go("rm"), 400);
   write("set-state", "off"); await sleep(300); assert.strictEqual(await go("stop"), 409); assert.strictEqual((await req("POST", "/api/cmd", { cookie: t, body: "x" })).code, 409);
   assert.strictEqual(await go("start"), 200); assert.ok(await out(/power start by FULL/)); write("set-state", "on"); await sleep(300);
+});
+test("รี / ปิดเซิร์ฟ: เลือกนาทีกับเหตุผล · มีแผนอยู่แล้วสั่งซ้อนไม่ได้ · ยกเลิกได้ · ประวัติเก็บเหตุผล", async () => {
+  const t = await enter("full"), go = async (b) => { const r = await req("POST", "/api/power", { cookie: t, body: b }); await sleep(120); return r.j.error || r.code; }; live();
+  for (const b of ["restart\n2", "restart\n16\nx", "stop\n-1", "restart\nabc", "cancel\n99"]) assert.strictEqual(await go(b), "what", b);
+  assert.strictEqual(await go("restart\n15\nแก้\tบัค\nstop\u2028" + "ก".repeat(300)), 200); assert.ok(await out(/power restart by FULL mins 15 why แก้ บัค stop ก+\n/)); const a = (await state(t)).audit[0]; assert.match(a[2], /^restart 15: แก้ บัค stop ก+$/); assert.ok(a[2].length < 140);
+  assert.strictEqual(await go("stop"), 200); assert.ok(await out(/power stop by FULL mins 0 why \n/)); assert.strictEqual((await state(t)).audit[0][2], "stop");
+  live({ kind: "stop", left: 60, mins: 1 }); assert.strictEqual(await go("restart\n1"), "plan"); assert.strictEqual(await go("stop"), "plan"); assert.strictEqual(await go("cancel"), 200); assert.ok(await out(/power cancel by FULL mins 0/)); live(); assert.strictEqual(await go("restart\n1"), 200);
+  const v = await enter("view"); assert.strictEqual((await req("POST", "/api/power", { cookie: v, body: "cancel" })).code, 403);
+  write("set-state", "pending"); await sleep(250); assert.strictEqual(await go("cancel"), 200); assert.strictEqual(await go("restart\n1"), "state"); write("set-state", "off"); await sleep(250); assert.strictEqual(await go("cancel"), "state"); write("set-state", "on"); await sleep(250);
 });
 test("หน้าจอเซิร์ฟ: ต่อบรรทัดใหม่ ไม่ตัดกลางบรรทัด · ไฟล์หมุนเริ่มใหม่ · ไฟล์ใหญ่เอาแค่ท้าย", async () => {
   const t = await enter("full"), get = async (p) => (await req("GET", `/api/state${p === undefined ? "" : `?pos=${p}`}`, { cookie: t })).j.log;
@@ -232,7 +241,10 @@ if (pw) test("หน้าเว็บจริงในเบราว์เซ
     assert.match(await p.innerText("#s"), /ออนไลน์/); assert.strictEqual(await p.innerText("#n"), "3 / 32"); assert.strictEqual(await p.innerText("#nx"), "18:00 น."); assert.match(await p.innerText("#ps"), /สลิธีริน\s*1 คน\s*<b>Tom<\/b>/); assert.match(await p.innerText("#l"), /v1\.3\.0 ready/);
     await p.fill("#c", "restart Portkey_Status"); await p.press("#c", "Enter"); assert.ok(await out(/cmd restart Portkey_Status/)); fs.appendFileSync(LOG, "[06:41:10] ใหม่ <i>x</i>\n"); await p.waitForFunction(() => /<i>x/.test(document.querySelector("#l").textContent)); live(); await shot("web-app.png");
     await p.fill("#c", "stop"); await p.press("#c", "Enter"); assert.match(await p.innerText("#qt"), /ปิดทั้งเซิร์ฟ/); await p.click("#no"); assert.ok(!/cmd stop\n/.test(fs.readFileSync(OUT, "utf8")));
-    await p.click("#off"); assert.match(await p.innerText("#qt"), /ผู้เล่น 3 คน/); await p.click("#yes"); assert.ok(await out(/power stop by FULL/));
+    await p.click("#off"); assert.match(await p.innerText("#rp"), /ไม่เปิดเอง.*ผู้เล่น 3 คน/); await p.click("#rn"); await p.click("#re"); assert.doesNotMatch(await p.innerText("#rp"), /ไม่เปิดเอง/); await p.selectOption("#rm", "5"); await p.fill("#rw", "แก้บัค"); if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], "web-ask.png") }); await p.click("#ry"); assert.ok(await out(/power restart by FULL mins 5 why แก้บัค/));
+    await p.waitForFunction(() => /รีเซิร์ฟ ในอีก 5 นาที · แก้บัค/.test(document.querySelector("#h").textContent)); assert.ok(!(await p.isVisible("#ca")));
+    live({ kind: "restart", left: 272, mins: 5 }); await p.waitForFunction(() => /จะรีในอีก 4:\d\d/.test(document.querySelector("#s").textContent)); assert.ok((await p.isDisabled("#re")) && (await p.isDisabled("#off"))); assert.strictEqual(await p.innerText("#ca"), "ยกเลิกการรีเซิร์ฟ"); if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], "web-plan.png") });
+    await p.click("#ca"); assert.ok(await out(/power cancel by FULL/)); live(); await p.waitForSelector("#ca", { state: "hidden" }); assert.ok(!(await p.isDisabled("#re")));
     write("set-state", "off"); await p.waitForFunction(() => /ปิดอยู่/.test(document.querySelector("#s").textContent)); assert.ok(await p.isEnabled("#on")); assert.ok(await p.isDisabled("#send")); write("set-state", "on");
     await p.reload(); await p.waitForSelector("#app:not([hidden])"); await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390);
     await p.setViewportSize({ width: 1060, height: 1120 }); fs.rmSync(f("web-logins.txt"), { force: true }); await down(); await up();

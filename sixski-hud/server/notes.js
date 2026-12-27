@@ -1,14 +1,15 @@
 // =====================================================================
 // แจ้งเตือนกลาง (ฝั่งเซิร์ฟ): ค่าที่แอดมินแก้ · ข้อความใหม่ที่ยังไม่รู้จัก · หน้า "แจ้งเตือน" ในเมนูแอดมิน
-// ข้อมูล: data\sixski-hud\notes.json = { over, fx, seen } (ความหมายของค่าอยู่ใน ui/note/core.js)
+// ข้อมูล: data\sixski-hud\notes.json = { over, fx, seen, rs } (ความหมายของค่าอยู่ใน ui/note/core.js)
 // =====================================================================
 const fs = require("fs");
 
 const SEEN_MAX = 80, SEEN_PER_MIN = 12;
 
-function createNotes({ core, file, readJson, writeJson, send, all, res, version, api, nameOf }) {
+function createNotes({ core, file, readJson, writeJson, send, all, res, version, api, nameOf, say }) {
   const clean = (d) => {
-    const x = d && typeof d === "object" ? d : {}, over = {}, fx = {}, seen = [];
+    const x = d && typeof d === "object" ? d : {}, over = {}, fx = {}, seen = [], rs = {};
+    for (const r of core.RS) { const v = x.rs && core.cleanRs(x.rs[r.id], r); if (v) rs[r.id] = v; }
     for (const r of core.RULES) if (x.over && x.over[r.id]) over[r.id] = core.cleanOver(x.over[r.id], r);
     for (const f of core.FX) if (!f.must && x.fx && x.fx[f.id] === false) fx[f.id] = false;
     for (const s of Array.isArray(x.seen) ? x.seen : []) {
@@ -17,7 +18,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
       if (s.over) o.over = core.cleanOver(s.over, core.seenRule(o));
       if (!seen.some((y) => y.key === o.key && y.res === o.res)) seen.push(o);
     }
-    return { over, fx, seen };
+    return { over, fx, seen, rs };
   };
   let store = clean(readJson(file, {})), timer = null, lastErr = "";
   function saveNow() {
@@ -49,6 +50,18 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
     return true;
   }
 
+  // ---------------- รี / ปิดเซิร์ฟ (Portkey_Status เรียกผ่าน api) ----------------
+  const rsText = (id, vars, draft) => { const d = core.rsDef(id); return d ? core.fillRs(draft || store.rs[id] || { text: d.text, st: null }, vars) : { text: "", st: null }; };
+  /** kind = "ban" {id, vars} | "flag" {sec, stop, vars} (sec 0 = เก็บธง) | "count" {sec, stop} · cur = ข้อความที่กำลังลองดู {id: ค่า} */
+  function restart(p, kind, d, cur, extra) {
+    const x = d || {}, k = x.stop ? "off" : "", t = (id) => rsText(id, x.vars, cur && cur[id]).text;
+    const body = kind === "ban" ? rsText(x.id, x.vars, cur && cur[x.id]) : kind === "flag" ? { sec: Number(x.sec) || 0, stop: !!x.stop, head: t(`${k}flag`), sub: t(`${k}flagat`) }
+      : kind === "count" ? { sec: Number(x.sec) || 0, stop: !!x.stop, head: t(`${k}cnt`), sub: t("cntsub"), end: t(`${k}cntend`) } : null;
+    if (!body || (kind === "ban" && !body.text)) return false;
+    send(p, "sxhud:note", { res: "Portkey_Status", ev: `st:${kind}`, d: { ...body, ...extra } });
+    return true;
+  }
+
   // ---------------- หน้าแอดมิน ----------------
   const PAGE_ID = "notes";
   const can = (p) => { const a = api("sixski-admin", "can"); try { return !!(a && a.can(p, "needsCfg")); } catch { return false; } };
@@ -57,7 +70,8 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
   function state() {
     const list = core.merged({ over: store.over, seen: [] }).map((r) => ({ id: r.id, sys: r.sys, name: r.name, fresh: false, cur: core.cleanOver(r, defOf(r.id)), def: core.cleanOver({}, defOf(r.id)) }));
     for (const s of store.seen) { const d = core.seenRule(s); list.push({ id: d.id, sys: d.sys, name: d.name, sample: s.text, fresh: !s.over, cur: core.cleanOver(s.over, d), def: core.cleanOver({}, d) }); }
-    return { version, list, fx: core.FX.map((f) => ({ ...f, on: store.fx[f.id] !== false })), err: lastErr };
+    return { version, list, fx: core.FX.map((f) => ({ ...f, on: store.fx[f.id] !== false })),
+      rs: core.RS.map((r) => ({ id: r.id, as: r.as, name: r.name, at: r.at, max: r.max, rich: r.rich, vars: r.vars, def: r.text, cur: store.rs[r.id] || { text: r.text, st: null } })), err: lastErr };
   }
   function done(msg) { const e = saveNow(); pushAll(); refresh(); return e ? { error: `บันทึกไฟล์ไม่ได้: ${e}` } : msg; }
   function refresh() { const a = api("sixski-admin", "refreshPage"); if (a) { try { a.refreshPage(PAGE_ID); } catch { /* เมนูปิดอยู่ */ } } }
@@ -73,13 +87,28 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
       const id = String(d.id || ""), on = d.on === true, f = core.FX.find((x) => x.id === id);
       if (d.fx) { if (!f || f.must) return { error: "อันนี้ปิดไม่ได้" }; if (on) delete store.fx[id]; else store.fx[id] = false; return done(on ? "เปิดแล้ว" : "ปิดแล้ว"); }
       const def = defOf(id); if (!def) return { error: "ไม่พบแจ้งเตือนนี้แล้ว" };
-      const s = findSeen(id); r = ACTS.save(p, { id, v: { ...((s ? s.over : store.over[id]) || {}), on } }); return r && r.error ? r : on ? "เปิดแล้ว" : "ปิดแล้ว";
+      const s = findSeen(id), r = ACTS.save(p, { id, v: { ...((s ? s.over : store.over[id]) || {}), on } }); return r && r.error ? r : on ? "เปิดแล้ว" : "ปิดแล้ว";
     },
     forget(p, d) { const s = findSeen(String(d.id || "")); if (!s) return null; store.seen.splice(store.seen.indexOf(s), 1); return done("เอาออกแล้ว ถ้าขึ้นอีกจะกลับมาอยู่ในรายการ"); },
     try(p, d) {
       const def = defOf(String(d.id || "")); if (!def) return { error: "ไม่พบแจ้งเตือนนี้แล้ว" };
       const vars = {}; for (const [k, v] of Object.entries(d.vars && typeof d.vars === "object" ? d.vars : {}).slice(0, 8)) vars[String(k).slice(0, 20)] = String(v).slice(0, 160);
       send(p, "sxhud:noteTry", { rule: { ...def, re: undefined, ...core.cleanOver(d.v, def) }, vars, qty: Number(d.qty) || undefined });
+      return null;
+    },
+    rsSave(p, d) {
+      const r = core.rsDef(String(d.id || "")); if (!r) return { error: "ไม่พบข้อความนี้แล้ว" };
+      const v = core.cleanRs(d.v, r); if (!v) return { error: "พิมพ์ข้อความก่อน" };
+      if (v.text === r.text && !v.st) delete store.rs[r.id]; else store.rs[r.id] = v;
+      console.log(`[${res}] restart text "${r.id}" changed by ${nameOf(p)}`);
+      return done("บันทึกแล้ว ใช้กับการรีครั้งต่อไป");
+    },
+    // เห็นคนเดียว ไม่มีการรีเซิร์ฟจริง
+    rsTry(p, d) {
+      const r = core.rsDef(String(d.id || "")), v = r && core.cleanRs(d.v, r); if (!r) return { error: "ไม่พบข้อความนี้แล้ว" }; if (!v) return { error: "พิมพ์ข้อความก่อน" };
+      const cur = { [r.id]: v }, vars = { "เวลา": "06:00", "นาที": "15", "วินาที": "10" }, stop = r.id.startsWith("off");
+      if (r.as === "chat") return say(p, core.fillRs(v, vars).text), "ดูตัวอย่างในแชทเกม";
+      restart(p, r.as === "cnt" ? "count" : r.as, r.as === "ban" ? { id: r.id, vars } : { sec: r.as === "flag" ? 12 : 5, stop, vars }, cur, { try: 1 });
       return null;
     },
   };
@@ -91,7 +120,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
     } catch (e) { console.error(`[${res}] register admin page failed: ${e.message}`); return false; }
   }
   function unregister() { const a = api("sixski-admin", "unregisterPage"); if (a) { try { a.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } } }
-  return { push, pushAll, seen, state, act: (p, t, d) => ACTS[t](p, d), register, unregister, saveNow, forgetPlayer: (id) => rate.delete(id), store: () => store,
+  return { push, pushAll, seen, state, restart, rsText: (id, vars) => rsText(id, vars).text, act: (p, t, d) => ACTS[t](p, d), register, unregister, saveNow, forgetPlayer: (id) => rate.delete(id), store: () => store,
     check: () => `Notifications: ${core.RULES.length} known, ${Object.keys(store.over).length} changed by admin, ${store.seen.filter((s) => !s.over).length} new - file ${lastErr ? `FAIL ${lastErr}` : fs.existsSync(file) ? "OK" : "not saved yet"}` };
 }
 module.exports = { createNotes };
