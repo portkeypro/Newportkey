@@ -92,7 +92,15 @@ t("mob hp: sends nearby mob with hpMult-scaled numbers, Thai group name and head
   const w = world(); const n = w.spawn(); const p = w.mkP(1, "A", { x: 500, y: 0, z: 0 });
   w.run("mobHpTick()");
   const m = p.out.ev.filter((e) => e[0] === "pkdun:mobs").pop()[1];
-  eq(m.list.length, 1); eq(m.list[0].h, 1000); eq(m.list[0].m, 2000); eq(m.list[0].n, "แมงมุม"); eq(m.list[0].z, 140); eq(m.num, true);
+  eq(m.list.length, 1); eq(m.list[0].h, 760); eq(m.list[0].m, 1760); eq(m.list[0].n, "แมงมุม"); eq(m.list[0].z, 140); eq(m.num, true);
+});
+t("mob hp: at the game's 12% kill line the bar shows 0, full health shows full", () => {
+  const w = world(); const n = w.spawn(); const p = w.mkP(1, "A", { x: 500, y: 0, z: 0 });
+  n.health = 120; w.run("mobHpTick()");
+  let m = p.out.ev.filter((e) => e[0] === "pkdun:mobs").pop()[1].list[0]; eq([m.h, m.m], [0, 1760]);
+  n.health = 1000; w.run("mobHpTick()");
+  m = p.out.ev.filter((e) => e[0] === "pkdun:mobs").pop()[1].list[0]; eq(m.h, m.m);
+  n.alive = false; w.run("mobHpTick()"); eq(p.out.ev.filter((e) => e[0] === "pkdun:mobs").pop()[1].list, []);
 });
 t("mob hp: out of range / unchanged → nothing new; /mobhp turns it off for that character", () => {
   const w = world(); w.spawn(); const p = w.mkP(1, "A", { x: 500, y: 0, z: 0 }); const far = w.mkP(2, "F", { x: 5000, y: 0, z: 0 });
