@@ -84,6 +84,19 @@
     { id: "down", name: "หมดสติ", at: "หมอกขาวทั้งจอ", must: true },
   ];
 
+  // ---------------- ขนาดบนจอ (แอดมินปรับได้เป็น %) ----------------
+  // 100 = ขนาดที่ออกแบบไว้ครั้งแรก · def = ค่าเริ่มต้น
+  const SIZE = { min: 50, max: 130, step: 5 };
+  const SIZES = [
+    { id: "ban", name: "ริบบิ้นประกาศ", at: "ประกาศแอดมิน และรีเซิร์ฟ", def: 70 }, { id: "list", name: "ป้ายด้านซ้าย", at: "แจ้งเตือนทั่วไป", def: 70 },
+    { id: "low", name: "กระดาษล่างจอ", at: "คำเตือน และของในมือ", def: 70 }, { id: "flag", name: "ธงใต้นาฬิกา", at: "คิวคัดสรร ดันเจียน รีเซิร์ฟ", def: 100 },
+    { id: "tape", name: "แถบบนและกลางจอ", at: "ติดพิษ หิ้วสมบัติ ตกปลา เตรียมแข่ง", def: 100 }, { id: "side", name: "แผงด้านขวา", at: "ผลแข่งไม้กวาด", def: 100 },
+    { id: "clue", name: "คำใบ้สมบัติ", at: "และแจ้งเตือนแบบแถบกลางจอ", def: 100 },
+  ];
+  /** ค่าที่ไม่ใช่ตัวเลข = null */
+  const cleanSize = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.min(SIZE.max, Math.max(SIZE.min, Math.round(v / SIZE.step) * SIZE.step)) : null);
+  const sizeOf = (m, id) => { const d = SIZES.find((x) => x.id === id); return (m && cleanSize(m[id])) || (d ? d.def : 100); };
+
   const EMO = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{21A9}\u{21AA}\u{25B6}\u{FE0F}\u{200D}\u{20E3}]/gu;
   const strip = (t) => String(t == null ? "" : t).replace(EMO, "").replace(/\s+/g, " ").replace(/^[\s·:]+|[\s·]+$/g, "").trim();
   const lines = (t) => String(t == null ? "" : t).replace(/[^\S\n]+/g, " ").trim();   // ข้อความริบบิ้น: เก็บการขึ้นบรรทัดใหม่ไว้
@@ -181,6 +194,6 @@
     plain(at, v.text.length);
     return { text, st: v.st ? cleanRuns(st, text.length) : null };
   }
-  const api = { RS, rsDef, cleanRs, fillRs, lines, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
+  const api = { RS, rsDef, cleanRs, fillRs, lines, SIZE, SIZES, cleanSize, sizeOf, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
   if (typeof module === "object" && module && module.exports) module.exports = api; else root.NoteCore = api;
 })(typeof globalThis === "object" ? globalThis : this);

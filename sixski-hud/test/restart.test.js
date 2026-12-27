@@ -1,4 +1,4 @@
-// เทสเรื่องรี / ปิดเซิร์ฟ v3.7.0 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+// เทสเรื่องรี / ปิดเซิร์ฟ v3.8.0 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path");
 const REPO = path.join(__dirname, "..", ".."), MT = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };
