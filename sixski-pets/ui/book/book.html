@@ -211,12 +211,31 @@ h2{margin:0;font:700 30px/1.2 Georgia,"Times New Roman",serif;color:#4a2d12;lett
 .btn.rel.ask{background:linear-gradient(#c4503a,#8a2b20);color:#fff;border-color:#5c1a12}
 #deadbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:150;max-width:min(640px,60vw);max-height:26vh;overflow-y:auto;padding:9px 18px;border-radius:12px;border:1px solid #b0402a;background:#2a0f0cf2;color:#ffd9cc;font-size:15px;line-height:1.5;text-align:center;box-shadow:0 6px 18px #0009}
 #deadbar[hidden]{display:none}#deadbar b{color:#fff}
+/* v1.18.0 ที่คั่นหนังสือ: ซ้าย = รูปสัตว์ 13 ชนิด · ขวา = หน้าหลัก · ริบบิ้นแดง = คั่นหน้านี้ (สอดอยู่ใต้ปก) */
+#marks{position:absolute;inset:0;transition:opacity .3s}
+#marks.off{opacity:0;visibility:hidden;pointer-events:none}
+#marks.lock{pointer-events:none}
+.tw{filter:drop-shadow(0 5px 6px #0009)}
+.tab,.st,.mk{position:absolute;display:flex;align-items:center;box-sizing:border-box;cursor:pointer;font:700 14px "Sarabun",Tahoma,sans-serif;white-space:nowrap;color:#fff3d2;text-shadow:0 1px 2px #000a}
+.tab::before,.st::before{content:"";position:absolute;inset:4px 0;border-top:1.5px dashed #ffe7a077;border-bottom:1.5px dashed #ffe7a077}
+.tab{left:1036px;width:106px;height:40px;padding:0 14px 0 27px;gap:4px;background:linear-gradient(90deg,#0008,#0000 22%),var(--c);clip-path:polygon(0 0,100% 0,calc(100% - 16px) 50%,100% 100%,0 100%)}
+.tab.on{width:116px;filter:brightness(1.25) saturate(1.1)}
+.tab span{overflow:hidden;text-overflow:ellipsis;line-height:1.7}
+.st{right:1036px;width:104px;height:50px;padding:0 26px 0 18px;justify-content:center;background:linear-gradient(270deg,#0008,#0000 22%),var(--c);clip-path:polygon(0 0,100% 0,100% 100%,0 100%,13px 50%)}
+.st img{width:46px;height:46px;object-fit:contain;filter:drop-shadow(0 1px 2px #000a)}
+.st.no{--c:#4b4038!important}.st.no img{filter:grayscale(1) brightness(.85);opacity:.7}
+.st.hun{--c:#b3261e!important}
+.st.on{width:132px;filter:brightness(1.3)}
+.tab:hover,.st:hover,.mk:hover{filter:brightness(1.35)}
+.mk{left:820px;top:715px;width:116px;height:74px;padding-top:14px;justify-content:center;color:#ffe9b0;background:repeating-linear-gradient(90deg,#0000 0 3px,#0001 3px 4px),linear-gradient(90deg,#6e1016,#b3202a 50%,#6e1016);clip-path:polygon(0 0,100% 0,100% 100%,50% calc(100% - 18px),0 100%)}
+#tip{position:absolute;z-index:65;padding:3px 12px;border-radius:8px;border:1px solid #c9a24e;background:#2a190cf0;color:#ffe9a8;font:600 16px "Sarabun",Tahoma,sans-serif;white-space:nowrap;pointer-events:none}
+#tip[hidden]{display:none}
 </style>
 </head>
 <body>
 <button id="bx" aria-label="ปิดสมุด" title="ปิด (Esc)">✕</button>
 <button id="mute" aria-label="เปิด/ปิดเสียง">🔊 เสียง</button>
-<div id="fit"><img id="closed" src="book_closed.webp" alt="สมุดสัตว์เลี้ยง" draggable="false"><div id="paw" title="แตะรอยเท้าเพื่อเปิดสมุด"></div><div id="stage"><div id="bsh"></div><div class="leather" id="lthL"></div><div class="leather" id="lthR"></div></div></div>
+<div id="fit"><img id="closed" src="book_closed.webp" alt="สมุดสัตว์เลี้ยง" draggable="false"><div id="paw" title="แตะรอยเท้าเพื่อเปิดสมุด"></div><div id="marks" class="off"></div><div id="tip" role="tooltip" hidden></div><div id="stage"><div id="bsh"></div><div class="leather" id="lthL"></div><div class="leather" id="lthR"></div></div></div>
 <div id="deadbar" role="alert" hidden></div>
 <div class="toast" id="toast"></div>
 <script>
@@ -465,7 +484,7 @@ function renderBase() {
   baseL = pageEl(leftOf(spread)); baseR = pageEl(rightOf(spread)); place(baseL, 0); place(baseR, W);
   stage.append(baseL, baseR);
   $("lthL").style.display = spread > 0 ? "" : "none"; $("lthR").style.display = rightOf(spread) < N ? "" : "none";
-  shift(spread === 0 ? 1 : 0); showDead();
+  shift(spread === 0 ? 1 : 0); showDead(); renderMarks();
 }
 function shift(k) { stage.style.transform = `translateX(${(-W / 2) * k}px)`; }
 // ---------- คณิตการพับกระดาษ (พิกัดหนังสือ: สันอยู่ที่ x=0, ขวาเป็นบวก) ----------
@@ -569,6 +588,7 @@ function hingeStart(dir) {
   f.appendChild(fs); b.appendChild(bs); hg.append(f, b);
   if (dir > 0) { baseR.style.visibility = "hidden"; const u = pageEl(2); place(u, W); stage.insertBefore(u, baseR); HG = { dir, hg, fs, bs, k: 0, under: u }; }
   else { baseL.style.visibility = "hidden"; HG = { dir, hg, fs, bs, k: 1 }; }
+  renderMarks();
   stage.querySelectorAll(".hit").forEach((e) => e.remove());
   stage.appendChild(hg); hingeDraw(HG.k); return HG;
 }
@@ -677,6 +697,54 @@ function refresh() {
 }
 setInterval(() => { if (pend) refresh(); }, 400);
 function jump(s) { if (busy() || spread === 0) return; spread = s; renderBase(); addHits(); }
+// ---------- v1.18.0 ที่คั่นหนังสือ ----------
+const LAST = 3 + SPS.length, RARE_C = ["#6d6147", "#2f6a3c", "#28548a", "#96621a"];
+const markOk = (s) => Number.isInteger(s) && s >= 1 && s <= LAST;
+function tabList() {  // ป้ายขวา: [หน้า, ข้อความ, ชื่อเต็ม, สี, ชนิดสัตว์ของตัวที่เลือก]
+  const L = [[1, "🐾 ", "สัตว์", "สัตว์ของฉัน", "#7a4a18"], [2, "🥚 ", "ฟักไข่", "ฟักไข่", "#a0701a"]], c = D.comp, i = c ? SPI(c.sp) : -1;
+  if (i >= 0) L.push([3 + i, "💞 ", c.name, c.name, "#8a2440", c.sp]);
+  L.push([LAST, "📜 ", "บันทึก", "บันทึกการเดินทาง", "#2f5a4a"]);
+  return L;
+}
+let marksHtml = "";
+function renderMarks() {
+  const m = $("marks"), off = spread === 0 || !!HG;
+  m.classList.toggle("off", off); m.classList.toggle("lock", !!HS.spin); if (off || HS.spin) $("tip").hidden = true;
+  if (off) return;
+  const left = SPS.map((s, i) => {
+    const mine = mineOf(s.sp), t = META(s.sp), hun = mine.some((x) => x.c.hungry);
+    return `<div class="st${mine.length ? "" : " no"}${hun ? " hun" : ""}${spread === 3 + i ? " on" : ""}" data-go="${3 + i}" data-tip="${esc(t.th)}${hun ? " · หิวมาก!" : mine.length ? "" : " · ยังไม่มี"}" style="top:${i * 53 - 4}px;--c:${RARE_C[t.rare] || RARE_C[0]}"><img src="../img/pet_${s.sp.toLowerCase()}.webp" alt="${esc(t.th)}" draggable="false"></div>`;
+  }).join("");
+  const right = tabList().map(([s, em, txt, full, c, sp], i) => `<div class="tab${spread === s ? " on" : ""}" data-go="${s}"${sp ? ` data-pet="${esc(sp)}"` : ""} data-tip="${esc(full)}" style="top:${70 + i * 50}px;--c:linear-gradient(${c},${c})">${em}<span>${esc(txt)}</span></div>`).join("");
+  const here = D.mark === spread;
+  const h = `<div class="tw">${left}</div><div class="tw">${right}</div><div class="tw"><div class="mk" data-mark="1" data-tip="${here ? "กดเพื่อเอาที่คั่นออก" : "เปิดสมุดครั้งหน้า เริ่มที่หน้านี้"}">🔖 ${here ? "คั่นอยู่" : "คั่นหน้านี้"}</div></div>`;
+  if (h !== marksHtml) { marksHtml = h; m.innerHTML = h; $("tip").hidden = true; }
+}
+function goTab(el, tries = 0) {
+  if (HS.spin || HG || drag || spread === 0) return;
+  if (busy()) { if (tries < 12) setTimeout(() => goTab(el, tries + 1), 80); return; }  // มุมกระดาษกำลังกลับที่ = รอแป๊บเดียว
+  const s = +el.dataset.go; if (el.dataset.pet) SEL[el.dataset.pet] = 0; else if (s === spread) return;
+  if (s !== spread) SFX.page(0.5);
+  jump(s);
+}
+$("marks").addEventListener("click", (e) => {
+  const t = e.target.closest("[data-go]"); if (t) return goTab(t);
+  if (!e.target.closest("[data-mark]") || busy() || HS.spin || spread === 0) return;
+  D.mark = D.mark === spread ? 0 : spread; send("mark", { page: D.mark });
+  toast(D.mark ? "🔖 คั่นหน้านี้แล้ว · เปิดสมุดครั้งหน้าเริ่มที่หน้านี้" : "เอาที่คั่นออกแล้ว · เปิดสมุดครั้งหน้าเริ่มที่ปก"); renderMarks();
+});
+$("marks").addEventListener("pointerover", (e) => {  // ชื่อเต็มตอนชี้ (title ของเบราว์เซอร์ไม่ขึ้นในเกม)
+  const t = e.target.closest("[data-tip]"), tip = $("tip"); if (!t) { tip.hidden = true; return; }
+  const st = t.classList.contains("st"), mk = t.classList.contains("mk"), y = t.offsetTop + t.offsetHeight / 2;
+  tip.textContent = t.dataset.tip; tip.hidden = false;
+  Object.assign(tip.style, mk ? { left: "auto", right: `${2 * W - t.offsetLeft + 10}px`, top: `${y}px`, transform: "translateY(-50%)" }
+    : st ? { left: "8px", right: "auto", top: `${y}px`, transform: "translateY(-50%)" } : { left: "auto", right: "8px", top: `${y}px`, transform: "translateY(-50%)" });
+});
+$("marks").addEventListener("pointerleave", () => { $("tip").hidden = true; });
+function openAt(s) {  // เปิดตรงหน้าที่คั่นไว้ ไม่ผ่านปก
+  stage.style.transition = "none"; stage.classList.remove("hid"); $("closed").classList.add("gone"); $("paw").classList.add("hide");
+  spread = s; renderBase(); addHits(); void stage.offsetWidth; stage.style.transition = ""; SFX.page(0.5);
+}
 let relAsk = null;
 stage.addEventListener("click", (e) => {
   if (busy() || HS.spin) return;  // v1.13.2 วงล้อหมุนอยู่ = ไม่พลิกหน้า
@@ -842,7 +910,7 @@ onEv("book:data", (d) => {
   D = { comp: null, box: [], hatch: null, eggs: 0, odds: [], species: [], dex: [], hist: [], gameSnd: {}, ...d }; hatchClock();
   const named = !!(prevH && prevH.sp && !D.hatch && D.comp);
   if (!HS.spin) { if (!D.hatch || !D.hatch.ready) HS.wait = false; }
-  if (first) { first = false; lastSt = hst(); return refresh(); }
+  if (first) { first = false; lastSt = hst(); if (markOk(D.mark) && spread === 0 && !busy() && !$("paw").classList.contains("on")) return openAt(D.mark); return refresh(); }
   const st = hst(); onState(lastSt || prevSt, st); lastSt = st;
   if (named) { const i = SPI(D.comp.sp); SEL[D.comp.sp] = 0; toast(`ยินดีต้อนรับ ${D.comp.name}! ออกมาเดินตามคุณแล้ว`); if (i >= 0 && !busy() && spread > 0) { spread = 3 + i; renderBase(); addHits(); return; } }
   refresh();

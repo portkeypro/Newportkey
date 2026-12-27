@@ -182,5 +182,13 @@ test("v1.14.1 book.html: ปกหลัง (หน้าสุดท้าย) 
   const ends = h.split("\n").filter((l) => l.trim().startsWith('{ cls: "endp"')); assert.strictEqual(ends.length, 2);
   assert.ok(ends[0].includes("cover_fur.webp") && !ends[1].includes("cover_fur.webp"));
 });
+test("v1.18.0 ที่คั่นหนังสือ: รูปครบ 13 ชนิด · จำนวนหน้าตรงกับเซิร์ฟ · วงล้อหมุน / ปกปิด = กดไม่ได้", () => {
+  const js = scriptOf("book/book.html"), sps = [...js.slice(js.indexOf("const SPS = ["), js.indexOf("].map(([sp")).matchAll(/^  \["(\w+)"/gm)].map((m) => m[1]);
+  assert.strictEqual(sps.length, 13);
+  for (const sp of sps) assert.ok(fs.existsSync(path.join(UI, "img", `pet_${sp.toLowerCase()}.webp`)), sp);
+  const srv = fs.readFileSync(path.join(UI, "..", "server", "main.js"), "utf8");
+  assert.ok(js.includes("LAST = 3 + SPS.length") && srv.includes("n <= 3 + EGG_SP.length"));
+  assert.ok(/function goTab\(el, tries = 0\) \{\n  if \(HS\.spin \|\| HG \|\| drag \|\| spread === 0\) return;/.test(js));
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);

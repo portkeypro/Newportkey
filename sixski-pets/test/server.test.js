@@ -831,5 +831,15 @@ test("v1.14.2 เปลี่ยนหน้าตา / ชุดตอนเก
   w.fire("playerAppearanceChanged", p, {}, 2); w.runTimeouts(); bact(w, p, { type: "toggle" }); w.runTimeouts(); assert.strictEqual(p.perch, null, "เก็บเข้าสมุดระหว่างรอ = ไม่ขึ้นบ่าเอง");
   const n = seen.length; w.fire("playerAppearanceChanged", p, {}, 3); w.runTimeouts(); w.runTimeouts(); assert.strictEqual(seen.length, n);
 });
+// ---------------- v1.18.0 ที่คั่นหนังสือ ----------------
+test("v1.18.0 คั่นหน้า: จำตามตัวละคร ออกเกมแล้วเข้าใหม่ยังอยู่ · แยกคน · กดเอาออก / ค่าเพี้ยน = ไม่คั่น", () => {
+  const w = makeWorld({ raise: raiseOf({ comp: { acc1: petOf({}) } }) }), p = w.player(1), q = w.player(2); hello(w, p); hello(w, q);
+  assert.strictEqual(openB(w, p).mark, 0);
+  const n = p.events.length; bact(w, p, { type: "mark", page: 10 }); assert.strictEqual(p.events.length, n, "คั่นหน้าไม่ต้องวาดสมุดใหม่");
+  assert.deepStrictEqual([openB(w, p).mark, openB(w, q).mark], [10, 0]);
+  w.fire("playerDisconnected", p); const p2 = w.player(9); p2.accountId = "acc1"; hello(w, p2); assert.strictEqual(openB(w, p2).mark, 10);
+  bact(w, p2, { type: "mark", page: 16 }); assert.strictEqual(openB(w, p2).mark, 16, "หน้าบันทึก = หน้าสุดท้าย");
+  for (const bad of [0, 17, -1, 2.5, "x", null, undefined]) { bact(w, p2, { type: "mark", page: 3 }); bact(w, p2, { type: "mark", page: bad }); assert.strictEqual(openB(w, p2).mark, 0, String(bad)); }
+});
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);
