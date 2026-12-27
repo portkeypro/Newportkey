@@ -97,7 +97,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.4\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.4\.2 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -115,6 +115,16 @@ test("มีในคลังเกมอยู่แล้ว = ไม่ใ�
   w.bagApi.menus.pkmounts.run(p, "mount_graphorn", "ride"); await w.flush();
   eq(p.invLog, [["give", "GraphornMount"]]);
   eq(w.sent(p, "pkmount:ride").map((d) => d.kind), ["broom", "ground"]);
+});
+
+test("v1.4.2 มีพาหนะในคลังเกมอยู่แล้ว (ได้จากที่อื่น) แล้วขี่ด้วยไอเทม = ไอเทมหมดก็ไม่ยึดของเดิมไป", async () => {
+  const w = makeWorld(), p = w.player(1, { BroomHouse: 1 });
+  w.bagApi.items[1].mount_broom = 1;
+  w.bagApi.menus.pkmounts.run(p, "mount_broom", "ride"); await w.flush();
+  w.bagApi.items[1].mount_broom = 0;
+  w.tick(15000); w.runTimeouts();
+  eq(w.sent(p, "pkmount:revoke"), []);
+  assert.strictEqual(p.inv.BroomHouse, 1);
 });
 
 test("เกมไม่รับของ = แจ้งผู้เล่น + log ไม่สั่งขี่", async () => {
@@ -218,7 +228,7 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.4.1 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.4.2 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
     "[mounts] Mounts in game inventory: none",
     "[mounts] Broom items from other resources in bag: none",

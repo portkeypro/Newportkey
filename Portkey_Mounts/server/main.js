@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.4.1";
+const VERSION = "1.4.2";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -139,9 +139,10 @@ function checkZones() {
 const given = new Map();   // player.id -> Map(gameId -> bag itemId ที่ใช้เรียก)
 function givenOf(p) { let m = given.get(p.id); if (!m) { m = new Map(); given.set(p.id, m); } return m; }
 function invHas(p, id) { try { return !!p.inventory.has(id); } catch { return false; } }
+// คืนค่า "had" = มีในคลังเกมอยู่แล้ว (ไม่ได้มาจากเรา) · true = เราให้ · false = ให้ไม่ได้
 function giveGame(p, id) {
   return new Promise((resolve) => {
-    if (invHas(p, id)) return resolve(true);
+    if (invHas(p, id)) return resolve("had");
     try {
       p.inventory.give(id, 1, {}, async (e, r) => {
         if (e) { console.warn(`[${RES}] give ${id} to ${p.nickname || p.id} failed: ${e.message || e.code || e}`); return resolve(false); }
@@ -191,7 +192,9 @@ async function ride(p, gameId, itemId) {
   try {
     const ok = await giveGame(p, gameId);
     if (!ok) { notify(p, "เรียกพาหนะไม่ได้ (เกมไม่รับของ) แจ้งแอดมินด้วย", false); return false; }
-    if (itemId) { givenOf(p).set(gameId, itemId); remember(p, gameId, itemId); }   // เรียกผ่าน api โดยไม่มีไอเทม = ไม่เอาคืนเอง
+    // เรียกผ่าน api โดยไม่มีไอเทม = ไม่เอาคืนเอง
+    // v1.4.2 มีในคลังเกมอยู่แล้วก่อนเรียก (ได้จากที่อื่น) = ไม่ผูกกับไอเทม · ไอเทมหมดก็ไม่ยึดของเดิมของผู้เล่นไป
+    if (itemId) { if (ok !== "had" || givenOf(p).has(gameId)) givenOf(p).set(gameId, itemId); remember(p, gameId, itemId); }
     send(p, "pkmount:ride", { id: gameId, kind: GAME[gameId].kind, name: prettyName(gameId) });
     return true;
   } finally { pending.delete(p.id); }
