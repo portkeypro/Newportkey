@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งผู้เล่น)  v1.10.0
+// Portkey_Mic (ฝั่งผู้เล่น)  v1.12.0
+// v1.11.0 ตั้งความดังเสียงคนอื่นตามที่เซิร์ฟส่งมา (Voice.setVolume 1–4)
 // v1.10.0 ขอบวงชัด: ฐานควันลงพื้นจริง (ยิงเส้นหาพื้น) ตรงเส้นวง + แถบเรืองแสงตามขอบ
 // v1.9.0 ม่านควันนุ่ม หนาขึ้น ชิดขึ้น: จุดทุก 0.5 ม. สูงสุด 96 จุด
 // v1.8.0 ม่านควันนุ่ม: แปลงขอบวงเป็นตำแหน่งบนจอ (Camera.worldToScreen) ให้หน้าเว็บวาดควันเบลอแบบตัวอย่าง
@@ -21,7 +22,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -456,11 +457,15 @@ setInterval(() => {
 // ---------------------------------------------------------------------
 // ข้อความจากเซิร์ฟ
 // ---------------------------------------------------------------------
+let lastVol = null;
 Events.on("pkmic:state", (raw) => {
   const d = parse(raw); if (!d) return;
   const was = state.muted;
   state = { tier: [0, 1, 2].includes(d.tier) ? d.tier : state.tier, ranges: d.ranges || state.ranges, muted: !!d.muted, layout: d.layout || null,
     look: d.look && typeof d.look === "object" ? { ...LOOK_DEFAULTS, ...d.look } : state.look };
+  // v1.11.0 ความดังเสียงคนอื่น (1–4) · ตั้งเฉพาะตอนค่าเปลี่ยน
+  const vol = Number(d.volume);
+  if (Number.isFinite(vol) && vol >= 1 && vol <= 4 && vol !== lastVol) { v("setVolume", vol); lastVol = vol; }
   if (view === null) openView();
   if (d.ring) showRing(localTier());
   if (state.muted !== was) notify(state.muted ? "🔇 แอดมินปิดไมค์ของคุณ" : "🔊 แอดมินเปิดไมค์ให้แล้ว");
@@ -492,7 +497,7 @@ Events.on("pkmic:check", () => {
     smoke: state.look.smoke === "veil" || state.look.smoke === "soft" || SMOKE[state.look.smoke] ? state.look.smoke : "none",
     fxName: state.look.smoke === "veil" || state.look.smoke === "soft" ? "" : lastFx.name,
     fxOk: state.look.smoke === "veil" ? !!veil || null : state.look.smoke === "soft" ? (typeof Camera === "object" && Camera && typeof Camera.worldToScreen === "function") : lastFx.ok,
-    ground: state.look.smoke === "soft" ? lastGround : null, cv: VERSION,
+    ground: state.look.smoke === "soft" ? lastGround : null, cv: VERSION, vol: v("getVolume"),
     fxMade: state.look.smoke === "soft" ? 0 : lastFx.made || 0, fxTried: state.look.smoke === "soft" ? 0 : lastFx.tried || 0, fxCount: catalog().length });
 });
 

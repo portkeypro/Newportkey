@@ -70,7 +70,8 @@ test("v1.4.0 การ์ดวงไมค์ & ควัน: แบบคว�
   assert.match(h, /optgroup label="💨 ควัน"/); assert.match(h, /optgroup label="✨ เวทมนตร์"/);
   assert.ok(h.includes("&#60;i&#62;Steam") && !h.includes("<i>Steam"));
   assert.match(h, /id="mic-l-alpha" min="0.05" max="0.8"/);
-  assert.match(h, /ปุ่ม \[ หรือ บ/);
+  assert.match(h, /ปุ่ม PgUp/);
+  assert.match(h, /🔊 ความดังเสียง/); assert.match(h, /id="mic-vol"[^>]*min="1" max="4"/);
   // v1.5.0 ควันแยก 3 ระยะ
   assert.match(h, /id="mic-l-fx0"/); assert.match(h, /id="mic-l-fx1"/); assert.match(h, /id="mic-l-fx2"/);
   assert.match(h, /อัตโนมัติ: หาควันโทนฟ้า/); assert.match(h, /อัตโนมัติ: หาควันโทนแดงส้ม/);
