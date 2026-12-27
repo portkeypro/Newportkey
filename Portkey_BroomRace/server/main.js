@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_BroomRace (ฝั่งเซิร์ฟเวอร์)  v1.2.1 — 🏁 สนามแข่งไม้กวาด
+// Portkey_BroomRace (ฝั่งเซิร์ฟเวอร์)  v1.2.2 — 🏁 สนามแข่งไม้กวาด
 // - ใช้สนามแข่งของเกมเอง (Races): ห่วง · ฟองเร่ง · หน้าจอนับเวลาของเกม · เกมพาขึ้นไม้กวาดเอง
 // - แอดมินวางเส้นทางเอง: ยืนใกล้แท่นแข่งของเกม (เช่น BRR_01 ข้างสนามควิดดิช) แล้วสร้างสนาม
 //   บินไปกด "เพิ่มจุดตรงที่ยืน" ทีละจุด (อย่างน้อย 3 จุด) · ⚡ ฟองเร่ง ที่จุดใดก็ได้
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_BroomRace";
-const VERSION = "1.2.1";
+const VERSION = "1.2.2";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DUN = "sixski-dungeon";
@@ -180,6 +180,8 @@ function fireLobby(trackId) {
 function begin(p, t, test, racers = 1) {
   const e = canStart(p, t, test); if (e) return notify(p, e, false), false;
   runs.set(p.id, { trackId: t.id, key: charKey(p), test: !!test, phase: "begin", at: now(), startedAt: 0, gates: new Set(), total: 0, lastGate: 0, racers });
+  diagN.delete(p.id);
+  console.log(`[${RES}] begin ${nameOf(p)} "${t.name}" pad ${t.raceId || DEFAULT_PAD} racers ${racers}${test ? " (test)" : ""}`);
   send(p, "pkrace:begin", { raceId: t.raceId || DEFAULT_PAD, points: t.points.map((q) => ({ x: q.x, y: q.y, z: q.z })), boosts: boostFractions(t), track: t.name, perRing: t.perRing, limitSec: t.limitSec, test: !!test });
   return true;
 }
@@ -244,6 +246,14 @@ function finish(p, run, d) {
 
 Events.onClient("pkrace:hello", (p) => pushSigns(p));
 Events.onClient("pkrace:join", (p, data) => { const d = parseD(data); join(p, d.id ? String(d.id) : null); });
+const diagN = new Map();   // player.id -> บรรทัด log ในรอบนี้
+// v1.2.2 log จากเครื่องผู้เล่นทุกขั้นตอนของการเริ่ม/จบ (ไม่เกิน 30 บรรทัดต่อรอบ)
+Events.onClient("pkrace:diag", (p, data) => {
+  const r = runs.get(p.id), d = parseD(data);
+  const n = (diagN.get(p.id) || 0) + 1; diagN.set(p.id, n); if (n > 30) return;
+  const { step, ms, ...rest } = d;
+  console.log(`[${RES}] diag ${nameOf(p)} ${clip(step, 20)} +${Math.round(num(ms, 0, 1e7, 0))}ms ${r ? `run "${(trackOf(r.trackId) || {}).name || "?"}" ${r.phase}` : "no run"} ${clip(JSON.stringify(rest), 240)}`);
+});
 Events.onClient("pkrace:begun", (p) => { const r = runs.get(p.id); if (r && r.phase === "begin") { r.phase = "run"; r.begunAt = now(); } });
 Events.onClient("pkrace:started", (p) => { const r = runs.get(p.id); if (r && !r.startedAt) { r.phase = "run"; r.startedAt = now(); } });
 Events.onClient("pkrace:gate", (p, data) => {
@@ -257,7 +267,12 @@ Events.onClient("pkrace:gate", (p, data) => {
   r.gates.add(g); r.lastGate = now();
   send(p, "pkrace:ring", { n: r.gates.size, total: r.total || null, pts: r.test ? 0 : t.perRing, sum: r.test ? 0 : r.gates.size * t.perRing });
 });
-Events.onClient("pkrace:ended", (p, data) => { const r = runs.get(p.id); if (r) finish(p, r, parseD(data)); });
+Events.onClient("pkrace:ended", (p, data) => {
+  const r = runs.get(p.id); if (!r) return;
+  const d = parseD(data);
+  console.log(`[${RES}] ended ${nameOf(p)} finished ${!!d.finished} rings ${r.gates.size} after ${Math.round((now() - (r.startedAt || r.at)) / 100) / 10}s (begin→start ${r.startedAt ? Math.round((r.startedAt - r.at) / 100) / 10 + "s" : "never"})`);
+  finish(p, r, d);
+});
 Events.onClient("pkrace:fail", (p, data) => {
   const r = runs.get(p.id); if (!r) return;
   const d = parseD(data), t = trackOf(r.trackId);
@@ -317,6 +332,14 @@ function limitTick() {
   }
 }
 
+Events.on("chatCommand", (p, message, command) => {
+  if (String(command || "").toLowerCase() !== "raceleave") return;
+  for (const l of lobbies.values()) l.ids = l.ids.filter((x) => x !== p.id);
+  const had = runs.has(p.id); runs.delete(p.id);
+  send(p, "pkrace:leave", {});
+  console.log(`[${RES}] raceleave ${nameOf(p)}${had ? " (was racing)" : ""}`);
+  chat(p, had ? "Left the race." : "Closed any stuck race. You can get off your broom now.");
+});
 Events.on("chatCommand", (p, message, command) => {
   if (String(command || "").toLowerCase() !== "race") return;
   const t = nearSign(p);
@@ -510,6 +533,7 @@ Events.on("resourceStart", (name) => {
 Events.on("resourceStop", (name) => { if (started && name === MOUNTS) { mountsDown = true; setTimeout(registerWithHost, 500); } });
 setTimeout(startUp, 2000);
 Events.on("playerDisconnected", (p) => {
+  diagN.delete(p.id);
   runs.delete(p.id); padAsk.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id);
   for (const [tid, l] of [...lobbies]) { l.ids = l.ids.filter((x) => x !== p.id); if (!l.ids.length) { try { clearTimeout(l.timer); } catch { /* ไม่เป็นไร */ } lobbies.delete(tid); } }
 });

@@ -15,7 +15,8 @@ function makeClient(opts = {}) {
     setTrack(id, pts) { this.calls.push(["setTrack", id, pts.length]); }, setLeash(id, on) { this.calls.push(["setLeash", id, on]); },
     fitBounds(id) { this.calls.push(["fitBounds", id]); }, start(id) { this.calls.push(["start", id]); return this.startOk; },
     spawnBoosts(id, f) { this.calls.push(["spawnBoosts", id, J(f)]); }, clearBoosts() { this.calls.push(["clearBoosts"]); }, restoreBounds() { this.calls.push(["restoreBounds"]); },
-    abandon(id) { this.calls.push(["abandon", id]); }, track: opts.track || null, getTrack() { return this.track; }, watchEvents() { this.calls.push(["watch"]); },
+    abandon(id) { this.calls.push(["abandon", id]); this.act = null; }, act: opts.active ?? null, active() { return this.act ? { raceId: this.act } : null; },
+    hideHud() { this.calls.push(["hideHud"]); }, clearGhosts() {}, onBroom() { return true; }, timer() { return { time: 0, total: 0, gate: 0 }; }, track: opts.track || null, getTrack() { return this.track; }, watchEvents() { this.calls.push(["watch"]); },
   };
   let pos = { x: 0, y: 0, z: 0 };
   const ctx = {
@@ -32,7 +33,7 @@ function makeClient(opts = {}) {
   if (R) ctx.Races = R;
   const B = opts.noBroom ? undefined : { tp: [], settled: opts.settled ?? true, block: opts.block || 0,
     state() { return { mountSettled: this.settled }; }, teleport(at, o) { this.tp.push([J(at), J(o)]); if (this.block > 0) { this.block--; return false; } return true; } };
-  if (B) ctx.Broom = B;
+  if (B) { B.off = []; B.dismount = (soft) => { B.off.push(!!soft); return true; }; ctx.Broom = B; }
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
   webOn["1:br:ready"] && webOn["1:br:ready"]();
@@ -179,6 +180,30 @@ test("v1.1.0 ส่งเส้นทางเดิมของด่านเ�
   c.R.track = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, { x: 0, y: 0, z: 2 }];   // เกมคืนเส้นทางของเราหลัง setTrack
   c.fire("pkrace:padQuery", {});
   assert.deepStrictEqual(c.sent("pkrace:pads")[0].list[0].track, [{ x: 1, y: 2, z: 3 }, { x: 4, y: 5, z: 6 }, { x: 7, y: 8, z: 9 }]);
+});
+
+test("v1.2.2 ด่านของเกมค้างจากรอบก่อน = ปิดก่อนเริ่ม · log ทุกขั้นส่งเซิร์ฟ", () => {
+  const c = makeClient({ active: "BRR_01" });
+  c.fire("pkrace:begin", BEGIN);
+  const ab = c.R.calls.findIndex(([n]) => n === "abandon"), st = c.R.calls.findIndex(([n]) => n === "start");
+  assert.ok(ab >= 0 && st > ab, "abandon ก่อน start");
+  const steps = c.sent("pkrace:diag").map((d) => d.step);
+  for (const k of ["begin", "closeStale", "start"]) assert.ok(steps.includes(k), k);
+  c.handlers.gameEvent("OnRaceStart");
+  assert.ok(c.sent("pkrace:diag").some((d) => d.step === "raceStart"));
+});
+
+test("v1.2.2 จบแล้วด่านของเกมยังเปิด = สั่งปิด (ลงไม้กวาดได้) · /raceleave = ออก + ลงไม้กวาด", () => {
+  const c = makeClient();
+  c.fire("pkrace:begin", BEGIN); c.handlers.gameEvent("OnRaceStart");
+  c.R.act = "BRR_01";
+  c.handlers.raceEnded("BRR_01", false, false, { time: 1, total: 1, gate: 0 });
+  assert.ok(c.R.calls.some(([n, id]) => n === "abandon" && id === "BRR_01"));
+  assert.strictEqual(c.sent("pkrace:diag").find((d) => d.step === "ended").finished, false);
+  c.R.act = "BRR_01";
+  c.fire("pkrace:leave", {});
+  assert.strictEqual(c.R.act, null);
+  assert.deepStrictEqual(c.B.off, [true]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.1.0 — 🏁 สนามแข่งไม้กวาด
+// Portkey_BroomRace (ฝั่งผู้เล่น)  v1.2.2 — 🏁 สนามแข่งไม้กวาด
+// - v1.2.2 ด่านของเกมค้างจากรอบก่อน = ล้างก่อนเริ่ม · จบแล้วเช็กว่าด่านปิดจริง (ลงไม้กวาดได้) · ส่ง log ทุกขั้นให้เซิร์ฟ · /raceleave
 // - v1.1.0 ส่งเส้นทางเดิมของด่านเกม (Races.getTrack) ให้แอดมินใช้ · เก็บของเดิมไว้ก่อนเราเปลี่ยนเส้นทาง
 // - v1.0.1 เกมเริ่มด่านแล้ววางผู้เล่นไว้ที่แท่นของเกม: พาทุกคนไปรวมก่อนจุดแรกของสนามเรา หันไปทางจุดถัดไป
 // - ป้ายเริ่ม: ยืนใกล้ป้าย = ขึ้น [F] ลงแข่ง · กด F = เข้าคิว (คนอื่นกด F ร่วมได้ภายในเวลารอ)
@@ -68,10 +69,33 @@
     if (pts.length >= 3) origTrack[raceId] = pts;
     return pts;
   }
+  // v1.2.2 log ทุกขั้นตอน (เซิร์ฟพิมพ์ลง console)
+  let t0 = 0;
+  function activeId() { try { const a = Races.active(); if (!a) return null; return typeof a === "string" ? a : String(a.raceId || a.id || "?"); } catch { return null; } }
+  function onBroom() { try { return Races.onBroom(); } catch { return null; } }
+  function clock() { try { const t = Races.timer(); return t ? { time: t.time, total: t.total, gate: t.gate } : null; } catch { return null; } }
+  function diag(step, extra) { toServer("pkrace:diag", { step, ms: t0 ? Date.now() - t0 : 0, active: hasRaces() ? activeId() : null, broom: hasRaces() ? onBroom() : null, ...(extra || {}) }); }
+  // ด่านของเกมยังเปิดอยู่ (ค้างจากรอบก่อน หรือเกมยังไม่ปิดเอง) = สั่งปิด ลงไม้กวาดได้ · ซ่อนหน้าจอแข่งที่ค้าง
+  function closeGameRace(why) {
+    if (!hasRaces()) return false;
+    const a = activeId(); let closed = false;
+    if (a) { try { Races.abandon(a); closed = true; } catch (e) { warn("abandon stale", e); } diag("closeStale", { why, race: a }); }
+    if (a || why !== "begin") {
+      try { if (typeof Races.hideHud === "function") Races.hideHud(); } catch { /* ไม่เป็นไร */ }
+      try { if (typeof Races.clearGhosts === "function") Races.clearGhosts(); } catch { /* ไม่เป็นไร */ }
+    }
+    return closed;
+  }
   function begin(d) {
     hudEmit("br:lobby", { off: true });
     hudEmit("br:result", { off: true });
+    t0 = Date.now();
     if (!hasRaces()) return fail("noapi");
+    diag("begin", { race: d.raceId, loaded: loaded(d.raceId) });
+    if (closeGameRace("begin")) { setTimeout(safe("begin2", () => go(d)), 800); return; }
+    go(d);
+  }
+  function go(d) {
     if (!loaded(d.raceId)) return fail("far", d.raceId);
     try { if (typeof Races.hasBroom === "function" && Races.hasBroom() === false) return fail("nobroom"); } catch { /* ไม่ทราบ ลองต่อ */ }
     racing = { raceId: d.raceId, startedSent: false, points: d.points };
@@ -80,11 +104,20 @@
       Races.setTrack(d.raceId, d.points);
       try { Races.setLeash(d.raceId, false); } catch (e) { warn("leash", e); }
       try { Races.fitBounds(d.raceId, d.points); } catch (e) { warn("bounds", e); }
-      if (!Races.start(d.raceId)) return fail("start");
+      const ok = Races.start(d.raceId);
+      diag("start", { ok: !!ok });
+      if (!ok) return fail("start");
       if (Array.isArray(d.boosts) && d.boosts.length) { try { Races.spawnBoosts(d.raceId, d.boosts); } catch (e) { warn("boosts", e); } }
     } catch (e) { warn("start race", e); return fail("start", e && e.message); }
     toServer("pkrace:begun", {});
     if (d.test) notify("▶ รอบทดลอง ไม่นับสถิติและรางวัล");
+    watch(racing, 0);
+  }
+  // ยังไม่ได้ OnRaceStart = log ทุก 3 วิ (สูงสุด 30 วิ) ว่าเกมค้างอะไรอยู่
+  function watch(r, n) {
+    if (racing !== r || r.startedSent || n >= 10) return;
+    if (n > 0) diag("waiting", { clock: clock() });
+    setTimeout(safe("watch", () => watch(r, n + 1)), 3000);
   }
   // v1.0.1 ห่างจุดแรกเกิน 25 ม. = พาไปไว้ก่อนจุดแรก 15 ม. (รอนั่งไม้กวาดให้เสร็จก่อน ไม่เกิน ~4 วิ)
   const REGROUP_M = 25, BEHIND_CM = 1500;
@@ -114,6 +147,7 @@
     const r = racing; racing = null;
     if (r && hasRaces()) { try { Races.abandon(r.raceId); } catch (e) { warn("abandon", e); } }
     cleanup();
+    if (r) setTimeout(safe("after abort", () => { if (!racing) closeGameRace("abort"); }), 1500);
   }
 
   function start() {
@@ -128,9 +162,17 @@
     on("pkrace:abort", (raw) => { const d = parse(raw); abort(); hudEmit("br:lobby", { off: true }); if (d.why === "deleted") notify("สนามนี้ถูกลบแล้ว"); });
     on("pkrace:ring", (raw) => { const d = parse(raw); notify(d.pts > 0 ? `+${d.pts} พ้อยท์ · ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}` : `ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}`); });
     on("pkrace:result", (raw) => hudEmit("br:result", parse(raw)));
+    // /raceleave: ออกจากด่าน · ปิดด่านของเกมที่ค้าง · ลงไม้กวาด
+    on("pkrace:leave", () => {
+      if (racing) abort(); else closeGameRace("leave");
+      setTimeout(safe("leave dismount", () => { if (typeof Broom === "undefined") return; let off = false; try { off = Broom.dismount(true) !== false; } catch { /* ลองแบบลงทันที */ } if (!off) { try { Broom.dismount(); } catch (e) { warn("dismount", e); } } }), 1000);
+      notify("ออกจากการแข่งแล้ว");
+    });
     on("pkrace:notify", (raw) => { const d = parse(raw); if (d.msg) notify(d.msg); });
     on("gameEvent", (fn) => {
+      if (racing && (fn === "OnRaceFinish" || fn === "OnRaceAbandoned")) diag(fn, { clock: clock() });
       if (fn !== "OnRaceStart" || !racing || racing.startedSent) return;
+      diag("raceStart");
       racing.startedSent = true; toServer("pkrace:started", {});
       regroup(racing);
     });
@@ -141,8 +183,10 @@
     });
     on("raceEnded", (raceId, finished, newBest, timer) => {
       if (!racing || raceId !== racing.raceId) return;
+      diag("ended", { finished: !!finished, timer: timer ? { time: timer.time, total: timer.total, gate: timer.gate } : null });
       racing = null;
       cleanup();
+      setTimeout(safe("after end", () => { if (!racing) closeGameRace("ended"); }), 1500);
       toServer("pkrace:ended", { finished: !!finished, penalty: timer && Number.isFinite(Number(timer.penalty)) ? Number(timer.penalty) : 0 });
     });
     on("pkrace:padQuery", () => {
