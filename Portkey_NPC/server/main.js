@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -259,6 +259,10 @@ Events.onClient("pknpc:state", (p, raw) => {
   const names = (Array.isArray(d.near) ? d.near : []).slice(0, 6).map((n) => `${clip(n.name, 40)}(${clip(n.type, 20)})`).join(", ");
   chat(p, `Client: crowd API ${d.api ? "OK" : "MISSING"} · area ${clip(d.map, 20) || "?"} (${clip(d.src, 12) || "?"}) · crowd ${yn(d.ambient)} · density ${d.density == null ? "?" : `${Math.round(d.density * 100)}%`} · hidden types: ${(Array.isArray(d.types) ? d.types.map((t) => clip(t, 20)).join(", ") : "") || "none"}`);
   if (Array.isArray(d.bad) && d.bad.length) chat(p, `Client: game refused hide types: ${d.bad.map((t) => clip(t, 20)).join(", ")}`);
+  if (d.drops !== undefined) {
+    const w = d.why && typeof d.why === "object" ? ["crowd", "density", "hidden"].filter((k) => Number(d.why[k]) > 0).map((k) => `${k} ${Number(d.why[k])}`).join(", ") : "";
+    chat(p, `Dropped and set again: ${Number(d.drops) || 0} times${w ? ` (${w})` : ""} · asked server ${Number(d.hellos) || 0} times`);
+  }
   chat(p, `Nearby 20m: ${Number(d.nearCount) || 0} NPC${names ? ` · ${names}` : ""}`);
 });
 

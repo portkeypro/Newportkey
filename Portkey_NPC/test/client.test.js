@@ -60,6 +60,26 @@ test("เริ่ม: ขอค่าจากเซิร์ฟ · ยัง�
   assert.ok(c.toServer.some(([n, d]) => n === "pknpc:where" && d.map === "hogwarts"), "บอกเซิร์ฟว่าอยู่พื้นที่ไหน");
 });
 
+test("ค่าหลุดเอง (เกมหรือ resource อื่นล้าง) = ตั้งใหม่ภายใน 1 วิ และนับไว้", () => {
+  const c = makeClient({ names: ["Peeves"], types: ["Ghost"] }); c.cfg(CFG());
+  c.W.ambient = false; c.tick(); assert.strictEqual(c.W.ambient, true);
+  c.W.density = 1; c.tick(); assert.strictEqual(c.W.density, 0.3); assert.strictEqual(c.W.ambient, true);
+  c.W.ex = { names: ["Peeves"], types: ["Ghost"] }; c.tick(); eq(c.W.ex, { names: ["Peeves"], types: ["Ghost", "vendors"] });
+  const n = c.W.calls.length; c.tick(); c.tick(); assert.strictEqual(c.W.calls.length, n, "ไม่หลุด = ไม่ตั้งซ้ำ");
+  c.fire("pknpc:check", {}); const s = c.toServer[c.toServer.length - 1][1]; eq([s.drops, s.why, s.hellos], [3, { crowd: 1, density: 1, hidden: 1 }, 1]);
+});
+
+test("ปิดคนไว้ หรือเกมปัดค่าความหนาแน่น / อ่านค่าไม่ได้ = ไม่นับว่าหลุด ไม่ตั้งซ้ำ", () => {
+  const c = makeClient({ map: "hogsmeade" }); c.cfg(CFG()); let n = c.W.calls.length; c.tick(); c.tick(); assert.strictEqual(c.W.ambient, false); assert.strictEqual(c.W.calls.length, n);
+  const e = makeClient(); e.W.setPopulationDensity = function (d) { this.calls.push(["density", d]); this.density = 0.25; }; e.cfg(CFG()); n = e.W.calls.length; e.tick(); e.tick(); assert.strictEqual(e.W.calls.length, n);
+  const f = makeClient(); f.W.ambientPopulation = f.W.populationDensity = () => { throw new Error("x"); }; f.cfg(CFG()); n = f.W.calls.length; f.tick(); assert.strictEqual(f.W.calls.length, n);
+});
+
+test("เซิร์ฟยังไม่ตอบค่า = ขอซ้ำ ได้แล้วหยุดขอ", () => {
+  const c = makeClient(), h = () => c.toServer.filter(([x]) => x === "pknpc:hello").length;
+  c.tick(); c.tick(); assert.strictEqual(h(), 3); c.cfg(CFG()); c.tick(); assert.strictEqual(h(), 3);
+});
+
 test("ในปราสาท เปิด 30%: ตั้งความหนาแน่น 0.3 แล้วเปิดคน + ซ่อนคนขายของ", () => {
   const c = makeClient();
   c.cfg(CFG());

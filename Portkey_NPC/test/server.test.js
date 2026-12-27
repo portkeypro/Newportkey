@@ -80,9 +80,9 @@ test("ค่าตั้งต้น: เปิดทั้งเซิร์ฟ
   eq(w.last(p, "pknpc:cfg"), { cfg: { on: true, hide: ["vendors"], areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [] }, zone: null, area: "hogwarts" });
   const host = w.apis["sixski-admin"];
   assert.strictEqual(host.page.id, "npc");
-  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.2.0");
+  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.3.0");
   eq(host.perms, ["Portkey_NPC", [["npcManage", "ตั้งค่าคนในเกม (เปิด/ปิด พื้นที่ ความหนาแน่น กลุ่มคน)"]], "คนในเกม"]);
-  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.2\.0 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.3\.0 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
 });
 
 test("ไม่มีสิทธิ์: ไม่เห็นหน้า และสั่งอะไรไม่ได้", () => {
@@ -218,19 +218,20 @@ test("/npccheck: แสดงสถานะเซิร์ฟ แล้วต�
   w.tick(1000);
   w.fire("chatCommand", p, "/npccheck", "npccheck");
   eq(p.chat, [
-    "[npc] Portkey_NPC v1.2.0 · master ON · admin page OK",
+    "[npc] Portkey_NPC v1.3.0 · master ON · admin page OK",
     "[npc] Areas: hogwarts 30%, hogsmeade off, overland off · hidden groups: vendors",
     "[npc] You: region HOG_GreatHall → area hogwarts · sub-zone #1 (0%, r 30m)",
   ]);
   eq(w.sent(p, "pknpc:check"), [{ zone: "z1" }]);
-  w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: true, map: "hogwarts", src: "region", ambient: true, density: 0, types: ["vendors"], bad: [], nearCount: 2,
+  w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: true, map: "hogwarts", src: "region", ambient: true, density: 0, types: ["vendors"], bad: [], drops: 3, why: { crowd: 3, density: 1, x: 9 }, hellos: 1, nearCount: 2,
     near: [{ name: "NearlyHeadlessNick", type: "Ghost" }, { name: "<script>", type: "T3Student" }] }));
   eq(p.chat.slice(3), [
     "[npc] Client: crowd API OK · area hogwarts (region) · crowd ON · density 0% · hidden types: vendors",
+    "[npc] Dropped and set again: 3 times (crowd 3, density 1) · asked server 1 times",
     "[npc] Nearby 20m: 2 NPC · NearlyHeadlessNick(Ghost), script(T3Student)",
   ]);
   w.clientHandlers["pknpc:state"](p, JSON.stringify({ api: true }));
-  assert.strictEqual(p.chat.length, 5, "ตอบซ้ำโดยไม่ได้ถาม = ไม่พิมพ์");
+  assert.strictEqual(p.chat.length, 6, "ตอบซ้ำโดยไม่ได้ถาม = ไม่พิมพ์");
   w.fire("chatCommand", p, "/npccheck", "NPCcheck");
   w.runTimeouts();
   assert.strictEqual(p.chat[p.chat.length - 1], "[npc] Client: no answer (Portkey_NPC client script not running?)");
@@ -280,7 +281,7 @@ test("แปลงร่าง: หน้าเห็นเฉพาะ Head_Adm
   const w = makeWorld({ heads: ["acc1"], perms: { acc1: [], acc2: ["Portkey_NPC.npcManage"] } }); w.start();
   const h = w.player(1), a = w.player(2);
   const pg = w.pages.morph;
-  assert.strictEqual(pg.script, "/Portkey_NPC/ui/morph-page.js?v=1.2.0");
+  assert.strictEqual(pg.script, "/Portkey_NPC/ui/morph-page.js?v=1.3.0");
   assert.strictEqual(pg.show(h), true); assert.strictEqual(pg.show(a), false);
   assert.strictEqual(pg.state(a), null);
   eq(w.morph(a, "set", { target: 2, id: "EleazarFig" }), { error: "เฉพาะ Head_Admin เท่านั้น" });
@@ -367,7 +368,7 @@ test("/morphcheck: บอกว่าเป็น Head_Admin ไหม · ร่
   const p = w.player(1), q = w.player(2);
   w.morph(p, "set", { target: 1, id: "EleazarFig" });
   w.fire("chatCommand", p, "/morphcheck", "morphcheck");
-  eq(p.chat, ["[npc] Morph v1.2.0 · you are Head_Admin: yes · setTransmog OK · hmp-core OK", "[npc] Your body: EleazarFig · character id 101 · list 1 usable (0 found in game, " + p.chat[1].match(/(\d+) refused/)[1] + " refused)"]);
+  eq(p.chat, ["[npc] Morph v1.3.0 · you are Head_Admin: yes · setTransmog OK · hmp-core OK", "[npc] Your body: EleazarFig · character id 101 · list 1 usable (0 found in game, " + p.chat[1].match(/(\d+) refused/)[1] + " refused)"]);
   w.fire("chatCommand", q, "/morphcheck", "MorphCheck");
   assert.match(q.chat[0], /Head_Admin: no/);
 });
