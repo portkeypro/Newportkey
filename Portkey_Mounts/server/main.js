@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -397,7 +397,7 @@ const PERMS = [["mountsZones", "ตั้งเขตห้ามขี่พา
 const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 // v1.4.0 แท็บ 🏁 สนามแข่ง: สิทธิ์ของ Portkey_BroomRace เอง
 const RACE = "Portkey_BroomRace";
-const raceOn = () => { try { return !!Exports.get(RACE); } catch { return false; } };
+const raceOn = () => !!apiOf(RACE);
 const raceCan = (p) => { try { return raceOn() && !!(host() && host().can(p, `${RACE}.raceManage`)); } catch { return false; } };
 const pageSees = (p) => anyPerm(p) || raceCan(p);
 const err = (e) => ({ error: e });
