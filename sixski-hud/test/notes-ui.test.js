@@ -24,6 +24,14 @@ srv.listen(0, async () => {
   await shows("queue ธงคิว", { res: "Portkey_Dormitory", ev: "h:queue", d: { pos: 3, size: 8 } }, /คิวคัดสรรบ้าน/, 800);
   await shows("html ข้อความมีโค้ดหน้าเว็บ ไม่ถูกรัน", { res: "Portkey_Shop", text: "<img src=x onerror=window.bad=1>ทดสอบ", ok: true }, /ทดสอบ/);
   ok("ไม่มีโค้ดแปลกปลอมทำงาน", !(await p.evaluate(() => window.bad)));
+  const cnt = () => p.evaluate(() => { const e = document.getElementById("cnt"), r = e.getBoundingClientRect(); return { t: e.innerText.replace(/\s+/g, " ").trim(), see: !e.hidden && [e, ...e.children].every((x) => getComputedStyle(x).visibility === "visible"), mid: Math.abs(r.left + r.width / 2 - innerWidth / 2) < 2, top: r.top / innerHeight, hot: e.classList.contains("hot"), color: getComputedStyle(e).color }; });
+  const count = (d) => note({ res: "Portkey_Status", ev: "st:count", d });
+  await shows("count นับถอยหลังรีเซิร์ฟ", { res: "Portkey_Status", ev: "st:count", d: { sec: 10 } }, /เซิร์ฟจะรีใน\s*10\s*กรุณาออกจากเกม/);
+  let c = await cnt(); ok("นับถอยหลังอยู่กลางบนจอ", c.see && c.mid && c.top < 0.1 && !c.hot, c); await wait(1000); c = await cnt(); ok("ตัวเลขเดิน", / 9 /.test(c.t), c.t);
+  await note({ res: "sixski-admin", ev: "announce", d: { text: "ประกาศ" } }); await em("n:busy", { on: true }); await em("n:state", { hidden: true, down: 30 }); await wait(200); c = await cnt(); ok("เปิดเมนู กด H หรือหมดสติก็ยังเห็น", c.see, c); ok("ประกาศไม่ทับ", await p.evaluate(() => getComputedStyle(document.getElementById("ban")).visibility === "hidden"));
+  await em("n:stop", { res: "Portkey_Status" }); ok("Portkey_Status หยุด = เก็บป้าย", !(await cnt()).see);
+  const tone = (await cnt()).color; await fresh(); await em("n:dark", { on: true }); await count({ sec: 2, stop: true }); await wait(100); c = await cnt(); ok("ปิดเซิร์ฟ โหมดมืด 3 วินาทีสุดท้ายแดง", /เซิร์ฟจะปิดใน 2/.test(c.t) && c.hot && c.color !== tone, c); if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, "note-count-dark.png") });
+  await wait(2100); ok("ครบแล้วบอกว่ากำลังปิด", /เซิร์ฟกำลังปิด 0/.test((await cnt()).t)); await count({}); ok("ค่าว่างไม่ขึ้นป้าย", !(await cnt()).see);
   await fresh(); await note({ res: "a", text: "ซ้ำ", ok: true }); await wait(300); await note({ res: "a", text: "ซ้ำ", ok: true }); await wait(400); ok("ข้อความซ้ำรวมเป็น x2", /x2/.test(await text()), await text());
   await fresh(); for (let i = 1; i <= 12; i++) await note({ res: "a", text: `ข้อความที่ ${i}`, ok: true });
   await wait(700); const n = await p.evaluate(() => [...document.querySelectorAll("#list > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && (r.bottom > innerHeight + 1 || r.right > innerWidth); }).length); ok("มาพร้อมกัน 12 ใบ ไม่ล้นจอ", n === 0, n);

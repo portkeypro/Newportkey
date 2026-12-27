@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Status v1.4.1: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
+// Portkey_Status v1.5.0: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
 // แค่แสดงผลและส่งปุ่มที่กด · สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง · URL เต็มของ Webhook ไม่ถูกส่งมาที่นี่
 // =====================================================================
 (() => {
@@ -44,7 +44,7 @@
     else if (a === "name") SX.askText("ชื่อที่โชว์ใน Discord", "", "ชื่อเซิร์ฟ", (v) => act("name", { name: v }), { value: X.name, max: 60 });
     else if (a === "times") SX.askText("เวลารีเซิร์ฟ", "เวลาไทย คั่นด้วยจุลภาค · เว้นว่าง = ไม่แสดงและไม่เตือน", "06:00, 18:00", (v) => act("times", { times: v }), { value: X.times });
     else if (a === "toggle") act("toggle", { key: el.dataset.key, on: !X[el.dataset.key] });
-    else if (a === "now") SX.askText("รีเซิร์ฟเลย?", `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · มีข้อความเตือนในแชทก่อน 30 วินาที`, null, () => act("now", {}), { ok: "รีเซิร์ฟ", danger: true });
+    else if (a === "now") SX.askText("รีเซิร์ฟเลย?", `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · นับถอยหลังบนจอให้เห็นก่อน 10 วินาที`, null, () => act("now", {}), { ok: "รีเซิร์ฟ", danger: true });
     else if (a === "test") act("test", {});
     else if (a === "restart") act("restart", { on: !X.restarting });
     else return false;

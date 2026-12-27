@@ -171,6 +171,12 @@
     B.querySelector("b").textContent = `เตรียมแข่ง ${C.strip(d.track)}`; B.querySelector("p").textContent = `ผู้แข่ง ${(d.names || []).join(", ")}`; B.querySelector("small").textContent = d.first ? "กด F อีกครั้งเพื่อเริ่มเลย" : "";
     loop("lob", () => { const l = left(end); B.querySelector("span").textContent = l || "ไป!"; B.querySelector("small").hidden = !l || !d.first; if (!l && !T.lob0) T.lob0 = setTimeout(() => { T.lob0 = 0; if (Date.now() >= end) hide("lob"); }, 1500); }, 200);
   }
+  // นับถอยหลังก่อนรี / ปิดเซิร์ฟ (Portkey_Status) · ครบแล้วเซิร์ฟไม่ปิดจริงใน 20 วินาที = เก็บป้าย
+  function count(d) {
+    const sec = Math.min(60, Number(d && d.sec) || 0); if (!(sec > 0)) return hide("cnt");
+    const B = $("cnt"), end = Date.now() + sec * 1000, what = d.stop ? "ปิด" : "รี";
+    loop("cnt", () => { const l = left(end); if (Date.now() > end + 20000) return hide("cnt"); B.querySelector("b").textContent = l ? `เซิร์ฟจะ${what}ใน` : `เซิร์ฟกำลัง${what}`; B.querySelector("span").textContent = l; B.classList.toggle("hot", l <= 3); }, 100);
+  }
   function result(d) {
     if (!d || d.off || !allow("result")) return hide("rac");
     hide("lob"); const B = $("rac"); B.replaceChildren();
@@ -249,7 +255,7 @@
     // ฟาร์ม
     "labels:got": (d) => { if (d.bad) text({ res: "Portkey_Farm", text: d.bad, ok: false }); many((d.items || []).slice(0, 12).map((it) => gain(it))); }, "labels:toast": (d, r) => text({ res: r, text: d.msg, ok: d.ok }), "labels:steal": (d) => show("steal", { "ข้อความ": C.strip(d.msg) }),
     // คัดสรรบ้าน · ไมค์ · แข่งไม้กวาด
-    "h:queue": queue, "m:toast": mic, "br:lobby": lobby, "br:result": result, "br:ring": ring,
+    "h:queue": queue, "m:toast": mic, "st:count": count, "br:lobby": lobby, "br:result": result, "br:ring": ring,
     "br:soon": (d) => show("racesoon", { "คน": d.name, "สนาม": C.strip(d.track) }), "br:record": (d) => show("record", { "คน": d.name, "เวลา": d.time, "สนาม": C.strip(d.track) }),
   };
   on("n:note", (p) => { if (!p || typeof p !== "object") return; if (p.ev) { const f = EV[p.ev]; if (f) f(p.d || (p.ev === "hud:status" ? null : {}), String(p.res || "")); return; } text(p); });
@@ -262,7 +268,7 @@
   on("n:busy", (d) => S.classList.toggle("busy", !!(d && d.on)));
   on("n:state", (d) => { S.classList.toggle("off", !!(d && d.hidden)); down(Number(d && d.down) || 0); });
   // ระบบหนึ่งหยุดทำงาน: เก็บป้ายที่ค้างของระบบนั้น
-  const HELD = { Portkey_Treasure: () => { hunt = null; tapeDrop("clue"); carry(null); poison(0); }, Portkey_Dormitory: () => { wasQueued = false; queue({ off: true }); }, "sixski-dungeon": () => { lastDgn = null; dungeon(null); S.classList.remove("xp"); }, Portkey_BroomRace: () => { lobby(null); result(null); }, Portkey_Bag: () => hand(null), Portkey_Shop: () => panel(null), Portkey_Emote: () => panel(null), Portkey_Fishing: () => { hide("bit"); EV["fish:near"]({}); } };
+  const HELD = { Portkey_Treasure: () => { hunt = null; tapeDrop("clue"); carry(null); poison(0); }, Portkey_Dormitory: () => { wasQueued = false; queue({ off: true }); }, "sixski-dungeon": () => { lastDgn = null; dungeon(null); S.classList.remove("xp"); }, Portkey_BroomRace: () => { lobby(null); result(null); }, Portkey_Status: () => count(null), Portkey_Bag: () => hand(null), Portkey_Shop: () => panel(null), Portkey_Emote: () => panel(null), Portkey_Fishing: () => { hide("bit"); EV["fish:near"]({}); } };
   on("n:stop", (d) => { const f = d && HELD[d.res]; if (f) f(); });
   window.__notes = { show, text, card, classify: (p) => C.classify(rules, p) };
   send("n:ready");
