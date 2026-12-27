@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.10.0";
+const VERSION = "1.10.1";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -471,6 +471,12 @@ function aggroRelease(p) { for (const [, e] of live) if (e.tgt === p.id) goHome(
 // v1.10.0 ❤️ หลอดเลือดบนหัวมอน: ส่งมอนใกล้ตัว (สูงสุด 12) ให้เครื่องผู้เล่นวาดเอง ทุก 0.25 วิ
 // ---------------------------------------------------------------------
 const MOB_MAX = 12;
+// v1.10.1 เกมจบชีวิตมอนเองตอนเลือดเหลือ 12% ของเต็ม → นับ 12% นั้นเป็นศูนย์ หลอดจึงหมดพอดีตอนตาย
+const KILL_AT = 0.12;
+function shownHp(h, m, k) {
+  const floor = m * KILL_AT, full = m - floor;
+  return { h: Math.max(0, Math.min(Math.round(full * k), Math.round((h - floor) * k))), m: Math.max(1, Math.round(full * k)) };
+}
 const MOB_H = [[/^Spider|Named_Spider|Quest_ACS/, 140], [/Troll/, 430], [/Inferius/, 220], [/Wolf/, 150], [/Dugbog/, 130], [/^Goblin/, 170], [/^DW_/, 220], [/^TombProtector/, 260], [/^Dragon_|Ranrak/, 650], [/^TrainingDummy/, 210], [/Tentacula|Flitterbloom/, 190]];
 const mobHeight = (e) => { const h = (MOB_H.find(([re]) => re.test(e.enemy)) || [null, 220])[1]; return Math.round(h * (e.scale || 1)); };
 function mobName(e, d) {
@@ -491,8 +497,9 @@ function mobsFor(p) {
     const dd = dist3(pos, at); if (dd > R) continue;
     let h = 0, m = 0; try { h = Number(e.npc.health) || 0; m = Number(e.npc.maxHealth) || 0; } catch { /* ยังไม่โหลด */ }
     if (m <= 0) continue;
-    const k = e.hpMult || 1;
-    out.push({ dd, v: { id, x: Math.round(pos.x), y: Math.round(pos.y), z: Math.round(pos.z + mobHeight(e) + num(S.zCm, -500, 500, 0)), h: Math.max(0, Math.round(h * k)), m: Math.round(m * k), n: mobName(e, d), b: e.slot === "boss" ? 1 : 0 } });
+    try { if (e.npc.alive === false) continue; } catch { /* ไม่มี */ }
+    const hv = shownHp(h, m, e.hpMult || 1);
+    out.push({ dd, v: { id, x: Math.round(pos.x), y: Math.round(pos.y), z: Math.round(pos.z + mobHeight(e) + num(S.zCm, -500, 500, 0)), h: hv.h, m: hv.m, n: mobName(e, d), b: e.slot === "boss" ? 1 : 0 } });
   }
   return out.sort((a, b) => a.dd - b.dd).slice(0, MOB_MAX).map((x) => x.v);
 }
@@ -554,7 +561,7 @@ function statusFor(d) {
   if (d.boss) {
     const b = mine.find((e) => e.slot === "boss"), sl = slotOf(d, "boss");
     let hp = null;
-    if (b) { try { const h = Number(b.npc.health), m = Number(b.npc.maxHealth); if (m > 0) hp = Math.max(0, Math.min(100, Math.round((h / m) * 100))); } catch { /* ไม่มี */ } }
+    if (b) { try { const h = Number(b.npc.health), m = Number(b.npc.maxHealth); if (m > 0) { const v = shownHp(h, m, 1); hp = Math.max(0, Math.min(100, Math.round((v.h / v.m) * 100))); } } catch { /* ไม่มี */ } }
     boss = { name: d.boss.name || d.boss.enemy, alive: !!b, hp, nextIn: b ? 0 : Math.max(0, Math.ceil((sl.next - Date.now()) / 1000)) };
   }
   return { id: d.id, name: d.name, icon: d.icon || "⚔️", alive, total, boss, minLv: d.minLevel || 0 };
