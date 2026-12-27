@@ -43,6 +43,9 @@ const UI = path.join(__dirname, "..", "ui"), IMG = "file://" + path.join(UI, "im
   await fire("pick:data", { ...base, id: "pt3", seeds: [], ferts: [] }); ok("ไม่มีเมล็ดและปุ๋ย", /ยังไม่มีเมล็ดให้ปลูก/.test(await page.textContent("#det")) && /ไม่มีเมล็ดในกระเป๋า/.test(await page.textContent("#seedPg")) && /ไม่มีปุ๋ยในกระเป๋า/.test(await page.textContent("#fertPg")));
   await page.keyboard.press("Escape"); ok("Esc ปิด", (await sent("pick:close")).length === 1);
   ok("แผ่นไม่ล้นจอ", await page.$eval("#w", (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }));
+  await fire("pick:data", { ...base, id: "ptTH" });
+  await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "/", code: "Digit2", bubbles: true })));
+  ok("v3.7.1 แป้นไทย กดปุ่มเลข 2 = เลือกเมล็ดช่อง 2", await page.$eval('[data-seed="s2"]', (e) => e.classList.contains("on")));
   ok("ไม่มี error ในหน้า", !errs.length, errs);
   await b.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })();

@@ -367,14 +367,15 @@
   // v1.5.0 วงแสงตามเมาส์เอง ไม่ต้องกดค้าง (ขยับเมาส์ตรงไหนของจอก็ได้) · กด A / D ก็ได้
   addEventListener("pointermove", (e) => { if (G) zoneAt(e); });
   addEventListener("pointerup", () => { dragging = false; track.classList.remove("drag"); });
+  const keyOf = (e) => (/^Key[A-Z]$/.test(e.code || "") ? e.code.slice(3) : String(e.key || "")).toLowerCase();   // ตัวอักษรอ่านจากตำแหน่งปุ่ม แป้นไทยก็กดได้
   addEventListener("keydown", (e) => {
     if (!G) return;
-    const k = e.key.toLowerCase();
+    const k = keyOf(e);
     if (k === "escape" || k === "x") { e.preventDefault(); finish(false); return; }
     if (k === "arrowleft" || k === "a") { keys.l = true; e.preventDefault(); }
     if (k === "arrowright" || k === "d") { keys.r = true; e.preventDefault(); }
   });
-  addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if (k === "arrowleft" || k === "a") keys.l = false; if (k === "arrowright" || k === "d") keys.r = false; });
+  addEventListener("keyup", (e) => { const k = keyOf(e); if (k === "arrowleft" || k === "a") keys.l = false; if (k === "arrowright" || k === "d") keys.r = false; });
   // (เสียง น้ำ เลือกเหยื่อ อยู่ท้ายสคริปต์)
   // ---------------- v1.4.0 ร้านเหยื่อ / ร้านรับซื้อปลา ----------------
   let SH = null, shTab = "bait", shNear = null;
@@ -424,7 +425,7 @@
     if (a === "sell") return send("fish:shopAct", { op: "sell", itemId: b.dataset.i, n: Number(b.dataset.n) || 1 });
     if (a === "sellAll") return send("fish:shopAct", { op: "sellAll" });
   });
-  addEventListener("keydown", (e) => { if (SH && !G && e.key && (e.key.toLowerCase() === "escape" || e.key.toLowerCase() === "e")) { e.preventDefault(); closeShopUi(true); } });
+  addEventListener("keydown", (e) => { if (SH && !G && (keyOf(e) === "escape" || keyOf(e) === "e")) { e.preventDefault(); closeShopUi(true); } });
   // ---------------- ปลาเด้งบนหน้าจอ ----------------
   let lt = null;
   // ---------------- เสียงตอนได้ปลา (สร้างเสียงเอง ไม่ต้องมีไฟล์) ----------------

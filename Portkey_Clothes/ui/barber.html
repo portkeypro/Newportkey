@@ -131,7 +131,7 @@
   });
   document.addEventListener("wheel", (e) => { if (e.target.closest(".panel")) return; adj.zoom = Math.max(-60, Math.min(200, adj.zoom + (e.deltaY > 0 ? 15 : -15))); pushCam(); }, { passive: true });
   document.addEventListener("keydown", (e) => {
-    const k = e.key.toLowerCase();
+    const k = PK.keyOf(e);
     if (e.key === "Escape") { e.preventDefault(); PK.send("pk:close", null); return; }
     if (k === "w") { adj.up = Math.min(60, adj.up + 4); pushCam(); }
     if (k === "s") { adj.up = Math.max(-60, adj.up - 4); pushCam(); }
@@ -141,7 +141,7 @@
   });
   let spinDir = 0;
   function setSpin(d) { if (d !== spinDir) { spinDir = d; PK.send("pk:spin", { dir: d }); } }
-  document.addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if ((k === "a" && spinDir < 0) || (k === "d" && spinDir > 0)) setSpin(0); });
+  document.addEventListener("keyup", (e) => { const k = PK.keyOf(e); if ((k === "a" && spinDir < 0) || (k === "d" && spinDir > 0)) setSpin(0); });
   window.addEventListener("blur", () => setSpin(0));
   document.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("resize", pushCam);

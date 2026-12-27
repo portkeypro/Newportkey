@@ -133,7 +133,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter") return plant();
   if (e.key === "ArrowLeft") return turn("seed", -1);
   if (e.key === "ArrowRight") return turn("seed", 1);
-  const n = Number(e.key);
+  const n = Number((/^Digit(\d)$/.exec(e.code || "") || [])[1] || e.key);   // เลขอ่านจากตำแหน่งปุ่ม แป้นไทยก็กดได้
   if (n >= 1 && n <= 8) { const s = (data.seeds || [])[seedPage * SEED_PAGE + n - 1]; if (s) pickSeed(s.key); }
 });
 // ขนาด/ฝั่งที่แอดมินตั้ง · ย่อทั้งแผ่นให้สูงพอดีจอ

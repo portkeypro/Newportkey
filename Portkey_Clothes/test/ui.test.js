@@ -192,6 +192,15 @@ W.bag.run("acct")(p).money = 1000;
     if (process.argv[4]) await s3.page.screenshot({ path: process.argv[4] });
     await s3.page.close();
   }
+  // v1.9.1 แป้นไทย: ฟ = ปุ่ม A · ก = ปุ่ม D
+  for (const [f, ev] of [["wardrobe.html", [["pk:boot", { wheelKey: "f4", camera: true }], ["pk:data", shopData]]], ["barber.html", []]]) {
+    const { page, sent } = await open(f, ev);
+    const key = (t, k, c) => page.evaluate(([t, k, c]) => document.body.dispatchEvent(new KeyboardEvent(t, { key: k, code: c, bubbles: true })), [t, k, c]);
+    for (const [k, c] of [["ฟ", "KeyA"], ["ก", "KeyD"]]) { await key("keydown", k, c); await key("keyup", k, c); }
+    const dirs = (await sent()).filter((x) => x[0] === "pk:spin").map((x) => x[1].dir);
+    ok(`${f}: Thai keyboard A / D turn and stop`, JSON.stringify(dirs) === "[-1,0,1,0]", JSON.stringify(dirs));
+    await page.close();
+  }
   for (const f of fs.readdirSync(UI).filter((x) => x.endsWith(".html"))) {
     const html = fs.readFileSync(path.join(UI, f), "utf8");
     let bad = "";
