@@ -203,6 +203,13 @@ const DATA = { station: { id: "st1", name: "Lab" }, max: 2, pos: null,
     await emit("pot:tags", { list: [] });
     assert.strictEqual(await page.$$eval(".ptag", (e) => e.length), 0);
   });
+  await check("v1.18.1 Thai keyboard: F key brews", async () => {
+    await emit("pot:ui", { ...DATA, brews: [] }); await page.waitForTimeout(300);
+    await page.click('.card[data-r="focus"]');
+    const n = (await sent()).filter((s) => s[0] === "pot:brew").length;
+    await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ด", code: "KeyF", bubbles: true, cancelable: true })));
+    assert.strictEqual((await sent()).filter((s) => s[0] === "pot:brew").length, n + 1);
+  });
   await check("no page errors", async () => { assert.deepStrictEqual(errors, []); });
   await browser.close();
   console.log(fail ? `\n${fail} failed` : "\nall passed");

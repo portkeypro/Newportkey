@@ -88,5 +88,7 @@ const PK = (() => {
     const img = e.target;
     if (img && img.tagName === "IMG" && img.dataset && img.dataset.web) webOk[img.dataset.web] = img.src;
   }, true);
-  return { send, on, esc, keyToCode, keyLabel, toast, camera, webPic, onWebFail: (fn) => webFail.push(fn), ready: () => send("pk:ready", null) };
+  // ปุ่มที่กด: ตัวอักษรอ่านจากตำแหน่งปุ่ม แป้นไทยก็กดได้
+  const keyOf = (e) => (/^Key[A-Z]$/.test(e.code || "") ? e.code.slice(3) : String(e.key || "")).toLowerCase();
+  return { send, on, esc, keyOf, keyToCode, keyLabel, toast, camera, webPic, onWebFail: (fn) => webFail.push(fn), ready: () => send("pk:ready", null) };
 })();

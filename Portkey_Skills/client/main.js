@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.16.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.17.0
+// - v1.17.0 แป้นพิมพ์ไทยก็กด 1-4 ร่ายคาถาได้
 // - v1.14.0 สลับชุดคาถาด้วยลูกกลิ้งเมาส์อย่างเดียว (ปิดปุ่ม F1-F4 และ 5-8 ของเกม)
 // - v1.12.0 เปิด/ปิดสมุดคาถาด้วยปุ่ม I (เดิม T) · T เหลือแค่แชท
 // - v1.11.0 ช่องคาถาโล่งจนกว่าผู้เล่นจะวางเอง · ที่วางไว้เซิร์ฟจำให้ (เข้าเกม / เกิดใหม่ได้คืน)
@@ -191,7 +192,7 @@
       retry = setInterval(() => { if (++n > 40) { clearInterval(retry); retry = null; return; } let l = null; try { l = gameTalents(); } catch { l = null; } if (l) { clearInterval(retry); retry = null; applyNow(false); } }, 3000);
     }
     rep.bar = policy.bar === false ? "off" : barStatus || "starting";
-    rep.setKeys = holdSetKeys(); rep.book = bookStatus; rep.repaired = repaired; rep.slotData = hasSlotData();
+    rep.setKeys = holdSetKeys(); syncCast(); rep.castKeys = castStatus(); rep.book = bookStatus; rep.repaired = repaired; rep.slotData = hasSlotData();
     toServer("pkskills:report", rep);
   }
 
@@ -432,6 +433,30 @@
   const onEsc = safe("key esc", () => { if (book) bookClose(); else showChat(); });
   const bindKey = (k, fn) => { try { Key.bind(k, "down", fn); return true; } catch { try { Key.bind(k, fn); return true; } catch (e) { warn(`bind ${k}`, e); return false; } } };
   if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey(BOOK_KEY, onBook); bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
+
+  // v1.17.0 แป้นพิมพ์ไทย: เกมไม่รู้จักแถวเลข กด 1-4 แล้วไม่ร่าย › ระบบนี้ร่ายช่องนั้นให้แทน
+  // เฉพาะตอนแป้นไม่ใช่ตัวอังกฤษ (กันเกมไม่ให้เห็นปุ่ม จะได้ไม่ร่ายซ้ำ) · แป้นอังกฤษ = ปุ่มของเกมตามเดิม
+  const CAST_KEYS = ["1", "2", "3", "4"];
+  const canCastKeys = typeof Spells !== "undefined" && has(Spells, "cast") && typeof Key !== "undefined" && Key && has(Key, "getLabel") && has(Key, "bind") && typeof Game !== "undefined" && has(Game, "setKeySwallowed");
+  let castOn = false, castErr = "", castLast = "";
+  const otherLayout = () => { try { return /[^\u0000-\u024f]/.test(String(Key.getLabel("f") || "")); } catch (e) { castErr = String(e && e.message ? e.message : e); return false; } };
+  function syncCast() {
+    if (!canCastKeys) return;
+    const v = otherLayout(); if (v === castOn) return;
+    castOn = v;
+    for (const k of CAST_KEYS) { try { Game.setKeySwallowed(k, v); } catch (e) { castErr = String(e && e.message ? e.message : e); warn(`swallow ${k}`, e); } }
+  }
+  function castStatus() {
+    if (!canCastKeys) return "not supported";
+    return `${castOn ? "other language (server casts)" : "English (game casts)"}${castErr ? ` error ${castErr}` : ""}${castLast ? ` last ${castLast}` : ""}`;
+  }
+  const onCastKey = (i) => safe(`key ${i + 1}`, () => {
+    const was = castOn; syncCast();
+    if (!was && !castOn) return;                                   // แป้นอังกฤษ: เกมร่ายเอง
+    try { if (Key.isDown("ctrl")) return; } catch { /* ไม่มี */ }   // Ctrl+1-5 = ช่องลัดกระเป๋า
+    const r = Spells.cast(i); castLast = `${i + 1}: ${r && r.accepted ? "ok" : (r && r.reason) || "refused"}`;
+  });
+  if (canCastKeys) { CAST_KEYS.forEach((k, i) => bindKey(k, onCastKey(i))); syncCast(); setInterval(safe("cast keys", syncCast), 1000); }
 
   try { Events.emit("portkey:chatWho"); } catch (e) { warn("chatWho", e); }
   toServer("pkskills:hello");

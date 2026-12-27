@@ -94,7 +94,7 @@
   window.addEventListener("keydown", (e) => {
     if (!shrink) return;
     const mk = String((X && X.menuKey) || "home").toLowerCase();
-    if (e.key === "Escape" || e.key === "Home" || String(e.key || "").toLowerCase() === mk) { e.preventDefault(); e.stopImmediatePropagation(); shrinkEnd(true); }
+    if (e.key === "Escape" || e.key === "Home" || String(e.key || "").toLowerCase() === mk || e.code === `Key${mk.toUpperCase()}`) { e.preventDefault(); e.stopImmediatePropagation(); shrinkEnd(true); }
   }, true);
   document.addEventListener("click", (e) => {
     const b = shrink && e.target.closest && e.target.closest("[data-pkf-shrink]");

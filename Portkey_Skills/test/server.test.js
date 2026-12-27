@@ -380,7 +380,7 @@ test("/skillids: โชว์ชื่อคาถาและ Talent ของ�
   assert.ok(p.chat.some((l) => /slots cleared 2 · filled 1/.test(l)));
   for (const [setKeys, re] of [["ok", /5-8: blocked \(wheel only\)/], ["not supported", /5-8: NOT BLOCKED \(not supported\)/]]) {
     p.chat.length = 0; w.clientHandlers["pkskills:report"](p, JSON.stringify({ policy: true, setKeys }));
-    w.fire("chatCommand", p, "/skillcheck", "skillcheck"); assert.ok(p.chat.some((l) => re.test(l)), setKeys);
+    w.fire("chatCommand", p, "/skillcheck", "skillcheck"); assert.ok(p.chat.some((l) => re.test(l)), setKeys); assert.ok(p.chat.some((l) => /keyboard 1-4: \?/.test(l)));
   }
 });
 

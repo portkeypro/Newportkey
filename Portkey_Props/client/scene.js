@@ -754,7 +754,9 @@ function onKey(d) {
       if (tf.axis === a && tf.excl === shift) { tf.axis = null; tf.excl = false; } else { tf.axis = a; tf.excl = shift && tf.mode !== "R"; }
       tf.accBase = 0; tf.acc = 0; tf.m0 = { ...sc.mouse }; tfUpdate(); return;
     }
-    if (/^[0-9]$/.test(key) || key === "." || key === "-") { tf.typed += key; tfUpdate(); return; }
+    // เลข จุด ลบ อ่านจากตำแหน่งปุ่มก่อน แป้นไทยก็พิมพ์ได้
+    const dg = /^Digit(\d)$/.exec(code), ch = dg && !shift ? dg[1] : { Period: ".", Minus: "-", NumpadDecimal: ".", NumpadSubtract: "-" }[code] || key;
+    if (/^[0-9]$/.test(ch) || ch === "." || ch === "-") { tf.typed += ch; tfUpdate(); return; }
     if (code === "Backspace") { tf.typed = tf.typed.slice(0, -1); tfUpdate(); return; }
     if (code === "KeyG" || code === "KeyR" || code === "KeyS") { const mode = code.slice(3); if (mode !== tf.mode) { tfCancel(); tfBegin(mode); } return; }
     if (code === "ShiftLeft" || code === "ShiftRight" || code === "ControlLeft" || code === "ControlRight") { tfUpdate(); return; }

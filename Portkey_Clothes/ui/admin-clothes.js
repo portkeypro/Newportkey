@@ -142,7 +142,8 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     const k = e.key, c = GCOLS(), stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     const mv = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: c, ArrowUp: -c }[k];
     if (mv) { stop(); gpGo(gp.i < 0 ? 0 : gp.i + mv); return; }
-    if (k === "q" || k === "Q" || k === "e" || k === "E") { stop(); act("fitView", { turn: /q/i.test(k) ? -45 : 45 }); return; }
+    const l = /^Key[A-Z]$/.test(e.code || "") ? e.code.slice(3).toLowerCase() : String(k || "").toLowerCase();   // ตำแหน่งปุ่ม แป้นไทยก็กดได้
+    if (l === "q" || l === "e") { stop(); act("fitView", { turn: l === "q" ? -45 : 45 }); return; }
     if (k === "Enter") { stop(); gpPick(); return; }
     if (k === "Delete") { stop(); gpHide(); return; }
     if (k === "Escape") { stop(); gpClose(); }

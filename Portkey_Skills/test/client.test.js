@@ -30,6 +30,7 @@ function makeClient(opts = {}) {
     setLoadoutSlot: (slot, name, i) => { slotCalls.push([slot, name, i]); loadouts[i][slot] = name; return true; },
   } : {};
   const Spells = opts.noSpells ? {} : { ...slotApi, ...(opts.noSetKeys ? {} : { setLoadoutKeysEnabled: (v) => { hold.setKeys = v; } }), setLoadoutWheelEnabled: (v) => { hold.wheel = v; }, setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
+  const casts = []; if (opts.kb && !opts.noSpells) Spells.cast = (i) => { casts.push(i); return { accepted: true, slot: i, spellName: "Accio", reason: null }; };
   const views = [], hud = { spell: true, calls: [] };
   const Web = opts.noWeb ? undefined : {
     createView: (url, o) => { const v = { id: views.length + 1, url, o, on: {}, emits: [], dead: false }; views.push(v); return v.id; },
@@ -41,7 +42,7 @@ function makeClient(opts = {}) {
   const keys = {}, chat = { visible: true, open: false, closes: 0 }, timers = [];
   const ctx = {
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].dead = true; },
-    Key: { bind: (k, st, fn) => { keys[k] = fn; return true; } },
+    Key: { bind: (k, st, fn) => { keys[k] = fn; return true; }, ...(opts.kb ? { getLabel: (k) => (opts.kb.th ? { f: "ด" }[k] || "ๅ" : k.toUpperCase()), isDown: (k) => k === "ctrl" && !!opts.kb.ctrl } : {}) },
     Chat: { setUIVisible: (v) => { chat.visible = v; }, isOpen: () => chat.open, close: () => { chat.open = false; chat.closes++; } },
     JSON, Math, Number, String, Object, Array, Set, Map, Error,
     console: { warn: () => {}, log: () => {} },
@@ -57,7 +58,7 @@ function makeClient(opts = {}) {
   const reports = () => sent.filter(([e]) => e === "pkskills:report").map(([, d]) => d);
   const tick = (ms) => intervals.filter((i) => i.ms === ms && !i.dead).forEach((i) => i.fn());
   const runTimers = (ms) => timers.filter((t) => !t.dead && (ms == null || t.ms === ms)).forEach((t) => { t.dead = true; t.fn(); });
-  return { hold, uiEv, opts, views, hud, intervals, handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
+  return { casts, hold, uiEv, opts, views, hud, intervals, handlers, sent, tree, apply, reports, policyCalls, tick, notes, loadouts, slotCalls, keys, chat, runTimers };
 }
 const T = (key, en, own, id = null) => ({ key, en, own, id });
 
@@ -392,6 +393,19 @@ test("v1.14.0 ปิดปุ่มสลับชุดคาถา ไม่�
   assert.strictEqual(c.hold.setKeys, false); assert.strictEqual(c.hold.wheel, undefined); assert.strictEqual(c.reports().pop().setKeys, "ok");
   const o = makeClient({ noSetKeys: true, loadouts: [[null, null, null, null]] }); o.apply({ ...P0, bar: false });
   assert.strictEqual(o.reports().pop().setKeys, "not supported"); assert.strictEqual(o.policyCalls.length, 1);
+});
+
+test("v1.17.0 แป้นไทย: กด 1-4 ระบบร่ายให้ครั้งเดียว · แป้นอังกฤษปล่อยเกมร่ายเอง · Ctrl ไม่ร่าย", () => {
+  const kb = { th: false }, c = makeClient({ kb, loadouts: [[null, null, null, null]] }); c.apply({ ...P0, bar: false });
+  c.keys["1"](); assert.deepStrictEqual(c.casts, []); assert.strictEqual(c.hold["1"], undefined); assert.match(c.reports().pop().castKeys, /^English/);
+  kb.th = true; c.tick(1000); for (const k of ["1", "2", "3", "4"]) { assert.strictEqual(c.hold[k], true); c.keys[k](); }
+  assert.deepStrictEqual(c.casts, [0, 1, 2, 3]);
+  kb.ctrl = true; c.keys["1"](); assert.strictEqual(c.casts.length, 4); kb.ctrl = false;
+  c.apply({ ...P0, bar: false }); assert.match(c.reports().pop().castKeys, /^other language .* last 4: ok/);
+  kb.th = false; c.keys["2"](); assert.deepStrictEqual(c.casts.slice(4), [1]); assert.strictEqual(c.hold["2"], false);   // เพิ่งสลับกลับ เกมยังไม่เห็นปุ่มนี้
+  c.keys["2"](); assert.strictEqual(c.casts.length, 5);
+  kb.th = true; c.keys["3"](); assert.deepStrictEqual(c.casts.slice(5), [2]);   // เพิ่งสลับเป็นไทย ยังไม่ถึงรอบเช็ก
+  const o = makeClient({ loadouts: [[null, null, null, null]] }); o.apply({ ...P0, bar: false }); assert.strictEqual(o.reports().pop().castKeys, "not supported"); assert.strictEqual(o.keys["1"], undefined);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

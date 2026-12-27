@@ -83,7 +83,7 @@
     if (inPanel && (t.tagName === "SELECT" || t.type === "range") && (e.key === "ArrowUp" || e.key === "ArrowDown")) return;
     if (inPanel && t.type === "range" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
     const op = { ArrowLeft: "prev", ArrowRight: "next", ArrowUp: "search", Escape: "stop" }[e.key]
-      || (e.key === "Home" || (X && String(X.menuKey || "").toLowerCase() === String(e.key || "").toLowerCase()) ? "stop" : "");
+      || (e.key === "Home" || (X && (String(X.menuKey || "").toLowerCase() === String(e.key || "").toLowerCase() || e.code === `Key${String(X.menuKey || "").toUpperCase()}`)) ? "stop" : "");
     e.preventDefault(); e.stopImmediatePropagation();
     if (op) shrinkOp(op);
   }, true);

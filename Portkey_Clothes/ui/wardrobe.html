@@ -205,11 +205,11 @@
   const setSpin = (d) => { if (d !== spinDir) { spinDir = d; PK.send("pk:spin", { dir: d }); } };
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT") return;
-    const k = e.key.toLowerCase();
+    const k = PK.keyOf(e);
     if (k === "a") setSpin(-1);
     if (k === "d") setSpin(1);
   });
-  document.addEventListener("keyup", (e) => { const k = e.key.toLowerCase(); if ((k === "a" && spinDir < 0) || (k === "d" && spinDir > 0)) setSpin(0); });
+  document.addEventListener("keyup", (e) => { const k = PK.keyOf(e); if ((k === "a" && spinDir < 0) || (k === "d" && spinDir > 0)) setSpin(0); });
   window.addEventListener("blur", () => setSpin(0));
   PK.ready();
 })();
