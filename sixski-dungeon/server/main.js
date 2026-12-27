@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.10.1";
+const VERSION = "1.10.2";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -113,9 +113,9 @@ const DEFAULT_SETTINGS = {
   // v1.10.0 🎯 มอนเลือกเป้าเอง: ไม่ตีกันเอง · ตีผู้เล่นใกล้สุดในระยะ · หนีพ้นระยะ = กลับจุดเกิด
   aggroOn: true,
   aggroM: 15,             // ผู้เล่นเข้าใกล้มอนไม่เกินนี้ = มอนเข้าตี
-  leashM: 30,             // ผู้เล่นห่างจุดเกิดของมอนเกินนี้ = มอนเลิกตามแล้วกลับ
+  leashM: 50,             // ผู้เล่นห่างจุดเกิดของมอนเกินนี้ = มอนเลิกตามแล้วกลับ
   bossAggroM: 25,
-  bossLeashM: 50,
+  bossLeashM: 80,
   healOnReturn: true,     // กลับถึงจุดเกิด = เลือดเต็ม
   mobTeam: "Goblin",      // ทีมของเกมที่มอนดันเจียนทุกตัวอยู่ด้วยกัน (ไม่ตีกันเอง) · ว่าง = ไม่ตั้ง
   // v1.10.0 ❤️ หลอดเลือดบนหัวมอน
@@ -379,93 +379,99 @@ function spawnOne(d, slot, def, at) {
   return { id };
 }
 // ---------------------------------------------------------------------
-// v1.10.0 🎯 มอนเลือกเป้าเอง
-// - มอนดันเจียนทุกตัวอยู่ทีมเดียวกัน (settings.mobTeam) + ปิดการมองหาเป้าของเกม → ไม่ตีกันเอง
-// - ทุก 0.5 วิ: มอนว่างงาน = บังคับตีผู้เล่นที่ใกล้สุดในระยะไล่ (aggroM)
-// - ผู้เล่นห่างจุดเกิดเกินระยะกลับ (leashM) / ตาย / ออกเกม = เลิกตาม → เปลี่ยนไปตีคนอื่นในระยะ หรือเดินกลับจุดเกิด (เลือดเต็มเมื่อถึง)
+// v1.10.2 🎯 มอนไม่ตีกันเอง + ระยะกลับ (มอนสู้ด้วย AI ของเกมตามปกติ)
+// - 1.10.0 ปิดการมองหาเป้าของเกมแล้วให้เซิร์ฟสั่งเอง → มอนไม่ตี / เดินหนี · 1.10.2 เปิดคืน
+// - มอนดันเจียนทุกตัวอยู่ทีมเดียวกัน (settings.mobTeam) → ไม่ตีกันเอง
+// - ทุก 0.5 วิ: มอนว่าง + มีผู้เล่นในระยะไล่ (aggroM) = ชี้ให้ตีคนที่ใกล้สุด
+// - ผู้เล่นที่มอนตีอยู่ห่างจุดเกิดเกินระยะกลับ (leashM) / มอนไล่ไกลจากจุดเกิดเกิน 1.5 เท่า = เลิกตาม เดินกลับ
+//   (ระหว่างทางปิดการมองหาเป้า) · ถึงแล้วเปิดคืน + เลือดเต็ม · โดนตีระหว่างกลับจากคนในระยะ = หันมาสู้
 // ---------------------------------------------------------------------
-const aggroRanges = (e) => (e.slot === "boss" ? [num(settings.bossAggroM, 1, 200, 25), num(settings.bossLeashM, 5, 500, 50)] : [num(settings.aggroM, 1, 200, 15), num(settings.leashM, 5, 500, 30)]);
+const aggroRanges = (e) => (e.slot === "boss" ? [num(settings.bossAggroM, 1, 200, 25), num(settings.bossLeashM, 5, 500, 80)] : [num(settings.aggroM, 1, 200, 15), num(settings.leashM, 5, 500, 50)]);
 const isDead = (p) => { try { return typeof p.isDead === "function" ? !!p.isDead() : false; } catch { return false; } };
 const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const mStr = (cm) => `${(cm / 100).toFixed(1)} ม.`;
 const TEAM_RE = /^[A-Za-z_]{0,40}$/;
 function npcTry(e, what, fn) { try { return fn(e.npc); } catch (err) { dbg(`${what} #${npcIdOf(e.npc)} ${e.enemy}: ${err && err.message}`); return undefined; } }
+const setPerception = (e, on) => npcTry(e, "perception", (n) => { if ("perceptionEnabled" in n || !on) n.perceptionEnabled = on; });
 function aggroSetup(id, e) {
   const on = settings.aggroOn !== false, team = on && TEAM_RE.test(String(settings.mobTeam || "")) ? String(settings.mobTeam || "") : "";
   npcTry(e, "setTeam", (n) => { if (typeof n.setTeam === "function") n.setTeam(team || null); });
-  npcTry(e, "perception", (n) => { if ("perceptionEnabled" in n || on) n.perceptionEnabled = !on; });
-  if (on) npcTry(e, "home", (n) => { if ("idle" in n) n.idle = "stand"; if ("home" in n) n.home = { ...e.home }; });
-  if (!on && e.tgt) { npcTry(e, "forceTarget", (n) => n.forceTarget(0)); e.tgt = 0; }
-  if (!on) e.back = false;
+  if (e.tgt) { npcTry(e, "forceTarget", (n) => n.forceTarget(0)); e.tgt = 0; }
+  if (e.back) { npcTry(e, "stop", (n) => { if (typeof n.stop === "function") n.stop(); }); e.back = false; }
+  setPerception(e, true);
 }
 const aggroAll = () => { for (const [id, e] of live) aggroSetup(id, e); };
 function setTarget(e, p, why) {
   if (!npcTry(e, "forceTarget", (n) => { if (typeof n.forceTarget !== "function") return false; n.forceTarget(p.id); return true; })) return false;
   if (e.tgt !== p.id) dbg(`aggro #${npcIdOf(e.npc)} ${e.enemy} → ${nameOf(p)} (${why})`);
-  e.tgt = p.id; e.tgtAt = Date.now(); e.back = false;
+  e.tgt = p.id; e.tgtAt = Date.now();
   return true;
 }
 function goHome(e, why) {
-  if (e.tgt) npcTry(e, "forceTarget", (n) => n.forceTarget(0));
+  npcTry(e, "forceTarget", (n) => n.forceTarget(0));
   e.tgt = 0; e.back = true; e.backAt = Date.now();
+  setPerception(e, false);
   dbg(`leash #${npcIdOf(e.npc)} ${e.enemy}: ${why} → กลับจุดเกิด`);
-  npcTry(e, "moveTo", (n) => { if (typeof n.moveTo === "function") n.moveTo(e.home.x, e.home.y, e.home.z, { gait: "jog", radius: 150, then: "stand" }); });
+  npcTry(e, "moveTo", (n) => { if (typeof n.moveTo === "function") n.moveTo(e.home.x, e.home.y, e.home.z, { gait: "jog", radius: 150, then: "native" }); });
 }
-function backHome(e) {
+function backHome(e, why) {
   e.back = false;
+  setPerception(e, true);
+  dbg(`home #${npcIdOf(e.npc)} ${e.enemy}: ${why}`);
   if (settings.healOnReturn === false) return;
   const m = Number(npcTry(e, "maxHealth", (n) => n.maxHealth)) || 0;
   if (m > 0) { npcTry(e, "setHealth", (n) => n.setHealth(m)); e.dmg.clear(); }
 }
-// ผู้เล่นที่มอนในดันเจียน d เห็นได้ (แผนที่ + พื้นที่เดียวกัน · ยังไม่ตาย)
-function aggroCands(d) {
-  const out = [];
-  for (const p of all()) { if ((d.map || null) !== mapOf(p) || isDead(p)) continue; const at = posOf(p); if (at && sameArea(at, d)) out.push({ p, at }); }
-  return out;
-}
-function nearestFor(e, pos, cands, AG, LG) {
-  let best = null, bd = Infinity;
-  for (const c of cands) { const dd = dist3(c.at, pos); if (dd <= AG && dist2(c.at, e.home) <= LG && dd < bd) { bd = dd; best = c; } }
-  return best;
+// ผู้เล่นที่ยังเล่นอยู่ + ตำแหน่ง (ไม่ตาย · พื้นที่เดียวกับดันเจียน · แผนที่ตรงถ้ารู้)
+function inDunAt(p, d) {
+  if (!p || isDead(p)) return null;
+  const m = mapOf(p); if (d.map && m && m !== d.map) return null;
+  const at = posOf(p); return at && sameArea(at, d) ? at : null;
 }
 function aggroTick() {
   if (settings.aggroOn === false || !live.size) return;
-  const now = Date.now(), byDun = new Map();
+  const now = Date.now(), ps = all();
   for (const [, e] of live) {
     const d = dunById(e.d); if (!d || !e.home) continue;
     if (npcDespawned(e.npc)) continue;
     const pos = npcPos(e); if (!pos) continue;
-    let cands = byDun.get(d.id); if (!cands) { cands = aggroCands(d); byDun.set(d.id, cands); }
     const [ag, lg] = aggroRanges(e), AG = ag * 100, LG = lg * 100;
-    if (e.tgt) {
-      const c = cands.find((x) => x.p.id === e.tgt);
-      const fled = c && dist2(c.at, e.home) > LG, far = dist2(pos, e.home) > LG * 1.5;
-      if (c && !fled && !far) {
-        let cur = null; try { cur = Number(e.npc.targetPlayerId); } catch { cur = null; }
-        if (now - e.tgtAt > 3000 && cur !== e.tgt) setTarget(e, c.p, "ย้ำเป้า");
-        continue;
-      }
-      const why = far ? "ไล่ไกลจากจุดเกิดเกินไป" : fled ? "ผู้เล่นหนีพ้นระยะ" : "เป้าตาย / ออกเกม / ย้ายแผนที่";
-      const next = !far && nearestFor(e, pos, cands.filter((x) => x.p.id !== e.tgt), AG, LG);
-      if (next) { setTarget(e, next.p, `${why} · เปลี่ยนเป้า`); continue; }
-      goHome(e, why); continue;
-    }
     if (e.back) {
-      if (dist2(pos, e.home) <= 300) backHome(e);
-      else if (now - e.backAt > 20000) { dbg(`leash #${npcIdOf(e.npc)} ${e.enemy}: เดินกลับไม่ถึงใน 20 วิ · ถือว่าถึงแล้ว`); backHome(e); }
-      else continue;
+      const dh = dist2(pos, e.home);
+      if (dh <= 300) backHome(e, "ถึงจุดเกิด");
+      else if (now - e.backAt > 20000) backHome(e, `เดินกลับไม่ถึงใน 20 วิ (ห่าง ${mStr(dh)}) · ถือว่าถึงแล้ว`);
+      continue;
     }
-    const best = nearestFor(e, pos, cands, AG, LG);
-    if (best) setTarget(e, best.p, `ใกล้สุด ${(dist3(best.at, pos) / 100).toFixed(1)} ม.`);
+    // เป้าตอนนี้: ที่เกมกำลังตี (targetType 1) หรือที่เราชี้ไว้
+    let cur = 0, type = 0; try { cur = Number(e.npc.targetPlayerId) || 0; type = Number(e.npc.targetType) || 0; } catch { /* ยังไม่มีข้อมูล */ }
+    const tid = (type === 1 && cur) || e.tgt;
+    if (tid) {
+      const p = byId(tid), at = inDunAt(p, d);
+      if (!at) { if (e.tgt === tid) { npcTry(e, "forceTarget", (n) => n.forceTarget(0)); e.tgt = 0; } continue; } // ตาย / ออก = ให้เกมเลือกคนต่อไปเอง
+      const pd = dist2(at, e.home), md = dist2(pos, e.home);
+      if (pd > LG) { goHome(e, `${nameOf(p)} ห่างจุดเกิด ${mStr(pd)} เกินระยะกลับ ${lg} ม.`); continue; }
+      if (md > LG * 1.5) { goHome(e, `มอนไล่ไกลจากจุดเกิด ${mStr(md)} เกิน ${(lg * 1.5).toFixed(0)} ม.`); continue; }
+      continue;
+    }
+    // ว่าง: ชี้คนที่ใกล้สุดในระยะไล่
+    let best = null, bd = Infinity;
+    for (const p of ps) { const at = inDunAt(p, d); if (!at) continue; const dd = dist3(at, pos); if (dd <= AG && dist2(at, e.home) <= LG && dd < bd) { bd = dd; best = p; } }
+    if (best) { setTarget(e, best, `ใกล้สุด ${mStr(bd)}`); continue; }
+    // ว่าง + ไม่มีใครในระยะ + อยู่ห่างจุดเกิด = เดินกลับ
+    const md = dist2(pos, e.home);
+    if (md > 1000) goHome(e, `ไม่มีผู้เล่นในระยะ · ห่างจุดเกิด ${mStr(md)}`);
   }
 }
-// โดนตีตอนว่างงาน = หันไปตีคนตี (ถ้าคนตียังอยู่ในระยะกลับ)
+// โดนตี: ว่างอยู่ = หันไปตีคนตี · กำลังเดินกลับ = หยุดกลับแล้วสู้ (ถ้าคนตียังอยู่ในระยะกลับ)
 function aggroOnHit(e, attackerId) {
-  if (settings.aggroOn === false || e.tgt || e.back || !e.home) return;
-  const p = byId(Number(attackerId)); if (!p || isDead(p)) return;
-  const at = posOf(p), d = dunById(e.d); if (!at || !d || (d.map || null) !== mapOf(p)) return;
-  if (dist2(at, e.home) <= aggroRanges(e)[1] * 100) setTarget(e, p, "โดนตี");
+  if (settings.aggroOn === false || e.tgt || !e.home) return;
+  const d = dunById(e.d), p = byId(Number(attackerId)), at = d && inDunAt(p, d); if (!at) return;
+  if (dist2(at, e.home) > aggroRanges(e)[1] * 100) return;
+  if (e.back) { npcTry(e, "stop", (n) => { if (typeof n.stop === "function") n.stop(); }); e.back = false; setPerception(e, true); dbg(`leash #${npcIdOf(e.npc)} ${e.enemy}: โดน ${nameOf(p)} ตีระหว่างเดินกลับ → หันมาสู้`); }
+  setTarget(e, p, "โดนตี");
 }
-function aggroRelease(p) { for (const [, e] of live) if (e.tgt === p.id) goHome(e, `${nameOf(p)} ออกเกม`); }
+// ออกเกม: ปล่อยคำสั่งตี (เกมไม่ปล่อยให้เอง) · ไม่มีใครในระยะ = รอบถัดไปมอนเดินกลับเอง
+function aggroRelease(p) { for (const [, e] of live) if (e.tgt === p.id) { npcTry(e, "forceTarget", (n) => n.forceTarget(0)); e.tgt = 0; dbg(`aggro #${npcIdOf(e.npc)} ${e.enemy}: ${nameOf(p)} ออกเกม → ปล่อยเป้า`); } }
 
 // ---------------------------------------------------------------------
 // v1.10.0 ❤️ หลอดเลือดบนหัวมอน: ส่งมอนใกล้ตัว (สูงสุด 12) ให้เครื่องผู้เล่นวาดเอง ทุก 0.25 วิ

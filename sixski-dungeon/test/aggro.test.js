@@ -16,10 +16,11 @@ function world(opts = {}) {
   if (opts.settings) fs.writeFileSync(path.join(data, "settings.json"), JSON.stringify(opts.settings));
   const handlers = {}, logs = [], npcs = [], players = [];
   class Npc {
-    constructor(enemy, o) { this.id = 100 + npcs.length; this.enemyId = enemy; this.position = { x: o.x, y: o.y, z: o.z }; this.alive = true; this.disposition = o.disposition; this.health = 500; this.maxHealth = 1000; this.targetPlayerId = 0; this.calls = []; this.perceptionEnabled = true; this.idle = "native"; this.home = null; npcs.push(this); }
+    constructor(enemy, o) { this.id = 100 + npcs.length; this.enemyId = enemy; this.position = { x: o.x, y: o.y, z: o.z }; this.alive = true; this.disposition = o.disposition; this.health = 500; this.maxHealth = 1000; this.targetPlayerId = 0; this.targetType = 0; this.calls = []; this.perceptionEnabled = true; this.idle = "native"; this.home = null; npcs.push(this); }
     setTeam(t) { this.calls.push(["setTeam", t]); this.team = t; return true; }
     forceTarget(id) { this.calls.push(["forceTarget", id]); this.targetPlayerId = id; }
     moveTo(x, y, z, o) { this.calls.push(["moveTo", x, y, z, o && o.gait]); return true; }
+    stop() { this.calls.push(["stop"]); }
     setHealth(h) { this.calls.push(["setHealth", h]); this.health = h; }
     setRewardPolicy() {} setDamageTakenMultiplier() {} destroy() { this.alive = false; }
   }
@@ -41,50 +42,61 @@ function world(opts = {}) {
 }
 const last = (n, k) => n.calls.filter((c) => c[0] === k).pop();
 
-t("spawn: same team + perception off + stand at home", () => {
+t("spawn: same team, game perception stays on", () => {
   const w = world(); const n = w.spawn();
-  eq(n.team, "Goblin"); eq(n.perceptionEnabled, false); eq(n.idle, "stand");
+  eq(n.team, "Goblin"); eq(n.perceptionEnabled, true);
 });
-t("nearest player inside aggro range gets targeted, far one does not", () => {
+t("idle monster: nearest player inside aggro range gets targeted, far one does not", () => {
   const w = world(); const n = w.spawn();
   w.mkP(1, "Far", { x: 2500, y: 0, z: 0 }); const b = w.mkP(2, "Near", { x: 800, y: 0, z: 0 }); w.mkP(3, "Mid", { x: 1200, y: 0, z: 0 });
   w.run("aggroTick()");
   eq(last(n, "forceTarget"), ["forceTarget", b.id]);
 });
-t("nobody in range → no target", () => {
+t("nobody in range → no target, monster at home stays", () => {
   const w = world(); const n = w.spawn(); w.mkP(1, "Far", { x: 2000, y: 0, z: 0 });
-  w.run("aggroTick()"); eq(last(n, "forceTarget"), undefined);
+  w.run("aggroTick()"); eq(last(n, "forceTarget"), undefined); eq(last(n, "moveTo"), undefined);
 });
-t("player runs past leash → release + walk home, then heal on arrival", () => {
+t("player stands at the spawn point and fights → monster keeps fighting (no walk away)", () => {
+  const w = world(); const n = w.spawn(); w.mkP(1, "A", { x: 200, y: 0, z: 0 });
+  for (let i = 0; i < 5; i++) w.run("aggroTick()");
+  eq(n.targetPlayerId, 1); eq(last(n, "moveTo"), undefined); eq(n.perceptionEnabled, true);
+});
+t("game's own fight: target runs past leash (50 m) → release + walk home with perception off, heal + perception on at home", () => {
   const w = world(); const n = w.spawn(); const p = w.mkP(1, "A", { x: 500, y: 0, z: 0 });
-  w.run("aggroTick()"); eq(n.targetPlayerId, 1);
-  p.loc.x = 3500; n.position = { x: 2500, y: 0, z: 0 };
-  w.run("aggroTick()");
-  eq(last(n, "forceTarget"), ["forceTarget", 0]); eq(last(n, "moveTo").slice(0, 5), ["moveTo", 0, 0, 0, "jog"]);
+  n.targetPlayerId = 1; n.targetType = 1; w.run("aggroTick()"); eq(last(n, "moveTo"), undefined);
+  p.loc.x = 5500; n.position = { x: 3000, y: 0, z: 0 }; w.run("aggroTick()");
+  eq(last(n, "forceTarget"), ["forceTarget", 0]); eq(last(n, "moveTo").slice(0, 5), ["moveTo", 0, 0, 0, "jog"]); eq(n.perceptionEnabled, false);
+  ok(w.logs.some((l) => /leash .*ห่างจุดเกิด 55\.0 ม\. เกินระยะกลับ 50 ม\./.test(l)), "log has reason + distance");
   n.position = { x: 100, y: 0, z: 0 }; w.run("aggroTick()");
-  eq(last(n, "setHealth"), ["setHealth", 1000]);
+  eq(last(n, "setHealth"), ["setHealth", 1000]); eq(n.perceptionEnabled, true);
 });
-t("while walking home it ignores players", () => {
+t("hit while walking home by a player inside leash → stops and fights back", () => {
   const w = world(); const n = w.spawn(); const p = w.mkP(1, "A", { x: 500, y: 0, z: 0 });
-  w.run("aggroTick()"); p.loc.x = 3500; n.position = { x: 2000, y: 0, z: 0 }; w.run("aggroTick()");
-  p.loc.x = 2100; w.run("aggroTick()");
-  eq(last(n, "forceTarget"), ["forceTarget", 0]);
+  w.run("aggroTick()"); p.loc.x = 5500; n.position = { x: 3000, y: 0, z: 0 }; w.run("aggroTick()");
+  const q = w.mkP(2, "B", { x: 2800, y: 0, z: 0 });
+  w.fire("npcDamaged", n.id, q.id, 50);
+  eq(n.targetPlayerId, 2); eq(n.perceptionEnabled, true); ok(n.calls.some((c) => c[0] === "stop"));
 });
-t("target dies → switch to the next nearest in range", () => {
+t("target dies → released, next tick the nearest other player is targeted", () => {
   const w = world(); const n = w.spawn(); const a = w.mkP(1, "A", { x: 300, y: 0, z: 0 }); w.mkP(2, "B", { x: 900, y: 0, z: 0 });
   w.run("aggroTick()"); eq(n.targetPlayerId, 1);
-  a.dead = true; w.run("aggroTick()"); eq(n.targetPlayerId, 2);
+  a.dead = true; w.run("aggroTick()"); eq(n.targetPlayerId, 0); w.run("aggroTick()"); eq(n.targetPlayerId, 2);
 });
-t("disconnect releases the force and sends the monster home", () => {
+t("disconnect releases the force; nobody left and away from home → walks home", () => {
   const w = world(); const n = w.spawn(); const a = w.mkP(1, "A", { x: 300, y: 0, z: 0 });
   w.run("aggroTick()"); w.players.length = 0; w.fire("playerDisconnect", a);
-  eq(last(n, "forceTarget"), ["forceTarget", 0]); ok(last(n, "moveTo"));
+  eq(last(n, "forceTarget"), ["forceTarget", 0]); eq(last(n, "moveTo"), undefined);
+  n.position = { x: 1500, y: 0, z: 0 }; w.run("aggroTick()"); ok(last(n, "moveTo"));
+});
+t("player in the dungeon area but no map recorded (walked in) still counts", () => {
+  const w = world(); w.run(`dunById("d1").map = "/Game/Levels/Dungeon/X"`); const n = w.spawn(); w.mkP(1, "A", { x: 300, y: 0, z: 0 });
+  w.run("aggroTick()"); eq(n.targetPlayerId, 1);
 });
 t("hit while idle from outside aggro (inside leash) → fights back", () => {
   const w = world(); const n = w.spawn(); w.mkP(1, "Sniper", { x: 2500, y: 0, z: 0 });
   w.fire("npcDamaged", n.id, 1, 50); eq(n.targetPlayerId, 1);
 });
-t("aggro off: perception back on, team cleared, no forcing", () => {
+t("aggro off: team cleared, perception on, no forcing", () => {
   const w = world({ settings: { aggroOn: false } }); const n = w.spawn(); w.mkP(1, "A", { x: 300, y: 0, z: 0 });
   w.run("aggroTick()"); eq(n.team, null); eq(n.perceptionEnabled, true); eq(last(n, "forceTarget"), undefined);
 });
@@ -122,8 +134,8 @@ t("admin settings: ranges clamp, bad team rejected, toggling aggro re-applies to
   eq(w.run(`ADMIN.settings({ id: 9 }, { aggroM: 999, leashM: 1 })`), "บันทึกแล้ว");
   eq(w.run("settings.aggroM"), 200); eq(w.run("settings.leashM"), 5);
   eq(w.run(`ADMIN.settings({ id: 9 }, { mobTeam: "Bad Team!" })`).error !== undefined, true);
-  w.run(`ADMIN.settings({ id: 9 }, { aggroOn: false })`); eq(n.perceptionEnabled, true);
-  w.run(`ADMIN.settings({ id: 9 }, { aggroOn: true })`); eq(n.perceptionEnabled, false);
+  w.run(`ADMIN.settings({ id: 9 }, { aggroOn: false })`); eq(n.team, null);
+  w.run(`ADMIN.settings({ id: 9 }, { aggroOn: true })`); eq(n.team, "Goblin"); eq(n.perceptionEnabled, true);
   w.run(`ADMIN.settings({ id: 9 }, { mobHp: { rangeM: 500, bossOnly: true } })`); eq(w.run("settings.mobHp.rangeM"), 100); eq(w.run("settings.mobHp.bossOnly"), true); eq(w.run("settings.mobHp.numbers"), true);
 });
 console.log(`\n${pass} passed, ${fail} failed`);
