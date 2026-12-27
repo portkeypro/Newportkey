@@ -27,6 +27,7 @@ function makeWorldApi(opts = {}) {
 }
 function makeClient(opts = {}) {
   const handlers = {}, intervals = [], toServer = [], notes = [];
+  const web = [], webOn = {}, ride = { on: false }, dodge = [];
   const W = opts.noWorld ? undefined : makeWorldApi(opts);
   const mini = { map: opts.map || "hogwarts" };
   const ctx = {
@@ -34,8 +35,10 @@ function makeClient(opts = {}) {
     console: { log() {}, warn() {} },
     setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
     Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (n, d) => toServer.push([n, J(d)]) },
+    Date, Web: { createView: (u, o) => { web.push(["create", u, o.focus]); return 7; }, on: (id, n, fn) => { webOn[n] = fn; }, emit: (id, n, d) => web.push([n, J(d)]), destroyView: () => web.push(["destroy"]), hideView: () => web.push(["hide"]), showView: () => web.push(["show"]) },
+    Broom: { isMounted: () => ride.on },
     Game: { notify: (t) => notes.push(t) },
-    LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }) },
+    LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }), setDodgeEnabled: (v) => dodge.push(v) },
     ...(W ? { World: W } : {}),
     ...(opts.noMinimap ? {} : { Minimap: { state: () => ({ ...mini }) } }),
   };
@@ -44,7 +47,7 @@ function makeClient(opts = {}) {
   const fire = (n, d) => handlers[n](typeof d === "string" ? d : JSON.stringify(d));
   const tick = () => intervals.forEach((fn) => fn());
   const cfg = (c, zone) => fire("pknpc:cfg", { cfg: c, ...(zone !== undefined ? { zone } : {}) });
-  return { W, mini, fire, tick, cfg, toServer, notes, handlers };
+  return { web, webOn, ride, dodge, W, mini, fire, tick, cfg, toServer, notes, handlers };
 }
 const CFG = (over = {}) => ({ on: true, hide: ["vendors"], areas: { hogwarts: { on: true, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [], ...over });
 
@@ -223,6 +226,23 @@ test("หยุด resource: ปิดคนที่เราเปิด · �
   c.handlers.resourceStop("Portkey_NPC");
   assert.strictEqual(c.W.ambient, false); assert.strictEqual(c.W.density, 1);
   eq(c.W.ex.types, ["T3Student"]);
+});
+
+test("v1.5.0 กบแปลงร่าง: ป้ายขึ้นพร้อมเวลา ปิดกลิ้งหลบ · กลับเป็นคนปิดป้าย · กด H ซ่อน", () => {
+  const c = makeClient();
+  c.fire("pknpc:form", { on: true, th: "นกฮูก", em: "🦉", left: 60000, human: true });
+  assert.deepStrictEqual(c.web[0], ["create", "fw://resources/Portkey_NPC/ui/form.html", false]); eq(c.dodge, [false]);
+  c.webOn["form:ready"]();
+  assert.strictEqual(c.web[1][0], "form:show"); assert.ok(c.web[1][1].left > 59000 && c.web[1][1].th === "นกฮูก");
+  c.fire("portkey:hudHide", "true"); c.fire("portkey:hudHide", "false"); eq(c.web.slice(2), [["hide"], ["show"]]);
+  c.fire("pknpc:form", { on: false }); eq(c.web.slice(-1), [["destroy"]]); eq(c.dodge, [false, true]);
+  c.fire("pknpc:form", { on: false }); eq(c.dodge, [false, true], "เป็นคนอยู่แล้ว ไม่ยุ่งกับการกลิ้ง");
+  c.fire("pknpc:form", { on: true, th: "วัว", left: 5000 }); c.handlers.resourceStop("Portkey_NPC"); eq(c.dodge, [false, true, false, true]);
+});
+
+test("v1.5.0 บอกเซิร์ฟเฉพาะตอนขึ้น / ลงพาหนะ", () => {
+  const c = makeClient(); const rides = () => c.toServer.filter(([n]) => n === "pknpc:ride").map(([, d]) => d.on);
+  c.tick(); eq(rides(), []); c.ride.on = true; c.tick(); c.tick(); c.ride.on = false; c.tick(); eq(rides(), [true, false]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

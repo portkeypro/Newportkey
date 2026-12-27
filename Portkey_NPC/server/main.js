@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งเซิร์ฟเวอร์)  v1.1.0
+// Portkey_NPC (ฝั่งเซิร์ฟเวอร์)  v1.5.0
 // 🧑‍🎓 คนในเกม: นักเรียน ชาวบ้าน ศาสตราจารย์ ผี ของ Hogwarts Legacy เดินตามตารางของเกมเอง
 // - ใช้ระบบ Crowds ของ ArcaneMP (World.setAmbientPopulation ฯลฯ ฝั่งผู้เล่น)
 //   คนพวกนี้เกิดในเกมของผู้เล่นแต่ละคนแยกกัน ยืนข้างกันอาจเห็นคนละคน
@@ -8,14 +8,15 @@
 // - เลือกกลุ่มคนที่จะให้มี (ตั้งต้นซ่อนคนขายของของเกม เพราะเรามีร้าน NPC เอง)
 // - หน้า 🧑‍🎓 คนในเกม ในเมนู ADMIN (sixski-admin v1.9.0+) · /npccheck เช็กสถานะ
 // - v1.1.0 หน้า 🎭 แปลงร่าง (เฉพาะ Head_Admin) · /morphcheck
-// ข้อมูลอยู่ที่ data/Portkey_NPC/config.json + morphs.json
+// - v1.5.0 🐸 กบแปลงร่าง: กินช็อกโกแลตกบแล้วสุ่มเป็นสัตว์ (server/forms.js) · /human
+// ข้อมูลอยู่ที่ data/Portkey_NPC/config.json + morphs.json + forms.json
 // =====================================================================
 
 const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -378,9 +379,22 @@ function morph(actor, target, id) {
   if (target !== actor) { try { host() && host().notify(target, id ? `แอดมินแปลงร่างคุณเป็น ${label}` : "แอดมินคืนร่างเดิมให้คุณแล้ว"); } catch { /* ไม่เป็นไร */ } }
   return id ? `แปลง ${nameOf(target)} เป็น ${label} แล้ว` : `คืนร่างเดิมให้ ${nameOf(target)} แล้ว`;
 }
+// 🐸 กบแปลงร่าง (v1.5.0)
+const forms = require(path.join(findResDir(), "server", "forms.js"))({
+  RES, readJson, writeJson, file: path.join(DATA_DIR, "forms.json"), num, all, send, chat, log, err, posOf, host, apiOf, nameOf, subOf,
+  refresh: () => { try { host() && host().refreshPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ } },
+  PlayerClass: typeof Player !== "undefined" ? Player : null, Fx: typeof Fx !== "undefined" ? Fx : null,
+  setTimeout: (fn, ms) => setTimeout(fn, ms), now: () => Date.now(),
+});
+Events.on("playerDied", (p) => forms.back(p, "หมดสติ จึงกลับเป็นคน"));
+Events.on("playerDowned", (p) => forms.back(p, "หมดสติ จึงกลับเป็นคน"));
+Events.onClient("pknpc:ride", (p, raw) => forms.setRiding(p, parseD(raw).on === true));
+Events.on("chatCommand", (p, message, command) => { if (String(command || "").toLowerCase() === "human") forms.human(p); });
+
 function morphState(p) {
   if (!isHead(p)) return null;
   return {
+    frog: forms.state(),
     version: VERSION, core: !!core(), api: typeof p.setTransmog === "function",
     cats: MORPH_CATS.map(([k, label, icon]) => ({ k, label, icon, n: morphList.filter((m) => m.cat === k).length })),
     list: morphList, found: Object.keys(morphStore.found).length,
@@ -398,6 +412,7 @@ const MORPH_ACTS = {
     const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
     return morph(a, t, "");
   },
+  ...forms.acts,
   rescan() { buildMorphs(); return `รายชื่อตัวละคร ${morphList.length} ตัว`; },
 };
 // ฝั่งผู้เล่นส่งชื่อ NPC ที่เจอรอบตัวมา: ชื่อใหม่ที่เกมยอม = เพิ่มในรายชื่อ
@@ -419,18 +434,22 @@ Events.on("chatCommand", (p, message, command) => {
   const t = transmogOf(p);
   chat(p, `Morph v${VERSION} · you are Head_Admin: ${isHead(p) ? "yes" : "no"} · setTransmog ${typeof p.setTransmog === "function" ? "OK" : "MISSING"} · hmp-core ${core() ? "OK" : "MISSING"}`);
   chat(p, `Your body: ${t || "own look"} · character id ${characterOf(p) || "?"} · list ${morphList.length} usable (${Object.keys(morphStore.found).length} found in game, ${morphRejected} refused)`);
+  for (const l of forms.lines(p)) chat(p, l);
 });
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
-let started = false, zoneTimer = null;
+Events.on("playerDisconnected", (p) => { forms.left(p); inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
+let started = false, zoneTimer = null, formTimer = null;
 function startUp() {
   if (started) return; started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   zoneTimer = setInterval(checkZones, 1000);
   buildMorphs();
+  forms.start();
+  formTimer = setInterval(forms.tick, 1000);
+  if (!forms.bagReady()) { let k = 0; const t = setInterval(() => { if (forms.registerBag() || ++k > 30) clearInterval(t); }, 2000); }
   pushAll();   // restart ตอนมีคนอยู่: ส่งค่าใหม่ให้เลย
   const on = AREAS.filter(([k]) => cfg.areas[k].on).map(([k]) => `${k} ${cfg.areas[k].d}%`).join(", ") || "none";
   console.log(`[${RES}] v${VERSION} ready · master ${cfg.on ? "ON" : "OFF"} · areas on: ${on} · ${cfg.zones.length} sub-zones · morph list ${morphList.length} (${morphRejected} refused${hasIsAllowed() ? "" : ", no Character.isAllowed"}) · data: ${DATA_DIR}`);
@@ -439,11 +458,14 @@ Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
   if (!started) return;
   if (name === HOST) setTimeout(registerWithHost, 500);
+  if (name === "Portkey_Bag") setTimeout(forms.registerBag, 500);
 });
 setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
+  if (name === "Portkey_Bag") forms.bagGone();
   if (name !== RES) return;
-  clearInterval(zoneTimer);
+  clearInterval(zoneTimer); clearInterval(formTimer);
+  forms.stop();
   saveNow(); saveMorphsNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   try { host() && host().unregisterPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ }
@@ -457,4 +479,6 @@ Exports.register("api", {
   zoneOf: (p) => inZone.get(p.id) || null,
   /** ตัวละครที่แปลงร่างได้ [{ id, cat, th }] */
   morphs: () => morphList.map((m) => ({ ...m })),
+  /** v1.5.0 สัตว์ที่ผู้เล่นเป็นอยู่จากกบ { id, th, left (มิลลิวินาที) } หรือ null = เป็นคน */
+  formOf: (p) => forms.formOf(p),
 });

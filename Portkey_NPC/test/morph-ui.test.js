@@ -63,6 +63,47 @@ const DATA = { version: "1.1.0", core: true, api: true, cats: CATS, list: LIST, 
 
   await fire("ui:data", { kind: "ext", data: { id: "morph", data: { ...DATA, core: false, api: false, players: [DATA.players[0]] } } });
   ok("Pepper ออกไปแล้ว = กลับมาแปลงตัวเอง · ไม่มี hmp-core / setTransmog = เตือน 2 ข้อ", /แปลง: HeadAdmin/.test(await text()) && (await page.$$(".mp-warn")).length === 2);
+
+  // ---------------- 🐸 กบแปลงร่าง (v1.5.0) ----------------
+  const forms = require("../server/forms.js")({ readJson: () => ({ list: { Cow: { on: true, sec: 30 } } }), num: (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d) });
+  const frog = forms.state(); frog.api = frog.bag = true; for (const f of frog.list) { f.ok = f.id !== "DW_Wolf"; if (f.id === "Kneazle") f.colors = [["Tabby", false]]; }
+  const at = (id) => frog.list.find((f) => f.id === id);
+  frog.now = [{ pid: 7, name: "Pepper", sub: "", id: "Owl", th: "นกฮูก", em: "🦉", left: 42000 }];
+  const push = () => fire("ui:data", { kind: "ext", data: { id: "morph", data: { ...DATA, frog } } });
+  const lastAct = async () => { const s = await sent(); return s[s.length - 1]; };
+  await push();
+  ok("4 แท็บ · แท็บตัวละครของเดิมอยู่ครบ", (await page.$$('[data-mp="tab"]')).length === 4 && (await page.$$(".mp-it")).length === 8);
+  await page.click('[data-mp="tab"][data-k="list"]');
+  ok("แท็บสัตว์: สัตว์ทั่วไป 14 ตัว · วัว 30 วินาที", (await page.$$(".an-r")).length === 14 && await page.$eval('[data-an="sec"][data-id="Cow"]', (e) => e.value) === "30");
+  const sum = await page.$$eval("[data-chip]", (l) => l.reduce((t, e) => t + parseFloat(e.textContent.split("· ")[1]), 0));
+  ok(`โอกาส 3 หมวดรวมได้ราว 100% (${sum})`, Math.abs(sum - 100) < 1.6);
+  await page.screenshot({ path: "/tmp/pknpc-frog1.png" });
+  await page.fill('[data-an="w"][data-id="Owl"]', "40"); await page.press('[data-an="w"][data-id="Owl"]', "Enter");
+  let a = await lastAct(); ok("แก้น้ำหนัก ส่ง formSet w 40", a.t === "formSet" && a.data.id === "Owl" && a.data.w === 40);
+  const before = await page.$eval('[data-bar="Owl"]', (e) => e.textContent);
+  await page.focus('[data-an="sec"][data-id="Owl"]'); await page.keyboard.type("12"); at("Owl").w = 40; await push();
+  ok("ข้อมูลใหม่มาตอนพิมพ์อยู่: % ขยับ แต่ที่พิมพ์ไม่หาย", await page.$eval('[data-an="sec"][data-id="Owl"]', (e) => e.value) === "12" && await page.$eval('[data-bar="Owl"]', (e) => e.textContent) !== before);
+  await page.press('[data-an="sec"][data-id="Owl"]', "Enter"); a = await lastAct(); ok("วินาทีรายตัว ส่ง sec 12", a.data.sec === 12);
+  let n = (await sent()).length; await page.fill('[data-an="w"][data-id="Owl"]', "abc"); await page.press('[data-an="w"][data-id="Owl"]', "Enter");
+  ok("ใส่ตัวหนังสือ ไม่ส่ง และกลับเป็นค่าเดิม", (await sent()).length === n && await page.$eval('[data-an="w"][data-id="Owl"]', (e) => e.value) === "40");
+  await page.click('[data-mp="ftog"][data-id="Fish"]'); a = await lastAct(); ok("สวิตช์ปลา ส่ง on true", a.data.id === "Fish" && a.data.on === true);
+  await page.click('[data-mp="ftry"][data-id="Owl"]'); a = await lastAct(); ok("ปุ่มลอง ส่ง formTry", a.t === "formTry" && a.data.id === "Owl");
+  await page.click('[data-mp="fcat"][data-k="beast"]'); await page.click('[data-mp="fmore"][data-id="Kneazle"]');
+  ok("นีซเซิลเลือกลายแมวปราสาทได้ (สุ่ม + สีเกม 1 + ลายแมว 10)", (await page.$$('[data-an="color"] option')).length === 12);
+  await page.selectOption('[data-an="color"]', "cat:Variation3"); a = await lastAct(); ok("เลือกสี ส่ง color", a.data.color === "cat:Variation3");
+  await page.waitForTimeout(300); await page.screenshot({ path: "/tmp/pknpc-frog2.png" });
+  await page.click('[data-mp="fcat"][data-k="enemy"]'); ok("ตัวที่เซิร์ฟไม่มี ลองไม่ได้", await page.$eval('[data-mp="ftry"][data-id="DW_Wolf"]', (e) => e.disabled));
+  await page.click('[data-mp="tab"][data-k="set"]'); await page.fill('[data-an="fsec"]', "90"); await page.press('[data-an="fsec"]', "Enter");
+  a = await lastAct(); ok("ตั้งเวลารวม ส่ง frogSet sec 90", a.t === "frogSet" && a.data.sec === 90);
+  await page.screenshot({ path: "/tmp/pknpc-frog3.png" });
+  await page.click('[data-mp="fset"][data-k="human"]'); a = await lastAct(); ok("สวิตช์ /human", a.data.human === false);
+  await page.click('[data-mp="tab"][data-k="now"]'); ok("แปลงร่างอยู่: Pepper เป็นนกฮูก", /Pepper.*เป็นนกฮูก · เหลือ 4\d วินาที/.test(await text()));
+  await page.screenshot({ path: "/tmp/pknpc-frog4.png" });
+  await page.click('[data-mp="fback"]'); a = await lastAct(); ok("ปุ่มคืนร่าง ส่ง formBack 7", a.t === "formBack" && String(a.data.target) === "7");
+  const hud = await b.newPage({ viewport: { width: 1280, height: 720 } }); hud.on("pageerror", (e) => errs.push(e.message));
+  await hud.goto("file://" + path.join(UI, "form.html")); await hud.evaluate(() => { document.body.style.background = "#456"; dispatchEvent(new CustomEvent("form:show", { detail: { th: "นกฮูก", em: "🦉", left: 75000, human: true } })); });
+  await hud.waitForTimeout(700); ok("ป้ายมุมจอ: นกฮูก + เวลาที่เหลือ", /นกฮูก1:1\d/.test((await hud.textContent("#box")).replace(/\s/g, ""))); await hud.screenshot({ path: "/tmp/pknpc-frog5.png" });
+
   ok("ไม่มี error ในหน้า", errs.length === 0);
   if (errs.length) console.log(errs);
   await b.close();

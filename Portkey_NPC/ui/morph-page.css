@@ -1,4 +1,4 @@
-/* Portkey_NPC v1.1.0 — หน้า 🎭 แปลงร่าง ในเมนู ADMIN */
+/* Portkey_NPC v1.5.0 — หน้า 🎭 แปลงร่าง ในเมนู ADMIN */
 .mp-warn { margin: 6px 4px; background: var(--c3d2a10, #3d2a10); border: 1px solid var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
 .mp-who { display: flex; align-items: center; gap: 8px; margin: 4px; padding: 8px 10px; background: var(--c202024, #202024); border-radius: 12px; }
 .mp-tg { flex: 1; min-width: 0; }
@@ -15,3 +15,35 @@
 .mp-it small { display: block; font-size: 10px; color: var(--t8d8d94, #8d8d94); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-it.on { background: var(--c16351f, #16351f); border-color: var(--c2c6b3e, #2c6b3e); }
 .mp code { background: var(--c0f1a2a, #0f1a2a); border-radius: 5px; padding: 0 5px; }
+
+/* 🐸 กบแปลงร่าง */
+.an-tabs { border-bottom: 1px solid #8884; padding-bottom: 8px; margin-bottom: 6px; }
+.an-tabs .mp-cat { font-size: 14px; padding: 6px 14px; }
+.an-hint { display: flex; align-items: center; gap: 6px; padding: 2px 10px; font-size: 12px; }
+.an-hd, .an-r { display: grid; grid-template-columns: 38px 38px minmax(0, 1fr) 54px 72px 74px auto; gap: 8px; align-items: center; padding: 4px 10px; }
+.an-hd { font-size: 12px; opacity: .75; font-weight: 700; }
+.an-hd span:first-child { grid-column: 1 / 4; }
+.an-r { margin: 4px; background: var(--c202024, #202024); border-radius: 12px; min-height: 46px; }
+.an-r.off { opacity: .55; }
+.an-pic { position: relative; width: 40px; height: 40px; display: grid; place-items: center; font-size: 26px; flex: none; }
+.an-pic img { position: absolute; inset: 0; width: 40px; height: 40px; object-fit: contain; }
+.an-pic:has(img) span { visibility: hidden; }
+.an-n { min-width: 0; }
+.an-n b { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-n small { display: block; font-size: 11px; opacity: .6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-r .in, .an-m .in, .an-u .in { width: 100%; box-sizing: border-box; text-align: center; margin: 0; }
+.an-bar { position: relative; height: 22px; border-radius: 7px; background: #8883; overflow: hidden; }
+.an-bar i { position: absolute; inset: 0 auto 0 0; background: #5a9a4e88; }
+.an-bar b { position: relative; display: block; text-align: center; font-size: 12px; line-height: 22px; }
+.an-b { display: flex; gap: 5px; justify-content: flex-end; min-width: 92px; }
+.an-b .btn { white-space: nowrap; margin: 0; }
+.an-m { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: -4px 14px 6px 60px; padding: 8px 12px; border-radius: 0 0 12px 12px; background: #8882; font-size: 13px; }
+.an-m label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.an-m .in { width: auto; min-width: 64px; max-width: 170px; }
+.an-m input.in { width: 64px; }
+.an-sw { width: 38px; height: 22px; border-radius: 12px; border: 0; background: #8886; position: relative; cursor: pointer; flex: none; padding: 0; }
+.an-sw i { position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; pointer-events: none; }
+.an-sw.on { background: #4c9a4a; }
+.an-sw.on i { left: 19px; }
+.an-u { display: flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 13px; }
+.an-u .in { width: 80px; }

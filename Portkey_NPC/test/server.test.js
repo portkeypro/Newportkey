@@ -11,11 +11,16 @@ const eq = (a, b, m) => assert.deepStrictEqual(J(a), J(b), m);
 const RES_DIR = path.join(__dirname, "..");
 const SRC = fs.readFileSync(path.join(RES_DIR, "server", "main.js"), "utf8");
 
+const VER = require("../package.json").version;
+const ALL_FORMS = require("../server/forms.js")({ readJson: () => ({}), num: (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d) }).FORMS.map((f) => f.id);
+
 function makeWorld(opts = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "pknpc-"));
   const dir = path.join(root, "resources", "Portkey_NPC");
   fs.mkdirSync(path.join(dir, "server"), { recursive: true });
   fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
+  fs.copyFileSync(path.join(RES_DIR, "server", "forms.js"), path.join(dir, "server", "forms.js"));
+  if (opts.forms !== undefined) { fs.mkdirSync(path.join(root, "data", "Portkey_NPC"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_NPC", "forms.json"), typeof opts.forms === "string" ? opts.forms : JSON.stringify(opts.forms)); }
   const dataFile = path.join(root, "data", "Portkey_NPC", "config.json");
   if (opts.morphs !== undefined) { fs.mkdirSync(path.join(root, "data", "Portkey_NPC"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_NPC", "morphs.json"), opts.morphs); }
   if (opts.cfg !== undefined) { fs.mkdirSync(path.dirname(dataFile), { recursive: true }); fs.writeFileSync(dataFile, typeof opts.cfg === "string" ? opts.cfg : JSON.stringify(opts.cfg)); }
@@ -26,6 +31,14 @@ function makeWorld(opts = {}) {
   if (!opts.noHost) apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: (...a) => { apis["sixski-admin"].perms = a; return 1; }, log: (...a) => logged.push(a),
     isHead: (p) => heads.includes(p.accountId), notify: (p, msg, ok = true) => notes.push({ p: p.id, msg, ok }),
     registerPage: (def) => { pages[def.id] = def; return true; }, get page() { return pages.npc; }, unregisterPage: () => true, refreshPage: () => { apis["sixski-admin"].refreshed = (apis["sixski-admin"].refreshed || 0) + 1; } };
+  // กระเป๋าจำลอง + เวลาปลอม + สัตว์ที่เซิร์ฟรองรับ (v1.5.0)
+  const clock = { t: Date.now() }, bag = { items: {}, defs: {}, menus: {}, fx: {}, closed: 0 }, fxs = [], down = new Set();
+  if (opts.bag !== false) apis.Portkey_Bag = { ensureItem: (id, d) => { bag.defs[id] = bag.defs[id] || d; return true; }, registerItemMenu: (id, m) => { bag.menus[id] = m; }, unregisterItemMenu: (id) => { delete bag.menus[id]; },
+    registerEffect: (d) => { bag.fx[d.type] = d; }, unregisterEffect: (t) => { delete bag.fx[t]; }, accountKey: (p) => `char:${p.accountId}`, count: (p, id) => (bag.items[p.accountId] || {})[id] || 0,
+    take: (p, id, n) => { const it = bag.items[p.accountId] || {}; if (!(it[id] >= n)) return false; it[id] -= n; return true; }, give: (p, id, n) => { const it = (bag.items[p.accountId] = bag.items[p.accountId] || {}); it[id] = (it[id] || 0) + n; return { ok: true }; }, closeBag: () => { bag.closed++; } };
+  apis["sixski-hud"] = { isDown: (p) => down.has(p.id) };
+  const species = opts.species || ALL_FORMS;
+  const PlayerClass = { animalForms: () => species.map((id) => ({ id, colors: id === "Kneazle" ? [{ id: "Tabby" }] : [] })) };
   const allowedIds = opts.allowed;   // undefined = ทุกชื่อ
   const coreApi = opts.noCore ? null : {
     characters: { active: (p) => (p.charId ? { id: p.charId } : null) },
@@ -35,7 +48,7 @@ function makeWorld(opts = {}) {
     },
   };
   const ctx = {
-    require, process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error, Promise, RegExp,
+    require, process, JSON, Math, Number, String, Object, Array, Date: { now: () => clock.t }, Map, Set, Error, Promise, RegExp,
     __dirname: path.join(dir, "server"),
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => warns.push(a.join(" ")), error: (...a) => warns.push(a.join(" ")) },
     setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: () => {},
@@ -44,6 +57,7 @@ function makeWorld(opts = {}) {
     Exports: { register: (n, v) => { ctx.__api = v; }, get: (res) => apis[res] || null },
     PlayerManager: { getAll: () => players },
     Imports: { get: (n) => (n === "hmp-core" ? coreApi : null) },
+    ...(opts.noForms ? {} : { Player: PlayerClass }), Fx: { create: (k, a) => { fxs.push([k, a]); return {}; }, destroy: () => {} },
     ...(opts.noIsAllowed ? {} : { Character: { isAllowed: (id) => (allowedIds ? allowedIds.includes(id) : true) } }),
   };
   vm.createContext(ctx);
@@ -51,6 +65,8 @@ function makeWorld(opts = {}) {
   const fire = (n, ...a) => (handlers[n] || []).forEach((fn) => fn(...a));
   const player = (id) => {
     const p = { id, accountId: `acc${id}`, nickname: `P${id}`, charId: 100 + id, tm: "", chat: [], events: [],
+      form: null, dmg: 1, seat: null, get damageGivenMultiplier() { return this.dmg; }, setDamageGivenMultiplier(v) { this.dmg = v; }, beastSeat() { return this.seat; }, getAnimalForm() { return this.form; },
+      setAnimalForm(f) { if (f) { if (!species.includes(f.species) || (opts.refuse || []).includes(f.species)) throw new RangeError(`bad species ${f.species}`); if (f.color && !(f.look === "cat" ? /^(Default|Variation\d)$/ : /^Tabby$/).test(f.color)) throw new RangeError("bad color"); } this.form = f ? { ...f } : null; },
       setTransmog(x) { this.tm = String(x); }, getTransmog() { return this.tm; }, at: { x: 0, y: 0, z: 0, areaId: "Overland", regionId: "HOG_GreatHall" },
       sendChat(m) { this.chat.push(m); }, emit(ev, d) { this.events.push([ev, JSON.parse(d)]); },
       location() { return { areaId: this.at.areaId, regionId: this.at.regionId, position: { x: this.at.x, y: this.at.y, z: this.at.z } }; },
@@ -65,7 +81,11 @@ function makeWorld(opts = {}) {
   const saved = () => JSON.parse(fs.readFileSync(dataFile, "utf8"));
   const morph = (p, type, data) => pages.morph.act(p, type, data);
   const flush = () => new Promise((r) => setImmediate(r));
-  return { pages, notes, meta, morph, flush, root, apis, logs, warns, logged, fire, clientHandlers, player, runTimeouts, tick, admin, sent, last, saved, ctx, players, dataFile, start: () => fire("resourceStart", "Portkey_NPC") };
+  const giveFrog = (p, n = 1) => apis.Portkey_Bag.give(p, "chocolate_frog", n);
+  const eat = (p) => bag.menus.pkfrog.run(p, "chocolate_frog", "eat");
+  const pass = (sec) => { for (let i = 0; i < sec; i++) { clock.t += 1000; tick(1000); } };
+  const formsSaved = () => JSON.parse(fs.readFileSync(path.join(root, "data", "Portkey_NPC", "forms.json"), "utf8"));
+  return { bag, fxs, down, clock, giveFrog, eat, pass, formsSaved, pages, notes, meta, morph, flush, root, apis, logs, warns, logged, fire, clientHandlers, player, runTimeouts, tick, admin, sent, last, saved, ctx, players, dataFile, start: () => fire("resourceStart", "Portkey_NPC") };
 }
 
 let pass = 0, fail = 0;
@@ -80,9 +100,9 @@ test("ค่าตั้งต้น: เปิดทั้งเซิร์ฟ
   eq(w.last(p, "pknpc:cfg"), { cfg: { on: true, hide: ["vendors"], areas: { hogwarts: { on: false, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [] }, zone: null, area: "hogwarts" });
   const host = w.apis["sixski-admin"];
   assert.strictEqual(host.page.id, "npc");
-  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=1.4.0");
+  assert.strictEqual(host.page.script, "/Portkey_NPC/ui/admin-page.js?v=" + VER + "");
   eq(host.perms, ["Portkey_NPC", [["npcManage", "ตั้งค่าคนในเกม (เปิด/ปิด พื้นที่ ความหนาแน่น กลุ่มคน)"]], "คนในเกม"]);
-  assert.ok(w.logs.some((l) => /Portkey_NPC\] v1\.4\.0 ready · master ON · areas on: none · 0 sub-zones/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => new RegExp(`Portkey_NPC\] v${VER.replace(/\./g, "\\.")} ready · master ON · areas on: none · 0 sub-zones`).test(l)), w.logs.join("\n"));
 });
 
 test("ไม่มีสิทธิ์: ไม่เห็นหน้า และสั่งอะไรไม่ได้", () => {
@@ -218,7 +238,7 @@ test("/npccheck: แสดงสถานะเซิร์ฟ แล้วต�
   w.tick(1000);
   w.fire("chatCommand", p, "/npccheck", "npccheck");
   eq(p.chat, [
-    "[npc] Portkey_NPC v1.4.0 · master ON · admin page OK",
+    "[npc] Portkey_NPC v" + VER + " · master ON · admin page OK",
     "[npc] Areas: hogwarts 30%, hogsmeade off, overland off · hidden groups: vendors",
     "[npc] You: region HOG_GreatHall → area hogwarts · sub-zone #1 (0%, r 30m)",
   ]);
@@ -281,7 +301,7 @@ test("แปลงร่าง: หน้าเห็นเฉพาะ Head_Adm
   const w = makeWorld({ heads: ["acc1"], perms: { acc1: [], acc2: ["Portkey_NPC.npcManage"] } }); w.start();
   const h = w.player(1), a = w.player(2);
   const pg = w.pages.morph;
-  assert.strictEqual(pg.script, "/Portkey_NPC/ui/morph-page.js?v=1.4.0");
+  assert.strictEqual(pg.script, "/Portkey_NPC/ui/morph-page.js?v=" + VER + "");
   assert.strictEqual(pg.show(h), true); assert.strictEqual(pg.show(a), false);
   assert.strictEqual(pg.state(a), null);
   eq(w.morph(a, "set", { target: 2, id: "EleazarFig" }), { error: "เฉพาะ Head_Admin เท่านั้น" });
@@ -368,7 +388,7 @@ test("/morphcheck: บอกว่าเป็น Head_Admin ไหม · ร่
   const p = w.player(1), q = w.player(2);
   w.morph(p, "set", { target: 1, id: "EleazarFig" });
   w.fire("chatCommand", p, "/morphcheck", "morphcheck");
-  eq(p.chat, ["[npc] Morph v1.4.0 · you are Head_Admin: yes · setTransmog OK · hmp-core OK", "[npc] Your body: EleazarFig · character id 101 · list 1 usable (0 found in game, " + p.chat[1].match(/(\d+) refused/)[1] + " refused)"]);
+  eq(p.chat.slice(0, 2), ["[npc] Morph v" + VER + " · you are Head_Admin: yes · setTransmog OK · hmp-core OK", "[npc] Your body: EleazarFig · character id 101 · list 1 usable (0 found in game, " + p.chat[1].match(/(\d+) refused/)[1] + " refused)"]);
   w.fire("chatCommand", q, "/morphcheck", "MorphCheck");
   assert.match(q.chat[0], /Head_Admin: no/);
 });
@@ -376,6 +396,144 @@ test("/morphcheck: บอกว่าเป็น Head_Admin ไหม · ร่
 test("ไม่มี Character.isAllowed: ใช้รายชื่อทั้งหมด ไม่พัง", () => {
   const w = makeWorld({ noIsAllowed: true }); w.start();
   assert.ok(w.pages.morph.state(w.player(1)).list.length > 200);
+});
+
+// ---------------- 🐸 กบแปลงร่าง (v1.5.0) ----------------
+const only = (id, extra = {}) => ({ list: { ...Object.fromEntries(ALL_FORMS.map((x) => [x, { on: false }])), [id]: { on: true, w: 1, ...extra } } });
+const frogs = (w, p) => w.apis.Portkey_Bag.count(p, "chocolate_frog");
+const lastNote = (w, p) => { const l = w.notes.filter((n) => n.p === p.id); return l.length ? l[l.length - 1].msg : ""; };
+
+test("กบ: ครบ 65 แบบ แยก 3 หมวด · สร้างไอเท็มพร้อมรูปที่มีไฟล์จริง", () => {
+  const w = makeWorld(); w.start();
+  const s = w.pages.morph.state(w.player(1)).frog;
+  eq(["wild", "beast", "enemy"].map((c) => s.list.filter((f) => f.cat === c).length), [14, 25, 26]);
+  assert.strictEqual(new Set(s.list.map((f) => f.id)).size, 65);
+  eq([s.on, s.sec, s.cool, s.human, s.noDungeon, s.bag, s.api], [true, 60, 300, true, true, true, true]);
+  assert.strictEqual(s.list.find((f) => f.id === "Fish").on, false);
+  const d = w.bag.defs.chocolate_frog;
+  assert.ok(fs.existsSync(path.join(RES_DIR, d.image.replace("fw://resources/Portkey_NPC/", ""))));
+  eq(w.bag.menus.pkfrog.list(null, "water"), []);
+  assert.strictEqual(w.bag.menus.pkfrog.list(null, "chocolate_frog").length, 1);
+});
+
+test("กินกบ: กบหาย 1 · เป็นสัตว์ · ดาเมจ 0 · ครบเวลากลับเป็นคน ดาเมจเดิม แล้วต้องพัก", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); p.dmg = 1.25; w.giveFrog(p, 3);
+  w.eat(p);
+  eq([frogs(w, p), p.form.species, p.dmg, w.bag.closed], [2, "Owl", 0, 1]);
+  eq([w.last(p, "pknpc:form").on, w.last(p, "pknpc:form").th, w.last(p, "pknpc:form").left], [true, "นกฮูก", 60000]);
+  assert.ok(w.fxs.length);
+  w.eat(p); assert.strictEqual(frogs(w, p), 2, "เป็นสัตว์อยู่ กินซ้ำไม่ได้ กบไม่หาย");
+  w.pass(59); assert.ok(p.form);
+  w.pass(1); eq([p.form, p.dmg, w.last(p, "pknpc:form")], [null, 1.25, { on: false }]);
+  w.eat(p); assert.strictEqual(frogs(w, p), 2); assert.match(lastNote(w, p), /กินได้อีกครั้งใน 300 วินาที/);
+  w.pass(300); w.eat(p); eq([frogs(w, p), p.form.species], [1, "Owl"]);
+});
+
+test("สุ่มตามน้ำหนัก: ตัวที่ปิด / น้ำหนัก 0 / เซิร์ฟไม่มี ไม่ออก · สัดส่วนใกล้เคียง", () => {
+  const f = only("Owl", { w: 3 }); f.list.Cow = { on: true, w: 1 }; f.list.Rat = { on: true, w: 0 }; f.list.Deer = { on: true, w: 50 }; f.cool = 0;
+  const w = makeWorld({ forms: f, species: ALL_FORMS.filter((x) => x !== "Deer") }); w.start();
+  const p = w.player(1); w.giveFrog(p, 2000); const n = {};
+  for (let i = 0; i < 2000; i++) { w.eat(p); n[p.form.species] = (n[p.form.species] || 0) + 1; w.fire("chatCommand", p, "/human", "human"); }
+  eq(Object.keys(n).sort(), ["Cow", "Owl"]);
+  assert.ok(n.Owl > 1350 && n.Owl < 1650, JSON.stringify(n));
+});
+
+test("เวลารายตัวชนะเวลารวม · แก้ค่าแล้วคนที่แปลงอยู่ใช้เวลาเดิม", () => {
+  const w = makeWorld({ forms: only("Cow", { sec: 30 }) }); w.start();
+  const p = w.player(1); w.giveFrog(p); w.eat(p);
+  assert.strictEqual(w.last(p, "pknpc:form").left, 30000);
+  w.morph(p, "formSet", { id: "Cow", sec: 500 });
+  w.pass(29); assert.ok(p.form); w.pass(1); assert.strictEqual(p.form, null);
+});
+
+test("กินไม่ได้ = กบไม่หาย: ปิดระบบ · หมดสติ · ขี่ไม้กวาด · ขี่สัตว์ · ดันเจียน · ไม่มีสัตว์เปิด", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); w.giveFrog(p);
+  const no = (re) => { w.eat(p); assert.strictEqual(p.form, null); assert.strictEqual(frogs(w, p), 1); assert.match(lastNote(w, p), re); };
+  w.morph(p, "frogSet", { on: false }); no(/ปิดระบบ/); w.morph(p, "frogSet", { on: true });
+  w.down.add(1); no(/หมดสติ/); w.down.clear();
+  w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: true })); no(/พาหนะ/); w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: false }));
+  p.seat = { seat: "rider" }; no(/พาหนะ/); p.seat = null;
+  p.at.areaId = "Dungeon_1"; no(/ดันเจียน/);
+  w.morph(p, "frogSet", { noDungeon: false }); w.morph(p, "formSet", { id: "Owl", on: false }); no(/ยังไม่มีสัตว์/);
+  w.morph(p, "formSet", { id: "Owl", on: true }); w.eat(p); eq([p.form.species, frogs(w, p)], ["Owl", 0]);
+});
+
+test("กลับเป็นคนก่อนเวลา: หมดสติ · ตาย · ขึ้นไม้กวาด · เข้าดันเจียน · /human", () => {
+  const f = only("Owl"); f.cool = 0;
+  const w = makeWorld({ forms: f }); w.start();
+  const p = w.player(1); w.giveFrog(p, 9);
+  for (const go of [() => w.fire("playerDowned", p), () => w.fire("playerDied", p), () => w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: true })), () => { p.at.areaId = "D"; w.pass(1); }, () => w.fire("chatCommand", p, "/human", "Human")]) {
+    w.eat(p); assert.ok(p.form); go(); eq([p.form, p.dmg], [null, 1]);
+    w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: false })); p.at.areaId = "Overland"; w.pass(1);
+  }
+  w.morph(p, "frogSet", { human: false }); w.eat(p); w.fire("chatCommand", p, "/human", "human"); assert.ok(p.form, "ปิด /human = ต้องรอหมดเวลา");
+});
+
+test("ออกเกมตอนเป็นสัตว์: เข้าใหม่เป็นคน และยังต้องพัก (ผูกกับตัวละคร ไม่ใช่ player id)", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); w.giveFrog(p, 2); w.eat(p);
+  w.fire("playerDisconnected", p); w.players.splice(0);
+  const q = w.player(9); q.accountId = "acc1"; w.eat(q);
+  eq([q.form, frogs(w, q)], [null, 1]); assert.match(lastNote(w, q), /เพิ่งกลับเป็นคน/);
+  assert.strictEqual(w.pages.morph.state(q).frog.now.length, 0);
+});
+
+test("เกมไม่ยอมตัวที่สุ่มได้: สุ่มตัวอื่น · ไม่ยอมเลยสักตัว = กบไม่หาย", () => {
+  const f = only("Owl"); f.list.Cow = { on: true, w: 1000 };
+  const w = makeWorld({ forms: f, refuse: ["Cow"] }); w.start();
+  const p = w.player(1); w.giveFrog(p); w.eat(p); eq([p.form.species, frogs(w, p)], ["Owl", 0]);
+  const w2 = makeWorld({ forms: f, refuse: ["Cow", "Owl"] }); w2.start();
+  const q = w2.player(1); w2.giveFrog(q); w2.eat(q); eq([q.form, frogs(w2, q), q.dmg], [null, 1, 1]);
+});
+
+test("ผล 🐸 ใส่ของชิ้นอื่นได้: เช็กก่อน · แปลงไม่สำเร็จคืนของ", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1), fx = w.bag.fx.frogForm;
+  assert.strictEqual(fx.check(p), null); fx.run(p, {}, { itemId: "cake" }); assert.strictEqual(p.form.species, "Owl");
+  assert.match(fx.check(p), /เป็นสัตว์อยู่แล้ว/);
+  fx.run(p, {}, { itemId: "cake" }); assert.strictEqual(w.apis.Portkey_Bag.count(p, "cake"), 1);
+});
+
+test("เลเวลอัปตอนเป็นสัตว์: ดาเมจยัง 0 แล้วคืนค่าใหม่ตอนเป็นคน", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); w.giveFrog(p); w.eat(p); p.dmg = 1.5; w.pass(1); assert.strictEqual(p.dmg, 0);
+  w.pass(60); assert.strictEqual(p.dmg, 1.5);
+});
+
+test("แอดมิน: ตั้งค่าบันทึกลงไฟล์ + จำกัดช่วง · ลอง (ไม่ติดเวลาพัก) · คืนร่างให้คนอื่น · คนอื่นใช้ไม่ได้", () => {
+  const w = makeWorld({ forms: only("Kneazle") }); w.start();
+  const a = w.player(1), p = w.player(2); w.giveFrog(p); w.giveFrog(a);
+  assert.match(w.morph(p, "frogSet", { sec: 5 }).error, /Head_Admin/); assert.strictEqual(w.pages.morph.state(p), null);
+  w.morph(a, "frogSet", { sec: 99999, cool: -5 }); eq([w.formsSaved().sec, w.formsSaved().cool], [3600, 0]);
+  w.morph(a, "frogSet", { sec: 1 }); assert.strictEqual(w.formsSaved().sec, 5);
+  assert.ok(w.morph(a, "frogSet", { sec: "abc" }).error); assert.ok(w.morph(a, "formSet", { id: "Kneazle", w: "x" }).error); assert.ok(w.morph(a, "formSet", { id: "Dragon", on: true }).error);
+  w.morph(a, "frogSet", { cool: 300 });
+  w.morph(a, "formSet", { id: "Kneazle", color: "cat:Variation3", gender: "female", size: 2, w: 0.1 });
+  assert.match(w.morph(a, "formTry", { id: "Kneazle" }), /ลองเป็นนีซเซิล/);
+  eq(a.form, { species: "Kneazle", size: 2, look: "cat", color: "Variation3", gender: "female" });
+  assert.match(w.morph(a, "formBack", { target: 1 }), /คืนร่าง/); w.eat(a); assert.ok(a.form, "ลองแล้วกินได้เลย");
+  w.eat(p); assert.strictEqual(w.pages.morph.state(a).frog.now.length, 2);
+  w.morph(a, "formBack", { target: 2 }); assert.strictEqual(p.form, null); assert.match(lastNote(w, p), /แอดมินคืนร่าง/);
+  w.morph(a, "formSet", { id: "Kneazle", color: "Gone" }); w.morph(a, "formTry", { id: "Kneazle" }); eq(a.form, { species: "Kneazle", size: 2, gender: "female" });
+  w.morph(a, "formCat", { cat: "wild", on: true }); assert.ok(w.formsSaved().list.Fish.on);
+});
+
+test("เซิร์ฟรุ่นเก่า / ไม่มีกระเป๋า / ไฟล์เสีย: ไม่พัง · กระเป๋ามาทีหลังก็ลงทะเบียนให้", () => {
+  const w = makeWorld({ noForms: true, bag: false, forms: "{bad" }); w.start();
+  const p = w.player(1), s = w.pages.morph.state(p).frog;
+  eq([s.api, s.bag, s.sec], [false, false, 60]); assert.match(w.morph(p, "formTry", { id: "Owl" }).error, /รุ่นเก่า/);
+  w.fire("chatCommand", p, "/morphcheck", "morphcheck"); assert.match(p.chat[2], /usable 0\/65.*animal API MISSING.*bag MISSING/);
+  w.apis.Portkey_Bag = makeWorld().apis.Portkey_Bag; w.tick(2000); assert.strictEqual(w.pages.morph.state(p).frog.bag, true);
+});
+
+test("หยุด resource: คืนร่างทุกคน + เอาเมนูกบออก · /morphcheck บอกจำนวนสัตว์", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); w.giveFrog(p); w.eat(p);
+  w.fire("chatCommand", p, "/morphcheck", "morphcheck"); assert.match(p.chat[2], /usable 65\/65 · in the draw 1/); assert.match(p.chat[3], /you are Owl, 60s left/);
+  w.fire("resourceStop", "Portkey_NPC");
+  eq([p.form, p.dmg, Object.keys(w.bag.menus), Object.keys(w.bag.fx)], [null, 1, [], []]);
 });
 
 (async () => {
