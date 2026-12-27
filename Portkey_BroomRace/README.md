@@ -1,16 +1,16 @@
-# Portkey_BroomRace v1.1.0 — 🏁 สนามแข่งไม้กวาด
+# Portkey_BroomRace v1.2.0 — 🏁 สนามแข่งไม้กวาด
 
 ใช้สนามแข่งไม้กวาดของเกมเอง (ห่วง · ฟองเร่ง · หน้าจอนับเวลา · เกมพาขึ้นไม้กวาดและนับถอยหลังเอง) บนเส้นทางที่แอดมินวางเอง
 ระบบเพิ่มแค่สิ่งที่เกมไม่มี: ป้ายเริ่ม (กด F) · พ้อยท์ตอนลอดห่วง · รางวัลตอนจบ · ตารางอันดับ
 
 ## ต้องมี
-- **sixski-admin v1.9.0+** (หน้า ADMIN › 🏁 สนามแข่ง)
+- **sixski-admin v1.9.0+** (หน้า ADMIN › 🏁 สนามแข่ง · v1.17.1+ และมี Portkey_Mounts = แท็บ 🏁 ในหน้า ADMIN › 🐎 พาหนะ)
 - **Portkey_Bag** ถ้าจ่ายเป็นเงิน · **sixski-dungeon** ถ้าจ่ายเป็น EXP
 - ผู้เล่นต้องมีไม้กวาดของเกม (ใช้ไอเทมไม้กวาดของ Portkey_Mounts ได้)
 
 ## ติดตั้ง
 1. `update-all.bat` (หรือคัดลอกโฟลเดอร์ไปที่ `resources\Portkey_BroomRace`)
-2. `ensure Portkey_BroomRace` · console ต้องขึ้น `[Portkey_BroomRace] v1.1.0 ready`
+2. `ensure Portkey_BroomRace` · console ต้องขึ้น `[Portkey_BroomRace] v1.2.0 ready`
 3. 👑 จัดการยศ › หัวข้อ "สนามแข่ง" › ให้สิทธิ์ `raceManage`
 
 ## สร้างสนาม (แอดมิน)

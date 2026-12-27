@@ -38,6 +38,7 @@ function makeWorld(opts = {}) {
   const handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [], intervals = [], players = [], logged = [];
   const bagApi = makeBag();
   const apis = opts.noBag ? {} : { Portkey_Bag: bagApi };
+  if (opts.race) apis.Portkey_BroomRace = {};
   const perms = opts.perms || {};
   const notes = [];
   apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: () => 1, log: (...a) => logged.push(a), sidOf: (p) => p.id,
@@ -96,7 +97,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.3\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.4\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -217,7 +218,7 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.3.0 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.4.0 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
     "[mounts] Mounts in game inventory: none",
     "[mounts] Broom items from other resources in bag: none",
@@ -463,6 +464,24 @@ test("v1.3.0 กระเป๋าเก่า (ไม่มี use) = ไม่
   eq(w.sent(p, "pkmount:picker").pop().broom, []);
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   assert.ok(p.chat.some((l) => /Broom items from other resources in bag: none \(Portkey_Bag too old: need 2\.12\.1\+\)/.test(l)), p.chat.join("\n"));
+});
+
+test("v1.4.0 หน้าพาหนะ: แท็บตามสิทธิ์ · มีแค่สิทธิ์สนามแข่ง = เห็นแท็บสนามแข่งอย่างเดียว · รูปพาหนะของเกม", async () => {
+  const w = makeWorld({ race: true, perms: { acc1: ["Portkey_Mounts.mountsZones", "Portkey_BroomRace.raceManage"], acc2: ["Portkey_BroomRace.raceManage"], acc3: ["Portkey_Mounts.mountsZones"] } });
+  const a = w.player(1), b = w.player(2), c = w.player(3), d = w.player(4);
+  const pg = w.apis["sixski-admin"].page;
+  const sa = J(pg.state(a));
+  eq(sa.tabs, ["animal", "broom", "race"]);
+  assert.ok(sa.game.some((g) => g.id === "BroomEmberDash" && g.slot === "broom" && /UI_T_Item_BroomEmberDash\.webp$/.test(g.img)));
+  assert.ok(sa.game.some((g) => g.id === "HippogriffMount" && g.slot === "animal"));
+  eq(sa.items.find((i) => i.id === "mount_broom").slot, "broom");
+  const sb = J(pg.state(b));
+  eq([sb.tabs, sb.zones, sb.items], [["race"], [], []]);
+  assert.strictEqual(pg.show(b), true, "เห็นหน้าพาหนะในเมนูได้");
+  eq(J(pg.state(c)).tabs, ["animal", "broom"]);
+  assert.strictEqual(pg.state(d), null); assert.strictEqual(pg.show(d), false);
+  const w2 = makeWorld({ perms: { acc2: ["Portkey_BroomRace.raceManage"] } }), b2 = w2.player(2);
+  assert.strictEqual(w2.apis["sixski-admin"].page.state(b2), null, "ไม่มี Portkey_BroomRace = ไม่มีแท็บสนามแข่ง");
 });
 
 (async () => {

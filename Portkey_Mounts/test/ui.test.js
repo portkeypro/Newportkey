@@ -10,7 +10,9 @@ const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); }
 const DATA = {
   version: "1.0.0", bag: true,
   zones: [{ id: "z1", name: "ห้องโถงใหญ่", r: 30, here: 2, d: 0 }, { id: "z2", name: "<b>ดันเจี้ยน</b>", r: 80, here: 0, d: 120 }],
-  items: [{ id: "mount_hippogriff", label: "นกหวีดฮิปโปกริฟฟ์", icon: "🦅", game: "ฮิปโปกริฟฟ์" }, { id: "mount_broom", label: "ไม้กวาดบิน", icon: "🧹", game: "ไม้กวาดประจำบ้าน" }],
+  items: [{ id: "mount_hippogriff", label: "นกหวีดฮิปโปกริฟฟ์", icon: "🦅", game: "ฮิปโปกริฟฟ์", slot: "animal" }, { id: "mount_broom", label: "ไม้กวาดบิน", icon: "🧹", game: "ไม้กวาดประจำบ้าน", slot: "broom" }],
+  game: [{ id: "HippogriffMount", name: "ฮิปโปกริฟฟ์", slot: "animal", img: "file://" + path.join(UI, "img", "UI_T_Mount_Hippogriff_M_Default.webp") }, { id: "BroomHouse", name: "ไม้กวาดประจำบ้าน", slot: "broom", img: "y.webp" }, { id: "BroomEmberDash", name: "Ember Dash", slot: "broom", img: "z.webp" }],
+  tabs: ["animal", "broom", "race"],
 };
 
 (async () => {
@@ -29,9 +31,13 @@ const DATA = {
   const text = await page.$eval("#content", (e) => e.textContent);
   ok("แสดงเขต 2 เขต + ระยะ + จำนวนคนในเขต", /ห้องโถงใหญ่/.test(text) && /รัศมี 30 ม\. · มีคนอยู่ในเขต 2 คน · คุณอยู่ในเขตนี้/.test(text) && /ห่าง 120 ม\./.test(text));
   ok("ชื่อเขตถูก escape (ไม่เป็นตัวหนา)", text.includes("<b>ดันเจี้ยน</b>") && !(await page.$("#content .mt b")));
-  ok("แสดงไอเทมพาหนะ 2 ชิ้น", /นกหวีดฮิปโปกริฟฟ์/.test(text) && /ขี่ ไม้กวาดประจำบ้าน/.test(text));
+  ok("v1.4.0 แท็บแรก = สัตว์วิเศษ: ไอเทมสัตว์ + รูปสัตว์ของเกม · ไม่มีของไม้กวาด", /นกหวีดฮิปโปกริฟฟ์/.test(text) && !/ไม้กวาดบิน/.test(text) && (await page.$$(".mt-card")).length === 1);
+  ok("v1.4.0 ไม่มีสคริปต์สนามแข่ง = ไม่แสดงแท็บสนามแข่ง", (await page.$$(".mt-tab")).length === 2);
   ok("ไม่มีคำเตือนกระเป๋าเมื่อมีกระเป๋า", !(await page.$(".mt-warn")));
   await page.screenshot({ path: "/tmp/mounts-admin.png" });
+  await page.click('[data-mt="tab"][data-tab="broom"]');
+  const bt = await page.$eval("#content", (e) => e.textContent);
+  ok("v1.4.0 แท็บไม้กวาด: ไอเทมไม้กวาด + รูปไม้กวาด 2 แบบ + เขตห้ามขี่ชุดเดียวกัน", /ขี่ ไม้กวาดประจำบ้าน/.test(bt) && !/นกหวีดฮิปโปกริฟฟ์/.test(bt) && (await page.$$(".mt-card")).length === 2 && /ห้องโถงใหญ่/.test(bt));
 
   await page.click('[data-mt="add"]');
   ok("ปุ่มเพิ่มเขต ส่ง zoneAdd", (await page.evaluate(() => window.sent)).some((x) => x.action === "xAct" && x.ext === "mounts" && x.t === "zoneAdd"));
@@ -48,6 +54,21 @@ const DATA = {
 
   await fire("ui:data", { kind: "ext", data: { id: "mounts", data: { ...DATA, bag: false, zones: [] } } });
   ok("ไม่มีกระเป๋า = เตือน · ไม่มีเขต = ข้อความว่าง", !!(await page.$(".mt-warn")) && /ยังไม่มีเขต · ขี่ได้ทุกที่/.test(await page.$eval("#content", (e) => e.textContent)));
+
+  // v1.4.0 แท็บสนามแข่ง = หน้าของ Portkey_BroomRace
+  await page.evaluate(() => { S.exts.broomrace = { id: "broomrace" }; });
+  await page.addStyleTag({ path: path.join(__dirname, "..", "..", "Portkey_BroomRace", "ui", "admin-page.css") });
+  await page.addScriptTag({ path: path.join(__dirname, "..", "..", "Portkey_BroomRace", "ui", "admin-page.js") });
+  await fire("ui:data", { kind: "ext", data: { id: "mounts", data: DATA } });
+  await fire("ui:data", { kind: "ext", data: { id: "broomrace", data: { version: "1.2.0", bag: true, dun: true, pad: "BRR_01", maxPoints: 60, me: null, tracks: [{ id: "t1", name: "หอดูดาว", raceId: "BRR_01", on: true, perRing: 5, finish: 50, record: 100, pay: "money", perDay: 3, limitSec: 300, points: [{ x: 0, y: 0, z: 0 }, { x: 1000, y: 0, z: 0 }, { x: 2000, y: 0, z: 0 }], sign: { x: 0, y: 0, z: 0 }, d: 1, lengthM: 20, best: [], racing: 0 }] } } });
+  ok("v1.4.0 มีสคริปต์สนามแข่ง = 3 แท็บ", (await page.$$(".mt-tab")).length === 3);
+  await page.click('[data-mt="tab"][data-tab="race"]');
+  ok("v1.4.0 กดแท็บสนามแข่ง = ขอข้อมูลสนามแข่ง + วาดหน้าสนามแข่งในหน้าพาหนะ", (await page.evaluate(() => window.sent)).some((x) => x.action === "xGet" && x.ext === "broomrace") && /หอดูดาว/.test(await page.$eval("#content", (e) => e.textContent)) && (await page.evaluate(() => S.page)) === "mounts");
+  await page.click('[data-br="test"]');
+  ok("v1.4.0 คลิกในแท็บสนามแข่ง ส่งคำสั่งของ broomrace", (await page.evaluate(() => window.sent)).some((x) => x.action === "xAct" && x.ext === "broomrace" && x.t === "test" && x.data.id === "t1"));
+  await page.screenshot({ path: "/tmp/mounts-race-tab.png" });
+  await fire("ui:data", { kind: "ext", data: { id: "mounts", data: { ...DATA, tabs: ["race"], zones: [], items: [], game: [] } } });
+  ok("v1.4.0 มีแค่สิทธิ์สนามแข่ง = เห็นแท็บเดียว", (await page.$$(".mt-tab")).length === 1 && /หอดูดาว/.test(await page.$eval("#content", (e) => e.textContent)));
   ok("ไม่มี error ในหน้า", errs.length === 0);
   if (errs.length) console.log(errs);
   await b.close();
