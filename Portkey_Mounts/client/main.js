@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mounts (ฝั่งผู้เล่น)  v1.4.1
+// Portkey_Mounts (ฝั่งผู้เล่น)  v1.4.2
+// v1.4.2 ปุ่ม Tab ค้าง (เปิดหน้าเลือก / แชท / Alt+Tab) = ปล่อยปุ่ม 1 2 3 คืนให้เกมเอง · สลับพาหนะตอนขี่อยู่ = รอลงเสร็จก่อน
 // เรียกขี่ / ลง ตามที่เซิร์ฟสั่ง · เข้าเขตห้ามขี่ = ลงเอง + ปิดวงล้อเครื่องมือ · ตอบ /checkmount
 // v1.2.0 Tab+1 หรือ /brooms = หน้าเลือกไม้กวาด / สัตว์ขี่ (ui/picker.html)
 // v1.1.0 กด Tab ค้าง = ช่องทรงเพชร · Tab+2 ขี่สัตว์ · Tab+3 ขี่ไม้กวาด (ระหว่างกด Tab เกมไม่เห็นปุ่ม 2 / 3 = ไม่ร่ายเวท)
@@ -133,7 +134,9 @@ function onQuick(key) {
 let picker = null;   // { id, ready, tab, data }
 function pickerPush() { if (picker && picker.ready && picker.data) safe(() => Web.emit(picker.id, "mq:list", { tab: picker.tab, ...picker.data })); }
 function pickerClose() { if (!picker) return; const id = picker.id; picker = null; safe(() => Web.destroyView(id)); }
+function tabRelease() { if (!tabDown) return; tabDown = false; quickSwallow(false); quickPush(); }
 function pickerOpen(tab) {
+  tabRelease();   // v1.4.2 หน้าเลือกแย่งปุ่ม: เกมไม่ส่งตอนปล่อย Tab มาให้ = ปล่อยเองเลย
   if (picker) { picker.tab = tab; pickerPush(); }
   else {
     try {
@@ -152,7 +155,14 @@ function pickerOpen(tab) {
         const now = ridingAny();
         if (!now.length) return Events.emitServer("pkmount:pick", { itemId });
         stopTrying(); now.forEach(getOff);
-        setTimeout(() => { try { Events.emitServer("pkmount:pick", { itemId }); } catch { /* ไม่เป็นไร */ } }, 1500);
+        // v1.4.2 รอจนลงจากพาหนะเสร็จจริง (ลงจอดนาน) แล้วค่อยขอขึ้นตัวใหม่ · ไม่เกิน ~6 วิ
+        let waited = 0;
+        const ask = () => {
+          if (ridingAny().length && ++waited < 20) { setTimeout(ask, 300); return; }
+          if (ridingAny().length) { notify("ยังลงจากพาหนะไม่เสร็จ ลองเลือกใหม่อีกครั้ง"); return; }
+          try { Events.emitServer("pkmount:pick", { itemId }); } catch { /* ไม่เป็นไร */ }
+        };
+        setTimeout(ask, 600);
       });
     } catch (e) { console.warn(`[${RES}] picker view`, e); notify("เปิดหน้าเลือกพาหนะไม่ได้"); return; }
   }
@@ -169,7 +179,13 @@ function quickBind() {
 }
 quickBind();
 // ขี่ขึ้น / ลงแล้ว ช่องที่เปิดอยู่เรืองทองตาม
-const quickTimer = setInterval(() => { if (tabDown) quickPush(); }, 500);
+// v1.4.2 ปล่อย Tab ตอนแชท / หน้าต่างอื่นแย่งปุ่ม / Alt+Tab = ไม่ได้ยินตอนปล่อย · เช็กเองทุกครึ่งวิ ไม่ให้ปุ่ม 1 2 3 ค้างอยู่
+const quickTimer = setInterval(() => {
+  if (!tabDown) return;
+  let held = true; try { held = !!Key.isDown("tab"); } catch { /* ไม่รู้ = ถือว่ายังกด */ }
+  if (!held) return tabRelease();
+  quickPush();
+}, 500);
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;

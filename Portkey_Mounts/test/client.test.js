@@ -38,7 +38,7 @@ function makeClient(opts = {}) {
   const fire = (n, d) => handlers[n](JSON.stringify(d));
   const tick = (n = 1) => { for (let k = 0; k < n; k++) intervals.forEach((fn) => fn && fn()); };
   const press = (k, state) => { if (state === "down") down.add(k); else down.delete(k); const b = keys[k]; if (b && (b.st === "both" || b.st === state)) b.h(k, state); };
-  return { A, fire, tick, toServer, notes, wheel, handlers, keys, press, swallowed, views, webOn, webSent, timeouts };
+  return { A, fire, tick, toServer, notes, wheel, handlers, keys, press, swallowed, views, webOn, webSent, timeouts, down };
 }
 
 let pass = 0, fail = 0;
@@ -212,6 +212,36 @@ test("/mounts เปิดแท็บสัตว์ · คลิกตอน�
   c.timeouts.forEach((fn) => fn());
   assert.deepStrictEqual(J(c.toServer.pop()), ["pkmount:pick", { itemId: "game:BroomEmberDash" }]);
 });
+
+test("v1.4.2 Tab ค้าง (เปิดหน้าเลือก / แชท) = ปล่อยปุ่ม 1 2 3 คืนให้เกม", () => {
+  const c = makeClient();
+  c.press("tab", "down");
+  assert.ok(c.swallowed.has("1") && c.swallowed.has("2"));
+  c.press("1", "down");   // Tab+1 เปิดหน้าเลือก (หน้าเว็บแย่งปุ่ม ไม่ได้ยินตอนปล่อย Tab)
+  assert.strictEqual(c.swallowed.size, 0, "เปิดหน้าเลือก = ปล่อยเลย");
+  const d = makeClient();
+  d.press("tab", "down");
+  d.tick();
+  assert.ok(d.swallowed.has("3"), "ยังกด Tab อยู่ = ยังกันปุ่ม");
+  d.down.delete("tab");   // ปล่อย Tab ตอนแชทเปิด: ไม่มี "up" มา แต่ Key.isDown = false
+  d.tick();
+  assert.strictEqual(d.swallowed.size, 0, "รอบเช็กปล่อยปุ่มคืนเอง");
+});
+
+test("v1.4.2 สลับพาหนะตอนลงจอดนาน = รอลงเสร็จก่อนค่อยขอขึ้นตัวใหม่", () => {
+  const c = makeClient({ broom: { noGraceful: false } });
+  c.A.Broom.mounted = true;
+  c.A.Broom.dismount = function (g) { this.calls.push(["dismount", !!g]); return true; };   // ลงจอดยังไม่เสร็จ
+  c.fire("pkmount:pickerKey", { tab: "broom" });
+  const id = c.views.length;
+  c.webOn[`${id}:mq:pick`](JSON.stringify({ itemId: "game:BroomEmberDash" }));
+  c.timeouts.shift()();
+  assert.ok(!c.toServer.some(([n]) => n === "pkmount:pick"), "ยังขี่อยู่ = ยังไม่ขอ");
+  c.A.Broom.mounted = false;
+  while (c.timeouts.length) c.timeouts.shift()();
+  assert.deepStrictEqual(J(c.toServer.filter(([n]) => n === "pkmount:pick")), [["pkmount:pick", { itemId: "game:BroomEmberDash" }]]);
+});
+
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
