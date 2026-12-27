@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.17.0";
+const VERSION = "1.18.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -77,7 +77,7 @@ if (!raise.shopPos || typeof raise.shopPos !== "object") raise.shopPos = {};   /
   C.years = { ...EGG_YEARS0(), ...(C.years && typeof C.years === "object" ? C.years : {}) };
   C.snd = { ...EGG_SND0(), ...(C.snd && typeof C.snd === "object" ? C.snd : {}) };
 }
-for (const k of ["comp", "hatch", "dex", "box", "old", "dead", "day"]) if (!raise[k] || typeof raise[k] !== "object") raise[k] = {};  // ผูกกับตัวละคร: สัตว์คู่ใจ / ไข่ / สมุดสะสม / ในสมุด / สัตว์แบบเก่า / แจ้งตาย / ของที่หาได้วันนี้
+for (const k of ["comp", "hatch", "dex", "box", "old", "dead", "day", "mark"]) if (!raise[k] || typeof raise[k] !== "object") raise[k] = {};  // ผูกกับตัวละคร: สัตว์คู่ใจ / ไข่ / สมุดสะสม / ในสมุด / สัตว์แบบเก่า / แจ้งตาย / ของที่หาได้วันนี้
 const timers = {};
 function save(name) {
   if (timers[name]) return;
@@ -853,6 +853,7 @@ function bookData(p) {
     gameSnd: Object.fromEntries(Object.keys(EGG_SND0()).map((k) => [k, !!String((farm.comp.snd || {})[k] || "").trim()])),
     eggPrice: farm.comp.eggPrice, medPrice: farm.comp.medPrice, currency: B ? B.currency() : "ซิกเกิ้ล",
     dex: d.seen || [], hist: (d.hist || []).slice(0, 8), key: settings.cardKey, bookKey: settings.bookKey || "",
+    mark: raise.mark[acc] || 0,  // v1.18.0 หน้าที่คั่นไว้ (0 = เปิดจากปก)
   };
 }
 function pushBook(p, open = false) { if (open) { migrateOld(p); hungerCheck(p, Date.now(), 0); } send(p, "pets:book", { ...bookData(p), open }); }
@@ -991,6 +992,11 @@ function compCollect(p) {
 const BOOK_ACTS = {
   open: (p) => { pushBook(p, true); return { quiet: true, done: true }; },
   close: () => ({ done: true }),
+  mark(p, d) {  // v1.18.0 คั่นหน้า: 1 = สัตว์ของฉัน · 2 = ฟักไข่ · 3.. = ชนิดสัตว์ · สุดท้าย = บันทึก · 0 = เอาออก
+    const acc = accOf(p), n = Number(d.page);
+    if (Number.isInteger(n) && n >= 1 && n <= 3 + EGG_SP.length) raise.mark[acc] = n; else delete raise.mark[acc];
+    save("raise"); return { done: true };
+  },
   oldRelease: (p, d) => oldRelease(p, d.key),
   seenDead(p, d) {  // ผู้เล่นเห็นแจ้งตายแล้ว = ลบเฉพาะรายการที่เห็น
     const acc = accOf(p), ids = Array.isArray(d.ids) ? d.ids.map(String) : [], L = (raise.dead[acc] || []).filter((x) => !ids.includes(x.id));
