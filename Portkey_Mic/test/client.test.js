@@ -44,7 +44,8 @@ const notes = [];
 global.Game = { notify: (t) => notes.push(t) };
 const VC = { tier: 1, talking: false, mic: true, enabled: true, setTier: [] };
 global.Voice = { getTier: () => VC.tier, setTier: (t) => { VC.setTier.push(t); VC.tier = t; }, isTalking: () => VC.talking, hasMicrophone: () => VC.mic, isEnabled: () => VC.enabled,
-  getTransmitMode: () => "pushToTalk", getPushToTalkKey: () => "v" };
+  getTransmitMode: () => "pushToTalk", getPushToTalkKey: () => "v",
+  setVolume: (x) => { VC.vols = (VC.vols || []).concat([x]); VC.vol = x; }, getVolume: () => (VC.vol === undefined ? 1 : VC.vol) };
 
 require(path.join(__dirname, "..", "client", "main.js"));
 let pass = 0;
@@ -58,7 +59,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.10.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.11.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -319,7 +320,7 @@ test("v1.10.0 ฐานควันลงพื้นจริง (ยิงเ�
   assert.strictEqual(seen[1], 122 + 180, "ยอดม่าน = ฐาน + ความสูงม่าน");
   fire("pkmic:check", {});
   let rep = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
-  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.10.0");
+  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.11.0");
   flush(); seen.length = 0;
   global.World = { lineTrace: () => null };
   fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0 } });
@@ -331,5 +332,16 @@ test("v1.10.0 ฐานควันลงพื้นจริง (ยิงเ�
   fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0 } });
   assert.strictEqual(seen[0], 212, "ยิงเส้นพัง = ไม่ค้าง ใช้ค่าประมาณ");
   flush(); delete global.World; global.Camera = realCam;
+});
+test("v1.11.0 ตั้งความดังเสียงคนอื่นตามเซิร์ฟ (1–4) เฉพาะตอนค่าเปลี่ยน · ค่าแปลกไม่ตั้ง · /miccheck บอก", () => {
+  VC.vols = [];
+  const st = (volume) => fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, look: { smoke: "soft" }, volume });
+  st(2); st(2);
+  assert.deepStrictEqual(VC.vols, [2], "ตั้งครั้งเดียว");
+  st(3.5); st(9); st("x"); st(0.5); st(undefined);
+  assert.deepStrictEqual(VC.vols, [2, 3.5], "นอก 1–4 / ไม่ใช่ตัวเลข = ไม่ตั้ง");
+  fire("pkmic:check", {});
+  assert.strictEqual(toServer.filter((x) => x[0] === "pkmic:report").pop()[1].vol, 3.5);
+  flush();
 });
 console.info(`\n${pass} passed`);

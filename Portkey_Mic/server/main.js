@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.10.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.11.0
+// v1.11.0 ความดังเสียงคนอื่น (Voice.setVolume 1–4 เท่า): ค่าเริ่มต้นทั้งเซิร์ฟ 2 เท่า (เมนูไมค์) · /micvol <1-4> จำกับตัวละคร
 // v1.10.0 ขอบวงชัด (ฝั่งเครื่องผู้เล่น) · ค่าเริ่มต้นความเข้มม่าน 150% · /miccheck บอกระดับพื้น + รุ่นของเครื่อง
 // v1.9.0 ม่านควันนุ่ม หนาขึ้น ชิดขึ้น (ฝั่งเครื่องผู้เล่น/หน้าจอ)
 // v1.8.0 "ม่านควันนุ่ม (แบบตัวอย่าง)" เป็นค่าเริ่มต้น: เครื่องผู้เล่นวาดควันเบลอบนจอตรงขอบวง
@@ -24,7 +25,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -33,6 +34,10 @@ const TIER_TH = ["กระซิบ", "ปกติ", "ตะโกน"];
 const DEFAULTS = { whisper: 1.5, normal: 10, shout: 20 };
 const OLD_DEFAULTS = [{ whisper: 1.5, normal: 15, shout: 40 }];   // ค่าเริ่มต้นของเวอร์ชันก่อน (ยังไม่มีใครตั้งเอง = เปลี่ยนเป็นค่าใหม่)
 const LIMITS = { whisper: [0.5, 10], normal: [5, 60], shout: [10, 120] };   // เมตร
+// v1.11.0 ความดังเสียงคนอื่นที่เราได้ยิน (เกมรับ 1 = ปกติ ถึง 4 = ดังสุด)
+const VOL_DEFAULT = 2, VOL_MIN = 1, VOL_MAX = 4;
+/** ตัวเลขความดัง → 1–4 ปัดทีละ 0.1 · ไม่ใช่ตัวเลข = null */
+function cleanVol(v) { const n = Number(v); if (v === null || v === "" || !Number.isFinite(n)) return null; return Math.round(Math.min(VOL_MAX, Math.max(VOL_MIN, n)) * 10) / 10; }
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -191,6 +196,7 @@ if (!config.smokeV18) {
   config.smokeV18 = true; save("config");
 }
 migrate110();
+if (cleanVol(config.volume) === null) { config.volume = VOL_DEFAULT; save("config"); }
 { const l = cleanLook(config.look); if (JSON.stringify(l) !== JSON.stringify(config.look)) { config.look = l; save("config"); } }
 const look = () => cleanLook(config.look);
 
@@ -264,8 +270,10 @@ function layoutOf(player) {
   return (r && cleanLayout(r.layout)) || cleanLayout(config.layout) || null;
 }
 /** ส่งสถานะไมค์ให้ผู้เล่น (ring = ให้วาดวงระยะ) */
+/** ความดังของตัวละครนี้: ที่ตั้งเองด้วย /micvol ก่อน · ไม่ได้ตั้ง = ค่าเริ่มต้นของเซิร์ฟ */
+function volOf(player) { const r = recOf(player, false); const own = r ? cleanVol(r.vol) : null; return own === null ? cleanVol(config.volume) || VOL_DEFAULT : own; }
 function pushState(player, ring) {
-  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, layout: layoutOf(player), look: look(), version: VERSION });
+  send(player, "pkmic:state", { tier: tierOf(player), ranges: ranges(), muted: isMuted(player), ring: !!ring, layout: layoutOf(player), look: look(), volume: volOf(player), version: VERSION });
 }
 /** ใช้ค่าที่จำไว้กับตัวละครนี้ (โหมด + ใบ้) */
 function applyPlayer(player) {
@@ -404,6 +412,8 @@ function pageState() {
   const offMuted = Object.entries(players).filter(([k, r]) => r && r.muted && !onKeys.has(k))
     .map(([k, r]) => ({ key: k, name: r.name || k, mutedBy: r.mutedBy || "" }));
   return { ranges: ranges(), limits: LIMITS, defaults: DEFAULTS, online, offMuted, voice: hasVoice(),
+    volume: cleanVol(config.volume) || VOL_DEFAULT, volLimits: [VOL_MIN, VOL_MAX], volDefault: VOL_DEFAULT,
+    volOwn: Object.values(players).filter((r) => r && cleanVol(r.vol) !== null).length,
     look: look(), lookDefaults: LOOK_DEFAULTS, lookLimits: LOOK_LIMITS, styles: SMOKE_STYLES, fx: fxCatalog() };
 }
 // ---------------------------------------------------------------------
@@ -458,6 +468,16 @@ Events.onClient("pkmic:fxlist", (player, raw) => {
   clientFx.list = list; save("fxlist");
   console.log(`[${RES}] got ${list.length} game effects from ${player.name || "admin"}`);
 });
+// v1.11.0 ความดังเริ่มต้นของทั้งเซิร์ฟ (คนที่ตั้ง /micvol เองไว้ไม่เปลี่ยน)
+function setVolume(input, by) {
+  const v = cleanVol(input);
+  if (v === null) return { ok: false, msg: `ความดังต้องเป็นตัวเลข ${VOL_MIN}–${VOL_MAX}` };
+  config.volume = v; save("config");
+  for (const p of onlinePlayers()) pushState(p, false);
+  log("mic", by || null, null, { volume: `${v} เท่า` });
+  refreshPage();
+  return { ok: true, msg: `🔊 ความดังเริ่มต้นของทุกคน: ${v} เท่า (คนที่ตั้ง /micvol เองไม่เปลี่ยน)` };
+}
 function setLook(input, by) {
   const l = cleanLook(input, look());
   config.look = l;
@@ -473,6 +493,7 @@ const ADMIN = {
   ranges(actor, d) { const r = setRanges(d, actor); return r.ok ? r.msg : err(r.msg); },
   reset(actor) { const r = setRanges(DEFAULTS, actor); return r.ok ? `คืนค่าระยะเริ่มต้นแล้ว (${DEFAULTS.whisper} / ${DEFAULTS.normal} / ${DEFAULTS.shout} ม.)` : err(r.msg); },
   look(actor, d) { return setLook(d, actor).msg; },
+  volume(actor, d) { const r = setVolume(d && d.volume, actor); return r.ok ? r.msg : err(r.msg); },
   lookReset(actor) { setLook({ ...LOOK_DEFAULTS }, actor); return "คืนหน้าตาวงไมค์เป็นค่าเริ่มต้นแล้ว (ม่านควันสีตามวง)"; },
   /** ลองดู: ส่งค่าที่ยังไม่บันทึกให้แอดมินคนนี้เห็นวง+ควันในเกม (คนอื่นไม่เห็น) */
   preview(actor, d) {
@@ -549,6 +570,7 @@ function clientLines(d) {
     `เครื่องคุณ: ไมค์ ${d.hasMic ? "✅ พบ" : "❌ ไม่พบ"} · แชทเสียง ${d.enabled ? "✅ เปิด" : "❌ ปิดอยู่ (Settings › ArcaneMP)"} · โหมดส่งเสียง ${d.mode === "voiceActivity" ? "พูดแล้วส่งเอง" : `กดค้าง ${s(d.ptt || "V", 12).toUpperCase()}`}`,
     `ปุ่มเปลี่ยนระยะ: ${d.ringKey ? s(d.ringKey, 12).toUpperCase() : "❌ ผูกปุ่มไม่ได้"} · ไอคอนไมค์บนจอ ${yn(!!d.view)}`,
     `ควันรอบวง: ${s(d.smoke || "-", 40)}${d.smoke === "soft" ? (d.fxOk === false ? " · ❌ เกมนี้แปลงตำแหน่งบนจอไม่ได้ (ใช้แบบอื่นแทน)" : " · วาดบนจอ ✅") : ""}${d.smoke === "soft" && d.ground ? (d.ground === "trace" ? " · ฐานควันลงพื้น ✅" : " · หาพื้นไม่เจอ ใช้ค่าประมาณ") : ""}${d.cv && d.cv !== VERSION ? ` · ⚠ เครื่องคุณยังใช้ v${s(d.cv, 10)} (ออกเกมแล้วเข้าใหม่)` : ""}${d.smoke === "soft" ? "" : d.fxOk === false ? " · ❌ เปิดเอฟเฟกต์ควันไม่ได้" : d.fxName ? ` · ใช้ ${s(d.fxName, 40)}` : ""}${Number(d.fxTried) > 0 ? ` · วางได้ ${Math.max(0, Math.round(Number(d.fxMade) || 0))}/${Math.round(Number(d.fxTried))} จุด` : ""}${d.fxName && d.fxOk == null && !(Number(d.fxTried) > 0) ? " · (กด PgUp ก่อนแล้วค่อยเช็ก)" : ""}`,
+    `ความดังเสียงคนอื่น: ${Number.isFinite(Number(d.vol)) ? `${Math.round(Number(d.vol) * 10) / 10} เท่า` : "อ่านไม่ได้"} (ปรับด้วย /micvol 1–4)`,
     `คลังควันในเมนู: ${Number(d.fxCount) > 0 ? `เครื่องคุณเห็น ${Math.round(Number(d.fxCount))} แบบ` : "เครื่องคุณอ่านไม่ได้"} · เซิร์ฟมี ${fxCatalog().length} แบบ`,
   ];
 }
@@ -557,6 +579,7 @@ function onChat(player, message, command) {
   if (c === "micedit") return micEdit(player);
   if (c === "micreset") return micReset(player);
   if (c === "micsetdefault") return micSetDefault(player);
+  if (c === "micvol") return micVol(player, message);
   if (c !== "miccheck") return;
   for (const l of serverLines(player)) say(player, l);
   pendingCheck.set(player.id, Date.now());
@@ -570,6 +593,18 @@ function micEdit(player) {
   if (!keyOf(player)) return say(player, "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้งนะคะ");
   send(player, "pkmic:edit", { on: true, layout: layoutOf(player) });
   say(player, "ลากไอคอนไมค์ไปวางที่ต้องการ · แถบเลื่อนย่อ/ขยาย · กด \"เสร็จ\" เพื่อบันทึก");
+}
+// v1.11.0 /micvol <1-4> ตั้งความดังเสียงคนอื่นของตัวเอง · /micvol เฉยๆ = ดูค่าตอนนี้ · /micvol reset = กลับค่าเริ่มต้นของเซิร์ฟ
+function micVol(player, message) {
+  const arg = String(message || "").trim().split(/\s+/).filter((w) => !/^\/?micvol$/i.test(w))[0] || "";
+  const r = recOf(player, !!arg);
+  if (!arg) return say(player, `ความดังเสียงคนอื่นตอนนี้: ${volOf(player)} เท่า${r && cleanVol(r.vol) !== null ? " (ตั้งเอง)" : " (ค่าเริ่มต้นของเซิร์ฟ)"} · พิมพ์ /micvol ${VOL_MIN}–${VOL_MAX} เพื่อปรับ`);
+  if (!r) return say(player, "ตัวละครยังโหลดไม่เสร็จ ลองใหม่อีกครั้งนะคะ");
+  if (/^(reset|default|ค่าเริ่มต้น)$/i.test(arg)) { delete r.vol; save("players"); pushState(player, false); return say(player, `🔊 กลับเป็นค่าเริ่มต้นของเซิร์ฟแล้ว: ${volOf(player)} เท่า`); }
+  const v = cleanVol(arg);
+  if (v === null) return say(player, `พิมพ์ตัวเลข ${VOL_MIN}–${VOL_MAX} เช่น /micvol 2.5 (1 = ปกติของเกม · 4 = ดังสุด)`);
+  r.vol = v; save("players"); pushState(player, false);
+  say(player, `🔊 ตั้งความดังเสียงคนอื่นเป็น ${v} เท่าแล้ว${Number(arg) !== v ? ` (ปรับได้ ${VOL_MIN}–${VOL_MAX})` : ""}`);
 }
 function micReset(player) {
   const r = recOf(player, false);
@@ -683,5 +718,5 @@ if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, DEFAULTS, LIMITS, config, players, cleanRanges, setRanges, setMutedKey, applyPlayer, applyRanges, detectUnit,
     onTierChange, onVoiceStart, onVoiceStop, onCharacterLoaded, onChat, serverLines, clientLines, pageState, ADMIN, api, registerWithAdmin,
     startUp, flushAll, keyOf, cleanLayout, onLayout, layoutOf, unitNow: () => unit, talking, mutedByUs,
-    cleanLook, setLook, look, LOOK_DEFAULTS, SMOKE_STYLES, fxCatalog, resetFxCache: () => { fxCache = null; } };
+    cleanLook, setLook, look, LOOK_DEFAULTS, cleanVol, setVolume, volOf, VOL_DEFAULT, SMOKE_STYLES, fxCatalog, resetFxCache: () => { fxCache = null; } };
 }
