@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_NPC (ฝั่งผู้เล่น)  v1.3.0
 // เปิด/ปิด คนในเกม (World.setAmbientPopulation) ตามพื้นที่ที่ยืนอยู่ + ความหนาแน่น + กลุ่มที่ซ่อน
 // พื้นที่หลัก: เซิร์ฟบอกจากชื่อพื้นที่ของเกม (HOG_ / HM_) ก่อน ไม่มีค่อยดูแผนที่มุมจอ · พื้นที่ย่อยเซิร์ฟบอกมา · ตอบ /npccheck
 // =====================================================================
@@ -23,6 +23,10 @@ let applied = null;      // "on:density" ที่ตั้งไว้ล่า
 let appliedHide = null;  // รายการซ่อนที่ตั้งไว้ล่าสุด (JSON)
 let ourTypes = [];       // ชนิดที่เราใส่ในรายการห้าม (คืนให้ตอนหยุด)
 let badTypes = [];       // ชนิดที่เกมไม่รับ
+let gotTypes = [];       // ชนิดที่เกมรับไว้จริงหลังตั้ง (ไว้เทียบว่าหลุดไหม)
+let gotDensity = null;   // ความหนาแน่นที่เกมรับไว้จริงหลังตั้ง
+let drops = { n: 0, why: {} };   // v1.3.0 ค่าหลุดไปกี่ครั้ง เพราะอะไร (/npccheck)
+let hellos = 0;          // ขอค่าจากเซิร์ฟไปกี่ครั้งกว่าจะได้
 let touched = false;     // เคยเปิดคนในเกมแล้ว (หยุด resource = ปิดคืน)
 
 // พื้นที่หลักตอนนี้: { map: hogwarts / hogsmeade / overland / อื่น ("none" ตอนโหลด), src: ที่มา }
@@ -47,6 +51,25 @@ function wanted() {
   return { on: false, d: 1, where: mapNow() };   // ที่ที่ไม่ได้ตั้ง (ถ้ำ / โหลดอยู่) = ไม่มีคน
 }
 
+const realTypes = (w) => { const x = safe(() => w.populationExclusions(), null); return x && Array.isArray(x.types) ? x.types : []; };
+
+// v1.3.0 เกมหรือ resource อื่นล้างค่าที่ตั้งไว้ได้โดยไม่บอก จึงเทียบกับค่าจริงทุก 1 วิ หลุด = ตั้งใหม่
+// อ่านค่าไม่ได้ (null) = ไม่นับว่าหลุด
+function checkDrop(w) {
+  const why = [];
+  if (String(applied).startsWith("on:")) {
+    if (safe(() => w.ambientPopulation(), null) === false) why.push("crowd");
+    const d = safe(() => w.populationDensity(), null);
+    if (typeof d === "number" && gotDensity !== null && Math.abs(d - gotDensity) > 0.01) why.push("density");
+  }
+  if (appliedHide !== null && gotTypes.length) { const now = realTypes(w); if (gotTypes.some((t) => !now.includes(t))) why.push("hidden"); }
+  if (!why.length) return;
+  drops.n++;
+  for (const k of why) drops.why[k] = (drops.why[k] || 0) + 1;
+  if (why.includes("hidden")) appliedHide = null;
+  if (why.includes("crowd") || why.includes("density")) applied = null;
+}
+
 // ตั้งรายการซ่อน: เก็บชื่อ + ชนิดที่ resource อื่นตั้งไว้ · เพิ่มทีละชนิด ชนิดที่เกมไม่รับข้ามไป
 function applyHide(w) {
   const want = cfg && cfg.on ? (cfg.hide || []).filter((t) => typeof t === "string") : [];
@@ -62,6 +85,7 @@ function applyHide(w) {
   }
   if (!want.length || badTypes.length) safe(() => w.setPopulationExclusions({ names, types: [...others, ...ok] }));
   ourTypes = ok;
+  gotTypes = realTypes(w).filter((t) => !others.includes(t));
   appliedHide = key;
 }
 
@@ -69,6 +93,7 @@ function apply() {
   const map = mapNow();
   if (map !== lastMap) { lastMap = map; safe(() => Events.emitServer("pknpc:where", { map })); }
   const w = W(); if (!w || !cfg) return;
+  checkDrop(w);
   applyHide(w);
   const x = wanted();
   const key = x.on ? `on:${x.d}` : "off";
@@ -76,6 +101,8 @@ function apply() {
   if (x.on) {
     safe(() => w.setPopulationDensity(x.d));
     safe(() => w.setAmbientPopulation(true));
+    const d = safe(() => w.populationDensity(), null);
+    gotDensity = typeof d === "number" ? d : null;
     touched = true;
   } else if (touched || applied === null) {
     // ปิด: ส่งฝูงคนกลับ (ครั้งแรกก็สั่งปิดให้แน่ใจ ว่าเริ่มจากว่าง)
@@ -110,7 +137,7 @@ Events.on("pknpc:check", () => {
   const ex = w ? safe(() => w.populationExclusions(), null) : null;
   const an = areaNow();
   const st = { api: !!w, map: an.map, src: an.src, ambient: w ? safe(() => !!w.ambientPopulation(), null) : null, density: w ? safe(() => Number(w.populationDensity()), null) : null,
-    types: ex && Array.isArray(ex.types) ? ex.types : [], bad: badTypes, nearCount: near.length, near: near.slice(0, 6) };
+    types: ex && Array.isArray(ex.types) ? ex.types : [], bad: badTypes, drops: drops.n, why: drops.why, hellos, nearCount: near.length, near: near.slice(0, 6) };
   safe(() => Events.emitServer("pknpc:state", st));
   const x = wanted();
   const place = x.where === "zone" ? "พื้นที่ย่อย" : AREA_TH[x.where] || (x.where === "master" ? "" : "พื้นที่ที่ไม่ได้ตั้ง");
@@ -134,7 +161,10 @@ function reportSeen() {
 }
 setInterval(reportSeen, 30000);
 
-safe(() => Events.emitServer("pknpc:hello", {}));
+// ขอค่าจากเซิร์ฟ · ยังไม่ได้ = ขอซ้ำทุก 5 วิ (v1.3.0 เดิมขอครั้งเดียว ถ้าหายระหว่างทางจะไม่มีคนทั้งเกม)
+function hello() { if (cfg) return; hellos++; safe(() => Events.emitServer("pknpc:hello", {})); }
+hello();
+setInterval(hello, 5000);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   const w = W(); if (!w) return;
