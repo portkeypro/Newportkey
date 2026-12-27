@@ -1,0 +1,15 @@
+/* sixski-warp v1.0.0 — หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (คลาสขึ้นต้น wp- ไม่ชนกับ style.css ของ sixski-admin) */
+.wp-warn { margin: 6px 4px; background: #3d2a10; border: 1px solid #a86b1f; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+.wp-test { margin: 6px 4px; background: #3d2a10; border: 1px solid #e0a040; color: #ffd9a3; border-radius: 10px; padding: 7px 10px; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wp-tip { margin: 6px 4px; background: #0f2e2955; border: 1px solid #1d5a4f; color: #cff3ea; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.wp-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.wp-chip { background: #232327; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #a9a9b0; cursor: pointer; }
+.wp-chip.on { background: #13806c; color: #fff; }
+.wp-chip.red { background: #8a2a26; color: #fff; }
+.wp-bp { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: #2a2a2f; color: #c8c8ce; vertical-align: 1px; }
+.wp-bp.on { background: #173a2b; color: #7ee2a8; }
+.wp-bp.off { background: #2a2a2f; color: #8d8d94; }
+.wp-head { display: flex; align-items: center; gap: 6px; padding: 4px; flex-wrap: wrap; }
+.wp-head b { flex: 1; font-size: 15px; min-width: 120px; }
+.wpg .rw .btn.sm { margin-right: 4px; }
+#sheet .op > div:first-child { flex: 1; min-width: 0; }

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>sixski-warp</title>
+<!-- sixski-warp v1.0.0 — ป้ายสถานีวาร์ป · แจ้งเตือนค้นพบสถานที่ (หน้าโปร่งใส ไม่รับเมาส์) -->
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #ececee; }
+  body.hide .lb { display: none !important; }
+  .lb { position: absolute; left: 0; top: 0; transform-origin: 50% 100%; text-align: center; white-space: nowrap; will-change: transform, opacity; }
+  .lb .bx { display: inline-block; border-radius: 10px; padding: 6px 13px 7px; border: 1.5px solid #2fb39a; background: rgba(8, 34, 30, .86); text-shadow: 0 1px 2px rgba(0,0,0,.7); }
+  .lb .t { font-size: 17px; font-weight: 700; color: #dffbf3; }
+  .lb .s { font-size: 12px; color: #9fe6d3; font-weight: 600; }
+  .lb .f { display: none; margin-top: 5px; border-radius: 6px; font-size: 13px; font-weight: 700; padding: 2px 9px; color: #fff; background: #13806c; }
+  .lb .f b { border-radius: 4px; padding: 0 6px; background: #073b31; }
+  .lb.near .bx { border-width: 2px; border-color: #9fe6d3; box-shadow: 0 0 16px rgba(47, 179, 154, .45); } .lb.near .f { display: block; }
+  .found { position: fixed; left: 50%; top: 18%; transform: translateX(-50%); text-align: center; animation: fd 4.2s ease-out forwards; white-space: nowrap; }
+  .found .k { font-size: 14px; font-weight: 700; color: #9fe6d3; letter-spacing: .5px; text-shadow: 0 1px 3px #000; }
+  .found .n { font-size: 30px; font-weight: 900; color: #fff; text-shadow: 0 2px 8px #000, 0 0 18px rgba(47, 179, 154, .7); margin-top: 2px; }
+  @keyframes fd { from { opacity: 0; transform: translate(-50%, 10px) scale(.85); } 10% { opacity: 1; transform: translate(-50%, 0) scale(1.04); } 18% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } to { opacity: 0; } }
+  .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); background: rgba(8, 34, 30, .92); border: 1.5px solid #2fb39a; border-radius: 12px; padding: 9px 18px; font-weight: 700; font-size: 16px; display: none; white-space: nowrap; }
+  .toast.show { display: block; } .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+<script>
+  const $ = (i) => document.getElementById(i);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
+  const on = (n, f) => window.addEventListener(n, (e) => f(parse(e.detail)));
+  let tt = null;
+  function toast(msg, ok) { const t = $("toast"); t.textContent = msg; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3200); }
+  on("hud:toast", (d) => { if (d && d.msg) toast(d.msg, d.ok); });
+  on("hud:hide", (d) => document.body.classList.toggle("hide", !!(d && d.hide)));
+  on("hud:found", (d) => {
+    const el = document.createElement("div"); el.className = "found";
+    el.innerHTML = `<div class="k">🔓 ค้นพบสถานที่ใหม่</div><div class="n">${esc((d && d.icon) || "📍")} ${esc(d && d.name)}</div>`;
+    document.body.appendChild(el); setTimeout(() => el.remove(), 4300);
+  });
+  const els = {};
+  on("hud:labels", (list) => {
+    const W = innerWidth, H = innerHeight, seen = new Set();
+    for (const f of Array.isArray(list) ? list : []) {
+      seen.add(f.id);
+      let el = els[f.id];
+      if (!el) { el = document.createElement("div"); el.className = "lb"; document.body.appendChild(el); els[f.id] = el; }
+      if (el._sig !== f.name) { el._sig = f.name; el.innerHTML = `<div class="bx"><div class="t">🔥 ${esc(f.name)}</div><div class="s">สถานีวาร์ป</div><div class="f">กด <b>F</b> เลือกสถานที่</div></div>`; }
+      el.classList.toggle("near", !!f.near);
+      const w = el.offsetWidth, h = el.offsetHeight;
+      el.style.transform = `translate(${Math.round(f.x * W - w / 2)}px, ${Math.round(f.y * H - h)}px) scale(${f.s})`;
+      el.style.opacity = String(f.a);
+    }
+    for (const id of Object.keys(els)) if (!seen.has(id)) { els[id].remove(); delete els[id]; }
+  });
+  if (typeof callEvent === "function") callEvent("hud:ready", null);
+</script>
+</body>
+</html>

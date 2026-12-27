@@ -1,0 +1,123 @@
+// =====================================================================
+// sixski-warp (ฝั่งผู้เล่น)  v1.0.0
+// - ป้ายไทยลอยเหนือสถานี "🔥 ชื่อสถานี · กด F" (ระยะมองเห็นตั้งที่ Portkey_Props)
+// - กด F ใกล้สถานี = เปิดหน้าต่างรายชื่อสถานที่ (ลากย้ายได้ จำตำแหน่ง)
+// - แจ้งเตือน "🔓 ค้นพบสถานที่ใหม่" กลางจอ
+// ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
+// =====================================================================
+(() => {
+ try {
+  const RES = "sixski-warp";
+  const URL = (n) => `fw://resources/${RES}/ui/${n}.html`;
+  const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
+  const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
+  const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e); return undefined; } };
+  const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { console.warn(`[${RES}] listen ${name}:`, e && e.message ? e.message : e); } };
+
+  // ---------------- HUD (ป้ายลอย + แจ้งเตือน) ----------------
+  let hud = null, hudReady = false, queue = [];
+  let stations = [], useRange = 250, look = { rangeM: 30, fade: 50 }, near = null;
+  let otherUi = false, otherUiAt = 0, waitUntil = 0;
+  const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
+  function hudEmit(ev, d) {
+    if (hud !== null && hudReady) { try { Web.emit(hud, ev, d); } catch { /* ไม่เป็นไร */ } }
+    else queue.push([ev, d]);
+  }
+  function hudCreate() {
+    if (hud !== null) return;
+    try { hud = Web.createView(URL("hud"), { focus: false, zIndex: 5 }); } catch (e) { console.warn(`[${RES}] hud`, e && e.message ? e.message : e); hud = null; return; }
+    const id = hud;
+    Web.on(id, "hud:ready", safe("ready", () => { if (hud !== id) return; hudReady = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
+  }
+
+  function frame() {
+    if (hud === null || !hudReady) return;
+    const out = [];
+    let cam = null; if (!uiBusy() && win === null) { try { cam = Camera.capture(); } catch { cam = null; } }
+    if (cam && cam.position && cam.rotation) {
+      const c = cam.position, RAD = Math.PI / 180, fov = (cam.lens && cam.lens.fov) || 90;
+      const yaw = cam.rotation.yaw * RAD, pitch = cam.rotation.pitch * RAD;
+      const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+      const fwd = { x: cp * cy, y: cp * sy, z: sp }, right = { x: -sy, y: cy, z: 0 }, up = { x: -sp * cy, y: -sp * sy, z: cp };
+      let W = 1920, H = 1080; try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ค่าเริ่มต้น */ }
+      const focal = (W / 2) / Math.tan((fov * RAD) / 2), max = look.rangeM * 100, fade = max * (look.fade / 100);
+      for (const s of stations) {
+        const d = { x: s.x - c.x, y: s.y - c.y, z: s.lz - c.z };
+        const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z; if (depth < 30) continue;
+        const dist = Math.hypot(d.x, d.y, d.z); if (dist > max) continue;
+        const sx = W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth, sy2 = H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth;
+        if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) continue;
+        out.push({ id: s.id, name: s.name, x: sx / W, y: sy2 / H, s: Math.max(0.5, Math.min(1.15, 1.25 - dist / 2400)), a: dist > fade && max > fade ? Math.max(0, 1 - (dist - fade) / (max - fade)) : 1, near: !!(near && near.id === s.id) });
+      }
+    }
+    try { Web.emit(hud, "hud:labels", out); } catch { /* ไม่เป็นไร */ }
+  }
+  function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
+  function scan() {
+    const at = myPos(); let best = null, bd = Infinity;
+    if (at) for (const s of stations) { const d = Math.hypot(s.x - at.x, s.y - at.y); if (d < useRange && Math.abs(s.z + 95 - at.z) < 300 && d < bd) { bd = d; best = s; } }
+    near = best;
+    if (win !== null && !best) winClose(); // เดินออกจากสถานี = ปิดหน้าต่าง
+  }
+
+  // ---------------- หน้าต่างรายชื่อสถานที่ ----------------
+  let win = null, winReady = false, winData = null;
+  function winOpen(d) {
+    winData = d;
+    if (win !== null) { if (winReady) Web.emit(win, "warp:data", d); return; }
+    try { win = Web.createView(URL("warp"), { focus: true, zIndex: 130 }); } catch (e) { notify(`เปิดหน้าต่างวาร์ปไม่ได้: ${e && e.message ? e.message : e}`); win = null; return; }
+    const id = win;
+    try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ }
+    hudEmit("hud:hide", { hide: true });
+    Web.on(id, "warp:ready", safe("warp ready", () => { if (win !== id) return; winReady = true; Web.emit(id, "warp:data", winData); }));
+    Web.on(id, "warp:act", safe("warp act", (raw) => {
+      const a = parse(raw) || {};
+      if (a.type === "close") return winClose();
+      if (a.type === "go") return Events.emitServer("pkwarp:go", { id: a.id });
+      if (a.type === "pos") return Events.emitServer("pkwarp:pos", { x: a.x, y: a.y });
+    }));
+  }
+  function winClose(silent) {
+    if (win === null) return;
+    try { Web.destroyView(win); } catch { /* ไม่เป็นไร */ }
+    win = null; winReady = false; winData = null;
+    try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
+    hudEmit("hud:hide", { hide: false });
+    if (!silent) { try { Events.emitServer("pkwarp:close", {}); } catch { /* ไม่เป็นไร */ } }
+  }
+  function pressF() {
+    if (win !== null) return winClose();
+    if (!near || Date.now() < waitUntil || uiBusy()) return;
+    waitUntil = Date.now() + 800;
+    Events.emitServer("pkwarp:open", { id: near.id });
+  }
+  function bind(k, fn) { const f = safe("key " + k, fn); try { Key.bind(k, "down", f); return true; } catch { try { Key.bind(k, f); return true; } catch { return false; } } }
+
+  function start() {
+    hudCreate();
+    try { setInterval(safe("frame", frame), 33); } catch { /* ไม่เป็นไร */ }
+    try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
+    if (!bind("f", pressF)) console.warn(`[${RES}] bind F failed`);
+    on("portkey:uiOpen", (open) => { if (win !== null) return; otherUi = !!open && open !== "false"; otherUiAt = Date.now(); hudEmit("hud:hide", { hide: otherUi }); });
+    on("pkwarp:stations", (raw) => {
+      const d = parse(raw) || {};
+      stations = Array.isArray(d.list) ? d.list : [];
+      useRange = (Number(d.range) || 2.5) * 100;
+      if (d.look) look = { rangeM: Number(d.look.rangeM) || 30, fade: Number.isFinite(Number(d.look.fade)) ? Number(d.look.fade) : 50 };
+      scan();
+    });
+    on("pkwarp:list", (raw) => winOpen(parse(raw) || {}));
+    on("pkwarp:msg", (raw) => { const d = parse(raw) || {}; if (win !== null && winReady) Web.emit(win, "warp:msg", d); else if (d.msg) notify(d.msg); });
+    on("pkwarp:done", (raw) => { const d = parse(raw) || {}; winClose(true); if (d.msg) { notify(d.msg); hudEmit("hud:toast", { msg: d.msg, ok: true }); } });
+    on("pkwarp:found", (raw) => { const d = parse(raw) || {}; hudEmit("hud:found", d); notify(`🔓 ค้นพบสถานที่ใหม่: ${d.name || ""}`); });
+    on("pkwarp:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) { notify(d.msg); hudEmit("hud:toast", d); } });
+    on("resourceStop", (name) => {
+      if (name !== RES) return;
+      winClose(true);
+      if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; }
+    });
+    try { Events.emitServer("pkwarp:hello", {}); } catch { /* ไม่เป็นไร */ }
+  }
+  setTimeout(safe("start", start), 3500);
+ } catch (e) { try { console.error("[sixski-warp] client disabled:", e && e.message ? e.message : e); } catch { /* ไม่เป็นไร */ } }
+})();

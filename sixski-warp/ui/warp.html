@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>สถานีวาร์ป</title>
+<style>
+  /* sixski-warp v1.0.0 — หน้าต่างเลือกสถานที่ · ลากแถบหัวเพื่อย้าย (จำตำแหน่ง) */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; font-size: 13px; color: #ececee; }
+  body { display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.25); }
+  button { font-family: inherit; font-size: inherit; color: inherit; }
+  .win { position: relative; width: 460px; max-width: 94vw; max-height: 86vh; display: flex; flex-direction: column; background: #0c0c0e; border: 1px solid #1d4d44; border-radius: 18px; padding: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.6), 0 0 40px rgba(47,179,154,.12); }
+  .win.moved { position: fixed; margin: 0; }
+  .hd { display: flex; align-items: center; gap: 8px; padding: 2px 4px 6px; cursor: grab; user-select: none; }
+  .hd .grip { color: #6a6a72; font-size: 14px; letter-spacing: -2px; }
+  body.drag, body.drag .hd { cursor: grabbing; }
+  .hd b { font-size: 17px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .money { background: #2b2410; color: #f2c94c; border-radius: 9px; padding: 3px 10px; font-weight: 700; font-size: 12px; white-space: nowrap; }
+  .x, .rs { background: #232327; border: none; border-radius: 8px; padding: 3px 10px; cursor: pointer; }
+  .rs { display: none; } .win.moved .rs { display: inline-block; }
+  .sub { display: flex; align-items: center; gap: 8px; color: #8d8d94; font-size: 11px; padding: 0 4px 8px; }
+  .prog { flex: 1; height: 5px; background: #1f2a28; border-radius: 3px; overflow: hidden; } .prog i { display: block; height: 100%; background: #2fb39a; }
+  .test { background: #3d2a10; color: #ffd9a3; border-radius: 6px; padding: 1px 7px; font-weight: 700; }
+  .tabs { display: flex; gap: 5px; flex-wrap: wrap; padding: 0 2px 8px; }
+  .tabs button { background: #1a1a1d; border: none; border-radius: 9px; padding: 5px 11px; cursor: pointer; font-weight: 700; color: #a9a9b0; font-size: 12px; }
+  .tabs button.on { background: #13806c; color: #fff; }
+  .list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-right: 2px; min-height: 80px; }
+  .sec { color: #8d8d94; font-size: 11px; margin: 6px 4px 0; }
+  .row { display: flex; align-items: center; gap: 10px; background: #18181b; border-radius: 12px; padding: 9px 10px; }
+  .row .ic { font-size: 24px; width: 36px; text-align: center; }
+  .row .t { flex: 1; min-width: 0; } .row .t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row .t small { color: #8d8d94; font-size: 11px; display: block; }
+  .row.lock { opacity: .55; } .row.lock b { color: #8d8d94; letter-spacing: 2px; }
+  .row.here { background: #10241f; }
+  .free { color: #7ee2a8; } .cost { color: #f2c94c; } .poor { color: #ff8a7a; }
+  .btn { background: #13806c; border: none; border-radius: 9px; padding: 7px 14px; font-weight: 700; color: #fff; cursor: pointer; white-space: nowrap; min-width: 82px; }
+  .btn:disabled { background: #2a2a2f; color: #8d8d94; cursor: not-allowed; }
+  .empty { text-align: center; color: #8d8d94; padding: 30px 10px; line-height: 1.8; }
+  .foot { display: flex; justify-content: space-between; align-items: center; padding-top: 8px; font-size: 11px; color: #8d8d94; }
+  .toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: #232327; border-left: 4px solid #34c759; border-radius: 9px; padding: 8px 13px; font-weight: 700; display: none; white-space: nowrap; }
+  .toast.bad { border-left-color: #e5483c; } .toast.show { display: block; }
+  kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
+</style>
+</head>
+<body>
+<div class="win" id="win">
+  <div class="hd" id="hd" title="คลิกค้างแล้วลากเพื่อย้ายหน้าต่าง"><span class="grip">⠿</span><b id="title">🔥 สถานีวาร์ป</b><span class="money" id="money"></span><button class="rs" data-r="1" title="กลับไปกลางจอ">⟲</button><button class="x" data-a="close">✕</button></div>
+  <div class="sub" id="sub"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="list" id="list"></div>
+  <div class="foot"><span><kbd>Esc</kbd> ปิด · ค่าวาร์ปหักจากกระเป๋า <kbd>F5</kbd></span><span id="extra"></span></div>
+  <div class="toast" id="toast"></div>
+</div>
+<script>
+  const $ = (i) => document.getElementById(i);
+  const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const send = (type, extra) => { if (typeof callEvent === "function") callEvent("warp:act", JSON.stringify({ type, ...(extra || {}) })); };
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  let D = null, cat = "", busy = "", tt = null;
+  function row(x) {
+    if (x.state === "lock") return `<div class="row lock"><div class="ic">🔒</div><div class="t"><b>???</b><small>ยังไม่ค้นพบ · เดินไปถึงที่นั่นก่อนถึงวาร์ปได้</small></div></div>`;
+    const poor = x.price > 0 && (!D.bag || D.money < x.price);
+    const price = x.price > 0 ? `<span class="${poor ? "poor" : "cost"}">💰 ${fmt(x.price)} ${esc(D.currency)}</span>` : `<span class="free">ฟรี</span>`;
+    const btn = x.state === "here" ? `<button class="btn" disabled>อยู่ที่นี่</button>`
+      : busy === x.id ? `<button class="btn" disabled>กำลังวาร์ป…</button>`
+      : poor ? `<button class="btn" disabled>เงินไม่พอ</button>`
+      : `<button class="btn" data-go="${esc(x.id)}" ${busy ? "disabled" : ""}>🌀 วาร์ป</button>`;
+    return `<div class="row${x.state === "here" ? " here" : ""}"><div class="ic">${esc(x.icon)}</div><div class="t"><b>${esc(x.name)}</b><small>${price}${x.state === "here" ? " · 📍 คุณอยู่ที่นี่" : ""}</small></div>${btn}</div>`;
+  }
+  function render() {
+    if (!D) return;
+    $("title").textContent = `🔥 ${D.station ? D.station.name : "สถานีวาร์ป"}`;
+    $("money").textContent = D.bag ? `💰 ${fmt(D.money)} ${D.currency}` : "";
+    $("money").style.display = D.bag ? "" : "none";
+    const pct = D.total ? Math.round((D.found / D.total) * 100) : 0;
+    $("sub").innerHTML = `<span>ค้นพบแล้ว ${D.found} / ${D.total}</span><div class="prog"><i style="width:${pct}%"></i></div>${D.testAll ? `<span class="test">🧪 โหมดทดสอบ</span>` : ""}`;
+    const cats = D.cats || [];
+    if (cat && !cats.includes(cat)) cat = "";
+    $("tabs").innerHTML = cats.length > 1 ? [["", "ทั้งหมด"]].concat(cats.map((c) => [c, c])).map(([k, l]) => `<button class="${cat === k ? "on" : ""}" data-cat="${esc(k)}">${esc(l)}</button>`).join("") : "";
+    const list = (D.places || []).filter((x) => !cat || x.cat === cat);
+    if (!list.length) { $("list").innerHTML = `<div class="empty">${(D.places || []).length ? "ไม่มีสถานที่ในหมวดนี้" : "ยังไม่มีสถานที่ให้วาร์ป<br>ออกสำรวจโลกเพื่อค้นพบสถานที่ใหม่"}</div>`; return; }
+    let html = "", last = null;
+    for (const x of list) { if (!cat && cats.length > 1 && x.cat !== last) { last = x.cat; html += `<div class="sec">${esc(x.cat || "อื่น ๆ")}</div>`; } html += row(x); }
+    $("list").innerHTML = html;
+  }
+  function toast(m, ok) { const t = $("toast"); t.textContent = m; t.classList.toggle("bad", ok === false); t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 3000); }
+  document.addEventListener("click", (e) => {
+    const g = e.target.closest("[data-go]"); if (g && !g.disabled) { busy = g.dataset.go; render(); send("go", { id: busy }); setTimeout(() => { if (busy) { busy = ""; render(); } }, 4000); return; }
+    const c = e.target.closest("[data-cat]"); if (c) { cat = c.dataset.cat; return render(); }
+    if (e.target.closest("[data-r]")) { setPos(null); return send("pos", { x: null }); }
+    if (e.target.closest("[data-a=close]")) return send("close");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("close"); } });
+  // ---------- ลากย้ายหน้าต่าง ----------
+  const W = () => $("win");
+  let pos = null, drag = null, posLoaded = false;
+  function clampPos() {
+    const w = W(); if (!pos) return;
+    const maxX = Math.max(0, 100 - (w.offsetWidth / innerWidth) * 100), maxY = Math.max(0, 100 - (w.offsetHeight / innerHeight) * 100);
+    pos = { x: Math.max(0, Math.min(maxX, pos.x)), y: Math.max(0, Math.min(maxY, pos.y)) };
+  }
+  function setPos(p) {
+    const w = W(); pos = p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
+    w.classList.toggle("moved", !!pos);
+    if (!pos) { w.style.left = ""; w.style.top = ""; return; }
+    clampPos(); w.style.left = `${pos.x}%`; w.style.top = `${pos.y}%`;
+  }
+  $("hd").addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || e.target.closest("button")) return;
+    const r = W().getBoundingClientRect();
+    if (!pos) setPos({ x: (r.left / innerWidth) * 100, y: (r.top / innerHeight) * 100 });
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top }; document.body.classList.add("drag"); e.preventDefault();
+  });
+  addEventListener("mousemove", (e) => { if (!drag) return; setPos({ x: ((e.clientX - drag.dx) / innerWidth) * 100, y: ((e.clientY - drag.dy) / innerHeight) * 100 }); });
+  addEventListener("mouseup", () => {
+    if (!drag) return; drag = null; document.body.classList.remove("drag");
+    if (pos) send("pos", { x: Math.round(pos.x * 10) / 10, y: Math.round(pos.y * 10) / 10 });
+  });
+  addEventListener("resize", () => { if (pos) setPos(pos); });
+  const onEv = (n, f) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* */ } } f(d || {}); });
+  onEv("warp:data", (d) => { D = d; busy = ""; render(); if (!posLoaded) { posLoaded = true; setPos(d.pos || null); } else if (pos) setPos(pos); });
+  onEv("warp:msg", (d) => { busy = ""; render(); if (d.msg) toast(d.msg, d.ok); });
+  if (typeof callEvent === "function") callEvent("warp:ready", null);
+</script>
+</body>
+</html>
