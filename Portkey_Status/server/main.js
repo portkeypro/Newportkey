@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.5.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.5.1
+// v1.5.1 เว็บ: เช็กอัปเดตก่อน แล้วเลือกอัปทีละตัวหรือทั้งหมด (โค้ดอยู่ใน web-control · start-server 1.4.0)
 // v1.5.0 รี/ปิดเซิร์ฟ: นับถอยหลัง 10 วินาทีกลางบนจอ (sixski-hud 3.3.0) ทุกทาง รวมรอบอัตโนมัติ
 // v1.4.1 เว็บ: อัปเดตสคริปต์กดครั้งเดียว โหลดเข้าเซิร์ฟเอง (โค้ดอยู่ใน web-control · ไฟล์นี้ไม่มีอะไรเปลี่ยน)
 // v1.4.0 เว็บ: รหัสผ่านที่คิดเอง · สิทธิ์อัปเดตสคริปต์
@@ -19,7 +20,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
