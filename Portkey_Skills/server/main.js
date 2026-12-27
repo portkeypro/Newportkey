@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.12.1 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.14.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -549,7 +549,7 @@ Events.onClient("pkskills:report", (p, raw) => {
     resolved: d.resolved && typeof d.resolved === "object" ? d.resolved : {},
     talentIds: Array.isArray(d.talentIds) ? d.talentIds.map((x) => String(x).slice(0, 80)).slice(0, 300) : [],
     talentNames: Array.isArray(d.talentNames) ? d.talentNames.map((x) => String(x).slice(0, 140)).slice(0, 300) : [],
-    bar: String(d.bar || "").slice(0, 80), slotData: typeof d.slotData === "boolean" ? d.slotData : null, swift: String(d.swift || "").slice(0, 80), repaired: Number(d.repaired) || 0, book: String(d.book || "").slice(0, 80),
+    bar: String(d.bar || "").slice(0, 80), slotData: typeof d.slotData === "boolean" ? d.slotData : null, swift: String(d.swift || "").slice(0, 80), repaired: Number(d.repaired) || 0, book: String(d.book || "").slice(0, 80), setKeys: String(d.setKeys || "").slice(0, 80),
     logic: Number(d.logic) || 0,
     slots: d.slots && typeof d.slots === "object" ? { cleared: Number(d.slots.cleared) || 0, filled: Number(d.slots.filled) || 0 } : null,
     granted: Number(d.granted) || 0, removed: Number(d.removed) || 0, points: Number.isFinite(Number(d.points)) ? Number(d.points) : null,
@@ -697,7 +697,7 @@ function checkLines(p) {
   out.push(`Character: ${c ? `${c.name} (id ${c.id})` : "NOT LOADED (hmp-core)"}`);
   const lv = levelOf(p);
   out.push(`Level (${LEVELS}): ${lv != null ? lv : "MISSING"}`);
-  out.push(`Year (${SCHOOL}): ${yearOf(p) || "MISSING"} · view: ${isStaff(p) ? "admin (all spells)" : staffRank(p) ? "student (/skillstudent)" : "student"} · level cap: ${levelCap(p) || "off"} · spellbook: ${rep && rep.book ? rep.book : "?"}`);
+  out.push(`Year (${SCHOOL}): ${yearOf(p) || "MISSING"} · view: ${isStaff(p) ? "admin (all spells)" : staffRank(p) ? "student (/skillstudent)" : "student"} · level cap: ${levelCap(p) || "off"} · spellbook: ${rep && rep.book ? rep.book : "?"} · set keys F1-F4/5-8: ${!rep || !rep.setKeys ? "?" : rep.setKeys === "ok" ? "blocked (wheel only)" : `NOT BLOCKED (${rep.setKeys})`}`);
   const why = castBlock(p);
   out.push(`Cast gate: ${why ? `LOCKED · ${why}` : "open"}${castGates.size ? ` (${[...castGates.keys()].join(", ")})` : ""}`);
   out.push(`Spells: ${r ? spellsOf(r).length : spellsOf(null).length}/${SPELLS.length} · Talents: ${r ? talentsOf(r).length : 0}/${TALENTS.length}`);
