@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const HOUSES = { Gryffindor: "🦁 กริฟฟินดอร์", Slytherin: "🐍 สลิธีริน", Ravenclaw: "🦅 เรเวนคลอ", Hufflepuff: "🦡 ฮัฟเฟิลพัฟ", "": "🎩 ยังไม่มีบ้าน" };
-const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปเดตสคริปต์", password: "ตั้งรหัสผ่าน", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง" };
+const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปสคริปต์ทั้งหมด", password: "ตั้งรหัสผ่าน", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง" };
 const WHY = {
   code: "เลขไม่ถูกต้องหรือหมดอายุ พิมพ์ /webcode ในเกมเพื่อขอใหม่", slow: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่", rights: "ยศของคุณไม่มีสิทธิ์ทำสิ่งนี้",
   state: "ทำตอนนี้ไม่ได้ เซิร์ฟกำลังเปลี่ยนสถานะหรือปิดอยู่", net: "ต่อเว็บไม่ได้ กำลังลองใหม่",
@@ -51,30 +51,35 @@ function drawPlayers(live) {
   $("ps").replaceChildren(...(out.length ? out : [el("span", live ? "ไม่มีผู้เล่นออนไลน์" : "ยังไม่มีข้อมูลผู้เล่น", "hint")]));
 }
 const ver = ([, from, to, kind]) => (kind === "dep" ? "หยุดตามตัวที่โหลดใหม่ กำลังเปิดคืน" : kind === "disk" ? `${to} (ลงไฟล์ไว้ก่อนหน้า ยังไม่ได้โหลด)` : kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
-const ICON = { wait: "⚪ รอ", load: "🟡 กำลังโหลด", ok: "✅ ใช้งานได้แล้ว", bad: "❌ เปิดไม่ขึ้น" };
-let upKey = "";
+const ICON = { find: "ยังไม่อัป", wait: "⚪ รอ", load: "🟡 กำลังโหลด", ok: "✅ ใช้งานได้แล้ว", bad: "❌ เปิดไม่ขึ้น" };
+let upKey = "", upClosed = -1;
+// pick = ตัวเปิดเซิร์ฟ 1.4.0+ (เช็กก่อนแล้วเลือกอัป) · รุ่นเก่ากว่ากดแล้วลงให้ทุกตัวเลย
 function drawUpdate(d) {
   const u = d.update;
   $("ub").hidden = !u;
-  $("up").hidden = !u || !(u.busy || u.at || u.stale || u.pending.length);
+  $("up").hidden = !u || (!u.busy && !u.stale && (upClosed === u.at || !(u.at || u.pending.length)));
   if (!u) return;
-  const left = u.pending.filter((p) => p[4] !== "ok"), bad = left.filter((p) => p[4] === "bad"), loading = u.pending.some((p) => p[4] === "load");
-  $("ub").disabled = u.busy;
+  const is = (...s) => u.pending.filter((p) => s.includes(p[4])).length, find = is("find"), bad = is("bad"), run = is("wait", "load"), on = d.state === "on";
+  const can = !u.busy && (on || d.state === "off"), ready = (p) => can && (p[4] === "find" || (on && p[4] !== "ok"));
+  $("ub").disabled = $("ux").disabled = u.busy; $("ub").textContent = u.pick ? "เช็กอัปเดต" : "อัปเดตสคริปต์";
   $("us").hidden = !u.stale || u.busy;
   $("ut").className = u.error && !u.busy ? "bad" : "";
-  $("ut").textContent = u.busy ? (loading ? `กำลังโหลดเข้าเซิร์ฟ ${u.pending.length - left.length} / ${u.pending.length}` : "กำลังดึงโค้ดล่าสุดจาก GitHub") : u.error ? `อัปเดตไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
-    : u.failed.length ? `คัดลอกไม่สำเร็จ: ${u.failed.join(", ")} ลองกดอัปเดตอีกครั้ง`
-      : bad.length ? `เปิดไม่ขึ้น ${bad.length} ตัว ตัวอื่นไม่กระทบ ดูสาเหตุข้างล่าง`
-        : left.length ? (d.state === "on" ? "ลงไฟล์แล้ว เหลือโหลดเข้าเซิร์ฟ" : "ลงไฟล์แล้ว เซิร์ฟจะใช้ของใหม่เองตอนเปิด")
-          : u.pending.length ? `เสร็จแล้ว ใช้งานได้ ${u.pending.length} ตัว ถ้าแก้หน้าตาในเกม ผู้เล่นต้องออกแล้วเข้าใหม่` : u.at ? "ไม่มีของใหม่ เซิร์ฟเป็นรุ่นล่าสุดแล้ว" : "";
-  const can = d.state === "on" && !u.busy, key = JSON.stringify([u.pending, can]);
-  $("ua").hidden = left.length < 2 || u.busy; $("ua").disabled = !can;
+  $("ut").textContent = u.busy ? (u.checking || !run ? "กำลังเช็กของใหม่จาก GitHub" : is("load") ? `กำลังอัป เหลือ ${run} ตัว` : "กำลังลงไฟล์") : u.error ? `ไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
+    : u.failed.length ? `คัดลอกไม่สำเร็จ: ${u.failed.join(", ")} ลองอีกครั้ง`
+      : bad ? `เปิดไม่ขึ้น ${bad} ตัว ตัวอื่นไม่กระทบ ดูสาเหตุข้างบน`
+        : find ? `มีของใหม่ ${find} ตัว ยังไม่ได้ลงเซิร์ฟ`
+          : run ? (on ? `ลงไฟล์แล้ว ${run} ตัว เหลือโหลดเข้าเซิร์ฟ` : "ลงไฟล์แล้ว เซิร์ฟจะใช้ของใหม่เองตอนเปิด")
+            : u.pending.length ? "เสร็จแล้ว ถ้าแก้หน้าตาในเกม ผู้เล่นต้องออกแล้วเข้าใหม่" : u.at ? "ไม่มีของใหม่ เซิร์ฟเป็นรุ่นล่าสุดแล้ว" : "";
+  $("ua").hidden = u.pending.filter(ready).length < 2;
+  const key = JSON.stringify([u.pending, can, on]);
   if (key === upKey) return;   // ไม่วาดปุ่มใหม่ทุก 1.5 วินาที (กดไม่ติด)
   upKey = key;
-  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), name = el("span", `${p[0]}  ${ver(p)}`), st = p[4] || "wait";
+  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), name = el("span", `${p[0]}  ${ver(p)}`), st = p[4];
+    if (p[6]) name.append(el("small", p[6]));
     if (st === "bad") name.append(el("small", p[5] || "ไม่เห็นข้อความว่าเริ่มทำงาน ดูในหน้าจอเซิร์ฟ", "bad"));
-    if (st === "ok" || u.busy || d.state !== "on") { r.append(name, el("span", ICON[st])); return r; }
-    const b = el("button", st === "bad" ? "❌ ลองใหม่" : "โหลด"); b.disabled = !can; b.onclick = () => send("apply", p[0]); r.append(name, b); return r;
+    if (st === "find" && p[5]) name.append(el("small", `หยุดตามตัวที่เพิ่งอัป แล้วรุ่นเดิมเปิดคืนไม่ขึ้น กด "อัป" เพื่อลองรุ่นใหม่${p[5] === "?" ? "" : `: ${p[5]}`}`, "bad"));
+    if (!ready(p)) { r.append(name, el("span", st === "wait" && !u.busy && !on ? "⚪ รอเปิดเซิร์ฟ" : ICON[st])); return r; }
+    const b = el("button", st === "bad" ? "❌ ลองใหม่" : "อัป"); b.setAttribute("aria-label", `อัป ${p[0]}`); b.onclick = () => send("apply", p[0]); r.append(name, b); return r;
   }));
 }
 function draw(d) {
@@ -87,7 +92,7 @@ function draw(d) {
   $("re").hidden = $("on").hidden = $("off").hidden = !d.power; $("pb").textContent = d.login ? "เปลี่ยนรหัสผ่าน" : "ตั้งรหัสผ่าน"; drawUpdate(d); $("f").hidden = !d.cmd;
   $("re").disabled = $("off").disabled = d.state !== "on"; $("on").disabled = d.state !== "off";
   $("send").disabled = d.state !== "on" && d.state !== "pending";
-  $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"); r.append(el("span", WHAT[what] || what.replace(/^> /, "")), el("span", `${who || "อัตโนมัติ"} ${time(t)}`)); return r; }));
+  $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"); r.append(el("span", WHAT[what] || what.replace(/^> /, "").replace(/^update /, "อัป ")), el("span", `${who || "อัตโนมัติ"} ${time(t)}`)); return r; }));
   drawPlayers(live); drawLog(d.log);
 }
 async function poll() {
@@ -137,8 +142,9 @@ $("ps2").onsubmit = async (e) => {
   if (r.error) return;
   store.set(user); $("np").value = $("nq").value = ""; $("pd").close(); $("msg").textContent = `ตั้งรหัสผ่านแล้ว ครั้งหน้าเข้าด้วยชื่อ ${user} ได้เลย`; poll();
 };
-$("ub").onclick = () => ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
-$("ua").onclick = () => ask(`โหลด ${last.update.pending.filter((p) => p[4] !== "ok").length} ตัว? บางระบบอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม`, () => send("apply", "*"));
+$("ub").onclick = () => (upClosed = -1, last.update.pick) ? send("update", "") : ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
+$("ua").onclick = () => ask(`อัป ${last.update.pending.filter((p) => p[4] !== "ok").length} ตัว? ${last.state === "on" ? "โหลดเข้าเซิร์ฟเลย บางระบบอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "เซิร์ฟจะใช้ของใหม่ตอนเปิด"}`, () => send("apply", "*"));
+$("ux").onclick = () => { upClosed = last.update.at; draw(last); };
 $("out").onclick = async () => { await api("logout", ""); clearTimeout(timer); show(true); };
 function ask(text, fn) { $("qt").textContent = text; todo = fn; $("q").showModal(); }
 $("no").onclick = () => $("q").close();

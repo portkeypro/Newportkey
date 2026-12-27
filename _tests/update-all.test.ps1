@@ -16,6 +16,8 @@ function global:robocopy {
     $xf = @(); $k = [array]::IndexOf($args, "/XF")
     if ($k -ge 0) { for ($j = $k + 1; $j -lt $args.Count -and -not "$($args[$j])".StartsWith("/"); $j++) { $xf += $args[$j] } }
     $skip = { param($rel) foreach ($n in $xd) { if ($rel -match ("(^|[\\/])" + [regex]::Escape($n) + "([\\/]|$)")) { return $true } }; foreach ($n in $xf) { if ((Split-Path $rel -Leaf) -eq $n) { return $true } }; return $false }
+    # /L: only compare (real robocopy gives the same exit code and changes nothing)
+    if ($args -contains "/L") { $tmp = "$dst-compare"; if (Test-Path $dst) { Copy-Item $dst $tmp -Recurse; Get-ChildItem $dst -Recurse -File | ForEach-Object { (Get-Item ($tmp + $_.FullName.Substring($dst.Length))).LastWriteTimeUtc = $_.LastWriteTimeUtc } }; $rest = @($args | Select-Object -Skip 2 | Where-Object { $_ -ne "/L" }); robocopy $src $tmp @rest; Remove-Item $tmp -Recurse -Force; return }
     if (-not (Test-Path $dst)) { New-Item -ItemType Directory $dst | Out-Null }
     $srcFiles = @{}
     Get-ChildItem $src -Recurse -File | ForEach-Object { $r = $_.FullName.Substring($src.Length); if (-not (& $skip $r)) { $srcFiles[$r] = $_ } }
@@ -86,6 +88,16 @@ Write-Pkg "Portkey_Emote" '{ "name": "Portkey_Emote", "version": "1.3.4" }'; Wri
 Check "result file lists changes" ([IO.File]::ReadAllText($rf) -eq "changed`tPortkey_Emote`t1.3.3`t1.3.4`told`nchanged`tPortkey_Web`t`t0.1.0`tnew`n")
 & (Join-Path $repo "update-all.ps1") -ResourcesDir (Join-Path $root "nowhere") -NoPull -ResultFile $rf *>&1 | Out-Null
 Check "result file explains an error" ([IO.File]::ReadAllText($rf) -match "^error`tFolder not found")
+
+# 4c) web control panel: look first (-List), then copy only what was chosen (-Only)
+Write-Pkg "Portkey_Emote" '{ "name": "Portkey_Emote", "version": "1.4.0" }'; Write-Pkg "Portkey_Web" '{ "name": "Portkey_Web", "version": "0.2.0" }'; Write-Pkg "Portkey_Webs" '{ "name": "Portkey_Webs", "version": "0.1.0" }'
+$found = "found`tPortkey_Emote`t1.3.4`t1.4.0`told`nfound`tPortkey_Web`t0.1.0`t0.2.0`told`nfound`tPortkey_Webs`t`t0.1.0`tnew`n"
+foreach ($i in 1, 2) { & (Join-Path $repo "update-all.ps1") -ResourcesDir $res -NoPull -List -ResultFile $rf *>&1 | Out-Null; Check "list says what is new and copies nothing ($i)" ([IO.File]::ReadAllText($rf) -eq $found) }
+Check "list makes no folder" (-not (Test-Path (Join-Path $res "Portkey_Webs")))
+& (Join-Path $repo "update-all.ps1") -ResourcesDir $res -NoPull -Only "Portkey_Web" -ResultFile $rf *>&1 | Out-Null
+Check "only the chosen one is copied" ([IO.File]::ReadAllText($rf) -eq "changed`tPortkey_Web`t0.1.0`t0.2.0`told`n" -and (Get-Content (Join-Path $res "Portkey_Emote\package.json") -Raw) -match "1\.3\.4" -and -not (Test-Path (Join-Path $res "Portkey_Webs")))
+& (Join-Path $repo "update-all.ps1") -ResourcesDir $res -NoPull -Only "Portkey_Emote,Portkey_Webs" -ResultFile $rf *>&1 | Out-Null
+Check "several chosen ones are copied" ([IO.File]::ReadAllText($rf) -eq "changed`tPortkey_Emote`t1.3.4`t1.4.0`told`nchanged`tPortkey_Webs`t`t0.1.0`tnew`n")
 
 # 5) file deleted in repo -> removed on server and listed
 Remove-Item (Join-Path $repo "Portkey_Props\main.js")

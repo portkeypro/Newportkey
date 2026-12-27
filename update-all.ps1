@@ -1,16 +1,18 @@
-# update-all 0.4.0
+# update-all 0.5.0
 # Run by update-all.bat. Pulls the latest code, then mirrors every folder
 # that has a package.json into the server's resources folder.
 # Only folders whose files really changed are listed, with old -> new version
 # and the console command to type (restart = already on server, ensure = new).
 param(
     [string]$ResourcesDir = "C:\Portkey\resources",
-    [switch]$NoPull,          # used by the tests only
-    [string]$ResultFile = ""  # used by the web control panel: tab separated result (error / failed / changed lines)
+    [switch]$NoPull,          # do not get new code first (web control panel with -Only, tests)
+    [string]$ResultFile = "", # used by the web control panel: tab separated result (error / failed / changed / found lines)
+    [switch]$List,            # web control panel: get the latest code and say what is new, copy nothing
+    [string]$Only = ""        # web control panel: copy only these folders (names with a comma between)
 )
 
 $ErrorActionPreference = "Continue"
-$Version = "0.4.0"
+$Version = "0.5.0"
 $RepoDir = $PSScriptRoot
 
 function Get-ResVersion([string]$dir) {
@@ -49,6 +51,7 @@ if (-not $NoPull) {
 $resources = Get-ChildItem -LiteralPath $RepoDir -Directory |
     Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "package.json") } |
     Sort-Object Name
+if ($Only) { $names = $Only -split ","; $resources = @($resources | Where-Object { $names -contains $_.Name }) }
 
 # Picture library that admins upload in-game (ADMIN > Bag > library). Not in git, so /MIR must not delete it.
 $KeepOnServer = @{ "Portkey_Bag" = @("img") }
@@ -72,6 +75,7 @@ foreach ($res in $resources) {
         $keep = @($KeepFilesOnServer[$name] | Where-Object { Test-Path -LiteralPath (Join-Path $dst $_) })
         if ($keep.Count) { $xd += @("/XF") + $keep }
     }
+    if ($List) { $xd += "/L" }     # /L = only compare, same exit codes
     & robocopy $res.FullName $dst /MIR @xd /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
     $code = $LASTEXITCODE
     if ($code -ge 8) { $failed += $name; continue }
@@ -83,8 +87,10 @@ foreach ($res in $resources) {
 }
 
 foreach ($f in $failed) { $result.Add("failed`t$f") }
-foreach ($c in $changed) { $result.Add("changed`t$($c.Name)`t$($c.Old)`t$($c.New)`t$(if ($c.IsNew) { 'new' } else { 'old' })") }
+$word = if ($List) { "found" } else { "changed" }
+foreach ($c in $changed) { $result.Add("$word`t$($c.Name)`t$($c.Old)`t$($c.New)`t$(if ($c.IsNew) { 'new' } else { 'old' })") }
 Save-Result
+if ($List) { exit 0 }
 
 Write-Host ""
 foreach ($f in $failed) {
