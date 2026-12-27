@@ -40,7 +40,7 @@ const PAGES = {
   warp: { show: () => can("warp") },
   announce: { show: () => can("announce") },
   bans: { show: () => canAny("ban", "warn"), badge: () => [S.bansCount, "r"] },
-  settings: { show: () => canAny("time", "weather", "season", "tags") },
+  settings: { show: () => canAny("time", "weather", "season", "tags", "voices") },
   needscfg: { show: () => can("needsCfg") },
   security: { show: () => can("security") }, // v1.10.0
   ranks: { show: () => S.head },
@@ -443,6 +443,9 @@ const RENDER = {
     if (can("season")) out.push(row('data-set="season"', "", "ฤดู", "ต้นไม้ หิมะ และบรรยากาศ", `<span class="v">${esc(c.season == null ? "ตามเกม" : (s.seasons || [])[c.season] || "-")}</span><span class="ch">›</span>`));
     out.push(`<div class="sec">ป้ายบนหัว [ID] ชื่อ · สีตามยศ + แถบเลือด</div>`);
     if (can("tags")) out.push(row('data-set="tags"', "", "ใครเห็นป้าย", "ทั้งเซิร์ฟ", `<span class="v">${tagTxt}</span><span class="ch">›</span>`));
+    if (can("voices")) out.push(`<div class="sec">เสียงพูดและซับของเกม · มีผลทุกคนทันที · จำไว้หลังรีสตาร์ท</div>`,
+      ...[["floo", "เตาผงฟลู", "เสียงผู้หญิงที่พูดตรงเตา"], ["world", "NPC ของเกม", "ชาวบ้าน นักเรียน คนขายของ ผี และรูปภาพ"], ["characters", "NPC ที่เราวางเอง", "เช่น คนขายของในร้าน"], ["npcs", "ศัตรู", "เสียงพูดและเสียงร้องตอนสู้"]]
+        .map(([k, a, b]) => row("", "", a, b, sw(!!(s.voices || {})[k], `data-voice="${k}"`), false)));
     out.push(`<div class="sec">หน้าจอผู้เล่น</div>`, row("", "", "นาฬิกามุมขวาบน", "เวลาในเกม + สภาพอากาศ ไม่มีพื้นหลัง", `<span class="v">แสดงตลอด</span>`, false));
     return out.join("");
   },
@@ -835,6 +838,7 @@ $("content").addEventListener("click", (e) => {
   if (d.unban) return askText("ปลดแบน", `ปลดแบน ${d.name} ?`, null, () => emit("unban", { acc: d.unban }), { ok: "ปลดแบน" });
   // ตั้งค่า
   if (d.set) return settingPick(d.set);
+  if (d.voice) return emit("setVoice", { k: d.voice, on: !el.classList.contains("on") });
   if (d.freeze) return emit("setFreeze", { on: !el.classList.contains("on") });
   // มานา / HUD
   if (d.hd) return hudPick(d.hd);
@@ -1284,7 +1288,7 @@ onEvent("ui:boot", (d) => {
   if (d.clock) { S.clock = d.clock; S.clockAt = Date.now(); }
   setExts(d.exts);
   applyMe();
-  if (canAny("time", "weather", "season", "tags")) emit("setGet");
+  if (canAny("time", "weather", "season", "tags", "voices")) emit("setGet");
   go(S.want && visiblePage(S.want) ? S.want : visiblePage(S.page) ? S.page : firstPage(), true);
 });
 // v1.12.2 ข้อมูลเดิมซ้ำ = ไม่ต้องวาดหน้าใหม่ (หน้าไม่เด้ง/กระพริบ)
