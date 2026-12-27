@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.6.0";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
+const VERSION = "3.6.1";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -924,7 +924,7 @@ onClient("pkfarm:plant", (player, d) => {
   const fx = plantFx(player, sets, spot, useCan || useWater ? 400 + total * 1000 : 200, fab.done);   // v2.6.6 ปุ๋ยมี ✨ เอฟเฟกต์ตอนปลูกเสร็จ = ใช้แทน
   if (cs.clip && (useCan || useWater) && !fx.anim) send(player, "pkfarm:clip", { clip: cs.clip, seconds: Math.max(cs.clipSec, Math.min(total, 15)) });
   const fl = fert ? fert.label || bag().itemLabel(fert.itemId) : "";
-  toast(player, `ปลูก${t.name} ${n} ต้น · ใช้เมล็ด ${n}${fert ? ` ${fl} ${n}` : ""}${mana !== null && manaUse ? ` มานา ${manaUse}` : ""}${n < plan.free ? ` (ปลูกได้ ${n} จาก ${plan.free} ช่อง)` : ""}`);
+  toast(player, `ปลูก${t.name} ${n} ต้น · ใช้เมล็ด ${n}${fert ? ` · ${fl} ${n}` : ""}${mana !== null && manaUse ? ` · มานา ${manaUse}` : ""}${n < plan.free ? ` · ปลูกได้ ${n} จาก ${plan.free} ช่อง` : ""}`);
   log("farmPlant", player, null, { plant: t.name, type: t.id, point: r.pt.name, n, fert: fert ? fert.itemId : "", mana: mana !== null ? manaUse : 0 });
   pushAll();
 });

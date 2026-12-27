@@ -279,11 +279,15 @@ let dark = false;
 Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (picker) Web.emit(picker.id, "pick:dark", { on: dark }); });
 try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 function uiFlag(open) { selfUi = true; try { Events.emit("portkey:uiOpen", open); } finally { selfUi = false; } }
+// v3.6.1 เลือกแล้ว ปลูกสำเร็จ หรือปิดหน้าต่าง = เก็บคำเตือนล่างจอทันที
+let warned = false;
+function clearWarn() { if (!warned) return; warned = false; note({ ev: "pickClear", d: {} }); }
 function closePicker() {
   if (!picker) return;
   if (picker.wait) clearTimeout(picker.wait);
   try { Web.destroyView(picker.id); } catch { /* ปิดไปแล้ว */ }
   picker = null;
+  clearWarn();
   uiFlag(false);
   Events.emitServer("pkfarm:pickPrev", {});   // v3.4.0 ลบต้นโปร่งในกระถาง
 }
@@ -304,7 +308,8 @@ Events.on("pkfarm:picker", (raw) => {
   uiFlag(true);
   Web.on(id, "pick:ready", () => { if (picker && picker.id === id) { Web.emit(id, "pick:dark", { on: dark }); Web.emit(id, "pick:data", picker.data); } });
   // v3.6.0 คำเตือน = กระดาษแดงล่างจอ (ไม่มีแจ้งเตือนกลาง = กระดาษในหน้านี้)
-  Web.on(id, "pick:say", (payload) => { const text = String((parse(payload) || {}).text || ""); if (text && !note({ ev: "pickWarn", d: { msg: text } })) Web.emit(id, "pick:paper", { text }); });
+  Web.on(id, "pick:say", (payload) => { const text = String((parse(payload) || {}).text || ""); if (!text) return; warned = note({ ev: "pickWarn", d: { msg: text } }); if (!warned) Web.emit(id, "pick:paper", { text }); });
+  Web.on(id, "pick:clear", () => clearWarn());
   Web.on(id, "pick:close", () => closePicker());
   Web.on(id, "pick:ok", (payload) => {
     const p = parse(payload) || {};

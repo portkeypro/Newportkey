@@ -45,6 +45,8 @@
   function life(e, ms) { clearTimeout(e._t); e._t = setTimeout(() => { e.classList.add("out"); setTimeout(() => slide(() => e.remove()), 300); }, ms); }
   // จำนวนต่อท้ายข้อความ (x3) ไม่ให้ตัดบรรทัดกลางจำนวน
   function words(box, t) { const m = /^(.*\S)\s+(x[\d,]+)$/.exec(t); box.replaceChildren(document.createTextNode(m ? `${m[1]} ` : t)); if (m) box.append(el("i", "nb", m[2])); }
+  // บรรทัดเล็กใต้ข้อความ: ขึ้นบรรทัดใหม่ได้เฉพาะตรง · ไม่ตัดกลางชื่อกับจำนวน
+  function parts(t) { const m = el("small"); t.split(" · ").forEach((x, i, a) => m.append(el("i", "", i < a.length - 1 ? `${x} ·` : x), " ")); return m; }
   function draw(e) {
     const o = e._o;
     words(e.querySelector("span"), C.fill(o.rule.text, { ...o.vars, ...(o.qty != null ? { "จำนวน": nf(o.qty) } : {}) }));
@@ -65,6 +67,7 @@
     const e = el("div", `n ${gold ? "gift" : r.col}`), pic = el("div", gold ? "pic" : "i"), tx = el("div", "tx");
     if (o.img) { const m = new Image(); m.alt = ""; m.onerror = () => { pic.innerHTML = IC.icon(r.ic); }; m.src = o.img; pic.append(m); } else pic.innerHTML = IC.icon(r.ic);
     tx.append(el("b", "", r.head || r.sys), el("span")); e.append(pic, tx);
+    if (r.sub) tx.append(parts(C.fill(r.sub, o.vars)));
     e._key = key; e._o = { ...o, times: 1 }; draw(e);
     slide(() => { Q.append(e); [...Q.children].filter((q) => !q.classList.contains("gone")).slice(0, -4).forEach((q) => { clearTimeout(q._t); q.classList.add("out", "gone"); setTimeout(() => q.remove(), 320); }); });
     life(e, ms);
@@ -84,7 +87,7 @@
     const box = el("div"), s = el("span"); words(s, o.text != null ? o.text : C.fill(r.text, o.vars)); box.append(s); if (o.sub) box.append(el("small", "", o.sub));
     if (o.near) { e.classList.add("near"); e.classList.remove("say"); }
     if (blink) s.style.color = { red: "#a3170f", blue: "#1d5c96", green: "#1f6b2e", brown: "#4a2c14" }[r.col];
-    e.append(box); Q.append(e); clearTimeout(paperT); paperT = setTimeout(() => e.remove(), r.sec * 1000);
+    e._id = r.id; e.append(box); Q.append(e); clearTimeout(paperT); paperT = setTimeout(() => e.remove(), r.sec * 1000);
     return e;
   }
 
@@ -116,6 +119,11 @@
     const c = C.classify(rules, p); if (!c.text) return;
     if (!c.known) { const key = `${p.res}|${C.keyOf(c.text)}`; if (!told.has(key) && told.size < 300) { told.add(key); send("n:seen", { res: p.res, text: c.text.slice(0, 160), ok: C.okOf(p) }); } }
     show(c.rule, c.vars);
+  }
+  // เก็บแจ้งเตือนข้อนี้ทันที (ทุกแบบที่แอดมินเลือกได้)
+  function drop(id) {
+    $("low").querySelectorAll(".msg").forEach((x) => { if (x._id === id) x.remove(); }); tapeDrop(id);
+    for (const q of [...$("list").children]) if (q._o && q._o.rule.id === id) life(q, 0);
   }
   // ของ 1 อย่าง → การ์ด (เงินใช้กติกาเงิน)
   const gain = (it, gift) => (it.money
@@ -234,7 +242,7 @@
     // กลาง
     gain: (d) => many((d.items || []).slice(0, 12).map((it) => gain(it))), gift: (d) => many((d.items || []).slice(0, 12).map((it) => gain(it, true))),
     taken: (d) => show("taken", { "สกุลเงิน": d.label || "ซิกเกิ้ล" }, { qty: Number(d.qty) || 0 }),
-    announce, hand, panel, pickWarn: (d) => show("pickwarn", { "ข้อความ": C.strip(d.msg).replace(/ไม่สามารถ/g, C.CANT) }),
+    announce, hand, panel, pickWarn: (d) => show("pickwarn", { "ข้อความ": C.strip(d.msg).replace(/ไม่สามารถ/g, C.CANT) }), pickClear: () => drop("pickwarn"),
     // ตกปลา
     "fish:toast": (d, r) => kindText(r, d),
     "fish:near": (d) => { $("low").querySelectorAll(".near").forEach((x) => x.remove()); const r = byId.get("spot"); if (!d.near || !r || r.on === false) return; if (r.st !== 1) return show("spot", { "จุด": C.strip(d.name) }); paper({ rule: { ...r, sec: Number(d.fade) > 0 ? Number(d.fade) : r.sec }, vars: { "จุด": C.strip(d.name) }, sub: r.sub, near: true }); },
