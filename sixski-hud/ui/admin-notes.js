@@ -37,8 +37,8 @@
   }
   function tabs() {
     const n = X.list.filter((x) => x.fresh).length; refs.tabs.replaceChildren();
-    for (const [k, t] of [["all", "ทั้งหมด"], ["new", `มาใหม่${n ? ` (${n})` : ""}`], ["rs", "รีเซิร์ฟ"], ["fx", "แบบเฉพาะเรื่อง"]]) refs.tabs.append(btn(tab === k ? "on" : "", t, () => { tab = k; sys = ""; q = refs.q.value = ""; if (k === "new") { const f = X.list.find((x) => x.fresh); if (f) pick(f.id, true); } draw(); }));
-    const wide = tab === "fx" || tab === "rs"; refs.two.classList.toggle("nt-w", wide); refs.two.classList.toggle("nt-r", tab === "rs"); refs.fil.classList.toggle("gone", wide);
+    for (const [k, t] of [["all", "ทั้งหมด"], ["new", `มาใหม่${n ? ` (${n})` : ""}`], ["rs", "รีเซิร์ฟ"], ["fx", "แบบเฉพาะเรื่อง"], ["sz", "ขนาด"]]) refs.tabs.append(btn(tab === k ? "on" : "", t, () => { tab = k; sys = ""; q = refs.q.value = ""; if (k === "new") { const f = X.list.find((x) => x.fresh); if (f) pick(f.id, true); } draw(); }));
+    const wide = tab === "fx" || tab === "rs" || tab === "sz"; refs.two.classList.toggle("nt-w", wide); refs.two.classList.toggle("nt-r", tab === "rs" || tab === "sz"); refs.fil.classList.toggle("gone", wide);
   }
   function systems() {
     const L = X.list.filter(inTab), S = refs.sy; S.replaceChildren(el("h6", "", "ระบบ"));
@@ -52,6 +52,7 @@
   function rows() {
     const R = refs.rows; R.replaceChildren();
     if (tab === "rs") return rsRows(R);
+    if (tab === "sz") return szRows(R);
     if (tab === "fx") { for (const f of X.fx) R.append(fxRow(f)); return; }
     const l = X.list.filter((n) => inTab(n) && (!sys || n.sys === sys) && (!q || `${n.name} ${n.cur.text} ${n.sys} ${n.sample || ""}`.includes(q)));
     if (!l.length) R.append(el("div", "empty", tab === "new" && !q ? "ไม่มีแจ้งเตือนใหม่" : "ไม่พบแจ้งเตือนนี้"));
@@ -69,7 +70,7 @@
     edit();
   }
   function edit() {
-    const E = refs.ed, n = item(sel), y = E.scrollTop; E.replaceChildren();
+    const E = refs.ed, n = item(sel), y = E.scrollTop; if (tab === "sz") return szEdit(E); E.replaceChildren();
     if (tab === "rs") return rsEdit(E);
     if (tab === "fx") return void E.append(el("div", "why", "แจ้งเตือนกลุ่มนี้ออกแบบเฉพาะเรื่อง จึงเปลี่ยนรูปแบบไม่ได้ ปิดได้เฉพาะอันที่ไม่จำเป็นต่อการเล่น อันที่เขียนว่าเปิดตลอดปิดไม่ได้ เพราะผู้เล่นจะไม่รู้ว่าเกิดอะไรขึ้น"));
     if (!n || !draft) return void E.append(el("div", "empty", "เลือกแจ้งเตือนทางซ้าย"));
@@ -180,6 +181,53 @@
     t.disabled = no; d.disabled = rs.T === r.def && !styled(); s.disabled = no || rsKey() === rsOld; f.append(t, d, el("span"), s);
   }
 
+  // ---------------- แท็บ "ขนาด": ปรับ % ทีละกลุ่ม ----------------
+  // szD = { id: % } ที่ปรับแล้วยังไม่บันทึก · ตัวอย่าง = หน้าแจ้งเตือนของจริงในกรอบ ตัดมาเฉพาะตรงที่ป้ายขึ้น
+  let szD = {}, szId = "ban", sz = null, szNum = {};
+  const szItem = (id) => X.sizes.find((z) => z.id === id), szPct = (id) => (szD[id] != null ? szD[id] : szItem(id).cur);
+  function szSet(id, v) {
+    const r = X.range, n = Math.min(r.max, Math.max(r.min, v)); if (n === szItem(id).cur) delete szD[id]; else szD[id] = n;
+    const swap = szId !== id; szId = id; if (swap) { for (const k in szNum) szNum[k].row.classList.toggle("sel", k === id); }
+    szNums(); szLook();
+  }
+  function szNums() { const r = X.range; for (const k in szNum) { const v = szPct(k), x = szNum[k]; x.b.textContent = `${v}%`; x.lo.disabled = v <= r.min; x.hi.disabled = v >= r.max; } }
+  function szRows(R) {
+    szNum = {}; for (const z of X.sizes) {
+      const w = el("div", `rw click${z.id === szId ? " sel" : ""}`), t = el("div", "t"), g = el("div", "nt-pm"), b = el("b"), step = (d, l) => { const e = btn("btn", d < 0 ? "−" : "+", (ev) => { ev.stopPropagation(); szSet(z.id, szPct(z.id) + d * X.range.step); }); e.setAttribute("aria-label", `${l}${z.name}`); return e; };
+      const lo = step(-1, "ลดขนาด"), hi = step(1, "เพิ่มขนาด"); g.append(lo, b, hi); t.append(el("div", "a", z.name), el("div", "b", z.at)); w.append(t, g); w.tabIndex = 0;
+      w.onclick = () => szSet(z.id, szPct(z.id)); w.onkeydown = (e) => { if (e.key === "Enter" && e.target === w) w.onclick(); }; szNum[z.id] = { b, lo, hi, row: w }; R.append(w);
+    }
+    szNums();
+  }
+  function szEdit(E) {
+    if (!sz) {
+      const r = X.range; sz = { box: el("div", "nt-sz"), h: el("b"), v: el("b", "n"), pv: el("div", "nt-szp"), no: el("div", "no", "ดูตัวอย่างได้ด้วยปุ่ม ลองดูในเกม"), fr: el("iframe"), s: el("input"), ft: el("div", "ft"), ok: false };
+      const h = el("div", "eh"), d = el("div"), l = el("div", "nt-szr"); d.append(sz.h, el("small", "", `ปรับได้ ${r.min} ถึง ${r.max}% ทีละ ${r.step}%`)); h.append(d);
+      sz.s.type = "range"; sz.s.min = r.min; sz.s.max = r.max; sz.s.step = r.step; sz.s.oninput = () => szSet(szId, Number(sz.s.value)); l.append(el("span", "", `${r.min}%`), sz.s, el("span", "", `${r.max}%`), sz.v);
+      sz.no.hidden = true; sz.fr.tabIndex = -1; sz.fr.setAttribute("aria-hidden", "true"); sz.fr.onload = () => { let w = null; try { w = sz.fr.contentWindow; } catch { /* อ่านไม่ได้ */ } sz.ok = !!(w && w.__notes); sz.no.hidden = sz.ok; sz.fr.style.visibility = sz.ok ? "" : "hidden"; if (sz.ok) szLook(); };
+      sz.fr.src = "/sixski-hud/ui/notes.html"; sz.pv.append(sz.fr, sz.no); sz.box.append(h, el("div", "fl", "ตัวอย่างที่ผู้เล่นจะเห็น"), sz.pv, l, el("div", "hn", "100% คือขนาดที่ออกแบบไว้ครั้งแรก กดบันทึกแล้วทุกคนเห็นขนาดใหม่ทันที"), sz.ft);
+    }
+    if (sz.box.parentNode !== E || E.childNodes.length !== 1) { refs.foot = null; rr = {}; tx = null; E.replaceChildren(sz.box); }
+    szLook();
+  }
+  const SZ_EL = { ban: "#ban", list: "#list .n:last-child", low: "#low .p", flag: "#rsf", tape: "#fir", side: "#rac", clue: "#clu" };
+  function szLook() {
+    if (!sz) return; const z = szItem(szId), v = szPct(szId); sz.h.textContent = `ขนาด: ${z.name}`; sz.v.textContent = `${v}%`; sz.s.value = v; sz.s.setAttribute("aria-label", `ขนาด${z.name}`); szFoot();
+    if (!sz.ok) return;
+    try {
+      const w = sz.fr.contentWindow, em = (n, d) => w.dispatchEvent(new w.CustomEvent(n, { detail: JSON.stringify(d) }));
+      em("n:dark", { on: !!document.documentElement.dataset.dark }); em("n:try", { size: { id: szId, pct: v }, hold: true });
+      // เลื่อนกรอบไปตรงที่ป้ายขึ้น (จอจำลอง 1600x900)
+      const e = w.document.querySelector(SZ_EL[szId]), b = e ? e.getBoundingClientRect() : { left: 0, right: 0, top: 0, bottom: 0 }, W = sz.pv.clientWidth, Hh = sz.pv.clientHeight, s = (szId === "side" ? 0.38 : 0.62) * Math.min(1, W / 600), mid = (a, c, view, all) => Math.max(0, Math.min(all - view, (a + c) / 2 - view / 2));
+      sz.fr.style.transform = `scale(${s}) translate(${-mid(b.left, b.right, W / s, 1600)}px,${-mid(b.top, b.bottom, Hh / s, 900)}px)`;
+    } catch { sz.ok = false; sz.no.hidden = false; sz.fr.style.visibility = "hidden"; }
+  }
+  function szFoot() {
+    const z = szItem(szId), v = szPct(szId), f = sz.ft; f.replaceChildren();
+    const d = btn("btn", "คืนค่าเริ่มต้น", () => szSet(z.id, z.def)), s = btn("btn p", "บันทึก", () => act("sizeSave", { v: { ...szD } })); d.disabled = v === z.def; s.disabled = !Object.keys(szD).length;
+    f.append(btn("btn", "ลองดูในเกม", () => act("sizeTry", { id: z.id, pct: szPct(z.id) })), d, el("span"), s);
+  }
+
   function draw() { tabs(); systems(); rows(); edit(); }
   function mount() { const at = document.getElementById("nt-root"); if (!at || !X) return; if (!root) build(); at.replaceWith(root); if (!item(sel)) { sel = ""; if (X.list[0]) pick(X.list[0].id, true); } draw(); }
   SX.registerPage(ID, {
@@ -189,6 +237,8 @@
       // ค่าบนเซิร์ฟเปลี่ยน: เก็บที่กำลังแก้ค้างไว้ ถ้ายังไม่ได้แก้ก็ใช้ค่าใหม่
       const n = item(sel); if (!n) { draft = null; if (X.list[0]) pick(X.list[0].id, true); } else if (JSON.stringify(draft) === base || same(draft, n.cur)) pick(sel, true); else base = JSON.stringify(n.cur);
       if (rs) { const r = X.rs.find((x) => x.id === rs.id); if (!r) rs = null; else if (rsKey() === rsOld) rsPick(r.id); else { const k = rs, s = rsSel; rsPick(r.id); rs = k; rsSel = s; } }
+      for (const k in szD) if (!szItem(k) || szD[k] === szItem(k).cur) delete szD[k];
+      if (tab === "sz") { tabs(); szNums(); szLook(); return false; }
       if (tab === "rs" && root.contains(document.activeElement) && (document.activeElement === tx || document.activeElement.tagName === "INPUT")) { tabs(); rows(); rsFoot(); return false; }
       const typing = root.contains(document.activeElement) && document.activeElement.tagName === "INPUT"; if (typing) { tabs(); systems(); rows(); foot(); } else draw(); return false;
     },

@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งผู้เล่น)  v3.7.0
+// sixski-hud (ฝั่งผู้เล่น)  v3.8.0
 // - หน้า HUD เต็มจอ โปร่งใส (ui/hud.html) ไม่รับเมาส์ ยกเว้นตอนจัดวาง (/hudedit)
 // - ร่ายเวท (localSpellCast) → บอกเซิร์ฟให้หักมานา · มานาหมด = ปิดการร่ายไว้ก่อน (Spells.blockCasts)
 // - ซ่อน UI ของเกมเสมอ (ไม่มีสวิตช์) เริ่มทันทีตอนโหลด และสั่งซ่อนซ้ำทุก 3 วินาที (เกมคืน HUD เองตอนโหลด)
@@ -101,7 +101,7 @@ function openNotes() {
 }
 Events.on("portkey:note", (raw) => { const d = parse(raw); if (d && typeof d === "object" && d.res) { noteN++; nui("n:note", d); } });
 Events.on("sxhud:note", (raw) => { const d = parse(raw); if (d && d.res) { noteN++; nui("n:note", d); } });
-Events.on("sxhud:noteTry", (raw) => { const d = parse(raw); if (d && d.rule) nui("n:try", d); });
+Events.on("sxhud:noteTry", (raw) => { const d = parse(raw); if (d && (d.rule || d.size)) nui("n:try", d); });
 Events.on("sxhud:notes", (raw) => { noteConf = parse(raw) || null; if (noteConf) nui("n:conf", noteConf); });
 Events.on("sxhud:noteDiag", () => toServer("sxhud:diag", { lines: [`Notification page: ${nview === null ? "FAIL - cannot open ui/notes.html" : nready ? "OK" : "loading"} - shown ${noteN} since join - error: ${noteErrs || "none"}`, `Chat position: ${chatPos ? `${Math.round(chatPos.x)}, ${Math.round(chatPos.y)}` : "not received (Portkey_Chat 1.4.0+), using default"} - everything hidden: ${hiddenNow() ? "yes" : "no"}`] }));
 // โหมดมืด: ค่าเดียวของตัวละครนี้ ทุกหน้าต่างที่มีโหมดมืดฟังค่านี้

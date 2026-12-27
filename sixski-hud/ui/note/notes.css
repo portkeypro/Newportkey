@@ -179,6 +179,8 @@ box-shadow:1px 1px 0 #cdbfa8,2px 2px 0 #b8aa95,5px 7px 10px rgba(0,0,0,.3),14px 
 #que small{top:113px;font-weight:600;font-size:13px;color:#4b3730}
 :is(#stage.dark #que,#stage.dark #dgn){--c1:#4a3d2d;--c2:#3a3024;--c3:#271f16;--st:#7a5c30;--sl:#e4c07e;--ln:#c39b60;--hat:#c39b60;--ha:.2}#stage.dark #que b{color:#dcb87c}#stage.dark #que span{color:#f0e6d4;text-shadow:0 1px 2px rgba(0,0,0,.6)}#stage.dark #que small{color:#cdbda6}
 /* ธงแดงนับถอยหลังก่อนรี / ปิดเซิร์ฟ: มีธงอื่นอยู่ = ขยับไปอยู่ข้างซ้าย */
+/* ลองดูขนาดคำใบ้ตอนเมนูแอดมินเปิดอยู่ */
+#stage.busy.szt #clu,#stage.busy.szt #clu *{visibility:visible!important}
 #stage #rsf{--c1:#a3322b;--c2:#8a2420;--c3:#651713;--st:#4d100d;--sl:#e9d3a4;--ln:#d1aa6c}#stage.dark #rsf{--c1:#7a201c;--c2:#611713;--c3:#430e0b;--st:#330a08;--sl:#e4c07e;--ln:#c39b60}
 #rsf :is(b,span,small){position:absolute;left:24px;right:24px;display:block;line-height:1;white-space:nowrap;font-weight:600}
 #rsf b{top:44px;padding-top:3px;font-size:14px;line-height:1.25!important;color:#f3d9a4}#rsf span{top:68px;font-size:36px;font-variant-numeric:tabular-nums;color:#fff3dc;text-shadow:0 1px 2px rgba(0,0,0,.5)}#rsf small{top:108px;font-size:12px;line-height:1.4!important;color:#f2e4cc}

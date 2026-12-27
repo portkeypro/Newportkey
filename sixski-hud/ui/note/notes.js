@@ -16,14 +16,34 @@
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 
+  // ---------------- ขนาดที่แอดมินตั้ง (%) ----------------
+  // ใช้ zoom ทั้งชิ้น ตำแหน่งจึงต้องหารกลับให้ระยะจากขอบจอคงเดิม · trySz = { id, pct } กำลังลองดู ยังไม่บันทึก
+  const sheet = document.head.appendChild(el("style")); let size = {}, trySz = null, tryT = 0, cards = 4, cardR = 1, sideZ = 1;
+  function sizes() {
+    const P = (id) => (trySz && trySz.id === id ? trySz.pct : C.sizeOf(size, id)) / 100, px = (v, z) => `${+(v / z).toFixed(2)}px`, n3 = (v) => +v.toFixed(4);
+    const a = P("ban"), f = P("flag"), t = P("tape"), u = P("clue"), r = sideZ = P("side"), c = cardR = P("list") / 0.7, under = 20 + 160 * a, carH = 150 * t;   // under = ใต้ริบบิ้นประกาศ
+    sheet.textContent = `#stage #ban{zoom:${n3(1.25 * a)}}
+#stage #list{width:${n3(174 * c)}px;gap:${n3(6 * c)}px;height:var(--lh,318px)}#stage #list .n{zoom:${n3(0.49 * c)}}
+#stage #low .p{zoom:${n3(P("low"))}}
+#stage :is(#que,#dgn,#rsf){zoom:${f};right:${px(20, f)};top:${px(80, f)}}#stage:has(#que:not([hidden])) #rsf{right:${n3(20 / f + 148)}px}#stage:has(#dgn:not([hidden])) #rsf{right:${n3(20 / f + 180)}px}
+#stage :is(#car,#poi,#bit,#fir,#lob,.ringf){zoom:${t}}#stage .ringf{bottom:${px(120, t)}}#stage #poi{top:${px(85, t)}}#stage #car{top:${px(22, t)}}#stage #car:not([hidden])~#poi{top:${px(22 + carH, t)}}
+#stage.b-on :is(#car,#poi){top:${px(under, t)}}#stage.b-on #car:not([hidden])~#poi{top:${px(under + carH, t)}}#stage.b-on :is(#bit,#fir){top:${px(Math.max(225, under), t)}}#stage.b-on #lob{top:${px(Math.max(153, under), t)}!important}
+#stage #clu{zoom:${u}}#stage.b-on #clu{top:${px(Math.max(225, under), u)}}
+#stage #rac{zoom:${r};right:${px(26, r)};top:${px(98, r)}}`;
+  }
+  sizes();
+
   // ---------------- เวที: สูง 900 เสมอ กว้างตามสัดส่วนจอ ----------------
   let k = 1, chat = { x: 20, y: 42 }, owl = false;
   function place() {
     k = innerHeight / 900; S.style.width = `${innerWidth / k}px`; S.style.transform = `scale(${k})`;
     // ป้ายซ้ายอยู่ใต้ช่องพิมพ์ของแชทเสมอ (คิดรวมช่องพิมพ์แม้ปิดอยู่) · นกฮูกมา = แชทและป้ายเลื่อนลง
-    const W = innerWidth / k, x = Math.min(Math.max(24, chat.x / 1.2 + 7), Math.max(24, W - 280));
+    const W = innerWidth / k, x = Math.min(Math.max(24, chat.x / 1.2 + 7), Math.max(24, W - 106 - 174 * Math.max(1, cardR)));
     let y = (chat.y + 276) / 1.2 + 15 + (owl ? 135 : 0);
     if (y + 318 > 890) y = Math.max(20, chat.y / 1.2 - 330);
+    // ป้ายใหญ่กว่าเดิม: ใช้ที่เพิ่ม แต่ไม่ทับหลอดเลือดล่างซ้าย · ไม่พอ = ลดจำนวนใบที่ขึ้นพร้อมกัน
+    let h = 318; if (cardR > 1) { const up = y + 318 < chat.y / 1.2; h = Math.max(318, Math.min(318 * cardR, up ? y + 318 - 20 : 770 - y)); if (up) y = y + 318 - h; }
+    cards = Math.max(1, Math.min(4, Math.floor((h + 6) / (79 * cardR)))); S.style.setProperty("--lh", `${Math.round(h)}px`);
     S.style.setProperty("--lx", `${Math.round(x)}px`); S.style.setProperty("--ly", `${Math.round(y)}px`);
   }
   addEventListener("resize", place); place();
@@ -69,12 +89,12 @@
     tx.append(el("b", "", r.head || r.sys), el("span")); e.append(pic, tx);
     if (r.sub) tx.append(parts(C.fill(r.sub, o.vars)));
     e._key = key; e._o = { ...o, times: 1 }; draw(e);
-    slide(() => { Q.append(e); [...Q.children].filter((q) => !q.classList.contains("gone")).slice(0, -4).forEach((q) => { clearTimeout(q._t); q.classList.add("out", "gone"); setTimeout(() => q.remove(), 320); }); });
+    slide(() => { Q.append(e); [...Q.children].filter((q) => !q.classList.contains("gone")).slice(0, -cards).forEach((q) => { clearTimeout(q._t); q.classList.add("out", "gone"); setTimeout(() => q.remove(), 320); }); });
     life(e, ms);
   }
   // ได้ของหลายอย่างพร้อมกัน: ขึ้นไม่เกิน 4 ใบ ที่เหลือรอทีละใบ
   let gq = [], gt = 0, gw = 0;
-  function pump() { if (!gq.length) { clearInterval(gt); gt = 0; return; } if ($("list").children.length < 4 || ++gw >= 6) { gw = 0; show(...gq.shift()); } }
+  function pump() { if (!gq.length) { clearInterval(gt); gt = 0; return; } if ($("list").children.length < cards || ++gw >= 6) { gw = 0; show(...gq.shift()); } }
   function many(list) { gq.push(...list); if (gq.length > 40) gq = gq.slice(-40); if (!gt) { gt = setInterval(pump, 220); pump(); } }
 
   // ---------------- กระดาษล่างจอ ----------------
@@ -202,7 +222,7 @@
   // Portkey_Status รุ่นเก่าส่งมาแค่ {sec, stop}
   const count = (d) => flag({ ...d, head: (d && d.head) || `เซิร์ฟจะ${d && d.stop ? "ปิด" : "รี"}ใน`, last: 1 });
   function result(d) {
-    if (!d || d.off || !allow("result")) return hide("rac");
+    if (!d || d.off || (!d.try && !allow("result"))) return hide("rac");
     hide("lob"); const B = $("rac"); B.replaceChildren();
     const add = (p, t, c, x) => { const e = el(t, c, x); p.append(e); return e; }, row = (c, a, b, n) => { const e = add(B, "div", `r ${c}`); if (n) add(e, "em", "", n); add(e, "span", "", a); add(e, "b", "", b); };
     add(B, "h4", "", d.finished ? "เข้าเส้นชัยแล้ว!" : "จบการแข่ง");
@@ -213,7 +233,8 @@
     if (d.note) add(B, "p", "", C.strip(d.note));
     if (!d.test && d.finished && d.perDay > 0) add(B, "p", "", `รับรางวัลสนามนี้วันนี้แล้ว ${Number(d.today) || 0} จาก ${Number(d.perDay)} รอบ`);
     if ((d.top || []).length) { add(B, "h5", "", "อันดับสนามนี้"); for (const t of d.top) row(`top${t.me ? " me" : ""}`, t.name, t.time, t.n); }
-    stop("rac"); B.hidden = false; T.rac = setTimeout(() => hide("rac"), 15000);
+    stop("rac"); B.style.zoom = ""; B.hidden = false; const h = B.getBoundingClientRect().height / k; if (h > 788) B.style.zoom = sideZ * 788 / h;   // ยาวเกินจอ = ย่อให้พอดี
+    T.rac = setTimeout(() => hide("rac"), 15000);
   }
   function ring(d) {
     if (!allow("ring")) return; document.querySelectorAll(".ringf").forEach((x) => x.remove());
@@ -291,8 +312,27 @@
   };
   on("n:note", (p) => { if (!p || typeof p !== "object") return; if (p.ev) { const f = EV[p.ev]; if (f) f(p.d || (p.ev === "hud:status" ? null : {}), String(p.res || "")); return; } text(p); });
   // ลองดูจากหน้าแอดมิน: ใช้ค่าที่กำลังแก้ แม้ยังไม่บันทึก
-  on("n:try", (d) => { const o = { rule: { ...d.rule, on: true }, vars: d.vars || {}, qty: d.qty }; show(o.rule, o.vars, { qty: o.qty }); });
-  on("n:conf", (d) => { if (!d) return; setRules(C.merged(d)); off = new Set(Object.keys(d.fx || {}).filter((x) => d.fx[x] === false && !(C.FX.find((f) => f.id === x) || {}).must)); told.clear(); });
+  // ตัวอย่างของแต่ละกลุ่มขนาด · hold = ค้างไว้ (ตัวอย่างในหน้าแอดมิน)
+  const SAMPLE = {
+    ban: () => { announce({ text: "โรงเรียนจะดับไฟเวลา 06:00 น. ในอีก 15 นาที" }); }, low: (sec) => paper({ rule: { ...byId.get("pickwarn"), sec }, text: "เลือกเมล็ดที่จะปลูกก่อน" }),
+    list: (sec) => { for (const [n, q] of [["มะเขือเทศ", 3], ["ผงฟลู", 1]]) card({ rule: { ...byId.get("item"), st: 0, col: "gold", sec }, vars: { "ของ": n }, qty: q }); },
+    flag: () => flag({ sec: 899, head: "เซิร์ฟจะรีใน", sub: "รีเวลา 06:00 น.", try: 1 }), tape: () => first({ label: "ปลาแซลมอน", tier: "rare" }),
+    side: () => result({ try: 1, test: true, finished: true, track: "ทะเลสาบดำ", rings: 12, total: 12, time: "1:24.50", lines: [["ผ่านห่วง 12 ห่วง", 60], ["เข้าเส้นชัย", 40]], payLabel: "100 พ้อยท์", top: [{ n: 1, name: "Draco", time: "1:20.10" }, { n: 2, name: "คุณ", time: "1:24.50", me: true }] }),
+    clue: (sec) => tape({ id: "szt", head: "คำใบ้สมบัติ", text: "มองหาต้นไม้ที่ไม่มีเงา", sub: "เหลือเวลาเคอร์ฟิว 12:00", ms: sec * 1000 }, true),
+  };
+  function trySize(d, hold) {
+    const v = C.cleanSize(d.pct); if (!v || !SAMPLE[d.id]) return; const same = hold && trySz && trySz.id === d.id, was = trySz; clearTimeout(tryT); trySz = { id: d.id, pct: v }; sizes(); place();
+    if (hold) {
+      if (same && d.id !== "side") return;
+      bq = []; tq = []; annNext(); tapeNext(); hide("fir"); hide("rac"); flag(null); $("list").replaceChildren(); $("low").replaceChildren();
+      SAMPLE[d.id](1e6); clearTimeout(annT); stop("fir"); stop("rac"); return;
+    }
+    const end = () => { if (!trySz) return; if (trySz.id === "flag") flag(null); if (trySz.id === "side") hide("rac"); tapeDrop("szt"); trySz = null; S.classList.remove("szt"); sizes(); place(); };
+    if (was) { const n = trySz; trySz = was; end(); trySz = n; sizes(); place(); }
+    S.classList.add("szt"); SAMPLE[d.id](6); tryT = setTimeout(end, 6500);
+  }
+  on("n:try", (d) => { if (d.size) return trySize(d.size, d.hold); const o = { rule: { ...d.rule, on: true }, vars: d.vars || {}, qty: d.qty }; show(o.rule, o.vars, { qty: o.qty }); });
+  on("n:conf", (d) => { if (!d) return; size = d.size || {}; sizes(); place(); setRules(C.merged(d)); off = new Set(Object.keys(d.fx || {}).filter((x) => d.fx[x] === false && !(C.FX.find((f) => f.id === x) || {}).must)); told.clear(); });
   on("n:dark", (d) => S.classList.toggle("dark", !!(d && d.on)));
   on("n:chat", (d) => { if (d && Number.isFinite(Number(d.x)) && Number.isFinite(Number(d.y))) { chat = { x: Number(d.x), y: Number(d.y) }; place(); } });
   on("n:owl", (d) => { owl = !!(d && d.on); place(); });

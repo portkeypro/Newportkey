@@ -1,6 +1,6 @@
 // =====================================================================
 // แจ้งเตือนกลาง (ฝั่งเซิร์ฟ): ค่าที่แอดมินแก้ · ข้อความใหม่ที่ยังไม่รู้จัก · หน้า "แจ้งเตือน" ในเมนูแอดมิน
-// ข้อมูล: data\sixski-hud\notes.json = { over, fx, seen, rs } (ความหมายของค่าอยู่ใน ui/note/core.js)
+// ข้อมูล: data\sixski-hud\notes.json = { over, fx, seen, rs, size } (ความหมายของค่าอยู่ใน ui/note/core.js)
 // =====================================================================
 const fs = require("fs");
 
@@ -8,7 +8,8 @@ const SEEN_MAX = 80, SEEN_PER_MIN = 12;
 
 function createNotes({ core, file, readJson, writeJson, send, all, res, version, api, nameOf, say }) {
   const clean = (d) => {
-    const x = d && typeof d === "object" ? d : {}, over = {}, fx = {}, seen = [], rs = {};
+    const x = d && typeof d === "object" ? d : {}, over = {}, fx = {}, seen = [], rs = {}, size = {};
+    for (const z of core.SIZES) { const v = x.size && core.cleanSize(x.size[z.id]); if (v && v !== z.def) size[z.id] = v; }
     for (const r of core.RS) { const v = x.rs && core.cleanRs(x.rs[r.id], r); if (v) rs[r.id] = v; }
     for (const r of core.RULES) if (x.over && x.over[r.id]) over[r.id] = core.cleanOver(x.over[r.id], r);
     for (const f of core.FX) if (!f.must && x.fx && x.fx[f.id] === false) fx[f.id] = false;
@@ -18,7 +19,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
       if (s.over) o.over = core.cleanOver(s.over, core.seenRule(o));
       if (!seen.some((y) => y.key === o.key && y.res === o.res)) seen.push(o);
     }
-    return { over, fx, seen, rs };
+    return { over, fx, seen, rs, size };
   };
   let store = clean(readJson(file, {})), timer = null, lastErr = "";
   function saveNow() {
@@ -28,7 +29,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
   }
   const saveSoon = () => { if (!timer) timer = setTimeout(() => { timer = null; saveNow(); }, 5000); };
 
-  const view = () => ({ over: store.over, fx: store.fx, seen: store.seen.filter((s) => s.over) });
+  const view = () => ({ over: store.over, fx: store.fx, size: store.size, seen: store.seen.filter((s) => s.over) });
   const push = (p) => send(p, "sxhud:notes", view());
   const pushAll = () => { for (const p of all()) push(p); };
 
@@ -69,7 +70,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
   function state() {
     const list = core.merged({ over: store.over, seen: [] }).map((r) => ({ id: r.id, sys: r.sys, name: r.name, fresh: false, cur: core.cleanOver(r, defOf(r.id)), def: core.cleanOver({}, defOf(r.id)) }));
     for (const s of store.seen) { const d = core.seenRule(s); list.push({ id: d.id, sys: d.sys, name: d.name, sample: s.text, fresh: !s.over, cur: core.cleanOver(s.over, d), def: core.cleanOver({}, d) }); }
-    return { version, list, fx: core.FX.map((f) => ({ ...f, on: store.fx[f.id] !== false })),
+    return { version, list, sizes: core.SIZES.map((z) => ({ ...z, cur: core.sizeOf(store.size, z.id) })), range: core.SIZE, fx: core.FX.map((f) => ({ ...f, on: store.fx[f.id] !== false })),
       rs: core.RS.map((r) => ({ id: r.id, as: r.as, name: r.name, at: r.at, max: r.max, rich: r.rich, vars: r.vars, def: r.text, cur: store.rs[r.id] || { text: r.text, st: null } })), err: lastErr };
   }
   function done(msg) { const e = saveNow(); pushAll(); refresh(); return e ? { error: `บันทึกไฟล์ไม่ได้: ${e}` } : msg; }
@@ -102,6 +103,15 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
       console.log(`[${res}] restart text "${r.id}" changed by ${nameOf(p)}`);
       return done("บันทึกแล้ว ใช้กับการรีครั้งต่อไป");
     },
+    // ขนาดบนจอ: v = { id: % } เฉพาะอันที่เปลี่ยน
+    sizeSave(p, d) {
+      const x = d.v && typeof d.v === "object" ? d.v : {}, done1 = [];
+      for (const z of core.SIZES) { const v = Object.prototype.hasOwnProperty.call(x, z.id) ? core.cleanSize(x[z.id]) : null; if (!v) continue; if (v === z.def) delete store.size[z.id]; else store.size[z.id] = v; done1.push(`${z.id} ${v}%`); }
+      if (!done1.length) return { error: "ไม่มีขนาดที่เปลี่ยน" };
+      console.log(`[${res}] notification size changed by ${nameOf(p)}: ${done1.join(", ")}`);
+      return done("บันทึกแล้ว ทุกคนเห็นขนาดใหม่ทันที");
+    },
+    sizeTry(p, d) { const z = core.SIZES.find((y) => y.id === d.id), v = core.cleanSize(d.pct); if (!z || !v) return { error: "ไม่พบแจ้งเตือนนี้แล้ว" }; send(p, "sxhud:noteTry", { size: { id: z.id, pct: v } }); return null; },
     // เห็นคนเดียว ไม่มีการรีเซิร์ฟจริง
     rsTry(p, d) {
       const r = core.rsDef(String(d.id || "")), v = r && core.cleanRs(d.v, r); if (!r) return { error: "ไม่พบข้อความนี้แล้ว" }; if (!v) return { error: "พิมพ์ข้อความก่อน" };
