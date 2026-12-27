@@ -6,6 +6,7 @@
 // ⭐ ดาว 1-3 สุ่มตอนวางไข่ (ติดตัวตลอด) · 💞 ความผูกพัน Lv 1-5 จากการดูแล · 🎁 หาของได้จำกัดต่อวันต่อตัวละคร
 // 💰 NPC รับซื้อ (กด F): เฉพาะของที่สัตว์หามา
 // 🌿 สัตว์แบบเก่า (ลูกสัตว์ / ตัวโต ก่อน v1.14.0) ย้ายเข้าสมุดเอง ปล่อยเข้าป่าได้อย่างเดียว
+// ⚔️ สั่งสัตว์โจมตีผู้เล่นที่เล็งอยู่: ปุ่ม N หรือ /petattack (v1.19.0)
 // 🌿 แอดมิน: /pet spawn <ชนิด> [จำนวน] เสกสัตว์ป่า · /pet clear · /pet clearall · /pet list
 // ข้อมูล: data\sixski-pets\ (farm.json, raise.json, settings.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้า ArcaneMP เวอร์ชันนี้ไม่มีคำสั่งไหน จะแจ้งและเขียน log แทนการพัง
@@ -14,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -34,7 +35,7 @@ const IMG_DIR = path.join(findResDir(), "ui", "img");
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return fallback; } }
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { farm: path.join(DATA_DIR, "farm.json"), raise: path.join(DATA_DIR, "raise.json"), settings: path.join(DATA_DIR, "settings.json") };
-const DEFAULT_SETTINGS = { cardKey: "z", npcRangeM: 3, maxWild: 30, wildRadiusM: 8, bookKey: "" };  // cardKey = ปุ่มเปิดสมุด (Z) · bookKey = ปุ่มสำรอง ("" = ไม่มี)
+const DEFAULT_SETTINGS = { cardKey: "z", npcRangeM: 3, maxWild: 30, wildRadiusM: 8, bookKey: "", atkKey: "n" };  // cardKey = ปุ่มเปิดสมุด (Z) · bookKey = ปุ่มสำรอง ("" = ไม่มี)
 const settings = { ...DEFAULT_SETTINGS, ...readJson(FILES.settings, {}) };
 // v1.2.1: ปุ่มการ์ดสัตว์ค่าเริ่ม P → Z (ถ้าเคยตั้งเป็นปุ่มอื่นเอง คงไว้)
 if (!settings.keyZ) { if (String(settings.cardKey).toLowerCase() === "p") settings.cardKey = "z"; settings.keyZ = true; try { writeJson(FILES.settings, settings); } catch { /* ไม่เป็นไร */ } }
@@ -49,12 +50,13 @@ const EGG_META = {  // ชนิด: [ปีที่เริ่มได้, �
   Puffskein: [1, 0], Jobberknoll: [1, 0], Fwooper: [2, 0], GiantPurpleToad: [2, 0], Mooncalf: [3, 1], Kneazle: [3, 1], Diricawl: [4, 1],
   Niffler: [4, 2], Graphorn: [5, 2], Hippogriff: [5, 2], Unicorn: [6, 3], Thestral: [6, 3], Phoenix: [7, 3],
 };
+const ATK_SP0 = ["Graphorn", "Hippogriff", "Thestral", "Unicorn"];  // v1.19.0 ตัวใหญ่ = โจมตีได้ · ตัวอื่นแค่ขู่ (แก้ได้ที่หน้าแอดมิน)
 const RARE_TH = ["ธรรมดา", "หายาก", "หายากมาก", "ตำนาน"], RARE_W = [60, 25, 12, 3];
 const EGG_ODDS0 = () => Object.fromEntries(Object.entries(EGG_META).map(([sp, [, r]]) => [sp, RARE_W[r]]));
 const EGG_YEARS0 = () => Object.fromEntries(Object.entries(EGG_META).map(([sp, [y]]) => [sp, y]));
 const EGG_SND0 = () => ({ start: "", ready: "", crack: "", born: "" });  // v1.12.0 ชื่อเสียงของเกม (Wwise) แต่ละจังหวะ · "" = ใช้เสียงในสมุด
 farm.comp = { eggOn: true, eggPrice: 60, medPrice: 30, odds: EGG_ODDS0(), years: EGG_YEARS0(), byYear: true, snd: EGG_SND0(), decayPerHour: 10, dieMin: 30, dropMin: 60, hatchMin: 30, gFeed: 20, bookFeed: 2, gPlay: 40, gBrush: 20, careAdd: 20, bandLo: 40, bandHi: 80, happyUp: 10, happyDown: 5, maxComp: 50, leashM: 10, gait: {},
-  starOdds: [70, 25, 5], starGood: [0, 5, 10], starRare: [0, 1, 3], dayCap: 5, honeyPrice: 1000, honeyTrade: 3, honeyDays: 3, honeyCool: 7,  // v1.14.0 ดาว · ของต่อวัน · น้ำผึ้งฟีนิกซ์
+  starOdds: [70, 25, 5], starGood: [0, 5, 10], starRare: [0, 1, 3], dayCap: 5, honeyPrice: 1000, honeyTrade: 3, honeyDays: 3, honeyCool: 7, atkOn: true, atkPct: 5, atkLv: 1.5, atkStar: 2, atkMax: 15, atkCool: 20, atkRangeM: 15, atkFeed: 5, atkSp: {},  // v1.14.0 ดาว · ของต่อวัน · น้ำผึ้งฟีนิกซ์
   ...(farm.comp && typeof farm.comp === "object" ? farm.comp : {}) };
 if (!farm.v114) {  // v1.14.0 ค่าใหม่ที่ต้องเปลี่ยนแม้เคยบันทึกค่าเดิมไว้: พาออกมาเดินหิว 20%/ชม. (เดิม 60) · ไม่จำกัด 3 ตัว (50 = กันเซิร์ฟหน่วง)
   farm.v114 = true; farm.comp.gFeed = 20; farm.comp.maxComp = 50;
@@ -502,7 +504,7 @@ function dropLine(p) {
 function oldLine(p) { const o = oldList(accOf(p)); return `Old animals: ${o.length ? o.map((x) => `${x.key.toLowerCase()} x${x.n}`).join(", ") : "none"}`; }
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petcheck") return;
-  const L = checkLines().concat(dropLine(player), oldLine(player), compLine(player), petLines(player));
+  const L = checkLines().concat(dropLine(player), oldLine(player), compLine(player), atkLine(player), petLines(player));
   for (const l of L) tryCall("chat", () => player.sendChat(`[pets] ${l}`));
   notify(player, L[1]);
 });
@@ -692,7 +694,7 @@ function compSpawn(p, c, at0) {
   return null;
 }
 function compMode(p, c) {
-  const b = compBeasts.get(p.id); if (!b) return;
+  const b = compBeasts.get(p.id); if (!b || atk.has(p.id)) return;  // กำลังโจมตี = กลับมาตามเองตอนจบ
   if (moodOf(c) === "sick" || moodOf(c) === "dying") tryCall("comp stop", () => b.stop("relax"));  // ป่วย = ไม่เดินตาม
   else tryCall("comp follow", () => b.follow(p, { teleportBeyond: 40, gait: gaitOf(c.sp) }));
 }
@@ -712,6 +714,7 @@ function rePerch(p) {
   }, 1500));
 }
 function compUnspawn(p) {
+  const a = atk.get(p.id); if (a) { clearTimeout(a.t); atk.delete(p.id); }
   clearTimeout(perchT.get(p.id)); perchT.delete(p.id);
   const b = compBeasts.get(p.id); if (b) { despawn(b); compBeasts.delete(p.id); }
   if (compPerch.delete(p.id)) tryCall("perch off", () => p.setPerch(null));
@@ -726,7 +729,7 @@ function compAutoStore(p, why) {
   pushBook(p); return true;
 }
 function compLeash(p) {
-  const b = compBeasts.get(p.id); if (!b || Date.now() - (compBorn.get(p.id) || 0) < 3000) return false;
+  const b = compBeasts.get(p.id); if (!b || atk.has(p.id) || Date.now() - (compBorn.get(p.id) || 0) < 3000) return false;
   const at = posOf(p), v = beastPos(b); if (!at || !v) return false;
   const m = Math.hypot(at.x - v.x, at.y - v.y, at.z - v.z) / 100;
   return m > leashM() ? compAutoStore(p, `เดินห่างเกิน ${leashM()} เมตร`) : false;
@@ -935,7 +938,7 @@ function compCare(p, kind, d = {}) {
   if (f.bi >= 0 && kind !== "feed") return `พา ${c.name} ออกมาก่อน`;  // ตัวที่เก็บในสมุด: ให้ได้แค่อาหาร / น้ำผึ้ง
   if (kind === "feed") { const B = bag(); if (!B) return "ไม่พบกระเป๋า (Portkey_Bag)"; if (!B.take(p, ITEM_FOOD, 1)) return "ไม่มีอาหารสัตว์ 🥕 ในกระเป๋า · ซื้อที่ NPC 🏡"; }
   const { xp, up } = careUp(c, kind), g = gaugesOf(c), [, hi] = band();
-  if (f.bi < 0 && compBeasts.has(p.id)) {  // เกาะบ่าอยู่ = ไม่มีท่า (หลอดยังขึ้นตามปกติ)
+  if (f.bi < 0 && compBeasts.has(p.id) && !atk.has(p.id)) {  // เกาะบ่าอยู่ = ไม่มีท่า (หลอดยังขึ้นตามปกติ)
     compReact(p, kind === "feed" ? "forage" : kind === "brush" ? "groom" : "levitate");  // v1.13.0 เล่นด้วย = ท่าเดียว ไม่สั่งท่าซ้อน
     compAfter(p, kind === "play" ? 3500 : 4000, kind === "play");
   }
@@ -1054,6 +1057,96 @@ Events.onClient("pets:bookAct", (p, d) => {
   else if (r && r.msg) send(p, "pets:bookMsg", { msg: r.msg, ok: true });
   pushBook(p);
 });
+// ---------------------------------------------------------------------
+// v1.19.0 ⚔️ สั่งสัตว์โจมตีผู้เล่น (ปุ่ม N หรือ /petattack): วิ่งเข้าหา → ทำท่าขู่ → หักเลือด → กลับมาหาเจ้าของ
+// คนที่เปิดอมตะ (ตัวคูณดาเมจ 0) ไม่เสียเลือด · เกมไม่มีท่าโจมตีของสัตว์เลี้ยง ใช้ท่า "intimidate" แทน แล้วระบบหักเลือดเอง · ตีจนตายไม่ได้ เหลือ 1 เสมอ
+// ---------------------------------------------------------------------
+const atk = new Map();      // player.id เจ้าของ -> { b, c, to, t, last }
+const atkCool = new Map();  // ตัวละคร -> เวลาที่สั่งล่าสุด (ออกเข้าใหม่ไม่ล้างเวลาพัก)
+const atkLast = new Map();  // player.id -> ผลครั้งล่าสุด (/petcheck)
+const ATK_CONE = Math.cos((20 * Math.PI) / 180), ATK_REACH = 300, ATK_RUN_MS = 8000;
+const canHurt = (sp) => { const m = farm.comp.atkSp || {}; return m[sp] === undefined ? ATK_SP0.includes(sp) : !!m[sp]; };  // false = แค่ขู่
+const atkPctOf = (c) => (canHurt(c.sp) ? Math.min(cfgN("atkMax", 0, 90, 15), cfgN("atkPct", 0, 90, 5) + (lvOf(c) - 1) * cfgN("atkLv", 0, 50, 1.5) + (starOf(c) - 1) * cfgN("atkStar", 0, 50, 2)) : 0);
+const isDown = (p) => { try { const h = Exports.get("sixski-hud", "api"); return !!(h && typeof h.isDown === "function" && h.isDown(p)); } catch { return false; } };
+function hpOf(p) {
+  try { const v = typeof Pvp !== "undefined" && Pvp && typeof Pvp.getVitals === "function" ? Pvp.getVitals(p.id) : null; if (v && Number(v.max) > 0) return { cur: Number(v.hp) || 0, max: Number(v.max) }; } catch { /* ไม่มี */ }
+  const cur = Number(p.health), max = Number(p.maxHealth); return cur >= 0 && max > 0 ? { cur, max } : null;
+}
+const placeOf = (p) => { try { return areaKey(p.location()); } catch { return ""; } };
+const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+// ตีคนนี้ได้ไหม: ออนไลน์ อยู่ที่เดียวกัน ไม่หมดสติ
+const hittable = (p, t) => { if (!all().includes(t) || !ready.has(t.id) || placeOf(p) !== placeOf(t) || isDown(t)) return false; const h = hpOf(t); return !h || h.cur > 0; };
+// คนที่เล็งอยู่: อยู่ในกรวย 20 องศาจากทิศที่กล้องมอง · ใกล้แนวเล็งที่สุดก่อน
+function atkAim(p, d) {
+  const at = posOf(p); if (!at) return null;
+  let dx = Number(d.x), dy = Number(d.y), n = Math.hypot(dx, dy);
+  if (!(n > 0.01) || !Number.isFinite(n)) { const r = (at.yaw * Math.PI) / 180; dx = Math.cos(r); dy = Math.sin(r); n = 1; }  // อ่านกล้องไม่ได้ = ทิศที่ตัวหัน
+  let best = null, bd = ATK_CONE;
+  for (const t of all()) {
+    if (t.id === p.id || !hittable(p, t)) continue;
+    const v = posOf(t); if (!v || gap(at, v) > cfgN("atkRangeM", 3, 50, 15) * 100) continue;
+    const flat = Math.hypot(v.x - at.x, v.y - at.y), dot = flat < 50 ? 1 : ((v.x - at.x) * dx + (v.y - at.y) * dy) / (flat * n);
+    if (dot >= bd) { bd = dot; best = t; }
+  }
+  return best;
+}
+function atkEnd(p, why) {
+  const a = atk.get(p.id); if (!a) return; atk.delete(p.id); clearTimeout(a.t); atkLast.set(p.id, why);
+  if (compBeasts.get(p.id) !== a.b) return;
+  tryCall("attack cancel pose", () => { if (typeof a.b.cancelAbility === "function") a.b.cancelAbility("FullBody"); });
+  compBorn.set(p.id, Date.now() + 5000);  // ให้เวลาวิ่งกลับ ก่อนเช็กว่าห่างเกินระยะ
+  compMode(p, a.c);
+}
+function atkHit(p, a) {
+  const t = a.to, v = beastPos(a.b), tv = posOf(t), s = spInfo(a.c.sp) || { th: a.c.sp };
+  if (!hittable(p, t) || !v || !tv || gap(v, tv) > ATK_REACH * 1.5) { notify(p, `${a.c.name} พลาดเป้า!`, false); return "missed"; }
+  const mult = Number(t.damageTakenMultiplier), pct = atkPctOf(a.c) * (Number.isFinite(mult) ? Math.max(0, Math.min(1, mult)) : 1), hp = pct > 0 ? hpOf(t) : null;
+  if (pct > 0 && !hp) { notify(p, "เกมยังไม่บอกเลือดของเป้าหมาย จึงไม่โดน", false); return "target health unknown"; }
+  const next = hp ? Math.max(1, Math.round(hp.cur - (hp.max * pct) / 100)) : 0;
+  if (hp && next < hp.cur && tryCall("attack setHealth", () => { t.setHealth(next); return true; }) !== true) return "setHealth failed";
+  notify(t, hp ? `💥 ${s.th}ชื่อ ${a.c.name} โจมตีคุณ!` : `😾 ${s.th}ชื่อ ${a.c.name} ขู่คุณ!`, false);
+  notify(p, hp ? `💥 ${a.c.name} โจมตี ${nameOf(t)} โดนแล้ว!` : `😾 ${a.c.name} ขู่ ${nameOf(t)} แล้ว`);
+  log("pets", p, t, { petAttack: a.c.sp, pct: hp ? pct : 0 });
+  return hp ? `hit ${pct}% (${Math.round(hp.cur)} -> ${next})` : "threatened";
+}
+function atkStep(p) {
+  const a = atk.get(p.id); if (!a) return;
+  const next = (ms, fn) => { a.t = setTimeout(() => { if (atk.get(p.id) === a) fn(); }, ms); };
+  if (compBeasts.get(p.id) !== a.b) return atkEnd(p, "pet gone");
+  if (!hittable(p, a.to)) { notify(p, `${a.c.name} หาเป้าหมายไม่เจอ`, false); return atkEnd(p, "target gone"); }
+  const v = beastPos(a.b), tv = posOf(a.to), me = posOf(p);
+  if (v && tv && gap(v, tv) <= ATK_REACH) {
+    try { const r = a.b.react("intimidate"); reactLast.set(p.id, `intimidate ${r === false ? "refused" : "ok"}`); } catch (e) { console.warn(`[${RES}] attack pose: ${e.message}`); }
+    return next(800, () => { const r = atkHit(p, a); next(1500, () => atkEnd(p, r)); });
+  }
+  if (Date.now() - a.at > ATK_RUN_MS || (v && me && gap(v, me) > cfgN("atkRangeM", 3, 50, 15) * 200)) { notify(p, `${a.c.name} ตามเป้าหมายไม่ทัน`, false); return atkEnd(p, "too far"); }
+  next(250, () => atkStep(p));
+}
+function atkStart(p, d) {
+  if (farm.comp.atkOn === false) return "ระบบสัตว์โจมตีปิดอยู่";
+  const c = compOf(p), b = compBeasts.get(p.id), acc = accOf(p), now = Date.now();
+  if (!c || !c.out) return "พาสัตว์ออกมาจากสมุดก่อน";
+  if (c.perch) return `ให้ ${c.name} ลงเดินก่อน`;
+  if (!b) return `${c.name} ยังไม่พร้อม`;
+  if (isDown(p)) return "หมดสติอยู่ สั่งไม่ได้";
+  if (atk.has(p.id)) return `${c.name} กำลังโจมตีอยู่`;
+  if (afterT.has(p.id)) return `รอ ${c.name} ทำท่าให้เสร็จก่อน`;
+  if (moodOf(c) === "sick" || moodOf(c) === "dying") return `${c.name} ป่วยอยู่ ให้ยาก่อน`;
+  if (gaugesOf(c).feed < HUNGRY_AT) return `${c.name} หิวเกินไป ให้อาหารก่อน`;
+  const left = (atkCool.get(acc) || -Infinity) + cfgN("atkCool", 1, 3600, 20) * 1000 - now;
+  if (left > 0) return `${c.name} พักอยู่ อีก ${Math.ceil(left / 1000)} วินาที`;
+  const to = atkAim(p, d); if (!to) return `ไม่มีใครอยู่ตรงที่เล็ง · หันไปหาเป้าหมายในระยะ ${cfgN("atkRangeM", 3, 50, 15)} เมตร`;
+  let ok = false; try { ok = b.follow(to, { gait: "sprint", teleportBeyond: 0 }) !== false; } catch (e) { console.warn(`[${RES}] attack follow: ${e.message}`); }
+  if (!ok) { compMode(p, c); return `${c.name} ไม่ยอมไป`; }
+  atkCool.set(acc, now); const g = gaugesOf(c); g.feed = Math.max(1, g.feed - cfgN("atkFeed", 0, 50, 5)); save("raise");  // เหลืออย่างน้อย 1 = สั่งโจมตีแล้วไม่ตายเพราะหิว
+  atk.set(p.id, { b, c, to, at: now, t: null });
+  notify(p, `⚔️ ${c.name} พุ่งเข้าใส่ ${nameOf(to)}!`); notify(to, `⚠️ ${(spInfo(c.sp) || { th: "สัตว์" }).th}กำลังพุ่งเข้าใส่คุณ!`, false);
+  atkStep(p); return null;
+}
+Events.onClient("pets:attack", (p, d) => { const e = atkStart(p, parseD(d) || {}); if (e) notify(p, e, false); });
+Events.on("chatCommand", (player, message, command) => { if (String(command || "").toLowerCase() === "petattack") send(player, "pets:aim", {}); });
+const atkLine = (p) => { const c = compOf(p); return `Attack: ${farm.comp.atkOn === false ? "off" : "on"} · key ${atkKeyNow() || "none"} · ${c ? `${c.name} ${canHurt(c.sp) ? `hits ${atkPctOf(c)}%` : "threat only"}` : "no pet"} · health reading ${hpOf(p) ? "OK" : "NOT AVAILABLE"} · last ${atkLast.get(p.id) || "-"}`; };
+
 // /petcheck รายตัว: ดาว สี หิว โล่ (ตัวแรก = ตัวที่เลือกอยู่)
 function petLines(p) {
   const acc = accOf(p), live = raise.comp[acc], h1 = (ms) => `${Math.round((ms / HOUR) * 10) / 10}h`;
@@ -1097,9 +1190,11 @@ Events.on("chatCommand", (player, message, command) => {
 // ---------------------------------------------------------------------
 // ผู้เล่นเข้า / ออก
 // ---------------------------------------------------------------------
+const atkKeyNow = () => { const k = String(settings.atkKey || "").toLowerCase(); return farm.comp.atkOn === false || k === String(settings.cardKey).toLowerCase() || k === String(settings.bookKey || "").toLowerCase() ? "" : k; };  // ซ้ำกับปุ่มเปิดสมุด = ไม่ใช้
+const keysOut = () => ({ cardKey: settings.cardKey, bookKey: settings.bookKey || "", atkKey: atkKeyNow() });
 Events.onClient("pets:hello", (p) => {
   ready.add(p.id);
-  send(p, "pets:config", { cardKey: settings.cardKey, bookKey: settings.bookKey || "" });
+  send(p, "pets:config", keysOut());
   pushNpcs(p); pushEgg(p); migrateOld(p); hungerCheck(p, Date.now(), 0, true);
   const dead = (raise.dead[accOf(p)] || []).length;
   if (dead) notify(p, `💀 มีสัตว์ตาย ${dead} ตัว · เปิดสมุด (/petbook) เพื่อดู`, false);
@@ -1113,7 +1208,7 @@ Events.on("hmp:character:loaded", (payload) => {  // v1.12.2 ชื่อตั�
 function playerGone(p) {
   if (!p) return;
   charName.delete(p.id); clearTimeout(afterT.get(p.id)); afterT.delete(p.id);
-  compUnspawn(p); ready.delete(p.id);
+  compUnspawn(p); ready.delete(p.id); atkLast.delete(p.id);
   // v1.14.2 ออกเกม = เก็บเข้าสมุด (เดิมจำว่าพาออกมาอยู่ เข้าใหม่เลยขึ้นบ่าเองก่อนตัวละครโหลดเสร็จ = ลอย) · เข้าใหม่ซ้อนกับตัวเก่าที่ยังไม่หลุด = ไม่ยุ่ง
   const c = compOf(p); if (c && !all().some((x) => x.id !== p.id && accOf(x) === accOf(p))) c.out = false;
   save("raise");
@@ -1146,7 +1241,7 @@ function pageState(p) {
     drop: { good: farm.drop.good, rare: farm.drop.rare },
     wild: [...wild.entries()].map(([id, w]) => ({ id, th: w.th, em: w.em, img: w.img || "", by: w.by, d: dist(w) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9)),
     settings,
-    comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), gait: gaitOf(sp), gaitTh: GAIT_TH[gaitOf(sp)], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), starOdds: starOdds(), starGood: star3("starGood", [0, 5, 10]), starRare: star3("starRare", [0, 1, 3]),
+    comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), hurt: canHurt(sp), gait: gaitOf(sp), gaitTh: GAIT_TH[gaitOf(sp)], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), starOdds: starOdds(), starGood: star3("starGood", [0, 5, 10]), starRare: star3("starRare", [0, 1, 3]),
       list: all().map((pl) => { const acc = accOf(pl), live = compOf(pl), L = petsOf(acc), old = oldList(acc).reduce((t, x) => t + x.n, 0); if (!L.length && !old) return null;
         return { sid: String(sidOf(pl)), player: nameOf(pl), sub: subOf(pl), old, today: dayRec(acc).n, pets: L.map((c) => { const s = spInfo(c.sp) || { th: c.sp, em: "🐾" }; return { id: c.id, name: c.name, th: s.th, img: s.img, em: s.em, star: starOf(c), feed: Math.round(gaugesOf(c).feed), guard: guarded(c), happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: c === live && (compBeasts.has(pl.id) || compPerch.has(pl.id)) }; }) }; }).filter(Boolean),
       total: Object.keys(raise.comp).reduce((t, acc) => t + petsOf(acc).length, 0) },
@@ -1235,12 +1330,18 @@ const ADMIN_ACTS = {
     if (!can(a, "petsSettings")) return err("คุณไม่มีสิทธิ์");
     if (d.maxWild !== undefined) settings.maxWild = int(d.maxWild, 0, 500, 30);
     if (d.npcRangeM !== undefined) { settings.npcRangeM = num(d.npcRangeM, 1, 20, 3); pushNpcs(); }
-    if (d.cardKey !== undefined && /^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(String(d.cardKey))) { settings.cardKey = String(d.cardKey); for (const pl of all()) send(pl, "pets:config", { cardKey: settings.cardKey, bookKey: settings.bookKey || "" }); }
+    if (d.cardKey !== undefined && /^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(String(d.cardKey))) { settings.cardKey = String(d.cardKey); for (const pl of all()) send(pl, "pets:config", keysOut()); }
     if (d.bookKey !== undefined) {  // v1.9.0 "" = ไม่มีปุ่ม
       const k = String(d.bookKey).toLowerCase().trim();
       if (k && !/^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(k)) return err("ปุ่มนี้ใช้ไม่ได้");
       if (k && k === String(settings.cardKey).toLowerCase()) return err("ซ้ำกับปุ่มเปิดสมุด");
-      settings.bookKey = k; for (const pl of all()) send(pl, "pets:config", { cardKey: settings.cardKey, bookKey: k });
+      settings.bookKey = k; for (const pl of all()) send(pl, "pets:config", keysOut());
+    }
+    if (d.atkKey !== undefined) {  // v1.19.0 "" = ไม่มีปุ่ม
+      const k = String(d.atkKey).toLowerCase().trim();
+      if (k && (!/^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(k) || ["f", "f5", "e"].includes(k))) return err("ปุ่มนี้ใช้ไม่ได้");
+      if (k && [settings.cardKey, settings.bookKey].map((x) => String(x || "").toLowerCase()).includes(k)) return err("ซ้ำกับปุ่มเปิดสมุด");
+      settings.atkKey = k; for (const pl of all()) send(pl, "pets:config", keysOut());
     }
     save("settings"); return "บันทึกแล้ว";
   },
@@ -1252,7 +1353,7 @@ const ADMIN_ACTS = {
     if (d.eggPrice !== undefined) C.eggPrice = int(d.eggPrice, 0, 1e7, C.eggPrice);
     if (d.medPrice !== undefined) C.medPrice = int(d.medPrice, 0, 1e7, C.medPrice);
     if (d.decayPerHour !== undefined) C.decayPerHour = num(d.decayPerHour, 0, 100, C.decayPerHour);
-    for (const [k, lo, hi] of [["hatchMin", 0, 1440], ["gFeed", 0, 600], ["bookFeed", 0, 100], ["dayCap", 0, 1000], ["honeyPrice", 0, 1e7], ["honeyTrade", 0, 100], ["honeyDays", 0.1, 60], ["honeyCool", 0, 365], ["gPlay", 0, 600], ["gBrush", 0, 600], ["careAdd", 1, 100], ["bandLo", 0, 99], ["bandHi", 1, 100], ["happyUp", 0, 100], ["happyDown", 0, 100], ["maxComp", 1, 200]])
+    for (const [k, lo, hi] of [["hatchMin", 0, 1440], ["gFeed", 0, 600], ["bookFeed", 0, 100], ["dayCap", 0, 1000], ["honeyPrice", 0, 1e7], ["honeyTrade", 0, 100], ["honeyDays", 0.1, 60], ["honeyCool", 0, 365], ["gPlay", 0, 600], ["gBrush", 0, 600], ["careAdd", 1, 100], ["atkPct", 0, 90], ["atkLv", 0, 50], ["atkStar", 0, 50], ["atkMax", 0, 90], ["atkCool", 1, 3600], ["atkRangeM", 3, 50], ["atkFeed", 0, 50], ["bandLo", 0, 99], ["bandHi", 1, 100], ["happyUp", 0, 100], ["happyDown", 0, 100], ["maxComp", 1, 200]])
       if (d[k] !== undefined) C[k] = num(d[k], lo, hi, C[k]);
     for (const [k, d0] of [["starOdds", [70, 25, 5]], ["starGood", [0, 5, 10]], ["starRare", [0, 1, 3]]]) if (d[k] && typeof d[k] === "object") { const v = star3(k, d0); for (let i = 0; i < 3; i++) if (d[k][i] !== undefined) v[i] = num(d[k][i], 0, 100, v[i]); C[k] = v; }  // { ลำดับดาว 0-2: ค่า }
     if (!(C.bandLo < C.bandHi)) { C.bandLo = 40; C.bandHi = 80; }
@@ -1262,6 +1363,8 @@ const ADMIN_ACTS = {
     if (!EGG_SP.some((sp) => (C.odds[sp] || 0) > 0)) C.odds = EGG_ODDS0();
     if (d.years && typeof d.years === "object") { C.years = { ...C.years }; for (const sp of EGG_SP) if (d.years[sp] !== undefined) C.years[sp] = int(d.years[sp], 1, 7, eggYear(sp)); }
     if (d.byYear !== undefined) C.byYear = !!d.byYear;
+    if (d.atkOn !== undefined) { C.atkOn = !!d.atkOn; for (const pl of all()) send(pl, "pets:config", keysOut()); }
+    if (d.atkSp && typeof d.atkSp === "object") { C.atkSp = { ...C.atkSp }; for (const sp of EGG_SP) if (d.atkSp[sp] !== undefined) C.atkSp[sp] = !!d.atkSp[sp]; }
     if (d.leashM !== undefined) C.leashM = int(d.leashM, 3, 500, C.leashM);
     if (d.gait && typeof d.gait === "object") { C.gait = { ...C.gait }; for (const sp of EGG_SP) if (GAITS.includes(d.gait[sp])) C.gait[sp] = d.gait[sp]; for (const [pid, b] of compBeasts) { const pl = all().find((x) => x.id === pid), c = pl && compOf(pl); if (c && b) compMode(pl, c); } }
     if (d.snd && typeof d.snd === "object") { C.snd = { ...EGG_SND0(), ...C.snd }; for (const k of Object.keys(EGG_SND0())) if (d.snd[k] !== undefined) C.snd[k] = clip(String(d.snd[k] || "").replace(/[^A-Za-z0-9_]/g, ""), 80); }

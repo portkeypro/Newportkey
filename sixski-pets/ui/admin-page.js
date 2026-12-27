@@ -19,7 +19,7 @@
     setTimeout(() => npcEdit({ ...n, buys: [...(n.buys || [])] }), 0);
   }
   function tabs() {
-    const T = [["pets", `🐾 สัตว์ของผู้เล่น (${X.comp.list.reduce((t, p) => t + p.pets.length, 0)})`, P("petsManage")], ["egg", "🥚 ไข่", P("petsFarm")], ["care", "🥕 การดูแล", P("petsFarm")], ["loot", "🎁 ของที่หาได้", P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
+    const T = [["pets", `🐾 สัตว์ของผู้เล่น (${X.comp.list.reduce((t, p) => t + p.pets.length, 0)})`, P("petsManage")], ["egg", "🥚 ไข่", P("petsFarm")], ["care", "🥕 การดูแล", P("petsFarm")], ["loot", "🎁 ของที่หาได้", P("petsFarm")], ["attack", "⚔️ โจมตี", P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "pets";
     return `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -103,6 +103,22 @@
       <div class="pt-tw"><table class="pt-t"><tr><th></th><th>ชนิด</th><th>ของธรรมดา</th><th>ราคา</th><th>ของดี</th><th>ของหายาก</th></tr>${X.species.filter((s) => s.dropName).map((s) => `<tr><td><span style="font-size:18px">${icon(s)}</span></td><td><b>${esc(s.th)}</b></td><td>${esc(s.dropName)}</td>
       <td><input class="in pt-num" type="number" min="0" step="1" value="${s.dropPrice}" data-sp="${esc(s.sp)}" data-k="dropPrice"></td><td>${s.dropGood}</td><td>${s.dropRare}</td></tr>`).join("")}</table></div>`;
   }
+  // v1.19.0 ⚔️ สั่งสัตว์โจมตีผู้เล่น
+  function attackTab() {
+    const C = X.comp || {}, on = C.atkOn !== false;
+    return `${SX.row('data-pt="atkOn"', `<span class="ic">⚔️</span>`, "ให้สั่งสัตว์โจมตีผู้เล่นได้", `ปุ่ม ${X.settings.atkKey ? esc(String(X.settings.atkKey).toUpperCase()) : "(ไม่ได้ตั้ง)"} หรือพิมพ์ /petattack · ตีจนตายไม่ได้ เหลือเลือด 1 เสมอ`, `<span class="v">${on ? "เปิด" : "ปิด"}</span><span class="ch">›</span>`)}
+      <div class="sec h">💥 ความแรง (% ของเลือดเต็มของเป้าหมาย)</div>
+      ${r("atkPct", "💥", "แรงเริ่มต้น", "Lv 1 ดาวเดียว", `${C.atkPct}%`)}
+      ${r("atkLv", "💞", "เพิ่มต่อ Lv", "Lv 2 ขึ้นไป", `+${C.atkLv}%`)}
+      ${r("atkStar", "⭐", "เพิ่มต่อดาว", "★★ ขึ้นไป", `+${C.atkStar}%`)}
+      ${r("atkMax", "⛔", "แรงสุดไม่เกิน", "", `${C.atkMax}%`)}
+      <div class="sec h">⏳ การใช้งาน</div>
+      ${r("atkCool", "⏳", "พักก่อนสั่งใหม่", "นับต่อตัวละคร", `${C.atkCool} วินาที`)}
+      ${r("atkRangeM", "🎯", "ระยะที่สั่งได้", "", `${C.atkRangeM} เมตร`)}
+      ${r("atkFeed", "🥕", "ความอิ่มที่เสียต่อครั้ง", "ต่ำกว่า 20% = สั่งไม่ได้", `${C.atkFeed}%`)}
+      <div class="sec h">🐾 ชนิดที่โจมตีได้ (ไม่เลือก = แค่ขู่ ไม่เสียเลือด)</div>
+      <div class="pt-grid">${(C.eggSp || []).map((e) => `<div class="pt-sp${e.hurt ? " on" : ""}" data-pt="atkSp" data-v="${esc(e.sp)}"><span>${icon(X.species.find((s) => s.sp === e.sp) || {})}</span><b>${esc(e.th)}</b></div>`).join("")}</div>`;
+  }
   function wildTab() {
     const sp = X.species.find((s) => s.sp === wildSp);
     const rows = X.wild.map((w) => SX.row("", `<span class="ic">${icon(w)}</span>`, esc(w.th), `โดย ${esc(w.by)}${w.d != null ? ` · ${w.d} ม.` : ""}`,
@@ -119,6 +135,7 @@
     const s = X.settings;
     const r = (k, i, a, b, v) => SX.row(`data-pt="set" data-v="${k}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
     return `${r("cardKey", "⌨️", "ปุ่มเปิดสมุดสัตว์เลี้ยง (ผู้เล่น)", "กดอีกครั้งเพื่อปิด · หรือพิมพ์ /petbook", esc(String(s.cardKey).toUpperCase()))}
+      ${r("atkKey", "⚔️", "ปุ่มสั่งสัตว์โจมตี (ผู้เล่น)", "หรือพิมพ์ /petattack · เว้นว่าง = ไม่มีปุ่ม", s.atkKey ? esc(String(s.atkKey).toUpperCase()) : "ไม่มี")}
       ${r("npcRangeM", "📡", "ระยะขึ้นป้าย \"F\" ที่ NPC", "", `${s.npcRangeM} ม.`)}
       <div class="sec h">อื่น ๆ</div>
       ${r("maxWild", "🌿", "สัตว์ป่าสูงสุดทั้งเซิร์ฟ", "กันเซิร์ฟหน่วง", `${s.maxWild} ตัว`)}
@@ -128,7 +145,7 @@
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     takeOpen();
     const warn = X.api ? "" : `<div class="pt-warn">⚠️ เซิร์ฟไม่มีระบบสัตว์ (Beast) ของ ArcaneMP: เรียกสัตว์ออกมาไม่ได้</div>`;
-    return `<div class="pt">${warn}${tabs()}${tab === "egg" ? eggTab() : tab === "care" ? careTab() : tab === "loot" ? lootTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : petsTab()}</div>`;
+    return `<div class="pt">${warn}${tabs()}${tab === "egg" ? eggTab() : tab === "care" ? careTab() : tab === "loot" ? lootTab() : tab === "attack" ? attackTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : petsTab()}</div>`;
   }
   function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
   function npcEdit(n) {
@@ -159,6 +176,8 @@
     if (a === "reload") { SX.get(ID); return true; }
     if (a === "compKill") { SX.askText("ลบสัตว์ของผู้เล่น", `ลบ ${d.nm} ถาวร ผู้เล่นจะไม่ได้อะไรคืน?`, null, () => act("compKill", { sid: d.sid, id: d.id }), { ok: "ลบ", danger: true }); return true; }
     if (a === "compYear") { act("compCfg", { byYear: !(X.comp && X.comp.byYear !== false) }); return true; }
+    if (a === "atkOn") { act("compCfg", { atkOn: !(X.comp && X.comp.atkOn !== false) }); return true; }
+    if (a === "atkSp") { const e = ((X.comp || {}).eggSp || []).find((x) => x.sp === d.v); if (e) act("compCfg", { atkSp: { [d.v]: !e.hurt } }); return true; }
     if (a === "compEgg") { act("compCfg", { eggOn: !(X.comp && X.comp.eggOn !== false) }); return true; }
     if (a === "comp") {
       const C = X.comp || {};
@@ -168,7 +187,7 @@
       if (d.v.startsWith("odds:")) { const sp = d.v.slice(5); askNum("โอกาส (น้ำหนักสุ่ม)", (C.odds || {})[sp] || 0, "", 0, 100, (n) => act("compCfg", { odds: { [sp]: n } })); return true; }
       const sm = /^(starOdds|starGood|starRare):([0-2])$/.exec(d.v);
       if (sm) { askNum(`${"★".repeat(+sm[2] + 1)} ${{ starOdds: "โอกาสได้ตอนฟัก (น้ำหนักสุ่ม)", starGood: "ของดีเพิ่ม", starRare: "ของหายากเพิ่ม" }[sm[1]]}`, (C[sm[1]] || [])[sm[2]] || 0, sm[1] === "starOdds" ? "" : "%", 0, 100, (n) => act("compCfg", { [sm[1]]: { [sm[2]]: n } })); return true; }
-      const L = { bookFeed: ["อยู่ในสมุด / ออฟไลน์ หิวต่อชั่วโมง", "%", 0, 100], dayCap: ["หาของได้สูงสุดต่อวัน (0 = ไม่จำกัด)", "ชิ้น", 0, 1000], honeyPrice: ["ราคาน้ำผึ้งฟีนิกซ์", "", 0, 1e7], honeyTrade: ["แลกด้วยของหายาก (0 = ปิด)", "ชิ้น", 0, 100], honeyDays: ["กันตายนาน", "วัน", 0.1, 60], honeyCool: ["ตัวเดิมกินซ้ำได้ทุก", "วัน", 0, 365], eggPrice: ["ราคาไข่", "", 0, 1e7], medPrice: ["ราคายา", "", 0, 1e7], maxComp: ["เก็บสัตว์ได้สูงสุดต่อคน", "ตัว", 1, 200], leashM: ["เดินห่างเกินเท่านี้ = เก็บเข้าสมุด", "เมตร", 3, 500], hatchMin: ["เวลาฟักไข่", "นาที", 0, 1440], gFeed: ["พาออกมาเดิน หิวต่อชั่วโมง", "%", 0, 600], gPlay: ["หลอดสนุกลดต่อชั่วโมง", "%", 0, 600], gBrush: ["หลอดสะอาดลดต่อชั่วโมง", "%", 0, 600], careAdd: ["กดดูแล 1 ครั้ง เพิ่มหลอด", "%", 1, 100], bandLo: ["ช่วงพอดี ต่ำสุด", "%", 0, 99], bandHi: ["ช่วงพอดี สูงสุด", "%", 1, 100], happyUp: ["ความสุขขึ้นต่อชั่วโมง", "%", 0, 100], happyDown: ["ความสุขลดต่อชั่วโมง ต่อหลอดที่หลุดช่วง", "%", 0, 100], dieMin: ["ความสุข 0% นานเท่านี้ = ตาย", "นาที", 1, 1440], dropMin: ["หาของมาให้ทุก", "นาที", 1, 1440] }[d.v];
+      const L = { atkPct: ["แรงเริ่มต้น", "%", 0, 90], atkLv: ["แรงเพิ่มต่อ Lv", "%", 0, 50], atkStar: ["แรงเพิ่มต่อดาว", "%", 0, 50], atkMax: ["แรงสุดไม่เกิน", "%", 0, 90], atkCool: ["พักก่อนสั่งใหม่", "วินาที", 1, 3600], atkRangeM: ["ระยะที่สั่งได้", "เมตร", 3, 50], atkFeed: ["ความอิ่มที่เสียต่อครั้ง", "%", 0, 50], bookFeed: ["อยู่ในสมุด / ออฟไลน์ หิวต่อชั่วโมง", "%", 0, 100], dayCap: ["หาของได้สูงสุดต่อวัน (0 = ไม่จำกัด)", "ชิ้น", 0, 1000], honeyPrice: ["ราคาน้ำผึ้งฟีนิกซ์", "", 0, 1e7], honeyTrade: ["แลกด้วยของหายาก (0 = ปิด)", "ชิ้น", 0, 100], honeyDays: ["กันตายนาน", "วัน", 0.1, 60], honeyCool: ["ตัวเดิมกินซ้ำได้ทุก", "วัน", 0, 365], eggPrice: ["ราคาไข่", "", 0, 1e7], medPrice: ["ราคายา", "", 0, 1e7], maxComp: ["เก็บสัตว์ได้สูงสุดต่อคน", "ตัว", 1, 200], leashM: ["เดินห่างเกินเท่านี้ = เก็บเข้าสมุด", "เมตร", 3, 500], hatchMin: ["เวลาฟักไข่", "นาที", 0, 1440], gFeed: ["พาออกมาเดิน หิวต่อชั่วโมง", "%", 0, 600], gPlay: ["หลอดสนุกลดต่อชั่วโมง", "%", 0, 600], gBrush: ["หลอดสะอาดลดต่อชั่วโมง", "%", 0, 600], careAdd: ["กดดูแล 1 ครั้ง เพิ่มหลอด", "%", 1, 100], bandLo: ["ช่วงพอดี ต่ำสุด", "%", 0, 99], bandHi: ["ช่วงพอดี สูงสุด", "%", 1, 100], happyUp: ["ความสุขขึ้นต่อชั่วโมง", "%", 0, 100], happyDown: ["ความสุขลดต่อชั่วโมง ต่อหลอดที่หลุดช่วง", "%", 0, 100], dieMin: ["ความสุข 0% นานเท่านี้ = ตาย", "นาที", 1, 1440], dropMin: ["หาของมาให้ทุก", "นาที", 1, 1440] }[d.v];
       if (L) askNum(L[0], C[d.v], L[1], L[2], L[3], (n) => act("compCfg", { [d.v]: n }));
       return true;
     }
@@ -195,6 +214,7 @@
       const s = X.settings;
       if (d.v === "maxWild") askNum("สัตว์ป่าสูงสุดทั้งเซิร์ฟ", s.maxWild, "ตัว", 0, 500, (n) => act("settings", { maxWild: n }));
       if (d.v === "npcRangeM") askNum("ระยะขึ้นป้าย F", s.npcRangeM, "ม.", 1, 20, (n) => act("settings", { npcRangeM: n }));
+      if (d.v === "atkKey") SX.askText("ปุ่มสั่งสัตว์โจมตี", "a-z, 0-9, f1-f12, insert, end, pageup, pagedown · เว้นว่าง = ไม่มีปุ่ม", String(s.atkKey || "n"), (v) => { act("settings", { atkKey: String(v || "").trim().toLowerCase() }); }, { value: String(s.atkKey || ""), ok: "บันทึก" });
       if (d.v === "cardKey") SX.askText("ปุ่มเปิดสมุดสัตว์เลี้ยง", "a-z, 0-9, f1-f12, insert, end, pageup, pagedown (ห้ามซ้ำ F, F5, Home)", String(s.cardKey), (v) => { v = String(v).trim().toLowerCase(); if (!/^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(v) || ["f", "f5", "e"].includes(v)) { SX.toast("ใช้ปุ่มนี้ไม่ได้", false); return false; } act("settings", { cardKey: v }); }, { value: String(s.cardKey), ok: "บันทึก" });
       return true;
     }

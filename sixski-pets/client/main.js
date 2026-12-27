@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-pets (ฝั่งผู้เล่น)  v1.14.0
+// sixski-pets (ฝั่งผู้เล่น)  v1.19.0
 // - 📖 สมุดสัตว์เลี้ยง: ปุ่ม Z (แอดมินเปลี่ยนได้) · /petbook · คลิกขวาไข่ในกระเป๋า
 // - ป้ายภาษาไทยลอยบนหัว NPC ตลอด (v1.2.0) · เข้าใกล้ = ขึ้น "กด F" · กด F เปิดร้าน / รับซื้อ
 // - 🥚 ไข่ครบเวลาฟัก = รูปไข่วาบที่ขอบจอ (v1.9.1)
@@ -105,6 +105,13 @@
     else if (!want && eggView !== null) { try { Web.destroyView(eggView); } catch { /* ไม่เป็นไร */ } eggView = null; }
   }
   const toggleBook = () => { if (book !== null) bookClose(); else if (!shopping()) Events.emitServer("pets:bookAct", { type: "open" }); };
+  // v1.19.0 ⚔️ สั่งสัตว์โจมตีคนที่กล้องเล็งอยู่ (เซิร์ฟเช็กเองว่าตีได้ไหม)
+  function attack() {
+    let dir = null; try { const r = Camera.screenToRay(0.5, 0.5); dir = r && r.dir; } catch { dir = null; }
+    Events.emitServer("pets:attack", dir ? { x: dir.x, y: dir.y } : {});
+  }
+  const pressAtk = () => { if (book === null && !shopping() && !otherUi) attack(); };
+  let atkKey = "";
   const pressF = () => { if (near && !shopping()) Events.emitServer("pets:npc", { id: near.id }); };
 
   // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
@@ -128,7 +135,9 @@
     bindKey("f", pressF);
     try { setInterval(safe("scan", scan), 300); } catch { /* ไม่เป็นไร */ }
     on("pets:config", (raw) => { const d = parse(raw) || {}; const k = String(d.cardKey || "z").toLowerCase(); if (k !== cardKey) { unbindKey(cardKey, toggleBook); cardKey = k; bindKey(cardKey, toggleBook); }
-      const bk = String(d.bookKey || "").toLowerCase(); if (bk !== bookKey) { if (bookKey) unbindKey(bookKey, toggleBook); bookKey = bk; if (bookKey) bindKey(bookKey, toggleBook); } });
+      const bk = String(d.bookKey || "").toLowerCase(); if (bk !== bookKey) { if (bookKey) unbindKey(bookKey, toggleBook); bookKey = bk; if (bookKey) bindKey(bookKey, toggleBook); }
+      const ak = String(d.atkKey || "").toLowerCase(); if (ak !== atkKey) { if (atkKey) unbindKey(atkKey, pressAtk); atkKey = ak; if (atkKey) bindKey(atkKey, pressAtk); } });
+    on("pets:aim", attack);
     on("pets:npcs", (raw) => { const d = parse(raw) || {}; npcs = Array.isArray(d.list) ? d.list : []; rangeM = Number(d.rangeM) || 3;
       scan(); hudSync(); });
     on("pets:shop", (raw) => shopOpen(parse(raw) || {}));
