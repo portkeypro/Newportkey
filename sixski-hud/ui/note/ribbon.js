@@ -1,4 +1,4 @@
-// ริบบิ้นประกาศจากทีมงาน 1 หน้า (ใช้ทั้งบนจอผู้เล่นและตัวอย่างในหน้าแอดมิน) · คืนข้อความที่เหลือสำหรับหน้าถัดไป
+// ริบบิ้นประกาศจากอาจารย์ใหญ่ 1 หน้า (ใช้ทั้งบนจอผู้เล่นและตัวอย่างในหน้าแอดมิน) · คืนข้อความที่เหลือสำหรับหน้าถัดไป
 (function (root) {
   const C = root.NoteCore;
   // st = [[จำนวนตัว, น้ำหนัก, เอียง, สี]] → ตัวอักษรทีละช่วงตั้งแต่ตำแหน่ง from
@@ -12,7 +12,7 @@
   }
   function page(B, text, st, from, base) {
     const p = base || "note/";
-    B.innerHTML = `<b class="cap">ประกาศจากทีมงาน</b><div class="rb"><img class="rm" src="${p}band.png" alt=""><img class="rl" src="${p}left.png" alt=""><img class="rr" src="${p}right.png" alt=""><div class="rt"><span></span></div></div>`;
+    B.innerHTML = `<b class="cap">ประกาศจากอาจารย์ใหญ่</b><div class="rb"><img class="rm" src="${p}band.png" alt=""><img class="rl" src="${p}left.png" alt=""><img class="rr" src="${p}right.png" alt=""><div class="rt"><span></span></div></div>`;
     B.style.display = "block";
     const R = B.querySelector(".rt"), q = R.querySelector("span");
     const fits = (x, max) => { rich(q, x, st, from); return q.offsetHeight <= max; };
@@ -22,7 +22,8 @@
     const w = [...new Intl.Segmenter("th", { granularity: "word" }).segment(text)].map((o) => o.segment);
     let n = w.length;
     while (n > 1 && !fits(w.slice(0, n).join(""), 62)) n--;
-    const sp = w.lastIndexOf(" ", n - 1); if (sp > n * 0.5) n = sp;
+    // ตัดหน้าตรงที่แอดมินกด Enter ก่อน ไม่มีค่อยตัดตรงช่องว่าง
+    if (!(w[n] || "").startsWith("\n") && !w[n - 1].endsWith("\n")) { const nl = w.lastIndexOf("\n", n - 1), sp = w.lastIndexOf(" ", n - 1); if (nl > 0) n = nl; else if (sp > n * 0.5) n = sp; }
     fits(w.slice(0, n).join(""), 62);
     return w.slice(n).join("");
   }

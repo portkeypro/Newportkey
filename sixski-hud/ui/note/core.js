@@ -86,6 +86,7 @@
 
   const EMO = /[\u{1F000}-\u{1FAFF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{21A9}\u{21AA}\u{25B6}\u{FE0F}\u{200D}\u{20E3}]/gu;
   const strip = (t) => String(t == null ? "" : t).replace(EMO, "").replace(/\s+/g, " ").replace(/^[\s·:]+|[\s·]+$/g, "").trim();
+  const lines = (t) => String(t == null ? "" : t).replace(/[^\S\n]+/g, " ").trim();   // ข้อความริบบิ้น: เก็บการขึ้นบรรทัดใหม่ไว้
   const keyOf = (t) => strip(t).replace(/[\d,.]*\d/g, "#").replace(/["“”'].*?["“”']/g, "“”").slice(0, 120);
   const fill = (t, v) => String(t || "").replace(/\{([^{}]+)\}/g, (m, k) => (v && v[k] != null ? String(v[k]) : ""));
   const okOf = (p) => (p.ok === false || p.ok === "bad" ? "bad" : p.ok === "warn" ? "warn" : p.ok === true || p.ok === "good" ? "good" : "");
@@ -164,7 +165,7 @@
   const rsDef = (id) => RS.find((r) => r.id === id) || null;
   /** ข้อความที่แอดมินแก้ → {text, st} · ว่าง = null (ใช้ข้อความเริ่มต้น) */
   function cleanRs(v, d) {
-    const raw = v && typeof v.text === "string" ? v.text.replace(/\s/g, " ") : "", lead = raw.length - raw.trimStart().length, text = raw.trim().slice(0, d.max);
+    const raw = v && typeof v.text === "string" ? v.text.replace(d.rich ? /[^\S\n]/g : /\s/g, " ") : "", lead = raw.length - raw.trimStart().length, text = raw.trim().slice(0, d.max);
     if (!text) return null;
     // ตัดช่องว่างข้างหน้าออกแล้ว ต้องเลื่อนรูปแบบตัวอักษรตามด้วย
     let st = d.rich && Array.isArray(v.st) ? v.st : null, cut = lead;
@@ -180,6 +181,6 @@
     plain(at, v.text.length);
     return { text, st: v.st ? cleanRuns(st, text.length) : null };
   }
-  const api = { RS, rsDef, cleanRs, fillRs, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
+  const api = { RS, rsDef, cleanRs, fillRs, lines, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
   if (typeof module === "object" && module && module.exports) module.exports = api; else root.NoteCore = api;
 })(typeof globalThis === "object" ? globalThis : this);

@@ -78,7 +78,7 @@
 .nt .why{padding:20px 4px;line-height:1.7}
 /* แท็บรีเซิร์ฟ (ตัวอย่างริบบิ้นและแถบเครื่องมือใช้สไตล์ .ann ของหน้าประกาศ) */
 .nt .gh{margin:12px 0 4px;padding-left:8px;font-size:12.5px;font-weight:600;color:#80591f}[data-dark] .nt .gh{color:#e3c084}
-.nt .rse{height:auto!important;min-height:0!important;padding:0!important}.nt .rse .pv{height:150px}.nt .rse #tx{min-height:78px;max-height:110px;font-size:17px;padding:8px 12px}
+.nt .rse{height:auto!important;min-height:0!important;padding:0!important}.nt .rse .pv{height:150px}.nt .pg2{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px;font-size:13px}.nt .pg2[hidden]{display:none}.nt .pg2 .btn{width:30px;height:28px;padding:0;text-align:center}.nt .rse #tx{min-height:78px;max-height:128px;font-size:17px;padding:8px 12px}
 .nt .rse .gr button{height:30px;padding:0 10px;font-size:13px}.nt .rse .gr button.k{width:30px;padding:0}.nt .rse .in{font-size:14px;padding:7px 10px}
 /* หน้าต่างเมนูขนาดปกติ (แคบ) */
 .nt{container-type:inline-size}

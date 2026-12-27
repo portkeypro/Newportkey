@@ -1,4 +1,4 @@
-// เทสเรื่องรี / ปิดเซิร์ฟ v3.6.2 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+// เทสเรื่องรี / ปิดเซิร์ฟ v3.7.0 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path");
 const REPO = path.join(__dirname, "..", ".."), MT = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };
@@ -81,6 +81,9 @@ srv.listen(0, async () => {
     ok("ยังไม่แก้ = บันทึกไม่ได้", await p.isDisabled(".ft .btn.p")); await p.click(".rse .gr button:has-text('ตัวหนา')"); await p.click(".ft .btn.p"); let a = await p.evaluate(() => window.acts.pop());
     ok("กดตัวหนาแล้วบันทึก", a[0] === "rsSave" && a[1].id === "auto" && a[1].v.st[0][1] === "b", a); page.act(boss, a[0], a[1]); await data(page.state()); ok("บันทึกแล้วขึ้นว่าแก้แล้ว", (await p.locator(".rw .v:has-text('แก้แล้ว')").count()) === 2 && await p.isDisabled(".ft .btn.p"));
     await p.click("#tx"); await p.keyboard.press("End"); await p.keyboard.type(" จ้า"); await data(page.state()); ok("กำลังพิมพ์อยู่ ข้อมูลใหม่มาไม่ทับ", / จ้า$/.test(await p.innerText("#tx")));
+    await p.click("#tx"); await p.keyboard.press("Control+A"); await p.keyboard.type("ดับไฟ {เวลา} น."); await p.keyboard.press("Enter"); await p.keyboard.type("อีก {นาที} นาที"); ok("Enter ในข้อความรีเซิร์ฟ ตัวอย่างเป็น 2 บรรทัด", (await p.innerText(".nt #ban .rt")).trim() === "ดับไฟ 06:00 น.\nอีก 15 นาที", await p.innerText(".nt #ban .rt"));
+    await p.click(".ft .btn.p"); a = await p.evaluate(() => window.acts.pop()); page.act(boss, a[0], a[1]); ok("บันทึกแล้วบรรทัดใหม่ยังอยู่ แชทเป็นบรรทัดเดียว", N.store().rs.auto.text === "ดับไฟ {เวลา} น.\nอีก {นาที} นาที" && N.rsText("auto", V).startsWith("ดับไฟ ") && !N.rsText("auto", V).includes("\n"), N.store().rs.auto);
+    await data(page.state()); await p.click("#tx"); await p.keyboard.press("Control+End"); for (const t of ["สาม", "สี่"]) { await p.keyboard.press("Enter"); await p.keyboard.type(t); } ok("เกิน 3 บรรทัดมีปุ่มดูแผ่นถัดไป", /2 แผ่น/.test(await p.innerText(".rse .pg2"))); await p.click(".rse .pg2 button >> nth=1"); ok("แผ่น 2", (await p.innerText(".nt #ban .rt")).trim() === "สี่"); await shot("admin-pages");
     await p.click(".ft .btn:has-text('คืนค่าเริ่มต้น')"); await p.click(".ft .btn.p"); a = await p.evaluate(() => window.acts.pop()); page.act(boss, a[0], a[1]); ok("คืนค่าเริ่มต้น", !N.store().rs.auto, a);
     await p.click(".rw:has-text('ธงแดง: รีเซิร์ฟ')"); await p.fill(".rse input", "รีแล้วจ้า"); await p.click(".ft .btn:has-text('ลองดูในเกม')"); a = await p.evaluate(() => window.acts.pop()); ok("ลองดูใช้ข้อความที่ยังไม่บันทึก", a[0] === "rsTry" && a[1].v.text === "รีแล้วจ้า", a);
     await p.click(".lst .sw >> nth=0"); a = await p.evaluate(() => window.acts.pop()); ok("สวิตช์ริบบิ้น", a[0] === "toggle" && a[1].id === "rsban" && a[1].on === false, a);

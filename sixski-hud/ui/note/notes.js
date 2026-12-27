@@ -251,10 +251,10 @@
     const rest = RB.page(B, t, x.st, from), n = t.length - rest.length; if (rest.trim()) bq.unshift({ ...x, text: rest, from: from + n });
     annT = setTimeout(annNext, Math.min(15000, Math.max(6000, n * 75)));
   }
-  function announce(d) { const t = String(d.text || "").replace(/\s+/g, " ").trim().slice(0, 300); if (!t) return; bq.push({ text: t, st: C.cleanRuns(d.st, t.length), from: 0 }); if (bq.length > 8) bq = bq.slice(-8); if (!annOn) annNext(); }
+  function announce(d) { const t = C.lines(d.text).slice(0, 300); if (!t) return; bq.push({ text: t, st: C.cleanRuns(d.st, t.length), from: 0 }); if (bq.length > 8) bq = bq.slice(-8); if (!annOn) annNext(); }
   // ประกาศเรื่องรีเซิร์ฟ: แทนอันก่อนหน้าทันที และแซงประกาศทั่วไปที่รอคิวอยู่
   function rsBan(d) {
-    const t = String(d.text || "").replace(/\s+/g, " ").trim().slice(0, 300), was = annOn && annRs; bq = bq.filter((x) => !x.rs);
+    const t = C.lines(d.text).slice(0, 300), was = annOn && annRs; bq = bq.filter((x) => !x.rs);
     if (t && (d.try || allow("rsban"))) bq.unshift({ text: t, st: C.cleanRuns(d.st, t.length), from: 0, rs: true });
     if (was || !annOn) annNext();
   }
