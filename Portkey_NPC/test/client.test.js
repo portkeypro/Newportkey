@@ -27,7 +27,7 @@ function makeWorldApi(opts = {}) {
 }
 function makeClient(opts = {}) {
   const handlers = {}, intervals = [], toServer = [], notes = [];
-  const web = [], webOn = {}, ride = { on: false }, dodge = [];
+  const web = [], webOn = {}, ride = { on: false, off: 0 }, dodge = [], lock = { gait: "jog" };
   const W = opts.noWorld ? undefined : makeWorldApi(opts);
   const mini = { map: opts.map || "hogwarts" };
   const ctx = {
@@ -36,9 +36,9 @@ function makeClient(opts = {}) {
     setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
     Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (n, d) => toServer.push([n, J(d)]) },
     Date, Web: { createView: (u, o) => { web.push(["create", u, o.focus]); return 7; }, on: (id, n, fn) => { webOn[n] = fn; }, emit: (id, n, d) => web.push([n, J(d)]), destroyView: () => web.push(["destroy"]), hideView: () => web.push(["hide"]), showView: () => web.push(["show"]) },
-    Broom: { isMounted: () => ride.on },
-    Game: { notify: (t) => notes.push(t) },
-    LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }), setDodgeEnabled: (v) => dodge.push(v) },
+    Broom: { isMounted: () => ride.on, dismount: () => { ride.off++; ride.on = false; return true; } },
+    Game: { setToolWheelEnabled: (v) => { lock.wheel = v; }, notify: (t) => notes.push(t) },
+    LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }), setDodgeEnabled: (v) => dodge.push(v), setCastingEnabled: (v) => { lock.cast = v; }, setAimEnabled: (v) => { lock.aim = v; }, setSprintEnabled: (v) => { lock.sprint = v; }, gait: { get: () => lock.gait, set: (g) => { lock.gait = g; return true; } } },
     ...(W ? { World: W } : {}),
     ...(opts.noMinimap ? {} : { Minimap: { state: () => ({ ...mini }) } }),
   };
@@ -47,7 +47,7 @@ function makeClient(opts = {}) {
   const fire = (n, d) => handlers[n](typeof d === "string" ? d : JSON.stringify(d));
   const tick = () => intervals.forEach((fn) => fn());
   const cfg = (c, zone) => fire("pknpc:cfg", { cfg: c, ...(zone !== undefined ? { zone } : {}) });
-  return { web, webOn, ride, dodge, W, mini, fire, tick, cfg, toServer, notes, handlers };
+  return { web, webOn, ride, dodge, lock, W, mini, fire, tick, cfg, toServer, notes, handlers };
 }
 const CFG = (over = {}) => ({ on: true, hide: ["vendors"], areas: { hogwarts: { on: true, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [], ...over });
 
@@ -238,6 +238,16 @@ test("v1.5.0 กบแปลงร่าง: ป้ายขึ้นพร้�
   c.fire("pknpc:form", { on: false }); eq(c.web.slice(-1), [["destroy"]]); eq(c.dodge, [false, true]);
   c.fire("pknpc:form", { on: false }); eq(c.dodge, [false, true], "เป็นคนอยู่แล้ว ไม่ยุ่งกับการกลิ้ง");
   c.fire("pknpc:form", { on: true, th: "วัว", left: 5000 }); c.handlers.resourceStop("Portkey_NPC"); eq(c.dodge, [false, true, false, true]);
+});
+
+test("v1.5.1 เป็นสัตว์: ห้ามร่าย เล็ง วงล้อ วิ่ง · เดินช้าแม้กด C · ขึ้นไม้กวาด = ลง · เป็นคนแล้วคืนครบ", () => {
+  const c = makeClient(); const f = { on: true, th: "วัว", left: 9000, slow: true };
+  c.fire("pknpc:form", f); eq(c.lock, { gait: "walk", cast: false, aim: false, wheel: false, sprint: false });
+  c.lock.gait = "jog"; c.tick(); assert.strictEqual(c.lock.gait, "walk");
+  c.ride.on = true; c.tick(); eq([c.ride.on, c.ride.off], [false, 1]);
+  c.fire("pknpc:form", { on: false }); eq(c.lock, { gait: "jog", cast: true, aim: true, wheel: true, sprint: true });
+  c.ride.on = true; c.tick(); assert.strictEqual(c.ride.on, true, "เป็นคนแล้วขี่ได้");
+  c.ride.on = false; c.fire("pknpc:form", { ...f, slow: false }); assert.strictEqual(c.lock.gait, "jog"); assert.strictEqual(c.lock.sprint, true);
 });
 
 test("v1.5.0 บอกเซิร์ฟเฉพาะตอนขึ้น / ลงพาหนะ", () => {

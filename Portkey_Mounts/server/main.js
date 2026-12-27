@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -178,7 +178,11 @@ function sweep() {
 // ขี่ / ลง
 // ---------------------------------------------------------------------
 const pending = new Set();   // player.id ที่กำลังให้ของในคลังเกมอยู่ (กันกดรัว)
+// v1.5.1 เป็นสัตว์จากกบแปลงร่าง (Portkey_NPC) = ห้ามขี่
+function isAnimal(p) { try { const N = apiOf("Portkey_NPC"); return !!(N && typeof N.formOf === "function" && N.formOf(p)); } catch { return false; } }
+const ANIMAL_NO = "เป็นสัตว์อยู่ ขึ้นพาหนะไม่ได้";
 function refuseReason(p, gameId) {
+  if (isAnimal(p)) return ANIMAL_NO;
   if (!GAME[gameId]) return "ไม่รู้จักพาหนะนี้ แจ้งแอดมินด้วย";
   const z = zoneAt(posOf(p));
   if (z) return `ขี่พาหนะในเขต "${z.name}" ไม่ได้`;
@@ -341,6 +345,7 @@ function rideKey(p, itemId) {
 
 // v1.3.0 ใช้ไอเทมไม้กวาดของระบบอื่น แล้วขึ้นไม้กวาดที่ได้ในคลังเกม
 function rideUse(p, key) {
+  if (isAnimal(p)) { notify(p, ANIMAL_NO, false); return Promise.resolve(false); }   // ก่อนใช้ไอเทม ไม่งั้นของหายฟรี
   const id = useItemOf(key), B = bag();
   if (!B || typeof B.use !== "function") { notify(p, "ต้องใช้ Portkey_Bag 2.12.1 ขึ้นไป", false); return Promise.resolve(false); }
   const before = new Set(BROOM_IDS().filter((g) => invHas(p, g)));

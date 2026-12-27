@@ -97,7 +97,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.5\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.5\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -228,7 +228,7 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.5.0 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.5.1 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
     "[mounts] Mounts in game inventory: none",
     "[mounts] Broom items from other resources in bag: none",
@@ -492,6 +492,18 @@ test("v1.4.0 หน้าพาหนะ: แท็บตามสิทธิ�
   assert.strictEqual(pg.state(d), null); assert.strictEqual(pg.show(d), false);
   const w2 = makeWorld({ perms: { acc2: ["Portkey_BroomRace.raceManage"] } }), b2 = w2.player(2);
   assert.strictEqual(w2.apis["sixski-admin"].page.state(b2), null, "ไม่มี Portkey_BroomRace = ไม่มีแท็บสนามแข่ง");
+});
+
+test("v1.5.1 เป็นสัตว์จากกบแปลงร่าง: เรียกพาหนะไม่ได้ทุกทาง ไอเทมไม่หาย · เป็นคนแล้วเรียกได้", async () => {
+  const w = makeWorld(), p = w.player(1); let form = { id: "Owl" };
+  w.apis.Portkey_NPC = { formOf: () => form };
+  w.bagApi.items[1] = { mount_broom: 1, race_broom: 1 }; w.bagApi.ext.race_broom = { label: "ไม้แข่ง", gives: "BroomEmberDash" };
+  const E = w.bagApi.effects.mount, g = "BroomHouse";
+  assert.match(E.check(p, { mount: g }), /เป็นสัตว์อยู่/);
+  w.bagApi.menus.pkmounts.run(p, "mount_broom"); w.clientHandlers["pkmount:quick"](p, JSON.stringify({ slot: "broom" })); await w.flush();
+  eq([w.sent(p, "pkmount:ride").length, w.bagApi.useLog], [0, []]); assert.match(w.notes.pop().msg, /ขึ้นพาหนะไม่ได้/);
+  form = null; assert.strictEqual(E.check(p, { mount: g }), null);
+  w.bagApi.menus.pkmounts.run(p, "mount_broom"); await w.flush(); assert.strictEqual(w.sent(p, "pkmount:ride").length, 1);
 });
 
 (async () => {

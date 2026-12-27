@@ -6,7 +6,10 @@
 // - ค่าตั้งอยู่ที่ data/Portkey_NPC/forms.json · ร่างไม่บันทึก (ออกเกม = กลับเป็นคน)
 // =====================================================================
 const ITEM = "chocolate_frog", EFFECT = "frogForm", MENU = "pkfrog";
+const NO_RIDE = "เป็นสัตว์อยู่ ขึ้นพาหนะไม่ได้";
 const SEC = [5, 3600, 60], COOL = [0, 86400, 300], SIZE = [0.2, 3, 1];
+// รูปสัตว์: สัตว์วิเศษใช้ชุดเดียวกับสมุดสัตว์เลี้ยง ที่เหลืออยู่ใน ui/img/forms · พาธไม่มี / นำหน้า (ใช้ได้ทั้ง fw://resources/ และหน้าแอดมิน)
+const imgOf = (f) => (f.cat !== "beast" ? `Portkey_NPC/ui/img/forms/${f.id}.webp` : `sixski-pets/ui/img/${/Offspring$/.test(f.id) ? `pet_${f.id.replace("Offspring", "")}` : `pet_adult_${f.id}`}.webp`).replace(/[^/]+$/, (n) => n.toLowerCase());
 const CATS = [["wild", "สัตว์ทั่วไป", "🦉"], ["beast", "สัตว์วิเศษ", "🐾"], ["enemy", "มอนสเตอร์", "👹"]];
 // [รหัส, ชื่อไทย, อีโมจิ, น้ำหนักสุ่มเริ่มต้น]
 const WILD = [["GreyCat", "แมวเทา", "🐈", 12], ["Owl", "นกฮูก", "🦉", 12], ["Hare", "กระต่ายป่า", "🐇", 10], ["Squirrel", "กระรอก", "🐿️", 10], ["Rat", "หนู", "🐀", 8], ["Toad", "คางคก", "🐸", 8],
@@ -42,7 +45,7 @@ module.exports = function createForms(env) {
   function clean(r) {
     r = r && typeof r === "object" ? r : {};
     const list = r.list && typeof r.list === "object" ? r.list : {};
-    return { on: r.on !== false, sec: Math.round(num(r.sec ?? SEC[2], ...SEC)), cool: Math.round(num(r.cool ?? COOL[2], ...COOL)), human: r.human !== false, noDungeon: r.noDungeon !== false,
+    return { on: r.on !== false, sec: Math.round(num(r.sec ?? SEC[2], ...SEC)), cool: round1(num(r.cool ?? COOL[2], ...COOL)), human: r.human !== false, slow: r.slow !== false, noDungeon: r.noDungeon !== false,
       list: Object.fromEntries(FORMS.map((f) => [f.id, cleanOne(f, list[f.id])])) };
   }
   let cfg = clean(readJson(file, {}));
@@ -68,7 +71,7 @@ module.exports = function createForms(env) {
 
   // ---------------- แปลงร่าง / คืนร่าง ----------------
   const active = new Map();   // player.id -> { p, id, until, dmg }
-  const cools = new Map();    // บัญชีตัวละคร -> เวลาที่กินได้อีก
+  const cools = new Map();    // บัญชีตัวละคร -> เวลาที่กลับเป็นคน (เวลาพักคิดจากค่าปัจจุบัน แก้แล้วมีผลทันที)
   const riding = new Set();   // player.id ที่ขี่ไม้กวาด / พาหนะอยู่ (ฝั่งผู้เล่นบอก)
   const keyOf = (p) => {   // ผูกกับตัวละคร ไม่ใช่ player id ที่เปลี่ยนทุกครั้งที่เข้าเกม
     try { const B = apiOf("Portkey_Bag"), k = B && typeof B.accountKey === "function" && B.accountKey(p); if (k) return String(k); } catch { /* ใช้บัญชี */ }
@@ -80,6 +83,14 @@ module.exports = function createForms(env) {
     try { const h = apiOf("sixski-hud"); return !!(h && typeof h.isDown === "function" && h.isDown(p)); } catch { return false; }
   };
   const isRiding = (p) => riding.has(p.id) || (() => { try { return typeof p.beastSeat === "function" && !!p.beastSeat(); } catch { return false; } })();
+  // v1.5.1 เป็นสัตว์อยู่ห้ามขี่: ให้ลง (ยังเป็นสัตว์ต่อ) · ไม้กวาดกับพาหนะของเกมลงที่ฝั่งผู้เล่น
+  function getOff(p) {
+    try {
+      const s = typeof p.beastSeat === "function" && p.beastSeat(); if (!s || !s.beast) return;
+      if (s.seat === "passenger") s.beast.setPassenger(null); else s.beast.dismount();
+      tell(p, NO_RIDE, false);
+    } catch (e) { console.warn(`[${RES}] frog dismount: ${e.message}`); }
+  }
   const inDungeon = (p) => { const at = posOf(p); return !!at && at.areaId !== "Overland"; };
   const POOF = "/Game/VFX/Niagara/Basic/Dust/VFX_NS_Dust_Poof_Omni_Generic.VFX_NS_Dust_Poof_Omni_Generic";
   let fxN = 0;
@@ -96,7 +107,7 @@ module.exports = function createForms(env) {
   function pushForm(p) {
     const a = active.get(p.id); if (!a) return send(p, "pknpc:form", { on: false });
     const f = BY.get(a.id);
-    send(p, "pknpc:form", { on: true, id: f.id, th: f.th, em: f.em, left: Math.max(0, a.until - now()), human: cfg.human });
+    send(p, "pknpc:form", { on: true, id: f.id, th: f.th, em: f.em, img: `fw://resources/${imgOf(f)}`, left: Math.max(0, a.until - now()), slow: cfg.slow });
   }
   /** แปลงเป็นสัตว์ คืน "" ถ้าสำเร็จ หรือข้อความที่บอกว่าทำไมไม่ได้ */
   function wear(p, id) {
@@ -122,7 +133,7 @@ module.exports = function createForms(env) {
     active.delete(p.id);
     try { p.setAnimalForm(null); } catch (e) { console.warn(`[${RES}] back to human: ${e.message}`); }
     try { if (typeof p.setDamageGivenMultiplier === "function") p.setDamageGivenMultiplier(a.dmg); } catch { /* ไม่เป็นไร */ }
-    if (a.ate) cools.set(keyOf(p), now() + cfg.cool * 1000);
+    if (a.ate) cools.set(keyOf(p), now());
     poof(p); pushForm(p); refresh();
     if (why) tell(p, why);
     return true;
@@ -139,8 +150,8 @@ module.exports = function createForms(env) {
     if (!cfg.on) return "ช่วงนี้กบยังไม่ออกฤทธิ์ (แอดมินปิดระบบไว้)";
     const b = blocked(p); if (b) return b;
     if (active.has(p.id)) return "ตอนนี้เป็นสัตว์อยู่แล้ว รอกลับเป็นคนก่อน";
-    const k = keyOf(p), left = (cools.get(k) || 0) - now();
-    if (left > 0) return `เพิ่งกลับเป็นคน กินได้อีกครั้งใน ${Math.ceil(left / 1000)} วินาที`;
+    const t = cools.get(keyOf(p)), left = t === undefined ? 0 : t + cfg.cool * 1000 - now();
+    if (left > 0) return `เพิ่งกลับเป็นคน กินได้อีกครั้งใน ${left < 1000 ? Math.ceil(left / 100) / 10 : Math.ceil(left / 1000)} วินาที`;
     if (cfg.noDungeon && inDungeon(p)) return "กินในดันเจียนไม่ได้";
     if (!pool().length) return "ยังไม่มีสัตว์ที่เปิดไว้ แจ้งแอดมินด้วย";
     return "";
@@ -153,7 +164,7 @@ module.exports = function createForms(env) {
       const f = roll(list); last = wear(p, f.id);
       if (!last) {
         active.get(p.id).ate = true;
-        tell(p, `🐸 คุณกลายเป็น${f.th}! กลับเป็นคนใน ${secOf(f.id)} วินาที`);
+        tell(p, `🐸 คุณกลายเป็น${f.th}! กลับเป็นคนใน ${secOf(f.id)} วินาที${cfg.human ? " · พิมพ์ /human เพื่อกลับก่อนเวลา" : ""}`);
         log("morph", p, null, { frog: f.id });
         return "";
       }
@@ -171,10 +182,11 @@ module.exports = function createForms(env) {
       if (a.until <= now()) back(p, "หมดฤทธิ์กบ กลับเป็นคนแล้ว");
       else if (!worn) back(p, "");
       else if (isDown(p)) back(p, "หมดสติ จึงกลับเป็นคน");
-      else if (isRiding(p)) back(p, "ขึ้นพาหนะ จึงกลับเป็นคน");
-      else if (a.ate && cfg.noDungeon && inDungeon(p)) back(p, "เข้าดันเจียน จึงกลับเป็นคน");
+      else getOff(p);
+      if (!active.has(pid)) continue;
+      if (a.ate && cfg.noDungeon && inDungeon(p)) back(p, "เข้าดันเจียน จึงกลับเป็นคน");
     }
-    for (const [k, t] of cools) if (t <= now()) cools.delete(k);
+    for (const [k, t] of cools) if (t + cfg.cool * 1000 <= now()) cools.delete(k);
   }
 
   // ---------------- กระเป๋า: ไอเทมช็อกโกแลตกบ + ผล "🐸 สุ่มแปลงร่าง" ----------------
@@ -211,9 +223,9 @@ module.exports = function createForms(env) {
 
   // ---------------- หน้าแอดมิน ----------------
   function state() {
-    return { api: !!info, bag: bagOk, item: ITEM, on: cfg.on, sec: cfg.sec, cool: cfg.cool, human: cfg.human, noDungeon: cfg.noDungeon, lim: { sec: SEC, cool: COOL, size: SIZE },
+    return { api: !!info, bag: bagOk, item: ITEM, on: cfg.on, sec: cfg.sec, cool: cfg.cool, human: cfg.human, slow: cfg.slow, noDungeon: cfg.noDungeon, lim: { sec: SEC, cool: COOL, size: SIZE },
       cats: CATS.map(([k, label, icon]) => ({ k, label, icon })), coats: CAT_COATS.map(([id, th]) => [`cat:${id}`, `แมวปราสาท: ${th}`]),
-      list: FORMS.map((f) => ({ id: f.id, th: f.th, em: f.em, cat: f.cat, ok: usable(f.id), colors: usable(f.id) ? info.get(f.id).colors : [], ...cfg.list[f.id] })),
+      list: FORMS.map((f) => ({ id: f.id, th: f.th, em: f.em, img: imgOf(f), cat: f.cat, ok: usable(f.id), colors: usable(f.id) ? info.get(f.id).colors : [], ...cfg.list[f.id] })),
       now: [...active.values()].map((a) => ({ pid: a.p.id, name: nameOf(a.p), sub: subOf(a.p), id: a.id, th: BY.get(a.id).th, em: BY.get(a.id).em, left: Math.max(0, a.until - now()) })) };
   }
   const acts = {
@@ -237,9 +249,9 @@ module.exports = function createForms(env) {
     },
     frogSet(a, d) {
       for (const k of ["sec", "cool"]) if (d[k] !== undefined && (String(d[k]).trim() === "" || !Number.isFinite(Number(d[k])))) return err("ใส่เป็นตัวเลข (วินาที)");
-      const patch = {}; for (const k of ["on", "sec", "cool", "human", "noDungeon"]) if (d[k] !== undefined) patch[k] = ["sec", "cool"].includes(k) ? Number(d[k]) : !!d[k];
+      const patch = {}; for (const k of ["on", "sec", "cool", "human", "slow", "noDungeon"]) if (d[k] !== undefined) patch[k] = ["sec", "cool"].includes(k) ? Number(d[k]) : !!d[k];
       cfg = clean({ ...cfg, ...patch });
-      save(); refresh(); log("morph", a, null, patch);
+      save(); refresh(); for (const x of active.values()) pushForm(x.p); log("morph", a, null, patch);
       return `บันทึกแล้ว · มีผล ${cfg.sec} วินาที · พัก ${cfg.cool} วินาที`;
     },
     formTry(a, d) {
@@ -276,8 +288,8 @@ module.exports = function createForms(env) {
     start() { scan(); registerBag(); },
     bagReady: () => bagOk,
     bagGone() { bagOk = false; },
-    setRiding(p, on) { if (on) { riding.add(p.id); if (active.has(p.id)) back(p, "ขึ้นพาหนะ จึงกลับเป็นคน"); } else riding.delete(p.id); },
-    left(p) { const a = active.get(p.id); if (a && a.ate) cools.set(keyOf(p), now() + cfg.cool * 1000); active.delete(p.id); riding.delete(p.id); },
+    setRiding(p, on) { if (on) riding.add(p.id); else riding.delete(p.id); if (on && active.has(p.id)) tell(p, NO_RIDE, false); },
+    left(p) { const a = active.get(p.id); if (a && a.ate) cools.set(keyOf(p), now()); active.delete(p.id); riding.delete(p.id); },
     stop() {
       for (const a of [...active.values()]) back(a.p, "");
       const B = bag(); if (B) { try { B.unregisterItemMenu(MENU); B.unregisterEffect(EFFECT); } catch { /* ไม่เป็นไร */ } }

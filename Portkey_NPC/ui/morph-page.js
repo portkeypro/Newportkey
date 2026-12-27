@@ -30,8 +30,7 @@
   const total = () => F().list.filter(live).reduce((t, a) => t + a.w, 0);
   const pct = (a) => (live(a) ? (a.w * 100) / total() : 0);
   const pf = (n) => `${n >= 10 || n === 0 ? n.toFixed(0) : n >= 0.1 ? n.toFixed(1) : n.toFixed(2)}%`;
-  const petImg = (a) => (a.cat !== "beast" ? "" : /Offspring$/.test(a.id) ? `pet_${a.id.replace("Offspring", "")}` : `pet_adult_${a.id}`).toLowerCase();
-  const pic = (a) => `<div class="an-pic"><span>${esc(a.em)}</span>${petImg(a) ? `<img class="an-img" src="/sixski-pets/ui/img/${petImg(a)}.webp" alt="">` : ""}</div>`;
+  const pic = (a) => `<div class="an-pic"><span>${esc(a.em)}</span>${a.img ? `<img class="an-img" src="/${esc(a.img)}" loading="lazy" alt="">` : ""}</div>`;
   const sw = (on, attrs) => `<button class="an-sw${on ? " on" : ""}" ${attrs}><i></i></button>`;
   const bar = (a) => `<i style="width:${Math.min(100, pct(a) * 5)}%"></i><b>${!a.ok ? "ไม่มีในเซิร์ฟ" : a.on ? pf(pct(a)) : "ปิด"}</b>`;
   const field = (a, k, v, ph) => `<input class="in" data-an="${k}" data-id="${esc(a.id)}" data-keep="no" inputmode="decimal" value="${esc(v)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
@@ -56,13 +55,14 @@
         <div class="an-b"><button class="btn sm" data-mp="fmore" data-id="${esc(a.id)}" title="สี เพศ ขนาด">🎨</button><button class="btn sm" data-mp="ftry" data-id="${esc(a.id)}" ${a.ok ? "" : "disabled"}>▶ ลอง</button></div></div>${open === a.id ? more(a) : ""}`).join("")}`;
   }
   const row = (t, s, c) => `<div class="rw"><div class="t"><div class="a">${t}</div><div class="b">${s}</div></div>${c}</div>`;
-  const secs = (k, v) => `<span class="an-u"><input class="in" data-an="${k}" data-keep="no" inputmode="numeric" value="${esc(v)}"> วินาที</span>`;
+  const secs = (k, v) => `<span class="an-u"><input class="in" data-an="${k}" data-keep="no" inputmode="decimal" value="${esc(v)}"> วินาที</span>`;
   function settings() {
     const f = F(), n = (v) => v.toLocaleString("en-US"), s = (k) => sw(f[k], `data-mp="fset" data-k="${k}"`);
     return row("เปิดใช้ระบบ", "ปิดแล้วกินกบไม่ได้ และกบไม่หาย", s("on"))
       + row("มีผลกี่วินาที (เวลารวม)", `ใช้กับสัตว์ที่ไม่ได้ตั้งเวลาเอง · ${f.lim.sec[0]} ถึง ${n(f.lim.sec[1])} · มีผลกับการกินครั้งถัดไป`, secs("fsec", f.sec))
-      + row("พักก่อนกินซ้ำ", `นับหลังกลับเป็นคน · 0 ถึง ${n(f.lim.cool[1])}`, secs("fcool", f.cool))
+      + row("พักก่อนกินซ้ำ", `นับหลังกลับเป็นคน · ใส่ทศนิยมได้ เช่น 0.1 · 0 = กินซ้ำได้ทันที · แก้แล้วมีผลทันที`, secs("fcool", f.cool))
       + row("ให้กลับเป็นคนก่อนเวลาได้", "ผู้เล่นพิมพ์ <code>/human</code>", s("human"))
+      + row("เดินช้าแบบสัตว์", "เดินอย่างเดียว วิ่งไม่ได้ จนกว่าจะกลับเป็นคน", s("slow"))
       + row("ห้ามใช้ในดันเจียน", "กินไม่ได้ และกบไม่หาย", s("noDungeon"))
       + `<div class="sec"><span class="grow">ไอเท็ม: ช็อกโกแลตกบ (<code>${esc(f.item)}</code>) · ใส่ขายได้ที่หน้าร้านค้า</span></div>${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}`;
   }
