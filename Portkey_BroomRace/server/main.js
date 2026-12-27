@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_BroomRace (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — 🏁 สนามแข่งไม้กวาด
+// Portkey_BroomRace (ฝั่งเซิร์ฟเวอร์)  v1.2.1 — 🏁 สนามแข่งไม้กวาด
 // - ใช้สนามแข่งของเกมเอง (Races): ห่วง · ฟองเร่ง · หน้าจอนับเวลาของเกม · เกมพาขึ้นไม้กวาดเอง
 // - แอดมินวางเส้นทางเอง: ยืนใกล้แท่นแข่งของเกม (เช่น BRR_01 ข้างสนามควิดดิช) แล้วสร้างสนาม
 //   บินไปกด "เพิ่มจุดตรงที่ยืน" ทีละจุด (อย่างน้อย 3 จุด) · ⚡ ฟองเร่ง ที่จุดใดก็ได้
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_BroomRace";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DUN = "sixski-dungeon";
@@ -464,14 +464,15 @@ const ADMIN = {
 let warnedHost = false;
 // v1.2.0 มี Portkey_Mounts = หน้าสนามแข่งเป็นแท็บ 🏁 ในหน้า พาหนะ ไม่ขึ้นเมนูซ้ายแยก · ไม่มี = ขึ้นเมนูซ้ายเหมือนเดิม
 const MOUNTS = "Portkey_Mounts";
-let mountsDown = false;
-const mountsOn = () => { if (mountsDown) return false; try { return !!Exports.get(MOUNTS); } catch { return false; } };
+let mountsDown = false, lastInMenu = null;
+const mountsOn = () => { if (mountsDown) return false; try { return !!apiOf(MOUNTS); } catch { return false; } };
 function registerWithHost() {
   const api = host();
   if (!api) { if (!warnedHost) console.warn(`[${RES}] ${HOST} not found: admin page off`); warnedHost = true; return false; }
   warnedHost = false;
   api.registerPerms(RES, PERMS, "สนามแข่ง");
-  api.registerPage({ id: PAGE_ID, name: "สนามแข่ง", resource: RES, inMenu: !mountsOn(), script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`, show: anyPerm, state: pageState,
+  lastInMenu = !mountsOn();
+  api.registerPage({ id: PAGE_ID, name: "สนามแข่ง", resource: RES, inMenu: lastInMenu, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`, show: anyPerm, state: pageState,
     act(p, type, data) { const fn = ADMIN[type]; let r = null; try { r = fn ? fn(p, parseD(data)) : err("ไม่รู้จักคำสั่ง"); } catch (e) { console.error(`[${RES}] admin ${type}: ${e.message}`); r = err(e.message); } refreshAdmin(); return r; } });
   return true;
 }
@@ -496,6 +497,8 @@ function startUp() {
   started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   tLimit = setInterval(() => { try { limitTick(); } catch (e) { console.error(`[${RES}] limit: ${e.message}`); } }, 1000);
+  // v1.2.1 เช็กทุก 5 วิ: Portkey_Mounts เปิด/ปิด = ย้ายหน้าสนามแข่งเข้า/ออกจากเมนูซ้ายให้ตรง
+  setInterval(() => { try { if (lastInMenu !== null && lastInMenu !== !mountsOn()) registerWithHost(); } catch (e) { console.error(`[${RES}] menu check: ${e.message}`); } }, 5000);
   pushSigns();
   console.log(`[${RES}] v${VERSION} ready · tracks ${store.tracks.length} · money ${bag() ? "OK" : "missing"} · EXP ${dun() ? "OK" : "missing"}`);
 }
