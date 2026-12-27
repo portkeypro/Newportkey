@@ -29,8 +29,8 @@ const BG = process.env.PKLETTER_BG || "";   // รูปฉากเกมไว
   ok("page says ready", (await w.evaluate(() => window.__sent.some((x) => x[0] === "pl:ready"))));
   await emit(w, "pl:write", { me: "Monela Bellavors Madevir", blanks: 4, maxLen: 800 });
   await w.waitForTimeout(400);
-  ok("fonts Pridi loaded (names SemiBold, text Regular)", await w.evaluate(async () => { await document.fonts.ready; return document.fonts.check('36px "PridiHead"') && document.fonts.check('36px "PridiBody"'); }));
-  ok("paper image loaded", await w.evaluate(() => new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth === 1970); i.onerror = () => r(false); i.src = "img/paper.webp"; })));
+  ok("fonts Noto Serif Thai loaded (names SemiBold, text Regular)", await w.evaluate(async () => { await document.fonts.ready; return document.fonts.check('36px "NotoHead"') && document.fonts.check('36px "NotoBody"'); }));
+  ok("paper image loaded", await w.evaluate(() => new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth === 1970 && i.naturalHeight === 1630); i.onerror = () => r(false); i.src = "img/paper.webp"; })));
   ok("from = writer's own character name", (await w.textContent("#from")) === "Monela Bellavors Madevir");
   ok("shows blanks left", (await w.textContent("#left")).includes("4 ใบ"));
   ok("live Thai clock shown", /^\d\d:\d\d:\d\d \| \d\d\/\d\d\/\d{4}$/.test((await w.textContent("#time")).trim()));
@@ -99,6 +99,15 @@ const BG = process.env.PKLETTER_BG || "";   // รูปฉากเกมไว
   ok("read: text is escaped (no html from letters)", (await r.$$("#body img")).length === 0 && (await r.textContent("#from")) === "<b>x</b>");
   await emit(r, "pl:read", { letter: { id: "abc123", fromName: "Monela Bellavors Madevir", toName: "Genevieve Sinclair Delacroix", body: text, time: "21:15:08 | 20/12/2026" } });
   await shot(r, "3-read.png");
+  { const LB = "ถึง Genevieve\n\nเมื่อวานฉันเดินผ่านห้องสมุดแล้วเห็นหนังสือเล่มที่เธออยากอ่านวางอยู่บนชั้นบนสุด ฉันเลยยืมมาให้แล้วนะ เมื่อวานฉันเดินผ่านห้องสมุดแล้วเห็นหนังสือเล่มที่เธออยากอ่านวางอยู่บนชั้นบนสุด ฉันเลยยืมมาให้แล้วนะ เมื่อวานฉันเดินผ่านห้องสมุดแล้วเห็นหนังสือเล่มที่เธออยากอ่านวางอยู่บนชั้นบนสุด ฉันเลยยืมมาให้แล้วนะ เมื่อวานฉันเดินผ่านห้องสมุดแล้วเห็นหนังสือเล่มที่เธออยากอ่านวางอยู่บนชั้นบนสุด ฉันเลยยืมมาให้แล้วนะ เมื่อวานฉันเดินผ่านห้องสมุดแล้วเห็นหนังสือเล่มที่เธออยากอ่านวางอยู่บนชั้นบนสุด ฉันเลยยืมมาให้แล้วนะ \n\nส่วนเรื่องงานเลี้ยงคืนวันศุกร์ อย่าลืมแต่งตัวสวยๆ มาด้วยล่ะ ทุกคนรออยู่ ส่วนเรื่องงานเลี้ยงคืนวันศุกร์ อย่าลืมแต่งตัวสวยๆ มาด้วยล่ะ ทุกคนรออยู่ ส่วนเรื่องงานเลี้ยงคืนวันศุกร์ อย่าลืมแต่งตัวสวยๆ มาด้วยล่ะ ทุกคนรออยู่ ส่วนเรื่องงานเลี้ยงคืนวันศุกร์ อย่าลืมแต่งตัวสวยๆ มาด้วยล่ะ ทุกคนรออยู่ \n\nด้วยความคิดถึง".slice(0, 800);
+    await emit(r, "pl:read", { letter: { id: "lg", fromName: "Monela Bellavors Madevir", toName: "Genevieve Sinclair Delacroix", body: LB, time: "21:15:08 | 20/12/2026" } });
+    await r.waitForTimeout(200);
+    ok("long letter: scrolls inside the box, bottom fades", await r.$eval("#body", (b) => b.scrollHeight > b.clientHeight && b.classList.contains("more-down") && !b.classList.contains("more-up")));
+    await shot(r, "5-read-long.png");
+    await r.$eval("#body", (b) => { b.scrollTop = b.scrollHeight; }); await r.waitForTimeout(150);
+    ok("long letter: at the end the top fades instead", await r.$eval("#body", (b) => b.classList.contains("more-up") && !b.classList.contains("more-down")));
+    await shot(r, "6-read-long-end.png");
+    await emit(r, "pl:read", { letter: { id: "abc123", fromName: "Monela Bellavors Madevir", toName: "Genevieve Sinclair Delacroix", body: text, time: "21:15:08 | 20/12/2026" } }); }
   await r.click("#discard");
   ok("discard needs a second click", (await sent(r, "discard")).length === 0);
   await r.click("#discard");
