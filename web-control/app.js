@@ -144,7 +144,7 @@ function ask(text, fn) { $("qt").textContent = text; todo = fn; $("q").showModal
 $("no").onclick = () => $("q").close();
 $("yes").onclick = () => { $("q").close(); todo(); };
 async function send(path, body) { const r = await api(path, body); $("msg").textContent = r.error ? WHY[r.error] || r.error : ""; poll(); return !r.error; }
-const people = () => { const n = last && last.live ? last.live.players.length : 0; return n ? ` ผู้เล่น ${n} คนจะเห็นคำเตือน 30 วินาทีก่อนหลุดจากเกม` : ""; };
+const people = () => { const n = last && last.live ? last.live.players.length : 0; return n ? ` ผู้เล่น ${n} คนจะเห็นนับถอยหลัง 10 วินาทีบนจอก่อนหลุดจากเกม` : ""; };
 $("re").onclick = () => ask(`รีเซิร์ฟตอนนี้?${people()}`, () => send("power", "restart"));
 $("off").onclick = () => ask(`ปิดเซิร์ฟ? จะไม่เปิดเองจนกว่าจะกดเปิด${people()}`, () => send("power", "stop"));
 $("on").onclick = () => send("power", "start");

@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.4.1
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.5.0
+// v1.5.0 รี/ปิดเซิร์ฟ: นับถอยหลัง 10 วินาทีกลางบนจอ (sixski-hud 3.3.0) ทุกทาง รวมรอบอัตโนมัติ
 // v1.4.1 เว็บ: อัปเดตสคริปต์กดครั้งเดียว โหลดเข้าเซิร์ฟเอง (โค้ดอยู่ใน web-control · ไฟล์นี้ไม่มีอะไรเปลี่ยน)
 // v1.4.0 เว็บ: รหัสผ่านที่คิดเอง · สิทธิ์อัปเดตสคริปต์
 // v1.3.0 เว็บควบคุมเซิร์ฟ: /webcode · สิทธิ์เว็บ 3 อย่างในหน้าสิทธิ์ยศ · ตัวเว็บอยู่ที่ web-control/ เปิดโดย start-server.ps1
@@ -18,7 +19,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.4.1";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -28,7 +29,8 @@ const ANNOUNCE_MAX_MS = 10 * 60e3;  // ส่ง "เซิร์ฟเปิด
 const SAME_BOOT_SEC = 60;
 const WARN_MINS = [15, 10, 5, 2];   // เตือนก่อนรีเซิร์ฟ (นาที)
 const FRESH_MS = 10 * 60e3;         // เปิดมาไม่ถึงนี้ = มีคนรีไปก่อนเวลาแล้ว (ใช้ตอนไม่มีตัวรีอัตโนมัติ)
-const NOW_WAIT_MS = 30e3;           // กด "รีเซิร์ฟเลย" แล้วรอให้ผู้เล่นเห็นข้อความก่อน
+const COUNT_MS = 10e3;              // นับถอยหลังบนจอก่อนรี / ปิดเซิร์ฟ
+const HUD_NEED = [3, 3];            // sixski-hud รุ่นที่มีป้ายนับถอยหลัง
 const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
 const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"]];
 const WEB_CODE_MS = 5 * 60e3, WEB_KEEP_MS = 31 * 86400e3;   // อายุเลข 6 หลัก · จำคนที่เคยขอเลขไว้นานกว่าที่เว็บจำเบราว์เซอร์ (30 วัน)
@@ -260,6 +262,21 @@ function sync(ms) {
 
 const warnText = (slot) => `🔁 เซิร์ฟจะรีเวลา ${clockTH(slot)} น. (ในอีก ${Math.max(1, Math.ceil((slot - Date.now()) / 60e3))} นาที) เตรียมออกจากเกมได้เลย`;
 const sayAll = (text) => { for (const p of onlinePlayers()) say(p, text); };
+/** sixski-hud ที่มีป้ายนับถอยหลัง หรือ null */
+function hud() {
+  try {
+    const a = Exports.get("sixski-hud", "api");
+    if (!a || typeof a.note !== "function") return null;
+    const [x, y] = String(JSON.parse(fs.readFileSync(path.join(ROOT, "resources", "sixski-hud", "package.json"), "utf8")).version).split(".").map(Number);
+    return x > HUD_NEED[0] || (x === HUD_NEED[0] && y >= HUD_NEED[1]) ? a : null;
+  } catch { return null; }
+}
+/** นับถอยหลังกลางบนจอทุกคน + บอกในแชทอีกทาง */
+function countdown(ms, stop) {
+  const sec = Math.max(1, Math.round(ms / 1000)), h = hud();
+  if (h) for (const p of onlinePlayers()) { try { h.note(p, { res: RES, ev: "st:count", d: { sec, stop } }); } catch { /* ออกไปแล้ว */ } }
+  sayAll(`${stop ? "🔴 เซิร์ฟจะปิด" : "🔁 เซิร์ฟจะรี"}ในอีก ${sec} วินาที กรุณาออกจากเกม`);
+}
 /** เซิร์ฟถูกเปิดด้วย start-server.bat และหน้าต่างนั้นยังทำงานอยู่ */
 const launcherAlive = () => Math.abs(Date.now() - (Number(readJson(path.join(DATA_DIR, "launcher.json")).at) || 0)) < LAUNCHER_ALIVE_MS;
 function requestRestart(why, kind = "restart") {
@@ -329,13 +346,13 @@ function webCode(player) {
   say(player, `เปิด ${url}`);
 }
 let powerPending = false;
-/** รีเซิร์ฟ / ปิดเซิร์ฟ โดยเตือนผู้เล่น 30 วินาทีก่อน */
+/** รีเซิร์ฟ / ปิดเซิร์ฟ โดยนับถอยหลังให้ผู้เล่นเห็นก่อน */
 function powerSoon(kind, why) {
   if (powerPending) return false;
   powerPending = true;
-  const stop = kind === "stop", wait = playerCount() ? NOW_WAIT_MS : 0;
+  const stop = kind === "stop", wait = playerCount() ? COUNT_MS : 0;
   state.restartAt = stop ? 0 : Date.now(); saveState();
-  sync(); if (wait) sayAll(`${stop ? "🔴 เซิร์ฟจะปิด" : "🔁 เซิร์ฟจะรี"}ในอีก 30 วินาที เตรียมออกจากเกมได้เลย`);
+  sync(); if (wait) countdown(wait, stop);
   setTimeout(() => { powerPending = false; requestRestart(why, kind); }, wait);
   return true;
 }
@@ -353,10 +370,20 @@ function webTick() {
   try { kind = fs.readFileSync(file, "utf8").trim(); fs.unlinkSync(file); } catch { return; }
   if (kind === "restart" || kind === "stop") powerSoon(kind, "web");
 }
+let counted = 0;   // รอบที่ตั้งนับถอยหลังไว้แล้ว
+/** รอบอัตโนมัติ: นับ 10 วินาทีสุดท้าย แล้วรีตรงเวลา ไม่รอรอบตรวจถัดไป */
+function countToSlot(next, now) {
+  if (counted === next || next - now > COUNT_MS + 12e3 || !config.auto || !launcherAlive()) return;
+  counted = next;
+  const still = () => started && !powerPending && config.auto && slotAfter(next - 1) === next && launcherAlive();
+  setTimeout(() => { const ms = next - Date.now(); if (ms > 0 && still()) countdown(ms, false); }, Math.max(0, next - now - COUNT_MS));
+  setTimeout(() => { if (still()) checkSchedule(); }, next - now + 50);
+}
 /** เรียกทุก 10 วินาที: เตือนก่อนรีเซิร์ฟ และเปลี่ยนการ์ดเป็น 🟡 ตอนถึงเวลา */
 function checkSchedule() {
   if (!started || !config.times.length) return;
   const now = Date.now(), next = slotAfter(now + 1), last = slotAfter(now - LATE_MS);
+  countToSlot(next, now);
   let changed = false;
   const min = WARN_MINS.filter((m) => next - now <= m * 60e3).pop();   // ครั้งที่ใกล้เวลาที่สุด (เปิดกลางช่วง = ไม่ส่งย้อนหลัง)
   if (config.warn && min && (state.warned !== next || min < state.warnedMin)) {
@@ -445,7 +472,7 @@ const ADMIN = {
     if (!launcherAlive()) return err("ต้องเปิดเซิร์ฟด้วย start-server.bat ก่อน ถึงจะสั่งรีจากในเกมได้");
     if (!powerSoon("restart", "admin")) return err("กำลังจะรีหรือปิดเซิร์ฟอยู่แล้ว");
     log(actor, { msg: "สั่งรีเซิร์ฟเลย" });
-    return "เซิร์ฟจะรีในอีก 30 วินาที";
+    return "เซิร์ฟจะรีในอีก 10 วินาที";
   },
   restart(actor, d) {
     if (d.on && (!config.url || !config.card)) return err("ต้องใส่ลิงก์ Webhook และเปิดการ์ดสถานะก่อน");
@@ -487,6 +514,7 @@ Events.on("chatCommand", (player, message, command) => {
   say(player, `Portkey_Status v${VERSION} · ลิงก์ Webhook ${config.url ? "✅" : "❌ ยังไม่ได้ใส่"} · การ์ด ${config.card ? "✅ เปิด" : "ปิด"} · ผู้เล่น ${playerCount()} / ${MAX}`);
   say(player, `ปุ่มเข้าเซิร์ฟ: ${config.address ? `✅ ${config.address}${plainLink ? " (Discord ไม่รับปุ่ม ใช้ลิงก์ในการ์ดแทน)" : ""}` : "❌ ยังไม่ได้ใส่ไอพี"}`);
   say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(slotAfter(Date.now() + 1))} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
+  say(player, `นับถอยหลังบนจอ: ${hud() ? "✅" : `❌ ต้องมี sixski-hud ${HUD_NEED.join(".")}.0 ขึ้นไป ตอนนี้เตือนในแชทอย่างเดียว`}`);
   say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
