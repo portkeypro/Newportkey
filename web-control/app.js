@@ -1,9 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const HOUSES = { Gryffindor: "🦁 กริฟฟินดอร์", Slytherin: "🐍 สลิธีริน", Ravenclaw: "🦅 เรเวนคลอ", Hufflepuff: "🦡 ฮัฟเฟิลพัฟ", "": "🎩 ยังไม่มีบ้าน" };
-const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปสคริปต์ทั้งหมด", password: "ตั้งรหัสผ่าน", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง" };
+const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปสคริปต์ทั้งหมด", password: "ตั้งรหัสผ่าน", cancel: "ยกเลิกรี / ปิดเซิร์ฟ", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง" };
 const WHY = {
   code: "เลขไม่ถูกต้องหรือหมดอายุ พิมพ์ /webcode ในเกมเพื่อขอใหม่", slow: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่", rights: "ยศของคุณไม่มีสิทธิ์ทำสิ่งนี้",
+  plan: "มีคนสั่งรีหรือปิดเซิร์ฟไว้แล้ว ถ้าจะเปลี่ยนให้กดยกเลิกก่อน",
   state: "ทำตอนนี้ไม่ได้ เซิร์ฟกำลังเปลี่ยนสถานะหรือปิดอยู่", net: "ต่อเว็บไม่ได้ กำลังลองใหม่",
   password: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", user: "ชื่อผู้ใช้ต้องยาว 3-20 ตัว ใช้ตัวอักษร ตัวเลข _ . - และห้ามเป็นตัวเลขล้วน", weak: "รหัสผ่านต้องยาวอย่างน้อย 10 ตัว และห้ามมีชื่อผู้ใช้อยู่ข้างใน",
   taken: "มีคนใช้ชื่อผู้ใช้นี้แล้ว", old: "จะเปลี่ยนรหัสต้องเพิ่งเข้าเว็บไม่เกิน 10 นาที กดออกจากเว็บ แล้วเข้าใหม่ก่อน", save: "บันทึกไฟล์ไม่ได้ ลองใหม่อีกครั้ง", busy: "กำลังอัปเดตอยู่ รอสักครู่", what: "ไม่มีตัวที่ต้องโหลดแล้ว",
@@ -82,17 +83,29 @@ function drawUpdate(d) {
     const b = el("button", st === "bad" ? "❌ ลองใหม่" : "อัป"); b.setAttribute("aria-label", `อัป ${p[0]}`); b.onclick = () => send("apply", p[0]); r.append(name, b); return r;
   }));
 }
+// "restart 5: เหตุผล" → "รีเซิร์ฟ ในอีก 5 นาที · เหตุผล"
+const did = (w) => { const m = /^(restart|stop)(?: (\d+))?(?:: (.*))?$/.exec(w); return m ? `${WHAT[m[1]]}${m[2] ? ` ในอีก ${m[2]} นาที` : ""}${m[3] ? ` · ${m[3]}` : ""}` : WHAT[w] || w.replace(/^> /, "").replace(/^update /, "อัป "); };
+// แผนรี / ปิดที่นับถอยหลังอยู่ (สั่งจากเว็บหรือในเกมก็ได้)
+let planEnd = 0;
+function drawPlan() {
+  const p = last && last.live && last.live.plan; if (!p || last.state !== "on") return;
+  const s = Math.max(0, Math.ceil((planEnd - Date.now()) / 1000));
+  $("s").textContent = `🟡 จะ${p.kind === "stop" ? "ปิด" : "รี"}ในอีก ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+setInterval(drawPlan, 500);
 function draw(d) {
-  const { live } = d, booting = d.state === "on" && !live && d.up < 120;
+  const { live } = d, plan = d.state === "on" && live && live.plan, booting = d.state === "on" && !live && d.up < 120;
   $("me").textContent = `เข้าเว็บเป็น ${d.name}`;
   $("s").textContent = booting ? "🟡 กำลังเปิด" : { on: "🟢 ออนไลน์", pending: "🟡 กำลังจะรีหรือปิด", stopping: "🟡 กำลังปิด", off: "🔴 ปิดอยู่" }[d.state] || d.state;
   $("n").textContent = live ? `${live.players.length} / ${live.max}` : "-";
   $("u").textContent = d.state === "off" ? "-" : span(d.up);
   $("nx").textContent = live && live.next ? `${live.next} น.` : "-";
   $("re").hidden = $("on").hidden = $("off").hidden = !d.power; $("pb").textContent = d.login ? "เปลี่ยนรหัสผ่าน" : "ตั้งรหัสผ่าน"; drawUpdate(d); $("f").hidden = !d.cmd;
-  $("re").disabled = $("off").disabled = d.state !== "on"; $("on").disabled = d.state !== "off";
+  if (plan) { const end = Date.now() + plan.left * 1000; if (!planEnd || Math.abs(end - planEnd) > 4000) planEnd = end; drawPlan(); } else planEnd = 0;
+  $("ca").hidden = !d.power || !(plan || d.state === "pending"); $("ca").textContent = plan ? `ยกเลิกการ${plan.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟ` : "ยกเลิก";
+  $("re").disabled = $("off").disabled = d.state !== "on" || !!plan; $("on").disabled = d.state !== "off";
   $("send").disabled = d.state !== "on" && d.state !== "pending";
-  $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"); r.append(el("span", WHAT[what] || what.replace(/^> /, "").replace(/^update /, "อัป ")), el("span", `${who || "อัตโนมัติ"} ${time(t)}`)); return r; }));
+  $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"); r.append(el("span", did(what)), el("span", `${who || "อัตโนมัติ"} ${time(t)}`)); return r; }));
   drawPlayers(live); drawLog(d.log);
 }
 async function poll() {
@@ -150,9 +163,18 @@ function ask(text, fn) { $("qt").textContent = text; todo = fn; $("q").showModal
 $("no").onclick = () => $("q").close();
 $("yes").onclick = () => { $("q").close(); todo(); };
 async function send(path, body) { const r = await api(path, body); $("msg").textContent = r.error ? WHY[r.error] || r.error : ""; poll(); return !r.error; }
-const people = () => { const n = last && last.live ? last.live.players.length : 0; return n ? ` ผู้เล่น ${n} คนจะเห็นนับถอยหลัง 10 วินาทีบนจอก่อนหลุดจากเกม` : ""; };
-$("re").onclick = () => ask(`รีเซิร์ฟตอนนี้?${people()}`, () => send("power", "restart"));
-$("off").onclick = () => ask(`ปิดเซิร์ฟ? จะไม่เปิดเองจนกว่าจะกดเปิด${people()}`, () => send("power", "stop"));
+let power = "";
+function askPower(kind) {
+  const n = last && last.live ? last.live.players.length : 0; power = kind;
+  $("rt").textContent = kind === "stop" ? "ปิดเซิร์ฟ" : "รีเซิร์ฟ"; $("ry").textContent = $("rt").textContent; $("rm").value = "0"; $("rw").value = "";
+  $("rp").textContent = `${kind === "stop" ? "จะไม่เปิดเองจนกว่าจะกดเปิด " : ""}${n ? `ผู้เล่น ${n} คนจะเห็นประกาศและนับถอยหลังบนจอก่อนหลุดจากเกม` : "ตอนนี้ไม่มีผู้เล่นออนไลน์"}`;
+  $("rd").showModal();
+}
+$("re").onclick = () => askPower("restart");
+$("off").onclick = () => askPower("stop");
+$("rn").onclick = () => $("rd").close();
+$("rf").onsubmit = (e) => { e.preventDefault(); $("rd").close(); send("power", `${power}\n${$("rm").value}\n${$("rw").value.trim()}`); };
+$("ca").onclick = () => send("power", "cancel");
 $("on").onclick = () => send("power", "start");
 $("f").onsubmit = (e) => {
   e.preventDefault();

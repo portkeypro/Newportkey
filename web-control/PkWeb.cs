@@ -543,15 +543,29 @@ public static class PkWeb {
         }
         if (post && q.Path == "/api/power") {
             if (!power) { Error(s, 403, "rights"); return; }
-            string what = q.Body.Trim();
-            if (what != "start" && what != "stop" && what != "restart") { Error(s, 400, "what"); return; }
+            // "restart\n5\nreason": minutes and reason are optional, the reason only goes to the history
+            string[] part = q.Body.Split(new[] { '\n' }, 3);
+            string what = part[0].Trim(), mins = part.Length > 1 ? part[1].Trim() : "0", why = part.Length > 2 ? Clean(part[2], 120) : "";
+            if (mins == "") mins = "0";
+            bool timed = what == "stop" || what == "restart";
+            if ((!timed && what != "start" && what != "cancel") || Array.IndexOf(Minutes, mins) < 0) { Error(s, 400, "what"); return; }
+            if (timed && PlanWaiting()) { Error(s, 409, "plan"); return; }
             lock (gate) {
-                if (State != (what == "start" ? "off" : "on") || powers.Count > 0) { Error(s, 409, "state"); return; }
-                powers.Enqueue(new[] { what, me[1] });
+                bool ok = what == "start" ? State == "off" : what == "cancel" ? State == "on" || State == "pending" : State == "on";
+                if (!ok || powers.Count > 0) { Error(s, 409, "state"); return; }
+                powers.Enqueue(new[] { what, me[1], timed ? mins : "0", timed ? why : "" });
             }
-            Audit(me[1], what); Json(s, 200, "{}"); return;
+            Audit(me[1], !timed ? what : what + (mins == "0" ? "" : " " + mins) + (why == "" ? "" : ": " + why)); Json(s, 200, "{}"); return;
         }
         Error(s, 404, "missing");
+    }
+    static readonly string[] Minutes = { "0", "1", "3", "5", "10", "15" };
+    // Portkey_Status writes the running plan (asked in the game or here) into web-live.json
+    static bool PlanWaiting() {
+        try {
+            string f = Path.Combine(data, "web-live.json");
+            return (DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds < 20 && Regex.IsMatch(Utf8.GetString(ReadAll(f)), "\"plan\":\\{\"kind\"");
+        } catch { return false; }
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 

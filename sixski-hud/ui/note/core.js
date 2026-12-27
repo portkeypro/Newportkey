@@ -80,6 +80,7 @@
     { id: "poison", name: "ติดพิษ", at: "กระดาษจิ๋วบนกลางจอ" }, { id: "carry", name: "หิ้วสมบัติ", at: "แถบบนกลางจอ" }, { id: "hand", name: "ถือของในมือ", at: "กระดาษล่างจอ" },
     { id: "first", name: "ได้ปลาตัวแรก", at: "แถบกลางจอ" }, { id: "bite", name: "ปลากินเหยื่อ", at: "แถบกลางจอ", must: true }, { id: "lobby", name: "นับถอยหลังแข่งไม้กวาด", at: "แถบกลางจอ", must: true },
     { id: "result", name: "ผลแข่งไม้กวาด", at: "แผงด้านขวา" }, { id: "ring", name: "ผ่านห่วง", at: "ตัวหนังสือลอย" }, { id: "announce", name: "ประกาศจากทีมงาน", at: "ริบบิ้นบนกลางจอ", must: true },
+    { id: "rsban", name: "ประกาศก่อนรีเซิร์ฟ", at: "ริบบิ้นบนกลางจอ" }, { id: "rsflag", name: "เวลานับถอยหลังก่อนรีเซิร์ฟ", at: "ธงแดงใต้นาฬิกา" }, { id: "rscount", name: "นับ 10 วินาทีสุดท้ายก่อนรีเซิร์ฟ", at: "แถบกลางจอ", must: true },
     { id: "down", name: "หมดสติ", at: "หมอกขาวทั้งจอ", must: true },
   ];
 
@@ -142,6 +143,48 @@
     }
     return out.some((r) => r[1] || r[2] || r[3]) ? out : null;
   }
-  const api = { J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
+  // ---------------- ข้อความเรื่องรี / ปิดเซิร์ฟ (Portkey_Status เป็นคนสั่งให้ขึ้น) ----------------
+  // rich = ริบบิ้น จัดตัวหนา เอียง สีได้ · {เวลา} {นาที} ระบบใส่ให้ · as = ขึ้นที่ไหน
+  const M = "เตรียมตัวออกจากเกมได้เลย";
+  const RS = [
+    { id: "auto", as: "ban", name: "ประกาศ: รีเซิร์ฟตามเวลา", at: "ริบบิ้น ขึ้นตอนเหลือ 15 นาที", text: `เซิร์ฟจะรีสตาร์ทเวลา {เวลา} น. ในอีก {นาที} นาที ${M}` },
+    { id: "soon", as: "ban", name: "ประกาศ: รีสตาร์ทฉุกเฉิน", at: "ริบบิ้น แชท และ Discord", text: `รีสตาร์ทฉุกเฉินในอีก {นาที} นาที ${M}` },
+    { id: "nore", as: "ban", name: "ประกาศ: ยกเลิกการรีสตาร์ท", at: "ริบบิ้น แชท และ Discord", text: "ยกเลิกการรีสตาร์ทแล้ว เล่นต่อได้เลย" },
+    { id: "off", as: "ban", name: "ประกาศ: ปิดเซิร์ฟ", at: "ริบบิ้น แชท และ Discord", text: `เซิร์ฟจะปิดในอีก {นาที} นาที ${M}` },
+    { id: "nooff", as: "ban", name: "ประกาศ: ยกเลิกการปิดเซิร์ฟ", at: "ริบบิ้น แชท และ Discord", text: "ยกเลิกการปิดเซิร์ฟแล้ว เล่นต่อได้เลย" },
+    { id: "flag", as: "flag", name: "ธงแดง: รีเซิร์ฟ", at: "เหนือเวลานับถอยหลัง", text: "เซิร์ฟจะรีใน", max: 20 },
+    { id: "flagat", as: "flag", name: "ธงแดง: รีกี่โมง", at: "ใต้เวลานับถอยหลัง", text: "รีเวลา {เวลา} น.", max: 28 },
+    { id: "offflag", as: "flag", name: "ธงแดง: ปิดเซิร์ฟ", at: "เหนือเวลานับถอยหลัง", text: "เซิร์ฟจะปิดใน", max: 20 },
+    { id: "offflagat", as: "flag", name: "ธงแดง: ปิดกี่โมง", at: "ใต้เวลานับถอยหลัง", text: "ปิดเวลา {เวลา} น.", max: 28 },
+    { id: "cnt", as: "cnt", name: "10 วินาทีสุดท้าย: รีเซิร์ฟ", at: "แถบกลางจอ", text: "เซิร์ฟจะรีใน", max: 40 },
+    { id: "offcnt", as: "cnt", name: "10 วินาทีสุดท้าย: ปิดเซิร์ฟ", at: "แถบกลางจอ", text: "เซิร์ฟจะปิดใน", max: 40 },
+    { id: "cntsub", as: "cnt", name: "10 วินาทีสุดท้าย: บรรทัดล่าง", at: "แถบกลางจอ", text: "กรุณาออกจากเกม", max: 60 },
+    { id: "cntend", as: "cnt", name: "ครบเวลา: รีเซิร์ฟ", at: "แถบกลางจอ", text: "เซิร์ฟกำลังรี", max: 40 },
+    { id: "offcntend", as: "cnt", name: "ครบเวลา: ปิดเซิร์ฟ", at: "แถบกลางจอ", text: "เซิร์ฟกำลังปิด", max: 40 },
+    { id: "chat", as: "chat", name: "แชท: เตือนรีเซิร์ฟตามเวลา", at: "แชทและ Discord ตอนเหลือ 15, 10, 5, 2 นาที", text: "เซิร์ฟจะรีเวลา {เวลา} น. (ในอีก {นาที} นาที) เตรียมออกจากเกมได้เลย" },
+    { id: "chatcnt", as: "chat", name: "แชท: 10 วินาทีก่อนรี", at: "แชท", text: "เซิร์ฟจะรีในอีก {วินาที} วินาที กรุณาออกจากเกม" },
+    { id: "offchatcnt", as: "chat", name: "แชท: 10 วินาทีก่อนปิด", at: "แชท", text: "เซิร์ฟจะปิดในอีก {วินาที} วินาที กรุณาออกจากเกม" },
+    { id: "chatgo", as: "chat", name: "แชท: กำลังรีตามเวลา", at: "แชท", text: "กำลังรีเซิร์ฟ เดี๋ยวกลับมานะ" },
+  ].map((r) => ({ max: 200, rich: r.as === "ban", vars: (r.text.match(/\{[^{}]+\}/g) || []), ...r }));
+  const rsDef = (id) => RS.find((r) => r.id === id) || null;
+  /** ข้อความที่แอดมินแก้ → {text, st} · ว่าง = null (ใช้ข้อความเริ่มต้น) */
+  function cleanRs(v, d) {
+    const raw = v && typeof v.text === "string" ? v.text.replace(/\s/g, " ") : "", lead = raw.length - raw.trimStart().length, text = raw.trim().slice(0, d.max);
+    if (!text) return null;
+    // ตัดช่องว่างข้างหน้าออกแล้ว ต้องเลื่อนรูปแบบตัวอักษรตามด้วย
+    let st = d.rich && Array.isArray(v.st) ? v.st : null, cut = lead;
+    if (st && cut) st = st.map((r) => { if (!Array.isArray(r)) return r; const k = Math.min(cut, Number(r[0]) || 0); cut -= k; return [r[0] - k, r[1], r[2], r[3]]; });
+    return { text, st: st ? cleanRuns(st, text.length) : null };
+  }
+  /** ใส่ค่าลงใน {…} โดยรูปแบบตัวอักษรยังตรงกับคำเดิม */
+  function fillRs(v, vars) {
+    const o = []; if (v.st) for (const r of v.st) for (let i = 0; i < r[0]; i++) o.push(r);
+    let text = "", at = 0; const st = [], put = (s, r) => { if (!s) return; text += s; const l = st[st.length - 1], q = r || [0, "", 0, ""]; if (l && l[1] === q[1] && l[2] === q[2] && l[3] === q[3]) l[0] += s.length; else st.push([s.length, q[1], q[2], q[3]]); };
+    const plain = (a, b) => { for (let i = a; i < b; i++) put(v.text[i], o[i]); };
+    for (const m of v.text.matchAll(/\{([^{}]+)\}/g)) { plain(at, m.index); at = m.index + m[0].length; if (vars && vars[m[1]] != null) put(String(vars[m[1]]), o[m.index]); else plain(m.index, at); }
+    plain(at, v.text.length);
+    return { text, st: v.st ? cleanRuns(st, text.length) : null };
+  }
+  const api = { RS, rsDef, cleanRs, fillRs, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
   if (typeof module === "object" && module && module.exports) module.exports = api; else root.NoteCore = api;
 })(typeof globalThis === "object" ? globalThis : this);

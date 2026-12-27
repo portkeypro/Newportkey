@@ -75,10 +75,15 @@
 .nt .btn:disabled{opacity:.4}
 .nt .gone{display:none!important}
 .nt .why{padding:20px 4px;line-height:1.7}
+/* แท็บรีเซิร์ฟ (ตัวอย่างริบบิ้นและแถบเครื่องมือใช้สไตล์ .ann ของหน้าประกาศ) */
+.nt .gh{margin:12px 0 4px;padding-left:8px;font-size:12.5px;font-weight:600;color:#80591f}[data-dark] .nt .gh{color:#e3c084}
+.nt .rse{height:auto!important;min-height:0!important;padding:0!important}.nt .rse .pv{height:150px}.nt .rse #tx{min-height:78px;max-height:110px;font-size:17px;padding:8px 12px}
+.nt .rse .gr button{height:30px;padding:0 10px;font-size:13px}.nt .rse .gr button.k{width:30px;padding:0}.nt .rse .in{font-size:14px;padding:7px 10px}
 /* หน้าต่างเมนูขนาดปกติ (แคบ) */
 .nt{container-type:inline-size}
 @container (max-width:800px){
 .nt .two{grid-template-columns:96px minmax(0,1fr) 278px;gap:8px}.nt .two.fx{grid-template-columns:minmax(0,1fr) 278px}
 .nt .rw{padding-left:6px;padding-right:6px}.nt .ed{padding-left:10px;padding-right:10px}.nt .st button{font-size:12px}
 .nt .ft{flex-wrap:wrap;gap:6px}.nt .ft>span{display:none}.nt .ft .btn{flex:1 1 auto;padding:7px 8px;font-size:13px}
+.nt .two.rs{grid-template-columns:minmax(0,1fr) 400px}.nt .rse .pv{height:112px}
 }
