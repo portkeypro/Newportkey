@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Dormitory v0.7.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
+// Portkey_Dormitory v0.10.0: หน้า "คัดสรรบ้าน" ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 📍 จุดและเวลา (ตั้งจุดจากที่ยืน · เก้าอี้หมวก · เปิดปิดรับ) · 🔊 เสียงหมวก · 🎩 ผลคัดสรร (คิว · ผล · ย้ายบ้าน · ล้างผล) · 🧥 ชุดประจำบ้าน (v0.3.22)
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -208,13 +208,17 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     // v0.3.36 คนที่กำลังทำแบบทดสอบ / รวมกลุ่ม (ยังไม่เข้าคิว)
     for (const w of X.testingList || []) out.push(SX.row("", `<span class="ic">📝</span>`, who(w) + (w.online ? "" : " (ออฟไลน์)"), esc(w.note), P("reset") ? `<div class="pd-acts"><button class="btn sm d" data-pd="tcancel" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ยกเลิก</button></div>` : "", false));
     const all = X.records || [], f = find.trim().toLowerCase();
+    // v0.10.0 คนออนไลน์ที่ยังไม่มีบ้าน: ให้บ้านได้เลย ไม่ต้องคัดสรร
+    const none = X.noHouse || [], noneF = f ? none.filter((w) => `${w.name || ""} ${w.acc || ""}`.toLowerCase().includes(f)) : none;
+    out.push(`<div class="rw"><input id="pd-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นชื่อหรือบ้าน" value="${esc(find)}" /></div>`);
+    out.push(`<div class="sec h">ยังไม่มีบ้าน (ออนไลน์ ${none.length} คน)</div>`);
+    out.push(noneF.map((w) => SX.row("", `<span class="ic">🎓</span>`, `${who(w)} <span class="pd-mu">[${esc(w.id)}]</span>`, esc(w.note), P("reset") && !w.busy ? `<div class="pd-acts"><button class="btn sm" data-pd="give" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ให้บ้าน</button></div>` : "", false)).join("") || `<div class="empty">${none.length ? "ไม่พบ" : "ทุกคนที่ออนไลน์มีบ้านแล้ว"}</div>`);
     const list = f ? all.filter((r) => `${r.name || ""} ${r.acc || ""}`.toLowerCase().includes(f) || String(r.houseTh || "").includes(f) || String(r.house || "").toLowerCase().includes(f)) : all;
     out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน${all.length < (Number(X.total) || 0) ? ` (แสดง ${all.length} คนล่าสุด)` : ""}</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>`);
-    out.push(`<div class="rw"><input id="pd-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นชื่อหรือบ้าน" value="${esc(find)}" /></div>`);
     out.push(list.map((r) => {
       const sc = r.scores ? HOUSES.map(([h]) => `${h[0]}${Number(r.scores[h]) || 0}`).join(" ") : "";
       const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("reset") ? `<button class="btn sm" data-pd="move" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-v="${esc(r.house)}">ย้ายบ้าน</button><button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
-      return SX.row("", `<span class="ic">🧙</span>`, `${who(r)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}`, `${when(r.at)} · คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`, right, false);
+      return SX.row("", `<span class="ic">🧙</span>`, `${who(r)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}`, `${when(r.at)} · ${r.given ? "แอดมินให้บ้าน" : `คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`}`, right, false);
     }).join("") || `<div class="empty">${f ? "ไม่พบ" : "ยังไม่มีใครผ่านการคัดสรร"}</div>`);
     return out.join("");
   }
@@ -274,6 +278,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "vset") { askVoice(d.v); return true; }
     if (a === "vdel") { SX.askText("ลบเสียง", `ลบเสียง "${d.name}" ออกจากเซิร์ฟ ถ้าจะใช้อีกต้องอัปโหลดใหม่`, null, () => act("voiceDel", { slot: d.v }), { ok: "ลบ", danger: true }); return true; }
     if (a === "move") { SX.pickList(`ย้าย ${d.name} ไปบ้าน`, HOUSES, d.v, (v) => { if (v !== d.v) act("move", { key: d.key, house: v }); }); return true; }
+    if (a === "give") { SX.pickList(`ให้ ${d.name} อยู่บ้าน (ไม่ต้องคัดสรร)`, HOUSES, "", (v) => act("give", { key: d.key, house: v })); return true; }
     if (a === "hours") {
       SX.askText("ช่วงเวลาเปิดรับ (เวลาในเกม)", "พิมพ์แบบ 17:00-19:00", `${X.from}-${X.to}`, (v) => {
         const m = /^\s*(\d{1,2}[:.]\d{2})\s*(?:-|ถึง)\s*(\d{1,2}[:.]\d{2})\s*$/.exec(v);

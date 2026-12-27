@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.9.0";
+const VERSION = "0.10.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -689,7 +689,7 @@ function testingList() {
   }
   return out;
 }
-function cancelTest(key) {
+function cancelTest(key, quiet) {
   const s = sessions.get(key);
   if (!s || !TEST_PHASE[s.phase]) return "";
   const g = s.gid ? groups.get(s.gid) : null, p = liveOf(key);
@@ -701,13 +701,14 @@ function cancelTest(key) {
     groupDelete(g);
   } else if (g) groupDrop(key, "ถูกแอดมินเอาออก");
   sessions.delete(key);
-  if (p) { send(p, "dorm:left", {}); say(p, `แอดมินยกเลิกการลงทะเบียนคัดสรรของคุณแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}`); }
+  if (p) send(p, "dorm:left", {});
+  if (p && !quiet) say(p, `แอดมินยกเลิกการลงทะเบียนคัดสรรของคุณแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}`);
   return name;
 }
 
 /** v0.3.32 ออกจากคิว (ผู้เล่นกดเอง หรือแอดมินเอาออก) · ต้องลงทะเบียนและทำแบบทดสอบใหม่ */
 const qKey = (x) => (x && x.fake ? String(x.id) : accKey(x));
-function leaveQueue(p, byAdmin) {
+function leaveQueue(p, byAdmin, quiet) {
   const qi = qIndex(p);
   // v0.3.36 ถึงคิวแล้วก็เอาออกได้ (ยกเว้นหมวกเริ่มพูดแล้ว)
   const inTurn = !!(isCer(p) && ceremony.stage === "turn" && !ceremony.announced);
@@ -718,7 +719,7 @@ function leaveQueue(p, byAdmin) {
     sessions.delete(sk(p));
     waiting.delete(accKey(p));
     send(p, "dorm:left", {});
-    say(p, byAdmin ? `แอดมินเอาคุณออกจากคิวคัดสรรแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}` : `ออกจากคิวคัดสรรแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}`);
+    if (!quiet) say(p, byAdmin ? `แอดมินเอาคุณออกจากคิวคัดสรรแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}` : `ออกจากคิวคัดสรรแล้ว ลงทะเบียนใหม่ได้ด้วย /${cfg.command}`);
   }
   pushQueue(); pump();
   return true;
@@ -1451,12 +1452,13 @@ function pageState(p) {
     out.counts = activeCounts();
     out.total = Object.keys(records).length;
     out.records = Object.entries(records).sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0)).slice(0, 200)
-      .map(([key, r]) => ({ key, name: r.name, acc: accOf(r.acc, r.name), house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
+      .map(([key, r]) => ({ key, name: r.name, acc: accOf(r.acc, r.name), house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, given: !!r.given, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
     out.now = ceremony ? { name: roleName(ceremony.player), stage: ceremony.stage } : null;
     out.queue = queue.map((x) => roleName(x));
     out.queueList = [...(ceremony && ceremony.stage === "turn" && !ceremony.announced ? [{ key: qKey(ceremony.player), name: roleName(ceremony.player), acc: accOf(nameOf(ceremony.player), roleName(ceremony.player)), turn: true }] : []), ...queue.map((x) => ({ key: qKey(x), name: roleName(x), acc: accOf(nameOf(x), roleName(x)) }))];   // v0.3.32
     out.testing = [...sessions.values()].filter((s) => s.phase === "quiz").length;
     out.testingList = testingList();   // v0.3.36
+    out.noHouse = noHouseList();       // v0.10.0
   }
   if (perms.outfit) {
     out.outfits = outfits;
@@ -1560,6 +1562,40 @@ function moveHouse(key, to) {
   for (const [name, fn] of sortedListeners) { try { fn(t, to); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   say(t, `แอดมินย้ายคุณไปอยู่บ้าน${HOUSE_TH[to]}แล้ว`);
 }
+/** v0.10.0 ตัวละครยังโหลดหรือสร้างไม่เสร็จ (มี hmp-core แต่ยังไม่มีตัวละคร) = ยังให้บ้านไม่ได้ */
+function charPending(p) {
+  try { const c = Imports.get("hmp-core"); return !!(c && c.characters && typeof c.characters.active === "function") && !characterIdOf(p); } catch { return false; }
+}
+/** v0.10.0 คนออนไลน์ที่ยังไม่มีบ้าน */
+function noHouseList() {
+  const all = livePlayers(), seen = new Set(), out = [];
+  for (const p of online) {
+    if (!p || p.fake || (all && !inGame(all, p)) || currentHouse(p)) continue;
+    const key = accKey(p); if (seen.has(key)) continue;
+    seen.add(key);
+    const s = sessions.get(sk(p)), name = roleName(p);
+    const wait = charPending(p) ? "ยังสร้างตัวละครไม่เสร็จ" : isCer(p) && !(ceremony.stage === "turn" && !ceremony.announced) ? "กำลังสวมหมวกอยู่ รอพิธีจบก่อน" : "";
+    const note = wait || (isCer(p) ? "ถึงคิวอยู่" : qIndex(p) >= 0 ? "รอคิวอยู่" : (s && TEST_PHASE[s.phase]) || "ยังไม่ได้คัดสรร");
+    out.push({ key, name, acc: accOf(nameOf(p), name), id: sidOf(p), note, busy: !!wait });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, "th"));
+}
+/** v0.10.0 แอดมินให้บ้านโดยไม่ต้องคัดสรร: ได้บ้าน ชุด และบัตรเหมือนคัดสรรจริง · เห็นม้วนกระดาษคนเดียว ไม่ประกาศทั้งเซิร์ฟ */
+function giveHouse(p, house) {
+  const key = accKey(p), now = Date.now();
+  // เอาออกจากคิว / แบบทดสอบ / กลุ่ม / คำเชิญ ก่อน (ไม่ส่งข้อความว่าถูกเอาออก)
+  if (!leaveQueue(p, true, true) && !cancelTest(sk(p), true)) { groupDrop(sk(p)); if (sessions.delete(sk(p))) send(p, "dorm:left", {}); }
+  waiting.delete(key);
+  const scores = {}; for (const h of HOUSES) scores[h] = 0;
+  const r = records[key] = { name: roleName(p), acc: nameOf(p), house, scores, traits: {}, top: [], tied: [], rule: "given", given: true, answers: [], at: now, lastSeen: now };
+  const cid = characterIdOf(p); if (cid) r.cid = cid;
+  saveRecords();
+  houseSet(p, house, "Dormitory: แอดมินให้บ้าน").finally(() => outfitOnSorted(p, house));
+  for (const [name, fn] of sortedListeners) { try { fn(p, house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
+  send(p, "dorm:announce", { name: r.name, house, houseTh: HOUSE_TH[house], text: String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[house]), holdSec: Number(cfg.announceSec) || 8, mine: true });
+  say(p, `แอดมินให้คุณอยู่บ้าน${HOUSE_TH[house]}แล้ว`);
+  refreshSoon();
+}
 const ADMIN = {
   setPoint(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
@@ -1651,6 +1687,20 @@ const ADMIN = {
     if (!Number.isFinite(n) || n < lim[0] || n > lim[1]) return err(`ต้องเป็นตัวเลข ${lim[0]} ถึง ${lim[1]}`);
     cfg.voice = { ...cfg.voice, [d.k]: Math.round(n) };
     return saveConfig() ? "บันทึกแล้ว" : err("บันทึกไม่ได้ ดู console เซิร์ฟ");
+  },
+  // v0.10.0 ให้บ้านคนที่ยังไม่มีบ้าน
+  give(a, d) {
+    if (!can(a, "reset")) return err("คุณไม่มีสิทธิ์ให้บ้าน");
+    const key = String(d.key || ""), to = String(d.house || "");
+    if (!HOUSES.includes(to)) return err("ไม่รู้จักบ้านนี้");
+    if (records[key] && HOUSES.includes(records[key].house)) return err(`${records[key].name} มีบ้านแล้ว ใช้ปุ่มย้ายบ้านแทน`);
+    const all = livePlayers(), t = [...online].find((x) => !x.fake && accKey(x) === key && (!all || inGame(all, x)));
+    if (!t) return err("ไม่พบคนนี้แล้ว ผู้เล่นต้องออนไลน์อยู่");
+    if (charPending(t)) return err("คนนี้ยังสร้างตัวละครไม่เสร็จ");
+    if (isCer(t) && !(ceremony.stage === "turn" && !ceremony.announced)) return err("คนนี้กำลังสวมหมวกอยู่ รอพิธีจบก่อน");
+    giveHouse(t, to);
+    hostLog("dormGive", a, roleName(t), { to });
+    return `ให้ ${roleName(t)} อยู่บ้าน${HOUSE_TH[to]}แล้ว`;
   },
   // v0.5.0 ย้ายบ้าน (เดิมอยู่ในเมนูพร็อพ)
   move(a, d) {
