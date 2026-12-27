@@ -76,7 +76,7 @@ function makeWorld(opts = {}) {
     Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { clientHandlers[n] = fn; } },
     Exports: { register: () => {}, get: (res) => apis[res] || null },
     PlayerManager: { getAll: () => players },
-    Character: noop,
+    Character: noop, Pvp: { getVitals: (id) => { const p = players.find((x) => x.id === id); return p && p.hp !== undefined ? { hp: p.hp, max: 200 } : null; } },
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "sixski-pets/server/main.js" });
@@ -95,7 +95,7 @@ function makeWorld(opts = {}) {
   const notes = (p) => p.events.filter(([e]) => e === "pets:notify").map(([, d]) => d);
   const data = (f) => JSON.parse(fs.readFileSync(path.join(root, "data", "sixski-pets", `${f}.json`), "utf8"));
   const runTimeouts = () => { const t = timeouts.splice(0); t.forEach((fn) => fn()); return t.length; };  // v1.12.0
-  return { root, bagApi, logs, warns, fire, clientHandlers, player, tick, tickFast, tick1s, admin, notes, data, quests, beastsMade, objs, lights, clock, runTimeouts };
+  return { root, bagApi, apis, players, logs, warns, fire, clientHandlers, player, tick, tickFast, tick1s, admin, notes, data, quests, beastsMade, objs, lights, clock, runTimeouts };
 }
 
 const VER = require("../package.json").version;  // เทสเลขเวอร์ชันตาม package.json
@@ -411,7 +411,7 @@ test("/petbook เปิดสมุด · /petcheck บอกสัตว์ค
   assert.ok(p.chat.some((l) => /Companion: บับเบิ้ล \(puffskein\) happy 100% ok · gauges feed 80\/play 60\/brush 60 · bond Lv1 · out/.test(l)), p.chat.join("\n"));
   assert.strictEqual(w.admin(p, "settings", { bookKey: "z" }).error, "ซ้ำกับปุ่มเปิดสมุด");
   assert.strictEqual(w.admin(p, "settings", { bookKey: "k" }), "บันทึกแล้ว");
-  assert.deepStrictEqual(p.events.filter(([e]) => e === "pets:config").pop()[1], { cardKey: "z", bookKey: "k" });
+  assert.deepStrictEqual(p.events.filter(([e]) => e === "pets:config").pop()[1], { cardKey: "z", bookKey: "k", atkKey: "n" });
   w.admin(p, "settings", { bookKey: "" });
   assert.strictEqual(p.events.filter(([e]) => e === "pets:config").pop()[1].bookKey, "");
   // แอดมินเห็นและลบสัตว์คู่ใจได้
@@ -840,6 +840,51 @@ test("v1.18.0 คั่นหน้า: จำตามตัวละคร อ
   w.fire("playerDisconnected", p); const p2 = w.player(9); p2.accountId = "acc1"; hello(w, p2); assert.strictEqual(openB(w, p2).mark, 10);
   bact(w, p2, { type: "mark", page: 16 }); assert.strictEqual(openB(w, p2).mark, 16, "หน้าบันทึก = หน้าสุดท้าย");
   for (const bad of [0, 17, -1, 2.5, "x", null, undefined]) { bact(w, p2, { type: "mark", page: 3 }); bact(w, p2, { type: "mark", page: bad }); assert.strictEqual(openB(w, p2).mark, 0, String(bad)); }
+});
+// ---------------- v1.19.0 สั่งสัตว์โจมตี ----------------
+function fight(o = {}, wo = {}) {
+  const w = makeWorld({ host: true, perms: ADMIN, raise: raiseOf({ comp: { acc1: petOf({ sp: "Hippogriff", name: "ลม", ...o }) } }), ...wo }), p = w.player(1), q = w.player(2); hello(w, q);
+  q.at.x = 800; q.hp = 200; q.setHealth = (v) => { q.hp = v; }; out(w, p);
+  const b = w.beastsMade[w.beastsMade.length - 1]; b.calls.length = 0;
+  return { w, p, q, b, go: (d = { x: 1, y: 0 }) => w.clientHandlers["pets:attack"](p, JSON.stringify(d)), near: () => { b.position = { x: q.at.x - 150, y: q.at.y, z: 0 }; }, last: (x) => (w.notes(x).pop() || {}).msg || "" };
+}
+test("v1.19.0 โจมตี: วิ่งหาเป้า → ท่าขู่ → หักเลือด 5% → กลับมาตามเจ้าของ · เสียความอิ่ม · พัก 20 วิ", () => {
+  const f = fight(), { w, p, q, b } = f; f.go();
+  assert.deepStrictEqual(b.calls, [["follow", 2]]); assert.match(f.last(q), /พุ่งเข้าใส่คุณ/); w.runTimeouts(); assert.strictEqual(q.hp, 200, "ยังไปไม่ถึง");
+  f.near(); w.runTimeouts(); assert.deepStrictEqual(b.calls.pop(), ["react", "intimidate"]); w.runTimeouts(); assert.strictEqual(q.hp, 190); assert.match(f.last(q), /โจมตีคุณ/);
+  w.runTimeouts(); assert.deepStrictEqual(b.calls.pop(), ["follow", 1]); assert.strictEqual(openB(w, p).comp.g.feed, 75);
+  w.clock.t += 5000; f.go(); assert.match(f.last(p), /พักอยู่ อีก 15 วินาที/); w.clock.t += 15000; q.at.x = 1400; f.go(); assert.deepStrictEqual(b.calls.pop(), ["follow", 2]);
+  w.fire("chatCommand", p, "/petcheck", "petcheck"); assert.ok(p.chat.some((l) => /Attack: on · key n · ลม hits 5%.*hit 5%/.test(l)), p.chat.join("\n"));
+});
+test("v1.19.0 แรงตาม Lv + ดาว สูงสุด 15% · เหลือเลือด 1 เสมอ · ตัวเล็กแค่ขู่", () => {
+  const hit = (o, hp) => { const f = fight(o); f.q.hp = hp; f.go(); f.near(); for (let i = 0; i < 3; i++) f.w.runTimeouts(); return f; };
+  assert.strictEqual(hit({ star: 3, xp: 1e6 }, 200).q.hp, 170); assert.strictEqual(hit({ star: 3 }, 200).q.hp, 182);
+  const god = fight(); god.q.damageTakenMultiplier = 0; god.go(); god.near(); for (let i = 0; i < 3; i++) god.w.runTimeouts(); assert.strictEqual(god.q.hp, 200, "อมตะ = ไม่เสียเลือด");
+  assert.strictEqual(hit({}, 4).q.hp, 1); assert.strictEqual(hit({}, 1).q.hp, 1);
+  const s = hit({ sp: "Puffskein" }, 200); assert.strictEqual(s.q.hp, 200); assert.match(s.last(s.q), /ขู่คุณ/);
+});
+test("v1.19.0 สั่งไม่ได้: เล็งไม่โดน ไกลไป คนละที่ หมดสติ หิว ป่วย อยู่ในสมุด ปิดระบบ · ไม่เสียความอิ่ม", () => {
+  const no = (o, set, re) => { const f = fight(o); set(f); f.b.calls.length = 0; const feed = f.p.events.length; f.go(); assert.match(f.last(f.p), re); assert.ok(!f.b.calls.some((c) => c[0] === "follow" && c[1] === 2), String(re)); };
+  const aim = /ไม่มีใครอยู่ตรงที่เล็ง/;
+  no({}, (f) => { f.q.at = { ...f.q.at, x: -800 }; }, aim); no({}, (f) => { f.q.at.x = 1600; }, aim); no({}, (f) => { f.q.at.areaId = "Dungeon"; }, aim); no({}, (f) => { f.q.hp = 0; }, aim);
+  no({}, (f) => { f.w.apis["sixski-hud"] = { isDown: (x) => x.id === 2 }; }, aim); no({}, (f) => { f.w.apis["sixski-hud"] = { isDown: (x) => x.id === 1 }; }, /หมดสติ/);
+  no({ g: { feed: 15, play: 60, brush: 60 } }, () => {}, /หิวเกินไป/); no({ happy: 10 }, () => {}, /ป่วย/); no({}, (f) => bact(f.w, f.p, { type: "toggle" }), /พาสัตว์ออกมา/); no({}, (f) => bact(f.w, f.p, { type: "perch" }), /ลงเดินก่อน/);
+  no({}, (f) => { f.w.admin(f.p, "compCfg", { atkOn: false }); assert.strictEqual(f.p.events.filter(([e]) => e === "pets:config").pop()[1].atkKey, ""); }, /ปิดอยู่/);
+});
+test("v1.19.0 ระหว่างโจมตี: เป้าหนี = เลิกแล้วกลับ · เป้าออกเกม · เก็บเข้าสมุด = หยุด ไม่หักเลือด · ห่างเจ้าของไม่ถูกเก็บ", () => {
+  let f = fight(); f.go(); f.b.position = { x: 1400, y: 0, z: 0 }; f.q.at.x = 2200; f.w.clock.t += 4000; f.w.tick(); assert.strictEqual(openB(f.w, f.p).comp.out, true, "ไม่ถูกเก็บเพราะห่าง");
+  f.w.clock.t += 4100; f.w.runTimeouts(); assert.match(f.last(f.p), /ตามเป้าหมายไม่ทัน/); assert.deepStrictEqual(f.b.calls.pop(), ["follow", 1]); f.w.clock.t += 4000; f.w.tick(); assert.strictEqual(openB(f.w, f.p).comp.out, true, "มีเวลาวิ่งกลับ");
+  f = fight(); f.go(); f.w.players.splice(1, 1); f.near(); f.w.runTimeouts(); assert.deepStrictEqual(f.b.calls.pop(), ["follow", 1]);
+  f = fight(); f.go(); f.near(); f.w.runTimeouts(); bact(f.w, f.p, { type: "toggle" }); for (let i = 0; i < 4; i++) f.w.runTimeouts(); assert.strictEqual(f.q.hp, 200);
+  f = fight(); f.go(); f.near(); f.w.runTimeouts(); f.q.at.x = 3000; f.w.runTimeouts(); assert.strictEqual(f.q.hp, 200); assert.match(f.last(f.p), /พลาดเป้า/);
+});
+test("v1.19.0 แอดมินตั้งค่า: ชนิดที่ตีได้ ความแรง ปุ่ม · ไม่มีสิทธิ์แก้ไม่ได้ · /petattack ถามทิศจากเกม", () => {
+  const f = fight({ sp: "Puffskein" }), { w, p, q } = f; w.admin(p, "compCfg", { atkSp: { Puffskein: true }, atkPct: 10, atkRangeM: 999 });
+  const C = w.admin(p, "get").comp; assert.deepStrictEqual([C.eggSp.find((e) => e.sp === "Puffskein").hurt, C.atkPct, C.atkRangeM], [true, 10, 50]);
+  w.fire("chatCommand", p, "/petattack", "petattack"); assert.strictEqual(p.events.pop()[0], "pets:aim");
+  f.go({}); f.near(); for (let i = 0; i < 3; i++) w.runTimeouts(); assert.strictEqual(q.hp, 180, "อ่านกล้องไม่ได้ = ใช้ทิศที่ตัวหัน");
+  assert.ok(w.admin(p, "settings", { atkKey: "z" }).error); assert.ok(w.admin(p, "settings", { atkKey: "f" }).error); w.admin(p, "settings", { atkKey: "k" }); assert.strictEqual(p.events.filter(([e]) => e === "pets:config").pop()[1].atkKey, "k");
+  assert.ok(w.admin(q, "compCfg", { atkPct: 90 }).error);
 });
 console.log(`\n${pass}/${pass + fail} ผ่าน`);
 process.exit(fail ? 1 : 0);
