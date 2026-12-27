@@ -22,8 +22,17 @@ let selfEmit = false;
 const bound = [];
 
 function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 function uiOpen(open) { selfEmit = true; try { Events.emit("portkey:uiOpen", open); Events.emit("portkey:shopOpen", open); } finally { selfEmit = false; } }   // shopOpen = Portkey_Bag ไม่เปิดกระเป๋าซ้อน
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [promptView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 Events.on("portkey:uiOpen", (open) => {
   if (selfEmit) return;
   otherUi = !!open && open !== "false";
@@ -168,7 +177,7 @@ Events.on("pkclo:wheel", (raw) => {
 });
 Events.on("pkclo:toast", (raw) => {
   const d = parse(raw); if (!d) return;
-  if (view && view.ready) Web.emit(view.id, "pk:toast", d); else notify(d.msg);
+  if (view && view.ready) Web.emit(view.id, "pk:toast", d); else notify(d.msg, d.ok);
 });
 
 // ---------------------------------------------------------------------

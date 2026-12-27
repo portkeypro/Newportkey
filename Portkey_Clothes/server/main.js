@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.8.1";
+const VERSION = "1.9.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -31,7 +31,7 @@ function hmpCore() { try { return typeof Imports === "object" && Imports && type
 const PERMS = [["manage", "จัดการร้านชุด ตู้เสื้อผ้า ร้านตัดผม"]];
 const can = (player, perm) => { const h = host(); try { return !!(h && h.can(player, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
-const adminToast = (player, text, ok = true) => { try { host() && host().notify(player, text, ok); } catch { /* ไม่เป็นไร */ } };
+const adminToast = (player, text, ok = true) => { try { host() && host().notify(player, text, ok, RES); } catch { /* ไม่เป็นไร */ } };
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 function toast(player, text, ok = true) { send(player, "pkclo:toast", { msg: text, ok }); }
 function say(player, text, ok = true) { try { Chat.sendToPlayer(player, text, { author: "👗 ร้านชุด", color: ok ? 0xe0b04fff : 0xe06b6bff }); } catch { toast(player, text, ok); } }

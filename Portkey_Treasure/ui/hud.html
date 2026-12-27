@@ -29,6 +29,8 @@
   .veil.bite { opacity: 1; transition: none; background: radial-gradient(ellipse at center, transparent 35%, rgba(150,10,10,.75)); }
   .got { position: fixed; left: 50%; top: 27vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: .6vh; animation: open .35s ease-out; }
   @keyframes open { from { opacity: 0; } to { opacity: 1; } }
+  /* v1.7.0 แจ้งเตือนกลางแสดงแทน · กด H ซ่อนทุกอย่างยกเว้นม่านพิษ */
+  body.ext #clue, body.ext #carry, body.ext #poison, body.hh > :not(#veil) { display: none !important; }
 </style>
 </head>
 <body>
@@ -117,6 +119,7 @@
     X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1;
   }
   const H = {
+    "pk:ext"(d) { document.body.classList.toggle("ext", !!d.on); }, "pk:hud"(d) { document.body.classList.toggle("hh", !!d.hide); },
     "tr:state"(d) {
       house(d.house); hunt = d.hunt; if (!hunt) close = false;
       if (hunt) $("text").textContent = hunt.clue || "";

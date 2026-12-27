@@ -97,7 +97,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.4\.2 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.5\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
@@ -228,7 +228,7 @@ test("/checkmount: แสดงเวอร์ชัน ไอเทม เข�
   w.bagApi.items[1].mount_graphorn = 1;
   w.fire("chatCommand", p, "/checkmount", "checkmount");
   eq(p.chat, [
-    "[mounts] Portkey_Mounts v1.4.2 · Bag OK · admin page OK",
+    "[mounts] Portkey_Mounts v1.5.0 · Bag OK · admin page OK",
     "[mounts] Mount items in bag: mount_graphorn · game mounts given: none",
     "[mounts] Mounts in game inventory: none",
     "[mounts] Broom items from other resources in bag: none",

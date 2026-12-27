@@ -12,7 +12,7 @@ function makeWorld(dataDir, opts = {}) {
   const handlers = {}, clientHandlers = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [];
   const players = [];
   const ctx = {
-    require, process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error,
+    require, __dirname: path.join(__dirname, "..", "server"), process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error,
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
     setInterval: (fn) => { intervals.push(fn); return intervals.length; },
     clearInterval: () => {},
@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.1.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.2.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.1.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.2.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -544,7 +544,7 @@ test("food at 0 takes 2% max HP every 10s and stops health recovery", () => {
   seconds(w, 10);
   assert.ok(p.has("setHealth", 980), JSON.stringify(p.calls));
   assert.ok(p.has("recovery", false));
-  assert.ok(p.chat.some((c) => c.includes("starving")), "warned in chat");
+  assert.ok(!p.chat.some((c) => /starving|thirsty/.test(c)), "v3.2.0 no hunger/thirst message");
   assert.strictEqual(p.last("sxhud:state").starve, "food");
   seconds(w, 10);
   assert.ok(p.has("setHealth", 960));
@@ -651,10 +651,6 @@ test("v2.7.0 chat off: no [HUD] hunger / faint / EXP messages, still faints; /ch
   assert.ok(!p.chat.some((c) => /thirsty|collapsed|EXP/.test(c)), p.chat.join("|"));
   w.command(p, "checkhud");
   assert.ok(p.chat.some((c) => c.includes("chat messages OFF")));
-  const w2 = starveWorld(tmp(), { food: 50, water: 0 });
-  const q = w2.addPlayer(bodyPlayer(1, "acc1", "Cho", { health: 1000 }));
-  seconds(w2, 10);
-  assert.ok(q.chat.some((c) => c.includes("thirsty")), "on = message shown");
 });
 
 test("no hospital set: wakes where they fell and logs it", () => {
@@ -1121,6 +1117,35 @@ test("v3.1.0 previewSound reaches only the admin who pressed, unknown set refuse
   assert.deepStrictEqual(p.last("sxhud:sound"), { set: "male-soft" });
   assert.ok(!q.last("sxhud:sound"));
   assert.strictEqual(w.api().previewSound(p, "nope"), false);
+});
+
+test("v3.2.0 dark mode: /ondark /offdark kept per character, admin menu told", () => {
+  const dir = tmp(), told = []; const apis = { "sixski-admin": { darkChanged: (p, on) => told.push(on), can: () => true, registerPage: () => true, unregisterPage() {} } };
+  const w = makeWorld(dir, { apis }), p = w.addPlayer(makePlayer(1, "acc1", "Ron"));
+  assert.strictEqual(w.api().darkChosen(p), false);
+  w.command(p, "ondark"); assert.deepStrictEqual(p.last("sxhud:dark"), { on: true }); assert.strictEqual(p.last("sxhud:note").text, "เปิดโหมดมืดแล้ว");
+  w.stop(); const w2 = makeWorld(dir, { apis }), q = w2.addPlayer(makePlayer(55, "acc1", "Ron")), z = w2.addPlayer(makePlayer(1, "acc2", "Luna"));
+  assert.deepStrictEqual([w2.api().getDark(q), w2.api().getDark(z)], [true, false], "bound to the character, not the player id");
+  w2.client("sxhud:hello", q); assert.deepStrictEqual(q.last("sxhud:dark"), { on: true });
+  w2.command(q, "offdark"); assert.strictEqual(w2.api().getDark(q), false); assert.strictEqual(w2.api().darkChosen(q), true);
+  assert.deepStrictEqual(told, [true, false]);
+});
+test("v3.2.0 notifications: unknown text listed once, rate limited, saved override sent to everyone, bad input ignored", () => {
+  const dir = tmp(), pages = []; const apis = { "sixski-admin": { can: () => true, registerPage: (d) => { pages.push(d); return true; }, refreshPage() {}, unregisterPage() {} } };
+  const w = makeWorld(dir, { apis }), p = w.addPlayer(makePlayer(1, "acc1", "Ron")), q = w.addPlayer(makePlayer(2, "acc2", "Luna"));
+  w.client("sxhud:hello", p); w.client("sxhud:hello", q);
+  const pg = pages[0], news = () => pg.state(p).list.filter((n) => n.fresh);
+  for (let i = 0; i < 3; i++) w.client("sxhud:noteSeen", p, { res: "Portkey_Shop", text: `ร้านเปิดอีก ${i} นาที` });
+  assert.strictEqual(news().length, 1, "numbers do not make new entries");
+  w.client("sxhud:noteSeen", p, { res: "hacker", text: "x" }); w.client("sxhud:noteSeen", p, null); assert.strictEqual(news().length, 1);
+  for (let i = 0; i < 60; i++) w.client("sxhud:noteSeen", p, { res: "Portkey_Shop", text: "ข้อความ" + String.fromCharCode(0x0e01 + i % 40) + "ใหม่" });
+  assert.ok(news().length <= 12, "rate limit " + news().length);
+  assert.ok(String(pg.act(p, "save", { id: "steal", v: { st: 0, col: "bad", text: "โดนขโมย {ของ}", sec: 999, on: true } })).includes("บันทึก"));
+  assert.strictEqual(q.last("sxhud:notes").over.steal.text, "โดนขโมย {ของ}"); assert.ok(q.last("sxhud:notes").over.steal.sec <= 20);
+  assert.strictEqual(pg.act(p, "toggle", { fx: true, id: "announce", on: false }).error, "อันนี้ปิดไม่ได้");
+  pg.act(p, "toggle", { fx: true, id: "mic", on: false }); assert.strictEqual(q.last("sxhud:notes").fx.mic, false);
+  apis["sixski-admin"].can = () => false; assert.ok(pg.act(p, "save", { id: "steal", v: {} }).error);
+  w.stop(); const w2 = makeWorld(dir, { apis }), r = w2.addPlayer(makePlayer(1, "acc1", "Ron")); w2.client("sxhud:hello", r); assert.strictEqual(r.last("sxhud:notes").over.steal.st, 0);
 });
 
 for (const [name, fn] of tests) {

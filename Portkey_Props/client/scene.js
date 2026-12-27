@@ -19,7 +19,10 @@ const FOV = 75;
 
 let sc = null;
 function sparse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
-function snotify(t) { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const snoteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const snote = (d) => { if (!snoteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: SRES, quiet: true, ...d })); return true; } catch { return false; } };
+function snotify(t, ok) { if (snote({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* ไม่เป็นไร */ } }
 const sclamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const swrap = (d) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d; };
 const sr2 = (v) => Math.round(v * 100) / 100;

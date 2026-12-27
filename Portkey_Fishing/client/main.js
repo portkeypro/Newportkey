@@ -26,10 +26,23 @@
   let spots = [], near = null, phase = "idle", otherUi = false, otherUiAt = 0, animTimer = null, fighting = false;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const tell = (ev, d) => { if (!note({ ev, d })) emit(ev, d); };
   function emit(ev, d) {
     if (view !== null && ready) { try { Web.emit(view, ev, d); } catch { /* ไม่เป็นไร */ } }
     else { queue.push([ev, d]); if (queue.length > 30) queue.shift(); }
   }
+  // เรื่องที่หน้าของระบบนี้ต้องรู้ด้วย (เสียง / แถบเวลา): ส่งทั้งสองที่ แล้วซ่อนภาพเดิม
+  let extOn = null;
+  const both = (ev, d) => { const c = note({ ev, d }); if (c !== extOn) { extOn = c; emit("pk:ext", { on: c }); } emit(ev, d); };
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
   function ensureView() {
     if (view !== null) return;
     let id = null;
@@ -53,7 +66,7 @@
     let best = null;
     if (at) for (const s of spots) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
     const n = best ? best.s.id : null;
-    if (n !== near) { near = n; if (!best) closePick(true); emit("fish:near", { near: !!best, name: best ? best.s.name : "", fade: hintFade }); }
+    if (n !== near) { near = n; if (!best) closePick(true); tell("fish:near", { near: !!best, name: best ? best.s.name : "", fade: hintFade }); }
     let bs = null;
     if (at) for (const s of shops) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!bs || d < bs.d)) bs = { s, d }; }
     const ns = bs ? bs.s.id : null;
@@ -172,7 +185,7 @@
       try { Key.bind(k, "down", f); mKeys.push([k, f]); } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e && e.message ? e.message : e); }
     }
   }
-  function focus(on) { if (view === null) return; try { Web.focusView(view, !!on); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
+  function focus(on) { if (view === null) return; if (hudHid) { try { if (on) Web.showView(view); else Web.hideView(view); } catch { /* เกมรุ่นเก่า */ } } try { Web.focusView(view, !!on); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
   function stopClip() { if (animTimer) { clearTimeout(animTimer); animTimer = null; } try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   function startFight(d) {
     ensureView();
@@ -204,11 +217,12 @@
       if (phase === "wait") waitStart(d.anims, d.swapMs);
       if (phase === "fight") waitStop(false); // ท่า Accio ดึงปลาเล่นแทน
       if (phase === "idle") { waitStop(true); lockOff(); }
-      emit("fish:phase", d);
+      both("fish:phase", d);
     });
     on("pkfish:baits", (raw) => {
       const d = parse(raw) || {};
       if (!canFish() || phase !== "idle" || picking) return;
+      if (!(d.list || []).some((b) => b && Number(b.owned) > 0) && note({ text: "ไม่มีเหยื่อในกระเป๋า ไปซื้อที่ร้านขายเหยื่อก่อนนะ", ok: false })) return;
       picking = true;
       emit("fish:pick", d);
       focus(true); // ให้หน้าจอรับล้อเมาส์ + คลิก (กล้องหยุดหมุนชั่วคราว)
@@ -219,8 +233,8 @@
     on("pkfish:shopClose", () => closeShop(true));
     on("pkfish:leap", (raw) => emit("fish:leap", parse(raw) || {}));
     on("pkfish:revelio", (raw) => emit("fish:revelio", parse(raw) || {}));
-    on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("fish:toast", d); });
-    on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); emit("fish:caught", d); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim, d.animMs); });
+    on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) tell("fish:toast", d); });
+    on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); both("fish:caught", { ...d, image: d.image || "" }); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim, d.animMs); });
     on("pkfish:hand", (raw) => { const d = parse(raw) || {}; if (uiBusy() || fighting) return; playSeq([[d.in, false, d.inMs], [d.hold, true, d.holdMs], [d.out, false, d.outMs]]); });
     on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { for (const [k, f] of mKeys) { try { Key.unbind(k, "down", f); } catch { /* ไม่เป็นไร */ } } mKeys = []; closePick(false); endFight(); waitStop(true); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }

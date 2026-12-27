@@ -52,3 +52,20 @@ main { flex: 1; min-height: 0; padding: 16px 16px 10px; scrollbar-color: var(--g
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #bar { flex-wrap: wrap; } #bar .inf { flex-basis: 100%; } #bar .go { flex: 1; min-width: 0; }
 }
+
+/* โหมดมืด (/ondark ใน sixski-hud) */
+.dark body { --card: #212014; --ink: #ece2d2; --gold: #b98f4e; --brown: #15150c; --brown-2: #212014; --edge: #37351d; --text: #f0e6d4; --muted: #b9a995; }
+.dark .shopwin { background: linear-gradient(135deg,rgba(255,226,180,.03),transparent),#15150c; }
+.dark header h1 { color: #ecd09a; }
+.dark .it { background: #212014; border-color: #37351d; box-shadow: none; }
+.dark .it:hover { background: #2a2918; }
+.dark .it .pr { color: #dcb87c; }
+.dark .it[aria-pressed=true] { background: #2f2b18; border-color: #d1aa6c; box-shadow: 0 0 0 1px #d1aa6c; }
+.dark .tabs button { color: #d8cab4; border-color: #37351d; }
+.dark .tabs button.on,.dark .btn:not(.alt) { background: linear-gradient(135deg,#dcb87c,#c79c5b 60%,#b2874a); color: #1a190e; border-color: #b2874a; }
+.dark .btn.alt { background: #2a2918; border-color: #37351d; }
+.dark #bar { background: #0d0d08; border: 1px solid #37351d; }
+.dark #bar .inf { color: #cdbfa9; }
+.dark #bar input { background: #0d0d08; border-color: #5b5941; color: #f0e6d4; }
+.dark #bar .go:disabled { background: #2a2918; border-color: #37351d; color: #b9a995; }
+.it b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-wrap: balance; }

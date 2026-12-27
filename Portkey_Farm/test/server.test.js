@@ -20,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.5\.4 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.6\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -174,7 +174,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.5\.4/.test(txt), txt);
+  yes(/ฟาร์ม v3\.6\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
@@ -348,9 +348,9 @@ t("v3.4.0 ต้นโปร่งในกระถางตอนเลือ�
   call(w, p, "pkfarm:pickPrev", {});
   eq(w.farm.run(`pickGhosts.has(${p.id})`), false);
 });
-t("v3.4.0 หน้าต่างปลูก: ไฟล์ครบ (กรอบ ป้าย ปุ่ม ลูกศร) + สคริปต์ไม่มี syntax error", () => {
+t("v3.6.0 หน้าต่างปลูก: ไฟล์ครบ (ลายกระดาษ ภาพประกอบ) + สคริปต์ไม่มี syntax error", () => {
   const fs = require("fs"), path = require("path"), ui = path.join(__dirname, "..", "ui");
-  for (const f of ["frame.webp", "button.webp", "tag-seed.webp", "tag-fert.webp", "tag-detail.webp", "arrow-left.webp", "arrow-right.webp"]) yes(fs.existsSync(path.join(ui, "img", "picker", f)), f);
+  for (const f of ["emb.webp", "art-left.webp", "art-right.webp", "art-trowel.webp"]) yes(fs.existsSync(path.join(ui, "img", "picker", f)), f);
   const css = fs.readFileSync(path.join(ui, "picker.css"), "utf8");
   for (const m of css.matchAll(/url\("(img\/[^"]+)"\)/g)) yes(fs.existsSync(path.join(ui, m[1])), m[1]);
   new Function(fs.readFileSync(path.join(ui, "picker.js"), "utf8"));

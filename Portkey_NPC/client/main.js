@@ -6,7 +6,10 @@
 
 const RES = "Portkey_NPC";
 function parse(p) { if (typeof p !== "string") return p || {}; try { return JSON.parse(p); } catch { return {}; } }
-function notify(text) { try { Game.notify(String(text)); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(String(text)); } catch { /* HUD ยังไม่พร้อม */ } }
 const safe = (fn, d) => { try { return fn(); } catch { return d; } };
 const W = () => (typeof World !== "undefined" && World && typeof World.setAmbientPopulation === "function" ? World : null);
 const AREA_TH = { hogwarts: "ปราสาทฮอกวอตส์", hogsmeade: "ฮอกส์มี้ด", overland: "นอกเมือง" };

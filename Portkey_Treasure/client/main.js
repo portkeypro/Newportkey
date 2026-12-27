@@ -42,11 +42,21 @@
     try { Web.on(id, "tr:ready", () => flush(id)); } catch (e) { warn("Web.on", e); }
     setTimeout(() => flush(id), 2000); // สำรอง: สัญญาณ ready มาไม่ถึง
   }
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const tell = (ev, d) => { if (!note({ ev, d })) emit(ev, d); };
   function emit(ev, d) {
     ensureView();
     if (view !== null && ready) { try { Web.emit(view, ev, d); } catch { /* ไม่เป็นไร */ } }
     else { queue.push([ev, d]); if (queue.length > 30) queue.shift(); }
   }
+
+  // เรื่องที่หน้าของระบบนี้ต้องรู้ด้วย (เสียงนาฬิกา / ม่านพิษ): ส่งทั้งสองที่ แล้วซ่อนภาพเดิม
+  let extOn = null;
+  const both = (ev, d) => { const c = note({ ev, d }); if (c !== extOn) { extOn = c; emit("pk:ext", { on: c }); } emit(ev, d); };
+  // กด H = ซ่อนของบนจอ ยกเว้นม่านพิษ
+  on("portkey:hudHide", (raw) => emit("pk:hud", { hide: raw === true || raw === "true" }));
 
   // ---------------- สถานะ ----------------
   let hunt = null, carry = null, nav = null, drops = [], pickCm = 250, watchUntil = 0;
@@ -236,7 +246,7 @@
     if (!w.way.length && !w.n) { let sum = 0, a = w.tail; for (const q of pts) { sum += flat(a, q); a = q; } w.skip = Math.min(w.skip, sum * 0.4); }
     w.way.push(...pts); if (pts.length) w.tail = pts[pts.length - 1];
     if (R.end !== "more" || !pts.length) w.end = true;
-    if (R.end === "stuck" && !trail.demo && !trail.told) { trail.told = true; emit("tr:toast", { msg: "มีสิ่งกีดขวาง ลองหาทางเข้าอื่น", kind: "warn" }); }
+    if (R.end === "stuck" && !trail.demo && !trail.told) { trail.told = true; tell("tr:toast", { msg: "มีสิ่งกีดขวาง ลองหาทางเข้าอื่น", kind: "warn" }); }
   }
   /** เริ่มเดินใหม่จากเท้าผู้เล่น · รอยชุดเก่าค่อย ๆ จาง */
   function walkStart(nav, at, t) {
@@ -361,7 +371,7 @@
     for (const M of mounts()) {
       let off = false; try { off = M.dismount(true) !== false; } catch { off = false; }
       if (!off) { try { M.dismount(); } catch { /* ไม่เป็นไร */ } }
-      emit("tr:toast", { msg: "หิ้วห่อสมบัติอยู่ ขี่พาหนะไม่ได้", kind: "bad" });
+      tell("tr:toast", { msg: "หิ้วห่อสมบัติอยู่ ขี่พาหนะไม่ได้", kind: "bad" });
     }
   }
 
@@ -375,14 +385,14 @@
     if (!hunt) maze = null;
     lockKey(!!hunt);
     if (!hunt || hunt.phase !== "hunt") { trailStop(); clipStop(); }
-    emit("tr:state", { hunt, carry, house: d.house || "" });
+    both("tr:state", { hunt, carry, house: d.house || "" });
   });
-  on("pktr:nav", (raw) => { nav = parse(raw); emit("tr:nav", { mode: nav.mode, far: nav.far || "", close: !!nav.close }); });
+  on("pktr:nav", (raw) => { nav = parse(raw); both("tr:nav", { mode: nav.mode, far: nav.far || "", close: !!nav.close }); });
   on("pktr:compass", (raw) => {
     const d = parse(raw), ms = Number(d.ms) || 0;
-    if (ms <= 0) { trailStop(); clipStop(); emit("tr:compass", { ms: 0 }); return; }
+    if (ms <= 0) { trailStop(); clipStop(); both("tr:compass", { ms: 0 }); return; }
     trail = newTrail(ms, { color: d.c, goal: d.goal && [d.goal.x, d.goal.y].every(Number.isFinite) ? { x: d.goal.x, y: d.goal.y, z: Number(d.goal.z) || 0 } : null });
-    emit("tr:compass", { ms });
+    both("tr:compass", { ms });
     if (d.book) clipStart(ms);
   });
   on("pktr:clock", (raw) => { clearTimeout(clockDemo); emit("tr:clock", parse(raw)); });
@@ -393,11 +403,11 @@
     toServer("pktr:ground", { z });
   });
   on("pktr:drops", (raw) => { const d = parse(raw); drops = Array.isArray(d.list) ? d.list : []; pickCm = Number(d.r) || 250; });
-  on("pktr:notify", (raw) => emit("tr:toast", parse(raw)));
-  on("pktr:got", (raw) => emit("tr:got", parse(raw)));
+  on("pktr:notify", (raw) => tell("tr:toast", parse(raw)));
+  on("pktr:got", (raw) => tell("tr:got", parse(raw)));
   on("pktr:sound", (raw) => emit("tr:sound", parse(raw)));
   on("pktr:bite", () => emit("tr:bite", {}));
-  on("pktr:poison", (raw) => emit("tr:poison", parse(raw)));
+  on("pktr:poison", (raw) => both("tr:poison", parse(raw)));
   on("pktr:watch", (raw) => {
     const W = parse(raw);
     watchUntil = Date.now() + (Number(W.ms) || 0);

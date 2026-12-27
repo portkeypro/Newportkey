@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -69,7 +69,7 @@ function can(player, perm) {
   try { return !!(h.can(player, `${RES}.${perm}`) || (OLD_PERM[perm] && h.can(player, `${BAG}.${OLD_PERM[perm]}`))); } catch { return false; }
 }
 const log = (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
-const toast = (p, text, ok = true) => { try { host() && host().notify(p, text, ok); } catch { /* ไม่เป็นไร */ } };
+const toast = (p, text, ok = true) => { try { host() && host().notify(p, text, ok, RES); } catch { /* ไม่เป็นไร */ } };
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์ (data\Portkey_Shop)

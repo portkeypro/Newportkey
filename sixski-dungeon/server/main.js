@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -464,10 +464,12 @@ const POOF_SMALL = "/Game/VFX/Niagara/Basic/Dust/VFX_NS_Dust_Poof_Omni_Generic.V
 const isGamePath = (x) => /^\/Game\/[A-Za-z0-9_/.\-]+$/.test(String(x || ""));
 const ground = new Map(); // dropId -> { id, item, n, owner, ownerName, x, y, z, areaId, born, until, ownerUntil, keys: [] }
 let dropSeq = 0, warnedObj = false;
+// รูปไอเทมเป็นที่อยู่เต็ม (หน้าจอแจ้งเตือนอยู่คนละ resource กับกระเป๋า)
+const bagImg = (p) => (!p ? "" : /^(https?:|data:|fw:)/.test(p) ? p : `fw://resources/Portkey_Bag/ui/${String(p).replace(/^\/+/, "")}`);
 function itemInfo(id) {
   if (id === MONEY) { const B = bag(); return { icon: "💰", label: B && B.currency ? B.currency() : "ซิกเกิ้ล" }; }
   const B = bag(); const it = B && typeof B.items === "function" ? B.items().find((x) => x.id === id) : null;
-  return it ? { icon: it.icon || "🎁", label: it.label || id } : { icon: "🎁", label: id };
+  return it ? { icon: it.icon || "🎁", label: it.label || id, image: it.image || "" } : { icon: "🎁", label: id };
 }
 function modelOf(item) {
   const m = settings.dropModels && settings.dropModels[item];
@@ -562,7 +564,7 @@ function pick(p) {
   const it = itemInfo(x.item);
   if (x.item !== MONEY) questEvent(p, "loot", { id: x.item, name: it.label, dungeon: x.dun, n: x.n });   // v1.6.0 ภารกิจ: เก็บไอเทมได้เอง (ของดรอปจากมอนสเตอร์)
   dbg(`pick ${nameOf(p)} <- ${x.item} x${x.n} (drop #${x.id})`);
-  send(p, "pkdun:picked", { icon: it.icon, label: it.label, n: x.n, money: x.item === MONEY });
+  send(p, "pkdun:picked", { icon: it.icon, label: it.label, n: x.n, money: x.item === MONEY, image: bagImg(it.image) });
 }
 // /duncheck ในแชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): ของดรอปใกล้ตัว + ติดอะไร
 function sayChat(p, t) { try { p.sendChat(`[DUN] ${t}`); } catch (e) { console.warn(`[${RES}] sendChat failed: ${e && e.message}`); } }

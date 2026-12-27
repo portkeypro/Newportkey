@@ -10,7 +10,10 @@
   const UI = `fw://resources/${RES}/ui/gizmo.html`;
   const PREFIX = `${RES}:gz:`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
-  const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, quiet: true, ...d })); return true; } catch { return false; } };
+  const notify = (t, ok) => { if (note({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const wrapDeg = (d) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d; };
   const R2 = Math.PI / 180;

@@ -19,6 +19,10 @@
   let anims = {}, stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null, hold = null, leaveAfter = false, animGen = 0;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const tell = (ev, d) => { if (!note({ ev, d })) emit(ev, d); };
   function emit(ev, d) {
     if (view !== null && ready) { try { Web.emit(view, ev, d); } catch { /* ไม่เป็นไร */ } }
     else { queue.push([ev, d]); if (queue.length > 30) queue.shift(); }
@@ -40,6 +44,12 @@
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
     setTimeout(() => { if (view === id && !ready) flush(id); }, 2000);
   }
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
   function focus(v) { if (view === null) return; try { Web.focusView(view, !!v); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); } }
   // v1.5.1 force = เดินออกห่างโต๊ะ/หยุด resource: ตัดท่าทันที · ปิดหน้าต่างเอง: ท่าใส่วัตถุดิบเล่นต่อจนจบแล้วค่อยออกจากโต๊ะ
   function close(tellServer, force) {
@@ -191,7 +201,7 @@
     });
     on("pkpot:close", (raw) => { const d = parse(raw) || {}; if (d.brewed && isOpen) emit("pot:quiet", {}); close(false); });
     on("pkpot:tags", (raw) => { const d = parse(raw) || {}; tags = { list: Array.isArray(d.list) ? d.list : [], range: Number(d.range) || 1500, at: Date.now() }; drawTags(); });
-    on("pkpot:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) emit("pot:toast", d); });
+    on("pkpot:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) tell("pot:toast", d); });
     on("pkpot:anim", (raw) => playAnim(parse(raw) || {}));
     on("resourceStop", (name) => {
       if (name !== RES) return;

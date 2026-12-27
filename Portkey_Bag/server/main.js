@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.12.1";
+const VERSION = "2.13.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -36,8 +36,8 @@ const adapter = {
   session: (p) => (p ? { name: String(p.nickname || ""), accountId: String(p.accountId || p.nickname || ""), sid: sidOfP(p) } : null),
   can: (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } },
   log: (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } },
-  say: (p, text, ok = true) => { try { host() && host().notify(p, text, ok); } catch { /* ไม่เป็นไร */ } },
-  toast: (p, text, ok = true) => { try { host() && host().notify(p, text, ok); } catch { /* ไม่เป็นไร */ } },
+  say: (p, text, ok = true) => { try { host() && host().notify(p, text, ok, RES); } catch { /* ไม่เป็นไร */ } },
+  toast: (p, text, ok = true) => { try { host() && host().notify(p, text, ok, RES); } catch { /* ไม่เป็นไร */ } },
   online: () => allOnline().map((player) => ({ player, sid: sidOfP(player), name: String(player.nickname || "") })),
   warpNames: () => [],
   warpTo: () => "จุดวาร์ปของ Portkey_Admin ไม่มีแล้ว",
@@ -283,6 +283,10 @@ function hex(color, fallback = "#ffffff") {
 }
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 function msg(player, text, ok = true) { send(player, "pkbag:msg", { ok, msg: text }); }
+// v2.13.0 ป้ายแจ้งเตือนกลาง: ev = gain | gift | taken · text = ใช้เมื่อเซิร์ฟไม่มีแจ้งเตือนกลาง
+function noteTo(player, ev, d, text, ok = true) { send(player, "pkbag:note", { ev, d, text, ok }); }
+const itemNote = (id, qty) => ({ items: [{ label: catalog[id]?.label || id, qty, img: imgUrl(catalog[id]?.image) }] });
+const moneyNote = (name, qty) => ({ items: [{ label: name, qty, money: true }] });
 function chat(player, text, ok = true) { try { admin().say(player, text, ok); } catch { /* ไม่เป็นไร */ } }
 function posOf(player) {
   let loc = null, p = null;
@@ -753,11 +757,12 @@ function runCmd(player, itemId, key) {
         if (h) h.addMana(player, e.amount); else fxWarn("mana", `item ${itemId}: sixski-hud is not running, mana effect skipped`);
       } else if (e.type === "give") {
         addItem(a, e.itemId, e.qty);
-        chat(player, `ได้รับ ${catalog[e.itemId]?.label || e.itemId} x${e.qty}`, true);
+        noteTo(player, "gain", itemNote(e.itemId, e.qty), `ได้รับ ${catalog[e.itemId]?.label || e.itemId} x${e.qty}`);
       } else if (e.type === "money") {
         a.money = Math.max(0, a.money + e.amount);
         save("players");
-        chat(player, `${e.amount > 0 ? "ได้รับ" : "เสีย"} ${Math.abs(e.amount)} ${settings.currency} (คงเหลือ ${a.money})`, e.amount > 0);
+        if (e.amount > 0) noteTo(player, "gain", moneyNote(settings.currency, e.amount), `ได้รับ ${e.amount} ${settings.currency} (คงเหลือ ${a.money})`);
+        else chat(player, `เสีย ${Math.abs(e.amount)} ${settings.currency} (คงเหลือ ${a.money})`, false);
       } else if (e.type === "msg") {
         if (e.mode === "popup") send(player, "pkbag:popup", { text: e.text }); else chat(player, e.text, true);
       } else if (e.type === "warp") {
@@ -955,7 +960,7 @@ const extActions = {
     a[field] = Math.max(0, before + amount);
     save("players");
     log("money", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { amount, currency: name, before, after: a[field] });
-    chat(t.player, `${amount > 0 ? "ได้รับ" : "ถูกหัก"} ${Math.abs(amount)} ${name} (คงเหลือ ${a[field]})`, amount > 0);
+    noteTo(t.player, amount > 0 ? "gain" : "taken", amount > 0 ? moneyNote(name, amount) : { label: name, qty: before - a[field] }, `${amount > 0 ? "ได้รับ" : "ถูกหัก"} ${Math.abs(amount)} ${name} (คงเหลือ ${a[field]})`, amount > 0);
     if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", bagView(t.player));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${amount > 0 ? "ให้" : "หัก"} ${Math.abs(amount)} ${name} ${t.name}: ${before} → ${a[field]}`;
@@ -973,7 +978,8 @@ const extActions = {
     } else if (!takeItem(a, id, Math.min(before, -n)) || before === 0) return err("เป้าหมายไม่มีของพอ");
     const after = a.items[id] || 0;
     log("item", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: id, label: catalog[id].label, qty: after - before, before, after });
-    chat(t.player, `${after > before ? "ได้รับ" : "ถูกหัก"} ${catalog[id].label} x${Math.abs(after - before)}`, after > before);
+    if (after > before) noteTo(t.player, "gain", itemNote(id, after - before), `ได้รับ ${catalog[id].label} x${after - before}`);
+    else chat(t.player, `ถูกหัก ${catalog[id].label} x${before - after}`, false);
     if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", bagView(t.player));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${after > before ? "ให้" : "หัก"} ${catalog[id].label} x${Math.abs(after - before)} ${t.name}: ${before} → ${after}`;
@@ -1415,13 +1421,12 @@ onClient("pkbag:give", (player, p) => {
   const n = Math.max(1, Math.trunc(Number(p.qty) || 1));
   if ((a.items[p.itemId] || 0) < n) return msg(player, "จำนวนไม่พอ", false);
   const r = canAdd(b, p.itemId, n);
-  if (!r.ok) { msg(t.player, `มีคนจะให้ของคุณ แต่${r.msg}`, false); return msg(player, `ให้ไม่ได้: ${t.name} ${r.full === "weight" ? "กระเป๋าเต็ม" : r.msg}`, false); }
+  if (!r.ok) return msg(player, `ให้ไม่ได้: ${t.name} ${r.full === "weight" ? "กระเป๋าเต็ม" : r.msg}`, false);
   takeItem(a, p.itemId, n);
   addItem(b, p.itemId, n);
   const label = catalog[p.itemId]?.label || p.itemId;
   log("give", player, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: p.itemId, label, qty: n });
-  chat(player, `ให้ ${label} x${n} แก่ ${t.name}`);
-  chat(t.player, `ได้รับ ${label} x${n} จาก ${sessionOf(player)?.name || "ผู้เล่น"}`);
+  noteTo(t.player, "gift", itemNote(p.itemId, n), `มีคนให้ของคุณ: ${label} x${n}`);   // v2.13.0 ไม่บอกชื่อคนให้ · คนให้ไม่ต้องแจ้ง
   openBags.delete(player.id);
   send(player, "pkbag:close", {});
   refreshBag(t.player);
@@ -1460,9 +1465,7 @@ onClient("pkbag:giveMoney", (player, p) => {
   b[field] = (b[field] || 0) + n;
   save("players");
   log("giveMoney", player, { sid: t.sid, name: t.name, accountId: t.accountId }, { currency: name, amount: n });
-  chat(player, `ให้ ${n.toLocaleString()} ${name} แก่ ${t.name}`);
-  chat(t.player, `ได้รับ ${n.toLocaleString()} ${name} จาก ${sessionOf(player)?.name || "ผู้เล่น"}`);
-  msg(player, `ให้ ${n.toLocaleString()} ${name} แก่ ${t.name} แล้ว`);
+  noteTo(t.player, "gift", moneyNote(name, n), `มีคนให้เงินคุณ: ${n.toLocaleString()} ${name}`);
   refreshBag(player);
   refreshBag(t.player);
 });

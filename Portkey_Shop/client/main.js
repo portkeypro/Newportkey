@@ -15,7 +15,10 @@ function parse(p) {
   if (typeof p !== "string") return p;
   try { return JSON.parse(p); } catch { return null; }
 }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 Events.on("portkey:uiOpen", (open) => { if (!view) otherUi = !!open && open !== "false"; });
 Events.on("portkey:adminOpen", (open) => { otherUi = !!open && open !== "false"; });
 
@@ -30,6 +33,10 @@ function closeView(tellServer = true) {
   Events.emit("portkey:shopOpen", false);
   if (tellServer) Events.emitServer("pkshop:closed", {});
 }
+// โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
+let dark = false;
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (view) Web.emit(view.id, "pk:dark", { on: dark }); });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 function openView(data) {
   if (view) { view.data = data; Web.emit(view.id, "pk:data", data); return; }
   let id;
@@ -42,6 +49,7 @@ function openView(data) {
   Events.emit("portkey:shopOpen", true);   // Portkey_Bag ไม่เปิดกระเป๋าซ้อนหน้าร้าน
   Web.on(id, "pk:ready", () => {
     if (!view || view.id !== id) return;
+    Web.emit(id, "pk:dark", { on: dark });
     Web.emit(id, "pk:boot", { closeKey: "" });
     Web.emit(id, "pk:data", view.data);
   });
@@ -52,7 +60,7 @@ Events.on("pkshop:ui", (raw) => { const d = parse(raw); if (d && d.data) openVie
 Events.on("pkshop:close", () => closeView(false));
 Events.on("pkshop:msg", (raw) => {
   const d = parse(raw); if (!d) return;
-  if (view) Web.emit(view.id, "pk:msg", d); else notify(d.msg);
+  if (view) Web.emit(view.id, "pk:msg", d); else notify(d.msg, d.ok);
 });
 Events.on("pkshop:alert", (raw) => {
   const d = parse(raw); if (!d) return;
@@ -83,6 +91,12 @@ function ensureSignView() {
   signTimer = setInterval(signFrame, 33);
 }
 
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [signView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 // v1.4.0 ป้ายกดเปิดร้าน (กระดาษกลางล่างจอ): ส่งเฉพาะตอนเปลี่ยน
 let promptSent = null;
 function sendPrompt() {
@@ -152,7 +166,15 @@ function signFrame() {
 const buildBound = [];
 function buildUnbind() { for (const [k, h] of buildBound) { try { Key.unbind(k, "down", h); } catch { /* ไม่เป็นไร */ } } buildBound.length = 0; }
 let buildPanel = { on: false };
-function sendBuildPanel() { if (signView !== null && signReady) Web.emit(signView, "signs:build", buildPanel); }
+// v1.9.0 แผงซ้ายของแจ้งเตือนกลาง (ธีมเดียวกับเมนูแอดมิน) · ไม่มี = แผงเดิม
+const KEY_TH = (k) => { try { return String(Key.getLabel(k) || k).toUpperCase(); } catch { return String(k).toUpperCase(); } };
+function buildNote() {
+  const b = buildPanel, k = b.keys || {}, move = b.mode === "move";
+  return note({ ev: "panel", d: b.on ? { head: move ? "กำลังย้ายร้าน" : "กำลังสร้างร้าน", name: b.name, note: "เงา NPC อยู่ตรงหน้า เดินไปจุดที่ต้องการ",
+    rows: [[["W", "A", "S", "D"], "เดิน"], [[KEY_TH(k.rotL || "num4"), KEY_TH(k.rotR || "num6")], "หมุน NPC"], [[KEY_TH(k.add || "num0")], move ? "ย้ายมาตรงเงา" : "วางร้านตรงเงา"], [[KEY_TH(b.menuKey)], "ยกเลิก"]] } : { off: true } });
+}
+let panelShown = false;
+function sendBuildPanel() { if (buildPanel.on || panelShown) { panelShown = buildPanel.on; if (buildNote()) return; } if (signView !== null && signReady) Web.emit(signView, "signs:build", buildPanel); }
 Events.on("pkshop:build", (raw) => {
   const d = parse(raw) || {};
   buildUnbind();

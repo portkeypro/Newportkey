@@ -106,7 +106,7 @@ const H = 3600e3;
   const w2 = world({ root: w.root });
   ok("second start changes nothing", JSON.stringify(w2.menu.items) === JSON.stringify(saved.items));
 }
-{ // v1.17.1 หน้าเสริม inMenu:false (สนามแข่ง เป็นแท็บในหน้าพาหนะ) ไม่อยู่ในเมนูซ้าย · เอาออกถ้าเคยอยู่ · กลับมาได้
+{ // v1.18.0 หน้าเสริม inMenu:false (สนามแข่ง เป็นแท็บในหน้าพาหนะ) ไม่อยู่ในเมนูซ้าย · เอาออกถ้าเคยอยู่ · กลับมาได้
   const pg = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
   const items = [pg("self", "คำสั่งตัวเอง"), { id: "mg4", kind: "group", name: "กิจกรรม" }, pg("mounts", "พาหนะ"), { id: "mg5", kind: "group", name: "โลกในเกม" }, pg("broomrace", "สนามแข่ง")];
   const w = world({ files: { "menu.json": { layout: 2, items, shortcuts: {} } } });

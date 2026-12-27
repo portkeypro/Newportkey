@@ -1,72 +1,109 @@
-/* v3.4.0 หน้าต่างปลูก: รูปกรอบต้นฉบับขนาด 1024×1536 แล้วย่อ/ขยายทั้งแผ่นให้พอดีจอ (แอดมินตั้งขนาดและฝั่งได้) */
+/* หน้าต่างปลูกสมุนไพร (v3.6.0) แผ่นขนาด 690×1212 แล้วย่อ/ขยายทั้งแผ่นให้พอดีจอ (แอดมินตั้งขนาดและฝั่งได้) */
 @font-face { font-family: PKPridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+[hidden] { display: none !important; }
+:root { --tx: #33241d; --nm: #4a2a15; --mu: #72665e; --gd: #80591f; --ln: #d1aa6c; --ok: #2f6b45; --bad: #a3170f; --band: #4b3730; --grn: #35684a; --slot: #e9e5d9; --se: #d8cfbb; --sel: #a8957c; --x: #4b3730; }
+:root.dark { --tx: #ece2d2; --nm: #f0e2c6; --mu: #b9a995; --gd: #ecd09a; --ln: #5b5941; --ok: #9fd0a2; --bad: #f0907f; --grn: #2f5d42; --slot: #1f1d13; --se: #3d3927; --sel: #6b5a3f; --x: #d1aa6c; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; }
-#w { position: fixed; top: 0; width: 1024px; height: 1536px; background: url("img/picker/frame.webp") 0 0 / 1024px 1536px no-repeat;
-  font-family: PKPridi, "Leelawadee UI", Tahoma, serif; color: #3a2412; }
-#w.right { right: 8px; transform-origin: top right; }
-#w.left { left: 8px; transform-origin: top left; }
+#w { position: fixed; top: 0; width: 690px; height: 1212px; overflow: hidden; border-radius: 7px; font-family: PKPridi, "Leelawadee UI", Tahoma, serif; color: var(--tx);
+  background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(96,73,64,.05)), url("img/picker/emb.webp") 0 0 / 370px, #f2f0e7; background-blend-mode: normal, multiply;
+  box-shadow: 2px 2px 0 #cdbfa8, 4px 4px 0 #b8aa95, 9px 12px 18px rgba(0,0,0,.3), 24px 34px 60px rgba(0,0,0,.35); }
+.dark #w { background: linear-gradient(135deg, rgba(255,226,180,.03), rgba(0,0,0,.05)), url("img/picker/emb.webp") 0 0 / 370px, #15150c; background-blend-mode: normal, multiply;
+  box-shadow: 2px 2px 0 #100f08, 4px 4px 0 #0c0c06, 9px 12px 18px rgba(0,0,0,.4), 24px 34px 60px rgba(0,0,0,.45); }
+#w.right { right: 24px; transform-origin: top right; }
+#w.left { left: 24px; transform-origin: top left; }
 #w.anim { animation: pin .18s ease-out; }
 @keyframes pin { from { opacity: 0; } to { opacity: 1; } }
-#in { position: absolute; left: 405px; top: 305px; width: 522px; display: flex; flex-direction: column; gap: 12px; }
-.tag { display: flex; align-items: center; align-self: flex-start; height: 50px; padding: 2px 0 0 78px; box-sizing: border-box; color: #f1dfc0;
-  font: 600 25px PKPridi, serif; text-shadow: 0 2px 2px rgba(0,0,0,.45); background: 0 0 / 100% 100% no-repeat; filter: drop-shadow(0 2px 2px rgba(60,30,10,.3)); }
-.tag.s { width: 275px; background-image: url("img/picker/tag-seed.webp"); }
-.tag.f { width: 235px; background-image: url("img/picker/tag-fert.webp"); }
-.tag.d { width: 278px; background-image: url("img/picker/tag-detail.webp"); }
-.pg { position: relative; }
-.ar { position: absolute; top: 50%; width: 54px; height: 60px; margin-top: -34px; border: none; padding: 0; background: transparent 0 0 / 100% 100% no-repeat;
-  cursor: pointer; filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); z-index: 3; }
-.ar:hover { filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)) brightness(1.15); }
-.ar.l { left: -50px; background-image: url("img/picker/arrow-left.webp"); }
-.ar.r { right: -50px; background-image: url("img/picker/arrow-right.webp"); }
-.ar[disabled] { opacity: .35; cursor: default; }
-.dots { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
-.dots i { width: 10px; height: 10px; border-radius: 50%; background: rgba(110,79,48,.3); }
-.dots i.on { background: #6b4527; }
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
-.cell { position: relative; aspect-ratio: 1 / 1; border-radius: 10px; background: url("/Portkey_Bag/ui/skin/skin/dark/slot.png") 0 0 / 100% 100% no-repeat;
-  display: grid; place-items: center; cursor: pointer; }
-.cell:hover { filter: brightness(1.12); }
-.cell img { width: 100px; height: 100px; object-fit: contain; pointer-events: none; }
-.cell .ic { font-size: 54px; pointer-events: none; }
-.cell .n { position: absolute; right: 8px; bottom: 6px; min-width: 26px; padding: 1px 7px; border-radius: 12px; background: rgba(0,0,0,.55); color: #f7e6c4; font-size: 17px; text-align: center; }
-.cell.on { box-shadow: 0 0 0 3px #f5c451, 0 0 16px 5px rgba(255,190,60,.7); }
-.cell.off { cursor: not-allowed; }
-.cell.off:hover { filter: none; }
-.cell.off img, .cell.off .ic, .cell.off .n { filter: grayscale(1) brightness(.45); }
-.cell.off::before { content: ""; position: absolute; inset: 0; border-radius: 10px; background: rgba(0,0,0,.35); }
-.why { position: absolute; left: 4px; right: 4px; bottom: 30px; z-index: 2; text-align: center; font-size: 14px; color: #f3d58e; background: rgba(20,10,5,.8); border-radius: 6px; padding: 2px 0; }
-.empty { padding: 14px 6px; text-align: center; font-size: 19px; color: #6e4f30; }
-.det { position: relative; padding: 6px 22px 4px 4px; }
-.top { display: flex; gap: 14px; align-items: center; }
-.picw { flex: none; width: 150px; height: 190px; display: grid; place-items: center; overflow: hidden; }   /* v3.5.1 รูปต้นใหญ่ขึ้น */
-.pic { width: 150px; height: 190px; object-fit: contain; transform: scale(1.2); filter: drop-shadow(0 4px 6px rgba(60,30,10,.35)); }
+#w::before { content: ""; position: absolute; inset: 12px; border: 2px solid #b98f4e; border-radius: 4px; pointer-events: none; }
+:is(button, .cell):focus-visible { outline: 3px solid #d1aa6c; outline-offset: 3px; }
+
+/* หัวข้อใหญ่ + ปุ่มปิด */
+#ttl { position: absolute; left: 56px; top: 30px; width: 570px; height: 71px; box-sizing: border-box; padding: 0 0 4px; display: grid; place-items: center; font: 600 43px/1.3 PKPridi, serif; color: #fff;
+  isolation: isolate; pointer-events: none; filter: drop-shadow(2px 8px 0 rgba(90,70,50,.13)); }
+#ttl::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--band); clip-path: polygon(0 0, 100% 0, calc(100% - 36px) 50%, 100% 100%, 0 100%, 36px 50%); }
+#x { position: absolute; left: 642px; top: 20px; width: 30px; height: 30px; border: 0; border-radius: 7px; background: none; color: var(--x); cursor: pointer; }
+#x::before, #x::after { content: ""; position: absolute; left: 5px; top: 13px; width: 20px; height: 4px; border-radius: 2px; background: currentColor; transform: rotate(45deg); }
+#x::after { transform: rotate(-45deg); }
+#x:hover { background: #8e2424; color: #fff; }
+
+/* หัวข้อย่อย */
+#in { position: absolute; left: 0; top: 0; width: 690px; z-index: 4; }
+.tag { position: absolute; left: 226px; width: 239px; height: 36px; box-sizing: border-box; padding: 0 0 2px; display: flex; align-items: center; justify-content: center; font: 600 24px PKPridi, serif; color: #fff; background: var(--grn);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 25%, 100% 50%, calc(100% - 6px) 75%, 100% 100%, 0 100%, 6px 75%, 0 50%, 6px 25%); }
+.tag.d { top: 117px; }
+.tag.s { top: 503px; }
+.tag.f { top: 805px; }
+
+/* รายละเอียด */
+.det { position: absolute; left: 57px; top: 162px; width: 570px; height: 328px; box-sizing: border-box; padding: 0 30px 0 16px; border: 2px solid var(--ln); border-radius: 19px; }
+.empty { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.5; color: var(--mu); }
+.empty b { display: block; font-weight: 600; white-space: nowrap; text-align: center; color: var(--nm); }
+.det .empty { inset: 0; font-size: 19px; }
+.det .empty b { font-size: 27px; }
+.top { display: flex; gap: 18px; height: 236px; align-items: center; }
+.picw { flex: none; width: 146px; height: 206px; display: grid; place-items: center; }
+.pic { width: 146px; height: 206px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(60,30,10,.35)); }
 .tr { flex: 1; min-width: 0; }
-.pn { font-size: 30px; margin-bottom: 6px; }
-.sz { font-size: 16px; vertical-align: middle; padding: 2px 10px; border-radius: 10px; background: #6b4527; color: #f7e6c4; margin-left: 6px; }
-.rw { display: flex; align-items: baseline; gap: 8px; font-size: 19px; line-height: 1.5; }
-.rw span { color: #6e4f30; white-space: nowrap; }
-.rw i { flex: 1; border-bottom: 2px dotted rgba(110,79,48,.45); transform: translateY(-6px); }
-.rw b { font-size: 20px; white-space: nowrap; }
-.fxl { text-align: right; font-size: 17px; color: #1f7a3a; margin-top: -4px; }
-.fxl.plain { color: #8a6c4c; }
-.sh { display: flex; align-items: center; gap: 10px; margin: 8px 0 6px; font-size: 18px; color: #6e4f30; }
-.sh::before, .sh::after { content: ""; flex: 1; height: 2px; background: linear-gradient(90deg, transparent, rgba(110,79,48,.5), transparent); }
-.yl { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
-.yi { width: 64px; height: 60px; border-radius: 8px; background: url("/Portkey_Bag/ui/skin/skin/dark/slot.png") 0 0 / 100% 100% no-repeat; display: grid; place-items: center; }
-.yi img { width: 52px; height: 52px; object-fit: contain; }
-.yi .ic { font-size: 30px; }
-.yw { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.yp { font: 600 15px Pridi, serif; color: #7a4a1c; }   /* v3.5.0 % โอกาสออก */
-#go { position: absolute; isolation: isolate; left: 447px; top: 1247px; width: 446px; height: 148px; border: none; background: url("img/picker/button.webp") 0 0 / 100% 100% no-repeat;
-  cursor: pointer; font: 600 40px PKPridi, serif; color: #fbe9c6; padding: 0 0 6px 70px; text-shadow: 0 0 10px rgba(255,214,140,.55), 0 3px 3px rgba(20,40,10,.8); }
-#go:hover { filter: brightness(1.1); }
+.pn { display: flex; align-items: center; gap: 16px; margin: 0 0 9px; padding-bottom: 9px; border-bottom: 2px solid var(--ln); font-size: 29px; line-height: 1.35; color: var(--nm); white-space: nowrap; }
+.sz { padding: 1px 13px 2px; border-radius: 10px; background: #d1aa6c; color: #4a2c17; font-size: 17px; line-height: 1.35; }
+.rw { display: flex; align-items: baseline; gap: 7px; font-size: 19.5px; line-height: 1.6; color: var(--mu); }
+.rw span, .rw b { white-space: nowrap; font-weight: 600; }
+.rw i { flex: 1; border-bottom: 2px dashed var(--mu); opacity: .75; transform: translateY(-5px); }
+.fxl { margin-top: -1px; text-align: right; font-size: 16.5px; color: var(--ok); }
+.fxl.plain { color: var(--mu); }
+.yb { position: absolute; left: 16px; right: 16px; top: 236px; height: 86px; display: flex; align-items: center; justify-content: center; gap: 16px; border-top: 2px solid var(--ln); }
+.sh { font-size: 19.5px; color: var(--nm); white-space: nowrap; }
+.yl { display: flex; justify-content: center; align-items: flex-start; gap: 12px; }
+.yl.many { gap: 7px; }
+.yw { display: flex; flex-direction: column; align-items: center; }
+.yi { width: 50px; height: 50px; box-sizing: border-box; display: grid; place-items: center; border: 3px solid var(--se); border-radius: 12px; background: var(--slot); }
+.yi img { width: 40px; height: 40px; object-fit: contain; }
+.yi .ic { font-size: 27px; }
+.yp { font: 600 17px/1.35 PKPridi, serif; color: var(--mu); }
+
+/* ช่องเมล็ด / ปุ๋ย */
+.pg { position: absolute; left: 92px; width: 506px; }
+#seedPg { top: 549px; }
+#fertPg { top: 851px; }
+.pg .empty { left: 0; right: 0; top: 0; font-size: 18px; }
+.pg .empty b { font-size: 22px; }
+#seedPg .empty { height: 232px; }
+#fertPg .empty { height: 100px; }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 23px; }
+.cell { position: relative; aspect-ratio: 1 / 1; box-sizing: border-box; display: grid; place-items: center; border: 4px solid var(--se); border-radius: 19px; background: var(--slot); cursor: pointer; }
+.cell:hover { border-color: #c9b48c; }
+.cell img { width: 78px; height: 78px; margin-bottom: 5px; object-fit: contain; pointer-events: none; }
+.cell .ic { font-size: 54px; pointer-events: none; }
+.cell .n { position: absolute; right: 10px; bottom: 2px; font-size: 17px; text-align: center; color: var(--mu); }
+.cell.on { background: var(--sel); border-color: var(--se); }
+.cell.on .n { color: #fff; }
+.cell.nil { pointer-events: none; }
+.cell.off { cursor: not-allowed; }
+.cell.off:hover { border-color: var(--se); }
+.cell.off img, .cell.off .ic, .cell.off .n { filter: grayscale(1); opacity: .35; }
+.why { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 0 0 12px; border-radius: 12px; white-space: pre-line; text-align: center; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--bad);
+  background: color-mix(in srgb, var(--slot) 62%, transparent); text-shadow: 0 0 3px var(--slot), 0 0 3px var(--slot), 0 0 5px var(--slot); }
+.ar { position: absolute; top: 50%; width: 30px; height: 54px; margin-top: -34px; padding: 0; border: 2px solid var(--se); border-radius: 9px; background: var(--slot); color: var(--tx); cursor: pointer; z-index: 3; }
+.ar:hover { border-color: #d1aa6c; }
+.ar.l { left: -44px; }
+.ar.r { right: -44px; }
+.ar::before { content: ""; position: absolute; top: 18px; left: 10px; width: 11px; height: 11px; border: solid currentColor; border-width: 0 0 4px 4px; transform: rotate(45deg); }
+.ar.r::before { left: 3px; transform: rotate(225deg); }
+.ar[disabled] { opacity: .35; cursor: default; }
+.dots { position: absolute; left: 0; right: 0; top: 238px; display: flex; justify-content: center; gap: 8px; }
+.dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--se); }
+.dots i.on { background: #b98f4e; }
+#fertPg .dots { top: 112px; }
+
+/* ปุ่ม + ภาพประกอบ */
+#go { position: absolute; left: 172px; top: 1105px; width: 306px; height: 78px; padding: 0 0 5px; border: 0; border-radius: 20px; background: #4b3730; color: #fff; font: 600 41px PKPridi, serif; cursor: pointer; z-index: 4; }
+#go:hover { filter: brightness(1.18); }
 #go:active { transform: translateY(2px); }
-#x { position: absolute; left: 898px; top: 118px; width: 94px; height: 94px; border: none; border-radius: 50%; background: transparent; cursor: pointer; }
-#x:hover { background: rgba(255,230,180,.12); }
-#ttl { position: absolute; left: 400px; width: 520px; top: 160px; text-align: center; font: 600 64px PKPridi, serif; color: #f6dfb4; letter-spacing: 1px;
-  text-shadow: 0 0 12px rgba(255,214,150,.35), 0 3px 3px rgba(30,15,5,.85); pointer-events: none; }
-/* ป้ายเตือนกลางจอ: กระดาษแบบป้าย F · ตัวหนังสือแดง */
-#warn { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); background: url("img/parchment.webp") center / 100% 100% no-repeat;
-  padding: 18px 34px; filter: drop-shadow(0 8px 18px rgba(0,0,0,.55)); font: 600 22px PKPridi, serif; color: #a3201a; line-height: 1.45; text-align: center;
-  white-space: pre-line; z-index: 10; pointer-events: none; animation: pin .15s ease-out; }
+.dark #go { box-shadow: inset 0 0 0 2px #b98f4e; }
+#go.off0 { background: var(--sel); color: rgba(255,255,255,.8); }
+.art { position: absolute; pointer-events: none; z-index: 3; }
+#a3 { z-index: 5; }
+.dark .art { filter: brightness(.9); }
+
+/* คำเตือนล่างจอ (ใช้เมื่อไม่มีแจ้งเตือนกลาง) */
+#warn { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); padding: 14px 34px; background: url("img/parchment.webp") center / 100% 100% no-repeat; filter: drop-shadow(0 5px 10px rgba(0,0,0,.5));
+  font: 600 20px/1.45 PKPridi, serif; color: #a3170f; text-align: center; white-space: nowrap; pointer-events: none; animation: pin .15s ease-out; }

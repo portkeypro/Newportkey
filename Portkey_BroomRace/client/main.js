@@ -16,7 +16,10 @@
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label, e); return undefined; } };
   const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { warn(`listen ${name}`, e); } };
   const toServer = (ev, d) => { try { Events.emitServer(ev, d || {}); } catch (e) { warn(`emit ${ev}`, e); } };
-  const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const notify = (t, ok) => { if (note({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
   const hasRaces = () => typeof Races !== "undefined" && Races && typeof Races.start === "function";
   const keyLabel = () => { try { return Key.getLabel("f") || "F"; } catch { return "F"; } };
 
@@ -30,6 +33,15 @@
     Web.on(id, "br:ready", safe("ready", () => { if (hud !== id) return; hudReady = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
   }
 
+  // v1.3.0 นับถอยหลัง / ผลแข่ง ขึ้นในแจ้งเตือนกลาง (ไม่มี = แผงเดิม)
+  const race = (ev, d) => { if (!note({ ev, d })) hudEmit(ev, d); };
+
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [hud]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
   // ---------------- ป้ายเริ่ม ----------------
   let signs = [], near = null, shown = "", otherUi = false, otherUiAt = 0;
   const busy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
@@ -55,7 +67,7 @@
 
   // ---------------- การแข่ง ----------------
   let racing = null;   // { raceId, startedSent }
-  function fail(reason, detail) { racing = null; toServer("pkrace:fail", { reason, detail: String(detail || "").slice(0, 200) }); hudEmit("br:lobby", { off: true }); }
+  function fail(reason, detail) { racing = null; toServer("pkrace:fail", { reason, detail: String(detail || "").slice(0, 200) }); race("br:lobby", { off: true }); }
   function loaded(raceId) { try { return (Races.list() || []).some((r) => r && (r.raceId === raceId || r.id === raceId)); } catch { return false; } }
   // v1.1.0 เส้นทางเดิมของด่านเกม: อ่านก่อน setTrack ครั้งแรก แล้วจำไว้ (setTrack เขียนทับในเครื่องนี้)
   const origTrack = {};
@@ -87,7 +99,7 @@
     return closed;
   }
   function begin(d) {
-    hudEmit("br:lobby", { off: true });
+    race("br:lobby", { off: true });
     hudEmit("br:result", { off: true });
     t0 = Date.now();
     if (!hasRaces()) return fail("noapi");
@@ -157,18 +169,21 @@
     try { setInterval(safe("sign", signTick), 200); } catch (e) { warn("interval", e); }
     on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); });
     on("pkrace:signs", (raw) => { const l = parse(raw); signs = Array.isArray(l) ? l : []; shown = "-"; });
-    on("pkrace:lobby", (raw) => hudEmit("br:lobby", parse(raw)));
+    on("pkrace:lobby", (raw) => race("br:lobby", parse(raw)));
     on("pkrace:begin", (raw) => begin(parse(raw)));
-    on("pkrace:abort", (raw) => { const d = parse(raw); abort(); hudEmit("br:lobby", { off: true }); if (d.why === "deleted") notify("สนามนี้ถูกลบแล้ว"); });
-    on("pkrace:ring", (raw) => { const d = parse(raw); notify(d.pts > 0 ? `+${d.pts} พ้อยท์ · ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}` : `ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}`); });
-    on("pkrace:result", (raw) => hudEmit("br:result", parse(raw)));
+    on("pkrace:abort", (raw) => { const d = parse(raw); abort(); race("br:lobby", { off: true }); if (d.why === "deleted") notify("สนามนี้ถูกลบแล้ว"); });
+    on("pkrace:ring", (raw) => { const d = parse(raw); if (note({ ev: "br:ring", d: { pts: d.pts, n: d.n, total: d.total } })) return; notify(d.pts > 0 ? `+${d.pts} พ้อยท์ · ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}` : `ห่วง ${d.n}${d.total ? ` / ${d.total}` : ""}`); });
+    on("pkrace:result", (raw) => race("br:result", parse(raw)));
     // /raceleave: ออกจากด่าน · ปิดด่านของเกมที่ค้าง · ลงไม้กวาด
     on("pkrace:leave", () => {
       if (racing) abort(); else closeGameRace("leave");
       setTimeout(safe("leave dismount", () => { if (typeof Broom === "undefined") return; let off = false; try { off = Broom.dismount(true) !== false; } catch { /* ลองแบบลงทันที */ } if (!off) { try { Broom.dismount(); } catch (e) { warn("dismount", e); } } }), 1000);
       notify("ออกจากการแข่งแล้ว");
     });
-    on("pkrace:notify", (raw) => { const d = parse(raw); if (d.msg) notify(d.msg); });
+    // v1.3.0 ข่าวการแข่งของคนอื่น = แถบกลางจอ
+    on("pkrace:soon", (raw) => { const d = parse(raw); if (!note({ ev: "br:soon", d })) notify(`🏁 ${d.name} กำลังจะแข่ง "${d.track}" · ไปที่ป้ายแล้วกด F เพื่อร่วม (${d.sec} วิ)`); });
+    on("pkrace:record", (raw) => { const d = parse(raw); if (!note({ ev: "br:record", d })) notify(`🏆 ${d.name} ทำลายสถิติ "${d.track}" ${d.time}`); });
+    on("pkrace:notify", (raw) => { const d = parse(raw); if (d.msg) notify(d.msg, d.ok); });
     on("gameEvent", (fn) => {
       if (racing && (fn === "OnRaceFinish" || fn === "OnRaceAbandoned")) diag(fn, { clock: clock() });
       if (fn !== "OnRaceStart" || !racing || racing.startedSent) return;

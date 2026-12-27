@@ -15,7 +15,10 @@ let lineMode = 0;       // 0 = ยังไม่รู้, 1 = { start, end }, 
 const SHAPE_PREFIX = `${RES}:g:`;
 
 function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const wrapDeg = (d) => { d = ((d % 360) + 360) % 360; return d > 180 ? d - 360 : d; };
 const roundTo = (v, step) => (step > 0 ? Math.round(v / step) * step : v);

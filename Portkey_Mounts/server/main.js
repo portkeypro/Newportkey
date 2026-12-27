@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.4.2";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -94,7 +94,7 @@ const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${per
 const log = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
 function send(p, ev, data) { try { p.emit(ev, JSON.stringify(data)); } catch { /* ออกไปแล้ว */ } }
-const notify = (p, msg, ok = true) => { try { if (host()) return host().notify(p, msg, ok); } catch { /* ไม่เป็นไร */ } send(p, "pkmount:notify", { msg, ok }); };
+const notify = (p, msg, ok = true) => { try { if (host()) return host().notify(p, msg, ok, RES); } catch { /* ไม่เป็นไร */ } send(p, "pkmount:notify", { msg, ok }); };
 const chat = (p, text) => { try { p.sendChat(`[mounts] ${text}`); } catch { /* ออกไปแล้ว */ } };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const clip = (v, n) => String(v == null ? "" : v).replace(/[<>]/g, "").trim().slice(0, n);

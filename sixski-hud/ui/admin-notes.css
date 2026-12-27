@@ -1,0 +1,84 @@
+/* หน้า "แจ้งเตือน" ในเมนูแอดมิน (sixski-hud) */
+.nt{display:flex;flex-direction:column;height:100%;min-height:420px;box-sizing:border-box;font-size:14px}
+.nt .ntabs{display:flex;gap:6px;padding:2px 0 10px}.nt .ntabs button{padding:6px 14px;border:1px solid #d6c7ac;border-radius:4px;background:none;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}.nt .ntabs button.on{background:#604940;border-color:#604940;color:#f2f0e7}
+[data-dark] .nt .ntabs button{border-color:#33311f}[data-dark] .nt .ntabs button.on{background:#d1aa6c;border-color:#d1aa6c;color:#1a190e}
+.nt button:focus-visible{outline:2px solid #b98f4e;outline-offset:2px}
+.nt .two{flex:1;min-height:0;display:grid;grid-template-columns:128px 272px minmax(0,1fr);gap:12px}
+.nt .two.fx{grid-template-columns:412px minmax(0,1fr)}
+.nt .two.fx .sy{display:none}
+.nt .sy{overflow-y:auto;min-height:0;padding-right:8px;border-right:1px solid #d6c7ac}
+[data-dark] .nt .sy{border-color:#33311f}
+.nt .sy h6{margin:0 0 4px;font-size:12.5px;font-weight:600;line-height:1.5;color:#80591f}
+[data-dark] .nt .sy h6{color:#e3c084}
+.nt .sy button{display:flex;width:100%;box-sizing:border-box;align-items:center;gap:4px;padding:6px 7px;margin-bottom:2px;border:0;border-radius:4px;background:none;color:inherit;font:inherit;font-size:13.5px;line-height:1.5;text-align:left;cursor:pointer}
+.nt .sy button span{flex:1;min-width:0;white-space:nowrap}
+.nt .sy button em{font-style:normal;font-size:12px;opacity:.7}
+.nt .sy button:hover{background:rgba(185,143,78,.14)}
+.nt .sy button.on{background:#f3e4c4;font-weight:600;box-shadow:inset 3px 0 0 #b98f4e}
+[data-dark] .nt .sy button.on{background:#2f2b18}
+.nt .lst{overflow-y:auto;min-height:0;padding-right:4px}
+.nt .lst::-webkit-scrollbar,.nt .ed::-webkit-scrollbar{width:8px}
+.nt .lst::-webkit-scrollbar-thumb,.nt .ed::-webkit-scrollbar-thumb{background:#c9b897;border-radius:4px}
+[data-dark] .nt :is(.lst,.ed)::-webkit-scrollbar-thumb{background:#5b5941}
+.nt .fil{display:flex;gap:8px;margin-bottom:6px}
+.nt .fil .in{flex:1}
+.nt .rw{padding:8px 8px;gap:10px;min-height:52px;width:100%;box-sizing:border-box}
+.nt .rw .t .a{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nt .rw .t .b{font-size:12px}
+.nt .rw.sel{background:#f3e4c4!important;box-shadow:inset 3px 0 0 #b98f4e}
+[data-dark] .nt .rw.sel{background:#2f2b18!important}
+.nt .rw.offd .t,.nt .rw.offd .ic{opacity:.45}
+.nt .ic{width:36px;height:36px;background:var(--rb);border:0!important}
+.nt .ic svg{width:23px;height:23px;--d:rgba(40,25,10,.6)}
+.nt .ic.pp{background:url(note/parchment.webp) center/100% 100%;color:var(--rb);font-weight:700;font-size:17px}
+.nt .ic.tp{background:#4a372e;color:#e6c78d;font-size:15px}
+.nt .nw{flex:none;font-size:11px;font-weight:600;color:#fff;background:#8e2424;border-radius:3px;padding:0 6px}
+.nt .ed{overflow-y:auto;min-height:0;margin:0!important;padding:9px 18px 0!important}
+.nt .eh{display:flex;align-items:center;gap:12px;padding-bottom:7px;border-bottom:1px solid #d6c7ac}
+[data-dark] .nt .eh{border-color:#33311f}
+.nt .eh div{flex:1;min-width:0}
+.nt .eh b{display:block;font-size:18px;font-weight:600;line-height:1.35}
+.nt .eh small{font-size:12.5px;color:var(--t8d8d94)}
+.nt .fl{font-size:13.5px!important;font-weight:600;margin:10px 0 5px!important;color:#80591f!important}
+[data-dark] .nt .fl{color:#e3c084!important}
+.nt .st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.nt .st button,.nt .cl button,.nt .ig button{border:1px solid #d6c7ac;border-radius:4px;background:#fffefa;color:inherit;cursor:pointer;font:inherit}
+[data-dark] .nt :is(.st,.cl,.ig) button{background:#0d0d08;border-color:#33311f}
+.nt :is(.st,.cl,.ig) button.on{border-color:#b98f4e;box-shadow:0 0 0 2px #b98f4e}
+.nt .st button{padding:7px 7px 6px;font-size:13px;font-weight:600}
+.nt .sc{display:block;position:relative;height:66px;margin-bottom:4px;border-radius:2px;background:linear-gradient(#54646b,#3f4a42);overflow:hidden}
+.nt .sc::before{content:"";position:absolute;left:50%;top:20px;width:11px;height:34px;margin-left:-5px;border-radius:5px 5px 2px 2px;background:rgba(0,0,0,.35)}
+.nt .sc i{position:absolute}
+.nt .s0 i{left:5px;width:44px;height:11px;border-radius:1px;background:#f2f0e7;border-left:7px solid var(--rb);box-sizing:border-box}
+.nt .s0 i:nth-child(1){top:28px;opacity:.55}
+.nt .s0 i:nth-child(2){top:42px}
+.nt .s1 i{left:50%;bottom:4px;width:62px;height:12px;margin-left:-31px;border-radius:2px;background:#ecd3a4}
+.nt .s1 i::after{content:"";position:absolute;left:9px;right:9px;top:5px;height:2px;background:var(--pc)}
+.nt .s2 i{left:0;right:0;top:13px;height:17px;background:linear-gradient(90deg,transparent,rgba(30,20,14,.9) 25% 75%,transparent)}
+.nt .s2 i::after{content:"";position:absolute;left:34%;right:34%;top:7px;height:2px;background:#e6c78d}
+.nt .cl{display:flex;gap:8px;flex-wrap:wrap}
+.nt .cl button{display:flex;align-items:center;gap:7px;padding:5px 12px 5px 7px;font-size:13px}
+.nt .cl i{width:19px;height:19px;border-radius:3px;background:var(--k)}
+.nt .ig{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
+.nt .ig button{height:36px;padding:0;display:grid;place-items:center}
+.nt .ig svg{width:25px;height:25px;--d:rgba(40,25,10,.55)}
+.nt .mx{display:flex;align-items:center;gap:10px}
+.nt .mx .in{flex:1;font-size:14px;padding:7px 10px}
+.nt .hn{font-size:12px;color:var(--t8d8d94);margin-top:4px}
+.nt .ln{display:flex;gap:26px;align-items:center;margin-top:10px}
+.nt .ln label{display:flex;align-items:center;gap:9px;font-size:13.5px}
+.nt .ln .in{width:66px;text-align:center}
+.nt .ft{position:sticky;bottom:0;display:flex;gap:9px;align-items:center;margin:9px -18px 0;padding:9px 18px 10px;border-top:1px solid #d6c7ac;background:#f6f1e6;z-index:2}
+[data-dark] .nt .ft{background:#15150c;border-color:#33311f}
+.nt .ft span{flex:1}
+.nt .btn{font-size:13.5px;padding:7px 14px}
+.nt .btn:disabled{opacity:.4}
+.nt .gone{display:none!important}
+.nt .why{padding:20px 4px;line-height:1.7}
+/* หน้าต่างเมนูขนาดปกติ (แคบ) */
+.nt{container-type:inline-size}
+@container (max-width:800px){
+.nt .two{grid-template-columns:96px minmax(0,1fr) 278px;gap:8px}.nt .two.fx{grid-template-columns:minmax(0,1fr) 278px}
+.nt .rw{padding-left:6px;padding-right:6px}.nt .ed{padding-left:10px;padding-right:10px}.nt .st button{font-size:12px}
+.nt .ft{flex-wrap:wrap;gap:6px}.nt .ft>span{display:none}.nt .ft .btn{flex:1 1 auto;padding:7px 8px;font-size:13px}
+}

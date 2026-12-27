@@ -111,8 +111,8 @@ const BG = process.env.PKLETTER_BG || "";   // รูปฉากเกมไว
   await o.waitForTimeout(700);
   ok("owl visible with sender", (await o.$eval("#owl", (e) => getComputedStyle(e).opacity)) === "1" && (await o.textContent("#f")).includes("Monela"));
   ok("owl says press G", (await o.textContent("#owl")).includes("กดเพื่อรับจดหมาย"));
-  const ob = await o.$eval("#owl", (e) => { const r = e.getBoundingClientRect(); return { r: window.innerWidth - r.right, t: r.top, w: r.width, h: r.height }; });
-  ok("owl small, top-right under the clock", ob.w < 300 && ob.h < 260 && ob.r < 60 && ob.t >= 50, JSON.stringify(ob));
+  const ob = await o.$eval("#owl", (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
+  ok("v1.3.0 owl small, top-left above the chat", ob.w < 300 && ob.h < 260 && ob.l < 60 && ob.t < 80, JSON.stringify(ob));
   ok("owl picture loaded", await o.$eval("#owl img", (i) => i.complete && i.naturalWidth > 0));
   await shot(o, "4-owl.png");
   await emit(o, "pl:owl", { count: 3, from: "Genevra Ollivander" });

@@ -38,6 +38,30 @@
     .empty { padding: 24px 8px; text-align: center; color: #a99670; font-size: 14px; line-height: 1.6; }
     .ft { padding: 9px 16px 13px; font-size: 11.5px; color: #a99670; border-top: 1px solid #3b311f; }
     .ft kbd { font: 700 11px sans-serif; background: #3e3a33; border: 1px solid #8d887c; border-radius: 3px; padding: 0 5px; color: #fff; }
+    /* v1.5.0 หน้าตาเดียวกับร้านค้า: สว่าง / มืด (/ondark ใน sixski-hud) */
+    :root { --win: #4b3730; --win2: #604a41; --bd: #d1aa6c; --ed: #7d6455; --tx: #f2f0e7; --mu: #d6c4ad; --cd: url(img/grain.webp),#f2f0e7; --cdh: #fbf9f2; --cdb: transparent; --ink: #3f2a22; --ink2: #72594b; --pr: #80602c; --sel: #faefd9; --btn: #d1aa6c; --bti: #3a2820; --bar: #5a443b; --st: #a08d78; }
+    :root.dark { --win: #15150c; --win2: #212014; --bd: #b98f4e; --ed: #37351d; --tx: #f0e6d4; --mu: #b9a995; --cd: #212014; --cdh: #2a2918; --cdb: #37351d; --ink: #ece2d2; --ink2: #b9a995; --pr: #dcb87c; --sel: #2f2b18; --btn: linear-gradient(135deg,#dcb87c,#c79c5b 60%,#b2874a); --bti: #1a190e; --bar: #0d0d08; --st: #6d6650; }
+    :root #p { width: 400px; background: var(--win); border-color: var(--bd); border-radius: 18px; color: var(--tx); }
+    :root #p::before { display: none; }
+    :root .hd { margin: 0 18px 12px; padding: 16px 0 12px; border-bottom: 2px solid var(--bd); }
+    :root .hd b { color: var(--tx); font-size: 22px; font-weight: 600; }
+    :root :is(.hd i,.hd button) { background: var(--win2); border-color: var(--ed); color: var(--tx); }
+    :root .tabs button { background: var(--win2); border-color: var(--ed); color: var(--tx); font-size: 14px; }
+    :root .tabs button.on { background: var(--btn); color: var(--bti); font-weight: 600; border-color: var(--bd); }
+    :root .big { background: var(--cd); border-color: var(--cdb); border-radius: 12px; }
+    :root .big img { filter: drop-shadow(0 4px 5px rgba(40,20,10,.45)); }
+    :root .big .nm { color: var(--ink); font-weight: 600; }
+    :root .big .k { color: var(--ink2); font-size: 12px; }
+    :root .row { background: var(--cd); border-color: var(--cdb); color: var(--ink); border-radius: 10px; margin-bottom: 6px; }
+    :root .row:hover { background: var(--cdh); border-color: var(--bd); }
+    :root .row.cur { background: var(--sel); border-color: var(--bd); box-shadow: inset 0 0 0 1px var(--bd); }
+    :root .row .ic { background: none; border: 0; }
+    :root .row .t b { font-weight: 600; }
+    :root .row .t small { color: var(--ink2); font-size: 12.5px; }
+    :root .row.cur .t small { color: var(--pr); }
+    :root .row .st { color: var(--st); }
+    :root .row .st.f { color: #c08a2c; }
+    :root .ft { color: var(--mu); border-color: var(--ed); font-size: 12.5px; }
   </style>
 </head>
 <body>
@@ -112,6 +136,7 @@
       render();
       if (sameTab) document.getElementById("list").scrollTop = keep;
     });
+    window.addEventListener("mq:dark", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } document.documentElement.classList.toggle("dark", !!(d && d.on)); });
     send("mq:ready");
   </script>
 </body>

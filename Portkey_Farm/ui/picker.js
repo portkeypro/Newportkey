@@ -1,6 +1,7 @@
-// v3.4.0 หน้าต่างปลูกหน้าเดียว: เลือกเมล็ด + เลือกปุ๋ย + รายละเอียด แล้วกด "ปลูกเลย!"
-// · เมล็ด/ปุ๋ยเกินหน้า = ลูกศรไม้ซ้ายขวาเลื่อนทั้งแผง · ไม่มีช่องเปล่า
-// · มานาไม่พอ / ไม่มีปุ๋ย = ป้ายกระดาษเตือนกลางจอ (ปุ่มปลูกกดได้เสมอ)
+// หน้าต่างปลูกสมุนไพร (v3.6.0 ตามแบบใหม่ สว่าง/มืด): รายละเอียด › เลือกเมล็ด › เลือกปุ๋ย แล้วกด "เริ่มปลูก"
+// · เปิดมาไม่เลือกอะไรให้ ผู้เล่นเลือกเองทั้งเมล็ดและปุ๋ย
+// · เมล็ด/ปุ๋ยเกินหน้า = ลูกศรซ้ายขวาเลื่อนทั้งแผง
+// · คำเตือน = กระดาษแดงล่างจอของแจ้งเตือนกลาง (ไม่มี = กระดาษในหน้านี้)
 // · เลือกเมล็ด = ต้นโปร่งขึ้นในกระถาง (เห็นคนเดียว)
 const SEED_PAGE = 8, FERT_PAGE = 4;
 let data = null, seed = null, fert = null, sent = false, seedPage = 0, fertPage = 0, warnTimer = null, lastPrev = "";
@@ -47,7 +48,7 @@ function fertEffects(f, sec) {
 function pager(kind, list, page, per, cellHtml, empty) {
   if (!list.length) return `<div class="empty">${empty}</div>`;
   const pages = Math.ceil(list.length / per), p = Math.min(page, pages - 1);
-  const cells = list.slice(p * per, p * per + per).map(cellHtml).join("");
+  const cells = list.slice(p * per, p * per + per).map(cellHtml).join("") + (kind === "seed" ? `<div class="cell nil"></div>`.repeat(Math.max(0, per - list.slice(p * per, p * per + per).length)) : "");
   const arrows = pages > 1 ? `<button class="ar l" data-pg="${kind}:-1" ${p === 0 ? "disabled" : ""} title="ก่อนหน้า"></button><button class="ar r" data-pg="${kind}:1" ${p >= pages - 1 ? "disabled" : ""} title="ถัดไป"></button>` : "";
   const dots = pages > 1 ? `<div class="dots">${Array.from({ length: pages }, (_, i) => `<i class="${i === p ? "on" : ""}"></i>`).join("")}</div>` : "";
   return `${arrows}<div class="grid">${cells}</div>${dots}`;
@@ -56,31 +57,32 @@ function render() {
   if (!data) return;
   const seeds = data.seeds || [], ferts = data.ferts || [];
   $("seedPg").innerHTML = pager("seed", seeds, seedPage, SEED_PAGE, (x) => `<div class="cell ${x.why ? "off" : ""} ${seed && seed.key === x.key ? "on" : ""}" data-seed="${esc(x.key)}" title="${esc(x.name)}${x.why ? ` · ${esc(x.why)}` : ""}">
-      ${x.why ? `<span class="why">🔒 ${esc(x.why)}</span>` : ""}${pic(x, "🌱")}<span class="n">${x.count}</span></div>`, "ไม่มีเมล็ดในกระเป๋า · ซื้อเมล็ดได้ที่ร้านค้า");
+      ${x.why ? `<span class="why">${esc(x.why)}</span>` : ""}${pic(x, "🌱")}<span class="n">${x.count}</span></div>`, "<b>ไม่มีเมล็ดในกระเป๋า</b>ซื้อเมล็ดได้ที่ร้านค้า");
   $("fertTag").hidden = !fertOn();
   $("fertPg").hidden = !fertOn();
   if (fertOn()) $("fertPg").innerHTML = pager("fert", ferts, fertPage, FERT_PAGE, (f) => `<div class="cell ${fert && fert.itemId === f.itemId ? "on" : ""}" data-fert="${esc(f.itemId)}" title="${esc(f.label)}">
-      ${pic(f, "🧪")}<span class="n">${f.count}</span></div>`, "ไม่มีปุ๋ยในกระเป๋า · ซื้อปุ๋ยได้ที่ร้านค้า");
+      ${pic(f, "🧪")}<span class="n">${f.count}</span></div>`, "<b>ไม่มีปุ๋ยในกระเป๋า</b>ซื้อปุ๋ยได้ที่ร้านค้า");
   renderDetail();
+  $("go").classList.toggle("off0", !seed || (fertOn() && !fert));
   preview();
 }
 function renderDetail() {
   const box = $("det");
-  if (!seed) { box.innerHTML = `<div class="empty">เลือกเมล็ดที่จะปลูก</div>`; return; }
+  if (!seed) { box.innerHTML = `<div class="empty">${(data.seeds || []).length ? (fertOn() ? "<b>เลือกเมล็ดและปุ๋ยด้านล่าง<br>เพื่อดูรายละเอียด</b>" : "<b>เลือกเมล็ดด้านล่าง<br>เพื่อดูรายละเอียด</b>") : "<b>ยังไม่มีเมล็ดให้ปลูก</b>"}</div>`; return; }
   const n = count(), sec = seed.sec || 0;
   const fx = fert ? fertEffects(fert, sec) : [];
   const rows = [
     `<div class="rw"><span>กระถางนี้ปลูกได้</span><i></i><b>${seed.free} ต้น</b></div>`,
     `<div class="rw"><span>ระยะเวลาเติบโต</span><i></i><b>${esc(fmtTime(sec))}</b></div>`,
-    data.manaOn ? `<div class="rw"><span>มานาที่ใช้ปลูก</span><i></i><b>${manaNeed()} แต้ม</b></div>` : "",
-    fertOn() ? `<div class="rw"><span>ปุ๋ยที่เลือกใช้</span><i></i><b>${fert ? esc(fert.label) : "-"}</b></div>` : "",
+    data.manaOn ? `<div class="rw"><span>มานาที่ใช้ปลูก</span><i></i><b>${(fert || !fertOn() ? count() : seed.max) * (seed.cost || 0)} แต้ม</b></div>` : "",
+    fertOn() ? `<div class="rw"><span>ปุ๋ยที่เลือกใช้</span><i></i><b>${fert ? esc(fert.label) : "ยังไม่ได้เลือก"}</b></div>` : "",
     fertOn() && fert ? `<div class="fxl ${fx.length ? "" : "plain"}">${fx.length ? esc(fx.join(" · ")) : "ธรรมดา (ไม่มีสถานะพิเศษ)"}</div>` : "",
     n >= 1 && n < seed.free ? `<div class="fxl plain">ปลูกได้ ${n} จาก ${seed.free} ช่อง (${esc(fert && fert.count < seed.max ? `มีปุ๋ย ${fert.count} ถุง` : seed.lim || "ของไม่พอ")})</div>` : "",
   ].join("");
   const ys = (seed.yields || []).map((y) => { const p = Number(y.pct); const low = Number.isFinite(p) && p < 100; return `<div class="yw"><div class="yi" title="${esc(y.label)}${low ? ` · โอกาส ${p}%` : ""}">${pic(y, "📦")}</div>${low ? `<div class="yp">${p}%</div>` : ""}</div>`; }).join("");   // v3.5.0 % โอกาสออก
   box.innerHTML = `<div class="top">${seed.pickImage ? `<div class="picw"><img class="pic" src="${esc(seed.pickImage)}" alt=""></div>` : ""}<div class="tr">
       <div class="pn">${esc(seed.name)} <span class="sz">${esc(seed.sizeTh)}</span></div>${rows}</div></div>
-    ${ys ? `<div class="sh">ผลผลิตที่มีโอกาสได้</div><div class="yl">${ys}</div>` : ""}`;
+    ${ys ? `<div class="yb"><div class="sh">ผลผลิตที่มีโอกาสได้</div><div class="yl${seed.yields.length > 4 ? " many" : ""}">${ys}</div></div>` : ""}`;
 }
 // ต้นโปร่งในกระถาง: ส่งเฉพาะตอนเปลี่ยน
 function preview() {
@@ -89,13 +91,13 @@ function preview() {
   lastPrev = sig;
   send("pick:prev", seed ? { type: seed.key, n: count() || seed.free } : { type: "" });
 }
-function warn(text) {
+function warn(text) { send("pick:say", { text: String(text).replace(/\s*\n\s*/g, " ") }); }
+on("pick:paper", (d) => {
   const w = $("warn");
-  w.textContent = text; w.hidden = false;
-  w.style.animation = "none"; void w.offsetWidth; w.style.animation = "";
+  w.textContent = (d && d.text) || ""; w.hidden = false;
   clearTimeout(warnTimer);
-  warnTimer = setTimeout(() => { w.hidden = true; }, 2200);
-}
+  warnTimer = setTimeout(() => { w.hidden = true; }, 4000);
+});
 function pickSeed(key) { const s = (data.seeds || []).find((x) => x.key === key); if (!s || s.why) return; seed = s; render(); }
 function pickFert(id) { const f = (data.ferts || []).find((x) => x.itemId === id); if (!f || f.count < 1) return; fert = f; render(); }
 function plant() {
@@ -135,22 +137,23 @@ document.addEventListener("keydown", (e) => {
 // ขนาด/ฝั่งที่แอดมินตั้ง · ย่อทั้งแผ่นให้สูงพอดีจอ
 function fit() {
   const w = $("w"), ui = (data && data.ui) || {};
-  const k = (window.innerHeight * 0.97 / 1536) * ((Number(ui.scale) || 100) / 100);
+  const k = (window.innerHeight * 0.767 / 1212) * ((Number(ui.scale) || 100) / 100);
   w.className = ui.side === "left" ? "left" : "right";
   w.style.transform = `scale(${k})`;
-  w.style.top = `${Math.max(0, (window.innerHeight - 1536 * k) / 2)}px`;
+  w.style.top = `${window.innerHeight * 74 / 900}px`;
 }
 window.addEventListener("resize", fit);
 on("pick:data", (d) => {
   if (!d) return;
-  const keep = data && seed && data.id === d.id ? seed.key : "";
+  // กระถางเดิมส่งข้อมูลใหม่ = คงที่เลือกไว้ · เปิดใหม่ = ยังไม่เลือกอะไร
+  const same = data && data.id === d.id, sk = same && seed ? seed.key : "", fk = same && fert ? fert.itemId : "";
   data = d; sent = false;
   const seeds = d.seeds || [], ferts = d.ferts || [];
-  seed = seeds.find((x) => x.key === keep && !x.why) || seeds.find((x) => !x.why) || null;
-  fert = ferts.find((f) => f.count > 0) || null;
+  seed = seeds.find((x) => x.key === sk && !x.why) || null; fert = ferts.find((f) => f.itemId === fk && f.count > 0) || null;
   seedPage = seed ? Math.floor(seeds.indexOf(seed) / SEED_PAGE) : 0; fertPage = 0;
   const w = $("w"); w.hidden = false; fit(); w.classList.add("anim");
   render();
 });
 on("pick:warn", (d) => { sent = false; warn((d && d.text) || "ปลูกไม่ได้"); });
+on("pick:dark", (d) => document.documentElement.classList.toggle("dark", !!(d && d.on)));
 send("pick:ready");

@@ -10,7 +10,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Chat";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const UI_URL = `fw://resources/${RES}/ui/chat.html`;
 const FONT = "PortkeyChat";
 const Z = 60;
@@ -45,12 +45,18 @@ function swallow(key, on) { try { Game.setKeySwallowed(key, on); } catch { /* �
 // ---------------------------------------------------------------------
 // หน้าแชท
 // ---------------------------------------------------------------------
+// v1.4.0 ป้ายแจ้งเตือน (sixski-hud) อยู่ใต้แชท: บอกตำแหน่งให้ · การ์ดนกฮูกขึ้น = เลื่อนแชทลง
+const OWL_DOWN = 162; // px บนจอสูง 1080
+let owl = false;
+function tellPos() { try { Events.emit("portkey:chatPos", JSON.stringify({ x: pos.x, y: pos.y })); } catch { /* ไม่เป็นไร */ } }
+Events.on("portkey:chatPosWho", tellPos);
+Events.on("portkey:owl", (raw) => { owl = parse(raw) === true; place(); });
 function box() {
   let s = null; try { s = Web.getScreenSize(); } catch { /* ใช้ค่ากลาง */ }
   const h = s && s.height > 0 ? s.height : 1080, k = Math.max(0.65, Math.min(3, h / 1080));
   const sw = s && s.width > 0 ? s.width : 1920, width = Math.round(BOX.w * k), height = Math.round(BOX.h * k);
   const inside = (v, max) => Math.max(0, Math.min(Math.round(v * k), max));   // ไม่หลุดขอบจอ
-  return { x: inside(pos.x, sw - width), y: inside(pos.y, h - height), width, height };
+  return { x: inside(pos.x, sw - width), y: inside(pos.y + (owl ? OWL_DOWN : 0), h - height), width, height };
 }
 function place() {
   if (view === null) return;
@@ -159,6 +165,7 @@ Events.on("pkchat:config", (raw) => {
   const d = parse(raw); if (!d) return;
   config = { mode: d.mode || "say", range: [0, 1, 2].includes(d.range) ? d.range : 1, ranges: Array.isArray(d.ranges) && d.ranges.length === 3 ? d.ranges : config.ranges };
   if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) { pos = { x: d.pos.x, y: d.pos.y }; place(); }
+  tellPos();
   ui("c:config", config);
 });
 // ทุกบรรทัดที่เซิร์ฟส่งด้วย Chat.sendTo... / sendChat (คำตอบคำสั่ง ประกาศ)
@@ -170,6 +177,12 @@ Events.on("chatMessage", (m) => {
 });
 Events.on("pkchat:check", () => toServer("pkchat:report", { view: view !== null && ready, key: openKey, font: fontOk, native: nativeShown() }));
 
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [open ? null : view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 // หน้าจออื่นเปิด (เมนู ร้าน สมุด) = ซ่อนกล่องแชท
 Events.on("portkey:uiOpen", (v) => {
   const d = parse(v);

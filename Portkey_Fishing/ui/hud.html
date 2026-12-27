@@ -154,6 +154,8 @@
   @keyframes bob { 0%, 100% { margin-bottom: 0; } 50% { margin-bottom: 6px; } }
   @keyframes shake { 0% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } 100% { transform: translateX(0); } }
   @keyframes pop { from { transform: translateX(-50%) scale(.6); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  /* v1.15.0 แจ้งเตือนกลางแสดงแทน */
+  body.ext #bite, body.ext #card { display: none !important; }
 </style>
 </head>
 <body>
@@ -229,6 +231,7 @@
   }
   // v1.7.3 เดินเข้าจุด = โชว์ป้าย แล้วจางหายเมื่อครบ fade วินาที (0 = โชว์ตลอด) · ออกจากจุดแล้วเข้าใหม่ = โชว์อีกครั้ง
   let hintT = null;
+  on("pk:ext", (d) => document.body.classList.toggle("ext", !!(d && d.on)));
   on("fish:near", (d) => {
     nearName = d && d.near ? (d.name || "จุดตกปลา") : "";
     clearTimeout(hintT); $("hint").classList.remove("faded");

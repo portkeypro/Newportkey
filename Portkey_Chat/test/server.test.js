@@ -39,7 +39,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.3.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.4.0" });
 });
 test("แต่ละระยะ: คนในระยะเท่านั้นที่เห็น ทั้งแชทและบนหัว · คนละโลกไม่เห็น", () => {
   for (const [range, who] of [[0, [A, B]], [1, [A, B, C]], [2, [A, B, C, D]]]) {

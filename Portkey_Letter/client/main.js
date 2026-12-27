@@ -10,7 +10,10 @@ const LETTER_UI = `fw://resources/${RES}/ui/letter.html`;
 const OWL_UI = `fw://resources/${RES}/ui/owl.html`;
 
 function parse(raw) { if (raw == null) return null; if (typeof raw === "object") return raw; try { return JSON.parse(raw); } catch { return raw; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 function toServer(ev, d) { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch { /* ไม่เป็นไร */ } }
 
 // ---------------------------------------------------------------------
@@ -77,20 +80,35 @@ function onUi(d) {
 // นกฮูก
 // ---------------------------------------------------------------------
 let owl = null;      // { id, ready }
+// v1.3.0 การ์ดนกฮูกขึ้น = แชทและป้ายแจ้งเตือนเลื่อนลง
+let owlTold = false;
+function owlTell(on) { if (on === owlTold) return; owlTold = on; try { Events.emit("portkey:owl", JSON.stringify(on)); } catch { /* ไม่เป็นไร */ } }
 let owlState = { count: 0, from: "" };
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [owl && owl.id]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
+// โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
+let dark = false;
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (owl && owl.ready) Web.emit(owl.id, "pl:dark", { on: dark }); });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 function pushOwl() { if (owl && owl.ready) { try { Web.emit(owl.id, "pl:owl", owlState); } catch { /* ไม่เป็นไร */ } } }
 function showOwl() {
   if (!owlState.count) return hideOwl();
+  owlTell(true);
   if (!owl) {
     let id = null;
     try { id = Web.createView(OWL_UI, { focus: false, zIndex: 105 }); } catch (e) { console.warn(`[${RES}] owl view failed`, e); return; }
     if (id === null || id === undefined || (typeof id === "number" && id < 0)) return;
     owl = { id, ready: false };
-    try { Web.on(id, "pl:ready", () => { if (!owl || owl.id !== id) return; owl.ready = true; pushOwl(); }); } catch { /* ไม่เป็นไร */ }
+    try { Web.on(id, "pl:ready", () => { if (!owl || owl.id !== id) return; owl.ready = true; Web.emit(id, "pl:dark", { on: dark }); pushOwl(); }); } catch { /* ไม่เป็นไร */ }
   }
   pushOwl();
 }
 function hideOwl() {
+  owlTell(false);
   if (!owl) return;
   const v = owl;
   owl = null;
@@ -109,7 +127,7 @@ Events.on("pkletter:read", (raw) => { const d = parse(raw); if (d && d.letter) o
 Events.on("pkletter:found", (raw) => { const d = parse(raw); if (d) letterEmit("pl:found", d); });
 Events.on("pkletter:result", (raw) => {
   const d = parse(raw); if (!d) return;
-  if (letter) letterEmit("pl:result", d); else notify(d.msg);
+  if (letter) letterEmit("pl:result", d); else notify(d.msg, d.ok);
 });
 Events.on("pkletter:close", () => closeLetter());
 Events.on("pkletter:owl", (raw) => {
@@ -119,7 +137,7 @@ Events.on("pkletter:owl", (raw) => {
 });
 Events.on("pkletter:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
-  if (letter) letterEmit("pl:result", d); else notify(d.msg);
+  if (letter) letterEmit("pl:result", d); else notify(d.msg, d.ok);
 });
 
 // ถามเซิร์ฟว่ามีจดหมายรอไหม (ตอน resource เพิ่งเปิด / เข้าเกม)

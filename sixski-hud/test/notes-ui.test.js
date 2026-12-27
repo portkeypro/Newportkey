@@ -1,0 +1,34 @@
+// เทสหน้าแจ้งเตือนกลาง v3.2.0 (หน้าจริง ui/notes.html): node sixski-hud/test/notes-ui.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+const { chromium } = require("playwright");
+const http = require("http"), fs = require("fs"), path = require("path");
+const REPO = path.join(__dirname, "..", ".."), MT = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png" };
+const srv = http.createServer((q, r) => { const f = path.join(REPO, decodeURIComponent(q.url.split("?")[0])); fs.readFile(f, (e, b) => { if (e) { r.statusCode = 404; return r.end(); } r.setHeader("content-type", MT[path.extname(f)] || "application/octet-stream"); r.end(b); }); });
+srv.listen(0, async () => {
+  let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, i === undefined ? "" : JSON.stringify(i)); } };
+  const root = `http://localhost:${srv.address().port}`, b = await chromium.launch(), errs = [];
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
+  p.on("pageerror", (e) => errs.push(e.message)); p.on("response", (x) => x.status() > 399 && !/favicon/.test(x.url()) && errs.push(x.url()));
+  await p.addInitScript(() => { window.callEvent = () => {}; });
+  const em = (n, d) => p.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: JSON.stringify(x) })), [n, d]);
+  const note = (d) => em("n:note", d), text = () => p.evaluate(() => document.body.innerText.replace(/\u2060/g, "")), wait = (t) => p.waitForTimeout(t);
+  const fresh = async () => { await p.goto(`${root}/sixski-hud/ui/notes.html`); await p.addStyleTag({ content: "html{background:#5b6b52!important}" }); await wait(300); };
+  const shows = async (n, d, re, ms = 500) => { await fresh(); await note(d); await wait(ms); const t = await text(); ok(n, re.test(t), t.slice(0, 300)); if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, `note-${n.split(" ")[0]}.png`) }); };
+  await shows("bag ของเข้ากระเป๋า", { res: "Portkey_Bag", ev: "gain", d: { items: [{ label: "มะเขือเทศ", qty: 3 }] } }, /มะเขือเทศ[\s\S]*x3/);
+  await shows("gift ของขวัญ", { res: "Portkey_Bag", ev: "gift", d: { items: [{ label: "ดิตทานี", qty: 2 }] } }, /ให้[\s\S]*คุณ/);
+  await shows("plain ข้อความทั่วไป", { res: "Portkey_Shop", text: "เงินไม่พอ", ok: false }, /เงินไม่พอ/);
+  await shows("warn คำเตือนหน้าปลูก", { res: "Portkey_Farm", ev: "pickWarn", d: { msg: "เลือกเมล็ดที่จะปลูกก่อน" } }, /เลือกเมล็ดที่จะปลูกก่อน/);
+  await shows("ring ผ่านห่วง", { res: "Portkey_BroomRace", ev: "br:ring", d: { pts: 5, n: 7, total: 12 } }, /\+5 พ้อยท์[\s\S]*7\s*\/\s*12/, 300);
+  await shows("record ทำลายสถิติ", { res: "Portkey_BroomRace", ev: "br:record", d: { name: "Luna", track: "ทะเลสาบดำ", time: "1:24.6" } }, /สถิติ/, 900);
+  await shows("announce ประกาศ", { res: "sixski-admin", ev: "announce", d: { text: "คืนนี้มีงานเต้นรำ" } }, /ประกาศจากทีมงาน[\s\S]*คืนนี้มีงานเต้นรำ/, 1000);
+  await shows("level เลเวลอัป", { res: "sixski-dungeon", ev: "hud:levelup", d: { lv: 6 } }, /เลเวลอัป[\s\S]*6/, 900);
+  await shows("queue ธงคิว", { res: "Portkey_Dormitory", ev: "h:queue", d: { pos: 3, size: 8 } }, /คิวคัดสรรบ้าน/, 800);
+  await shows("html ข้อความมีโค้ดหน้าเว็บ ไม่ถูกรัน", { res: "Portkey_Shop", text: "<img src=x onerror=window.bad=1>ทดสอบ", ok: true }, /ทดสอบ/);
+  ok("ไม่มีโค้ดแปลกปลอมทำงาน", !(await p.evaluate(() => window.bad)));
+  await fresh(); await note({ res: "a", text: "ซ้ำ", ok: true }); await wait(300); await note({ res: "a", text: "ซ้ำ", ok: true }); await wait(400); ok("ข้อความซ้ำรวมเป็น x2", /x2/.test(await text()), await text());
+  await fresh(); for (let i = 1; i <= 12; i++) await note({ res: "a", text: `ข้อความที่ ${i}`, ok: true });
+  await wait(700); const n = await p.evaluate(() => [...document.querySelectorAll("#list > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && (r.bottom > innerHeight + 1 || r.right > innerWidth); }).length); ok("มาพร้อมกัน 12 ใบ ไม่ล้นจอ", n === 0, n);
+  await fresh(); const light = await p.evaluate(() => document.documentElement.className); await em("n:dark", { on: true }); await wait(100); ok("สลับโหมดมืด", (await p.evaluate(() => document.documentElement.className + document.body.className)) !== light);
+  await em("n:state", { down: 95 }); await wait(2500); ok("หมดสติขึ้นเวลาฟื้น", /1:3\d/.test(await text()), await text());
+  ok("ไม่มี error ในหน้า", !errs.length, errs);
+  await b.close(); srv.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
+});

@@ -34,7 +34,10 @@ function parse(p) {
   if (typeof p !== "string") return p;
   try { return JSON.parse(p); } catch { return null; }
 }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 const keyName = (k) => String(k || "").toUpperCase();
 const down = (k) => { try { return Key.isDown(k) ? 1 : 0; } catch { return 0; } };
 Events.on("portkey:adminOpen", (open) => { adminOpen = !!open; });
@@ -99,7 +102,19 @@ function floorUnder(pos) {
   } catch { /* ไม่เป็นไร */ }
   return pos.z - 90;
 }
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [hintView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
+// v1.5.0 แผงบอกปุ่มทางซ้ายของแจ้งเตือนกลาง
+function hintRows() {
+  const k = (me && me.keys) || {};
+  return [[["W", "A", "S", "D"], "เลื่อนตัว"], [["Space", "Ctrl"], "ขึ้น / ลง"], [["Q", "E"], "หมุนตัว"], [["Shift"], "ค้างไว้ = เลื่อนเร็ว"], [[keyName(k.place || "g")], "ยืนยันตำแหน่ง"], [[keyName(k.stop || "x")], "หยุดท่า"]];
+}
 function showHint(on) {
+  if (note({ ev: "panel", d: on ? { head: "ปรับตำแหน่งท่า", name: current ? current.name : "", note: "ขยับได้ไม่เกินระยะที่ตั้งไว้จากจุดเดิม", rows: hintRows() } : { off: true } }) && on) return;
   if (!on) {
     if (hintView !== null) { try { Web.destroyView(hintView); } catch { /* ไม่เป็นไร */ } hintView = null; }
     return;
@@ -245,6 +260,10 @@ function closeView() {
   view = null;
   Events.emit("portkey:uiOpen", false);
 }
+// โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
+let dark = false;
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (view && view.ready) Web.emit(view.id, "pk:dark", { on: dark }); });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 function openView() {
   if (view) { sendData(); pushState(); return; }
   let id;
@@ -257,6 +276,7 @@ function openView() {
   Web.on(id, "pk:ready", () => {
     if (!view || view.id !== id) return;
     view.ready = true;
+    Web.emit(id, "pk:dark", { on: dark });
     Web.emit(id, "pk:boot", { keys: me ? me.keys : { menu: "f3", stop: "x", place: "g" } });
     sendData();
     pushState();
