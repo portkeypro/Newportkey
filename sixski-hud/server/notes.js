@@ -67,10 +67,15 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
   const can = (p) => { const a = api("sixski-admin", "can"); try { return !!(a && a.can(p, "needsCfg")); } catch { return false; } };
   const findSeen = (id) => store.seen.find((s) => core.seenRule(s).id === id);
   const defOf = (id) => core.RULES.find((r) => r.id === id) || (findSeen(id) ? core.seenRule(findSeen(id)) : null);
+  // คลังรูปของกระเป๋า: [path, ชื่อ, 1 = เพิ่มหลังเปิดกระเป๋า (ผู้เล่นยังไม่เห็นจนกว่าจะ ensure)] · กระเป๋าไม่ได้เปิด = null
+  function library() {
+    const a = api("Portkey_Bag", "images"); if (!a) return null;
+    try { return a.images().filter((x) => x && core.cleanImg(x.path)).map((x) => [x.path, String(x.name || x.file || x.path.split("/").pop()).slice(0, 60), x.isNew ? 1 : 0]); } catch { return null; }
+  }
   function state() {
     const list = core.merged({ over: store.over, seen: [] }).map((r) => ({ id: r.id, sys: r.sys, name: r.name, fresh: false, cur: core.cleanOver(r, defOf(r.id)), def: core.cleanOver({}, defOf(r.id)) }));
     for (const s of store.seen) { const d = core.seenRule(s); list.push({ id: d.id, sys: d.sys, name: d.name, sample: s.text, fresh: !s.over, cur: core.cleanOver(s.over, d), def: core.cleanOver({}, d) }); }
-    return { version, list, sizes: core.SIZES.map((z) => ({ ...z, cur: core.sizeOf(store.size, z.id) })), range: core.SIZE, fx: core.FX.map((f) => ({ ...f, on: store.fx[f.id] !== false })),
+    return { version, list, lib: library(), sizes: core.SIZES.map((z) => ({ ...z, cur: core.sizeOf(store.size, z.id) })), range: core.SIZE, fx: core.FX.map((f) => ({ ...f, on: store.fx[f.id] !== false })),
       rs: core.RS.map((r) => ({ id: r.id, as: r.as, name: r.name, at: r.at, max: r.max, rich: r.rich, vars: r.vars, def: r.text, cur: store.rs[r.id] || { text: r.text, st: null } })), err: lastErr };
   }
   function done(msg) { const e = saveNow(); pushAll(); refresh(); return e ? { error: `บันทึกไฟล์ไม่ได้: ${e}` } : msg; }

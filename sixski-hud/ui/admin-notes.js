@@ -14,14 +14,19 @@
   const el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
   const btn = (c, x, f) => { const b = el("button", c, x); b.type = "button"; b.onclick = f; return b; };
   let X = null, root = null, tab = "all", sys = "", q = "", sel = "", draft = null, base = "", refs = {};
-  const IC = () => (window.NoteIcons || { names: [], icon: () => "", DEFS: "" });
+  const IC = () => (window.NoteIcons || { names: [], icon: () => "", keyOf: (k) => k, DEFS: "" });
   const item = (id) => (X ? X.list.find((n) => n.id === id) : null);
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const act = (t, d) => SX.act(ID, t, d);
 
+  // รูปจากคลังของกระเป๋า (รูปที่เพิ่งเพิ่มก็เห็น ผ่านตัวช่วยของกระเป๋า)
+  const imgUrl = (v) => (typeof window.PKBagImg === "function" ? window.PKBagImg(v) : `/Portkey_Bag/ui/${v.split("/").map(encodeURIComponent).join("/")}`);
+  function photo(v, bad) { const m = el("img"); m.alt = ""; m.loading = "lazy"; m.onerror = () => { m.onerror = null; bad(m); }; m.src = imgUrl(v); return m; }
+  const AUTO = new Set(["item", "giftitem"]);   // ระบบส่งรูปของมาเอง
+  let pk = { open: false, q: "" };   // ช่องเลือกรูปจากคลัง
   function pic(v) {
     const s = el("span", "ic");
-    if (v.st === 0) { s.style.setProperty("--rb", RB[v.col] || RB.gold); s.innerHTML = IC().icon(v.ic); }
+    if (v.st === 0) { s.style.setProperty("--rb", RB[v.col] || RB.gold); if (v.img) s.append(photo(v.img, () => { s.innerHTML = IC().icon(v.ic); })); else s.innerHTML = IC().icon(v.ic); }
     else if (v.st === 1) { s.classList.add("pp"); s.style.color = PC[v.col]; s.textContent = "ก"; }
     else { s.classList.add("tp"); s.textContent = "━"; }
     return s;
@@ -63,11 +68,34 @@
       r.onclick = () => pick(n.id); r.onkeydown = (e) => { if (e.key === "Enter" && e.target === r) pick(n.id); }; R.append(r);
     }
   }
-  function pick(id, quiet) { const n = item(id); if (!n) return; sel = id; draft = { ...n.cur }; base = JSON.stringify(n.cur); if (!quiet) { rows(); edit(); } }
+  function pick(id, quiet) { const n = item(id); if (!n) return; if (id !== sel) pk = { open: false, q: "" }; sel = id; draft = { ...n.cur }; base = JSON.stringify(n.cur); if (!quiet) { rows(); edit(); } }
   function set(k, v) {
     draft[k] = v;
     if (k === "st") draft.col = v === 0 ? (draft.col === "red" ? "bad" : "good") : v === 1 ? { bad: "red", warn: "red" }[draft.col] || "brown" : "";
     edit();
+  }
+  function setPic(img, ic) { if (img) draft.img = img; else delete draft.img; if (ic) draft.ic = ic; if (img) pk = { open: false, q: "" }; edit(); }
+  function icons(E, n, d) {
+    const now = d.img ? "" : IC().keyOf(d.ic), G = el("div", "ig"), L = X.lib, it = d.img && L && L.find((x) => x[0] === d.img);
+    E.append(el("div", "fl", "ไอคอน"));
+    for (const k of IC().names) { const b = btn(now === k ? "on" : "", null, () => now !== k && setPic("", k)); b.innerHTML = IC().icon(k); b.title = k; b.setAttribute("aria-label", k); b.setAttribute("aria-pressed", now === k); G.append(b); }
+    const R = el("div", "nt-im"), t = el("div", "t"); if (d.img) { const f = el("span", "nt-th"); f.append(photo(d.img, () => { f.textContent = "?"; t.lastChild.textContent = "ไม่พบไฟล์รูปนี้ จะขึ้นไอคอนแทน"; })); R.append(f); }
+    t.append(el("div", "a", d.img ? (it ? it[1] : d.img.split("/").pop()) : "ใช้รูปของตัวเองแทนไอคอน"), el("div", "b", d.img ? "รูปจากคลังของกระเป๋า" : "เลือกจากคลังรูปของกระเป๋า")); R.append(t);
+    if (d.img) R.append(btn("btn", "ใช้ไอคอนเดิม", () => setPic("")));
+    const o = btn("btn", pk.open ? "ปิดคลังรูป" : d.img ? "เปลี่ยนรูป" : "เลือกรูปจากคลัง", () => { pk = { open: !pk.open, q: "" }; edit(); }); o.setAttribute("aria-expanded", pk.open); R.append(o);
+    E.append(G, R); if (pk.open) library(E, d);
+    if (it && it[2]) E.append(el("div", "hn", "รูปนี้เพิ่งเพิ่มเข้าคลัง ผู้เล่นจะเห็นหลังพิมพ์ ensure Portkey_Bag"));
+    if (AUTO.has(n.id)) E.append(el("div", "hn", "ของที่มีรูปอยู่แล้วจะขึ้นรูปของชิ้นนั้น อันที่เลือกตรงนี้ใช้กับของที่ไม่มีรูป"));
+  }
+  function library(E, d) {
+    const W = el("div", "nt-lib"), i = el("input", "in"), G = el("div", "nt-pg"); W.append(i, G); E.append(W);
+    i.placeholder = "ค้นหารูป"; i.setAttribute("aria-label", "ค้นหารูป"); i.value = pk.q;
+    const fillIn = () => {
+      const w = pk.q.trim().toLowerCase(), L = X.lib || [], F = L.filter((x) => !w || `${x[1]} ${x[0]}`.toLowerCase().includes(w)); G.replaceChildren();
+      if (!F.length) return void G.append(el("div", "empty", !X.lib ? "เปิดคลังรูปไม่ได้ เพราะ Portkey_Bag ไม่ได้เปิดอยู่" : L.length ? "ไม่พบรูปนี้" : "ยังไม่มีรูปในคลังของกระเป๋า"));
+      for (const x of F) { const b = btn(d.img === x[0] ? "on" : "", null, () => setPic(x[0])); b.title = x[1]; b.setAttribute("aria-label", x[1]); b.setAttribute("aria-pressed", d.img === x[0]); b.append(photo(x[0], (m) => { m.style.visibility = "hidden"; }), el("small", "", x[1].replace(/\.\w+$/, ""))); G.append(b); }
+    };
+    i.disabled = !X.lib || !X.lib.length; i.oninput = () => { pk.q = i.value; fillIn(); }; fillIn();
   }
   function edit() {
     const E = refs.ed, n = item(sel), y = E.scrollTop; if (tab === "sz") return szEdit(E); E.replaceChildren();
@@ -78,7 +106,7 @@
     E.append(el("div", "fl", "รูปแบบ")); const S = el("div", "st"); S.style.setProperty("--rb", RB[d.st === 0 ? d.col : "good"]); S.style.setProperty("--pc", PC[d.st === 1 ? d.col : "brown"]);
     SN.forEach((x, i) => { const b = btn(d.st === i ? "on" : "", null, () => d.st !== i && set("st", i)), s = el("span", `sc s${i}`); b.setAttribute("aria-pressed", d.st === i); s.append(el("i")); if (!i) s.append(el("i")); b.append(s, x); S.append(b); }); E.append(S);
     if (d.st < 2) { E.append(el("div", "fl", d.st ? "สีตัวหนังสือ" : "สีริบบิ้น")); const C = el("div", "cl"), K = d.st ? PC : RB; for (const k in K) { const b = btn(d.col === k ? "on" : "", null, () => set("col", k)), i = el("i"); b.setAttribute("aria-pressed", d.col === k); i.style.setProperty("--k", K[k]); b.append(i, CN[k]); C.append(b); } E.append(C); }
-    if (d.st === 0) { E.append(el("div", "fl", "ไอคอน")); const G = el("div", "ig"); for (const k of IC().names) { const b = btn(d.ic === k ? "on" : "", null, () => set("ic", k)); b.innerHTML = IC().icon(k); b.title = k; b.setAttribute("aria-label", k); b.setAttribute("aria-pressed", d.ic === k); G.append(b); } E.append(G); }
+    if (d.st === 0) icons(E, n, d);
     E.append(el("div", "fl", "ข้อความ")); const m = el("div", "mx"), i = el("input", "in"); i.value = d.text; i.maxLength = 120; i.setAttribute("aria-label", "ข้อความ"); i.oninput = () => { draft.text = i.value; foot(); }; m.append(i); E.append(m);
     const tk = n.def.text.match(/\{[^}]+\}/g); if (tk) E.append(el("div", "hn", tk[0] === "{ข้อความ}" ? "{ข้อความ} คือข้อความที่ระบบส่งมา ลบแล้วพิมพ์ใหม่ได้ถ้าอยากใช้คำของตัวเอง" : `คำในวงเล็บ ${tk.join(" ")} เกมจะใส่ให้เอง ย้ายที่ได้ แต่อย่าแก้ตัวคำ`)); if (n.sample) E.append(el("div", "hn", `ข้อความที่เจอล่าสุด: ${n.sample}`));
     const l = el("div", "ln"), a = el("label"), s = el("input", "in"); s.type = "number"; s.min = 2; s.max = 20; s.value = d.sec; s.oninput = () => { draft.sec = Math.max(2, Math.min(20, Math.round(Number(s.value)) || 5)); foot(); }; a.append("ขึ้นนาน", s, "วินาที"); l.append(a);

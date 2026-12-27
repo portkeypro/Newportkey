@@ -25,8 +25,9 @@ const SV={"กระเป๋า": "<path d='M16 17v-4a8 7 0 0 1 16 0v4' fill='n
 Object.assign(SV,SV2);
 const ALIAS={"โรงเรียน":"ลงทะเบียนเรียน","พร็อพ":"ที่นั่งและพร็อพ","สถานะตัวละคร":"อาหารและน้ำ","แข่งไม้กวาด":"พาหนะ"};
 // คืน SVG ของระบบ (ไม่มีรูปวาด = กระดิ่ง)
-const icon=(sys)=>{const n=SV[sys]?sys:ALIAS[sys]||sys;return `<svg class="sv" viewBox="0 0 48 48" fill="url(#gd)" aria-hidden="true"><g>${(SV[n]||SV["แจ้งเตือน"]).replace(/currentColor/g,"url(#gd)")}</g></svg>`};
+const keyOf=(sys)=>{const n=SV[sys]?sys:ALIAS[sys]||sys;return SV[n]?n:"แจ้งเตือน"};
+const icon=(sys)=>{const n=keyOf(sys);return `<svg class="sv" viewBox="0 0 48 48" fill="url(#gd)" aria-hidden="true"><g>${SV[n].replace(/currentColor/g,"url(#gd)")}</g></svg>`};
 const DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gd" gradientUnits="userSpaceOnUse" x1="8" y1="3" x2="36" y2="46"><stop offset="0" stop-color="#ffeeA6"/><stop offset=".35" stop-color="#fbcb50"/><stop offset=".72" stop-color="#e79f26"/><stop offset="1" stop-color="#b8700f"/></linearGradient>
 <filter id="gb" x="-15%" y="-15%" width="130%" height="135%" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius=".7" result="o"/><feFlood flood-color="#5e3408"/><feComposite in2="o" operator="in" result="ol"/><feGaussianBlur in="SourceAlpha" stdDeviation="1.300" result="bl"/><feSpecularLighting in="bl" surfaceScale="3" specularConstant=".75" specularExponent="16" lighting-color="#fff6d0" result="sp"><feDistantLight azimuth="235" elevation="48"/></feSpecularLighting><feComposite in="sp" in2="SourceAlpha" operator="in" result="sp2"/><feMerge><feMergeNode in="ol"/><feMergeNode in="SourceGraphic"/><feMergeNode in="sp2"/></feMerge></filter></defs></svg>`;
-root.NoteIcons={SV,ALIAS,icon,DEFS,names:Object.keys(SV)};
+root.NoteIcons={SV,ALIAS,icon,keyOf,DEFS,names:Object.keys(SV)};
 })(globalThis);

@@ -85,7 +85,8 @@
       old.classList.remove("nud"); void old.offsetWidth; old.classList.add("nud"); life(old, ms); return;
     }
     const e = el("div", `n ${gold ? "gift" : r.col}`), pic = el("div", gold ? "pic" : "i"), tx = el("div", "tx");
-    if (o.img) { const m = new Image(); m.alt = ""; m.onerror = () => { pic.innerHTML = IC.icon(r.ic); }; m.src = o.img; pic.append(m); } else pic.innerHTML = IC.icon(r.ic);
+    // รูปที่ระบบส่งมา (ของในกระเป๋า) → รูปที่แอดมินเลือกจากคลัง → ไอคอน · โหลดไม่ได้ = ใช้อันถัดไป
+    const src = [o.img, C.imgSrc(r.img)].filter(Boolean), art = () => { const u = src.shift(); if (!u) { pic.innerHTML = IC.icon(r.ic); return; } const m = new Image(); m.alt = ""; m.onerror = art; m.src = u; pic.replaceChildren(m); }; art();
     tx.append(el("b", "", r.head || r.sys), el("span")); e.append(pic, tx);
     if (r.sub) tx.append(parts(C.fill(r.sub, o.vars)));
     e._key = key; e._o = { ...o, times: 1 }; draw(e);
