@@ -366,9 +366,9 @@ test("restart แค่ resource ระหว่างนับ = นับต�
 test("เว็บ: เลือกเวลา เหตุผล ยกเลิก · เห็นแผนจากในเกม · ปิดเซิร์ฟข้ามรอบระหว่างทาง", async () => {
   const send = async (l) => { fs.writeFileSync(dataFile("web-power.request"), l); webTick(); await settle(); }, live = () => { webTick(); return JSON.parse(webFile("web-live.json")).plan; };
   await freshWeb(); clock = at("05:50"); beat(); hud6(); players = [{ id: 7 }]; adminLog = []; later = []; S.config.times = ["06:00"];
-  await send("stop\t15\tAnn B\tซ่อมเครื่อง"); assert.deepStrictEqual(live(), { kind: "stop", left: 900, mins: 15 }); assert.strictEqual(seen("ban").pop()[1], "off"); assert.deepStrictEqual(seen("flag").pop().slice(1, 4), [900, true, "06:05"]); assert.match(adminLog.pop(), /สั่งปิดเซิร์ฟ ในอีก 15 นาที \(จากเว็บ: Ann B\) · เหตุผล: ซ่อมเครื่อง/);
-  await run(11 * 60); assert.strictEqual(asked(), null); await send("restart\t1\tAnn B\t"); assert.strictEqual(live().kind, "stop"); await send("cancel\t\tAnn B\t"); assert.strictEqual(live(), undefined); assert.strictEqual(seen("ban").pop()[1], "nooff"); assert.match(adminLog.pop(), /ยกเลิกการปิดเซิร์ฟ \(จากเว็บ: Ann B\)/);
-  await act("now", { mins: 3 }); assert.strictEqual(live().kind, "restart"); await send("cancel"); assert.strictEqual(live(), undefined); await send("restart\t7\tA\t"); assert.strictEqual(live(), undefined);
+  await send("stop\tAnn B\t15\tซ่อมเครื่อง"); assert.deepStrictEqual(live(), { kind: "stop", left: 900, mins: 15 }); assert.strictEqual(seen("ban").pop()[1], "off"); assert.deepStrictEqual(seen("flag").pop().slice(1, 4), [900, true, "06:05"]); assert.match(adminLog.pop(), /สั่งปิดเซิร์ฟ ในอีก 15 นาที \(จากเว็บ: Ann B\) · เหตุผล: ซ่อมเครื่อง/);
+  await run(11 * 60); assert.strictEqual(asked(), null); await send("restart\tAnn B\t1\t"); assert.strictEqual(live().kind, "stop"); await send("cancel\tAnn B\t0\t"); assert.strictEqual(live(), undefined); assert.strictEqual(seen("ban").pop()[1], "nooff"); assert.match(adminLog.pop(), /ยกเลิกการปิดเซิร์ฟ \(จากเว็บ: Ann B\)/);
+  await act("now", { mins: 3 }); assert.strictEqual(live().kind, "restart"); await send("cancel"); assert.strictEqual(live(), undefined); await send("restart\tA\t7\t"); assert.strictEqual(live(), undefined);
   await send("restart"); assert.deepStrictEqual(live(), { kind: "restart", left: 10, mins: 0 }); await run(11); assert.strictEqual(asked(), "web");
 });
 
