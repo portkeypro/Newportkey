@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.5.1
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.5.2
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.5.2 กด X หลังปรับตำแหน่ง (G) = เด้งกลับจุดเดิม ไม่ค้างในเฟอร์นิเจอร์ · ระยะ G ค่าเริ่ม 5 เมตร
 // v1.5.1 เล่นท่าจากเมนู = เดินไม่ได้ (stopPlayerInput) · X = เลิกท่า เดินได้ · ไม่มี "เดินแล้วท่าหลุด" แล้ว
 // v1.4.2 ปิดตัวโคลนทุกแบบตอนกดใช้ท่า/ปิดเมนู (เดิมค้าง) · /emotepvoff ปิดที่ค้าง · /emoteprobe4 ลองวิธีปิดทีละแบบ
 // v1.4.0 ตัวโคลนโชว์ท่า: ชี้ชื่อท่าในเมนู = LocalPlayer.emotePreview({ clip, show: true }) (เห็นแค่เรา) · คลิก/ปิดเมนู = ตัวโคลนหาย
@@ -23,6 +24,7 @@ let adminOpen = false;      // เมนู F6 ของ Portkey_Admin เปิ
 let current = null;         // ท่าที่กำลังเล่น { id, path, name, hold }
 let anchored = false;       // ตัวละครถูกตรึงตำแหน่งด้วยโหมดปรับตำแหน่ง
 let anchorOrigin = null;    // จุดเริ่มต้นก่อนปรับ (ใช้จำกัดระยะ)
+let standSpot = null;       // v1.5.2 จุดที่ยืนอยู่ก่อนกด G (กด X แล้วเด้งกลับมาที่นี่ จะได้ไม่ค้างในโซฟา/โต๊ะ)
 let place = null;           // โหมดปรับตำแหน่ง { at, yaw, timer, last }
 let hintView = null;
 let previewTimer = null;
@@ -79,11 +81,37 @@ function playEntry(e) {
   if (current.hold || hadHold) { try { Events.emitServer("pkemote:hold", { id: e.id }); } catch { /* ไม่เป็นไร */ } }
   pushState();
 }
-function stopAll() {
+// opts.noPop = ไม่เด้งออก (เช่น ตาย เกมย้ายตัวเอง)
+function stopAll(opts = {}) {
   if (place) endPlace(false);
-  if (anchored) { anchored = false; anchorOrigin = null; try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ } }
+  if (anchored) {
+    anchored = false; anchorOrigin = null;
+    try { LocalPlayer.releaseAnchor(); } catch { /* ไม่เป็นไร */ }
+    if (!opts.noPop) popOut();
+  }
+  standSpot = null;
   if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   pushState();
+}
+// v1.5.2 เลิกท่าหลังปรับตำแหน่งด้วย G = เด้งกลับจุดที่ยืนก่อนกด G (ไกลไม่เกินระยะ G + 1 ม.)
+//   ไม่มีจุดเดิม หรือไกลเกิน = เด้งไปข้างหน้า 1 เมตร แล้ววางเท้าบนพื้น
+const POP_AHEAD_CM = 100;
+function popOut() {
+  let pos = null;
+  try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
+  let to = null;
+  const max = placeMaxCm() + 100;
+  if (standSpot && (!pos || Math.hypot(standSpot.x - pos.x, standSpot.y - pos.y) <= max)) to = standSpot;
+  else if (pos) {
+    let yaw = 0;
+    try { const r = LocalPlayer.getRotation(); if (r && Number.isFinite(Number(r.yaw))) yaw = Number(r.yaw); } catch { /* ใช้ 0 */ }
+    const rad = (yaw * Math.PI) / 180;
+    const p = { x: pos.x + Math.cos(rad) * POP_AHEAD_CM, y: pos.y + Math.sin(rad) * POP_AHEAD_CM, z: pos.z + 60 };
+    to = { x: p.x, y: p.y, z: floorUnder(p) + 95 };
+  }
+  if (!to) return;
+  try { LocalPlayer.clearVelocity(); } catch { /* ไม่มีคำสั่งนี้ก็ไม่เป็นไร */ }
+  try { LocalPlayer.setPosition(to.x, to.y, to.z); } catch { /* ไม่เป็นไร */ }
 }
 
 // v1.3.2 ระบบอื่นกำลังเล่นท่าของมันเอง: เลิกท่าของเมนูนี้และเก็บของในมือ (ไม่ปล่อย anchor เพราะระบบนั้นใช้ต่อ)
@@ -91,18 +119,19 @@ Events.on("portkey:clipStart", (raw) => {
   const d = parse(raw) || {};
   if (d.by === RES) return;
   if (place) endPlace(false);
-  anchored = false; anchorOrigin = null;
+  anchored = false; anchorOrigin = null; standSpot = null;
   if (current) { dropHold(); current = null; }
   pushState();
 });
 
 // v1.5.1 เลิก "เดิน / กระโดด = เลิกท่าเอง" แล้ว (Photo Mode ใช้ WASD ขยับกล้อง ท่าเลยหลุด) · เลิกท่าด้วย X
 // ตาย (เซิร์ฟบอก) = เลิกท่าและเดินได้
-Events.on("pkemote:died", () => { stopAll(); });
+Events.on("pkemote:died", () => { stopAll({ noPop: true }); });
 
 // ---------------------------------------------------------------------
 // โหมดปรับตำแหน่ง (G)
 // ---------------------------------------------------------------------
+const placeMaxCm = () => (me && Number(me.placeMaxCm) > 0 ? Number(me.placeMaxCm) : 500);   // v1.5.2 ค่าเริ่ม 5 เมตร
 const PLACE_SPEED = 60;     // ซม. ต่อวินาที (Shift = เร็วขึ้น 2.5 เท่า)
 const TURN_SPEED = 90;      // องศาต่อวินาที
 function floorUnder(pos) {
@@ -146,6 +175,7 @@ function startPlace() {
     if (!ok) { notify("ปรับตำแหน่งตอนนี้ไม่ได้"); return; }
     anchored = true;
     anchorOrigin = { x: pos.x, y: pos.y, z };
+    standSpot = { x: pos.x, y: pos.y, z: pos.z };
     try { LocalPlayer.playClip(current.path, { loop: true }); } catch { /* ไม่เป็นไร */ }
   }
   let a = null;
@@ -173,7 +203,7 @@ function placeStep() {
   at.y += (Math.sin(rad) * ahead + Math.cos(rad) * side) * step;
   at.z += lift * step;
   // ไม่ให้ห่างจากจุดเดิมเกินที่ตั้งไว้ (ค่าเริ่ม 2 เมตร)
-  const max = (me && me.placeMaxCm) || 200, o = anchorOrigin || at;
+  const max = placeMaxCm(), o = anchorOrigin || at;
   const dx = at.x - o.x, dy = at.y - o.y, d = Math.hypot(dx, dy);
   if (d > max) { at.x = o.x + (dx / d) * max; at.y = o.y + (dy / d) * max; }
   at.z = Math.max(o.z - max, Math.min(o.z + max, at.z));
@@ -189,11 +219,11 @@ function endPlace(confirmed) {
   if (confirmed) notify(`วางตำแหน่งแล้ว · กด ${keyName(me && me.keys.stop)} เพื่อเลิกท่า`);
   pushState();
 }
-// ตำแหน่งที่ตรึงไว้หลุด (ตาย ขี่ไม้กวาด วาร์ป ฯลฯ) = เลิกท่า
+// ตำแหน่งที่ตรึงไว้หลุด (ตาย ขี่ไม้กวาด วาร์ป ฯลฯ) = เลิกท่า (เกมย้ายตัวเองแล้ว ไม่เด้ง)
 Events.on("anchorReleased", () => {
   if (!anchored) return;
   try { if (LocalPlayer.getAnchor()) return; } catch { /* ไม่เป็นไร */ }
-  anchored = false; anchorOrigin = null;
+  anchored = false; anchorOrigin = null; standSpot = null;
   if (place) endPlace(false);
   if (current) { dropHold(); current = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
   pushState();
