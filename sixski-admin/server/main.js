@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.17.0";
+const VERSION = "1.17.1";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1133,7 +1133,7 @@ const GROUPS = [
   ["mg1", "ผู้เล่น", ["players", "give", "warp", "announce", "bans", "needscfg", "skills", "morph", "pkcreator"]],
   ["mg2", "โรงเรียน", ["dorm", "fit", "school", "studenid", "bookSet", "bookTeach", "bookQuest"]],
   ["mg3", "ร้านค้าและไอเท็ม", ["bag", "shop", "clothes", "wand"]],
-  ["mg4", "กิจกรรม", ["farm", "fishing", "potion", "treasure", "pets", "mounts", "dungeon"]],
+  ["mg4", "กิจกรรม", ["farm", "fishing", "potion", "treasure", "pets", "mounts", "broomrace", "dungeon"]],
   ["mg5", "โลกในเกม", ["settings", "props", "npc", "effects", "mic", "fishlab"]],
   ["mg6", "ดูแลระบบ", ["ranks", "security", "activity"]],
 ];
@@ -1188,6 +1188,15 @@ for (const i of menu.items) if (i.page === "needscfg" && i.name === "อาห�
 for (const [id, name] of BUILTIN) {
   if (id.startsWith("#") || menu.items.some((i) => i.kind === "page" && i.page === id)) continue;
   placeItem(menu.items, pageItem(id, name)); menuGrew = true;
+}
+// v1.17.1 ย้ายหน้าที่เคยถูกวางผิดหมวดครั้งเดียว (Head ย้ายเองทีหลังได้ ไม่ย้ายซ้ำ) · สนามแข่งไปอยู่ใต้พาหนะ ในหมวดกิจกรรม
+const MOVE_ONCE = ["broomrace"];
+if (!Array.isArray(menu.moved)) menu.moved = [];
+for (const id of MOVE_ONCE) {
+  if (menu.moved.includes(id)) continue;
+  const at = menu.items.findIndex((i) => i.kind === "page" && i.page === id);
+  if (at >= 0) { const [item] = menu.items.splice(at, 1); placeItem(menu.items, item); menuGrew = true; }
+  menu.moved.push(id); if (at >= 0) console.log(`[${RES}] menu: moved page "${id}" to its group`);
 }
 const saveMenu = () => { try { writeJson(MENU_FILE, menu); } catch (e) { console.error(`[${RES}] save menu failed: ${e.message}`); } };
 if (menuGrew && fs.existsSync(MENU_FILE)) saveMenu();

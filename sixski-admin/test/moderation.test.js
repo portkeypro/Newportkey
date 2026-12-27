@@ -106,6 +106,19 @@ const H = 3600e3;
   const w2 = world({ root: w.root });
   ok("second start changes nothing", JSON.stringify(w2.menu.items) === JSON.stringify(saved.items));
 }
+{ // v1.17.1 สนามแข่งที่เคยต่อท้ายเมนู ย้ายไปใต้พาหนะในหมวดกิจกรรมครั้งเดียว · Head ย้ายเองแล้วไม่ย้ายซ้ำ
+  const pg = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
+  const items = [pg("self", "คำสั่งตัวเอง"), { id: "mg4", kind: "group", name: "กิจกรรม" }, pg("farm", "ฟาร์ม"), pg("mounts", "พาหนะ"), pg("dungeon", "ดันเจียน"),
+    { id: "mg5", kind: "group", name: "โลกในเกม" }, pg("settings", "ตั้งค่าเซิร์ฟ"), pg("broomrace", "สนามแข่ง"), { id: "mg6", kind: "group", name: "ดูแลระบบ" }, pg("ranks", "จัดการยศ")];
+  const w = world({ files: { "menu.json": { layout: 2, items, shortcuts: {} } } });
+  const at = (m, id) => m.items.findIndex((i) => i.page === id || i.id === id);
+  ok("broomrace moved right under mounts", at(w.menu, "broomrace") === at(w.menu, "mounts") + 1 && at(w.menu, "broomrace") < at(w.menu, "mg5"), JSON.stringify(w.menu.items.map((i) => i.page || i.id)));
+  ok("move saved to file", JSON.parse(fs.readFileSync(path.join(w.data, "menu.json"), "utf8")).moved.includes("broomrace"));
+  const m = JSON.parse(fs.readFileSync(path.join(w.data, "menu.json"), "utf8"));
+  const [it] = m.items.splice(at(m, "broomrace"), 1); m.items.push(it); fs.writeFileSync(path.join(w.data, "menu.json"), JSON.stringify(m));
+  const w2 = world({ root: w.root });
+  ok("Head's own move kept on next start", at(w2.menu, "broomrace") === w2.menu.items.length - 1);
+}
 { // ปุ่ม อมตะ เปิดค้าง แล้ว rp-needs รีสตาร์ท
   const w = world(), p = w.mk(1, "Seamus"), calls = [];
   w.needs = { setFrozen: (pl, on) => { calls.push(on); return true; } };
