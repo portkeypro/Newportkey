@@ -340,6 +340,10 @@ test("รีสตาร์ทฉุกเฉิน 5 นาที: ริบบ
   await run(289); assert.strictEqual(seen("count").length, 0); await run(2); assert.strictEqual(seen("count").length, 1); assert.match(title(), /กำลังรีสตาร์ท/); assert.strictEqual(asked(), null); await run(10); assert.strictEqual(asked(), "admin"); assert.strictEqual(page().plan, null);
   assert.ok(!/แก้บัค/.test(JSON.stringify([chat, [...msgs.values()], reqs, scr, fs.readFileSync(dataFile("state.json"), "utf8")])));
 });
+test("สั่งแบบทันที: ส่ง 10 วิสุดท้ายพร้อมเวลา และไม่ส่งเก็บธงตามหลัง · ยกเลิกแล้วเก็บ", async () => {
+  await day("05:50"); await run(20); assert.ok(seen("flag").length); scr = []; await act("now", { mins: 0 }); await run(5); assert.deepStrictEqual(scr, [["count", 10, false, "05:50", 7]]);
+  await act("cancel", {}); assert.ok(scr.some((x) => x[0] === "count" && x[1] === 0)); assert.ok(seen("flag").pop()[1] > 500);
+});
 test("ยกเลิก: ธงและนับหาย บอกทุกทาง ไม่รี · ไม่มีแผน = บอกว่าไม่มี · เวลาแปลกไม่รับ · ไม่มีสิทธิ์กดไม่ได้", async () => {
   await day("12:00"); for (const m of [2, 16, -1, "x", 1.5]) assert.ok((await act("now", { mins: m })).error); assert.ok((await act("cancel", {})).error);
   await act("now", { mins: 1 }); await run(55); assert.match(title(), /กำลังรีสตาร์ท/); assert.ok((await act("cancel", {}, kid)).error); assert.match(await act("cancel", {}), /ยกเลิกแล้ว/); await settle();

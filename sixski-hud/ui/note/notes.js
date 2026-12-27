@@ -183,23 +183,24 @@
     loop("lob", () => { const l = left(end); B.querySelector("span").textContent = l || "ไป!"; B.querySelector("small").hidden = !l || !d.first; if (!l && !T.lob0) T.lob0 = setTimeout(() => { T.lob0 = 0; if (Date.now() >= end) hide("lob"); }, 1500); }, 200);
   }
   // ธงแดงเวลานับถอยหลังก่อนรี / ปิดเซิร์ฟ: เซิร์ฟส่งซ้ำเรื่อยๆ (คนเข้าใหม่จะได้เห็นด้วย) · รอให้ริบบิ้นประกาศหายก่อนค่อยขึ้น
-  let fEnd = 0;
+  // 10 วินาทีสุดท้าย (last): ธงสั่นทุกวินาที ขึ้นเสมอแม้ปิดธงไว้หรือเปิดหน้าต่างอื่น · ครบแล้วค้าง 0:00 จนเซิร์ฟดับ ถ้าไม่ดับใน 20 วินาที = เก็บ
+  let fEnd = 0, fLast = false;
   function flag(d) {
-    const sec = Number(d && d.sec) || 0; if (!(sec > 0)) { fEnd = 0; return hide("rsf"); }
-    const B = $("rsf"), q = (x) => B.querySelector(x), end = Date.now() + sec * 1000; if (!fEnd || Math.abs(end - fEnd) > 1500) fEnd = end;
-    B.classList.toggle("try", !!d.try);
+    const sec = Number(d && d.sec) || 0, now = Date.now(); if (!(sec > 0)) { if (fLast && !(d && d.last) && now > fEnd - 2000) return; fEnd = 0; fLast = false; return hide("rsf"); }
+    const B = $("rsf"), q = (x) => B.querySelector(x), end = now + sec * 1000; if (!fEnd || Math.abs(end - fEnd) > 1500) { fEnd = end; fLast = false; } if (d.last) fLast = true;
+    B.classList.toggle("try", !!d.try); let was = -1;
     const put = (e, t, px) => { if (e.textContent === t && e.dataset.ok) return; e.textContent = t; e.style.fontSize = `${px}px`; if (!B.hidden && e.scrollWidth) { while (px > 8 && e.scrollWidth > e.clientWidth) e.style.fontSize = `${--px}px`; e.dataset.ok = 1; } };
-    const tick = () => { const l = left(fEnd); if (!l) { fEnd = 0; return hide("rsf"); } B.hidden = rsWait() || !$("cnt").hidden || (!d.try && !allow("rsflag")); q("span").textContent = mmss(l); put(q("b"), String(d.head || ""), 14); put(q("small"), String(d.sub || ""), 12); };
+    const tick = () => {
+      const l = left(fEnd), hot = fLast && l <= 10; if (!l && Date.now() > fEnd + (!fLast ? 0 : d.try ? 1500 : 20000)) { fEnd = 0; fLast = false; B.classList.remove("hot"); return hide("rsf"); }
+      B.classList.toggle("hot", hot); B.hidden = !hot && (rsWait() || (!d.try && !allow("rsflag"))); q("span").textContent = mmss(l); put(q("b"), String(d.head || ""), 14); put(q("small"), String(d.sub || ""), 12);
+      if (hot && l && l !== was && B.animate && !matchMedia("(prefers-reduced-motion:reduce)").matches) { const a = l <= 3 ? 9 : 5; B.animate([0, 1, -.85, .6, -.35, .15, 0].map((k) => ({ transform: `rotate(${k * a}deg)` })), { duration: 800, easing: "ease-in-out" }); }
+      was = l;
+    };
     for (const x of ["b", "small"]) delete q(x).dataset.ok;
-    stop("rsf"); T.rsfI = setInterval(tick, 200); tick();
+    stop("rsf"); T.rsfI = setInterval(tick, 100); tick();
   }
-  // นับถอยหลังก่อนรี / ปิดเซิร์ฟ (Portkey_Status) · ครบแล้วเซิร์ฟไม่ปิดจริงใน 20 วินาที = เก็บป้าย
-  function count(d) {
-    const sec = Math.min(60, Number(d && d.sec) || 0); if (!(sec > 0)) return hide("cnt");
-    const B = $("cnt"), end = Date.now() + sec * 1000, what = d.stop ? "ปิด" : "รี", keep = d.try ? 2000 : 20000, head = d.head || `เซิร์ฟจะ${what}ใน`, fin = d.end || `เซิร์ฟกำลัง${what}`;
-    B.querySelector("p").textContent = d.sub || "กรุณาออกจากเกม";
-    loop("cnt", () => { const l = left(end); if (Date.now() > end + keep) return hide("cnt"); B.querySelector("b").textContent = l ? head : fin; B.querySelector("span").textContent = l; B.classList.toggle("hot", l <= 3); }, 100);
-  }
+  // Portkey_Status รุ่นเก่าส่งมาแค่ {sec, stop}
+  const count = (d) => flag({ ...d, head: (d && d.head) || `เซิร์ฟจะ${d && d.stop ? "ปิด" : "รี"}ใน`, last: 1 });
   function result(d) {
     if (!d || d.off || !allow("result")) return hide("rac");
     hide("lob"); const B = $("rac"); B.replaceChildren();
