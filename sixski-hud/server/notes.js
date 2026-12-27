@@ -119,7 +119,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
     } catch (e) { console.error(`[${res}] register admin page failed: ${e.message}`); return false; }
   }
   function unregister() { const a = api("sixski-admin", "unregisterPage"); if (a) { try { a.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } } }
-  return { push, pushAll, seen, state, restart, rsText: (id, vars) => rsText(id, vars).text, act: (p, t, d) => ACTS[t](p, d), register, unregister, saveNow, forgetPlayer: (id) => rate.delete(id), store: () => store,
+  return { push, pushAll, seen, state, restart, rsText: (id, vars) => rsText(id, vars).text.replace(/\s*\n\s*/g, " "), act: (p, t, d) => ACTS[t](p, d), register, unregister, saveNow, forgetPlayer: (id) => rate.delete(id), store: () => store,
     check: () => `Notifications: ${core.RULES.length} known, ${Object.keys(store.over).length} changed by admin, ${store.seen.filter((s) => !s.over).length} new - file ${lastErr ? `FAIL ${lastErr}` : fs.existsSync(file) ? "OK" : "not saved yet"}` };
 }
 module.exports = { createNotes };

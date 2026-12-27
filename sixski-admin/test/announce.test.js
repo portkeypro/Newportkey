@@ -35,7 +35,7 @@ const MT = { ".css": "text/css", ".html": "text/html", ".js": "application/javas
   await page.evaluate(() => go("announce")); await page.waitForSelector("#tx", { timeout: 5000 });
   await page.click("#tx"); await page.keyboard.type("คืนนี้มีงานเต้นรำ");
   ok("พิมพ์แล้วตัวอย่างริบบิ้นขึ้น", (await page.textContent("#ban .rt")).trim() === "คืนนี้มีงานเต้นรำ");
-  ok("หัวข้ออยู่เหนือขอบริบบิ้น", await page.evaluate(() => document.querySelector("#ban .cap").getBoundingClientRect().bottom <= document.querySelector("#ban .rb").getBoundingClientRect().top + 1));
+  ok("หัวข้ออยู่เหนือขอบริบบิ้น", await page.evaluate(() => document.querySelector("#ban .cap").getBoundingClientRect().bottom <= document.querySelector("#ban .rt").getBoundingClientRect().top + 1));
   await page.evaluate(() => { const n = document.querySelector("#tx").firstChild.firstChild || document.querySelector("#tx").firstChild, r = document.createRange(); r.setStart(n, 0); r.setEnd(n, 6); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
   await page.waitForTimeout(80);
   await page.click('.ann button:has-text("ตัวหนา")'); await page.click('.ann button[aria-label="แดง"]'); await page.waitForTimeout(80); await shot("ann");
@@ -47,6 +47,17 @@ const MT = { ".css": "text/css", ".html": "text/html", ".js": "application/javas
   ok("เมนูวาดใหม่แล้วข้อความที่พิมพ์ค้างไม่หาย", (await page.textContent("#tx")) === "คืนนี้มีงานเต้นรำ");
   await page.click('.ann button:has-text("ส่งประกาศ")');
   ok("ส่งประกาศแล้วช่องว่าง", (await acts("announce")).length === 1 && (await page.textContent("#tx")) === "" && await page.isDisabled('.ann button:has-text("ส่งประกาศ")'));
+
+  // ---------- กด Enter ----------
+  const span = () => page.evaluate(() => { const s = document.querySelector("#ban .rt span"); return [s.innerText, Math.round(s.getClientRects().length && s.offsetHeight / parseFloat(getComputedStyle(s).lineHeight)), document.querySelector("#ban .rt").className]; });
+  await page.click("#tx"); await page.keyboard.type("บรรทัดหนึ่ง"); await page.keyboard.press("Enter"); await page.keyboard.type("บรรทัดสอง");
+  let x = await span(); ok("กด Enter แล้วริบบิ้นเป็น 2 บรรทัด", x[0] === "บรรทัดหนึ่ง\nบรรทัดสอง" && x[1] === 2, x);
+  await page.keyboard.press("Enter"); await page.keyboard.press("Enter"); await page.keyboard.press("Backspace"); await page.keyboard.type("สาม"); x = await span(); ok("Enter ซ้ำแล้วลบได้ 3 บรรทัดพอดีแผ่นเดียว", x[0].split("\n").length === 3 && x[1] === 3 && !(await page.textContent(".pg2")), x); await shot("ann3");
+  await page.click('.ann button:has-text("ลองดูในเกม")'); a = (await acts("annTry")).pop(); ok("ส่งไปพร้อมบรรทัดใหม่", a.text === "บรรทัดหนึ่ง\nบรรทัดสอง\nสาม", a);
+  await page.keyboard.press("Enter"); await page.click("#tx"); await page.keyboard.press("Control+End"); await page.keyboard.press("Enter"); await page.keyboard.type("สี่"); x = await span(); ok("บรรทัดที่ 4 ไปแผ่นถัดไป", x[0].trim() === "บรรทัดหนึ่ง\nบรรทัดสอง\nสาม" && /2 แผ่น/.test(await page.textContent(".pg2")), x);
+  await page.click('.pg2 button[aria-label="แผ่นถัดไป"]'); x = await span(); ok("แผ่นที่ 2 มีบรรทัดที่เหลือ", x[0] === "สี่", x);
+  await page.click("#tx"); for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp"); await page.keyboard.press("End"); await page.keyboard.press("Enter"); await page.keyboard.type("แทรก"); ok("Enter กลางข้อความ เคอร์เซอร์อยู่ถูกที่", (await page.evaluate(() => [...document.querySelectorAll("#tx > i")].map((e) => e.textContent).join(""))).startsWith("บรรทัดหนึ่ง\nแทรก\nบรรทัดสอง"));
+  await page.keyboard.press("Control+A"); await page.evaluate(() => { const d = new DataTransfer(); d.setData("text/plain", "ก\r\nข"); document.querySelector("#tx").dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true })); }); x = await span(); ok("วางข้อความหลายบรรทัด", x[0] === "ก\nข", x);
 
   // ---------- แจ้งเตือน ----------
   const push = async () => { await fire("ui:data", { kind: "ext", data: { id: "notes", data: JSON.parse(JSON.stringify(notes.state())) } }); await page.waitForTimeout(150); };

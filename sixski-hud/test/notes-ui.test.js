@@ -19,13 +19,14 @@ srv.listen(0, async () => {
   await shows("warn คำเตือนหน้าปลูก", { res: "Portkey_Farm", ev: "pickWarn", d: { msg: "เลือกเมล็ดที่จะปลูกก่อน" } }, /เลือกเมล็ดที่จะปลูกก่อน/);
   await shows("ring ผ่านห่วง", { res: "Portkey_BroomRace", ev: "br:ring", d: { pts: 5, n: 7, total: 12 } }, /\+5 พ้อยท์[\s\S]*7\s*\/\s*12/, 300);
   await shows("record ทำลายสถิติ", { res: "Portkey_BroomRace", ev: "br:record", d: { name: "Luna", track: "ทะเลสาบดำ", time: "1:24.6" } }, /สถิติ/, 900);
-  await shows("announce ประกาศ", { res: "sixski-admin", ev: "announce", d: { text: "คืนนี้มีงานเต้นรำ" } }, /ประกาศจากทีมงาน[\s\S]*คืนนี้มีงานเต้นรำ/, 1000);
+  await shows("announce ประกาศ", { res: "sixski-admin", ev: "announce", d: { text: "คืนนี้มีงานเต้นรำ" } }, /ประกาศจากอาจารย์ใหญ่[\s\S]*คืนนี้มีงานเต้นรำ/, 1000);
   await shows("level เลเวลอัป", { res: "sixski-dungeon", ev: "hud:levelup", d: { lv: 6 } }, /เลเวลอัป[\s\S]*6/, 900);
   await shows("queue ธงคิว", { res: "Portkey_Dormitory", ev: "h:queue", d: { pos: 3, size: 8 } }, /คิวคัดสรรบ้าน/, 800);
   await shows("html ข้อความมีโค้ดหน้าเว็บ ไม่ถูกรัน", { res: "Portkey_Shop", text: "<img src=x onerror=window.bad=1>ทดสอบ", ok: true }, /ทดสอบ/);
   ok("ไม่มีโค้ดแปลกปลอมทำงาน", !(await p.evaluate(() => window.bad)));
   await fresh(); await note({ res: "a", text: "ซ้ำ", ok: true }); await wait(300); await note({ res: "a", text: "ซ้ำ", ok: true }); await wait(400); ok("ข้อความซ้ำรวมเป็น x2", /x2/.test(await text()), await text());
   await fresh(); for (let i = 1; i <= 12; i++) await note({ res: "a", text: `ข้อความที่ ${i}`, ok: true });
+  await p.reload(); await wait(400); await shows("ประกาศหลายบรรทัด", { res: "sixski-admin", ev: "announce", d: { text: "หนึ่ง\nสอง\nสาม" } }, /หนึ่ง\s+สอง\s+สาม/, 1000); ok("ขึ้นเป็น 3 บรรทัด", await p.evaluate(() => document.querySelector("#ban .rt").classList.contains("three")));
   await wait(700); const n = await p.evaluate(() => [...document.querySelectorAll("#list > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && (r.bottom > innerHeight + 1 || r.right > innerWidth); }).length); ok("มาพร้อมกัน 12 ใบ ไม่ล้นจอ", n === 0, n);
   await fresh(); const light = await p.evaluate(() => document.documentElement.className); await em("n:dark", { on: true }); await wait(100); ok("สลับโหมดมืด", (await p.evaluate(() => document.documentElement.className + document.body.className)) !== light);
   await em("n:state", { down: 95 }); await wait(2500); ok("หมดสติขึ้นเวลาฟื้น", /1:3\d/.test(await text()), await text());

@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -546,10 +546,11 @@ const ACTIONS = {
   announce(player, d) {
     const text = String(d.text || "").trim().slice(0, 300), st = annRuns(d.st, text);
     if (!text) return notify(player, "ข้อความว่าง", false);
-    try { Chat.sendToAll(text, { author: "📢 ประกาศ", color: "#facc15" }); }
-    catch { for (const p of allPlayers()) { try { p.sendChat(`📢 ${text}`); } catch { /* ไม่เป็นไร */ } } }
+    const line = text.replace(/\s*\n\s*/g, " ");   // แชทเป็นบรรทัดเดียว
+    try { Chat.sendToAll(line, { author: "📢 ประกาศ", color: "#facc15" }); }
+    catch { for (const p of allPlayers()) { try { p.sendChat(`📢 ${line}`); } catch { /* ไม่เป็นไร */ } } }
     for (const p of allPlayers()) send(p, "sixski:announce", { sender: nameOf(player), message: text, st });
-    log("announce", player, null, { text });
+    log("announce", player, null, { text: line });
     notify(player, "ส่งประกาศแล้ว");
   },
   annTry(player, d) {

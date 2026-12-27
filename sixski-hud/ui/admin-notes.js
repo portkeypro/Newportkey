@@ -121,10 +121,11 @@
     if (r.rich) libs();
     const fancy = r.rich && lib === "ok", box = el("div", "ann rse");
     if (r.rich && lib === "loading") return void E.append(el("div", "empty", "กำลังโหลด…"));
-    if (fancy) { rr.pv = el("div", "pv"); rr.ban = el("div"); rr.ban.id = "ban"; rr.pv.append(rr.ban); rr.bar = el("div", "bar2"); box.append(el("div", "fl", "ตัวอย่างที่ผู้เล่นจะเห็น"), rr.pv, el("div", "fl", "ข้อความ"), rr.bar, rich(r)); }
+    if (fancy) { rr.pv = el("div", "pv"); rr.ban = el("div"); rr.ban.id = "ban"; rr.pv.append(rr.ban); rr.pg = el("div", "pg2"); rr.bar = el("div", "bar2"); box.append(el("div", "fl", "ตัวอย่างที่ผู้เล่นจะเห็น"), rr.pv, rr.pg, el("div", "fl", "ข้อความ"), rr.bar, rich(r)); }
     else { const i = el("input", "in"); i.value = rs.T; i.maxLength = r.max; i.setAttribute("aria-label", "ข้อความ"); i.oninput = () => { rs.T = i.value; rs.S = []; rsFoot(); }; box.append(el("div", "fl", "ข้อความ"), i); }
     E.append(box);
     if (r.vars.length) E.append(el("div", "hn", `คำในวงเล็บ ${r.vars.join(" ")} ระบบจะใส่ตัวเลขจริงให้เอง ย้ายที่ได้ แต่อย่าแก้ตัวคำ`));
+    if (fancy) E.append(el("div", "hn", "กด Enter ขึ้นบรรทัดใหม่ได้ แผ่นละไม่เกิน 3 บรรทัด ในแชทจะเป็นบรรทัดเดียว"));
     if (r.max < 40) E.append(el("div", "hn", `ธงแคบ ใส่ได้ไม่เกิน ${r.max} ตัวอักษร ถ้ายาวตัวหนังสือจะเล็กลงเอง`));
     rr.foot = el("div", "ft"); E.append(rr.foot); paint(); look();
   }
@@ -133,19 +134,25 @@
     tx = el("div"); tx.id = "tx"; tx.contentEditable = "true"; tx.spellcheck = false; tx.setAttribute("role", "textbox"); tx.setAttribute("aria-label", "ข้อความ");
     tx.addEventListener("input", () => {
       let t = "", n; const st = [], w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT);
-      while ((n = w.nextNode())) { let p = n.parentNode; while (p !== tx && !p._s) p = p.parentNode; const v = n.data.replace(/[\r\n]/g, " "); t += v; for (let i = 0; i < v.length; i++) st.push(p._s || {}); }
+      while ((n = w.nextNode())) { let p = n.parentNode; while (p !== tx && !p._s) p = p.parentNode; const v = n.data.replace(/\r/g, " "); t += v; for (let i = 0; i < v.length; i++) st.push(p._s || {}); }
       rs.T = t; rs.S = st; rsSel = offs(); if (t.length > r.max) { rs.T = t.slice(0, r.max); rs.S = st.slice(0, r.max); const p = Math.min(rsSel[0], r.max); paint(); put(p, p); } look();
     });
-    tx.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) return e.preventDefault(); if (!(e.ctrlKey || e.metaKey) || !["KeyB", "KeyI", "KeyU"].includes(e.code)) return; e.preventDefault(); if (e.code === "KeyB") apply("w", every("w", "b") ? "" : "b"); else if (e.code === "KeyI") apply("i", every("i", 1) ? 0 : 1); });
-    tx.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain").replace(/\s*[\r\n]+\s*/g, " ")); });
+    tx.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); return insert("\n", r.max); } if (!(e.ctrlKey || e.metaKey) || !["KeyB", "KeyI", "KeyU"].includes(e.code)) return; e.preventDefault(); if (e.code === "KeyB") apply("w", every("w", "b") ? "" : "b"); else if (e.code === "KeyI") apply("i", every("i", 1) ? 0 : 1); });
+    tx.addEventListener("paste", (e) => { e.preventDefault(); const t = e.clipboardData.getData("text/plain").replace(/\r\n?/g, "\n"); if (t.includes("\n")) insert(t, r.max); else document.execCommand("insertText", false, t); });
     tx.addEventListener("drop", (e) => e.preventDefault());
     return tx;
   }
   document.addEventListener("selectionchange", () => { if (!tx || !tx.isConnected || !tx.contains(getSelection().anchorNode)) return; const n = offs(); if (n[0] !== rsSel[0] || n[1] !== rsSel[1]) { rsSel = n; bar(); } });
   const css = (r) => `font-style:${r[2] ? "italic" : "normal"};font-weight:${window.NoteCore.WEIGHT[r[1]]};color:${window.NoteCore.INK[r[3]]}`;
-  function paint() { if (!tx) return; tx.replaceChildren(); let at = 0; for (const r of runs()) { const e = el("i", "", rs.T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3] }; e.style.cssText = css(r); tx.append(e); at += r[0]; } }
+  function paint() { if (!tx) return; tx.replaceChildren(); let at = 0; for (const r of runs()) { const e = el("i", "", rs.T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3] }; e.style.cssText = css(r); tx.append(e); at += r[0]; } if (rs.T.endsWith("\n")) tx.append(el("br")); }   // br = ที่ให้เคอร์เซอร์ลงในบรรทัดว่างท้ายสุด
   function offs() { const s = getSelection(); if (!s.rangeCount || !tx.contains(s.anchorNode)) return rsSel; const r = s.getRangeAt(0), a = document.createRange(); a.selectNodeContents(tx); a.setEnd(r.startContainer, r.startOffset); const b = a.toString().length; return [b, b + r.toString().length]; }
   function put(a, b) { const f = (o) => { const w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT); let n, l; while ((n = w.nextNode())) { l = n; if (o <= n.length) return [n, o]; o -= n.length; } return l ? [l, l.length] : [tx, 0]; }, r = document.createRange(), s = getSelection(); r.setStart(...f(a)); r.setEnd(...f(b)); s.removeAllRanges(); s.addRange(r); }
+  // แทรกข้อความตรงเคอร์เซอร์เอง (Enter / วางหลายบรรทัด)
+  function insert(x, max) {
+    const [a, b] = offs(), s = rs.S[a - 1] || rs.S[b] || {}, v = x.slice(0, Math.max(0, max - (rs.T.length - (b - a)))), at = a + v.length;
+    rs.T = rs.T.slice(0, a) + v + rs.T.slice(b); rs.S = Array.from({ length: rs.T.length }, (_, i) => (i < a ? rs.S[i] : i < at ? s : rs.S[i - v.length + b - a]) || {});
+    const y = tx.scrollTop; paint(); put(at, at); rsSel = [at, at]; tx.scrollTop = rs.T.length === at ? tx.scrollHeight : y; look();
+  }
   const span = () => (rsSel[0] === rsSel[1] ? [0, rs.T.length] : rsSel);   // ไม่คลุมคำ = ทั้งข้อความ
   const every = (k, v) => { const [a, b] = span(); if (a >= b) return false; for (let i = a; i < b; i++) if (((rs.S[i] || {})[k] || "") !== v) return false; return true; };
   function apply(k, v) { const [a, b] = span(), c = rsSel; for (let i = a; i < b; i++) rs.S[i] = { ...rs.S[i], [k]: v }; paint(); tx.focus(); put(c[0], c[1]); rsSel = c; look(); }
@@ -157,8 +164,14 @@
     const i = group("เอียง"), it = every("i", 1); bt(i, "ตัวเอียง", it, () => apply("i", it ? 0 : 1)).style.fontStyle = "italic";
     const c = group("สี"); for (const k of Object.keys(C.INK)) { const b = bt(c, "", every("c", k), () => apply("c", k), C.INK_TH[k]), d = el("i"); b.classList.add("k"); d.style.setProperty("--k", C.INK[k]); b.append(d); }
   }
+  // ข้อความยาวเกิน 3 บรรทัด = ขึ้นต่อกันหลายแผ่น กดดูทีละแผ่นได้
+  function pager(n) {
+    rr.pg.replaceChildren(); rr.pg.hidden = n < 2; if (n < 2) return;
+    const b = (x, d, l) => { const e = btn("btn", x, () => { rr.at += d; look(); }); e.disabled = rr.at + d < 0 || rr.at + d >= n; e.setAttribute("aria-label", l); return e; };
+    rr.pg.append(`ขึ้นต่อกัน ${n} แผ่น`, b("‹", -1, "แผ่นก่อน"), `${rr.at + 1} / ${n}`, b("›", 1, "แผ่นถัดไป"));
+  }
   function look() {
-    if (rr.ban) { const v = rs.T.trim() ? window.NoteCore.fillRs(rsVal(), SAMPLE) : null; if (v) { rr.ban.style.zoom = 1; window.NoteRibbon.page(rr.ban, v.text, v.st, 0, BASE); const w = rr.ban.offsetWidth; if (w && rr.pv.clientWidth) rr.ban.style.zoom = Math.min(0.9, (rr.pv.clientWidth - 16) / w, (rr.pv.clientHeight - 10) / rr.ban.offsetHeight); } else rr.ban.style.display = "none"; bar(); }
+    if (rr.ban) { const v = rs.T.trim() ? window.NoteCore.fillRs(rsVal(), SAMPLE) : null; if (v) { rr.ban.style.zoom = 1; const ps = window.NoteRibbon.pages(rr.ban, v.text, v.st, BASE); rr.at = Math.min(rr.at || 0, ps.length - 1); window.NoteRibbon.page(rr.ban, ps[rr.at].text, v.st, ps[rr.at].from, BASE); pager(ps.length); const w = rr.ban.offsetWidth; if (w && rr.pv.clientWidth) rr.ban.style.zoom = Math.min(0.9, (rr.pv.clientWidth - 16) / w, (rr.pv.clientHeight - 10) / rr.ban.offsetHeight); } else { rr.ban.style.display = "none"; pager(0); } bar(); }
     rsFoot();
   }
   function rsFoot() {
