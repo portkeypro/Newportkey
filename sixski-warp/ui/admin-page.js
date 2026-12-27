@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp v1.1.0: หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (sixski-admin v1.9.1+)
+// sixski-warp v1.2.0: หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🔥 สถานี · 📍 สถานที่ · 👤 ผู้เล่น (ค้นพบ) · ⚙️ ตั้งค่า (🧪 โหมดทดสอบ อยู่บนสุด)
 // =====================================================================
 (() => {
@@ -136,13 +136,13 @@
     if (pd && X.pdetail && X.pdetail.acc === pd) {
       const d = X.pdetail, has = new Set(d.ids);
       const rows = X.places.map((p) => SX.row("", `<span class="ic">${esc(p.icon || "📍")}</span>`, esc(p.name), `${esc(p.cat)}${houseTh(p.house) ? ` · เฉพาะ${esc(houseTh(p.house))}` : ""}${p.start ? " · ปลดล็อกตั้งแต่แรก" : ""}`, SX.sw(has.has(p.id) || !!p.start, `data-wp="ptog" data-id="${esc(p.id)}"`, !!p.start), false)).join("");
-      return `<div class="wp-head"><button class="btn sm" data-wp="pback">‹ ทั้งหมด</button><b>👤 ${esc(d.name)}</b><span class="wp-bp">${d.ids.filter((id) => plOf(id)).length} / ${X.total}</span></div>
+      return `<div class="wp-head"><button class="btn sm" data-wp="pback">‹ ทั้งหมด</button><b>👤 ${esc(d.name)}${SX.sub ? SX.sub(d.sub) : ""}</b><span class="wp-bp">${d.ids.filter((id) => plOf(id)).length} / ${X.total}</span></div>
         <div class="wp-chips"><span class="wp-chip on" data-wp="punlock" data-acc="${esc(d.acc)}" data-n="${esc(d.name)}">🔓 ปลดล็อกทุกที่</span><span class="wp-chip red" data-wp="preset" data-acc="${esc(d.acc)}" data-n="${esc(d.name)}">⟲ รีเซ็ตการค้นพบ</span></div>
         <div class="wp-tip">เปิด / ปิด สวิตช์ = ปลดล็อก / ล็อกทีละที่</div>${rows || `<div class="empty">ยังไม่มีสถานที่</div>`}`;
     }
-    const rows = X.players.map((r) => SX.row(`data-wp="popen" data-acc="${esc(r.acc)}"`, `<span class="ic">${r.on ? "🟢" : "⚪"}</span>`, esc(r.name), `ค้นพบ ${r.n} / ${X.total}`, `<span class="ch">›</span>`)).join("");
+    const rows = X.players.map((r) => SX.row(`data-wp="popen" data-acc="${esc(r.acc)}"`, `<span class="ic">${r.on ? "🟢" : "⚪"}</span>`, esc(r.name) + (SX.sub ? SX.sub(r.sub) : ""), `ค้นพบ ${r.n} / ${X.total}`, `<span class="ch">›</span>`)).join("");
     return `<div class="wp-tip">ออนไลน์ขึ้นก่อน · กดชื่อเพื่อปลดล็อก / รีเซ็ตทีละคน</div>
-      <input class="in" id="wp-pq" placeholder="ค้นหาชื่อผู้เล่น" value="${esc(pq)}" style="margin:6px 4px;width:calc(100% - 8px)">
+      <input class="in" id="wp-pq" placeholder="ค้นหาชื่อหรือ Discord" value="${esc(pq)}" style="margin:6px 4px;width:calc(100% - 8px)">
       ${rows || `<div class="empty">ยังไม่มีข้อมูล</div>`}`;
   }
   // ---------------- ⚙️ ตั้งค่า ----------------

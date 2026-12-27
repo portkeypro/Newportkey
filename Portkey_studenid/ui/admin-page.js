@@ -35,7 +35,7 @@ body.sid-dock .app .side{display:none!important}`;
   function filtered() {
     const s = q.trim().toLowerCase();
     return X.list.filter((c) => (!fHouse || c.house === fHouse) && (!fYear || String(c.year) === fYear)
-      && (!s || c.name.toLowerCase().includes(s) || String(c.studentId || "").includes(s)));
+      && (!s || `${c.name} ${c.sub || ""}`.toLowerCase().includes(s) || String(c.studentId || "").includes(s)));
   }
   function tabs() {
     const T = [["year", "🎓 จัดชั้นปี"], ["cards", "🪪 บัตรทั้งหมด"], ["set", "⚙️ ตั้งค่าบัตร"]];
@@ -54,7 +54,7 @@ body.sid-dock .app .side{display:none!important}`;
     if (!list.length) return SX.toast(`ทุกคนที่เลือกเป็น ${yearLabel(y)} อยู่แล้ว`, false);
     const odd = (c) => (y < c.year ? "ลดชั้น" : y - c.year > 1 ? `ข้าม ${y - c.year} ชั้น` : "");
     SX.openSheet(`<h4>⚠️ แก้ชั้นปี ${list.length} คน</h4><p>ตรวจชื่อกับปีก่อนยืนยัน</p>
-      <div class="pl-chg">${list.map((c) => `<div><b>${esc(c.name)}</b><span>${yearLabel(c.year)} → ${yearLabel(y)}</span>${odd(c) ? `<em>${odd(c)}</em>` : "<i></i>"}</div>`).join("")}</div>
+      <div class="pl-chg">${list.map((c) => `<div><b>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</b><span>${yearLabel(c.year)} → ${yearLabel(y)}</span>${odd(c) ? `<em>${odd(c)}</em>` : "<i></i>"}</div>`).join("")}</div>
       <p>ชุดประจำปีจะเปลี่ยนตาม และคำขอเลื่อนชั้นที่ค้างอยู่จะถูกยกเลิก</p>
       <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn ${list.some(odd) ? "d" : "p"}" data-ok>ยืนยันแก้ ${list.length} คน</button></div>`, () => {
       act("setYear", { keys: list.map((c) => c.key), year: y }); picked.clear(); setLock(true); SX.renderAll();
@@ -71,7 +71,7 @@ body.sid-dock .app .side{display:none!important}`;
     const allOn = part.length > 0 && part.every((c) => picked.has(c.key));
     const body = part.map((c) => `<tr class="${picked.has(c.key) ? "sid-ck" : ""}">
       <td><input type="checkbox" data-sid-pick="${esc(c.key)}" ${picked.has(c.key) ? "checked" : ""}></td>
-      <td>${esc(c.name)}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
+      <td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
       <td>${c.online ? `<span class="sid-on">● ออนไลน์</span>` : `<span class="sid-mu">○ ออฟไลน์</span>`}</td></tr>`).join("")
       || `<tr><td colspan="5" class="sid-mu">ไม่พบนักเรียน</td></tr>`;
     const nav = pages > 1 ? `<button class="btn sm" data-sid="page" data-v="-1" ${page ? "" : "disabled"}>◀</button> หน้า ${page + 1} / ${pages} <button class="btn sm" data-sid="page" data-v="1" ${page < pages - 1 ? "" : "disabled"}>▶</button>` : "";
@@ -100,8 +100,8 @@ body.sid-dock .app .side{display:none!important}`;
 
   function cardsTab() {
     const s = q2.trim().toLowerCase();
-    const list = X.list.filter((c) => !s || c.name.toLowerCase().includes(s) || String(c.studentId || "").includes(s)).slice(0, 200);
-    const r = list.map((c) => `<tr><td>${esc(c.name)}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
+    const list = X.list.filter((c) => !s || `${c.name} ${c.sub || ""}`.toLowerCase().includes(s) || String(c.studentId || "").includes(s)).slice(0, 200);
+    const r = list.map((c) => `<tr><td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
       <td>${c.given ? "✅" : `<span class="sid-mu">ยังไม่ได้</span>`}</td><td>${c.photo ? "🖼️" : `<span class="sid-mu">-</span>`}</td>
       <td class="sid-acts">${c.online ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
         ${c.photo ? `<button class="btn sm d" data-sid="clear" data-key="${esc(c.key)}" data-name="${esc(c.name)}">ลบรูป</button>` : ""}</td></tr>`).join("");

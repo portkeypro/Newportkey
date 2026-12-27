@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.12.1
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.13.0
 // v1.12.1 ความดังเริ่มต้นของทุกคน 2 → 4 เท่า (ดังสุดที่เกมให้) · ย้ายค่าเดิมครั้งเดียว: เซิร์ฟ 2 → 4 · ล้าง /micvol ที่ตั้งเองไว้
 // v1.11.0 ความดังเสียงคนอื่น (Voice.setVolume 1–4 เท่า): ค่าเริ่มต้นทั้งเซิร์ฟ 2 เท่า (เมนูไมค์) · /micvol <1-4> จำกับตัวละคร
 // v1.10.0 ขอบวงชัด (ฝั่งเครื่องผู้เล่น) · ค่าเริ่มต้นความเข้มม่าน 150% · /miccheck บอกระดับพื้น + รุ่นของเครื่อง
@@ -26,7 +26,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.12.1";
+const VERSION = "1.13.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -45,6 +45,9 @@ function cleanVol(v) { const n = Number(v); if (v === null || v === "" || !Numbe
 // ---------------------------------------------------------------------
 const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
 function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = admin(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = admin(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 const can = (player, perm) => { try { const a = admin(); return !!(a && a.can(player, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, actor, target, detail) => { try { admin() && admin().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
 const refreshPage = () => { try { admin() && admin().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
@@ -415,11 +418,11 @@ const PERMS = [[PERM, "ตั้งระยะไมค์ / หน้าตา
 function pageState() {
   const online = onlinePlayers().map((p) => {
     const k = keyOf(p);
-    return { key: k || "", sid: sidOf(p), name: nameOf(p), tier: tierOf(p), muted: isMuted(p), talking: talking.has(p.id), loaded: !!k };
+    return { key: k || "", sid: sidOf(p), name: nameOf(p), sub: subOf(p), tier: tierOf(p), muted: isMuted(p), talking: talking.has(p.id), loaded: !!k };
   }).sort((a, b) => Number(a.sid) - Number(b.sid));
   const onKeys = new Set(online.map((o) => o.key));
   const offMuted = Object.entries(players).filter(([k, r]) => r && r.muted && !onKeys.has(k))
-    .map(([k, r]) => ({ key: k, name: r.name || k, mutedBy: r.mutedBy || "" }));
+    .map(([k, r]) => ({ key: k, name: r.name || k, sub: subOf(k), mutedBy: r.mutedBy || "" }));
   return { ranges: ranges(), limits: LIMITS, defaults: DEFAULTS, online, offMuted, voice: hasVoice(),
     volume: cleanVol(config.volume) || VOL_DEFAULT, volLimits: [VOL_MIN, VOL_MAX], volDefault: VOL_DEFAULT,
     volOwn: Object.values(players).filter((r) => r && cleanVol(r.vol) !== null).length,

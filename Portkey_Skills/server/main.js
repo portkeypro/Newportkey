@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.15.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.16.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -255,6 +255,9 @@ if (!fs.existsSync(FILES.config)) { try { writeJson(FILES.config, config); } cat
 // ---------------------------------------------------------------------
 let hostApi = null, bagApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() { if (!bagApi) { try { bagApi = Exports.get(BAG, "api"); } catch { bagApi = null; } } return bagApi && typeof bagApi.registerItem === "function" ? bagApi : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
@@ -263,7 +266,7 @@ const notify = (p, msg, ok = true) => send(p, "pkskills:notify", { msg, ok });
 const chat = (p, msg) => { try { p.sendChat(msg); } catch { /* ไม่เป็นไร */ } };
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
-const nameOf = (p) => String((p && p.nickname) || "ผู้เล่น");
+const nameOf = (p) => charOf(p, String((p && p.nickname) || "ผู้เล่น")); // ชื่อที่กรอกตอนสร้างตัวละคร
 const sidOf = (p) => { try { return host() ? host().sidOf(p) : p.id; } catch { return p.id; } };
 const parseD = (d) => (typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {});
 const err = (e) => ({ error: e });
@@ -273,7 +276,7 @@ function characterOf(p) {
   try {
     const c = typeof Imports === "object" && Imports ? Imports.get("hmp-core") : null;
     const ch = c && c.characters && c.characters.active(p);
-    return ch && Number(ch.id) ? { id: String(ch.id), name: String(ch.name || ch.firstName || nameOf(p)) } : null;
+    return ch && Number(ch.id) ? { id: String(ch.id), name: charOf(p, String(ch.name || ch.firstName || p.nickname || "")) } : null;
   } catch { return null; }
 }
 const cidOf = (p) => { const c = characterOf(p); return c ? c.id : null; };
@@ -784,11 +787,11 @@ function pageState(p, opts) {
   if (!anyPerm(p)) return null;
   const sel = opts && opts.sid != null ? findOnline(opts.sid) : null;
   const players = all().map((pl) => { const c = characterOf(pl), r = c ? recOf(c.id) : null;
-    return { sid: String(sidOf(pl)), name: nameOf(pl), char: c ? c.name : null, lv: levelOf(pl), year: yearOf(pl), spells: r ? spellsOf(r).length : null, talents: r ? talentsOf(r).length : null }; });
+    return { sid: String(sidOf(pl)), name: nameOf(pl), sub: subOf(pl), char: c ? c.name : null, lv: levelOf(pl), year: yearOf(pl), spells: r ? spellsOf(r).length : null, talents: r ? talentsOf(r).length : null }; });
   let target = null;
   if (sel) {
     const c = characterOf(sel), r = c ? ensureRec(sel) : null;
-    target = { sid: String(sidOf(sel)), name: nameOf(sel), char: c ? c.name : null, lv: levelOf(sel), year: yearOf(sel), staff: isStaff(sel), loaded: !!r,
+    target = { sid: String(sidOf(sel)), name: nameOf(sel), sub: subOf(sel), char: c ? c.name : null, lv: levelOf(sel), year: yearOf(sel), staff: isStaff(sel), loaded: !!r,
       // คัมภีร์ที่มีในกระเป๋าแต่ยังไม่กดเรียน
       bagSpells: r ? SPELLS.filter((s) => scrollable(s) && itemCount(sel, "spell", s.key) > 0).map((s) => s.key) : [], bagTalents: r ? TALENTS.filter((t) => itemCount(sel, "talent", t.key) > 0).map((t) => t.key) : [],
       spells: r ? spellsOf(r) : [], talents: r ? talentsOf(r) : [] };

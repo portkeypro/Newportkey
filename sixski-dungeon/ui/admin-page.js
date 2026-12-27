@@ -135,7 +135,7 @@
   // ---------------- 📈 เลเวล ----------------
   function lvTab() {
     const rows = X.levels.map((r) => `<div class="rw dn-row"><span class="ic">${r.on ? "🟢" : "⚪"}</span>
-      <div class="t"><div class="a">${esc(r.name)} <span class="dn-bp lv">Lv ${r.lv}</span></div><div class="b">${r.lv >= X.maxLv ? "MAX" : `${fmt(r.exp)} / ${fmt(r.need)} EXP`}</div></div>
+      <div class="t"><div class="a">${esc(r.name)} <span class="dn-bp lv">Lv ${r.lv}</span>${SX.sub ? SX.sub(r.sub) : ""}</div><div class="b">${r.lv >= X.maxLv ? "MAX" : `${fmt(r.exp)} / ${fmt(r.need)} EXP`}</div></div>
       <button class="btn sm p" data-dn="expadd" data-acc="${esc(r.acc)}" data-n="${esc(r.name)}">± EXP</button><button class="btn sm" data-dn="lvset" data-acc="${esc(r.acc)}" data-n="${esc(r.name)}">ตั้งเลเวล</button><button class="btn sm d" data-dn="lvreset" data-acc="${esc(r.acc)}" data-n="${esc(r.name)}">รีเซ็ต</button></div>`).join("");
     return `<div class="dn-tip">ออนไลน์ขึ้นก่อน · เลเวลสูงสุด Lv ${X.maxLv} · ตาราง EXP ตั้งที่แท็บ ⚙️</div>
       <input class="in" id="dn-lq" placeholder="ค้นหาชื่อผู้เล่น" value="${esc(lq)}" style="margin:6px 4px;width:calc(100% - 8px)">

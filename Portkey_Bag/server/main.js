@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.13.0";
+const VERSION = "2.14.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -59,7 +59,7 @@ const adapter = {
       id: PAGE_ID, name: "กระเป๋า", resource: RES,
       script: `/${RES}/ui/sixski-bridge.js?v=${VERSION}`, style: `/${RES}/ui/sixski-bridge.css?v=${VERSION}`,
       show: (p) => BAG_PERMS.some(([k]) => adapter.can(p, k)),
-      state: (p) => ({ ext: def.state(p), perms: perms(p), me: adapter.session(p), players: allOnline().map((x) => ({ sid: sidOfP(x), name: String(x.nickname || ""), self: x === p })).sort((a, b) => a.sid - b.sid), buildKeys: adapter.buildKeys(), menuKey: host().menuKey() }),
+      state: (p) => ({ ext: def.state(p), perms: perms(p), me: adapter.session(p), players: allOnline().map((x) => ({ sid: sidOfP(x), name: charOf(x, String(x.nickname || "")), sub: subOf(x), self: x === p })).sort((a, b) => a.sid - b.sid), buildKeys: adapter.buildKeys(), menuKey: host().menuKey() }),
       act(p, type, data) {
         return def.act(p, type, data);
       },
@@ -68,6 +68,10 @@ const adapter = {
   unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } },
 };
 function admin() { return host() ? adapter : null; }
+const adminBagView = (t) => ({ ...bagView(t.player), name: charOf(t.player, t.name), sub: subOf(t.player) });
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 const sessionOf = (player) => adapter.session(player);
 const can = (player, perm) => adapter.can(player, perm);
 const log = (type, actor, target, detail) => adapter.log(type, actor, target, detail);
@@ -946,7 +950,7 @@ const extActions = {
   viewBag(actor, p) {
     const t = target(actor, p.sid, "viewBag"); if (t.error) return t;
     log("viewBag", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, {});
-    admin().sendToAdminUI(actor, "bag.view", bagView(t.player));
+    admin().sendToAdminUI(actor, "bag.view", adminBagView(t));
     return null;
   },
   money(actor, p) {
@@ -961,7 +965,7 @@ const extActions = {
     save("players");
     log("money", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { amount, currency: name, before, after: a[field] });
     noteTo(t.player, amount > 0 ? "gain" : "taken", amount > 0 ? moneyNote(name, amount) : { label: name, qty: before - a[field] }, `${amount > 0 ? "ได้รับ" : "ถูกหัก"} ${Math.abs(amount)} ${name} (คงเหลือ ${a[field]})`, amount > 0);
-    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", bagView(t.player));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
+    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", adminBagView(t));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${amount > 0 ? "ให้" : "หัก"} ${Math.abs(amount)} ${name} ${t.name}: ${before} → ${a[field]}`;
   },
@@ -980,7 +984,7 @@ const extActions = {
     log("item", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: id, label: catalog[id].label, qty: after - before, before, after });
     if (after > before) noteTo(t.player, "gain", itemNote(id, after - before), `ได้รับ ${catalog[id].label} x${after - before}`);
     else chat(t.player, `ถูกหัก ${catalog[id].label} x${before - after}`, false);
-    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", bagView(t.player));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
+    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", adminBagView(t));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${after > before ? "ให้" : "หัก"} ${catalog[id].label} x${Math.abs(after - before)} ${t.name}: ${before} → ${after}`;
   },

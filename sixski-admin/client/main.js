@@ -24,6 +24,7 @@
     mini = !!on;
     try { Web.focusView(view, !mini); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); }
     Events.emit("portkey:uiOpen", !mini);
+    cover(!mini);
   }
   function closeMenu() {
     mini = false;
@@ -31,6 +32,7 @@
     try { Web.destroyView(view); } catch { /* ปิดไปแล้ว */ }
     view = null; ready = false;
     Events.emit("portkey:uiOpen", false);
+    cover(false);
   }
   function toggleMenu() {
     if (view && mini) { setMini(false); ui("ui:unmini", {}); return; }
@@ -42,6 +44,7 @@
     if (view) { ui("ui:boot", d); return; }
     try { view = Web.createView(UI, { focus: true, zIndex: 140 }); } catch (e) { notify(`[SIXSKI_Admin] เปิดเมนูไม่ได้: ${e && e.message ? e.message : e}`); return; }
     Events.emit("portkey:uiOpen", true);
+    cover(true);
     pending = d;
     const id = view;
     Web.on(id, "ui:ready", () => { if (view !== id) return; ready = true; ui("ui:boot", { ...pending, key: boundKey, page: reopenPage || lastPage, menu: lastMenu }); reopenPage = ""; if (lastMenu) ui("ui:menu", lastMenu); if (tagView) ui("ui:tags", tagView); });
@@ -138,8 +141,10 @@
   let tagView = null, lastMenu = null;
   function applyTagView() {
     if (!tagView) return;
-    try { Nametags.setVisible(!!tagView.show); Nametags.setHealthVisible(!!tagView.health); Nametags.setSelfVisible(false); } catch { /* เกมไม่มีป้าย */ }
+    try { Nametags.setVisible(!!tagView.show && !(view && !mini)); Nametags.setHealthVisible(!!tagView.health); Nametags.setSelfVisible(false); } catch { /* เกมไม่มีป้าย */ }
   }
+  // v1.21.0 เกมวาดป้ายบนหัวทับหน้าต่าง: เปิดเมนูเต็มจอ = ซ่อนป้าย · ย่อหรือปิด = กลับมาเหมือนเดิม
+  function cover(on) { applyTagView(); try { Events.emitServer("sixski:cover", { on }); } catch { /* ไม่เป็นไร */ } }
   setInterval(applyTagView, 3000);
   Events.on("sixski:tags", (raw) => { tagView = parse(raw) || null; applyTagView(); ui("ui:tags", tagView); });
   Events.on("sixski:menu", (raw) => { lastMenu = parse(raw) || null; ui("ui:menu", lastMenu); });

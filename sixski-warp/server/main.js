@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.1.0 — เตาผงฟลู (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
+// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.2.0 — เตาผงฟลู (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
 // สถานี: วางตรงที่แอดมินยืน · หน้าตาเลือกได้ทีละสถานี (NPC · พร็อพ · ป้ายลอยอย่างเดียว) · กด F เปิดรายชื่อสถานที่
 // สถานที่: ชื่อ ไอคอน หมวด ลำดับ · ปลดล็อกตั้งแต่แรกได้ทีละที่ · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ (แอดมินไปได้ทุกบ้าน)
 // ค้นพบ: เดินไปถึงในรัศมีที่ตั้ง = ปลดล็อก · สวิตช์ปลดล็อกทุกที่ (โหมดทดสอบ) ปิดแล้วความคืบหน้าไม่หาย
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-warp";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DORM = "Portkey_Dormitory";
@@ -69,6 +69,9 @@ function saveAllNow() { for (const n of Object.keys(FILES)) { if (timers[n]) { c
 // ---------------------------------------------------------------------
 let hostApi = null, bagApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() {
   if (bagApi) return bagApi;
   let b = null; try { b = Exports.get(BAG, "api"); } catch { b = null; }
@@ -85,7 +88,7 @@ const sayTo = (p, t) => { try { p.sendChat(`[Floo] ${t}`); } catch { /* ออ�
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
 const accOf = (p) => String((p && (p.accountId || p.nickname)) || "");
-const nameOf = (p) => String((p && p.nickname) || "ผู้เล่น");
+const nameOf = (p) => charOf(p, String((p && p.nickname) || "ผู้เล่น")); // ชื่อที่กรอกตอนสร้างตัวละคร
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const int = (v, lo, hi, d) => Math.round(num(v, lo, hi, d));
 const clip = (v, n) => String(v == null ? "" : v).replace(/[<>]/g, "").trim().slice(0, n);
@@ -361,8 +364,8 @@ function pageState(p, opts) {
   const q = String((opts && opts.q) || "").toLowerCase();
   const online = new Map(all().map((x) => [accOf(x), x]));
   const total = pl.list.length;
-  const players = Object.entries(fd.byAcc).map(([acc, r]) => ({ acc, name: r.name, n: (r.ids || []).filter((id) => placeById(id)).length, on: online.has(acc) }))
-    .filter((r) => !q || String(r.name).toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.n - a.n).slice(0, 150);
+  const players = Object.entries(fd.byAcc).map(([acc, r]) => ({ acc, name: charOf(acc, r.name), sub: subOf(acc), n: (r.ids || []).filter((id) => placeById(id)).length, on: online.has(acc) }))
+    .filter((r) => !q || `${r.name} ${r.sub}`.toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.n - a.n).slice(0, 150);
   return {
     version: VERSION, bag: !!bag(), dorm: !!dorm(), houses: Object.entries(HOUSES),
     charApi: typeof Character !== "undefined", objApi: typeof WorldObject !== "undefined",
@@ -371,7 +374,7 @@ function pageState(p, opts) {
     places: pl.list.map((x) => ({ ...x, d: dm(x), found: foundCount(x.id) })).sort((a, b) => catIndex(a.cat) - catIndex(b.cat) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), "th")),
     cats: pl.cats, looks: npcLooks(), presets: PROP_PRESETS.map(([k, n]) => [k, n]),
     settings, look: lookNow(), players, total,
-    pdetail: opts && opts.pd && fd.byAcc[String(opts.pd)] ? { acc: String(opts.pd), name: fd.byAcc[String(opts.pd)].name, ids: (fd.byAcc[String(opts.pd)].ids || []).slice() } : null,
+    pdetail: opts && opts.pd && fd.byAcc[String(opts.pd)] ? { acc: String(opts.pd), name: charOf(String(opts.pd), fd.byAcc[String(opts.pd)].name), sub: subOf(String(opts.pd)), ids: (fd.byAcc[String(opts.pd)].ids || []).slice() } : null,
   };
 }
 const ADMIN = {

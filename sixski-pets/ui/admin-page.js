@@ -27,7 +27,7 @@
   function petsTab() {
     const L = X.comp.list;
     return `<div class="sec"><span class="grow">ผู้เล่นออนไลน์ ${L.length} คน · สัตว์ทั้งเซิร์ฟ (รวมออฟไลน์) ${X.comp.total} ตัว</span><button class="btn sm" data-pt="reload">↻</button></div>
-      ${L.map((p) => `<div class="sec h">[${esc(p.sid)}] ${esc(p.player)} · ${p.pets.length} ตัว · วันนี้หาของได้ ${p.today} ชิ้น${p.old ? ` · สัตว์แบบเก่ารอปล่อย ${p.old} ตัว` : ""}</div>`
+      ${L.map((p) => `<div class="sec h">[${esc(p.sid)}] ${esc(p.player)} · ${p.pets.length} ตัว · วันนี้หาของได้ ${p.today} ชิ้น${p.old ? ` · สัตว์แบบเก่ารอปล่อย ${p.old} ตัว` : ""}${SX.sub ? SX.sub(p.sub) : ""}</div>`
         + p.pets.map((c) => SX.row("", `<span class="ic">${icon(c)}</span>`, `${esc(c.name)} <span class="mu" style="font-weight:500">ลูก${esc(c.th)} ${STARS(c.star)}</span>`,
           `${c.guard ? "🛡️ " : ""}🥕 ${c.feed}% · ${esc(c.mood)} ${c.happy}% · 💞 Lv ${c.lv} · ${c.out ? "พาออกมาเดิน" : "อยู่ในสมุด"}`, `<button class="btn sm d" data-pt="compKill" data-sid="${esc(p.sid)}" data-id="${esc(c.id)}" data-nm="${esc(c.name)}">ลบ</button>`, false)).join("")).join("")
         || `<div class="empty">ยังไม่มีผู้เล่นออนไลน์ที่มีสัตว์<br><span class="mu">ผู้เล่นซื้อไข่ที่ NPC 🏡 แล้วฟักในสมุด /petbook</span></div>`}`;

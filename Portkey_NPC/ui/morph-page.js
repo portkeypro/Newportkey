@@ -30,7 +30,7 @@
     return `<div class="mp">${warn}
       <div class="sec h"><span class="grow">🎭 แปลงร่างเป็นตัวละครของเกม · ทุกคนเห็น · ผูกกับตัวละคร ออกเกมแล้วยังอยู่</span></div>
       <div class="mp-who">
-        <div class="mp-tg"><span class="mu">แปลง:</span> <b>${t ? esc(t.name) : "-"}</b>${t && t.me ? ' <span class="mu">(ตัวเอง)</span>' : ""}
+        <div class="mp-tg"><span class="mu">แปลง:</span> <b>${t ? esc(t.name) : "-"}</b>${t && t.me ? ' <span class="mu">(ตัวเอง)</span>' : ""}${SX.sub ? SX.sub(t && t.sub) : ""}
           <div class="mu">ร่างตอนนี้: ${t && t.transmog ? esc(labelOf(t.transmog)) : "ร่างเดิม"}</div></div>
         <button class="btn sm" data-mp="pick">👤 เลือกผู้เล่น</button>
         <button class="btn sm d" data-mp="clear" ${t && t.transmog ? "" : "disabled"}>↩ คืนร่างเดิม</button>
@@ -41,7 +41,7 @@
       <div class="sec"><span class="grow">ชื่อที่เจอในเกมเพิ่มเอง ${X.found} ตัว (จาก NPC รอบตัวผู้เล่น) · เช็กได้ด้วยแชต <code>/morphcheck</code> · v${esc(X.version)}</span><button class="btn sm" data-mp="rescan">↻</button></div></div>`;
   }
   function pick() {
-    SX.pickList("เลือกผู้เล่นที่จะแปลงร่าง", X.players.map((p) => [String(p.id), `${p.name}${p.me ? " (ตัวเอง)" : ""}`, p.transmog ? `ตอนนี้: ${labelOf(p.transmog)}` : "ร่างเดิม"]),
+    SX.pickList("เลือกผู้เล่นที่จะแปลงร่าง", X.players.map((p) => [String(p.id), `${p.name}${p.me ? " (ตัวเอง)" : ""}`, `${p.sub ? `${p.sub} · ` : ""}${p.transmog ? `ตอนนี้: ${labelOf(p.transmog)}` : "ร่างเดิม"}`]),
       String((tgt() || {}).id), (v) => { target = v; SX.renderAll(); });
   }
   function click(e) {

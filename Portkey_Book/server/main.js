@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
@@ -63,6 +63,9 @@ const LOOT_FROM = ["fish", "farm", "herb"];   // ของที่ได้จ�
 // ---------------------------------------------------------------------
 const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
 function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = admin(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = admin(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() { return getApi("Portkey_Bag"); }
 function dorm() { const d = getApi("Portkey_Dormitory"); return d && typeof d.houseOf === "function" ? d : null; }
 function housesPts() {
@@ -799,14 +802,14 @@ function questState(player, o) {
   const lf = ["done", "fail"].includes(o.lf) ? o.lf : "";
   const qs = String(o.q || "").trim().toLowerCase().replace(/^#/, "");
   let rows = LOG.slice().reverse().filter((l) => !lf || l.st === lf);
-  if (qs) rows = rows.filter((l) => (/^\d+$/.test(qs) ? String(sidByKey[l.key] || "") === qs : `${l.name} ${l.q}`.toLowerCase().includes(qs)));
+  if (qs) rows = rows.filter((l) => (/^\d+$/.test(qs) ? String(sidByKey[l.key] || "") === qs : `${l.name} ${subOf(l.key)} ${l.q}`.toLowerCase().includes(qs)));
   const teams = {};
   for (const q of Object.values(QDB.list)) if (q.kind === "team") { teams[q.id] = {}; for (const h of HOUSES) { const t = ST.team[teamKey(q, h)]; if (t) teams[q.id][h] = { c: t.c, done: !!t.done }; } }
   return {
     version: VERSION, subjects: subjects(), quests: Object.values(QDB.list).map(qView), conds: condList(), items: itemList(), houses: HOUSES.map((h) => ({ id: h, th: HOUSE_TH[h] })),
     rnd: { solo: { ...settings.rnd.solo, cur: ST.rnd.solo.cur, at: settings.dailyAt }, team: { ...settings.rnd.team, cur: ST.rnd.team.cur, at: settings.weeklyAt, day: settings.weeklyDay } },
-    pend: ST.pend.map((p) => ({ ...p, sid: sidByKey[p.key] || 0, q: (QDB.list[p.qid] || {}).name || "?", rw: rwText((QDB.list[p.qid] || {}).rw) })),
-    log: rows.slice(0, 300).map((l) => ({ ...l, sid: sidByKey[l.key] || 0 })), logTotal: LOG.length, teams,
+    pend: ST.pend.map((p) => ({ ...p, sub: subOf(p.key), sid: sidByKey[p.key] || 0, q: (QDB.list[p.qid] || {}).name || "?", rw: rwText((QDB.list[p.qid] || {}).rw) })),
+    log: rows.slice(0, 300).map((l) => ({ ...l, sub: subOf(l.key), sid: sidByKey[l.key] || 0 })), logTotal: LOG.length, teams,
     caps: settings.caps, hpOk: !!housesPts(), money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
   };
 }
@@ -956,12 +959,12 @@ function teachState(player, o) {
   if (sub) for (const [k, r] of Object.entries(PL)) {
     if (!r || !r.house) continue;
     const p = on[k] || null, sid = p ? sidOf(p) : 0;
-    if (q) { if (!(/^\d+$/.test(q) ? String(sid) === q : String(r.name || "").toLowerCase().includes(q))) continue; }
+    if (q) { if (!(/^\d+$/.test(q) ? String(sid) === q : `${r.name || ""} ${subOf(p || k)}`.toLowerCase().includes(q))) continue; }
     else if (!o.all && !near(p)) continue;
     const reg = regOf(k, p, sub);
     const st = stuStatus(r, sub, ch, reg);
     const qs = lids.map((id) => { const x = r.lq[lqKey(sub, ch, id)]; const qq = QDB.list[id]; return { id, done: !!(x && x.done), c: x ? x.c : 0, g: goalOf(qq), manual: qq.cond.type === "manual" }; });
-    list.push({ key: k, name: r.name, house: r.house, sid, online: !!p, near: near(p), stamps: Number(r.stamps[sub]) || 0, pend: pendingOf(r, sub), st, qs });
+    list.push({ key: k, name: r.name, sub: subOf(p || k), house: r.house, sid, online: !!p, near: near(p), stamps: Number(r.stamps[sub]) || 0, pend: pendingOf(r, sub), st, qs });
     if (list.length >= 200) break;
   }
   list.sort((a, b) => (b.online - a.online) || String(a.name).localeCompare(String(b.name)));
@@ -1096,11 +1099,11 @@ const TEACH_ACTS = {
 function setState(player) {
   if (!can(player, "settings")) return null;
   const on = onlineByKey();
-  const cands = onlinePlayers().filter((p) => isTeacher(p) && keyOf(p)).map((p) => ({ key: keyOf(p), name: nameOf(p), sid: sidOf(p) }));
+  const cands = onlinePlayers().filter((p) => isTeacher(p) && keyOf(p)).map((p) => ({ key: keyOf(p), name: nameOf(p), sub: subOf(p), sid: sidOf(p) }));
   return {
     version: VERSION, tabs: settings.tabs, types: TAB_TYPES, who: WHO, max: MAX_TABS, limit: settings.limit, caps: settings.caps, classRadius: settings.classRadius, tz: settings.tz, look: settings.look,
     subjects: subjects(), fromSchool: hasSrc("subjects"), chapters: Object.fromEntries(subjects().map((s) => [s, nCh(s)])),
-    teachers: Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, subjects: t.subjects, online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0 })), cands,
+    teachers: Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, sub: subOf(on[k] || k), subjects: t.subjects, online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0 })), cands,
     money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
   };
 }

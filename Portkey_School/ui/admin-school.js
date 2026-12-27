@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.6.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
+// Portkey_School v1.7.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
 //   📍 จุดลงทะเบียน · 📚 หลักสูตร · 🗓 ช่วงเปิดลง · 🎓 เลื่อนชั้น · 📋 ใครลงอะไร
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -66,7 +66,7 @@
   }
   function upTab() {
     const P = X.promote;
-    const rows = X.pending.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.house || "-")}</td><td>${yl(r.from)} → ${yl(r.to)}</td>
+    const rows = X.pending.map((r) => `<tr><td>${esc(r.name)}${SX.sub ? SX.sub(r.sub) : ""}</td><td>${esc(r.house || "-")}</td><td>${yl(r.from)} → ${yl(r.to)}</td>
       <td class="sch-acts"><button class="btn sm on" data-sch="ok" data-key="${esc(r.key)}" data-v="1">อนุมัติ</button><button class="btn sm d" data-sch="ok" data-key="${esc(r.key)}" data-v="0">ไม่อนุมัติ</button></td></tr>`).join("")
       || `<tr><td colspan="4" class="sch-mu">ไม่มีคำขอรออยู่</td></tr>`;
     return `<div class="sch-card"><div class="sch-h">เงื่อนไขเลื่อนชั้น (ผู้เล่นกดเลื่อนชั้นเองที่จุดลงทะเบียน)</div>
@@ -80,10 +80,10 @@
   }
   function whoTab() {
     const s = q.trim().toLowerCase();
-    const list = X.students.filter((x) => !s || x.name.toLowerCase().includes(s) || String(x.sid) === s).slice(0, 150);
+    const list = X.students.filter((x) => !s || `${x.name} ${x.sub || ""}`.toLowerCase().includes(s) || String(x.sid) === s).slice(0, 150);
     const rows = list.map((x) => {
       const mine = (x.enrolled[x.year] || []);
-      return `<tr><td>${esc(x.name)}${x.online ? ` <span class="sch-on">●</span>` : ""}</td><td>${yl(x.year)}</td>
+      return `<tr><td>${esc(x.name)}${x.online ? ` <span class="sch-on">●</span>` : ""}${SX.sub ? SX.sub(x.sub) : ""}</td><td>${yl(x.year)}</td>
         <td>${mine.map((n) => `<span class="sch-tag">${esc(n)} <button class="sch-x" data-sch="unen" data-key="${esc(x.key)}" data-y="${x.year}" data-v="${esc(n)}" data-name="${esc(x.name)}" title="เอาออก (กรณีลงผิด)">✕</button></span>`).join(" ") || `<span class="sch-mu">-</span>`}</td>
         <td>${esc(x.wand || "-")}</td></tr>`;
     }).join("") || `<tr><td colspan="4" class="sch-mu">ไม่พบ</td></tr>`;

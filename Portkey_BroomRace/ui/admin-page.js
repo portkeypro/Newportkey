@@ -48,7 +48,7 @@
     ].join("");
     const pts = t.points.map((q, i) => SX.row("", `<span class="ic">${i === t.points.length - 1 ? "🏆" : "⭕"}</span>`, `จุดที่ ${i + 1}${q.boost ? " · ⚡ ฟองเร่ง" : ""}`, `สูง ${Math.round(q.z / 100)} ม.`,
       `<button class="btn sm" data-br="boost" data-p="${i}" title="ฟองเร่ง">⚡</button><button class="btn sm" data-br="gotoPt" data-p="${i}" title="วาร์ปไปจุดนี้">📍</button><button class="btn sm d" data-br="delPt" data-p="${i}">🗑</button>`, false)).join("");
-    const best = t.best.length ? t.best.map((b, i) => SX.row("", "", `${i + 1}. ${esc(b.name)}`, "", `<span class="v">${esc(b.time)}</span>`, false)).join("") : `<div class="empty">ยังไม่มีใครเข้าเส้นชัย</div>`;
+    const best = t.best.length ? t.best.map((b, i) => SX.row("", "", `${i + 1}. ${esc(b.name)}${SX.sub ? SX.sub(b.sub) : ""}`, "", `<span class="v">${esc(b.time)}</span>`, false)).join("") : `<div class="empty">ยังไม่มีใครเข้าเส้นชัย</div>`;
     return `${head}
       ${map(t)}
       <div class="br-chips">

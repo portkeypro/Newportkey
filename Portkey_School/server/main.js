@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -44,6 +44,9 @@ const NPC_CANDIDATES = [
 // ---------------------------------------------------------------------
 const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
 function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = admin(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = admin(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() { const b = getApi("Portkey_Bag"); return b && typeof b.item === "function" ? b : null; }
 function dorm() { const d = getApi("Portkey_Dormitory"); return d && typeof d.houseOf === "function" ? d : null; }
 function sid() { const s = getApi("Portkey_studenid"); return s && typeof s.yearOfKey === "function" ? s : null; }
@@ -1171,14 +1174,14 @@ function npcList() {
 function listStudents() {
   const on = {};
   for (const p of onlinePlayers()) { const k = keyOf(p); if (k) { on[k] = p; stu(p, true); } }
-  return Object.entries(students).map(([k, s]) => ({ key: k, name: s.name || "?", year: yearOfKey(k), online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0,
+  return Object.entries(students).map(([k, s]) => ({ key: k, name: s.name || "?", sub: subOf(on[k] || k), year: yearOfKey(k), online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0,
     house: on[k] ? houseOf(on[k]) : "", enrolled: s.enrolled || {}, wand: wandText(s.wand) })).sort((a, b) => a.name.localeCompare(b.name));
 }
 function regState(player) {
   if (!can(player, "school")) return null;
   return { version: VERSION, maxYear: MAX_YEAR, points: cfg.points, subjects: cfg.subjects, curriculum: cfg.curriculum, open: cfg.open,
     rounds: cfg.rounds.map((r) => ({ ...r, active: activeRounds().some((x) => x.id === r.id) })), openNow: activeRounds().length > 0 || cfg.open,
-    promote: cfg.promote, pending: Object.entries(pending).map(([k, v]) => ({ key: k, ...v })), students: listStudents(), npcs: npcList(),
+    promote: cfg.promote, pending: Object.entries(pending).map(([k, v]) => ({ key: k, ...v, sub: subOf(k) })), students: listStudents(), npcs: npcList(),
     links: { book: !!book() && typeof (book() || {}).finishedOf === "function", studenid: !!sid() } };
 }
 function wandState(player) {
@@ -1188,9 +1191,9 @@ function wandState(player) {
   try { items = b && typeof b.items === "function" ? b.items().filter((x) => x && !String(x.id).startsWith(SKIN_PREFIX)).map((x) => ({ id: x.id, label: x.label || x.id })).slice(0, 600) : []; } catch { items = []; }
   return { version: VERSION, shops: wandShops().map((x) => x.name), shopOk: !!shopRes(), styles: cfg.wandStyles, handles: cfg.wandHandles, rule: cfg.wandRule, quiz: cfg.wandQuiz, traits: TRAITS, items, price: quizPriceText(),
     npcs: npcList(), ids: gameIds, links: { bag: bagOk, dorm: dormOk, skills: skillsOk },
-    owners: Object.entries(students).filter(([, s]) => s.wand || s.wandResult).map(([k, s]) => ({ key: k, name: s.name || "?", wand: wandText(s.wand || s.wandResult), got: !!s.wand,
+    owners: Object.entries(students).filter(([, s]) => s.wand || s.wandResult).map(([k, s]) => ({ key: k, name: s.name || "?", sub: subOf(k), wand: wandText(s.wand || s.wandResult), got: !!s.wand,
       look: s.wand ? rowName(s.skin || s.wand.style || "") : "", skin: !!s.skin })),
-    online: onlinePlayers().filter(keyOf).map((p) => ({ key: keyOf(p), name: nameOf(p) || "?" })),
+    online: onlinePlayers().filter(keyOf).map((p) => ({ key: keyOf(p), name: nameOf(p) || "?", sub: subOf(p) })),
     sName: curName("s"), gName: curName("g") };
 }
 function cleanYears(a) { return [...new Set((Array.isArray(a) ? a : []).map(Number).filter((y) => y >= 1 && y <= MAX_YEAR))].sort(); }

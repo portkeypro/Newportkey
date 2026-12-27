@@ -21,7 +21,7 @@
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sk="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   function playerPicker() {
-    const rows = X.players.map((p) => `<span class="sk-chip${String(p.sid) === String(sid) ? " on" : ""}" data-sk="pick" data-v="${esc(p.sid)}">[${esc(p.sid)}] ${esc(p.char || p.name)}${yearText(p.year)}${p.lv != null ? ` · Lv ${p.lv}` : ""}</span>`).join("");
+    const rows = X.players.map((p) => `<span class="sk-chip${String(p.sid) === String(sid) ? " on" : ""}" data-sk="pick" data-v="${esc(p.sid)}">[${esc(p.sid)}] ${esc(p.char || p.name)}${yearText(p.year)}${p.lv != null ? ` · Lv ${p.lv}` : ""}${SX.sub ? SX.sub(p.sub) : ""}</span>`).join("");
     return `<div class="sec h">เลือกผู้เล่นออนไลน์</div><div class="sk-chips">${rows || `<span class="mu">ไม่มีผู้เล่นออนไลน์</span>`}</div>`;
   }
   function kindPicker() {

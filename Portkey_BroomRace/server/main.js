@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_BroomRace";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DUN = "sixski-dungeon";
@@ -67,6 +67,9 @@ function saveNow(name) {
 // ---------------------------------------------------------------------
 const apiOf = (res) => { try { return Exports.get(res, "api") || null; } catch { return null; } };
 function host() { const h = apiOf(HOST); return h && typeof h.registerPage === "function" ? h : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() { const b = apiOf(BAG); return b && typeof b.addMoney === "function" ? b : null; }
 function dun() { const d = apiOf(DUN); return d && typeof d.addExp === "function" ? d : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
@@ -157,15 +160,15 @@ function join(p, trackId) {
   if (l) {
     if (l.ids.includes(p.id)) { if (l.ids[0] === p.id) return fireLobby(t.id); return notify(p, "รอเริ่มแข่ง…"); }
     l.ids.push(p.id);
-    for (const m of l.ids.map(byId).filter(Boolean)) send(m, "pkrace:lobby", { track: t.name, sec: Math.max(1, Math.ceil((l.until - now()) / 1000)), names: l.ids.map((x) => nameOf(byId(x))) });
+    for (const m of l.ids.map(byId).filter(Boolean)) send(m, "pkrace:lobby", { track: t.name, sec: Math.max(1, Math.ceil((l.until - now()) / 1000)), names: l.ids.map((x) => charOf(byId(x), nameOf(byId(x)))) });
     return;
   }
   l = { until: now() + LOBBY_SEC * 1000, ids: [p.id], timer: null };
   l.timer = setTimeout(() => fireLobby(t.id), LOBBY_SEC * 1000);
   lobbies.set(t.id, l);
-  send(p, "pkrace:lobby", { track: t.name, sec: LOBBY_SEC, names: [nameOf(p)], first: true });
+  send(p, "pkrace:lobby", { track: t.name, sec: LOBBY_SEC, names: [charOf(p, nameOf(p))], first: true });
   const at = t.sign;
-  for (const o of all()) if (o.id !== p.id && distM(posOf(o), at) <= 40) send(o, "pkrace:soon", { name: nameOf(p), track: t.name, sec: LOBBY_SEC });
+  for (const o of all()) if (o.id !== p.id && distM(posOf(o), at) <= 40) send(o, "pkrace:soon", { name: charOf(p, nameOf(p)), track: t.name, sec: LOBBY_SEC });
 }
 function fireLobby(trackId) {
   const l = lobbies.get(trackId); if (!l) return;
@@ -219,7 +222,7 @@ function finish(p, run, d) {
     const mine = t.best.find((b) => b.key === run.key);
     if (!mine || ms < mine.ms) {
       t.best = t.best.filter((b) => b.key !== run.key);
-      t.best.push({ key: run.key, name: nameOf(p), ms, at: now() });
+      t.best.push({ key: run.key, name: charOf(p, nameOf(p)), ms, at: now() });
       t.best.sort((a, b) => a.ms - b.ms); t.best = t.best.slice(0, TOP);
       save("tracks");
     }
@@ -237,7 +240,7 @@ function finish(p, run, d) {
       else { res.note = `จ่ายรางวัลไม่ได้: ${r.msg}`; res.sum = 0; }
       log("race", p, null, { track: t.name, ms, rings, paid: res.payLabel || 0, record: res.record });
     }
-    if (res.record) for (const o of all()) if (o.id !== p.id) send(o, "pkrace:record", { name: nameOf(p), track: t.name, time: fmt(ms) });
+    if (res.record) for (const o of all()) if (o.id !== p.id) send(o, "pkrace:record", { name: charOf(p, nameOf(p)), track: t.name, time: fmt(ms) });
   }
   res.top = t.best.map((b, i) => ({ n: i + 1, name: b.name, time: fmt(b.ms), me: b.key === run.key }));
   send(p, "pkrace:result", res);
@@ -390,7 +393,7 @@ function pageState(p) {
       points: t.points.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y), z: Math.round(q.z), boost: !!q.boost })),
       sign: t.sign ? { x: Math.round(t.sign.x), y: Math.round(t.sign.y), z: Math.round(t.sign.z) } : null,
       d: t.sign && Number.isFinite(distM(at, t.sign)) ? Math.round(distM(at, t.sign)) : null, lengthM: Math.round(lengthM(t)),
-      best: t.best.slice(0, 5).map((b) => ({ name: b.name, time: fmt(b.ms) })), racing: [...runs.values()].filter((r) => r.trackId === t.id).length,
+      best: t.best.slice(0, 5).map((b) => ({ name: charOf(b.key, b.name), sub: subOf(b.key, b.name), time: fmt(b.ms) })), racing: [...runs.values()].filter((r) => r.trackId === t.id).length,
     })),
     me: at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z) } : null,
   };

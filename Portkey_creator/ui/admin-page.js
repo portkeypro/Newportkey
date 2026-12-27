@@ -50,9 +50,9 @@
   let q = "";
   function plist() {
     const k = q.trim().toLowerCase();
-    const list = (D.players || []).filter((p) => !k || String(p.id) === k || String(p.nickname || "").toLowerCase().includes(k));
+    const list = (D.players || []).filter((p) => !k || String(p.id) === k || `${p.nickname || ""} ${p.sub || ""}`.toLowerCase().includes(k));
     if (!list.length) return `<span class="mu">${(D.players || []).length ? "ไม่พบผู้เล่นที่ค้นหา" : "ไม่มีผู้เล่นออนไลน์"}</span>`;
-    return list.slice(0, 60).map((p) => `<button class="btn sm" data-pkc-for="${esc(p.id)}">[${esc(p.id)}] ${esc(p.nickname)}</button>`).join("");
+    return list.slice(0, 60).map((p) => `<button class="btn sm" data-pkc-for="${esc(p.id)}">[${esc(p.id)}] ${esc(p.nickname)}${SX.sub ? SX.sub(p.sub) : ""}</button>`).join("");
   }
   SX.registerPage(ID, {
     render,

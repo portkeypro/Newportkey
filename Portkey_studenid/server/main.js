@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -52,6 +52,9 @@ const CARD_CMDS = [{ key: "use", name: "🪪 ใช้" }, { key: "edit", name: 
 // ---------------------------------------------------------------------
 const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
 function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = admin(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = admin(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() { return getApi("Portkey_Bag"); }
 function dorm() { const d = getApi("Portkey_Dormitory"); return d && typeof d.houseOf === "function" ? d : null; }
 const can = (player, perm) => { try { const a = admin(); return !!(a && a.can(player, `${RES}.${perm}`)); } catch { return false; } };
@@ -456,7 +459,7 @@ function pageState(player) {
   const on = onlineByKey();
   const list = Object.entries(cards).map(([k, c]) => {
     const o = on[k];
-    return { key: k, name: c.name || "?", house: (o && houseOf(o)) || c.house || "", year: Number(c.year) || 1,
+    return { key: k, name: c.name || "?", sub: subOf(o || k), house: (o && houseOf(o)) || c.house || "", year: Number(c.year) || 1,
       online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo, studentId: c.studentId || "" };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const undo = lastYear ? { by: lastYear.by, at: lastYear.at, text: changeText(lastYear.list) } : null;
