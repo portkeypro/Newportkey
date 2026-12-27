@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic v1.10.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.11.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
 //   v1.6.0 แบบ "ม่านควันสีตามวง" (ค่าเริ่มต้น) + แถบ ความสูงม่าน / ความเข้มม่าน · ช่องควันของเกมโชว์เฉพาะแบบที่ใช้ควันของเกม
 //   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
@@ -33,7 +33,7 @@
 .mic-row.sel{grid-template-columns:90px 1fr}`;
   document.head.appendChild(st);
 
-  let X = null, draft = null, lookDraft = null, pvTier = 1;
+  let X = null, draft = null, lookDraft = null, pvTier = 1, volDraft = null;
   const LOOK_IDS = ["line", "alpha", "seconds", "color", "smoke", "size", "lift", "height", "strength"];
   const AUTO_TH = ["โทนฟ้า", "โทนขาว", "โทนแดงส้ม"];
   const fmt = (m) => `${Math.round(Number(m) * 10) / 10} ม.`;
@@ -45,9 +45,17 @@
       return `<div class="mic-row"><span>${NAMES[i]}</span><input type="range" id="mic-${k}" min="${lo}" max="${hi}" step="0.5" value="${R[k]}"><b id="mic-${k}-v">${fmt(R[k])}</b></div>`;
     }).join("");
     const D = X.defaults || { whisper: 1.5, normal: 10, shout: 20 };
-    return `<div class="mic-card"><div class="mic-h">🎙 ระยะเสียง (ผู้เล่นกดปุ่ม [ หรือ บ สลับโหมด)</div>${rows}
+    return `<div class="mic-card"><div class="mic-h">🎙 ระยะเสียง (ผู้เล่นกดปุ่ม PgUp สลับโหมด)</div>${rows}
       <div class="mic-acts"><button class="btn p" data-mic="save">💾 บันทึก</button><button class="btn" data-mic="reset">↩ ค่าเริ่มต้น (${D.whisper} / ${D.normal} / ${D.shout} ม.)</button></div>
       <div class="mic-mu" style="margin-top:6px">เสียงดังเต็มตอนใกล้ แล้วค่อยๆ เบาลงจนเงียบที่ขอบระยะ · ได้ยินพร้อมกันสูงสุด 6 คน (ข้อจำกัดของเกม)${X.voice ? "" : ` · <span class="mic-off">เซิร์ฟนี้ไม่มีแชทเสียงของเกม (อัปเดต ArcaneMP)</span>`}</div></div>`;
+  }
+  // v1.11.0 ความดังเสียงคนอื่นที่ผู้เล่นได้ยิน (ค่าเริ่มต้นทั้งเซิร์ฟ)
+  function volCard() {
+    const [lo, hi] = X.volLimits || [1, 4], v = volDraft !== null ? volDraft : Number(X.volume) || 2;
+    return `<div class="mic-card"><div class="mic-h">🔊 ความดังเสียง (ค่าเริ่มต้นของทุกคน)</div>
+      <div class="mic-row"><span>ดังกว่าปกติ</span><input type="range" id="mic-vol" min="${lo}" max="${hi}" step="0.1" value="${v}"><b id="mic-vol-v">${v} เท่า</b></div>
+      <div class="mic-acts"><button class="btn p" data-mic="volSave">💾 บันทึก</button><button class="btn" data-mic="volReset">↩ ค่าเริ่มต้น (${X.volDefault || 2} เท่า)</button></div>
+      <div class="mic-mu" style="margin-top:6px">1 = ปกติของเกม · 4 = ดังสุด · ผู้เล่นปรับเองได้ด้วย /micvol 1–4 (ตั้งเองอยู่ ${Number(X.volOwn) || 0} ตัวละคร ไม่โดนค่านี้เปลี่ยน)</div></div>`;
   }
   const FX_TH = { smoke: "💨 ควัน", magic: "✨ เวทมนตร์", ambient: "🍃 บรรยากาศ", weather: "🌧️ อากาศ", fire: "🔥 ไฟ", water: "💧 น้ำ", explosions: "💥 ระเบิด" };
   function fxOptions(sel, i) {
@@ -107,7 +115,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="mic">${rangesCard()}${lookCard()}${onlineCard()}${offCard()}</div>`;
+    return `<div class="mic">${rangesCard()}${volCard()}${lookCard()}${onlineCard()}${offCard()}</div>`;
   }
   function readDraft() {
     const out = {};
@@ -124,6 +132,8 @@
       act("ranges", r); draft = null; return true;
     }
     if (a === "reset") { SX.askText("คืนค่าเริ่มต้น", `ตั้งระยะกลับเป็น กระซิบ ${(X.defaults || {}).whisper} · ปกติ ${(X.defaults || {}).normal} · ตะโกน ${(X.defaults || {}).shout} เมตร?`, null, () => { draft = null; act("reset", {}); }, { ok: "คืนค่า" }); return true; }
+    if (a === "volSave") { const el = document.getElementById("mic-vol"); volDraft = null; act("volume", { volume: el ? Number(el.value) : X.volume }); return true; }
+    if (a === "volReset") { volDraft = null; act("volume", { volume: X.volDefault || 2 }); return true; }
     if (a === "preview") { lookDraft = readLook(); act("preview", { look: lookDraft, tier: pvTier }); return true; }
     if (a === "lookSave") { const l = readLook(); lookDraft = null; act("look", l); return true; }
     if (a === "lookReset") { SX.askText("คืนค่าเริ่มต้น", "ตั้งวงไมค์กลับเป็นค่าเริ่มต้น (ม่านควันสีตามวง · เส้นวงสีตามระยะ)?", null, () => { lookDraft = null; act("lookReset", {}); }, { ok: "คืนค่า" }); return true; }
@@ -146,6 +156,7 @@
   function input(e) {
     const t = e.target;
     if (lookInput(t)) return true;
+    if (t && X && t.id === "mic-vol") { volDraft = Number(t.value); const b = document.getElementById("mic-vol-v"); if (b) b.textContent = `${volDraft} เท่า`; return true; }
     if (!t || !X || !/^mic-(whisper|normal|shout)$/.test(t.id || "")) return false;
     draft = readDraft();
     const v = document.getElementById(`${t.id}-v`); if (v) v.textContent = fmt(t.value);
