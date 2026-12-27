@@ -92,7 +92,7 @@
   }
   // ---------------- แท็บ "รีเซิร์ฟ": ข้อความทุกอันที่ขึ้นก่อนรี / ปิดเซิร์ฟ ----------------
   // d = ที่กำลังแก้ { id, T: ข้อความ, S: รูปแบบทีละตัว {w, i, c} } · ริบบิ้นใช้ตัวอย่างและแถบเครื่องมือหน้าตาเดียวกับหน้า "ประกาศ"
-  const BASE = "/sixski-hud/ui/note/", SAMPLE = { "เวลา": "06:00", "นาที": "15" }, GROUP = { ban: "ริบบิ้นประกาศ", flag: "ธงแดงใต้นาฬิกา", cnt: "10 วินาทีสุดท้าย", chat: "แชทและ Discord" };
+  const BASE = "/sixski-hud/ui/note/", SAMPLE = { "เวลา": "06:00", "นาที": "15" }, GROUP = { ban: "ริบบิ้นประกาศ", flag: "ธงแดงใต้นาฬิกา", chat: "แชทและ Discord" };
   let rs = null, rsOld = "", lib = "", rsSel = [0, 0], tx = null, rr = {};
   const rsItem = (id) => X.rs.find((r) => r.id === id);
   const runs = () => { const o = []; for (let i = 0; i < rs.T.length; i++) { const s = rs.S[i] || {}, r = [1, s.w || "", s.i ? 1 : 0, s.c || ""], l = o[o.length - 1]; if (l && l[1] === r[1] && l[2] === r[2] && l[3] === r[3]) l[0]++; else o.push(r); } return o; };

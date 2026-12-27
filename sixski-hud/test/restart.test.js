@@ -1,4 +1,4 @@
-// เทสเรื่องรี / ปิดเซิร์ฟ v3.6.0 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+// เทสเรื่องรี / ปิดเซิร์ฟ v3.6.1 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path");
 const REPO = path.join(__dirname, "..", ".."), MT = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };
@@ -21,11 +21,11 @@ N.restart(bob, "ban", { id: "auto", vars: V }); ok("รูปแบบตัว�
 N = make(); N.register(); ok("เปิดใหม่ยังจำ", N.rsText("auto", V) === "รี 18:00 น.");
 page.act(boss, "rsSave", { id: "flag", v: { text: "ก".repeat(50) } }); N.restart(bob, "flag", { sec: 300, vars: V }); ok("ธงตัดที่ 20 ตัว", last().d.head.length === 20 && last().d.sub === "รีเวลา 18:00 น." && last().d.sec === 300, last());
 N.restart(bob, "flag", { sec: 300, stop: true, vars: V }); ok("ธงตอนปิดเซิร์ฟ", last().d.head === "เซิร์ฟจะปิดใน" && last().d.sub === "ปิดเวลา 18:00 น.");
-N.restart(bob, "count", { sec: 10, stop: true }); ok("นับ 10 วิ", last().ev === "st:count" && last().d.head === "เซิร์ฟจะปิดใน" && last().d.end === "เซิร์ฟกำลังปิด" && last().d.sub === "กรุณาออกจากเกม", last());
+N.restart(bob, "count", { sec: 10, stop: true }); ok("10 วิสุดท้าย = ธง ไม่มีเวลาก็ไม่ขึ้นบรรทัดล่าง", last().ev === "st:flag" && last().d.last === 1 && last().d.head === "เซิร์ฟจะปิดใน" && last().d.sub === "", last());
 for (const r of core.RS) page.act(boss, "rsSave", { id: r.id, v: { text: r.text } }); ok("บันทึกค่าเดิม = ไม่เก็บในไฟล์", !Object.keys(N.store().rs).length);
 sent.length = 0; for (const r of core.RS) { const e = page.act(boss, "rsTry", { id: r.id, v: { text: "ลอง" } }); ok(`ลองดู ${r.id}`, !(e && e.error)); }
 ok("ลองดูเห็นคนเดียว", sent.length === core.RS.filter((r) => r.as !== "chat").length && sent.every((s) => s[0] === 1 && s[2].d.try === 1) && chat.length === 4 && chat.every((c) => c[0] === 1), [sent.length, chat]);
-ok("ปิดริบบิ้นกับธงได้ แต่นับ 10 วิปิดไม่ได้", page.act(boss, "toggle", { fx: true, id: "rsban", on: false }) === "ปิดแล้ว" && page.act(boss, "toggle", { fx: true, id: "rsflag", on: false }) === "ปิดแล้ว" && !!page.act(boss, "toggle", { fx: true, id: "rscount", on: false }).error);
+ok("ปิดริบบิ้นกับธงได้ ไม่มีป้ายนับ 10 วิแล้ว", page.act(boss, "toggle", { fx: true, id: "rsban", on: false }) === "ปิดแล้ว" && page.act(boss, "toggle", { fx: true, id: "rsflag", on: false }) === "ปิดแล้ว" && !core.FX.some((f) => f.id === "rscount") && !core.RS.some((r) => r.as === "cnt"));
 page.act(boss, "toggle", { fx: true, id: "rsban", on: true }); page.act(boss, "toggle", { fx: true, id: "rsflag", on: true });
 fs.writeFileSync(file, JSON.stringify({ rs: { auto: 5, flag: { text: 9 }, chat: { text: "โอเค", st: "x" }, zz: { text: "a" } } })); N = make(); N.register(); ok("ไฟล์เสียไม่พัง", JSON.stringify(N.store().rs) === JSON.stringify({ chat: { text: "โอเค", st: null } }), N.store().rs);
 
@@ -48,12 +48,16 @@ srv.listen(0, async () => {
   for (const [n, e, id] of [["คิวหมวก", { res: "Portkey_Dormitory", ev: "h:queue", d: { pos: 3, size: 8 } }, "que"], ["ดันเจียน", { res: "sixski-dungeon", ev: "hud:status", d: { name: "ถ้ำ", total: 5, alive: 3 } }, "dgn"]]) {
     if (id === "dgn") await em("n:stop", { res: "Portkey_Dormitory" }); await em("n:note", e); await wait(700); const a = await see(id), c = await see("rsf"); ok(`ธง${n}ขึ้นพร้อมกัน ไม่ทับกัน`, a && c && c.r <= a.l, [a, c]); await shot(id);
   }
-  await st("count", { sec: 10 }); await wait(400); ok("นับ 10 วิ = เก็บธง", !!(await see("cnt")) && !(await see("rsf")));
+  await st("flag", { sec: 0 });
+  const rot = async (ms) => p.evaluate(async (ms) => { let m = 0; const e = document.getElementById("rsf"), t = Date.now(); while (Date.now() - t < ms) { const x = new DOMMatrix(getComputedStyle(e).transform); m = Math.max(m, Math.abs(Math.atan2(x.b, x.a) * 57.3)); await new Promise((ok) => requestAnimationFrame(ok)); } return m; }, ms);
+  await st("flag", { sec: 13, vars: V }); await wait(300); ok("ยังไม่ถึง 10 วิ ธงไม่สั่น", (await rot(700)) < 0.1); await st("count", { sec: 10, vars: V }); await wait(100); let k = await rot(900); ok("10 วิสุดท้าย ธงสั่น", k > 2 && k < 6 && /0:(10|09) รีเวลา 18:00/.test((await see("rsf")).t), [k, await see("rsf")]);
+  await em("n:busy", { on: true }); await em("n:state", { hidden: true, down: 30 }); await wait(200); ok("เปิดเมนู กด H หรือหมดสติก็ยังเห็นธงสั่น", !!(await see("rsf"))); await em("n:busy", { on: false }); await em("n:state", { hidden: false, down: 0 });
+  await st("count", { sec: 3, vars: V }); await wait(50); k = await rot(900); ok("3 วิสุดท้ายสั่นแรงขึ้น", k > 6, k); await wait(2600); await st("flag", { sec: 0 }); await wait(300); ok("ครบเวลา ธงค้าง 0:00 จนเซิร์ฟดับ", /0:00/.test(((await see("rsf")) || {}).t || "")); await st("count", { sec: 0 }); await wait(200); ok("ยกเลิก = เก็บธง", !(await see("rsf")));
   await fresh(); await st("flag", Q); await wait(300); await st("ban", { id: "nore" }); await st("flag", { sec: 0 }); await wait(700); ok("ยกเลิก: ธงหาย ขึ้นริบบิ้นบอก", !(await see("rsf")) && /ยกเลิกการรีสตาร์ทแล้ว/.test((await see("ban")).t));
   await fresh(); await em("n:note", { res: "sixski-admin", ev: "announce", d: { text: "งานเลี้ยง" } }); await st("ban", { id: "soon", vars: V }); await st("ban", { id: "nore" }); await wait(300); ok("ประกาศแอดมินที่ขึ้นอยู่ไม่โดนตัด", /งานเลี้ยง/.test((await see("ban")).t)); await wait(6200); ok("ยกเลิกแล้วไม่ขึ้นอันเก่าตามมา", /ยกเลิก/.test((await see("ban")).t)); await wait(6200); ok("จบแล้วเก็บ", !(await see("ban")));
-  await fresh(); await em("n:conf", { fx: { rsban: false, rsflag: false, rscount: false } }); await st("ban", { id: "auto", vars: V }); await st("flag", Q); await wait(400); ok("ปิดไว้ = ไม่ขึ้น", !(await see("ban")) && !(await see("rsf"))); await st("count", { sec: 10 }); await wait(200); ok("นับ 10 วิขึ้นเสมอ", !!(await see("cnt")));
+  await fresh(); await em("n:conf", { fx: { rsban: false, rsflag: false } }); await st("ban", { id: "auto", vars: V }); await st("flag", Q); await wait(400); ok("ปิดไว้ = ไม่ขึ้น", !(await see("ban")) && !(await see("rsf"))); await st("count", { sec: 10 }); await wait(200); ok("ปิดธงไว้ 10 วิสุดท้ายก็ขึ้น", !!(await see("rsf")));
   await fresh(); await st("flag", { sec: 2, vars: V }); await wait(2500); ok("ครบเวลาแล้วไม่รีจริง = ธงหาย", !(await see("rsf"))); await st("flag", Q); await em("n:busy", { on: true }); await wait(300); ok("เปิดหน้าต่างอื่น = ซ่อนธง", !(await see("rsf"))); await em("n:busy", { on: false }); await em("n:stop", { res: "Portkey_Status" }); await wait(300); ok("Portkey_Status หยุด = เก็บธง", !(await see("rsf")));
-  await em("n:note", { res: "Portkey_Status", ev: "st:count", d: { sec: 5 } }); await wait(150); ok("Portkey_Status รุ่นเก่ายังใช้ได้", /เซิร์ฟจะรีใน 5 กรุณาออกจากเกม/.test((await see("cnt")).t));
+  await em("n:note", { res: "Portkey_Status", ev: "st:count", d: { sec: 5 } }); await wait(150); ok("Portkey_Status รุ่นเก่ายังใช้ได้", /เซิร์ฟจะรีใน 0:05/.test((await see("rsf")).t));
   await fresh(); await em("n:dark", { on: true }); page.act(boss, "rsTry", { id: "flag", v: { text: "ปิดปรับปรุงเซิร์ฟ" } }); await em("n:busy", { on: true }); await em("n:note", last()); await wait(400); f = await p.evaluate(() => { const e = document.querySelector("#rsf b"); return [e.scrollWidth, e.clientWidth, getComputedStyle(e).visibility]; }); ok("ลองดูตอนเปิดเมนูก็เห็น คำยาวย่อให้พอดี", f[0] <= f[1] && f[2] === "visible", f); await shot("dark");
 
   // หน้าแอดมิน

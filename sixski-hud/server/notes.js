@@ -55,10 +55,9 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
   /** kind = "ban" {id, vars} | "flag" {sec, stop, vars} (sec 0 = เก็บธง) | "count" {sec, stop} · cur = ข้อความที่กำลังลองดู {id: ค่า} */
   function restart(p, kind, d, cur, extra) {
     const x = d || {}, k = x.stop ? "off" : "", t = (id) => rsText(id, x.vars, cur && cur[id]).text;
-    const body = kind === "ban" ? rsText(x.id, x.vars, cur && cur[x.id]) : kind === "flag" ? { sec: Number(x.sec) || 0, stop: !!x.stop, head: t(`${k}flag`), sub: t(`${k}flagat`) }
-      : kind === "count" ? { sec: Number(x.sec) || 0, stop: !!x.stop, head: t(`${k}cnt`), sub: t("cntsub"), end: t(`${k}cntend`) } : null;
+    const body = kind === "ban" ? rsText(x.id, x.vars, cur && cur[x.id]) : kind === "flag" || kind === "count" ? { sec: Number(x.sec) || 0, stop: !!x.stop, head: t(`${k}flag`), sub: x.vars && x.vars["เวลา"] ? t(`${k}flagat`) : "", last: kind === "count" ? 1 : undefined } : null;   // count = 10 วินาทีสุดท้าย ธงสั่น
     if (!body || (kind === "ban" && !body.text)) return false;
-    send(p, "sxhud:note", { res: "Portkey_Status", ev: `st:${kind}`, d: { ...body, ...extra } });
+    send(p, "sxhud:note", { res: "Portkey_Status", ev: kind === "ban" ? "st:ban" : "st:flag", d: { ...body, ...extra } });
     return true;
   }
 
@@ -108,7 +107,7 @@ function createNotes({ core, file, readJson, writeJson, send, all, res, version,
       const r = core.rsDef(String(d.id || "")), v = r && core.cleanRs(d.v, r); if (!r) return { error: "ไม่พบข้อความนี้แล้ว" }; if (!v) return { error: "พิมพ์ข้อความก่อน" };
       const cur = { [r.id]: v }, vars = { "เวลา": "06:00", "นาที": "15", "วินาที": "10" }, stop = r.id.startsWith("off");
       if (r.as === "chat") return say(p, core.fillRs(v, vars).text), "ดูตัวอย่างในแชทเกม";
-      restart(p, r.as === "cnt" ? "count" : r.as, r.as === "ban" ? { id: r.id, vars } : { sec: r.as === "flag" ? 12 : 5, stop, vars }, cur, { try: 1 });
+      restart(p, r.as === "ban" ? "ban" : "count", r.as === "ban" ? { id: r.id, vars } : { sec: 12, stop, vars }, cur, { try: 1 });
       return null;
     },
   };

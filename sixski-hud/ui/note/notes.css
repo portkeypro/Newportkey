@@ -182,6 +182,7 @@ box-shadow:1px 1px 0 #cdbfa8,2px 2px 0 #b8aa95,5px 7px 10px rgba(0,0,0,.3),14px 
 #stage #rsf{--c1:#a3322b;--c2:#8a2420;--c3:#651713;--st:#4d100d;--sl:#e9d3a4;--ln:#d1aa6c}#stage.dark #rsf{--c1:#7a201c;--c2:#611713;--c3:#430e0b;--st:#330a08;--sl:#e4c07e;--ln:#c39b60}
 #rsf :is(b,span,small){position:absolute;left:24px;right:24px;display:block;line-height:1;white-space:nowrap;font-weight:600}
 #rsf b{top:44px;padding-top:3px;font-size:14px;line-height:1.25!important;color:#f3d9a4}#rsf span{top:68px;font-size:36px;font-variant-numeric:tabular-nums;color:#fff3dc;text-shadow:0 1px 2px rgba(0,0,0,.5)}#rsf small{top:108px;font-size:12px;line-height:1.4!important;color:#f2e4cc}
+#rsf{transform-origin:50% 0}#stage#stage #rsf.hot,#stage#stage #rsf.hot *{visibility:visible!important}
 #stage:has(#que:not([hidden])) #rsf{right:168px}#stage:has(#dgn:not([hidden])) #rsf{right:200px}
 /* สถานะดันเจียน: ธงแบบคิวคัดสรร ที่เดียวกัน */
 #stage #dgn{width:168px}#dgn>:not(svg){position:absolute;left:18px;right:18px;display:block;line-height:1;white-space:nowrap}
@@ -208,10 +209,3 @@ box-shadow:1px 1px 0 #cdbfa8,2px 2px 0 #b8aa95,5px 7px 10px rgba(0,0,0,.3),14px 
 .p.slow{animation:in .2s ease-out,slow 2s ease-in-out .2s infinite}@media (prefers-reduced-motion:reduce){.p.slow{animation:none}}
 #list .n span{overflow-wrap:anywhere}#list .n .nb{white-space:nowrap;display:inline;font:inherit;color:inherit}
 #clu.sys b:empty,#clu.sys small:empty{display:none}
-/* นับถอยหลังก่อนรี / ปิดเซิร์ฟ: ต้องเห็นเสมอ แม้เปิดเมนู กด H หรือหมดสติ · ระหว่างนับซ่อนป้ายอื่นที่อยู่ตรงกลางบนจอ */
-#cnt{position:absolute;left:50%;top:7%;transform:translateX(-50%);z-index:70;box-sizing:border-box;min-width:330px;--tp:#ceb99e;--ln:rgba(255,250,238,.5);padding:20px 56px;text-align:center;font-weight:600;color:#33241d;isolation:isolate;filter:drop-shadow(0 6px 9px rgba(0,0,0,.45));animation:fade .4s ease-out}
-#cnt[hidden]{display:none}#cnt::before{content:"";position:absolute;inset:0;z-index:-1;--z:14px;background:linear-gradient(var(--ln) 0 0) 0 5px/100% 4px no-repeat,linear-gradient(var(--ln) 0 0) 0 calc(100% - 5px)/100% 4px no-repeat,var(--tp);clip-path:polygon(0 0,100% 0,calc(100% - var(--z)) 25%,100% 50%,calc(100% - var(--z)) 75%,100% 100%,0 100%,var(--z) 75%,0 50%,var(--z) 25%)}
-#cnt b{display:block;font-size:19px;color:#6a4417}#cnt span{display:block;font-size:76px;line-height:1.1;font-variant-numeric:tabular-nums}#cnt p{margin:2px 0 0;font-size:20px;line-height:1.4}#cnt.hot span{color:#9c241c}
-#stage.dark #cnt{--tp:#3a3024;--ln:rgba(220,184,124,.42);color:#f0e6d4}#stage.dark #cnt b{color:#dcb87c}#stage.dark #cnt.hot span{color:#f0a08c}
-#stage#stage #cnt,#stage#stage #cnt *{visibility:visible!important}#stage:has(#cnt:not([hidden])) :is(#ban,#clu,#car,#bit,#fir,#lob,#poi){visibility:hidden}
-@media (prefers-reduced-motion:reduce){#cnt{animation:none}}

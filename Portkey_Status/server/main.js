@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.6.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.6.1
+// v1.6.1 10 วินาทีสุดท้าย: ธงแดงสั่น แทนป้ายกลางจอ (sixski-hud 3.6.1)
 // v1.6.0 ก่อนรี: ริบบิ้นประกาศ + ธงแดงนับถอยหลัง (sixski-hud 3.6.0) · รีสตาร์ทฉุกเฉินเลือกเวลาได้ ยกเลิกได้ · ใช้ร่วมกับเว็บ (start-server 1.5.0)
 // v1.5.1 เว็บ: เช็กอัปเดตก่อน แล้วเลือกอัปทีละตัวหรือทั้งหมด (โค้ดอยู่ใน web-control · start-server 1.4.0)
 // v1.5.0 รี/ปิดเซิร์ฟ: นับถอยหลัง 10 วินาทีกลางบนจอ (sixski-hud 3.3.0) ทุกทาง รวมรอบอัตโนมัติ
@@ -21,7 +22,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -309,10 +310,10 @@ function onScreen(kind, d) {
   const all = typeof h.restart === "function"; if (!all && kind !== "count") return;
   for (const p of onlinePlayers()) { try { if (all) h.restart(p, kind, d); else h.note(p, { res: RES, ev: "st:count", d }); } catch { /* ออกไปแล้ว */ } }
 }
-/** นับถอยหลังกลางบนจอทุกคน + บอกในแชทอีกทาง */
+/** 10 วินาทีสุดท้าย: ธงแดงสั่นบนจอทุกคน + บอกในแชทอีกทาง */
 function countdown(ms, stop) {
   const sec = Math.max(1, Math.round(ms / 1000));
-  onScreen("count", { sec, stop });
+  onScreen("count", { sec, stop, vars: { "เวลา": clockTH(Date.now() + ms) } });
   sayAll(`${stop ? "🔴" : "🔁"} ${textOf(stop ? "offchatcnt" : "chatcnt", { "วินาที": String(sec) })}`);
 }
 /** เซิร์ฟถูกเปิดด้วย start-server.bat และหน้าต่างนั้นยังทำงานอยู่ */
@@ -436,10 +437,10 @@ let flagOn = false;
 /** ธงแดง: เวลาที่จะถึงก่อน ระหว่างที่คนสั่งกับรอบอัตโนมัติ · ส่งซ้ำทุก 10 วินาที คนเข้าใหม่จะได้เห็นด้วย */
 function showFlag() {
   const now = Date.now(), p = state.plan, next = config.times.length ? nextSlot(now) : 0;
+  if (p && !p.mins) return;   // สั่งแบบทันที: ธงสั่นขึ้นอยู่แล้ว
   let at = 0, stop = false;
   if (config.warn && next && next - now <= WARN_MINS[0] * 60e3 && !covered(next)) at = next;
   if (p && p.mins && (!at || p.at < at || !(config.auto && launcherAlive()))) { at = p.at; stop = p.kind === "stop"; }
-  if (p && !p.mins) at = 0;
   const sec = Math.round((at - now) / 1000);
   if (at && sec > 0) { flagOn = true; onScreen("flag", { sec, stop, vars: { "เวลา": clockTH(at) } }); }
   else if (flagOn) { flagOn = false; onScreen("flag", { sec: 0 }); }
