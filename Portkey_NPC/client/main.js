@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งผู้เล่น)  v1.5.0
+// Portkey_NPC (ฝั่งผู้เล่น)  v1.5.1
 // เปิด/ปิด คนในเกม (World.setAmbientPopulation) ตามพื้นที่ที่ยืนอยู่ + ความหนาแน่น + กลุ่มที่ซ่อน
 // พื้นที่หลัก: เซิร์ฟบอกจากชื่อพื้นที่ของเกม (HOG_ / HM_) ก่อน ไม่มีค่อยดูแผนที่มุมจอ · พื้นที่ย่อยเซิร์ฟบอกมา · ตอบ /npccheck
 // =====================================================================
@@ -167,16 +167,31 @@ hello();
 setInterval(hello, 5000);
 
 // ---------------- 🐸 กบแปลงร่าง (v1.5.0) ----------------
-// ป้ายมุมจอบอกชื่อสัตว์ + เวลาที่เหลือ · ตอนเป็นสัตว์กลิ้งหลบไม่ได้ (ไม่งั้นตัวคนที่ซ่อนอยู่จะกลิ้ง)
-let form = null, formView = null, formReady = false, formHid = false;
-function dodge(on) { safe(() => { if (typeof LocalPlayer.setDodgeEnabled === "function") LocalPlayer.setDodgeEnabled(on); }); }
-function showForm() { if (formView !== null && formReady && form) safe(() => Web.emit(formView, "form:show", { ...form, left: Math.max(0, form.until - Date.now()) })); }
+// ป้ายบนจอบอกชื่อสัตว์ + เวลาที่เหลือ
+// v1.5.1 เป็นสัตว์อยู่: ร่ายคาถา เล็ง กลิ้งหลบ วิ่งเร็ว วงล้อของเกม และพาหนะใช้ไม่ได้ · เดินช้า
+let form = null, formView = null, formReady = false, formHid = false, formDark = false, gaitWas = null;
+const hold = (obj, fn, on) => safe(() => { if (obj && typeof obj[fn] === "function") obj[fn](on); });
+const gait = () => safe(() => LocalPlayer.gait || null, null);
+function locks(on) {   // on = ใช้ได้ตามปกติ
+  hold(LocalPlayer, "setCastingEnabled", on); hold(LocalPlayer, "setAimEnabled", on); hold(LocalPlayer, "setDodgeEnabled", on);
+  hold(typeof Game !== "undefined" ? Game : null, "setToolWheelEnabled", on);
+}
+// เดินช้า: เกมมีแค่เดินกับวิ่งเหยาะ ตั้งความเร็วเป็นตัวเลขไม่ได้ · กด C เปลี่ยนกลับก็ตั้งเป็นเดินให้ใหม่
+function walkSlow(on) {
+  const g = gait();
+  hold(LocalPlayer, "setSprintEnabled", !on);
+  if (!g) return;
+  if (on) { const now = safe(() => g.get(), ""); if (gaitWas === null) gaitWas = now === "walk" || now === "slowwalk" || now === "fastwalk" ? "walk" : "jog"; if (now === "jog" || now === "sprint" || now === "idle") safe(() => g.set("walk")); }
+  else if (gaitWas !== null) { const was = gaitWas; gaitWas = null; safe(() => g.set(was)); }
+}
+function showForm() { if (formView !== null && formReady && form) safe(() => Web.emit(formView, "form:show", { th: form.th, em: form.em, img: form.img, dark: formDark, left: Math.max(0, form.until - Date.now()) })); }
 function closeForm() { if (formView !== null) safe(() => Web.destroyView(formView)); formView = null; formReady = false; }
+function human() { if (!form) return; form = null; locks(true); walkSlow(false); }
 Events.on("pknpc:form", (raw) => {
   const d = parse(raw);
-  if (!d.on) { if (form) dodge(true); form = null; closeForm(); return; }
-  form = { th: String(d.th || ""), em: String(d.em || ""), human: d.human !== false, until: Date.now() + (Number(d.left) || 0) };
-  dodge(false);
+  if (!d.on) { human(); closeForm(); return; }
+  form = { th: String(d.th || ""), em: String(d.em || ""), img: String(d.img || ""), slow: d.slow !== false, until: Date.now() + (Number(d.left) || 0) };
+  locks(false); walkSlow(form.slow); offMount();
   if (formView === null) {
     formReady = false;
     formView = safe(() => Web.createView(`fw://resources/${RES}/ui/form.html`, { focus: false, zIndex: 41 }), null);
@@ -186,20 +201,25 @@ Events.on("pknpc:form", (raw) => {
     if (formHid) safe(() => Web.hideView(id));
   } else showForm();
 });
+Events.on("portkey:dark", (raw) => { formDark = raw === true || raw === "true"; if (formView !== null && formReady) safe(() => Web.emit(formView, "form:dark", { on: formDark })); });
+safe(() => Events.emit("portkey:darkWho", "1"));
 Events.on("portkey:hudHide", (raw) => {
   formHid = raw === true || raw === "true";
   if (formView !== null) safe(() => (formHid ? Web.hideView(formView) : Web.showView(formView)));
 });
 // เซิร์ฟไม่รู้ว่าใครขี่ไม้กวาด / พาหนะอยู่ จึงบอกไปตอนขึ้นและลง
-const isRiding = () => [typeof Broom !== "undefined" ? Broom : null, typeof FlyingMount !== "undefined" ? FlyingMount : null, typeof GroundMount !== "undefined" ? GroundMount : null]
-  .some((M) => M && safe(() => M.isMounted(), false) === true);
+function mountsOn() {
+  return [typeof Broom !== "undefined" ? Broom : null, typeof FlyingMount !== "undefined" ? FlyingMount : null, typeof GroundMount !== "undefined" ? GroundMount : null]
+    .filter((M) => M && safe(() => M.isMounted(), false) === true);
+}
+const isRiding = () => mountsOn().length > 0;
+function offMount() { for (const M of mountsOn()) if (!safe(() => M.dismount(true), false)) safe(() => M.dismount()); }
 let rode = false;
-setInterval(() => { const r = isRiding(); if (r === rode) return; rode = r; safe(() => Events.emitServer("pknpc:ride", { on: r })); }, 500);
+setInterval(() => { if (form) { offMount(); if (form.slow) walkSlow(true); } const r = isRiding(); if (r === rode) return; rode = r; safe(() => Events.emitServer("pknpc:ride", { on: r })); }, 500);
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  if (form) dodge(true);
-  closeForm();
+  human(); closeForm();
   const w = W(); if (!w) return;
   if (touched) safe(() => w.setAmbientPopulation(false));
   safe(() => w.setPopulationDensity(1));

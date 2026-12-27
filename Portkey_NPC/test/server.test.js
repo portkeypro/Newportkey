@@ -460,15 +460,41 @@ test("กินไม่ได้ = กบไม่หาย: ปิดระบ
   w.morph(p, "formSet", { id: "Owl", on: true }); w.eat(p); eq([p.form.species, frogs(w, p)], ["Owl", 0]);
 });
 
-test("กลับเป็นคนก่อนเวลา: หมดสติ · ตาย · ขึ้นไม้กวาด · เข้าดันเจียน · /human", () => {
+test("กลับเป็นคนก่อนเวลา: หมดสติ · ตาย · เข้าดันเจียน · /human", () => {
   const f = only("Owl"); f.cool = 0;
   const w = makeWorld({ forms: f }); w.start();
   const p = w.player(1); w.giveFrog(p, 9);
-  for (const go of [() => w.fire("playerDowned", p), () => w.fire("playerDied", p), () => w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: true })), () => { p.at.areaId = "D"; w.pass(1); }, () => w.fire("chatCommand", p, "/human", "Human")]) {
+  for (const go of [() => w.fire("playerDowned", p), () => w.fire("playerDied", p), () => { p.at.areaId = "D"; w.pass(1); }, () => w.fire("chatCommand", p, "/human", "Human")]) {
     w.eat(p); assert.ok(p.form); go(); eq([p.form, p.dmg], [null, 1]);
-    w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: false })); p.at.areaId = "Overland"; w.pass(1);
+    p.at.areaId = "Overland"; w.pass(1);
   }
   w.morph(p, "frogSet", { human: false }); w.eat(p); w.fire("chatCommand", p, "/human", "human"); assert.ok(p.form, "ปิด /human = ต้องรอหมดเวลา");
+});
+
+test("v1.5.1 เป็นสัตว์อยู่ขึ้นพาหนะ: ให้ลง แจ้งเตือน และยังเป็นสัตว์ต่อ · api บอก Portkey_Mounts", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); assert.strictEqual(w.ctx.__api.formOf(p), null); w.giveFrog(p); w.eat(p);
+  assert.strictEqual(w.ctx.__api.formOf(p).id, "Owl");
+  w.clientHandlers["pknpc:ride"](p, JSON.stringify({ on: true })); assert.ok(p.form); assert.match(lastNote(w, p), /ขึ้นพาหนะไม่ได้/);
+  const got = []; p.seat = { seat: "rider", beast: { dismount: () => { got.push("off"); p.seat = null; } } }; w.pass(1);
+  p.seat = { seat: "passenger", beast: { setPassenger: (x) => { got.push(x); p.seat = null; } } }; w.pass(1);
+  eq(got, ["off", null]); assert.ok(p.form);
+});
+
+test("v1.5.1 เวลาพัก 0.1 วิ · 0 = กินได้ทันที · แก้แล้วคนที่รออยู่ได้ผลทันที", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); w.giveFrog(p, 9); w.eat(p); w.fire("chatCommand", p, "/human", "human");
+  w.eat(p); assert.strictEqual(p.form, null);
+  w.morph(p, "frogSet", { cool: 0.1 }); assert.strictEqual(w.formsSaved().cool, 0.1);
+  w.eat(p); assert.match(lastNote(w, p), /ใน 0\.1 วินาที/); w.clock.t += 100; w.eat(p); assert.ok(p.form);
+  w.morph(p, "frogSet", { cool: 0 }); w.fire("chatCommand", p, "/human", "human"); w.eat(p); assert.ok(p.form);
+});
+
+test("v1.5.1 สัตว์ทุกแบบมีไฟล์รูปจริง · ส่งรูปกับเดินช้าไปให้ผู้เล่น", () => {
+  const w = makeWorld({ forms: only("Hare") }); w.start(); const p = w.player(1);
+  for (const f of w.pages.morph.state(p).frog.list) assert.ok(fs.existsSync(path.join(RES_DIR, "..", f.img)), f.img);
+  w.giveFrog(p); w.eat(p); const d = w.last(p, "pknpc:form"); eq([d.img, d.slow], ["fw://resources/Portkey_NPC/ui/img/forms/hare.webp", true]);
+  w.morph(p, "frogSet", { slow: false }); assert.strictEqual(w.last(p, "pknpc:form").slow, false);
 });
 
 test("ออกเกมตอนเป็นสัตว์: เข้าใหม่เป็นคน และยังต้องพัก (ผูกกับตัวละคร ไม่ใช่ player id)", () => {
