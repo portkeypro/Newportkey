@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -148,7 +148,7 @@ const OWN = [
   ["warp", "วาร์ป"], ["goto", "ไปหาผู้เล่น"], ["bring", "ดึงผู้เล่นมาหา"],
   ["kick", "เตะ"], ["ban", "แบน / ปลดแบน"], ["warn", "เตือนผู้เล่น (ใบเตือน)"], ["announce", "ประกาศ"],
   ["logs", "ดูกิจกรรมแอดมิน"],
-  ["time", "เวลา", SETTINGS_GROUP], ["weather", "สภาพอากาศ", SETTINGS_GROUP], ["season", "ฤดู", SETTINGS_GROUP], ["tags", "ป้ายบนหัว", SETTINGS_GROUP],
+  ["time", "เวลา", SETTINGS_GROUP], ["weather", "สภาพอากาศ", SETTINGS_GROUP], ["season", "ฤดู", SETTINGS_GROUP], ["tags", "ป้ายบนหัว", SETTINGS_GROUP], ["voices", "เสียงพูดของเกม", SETTINGS_GROUP],
   ["needsCfg", "ตั้งค่าสถานะตัวละคร (อาหาร น้ำ มานา HUD)", SETTINGS_GROUP],
   ["security", "ความปลอดภัย (Discord · ระบบเฝ้าระวัง)", SETTINGS_GROUP], // v1.10.0
 ];
@@ -746,6 +746,15 @@ const DEFAULT_WEATHERS = [
 ];
 const SEASONS = ["ใบไม้ผลิ", "ฤดูร้อน", "ใบไม้ร่วง", "ฤดูหนาว"];
 const sv = Object.assign({ weathers: DEFAULT_WEATHERS, weather: null, season: null, scale: null, dayMinutes: null, frozen: false, clock: null, tags: "all", timeOffset: 0 }, readJson(SETTINGS_FILE, {}));
+const SETTING_PERMS = ["time", "weather", "season", "tags", "voices"]; // มีอย่างใดอย่างหนึ่ง = เปิดหน้า ตั้งค่าเซิร์ฟ ได้
+// v1.19.0 เสียงพูดและซับของเกม (มีผลทั้งเซิร์ฟ): true = เปิด · ศัตรูเปิดไว้ให้รู้ตัวตอนโดนโจมตี · ไม่แตะเสียงของผู้เล่น
+const VOICES = { floo: ["เตาผงฟลู", false], world: ["NPC ของเกม", false], characters: ["NPC ที่เราวางเอง", false], npcs: ["ศัตรู", true] };
+const voicesNow = () => Object.fromEntries(Object.entries(VOICES).map(([k, [, d]]) => [k, sv.voices && typeof sv.voices[k] === "boolean" ? sv.voices[k] : d]));
+function applyVoices(v = voicesNow()) {
+  try { if (typeof Audio !== "undefined" && typeof Audio.setDialoguePolicy === "function" && Audio.setDialoguePolicy(v) !== false) return true; } catch (e) { console.warn(`[${RES}] dialogue policy: ${e.message}`); return false; }
+  console.warn(`[${RES}] dialogue policy not supported by this ArcaneMP version`); return false;
+}
+applyVoices();
 if (!Array.isArray(sv.weathers) || !sv.weathers.length) sv.weathers = DEFAULT_WEATHERS;
 const saveSettings = () => { try { writeJson(SETTINGS_FILE, sv); } catch (e) { console.error(`[${RES}] save settings failed: ${e.message}`); } };
 const W = () => (typeof World !== "undefined" ? World : null);
@@ -838,7 +847,7 @@ function applySaved() {
 setTimeout(applySaved, 1000);
 setInterval(syncRealTime, 60000);
 function settingsData() {
-  return { ...clockPayload(), dayMinutes: sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24), weathers: sv.weathers, seasons: SEASONS, savedWeather: sv.weather, tags: sv.tags };
+  return { ...clockPayload(), dayMinutes: sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24), weathers: sv.weathers, seasons: SEASONS, savedWeather: sv.weather, tags: sv.tags, voices: voicesNow() };
 }
 const SETTING_ACTIONS = {
   setGet: [null, (player) => sendData(player, "settings", settingsData())],
@@ -907,6 +916,15 @@ const SETTING_ACTIONS = {
     const txt = { all: "ทุกคนเห็น", admins: "เฉพาะแอดมินเห็น", off: "ปิด" }[mode];
     log("tags", player, null, { mode: txt });
     notify(player, `ป้ายบนหัว: ${txt}`);
+  }],
+  // v1.19.0 เปิดปิดเสียงพูดและซับของเกม ทีละแบบ
+  setVoice: ["voices", (player, d) => {
+    const k = String(d.k || ""); if (!Object.prototype.hasOwnProperty.call(VOICES, k)) return;
+    const next = { ...voicesNow(), [k]: d.on === true };
+    if (!applyVoices(next)) return notify(player, "เปลี่ยนเสียงพูดไม่ได้ ArcaneMP รุ่นนี้ไม่รองรับ", false);
+    sv.voices = next; saveSettings();
+    log("voices", player, null, { name: VOICES[k][0], on: next[k] });
+    notify(player, `เสียงพูด${VOICES[k][0]}: ${next[k] ? "เปิด" : "ปิด"}`);
   }],
   setWeather: ["weather", (player, d) => {
     const name = String(d.name || "").trim().slice(0, 64);
@@ -1008,6 +1026,7 @@ const ACT_TEXT = {
   rank: ["world", "🎖", (t, d) => `ให้ยศ ${d.rank} → ${t}`], ranks: ["world", "🎖", (t, d) => d.msg || "แก้ยศ"], menu: ["world", "📋", (t, d) => d.msg || "แก้เมนู"],
   time: ["world", "🕒", (t, d) => `ตั้งเวลา ${d.time}`], day: ["world", "🕒", (t, d) => `1 วันในเกม = ${d.day}`], freeze: ["world", "🕒", (t, d) => (d.on ? "หยุดเวลา" : "ให้เวลาเดินต่อ")],
   timeScale: ["world", "🕒", (t, d) => `ความเร็วเวลา ${d.scale}`], weather: ["world", "⛅", (t, d) => `สภาพอากาศ → ${d.weather}`], season: ["world", "🍂", (t, d) => `ฤดู → ${d.season}`],
+  voices: ["world", "🔊", (t, d) => `เสียงพูด${d.name} → ${d.on ? "เปิด" : "ปิด"}`],
   tags: ["world", "🏷", (t, d) => `ป้ายบนหัว → ${{ all: "ทุกคนเห็น", admins: "เฉพาะแอดมินเห็น", off: "ปิด" }[d.mode] || d.mode}`], preset: ["world", "⚙️", (t, d) => `ใช้ชุด ${d.name}${d.done ? ` (${d.done})` : ""}`],
   item: ["give", "🎁", (t, d) => `${d.qty < 0 ? "หัก" : "ให้"} ${d.label || d.itemId} x${Math.abs(d.qty)} ${d.qty < 0 ? "จาก" : "แก่"} ${t}`],
   money: ["give", "💰", (t, d) => (t ? `${d.amount < 0 ? "หักเงิน" : "ให้เงิน"} ${Math.abs(d.amount)} ${d.currency || ""} ${d.amount < 0 ? "จาก" : "แก่"} ${t}` : `เงินเปลี่ยน ${d.amount}`)],
@@ -1483,9 +1502,9 @@ Events.onClient("sixski:act", (player, d) => {
     const [perm, run] = extra;
     if (!canAny(player)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
     if (perm && !can(player, perm)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
-    if (type === "setGet" && !["time", "weather", "season", "tags"].some((k) => can(player, k))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    if (type === "setGet" && !SETTING_PERMS.some((k) => can(player, k))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
     try { run(player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
-    if (type.startsWith("set") && type !== "setGet") { pushClock(); for (const p of allPlayers()) if (["time", "weather", "season", "tags"].some((k) => can(p, k))) sendData(p, "settings", settingsData()); }
+    if (type.startsWith("set") && type !== "setGet") { pushClock(); for (const p of allPlayers()) if (SETTING_PERMS.some((k) => can(p, k))) sendData(p, "settings", settingsData()); }
     return;
   }
   const fn = ACTIONS[type];
@@ -1658,6 +1677,7 @@ function checkLines(player) {
   const x = state.get(player.id);
   return [`[ADMIN] sixski-admin v${VERSION} - pages: ${exts.size} - bans: ${Object.keys(bans).length} - activity: ${activity.length}/2000 (system ${activitySys.length})`,
     `[ADMIN] God mode: ${x && x.god ? "ON" : "off"} - food/water stop: ${rn && typeof rn.setFrozen === "function" ? "OK" : "FAIL (rp-needs missing or older than 1.8.0)"}`,
+    `[ADMIN] Game voices: ${applyVoices() ? "OK" : "FAIL (ArcaneMP too old)"} - ${Object.entries({ floo: "Floo", world: "game NPCs", characters: "our NPCs", npcs: "enemies" }).map(([k, n]) => `${n} ${voicesNow()[k] ? "ON" : "off"}`).join(", ")}`,
     `[ADMIN] Other systems: ${old.length ? "OLD " + old.join(", ") : "OK"}`];
 }
 Events.on("chatCommand", (player, message, command) => {
