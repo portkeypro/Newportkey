@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_NPC (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_NPC (ฝั่งผู้เล่น)  v1.5.0
 // เปิด/ปิด คนในเกม (World.setAmbientPopulation) ตามพื้นที่ที่ยืนอยู่ + ความหนาแน่น + กลุ่มที่ซ่อน
 // พื้นที่หลัก: เซิร์ฟบอกจากชื่อพื้นที่ของเกม (HOG_ / HM_) ก่อน ไม่มีค่อยดูแผนที่มุมจอ · พื้นที่ย่อยเซิร์ฟบอกมา · ตอบ /npccheck
 // =====================================================================
@@ -165,8 +165,41 @@ setInterval(reportSeen, 30000);
 function hello() { if (cfg) return; hellos++; safe(() => Events.emitServer("pknpc:hello", {})); }
 hello();
 setInterval(hello, 5000);
+
+// ---------------- 🐸 กบแปลงร่าง (v1.5.0) ----------------
+// ป้ายมุมจอบอกชื่อสัตว์ + เวลาที่เหลือ · ตอนเป็นสัตว์กลิ้งหลบไม่ได้ (ไม่งั้นตัวคนที่ซ่อนอยู่จะกลิ้ง)
+let form = null, formView = null, formReady = false, formHid = false;
+function dodge(on) { safe(() => { if (typeof LocalPlayer.setDodgeEnabled === "function") LocalPlayer.setDodgeEnabled(on); }); }
+function showForm() { if (formView !== null && formReady && form) safe(() => Web.emit(formView, "form:show", { ...form, left: Math.max(0, form.until - Date.now()) })); }
+function closeForm() { if (formView !== null) safe(() => Web.destroyView(formView)); formView = null; formReady = false; }
+Events.on("pknpc:form", (raw) => {
+  const d = parse(raw);
+  if (!d.on) { if (form) dodge(true); form = null; closeForm(); return; }
+  form = { th: String(d.th || ""), em: String(d.em || ""), human: d.human !== false, until: Date.now() + (Number(d.left) || 0) };
+  dodge(false);
+  if (formView === null) {
+    formReady = false;
+    formView = safe(() => Web.createView(`fw://resources/${RES}/ui/form.html`, { focus: false, zIndex: 41 }), null);
+    if (formView === null || formView === undefined) { formView = null; return; }
+    const id = formView;
+    safe(() => Web.on(id, "form:ready", () => { if (formView !== id) return; formReady = true; showForm(); }));
+    if (formHid) safe(() => Web.hideView(id));
+  } else showForm();
+});
+Events.on("portkey:hudHide", (raw) => {
+  formHid = raw === true || raw === "true";
+  if (formView !== null) safe(() => (formHid ? Web.hideView(formView) : Web.showView(formView)));
+});
+// เซิร์ฟไม่รู้ว่าใครขี่ไม้กวาด / พาหนะอยู่ จึงบอกไปตอนขึ้นและลง
+const isRiding = () => [typeof Broom !== "undefined" ? Broom : null, typeof FlyingMount !== "undefined" ? FlyingMount : null, typeof GroundMount !== "undefined" ? GroundMount : null]
+  .some((M) => M && safe(() => M.isMounted(), false) === true);
+let rode = false;
+setInterval(() => { const r = isRiding(); if (r === rode) return; rode = r; safe(() => Events.emitServer("pknpc:ride", { on: r })); }, 500);
+
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
+  if (form) dodge(true);
+  closeForm();
   const w = W(); if (!w) return;
   if (touched) safe(() => w.setAmbientPopulation(false));
   safe(() => w.setPopulationDensity(1));
