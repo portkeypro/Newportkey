@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.12\.0/);
+  assert.match(text, /Portkey_Mic v1\.12\.1/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -310,7 +310,7 @@ test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่าน�
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
   assert.strictEqual(last(p, "pkmic:state").look.smoke, "soft");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.12.0");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.12.1");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);
@@ -373,7 +373,7 @@ test("v1.7.0 เซิร์ฟอ่านคลังเอฟเฟกต์�
   global.Fx.catalog = realCat; S.resetFxCache();
 });
 test("v1.10.0 /miccheck บอกฐานควันลงพื้น + เตือนเครื่องยังใช้รุ่นเก่า", () => {
-  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.12.0" }).join("\n");
+  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.12.1" }).join("\n");
   assert.match(t, /ฐานควันลงพื้น ✅/); assert.doesNotMatch(t, /รุ่นเก่า|ยังใช้ v/);
   assert.match(S.clientLines({ smoke: "soft", fxOk: true, ground: "guess" }).join("\n"), /หาพื้นไม่เจอ ใช้ค่าประมาณ/);
   assert.match(S.clientLines({ smoke: "soft", fxOk: true, cv: "1.9.0" }).join("\n"), /เครื่องคุณยังใช้ v1\.9\.0 \(ออกเกมแล้วเข้าใหม่\)/);
@@ -390,14 +390,15 @@ test("v1.7.0 /miccheck บอกวางควันได้กี่จุด
   assert.match(S.clientLines({ smoke: "curtain", fxOk: null, fxName: "" }).join("\n"), /เครื่องคุณอ่านไม่ได้/);
 });
 assert.deepStrictEqual(errors, []);
-test("v1.11.0 ความดัง: ค่าเริ่มต้น 2 เท่า · /micvol จำกับตัวละคร · แอดมินเปลี่ยนค่าเริ่มต้น คนตั้งเองไม่เปลี่ยน", () => {
+test("v1.11.0/v1.12.1 ความดัง: ค่าเริ่มต้น 4 เท่า · /micvol จำกับตัวละคร · แอดมินเปลี่ยนค่าเริ่มต้น คนตั้งเองไม่เปลี่ยน", () => {
   const C = mkPlayer(40, "Cara", "77"); players = [A, C];
   fire("hmp:character:loaded", { player: C, character: { id: 77 } }); flush();
-  assert.strictEqual(S.config.volume, 2);
-  assert.strictEqual(last(C, "pkmic:state").volume, 2, "ค่าเริ่มต้น 2 เท่า");
+  assert.strictEqual(S.config.volume, 4);
+  assert.strictEqual(S.config.volV121, true);
+  assert.strictEqual(last(C, "pkmic:state").volume, 4, "v1.12.1 ค่าเริ่มต้น 4 เท่า");
   chat.length = 0;
   S.onChat(C, "/micvol", "micvol");
-  assert.match(chat.pop()[1], /ตอนนี้: 2 เท่า \(ค่าเริ่มต้นของเซิร์ฟ\)/);
+  assert.match(chat.pop()[1], /ตอนนี้: 4 เท่า \(ค่าเริ่มต้นของเซิร์ฟ\)/);
   S.onChat(C, "/micvol 2.55", "micvol");
   assert.strictEqual(S.players.c77.vol, 2.6); assert.strictEqual(last(C, "pkmic:state").volume, 2.6);
   assert.match(chat.pop()[1], /2\.6 เท่าแล้ว/);
@@ -422,6 +423,6 @@ test("v1.11.0 ความดัง: ค่าเริ่มต้น 2 เท�
   S.onChat(C2, "/micvol reset", "micvol");
   assert.strictEqual(S.players.c77.vol, undefined); assert.strictEqual(last(C2, "pkmic:state").volume, 3);
   assert.match(S.clientLines({ vol: 2.5 }).join("\n"), /ความดังเสียงคนอื่น: 2\.5 เท่า/);
-  S.ADMIN.volume(A, { volume: 2 });
+  S.ADMIN.volume(A, { volume: 4 });
 });
 console.info(`\n${pass} passed`);

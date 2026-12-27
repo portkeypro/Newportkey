@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic v1.12.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.12.1: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
 //   v1.6.0 แบบ "ม่านควันสีตามวง" (ค่าเริ่มต้น) + แถบ ความสูงม่าน / ความเข้มม่าน · ช่องควันของเกมโชว์เฉพาะแบบที่ใช้ควันของเกม
 //   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
@@ -51,10 +51,10 @@
   }
   // v1.11.0 ความดังเสียงคนอื่นที่ผู้เล่นได้ยิน (ค่าเริ่มต้นทั้งเซิร์ฟ)
   function volCard() {
-    const [lo, hi] = X.volLimits || [1, 4], v = volDraft !== null ? volDraft : Number(X.volume) || 2;
+    const [lo, hi] = X.volLimits || [1, 4], v = volDraft !== null ? volDraft : Number(X.volume) || 4;
     return `<div class="mic-card"><div class="mic-h">🔊 ความดังเสียง (ค่าเริ่มต้นของทุกคน)</div>
       <div class="mic-row"><span>ดังกว่าปกติ</span><input type="range" id="mic-vol" min="${lo}" max="${hi}" step="0.1" value="${v}"><b id="mic-vol-v">${v} เท่า</b></div>
-      <div class="mic-acts"><button class="btn p" data-mic="volSave">💾 บันทึก</button><button class="btn" data-mic="volReset">↩ ค่าเริ่มต้น (${X.volDefault || 2} เท่า)</button></div>
+      <div class="mic-acts"><button class="btn p" data-mic="volSave">💾 บันทึก</button><button class="btn" data-mic="volReset">↩ ค่าเริ่มต้น (${X.volDefault || 4} เท่า)</button></div>
       <div class="mic-mu" style="margin-top:6px">1 = ปกติของเกม · 4 = ดังสุด · ผู้เล่นปรับเองได้ด้วย /micvol 1–4 (ตั้งเองอยู่ ${Number(X.volOwn) || 0} ตัวละคร ไม่โดนค่านี้เปลี่ยน)</div></div>`;
   }
   const FX_TH = { smoke: "💨 ควัน", magic: "✨ เวทมนตร์", ambient: "🍃 บรรยากาศ", weather: "🌧️ อากาศ", fire: "🔥 ไฟ", water: "💧 น้ำ", explosions: "💥 ระเบิด" };
@@ -133,7 +133,7 @@
     }
     if (a === "reset") { SX.askText("คืนค่าเริ่มต้น", `ตั้งระยะกลับเป็น กระซิบ ${(X.defaults || {}).whisper} · ปกติ ${(X.defaults || {}).normal} · ตะโกน ${(X.defaults || {}).shout} เมตร?`, null, () => { draft = null; act("reset", {}); }, { ok: "คืนค่า" }); return true; }
     if (a === "volSave") { const el = document.getElementById("mic-vol"); volDraft = null; act("volume", { volume: el ? Number(el.value) : X.volume }); return true; }
-    if (a === "volReset") { volDraft = null; act("volume", { volume: X.volDefault || 2 }); return true; }
+    if (a === "volReset") { volDraft = null; act("volume", { volume: X.volDefault || 4 }); return true; }
     if (a === "preview") { lookDraft = readLook(); act("preview", { look: lookDraft, tier: pvTier }); return true; }
     if (a === "lookSave") { const l = readLook(); lookDraft = null; act("look", l); return true; }
     if (a === "lookReset") { SX.askText("คืนค่าเริ่มต้น", "ตั้งวงไมค์กลับเป็นค่าเริ่มต้น (ม่านควันสีตามวง · เส้นวงสีตามระยะ)?", null, () => { lookDraft = null; act("lookReset", {}); }, { ok: "คืนค่า" }); return true; }

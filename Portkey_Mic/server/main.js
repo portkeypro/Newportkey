@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.12.0
+// Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.12.1
+// v1.12.1 ความดังเริ่มต้นของทุกคน 2 → 4 เท่า (ดังสุดที่เกมให้) · ย้ายค่าเดิมครั้งเดียว: เซิร์ฟ 2 → 4 · ล้าง /micvol ที่ตั้งเองไว้
 // v1.11.0 ความดังเสียงคนอื่น (Voice.setVolume 1–4 เท่า): ค่าเริ่มต้นทั้งเซิร์ฟ 2 เท่า (เมนูไมค์) · /micvol <1-4> จำกับตัวละคร
 // v1.10.0 ขอบวงชัด (ฝั่งเครื่องผู้เล่น) · ค่าเริ่มต้นความเข้มม่าน 150% · /miccheck บอกระดับพื้น + รุ่นของเครื่อง
 // v1.9.0 ม่านควันนุ่ม หนาขึ้น ชิดขึ้น (ฝั่งเครื่องผู้เล่น/หน้าจอ)
@@ -25,7 +26,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.12.0";
+const VERSION = "1.12.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -35,7 +36,7 @@ const DEFAULTS = { whisper: 1.5, normal: 10, shout: 20 };
 const OLD_DEFAULTS = [{ whisper: 1.5, normal: 15, shout: 40 }];   // ค่าเริ่มต้นของเวอร์ชันก่อน (ยังไม่มีใครตั้งเอง = เปลี่ยนเป็นค่าใหม่)
 const LIMITS = { whisper: [0.5, 10], normal: [5, 60], shout: [10, 120] };   // เมตร
 // v1.11.0 ความดังเสียงคนอื่นที่เราได้ยิน (เกมรับ 1 = ปกติ ถึง 4 = ดังสุด)
-const VOL_DEFAULT = 2, VOL_MIN = 1, VOL_MAX = 4;
+const VOL_DEFAULT = 4, VOL_MIN = 1, VOL_MAX = 4;   // v1.12.1 เริ่มต้น 4 เท่า (เดิม 2)
 /** ตัวเลขความดัง → 1–4 ปัดทีละ 0.1 · ไม่ใช่ตัวเลข = null */
 function cleanVol(v) { const n = Number(v); if (v === null || v === "" || !Number.isFinite(n)) return null; return Math.round(Math.min(VOL_MAX, Math.max(VOL_MIN, n)) * 10) / 10; }
 
@@ -197,6 +198,14 @@ if (!config.smokeV18) {
 }
 migrate110();
 if (cleanVol(config.volume) === null) { config.volume = VOL_DEFAULT; save("config"); }
+// v1.12.1 ทุกคนเริ่มที่ 4 เท่าเท่ากัน ไม่ต้องตั้งเอง: เซิร์ฟที่ยังเป็นค่าเดิม (2) → 4 · ล้าง /micvol ที่ตั้งไว้ · ครั้งเดียว
+if (!config.volV121) {
+  if (Number(config.volume) === 2) config.volume = VOL_DEFAULT;
+  let n = 0;
+  for (const r of Object.values(players)) if (r && r.vol !== undefined) { delete r.vol; n++; }
+  if (n) save("players");
+  config.volV121 = true; save("config");
+}
 { const l = cleanLook(config.look); if (JSON.stringify(l) !== JSON.stringify(config.look)) { config.look = l; save("config"); } }
 const look = () => cleanLook(config.look);
 
