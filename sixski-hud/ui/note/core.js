@@ -105,6 +105,10 @@
   const okOf = (p) => (p.ok === false || p.ok === "bad" ? "bad" : p.ok === "warn" ? "warn" : p.ok === true || p.ok === "good" ? "good" : "");
 
   const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) && v !== "" && v !== null ? Math.min(hi, Math.max(lo, n)) : d; };
+  // รูปจากคลังของกระเป๋า = path ใต้ Portkey_Bag/ui เช่น img/items/a.png · อย่างอื่น = "" (ใช้ไอคอน)
+  const IMG = /^img\/(?:(?:items|signs|icons)\/)?[^/\\\0-\x1f]+\.(?:png|webp|jpe?g|gif)$/i;
+  const cleanImg = (v) => (typeof v === "string" && v.length <= 200 && IMG.test(v) ? v : "");
+  const imgSrc = (v) => (cleanImg(v) ? `fw://resources/Portkey_Bag/ui/${v.split("/").map(encodeURIComponent).join("/")}` : "");
   // ค่าที่แอดมินแก้: รับเฉพาะช่องที่รู้จัก
   function cleanOver(o, d) {
     const x = o && typeof o === "object" ? o : {}, r = {};
@@ -115,6 +119,7 @@
     r.sec = Math.round(num(x.sec, 2, 20, d.sec));
     r.bl = typeof x.bl === "boolean" ? x.bl : !!d.bl;
     r.on = typeof x.on === "boolean" ? x.on : true;
+    const img = cleanImg(x.img); if (img) r.img = img;   // ไม่ได้เลือกรูป = ไม่มีช่องนี้
     return r;
   }
   // store = { over: {id: ค่าที่แก้}, fx: {id: false}, seen: [{key, res, text, ok, at, over?}] }
@@ -194,6 +199,6 @@
     plain(at, v.text.length);
     return { text, st: v.st ? cleanRuns(st, text.length) : null };
   }
-  const api = { RS, rsDef, cleanRs, fillRs, lines, SIZE, SIZES, cleanSize, sizeOf, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
+  const api = { RS, rsDef, cleanRs, fillRs, lines, cleanImg, imgSrc, SIZE, SIZES, cleanSize, sizeOf, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
   if (typeof module === "object" && module && module.exports) module.exports = api; else root.NoteCore = api;
 })(typeof globalThis === "object" ? globalThis : this);
