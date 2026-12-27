@@ -1,12 +1,12 @@
 /* หน้า "แจ้งเตือน" ในเมนูแอดมิน (sixski-hud) */
 .nt{display:flex;flex-direction:column;height:100%;min-height:420px;box-sizing:border-box;font-size:14px}
-.nt .ntabs{position:relative;z-index:3;flex:none;display:flex;gap:6px;padding:2px 0 10px}.nt .ntabs button{padding:6px 14px;border:1px solid #d6c7ac;border-radius:4px;background:none;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}.nt .ntabs button.on{background:#604940;border-color:#604940;color:#f2f0e7}
+.nt .ntabs{flex:none;display:flex;gap:6px;padding:2px 0 10px}.nt .ntabs button{padding:6px 14px;border:1px solid #d6c7ac;border-radius:4px;background:none;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}.nt .ntabs button.on{background:#604940;border-color:#604940;color:#f2f0e7}
 [data-dark] .nt .ntabs button{border-color:#33311f}[data-dark] .nt .ntabs button.on{background:#d1aa6c;border-color:#d1aa6c;color:#1a190e}
 .nt button:focus-visible{outline:2px solid #b98f4e;outline-offset:2px}
-/* หน้าจอในเกมไม่ตัดรายการที่เลื่อนพ้นขอบ: ตัดที่กรอบนอกอีกชั้น และให้แถบปุ่มอยู่บนสุด */
-.nt .two{position:relative;z-index:0;clip-path:inset(0 -14px -14px);grid-template-rows:minmax(0,1fr);flex:1;min-height:0;display:grid;grid-template-columns:128px 272px minmax(0,1fr);gap:12px}
-.nt .two.fx{grid-template-columns:412px minmax(0,1fr)}
-.nt .two.fx .sy{display:none}
+/* ชื่อคลาสโครงหน้าขึ้นต้น nt-: หน้าของ resource อื่นอยู่ในเมนูเดียวกัน คลาส fx ของกระเป๋าเคยทำให้รายการจัดกลางจนล้นขึ้นบน */
+.nt .nt-g{grid-template-rows:minmax(0,1fr);flex:1;min-height:0;display:grid;grid-template-columns:128px 272px minmax(0,1fr);gap:12px}
+.nt .nt-g.nt-w{grid-template-columns:412px minmax(0,1fr)}
+.nt .nt-g.nt-w .sy{display:none}
 .nt .sy{overflow-y:auto;min-height:0;padding-right:8px;border-right:1px solid #d6c7ac}
 [data-dark] .nt .sy{border-color:#33311f}
 .nt .sy h6{margin:0 0 4px;font-size:12.5px;font-weight:600;line-height:1.5;color:#80591f}
@@ -17,7 +17,7 @@
 .nt .sy button:hover{background:rgba(185,143,78,.14)}
 .nt .sy button.on{background:#f3e4c4;font-weight:600;box-shadow:inset 3px 0 0 #b98f4e}
 [data-dark] .nt .sy button.on{background:#2f2b18}
-.nt .lst{clip-path:inset(0);overflow-y:auto;min-height:0;padding-right:4px}
+.nt .lst{overflow-y:auto;min-height:0;padding-right:4px}
 .nt .lst::-webkit-scrollbar,.nt .ed::-webkit-scrollbar{width:8px}
 .nt .lst::-webkit-scrollbar-thumb,.nt .ed::-webkit-scrollbar-thumb{background:#c9b897;border-radius:4px}
 [data-dark] .nt :is(.lst,.ed)::-webkit-scrollbar-thumb{background:#5b5941}
@@ -83,8 +83,8 @@
 /* หน้าต่างเมนูขนาดปกติ (แคบ) */
 .nt{container-type:inline-size}
 @container (max-width:800px){
-.nt .two{grid-template-columns:96px minmax(0,1fr) 278px;gap:8px}.nt .two.fx{grid-template-columns:minmax(0,1fr) 278px}
+.nt .nt-g{grid-template-columns:96px minmax(0,1fr) 278px;gap:8px}.nt .nt-g.nt-w{grid-template-columns:minmax(0,1fr) 278px}
 .nt .rw{padding-left:6px;padding-right:6px}.nt .ed{padding-left:10px;padding-right:10px}.nt .st button{font-size:12px}
 .nt .ft{flex-wrap:wrap;gap:6px}.nt .ft>span{display:none}.nt .ft .btn{flex:1 1 auto;padding:7px 8px;font-size:13px}
-.nt .two.rs{grid-template-columns:minmax(0,1fr) 400px}.nt .rse .pv{height:112px}
+.nt .nt-g.nt-r{grid-template-columns:minmax(0,1fr) 400px}.nt .rse .pv{height:112px}
 }

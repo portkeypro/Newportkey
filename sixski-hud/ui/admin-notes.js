@@ -31,14 +31,14 @@
 
   function build() {
     root = el("div", "nt"); root.insertAdjacentHTML("beforeend", IC().DEFS);
-    refs = { tabs: el("div", "ntabs"), two: el("div", "two"), sy: el("div", "sy"), rows: el("div"), ed: el("div", "card ed"), q: el("input", "in") };
+    refs = { tabs: el("div", "ntabs"), two: el("div", "nt-g"), sy: el("div", "sy"), rows: el("div"), ed: el("div", "card ed"), q: el("input", "in") };
     refs.q.placeholder = "ค้นหาแจ้งเตือน"; refs.q.setAttribute("aria-label", "ค้นหาแจ้งเตือน"); refs.q.oninput = () => { q = refs.q.value.trim(); rows(); };
     refs.fil = el("div", "fil"); refs.fil.append(refs.q); const l = el("div", "lst"); l.append(refs.fil, refs.rows); refs.two.append(refs.sy, l, refs.ed); root.append(refs.tabs, refs.two);
   }
   function tabs() {
     const n = X.list.filter((x) => x.fresh).length; refs.tabs.replaceChildren();
     for (const [k, t] of [["all", "ทั้งหมด"], ["new", `มาใหม่${n ? ` (${n})` : ""}`], ["rs", "รีเซิร์ฟ"], ["fx", "แบบเฉพาะเรื่อง"]]) refs.tabs.append(btn(tab === k ? "on" : "", t, () => { tab = k; sys = ""; q = refs.q.value = ""; if (k === "new") { const f = X.list.find((x) => x.fresh); if (f) pick(f.id, true); } draw(); }));
-    const wide = tab === "fx" || tab === "rs"; refs.two.classList.toggle("fx", wide); refs.two.classList.toggle("rs", tab === "rs"); refs.fil.classList.toggle("gone", wide);
+    const wide = tab === "fx" || tab === "rs"; refs.two.classList.toggle("nt-w", wide); refs.two.classList.toggle("nt-r", tab === "rs"); refs.fil.classList.toggle("gone", wide);
   }
   function systems() {
     const L = X.list.filter(inTab), S = refs.sy; S.replaceChildren(el("h6", "", "ระบบ"));

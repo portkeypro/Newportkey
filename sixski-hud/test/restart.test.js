@@ -1,4 +1,4 @@
-// เทสเรื่องรี / ปิดเซิร์ฟ v3.6.1 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+// เทสเรื่องรี / ปิดเซิร์ฟ v3.6.2 (ข้อความ · ริบบิ้น · ธงแดง · หน้าตั้งค่า): node sixski-hud/test/restart.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path");
 const REPO = path.join(__dirname, "..", ".."), MT = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };
@@ -61,6 +61,7 @@ srv.listen(0, async () => {
   await fresh(); await em("n:dark", { on: true }); page.act(boss, "rsTry", { id: "flag", v: { text: "ปิดปรับปรุงเซิร์ฟ" } }); await em("n:busy", { on: true }); await em("n:note", last()); await wait(400); f = await p.evaluate(() => { const e = document.querySelector("#rsf b"); return [e.scrollWidth, e.clientWidth, getComputedStyle(e).visibility]; }); ok("ลองดูตอนเปิดเมนูก็เห็น คำยาวย่อให้พอดี", f[0] <= f[1] && f[2] === "visible", f); await shot("dark");
 
   // หน้าแอดมิน
+  const REPO = path.join(__dirname, "..", ".."), OTHER = fs.readdirSync(REPO).filter((d) => d !== "sixski-hud" && d !== "sixski-admin" && fs.existsSync(path.join(REPO, d, "ui"))).flatMap((d) => fs.readdirSync(path.join(REPO, d, "ui")).filter((f) => /^(admin.*|sixski-.*|morph-page)\.css$/.test(f)).map((f) => fs.readFileSync(path.join(REPO, d, "ui", f), "utf8"))).join("\n");
   for (const [w, dark] of [[1100, 0], [1100, 1], [760, 0]]) {
     await p.goto(`${root}/blank`); for (const c of ["pridi", "style", "themes", "dark", "announce"]) await p.addStyleTag({ url: `/sixski-admin/ui/${c}.css` }); await p.addStyleTag({ url: "/sixski-hud/ui/admin-notes.css" });
     await p.evaluate(([w, dark]) => { document.documentElement.dataset.look = "1"; if (dark) document.documentElement.dataset.dark = "1"; document.body.innerHTML = `<div id="main" class="main" style="width:${w}px;height:640px;margin:20px;padding:14px;background:${dark ? "#15150c" : "#f6f1e6"};color:${dark ? "#ece2d2" : "#33241d"}"></div>`; document.body.style.cssText = "display:block;visibility:visible;opacity:1;background:#888"; window.acts = []; window.SX = { act: (i, t, d) => window.acts.push([t, d]), registerPage: (i, o) => { window.pg = o; } }; }, [w, dark]);
@@ -71,6 +72,11 @@ srv.listen(0, async () => {
     ok(`${n} มีครบทุกข้อความและสวิตช์ 2 อัน`, (await p.locator(".rw.click").count()) === core.RS.length && (await p.locator(".lst .sw").count()) === 2);
     ok(`${n} ตัวอย่างริบบิ้นใส่เวลาให้`, /06:00/.test(await p.innerText(".nt #ban")), await p.innerText(".nt #ban"));
     ok(`${n} ไม่ล้น`, await p.evaluate(() => { const m = document.getElementById("main").getBoundingClientRect(), v = document.querySelector(".rse .pv").getBoundingClientRect(), r = document.querySelector(".rse .rb").getBoundingClientRect(); return r.left >= v.left - 1 && r.right <= v.right + 1 && [...document.querySelectorAll(".ed .btn,.rse .gr button")].every((e) => e.getBoundingClientRect().right <= m.right); }));
+    // หน้าของ resource อื่นอยู่ในเมนูเดียวกัน CSS ของเขาต้องไม่ทำให้หน้านี้เพี้ยน
+    const top = () => p.evaluate(() => { const l = document.querySelector(".nt .lst"), g = l.parentNode.getBoundingClientRect(), r = l.getBoundingClientRect(); return [r.top - g.top, r.height - g.height, l.querySelector(".rw").getBoundingClientRect().top - g.top + l.scrollTop].map(Math.round); });
+    const css = await p.evaluateHandle((c) => { const e = document.createElement("style"); e.textContent = c; document.head.append(e); return e; }, OTHER);
+    for (const t of ["แบบเฉพาะเรื่อง", "รีเซิร์ฟ"]) { await p.click(`.ntabs button:has-text('${t}')`); await wait(150); const x = await top(); ok(`${n} แท็บ${t} แถวแรกอยู่บนสุด แม้มี CSS หน้าอื่น`, x.every((v) => Math.abs(v) <= 1), x); }
+    await css.evaluate((e) => e.remove());
     if (n !== "1100") continue;
     ok("ยังไม่แก้ = บันทึกไม่ได้", await p.isDisabled(".ft .btn.p")); await p.click(".rse .gr button:has-text('ตัวหนา')"); await p.click(".ft .btn.p"); let a = await p.evaluate(() => window.acts.pop());
     ok("กดตัวหนาแล้วบันทึก", a[0] === "rsSave" && a[1].id === "auto" && a[1].v.st[0][1] === "b", a); page.act(boss, a[0], a[1]); await data(page.state()); ok("บันทึกแล้วขึ้นว่าแก้แล้ว", (await p.locator(".rw .v:has-text('แก้แล้ว')").count()) === 2 && await p.isDisabled(".ft .btn.p"));
