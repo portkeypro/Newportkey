@@ -399,7 +399,7 @@
       ${SX.row("", `<span class="ic">📝</span>`, "log จุดพิธี", "เขียนทุกขั้นลง console เซิร์ฟ (ไว้หาสาเหตุ)", SX.sw(s.riteDebug !== false, 'data-pp="sw" data-v="riteDebug"'), false)}
       <div class="sec h">👁 ระยะมองเห็นป้าย (ทุกระบบ · มีผลทันที)</div>
       ${(() => { const L = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50, ...(s.labels || {}) }; const m = (v) => (v == null ? "ค่าเดิม (หน้าสัตว์เลี้ยง)" : `${v} ม.`);
-        return [["rite", "🎩", "ป้ายจุดพิธี", "Portkey_Props"], ["npc", "🏡", "ป้ายบนหัว NPC ฟาร์ม", "sixski-pets v1.3.2+"], ["pet", "🐾", "การ์ดสถานะบนหัวสัตว์", "sixski-pets v1.3.2+"], ["shop", "🏪", "ป้ายร้านค้า NPC กระเป๋า", "Portkey_Bag v1.4.1+"], ["dun", "⚔️", "ป้ายทางเข้า / บอส ดันเจียน", "sixski-dungeon v1.0.0+"], ["warp", "🌀", "ป้ายสถานีวาร์ป", "sixski-warp v1.0.0+"]]
+        return [["rite", "🎩", "ป้ายจุดพิธี", "Portkey_Props"], ["pet", "🐾", "การ์ดสถานะบนหัวสัตว์", "sixski-pets v1.3.2+"], ["dun", "⚔️", "ป้ายทางเข้า / บอส ดันเจียน", "sixski-dungeon v1.0.0+"], ["warp", "🌀", "ป้ายสถานีวาร์ป", "sixski-warp v1.0.0+"]]
           .map(([k, ic, a2, b2]) => r(`data-pp="set" data-v="lb:${k}"`, ic, a2, b2, m(L[k]))).join("")
           + r('data-pp="set" data-v="lbfade"', "🌫️", "ระยะเริ่มจาง (ทุกป้าย)", "% ของระยะเห็น · 100% = ไม่จาง หายทันทีที่สุดระยะ", `${L.fade}%`)
           + r('data-pp="set" data-v="lball"', "🟰", "ใช้ระยะเดียวกันทุกป้าย", "ใส่ตัวเลขครั้งเดียว ใช้กับทุกป้าย", ""); })()}
@@ -435,7 +435,7 @@
       const L = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50, ...(s.labels || {}) };
       if (v === "lbfade") return askNum("ระยะเริ่มจาง", L.fade, "% ของระยะเห็น", 0, 100, (n) => save({ labels: { fade: Math.round(n) } }));
       if (v === "lball") return askNum("ระยะเดียวกันทุกป้าย", L.rite, "เมตร", 1, 200, (n) => save({ labels: { rite: n, say: n, npc: n, pet: n, shop: n, dun: n, warp: n } }));
-      const k = v.slice(3), names = { rite: "ป้ายจุดพิธี", say: "คำพูดหมวกคัดสรร", npc: "ป้ายบนหัว NPC ฟาร์ม", pet: "การ์ดบนหัวสัตว์", shop: "ป้ายร้านค้า", dun: "ป้ายดันเจียน", warp: "ป้ายสถานีวาร์ป" };
+      const k = v.slice(3), names = { rite: "ป้ายจุดพิธี", say: "คำพูดหมวกคัดสรร", pet: "การ์ดบนหัวสัตว์", dun: "ป้ายดันเจียน", warp: "ป้ายสถานีวาร์ป" };
       return askNum(`ระยะมองเห็น: ${names[k]}`, L[k] == null ? 30 : L[k], "เมตร", 1, 200, (n) => save({ labels: { [k]: n } }));
     }
     if (v === "riteRange") return askNum("ระยะกด F ที่จุดพิธี", s.riteRangeCm || 200, "ซม.", 80, 600, (n) => save({ riteRangeCm: n }));

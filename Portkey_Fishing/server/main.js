@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -940,6 +940,19 @@ function shopNear(p, id) {
   return dist(at, sh) <= shopRangeCm() + 200 ? sh : null;
 }
 const money = (p) => { try { const B = bag(); return B && typeof B.money === "function" ? Number(B.money(p)) || 0 : 0; } catch { return 0; } };
+// v1.16.0 ข้อมูลแบบเดียวกับหน้าร้านค้าของ Portkey_Shop (แท็บซื้อ/ขาย · ขายทั้งหมด)
+const TIER_TH = { common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" };
+function shopWin(p, sh, v) {
+  const B = bag(), itm = (id) => { try { return (typeof B.item === "function" && B.item(id)) || {}; } catch { return {}; } };
+  let w = null; try { w = typeof B.weight === "function" ? B.weight(p) : null; } catch { w = null; }
+  const card = (itemId, x) => { const i = itm(itemId); return { label: x.label, icon: x.icon, image: x.image || "", price: x.price, maxStack: i.maxStack || 99, weight: i.weight || 0 }; };
+  return {
+    id: sh.id, name: sh.name, currency: v.currency, money: v.money, weight: (w && w.weight) || 0, maxWeight: (w && w.max) || 0,
+    stock: v.baits.map((b) => ({ itemId: b.id, ...card(shopItemOf(baitById(b.id)), b), desc: b.note, owned: b.owned, limited: false, qty: 0, maxQty: 99 })),
+    buy: v.fish.map((f) => ({ itemId: f.itemId, ...card(f.itemId, f), desc: `ปลา${TIER_TH[f.tier] || ""} · แช่แข็ง ×1.2 · ย่าง ×1.5 · ไหม้ ×0.5`, owned: f.n, dayLimit: 0, left: null })),
+    ...(sh.type !== "bait" ? { sellAll: true, sellEmpty: "ไม่มีปลาในกระเป๋า ไปตกปลามาขายได้เลย" } : {}),
+  };
+}
 function shopView(p, sh) {
   const B = bag(), R = rec(p), out = { id: sh.id, name: sh.name, type: sh.type, currency: currency(), money: money(p), bag: !!B, baits: [], fish: [] };
   if (sh.type !== "fish") {
@@ -950,6 +963,7 @@ function shopView(p, sh) {
     for (const { itemId, n, x } of fishItems(p)) out.fish.push({ itemId, label: `${x.fish.label}${FORMS[x.form].label}`, icon: FORMS[x.form].icon || x.fish.icon, image: imageOf(itemId), tier: x.fish.tier, price: priceOf(itemId), n });
     out.fish.sort((a, b) => b.price - a.price);
   }
+  out.win = B ? shopWin(p, sh, out) : null;
   return out;
 }
 const pushShopView = (p, sh) => send(p, "pkfish:shop", shopView(p, sh));

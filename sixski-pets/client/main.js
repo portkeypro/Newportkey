@@ -20,11 +20,11 @@
   const unbindKey = (k, fn) => { try { Key.unbind(k, "down", fn); } catch { try { Key.unbind(k, fn); } catch { /* ไม่เป็นไร */ } } };
 
   let npcs = [], rangeM = 3, near = null;
-  let label = { on: true, rangeM: 30, fade: 72, heightCm: 0 };   // ป้ายบนหัว NPC (v1.2.0)
   let otherUi = false;                                  // มีหน้าต่างอื่นเปิดอยู่ (เมนู ADMIN / กระเป๋า / พร็อพ)
-  // ---------------- แถบ "F · ชื่อร้าน" ล่างจอ (เฉพาะตอนแอดมินปิดป้ายบนหัว NPC) ----------------
+  // ---------------- แถบ "F · ชื่อร้าน" ล่างจอ ----------------
+  const shopping = () => shop !== null || shared;
   let hud = null, hudReady = false;
-  const nearBar = () => !!near && !label.on;
+  const nearBar = () => !!near && !shopping() && !otherUi;
   function hudSend() { if (hud !== null && hudReady) { try { Web.emit(hud, "hud:state", { near: nearBar() ? { name: near.name, kind: near.kind } : null }); } catch { /* ไม่เป็นไร */ } } }
   function hudSync() {
     if (!nearBar()) { if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; hudReady = false; } return; }
@@ -37,8 +37,19 @@
 
   // ---------------- ร้าน / รับซื้อ ----------------
   let shop = null, shopReady = false, shopData = null;
+  // v1.16.0 ใช้หน้าร้านค้าของ Portkey_Shop 1.10.0+ (ไม่มี = หน้าเดิมด้านล่าง)
+  let shared = false;
+  const sharedOn = () => { try { return Events.listenerCount("portkey:shopShow") > 0; } catch { return false; } };
+  const toShop = (ev, d) => { try { Events.emit(ev, JSON.stringify({ res: RES, ...d })); } catch { /* ไม่เป็นไร */ } };
+  on("portkey:shopAct", (raw) => {
+    const d = parse(raw) || {}; if (d.res !== RES || !shared) return;
+    if (d.type === "close") { shared = false; eggSync(); hudSync(); return; }
+    const type = { buy: "buy", sell: "sellDrop", sellAll: "sellAll" }[d.type]; if (!type) return;
+    Events.emitServer("pets:shopAct", { type, item: String(d.itemId || ""), qty: d.qty, id: shopData && shopData.id });
+  });
   function shopOpen(d) {
     shopData = d;
+    if (d.win && shop === null && sharedOn()) { shared = true; toShop("portkey:shopShow", { data: d.win }); eggSync(); hudSync(); return; }
     if (shop !== null) { if (shopReady) Web.emit(shop, "shop:data", d); return; }
     try { shop = Web.createView(URL("shop"), { focus: true, zIndex: 130 }); } catch (e) { notify(`เปิดร้านไม่ได้: ${e && e.message ? e.message : e}`); shop = null; return; }
     const id = shop;
@@ -52,6 +63,7 @@
     }));
   }
   function shopClose() {
+    if (shared) { shared = false; toShop("portkey:shopHide", {}); eggSync(); hudSync(); }
     if (shop === null) return;
     try { Web.destroyView(shop); } catch { /* ไม่เป็นไร */ }
     shop = null; shopReady = false; eggSync();
@@ -64,7 +76,7 @@
     bookData = d;
     if (book !== null) { if (bookReady) Web.emit(book, "book:data", d); return; }
     if (!d.open) return;
-    if (shop !== null) shopClose();
+    shopClose();
     try { book = Web.createView(BOOK_URL, { focus: true, zIndex: 132 }); } catch (e) { notify(`เปิดสมุดไม่ได้: ${e && e.message ? e.message : e}`); book = null; return; }
     const id = book;
     try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ }
@@ -88,87 +100,27 @@
   // v1.9.1 🥚 ไข่ครบเวลาฟัก: รูปไข่มีปีกเรืองแสงจางๆ วาบๆ ที่ขอบจอขวาล่าง (กดไม่ได้ · ซ่อนตอนเปิดหน้าต่างอื่น · หายเมื่อกดฟักในสมุด)
   let eggView = null, eggReady = false;
   function eggSync() {
-    const want = eggReady && book === null && shop === null && !otherUi;
+    const want = eggReady && book === null && !shopping() && !otherUi;
     if (want && eggView === null) { try { eggView = Web.createView(URL("egg"), { focus: false, zIndex: 5 }); } catch (e) { console.warn(`[${RES}] egg`, e && e.message ? e.message : e); eggView = null; } }
     else if (!want && eggView !== null) { try { Web.destroyView(eggView); } catch { /* ไม่เป็นไร */ } eggView = null; }
   }
-  const toggleBook = () => { if (book !== null) bookClose(); else if (shop === null) Events.emitServer("pets:bookAct", { type: "open" }); };
-  const pressF = () => { if (near && shop === null) Events.emitServer("pets:npc", { id: near.id }); };
+  const toggleBook = () => { if (book !== null) bookClose(); else if (!shopping()) Events.emitServer("pets:bookAct", { type: "open" }); };
+  const pressF = () => { if (near && !shopping()) Events.emitServer("pets:npc", { id: near.id }); };
 
-  // ---------------- ป้ายบนหัว NPC (v1.2.0) ----------------
-  // คำนวณตำแหน่งหัว NPC บนจอจากกล้อง แล้ววาดในหน้าเว็บโปร่งใส (ฟอนต์เกมไม่มีภาษาไทย)
-  const HEAD_CM = 100;
-  let lView = null, lReady = false, lTimer = null, lFail = 0;
-  const lSeen = {};
   // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
   let hudHid = false;
   Events.on("portkey:hudHide", (raw) => {
     const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
-    for (const v of [hud, lView, eggView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+    for (const v of [hud, eggView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
   });
-  on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; eggSync(); });
-  function labelsDefs() { if (lView !== null && lReady) { try { Web.emit(lView, "labels:defs", npcs.map((n) => ({ id: n.id, kind: n.kind, name: n.name }))); } catch { /* ไม่เป็นไร */ } } }
-  function labelsStop() {
-    if (lTimer !== null) { try { clearInterval(lTimer); } catch { /* ไม่เป็นไร */ } lTimer = null; }
-    if (lView !== null) { try { Web.destroyView(lView); } catch { /* ไม่เป็นไร */ } lView = null; lReady = false; }
-  }
-  function labelsSync() {
-    if (!label.on || !npcs.length || lFail > 3) return labelsStop();
-    if (lView === null) {
-      try { lView = Web.createView(URL("labels"), { focus: false, zIndex: 4 }); } catch (e) { lFail++; console.warn(`[${RES}] labels`, e && e.message ? e.message : e); lView = null; return; }
-      const id = lView;
-      Web.on(id, "labels:ready", safe("labels ready", () => { if (lView !== id) return; lReady = true; labelsDefs(); }));
-    } else labelsDefs();
-    if (lTimer === null) lTimer = setInterval(safe("labels frame", labelsFrame), 33);
-  }
-  function labelsFrame() {
-    if (lView === null || !lReady) return;
-    const out = [];
-    const hidden = shop !== null || otherUi;
-    let view = null, me3 = null;
-    if (!hidden) { try { view = Camera.capture(); } catch { view = null; } try { me3 = LocalPlayer.getPosition(); } catch { me3 = null; } }
-    if (view && view.position && view.rotation) {
-      const cam = view.position, RAD = Math.PI / 180;
-      const fovDeg = (view.lens && view.lens.fov) || 90;
-      const yaw = view.rotation.yaw * RAD, pitch = view.rotation.pitch * RAD;
-      const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
-      const fwd = { x: cp * cy, y: cp * sy, z: sp }, right = { x: -sy, y: cy, z: 0 }, up = { x: -sp * cy, y: -sp * sy, z: cp };
-      let W = 1920, H = 1080;
-      try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ใช้ค่าเริ่มต้น */ }
-      const focal = (W / 2) / Math.tan((fovDeg * RAD) / 2);
-      const maxCm = label.rangeM * 100, fadeCm = maxCm * (label.fade / 100), now = Date.now();
-      for (const n of npcs) {
-        const p = { x: n.x, y: n.y, z: n.z + HEAD_CM + label.heightCm };
-        const d = { x: p.x - cam.x, y: p.y - cam.y, z: p.z - cam.z };
-        const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
-        if (depth < 30) continue;
-        const dist = Math.hypot(d.x, d.y, d.z);
-        if (dist > maxCm) continue;
-        const sx = W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth;
-        const sy2 = H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth;
-        if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) continue;
-        const seen = lSeen[n.id] || (lSeen[n.id] = { visible: true, t: 0 });
-        if (now - seen.t > 250) {
-          seen.t = now;
-          try { const hit = World.lineTrace(cam, p, { objectTypes: ["worldStatic"] }); seen.visible = !hit || hit.distance >= dist - 60; } catch { seen.visible = true; }
-        }
-        if (!seen.visible) continue;
-        const isNear = !!(near && near.id === n.id);
-        const scale = Math.max(0.45, Math.min(1.15, 1.25 - dist / 2200));
-        const alpha = dist > fadeCm ? Math.max(0, 1 - (dist - fadeCm) / (maxCm - fadeCm)) : 1;
-        out.push({ id: n.id, x: sx / W, y: sy2 / H, s: scale, a: alpha, near: isNear });
-      }
-    }
-    try { Web.emit(lView, "labels:frame", out); } catch { /* ไม่เป็นไร */ }
-  }
-
+  on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; eggSync(); hudSync(); });
   // ---------------- หา NPC ใกล้ตัว ----------------
   function scan() {
     let best = null, bd = Infinity;
     let at = null; try { at = LocalPlayer.getPosition(); } catch { at = null; }
     if (at) for (const n of npcs) { const d = Math.hypot(n.x - at.x, n.y - at.y, n.z - at.z); if (d < rangeM * 100 && d < bd) { bd = d; best = n; } }
     if ((best && best.id) !== (near && near.id)) { near = best; hudSync(); }
-    if (shop !== null && !near) shopClose();
+    if (shopping() && !near) shopClose();
   }
 
   function start() {
@@ -178,17 +130,16 @@
     on("pets:config", (raw) => { const d = parse(raw) || {}; const k = String(d.cardKey || "z").toLowerCase(); if (k !== cardKey) { unbindKey(cardKey, toggleBook); cardKey = k; bindKey(cardKey, toggleBook); }
       const bk = String(d.bookKey || "").toLowerCase(); if (bk !== bookKey) { if (bookKey) unbindKey(bookKey, toggleBook); bookKey = bk; if (bookKey) bindKey(bookKey, toggleBook); } });
     on("pets:npcs", (raw) => { const d = parse(raw) || {}; npcs = Array.isArray(d.list) ? d.list : []; rangeM = Number(d.rangeM) || 3;
-      if (d.label) { label = { on: d.label.on !== false, rangeM: Number(d.label.rangeM) || 30, fade: Number.isFinite(Number(d.label.fade)) ? Number(d.label.fade) : 72, heightCm: Number(d.label.heightCm) || 0 }; }
-      scan(); labelsSync(); hudSync(); });
+      scan(); hudSync(); });
     on("pets:shop", (raw) => shopOpen(parse(raw) || {}));
     on("pets:book", (raw) => bookOpen(parse(raw) || {}));
     on("pets:eggReady", (raw) => { const d = parse(raw) || {}; eggReady = !!d.on; eggSync(); });
     on("pets:bookLive", (raw) => { if (book !== null && bookReady) Web.emit(book, "book:live", parse(raw) || {}); });
     on("pets:hatch", (raw) => { if (book !== null && bookReady) Web.emit(book, "book:hatch", parse(raw) || {}); });
     on("pets:bookMsg", (raw) => { const d = parse(raw) || {}; if (book !== null && bookReady) Web.emit(book, "book:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`, d.ok); });
-    on("pets:shopMsg", (raw) => { const d = parse(raw) || {}; if (shop !== null && shopReady) Web.emit(shop, "shop:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`, d.ok); });
+    on("pets:shopMsg", (raw) => { const d = parse(raw) || {}; if (shared) { if (d.msg) toShop("portkey:shopMsg", { msg: d.msg, ok: d.ok !== false }); } else if (shop !== null && shopReady) Web.emit(shop, "shop:msg", d); else if (d.msg) notify(`🐾 ${d.msg}`, d.ok); });
     on("pets:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) notify(`🐾 ${d.msg}`, d.ok); });
-    on("resourceStop", (name) => { if (name !== RES) return; shopClose(); bookClose(); labelsStop(); eggReady = false; eggSync(); if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; } });
+    on("resourceStop", (name) => { if (name !== RES) return; shopClose(); bookClose(); eggReady = false; eggSync(); if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; } });
     try { Events.emitServer("pets:hello", {}); } catch { /* ไม่เป็นไร */ }
   }
   setTimeout(safe("start", start), 2500);

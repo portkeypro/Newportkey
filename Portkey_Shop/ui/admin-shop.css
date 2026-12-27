@@ -1,7 +1,6 @@
 /* Portkey_Shop v1.0.0 — หน้า 🏪 ร้านค้า ในเมนู ADMIN · ใช้หน้าตาเดียวกับหน้า 🎒 กระเป๋า */
 @import url("/Portkey_Bag/ui/sixski-bridge.css");
 @import url("/Portkey_Bag/ui/admin-ext.css");
-@import url("signs.css");
 
 .pks-modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 80; color: var(--tececee, #ececee); font-size: 13px; }
 .pks-modal.show { display: flex; }

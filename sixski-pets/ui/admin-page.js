@@ -34,13 +34,16 @@
   }
   // แถวตั้งค่า 1 ค่า (กดแล้วใส่ตัวเลข)
   const r = (v, i, a, b, val) => SX.row(`data-pt="comp" data-v="${v}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${val}</span><span class="ch">›</span>`);
+  // v1.16.0 NPC ตัวเดียวซื้อและขายได้
+  const KIND = { both: ["🐾", "ซื้อและขาย"], shop: ["🏡", "ขายอย่างเดียว"], buyer: ["💰", "รับซื้ออย่างเดียว"] };
+  const kindOf = (n) => KIND[n.kind] || KIND.shop;
   function npcRows() {
     if (center()) return "";
-    const rows = X.npcs.map((n) => SX.row("", `<span class="ic">${n.kind === "buyer" ? "💰" : "🏡"}</span>`, esc(n.name),
-      `${n.kind === "buyer" ? `รับซื้อของจาก: ${n.buys && n.buys.length ? n.buys.length + " ชนิด" : "ทุกชนิด"}` : "ร้านขาย"} · ${esc(n.lookName)}${n.d != null ? ` · ${n.d} ม.` : ""}`,
-      `<button class="btn sm" data-pt="npcEdit" data-id="${esc(n.id)}">✎</button><button class="btn sm" data-pt="npcGoto" data-id="${esc(n.id)}">📍</button><button class="btn sm d" data-pt="npcDel" data-id="${esc(n.id)}">🗑</button>`, false)).join("");
+    const rows = X.npcs.map((n) => SX.row("", `<span class="ic">${kindOf(n)[0]}</span>`, esc(n.name),
+      `${kindOf(n)[1]}${n.kind !== "shop" ? ` · รับซื้อของจาก: ${n.buys && n.buys.length ? n.buys.length + " ชนิด" : "ทุกชนิด"}` : ""} · ${esc(n.lookName)}${n.d != null ? ` · ${n.d} ม.` : ""}`,
+      `<button class="btn sm" data-pt="npcEdit" data-id="${esc(n.id)}">✎</button><button class="btn sm" data-pt="npcGoto" data-id="${esc(n.id)}">ไปที่ร้าน</button><button class="btn sm d" data-pt="npcDel" data-id="${esc(n.id)}">🗑</button>`, false)).join("");
     return `<div class="sec h"><span class="grow">NPC · ยืนตรงที่จะวาง NPC แล้วกด (NPC หันหน้ามาทางคุณ)</span></div>
-      <div class="pt-chips"><span class="pt-chip on" data-pt="npcAdd" data-v="shop">＋ 🏡 ร้านขาย ตรงนี้</span><span class="pt-chip on" data-pt="npcAdd" data-v="buyer">＋ 💰 รับซื้อ ตรงนี้</span></div>
+      <div class="pt-chips">${Object.entries(KIND).map(([k, [ic, l]]) => `<span class="pt-chip on" data-pt="npcAdd" data-v="${k}">＋ ${ic} ${l}</span>`).join("")}</div>
       ${rows || `<div class="empty">ยังไม่มี NPC</div>`}`;
   }
   const bagWarn = () => (X.bag ? "" : `<div class="pt-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1 · ร้านและไอเทมใช้ไม่ได้จนกว่าจะติดตั้ง</div>`);
@@ -117,10 +120,6 @@
     const r = (k, i, a, b, v) => SX.row(`data-pt="set" data-v="${k}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
     return `${r("cardKey", "⌨️", "ปุ่มเปิดสมุดสัตว์เลี้ยง (ผู้เล่น)", "กดอีกครั้งเพื่อปิด · หรือพิมพ์ /petbook", esc(String(s.cardKey).toUpperCase()))}
       ${r("npcRangeM", "📡", "ระยะขึ้นป้าย \"F\" ที่ NPC", "", `${s.npcRangeM} ม.`)}
-      <div class="sec h">🪧 ป้ายบนหัว NPC (ภาษาไทย)</div>
-      ${SX.row("", `<span class="ic">🪧</span>`, "แสดงป้ายบนหัว NPC", "ร้านขาย 🏡 และรับซื้อ 💰 · ขึ้นตลอด ซ่อนตอนเปิดหน้าต่าง", SX.sw(s.labelOn !== false, 'data-pt="labelOn"'), false)}
-      ${X.look && X.look.props ? SX.row("", `<span class="ic">🔭</span>`, "ระยะมองเห็นป้าย", "ตั้งที่ ADMIN › 🪑 พร็อพ › ⚙️ ตั้งค่า › 👁 ระยะมองเห็นป้าย", `<span class="v">${X.look.npcM} ม.</span>`, false) : r("labelRangeM", "🔭", "ระยะที่ยังเห็นป้าย", "ไกลกว่านี้ป้ายจางหาย (ลง Portkey_Props v1.6.4+ เพื่อตั้งรวมที่หน้าพร็อพ)", `${s.labelRangeM} ม.`)}
-      ${r("labelHeightCm", "↕️", "ความสูงป้าย", "0 = เหนือหัวพอดี · บวก = สูงขึ้น", `${s.labelHeightCm > 0 ? "+" : ""}${s.labelHeightCm} ซม.`)}
       <div class="sec h">อื่น ๆ</div>
       ${r("maxWild", "🌿", "สัตว์ป่าสูงสุดทั้งเซิร์ฟ", "กันเซิร์ฟหน่วง", `${s.maxWild} ตัว`)}
       <div class="sec h">สิทธิ์อยู่ที่ 👑 จัดการยศ › หัวข้อ "สัตว์เลี้ยง"</div>`;
@@ -134,14 +133,19 @@
   function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
   function npcEdit(n) {
     const looks = X.looks.map(([id, l]) => `<div class="op" data-pick="look:${esc(id)}"><div>${esc(l)}</div>${id === n.look ? '<span class="ck">✓</span>' : ""}</div>`).join("");
-    const buys = n.kind === "buyer" ? `<h4 style="margin-top:12px">รับซื้อชนิด (ไม่เลือก = ทุกชนิด)</h4><div class="pt-grid">${X.species.map((s) => `<div class="pt-sp${n.buys && n.buys.includes(s.sp) ? " on" : ""}" data-pick="buy:${esc(s.sp)}"><span>${icon(s)}</span><b>${esc(s.th)}</b></div>`).join("")}</div>` : "";
-    SX.openSheet(`<h4>${n.kind === "buyer" ? "💰" : "🏡"} แก้ NPC</h4>
-      <div class="op" data-pick="name"><div>ชื่อป้าย<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(n.name)}</small></div><span class="ch">›</span></div>
-      <div class="op" data-pick="here"><div>📍 ย้ายมาตรงที่ฉันยืน</div></div>
+    const kinds = Object.entries(KIND).map(([k, [ic, l]]) => `<div class="op" data-pick="kind:${k}"><div>${ic} ${l}</div>${k === n.kind ? '<span class="ck">✓</span>' : ""}</div>`).join("");
+    const buys = n.kind !== "shop" ? `<h4 style="margin-top:12px">รับซื้อชนิด (ไม่เลือก = ทุกชนิด)</h4><div class="pt-grid">${X.species.map((s) => `<div class="pt-sp${n.buys && n.buys.includes(s.sp) ? " on" : ""}" data-pick="buy:${esc(s.sp)}"><span>${icon(s)}</span><b>${esc(s.th)}</b></div>`).join("")}</div>` : "";
+    SX.openSheet(`<h4>${kindOf(n)[0]} แก้ NPC ร้านสัตว์</h4>
+      <div class="op" data-pick="name"><div>ชื่อร้าน<small style="display:block;color:var(--t8d8d94, #8d8d94)">${esc(n.name)}</small></div><span class="ch">›</span></div>
+      <div class="op" data-pick="here"><div>ย้ายมาตรงที่ฉันยืน</div></div>
+      <div class="op" data-pick="goto"><div>ไปที่ร้าน</div></div>
+      <h4 style="margin-top:12px">ร้านนี้</h4>${kinds}
       <h4 style="margin-top:12px">หน้าตา NPC</h4><div style="max-height:180px;overflow-y:auto">${looks}</div>${buys}
       <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
       if (v == null) return false;
-      if (v === "name") { SX.askText("ชื่อร้าน / ชื่อป้าย NPC", "ขึ้นบนป้ายเหนือหัว NPC (ภาษาไทยได้ · ไม่เกิน 30 ตัว)", n.name, (t) => { if (!t.trim()) return false; act("npcSet", { id: n.id, name: t.trim() }); }, { value: n.name, max: 30, ok: "บันทึก" }); return false; }
+      if (v === "name") { SX.askText("ชื่อร้าน", "ขึ้นตอนเดินเข้าใกล้และบนหน้าร้าน (ภาษาไทยได้ · ไม่เกิน 30 ตัว)", n.name, (t) => { if (!t.trim()) return false; act("npcSet", { id: n.id, name: t.trim() }); }, { value: n.name, max: 30, ok: "บันทึก" }); return false; }
+      if (v === "goto") { act("npcGoto", { id: n.id }); return; }
+      if (v.startsWith("kind:")) { n.kind = v.slice(5); act("npcSet", { id: n.id, kind: n.kind }); npcEdit(n); return false; }
       if (v === "here") { act("npcSet", { id: n.id, here: true }); return; }
       if (v.startsWith("look:")) { n.look = v.slice(5); act("npcSet", { id: n.id, look: n.look }); npcEdit(n); return false; }
       if (v.startsWith("buy:")) { const sp = v.slice(4); n.buys = n.buys || []; n.buys = n.buys.includes(sp) ? n.buys.filter((x) => x !== sp) : n.buys.concat(sp); act("npcSet", { id: n.id, buys: n.buys }); npcEdit(n); return false; }
@@ -187,12 +191,9 @@
     if (a === "wildGoto") { act("wildGoto", { id: d.id }); return true; }
     if (a === "wildDel") { act("wildDel", { id: d.id }); return true; }
     if (a === "wildClear") { SX.askText("ลบสัตว์ป่าทั้งหมด", "ลบสัตว์ป่าที่เสกไว้ทั้งเซิร์ฟ?", null, () => act("wildClear", {}), { ok: "ลบทั้งหมด", danger: true }); return true; }
-    if (a === "labelOn") { act("settings", { labelOn: !(X.settings.labelOn !== false) }); return true; }
     if (a === "set") {
       const s = X.settings;
       if (d.v === "maxWild") askNum("สัตว์ป่าสูงสุดทั้งเซิร์ฟ", s.maxWild, "ตัว", 0, 500, (n) => act("settings", { maxWild: n }));
-      if (d.v === "labelRangeM") askNum("ระยะที่ยังเห็นป้าย", s.labelRangeM, "ม.", 1, 200, (n) => act("settings", { labelRangeM: n }));
-      if (d.v === "labelHeightCm") askNum("ความสูงป้าย (ซม.)", s.labelHeightCm, "ซม.", -100, 300, (n) => act("settings", { labelHeightCm: n }));
       if (d.v === "npcRangeM") askNum("ระยะขึ้นป้าย F", s.npcRangeM, "ม.", 1, 20, (n) => act("settings", { npcRangeM: n }));
       if (d.v === "cardKey") SX.askText("ปุ่มเปิดสมุดสัตว์เลี้ยง", "a-z, 0-9, f1-f12, insert, end, pageup, pagedown (ห้ามซ้ำ F, F5, Home)", String(s.cardKey), (v) => { v = String(v).trim().toLowerCase(); if (!/^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(v) || ["f", "f5", "e"].includes(v)) { SX.toast("ใช้ปุ่มนี้ไม่ได้", false); return false; } act("settings", { cardKey: v }); }, { value: String(s.cardKey), ok: "บันทึก" });
       return true;
