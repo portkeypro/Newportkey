@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -110,10 +110,21 @@ const DEFAULT_SETTINGS = {
   autoLoot: true,         // v1.5.0 จุดเกิดที่ยังไม่ตั้งของดรอป = ใช้ของดรอปเริ่มต้นตามชนิดมอน (LOOT_DEFAULTS)
   gameDropOff: true,      // ปิดของดรอปจากเกมของมอนดันเจียน (gameReward: false)
   dropModels: {},         // itemId -> { path, scale } · ไม่ตั้ง = ถุง / กองเหรียญ
+  // v1.10.0 🎯 มอนเลือกเป้าเอง: ไม่ตีกันเอง · ตีผู้เล่นใกล้สุดในระยะ · หนีพ้นระยะ = กลับจุดเกิด
+  aggroOn: true,
+  aggroM: 15,             // ผู้เล่นเข้าใกล้มอนไม่เกินนี้ = มอนเข้าตี
+  leashM: 30,             // ผู้เล่นห่างจุดเกิดของมอนเกินนี้ = มอนเลิกตามแล้วกลับ
+  bossAggroM: 25,
+  bossLeashM: 50,
+  healOnReturn: true,     // กลับถึงจุดเกิด = เลือดเต็ม
+  mobTeam: "Goblin",      // ทีมของเกมที่มอนดันเจียนทุกตัวอยู่ด้วยกัน (ไม่ตีกันเอง) · ว่าง = ไม่ตั้ง
+  // v1.10.0 ❤️ หลอดเลือดบนหัวมอน
+  mobHp: { on: true, bossOnly: false, numbers: true, rangeM: 30, zCm: 0 },
 };
 const settings = { ...DEFAULT_SETTINGS, ...readJson(FILES.settings, {}) };
 settings.statTable = cleanStatTable(settings.statTable);
 settings.bar = { ...DEFAULT_SETTINGS.bar, ...(settings.bar || {}) };
+settings.mobHp = { ...DEFAULT_SETTINGS.mobHp, ...(settings.mobHp || {}) };
 if (!Array.isArray(settings.expTable) || !settings.expTable.length) settings.expTable = defTable(settings.maxLevel || 50);
 const dun = readJson(FILES.dungeons, {});
 if (!Array.isArray(dun.list)) dun.list = [];
@@ -348,7 +359,8 @@ function spawnOne(d, slot, def, at) {
   const r = slot === "boss" ? 0 : 250;
   const a = Math.random() * Math.PI * 2, rr = Math.random() * r;
   let n = null;
-  try { n = NPC.create(def.enemy, { x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z: at.z, yaw: at.yaw || 0, disposition: "hostile" }); }
+  const home = { x: at.x + Math.cos(a) * rr, y: at.y + Math.sin(a) * rr, z: at.z };
+  try { n = NPC.create(def.enemy, { ...home, yaw: at.yaw || 0, disposition: "hostile" }); }
   catch (e) { dbg(`NPC.create ${def.enemy}:`, e.message); return { error: `เสก ${def.enemy} ไม่ได้: ${e.message}` }; }
   if (!n) return { error: `เสก ${def.enemy} ไม่ได้` };
   const id = npcIdOf(n);
@@ -360,10 +372,140 @@ function spawnOne(d, slot, def, at) {
   try { if (def.hpMult && def.hpMult !== 1 && typeof n.setDamageTakenMultiplier === "function") n.setDamageTakenMultiplier(1 / def.hpMult); } catch (e) { dbg("hpMult:", e.message); }
   try { if (at.areaId && at.areaId !== "Overland" && typeof n.setVirtualWorld === "function") n.setVirtualWorld(0, at.areaId); } catch { /* ไม่เป็นไร */ }
   if (settings.gameDropOff !== false) { try { if (typeof n.setRewardPolicy === "function") n.setRewardPolicy({ gameReward: false }); } catch (e) { dbg("setRewardPolicy:", e.message); } }
-  live.set(id, { d: d.id, slot, enemy: def.enemy, npc: n, dmg: new Map(), at: Date.now() });
+  const e = { d: d.id, slot, enemy: def.enemy, npc: n, dmg: new Map(), at: Date.now(), home, hpMult: def.hpMult || 1, scale: def.scale || 1, tgt: 0, tgtAt: 0, back: false, backAt: 0 };
+  live.set(id, e);
   slotOf(d, slot).ids.add(id);
+  aggroSetup(id, e);
   return { id };
 }
+// ---------------------------------------------------------------------
+// v1.10.0 🎯 มอนเลือกเป้าเอง
+// - มอนดันเจียนทุกตัวอยู่ทีมเดียวกัน (settings.mobTeam) + ปิดการมองหาเป้าของเกม → ไม่ตีกันเอง
+// - ทุก 0.5 วิ: มอนว่างงาน = บังคับตีผู้เล่นที่ใกล้สุดในระยะไล่ (aggroM)
+// - ผู้เล่นห่างจุดเกิดเกินระยะกลับ (leashM) / ตาย / ออกเกม = เลิกตาม → เปลี่ยนไปตีคนอื่นในระยะ หรือเดินกลับจุดเกิด (เลือดเต็มเมื่อถึง)
+// ---------------------------------------------------------------------
+const aggroRanges = (e) => (e.slot === "boss" ? [num(settings.bossAggroM, 1, 200, 25), num(settings.bossLeashM, 5, 500, 50)] : [num(settings.aggroM, 1, 200, 15), num(settings.leashM, 5, 500, 30)]);
+const isDead = (p) => { try { return typeof p.isDead === "function" ? !!p.isDead() : false; } catch { return false; } };
+const dist3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+const TEAM_RE = /^[A-Za-z_]{0,40}$/;
+function npcTry(e, what, fn) { try { return fn(e.npc); } catch (err) { dbg(`${what} #${npcIdOf(e.npc)} ${e.enemy}: ${err && err.message}`); return undefined; } }
+function aggroSetup(id, e) {
+  const on = settings.aggroOn !== false, team = on && TEAM_RE.test(String(settings.mobTeam || "")) ? String(settings.mobTeam || "") : "";
+  npcTry(e, "setTeam", (n) => { if (typeof n.setTeam === "function") n.setTeam(team || null); });
+  npcTry(e, "perception", (n) => { if ("perceptionEnabled" in n || on) n.perceptionEnabled = !on; });
+  if (on) npcTry(e, "home", (n) => { if ("idle" in n) n.idle = "stand"; if ("home" in n) n.home = { ...e.home }; });
+  if (!on && e.tgt) { npcTry(e, "forceTarget", (n) => n.forceTarget(0)); e.tgt = 0; }
+  if (!on) e.back = false;
+}
+const aggroAll = () => { for (const [id, e] of live) aggroSetup(id, e); };
+function setTarget(e, p, why) {
+  if (!npcTry(e, "forceTarget", (n) => { if (typeof n.forceTarget !== "function") return false; n.forceTarget(p.id); return true; })) return false;
+  if (e.tgt !== p.id) dbg(`aggro #${npcIdOf(e.npc)} ${e.enemy} → ${nameOf(p)} (${why})`);
+  e.tgt = p.id; e.tgtAt = Date.now(); e.back = false;
+  return true;
+}
+function goHome(e, why) {
+  if (e.tgt) npcTry(e, "forceTarget", (n) => n.forceTarget(0));
+  e.tgt = 0; e.back = true; e.backAt = Date.now();
+  dbg(`leash #${npcIdOf(e.npc)} ${e.enemy}: ${why} → กลับจุดเกิด`);
+  npcTry(e, "moveTo", (n) => { if (typeof n.moveTo === "function") n.moveTo(e.home.x, e.home.y, e.home.z, { gait: "jog", radius: 150, then: "stand" }); });
+}
+function backHome(e) {
+  e.back = false;
+  if (settings.healOnReturn === false) return;
+  const m = Number(npcTry(e, "maxHealth", (n) => n.maxHealth)) || 0;
+  if (m > 0) { npcTry(e, "setHealth", (n) => n.setHealth(m)); e.dmg.clear(); }
+}
+// ผู้เล่นที่มอนในดันเจียน d เห็นได้ (แผนที่ + พื้นที่เดียวกัน · ยังไม่ตาย)
+function aggroCands(d) {
+  const out = [];
+  for (const p of all()) { if ((d.map || null) !== mapOf(p) || isDead(p)) continue; const at = posOf(p); if (at && sameArea(at, d)) out.push({ p, at }); }
+  return out;
+}
+function nearestFor(e, pos, cands, AG, LG) {
+  let best = null, bd = Infinity;
+  for (const c of cands) { const dd = dist3(c.at, pos); if (dd <= AG && dist2(c.at, e.home) <= LG && dd < bd) { bd = dd; best = c; } }
+  return best;
+}
+function aggroTick() {
+  if (settings.aggroOn === false || !live.size) return;
+  const now = Date.now(), byDun = new Map();
+  for (const [, e] of live) {
+    const d = dunById(e.d); if (!d || !e.home) continue;
+    if (npcDespawned(e.npc)) continue;
+    const pos = npcPos(e); if (!pos) continue;
+    let cands = byDun.get(d.id); if (!cands) { cands = aggroCands(d); byDun.set(d.id, cands); }
+    const [ag, lg] = aggroRanges(e), AG = ag * 100, LG = lg * 100;
+    if (e.tgt) {
+      const c = cands.find((x) => x.p.id === e.tgt);
+      const fled = c && dist2(c.at, e.home) > LG, far = dist2(pos, e.home) > LG * 1.5;
+      if (c && !fled && !far) {
+        let cur = null; try { cur = Number(e.npc.targetPlayerId); } catch { cur = null; }
+        if (now - e.tgtAt > 3000 && cur !== e.tgt) setTarget(e, c.p, "ย้ำเป้า");
+        continue;
+      }
+      const why = far ? "ไล่ไกลจากจุดเกิดเกินไป" : fled ? "ผู้เล่นหนีพ้นระยะ" : "เป้าตาย / ออกเกม / ย้ายแผนที่";
+      const next = !far && nearestFor(e, pos, cands.filter((x) => x.p.id !== e.tgt), AG, LG);
+      if (next) { setTarget(e, next.p, `${why} · เปลี่ยนเป้า`); continue; }
+      goHome(e, why); continue;
+    }
+    if (e.back) {
+      if (dist2(pos, e.home) <= 300) backHome(e);
+      else if (now - e.backAt > 20000) { dbg(`leash #${npcIdOf(e.npc)} ${e.enemy}: เดินกลับไม่ถึงใน 20 วิ · ถือว่าถึงแล้ว`); backHome(e); }
+      else continue;
+    }
+    const best = nearestFor(e, pos, cands, AG, LG);
+    if (best) setTarget(e, best.p, `ใกล้สุด ${(dist3(best.at, pos) / 100).toFixed(1)} ม.`);
+  }
+}
+// โดนตีตอนว่างงาน = หันไปตีคนตี (ถ้าคนตียังอยู่ในระยะกลับ)
+function aggroOnHit(e, attackerId) {
+  if (settings.aggroOn === false || e.tgt || e.back || !e.home) return;
+  const p = byId(Number(attackerId)); if (!p || isDead(p)) return;
+  const at = posOf(p), d = dunById(e.d); if (!at || !d || (d.map || null) !== mapOf(p)) return;
+  if (dist2(at, e.home) <= aggroRanges(e)[1] * 100) setTarget(e, p, "โดนตี");
+}
+function aggroRelease(p) { for (const [, e] of live) if (e.tgt === p.id) goHome(e, `${nameOf(p)} ออกเกม`); }
+
+// ---------------------------------------------------------------------
+// v1.10.0 ❤️ หลอดเลือดบนหัวมอน: ส่งมอนใกล้ตัว (สูงสุด 12) ให้เครื่องผู้เล่นวาดเอง ทุก 0.25 วิ
+// ---------------------------------------------------------------------
+const MOB_MAX = 12;
+const MOB_H = [[/^Spider|Named_Spider|Quest_ACS/, 140], [/Troll/, 430], [/Inferius/, 220], [/Wolf/, 150], [/Dugbog/, 130], [/^Goblin/, 170], [/^DW_/, 220], [/^TombProtector/, 260], [/^Dragon_|Ranrak/, 650], [/^TrainingDummy/, 210], [/Tentacula|Flitterbloom/, 190]];
+const mobHeight = (e) => { const h = (MOB_H.find(([re]) => re.test(e.enemy)) || [null, 220])[1]; return Math.round(h * (e.scale || 1)); };
+function mobName(e, d) {
+  if (e.slot === "boss") return clip((d && d.boss && d.boss.name) || e.enemy, 40);
+  const g = ENEMY_GROUPS.find(([, l]) => l.includes(e.enemy));
+  return g ? g[0].replace(/^\S+\s+/, "") : clip(e.enemy, 40);
+}
+const mobHpOff = (p) => { const r = recOf(p); return !!(r && r.mobHpOff); };
+const lastMobs = new Map(); // player.id -> สตริงที่ส่งล่าสุด
+function mobsFor(p) {
+  const S = settings.mobHp; if (S.on === false || mobHpOff(p)) return [];
+  const at = posOf(p); if (!at) return [];
+  const R = num(S.rangeM, 5, 100, 30) * 100, here = mapOf(p), out = [];
+  for (const [id, e] of live) {
+    if (S.bossOnly && e.slot !== "boss") continue;
+    const d = dunById(e.d); if (!d || (d.map || null) !== here || !sameArea(at, d)) continue;
+    const pos = npcPos(e); if (!pos) continue;
+    const dd = dist3(pos, at); if (dd > R) continue;
+    let h = 0, m = 0; try { h = Number(e.npc.health) || 0; m = Number(e.npc.maxHealth) || 0; } catch { /* ยังไม่โหลด */ }
+    if (m <= 0) continue;
+    const k = e.hpMult || 1;
+    out.push({ dd, v: { id, x: Math.round(pos.x), y: Math.round(pos.y), z: Math.round(pos.z + mobHeight(e) + num(S.zCm, -500, 500, 0)), h: Math.max(0, Math.round(h * k)), m: Math.round(m * k), n: mobName(e, d), b: e.slot === "boss" ? 1 : 0 } });
+  }
+  return out.sort((a, b) => a.dd - b.dd).slice(0, MOB_MAX).map((x) => x.v);
+}
+function mobHpTick() {
+  const S = settings.mobHp;
+  for (const p of all()) {
+    const list = mobsFor(p), key = JSON.stringify(list);
+    if (lastMobs.get(p.id) === key) continue;
+    lastMobs.set(p.id, key);
+    send(p, "pkdun:mobs", { list, num: S.numbers !== false });
+  }
+}
+
 function clearDungeon(d) {
   let n = 0;
   for (const [id, e] of [...live]) if (e.d === d.id) { live.delete(id); npcGone(e.npc, `clear ${d.name}`); n++; }
@@ -451,6 +593,7 @@ Events.on("npcDamaged", (npcId, attackerId, amount) => {
     const e = live.get(Number(npcId)); if (!e || attackerId == null) return;
     const a = Math.max(0, Math.min(100000, Number(amount) || 0)); if (!a) return;
     e.dmg.set(Number(attackerId), (e.dmg.get(Number(attackerId)) || 0) + a);
+    aggroOnHit(e, attackerId);
   } catch (err) { dbg("npcDamaged:", err.message); }
 });
 function pickWeighted(list) { const t = list.reduce((s, x) => s + x.w, 0); let r = Math.random() * t; for (const x of list) { r -= x.w; if (r <= 0) return x; } return list[list.length - 1]; }
@@ -572,6 +715,8 @@ function dunCheck(p) {
   const at = posOf(p), B = bag(), R = pickRadius(), now = Date.now();
   sayChat(p, `sixski-dungeon v${VERSION} - bag: ${B ? "OK" : "FAIL (Portkey_Bag not running)"} - pick range ${(R / 100).toFixed(1)} m - beam: ${settings.beam || "game"} - ground drops: ${settings.groundOn !== false ? "on" : "off"}`);
   if (!at) return sayChat(p, "FAIL - cannot read your position");
+  { const S = settings.mobHp, mine = mobsFor(p), chasing = [...live.values()].filter((e) => e.tgt === p.id).length;
+    sayChat(p, `Monster AI: ${settings.aggroOn !== false ? `on (aggro ${settings.aggroM} m, leash ${settings.leashM} m, boss ${settings.bossAggroM}/${settings.bossLeashM} m, team "${settings.mobTeam || "-"}")` : "off"} - ${chasing} monster(s) chasing you - HP bars: ${S.on === false ? "off server-wide" : mobHpOff(p) ? "off for you (/mobhp)" : `on, ${mine.length} in range`}`); }
   const list = nearDrops(at).slice(0, 5);
   sayChat(p, `Area ${at.areaId}: ${ground.size} drop(s) on the server, ${list.length ? `nearest ${list.length}:` : "none in your area"}`);
   const PT = partyApi(), myParty = PT ? PT.partyIdOf(p) : null;
@@ -587,7 +732,17 @@ function dunCheck(p) {
   }
 }
 Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").toLowerCase() !== "duncheck") return;
+  const c = String(command || "").toLowerCase();
+  if (c === "mobhp") {
+    try {
+      const r = recOf(player); if (!r) return sayChat(player, "FAIL - cannot read your character");
+      r.mobHpOff = !r.mobHpOff; if (!r.mobHpOff) delete r.mobHpOff; save("levels");
+      lastMobs.delete(player.id);
+      sayChat(player, `Monster HP bars: ${r.mobHpOff ? "OFF" : "ON"}${settings.mobHp.on === false ? " (but turned off server-wide in ADMIN > Dungeon)" : ""} - type /mobhp to switch`);
+    } catch (e) { console.error(`[${RES}] /mobhp failed: ${e && e.message}`); }
+    return;
+  }
+  if (c !== "duncheck") return;
   try { dunCheck(player); } catch (e) { console.error(`[${RES}] /duncheck failed: ${e && e.message}`); }
 });
 Events.on("npcDied", (npcId, enemyId, killerId, damagerIds) => {
@@ -696,7 +851,7 @@ onClient("pkdun:enter", (p, data) => {
   try { p.teleport(s.x, s.y, s.z, { snapToGround: true }); } catch (err) { return notify(p, `วาร์ปไม่ได้: ${err.message}`, false); }
   notify(p, `⚔️ เข้าสู่ ${d.name}`);
 });
-Events.on("playerDisconnect", (p) => { baseHp.delete(p.id); lastStatus.delete(p.id); inMap.delete(p.id); for (const [id, t] of [...travels]) if (t.p === p || t.p.id === p.id) travels.delete(id); });
+Events.on("playerDisconnect", (p) => { try { aggroRelease(p); } catch (e) { console.error(`[${RES}] aggro release failed: ${e && e.message}`); } lastMobs.delete(p.id); baseHp.delete(p.id); lastStatus.delete(p.id); inMap.delete(p.id); for (const [id, t] of [...travels]) if (t.p === p || t.p.id === p.id) travels.delete(id); });
 
 // ---------------------------------------------------------------------
 // หน้าแอดมิน ⚔️ ดันเจียน
@@ -1008,6 +1163,13 @@ const ADMIN = {
     for (const k of ["hpOn", "dmgOn", "groundOn", "pickSound", "gameDropOff", "autoLoot"]) if (p[k] !== undefined) s[k] = !!p[k];
     for (const [k, lo, hi] of [["groundSec", 5, 600], ["ownerSec", 0, 600], ["pickRangeM", 0.5, 10], ["dropZCm", -500, 500]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
     if (p.beam !== undefined && ["game", "fx", "none"].includes(p.beam)) s.beam = p.beam;
+    // v1.10.0 🎯 มอนเลือกเป้า + ❤️ หลอดเลือดมอน
+    let aggroChanged = false;
+    for (const [k, lo, hi] of [["aggroM", 1, 200], ["leashM", 5, 500], ["bossAggroM", 1, 200], ["bossLeashM", 5, 500]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
+    for (const k of ["aggroOn", "healOnReturn"]) if (p[k] !== undefined) { s[k] = !!p[k]; aggroChanged = aggroChanged || k === "aggroOn"; }
+    if (p.mobTeam !== undefined) { const t = String(p.mobTeam || "").trim(); if (!TEAM_RE.test(t)) return err("ชื่อทีมใช้ได้แค่ A–Z และ _ (เช่น Goblin)"); s.mobTeam = t; aggroChanged = true; }
+    if (p.mobHp) { const m = p.mobHp, o = s.mobHp; s.mobHp = { on: m.on !== undefined ? !!m.on : o.on, bossOnly: m.bossOnly !== undefined ? !!m.bossOnly : o.bossOnly, numbers: m.numbers !== undefined ? !!m.numbers : o.numbers, rangeM: m.rangeM !== undefined ? num(m.rangeM, 5, 100, 30) : o.rangeM, zCm: m.zCm !== undefined ? num(m.zCm, -500, 500, 0) : o.zCm }; lastMobs.clear(); }
+    if (aggroChanged) aggroAll();
     if (p.beamFx !== undefined) { if (p.beamFx && !isGamePath(p.beamFx)) return err("path ต้องขึ้นต้นด้วย /Game/"); s.beamFx = String(p.beamFx || "").slice(0, 300); }
     if (p.pickRangeM !== undefined) pushDrops();
     if (p.bar) { const b = p.bar; s.bar = { on: b.on !== undefined ? !!b.on : s.bar.on, widthPct: b.widthPct !== undefined ? num(b.widthPct, 10, 100, 50) : s.bar.widthPct, bottomPx: b.bottomPx !== undefined ? num(b.bottomPx, 0, 600, 8) : s.bar.bottomPx, text: b.text !== undefined ? !!b.text : s.bar.text }; }
@@ -1119,18 +1281,20 @@ function setStatTable(patch, actor) {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, tickTimer = null, dropTimer = null, refreshTimer = null;
+let started = false, tickTimer = null, dropTimer = null, refreshTimer = null, aggroTimer = null, mobTimer = null;
 function startUp() {
   if (started) return;
   started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   tickTimer = setInterval(() => { try { tick(); } catch (e) { console.warn(`[${RES}] tick: ${e.message}`); } }, 2000);
   dropTimer = setInterval(() => { try { dropTick(); } catch (e) { console.warn(`[${RES}] drops: ${e.message}`); } }, 500);
+  aggroTimer = setInterval(() => { try { aggroTick(); } catch (e) { console.warn(`[${RES}] aggro: ${e.message}`); } }, 500);
+  mobTimer = setInterval(() => { try { mobHpTick(); } catch (e) { console.warn(`[${RES}] mob hp: ${e.message}`); } }, 250);
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(() => { if (started) refreshAdmin(); }, 5000);
   if (!registerLoot()) { let k = 0; const t = setInterval(() => { if (registerLoot()) clearInterval(t); else if (++k > 30) { clearInterval(t); console.error(`[${RES}] Portkey_Bag not found after 60 s: monster loot items are not created`); } }, 2000); }
   for (const p of all()) { pushMe(p); pushEntrances(p); applyPerks(p); }
-  console.log(`[${RES}] v${VERSION} ready · ${dun.list.length} dungeon(s) · NPC API ${hasNpcApi() ? "OK" : "MISSING"} · Bag ${bag() ? "OK" : "missing"}`);
+  console.log(`[${RES}] v${VERSION} ready · ${dun.list.length} dungeon(s) · NPC API ${hasNpcApi() ? "OK" : "MISSING"} · Bag ${bag() ? "OK" : "missing"} · monster AI ${settings.aggroOn !== false ? `on (${settings.aggroM}/${settings.leashM} m)` : "off"} · HP bars ${settings.mobHp.on !== false ? "on" : "off"}`);
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
@@ -1146,7 +1310,9 @@ Events.on("resourceStop", (name) => {
   for (const x of [...ground.values()]) removeDrop(x, false);
   for (const [id, t] of [...testMobs]) { testMobs.delete(id); npcGone(t.n, "หยุด resource"); }
   if (dropTimer) clearInterval(dropTimer);
-  for (const p of all()) clearPerks(p);
+  if (aggroTimer) { clearInterval(aggroTimer); aggroTimer = null; }
+  if (mobTimer) { clearInterval(mobTimer); mobTimer = null; }
+  for (const p of all()) { clearPerks(p); send(p, "pkdun:mobs", { list: [] }); }
   saveAllNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   if (tickTimer) clearInterval(tickTimer);
