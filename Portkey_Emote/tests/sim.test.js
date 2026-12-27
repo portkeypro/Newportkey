@@ -187,11 +187,11 @@ test("แก้ชื่อท่าใน F6 ไม่ทำให้ของ�
 // ฝั่งผู้เล่น
 // ---------------------------------------------------------------------
 function loadClient(extra) {
-  const handlers = {}, web = {}, toServer = [], played = [], keys = {}, timers = [];
+  const handlers = {}, web = {}, toServer = [], played = [], keys = {}, timers = [], intervals = [];
   let viewId = 0;
   const ctx = {
     console: { log() {}, warn() {}, error() {} },
-    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: () => {}, setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: () => {},
     Events: { on: (n, f) => { (handlers[n] ||= []).push(f); }, emit() {}, emitServer: (n, d) => toServer.push(JSON.parse(JSON.stringify([n, d]))) },
     Web: { createView: () => ++viewId, destroyView() {}, on: (id, n, f) => { web[n] = f; }, emit() {} },
     Key: { bind: (k, h) => { keys[k] = h; }, unbind() {}, isDown: () => false },
@@ -203,7 +203,7 @@ function loadClient(extra) {
   const file = path.join(RES_SRC, "client", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   const fire = (n, d) => (handlers[n] || []).forEach((f) => f(d));
-  return { fire, web, toServer, played, keys, timers };
+  return { fire, web, toServer, played, keys, timers, intervals };
 }
 
 test("ผู้เล่น: เล่นท่ามีของ = ขอถือของ · เปลี่ยนท่า = ขอให้เก็บ · หยุด = เก็บ", () => {
@@ -792,4 +792,105 @@ test("v1.4.2 ฝั่งเซิร์ฟ: /emotepvoff ส่งให้เ�
   assert.equal(pr.length, 1);
   assert.match(pr[0].data.clip, /^\/Game\//);
   assert.match(sv.chats.map((c) => c.text).join("\n"), /รอ 1 นาที/);
+});
+
+// v1.5.1 เล่นท่าจากเมนู = เดินไม่ได้
+function walkClient(opts = {}) {
+  const calls = [];
+  const held = new Set(opts.held || []);
+  let pin = null;
+  const lp = {
+    playClip(c) { calls.push(["play", c]); return true; }, stopEmote() { calls.push(["stopEmote"]); },
+    stopPlayerInput() { calls.push(["lock"]); }, restorePlayerInput() { calls.push(["unlock"]); },
+    getPosition: () => ({ x: 0, y: 0, z: 100 }), anchor(a) { pin = a; return true; }, getAnchor: () => pin, releaseAnchor() { pin = null; },
+  };
+  const c = loadClient({ LocalPlayer: lp, Key: { bind: (k, h) => { c0.keys[k] = h; }, unbind() {}, isDown: (k) => held.has(k) }, World: { lineTrace: () => null } });
+  const c0 = c;
+  c.fire("pkemote:me", JSON.stringify({ keys: { menu: "f3", stop: "x", place: "g" }, placeMaxCm: 200 }));
+  c.fire("pkemote:ui", JSON.stringify({ cats: [], favs: [], list: [
+    { id: "eat20", name: "นั่งกินไส้กรอก", cat: "eat", path: "/Game/A.A", hold: true },
+    { id: "eat17", name: "นั่งกินที่โต๊ะ", cat: "eat", path: "/Game/B.B", hold: false },
+  ] }));
+  c.web["pk:ready"]();
+  const locks = () => calls.filter((x) => x[0] === "lock" || x[0] === "unlock").map((x) => x[0]);
+  return { c, calls, locks, held };
+}
+
+test("v1.5.1 เล่นท่า = ปิดการเดินทันที · เปลี่ยนท่าไม่ปลด · กด X = เลิกท่าและเดินได้", () => {
+  const t = walkClient();
+  assert.deepEqual(t.locks(), []);
+  t.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  assert.deepEqual(t.locks(), ["lock"]);
+  t.c.web["pk:play"](JSON.stringify({ id: "eat20" }));
+  assert.deepEqual(t.locks(), ["lock"], "เปลี่ยนท่าไม่ปลดล็อก");
+  t.c.web["pk:close"]();
+  t.c.keys.x();
+  assert.deepEqual(t.locks(), ["lock", "unlock"]);
+  assert.ok(t.calls.some((x) => x[0] === "stopEmote"));
+});
+
+test("v1.5.1 กด WASD / Space ระหว่างเล่นท่า = ท่าไม่หลุด (เดิมหยุดท่าเอง) · ไม่มีตัวจับปุ่มเดินเหลืออยู่", () => {
+  const t = walkClient({ held: ["w", "a", "s", "d", "space"] });
+  t.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  const before = t.calls.length;
+  for (const iv of t.c.intervals) if (iv.ms !== 1000) iv.fn();
+  assert.equal(t.calls.slice(before).filter((x) => x[0] === "stopEmote" || x[0] === "unlock").length, 0);
+  assert.doesNotMatch(fs.readFileSync(path.join(RES_SRC, "client", "main.js"), "utf8"), /down\("w"\) \|\| down\("a"\)/);
+});
+
+test("v1.5.1 ระบบอื่นเปิดปุ่มคืนระหว่างเล่นท่า = ปิดซ้ำทุก 1 วิ · ไม่ได้เล่นท่า = ไม่ยุ่ง", () => {
+  const t = walkClient();
+  const relock = t.c.intervals.find((x) => x.ms === 1000);
+  assert.ok(relock);
+  relock.fn();
+  assert.deepEqual(t.locks(), [], "ไม่ได้เล่นท่า ไม่ปิดปุ่ม");
+  t.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  relock.fn();
+  assert.deepEqual(t.locks(), ["lock", "lock"]);
+});
+
+test("v1.5.1 ปิดการเดินแล้วปลดเมื่อ: ตาย · ระบบอื่นเล่นท่าทับ (นั่งด้วย E) · แอดมินกดลองท่า", () => {
+  const a = walkClient();
+  a.c.web["pk:play"](JSON.stringify({ id: "eat20" }));
+  a.c.fire("pkemote:died", "{}");
+  assert.deepEqual(a.locks(), ["lock", "unlock"]);
+  assert.ok(a.c.toServer.some((x) => x[0] === "pkemote:unhold"), "ตายแล้วเก็บของในมือ");
+
+  const b = walkClient();
+  b.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  b.c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" }));
+  assert.deepEqual(b.locks(), ["lock", "unlock"]);
+
+  const c = walkClient();
+  c.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  c.c.fire("pkemote:preview", JSON.stringify({ clip: "/Game/C.C", seconds: 3 }));
+  assert.deepEqual(c.locks(), ["lock", "unlock"]);
+});
+
+test("v1.5.1 โหมดปรับตำแหน่ง (G): ระหว่างปรับปิดปุ่มไว้ · ยืนยันแล้วยังเดินไม่ได้ (ยังเล่นท่าอยู่) · X = เดินได้", () => {
+  const t = walkClient();
+  t.c.web["pk:play"](JSON.stringify({ id: "eat17" }));
+  t.c.web["pk:close"]();
+  t.c.keys.g();
+  t.c.keys.g();
+  assert.deepEqual(t.locks(), ["lock"], "ไม่ปลดล็อกตอนจบโหมดปรับตำแหน่ง");
+  t.c.keys.x();
+  assert.deepEqual(t.locks(), ["lock", "unlock"]);
+});
+
+test("v1.5.1 /emote: เครื่องตอบในแชทว่าปิดการเดินอยู่ไหม · ฝั่งเซิร์ฟถามเครื่อง และบอกเครื่องตอนตาย", () => {
+  const t = walkClient();
+  const ans = () => t.c.toServer.filter((x) => x[0] === "pkemote:probe2Res").pop()[1].lines[0];
+  t.c.fire("pkemote:status", "{}");
+  assert.match(ans(), /การเดิน: ปกติ/);
+  t.c.web["pk:play"](JSON.stringify({ id: "eat20" }));
+  t.c.fire("pkemote:status", "{}");
+  assert.match(ans(), /การเดิน: ปิดอยู่ \(กำลังเล่นท่า นั่งกินไส้กรอก\) · กด X เพื่อเลิกท่า/);
+
+  const sv = loadServer();
+  const p = probePlayer(9);
+  runCmd(sv, p, "emote");
+  assert.ok(p.sent.some((m) => m.event === "pkemote:status"));
+  for (const fn of sv.handlers.on["playerDied"] || []) fn(p);
+  assert.ok(p.sent.some((m) => m.event === "pkemote:died"));
 });
