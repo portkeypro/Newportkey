@@ -77,7 +77,8 @@ test("เปิด: begin + ล็อกตัว + กล้อง + เวล�
   assert.strictEqual(CreatorPreview.cam.shift, 37, "page sends the side shift");
   const d = lastView("ck:data")[2];
   const tab = (id) => d.tabs.find((t) => t.id === id).sections.map((s) => s.key);
-  assert.deepStrictEqual(d.tabs.map((t) => t.roman), ["I", "II", "III", "IV", "V", "VI"]);
+  assert.deepStrictEqual(d.tabs.map((t) => t.roman), ["I", "II", "III", "IV", "V", "VI", "VII"]);
+  assert.deepStrictEqual(tab("makeup"), ["mk:blush", "mk:lip", "mk:shadow", "mk:liner"], "v1.7.0 เมคอัพจากมอด (ทดลอง) เมื่อเกมไม่มีหมวดนี้");
   assert.deepStrictEqual(tab("preset"), ["presetFace"]);
   assert.deepStrictEqual(tab("face"), ["skin"], "glasses hidden");
   assert.strictEqual(d.tabs.find((t) => t.id === "face").sections[0].color, true, "skin is a colour");
@@ -333,19 +334,52 @@ test("v1.3.2 รูปการ์ดแผลเป็น / ลวดลาย:
   assert.strictEqual(imgFor({ key: "hairStyle" }, 4), "img/hairstyle/05.png");
 });
 
-test("v1.3.3 ไม่มีหมวดปาน / ลวดลาย (marking3) · เลือกผ่านหน้าต่างก็ไม่ได้", async () => {
-  const origSchema = Creator.getSchema, origState = Creator.getState;
-  Creator.getSchema = () => ({ categories: { marking3: { options: ["A", "B"] }, marking2: { options: ["S1", "S2"] } } });
-  Creator.getState = () => ({ selections: { marking3: "A" } });
+test("v1.7.0 แต่งหน้าทั้งหน้า (marking3) อยู่แถบ VI · เลือกสีเอง (สีผม คิ้ว หนวด) · เมคอัพจากมอดเกมไม่รับ = ซ่อน", async () => {
+  const origSchema = Creator.getSchema, origState = Creator.getState, origCaps = Creator.getCapabilities, origPatch = Creator.applyPatch;
+  Creator.getSchema = () => ({ categories: { marking3: { options: ["A", "B"] }, hairColour: { options: ["C0", "C1"] }, browColour: { options: ["W0"] }, facialHairColor: { options: ["F0"] } } });
+  Creator.getState = () => ({ selections: { marking3: "A", hairColour: "#aa3322", browColour: "hair" }, facialHairColor: "" });
+  Creator.getCapabilities = () => ({ session: true, schema: true, state: true, patch: true, hairColourHex: true, browColourHex: true, facialHair: true });
   handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Harry" }));
   ui("ck:ready");
-  const d = lastView("ck:data")[2];
-  assert.ok(!d.tabs.some((t) => t.sections.some((x) => x.key === "marking3")));
+  let d = lastView("ck:data")[2];
+  const secs = Object.fromEntries([].concat(...d.tabs.map((t) => t.sections.map((x) => [x.key, { ...x, tab: t.id }]))));
+  assert.strictEqual(secs.marking3.tab, "makeup");
+  assert.ok(secs.hairColour.hexPick && secs.hairColour.hex === "#aa3322" && secs.hairColour.index === -1);
+  assert.ok(secs.browColour.hexPick && secs.browColour.hex === "hair");
+  assert.ok(secs.facialHairColor.hexPick);
   patches.length = 0;
-  ui("ck:opt", { key: "marking3", index: 1 });
-  assert.strictEqual(patches.length, 0);
+  ui("ck:hex", { key: "hairColour", value: "#11AA22" });
+  ui("ck:hex", { key: "browColour", value: "hair" });
+  ui("ck:hex", { key: "hairColour", value: "red" });
+  ui("ck:hex", { key: "hairColour", value: "hair" });
+  ui("ck:hex", { key: "eyeColour", value: "#112233" });
+  assert.deepStrictEqual(patches, [{ hairColour: "#11aa22" }, { browColour: "hair" }], "ค่าแปลก / สีตาที่เกมไม่รับ ไม่ส่ง");
+  // เกมไม่รับเมคอัพ = ลองครบทุกชื่อแล้วซ่อนหมวด
+  Creator.applyPatch = (p) => { patches.push(p); return 0; };
+  patches.length = 0;
+  ui("ck:opt", { key: "mk:lip", index: 12 });
+  assert.ok(patches.length >= 3 && patches.every((x) => Object.values(x)[0].endsWith("RedA")));
+  assert.match(lastView("ck:toast")[2].msg, /ลิปสติก/);
+  await wait(200);
+  d = lastView("ck:data")[2];
+  assert.ok(!d.tabs.find((t) => t.id === "makeup").sections.some((x) => x.key === "mk:lip"), "ซ่อนหมวดที่เกมไม่รับ");
+  // /makeuptest: ลองใหม่ทุกหมวด · เกมรับลิปสติกด้วยชื่อหมวด makeupLip = จำไว้ใช้ครั้งต่อไป
+  Creator.applyPatch = (p) => { patches.push(p); return Object.keys(p)[0] === "makeupLip" ? 1 : 0; };
+  toServer.length = 0;
+  handlers.get("pkcreator:mktest")("{}");
+  const r = toServer.pop()[1];
+  assert.strictEqual(r.open, true);
+  assert.strictEqual(r.res.blush, "no");
+  assert.strictEqual(r.res.lip, "ok:makeupLip");
+  assert.strictEqual(r.marking3, true);
+  assert.strictEqual(r.hex.hairColour, true);
+  patches.length = 0;
+  ui("ck:opt", { key: "mk:lip", index: 13 });
+  assert.deepStrictEqual(patches, [{ makeupLip: "DA_zRedB" }], "ใช้ชื่อหมวดที่เกมรับเลย");
   handlers.get("pkcreator:close")("{}");
-  Creator.getSchema = origSchema; Creator.getState = origState;
+  Creator.getSchema = origSchema; Creator.getState = origState; Creator.getCapabilities = origCaps; Creator.applyPatch = origPatch;
+  handlers.get("pkcreator:mktest")("{}");
+  assert.strictEqual(toServer.pop()[1].open, false);
   await wait(50);
 });
 

@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.6.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.7.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -277,7 +277,7 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
   const mine = chat.filter((c) => c[0] === 12).map((c) => c[1]);
-  assert.strictEqual(mine.length, 4);
+  assert.strictEqual(mine.length, 5);
   assert.ok(mine[1].includes("เลข 707"));
   assert.ok(mine[2].includes("วันเกิด: -") && mine[2].includes("สัญชาติ: -"));
   assert.ok(!mine.some((l) => l.includes("[แอดมิน]")));
@@ -285,6 +285,22 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   chat.length = 0;
   handlers.get("chatCommand")(admin, "/checkcreator", "checkcreator");
   assert.ok(chat.some((c) => c[0] === 1 && c[1].includes("[แอดมิน]") && c[1].includes("ห้องโถงใหญ่")));
+});
+
+test("v1.7.0 /makeuptest: ส่งให้ผู้เล่นลอง แล้วพิมพ์ผลในแชต", () => {
+  const p = mkPlayer(14);
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/makeuptest", "makeuptest");
+  assert.ok(last(p, "pkcreator:mktest"));
+  client.get("pkcreator:mktest")(p, JSON.stringify({ open: true, hex: { hairColour: true, browColour: true, facialHairColor: false }, res: { blush: "no", lip: "ok:makeupLip", shadow: "schema", liner: "no" }, marking3: true }));
+  const mine = chat.filter((c) => c[0] === 14).map((c) => c[1]);
+  assert.ok(mine[0].includes("สีผม ✅") && mine[0].includes("สีหนวด ❌"));
+  assert.ok(mine[1].includes("บลัช ❌") && mine[1].includes("ลิปสติก ✅ (makeupLip)") && mine[1].includes("อายแชโดว์ ✅ (เกมมีหมวดนี้)"));
+  assert.ok(mine[2].includes("✅"));
+  assert.ok(mine[3].includes("ซ่อน"));
+  chat.length = 0;
+  client.get("pkcreator:mktest")(p, JSON.stringify({ open: false, hex: {} }));
+  assert.ok(chat.some((c) => c[1].includes("เปิดหน้าแต่งตัวก่อน")));
 });
 
 test("คำสั่งแชต /creatorcam + หน้าแต่งตัวพัง = แจ้งในแชต", () => {

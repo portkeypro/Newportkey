@@ -152,6 +152,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :root[data-dark="1"] :is(#body, .ddl)::-webkit-scrollbar-thumb { background: #5b5941; }
 .cald button:disabled { visibility: hidden; }
 .dd.bad .ddb, .cal.bad { border-color: #b3473d; box-shadow: 0 0 0 2px rgba(179,71,61,.25); }
+
+/* ===== v1.7.0 เลือกสีเอง (สี่เหลี่ยม + แถบเฉดสี) ===== */
+.pick { margin-top: 10px; background: #fbf9f3; border: 1px solid #e6dac3; border-radius: 3px; padding: 10px 12px; box-shadow: var(--soft); }
+.pkh { display: flex; justify-content: space-between; align-items: center; color: #80591f; font-family: var(--title-font); margin-bottom: 8px; }
+.pkv { display: flex; align-items: center; gap: 6px; font-family: inherit; font-size: 12px; color: #33241d; } .pkv i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid #cdbda2; display: inline-block; }
+.pkb { display: flex; gap: 14px; }
+.sq { position: relative; flex: 0 0 150px; height: 150px; border-radius: 3px; background: linear-gradient(to top, #000, rgba(0,0,0,0)), linear-gradient(to right, #fff, hsl(30, 100%, 50%)); box-shadow: 0 0 0 1px #cdbda2, var(--soft); }
+.hue { position: relative; height: 14px; border-radius: 3px; background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red); box-shadow: inset 0 0 0 1px #cdbda2; margin-bottom: 4px; }
+.hue .knob2 { border-radius: 3px; width: 10px; margin-left: -5px; }
+.knob { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #33241d, 0 1px 3px rgba(0,0,0,.5); background: #8b5a2b; }
+.pkr { flex: 1; display: flex; flex-direction: column; gap: 4px; } .pkr label { font-size: 12px; color: var(--muted); }
+.knob2 { position: absolute; top: -3px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: #fff; border: 2px solid #604940; }
+.hex { background: #fffefa; border: 1px solid #cdbda2; border-radius: 3px; padding: 6px 8px; color: #33241d; font-family: monospace; width: 100%; box-sizing: border-box; }
+.recent div { display: flex; gap: 6px; margin-top: 3px; } .recent i { width: 20px; height: 20px; border-radius: 50%; display: inline-block; border: 1px solid #cdbda2; }
+.reset { margin-top: 4px; background: #F2F0E7; border: 1px solid #cdbda2; border-radius: 3px; padding: 6px; color: #33241d; font-size: 12px; }
+:root[data-dark="1"] .pick { background: #0d0d08; border-color: #37351d; } :root[data-dark="1"] .pkh { color: #e3c084; } :root[data-dark="1"] .pkv, :root[data-dark="1"] .reset { color: #ece2d2; } :root[data-dark="1"] .hex { background: #060604; color: #ece2d2; border-color: #5b5941; } :root[data-dark="1"] .reset { background: #232216; border-color: #5b5941; }
+.sq, .hue { cursor: crosshair; touch-action: none; } .reset.on { border-color: #80591f; color: #80591f; font-weight: 700; }
+.trial { font-size: 11px; color: var(--muted); margin: -2px 0 6px; }
 </style>
 </head>
 <body>
@@ -209,7 +227,41 @@ const HEX = { skin: ["#fbe6da", "#f6d9c7", "#f3d6bd", "#f1cfb0", "#eec3a2", "#e8
 // v1.3.2 รูปที่ไม่ตรงกับลายในเกม: ช่อง (เริ่ม 1) -> เลขรูป
 const IMG_ORDER = { marking2: { 5: 9, 6: 5, 7: 6, 8: 7, 9: 8 } };
 function imgFor(sec, i) { const m = IMG[sec.key]; if (!m) return ""; const j = sec.emptyFirst ? i - 1 : i; if (!(j >= 0 && j < m[1])) return ""; const o = IMG_ORDER[sec.key]; const n = (o && o[j + 1]) || j + 1; return `img/${m[0]}/${String(n).padStart(2, "0")}.png`; }
+// v1.7.0 สีการ์ดเมคอัพจากมอด (เดาจากชื่อสีในมอด ยังไม่ใช่สีจริงในเกม)
+const MK = {
+ blush: [["Bronze","#b8714a"],["Coral","#f07f6b"],["Neutral","#d79a86"],["Orchid","#c86fb0"],["Pink","#f18aa6"],["Rosey","#e0687a"]],
+ lip: ["#c9907e","#b98272","#c4887a","#ad7464","#b07a6c","#9c6a5d","#b8335e","#a52a55","#c0466b","#9e2950","#ad3a60","#8d2148","#c7202b","#a8161f","#8e1018","#e6788f","#d4627c","#e98aa0","#d7708a","#e07f96","#cc6a83","#9a7a6e","#8a6a5e","#a08074","#8e6e62","#968074","#806458","#5a1027","#4a0a20","#3d0819"],
+ shadow: ["#5a7fc4","#3e5f9e","#b07a45","#8e5c32","#8a6e5e","#6e5446","#8a2b3a","#6e1f2c","#3f8a4a","#2c6a36","#8a3a6e","#6e2a56","#2f7f8e","#21606e","#e98aa6","#c86a8a","#2a2626","#9a8274","#9e6a44","#7e5232"],
+ liner: ["#d9c2a0","#f19fc3","#7a1e30","#4a2e20","#2f6fff","#6e2a5e","#2a4aa8","#a8141e","#111111"],
+};
+MK.blushAll = []; const tintW = (c, a) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(c.substr(i, 2), 16) * a + 255 * (1 - a)).toString(16).padStart(2, "0")).join("");   // ความเข้ม 25 / 50 / 99% = ผสมขาว (ทึบ ไม่โปร่ง)
+for (const [, c] of MK.blush) for (const v of ["A", "B", "C"]) for (const a of [0.35, 0.65, 1]) MK.blushAll.push(tintW(c, a));
+HEX["mk:blush"] = MK.blushAll; HEX["mk:lip"] = MK.lip; HEX["mk:shadow"] = MK.shadow; HEX["mk:liner"] = MK.liner;
 function hexFor(sec, i) { const h = HEX[sec.key]; return h && i < h.length ? h[i] : ""; }
+// ---- v1.7.0 เลือกสีเอง ----
+const pk = {};   // key -> { h, s, v } ที่กำลังเลือก
+function hexToHsv(hex) {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: ((h * 60) + 360) % 360, s: mx ? d / mx : 0, v: mx };
+}
+function hsvToHex({ h, s, v }) {
+  const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+}
+const HEXV = /^#[0-9a-f]{6}$/i;
+function recent() { try { const r = JSON.parse(localStorage.getItem("pkc-recent") || "[]"); return Array.isArray(r) ? r.filter((x) => HEXV.test(x)).slice(0, 6) : []; } catch { return []; } }
+function addRecent(hex) { try { const r = [hex, ...recent().filter((x) => x !== hex)].slice(0, 6); localStorage.setItem("pkc-recent", JSON.stringify(r)); } catch { /* ไม่เป็นไร */ } }
+function pickerHtml(sec) {
+  const k = esc(sec.key), own = sec.hex && HEXV.test(sec.hex);
+  if (!pk[sec.key]) pk[sec.key] = hexToHsv(own ? sec.hex : (hexFor(sec, Math.max(0, sec.index)) || "#8b5a2b").slice(0, 7));
+  const c = pk[sec.key], hex = hsvToHex(c).toUpperCase();
+  const shown = own ? sec.hex.toUpperCase() : sec.hex === "hair" ? "ตามสีผม" : "สีของเกม";
+  const rec = recent().map((x) => `<i data-pkrec="${k}" data-hex="${x}" style="background:${x}" title="${x.toUpperCase()}"></i>`).join("");
+  return `<div class="pick" data-pk="${k}"><div class="pkh"><span>หรือเลือกสีเอง</span><span class="pkv"><i style="background:${own ? sec.hex : "transparent"}"></i>${esc(shown)}</span></div><div class="pkb"><div class="sq" data-pksq="${k}" style="background:linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,hsl(${Math.round(c.h)},100%,50%))"><span class="knob" style="left:${c.s * 100}%;top:${(1 - c.v) * 100}%;background:${hex}"></span></div><div class="pkr"><label>เฉดสี</label><div class="hue" data-pkhue="${k}"><span class="knob2" style="left:${c.h / 3.6}%"></span></div><label>รหัสสี</label><input class="hex" data-pkhex="${k}" maxlength="7" value="${hex}">${rec ? `<div class="recent"><label>สีที่เลือกล่าสุด</label><div>${rec}</div></div>` : ""}${sec.key === "browColour" ? `<button class="reset${sec.hex === "hair" ? " on" : ""}" data-pkhair="1">ใช้สีเดียวกับผม</button>` : ""}<button class="reset" data-pkreset="${k}" data-i="${sec.emptyFirst ? 0 : Math.max(0, sec.index)}">กลับไปใช้สีของเกม</button></div></div></div>`;
+}
 const useDots = (sec) => !sec.color && !IMG[sec.key];
 function dotsHtml(sec) {
   const k = esc(sec.key), cur = Math.max(0, sec.index), last = sec.count - 1;
@@ -222,7 +274,7 @@ function secHtml(sec) {
   // v1.3.2 หมวดที่แบ่งช่วง (สีผิว / สีผิวมอด): from–to ของตัวเลือกในหมวดเดียวกัน
   const from = sec.from || 0, to = sec.to == null ? sec.count - 1 : sec.to, ranged = sec.from != null || sec.to != null;
   const inRange = sec.index >= from && sec.index <= to;
-  const picked = ranged ? (inRange ? label(sec, sec.index) : "-") : sec.index >= 0 ? label(sec, sec.index) : "ค่าที่ตั้งเอง";
+  const picked = ranged ? (inRange ? label(sec, sec.index) : "-") : sec.index >= 0 ? label(sec, sec.index) : sec.hex === "hair" ? "ตามสีผม" : sec.hex ? `สีที่เลือกเอง ${sec.hex.toUpperCase()}` : sec.trial ? "ยังไม่เลือก" : "ค่าที่ตั้งเอง";
   const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${to - from + 1}</span></div>`;
   if (useDots(sec)) return `<div class="sec">${th}${dotsHtml(sec)}</div>`;
   let items = "";
@@ -233,7 +285,9 @@ function secHtml(sec) {
     if (sec.color) items += `<button class="sw${hex ? " col" : ""}${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(name)}"${hex ? ` style="background:${hex}"` : ""}>${img || (hex ? "" : esc(name))}</button>`;
     else items += `<button class="card${i === sec.index ? " on" : ""}" data-key="${esc(sec.key)}" data-i="${i}" title="${esc(name)}">${img || `<span class="num">${esc(name)}</span>`}${img ? `<span class="n">${esc(name)}</span>` : ""}</button>`;
   }
-  return `<div class="sec">${th}<div class="${sec.color ? "sws" : sec.group === "preset" ? "cards big" : "cards"}">${items}</div></div>`;
+  const extra = sec.hexPick && !sec.part ? pickerHtml(sec) : "";
+  const trial = sec.trial ? `<div class="trial">เกมยังไม่บอกว่ามีหมวดนี้ · กดแล้วระบบจะลองส่งให้เกม ถ้าไม่รับจะซ่อนหมวดนี้</div>` : "";
+  return `<div class="sec">${th}${trial}<div class="${sec.color ? "sws" : sec.group === "preset" ? "cards big" : "cards"}">${items}</div>${extra}</div>`;
 }
 function renderBody() {
   const t = D.tabs[tab];
@@ -271,8 +325,11 @@ function go(i) { if (!D) return; tab = Math.max(0, Math.min(D.tabs.length - 1, i
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (ddOpen && !(b && (b.dataset.nat || b.dataset.dd))) { ddOpen = false; if (D) renderBody(); }   // กดที่อื่น = ปิดรายชื่อ
+  if (e.target.dataset && e.target.dataset.pkrec) { const key = e.target.dataset.pkrec; pk[key] = hexToHsv(e.target.dataset.hex); pkPaint(key); return pkSend(key, true); }
   if (!b || !D) return;
   if (b.id === "btn-dark") return;
+  if (b.dataset.pkhair) return send("ck:hex", { key: "browColour", value: "hair" });
+  if (b.dataset.pkreset) return send("ck:opt", { key: b.dataset.pkreset, index: +b.dataset.i });
   if (b.dataset.cal) { calMonth = ((calMonth - 1 + +b.dataset.cal + 12) % 12) + 1; return renderBody(); }
   if (b.dataset.bday) { bdDay = +b.dataset.bday; bdMonth = calMonth; const c = $("cal"); if (c) c.classList.remove("bad"); return renderBody(); }
   if (b.dataset.dd) { ddOpen = !ddOpen; renderBody(); if (ddOpen) { const l = $("ddl"), on = l && l.querySelector(".on"); if (on) l.scrollTop = on.offsetTop - 100; } return; }
@@ -347,6 +404,46 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "pitch") { voice.pitch = +e.target.value; $("pitchText").textContent = `${voice.pitch + 3} / 5`; }
   if (e.target.id === "hour") { const h = +e.target.value; $("hourText").textContent = `${String(h).padStart(2, "0")}:00`; send("ck:hour", { hour: h }); }
 });
+// v1.7.0 ลากเลือกสี: ส่งให้เกมไม่ถี่เกินทุก 90 ms · ระหว่างลากไม่วาดหน้าใหม่ (กันจุดหลุดมือ)
+let pkDrag = null, pkSentAt = 0, pkTimer = 0, pkLate = false;
+function pkSend(key, final) {
+  const hex = hsvToHex(pk[key]);
+  const go = () => { pkSentAt = Date.now(); send("ck:hex", { key, value: hex }); };
+  clearTimeout(pkTimer);
+  if (final || Date.now() - pkSentAt > 90) go(); else pkTimer = setTimeout(go, 90);
+  if (final) addRecent(hex);
+}
+function pkPaint(key) {
+  const box = document.querySelector(`.pick[data-pk="${CSS.escape(key)}"]`); if (!box) return;
+  const c = pk[key], hex = hsvToHex(c);
+  const sq = box.querySelector(".sq"), kn = sq.querySelector(".knob");
+  sq.style.background = `linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,hsl(${Math.round(c.h)},100%,50%))`;
+  kn.style.left = `${c.s * 100}%`; kn.style.top = `${(1 - c.v) * 100}%`; kn.style.background = hex;
+  box.querySelector(".hue .knob2").style.left = `${c.h / 3.6}%`;
+  const inp = box.querySelector(".hex"); if (document.activeElement !== inp) inp.value = hex.toUpperCase();
+  const v = box.querySelector(".pkv"); v.firstChild.style.background = hex; v.lastChild.textContent = hex.toUpperCase();
+}
+function pkMove(e) {
+  if (!pkDrag) return;
+  const r = pkDrag.el.getBoundingClientRect(), x = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+  const c = pk[pkDrag.key];
+  if (pkDrag.hue) c.h = Math.min(359.9, x * 360); else { c.s = x; c.v = 1 - y; }
+  pkPaint(pkDrag.key); pkSend(pkDrag.key, false);
+}
+document.addEventListener("mousedown", (e) => {
+  const el = e.target.closest("[data-pksq],[data-pkhue]"); if (!el) return;
+  e.preventDefault();
+  pkDrag = { el, key: el.dataset.pksq || el.dataset.pkhue, hue: !!el.dataset.pkhue };
+  pkMove(e);
+});
+window.addEventListener("mousemove", pkMove);
+window.addEventListener("mouseup", () => { if (!pkDrag) return; const key = pkDrag.key; pkDrag = null; pkSend(key, true); if (pkLate) { pkLate = false; render(); } });
+document.addEventListener("change", (e) => {
+  const key = e.target.dataset && e.target.dataset.pkhex; if (!key) return;
+  let v = e.target.value.trim(); if (!v.startsWith("#")) v = "#" + v;
+  if (!HEXV.test(v)) { e.target.classList.add("bad"); return toast("รหัสสีต้องเป็นแบบ #8B5A2B", false); }
+  e.target.classList.remove("bad"); pk[key] = hexToHsv(v.toLowerCase()); pkPaint(key); pkSend(key, true);
+});
 // หมุนตัว / ซูม บนพื้นที่ว่าง
 let drag = null;
 $("stage").addEventListener("mousedown", (e) => { drag = e.clientX; });
@@ -358,6 +455,7 @@ on("ck:data", (d) => {
   if (!d || !Array.isArray(d.tabs)) return;
   const first = !D;
   D = d;
+  if (pkDrag) { pkLate = true; return; }   // ลากเลือกสีอยู่ = วาดใหม่ตอนปล่อยเมาส์
   if (first) {
     thai = d.thaiName || "";
     const pr = d.profile;
