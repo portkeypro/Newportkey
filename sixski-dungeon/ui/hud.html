@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>sixski-dungeon</title>
-<!-- sixski-dungeon v1.4.0 — หลอด EXP · สถานะดันเจียน · ป้ายบอส/ทางเข้า (หน้าโปร่งใส ไม่รับเมาส์) -->
+<!-- sixski-dungeon v1.10.0 — หลอด EXP · สถานะดันเจียน · ป้ายบอส/ทางเข้า · หลอดเลือดมอน (หน้าโปร่งใส ไม่รับเมาส์) -->
 <link rel="stylesheet" href="fw://resources/sixski-hud/ui/note/pridi.css">
 <style>
   * { box-sizing: border-box; }
@@ -40,6 +40,14 @@
   .ent.near .bx { border-width: 2px; border-color: #F7C1C1; } .ent.near .f { display: block; }
   .boss .bx { display: inline-block; border-radius: 10px; padding: 5px 12px; border: 2px solid #EF9F27; background: rgba(40, 26, 6, .9); color: #FAEEDA; font-weight: 700; font-size: 15px; }
   .boss .hp { width: 130px; height: 6px; background: #3a2a12; border-radius: 4px; margin: 5px auto 0; overflow: hidden; } .boss .hp i { display: block; height: 100%; background: #EF9F27; }
+  /* v1.10.0 ❤️ หลอดเลือดบนหัวมอน (ม่วงใส) */
+  .mob .mn { font-size: 13px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000, 0 1px 2px #000; margin-bottom: 2px; }
+  .mob .mb { position: relative; width: 140px; height: 13px; margin: 0 auto; border-radius: 7px; background: rgba(60, 25, 100, .18); border: 1.5px solid rgba(210, 170, 255, .55); box-shadow: 0 0 6px rgba(170, 110, 255, .35), inset 0 0 6px rgba(0, 0, 0, .35); overflow: hidden; }
+  .mob .mf { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; background: linear-gradient(180deg, rgba(205, 165, 255, .62), rgba(150, 90, 240, .5) 45%, rgba(100, 45, 190, .5)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); transition: width .25s ease-out; }
+  .mob .mt { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 0 3px #000; }
+  .mob.bs .mn { font-size: 16px; color: #f6d98c; }
+  .mob.bs .mb { width: 230px; height: 18px; border-color: rgba(240, 200, 110, .85); box-shadow: 0 0 8px rgba(240, 200, 110, .4), inset 0 0 6px rgba(0, 0, 0, .35); }
+  .mob.bs .mt { font-size: 12px; }
   .toast { position: fixed; left: 50%; top: 14%; transform: translateX(-50%); background: rgba(20, 40, 24, .92); border: 1.5px solid #5DCAA5; border-radius: 12px; padding: 9px 18px; font-weight: 700; font-size: 16px; display: none; white-space: nowrap; }
   .toast.show { display: block; } .toast.bad { background: rgba(48, 16, 14, .92); border-color: #E24B4A; }
 </style>
@@ -93,8 +101,22 @@
       seen.add(f.id);
       let el = els[f.id];
       if (!el) { el = document.createElement("div"); el.className = "lb " + f.kind; document.body.appendChild(el); els[f.id] = el; }
-      const sig = JSON.stringify([f.name, f.minLv, f.hp]);
-      if (el._sig !== sig) {
+      if (f.kind === "mob") {
+        const sig = JSON.stringify([f.n, f.b, f.num]);
+        if (el._sig !== sig) {
+          el._sig = sig; el.classList.toggle("bs", !!f.b);
+          el.innerHTML = `<div class="mn">${f.b ? "👑 " : ""}${esc(f.n)}</div><div class="mb"><div class="mf"></div>${f.num ? `<div class="mt"></div>` : ""}</div>`;
+          el._hp = null;
+        }
+        const hp = `${f.h}/${f.m}`;
+        if (el._hp !== hp) {
+          el._hp = hp;
+          el.querySelector(".mf").style.width = `${Math.max(0, Math.min(100, (f.h / Math.max(1, f.m)) * 100))}%`;
+          const t = el.querySelector(".mt"); if (t) t.textContent = `${fmt(f.h)} / ${fmt(f.m)}`;
+        }
+      }
+      const sig = f.kind === "mob" ? el._sig : JSON.stringify([f.name, f.minLv, f.hp]);
+      if (f.kind !== "mob" && el._sig !== sig) {
         el._sig = sig;
         el.innerHTML = f.kind === "ent"
           ? `<div class="bx"><div class="t">${esc(f.icon)} ${esc(f.name)}</div><div class="s">${f.minLv ? `Lv ${f.minLv}+ · ` : ""}ดันเจียน</div><div class="f">กด <b>F</b> เข้า</div></div>`

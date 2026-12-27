@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dungeon v1.4.0: หน้า ⚔️ ดันเจียน ในเมนู ADMIN (sixski-admin v1.9.1+)
+// sixski-dungeon v1.10.0: หน้า ⚔️ ดันเจียน ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🗺️ ดันเจียน (จุดเกิด / บอส / ดรอป / ทางเข้า) · 📈 เลเวล (ให้ EXP / ตั้งเลเวล) · ⚙️ ตั้งค่า (ตาราง EXP · พลัง · หลอด)
 // =====================================================================
 (() => {
@@ -167,6 +167,20 @@
       ${r("idleDespawnSec", "💤", "ไม่มีคนนานเท่านี้ = เก็บมอน", "", `${s.idleDespawnSec} วิ`)}
       ${r("minSharePct", "🎯", "ดาเมจขั้นต่ำที่ได้รางวัล", "% ของดาเมจทั้งหมดที่มอนโดน", `${s.minSharePct}%`)}
       ${r("enterRangeM", "🚪", "ระยะกด F ที่ป้ายทางเข้า", "", `${s.enterRangeM} ม.`)}
+      <div class="sec h">🎯 มอนเลือกเป้า (ไม่ตีกันเอง)</div>
+      ${sw("aggroOn", "🎯", "มอนเลือกตีผู้เล่นเอง", "ไม่ตีกันเอง · ตีคนที่ใกล้สุดในระยะ · หนีพ้นระยะ = กลับจุดเกิด · ปิด = ใช้ AI ของเกม", s.aggroOn !== false)}
+      ${r("aggroM", "👁️", "ระยะไล่", "ผู้เล่นเข้าใกล้มอนไม่เกินนี้ = มอนเข้าตี", `${s.aggroM} ม.`)}
+      ${r("leashM", "🪢", "ระยะกลับ", "ผู้เล่นห่างจุดเกิดของมอนเกินนี้ = มอนเลิกตามแล้วเดินกลับ", `${s.leashM} ม.`)}
+      ${r("bossAggroM", "👑", "ระยะไล่ของบอส", "", `${s.bossAggroM} ม.`)}
+      ${r("bossLeashM", "👑", "ระยะกลับของบอส", "", `${s.bossLeashM} ม.`)}
+      ${sw("healOnReturn", "💚", "กลับถึงจุดเกิด = เลือดเต็ม", "", s.healOnReturn !== false)}
+      ${r("mobTeam", "🛡️", "ทีมของมอนดันเจียน", "มอนทุกตัวอยู่ทีมนี้ จึงไม่ตีกัน · ว่าง = ไม่ตั้ง", esc(s.mobTeam || "—"))}
+      <div class="sec h">❤️ หลอดเลือดบนหัวมอน</div>
+      ${sw("mobHpOn", "❤️", "แสดงหลอดเลือดมอน", "ผู้เล่นปิดเฉพาะตัวเองได้ด้วย /mobhp", (s.mobHp || {}).on !== false)}
+      ${sw("mobHpBoss", "👑", "แสดงเฉพาะบอส", "", !!(s.mobHp || {}).bossOnly)}
+      ${sw("mobHpNum", "🔢", "แสดงตัวเลขเลือด", "", (s.mobHp || {}).numbers !== false)}
+      ${r("mobHpRange", "📡", "ระยะมองเห็น", "แสดงมอนใกล้สุดไม่เกิน 12 ตัว", `${(s.mobHp || {}).rangeM} ม.`)}
+      ${r("mobHpZ", "↕️", "ปรับความสูงหลอด", "ถ้าหลอดจมหัวมอน ใส่บวก · ลอยสูงไป ใส่ติดลบ", `${(s.mobHp || {}).zCm > 0 ? "+" : ""}${(s.mobHp || {}).zCm || 0} ซม.`)}
       <div class="sec h">🎁 ของดรอปบนพื้น ${X.groundN ? `· ตอนนี้มีบนพื้น ${X.groundN} ชิ้น` : ""}</div>
       ${sw("groundOn", "🎁", "ดรอปลงพื้น", "ปิด = ของเข้ากระเป๋าทันที (แบบ v1.0.0)", s.groundOn !== false)}
       ${r("groundSec", "⏳", "เวลาก่อนหาย", "ไม่มีใครเก็บ = หายทันที", `${s.groundSec} วิ`)}
@@ -284,6 +298,9 @@
       const s = X.settings, k = d0.v;
       if (k === "barOn") act("settings", { bar: { on: s.bar.on === false } });
       else if (k === "barText") act("settings", { bar: { text: s.bar.text === false } });
+      else if (k === "mobHpOn") act("settings", { mobHp: { on: (s.mobHp || {}).on === false } });
+      else if (k === "mobHpBoss") act("settings", { mobHp: { bossOnly: !(s.mobHp || {}).bossOnly } });
+      else if (k === "mobHpNum") act("settings", { mobHp: { numbers: (s.mobHp || {}).numbers === false } });
       else act("settings", { [k]: s[k] === false });
       return true;
     }
@@ -291,6 +308,11 @@
       const s = X.settings, k = d0.v;
       const map = { maxLevel: ["เลเวลสูงสุด", 2, 999, ""], expMult: ["ตัวคูณ EXP", 0, 100, "เท่า"], hpPerLevel: ["เลือดต่อเลเวล", 0, 1000, ""], dmgPerLevelPct: ["ดาเมจต่อเลเวล", 0, 100, "%"], dmgCapPct: ["ดาเมจเพิ่มสูงสุด", 0, 1000, "%"], maxMobs: ["มอนสูงสุดทั้งเซิร์ฟ", 1, 1000, "ตัว"], spawnRangeM: ["ระยะเริ่มเสกมอน", 0, 500, "เมตร"], idleDespawnSec: ["ไม่มีคนนานเท่านี้ = เก็บมอน", 10, 86400, "วินาที"], minSharePct: ["ดาเมจขั้นต่ำที่ได้รางวัล", 0, 100, "%"], enterRangeM: ["ระยะกด F ที่ป้ายทางเข้า", 1, 20, "เมตร"] };
       if (map[k]) { const [t, lo, hi, u] = map[k]; askNum(t, s[k], u, lo, hi, (n) => act("settings", { [k]: n })); return true; }
+      const aggroMap = { aggroM: ["ระยะไล่", 1, 200], leashM: ["ระยะกลับ", 5, 500], bossAggroM: ["ระยะไล่ของบอส", 1, 200], bossLeashM: ["ระยะกลับของบอส", 5, 500] };
+      if (aggroMap[k]) { const [t, lo, hi] = aggroMap[k]; askNum(t, s[k], "เมตร", lo, hi, (n) => act("settings", { [k]: n })); return true; }
+      if (k === "mobHpRange") { askNum("ระยะมองเห็นหลอดเลือดมอน", (s.mobHp || {}).rangeM, "เมตร", 5, 100, (n) => act("settings", { mobHp: { rangeM: n } })); return true; }
+      if (k === "mobHpZ") { askNum("ปรับความสูงหลอดเลือดมอน", (s.mobHp || {}).zCm || 0, "ซม.", -500, 500, (n) => act("settings", { mobHp: { zCm: n } })); return true; }
+      if (k === "mobTeam") { SX.askText("ทีมของมอนดันเจียน", "ชื่อทีมของเกม เช่น Goblin หรือ Spider · ว่าง = ไม่ตั้ง", s.mobTeam || "", (t) => { act("settings", { mobTeam: String(t || "").trim() }); }, { value: s.mobTeam || "", max: 40, ok: "บันทึก" }); return true; }
       if (k === "groundSec") { askNum("เวลาก่อนหาย", s.groundSec, "วินาที", 5, 600, (n) => act("settings", { groundSec: n })); return true; }
       if (k === "ownerSec") { askNum("เจ้าของเก็บได้คนเดียว", s.ownerSec, "วินาที", 0, 600, (n) => act("settings", { ownerSec: n })); return true; }
       if (k === "pickRangeM") { askNum("ระยะกด F เก็บ", s.pickRangeM, "เมตร", 0.5, 10, (n) => act("settings", { pickRangeM: n })); return true; }

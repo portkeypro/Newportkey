@@ -1,5 +1,6 @@
 // =====================================================================
-// sixski-dungeon (ฝั่งผู้เล่น)  v1.5.0
+// sixski-dungeon (ฝั่งผู้เล่น)  v1.10.0
+// - v1.10.0 ❤️ หลอดเลือดม่วงใสบนหัวมอน (เซิร์ฟส่งตำแหน่ง + เลือดทุก 0.25 วิ · เครื่องนี้เลื่อนให้นุ่มทุกเฟรม)
 // - 🎁 ของดรอปบนพื้น: กด F ใกล้ของ = เก็บ (มาก่อนป้ายทางเข้า) · ไม่มีป้าย ไม่มีแถบบนจอ
 // - หลอด EXP กลางล่างจอ (Lv · EXP / เต็มหลอด) · +EXP เด้ง · เลเวลอัป
 // - สถานะดันเจียนมุมขวาบน (มอนเหลือ · บอส) · ป้ายไทยลอยบนบอส + ทางเข้า (กด F วาร์ป)
@@ -19,6 +20,8 @@
 
   let view = null, ready = false, queue = [];
   let ents = [], entRange = 250, look = { rangeM: 40, fade: 50 }, bosses = [], near = null;
+  // v1.10.0 มอนใกล้ตัว: id -> { x, y, z (ที่วาดอยู่), tx, ty, tz (ล่าสุดจากเซิร์ฟ), h, m, n, b }
+  const mobs = new Map(); let mobNum = true;
   let otherUi = false, otherUiAt = 0, waitUntil = 0;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
   on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); emit("hud:hide", { hide: otherUi }); });
@@ -55,16 +58,29 @@
       const fwd = { x: cp * cy, y: cp * sy, z: sp }, right = { x: -sy, y: cy, z: 0 }, up = { x: -sp * cy, y: -sp * sy, z: cp };
       let W = 1920, H = 1080; try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ค่าเริ่มต้น */ }
       const focal = (W / 2) / Math.tan((fov * RAD) / 2), max = look.rangeM * 100, fade = max * (look.fade / 100);
-      const put = (id, kind, x, y, z, extra) => {
+      const put = (id, kind, x, y, z, extra, range) => {
         const d = { x: x - c.x, y: y - c.y, z: z - c.z };
         const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z; if (depth < 30) return;
-        const dist = Math.hypot(d.x, d.y, d.z); if (dist > max) return;
+        const dist = Math.hypot(d.x, d.y, d.z); if (dist > (range || max)) return;
+        if (range) {
+          const sx = W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth, sy2 = H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth;
+          if (sx < -200 || sx > W + 200 || sy2 < -100 || sy2 > H + 100) return;
+          out.push({ id, kind, x: sx / W, y: sy2 / H, s: Math.max(0.6, Math.min(1, 1.1 - dist / 4000)), a: 1, ...extra });
+          return;
+        }
         const sx = W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth, sy2 = H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth;
         if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) return;
         out.push({ id, kind, x: sx / W, y: sy2 / H, s: Math.max(0.5, Math.min(1.15, 1.25 - dist / 2400)), a: dist > fade && max > fade ? Math.max(0, 1 - (dist - fade) / (max - fade)) : 1, ...extra });
       };
       for (const e of ents) put("e:" + e.id, "ent", e.x, e.y, e.z + 90, { name: e.name, icon: e.icon, minLv: e.minLv, near: !!(near && near.id === e.id) });
-      for (const b of bosses) put("b:" + b.id, "boss", b.x, b.y, b.z + 260, { name: b.name, hp: b.hp });
+      const mobIds = new Set();
+      for (const [id, m] of mobs) {
+        m.x += (m.tx - m.x) * 0.3; m.y += (m.ty - m.y) * 0.3; m.z += (m.tz - m.z) * 0.3;
+        mobIds.add(String(id));
+        put("m:" + id, "mob", m.x, m.y, m.z, { n: m.n, h: m.h, m: m.m, b: m.b, num: mobNum }, 10000);
+      }
+      // มีหลอดเลือดของบอสแล้ว = ไม่ต้องมีป้ายบอสซ้ำ
+      for (const b of bosses) if (!mobIds.has(String(b.id))) put("b:" + b.id, "boss", b.x, b.y, b.z + 260, { name: b.name, hp: b.hp });
     }
     try { Web.emit(view, "hud:labels", out); } catch { /* ไม่เป็นไร */ }
   }
@@ -113,6 +129,18 @@
     on("pkdun:picked", (raw) => tell("hud:picked", parse(raw) || {}));
     on("pkdun:levelup", (raw) => { const d = parse(raw) || {}; if (note({ ev: "hud:levelup", d })) return; emit("hud:levelup", d); notify(`🎉 เลเวลอัป! Lv ${d.lv}`); });
     on("pkdun:status", (raw) => { const d = parse(raw) || {}; bosses = Array.isArray(d.bosses) ? d.bosses : []; if (note({ ev: "hud:status", d: d.st || null })) { if (oldSt) { oldSt = false; emit("hud:status", null); } } else { oldSt = true; emit("hud:status", d.st || null); } });
+    on("pkdun:mobs", (raw) => {
+      const d = parse(raw) || {}, seen = new Set();
+      mobNum = d.num !== false;
+      for (const v of Array.isArray(d.list) ? d.list : []) {
+        if (!v || !Number.isFinite(Number(v.x))) continue;
+        seen.add(v.id);
+        const m = mobs.get(v.id);
+        const jump = !m || Math.hypot(m.tx - v.x, m.ty - v.y) > 1500; // เกิดใหม่ / วาร์ป = ไม่ต้องเลื่อน
+        mobs.set(v.id, { x: jump ? v.x : m.x, y: jump ? v.y : m.y, z: jump ? v.z : m.z, tx: v.x, ty: v.y, tz: v.z, h: v.h, m: v.m, n: v.n, b: v.b });
+      }
+      for (const id of [...mobs.keys()]) if (!seen.has(id)) mobs.delete(id);
+    });
     on("pkdun:cleared", (raw) => tell("hud:cleared", parse(raw) || {}));
     on("pkdun:entrances", (raw) => { const d = parse(raw) || {}; ents = Array.isArray(d.list) ? d.list : []; entRange = (Number(d.range) || 2.5) * 100; if (d.look) look = { rangeM: Number(d.look.rangeM) || 40, fade: Number.isFinite(Number(d.look.fade)) ? Number(d.look.fade) : 50 }; scan(); });
     on("pkdun:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) { const c = noteOn(); notify(d.msg, d.ok); if (!c) emit("hud:toast", d); } });
