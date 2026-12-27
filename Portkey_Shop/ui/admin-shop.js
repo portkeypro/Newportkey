@@ -14,7 +14,7 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const act = (type, data) => SX.act(ID, type, data || {});
   let X = null;                         // ข้อมูลจากเซิร์ฟ
-  let sub = "shops", draft = null, reload = false, picker = null, pending = false, newKind = "", newName = "ร้านค้าป้าแมว";
+  let sub = "shops", draft = null, reload = false, pending = false, newKind = "", newName = "ร้านค้าป้าแมว";
   const KINDS = [["", "🛒 ร้านขายของ"], ["clothes", "👗 ร้านชุด"], ["wand", "🪄 ร้านไม้กายสิทธิ์"]];
   // v1.7.0 ร้านของระบบอื่น: สร้าง ย้าย ลบ เปลี่ยนชื่อที่หน้านี้ · ร้านยังเป็นของระบบเดิม คำสั่งและสิทธิ์ตรวจที่ระบบนั้น · ราคาตั้งที่หน้าของระบบนั้น
   SX.shopCenter = true;
@@ -22,8 +22,8 @@
     { ext: "fishing", name: "🎣 ตกปลา", kinds: [["bait", "🪱 ร้านขายเหยื่อ"], ["fish", "🐟 ร้านรับซื้อปลา"], ["both", "🎣 ร้านตกปลา (เหยื่อ + รับซื้อ)"]],
       ok: () => true, list: (d) => (d.shops || []).map((s) => ({ id: s.id, name: s.name, kind: s.type, d: s.d })),
       add: (kind, name) => ["shopAdd", { type: kind, name }], move: (id) => ["shopEdit", { id, moveHere: true }], rename: (id, name) => ["shopEdit", { id, name }], del: (id) => ["shopDel", { id }], go: (id) => ["shopGo", { id }] },
-    { ext: "pets", name: "🐾 สัตว์เลี้ยง", kinds: [["shop", "🏡 ร้านขายสัตว์"], ["buyer", "💰 ร้านรับซื้อสัตว์"]],
-      ok: (d) => !!(d.perms && d.perms.petsFarm), list: (d) => (d.npcs || []).map((n) => ({ id: n.id, name: n.name, kind: n.kind === "buyer" ? "buyer" : "shop", d: n.d })),
+    { ext: "pets", name: "🐾 สัตว์เลี้ยง", kinds: [["both", "🐾 ร้านสัตว์ (ซื้อและขาย)"], ["shop", "🏡 ร้านสัตว์ (ขายอย่างเดียว)"], ["buyer", "💰 ร้านสัตว์ (รับซื้ออย่างเดียว)"]],
+      ok: (d) => !!(d.perms && d.perms.petsFarm), list: (d) => (d.npcs || []).map((n) => ({ id: n.id, name: n.name, kind: n.kind === "buyer" || n.kind === "both" ? n.kind : "shop", d: n.d })),
       add: (kind, name) => ["npcAdd", { kind, name }], move: (id) => ["npcSet", { id, here: true }], rename: (id, name) => ["npcSet", { id, name }], del: (id) => ["npcDel", { id }], go: (id) => ["npcGoto", { id }] },
   ];
   const others = () => { const E = (SX.S && SX.S.exts) || {}, D = (SX.S && SX.S.extData) || {}; return OTHER.filter((o) => E[o.ext] && D[o.ext] && o.ok(D[o.ext])).map((o) => ({ ...o, rows: o.list(D[o.ext]) })); };
@@ -44,17 +44,8 @@
   const inCat = (id, cf) => !cf || (cat()[id] || {}).category === cf;
 
   // ---------------- ตัวช่วย ----------------
-  const CAT_LABEL = { signs: "รูปป้าย", icons: "ไอคอน" };
-  const imgInfo = (p) => ((X && X.images) || []).find((x) => x.path === p);
-  const imgTitle = (p) => { const i = imgInfo(p); return i ? (i.name || i.file) : (p || ""); };
   function thumb(p, fb = "📦", size = 44) {
     return p ? `<img class="pic" src="${esc(U(p))}" data-fb="${esc(fb)}" style="width:${size}px;height:${size}px">` : `<div class="icon" style="font-size:${Math.round(size * .6)}px">${esc(fb)}</div>`;
-  }
-  function pickField(key, c, current, fb, allowNone) {
-    return `<div class="pickbtn"><div class="th">${thumb(current, fb, 40)}</div>
-      <div style="flex:1;min-width:0"><div>${current ? esc(imgTitle(current)) : `<span class="muted">(ไม่มี)</span>`}</div>${current ? `<div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis">${esc(current)}</div>` : ""}</div>
-      <button class="btn alt" data-shop-pick="${key}" data-cat="${c}">เลือกรูป…</button>
-      ${allowNone && current ? `<button class="btn bad" data-shop-clear="${key}">ไม่ใส่</button>` : ""}</div>`;
   }
   // v1.0.1 hide = ไอเท็มที่แถวอื่นในรายการเดียวกันเลือกไปแล้ว (ไม่ซ้ำในร้าน)
   const usedBy = (list, skip) => new Set((list || []).filter((_, j) => j !== skip).map((x) => x.itemId));
@@ -96,41 +87,6 @@
     });
   }
 
-  // ---------------- หน้าต่างเลือกรูป (รูปป้าย / ไอคอน จากคลังรูปของกระเป๋า) ----------------
-  function openPicker(c, current, onPick) { picker = { cat: c, current, q: "", onPick }; drawPicker(); }
-  function drawPicker() {
-    let m = $("pks-picker");
-    if (!picker) { if (m) m.remove(); return; }
-    if (!m) { m = document.createElement("div"); m.id = "pks-picker"; m.className = "pks-modal show"; document.body.appendChild(m); }
-    const q = picker.q.toLowerCase();
-    const list = (X.images || []).filter((x) => x.cat === picker.cat && (!q || x.file.toLowerCase().includes(q) || (x.name || "").toLowerCase().includes(q)));
-    m.innerHTML = `<div class="picker">
-      <header><h1>🖼️ เลือก${CAT_LABEL[picker.cat] || "รูป"}</h1><input id="pks-pick-q" placeholder="🔍 ค้นหาชื่อรูป..." value="${esc(picker.q)}" style="width:200px">
-        <button class="btn alt" data-shop-a="imagesRescan">🔄 โหลดรายการรูปใหม่</button><button class="x" data-shop-pick-close="1">&times;</button></header>
-      <div class="gal">${list.map((x) => `<div class="cell ${x.path === picker.current ? "sel" : ""}" data-shop-path="${esc(x.path)}">
-          ${x.isNew ? `<span class="new">ใหม่</span>` : ""}<div class="tw"><img src="${esc(U(x.path))}" alt=""></div>
-          <div class="fn">${esc(x.file)}</div><div class="nk">${esc(x.name || "")}</div></div>`).join("") || `<div class="muted" style="grid-column:1/-1;padding:20px">ยังไม่มีรูปในโฟลเดอร์นี้ วางรูปแล้วกด "โหลดรายการรูปใหม่"</div>`}</div>
-      <div class="foot"><span class="muted">📁 วางรูปเพิ่มที่ <b>${esc(X.imgFolder)}\\${picker.cat}\\</b> · รูปที่มีป้าย <span class="new" style="position:static">ใหม่</span> ผู้เล่นจะเห็นหลังพิมพ์ ensure Portkey_Bag</span></div>
-    </div>`;
-    const qi = $("pks-pick-q");
-    qi.oninput = () => { picker.q = qi.value; const pos = qi.selectionStart; drawPicker(); const n = $("pks-pick-q"); n.focus(); n.setSelectionRange(pos, pos); };
-    m.onclick = (e) => {
-      if (e.target.closest("[data-shop-pick-close]")) { picker = null; drawPicker(); return; }
-      const a = e.target.closest("[data-shop-a]"); if (a) { act(a.dataset.shopA, {}); return; }
-      const c = e.target.closest("[data-shop-path]");
-      if (!c || !picker) return;
-      const fn = picker.onPick; const v = c.dataset.shopPath; picker = null; drawPicker(); fn(v);
-    };
-  }
-
-  // ---------------- ตัวอย่างป้าย ----------------
-  function signPreviewHtml(sign) {
-    if (typeof PKSign === "undefined") return "";
-    const s = { ...sign, image: U(sign.image), icon: U(sign.icon) };
-    return `<div class="sprev"><span class="lbl">ตัวอย่าง · ยังไม่บันทึก</span><div>${PKSign.html(s, X.settings.key).replace('class="pk-sign"', 'class="pk-sign pk-near"')}</div></div>`;
-  }
-  const refreshSignPreview = () => { const el = $("shop-sign-preview"); if (el && draft) el.innerHTML = signPreviewHtml(draft.sign); };
-
   // =====================================================================
   // หน้า
   // =====================================================================
@@ -155,12 +111,12 @@
   function otherRows() {
     return others().map((o) => o.rows.map((s) => { const at = `data-id="${esc(s.id)}" data-ext="${o.ext}"`;
       return `<tr><td><b>${esc(s.name)}</b><div class="muted">${o.name} · ${farText(s.d)}</div></td><td>${(o.kinds.find(([k]) => k === s.kind) || [0, ""])[1]}</td>
-      <td class="shop-oa"><button class="btn" data-shop-oa="open" ${at} title="ราคา / รายละเอียด">⚙️ ตั้งค่า</button> <button class="btn alt" data-shop-oa="rename" ${at} title="เปลี่ยนชื่อ">✏️</button> <button class="btn alt" data-shop-oa="go" ${at} title="วาร์ปไปที่ร้าน">📍</button> <button class="btn alt" data-shop-oa="move" ${at} title="ย้ายมาตรงที่ฉันยืน">ย้ายมานี่</button> <button class="btn bad" data-shop-oa="del" ${at}>ลบ</button></td></tr>`; }).join("")).join("");
+      <td class="shop-oa"><button class="btn" data-shop-oa="open" ${at} title="ราคา / รายละเอียด">⚙️ ตั้งค่า</button> <button class="btn alt" data-shop-oa="rename" ${at} title="เปลี่ยนชื่อ">✏️</button> <button class="btn alt" data-shop-oa="go" ${at} title="วาร์ปไปหน้าร้าน">ไปที่ร้าน</button> <button class="btn alt" data-shop-oa="move" ${at} title="ย้ายมาตรงที่ฉันยืน">ย้ายมานี่</button> <button class="btn bad" data-shop-oa="del" ${at}>ลบ</button></td></tr>`; }).join("")).join("");
   }
   function shopsPage() {
     if (draft) return shopPanel();
     const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "wand" ? "🪄 ร้านไม้กายสิทธิ์" : s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
-      <td style="text-align:right"><button class="btn" data-shop-edit="${esc(s.id)}">แก้ไข</button></td></tr>`).join("");
+      <td class="shop-oa"><button class="btn" data-shop-edit="${esc(s.id)}">แก้ไข</button> <button class="btn alt" data-shop-goto="${esc(s.id)}" title="วาร์ปไปหน้าร้าน">ไปที่ร้าน</button></td></tr>`).join("");
     return `<div class="box"><h3>ร้านค้าทั้งหมด</h3>
         <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list + otherRows() || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
       ${newShopBox()}`;
@@ -177,7 +133,7 @@
     return `<div class="row chips shop-cats">${chip("", "ทั้งหมด")}${list.map((x) => chip(x.id, `${esc(x.icon || "")} ${esc(x.label)}`)).join("")}</div>`;
   }
   function shopPanel() {
-    const d = draft, g = d.sign, manage = P("shopManage"), dis = manage ? "" : "disabled";
+    const d = draft, manage = P("shopManage"), dis = manage ? "" : "disabled";
     const c = cat();
     const sDup = dupRows(d.stock);
     const lines = d.stock.map((l, i) => `<tr${sDup.has(i) ? ' class="dup"' : ""}><td>${thumb(c[l.itemId]?.image, c[l.itemId]?.icon, 28)}</td><td><select data-shop-sl="${i}:itemId" ${dis}>${itemOptions(l.itemId, usedBy(d.stock, i), catF.stock)}</select>${sDup.has(i) ? `<div class="dupx">⚠ ซ้ำกับแถวบน ลบแถวนี้ได้</div>` : ""}</td>
@@ -195,19 +151,6 @@
       <div class="two"><div class="col"><label>ชื่อร้าน (หน้าต่างร้าน)</label><input id="shop-name" value="${esc(d.name)}" ${dis}></div>
         <div class="col"><label>NPC คนขาย</label>${npcField("shop-npc", d.npc, d.kind || "", !manage, d.npcNow || "")}</div></div>
       <div class="col"><label>ระบบร้าน</label>${kindSel(d.kind || "", 'id="shop-kind" data-shop-kind="1"', dis)}</div>${kindNote(d.kind || "")}</div>
-      <div class="box"><h3>ป้ายเหนือหัว NPC</h3>
-      <label class="perm" style="font-size:13px"><input type="checkbox" data-shop-sg="show" ${g.show !== false ? "checked" : ""} ${dis}> แสดงป้ายเหนือหัว (ปิดแล้วกระดาษ "E ชื่อร้าน" ตอนเดินเข้าใกล้ยังขึ้น)</label>
-      <div class="col"><label>สไตล์ป้าย</label><div class="styles">
-        <button class="st ${g.style === "plain" ? "on" : ""}" data-shop-sgstyle="plain" ${dis}>ป้ายธรรมดา</button>
-        <button class="st ${g.style === "image" ? "on" : ""}" data-shop-sgstyle="image" ${dis}>นำเข้าป้าย (เลือกรูป)</button></div></div>
-      ${g.style === "image" ? `<div class="col"><label>รูปป้าย</label>${pickField("image", "signs", g.image, "🪧", false)}</div>
-        <label class="perm" style="font-size:13px"><input type="checkbox" data-shop-sg="overlay" ${g.overlay ? "checked" : ""} ${dis}> เขียนข้อความทับบนรูปป้าย</label>` : ""}
-      <div class="two"><div class="col"><label>ข้อความบนป้าย</label><input data-shop-sg="text" value="${esc(g.text)}" maxlength="40" ${dis}></div>
-        <div class="col"><label>บรรทัดล่าง (ขึ้นตอนเข้าใกล้)</label><input data-shop-sg="sub" value="${esc(g.sub)}" maxlength="40" ${dis}></div></div>
-      <div class="col"><label>ไอคอน (ไม่ใส่ก็ได้)</label>${pickField("icon", "icons", g.icon, "➕", true)}</div>
-      <div class="two"><div class="col"><label>สีตัวอักษร</label><input type="color" data-shop-sg="color" value="${esc(g.color)}" ${dis}></div>
-        <div class="col"><label>ความสูงเหนือหัว (ซม.)</label><input type="number" data-shop-sg="height" value="${esc(g.height)}" min="0" max="300" ${dis}></div></div>
-      <div id="shop-sign-preview">${signPreviewHtml(g)}</div></div>
       ${d.kind === "clothes" || d.kind === "wand" ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>${catChips("stock")}
       <table><tr><th></th><th>สินค้า</th><th>ราคา</th><th>จำกัด</th><th>เหลือ</th><th></th></tr>${lines || `<tr><td colspan="6" class="muted">ยังไม่มีสินค้า</td></tr>`}</table>
       ${manage ? addBtn("addline", "+ เพิ่มสินค้าเข้าร้าน", d.stock, catF.stock) : ""}
@@ -215,7 +158,7 @@
       <div class="box"><h3>💰 รับซื้อ</h3><div class="muted">ของที่ร้านนี้รับซื้อจากผู้เล่น (ราคาแยกจากราคาขาย) · ผู้เล่นขายได้ที่แท็บ 💰 ขาย ในหน้าร้าน</div>${catChips("buy")}
       <table><tr><th></th><th>ไอเท็ม</th><th>ราคารับซื้อ (ต่อชิ้น)</th><th>จำกัดต่อวันต่อคน (0 = ไม่จำกัด)</th><th></th></tr>${buyLines || `<tr><td colspan="5" class="muted">ร้านนี้ยังไม่รับซื้ออะไร</td></tr>`}</table>
       ${manage ? addBtn("addbuy", "+ เพิ่มของที่รับซื้อ", d.buy, catF.buy) : ""}</div>`}
-      ${manage ? `<div class="row"><button class="btn" data-shop-save="1">บันทึกร้าน</button><button class="btn alt" data-shop-build="move">🎮 ย้ายร้านในเกม</button>
+      ${manage ? `<div class="row"><button class="btn" data-shop-save="1">บันทึกร้าน</button><button class="btn alt" data-shop-goto="${esc(d.id)}">ไปที่ร้าน</button><button class="btn alt" data-shop-build="move">🎮 ย้ายร้านในเกม</button>
       <span style="flex:1"></span><button class="btn bad" data-shop-del="${esc(d.id)}">ลบร้าน</button></div>` : ""}`;
   }
   function stockPage() {
@@ -233,7 +176,6 @@
     return `<div class="box"><h3>⚙️ ตั้งค่าร้าน</h3>
       <div class="two"><div class="col"><label>ปุ่มเปิดร้าน (ยืนใกล้ NPC แล้วกด)</label><input id="shop-set-key" value="${esc(s.key)}" maxlength="10"></div>
         <div class="col"><label>ระยะซื้อของที่ร้าน (เมตร)</label><input id="shop-set-range" type="number" min="1" max="30" step="0.5" value="${esc(s.shopRangeM)}"></div></div>
-      <div class="muted">ระยะมองเห็นป้ายเหนือหัวตั้งที่ Portkey_Props › ⚙️ ตั้งค่า › 👁 ระยะมองเห็นป้าย</div>
       <div class="row"><button class="btn" data-shop-setsave="1">บันทึก</button></div></div>`;
   }
   const SUBS = [
@@ -275,6 +217,7 @@
     if (!Object.keys(d).some((k) => k.startsWith("shop"))) return false;
     if (d.shopSub) { sub = d.shopSub; draft = null; render(); return true; }
     if (d.shopEdit) { const s = X.shops.find((x) => x.id === d.shopEdit); if (s) { draft = clone(s); catF.stock = catF.buy = ""; render(); } return true; }
+    if (d.shopGoto) { act("shopGoto", { id: d.shopGoto }); return true; }
     if (d.shopBack) { draft = null; render(); return true; }
     if (d.shopBuild) {
       const move = d.shopBuild === "move";
@@ -308,29 +251,20 @@
     }
     if (d.shopDelbuy) { draft.buy.splice(Number(d.shopDelbuy), 1); render(); return true; }
     if (d.shopDelline) { draft.stock.splice(Number(d.shopDelline), 1); render(); return true; }
-    if (d.shopSave) { reload = true; act("shopEdit", { id: draft.id, name: val("shop-name"), kind: draft.kind || "", signCfg: draft.sign, npc: npcValue("shop-npc"), stock: draft.stock, buy: draft.buy || [] }); return true; }
+    if (d.shopSave) { reload = true; act("shopEdit", { id: draft.id, name: val("shop-name"), kind: draft.kind || "", npc: npcValue("shop-npc"), stock: draft.stock, buy: draft.buy || [] }); return true; }
     if (d.shopDel) { if (await confirmBox(`ลบร้าน ${draft ? draft.name : ""}? NPC จะหายไปด้วย`)) { act("shopDelete", { id: d.shopDel }); draft = null; } return true; }
-    if (d.shopSgstyle && draft) { draft.sign.style = d.shopSgstyle; render(); return true; }
     if (d.shopRestock) {
       const [sid, itemId] = d.shopRestock.split("|");
       act("shopRestock", { id: sid, itemId, add: Number(val(`shop-rs-${sid}-${itemId}`)) });
       return true;
     }
-    if (d.shopPick && draft) { const k = d.shopPick; openPicker(d.cat, draft.sign[k], (v) => { draft.sign[k] = v; render(); }); return true; }
-    if (d.shopClear && draft) { draft.sign[d.shopClear] = ""; render(); return true; }
     if (d.shopSetsave) { act("settingsSave", { key: val("shop-set-key"), shopRangeM: Number(val("shop-set-range")) }); return true; }
-    if (d.shopA) { act(d.shopA, {}); return true; }
     return true;
   }
   function onInput(e) {
     const el = e.target;
     if (el.id === "shop-new-name") newName = el.value;
     if (!draft) return;
-    if (el.dataset.shopSg) {
-      const k = el.dataset.shopSg;
-      draft.sign[k] = el.type === "checkbox" ? el.checked : (k === "height" ? Number(el.value) : el.value);
-      refreshSignPreview();
-    }
     if (el.id === "shop-name") draft.name = el.value;
     if (el.id === "shop-npc-custom") draft.npc = el.value.trim();
   }
@@ -348,7 +282,6 @@
       draft.buy[Number(i)][k] = k === "itemId" ? el.value : Number(el.value);
       if (k === "itemId") { el.blur(); render(); }
     }
-    if (draft && el.dataset.shopSg === "overlay") { draft.sign.overlay = el.checked; refreshSignPreview(); }
     if (el.dataset.shopNpc) {
       const c = $(el.dataset.shopNpc + "-custom"); if (c) c.style.display = el.value === "__custom" ? "" : "none";
       if (el.id === "shop-npc" && draft && el.value !== "__custom") draft.npc = el.value;
@@ -370,7 +303,6 @@
         if (!s) draft = null; else if (reload) draft = clone(s);
         reload = false;
       }
-      if (picker) drawPicker();
       if (first) return true;
       render();
       return false;
@@ -382,8 +314,4 @@
     if (!img || img.tagName !== "IMG" || !img.classList.contains("pic") || !img.closest(".pks")) return;
     const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
   }, true);
-  // ตัววาดป้าย (ใช้ทำตัวอย่างป้าย)
-  if (typeof PKSign === "undefined") {
-    const sc = document.createElement("script"); sc.src = BASE + "signs-render.js"; sc.onload = () => render(); document.head.appendChild(sc);
-  }
 })();

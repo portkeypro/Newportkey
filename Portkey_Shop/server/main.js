@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -168,7 +168,6 @@ const soldData = store("sold", {});   // ตัวละคร -> { day, n: { "�
 // ---------------------------------------------------------------------
 // ตัวช่วย
 // ---------------------------------------------------------------------
-function hex(color, fallback = "#ffffff") { return /^#[0-9a-fA-F]{6}$/.test(String(color)) ? String(color).toLowerCase() : fallback; }
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 function msg(player, text, ok = true) { send(player, "pkshop:msg", { ok, msg: text }); }
 function alertBox(player, title, text) { send(player, "pkshop:alert", { title, text }); }
@@ -187,8 +186,6 @@ function dist(a, b) {
 const itemOf = (id) => { try { return bag() ? bag().item(id) : null; } catch { return null; } };
 const currency = () => { try { return bag().currency(); } catch { return "ซิกเกิ้ล"; } };
 const acctKey = (player) => { try { return bag().accountKey(player); } catch { return "nick:" + String(player.nickname || "?"); } };
-function images() { try { return (bag() && bag().images()) || []; } catch { return []; } }
-const imageInLib = (rel, cat) => images().some((x) => x.path === rel && (!cat || x.cat === cat));
 const IMG_BASE = `/${BAG}/ui/`;
 const imgUrl = (p) => (!p || /^(https?:|fw:|\/|data:)/.test(p) ? p || "" : IMG_BASE + p);
 function soldBook(player) {
@@ -198,35 +195,6 @@ function soldBook(player) {
   return b;
 }
 const soldToday = (player, shopId, itemId) => soldBook(player).n[`${shopId}:${itemId}`] || 0;
-
-// ---------------------------------------------------------------------
-// ป้ายเหนือหัว NPC (วาดเองฝั่งผู้เล่น จึงใช้ภาษาไทยได้)
-// ---------------------------------------------------------------------
-function signOf(shop) {
-  const g = shop.signCfg || {};
-  return {
-    show: g.show !== false,   // v1.4.1 ปิดป้ายเหนือหัวได้ (กระดาษ "E ชื่อร้าน" ยังขึ้น)
-    style: g.style === "image" ? "image" : "plain", image: imgUrl(g.image || ""), overlay: g.overlay !== false,
-    text: g.text !== undefined ? g.text : shop.name, sub: g.sub !== undefined ? g.sub : (KIND_NAME[kindOf(shop)] ? KIND_NAME[kindOf(shop)] : !(shop.stock || []).length && (shop.buy || []).length ? "รับซื้อของ" : "ซื้อของ"),
-    icon: imgUrl(g.icon || ""), color: hex(g.color, "#f3d98a"), height: Math.max(0, Math.min(300, Number(g.height ?? 40))),
-  };
-}
-// ค่าป้ายแบบดิบ (พาธในคลังรูปของกระเป๋า) ใช้ในหน้าแอดมิน
-function signRaw(shop) { const s = signOf(shop), g = shop.signCfg || {}; return { ...s, image: g.image || "", icon: g.icon || "" }; }
-function cleanSign(p, prev) {
-  const g = { ...(prev || {}) };
-  if (!p || typeof p !== "object") return g;
-  if (p.style !== undefined) g.style = p.style === "image" ? "image" : "plain";
-  if (p.image !== undefined) g.image = p.image && imageInLib(p.image, "signs") ? p.image : "";
-  if (p.overlay !== undefined) g.overlay = !!p.overlay;
-  if (p.show !== undefined) g.show = !!p.show;
-  if (p.text !== undefined) g.text = String(p.text).slice(0, 40);
-  if (p.sub !== undefined) g.sub = String(p.sub).slice(0, 40);
-  if (p.icon !== undefined) g.icon = p.icon && imageInLib(p.icon) ? p.icon : "";
-  if (p.color !== undefined) g.color = hex(p.color, "#f3d98a");
-  if (p.height !== undefined) g.height = Math.max(0, Math.min(300, Math.trunc(Number(p.height) || 0)));
-  return g;
-}
 
 // ---------------------------------------------------------------------
 // NPC คนขาย
@@ -289,21 +257,10 @@ function cleanBuyList(list) {
   return (Array.isArray(list) ? list : []).filter((x) => x && itemOf(x.itemId) && !seen.has(x.itemId) && seen.add(x.itemId))
     .map((x) => ({ itemId: String(x.itemId), price: Math.max(0, Math.min(1e9, Math.trunc(Number(x.price) || 0))), dayLimit: Math.max(0, Math.min(1e6, Math.trunc(Number(x.dayLimit) || 0))) }));
 }
-// ระยะมองเห็นป้าย: ตั้งที่ Portkey_Props › ⚙️ ตั้งค่า › 👁 ระยะมองเห็นป้าย (ไม่มี Portkey_Props = 25 ม.)
-let signLook = { rangeM: 25, fadePct: 72 };
-function readSignLook() {
-  try {
-    const api = Exports.get("Portkey_Props", "api");
-    const l = api && typeof api.labelRanges === "function" ? api.labelRanges() : null;
-    if (l && Number.isFinite(Number(l.shop))) return { rangeM: Number(l.shop), fadePct: Number.isFinite(Number(l.fade)) ? Number(l.fade) : 50 };
-  } catch { /* ไม่มี Portkey_Props */ }
-  return { rangeM: 25, fadePct: 72 };
-}
 function pushMe(player) {
   send(player, "pkshop:me", {
     key: settings.keys.shop, shopRangeCm: settings.shopRangeM * 100,
-    shops: shopsData.list.map((s) => { const g = signOf(s); return { id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, areaId: s.areaId, sign: g.show ? g : null }; }),
-    signRangeCm: Math.round(signLook.rangeM * 100), signFadePct: signLook.fadePct,
+    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, areaId: s.areaId })),
   });
 }
 function broadcast() { for (const p of allOnline()) pushMe(p); }
@@ -457,7 +414,7 @@ onClient("pkshop:buildOp", (player, d) => {
     log("shop", player, null, { move: shop.name });
     text = `ย้ายร้าน ${shop.name} แล้ว`;
   } else {
-    shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.kind === "wand" ? WAND_NPC : b.npc, ...at, stock: [], buy: [], signCfg: cleanSign({ text: b.name }), ...(b.kind ? { kind: b.kind } : {}) };
+    shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.kind === "wand" ? WAND_NPC : b.npc, ...at, stock: [], buy: [], ...(b.kind ? { kind: b.kind } : {}) };
     shopsData.list.push(shop);
     log("shop", player, null, { create: shop.name, npc: shop.npc, ...(shop.kind ? { kind: shop.kind } : {}) });
     text = `สร้างร้าน ${shop.name} แล้ว`;
@@ -483,9 +440,8 @@ function adminState(player) {
   return {
     perms, bagOk: !!B, currency: currency(), catalog, npcList,
     cats: B && typeof B.categories === "function" ? B.categories() : [], // v1.5.0 ปุ่มหมวด
-    images: images().filter((x) => x.cat === "signs" || x.cat === "icons").map((x) => ({ path: x.path, cat: x.cat, file: x.file, name: x.name || "", isNew: !!x.isNew })),
-    imgBase: IMG_BASE, imgFolder: `resources\\${BAG}\\ui\\img`,
-    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, sign: signRaw(s), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
+    imgBase: IMG_BASE,
+    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
     clothesOk: !!clothes(), schoolOk: !!school(),
     settings: { shopRangeM: settings.shopRangeM, key: settings.keys.shop },
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
@@ -506,8 +462,7 @@ const actions = {
     if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
     const shop = findShop(p.id);
     if (!shop) return err("ไม่พบร้าน");
-    const before = { name: shop.name, kind: kindOf(shop), sign: signRaw(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] };
-    if (p.signCfg) shop.signCfg = cleanSign(p.signCfg, shop.signCfg);
+    const before = { name: shop.name, kind: kindOf(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] };
     if (p.kind !== undefined) { const k = cleanKind(p.kind); if (k) shop.kind = k; else delete shop.kind; if (k !== before.kind) for (const [pid, sid] of openShops) if (sid === shop.id) openShops.delete(pid); }
     if (p.name) shop.name = String(p.name).slice(0, 40);
     if (p.npc) shop.npc = String(p.npc).slice(0, 60);
@@ -524,8 +479,19 @@ const actions = {
     if (npcChanged) spawnShop(shop);
     broadcast();
     refreshShopFor(shop.id);
-    log("shop", actor, null, { edit: shop.name, before, after: { name: shop.name, kind: kindOf(shop), sign: signRaw(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] } });
+    log("shop", actor, null, { edit: shop.name, before, after: { name: shop.name, kind: kindOf(shop), npc: shop.npc, stock: shop.stock, buy: shop.buy || [] } });
     return `บันทึกร้าน ${shop.name}`;
+  },
+  /** v1.10.0 วาร์ปไปหน้าร้าน (ยืนห่าง NPC 2 เมตร) */
+  shopGoto(actor, p) {
+    if (!can(actor, "shopManage") && !can(actor, "restock")) return err("คุณไม่มีสิทธิ์");
+    const shop = findShop(p.id);
+    if (!shop) return err("ไม่พบร้าน");
+    const at = posOf(actor);
+    if (at && at.areaId !== (shop.areaId || "Overland")) return err("ร้านอยู่คนละแผนที่ ไปที่แผนที่นั้นก่อน");
+    const yaw = ((shop.yaw || 0) * Math.PI) / 180;
+    try { actor.teleport(shop.x + Math.cos(yaw) * 200, shop.y + Math.sin(yaw) * 200, shop.z, { snapToGround: true }); } catch (e) { return err(`วาร์ปไม่ได้: ${e.message}`); }
+    return `ไปที่ร้าน ${shop.name}`;
   },
   shopRestock(actor, p) {
     if (!can(actor, "restock")) return err("คุณไม่มีสิทธิ์");
@@ -564,11 +530,6 @@ const actions = {
     log("settings", actor, null, { resource: RES, before, after: settings });
     broadcast();
     return "บันทึกตั้งค่าร้านแล้ว";
-  },
-  imagesRescan(actor) {
-    if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
-    try { bag().rescanImages(); } catch { return err("ต้องมี Portkey_Bag 2.1.0"); }
-    return `โหลดรายการรูปแล้ว (${images().length} รูป)`;
   },
 };
 function refreshAdmin() { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
@@ -635,10 +596,8 @@ const shopApi = {
     }
     return at;
   },
-  /** รูปนี้เป็นป้าย/ไอคอนของร้านไหนบ้าง */
-  imageUses(rel) {
-    return shopsData.list.filter((s) => s.signCfg && (s.signCfg.image === rel || s.signCfg.icon === rel)).map((s) => `ป้ายร้าน ${s.name}`);
-  },
+  /** v1.10.0 ป้ายเหนือหัว NPC เลิกใช้แล้ว ไม่มีร้านไหนใช้รูปในคลัง (คงไว้ให้ Portkey_Bag รุ่นเดิมเรียกได้) */
+  imageUses() { return []; },
   /** เอาไอเท็มที่ถูกลบออกจากทุกร้าน (ทั้งขายและรับซื้อ) */
   dropItems(ids) {
     const gone = new Set(ids || []);
@@ -680,8 +639,6 @@ function startUp() {
   for (const s of shopsData.list) if (kindOf(s) === "wand" && s.npc !== WAND_NPC) { s.npc = WAND_NPC; fixed++; }
   if (fixed) save("shops");
   shopsData.list.forEach(spawnShop);
-  signLook = readSignLook();
-  setInterval(() => { const n = readSignLook(); if (n.rangeM !== signLook.rangeM || n.fadePct !== signLook.fadePct) { signLook = n; broadcast(); } }, 5000);
   broadcast();
   console.log(`[${RES}] v${VERSION} ready: ${shopsData.list.length} shops (data: ${DATA_DIR})`);
 }

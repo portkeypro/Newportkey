@@ -19,7 +19,7 @@ function setup(o = {}) {
 }
 
 // ---------------- เชื่อมกับร้านค้า ----------------
-t("Portkey_Shop: clothes shop opens the Clothes shop window (not the normal shop window), sign says ร้านชุด", async () => {
+t("Portkey_Shop: clothes shop opens the Clothes shop window (not the normal shop window)", async () => {
   const { w, p, open } = setup();
   open();
   const ui = last(p, "pkclo:ui");
@@ -28,7 +28,7 @@ t("Portkey_Shop: clothes shop opens the Clothes shop window (not the normal shop
   eq(ui.items.map((x) => x.id), ["Outfit_014_Common"], "Slytherin-only cape hidden for a Gryffindor");
   eq(last(p, "pkshop:ui"), undefined, "normal shop window not opened");
   w.shop.client["pkshop:hello"](p);
-  eq(last(p, "pkshop:me").shops[0].sign.sub, "ร้านชุด");
+  eq(last(p, "pkshop:me").shops[0].name, "ร้านชุดมาดาม");
   eq(w.S().shops()[0].kind, "clothes");
 });
 t("Portkey_Shop: normal shop still opens the normal window", async () => {

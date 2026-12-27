@@ -41,7 +41,7 @@ const STATE = {
   // ---------- 🏪 ร้านค้า ----------
   await go("shop"); await shot("shop");
   ok("shop lists every system's shops", /ร้านป้าแมว/.test(await text()) && /ร้านเหยื่อ <b>ลุง<\/b>/.test(await text()) && /รับซื้อสัตว์/.test(await text()));
-  ok("kinds of every system in one dropdown", (await page.$$eval("#shop-new-kind option", (o) => o.map((x) => x.value))).join() === ",clothes,wand,fishing:bait,fishing:fish,fishing:both,pets:shop,pets:buyer");
+  ok("kinds of every system in one dropdown", (await page.$$eval("#shop-new-kind option", (o) => o.map((x) => x.value))).join() === ",clothes,wand,fishing:bait,fishing:fish,fishing:both,pets:both,pets:shop,pets:buyer");
   await page.selectOption("#shop-new-kind", "pets:shop"); await page.fill("#shop-new-name", "ฟาร์มลูน่า"); await page.click("[data-shop-onew]");
   ok("create pets shop with its name", JSON.stringify(await last()) === JSON.stringify(["pets", "npcAdd", { kind: "shop", name: "ฟาร์มลูน่า" }]), JSON.stringify(await last()));
   await page.selectOption("#shop-new-kind", "fishing:fish"); await page.click("[data-shop-onew]");

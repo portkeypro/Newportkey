@@ -763,6 +763,25 @@ test("v1.14.0 ร้าน: ซื้อน้ำผึ้ง 1000 · แลก 
   I.pet_adult_unicorn = 1; act("b1", { type: "sell", sp: "Unicorn", qty: 1 }); act("b1", { type: "sellAll" }); assert.strictEqual(I.pet_adult_unicorn, 1, "ขายตัวโตไม่ได้");
   I.pet_drop_phoenix_rare = 5; act("b1", { type: "honeyTrade" }); assert.strictEqual(I.pet_honey, 2, "แลกได้เฉพาะที่ร้านขาย");
 });
+test("v1.16.0 หน้าร้านค้ารวม: NPC ซื้อและขายในตัวเดียว · ข้อมูลแบบ Portkey_Shop · ซื้อด้วยรหัสไอเท็ม แลกหลายขวด ขายทั้งหมด · แอดมินเปลี่ยนแบบได้", () => {
+  const npc = (id, kind) => ({ id, kind, name: "ร้าน" + id, look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] });
+  const w = makeWorld({ host: true, perms: ADMIN, farm: { npcs: [npc("a1", "both"), npc("s1", "shop"), npc("b1", "buyer")] } }), p = w.player(1), I = w.bagApi.items; w.bagApi.money = () => 99999;
+  const win = (id) => { w.clientHandlers["pets:npc"](p, JSON.stringify({ id })); return p.events.filter(([e]) => e === "pets:shop").pop()[1].win; };
+  const act = (id, d) => { w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id, ...d })); return p.events.filter(([e]) => e === "pets:shopMsg").pop()[1]; };
+  let v = win("a1");
+  assert.deepStrictEqual(v.stock.map((x) => x.itemId), ["pet_egg", "pet_food", "pet_medicine", "pet_honey", "honeyTrade"]);
+  assert.ok(v.buy.length > 0 && v.sellAll && v.stock[4].cur === "ของหายาก" && v.stock[4].price === 3);
+  assert.ok(!win("s1").sellAll && !win("s1").buy.length); assert.ok(!win("b1").stock.length && win("b1").sellAll);
+  assert.notStrictEqual(act("a1", { type: "buy", item: "pet_food", qty: 4 }).ok, false); assert.strictEqual(I.pet_food, 4);
+  assert.strictEqual(act("a1", { type: "buy", item: "pet_drop_phoenix_rare", qty: 1 }).ok, false, "ของที่ร้านไม่ขาย");
+  I.pet_drop_phoenix_rare = 7; assert.strictEqual(win("a1").stock[4].curHave, 7);
+  act("a1", { type: "buy", item: "honeyTrade", qty: 3 }); assert.strictEqual(I.pet_drop_phoenix_rare, 7, "ไม่พอ 9 ชิ้น = ไม่หัก");
+  act("a1", { type: "buy", item: "honeyTrade", qty: 2 }); assert.deepStrictEqual([I.pet_drop_phoenix_rare, I.pet_honey], [1, 2]);
+  I.pet_drop_puffskein = 120; act("a1", { type: "sellDrop", item: "pet_drop_puffskein", qty: 80 }); assert.strictEqual(I.pet_drop_puffskein, 40);
+  act("s1", { type: "sellAll" }); assert.strictEqual(I.pet_drop_puffskein, 40, "ร้านขายอย่างเดียวไม่รับซื้อ");
+  act("a1", { type: "sellAll" }); assert.ok(!I.pet_drop_puffskein && !I.pet_drop_phoenix_rare);
+  w.admin(p, "npcSet", { id: "s1", kind: "both" }); assert.ok(win("s1").sellAll); w.admin(p, "npcSet", { id: "s1", kind: "zzz" }); assert.ok(win("s1").sellAll && win("s1").stock.length);
+});
 test("v1.14.0 ของต่อวัน: 5 ชิ้นต่อตัวละคร รวมทุกตัว · เริ่มใหม่เที่ยงคืนเวลาไทย · โบนัสดาว +5/+1 +10/+3", () => {
   const w = makeWorld({ random: () => 0.99, farm: { comp: { dropMin: 1, bookFeed: 0, gFeed: 0 } }, raise: raiseOf({ comp: { acc1: petOf() }, box: { acc1: [petOf({ id: "b1", name: "สอง" })] } }) }), p = w.player(1); out(w, p); w.tick();
   const min = (n) => { for (let i = 0; i < n * 6; i++) w.tickFast(10000); };

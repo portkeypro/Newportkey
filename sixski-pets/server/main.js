@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -34,7 +34,7 @@ const IMG_DIR = path.join(findResDir(), "ui", "img");
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^﻿/, "")); } catch { return fallback; } }
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { farm: path.join(DATA_DIR, "farm.json"), raise: path.join(DATA_DIR, "raise.json"), settings: path.join(DATA_DIR, "settings.json") };
-const DEFAULT_SETTINGS = { cardKey: "z", npcRangeM: 3, maxWild: 30, wildRadiusM: 8, labelOn: true, labelRangeM: 30, labelHeightCm: 0, bookKey: "" };  // cardKey = ปุ่มเปิดสมุด (Z) · bookKey = ปุ่มสำรอง ("" = ไม่มี)
+const DEFAULT_SETTINGS = { cardKey: "z", npcRangeM: 3, maxWild: 30, wildRadiusM: 8, bookKey: "" };  // cardKey = ปุ่มเปิดสมุด (Z) · bookKey = ปุ่มสำรอง ("" = ไม่มี)
 const settings = { ...DEFAULT_SETTINGS, ...readJson(FILES.settings, {}) };
 // v1.2.1: ปุ่มการ์ดสัตว์ค่าเริ่ม P → Z (ถ้าเคยตั้งเป็นปุ่มอื่นเอง คงไว้)
 if (!settings.keyZ) { if (String(settings.cardKey).toLowerCase() === "p") settings.cardKey = "z"; settings.keyZ = true; try { writeJson(FILES.settings, settings); } catch { /* ไม่เป็นไร */ } }
@@ -327,36 +327,49 @@ function spawnNpc(n) {
 }
 const npcsForClient = () => farm.npcs.map((n) => ({ id: n.id, kind: n.kind, name: n.name, x: n.x, y: n.y, z: n.z, areaId: n.areaId }));
 // v1.3.2 ระยะมองเห็นป้าย: ตั้งที่ Portkey_Props › ⚙️ ตั้งค่า › 👁 ระยะมองเห็นป้าย (ไม่มี Portkey_Props = ค่าของหน้านี้)
-let propsLook = null;
-function readPropsLook() {
-  try { const api = Exports.get("Portkey_Props", "api"); const l = api && typeof api.labelRanges === "function" ? api.labelRanges() : null; return l && typeof l === "object" ? l : null; } catch { return null; }
-}
-function lookNow() {
-  const l = propsLook;
-  return {
-    npcM: l && Number.isFinite(Number(l.npc)) && l.npc !== null ? Number(l.npc) : num(settings.labelRangeM, 1, 200, 30),
-    fade: l && Number.isFinite(Number(l.fade)) ? Number(l.fade) : 72,
-    props: !!l,
-  };
-}
-setInterval(() => { const n = readPropsLook(); if (JSON.stringify(n) !== JSON.stringify(propsLook)) { propsLook = n; pushNpcs(); } }, 5000);
-const pushNpcs = (p) => { const L = lookNow(); const d = { list: npcsForClient(), rangeM: settings.npcRangeM, label: { on: settings.labelOn !== false, rangeM: L.npcM, fade: L.fade, heightCm: num(settings.labelHeightCm, -100, 300, 0) } }; if (p) send(p, "pets:npcs", d); else for (const pl of all()) send(pl, "pets:npcs", d); };
+const pushNpcs = (p) => { const d = { list: npcsForClient(), rangeM: settings.npcRangeM }; if (p) send(p, "pets:npcs", d); else for (const pl of all()) send(pl, "pets:npcs", d); };
 const RARE_ITEMS = () => speciesList().filter((s) => variantsOf(s.sp).includes(2)).sort((a, b) => dropPriceOf(a.sp, 2) - dropPriceOf(b.sp, 2)).map((s) => itemDrop(s.sp, 2));  // 💎 ของหายาก เรียงจากถูกสุด
+// v1.16.0 NPC ตัวเดียวซื้อและขายได้: kind = "both" | "shop" (ขายอย่างเดียว) | "buyer" (รับซื้ออย่างเดียว) · NPC เดิมเป็นแบบเดิม
+const KIND_TH = { both: "ซื้อและขาย", shop: "ขายอย่างเดียว", buyer: "รับซื้ออย่างเดียว" };
+const cleanKind = (k) => (KIND_TH[k] ? k : "both");
+const sellsTo = (n) => n.kind === "shop" || n.kind === "both", buysFrom = (n) => n.kind === "buyer" || n.kind === "both";
+const SHOP_WHAT = () => ({ [ITEM_EGG]: "egg", [ITEM_FOOD]: "food", [ITEM_MED]: "med", [ITEM_HONEY]: "honey" });
 function shopData(p, n) {
   const B = bag(), cur = B ? B.currency() : "ซิกเกิ้ล", have = (it) => (B ? B.count(p, it) : 0);
   const base = { id: n.id, kind: n.kind, name: n.name, money: B ? B.money(p) : 0, currency: cur, bagOk: !!B, pos: raise.shopPos[accOf(p)] || null };
-  if (n.kind === "buyer") {
+  let drops = null;
+  if (buysFrom(n)) {
     // ของธรรมดาโชว์ทุกชนิดที่ NPC นี้รับซื้อ · ของดี / ของหายาก โชว์เฉพาะที่มีในกระเป๋า
-    const drops = speciesList().filter((s) => DROPS[s.sp] && (!n.buys || !n.buys.length || n.buys.includes(s.sp)))
+    drops = speciesList().filter((s) => DROPS[s.sp] && (!n.buys || !n.buys.length || n.buys.includes(s.sp)))
       .flatMap((s) => variantsOf(s.sp).map((v) => ({ sp: s.sp, item: itemDrop(s.sp, v), v, th: dropName(s.sp, v), em: v === 2 ? "💎" : "🎁", img: dropImg(s.sp, v), price: dropPriceOf(s.sp, v), have: have(itemDrop(s.sp, v)) })))
       .filter((x) => x.v === 0 || x.have > 0);
-    return { ...base, drops };
+    if (!sellsTo(n)) { const d = { ...base, drops }; return { ...d, win: shopWin(p, n, d) }; }
   }
   const C = farm.comp;
-  return { ...base,
+  const d = { ...base, ...(drops ? { drops } : {}),
     egg: C.eggOn ? { price: C.eggPrice, img: EGG_IMG(), have: have(ITEM_EGG) } : null,
     food: { price: farm.foodPrice, img: FOOD_IMG(), have: have(ITEM_FOOD) }, med: { price: C.medPrice, img: "", have: have(ITEM_MED) },
     honey: { price: C.honeyPrice, img: HONEY_IMG(), have: have(ITEM_HONEY), days: honeyDays(), cool: honeyCool(), need: honeyTrade(), rare: RARE_ITEMS().reduce((t, it) => t + have(it), 0) } };
+  return { ...d, win: shopWin(p, n, d) };
+}
+// v1.16.0 ข้อมูลแบบเดียวกับหน้าร้านค้าของ Portkey_Shop (แท็บซื้อ/ขาย · ขายทั้งหมด · แลกน้ำผึ้งด้วยของหายาก)
+const TRADE_ID = "honeyTrade";
+function shopWin(p, n, d) {
+  const B = bag(); if (!B) return null;
+  let w = null; try { w = B.weight ? B.weight(p) : null; } catch { w = null; }
+  const itm = (id) => { try { return (B.item && B.item(id)) || {}; } catch { return {}; } };
+  const card = (id, label, icon, img, desc, price, owned) => { const i = itm(id); return { itemId: id, label: i.label || label, icon, image: img || "", desc, price, owned, maxStack: i.maxStack || 50, weight: i.weight || 0 }; };
+  const stock = [], buy = [];
+  if (sellsTo(n)) {
+    const add = (o, id, label, icon, desc) => { if (o) stock.push({ ...card(id, label, icon, o.img, desc, o.price, o.have), limited: false, qty: 0, maxQty: 50 }); };
+    add(d.egg, ITEM_EGG, "ไข่สัตว์วิเศษ", "🥚", "ฟักในสมุด (พิมพ์ /petbook) สุ่มชนิดและดาว ★ ถึง ★★★");
+    add(d.food, ITEM_FOOD, "อาหารสัตว์", "🥕", "ให้ในสมุด หิวหมด = ตาย แม้ออกเกม อย่าลืมให้อาหารทุกวัน");
+    add(d.med, ITEM_MED, "ยารักษาสัตว์", "💊", "ให้ตอนสัตว์ป่วย");
+    add(d.honey, ITEM_HONEY, "น้ำผึ้งฟีนิกซ์", "🍯", `ไม่หิวไม่ตาย ${d.honey.days} วัน ตัวเดิมกินได้ทุก ${d.honey.cool} วัน`);
+    if (d.honey.need > 0) stock.push({ ...card(ITEM_HONEY, "น้ำผึ้งฟีนิกซ์", "🍯", d.honey.img, "ใช้ของหายากที่สัตว์หามา ชนิดไหนก็ได้ ระบบใช้ชิ้นราคาถูกก่อน", d.honey.need, d.honey.have), itemId: TRADE_ID, label: "แลกน้ำผึ้งฟีนิกซ์", limited: false, qty: 0, cur: "ของหายาก", curHave: d.honey.rare, maxQty: 20 });
+  }
+  for (const x of d.drops || []) buy.push({ ...card(x.item, x.th, x.em, x.img, "ของที่สัตว์หามา", x.price, x.have), label: x.th, dayLimit: 0, left: null });
+  return { id: n.id, name: n.name, currency: d.currency, money: d.money, weight: (w && w.weight) || 0, maxWeight: (w && w.max) || 0, stock, buy, ...(buysFrom(n) ? { sellAll: true, sellEmpty: "NPC นี้ยังไม่รับซื้อของชนิดใด" } : {}) };
 }
 function nearNpc(p, id) {
   const n = farm.npcs.find((x) => x.id === id); if (!n) return null;
@@ -382,7 +395,9 @@ Events.onClient("pets:shopAct", (p, d) => {
   if (!n || !B) return send(p, "pets:shopMsg", { msg: "อยู่ไกล NPC เกินไป", ok: false });
   const reply = (msg, ok = true) => { send(p, "pets:shopMsg", { msg, ok }); send(p, "pets:shop", shopData(p, n)); };
   const qty = int(d.qty, 1, 50, 1);
-  if (d.type === "buy" && n.kind === "shop") {
+  if (d.type === "buy" && d.item === TRADE_ID) d.type = TRADE_ID;
+  else if (d.type === "buy" && d.item) d.what = SHOP_WHAT()[d.item] || "";
+  if (d.type === "buy" && sellsTo(n)) {
     let item = "", price = 0, label = "";
     if (d.what === "food") { item = ITEM_FOOD; price = farm.foodPrice; label = "อาหารสัตว์"; }
     else if (d.what === "egg") { if (!farm.comp.eggOn) return reply("ไม่มีขายแล้ว", false); item = ITEM_EGG; price = farm.comp.eggPrice; label = "ไข่สัตว์วิเศษ"; }  // v1.9.0
@@ -397,27 +412,27 @@ Events.onClient("pets:shopAct", (p, d) => {
     log("pets", p, null, { buy: item, qty, total });
     return reply(`ซื้อ ${label} x${qty} แล้ว (−${total} ${B.currency()}) · อยู่ในกระเป๋า F5`);
   }
-  if (d.type === "honeyTrade" && n.kind === "shop") {  // v1.14.0 แลก 💎 ของหายาก (ชนิดไหนก็ได้ · ใช้ชิ้นถูกสุดก่อน) เป็นน้ำผึ้ง 1 ขวด
-    const need = honeyTrade(); if (need <= 0) return reply("ปิดแลกอยู่", false);
+  if (d.type === TRADE_ID && sellsTo(n)) {  // v1.14.0 แลก 💎 ของหายาก (ชนิดไหนก็ได้ · ใช้ชิ้นถูกสุดก่อน) เป็นน้ำผึ้ง 1 ขวด
+    const each = honeyTrade(), cups = int(d.qty, 1, 20, 1), need = each * cups; if (each <= 0) return reply("ปิดแลกอยู่", false);
     const have = RARE_ITEMS().map((it) => [it, B.count(p, it)]).filter(([, k]) => k > 0), sum = have.reduce((t, [, k]) => t + k, 0);
     if (sum < need) return reply(`ต้องใช้ 💎 ของหายาก ${need} ชิ้น · มี ${sum} ชิ้น`, false);
-    if (B.canAdd) { const ca = B.canAdd(p, ITEM_HONEY, 1); if (ca && !ca.ok) return reply(`แลกไม่ได้: ${ca.msg || "กระเป๋าเต็ม"}`, false); }
+    if (B.canAdd) { const ca = B.canAdd(p, ITEM_HONEY, cups); if (ca && !ca.ok) return reply(`แลกไม่ได้: ${ca.msg || "กระเป๋าเต็ม"}`, false); }
     const took = []; let left = need;
     const back = () => { for (const [it, k] of took) B.give(p, it, k); };
     for (const [it, k] of have) { const x = Math.min(k, left); if (x > 0 && B.take(p, it, x)) { took.push([it, x]); left -= x; } if (!left) break; }
     if (left > 0) { back(); return reply("แลกไม่ได้: หยิบของจากกระเป๋าไม่ครบ", false); }
-    const g = B.give(p, ITEM_HONEY, 1);
+    const g = B.give(p, ITEM_HONEY, cups);
     if (!g || !g.ok) { back(); return reply(`แลกไม่ได้: ${(g && g.msg) || "กระเป๋าเต็ม"}`, false); }
     log("pets", p, null, { honeyTrade: Object.fromEntries(took) });
-    return reply(`แลก 💎 ของหายาก ${need} ชิ้น ได้ 🍯 น้ำผึ้งฟีนิกซ์ 1 ขวด`);
+    return reply(`แลก 💎 ของหายาก ${need} ชิ้น ได้ 🍯 น้ำผึ้งฟีนิกซ์ ${cups} ขวด`);
   }
-  if ((d.type === "sellDrop" || d.type === "sellAll") && n.kind === "buyer") {  // v1.14.0 รับซื้อเฉพาะของที่สัตว์หามา
+  if ((d.type === "sellDrop" || d.type === "sellAll") && buysFrom(n)) {  // v1.14.0 รับซื้อเฉพาะของที่สัตว์หามา
     const all1 = d.type === "sellAll", di = all1 ? null : dropFromItem(d.item);  // ขายตามไอเท็ม (ระดับ)
     const list = all1 ? speciesList().flatMap((s) => variantsOf(s.sp).map((v) => ({ sp: s.sp, v }))) : di ? [di] : [];
     let got = 0, cnt = 0;
     for (const { sp, v } of list) {
       if (n.buys && n.buys.length && !n.buys.includes(sp)) continue;
-      const item = itemDrop(sp, v), have = B.count(p, item), k = all1 ? have : Math.min(have, qty);
+      const item = itemDrop(sp, v), have = B.count(p, item), k = all1 ? have : Math.min(have, int(d.qty, 1, 9999, 1));
       if (k > 0 && B.take(p, item, k)) { const price = dropPriceOf(sp, v) * k; B.addMoney(p, price, `${RES}:sell`); got += price; cnt += k; }
     }
     if (!cnt) return reply(all1 ? "ไม่มีของที่ NPC นี้รับซื้อ" : "ไม่มีของชิ้นนี้ในกระเป๋า", false);
@@ -1121,7 +1136,7 @@ function pageState(p) {
     species: speciesList().map(({ colors, ...s }) => ({ ...s, dropPrice: cfgOf(s.sp).dropPrice, dropName: DROPS[s.sp] ? DROPS[s.sp][0] : "", dropGood: dropPriceOf(s.sp, 1), dropRare: dropPriceOf(s.sp, 2) })), foodPrice: farm.foodPrice,
     drop: { good: farm.drop.good, rare: farm.drop.rare },
     wild: [...wild.entries()].map(([id, w]) => ({ id, th: w.th, em: w.em, img: w.img || "", by: w.by, d: dist(w) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9)),
-    settings, look: lookNow(),
+    settings,
     comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), gait: gaitOf(sp), gaitTh: GAIT_TH[gaitOf(sp)], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), starOdds: starOdds(), starGood: star3("starGood", [0, 5, 10]), starRare: star3("starRare", [0, 1, 3]),
       list: all().map((pl) => { const acc = accOf(pl), live = compOf(pl), L = petsOf(acc), old = oldList(acc).reduce((t, x) => t + x.n, 0); if (!L.length && !old) return null;
         return { sid: String(sidOf(pl)), player: nameOf(pl), old, today: dayRec(acc).n, pets: L.map((c) => { const s = spInfo(c.sp) || { th: c.sp, em: "🐾" }; return { id: c.id, name: c.name, th: s.th, img: s.img, em: s.em, star: starOf(c), feed: Math.round(gaugesOf(c).feed), guard: guarded(c), happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: c === live && (compBeasts.has(pl.id) || compPerch.has(pl.id)) }; }) }; }).filter(Boolean),
@@ -1134,17 +1149,18 @@ const ADMIN_ACTS = {
   npcAdd(a, d) {
     if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
     const at = posOf(a); if (!at) return err("อ่านตำแหน่งไม่ได้");
-    const kind = d.kind === "buyer" ? "buyer" : "shop";
+    const kind = cleanKind(d.kind);
     const n = { id: newId(), kind, name: clip(d.name, 30) || (kind === "buyer" ? "รับซื้อของจากสัตว์" : "ร้านสัตว์วิเศษ"), look: kind === "buyer" ? "T3TownspersonFemale2" : "T3TownspersonMale3", x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round((at.yaw + 180) % 360), areaId: at.areaId, buys: [] };
     farm.npcs.push(n); save("farm"); spawnNpc(n); pushNpcs();
     log("pets", a, null, { npcAdd: kind });
-    return `วาง NPC ${kind === "buyer" ? "💰 รับซื้อ" : "🏡 ร้านขาย"} แล้ว · เดินออกมาให้พ้นตัว NPC`;
+    return `วาง NPC ร้านสัตว์ (${KIND_TH[kind]}) แล้ว · เดินออกมาให้พ้นตัว NPC`;
   },
   npcSet(a, d) {
     if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
     const n = farm.npcs.find((x) => x.id === d.id); if (!n) return err("ไม่พบ NPC");
     if (d.name !== undefined) n.name = clip(d.name, 30) || n.name;
     if (d.look !== undefined && NPC_CANDIDATES.some(([id]) => id === d.look)) n.look = d.look;
+    if (d.kind !== undefined && KIND_TH[d.kind]) n.kind = d.kind;
     if (Array.isArray(d.buys)) n.buys = d.buys.map(String).filter((s) => spInfo(s));
     if (d.here) { const at = posOf(a); if (at) Object.assign(n, { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round((at.yaw + 180) % 360), areaId: at.areaId }); }
     save("farm"); spawnNpc(n); pushNpcs();
@@ -1159,7 +1175,9 @@ const ADMIN_ACTS = {
     return "ลบ NPC แล้ว";
   },
   npcGoto(a, d) {
+    if (!can(a, "petsFarm")) return err("คุณไม่มีสิทธิ์");
     const n = farm.npcs.find((x) => x.id === d.id); if (!n) return err("ไม่พบ NPC");
+    const at = posOf(a); if (at && at.areaId && n.areaId && at.areaId !== n.areaId) return err("ร้านอยู่คนละแผนที่ ไปที่แผนที่นั้นก่อน");
     const r = ((n.yaw || 0) * Math.PI) / 180;
     try { a.teleport(n.x + Math.cos(r) * 200, n.y + Math.sin(r) * 200, n.z, { snapToGround: true }); } catch (e) { return err(e.message); }
     return null;
@@ -1208,9 +1226,6 @@ const ADMIN_ACTS = {
     if (!can(a, "petsSettings")) return err("คุณไม่มีสิทธิ์");
     if (d.maxWild !== undefined) settings.maxWild = int(d.maxWild, 0, 500, 30);
     if (d.npcRangeM !== undefined) { settings.npcRangeM = num(d.npcRangeM, 1, 20, 3); pushNpcs(); }
-    if (d.labelOn !== undefined) { settings.labelOn = !!d.labelOn; pushNpcs(); }
-    if (d.labelRangeM !== undefined) { settings.labelRangeM = num(d.labelRangeM, 1, 200, 30); pushNpcs(); }
-    if (d.labelHeightCm !== undefined) { settings.labelHeightCm = num(d.labelHeightCm, -100, 300, 0); pushNpcs(); }
     if (d.cardKey !== undefined && /^(?:[a-z0-9]|f(?:[1-9]|1[0-2])|insert|end|pageup|pagedown)$/.test(String(d.cardKey))) { settings.cardKey = String(d.cardKey); for (const pl of all()) send(pl, "pets:config", { cardKey: settings.cardKey, bookKey: settings.bookKey || "" }); }
     if (d.bookKey !== undefined) {  // v1.9.0 "" = ไม่มีปุ่ม
       const k = String(d.bookKey).toLowerCase().trim();

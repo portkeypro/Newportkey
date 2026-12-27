@@ -42,6 +42,8 @@ main { flex: 1; min-height: 0; padding: 16px 16px 10px; scrollbar-color: var(--g
 #bar .btn.alt { padding: 6px 12px; }
 #bar input { width: 58px; padding: 6px 4px; text-align: center; font-size: 15px; background: #fffefa; border: 1px solid #cfc3ac; border-radius: 8px; color: var(--ink); }
 #bar .go { min-width: 190px; padding: 10px 16px; font-size: 16px; }
+#bar .btn.all { padding: 10px 14px; }
+#bar:has(.all) .go { min-width: 150px; }
 #bar .go:disabled { opacity: 1; background: #6e574c; border-color: #6e574c; color: #e6d9c6; }
 .hint { padding: 6px 20px 4px; font-size: 14px; color: var(--muted); }
 .modal .box { background: var(--brown); border-color: var(--gold); border-radius: 14px; }
@@ -64,6 +66,7 @@ main { flex: 1; min-height: 0; padding: 16px 16px 10px; scrollbar-color: var(--g
 .dark .tabs button { color: #d8cab4; border-color: #37351d; }
 .dark .tabs button.on,.dark .btn:not(.alt) { background: linear-gradient(135deg,#dcb87c,#c79c5b 60%,#b2874a); color: #1a190e; border-color: #b2874a; }
 .dark .btn.alt { background: #2a2918; border-color: #37351d; }
+.dark .btn.alt:hover:not(:disabled) { background: #3a3821; }
 .dark #bar { background: #0d0d08; border: 1px solid #37351d; }
 .dark #bar .inf { color: #cdbfa9; }
 .dark #bar input { background: #0d0d08; border-color: #5b5941; color: #f0e6d4; }

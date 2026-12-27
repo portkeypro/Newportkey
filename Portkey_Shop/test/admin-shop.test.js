@@ -46,29 +46,26 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   // แก้ร้าน: รับซื้อ + จำกัดต่อวัน + ตัวอย่างป้าย
   await page.click('[data-shop-edit="s1"]');
   ok("editor: buy box with day limit", (await page.inputValue('[data-shop-bl="0:dayLimit"]')) === "2" && (await page.inputValue('[data-shop-bl="0:price"]')) === "5");
-  await page.waitForFunction(() => document.querySelector("#shop-sign-preview .pk-sign"), null, { timeout: 3000 }).catch(() => {});
-  ok("editor: sign preview drawn", !!(await page.$("#shop-sign-preview .pk-sign")) && (await page.textContent("#shop-sign-preview")).includes("ร้านรับซื้อ"));
+  ok("v1.10.0 no overhead sign settings", !(await page.textContent("#content")).includes("ป้าย") && !(await page.$("[data-shop-sg]")));
   await page.click('[data-shop-addbuy="1"]');
   ok("add buy line picks an item not yet bought (silk)", (await page.inputValue('[data-shop-bl="1:itemId"]')) === "silk");
   await page.fill('[data-shop-bl="1:price"]', "8"); await page.dispatchEvent('[data-shop-bl="1:price"]', "change");
   await page.fill('[data-shop-bl="1:dayLimit"]', "4"); await page.dispatchEvent('[data-shop-bl="1:dayLimit"]', "change");
-  await page.fill("[data-shop-sg=text]", "ร้านป้าแมว");
-  ok("sign preview follows typing", (await page.textContent("#shop-sign-preview")).includes("ร้านป้าแมว"));
   await page.click('[data-shop-save="1"]');
   const save = (await page.evaluate(() => window.acts)).find((a) => a[1] === "shopEdit");
-  ok("save sends buy list + sign to Portkey_Shop", save && save[0] === "shop" && JSON.stringify(save[2].buy) === JSON.stringify([{ itemId: "fang", price: 5, dayLimit: 2 }, { itemId: "silk", price: 8, dayLimit: 4 }]) && save[2].signCfg.text === "ร้านป้าแมว", JSON.stringify(save));
+  ok("save sends buy list to Portkey_Shop", save && save[0] === "shop" && JSON.stringify(save[2].buy) === JSON.stringify([{ itemId: "fang", price: 5, dayLimit: 2 }, { itemId: "silk", price: 8, dayLimit: 4 }]) && save[2].signCfg === undefined, JSON.stringify(save));
   // ส่งให้เซิร์ฟจริง แล้วโหลดข้อมูลใหม่
   ok("server accepts it", PAGE.act(admin, "shopEdit", save[2]) === "บันทึกร้าน ร้านรับซื้อ");
   await load(state());
   ok("after save the editor shows saved data", (await page.inputValue('[data-shop-bl="1:dayLimit"]')) === "4");
   if (process.argv[2]) await page.screenshot({ path: process.argv[2], fullPage: true });
 
-  // เลือกรูปป้าย: หน้าต่างเลือกรูปขึ้นทับเมนู
-  await page.click('[data-shop-sgstyle="image"]');
-  await page.click('[data-shop-pick="image"]');
-  ok("picture picker opens on top", await page.$eval("#pks-picker", (e) => getComputedStyle(e).position === "fixed" && getComputedStyle(e).display === "flex"));
-  await page.click("[data-shop-pick-close]");
-  ok("picker closes", !(await page.$("#pks-picker")));
+  // v1.10.0 ไปที่ร้าน
+  await page.click('[data-shop-back="1"]');
+  await page.click('[data-shop-goto="s1"]');
+  const gt = (await page.evaluate(() => window.acts)).find((a) => a[1] === "shopGoto");
+  ok("v1.10.0 ไปที่ร้าน sends shopGoto", gt && gt[2].id === "s1" && (await page.textContent('[data-shop-goto="s1"]')) === "ไปที่ร้าน", JSON.stringify(gt));
+  await page.click('[data-shop-edit="s1"]');
 
   // สร้างร้านในเกม
   await page.click('[data-shop-back="1"]');
@@ -88,13 +85,10 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.click('[data-shop-edit="s1"]');
   await page.selectOption("#shop-kind", "wand");
   ok("v1.3.0 wand shop hides stock + buy boxes", !(await page.textContent("#content")).includes("สินค้าในร้าน"));
-  ok("v1.4.1 sign show switch is there", !!(await page.$('[data-shop-sg="show"]')) && (await page.isChecked('[data-shop-sg="show"]')));
-  await page.click('[data-shop-sg="show"]');
   ok("v1.4.0 wand shop NPC fixed to Ollivander (no dropdown)", !(await page.$("#shop-npc")) && (await page.textContent("#content")).includes("Gerbold Ollivander (ร้านไม้กายสิทธิ์ใช้ตัวนี้เสมอ)"));
   await page.click('[data-shop-save="1"]');
   const sv = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopEdit").pop();
   ok("v1.3.0 save sends kind wand", sv && sv[2].kind === "wand", JSON.stringify(sv && sv[2].kind));
-  ok("v1.4.1 unticked sign switch is saved as show=false", sv && sv[2].signCfg && sv[2].signCfg.show === false, JSON.stringify(sv && sv[2].signCfg));
   await page.click('[data-shop-back="1"]');
 
   // เติมสต็อก

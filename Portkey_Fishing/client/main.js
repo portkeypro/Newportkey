@@ -73,9 +73,22 @@
     if (ns !== nearShop) { nearShop = ns; emit("fish:shopNear", { near: !!bs, name: bs ? bs.s.name : "", type: bs ? bs.s.type : "" }); }
     if (shopOpen && shopOpen !== nearShop) closeShop(true); // เดินออกห่างร้าน
   }
+  // v1.16.0 ใช้หน้าร้านค้าของ Portkey_Shop 1.10.0+ (ไม่มี = หน้าเดิมใน hud.html)
+  let shared = false;
+  const sharedOn = () => { try { return Events.listenerCount("portkey:shopShow") > 0; } catch { return false; } };
+  const toShop = (ev, d) => { try { Events.emit(ev, JSON.stringify({ res: RES, ...d })); } catch { /* ไม่เป็นไร */ } };
+  on("portkey:shopAct", (raw) => {
+    const d = parse(raw) || {}; if (d.res !== RES || !shared || !shopOpen) return;
+    const itemId = String(d.itemId || "");
+    if (d.type === "close") { shared = false; shopOpen = null; toServer("pkfish:shopClose", {}); }
+    else if (d.type === "buy") toServer("pkfish:shopAct", { op: "buy", bait: itemId, n: d.qty, id: shopOpen });
+    else if (d.type === "sell") toServer("pkfish:shopAct", { op: "sell", itemId, n: d.qty, id: shopOpen });
+    else if (d.type === "sellAll") toServer("pkfish:shopAct", { op: "sellAll", id: shopOpen });
+  });
   function closeShop(tellPage) {
     if (!shopOpen) return;
     shopOpen = null;
+    if (shared) { shared = false; toShop("portkey:shopHide", {}); toServer("pkfish:shopClose", {}); return; }
     if (tellPage) emit("fish:shopHide", {});
     if (!fighting) focus(false);
     toServer("pkfish:shopClose", {});
@@ -229,11 +242,11 @@
     });
     on("pkfish:fight", (raw) => { closePick(true); if (shopOpen) { closeShop(true); } startFight(parse(raw) || {}); });
     on("pkfish:shops", (raw) => { const d = parse(raw) || {}; shops = Array.isArray(d.list) ? d.list : []; nearShop = undefined; scan(); });
-    on("pkfish:shop", (raw) => { const d = parse(raw) || {}; if (!d.id || fighting) return; ensureView(); shopOpen = d.id; emit("fish:shop", d); focus(true); });
+    on("pkfish:shop", (raw) => { const d = parse(raw) || {}; if (!d.id || fighting) return; if (d.win && (shared || !shopOpen) && sharedOn()) { shared = true; shopOpen = d.id; toShop("portkey:shopShow", { data: d.win }); return; } ensureView(); shopOpen = d.id; emit("fish:shop", d); focus(true); });
     on("pkfish:shopClose", () => closeShop(true));
     on("pkfish:leap", (raw) => emit("fish:leap", parse(raw) || {}));
     on("pkfish:revelio", (raw) => emit("fish:revelio", parse(raw) || {}));
-    on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) tell("fish:toast", d); });
+    on("pkfish:notify", (raw) => { const d = parse(raw) || {}; if (!d.msg) return; if (shared) toShop("portkey:shopMsg", { msg: d.msg, ok: d.kind !== "bad" }); else tell("fish:toast", d); });
     on("pkfish:caught", (raw) => { const d = parse(raw) || {}; endFight(); both("fish:caught", { ...d, image: d.image || "" }); if (d.leap || d.sound) emit("fish:leap", { tier: d.tier, icon: d.icon, image: d.image || "", show: !!d.leap, sound: Number(d.sound) || 0 }); playCatch(d.anim, d.animMs); });
     on("pkfish:hand", (raw) => { const d = parse(raw) || {}; if (uiBusy() || fighting) return; playSeq([[d.in, false, d.inMs], [d.hold, true, d.holdMs], [d.out, false, d.outMs]]); });
     on("resourceStop", (name) => { if (name === RES && eKey) { try { Key.unbind("e", "down", eKey); } catch { /* ไม่เป็นไร */ } eKey = null; } if (name === RES && xKey) { try { Key.unbind("x", "down", xKey); } catch { /* ไม่เป็นไร */ } xKey = null; } if (name === RES) { for (const [k, f] of mKeys) { try { Key.unbind(k, "down", f); } catch { /* ไม่เป็นไร */ } } mKeys = []; closePick(false); endFight(); waitStop(true); lockOff(); input(false); } if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });

@@ -10,7 +10,7 @@ const scriptOf = (f) => { const h = fs.readFileSync(path.join(UI, f), "utf8"); r
 const helpers = (src) => { const lines = src.split("\n").filter((l) => /^\s*const (esc|icon) = /.test(l)).join("\n"); const c = {}; vm.createContext(c); vm.runInContext(`${lines}\nthis.esc = esc; this.icon = icon;`, c); return c; };
 
 console.log("sixski-pets ui");
-for (const f of ["shop.html", "hud.html", "labels.html"]) test(`${f}: สคริปต์ไม่มี syntax error`, () => { new vm.Script(scriptOf(f), { filename: f }); });
+for (const f of ["shop.html", "hud.html"]) test(`${f}: สคริปต์ไม่มี syntax error`, () => { new vm.Script(scriptOf(f), { filename: f }); });
 test("admin-page.js: ไม่มี syntax error", () => { new vm.Script(fs.readFileSync(path.join(UI, "admin-page.js"), "utf8")); });
 for (const f of ["shop.html"]) {
   test(`${f}: มีรูป = <img> · ไม่มีรูป = อีโมจิ · กันโค้ดแปลก`, () => {
@@ -30,19 +30,6 @@ test("shop.html: ใช้ icon() แทนอีโมจิสัตว์", (
 });
 test("shop.html: แถวขายของใช้รูป (ไม่มีรูป = อีโมจิ)", () => {
   assert.ok(scriptOf("shop.html").includes('icon({ img: o.img, em })'));
-});
-// v1.7.0
-function domRun(file) {
-  const els = [], listeners = {};
-  const mk = () => ({ style: { props: {}, setProperty(k, v) { this.props[k] = v; } }, classList: { toggle() {}, add() {}, remove() {} }, remove() {}, offsetWidth: 10, offsetHeight: 10, innerHTML: "", className: "" });
-  const ctx = { window: { innerWidth: 1920, innerHeight: 1080, addEventListener: (n, f) => { listeners[n] = f; } }, document: { body: { appendChild: (e) => els.push(e) }, createElement: () => mk() }, JSON, String, Array, Object, Number, Math, RegExp, Set };
-  vm.createContext(ctx); vm.runInContext(scriptOf(file), ctx);
-  return { els, fire: (n, d) => listeners[n]({ detail: JSON.stringify(d) }) };
-}
-test("labels.html: ป้าย NPC ยังมีไอคอนเหมือนเดิม", () => {
-  const L = domRun("labels.html");
-  L.fire("labels:defs", [{ id: "n1", kind: "buyer", name: "รับซื้อ" }, { id: "n2", kind: "shop", name: "<b>ร้าน" }]);
-  assert.ok(L.els[0].innerHTML.includes('<div class="t">💰 รับซื้อ</div>') && L.els[1].innerHTML.includes("🏡 &lt;b&gt;ร้าน") && L.els[1].innerHTML.includes("ขายไข่ · อาหาร · ยา"));
 });
 test("shop.html: หมวดของจากสัตว์ + ปุ่มขายทีละชิ้น (sellDrop)", () => {
   const sc = scriptOf("shop.html");
@@ -97,7 +84,7 @@ test("client/main.js: เปิดสมุด · ปุ่มสมุดผู
 });
 test("v1.9.1 client: ไข่มุมจอ (egg.html กดไม่ได้ ซ่อนตอนเปิดหน้าต่างอื่น) · สมุดเปิดค้างขออัปเดตทุก 15 วิ", () => {
   const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8"), e = fs.readFileSync(path.join(UI, "egg.html"), "utf8");
-  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && shop === null && !otherUi"));
+  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && !shopping() && !otherUi"));
   assert.ok(c.includes('{ type: "live" }') && c.includes('Web.emit(book, "book:live"'));
   assert.ok(e.includes("pointer-events:none") && e.includes("book/egg_wing.webp") && fs.existsSync(path.join(UI, "book", "egg_wing.webp")));
 });

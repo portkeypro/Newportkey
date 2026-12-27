@@ -48,7 +48,7 @@
   function shopDetail(s) {
     const st = s.status || {};
     const nudge = (k, v, l) => `<button class="btn sm" data-pf="nudge" data-k="${k}" data-v="${v}">${l}</button>`;
-    return `<div class="pf-head"><button class="btn sm" data-pf="back">‹ ทั้งหมด</button><b>${TYPE_IC[s.type] || "🎣"} ${esc(s.name)}</b><button class="btn sm" data-pf="go">📍 วาร์ป</button><button class="btn sm d" data-pf="del">🗑</button></div>
+    return `<div class="pf-head"><button class="btn sm" data-pf="back">‹ ทั้งหมด</button><b>${TYPE_IC[s.type] || "🎣"} ${esc(s.name)}</b><button class="btn sm" data-pf="go">ไปที่ร้าน</button><button class="btn sm d" data-pf="del">🗑</button></div>
       <div class="pf-tip">NPC: ${st.npc === "ok" ? "✅ ขึ้นแล้ว" : `⚠️ ${esc(st.npc || "?")}`} · แผง: ${st.stall === "ok" ? "✅ ขึ้นแล้ว" : st.stall === "off" ? "ไม่มี" : `⚠️ ${esc(st.stall || "?")}`} · ห่าง ${dm(s.d)}</div>
       ${SX.row(`data-pf="name"`, `<span class="ic">✏️</span>`, "ชื่อร้าน", esc(s.name), `<span class="ch">›</span>`)}
       ${SX.row(`data-pf="type"`, `<span class="ic">${TYPE_IC[s.type]}</span>`, "ประเภทร้าน", esc(typeName(s.type)), `<span class="ch">›</span>`)}

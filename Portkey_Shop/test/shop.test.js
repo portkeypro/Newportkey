@@ -157,14 +157,20 @@ t("no Portkey_Bag → shop says it is closed", () => {
 });
 
 // ---------------- ป้าย / ข้อมูลที่ส่งให้ผู้เล่น ----------------
-t("sign under-line says รับซื้อของ for a buy-only shop · sign pictures come from the bag folder", () => {
-  const { w, p } = setup({ buy: [{ itemId: "fang", price: 5 }], signCfg: { style: "image", image: "img/signs/a.png", icon: "img/icons/b.png" } });
+t("v1.10.0 no overhead sign: players get name + position only, old signCfg stays in the file", () => {
+  const { w, p, act } = setup({ signCfg: { style: "image", image: "img/signs/a.png", text: "ป้ายเก่า" } });
   w.shop.client["pkshop:hello"](p);
   const me = last(p, "pkshop:me");
-  eq([me.key, me.shopRangeCm, me.shops[0].sign.sub], ["e", 400, "รับซื้อของ"]);
-  eq([me.shops[0].sign.image, me.shops[0].sign.icon], ["/Portkey_Bag/ui/img/signs/a.png", "/Portkey_Bag/ui/img/icons/b.png"]);
-  const s2 = setup({ buy: [{ itemId: "fang", price: 5 }], stock: [{ itemId: "silk", price: 1, limited: false, qty: 0 }] });
-  eq(s2.w.shop.run(`signOf(shopsData.list[0]).sub`), "ซื้อของ");
+  eq([me.key, me.shopRangeCm, me.shops[0].name, "sign" in me.shops[0]], ["e", 400, "Shop", false]);
+  act("shopEdit", { id: "s1", name: "ใหม่" });
+  eq(w.shop.run(`shopsData.list[0].signCfg.text`), "ป้ายเก่า");
+});
+t("v1.10.0 ไปที่ร้าน: warps 2 m in front of the NPC · other map / no permission refused", () => {
+  const go = (at, perms) => { const { w } = setup({ x: 1000, y: 0, z: 50, yaw: 90 }); const a = w.mkP(9), tp = []; a.teleport = (...x) => tp.push(x); if (at) a.location = () => ({ x: 0, y: 0, z: 0, yaw: 0, areaId: at }); return [w.pages.find((x) => x.id === "shop").act(a, "shopGoto", { id: "s1" }), tp]; };
+  const [m, tp] = go(); yes(/ไปที่ร้าน Shop/.test(m), JSON.stringify(m)); eq(tp[0].slice(0, 3).map(Math.round), [1000, 200, 50]);
+  const [e, none] = go("Hogwarts"); yes(/คนละแผนที่/.test(e.error)); eq(none.length, 0);
+  const w2 = world({ perms: () => false, shopData: { "shops.json": { list: [SHOP()] } } }), a2 = w2.mkP(9), t2 = []; a2.teleport = (...x) => t2.push(x);
+  yes(/ไม่มีสิทธิ์/.test(w2.pages.find((x) => x.id === "shop").act(a2, "shopGoto", { id: "s1" }).error)); eq(t2.length, 0);
 });
 t("settings: shop key and range → every player gets the new key", () => {
   const { w, p, act } = setup();
@@ -234,9 +240,9 @@ t("deleting items in 🎒 กระเป๋า removes them from shops (sell + 
   w.bag.run(`extActions.catalogDeleteMany`)(admin, { ids: ["silk"] });
   eq(w.shop.run(`shopsData.list[0].buy.length`), 0);
 });
-t("image used by a sign is listed before delete", () => {
+t("v1.10.0 pictures of the old signs no longer block deleting", () => {
   const { w } = setup({ signCfg: { style: "image", image: "img/signs/a.png" } });
-  eq(w.S().imageUses("img/signs/a.png"), ["ป้ายร้าน Shop"]);
+  eq(w.S().imageUses("img/signs/a.png"), []);
 });
 t("API through the bag still works: setShopBuyItem keeps the day limit, setShopItem adds a line", () => {
   const { w } = setup({ buy: [{ itemId: "fang", price: 3, dayLimit: 4 }] });
@@ -252,10 +258,9 @@ t("console: ready line with this version", () => {
   yes(!w.logs.some((l) => /^E /.test(l)), w.logs.filter((l) => /^E /.test(l)).join("\n"));
 });
 // ---------------- v1.3.0 ร้านไม้กายสิทธิ์ (Portkey_School) ----------------
-t("v1.3.0 wand shop: E opens Portkey_School wand page · no School = closed message · buy/sell refused · sign says ร้านไม้กายสิทธิ์", () => {
+t("v1.3.0 wand shop: E opens Portkey_School wand page · no School = closed message · buy/sell refused", () => {
   const { w, p, act } = setup({ kind: "wand", stock: [{ itemId: "silk", price: 1, limited: false, qty: 0 }] });
   eq(w.shop.run(`kindOf(shopsData.list[0])`), "wand");
-  eq(w.shop.run(`signOf(shopsData.list[0]).sub`), "ร้านไม้กายสิทธิ์");
   w.shop.client["pkshop:open"](p, { id: "s1" });
   yes(/ไม่พบ Portkey_School/.test(last(p, "pkshop:msg").msg), last(p, "pkshop:msg").msg);
   const opened = [];
@@ -300,20 +305,6 @@ t("v1.4.0 wand shop NPC is always Gerbold Ollivander (old file fixed at start, e
   eq(last(p3, "pkshop:me").shops[0].name, "Shop");
 });
 
-// ---------------- v1.4.1 ปิดป้ายเหนือหัวได้ ----------------
-t("v1.4.1 sign can be hidden per shop (paper prompt still gets the name)", () => {
-  const { w, act } = setup();
-  const p3 = w.mkP(3); w.shop.client["pkshop:hello"](p3, {});
-  yes(!!last(p3, "pkshop:me").shops[0].sign, "ค่าเริ่มต้นแสดงป้าย");
-  act("shopEdit", { id: "s1", signCfg: { show: false } });
-  w.shop.client["pkshop:hello"](p3, {});
-  const me = last(p3, "pkshop:me").shops[0];
-  eq(me.sign, null); eq(me.name, "Shop");
-  eq(w.pages.find((x) => x.id === "shop").state(w.mkP(1)).shops[0].sign.show, false);
-  act("shopEdit", { id: "s1", signCfg: { show: true } });
-  w.shop.client["pkshop:hello"](p3, {});
-  yes(!!last(p3, "pkshop:me").shops[0].sign);
-});
 
 // ---------------- v1.0.2 กันโกง: จำกัดความถี่ ----------------
 t("v1.0.2: sell spammed 25 times → only 20 go through, watcher told once", () => {

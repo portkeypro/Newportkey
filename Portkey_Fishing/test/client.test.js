@@ -9,14 +9,14 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "ut
 const HTML = fs.readFileSync(path.join(__dirname, "..", "ui", "hud.html"), "utf8");
 
 function makeClient(opts = {}) {
-  const on = {}, webOn = {}, toServer = [], toView = [], errors = [], intervals = [], timeouts = [], clips = [], keys = {}, lp = [];
+  const on = {}, webOn = {}, toServer = [], toView = [], errors = [], intervals = [], timeouts = [], clips = [], keys = {}, lp = [], local = [];
   let pos = opts.pos || { x: 0, y: 0, z: 0 }, stopped = 0, focus = null;
   const ctx = {
     JSON, Math, Number, String, Object, Array, Date,
     console: { log: () => {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
     setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
     setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
-    Events: { on: (n, fn) => { (on[n] = on[n] || []).push(fn); }, emitServer: (n, d) => toServer.push([n, JSON.parse(d)]) },
+    Events: { on: (n, fn) => { (on[n] = on[n] || []).push(fn); }, emitServer: (n, d) => toServer.push([n, JSON.parse(d)]), emit: (n, d) => { try { local.push([n, JSON.parse(d)]); } catch { /* ไม่ใช่ JSON */ } }, listenerCount: (n) => (opts.shop && n === "portkey:shopShow" ? 1 : 0) },
     Web: {
       createView: () => (opts.viewFails ? -1 : 9),
       on: (id, n, fn) => { webOn[n] = fn; },
@@ -41,7 +41,7 @@ function makeClient(opts = {}) {
   vm.runInContext(SRC, ctx, { filename: "client/main.js" });
   timeouts.shift()(); // start() หลังรอ 3 วินาที
   return {
-    toServer, toView, errors, clips, webOn, timeouts, keys, lp,
+    toServer, toView, errors, clips, webOn, timeouts, keys, lp, local,
     get stopped() { return stopped; },
     get focus() { return focus; },
     setPos: (p) => { pos = p; },
@@ -176,6 +176,24 @@ test("shops: near hint, E opens (server checks), page actions carry the shop id,
   c.keys.e();
   assert.strictEqual(c.toServer.filter((x) => x[0] === "pkfish:shopOpen").length, 1, "no shop during the minigame");
   assert.deepStrictEqual(c.errors, []);
+});
+
+test("v1.16.0 Portkey_Shop is here: uses its window, buy / sell / sell all / close go to our server, old page stays shut", () => {
+  const c = makeClient({ pos: { x: 0, y: 0, z: 0 }, shop: true }); c.ready();
+  c.server("pkfish:shops", { list: [{ id: "p1", name: "ร้าน", type: "both", x: 0, y: 0, z: 0, r: 300 }] });
+  c.server("pkfish:shop", { id: "p1", type: "both", baits: [], fish: [], win: { id: "p1", stock: [], buy: [] } });
+  assert.deepStrictEqual(c.local.pop(), ["portkey:shopShow", { res: "Portkey_Fishing", data: { id: "p1", stock: [], buy: [] } }]);
+  assert.strictEqual(c.lastView("fish:shop"), undefined); assert.notStrictEqual(c.focus, true);
+  const act = (d) => { c.fire("portkey:shopAct", JSON.stringify({ res: "Portkey_Fishing", ...d })); return c.toServer[c.toServer.length - 1]; };
+  assert.deepStrictEqual(act({ type: "buy", itemId: "leech", qty: 3 }), ["pkfish:shopAct", { op: "buy", bait: "leech", n: 3, id: "p1" }]);
+  assert.deepStrictEqual(act({ type: "sell", itemId: "fish_carp", qty: 2 }), ["pkfish:shopAct", { op: "sell", itemId: "fish_carp", n: 2, id: "p1" }]);
+  assert.deepStrictEqual(act({ type: "sellAll" }), ["pkfish:shopAct", { op: "sellAll", id: "p1" }]);
+  const n = c.toServer.length; c.fire("portkey:shopAct", JSON.stringify({ res: "sixski-pets", type: "sellAll" })); assert.strictEqual(c.toServer.length, n, "other system's shop");
+  c.server("pkfish:notify", { msg: "เงินไม่พอ", kind: "bad" });
+  assert.deepStrictEqual(c.local.pop(), ["portkey:shopMsg", { res: "Portkey_Fishing", msg: "เงินไม่พอ", ok: false }]);
+  assert.deepStrictEqual(act({ type: "close" }), ["pkfish:shopClose", {}]);
+  c.server("pkfish:shop", { id: "p1", type: "both", win: { id: "p1" } }); c.setPos({ x: 5000, y: 0, z: 0 }); c.tick();
+  assert.strictEqual(c.local.pop()[0], "portkey:shopHide"); assert.deepStrictEqual(c.errors, []);
 });
 
 test("page shop: bait tab buy / pick buttons, fish tab sell buttons, Esc closes", () => {
