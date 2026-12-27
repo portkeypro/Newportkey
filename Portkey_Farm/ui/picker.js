@@ -92,14 +92,16 @@ function preview() {
   send("pick:prev", seed ? { type: seed.key, n: count() || seed.free } : { type: "" });
 }
 function warn(text) { send("pick:say", { text: String(text).replace(/\s*\n\s*/g, " ") }); }
+// v3.6.1 เลือกเมล็ดหรือปุ๋ยแล้ว = เก็บคำเตือนทันที
+function unwarn() { clearTimeout(warnTimer); $("warn").hidden = true; send("pick:clear"); }
 on("pick:paper", (d) => {
   const w = $("warn");
   w.textContent = (d && d.text) || ""; w.hidden = false;
   clearTimeout(warnTimer);
   warnTimer = setTimeout(() => { w.hidden = true; }, 4000);
 });
-function pickSeed(key) { const s = (data.seeds || []).find((x) => x.key === key); if (!s || s.why) return; seed = s; render(); }
-function pickFert(id) { const f = (data.ferts || []).find((x) => x.itemId === id); if (!f || f.count < 1) return; fert = f; render(); }
+function pickSeed(key) { const s = (data.seeds || []).find((x) => x.key === key); if (!s || s.why) return; seed = s; unwarn(); render(); }
+function pickFert(id) { const f = (data.ferts || []).find((x) => x.itemId === id); if (!f || f.count < 1) return; fert = f; unwarn(); render(); }
 function plant() {
   if (sent || !data) return;
   if (!seed) return warn("เลือกเมล็ดที่จะปลูกก่อน");

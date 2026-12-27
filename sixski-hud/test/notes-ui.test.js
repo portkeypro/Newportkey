@@ -37,6 +37,15 @@ srv.listen(0, async () => {
   await wait(700); const n = await p.evaluate(() => [...document.querySelectorAll("#list > *")].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && (r.bottom > innerHeight + 1 || r.right > innerWidth); }).length); ok("มาพร้อมกัน 12 ใบ ไม่ล้นจอ", n === 0, n);
   await fresh(); const light = await p.evaluate(() => document.documentElement.className); await em("n:dark", { on: true }); await wait(100); ok("สลับโหมดมืด", (await p.evaluate(() => document.documentElement.className + document.body.className)) !== light);
   await em("n:state", { down: 95 }); await wait(2500); ok("หมดสติขึ้นเวลาฟื้น", /1:3\d/.test(await text()), await text());
+  // v3.4.0 ขนาด 70% · คำเตือนหน้าปลูกหายทันที · ปลูกสำเร็จสองบรรทัด
+  await shows("plant ปลูกสำเร็จสองบรรทัด", { res: "Portkey_Farm", text: "ปลูกแมนเดรก 2 ต้น · ใช้เมล็ด 2 · ปุ๋ยธรรมดา 2 · มานา 20", ok: true }, /ปลูกแมนเดรก 2 ต้น\s*\n\s*ใช้เมล็ด 2 ·\s*ปุ๋ยธรรมดา 2 ·\s*มานา 20/);
+  const pl = await p.evaluate(() => { const n = document.querySelector("#list .n"), r = n.getBoundingClientRect(); return { w: Math.round(r.width), over: [...n.querySelectorAll("small i")].some((x) => x.getBoundingClientRect().right > r.right) }; });
+  ok("ป้ายซ้ายกว้าง 70% ของเดิม (248 → 174)", Math.abs(pl.w - 174) <= 1 && !pl.over, pl);
+  await fresh(); await note({ res: "Portkey_Farm", ev: "pickWarn", d: { msg: "เลือกปุ๋ยก่อน" } }); await wait(400);
+  const lowH = await p.evaluate(() => document.querySelector("#low .p").getBoundingClientRect().height); ok("กระดาษล่างจอเล็กลง", lowH > 25 && lowH < 40, lowH); if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, "note-size.png") });
+  await note({ res: "Portkey_Farm", ev: "pickClear", d: {} }); await wait(50); ok("เลือกแล้ว = คำเตือนหายทันที", !/เลือกปุ๋ยก่อน/.test(await text()));
+  await note({ res: "Portkey_Farm", text: "มานาไม่พอแล้ว", ok: false }); await note({ res: "Portkey_Farm", ev: "pickClear", d: {} }); await wait(100); ok("คำเตือนเรื่องอื่นไม่หายตาม", /มานาไม่พอ/.test(await text()));
+  await note({ res: "Portkey_Farm", ev: "pickWarn", d: { msg: "เลือกปุ๋ยก่อน" } }); await wait(4300); ok("ไม่ทำอะไร = หายเองใน 4 วินาที", !/เลือกปุ๋ยก่อน/.test(await text()));
   ok("ไม่มี error ในหน้า", !errs.length, errs);
   await b.close(); srv.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
 });

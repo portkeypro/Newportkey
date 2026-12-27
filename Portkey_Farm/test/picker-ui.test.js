@@ -37,6 +37,7 @@ const UI = path.join(__dirname, "..", "ui"), IMG = "file://" + path.join(UI, "im
   ok("ปลูก = ส่งครั้งเดียว", JSON.stringify(await sent("pick:ok")) === JSON.stringify([{ type: "s1", fert: "f1" }]));
   await fire("pick:warn", { text: "คุณมีมานาไม่พอ\nไม่สามารถปลูกได้" }); await page.click("#go"); ok("เซิร์ฟเตือน = กดปลูกใหม่ได้", (await sent("pick:ok")).length === 2);
   await fire("pick:paper", { text: "เลือกปุ๋ยก่อน" }); ok("ไม่มีแจ้งเตือนกลาง = กระดาษในหน้านี้", await page.isVisible("#warn"));
+  const cl = (await sent("pick:clear")).length; await page.click("#fertPg .cell"); ok("v3.6.1 เลือกปุ๋ยแล้ว = เก็บคำเตือนทันที", (await sent("pick:clear")).length === cl + 1 && !(await page.isVisible("#warn")));
   await fire("pick:dark", { on: true }); ok("โหมดมืด", await page.evaluate(() => document.documentElement.classList.contains("dark"))); await shot("farm-dark");
   await fire("pick:dark", { on: false }); await fire("pick:data", { ...base, id: "pt2" }); ok("กระถางอื่น = เริ่มเลือกใหม่", (await page.$$(".cell.on")).length === 0);
   await fire("pick:data", { ...base, id: "pt3", seeds: [], ferts: [] }); ok("ไม่มีเมล็ดและปุ๋ย", /ยังไม่มีเมล็ดให้ปลูก/.test(await page.textContent("#det")) && /ไม่มีเมล็ดในกระเป๋า/.test(await page.textContent("#seedPg")) && /ไม่มีปุ๋ยในกระเป๋า/.test(await page.textContent("#fertPg")));
