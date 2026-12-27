@@ -76,7 +76,7 @@ console.log("Portkey_BroomRace server");
 test("เริ่มระบบ: ลงทะเบียนหน้าแอดมิน + บอกเวอร์ชันใน console", () => {
   const w = makeWorld();
   assert.ok(w.apis["sixski-admin"].page && w.apis["sixski-admin"].page.id === "broomrace");
-  assert.ok(w.logs.some((l) => /v1\.2\.1 ready/.test(l)));
+  assert.ok(w.logs.some((l) => /v1\.2\.2 ready/.test(l)));
 });
 
 test("v1.2.0 มี Portkey_Mounts = หน้าสนามแข่งไม่ขึ้นเมนูซ้าย (เป็นแท็บในหน้าพาหนะ) · Mounts ปิด = กลับมาในเมนู", () => {
@@ -385,7 +385,7 @@ test("/race ไม่ได้อยู่ที่ป้าย = บอกร�
 test("/checkrace: สรุปเป็นภาษาอังกฤษ + ถามเครื่องผู้เล่น · ไม่ตอบก็แจ้ง", () => {
   const w = makeWorld({ tracks: [T1()] }); const p = w.player(2);
   w.fire("chatCommand", p, "/checkrace", "checkrace");
-  assert.match(p.chat[0], /Portkey_BroomRace v1\.2\.1 · tracks 1 \(ready 1\)/);
+  assert.match(p.chat[0], /Portkey_BroomRace v1\.2\.2 · tracks 1 \(ready 1\)/);
   assert.match(p.chat[1], /Nearest sign: pad BRR_01 · 0 m · points 4 · ready · rewarded today 0\/3/);
   assert.match(p.chat[3], /money OK · EXP sixski-dungeon missing/);
   w.client(p, "pkrace:checked", { races: true, pads: ["BRR_01"], broom: true, signs: 1, near: true });
@@ -393,6 +393,16 @@ test("/checkrace: สรุปเป็นภาษาอังกฤษ + ถ�
   w.fire("chatCommand", p, "/checkrace", "checkrace");
   w.runTimeouts((x) => x.ms === 4000);
   assert.match(p.chat.pop(), /no answer/);
+});
+
+test("v1.2.2 /raceleave = ออกจากคิว/การแข่ง + สั่งเครื่องผู้เล่นปิดด่าน · log จากเครื่องผู้เล่นพิมพ์ลง console", () => {
+  const w = makeWorld({ tracks: [T1()] }); const p = w.player(2);
+  w.fire("chatCommand", p, "/race", "race");
+  w.fire("chatCommand", p, "/raceleave", "raceleave");
+  assert.strictEqual(w.sent(p, "pkrace:leave").length, 1);
+  assert.match(p.chat.pop(), /stuck race/);
+  for (let i = 0; i < 40; i++) w.client(p, "pkrace:diag", { step: "waiting", ms: 3000, active: "BRR_01" });
+  assert.strictEqual(w.logs.filter((m) => / diag .* waiting \+3000ms/.test(m)).length, 30, "ไม่เกิน 30 บรรทัด");
 });
 
 test("ไฟล์ tracks.json เสีย = เตือนใน console แล้วเริ่มด้วยค่าว่าง", () => {
