@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -92,6 +92,9 @@ function saveNow(name) { if (timers[name]) { clearTimeout(timers[name]); timers[
 // ---------------------------------------------------------------------
 let hostApi = null, bagApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 function bag() { if (!bagApi) { try { bagApi = Exports.get(BAG, "api"); } catch { bagApi = null; } } return bagApi && typeof bagApi.registerItem === "function" ? bagApi : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
@@ -102,7 +105,7 @@ function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book",
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
 const accOf = (p) => String((p && (p.accountId || p.nickname)) || "");
-const nameOf = (p) => String((p && p.nickname) || "ผู้เล่น");
+const nameOf = (p) => charOf(p, String((p && p.nickname) || "ผู้เล่น")); // ชื่อที่กรอกตอนสร้างตัวละคร
 // v1.12.2 ชื่อตัวละคร (ชื่อ-นามสกุลในเกม) จาก hmp:character:loaded · ยังไม่มี = ชื่อผู้เล่น
 const charName = new Map();
 function nameFromCharacter(ch) {
@@ -1139,7 +1142,7 @@ function pageState(p) {
     settings,
     comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), gait: gaitOf(sp), gaitTh: GAIT_TH[gaitOf(sp)], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), starOdds: starOdds(), starGood: star3("starGood", [0, 5, 10]), starRare: star3("starRare", [0, 1, 3]),
       list: all().map((pl) => { const acc = accOf(pl), live = compOf(pl), L = petsOf(acc), old = oldList(acc).reduce((t, x) => t + x.n, 0); if (!L.length && !old) return null;
-        return { sid: String(sidOf(pl)), player: nameOf(pl), old, today: dayRec(acc).n, pets: L.map((c) => { const s = spInfo(c.sp) || { th: c.sp, em: "🐾" }; return { id: c.id, name: c.name, th: s.th, img: s.img, em: s.em, star: starOf(c), feed: Math.round(gaugesOf(c).feed), guard: guarded(c), happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: c === live && (compBeasts.has(pl.id) || compPerch.has(pl.id)) }; }) }; }).filter(Boolean),
+        return { sid: String(sidOf(pl)), player: nameOf(pl), sub: subOf(pl), old, today: dayRec(acc).n, pets: L.map((c) => { const s = spInfo(c.sp) || { th: c.sp, em: "🐾" }; return { id: c.id, name: c.name, th: s.th, img: s.img, em: s.em, star: starOf(c), feed: Math.round(gaugesOf(c).feed), guard: guarded(c), happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: c === live && (compBeasts.has(pl.id) || compPerch.has(pl.id)) }; }) }; }).filter(Boolean),
       total: Object.keys(raise.comp).reduce((t, acc) => t + petsOf(acc).length, 0) },
   };
 }

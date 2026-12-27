@@ -890,7 +890,7 @@
     const sel = d.items.find((x) => x.id === bagSel);
     const ic = (it, size) => (it.image ? `<img class="pic" src="${esc(U(it.image))}" data-fb="${esc(it.icon || "📦")}" style="width:${size}px;height:${size}px">` : `<div class="icon" style="font-size:${Math.round(size * .7)}px">${esc(it.icon || "📦")}</div>`);
     m.innerHTML = `<div class="pkbv">
-      <div class="pkbv-hd"><span class="idchip">ID ${String(d.sid).padStart(3, "0")}</span><b class="nm">${esc(d.name)}</b>
+      <div class="pkbv-hd"><span class="idchip">ID ${String(d.sid).padStart(3, "0")}</span><b class="nm">${esc(d.name)}${d.sub ? `<small style="display:block;font-size:12px;font-weight:400;opacity:.72">${esc(d.sub)}</small>` : ""}</b>
         <div class="wt"><div class="wt-top"><span>⚖️ น้ำหนัก</span><b>${d.weight} / ${d.maxWeight}</b></div><div class="wbar"><i style="width:${ratio * 100}%;background:${ratio >= .9 ? "#f87171" : ratio >= .7 ? "#facc15" : "#4ade80"}"></i></div></div>
         <span class="chip">💰 ${d.money} ${esc(d.currency)}</span><span class="chip">🪙 ${d.galleon ?? 0} ${esc(d.galleonName ?? "เกลเลียน")}</span><span class="ro">ดูอย่างเดียว</span><button class="x" data-bag-viewclose="1">&times;</button></div>
       <div class="pkbv-body"><div class="pkbv-left">

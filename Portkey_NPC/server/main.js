@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -74,6 +74,9 @@ function save() { if (saveTimer) return; saveTimer = setTimeout(() => { saveTime
 // ---------------------------------------------------------------------
 const apiOf = (res) => { try { return Exports.get(res, "api") || null; } catch { return null; } };
 function host() { const h = apiOf(HOST); return h && typeof h.registerPage === "function" ? h : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
@@ -354,7 +357,7 @@ function core() { try { return typeof Imports === "object" && Imports && typeof 
 function characterOf(p) { try { const c = core(); const ch = c && c.characters && c.characters.active(p); return ch && Number(ch.id) ? Number(ch.id) : null; } catch { return null; } }
 const isHead = (p) => { try { const h = host(); return !!(h && typeof h.isHead === "function" && h.isHead(p)); } catch { return false; } };
 const transmogOf = (p) => { try { return String((typeof p.getTransmog === "function" && p.getTransmog()) || ""); } catch { return ""; } };
-const nameOf = (p) => { try { return String(p.nickname || p.name || `#${p.id}`); } catch { return "?"; } };
+const nameOf = (p) => { try { return charOf(p, String(p.nickname || p.name || `#${p.id}`)); } catch { return "?"; } };
 // เก็บกับตัวละคร: คีย์ "transmog" ของ hmp-core (hmp-characters ใส่ร่างให้ตอนโหลดตัวละคร)
 async function persistMorph(p, id) {
   const c = core(), cid = characterOf(p);
@@ -381,7 +384,7 @@ function morphState(p) {
     version: VERSION, core: !!core(), api: typeof p.setTransmog === "function",
     cats: MORPH_CATS.map(([k, label, icon]) => ({ k, label, icon, n: morphList.filter((m) => m.cat === k).length })),
     list: morphList, found: Object.keys(morphStore.found).length,
-    players: all().map((x) => ({ id: x.id, name: nameOf(x), me: x === p, transmog: transmogOf(x) })),
+    players: all().map((x) => ({ id: x.id, name: nameOf(x), sub: subOf(x), me: x === p, transmog: transmogOf(x) })),
   };
 }
 const MORPH_ACTS = {

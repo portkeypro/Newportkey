@@ -288,6 +288,7 @@ function setExts(list) {
 }
 window.SX = {
   get S() { return S; }, $, esc, emit, row: (...a) => row(...a), sw: (...a) => sw(...a), toast, pickList, askText, openSheet, closeSheet, renderAll, go, can, canAny,
+  sub: (s) => nmSub(s), // v1.21.0 บรรทัดสองใต้ชื่อผู้เล่น (ชื่อ Discord)
   act: (id, type, data) => emit("xAct", { ext: id, t: type, data: data || {} }),
   get: (id) => emit("xGet", { ext: id, opts: EXT[id] && EXT[id].opts ? EXT[id].opts() : {} }),
   openKey: () => S.openKey,
@@ -311,6 +312,8 @@ for (const ev of ["click", "input", "change", "keydown"]) {
 // ตัวช่วยวาด
 // ---------------------------------------------------------------------
 const row = (attrs, icon, a, b, right, click = true) => `<div class="rw${click ? " click" : ""}" ${attrs}>${icon || ""}<div class="t"><div class="a">${a}</div>${b ? `<div class="b">${b}</div>` : ""}</div>${right == null ? "" : right}</div>`;
+const nmSub = (s) => (s ? `<small class="nm-sub">${esc(s)}</small>` : "");
+const oneLine = (p) => `[${p.id}] ${p.nickname}${p.sub ? ` · ${p.sub}` : ""}`; // ช่องเลือกที่มีบรรทัดเดียว
 const sw = (on, attrs, dis) => `<button class="sw${on ? " on" : ""}" ${attrs} ${dis ? "disabled" : ""}></button>`;
 const rankTag = (name, color) => (name ? `<span class="tag" style="background:${esc(color || "#3a3a3f")}">${esc(name)}</span>` : "");
 const av = (name, color) => `<span class="av" style="background:${esc(color || "#3a3a3f")}">${esc(String(name || "?").slice(0, 1).toUpperCase())}</span>`;
@@ -371,7 +374,7 @@ const RENDER = {
     const cmd = [["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าวาร์ป"]];
     const tog = [["godmode", "🛡 อมตะ", "ไม่โดนดาเมจ", !!st.god], ["invisible", "👻 ล่องหน", "คนอื่นมองไม่เห็น", !!st.invisible], ["fly", "🧹 บิน", "WASD · Space · Ctrl", !!st.fly], ["mytags", "🏷 ป้ายบนหัว", "บนจอของฉัน", S.tags.mine !== false]];
     return `<div class="card">
-      <div class="who">${av(S.me.name, r && r.color)}<div><div class="n">[${esc(S.me.id)}] ${esc(S.me.name)}${rankTag(r && r.name, r && r.color)}</div><div class="s">${esc(stats || "-")}</div></div></div>
+      <div class="who">${av(S.me.name, r && r.color)}<div><div class="n">[${esc(S.me.id)}] ${esc(S.me.name)}${rankTag(r && r.name, r && r.color)}${nmSub(S.me.sub)}</div><div class="s">${esc(stats || "-")}</div></div></div>
       <div class="cap">คำสั่ง</div>
       <div class="acts">${cmd.map(([k, l, s]) => `<button class="ab" data-self="${k}" ${can(k) ? "" : "disabled"}>${l}<small>${s}</small></button>`).join("")}</div>
       <div class="cap">สถานะ (กดเพื่อเปิด/ปิด · สีเขียว = เปิดอยู่)</div>
@@ -406,18 +409,18 @@ const RENDER = {
     const note = (k, t) => (k === "hist" && p && p.warns ? `เตือนแล้ว ${p.warns} ครั้ง` : t);
     setTimeout(filterPlayers, 0);
     return `<div class="card">
-      <div class="who">${p ? `${av(p.nickname, p.color)}<div><div class="n">[${esc(p.id)}] ${esc(p.nickname)}${rankTag(p.rank, p.color)}</div><div class="s">${self ? "คุณเอง" : "เป้าหมายที่เลือก"}</div></div>` : `${av("?")}<div><div class="n">ยังไม่ได้เลือกผู้เล่น</div><div class="s">กดชื่อด้านล่างก่อน</div></div>`}</div>
+      <div class="who">${p ? `${av(p.nickname, p.color)}<div><div class="n">[${esc(p.id)}] ${esc(p.nickname)}${rankTag(p.rank, p.color)}</div><div class="s">${p.sub ? `${esc(p.sub)} · ` : ""}${self ? "คุณเอง" : "เป้าหมายที่เลือก"}</div></div>` : `${av("?")}<div><div class="n">ยังไม่ได้เลือกผู้เล่น</div><div class="s">กดชื่อด้านล่างก่อน</div></div>`}</div>
       <div class="acts">${PLAYER_ACTS.map(([k, l, s, cls]) => `<button class="ab ${cls || ""}" data-pa="${k}" ${off(k) ? "disabled" : ""}>${l}<small>${note(k, s)}</small></button>`).join("")}</div>
     </div>
     <div class="sec"><span class="grow">ออนไลน์ ${S.players.length} คน · กดชื่อเพื่อเลือก</span><button class="btn sm" data-refresh="players">↻ รีเฟรช</button></div>
-    <div class="pl-q"><input id="md-pq" class="in" data-keep="no" placeholder="🔍 ค้นหาชื่อหรือเลข ID" value="${esc(MD.pq)}" autocomplete="off"></div><div id="md-none" class="empty hidden">ไม่พบผู้เล่น · ถ้าเพิ่งออกไป ดูที่ รายชื่อแบน › เพิ่งออกไป</div>
-    ${S.players.map((x) => `<div class="pl${String(x.id) === String(S.sel) ? " sel" : ""}" data-pl="${esc(x.id)}">${av(x.nickname, x.color)}<span>[${esc(x.id)}] ${esc(x.nickname)}${rankTag(x.rank, x.color)}${String(x.id) === String(S.me.id) ? ' <span class="mu" style="font-size:11px">(คุณ)</span>' : ""}</span><span class="rad"></span></div>`).join("") || `<div class="empty">ไม่มีผู้เล่นออนไลน์</div>`}`;
+    <div class="pl-q"><input id="md-pq" class="in" data-keep="no" placeholder="🔍 ค้นหาชื่อ Discord หรือเลข ID" value="${esc(MD.pq)}" autocomplete="off"></div><div id="md-none" class="empty hidden">ไม่พบผู้เล่น · ถ้าเพิ่งออกไป ดูที่ รายชื่อแบน › เพิ่งออกไป</div>
+    ${S.players.map((x) => `<div class="pl${String(x.id) === String(S.sel) ? " sel" : ""}" data-pl="${esc(x.id)}">${av(x.nickname, x.color)}<span>[${esc(x.id)}] ${esc(x.nickname)}${rankTag(x.rank, x.color)}${String(x.id) === String(S.me.id) ? ' <span class="mu" style="font-size:11px">(คุณ)</span>' : ""}${nmSub(x.sub)}</span><span class="rad"></span></div>`).join("") || `<div class="empty">ไม่มีผู้เล่นออนไลน์</div>`}`;
   },
 
   warp() {
     const w = S.players.find((x) => String(x.id) === String(S.warpTarget));
     return `<div class="sec">วาร์ปไปพิกัด · วางลงพื้นให้อัตโนมัติ</div>
-      ${row('data-warp-who="1"', "", "ใครจะวาร์ป", "ตัวเอง หรือผู้เล่นคนอื่น", `<span class="v">${w ? `[${esc(w.id)}] ${esc(w.nickname)}` : "ตัวเอง"}</span><span class="ch">›</span>`)}
+      ${row('data-warp-who="1"', "", "ใครจะวาร์ป", "ตัวเอง หรือผู้เล่นคนอื่น", `<span class="v">${w ? `[${esc(w.id)}] ${esc(w.nickname)}${nmSub(w.sub)}` : "ตัวเอง"}</span><span class="ch">›</span>`)}
       ${row("", "", "พิกัด", "วางแบบ 367110, -461423, -77 หรือ X=.. Y=.. Z=..", `<input id="warp-input" class="in" style="width:230px" placeholder="x, y, z" autocomplete="off" spellcheck="false" />`, false)}
       <div style="display:flex;justify-content:flex-end;gap:7px;padding:4px 10px"><button class="btn" data-do="getPos">📍 ใช้ตำแหน่งตอนนี้</button><button class="btn p" data-do="warpGo">✈ วาร์ป</button></div>`;
   },
@@ -587,7 +590,7 @@ function renderRankEditor() {
   const mem = R.members.filter((m) => m.rank === S.selRank).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
   const own = (m) => (m.allow || []).length + (m.deny || []).length;
   out.push(`<div class="sec h">สมาชิก ${esc(isH ? R.head.name : r ? r.name : "-")} (${mem.length})</div>`);
-  out.push(mem.map((m) => row("", "", esc(m.name), (m.online ? `ออนไลน์ [${esc(m.id)}]` : "ออฟไลน์") + (!isH && own(m) ? ` · ตั้งสิทธิ์เฉพาะคน ${own(m)} อย่าง` : ""), isH ? "" : `<button class="btn sm${S.selMember === m.acc ? " p" : ""}" data-mperm="${esc(m.acc)}">สิทธิ์รายคน${own(m) ? ` (${own(m)})` : ""}</button><button class="btn sm" data-mdel="${esc(m.acc)}" data-name="${esc(m.name)}">ถอดยศ</button>`, false)).join("") || `<div class="empty">ยังไม่มีสมาชิก</div>`);
+  out.push(mem.map((m) => row("", "", esc(m.name) + nmSub(m.sub), (m.online ? `ออนไลน์ [${esc(m.id)}]` : "ออฟไลน์") + (!isH && own(m) ? ` · ตั้งสิทธิ์เฉพาะคน ${own(m)} อย่าง` : ""), isH ? "" : `<button class="btn sm${S.selMember === m.acc ? " p" : ""}" data-mperm="${esc(m.acc)}">สิทธิ์รายคน${own(m) ? ` (${own(m)})` : ""}</button><button class="btn sm" data-mdel="${esc(m.acc)}" data-name="${esc(m.name)}">ถอดยศ</button>`, false)).join("") || `<div class="empty">ยังไม่มีสมาชิก</div>`);
   if (r) out.push(`<div class="add" data-do="rkMemberPick">＋ ให้ยศ ${esc(r.name)} กับผู้เล่นที่ออนไลน์</div>`);
   // สิทธิ์ (v1.12.0 + ช่องค้นหา + สิทธิ์รายคน)
   const M = S.selMember ? mem.find((m) => m.acc === S.selMember) : null;
@@ -826,12 +829,12 @@ $("content").addEventListener("click", (e) => {
     if (d.pa === "bag") return SX.act("bag", "viewBag", { sid: p.id });
     if (d.pa === "hist") return emit("hist", { targetId: p.id });
     if (d.pa === "warn") return warnSheet(p);
-    if (d.pa === "kick") return askText("เตะผู้เล่น", `เตะ [${p.id}] ${p.nickname} ออกจากเซิร์ฟ`, "เหตุผล (ไม่ใส่ก็ได้)", (reason) => emit("kick", { targetId: p.id, reason }), { ok: "เตะ", danger: true });
-    if (d.pa === "ban") return banSheet({ name: `[${p.id}] ${p.nickname}`, id: p.id, warns: p.warns });
+    if (d.pa === "kick") return askText("เตะผู้เล่น", `เตะ ${oneLine(p)} ออกจากเซิร์ฟ`, "เหตุผล (ไม่ใส่ก็ได้)", (reason) => emit("kick", { targetId: p.id, reason }), { ok: "เตะ", danger: true });
+    if (d.pa === "ban") return banSheet({ name: `[${p.id}] ${p.nickname}`, sub: p.sub, id: p.id, warns: p.warns });
     return emit(d.pa, { targetId: p.id });
   }
   // วาร์ป
-  if (d.warpWho) return pickList("ใครจะวาร์ป", [["", "ตัวเอง"]].concat(S.players.filter((p) => String(p.id) !== String(S.me.id)).map((p) => [p.id, `[${p.id}] ${p.nickname}`, p.rank])), S.warpTarget, (v) => { S.warpTarget = v; renderAll(); });
+  if (d.warpWho) return pickList("ใครจะวาร์ป", [["", "ตัวเอง"]].concat(S.players.filter((p) => String(p.id) !== String(S.me.id)).map((p) => [p.id, `[${p.id}] ${p.nickname}`, [p.sub, p.rank].filter(Boolean).join(" · ")])), S.warpTarget, (v) => { S.warpTarget = v; renderAll(); });
   if (d.do === "getPos") { pendingPosField = "warp-input"; return emit("getPos"); }
   if (d.do === "warpGo") { const inp = $("warp-input"); const c = parseCoords(inp.value); if (!c) { inp.classList.add("bad"); return inp.focus(); } return emit("warp", { ...c, ...(S.warpTarget ? { targetId: S.warpTarget } : {}) }); }
   if (d.do === "announce") { const el2 = $("announce-input"); const text = el2.value.trim(); if (!text) return el2.focus(); emit("announce", { text }); el2.value = ""; return; }
@@ -878,7 +881,7 @@ $("content").addEventListener("click", (e) => {
   if (d.do === "rkMemberPick") {
     const pick = S.ranks.players.filter((p) => !S.ranks.members.some((m) => m.id === p.id && (m.rank === S.selRank || m.rank === "head")));
     if (!pick.length) return toast("ไม่มีผู้เล่นออนไลน์ที่ให้ยศได้", false);
-    return pickList("ให้ยศกับใคร", pick.map((p) => [p.id, `[${p.id}] ${p.nickname}`, p.rank ? `ตอนนี้: ${p.rank}` : "ยังไม่มียศ"]), "", (v) => emit("rkMemberSet", { rankId: S.selRank, targetId: v }));
+    return pickList("ให้ยศกับใคร", pick.map((p) => [p.id, `[${p.id}] ${p.nickname}`, [p.sub, p.rank ? `ตอนนี้: ${p.rank}` : "ยังไม่มียศ"].filter(Boolean).join(" · ")]), "", (v) => emit("rkMemberSet", { rankId: S.selRank, targetId: v }));
   }
   if (d.mdel && S.rankTab === "ranks" && !d.mmv) return askText("ถอดยศ", `ถอดยศ ${d.name} ?`, null, () => emit("rkMemberDel", { acc: d.mdel }), { ok: "ถอดยศ", danger: true });
   if (d.perm) return emit("rkPerm", { id: S.selRank, keys: [d.perm], on: !el.classList.contains("on") });

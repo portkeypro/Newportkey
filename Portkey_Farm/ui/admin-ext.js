@@ -663,7 +663,7 @@
     const rows = f.plants.map((p) => { const s = statusOf(p, now), left = p.goneAt ? p.goneAt - now : null; return { p, s, left, near: left !== null && left <= NEAR_MS }; });
     const kOf = (r) => ({ grow: r.s[0] === "grow", ripe: r.s[0] === "ripe", near: r.near });
     const areas = [...new Set(f.plants.map((p) => p.area || "").filter(Boolean))].sort();
-    const base = rows.filter(({ p }) => (!q || `${p.name} ${p.owner}`.toLowerCase().includes(q)) && (!plOwner || p.owner === plOwner) && (!plPt || p.pointId === plPt) && (plArea === "*" || (p.area || "") === plArea));
+    const base = rows.filter(({ p }) => (!q || `${p.name} ${p.owner} ${p.sub || ""}`.toLowerCase().includes(q)) && (!plOwner || p.owner === plOwner) && (!plPt || p.pointId === plPt) && (plArea === "*" || (p.area || "") === plArea));
     const list = base.filter((r) => !plF.size || [...plF].some((k) => kOf(r)[k]));
     const SORTS = { gone: (a, b) => (a.left ?? 9e15) - (b.left ?? 9e15), name: (a, b) => a.p.name.localeCompare(b.p.name, "th"), owner: (a, b) => a.p.owner.localeCompare(b.p.owner, "th"), new: (a, b) => (b.p.plantedAt || 0) - (a.p.plantedAt || 0) };
     list.sort(SORTS[plSort] || SORTS.gone);
@@ -685,7 +685,7 @@
       : `<div class="muted fp-hint">💡 ติ๊กช่อง ▢ หน้าต้นไม้เพื่อเลือกหลายต้น แล้วจะมีปุ่มลบพร้อมกันขึ้นตรงนี้ (เลือกได้ว่าจะคืนเมล็ดไหม)</div>`;
     return `${top}${bulk}<div class="box"><table class="fp-pltab"><tr>${canDel ? `<th><span class="fp-ck" data-fp-pltickall="1">${allOn ? "✓" : ""}</span></th>` : ""}<th>พืช</th><th>คนปลูก</th><th>จุดปลูก</th><th>ปุ๋ย</th><th>สถานะ</th><th>หายไปใน</th><th></th></tr>
       ${list.map(({ p, s, left, near }) => `<tr class="${near ? "near" : ""}">${canDel ? `<td><span class="fp-ck" data-fp-pltick="${esc(p.id)}">${plPick.has(p.id) ? "✓" : ""}</span></td>` : ""}
-        <td>${esc(p.name)}</td><td><button class="fp-chip fp-link" data-fp-plowner="${esc(p.owner)}" title="ดูเฉพาะต้นของคนนี้">👤 ${esc(p.owner)}</button></td>
+        <td>${esc(p.name)}</td><td><button class="fp-chip fp-link" data-fp-plowner="${esc(p.owner)}" title="ดูเฉพาะต้นของคนนี้">👤 ${esc(p.owner)}</button>${p.sub ? `<small style="display:block;font-size:12px;opacity:.72">${esc(p.sub)}</small>` : ""}</td>
         <td class="muted">${p.pointId ? `<button class="fp-link" data-fp-plpt="${esc(p.pointId)}">${esc(p.point || "-")}</button>` : esc(p.point || "-")}${p.area ? `<br><small>📍 ${esc(p.area)}</small>` : ""}</td>
         <td class="muted">${esc(p.fert || "-")}</td><td>${esc(s[1])}</td><td class="${near ? "warn" : "muted"}">${left !== null ? `${near ? "⏰ " : ""}${fmtMs(left)}` : "-"}</td>
         <td><div class="row" style="flex-wrap:nowrap"><button class="btn blue mini" data-fp-goto="${p.x}|${p.y}|${p.z}">🌀 วาร์ป</button>${canDel ? `<button class="btn bad mini" data-fp-a="plantRemove" data-id="${esc(p.id)}" data-confirm="ลบ${esc(p.name)}ของ ${esc(p.owner)}? (ไม่คืนเมล็ด)">🗑️ ลบ</button>` : ""}</div></td></tr>`).join("")

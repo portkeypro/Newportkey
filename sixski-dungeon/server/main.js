@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.10.2";
+const VERSION = "1.11.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -147,6 +147,9 @@ function saveAllNow() { for (const n of Object.keys(FILES)) { if (timers[n]) { c
 // ---------------------------------------------------------------------
 let hostApi = null, bagApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 let partyApiRef = null;
 function partyApi() { if (!partyApiRef) { try { partyApiRef = Exports.get("sixski-party", "api"); } catch { partyApiRef = null; } } return partyApiRef && typeof partyApiRef.partyIdOf === "function" ? partyApiRef : null; }
 function bag() { if (!bagApi) { try { bagApi = Exports.get(BAG, "api"); } catch { bagApi = null; } } return bagApi && typeof bagApi.give === "function" ? bagApi : null; }
@@ -157,7 +160,7 @@ const notify = (p, msg, ok = true) => send(p, "pkdun:notify", { msg, ok });
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 const all = () => { try { return PlayerManager.getAll(); } catch { return []; } };
 const accOf = (p) => String((p && (p.accountId || p.nickname)) || "");
-const nameOf = (p) => String((p && p.nickname) || "ผู้เล่น");
+const nameOf = (p) => charOf(p, String((p && p.nickname) || "ผู้เล่น")); // ชื่อที่กรอกตอนสร้างตัวละคร
 const sidOf = (p) => { try { return host() ? host().sidOf(p) : p.id; } catch { return p.id; } };
 const byId = (id) => all().find((p) => p.id === id) || null;
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -967,8 +970,8 @@ function pageState(p, opts) {
   const dm = (o) => (at && o && sameArea(at, o) ? Math.round(dist2(at, o) / 10) / 10 : null);
   const q = String((opts && opts.q) || "").toLowerCase();
   const online = new Set(all().map(accOf));
-  const levels = Object.entries(lv.byAcc).map(([acc, r]) => ({ acc, name: r.name, lv: r.lv, exp: r.exp, need: needOf(r.lv), on: online.has(acc) }))
-    .filter((r) => !q || String(r.name).toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.lv - a.lv || b.exp - a.exp).slice(0, 150);
+  const levels = Object.entries(lv.byAcc).map(([acc, r]) => ({ acc, name: charOf(acc, r.name), sub: subOf(acc), lv: r.lv, exp: r.exp, need: needOf(r.lv), on: online.has(acc) }))
+    .filter((r) => !q || `${r.name} ${r.sub}`.toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.lv - a.lv || b.exp - a.exp).slice(0, 150);
   return {
     version: VERSION, npcApi: hasNpcApi(), bag: !!B, currency: B && typeof B.currency === "function" ? B.currency() : "ซิกเกิ้ล",
     perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),

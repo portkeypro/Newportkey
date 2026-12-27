@@ -116,7 +116,7 @@ test("ข้อมูลเดิม 1.0.0 อยู่ครบหลังอ�
 });
 test("/checkfloo ตอบในแชท", () => {
   const w = boot(), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
-  assert.match(a.chat[0], /v1\.1\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - places you can see: 2/); assert.match(a.chat[2], /5 m .*house system: OK/);
+  assert.match(a.chat[0], /v1\.2\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - places you can see: 2/); assert.match(a.chat[2], /5 m .*house system: OK/);
   w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 3);
   const v = boot({ bag: false, dorm: false }), b = v.join("b"); v.fire("chatCommand", b, "", "checkfloo"); assert.match(b.chat[0], /FAIL/);
 });

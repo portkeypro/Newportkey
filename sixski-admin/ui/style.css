@@ -98,6 +98,7 @@ select.in { cursor: pointer; }
 .card { background: var(--c1f1f23, #1f1f23); border: 1px solid var(--c2a2a2f, #2a2a2f); border-radius: 14px; padding: 11px; margin: 4px 2px 0; }
 .who { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .who .n { font-weight: 700; }
+.nm-sub { display: block; font-size: 12px; font-weight: 400; line-height: 1.35; opacity: .72; } /* v1.21.0 ชื่อ Discord ใต้ชื่อผู้เล่น */
 .who .s { font-size: 11px; color: var(--t8d8d94, #8d8d94); margin-top: 1px; }
 .cap { font-size: 11px; color: var(--t8d8d94, #8d8d94); margin: 10px 2px 6px; }
 .acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }

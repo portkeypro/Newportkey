@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.10.0";
+const VERSION = "0.11.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -685,7 +685,7 @@ function testingList() {
     let note = TEST_PHASE[s.phase];
     if (s.phase === "quiz" && s.quiz) note += ` ข้อ ${Math.min(s.idx + 1, s.quiz.length)}/${s.quiz.length}`;
     if (g) note += g.leader === key ? ` · หัวหน้ากลุ่ม ${g.members.length} คน` : ` · กลุ่มของ ${g.names[g.leader] || "?"}`;
-    out.push({ key, name, acc: p ? accOf(nameOf(p), name) : "", note, online: !!p });
+    out.push({ key, name, acc: p ? accOf(nameOf(p), name) : "", sub: p ? subOf(p) : "", note, online: !!p });
   }
   return out;
 }
@@ -1424,6 +1424,9 @@ function outfitOnJoin(p) {
 const PERMS = [["view", "ดูผลคัดสรรและคิว"], ["setpoint", "กำหนดจุดลงทะเบียน / เก้าอี้หมวก / เสียงหมวก"], ["open", "เปิดปิดรับลงทะเบียน"], ["reset", "ล้างผลคัดสรร / ย้ายบ้าน"], ["outfit", "ตั้งชุดประจำบ้าน"]];
 let hostApi = null;
 function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } } return hostApi && typeof hostApi.registerPage === "function" ? hostApi : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
 const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 const hostLog = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
@@ -1452,10 +1455,10 @@ function pageState(p) {
     out.counts = activeCounts();
     out.total = Object.keys(records).length;
     out.records = Object.entries(records).sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0)).slice(0, 200)
-      .map(([key, r]) => ({ key, name: r.name, acc: accOf(r.acc, r.name), house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, given: !!r.given, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
-    out.now = ceremony ? { name: roleName(ceremony.player), stage: ceremony.stage } : null;
+      .map(([key, r]) => ({ key, name: charOf(onlineKeys.get(key) || key, r.name), acc: accOf(r.acc, r.name), sub: subOf(onlineKeys.get(key) || key, r.acc), house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, given: !!r.given, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
+    out.now = ceremony ? { name: roleName(ceremony.player), sub: ceremony.player && ceremony.player.fake ? "" : subOf(ceremony.player), stage: ceremony.stage } : null;
     out.queue = queue.map((x) => roleName(x));
-    out.queueList = [...(ceremony && ceremony.stage === "turn" && !ceremony.announced ? [{ key: qKey(ceremony.player), name: roleName(ceremony.player), acc: accOf(nameOf(ceremony.player), roleName(ceremony.player)), turn: true }] : []), ...queue.map((x) => ({ key: qKey(x), name: roleName(x), acc: accOf(nameOf(x), roleName(x)) }))];   // v0.3.32
+    out.queueList = [...(ceremony && ceremony.stage === "turn" && !ceremony.announced ? [{ key: qKey(ceremony.player), name: roleName(ceremony.player), acc: accOf(nameOf(ceremony.player), roleName(ceremony.player)), sub: subOf(ceremony.player), turn: true }] : []), ...queue.map((x) => ({ key: qKey(x), name: roleName(x), acc: accOf(nameOf(x), roleName(x)), sub: x && x.fake ? "" : subOf(x) }))];   // v0.3.32
     out.testing = [...sessions.values()].filter((s) => s.phase === "quiz").length;
     out.testingList = testingList();   // v0.3.36
     out.noHouse = noHouseList();       // v0.10.0
@@ -1576,7 +1579,7 @@ function noHouseList() {
     const s = sessions.get(sk(p)), name = roleName(p);
     const wait = charPending(p) ? "ยังสร้างตัวละครไม่เสร็จ" : isCer(p) && !(ceremony.stage === "turn" && !ceremony.announced) ? "กำลังสวมหมวกอยู่ รอพิธีจบก่อน" : "";
     const note = wait || (isCer(p) ? "ถึงคิวอยู่" : qIndex(p) >= 0 ? "รอคิวอยู่" : (s && TEST_PHASE[s.phase]) || "ยังไม่ได้คัดสรร");
-    out.push({ key, name, acc: accOf(nameOf(p), name), id: sidOf(p), note, busy: !!wait });
+    out.push({ key, name, acc: accOf(nameOf(p), name), sub: subOf(p), id: sidOf(p), note, busy: !!wait });
   }
   return out.sort((a, b) => a.name.localeCompare(b.name, "th"));
 }

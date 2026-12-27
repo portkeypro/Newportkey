@@ -73,7 +73,7 @@ RENDER.give = () => {
   if (!t) return `<div class="empty">ไม่มีผู้เล่นออนไลน์</div>`;
   giveNeed();
   return `<div class="card"><div class="sec h">ให้ใคร</div>
-      <div class="pl-bar"><select id="gp-who" class="in">${S.players.map((p) => `<option value="${esc(p.id)}" ${String(p.id) === GP.who ? "selected" : ""}>[${esc(p.id)}] ${esc(p.nickname)}</option>`).join("")}</select>
+      <div class="pl-bar"><select id="gp-who" class="in">${S.players.map((p) => `<option value="${esc(p.id)}" ${String(p.id) === GP.who ? "selected" : ""}>${esc(oneLine(p))}</option>`).join("")}</select>
       ${can("bagView") ? `<button class="btn" data-md="bag" ${mayManage(t) ? "" : "disabled"}>🎒 ดูกระเป๋า</button>` : ""}</div></div>
     <div class="pl-sp">${chips(T, GP.tab, "gtab")}</div>${mayManage(t) ? GIVE_BODY[GP.tab]() : `<div class="empty">แจกให้คนที่ยศเท่าหรือสูงกว่าคุณไม่ได้</div>`}`;
 };
@@ -92,7 +92,7 @@ const MD = { pq: "", tab: "ban", len: "1440", aq: "", cat: "", sys: false };
 function filterPlayers() {
   const q = MD.pq.trim().toLowerCase(); let n = 0;
   for (const el of $("content").querySelectorAll(".pl[data-pl]")) {
-    const p = S.players.find((x) => String(x.id) === el.dataset.pl), hit = !q || (p && (`${p.nickname} ${p.rank}`.toLowerCase().includes(q) || String(p.id) === q));
+    const p = S.players.find((x) => String(x.id) === el.dataset.pl), hit = !q || (p && (`${p.nickname} ${p.sub || ""} ${p.rank}`.toLowerCase().includes(q) || String(p.id) === q));
     el.style.display = hit ? "" : "none"; if (hit) n++;
   }
   const e = $("md-none"); if (e) e.classList.toggle("hidden", !(q && !n));
@@ -110,7 +110,7 @@ function whyPick(v) {
 }
 /** who = { name, id } (ออนไลน์) หรือ { name, acc } (เพิ่งออกไป) */
 function banSheet(who) {
-  openSheet(`<h4>🚫 แบน ${esc(who.name)}</h4><p>${who.warns ? `เคยโดนเตือน ${who.warns} ครั้ง · ` : ""}แบนทั้งบัญชี Steam Epic และเครื่อง</p>
+  openSheet(`<h4>🚫 แบน ${esc(who.name)}${nmSub(who.sub)}</h4><p>${who.warns ? `เคยโดนเตือน ${who.warns} ครั้ง · ` : ""}แบนทั้งบัญชี Steam Epic และเครื่อง</p>
     <div id="md-len">${lenChips()}</div><p id="md-end">${banEnd()}</p>${whyBox}
     ${who.id ? `<label class="askchk pl-chk"><input type="checkbox" id="ask-ip"> แบน IP ด้วย (คนในบ้านเดียวกันอาจเข้าไม่ได้)</label>` : ""}
     <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn d" data-ok>ยืนยันแบน</button></div>`, (v) => {
@@ -120,7 +120,7 @@ function banSheet(who) {
   });
 }
 function warnSheet(p) {
-  openSheet(`<h4>⚠️ เตือน ${esc(p.nickname)}</h4><p>${p.warns ? `ครั้งนี้เป็นครั้งที่ ${p.warns + 1}` : "ครั้งแรก"} · ข้อความขึ้นบนจอผู้เล่น และเก็บเป็นประวัติ</p>${whyBox}
+  openSheet(`<h4>⚠️ เตือน ${esc(p.nickname)}${nmSub(p.sub)}</h4><p>${p.warns ? `ครั้งนี้เป็นครั้งที่ ${p.warns + 1}` : "ครั้งแรก"} · ข้อความขึ้นบนจอผู้เล่น และเก็บเป็นประวัติ</p>${whyBox}
     <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-ok>ส่งใบเตือน</button></div>`, (v) => {
     const reason = whyPick(v); if (!reason) return false;
     emit("warn", { targetId: p.id, reason }); setTimeout(() => emit("refreshPlayers"), 500);
@@ -128,7 +128,7 @@ function warnSheet(p) {
 }
 const PUNISH_ICON = { warn: "⚠️", kick: "👢", ban: "🚫", unban: "✅" };
 function histSheet(h) {
-  openSheet(`<h4>📋 ประวัติของ ${esc(h.name)}</h4><p>โดนเตือน ${h.warns} ครั้ง</p><div class="pl-hist">${(h.rows || []).map((x) => row("", `<span class="ic">${PUNISH_ICON[x.type] || "•"}</span>`, esc(x.text), `${x.reason ? `เหตุผล: ${esc(x.reason)} · ` : ""}โดย ${esc(x.by === "console" ? "ระบบ" : x.by)}`, `<span class="v">${since(x.t)}</span>`, false)).join("") || `<div class="empty">ไม่มีประวัติ</div>`}</div>
+  openSheet(`<h4>📋 ประวัติของ ${esc(h.name)}${nmSub(h.sub)}</h4><p>โดนเตือน ${h.warns} ครั้ง</p><div class="pl-hist">${(h.rows || []).map((x) => row("", `<span class="ic">${PUNISH_ICON[x.type] || "•"}</span>`, esc(x.text), `${x.reason ? `เหตุผล: ${esc(x.reason)} · ` : ""}โดย ${esc(x.by === "console" ? "ระบบ" : x.by)}`, `<span class="v">${since(x.t)}</span>`, false)).join("") || `<div class="empty">ไม่มีประวัติ</div>`}</div>
     <div class="ba"><button class="btn" data-cancel>ปิด</button></div>`, () => false);
   $("sheet-box").classList.add("wide");
 }
@@ -139,11 +139,11 @@ function histSheet(h) {
 const ID_TH = { steam: "Steam", epic: "Epic", hw: "เครื่อง", ip: "IP" };
 const histBtn = (acc) => `<button class="btn sm" data-md="hist" data-v="${esc(acc)}">ประวัติ</button>`;
 const BAN_BODY = {
-  ban: () => (S.bans || []).map((b) => row("", `<span class="ic">🚫</span>`, `${esc(b.name)} <span class="tag pl-len${b.until ? "" : " ever"}">${b.until ? leftText(b.until - Date.now()) : "ถาวร"}</span>`,
+  ban: () => (S.bans || []).map((b) => row("", `<span class="ic">🚫</span>`, `${esc(b.name)} <span class="tag pl-len${b.until ? "" : " ever"}">${b.until ? leftText(b.until - Date.now()) : "ถาวร"}</span>${nmSub(b.sub)}`,
     `เหตุผล: ${esc(b.reason || "-")} · โดย ${esc(b.by || "-")} · ${b.at ? fmtAt(b.at) : "-"}${b.until ? ` · ปลดเอง ${fmtAt(b.until)}` : ""}<br><span class="mu">${esc(b.acc.slice(0, 8))}… · แบน: บัญชี${(b.has || []).map((k) => " · " + (ID_TH[k] || k)).join("")}${b.ipBan && !(b.has || []).includes("ip") ? " · IP (รอเก็บ)" : ""}${b.alts ? ` · บัญชีอื่น ${b.alts}` : ""}${b.tries ? ` · พยายามเข้า ${b.tries} ครั้ง` : ""}</span>`,
     `${histBtn(b.acc)} <button class="btn sm" data-unban="${esc(b.acc)}" data-name="${esc(b.name)}">ปลดแบน</button>`, false)).join("") || `<div class="empty">✅ ไม่มีใครถูกแบน</div>`,
-  warn: () => ((S.mods || {}).warns || []).map((w) => row("", `<span class="ic">⚠️</span>`, `${esc(w.name)} <span class="mu">เตือนแล้ว ${w.n} ครั้ง</span>`, `${esc(w.reason)} · โดย ${esc(w.by)} · ${since(w.t)}`, histBtn(w.acc), false)).join("") || `<div class="empty">ยังไม่มีใบเตือน</div>`,
-  left: () => `<div class="sec">คนที่ออกไปใน 24 ชม. ยังแบนหรือดูประวัติได้</div>` + (((S.mods || {}).left || []).map((l) => row("", `<span class="ic">🚪</span>`, `${esc(l.name)}${l.warns ? ` <span class="mu">เตือน ${l.warns} ครั้ง</span>` : ""}`, `ออกไป ${since(l.t)}`, `${histBtn(l.acc)} <button class="btn sm d" data-md="banLeft" data-v="${esc(l.acc)}">🚫 แบน</button>`, false)).join("") || `<div class="empty">ไม่มีคนเพิ่งออก</div>`),
+  warn: () => ((S.mods || {}).warns || []).map((w) => row("", `<span class="ic">⚠️</span>`, `${esc(w.name)} <span class="mu">เตือนแล้ว ${w.n} ครั้ง</span>${nmSub(w.sub)}`, `${esc(w.reason)} · โดย ${esc(w.by)} · ${since(w.t)}`, histBtn(w.acc), false)).join("") || `<div class="empty">ยังไม่มีใบเตือน</div>`,
+  left: () => `<div class="sec">คนที่ออกไปใน 24 ชม. ยังแบนหรือดูประวัติได้</div>` + (((S.mods || {}).left || []).map((l) => row("", `<span class="ic">🚪</span>`, `${esc(l.name)}${l.warns ? ` <span class="mu">เตือน ${l.warns} ครั้ง</span>` : ""}${nmSub(l.sub)}`, `ออกไป ${since(l.t)}`, `${histBtn(l.acc)} <button class="btn sm d" data-md="banLeft" data-v="${esc(l.acc)}">🚫 แบน</button>`, false)).join("") || `<div class="empty">ไม่มีคนเพิ่งออก</div>`),
 };
 RENDER.bans = () => {
   const m = S.mods || { warns: [], left: [] };
@@ -241,7 +241,7 @@ const MD_CLICK = {
   cardAll() { askText("แจกบัตร", "แจกบัตรให้ทุกคนที่ออนไลน์ มีบ้าน แต่ยังไม่เคยได้บัตร?", null, () => SX.act("studenid", "giveAll", {}), { ok: "แจกบัตร" }); },
   bag() { SX.act("bag", "viewBag", { sid: GP.who }); },
   tab(v) { MD.tab = v; renderAll(); }, hist(v) { emit("hist", { acc: v }); },
-  banLeft(v) { const l = ((S.mods || {}).left || []).find((x) => x.acc === v); if (l) banSheet({ name: l.name, acc: l.acc, warns: l.warns }); },
+  banLeft(v) { const l = ((S.mods || {}).left || []).find((x) => x.acc === v); if (l) banSheet({ name: l.name, sub: l.sub, acc: l.acc, warns: l.warns }); },
   acat(v) { MD.cat = v; AC.rows = null; renderAll(); actAsk(); }, sys() { MD.sys = !MD.sys; AC.rows = null; renderAll(); actAsk(); }, more() { AC.busy = 0; actMore(); },
 };
 $("content").addEventListener("click", (e) => {

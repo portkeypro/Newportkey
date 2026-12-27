@@ -44,7 +44,7 @@
       const rows = X.spots.map((s) => SX.row("", `<span class="ic">${s.on ? "📍" : "🚫"}</span>`, esc(s.name),
         `${esc(typeName(s.type))}${X.openWith === "spell" ? ` · ${esc(kindName(s.kind))}` : ""}${s.on ? "" : " · ปิดอยู่"}${s.busy ? " · มีคนล่าอยู่" : ""}${s.d != null ? ` · ห่าง ${s.d} ม.` : ""}<br>${s.clue ? esc(s.clue) : "ยังไม่มีคำใบ้"}`,
         btn("spot", s.id, "✎") + btn("moveGo", s.id, "↔️ ขยับ") + btn("spotGo", s.id, "📍") + btn("spotDel", s.id, "🗑", "d"), false)).join("");
-      const who = X.hunting.map((h) => `${esc(h.name)} → ${esc(h.spot)}`).concat(X.carrying.map((c) => `${esc(c.name)} หิ้วสมบัติ ${esc(c.grade)}`)).join("<br>");
+      const who = X.hunting.map((h) => `${esc(h.name)}${h.sub ? ` (${esc(h.sub)})` : ""} → ${esc(h.spot)}`).concat(X.carrying.map((c) => `${esc(c.name)}${c.sub ? ` (${esc(c.sub)})` : ""} หิ้วสมบัติ ${esc(c.grade)}`)).join("<br>");
       return `<div class="trs-tip">ไปยืนตรงที่อยากให้หีบโผล่แล้วกดเพิ่ม · แผนที่หายากรอยเท้าจางและไม่บอกระยะ ควรใส่คำใบ้</div>
         <div class="trs-chips"><span class="trs-chip on" data-trs="spotAdd">＋ จุดใหม่ ตรงที่ฉันยืน</span>${by ? `<span class="trs-chip" data-trs="one">📦 หีบตรงหน้า: ${esc(by.name)}</span>` : ""}</div>
         ${rows || `<div class="empty">ยังไม่มีจุดซ่อน · ผู้เล่นเปิดแผนที่ยังไม่ได้</div>`}

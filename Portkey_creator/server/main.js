@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -658,7 +658,7 @@ const pendingSpot = new Map(); // admin player.id -> name ที่รอ client
 function pageState(p) {
   const a = sx();
   let players = [];
-  try { players = (a && typeof a.playerList === "function" ? a.playerList() : []).map((x) => ({ id: x.id, nickname: x.nickname })); } catch (e) { fail("playerList failed", e); }
+  try { players = (a && typeof a.playerList === "function" ? a.playerList() : []).map((x) => ({ id: x.id, nickname: x.nickname, sub: x.sub || "" })); } catch (e) { fail("playerList failed", e); }
   return {
     version: VERSION, canSet: canSet(p), canOpen: canOpen(p),
     rooms: HOUSES.map((h) => ({ house: h, spot: settings.commonRooms[h] || null })),

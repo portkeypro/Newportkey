@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -191,6 +191,9 @@ const later = (fn, ms) => setTimeout(() => { try { fn(); } catch (e) { console.e
 // resource อื่น: ถามใหม่ทุกครั้ง (อีกฝั่งถูก restart ได้)
 const apiOf = (res, fn) => { try { const a = Exports.get(res, "api"); return a && typeof a[fn] === "function" ? a : null; } catch { return null; } };
 const bag = () => apiOf(BAG, "give"), host = () => apiOf(HOST, "can"), shopApi = () => apiOf("Portkey_Shop", "setShopItem");
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 const can = (p, perm) => { try { const h = host(); return !!(h && h.can(p, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, a, d) => { try { const h = host(); if (h && typeof h.log === "function") h.log(type, a, null, d); } catch { /* ไม่เป็นไร */ } };
 const currency = () => { try { return bag().currency() || "ซิกเกิ้ล"; } catch { return "ซิกเกิ้ล"; } };
@@ -768,7 +771,7 @@ function pageState(p) {
     spots: spots.map((s) => ({ id: s.id, name: s.name, clue: s.clue, type: s.type, kind: s.kind, on: s.on, d: d(s), busy: [...hunts.values()].some((h) => h.spot.id === s.id) })),
     zones: zones.map((z) => ({ id: z.id, name: z.name, r: z.r, d: d(z) })), items, shops: shopsView(),
     types: Object.entries(TYPES).map(([k, T]) => [k, T.label]), kinds: Object.entries(KINDS).map(([k, K]) => [k, K.label]), gradeNames: Object.entries(GRADES).map(([k, l]) => [k, l, typeOfGrade(k)]),
-    hunting: [...hunts.values()].map((h) => ({ name: nameOf(h.p), spot: h.spot.name, type: h.type })), carrying: [...carries.values()].map((c) => ({ name: nameOf(c.p), grade: GRADES[c.grade] })),
+    hunting: [...hunts.values()].map((h) => ({ name: charOf(h.p, nameOf(h.p)), sub: subOf(h.p), spot: h.spot.name, type: h.type })), carrying: [...carries.values()].map((c) => ({ name: charOf(c.p, nameOf(c.p)), sub: subOf(c.p), grade: GRADES[c.grade] })),
   };
 }
 const SETTINGS = {

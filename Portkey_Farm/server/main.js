@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.6.1";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
+const VERSION = "3.7.0";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -57,6 +57,9 @@ const apiOf = (res) => { try { return Exports.get(res, "api") || null; } catch {
 const HOST = "sixski-admin";
 const PAGE_ID = "farm";
 function host() { const h = apiOf(HOST); return h && typeof h.registerPage === "function" ? h : null; }
+// ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
+const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
+const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 const allOnline = () => { try { return PlayerManager.getAll(); } catch { return []; } };
 const nameOf = (p) => { try { return String(p.nickname || p.name || p.id || "?"); } catch { return "?"; } };
 // v3.0.0 ข้อมูลผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) แบบเดียวกับ sixski-hud / Portkey_Fishing ไม่ใช้เลข id ที่เซิร์ฟแจก
@@ -1322,7 +1325,7 @@ function extState(player) {
     fxSets: fxLists(), version: VERSION, gamePlants: GAME_PLANTS.map((g) => { const f = famByKey(g.key); return { key: g.key, id: gameKeyId(g.key), name: f ? f.th : g.key, stages: f ? f.stages.filter(Boolean).length : 0, size: g.size, image: g.yieldImage }; }),
     types: typesData.list, points: pointsData.list.map((pt) => { const b = basePose(pt); return { ...pt, base: b, used: plantsAt(pt).length, sizeInUse: sizeInUse(pt), model: (b && b.model) || pt.model || "" }; }),
     templates: tplData.list,
-    plants: can(player, "farmView") ? plantsData.list.map((p) => { const t = typeById(p.type); const pt = p.point ? pointById(p.point.id) : null; const f = p.fert ? fertOf(p.fert.itemId) : null; return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: p.ownerName, ownerKey: p.owner, point: pt ? pt.name : "", pointId: pt ? pt.id : "", area: pt ? pt.area || "" : "", fert: f ? f.label : p.fert ? p.fert.itemId : "", plantedAt: p.plantedAt, x: p.x, y: p.y, z: p.z, ...growInfo(p), goneAt: goneAt(p) }; }) : [],
+    plants: can(player, "farmView") ? plantsData.list.map((p) => { const t = typeById(p.type); const pt = p.point ? pointById(p.point.id) : null; const f = p.fert ? fertOf(p.fert.itemId) : null; return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: charOf(p.owner, p.ownerName), sub: subOf(p.owner, p.ownerName), ownerKey: p.owner, point: pt ? pt.name : "", pointId: pt ? pt.id : "", area: pt ? pt.area || "" : "", fert: f ? f.label : p.fert ? p.fert.itemId : "", plantedAt: p.plantedAt, x: p.x, y: p.y, z: p.z, ...growInfo(p), goneAt: goneAt(p) }; }) : [],
     settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"),
     items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
     library: bag() ? bag().library() : { anims: [], props: [] }, now: Date.now(), me: posOf(player),

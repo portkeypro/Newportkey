@@ -117,8 +117,8 @@
     const list = (X && X.players) || [];
     if (!selSid && X && X.me) selSid = X.me.sid;
     const sel = list.find((p) => p.sid === selSid);
-    const rows = list.map((p) => `<tr data-pick="${p.sid}" class="${p.sid === selSid ? "sel" : ""}"><td>[${p.sid}]</td><td>${esc(p.name)}${p.self ? ` <span class="muted">(คุณ)</span>` : ""}</td></tr>`).join("");
-    const panel = sel ? `<h3>[${sel.sid}] ${esc(sel.name)}</h3>${exts.map((x) => (x.playerPanel ? x.playerPanel({ ...sel, canManage: true }, { self: !!sel.self, can: (k) => P(k) }) : "")).join("")}` : `<span class="muted">เลือกผู้เล่นทางซ้าย</span>`;
+    const rows = list.map((p) => `<tr data-pick="${p.sid}" class="${p.sid === selSid ? "sel" : ""}"><td>[${p.sid}]</td><td>${esc(p.name)}${p.self ? ` <span class="muted">(คุณ)</span>` : ""}${SX.sub ? SX.sub(p.sub) : ""}</td></tr>`).join("");
+    const panel = sel ? `<h3>[${sel.sid}] ${esc(sel.name)}${SX.sub ? SX.sub(sel.sub) : ""}</h3>${exts.map((x) => (x.playerPanel ? x.playerPanel({ ...sel, canManage: true }, { self: !!sel.self, can: (k) => P(k) }) : "")).join("")}` : `<span class="muted">เลือกผู้เล่นทางซ้าย</span>`;
     return `<div class="split"><div class="box"><table>${rows || `<tr><td class="muted">ไม่มีผู้เล่นออนไลน์</td></tr>`}</table></div><div class="box">${panel}</div></div>`;
   }
   function allTabs() {

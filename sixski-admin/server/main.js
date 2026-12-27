@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -266,6 +266,7 @@ function log(type, actor, target, detail) {
     // ผูกกับบัญชีถาวรของผู้เล่น (ไม่ใช่ ID ที่เซิร์ฟแจก) ให้ดูประวัติรายคนได้แม้เปลี่ยนชื่อ
     const acc = target && typeof target === "object" ? accOf(target) : String((detail && detail.acc) || "");
     if (acc) a.acc = acc;
+    if (actor && accOf(actor)) a.ba = accOf(actor); // v1.21.0 ใช้หาชื่อ Discord ของคนทำ
     if (actor && !rankOf(actor)) a.s = 1; // คนทำไม่ใช่แอดมิน = การเล่นปกติ
     if (a.d.acc) { a.d = { ...a.d }; delete a.d.acc; }
     (isSysAct(a) ? activitySys : activity).push(a);
@@ -308,7 +309,69 @@ function topicView() {
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 const notify = (player, msg, ok = true, res) => send(player, "sixski:notify", { msg, ok, ...(res ? { res: String(res) } : {}) });
 function allPlayers() { try { return PlayerManager.getAll(); } catch { return []; } }
-const nameOf = (p) => String((p && (p.nickname || p.name)) || "ผู้เล่น"); // name = เป้าหมายที่ระบบอื่นส่งมาเป็น { sid, name, accountId }
+// ---------------------------------------------------------------------
+// 👤 ชื่อผู้เล่น (v1.21.0): ชื่อที่กรอกตอนสร้างตัวละคร + ชื่อ Discord (บรรทัดสอง เห็นเฉพาะแอดมิน)
+// จำล่าสุดของแต่ละบัญชีไว้ใน people.json { accountId: { c: ชื่อตัวละคร, d: Discord, g: ชื่อบัญชีเกม, ids: [เลขตัวละคร] } }
+// ชื่อ Discord มาจากเครื่องผู้เล่น ใช้แสดงผลเท่านั้น ห้ามใช้ตัดสินสิทธิ์
+// ---------------------------------------------------------------------
+const PEOPLE_FILE = path.join(DATA_DIR, "people.json");
+const people = (() => { const x = readJson(PEOPLE_FILE, {}); return Object.assign(Object.create(null), x && typeof x === "object" && !Array.isArray(x) ? x : {}); })();
+const accByChar = new Map(); // เลขตัวละคร -> accountId
+for (const [acc, r] of Object.entries(people)) for (const id of (r && r.ids) || []) accByChar.set(String(id), acc);
+const charNames = new Map(); // player.id -> ชื่อตัวละครล่าสุด (ตอนออกเกม ระบบตัวละครอาจลบไปก่อนแล้ว)
+let peopleTimer = null;
+const savePeople = () => { clearTimeout(peopleTimer); peopleTimer = null; try { writeJson(PEOPLE_FILE, people); } catch (e) { console.error(`[${RES}] save people failed: ${e.message}`); } };
+Events.on("resourceStop", (name) => { if (name === RES && peopleTimer) savePeople(); });
+function activeChar(p) {
+  try {
+    const core = typeof Imports === "object" && Imports ? Imports.get("hmp-core") : null, ch = core && core.characters && core.characters.active(p);
+    if (!ch) return null;
+    const name = [ch.firstName, ch.middleName, ch.lastName].map((x) => String(x || "").trim()).filter(Boolean).join(" ") || String(ch.name || "").trim();
+    return name ? { id: ch.id == null ? "" : String(ch.id), name: name.slice(0, 60) } : null;
+  } catch { return null; }
+}
+const gameName = (p) => { try { return String((p && (p.nickname || p.name)) || ""); } catch { return ""; } };
+const discordOf = (p) => { try { return String(p.discordName || "").trim().slice(0, 40); } catch { return ""; } };
+/** จำชื่อล่าสุดของคนที่ออนไลน์ */
+function notePerson(p) {
+  const acc = accOf(p), ch = activeChar(p);
+  if (ch) charNames.set(p.id, ch.name);
+  if (!acc) return;
+  const old = people[acc] || {}, d = discordOf(p) || old.d || "", g = gameName(p) || old.g || "", c = (ch && ch.name) || old.c || "";
+  const ids = old.ids || [], more = ch && ch.id && !ids.includes(ch.id);
+  if (ch && ch.id) accByChar.set(ch.id, acc);
+  if (!more && old.c === c && old.d === d && old.g === g) return;
+  people[acc] = { c, d, g, ids: more ? ids.concat(ch.id) : ids };
+  if (!peopleTimer) peopleTimer = setTimeout(savePeople, 2000);
+}
+/** ชื่อที่แสดง: ชื่อตัวละคร · ยังโหลดไม่เสร็จ = ชื่อบัญชีเกม · รับเป้าหมายที่ระบบอื่นส่งมาเป็น { sid, name, accountId } ได้ */
+function nameOf(p) {
+  if (!p) return "ผู้เล่น";
+  const live = typeof p.emit === "function" ? p : allPlayers().find((x) => accOf(x) && accOf(x) === accOf(p)) || p;
+  const ch = typeof live.emit === "function" ? activeChar(live) : null;
+  return (ch && ch.name) || (live.id != null && charNames.get(live.id)) || gameName(p) || "ผู้เล่น";
+}
+/** คีย์ที่ระบบต่างๆ ใช้ -> accountId: ตัวผู้เล่น / accountId / "accountId|ชื่อ" / "c<เลขตัวละคร>" */
+function accFrom(x) {
+  if (x && typeof x === "object") return accOf(x);
+  const k = String(x || "").split("|")[0];
+  return people[k] ? k : (/^c\d+$/.test(k) && accByChar.get(k.slice(1))) || k;
+}
+/** ชื่อสั้นไว้ต่อท้าย: Discord · ไม่มี = ชื่อบัญชีเกม */
+function tagOf(x) {
+  const r = people[accFrom(x)] || {}, on = x && typeof x === "object";
+  return (on && discordOf(x)) || r.d || (on && gameName(x)) || r.g || "";
+}
+/** บรรทัดสองในหน้าแอดมิน */
+function subOf(x, game) {
+  const r = people[accFrom(x)] || {}, on = x && typeof x === "object";
+  const d = (on && discordOf(x)) || r.d, g = (on && gameName(x)) || r.g || game;
+  return d ? `Discord: ${d}` : g ? `บัญชีเกม: ${g}` : "ไม่พบ Discord";
+}
+/** ชื่อตัวละครล่าสุดของบัญชีนี้ (คนออฟไลน์) · ไม่เคยเห็น = ชื่อที่เก็บไว้เดิม */
+const lastName = (acc, name) => (people[acc] && people[acc].c) || name || String(acc || "").slice(0, 8);
+/** "ชื่อ (discord)" ไว้ในประโยค */
+const withTag = (name, acc) => { const t = acc ? tagOf(acc) : ""; return t && t !== name ? `${name} (${t})` : String(name || ""); };
 // ---------------------------------------------------------------------
 // ID ผู้เล่น (v1.5.0): รันเลขตามคิวที่เข้า 1, 2, 3 … รวมแอดมิน · รีสตาร์ทเซิร์ฟ = เริ่ม 1 ใหม่ · ออกแล้วเข้าใหม่ = เลขใหม่
 // ---------------------------------------------------------------------
@@ -322,7 +385,7 @@ function sidOf(p) {
 // คนที่ออนไลน์อยู่ตอนเปิด resource: ให้เลขตามลำดับ player.id
 for (const p of allPlayers().slice().sort((a, b) => Number(a.id) - Number(b.id))) sidOf(p);
 function playerList() {
-  return allPlayers().map((p) => { const r = rankOf(p); const lv = levelOf(p); return { id: String(sidOf(p)), nickname: nameOf(p), rank: r ? r.name : "", color: r ? r.color : "", lv: Number.isFinite(lv) ? lv : 99, warns: warnCount(accOf(p)) }; }).sort((a, b) => Number(a.id) - Number(b.id));
+  return allPlayers().map((p) => { const r = rankOf(p); const lv = levelOf(p); return { id: String(sidOf(p)), nickname: nameOf(p), sub: subOf(p), rank: r ? r.name : "", color: r ? r.color : "", lv: Number.isFinite(lv) ? lv : 99, warns: warnCount(accOf(p)) }; }).sort((a, b) => Number(a.id) - Number(b.id));
 }
 function findPlayer(id) { return allPlayers().find((p) => String(sidOf(p)) === String(id)) || null; }
 const state = new Map(); // player.id -> { god, invisible, fly }
@@ -522,7 +585,7 @@ const ACTIONS = {
     if (!acc) return notify(player, "ผู้เล่นนี้ไม่มี accountId เก็บใบเตือนไม่ได้", false);
     if (!reason) return notify(player, "ใส่เหตุผลก่อน", false);
     const w = warns[acc] || (warns[acc] = { name: nameOf(t), list: [] });
-    w.name = nameOf(t); w.list.push({ t: Date.now(), reason, by: nameOf(player) });
+    w.name = nameOf(t); w.list.push({ t: Date.now(), reason, by: nameOf(player), ...(accOf(player) ? { ba: accOf(player) } : {}) });
     if (w.list.length > 50) w.list.splice(0, w.list.length - 50);
     saveWarns();
     log("warn", player, t, { reason, n: w.list.length });
@@ -567,7 +630,7 @@ function rankData() {
   const online = new Map(allPlayers().map((p) => [accOf(p), p]));
   const members = Object.entries(rk.members).map(([acc, m]) => {
     const p = online.get(acc);
-    return { acc, rank: m.rank, name: p ? nameOf(p) : m.name || acc.slice(0, 8), online: !!p, id: p ? String(sidOf(p)) : null, allow: Array.isArray(m.allow) ? m.allow : [], deny: Array.isArray(m.deny) ? m.deny : [] };
+    return { acc, rank: m.rank, name: p ? nameOf(p) : lastName(acc, m.name), sub: subOf(p || acc), online: !!p, id: p ? String(sidOf(p)) : null, allow: Array.isArray(m.allow) ? m.allow : [], deny: Array.isArray(m.deny) ? m.deny : [] };
   });
   return {
     head: HEAD, colors: COLORS,
@@ -960,7 +1023,7 @@ setInterval(trackPeak, 30000);
 const isToday = (iso) => { const d = new Date(iso); const n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
 function banList() {
   expireBans();
-  return Object.entries(bans).map(([acc, b]) => ({ acc, name: b.name || acc.slice(0, 8), reason: b.reason || "", by: b.by || "", at: b.at || null, has: Object.keys(b.ids || {}), alts: (b.alts || []).length, ipBan: !!b.ipBan, tries: b.tries || 0, until: b.until || 0 })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return Object.entries(bans).map(([acc, b]) => ({ acc, name: lastName(acc, b.name), sub: subOf(acc), reason: b.reason || "", by: withTag(b.by || "", b.ba), at: b.at || null, has: Object.keys(b.ids || {}), alts: (b.alts || []).length, ipBan: !!b.ipBan, tries: b.tries || 0, until: b.until || 0 })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 function overview(player) {
   trackPeak();
@@ -1036,8 +1099,8 @@ const ACT_TEXT = {
 };
 /** รายการดิบ -> { t, by, cat, icon, text, sub } */
 function actView(a) {
-  const d = a.d || {}, t = a.target ? String(a.target) : "", f = ACT_TEXT[a.type], x = actFrom(a.type);
-  const o = { t: a.t, by: a.by === "console" && ACT_PUNISH.has(a.type) ? d.by || "ระบบ" : a.by, sys: isSysAct(a), cat: "world", icon: "🛠", text: "", sub: "" };
+  const d = a.d || {}, t = a.target ? withTag(String(a.target), a.acc) : "", f = ACT_TEXT[a.type], x = actFrom(a.type);
+  const o = { t: a.t, by: a.by === "console" && ACT_PUNISH.has(a.type) ? d.by || "ระบบ" : withTag(a.by, a.ba), sys: isSysAct(a), cat: "world", icon: "🛠", text: "", sub: "" };
   try {
     if (f) { o.cat = f[0]; o.icon = f[1]; o.text = f[2](t, d); if (d.reason) o.sub = `เหตุผล: ${d.reason}`; } else if (a.type === "studentCard" && d.changes) {
       o.cat = "school"; o.icon = "🎓"; o.text = `${d.undo ? "ย้อนกลับชั้นปี" : "แก้ชั้นปี"} ${d.count} คน`; o.sub = String(d.changes);
@@ -1109,9 +1172,9 @@ const INFO_ACTIONS = {
     const t = d.targetId ? findPlayer(d.targetId) : null, acc = t ? accOf(t) : String(d.acc || "");
     if (!acc) return notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false);
     const w = warns[acc], name = t ? nameOf(t) : (w && w.name) || (bans[acc] && bans[acc].name) || (left.find((l) => l.acc === acc) || {}).name || acc.slice(0, 8);
-    const rows = activity.filter((a) => a.acc === acc && ACT_PUNISH.has(a.type) && a.type !== "warn").map((a) => ({ t: a.t, by: a.by, type: a.type, text: actView(a).text, reason: (a.d && a.d.reason) || "" }))
-      .concat(((w && w.list) || []).map((x) => ({ t: x.t, by: x.by, type: "warn", text: "เตือน", reason: x.reason }))).sort((a, b) => b.t - a.t).slice(0, 100);
-    sendData(player, "hist", { acc, name, targetId: t ? String(sidOf(t)) : "", warns: w ? w.list.length : 0, rows });
+    const rows = activity.filter((a) => a.acc === acc && ACT_PUNISH.has(a.type) && a.type !== "warn").map((a) => ({ t: a.t, by: withTag(a.by, a.ba), type: a.type, text: actView(a).text, reason: (a.d && a.d.reason) || "" }))
+      .concat(((w && w.list) || []).map((x) => ({ t: x.t, by: withTag(x.by, x.ba), type: "warn", text: "เตือน", reason: x.reason }))).sort((a, b) => b.t - a.t).slice(0, 100);
+    sendData(player, "hist", { acc, name, sub: subOf(t || acc), targetId: t ? String(sidOf(t)) : "", warns: w ? w.list.length : 0, rows });
   }],
   unban: ["ban", (player, d) => {
     const acc = String(d.acc || "");
@@ -1129,10 +1192,12 @@ const INFO_ACTIONS = {
 // 🏷 ป้ายบนหัว (v1.5.0): "[ID] ชื่อ" สีตามยศ + แถบเลือด · sixski-admin เป็นคนคุม (เขียนทับทุก 5 วินาที เผื่อ Portkey_Admin)
 // ---------------------------------------------------------------------
 const tagColor = (hex) => (0xff000000 + parseInt(String(hex || "#ffffff").replace("#", "").padEnd(6, "f").slice(0, 6), 16)) >>> 0;
+/** ตัดให้ไม่เกินจำนวนไบต์ที่เกมรับ โดยไม่ตัดกลางตัวอักษรไทย (ตัวละ 3 ไบต์) */
+function fitBytes(text, max) { let out = "", n = 0; for (const c of text) { n += Buffer.byteLength(c); if (n > max) break; out += c; } return out; }
 function applyTag(p) {
   if (!p) return;
   const r = rankOf(p);
-  try { p.setNametagText(`[${sidOf(p)}] ${nameOf(p)}`.slice(0, 60)); } catch { /* ไม่มีป้าย */ }
+  try { p.setNametagText(fitBytes(`[${sidOf(p)}] ${nameOf(p)}`, 64)); } catch { /* ไม่มีป้าย */ }
   try { p.setNametagColor(tagColor(r ? (r === HEAD ? "#f2c94c" : r.color) : "#ffffff")); } catch { /* ไม่มีป้าย */ }
   try { p.setNametagVisible(true); p.setNametagHealthVisible(true); } catch { /* ไม่มีป้าย */ }
 }
@@ -1144,7 +1209,42 @@ function tagViewFor(p) {
   if (ranked && m && m.tags === false) show = false;
   return { show, health: show, mine: !(m && m.tags === false), mode: sv.tags };
 }
-function applyAllTags() { for (const p of allPlayers()) { applyTag(p); send(p, "sixski:tags", tagViewFor(p)); } }
+// v1.21.0 ชื่อ Discord ใต้ป้ายชื่อ: เห็นเฉพาะแอดมินที่เปิดดูป้ายอยู่ · เกมวาดป้ายแบบนี้ทับหน้าต่าง จึงไม่ส่งให้คนที่เปิดเมนูแอดมินอยู่
+// บรรทัดแรกของข้อความเว้นว่างไว้ให้แถบเลือด · ปรับความสูงในเกม: /tagheight <ซม.> (Head_Admin)
+const covered = new Set();     // player.id ที่เปิดเมนูแอดมินเต็มจออยู่
+const discordTags = new Map(); // player.id -> { label, key }
+let discordTagError = "";
+function dropDiscordTag(id) { const x = discordTags.get(id); discordTags.delete(id); if (x) { try { x.label.destroy(); } catch { /* หายไปกับผู้เล่นแล้ว */ } } }
+function syncDiscordTags() {
+  if (typeof TextLabel === "undefined") return;
+  const all = allPlayers(), viewers = all.filter((v) => rankOf(v) && !covered.has(v.id) && tagViewFor(v).show);
+  const on = new Set(all.map((p) => p.id));
+  for (const id of [...discordTags.keys()]) if (!on.has(id)) dropDiscordTag(id);
+  for (const p of all) {
+    const name = discordOf(p) || (people[accOf(p)] || {}).d || (gameName(p) ? `บัญชีเกม: ${gameName(p)}` : "");
+    const showTo = viewers.filter((v) => v.id !== p.id).map((v) => v.id), z = Number(sv.tagHeight) || 0, key = JSON.stringify([name, z, showTo]);
+    const cur = discordTags.get(p.id);
+    if (cur && cur.key === key) continue;
+    try {
+      if (!name || (!cur && !showTo.length)) { dropDiscordTag(p.id); continue; }
+      const text = `\n${name}`;
+      if (cur) { cur.label.update({ text, showTo, offset: { x: 0, y: 0, z } }); cur.key = key; } else {
+        const at = posOf(p);
+        const label = TextLabel.create((at && at.x) || 0, (at && at.y) || 0, (at && at.z) || 0, text, { attachTo: p, offset: { x: 0, y: 0, z }, anchor: "top", align: "center", font: "PortkeyChat", fontSize: 14, color: "#E4DFD0", hideForTarget: true, showTo });
+        discordTags.set(p.id, { label, key });
+      }
+      discordTagError = "";
+    } catch (e) { dropDiscordTag(p.id); const m = String((e && e.message) || e); if (m !== discordTagError) console.error(`[${RES}] discord tag failed: ${m}`); discordTagError = m; }
+  }
+}
+Events.onClient("sixski:cover", (player, raw) => {
+  let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
+  const on = !!(d && d.on); if (on === covered.has(player.id)) return;
+  if (on) covered.add(player.id); else covered.delete(player.id);
+  if (rankOf(player)) syncDiscordTags();
+});
+Events.on("resourceStop", (name) => { if (name === RES) for (const id of [...discordTags.keys()]) dropDiscordTag(id); });
+function applyAllTags() { for (const p of allPlayers()) { notePerson(p); applyTag(p); send(p, "sixski:tags", tagViewFor(p)); } syncDiscordTags(); }
 setInterval(applyAllTags, 5000);
 
 // ---------------------------------------------------------------------
@@ -1526,13 +1626,13 @@ Events.onClient("sixski:open", (player) => {
   if (!canAny(player)) return send(player, "sixski:denied", {});
   if (held.has(player.id)) { const h = held.get(player.id); try { h && typeof h.onMenuKey === "function" && h.onMenuKey(player); } catch (e) { console.warn(`[${RES}] onMenuKey: ${e.message}`); } return; } // กำลังจัดวางพร็อพ ฯลฯ: ปุ่มเปิดเมนูใช้เป็นปุ่ม "เสร็จ" ของหน้านั้นแทน
   const m = rk.members[accOf(player)]; if (m && m.name !== nameOf(player)) { m.name = nameOf(player); saveRanks(); }
-  send(player, "sixski:opened", { ...permsFor(player), me: { name: nameOf(player), id: String(sidOf(player)) }, state: st(player), players: playerList(), bans: (expireBans(), Object.keys(bans).length), clock: clockPayload(), exts: extsFor(player), pos: posFor(player) });
+  send(player, "sixski:opened", { ...permsFor(player), me: { name: nameOf(player), sub: subOf(player), id: String(sidOf(player)) }, state: st(player), players: playerList(), bans: (expireBans(), Object.keys(bans).length), clock: clockPayload(), exts: extsFor(player), pos: posFor(player) });
   pushClock(player);
   send(player, "sixski:menu", menuFor(player));
   send(player, "sixski:tags", tagViewFor(player));
 });
 // ผู้เล่นโหลดสคริปต์เสร็จ: บอกปุ่มเปิดเมนู
-Events.onClient("sixski:hello", (player) => { send(player, "sixski:config", { key: config.key, version: VERSION }); pushClock(player); trackPeak(); sidOf(player); noteSeen(player); applyTag(player); send(player, "sixski:tags", tagViewFor(player)); });
+Events.onClient("sixski:hello", (player) => { covered.delete(player.id); send(player, "sixski:config", { key: config.key, version: VERSION }); pushClock(player); trackPeak(); sidOf(player); noteSeen(player); applyTag(player); send(player, "sixski:tags", tagViewFor(player)); });
 
 // ---------------------------------------------------------------------
 // แบน: ปฏิเสธตอนเข้าเซิร์ฟ
@@ -1546,7 +1646,7 @@ const lenText = (m) => (!m ? "ถาวร" : m % 1440 === 0 ? `${m / 1440} ว�
 const thTime = (ms) => { const d = new Date(ms + 7 * 3600e3), z = (n) => String(n).padStart(2, "0"); return `${d.getUTCDate()}/${d.getUTCMonth() + 1}/${d.getUTCFullYear()} ${z(d.getUTCHours())}:${z(d.getUTCMinutes())} น.`; };
 function addBan(acc, name, ids, reason, by, withIp, mins) {
   const byName = typeof by === "string" ? by : nameOf(by);
-  bans[acc] = { name, reason, by: byName, at: new Date().toISOString(), ids, ipBan: !!withIp, ...(mins ? { until: Date.now() + mins * 60000 } : {}) };
+  bans[acc] = { name, reason, by: byName, ...(typeof by !== "string" && accOf(by) ? { ba: accOf(by) } : {}), at: new Date().toISOString(), ids, ipBan: !!withIp, ...(mins ? { until: Date.now() + mins * 60000 } : {}) };
   saveBans();
   log("ban", typeof by === "string" ? null : by, name, { acc, reason, len: lenText(mins), ...(typeof by === "string" ? { by: byName } : {}) });
   console.log(`[${RES}] ban ${name} (${acc}) by ${byName}${mins ? ` for ${mins} min` : ""} - ${idsText(ids) || "account only (no other ids reported)"}`);
@@ -1565,14 +1665,14 @@ const WARNS_FILE = path.join(DATA_DIR, "warns.json");
 const warns = (() => { const w = readJson(WARNS_FILE, {}); return w && typeof w === "object" && !Array.isArray(w) ? w : {}; })();
 const saveWarns = () => { try { writeJson(WARNS_FILE, warns); } catch (e) { console.error(`[${RES}] save warns failed: ${e.message}`); } };
 const warnCount = (acc) => (acc && warns[acc] ? warns[acc].list.length : 0);
-const warnList = () => Object.entries(warns).flatMap(([acc, w]) => (w.list || []).map((x) => ({ acc, name: w.name, n: w.list.length, t: x.t, reason: x.reason, by: x.by }))).sort((a, b) => b.t - a.t).slice(0, 100);
+const warnList = () => Object.entries(warns).flatMap(([acc, w]) => (w.list || []).map((x) => ({ acc, name: lastName(acc, w.name), sub: subOf(acc), n: w.list.length, t: x.t, reason: x.reason, by: withTag(x.by, x.ba) }))).sort((a, b) => b.t - a.t).slice(0, 100);
 
 // คนที่เพิ่งออกไป (v1.14.0): เก็บค่าบัญชีไว้ 24 ชม. เผื่อแบนย้อนหลัง · จำค่าไว้ตั้งแต่ตอนอยู่ในเซิร์ฟ เผื่อตอนออกอ่านไม่ได้แล้ว
 const LEFT_FILE = path.join(DATA_DIR, "left.json"), LEFT_MS = 24 * 3600e3;
 const left = (() => { const l = readJson(LEFT_FILE, []); return Array.isArray(l) ? l.filter((x) => x && x.acc) : []; })();
 const seen = new Map(); // player.id -> { acc, name, ids }
 const saveLeft = () => { try { writeJson(LEFT_FILE, left); } catch (e) { console.error(`[${RES}] save left failed: ${e.message}`); } };
-function noteSeen(p) { const acc = accOf(p); if (acc) seen.set(p.id, { acc, name: nameOf(p), ids: { ...((seen.get(p.id) || {}).ids || {}), ...idsOf(p, false) } }); }
+function noteSeen(p) { notePerson(p); const acc = accOf(p); if (acc) seen.set(p.id, { acc, name: nameOf(p), ids: { ...((seen.get(p.id) || {}).ids || {}), ...idsOf(p, false) } }); }
 function noteLeft(p) {
   noteSeen(p);
   const x = seen.get(p.id); seen.delete(p.id);
@@ -1584,7 +1684,7 @@ function noteLeft(p) {
 }
 function leftList() {
   const on = new Set(allPlayers().map(accOf));
-  return left.filter((l) => Date.now() - l.t < LEFT_MS && !on.has(l.acc) && !bans[l.acc]).map((l) => ({ acc: l.acc, name: l.name, t: l.t, warns: warnCount(l.acc) }));
+  return left.filter((l) => Date.now() - l.t < LEFT_MS && !on.has(l.acc) && !bans[l.acc]).map((l) => ({ acc: l.acc, name: l.name, sub: subOf(l.acc), t: l.t, warns: warnCount(l.acc) }));
 }
 function banPlayer(t, reason, by, withIp, mins) {
   const ids = idsOf(t, !!withIp);
@@ -1661,7 +1761,7 @@ Events.on("resourceStart", (name) => { if (name === DIRECTOR) setTimeout(syncDir
 Events.on("playerConnect", (player) => { setTimeout(() => syncDirector(player), 2000); });
 for (const p of allPlayers()) noteSeen(p);
 Events.on("playerConnect", (player) => { sidOf(player); noteSeen(player); setTimeout(() => applyTag(player), 1500); sec.discord("join", `➡️ ${sec.safe(nameOf(player))} เข้าเซิร์ฟ`); });
-Events.on("playerDisconnect", (player) => { sec.discord("join", `⬅️ ${sec.safe(nameOf(player))} ออกจากเซิร์ฟ`); noteLeft(player); sec.forget(player); state.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
+Events.on("playerDisconnect", (player) => { sec.discord("join", `⬅️ ${sec.safe(nameOf(player))} ออกจากเซิร์ฟ`); noteLeft(player); sec.forget(player); state.delete(player.id); charNames.delete(player.id); dropDiscordTag(player.id); covered.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชต / console
@@ -1679,11 +1779,19 @@ function checkLines(player) {
   return [`[ADMIN] sixski-admin v${VERSION} - pages: ${exts.size} - bans: ${Object.keys(bans).length} - activity: ${activity.length}/2000 (system ${activitySys.length})`,
     `[ADMIN] God mode: ${x && x.god ? "ON" : "off"} - food/water stop: ${rn && typeof rn.setFrozen === "function" ? "OK" : "FAIL (rp-needs missing or older than 1.8.0)"}`,
     `[ADMIN] Game voices: ${applyVoices() ? "OK" : "FAIL (ArcaneMP too old)"} - ${Object.entries({ floo: "Floo", world: "game NPCs", characters: "our NPCs", npcs: "enemies" }).map(([k, n]) => `${n} ${voicesNow()[k] ? "ON" : "off"}`).join(", ")}`,
+    `[ADMIN] Names: ${allPlayers().filter(activeChar).length}/${allPlayers().length} online from character creation - Discord: ${allPlayers().filter(discordOf).length}/${allPlayers().length} read, ${Object.values(people).filter((r) => r.d).length} remembered - head tags: ${typeof TextLabel === "undefined" ? "FAIL (ArcaneMP too old)" : discordTagError ? "FAIL " + discordTagError : discordTags.size}`,
     `[ADMIN] Other systems: ${old.length ? "OLD " + old.join(", ") : "OK"}`];
 }
 Events.on("chatCommand", (player, message, command) => {
   if (String(command).toLowerCase() === "admincheck") {
     if (rankOf(player)) for (const l of checkLines(player)) { try { player.sendChat(l); } catch { /* ออกไปแล้ว */ } }
+    return;
+  }
+  if (String(command).toLowerCase() === "tagheight") {
+    if (!isHead(player)) return;
+    const n = Number(String(message).trim().split(/\s+/).pop()), good = Number.isFinite(n) && Math.abs(n) <= 100;
+    if (good) { sv.tagHeight = Math.round(n); saveSettings(); syncDiscordTags(); }
+    try { player.sendChat(`[ADMIN] Discord name height: ${Number(sv.tagHeight) || 0} cm${good ? " - saved" : " - usage: /tagheight -10 (lower) or /tagheight 10 (higher), -100 to 100"}`); } catch { /* ออกไปแล้ว */ }
     return;
   }
   if (String(command).toLowerCase() !== "sixskiid") return;
@@ -1769,6 +1877,10 @@ const api = {
   isHead: (player) => isHead(player),
   findPlayer: (id) => findPlayer(id), // v1.9.0 หาผู้เล่นจาก ID เมนู
   playerList: () => playerList(),     // v1.9.0
+  // v1.21.0 ชื่อผู้เล่นในหน้าแอดมิน (ให้แอดมินเห็นเท่านั้น): x = ตัวผู้เล่น / accountId / "accountId|ชื่อ" / "c<เลขตัวละคร>"
+  subOf: (x, game) => subOf(x, game),                       // บรรทัดสอง เช่น "Discord: pepm8etter"
+  tagOf: (x) => tagOf(x),                       // ชื่อ Discord สั้นๆ ไว้ต่อท้ายชื่อ
+  charName: (x, name) => (x && typeof x === "object" ? nameOf(x) : lastName(accFrom(x), name)), // ชื่อตัวละคร (ล่าสุดที่บัญชีนี้ใช้)
   sidOf: (player) => sidOf(player), // v1.7.1 ID ผู้เล่น (เลขรันตามคิว) ให้ sixski-hud แสดง
   outranks: (player, target) => outranks(player, target),
   // v1.8.0 หน้าเสริมในเมนู (ดูคำอธิบายที่ "หน้าเสริมจาก resource อื่น")

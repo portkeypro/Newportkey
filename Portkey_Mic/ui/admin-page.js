@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Mic v1.12.1: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_Mic v1.13.0: หน้า "ไมค์" ในเมนู Home (sixski-admin v1.9.1+)
 //   v1.6.0 แบบ "ม่านควันสีตามวง" (ค่าเริ่มต้น) + แถบ ความสูงม่าน / ความเข้มม่าน · ช่องควันของเกมโชว์เฉพาะแบบที่ใช้ควันของเกม
 //   v1.5.0 ควันในเกมแยก 3 ช่อง กระซิบ / ปกติ / ตะโกน (อัตโนมัติ = หาควันสีใกล้เส้นวง ไม่เอาควันดำ)
 //   🎙 ระยะเสียง : กระซิบ / ปกติ / ตะโกน (เมตร) · บันทึก · คืนค่าเริ่มต้น 1.5 / 10 / 20
@@ -97,7 +97,7 @@
     return out;
   }
   function onlineCard() {
-    const body = (X.online || []).map((p) => `<tr><td><span class="mic-dot${p.talking ? " on" : ""}"></span>[${esc(p.sid)}] ${esc(p.name)}</td>
+    const body = (X.online || []).map((p) => `<tr><td><span class="mic-dot${p.talking ? " on" : ""}"></span>[${esc(p.sid)}] ${esc(p.name)}${SX.sub ? SX.sub(p.sub) : ""}</td>
       <td>${esc(NAMES[p.tier] || "ปกติ")} ${fmt(X.ranges[KEYS[p.tier]] || 0)}</td>
       <td>${p.muted ? `<span class="mic-off">🔇 ถูกใบ้</span>` : "ปกติ"}</td>
       <td>${p.loaded ? `<button class="btn sm${p.muted ? "" : " d"}" data-mic="mute" data-key="${esc(p.key)}" data-on="${p.muted ? "0" : "1"}" data-name="${esc(p.name)}">${p.muted ? "🔊 เลิกใบ้" : "🔇 ใบ้"}</button>` : `<span class="mic-mu">กำลังโหลดตัวละคร</span>`}</td></tr>`).join("")
@@ -109,7 +109,7 @@
   function offCard() {
     const list = X.offMuted || [];
     if (!list.length) return "";
-    const body = list.map((p) => `<tr><td>${esc(p.name)}</td><td class="mic-mu">${p.mutedBy ? `ใบ้โดย ${esc(p.mutedBy)}` : ""}</td>
+    const body = list.map((p) => `<tr><td>${esc(p.name)}${SX.sub ? SX.sub(p.sub) : ""}</td><td class="mic-mu">${p.mutedBy ? `ใบ้โดย ${esc(p.mutedBy)}` : ""}</td>
       <td><button class="btn sm" data-mic="mute" data-key="${esc(p.key)}" data-on="0" data-name="${esc(p.name)}">🔊 เลิกใบ้</button></td></tr>`).join("");
     return `<div class="mic-card"><div class="mic-h">🔇 ใบ้ไว้ (ออฟไลน์อยู่) ${list.length} คน</div><table class="mic-t">${body}</table></div>`;
   }
