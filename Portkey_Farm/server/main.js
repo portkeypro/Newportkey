@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.5.4";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
+const VERSION = "3.6.0";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -74,7 +74,7 @@ const adapter = {
   session: (p) => (p ? { name: nameOf(p), accountId: String(p.accountId || ""), sid: (() => { try { return host() ? Number(host().sidOf(p)) : p.id; } catch { return p.id; } })() } : null),
   can: (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } },
   log: (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } },
-  say: (p, text, ok = true) => { try { if (host()) host().notify(p, text, ok); else p.sendChatMessage && p.sendChatMessage(String(text)); } catch { /* ไม่เป็นไร */ } },
+  say: (p, text, ok = true) => { try { if (host()) host().notify(p, text, ok, RES); else p.sendChatMessage && p.sendChatMessage(String(text)); } catch { /* ไม่เป็นไร */ } },
   online: () => allOnline().map((player) => ({ player })),
   sendToAdminUI(p, event, data) {
     if (event === "farm.build") send(p, "pkfarm:mini", { on: true, info: data && data.info });
@@ -827,11 +827,11 @@ function plantPlan(player, pt, t, fert, mana) {
   const ferts = fert ? bag().count(player, fert.itemId) : Infinity;
   const n = Math.min(free, seeds, byMana, byOwn, byTotal, ferts);
   let why = "";
-  if (!free) why = "กระถางนี้ปลูกไม่ได้";
+  if (!free) why = "ไม่\u2060สามารถปลูก\nในกระถางนี้";
   else if (byMana < 1) why = "มานาไม่พอ";
   else if (seeds < 1) why = "ไม่มีเมล็ด";
-  else if (byOwn < 1) why = `ปลูกได้สูงสุด ${t.maxPerPlayer} ต้นต่อคน`;
-  else if (byTotal < 1) why = "ต้นไม้ในเซิร์ฟเต็มแล้ว";
+  else if (byOwn < 1) why = `ปลูกได้สูงสุด\n${t.maxPerPlayer} ต้นต่อคน`;
+  else if (byTotal < 1) why = "ต้นไม้ใน\nเซิร์ฟเต็มแล้ว";
   else if (fert && ferts < 1) why = "ไม่มีปุ๋ยนี้";
   // v3.5.1 ลงได้ไม่ครบทุกช่อง: บอกสาเหตุจริง (ตัวที่น้อยที่สุด)
   let lim = "";
@@ -858,7 +858,7 @@ onClient("pkfarm:open", (player, d) => {
   if (!r.pt) return toast(player, r.msg, false);
   const inside = plantsAt(r.pt);
   if (inside.length) return toast(player, inside.every((p) => p.ripe) ? `กด ${String(settings.keys.harvest).toUpperCase()}${settings.harvest.mode === "tap" ? "" : " ค้าง"}เพื่อเก็บเกี่ยว` : `${r.pt.name} กำลังปลูกอยู่ เก็บเกี่ยวก่อนจึงปลูกใหม่ได้`, false);
-  // v3.4.0 เปิดหน้าต่างเสมอ (มานาไม่พอ = เตือนกลางจอตอนกดปลูก)
+  // v3.4.0 เปิดหน้าต่างเสมอ (มานาไม่พอ = เตือนล่างจอตอนกดปลูก)
   const mana = manaOf(player);
   const sizes = SIZES.filter((z) => (r.pt.slots[z] || []).length && typesData.list.some((t) => t.enabled && t.seed && t.size === z));
   if (!sizes.length) return toast(player, `${r.pt.name} ยังไม่มีพืชที่ปลูกได้`, false);

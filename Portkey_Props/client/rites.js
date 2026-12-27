@@ -8,7 +8,10 @@
   const RES = "Portkey_Props";
   const URL = `fw://resources/${RES}/ui/rites.html`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
-  const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const notify = (t, ok) => { if (note({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { console.warn(`[${RES}] rites ${label}:`, e && e.message ? e.message : e); return undefined; } };
   const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { console.warn(`[${RES}] rites listen ${name}:`, e && e.message ? e.message : e); } };
 
@@ -21,6 +24,12 @@
   let mineId = "", mineAt = 0;   // v1.6.2 จุดที่ตัวเรากำลังทำพิธีอยู่ (ป้ายขึ้น "กำลังเดินไปนั่ง" แทน "มีคนนั่งอยู่")
   // หน้าต่างอื่นเปิดอยู่ = ซ่อนป้าย · กันค้าง: ถ้าค่า "เปิด" ค้างเกิน 60 วิ ถือว่าปิดแล้ว (v1.6.1)
   let otherUiAt = 0;
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
   on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); });
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.5.0
+// Portkey_School (ฝั่งผู้เล่น)  v1.6.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
 // - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
@@ -15,7 +15,16 @@ let near = null;           // จุดที่ยืนใกล้ที่�
 let panel = null;          // { id, ready, data }
 let otherUi = false;       // หน้าต่างอื่นเปิดอยู่ (กระเป๋า / เมนู ADMIN / ร้าน)
 function parse(raw) { if (raw == null) return null; if (typeof raw === "object") return raw; try { return JSON.parse(raw); } catch { return null; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [promptId]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 Events.on("portkey:uiOpen", (open) => { if (!panel) otherUi = !!open && open !== "false"; });
 Events.on("portkey:adminOpen", (open) => { otherUi = !!open && open !== "false"; });
 
@@ -171,9 +180,9 @@ Events.on("pkschool:spots", (raw) => {
 Events.on("pkschool:open", (raw) => { const d = parse(raw); if (d && d.mode) openPanel(d); });
 // ไม้เลือกเจ้าของ: คำถามจากเซิร์ฟ / รับไม้แล้ว = ปิดหน้า + แจ้งบนจอ
 Events.on("pkschool:quiz", (raw) => { const d = parse(raw); if (d && panel && panel.ready && panel.page === "wand-quiz") { try { Web.emit(panel.id, "sc:quiz", d); } catch { /* ไม่เป็นไร */ } } });
-Events.on("pkschool:done", (raw) => { const d = parse(raw); closePanel(false); if (d && d.msg) notify(String(d.msg)); });
+Events.on("pkschool:done", (raw) => { const d = parse(raw); closePanel(false); if (d && d.msg) notify(String(d.msg), d.ok); });
 Events.on("pkschool:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
   if (panel && panel.ready) { try { Web.emit(panel.id, "sc:msg", d); } catch { /* ไม่เป็นไร */ } return; }
-  notify(d.msg);
+  notify(d.msg, d.ok);
 });

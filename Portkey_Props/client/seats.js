@@ -15,7 +15,10 @@
   const on = (name, fn) => { try { Events.on(name, safe(name, fn)); return true; } catch (e) { console.warn(`[${RES}] seats cannot listen ${name}:`, e && e.message ? e.message : e); return false; } };
   const UI = `fw://resources/${RES}/ui/seat.html`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
-  const notify = (t) => { try { Game.notify(t); } catch { /* HUD ยังไม่พร้อม */ } };
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const notify = (t, ok) => { if (note({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* HUD ยังไม่พร้อม */ } };
 
   let seats = [], busy = new Set(), poses = new Map(), groups = [], range = 150, barFade = 5; // v1.6.16 barFade = แถบท่านั่งจางหายหลังกี่วินาที (0 = โชว์ตลอด)
   let near = null;       // จุดนั่งที่ใกล้สุด (ยังไม่นั่ง)
@@ -155,7 +158,13 @@
     refreshUi();
   };
   on("pkprops:sitok", (raw) => sitOk(parse(raw) || {}, ++sitSeq, 7));
-  on("pkprops:sitno", (raw) => { waitUntil = 0; const d = parse(raw) || {}; if (d.msg) notify(d.msg); });
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
+  on("pkprops:sitno", (raw) => { waitUntil = 0; const d = parse(raw) || {}; if (d.msg) notify(d.msg, d.ok); });
   on("pkprops:sitend", () => { sitSeq++; stand(false); });
   on("resourceStop", (name) => {
     if (name !== RES) return;

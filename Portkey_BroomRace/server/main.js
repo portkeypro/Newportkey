@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_BroomRace";
-const VERSION = "1.2.2";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DUN = "sixski-dungeon";
@@ -165,7 +165,7 @@ function join(p, trackId) {
   lobbies.set(t.id, l);
   send(p, "pkrace:lobby", { track: t.name, sec: LOBBY_SEC, names: [nameOf(p)], first: true });
   const at = t.sign;
-  for (const o of all()) if (o.id !== p.id && distM(posOf(o), at) <= 40) notify(o, `🏁 ${nameOf(p)} กำลังจะแข่ง "${t.name}" · ไปที่ป้ายแล้วกด F เพื่อร่วม (${LOBBY_SEC} วิ)`);
+  for (const o of all()) if (o.id !== p.id && distM(posOf(o), at) <= 40) send(o, "pkrace:soon", { name: nameOf(p), track: t.name, sec: LOBBY_SEC });
 }
 function fireLobby(trackId) {
   const l = lobbies.get(trackId); if (!l) return;
@@ -237,7 +237,7 @@ function finish(p, run, d) {
       else { res.note = `จ่ายรางวัลไม่ได้: ${r.msg}`; res.sum = 0; }
       log("race", p, null, { track: t.name, ms, rings, paid: res.payLabel || 0, record: res.record });
     }
-    if (res.record) for (const o of all()) if (o.id !== p.id) notify(o, `🏆 ${nameOf(p)} ทำลายสถิติ "${t.name}" ${fmt(ms)}`);
+    if (res.record) for (const o of all()) if (o.id !== p.id) send(o, "pkrace:record", { name: nameOf(p), track: t.name, time: fmt(ms) });
   }
   res.top = t.best.map((b, i) => ({ n: i + 1, name: b.name, time: fmt(b.ms), me: b.key === run.key }));
   send(p, "pkrace:result", res);

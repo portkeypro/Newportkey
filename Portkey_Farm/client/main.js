@@ -17,11 +17,20 @@ let view = null, viewReady = false, frameTimer = null;
 const bound = [];
 
 function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 Events.on("portkey:uiOpen", (open) => { if (!selfUi) otherUi = !!open; });
 Events.on("portkey:adminOpen", (open) => { adminUi = !!open; });
 const uiBlocked = () => otherUi || adminUi || !!picker;
 
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 // ---------------------------------------------------------------------
 // ป้าย F ที่ใกล้ที่สุดเท่านั้น (แชร์กับ resource อื่น)
 // ---------------------------------------------------------------------
@@ -45,13 +54,13 @@ Events.on("pkfarm:clip", (raw) => {
   clipTimer = setTimeout(() => { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, Math.max(0.5, Math.min(15, Number(d.seconds) || 2)) * 1000);
 });
 Events.on("pkfarm:clipStop", () => { clearTimeout(clipTimer); try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } });
-Events.on("pkfarm:got", (raw) => { const d = parse(raw); if (d && view !== null && viewReady) Web.emit(view, "labels:got", d); });
-Events.on("pkfarm:steal", (raw) => { const d = parse(raw); if (!d) return; if (view !== null && viewReady) Web.emit(view, "labels:steal", d); else notify(d.msg); });   // v2.3.4
+Events.on("pkfarm:got", (raw) => { const d = parse(raw); if (!d || note({ ev: "labels:got", d })) return; if (view !== null && viewReady) Web.emit(view, "labels:got", d); });
+Events.on("pkfarm:steal", (raw) => { const d = parse(raw); if (!d || note({ ev: "labels:steal", d: { msg: d.msg } })) return; if (view !== null && viewReady) Web.emit(view, "labels:steal", d); else notify(d.msg, d.ok); });   // v2.3.4
 // v3.0.0 แผงคำแนะนำปุ่มตอนวาง/ลองในเกม (เมนู ADMIN ปิดชั่วคราว) แทนแถบย่อของเมนู F6 เดิม
 Events.on("pkfarm:mini", (raw) => { const d = parse(raw); if (d && view !== null && viewReady) Web.emit(view, "labels:mini", d); });
 // v3.2.0 หน้าต่างวาง/ลากของฟาร์ม (gizmo.js) มีแผงบอกปุ่มของตัวเองอยู่ขวาจอ: ซ่อนแผงนี้ไม่ให้ซ้อนกัน
 Events.on("pkfarm:gzPanel", (open) => { if (view !== null && viewReady) Web.emit(view, "labels:miniHide", { hide: !!open && open !== "false" }); });
-Events.on("pkfarm:toast", (raw) => { const d = parse(raw); if (!d) return; if (view !== null && viewReady) Web.emit(view, "labels:toast", d); else notify(d.msg); });
+Events.on("pkfarm:toast", (raw) => { const d = parse(raw); if (!d || note({ text: String(d.msg || ""), ok: d.ok })) return; if (view !== null && viewReady) Web.emit(view, "labels:toast", d); else notify(d.msg, d.ok); });
 
 // ---------------------------------------------------------------------
 // ข้อมูลจากเซิร์ฟ
@@ -265,6 +274,10 @@ function bindKeys(keys) {
 // หน้าต่างปลูก (เมล็ด › ปุ๋ย › สรุป)
 // ---------------------------------------------------------------------
 let picker = null;   // { id, data }
+// v3.6.0 โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
+let dark = false;
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (picker) Web.emit(picker.id, "pick:dark", { on: dark }); });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 function uiFlag(open) { selfUi = true; try { Events.emit("portkey:uiOpen", open); } finally { selfUi = false; } }
 function closePicker() {
   if (!picker) return;
@@ -274,7 +287,7 @@ function closePicker() {
   uiFlag(false);
   Events.emitServer("pkfarm:pickPrev", {});   // v3.4.0 ลบต้นโปร่งในกระถาง
 }
-// v3.4.0 ปลูกสำเร็จ = ปิด · มานาไม่พอ = ป้ายเตือนกลางจอ (หน้าต่างยังเปิดอยู่)
+// v3.4.0 ปลูกสำเร็จ = ปิด · มานาไม่พอ = เตือนล่างจอ (หน้าต่างยังเปิดอยู่)
 Events.on("pkfarm:pickDone", () => closePicker());
 Events.on("pkfarm:pickWarn", (raw) => {
   const d = parse(raw) || {};
@@ -289,7 +302,9 @@ Events.on("pkfarm:picker", (raw) => {
   try { id = Web.createView(PICKER, { focus: true, zIndex: 120 }); } catch (e) { notify(`[${RES}] เปิดหน้าต่างปลูกไม่ได้`); return; }
   picker = { id, data: d };
   uiFlag(true);
-  Web.on(id, "pick:ready", () => { if (picker && picker.id === id) Web.emit(id, "pick:data", picker.data); });
+  Web.on(id, "pick:ready", () => { if (picker && picker.id === id) { Web.emit(id, "pick:dark", { on: dark }); Web.emit(id, "pick:data", picker.data); } });
+  // v3.6.0 คำเตือน = กระดาษแดงล่างจอ (ไม่มีแจ้งเตือนกลาง = กระดาษในหน้านี้)
+  Web.on(id, "pick:say", (payload) => { const text = String((parse(payload) || {}).text || ""); if (text && !note({ ev: "pickWarn", d: { msg: text } })) Web.emit(id, "pick:paper", { text }); });
   Web.on(id, "pick:close", () => closePicker());
   Web.on(id, "pick:ok", (payload) => {
     const p = parse(payload) || {};

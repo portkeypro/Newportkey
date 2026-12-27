@@ -11,6 +11,8 @@
 
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
   const notify = (t) => { try { Game.notify(t); } catch { /* HUD ยังไม่พร้อม */ } };
+  // v1.18.0 แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิมของเกม
+  const note = (d) => { try { if (!(Events.listenerCount("portkey:note") > 0)) return false; Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
   const toServer = (type, data) => Events.emitServer("sixski:act", { type, ...(data || {}) });
 
   // ---------------- เมนู ----------------
@@ -66,6 +68,12 @@
 
   // ---------------- นาฬิกามุมขวาบน (v1.4.0 ใสทั้งจอ ไม่รับเมาส์/คีย์บอร์ด) ----------------
   let clockView = null, clockReady = false, clockLast = null;
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [clockView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
   function showClock(d) {
     clockLast = d;
     if (clockView === null) {
@@ -149,8 +157,10 @@
   Events.on("sixski:denied", () => notify("SIXSKI_Admin: คุณไม่มีสิทธิ์เปิดเมนูนี้"));
   Events.on("sixski:players", (raw) => ui("ui:playersList", parse(raw) || []));
   Events.on("sixski:state", (raw) => ui("ui:state", parse(raw) || {}));
-  Events.on("sixski:notify", (raw) => { const d = parse(raw) || {}; notify(`SIXSKI_Admin: ${d.msg || ""}`); ui("ui:toast", d); });
-  Events.on("sixski:announce", (raw) => { const d = parse(raw) || {}; notify(`📢 [ประกาศจาก ${d.sender || "แอดมิน"}]: ${d.message || ""}`); });
+  Events.on("sixski:notify", (raw) => { const d = parse(raw) || {}; if (view && ready && !mini) return ui("ui:toast", d); // เมนูเปิดอยู่ = บอกในเมนู ไม่ขึ้นซ้ำบนจอ
+    if (!note({ ...(d.res ? { res: d.res } : {}), text: String(d.msg || ""), ok: d.ok === false ? "bad" : "good" })) notify(`SIXSKI_Admin: ${d.msg || ""}`); });
+  Events.on("sixski:dark", (raw) => ui("ui:dark", parse(raw) || {}));
+  Events.on("sixski:announce", (raw) => { const d = parse(raw) || {}; if (!note({ ev: "announce", d: { text: String(d.message || ""), st: d.st || null } })) notify(`📢 [ประกาศจาก ${d.sender || "แอดมิน"}]: ${d.message || ""}`); });
   // ถูกวาร์ป: ถ้ากำลังบินอยู่ ให้ระบบบินย้ายตามไปด้วย (ไม่งั้นจะดึงกลับที่เดิม)
   Events.on("sixski:warped", (raw) => { const d = parse(raw) || {}; if (flight && Number.isFinite(Number(d.x))) flight.at = { x: Number(d.x), y: Number(d.y), z: Number(d.z) }; });
   Events.on("sixski:fly", (raw) => { const d = parse(raw) || {}; if (d.on) takeOff(); else land(); });

@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.17.1";
+const VERSION = "1.18.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -306,7 +306,7 @@ function topicView() {
 // ตัวช่วย
 // ---------------------------------------------------------------------
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
-const notify = (player, msg, ok = true) => send(player, "sixski:notify", { msg, ok });
+const notify = (player, msg, ok = true, res) => send(player, "sixski:notify", { msg, ok, ...(res ? { res: String(res) } : {}) });
 function allPlayers() { try { return PlayerManager.getAll(); } catch { return []; } }
 const nameOf = (p) => String((p && (p.nickname || p.name)) || "ผู้เล่น"); // name = เป้าหมายที่ระบบอื่นส่งมาเป็น { sid, name, accountId }
 // ---------------------------------------------------------------------
@@ -385,6 +385,7 @@ function moveTo(p, at) {
   if (ok) send(p, "sixski:warped", at);
   return ok;
 }
+function annRuns(st, text) { const h = hudApi(); if (!Array.isArray(st) || !h || typeof h.cleanRuns !== "function") return null; try { return h.cleanRuns(st, text.length); } catch { return null; } }
 function hudApi() { try { return Exports.get("sixski-hud", "api") || null; } catch { return null; } }
 function rpNeeds() {
   let a = null;
@@ -541,14 +542,19 @@ const ACTIONS = {
     if (t !== player) notify(t, `แอดมินวาร์ปคุณไปที่ ${where}`);
     notify(player, t === player ? `วาร์ปไป ${where} แล้ว` : `วาร์ป ${nameOf(t)} ไป ${where} แล้ว`);
   },
+  // v1.18.0 st = รูปแบบตัวอักษรเป็นช่วง (ตรวจด้วย sixski-hud) · ในแชทเป็นข้อความธรรมดา
   announce(player, d) {
-    const text = String(d.text || "").trim().slice(0, 300);
+    const text = String(d.text || "").trim().slice(0, 300), st = annRuns(d.st, text);
     if (!text) return notify(player, "ข้อความว่าง", false);
     try { Chat.sendToAll(text, { author: "📢 ประกาศ", color: "#facc15" }); }
     catch { for (const p of allPlayers()) { try { p.sendChat(`📢 ${text}`); } catch { /* ไม่เป็นไร */ } } }
-    for (const p of allPlayers()) send(p, "sixski:announce", { sender: nameOf(player), message: text });
+    for (const p of allPlayers()) send(p, "sixski:announce", { sender: nameOf(player), message: text, st });
     log("announce", player, null, { text });
     notify(player, "ส่งประกาศแล้ว");
+  },
+  annTry(player, d) {
+    const text = String(d.text || "").trim().slice(0, 300);
+    if (text) send(player, "sixski:announce", { sender: nameOf(player), message: text, st: annRuns(d.st, text) });
   },
 };
 // ---------------------------------------------------------------------
@@ -1264,6 +1270,8 @@ const MENU_ACTIONS = {
     const fold = uiPos[acc] && Array.isArray(uiPos[acc].fold) && uiPos[acc].fold.length ? uiPos[acc].fold : null; // v1.12.0 กลุ่มที่หุบไว้ไม่หายตอนย้ายหน้าต่าง
     if (!w) { if (fold) uiPos[acc] = { fold }; else delete uiPos[acc]; } else uiPos[acc] = fold ? { ...w, fold } : w;
     saveUiPos();
+    // v1.18.0 โหมดมืดเป็นค่าเดียวกับ /ondark /offdark
+    const h = hudApi(); if (h && typeof h.setDark === "function" && h.getDark(player) !== !!(w && w.dark)) h.setDark(player, !!(w && w.dark));
   }],
   // v1.12.0 หัวข้อกลุ่มในเมนูซ้ายที่หุบไว้ (ต่อบัญชี)
   uiFold: [false, (player, d) => {
@@ -1444,7 +1452,7 @@ function lvTableData() {
   try { return { available: true, ...D.statTable() }; } catch (e) { console.error(`[sixski-admin] statTable failed: ${e && e.message}`); return { available: false, reason: "error" }; }
 }
 
-const NEED = { players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", banLeft: "ban", warn: "warn", announce: "announce", warp: "warp" };
+const NEED = { annTry: "announce", players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", banLeft: "ban", warn: "warn", announce: "announce", warp: "warp" };
 
 Events.onClient("sixski:act", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
@@ -1486,12 +1494,19 @@ Events.onClient("sixski:act", (player, d) => {
   if (!(need === "menu" ? canAny(player) : can(player, need))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
   try { fn(player, d); } catch (e) { console.warn(`[${RES}] ${type} failed: ${e.message}`); notify(player, `เกิดข้อผิดพลาด: ${e.message}`, false); }
 });
+// v1.18.0 ตำแหน่งหน้าต่าง + โหมดมืดของตัวละคร (ครั้งแรกหลังอัปเดต ใช้ค่าที่เคยเลือกไว้ในเมนูแอดมิน)
+function posFor(player) {
+  const pos = uiPos[accOf(player)] || null, h = hudApi();
+  if (!h || typeof h.getDark !== "function") return pos;
+  if (pos && pos.dark && !h.darkChosen(player)) h.setDark(player, true);
+  const dark = h.getDark(player); return pos || dark ? { ...(pos || {}), dark } : null;
+}
 // เปิดเมนู: ส่งสิทธิ์ + สถานะ + รายชื่อผู้เล่นกลับไป
 Events.onClient("sixski:open", (player) => {
   if (!canAny(player)) return send(player, "sixski:denied", {});
   if (held.has(player.id)) { const h = held.get(player.id); try { h && typeof h.onMenuKey === "function" && h.onMenuKey(player); } catch (e) { console.warn(`[${RES}] onMenuKey: ${e.message}`); } return; } // กำลังจัดวางพร็อพ ฯลฯ: ปุ่มเปิดเมนูใช้เป็นปุ่ม "เสร็จ" ของหน้านั้นแทน
   const m = rk.members[accOf(player)]; if (m && m.name !== nameOf(player)) { m.name = nameOf(player); saveRanks(); }
-  send(player, "sixski:opened", { ...permsFor(player), me: { name: nameOf(player), id: String(sidOf(player)) }, state: st(player), players: playerList(), bans: (expireBans(), Object.keys(bans).length), clock: clockPayload(), exts: extsFor(player), pos: uiPos[accOf(player)] || null });
+  send(player, "sixski:opened", { ...permsFor(player), me: { name: nameOf(player), id: String(sidOf(player)) }, state: st(player), players: playerList(), bans: (expireBans(), Object.keys(bans).length), clock: clockPayload(), exts: extsFor(player), pos: posFor(player) });
   pushClock(player);
   send(player, "sixski:menu", menuFor(player));
   send(player, "sixski:tags", tagViewFor(player));
@@ -1761,7 +1776,15 @@ const api = {
   },
   /** ส่งข้อมูลหน้าใหม่ให้คนที่เปิดหน้านั้นอยู่ (only = เฉพาะคนนี้) */
   refreshPage: (id, only) => extRefresh(id, only),
-  notify: (player, msg, ok = true) => notify(player, String(msg || ""), ok),
+  // v1.18.0 res = resource ที่ฝากส่ง (ให้แจ้งเตือนขึ้นเป็นของระบบนั้น)
+  notify: (player, msg, ok = true, res) => notify(player, String(msg || ""), ok, res),
+  /** v1.18.0 โหมดมืดของตัวละครเปลี่ยน (/ondark /offdark ใน sixski-hud) */
+  darkChanged(player, on) {
+    const acc = accOf(player); if (!acc) return;
+    const w = { ...(uiPos[acc] || {}) }; if (on) w.dark = true; else delete w.dark;
+    if (Object.keys(w).length) uiPos[acc] = w; else delete uiPos[acc];
+    saveUiPos(); send(player, "sixski:dark", { on: !!on });
+  },
   log: (type, actor, target, detail) => log(type, actor, target, detail),
   /** ปุ่มเปิดเมนู เช่น "home" */
   menuKey: () => config.key,

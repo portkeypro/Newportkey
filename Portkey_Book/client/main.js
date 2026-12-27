@@ -8,7 +8,10 @@ const UI = `fw://resources/${RES}/ui/book.html`;
 
 let view = null;   // { id, ready, queue }
 function parse(raw) { if (raw == null) return null; if (typeof raw === "object") return raw; try { return JSON.parse(raw); } catch { return null; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 function toServer(ev, d) { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch { /* ไม่เป็นไร */ } }
 function uiOpen(on) { try { Events.emit("portkey:uiOpen", on); } catch { /* ไม่เป็นไร */ } }   // ให้ปุ่มลัดของระบบอื่นหยุดตอนเปิดสมุด
 function viewEmit(ev, d) {
@@ -53,5 +56,5 @@ Events.on("pkbook:data", (raw) => { const d = parse(raw); if (d && view) viewEmi
 Events.on("pkbook:close", () => { if (view) viewEmit("book:close", {}); setTimeout(closeView, 600); });
 Events.on("pkbook:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
-  if (view) viewEmit("book:msg", d); else notify(d.msg);
+  if (view) viewEmit("book:msg", d); else notify(d.msg, d.ok);
 });

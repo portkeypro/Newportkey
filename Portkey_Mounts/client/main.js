@@ -8,7 +8,10 @@
 
 const RES = "Portkey_Mounts";
 function parse(p) { if (typeof p !== "string") return p || {}; try { return JSON.parse(p); } catch { return {}; } }
-function notify(text) { try { Game.notify(String(text)); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(String(text)); } catch { /* HUD ยังไม่พร้อม */ } }
 const safe = (fn, d) => { try { return fn(); } catch { return d; } };
 const API = () => ({ broom: typeof Broom !== "undefined" ? Broom : null, fly: typeof FlyingMount !== "undefined" ? FlyingMount : null, ground: typeof GroundMount !== "undefined" ? GroundMount : null });
 const riding = (kind) => { const M = API()[kind]; return !!(M && safe(() => M.isMounted(), false)); };
@@ -77,7 +80,7 @@ Events.on("pkmount:zone", (raw) => {
   }
 });
 
-Events.on("pkmount:notify", (raw) => { const d = parse(raw); if (d.msg) notify(d.msg); });
+Events.on("pkmount:notify", (raw) => { const d = parse(raw); if (d.msg) notify(d.msg, d.ok); });
 
 Events.on("pkmount:check", () => {
   const A = API();
@@ -98,6 +101,12 @@ function quickPush() {
   if (quickView === null || !quickReady) return;
   safe(() => Web.emit(quickView, "mq:data", { show: tabDown, slots, riding: ridingSlot() }));
 }
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [quickView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 function quickOpen() {
   if (quickView !== null) return quickPush();
   try {
@@ -132,6 +141,10 @@ function onQuick(key) {
 // v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ (แย่งเมาส์ · Esc ปิด)
 // ---------------------------------------------------------------------
 let picker = null;   // { id, ready, tab, data }
+// โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
+let dark = false;
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (picker && picker.ready) Web.emit(picker.id, "mq:dark", { on: dark }); });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 function pickerPush() { if (picker && picker.ready && picker.data) safe(() => Web.emit(picker.id, "mq:list", { tab: picker.tab, ...picker.data })); }
 function pickerClose() { if (!picker) return; const id = picker.id; picker = null; safe(() => Web.destroyView(id)); }
 function tabRelease() { if (!tabDown) return; tabDown = false; quickSwallow(false); quickPush(); }
@@ -142,7 +155,7 @@ function pickerOpen(tab) {
     try {
       const id = Web.createView(`fw://resources/${RES}/ui/picker.html`, { focus: true, zIndex: 115 });
       picker = { id, ready: false, tab, data: null };
-      Web.on(id, "mq:ready", () => { if (picker && picker.id === id) { picker.ready = true; pickerPush(); } });
+      Web.on(id, "mq:ready", () => { if (picker && picker.id === id) { picker.ready = true; safe(() => Web.emit(id, "mq:dark", { on: dark })); pickerPush(); } });
       Web.on(id, "mq:close", () => { if (picker && picker.id === id) pickerClose(); });
       Web.on(id, "mq:tab", (raw) => { const d = parse(raw); if (picker && picker.id === id && d && typeof d.tab === "string") picker.tab = d.tab; });
       Web.on(id, "mq:fav", (raw) => { const d = parse(raw); if (d && d.itemId) Events.emitServer("pkmount:fav", { itemId: String(d.itemId), on: !!d.on }); });

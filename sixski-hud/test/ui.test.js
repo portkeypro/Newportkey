@@ -139,7 +139,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     assert.strictEqual(await txt(), "", "hidden when fine");
     await emit("v:state", { ...base, starve: "food" });
     assert.strictEqual(await txt(), "", "v3.1.0 hidden by default, the sound replaces it");
-    await emit("v:conf", { version: "3.1.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { banner: true, on: false } });
+    await emit("v:conf", { version: "3.2.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { banner: true, on: false } });
     await emit("v:state", { ...base, starve: "food" });
     assert.ok((await txt()).includes("หิว"), await txt());
     await emit("v:state", { ...base, hidden: true, down: 125 });
@@ -150,7 +150,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   });
   await check("v3.1.0 hurt sound: repeats while food or water is 0, by gender, stops after eating or when down", async () => {
     const base = { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, exp: { lv: 4, cur: 391, max: 1000 }, hidden: true };
-    const hurt = (x) => ({ version: "3.1.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { banner: false, on: true, set: "auto", sec: 2, vol: 60, red: true, ...x } });
+    const hurt = (x) => ({ version: "3.2.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { banner: false, on: true, set: "auto", sec: 2, vol: 60, red: true, ...x } });
     const played = async () => (await sent()).filter((s) => s[0] === "v:sound").map((s) => s[1]);
     await emit("v:conf", hurt());
     await emit("v:state", { ...base, needs: { food: 88, water: 30 }, g: "F" });

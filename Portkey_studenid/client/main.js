@@ -8,13 +8,16 @@
 // ไม่แย่งปุ่มของแชท (Portkey_Chat): ตอนเปิดช่องแชทอยู่ Backspace จะลบตัวอักษรตามปกติ ไม่ปิดบัตร
 // =====================================================================
 const RES = "Portkey_studenid";
-const VERSION = "1.6.1";
+const VERSION = "1.7.0";
 const UI = `fw://resources/${RES}/ui/card.html`;
 const SEEN_MS = 60000;   // บัตรของคนอื่นปิดเองหลัง 60 วินาที
 
 let view = null;   // { id, ready, mode, from, data, timer, focus }
 function parse(raw) { if (raw == null) return null; if (typeof raw === "object") return raw; try { return JSON.parse(raw); } catch { return null; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 
 // ---------------------------------------------------------------------
 // เดาว่าช่องแชทเปิดอยู่ไหม (แชทแบบเดิมที่เปิดด้วย T / Enter / ส่งหรือยกเลิกด้วย Enter / Esc)
@@ -106,5 +109,5 @@ Events.on("pksid:saved", (raw) => {
 Events.on("pksid:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
   if (view && view.mode === "edit") { view.msg = d.msg; view.ok = d.ok !== false; push(); return; }
-  notify(d.msg);
+  notify(d.msg, d.ok);
 });

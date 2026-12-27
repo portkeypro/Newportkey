@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";

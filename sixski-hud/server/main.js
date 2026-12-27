@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.1.0 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.2.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -8,14 +8,15 @@
 // - v2.3.4 แอดมินชุบคนที่สลบ: ลุก เลือดเต็ม อาหาร/น้ำ ทันที (ไม่รอ 3 วิ) · หลังฟื้น 10 วิ ระบบหิวไม่ลดเลือด/ไม่ทำให้สลบซ้ำ
 // - v2.3.0 หิว/กระหาย: อาหารหรือน้ำหมด = เลือดลดทีละนิด · เลือดหมด = ล้มลง (ragdoll) รอ 5 นาที แล้วฟื้นที่โรงพยาบาล (/sethospital)
 // - v3.0.0 หลอดนอน 2 แบบ (cloth = ผ้าพลิ้ว · flame = ตราเปลวไฟ) แอดมินเลือกให้ทุกคน · แต่ละแบบจำจัดวางแยกกัน · /hudsway ปิดความพลิ้วเฉพาะตัวเอง
-// ข้อมูล: data\sixski-hud\ (config.json, players.json)
+// - v3.2.0 แจ้งเตือนกลางของทุกระบบ (server/notes.js + ui/notes.html) · โหมดมืดต่อตัวละคร /ondark /offdark · /checknote
+// ข้อมูล: data\sixski-hud\ (config.json, players.json, notes.json)
 // ทุกคำสั่งของเกมอยู่ใน try: ถ้าพัง จะเขียน log ใน console แทนการหยุดทำงาน
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.1.0";
+const VERSION = "3.2.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -186,6 +187,22 @@ function api(res, fn) {
   const a = apis[res];
   return a && typeof a[fn] === "function" ? a : null;
 }
+
+// ---------------------------------------------------------------------
+// v3.2.0 แจ้งเตือนกลาง + โหมดมืด
+// ---------------------------------------------------------------------
+const { createNotes } = require(path.join(findResDir(), "server", "notes.js"));
+const core = require(path.join(findResDir(), "ui", "note", "core.js"));
+const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJson, writeJson, send, all, res: RES, version: VERSION, api, nameOf });
+const isDark = (p) => rec(p).dark === true;
+function pushDark(p) { send(p, "sxhud:dark", { on: isDark(p) }); }
+function setDark(p, on) {
+  rec(p).dark = !!on;
+  save("players"); pushDark(p);
+  const a = api("sixski-admin", "darkChanged"); if (a) { try { a.darkChanged(p, !!on); } catch (e) { warnOnce("darkChanged", `sixski-admin darkChanged failed: ${e && e.message}`); } }
+  return isDark(p);
+}
+const noteTo = (p, text, ok) => send(p, "sxhud:note", { res: RES, text, ok });
 
 // ---------------------------------------------------------------------
 // ค่าที่ส่งให้ HUD
@@ -548,13 +565,12 @@ function starveTick(p, r, doDamage) {
   const pct = (food ? st.foodPct : 0) + (water ? st.waterPct : 0);
   const was = starving.get(p.id) || "";
   if (pct <= 0) {
-    if (was) { starving.delete(p.id); setRecovery(p, nativeRegen()); sayStatus(p, "You are no longer starving."); }
+    if (was) { starving.delete(p.id); setRecovery(p, nativeRegen()); }
     return;
   }
   const kind = food && water ? "both" : food ? "food" : "water";
   if (kind !== was) {
     starving.set(p.id, kind);
-    sayStatus(p, `You are ${kind === "both" ? "starving and thirsty" : kind === "food" ? "starving" : "thirsty"}: you lose health until you ${kind === "both" ? "eat and drink" : kind === "food" ? "eat" : "drink"}.`);
   }
   setRecovery(p, false);
   const hp = hpOf(p);
@@ -600,7 +616,7 @@ const tickTimer = setInterval(tick, TICK_MS);
 // จากฝั่งผู้เล่น
 // ---------------------------------------------------------------------
 Events.onClient("sxhud:hello", (p) => {
-  pushConf(p); pushLayout(p); pushState(p, true);
+  pushConf(p); pushLayout(p); notes.push(p); pushDark(p); pushState(p, true);
   // v2.3.0 ยังล้มอยู่ตอนเข้าเกม: ให้นอนต่อ (ตัวละครต้องโหลดเสร็จก่อน)
   if (rec(p).down) {
     setRecovery(p, false);
@@ -654,6 +670,7 @@ Events.onClient("sxhud:layout", (p, raw) => {
   pushLayout(p);
 });
 Events.onClient("sxhud:hidden", (p, raw) => { const r = rec(p); r.hidden = !!parse(raw).hidden; save("players"); pushState(p, true); });
+Events.onClient("sxhud:noteSeen", (p, raw) => { try { notes.seen(p, parse(raw)); } catch (e) { warnOnce("noteSeen", `noteSeen failed: ${e && e.message}`); } });
 Events.onClient("sxhud:diag", (p, raw) => {
   const d = parse(raw);
   const lines = Array.isArray(d.lines) ? d.lines.slice(0, 12).map((s) => String(s).slice(0, 160)) : [];
@@ -726,6 +743,10 @@ const COMMANDS = {
     h.forEach((x, i) => say(p, `Slot ${i + 1} [${x.key || "no key"}]: ${x.label ? `item x${x.count}${x.cdLeft ? ` - ready in ${Math.ceil(x.cdLeft / 1000)}s` : " - ready"}` : "empty"}`));
     say(p, "Put items in slots from the bag (right click > hotbar). Keys: ADMIN > items > settings.");
   },
+  // v3.2.0 โหมดมืดของตัวเอง (จำกับตัวละคร)
+  ondark: (p) => { const was = isDark(p); setDark(p, true); noteTo(p, was ? "ใช้โหมดมืดอยู่แล้ว" : "เปิดโหมดมืดแล้ว"); },
+  offdark: (p) => { const was = isDark(p); setDark(p, false); noteTo(p, was ? "กลับเป็นโหมดสว่างแล้ว" : "ใช้โหมดสว่างอยู่แล้ว"); },
+  checknote: (p) => { say(p, `sixski-hud v${VERSION} - dark mode ${isDark(p) ? "ON" : "OFF"} (/ondark /offdark)`); say(p, notes.check()); send(p, "sxhud:noteDiag", {}); },
   checkhud: (p) => { for (const l of checkLines(p)) say(p, l); send(p, "sxhud:diag", {}); },
   hudedit: (p) => {
     if (config.lockLayout && !canCfg(p)) return say(p, "HUD layout is locked by admin.");
@@ -802,6 +823,9 @@ const hudApi = {
   },
   // v3.1.0 ปุ่ม "ฟัง" ในเมนูแอดมิน: เล่นให้คนที่กดได้ยินคนเดียว ด้วยความดังที่ตั้งไว้
   previewSound(p, set) { if (!SND_SETS.includes(set)) return false; send(p, "sxhud:sound", { set }); return true; },
+  // v3.2.0 โหมดมืดของตัวละคร · ส่งแจ้งเตือนกลางจากเซิร์ฟ (d = {res, text, ok} หรือ {res, ev, d})
+  getDark: (p) => isDark(p), darkChosen: (p) => typeof rec(p).dark === "boolean", cleanRuns: (st, len) => core.cleanRuns(st, len), setDark: (p, on) => setDark(p, on === true),
+  note(p, d) { if (!d || typeof d !== "object") return false; send(p, "sxhud:note", d); return true; },
   getMana: (p) => rec(p).mana,
   setMana(p, n) { const r = rec(p); r.mana = num(n, 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
@@ -825,14 +849,15 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
-Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; });
+Events.on("playerDisconnected", (p) => { notes.forgetPlayer(p.id); lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
+Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => notes.register(), 1000); });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }
   clearInterval(tickTimer);
   try { const a = api("rp-needs", "setFaintSuppressed"); if (a) a.setFaintSuppressed(false, RES); } catch (e) { console.error(`[${RES}] release rp-needs faint failed: ${e && e.message}`); }
-  saveAllNow();
+  saveAllNow(); notes.saveNow(); notes.unregister();
 });
 syncFaint();
-for (const p of all()) { pushConf(p); pushLayout(p); pushState(p, true); }
+for (const p of all()) { pushConf(p); pushLayout(p); notes.push(p); pushDark(p); pushState(p, true); }
+if (!notes.register()) setTimeout(() => notes.register(), 5000);
 console.log(`[${RES}] v${VERSION} ready`);

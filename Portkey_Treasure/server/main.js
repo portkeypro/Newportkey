@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.6.2";
+const VERSION = "1.7.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -194,6 +194,7 @@ const bag = () => apiOf(BAG, "give"), host = () => apiOf(HOST, "can"), shopApi =
 const can = (p, perm) => { try { const h = host(); return !!(h && h.can(p, `${RES}.${perm}`)); } catch { return false; } };
 const log = (type, a, d) => { try { const h = host(); if (h && typeof h.log === "function") h.log(type, a, null, d); } catch { /* ไม่เป็นไร */ } };
 const currency = () => { try { return bag().currency() || "ซิกเกิ้ล"; } catch { return "ซิกเกิ้ล"; } };
+const itemImg = (id) => { try { const p = (bag().items().find((x) => x.id === id) || {}).image || ""; return !p ? "" : /^(https?:|data:|fw:)/.test(p) ? p : `fw://resources/Portkey_Bag/ui/${String(p).replace(/^\/+/, "")}`; } catch { return ""; } }; // v1.7.0 รูปบนป้ายได้รับของ
 const itemLabel = (id) => { try { return bag().itemLabel(id) || id; } catch { return id; } };
 function questLoot(p, id, n) { try { const b = apiOf("Portkey_Book", "event"); if (b) b.event(p, "loot", { id, name: itemLabel(id), n }); } catch { /* ไม่มีสมุด */ } }
 const isDown = (p) => {
@@ -470,16 +471,16 @@ function rollReward(grade) {
 /** ใส่กระเป๋า · คืนของที่ใส่ไม่ได้ (null = ครบแล้ว) */
 function giveReward(p, rw, why) {
   const B = bag(); if (!B) return rw;
-  const got = [], left = { money: 0, items: [] };
+  const got = [], cards = [], left = { money: 0, items: [] };
   if (rw.money > 0) {
     let r = null; try { r = B.addMoney(p, rw.money, why); } catch (e) { warnOnce("money", `addMoney failed: ${e && e.message}`); }
-    if (r && r.ok !== false) { got.push(`${rw.money} ${currency()}`); const R = rec(p); R.earned += rw.money; save("players"); } else left.money = rw.money;
+    if (r && r.ok !== false) { got.push(`${rw.money} ${currency()}`); cards.push({ label: currency(), qty: rw.money, money: true }); const R = rec(p); R.earned += rw.money; save("players"); } else left.money = rw.money;
   }
   for (const x of rw.items) {
     let r = null; try { r = B.give(p, x.id, x.n); } catch (e) { warnOnce(`give:${x.id}`, `give ${x.id} failed: ${e && e.message}`); }
-    if (r && r.ok !== false) { got.push(`${itemLabel(x.id)} x${x.n}`); questLoot(p, x.id, x.n); } else left.items.push(x);
+    if (r && r.ok !== false) { got.push(`${itemLabel(x.id)} x${x.n}`); cards.push({ label: itemLabel(x.id), qty: x.n, img: itemImg(x.id) }); questLoot(p, x.id, x.n); } else left.items.push(x);
   }
-  if (got.length) { send(p, "pktr:got", { list: got }); sound(p, "coins"); log("treasureReward", p, { got: got.join(", ") }); }
+  if (got.length) { send(p, "pktr:got", { list: got, items: cards }); sound(p, "coins"); log("treasureReward", p, { got: got.join(", ") }); }
   return left.money || left.items.length ? left : null;
 }
 function win(p, h) {

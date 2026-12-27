@@ -10,7 +10,10 @@
   const RES = "sixski-dungeon";
   const URL = `fw://resources/${RES}/ui/hud.html`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
-  const notify = (t) => { try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
+  // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+  const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+  const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+  const notify = (t, ok) => { if (note({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* ไม่เป็นไร */ } };
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { console.warn(`[${RES}] ${label}:`, e && e.message ? e.message : e); return undefined; } };
   const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { console.warn(`[${RES}] listen ${name}:`, e && e.message ? e.message : e); } };
 
@@ -24,6 +27,9 @@
     if (view !== null && ready) { try { Web.emit(view, ev, d); } catch { /* ไม่เป็นไร */ } }
     else queue.push([ev, d]);
   }
+  // v1.9.0 แจ้งเตือนกลางก่อน ไม่มี = HUD ของระบบนี้
+  let oldSt = false;
+  const tell = (ev, d) => { if (!note({ ev, d })) emit(ev, d); };
   function ensureView() {
     if (view !== null) return;
     try { view = Web.createView(URL, { focus: false, zIndex: 5 }); } catch (e) { console.warn(`[${RES}] hud`, e && e.message ? e.message : e); view = null; return; }
@@ -31,6 +37,12 @@
     Web.on(id, "hud:ready", safe("ready", () => { if (view !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
   }
 
+  // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+  let hudHid = false;
+  Events.on("portkey:hudHide", (raw) => {
+    const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+    for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+  });
   // ---------------- ป้ายลอย (ทางเข้า + บอส) ----------------
   function frame() {
     if (view === null || !ready) return;
@@ -95,15 +107,15 @@
     try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
     if (!bind("f", () => pressF("bind"))) console.warn(`[${RES}] bind F failed`);
     try { setInterval(safe("pollF", pollF), 50); } catch { /* ไม่เป็นไร */ }
-    on("pkdun:me", (raw) => emit("hud:me", parse(raw) || {}));
+    on("pkdun:me", (raw) => { const d = parse(raw) || {}; note({ ev: "hud:me", d }); emit("hud:me", d); });
     on("pkdun:gain", (raw) => emit("hud:gain", parse(raw) || {}));
     on("pkdun:drops", (raw) => { const d = parse(raw) || {}; drops = Array.isArray(d.list) ? d.list : []; pickRange = (Number(d.range) || 2) * 100; });
-    on("pkdun:picked", (raw) => emit("hud:picked", parse(raw) || {}));
-    on("pkdun:levelup", (raw) => { const d = parse(raw) || {}; emit("hud:levelup", d); notify(`🎉 เลเวลอัป! Lv ${d.lv}`); });
-    on("pkdun:status", (raw) => { const d = parse(raw) || {}; bosses = Array.isArray(d.bosses) ? d.bosses : []; emit("hud:status", d.st || null); });
-    on("pkdun:cleared", (raw) => emit("hud:cleared", parse(raw) || {}));
+    on("pkdun:picked", (raw) => tell("hud:picked", parse(raw) || {}));
+    on("pkdun:levelup", (raw) => { const d = parse(raw) || {}; if (note({ ev: "hud:levelup", d })) return; emit("hud:levelup", d); notify(`🎉 เลเวลอัป! Lv ${d.lv}`); });
+    on("pkdun:status", (raw) => { const d = parse(raw) || {}; bosses = Array.isArray(d.bosses) ? d.bosses : []; if (note({ ev: "hud:status", d: d.st || null })) { if (oldSt) { oldSt = false; emit("hud:status", null); } } else { oldSt = true; emit("hud:status", d.st || null); } });
+    on("pkdun:cleared", (raw) => tell("hud:cleared", parse(raw) || {}));
     on("pkdun:entrances", (raw) => { const d = parse(raw) || {}; ents = Array.isArray(d.list) ? d.list : []; entRange = (Number(d.range) || 2.5) * 100; if (d.look) look = { rangeM: Number(d.look.rangeM) || 40, fade: Number.isFinite(Number(d.look.fade)) ? Number(d.look.fade) : 50 }; scan(); });
-    on("pkdun:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) { notify(d.msg); emit("hud:toast", d); } });
+    on("pkdun:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) { const c = noteOn(); notify(d.msg, d.ok); if (!c) emit("hud:toast", d); } });
     on("resourceStop", (name) => { if (name === RES && view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
     try { Events.emitServer("pkdun:hello", {}); } catch { /* ไม่เป็นไร */ }
   }

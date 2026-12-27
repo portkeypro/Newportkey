@@ -1,5 +1,6 @@
 // =====================================================================
-// เมนูท่าทาง (F3) ของ Portkey_Emote  v1.4.1
+// เมนูท่าทาง (F3) ของ Portkey_Emote  v1.5.0
+// v1.5.0 หน้าตาเดียวกับร้านค้า 2 โหมด (สว่าง / มืด ตาม /ondark /offdark)
 // v1.4.1 โหมดกลางคืนแบบเมนูแอดมิน · ไอคอนหมวด/ค้นหา/ตัวอย่างเป็นลายเส้นทอง (ui/icons.js)
 // v1.4.0 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ปุ่ม 👁 ตัวอย่าง เปิด/ปิด จำไว้ในเครื่อง)
 // คลิกชื่อท่า = เล่นทันที · ⭐ = เก็บเป็นท่าโปรด · X = หยุดท่า · Esc / F3 = ปิด
@@ -50,6 +51,7 @@ function renderList() {
 }
 function renderFoot() {
   const L = PK.keyLabel;
+  $("mk").textContent = L(keys.menu);
   $("foot").innerHTML = `<span><span class="k">ชี้</span>ดูตัวอย่าง</span>
     <span><span class="k">คลิก</span>เล่นท่า</span>
     <span><span class="k red">${esc(L(keys.stop))}</span>หยุดท่า</span>
@@ -115,6 +117,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code && e.code === PK.keyToCode(keys.stop)) { e.preventDefault(); PK.send("pk:stop", null); }
 });
 
+PK.on("pk:dark", (d) => document.documentElement.classList.toggle("dark", !!(d && d.on)));
 PK.on("pk:boot", (d) => { if (d && d.keys) { keys = { ...keys, ...d.keys }; renderFoot(); } });
 PK.on("pk:data", (d) => { if (!d) return; D = d; render(); });
 PK.on("pk:state", (d) => {

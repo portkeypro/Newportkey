@@ -60,6 +60,18 @@ function hud(event, data) {
   if (hudReady) Web.emit(hudId, event, data || {}); else hudQueue.push([event, data || {}]);
 }
 
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+let oldQueue = false;
+function queueShow(d) { if (note({ ev: "h:queue", d })) { if (oldQueue) { oldQueue = false; hud("h:queue", { off: true }); } } else { oldQueue = true; hud("h:queue", d); } }
+
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [hudId]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 // ---------------- รับจากเซิร์ฟ ----------------
 Events.on("dorm:register", (raw) => { const d = parse(raw); panelShow(d.open ? "register" : "closed", d); });
 Events.on("dorm:question", (raw) => panelShow("quiz", parse(raw)));
@@ -68,9 +80,9 @@ Events.on("dorm:group", (raw) => panelShow("group", parse(raw)));
 Events.on("dorm:invite", (raw) => panelShow("invite", parse(raw)));
 Events.on("dorm:inviteEnd", () => { if (panelScreen === "invite") panelClose(); });
 Events.on("dorm:groupMsg", (raw) => { if (panelId !== null) panelShow("groupMsg", parse(raw)); });
-Events.on("dorm:queue", (raw) => { panelClose(); hud("h:queue", parse(raw)); });
-Events.on("dorm:left", () => { panelClose(); hud("h:queue", { off: true }); });
-Events.on("dorm:turn", (raw) => { hud("h:queue", { pos: 0 }); panelShow("turn", parse(raw)); });
+Events.on("dorm:queue", (raw) => { panelClose(); queueShow(parse(raw)); });
+Events.on("dorm:left", () => { panelClose(); queueShow({ off: true }); });
+Events.on("dorm:turn", (raw) => { queueShow({ pos: 0 }); panelShow("turn", parse(raw)); });
 // v0.5.0 เก้าอี้หมวก: ปล่อยตัว > (เซิร์ฟสั่งเดิน) > นั่ง > ลุก · ทำเองทั้งหมด ไม่ใช้จุดนั่งของ resource อื่น
 const SIT_TRIES = 7, SIT_RETRY_MS = 400, HEAD_MS = 700;   // เพิ่งวาร์ปมา เกมยังไม่ให้นั่ง: ลองซ้ำ
 let seatAt = null;
@@ -102,7 +114,7 @@ function seatStand() {
   const r = (s.yaw * Math.PI) / 180;
   try { LocalPlayer.releaseAnchor({ x: s.x + Math.cos(r) * 70, y: s.y + Math.sin(r) * 70, z: s.z, yaw: s.yaw }); } catch { /* ไม่เป็นไร */ }
 }
-Events.on("dorm:free", () => { panelClose(); hud("h:queue", { pos: 0 }); seatAt = null; bodyFree(); });
+Events.on("dorm:free", () => { panelClose(); queueShow({ pos: 0 }); seatAt = null; bodyFree(); });
 Events.on("dorm:seat", (raw) => {
   const s = parse(raw);
   if (!Number.isFinite(s.x) || !Number.isFinite(s.y) || !Number.isFinite(s.z)) return;
@@ -114,7 +126,7 @@ Events.on("resourceStop", (name) => { if (name === RES) seatStand(); });
 // v0.5.0 เสียงหมวก: เก็บไฟล์ไว้ในหน้าป้ายลอย แล้วเล่นต่อกันตามที่เซิร์ฟสั่ง
 Events.on("dorm:clip", (raw) => hud("h:clip", parse(raw)));
 Events.on("dorm:say", (raw) => hud("h:say", parse(raw)));
-Events.on("dorm:hat", (raw) => { const d = parse(raw); if (d.mine) { panelClose(); hud("h:queue", { pos: 0 }); } hud("h:hat", d); });
+Events.on("dorm:hat", (raw) => { const d = parse(raw); if (d.mine) { panelClose(); queueShow({ pos: 0 }); } hud("h:hat", d); });
 Events.on("dorm:announce", (raw) => hud("h:announce", parse(raw)));
 
 // =====================================================================

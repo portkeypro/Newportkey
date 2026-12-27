@@ -1,0 +1,38 @@
+/* หน้า "ประกาศ" (announce.js) */
+.ann{display:flex;flex-direction:column;height:100%;min-height:560px;box-sizing:border-box;padding:2px 8px 10px;font-size:14px}
+.ann .fl{font-size:13.5px!important;font-weight:600;margin:10px 0 5px!important;color:#80591f!important}[data-dark] .ann .fl{color:#e3c084!important}
+.ann #ban{position:relative;width:max-content;zoom:1.05;display:none}
+.ann #ban .rb{position:relative;height:118px;padding:0 94px 0 100px;filter:drop-shadow(0 4px 5px rgba(0,0,0,.4));animation:annFade .35s ease-out}
+.ann #ban .rb img{position:absolute;top:0;height:118px;display:block}.ann #ban .rl{left:0;z-index:2}.ann #ban .rr{right:0;z-index:2}.ann #ban .rm{left:100px;width:calc(100% - 194px);z-index:0}
+.ann #ban .rt{position:relative;z-index:3;box-sizing:border-box;height:56px;min-width:300px;max-width:540px;padding:0 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#4a2e16;animation:annUnr .55s ease-out}
+.ann #ban .cap{display:block;text-align:center;font-weight:600;font-size:15px;line-height:1.4;margin-bottom:3px;color:#f6dca4;text-shadow:0 1px 2px #000,0 0 5px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6);animation:annFade .35s ease-out}
+.ann #ban .rt span{font-weight:600;font-size:19px;line-height:1.35;text-wrap:balance}.ann #ban .two span{font-size:15px;line-height:1.3}
+.ann #ban .rb:has(.two),.ann #ban .rb:has(.two) img{height:136px}.ann #ban .two{height:65px}.ann #ban .rb:has(.two){padding:0 109px 0 116px}.ann #ban .rb:has(.two) .rm{left:115px;width:calc(100% - 223px)}
+.ann #ban .rb:has(.three),.ann #ban .rb:has(.three) img{height:164px}.ann #ban .three{height:78px}.ann #ban .rb:has(.three){padding:0 131px 0 140px}.ann #ban .rb:has(.three) .rm{left:139px;width:calc(100% - 270px)}
+.ann .pv{position:relative;height:236px;flex:none;border-radius:4px;overflow:hidden;background:linear-gradient(#5b6a8c,#6f7f7a 55%,#5d6b45);display:grid;place-items:center}
+.ann .pv::after{content:"";position:absolute;inset:0;background:rgba(15,14,20,.28)}.ann .pv #ban{z-index:1}
+.ann .pv .no{position:relative;z-index:1;color:#f4ead6;font-size:15px;text-shadow:0 1px 3px #000}
+.ann .pg2{display:flex;align-items:center;gap:8px;min-height:32px;margin-top:6px;font-size:13px}.ann .pg2 button{padding:2px 10px}
+.ann .bar2{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin-bottom:8px}
+.ann .gr{display:flex;align-items:center;gap:5px}.ann .gr>small{font-size:13px;margin-right:3px}
+.ann .gr button{border:1px solid #d6c7ac;border-radius:4px;background:#fffefa;color:inherit;font:inherit;font-size:14px;line-height:1.4;height:36px;padding:0 13px;cursor:pointer}
+[data-dark] .ann .gr button{background:#0d0d08;border-color:#33311f}
+.ann .gr button.on{border-color:#b98f4e;box-shadow:0 0 0 2px #b98f4e}
+.ann .gr button.k{width:36px;padding:0;display:grid;place-items:center}.ann .k i{width:22px;height:22px;border-radius:50%;background:var(--k);box-shadow:0 0 0 1px rgba(255,240,210,.45)}
+.ann #tx{min-height:128px;max-height:128px;overflow-y:auto;box-sizing:border-box;padding:12px 16px;border:1px solid #b98f4e;border-radius:4px;background:#d8c5a8;color:#4a2e16;font-size:19px;font-weight:500;line-height:1.6;outline:none;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;user-select:text;-webkit-user-select:text}
+.ann #tx:focus{box-shadow:0 0 0 2px #b98f4e}.ann #tx:empty::before{content:attr(data-p);color:#6b5138;font-weight:400}
+.ann #tx ::selection,.ann #tx::selection{background:#f7e6b8}
+.ann .hn{display:flex;gap:12px;justify-content:space-between;font-size:13px;margin-top:6px;opacity:.85}
+.ann .ft{display:flex;gap:9px;align-items:center;margin-top:auto;padding-top:10px;border-top:1px solid #d6c7ac}[data-dark] .ann .ft{border-color:#33311f}.ann .ft span{flex:1}
+@keyframes annFade{from{opacity:0}}
+@keyframes annUnr{from{clip-path:inset(-20px 50%)}to{clip-path:inset(-20px 0)}}
+/* ตัวอย่างในเมนูไม่ต้องเล่นภาพคลี่ซ้ำทุกครั้งที่พิมพ์ */
+.ann #ban *{animation:none!important}
+.ann .gr{white-space:nowrap}
+/* หน้าต่างเมนูขนาดปกติ (แคบ/เตี้ย) */
+.ann{container-type:inline-size;min-height:470px}
+@container (max-width:800px){
+.ann .pv{height:150px}.ann #ban{zoom:.8}.ann .pg2{min-height:0;margin-top:2px}.ann .fl{margin:6px 0 4px!important}
+.ann #tx{min-height:78px;max-height:78px;font-size:17px;padding:8px 12px}.ann .gr button{height:30px;padding:0 10px;font-size:13px}.ann .gr button.k{width:30px}.ann .bar2{gap:6px 12px;margin-bottom:6px}
+.ann .hn{font-size:12px;margin-top:4px}.ann .ft{padding-top:7px}
+}

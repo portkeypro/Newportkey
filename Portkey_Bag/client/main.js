@@ -18,7 +18,10 @@ function parse(p) {
   if (typeof p !== "string") return p;
   try { return JSON.parse(p); } catch { return null; }
 }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 Events.on("portkey:adminOpen", (open) => { adminOpen = !!open; });
 let shopOpen = false;       // v2.1.0 หน้าร้านของ Portkey_Shop เปิดอยู่ (ไม่เปิดกระเป๋าซ้อน)
 Events.on("portkey:shopOpen", (open) => { shopOpen = !!open && open !== "false"; });
@@ -73,6 +76,8 @@ function holdWatch(on) {
 }
 function holdChip(on) {
   if (holdView !== null) { try { Web.destroyView(holdView); } catch { /* ปิดไปแล้ว */ } holdView = null; }
+  // v2.13.0 ถือของ = กระดาษล่างจอของแจ้งเตือนกลาง
+  if (note({ ev: "hand", d: on && hold ? { label: hold.label, key: "X" } : {} })) return;
   if (!on || !hold) return;
   try {
     const id = Web.createView(UI("hold"), { focus: false, zIndex: 40 });
@@ -80,6 +85,12 @@ function holdChip(on) {
     Web.on(id, "pk:ready", () => { if (holdView === id && hold) Web.emit(id, "pk:data", { label: hold.label, icon: hold.icon, image: hold.image }); });
   } catch (e) { console.warn(`[${RES}] hold chip`, e); }
 }
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [holdView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 Events.on("pkbag:hold", (raw) => {
   const d = parse(raw) || {};
   const had = !!hold;
@@ -111,7 +122,7 @@ function playAnim(clips, seconds, keep, freeze) {   // v2.5.1 freeze = เล่
 Events.on("pkbag:used", (raw) => {
   const d = parse(raw) || {};
   if (d.close !== false) closeView(false);    // คำสั่งที่ติ๊ก "ปิดกระเป๋าหลังใช้"
-  notify(`${d.cmd || "ใช้"} ${d.label || "ไอเท็ม"}`);
+  notify(`${d.cmd || "ใช้"} ${d.label || "ไอเท็ม"}`, true);
   playAnim(d.clips, d.seconds);
 });
 // ลองเล่นท่าจากเมนูแอดมิน (คลัง / ตั้งค่าคำสั่ง)
@@ -183,6 +194,8 @@ Events.on("pkbag:cam", (raw) => {
 Events.on("portkey:uiOpen", (open) => { if (open === false || open === "false") camStop(); });
 Events.on("resourceStop", (name) => { if (name === RES) camStop(); });
 // ผล "ข้อความแบบป๊อปอัป" ของคำสั่งคลิกขวา
+// v2.13.0 ป้ายเฉพาะเรื่อง (ได้ของ / มีคนให้ / ถูกหักเงิน) · ไม่มีแจ้งเตือนกลาง = ข้อความธรรมดา
+Events.on("pkbag:note", (raw) => { const d = parse(raw) || {}; if (!note({ ev: d.ev, d: d.d })) notify(d.text || "", d.ok); });
 Events.on("pkbag:popup", (raw) => { const d = parse(raw) || {}; if (d.text) notify(d.text); });
 
 // ---------------------------------------------------------------------
@@ -225,13 +238,13 @@ Events.on("pkbag:ui", (raw) => { const d = parse(raw); if (d && d.view) { stopAn
 Events.on("pkbag:close", () => closeView(false));
 Events.on("pkbag:msg", (raw) => {
   const d = parse(raw); if (!d) return;
-  if (view) Web.emit(view.id, "pk:msg", d); else notify(d.msg);
+  if (view) Web.emit(view.id, "pk:msg", d); else notify(d.msg, d.ok);
 });
 // v1.7.0 รายชื่อคนที่ยืนใกล้ (สำหรับหน้าต่างให้เงิน / ให้ของ)
 Events.on("pkbag:nearby", (raw) => { const d = parse(raw); if (d && view) Web.emit(view.id, "pk:nearby", d); });
 Events.on("pkbag:alert", (raw) => {
   const d = parse(raw); if (!d) return;
-  if (view) Web.emit(view.id, "pk:alert", d); else notify(`${d.title}: ${d.text}`);
+  if (view) Web.emit(view.id, "pk:alert", d); else notify(`${d.title}: ${d.text}`, false);
 });
 
 // ---------------------------------------------------------------------

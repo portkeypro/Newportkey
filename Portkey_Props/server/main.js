@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -25,7 +25,7 @@ const can = (player, perm) => { try { return !!(host() && host().can(player, `${
 const sessionOf = (player) => (player ? { name: String(player.nickname || ""), accountId: String(player.accountId || "") } : null);
 const log = (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
-function toast(player, text, ok = true) { try { if (host()) host().notify(player, text, ok); else player.sendChat(`[Props] ${text}`); } catch { /* ไม่เป็นไร */ } }
+function toast(player, text, ok = true) { try { if (host()) host().notify(player, text, ok, RES); else player.sendChat(`[Props] ${text}`); } catch { /* ไม่เป็นไร */ } }
 function refreshMenus() { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
 const menuKey = () => { try { return String((host() && host().menuKey()) || "home"); } catch { return "home"; } };
 // ระหว่างจัดวาง: ปิดเมนู ADMIN · เสร็จแล้วเปิดกลับมาที่หน้า 🪑 พร็อพ

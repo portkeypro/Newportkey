@@ -2,23 +2,26 @@
 <html lang="th">
 <head>
   <meta charset="utf-8">
-  <title>ปลูกพืช</title>
+  <title>ปลูกสมุนไพร</title>
   <link rel="stylesheet" href="picker.css">
 </head>
 <body>
-  <!-- v3.4.0 หน้าต่างปลูกหน้าเดียว: กรอบไม้ + กระดาษ · เลือกเมล็ด › เลือกปุ๋ย › รายละเอียด › ปลูกเลย! -->
+  <!-- v3.6.0 ปลูกสมุนไพร: รายละเอียด › เลือกเมล็ด › เลือกปุ๋ย › เริ่มปลูก -->
   <div id="w" hidden>
     <div id="in">
-      <div class="tag s">เลือกเมล็ดพันธุ์</div>
+      <div class="tag s">เลือกเมล็ด</div>
       <div class="pg" id="seedPg"></div>
       <div class="tag f" id="fertTag">เลือกปุ๋ย</div>
       <div class="pg" id="fertPg"></div>
       <div class="tag d">รายละเอียด</div>
       <div class="det" id="det"></div>
     </div>
-    <button id="go" title="Enter">ปลูกเลย!</button>
+    <button id="go" title="Enter">เริ่มปลูก</button>
     <button id="x" title="ปิด (Esc)"></button>
-    <div id="ttl">ปลูกพืช</div>
+    <div id="ttl">ปลูกสมุนไพร</div>
+    <img class="art" id="a1" src="img/picker/art-left.webp" alt="" style="left:1px;top:916.2px;width:206.3px">
+    <img class="art" id="a2" src="img/picker/art-right.webp" alt="" style="left:309.7px;top:952.5px;width:379.3px">
+    <img class="art" id="a3" src="img/picker/art-trowel.webp" alt="" style="left:388.7px;top:1091.2px;width:151.6px">
   </div>
   <div id="warn" hidden></div>
   <script src="picker.js"></script>

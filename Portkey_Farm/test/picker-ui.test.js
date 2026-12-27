@@ -1,0 +1,47 @@
+// เทสหน้าต่างปลูกสมุนไพร v3.6.0 (หน้าจริงใน ui/picker.html): node Portkey_Farm/test/picker-ui.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+const { chromium } = require("playwright");
+const path = require("path"), fs = require("fs");
+const UI = path.join(__dirname, "..", "ui"), IMG = "file://" + path.join(UI, "img", "picker", "art-trowel.webp");
+(async () => {
+  let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, i === undefined ? "" : JSON.stringify(i)); } };
+  const b = await chromium.launch(), page = await b.newPage({ viewport: { width: 1600, height: 900 } });
+  const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("requestfailed", (r) => errs.push(r.url()));
+  await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => window.sent.push([n, p ? JSON.parse(p) : null]); });
+  await page.goto("file://" + path.join(UI, "picker.html"));
+  const fire = (n, d) => page.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: JSON.stringify(x) })), [n, d]);
+  const sent = (n) => page.evaluate((x) => window.sent.filter((s) => s[0] === x).map((s) => s[1]), n);
+  const shot = async (n) => { if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, `${n}.png`) }); };
+  const seed = (k, o) => ({ key: k, name: "ดิตทานี", size: "M", sizeTh: "กลาง", count: 5, image: IMG, icon: "🌱", pickImage: IMG, free: 3, max: 3, cost: 10, why: "", lim: "", sec: 5400, yields: [{ itemId: "a", label: "ใบ", image: IMG, pct: 100 }, { itemId: "b", label: "เมล็ด", image: IMG, pct: 40 }], ...o });
+  const fert = (id, n, ab) => ({ itemId: id, label: `ปุ๋ย ${id}`, count: n, image: IMG, icon: "🧪", ab: ab || {} });
+  const base = { id: "pt1", name: "กระถาง", mana: 100, manaOn: true, fertOn: true, ui: { scale: 100, side: "right" },
+    seeds: [seed("s1"), seed("s2", { name: "ฟลักซ์วีด", count: 1 }), seed("s3", { why: "ไม่\u2060สามารถปลูก\nในกระถางนี้" }), seed("s4", { why: "ปลูกได้สูงสุด\n10 ต้นต่อคน" }), seed("s5", { why: "ต้นไม้ใน\nเซิร์ฟเต็มแล้ว" })], ferts: [fert("f1", 9, { speed: 20 }), fert("f2", 2)] };
+  ok("บอกว่าพร้อมแล้ว", (await sent("pick:ready")).length === 1);
+  await fire("pick:data", base);
+  ok("เปิดมาไม่เลือกอะไรให้", (await page.$$(".cell.on")).length === 0 && (await page.textContent("#det")).includes("เลือกเมล็ดและปุ๋ยด้านล่าง"));
+  ok("ปุ่มเริ่มปลูกจางตอนยังเลือกไม่ครบ", await page.$eval("#go", (e) => e.classList.contains("off0")));
+  await shot("farm-empty");
+  await page.click("#go"); ok("กดเริ่มปลูกเลย = เตือนให้เลือกเมล็ด", (await sent("pick:say")).pop().text === "เลือกเมล็ดที่จะปลูกก่อน" && !(await sent("pick:ok")).length);
+  await page.click('[data-seed="s3"]'); ok("เมล็ดที่ปลูกไม่ได้ เลือกไม่ติด", (await page.$$(".cell.on")).length === 0);
+  ok("เหตุผลบนช่องพอดี ไม่ล้นช่อง", await page.$$eval(".why", (l) => l.length === 3 && l.every((e) => e.scrollWidth <= e.clientWidth + 1 && e.scrollHeight <= e.clientHeight + 1)));
+  await page.click('[data-seed="s1"]');
+  ok("เลือกเมล็ดแล้วบอกว่ายังไม่ได้เลือกปุ๋ย", (await page.textContent("#det")).includes("ยังไม่ได้เลือก"));
+  await page.click("#go"); ok("ยังไม่เลือกปุ๋ย = เตือน", (await sent("pick:say")).pop().text === "เลือกปุ๋ยก่อน");
+  await page.click('[data-fert="f1"]');
+  ok("เลือกครบ ปุ่มเต็มสี", !(await page.$eval("#go", (e) => e.classList.contains("off0"))));
+  ok("% ใต้รูปเฉพาะของที่ไม่ได้แน่นอน", (await page.$$eval(".yp", (l) => l.map((e) => e.textContent).join())) === "40%");
+  ok("รายละเอียดไม่ล้นกรอบ", await page.$eval("#det", (e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1));
+  await shot("farm-light");
+  await fire("pick:data", { ...base, mana: 90 }); ok("ข้อมูลกระถางเดิมมาใหม่ คงที่เลือกไว้", (await page.$$(".cell.on")).length === 2);
+  await fire("pick:data", { ...base, mana: 5 }); await page.click("#go"); ok("มานาไม่พอ = เตือน ไม่ส่งปลูก", /มานาไม่พอ ไม่/.test((await sent("pick:say")).pop().text) && !(await sent("pick:ok")).length);
+  await fire("pick:data", base); await page.click("#go"); await page.click("#go");
+  ok("ปลูก = ส่งครั้งเดียว", JSON.stringify(await sent("pick:ok")) === JSON.stringify([{ type: "s1", fert: "f1" }]));
+  await fire("pick:warn", { text: "คุณมีมานาไม่พอ\nไม่สามารถปลูกได้" }); await page.click("#go"); ok("เซิร์ฟเตือน = กดปลูกใหม่ได้", (await sent("pick:ok")).length === 2);
+  await fire("pick:paper", { text: "เลือกปุ๋ยก่อน" }); ok("ไม่มีแจ้งเตือนกลาง = กระดาษในหน้านี้", await page.isVisible("#warn"));
+  await fire("pick:dark", { on: true }); ok("โหมดมืด", await page.evaluate(() => document.documentElement.classList.contains("dark"))); await shot("farm-dark");
+  await fire("pick:dark", { on: false }); await fire("pick:data", { ...base, id: "pt2" }); ok("กระถางอื่น = เริ่มเลือกใหม่", (await page.$$(".cell.on")).length === 0);
+  await fire("pick:data", { ...base, id: "pt3", seeds: [], ferts: [] }); ok("ไม่มีเมล็ดและปุ๋ย", /ยังไม่มีเมล็ดให้ปลูก/.test(await page.textContent("#det")) && /ไม่มีเมล็ดในกระเป๋า/.test(await page.textContent("#seedPg")) && /ไม่มีปุ๋ยในกระเป๋า/.test(await page.textContent("#fertPg")));
+  await page.keyboard.press("Escape"); ok("Esc ปิด", (await sent("pick:close")).length === 1);
+  ok("แผ่นไม่ล้นจอ", await page.$eval("#w", (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth; }));
+  ok("ไม่มี error ในหน้า", !errs.length, errs);
+  await b.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
+})();

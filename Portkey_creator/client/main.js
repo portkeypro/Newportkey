@@ -12,7 +12,10 @@ const UI = `fw://resources/${RES}/ui/creator.html`;
 const LETTER_UI = `fw://resources/${RES}/ui/letter.html`;
 
 function parse(p) { if (typeof p !== "string") return p && typeof p === "object" ? p : {}; try { const v = JSON.parse(p); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 const errText = (e) => (e && e.message) || String(e);
 const reported = new Set();
 function fail(what, e) {
@@ -359,7 +362,7 @@ Events.on("pkcreator:commit", (raw) => {
 });
 Events.on("pkcreator:toast", (raw) => {
   const d = parse(raw);
-  if (sess && sess.ready) Web.emit(sess.view, "ck:toast", d); else notify(String(d.msg || ""));
+  if (sess && sess.ready) Web.emit(sess.view, "ck:toast", d); else notify(String(d.msg || ""), d.ok);
 });
 // แอดมินตั้งจุด: ส่งตำแหน่งเท้า + ทิศที่หันอยู่
 Events.on("pkcreator:where", () => {

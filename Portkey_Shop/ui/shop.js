@@ -101,6 +101,7 @@ document.addEventListener("click", (e) => {
   if (b.dataset.go) { sent = true; PK.send(tab === "sell" ? "pk:sell" : "pk:buy", { shopId: data.id, itemId: it.itemId, qty }); }
 });
 
+PK.on("pk:dark", (d) => document.documentElement.classList.toggle("dark", !!(d && d.on)));
 PK.on("pk:data", (d) => {
   const other = !!(data && d && data.id !== d.id);
   if (sent || other) { qty = 1; sent = false; }

@@ -1338,6 +1338,7 @@ onEvent("ui:pos", (p) => {
   const inp = $(pendingPosField || "warp-input"); if (!inp) return;
   inp.value = `${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}`; inp.classList.remove("bad");
 });
+onEvent("ui:dark", (d) => { win.dark = !!(d && d.on); applyWin(); }); // v1.18.0 ค่าเดียวกับ /ondark /offdark
 onEvent("ui:toast", (d) => {
   if (!d || !d.msg) return;
   toast(d.msg, d.ok !== false);

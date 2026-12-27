@@ -12,7 +12,7 @@ function client(dir) {
     console: { log() {}, warn() {}, error() {} }, JSON, Math, Date, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     Events: { on: (n, f) => { h[n] = f; (local[n] = local[n] || []).push(f); }, emit: (n, d) => (local[n] || []).forEach((f) => f(d)), emitServer: (n, d) => sent.push([n, d]) },
     Web: { createView: (url, o) => { views.push([url, o]); return views.length; }, emit: (id, n, d) => webEmits.push([id, n, d]), on: (id, n, f) => { webOn[`${id}:${n}`] = f; }, destroyView() {}, getScreenSize: () => ({ width: 1920, height: 1080 }) },
-    Key: { bind: (k, f) => { keys[k] = f; }, unbind: (k) => { delete keys[k]; } },
+    Key: { bind: (k, st, f) => { if (typeof st === "function") keys[k] = st; else if (st === "down") keys[k] = f; }, unbind: (k) => { delete keys[k]; } },
     Camera: { capture: () => null }, LocalPlayer: { getPosition: () => ({ x: 100, y: 0, z: 0 }) }, Game: { notify() {} },
   };
   vm.runInNewContext(fs.readFileSync(path.join(dir, "client", "main.js"), "utf8"), ctx);

@@ -21,7 +21,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Mic";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const UI_URL = `fw://resources/${RES}/ui/mic.html`;
 const Z = 31;
 const RING_KEY = "pkmic:ring";
@@ -71,7 +71,10 @@ const sent = {};
 function parse(p) { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } }
 function err(what, e) { console.error(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); }
 function toServer(ev, d) { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { err(`emitServer ${ev}`, e); } }
-function notify(text) { try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
+// แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
+const noteOn = () => { try { return Events.listenerCount("portkey:note") > 0; } catch { return false; } };
+const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:note", JSON.stringify({ res: RES, ...d })); return true; } catch { return false; } };
+function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 function v(fn, ...args) { try { if (typeof Voice === "object" && Voice && typeof Voice[fn] === "function") return Voice[fn](...args); } catch (e) { err(`Voice.${fn}`, e); } return undefined; }
 
 const TIER_KEYS = ["whisper", "normal", "shout"];
@@ -103,6 +106,12 @@ function setEdit(on, layout) {
   if (view !== null) { try { Web.focusView(view, editing); } catch (e) { err("focusView", e); } }
   ui("m:edit", { on: editing, layout: layout === undefined ? state.layout || null : layout }, true);
 }
+// กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
+let hudHid = false;
+Events.on("portkey:hudHide", (raw) => {
+  const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
+  for (const v of [editing ? null : view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+});
 function openView() {
   if (view !== null) return;
   let id = null;
@@ -418,7 +427,7 @@ function cycleTier() {
   state.tier = t;
   showRing(t);
   pushView();
-  ui("m:toast", { tier: t, meters: meters(t), at: Date.now() }, true);
+  if (!note({ ev: "m:toast", d: { tier: t } })) ui("m:toast", { tier: t, meters: meters(t), at: Date.now() }, true);
 }
 function bindRingKey() {
   for (const k of [...KEY_NAMES, ...KEY_FALLBACK]) {
