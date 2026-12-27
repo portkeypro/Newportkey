@@ -20,6 +20,7 @@ function makeWorld(opts = {}) {
   let clock = 1_000_000;
   const apis = {};
   if (!opts.noBag) apis.Portkey_Bag = { addMoney: (p, n, why) => { money.push([p.id, n, why]); return opts.moneyFail ? { ok: false, msg: "เต็ม" } : { ok: true }; }, accountKey: (p) => `char:${p.accountId}` };
+  if (opts.mounts) apis.Portkey_Mounts = {};
   if (opts.dun) apis["sixski-dungeon"] = { addExp: (p, n, why) => exp.push([p.id, n, why]) };
   const perms = opts.perms || { acc1: ["Portkey_BroomRace.raceManage"] };
   apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: () => 1, log: (...a) => logged.push(a),
@@ -75,9 +76,19 @@ console.log("Portkey_BroomRace server");
 test("เริ่มระบบ: ลงทะเบียนหน้าแอดมิน + บอกเวอร์ชันใน console", () => {
   const w = makeWorld();
   assert.ok(w.apis["sixski-admin"].page && w.apis["sixski-admin"].page.id === "broomrace");
-  assert.ok(w.logs.some((l) => /v1\.1\.0 ready/.test(l)));
+  assert.ok(w.logs.some((l) => /v1\.2\.0 ready/.test(l)));
 });
 
+test("v1.2.0 มี Portkey_Mounts = หน้าสนามแข่งไม่ขึ้นเมนูซ้าย (เป็นแท็บในหน้าพาหนะ) · Mounts ปิด = กลับมาในเมนู", () => {
+  const w0 = makeWorld();
+  assert.strictEqual(w0.apis["sixski-admin"].page.inMenu, true, "ไม่มี Mounts = อยู่ในเมนูเหมือนเดิม");
+  const w = makeWorld({ mounts: true });
+  assert.strictEqual(w.apis["sixski-admin"].page.inMenu, false);
+  w.fire("resourceStop", "Portkey_Mounts"); w.runTimeouts((x) => x.ms === 500);
+  assert.strictEqual(w.apis["sixski-admin"].page.inMenu, true);
+  w.fire("resourceStart", "Portkey_Mounts"); w.runTimeouts((x) => x.ms === 500);
+  assert.strictEqual(w.apis["sixski-admin"].page.inMenu, false);
+});
 test("สร้างสนาม: ถามแท่นจากเครื่องแอดมิน แล้วผูกแท่นที่ใกล้ที่สุด + ป้ายตรงที่ยืน", () => {
   const w = makeWorld(); const a = w.player(1, { x: 500, y: 500, z: 0 });
   w.admin(a, "create", { name: "สนามแรก" });
@@ -371,7 +382,7 @@ test("/race ไม่ได้อยู่ที่ป้าย = บอกร�
 test("/checkrace: สรุปเป็นภาษาอังกฤษ + ถามเครื่องผู้เล่น · ไม่ตอบก็แจ้ง", () => {
   const w = makeWorld({ tracks: [T1()] }); const p = w.player(2);
   w.fire("chatCommand", p, "/checkrace", "checkrace");
-  assert.match(p.chat[0], /Portkey_BroomRace v1\.1\.0 · tracks 1 \(ready 1\)/);
+  assert.match(p.chat[0], /Portkey_BroomRace v1\.2\.0 · tracks 1 \(ready 1\)/);
   assert.match(p.chat[1], /Nearest sign: pad BRR_01 · 0 m · points 4 · ready · rewarded today 0\/3/);
   assert.match(p.chat[3], /money OK · EXP sixski-dungeon missing/);
   w.client(p, "pkrace:checked", { races: true, pads: ["BRR_01"], broom: true, signs: 1, near: true });

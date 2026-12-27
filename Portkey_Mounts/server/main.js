@@ -10,6 +10,7 @@
 //   ใช้ตัวที่ใช้ล่าสุดของตัวละคร ถ้าไม่มีใช้ตัวแรกที่เจอในกระเป๋า
 // - v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ (Tab+1 หรือ /brooms): รูปของเกม · คลิก = ตั้งช่อง Tab แล้วขี่ · ⭐ โปรด
 // - v1.1.1 ช่อง Tab เห็นพาหนะที่อยู่ในคลังของเกมแล้วด้วย (เช่น ได้จาก resource อื่น) · ของพวกนี้ไม่ยึดคืน
+// - v1.4.0 หน้า ADMIN › พาหนะ แบ่ง 3 แท็บ: 🐉 สัตว์วิเศษ · 🧹 ไม้กวาด · 🏁 สนามแข่ง (หน้าของ Portkey_BroomRace)
 // - v1.3.0 ไอเทมไม้กวาดในกระเป๋าของระบบอื่น (รหัส broom_… หรือชื่อมีคำว่า ไม้กวาด) ขึ้นในหน้าเลือก + ช่อง Tab+3
 //   เลือก = ใช้ไอเทมนั้นเหมือนกดในกระเป๋า แล้วขึ้นไม้กวาดที่ได้ในคลังเกม (ต้องมี Portkey_Bag 2.12.1+)
 // ข้อมูลอยู่ที่ data/Portkey_Mounts/zones.json และ quick.json (ตัวที่ใช้ล่าสุด)
@@ -19,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";
@@ -394,17 +395,27 @@ Events.on("chatCommand", (p, message, command) => {
 // ---------------------------------------------------------------------
 const PERMS = [["mountsZones", "ตั้งเขตห้ามขี่พาหนะ"]];
 const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
+// v1.4.0 แท็บ 🏁 สนามแข่ง: สิทธิ์ของ Portkey_BroomRace เอง
+const RACE = "Portkey_BroomRace";
+const raceOn = () => { try { return !!Exports.get(RACE); } catch { return false; } };
+const raceCan = (p) => { try { return raceOn() && !!(host() && host().can(p, `${RACE}.raceManage`)); } catch { return false; } };
+const pageSees = (p) => anyPerm(p) || raceCan(p);
 const err = (e) => ({ error: e });
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function pageState(p) {
-  if (!anyPerm(p)) return null;
+  if (!pageSees(p)) return null;
+  const tabs = (anyPerm(p) ? ["animal", "broom"] : []).concat(raceCan(p) ? ["race"] : []);
+  if (!anyPerm(p)) return { version: VERSION, tabs, bag: !!bag(), zones: [], items: [], game: [] };
   const me = posOf(p);
   const riders = (z) => all().filter((pl) => inZone.get(pl.id) === z.name).length;
   return {
     version: VERSION, bag: !!bag(),
     zones: store.zones.map((z) => ({ id: z.id, name: z.name, r: z.r, here: riders(z),
       d: me && (z.areaId || "Overland") === me.areaId ? Math.round(Math.max(0, distCm(z, me) / 100 - z.r)) : null })),
-    items: Object.entries(ITEMS).map(([id, it]) => ({ id, label: it.label, icon: it.icon, game: GAME[it.game].th })),
+    items: Object.entries(ITEMS).map(([id, it]) => ({ id, label: it.label, icon: it.icon, game: GAME[it.game].th, slot: slotOfKind(GAME[it.game].kind) })),
+    // v1.4.0 พาหนะทั้งหมดของเกม พร้อมรูป
+    game: Object.entries(GAME).map(([id, g]) => ({ id, name: prettyName(id), slot: slotOfKind(g.kind), kind: g.kind, img: ownImg(GAME_IMG[id] || EMPTY_IMG[slotOfKind(g.kind)]) })),
+    tabs,
   };
 }
 const ACTS = {
@@ -447,7 +458,7 @@ function registerWithHost() {
   hostWarned = false;
   try {
     api.registerPerms(RES, PERMS, "พาหนะ");
-    api.registerPage({ id: PAGE_ID, name: "พาหนะ", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`, show: anyPerm, state: pageState,
+    api.registerPage({ id: PAGE_ID, name: "พาหนะ", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`, show: pageSees, state: pageState,
       act(p, type, data) { const fn = ACTS[type]; return fn ? fn(p, data || {}) : null; } });
     return true;
   } catch (e) { console.warn(`[${RES}] register with ${HOST}: ${e.message}`); return false; }

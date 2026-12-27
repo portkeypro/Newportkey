@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.17.0";
+const VERSION = "1.17.1";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1308,7 +1308,7 @@ const MENU_ACTIONS = {
     log("menu", player, null, { msg: "แก้เมนูซ้าย" });
     notify(player, "บันทึกเมนูซ้ายแล้ว");
   }],
-  mnReset: [true, (player) => { const m = defaultMenu(); for (const x of exts.values()) placeItem(m.items, pageItem(x.id, clip(x.name || x.id, 24))); menu.items = m.items; menu.shortcuts = {}; saveMenu(); pushMenu(); log("menu", player, null, { msg: "รีเซ็ตเมนูซ้าย" }); notify(player, "กลับเป็นเมนูเริ่มต้นแล้ว"); }],
+  mnReset: [true, (player) => { const m = defaultMenu(); for (const x of exts.values()) if (x.inMenu !== false) placeItem(m.items, pageItem(x.id, clip(x.name || x.id, 24))); menu.items = m.items; menu.shortcuts = {}; saveMenu(); pushMenu(); log("menu", player, null, { msg: "รีเซ็ตเมนูซ้าย" }); notify(player, "กลับเป็นเมนูเริ่มต้นแล้ว"); }],
   // Head บันทึกปุ่มทั้งหน้า
   scSave: [true, (player, d) => {
     const page = menu.items.find((i) => i.kind === "short" && i.id === String(d.page));
@@ -1739,8 +1739,13 @@ const api = {
   registerPage(def) {
     if (!def || !/^[a-z][a-zA-Z0-9]{1,23}$/.test(String(def.id || "")) || typeof def.state !== "function" || typeof def.act !== "function") return false;
     exts.set(def.id, { ...def });
-    // v1.9.0 หน้าเสริมใหม่: ใส่ในเมนูซ้ายให้เอง ในหมวดของมัน (v1.14.0) · Head ย้าย/ซ่อนได้ในเมนูซ้าย
-    if (!menu.items.some((i) => i.kind === "page" && i.page === def.id)) {
+    // v1.17.1 inMenu: false = หน้าที่อยู่ในหน้าอื่น (เช่น สนามแข่ง เป็นแท็บในหน้าพาหนะ) ไม่ขึ้นในเมนูซ้าย · เอาออกถ้าเคยอยู่
+    if (def.inMenu === false) {
+      const before = menu.items.length;
+      menu.items = menu.items.filter((i) => !(i.kind === "page" && i.page === def.id));
+      if (menu.items.length !== before) { saveMenu(); pushMenu(); console.log(`[${RES}] menu: page "${def.id}" now lives inside another page, removed from the side menu`); }
+    } else if (!menu.items.some((i) => i.kind === "page" && i.page === def.id)) {
+      // v1.9.0 หน้าเสริมใหม่: ใส่ในเมนูซ้ายให้เอง ในหมวดของมัน (v1.14.0) · Head ย้าย/ซ่อนได้ในเมนูซ้าย
       placeItem(menu.items, pageItem(def.id, clip(def.name || def.id, 24)));
       saveMenu(); pushMenu();
     }
