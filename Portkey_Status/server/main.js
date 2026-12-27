@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.6.1
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.6.2
+// v1.6.2 แก้: กดรี / ปิดจากเว็บแล้วเงียบ (อ่านชื่อกับนาทีสลับกัน)
 // v1.6.1 10 วินาทีสุดท้าย: ธงแดงสั่น แทนป้ายกลางจอ (sixski-hud 3.6.1)
 // v1.6.0 ก่อนรี: ริบบิ้นประกาศ + ธงแดงนับถอยหลัง (sixski-hud 3.6.0) · รีสตาร์ทฉุกเฉินเลือกเวลาได้ ยกเลิกได้ · ใช้ร่วมกับเว็บ (start-server 1.5.0)
 // v1.5.1 เว็บ: เช็กอัปเดตก่อน แล้วเลือกอัปทีละตัวหรือทั้งหมด (โค้ดอยู่ใน web-control · start-server 1.4.0)
@@ -22,7 +23,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.6.1";
+const VERSION = "1.6.2";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -445,9 +446,9 @@ function showFlag() {
   if (at && sec > 0) { flagOn = true; onScreen("flag", { sec, stop, vars: { "เวลา": clockTH(at) } }); }
   else if (flagOn) { flagOn = false; onScreen("flag", { sec: 0 }); }
 }
-/** คำสั่งจากเว็บ: "restart⇥นาที⇥ชื่อ⇥เหตุผล" · "cancel⇥⇥ชื่อ" · รุ่นเก่าส่งแค่ "restart" */
+/** คำสั่งจากเว็บ: "restart⇥ชื่อ⇥นาที⇥เหตุผล" · "cancel⇥ชื่อ" (ลำดับเดียวกับ PkWeb.cs) · รุ่นเก่าส่งแค่ "restart" */
 function webPower(line) {
-  const [kind, m, name, why] = line.split("\t"), by = oneLine(name) || "เว็บ";
+  const [kind, name, m, why] = line.split("\t"), by = oneLine(name) || "เว็บ";
   if (kind === "cancel") { const p = cancelPlan(); if (p) log(null, { msg: `ยกเลิกการ${p.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟ (จากเว็บ: ${by})` }); return; }
   const mins = Number(m || 0);
   if ((kind !== "restart" && kind !== "stop") || !PLAN_MINS.includes(mins)) return;
