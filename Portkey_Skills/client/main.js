@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.12.1
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.14.0
+// - v1.14.0 สลับชุดคาถาด้วยลูกกลิ้งเมาส์อย่างเดียว (ปิดปุ่ม F1-F4 และ 5-8 ของเกม)
 // - v1.12.0 เปิด/ปิดสมุดคาถาด้วยปุ่ม I (เดิม T) · T เหลือแค่แชท
 // - v1.11.0 ช่องคาถาโล่งจนกว่าผู้เล่นจะวางเอง · ที่วางไว้เซิร์ฟจำให้ (เข้าเกม / เกิดใหม่ได้คืน)
 // - v1.10.0 Swift ใช้มานา: แจ้งเซิร์ฟตอนหายตัวแวบ · มานาไม่พอ = ถอด Swift ไว้ก่อน ยังกลิ้งหลบได้
@@ -124,6 +125,11 @@
 
   // ---------------- นำไปใช้ ----------------
   const logicMine = new Set();   // v1.7.0 ชื่อที่ปลดผ่าน Doors.setLock (ไว้ล็อกกลับ)
+  // v1.14.0 ปุ่มสลับชุดของเกมใช้ไม่ได้ (ลูกกลิ้งยังใช้ได้) · ปุ่มยังส่งถึงระบบอื่น เช่น F3 ท่าทาง · resource หยุด = เกมคืนให้เอง
+  function holdSetKeys() {
+    if (typeof Spells === "undefined" || !has(Spells, "setLoadoutKeysEnabled")) return "not supported";
+    try { Spells.setLoadoutKeysEnabled(false); return "ok"; } catch (e) { warn("set keys", e); return `failed ${e && e.message ? e.message : e}`; }
+  }
   function applyNow(force = false, respawn = false) {
     if (!policy) return;
     const rep = { policy: false, policyErr: "", resolved: {}, talentIds: [], granted: 0, removed: 0, points: null, talentsReady: false, incantations: null };
@@ -185,7 +191,7 @@
       retry = setInterval(() => { if (++n > 40) { clearInterval(retry); retry = null; return; } let l = null; try { l = gameTalents(); } catch { l = null; } if (l) { clearInterval(retry); retry = null; applyNow(false); } }, 3000);
     }
     rep.bar = policy.bar === false ? "off" : barStatus || "starting";
-    rep.book = bookStatus; rep.repaired = repaired; rep.slotData = hasSlotData();
+    rep.setKeys = holdSetKeys(); rep.book = bookStatus; rep.repaired = repaired; rep.slotData = hasSlotData();
     toServer("pkskills:report", rep);
   }
 

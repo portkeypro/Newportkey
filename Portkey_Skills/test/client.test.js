@@ -29,7 +29,7 @@ function makeClient(opts = {}) {
     setCurrentLoadout: (i) => { opts.current = i; return true; },
     setLoadoutSlot: (slot, name, i) => { slotCalls.push([slot, name, i]); loadouts[i][slot] = name; return true; },
   } : {};
-  const Spells = opts.noSpells ? {} : { ...slotApi, setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
+  const Spells = opts.noSpells ? {} : { ...slotApi, ...(opts.noSetKeys ? {} : { setLoadoutKeysEnabled: (v) => { hold.setKeys = v; } }), setLoadoutWheelEnabled: (v) => { hold.wheel = v; }, setPolicy: (...a) => { if (opts.strict && [...a[0], ...a[2]].some((x) => !/^Spell_(Accio|Stupefy|Expulso)$/.test(x))) throw new Error("unknown lock"); policyCalls.push(a); } };
   const views = [], hud = { spell: true, calls: [] };
   const Web = opts.noWeb ? undefined : {
     createView: (url, o) => { const v = { id: views.length + 1, url, o, on: {}, emits: [], dead: false }; views.push(v); return v.id; },
@@ -385,6 +385,13 @@ test("v1.10.0 Swift ใช้มานา: แจ้งเฉพาะหาย�
   assert.strictEqual(n(), 0); c.handlers.localDodged({ kind: "blink", refused: false }); assert.strictEqual(n(), 1);
   c.handlers["pkskills:swift"](JSON.stringify({ hold: true })); assert.ok(!c.tree.owned.has("Talent_Core_DodgeFast")); c.tick(30000); assert.ok(!c.tree.owned.has("Talent_Core_DodgeFast")); assert.match(c.reports().pop().swift, /paused/);
   c.handlers["pkskills:swift"](JSON.stringify({ hold: false })); assert.ok(c.tree.owned.has("Talent_Core_DodgeFast"));
+});
+
+test("v1.14.0 ปิดปุ่มสลับชุดคาถา ไม่แตะลูกกลิ้ง · เกมไม่มีคำสั่งนี้ = รายงาน ไม่พัง", () => {
+  const c = makeClient({ loadouts: [[null, null, null, null]] }); c.apply({ ...P0, bar: false });
+  assert.strictEqual(c.hold.setKeys, false); assert.strictEqual(c.hold.wheel, undefined); assert.strictEqual(c.reports().pop().setKeys, "ok");
+  const o = makeClient({ noSetKeys: true, loadouts: [[null, null, null, null]] }); o.apply({ ...P0, bar: false });
+  assert.strictEqual(o.reports().pop().setKeys, "not supported"); assert.strictEqual(o.policyCalls.length, 1);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
