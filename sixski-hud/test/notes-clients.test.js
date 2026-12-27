@@ -19,7 +19,7 @@ function load(dir, central) {
   const run = (c) => (Events.t ? new Function("note", "notify", "Game", c)(Events.t.note, Events.t.notify, Game) : vm.runInContext(c, ctx));
   return { run, notes, game, h };
 }
-const DIRS = ["Portkey_Bag", "Portkey_Book", "Portkey_BroomRace", "Portkey_Clothes", "Portkey_Emote", "Portkey_Farm", "Portkey_FishLab", "Portkey_Letter", "Portkey_Mic", "Portkey_Mounts", "Portkey_NPC", "Portkey_Props", "Portkey_School", "Portkey_Shop", "Portkey_Skills", "Portkey_creator", "Portkey_studenid", "sixski-dungeon", "sixski-pets", "Portkey_Fishing", "Portkey_Treasure", "Portkey_Potion", "Portkey_Dormitory", "sixski-admin"];
+const DIRS = ["sixski-warp", "Portkey_Bag", "Portkey_Book", "Portkey_BroomRace", "Portkey_Clothes", "Portkey_Emote", "Portkey_Farm", "Portkey_FishLab", "Portkey_Letter", "Portkey_Mic", "Portkey_Mounts", "Portkey_NPC", "Portkey_Props", "Portkey_School", "Portkey_Shop", "Portkey_Skills", "Portkey_creator", "Portkey_studenid", "sixski-dungeon", "sixski-pets", "Portkey_Fishing", "Portkey_Treasure", "Portkey_Potion", "Portkey_Dormitory", "sixski-admin"];
 for (const d of DIRS) {
   try {
     const src = fs.readFileSync(path.join(REPO, d, "client", "main.js"), "utf8");

@@ -12,7 +12,7 @@
     Portkey_Bag: "กระเป๋า", Portkey_Book: "สมุดเวทมนตร์", Portkey_BroomRace: "แข่งไม้กวาด", Portkey_Chat: "แชท", Portkey_Clothes: "ร้านชุด", Portkey_Dormitory: "คัดสรรบ้าน",
     Portkey_Emote: "ท่าทาง", Portkey_Farm: "ฟาร์ม", Portkey_FishLab: "ตกปลา", Portkey_Fishing: "ตกปลา", Portkey_Letter: "จดหมาย", Portkey_Mic: "ไมค์", Portkey_Mounts: "พาหนะ",
     Portkey_NPC: "ผู้คน", Portkey_Potion: "ปรุงยา", Portkey_Props: "ที่นั่งและพร็อพ", Portkey_School: "โรงเรียน", Portkey_Shop: "ร้านค้า", Portkey_Skills: "สกิล", Portkey_Treasure: "ล่าสมบัติ",
-    Portkey_creator: "สร้างตัวละคร", Portkey_studenid: "บัตรนักเรียน", "rp-needs": "อาหารและน้ำ", "sixski-admin": "ทีมงาน", "sixski-dungeon": "ดันเจียน", "sixski-hud": "การแสดงผล", "sixski-pets": "สัตว์เลี้ยง",
+    Portkey_creator: "สร้างตัวละคร", Portkey_studenid: "บัตรนักเรียน", "rp-needs": "อาหารและน้ำ", "sixski-admin": "ทีมงาน", "sixski-dungeon": "ดันเจียน", "sixski-hud": "การแสดงผล", "sixski-pets": "สัตว์เลี้ยง", "sixski-warp": "ผงฟลู",
   };
   const COLS = [["good", "bad", "warn", "gold"], ["brown", "red", "blue", "green"], [""]];
   const L = (id, sys, name, col, text, o) => ({ id, sys, name, st: 0, col, ic: sys, text, sec: 5, bl: false, ...o });
@@ -63,6 +63,10 @@
     L("sort", "คัดสรรบ้าน", "ถึงคิวคัดสรร", "good", "ถึงคิวคัดสรรแล้ว กำลังพาไปที่เก้าอี้หมวกคัดสรร ขอให้โชคดี", { ev: 1 }),
     L("dark", "การแสดงผล", "สลับโหมดมืด", "gold", "{ข้อความ}", { res: "sixski-hud", re: "โหมด(?:มืด|สว่าง)" }),
     // กลุ่ม "ทำไม่ได้": กระดาษน้ำตาลล่างจอ
+    // ผงฟลู
+    T("floofound", "ผงฟลู", "ค้นพบเตาใหม่", "ผงฟลู", "ค้นพบ {ที่}", "เดินทางมาที่นี่ด้วยผงฟลูได้แล้ว", { res: "sixski-warp", re: "^ค้นพบ\\s+(?<ที่>.+?)\\s*·\\s*เดินทางมา" }),
+    L("floogo", "ผงฟลู", "เดินทางถึงแล้ว", "good", "ถึง{ที่}แล้ว", { res: "sixski-warp", re: "^ถึง(?<ที่>.+)แล้ว$" }),
+    P("floono", "ผงฟลู", "เดินทางไม่ได้", "red", "{ข้อความ}", { res: "sixski-warp", re: ".", bad: 1 }),
     P("clothfar", "ร้านชุด", "ไม่ได้อยู่ที่ร้าน", "brown", "ต้องอยู่ที่{ที่}ถึงจะทำได้", { res: "Portkey_Clothes", re: "^ต้องอยู่ที่(?<ที่>.+)ถึงจะทำได้" }),
     P("clothno", "ร้านชุด", "ทำไม่ได้", "brown", "{ข้อความ}", { res: "Portkey_Clothes", re: ".", bad: 1 }),
     P("emoteno", "ท่าทาง", "ทำท่าไม่ได้", "brown", "{ข้อความ}", { res: "Portkey_Emote", re: "ไม่ได้" }),
