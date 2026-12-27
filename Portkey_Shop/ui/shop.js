@@ -117,7 +117,7 @@ PK.on("pk:data", (d) => {
   const other = !!(data && d && data.id !== d.id);
   if (sent || other) { qty = 1; sent = false; }
   if (other) tab = "buy";
-  data = d; render();
+  data = d; render(); showWin();
 });
 PK.on("pk:msg", (d) => { if (!d) return; if (d.ok === false) sent = false; PK.toast(d.msg, d.ok !== false); });
 PK.on("pk:alert", (d) => {
@@ -126,4 +126,7 @@ PK.on("pk:alert", (d) => {
   $("dlg-box").innerHTML = `<b>${PK.esc(d.title)}</b><div>${PK.esc(d.text)}</div><div class="row" style="justify-content:flex-end"><button class="btn">ตกลง</button></div>`;
   $("dlg").classList.add("show");
 });
+// v1.10.1 หน้าต่างโผล่หลังวาดสินค้าเสร็จ · ข้อมูลไม่มาใน 3 วิ = โชว์ไว้ก่อน จะได้กดปิดได้
+function showWin() { document.querySelector(".shopwin").classList.add("ready"); }
+setTimeout(showWin, 3000);
 PK.ready();

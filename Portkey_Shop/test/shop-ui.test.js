@@ -82,6 +82,17 @@ const path = require("path");
     ok(`v1.8.0 fits ${w}x${h}`, await page.evaluate(() => [".shopwin", "[data-go]"].every((q) => { const r = document.querySelector(q).getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && document.documentElement.scrollWidth <= innerWidth));
     if (process.argv[2]) await page.screenshot({ path: process.argv[2].replace(/\.png$/, `-${w}.png`) });
   }
+  // v1.10.1 เปิดร้านใหม่: ยังไม่มีสินค้า = ยังไม่โผล่ · สินค้ามากี่ชิ้นก็อยู่กลางจอทุกจังหวะ
+  await page.setViewportSize({ width: 1920, height: 1080 }); await page.reload();
+  const win = () => page.$eval(".shopwin", (e) => { const r = e.getBoundingClientRect(); return { vis: getComputedStyle(e).visibility, off: Math.abs((r.top + r.bottom) / 2 - innerHeight / 2) + Math.abs((r.left + r.right) / 2 - innerWidth / 2), h: r.height }; });
+  ok("v1.10.1 hidden until the goods arrive", (await win()).vis === "hidden");
+  const goods = (n) => Array.from({ length: n }, (_, i) => ({ itemId: `i${i}`, label: `ของ ${i}`, icon: "📦", price: 10, owned: 0, maxStack: 9, desc: "" }));
+  const at = []; await data({ ...base, stock: goods(12), buy: [] });
+  for (let i = 0; i < 8; i++) { at.push(await win()); await page.waitForTimeout(50); }
+  ok("v1.10.1 centred from the first frame", at.every((x) => x.vis === "visible" && x.off <= 12) && at[7].off < 1);
+  await data({ ...base, stock: goods(3), buy: [] }); const small = await win(); await data({ ...base, stock: goods(40), buy: [] }); const big = await win();
+  ok("v1.10.1 stays centred when the height changes", small.off < 1 && big.off < 1 && big.h > small.h && big.h <= 1080 * 0.86 + 1);
+  if (process.argv[2]) { await data({ ...base, stock: goods(12), buy: [] }); await page.screenshot({ path: process.argv[2] }); }
   ok("no page errors", errs.length === 0);
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
 })();
