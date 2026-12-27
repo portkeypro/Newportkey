@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.5.1";
+const VERSION = "1.5.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -121,7 +121,9 @@ if (!Array.isArray(emotes.list)) emotes.list = [];
 })();
 const favs = store("favs", {});                            // { accountId: [id, ...] }
 const settings = store("settings", {});
-const SETTINGS_DEFAULT = { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 2 };
+const SETTINGS_DEFAULT = { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 5 };
+// v1.5.2 ค่าเริ่มระยะ G เปลี่ยนจาก 2 เป็น 5 เมตร: เซิร์ฟที่บันทึกค่าเก่า 2 ไว้ เปลี่ยนให้ครั้งเดียว (ตั้งเองทีหลังได้ตามเดิม)
+if (!settings.placeMaxV2) { if (Number(settings.placeMaxM) === 2) settings.placeMaxM = 5; settings.placeMaxV2 = true; }
 for (const [k, v] of Object.entries(SETTINGS_DEFAULT)) if (settings[k] === undefined) settings[k] = JSON.parse(JSON.stringify(v));
 for (const [k, v] of Object.entries(SETTINGS_DEFAULT.keys)) if (!settings.keys[k]) settings.keys[k] = v;
 save("settings");
@@ -139,7 +141,7 @@ function onlinePlayers() { try { return admin() ? admin().online().map((x) => x.
 // ---------------------------------------------------------------------
 // ผู้เล่น
 // ---------------------------------------------------------------------
-function meView() { return { version: VERSION, keys: { ...settings.keys }, placeMaxCm: Math.round(Number(settings.placeMaxM || 2) * 100) }; }
+function meView() { return { version: VERSION, keys: { ...settings.keys }, placeMaxCm: Math.round(Number(settings.placeMaxM || 5) * 100) }; }
 function menuView(player) {
   const mine = (favs[accKey(player)] || []).filter((id) => emotes.list.some((x) => x.id === id));
   return {
@@ -314,7 +316,7 @@ const extActions = {
     }
     if (new Set(Object.values(keys)).size < 3) return err("ปุ่มเปิดเมนู / หยุดท่า / ปรับตำแหน่ง ต้องไม่ซ้ำกัน");
     settings.keys = keys;
-    settings.placeMaxM = Math.max(0.5, Math.min(5, Number(p.placeMaxM) || 2));
+    settings.placeMaxM = Math.max(0.5, Math.min(5, Number(p.placeMaxM) || 5));
     save("settings");
     log("settings", actor, null, { emote: { keys, placeMaxM: settings.placeMaxM } });
     for (const pl of onlinePlayers()) send(pl, "pkemote:me", meView());

@@ -12,7 +12,7 @@ const KNIFE = "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_Knife_Cpro
 const SAUSAGE = "/Game/Gameplay/Stations/ChildProps/Dishes/SM_HW_Dishes_ForkFood_Sausage_CProp.SM_HW_Dishes_ForkFood_Sausage_CProp";
 
 // สร้างเซิร์ฟจำลอง: <tmp>/resources/Portkey_Emote (คัดลอกโค้ด) + <tmp>/data/Portkey_Emote (ข้อมูล)
-function makeServerDir(existingEmotes) {
+function makeServerDir(existingEmotes, dataFiles) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "pkemote-"));
   const res = path.join(root, "resources", "Portkey_Emote");
   fs.mkdirSync(res, { recursive: true });
@@ -21,11 +21,15 @@ function makeServerDir(existingEmotes) {
     fs.mkdirSync(path.join(root, "data", "Portkey_Emote"), { recursive: true });
     fs.writeFileSync(path.join(root, "data", "Portkey_Emote", "emotes.json"), JSON.stringify(existingEmotes));
   }
+  for (const [name, v] of Object.entries(dataFiles || {})) {
+    fs.mkdirSync(path.join(root, "data", "Portkey_Emote"), { recursive: true });
+    fs.writeFileSync(path.join(root, "data", "Portkey_Emote", name), JSON.stringify(v));
+  }
   return { root, res };
 }
 
-function loadServer(existingEmotes, extra) {
-  const dir = makeServerDir(existingEmotes);
+function loadServer(existingEmotes, extra, dataFiles) {
+  const dir = makeServerDir(existingEmotes, dataFiles);
   const handlers = { on: {}, onClient: {} };
   const logs = [];
   const chats = [];
@@ -893,4 +897,80 @@ test("v1.5.1 /emote: เครื่องตอบในแชทว่าป�
   assert.ok(p.sent.some((m) => m.event === "pkemote:status"));
   for (const fn of sv.handlers.on["playerDied"] || []) fn(p);
   assert.ok(p.sent.some((m) => m.event === "pkemote:died"));
+});
+
+// v1.5.2 เลิกท่าหลังกด G = เด้งออก ไม่ค้างในเฟอร์นิเจอร์
+function popClient(opts = {}) {
+  const calls = [];
+  let pos = { x: 1000, y: 2000, z: 190 }, pin = null;
+  const lp = {
+    playClip(c) { calls.push(["play", c]); return true; }, stopEmote() { calls.push(["stopEmote"]); },
+    stopPlayerInput() {}, restorePlayerInput() {},
+    getPosition: () => ({ ...pos }), getRotation: () => ({ yaw: opts.yaw || 0 }),
+    anchor(a) { pin = a; if ("x" in a) pos = { x: a.x, y: a.y, z: a.z + 95 }; return true; }, getAnchor: () => pin,
+    releaseAnchor() { calls.push(["release"]); pin = null; },
+    clearVelocity() { calls.push(["clearVel"]); },
+    setPosition(x, y, z) { calls.push(["setPos", Math.round(x), Math.round(y), Math.round(z)]); pos = { x, y, z }; },
+  };
+  const keys = {};
+  const c = loadClient({ LocalPlayer: lp, Key: { bind: (k, h) => { keys[k] = h; }, unbind() {}, isDown: () => false },
+    World: { lineTrace: (a) => ({ location: { x: a.x, y: a.y, z: 100 } }) } });
+  c.fire("pkemote:me", JSON.stringify({ keys: { menu: "f3", stop: "x", place: "g" }, placeMaxCm: opts.maxCm || 500 }));
+  c.fire("pkemote:ui", JSON.stringify({ cats: [], favs: [], list: [{ id: "sit1", name: "นั่ง", cat: "sit", path: "/Game/S.S" }] }));
+  c.web["pk:ready"]();
+  c.web["pk:play"](JSON.stringify({ id: "sit1" }));
+  c.web["pk:close"]();
+  return { c, calls, keys, move: (p) => { pos = { ...pos, ...p }; }, setPin: (v) => { pin = v; } };
+}
+
+test("v1.5.2 กด G ปรับตำแหน่ง แล้วกด X = ปล่อยตัวแล้วเด้งกลับจุดที่ยืนก่อนกด G", () => {
+  const t = popClient();
+  t.keys.g();                        // เริ่มปรับ: ตรึงตัวที่พื้น (จำจุดยืน 1000,2000,190)
+  t.keys.g();                        // ยืนยัน (ตัวค้างอยู่ในโซฟา)
+  t.move({ x: 1150, y: 2050, z: 150 });
+  t.keys.x();
+  const i = t.calls.findIndex((x) => x[0] === "release");
+  assert.ok(i >= 0);
+  assert.deepEqual(t.calls.slice(i + 1).find((x) => x[0] === "setPos"), ["setPos", 1000, 2000, 190]);
+  assert.ok(t.calls.slice(i + 1).some((x) => x[0] === "clearVel"));
+});
+
+test("v1.5.2 จุดเดิมไกลเกินระยะ G + 1 ม. = เด้งไปข้างหน้า 1 เมตรตามทิศที่หัน แล้ววางบนพื้น", () => {
+  const t = popClient({ yaw: 90, maxCm: 200 });
+  t.keys.g(); t.keys.g();
+  t.move({ x: 1000, y: 2400, z: 150 });   // ห่างจุดเดิม 4 ม. (เกิน 2 + 1 ม.)
+  t.keys.x();
+  assert.deepEqual(t.calls.filter((x) => x[0] === "setPos").pop(), ["setPos", 1000, 2500, 195]);
+});
+
+test("v1.5.2 ไม่เด้ง: เล่นท่าธรรมดา (ไม่ได้กด G) · ตาย · นั่งด้วย E ของระบบอื่น · ตำแหน่งหลุดเอง", () => {
+  const a = popClient();
+  a.keys.x();
+  assert.equal(a.calls.filter((x) => x[0] === "setPos").length, 0, "ไม่ได้กด G ไม่เด้ง");
+
+  const b = popClient();
+  b.keys.g(); b.keys.g();
+  b.c.fire("pkemote:died", "{}");
+  assert.equal(b.calls.filter((x) => x[0] === "setPos").length, 0, "ตายไม่เด้ง");
+  assert.ok(b.calls.some((x) => x[0] === "release"));
+
+  const d = popClient();
+  d.keys.g(); d.keys.g();
+  d.c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" }));
+  d.keys.x();
+  assert.equal(d.calls.filter((x) => x[0] === "setPos").length, 0, "ระบบนั่งพาตัวไปเอง ไม่เด้ง");
+
+  const e = popClient();
+  e.keys.g(); e.keys.g();
+  e.setPin(null);
+  e.c.fire("anchorReleased");
+  assert.equal(e.calls.filter((x) => x[0] === "setPos").length, 0);
+});
+
+test("v1.5.2 ระยะ G ค่าเริ่ม 5 เมตร · เซิร์ฟที่บันทึก 2 ไว้เปลี่ยนเป็น 5 ครั้งเดียว · ค่าอื่นคงเดิม", () => {
+  const meOf = (sv) => { const p = fakePlayer(1); sv.handlers.onClient["pkemote:hello"](p); return p.sent.find((m) => m.event === "pkemote:me").data; };
+  assert.equal(meOf(loadServer(null)).placeMaxCm, 500);
+  assert.equal(meOf(loadServer(null, null, { "settings.json": { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 2 } })).placeMaxCm, 500);
+  assert.equal(meOf(loadServer(null, null, { "settings.json": { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 3 } })).placeMaxCm, 300);
+  assert.equal(meOf(loadServer(null, null, { "settings.json": { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 2, placeMaxV2: true } })).placeMaxCm, 200, "ตั้ง 2 เองหลังอัปแล้ว = ใช้ 2");
 });
