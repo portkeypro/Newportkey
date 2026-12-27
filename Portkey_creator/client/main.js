@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.7.0
+// - v1.7.0 เลือกสีเอง (สีผม สีคิ้ว สีหนวด) · แถบ VI แต่งหน้า (แต่งหน้าทั้งหน้า + บลัช ลิปสติก อายแชโดว์ อายไลเนอร์จากมอด แบบทดลอง)
 // - v1.3.0 ตัวละครใหม่: จดหมายตอบรับเข้าโรงเรียน (ui/letter.html) ขึ้นก่อน · กด ✕ หรือ Esc แล้วค่อยเปิดหน้าสร้างตัวละคร
 // - เซิร์ฟสั่งเปิด (pkcreator:open): ยืนที่จุดสร้างตัวละคร · กล้องหน้าตัวละคร · เปิดหน้าแต่งตัว I–VI
 // - ตัวเลือกทุกหมวดดึงจากเกม (Creator.getSchema) · รูปการ์ด/ช่องสีผมเป็นไฟล์ใน ui/img (ไม่ถ่ายจากในเกม) · หมวดตัวเลขเป็นแถบจุด
@@ -39,7 +40,8 @@ const TABS = [
   { id: "hair", roman: "III", th: "ทรงผม" },
   { id: "skin", roman: "IV", th: "ผิวหน้า" },
   { id: "eyes", roman: "V", th: "ตาและคิ้ว" },
-  { id: "final", roman: "VI", th: "ขั้นสุดท้าย" },
+  { id: "makeup", roman: "VI", th: "แต่งหน้า" },
+  { id: "final", roman: "VII", th: "ขั้นสุดท้าย" },
 ];
 // [ทดสอบชื่อหมวด, แถบ, กลุ่ม (ปิดได้ในเมนูแอดมิน), ชื่อไทย]
 const KNOWN = {
@@ -49,8 +51,10 @@ const KNOWN = {
   facialHair: ["hair", "beard", "หนวดเครา"], facialHairColor: ["hair", "beard", "สีหนวด"],
   marking1: ["face", "cheek", "สีแก้ม"], marking0: ["skin", "freckles", "กระ / ไฝ"], marking2: ["skin", "scars", "แผลเป็น / ลวดลาย"],
   browShape: ["eyes", "eyes", "ทรงคิ้ว"], browColour: ["eyes", "eyes", "สีคิ้ว"],
+  marking3: ["makeup", "makeup", "แต่งหน้าทั้งหน้า"],
 };
 const RULES = [
+  [/makeup|blush|lipstick|^lips?$|lipcolou?r|eyeliner|eyeshadow/i, "makeup", "makeup", "แต่งหน้า"],
   [/preset|template|archetype/i, "preset", "preset", "แบบสำเร็จรูป"],
   [/glass|spectacle/i, "face", "glasses", "แว่นตา"],
   [/facialhair|beard|stubble|moustache|mustache/i, "hair", "beard", "หนวดเครา"],
@@ -64,8 +68,44 @@ const RULES = [
   [/voice|pitch/i, "final", "voice", "เสียง"],
   [/face|head|skin|jaw|nose|mouth|lip|chin|cheek|ear|body|gender|sex|tone/i, "face", "face", "ใบหน้า"],
 ];
-// v1.3.3 หมวดที่ไม่ให้เลือกในหน้าสร้างตัวละคร (ปาน / ลวดลาย จากมอดแต่งหน้า) · ค่าเดิมที่ติดหน้าอยู่ไม่ถูกล้าง
-const REMOVED = new Set(["marking3"]);
+// หมวดที่ไม่ให้เลือกในหน้าสร้างตัวละคร (v1.7.0 แต่งหน้าทั้งหน้า marking3 กลับมาอยู่แถบ VI แล้ว)
+const REMOVED = new Set([]);
+// ---------------------------------------------------------------------
+// v1.7.0 เลือกสีเอง "#rrggbb": สีผม / สีคิ้ว (และ "hair" = ตามสีผม) เมื่อเกมบอกว่ารับ · สีหนวดรับเมื่อมี facialHair
+// ---------------------------------------------------------------------
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+function hexKeys() {
+  const c = caps() || {};
+  return { hairColour: c.hairColourHex === true, browColour: c.browColourHex === true, facialHairColor: c.facialHair === true, eyeColour: c.eyeColourHex === true };
+}
+// ---------------------------------------------------------------------
+// v1.7.0 เมคอัพจากมอด Makeup Options (CurseForge 1198015) · เกมยังไม่ส่งหมวดเหล่านี้มาใน schema
+// = ลองส่งให้เกมตรงๆ ด้วยชื่อหมวด / ชื่อแบบที่น่าจะใช่ · รับ = จำไว้ · ไม่รับเลย = ซ่อนหมวดนั้น (/makeuptest บอกผล)
+// ---------------------------------------------------------------------
+const MK_NAMES = {
+  blush: [].concat(...["Bronze", "CoralBlush", "NeutralBlush", "OrchidBlush", "PinkBlush", "RoseyBlush"].map((c) => [].concat(...["A", "B", "C"].map((v) => [25, 50, 99].map((a) => `${c}${v}_${a}`))))),
+  lip: ["NudeA1", "NudeA2", "NudeB1", "NudeB2", "NudeC1", "NudeC2", "RaspberryA1", "RaspberryA2", "RaspberryB1", "RaspberryB2", "RaspberryC1", "RaspberryC2", "RedA", "RedB", "RedC", "RosePinkA1", "RosePinkA2", "RosePinkB1", "RosePinkB2", "RosePinkC1", "RosePinkC2", "TaupeA1", "TaupeA2", "TaupeB1", "TaupeB2", "TaupeC1", "TaupeC2", "VampA", "VampB", "VampC"],
+  shadow: ["BlueA", "BlueB", "BronzeA", "BronzeB", "BrownCoolA", "BrownCoolB", "BurgundyA", "BurgundyB", "EnvyA", "EnvyB", "MulberryA", "MulberryB", "OceanA", "OceanB", "PinkA", "PinkB", "SmokeyBlack", "Taupe", "_BrownWarmA", "_BrownWarmB"],
+  liner: ["Beige", "Bubblegum", "Burgundy", "DarkBrown", "ElectricBlue", "Plum", "RoyalBlue", "RoyalRed", "TrueBlack"],
+};
+const MK_TH = { blush: "บลัช", lip: "ลิปสติก", shadow: "อายแชโดว์", liner: "อายไลเนอร์" };
+const MK_CATS = { blush: ["MAKEUP_BLUSH", "makeupBlush", "blush"], lip: ["MAKEUP_LIP", "makeupLip", "lip", "lips", "lipstick"], shadow: ["MAKEUP_EYESHADOW", "makeupEyeshadow", "eyeshadow", "eyeShadow"], liner: ["MAKEUP_EYELINER", "makeupEyeliner", "eyeliner", "eyeLiner"] };
+const mkIds = (name) => [`DA_z${name}`, `z${name}`, name];
+const mk = { key: {}, off: {}, sel: {} };   // หมวดของเกมที่รับ / หมวดที่ลองแล้วไม่รับ / แบบที่เลือกในรอบนี้
+function schemaHasMakeup(schema, g) { return Object.keys((schema && schema.categories) || {}).some((k) => MK_CATS[g].some((c) => c.toLowerCase() === k.toLowerCase()) || (g === "lip" ? /lip/i : g === "blush" ? /blush/i : g === "shadow" ? /shadow/i : /liner/i).test(k)); }
+// ส่งเมคอัพให้เกม: คืน true = รับ
+function applyMakeup(g, i) {
+  const name = MK_NAMES[g] && MK_NAMES[g][i];
+  if (!name) return false;
+  const keys = mk.key[g] ? [mk.key[g]] : MK_CATS[g];
+  for (const key of keys) for (const id of mkIds(name)) {
+    let n = 0;
+    try { n = Creator.applyPatch({ [key]: id }); } catch { n = 0; }
+    if (n >= 1) { mk.key[g] = key; mk.sel[g] = i; return true; }
+  }
+  if (!mk.key[g]) mk.off[g] = true;
+  return false;
+}
 const COLOR_RE = /colou?r|tint|tone|^skin$/i;
 // ตำแหน่งแรก = ไม่มี / สีเดิมของเกม (ค่าว่าง)
 const EMPTY_FIRST = new Set(["glasses", "facialHair", "facialHairColor"]);
@@ -81,7 +121,7 @@ function sectionOrder(key) { return COLOR_RE.test(key) ? 1 : 0; }
 // v1.3.2 สีผิว: แบบ 1–24 ของเกม / แบบ 25 ขึ้นไป = มอด แยกเป็นหมวด "สีผิวมอด" (ในเกมยังเป็นหมวดเดียวกัน เลือกได้ทีละแบบ)
 const SKIN_BASE = 24;
 // ลำดับหมวดในแถบ (ที่ไม่อยู่ในรายการ เรียงตามกลุ่มเหมือนเดิม ต่อท้าย)
-const PLACE = ["faceShape", "skin", "skin:mod", "marking1", "glasses"];
+const PLACE = ["faceShape", "skin", "skin:mod", "marking1", "glasses", "marking3", "mk:blush", "mk:lip", "mk:shadow", "mk:liner"];
 const placeOf = (s) => { const i = PLACE.indexOf(s.part ? `${s.key}:${s.part}` : s.key); return i < 0 ? PLACE.length : i; };
 
 // ---------------------------------------------------------------------
@@ -103,6 +143,7 @@ function buildData() {
   const sel = state.selections || {};
   const hidden = new Set((sess && sess.cfg.hidden) || []);
   const tabs = TABS.map((t) => ({ ...t, sections: [] }));
+  const hx = hexKeys();
   const byId = Object.fromEntries(tabs.map((t) => [t.id, t]));
   for (const key of Object.keys(schema.categories)) {
     const cat = schema.categories[key];
@@ -113,9 +154,14 @@ function buildData() {
     const cur = (OUTSIDE[key] && state[OUTSIDE[key]] !== undefined ? state[OUTSIDE[key]] : sel[key]) || "";
     const index = opts.indexOf(cur);
     const sec = { key, th: c.th, group: c.group, color: COLOR_RE.test(key), count: opts.length, index, emptyFirst: EMPTY_FIRST.has(key) };
+    if (hx[key]) { sec.hexPick = true; if (typeof cur === "string" && (HEX_RE.test(cur) || cur === "hair")) sec.hex = cur; }
     if (key === "skin" && opts.length > SKIN_BASE) {
       byId[c.tab].sections.push({ ...sec, to: SKIN_BASE - 1 }, { ...sec, th: "สีผิวมอด", part: "mod", from: SKIN_BASE });
     } else byId[c.tab].sections.push(sec);
+  }
+  if (!hidden.has("makeup")) for (const g of Object.keys(MK_NAMES)) {
+    if (mk.off[g] || schemaHasMakeup(schema, g)) continue;
+    byId.makeup.sections.push({ key: `mk:${g}`, th: `${MK_TH[g]} (มอด · ทดลอง)`, group: "makeup", color: true, count: MK_NAMES[g].length, index: mk.sel[g] == null ? -1 : mk.sel[g], emptyFirst: false, trial: true });
   }
   for (const t of tabs) t.sections.sort((a, b) => placeOf(a) - placeOf(b) || a.group.localeCompare(b.group) || sectionOrder(a.key) - sectionOrder(b.key) || a.key.localeCompare(b.key));
   const c = caps() || {};
@@ -124,7 +170,7 @@ function buildData() {
     create: !!sess.cfg.create, pronoun: c.pronoun === true, currentPronoun: c.pronoun === true ? currentPronoun() : "",
     voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
     tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
-    thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "",
+    thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "", profile: sess.cfg.profile || null, nationalities: Array.isArray(sess.cfg.nationalities) ? sess.cfg.nationalities : [],
   };
 }
 // เพศ (witch/wizard) ที่ติดหน้าตาอยู่ตอนนี้
@@ -181,6 +227,7 @@ function open(cfg) {
   Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; push(); applyCamera(); setTimeout(applyCamera, 500); });
   Web.on(id, "ck:cam", (raw) => { if (!sess || sess.view !== id) return; const sh = Number(parse(raw).shift); if (Number.isFinite(sh)) { sess.shift = Math.max(-200, Math.min(200, sh)); applyCamera(); } });
   Web.on(id, "ck:opt", (raw) => { if (sess && sess.view === id) pick(parse(raw)); });
+  Web.on(id, "ck:hex", (raw) => { if (sess && sess.view === id) pickHex(parse(raw)); });
   Web.on(id, "ck:hour", (raw) => { if (!sess || sess.view !== id || !sess.cfg.selfTime) return; const h = Math.trunc(Number(parse(raw).hour)); if (h >= 0 && h <= 23) { sess.hour = h; applyTime(); } });
   Web.on(id, "ck:rotate", (raw) => { if (sess && sess.view === id) turnBy(Number(parse(raw).yaw) || 0); });
   Web.on(id, "ck:typing", (raw) => { if (sess && sess.view === id) { sess.typing = parse(raw).on === true; if (sess.typing) sess.held = {}; } });
@@ -192,6 +239,7 @@ function open(cfg) {
     sess.saving = true;
     const c = caps() || {};
     const out = { thai: String(d.thai || "").slice(0, 40), pronoun: String(d.pronoun || "").slice(0, 10), needPronoun: c.pronoun === true };
+    if (d.birthMonth != null || d.birthDay != null || d.nationality) Object.assign(out, { birthDay: Number(d.birthDay) || 0, birthMonth: Number(d.birthMonth) || 0, nationality: String(d.nationality || "").slice(0, 40) });
     if (sess.cfg.create) Object.assign(out, { first: String(d.first || "").slice(0, 32), last: String(d.last || "").slice(0, 32) });
     Events.emitServer("pkcreator:save", out);
     setTimeout(() => { if (sess) sess.saving = false; }, 3000);
@@ -210,6 +258,7 @@ function close(keep) {
   if (!sess) return;
   const s = sess;
   sess = null;
+  mk.sel = {};
   if (!keep) { try { if (Creator.isActive()) Creator.cancel(); } catch (e) { fail("Creator.cancel failed", e); } }
   try { CreatorPreview.restoreCamera(); } catch (e) { fail("restore camera failed", e); }
   try { World.clearLocalOverride(); } catch (e) { fail("clear local time failed", e); }
@@ -291,6 +340,14 @@ function applyTime() {
 }
 function pick(d) {
   if (!sess || !d) return;
+  const mkKey = /^mk:(blush|lip|shadow|liner)$/.exec(String(d.key || ""));
+  if (mkKey) {
+    if (sess.cfg.hidden && sess.cfg.hidden.includes("makeup")) return;
+    const ok = applyMakeup(mkKey[1], Math.trunc(Number(d.index)));
+    if (!ok) { fail(`game did not take makeup ${mkKey[1]} (Makeup Options mod)`); if (sess.ready) Web.emit(sess.view, "ck:toast", { msg: `เกมยังไม่รับ${MK_TH[mkKey[1]]}จากมอด ซ่อนหมวดนี้ไว้ก่อน`, ok: false }); }
+    setTimeout(push, 150);
+    return;
+  }
   let schema = null;
   try { schema = Creator.getSchema(); } catch (e) { return fail("read schema failed", e); }
   const key = String(d.key || "");
@@ -304,6 +361,36 @@ function pick(d) {
   try { n = Creator.applyPatch({ [key]: opts[i] }); } catch (e) { fail(`applyPatch ${key} failed`, e); n = 0; }
   if (n < 1 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "เลือกแบบนี้ไม่ได้", ok: false });
   setTimeout(push, 150);
+}
+// v1.7.0 สีที่เลือกเอง: { key, value: "#rrggbb" | "hair" (สีคิ้วตามสีผม) }
+function pickHex(d) {
+  if (!sess || !d) return;
+  const key = String(d.key || ""), value = String(d.value || "").toLowerCase();
+  if (!hexKeys()[key]) return;
+  if (sess.cfg.hidden && sess.cfg.hidden.includes(classify(key).group)) return;
+  if (!(HEX_RE.test(value) || (key === "browColour" && value === "hair"))) return;
+  let n = 0;
+  try { n = Creator.applyPatch({ [key]: value }); } catch (e) { fail(`applyPatch ${key} colour failed`, e); n = 0; }
+  if (n < 1 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "ใช้สีนี้ไม่ได้", ok: false });
+  clearTimeout(sess.hexTimer);
+  sess.hexTimer = setTimeout(push, 250);
+}
+// /makeuptest: ลองใส่เมคอัพจากมอดหมวดละ 1 แบบ แล้วบอกเซิร์ฟ (ใส่ได้ = ค้างไว้ให้เห็น)
+const MK_TRY = { blush: 13, lip: 12, shadow: 0, liner: 8 };
+function makeupTest() {
+  const hx = hexKeys();
+  if (!sess) return { open: false, hex: hx };
+  let schema = null;
+  try { schema = Creator.getSchema(); } catch { schema = null; }
+  const res = {};
+  for (const g of Object.keys(MK_NAMES)) {
+    if (schemaHasMakeup(schema, g)) { res[g] = "schema"; continue; }
+    delete mk.off[g];
+    res[g] = applyMakeup(g, MK_TRY[g]) ? `ok:${mk.key[g]}` : "no";
+  }
+  const marking3 = !!(schema && schema.categories && schema.categories.marking3 && (schema.categories.marking3.options || []).length);
+  setTimeout(push, 150);
+  return { open: true, hex: hx, res, marking3 };
 }
 
 // ---------------------------------------------------------------------
@@ -379,6 +466,7 @@ Events.on("pkcreator:diag", () => {
     camCalls: diag.camCalls, camOk: diag.camOk, anchorOk: diag.anchorOk, rotate: diag.rotate, arrived: diag.arrived, spotGap: diag.spotGap, noAnchor: !!(sess && sess.noAnchor), hasAt: !!(sess && sess.at), typing: !!(sess && sess.typing),
   });
 });
+Events.on("pkcreator:mktest", () => { Events.emitServer("pkcreator:mktest", makeupTest()); });
 Events.on("creatorChanged", () => { if (sess) push(); });
 
 // ---------------------------------------------------------------------

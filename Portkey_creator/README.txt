@@ -1,4 +1,4 @@
-Portkey_creator v1.4.0 — หน้าสร้างตัวละครของ Portkey (ArcaneMP / HMP Foundations)
+Portkey_creator v1.7.0 — หน้าสร้างตัวละครของ Portkey (ArcaneMP / HMP Foundations)
 ==============================================================================
 
 ติดตั้ง / อัปเดต
@@ -28,6 +28,7 @@ Portkey_creator v1.4.0 — หน้าสร้างตัวละครข�
 
 คำสั่งแชตในเกม
 - /checkcreator : ดูสถานะของตัวเอง (โหลดตัวละครไหม แต่งแล้วหรือยัง คำอ่านไทย) · แอดมินเห็นการตั้งค่าและจุดด้วย
+- /makeuptest : (v1.7.0) ตอนเปิดหน้าแต่งตัว ลองใส่เมคอัพจากมอด Makeup Options และบอกว่าเลือกสีเอง (สีผม คิ้ว หนวด ตา) ได้ไหม
 - /แต่งตัวใหม่ <ID> : แอดมินเปิดหน้าสร้างตัวละครให้ผู้เล่น ID นั้น (ต้องมีสิทธิ์ "เปิดหน้าสร้างตัวละครให้ผู้เล่น")
 
 ไฟล์ข้อมูล (data\Portkey_creator — ห้ามลบ): settings.json · characters.json
@@ -35,6 +36,7 @@ Portkey_creator v1.4.0 — หน้าสร้างตัวละครข�
 สำหรับ resource อื่น
   const pc = Exports.get("Portkey_creator", "api");
   pc.thaiName(player หรือ characterId)  // คำอ่านภาษาไทยของชื่อ ("" = ไม่มี)
+  pc.profileOf(player หรือ characterId) // v1.6.0 { birthDay, birthMonth, nationality } หรือ null · เปลี่ยนแล้วมี Events "pkcreator:profile" { characterId }
   pc.open(player) · pc.isOpen(player)
 
 เทส (บนเครื่องที่มี Node 18+): node test/server.test.js && node test/client.test.js

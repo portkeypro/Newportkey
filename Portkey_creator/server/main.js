@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.5.0";
+const VERSION = "1.7.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -55,7 +55,7 @@ function writeJson(file, value) {
 // ตั้งค่า
 // ---------------------------------------------------------------------
 // หมวดที่แอดมินเปิด/ปิดได้ (ต้องตรงกับ GROUPS ใน client/main.js)
-const GROUP_IDS = ["preset", "face", "cheek", "glasses", "hairStyle", "beard", "freckles", "moles", "scars", "mark", "eyes", "voice", "other"];
+const GROUP_IDS = ["preset", "face", "cheek", "glasses", "hairStyle", "beard", "freckles", "moles", "scars", "mark", "eyes", "makeup", "voice", "other"];
 const CAMERAS = { near: { dist: 120, height: 65, pitch: -4, fov: 30 }, mid: { dist: 200, height: 45, pitch: -3, fov: 34 }, far: { dist: 320, height: 20, pitch: 0, fov: 38 } };
 const DEFAULTS = {
   enabled: true,          // เปิดหน้าของเราให้ตัวละครใหม่อัตโนมัติ
@@ -376,6 +376,7 @@ function openFor(player, by, opts) {
     spot: warp ? settings.spot : null, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
     hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired,
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
+    profile: (cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
     letter: settings.letter && (create || !!(opts && opts.fresh)),   // v1.3.0 จดหมายตอบรับ: เฉพาะตัวละครใหม่ (แอดมินสั่งแต่งตัวใหม่ = ไม่ขึ้น)
   });
   console.log(`[${RES}] opened creator for player ${player.id} (${nameOf(player)}) ${create ? "to create a new character" : `character ${cid}`}${by ? ` by ${nameOf(by)}` : ""}`);
@@ -444,6 +445,30 @@ function onSettle(player, raw) {
   if (ref && Math.hypot(ref.x - x, ref.y - y, ref.z - z) > FELL_MAX_XY) { console.error(`[${RES}] settle for player ${player.id} refused: point too far from where the creator opened`); return; }
   moveTo(player, { x, y, z: z - FEET, yaw: Number(d.yaw) || 0 });
 }
+// v1.6.0 วันเกิด (วัน + เดือน ไม่มีปี) และสัญชาติ (ภาษาอังกฤษ ขึ้นบนบัตรนักเรียน)
+const NATIONALITIES = ["Afghan","Albanian","Algerian","American","Argentine","Armenian","Australian","Austrian","Azerbaijani","Bangladeshi","Belarusian","Belgian","Bhutanese","Bolivian","Bosnian","Brazilian","British","Bruneian","Bulgarian","Burmese","Cambodian","Cameroonian","Canadian","Chilean","Chinese","Colombian","Croatian","Cuban","Cypriot","Czech","Danish","Dutch","Ecuadorian","Egyptian","English","Estonian","Ethiopian","Filipino","Finnish","French","Georgian","German","Ghanaian","Greek","Hungarian","Icelandic","Indian","Indonesian","Iranian","Iraqi","Irish","Israeli","Italian","Jamaican","Japanese","Jordanian","Kazakh","Kenyan","Korean","Kuwaiti","Lao","Latvian","Lebanese","Lithuanian","Luxembourgish","Malaysian","Maltese","Mexican","Mongolian","Moroccan","Nepalese","New Zealander","Nigerian","Norwegian","Pakistani","Peruvian","Polish","Portuguese","Qatari","Romanian","Russian","Saudi","Scottish","Serbian","Singaporean","Slovak","Slovenian","South African","Spanish","Sri Lankan","Swedish","Swiss","Taiwanese","Thai","Tunisian","Turkish","Ukrainian","Uruguayan","Uzbek","Venezuelan","Vietnamese","Welsh"];
+const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+const MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** { birthDay, birthMonth, nationality } ที่ถูกต้อง หรือ null */
+function cleanProfile(d) {
+  if (!d || typeof d !== "object") return null;
+  const month = Math.trunc(Number(d.birthMonth)), day = Math.trunc(Number(d.birthDay));
+  const nationality = String(d.nationality || "");
+  if (!(month >= 1 && month <= 12) || !(day >= 1 && day <= MONTH_DAYS[month - 1])) return null;
+  if (!NATIONALITIES.includes(nationality)) return null;
+  return { birthDay: day, birthMonth: month, nationality };
+}
+const birthText = (pr) => (pr ? `${pr.birthDay} ${MONTHS[pr.birthMonth - 1]}` : "-");
+function saveProfile(cid, profile) {
+  if (!cid || !profile) return;
+  chars[cid] = { ...(chars[cid] || {}), profile };
+  saveChars();
+  const c = core();
+  if (c && c.metadata && typeof c.metadata.setCharacter === "function") {
+    Promise.resolve().then(() => c.metadata.setCharacter(Number(cid), "profile", profile)).catch((e) => fail(`save birthday / nationality of character ${cid} failed`, e));
+  }
+  try { Promise.resolve(Events.emit("pkcreator:profile", { characterId: Number(cid) })).catch((e) => fail("a listener of pkcreator:profile failed", e)); } catch (e) { fail("emit pkcreator:profile failed", e); }
+}
 function cleanThai(t) { return String(t == null ? "" : t).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40); }
 
 // ---------------------------------------------------------------------
@@ -501,11 +526,18 @@ function onSave(player, raw) {
   const thai = cleanThai(d.thai);
   if (settings.thai && settings.thaiRequired && !thai) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false);
   if (d.needPronoun && !pronounOf(d.pronoun)) return toast(player, "เลือกเพศตัวละครก่อนนะ", false);
+  const hasProfile = d.birthDay != null || d.birthMonth != null || !!d.nationality;
+  const profile = cleanProfile(d);
+  if ((sess.create || hasProfile) && !profile) {
+    const m = Math.trunc(Number(d.birthMonth)), day = Math.trunc(Number(d.birthDay));
+    const dateOk = m >= 1 && m <= 12 && day >= 1 && day <= MONTH_DAYS[m - 1];
+    return toast(player, dateOk ? "เลือกสัญชาติก่อนนะ" : "เลือกวันเกิดก่อนนะ", false);
+  }
   if (sess.create) {
     const first = cleanPart(d.first), last = cleanPart(d.last);
     if (!first || !last) return toast(player, "ใส่ชื่อและนามสกุลภาษาอังกฤษก่อนนะ", false);
     if (pendingCreate.has(player.id)) return;
-    pendingCreate.set(player.id, { name: `${first} ${last}`.slice(0, 80), pronoun: pronounOf(d.pronoun), thai: settings.thai ? thai : "", revision: Math.max(0, Math.trunc(Number(player.appearanceRevision)) || 0), until: Date.now() + LOOK_WAIT_MS });
+    pendingCreate.set(player.id, { name: `${first} ${last}`.slice(0, 80), pronoun: pronounOf(d.pronoun), thai: settings.thai ? thai : "", profile, revision: Math.max(0, Math.trunc(Number(player.appearanceRevision)) || 0), until: Date.now() + LOOK_WAIT_MS });
     send(player, "pkcreator:commit", { first, last });
     return;
   }
@@ -517,6 +549,7 @@ function onSave(player, raw) {
       Promise.resolve().then(() => c.metadata.setCharacter(Number(sess.cid), "nameTh", thai)).catch((e) => fail(`save Thai name of character ${sess.cid} failed`, e));
     }
   }
+  if (profile) saveProfile(sess.cid, profile);
   pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid, pronoun: pronounOf(d.pronoun) });
   send(player, "pkcreator:commit", {});
 }
@@ -528,6 +561,7 @@ async function createCharacter(player, pc, look) {
   await c.metadata.setCharacter(character.id, "look", withPronoun(look, pc.pronoun));
   if (pc.thai) { try { await c.metadata.setCharacter(character.id, "nameTh", pc.thai); } catch (e) { fail(`save Thai name of character ${cid} failed`, e); } }
   chars[cid] = { t: Date.now(), thai: pc.thai || "" }; saveChars();
+  if (pc.profile) saveProfile(cid, pc.profile);
   finish(player, true);
   if (!player.connected) return character;
   const session = c.sessions && c.sessions.get(player);
@@ -749,6 +783,12 @@ const api = {
     const cid = x && typeof x === "object" ? learnChar(x) : String(x);
     return (cid && chars[cid] && chars[cid].thai) || "";
   },
+  /** v1.6.0 วันเกิด / สัญชาติ (characterId หรือ player): { birthDay 1-31, birthMonth 1-12, nationality } หรือ null · เปลี่ยนแล้วมี Events "pkcreator:profile" { characterId } */
+  profileOf(x) {
+    const cid = x && typeof x === "object" ? learnChar(x) : String(x);
+    const pr = cid && chars[cid] && chars[cid].profile;
+    return pr ? { ...pr } : null;
+  },
   /** เปิดหน้าสร้างตัวละครให้ผู้เล่น: คืนข้อความ หรือ { error } */
   open: (player) => openFor(player, null),
   isOpen: (player) => !!(player && sessions.has(player.id)),
@@ -801,6 +841,21 @@ Events.onClient("pkcreator:diag", (player, raw) => {
   say(player, `🎥 วาร์ปถึงจุดสร้างตัวละคร ${v(d.arrived)} · ตัวยืน${gap} · เลิกตรึงเพราะตรึงไม่ได้ ${d.noAnchor ? "ใช่" : "ไม่"}`);
   say(player, `🎥 ตั้งกล้อง ${Math.trunc(Number(d.camCalls) || 0)} ครั้ง ${v(d.camOk)} · ความสูง ${Number(d.height) || 0} · ระยะ ${Number(d.dist) || 0} · ตรึงตัว ${v(d.anchorOk)} (มีจุดยืน ${v(d.hasAt)}) · หมุนด้วย: ${String(d.rotate || "-").slice(0, 10)}`);
 });
+// v1.7.0 /makeuptest: ผลลองใส่เมคอัพจากมอด + เลือกสีเองได้ไหม
+const MK_TH = { blush: "บลัช", lip: "ลิปสติก", shadow: "อายแชโดว์", liner: "อายไลเนอร์" };
+function makeupLines(d) {
+  const hx = (d && d.hex) || {};
+  const v = (x) => (x === true ? "✅" : "❌");
+  const lines = [`🎨 เลือกสีเอง: สีผม ${v(hx.hairColour)} · สีคิ้ว ${v(hx.browColour)} · สีหนวด ${v(hx.facialHairColor)} · สีตา ${v(hx.eyeColour)}`];
+  if (!d || !d.open) { lines.push("💄 เมคอัพ: เปิดหน้าแต่งตัวก่อน แล้วพิมพ์ /makeuptest อีกครั้ง"); return lines; }
+  const r = d.res || {};
+  const one = (g) => { const x = String(r[g] || "no"); return `${MK_TH[g]} ${x === "schema" ? "✅ (เกมมีหมวดนี้)" : x.startsWith("ok:") ? `✅ (${x.slice(3, 40)})` : "❌"}`; };
+  lines.push(`💄 เมคอัพจากมอด: ${Object.keys(MK_TH).map(one).join(" · ")}`);
+  lines.push(`💄 แต่งหน้าทั้งหน้า (Natural / Smokey / Modern / Rococo): ${d.marking3 ? "✅" : "❌ เกมไม่ส่งหมวดนี้มา"}`);
+  if (Object.keys(MK_TH).some((g) => String(r[g] || "no") === "no")) lines.push("💄 หมวดที่ ❌ = เกมยังไม่รับ ระบบซ่อนหมวดนั้นไว้ในหน้าแต่งหน้า");
+  return lines;
+}
+Events.onClient("pkcreator:mktest", (player, raw) => { if (player) for (const l of makeupLines(parse(raw))) say(player, l); });
 Events.on("resourceStart", (name) => { if (name === "sixski-admin") { sxApi = null; setTimeout(registerAdmin, 500); } });
 Events.on("resourceStop", (name) => {
   if (name === "sixski-admin") { sxApi = null; registered = false; }
@@ -822,6 +877,7 @@ Events.on("consoleCommand", (command, args) => {
 // คำสั่งแชตในเกม (ไม่ต้องเปิดคอนโซลเซิร์ฟ)
 //   /checkcreator          ตรวจสถานะหน้าสร้างตัวละครของตัวเอง (แอดมินเห็นการตั้งค่าด้วย)
 //   /creatorcam            ตอนหน้าแต่งตัวเปิด: บอกปุ่มล่าสุดที่ได้รับ / สถานะกล้อง / การหมุนตัว
+//   /makeuptest            ตอนหน้าแต่งตัวเปิด: ลองใส่เมคอัพจากมอด + บอกว่าเลือกสีเอง (สีผม คิ้ว หนวด ตา) ได้ไหม
 //   /มิติหลัก (/resetworld) ผู้เล่นค้างในมิติของหน้าสร้างตัวละคร = กลับมิติ 0 · แอดมิน: /มิติหลัก <ID> ย้ายคนอื่น (มิติไหนก็ได้)
 //   /แต่งตัวใหม่ <ID>       แอดมิน (สิทธิ์ "เปิดหน้าสร้างตัวละครให้ผู้เล่น") เปิดหน้าสร้างตัวละครให้ผู้เล่น ID นั้น
 // ---------------------------------------------------------------------
@@ -836,6 +892,8 @@ function checkLines(p) {
   const lines = [
     `Portkey_creator v${VERSION} · Foundations ${yn(!!core())} · เมนูแอดมิน ${yn(registered)}`,
     `ตัวละครของคุณ: ${cid ? `เลข ${cid}` : "ยังไม่โหลด"} · แต่งกับหน้านี้แล้ว ${yn(!!(rec && rec.t))} · คำอ่านไทย: ${(rec && rec.thai) || "-"}`,
+    `วันเกิด: ${birthText(rec && rec.profile)} · สัญชาติ: ${(rec && rec.profile && rec.profile.nationality) || "-"}`,
+    `เลือกสีเอง / เมคอัพจากมอด: เปิดหน้าแต่งตัวแล้วพิมพ์ /makeuptest`,
     `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))} · มิติ ${worldOf(p)} ${worldOf(p) === 0 ? "✅" : isOurWorld(worldOf(p)) ? "❌ ค้างในมิติหน้าสร้างตัวละคร พิมพ์ /มิติหลัก" : "(มิติของระบบอื่น)"}`,
   ];
   if (canSet(p) || canOpen(p)) {
@@ -853,6 +911,7 @@ Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "checkcreator") { for (const l of checkLines(player)) say(player, l); return; }
   if (cmd === "creatorcam") { send(player, "pkcreator:diag", {}); return; }
+  if (cmd === "makeuptest") { send(player, "pkcreator:mktest", {}); return; }
   if (cmd === "มิติหลัก" || cmd === "resetworld") { resetWorldCmd(player, message, cmd); return; }
   if (cmd !== "แต่งตัวใหม่") return;
   if (!canOpen(player)) { say(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้"); return; }
@@ -898,4 +957,4 @@ applyJoinSpawn();   // v1.4.0 จุดเข้าเซิร์ฟ   // resta
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, makeupLines, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot };
