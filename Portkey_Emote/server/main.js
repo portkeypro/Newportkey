@@ -4,6 +4,7 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
+// v1.5.1: ตายแล้วบอกเครื่องผู้เล่นให้เลิกท่า (เล่นท่าอยู่เดินไม่ได้) · /emote ถามเครื่องว่าปิดการเดินอยู่ไหม
 // v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
 // v1.3.5: คำสั่งแชท /emoteprobe3 ลองตัวโคลนเรา (ย่อ 50% / เล่นท่า) และเปิด emotePreview หลายแบบ ในเครื่องผู้เล่น
 // v1.3.4: คำสั่งแชท /emoteprobe2 อ่านวิธีเรียกคำสั่ง · ลอง emotePreview ในเครื่องเรา · ลองซ่อนตัวลองจากคนอื่น (setVisibleTo)
@@ -19,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -358,7 +359,7 @@ function statusLines() {
 }
 Events.on("chatCommand", (player, message, command) => {
   const c = String(command || "").toLowerCase();
-  if (c === "emote") { for (const line of statusLines()) say(player, line); return; }
+  if (c === "emote") { for (const line of statusLines()) say(player, line); send(player, "pkemote:status", {}); return; }
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
   if (c === "emoteprobe3") startProbe3(player);
@@ -626,3 +627,4 @@ function startProbe4(player) {
   send(player, "pkemote:probe4", { clip: probeClip() });
 }
 Events.on("playerDisconnect", (player) => { if (player) { probe3At.delete(player.id); probe4At.delete(player.id); } });
+Events.on("playerDied", (player) => { if (player) send(player, "pkemote:died", {}); });

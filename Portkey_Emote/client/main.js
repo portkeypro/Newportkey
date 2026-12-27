@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.4.2
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.5.1
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
+// v1.5.1 เล่นท่าจากเมนู = เดินไม่ได้ (stopPlayerInput) · X = เลิกท่า เดินได้ · ไม่มี "เดินแล้วท่าหลุด" แล้ว
 // v1.4.2 ปิดตัวโคลนทุกแบบตอนกดใช้ท่า/ปิดเมนู (เดิมค้าง) · /emotepvoff ปิดที่ค้าง · /emoteprobe4 ลองวิธีปิดทีละแบบ
 // v1.4.0 ตัวโคลนโชว์ท่า: ชี้ชื่อท่าในเมนู = LocalPlayer.emotePreview({ clip, show: true }) (เห็นแค่เรา) · คลิก/ปิดเมนู = ตัวโคลนหาย
 // v1.3.5 /emoteprobe3: ตัวโคลนเรา (_ghostLookProbe) · ลองย่อ (_scaleProbe) · ลองเล่นท่า (_poseClipProbe/_proxyAnimProbe) · ลองเปิด emotePreview หลายแบบ
@@ -45,7 +46,19 @@ Events.on("portkey:adminOpen", (open) => { adminOpen = !!open; });
 // ---------------------------------------------------------------------
 // เล่น / หยุดท่า
 // ---------------------------------------------------------------------
+// v1.5.1 เล่นท่าจากเมนู = ตัวละครเดินไม่ได้ (กด WASD ท่าไม่หลุด ใช้คู่ Photo Mode ได้) · X = เลิกท่าแล้วเดินได้
+//   ล็อกตอนมีท่าเล่นอยู่ หรือกำลังปรับตำแหน่ง (G) · ทุกที่ที่เปลี่ยนท่าเรียก pushState → syncWalk
+let walkLocked = false;
+function syncWalk() {
+  const want = !!(current || place);
+  if (want === walkLocked) return;
+  walkLocked = want;
+  try { if (want) LocalPlayer.stopPlayerInput(); else LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
+}
+// ระบบอื่นอาจเปิดปุ่มคืนเองระหว่างที่เรายังเล่นท่าอยู่: ปิดซ้ำทุก 1 วิ
+setInterval(() => { if (walkLocked) { try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ } } }, 1000);
 function pushState() {
+  syncWalk();
   if (view && view.ready) Web.emit(view.id, "pk:state", { playing: current ? current.id : "", anchored, placing: !!place });
 }
 // ของในมือถือ/เก็บที่เซิร์ฟ (คนอื่นเห็นด้วย)
@@ -83,12 +96,9 @@ Events.on("portkey:clipStart", (raw) => {
   pushState();
 });
 
-// เดิน / กระโดด = เลิกท่าเอง ไม่ต้องกด X (ท่าเล่นวนซ้ำ เกมไม่หยุดให้เอง)
-setInterval(() => {
-  if (!current || place) return;
-  if (!(down("w") || down("a") || down("s") || down("d") || down("space"))) return;
-  stopAll();
-}, 120);
+// v1.5.1 เลิก "เดิน / กระโดด = เลิกท่าเอง" แล้ว (Photo Mode ใช้ WASD ขยับกล้อง ท่าเลยหลุด) · เลิกท่าด้วย X
+// ตาย (เซิร์ฟบอก) = เลิกท่าและเดินได้
+Events.on("pkemote:died", () => { stopAll(); });
 
 // ---------------------------------------------------------------------
 // โหมดปรับตำแหน่ง (G)
@@ -142,7 +152,6 @@ function startPlace() {
   try { a = LocalPlayer.getAnchor(); } catch { a = null; }
   if (!a) a = { ...anchorOrigin, yaw: 0 };
   place = { at: { x: a.x, y: a.y, z: a.z }, yaw: Number(a.yaw) || 0, last: Date.now(), timer: null };
-  try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ }
   place.timer = setInterval(placeStep, 16);
   showHint(true);
   pushState();
@@ -176,9 +185,8 @@ function endPlace(confirmed) {
   if (!place) return;
   clearInterval(place.timer);
   place = null;
-  try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
   showHint(false);
-  if (confirmed) notify(`วางตำแหน่งแล้ว · เดินหรือกด ${keyName(me && me.keys.stop)} เพื่อเลิกท่า`);
+  if (confirmed) notify(`วางตำแหน่งแล้ว · กด ${keyName(me && me.keys.stop)} เพื่อเลิกท่า`);
   pushState();
 }
 // ตำแหน่งที่ตรึงไว้หลุด (ตาย ขี่ไม้กวาด วาร์ป ฯลฯ) = เลิกท่า
@@ -299,6 +307,7 @@ Events.on("pkemote:preview", (raw) => {
   try { LocalPlayer.playClip(d.clip, { loop: true }); } catch { notify("เล่นท่านี้ไม่ได้"); return; }
   dropHold();
   current = null;
+  syncWalk();
   previewTimer = setTimeout(() => { previewTimer = null; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }, Math.max(1, Math.min(30, Number(d.seconds) || 6)) * 1000);
 });
 Events.on("pkemote:previewStop", () => {
@@ -464,6 +473,10 @@ Events.on("pkemote:probe2", (raw) => {
 // ---------------------------------------------------------------------
 // v1.4.2 /emotepvoff: ปิดตัวโคลนที่ค้างจากแชท · /emoteprobe4: ลองวิธีปิดทีละแบบ (แบบละ 4 วิ)
 // ---------------------------------------------------------------------
+// v1.5.1 /emote: เครื่องเราตอบว่าตอนนี้ปิดการเดินอยู่ไหม
+Events.on("pkemote:status", () => {
+  probe2Send([walkLocked ? `การเดิน: ปิดอยู่ (กำลังเล่นท่า ${current ? current.name : "ปรับตำแหน่ง"}) · กด ${keyName(me && me.keys.stop)} เพื่อเลิกท่า` : "การเดิน: ปกติ (ไม่ได้เล่นท่าจากเมนู)"]);
+});
 Events.on("pkemote:pvoff", () => {
   const res = hideClone({ force: true });
   probe2Send(["/emotepvoff ในเครื่องเรา:", ...res.map((l) => "  " + l), "ถ้าตัวโคลนยังอยู่ ลอง /emoteprobe4 แล้วบอกเลขแบบที่ทำให้หายนะคะ"]);
