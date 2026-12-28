@@ -29,18 +29,21 @@ function game(opt = {}) {
     setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { tick = null; }, setTimeout() {}, clearTimeout() {},
     Events: { on: (n, f) => (on[n] ||= []).push(f), emit: (n, v) => { local.push([n, v]); (on[n] || []).forEach((f) => f(v)); }, emitServer: (n, d) => sent.push([n, JSON.parse(JSON.stringify(d))]) },
     Web: { createView: () => { if (opt.noView) throw new Error("no view"); return 9; }, destroyView: () => log.push("destroy"), on: (id, n, f) => { view[n] = f; }, emit: (id, n, d) => { if (n === "h:state") g.state = JSON.parse(JSON.stringify(d)); else if (n === "h:boot") g.boot = d; }, getScreenSize: () => ({ width: W, height: H }) },
-    Camera: { activate: (p) => { pose = p; g.camOn = true; }, setPose: (p) => { pose = p; }, restore: () => { g.camOn = false; }, worldToScreen: (p) => { const q = px([p.x, p.y, p.z]); return q && { x: q.x / W, y: q.y / H }; } },
+    Camera: { activate: (p) => { pose = p; g.activated = (g.activated || 0) + 1; if (!(opt.stubborn && g.camOn)) g.stolen = false; if (opt.never) g.stolen = true; g.camOn = true; }, setPose: (p) => { pose = p; }, restore: () => { g.camOn = false; }, worldToScreen: (p) => { const q = px([p.x, p.y, p.z]); return q && { x: q.x / W, y: q.y / H }; } },
     Shapes: { create: (k, o) => { if (opt.oldLine && o.type === "line" && o.start) throw new Error("start"); shapes.set(k, o); }, update: (k, o) => shapes.set(k, { ...shapes.get(k), ...o }), destroy: (k) => shapes.delete(k) },
     Game: { lockControls: (v) => { g.locked = v; } },
     LocalPlayer: { getPosition: () => o3(g.at), getRotation: () => ({ pitch: 0, yaw: g.yaw, roll: 0 }), getBonePosition: (n) => { const p = boneAt(n); return p && o3(p); }, setPropOffset: (pitch, yaw, roll, x, y, z, scale) => { off = { pitch, yaw, roll, x, y, z, scale }; return true; } } };
+  // กล้องไล่ดูเดิมที่แย่งจอ: ห่าง 2.3 เมตร มองตัวละครตรงๆ
+  const PREVIEW = { position: { x: 700, y: -190, z: 130 }, rotation: { pitch: -6, yaw: 209 } };
   function px(p) {
+    const pose = g.stolen ? PREVIEW : g.pose();
     const y = pose.rotation.yaw * RAD, t = pose.rotation.pitch * RAD, d = [p[0] - pose.position.x, p[1] - pose.position.y, p[2] - pose.position.z];
     const dep = d[0] * Math.cos(t) * Math.cos(y) + d[1] * Math.cos(t) * Math.sin(y) + d[2] * Math.sin(t); if (dep < 3) return null;
     const k = W / 2 / Math.tan(35 * RAD) / dep;
     return { x: W / 2 + (d[1] * Math.cos(y) - d[0] * Math.sin(y)) * k, y: H / 2 - (d[2] * Math.cos(t) - (d[0] * Math.cos(y) + d[1] * Math.sin(y)) * Math.sin(t)) * k };
   }
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(ROOT, "client/holdgizmo.js"), "utf8"), ctx);
-  g.px = px; g.cam = () => pose; g.off = () => off;
+  g.pose = () => pose; g.px = px; g.cam = () => pose; g.off = () => off;
   g.sock3 = () => boneAt("SKT_RightHandSocket"); g.world = () => qm(g.hand, g.sock);   // ทิศจริงของจุดถือ
   /** กลางของจริงในโลก ตามที่เกมวาด */
   g.middle = () => add(g.sock3(), qv(g.world(), add([off.x, off.y, off.z], qv(ENGINE[g.engine](off), g.mid), off.scale)));
@@ -92,6 +95,20 @@ test("คลิกพลาดกลางของไปเล็กน้อ�
   }
   out.sort((a, b) => a - b);
   assert.ok(retry <= 4, `retry ${retry}`); assert.ok(out[Math.floor(out.length * 0.9)] < 8, `p90 ${out[Math.floor(out.length * 0.9)]}`); assert.ok(out.at(-1) < 20, `max ${out.at(-1)}`);
+});
+
+test("กล้องไล่ดูแย่งจอหลังเปิดแกน: ดึงกลับเอง แล้วหาทิศถูก", () => {
+  for (const stubborn of [false, true]) {
+    const g = game({ stubborn }); g.ev("pkbag:gizmo", { on: true, hold: { hand: "r" }, poses: [], axes: {}, frozen: true }); g.v("h:ready"); g.wait(40); g.stolen = true;
+    g.wait(200); g.v("h:down", { x: 0.5, y: 0.5 }); assert.ok(!g.state.cal || g.state.cal.n === 1, "กล้องยังไม่ขึ้น ไม่รับคลิก");
+    g.wait(3000); assert.equal(g.stolen, false, "ดึงกลับแล้ว"); assert.equal(g.state.cam, 1); assert.equal(g.calibrate(), 4);
+    const c = check(g); assert.ok(c.err < 0.6 && c.ang < 3, JSON.stringify(c));
+    // โดนแย่งระหว่างลาก แล้วหมุนกล้องได้ต่อ
+    g.stolen = true; g.wait(3000); assert.equal(g.stolen, false); const n = g.activated; g.v("h:orbit", { dx: 200, dy: 40 }); g.wait(2000); assert.equal(g.activated, n, "ขึ้นจอแล้วไม่เปิดกล้องซ้ำ");
+    g.ev("pkbag:holdcheck"); assert.equal(g.last("pkbag:holdcheck").saw, "yes"); assert.ok(g.last("pkbag:holdcheck").pulls > 0);
+  }
+  const x = game({ never: true }); x.open(); x.wait(6000); assert.equal(x.state.cam, -1); assert.equal(x.state.cal, null, "ไม่เริ่มให้คลิก");
+  x.v("h:op", { op: "cancel" }); assert.ok(!x.running()); x.ev("pkbag:holdcheck"); assert.equal(x.last("pkbag:holdcheck").saw, "no");
 });
 
 const ready = (opt, d) => { const g = game(opt); g.open(d); g.calibrate(); assert.equal(g.state.cal, null); return g; };
@@ -180,6 +197,7 @@ function server(saved) {
   fs.writeFileSync(path.join(dir, "package.json"), "{}");
   for (const f of ["items.json", "library.json"]) fs.copyFileSync(path.join(ROOT, "defaults", f), path.join(dir, "defaults", f));
   for (const f of ["anims.tsv", "props.tsv"]) fs.copyFileSync(path.join(ROOT, "gamedata", f), path.join(dir, "gamedata", f));
+  if (saved) for (const d of [path.join(dir, "data"), path.join(tmp, "data", "Portkey_Bag"), path.join(tmp, "data", "portkey_bag")]) { fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, "settings.json"), JSON.stringify(saved)); }
   const pages = [], page = [], on = {}, cl = {}, perm = { ok: true };
   const host = { registerPage: (d) => { pages.push(d); return true; }, can: () => perm.ok, log() {}, notify() {}, sidOf: (p) => p.id, findPlayer: () => null, outranks: () => true, pageEvent: (p, id, ev, d) => page.push([ev, d]), release() {}, hold() {}, refreshPage() {}, registerPerms() {}, menuKey: () => "home" };
   const mk = (id) => ({ id, nickname: "A" + id, accountId: "a" + id, out: [], chat: [], equips: [], location: () => ({ x: 0, y: 0, z: 0, yaw: 0 }), emit(n, d) { this.out.push([n, JSON.parse(d)]); }, sendChat(t) { this.chat.push(t); }, clearProp() { this.held = null; }, equipProp(p, o) { this.held = [p, o]; this.equips.push([p, o]); } });
@@ -210,6 +228,11 @@ test("เซิร์ฟ: เปิด ปรับ จำทิศ บันท
   s.act("gizmoStart", { prop: ent.path, hold: {} }); assert.deepEqual(s.gz()[1].axes, { r: { bones } }); assert.deepEqual(s.gz()[1].mid, [1, 2, 3]);
   s.act("previewStop", {}); assert.equal(s.gz()[1].on, false);
 });
+test("เซิร์ฟ: ล้างทิศมือที่ 2.15.0 จำไว้ครั้งเดียว", () => {
+  const old = { handAxes: { r: { x: 1 } }, holdMids: { a: [1, 2, 3] }, startMoney: 77 };
+  const s = server(old); assert.equal(s.run("settings.handAxes || null"), null); assert.equal(s.run("settings.holdMids || null"), null); assert.equal(s.run("settings.startMoney"), 77);
+  const t = server({ ...old, handAxesV2151: true }); assert.deepEqual(t.run("settings.handAxes"), old.handAxes);
+});
 test("เซิร์ฟ: ของที่ยังไม่อยู่ในคลัง ยกเลิก สองมือ ไม่มีสิทธิ์ /holdcheck", () => {
   const s = server(), path0 = "/Game/X/SM_New.SM_New", n = s.run("library.props.length");
   s.act("preview", { prop: path0, browse: true }); s.act("gizmoStart", { prop: path0, hold: {} }); assert.equal(s.gz()[1].inLib, false);
@@ -220,7 +243,8 @@ test("เซิร์ฟ: ของที่ยังไม่อยู่ใน
   s.act("gizmoStart", { prop: before.path, hold: {} }); s.perm.ok = false; s.cl("pkbag:gizmoDone", { save: true, hold: { scale: 4 } }); assert.deepEqual(s.run("library.props[0]"), before, "ถูกถอดยศระหว่างปรับ บันทึกไม่ได้");
   s.act("gizmoStart", { prop: before.path, hold: {} }, s.q); assert.equal(s.gz(s.q), undefined);
   s.ev("chatCommand", s.p, "/holdcheck", "holdcheck"); assert.ok(s.p.out.some((x) => x[0] === "pkbag:holdcheck")); s.cl("pkbag:holdcheck", { r: true, l: true, br: 5, bl: 0, move: true, cam: true });
-  assert.equal(s.p.chat.length, 3); assert.match(s.p.chat[0], /v2\.15\.0/); assert.match(s.p.chat[1], /5\/5/);
+  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.15\.1/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
+  s.cl("pkbag:holdcheck", { saw: "yes", pulls: 2 }); assert.match(s.p.chat[5], /ขึ้นจอแล้ว · ดึงกลับ 2/);
   s.ev("playerDisconnect", s.p); assert.equal(s.run("gizmos.size"), 0);
 });
 test("กล้องไล่ดูเดิมหลีกให้แกนลาก แล้วกลับมาตอนปิด (client/main.js)", () => {
@@ -231,6 +255,6 @@ test("กล้องไล่ดูเดิมหลีกให้แกน�
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(ROOT, "client/main.js"), "utf8"), ctx);
   const ev = (n, d) => { log.length = 0; on[n].forEach((f) => f(d)); return [...log]; };
   assert.ok(ev("pkbag:cam", '{"on":true}').includes("cam")); assert.deepEqual(ev("pkbag:camHold", true), ["back"]);
-  assert.ok(!ev("pkbag:cam", '{"on":true,"zoom":1.2}').includes("cam")); assert.deepEqual(ev("pkbag:camHold", false), ["cam", "sixski:focus"]);
+  assert.ok(!ev("pkbag:cam", '{"on":true,"zoom":1.2}').includes("cam")); assert.deepEqual(ev("pkbag:camHold", false), ["cam", "cam", "sixski:focus"]);
   assert.ok(ev("portkey:uiOpen", false).includes("input")); assert.ok(!ev("pkbag:camHold", false).includes("cam"));
 });

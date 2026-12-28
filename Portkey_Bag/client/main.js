@@ -196,7 +196,7 @@ Events.on("pkbag:cam", (raw) => {
 Events.on("pkbag:camHold", (on) => {
   cam.held = on === true || on === "true";
   if (cam.held) { if (cam.on) { try { CreatorPreview.restoreCamera(); } catch { /* ไม่เป็นไร */ } } return; }
-  if (cam.on) camApply();
+  if (cam.on) { camApply(); setTimeout(() => { if (cam.on) camApply(); }, 400); }   // v2.15.1 ซ้ำอีกที กันกล้องแกนลากคืนจอช้ากว่า
   try { Events.emit("sixski:focus"); } catch { /* ไม่มี sixski-admin */ }
 });
 Events.on("portkey:uiOpen", (open) => { if (open === false || open === "false") camStop(); });

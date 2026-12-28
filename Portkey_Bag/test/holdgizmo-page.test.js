@@ -40,6 +40,8 @@ const STATE = { ext: { library: { anims: [{ id: "a1", name: "ดื่มเบ�
   await emit("h:state", { ...st, cal: { kind: "axes", n: 2, of: 4, bad: false, wait: false } }); ok("หน้าคลิกหาทิศ", (await p.textContent("#calt")).includes("2/4") && !(await p.isVisible("#save")) && !(await p.isVisible("#nums")) && await p.isVisible("#cancel"));
   if (SHOT) await p.screenshot({ path: path.join(SHOT, "cal.png") });
   await emit("h:state", { ...st, cal: { kind: "axes", n: 1, of: 4, bad: true, wait: true } }); ok("คลิกพลาด / รอมือนิ่ง", await p.isVisible("#bad") && (await p.textContent("#calt")).includes("รอ"));
+  await emit("h:state", { ...st, cam: 0, cal: { kind: "axes", n: 1, of: 4, bad: false, wait: true } }); ok("รอกล้อง", (await p.textContent("#calt")).includes("รอกล้อง"));
+  await emit("h:state", { ...st, cam: -1 }); ok("กล้องไม่ขึ้นจอ มีข้อความ", (await p.textContent("#tip")).includes("กล้องไม่ขึ้นจอ"));
   await p.setViewportSize({ width: 1024, height: 560 }); await emit("h:state", st); const box = await p.locator("#p").boundingBox(); ok("จอเตี้ย แผงไม่ล้น", box.y >= 0 && box.y + box.height <= 560, box);
   await p.keyboard.press("Escape"); ok("Esc = ยกเลิก", (await last()).op === "cancel");
 
