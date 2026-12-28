@@ -89,6 +89,23 @@ test("ลูกบอล 4 คลิก + แท่ง 2 คลิก: หาท
   assert.ok(bad.every((b) => b[2] === "retry"), JSON.stringify(bad));
 });
 
+test("มองไม่เห็นลูกบอล: กดย้ายไปอีกฝั่งหรือเปลี่ยนมุมกล้องกี่ครั้งก็ได้ ทิศยังถูก", () => {
+  const r = rng(33); let solved = 0;
+  for (let i = 0; i < 24; i++) {
+    const g = game({ engine: Object.keys(ENGINE)[i % 5], mirror: i % 4 === 0, hand: randQ(r), sock: randQ(r), yaw: r() * 360 }); g.open();
+    for (let n = 0; g.state.cal && !g.state.cal.bad && n < 9; n++) {
+      const was = { ...g.ball }, yaw = g.cam().rotation.yaw, hops = Math.floor(r() * 4);
+      for (let k = 0; k < hops; k++) { g.v("h:op", { op: "hop" }); g.wait(700); }
+      if (n > 0 && n < 4) { const k = "xyz"[n - 1]; assert.equal(g.ball[k], hops % 2 ? -was[k] : was[k]); } else assert.deepEqual({ ...g.ball }, was);
+      if (hops && (n === 0 || n > 3)) assert.notEqual(g.cam().rotation.yaw, yaw);
+      const p = g.px(g.target()); assert.ok(p && p.x > 0 && p.x < W && p.y > 0 && p.y < H, `ลูกบอลอยู่ในจอ ${JSON.stringify(p)}`); g.click();
+    }
+    if (g.state.cal) continue; solved++;
+    g.v("h:op", { op: "mid" }); g.wait(); g.click(); g.click(); const c = check(g); assert.ok(c.err < 0.6 && c.ang < 3, JSON.stringify([i, c]));
+  }
+  assert.ok(solved >= 20, `solved ${solved}/24`);
+});
+
 test("คลิกพลาดกลางของไปเล็กน้อย ลูกศรยังไปทางเดียวกับของ", () => {
   const r = rng(21), out = []; let retry = 0;
   for (let i = 0; i < 40; i++) {
@@ -256,7 +273,7 @@ test("เซิร์ฟ: ของที่ยังไม่อยู่ใน
   s.act("gizmoStart", { prop: before.path, hold: {} }); s.perm.ok = false; s.cl("pkbag:gizmoDone", { save: true, hold: { scale: 4 } }); assert.deepEqual(s.run("library.props[0]"), before, "ถูกถอดยศระหว่างปรับ บันทึกไม่ได้");
   s.act("gizmoStart", { prop: before.path, hold: {} }, s.q); assert.equal(s.gz(s.q), undefined);
   s.ev("chatCommand", s.p, "/holdcheck", "holdcheck"); assert.ok(s.p.out.some((x) => x[0] === "pkbag:holdcheck")); s.cl("pkbag:holdcheck", { r: true, l: true, br: 5, bl: 0, move: true, cam: true });
-  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.16\.0/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
+  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.16\.1/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
   s.cl("pkbag:holdcheck", { saw: "yes", pulls: 2, cal: { off: 0.8, rot: "a", flip: true } }); assert.match(s.p.chat[5], /ขึ้นจอแล้ว · ดึงกลับ 2 ครั้ง · หาทิศล่าสุดคลาด 0\.8 ซม\. แบบ a กลับด้าน/);
   s.ev("playerDisconnect", s.p); assert.equal(s.run("gizmos.size"), 0);
 });

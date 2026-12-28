@@ -25,13 +25,13 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-o
 input{background:var(--field);border-color:var(--gold);user-select:text}
 #nums label{font-size:12px;color:var(--dim)}#nums input{text-align:right;padding:4px 6px}
 #cal{position:fixed;left:50%;top:32px;transform:translateX(-50%);width:min(560px,calc(100vw - 40px));padding:12px 18px;text-align:center;background:var(--bg);color:var(--ink);border:2px solid var(--gold);border-radius:4px;pointer-events:none}
-#cal b{display:block;font-size:19px}#cal .bad{color:#b3402e}.dark #cal .bad{color:#ff9a86}
+#cal b{display:block;font-size:19px}#hop{display:block;margin:8px auto 0;padding:6px 16px;pointer-events:auto}#cal .bad{color:#b3402e}.dark #cal .bad{color:#ff9a86}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <div id="stage"></div>
-<div id="cal" hidden><span class="bad" id="bad" hidden>คลิกไม่ตรงกัน เริ่มใหม่อีกครั้ง</span><b id="calt"></b><span id="cals"></span></div>
+<div id="cal" hidden><span class="bad" id="bad" hidden>คลิกไม่ตรงกัน เริ่มใหม่อีกครั้ง</span><b id="calt"></b><span id="cals"></span><button id="hop" data-op="hop">มองไม่เห็น ย้ายให้หน่อย</button></div>
 <div id="p">
   <h1 id="name"></h1>
   <div class="g" style="--n:3" id="hands"><button data-op="hand" data-v="r">มือขวา</button><button data-op="hand" data-v="l">มือซ้าย</button><button data-op="hand" data-v="b">สองมือ</button></div>
@@ -82,9 +82,9 @@ input{background:var(--field);border-color:var(--gold);user-select:text}
     for (const i of all("#nums input")) if (i !== document.activeElement) i.value = d.hold[i.dataset.k];
     $("cal").hidden = !c;
     if (c) {
-      $("bad").hidden = !c.bad;
+      $("bad").hidden = !c.bad; $("hop").hidden = d.cam === 0 || d.cam === -1 || !!c.lost;
       $("calt").textContent = d.cam === -1 ? "กล้องไม่ขึ้นจอ" : d.cam === 0 ? "รอกล้องก่อน" : c.wait && !c.lost ? "รอสักครู่" : c.lost ? "ลูกบอลไม่ขึ้น" : `${c.kind === "mid" ? "คลิกกลางของในมือ" : c.rod ? "คลิกปลายแท่ง ข้างไหนก็ได้" : "คลิกกลางลูกบอล"} ${c.n}/${c.of}`;
-      $("cals").textContent = d.cam === -1 ? "กำลังลองใหม่เรื่อยๆ ถ้านานเกินไป กดยกเลิกแล้วใช้แถบเลื่อนแทน" : c.kind === "mid" ? "ลูกศรจะไปอยู่กลางของชิ้นนี้" : c.lost ? "กดยกเลิกแล้วใช้แถบเลื่อนแทน" : "ลูกบอลจะย้ายที่เองทุกครั้ง ทำครั้งเดียวใช้ได้กับของทุกชิ้น ถ้าตัวบัง คลิกขวาลากหมุนกล้องได้";
+      $("cals").textContent = d.cam === -1 ? "กำลังลองใหม่เรื่อยๆ ถ้านานเกินไป กดยกเลิกแล้วใช้แถบเลื่อนแทน" : c.kind === "mid" ? "ลูกศรจะไปอยู่กลางของชิ้นนี้" : c.lost ? "กดยกเลิกแล้วใช้แถบเลื่อนแทน" : "ลูกบอลจะย้ายที่เองทุกครั้ง ทำครั้งเดียวใช้ได้กับของทุกชิ้น คลิกขวาลากหมุนกล้อง ลูกกลิ้งซูมได้";
     }
   });
   const pos = (e) => ({ x: e.clientX / innerWidth, y: e.clientY / innerHeight, shift: e.shiftKey });

@@ -64,7 +64,7 @@
   // ยืดลูกบอลเป็นแท่งแล้วเอียง: ปลายแท่งบอกว่าเกมนับก้ม/หัน/ตะแคงแบบไหน (ทุกแบบของ ROTS ชี้คนละทาง)
   const SPINS = [{ pitch: 40, yaw: 55, roll: 0 }, { pitch: -35, yaw: 130, roll: 60 }, { pitch: 60, yaw: -35, roll: -80 }];
   const ROD = { x: 2.2, y: 0.15, z: 0.15 };
-  const calPose = (n) => (n < BALLS ? { x: n === 1 ? CAL_CM : 0, y: n === 2 ? CAL_CM : 0, z: n === 3 ? CAL_CM : 0, ...ZERO, scale: 1 } : { x: 0, y: 0, z: 0, ...SPINS[n - BALLS], scale: 1 });
+  const calPose = (n, far = CAL_CM) => (n < BALLS ? { x: n === 1 ? far : 0, y: n === 2 ? far : 0, z: n === 3 ? far : 0, ...ZERO, scale: 1 } : { x: 0, y: 0, z: 0, ...SPINS[n - BALLS], scale: 1 });
   const CAL_VIEW = [{ yaw: 215, pitch: -10 }, { yaw: 150, pitch: -40 }, { yaw: 215, pitch: -10 }, { yaw: 150, pitch: -40 }, { yaw: 215, pitch: -10 }, { yaw: 150, pitch: -45 }, { yaw: 180, pitch: -10 }];
 
   /** กลางของห่างจากเส้นสายตาที่คลิกเท่าไร (ซม. 2 ทิศ) */
@@ -193,17 +193,25 @@
     const n = gz.cal.hits.length, v = CAL_VIEW[n], was = n && CAL_VIEW[n - 1] && gz.cal.kind === "axes" && v.yaw === CAL_VIEW[n - 1].yaw;   // คลิกคู่เดียวกันใช้มุมเดิม
     if (!was) { Object.assign(gz.cam, { yaw: wrap(gz.yaw + v.yaw + gz.cal.tries * 50), pitch: v.pitch });   // เริ่มใหม่ = เปลี่ยนมุมกล้อง กันมุมที่แยกไม่ออกซ้ำ
       gz.camMoved = Date.now(); }
-    gz.cam.dist = Math.max(gz.cam.dist, 120);
+    gz.cam.dist = Math.max(gz.cam.dist, 170);   // เผื่อลูกบอลลอยมาทางกล้องแล้วหลุดขอบจอ
+    gz.cal.hops = 0; gz.cal.far = CAL_CM;
+  }
+  /** มองไม่เห็นลูกบอล: ย้ายไปฝั่งตรงข้ามของมือก่อน (มักจมอยู่ในตัว) ยังไม่เห็นค่อยเปลี่ยนมุมกล้อง */
+  function calHop() {
+    const c = gz.cal, n = c.hits.length, flips = c.kind === "axes" && n > 0 && n < BALLS;
+    c.hops++; if (flips) c.far = -c.far;
+    if (!flips || c.hops % 2 === 0) { gz.cam.yaw = wrap(gz.cam.yaw + 100); gz.camMoved = Date.now(); }
+    c.at = Date.now(); gz.dirty = true;
   }
   const calReady = () => { const now = Date.now(); return gz.shown && (gz.cal.kind === "mid" || (gz.cal.held && now - gz.cal.held >= 500)) && now - gz.cal.at >= CAL_MS && (now - gz.stillAt >= STILL_MS || now - gz.cal.from > STILL_MAX); };
-  const ballPose = () => { const n = gz.cal.hits.length, p = calPose(n); return { ...p, scale: n < BALLS ? BALL_SCALE : ROD }; };
+  const ballPose = () => { const n = gz.cal.hits.length, p = calPose(n, gz.cal.far); return { ...p, scale: n < BALLS ? BALL_SCALE : ROD }; };
   function ballOn() { quiet(() => LocalPlayer.equipProp(BALL, { key: BALL_KEY, socket: SOCKET[gz.side], offset: ballPose() })); gz.ball = true; }
   function ballOff() { if (gz && gz.ball) { gz.ball = false; quiet(() => LocalPlayer.clearProp(BALL_KEY)); } }
   function calEnd() { ballOff(); gz.cal = null; gz.dirty = true; view("front"); gz.cam.dist = 75; tell(); }
   function calClick(m) {
     if (!Number.isFinite(m.x) || !calReady()) return;
     const c = gz.cal, r = rayOf(m); if (!r) return;
-    c.hits.push({ ...r, o: gz.o, pose: c.kind === "axes" ? calPose(c.hits.length) : offset() }); c.at = Date.now(); c.bad = false;
+    c.hits.push({ ...r, o: gz.o, pose: c.kind === "axes" ? calPose(c.hits.length, c.far) : offset() }); c.at = Date.now(); c.bad = false;
     const n = c.hits.length;
     if (c.kind === "mid") {
       if (n === 2) { const mid = solveMid(c.hits, gz.known.m, gz.known.rot); if (!mid) { calStart("mid", true); return; } keepMid(mid); calEnd(); return; }
@@ -431,7 +439,7 @@
       if (v === gz.pose) return;
       gz.pose = v; playPose(); relook();
     }
-    else if (gz.cal) return;
+    else if (gz.cal) { if (name === "hop") calHop(); else return; }
     else if (name === "view") view(String(d.v));
     else if (name === "undo") { const h = gz.undo.pop(); if (h) { gz.hold = h; gz.dirty = true; } }
     else if (name === "reset") change({ ...FRESH });
