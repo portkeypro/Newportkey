@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.7.0
+// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.7.1
 // 📖 สมุดเวทมนตร์ + ภารกิจบ้าน + ตราประทับการเรียน + หน้าอาจารย์
 // - สมุดเป็นไอเท็มเฉพาะตัวในกระเป๋า (Portkey_Bag 2.7.0+) คลิกขวา "📖 เปิด" หรือพิมพ์ /book
 //   ปกและที่คั่นเป็นสีบ้านของเจ้าของ (ยังไม่มีบ้าน = สีม่วงเดิม)
@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
