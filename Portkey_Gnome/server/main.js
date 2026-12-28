@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.9 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.10 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | colour on/off | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.9";
+const VERSION = "0.1.10";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -14,7 +14,7 @@ const ANIM = { stand: asset("A_Gnome_Idle"), walk: asset("A_Gnome_Walk"), run: a
 const PROP_KEY = "pkgn_hold", SOCKET = { r: "SKT_RightHandSocket", l: "SKT_LeftHandSocket" };
 const HOLD = { x: 0, y: 0, z: -50, pitch: 0, yaw: 0, roll: 0 };
 const SPEED = { walk: 45, glide: 45, run: 250 };   // ซม. ต่อวินาที
-const GRAVITY = 980, RELEASE_MS = 450, FLY_MS = 50, GLIDE_MS = 100, SHOW_MS = 10000;
+const GRAVITY = 980, RELEASE_MS = 450, SWAP_MS = 450, FLY_MS = 50, GLIDE_MS = 100, SHOW_MS = 10000;
 const TALL = 72, SIZE = 0.5, HAND = 0.3;   // โมเดลเต็มสูง 72 ซม. บนพื้นราว 36 ซม. ในมือราว 22 ซม.
 // สีของโนม: ไฟล์โมเดลไม่มีวัสดุ (วัสดุที่ทำเองทำให้เกมเด้ง) ใช้วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูปเป็นรูปของเรา
 const MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";
@@ -89,10 +89,10 @@ const holdRot = () => { try { return Exports.get("Portkey_Bag", "api").holdRot()
 /** ขนาดในมือที่พิมพ์ไว้ ใช้จนกว่าจะบันทึกค่าใหม่ในคลัง (อันไหนใหม่กว่าใช้อันนั้น) */
 const handSize = (saved) => { if (hand && handFor !== JSON.stringify(saved)) hand = 0; return hand; };
 /** nums = เลขที่พิมพ์ต่อท้าย /gnome hold (x y z pitch yaw roll) ทับทีละช่อง */
-function hold(d, nums = []) {
-  const saved = bagHold(), scale = handSize(saved) || (saved && saved.scale) || HAND, socket = SOCKET[saved ? saved.hand : "r"], off = saved ? { ...saved.off } : { ...HOLD, z: HOLD.z * scale };
+function hold(d, nums = [], side = "") {
+  const saved = bagHold(), scale = handSize(saved) || (saved && saved.scale) || HAND, at = side || (saved ? saved.hand : "r"), socket = SOCKET[at], off = saved ? { ...saved.off } : { ...HOLD, z: HOLD.z * scale };
   Object.keys(HOLD).forEach((k, i) => { const v = Number(nums[i]); if (nums[i] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
-  d.off = off; d.saved = !!saved;
+  d.off = off; d.saved = !!saved; d.hand = at;
   try { d.p.equipProp(MESH, { key: PROP_KEY, socket, ...(colour ? { materials: { 0: HAND_MAT } } : {}), offset: { ...off, scale } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
   d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "" }); return true;
 }
@@ -175,7 +175,9 @@ function start(p, args) {
   }
   if (mode === "throw" && !hold(d)) return stop(p);
   d.asked = mode;
-  send(p, "pkgn:ask", { id: d.id, mode });
+  const pass = mode === "throw" && d.hand === "r";   // ท่าเหวี่ยงของเกมใช้มือซ้าย
+  send(p, "pkgn:ask", { id: d.id, mode, pass });
+  if (pass) later(d, SWAP_MS, () => hold(d, [], "l"));
   later(d, 4000, () => { if (d.asked) { say(p, "Your game did not answer. Leave the game, join again and retry."); stop(p); } });
 }
 

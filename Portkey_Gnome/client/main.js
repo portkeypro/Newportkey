@@ -1,10 +1,11 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.9 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.10 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
   const THROW = "/Game/Animation/Human/Hu_BM_Inv_Throw_Fwd_Long_anm.Hu_BM_Inv_Throw_Fwd_Long_anm";
   const RAISE = "/Game/Animation/Human/Hu_BM_Inv_Throw_Hold_Loop_anm.Hu_BM_Inv_Throw_Hold_Loop_anm";
+  const PASS = "/Game/Animation/Human/Hu_BM_Inv_Throw_R2L_anm.Hu_BM_Inv_Throw_R2L_anm", PASS_MS = 900;
   const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 300, RAISE_MS = 1200, CLIP_MS = 2500, THROW_UP = 35;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (l, e) => console.warn(`[${RES}] ${l}:`, e && e.message ? e.message : e);
@@ -40,19 +41,25 @@
   let clipTimer = null, raising = false, posed = false;
   const clip = (path, q) => { try { LocalPlayer.playClip(path, q); } catch (e) { warn("clip", e); } };
   const clipStop = () => { if (!clipTimer) return; clearTimeout(clipTimer); clipTimer = null; raising = false; try { LocalPlayer.stopEmote(); } catch (e) { warn("stop clip", e); } };
-  function throwIt(done) {
-    posed = false; clipStop(); raising = true; clip(RAISE, { loop: true });
-    clipTimer = setTimeout(() => {
-      raising = false; clipTimer = setTimeout(clipStop, CLIP_MS);
-      clip(THROW, { loop: false, hold: false }); done();
-    }, RAISE_MS);
+  /** ท่าเหวี่ยงของเกมใช้มือซ้าย: ถือมือขวาอยู่ = ส่งไปมือซ้ายก่อน (เซิร์ฟย้ายตัวโนมตอนกลางท่าส่ง) */
+  function throwIt(pass, done) {
+    posed = false; clipStop(); raising = true;
+    const raise = () => {
+      clip(RAISE, { loop: true });
+      clipTimer = setTimeout(() => {
+        raising = false; clipTimer = setTimeout(clipStop, CLIP_MS);
+        clip(THROW, { loop: false, hold: false }); done();
+      }, RAISE_MS);
+    };
+    if (!pass) return raise();
+    clip(PASS, { loop: false, hold: false }); clipTimer = setTimeout(raise, PASS_MS);
   }
   Events.on("pkgn:ask", (raw) => {
     const d = parse(raw);
     try {
       const me = LocalPlayer.getPosition(), look = view();
       if (!me) return;
-      if (d.mode === "throw") return throwIt(() => { try { const at = LocalPlayer.getPosition(), b = LocalPlayer.getRotation(); reply({ id: d.id, ...(at && b ? arc(at, b.yaw) : {}) }); } catch (e) { warn("throw", e); reply({ id: d.id }); } });
+      if (d.mode === "throw") return throwIt(d.pass === true, () => { try { const at = LocalPlayer.getPosition(), b = LocalPlayer.getRotation(); reply({ id: d.id, ...(at && b ? arc(at, b.yaw) : {}) }); } catch (e) { warn("throw", e); reply({ id: d.id }); } });
       const y = look.yaw * RAD, one = () => { const g = ground(me.x + Math.cos(y) * 200, me.y + Math.sin(y) * 200, me.z); return g ? [g] : []; };
       reply({ id: d.id, pts: ["mesh", "stand", "skin"].includes(d.mode) ? one() : path(me, look.yaw) });
     } catch (e) { warn("ask", e); reply({ id: d.id }); }
