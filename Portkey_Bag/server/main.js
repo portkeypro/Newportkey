@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.15.1";
+const VERSION = "2.16.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -192,10 +192,10 @@ if (!settings.hotKeysV261) {
   settings.hotKeysV261 = true;
   save("settings");
 }
-// v2.15.1 ทิศมือ/กลางของที่ v2.15.0 จำไว้อาจคำนวณจากกล้องผิดตัว: ล้างครั้งเดียว ให้คลิกหาใหม่ (ค่าการถือในคลังไม่แตะ)
-if (!settings.handAxesV2151) {
+// v2.16.0 ทิศมือ/กลางของที่จำจากวิธีเก่า (คลิกกลางของเอง) อาจผิด: ล้างครั้งเดียว ให้หาใหม่ด้วยลูกบอล (ค่าการถือในคลังไม่แตะ)
+if (!settings.handAxesV2160) {
   delete settings.handAxes; delete settings.holdMids;
-  settings.handAxesV2151 = true;
+  settings.handAxesV2160 = true; delete settings.handAxesV2151;
   save("settings");
 }
 
@@ -1431,7 +1431,7 @@ Events.on("chatCommand", (player, message, command) => {
 onClient("pkbag:holdcheck", (player, d) => {
   d = d || {};
   const hand = (k, t) => { const a = (settings.handAxes || {})[k]; return `${t}: ${d[k] ? "พบ" : "ไม่พบ"} · กระดูก ${Math.max(0, Math.round(Number(d[`b${k}`]) || 0))}/5 · ทิศ ${a ? (a.bones ? "จำแล้ว ใช้ได้ทุกท่า" : `จำแล้ว ${Object.keys(a.poses || {}).length} ท่า`) : "ยังไม่ได้หา"}`; };
-  for (const t of [`Portkey_Bag v${VERSION} · ขยับของ ${d.move ? "ได้" : "ไม่ได้"} · กล้อง ${d.cam ? "ได้" : "ไม่ได้"} · แกนลาก ${d.open ? "เปิดอยู่" : "ปิดอยู่"}`, `กล้องแกนลาก: ${d.saw === "yes" ? "ขึ้นจอแล้ว" : d.saw === "no" ? "ไม่ขึ้นจอ" : "ยังไม่เคยเปิด"} · ดึงกลับ ${Math.max(0, Math.round(Number(d.pulls) || 0))} ครั้ง`, hand("r", "มือขวา"), hand("l", "มือซ้าย")]) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
+  for (const t of [`Portkey_Bag v${VERSION} · ขยับของ ${d.move ? "ได้" : "ไม่ได้"} · กล้อง ${d.cam ? "ได้" : "ไม่ได้"} · แกนลาก ${d.open ? "เปิดอยู่" : "ปิดอยู่"}`, `กล้องแกนลาก: ${d.saw === "yes" ? "ขึ้นจอแล้ว" : d.saw === "no" ? "ไม่ขึ้นจอ" : "ยังไม่เคยเปิด"} · ดึงกลับ ${Math.max(0, Math.round(Number(d.pulls) || 0))} ครั้ง${d.cal && typeof d.cal === "object" ? ` · หาทิศล่าสุดคลาด ${Math.abs(Number(d.cal.off) || 0).toFixed(1)} ซม. แบบ ${String(d.cal.rot || "?").slice(0, 2)}${d.cal.flip ? " กลับด้าน" : ""}` : ""}`, hand("r", "มือขวา"), hand("l", "มือซ้าย")]) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
 });
 // ---------------------------------------------------------------------
 // คำขอจากฝั่งผู้เล่น

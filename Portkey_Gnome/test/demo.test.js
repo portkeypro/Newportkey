@@ -89,5 +89,14 @@ test("สีในมือ: ใส่วัสดุของโนมตอน
   const w = world(), m = () => w.p.props.pkgn_hold.materials; for (const c of ["hold", "throw"]) { w.cmd(`gnome ${c}`); assert.strictEqual(m()[0], "/Game/Portkey/Gnome/MI_Gnome.MI_Gnome"); }
   w.cmd("gnome colour off"); assert.strictEqual(m(), undefined); w.cmd("gnome throw"); assert.strictEqual(m(), undefined); w.cmd("gnome colour on"); assert.ok(m()[0]); w.cmd("gnome colour"); assert.match(w.last(), /on$/);
 });
+test("ถือตามท่าที่บันทึก: แขนเล่นท่า เดินได้ เลิกแล้วท่าหาย · บันทึกขนาดใหม่ชนะเลขที่เคยพิมพ์ · เหวี่ยงไม่โดนท่าถือกวน", () => {
+  const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", e = { path: M }, h = { hand: "r", scale: 0.5, rp: 10 }; let pose = "/Game/A/Arm.Arm";
+  w.S.bag = { library: () => ({ props: [e] }), holdOf: () => ({ ...h }), poseOf: () => pose };
+  w.cmd("gnome size hand 0.3"); w.cmd("gnome hold"); w.wait(500); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.3); assert.strictEqual(w.clips.at(-1), pose); assert.strictEqual(w.p.clip.upperBody, true); assert.strictEqual(w.p.clip.hold, true);
+  assert.ok(w.wig.every((q) => Math.abs(q.pitch - 10) <= 3.6)); h.scale = 0.45; w.cmd("gnome hold"); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.45);
+  const n = w.p.stops || 0; w.cmd("gnome off"); assert.strictEqual(w.p.stops, n + 1); pose = ""; w.cmd("gnome hold"); assert.match(w.clips.at(-1), /Mallowsweet_Offer/); w.cmd("gnome off");
+  e.pose = "none"; const c = w.clips.length; w.cmd("gnome hold"); assert.strictEqual(w.clips.length, c); w.cmd("gnome off"); delete e.pose;
+  w.S.ground = () => 50; w.cmd("gnome hold"); w.clips.length = 0; const s = w.p.stops; w.cmd("gnome throw"); assert.match(w.clips.at(-1), /Throw_Hold/); w.wait(1300); assert.match(w.clips.at(-1), /Throw_Fwd/); assert.strictEqual(w.p.stops - s, 1); w.wait(9000); assert.strictEqual(w.p.stops - s, 2); assert.deepStrictEqual(w.errors, []);
+});
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);
