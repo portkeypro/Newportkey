@@ -72,7 +72,7 @@ test("เปิด resource: ลงบัตรเฉพาะตัวกับ
   flush();
   assert.ok(virt.has("studenid"));
   assert.strictEqual(S.linkState().virtualOk, true);
-  for (const h of ["Gryffindor", "Ravenclaw", "Hufflepuff", "Slytherin"]) {
+  for (const h of S.KINDS) {
     const t = catalog[S.TPL_ID[h]];
     assert.ok(t, `แม่แบบ ${h}`);
     assert.strictEqual(t.image, S.BAG_IMG[h]);
@@ -82,7 +82,7 @@ test("เปิด resource: ลงบัตรเฉพาะตัวกับ
 });
 test("ยังไม่ restart กระเป๋า (รูปเริ่มต้นยังไม่อยู่ในคลัง): ใช้รูปจาก Portkey_studenid ไปก่อน", () => {
   assert.strictEqual(S.tplOf("Gryffindor").url, S.OWN_IMG.Gryffindor);
-  lib = lib.concat(["gryffindor", "ravenclaw", "hufflepuff", "slytherin"].map((h) => ({ path: `img/items/studenid-${h}.png`, cat: "items", file: `studenid-${h}.png`, name: "" })));
+  lib = lib.concat(["gryffindor", "ravenclaw", "hufflepuff", "slytherin", "professor"].map((h) => ({ path: `img/items/studenid-${h}.png`, cat: "items", file: `studenid-${h}.png`, name: "" })));
   assert.strictEqual(S.tplOf("Gryffindor").url, "img/items/studenid-gryffindor.png");
 });
 
@@ -142,7 +142,7 @@ test("แอดมินตั้งรูปบ้านจากคลัง�
   const st = page.state(boss);
   assert.strictEqual(st.bag.ok, true);
   assert.strictEqual(st.bag.virtual, true);
-  assert.deepStrictEqual(st.bag.houses.map((x) => x.house), ["Gryffindor", "Ravenclaw", "Hufflepuff", "Slytherin"]);
+  assert.deepStrictEqual(st.bag.houses.map((x) => x.house), ["Gryffindor", "Ravenclaw", "Hufflepuff", "Slytherin", "Professor"]);
   assert.ok(st.bag.houses.every((x) => !x.custom && x.url.startsWith("/Portkey_Bag/ui/img/items/studenid-")));
   assert.ok(st.bag.lib.some((x) => x.path === "img/items/apple.png"));
   assert.match(page.act(boss, "setBagImage", { house: "Slytherin", path: "img/items/gry-crest.png" }), /ตั้งรูปบัตร Slytherin/);

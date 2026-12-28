@@ -2,7 +2,8 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<!-- Portkey_studenid v1.6.0 : หน้าบัตรนักเรียน (โชว์ / แก้ไขรูป) · v1.0.2 บัตรตอนใช้อยู่มุมขวาบน · v1.6.0 รูปสั้นลง + STUDENT ID -->
+<!-- Portkey_studenid v1.10.0 : หน้าบัตรนักเรียน (โชว์ / แก้ไขรูป) · v1.0.2 บัตรตอนใช้อยู่มุมขวาบน · v1.6.0 รูปสั้นลง + STUDENT ID
+     v1.10.0 บัตรอาจารย์ (สีน้ำตาล ช่อง SUBJECT ไม่มี STUDENT ID / YEAR) · มุมบัตรโค้ง (รูป .webp โปร่งใส) · เตือนลิงก์รูปที่จะหาย -->
 <style>
   @font-face { font-family: "PKGaramond"; src: url("fonts/EBGaramond.ttf") format("truetype"); font-weight: 400 800; }
   @font-face { font-family: "PKSign"; src: url("fonts/GreatVibes-Regular.ttf") format("truetype"); }
@@ -12,9 +13,14 @@
   #root.on { display: block; }
   #root.edit { background: rgba(0,0,0,.45); }
   /* บัตรขนาดจริง 1200x800 แล้วย่อด้วย transform ให้พอดีจอ */
-  #card { position: absolute; left: 0; top: 0; width: 1200px; height: 800px; transform-origin: top left; animation: pop .18s ease-out; }
+  #card { position: absolute; left: 0; top: 0; width: 1200px; height: 800px; transform-origin: top left; animation: pop .18s ease-out; filter: drop-shadow(0 18px 26px rgba(0,0,0,.55)); }
   @keyframes pop { from { opacity: 0; } to { opacity: 1; } }
-  #bg { position: absolute; inset: 0; width: 1200px; height: 800px; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+  #bg { position: absolute; inset: 0; width: 1200px; height: 800px; }
+  /* v1.10.0 บัตรอาจารย์: รูปเต็มกรอบ · ไม่มี STUDENT ID / YEAR · ลายเซ็นขึ้นมาใต้ POSITION */
+  #root.prof #photoBox { height: 486px; }
+  #root.prof #sidBox, #root.prof #fYear { display: none; }
+  #root.prof #fHouse { left: 528px !important; }
+  #root.prof #sig { top: 568px; }
   /* v1.6.0 กรอบรูปสั้นลง (เดิมสูง 486) รูปชิดด้านบน โชว์ถึงใต้แขน · ที่ว่างข้างล่างเป็น STUDENT ID */
   #photoBox { position: absolute; left: 70px; top: 178px; width: 336px; height: 400px; border-radius: 4px; overflow: hidden; background: rgba(120,100,80,.12); }
   #photo { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: none; }
@@ -42,6 +48,7 @@
   .mini { background: none; border: 1px solid #5a3a3a; color: #e0a0a0; font-size: 14px; padding: 5px 10px; border-radius: 8px; cursor: pointer; margin-top: 8px; }
   #msg { margin-top: 10px; font-size: 15px; color: #8fd6a4; min-height: 20px; }
   #msg.bad { color: #ff9a9a; }
+  #warn { display: none; margin-top: 6px; font-size: 14px; line-height: 1.45; color: #ffd08a; background: rgba(255,170,60,.12); border: 1px solid rgba(255,170,60,.35); border-radius: 8px; padding: 6px 10px; }
   .muted { color: #8a93a0; font-size: 13px; margin-top: 6px; line-height: 1.5; }
 </style>
 </head>
@@ -52,7 +59,7 @@
     <div id="photoBox"><img id="photo" alt="" referrerpolicy="no-referrer"><div id="noPhoto">ยังไม่มีรูป</div></div>
     <div id="sidBox"><div class="ln" id="sidLn"></div><div class="lb">STUDENT ID</div><div id="sidNo"></div></div>
     <div class="f" id="fName" style="left:510px;top:242px" data-w="420"></div>
-    <div class="f" id="fHouse" style="left:516px;top:292px" data-w="410"></div>
+    <div class="f" id="fHouse" style="left:516px;top:292px" data-w="400"></div>
     <div class="f" id="fDob" style="left:585px;top:347px" data-w="345"></div>
     <div class="f" id="fNat" style="left:568px;top:402px" data-w="360"></div>
     <div class="f" id="fPos" style="left:540px;top:458px" data-w="390"></div>
@@ -61,10 +68,11 @@
   </div>
   <div class="hint" id="hint"></div>
   <div id="panel">
-    <h2>✏️ แก้ไขบัตรนักเรียน</h2>
+    <h2 id="pTitle">✏️ แก้ไขบัตรนักเรียน</h2>
     <div class="sub">เปลี่ยนได้แค่รูป ข้อมูลอื่นระบบใส่ให้เอง</div>
-    <label>📷 ลิงก์รูป (เช่นคลิกขวาที่รูปใน Discord > คัดลอกลิงก์)</label>
-    <input id="url" placeholder="https://..." autocomplete="off" spellcheck="false">
+    <label>📷 ลิงก์รูป (ฝากรูปที่ postimages.org แล้วก๊อป Direct link ที่ลงท้าย .jpg / .png)</label>
+    <input id="url" placeholder="https://i.postimg.cc/.../รูป.jpg" autocomplete="off" spellcheck="false">
+    <div id="warn"></div>
     <button class="mini" id="b-clear">ลบรูป</button>
     <label>🔒 ข้อมูลบนบัตร</label>
     <div class="lock" id="lockInfo"></div>
@@ -81,7 +89,22 @@
   const act = (op, extra) => send("sid:act", Object.assign({ op }, extra || {}));
   const CARD = { Gryffindor: "gryffindor", Ravenclaw: "ravenclaw", Hufflepuff: "hufflepuff", Slytherin: "slytherin" };
   const LINE_COLOR = { Gryffindor: "#7a1a1a", Ravenclaw: "#1d3470", Hufflepuff: "#8a6d10", Slytherin: "#1f4a35" };   // v1.6.0 เส้นเหนือ STUDENT ID
-  const SIG_COLOR = { Gryffindor: "#1e2a5a", Ravenclaw: "#1e2a5a", Hufflepuff: "#2a1e10", Slytherin: "#1a3a2a" };
+  const SIG_COLOR = { Gryffindor: "#1e2a5a", Ravenclaw: "#1e2a5a", Hufflepuff: "#2a1e10", Slytherin: "#1a3a2a", professor: "#3a2010" };
+  // v1.10.0 ลิงก์รูปที่ขึ้นได้ไม่นาน / ไม่ใช่ไฟล์รูป (ตรงกับ photoWarn ในเซิร์ฟ)
+  function photoWarn(url) {
+    let u = null;
+    try { u = new URL(String(url || "")); } catch { return ""; }
+    const h = u.hostname.toLowerCase(), is = (d) => h === d || h.endsWith("." + d);
+    if (is("discordapp.com") || is("discordapp.net") || is("discord.com")) return "ลิงก์ Discord หมดอายุในประมาณ 1 วัน แล้วรูปจะหายไป";
+    if (is("fbcdn.net") || is("facebook.com") || is("instagram.com") || is("cdninstagram.com")) return "ลิงก์ Facebook / Instagram หมดอายุ แล้วรูปจะหายไป";
+    if (is("drive.google.com") || is("photos.google.com") || is("photos.app.goo.gl") || h === "pin.it" || is("pinterest.com") || h === "imgur.com" || h === "www.imgur.com" || (is("postimg.cc") && !h.startsWith("i."))) return "ลิงก์นี้เป็นหน้าเว็บ ไม่ใช่ไฟล์รูป";
+    return "";
+  }
+  function showWarn(url) {
+    const w = $("warn"), t = photoWarn(url);
+    w.textContent = t ? `⚠️ ${t} · แนะนำฝากรูปที่ postimages.org แล้วก๊อป Direct link` : "";
+    w.style.display = t ? "block" : "none";
+  }
   let mode = "", cur = null;
   let pos = "tr", size = 34;   // v1.0.2 ตำแหน่ง (9 ช่อง) และขนาด (% ความกว้างจอ) ที่แอดมินตั้งใน F6
 
@@ -137,17 +160,19 @@
     if (d.pos) pos = String(d.pos);
     if (d.size) size = Number(d.size);
     const root = $("root");
-    root.className = "on" + (mode === "edit" ? " edit" : "");
-    $("bg").src = `img/card-${CARD[c.house] || "gryffindor"}.jpg`;
+    const prof = c.theme === "professor";
+    root.className = "on" + (mode === "edit" ? " edit" : "") + (prof ? " prof" : "");
+    $("bg").src = prof ? "img/card-professor.webp" : `img/card-${CARD[c.house] || "gryffindor"}.webp`;
     const set = (id, v, size) => { const el = $(id); el.textContent = v || "Unknown"; fit(el, Number(el.dataset.w) || 380, size || 31); };
-    set("fName", c.name); set("fHouse", c.house); set("fDob", c.dob); set("fNat", c.nationality); set("fPos", c.position); set("fYear", c.year);
+    set("fName", c.name); set("fHouse", prof ? c.subject || "-" : c.house); set("fDob", c.dob); set("fNat", c.nationality); set("fPos", c.position); set("fYear", c.year);
     $("sidNo").textContent = c.studentId || "------";
     $("sidLn").style.background = LINE_COLOR[c.house] || "#1f4a35";
-    const sig = $("sig"); sig.textContent = signature(c.name); sig.style.color = SIG_COLOR[c.house] || "#1e2a5a"; fit(sig, 350, 46);
+    const sig = $("sig"); sig.textContent = signature(c.name); sig.style.color = SIG_COLOR[prof ? "professor" : c.house] || "#1e2a5a"; fit(sig, 350, 46);
     if (mode === "edit") {
       if (changed) { $("url").value = c.photo || ""; setTimeout(() => $("url").focus(), 50); }
-      setPhoto($("url").value.trim() || "");
-      $("lockInfo").textContent = `${c.name} · ${c.house} · ${c.year}${c.studentId ? ` · ID ${c.studentId}` : ""}`;
+      setPhoto($("url").value.trim() || ""); showWarn($("url").value.trim());
+      $("pTitle").textContent = prof ? "✏️ แก้ไขบัตรอาจารย์" : "✏️ แก้ไขบัตรนักเรียน";
+      $("lockInfo").textContent = prof ? `${c.name} · Professor · ${c.subject || "-"}` : `${c.name} · ${c.house} · ${c.position || "Student"} · ${c.year}${c.studentId ? ` · ID ${c.studentId}` : ""}`;
       const m = $("msg"); m.textContent = d.msg || ""; m.classList.toggle("bad", d.ok === false);
       $("hint").style.display = "none";
     } else {
@@ -161,9 +186,9 @@
   }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])); }
 
-  $("url").addEventListener("input", () => setPhoto($("url").value.trim()));
+  $("url").addEventListener("input", () => { setPhoto($("url").value.trim()); showWarn($("url").value.trim()); });
   $("b-save").onclick = () => act("photo", { url: $("url").value.trim() });
-  $("b-clear").onclick = () => { $("url").value = ""; setPhoto(""); act("photo", { url: "" }); };
+  $("b-clear").onclick = () => { $("url").value = ""; setPhoto(""); showWarn(""); act("photo", { url: "" }); };
   $("b-close").onclick = () => act("close");
   $("url").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); act("photo", { url: $("url").value.trim() }); } });
   document.addEventListener("keydown", (e) => {

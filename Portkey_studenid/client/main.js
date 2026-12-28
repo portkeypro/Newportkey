@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_studenid (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_studenid (ฝั่งผู้เล่น)  v1.10.0 (เตือนลิงก์รูปที่จะหายหลังบันทึก)
 // 🪪 หน้าบัตรนักเรียน (ui/card.html)
 //   โหมด own  : เจ้าของกด "ใช้" ในกระเป๋า บัตรขึ้นกลางจอ · Backspace = ปิด (คนที่เห็นอยู่ก็ปิดตาม)
 //   โหมด seen : คนที่ยืนใกล้เจ้าของบัตร (ระยะ 1 เมตร) เห็นบัตรเดียวกัน · Backspace = ปิดเฉพาะของตัวเอง
@@ -8,7 +8,7 @@
 // ไม่แย่งปุ่มของแชท (Portkey_Chat): ตอนเปิดช่องแชทอยู่ Backspace จะลบตัวอักษรตามปกติ ไม่ปิดบัตร
 // =====================================================================
 const RES = "Portkey_studenid";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const UI = `fw://resources/${RES}/ui/card.html`;
 const SEEN_MS = 60000;   // บัตรของคนอื่นปิดเองหลัง 60 วินาที
 
@@ -104,7 +104,7 @@ Events.on("pksid:hide", (raw) => {
 Events.on("pksid:edit", (raw) => { const d = parse(raw); if (d && d.card) openView("edit", d.card); });
 Events.on("pksid:saved", (raw) => {
   const d = parse(raw); if (!d || !d.card || !view || view.mode !== "edit") return;
-  view.data = d.card; view.msg = "บันทึกแล้ว ✓"; view.ok = true; push();
+  view.data = d.card; view.msg = d.msg || "บันทึกแล้ว ✓"; view.ok = d.ok !== false; push();   // v1.10.0 ลิงก์ที่จะหาย = บันทึกแล้วแต่เตือน
 });
 Events.on("pksid:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;

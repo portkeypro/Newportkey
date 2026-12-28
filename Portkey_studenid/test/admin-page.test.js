@@ -88,6 +88,36 @@ def.click(btn({ sid: "pickH", v: "Slytherin" }));
 assert.ok(!def.render().includes("sid-ims"), "กดอีกครั้ง = ปิด");
 def.data({ list: [], settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, bag: { ok: true, virtual: false, houses: [], lib: [] } });
 assert.match(def.render(), /ต้องใช้ Portkey_Bag 2\.7\.0/);
+// v1.10.0 ตำแหน่ง Student / Prefect · อาจารย์จากสมุด
+def.data({ list: [
+  { key: "c1", name: "Alice", house: "Gryffindor", year: 3, online: true, given: true, photo: false, studentId: "111111", role: "student", subject: "" },
+  { key: "c2", name: "Bob", house: "Slytherin", year: 4, online: false, given: true, photo: false, studentId: "222222", role: "prefect", subject: "" },
+  { key: "c3", name: "Snape", house: "", year: 1, online: true, given: true, photo: false, studentId: "", role: "professor", subject: "Potions, <x>" }],
+  settings: { range: 100, autoGive: true, pos: "tr", size: 34 }, bag: { ok: false } });
+def.click(btn({ sid: "tab", v: "year" }));
+html = def.render();
+assert.match(html, /รวม 2 คน/, "จัดชั้นปีไม่นับอาจารย์");
+assert.ok(!html.includes(">Snape<"), "อาจารย์ไม่อยู่ในหน้าจัดชั้นปี");
+assert.ok(html.includes("⭐ Prefect"), "คอลัมน์ตำแหน่ง");
+def.change({ target: { dataset: { sidPick: "c1" }, checked: true } });
+html = def.render();
+assert.ok(html.includes('data-sid="posMany"'), "ปุ่มตั้งตำแหน่งหลายคน");
+def.click(btn({ sid: "posMany", v: "prefect" }));
+asks.pop()();
+assert.deepStrictEqual(acts.pop(), ["studenid", "setPos", { keys: ["c1"], pos: "prefect" }]);
+def.click(btn({ sid: "none" }));
+def.click(btn({ sid: "posMany", v: "prefect" }));
+assert.strictEqual(toasts.pop()[1], false, "ยังไม่เลือกใคร = เตือน");
+def.click(btn({ sid: "tab", v: "cards" }));
+html = def.render();
+assert.ok(html.includes("🎓 Professor") && html.includes("Potions, &#60;x&#62;"), "อาจารย์ + วิชา (escape)");
+assert.ok(!html.includes('data-key="c3" data-name="Snape">🪪'), "อาจารย์ไม่มีปุ่มแจกบัตรนักเรียน");
+assert.ok(html.includes('data-sid="pos1" data-key="c1"') && html.includes("⭐ เป็น Prefect"));
+assert.ok(html.includes('data-sid="pos1" data-key="c2"') && html.includes("เป็น Student"));
+assert.ok(!html.includes('data-sid="pos1" data-key="c3"'), "เปลี่ยนตำแหน่งอาจารย์ไม่ได้");
+def.click(btn({ sid: "pos1", key: "c2", v: "student", name: "Bob" }));
+assert.deepStrictEqual(acts.pop(), ["studenid", "setPos", { keys: ["c2"], pos: "student" }]);
+assert.ok(!/undefined/.test(html));
 process.stdout.write("admin page: all checks passed\n");
 // หน้าบัตร (card.html) ไม่มี OWL POST
 {

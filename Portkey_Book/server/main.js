@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.7.1
+// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.8.0 (api teacherOf / teachers ให้ Portkey_studenid ทำบัตรอาจารย์)
 // 📖 สมุดเวทมนตร์ + ภารกิจบ้าน + ตราประทับการเรียน + หน้าอาจารย์
 // - สมุดเป็นไอเท็มเฉพาะตัวในกระเป๋า (Portkey_Bag 2.7.0+) คลิกขวา "📖 เปิด" หรือพิมพ์ /book
 //   ปกและที่คั่นเป็นสีบ้านของเจ้าของ (ยังไม่มีบ้าน = สีม่วงเดิม)
@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.7.1";
+const VERSION = "1.8.0";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
@@ -1300,7 +1300,7 @@ const SET_ACTS = {
     if (Array.isArray(p.subjects)) t.subjects = p.subjects.map(String).filter((s) => subjects().includes(s)).slice(0, 40);
     fixSettings(); save("settings");
     alog("bookSet", actor, null, { msg: `อาจารย์ ${t.name}: ${t.subjects.join(", ") || "(ยังไม่มีวิชา)"}` });
-    refresh(PG_TEACH);
+    refresh(PG_TEACH); teachersChanged();
     return `บันทึกวิชาของ ${t.name} แล้ว · อย่าลืมให้ยศที่มีสิทธิ์ "อาจารย์" ในหน้า ยศ & สิทธิ์`;
   },
   teacherDel(actor, p) {
@@ -1308,7 +1308,7 @@ const SET_ACTS = {
     if (!t) return err("ไม่พบอาจารย์คนนี้");
     delete settings.teachers[p.key]; save("settings");
     alog("bookSet", actor, null, { msg: `เอา ${t.name} ออกจากอาจารย์ประจำวิชา` });
-    refresh(PG_TEACH);
+    refresh(PG_TEACH); teachersChanged();
     return `เอา ${t.name} ออกแล้ว`;
   },
   subjects(actor, p) {
@@ -1422,8 +1422,17 @@ Events.on("chatCommand", onChat);
 // ---------------------------------------------------------------------
 // API ให้ resource อื่น: Exports.get("Portkey_Book", "api")
 // ---------------------------------------------------------------------
+// v1.8.0 แก้รายชื่ออาจารย์ประจำวิชา: บอก resource อื่น (Portkey_studenid ทำบัตรอาจารย์) ผ่าน Events "pkbook:teachers"
+function teachersChanged() {
+  try { Promise.resolve(Events.emit("pkbook:teachers", {})).catch(() => {}); } catch { /* ไม่มีใครฟัง */ }
+}
+const teacherView = (k, t) => ({ key: k, name: t.name, subjects: t.subjects.filter((s) => subjects().includes(s)) });
 const api = {
   version: VERSION,
+  /** v1.8.0 อาจารย์ประจำวิชา (ตั้งค่าสมุด) ของตัวละคร "c<เลขตัวละคร>": { key, name, subjects } หรือ null · เปลี่ยนแล้วมี Events "pkbook:teachers" */
+  teacherOf(k) { k = String(k || ""); const t = Object.prototype.hasOwnProperty.call(settings.teachers, k) ? settings.teachers[k] : null; return t ? teacherView(k, t) : null; },
+  /** รายชื่ออาจารย์ทั้งหมด [{ key, name, subjects }] */
+  teachers() { return Object.entries(settings.teachers).map(([k, t]) => teacherView(k, t)); },
   /** สัญญาณภารกิจ: event(player, "fish", { id: "<รหัสไอเท็ม>", name: "ปลาทอง", n: 1 }) คืนจำนวนภารกิจที่นับ */
   event: (player, type, data) => { try { return onEvent(player, type, data); } catch (e) { console.warn(`[${RES}] event ${type} failed: ${e && e.message}`); return 0; } },
   /** เพิ่มเงื่อนไขใหม่: registerCondition("quidditch", { n: "ชนะควิดดิช", tgt: "text", unit: "ครั้ง", h: "...", options: () => ["..."] }) */
