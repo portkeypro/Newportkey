@@ -17,7 +17,7 @@ function world(o = {}) {
   w.cat = cat;
   const bag = { categories: () => [{ id: "food", label: "อาหาร" }, { id: "drink", label: "เครื่องดื่ม" }], items: () => Object.entries(cat).map(([id, x]) => ({ id, ...x })), item: (id) => (cat[id] ? { id, ...cat[id] } : null), itemLabel: (id) => cat[id].label, accountKey: (p) => p.char,
     give: (p, id, n) => { if (w.bagFull) return { ok: false }; p.bag.push(id); return { ok: true }; } };
-  const host = { registerPerms() {}, registerPage: (x) => { w.page = x; }, unregisterPage() {}, refreshPage() {}, can: (p) => !!p.admin, log() {}, notify: (p, t, ok) => w.notes.push([p.id, t, ok]), menuKey: () => "home", hold() {}, release() {}, gameMinutes: () => w.min };
+  const host = { registerPerms() {}, registerPage: (x) => { (w.pages ||= {})[x.id] = x; w.page = w.pages.hall; }, unregisterPage() {}, refreshPage() {}, can: (p) => !!p.admin, log() {}, notify: (p, t, ok) => w.notes.push([p.id, t, ok]), menuKey: () => "home", hold() {}, release() {}, gameMinutes: () => w.min };
   class D extends Date { static now() { return w.now; } }
   const M = Object.create(Math); for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k]; M.random = () => w.rand;
   const ctx = { require, process, Buffer, URL, Date: D, Math: M, console: { log() {}, warn: (...a) => w.notes.push(["warn", a.join(" ")]), error() {} }, __dirname: path.join(res, "server"),

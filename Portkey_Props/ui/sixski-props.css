@@ -61,3 +61,9 @@
 .pp-mg .gi.add { border: 2px dashed #d1aa6c !important; background: none !important; }
 .pp-mg .ck { position: absolute; right: 5px; top: 5px; width: 18px; height: 18px; border-radius: 50%; background: #d1aa6c; color: #2d2a11; font-size: 12px; line-height: 18px; }
 .pp-mg .empty { grid-column: 1 / -1; }
+
+/* v1.12.0 🏛 ห้องโถงใหญ่ */
+.pp-htabs { padding: 2px 4px 10px; }
+.pp-evadd { margin-top: 12px; }
+.pp-evin { justify-content: flex-end; padding-bottom: 8px; }
+.pp-evt { width: 72px; text-align: center; }

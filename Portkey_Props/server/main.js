@@ -9,13 +9,13 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
 // ---------------------------------------------------------------------
 const HOST = "sixski-admin";
-const PAGE_ID = "props";
+const PAGE_ID = "props", HALL_ID = "hall";   // v1.12.0 หน้า 🏛 ห้องโถงใหญ่ (อาหาร / ที่นั่ง / อีเวนต์)
 let hostApi = null;
 function host() {
   if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } }
@@ -26,11 +26,12 @@ const sessionOf = (player) => (player ? { name: String(player.nickname || ""), a
 const log = (type, actor, target, detail) => { try { host() && host().log(type, actor, target, detail); } catch { /* ไม่เป็นไร */ } };
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 function toast(player, text, ok = true) { try { if (host()) host().notify(player, text, ok, RES); else player.sendChat(`[Props] ${text}`); } catch { /* ไม่เป็นไร */ } }
-function refreshMenus() { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
+function refreshMenus() { try { host() && host().refreshPage(PAGE_ID); host() && host().refreshPage(HALL_ID); } catch { /* ไม่เป็นไร */ } }
 const menuKey = () => { try { return String((host() && host().menuKey()) || "home"); } catch { return "home"; } };
-// ระหว่างจัดวาง: ปิดเมนู ADMIN · เสร็จแล้วเปิดกลับมาที่หน้า 🪑 พร็อพ
+// ระหว่างจัดวาง: ปิดเมนู ADMIN · เสร็จแล้วเปิดกลับมาที่หน้าที่กดเข้ามา
+const lastPage = new Map();   // player.id -> หน้าที่กดล่าสุด
 function hold(player) { try { host() && host().hold(player); } catch { /* ไม่เป็นไร */ } }
-function release(player, back = true) { try { host() && host().release(player, back ? PAGE_ID : ""); } catch { /* ไม่เป็นไร */ } }
+function release(player, back = true) { try { host() && host().release(player, back ? lastPage.get(player.id) || PAGE_ID : ""); } catch { /* ไม่เป็นไร */ } }
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์ (แบบเดียวกับ Portkey_Farm)
@@ -562,15 +563,19 @@ const PERMS = [
   ["propsSeats", "จัดการจุดนั่ง (เพิ่ม / ปรับ / เลือกท่า)"],
   ["propsRites", "จัดการจุดพิธี 🎩 (กด F เดินไปนั่ง + หมวก)"],
   ["propsMeals", "ตั้งค่าอาหารในห้องโถง"],
+  ["propsEvents", "จัดอีเวนต์ในห้องโถง + ขอบเขตห้อง"],
 ];
-const anyPerm = (player) => PERMS.some(([k]) => can(player, k));
+const HALL_PERMS = ["propsMeals", "propsSeats", "propsEvents"];
+const anyPerm = (player) => PERMS.some(([k]) => k !== "propsMeals" && k !== "propsEvents" && can(player, k));   // หน้าพร็อพ
+const hallPerm = (player) => HALL_PERMS.some((k) => can(player, k));
 // opts จากหน้าเมนู: { q: ค้นหาในรายการวางแล้ว, limit }
 function pageState(player, opts) {
-  if (!anyPerm(player)) return null;
+  const inHallPage = !!(opts && opts.page === HALL_ID);
+  if (!(inHallPage ? hallPerm : anyPerm)(player)) return null;
   const at = posOf(player);
   const q = String((opts && opts.q) || "").trim().toLowerCase().slice(0, 60);
   const limit = Math.round(num(opts && opts.limit, 20, 2000, 150));
-  const near = propsData.list
+  const near = inHallPage ? [] : propsData.list
     .filter((p) => !q || String(p.name).toLowerCase().includes(q) || String(p.model).toLowerCase().includes(q) || String(p.by || "").toLowerCase().includes(q))
     .map((p) => {
       const other = at && p.areaId && at.areaId && p.areaId !== at.areaId;
@@ -591,9 +596,10 @@ function pageState(player, opts) {
     editing: edits.has(player.id), scene: scenes.has(player.id),
     rangeM: num(settings.maxEditRangeM, 5, 5000, 100),
     seats: can(player, "propsSeats") ? seatsState(player, opts || {}) : null,
-    rites: can(player, "propsRites") ? ritesState(player) : null,
-    meal: can(player, "propsMeals") ? mealState(player, opts) : null,
-    level: can(player, "propsLevel") ? {
+    rites: !inHallPage && can(player, "propsRites") ? ritesState(player) : null,
+    meal: inHallPage && can(player, "propsMeals") ? mealState(player, opts) : null,
+    hall: inHallPage && can(player, "propsEvents") ? hall.state(player, opts) : null,
+    level: !inHallPage && can(player, "propsLevel") ? {
       api: hasLevelApi(),
       hidden: Object.entries(levelData.hidden).map(([key, v]) => ({ key, ...v })),
       noF: Object.entries(levelData.noF).map(([key, v]) => ({ key, ...v })),
@@ -768,11 +774,16 @@ function registerWithHost() {
   if (!api) { if (!warned) console.error(`[${RES}] ${HOST} v1.8.0+ not found! Install / ensure sixski-admin first (props page lives in its ADMIN menu).`); warned = true; return false; }
   warned = false;
   api.registerPerms(RES, PERMS, "พร็อพ");
+  const act = (id) => (player, type, data) => { lastPage.set(player.id, id); const fn = Object.prototype.hasOwnProperty.call(extActions, type) ? extActions[type] : null; return fn ? fn(player, data || {}) : null; };
+  api.registerPage({
+    id: HALL_ID, name: "ห้องโถงใหญ่", resource: RES, script: `/${RES}/ui/sixski-props.js`, style: `/${RES}/ui/sixski-props.css`,
+    show: hallPerm, state: (player, opts) => pageState(player, { ...opts, page: HALL_ID }), act: act(HALL_ID),
+  });
   api.registerPage({
     id: PAGE_ID, resource: RES, script: `/${RES}/ui/sixski-props.js`, style: `/${RES}/ui/sixski-props.css`,
     show: anyPerm,
     state: pageState,
-    act(player, type, data) { const fn = extActions[type]; return fn ? fn(player, data || {}) : null; },
+    act: act(PAGE_ID),
   });
   return true;
 }
@@ -1030,7 +1041,7 @@ Events.onClient("pkprops:gameseats", (player, d) => {
     if (tagged) save("seats");
   }
   pulls.set(player.id, { at: Date.now(), tok: newId(), areaId: at ? at.areaId : "", list, dup, tagged, full: raw.length >= 500, err: at ? String(d.err || "").slice(0, 80) : "อ่านตำแหน่งไม่ได้" });
-  try { host().refreshPage(PAGE_ID); } catch { /* เมนูปิดไปแล้ว */ }
+  refreshMenus();
 });
 Events.onClient("pkprops:stand", (player) => standUp(player, "client"));
 Events.onClient("pkprops:sitpose", (player, d) => {
@@ -1808,6 +1819,25 @@ Events.on("chatCommand", (player, message, command) => {
 });
 
 // ---------------------------------------------------------------------
+// 🎉 อีเวนต์ในห้องโถงใหญ่ + ขอบเขตห้อง (v1.12.0) · อยู่ใน server/hall.js
+// ---------------------------------------------------------------------
+const hall = require(path.join(RES_DIR, "server", "hall.js"))({
+  RES, store, save, need, err, log, toast, send, posOf, onlineById, keyOf: mealKey, sitting, isMealSeat, seatById, apiOf, hold, release, refresh: refreshMenus,
+  clock: () => Date.now(),
+  online: () => { try { return PlayerManager.getAll(); } catch { return []; } },
+  world: () => (typeof World === "undefined" ? null : World),
+  busy: (player) => edits.has(player.id) || scenes.has(player.id),
+});
+Object.assign(extActions, hall.actions);
+setInterval(() => { try { hall.tick(); } catch (e) { console.warn(`[${RES}] hall event: ${e.message}`); } }, 5000);
+Events.onClient("pkprops:zoneop", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.pinOp(player, String((d && d.op) || "")); });
+Events.on("playerDisconnect", (player) => { if (player) { hall.leave(player.id); lastPage.delete(player.id); } });
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() !== "hallcheck") return;
+  for (const t of [`ห้องโถงใหญ่ v${VERSION}`, ...hall.check(player)]) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
+});
+
+// ---------------------------------------------------------------------
 // API ให้ resource อื่นใช้ (เช่น ระบบฟาร์มในอนาคต): Exports.get("Portkey_Props", "api")
 // ---------------------------------------------------------------------
 const api = {
@@ -1830,6 +1860,8 @@ const api = {
   byTag(tag) { return propsData.list.filter((p) => p.tag === tag).map((p) => ({ ...p })); },
   /** v1.6.4 ระยะมองเห็นป้าย (ม.): { rite, say, npc (null = ค่าของระบบนั้นเอง), pet, shop, fade (%) } */
   labelRanges() { return labelLook(); },
+  /** v1.12.0 ผู้เล่นอยู่ในขอบเขตห้องโถงใหญ่ที่แอดมินปักไว้ไหม (ยังไม่ได้ปัก = false) */
+  inHall(player) { return hall.inHall(player); },
 };
 Exports.register("api", api);
 
@@ -1843,6 +1875,7 @@ function startUp() {
   if (!registerWithHost()) { let n = 0; const t = setInterval(() => { if (registerWithHost() || ++n > 30) clearInterval(t); }, 2000); }
   propsData.list.forEach(showProp);
   applyLevelEdits();
+  hall.start();
   console.log(`[${RES}] v${VERSION} ready: ${propsData.list.length} props (data: ${DATA_DIR})`);
 }
 Events.on("resourceStart", (name) => {
@@ -1856,7 +1889,8 @@ Events.on("resourceStop", (name) => {
   for (const [pid, ed] of [...edits]) { const pl = onlineById(pid); if (pl) { endEdit(pl, "gone"); release(pl, false); } else { if (ed.kind === "new") dropObject(ed.key); edits.delete(pid); } }
   for (const [pid] of [...riting]) { const pl = onlineById(pid); if (pl) riteEnd(pl, "fail"); else riting.delete(pid); }
   for (const [pid] of [...seatHolding]) { const pl = onlineById(pid); if (pl) seatUnhold(pl); else seatHolding.delete(pid); }   // v1.6.9 ไม่ให้มีดค้าง
+  hall.stop();
   flushAll();
-  try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
+  try { host() && host().unregisterPage(HALL_ID); host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   started = false; stopped = true;
 });
