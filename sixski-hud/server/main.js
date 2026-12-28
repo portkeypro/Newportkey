@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.9.1 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.10.0 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.9.1";
+const VERSION = "3.10.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -340,11 +340,18 @@ function rememberSpell(spell) {
   if (config.knownSpells.length > 300) config.knownSpells.shift();
   save("config");
 }
+// v3.10.0 ใช้ไอเท็มในกระเป๋าแล้วเกมส่งสัญญาณร่ายเวทตามมา (เช่น ท่าดื่มยา) = ไม่หักมานาช่วงนั้น
+// p.id → { until, why } · recent = เวทล่าสุด 5 ครั้งต่อคน ดูใน /checkhud
+const skipUntil = new Map(), recent = new Map();
+function skipCast(p, ms, why) { if (p && p.id != null) skipUntil.set(p.id, { until: Date.now() + Math.max(0, Math.min(30000, Number(ms) || 0)), why: String(why || "").slice(0, 40) }); }
 function cast(p, spell) {
   const r = rec(p);
   spell = String(spell || "").slice(0, 160);
   rememberSpell(spell);
-  const cost = costOf(spell) + talentCost(p, spell);
+  const sk = skipUntil.get(p.id), skip = !!(sk && sk.until > Date.now());
+  const cost = skip ? 0 : costOf(spell) + talentCost(p, spell);
+  const L = recent.get(p.id) || [];
+  L.unshift({ t: Date.now(), spell, cost, skip: skip ? sk.why : "" }); L.length = Math.min(L.length, 5); recent.set(p.id, L);
   r.mana = Math.max(0, r.mana - cost);
   updateBlock(r);
   save("players");
@@ -706,6 +713,8 @@ function checkLines(p) {
   out.push(`House (Portkey_Dormitory): ${s.house ? `OK ${s.house}` : (api("Portkey_Dormitory", "houseOf") ? "OK (no house yet)" : "FAIL - Portkey_Dormitory not running")}`);
   out.push(`ID (sixski-admin): ${s.id != null ? `OK ${s.id}` : "FAIL - sixski-admin not running or no api.sidOf"}`);
   out.push(`Spells seen: ${config.knownSpells.length}`);
+  { const L = recent.get(p.id) || []; // v3.10.0 เวทล่าสุดที่หักมานา (หาว่ามานาลดเพราะอะไร)
+    out.push(`Last casts: ${L.length ? L.map((x) => `${x.spell.slice(x.spell.lastIndexOf("/") + 1) || "(no name)"} -${x.cost}${x.skip ? " (after item, free)" : ""} ${Math.round((Date.now() - x.t) / 1000)}s ago`).join(" | ") : "none yet"}`); }
   const st = config.starve, r = rec(p);
   const g = config.regen;
   out.push(`HP regen: ${g.mode === "game" ? "GAME (game's own recovery)" : g.mode === "off" ? "OFF (no recovery)" : `CUSTOM ${g.perSec} HP/s, pause ${g.hitPauseSec}s after a hit${g.minNeedsPct ? `, only when food and water >= ${g.minNeedsPct}%` : ""}`} - now: ${r.down ? "down" : starving.has(p.id) ? "paused (starving)" : g.mode === "custom" && Date.now() - (lastHitAt.get(p.id) || 0) < g.hitPauseSec * 1000 ? "paused (hit)" : "ok"}${g.mode === "custom" ? ` - healed ${regenStat.healed} times since start` : ""}`);
@@ -836,6 +845,8 @@ const hudApi = {
   note(p, d) { if (!d || typeof d !== "object") return false; send(p, "sxhud:note", d); return true; },
   getMana: (p) => rec(p).mana,
   setMana(p, n) { const r = rec(p); r.mana = num(n, 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
+  /** v3.10.0 ไม่หักมานาตอนร่ายเวทช่วง ms มิลลิวินาทีจากนี้ (Portkey_Bag เรียกตอนใช้ไอเท็ม) */
+  skipCast(p, ms, why) { skipCast(p, ms, why); },
   addMana(p, n) { const r = rec(p); r.mana = num(r.mana + Number(n || 0), 0, r.max, r.mana); updateBlock(r); save("players"); pushState(p); return r.mana; },
   take(p, n) { const r = rec(p); n = Number(n) || 0; if (r.mana < n) return false; r.mana -= n; updateBlock(r); save("players"); pushState(p); return true; },
   // v2.5.0 ให้กระเป๋าสั่งอัปเดต HUD ทันที (ช่องลัดเปลี่ยน / เพิ่งกดใช้) ไม่ต้องรอรอบ 1 วินาที
@@ -857,7 +868,7 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { notes.forgetPlayer(p.id); lastSent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
+Events.on("playerDisconnected", (p) => { notes.forgetPlayer(p.id); lastSent.delete(p.id); skipUntil.delete(p.id); recent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => notes.register(), 1000); });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; return; }

@@ -283,37 +283,49 @@ test("ui/admin-page.js ไม่มี syntax error และลงทะเบ�
   ctx.window.SX.askText = (t, sub, cur, fn) => { fn(); };
   reg.potion.click(ev("pdel", { v: "2" }));
   assert.strictEqual(JSON.stringify(acts), JSON.stringify([["stationEdit", { id: "st1", addPot: true }], ["stationEdit", { id: "st1", pot: 2, cauldron: "brass" }], ["stationEdit", { id: "st1", part: "pot2", nudge: { z: 0.1 } }], ["stationEdit", { id: "st1", delPot: 2 }]]));
-  // v1.13.0 📜 สูตร
-  reg.potion.data({ bag: true, objApi: true, key: "F", radiusM: 2.5, maxBrews: 2, stations: [], models: [], cauldrons: [], parts: [], anims: [{ k: "loop", label: "l", path: "/Game/L.L", name: "L", isDef: true }], secs: {}, search: { q: "x", list: [["/Game/A.A", "A"]], total: 1 }, ingMax: 4,
-    recipes: [{ id: "wiggenweld", label: "ยาวิกเกนเวลด์", en: "Wiggenweld Potion", icon: "🧪", off: false, secs: 60, yield: 1, effects: { heal: 400, mana: 0, energy: 0 }, fx: "เลือด +400",
-      ings: [{ id: "horklump", n: 1, label: "น้ำเห็ดฮอร์กลัมป์", icon: "🍄", item: "bait_horklump", img: "/Portkey_Bag/ui/img/items/h.webp" }, { id: "dittany", n: 2, label: "ใบดิตทานี", icon: "🌿", item: "ing_dittany", img: "" }],
-      def: { ings: "น้ำเห็ดฮอร์กลัมป์ ×1 · ใบดิตทานี ×1", secs: 60, yield: 1, fx: "เลือด +400" }, changed: true },
-      { id: "felix", label: "ยาเฟลิกซ์", en: "Felix", icon: "🍀", off: true, secs: 300, yield: 1, effects: {}, fx: "", ings: [{ id: "lacewing", n: 1, label: "แมลง", icon: "🪰", item: "bait_lacewing", img: "" }], def: null, changed: false }],
-    bagCats: [["potioning", "วัตถุดิบปรุงยา", "🌿"], ["other", "อื่น ๆ", "📦"]], bagItems: [["food_apple", "แอปเปิล", "🍎", "", "other"], ["ing_dittany", "ใบดิตทานี", "🌿", "fw://resources/Portkey_Fishing/ui/img/d.webp", "potioning"]] });
+  // v1.19.0 📜 สูตร = ไอเท็มที่ได้
+  reg.potion.data({ bag: true, objApi: true, key: "F", radiusM: 2.5, maxBrews: 2, stations: [], models: [], cauldrons: [], parts: [], anims: [{ k: "loop", label: "l", path: "/Game/L.L", name: "L", isDef: true }], secs: {}, search: { q: "x", list: [["/Game/A.A", "A"]], total: 1 }, ingMax: 4, cmdApi: true,
+    recipes: [{ id: "potion_007", item: "potion_007", label: "น้ำยาเพิ่มเลือด(เล็ก)", icon: "🧪", img: "", off: false, secs: 60, yield: 1, cat: "heal", gone: false, problem: "", cmds: [{ name: "ใช้", fx: "เลือด +30" }], noFx: false,
+      ings: [{ id: "horklump", n: 1, label: "น้ำเห็ดฮอร์กลัมป์", icon: "🍄", item: "bait_horklump", bait: true, img: "/Portkey_Bag/ui/img/items/h.webp" }, { id: "dittany", n: 2, label: "ใบดิตทานี", icon: "🌿", item: "ing_dittany", img: "" }],
+      def: { ings: "น้ำเห็ดฮอร์กลัมป์ ×1 · ใบดิตทานี ×1", secs: 60, yield: 1 }, changed: true },
+      { id: "my_tonic", item: "my_tonic", label: "ยาบำรุง", icon: "💊", img: "", off: true, secs: 300, yield: 1, cat: "sp", gone: false, problem: "ยังไม่มีวัตถุดิบ", cmds: [], noFx: true, ings: [], def: null, changed: false }],
+    bagCats: [["potioning", "วัตถุดิบปรุงยา", "🌿"], ["other", "อื่น ๆ", "📦"]], bagItems: [["food_apple", "แอปเปิล", "🍎", "", "other"], ["ing_dittany", "ใบดิตทานี", "🌿", "fw://resources/Portkey_Fishing/ui/img/d.webp", "potioning"], ["potion_007", "น้ำยาเพิ่มเลือด(เล็ก)", "🧪", "", "other"]] });
   reg.potion.click(ev("tab", { v: "recipe" }));
   const h5 = reg.potion.render();
-  assert.ok(h5.includes("📜 สูตร") && h5.includes("น้ำเห็ดฮอร์กลัมป์ ×1") && h5.includes("ใบดิตทานี ×2") && h5.includes("ค่าเดิม (ตามเกม)") && h5.includes("แอปเปิล") && h5.includes('data-pp-isel="1" data-search="1"') && h5.includes("<optgroup") && h5.includes("✓ ใบดิตทานี") && h5.includes("✎ ชื่อไทย") && h5.includes("width:84px") && h5.includes("กลับเป็นค่าเดิม") && h5.includes("⛔"), "recipe tab");
+  assert.ok(h5.includes("📜 สูตร") && h5.includes("น้ำเห็ดฮอร์กลัมป์ ×1") && h5.includes("ใบดิตทานี ×2") && h5.includes("ค่าเริ่มต้น:") && h5.includes("แอปเปิล") && h5.includes('data-pp-isel="1" data-search="1"') && h5.includes("<optgroup") && h5.includes("✓ ใบดิตทานี"), "recipe tab");
+  assert.ok(h5.includes("เลือด +30") && h5.includes("ADMIN › กระเป๋า") && h5.includes('data-pp="rdel"') && h5.includes('data-pp="rnew"') && h5.includes('data-pp="rkind"'), "item effects + new/delete/category");
+  assert.ok(!h5.includes('data-pp="rname"') && !h5.includes('data-k="heal"') && !h5.includes('data-pp="rcure"'), "old name/effect fields removed");
   acts.length = 0; ctx.window.SX.askText = (t, sub, cur, fn) => { asked = fn; };
   assert.strictEqual(reg.potion.change({ target: { dataset: { ppIsel: "1" }, value: "food_apple" } }), true);
   assert.strictEqual(reg.potion.change({ target: { dataset: {}, value: "x" } }), false);
   reg.potion.click(ev("rcat", { v: "potioning" }));
   const h6 = reg.potion.render();
   assert.ok(!h6.includes("<optgroup") && !h6.includes(">แอปเปิล (") && h6.includes("ใบดิตทานี (ing_dittany)"), "category filter");
-  reg.potion.click(ev("rname", { k: "label" })); asked("ยาใหม่");
-  reg.potion.click(ev("rname", { k: "en" })); assert.strictEqual(asked(""), false);
+  reg.potion.click(ev("rcat", { v: "" }));
   reg.potion.click(ev("ringn", { k: "dittany", v: "1" }));
   reg.potion.click(ev("ringask", { k: "horklump", v: "1", l: "x" })); asked("5");
   reg.potion.click(ev("rnum", { k: "secs" })); asked("30");
-  reg.potion.click(ev("rnum", { k: "mana" })); asked("-10");
-  reg.potion.click(ev("rcure"));
+  reg.potion.click(ev("rkind", { v: "fight" }));
   reg.potion.click(ev("roff"));
   reg.potion.click(ev("rreset")); asked();
-  reg.potion.click(ev("rsel", { v: "felix" }));
-  assert.ok(reg.potion.render().includes("ไม่มีค่าเดิม"), "felix selected");
+  // เปลี่ยนไอเท็มที่ได้
+  reg.potion.click(ev("plink"));
+  assert.ok(reg.potion.render().includes('data-pp-isel="potion"'), "item picker for output");
+  reg.potion.change({ target: { dataset: { ppIsel: "potion" }, value: "food_apple" } });
+  // ＋ สร้างสูตรใหม่
+  reg.potion.click(ev("rnew"));
+  const h7 = reg.potion.render();
+  assert.ok(h7.includes('data-pp-isel="new"') && h7.includes("✓ น้ำยาเพิ่มเลือด(เล็ก)"), "create picker marks items that have a recipe");
+  reg.potion.change({ target: { dataset: { ppIsel: "new" }, value: "food_apple" } });
+  assert.ok(!reg.potion.render().includes('data-pp-isel="new"'), "picker closes after create");
+  reg.potion.click(ev("rsel", { v: "my_tonic" }));
+  const h8 = reg.potion.render();
+  assert.ok(h8.includes("ยังปรุงไม่ได้") && h8.includes("ยังไม่มีผลตอนใช้") && !h8.includes("ค่าเริ่มต้น:"), "warnings for own recipe");
   reg.potion.click(ev("roff"));
-  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["recipeEdit", { id: "wiggenweld", addItem: "food_apple" }], ["recipeEdit", { id: "wiggenweld", label: "ยาใหม่" }], ["recipeEdit", { id: "wiggenweld", ing: "dittany", n: 1 }], ["recipeEdit", { id: "wiggenweld", ing: "horklump", n: 5 }],
-    ["recipeEdit", { id: "wiggenweld", secs: 30 }], ["recipeEdit", { id: "wiggenweld", mana: -10 }], ["recipeEdit", { id: "wiggenweld", cure: true }], ["recipeEdit", { id: "wiggenweld", off: true }], ["recipeEdit", { id: "wiggenweld", reset: true }],
-    ["recipeEdit", { id: "felix", off: false }]]));
+  reg.potion.click(ev("rdel")); asked();
+  assert.strictEqual(JSON.stringify(acts), JSON.stringify([["recipeEdit", { id: "potion_007", addItem: "food_apple" }], ["recipeEdit", { id: "potion_007", ing: "dittany", n: 1 }], ["recipeEdit", { id: "potion_007", ing: "horklump", n: 5 }],
+    ["recipeEdit", { id: "potion_007", secs: 30 }], ["recipeEdit", { id: "potion_007", cat: "fight" }], ["recipeEdit", { id: "potion_007", off: true }], ["recipeEdit", { id: "potion_007", reset: true }],
+    ["recipeEdit", { id: "potion_007", potion: "food_apple" }], ["recipeEdit", { create: "food_apple" }], ["recipeEdit", { id: "my_tonic", off: false }], ["recipeEdit", { id: "my_tonic", del: true }]]));
   reg.potion.click(ev("tab", { v: "anim" }));
   assert.ok(reg.potion.render().includes("/Game/A.A"), "anim tab");
   reg.potion.click(ev("tab", { v: "fx" }));

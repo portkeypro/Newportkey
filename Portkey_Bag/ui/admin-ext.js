@@ -293,8 +293,8 @@
 
   // ---------------- ตัวแก้คำสั่งคลิกขวา (ใช้ทั้งหมวดและไอเท็ม) ----------------
   const FX = {
-    anim: ["🎬", "ท่าทาง + ของในมือ"], eat: ["🍗", "กิน (หลอดอาหาร)"], drink: ["🥤", "ดื่ม (หลอดน้ำ)"],
-    heal: ["❤️", "ฮีล (เลือด)"], mana: ["🔮", "มานา"], give: ["🎁", "ให้ไอเท็ม"], random: ["🎲", "สุ่มรางวัล"],
+    anim: ["🎬", "ท่าทาง + ของในมือ"], eat: ["🍗", "กิน (หลอดอาหาร)"], drink: ["🥤", "ดื่ม (หลอดน้ำ)"], energy: ["⚡", "พลังงาน (หลอดพลังงาน)"],
+    heal: ["❤️", "ฮีล (เลือด)"], mana: ["🔮", "มานา"], cure: ["🌿", "แก้พิษ"], give: ["🎁", "ให้ไอเท็ม"], random: ["🎲", "สุ่มรางวัล"],
     money: ["💰", "เงิน"], msg: ["💬", "ข้อความ / ป๊อปอัป"], warp: ["📍", "วาร์ป"],
   };
   // ผลทั้งหมด: ของ Portkey_Bag + ที่ resource อื่นเพิ่มเข้ามา (v1.2.0)
@@ -320,7 +320,7 @@
       ${list.map((x) => `<option value="${esc(x.path)}" ${x.path === cur ? "selected" : ""}>${esc(x.name)}</option>`).join("")}`;
   }
   // v2.2.0 กิน / ดื่ม / มานา: [หน่วย, ต่ำสุด, สูงสุด, ช่องเช็กใน fxReady, resource]
-  const NEED_FX = { eat: ["อาหาร", -100, 100, "needs", "rp-needs"], drink: ["น้ำ", -100, 100, "needs", "rp-needs"], mana: ["มานา", -100000, 100000, "mana", "sixski-hud"] };
+  const NEED_FX = { eat: ["อาหาร", -100, 100, "needs", "rp-needs"], drink: ["น้ำ", -100, 100, "needs", "rp-needs"], energy: ["พลังงาน", -100, 100, "needs", "rp-needs"], mana: ["มานา", -100000, 100000, "mana", "sixski-hud"] };
   // ---------------- v2.17.0 🎲 สุ่มรางวัล (เงิน / ไอเท็ม / ไม่ได้อะไร) ----------------
   const RW_KIND = [["money", "💰 เงิน"], ["item", "🎁 ไอเท็ม"], ["none", "ไม่ได้อะไร"]];
   // ช่องทั้งหมดวาดจากร่างเสมอ (data-keep="no") ไม่ให้เมนูใส่ค่าที่เคยพิมพ์กลับผิดแถวหลังลบแถว
@@ -400,6 +400,8 @@
       const [unit, lo, hi, ready, who] = NEED_FX[e.type];
       f = `<span class="muted">+</span><input type="number" data-bag-ef="${i}:amount" value="${esc(e.amount ?? 20)}" min="${lo}" max="${hi}" step="1" style="width:80px"><span class="muted">${unit} (ติดลบ = ลด)</span>`
         + (B().fxReady && !B().fxReady[ready] ? `<span class="warnx">⚠ ${who} ยังไม่ได้เปิด หลอดจะไม่ขยับ</span>` : "");
+    } else if (e.type === "cure") {   // v2.18.0
+      f = `<span class="muted">ถอนพิษจากหีบต้องคำสาป</span>` + (B().fxReady && B().fxReady.cure === false ? `<span class="warnx">⚠ Portkey_Treasure ยังไม่ได้เปิด แก้พิษไม่ได้</span>` : "");
     } else if (e.type === "heal") f = `<input type="number" data-bag-ef="${i}:amount" value="${esc(e.amount ?? 100)}" min="1" style="width:80px"><span class="muted">HP</span>`;
     else if (e.type === "give") f = `<select data-bag-ef="${i}:itemId">${itemOptions(e.itemId)}</select><input type="number" data-bag-ef="${i}:qty" value="${esc(e.qty ?? 1)}" min="1" style="width:60px"><span class="muted">ชิ้น</span>`;
     else if (e.type === "money") f = `<input type="number" data-bag-ef="${i}:amount" value="${esc(e.amount ?? 50)}" style="width:90px"><span class="muted">${esc(B().settings.currency)} (ติดลบ = หัก)</span>`;
@@ -439,7 +441,7 @@
       return e;
     }
     const firstItem = Object.keys(B().catalog)[0] || "";
-    return { anim: { type, clips: [], prop: "", seconds: 3 }, eat: { type, amount: 20 }, drink: { type, amount: 20 }, mana: { type, amount: 20 }, heal: { type, amount: 100 }, give: { type, itemId: firstItem, qty: 1 },
+    return { anim: { type, clips: [], prop: "", seconds: 3 }, eat: { type, amount: 20 }, drink: { type, amount: 20 }, energy: { type, amount: 20 }, cure: { type }, mana: { type, amount: 20 }, heal: { type, amount: 100 }, give: { type, itemId: firstItem, qty: 1 },
       money: { type, amount: 50 }, random: { type, rounds: 1, pool: [rwNew()] }, msg: { type, text: "", mode: "chat" }, warp: { type, warp: (B().warps || [])[0] || "" } }[type];
   }
 

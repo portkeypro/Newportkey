@@ -88,8 +88,8 @@ t("rp-needs / sixski-hud off: item still used, no crash, one warning each", () =
 });
 t("admin page state tells the UI which bars can move", () => {
   const on = needsWorld(true, true), off = needsWorld(false, false);
-  eq(on.run(`extState`)(on.mkP(1)).fxReady, { needs: true, mana: true });
-  eq(off.run(`extState`)(off.mkP(1)).fxReady, { needs: false, mana: false });
+  eq(on.run(`extState`)(on.mkP(1)).fxReady, { needs: true, mana: true, cure: false });
+  eq(off.run(`extState`)(off.mkP(1)).fxReady, { needs: false, mana: false, cure: false });
 });
 t("another resource cannot take over the eat / drink / mana names", () => {
   const w = needsWorld();

@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.17.0";
+const VERSION = "2.18.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -571,10 +571,11 @@ function shopApi() { try { const a = Exports.get("Portkey_Shop", "api"); return 
 // ---------------------------------------------------------------------
 const MAX_CMDS = 8, MAX_EFFECTS = 10;
 // v2.2.0 กิน / ดื่ม -> หลอดอาหาร / น้ำ (rp-needs) · มานา -> sixski-hud
-const BUILTIN_FX = ["anim", "eat", "drink", "heal", "mana", "give", "money", "random", "msg", "warp"];
-const NEED_OF = { eat: "food", drink: "water" };
+const BUILTIN_FX = ["anim", "eat", "drink", "energy", "heal", "mana", "cure", "give", "money", "random", "msg", "warp"];
+const NEED_OF = { eat: "food", drink: "water", energy: "energy" };   // v2.18.0 energy = หลอดพลังงานของ rp-needs
 function needsApi() { try { const a = Exports.get("rp-needs", "api"); return a && typeof a.add === "function" ? a : null; } catch { return null; } }
 function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a && typeof a.addMana === "function" ? a : null; } catch { return null; } }
+function treasureApi() { try { const a = Exports.get("Portkey_Treasure", "api"); return a && typeof a.cure === "function" ? a : null; } catch { return null; } }
 function healBonus(p) { try { const a = Exports.get("Portkey_Skills", "api"); return a && typeof a.healBonus === "function" ? Math.max(0, Number(a.healBonus(p)) || 0) : 0; } catch { return 0; } }
 const fxWarned = new Set();
 const fxWarn = (k, text) => { if (fxWarned.has(k)) return; fxWarned.add(k); console.warn(`[${RES}] ${text}`); };
@@ -656,7 +657,8 @@ function cleanEffect(e) {
       return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)), ...(e.keep && prop ? { keep: true } : {}) };   // v2.10.0 keep = ถือค้างจนกด X
     }
     case "heal": return { type: "heal", amount: clampInt(e.amount, 1, 1000000, 100) };
-    case "eat": case "drink": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
+    case "eat": case "drink": case "energy": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
+    case "cure": return { type: "cure" };   // v2.18.0 แก้พิษ (พิษจากหีบต้องคำสาปของ Portkey_Treasure)
     case "mana": { const amount = clampInt(e.amount, -100000, 100000, 20); return amount ? { type: "mana", amount } : null; }
     case "give": return catalog[e.itemId] ? { type: "give", itemId: String(e.itemId), qty: clampInt(e.qty, 1, 999, 1) } : null;
     case "money": { const amount = clampInt(e.amount, -1e9, 1e9, 0); return amount ? { type: "money", amount } : null; }
@@ -815,6 +817,8 @@ function runCmd(player, itemId, key) {
   if (full) return msg(player, full, false);
 
   const won = [];
+  // v2.18.0 ใช้ไอเท็มแล้วเกมอาจส่งสัญญาณร่ายเวทตามมา (เช่น ท่าดื่มยา) · บอก sixski-hud ไม่ให้หักมานาช่วงนี้
+  try { const h = hudApi(), an = cmd.effects.find((e) => e.type === "anim"); if (h && typeof h.skipCast === "function") h.skipCast(player, 1500 + (an ? an.seconds * 1000 : 0), def.label || itemId); } catch { /* sixski-hud รุ่นเก่า */ }
   if (cmd.consume > 0) takeItem(a, itemId, cmd.consume);
   if (cmd.cooldown > 0) cooldowns.set(cdKey, Date.now() + cmd.cooldown * 1000);
   let anim = null;
@@ -835,6 +839,9 @@ function runCmd(player, itemId, key) {
       } else if (e.type === "mana") {
         const h = hudApi();
         if (h) h.addMana(player, e.amount); else fxWarn("mana", `item ${itemId}: sixski-hud is not running, mana effect skipped`);
+      } else if (e.type === "cure") {
+        const t = treasureApi();
+        if (t) t.cure(player); else fxWarn("cure", `item ${itemId}: Portkey_Treasure is not running, cure effect skipped`);
       } else if (e.type === "give") {
         addItem(a, e.itemId, e.qty);
         noteTo(player, "gain", itemNote(e.itemId, e.qty), `ได้รับ ${catalog[e.itemId]?.label || e.itemId} x${e.qty}`);
@@ -917,7 +924,7 @@ function extState(player) {
     catalog, categories: settings.categories,
     images: imageList, library, warps, webImg: webImgOf(), webBase: WEB_IMG, holdPose: settings.holdPose || "", idCount: settings.idCount || {}, goneIds: settings.goneIds || [],
     customEffects: customEffectsForUI(),
-    fxReady: { needs: !!needsApi(), mana: !!hudApi() },
+    fxReady: { needs: !!needsApi(), mana: !!hudApi(), cure: !!treasureApi() },
     gameTotals: { anims: game.anims.length, props: game.props.length },
     gameCats: { anims: gameCats("anims"), props: gameCats("props") },
     imgFolder: `resources\\${RES}\\ui\\img`, base: `/${RES}/ui/`,
@@ -1705,7 +1712,7 @@ onClient("pkbag:hot", (player, p) => {
 const bagApi = {
   version: VERSION,
   /** ไอเท็มทั้งหมด [{ id, label, icon, image, category }] */
-  items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category })); },
+  items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category, desc: it.desc || "" })); },
   /** v2.2.2 หมวดไอเท็ม [{ id, label, icon }] (หน้า ผู้เล่น › 🎁 ให้ไอเทม ของ sixski-admin ใช้ทำแท็บ) */
   categories() { return settings.categories.map((c) => ({ id: c.id, label: c.label, icon: c.icon || "" })); },
   itemLabel(id) { return catalog[id] ? catalog[id].label : id; },
@@ -1787,6 +1794,15 @@ const bagApi = {
   /** ข้อความแจ้งในหน้าต่างกระเป๋า / บนจอ */
   msg(player, text, ok = true) { msg(player, text, ok); },
   registerItemMenu(id, m) { if (id && m) itemMenus.set(id, m); },
+  /** v2.18.0 คำสั่งคลิกขวาของไอเท็ม [{ id, name, effects, consume, cooldown, closeBag }] · withCat = รวมคำสั่งของหมวดด้วย · ไม่มีไอเท็มนี้ = null */
+  itemCmds(id, withCat) { id = String(id || ""); const d = catalog[id]; if (!d) return null; return JSON.parse(JSON.stringify(withCat ? cmdsFor(id) : d.cmds || [])); },
+  /** v2.18.0 ตั้งคำสั่งคลิกขวาของไอเท็ม (ทับทั้งชุด ผ่านตัวตรวจเดียวกับหน้าแอดมิน) · คืน true ถ้าตั้งได้ */
+  setItemCmds(id, cmds, by) {
+    const d = catalog[String(id || "")]; if (!d) return false;
+    d.cmds = cleanCmds(cmds); save("items");
+    log("itemCmds", null, null, { itemId: String(id), by: String(by || "api"), cmds: d.cmds.map((c) => c.name) });
+    return true;
+  },
   /** v2.7.0 ไอเท็มเฉพาะชิ้น (ช่องละชิ้น ชื่อของตัวเอง): registerVirtualItems("letter", { list(player) -> [{ key, label, icon, image, desc, category, cmds }], run(player, key, cmdKey) }) */
   registerVirtualItems(id, p) { if (/^[a-z0-9_]{2,40}$/.test(String(id || "")) && p && typeof p.list === "function" && typeof p.run === "function") { virtualItems.set(id, p); return true; } return false; },
   unregisterVirtualItems(id) { virtualItems.delete(id); },
