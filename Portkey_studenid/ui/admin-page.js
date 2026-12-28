@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_studenid v1.3.0 (รูปบัตรในกระเป๋าตามบ้าน): หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
+// Portkey_studenid v1.10.0 (ตำแหน่ง Student / Prefect · บัตรอาจารย์จากสมุด): หน้า "บัตรนักเรียน" ในเมนู Home (sixski-admin v1.9.1+)
 //   🎓 จัดชั้นปี   : รายชื่อนักเรียนทั้งหมด (รวมออฟไลน์) ค้นหา/กรอง ติ๊กหลายคน แล้วตั้งชั้นปีทีเดียว
 //   🪪 บัตรทั้งหมด : แจกบัตรซ้ำ (คนที่ทำบัตรหาย) · ลบรูปบนบัตร
 //   ⚙️ ตั้งค่าบัตร : รูปบัตรในกระเป๋า 4 บ้าน · ตำแหน่ง 9 ช่อง · ขนาดบัตร · 👁 ลองดูบนจอ · ระยะโชว์บัตร · แจกบัตรอัตโนมัติ
@@ -11,7 +11,10 @@
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
   const PAGE = 15;
-  const CLS = { Gryffindor: "gry", Ravenclaw: "rav", Hufflepuff: "huf", Slytherin: "sly" };
+  const CLS = { Gryffindor: "gry", Ravenclaw: "rav", Hufflepuff: "huf", Slytherin: "sly", Professor: "prof" };
+  const ROLE = { student: "Student", prefect: "Prefect", professor: "Professor" };
+  const role = (c) => c.role === "professor" ? `<span class="sid-tag sid-prof">🎓 Professor</span>` : c.role === "prefect" ? `<span class="sid-tag sid-pre">⭐ Prefect</span>` : `<span class="sid-mu">Student</span>`;
+  const students = () => X.list.filter((c) => c.role !== "professor");   // v1.10.0 จัดชั้นปีเฉพาะนักเรียน
   const yearLabel = (y) => (Number(y) >= 8 ? "จบแล้ว" : `Year ${y}`);
   const tag = (h) => (h ? `<span class="sid-tag sid-${CLS[h] || "none"}">${esc(h)}</span>` : `<span class="sid-tag sid-none">ยังไม่มีบ้าน</span>`);
   const POS = [["tl", "↖ ซ้ายบน"], ["tc", "⬆ บนกลาง"], ["tr", "↗ ขวาบน"], ["ml", "⬅ ซ้ายกลาง"], ["mc", "⏺ กลางจอ"], ["mr", "➡ ขวากลาง"], ["bl", "↙ ซ้ายล่าง"], ["bc", "⬇ ล่างกลาง"], ["br", "↘ ขวาล่าง"]];
@@ -34,7 +37,7 @@ body.sid-dock .app .side{display:none!important}`;
 
   function filtered() {
     const s = q.trim().toLowerCase();
-    return X.list.filter((c) => (!fHouse || c.house === fHouse) && (!fYear || String(c.year) === fYear)
+    return students().filter((c) => (!fHouse || c.house === fHouse) && (!fYear || String(c.year) === fYear)
       && (!s || `${c.name} ${c.sub || ""}`.toLowerCase().includes(s) || String(c.studentId || "").includes(s)));
   }
   function tabs() {
@@ -62,7 +65,7 @@ body.sid-dock .app .side{display:none!important}`;
   }
 
   function yearTab() {
-    const keys = new Set(X.list.map((c) => c.key));
+    const keys = new Set(students().map((c) => c.key));
     for (const k of [...picked]) if (!keys.has(k)) picked.delete(k);
     const list = filtered();
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
@@ -71,12 +74,12 @@ body.sid-dock .app .side{display:none!important}`;
     const allOn = part.length > 0 && part.every((c) => picked.has(c.key));
     const body = part.map((c) => `<tr class="${picked.has(c.key) ? "sid-ck" : ""}">
       <td><input type="checkbox" data-sid-pick="${esc(c.key)}" ${picked.has(c.key) ? "checked" : ""}></td>
-      <td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
+      <td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td><td>${role(c)}</td>
       <td>${c.online ? `<span class="sid-on">● ออนไลน์</span>` : `<span class="sid-mu">○ ออฟไลน์</span>`}</td></tr>`).join("")
-      || `<tr><td colspan="5" class="sid-mu">ไม่พบนักเรียน</td></tr>`;
+      || `<tr><td colspan="6" class="sid-mu">ไม่พบนักเรียน</td></tr>`;
     const nav = pages > 1 ? `<button class="btn sm" data-sid="page" data-v="-1" ${page ? "" : "disabled"}>◀</button> หน้า ${page + 1} / ${pages} <button class="btn sm" data-sid="page" data-v="1" ${page < pages - 1 ? "" : "disabled"}>▶</button>` : "";
     const counts = {};
-    for (const c of X.list) counts[c.year] = (counts[c.year] || 0) + 1;
+    for (const c of students()) counts[c.year] = (counts[c.year] || 0) + 1;
     const opt = (v, cur, label) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
     const houses = ["", "Gryffindor", "Ravenclaw", "Hufflepuff", "Slytherin"];
     const years = ["", "1", "2", "3", "4", "5", "6", "7", "8"];
@@ -86,14 +89,17 @@ body.sid-dock .app .side{display:none!important}`;
         <div class="pl-lock${lock ? "" : " open"}"><span>${lock ? "🔒 ล็อกอยู่ แก้ชั้นปีไม่ได้" : "🔓 ปลดล็อกแล้ว · แก้เสร็จหรือครบ 2 นาทีจะล็อกเอง"}</span><button class="btn sm" data-sid="lock">${lock ? "🔓 ปลดล็อก" : "🔒 ล็อก"}</button></div>
         ${lock ? "" : `<div class="sid-years">${yb}</div>
         <div class="sid-acts"><button class="btn p" data-sid="apply">🎓 ตั้งเป็น ${yearLabel(target)} (${picked.size} คน)</button><button class="btn" data-sid="none">ล้างที่เลือก</button></div>
-        <div class="sid-mu" style="margin-top:6px">คนที่ออฟไลน์จะเห็นปีใหม่ตอนเข้าเกมครั้งหน้า · บันทึกปีเดิมและปีใหม่ไว้ใน กิจกรรมแอดมิน</div>`}${undoBar()}</div>`
+        <div class="sid-mu" style="margin-top:6px">คนที่ออฟไลน์จะเห็นปีใหม่ตอนเข้าเกมครั้งหน้า · บันทึกปีเดิมและปีใหม่ไว้ใน กิจกรรมแอดมิน</div>`}${undoBar()}
+        <div class="sid-h" style="margin-top:10px">🪪 ตำแหน่งบนบัตรของคนที่เลือก</div>
+        <div class="sid-acts"><button class="btn" data-sid="posMany" data-v="prefect">⭐ ตั้งเป็น Prefect</button><button class="btn" data-sid="posMany" data-v="student">ตั้งเป็น Student</button></div></div>`
       : X.undo ? `<div class="sid-card pl-year">${undoBar()}</div>` : "";
-    return `<div class="sid-card pl-count"><div class="sid-h">🎓 จำนวนนักเรียนแต่ละปี · รวม ${X.list.length} คน</div><div class="sid-cnt pl-dash">${cnt}</div></div>
-      <div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${X.list.length} คน</div>
+    const nSt = students().length;
+    return `<div class="sid-card pl-count"><div class="sid-h">🎓 จำนวนนักเรียนแต่ละปี · รวม ${nSt} คน</div><div class="sid-cnt pl-dash">${cnt}</div></div>
+      <div class="sid-card"><div class="sid-h">รายชื่อนักเรียน (ทั้งออนไลน์และออฟไลน์) · ${nSt} คน</div>
         <div class="sid-row"><input id="sid-q" class="in" placeholder="🔍 พิมพ์ชื่อหรือ Student ID เพื่อค้นหา" value="${esc(q)}" autocomplete="off">
           <select id="sid-fh">${houses.map((h) => opt(h, fHouse, h ? `บ้าน: ${h}` : "บ้าน: ทั้งหมด")).join("")}</select>
           <select id="sid-fy">${years.map((y) => opt(y, fYear, y ? `ปี: ${yearLabel(y)}` : "ปี: ทั้งหมด")).join("")}</select></div>
-        <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>ปีตอนนี้</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
+        <table class="sid-t"><thead><tr><th><input type="checkbox" data-sid-all="1" ${allOn ? "checked" : ""} title="เลือกทั้งหน้า"></th><th>ชื่อ</th><th>บ้าน</th><th>ปีตอนนี้</th><th>ตำแหน่ง</th><th>สถานะ</th></tr></thead><tbody>${body}</tbody></table>
         <div class="sid-bar"><span class="sid-mu">พบ ${list.length} คน · เลือกไว้ ${picked.size} คน</span><span>${nav}</span></div></div>
       ${edit}`;
   }
@@ -101,14 +107,18 @@ body.sid-dock .app .side{display:none!important}`;
   function cardsTab() {
     const s = q2.trim().toLowerCase();
     const list = X.list.filter((c) => !s || `${c.name} ${c.sub || ""}`.toLowerCase().includes(s) || String(c.studentId || "").includes(s)).slice(0, 200);
-    const r = list.map((c) => `<tr><td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td class="sid-pf">${esc(c.dob || "Unknown")}<br><span class="sid-mu">${esc(c.nationality || "Unknown")}</span></td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
+    const prof = (c) => c.role === "professor";
+    const posBtn = (c) => prof(c) ? `<span class="sid-mu">${esc(c.subject || "-")}</span>`
+      : `<button class="btn sm" data-sid="pos1" data-key="${esc(c.key)}" data-name="${esc(c.name)}" data-v="${c.role === "prefect" ? "student" : "prefect"}">${c.role === "prefect" ? "เป็น Student" : "⭐ เป็น Prefect"}</button>`;
+    const r = list.map((c) => `<tr><td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td class="sid-pf">${esc(c.dob || "Unknown")}<br><span class="sid-mu">${esc(c.nationality || "Unknown")}</span></td><td>${prof(c) && !c.house ? `<span class="sid-mu">-</span>` : tag(c.house)}</td><td>${prof(c) ? `<span class="sid-mu">-</span>` : yearLabel(c.year)}</td>
+      <td>${role(c)}<br>${posBtn(c)}</td>
       <td>${c.given ? "✅" : `<span class="sid-mu">ยังไม่ได้</span>`}</td><td>${c.photo ? "🖼️" : `<span class="sid-mu">-</span>`}</td>
-      <td class="sid-acts">${c.online ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
+      <td class="sid-acts">${c.online && !prof(c) ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
         ${c.photo ? `<button class="btn sm d" data-sid="clear" data-key="${esc(c.key)}" data-name="${esc(c.name)}">ลบรูป</button>` : ""}</td></tr>`).join("");
     return `<div class="sid-card"><div class="sid-h">🪪 บัตรทั้งหมด ${X.list.length} ใบ</div>
       <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อหรือ Student ID" value="${esc(q2)}" autocomplete="off">
-      <table class="sid-t"><tr><th>ชื่อ</th><th>Student ID</th><th>วันเกิด / เชื้อชาติ</th><th>บ้าน</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="8" class="sid-mu">ไม่มี</td></tr>`}</table>
-      <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น</div></div>`;
+      <table class="sid-t"><tr><th>ชื่อ</th><th>Student ID</th><th>วันเกิด / เชื้อชาติ</th><th>บ้าน</th><th>ชั้นปี</th><th>ตำแหน่ง</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="9" class="sid-mu">ไม่มี</td></tr>`}</table>
+      <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น · 🎓 Professor = อยู่ใน ตั้งค่าสมุด › อาจารย์ประจำวิชา (ได้บัตรอาจารย์เอง วิชามาจากที่นั่น) ถอดออกจากรายชื่อ = กลับเป็นบัตรนักเรียน</div></div>`;
   }
 
   // v1.3.0 รูปบัตรในกระเป๋า 4 บ้าน (เลือกจากคลังรูปกระเป๋า แบบเดียวกับตั้งรูปของในร้านค้า)
@@ -156,7 +166,7 @@ body.sid-dock .app .side{display:none!important}`;
       <input id="sid-range" class="in" type="number" min="0.5" max="10" step="0.5" value="${s.range / 100}" style="width:120px">
       <div class="sid-lb"><label><input type="checkbox" id="sid-auto" ${s.autoGive ? "checked" : ""}> แจกบัตรเข้ากระเป๋าอัตโนมัติตอนถูกคัดสรรบ้าน</label></div>
       <div class="sid-acts" style="margin-top:10px"><button class="btn p" data-sid="save">💾 บันทึก</button><button class="btn" data-sid="giveAll">🪪 แจกบัตรให้คนที่ยังไม่มี</button></div>
-      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / เชื้อชาติ มาจากหน้าสร้างตัวละคร (แก้ที่นั่น) · ตำแหน่ง เป็น Unknown ไว้ก่อน · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>${bagImgs()}`;
+      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / เชื้อชาติ มาจากหน้าสร้างตัวละคร (แก้ที่นั่น) · ตำแหน่ง Student / Prefect ตั้งที่แท็บ บัตรทั้งหมด หรือติ๊กหลายคนในแท็บ จัดชั้นปี · อาจารย์มาจาก ตั้งค่าสมุด › อาจารย์ประจำวิชา · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>${bagImgs()}`;
   }
 
   function render() {
@@ -177,6 +187,8 @@ body.sid-dock .app .side{display:none!important}`;
     if (a === "undo") { if (X.undo) SX.askText("ย้อนกลับชั้นปี", `คืนชั้นปีเดิม: ${X.undo.text} ?`, null, () => act("undoYear", {}), { ok: "ย้อนกลับ" }); return true; }
     if (a === "apply") { if (!lock) askYear(); return true; }
     if (a === "give") { SX.askText("แจกบัตร", `แจกบัตรนักเรียนให้ ${d.name} อีกใบ? (ถ้ามีบัตรอยู่แล้วจะไม่แจกซ้ำ)`, null, () => act("give", { key: d.key }), { ok: "แจกบัตร" }); return true; }
+    if (a === "pos1") { act("setPos", { keys: [d.key], pos: d.v }); return true; }
+    if (a === "posMany") { if (!picked.size) { SX.toast("ติ๊กเลือกนักเรียนก่อน", false); return true; } SX.askText("ตำแหน่งบนบัตร", `ตั้ง ${picked.size} คนที่เลือกเป็น ${ROLE[d.v]}?`, null, () => act("setPos", { keys: [...picked], pos: d.v }), { ok: `ตั้งเป็น ${ROLE[d.v]}` }); return true; }
     if (a === "clear") { SX.askText("ลบรูปบนบัตร", `ลบรูปบนบัตรของ ${d.name}?`, null, () => act("clearPhoto", { key: d.key }), { ok: "ลบรูป", danger: true }); return true; }
     if (a === "giveAll") { SX.askText("แจกบัตร", "แจกบัตรให้ทุกคนที่ออนไลน์ มีบ้าน แต่ยังไม่เคยได้บัตร?", null, () => act("giveAll", {}), { ok: "แจกบัตร" }); return true; }
     if (a === "pickH") { pickH = pickH === d.v ? "" : d.v; q3 = ""; SX.renderAll(); return true; }

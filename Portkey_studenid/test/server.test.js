@@ -213,7 +213,7 @@ test("/checkid บอกสถานะบัตรในแชท", () => {
   assert.ok(text.includes(`Portkey_studenid v${S.VERSION}`));
   assert.match(text, /ตัวละคร: เลข 101/);
   assert.ok(!/OWL/i.test(text), "/checkid ไม่มี OWL POST");
-  assert.match(text, /บัตรของคุณ: STUDENT ID \d{6} · (Year \d|Graduated) · ได้บัตรแล้ว/);
+  assert.match(text, /บัตรของคุณ: STUDENT ID \d{6} · ตำแหน่ง Student · (Year \d|Graduated) · ได้บัตรแล้ว/);
   assert.match(text, /อยู่ในกระเป๋า ✅/);
   assert.match(text, /บัตรในกระเป๋า: แบบเดิม/);
   assert.match(text, /ให้คนอื่น\/ทิ้งไม่ได้ ✅/);

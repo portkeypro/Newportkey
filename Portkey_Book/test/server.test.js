@@ -306,6 +306,24 @@ test("ตั้งอาจารย์ประจำวิชาด้วย�
   assert.deepStrictEqual(S.settings.teachers.c800.subjects, ["ปรุงยา"]);
   assert.ok(act("bookSet", prof, "teacher", { key: "c800", subjects: ["คาถา"] }).error, "อาจารย์ตั้งเองไม่ได้");
 });
+test("v1.8.0 api ให้ resource อื่นอ่านอาจารย์ประจำวิชา · แก้แล้วส่ง pkbook:teachers", () => {
+  const emits = []; Events.emit = (n, d) => { emits.push([n, d]); };
+  assert.deepStrictEqual(S.api.teacherOf("c800"), { key: "c800", name: S.settings.teachers.c800.name, subjects: ["ปรุงยา"] });
+  assert.strictEqual(S.api.teacherOf("c999"), null);
+  assert.strictEqual(S.api.teacherOf("__proto__"), null);
+  assert.strictEqual(S.api.teacherOf(""), null);
+  assert.ok(S.api.teachers().some((t) => t.key === "c800" && t.subjects.includes("ปรุงยา")));
+  act("bookSet", admin, "teacher", { key: "c800", subjects: ["ปรุงยา", "คาถา"] });
+  assert.deepStrictEqual(emits.pop(), ["pkbook:teachers", {}]);
+  act("bookSet", admin, "teacher", { key: "c801", subjects: [] });
+  act("bookSet", admin, "teacherDel", { key: "c801" });
+  assert.deepStrictEqual(emits.pop(), ["pkbook:teachers", {}]);
+  assert.strictEqual(S.api.teacherOf("c801"), null);
+  act("bookSet", admin, "teacher", { key: "c800", subjects: ["ปรุงยา"] });
+  Events.emit = () => { throw new Error("no listener"); };
+  act("bookSet", admin, "teacher", { key: "c800", subjects: ["ปรุงยา"] });   // emit พัง = ไม่เป็นไร
+  delete Events.emit;
+});
 test("อาจารย์เห็นแค่วิชาตัวเอง · ทำวิชาอื่นไม่ได้", () => {
   const st = state("bookTeach", prof, { as: "c900" });
   assert.deepStrictEqual(st.subs, ["ปรุงยา"]);

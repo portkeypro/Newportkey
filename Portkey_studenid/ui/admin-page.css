@@ -11,6 +11,7 @@
 .sid-t tr.sid-ck td { background: rgba(95, 212, 232, .10); }
 .sid-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 11px; color: var(--tfff, #fff); }
 .sid-gry { background: var(--c7a1a1a, #7a1a1a); } .sid-rav { background: var(--c1d3470, #1d3470); } .sid-huf { background: var(--c8a6d10, #8a6d10); } .sid-sly { background: var(--c145a3c, #145a3c); } .sid-none { background: var(--c3a3127, #3a3127); }
+.sid-prof { background: var(--c5a3a22, #5a3a22); } .sid-pre { background: var(--c8a6d10, #8a6d10); }
 .sid-on { color: var(--t7ee2a8, #7ee2a8); }
 .sid-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; }
 .sid-acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
