@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.8 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.9 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | colour on/off | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.8";
+const VERSION = "0.1.9";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -84,6 +84,8 @@ function bagHold() {
     return { hand: h.hand === "l" ? "l" : "r", pose, scale: Number(h.scale) || 1, off: { x: n(h.ox), y: n(h.oy), z: n(h.oz), pitch: n(h.rp), yaw: n(h.ry), roll: n(h.rr) } };
   } catch { return null; }
 }
+/** เกมนับการหมุนของในมือแบบไหน (Portkey_Bag รู้จากการหาทิศมือ) */
+const holdRot = () => { try { return Exports.get("Portkey_Bag", "api").holdRot() || "s"; } catch { return "s"; } };
 /** ขนาดในมือที่พิมพ์ไว้ ใช้จนกว่าจะบันทึกค่าใหม่ในคลัง (อันไหนใหม่กว่าใช้อันนั้น) */
 const handSize = (saved) => { if (hand && handFor !== JSON.stringify(saved)) hand = 0; return hand; };
 /** nums = เลขที่พิมพ์ต่อท้าย /gnome hold (x y z pitch yaw roll) ทับทีละช่อง */
@@ -92,7 +94,7 @@ function hold(d, nums = []) {
   Object.keys(HOLD).forEach((k, i) => { const v = Number(nums[i]); if (nums[i] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
   d.off = off; d.saved = !!saved;
   try { d.p.equipProp(MESH, { key: PROP_KEY, socket, ...(colour ? { materials: { 0: HAND_MAT } } : {}), offset: { ...off, scale } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
-  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, soft: !!saved, clip: d.mode === "hold" && saved ? saved.pose : "" }); return true;
+  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "" }); return true;
 }
 function letGo(d) { if (!d.held) return; d.held = false; try { d.p.clearProp(PROP_KEY); } catch { /* ไม่เป็นไร */ } send(d.p, "pkgn:wiggle", { on: false }); }
 

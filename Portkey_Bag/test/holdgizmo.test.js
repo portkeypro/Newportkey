@@ -247,7 +247,7 @@ test("เซิร์ฟ: เปิด ปรับ จำทิศ บันท
   s.cl("pkbag:gizmoHand", { hand: "l", hold: { oy: 2 } }); assert.equal(s.p.held[1].socket, "SKT_LeftHandSocket");
   const bones = { names: ["hand_r", "index_01_r", "pinky_01_r"], d: [9, 8, 6], k: K, rot: "a", pose: "-" };
   s.cl("pkbag:gizmoAxes", { hand: "r", axes: { bones, junk: 1 } }); s.cl("pkbag:gizmoAxes", { mid: [1, 2, 3] });
-  assert.deepEqual(s.run("settings.handAxes"), { r: { bones } }); assert.deepEqual(s.run("settings.holdMids")[ent.path], [1, 2, 3]);
+  assert.deepEqual(s.run("settings.handAxes"), { r: { bones } }); assert.deepEqual(s.run("settings.holdMids")[ent.path], [1, 2, 3]); assert.equal(s.run("bagApi.holdRot()"), "a"); assert.equal(server().run("bagApi.holdRot()"), "");
   for (const bad of [{ bones: { ...bones, rot: "zz" } }, { bones: { ...bones, names: ["a b", "c", "d"] } }, { bones: { ...bones, k: [[9, 0, 0], K[1], K[2]] } }, { poses: { "../x": { k: K, rot: "a" } } }, null, 5]) s.cl("pkbag:gizmoAxes", { hand: "r", axes: bad });
   s.cl("pkbag:gizmoAxes", { hand: "__proto__", axes: { bones } }); s.cl("pkbag:gizmoAxes", { mid: ["x", 1, 2] });
   assert.deepEqual(s.run("settings.handAxes"), { r: { bones } });
@@ -273,7 +273,7 @@ test("เซิร์ฟ: ของที่ยังไม่อยู่ใน
   s.act("gizmoStart", { prop: before.path, hold: {} }); s.perm.ok = false; s.cl("pkbag:gizmoDone", { save: true, hold: { scale: 4 } }); assert.deepEqual(s.run("library.props[0]"), before, "ถูกถอดยศระหว่างปรับ บันทึกไม่ได้");
   s.act("gizmoStart", { prop: before.path, hold: {} }, s.q); assert.equal(s.gz(s.q), undefined);
   s.ev("chatCommand", s.p, "/holdcheck", "holdcheck"); assert.ok(s.p.out.some((x) => x[0] === "pkbag:holdcheck")); s.cl("pkbag:holdcheck", { r: true, l: true, br: 5, bl: 0, move: true, cam: true });
-  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.16\.1/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
+  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.16\.2/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
   s.cl("pkbag:holdcheck", { saw: "yes", pulls: 2, cal: { off: 0.8, rot: "a", flip: true } }); assert.match(s.p.chat[5], /ขึ้นจอแล้ว · ดึงกลับ 2 ครั้ง · หาทิศล่าสุดคลาด 0\.8 ซม\. แบบ a กลับด้าน/);
   s.ev("playerDisconnect", s.p); assert.equal(s.run("gizmos.size"), 0);
 });

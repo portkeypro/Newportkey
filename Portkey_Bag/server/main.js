@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.16.1";
+const VERSION = "2.16.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1649,6 +1649,8 @@ const bagApi = {
   holdOf(path) { return holdOf(path); },
   /** v1.9.0 ท่าตอนถือของชิ้นนี้ (ของชิ้นนั้น หรือท่าถือเริ่มต้น) · "" = ไม่มี */
   poseOf(path) { const v = poseOf(path); return v === NO_POSE ? "" : v; },
+  /** v2.16.2 เกมนับก้ม/หัน/ตะแคงของในมือแบบไหน (จากการหาทิศมือในแกนลาก) "" = ยังไม่เคยหา */
+  holdRot() { for (const a of Object.values(settings.handAxes || {})) { const k = a && (a.bones || Object.values(a.poses || {})[0]); if (k && k.rot) return String(k.rot); } return ""; },
   equip(player, prop, override) { equipWith(player, prop, { ...holdOf(prop), ...(override || {}) }); },
   /** เพิ่มผลแบบใหม่ให้ตัวแก้คำสั่งคลิกขวา */
   registerEffect(def) { if (def && def.type && !BUILTIN_FX.includes(def.type)) { customEffects.set(def.type, def); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } } },
