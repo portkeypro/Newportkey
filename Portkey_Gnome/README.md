@@ -1,7 +1,7 @@
 # Portkey_Gnome — โนม (ตัวลอง)
 
 ยืนในที่โล่งราว 10 เมตร แล้วพิมพ์ในแชท (ยศต้องมีสิทธิ์ "โนม")
-- `/gnome mesh` โมเดลเปล่าไม่มีท่า (ลองตัวนี้ก่อน) · `/gnome skin` ยืนพร้อมสี (`/gnome skin <ที่อยู่วัสดุ>` เลือกวัสดุเอง)
+- `/gnome mesh` โมเดลเปล่าไม่มีท่า (ลองตัวนี้ก่อน) · `/gnome size 0.5` ปรับขนาด · `/gnome skin <ที่อยู่วัสดุ>` ลองวัสดุอื่น
 - `/gnome stand` ยืน · `/gnome walk` เดินแบบ A · `/gnome glide` เดินแบบ B · `/gnome run` วิ่ง (`/gnome run 400` เปลี่ยนความเร็ว)
 - `/gnome hold` ถือ (`/gnome hold x y z pitch yaw roll` ปรับตำแหน่งในมือ) · `/gnome throw` เหวี่ยงไปทางที่มอง · `/gnome off` เอาออก
 
