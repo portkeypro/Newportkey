@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.18.0 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.18.1 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.18.0";
+const VERSION = "1.18.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -699,10 +699,12 @@ function stockNames(s) {
 }
 // ข้อมูลมินิเกมที่ส่งให้ฝั่งเกม · ไม่มีลายของตัวเอง = ใช้ลาย Basic Cast แทน (กันเปิดไม่ได้)
 function lessonGame(kind, def) {
-  const g = GLYPHS[`${kind}:${def.key}`] || GLYPHS["spell:basic_cast"] || null;
+  const own = GLYPHS[`${kind}:${def.key}`], g = own || GLYPHS["spell:basic_cast"] || null, idOf = (k, key) => `pk_${k[0]}_${key}`.slice(0, 32);
+  const art = own ? idOf(kind, def.key) : idOf("spell", "basic_cast");   // รูปเส้น: tools/lesson-art.py
   return {
     names: kind === "spell" ? stockNames(def) : [],
-    glyph: g ? { id: `pk_${kind[0]}_${def.key}`.slice(0, 32), title: GLYPHS[`${kind}:${def.key}`] ? g.title : def.en.toUpperCase(), path: g.path, checkpoints: g.cp.map(([at, button]) => ({ at, button })), chaser: CHASER,
+    glyph: g ? { id: idOf(kind, def.key), title: own ? g.title : def.en.toUpperCase(), path: g.path, checkpoints: g.cp.map(([at, button]) => ({ at, button })), chaser: CHASER,
+      art: { path: `ui/img/lesson/${art}.png`, mask: `ui/img/lesson/${art}_m.png` },
       icon: ownImg(kind, def.key) ? `ui/img/${kind}_${def.key}.png` : undefined } : null,
   };
 }
@@ -744,10 +746,11 @@ Events.onClient("pkskills:lesson", (p, raw) => {
   const d = parseD(raw), ev = String(d.ev || "");
   if (ev === "check") {
     if (!staffRank(p)) return;
-    const rep = lessonRep.get(p.id) || { bad: [], ok: 0 };
+    const rep = lessonRep.get(p.id) || { bad: [], ok: 0, art: 0, artErr: "" };
     if (Array.isArray(d.names)) { rep.names = d.names.map((x) => String(x).slice(0, 60)).slice(0, 100); rep.api = !!d.api; rep.define = !!d.define; rep.err = String(d.err || "").slice(0, 120); }
     if (Array.isArray(d.bad)) rep.bad.push(...d.bad.slice(0, 60).map((x) => String(x).slice(0, 100)));
     rep.ok += Math.max(0, Math.min(60, Number(d.ok) || 0));
+    rep.art += Math.max(0, Math.min(60, Number(d.art) || 0)); rep.artErr = rep.artErr || String(d.artErr || "").slice(0, 100);
     lessonRep.set(p.id, rep); return;
   }
   const L = lessons.get(p.id);
@@ -795,6 +798,7 @@ function lessonLines(p) {
   out.push(`ใช้ลายของเกม ${stock.length} คาถา: ${stock.map((s) => s.en).join(", ") || "-"}`);
   out.push(`ใช้ลายที่วาดเอง ${ours.length} คาถา: ${ours.map((s) => s.en + (GLYPHS[`spell:${s.key}`] ? "" : " (ลายสำรอง)")).join(", ") || "-"} · Talent ${TALENTS.length} อัน`);
   out.push(`เกมรับลายที่วาดเอง ${rep.ok}/${Object.keys(GLYPHS).length}${rep.bad.length ? ` · ไม่ผ่าน: ${rep.bad.slice(0, 8).join(", ")}` : " ✅"}`);
+  out.push(`รูปเส้นทองคู่ ${rep.art}/${Object.keys(GLYPHS).length}${rep.artErr ? ` · เกมไม่รับ: ${rep.artErr}` : rep.art ? " ✅" : ""}`);
   const mapped = new Set(stock.flatMap((s) => stockNames(s).map(normName))), rest = rep.names.filter((n) => !mapped.has(normName(n)));
   if (rest.length) out.push(`บทของเกมที่ยังไม่ได้จับคู่: ${rest.join(", ")}`);
   return out;
@@ -896,8 +900,8 @@ Events.on("chatCommand", (player, message, command) => {
   if (["lessoncheck", "lessontest", "classtest"].includes(cmd)) {
     if (!staffRank(player)) return notify(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน", false);
     if (cmd === "lessoncheck") {
-      lessonCheck(player); chat(player, "[lesson] กำลังถามเกม รอ 3 วินาที…");
-      setTimeout(() => { if (all().includes(player)) for (const l of lessonLines(player)) chat(player, l); }, 3000);
+      lessonCheck(player); chat(player, "[lesson] กำลังถามเกม รอ 6 วินาที…");
+      setTimeout(() => { if (all().includes(player)) for (const l of lessonLines(player)) chat(player, l); }, 6000);
       return;
     }
     const cur = lessons.get(player.id);

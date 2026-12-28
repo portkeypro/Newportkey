@@ -708,8 +708,17 @@ test("v1.18.0 คำสั่งทดสอบ: เฉพาะแอดมิ�
   assert.match(lesEv(a, "pass")[0].t, /ทดสอบเท่านั้น/); assert.ok(!w.dataFile("config").x); assert.ok(!(w.api.lessonOwns(a, "spell", "protego")));
   w.fire("chatCommand", a, "/lessontest zzz", "lessontest"); assert.match(a.chat.pop(), /ไม่พบ/);
   w.fire("chatCommand", a, "/lessoncheck", "lessoncheck"); assert.strictEqual(lesEv(a, "define").flatMap((d) => d.list).length, 58);
-  les(w, a, "check", { names: ["Revelio", "Lumos", "Expulso", "Mystery"], api: true, define: true }); les(w, a, "check", { ok: 57, bad: ["pk_t_swift invalid-path"] }); w.runTimers();
-  const t = a.chat.join("\n"); assert.match(t, /ใช้ลายของเกม 3 คาถา: Revelio, Bombarda, Lumos/); assert.match(t, /57\/58 · ไม่ผ่าน: pk_t_swift/); assert.match(t, /ยังไม่ได้จับคู่: Mystery/);
+  les(w, a, "check", { names: ["Revelio", "Lumos", "Expulso", "Mystery"], api: true, define: true }); les(w, a, "check", { ok: 57, bad: ["pk_t_swift invalid-path"], art: 56, artErr: "pk_s_x invalid-image" }); w.runTimers();
+  const t = a.chat.join("\n"); assert.match(t, /ใช้ลายของเกม 3 คาถา: Revelio, Bombarda, Lumos/); assert.match(t, /57\/58 · ไม่ผ่าน: pk_t_swift/); assert.match(t, /รูปเส้นทองคู่ 56\/58 · เกมไม่รับ: pk_s_x/); assert.match(t, /ยังไม่ได้จับคู่: Mystery/);
+});
+test("v1.18.1 รูปเส้นทองคู่ครบทุกลายที่ส่งให้เกม: 1024x1024 มีช่องโปร่งใส และไม่มีไฟล์เกิน", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }), a = w.player(1); w.fire("chatCommand", a, "/lessoncheck", "lessoncheck");
+  const list = lesEv(a, "define").flatMap((d) => d.list), want = new Set(); assert.strictEqual(list.length, 58);
+  for (const g of list) for (const f of [g.art.path, g.art.mask]) {
+    const b = fs.readFileSync(path.join(RES_DIR, f)); want.add(path.basename(f));
+    assert.deepStrictEqual([b.toString("latin1", 1, 4), b.readUInt32BE(16), b.readUInt32BE(20), b[24], b[25]], ["PNG", 1024, 1024, 8, 6], f);
+  }
+  assert.strictEqual(want.size, 116); assert.deepStrictEqual(fs.readdirSync(path.join(RES_DIR, "ui", "img", "lesson")).filter((f) => !want.has(f)), []);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
