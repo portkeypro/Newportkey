@@ -17,7 +17,9 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
+const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", sec: 4 };   // v1.5.0 เสียงดวลเวท
+const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
@@ -168,8 +170,10 @@ function fixSettings() {
   if (!s.teachers || typeof s.teachers !== "object") s.teachers = {};
   for (const [k, t] of Object.entries(s.teachers)) { if (!t || typeof t !== "object") { delete s.teachers[k]; continue; } t.name = String(t.name || "?").slice(0, 60); t.subjects = Array.isArray(t.subjects) ? t.subjects.map(String).slice(0, 40) : []; }
   if (!s.rnd || typeof s.rnd !== "object") s.rnd = {};
+  const snd = (s.cls && s.cls.snd) || {};   // v1.5.0 ชื่อเสียงของเกม (Wwise) · "" = ปิด
   if (!s.cls || typeof s.cls !== "object") s.cls = {};   // v1.3.0 คาบฝึก: แต้มบ้านตอนผ่าน · เปิดสอนศาสตร์มืด · คาถาไหนอยู่วิชาไหน (ไม่มี = ค่าเริ่มต้น)
-  s.cls = { hp: clampInt(s.cls.hp, 0, 1000, 5), win: clampInt(s.cls.win, 0, 1000, 5), lose: clampInt(s.cls.lose, 0, 1000, 2), dark: s.cls.dark === true, map: s.cls.map && typeof s.cls.map === "object" && !Array.isArray(s.cls.map) ? s.cls.map : {} };
+  s.cls = { hp: clampInt(s.cls.hp, 0, 1000, 5), win: clampInt(s.cls.win, 0, 1000, 5), lose: clampInt(s.cls.lose, 0, 1000, 2), dark: s.cls.dark === true, map: s.cls.map && typeof s.cls.map === "object" && !Array.isArray(s.cls.map) ? s.cls.map : {},
+    snd: { table: sndName(snd.table, SND0.table), win: sndName(snd.win, SND0.win), lose: sndName(snd.lose, SND0.lose), sec: clampInt(snd.sec, 1, 60, SND0.sec) } };
   s.rnd.solo = { n: clampInt(s.rnd.solo && s.rnd.solo.n, 0, 20, 3), same: !!(s.rnd.solo && s.rnd.solo.same), norep: !(s.rnd.solo && s.rnd.solo.norep === false) };
   s.rnd.team = { n: clampInt(s.rnd.team && s.rnd.team.n, 0, 10, 1), same: true, norep: !(s.rnd.team && s.rnd.team.norep === false) };
 }
@@ -1299,6 +1303,7 @@ function clsState(player) {
 // - เวทีมีอันเดียวทั้งเซิร์ฟ = เปิดได้ทีละคาบ ดวลทีละคู่ · จบคาบเวทีเก็บลงเอง
 // ---------------------------------------------------------------------
 let duelCls = null;      // คาบดวลที่เปิดอยู่ (รายการเดียวกับใน classes.json)
+let duelAt = null;       // จุดที่อาจารย์ยืนตอนเปิดคาบ (ไว้เล่นเสียงเก็บเวทีตอนอาจารย์หลุด)
 let duelM = null;        // คู่ที่กำลังดวลในคาบ { a, b, m }
 const DUEL_ITEM = { kind: "duel", key: "duel", en: "คาบดวลเวท" };
 const mkDuelStu = (r, st) => ({ ...mkStu(r.name, r.house), st, w: 0, l: 0 });
@@ -1375,9 +1380,22 @@ function duelEnd(msg) {
   const c = duelCls; if (!c) return;
   if (duelM) duel.cancel(playerByKey(duelM.a) || playerByKey(duelM.b) || (duelM.m && duelM.m.p[0]), msg || "จบคาบแล้ว");
   duelM = null; duelCls = null; c.open = false; c.end = Date.now();
-  duel.setTable("game"); clsSave(); clsPush(playerByKey(c.tk));
+  const T = playerByKey(c.tk);
+  moveTable("game", (T && posOf(T)) || duelAt); duelAt = null; clsSave(); clsPush(T);
 }
-const duel = require(path.join(RES_DIR, "server", "duel.js"))({ RES, send, nameOf, posOf });
+const duel = require(path.join(RES_DIR, "server", "duel.js"))({ RES, send, nameOf, posOf, sound: (p, won) => {
+  const ev = won ? settings.cls.snd.win : settings.cls.snd.lose;
+  if (ev && typeof Audio !== "undefined" && Audio && typeof Audio.playSoundForPlayer === "function") Audio.playSoundForPlayer(p, ev);
+} });
+/** ยก / เก็บเวทีพร้อมเสียง (ดังรอบจุด at 30 เมตร) */
+const TABLE_RANGE = 3000;
+function moveTable(v, at) {
+  const same = duel.table() === v, ok = duel.setTable(v), S = settings.cls.snd;
+  if (!ok || same || !at || !S.table) return ok;
+  try { if (typeof Audio !== "undefined" && Audio && typeof Audio.playSoundAt === "function") Audio.playSoundAt(S.table, at.x, at.y, at.z, { range: TABLE_RANGE, duration: S.sec, virtualWorld: at.world }); }
+  catch (e) { console.warn(`[${RES}] table sound: ${e && e.message}`); }
+  return ok;
+}
 Events.onClient("pkbook:duel", (p, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } } if (d && typeof d === "object") duel.onClient(p, d); });
 Events.on("pvpDefeat", (v, k) => duel.onDefeat(v, k));
 Events.on("playerDied", (p) => duel.onDied(p));
@@ -1396,7 +1414,7 @@ const CLS_ACTS = {
     for (const [x, r] of Object.entries(PL)) if (x !== k && n < 100 && regOf(x, on[x], S_DADA) === true) { c.stu[x] = mkDuelStu(r, "absent"); n++; }
     CL.list.push(c); if (CL.list.length > CLS_KEEP) CL.list.splice(0, CL.list.length - CLS_KEEP);
     duelCls = c; duelM = null; duelJoin(player, c); clsSave();
-    const ok = duel.setTable(c.size);
+    duelAt = posOf(player); const ok = moveTable(c.size, duelAt);
     alog("bookTeach", player, null, { msg: `เปิดคาบดวลเวท บท ${c.ch}`, by: c.by });
     toast(player, ok ? "⚔️ เปิดคาบดวลแล้ว เวทีกำลังขึ้น" : "เปิดคาบแล้ว แต่เกมไม่ยอมยกเวทีขึ้น ดวลบนพื้นได้ตามปกติ", ok);
     return null;
@@ -1475,12 +1493,18 @@ function setState(player) {
     subjects: subjects(), fromSchool: hasSrc("subjects"), chapters: Object.fromEntries(subjects().map((s) => [s, nCh(s)])),
     teachers: Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, sub: subOf(on[k] || k), subjects: t.subjects, online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0 })), cands,
     money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
-    cls: { hp: settings.cls.hp, win: settings.cls.win, lose: settings.cls.lose, dark: settings.cls.dark, ready: !!skillsApi(), items: clsItems().map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, dark: !!x.dark, sub: subjectOf(x) })) },
+    cls: { hp: settings.cls.hp, win: settings.cls.win, lose: settings.cls.lose, snd: settings.cls.snd, dark: settings.cls.dark, ready: !!skillsApi(), items: clsItems().map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, dark: !!x.dark, sub: subjectOf(x) })) },
   };
 }
 const SET_ACTS = {
   // v1.3.0 คาบฝึก: { hp, dark } หรือ { id, sub } = ย้ายคาถา/Talent ไปวิชาอื่น
   cls(actor, p) {
+    if (p.snd && typeof p.snd === "object") {
+      const S = settings.cls.snd;
+      for (const k of ["table", "win", "lose"]) if (p.snd[k] !== undefined && sndName(p.snd[k], null) === null) return err("ชื่อเสียงใช้ได้แค่ A-Z 0-9 และขีดล่าง");
+      for (const k of ["table", "win", "lose"]) if (p.snd[k] !== undefined) S[k] = sndName(p.snd[k], S[k]);
+      if (p.snd.sec !== undefined) S.sec = clampInt(p.snd.sec, 1, 60, S.sec);
+    }
     if (p.win !== undefined) settings.cls.win = clampInt(p.win, 0, 1000, settings.cls.win);
     if (p.lose !== undefined) settings.cls.lose = clampInt(p.lose, 0, 1000, settings.cls.lose);
     if (p.hp !== undefined) settings.cls.hp = clampInt(p.hp, 0, 1000, settings.cls.hp);
@@ -1623,7 +1647,7 @@ function duelCmd(player, c, text) {
   if (duelCls) return say(player, "[duel] ตอนนี้มีคาบดวลจริงเปิดอยู่ รอจบคาบก่อนนะคะ");
   if (c === "dueltable") {
     const v = ["long", "short", "game"].includes(text.toLowerCase()) ? text.toLowerCase() : duel.table() === "game" ? "long" : "game";
-    const ok = duel.setTable(v);
+    const ok = moveTable(v, posOf(player));
     return say(player, ok ? `[duel] ${v === "game" ? "เก็บเวทีลงแล้ว" : `ยกเวที${v === "long" ? "ยาว" : "สั้น"}ขึ้นแล้ว ดูที่ห้องเรียนป้องกันตัวจากศาสตร์มืด (พิมพ์ /dueltable อีกครั้งเพื่อเก็บ)`}` : "[duel] ❌ เกมไม่ยอมเปลี่ยนเวที");
   }
   if (!text) return say(player, `[duel] พิมพ์ชื่อผู้เล่นด้วย เช่น /${c} Harry`);
