@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>บอร์ดประกาศ</title>
+<!-- Portkey_Board v1.0.0: หน้าบอร์ด (อ่าน แปะ แก้ ลบ ขยายดู) วาดบนพื้น 1920x1080 แล้วย่อขยายให้พอดีจอ -->
+<style>
+@font-face{font-family:P;src:url("fonts/Pridi-Medium.ttf")}
+@font-face{font-family:P;font-weight:700;src:url("fonts/Pridi-SemiBold.ttf")}
+@font-face{font-family:C;src:url("fonts/Cinzel-SemiBold.ttf")}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-family:P,'Leelawadee UI',Tahoma,sans-serif;user-select:none}
+button,input,textarea{font-family:inherit}
+#bg{position:fixed;inset:0;background:radial-gradient(#0006,#000c)}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0}
+#w{position:absolute;left:30px;top:5px;width:1860px;height:1070px;background-size:100% 100%;filter:drop-shadow(0 22px 30px #000c)}
+#t{position:absolute;left:650px;top:38px;width:560px;height:58px;text-align:center;letter-spacing:.06em;font:38px/56px C;color:#2a1604;text-shadow:0 1px 0 #f3cf8088}
+#eb{position:absolute;left:930px;top:548px;transform:translate(-50%,-50%);height:660px;max-width:900px;object-fit:contain}
+#empty{position:absolute;left:0;right:0;top:500px;text-align:center;font-size:32px;color:#f0dcb0;text-shadow:0 2px 6px #000}
+.n,.pic{position:absolute;cursor:pointer;transition:filter .15s}
+.n:hover,.pic:hover{filter:brightness(1.08)}
+.n{transform:rotate(var(--r));transform-origin:50% 12%}
+.n>.bg{position:absolute;left:-50px;top:-50px;width:calc(100% + 100px);height:calc(100% + 100px)}
+.n>.c{position:absolute;inset:62px 34px 26px;color:#2d1b0a;overflow:hidden;display:flex;flex-direction:column}
+.n .c h3{margin:0 0 5px;font-size:25px;line-height:1.3;overflow-wrap:anywhere;flex:none;max-height:2.6em;overflow:hidden}
+.n .c p{margin:0;font-size:19.5px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+.n .c .ph{flex:none;width:100%;height:118px;object-fit:cover;margin:2px 0 6px;background:#0002;mix-blend-mode:multiply}
+.n .c small{margin-top:auto;padding-top:4px;font-size:16px;color:#6a4726;flex:none}
+.new{position:absolute;font:700 18px P;color:#a11812;border:2.5px solid #a11812;border-radius:4px;padding:0 9px;transform:rotate(-8deg)}
+.n>.new{right:26px;bottom:24px}
+.pic>.new{right:8px;bottom:10px;background:#f4e3bfe8}
+.pic{transform:rotate(var(--r));transform-origin:50% 5%}
+.pic .f{position:absolute;left:-15.15%;top:-10.3%;width:130.3%;height:120.6%}
+.pic .i{position:absolute;inset:.6%;width:98.8%;height:98.8%;object-fit:contain;mix-blend-mode:multiply}
+.pic .k{position:absolute;left:50%;top:-32px;width:120px;transform:translateX(-50%)}
+.rp{position:absolute;pointer-events:none;width:172px;height:172px;transform:translate(-50%,-50%)}
+#bar{position:absolute;left:0;right:0;bottom:26px;display:flex;justify-content:center;align-items:center;gap:20px;font-size:21px;color:#ecd6a8;text-shadow:0 2px 3px #000}
+.b{border:0;cursor:pointer;border-radius:8px;background:linear-gradient(#d7a850,#8b5e20);color:#2a1604;font-weight:700;font-size:21px;line-height:1;padding:11px 20px;box-shadow:0 2px 5px #000a,inset 0 1px 0 #ffe3a0}
+.b:hover{filter:brightness(1.12)}.b:disabled{opacity:.35;cursor:default;filter:none}
+.b.sm{font-size:28px;padding:4px 16px 8px}
+.b.red{background:linear-gradient(#b8402f,#6f1a10);color:#ffe9d0;box-shadow:0 2px 5px #000a,inset 0 1px 0 #e98a74}
+.b.gr{background:linear-gradient(#8a7a63,#4f4434);color:#f6ead0;box-shadow:0 2px 5px #000a,inset 0 1px 0 #c5b395}
+#x{position:absolute;right:52px;top:40px;width:56px;height:56px;padding:0;font-size:28px}
+#post{position:absolute;left:112px;bottom:22px}
+.ov{position:absolute;inset:-600px -900px;padding:0;background:#000c;display:none;z-index:5}.ov.on{display:block}
+.in{position:absolute;left:900px;top:600px;width:1920px;height:1080px}
+#z .paper{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:760px;height:850px}
+#z .paper>.bg{position:absolute;left:-9%;top:-8%;width:118%;height:116%}
+#z .paper>.c{position:absolute;inset:158px 70px 70px;color:#2d1b0a;display:flex;flex-direction:column}
+#z h2{margin:0 0 12px;font-size:42px;line-height:1.3;overflow-wrap:anywhere}
+#z p{margin:0;font-size:28px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere;overflow:auto;user-select:text}
+#z small{margin-top:auto;padding-top:10px;font-size:21px;color:#6a4726}
+#z .pic{cursor:default;transform:none;filter:none}
+#z .side{position:absolute;color:#f0dcb0;font-size:24px;line-height:1.5}
+#z .side h2{font-size:38px}#z .side p{max-height:560px}#z .side small{display:block;color:#cbb188}
+#za{position:absolute;left:0;right:0;bottom:26px;display:flex;justify-content:center;gap:14px}
+#f .box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:1080px;padding:62px 96px 96px;background:url("img/parchment.webp") center/100% 100%;color:#3a2412;font-size:23px;filter:drop-shadow(0 20px 40px #000)}
+#f h2{margin:0 0 16px;font-size:36px}
+#f label{display:block;margin:14px 0 5px;font-weight:700}#f label span{font-weight:400;color:#7a5a3a;font-size:19px}
+#f input[type=text],#f textarea{width:100%;border:2px solid #a9855066;border-radius:8px;background:#fff8e6b0;color:#2d1b0a;font-size:24px;padding:9px 14px;outline:none;user-select:text}
+#f input[type=text]:focus,#f textarea:focus{border-color:#8a5a20}
+#f textarea{height:142px;resize:none;line-height:1.45}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.seg button{border:2px solid #a98550;background:transparent;color:#3a2412;font-size:22px;padding:7px 26px;border-radius:8px;cursor:pointer}
+.seg button.on{background:#8a2a1c;border-color:#8a2a1c;color:#fbecd0;font-weight:700}
+#pv{height:96px;max-width:330px;object-fit:contain;border:2px solid #a98550;background:#0001;display:none}
+#fe{min-height:32px;margin-top:12px;color:#a11812;font-weight:700}
+#msg{position:absolute;left:50%;top:118px;transform:translateX(-50%);padding:12px 30px;border-radius:10px;background:#1d140bf2;color:#f4e3bf;font-size:25px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}#msg.on{opacity:1}#msg.bad{color:#ffb3a3}
+</style></head><body>
+<div id="bg"></div>
+<div id="stage">
+  <div id="w"><img id="eb" alt=""><div id="t"></div><div id="ns"></div><div id="empty"></div>
+    <div id="bar"><button class="b sm" id="prev">‹</button><span id="pg"></span><button class="b sm" id="next">›</button></div>
+    <button class="b" id="post">＋ แปะประกาศ</button><button class="b" id="x">✕</button></div>
+  <div class="ov" id="z"><div class="in"><div id="zb"></div><div id="za"></div></div></div>
+  <div class="ov" id="f"><div class="in"><div class="box">
+    <h2 id="ft"></h2>
+    <label>หัวข้อ <span id="c1"></span></label><input type="text" id="f1" maxlength="40" autocomplete="off" spellcheck="false">
+    <label>ข้อความ <span id="c2"></span></label><textarea id="f2" maxlength="400" spellcheck="false"></textarea>
+    <label>รูป <span>ไม่ใส่ก็ได้ ระบบย่อขนาดไฟล์ให้เอง</span></label>
+    <div class="row"><img id="pv" alt=""><button class="b" id="pick">🖼 ใส่รูป</button><button class="b gr" id="unpick">เอารูปออก</button><input type="file" id="file" accept="image/*" hidden></div>
+    <div id="life"><label>แปะไว้กี่วัน <span>ครบแล้วหายเอง</span></label><div class="row seg"><button data-d="1">1 วัน</button><button data-d="7">7 วัน</button><button data-d="30">30 วัน</button></div></div>
+    <div id="fe"></div>
+    <div class="row" style="justify-content:flex-end"><button class="b gr" id="fc">ยกเลิก</button><button class="b" id="fs"></button></div>
+  </div></div></div>
+  <div id="msg"></div>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };   // ข้อความผู้เล่นใส่เป็นตัวอักษรเสมอ ไม่เป็น HTML
+  const pic = (src, cls) => { const e = mk("img", cls); e.src = src; e.alt = ""; e.draggable = false; return e; };
+  const PER = 8, TITLE = { common: "HOGWARTS" };
+  const SIZE = { a: [315, 335], b: [275, 300], c: [330, 275], d: [270, 350], e: [320, 290], f: [280, 325], g: [300, 340], h: [310, 280] };
+  const SHORT = "abcefgh", LONG = "adg", ROT = [-1.6, .9, 1.3, -1, 1, -1.2, 1.5, -.9];
+  let D = null, page = 0, zoom = "", ask = false, form = null, sending = false;
+
+  function fit() { const s = Math.min(innerWidth / 1920, innerHeight / 1080); $("stage").style.transform = `scale(${s}) translate(-50%,-50%)`; }
+  addEventListener("resize", fit); fit();
+
+  // ---- เสียงเปลี่ยนหน้า ----
+  const flip = new Audio(); flip.src = flip.canPlayType("audio/mpeg") ? "sfx/page-flip.mp3" : "sfx/page-flip.ogg"; flip.volume = .4;
+  const playFlip = () => { try { flip.currentTime = 0; const p = flip.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่มีเสียงก็ใช้ได้ */ } };
+
+  // ---- รูป: ขอจากเซิร์ฟทีละรูป เก็บไว้ในหน้านี้ ----
+  const cache = new Map(), waiting = new Map();
+  const ikey = (n, full) => `${n.id}|${n.img.v}|${full ? 1 : 0}`;
+  function want(n, full, el) {
+    const k = ikey(n, full);
+    if (cache.has(k)) { el.src = cache.get(k); return; }
+    if (full && cache.has(ikey(n, false))) el.src = cache.get(ikey(n, false));   // ระหว่างรอใช้รูปเล็ก
+    if (waiting.has(k)) waiting.get(k).push(el); else { waiting.set(k, [el]); send("b:img", { id: n.id, full: !!full }); }
+  }
+  on("b:img", (d) => {
+    const k = `${d.id}|${d.v}|${d.full ? 1 : 0}`, els = waiting.get(k) || [];
+    waiting.delete(k);
+    if (!d.b64) return;
+    const b = atob(d.b64), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    cache.set(k, URL.createObjectURL(new Blob([a], { type: "image/jpeg" })));
+    for (const el of els) el.src = cache.get(k);
+  });
+  function trim() {
+    const live = new Set(D.notes.filter((n) => n.img).flatMap((n) => [ikey(n, 0), ikey(n, 1)]));
+    for (const [k, u] of cache) if (!live.has(k)) { URL.revokeObjectURL(u); cache.delete(k); }
+    for (const k of waiting.keys()) if (!live.has(k)) waiting.delete(k);
+  }
+
+  // ---- วันที่ ----
+  const MON = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+  const day0 = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const when = (t) => { const n = Math.round((day0(Date.now()) - day0(t)) / 864e5); if (n <= 0) return "วันนี้"; if (n === 1) return "เมื่อวาน"; const d = new Date(t); return `${d.getDate()} ${MON[d.getMonth()]}`; };
+  const left = (t) => { const h = (t - Date.now()) / 36e5; return h >= 24 ? `เหลืออีก ${Math.floor(h / 24)} วัน` : h >= 1 ? `เหลืออีก ${Math.floor(h)} ชั่วโมง` : "ใกล้หมดเวลาแล้ว"; };
+
+  // ---- บอร์ด ----
+  const seed = (id) => [...id].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
+  function sheet(n, i, cx, cy) {
+    const plain = n.img && !n.title && !n.text;
+    let el;
+    if (plain) {
+      const r = n.img.w / n.img.h; let H = 378, W = H * r; if (W > 315) { W = 315; H = W / r; } if (W < 90) W = 90;
+      el = mk("div", "pic"); el.style.cssText = `left:${cx - W / 2}px;top:${cy - H / 2}px;width:${W}px;height:${H}px`;
+      const im = mk("img", "i"); im.alt = ""; im.draggable = false; want(n, false, im);
+      el.append(pic("img/poster.webp", "f"), im, pic(n.pin ? "img/pin-red.webp" : "img/pin.webp", "k"));
+    } else {
+      const set = n.img || n.text.length > 90 ? LONG : SHORT, k = set[seed(n.id) % set.length], [W, H] = SIZE[k];
+      el = mk("div", "n"); el.style.cssText = `left:${cx - W / 2}px;top:${cy - H / 2}px;width:${W}px;height:${H}px`;
+      const c = mk("div", "c");
+      if (n.title) c.append(mk("h3", "", n.title));
+      if (n.img) { const im = mk("img", "ph"); im.alt = ""; im.draggable = false; want(n, false, im); c.append(im); }
+      if (n.text) c.append(mk("p", "", n.text));
+      c.append(mk("small", "", when(n.at)));
+      el.append(pic(`img/note-${k}.webp`, "bg"), c);
+      if (n.pin) { const p = pic("img/pin-red.webp", "rp"); p.style.left = "50%"; p.style.top = "31px"; el.append(p); }
+    }
+    if (n.isNew) el.append(mk("span", "new", "ใหม่"));
+    el.style.setProperty("--r", `${ROT[i]}deg`);
+    el.onclick = () => { zoom = n.id; ask = false; drawZoom(); };
+    return el;
+  }
+  /** ข้อความยาวเกินแผ่น: ตัดเป็นบรรทัดเต็มแล้วใส่ … (กดดูเต็มได้) */
+  function clamp(el) {
+    const p = el.querySelector(".c p"); if (!p) return;
+    const c = p.parentElement, used = [...c.children].filter((x) => x !== p).reduce((s, x) => s + x.offsetHeight + (parseFloat(getComputedStyle(x).marginBottom) || 0), 0);
+    p.style.webkitLineClamp = Math.max(1, Math.floor((c.clientHeight - used) / (19.5 * 1.45)));
+  }
+  function draw() {
+    const house = D.scope !== "common", total = Math.max(1, Math.ceil(D.notes.length / PER));
+    page = Math.max(0, Math.min(page, total - 1));
+    $("w").style.backgroundImage = `url("img/board-${D.scope}.webp")`;
+    const eb = `img/emblem-${D.scope}.webp`; if (!$("eb").src.endsWith(eb)) $("eb").src = eb;
+    $("eb").style.opacity = D.scope === "hufflepuff" ? .24 : house ? .17 : .34;
+    $("t").textContent = TITLE[D.scope] || D.scope.toUpperCase();
+    $("empty").textContent = D.notes.length ? "" : "ยังไม่มีประกาศ แปะแผ่นแรกได้เลย";
+    const x0 = house ? 300 : 330, st = house ? 338 : 398;
+    const els = D.notes.slice(page * PER, page * PER + PER).map((n, i) => sheet(n, i, x0 + st * (i % 4), i < 4 ? 332 : 736));
+    $("ns").replaceChildren(...els); els.forEach(clamp);
+    $("pg").textContent = total > 1 ? `หน้า ${page + 1} จาก ${total}` : "";
+    for (const [id, off] of [["prev", page === 0], ["next", page >= total - 1]]) { $(id).style.display = total > 1 ? "" : "none"; $(id).disabled = off; }
+    $("post").disabled = D.mine >= D.max;
+    $("post").textContent = D.mine >= D.max ? `แปะครบ ${D.max} แผ่นแล้ว` : "＋ แปะประกาศ";
+  }
+  function go(step) {
+    const total = Math.ceil(D.notes.length / PER), to = page + step;
+    if (to < 0 || to >= total) return;
+    page = to; playFlip(); draw();
+  }
+
+  // ---- ขยายดู ----
+  function btn(text, cls, fn) { const b = mk("button", `b ${cls}`, text); b.onclick = fn; return b; }
+  function drawZoom() {
+    const n = zoom && D.notes.find((x) => x.id === zoom);
+    $("z").classList.toggle("on", !!n);
+    if (!n) { zoom = ""; $("zb").replaceChildren(); return; }
+    const box = $("zb"), info = `${when(n.at)} · ${left(n.exp)}`;
+    if (n.img) {
+      const words = n.title || n.text, maxW = words ? 1050 : 1500, r = n.img.w / n.img.h;
+      let H = 860, W = H * r; if (W > maxW) { W = maxW; H = W / r; }
+      const cx = words ? 660 : 960, el = mk("div", "pic"); el.style.cssText = `left:${cx - W / 2}px;top:${490 - H / 2}px;width:${W}px;height:${H}px`;
+      const im = mk("img", "i"); im.alt = ""; im.draggable = false; want(n, true, im);
+      const k = pic(n.pin ? "img/pin-red.webp" : "img/pin.webp", "k"); k.style.cssText = "width:190px;top:-54px";
+      el.append(pic("img/poster.webp", "f"), im, k);
+      const side = mk("div", "side"); side.style.cssText = words ? `left:${cx + W / 2 + 90}px;top:130px;width:${Math.min(560, 1830 - (cx + W / 2 + 90))}px` : "left:0;right:0;bottom:100px;text-align:center";
+      if (n.title) side.append(mk("h2", "", n.title));
+      if (n.text) side.append(mk("p", "", n.text));
+      side.append(mk("small", "", info));
+      box.replaceChildren(el, side);
+    } else {
+      const el = mk("div", "paper"), c = mk("div", "c");
+      if (n.title) c.append(mk("h2", "", n.title));
+      if (n.text) c.append(mk("p", "", n.text));
+      c.append(mk("small", "", info));
+      el.append(pic("img/note-a.webp", "bg"), c); box.replaceChildren(el);
+    }
+    const b = [];
+    if (ask) b.push(btn("ลบเลย", "red", () => { send("b:del", { id: n.id }); zoom = ""; drawZoom(); }), btn("ไม่ลบ", "gr", () => { ask = false; drawZoom(); }));
+    else {
+      if (D.admin) b.push(btn(n.pin ? "เลิกปัก" : "📌 ปักไว้บนสุด", "", () => send("b:pin", { id: n.id, on: !n.pin })));
+      if (n.mine) b.push(btn("✏️ แก้", "", () => openForm(n)));
+      if (n.mine || D.admin) b.push(btn("🗑 ลบ", "red", () => { ask = true; drawZoom(); }));
+      b.push(btn("ปิด", "gr", () => { zoom = ""; drawZoom(); }));
+    }
+    $("za").replaceChildren(...b);
+  }
+  $("z").onclick = (e) => { if (!e.target.closest(".pic,.paper,.side,button")) { zoom = ""; drawZoom(); } };
+
+  // ---- เขียน / แก้ ----
+  function openForm(n) {
+    form = { id: n ? n.id : "", days: 7, img: null, had: !!(n && n.img), noImg: false };
+    sending = false;
+    $("ft").textContent = n ? "แก้ประกาศ" : `แปะประกาศบนบอร์ด ${TITLE[D.scope] || D.scope.toUpperCase()}`;
+    $("f1").value = n ? n.title : ""; $("f2").value = n ? n.text : "";
+    $("life").style.display = n ? "none" : "";
+    $("fe").textContent = "";
+    $("pv").removeAttribute("src"); if (n && n.img) want(n, false, $("pv"));
+    drawForm(); $("f").classList.add("on"); $("f1").focus();
+  }
+  function closeForm() { form = null; sending = false; $("f").classList.remove("on"); $("file").value = ""; document.activeElement && document.activeElement.blur(); }
+  function drawForm() {
+    const has = !!form.img || (form.had && !form.noImg);
+    $("pv").style.display = has ? "block" : "none"; $("unpick").style.display = has ? "" : "none";
+    $("pick").textContent = has ? "🖼 เปลี่ยนรูป" : "🖼 ใส่รูป";
+    $("c1").textContent = `${$("f1").value.length}/40`; $("c2").textContent = `${$("f2").value.length}/400`;
+    for (const b of document.querySelectorAll("[data-d]")) b.classList.toggle("on", Number(b.dataset.d) === form.days);
+    $("fs").textContent = sending ? "กำลังส่ง…" : form.id ? "บันทึก" : "แปะเลย"; $("fs").disabled = sending;
+  }
+  for (const id of ["f1", "f2"]) $(id).addEventListener("input", () => form && drawForm());
+  for (const b of document.querySelectorAll("[data-d]")) b.onclick = () => { form.days = Number(b.dataset.d); drawForm(); };
+  $("f2").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;   // ในเกม Enter ไม่พิมพ์ขึ้นบรรทัดให้เอง
+    e.preventDefault();
+    const t = $("f2"); if (t.value.length - (t.selectionEnd - t.selectionStart) >= 400) return;
+    t.setRangeText("\n", t.selectionStart, t.selectionEnd, "end"); drawForm();
+  });
+  $("pick").onclick = () => $("file").click();
+  $("unpick").onclick = () => { form.img = null; form.noImg = true; $("file").value = ""; drawForm(); };
+  /** ย่อรูปเป็น JPEG: ด้านยาวไม่เกิน side และไฟล์ไม่เกิน max */
+  function shrink(im, side, max) {
+    for (let s = side; s >= 200; s = Math.round(s * .8)) {
+      const k = Math.min(1, s / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement("canvas");
+      cv.width = Math.max(1, Math.round(im.naturalWidth * k)); cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, cv.width, cv.height); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, cv.width, cv.height);
+      for (const q of [.88, .78, .66]) { const b = cv.toDataURL("image/jpeg", q).split(",")[1] || ""; if (b && b.length * .75 <= max) return b; }
+    }
+    return "";
+  }
+  $("file").onchange = () => {
+    const file = $("file").files[0], mine = form; $("file").value = "";
+    if (!file || !mine) return;
+    const url = URL.createObjectURL(file), im = new Image();
+    const bad = () => { URL.revokeObjectURL(url); if (form === mine) $("fe").textContent = "เปิดรูปนี้ไม่ได้ ลองไฟล์ JPG หรือ PNG"; };
+    im.onerror = bad;
+    im.onload = () => {
+      let full = "", thumb = ""; try { full = shrink(im, 1600, 470 * 1024); thumb = shrink(im, 560, 75 * 1024); } catch { /* ไปที่ bad */ }
+      if (!full || !thumb) return bad();
+      URL.revokeObjectURL(url);
+      if (form !== mine) return;
+      form.img = { full, thumb }; form.noImg = false; $("fe").textContent = ""; $("pv").src = `data:image/jpeg;base64,${thumb}`; drawForm();
+    };
+    im.src = url;
+  };
+  let sendTimer = 0;
+  $("fs").onclick = () => {
+    if (!form || sending) return;
+    const title = $("f1").value.trim(), text = $("f2").value.trim();
+    if (!title && !text && !form.img && !(form.had && !form.noImg)) { $("fe").textContent = "ใส่ข้อความหรือรูปก่อน"; return; }
+    sending = true; $("fe").textContent = ""; drawForm();
+    clearTimeout(sendTimer); sendTimer = setTimeout(() => { if (sending) { sending = false; if (form) { $("fe").textContent = "เซิร์ฟไม่ตอบ ลองใหม่อีกครั้ง"; drawForm(); } } }, 15000);
+    send(form.id ? "b:edit" : "b:post", form.id ? { id: form.id, title, text, img: form.img, noImg: form.noImg } : { title, text, days: form.days, img: form.img });
+  };
+  $("fc").onclick = closeForm;
+  on("b:result", (d) => {
+    clearTimeout(sendTimer); sending = false;
+    if (!d.ok) { if (form) { $("fe").textContent = d.msg || "ไม่สำเร็จ ลองใหม่"; drawForm(); } else msg(d.msg, false); return; }
+    const fresh = form && !form.id; closeForm(); zoom = ""; drawZoom(); if (fresh) { page = 0; draw(); } msg(d.msg, true);
+  });
+
+  // ---- ข้อความและปุ่มรวม ----
+  let msgTimer = 0;
+  function msg(text, ok) { const m = $("msg"); m.textContent = text || ""; m.classList.toggle("bad", !ok); m.classList.add("on"); clearTimeout(msgTimer); msgTimer = setTimeout(() => m.classList.remove("on"), 2600); }
+  on("b:msg", (d) => msg(d.msg, d.ok !== false));
+  on("b:data", (d) => { D = d; if (!Array.isArray(D.notes)) D.notes = []; trim(); draw(); drawZoom(); });
+  $("prev").onclick = () => go(-1); $("next").onclick = () => go(1);
+  $("post").onclick = () => openForm(null); $("x").onclick = () => send("b:close");
+  addEventListener("wheel", (e) => { if (D && !zoom && !form && Math.abs(e.deltaY) > 20) go(e.deltaY > 0 ? 1 : -1); });
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { if (form) closeForm(); else if (zoom) { zoom = ""; drawZoom(); } else send("b:close"); return; }
+    if (!D || form || zoom) return;
+    if (e.key === "ArrowLeft") go(-1); if (e.key === "ArrowRight") go(1);
+  });
+  send("b:ready");
+})();
+</script>
+</body></html>
