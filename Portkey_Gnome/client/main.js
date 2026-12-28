@@ -1,0 +1,62 @@
+// =====================================================================
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.0 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// =====================================================================
+(() => {
+  const RES = "Portkey_Gnome";
+  const THROW = "/Game/Animation/Human/Hu_BM_Inv_Throw_Fwd_Long_anm.Hu_BM_Inv_Throw_Fwd_Long_anm";
+  const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 600;
+  const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
+  const warn = (l, e) => console.warn(`[${RES}] ${l}:`, e && e.message ? e.message : e);
+  const reply = (d) => { try { Events.emitServer("pkgn:answer", JSON.stringify(d)); } catch (e) { warn("answer", e); } };
+  const view = () => { const c = Camera.capture(); return c && c.rotation ? c.rotation : { yaw: 0, pitch: 0 }; };
+  const trace = (a, b) => { const h = World.lineTrace(a, b, { objectTypes: ["worldStatic"] }); return h && !h.startPenetrating && h.location ? h.location : null; };
+  /** พื้นใต้จุดนี้ (มองจากระดับหัวลงไป) */
+  const ground = (x, y, z) => { const h = trace({ x, y, z: z + 150 }, { x, y, z: z - 1200 }); return h ? { x, y, z: h.z } : null; };
+
+  function path(me, yaw) {
+    const f = { x: Math.cos(yaw * RAD), y: Math.sin(yaw * RAD) }, r = { x: -f.y, y: f.x }, out = [];
+    const c = [[300, -SIDE / 2], [300, SIDE / 2], [300 + SIDE, SIDE / 2], [300 + SIDE, -SIDE / 2]].map(([a, b]) => ({ x: me.x + f.x * a + r.x * b, y: me.y + f.y * a + r.y * b }));
+    let z = me.z;
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 6; k++) {
+      const a = c[i], b = c[(i + 1) % 4], g = ground(a.x + ((b.x - a.x) * k) / 6, a.y + ((b.y - a.y) * k) / 6, z);
+      if (!g) return []; out.push(g); z = g.z + FEET;
+    }
+    return out;
+  }
+  /** วิถีโค้งจากมือ ไปจนชนพื้นหรือกำแพงจุดแรก */
+  function arc(me, look) {
+    const up = Math.max(20, Math.min(60, (look.pitch || 0) + 35)) * RAD, y = look.yaw * RAD;
+    const v = { x: Math.cos(up) * Math.cos(y) * SPEED, y: Math.cos(up) * Math.sin(y) * SPEED, z: Math.sin(up) * SPEED };
+    const from = { x: me.x + Math.cos(y) * 60, y: me.y + Math.sin(y) * 60, z: me.z + 40 };
+    const at = (t) => ({ x: from.x + v.x * t, y: from.y + v.y * t, z: from.z + v.z * t - (GRAVITY * t * t) / 2 });
+    for (let t = 0; t < 8; t += 0.05) {
+      const a = at(t), b = at(t + 0.05), h = trace(a, b);
+      if (h) { const L = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), k = L > 0 ? Math.hypot(h.x - a.x, h.y - a.y, h.z - a.z) / L : 0; return { from, v, t: Math.max(0.1, t + 0.05 * Math.min(1, k)) }; }
+    }
+    return { from, v, t: 0 }; // ไม่เจอพื้น เซิร์ฟจะบอกให้ลองที่อื่น
+  }
+  Events.on("pkgn:ask", (raw) => {
+    const d = parse(raw);
+    try {
+      const me = LocalPlayer.getPosition(), look = view();
+      if (!me) return;
+      if (d.mode === "throw") { const a = arc(me, look); try { LocalPlayer.playClip(THROW, { loop: false }); } catch (e) { warn("clip", e); } return reply({ id: d.id, ...a }); }
+      const y = look.yaw * RAD, one = () => { const g = ground(me.x + Math.cos(y) * 200, me.y + Math.sin(y) * 200, me.z); return g ? [g] : []; };
+      reply({ id: d.id, pts: d.mode === "stand" ? one() : path(me, look.yaw) });
+    } catch (e) { warn("ask", e); reply({ id: d.id }); }
+  });
+
+  // เกมไม่เล่นท่ากับของในมือ เลยขยับมุมให้ดูดิ้น (คนอื่นเห็นด้วย)
+  let wig = null;
+  const wigStop = () => { if (wig) clearInterval(wig); wig = null; };
+  Events.on("pkgn:wiggle", (raw) => {
+    const d = parse(raw); wigStop();
+    if (!d.on) return;
+    const o = d.offset || {}, t0 = Date.now();
+    wig = setInterval(() => {
+      const t = (Date.now() - t0) / 1000;
+      try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10, scale: 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
+    }, 50);
+  });
+  Events.on("resourceStop", (n) => { if (n === RES) wigStop(); });
+})();
