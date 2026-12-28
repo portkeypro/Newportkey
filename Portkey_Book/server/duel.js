@@ -24,6 +24,8 @@ module.exports = function createDuel(h) {
     const r = quiet("getRules", () => P.getRules()); if (r && r.enabled === false) return "เซิร์ฟปิด PvP ทั้งหมดอยู่";
     return "";
   }
+  // v1.5.0 เสียงแพ้ชนะของตัวเกม ได้ยินเฉพาะสองคนที่ดวล
+  const ring = (m, w) => { if (h.sound) m.p.forEach((p, i) => { if (p.connected !== false) quiet("sound", () => h.sound(p, i === w)); }); };
   function setTable(v) {
     if (typeof World === "undefined" || !World || typeof World.setDuelingTable !== "function") return false;
     if (quiet("table", () => World.setDuelingTable(v)) !== true) return false;
@@ -90,7 +92,7 @@ module.exports = function createDuel(h) {
   }
   function roundWon(m, i) {
     setPair(m, false); m.score[i]++;
-    both(m, "round", (k) => ({ win: k === i }));
+    both(m, "round", (k) => ({ win: k === i })); ring(m, i);
     phase(m, "rest", REST_MS);
   }
   function linkRound(m) {
@@ -164,6 +166,7 @@ module.exports = function createDuel(h) {
     }
     const t = (m.onEnd && quiet("end", () => m.onEnd(m, w, reason))) || [];
     both(m, "end", (i) => ({ win: w === null ? null : w === i, t: w === null ? reason : t[i] || "" }));
+    if (w !== null) ring(m, w);
   }
   function onDefeat(victim, killer) {
     const m = victim && killer && matches.get(victim.id);

@@ -552,7 +552,7 @@ test("v1.3.0 อาจารย์หลุดเกิน 5 นาที = จ�
   }
 });
 // ================= v1.4.0 คาบดวลเวท =================
-const DADA = "การป้องกันตัวจากศาสตร์มืด"; let now = Date.now(), pairs = [], links = [], tables = [], rules = { enabled: true, curses: "on" }, linkFail = false, dDump = {};
+const DADA = "การป้องกันตัวจากศาสตร์มืด"; let now = Date.now(), pairs = [], links = [], tables = [], sounds = [], rules = { enabled: true, curses: "on" }, linkFail = false, dDump = {};
 const realNow = Date.now; const step = (ms) => { for (let i = 0; i < ms; i += 250) { now += 250; S.duel.tick(); } };
 const dl = (p) => last(p, "pkbook:duel"), dsend = (p, d) => client.get("pkbook:duel")(p, JSON.stringify(d));
 const fighter = (p, max) => { p.log = []; p.maxHealth = max; p.damageGivenMultiplier = 1.3; p.damageTakenMultiplier = 1; for (const f of ["setHealth", "endKneel", "setHealthRecovery"]) p[f] = (v) => p.log.push([f, v]);
@@ -564,6 +564,7 @@ test("v1.4.0 คาบดวล: ต้องสอนวิชานี้แ�
   S.settings.teachers.c800.subjects = ["คาถา", DADA];
   cls(T1, "dopen", { size: "long", ch: 1 }); assert.match(msgs(T1).pop(), /ยังไม่มีระบบดวล/);
   global.Pvp = { getRules: () => ({ ...rules }), configure: (x) => { Object.assign(rules, x); return rules; }, setPair: (a, b, o) => { pairs.push([a.id, b.id, o]); return true; }, getVitals: (id) => (id === H.id ? { hp: 90, max: 100 } : { hp: 50, max: 200 }) };
+  global.Audio = { playSoundAt: (...a) => { sounds.push(a); return 1; }, playSoundForPlayer: (p, ev) => { sounds.push([p.id, ev]); return 1; } };
   global.World = { setDuelingTable: (t) => { tables.push(t); return true; } };
   global.WandLink = { start: (a, b) => { if (linkFail) throw new Error("too close"); const l = { id: 900 + links.length, ratio: 0.5, connected: false, push(p, n) { this.ratio = Math.min(1, Math.max(0, this.ratio + (p.id === a.id ? n : -n))); return this.ratio; }, end(w) { this.won = w; return true; } }; links.push(l); return l; } };
   dDump.before = cls(T1, "get", { sub: DADA, ch: 1 }); assert.ok(dDump.before.duel && !dDump.before.duel.why); assert.strictEqual(cls(T1, "get", { sub: "คาถา" }).duel, null);
@@ -619,7 +620,19 @@ test("v1.4.0 คำสั่งทดสอบ: เฉพาะแอดมิ�
   fire("chatCommand", admin, "/dueltest zzz", "dueltest"); assert.match(chat.at(-1)[1], /ไม่พบ/);
   fire("chatCommand", admin, "/linktest harry", "linktest"); dsend(admin, { ev: "ready" }); dsend(H, { ev: "ready" }); step(250); links.at(-1).connected = true; step(250); links.at(-1).ratio = 0; step(250); step(20000); step(5250);
   assert.strictEqual(dl(H).op, "end"); assert.match(dl(H).t, /ทดสอบเท่านั้น/); assert.strictEqual(dl(H).win, true); assert.strictEqual(awards.length, 0);
-  fire("chatCommand", admin, "/dueltest harry", "dueltest"); assert.ok(S.duel.busy(H)); dsend(H, { ev: "no" }); Date.now = realNow;
+  fire("chatCommand", admin, "/dueltest harry", "dueltest"); assert.ok(S.duel.busy(H)); dsend(H, { ev: "no" });
+});
+test("v1.5.0 เสียง: เวทีขึ้น/เก็บดังรอบอาจารย์ 30 ม. ตัด 4 วิ · แพ้ชนะได้ยินแค่คู่ดวล · ยกเลิกเงียบ · ปิดได้", () => {
+  const W = "UI_DuelTechnique_MarkTaskSuccess", L = "UI_DuelTechnique_MarkTaskFailure"; sounds = []; T1.position = { x: 10, y: 20, z: 30 };
+  cls(T1, "dopen", { size: "long", ch: 1 }); assert.deepStrictEqual(sounds, [["CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", 10, 20, 30, { range: 3000, duration: 4, virtualWorld: 0 }]]);
+  sounds = []; cls(T1, "dpair", { x: "c101", y: "c102" }); goFight(); assert.strictEqual(sounds.length, 0); fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual(sounds, [[H.id, W], [R.id, L]]);
+  step(8250); fire("pvpDefeat", R, H, "kneel"); step(5250); assert.strictEqual(sounds.length, 6); assert.deepStrictEqual(sounds.slice(4), [[H.id, W], [R.id, L]]);
+  sounds = []; cls(T1, "dpair", { x: "c101", y: "c102" }); dsend(H, { ev: "no" }); assert.strictEqual(sounds.length, 0);
+  act("bookSet", admin, "cls", { snd: { win: "bad name!" } }); assert.strictEqual(S.settings.cls.snd.win, W); act("bookSet", admin, "cls", { snd: { win: "", sec: 6 } }); assert.deepStrictEqual([S.settings.cls.snd.win, S.settings.cls.snd.sec], ["", 6]);
+  cls(T1, "dpair", { x: "c101", y: "c102" }); goFight(); fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual(sounds, [[R.id, L]]);
+  const keep = players; players = players.filter((p) => p !== T1); S.clsTick(); now += 6 * 60000; S.clsTick(); players = keep; assert.deepStrictEqual(sounds.at(-1).slice(0, 4), ["CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", 10, 20, 30]); assert.strictEqual(sounds.at(-1)[4].duration, 6);
+  global.Audio = undefined; fire("chatCommand", admin, "/dueltable", "dueltable"); fire("chatCommand", admin, "/dueltable", "dueltable"); assert.strictEqual(tables.at(-1), "game", "ไม่มีระบบเสียงเวทียังทำงาน");
+  act("bookSet", admin, "cls", { snd: { win: W, sec: 4 } }); Date.now = realNow;
 });
 for (const [k, r] of Object.entries(JSON.parse(before))) S.PL[k] = r;
 S.settings.teachers = JSON.parse(teachersBefore);

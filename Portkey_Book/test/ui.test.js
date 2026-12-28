@@ -214,6 +214,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.fill("#bk-chp2", "8"); await page.click('#content [data-bk="chsave"]'); await page.click('#content [data-bk="copen"]');
   await page.selectOption('#content [data-bk="csub"][data-v="talent:swift"]', "ปรุงยา");
   await page.fill("#bk-cwin", "9"); await page.click('#content [data-bk="cdsave"]'); ok("ตั้งแต้มดวล", await page.evaluate(() => window.acts.some((x) => x[1] === "cls" && x[2].win === 9 && x[2].lose === 2)));
+  await page.fill("#bk-slose", ""); await page.click('#content [data-bk="csnd"]'); ok("ตั้งเสียงดวล", await page.evaluate(() => window.acts.some((x) => x[1] === "cls" && x[2].snd && x[2].snd.lose === "" && x[2].snd.sec === 4 && /DADAIntro/.test(x[2].snd.table))));
   const cs = await page.evaluate(() => window.acts.filter((x) => x[1] === "cls").map((x) => x[2]));
   ok("ตั้งค่าคาบฝึก: แต้มบ้าน และย้ายวิชา", cs[0].hp === 8 && cs[1].id === "talent:swift" && cs[1].sub === "ปรุงยา", JSON.stringify(cs));
   if (SHOT) await (await page.$('#content .bk-sec:has(#bk-chp2)')).screenshot({ path: path.join(SHOT, "admin-class.png") });
