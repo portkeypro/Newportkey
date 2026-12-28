@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.0 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.1 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | live | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -72,7 +72,7 @@ const drop = (g) => { if (g) { try { WorldObject.destroy(g.key); } catch { /* �
 const demos = new Map(); // player.id -> { p, id, mode, speed, area, from, objs, timers, asked, held, wild } · wild = จับมาจากสวน { garden, bag }
 function stop(p) {
   const d = demos.get(p.id); if (!d) return;
-  demos.delete(p.id);
+  demos.delete(p.id); if (d.wild) garden.hush(p);
   for (const t of d.timers) { clearTimeout(t); clearInterval(t); }
   for (const g of d.objs) drop(g);
   unride(d); if (d.held) { try { p.clearProp(PROP_KEY); } catch { /* ออกไปแล้ว */ } send(p, "pkgn:wiggle", { on: false }); }

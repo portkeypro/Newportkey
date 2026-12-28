@@ -3,14 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>สวนโนม</title>
-<!-- v0.2.0 ป้ายบอกปุ่มของผู้เล่น (กระดาษแบบเดียวกับป้าย F ของโรงเรียน) + แผงปักจุดของแอดมิน · ไม่รับเมาส์ -->
+<!-- v0.2.1 แผงปักจุดของแอดมิน + เสียงโนมร้อง · ไม่รับเมาส์ -->
 <style>
   @font-face { font-family: Pridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; font: 600 14px Pridi, "Leelawadee UI", Tahoma, sans-serif; }
   [hidden] { display: none !important; }
-  #tips { position: fixed; left: 50%; bottom: 18vh; transform: translateX(-50%); display: flex; align-items: center; gap: 26px; white-space: nowrap; background: url("img/parchment.webp") center/100% 100% no-repeat; padding: 14px 30px; font-size: 20px; color: #3a2412; filter: drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
-  #tips span { display: flex; align-items: center; gap: 12px; }
-  #tips b { box-sizing: border-box; min-width: 34px; height: 34px; padding: 0 10px; border-radius: 8px; background: #8a2a1c; color: #fbecd0; display: grid; place-items: center; font-size: 18px; font-weight: 600; }
   #pin { position: fixed; right: 24px; bottom: 60px; width: 290px; box-sizing: border-box; padding: 16px; border: 2px solid #d1aa6c; border-radius: 4px; background: #f2f0e7; color: #4b3730; }
   #pin h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
   #st { padding: 7px 10px; border-radius: 4px; background: #4b3730; color: #f2f0e7; }
@@ -22,7 +19,6 @@
 </style>
 </head>
 <body>
-<div id="tips" hidden></div>
 <div id="pin" hidden>
   <h3 id="name"></h3>
   <div id="st"></div>
@@ -36,10 +32,9 @@
   const $ = (id) => document.getElementById(id);
   function set(d) {
     if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
-    d = d || {}; const p = d.pin, tips = d.tips || [];
+    d = d || {}; const p = d.pin;
     document.body.classList.toggle("dark", !!d.dark);
-    $("tips").hidden = !tips.length; $("pin").hidden = !p;
-    $("tips").replaceChildren(...tips.map(([k, t]) => { const s = document.createElement("span"), b = document.createElement("b"); b.textContent = k; s.append(b, t); return s; }));
+    $("pin").hidden = !p;
     if (!p) return;
     $("name").textContent = p.name;
     $("st").textContent = p.closed ? `2. ปักรูโนม · ${p.holes} รู` : `1. ปักมุมเขต · ${p.corners} มุม`;
@@ -52,11 +47,16 @@
     let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
     // โนมตัวเดียวกันร้องทีละเสียง · vols = ความดังตามเวลา (ลอยไปไกลค่อย ๆ เบาลง)
     d = d || {}; const old = cries.get(d.who), vols = d.vols || [0], set = (a, v) => { a.volume = Math.min(1, Math.max(0, Number(v) || 0)); };
-    if (old) { clearInterval(old.timer); old.a.pause(); }
+    // วนอยู่แล้ว: แค่เลื่อนความดังไปหาค่าใหม่ ไม่เริ่มเสียงใหม่
+    if (old && old.loop && d.loop) { old.to = vols[0]; old.seen = Date.now(); return; }
+    if (old) { clearInterval(old.timer); old.a.pause(); cries.delete(d.who); }
+    if (d.off) return;
     try {
-      const a = new Audio("snd/cry.mp3"), c = { a, timer: null }, t0 = Date.now(); set(a, vols[0]); cries.set(d.who, c);
-      if (vols.length > 1) c.timer = setInterval(() => { const i = Math.floor((Date.now() - t0) / d.step); if (i >= vols.length - 1) { clearInterval(c.timer); a.pause(); } else set(a, vols[i]); }, d.step);
-      a.onended = () => { clearInterval(c.timer); if (cries.get(d.who) === c) cries.delete(d.who); };
+      const a = new Audio("snd/cry.mp3"), t0 = Date.now(), c = { a, timer: null, loop: !!d.loop, to: vols[0], seen: t0 }, end = () => { clearInterval(c.timer); a.pause(); if (cries.get(d.who) === c) cries.delete(d.who); };
+      set(a, vols[0]); a.loop = c.loop || vols.length > 1; cries.set(d.who, c);
+      if (c.loop) c.timer = setInterval(() => { if (Date.now() - c.seen > 2500) end(); else set(a, a.volume + (c.to - a.volume) * 0.3); }, 60);   // เซิร์ฟเงียบไป = หยุดเอง ไม่ร้องค้าง
+      else if (vols.length > 1) c.timer = setInterval(() => { const i = Math.floor((Date.now() - t0) / d.step); if (i >= vols.length - 1) end(); else set(a, vols[i]); }, d.step);
+      a.onended = end;
       const r = a.play(); if (r && r.catch) r.catch(() => {});
     } catch { /* ไม่มีเสียงก็ได้ */ }
   });

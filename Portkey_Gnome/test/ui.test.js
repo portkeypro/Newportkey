@@ -1,4 +1,4 @@
-// เทสหน้า โนม ในเมนู ADMIN จริง + แผงปักจุดและป้ายบอกปุ่ม · รัน: node Portkey_Gnome/test/ui.test.js (SHOT=ไฟล์ = เก็บภาพ)
+// เทสหน้า โนม ในเมนู ADMIN จริง + แผงปักจุดและเสียง · รัน: node Portkey_Gnome/test/ui.test.js (SHOT=ไฟล์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const REPO = path.join(__dirname, "..", "..");
@@ -43,13 +43,16 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
 
   const p2 = await b.newPage({ viewport: { width: 760, height: 420 }, deviceScaleFactor: 2 }); await p2.goto("file://" + path.join(REPO, "Portkey_Gnome/ui/garden.html")); await p2.evaluate(() => { document.body.style.background = "#6b7a5c"; });
   const set = (d) => p2.evaluate((x) => window.dispatchEvent(new CustomEvent("gn:set", { detail: x })), d);
-  for (const [n, d, re] of [["corners", { pin: { name: "สวนบ้านวีสลีย์", corners: 5, holes: 0, closed: false }, dark: false }, /ปักมุมเขต · 5 มุม[\s\S]*บรรจบกัน/], ["holes", { pin: { name: "สวนบ้านวีสลีย์", corners: 6, holes: 3, closed: true }, dark: true }, /ปักรูโนม · 3 รู/], ["near", { tips: [["F", "จับโนม"]] }, /F\s*จับโนม/], ["held", { tips: [["คลิกซ้าย", "ขว้าง"], ["G", "เก็บเข้ากระเป๋า"]] }, /ขว้าง[\s\S]*เก็บเข้ากระเป๋า/]]) {
+  for (const [n, d, re] of [["corners", { pin: { name: "สวนบ้านวีสลีย์", corners: 5, holes: 0, closed: false }, dark: false }, /ปักมุมเขต · 5 มุม[\s\S]*บรรจบกัน/], ["holes", { pin: { name: "สวนบ้านวีสลีย์", corners: 6, holes: 3, closed: true }, dark: true }, /ปักรูโนม · 3 รู/]]) {
     await set(d); const x = await p2.innerText("body"); ok(`แผง ${n}`, re.test(x), x); if (process.env.SHOT) await p2.screenshot({ path: `${process.env.SHOT}-${n}.png` });
   }
   const played = await p2.evaluate(() => new Promise((res) => { const A = window.Audio; window.Audio = function (u) { const a = new A(u); a.addEventListener("loadedmetadata", () => res([a.volume, a.duration])); a.addEventListener("error", () => res("error")); return a; }; window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 1, vols: [0.4], step: 60 } })); setTimeout(() => res("timeout"), 4000); }));
   ok("เสียงร้อง: ไฟล์เปิดได้ ดังตามที่สั่ง", Math.abs(played[0] - 0.4) < 0.01 && played[1] > 3 && played[1] < 4, played);
   const fade = await p2.evaluate(async () => { const A = window.Audio, all = []; window.Audio = function (u) { const a = new A(u); all.push(a); return a; }; window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 1, vols: [0.8, 0.6, 0.4, 0.2, 0], step: 60 } })); const v = [all[0].volume]; for (let i = 0; i < 5; i++) { await new Promise((r) => setTimeout(r, 90)); v.push(all[0].volume); } return [v, all[0].paused]; });
   ok("ลอยออกไป: เบาลงแล้วหยุด", fade[0][0] > 0.7 && fade[0].every((x, i, l) => !i || x <= l[i - 1]) && fade[0].at(-1) < 0.3 && fade[1], fade);
+  const loop = await p2.evaluate(async () => { const A = window.Audio, all = [], say = (d) => window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 9, step: 60, ...d } })), nap = (ms) => new Promise((r) => setTimeout(r, ms)); window.Audio = function (u) { const a = new A(u); all.push(a); return a; };
+    say({ vols: [0.8], loop: true }); await nap(150); say({ vols: [0.2], loop: true }); await nap(900); const one = [all.length, all[0].loop, all[0].paused, all[0].volume]; say({ off: true }); const off = all[0].paused; say({ vols: [0.5], loop: true }); await nap(2900); return [...one, off, all.length, all[1].paused]; });
+  ok("ร้องวน: เสียงเดียว เลื่อนความดัง สั่งหยุดได้ และหยุดเองเมื่อเซิร์ฟเงียบ", loop[0] === 1 && loop[1] && !loop[2] && Math.abs(loop[3] - 0.2) < 0.05 && loop[4] && loop[5] === 2 && loop[6], loop);
   await set({}); ok("ไม่มีอะไร = ไม่เห็นอะไร", (await p2.innerText("body")).trim() === "");
   await b.close(); console.log(`${pass}/${pass + fail}`); process.exit(fail ? 1 : 0);
 })();
