@@ -7,7 +7,7 @@ const REPO = path.join(__dirname, ".."), PORT = 18377, dir = fs.mkdtempSync(path
 const f = (n) => path.join(dir, /^web-/.test(n) && !n.endsWith("png") ? `data/x/${n}` : n), write = (n, t) => fs.writeFileSync(f(n), t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // repo จำลอง: หน้าเว็บจริง + update-all ปลอมที่เขียนผลตามไฟล์ update.txt
 const FAKE = f("repo"); fs.mkdirSync(FAKE); fs.mkdirSync(f("data/x"), { recursive: true });
-for (const p of ["web-control", "docs/join", "sixski-admin/ui/pridi.css", "start-server.ps1"]) fs.cpSync(path.join(REPO, p), path.join(FAKE, p), { recursive: true });
+for (const p of ["web-control", "docs/join", "sixski-admin/ui/pridi.css", "sixski-admin/ui/announce.js", "sixski-admin/ui/announce.css", "sixski-hud/ui/note", "start-server.ps1", "base-update.ps1"]) fs.cpSync(path.join(REPO, p), path.join(FAKE, p), { recursive: true });
 fs.writeFileSync(path.join(FAKE, "update-all.ps1"), `param($ResourcesDir,$ResultFile,[switch]$NoPull,[switch]$List,$Only)
 [IO.File]::WriteAllText("$PSScriptRoot/args.txt", "$ResourcesDir"); [IO.File]::AppendAllText("$PSScriptRoot/calls.txt", "list=$List nopull=$NoPull only=$Only\`n"); Start-Sleep -Milliseconds 500
 if (Test-Path "$PSScriptRoot/update.txt") { $t = [IO.File]::ReadAllText("$PSScriptRoot/update.txt"); if ($List) { $t = $t -replace '(?m)^changed', 'found' } else { $n = $Only -split ','; $t = (@($t -split "\`n" | Where-Object { $n -contains ($_ -split "\`t")[1] }) -join "\`n") + "\`n" }; [IO.File]::WriteAllText($ResultFile, $t) }
@@ -18,7 +18,7 @@ write("host.ps1", `param($Repo,$Dir)
 $ErrorActionPreference='Stop'
 $quiet = @{}; if ($PSVersionTable.PSVersion.Major -gt 5) { $quiet.IgnoreWarnings = $true; $quiet.WarningAction = 'SilentlyContinue' }
 Add-Type @quiet -TypeDefinition ([IO.File]::ReadAllText("$Repo/web-control/PkWeb.cs"))
-[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
+[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::TagHost='http://127.0.0.1:1'; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
 # พิมพ์ log แบบเซิร์ฟจริง (รูปแบบจาก hogwarts-mp.log)
 function Has($file, $name) { (Test-Path "$Dir/$file") -and ("$(Get-Content -Raw "$Dir/$file")" -split '\\s+') -contains $name }
 function Log($s) { $m = ''; foreach ($l in @($s)) { $m += "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff')] $l\`n" }; [IO.File]::AppendAllText("$Dir/server.log", $m) }
@@ -69,8 +69,8 @@ const tests = [];
 const test = (n, fn) => tests.push([n, fn]);
 test("หน้าเว็บ ฟอนต์ ไอคอน เปิดได้ · ไฟล์อื่นเปิดไม่ได้ · มีหัวความปลอดภัย", async () => {
   const r = await req("GET", "/", { pk: false }); assert.strictEqual(r.code, 200); assert.match(r.t, /ควบคุมเซิร์ฟ/); assert.match(r.h["content-security-policy"], /frame-ancestors 'none'/);
-  for (const u of ["/app.js", "/pridi.css", "/icon.png"]) assert.strictEqual((await req("GET", u)).code, 200, u);
-  for (const u of ["/PkWeb.cs", "/../start-server.ps1", "/web-codes.txt", "/%2e%2e/x"]) assert.strictEqual((await req("GET", u)).code, 404, u);
+  for (const u of ["/app.js", "/pridi.css", "/icon.png", "/announce.js", "/announce.css", ...["core.js", "ribbon.js", "pridi-x.css", "band.png", "left.png", "right.png"].map((x) => `/sixski-hud/ui/note/${x}`)]) assert.strictEqual((await req("GET", u)).code, 200, u);
+  for (const u of ["/PkWeb.cs", "/../start-server.ps1", "/web-codes.txt", "/%2e%2e/x", "/sixski-hud/ui/note/notes.js", "/base-update.ps1"]) assert.strictEqual((await req("GET", u)).code, 404, u);
 });
 test("ยังไม่เข้า = ทำอะไรไม่ได้ · เว็บอื่นสั่งแทนไม่ได้", async () => {
   for (const [m, u] of [["GET", "/api/state"], ["POST", "/api/cmd"], ["POST", "/api/power"]]) assert.strictEqual((await req(m, u, { body: "stop" })).code, 401);
@@ -229,6 +229,15 @@ test("หน้าจอเซิร์ฟซ่อน debug · เลือก�
   const l = (await state(t)).log; assert.strictEqual(l.text, "[2026-12-26 06:46:04.000] [Server] [info] พูดว่า [debug] ได้\n  at line 2\n"); assert.strictEqual(l.pos, fs.statSync(LOG).size);
   assert.strictEqual((await state(t, "?all=1")).log.text.split("\n").length, 6);
 });
+test("ประกาศ: ต้องมีสิทธิ์ · มีคนออนไลน์ · ข้อความกับสีผิดรูปแบบไม่รับ · ส่งถี่ไม่ได้", async () => {
+  access({ view: "v", full: "vpcuba" }); const t = await enter("full"), v = await enter("view"), F = f("web-announce.request"), go = async (b, c = t) => { const r = await req("POST", "/api/announce", { cookie: c, body: b }); return r.j.error || r.code; }; fs.rmSync(F, { force: true }); live();
+  assert.deepStrictEqual([(await state(t)).ann, (await state(v)).ann, (await state(v)).base], [true, false, undefined]); assert.strictEqual(await go("[]\nx", v), "rights");
+  for (const [b, e] of [["x", "empty"], ["[]\n  \n", "empty"], ["[]\n" + "ก".repeat(301), "empty"], ["{}\nx", "what"], ['[[1,"b",1,"red"],]\nx', "what"], ['[[1,"b",1,"a\"b"]]\nx', "what"], ['[[1,"b",1,"red"]],"x":1\nx', "what"]]) assert.strictEqual(await go(b), e, b.slice(0, 40));
+  assert.ok(!fs.existsSync(F)); const st = "[" + Array(300).fill('[1,"b",1,"purple"]').join(",") + "]"; assert.strictEqual(await go(`${st}\n${"ก".repeat(149)}\t"${"ข".repeat(149)}`), 200, "ยาวสุดต้องส่งได้");
+  const d = JSON.parse(fs.readFileSync(F, "utf8")); assert.deepStrictEqual([d.acc, d.name, d.st.length, d.text], ["full", "FULL", 300, `${"ก".repeat(149)} "${"ข".repeat(149)}`]); assert.strictEqual(await go("[]\nx"), "slow"); fs.rmSync(F);
+  write("web-live.json", '{"max":32,"next":"","players":[]}'); assert.strictEqual(await go("[]\nx"), "noone"); write("set-state", "off"); await sleep(250); assert.strictEqual(await go("[]\nx"), "off"); write("set-state", "on"); await sleep(250); live();
+  assert.strictEqual((await req("POST", "/api/base", { cookie: v, body: "cancel" })).code, 403); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
+});
 let pw = null; try { pw = require("playwright"); } catch { /* ไม่มี = ข้าม */ }
 if (pw) test("หน้าเว็บจริงในเบราว์เซอร์: ใส่เลข พิมพ์คำสั่ง ยืนยันปิด ถอดสิทธิ์", async () => {
   const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1060, height: 1120 } }), errs = []; p.setDefaultTimeout(8000);
@@ -264,6 +273,36 @@ if (pw) test("หน้าเว็บจริงในเบราว์เซ
     await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390); await shot("web-phone.png");
     access({ full: "v" }); await p.waitForSelector("#f", { state: "hidden" }); for (const b of ["#re", "#on", "#off", "#ub", "#up"]) assert.ok(!(await p.isVisible(b)), b); access({}); await p.waitForSelector("#pf"); assert.match(await p.innerText("#lm"), /ไม่มีสิทธิ์/); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); }
+});
+if (pw) test("หน้าเว็บ: พิมพ์ประกาศ · Update Database ทุกช่วง ทันที ตั้งเวลา ยกเลิก ย้อนรุ่น", async () => {
+  const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1060, height: 960 }, deviceScaleFactor: 2 }), errs = []; p.setDefaultTimeout(8000);
+  p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/status of 4/.test(m.text())) errs.push(m.text()); });
+  const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }, text = (s) => p.innerText(s), see = (s, re) => p.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s).innerText), [s, re.source]);
+  // ช่วงต่างๆ ของ Update Database จำลองที่ state · คำสั่งที่กดเก็บไว้ดู (ตัวจริงเทสใน web-power.test.js)
+  let base = null, version = "1.20.0"; const posts = []; await p.route("**/api/state*", async (x) => { const y = await x.fetch(), j = await y.json(); if (j.name && j.base) { j.ver = version; j.base = { ...j.base, latest: "1.20.1", ...base }; } await x.fulfill({ response: y, json: j }); });
+  await p.route("**/api/base", async (x) => { posts.push(x.request().postData()); await x.fulfill({ json: {} }); });
+  try {
+    access({ full: "vpcuba" }); live(); fs.rmSync(f("web-logins.txt"), { force: true }); fs.rmSync(f("web-announce.request"), { force: true }); code("575757", "full"); await p.goto(`http://localhost:${PORT}/`); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "575757"); await p.click("#lf button"); await p.waitForSelector("#ao");
+    await p.click("#ao"); await p.waitForSelector("#tx"); assert.ok(await p.isDisabled("#an .ft .p")); await p.click("#tx"); await p.keyboard.type("คืนนี้ 21:00 น. มีเรียนวิชาปรุงยา"); await p.keyboard.press("Enter"); await p.keyboard.type("เจอกันที่ห้องใต้ดินนะคะ"); await see("#an .ft .p", /ส่งให้ 3 คน/); await see("#ban", /ประกาศจากอาจารย์ใหญ่/); assert.ok(!(await text("#an")).includes("ลองดูในเกม"));
+    assert.ok(await p.evaluate(() => [...document.querySelectorAll("#ban img")].every((i) => i.naturalWidth > 0))); await sleep(300); await shot("web-announce.png"); await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390 && document.querySelector("#an").scrollWidth <= document.querySelector("#an").clientWidth + 1)); await shot("web-announce-phone.png"); await p.setViewportSize({ width: 1060, height: 960 });
+    write("web-announce.request", "{}"); await p.click("#an .ft .p"); await see("#am", /ลองบ่อย/); assert.match(await text("#tx"), /ปรุงยา\nเจอกัน/, "ส่งไม่ได้ ข้อความต้องไม่หาย"); fs.rmSync(f("web-announce.request")); await p.click("#an .ft .p"); await see("#msg", /ส่งประกาศแล้ว/);
+    const d = JSON.parse(fs.readFileSync(f("web-announce.request"), "utf8")); assert.strictEqual(d.text, "คืนนี้ 21:00 น. มีเรียนวิชาปรุงยา\nเจอกันที่ห้องใต้ดินนะคะ"); await see("#h", /ประกาศ "คืนนี้/); fs.rmSync(f("web-announce.request"));
+    write("web-live.json", '{"max":32,"next":"","players":[]}'); await p.click("#ao"); await see("#am", /ไม่มีผู้เล่นออนไลน์/); await p.click("#ac"); live(); await see("#n", /3 \/ 32/);
+
+    const L = `https://api.mafiahub.dev/mods/da40b75a-7565-4e9f-8af4-4af34fe93a5f/builds/${"9ec6bd40-9d03-43c2-9d52-1d547f0c0da3"}/download`;
+    assert.strictEqual(await text("#v"), "1.20.0"); assert.ok(!(await p.isVisible("#bx"))); await p.click("#bb"); await see("#bt", /มีรุ่นใหม่ 1\.20\.1/); await p.click("#bf .p"); await see("#le", /วางลิงก์ก่อน/); await p.fill("#lk", "https://evil.example/a.zip"); await p.click("#bm"); await see("#le", /ไม่ใช่ของ ArcaneMP/); await p.fill("#lk", L); assert.strictEqual(await p.innerText("#le"), ""); await shot("web-base.png");
+    await p.click("#bf .p"); assert.match(await text("#qt"), /1\.20\.1 ทันที.*ผู้เล่น 3 คน/); await p.click("#yes"); await p.waitForFunction(() => document.querySelector("#lk").value === ""); assert.strictEqual(posts.pop(), `go\n${L}\n0`);
+    await p.fill("#lk", L); await p.click("#bm"); await see("#tp", /อีก 15 นาที\)/); await p.click('#tq [data-m="60"]'); assert.match(await text("#tp"), /อีก 1 ชม\.\)/); await shot("web-base-time.png"); await p.click("#ty"); await p.waitForFunction(() => document.querySelector("#lk").value === ""); assert.match(posts.pop(), /\n3(600|599)$/);
+    await p.fill("#lk", L); await p.click("#bm"); const at = new Date(Date.now() - 5 * 60000); await p.fill("#ti", `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`); assert.match(await text("#tp"), /อีก 23 ชม\. 5\d นาที/, "เวลาที่ผ่านไปแล้ว = พรุ่งนี้"); await p.click("#tn");
+    base = { job: 1, step: "load", got: 200 * 1048576, size: 430 * 1048576 }; await see("#bl", /200 \/ 430 MB/); assert.ok(!(await p.isVisible("#bf")));
+    base = { job: 1, step: "wait", to: "1.20.1", left: 754 }; await see("#bs", /12:\d\d/); await see("#bt", /จะอัปเป็น 1\.20\.1 เวลา \d\d:\d\d น\./); await shot("web-base-wait.png"); await p.click('#bk button:has-text("เปลี่ยนเวลา")'); await p.click('#tq [data-m="5"]'); await p.click("#ty"); await sleep(100); assert.match(posts.pop(), /^time\n(300|299)$/); await p.click('#bk button:has-text("ยกเลิก")'); await sleep(100); assert.strictEqual(posts.pop(), "cancel"); await p.click('#bk button:has-text("อัปทันที")'); await p.click("#yes"); await sleep(100); assert.strictEqual(posts.pop(), "time\n0");
+    base = { job: 1, step: "swap", to: "1.20.1" }; await see("#bs", /อย่าปิดหน้าต่างเซิร์ฟ/); assert.strictEqual(await p.locator("#bk button").count(), 0);
+    base = { job: 1, step: "bad", to: "1.20.1", error: "exit 3221225781 4" }; await see("#bt", /ใส่รุ่น 1\.20\.0 คืนให้แล้ว/); await see("#be", /ปิดเองหลังเปิด 4 วินาที/); await shot("web-base-bad.png");
+    base = { job: 1, step: "error", error: "same" }; await see("#be", /รุ่นเดียวกับ/); assert.ok(await p.isVisible("#bf"));
+    version = "1.20.1"; base = { job: 2, step: "ok", to: "1.20.1", back: "1.20.0" }; await see("#bt", /อัปเป็น 1\.20\.1 แล้ว/); await shot("web-base-ok.png"); await p.click('#bk button:has-text("ย้อนกลับเป็น 1.20.0")'); await p.click("#yes"); await sleep(100); assert.strictEqual(posts.pop(), "back"); await p.click('#bk button:has-text("ปิด")'); await p.waitForSelector("#bx", { state: "hidden" });
+    await p.click("#bb"); await see("#bt", /ล่าสุดแล้ว/); await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390); await shot("web-base-phone.png");
+    access({ full: "v" }); await p.waitForSelector("#bb", { state: "hidden" }); for (const x of ["#ao", "#bx"]) assert.ok(!(await p.isVisible(x)), x); assert.deepStrictEqual(errs, []);
+  } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
 });
 
 (async () => {

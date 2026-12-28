@@ -5,8 +5,12 @@ $repo = Split-Path -Parent $PSScriptRoot
 $root = Join-Path ([IO.Path]::GetTempPath()) ("ss-" + [guid]::NewGuid())
 $my = Join-Path $root "Newportkey"; $data = Join-Path $root "data\Portkey_Status"
 New-Item -ItemType Directory $my, (Join-Path $root "resources") | Out-Null
-Copy-Item (Join-Path $repo "start-server.bat"), (Join-Path $repo "start-server.ps1"), (Join-Path $repo "setup-web.bat"), (Join-Path $repo "setup-web.ps1") $my
+Copy-Item (Join-Path $repo "start-server.bat"), (Join-Path $repo "start-server.ps1"), (Join-Path $repo "setup-web.bat"), (Join-Path $repo "setup-web.ps1"), (Join-Path $repo "base-update.ps1") $my
 Copy-Item (Join-Path $repo "web-control") $my -Recurse
+# "Update Database": this copy downloads from a small server on this computer and accepts programs without a signature
+$cs = Join-Path $my "web-control\PkWeb.cs"; $t = [IO.File]::ReadAllText($cs)
+$t = $t -replace 'BaseUrl = @"[^"]+"', 'BaseUrl = @"^http://127\.0\.0\.1:8399/"' -replace 'BaseArgs = ""', 'BaseArgs = "-AllowUnsigned"' -replace 'TagHost = "[^"]+"', 'TagHost = "http://127.0.0.1:8399"'
+[IO.File]::WriteAllText($cs, $t)
 # a real git copy, so "update scripts" on the web pulls for real
 Copy-Item (Join-Path $repo "update-all.ps1") $my
 $ErrorActionPreference = "Continue"
@@ -18,7 +22,7 @@ Git-Quiet -C $my remote add origin $origin; Git-Quiet -C $my fetch origin; Git-Q
 Set-Pkg "Portkey_Mic" "1.0.0"; Git-Quiet -C $dev add -A; Git-Quiet -C $dev commit -m two; Git-Quiet -C $dev push origin main
 $ErrorActionPreference = "Stop"
 Set-Content (Join-Path $root "run.bat") "@echo off`r`nset DB_HOST=127.0.0.1`r`nset `"DB_PASS=a b&c`"`r`nArcaneMPServer.exe --port 28015`r`npause"
-Add-Type -OutputType ConsoleApplication -OutputAssembly (Join-Path $root "ArcaneMPServer.exe") -TypeDefinition @"
+$fakeSource = @"
 using System; using System.IO; using System.Threading;
 class P {
     static void Log(string s) { for (int i = 0; ; i++) try { File.AppendAllText("fake.log", s + "\r\n"); return; } catch (IOException) { if (i > 50) throw; Thread.Sleep(20); } }
@@ -33,6 +37,17 @@ class P {
     }
 }
 "@
+function New-Fake($to, $version, $source) {
+    New-Item -ItemType Directory -Force $to | Out-Null; $exe = Join-Path $to "ArcaneMPServer.exe"
+    Add-Type -OutputType ConsoleApplication -OutputAssembly $exe -TypeDefinition $source
+    # the real program has its version after the 40 digit commit
+    $b = [Text.Encoding]::ASCII.GetBytes(("ab" * 20) + "`0" + $version + "`0"); $s = [IO.File]::Open($exe, "Append"); $s.Write($b, 0, $b.Length); $s.Close()
+    [IO.File]::WriteAllText((Join-Path $to "libnode.dll"), "MZ dll $version")
+}
+New-Fake $root "1.20.0" $fakeSource
+New-Fake (Join-Path $root "zip\ArcaneMP-1.20.1\server") "1.20.1" $fakeSource.Replace('Log("start "', 'Log("start new "').Replace("class P ", "class P1 ")
+New-Fake (Join-Path $root "zip\ArcaneMP-1.20.2\server") "1.20.2" 'class P2 { static int Main() { System.IO.File.AppendAllText("fake.log", "broken\r\n"); return 5; } }'
+foreach ($v in "1.20.1", "1.20.2") { Compress-Archive (Join-Path $root "zip\ArcaneMP-$v") (Join-Path $root "zip\$v.zip") }
 $fails = 0
 function Check($label, $cond) { if ($cond) { Write-Host "PASS $label" } else { Write-Host "FAIL $label"; $script:fails++ } }
 function Read-Shared($f) { try { $s = [IO.File]::Open($f, "Open", "Read", "ReadWrite"); $r = New-Object IO.StreamReader $s; $t = $r.ReadToEnd(); $r.Close(); return $t } catch { return "" } }
@@ -124,10 +139,32 @@ class T { static int Main(string[] a) {
     Check "server closes and stays closed" ((Wait-Until { (Web "GET" "/api/state") -match '"state":"off"' } 10) -and -not (Wait-Until { (Count (Fake) "(?m)^start") -ne ($n + 2) } 5))
     [void](Web "POST" "/api/power" "start"); [void](Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 3) } 10)
     Check "stop typed on the web closes the server and it can be started again" ((Web "POST" "/api/cmd" "stop") -eq "{}" -and (Wait-Until { (Web "GET" "/api/state") -match '"state":"off"' } 10) -and (Web "POST" "/api/power" "start") -eq "{}" -and (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 4) } 10))
+
+    # ---- Update Database (a new ArcaneMP version) ----
+    $files = Start-Process python -ArgumentList "-m", "http.server", "8399", "--bind", "127.0.0.1", "--directory", "`"$(Join-Path $root 'zip')`"" -PassThru -WindowStyle Hidden
+    [void](Wait-Until { try { (New-Object Net.WebClient).DownloadData("http://127.0.0.1:8399/1.20.1.zip").Length -gt 0 } catch { $false } } 30)
+    function Live { [IO.File]::WriteAllText((Join-Path $data "web-live.json"), '{"max":10,"next":"","players":[]}') }
+    [IO.File]::WriteAllText((Join-Path $data "web-access.txt"), "acc1`tAnn`tvpcub`n"); Live
+    Check "unsigned program is refused by default" ((& "$my\base-update.ps1" -Mode unpack -Zip (Join-Path $root "zip\1.20.1.zip") -Out (Join-Path $root "un")) -eq "error`tsign")
+    Check "current version is read from the program" (Wait-Until { (Web "GET" "/api/state") -match '"ver":"1\.20\.0"' } 10)
+    $n = Count (Fake) "(?m)^start"
+    Check "update is accepted" ((Web "POST" "/api/base" "go`nhttp://127.0.0.1:8399/1.20.1.zip`n0") -eq "{}")
+    Check "server closes and the new version starts" (Wait-Until { (Fake) -match "(?m)^start new --port 28015" } 60)
+    $lastState = Web "GET" "/api/state"
+    Check "new version is confirmed" (Wait-Until { Live; (Web "GET" "/api/state") -match '"ver":"1\.20\.1".*"step":"ok".*"back":"1\.20\.0"' } 45)
+    $kept = @(Get-ChildItem (Join-Path $root "base-backup") -Directory -ErrorAction SilentlyContinue)
+    Check "old version and data are kept" ($kept.Count -eq 1 -and $kept[0].Name -like "1.20.0_*" -and (Test-Path (Join-Path $kept[0].FullName "server\libnode.dll")) -and (Test-Path (Join-Path $kept[0].FullName "data\Portkey_Status\web.json")))
+    Check "a version that does not start: accepted" ((Web "POST" "/api/base" "go`nhttp://127.0.0.1:8399/1.20.2.zip`n0") -eq "{}")
+    Check "it is taken out again" (Wait-Until { Live; (Web "GET" "/api/state") -match '"ver":"1\.20\.1".*"step":"bad".*"error":"exit 5 \d+"' } 60)
+    Check "the version before it runs again" ((Fake) -match "broken" -and (Wait-Until { (Fake) -match "(?s)broken\s+start new" } 20))
+    $left = @(Get-ChildItem $root -File | Where-Object { $_.Name -match '\.(new|before)$' }).Count
+    Check "nothing is left behind" ($left -eq 0 -and -not (Test-Path (Join-Path $root "base-update")))
+    Check "back to the oldest version from the web" ((Web "POST" "/api/base" "back") -eq "{}" -and (Wait-Until { Live; (Web "GET" "/api/state") -match '"ver":"1\.20\.0".*"step":"ok"' } 60) -and (Web "GET" "/api/state") -match '"state":"on"')
 } finally {
+    if ($files) { Stop-Process -Id $files.Id -Force -ErrorAction SilentlyContinue }
     & taskkill.exe /PID $win.Id /T /F 2>&1 | Out-Null
     Get-Process ArcaneMPServer -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$root*" } | Stop-Process -Force
-    if ($fails) { Write-Host "--- fake.log"; Fake; Write-Host "--- launcher.log"; Launch-Log; Write-Host "--- setup"; $setup }
+    if ($fails) { Write-Host "--- fake.log"; Fake; Write-Host "--- launcher.log"; Launch-Log; Write-Host "--- web state"; $lastState; Write-Host "--- setup"; $setup }
 }
 Write-Host "$(if ($fails) { "$fails FAILED" } else { 'all passed' })"
 exit $fails

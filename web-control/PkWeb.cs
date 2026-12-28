@@ -2,11 +2,13 @@
 // Listens on 127.0.0.1 only; Tailscale Funnel (setup-web.bat) puts it on the internet with HTTPS.
 // Files in data\Portkey_Status (tab separated, one entry per line):
 //   web-codes.txt     code, account, expiry ms         written by the resource (/webcode in the game chat)
-//   web-access.txt    account, name, rights (v p c u)   written by the resource from the ranks in sixski-admin
+//   web-access.txt    account, name, rights (v p c u b a)   written by the resource from the ranks in sixski-admin
 //   web-live.json     players online                   written by the resource, passed on as it is
 //   web-sessions.txt  sha256(token), account, expiry   written here
 //   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
+//   web-announce.request   JSON { at, acc, name, text, st }   written here, taken by the resource
+//   base-version.txt  version, size of ArcaneMPServer.exe   written here after an update of the game server
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -22,7 +24,7 @@ using System.Threading;
 
 public static class PkWeb {
     const long DayMs = 86400000L;
-    const int SessionDays = 30, MaxClients = 64, MaxHead = 16384, MaxBody = 2048, TailBytes = 400000, ChunkBytes = 500000, TailChars = 60000;
+    const int SessionDays = 30, MaxClients = 64, MaxHead = 16384, MaxBody = 2048, MaxNews = 8192, TailBytes = 400000, ChunkBytes = 500000, TailChars = 60000;
     const int IpFails = 5, AllFails = 30;            // wrong codes allowed: per address in 10 minutes / everyone in 1 minute
     const int Rounds = 200000, FreshMinutes = 10;    // password hashing / a login this recent may replace an existing password
     public static string Shell = "powershell.exe";
@@ -50,7 +52,7 @@ public static class PkWeb {
 
     public static bool Running { get { return listener != null; } }
     public static string NextCommand() { string s; return commands.TryDequeue(out s) ? s : null; }
-    /// <summary>{ "restart" | "stop" | "start", name } or null</summary>
+    /// <summary>{ "restart" | "stop" | "start" | "cancel", name, minutes, reason[, exact time] } or null</summary>
     public static string[] NextPower() { string[] s; return powers.TryDequeue(out s) ? s : null; }
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
     public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; runs++; State = "on"; string s; while (commands.TryDequeue(out s)) { } 
@@ -64,8 +66,13 @@ public static class PkWeb {
             { "/", new[] { Path.Combine(web, "index.html"), "text/html; charset=utf-8" } },
             { "/app.js", new[] { Path.Combine(web, "app.js"), "text/javascript; charset=utf-8" } },
             { "/pridi.css", new[] { Path.Combine(repoDir, "sixski-admin", "ui", "pridi.css"), "text/css; charset=utf-8" } },
+            { "/announce.js", new[] { Path.Combine(repoDir, "sixski-admin", "ui", "announce.js"), "text/javascript; charset=utf-8" } },
+            { "/announce.css", new[] { Path.Combine(repoDir, "sixski-admin", "ui", "announce.css"), "text/css; charset=utf-8" } },
             { "/icon.png", new[] { Path.Combine(repoDir, "docs", "join", "icon.png"), "image/png" } },
         };
+        foreach (string n in new[] { "core.js", "ribbon.js", "pridi-x.css", "band.png", "left.png", "right.png" })      // the banner the players see
+            pages["/sixski-hud/ui/note/" + n] = new[] { Path.Combine(repoDir, "sixski-hud", "ui", "note", n), n.EndsWith(".js") ? "text/javascript; charset=utf-8" : n.EndsWith(".css") ? "text/css; charset=utf-8" : "image/png" };
+        BaseInit();
         lock (gate) {
             sessions.Clear(); audit.Clear(); logins.Clear();
             foreach (string[] r in Rows("web-logins.txt", 5) ?? new List<string[]>()) logins[r[0]] = r;
@@ -222,7 +229,7 @@ public static class PkWeb {
     // ---- update scripts (same as update-all.bat) ----
     static string CodeStamp() {
         string s = "";
-        foreach (string f in new[] { "start-server.ps1", Path.Combine("web-control", "PkWeb.cs") }) try { s += Hash(Encoding.UTF8.GetString(ReadAll(Path.Combine(repo, f)))); } catch { }
+        foreach (string f in new[] { "start-server.ps1", "base-update.ps1", Path.Combine("web-control", "PkWeb.cs") }) try { s += Hash(Encoding.UTF8.GetString(ReadAll(Path.Combine(repo, f)))); } catch { }
         return s;
     }
     /// <summary>Runs update-all.ps1 and returns its result lines. An error text means nothing was done.</summary>
@@ -420,10 +427,228 @@ public static class PkWeb {
     }
     static void Background(ThreadStart work) { Thread t = new Thread(work); t.IsBackground = true; t.Start(); }
 
+    // ---- update the game server itself (ArcaneMP) ----
+    // go -> load (download) -> check (base-update.ps1 unpacks) -> wait (until the time) -> swap, start (start-server.ps1) -> ok | bad
+    // The server closes through the normal restart plan of Portkey_Status, so players are warned and anyone can cancel it.
+    public static string BaseUrl = @"^https://api\.mafiahub\.dev/mods/da40b75a-7565-4e9f-8af4-4af34fe93a5f/builds/[0-9a-f-]{36}/download$";
+    public static string BaseArgs = "";                                                  // tests: "-AllowUnsigned"
+    public static string TagHost = "https://ghcr.io";                                    // the public list of ArcaneMP versions
+    public static long BaseFree = 1200000000L;                                           // free disk space needed: zip, unpacked files and a backup
+    const long PlanMs = 15 * 60000L;                                                     // Portkey_Status can count down from here
+    static string bStep = "", bTo = "", bError = "", bBack = "", bCur = "", bLatest = "", bWho = "", bFrom = "", bSaved = "";
+    static long bGot, bSize, bWhen, bLatestAt; static bool bIsBack, bWasLive, bLooking, bPlan; static int bJob;
+    static string Root { get { return Path.GetFullPath(Path.Combine(data, "..", "..")); } }
+    static string Exe { get { return Path.Combine(Root, "ArcaneMPServer.exe"); } }
+    static string Stage { get { return Path.Combine(Root, "base-update"); } }
+    static string Backups { get { return Path.Combine(Root, "base-backup"); } }
+    static bool BaseBusy { get { return bStep == "load" || bStep == "check" || bStep == "wait" || bStep == "swap" || bStep == "start"; } }
+    static void BaseInit() {
+        lock (gate) { bJob++; bStep = bError = ""; bPlan = false; }
+        try { if (Directory.Exists(Stage)) Directory.Delete(Stage, true); } catch { }
+        Background(BaseVersion);
+    }
+    /// <summary>The version is only written inside the program, right after the 40 digit commit.</summary>
+    static void BaseVersion() {
+        string v = "";
+        try {
+            string size = new FileInfo(Exe).Length.ToString(); List<string[]> kept = Rows("base-version.txt", 2);
+            if (kept != null && kept.Count > 0 && kept[0][1] == size) v = kept[0][0];
+            else v = Regex.Match(Encoding.GetEncoding(28591).GetString(ReadAll(Exe)), "[0-9a-f]{40}\0{1,8}(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})\0").Groups[1].Value;
+        } catch { }
+        lock (gate) { bCur = v; bBack = ""; string dir = BackupDir(out bBack); if (dir == null) bBack = ""; }
+    }
+    static bool Older(string a, string b) { Version x, y; return Version.TryParse(a, out x) && Version.TryParse(b, out y) && x < y; }
+    /// <summary>The newest backup of an older version than the one in use, or null.</summary>
+    static string BackupDir(out string version) {
+        version = ""; string best = null, stamp = "";
+        try {
+            foreach (string d in Directory.GetDirectories(Backups)) {
+                Match m = Regex.Match(Path.GetFileName(d), @"^(\d+\.\d+\.\d+)_(\d{8}-\d{6})$");
+                if (!m.Success || !Older(m.Groups[1].Value, bCur) || string.CompareOrdinal(m.Groups[2].Value, stamp) <= 0 || !File.Exists(Path.Combine(d, "server", "ArcaneMPServer.exe"))) continue;
+                best = d; stamp = m.Groups[2].Value; version = m.Groups[1].Value;
+            }
+        } catch { }
+        return best;
+    }
+    static string Get(string url, string token) {
+        HttpWebRequest q = (HttpWebRequest)WebRequest.Create(url); q.Timeout = q.ReadWriteTimeout = 15000; q.UserAgent = "start-server";
+        if (token != null) q.Headers["Authorization"] = "Bearer " + token;
+        using (WebResponse a = q.GetResponse()) using (StreamReader r = new StreamReader(a.GetResponseStream(), Utf8)) return r.ReadToEnd();
+    }
+    /// <summary>Looks for the newest version every 30 minutes while someone with the right has the page open.</summary>
+    static void BaseLook() {
+        lock (gate) { if (bLooking || Now() < bLatestAt) return; bLooking = true; }
+        Background(delegate() {
+            string best = "";
+            try {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                const string name = "arcane-mp/arcanemp-server";
+                string token = Regex.Match(Get(TagHost + "/token?scope=repository:" + name + ":pull", null), "\"token\"\\s*:\\s*\"([^\"]+)\"").Groups[1].Value;
+                foreach (Match m in Regex.Matches(Get(TagHost + "/v2/" + name + "/tags/list?n=1000", token), "\"(\\d{1,3}\\.\\d{1,3}\\.\\d{1,3})\"")) if (best == "" || Older(best, m.Groups[1].Value)) best = m.Groups[1].Value;
+            } catch { }
+            lock (gate) { if (best != "") bLatest = best; bLatestAt = Now() + (best == "" ? 5 : 30) * 60000L; bLooking = false; }
+        });
+    }
+    static bool BaseMine(int job) { lock (gate) return bJob == job && (bStep == "load" || bStep == "check" || bStep == "wait"); }
+    static void BaseFail(int job, string why) { lock (gate) if (bJob == job) { bStep = "error"; bError = why; bPlan = false; } }
+    static void BaseRun(string url, int job) {
+        string dir = Path.Combine(Stage, job.ToString()), zip = Path.Combine(dir, "a.zip");
+        try {
+            if (url != null) {
+                Directory.CreateDirectory(dir);
+                if (new DriveInfo(Path.GetPathRoot(Root)).AvailableFreeSpace < BaseFree) { BaseFail(job, "disk"); return; }
+                try { if (!BaseDownload(url, zip, job)) return; } catch (Exception e) { BaseFail(job, "load " + Clean(e.Message, 200)); return; }
+                lock (gate) { if (bJob != job || bStep != "load") return; bStep = "check"; }
+                string result = Path.Combine(dir, "result.txt");
+                ProcessStartInfo i = new ProcessStartInfo(Shell, "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(repo, "base-update.ps1") + "\" -Mode unpack -Zip \"" + zip + "\" -Out \"" + Path.Combine(dir, "server") + "\" -Current \"" + bCur + "\" -Result \"" + result + "\" " + BaseArgs);
+                i.UseShellExecute = false; i.CreateNoWindow = true; i.WorkingDirectory = dir;
+                using (Process p = Process.Start(i)) if (!p.WaitForExit(600000)) { try { p.Kill(); } catch { } }
+                string[] r = File.Exists(result) ? Utf8.GetString(ReadAll(result)).Trim().Split('\t') : new[] { "error", "unpack" };
+                try { File.Delete(zip); } catch { }
+                if (r[0] != "ok" || r.Length != 2) { BaseFail(job, r.Length > 1 ? Clean(r[1], 200) : "unpack"); return; }
+                lock (gate) { if (bJob != job || bStep != "check") return; bTo = r[1]; bFrom = Path.Combine(dir, "server"); bStep = "wait"; }
+            }
+            BaseWait(job);
+        } catch (Exception e) { BaseFail(job, "unpack " + Clean(e.Message, 200)); }
+        finally {
+            bool keep; lock (gate) keep = bJob == job && (bStep == "swap" || bStep == "start");      // start-server.ps1 is copying from here
+            if (!keep) try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
+        }
+    }
+    static bool BaseDownload(string url, string file, int job) {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        HttpWebRequest q = (HttpWebRequest)WebRequest.Create(url); q.Timeout = q.ReadWriteTimeout = 60000; q.UserAgent = "start-server";
+        using (WebResponse a = q.GetResponse()) using (Stream from = a.GetResponseStream()) using (FileStream to = new FileStream(file, FileMode.Create)) {
+            long size = a.ContentLength; if (size <= 0 || size > 3000000000L) throw new IOException("size " + size);
+            lock (gate) bSize = size;
+            byte[] buf = new byte[262144]; int n; long got = 0;
+            while ((n = from.Read(buf, 0, buf.Length)) > 0) { to.Write(buf, 0, n); got += n; if (!BaseMine(job)) return false; lock (gate) bGot = got; }
+            if (got != size) throw new IOException("only " + got + " of " + size + " bytes");
+        }
+        return true;
+    }
+    /// <summary>{ kind, base } of the plan that is counting down now, or null</summary>
+    static string[] LivePlan() {
+        try {
+            string f = Path.Combine(data, "web-live.json"); if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds >= 20) return null;
+            Match m = Regex.Match(Utf8.GetString(ReadAll(f)), "\"plan\":\\{\"kind\":\"(\\w+)\"[^}]*\\}"); return m.Success ? new[] { m.Groups[1].Value, m.Value.Contains("\"base\":true") ? "base" : "" } : null;
+        } catch { return null; }
+    }
+    static void BaseWait(int job) {
+        long asked = 0, askedFor = -1, gone = 0; bool seen = false, begun = false; int tries = 0;
+        while (BaseMine(job)) {
+            long when; string who; lock (gate) { when = bWhen; who = bWho; }
+            long now = Now(), left = when - now; string state = State;
+            if (state == "off") {      // nobody to warn: start-server swaps the files before it starts
+                asked = 0; askedFor = -1; seen = false;
+                if (left <= 0 && !begun && powers.IsEmpty) { begun = true; powers.Enqueue(new[] { "start", who, "0", "" }); }
+            } else if (state == "on") {
+                begun = false; string[] plan = LivePlan(); bool mine = plan != null && plan[1] == "base";
+                if (left > PlanMs) {
+                    if (asked > 0 && powers.IsEmpty) { if (mine) powers.Enqueue(new[] { "cancel", who, "0", "" }); asked = 0; askedFor = -1; seen = false; lock (gate) bPlan = false; }
+                } else if (askedFor != when) {
+                    if (plan == null || mine) {      // someone else's restart takes the update along
+                        if (powers.IsEmpty) {
+                            bool soon = left <= 15000;
+                            powers.Enqueue(new[] { "restart", who, soon ? "0" : Math.Max(1, Math.Min(15, (left + 59999) / 60000)).ToString(), "", soon ? "0" : when.ToString() });
+                            asked = now; askedFor = when; seen = false; gone = 0; lock (gate) bPlan = true;
+                        }
+                    }
+                } else if (mine) { seen = true; gone = 0; }
+                else if (seen) {
+                    if (gone == 0) gone = now;
+                    else if (now - gone > 10000) { lock (gate) if (bJob == job && bStep == "wait") { bStep = "error"; bError = "cancelled"; bPlan = false; } return; }      // "cancel" in the game or on the page
+                } else if (now - asked > 40000) { if (++tries >= 3) { BaseFail(job, "status"); return; } askedFor = -1; }
+            }
+            Thread.Sleep(500);
+        }
+    }
+    /// <summary>Called while the server is closed. { folder with the new files, backup folder } when an update is ready, else null.</summary>
+    public static string[] TakeBase() {
+        lock (gate) {
+            if (bStep != "wait") return null;
+            bStep = "swap"; bPlan = false; bWasLive = File.Exists(Path.Combine(data, "web-live.json"));
+            bSaved = Path.Combine(Backups, (bCur == "" ? "unknown" : bCur) + "_" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            return new[] { bFrom, bSaved, bTo };
+        }
+    }
+    /// <summary>error "" = the new files are in place and the server is about to start</summary>
+    public static void BaseSwapped(string error) {
+        lock (gate) { if (error == "") { SaveBaseVersion(bTo); bCur = bTo; bStep = "start"; } else { bStep = "error"; bError = "swap " + Clean(error, 200); } }
+        try { if (Directory.Exists(Stage)) Directory.Delete(Stage, true); } catch { }
+    }
+    static void SaveBaseVersion(string v) { try { SaveRows("base-version.txt", new[] { new[] { v, new FileInfo(Exe).Length.ToString() } }); } catch { } }
+    /// <summary>"" = nothing to decide, "ok" = the new version works, else why it does not</summary>
+    public static string BaseVerdict(int upSeconds) {
+        lock (gate) if (bStep != "start") return "";
+        bool live = false; try { live = File.GetLastWriteTimeUtc(Path.Combine(data, "web-live.json")) > new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(StartedAt + 1000); } catch { }
+        if (live ? upSeconds >= 15 : upSeconds >= SilentSec && !bWasLive) {
+            lock (gate) { bStep = "ok"; BackupDir(out bBack); }
+            Audit("", "db:ok " + bTo); return "ok";
+        }
+        return upSeconds >= SilentSec ? "silent" : "";
+    }
+    public static int SilentSec = 240;       // the new version runs but Portkey_Status does not answer
+    /// <summary>The folder to put back after a failed start, or null when no update was just made.</summary>
+    public static string BaseUndo() { lock (gate) return bStep == "start" ? Path.Combine(bSaved, "server") : null; }
+    public static void BaseUndone(string why, string error) {
+        Audit("", "db:bad " + bTo);
+        lock (gate) { bStep = "bad"; bError = error == "" ? why : "swap " + Clean(error, 200); }
+        try { File.Delete(Path.Combine(data, "base-version.txt")); } catch { }
+        BaseVersion();
+    }
+    static void BaseRequest(NetworkStream s, string[] me, string body) {
+        string[] part = body.Split('\n'); string what = part[0].Trim(); long sec = 0;
+        string last = part[part.Length - 1].Trim();
+        if (what == "go" || what == "time") { if (part.Length != (what == "go" ? 3 : 2) || !Regex.IsMatch(last, @"^\d{1,5}$") || (sec = Num(last)) > 86400) { Error(s, 400, "what"); return; } }
+        else if (part.Length != 1) { Error(s, 400, "what"); return; }
+        string note, url = null; int job = 0; bool stop = false;
+        lock (gate) {
+            if (what == "go" || what == "back") {
+                if (BaseBusy) { Error(s, 409, "busy"); return; }
+                if (what == "go") { url = part[1].Trim(); if (!Regex.IsMatch(url, BaseUrl)) { Error(s, 400, "link"); return; } }
+                string dir = null, v = ""; if (what == "back" && (dir = BackupDir(out v)) == null) { Error(s, 409, "what"); return; }
+                job = ++bJob; bStep = what == "go" ? "load" : "wait"; bTo = v; bFrom = dir == null ? "" : Path.Combine(dir, "server"); bIsBack = what == "back"; bError = ""; bGot = bSize = 0; bPlan = false; bWho = me[1]; bWhen = Now() + sec * 1000;
+                note = what == "back" ? "db:back " + v : sec == 0 ? "db" : "db " + bWhen;
+            } else if (what == "time") {
+                if (bStep != "load" && bStep != "check" && bStep != "wait") { Error(s, 409, "late"); return; }
+                bWhen = Now() + sec * 1000; bWho = me[1]; note = sec == 0 ? "db" : "db " + bWhen;
+            } else if (what == "cancel") {
+                if ((bStep != "load" && bStep != "check" && bStep != "wait") || State == "stopping") { Error(s, 409, "late"); return; }
+                bJob++; bStep = ""; stop = bPlan; bPlan = false; note = "db:cancel";
+            } else { Error(s, 400, "what"); return; }
+        }
+        if (stop) powers.Enqueue(new[] { "cancel", me[1], "0", "" });
+        Audit(me[1], note);
+        if (job > 0) Background(delegate() { BaseRun(url, job); });
+        Json(s, 200, "{}");
+    }
+    static void BaseJson(StringBuilder b) {
+        BaseLook();
+        lock (gate) b.Append(",\"base\":{\"latest\":").Append(Q(Older(bLatest, bCur) ? "" : bLatest)).Append(",\"step\":").Append(Q(bStep)).Append(",\"to\":").Append(Q(bTo)).Append(",\"got\":").Append(bGot).Append(",\"size\":").Append(bSize)
+            .Append(",\"left\":").Append(Math.Max(0, (bWhen - Now()) / 1000)).Append(",\"job\":").Append(bJob).Append(",\"isBack\":").Append(bIsBack ? "true" : "false").Append(",\"error\":").Append(Q(bError)).Append(",\"back\":").Append(Q(BaseBusy ? "" : bBack)).Append("}");
+    }
+
+    // ---- announcement: Portkey_Status shows it to everyone ----
+    static string Announce(string[] me, string body) {
+        int cut = body.IndexOf('\n'); if (cut < 0) return "empty";
+        string st = body.Substring(0, cut), text = Regex.Replace(body.Substring(cut + 1), "[\\p{Cc}\u2028\u2029-[\n]]", " ");      // same length: st counts characters
+        if (text.Trim() == "" || text.Length > 300) return "empty";
+        if (!Regex.IsMatch(st, "^\\[(?:\\[\\d{1,3},\"[lb]?\",[01],\"\\w{0,12}\"\\](?:,(?=\\[))?)*\\]$")) return "what";
+        if (State != "on") return "off";
+        string file = Path.Combine(data, "web-announce.request"), live = Path.Combine(data, "web-live.json");
+        try { if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(live)).TotalSeconds >= 20) return "off"; if (!Utf8.GetString(ReadAll(live)).Contains("\"players\":[{")) return "noone"; } catch { return "off"; }
+        lock (gate) {
+            if (File.Exists(file)) { if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalSeconds < 20) return "slow"; try { File.Delete(file); } catch { return "save"; } }
+            try { File.WriteAllText(file + ".tmp", "{\"at\":" + Now() + ",\"acc\":" + Q(me[0]) + ",\"name\":" + Q(me[1]) + ",\"text\":" + Q(text) + ",\"st\":" + st + "}", Utf8); File.Move(file + ".tmp", file); } catch { return "save"; }
+        }
+        Audit(me[1], "announce: " + Clean(text, 120)); return null;
+    }
+
     // ---- http ----
     class Req { public string Method, Path, Query, Body; public Dictionary<string, string> Head = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
     static Req ReadRequest(NetworkStream s) {
-        byte[] buf = new byte[MaxHead + MaxBody]; int n = 0, end = -1;
+        byte[] buf = new byte[MaxHead + MaxNews]; int n = 0, end = -1;
         DateTime until = DateTime.UtcNow.AddSeconds(10);
         while (end < 0) {
             if (n >= MaxHead || DateTime.UtcNow > until) return null;
@@ -439,7 +664,7 @@ public static class PkWeb {
         for (int i = 1; i < lines.Length; i++) { int c = lines[i].IndexOf(':'); if (c > 0) q.Head[lines[i].Substring(0, c).Trim()] = lines[i].Substring(c + 1).Trim(); }
         if (q.Head.ContainsKey("Transfer-Encoding")) return null;
         long len = q.Head.ContainsKey("Content-Length") ? Num(q.Head["Content-Length"]) : 0;
-        if (len < 0 || len > MaxBody) return null;
+        if (len < 0 || len > (q.Path == "/api/announce" ? MaxNews : MaxBody)) return null;
         while (n < end + len) { if (DateTime.UtcNow > until) return null; int got = s.Read(buf, n, end + (int)len - n); if (got <= 0) return null; n += got; }
         q.Body = Utf8.GetString(buf, end, (int)len);
         return q;
@@ -504,9 +729,9 @@ public static class PkWeb {
         if (session == null) { Error(s, 401, "login"); return; }
         if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
         if (me == null) { Error(s, 403, "rights"); return; }
-        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0;
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0;
 
-        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, q.Query)); return; }
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
             string why = SetPassword(me[0], session, q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1));
@@ -533,6 +758,12 @@ public static class PkWeb {
             Background(delegate() { try { Install(which, me[1]); } finally { lock (gate) updating = false; } });
             Json(s, 200, "{}"); return;
         }
+        if (post && q.Path == "/api/announce") {
+            if (!news) { Error(s, 403, "rights"); return; }
+            string why = Announce(me, q.Body); if (why != null) { Error(s, why == "off" || why == "noone" || why == "slow" ? 409 : 400, why); return; }
+            Json(s, 200, "{}"); return;
+        }
+        if (post && q.Path == "/api/base") { if (bas) BaseRequest(s, me, q.Body); else Error(s, 403, "rights"); return; }
         if (post && q.Path == "/api/cmd") {
             if (!cmd) { Error(s, 403, "rights"); return; }
             string text = Clean(q.Body, 400);
@@ -569,7 +800,7 @@ public static class PkWeb {
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 
-    static string StateJson(string[] me, bool power, bool cmd, bool update, string query) {
+    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, string query) {
         string live = "null", state = State;
         try {
             string f = Path.Combine(data, "web-live.json");
@@ -580,6 +811,8 @@ public static class PkWeb {
             .Append(",\"state\":").Append(Q(state)).Append(",\"up\":").Append(state == "off" ? 0 : Math.Max(0, (Now() - StartedAt) / 1000)).Append(",\"live\":").Append(live).Append(",\"audit\":[");
         lock (gate) for (int i = audit.Count - 1, n = 0; i >= 0; i--, n++) b.Append(n > 0 ? "," : "").Append("[").Append(Num(audit[i][0])).Append(",").Append(Q(audit[i][1])).Append(",").Append(Q(audit[i][2])).Append("]");
         b.Append("]");
+        lock (gate) b.Append(",\"ver\":").Append(Q(bCur)).Append(",\"ann\":").Append(news ? "true" : "false");
+        if (bas) BaseJson(b);
         lock (gate) { string[] l; b.Append(",\"login\":").Append(Q(logins.TryGetValue(me[0], out l) ? l[1] : "")); }
         if (update) lock (gate) {
             b.Append(",\"update\":{\"busy\":").Append(updating ? "true" : "false").Append(",\"pick\":true,\"checking\":").Append(checking ? "true" : "false").Append(",\"at\":").Append(updatedAt).Append(",\"error\":").Append(Q(updateError))

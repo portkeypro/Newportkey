@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.21.0";
+const VERSION = "1.22.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -449,6 +449,17 @@ function moveTo(p, at) {
   return ok;
 }
 function annRuns(st, text) { const h = hudApi(); if (!Array.isArray(st) || !h || typeof h.cleanRuns !== "function") return null; try { return h.cleanRuns(st, text.length); } catch { return null; } }
+/** ส่งประกาศถึงทุกคน (ริบบิ้น + แชท) และจดประวัติ · by = คนประกาศ (อาจไม่ออนไลน์ ถ้าสั่งจากเว็บ) */
+function announceAll(by, d, extra) {
+  const text = String(d.text || "").trim().slice(0, 300), st = annRuns(d.st, text);
+  if (!text) return false;
+  const line = text.replace(/\s*\n\s*/g, " ");   // แชทเป็นบรรทัดเดียว
+  try { Chat.sendToAll(line, { author: "📢 ประกาศ", color: "#facc15" }); }
+  catch { for (const p of allPlayers()) { try { p.sendChat(`📢 ${line}`); } catch { /* ไม่เป็นไร */ } } }
+  for (const p of allPlayers()) send(p, "sixski:announce", { sender: nameOf(by), message: text, st });
+  log("announce", by, null, { text: line, ...extra });
+  return true;
+}
 function hudApi() { try { return Exports.get("sixski-hud", "api") || null; } catch { return null; } }
 function rpNeeds() {
   let a = null;
@@ -607,14 +618,7 @@ const ACTIONS = {
   },
   // v1.18.0 st = รูปแบบตัวอักษรเป็นช่วง (ตรวจด้วย sixski-hud) · ในแชทเป็นข้อความธรรมดา
   announce(player, d) {
-    const text = String(d.text || "").trim().slice(0, 300), st = annRuns(d.st, text);
-    if (!text) return notify(player, "ข้อความว่าง", false);
-    const line = text.replace(/\s*\n\s*/g, " ");   // แชทเป็นบรรทัดเดียว
-    try { Chat.sendToAll(line, { author: "📢 ประกาศ", color: "#facc15" }); }
-    catch { for (const p of allPlayers()) { try { p.sendChat(`📢 ${line}`); } catch { /* ไม่เป็นไร */ } } }
-    for (const p of allPlayers()) send(p, "sixski:announce", { sender: nameOf(player), message: text, st });
-    log("announce", player, null, { text: line });
-    notify(player, "ส่งประกาศแล้ว");
+    notify(player, ...(announceAll(player, d) ? ["ส่งประกาศแล้ว"] : ["ข้อความว่าง", false]));
   },
   annTry(player, d) {
     const text = String(d.text || "").trim().slice(0, 300);
@@ -1084,7 +1088,7 @@ const ACT_TEXT = {
   self: ["player", "🛡", (t, d) => { const k = Object.keys(d).find((x) => x !== "by"); return `${{ god: "อมตะ", invisible: "ล่องหน", fly: "บิน" }[k] || k} ${d[k] ? "เปิด" : "ปิด"}`; }],
   teleport: ["player", "🌀", (t, d) => `วาร์ป ${t || "ตัวเอง"} → ${d.place || `${Math.round(d.x)}, ${Math.round(d.y)}, ${Math.round(d.z)}`}`],
   goto: ["player", "🏃", (t) => `ไปหา ${t}`], bring: ["player", "🧲", (t) => `ดึง ${t} มาหา`], bringAll: ["player", "🧲", (t, d) => `ดึงผู้เล่น ${d.n} คนไป ${d.place || ""}`],
-  announce: ["player", "📢", (t, d) => `ประกาศ "${String(d.text || "").slice(0, 60)}"`],
+  announce: ["player", "📢", (t, d) => `ประกาศ "${String(d.text || "").slice(0, 60)}"${d.web ? " (จากเว็บ)" : ""}`],
   warn: ["punish", "⚠️", (t, d) => `เตือน ${t}${d.n ? ` (ครั้งที่ ${d.n})` : ""}`], kick: ["punish", "👢", (t) => `เตะ ${t}`],
   ban: ["punish", "🚫", (t, d) => `แบน ${t}${d.len ? ` ${d.len}` : ""}`], unban: ["punish", "✅", (t, d) => `ปลดแบน ${t}${d.auto ? " (ครบกำหนด)" : ""}`],
   rank: ["world", "🎖", (t, d) => `ให้ยศ ${d.rank} → ${t}`], ranks: ["world", "🎖", (t, d) => d.msg || "แก้ยศ"], menu: ["world", "📋", (t, d) => d.msg || "แก้เมนู"],
@@ -1860,6 +1864,13 @@ sec.setActions({
 });
 const api = {
   version: VERSION,
+  /** v1.22.0 ประกาศจากเว็บ (Portkey_Status): by = { acc, name } ต้องมีสิทธิ์ "ประกาศ" · คืน true เมื่อส่งแล้ว */
+  announce(by, d) {
+    const acc = String((by && by.acc) || "");
+    if (!acc || !can(acc, "announce")) return false;
+    const p = allPlayers().find((x) => accOf(x) === acc) || { accountId: acc, nickname: lastName(acc, cleanName(by.name, 40)) };
+    return announceAll(p, d || {}, { web: true });
+  },
   // v1.10.0 ให้ resource อื่นแจ้งเฝ้าระวัง / จำกัดความถี่ / ส่ง Discord
   //   api.report(player, "เก็บของไกลเกิน 50 ม.", { res: "sixski-dungeon", pts: 2, detail: "..." })
   //   if (!api.rate(player, "pkdun:pick", 10, 5000, { res: "sixski-dungeon" })) return;
