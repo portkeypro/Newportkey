@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.13 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.14 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -139,6 +139,7 @@
     if (d.carry) { carrying = true; lockCast(true); }
     wig = setInterval(() => {
       track();
+      if (d.still) return;   // ตัวที่มีท่าทางของตัวเอง ไม่ต้องขยับให้
       const t = (Date.now() - t0) / 1000;
       try { LocalPlayer.setPropOffset(d.key, { ...w(t), scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
     }, 40);
