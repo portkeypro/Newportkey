@@ -5,7 +5,8 @@
 // - ได้บัตรอัตโนมัติตอนหมวกคัดสรรบ้าน (Portkey_Dormitory) หรือตอนเข้าเกมถ้ามีบ้านแล้วแต่ยังไม่เคยได้บัตร
 // - คลิกขวาที่บัตร: "🪪 ใช้" = โชว์บัตร (คนที่ยืนใกล้ในระยะ 1 เมตรเห็นด้วย) · "✏️ แก้ไขบัตร" = เปลี่ยนรูป
 // - v1.1.0 บัตรให้คนอื่นไม่ได้ และทิ้งไม่ได้
-// - บนบัตร: รูป · ชื่อตัวละคร · บ้าน · วันเกิด / สัญชาติ / ตำแหน่ง = Unknown (ไว้ก่อน)
+// - บนบัตร: รูป · ชื่อตัวละคร · บ้าน · ตำแหน่ง = Unknown (ไว้ก่อน)
+// - v1.9.0 วันเกิด / สัญชาติ มาจากหน้าสร้างตัวละคร (Portkey_creator 1.6.0+ api.profileOf) ยังไม่กรอก = Unknown
 //   ชั้นปี (แอดมินตั้งในเมนู Home) · ลายเซ็นสร้างจากชื่อ · v1.2.0 ไม่มี OWL POST แล้ว
 // - เมนู Home (sixski-admin) หน้า 🪪 บัตรนักเรียน: จัดชั้นปีทีละหลายคน / บัตรทั้งหมด / ตั้งค่าบัตร
 // - v1.6.0 STUDENT ID เลข 6 หลักใต้รูป (ตัวละครละเลข ไม่ซ้ำ) · กรอบรูปสั้นลงถึงใต้แขน
@@ -21,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -203,9 +204,27 @@ function touch(player) {
   return c;
 }
 const yearText = (y) => (Number(y) >= GRADUATED ? "Graduated" : `Year ${Math.max(1, Math.min(MAX_YEAR, Number(y) || 1))}`);
+// v1.9.0 วันเกิด / สัญชาติ จากหน้าสร้างตัวละคร (Portkey_creator 1.6.0+)
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function creatorApi() { const a = getApi("Portkey_creator"); return a && typeof a.profileOf === "function" ? a : null; }
+/** { dob, nationality, found } ของบัตร key "c<เลขตัวละคร>" · ไม่มีข้อมูล = Unknown */
+function profileOfKey(k) {
+  const out = { dob: "Unknown", nationality: "Unknown", found: false };
+  const a = creatorApi(), cid = /^c\d+$/.test(String(k || "")) ? Number(String(k).slice(1)) : NaN;
+  if (!a || !Number.isFinite(cid)) return out;
+  let pr = null;
+  try { pr = a.profileOf(cid); } catch { pr = null; }
+  if (!pr || typeof pr !== "object") return out;
+  const d = Math.trunc(Number(pr.birthDay)), m = Math.trunc(Number(pr.birthMonth));
+  if (d >= 1 && d <= 31 && m >= 1 && m <= 12) { out.dob = `${d} ${MONTHS[m - 1]}`; out.found = true; }
+  const n = String(pr.nationality || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
+  if (n) { out.nationality = n; out.found = true; }
+  return out;
+}
 function view(player, c) {
+  const pr = profileOfKey(cardKey(player));
   return { name: c.name || nameOf(player), house: houseOf(player) || c.house || "", year: yearText(c.year),
-    photo: c.photo || "", dob: "Unknown", nationality: "Unknown", position: "Unknown", studentId: c.studentId || "" };
+    photo: c.photo || "", dob: pr.dob, nationality: pr.nationality, position: "Unknown", studentId: c.studentId || "" };
 }
 function cleanPhoto(url) {
   const s = String(url || "").trim().slice(0, 600);
@@ -460,7 +479,7 @@ function pageState(player) {
   const list = Object.entries(cards).map(([k, c]) => {
     const o = on[k];
     return { key: k, name: c.name || "?", sub: subOf(o || k), house: (o && houseOf(o)) || c.house || "", year: Number(c.year) || 1,
-      online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo, studentId: c.studentId || "" };
+      online: !!o, sid: o ? sidOf(o) : 0, given: !!c.given, photo: !!c.photo, studentId: c.studentId || "", ...((pr) => ({ dob: pr.dob, nationality: pr.nationality }))(profileOfKey(k)) };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const undo = lastYear ? { by: lastYear.by, at: lastYear.at, text: changeText(lastYear.list) } : null;
   return { version: VERSION, list, undo, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
@@ -697,6 +716,7 @@ function checkLines(p) {
     `ตัวละคร: ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"} · ชื่อ ${nameOf(p) || "-"} · บ้าน ${h || "ยังไม่มี"}`,
     c ? `บัตรของคุณ: STUDENT ID ${c.studentId || "-"} · ${yearText(c.year)} · ${c.given ? "ได้บัตรแล้ว" : "ยังไม่ได้บัตร"} · อยู่ในกระเป๋า ${yn(have)} · รูปบนบัตร ${c.photo ? "มี" : "ไม่มี"}`
       : `บัตรของคุณ: ยังไม่มี${h ? "" : " (ต้องมีบ้านก่อน)"}`,
+    ((pr) => `วันเกิด ${pr.dob} · เชื้อชาติ ${pr.nationality} · ${!creatorApi() ? "ไม่พบ Portkey_creator 1.6.0+" : pr.found ? "จากหน้าสร้างตัวละคร ✅" : "ยังไม่ได้ใส่ (เข้าหน้าแต่งตัวแล้วใส่วันเกิด/เชื้อชาติ)"}`)(profileOfKey(k)),
     `บัตรในกระเป๋า: ${virt ? "รูปตามบ้าน ✅" : "แบบเดิม รูปเดียวทุกบ้าน (ต้องใช้ Portkey_Bag 2.7.0+)"}${t ? ` · รูปบ้าน ${h}: ${t.custom ? "แอดมินตั้งเอง" : "รูปเริ่มต้น"}` : ""} · ให้คนอื่น/ทิ้งไม่ได้ ${yn(!!b)}`,
   ];
   if (can(p, "studentCard")) {
@@ -710,6 +730,18 @@ function onChat(player, message, command) {
   for (const l of checkLines(player)) say(player, l);
 }
 Events.on("chatCommand", onChat);
+
+// v1.9.0 แก้วันเกิด/เชื้อชาติที่หน้าสร้างตัวละคร: บัตรที่โชว์อยู่และหน้าแอดมินเปลี่ยนตามทันที
+function onProfile(p) {
+  let d = p;
+  if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+  const k = d && d.characterId !== undefined ? `c${Math.trunc(Number(d.characterId))}` : "";
+  if (!/^c\d+$/.test(k)) return;
+  const pl = playerByKey(k);
+  if (pl && showing.has(pl.id)) { try { showCard(pl); } catch { /* ไม่เป็นไร */ } }
+  refreshPage();
+}
+Events.on("pkcreator:profile", onProfile);
 
 // ---------------------------------------------------------------------
 // คำสั่ง console: pksid list / pksid year <ID> <1-8> / pksid give <ID>  (ID = เลขผู้เล่นในเมนู Home)
@@ -808,7 +840,7 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { VERSION, assignStudentIds, newStudentId, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
+  module.exports = { VERSION, profileOfKey, onProfile, assignStudentIds, newStudentId, ITEM_ID, ITEM_DEF, cards, settings, cardKey, cardOf, giveCard, autoGive, showCard, hideCard, onPhoto, onSorted, onCharacterLoaded, onChat, checkLines,
     pageState, ADMIN, api, linkMissing, linkState: () => ({ adminOk, bagOk, virtualOk, houseHooked, retrying: !!retryTimer }),
     VID, TPL_ID, BAG_IMG, OWN_IMG, OLD_IDS, virtualProvider, migrate, hasCard, tplOf, bagView, copyImagesToBag, registerWithAdmin, registerWithBag, hookHouse, itemMenu, startUp, flushAll, yearText };
 }

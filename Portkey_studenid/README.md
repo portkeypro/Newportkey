@@ -1,4 +1,4 @@
-# Portkey_studenid v1.6.0
+# Portkey_studenid v1.9.0
 
 🪪 บัตรนักเรียน (IDENTITY CARD) เป็นไอเท็มในกระเป๋า (ใช้คู่กับ Portkey_Bag, Portkey_Dormitory และ sixski-admin)
 
@@ -14,7 +14,8 @@
   - STUDENT ID: เลข 6 หลักใต้รูป ตัวละครละเลข ไม่ซ้ำกับใคร ใช้เลขเดิมตลอด
   - NAME: ชื่อตัวละคร
   - HOUSE: บ้านจาก Portkey_Dormitory · สีบัตรเปลี่ยนตามบ้าน
-  - DATE OF BIRTH / NATIONALITY / POSITION: **Unknown** ไว้ก่อน
+  - DATE OF BIRTH / NATIONALITY: จากหน้าสร้างตัวละคร (Portkey_creator 1.6.0+) เช่น 12 March · British · ยังไม่ได้ใส่ = **Unknown** (เข้าหน้าแต่งตัวแล้วใส่ บัตรเปลี่ยนเอง)
+  - POSITION: **Unknown** ไว้ก่อน
   - YEAR: แอดมินตั้งในเมนู Home (เริ่มที่ Year 1) หรือผู้เล่นเลื่อนชั้นเองที่จุดลงทะเบียนเรียน (Portkey_School)
   - ลายเซ็น: มีชื่อกลาง = ย่อชื่อกลาง (Arthur J. Pendleworth) · ไม่มี = ย่อนามสกุล (Arthur P.) · ชื่อเดียว = ตามชื่อ
 - พิมพ์ `/checkid` ในแชท: ดูบัตรของตัวเอง (ชั้นปี มีบัตรในกระเป๋าไหม รูปบ้านเป็นรูปเริ่มต้นหรือแอดมินตั้งเอง) และดูว่าเชื่อมกระเป๋า หอพัก เมนู Home ได้ไหม
@@ -23,7 +24,7 @@
 1. Merge PR แล้วดับเบิลคลิก `C:\Portkey\Newportkey\update-all.bat` บนเซิร์ฟ
 2. ใน console พิมพ์ `ensure Portkey_studenid` (เปิดหลัง sixski-admin, Portkey_Bag, Portkey_Dormitory)
 3. ถ้า console ขึ้น `copied 4 card image(s) to Portkey_Bag` ให้พิมพ์ `restart Portkey_Bag` หนึ่งครั้ง (รูปบัตรเริ่มต้นจะเข้าคลังรูปกระเป๋า)
-4. console ต้องขึ้น `[Portkey_studenid] v1.6.0 ready: ... bag ok, dormitory ok, admin page ok` หรือถ้าเปิดก่อนตัวอื่นจะขึ้น `linked after ...s: bag ok, dormitory ok, admin page ok` ตามมาภายในไม่กี่วินาที
+4. console ต้องขึ้น `[Portkey_studenid] v1.9.0 ready: ... bag ok, dormitory ok, admin page ok` หรือถ้าเปิดก่อนตัวอื่นจะขึ้น `linked after ...s: bag ok, dormitory ok, admin page ok` ตามมาภายในไม่กี่วินาที
 
 ## แอดมิน (เมนู Home > 🪪 บัตรนักเรียน)
 ต้องให้สิทธิ์ "บัตรนักเรียน" กับยศก่อน (Head_Admin มีอยู่แล้ว)

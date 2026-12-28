@@ -35,3 +35,4 @@
 .sid-im img { width: 64px; height: 64px; object-fit: contain; }
 .sid-im span { font-size: 10px; color: var(--t8d8d94, #8d8d94); max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sid-no { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.sid-pf { font-size: 11px; white-space: nowrap; }
