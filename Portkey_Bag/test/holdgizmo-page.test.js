@@ -39,6 +39,7 @@ const STATE = { ext: { library: { anims: [{ id: "a1", name: "ดื่มเบ�
   const e2 = await p.evaluate(() => sent.map((x) => x[0])); ok("คลิกขวาลาก = กล้อง ล้อ = ซูม", e2.includes("h:orbit") && e2.includes("h:zoom") && !e2.includes("h:down") && !e2.includes("h:up"), e2);
   await emit("h:state", { ...st, cal: { kind: "axes", n: 2, of: 4, bad: false, wait: false } }); ok("หน้าคลิกหาทิศ", (await p.textContent("#calt")).includes("2/4") && !(await p.isVisible("#save")) && !(await p.isVisible("#nums")) && await p.isVisible("#cancel"));
   if (SHOT) await p.screenshot({ path: path.join(SHOT, "cal.png") });
+  await p.click("#hop"); ok("ปุ่มย้ายลูกบอล", (await last()).op === "hop");
   await emit("h:state", { ...st, cal: { kind: "axes", n: 1, of: 4, bad: true, wait: true } }); ok("คลิกพลาด / รอมือนิ่ง", await p.isVisible("#bad") && (await p.textContent("#calt")).includes("รอ"));
   await emit("h:state", { ...st, cal: { kind: "axes", n: 5, of: 6, rod: true, wait: false } }); ok("คลิกปลายแท่ง", (await p.textContent("#calt")).includes("ปลายแท่ง")); await emit("h:state", { ...st, cal: { kind: "axes", n: 1, of: 6, lost: true, wait: true } }); ok("ลูกบอลไม่ขึ้น", (await p.textContent("#calt")).includes("ไม่ขึ้น"));
   await emit("h:state", { ...st, cam: 0, cal: { kind: "axes", n: 1, of: 4, bad: false, wait: true } }); ok("รอกล้อง", (await p.textContent("#calt")).includes("รอกล้อง"));
