@@ -10,7 +10,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Chat";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const UI_URL = `fw://resources/${RES}/ui/chat.html`;
 const FONT = "PortkeyChat";
 const Z = 60;

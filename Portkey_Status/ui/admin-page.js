@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Status v1.7.0: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
+// Portkey_Status v1.8.0: หน้า "สถานะ Discord" ในเมนู Home (sixski-admin)
 // แค่แสดงผลและส่งปุ่มที่กด · สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง · URL เต็มของ Webhook ไม่ถูกส่งมาที่นี่
 // =====================================================================
 (() => {
@@ -14,11 +14,11 @@
   const left = () => { const s = X && X.plan ? Math.max(0, Math.ceil((endAt - Date.now()) / 1000)) : 0; return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   setInterval(() => { const e = document.getElementById("dcs-left"); if (e) e.textContent = left(); }, 500);
   const MINS = [[0, "ทันที", "นับถอยหลัง 10 วินาที"], [1, "1 นาที"], [3, "3 นาที"], [5, "5 นาที"], [10, "10 นาที"], [15, "15 นาที"]];
-  // เลือกเวลา → ใส่เหตุผล (ไม่บังคับ) → ส่ง
+  // เลือกเวลา → ใส่เหตุผล (ต้องใส่) → ส่ง
   function emergency() {
     SX.pickList("รีสตาร์ทฉุกเฉิน ในอีกกี่นาที", MINS, "", (v) => {
       const m = MINS.find((x) => String(x[0]) === String(v)); if (!m) return true;
-      SX.askText(`รีสตาร์ท: ${m[1]}`, `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · เหตุผลเก็บในประวัติแอดมินเท่านั้น ผู้เล่นไม่เห็น`, "เหตุผล (ไม่ใส่ก็ได้)", (why) => act("now", { mins: m[0], why }), { ok: "รีสตาร์ท", danger: true, max: 120 });
+      SX.askText(`รีสตาร์ท: ${m[1]}`, `ผู้เล่น ${Number(X.online)} คนจะหลุดจากเกม · เหตุผลเก็บในประวัติแอดมินเท่านั้น ผู้เล่นไม่เห็น`, "เหตุผล (ต้องใส่) เช่น อัปสคริปต์ใหม่", (why) => { if (!why) { SX.toast("ใส่เหตุผลก่อน", false); return false; } act("now", { mins: m[0], why }); return true; }, { ok: "รีสตาร์ท", danger: true, max: 120 });
       return false;
     });
   }

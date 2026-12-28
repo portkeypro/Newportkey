@@ -131,10 +131,10 @@ class T { static int Main(string[] a) {
     Rename-Item $origin "gone.git"; [void](Web "POST" "/api/update" "")
     Check "failed pull is explained" (Wait-Until { (Web "GET" "/api/state") -match '"busy":false.*"error":"git pull failed' } 60)
     Rename-Item (Join-Path $root "gone.git") "origin.git"
-    Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -match "^restart`t[^`t]+`t0`t" } 3))
+    Check "restart from the web asks Portkey_Status first" ((Web "POST" "/api/power" "restart`n0`nwhy") -eq "{}" -and (Wait-Until { (Read-Shared (Join-Path $data "web-power.request")) -match "^restart`t[^`t]+`t0`t" } 3))
     Check "no answer: restarts anyway" (Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 2) } 20)
     Check "after a restart nothing waits to be loaded" ((Web "GET" "/api/state") -match '"pending":\[\]')
-    Check "stop from the web, answered by Portkey_Status" ((Web "POST" "/api/power" "stop") -eq "{}" -and (Wait-Until { Test-Path (Join-Path $data "web-power.request") } 3))
+    Check "stop from the web, answered by Portkey_Status" ((Web "POST" "/api/power" "stop`n0`nwhy") -eq "{}" -and (Wait-Until { Test-Path (Join-Path $data "web-power.request") } 3))
     Remove-Item (Join-Path $data "web-power.request"); Set-Content (Join-Path $data "restart.request") '{"at":1,"why":"web","kind":"stop"}'
     Check "server closes and stays closed" ((Wait-Until { (Web "GET" "/api/state") -match '"state":"off"' } 10) -and -not (Wait-Until { (Count (Fake) "(?m)^start") -ne ($n + 2) } 5))
     [void](Web "POST" "/api/power" "start"); [void](Wait-Until { (Count (Fake) "(?m)^start") -eq ($n + 3) } 10)

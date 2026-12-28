@@ -1,4 +1,4 @@
-# start-server 1.6.0
+# start-server 1.7.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
@@ -13,7 +13,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.6.0"
+$Version = "1.7.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -240,7 +240,7 @@ try {
                 $text = ""; try { $text = [IO.File]::ReadAllText($Request) } catch { }
                 $asked = if ($text -match '"kind":\s*"stop"') { "stop" } else { "restart" }
                 Remove-Item -LiteralPath $Request -Force -ErrorAction SilentlyContinue
-                if ($text -notmatch '"why":\s*"web"') { Add-WebAudit "auto:restart" }
+                if ($text -match '"why":\s*"schedule"') { Add-WebAudit "auto:schedule" }   # asked by someone: already in the history with the name
             }
             if ($asked) { Stop-Server $proc $asked }
         }
