@@ -168,3 +168,32 @@ test("v1.10.1 ที่ดึงมาด้วย v1.10.0 (ยังไม่�
   const one = file(v).list.find((s) => s.pull); assert.match(v.act(v.admin, "seatPullDel", { id: one.id, like: true }), /4 ที่/); assert.equal(st(v).total, 8);
   v.act(v.admin, "seatUndo"); assert.equal(st(v).total, 12); assert.ok(v.act(v.admin, "seatPullDel", { id: "t1", like: true }).error); assert.ok(v.act(v.admin, "seatPullDel", { id: "t1" }).error);
 });
+
+// ---------------- v1.11.0 ปรับที่นั่งด้วยแกนลาก ----------------
+const sent = (p, n) => p.sent.filter((x) => x[0] === n).map((x) => (typeof x[1] === "string" ? JSON.parse(x[1]) : x[1]));
+const pose = (w, d) => w.cl["pkprops:pose"](w.admin, d), op = (w, o, d) => w.cl["pkprops:op"](w.admin, { op: o, ...(d ? { pose: d } : {}) });
+test("v1.11.0 ลากแกน: นั่งให้ก่อน · ยังไม่บันทึกจนกดใช้ · เฉพาะที่นี่ / ทั้งหมด / ยกเลิก", () => {
+  const w = world(), A = w.admin; A.x = 1000; pull(w); const id = near(w, 1070, 960)[0].id;
+  assert.ok(w.act(w.join(5, "u"), "seatEdit", { id }).error);
+  assert.equal(w.act(A, "seatEdit", { id }), null); const ed = sent(A, "pkprops:edit").at(-1); assert.deepEqual([ed.on, ed.kind, ed.like, ed.pose.x], [true, "seat", 4, 1070]); assert.equal(sent(A, "pkprops:sitok").at(-1).id, id);
+  pose(w, { x: 1000, y: 960, z: 0, yaw: 180 }); assert.equal(sent(w.admin, "pkprops:seats").length + w.notes.filter((n) => /บันทึก/.test(n[1])).length, 0, "ลากอยู่ ยังไม่บันทึก");
+  pose(w, { x: 9000, y: 960, z: 0, yaw: 180 }); assert.equal(sent(A, "pkprops:pose").length, 1, "ไกลเกิน 5 ม. ไม่รับ");
+  op(w, "cancel"); assert.equal(sent(A, "pkprops:edit").at(-1).on, false); assert.equal(sent(A, "pkprops:sitok").at(-1).x, 1070); assert.equal(near(w, 1070, 960).length, 1);
+  w.act(A, "seatEdit", { id }); op(w, "place", { x: 1000, y: 960, z: 0, yaw: 180 }); assert.equal(near(w, 1000, 960).length, 1); assert.equal(near(w, 1070, 1040).length, 1, "ที่อื่นไม่ขยับ");
+  w.act(A, "seatEdit", { id }); op(w, "placeAll", { x: 1000, y: 960, z: 0, yaw: 180 }); assert.equal(near(w, 1000, 1040).length, 1); assert.equal(near(w, 1040, 1600).length, 1); assert.match(st(w).undo, /ขยับ 4 ที่/);
+});
+test("v1.11.0 ลากแกน: กดเปิดเมนู = บันทึก · หลุดจากที่นั่ง / ที่ถูกลบ = เลิก · ไกลเกินให้ไปหาก่อน · มีคนนั่ง = ไม่ได้ · จุดบนพร็อพ", () => {
+  const w = world(), A = w.admin, last = () => sent(A, "pkprops:edit").at(-1).on;
+  w.act(A, "seatEdit", { id: "t1" }); pose(w, { x: 30, y: 0, z: 5, yaw: 0 }); w.act(A, "editFinish"); assert.equal(near(w, 30, 0).length, 1); assert.equal(file(w).list[0].lift, 5);
+  w.act(A, "seatEdit", { id: "t2" }); w.stand(A); assert.equal(last(), false); op(w, "place", { x: 1, y: 1, z: 0 }); assert.equal(near(w, 100, 0).length, 1);
+  assert.match(w.act(A, "seatEdit", { id: "far" }).error, /ไปหาก่อน/); assert.equal(last(), false);
+  const p = w.join(1, "h", 100); w.sit(p, "t2"); assert.match(w.act(A, "seatEdit", { id: "t2" }).error, /มีคนนั่ง/);
+  w.act(A, "seatEdit", { id: "t1" }); w.act(A, "seatDel", { id: "t1" }); op(w, "place"); assert.equal(last(), false); assert.ok(w.notes.some((n) => /ถูกลบไปแล้ว/.test(n[1])));
+});
+test("v1.11.0 จุดนั่งบนพร็อพ: ลากแล้วเก็บเป็นระยะจากพร็อพ ถูกทั้งหมุนและขนาด", () => {
+  const w = world(); w.stop(); const d = path.join(w.root, "data", "Portkey_Props");
+  fs.writeFileSync(path.join(d, "props.json"), JSON.stringify({ list: [{ id: "P", name: "x", model: "/Game/X/SM_A.SM_A", x: 500, y: 0, z: 10, pitch: 0, yaw: 90, roll: 0, scale: 2, areaId: "Overland" }] }));
+  fs.writeFileSync(path.join(d, "seats.json"), JSON.stringify({ list: [{ id: "q", propId: "P", ox: 0, oy: 0, oz: 0, oyaw: 0, group: "bench", pose: "bench_idle" }] }));
+  const v = world({ root: w.root }), A = v.admin; assert.equal(v.act(A, "seatEdit", { id: "q" }), null); assert.equal(sent(A, "pkprops:edit").at(-1).like, 0);
+  op(v, "place", { x: 520, y: 40, z: 20, yaw: 120 }); const s = file(v).list[0]; assert.deepEqual([s.ox, s.oy, s.oz, s.oyaw], [20, -10, 5, 30]);
+});

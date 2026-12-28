@@ -208,13 +208,14 @@
           <div class="b">${s.propId ? esc(s.prop) : "จุดนั่งลอย"}${s.d != null ? ` · ${s.d < 10 ? s.d.toFixed(1) : Math.round(s.d)} ม.` : s.other ? " · คนละแผนที่" : ""}${s.who ? ` · 🧍 ${esc(s.who)} นั่งอยู่` : ""}</div></div>
         ${S2.mine === s.id ? `<button class="btn sm d" data-pp="sstand">ลุก</button>` : `<button class="btn sm p" data-pp="stry" data-id="${esc(s.id)}" title="นั่งเลย (จากไกลได้ 30 ม.)">🧪 ลองนั่ง</button>`}
         <button class="btn sm" data-pp="spose" data-id="${esc(s.id)}" title="เลือกท่า">🎭</button>
-        <button class="btn sm" data-pp="snudge" data-id="${esc(s.id)}" title="ปรับตำแหน่ง">⇆ ปรับ</button>
+        <button class="btn sm" data-pp="sdrag" data-id="${esc(s.id)}" title="ลากในเกม">⇆ ปรับ</button>
+        <button class="btn sm" data-pp="snudge" data-id="${esc(s.id)}" title="ปรับทีละนิด">± ทีละนิด</button>
         <button class="btn sm" data-pp="scopy" data-id="${esc(s.id)}" title="คัดลอก หมวด ท่า ความสูง ไปวางจุดอื่น">📋</button>
         <button class="btn sm" data-pp="sgoto" data-id="${esc(s.id)}" ${s.other ? "disabled" : ""} title="ไปหา">📍</button>
         <button class="btn sm d" data-pp="sdel" data-id="${esc(s.id)}" title="ลบ">🗑</button>
       </div>`).join("");
     const head = seatProp
-      ? `<div class="pp-tip">จุดนั่งของ <b>${esc(S2.prop || "?")}</b> · ไปยืนตรงที่จะนั่ง หันหน้าไปทางที่จะนั่งหัน แล้วกด ＋ · กด 🧪 ลองนั่ง แล้ว ⇆ ปรับ ขณะนั่งอยู่ได้เลย</div>
+      ? `<div class="pp-tip">จุดนั่งของ <b>${esc(S2.prop || "?")}</b> · ไปยืนตรงที่จะนั่ง หันหน้าไปทางที่จะนั่งหัน แล้วกด ＋ · กด ⇆ ปรับ เพื่อลากในเกม</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="${esc(seatProp)}">＋ จุดนั่งตรงที่ฉันยืน</span>${S2.propAuto ? `<span class="pp-chip" data-pp="sauto" data-prop="${esc(seatProp)}">🪄 จุดนั่งอัตโนมัติ</span>` : ""}<span class="pp-chip" data-pp="sall">‹ ทุกจุดใกล้ตัว</span></div>`
       : `<div class="pp-tip">ผู้เล่นเข้าใกล้จุดนั่งกด<b>คลิกขวา</b>ค้างเล็งที่นั่ง ปล่อย = นั่ง · <kbd>←</kbd><kbd>→</kbd> เปลี่ยนท่า · <kbd>E</kbd> / เดิน = ลุก</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="spull">🏛 ดึงที่นั่งในห้องนี้</span><span class="pp-chip" data-pp="sadd" data-prop="">＋ ตรงที่ฉันยืน</span><span class="pp-chip" data-pp="sautoall">🪄 ให้เก้าอี้ที่วางไว้</span></div>`;
@@ -246,12 +247,12 @@
     const all = seatSel === "*", x = by.get(seatSel), id = all ? "*" : esc(seatSel);
     const btns = all
       ? `<button class="btn sm" data-pp="spose" data-id="*">🎭 ท่า</button><button class="btn sm" data-pp="snudge" data-id="*">⇆ ปรับ</button><button class="btn sm d" data-pp="sdel" data-id="*">🗑</button>`
-      : `${S2.mine === seatSel ? `<button class="btn sm d" data-pp="sstand">ลุก</button>` : `<button class="btn sm p" data-pp="stry" data-id="${id}">🧪 ลองนั่ง</button>`}<button class="btn sm" data-pp="spose" data-id="${id}">🎭 ท่า</button><button class="btn sm" data-pp="snudge" data-id="${id}">⇆ ปรับ</button><button class="btn sm" data-pp="scopy" data-id="${id}" title="คัดลอก หมวด ท่า ความสูง ไปวางจุดอื่น">📋</button><button class="btn sm" data-pp="sgoto" data-id="${id}" ${x.other ? "disabled" : ""} title="ไปหา">📍</button><button class="btn sm d" data-pp="sdel" data-id="${id}" title="ลบ">🗑</button>`;
+      : `${S2.mine === seatSel ? `<button class="btn sm d" data-pp="sstand">ลุก</button>` : `<button class="btn sm p" data-pp="stry" data-id="${id}">🧪 ลองนั่ง</button>`}<button class="btn sm" data-pp="spose" data-id="${id}">🎭 ท่า</button><button class="btn sm" data-pp="sdrag" data-id="${id}" title="ลากในเกม">⇆ ปรับ</button><button class="btn sm" data-pp="snudge" data-id="${id}">± ทีละนิด</button><button class="btn sm" data-pp="scopy" data-id="${id}" title="คัดลอก หมวด ท่า ความสูง ไปวางจุดอื่น">📋</button><button class="btn sm" data-pp="sgoto" data-id="${id}" ${x.other ? "disabled" : ""} title="ไปหา">📍</button><button class="btn sm d" data-pp="sdel" data-id="${id}" title="ลบ">🗑</button>`;
     // v1.10.1 ที่ดึงมาจากแมพ: ปรับ 1 ที่แล้วใช้กับแบบเดียวกัน
     const pulled = S2.list.filter((y) => y.pull).length, like = !all && x.pull ? (S2.like || {})[seatSel] || 1 : 0;
     const pullRow = all
       ? (pulled ? `<div class="rw pp-row"><div class="t"><div class="a">🏛 ดึงมาจากแมพ ${pulled} ที่</div><div class="b">ที่วางเอง ${S2.list.length - pulled} ที่ ไม่โดนลบ</div></div><button class="btn sm d" data-pp="spdel" data-id="${esc(S2.list.find((y) => y.pull).id)}" data-n="${pulled}">🗑 ลบเฉพาะที่ดึงมา</button></div>` : "")
-      : x.pull ? `<div class="rw pp-row"><div class="t"><div class="a">🏛 ดึงมาจากแมพ · แบบเดียวกัน ${like} ที่</div><div class="b">${x.pull === 2 ? "ปรับแล้ว · ปรับใหม่แล้วกดอีกครั้งได้" : "ลองนั่ง ปรับให้ตรงเบาะ แล้วกดใช้กับทั้งหมด"}</div></div><button class="btn sm p" data-pp="spfix" data-id="${id}">✔ ใช้กับทั้ง ${like} ที่</button><button class="btn sm d" data-pp="spdel" data-like="1" data-id="${id}" data-n="${like}" title="ลบแบบนี้ทั้งหมด">🗑</button></div>` : "";
+      : x.pull ? `<div class="rw pp-row"><div class="t"><div class="a">🏛 ดึงมาจากแมพ · แบบเดียวกัน ${like} ที่</div><div class="b">${x.pull === 2 ? "ปรับแล้ว · ปรับใหม่แล้วกดอีกครั้งได้" : "กด ⇆ ปรับ ลากให้ตรงเบาะ แล้วกดใช้กับทั้งหมด"}</div></div><button class="btn sm p" data-pp="spfix" data-id="${id}">✔ ใช้กับทั้ง ${like} ที่</button><button class="btn sm d" data-pp="spdel" data-like="1" data-id="${id}" data-n="${like}" title="ลบแบบนี้ทั้งหมด">🗑</button></div>` : "";
     return `${undoBar(S2)}<div class="rw pp-row"><button class="btn sm" data-pp="sback">‹ กลับ</button><div class="t"><div class="a">${esc(groupTh(c.group))}</div><div class="b">${c.n} ที่</div></div>${mealSwitch(c)}</div>
       <div class="pp-sg"><button class="all${all ? " on" : ""}" data-pp="ssel" data-id="*">ทั้งกลุ่ม</button>${seatOrder.map((k, i) => `<button class="${k === seatSel ? "on" : ""}${by.get(k).who ? " pp-who" : ""}${by.get(k).pull === 1 ? " pp-raw" : ""}" data-pp="ssel" data-id="${esc(k)}">${i + 1}</button>`).join("")}</div>
       <div class="rw pp-row"><div class="t"><div class="a">${all ? `ทั้งกลุ่ม ${c.n} ที่` : `ที่ ${seatOrder.indexOf(seatSel) + 1} · ${esc(poseTh(x.pose))}`}</div>
@@ -602,6 +603,7 @@
     if (a === "stry") { act("seatTry", { id: d.id }); return true; }
     if (a === "sstand") { act("seatStand", {}); return true; }
     if (a === "spose") { poseSheet(d.id); return true; }
+    if (a === "sdrag") { act("seatEdit", { id: d.id, adminKey: X.key }); return true; }
     if (a === "snudge") { nudgeSheet(d.id); return true; }
     if (a === "sgoto") { act("seatGoto", { id: d.id }); return true; }
     if (a === "scopy") { act("seatCopy", { id: d.id }); return true; }
