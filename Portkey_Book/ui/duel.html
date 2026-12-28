@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- Portkey_Book v1.4.0 การ์ดดวลเวท: พร้อมไหม · นับถอยหลัง · คะแนน · ลำแสงชนกัน · ผล -->
+<style>
+  @font-face{font-family:Pridi;font-weight:400;src:url(fonts/pridi-400-thai.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+  @font-face{font-family:Pridi;font-weight:400;src:url(fonts/pridi-400-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:Pridi;font-weight:600;src:url(fonts/pridi-600-thai.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+  @font-face{font-family:Pridi;font-weight:600;src:url(fonts/pridi-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  @font-face{font-family:Pridi;font-weight:700;src:url(fonts/pridi-700-thai.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+  @font-face{font-family:Pridi;font-weight:700;src:url(fonts/pridi-700-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+  html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; user-select: none; pointer-events: none; }
+  * { box-sizing: border-box; }
+  /* ออกแบบที่จอสูง 1080 (ย่อขยายตามความสูงจอใน script) */
+  #wrap { position: absolute; left: 50%; bottom: 150px; transform-origin: 50% 100%; font: 500 14.5px/1.35 Pridi, "Segoe UI", Tahoma, sans-serif; color: #72665E; opacity: 0; transition: opacity .25s; }
+  #wrap.on { opacity: 1; }
+  .c { width: 430px; background: linear-gradient(180deg, #f6f1e2, #ece0c5); border: 3px solid #604940; outline: 1.5px solid #D1AA6C; outline-offset: -7px; padding: 16px 18px 15px; display: grid; grid-template-columns: 72px 1fr; gap: 2px 15px; align-items: center;
+    clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 16px, 100% calc(100% - 16px), calc(100% - 16px) 100%, 16px 100%, 0 calc(100% - 16px), 0 16px); }
+  .pic { width: 72px; height: 72px; border: 2px solid #604940; outline: 1px solid #D1AA6C; outline-offset: 2px; border-radius: 6px; background: #604940 center/cover; display: grid; place-items: center; color: #F2F0E7; font-size: 26px; font-weight: 600; }
+  .h { font-weight: 600; font-size: 22px; line-height: 1.2; color: #3b2a20; overflow-wrap: anywhere; }
+  .b { grid-column: 1 / 3; display: flex; margin-top: 10px; gap: 9px; }
+  .k { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; font-weight: 600; font-size: 15.5px; border-radius: 6px; border: 1.5px solid #604940; color: #604940; }
+  .k.p { flex: 1.7; background: #604940; color: #F2F0E7; border-color: #D1AA6C; }
+  kbd { font: 600 13px Pridi, sans-serif; min-width: 23px; padding: 0 6px; text-align: center; border-radius: 5px; background: #604940; color: #F2F0E7; border-bottom: 2px solid #D1AA6C; }
+  .k.p kbd { background: #F2F0E7; color: #3b2a20; }
+  .pic { font-size: 34px; }
+  .top { position: absolute; left: 50%; top: 26px; transform-origin: 50% 0; font: 600 17px/1.3 Pridi, "Segoe UI", Tahoma, sans-serif; color: #3b2a20; opacity: 0; transition: opacity .25s; }
+  .top.on { opacity: 1; }
+  .sc { display: grid; grid-template-columns: 170px auto 170px; gap: 14px; align-items: center; padding: 8px 20px 9px; background: linear-gradient(180deg, #f6f1e2, #ece0c5); border: 2.5px solid #604940; outline: 1.5px solid #D1AA6C; outline-offset: -6px; clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px); }
+  .sc b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sc b:first-child { text-align: right; }
+  .sc span { text-align: center; font-size: 25px; line-height: 1.1; } .sc small { display: block; font: 500 12.5px Pridi, sans-serif; color: #72665E; }
+  #num { position: absolute; inset: 0; display: grid; place-items: center; font: 600 150px Pridi, sans-serif; color: #F2F0E7; -webkit-text-stroke: 3px #604940; paint-order: stroke fill; }
+  .lk { grid-column: 1 / 3; height: 20px; margin-top: 8px; border: 2px solid #604940; border-radius: 10px; overflow: hidden; background: #7a2230; position: relative; }
+  .lk i { display: block; height: 100%; background: linear-gradient(90deg, #8a6a32, #D1AA6C); border-right: 4px solid #fffbe9; transition: width .2s linear; }
+</style>
+</head>
+<body>
+<div id="top" class="top"></div><div id="num"></div><div id="wrap"></div>
+<script>
+  const $ = (i) => document.getElementById(i), wrap = $("wrap");
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const key = (k, t, p) => `<div class="k${p ? " p" : ""}"><kbd>${k}</kbd>${t}</div>`;
+  const card = (s, h, t, b) => `<div class="c"><div class="pic">⚔</div><div><div>${esc(s)}</div><div class="h">${esc(h)}</div><div>${t}</div></div>${b || ""}</div>`;
+  function html(d) {
+    if (d.op === "ask") return card(d.test ? "ทดสอบดวลเวท" : "ถึงตาคุณแล้ว · ดวลเวท", `คู่ต่อสู้: ${d.vs}`, "ชนะ 2 ใน 3 ยก · แพ้แค่คุกเข่า ไม่หมดสติ", `<div class="b">${key("F", "พร้อม", 1)}${key("Backspace", "ไม่พร้อม")}</div>`);
+    if (d.op === "wait") return card("พร้อมแล้ว", `รอ ${d.vs} กดพร้อม`, "ไปยืนบนเวทีได้เลย");
+    if (d.op === "link" && !d.on) return card("ยกตัดสิน", "ลำแสงชนกัน!", d.far ? "ยืนห่างกัน 2-40 เมตร และอย่าขี่ไม้กวาด" : "เตรียมกด F รัวๆ");
+    if (d.op === "link") return card(`ยกตัดสิน · อีก ${Math.max(0, Math.ceil((d.left || 0) / 1000))} วินาที`, "กด F รัวๆ!", "ดันลำแสงไปหาคู่ต่อสู้", `<div class="lk"><i style="width:${Math.round((Number(d.ratio) || 0) * 100)}%"></i></div>`);
+    if (d.op === "round") return card(`ยกที่ ${d.round}`, d.win ? "คุณชนะยกนี้" : `${d.vs} ชนะยกนี้`, "");
+    if (d.op === "end") return card(d.win === null ? "การดวลถูกยกเลิก" : "จบการดวล", d.win === null ? "ไม่มีผลแพ้ชนะ" : d.win ? "คุณชนะ!" : `${d.vs} ชนะ`, esc(d.t));
+    return "";
+  }
+  function fit() { const k = Math.max(0.6, innerHeight / 1080); wrap.style.transform = `translateX(-50%) scale(${k})`; wrap.style.bottom = `${150 * innerHeight / 1080}px`; $("top").style.transform = `translateX(-50%) scale(${k})`; }
+  addEventListener("resize", fit); fit();
+  let got = false;
+  window.addEventListener("duel:state", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
+    if (!d) return; got = true;
+    const h = html(d); if (h) wrap.innerHTML = h; wrap.classList.toggle("on", !!h);
+    const s = ["count", "fight", "round", "link"].includes(d.op);
+    if (s) $("top").innerHTML = `<div class="sc"><b>คุณ</b><span>${d.me} : ${d.foe}<small>${d.op === "link" || d.round === 3 ? "ยกตัดสิน" : `ยกที่ ${d.round}`}</small></span><b>${esc(d.vs)}</b></div>`;
+    $("top").classList.toggle("on", s);
+    clearTimeout(window.nt); $("num").textContent = d.op === "count" ? d.n : d.op === "fight" ? "เริ่ม!" : "";
+    if (d.op === "fight") window.nt = setTimeout(() => { $("num").textContent = ""; }, 900);
+  });
+  const ready = () => { if (!got && typeof callEvent === "function") callEvent("duel:ready", null); };
+  ready(); const rt = setInterval(() => { if (got) clearInterval(rt); else ready(); }, 1000);
+</script>
+</body>
+</html>

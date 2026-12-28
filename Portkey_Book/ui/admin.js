@@ -353,6 +353,7 @@
     const part = (k, t) => `<div class="bk-t" style="margin-top:8px">${t}</div>${c.items.filter((x) => x.kind === k).map(row).join("")}`;
     return `<div class="bk-sec"><div class="bk-t">🎓 คาบฝึกคาถา</div><div class="bk-hint" style="margin:0 0 6px">อาจารย์เปิดคาบจากหน้า "ห้องเรียน" ในสมุดของตัวเอง${c.ready ? "" : " · ⚠️ ต้องมี Portkey_Skills 1.18.0 ขึ้นไป"}</div>
         <div class="bk-row"><label class="bk-wl">ฝึกผ่านได้แต้มบ้าน</label><input type="number" min="0" max="1000" id="bk-chp2" value="${c.hp}"><span class="bk-mu">แต้ม (ครั้งแรกของแต่ละคาถา)</span><button class="btn sm p" data-bk="chsave">บันทึก</button></div>
+        <div class="bk-row"><label class="bk-wl">ดวลเวท: แต้มบ้าน</label><span class="bk-mu">ชนะ</span><input type="number" min="0" max="1000" id="bk-cwin" value="${c.win}"><span class="bk-mu">แพ้</span><input type="number" min="0" max="1000" id="bk-close" value="${c.lose}"><span class="bk-mu">แต้ม (ครั้งแรกของแต่ละคาบ)</span><button class="btn sm p" data-bk="cdsave">บันทึก</button></div>
         <div class="bk-row"><label class="bk-wl">สอนคำสาปต้องห้าม / Dark Arts</label>${SX.sw(c.dark, `data-bk="cdark"`)}<span class="bk-mu">ปิด = ไม่ขึ้นให้อาจารย์เลือก</span></div>
         <button class="btn sm" data-bk="copen">${clsOpen ? "▲ ซ่อน" : "▼ เลือกว่าคาถาไหนอยู่วิชาไหน"} (${c.items.length})</button>${clsOpen ? part("spell", "คาถา") + part("talent", "Talent") : ""}</div>`;
   }
@@ -363,6 +364,7 @@
     if (["tn", "tt", "tw", "tcsub", "subs", "csub"].includes(k)) return false;
     if (k === "copen") { clsOpen = !clsOpen; SX.renderAll(); return true; }
     if (k === "cdark") { sAct("cls", { dark: !SXD.cls.dark }); return true; }
+    if (k === "cdsave") { sAct("cls", { win: num(val("bk-cwin"), 5), lose: num(val("bk-close"), 2) }); return true; }
     if (k === "chsave") { sAct("cls", { hp: num(val("bk-chp2"), 5) }); return true; }
     if (k === "ton") { const t = TABS[i]; if (!t.on && TABS.filter((x) => x.on).length >= SXD.max) return SX.toast(`เปิดได้สูงสุด ${SXD.max} แท็บ`, false), true; t.on = !t.on; dirty = true; SX.renderAll(); return true; }
     if (k === "tup" && i > 0) { [TABS[i - 1], TABS[i]] = [TABS[i], TABS[i - 1]]; dirty = true; SX.renderAll(); return true; }
