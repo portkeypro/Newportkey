@@ -4,18 +4,13 @@
 <meta charset="utf-8">
 <title>จุดนั่ง</title>
 <style>
-  /* Portkey_Props v1.9.1 — เพชรบนที่นั่งว่าง + คำว่า "นั่ง" + แถบท่านั่ง · รับเมาส์เฉพาะตอนขึ้นคำว่า "นั่ง" */
+  /* Portkey_Props v1.9.2 — เพชรบนที่นั่งว่าง + แถบท่านั่ง · ใสทั้งจอ ไม่รับเมาส์ */
   @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
   .pt { position: fixed; left: 0; top: 0; width: 0; height: 0; display: none; }
   .pt i { position: absolute; left: -8px; top: -8px; width: 12px; height: 12px; border: 2px solid #e8c68a; transform: rotate(45deg); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
   .pt.on i { left: -10px; top: -10px; width: 16px; height: 16px; background: #e8c68a; box-shadow: 0 0 8px rgba(232, 198, 138, .6); }
-  .pt b { position: absolute; left: 20px; top: -20px; height: 40px; line-height: 40px; font: 600 18px/40px "Pridi", "Segoe UI", Tahoma, sans-serif; color: #f2f0e7; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
-  .pt.menu b { font-size: 21px; color: #e8c68a; }
+  .pt b { position: absolute; left: 20px; top: -20px; height: 40px; line-height: 40px; font: 600 20px/40px "Pridi", "Segoe UI", Tahoma, sans-serif; color: #e8c68a; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
   .pt i, .pt b { pointer-events: none; }
-  .pt .hit { display: none; }
-  body.menu { pointer-events: auto; }
-  .pt.menu .hit { display: block; position: absolute; left: -22px; top: -24px; width: 96px; height: 48px; cursor: pointer; }
-  .pt.menu .hit:hover ~ b { color: #fff3d6; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif; }
   .tag { position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
     background: rgba(16, 16, 18, .88); border: 1px solid #34343a; border-radius: 14px; padding: 9px 16px; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
@@ -48,7 +43,6 @@
   }
   // ---------- เพชรบนที่นั่ง ----------
   const box = document.getElementById("pts"), els = new Map();
-  let menu = false, downAt = -1;
   const send = (n, d) => { if (typeof callEvent === "function") callEvent(n, d === undefined ? null : JSON.stringify(d)); };
   function pts(d) {
     if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
@@ -57,28 +51,17 @@
     for (const p of list) {
       seen.add(p.id);
       let el = els.get(p.id);
-      if (!el) { el = document.createElement("div"); el.innerHTML = "<div class='hit'></div><i></i><b></b>"; box.appendChild(el); els.set(p.id, el); }
-      const on = p.id === d.on, m = on && d.mode === "menu";
-      const cls = "pt" + (on ? " on" : "") + (m ? " menu" : "");
+      if (!el) { el = document.createElement("div"); el.innerHTML = "<i></i><b></b>"; box.appendChild(el); els.set(p.id, el); }
+      const on = p.id === d.on;
+      const cls = "pt" + (on ? " on" : "");
       if (el.className !== cls) el.className = cls;
-      const t = m ? "นั่ง" : "";
+      const t = on ? "นั่ง" : "";
       if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
       el.style.display = "block";
       el.style.transform = `translate(${(p.x * innerWidth).toFixed(1)}px, ${(p.y * innerHeight).toFixed(1)}px)`;
     }
     for (const [id, el] of els) if (!seen.has(id)) { el.remove(); els.delete(id); }
-    if (menu !== (d.mode === "menu")) { menu = !menu; downAt = -1; document.body.classList.toggle("menu", menu); }
   }
-  // เมนู: ปล่อยปุ่มแล้วค่อยทำงาน เกมจะได้ไม่เห็นปุ่มที่ยังกดค้าง · ปุ่มที่กดมาก่อนเมนูขึ้นไม่นับ
-  addEventListener("mousedown", (e) => { if (menu) downAt = e.button; });
-  addEventListener("mouseup", (e) => {
-    if (!menu || downAt !== e.button) return;
-    downAt = -1;
-    if (e.button === 0 && e.target.closest && e.target.closest(".hit")) send("seat:pick");
-    else send("seat:close");
-  });
-  addEventListener("contextmenu", (e) => e.preventDefault());
-  addEventListener("keydown", (e) => { if (menu && ["Escape", "KeyW", "KeyA", "KeyS", "KeyD", "Space"].includes(e.code)) { e.preventDefault(); send("seat:close"); } });
   window.addEventListener("seat:set", (e) => set(e.detail));
   window.addEventListener("seat:pts", (e) => pts(e.detail));
   addEventListener("resize", () => send("seat:ready", { aspect: innerWidth / innerHeight }));
