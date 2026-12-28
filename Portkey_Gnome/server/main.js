@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.2 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
-// /gnome stand | walk | glide | run [ความเร็ว] | hold | throw | off   (เฉพาะแอดมิน)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.3 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.2";
+const VERSION = "0.1.3";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -15,7 +15,13 @@ const PROP_KEY = "pkgn_hold", SOCKET = "SKT_RightHandSocket";
 const HOLD = { x: 0, y: 0, z: -50, pitch: 0, yaw: 0, roll: 0 };
 const SPEED = { walk: 45, glide: 45, run: 250 };   // ซม. ต่อวินาที
 const GRAVITY = 980, RELEASE_MS = 450, FLY_MS = 50, GLIDE_MS = 100, SHOW_MS = 10000;
-const MODES = ["stand", "walk", "glide", "run", "hold", "throw", "off"];
+// สีของโนม: ไฟล์โมเดลไม่มีวัสดุ (วัสดุที่ทำเองทำให้เกมเด้ง) ยืมวัสดุจากของในเกมแล้วใส่รูปสีของเรา
+// ไม่รู้ว่าวัสดุนั้นเรียกช่องรูปว่าอะไร จึงใส่ทุกชื่อที่พบบ่อย ชื่อที่ไม่มีเกมข้ามเอง
+const DONOR = "/Game/RiggedObjects/Props/SortingHat/SK_SortingHat.SK_SortingHat";
+const SKIN = { [asset("T_Gnome_D")]: ["Diffuse", "Diffuse Map", "DiffuseMap", "BaseColor", "Base Color", "Albedo", "Color"], [asset("T_Gnome_N")]: ["Normal", "Normal Map", "NormalMap"] };
+const MATPATH = /^\/[A-Za-z0-9_\/-]{1,240}\.[A-Za-z0-9_-]{1,100}$/;
+const STILL = ["mesh", "stand", "skin"];
+const MODES = ["mesh", "stand", "skin", "walk", "glide", "run", "hold", "throw", "off"];
 
 const now = () => Date.now();
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -37,10 +43,10 @@ function posOf(p) {
 // ---------------- ตัวโนมในโลก ----------------
 let seq = 0, lastErr = "";
 /** หัวโมเดลหันไปทางแกน Y จึงต้องลบ 90 (เหมือนสัตว์ในเกม) */
-function put(at, area, heading, extra) {
+function put(at, area, heading, extra, model = MESH) {
   const key = `${RES}-${++seq}`;
   try {
-    const o = WorldObject.create(key, MESH, { x: at.x, y: at.y, z: at.z, yaw: heading - 90, scale: 1, collision: false, streamRange: 15000, ...extra });
+    const o = WorldObject.create(key, model, { x: at.x, y: at.y, z: at.z, yaw: heading - 90, scale: 1, collision: false, streamRange: 15000, ...extra });
     if (!o) { lastErr = "create gave nothing"; return null; }
     if (area !== "Overland" && typeof o.setVirtualWorld === "function") o.setVirtualWorld(0, area);
     return { key, o };
@@ -113,7 +119,7 @@ function fly(d, f) {
   d.timers.push(timer);
 }
 
-const HELP = ["/gnome stand - stands in front of you", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand", "/gnome throw - throw it where you look", "/gnome off - remove"];
+const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin - with colours, or /gnome skin <material path>", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand", "/gnome throw - throw it where you look", "/gnome off - remove"];
 function start(p, args) {
   const mode = String(args[0] || "").toLowerCase();
   if (!can(p)) return say(p, host() ? "Admins only (rank needs the Gnome permission)." : "sixski-admin is not running.");
@@ -123,6 +129,7 @@ function start(p, args) {
   const from = posOf(p); if (!from) return say(p, "Cannot read your position yet.");
   const n = Number(args[1]), d = { p, id: ++seq, mode, speed: SPEED[mode] || 0, area: from.areaId, from, objs: [], timers: [], asked: "", held: false };
   if (mode === "run" && args[1] !== undefined && Number.isFinite(n)) d.speed = Math.min(900, Math.max(50, n));
+  if (mode === "skin" && args[1] !== undefined) { d.mat = String(args[1]); if (!MATPATH.test(d.mat)) return say(p, "That is not a material path."); }
   demos.set(p.id, d);
   if (mode === "hold") {
     // ปรับตำแหน่งในมือ: /gnome hold x y z pitch yaw roll
@@ -147,16 +154,42 @@ Events.onClient("pkgn:answer", (p, raw) => {
     if (!ok) { say(p, "Cannot work out the throw here. Try an open place."); return stop(p); }
     return later(d, RELEASE_MS, () => fly(d, { from: a.from, v, t: a.t }));
   }
-  const pts = Array.isArray(a.pts) ? a.pts : [], need = mode === "stand" ? 1 : 24;
+  const pts = Array.isArray(a.pts) ? a.pts : [], need = STILL.includes(mode) ? 1 : 24;
   if (pts.length !== need || !pts.every((q) => near(q, 2500, 1500))) { say(p, "No ground found here. Try an open place."); return stop(p); }
-  if (mode === "stand") { if (!add(d, put(pts[0], d.area, headingOf(pts[0], d.from), { animation: ANIM.stand }))) { say(p, `Cannot create the gnome: ${lastErr}`); return stop(p); } say(p, "Standing in front of you. Checking the model on your PC..."); return send(p, "pkgn:look", { id: Number(d.objs[0].o.id) }); }
+  if (STILL.includes(mode)) {
+    d.spot = pts[0];
+    if (mode === "skin" && d.mat) return skin(d, d.mat);
+    const g = add(d, mode === "skin" ? put(pts[0], d.area, 0, {}, DONOR) : put(pts[0], d.area, headingOf(pts[0], d.from), mode === "mesh" ? {} : { animation: ANIM.stand }));
+    if (!g) { say(p, `Cannot create the gnome: ${lastErr}`); return stop(p); }
+    say(p, mode === "skin" ? "Borrowing a material from the Sorting Hat..." : "Standing in front of you. Checking the model on your PC...");
+    return send(p, "pkgn:look", { id: Number(g.o.id) });
+  }
   say(p, `${mode} at ${d.speed} cm/s. /gnome off to stop.`);
   return mode === "glide" ? glide(d, pts) : legs(d, [0, 6, 12, 18].map((i) => pts[i]));
 });
 
 /** เครื่องคนสั่งบอกว่าโมเดลขึ้นจริงไหม (เซิร์ฟเองไม่รู้) */
 const SEEN = { ok: "Model: OK, it is in the world.", failed: "Model: FAILED to load. The game cannot open the gnome files.", missing: "Model: the object never reached your PC.", unknown: "Model: cannot check on this game version." };
-Events.onClient("pkgn:seen", (p, raw) => { const d = demos.get(p.id), r = parse(raw).r; if (!d || d.mode !== "stand" || !d.objs.length || d.told || !Object.prototype.hasOwnProperty.call(SEEN, r)) return; d.told = true; say(p, SEEN[r]); });
+Events.onClient("pkgn:seen", (p, raw) => {
+  const d = demos.get(p.id), a = parse(raw), r = a.r;
+  if (!d || !STILL.includes(d.mode) || !d.objs.length || d.told || a.id !== Number(d.objs[0].o.id) || !Object.prototype.hasOwnProperty.call(SEEN, r)) return;
+  if (d.mode === "skin" && !d.skinned) {
+    const mat = (Array.isArray(a.mats) ? a.mats : []).find((m) => typeof m === "string" && MATPATH.test(m));
+    if (!mat) { say(p, `No material to borrow (${r}).`); return stop(p); }
+    return skin(d, mat);
+  }
+  d.told = true; say(p, SEEN[r]);
+});
+/** สร้างโนมใส่วัสดุของเกม แล้วเปลี่ยนรูปในวัสดุเป็นรูปของเรา */
+function skin(d, mat) {
+  d.skinned = true;
+  const g = put(d.spot, d.area, headingOf(d.spot, d.from), { animation: ANIM.stand, material: mat });
+  if (!g) { say(d.p, `Cannot create the gnome: ${lastErr}`); return stop(d.p); }
+  swap(d, g);
+  for (const [tex, names] of Object.entries(SKIN)) for (const n of names) try { g.o.setMaterialParam(0, n, tex); } catch (e) { console.error(`[${RES}] param ${n} failed: ${e && e.message}`); }
+  say(d.p, `Material: ${mat}`);
+  send(d.p, "pkgn:look", { id: Number(g.o.id) });
+}
 
 Events.on("chatCommand", (p, message, command, args) => {
   if (String(command || "").toLowerCase().replace(/^\//, "") !== "gnome") return;

@@ -8,11 +8,11 @@ function world(o = {}) {
   const p = { id: 7, chat: [], props: {}, pos: { x: 1000, y: 2000, z: 145 }, area: "Overland", sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = { m, ...q }; }, clearProp: (k) => { delete p.props[k]; }, emit: (e, d) => { if (!S.mute) (cl[e] || []).forEach((f) => f(d)); } };
   const s = base(); Object.assign(s, {
     Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Exports: { get: () => ({ can: () => S.admin, registerPerms() {} }) },
-    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, id: made.length + 1, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, set rotation(v) { this.rot = v; }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
+    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, id: made.length + 1, params: {}, setMaterialParam(s, n, v) { this.params[n] = v; return true; }, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, set rotation(v) { this.rot = v; }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
   const c = base(); Object.assign(c, {
     Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emitServer: (n, d) => svc[n](p, S.tamper ? S.tamper(d) : d) }, Camera: { capture: () => ({ rotation: { yaw: S.yaw || 0, pitch: S.pitch || 0 } }) },
     LocalPlayer: { getPosition: () => p.pos, playClip: (x) => clips.push(x), setPropOffset: (k, q) => { wig.push(q); return true; } },
-    World: { worldObjectState: (id) => (S.seen === "missing" ? null : S.seen === "failed" ? { actorLive: false, spawnFailed: true } : { actorLive: made.some((x) => x.id === id) }), lineTrace(a, b) { if (S.noGround) return null; if (S.wall && (a.x - S.wall) * (b.x - S.wall) < 0) return { location: { x: S.wall, y: a.y, z: a.z } }; const ga = a.z - S.ground(a.x), gb = b.z - S.ground(b.x); if (ga < 0 || gb > 0) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
+    World: { worldObjectState: (id) => (S.seen === "missing" ? null : S.seen === "failed" ? { actorLive: false, spawnFailed: true } : { actorLive: made.some((x) => x.id === id), material: S.mat === undefined ? "/Game/A/MI_Hat.MI_Hat" : S.mat, slotMaterials: [] }), lineTrace(a, b) { if (S.noGround) return null; if (S.wall && (a.x - S.wall) * (b.x - S.wall) < 0) return { location: { x: S.wall, y: a.y, z: a.z } }; const ga = a.z - S.ground(a.x), gb = b.z - S.ground(b.x); if (ga < 0 || gb > 0) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
   vm.runInNewContext(read("server/main.js"), s); vm.runInNewContext(read("client/main.js"), c);
   return { S, p, objs, made, errors, clips, wig, jobs, live: () => Object.values(objs), last: () => p.chat[p.chat.length - 1], cmd: (t) => sv.chatCommand.forEach((f) => f(p, `/${t}`, t.split(" ")[0], t.split(" ").slice(1))), fire: (n, ...a) => (sv[n] || []).forEach((f) => f(...a)), wait(ms) { const end = clock.t + ms; for (;;) { const j = jobs.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!j) break; clock.t = j.at; if (j.every) j.at += j.every; else off(j); j.fn(); } clock.t = end; } };
 }
@@ -20,7 +20,7 @@ const T = [], test = (n, f) => T.push([n, f]);
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ""} ${a} vs ${b}`);
 const anim = (o) => o.animation.split(".").pop();
 
-test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 7); });
+test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 9); });
 test("ยืน: เท้าติดพื้น หันหาเรา ท่ายืน", () => { const w = world(); w.cmd("gnome stand"); const [o] = w.live(); assert.strictEqual(anim(o), "A_Gnome_Idle"); near(o.x, 1200, 1); near(o.z, 60, 1); near(((o.yaw + 90) % 360 + 360) % 360, 180, 1); assert.deepStrictEqual(w.errors, []); });
 test("เดินแบบ A: วนสี่เหลี่ยม หัวหันตามทางเดิน ช่วงถัดไปต่อจากช่วงก่อน มีตัวเดียว", () => {
   const w = world(); w.cmd("gnome walk"); w.wait(60000);
@@ -57,5 +57,13 @@ test("ไฟล์โมเดลมีครบทุกชื่อที่�
   assert.ok(src.includes(`VERSION = "${v}"`) && read("CHANGELOG.md").includes(`v${v}`));
 });
 test("ยืนแล้วบอกว่าโมเดลขึ้นในเครื่องไหม ครั้งเดียว", () => { for (const [seen, re] of [["", /Model: OK/], ["failed", /FAILED/], ["missing", /never reached/]]) { const w = world(); w.S.seen = seen; w.cmd("gnome stand"); w.wait(8000); assert.strictEqual(w.p.chat.filter((x) => /Model:/.test(x)).length, 1); assert.match(w.last(), re); } });
+test("โมเดลเปล่า: ไม่เรียกท่า และบอกผล", () => { const w = world(); w.cmd("gnome mesh"); w.wait(8000); assert.strictEqual(w.live()[0].animation, undefined); assert.match(w.last(), /Model: OK/); assert.deepStrictEqual(w.errors, []); });
+test("สี: ยืมวัสดุจากหมวก ลบหมวก ใส่รูปสีของโนม · เลือกวัสดุเองได้ · ไม่มีวัสดุ/ชื่อผิดบอกเหตุผล", () => {
+  const w = world(); w.cmd("gnome skin"); assert.match(w.live()[0].model, /SortingHat/); w.wait(8000);
+  let [o] = w.live(); assert.strictEqual(w.live().length, 1); assert.match(o.model, /SK_Gnome/); assert.strictEqual(o.material, "/Game/A/MI_Hat.MI_Hat"); assert.match(o.params.Diffuse, /T_Gnome_D/); assert.match(o.params.Normal, /T_Gnome_N/); assert.match(w.last(), /Model: OK/); assert.deepStrictEqual(w.errors, []);
+  w.cmd("gnome skin /Game/B/MI_X.MI_X"); w.wait(8000); [o] = w.live(); assert.strictEqual(o.material, "/Game/B/MI_X.MI_X"); assert.strictEqual(w.live().length, 1); assert.match(w.last(), /Model: OK/);
+  w.cmd("gnome skin xx"); assert.match(w.last(), /not a material/); assert.strictEqual(w.live().length, 0);
+  w.S.mat = null; w.cmd("gnome skin"); w.wait(8000); assert.match(w.last(), /No material/); assert.strictEqual(w.live().length, 0);
+});
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);
