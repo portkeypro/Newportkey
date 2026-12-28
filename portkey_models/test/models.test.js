@@ -10,10 +10,10 @@ test("ทุก resource ที่มี paks: ชื่อโฟลเดอร
   assert.ok(withPaks.includes("portkey_models"));
   for (const d of withPaks) { assert.match(d, /^[a-z0-9_-]+$/); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(repo, d, "package.json"), "utf8")).name, d); }
 });
-test("โมเดลแต่ละชุดมีครบ .pak .ucas .utoc ไม่มีวัสดุที่ทำเอง และไม่เกิน 100 MB", () => {
+test("โมเดลแต่ละชุดมีครบ .pak .ucas .utoc ไม่มีวัสดุแม่ที่ทำเอง และไม่เกิน 100 MB", () => {
   const files = fs.readdirSync(path.join(root, "paks")), sets = new Set(files.map((f) => f.replace(/\.\w+$/, "")));
   for (const s of sets) for (const e of ["pak", "ucas", "utoc"]) assert.ok(files.includes(`${s}.${e}`), `${s}.${e}`);
-  for (const s of sets) assert.doesNotMatch(fs.readFileSync(path.join(root, "paks", `${s}.utoc`), "latin1"), /\bMI?_\w+\.uasset/, `${s} มีวัสดุที่ทำเอง`);
+  for (const s of sets) assert.doesNotMatch(fs.readFileSync(path.join(root, "paks", `${s}.utoc`), "latin1"), /\bM_\w+\.uasset/, `${s} มีวัสดุที่ทำเอง`);
   for (const f of files) { const z = fs.statSync(path.join(root, "paks", f)).size; assert.ok(z > 100 && z < 100e6, f); }
 });
 test("โนม: ข้อมูลในไฟล์ตรงกับสารบัญ และมีค่าที่ Hogwarts Legacy ต้องอ่านเพิ่มในโมเดล", () => {
@@ -44,6 +44,12 @@ test("โนม: ท่าทางใช้ไฟล์ตั้งค่าก
   for (const n of ["GnomeBoneCompression", "GnomeCurveCompression"]) assert.ok(t.includes(`${n}.uasset`), n);
   assert.strictEqual(u.split("/Game/Portkey/Gnome/GnomeCurveCompression.GnomeCurveCompression:CurveCompressionCodec").length - 1, 4);
   assert.ok(!u.includes("DefaultAnimCurveCompressionSettings:CurveCompressionCodec"));
+});
+test("โนม: วัสดุ MI_Gnome อยู่ในชุด ใช้รูปสีของโนม และไม่มี shader ของตัวเอง", () => {
+  const u = fs.readFileSync(path.join(root, "paks/portkeygnome.ucas")), t = fs.readFileSync(path.join(root, "paks/portkeygnome.utoc")).toString("latin1");
+  assert.ok(t.includes("MI_Gnome.uasset")); const at = u.indexOf("/Game/Portkey/Gnome/MI_Gnome"), b = u.subarray(at, at + 1000).toString("latin1");
+  for (const s of ["Diffuse Map", "Normal Map", "Parent", "TextureParameterValues"]) assert.ok(b.includes(s), s);
+  assert.ok(!b.includes("bHasStaticPermutationResource"));
 });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
