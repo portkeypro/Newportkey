@@ -1,0 +1,7 @@
+# portkey_models — ไฟล์โมเดลของเซิร์ฟ
+
+วางไฟล์โมเดลใน `paks` (.pak .ucas .utoc ชื่อเดียวกัน ครบ 3 ไฟล์) ผู้เล่นได้รับเองตอนเข้าเซิร์ฟ
+- ชื่อ resource ต้องเป็นตัวพิมพ์เล็กทั้งหมด (a-z 0-9 _ -) ไม่งั้นเซิร์ฟข้ามโมเดล
+- ไฟล์ละไม่เกิน 100 MB (GitHub)
+
+มีอยู่: `portkeygnome` โนม `/Game/Portkey/Gnome/` (ใช้ใน Portkey_Gnome) · เทส: `node portkey_models/test/models.test.js`
