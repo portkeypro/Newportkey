@@ -11,11 +11,11 @@ const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
 const ANIM = { stand: asset("A_Gnome_Idle"), walk: asset("A_Gnome_Walk"), run: asset("A_Gnome_Run"), struggle: asset("A_Gnome_Struggle") };
-const PROP_KEY = "pkgn_hold", SOCKET = "SKT_RightHandSocket";
+const PROP_KEY = "pkgn_hold", SOCKET = { r: "SKT_RightHandSocket", l: "SKT_LeftHandSocket" };
 const HOLD = { x: 0, y: 0, z: -50, pitch: 0, yaw: 0, roll: 0 };
 const SPEED = { walk: 45, glide: 45, run: 250 };   // ซม. ต่อวินาที
 const GRAVITY = 980, RELEASE_MS = 450, FLY_MS = 50, GLIDE_MS = 100, SHOW_MS = 10000;
-const TALL = 72, SIZE = 0.5;   // โมเดลเต็มสูง 72 ซม. ย่อครึ่งหนึ่ง = ราว 36 ซม.
+const TALL = 72, SIZE = 0.5, HAND = 0.3;   // โมเดลเต็มสูง 72 ซม. บนพื้นราว 36 ซม. ในมือราว 22 ซม.
 // สีของโนม: ไฟล์โมเดลไม่มีวัสดุ (วัสดุที่ทำเองทำให้เกมเด้ง) ใช้วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูปเป็นรูปของเรา
 const MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";
 const SKIN = { "Diffuse Map": asset("T_Gnome_D"), "Normal Map": asset("T_Gnome_N") };
@@ -46,7 +46,7 @@ function posOf(p) {
 }
 
 // ---------------- ตัวโนมในโลก ----------------
-let seq = 0, lastErr = "", size = SIZE;
+let seq = 0, lastErr = "", size = SIZE, hand = 0;   // hand 0 = ยังไม่ได้สั่ง /gnome size hand
 /** หัวโมเดลหันไปทางแกน Y จึงต้องลบ 90 (เหมือนสัตว์ในเกม) */
 function put(at, area, heading, extra) {
   const key = `${RES}-${++seq}`, q = { x: at.x, y: at.y, z: at.z, yaw: heading - 90, scale: size, collision: false, streamRange: 15000, material: MAT, ...extra };
@@ -73,9 +73,21 @@ function stop(p) {
 const later = (d, ms, fn) => { d.timers.push(setTimeout(() => { if (demos.get(d.p.id) !== d) return; try { fn(); } catch (e) { console.error(`[${RES}] ${d.mode} failed: ${e && e.message}`); stop(d.p); } }, ms)); };
 const add = (d, g) => { if (g) d.objs.push(g); return g; };
 const swap = (d, g) => { const old = d.objs.splice(0); if (g) d.objs.push(g); for (const o of old) drop(o); };
-function hold(d, off) {
-  try { d.p.equipProp(MESH, { key: PROP_KEY, socket: SOCKET, offset: { ...off, scale: size } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
-  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale: size } }); return true;
+/** ค่าการถือที่แอดมินลากแกนแล้วบันทึกไว้ในคลังของในมือของ Portkey_Bag (ไม่มี = null) */
+function bagHold() {
+  try {
+    const b = Exports.get("Portkey_Bag", "api"); if (!b || !(b.library().props || []).some((x) => x.path === MESH)) return null;
+    const h = b.holdOf(MESH), n = (v) => Number(v) || 0;
+    return { hand: h.hand === "l" ? "l" : "r", scale: Number(h.scale) || 1, off: { x: n(h.ox), y: n(h.oy), z: n(h.oz), pitch: n(h.rp), yaw: n(h.ry), roll: n(h.rr) } };
+  } catch { return null; }
+}
+/** nums = เลขที่พิมพ์ต่อท้าย /gnome hold (x y z pitch yaw roll) ทับทีละช่อง */
+function hold(d, nums = []) {
+  const saved = bagHold(), scale = hand || (saved && saved.scale) || HAND, socket = SOCKET[saved ? saved.hand : "r"], off = saved ? { ...saved.off } : { ...HOLD, z: HOLD.z * scale };
+  Object.keys(HOLD).forEach((k, i) => { const v = Number(nums[i]); if (nums[i] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
+  d.off = off; d.saved = !!saved;
+  try { d.p.equipProp(MESH, { key: PROP_KEY, socket, offset: { ...off, scale } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
+  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale } }); return true;
 }
 function letGo(d) { if (!d.held) return; d.held = false; try { d.p.clearProp(PROP_KEY); } catch { /* ไม่เป็นไร */ } send(d.p, "pkgn:wiggle", { on: false }); }
 
@@ -126,7 +138,7 @@ function fly(d, f) {
   d.timers.push(timer);
 }
 
-const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand", "/gnome throw - throw it where you look", "/gnome size 0.5 - change the size", "/gnome off - remove"];
+const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome off - remove"];
 function start(p, args) {
   const mode = String(args[0] || "").toLowerCase();
   if (!can(p)) return say(p, host() ? "Admins only (rank needs the Gnome permission)." : "sixski-admin is not running.");
@@ -134,10 +146,11 @@ function start(p, args) {
   stop(p);
   if (mode === "off") return say(p, "Removed.");
   if (mode === "size") {
-    const v = Number(args[1]);
-    if (args[1] !== undefined && Number.isFinite(v)) size = Math.min(1.5, Math.max(0.2, v));
-    say(p, `Size ${size} (about ${Math.round(TALL * size)} cm tall).`);
-    return args[1] === undefined ? undefined : start(p, ["stand"]);
+    const inHand = String(args[1] || "").toLowerCase() === "hand", raw = args[inHand ? 2 : 1], v = Number(raw), set = raw !== undefined && Number.isFinite(v), lim = Math.min(1.5, Math.max(0.2, v));
+    if (set) { if (inHand) hand = lim; else size = lim; }
+    const inUse = hand || (bagHold() || {}).scale || HAND;
+    say(p, `Ground ${size} (about ${Math.round(TALL * size)} cm), hand ${inUse} (about ${Math.round(TALL * inUse)} cm).`);
+    return set ? start(p, [inHand ? "hold" : "stand"]) : undefined;
   }
   const from = posOf(p); if (!from) return say(p, "Cannot read your position yet.");
   const n = Number(args[1]), d = { p, id: ++seq, mode, speed: (SPEED[mode] || 0) * size, area: from.areaId, from, objs: [], timers: [], asked: "", held: false };
@@ -146,11 +159,10 @@ function start(p, args) {
   demos.set(p.id, d);
   if (mode === "hold") {
     // ปรับตำแหน่งในมือ: /gnome hold x y z pitch yaw roll
-    const off = { ...HOLD, z: HOLD.z * size }; Object.keys(HOLD).forEach((k, i) => { const v = Number(args[i + 1]); if (args[i + 1] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
-    if (!hold(d, off)) return stop(p);
-    return say(p, `Holding. Position ${Object.values(off).join(" ")}  (change: /gnome hold x y z pitch yaw roll)`);
+    if (!hold(d, args.slice(1))) return stop(p);
+    return say(p, `Holding${d.saved ? " (saved in the bag menu)" : ""}. Position ${Object.values(d.off).join(" ")}  (change: /gnome hold x y z pitch yaw roll)`);
   }
-  if (mode === "throw" && !hold(d, { ...HOLD, z: HOLD.z * size })) return stop(p);
+  if (mode === "throw" && !hold(d)) return stop(p);
   d.asked = mode;
   send(p, "pkgn:ask", { id: d.id, mode });
   later(d, 4000, () => { if (d.asked) { say(p, "Your game did not answer. Leave the game, join again and retry."); stop(p); } });
