@@ -101,13 +101,13 @@ body.sid-dock .app .side{display:none!important}`;
   function cardsTab() {
     const s = q2.trim().toLowerCase();
     const list = X.list.filter((c) => !s || `${c.name} ${c.sub || ""}`.toLowerCase().includes(s) || String(c.studentId || "").includes(s)).slice(0, 200);
-    const r = list.map((c) => `<tr><td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
+    const r = list.map((c) => `<tr><td>${esc(c.name)}${SX.sub ? SX.sub(c.sub) : ""}</td><td class="sid-no">${esc(c.studentId || "-")}</td><td class="sid-pf">${esc(c.dob || "Unknown")}<br><span class="sid-mu">${esc(c.nationality || "Unknown")}</span></td><td>${tag(c.house)}</td><td>${yearLabel(c.year)}</td>
       <td>${c.given ? "✅" : `<span class="sid-mu">ยังไม่ได้</span>`}</td><td>${c.photo ? "🖼️" : `<span class="sid-mu">-</span>`}</td>
       <td class="sid-acts">${c.online ? `<button class="btn sm" data-sid="give" data-key="${esc(c.key)}" data-name="${esc(c.name)}">🪪 แจกบัตร</button>` : ""}
         ${c.photo ? `<button class="btn sm d" data-sid="clear" data-key="${esc(c.key)}" data-name="${esc(c.name)}">ลบรูป</button>` : ""}</td></tr>`).join("");
     return `<div class="sid-card"><div class="sid-h">🪪 บัตรทั้งหมด ${X.list.length} ใบ</div>
       <input id="sid-q2" class="in" placeholder="🔍 ค้นหาชื่อหรือ Student ID" value="${esc(q2)}" autocomplete="off">
-      <table class="sid-t"><tr><th>ชื่อ</th><th>Student ID</th><th>บ้าน</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="7" class="sid-mu">ไม่มี</td></tr>`}</table>
+      <table class="sid-t"><tr><th>ชื่อ</th><th>Student ID</th><th>วันเกิด / เชื้อชาติ</th><th>บ้าน</th><th>ชั้นปี</th><th>ได้บัตร</th><th>รูป</th><th></th></tr>${r || `<tr><td colspan="8" class="sid-mu">ไม่มี</td></tr>`}</table>
       <div class="sid-mu">แจกบัตรได้เฉพาะคนที่ออนไลน์ · แสดงสูงสุด 200 รายการ พิมพ์ค้นหาเพื่อหาคนอื่น</div></div>`;
   }
 
@@ -156,7 +156,7 @@ body.sid-dock .app .side{display:none!important}`;
       <input id="sid-range" class="in" type="number" min="0.5" max="10" step="0.5" value="${s.range / 100}" style="width:120px">
       <div class="sid-lb"><label><input type="checkbox" id="sid-auto" ${s.autoGive ? "checked" : ""}> แจกบัตรเข้ากระเป๋าอัตโนมัติตอนถูกคัดสรรบ้าน</label></div>
       <div class="sid-acts" style="margin-top:10px"><button class="btn p" data-sid="save">💾 บันทึก</button><button class="btn" data-sid="giveAll">🪪 แจกบัตรให้คนที่ยังไม่มี</button></div>
-      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / สัญชาติ / ตำแหน่ง บนบัตรเป็น Unknown ไว้ก่อน · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>${bagImgs()}`;
+      <div class="sid-mu" style="margin-top:8px">บัตรให้คนอื่นและทิ้งไม่ได้ · วันเกิด / เชื้อชาติ มาจากหน้าสร้างตัวละคร (แก้ที่นั่น) · ตำแหน่ง เป็น Unknown ไว้ก่อน · ผู้เล่นพิมพ์ /checkid ในแชทเพื่อตรวจบัตรของตัวเอง</div></div>${bagImgs()}`;
   }
 
   function render() {

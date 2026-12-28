@@ -55,7 +55,10 @@ const bagApi = {
 const houses = new Map(); let sortedFn = null;
 const dormApi = { houseOf: (p) => houses.get(active.get(p.id)) || "", onSorted: (n, fn) => { sortedFn = fn; }, offSorted: () => { sortedFn = null; } };
 const exported = {};
-global.Exports = { register: (n, v) => { exported[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null };
+// Portkey_creator 1.6.0+ (วันเกิด / เชื้อชาติ ผูกกับเลขตัวละคร)
+const profiles = new Map();
+const creatorApi = { version: "1.9.0", profileOf: (x) => (profiles.has(Number(x)) ? { ...profiles.get(Number(x)) } : null) };
+global.Exports = { register: (n, v) => { exported[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, Portkey_creator: creatorApi })[res] || null };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -273,6 +276,41 @@ test("v1.6.0 STUDENT ID: ทุกบัตรมีเลข 6 หลัก ไ
   chat.length = 0;
   fire("chatCommand", me, "/checkid", "checkid");
   assert.ok(chat.some(([, t]) => t.includes(`STUDENT ID ${before}`)));
+});
+test("v1.9.0 วันเกิด / เชื้อชาติ จากหน้าสร้างตัวละคร", () => {
+  const me = players.find((p) => p.id === 7);
+  me.sent = [];
+  menus.get("studenid").run(me, S.ITEM_ID, "use");
+  let show = me.sent.find(([ev]) => ev === "pksid:show")[1];
+  assert.strictEqual(show.card.dob, "Unknown");
+  assert.strictEqual(show.card.nationality, "Unknown");
+  chat.length = 0;
+  fire("chatCommand", me, "/checkid", "checkid");
+  assert.ok(chat.some(([, t]) => /วันเกิด Unknown · เชื้อชาติ Unknown · ยังไม่ได้ใส่/.test(t)));
+  // บันทึกที่หน้าแต่งตัว: บัตรที่โชว์อยู่เปลี่ยนทันที
+  profiles.set(101, { birthDay: 12, birthMonth: 3, nationality: "British" });
+  me.sent = [];
+  fire("pkcreator:profile", { characterId: 101 });
+  show = me.sent.find(([ev]) => ev === "pksid:show")[1];
+  assert.strictEqual(show.card.dob, "12 March");
+  assert.strictEqual(show.card.nationality, "British");
+  chat.length = 0;
+  fire("chatCommand", me, "/checkid", "checkid");
+  assert.ok(chat.some(([, t]) => t.includes("วันเกิด 12 March · เชื้อชาติ British · จากหน้าสร้างตัวละคร ✅")));
+  const boss = players.find((p) => p.id === 11);
+  const row = pages.get("studenid").state(boss).list.find((c) => c.key === "c101");
+  assert.deepStrictEqual([row.dob, row.nationality], ["12 March", "British"]);
+  // คนอื่นไม่ได้ข้อมูลของคนนี้ · ข้อมูลผิดรูปแบบ = Unknown · ตัดอักขระแปลก
+  assert.strictEqual(S.profileOfKey("c202").dob, "Unknown");
+  profiles.set(202, { birthDay: 40, birthMonth: 13, nationality: "<b>Irish</b>" });
+  assert.deepStrictEqual(S.profileOfKey("c202"), { dob: "Unknown", nationality: "bIrish/b", found: true });
+  assert.strictEqual(S.profileOfKey("acc-x").found, false);
+  // ไม่โชว์บัตรอยู่ = ไม่ส่งบัตรขึ้นจอเอง
+  client.get("pksid:close")(me);
+  me.sent = [];
+  fire("pkcreator:profile", { characterId: 101 });
+  assert.ok(!me.sent.some(([ev]) => ev === "pksid:show"));
+  fire("pkcreator:profile", "garbage");
 });
 test("บันทึกไฟล์ cards.json ได้", () => {
   S.flushAll();
