@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.8.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.9.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -287,20 +287,67 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   assert.ok(chat.some((c) => c[0] === 1 && c[1].includes("[แอดมิน]") && c[1].includes("ห้องโถงใหญ่")));
 });
 
-test("v1.7.0 /makeuptest: ส่งให้ผู้เล่นลอง แล้วพิมพ์ผลในแชต", () => {
+test("v1.9.0 /hairinfo: ถามผู้เล่น แล้วพิมพ์ชื่อทรงผม / เลือกสีเองได้ไหมในแชต", () => {
   const p = mkPlayer(14);
   chat.length = 0;
-  handlers.get("chatCommand")(p, "/makeuptest", "makeuptest");
-  assert.ok(last(p, "pkcreator:mktest"));
-  client.get("pkcreator:mktest")(p, JSON.stringify({ open: true, hex: { hairColour: true, browColour: true, facialHairColor: false }, res: { blush: "no", lip: "ok:makeupLip", shadow: "schema", liner: "no" }, marking3: true }));
+  handlers.get("chatCommand")(p, "/hairinfo", "hairinfo");
+  assert.ok(last(p, "pkcreator:hairinfo"));
+  client.get("pkcreator:hairinfo")(p, JSON.stringify({ open: true, hex: { hairColour: true, browColour: true, facialHairColor: false }, items: [{ key: "hairStyle", id: "HS_Mod_Bob", n: 51, count: 95, emptyFirst: false }, { key: "facialHair", id: "", n: 0, count: 21, emptyFirst: true }] }));
   const mine = chat.filter((c) => c[0] === 14).map((c) => c[1]);
   assert.ok(mine[0].includes("สีผม ✅") && mine[0].includes("สีหนวด ❌"));
-  assert.ok(mine[1].includes("บลัช ❌") && mine[1].includes("ลิปสติก ✅ (makeupLip)") && mine[1].includes("อายแชโดว์ ✅ (เกมมีหมวดนี้)"));
-  assert.ok(mine[2].includes("✅"));
-  assert.ok(mine[3].includes("ซ่อน"));
+  assert.ok(mine[1].includes("ทรงผม: แบบที่ 52 / 95") && mine[1].includes("HS_Mod_Bob"));
+  assert.ok(mine[2].includes("หนวดเครา: ไม่มี"));
   chat.length = 0;
-  client.get("pkcreator:mktest")(p, JSON.stringify({ open: false, hex: {} }));
+  client.get("pkcreator:hairinfo")(p, JSON.stringify({ open: false, hex: {} }));
   assert.ok(chat.some((c) => c[1].includes("เปิดหน้าแต่งตัวก่อน")));
+  handlers.get("chatCommand")(p, "/makeuptest", "makeuptest");
+  assert.ok(!last(p, "pkcreator:mktest"), "/makeuptest เอาออกแล้ว");
+});
+
+test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยายตัว · บันทึก = จำตามตัวละคร · ข้าม / ปิด = คืนเดิม · เกิดใหม่ใส่ให้ · เกมไม่รับ = บอก", async () => {
+  const p = mkPlayer(15);
+  const scales = [];
+  p.setScale = (v, mode) => { scales.push([v, mode]); };
+  loaded(p, 1501, Date.now() - 1e9);
+  S.openFor(p, null);
+  assert.strictEqual(last(p, "pkcreator:open")[1].height, 100);
+  assert.strictEqual(last(p, "pkcreator:open")[1].heightOk, true);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 107 }));
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 150 }));
+  assert.deepStrictEqual(scales, [[1.07, "full"]], "นอกช่วงไม่ทำ");
+  client.get("pkcreator:skip")(p, "{}");
+  assert.deepStrictEqual(scales.pop(), [1, "full"], "ข้าม = คืนส่วนสูงเดิม");
+  assert.strictEqual(S.heightOf("1501"), 100);
+  // บันทึก
+  S.openFor(p, null);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 95 }));
+  client.get("pkcreator:save")(p, "{}");
+  handlers.get("playerAppearanceChanged")(p, { presets: {} }, 5);
+  await wait(20);
+  assert.strictEqual(S.heightOf("1501"), 95, "จำส่วนสูงตามตัวละคร");
+  // เปิดใหม่ = เริ่มที่ 95 · ปิดกลางคัน = คืน 95
+  S.openFor(p, null);
+  assert.strictEqual(last(p, "pkcreator:open")[1].height, 95);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 110 }));
+  client.get("pkcreator:cancel")(p, "{}");
+  assert.deepStrictEqual(scales.pop(), [0.95, "full"]);
+  // เกิดใหม่ (เข้าเกม / เปลี่ยนตัวละคร) = ใส่ส่วนสูงที่จำไว้
+  scales.length = 0;
+  handlers.get("hmp:spawn:complete")({ player: p });
+  assert.deepStrictEqual(scales, [[0.95, "full"]]);
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 15 && c[1].includes("ส่วนสูง: 95%")));
+  // เกมไม่มี setScale = ไม่ให้เลื่อน + ขึ้น error
+  const q = mkPlayer(16);
+  loaded(q, 1601, Date.now() - 1e9);
+  S.openFor(q, null);
+  assert.strictEqual(last(q, "pkcreator:open")[1].heightOk, false);
+  errors.length = 0;
+  client.get("pkcreator:height")(q, JSON.stringify({ pct: 105 }));
+  assert.ok(errors.some((e) => e.includes("setScale missing")));
+  assert.match(last(q, "pkcreator:toast")[1].msg, /ส่วนสูง/);
+  S.finish(q, false);
 });
 
 test("คำสั่งแชต /creatorcam + หน้าแต่งตัวพัง = แจ้งในแชต", () => {
