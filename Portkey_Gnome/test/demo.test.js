@@ -82,7 +82,7 @@ test("เลิกตอนกำลังชู: ท่าหยุด ไม�
 test("ในมือ: ใช้ค่าที่ลากแกนบันทึกไว้ในกระเป๋า · ไม่ได้เพิ่มในคลัง / ไม่มีกระเป๋า = ค่าเดิม · พิมพ์เลขทับได้", () => {
   const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", O = () => w.p.props.pkgn_hold; w.cmd("gnome hold"); assert.strictEqual(O().offset.z, -15); assert.strictEqual(O().offset.scale, 0.3);
   const lib = { props: [] }; w.S.bag = { library: () => lib, holdOf: () => ({ hand: "l", scale: 0.35, ox: 1, oy: 2, oz: 3, rp: 40, ry: 50, rr: 60 }) }; w.cmd("gnome hold"); assert.strictEqual(O().offset.z, -15);
-  lib.props.push({ path: M }); for (const c of ["gnome hold", "gnome throw"]) { w.wig.length = 0; w.cmd(c); w.wait(100); assert.deepStrictEqual(JSON.parse(JSON.stringify(O().offset)), { x: 1, y: 2, z: 3, pitch: 40, yaw: 50, roll: 60, scale: 0.35 }); assert.match(O().socket, /Left/); assert.strictEqual(w.wig[0].x, 1); }
+  lib.props.push({ path: M }); for (const c of ["gnome hold", "gnome throw"]) { w.wig.length = 0; w.cmd(c); w.wait(100); assert.deepStrictEqual(JSON.parse(JSON.stringify(O().offset)), { x: 1, y: 2, z: 3, pitch: 40, yaw: 50, roll: 60, scale: 0.35 }); assert.match(O().socket, /Left/); assert.ok(Math.abs(Math.hypot(w.wig[0].x, w.wig[0].y, w.wig[0].z) - Math.hypot(1, 2, 3)) < 1e-6); }
   w.cmd("gnome hold 9"); assert.strictEqual(O().offset.x, 9); assert.strictEqual(O().offset.y, 2); assert.match(w.last(), /saved in the bag/); w.cmd("gnome size hand 0.2"); assert.strictEqual(O().offset.scale, 0.2); assert.deepStrictEqual(w.errors, []);
 });
 test("สีในมือ: ใส่วัสดุของโนมตอนถือและตอนเหวี่ยง · ปิดเปิดได้", () => {
@@ -93,10 +93,25 @@ test("ถือตามท่าที่บันทึก: แขนเล่
   const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", e = { path: M }, h = { hand: "r", scale: 0.5, rp: 10 }; let pose = "/Game/A/Arm.Arm";
   w.S.bag = { library: () => ({ props: [e] }), holdOf: () => ({ ...h }), poseOf: () => pose };
   w.cmd("gnome size hand 0.3"); w.cmd("gnome hold"); w.wait(500); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.3); assert.strictEqual(w.clips.at(-1), pose); assert.strictEqual(w.p.clip.upperBody, true); assert.strictEqual(w.p.clip.hold, true);
-  assert.ok(w.wig.every((q) => Math.abs(q.pitch - 10) <= 3.6)); h.scale = 0.45; w.cmd("gnome hold"); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.45);
+  h.scale = 0.45; w.cmd("gnome hold"); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.45);
   const n = w.p.stops || 0; w.cmd("gnome off"); assert.strictEqual(w.p.stops, n + 1); pose = ""; w.cmd("gnome hold"); assert.match(w.clips.at(-1), /Mallowsweet_Offer/); w.cmd("gnome off");
   e.pose = "none"; const c = w.clips.length; w.cmd("gnome hold"); assert.strictEqual(w.clips.length, c); w.cmd("gnome off"); delete e.pose;
   w.S.ground = () => 50; w.cmd("gnome hold"); w.clips.length = 0; const s = w.p.stops; w.cmd("gnome throw"); assert.match(w.clips.at(-1), /Throw_Hold/); w.wait(1300); assert.match(w.clips.at(-1), /Throw_Fwd/); assert.strictEqual(w.p.stops - s, 1); w.wait(9000); assert.strictEqual(w.p.stops - s, 2); assert.deepStrictEqual(w.errors, []);
+});
+test("ดิ้นในมือ: แรงพอ บิดกับส่ายข้าง ไม่โยกหน้าหลัง ทุกแบบการหมุน และจุดที่มือจับอยู่กับที่", () => {
+  const D = Math.PI / 180, mul = (a, b) => a.map((r) => b[0].map((_, j) => r.reduce((s, v, k) => s + v * b[k][j], 0))), tr = (m) => m[0].map((_, j) => m.map((r) => r[j]));
+  const Rx = (a) => [[1, 0, 0], [0, Math.cos(a), -Math.sin(a)], [0, Math.sin(a), Math.cos(a)]], Ry = (a) => [[Math.cos(a), 0, Math.sin(a)], [0, 1, 0], [-Math.sin(a), 0, Math.cos(a)]], Rz = (a) => [[Math.cos(a), -Math.sin(a), 0], [Math.sin(a), Math.cos(a), 0], [0, 0, 1]];
+  const ue = (p, y, r) => mul(mul(Rz(y * D), Ry(-p * D)), Rx(-r * D)), E = { s: (o) => ue(o.pitch, o.yaw, o.roll), a: (o) => ue(-o.pitch, -o.yaw, -o.roll), p: (o) => ue(-o.pitch, o.yaw, -o.roll), y: (o) => ue(o.pitch, -o.yaw, o.roll), b: (o) => tr(ue(o.pitch, o.yaw, o.roll)) };
+  for (const rot of ["s", "a", "p", "y", "b", ""]) {
+    const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", h = { hand: "r", scale: 0.5, rp: 35, ry: -110, rr: 70, ox: 4, oy: -6, oz: 9 };
+    w.S.bag = { library: () => ({ props: [{ path: M }] }), holdOf: () => h, poseOf: () => "", holdRot: () => rot }; w.cmd("gnome hold"); w.wait(12000); assert.ok(w.wig.length > 280);
+    const e = E[rot || "s"], R0 = e({ pitch: 35, yaw: -110, roll: 70 }), grip = (R, q) => tr(R).map((r) => r[0] * q.x + r[1] * q.y + r[2] * q.z), g0 = grip(R0, { x: 4, y: -6, z: 9 }); let side = 0, turn = 0, nod = 0;
+    for (const q of w.wig) {
+      const R = e(q), L = mul(tr(R0), R), up = L.map((r) => r[2]), g = grip(R, q);   // L = หมุนไปจากท่าที่บันทึกเท่าไร ในแกนของโนม
+      assert.ok(g.every((v, i) => Math.abs(v - g0[i]) < 1e-6), "จุดที่มือจับ"); side = Math.max(side, Math.abs(Math.asin(up[0])) / D); nod = Math.max(nod, Math.abs(Math.asin(up[1])) / D); turn = Math.max(turn, Math.abs(Math.atan2(L[1][0], L[1][1])) / D);
+    }
+    assert.ok(side > 20 && side < 33 && turn > 18 && turn < 34 && nod < 0.01, JSON.stringify([rot, side, turn, nod]));
+  }
 });
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.8 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.9 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -74,6 +74,34 @@
   });
 
   // เกมไม่เล่นท่ากับของในมือ เลยขยับมุมให้ดูดิ้น (คนอื่นเห็นด้วย)
+  // ---- ท่าดิ้นในมือ: บิดรอบตัว + ส่ายซ้ายขวา คิดตามแกนของโนมเอง (x ข้าง · y หน้า · z หัว) หมุนรอบจุดที่มือจับ ----
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  /** หมุน v รอบแกน a (ยาว 1) ไป t เรเดียน */
+  const about = (a, t, v) => { const c = Math.cos(t), k = dot(a, v) * (1 - c), x = cross(a, v); return v.map((n, i) => n * c + x[i] * Math.sin(t) + a[i] * k); };
+  /** ค่าก้ม/หัน/ตะแคง → 3 แกน และกลับ (สูตรเดียวกับแกนลากของ Portkey_Bag) */
+  function axesOf({ pitch, yaw, roll }) {
+    const p = pitch * RAD, y = yaw * RAD, r = roll * RAD, cp = Math.cos(p), sp = Math.sin(p), cy = Math.cos(y), sy = Math.sin(y), cr = Math.cos(r), sr = Math.sin(r);
+    return [[cp * cy, cp * sy, sp], [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp], [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]];
+  }
+  function anglesOf([x, y, z]) {
+    const yaw = Math.atan2(x[1], x[0]), side = [-Math.sin(yaw), Math.cos(yaw), 0];
+    return { pitch: Math.atan2(x[2], Math.hypot(x[0], x[1])) / RAD, yaw: yaw / RAD, roll: Math.atan2(dot(z, side), dot(y, side)) / RAD };
+  }
+  const signed = (p, y, r) => { const f = (h) => ({ pitch: h.pitch * p, yaw: h.yaw * y, roll: h.roll * r }); return { to: (h) => axesOf(f(h)), from: (m) => f(anglesOf(m)) }; };
+  const flip = (m) => [0, 1, 2].map((i) => m.map((a) => a[i]));
+  const ROTS = { a: signed(-1, -1, -1), s: signed(1, 1, 1), p: signed(-1, 1, -1), y: signed(1, -1, 1), b: { to: (h) => flip(axesOf(h)), from: (m) => anglesOf(flip(m)) } };
+  const TWIST = 28, SWAY = 32;   // องศาตอนดิ้นแรงสุด
+  function wriggler(o, rot) {
+    const n = (k) => Number(o[k]) || 0, m = rot.to({ pitch: n("pitch"), yaw: n("yaw"), roll: n("roll") }), at = [n("x"), n("y"), n("z")];
+    return (t) => {
+      const hard = 0.45 + 0.55 * Math.max(0, Math.sin(t * 1.7) * 0.7 + Math.sin(t * 2.9 + 1) * 0.5) / 1.2;   // ดิ้นสุดแรงเป็นพักๆ
+      const twist = (Math.sin(t * 11) * 0.75 + Math.sin(t * 17.3 + 1) * 0.25) * TWIST * hard * RAD, sway = (Math.sin(t * 7.9 + 0.6) * 0.75 + Math.sin(t * 13.7 + 2) * 0.25) * SWAY * hard * RAD;
+      const move = (v) => about(m[1], sway, about(m[2], twist, v)), p = move(at);
+      return { x: p[0], y: p[1], z: p[2], ...rot.from(m.map(move)) };
+    };
+  }
+
   let wig = null;
   /** ท่าแขนตอนถือ: เฉพาะช่วงบน เดินได้ · เล่นค้างเฟรมสุดท้ายแบบตอนปรับในคลัง */
   const poseStop = () => { if (!posed) return; posed = false; try { LocalPlayer.stopEmote(); } catch (e) { warn("stop pose", e); } };
@@ -81,12 +109,12 @@
   Events.on("pkgn:wiggle", (raw) => {
     const d = parse(raw); wigStop();
     if (!d.on) { poseStop(); if (raising) clipStop(); return; }   // เลิกกลางคันตอนกำลังชู
-    const o = d.offset || {}, t0 = Date.now(), k = d.soft ? 0.35 : 1;
+    const o = d.offset || {}, t0 = Date.now(), w = wriggler(o, ROTS[d.rot] || ROTS.s);
     if (d.clip) { try { posed = LocalPlayer.playClip(d.clip, { loop: false, hold: true, upperBody: true }) !== false; } catch (e) { warn("pose", e); } } else poseStop();
     wig = setInterval(() => {
       const t = (Date.now() - t0) / 1000;
-      try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14 * k, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10 * k, scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
-    }, 50);
+      try { LocalPlayer.setPropOffset(d.key, { ...w(t), scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
+    }, 40);
   });
   Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); poseStop(); clipStop(); clearInterval(looking); });
 })();
