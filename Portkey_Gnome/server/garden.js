@@ -221,12 +221,12 @@ module.exports = function createGarden(o) {
     }
   }
   // ---- ร้องวนระหว่างอยู่ในมือ: บอกตำแหน่งคนถือให้คนรอบ ๆ เป็นระยะ เสียงจะตามไปและดังตามระยะ ----
-  const wails = new Map();   // player.id -> { p, ev, near: คนที่กำลังได้ยิน, sound, next }
-  function wail(p, kind) { hush(p); const ev = (CRIES.find((c) => c[0] === kind) || [])[2]; if (ev) { wails.set(p.id, { p, ev, near: new Set(), sound: 0, next: 0 }); wailing(Date.now()); } }
+  const wails = new Map();   // player.id -> { p, ev, near: id -> คนที่กำลังได้ยิน (เทียบด้วย id เพราะเกมให้ตัวแทนผู้เล่นชิ้นใหม่ได้ทุกครั้งที่ถาม), sound, next }
+  function wail(p, kind) { hush(p); const ev = (CRIES.find((c) => c[0] === kind) || [])[2]; if (ev) { wails.set(p.id, { p, ev, near: new Map(), sound: 0, next: 0 }); wailing(Date.now()); } }
   function hush(p, flying) {
     const w = wails.get(p.id); if (!w) return; wails.delete(p.id);
     if (w.sound) { try { Audio.stopSound(w.sound); } catch { /* จบไปแล้ว */ } }
-    if (!flying) for (const x of w.near) send(x, "pkgn:cry", { who: p.id, off: true });
+    if (!flying) for (const x of w.near.values()) send(x, "pkgn:cry", { who: p.id, off: true });
   }
   function wailing(now) {
     for (const w of wails.values()) {
@@ -237,14 +237,14 @@ module.exports = function createGarden(o) {
         continue;
       }
       w.next = now + CRY_MS; const at = posOf(w.p); if (!at) continue;
-      const near = new Set(online().filter((x) => { const q = posOf(x); return q && q.areaId === at.areaId && Math.hypot(q.x - at.x, q.y - at.y, q.z - at.z) < CRY_RANGE; }));
-      for (const x of near) send(x, "pkgn:cry", { who: w.p.id, x: at.x, y: at.y, z: at.z, range: CRY_RANGE, loop: true });
-      for (const x of w.near) if (!near.has(x)) send(x, "pkgn:cry", { who: w.p.id, off: true });
+      const near = new Map(online().filter((x) => { const q = posOf(x); return q && q.areaId === at.areaId && Math.hypot(q.x - at.x, q.y - at.y, q.z - at.z) < CRY_RANGE; }).map((x) => [x.id, x]));
+      for (const x of near.values()) send(x, "pkgn:cry", { who: w.p.id, x: at.x, y: at.y, z: at.z, range: CRY_RANGE, loop: true });
+      for (const [id, x] of w.near) if (!near.has(id)) send(x, "pkgn:cry", { who: w.p.id, off: true });
       w.near = near;
     }
   }
   /** หลุดมือลอยออกไปแล้ว: ร้องต่อแล้วค่อย ๆ เบาลง */
-  const flown = (p, wild, f, obj) => { hush(p, true); const g = byId(wild.garden); if (g) cry(p, g.cry, false, { ...f, obj }); };
+  const flown = (p, wild, f, obj) => { hush(p, true); const g = wild ? byId(wild.garden) : { cry: "own" }; if (g) cry(p, g.cry, false, { ...f, obj }); };
   /** โนมที่ขว้างตกพื้นแล้ว */
   function land(p, wild, at, metres, area, heading) {
     const g = byId(wild.garden), n = { id: ++seq, x: at.x, y: at.y, z: at.z, heading, obj: null, scared: 0, gone: true }, m = metres.toFixed(1);
@@ -422,6 +422,6 @@ module.exports = function createGarden(o) {
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, flown, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });
