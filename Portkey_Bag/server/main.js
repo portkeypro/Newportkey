@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.16.2";
+const VERSION = "2.16.3";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -917,6 +917,28 @@ function equipSide(pl, prop, hold, hand) {
   equipOne(pl, prop, hold, hand === "l" ? "l" : "r");
 }
 const gizmos = new Map();   // player.id -> { prop } กำลังปรับด้วยแกนลาก (ชั่วคราว ไม่ผูกตัวละคร)
+/** v2.16.3 ของจิ๋ว (มองไม่เห็น) 4 ชิ้นติดมือ: จุดถือ + ห่างไปแกน x y z อย่างละ 45 ซม. เครื่องแอดมินอ่านตำแหน่งได้ทิศมือเอง */
+const KIT_MESH = "/Game/Gameplay/Nurturing/Creatures/Meshes/Toys/SM_Sanc_BeastToy_QuidditchQuaffle.SM_Sanc_BeastToy_QuidditchQuaffle";
+const kits = new Map(); let kitSeq = 0;   // player.id -> [key]
+function kitDrop(id) { for (const k of kits.get(id) || []) { try { WorldObject.destroy(k); } catch { /* หายไปแล้ว */ } } kits.delete(id); }
+function kitGive(player, hand) {
+  kitDrop(player.id);
+  const side = hand === "l" ? "l" : "r", keys = [], ids = [];
+  try {
+    const at = player.location(), base = `${RES}-axis-${++kitSeq}`; kits.set(player.id, keys);
+    const make = (n, more) => {
+      keys.push(`${base}-${n}`);
+      const o = WorldObject.create(`${base}-${n}`, KIT_MESH, { x: at.x, y: at.y, z: at.z, yaw: 0, scale: 0.01, collision: false, streamRange: 3000, ...more });
+      if (!o) throw new Error("create gave nothing");
+      if (at.areaId && at.areaId !== "Overland" && typeof o.setVirtualWorld === "function") o.setVirtualWorld(0, at.areaId);
+      ids.push(Number(o.id)); return o;
+    };
+    const root = make(0, { physics: true, massKg: 0.1 });
+    if (root.attachTo(player, side === "l" ? "SKT_LeftHandSocket" : "SKT_RightHandSocket") === false) throw new Error("attach to hand refused");
+    [{ x: 45, y: 0, z: 0 }, { x: 0, y: 45, z: 0 }, { x: 0, y: 0, z: 45 }].forEach((off, i) => { if (make(i + 1).attachTo(root, off, { pitch: 0, yaw: 0, roll: 0 }) === false) throw new Error("attach to root refused"); });
+    return { hand: side, ids };
+  } catch (e) { console.warn(`[${RES}] hand axis kit: ${e && e.message}`); kitDrop(player.id); return null; }   // ไม่ได้ก็คลิกลูกบอลแบบเดิม
+}
 const nums = (v, n, max) => (Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x) && Math.abs(x) <= max) ? v : null);
 /** ทิศมือที่เครื่องแอดมินส่งมา: เก็บเฉพาะช่องที่รู้จัก */
 function cleanAxes(a) {
@@ -1207,7 +1229,7 @@ const extActions = {
   previewStop(actor) {
     clearTimeout(previewTimers.get(actor.id)); previewTimers.delete(actor.id);
     try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
-    if (gizmos.delete(actor.id)) send(actor, "pkbag:gizmo", { on: false });
+    kitDrop(actor.id); if (gizmos.delete(actor.id)) send(actor, "pkbag:gizmo", { on: false });
     send(actor, "pkbag:previewStop", {});
     if (browsing.delete(actor.id)) send(actor, "pkbag:browse", { on: false });
     if (camOn.delete(actor.id)) send(actor, "pkbag:cam", { on: false });
@@ -1233,7 +1255,7 @@ const extActions = {
     try { equipSide(actor, p.prop, hold, hold.hand); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); }
     gizmos.set(actor.id, { prop: p.prop });
     const mids = settings.holdMids || {}, defPose = poseOf(p.prop) || DEFAULT_HOLD_POSE;
-    send(actor, "pkbag:gizmo", { on: true, name: String(p.name || (ent && ent.name) || "").slice(0, 80), inLib: !!ent, hold, pose, defPose: defPose === NO_POSE ? "" : defPose, frozen: !!p.frozen,
+    send(actor, "pkbag:gizmo", { on: true, name: String(p.name || (ent && ent.name) || "").slice(0, 80), inLib: !!ent, hold, pose, defPose: defPose === NO_POSE ? "" : defPose, kit: kitGive(actor, hold.hand), frozen: !!p.frozen,
       poses: (library.anims || []).map((a) => ({ path: a.path, name: a.name })), axes: settings.handAxes || {}, mid: ownKey(mids, p.prop) ? mids[p.prop] : null });
     admin().sendToAdminUI(actor, "bag.gizmo", { on: true });   // ซ่อนแผงไล่ดูระหว่างปรับ
     return null;
@@ -1404,6 +1426,7 @@ const gizmoOf = (player) => (can(player, "library") ? gizmos.get(player.id) : nu
 onClient("pkbag:gizmoHand", (player, d) => {   // เปลี่ยนมือ = ถือใหม่ที่อีกข้าง
   const g = gizmoOf(player); if (!g || !d) return;
   try { equipSide(player, g.prop, cleanHold(d.hold), d.hand); } catch (e) { console.warn(`[${RES}] gizmo hand: ${e && e.message}`); }
+  send(player, "pkbag:gizmoKit", kitGive(player, d.hand) || {});
 });
 onClient("pkbag:gizmoAxes", (player, d) => {   // จำทิศมือ / กลางของ จากที่แอดมินคลิก
   const g = gizmoOf(player); if (!g || !d) return;
@@ -1414,7 +1437,7 @@ onClient("pkbag:gizmoAxes", (player, d) => {   // จำทิศมือ / ก
 });
 onClient("pkbag:gizmoDone", (player, d) => {
   const g = gizmos.get(player.id); if (!g || !d) return;
-  gizmos.delete(player.id);
+  gizmos.delete(player.id); kitDrop(player.id);
   const out = { on: false, prop: g.prop, save: false };
   if (d.save === true && can(player, "library")) {
     const hold = cleanHold(d.hold), pose = poseOk(d.pose) ? d.pose : "", ent = library.props.find((x) => x.path === g.prop);
@@ -1424,14 +1447,15 @@ onClient("pkbag:gizmoDone", (player, d) => {
   } else if (d.failed) out.failed = true;
   try { admin().sendToAdminUI(player, "bag.gizmo", out); admin().refreshMenus(); } catch { /* ปิดเมนูไปแล้ว */ }
 });
+const KIT_TXT = { ok: "ได้", nokit: "ไม่ได้ (เซิร์ฟสร้างของจิ๋วไม่ได้)", missing: "ไม่ได้ (ของจิ๋วไม่มาถึงเครื่อง)", far: "ไม่ได้ (ของจิ๋วไม่ติดมือ)", odd: "ไม่ได้ (ระยะเพี้ยน)", still: "ไม่ได้ (ไม่หมุนตามมือ)", differs: "ไม่ตรงกับที่คลิก ใช้ที่คลิก" };
 // /holdcheck: เครื่องนี้ปรับของในมือได้ไหม และจำทิศมือไว้หรือยัง
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").replace(/^\//, "").toLowerCase() === "holdcheck") send(player, "pkbag:holdcheck", {});
 });
 onClient("pkbag:holdcheck", (player, d) => {
   d = d || {};
-  const hand = (k, t) => { const a = (settings.handAxes || {})[k]; return `${t}: ${d[k] ? "พบ" : "ไม่พบ"} · กระดูก ${Math.max(0, Math.round(Number(d[`b${k}`]) || 0))}/5 · ทิศ ${a ? (a.bones ? "จำแล้ว ใช้ได้ทุกท่า" : `จำแล้ว ${Object.keys(a.poses || {}).length} ท่า`) : "ยังไม่ได้หา"}`; };
-  for (const t of [`Portkey_Bag v${VERSION} · ขยับของ ${d.move ? "ได้" : "ไม่ได้"} · กล้อง ${d.cam ? "ได้" : "ไม่ได้"} · แกนลาก ${d.open ? "เปิดอยู่" : "ปิดอยู่"}`, `กล้องแกนลาก: ${d.saw === "yes" ? "ขึ้นจอแล้ว" : d.saw === "no" ? "ไม่ขึ้นจอ" : "ยังไม่เคยเปิด"} · ดึงกลับ ${Math.max(0, Math.round(Number(d.pulls) || 0))} ครั้ง${d.cal && typeof d.cal === "object" ? ` · หาทิศล่าสุดคลาด ${Math.abs(Number(d.cal.off) || 0).toFixed(1)} ซม. แบบ ${String(d.cal.rot || "?").slice(0, 2)}${d.cal.flip ? " กลับด้าน" : ""}` : ""}`, hand("r", "มือขวา"), hand("l", "มือซ้าย")]) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
+  const hand = (k, t) => { const a = (settings.handAxes || {})[k]; return `${t}: ${d[k] ? "พบ" : "ไม่พบ"} · กระดูก ${Math.max(0, Math.round(Number(d[`b${k}`]) || 0))}/5 · ทิศ ${a ? (a.bones ? "จำแล้ว 1 ท่า" : `จำแล้ว ${Object.keys(a.poses || {}).length} ท่า`) : "ยังไม่ได้หา"}`; };
+  for (const t of [`Portkey_Bag v${VERSION} · ขยับของ ${d.move ? "ได้" : "ไม่ได้"} · กล้อง ${d.cam ? "ได้" : "ไม่ได้"} · แกนลาก ${d.open ? "เปิดอยู่" : "ปิดอยู่"}`, `กล้องแกนลาก: ${d.saw === "yes" ? "ขึ้นจอแล้ว" : d.saw === "no" ? "ไม่ขึ้นจอ" : "ยังไม่เคยเปิด"} · ดึงกลับ ${Math.max(0, Math.round(Number(d.pulls) || 0))} ครั้ง${d.cal && typeof d.cal === "object" ? ` · หาทิศล่าสุดคลาด ${Math.abs(Number(d.cal.off) || 0).toFixed(1)} ซม. แบบ ${String(d.cal.rot || "?").slice(0, 2)}${d.cal.flip ? " กลับด้าน" : ""}` : ""} · เกมบอกทิศเอง: ${KIT_TXT[d.auto] || "ยังไม่ได้ลอง"}`, hand("r", "มือขวา"), hand("l", "มือซ้าย")]) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
 });
 // ---------------------------------------------------------------------
 // คำขอจากฝั่งผู้เล่น
@@ -1805,11 +1829,11 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("playerDisconnect", (player) => {
-  openBags.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); camOn.delete(player.id); holding.delete(player.id); clearPropTimer(player);
+  openBags.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); kitDrop(player.id); camOn.delete(player.id); holding.delete(player.id); clearPropTimer(player);
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  flushAll();
+  flushAll(); for (const id of [...kits.keys()]) kitDrop(id);
   try { admin() && admin().unregisterExtension("bag"); } catch { /* ไม่เป็นไร */ }
   started = false;
 });
