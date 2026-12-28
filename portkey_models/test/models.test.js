@@ -10,9 +10,10 @@ test("ทุก resource ที่มี paks: ชื่อโฟลเดอร
   assert.ok(withPaks.includes("portkey_models"));
   for (const d of withPaks) { assert.match(d, /^[a-z0-9_-]+$/); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(repo, d, "package.json"), "utf8")).name, d); }
 });
-test("โมเดลแต่ละชุดมีครบ .pak .ucas .utoc และไม่เกิน 100 MB", () => {
+test("โมเดลแต่ละชุดมีครบ .pak .ucas .utoc ไม่มีวัสดุที่ทำเอง และไม่เกิน 100 MB", () => {
   const files = fs.readdirSync(path.join(root, "paks")), sets = new Set(files.map((f) => f.replace(/\.\w+$/, "")));
   for (const s of sets) for (const e of ["pak", "ucas", "utoc"]) assert.ok(files.includes(`${s}.${e}`), `${s}.${e}`);
+  for (const s of sets) assert.doesNotMatch(fs.readFileSync(path.join(root, "paks", `${s}.utoc`), "latin1"), /\bMI?_\w+\.uasset/, `${s} มีวัสดุที่ทำเอง`);
   for (const f of files) { const z = fs.statSync(path.join(root, "paks", f)).size; assert.ok(z > 100 && z < 100e6, f); }
 });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {

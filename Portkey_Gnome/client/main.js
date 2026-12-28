@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.2 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.3 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -42,11 +42,12 @@
       if (!me) return;
       if (d.mode === "throw") { const a = arc(me, look); try { LocalPlayer.playClip(THROW, { loop: false }); } catch (e) { warn("clip", e); } return reply({ id: d.id, ...a }); }
       const y = look.yaw * RAD, one = () => { const g = ground(me.x + Math.cos(y) * 200, me.y + Math.sin(y) * 200, me.z); return g ? [g] : []; };
-      reply({ id: d.id, pts: d.mode === "stand" ? one() : path(me, look.yaw) });
+      reply({ id: d.id, pts: ["mesh", "stand", "skin"].includes(d.mode) ? one() : path(me, look.yaw) });
     } catch (e) { warn("ask", e); reply({ id: d.id }); }
   });
 
   // โมเดลขึ้นจริงไหม: ดูทุกครึ่งวินาที ไม่เกิน 6 วินาที
+  const mats = (s) => { const v = s && s.slotMaterials; return [s && s.material, ...(v && typeof v === "object" ? Object.values(v) : [])].filter((m) => typeof m === "string").slice(0, 8); };
   let looking = null;
   Events.on("pkgn:look", (raw) => {
     const id = parse(raw).id; let n = 0;
@@ -56,7 +57,7 @@
       try { s = World.worldObjectState(id); } catch { r = "unknown"; }
       if (s && s.actorLive) r = "ok"; else if (s && s.spawnFailed) r = "failed"; else if (++n >= 12 && !r) r = s ? "failed" : "missing";
       if (!r) return;
-      clearInterval(timer); try { Events.emitServer("pkgn:seen", JSON.stringify({ r })); } catch (e) { warn("seen", e); }
+      clearInterval(timer); try { Events.emitServer("pkgn:seen", JSON.stringify({ r, id, mats: mats(s) })); } catch (e) { warn("seen", e); }
     }, 500);
   });
 
