@@ -116,6 +116,31 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await shot(nb, "book-nohouse.png");
   await nb.close();
 
+  // ================= v1.3.0 ห้องเรียน (อาจารย์) =================
+  const K = X.cls, tb = await openBook(K.view);
+  const feed = (d) => tb.evaluate((d) => window.dispatchEvent(new CustomEvent("book:cls", { detail: JSON.stringify(d) })), d);
+  const lastCls = () => tb.evaluate(() => window.__sent.filter((x) => x[0] === "book:act" && x[1].op === "cls" && x[1].data.a !== "get").pop()?.[1].data);
+  // รูปและจำนวนเท่าของจริง (คาถาหลายอัน นักเรียนเยอะ) เพื่อดูว่าไม่ล้นหน้า
+  const IMG = "file://" + path.join(ROOT, "..", "Portkey_Skills", "ui", "img");
+  const many = (d) => ({ ...d, items: ["protego", "lumos", "stupefy", "revelio", "levioso", "wingardium", "diffindo", "basic_cast"].map((k) => ({ id: `spell:${k}`, kind: "spell", en: k === "wingardium" ? "Wingardium Leviosa" : k, th: "", y1: true, img: `${IMG}/spell_${k}.png` })).concat(d.items.filter((x) => x.kind === "talent")),
+    list: d.list.concat(d.live ? [] : Array.from({ length: 16 }, (_, i) => ({ key: `c9${i}`, name: `นักเรียนชื่อยาวมาก คนที่ ${i + 1}`, ok: true, txt: "พร้อม" }))) });
+  await goTab(tb, "ห้องเรียน"); ok("เปิดหน้าห้องเรียน = ขอข้อมูลจากเซิร์ฟ", (await sent(tb, "cls")).length > 0);
+  await feed(many(K.before)); await tb.waitForTimeout(300);
+  ok("ห้องเรียน: เลือกวิชา บท คาถา และเห็นนักเรียน", /คาถา/.test(await txt(tb)) && /บท 1/.test(await txt(tb)) && /Harry/.test(await txt(tb)) && /ไม่อยู่ในห้อง/.test(await txt(tb)), await txt(tb));
+  const fits = () => tb.evaluate(() => [...document.querySelectorAll("#pl .txt, #pr .txt")].map((e) => [e.scrollHeight - e.clientHeight, parseFloat(e.style.fontSize)]));
+  let fz = await fits(); ok("ห้องเรียน: ไม่ล้นหน้า ตัวหนังสือไม่ถูกย่อ", fz.every((x) => x[0] <= 1 && x[1] === 17), JSON.stringify(fz));
+  await shot(tb, "class-before.png");
+  await tb.click('#pr .cn:has-text("Harry")'); await tb.click('[data-c="start"]');
+  let d1 = await lastCls(); ok("กดเริ่มฝึก: ส่งเฉพาะคนที่ติ๊กไว้", d1.a === "start" && d1.items[0] === "spell:protego" && d1.keys.includes("c102") && !d1.keys.includes("c101"), JSON.stringify(d1));
+  await feed(many(K.during)); await tb.waitForTimeout(200); await shot(tb, "class-during.png");
+  ok("ระหว่างฝึก: เห็นสถานะ และเพิ่มคนมาสายได้", /กำลังฝึก · ครั้งที่ 1/.test(await txt(tb)) && /ผ่านแล้ว 0 จาก 2/.test(await txt(tb)), await txt(tb));
+  await tb.click('[data-c="add"]'); d1 = await lastCls(); ok("กดให้คนมาสายเข้าฝึก", d1.a === "add" && d1.key === "c103", JSON.stringify(d1));
+  await tb.click('[data-c="end"]'); ok("จบคาบต้องกด 2 ครั้ง", (await lastCls()).a === "add"); await tb.click('[data-c="end"]'); ok("กดซ้ำ = จบคาบ", (await lastCls()).a === "end");
+  await feed(many(K.hist)); await tb.click('[data-c="tab"][data-v="1"]'); await tb.waitForTimeout(200); await shot(tb, "class-history.png");
+  ok("ประวัติ: เห็นคาบเก่า ใครผ่าน ใครขาด", /ผ่าน 2\/3/.test(await txt(tb)) && /ยังไม่ผ่าน 1 คน/.test(await txt(tb)), await txt(tb));
+  await feed({ ...K.hist, rec: { ...K.hist.rec, stu: K.hist.rec.stu.map((s) => ({ ...s, st: "fail", can: true })) } }); await tb.click('[data-c="makeup"]'); ok("กดสอบซ่อม", (await lastCls()).a === "makeup");
+  await tb.close();
+
   // ================= หน้า ADMIN =================
   const page = await b.newPage({ viewport: { width: 1280, height: 900 } });
   page.on("pageerror", (e) => errs.push(`admin: ${e.message}`));
@@ -170,6 +195,11 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const rs = await page.evaluate(() => window.acts.filter((x) => x[1] === "rules").pop());
   ok("ตั้งค่าสมุด: ช่องขนาดสมุด / เสียงพลิกหน้า ส่งไปเซิร์ฟ", rs && rs[2].look.size === 75 && rs[2].look.sfx === 20, JSON.stringify(rs));
   await shot(page, "admin-set.png");
+  await page.fill("#bk-chp2", "8"); await page.click('#content [data-bk="chsave"]'); await page.click('#content [data-bk="copen"]');
+  await page.selectOption('#content [data-bk="csub"][data-v="talent:swift"]', "ปรุงยา");
+  const cs = await page.evaluate(() => window.acts.filter((x) => x[1] === "cls").map((x) => x[2]));
+  ok("ตั้งค่าคาบฝึก: แต้มบ้าน และย้ายวิชา", cs[0].hp === 8 && cs[1].id === "talent:swift" && cs[1].sub === "ปรุงยา", JSON.stringify(cs));
+  if (SHOT) await (await page.$('#content .bk-sec:has(#bk-chp2)')).screenshot({ path: path.join(SHOT, "admin-class.png") });
 
   ok("ไม่มี error ในหน้า", errs.length === 0, errs.join("\n"));
   await b.close();

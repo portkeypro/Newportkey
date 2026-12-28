@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
@@ -168,6 +168,8 @@ function fixSettings() {
   if (!s.teachers || typeof s.teachers !== "object") s.teachers = {};
   for (const [k, t] of Object.entries(s.teachers)) { if (!t || typeof t !== "object") { delete s.teachers[k]; continue; } t.name = String(t.name || "?").slice(0, 60); t.subjects = Array.isArray(t.subjects) ? t.subjects.map(String).slice(0, 40) : []; }
   if (!s.rnd || typeof s.rnd !== "object") s.rnd = {};
+  if (!s.cls || typeof s.cls !== "object") s.cls = {};   // v1.3.0 คาบฝึก: แต้มบ้านตอนผ่าน · เปิดสอนศาสตร์มืด · คาถาไหนอยู่วิชาไหน (ไม่มี = ค่าเริ่มต้น)
+  s.cls = { hp: clampInt(s.cls.hp, 0, 1000, 5), dark: s.cls.dark === true, map: s.cls.map && typeof s.cls.map === "object" && !Array.isArray(s.cls.map) ? s.cls.map : {} };
   s.rnd.solo = { n: clampInt(s.rnd.solo && s.rnd.solo.n, 0, 20, 3), same: !!(s.rnd.solo && s.rnd.solo.same), norep: !(s.rnd.solo && s.rnd.solo.norep === false) };
   s.rnd.team = { n: clampInt(s.rnd.team && s.rnd.team.n, 0, 10, 1), same: true, norep: !(s.rnd.team && s.rnd.team.norep === false) };
 }
@@ -241,6 +243,7 @@ function fixRec(r) {
   if (!r.once || typeof r.once !== "object") r.once = {};
   if (!r.lq || typeof r.lq !== "object") r.lq = {};
   if (!Array.isArray(r.owed)) r.owed = [];
+  if (!r.cls || typeof r.cls !== "object") r.cls = {};   // v1.3.0 คาถาที่ได้แต้มบ้านจากคาบฝึกแล้ว
   if (typeof r.notes !== "string") r.notes = "";
   r.pts = Number(r.pts) || 0;
   if (!r.first) r.first = Date.now();
@@ -683,7 +686,7 @@ function bookView(player) {
   if (!rec.seen) rec.seen = Date.now();
   return {
     v: VERSION,
-    tabs: settings.tabs.filter((t) => tabSees(t, ctx)).map((t) => ({ n: t.n, t: t.t })),
+    tabs: settings.tabs.filter((t) => tabSees(t, ctx)).map((t) => ({ n: t.n, t: t.t })).concat(isTeacher(player) ? [{ n: "ห้องเรียน", t: "class" }] : []),
     name: rec.name || nameOf(player), house: h, houseTh: h ? HOUSE_TH[h] : "", year: yearText(y), wand: wandOf(player), pts: rec.pts, credits: creditsOf(rec),
     password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, notes: rec.notes, limit: settings.limit, look: settings.look,
   };
@@ -709,7 +712,16 @@ function openBook(player) {
 }
 // คำสั่งจากหน้าสมุด
 const BOOK_OPS = {
-  close(player) { openBooks.delete(player.id); },
+  close(player) { openBooks.delete(player.id); clsSel.delete(player.id); },
+  /** v1.3.0 หน้าห้องเรียน (อาจารย์): { a: get|start|add|end|makeup, ... } */
+  cls(player, d) {
+    const x = d.data && typeof d.data === "object" ? d.data : {};
+    if (!isTeacher(player) || !ownProp(CLS_ACTS, String(x.a))) return;
+    const e = CLS_ACTS[x.a](player, x);
+    if (e) toast(player, e, false);
+    if (!clsSel.has(player.id)) clsSel.set(player.id, {});
+    send(player, "pkbook:cls", clsState(player));
+  },
   notes(player, d) { const r = recOf(player); if (!r) return; r.notes = String(d.text || "").slice(0, 2000); save("players"); toast(player, "บันทึกโน้ตแล้ว ✓"); },
   /** ส่งของ: หักของจากกระเป๋าไม่เกินที่ยังขาด */
   give(player, d) {
@@ -752,7 +764,7 @@ Events.onClient("pkbook:act", (player, raw) => {
   const fn = Object.prototype.hasOwnProperty.call(BOOK_OPS, d.op) ? BOOK_OPS[d.op] : null;
   if (!fn) return;
   try { const a = admin(); if (a && typeof a.rate === "function" && !a.rate(player, "pkbook:act", 20, 5000, { res: RES })) return; } catch { /* ไม่เป็นไร */ }
-  fn(player, { qid: String(d.qid || "").slice(0, 20), lesson: d.lesson ? String(d.lesson).slice(0, 60) : "", text: d.text });
+  fn(player, { qid: String(d.qid || "").slice(0, 20), lesson: d.lesson ? String(d.lesson).slice(0, 60) : "", text: d.text, data: d.data });
 });
 
 // ---------------------------------------------------------------------
@@ -984,6 +996,16 @@ function teachGuard(actor, p) {
   if (!S.subs.includes(sub)) return { e: err("คุณไม่ได้สอนวิชานี้") };
   return { S, sub };
 }
+/** ประทับตรา 1 คน (หน้าอาจารย์ และคาบฝึก) · quiet = ไม่ขึ้นข้อความ (การ์ดฝึกบอกแล้ว) */
+function stampOne(k, r, pl, sub, ch, by, quiet) {
+  const ids = lessonIds(sub, ch);
+  r.stamps[sub] = ch;
+  for (const id of ids) lessonRec(r, sub, ch, id);
+  addLog({ key: k, name: r.name, h: r.house, q: `ตราประทับ ${sub} บทที่ ${ch}`, kind: "stamp", st: "done", rw: ids.length ? "รอทำภารกิจบทนี้" : "+1 หน่วยกิต", by });
+  if (!pl) return;
+  if (!quiet || ids.length) toast(pl, `🖋 ได้ตราประทับ ${sub} บทที่ ${ch}${ids.length ? " · มีภารกิจบทเรียนในสมุด" : ""}`);
+  onEvent(pl, "stamp", { id: sub, name: sub }); pushBook(pl);
+}
 const TEACH_ACTS = {
   chapters(actor, p) {
     const g = teachGuard(actor, p); if (g.e) return g.e;
@@ -1041,11 +1063,8 @@ const TEACH_ACTS = {
       const r = PL[k], pl = on[k] || null;
       const st = stuStatus(r, g.sub, ch, regOf(k, pl, g.sub));
       if (st !== "ok") { skip.push(r.name); continue; }
-      r.stamps[g.sub] = ch;
-      for (const id of lessonIds(g.sub, ch)) lessonRec(r, g.sub, ch, id);
+      stampOne(k, r, pl, g.sub, ch, g.S.by);
       done.push(k);
-      addLog({ key: k, name: r.name, h: r.house, q: `ตราประทับ ${g.sub} บทที่ ${ch}`, kind: "stamp", st: "done", rw: lessonIds(g.sub, ch).length ? "รอทำภารกิจบทนี้" : "+1 หน่วยกิต", by: g.S.by });
-      if (pl) { toast(pl, `🖋 ได้ตราประทับ ${g.sub} บทที่ ${ch}${lessonIds(g.sub, ch).length ? " · มีภารกิจบทเรียนในสมุด" : ""}`); onEvent(pl, "stamp", { id: g.sub, name: g.sub }); pushBook(pl); }
     }
     if (!done.length) return err(`ประทับไม่ได้: ${skip.slice(0, 5).join(", ")}${skip.length > 5 ? " …" : ""}`);
     ST.hist.push({ id: `h${ST.seq++}`, t: Date.now(), sub: g.sub, ch, keys: done, by: g.S.by });
@@ -1095,6 +1114,235 @@ const TEACH_ACTS = {
   },
 };
 
+// ---------------------------------------------------------------------
+// v1.3.0 🎓 ห้องเรียน: อาจารย์เปิดคาบฝึกคาถา / Talent (มินิเกมและการปลดคาถาอยู่ใน Portkey_Skills 1.18.0+)
+// - นักเรียนที่ลงวิชานี้และอยู่ในห้อง ได้การ์ดชวนพร้อมกัน · ผ่าน = คาถา + ตราบทนี้ + แต้มบ้าน ทันที
+// - ประวัติคาบเก็บใน classes.json · สอบซ่อม = กดชื่อคนที่ขาด / ไม่ผ่านในประวัติ
+// ---------------------------------------------------------------------
+const CL = store("classes", { seq: 1, list: [] });
+if (!Array.isArray(CL.list)) CL.list = [];
+CL.seq = Math.max(1, Number(CL.seq) || 1);
+const CLS_KEEP = 300, CLS_ITEMS = 6, CLS_MAX_MS = 2 * 3600000, CLS_AWAY_MS = 5 * 60000, NEXT_MS = 6000;
+for (const c of CL.list) if (c.open) { c.open = false; c.end = c.end || Date.now(); for (const x of Object.values(c.stu)) if (!["pass", "absent"].includes(x.st)) x.st = "fail"; }   // เซิร์ฟปิดกลางคาบ = ถือว่าจบคาบ
+const live = new Map();        // teacher key -> คาบที่เปิดอยู่ (สอบซ่อมอยู่ในนี้ด้วย แต่ไม่ลงเป็นคาบใหม่)
+const clsSel = new Map();      // player.id ของอาจารย์ -> สิ่งที่เลือกค้างไว้ในหน้า
+const POTION_T = ["wiggenweld_1", "wiggenweld_2", "edurus_potency", "invisibility_potency", "maxima_potency", "thunderbrew_potency", "focus_potency"];
+const PLANT_T = ["fertiliser", "headache", "noxious"];
+const S_SPELL = "คาถา", S_POTION = "ปรุงยา", S_HERB = "สมุนไพรศาสตร์", S_DADA = "การป้องกันตัวจากศาสตร์มืด";
+function skillsApi() { const s = getApi("Portkey_Skills"); return s && typeof s.lessonOpen === "function" ? s : null; }
+const itemId = (x) => `${x.kind}:${x.key}`;
+const defSubject = (x) => (x.dark ? S_DADA : x.kind === "talent" && POTION_T.includes(x.key) ? S_POTION : x.kind === "talent" && PLANT_T.includes(x.key) ? S_HERB : S_SPELL);
+const subjectOf = (x) => settings.cls.map[itemId(x)] || defSubject(x);
+function clsItems() { const s = skillsApi(); try { return s ? s.lessonList() : []; } catch { return []; } }
+/** ของที่วิชานี้สอนได้ · วิชาที่ตั้งไว้ไม่มีในโรงเรียน = ทุกวิชาสอนได้ (กันไม่มีใครสอนได้) */
+function itemsOfSubject(sub) { const all = subjects(); return clsItems().filter((x) => (!x.dark || settings.cls.dark) && (subjectOf(x) === sub || !all.includes(subjectOf(x)))); }
+function nearTo(a, b) { const x = a && posOf(a), y = b && posOf(b); return !!(x && y && x.world === y.world && Math.hypot(x.x - y.x, x.y - y.y, x.z - y.z) <= settings.classRadius * 100); }
+const liveOf = (key) => { for (const c of live.values()) if (c.stu[key] && c.stu[key].st !== "absent") return c; return null; };
+const itemsText = (c) => c.items.map((i) => i.en).join(", ");
+const clsSave = () => save("classes");
+
+// อัปเดตหน้าห้องเรียนของอาจารย์ (รวมหลายครั้งติดกันเป็นครั้งเดียว)
+const clsTimers = new Map();
+function clsPush(player) {
+  if (!player || !openBooks.has(player.id) || !clsSel.has(player.id) || clsTimers.has(player.id)) return;
+  clsTimers.set(player.id, setTimeout(() => { clsTimers.delete(player.id); if (openBooks.has(player.id) && isTeacher(player)) send(player, "pkbook:cls", clsState(player)); }, 200));
+}
+const clsPushOf = (c) => clsPush(playerByKey(c.tk));
+
+/** นักเรียนคนนี้เข้าคาบได้ไหม: null = ได้ */
+function clsWhy(teacher, p, key, sub, items) {
+  if (!p) return "ออฟไลน์";
+  if (regOf(key, p, sub) !== true) return "ยังไม่ได้ลงวิชานี้";
+  if (!nearTo(teacher, p)) return "ไม่อยู่ในห้อง";
+  const o = liveOf(key); if (o) return "อยู่ในคาบอื่น";
+  const s = skillsApi(); if (!s) return "ระบบสกิลไม่พร้อม";
+  let why = null;
+  for (const it of items) { const w = s.lessonBlock(p, it.kind, it.key); if (!w) return null; why = why || w; }
+  return why;
+}
+const mkStu = (name, house) => ({ name, house: house || "", st: "wait", tries: 0, done: [], stamped: false, hp: 0 });
+
+function clsInvite(c, key, state) {
+  const p = playerByKey(key), s = skillsApi(), x = c.stu[key];
+  if (!p || !s || !x || !live.has(c.tk) || live.get(c.tk) !== c) return false;
+  const it = c.items.find((i) => !x.done.includes(itemId(i)) && !s.lessonBlock(p, i.kind, i.key));
+  if (!it) { x.st = x.done.length ? "pass" : "fail"; clsSaved(c, key); return false; }
+  const n = c.items.length > 1 ? ` (${c.items.indexOf(it) + 1}/${c.items.length})` : "";
+  const e = s.lessonOpen(p, { kind: it.kind, key: it.key, state, sub: `${c.mk ? "สอบซ่อม" : "อาจารย์เปิดฝึก" + (it.kind === "talent" ? " Talent" : "คาถา")} · วิชา${c.sub} บทที่ ${c.ch}${n}` }, (ev, d) => clsEvent(c, key, it, ev, d));
+  if (e) { x.st = "err"; x.err = e; return false; }
+  return true;
+}
+/** สอบซ่อม: ผลกลับไปลงในคาบเดิม */
+function clsSaved(c, key) {
+  if (c.mk) {
+    const o = CL.list.find((h) => h.id === c.mk), x = c.stu[key];
+    if (o && x) { const y = o.stu[key] || (o.stu[key] = mkStu(x.name, x.house)); for (const id of x.done) if (!y.done.includes(id)) y.done.push(id); y.stamped = y.stamped || x.stamped; y.hp = Math.max(Number(y.hp) || 0, x.hp0 + x.hp); if (y.done.length >= o.items.length) y.st = "pass"; if (x.done.length) y.mk = Date.now(); }
+  }
+  clsSave(); clsPushOf(c);
+}
+function clsEvent(c, key, it, ev, d) {
+  const x = c.stu[key];
+  if (!x || live.get(c.tk) !== c) return null;
+  if (ev === "start") { x.st = "run"; x.tries++; }
+  else if (ev === "later") x.st = "later";
+  else if (ev === "fail") x.st = "fail";
+  else if (ev === "err") { x.st = "err"; x.err = String((d && d.reason) || "").slice(0, 80); }
+  else if (ev === "left") x.st = "left";
+  else if (ev === "pass") {
+    const id = itemId(it), out = [];
+    if (!x.done.includes(id)) x.done.push(id);
+    const p = playerByKey(key), rec = p ? recOf(p) : PL[key];
+    if (rec) {
+      const s = skillsApi();
+      // แต้มบ้านให้ครั้งแรกที่ผ่านคาถานี้เท่านั้น (คนที่มีคาถาอยู่ก่อนแล้วฝึกทบทวน = ไม่ได้)
+      const first = !rec.cls[id] && (d.gained || (s && s.lessonAlways(it.kind, it.key)));
+      if (!x.stamped && stuStatus(rec, c.sub, c.ch, regOf(key, p, c.sub)) === "ok") { stampOne(key, rec, p, c.sub, c.ch, c.by, true); clsHist(c, key); x.stamped = true; out.push(`ประทับตราวิชา${c.sub} บทที่ ${c.ch} แล้ว`); }
+      if (first) {
+        rec.cls[id] = Date.now();
+        if (settings.cls.hp > 0 && rec.house && awardHouse(rec.house, settings.cls.hp, `class:${key}:${id}`, `ฝึกผ่าน ${it.en}`)) { rec.pts += settings.cls.hp; x.hp += settings.cls.hp; out.push(`+${settings.cls.hp} แต้มบ้าน`); }
+      }
+      save("players"); if (p) pushBook(p);
+    }
+    const s = skillsApi(), left = c.items.some((i) => !x.done.includes(itemId(i)) && s && p && !s.lessonBlock(p, i.kind, i.key));
+    x.st = left ? "next" : "pass";
+    clsSaved(c, key);
+    if (left) setTimeout(() => { if (live.get(c.tk) === c && x.st === "next") { x.st = "wait"; clsInvite(c, key); clsPushOf(c); } }, NEXT_MS);
+    else if (c.mk) setTimeout(() => { if (live.get(c.tk) === c && Object.values(c.stu).every((y) => y.st === "pass")) clsEnd(c); }, NEXT_MS);
+    return { t: out.join(" · ") || (d.gained ? "" : "มีอยู่แล้ว ฝึกทบทวนผ่าน") };
+  }
+  if (!c.mk) clsSave();
+  clsPushOf(c);
+  return null;
+}
+// ตราที่ได้ในคาบรวมเป็นรายการเดียวในหน้า "การเรียน (อาจารย์)" (ยกเลิกได้เหมือนประทับมือ)
+function clsHist(c, key) {
+  let h = c.hist && ST.hist.find((x) => x.id === c.hist);
+  if (!h) { h = { id: `h${ST.seq++}`, t: Date.now(), sub: c.sub, ch: c.ch, keys: [], by: c.by }; c.hist = h.id; ST.hist.push(h); if (ST.hist.length > 50) ST.hist.splice(0, ST.hist.length - 50); }
+  h.keys.push(key); save("state"); refresh(PG_TEACH);
+}
+function clsEnd(c, msg) {
+  if (live.get(c.tk) !== c) return;
+  live.delete(c.tk);
+  const s = skillsApi();
+  for (const [k, x] of Object.entries(c.stu)) { const p = playerByKey(k); if (p && s && !["pass", "absent"].includes(x.st)) s.lessonClose(p, msg || "🎓 จบคาบแล้ว"); }
+  if (!c.mk) { c.open = false; c.end = Date.now(); for (const x of Object.values(c.stu)) if (!["pass", "absent"].includes(x.st)) x.st = "fail"; }
+  clsSave(); clsPushOf(c);
+}
+/** นักเรียนออกแล้วกลับเข้ามา: คาบยังเปิดอยู่ = ได้การ์ดคืน */
+function clsBack(player) {
+  const key = keyOf(player), c = key && liveOf(key), x = c && c.stu[key];
+  if (!x || !["left", "wait", "next", "run", "later", "fail"].includes(x.st)) return;
+  x.st = "wait"; clsInvite(c, key, "later"); clsPushOf(c);
+}
+function clsTick() {
+  const now = Date.now();
+  for (const c of [...live.values()]) {
+    if (playerByKey(c.tk)) c.away = 0; else if (!c.away) c.away = now;
+    if (now - c.t > CLS_MAX_MS || (c.away && now - c.away > CLS_AWAY_MS)) clsEnd(c);
+  }
+}
+
+const HOLD = { wait: "ยังไม่กดเข้าฝึก", later: "ไว้ก่อน", run: "กำลังฝึก", next: "กำลังไปคาถาถัดไป", pass: "ผ่าน", fail: "ยังไม่ผ่าน", left: "หลุดจากเกม", err: "เปิดมินิเกมไม่ได้", absent: "ไม่ได้เข้าเรียน" };
+function stuView(c, k, x) {
+  const n = c.items.length, d = x.done.length;
+  let txt = HOLD[x.st] || x.st;
+  if (x.st === "run") txt += ` · ครั้งที่ ${x.tries}`;
+  if (x.st === "err" && x.err) txt += ` (${x.err})`;
+  if (n > 1 && x.st !== "absent") txt += ` ${d}/${n}`;
+  if (x.stamped) txt += " · ได้ตรา";
+  if (x.mk) txt += " · สอบซ่อม";
+  return { key: k, name: x.name, house: x.house, st: x.st, txt };
+}
+const clsView = (c) => ({ id: c.id || "", t: c.t, end: c.end || 0, sub: c.sub, ch: c.ch, by: c.by, mk: !!c.mk, open: live.get(c.tk) === c, items: c.items, stu: Object.entries(c.stu).map(([k, x]) => stuView(c, k, x)) });
+const clsPassed = (c) => Object.values(c.stu).filter((x) => x.st === "pass").length;
+const mayView = (player, h) => isAdm(player) || h.tk === keyOf(player);
+
+function clsState(player) {
+  const o = clsSel.get(player.id) || {}, S = scopeOf(player, o.as), sk = skillsApi();
+  const sub = S.subs.includes(o.sub) ? o.sub : S.subs[0] || "";
+  const tot = sub ? nCh(sub) : 1, ch = clampInt(o.ch, 1, tot, 1), k = keyOf(player);
+  const items = sub ? itemsOfSubject(sub) : [];
+  const sel = (Array.isArray(o.items) ? o.items : []).filter((id) => items.some((x) => itemId(x) === id)).slice(0, CLS_ITEMS);
+  const pick = items.filter((x) => sel.includes(itemId(x)));
+  const c = k && live.get(k), on = onlineByKey(), list = [], out = [];
+  if (sub && sk) {
+    const useSub = c ? c.sub : sub, useItems = c ? c.items : pick;
+    for (const [key, p] of Object.entries(on)) {
+      if (key === k || (c && c.stu[key] && c.stu[key].st !== "absent")) continue;
+      const reg = regOf(key, p, useSub), near = nearTo(player, p);
+      if (!near && !reg) continue;
+      const why = clsWhy(player, p, key, useSub, useItems);
+      const own = useItems.length > 0 && useItems.every((x) => sk.lessonOwns(p, x.kind, x.key));
+      (near ? list : out).push({ key, name: nameOf(p), ok: !why && useItems.length > 0, txt: why || (own ? "มีแล้ว ฝึกทบทวนได้" : "พร้อม") });
+    }
+    for (const [key, r] of Object.entries(PL)) if (!on[key] && key !== k && Array.isArray(r.reg) && r.reg.includes(useSub) && out.length < 40) out.push({ key, name: r.name, ok: false, txt: "ออฟไลน์" });
+  }
+  list.sort((a, b) => (b.ok - a.ok) || (a.txt === "ยังไม่ได้ลงวิชานี้") - (b.txt === "ยังไม่ได้ลงวิชานี้") || String(a.name).localeCompare(String(b.name)));
+  const rows = CL.list.filter((h) => !h.open && mayView(player, h));
+  const h = o.hist ? rows.find((x) => x.id === o.hist) : null;
+  return {
+    ready: !!sk, subs: S.subs, sub, ch, chapters: tot, max: CLS_ITEMS, hp: settings.cls.hp, items: items.map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, img: x.img, y1: x.y1, lv: x.lv || 0 })), sel,
+    list: list.slice(0, 60), out: out.slice(0, 40), live: c ? clsView(c) : null,
+    hist: rows.slice(-40).reverse().map((x) => ({ id: x.id, t: x.t, sub: x.sub, ch: x.ch, by: x.by, items: itemsText(x), n: clsPassed(x), all: Object.keys(x.stu).length })),
+    rec: h ? { ...clsView(h), stu: Object.entries(h.stu).map(([key, x]) => ({ ...stuView(h, key, x), can: x.st !== "pass" && !c && !!on[key] && nearTo(player, on[key]) && !liveOf(key) })) } : null,
+  };
+}
+const CLS_ACTS = {
+  get(player, d) {
+    const o = clsSel.get(player.id) || {};
+    for (const k of ["sub", "ch", "items", "hist"]) if (d[k] !== undefined) o[k] = d[k];
+    clsSel.set(player.id, o);
+    return null;
+  },
+  start(player, d) {
+    const s = skillsApi(), k = keyOf(player); if (!s) return "ระบบสกิล (Portkey_Skills 1.18.0+) ยังไม่ทำงาน";
+    if (!k) return "ตัวละครยังโหลดไม่เสร็จ";
+    if (live.has(k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
+    const g = teachGuard(player, { sub: d.sub }); if (g.e) return g.e.error;
+    const ch = clampInt(d.ch, 1, nCh(g.sub), 1);
+    const items = itemsOfSubject(g.sub).filter((x) => Array.isArray(d.items) && d.items.includes(itemId(x))).slice(0, CLS_ITEMS).map((x) => ({ kind: x.kind, key: x.key, en: x.en }));
+    if (!items.length) return "เลือกคาถาที่จะสอนก่อน";
+    const on = onlineByKey(), keys = [...new Set((Array.isArray(d.keys) ? d.keys : []).map(String))].slice(0, 60).filter((x) => x !== k && ownProp(on, x));
+    const good = keys.filter((x) => !clsWhy(player, on[x], x, g.sub, items));
+    if (!good.length) return "ยังไม่มีนักเรียนที่เข้าฝึกได้";
+    const c = { id: `c${CL.seq++}`, t: Date.now(), end: 0, open: true, tk: k, by: g.S.by, sub: g.sub, ch, items, stu: {} };
+    for (const x of good) { const r = recOf(on[x]); c.stu[x] = mkStu(r.name, r.house); }
+    // คนที่ลงวิชานี้แต่ไม่ได้เข้าฝึก = ลงว่าขาด (ไว้สอบซ่อม)
+    let n = 0;
+    for (const [x, r] of Object.entries(PL)) if (!c.stu[x] && x !== k && n < 100 && regOf(x, on[x], g.sub) === true) { c.stu[x] = { ...mkStu(r.name, r.house), st: "absent" }; n++; }
+    CL.list.push(c); if (CL.list.length > CLS_KEEP) CL.list.splice(0, CL.list.length - CLS_KEEP);
+    live.set(k, c); clsSave();
+    for (const x of good) clsInvite(c, x);
+    alog("bookTeach", player, null, { msg: `เปิดคาบ ${g.sub} บท ${ch}: ${itemsText(c)} (${good.length} คน)`, by: g.S.by });
+    toast(player, `🎓 เปิดคาบแล้ว ส่งให้นักเรียน ${good.length} คน`);
+    return null;
+  },
+  add(player, d) {
+    const k = keyOf(player), c = k && live.get(k), key = String(d.key || "");
+    if (!c || c.mk) return "ยังไม่ได้เปิดคาบ";
+    if (c.stu[key] && c.stu[key].st !== "absent") return "นักเรียนคนนี้อยู่ในคาบแล้ว";
+    const p = playerByKey(key), why = clsWhy(player, p, key, c.sub, c.items);
+    if (why) return why;
+    const r = recOf(p); c.stu[key] = mkStu(r.name, r.house); clsSave(); clsInvite(c, key);
+    return null;
+  },
+  end(player) { const c = live.get(keyOf(player)); if (!c) return "ไม่มีคาบที่เปิดอยู่"; clsEnd(c); toast(player, c.mk ? "จบสอบซ่อมแล้ว" : `จบคาบแล้ว ผ่าน ${clsPassed(c)} คน`); return null; },
+  makeup(player, d) {
+    const k = keyOf(player), h = CL.list.find((x) => x.id === d.id), key = String(d.key || "");
+    if (!k || !h || h.open || !mayView(player, h) || !ownProp(h.stu, key)) return "ไม่พบคาบนี้ในประวัติ";
+    if (live.has(k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
+    if (!skillsApi()) return "ระบบสกิล (Portkey_Skills 1.18.0+) ยังไม่ทำงาน";
+    const old = h.stu[key]; if (old.st === "pass") return "คนนี้ผ่านแล้ว";
+    const items = h.items.filter((i) => !old.done.includes(itemId(i)) && (settings.cls.dark || !clsItems().some((x) => itemId(x) === itemId(i) && x.dark)));
+    if (!items.length) return "คาถานี้ปิดการสอนอยู่";
+    const p = playerByKey(key), why = clsWhy(player, p, key, h.sub, items); if (why) return `${old.name}: ${why}`;
+    const c = { t: Date.now(), tk: k, by: nameOf(player), sub: h.sub, ch: h.ch, items, mk: h.id, stu: { [key]: { ...mkStu(old.name, old.house), stamped: !!old.stamped, hp0: Number(old.hp) || 0 } } };
+    live.set(k, c); clsInvite(c, key);
+    toast(player, `เปิดสอบซ่อมให้ ${old.name} แล้ว`);
+    return null;
+  },
+};
+
 // ---- 📖 ตั้งค่าสมุด ----
 function setState(player) {
   if (!can(player, "settings")) return null;
@@ -1105,9 +1353,23 @@ function setState(player) {
     subjects: subjects(), fromSchool: hasSrc("subjects"), chapters: Object.fromEntries(subjects().map((s) => [s, nCh(s)])),
     teachers: Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, sub: subOf(on[k] || k), subjects: t.subjects, online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0 })), cands,
     money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
+    cls: { hp: settings.cls.hp, dark: settings.cls.dark, ready: !!skillsApi(), items: clsItems().map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, dark: !!x.dark, sub: subjectOf(x) })) },
   };
 }
 const SET_ACTS = {
+  // v1.3.0 คาบฝึก: { hp, dark } หรือ { id, sub } = ย้ายคาถา/Talent ไปวิชาอื่น
+  cls(actor, p) {
+    if (p.hp !== undefined) settings.cls.hp = clampInt(p.hp, 0, 1000, settings.cls.hp);
+    if (p.dark !== undefined) settings.cls.dark = !!p.dark;
+    if (p.id !== undefined) {
+      const x = clsItems().find((i) => itemId(i) === p.id); if (!x || !subjects().includes(p.sub)) return err("ไม่พบคาถาหรือวิชานี้");
+      if (p.sub === defSubject(x)) delete settings.cls.map[p.id]; else settings.cls.map[p.id] = p.sub;
+    }
+    save("settings");
+    alog("bookSet", actor, null, { msg: `คาบฝึก: ${p.id !== undefined ? `${p.id} › ${p.sub}` : `${settings.cls.hp} แต้ม · ศาสตร์มืด ${settings.cls.dark ? "เปิด" : "ปิด"}`}` });
+    for (const pl of onlinePlayers()) clsPush(pl);
+    return "บันทึกแล้ว";
+  },
   tabs(actor, p) {
     const list = Array.isArray(p.tabs) ? p.tabs : [];
     if (!list.length) return err("ต้องมีอย่างน้อย 1 แท็บ");
@@ -1198,12 +1460,12 @@ function onCharacterLoaded(payload) {
   if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") charId.set(player.id, String(ch.id));
   const n = nameFromCharacter(ch);
   if (n) charName.set(player.id, n);
-  setTimeout(() => { if (recOf(player)) { payOwed(player); try { const b = bag(); b && b.refreshBag(player); } catch { /* ไม่เป็นไร */ } } }, 4000);
+  setTimeout(() => { if (recOf(player)) { clsBack(player); payOwed(player); try { const b = bag(); b && b.refreshBag(player); } catch { /* ไม่เป็นไร */ } } }, 4000);
 }
 Events.on("hmp:character:loaded", onCharacterLoaded);
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
-  openBooks.delete(player.id); charId.delete(player.id); charName.delete(player.id);
+  openBooks.delete(player.id); clsSel.delete(player.id); charId.delete(player.id); charName.delete(player.id);
   const t = pushTimers.get(player.id); if (t) { clearTimeout(t); pushTimers.delete(player.id); }
 });
 
@@ -1223,6 +1485,7 @@ function checkLines(p) {
     const solo = activeSolo(r, h, yearOf(p));
     lines.push(`ภารกิจเดี่ยวตอนนี้ ${solo.length} (เสร็จ ${solo.filter((q) => soloRec(r, q).done).length}) · ภารกิจร่วมของบ้าน ${activeTeam(h).length}${r.owed.length ? ` · รางวัลค้างรับ ${r.owed.length}` : ""}`);
   }
+  if (isTeacher(p)) lines.push(`ห้องเรียน: มินิเกมฝึกคาถา (Portkey_Skills 1.18.0+) ${yn(!!skillsApi())} · คาบที่เปิดอยู่ ${live.size} · ประวัติ ${CL.list.length} คาบ · ผ่านได้ ${settings.cls.hp} แต้มบ้าน · ศาสตร์มืด ${settings.cls.dark ? "เปิดสอน" : "ปิด"}`);
   if (can(p, "quests") || can(p, "settings")) {
     const seen = Object.keys(condSeen);
     lines.push(`[แอดมิน] ภารกิจในคลัง ${Object.keys(QDB.list).length} · รอยืนยัน ${ST.pend.length} · บันทึก ${LOG.length} · อาจารย์ ${Object.keys(settings.teachers).length} คน · สัญญาณที่ได้รับแล้ว: ${seen.length ? seen.map(condName).join(", ") : "ยังไม่มี"}`);
@@ -1260,13 +1523,15 @@ const api = {
   progressOf(player) { const r = recOf(player, false); const o = {}; if (r) for (const s of Object.keys(r.stamps)) o[s] = { passed: passedOf(r, s), stamped: Number(r.stamps[s]) || 0, total: nCh(s), pending: pendingOf(r, s).length }; return o; },
   creditsOf(player) { const r = recOf(player, false); return r ? creditsOf(r) : 0; },
   open: (player) => openBook(player),
+  /** v1.3.0 คาบฝึก: จำนวนคาบที่เปิดอยู่ / ในประวัติ */
+  classInfo: () => ({ live: live.size, history: CL.list.length, ready: !!skillsApi() }),
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] export api failed: ${e && e.message}`); }
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, retryTimer = null, placeTimer = null, minTimer = null, rollTimer = null;
+let started = false, retryTimer = null, placeTimer = null, minTimer = null, rollTimer = null, clsTimer = null;
 const RETRY_MS = 2000, RETRY_MAX = 60;
 const linkText = () => `bag ${bagOk ? "ok" : "MISSING"}, dormitory ${dorm() ? "ok" : "MISSING"}, admin pages ${adminOk ? "ok" : "MISSING"}, house points ${housesPts() ? "ok" : "off"}`;
 const allLinked = () => adminOk && bagOk;
@@ -1289,6 +1554,7 @@ function startUp() {
   rollover(true);
   placeTimer = setInterval(() => { try { placeTick(); } catch (e) { console.warn(`[${RES}] place tick: ${e && e.message}`); } }, 5000);
   minTimer = setInterval(() => { try { minuteTick(); } catch (e) { console.warn(`[${RES}] minute tick: ${e && e.message}`); } }, 60000);
+  clsTimer = setInterval(() => { try { clsTick(); } catch (e) { console.warn(`[${RES}] class tick: ${e && e.message}`); } }, 15000);
   rollTimer = setInterval(() => { try { rollover(false); } catch (e) { console.warn(`[${RES}] rollover: ${e && e.message}`); } }, 30000);
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(QDB.list).length} quests, ${Object.keys(PL).length} characters, ${linkText()}${allLinked() ? "" : " (waiting for the missing ones, retry every 2s)"} (data: ${DATA_DIR})`);
   if (!allLinked()) startRetry();
@@ -1298,6 +1564,8 @@ Events.on("resourceStart", (name) => {
   if (!started) return;
   if (name === HOST) setTimeout(registerWithAdmin, 500);
   if (name === "Portkey_Bag") setTimeout(registerWithBag, 500);
+  // ระบบสกิลเปิดใหม่กลางคาบ: ส่งการ์ดให้คนที่ยังไม่ผ่านอีกครั้ง
+  if (name === "Portkey_Skills") setTimeout(() => { for (const c of live.values()) for (const [k, x] of Object.entries(c.stu)) if (!["pass", "absent", "left"].includes(x.st)) { x.st = "wait"; clsInvite(c, k, "later"); } }, 5000);
   if (name === "Portkey_School") setTimeout(() => { delete sources.school; if (linkSchool()) { for (const p of onlinePlayers()) pushBook(p); refreshAll(); } }, 1000);
 });
 setTimeout(startUp, 1500);
@@ -1307,7 +1575,8 @@ Events.on("resourceStop", (name) => {
   if (name === "Portkey_Bag") { bagOk = false; if (started && !retryTimer) startRetry(); return; }
   if (name !== RES) return;
   stopRetry();
-  for (const t of [placeTimer, minTimer, rollTimer]) if (t) clearInterval(t);
+  for (const c of [...live.values()]) clsEnd(c);
+  for (const t of [placeTimer, minTimer, rollTimer, clsTimer]) if (t) clearInterval(t);
   flushAll();
   for (const p of onlinePlayers()) if (openBooks.has(p.id)) send(p, "pkbook:close", {});
   try { const a = admin(); if (a) for (const id of [PG_QUEST, PG_TEACH, PG_SET]) a.unregisterPage(id); } catch { /* ไม่เป็นไร */ }
@@ -1317,7 +1586,7 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { VERSION, settings, QDB, ST, PL, LOG: () => LOG, conds, api, bookView, openBook, BOOK_OPS, QUEST_ACTS, TEACH_ACTS, SET_ACTS, questState, teachState, setState,
+  module.exports = { VERSION, settings, QDB, ST, PL, LOG: () => LOG, conds, api, bookView, openBook, BOOK_OPS, QUEST_ACTS, TEACH_ACTS, SET_ACTS, CLS_ACTS, CL, live, clsState, clsTick, questState, teachState, setState,
     onEvent, placeTick, minuteTick, rollover, dayRound, weekRound, endOf, keyOf, recOf, pendingOf, passedOf, creditsOf, checkLines, onChat, onCharacterLoaded, virtualProvider,
     linkMissing, registerWithAdmin, registerWithBag, startUp, flushAll, payOwed, activeSolo, activeTeam, soloRec, scopeOf, cleanQuest, linkState: () => ({ adminOk, bagOk }) };
 }

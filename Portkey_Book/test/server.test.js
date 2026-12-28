@@ -65,8 +65,21 @@ const bagApi = {
 const houses = new Map();
 const dormApi = { houseOf: (p) => houses.get(active.get(p.id)) || "", sortedAt: () => 1 };
 let exported = null;
+// Portkey_Skills ปลอม: การ์ดฝึกที่เปิดอยู่ cards[player.id] = { o, cb }
+let skillsUp = null; const cards = new Map(), closed = [], owned = new Map(), level = new Map();
+const own = (p) => { const k = active.get(p.id); if (!owned.has(k)) owned.set(k, new Set()); return owned.get(k); };
+const skillsApi = {
+  lessonList: () => [["spell", "protego", "Protego"], ["spell", "lumos", "Lumos"], ["spell", "basic_cast", "Basic Cast"], ["spell", "crucio", "Crucio", true], ["talent", "swift", "Swift", false, 5], ["talent", "wiggenweld_1", "Wiggenweld Potency I", false, 7], ["talent", "noxious", "Noxious", false, 40], ["talent", "blood_curse", "Blood Curse", true, 47]]
+    .map(([kind, key, en, dark, lv]) => ({ kind, key, en, th: `ผลของ ${en}`, y1: !["crucio", "noxious", "blood_curse"].includes(key), dark: !!dark, lv, img: "" })),
+  lessonOpen: (p, o, cb) => { cards.set(p.id, { o, cb }); return null; },
+  lessonClose: (p, msg) => { cards.delete(p.id); closed.push([p.id, msg]); return true; },
+  lessonBlock: (p, kind, key) => { const d = skillsApi.lessonList().find((x) => x.key === key), lv = level.get(p.id) || 1; return own(p).has(`${kind}:${key}`) || !d.lv || lv >= d.lv ? null : `ขาดอีก ${d.lv - lv} เลเวล`; },
+  lessonOwns: (p, kind, key) => key === "basic_cast" || own(p).has(`${kind}:${key}`), lessonAlways: (kind, key) => key === "basic_cast",
+};
+/** นักเรียนเล่นมินิเกม: ev ไปที่คาบ · ผ่าน = ได้คาถาแบบที่ Portkey_Skills ทำ */
+const play = (p, ev) => { const c = cards.get(p.id); if (ev !== "pass") return c.cb(ev, {}); const id = `${c.o.kind}:${c.o.key}`, had = skillsApi.lessonOwns(p, c.o.kind, c.o.key); own(p).add(id); cards.delete(p.id); return c.cb("pass", { gained: !had, had }); };
 let schoolUp = false, schoolApi = null;
-global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null) };
+global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null) };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -449,6 +462,97 @@ test("ออกแล้วเข้าใหม่ได้ player id ใหม
   assert.strictEqual(S.PL.c101.name, "Harry Potter");
   assert.strictEqual(S.bookView(again).credits, 3);
 });
+const PLr = (k) => S.PL[k]; let clsDump = null;
+// ================= v1.3.0 ห้องเรียน =================
+const cls = (p, a, d) => { client.get("pkbook:act")(p, JSON.stringify({ op: "cls", data: { a, ...(d || {}) } })); return last(p, "pkbook:cls"); };
+const seen = (p) => cls(p, "get").live.stu.reduce((o, s) => ({ ...o, [s.key]: s.st }), {});
+let T1 = null, H = null, R = null, U = null;
+const before = JSON.stringify(S.PL), teachersBefore = JSON.stringify(S.settings.teachers);   // จบชุดนี้แล้วคืนข้อมูลเดิม ให้เทสถัดไป
+test("v1.3.0 ห้องเรียน: เห็นแท็บเฉพาะอาจารย์ · นักเรียนสั่งไม่ได้ · ไม่มีระบบสกิล = บอก", () => {
+  H = players.find((p) => S.keyOf(p) === "c101"); R = players.find((p) => S.keyOf(p) === "c102"); U = players.find((p) => S.keyOf(p) === "c103"); T1 = players.find((p) => S.keyOf(p) === "c800");
+  S.settings.teachers.c800 = { name: "Prof Grey", subjects: ["คาถา", "ปรุงยา"] };
+  for (const p of [T1, H, R, U]) { p.position = { x: 0, y: 0, z: 0 }; p.connected = true; }
+  assert.ok(S.bookView(T1).tabs.some((t) => t.t === "class") && !S.bookView(H).tabs.some((t) => t.t === "class"));
+  const n = H.sent.length; client.get("pkbook:act")(H, JSON.stringify({ op: "cls", data: { a: "get" } })); assert.strictEqual(H.sent.length, n);
+  assert.strictEqual(cls(T1, "get").ready, false);
+  skillsUp = skillsApi;
+});
+test("v1.3.0 รายการที่สอน: แยกตามวิชา · ศาสตร์มืดปิดไว้ · แอดมินย้ายวิชาได้", () => {
+  const ids = (sub) => cls(T1, "get", { sub }).items.map((x) => x.id);
+  assert.deepStrictEqual(ids("คาถา"), ["spell:protego", "spell:lumos", "spell:basic_cast", "talent:swift"]);
+  assert.deepStrictEqual(ids("ปรุงยา"), ["talent:wiggenweld_1"]);
+  act("bookSet", admin, "cls", { id: "talent:swift", sub: "ปรุงยา" }); assert.deepStrictEqual(ids("ปรุงยา"), ["talent:swift", "talent:wiggenweld_1"]);
+  act("bookSet", admin, "cls", { id: "talent:swift", sub: "คาถา" }); assert.deepStrictEqual(S.settings.cls.map, {});
+  const D = "การป้องกันตัวจากศาสตร์มืด";
+  assert.deepStrictEqual(cls(admin, "get", { sub: D }).items, []);
+  act("bookSet", admin, "cls", { dark: true }); assert.deepStrictEqual(cls(admin, "get", { sub: D }).items.map((x) => x.id), ["spell:crucio", "talent:blood_curse"]);
+  act("bookSet", admin, "cls", { dark: false });
+});
+test("v1.3.0 เปิดคาบ: เฉพาะคนลงวิชานี้และอยู่ในห้อง · คนอยู่ไกลลงว่าขาด", () => {
+  U.position = { x: 999999, y: 0, z: 0 };
+  let v = cls(T1, "get", { sub: "คาถา", ch: 1, items: ["spell:protego"] });
+  assert.ok(v.list.find((s) => s.key === "c101").ok && v.out.find((s) => s.key === "c103").txt === "ไม่อยู่ในห้อง");
+  delete PLr("c101").stamps["คาถา"]; delete PLr("c102").stamps["คาถา"]; delete PLr("c103").stamps["คาถา"];
+  cls(T1, "start", { sub: "คาถา", ch: 1, items: [], keys: ["c101"] }); assert.strictEqual(S.live.size, 0);
+  cls(T1, "start", { sub: "แปลงร่าง", ch: 1, items: ["spell:protego"], keys: ["c101"] }); assert.strictEqual(S.live.size, 0, "ไม่ได้สอนวิชานี้");
+  v = cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego", "spell:lumos"], keys: ["c101", "c102", "c103", "c104", "c800"] });
+  assert.strictEqual(S.live.size, 1); assert.deepStrictEqual([...cards.keys()].sort(), [H.id, R.id].sort());
+  assert.match(cards.get(H.id).o.sub, /วิชาคาถา บทที่ 1 \(1\/2\)/);
+  assert.strictEqual(seen(T1).c103, "absent"); assert.ok(!("c104" in seen(T1)));
+  cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:lumos"], keys: ["c101"] }); assert.strictEqual(S.CL.list.length, 1, "เปิดซ้อนไม่ได้");
+});
+test("v1.3.0 ไม่ผ่านลองใหม่ได้ · ผ่าน = ตรา 1 ครั้งต่อคาบ + แต้มบ้านทุกคาถา · ต่อคาถาถัดไปเอง", () => {
+  awards = [];
+  play(H, "start"); play(H, "fail"); assert.strictEqual(seen(T1).c101, "fail"); play(H, "start");
+  assert.match(cls(T1, "get").live.stu.find((s) => s.key === "c101").txt, /ครั้งที่ 2/);
+  const r = play(H, "pass"); assert.match(r.t, /ประทับตราวิชาคาถา บทที่ 1 แล้ว · \+5 แต้มบ้าน/);
+  assert.strictEqual(PLr("c101").stamps["คาถา"], 1); assert.strictEqual(awards.length, 1); assert.strictEqual(awards[0][1], 5);
+  flush(); assert.strictEqual(cards.get(H.id).o.key, "lumos");
+  play(H, "start"); const r2 = play(H, "pass"); assert.strictEqual(r2.t, "+5 แต้มบ้าน");
+  assert.strictEqual(PLr("c101").stamps["คาถา"], 1); assert.strictEqual(awards.length, 2); assert.strictEqual(seen(T1).c101, "pass");
+});
+test("v1.3.0 มาสาย: เดินเข้าห้องแล้วกดให้เข้าฝึก · หลุดแล้วกลับมาได้การ์ดคืน", () => {
+  cls(T1, "add", { key: "c103" }); assert.strictEqual(seen(T1).c103, "absent", "ยังอยู่ไกล");
+  U.position = { x: 100, y: 0, z: 0 }; assert.ok(cls(T1, "get").list.find((s) => s.key === "c103").ok);
+  cls(T1, "add", { key: "c103" }); assert.strictEqual(seen(T1).c103, "wait"); assert.ok(cards.has(U.id));
+  play(R, "left"); cards.delete(R.id); assert.strictEqual(seen(T1).c102, "left");
+  S.onCharacterLoaded({ player: R, character: { id: 102 } }); flush(); assert.strictEqual(cards.get(R.id).o.state, "later");
+});
+test("v1.3.0 จบคาบ: ปิดการ์ดที่ค้าง · ลงประวัติ · อาจารย์คนอื่นไม่เห็น แอดมินเห็น", () => {
+  cls(T1, "end"); assert.strictEqual(S.live.size, 0); assert.ok(!cards.has(R.id) && !cards.has(U.id));
+  const v = cls(T1, "get", { hist: S.CL.list[0].id });
+  assert.strictEqual(v.live, null); assert.deepStrictEqual([v.hist[0].n, v.hist[0].all], [1, 3]);
+  assert.strictEqual(v.rec.stu.find((s) => s.key === "c102").st, "fail"); assert.ok(v.rec.stu.find((s) => s.key === "c102").can);
+  assert.strictEqual(cls(admin, "get", {}).hist.length, 1);
+  const T2 = mkPlayer(70, "Prof Two", 801, { perms: ["teacher"] }); players.push(T2); assert.strictEqual(cls(T2, "get", { hist: S.CL.list[0].id }).hist.length, 0); players.pop();
+});
+test("v1.3.0 สอบซ่อม: ต้องยืนใกล้ · ผ่านแล้วผลกลับไปคาบเดิม ได้ตราและแต้มเท่าเดิม", () => {
+  const id = S.CL.list[0].id; awards = [];
+  R.position = { x: 999999, y: 0, z: 0 }; cls(T1, "makeup", { id, key: "c102" }); assert.strictEqual(S.live.size, 0);
+  R.position = { x: 0, y: 0, z: 0 }; cls(T1, "makeup", { id, key: "c102" }); assert.match(cards.get(R.id).o.sub, /^สอบซ่อม/);
+  play(R, "start"); play(R, "pass"); flush(); play(R, "start"); play(R, "pass"); flush();
+  assert.strictEqual(S.live.size, 0, "ผ่านครบแล้วจบเอง"); assert.strictEqual(S.CL.list.length, 1);
+  const x = S.CL.list[0].stu.c102; assert.ok(x.st === "pass" && x.stamped && x.mk && x.hp === 10); assert.strictEqual(awards.length, 2); assert.strictEqual(PLr("c102").stamps["คาถา"], 1);
+});
+test("v1.3.0 ฝึกซ้ำ: ไม่ได้แต้มซ้ำ · เลเวลไม่ถึงเข้าไม่ได้ และบอกว่าขาดเท่าไหร่", () => {
+  awards = []; cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101"] });
+  play(H, "start"); assert.match(play(H, "pass").t, /ทบทวน/); assert.strictEqual(awards.length, 0); cls(T1, "end");
+  const v = cls(T1, "get", { items: ["talent:swift"] }); const row = v.list.find((x) => x.key === "c101"); assert.deepStrictEqual([row.ok, row.txt], [false, "ขาดอีก 4 เลเวล"]);
+  cls(T1, "start", { sub: "คาถา", ch: 1, items: ["talent:swift"], keys: ["c101"] }); assert.strictEqual(S.live.size, 0);
+});
+test("v1.3.0 อาจารย์หลุดเกิน 5 นาที = จบคาบเอง · api ที่เรียกมีจริงใน Portkey_Skills", () => {
+  cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101"] }); assert.strictEqual(S.live.size, 1);
+  const keep = players; players = players.filter((p) => p !== T1); S.clsTick(); assert.strictEqual(S.live.size, 1);
+  for (const c of S.live.values()) c.away -= 6 * 60000; S.clsTick(); assert.strictEqual(S.live.size, 0); players = keep;
+  const src = fs.readFileSync(path.join(__dirname, "..", "..", "Portkey_Skills", "server", "main.js"), "utf8").split('Exports.register("api"')[1];
+  for (const k of Object.keys(skillsApi)) assert.ok(new RegExp(`\\n  ${k}[:(]`).test(src), k);
+  if (process.env.PKBOOK_DUMP) {
+    U.position = { x: 999999, y: 0, z: 0 }; clsDump = { before: cls(T1, "get", { items: ["spell:protego"], hist: "" }) };
+    cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101", "c102"] }); play(H, "start"); U.position = { x: 0, y: 0, z: 0 }; clsDump.during = cls(T1, "get"); cls(T1, "end"); clsDump.hist = cls(T1, "get", { hist: S.CL.list[0].id }); clsDump.view = S.bookView(T1);
+  }
+});
+for (const [k, r] of Object.entries(JSON.parse(before))) S.PL[k] = r;
+S.settings.teachers = JSON.parse(teachersBefore);
 test("/checkbook บอกสถานะ · /book เปิดสมุด", () => {
   const p = players.find((x) => x.id === 33);
   S.onChat(p, "/checkbook", "checkbook");
@@ -473,7 +577,7 @@ if (process.env.PKBOOK_DUMP) {
   const p = players.find((x) => x.id === 33);
   fs.writeFileSync(process.env.PKBOOK_DUMP, JSON.stringify({
     quest: state("bookQuest", admin), teach: state("bookTeach", prof, { sub: "ปรุงยา", ch: 2, all: true }), teachAdm: state("bookTeach", admin, { as: "c800", all: true }), set: state("bookSet", admin),
-    book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
+    cls: clsDump, book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
   }));
 }
 console.info(`\n${pass} passed`);

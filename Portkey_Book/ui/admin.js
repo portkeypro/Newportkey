@@ -340,15 +340,30 @@
         <div class="bk-row"><label class="bk-wl">เพิ่มอาจารย์ด้วย #ID</label><input class="in" id="bk-tid" placeholder="เช่น 12"><button class="btn sm p" data-bk="tcadd">＋ เพิ่ม</button>${cands.map((c) => `<button class="btn sm" data-bk="tcquick" data-v="${c.sid}">#${c.sid} ${esc(c.name)}${c.sub ? ` · ${esc(c.sub)}` : ""}</button>`).join("")}</div>
         ${teachers}</div>
 
+      ${clsBox(X)}
       <div class="bk-sec"><div class="bk-t">📚 รายวิชา</div>${X.fromSchool ? `<div class="bk-hint" style="margin:0">รายวิชามาจากระบบลงทะเบียนเรียน: ${esc(subs.join(", "))}</div>` : `<div class="bk-hint" style="margin:0 0 6px">ใช้ตอนยังไม่มีระบบลงทะเบียนเรียน · บรรทัดละ 1 วิชา</div><textarea class="in" id="bk-subs" data-bk="subs" data-keep="no" style="height:120px">${esc(subDraft)}</textarea><div class="bk-foot"><button class="btn p" data-bk="ssave">บันทึกรายวิชา</button></div>`}</div>
     </div></div>`;
   }
   const sAct = (t, d) => SX.act(PS, t, d);
+  // v1.3.0 คาบฝึกคาถา (หน้า "ห้องเรียน" ในสมุดของอาจารย์)
+  let clsOpen = false;
+  function clsBox(X) {
+    const c = X.cls; if (!c) return "";
+    const row = (x) => `<div class="bk-row"><label class="bk-wl">${x.dark ? "☠️ " : ""}${esc(x.en)}</label><select data-bk="csub" data-v="${esc(x.id)}">${(X.subjects.includes(x.sub) ? "" : opt("", "", `${x.sub} (ไม่มีวิชานี้)`)) + X.subjects.map((s) => opt(s, x.sub, s)).join("")}</select><span class="bk-mu">${esc(x.th)}</span></div>`;
+    const part = (k, t) => `<div class="bk-t" style="margin-top:8px">${t}</div>${c.items.filter((x) => x.kind === k).map(row).join("")}`;
+    return `<div class="bk-sec"><div class="bk-t">🎓 คาบฝึกคาถา</div><div class="bk-hint" style="margin:0 0 6px">อาจารย์เปิดคาบจากหน้า "ห้องเรียน" ในสมุดของตัวเอง${c.ready ? "" : " · ⚠️ ต้องมี Portkey_Skills 1.18.0 ขึ้นไป"}</div>
+        <div class="bk-row"><label class="bk-wl">ฝึกผ่านได้แต้มบ้าน</label><input type="number" min="0" max="1000" id="bk-chp2" value="${c.hp}"><span class="bk-mu">แต้ม (ครั้งแรกของแต่ละคาถา)</span><button class="btn sm p" data-bk="chsave">บันทึก</button></div>
+        <div class="bk-row"><label class="bk-wl">สอนคำสาปต้องห้าม / Dark Arts</label>${SX.sw(c.dark, `data-bk="cdark"`)}<span class="bk-mu">ปิด = ไม่ขึ้นให้อาจารย์เลือก</span></div>
+        <button class="btn sm" data-bk="copen">${clsOpen ? "▲ ซ่อน" : "▼ เลือกว่าคาถาไหนอยู่วิชาไหน"} (${c.items.length})</button>${clsOpen ? part("spell", "คาถา") + part("talent", "Talent") : ""}</div>`;
+  }
   const val = (id) => { const e = document.getElementById(id); return e ? e.value : ""; };
   function setClick(e) {
     const el = dsel(e.target); if (!el || !SXD) return false;
     const k = el.dataset.bk, i = num(el.dataset.i, -1);
-    if (["tn", "tt", "tw", "tcsub", "subs"].includes(k)) return false;
+    if (["tn", "tt", "tw", "tcsub", "subs", "csub"].includes(k)) return false;
+    if (k === "copen") { clsOpen = !clsOpen; SX.renderAll(); return true; }
+    if (k === "cdark") { sAct("cls", { dark: !SXD.cls.dark }); return true; }
+    if (k === "chsave") { sAct("cls", { hp: num(val("bk-chp2"), 5) }); return true; }
     if (k === "ton") { const t = TABS[i]; if (!t.on && TABS.filter((x) => x.on).length >= SXD.max) return SX.toast(`เปิดได้สูงสุด ${SXD.max} แท็บ`, false), true; t.on = !t.on; dirty = true; SX.renderAll(); return true; }
     if (k === "tup" && i > 0) { [TABS[i - 1], TABS[i]] = [TABS[i], TABS[i - 1]]; dirty = true; SX.renderAll(); return true; }
     if (k === "tdel") { TABS.splice(i, 1); dirty = true; SX.renderAll(); return true; }
@@ -369,6 +384,7 @@
     if (k === "tt") { TABS[i].t = el.value; dirty = true; SX.renderAll(); return true; }
     if (k === "tw") { TABS[i].who = el.value; dirty = true; return true; }
     if (k === "subs") { subDraft = el.value; return true; }
+    if (k === "csub") { if (el.value) sAct("cls", { id: el.dataset.v, sub: el.value }); return true; }
     if (k === "tcsub") {
       const t = SXD.teachers.find((x) => x.key === el.dataset.v); if (!t) return true;
       const s = new Set(t.subjects); if (el.checked) s.add(el.dataset.s); else s.delete(el.dataset.s);
@@ -380,7 +396,7 @@
     render: setRender,
     data(d) { if (!d) return false; SXD = d; if (!dirty) TABS = null; subDraft = null; return true; },
     click: setClick,
-    input: (e) => (e.target && e.target.dataset && e.target.dataset.bk === "tcsub" ? false : setInput(e)),
+    input: (e) => (e.target && e.target.dataset && ["tcsub", "csub"].includes(e.target.dataset.bk) ? false : setInput(e)),
     change: setInput,
   });
 })();

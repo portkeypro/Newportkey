@@ -32,8 +32,8 @@ async function run(): Promise<void> {
     assert.strictEqual(configFrom({ greatHallBanners: "RAVENCLAW" }).greatHallBanners, "ravenclaw");
     assert.strictEqual(configFrom({ greatHallBanners: "none" }).greatHallBanners, "none");
     assert.throws(() => configFrom({ greatHallBanners: "durmstrang" }), /greatHallBanners must be game, none, leader/);
-    assert.strictEqual(configFrom({}).hourglasses, false, "the hourglasses are left to the game by default");
-    assert.strictEqual(configFrom({ hourglasses: true }).hourglasses, true);
+    assert.strictEqual(configFrom({}).hourglasses, true, "Portkey: the hourglasses show the ledger by default");
+    assert.strictEqual(configFrom({ hourglasses: false }).hourglasses, false);
 
     const standing = (house: HmpHouseId, points: number): HmpHouseStanding => ({ house, points, updatedAt: now() });
     assert.strictEqual(leader([standing("gryffindor", 10), standing("slytherin", 5), standing("ravenclaw", 0), standing("hufflepuff", 0)]), "gryffindor");

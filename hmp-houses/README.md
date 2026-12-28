@@ -140,7 +140,7 @@ setting does nothing and `hmp-houses` logs a warning at startup.
 ## Reception Hall hourglasses
 
 The host keeps one set of house standings for every player, and the four hourglasses in the Reception Hall
-fill to them. `hourglasses` is off by default, which leaves the hourglasses and the game's own class and
+fill to them. `hourglasses` is on by default on this server (Portkey, 0.13.1). `"hourglasses": false` leaves the hourglasses and the game's own class and
 quest awards to the host. With `"hourglasses": true`, or `HMP_HOUSES_HOURGLASSES=true`, `hmp-houses` sets
 them to the House Cup ledger when it starts and again after every completed or recovered point transaction,
 so `/points`, `points.adjust` and `points.award` show in the hourglasses. A standing beyond the host's range

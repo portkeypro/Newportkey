@@ -50,7 +50,7 @@ function makeClient(opts = {}) {
     Events: { on: (n, fn) => { handlers[n] = fn; }, emit: (ev, v) => { if (ev !== "portkey:chatWho") uiEv.push([ev, v]); }, emitServer: (ev, d) => sent.push([ev, JSON.parse(d)]) },
     Game: { notify: (t) => notes.push(t), ...(opts.noHold ? {} : { setKeySwallowed: (k, v) => { hold[k] = v; }, setActionScreenEnabled: (v) => { hold.v = v; } }) },
     Doors: opts.noDoors ? undefined : { isUnlocked: (id) => (id in (opts.locks || {}) ? opts.locks[id] : null), setLock: (id, v) => { (opts.setLocks = opts.setLocks || []).push([id, v]); opts.locks[id] = v; return true; } },
-    Web, Settings, Spells, Talents, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
+    Web, Settings, Spells, Talents, SpellLearning: opts.SpellLearning, Speech: { incantations: () => ["Accio", "Stupefy", "Expulso"] },
   };
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
@@ -406,6 +406,46 @@ test("v1.17.0 แป้นไทย: กด 1-4 ระบบร่ายให�
   c.keys["2"](); assert.strictEqual(c.casts.length, 5);
   kb.th = true; c.keys["3"](); assert.deepStrictEqual(c.casts.slice(5), [2]);   // เพิ่งสลับเป็นไทย ยังไม่ถึงรอบเช็ก
   const o = makeClient({ loadouts: [[null, null, null, null]] }); o.apply({ ...P0, bar: false }); assert.strictEqual(o.reports().pop().castKeys, "not supported"); assert.strictEqual(o.keys["1"], undefined);
+});
+
+// ================= v1.18.0 คาบฝึก =================
+function lessonClient(o = {}) {
+  const defs = new Set(), S = { calls: [], refuse: "", supportedSpells: () => ["Revelio", "Lumos"], lessons: () => [...defs],
+    define: (id, d) => { S.calls.push(["define", id, d.icon || ""]); if (o.badIcon && d.icon) return { ok: false, reason: "invalid-image" }; defs.add(id); return { ok: true, reason: null }; }, undefine: (id) => defs.delete(id),
+    start: (n) => { S.calls.push(["start", n]); return S.refuse ? { started: false, reason: S.refuse } : { started: true, requestId: 7 }; }, cancel: (id) => { S.calls.push(["cancel", id]); return true; } };
+  const c = makeClient({ SpellLearning: S, ...o }); c.S = S; c.les = (d) => c.handlers["pkskills:lesson"](JSON.stringify(d));
+  c.open = (x) => c.les({ op: "open", token: "T", state: "invite", en: "Protego", th: "โล่", names: ["Protego"], glyph: { id: "pk_s_protego", title: "PROTEGO", path: [[1, 1]], checkpoints: [], chaser: {}, icon: "ui/img/spell_protego.png" }, ...x });
+  c.card = () => c.views.filter((v) => /lesson\.html/.test(v.url)).pop(); c.said = () => c.sent.filter(([e]) => e === "pkskills:lesson").map(([, d]) => d.ev);
+  c.fin = (status, requestId = 7) => c.handlers.spellLearningFinished({ requestId, status, spell: "x" }); c.ui = () => c.uiEv.filter(([e]) => e === "portkey:uiOpen").map(([, v]) => v);
+  c.last = () => { const v = c.card(); return v.emits[v.emits.length - 1][1]; };
+  return c;
+}
+test("v1.18.0 การ์ดชวน: F เป็นของการ์ด · เข้าฝึก › ไม่ผ่าน › ลองใหม่ › ผ่าน", () => {
+  const c = lessonClient(); c.open(); const v = c.card(); assert.strictEqual(v.o.focus, false); v.on["les:ready"](); assert.strictEqual(c.last().state, "invite"); assert.deepStrictEqual(c.ui(), [true]);
+  c.keys.f(); assert.deepStrictEqual(c.S.calls.map((x) => x[0]), ["define", "start"]); assert.deepStrictEqual(c.ui(), [true, false]); assert.strictEqual(c.last().state, "");
+  c.keys.f(); assert.strictEqual(c.S.calls.length, 2, "กดซ้ำระหว่างเล่นไม่เริ่มซ้อน");
+  c.fin("failed", 99); c.fin("failed"); assert.strictEqual(c.last().state, "fail"); c.keys.f(); c.fin("completed"); assert.deepStrictEqual(c.said(), ["start", "fail", "start", "done"]);
+  c.les({ op: "pass", token: "T", h: "ได้คาถา Protego", t: "ตรา", book: true }); assert.strictEqual(c.last().state, "pass"); c.runTimers(9000); assert.ok(c.card().dead);
+});
+test("v1.18.0 Backspace = ไว้ก่อน แล้วยังกด F ได้ · พิมพ์แชท / หน้าต่างอื่นเปิด = F ไม่ทำงาน", () => {
+  const c = lessonClient(); c.open(); c.card().on["les:ready"](); c.keys.backspace(); assert.strictEqual(c.last().state, "later"); assert.deepStrictEqual(c.ui(), [true, false]);
+  c.handlers["portkey:uiOpen"](true); c.keys.f(); c.runTimers(200); assert.strictEqual(c.S.calls.length, 0);
+  c.handlers["portkey:uiOpen"](false); c.keys.f(); c.runTimers(200); assert.ok(c.S.calls.some((x) => x[0] === "start"));
+  const d = lessonClient(); d.open(); d.runTimers(15000); d.card().on["les:ready"](); assert.strictEqual(d.last().state, "later", "ไม่กดใน 15 วิ = ย่อการ์ด");
+});
+test("v1.18.0 มีบทของเกม = ใช้ของเกม · ไอคอนใช้ไม่ได้ = ใช้ลายเดิมไม่มีไอคอน · เกมไม่ยอมเปิด = บอก", () => {
+  const c = lessonClient(); c.open({ names: ["Lumos"] }); c.keys.f(); assert.deepStrictEqual(c.S.calls, [["start", "Lumos"]]);
+  const d = lessonClient({ badIcon: true }); d.open(); d.keys.f(); assert.deepStrictEqual(d.S.calls.map((x) => x[0]), ["define", "define", "start"]);
+  const e = lessonClient(); e.S.refuse = "ui-busy"; e.open(); e.keys.f(); assert.deepStrictEqual(e.said(), ["start", "err"]); assert.match(e.notes.pop(), /ui-busy/);
+  const f = makeClient({}); f.handlers["pkskills:lesson"](JSON.stringify({ op: "open", token: "T", state: "auto", en: "X" })); assert.strictEqual(f.sent.filter(([x, y]) => x === "pkskills:lesson" && y.ev === "err").length, 1);
+});
+test("v1.18.0 จบคาบกลางมินิเกม = ยกเลิกให้ · แป้นไทยระหว่างเล่นไม่แย่งปุ่ม 1-4", () => {
+  const c = lessonClient({ kb: { th: true } }); assert.strictEqual(c.hold["1"], true); c.open(); c.keys.f(); assert.strictEqual(c.hold["1"], false); c.keys["1"](); assert.strictEqual(c.casts.length, 0);
+  c.les({ op: "close", token: "T", msg: "จบคาบ" }); assert.ok(c.S.calls.some((x) => x[0] === "cancel" && x[1] === 7)); assert.strictEqual(c.hold["1"], true); assert.ok(!c.said().includes("done"));
+});
+test("v1.18.0 /lessoncheck ฝั่งเกม: ส่งรายชื่อบท และลองลายทุกอัน", () => {
+  const c = lessonClient(); c.les({ op: "check" }); c.les({ op: "define", list: [{ id: "a", title: "A" }, { id: "b", title: "B" }] });
+  const d = c.sent.filter(([e]) => e === "pkskills:lesson").map(([, x]) => x); assert.deepStrictEqual(d[0].names, ["Revelio", "Lumos"]); assert.strictEqual(d[1].ok, 2); assert.strictEqual(c.S.lessons().length, 0);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

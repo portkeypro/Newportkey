@@ -84,7 +84,7 @@ var require_config = __commonJS({
         allowNegativePoints: true,
         commonRoomGroups: [],
         greatHallBanners: "game",
-        hourglasses: false
+        hourglasses: true
       };
       const loaded = Hmp2.config.load(env.HMP_HOUSES_CONFIG || "data/hmp-houses.json", {
         cwd: options.cwd || process.cwd(),
@@ -102,7 +102,7 @@ var require_config = __commonJS({
         allowNegativePoints: env.HMP_HOUSES_ALLOW_NEGATIVE === void 0 ? loaded.allowNegativePoints !== false : Hmp2.config.env.boolean(env.HMP_HOUSES_ALLOW_NEGATIVE, true),
         commonRoomGroups: groups(loaded.commonRoomGroups, "commonRoomGroups"),
         greatHallBanners,
-        hourglasses: env.HMP_HOUSES_HOURGLASSES === void 0 ? loaded.hourglasses === true : Hmp2.config.env.boolean(env.HMP_HOUSES_HOURGLASSES, false)
+        hourglasses: env.HMP_HOUSES_HOURGLASSES === void 0 ? loaded.hourglasses !== false : Hmp2.config.env.boolean(env.HMP_HOUSES_HOURGLASSES, true)
       };
     }
     module2.exports = { loadConfig: loadConfig2 };

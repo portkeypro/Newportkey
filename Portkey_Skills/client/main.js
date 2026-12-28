@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.17.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.18.0
+// - v1.18.0 🎓 ฝึกคาถาด้วยมินิเกมลากเส้นของเกม (การ์ดกด F, ui/lesson.html)
 // - v1.17.0 แป้นพิมพ์ไทยก็กด 1-4 ร่ายคาถาได้
 // - v1.14.0 สลับชุดคาถาด้วยลูกกลิ้งเมาส์อย่างเดียว (ปิดปุ่ม F1-F4 และ 5-8 ของเกม)
 // - v1.12.0 เปิด/ปิดสมุดคาถาด้วยปุ่ม I (เดิม T) · T เหลือแค่แชท
@@ -255,7 +256,7 @@
     setGameSpellHud(true);
   }
   function barSync() { if (policy && policy.bar !== false) barOpen(); else barClose(); }
-  try { Events.on("resourceStop", (name) => { if (name === RES) { barClose(); bookClose(); } }); } catch { /* ไม่มี */ }
+  try { Events.on("resourceStop", (name) => { if (name === RES) { lesEnd(); barClose(); bookClose(); } }); } catch { /* ไม่มี */ }
 
   on("pkskills:apply", (raw) => {
     const d = parse(raw); if (!d) return;
@@ -287,7 +288,7 @@
   let hudHid = false;
   Events.on("portkey:hudHide", (raw) => {
     const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
-    for (const v of [bar]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
+    for (const v of [bar, card]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
   });
   on("pkskills:notify", (raw) => { const d = parse(raw); if (d && d.msg) notify(d.msg, d.ok); });
 
@@ -426,13 +427,143 @@
   // v1.8.0 Protego Mana: บอกเซิร์ฟว่าร่าย Protego (เซิร์ฟเช็กสิทธิ์และเวลาพักเอง)
   on("localSpellCast", (spell) => { barShow(); if (policy && policy.protegoMana && /protego/i.test(String(spell || ""))) toServer("pkskills:protego"); });
 
+  // ---------------- v1.18.0 🎓 ฝึกคาถา: การ์ดกด F + มินิเกมลากเส้นของเกม ----------------
+  // การ์ดชวน / ลองใหม่ = บอกระบบอื่นว่ามี UI เปิดอยู่ (F ไม่ไปทำอย่างอื่นซ้อน) 15 วิ แล้วย่อเป็นการ์ดเล็ก กด F ได้ตลอดคาบ
+  const CARD_URL = `fw://resources/${RES}/ui/lesson.html`, CARD_MS = 15000, PASS_MS = 9000;
+  let card = null, cardReady = false, les = null, cardTimer = null, holdF = false, lesOtherUi = false, lesSelf = false, chatTyping = false, lesWait = null;
+  const SL = () => (typeof SpellLearning !== "undefined" && has(SpellLearning, "start") ? SpellLearning : null);
+  const lesTell = (ev, d) => { if (les) toServer("pkskills:lesson", { ev, token: les.token, ...d }); };
+  function lesHold(v) {
+    if (holdF === v) return; holdF = v;
+    if (!v && lesOtherUi) return;               // หน้าต่างอื่นเปิดอยู่ ไม่ไปปลดให้
+    lesSelf = true; try { uiOpen(v); } finally { lesSelf = false; }
+  }
+  const lesRunning = () => !!(les && les.state === "run");
+  const cardPush = () => {
+    if (card === null || !cardReady) return;
+    const show = les && les.state !== "run" ? { state: les.state, en: les.en, th: les.th, img: les.img, sub: les.sub, h: les.h, t: les.t, book: les.book, fkey: "F" } : null;
+    try { Web.emit(card, "les:state", JSON.stringify(show || { state: "" })); } catch (e) { warn("card emit", e); }
+  };
+  function cardOpen() {
+    if (card !== null || typeof Web === "undefined" || !has(Web, "createView")) return;
+    const size = (() => { try { return Web.getScreenSize(); } catch { return null; } })() || { width: 1920, height: 1080 };
+    let id = null;
+    try { id = Web.createView(CARD_URL, { x: 0, y: 0, width: size.width, height: size.height, zIndex: 60, visible: true, focus: false }); } catch (e) { warn("card view", e); id = null; }
+    if (id === null || id === undefined || (typeof id === "number" && id < 0)) return;
+    card = id; cardReady = false;
+    try { Web.on(id, "les:ready", safe("card ready", () => { if (card !== id) return; cardReady = true; cardPush(); })); } catch (e) { warn("card on", e); }
+  }
+  function cardClose() { if (card === null) return; const id = card; card = null; cardReady = false; try { Web.destroyView(id); } catch { /* ปิดไปแล้ว */ } }
+  function lesSet(state) {
+    if (!les) return;
+    les.state = state;
+    if (cardTimer) { clearTimeout(cardTimer); cardTimer = null; }
+    const ask = state === "invite" || state === "fail";
+    lesHold(ask && !chatTyping && !lesOtherUi);
+    const me = les;
+    if (ask) cardTimer = setTimeout(safe("card small", () => { if (les === me && les.state === state) lesSet("later"); }), CARD_MS);
+    if (state === "pass") cardTimer = setTimeout(safe("card done", () => { if (les === me) lesEnd(); }), PASS_MS);
+    if (bar !== null) { try { if (state === "run") Web.hideView(bar); else if (!hudHid) Web.showView(bar); } catch { /* เกมรุ่นเก่า */ } }
+    syncCast();
+    if (state === "run") cardPush(); else { cardOpen(); cardPush(); }
+  }
+  function lesEnd() {
+    if (cardTimer) { clearTimeout(cardTimer); cardTimer = null; }
+    if (lesWait) { clearTimeout(lesWait); lesWait = null; }
+    const was = les; les = null; lesHold(false); cardClose(); syncCast();
+    if (was && was.state === "run" && bar !== null && !hudHid) { try { Web.showView(bar); } catch { /* เกมรุ่นเก่า */ } }
+    if (was && was.req != null) { const S = SL(); try { if (S && has(S, "cancel")) S.cancel(was.req); } catch (e) { warn("lesson cancel", e); } }
+  }
+  const lesDefine = (S, g) => {
+    // บทที่วาดเองมีได้ 16 บท: ลบของเก่าก่อนทุกครั้ง
+    try { for (const id of S.lessons() || []) if (id !== g.id) S.undefine(id); } catch { /* ไม่มี */ }
+    const def = { title: g.title, path: g.path, checkpoints: g.checkpoints, chaser: g.chaser };
+    let r = g.icon ? S.define(g.id, { ...def, icon: g.icon }) : null;
+    if (!r || !r.ok) r = S.define(g.id, def);    // ไอคอนใช้ไม่ได้ = ใช้ไอคอนของเกม
+    return r && r.ok ? "" : String((r && r.reason) || "define refused");
+  };
+  function lesErr(reason) {
+    if (!les) return;
+    lesTell("err", { reason }); les.req = null;
+    notify(`เปิดมินิเกมไม่ได้ (${reason}) รอสักครู่แล้วกด F ใหม่`, false);
+    lesSet("later");
+  }
+  function lesStart() {
+    if (!les || !["invite", "later", "fail", "auto"].includes(les.state)) return;
+    const S = SL(); if (!S) return lesErr("เกมรุ่นนี้ไม่มีมินิเกม");
+    if (book) bookClose();
+    const known = {}; try { for (const n of S.supportedSpells() || []) known[norm(n)] = n; } catch { /* ไม่มี */ }
+    let name = (les.names || []).map((n) => known[norm(n)]).find(Boolean) || "";
+    lesHold(false);
+    if (!name) {
+      if (!les.glyph || !has(S, "define")) return lesErr("ไม่มีลายของคาถานี้");
+      const why = lesDefine(S, les.glyph); if (why) return lesErr(why);
+      name = les.glyph.id;
+    }
+    // เกมอาจบอกผลเร็วกว่าคำตอบของ start: ตั้งสถานะก่อนสั่ง
+    les.req = null; les.early = null; lesSet("run"); lesTell("start");
+    let r = null; try { r = S.start(name); } catch (e) { r = { started: false, reason: e && e.message ? e.message : String(e) }; }
+    if (!r || !r.started) return lesErr(String((r && r.reason) || "start refused"));
+    les.req = r.requestId;
+    if (les.early && les.early.requestId === les.req) lesResult(les.early);
+    return undefined;
+  }
+  function lesResult(res) {
+    if (!lesRunning()) return;
+    if (les.req == null) { les.early = res; return; }
+    if (res.requestId !== les.req) return;
+    les.req = null;
+    if (res.status === "completed") { les.state = "wait"; lesTell("done"); lesWait = setTimeout(safe("lesson wait", () => { lesWait = null; if (les && les.state === "wait") lesSet("later"); }), 8000); return; }
+    if (res.status === "cancelled") { lesTell("later"); lesSet("later"); return; }
+    lesTell("fail"); lesSet("fail");
+  }
+  on("spellLearningFinished", (raw) => { const d = parse(raw); if (d) lesResult(d); });
+  on("pkskills:lesson", (raw) => {
+    const d = parse(raw); if (!d) return;
+    if (d.op === "check") {
+      const S = SL(); let names = [], err = S ? "" : "no SpellLearning";
+      try { if (S) names = S.supportedSpells() || []; } catch (e) { err = e && e.message ? e.message : String(e); }
+      toServer("pkskills:lesson", { ev: "check", names, api: !!S, define: !!(S && has(S, "define")), err }); return;
+    }
+    if (d.op === "define") {
+      const S = SL(); if (!S || !has(S, "define") || lesRunning()) return;
+      let ok = 0; const bad = [];
+      for (const g of d.list || []) {
+        let why = ""; try { why = lesDefine(S, g); } catch (e) { why = e && e.message ? e.message : String(e); }
+        if (why) bad.push(`${g.id} ${why}`); else { ok++; try { if (has(S, "undefine")) S.undefine(g.id); } catch { /* ไม่เป็นไร */ } }
+      }
+      toServer("pkskills:lesson", { ev: "check", ok, bad }); return;
+    }
+    if (d.op === "open") { lesEnd(); les = { ...d }; if (d.state === "auto") lesStart(); else lesSet(["invite", "later", "fail"].includes(d.state) ? d.state : "invite"); return; }
+    if (!les || d.token !== les.token) return;
+    if (lesWait) { clearTimeout(lesWait); lesWait = null; }
+    if (d.op === "close") { lesEnd(); if (d.msg) notify(d.msg); return; }
+    if (d.op === "fail") { lesSet("fail"); return; }
+    if (d.op === "pass") { les.h = d.h; les.t = d.t; les.book = !!d.book; lesSet("pass"); }
+  });
+  on("portkey:uiOpen", (v) => {
+    if (lesSelf) return;
+    lesOtherUi = !!v && v !== "false";
+    if (lesOtherUi) { holdF = false; return; }                                  // หน้าต่างนั้นกันปุ่มให้อยู่แล้ว
+    if (les && (les.state === "invite" || les.state === "fail") && !chatTyping) setTimeout(safe("hold again", () => { if (les && (les.state === "invite" || les.state === "fail") && !lesOtherUi && !book) lesHold(true); }), 50);
+  });
+  on("portkey:chatOpen", (v) => { chatTyping = v === true || v === "true"; });
+  const lesFree = () => { try { if (has(Chat, "isOpen") && Chat.isOpen()) return false; } catch { /* ไม่มี */ } return !chatTyping && !lesOtherUi && !book; };
+  const onF = safe("key f", () => {
+    if (!les || !["invite", "later", "fail"].includes(les.state) || !lesFree()) return;
+    if (les.state !== "later") { lesStart(); return; }
+    // การ์ดเล็ก: ถ้า F นี้ไปเปิดหน้าต่างอื่น ให้หน้าต่างนั้นก่อน
+    const me = les; setTimeout(safe("late f", () => { if (les === me && les.state === "later" && lesFree()) lesStart(); }), 200);
+  });
+  const onBack = safe("key backspace", () => { if (les && (les.state === "invite" || les.state === "fail") && lesFree()) { lesTell("later"); lesSet("later"); } });
+
   // สมุดใช้ไม่ได้ (เกมเก่า) = ทำงานแบบเดิม: หน้า T ของเกม + ซ่อนแชท
   const useBook = () => !bookBroken && typeof Web !== "undefined" && has(Web, "createView");
-  const onBook = safe("key book", () => { if (book) bookClose(); else if (useBook()) bookOpen(); else notify("เครื่องนี้เปิดสมุดคาถาไม่ได้ กด T เพื่อใช้หน้าของเกมแทน"); });
+  const onBook = safe("key book", () => { if (lesRunning()) return; if (les && les.state === "pass") lesEnd(); if (book) bookClose(); else if (useBook()) bookOpen(); else notify("เครื่องนี้เปิดสมุดคาถาไม่ได้ กด T เพื่อใช้หน้าของเกมแทน"); });
   const onT = safe("key t", () => { if (useBook()) return; if (chatHidden) showChat(); else hideChat(); });
   const onEsc = safe("key esc", () => { if (book) bookClose(); else showChat(); });
   const bindKey = (k, fn) => { try { Key.bind(k, "down", fn); return true; } catch { try { Key.bind(k, fn); return true; } catch (e) { warn(`bind ${k}`, e); return false; } } };
-  if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey(BOOK_KEY, onBook); bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
+  if (typeof Key !== "undefined" && Key && has(Key, "bind")) { bindKey(BOOK_KEY, onBook); bindKey("f", onF); bindKey("backspace", onBack); bindKey("t", onT); if (!bindKey("escape", onEsc)) bindKey("esc", onEsc); }
 
   // v1.17.0 แป้นพิมพ์ไทย: เกมไม่รู้จักแถวเลข กด 1-4 แล้วไม่ร่าย › ระบบนี้ร่ายช่องนั้นให้แทน
   // เฉพาะตอนแป้นไม่ใช่ตัวอังกฤษ (กันเกมไม่ให้เห็นปุ่ม จะได้ไม่ร่ายซ้ำ) · แป้นอังกฤษ = ปุ่มของเกมตามเดิม
@@ -442,7 +573,7 @@
   const otherLayout = () => { try { return /[^\u0000-\u024f]/.test(String(Key.getLabel("f") || "")); } catch (e) { castErr = String(e && e.message ? e.message : e); return false; } };
   function syncCast() {
     if (!canCastKeys) return;
-    const v = otherLayout(); if (v === castOn) return;
+    const v = !lesRunning() && otherLayout(); if (v === castOn) return;   // ระหว่างมินิเกม ปุ่ม 1-4 เป็นของมินิเกม
     castOn = v;
     for (const k of CAST_KEYS) { try { Game.setKeySwallowed(k, v); } catch (e) { castErr = String(e && e.message ? e.message : e); warn(`swallow ${k}`, e); } }
   }
@@ -451,6 +582,7 @@
     return `${castOn ? "other language (server casts)" : "English (game casts)"}${castErr ? ` error ${castErr}` : ""}${castLast ? ` last ${castLast}` : ""}`;
   }
   const onCastKey = (i) => safe(`key ${i + 1}`, () => {
+    if (lesRunning()) return;
     const was = castOn; syncCast();
     if (!was && !castOn) return;                                   // แป้นอังกฤษ: เกมร่ายเอง
     try { if (Key.isDown("ctrl")) return; } catch { /* ไม่มี */ }   // Ctrl+1-5 = ช่องลัดกระเป๋า
