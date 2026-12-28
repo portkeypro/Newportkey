@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.2 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.3 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | live | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.2.2";
+const VERSION = "0.2.3";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -72,7 +72,7 @@ const drop = (g) => { if (g) { try { WorldObject.destroy(g.key); } catch { /* �
 const demos = new Map(); // player.id -> { p, id, mode, speed, area, from, objs, timers, asked, held, wild } · wild = จับมาจากสวน { garden, bag }
 function stop(p) {
   const d = demos.get(p.id); if (!d) return;
-  demos.delete(p.id); if (d.wild) garden.hush(p);
+  demos.delete(p.id); garden.hush(p);
   for (const t of d.timers) { clearTimeout(t); clearInterval(t); }
   for (const g of d.objs) drop(g);
   unride(d); if (d.held) { try { p.clearProp(PROP_KEY); } catch { /* ออกไปแล้ว */ } send(p, "pkgn:wiggle", { on: false }); }
@@ -154,7 +154,7 @@ function ready(d, from, v) {
   return g;
 }
 function fly(d, f, g) {
-  g.o.setScale(size); letGo(d); if (d.wild) garden.flown(d.p, d.wild, f, g.o);
+  g.o.setScale(size); letGo(d); garden.flown(d.p, d.wild, f, g.o);
   const heading = wayOf(f.v), start = now(), spin = Math.max(1, Math.round((f.t * 540) / 360)) * 360;   // หมุนครบรอบพอดีตอนถึงพื้น จะได้ลุกยืนต่อได้เลย
   const at = (t) => ({ x: f.from.x + f.v.x * t, y: f.from.y + f.v.y * t, z: f.from.z + f.v.z * t - (GRAVITY * t * t) / 2 });
   const timer = setInterval(() => {
@@ -196,6 +196,7 @@ function start(p, args) {
   if (d.mode === "hold") {
     // ปรับตำแหน่งในมือ: /gnome hold x y z pitch yaw roll
     if (!hold(d, args.slice(1))) return stop(p);
+    garden.wail(p, "own");
     return say(p, `Holding${d.saved ? " (saved in the bag menu)" : ""}. Position ${Object.values(d.off).join(" ")}  (change: /gnome hold x y z pitch yaw roll)`), say(p, "Left click to throw. /gnome off to put it away.");
   }
   if (mode === "throw" && !hold(d)) return stop(p);
