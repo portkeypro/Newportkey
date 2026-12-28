@@ -30,6 +30,7 @@ function makeWorld(opts = {}) {
   const dir = path.join(root, "resources", "Portkey_Skills");
   fs.mkdirSync(path.join(dir, "server"), { recursive: true });
   if (!opts.root || !fs.existsSync(path.join(dir, "package.json"))) fs.copyFileSync(path.join(RES_DIR, "package.json"), path.join(dir, "package.json"));
+  fs.copyFileSync(path.join(RES_DIR, "server", "glyphs.json"), path.join(dir, "server", "glyphs.json"));
   if (opts.img) { fs.mkdirSync(path.join(dir, "ui", "img"), { recursive: true }); for (const k of opts.img) fs.writeFileSync(path.join(dir, "ui", "img", `spell_${k}.png`), "x"); }
   if (opts.config) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "config.json"), JSON.stringify(opts.config)); }
   if (opts.skills) { fs.mkdirSync(path.join(root, "data", "Portkey_Skills"), { recursive: true }); fs.writeFileSync(path.join(root, "data", "Portkey_Skills", "skills.json"), JSON.stringify(opts.skills)); }
@@ -657,6 +658,58 @@ test("v1.11.0 ช่องคาถา: ไม่เคยวาง = โล่�
   put(p, "951", [["lumos"]]); put(p, "950", "bad"); w.players.splice(w.players.indexOf(p), 1);
   const q = w.player(7, 950); w.clientHandlers["pkskills:hello"](q); assert.deepStrictEqual(J(w.lastApply(q).slots), want);
   const o = w.player(8, 951); w.clientHandlers["pkskills:hello"](o); assert.deepStrictEqual(J(w.lastApply(o).slots), [E, E, E, E]);
+});
+
+// ================= v1.18.0 คาบฝึกด้วยมินิเกม =================
+const les = (w, p, ev, d) => w.clientHandlers["pkskills:lesson"](p, JSON.stringify({ ev, ...d }));
+const lesEv = (p, op) => p.events.filter(([e, d]) => e === "pkskills:lesson" && (!op || d.op === op)).map(([, d]) => d);
+
+test("v1.18.0 ลายที่วาดเอง 58 อัน อยู่ในกติกาของเกม (จุด ความยาว ระยะปุ่ม ชื่อ)", () => {
+  const G = JSON.parse(fs.readFileSync(path.join(RES_DIR, "server", "glyphs.json"), "utf8")), w = makeWorld();
+  const keys = new Set([...w.api.spells().map((s) => `spell:${s.key}`), ...w.api.talents().map((t) => `talent:${t.key}`)]), ids = new Set();
+  assert.strictEqual(Object.keys(G).length, 58); assert.strictEqual(w.api.talents().filter((t) => !G[`talent:${t.key}`]).length, 0);
+  for (const [k, g] of Object.entries(G)) {
+    assert.ok(keys.has(k), k); assert.ok(g.path.length >= 3 && g.path.length <= 65 && g.path.flat().every((n) => n >= 0 && n <= 1024), k);
+    const len = g.path.slice(1).reduce((a, q, i) => a + Math.hypot(q[0] - g.path[i][0], q[1] - g.path[i][1]), 0); assert.ok(len >= 800 && len <= 4000, k);
+    g.cp.forEach((c, i) => assert.ok(c[0] > 0 && c[0] < 1 && [1, 2, 3, 4].includes(c[1]) && (!i || (c[0] - g.cp[i - 1][0]) * len >= 100), k));
+    const id = `pk_${k[0]}_${k.split(":")[1]}`.slice(0, 32); assert.ok(/^\w{1,32}$/.test(id) && !ids.has(id), id); ids.add(id);
+  }
+});
+test("v1.18.0 ฝึกผ่าน: ปลดคาถาให้ · เล่นจบเร็วผิดปกติ / โทเคนผิด / ไม่ได้กดเริ่ม = ไม่นับ", () => {
+  const w = makeWorld(), p = w.player(1), got = [];
+  assert.strictEqual(w.api.lessonOpen(p, { kind: "spell", key: "protego", sub: "วิชาคาถา บทที่ 4" }, (ev, d) => { got.push([ev, d]); return ev === "pass" ? { t: "ได้ตรา" } : null; }), null);
+  const o = lesEv(p, "open")[0]; assert.strictEqual(o.state, "invite"); assert.ok(o.names.includes("Protego"));
+  les(w, p, "done", { token: o.token }); les(w, p, "start", { token: "x" }); assert.strictEqual(got.length, 0);
+  les(w, p, "start", { token: o.token }); les(w, p, "done", { token: o.token }); assert.deepStrictEqual(got.map((x) => x[0]), ["start", "fail"]); assert.ok(!w.api.has(p, "spell", "protego"));
+  const now = Date.now; les(w, p, "start", { token: o.token }); Date.now = () => now() + 9000; try { les(w, p, "done", { token: o.token }); } finally { Date.now = now; }
+  assert.ok(w.api.has(p, "spell", "protego")); assert.strictEqual(got.pop()[1].gained, true);
+  const r = lesEv(p, "pass")[0]; assert.strictEqual(r.h, "ได้คาถา Protego"); assert.strictEqual(r.t, "ได้ตรา");
+  const n = got.length; les(w, p, "done", { token: o.token }); assert.strictEqual(got.length, n, "ส่งซ้ำไม่นับ");
+});
+test("v1.18.0 Talent: เลเวลไม่ถึงบอกว่าขาดเท่าไหร่ · Basic Cast ไม่ต้องปลด · มีแล้วฝึกซ้ำได้", () => {
+  const w = makeWorld(), p = w.player(1, 101, 2);
+  assert.strictEqual(w.api.lessonBlock(p, "talent", "swift"), "ขาดอีก 3 เลเวล"); w.levels[1] = 5; assert.strictEqual(w.api.lessonBlock(p, "talent", "swift"), null);
+  assert.strictEqual(w.api.lessonBlock(p, "spell", "basic_cast"), null); assert.ok(w.api.lessonAlways("spell", "basic_cast") && w.api.lessonOwns(p, "spell", "basic_cast"));
+  w.api.grant(p, "spell", "lumos"); assert.strictEqual(w.api.lessonBlock(p, "spell", "lumos"), null);
+  assert.strictEqual(w.api.lessonList().length, 83);
+});
+test("v1.18.0 โหลดหน้าเกมใหม่ได้การ์ดคืน · ออกเกม = แจ้งคาบ", () => {
+  const w = makeWorld(), p = w.player(1), got = [];
+  w.api.lessonOpen(p, { kind: "spell", key: "lumos" }, (ev) => { got.push(ev); });
+  w.clientHandlers["pkskills:hello"](p); assert.strictEqual(lesEv(p, "open").length, 2);
+  w.fire("playerDisconnect", p); assert.deepStrictEqual(got, ["left"]);
+});
+test("v1.18.0 คำสั่งทดสอบ: เฉพาะแอดมิน · ไม่ให้คาถาจริง · /lessoncheck สรุปจากเกม", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }), a = w.player(1), s = w.player(2);
+  w.fire("chatCommand", s, "/lessontest protego", "lessontest"); assert.strictEqual(lesEv(s).length, 0);
+  w.fire("chatCommand", a, "/lessontest wiggenweld", "lessontest"); let o = lesEv(a, "open").pop(); assert.ok(o.state === "auto" && o.test && o.en === "Wiggenweld Potency I" && !o.names.length && o.glyph.path.length > 2);
+  w.fire("chatCommand", a, "/classtest", "classtest"); o = lesEv(a, "open").pop(); assert.ok(o.state === "invite" && o.en === "Protego");
+  const now = Date.now; les(w, a, "start", { token: o.token }); Date.now = () => now() + 9000; try { les(w, a, "done", { token: o.token }); } finally { Date.now = now; }
+  assert.match(lesEv(a, "pass")[0].t, /ทดสอบเท่านั้น/); assert.ok(!w.dataFile("config").x); assert.ok(!(w.api.lessonOwns(a, "spell", "protego")));
+  w.fire("chatCommand", a, "/lessontest zzz", "lessontest"); assert.match(a.chat.pop(), /ไม่พบ/);
+  w.fire("chatCommand", a, "/lessoncheck", "lessoncheck"); assert.strictEqual(lesEv(a, "define").flatMap((d) => d.list).length, 58);
+  les(w, a, "check", { names: ["Revelio", "Lumos", "Expulso", "Mystery"], api: true, define: true }); les(w, a, "check", { ok: 57, bad: ["pk_t_swift invalid-path"] }); w.runTimers();
+  const t = a.chat.join("\n"); assert.match(t, /ใช้ลายของเกม 3 คาถา: Revelio, Bombarda, Lumos/); assert.match(t, /57\/58 · ไม่ผ่าน: pk_t_swift/); assert.match(t, /ยังไม่ได้จับคู่: Mystery/);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

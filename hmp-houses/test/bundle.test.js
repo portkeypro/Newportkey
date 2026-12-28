@@ -5,7 +5,7 @@ const exportsMap = new Map();
 const handlers = new Map();
 const warnings = [];
 const logger = { info() {}, warn(message) { warnings.push(String(message)); }, error() {}, debug() {} };
-let configFile = {};
+let configFile = { hourglasses: false };
 const player = { id: 1, nickname: "Smoke", house: "Unaffiliated", sendChat() {} };
 const database = {
     transaction: async (work) => typeof work === "function" ? work(database) : [],
@@ -59,11 +59,11 @@ void (async () => {
     await handlers.get("resourceStart")("hmp-houses");
     assert.deepStrictEqual(warnings, [], "the game's own banners need no host support");
 
-    // The hourglasses and the game's own awards stay with the game by default; hourglasses: true shows the ledger and refuses the awards.
+    // The hourglasses and the game's own awards stay with the game when hourglasses is false; the default (Portkey 0.13.1) shows the ledger and refuses the awards.
     assert.strictEqual(handlers.has("housePointsRequest"), false);
     const filled = [];
     global.HousePoints = { setAll: (points) => { filled.push(points); return true; } };
-    configFile = { hourglasses: true };
+    configFile = {};
     handlers.clear();
     delete require.cache[serverBundle];
     require(serverBundle);
@@ -71,7 +71,7 @@ void (async () => {
     assert.strictEqual(handlers.get("housePointsRequest")(player, { house: "Slytherin", delta: 100, source: "award" }), false);
     assert.strictEqual(filled.length, 1);
     handlers.get("resourceStop")("hmp-houses");
-    configFile = {};
+    configFile = { hourglasses: false };
     handlers.clear();
     delete require.cache[serverBundle];
     require(serverBundle);
@@ -83,7 +83,7 @@ void (async () => {
 
     // Pinned banners hang once the ledger is ready, and "game" comes back at stop.
     const hung = [];
-    configFile = { greatHallBanners: "Hufflepuff" };
+    configFile = { greatHallBanners: "Hufflepuff", hourglasses: false };
     global.World = { setGreatHallBanners: (banners) => { hung.push(banners); return true; } };
     delete require.cache[serverBundle];
     require(serverBundle);
