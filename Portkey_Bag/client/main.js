@@ -147,8 +147,9 @@ Events.on("pkbag:previewStop", () => stopAnim());
 // ไม่เปิดโหมดแก้หน้าตา (Creator) กันท่าทางเล่นไม่ได้ · ปิดเมนู ADMIN = คืนกล้อง
 // ---------------------------------------------------------------------
 const CAM_MODES = { full: { dist: 470, height: 40, pitch: -2, fov: 40, shift: 0 }, half: { dist: 230, height: 70, pitch: -6, fov: 40, shift: 0 } };
-const cam = { on: false, mode: "full", zoom: 1, at: null, yaw: 0 };
+const cam = { on: false, held: false, mode: "full", zoom: 1, at: null, yaw: 0 };
 function camApply() {
+  if (cam.held) return;   // v2.15.0 แกนลากของในมือใช้กล้องของตัวเองอยู่
   const base = CAM_MODES[cam.mode] || CAM_MODES.full;
   try { CreatorPreview.setCamera({ ...base, dist: Math.round(base.dist * cam.zoom) }); } catch (e) { console.warn(`[${RES}] camera failed`, e); }
 }
@@ -167,7 +168,7 @@ function camStart() {
   try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ }   // หยุดเดินระหว่างไล่ดู (เหมือนลองชุด)
   camApply();
   setTimeout(() => { if (cam.on) camApply(); }, 400);
-  for (const ms of [300, 900]) setTimeout(() => { if (cam.on) { try { Events.emit("sixski:focus"); } catch { /* ไม่มี sixski-admin */ } } }, ms);
+  for (const ms of [300, 900]) setTimeout(() => { if (cam.on && !cam.held) { try { Events.emit("sixski:focus"); } catch { /* ไม่มี sixski-admin */ } } }, ms);
 }
 function camStop() {
   if (!cam.on) return;
@@ -190,6 +191,13 @@ Events.on("pkbag:cam", (raw) => {
   if (Number.isFinite(Number(d.zoom)) && d.zoom !== undefined) cam.zoom = Math.max(0.4, Math.min(2, Number(d.zoom)));
   camStart();
   if (d.turn) camTurn(Number(d.turn) || 0);
+});
+// v2.15.0 client/holdgizmo.js เปิด = หลีกกล้องให้ · ปิด = กล้องไล่ดูกลับมา และเมนู ADMIN รับคีย์บอร์ดคืน
+Events.on("pkbag:camHold", (on) => {
+  cam.held = on === true || on === "true";
+  if (cam.held) { if (cam.on) { try { CreatorPreview.restoreCamera(); } catch { /* ไม่เป็นไร */ } } return; }
+  if (cam.on) camApply();
+  try { Events.emit("sixski:focus"); } catch { /* ไม่มี sixski-admin */ }
 });
 Events.on("portkey:uiOpen", (open) => { if (open === false || open === "false") camStop(); });
 Events.on("resourceStop", (name) => { if (name === RES) camStop(); });
