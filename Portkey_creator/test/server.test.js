@@ -65,7 +65,7 @@ const pages = new Map(), notes = [];
 const sixski = {
   registerPerms: (res, list, grp) => { sixski.permList = { res, list, grp }; return list.length; },
   registerPage: (def) => { pages.set(def.id, def); return true; },
-  refreshPage() {}, notify: (p, msg, ok) => notes.push([p.id, msg, ok]), log() {},
+  refreshPage() {}, notify: (p, msg, ok) => notes.push([p.id, msg, ok]), log: (...a) => webLog.push(a),
   can: (p, perm) => !!(perms.get(p.id) && perms.get(p.id).has(perm)),
   playerList: () => players.map((p) => ({ id: String(p.id), nickname: p.nickname })),
   findPlayer: (id) => players.find((p) => String(p.id) === String(id)) || null,
@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.9.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.10.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -144,6 +144,7 @@ test("ตัวละครใหม่ (เห็นหน้าสร้าง
   assert.ok(S.sessions.has(3));
 });
 
+const webLog = [];
 test("บันทึก: ต้องเลือกเพศ · เก็บคำอ่านไทย + หน้าตา + เพศติดเลขตัวละคร แล้วคืนมิติและพากลับ", async () => {
   const p = players.find((x) => x.id === 3);
   client.get("pkcreator:save")(p, JSON.stringify({ thai: "x", needPronoun: true }));
@@ -721,6 +722,10 @@ test("v1.4.0 จุดเกิด: ไม่มีบ้าน / บ้าน�
   metaCalls.length = 0;
   assert.strictEqual(await S.prepareSpawn(7777), false);
   assert.ok(!metaCalls.length);
+});
+
+test("v1.10.0 สร้างตัวละครใหม่ จดลง Log ของเว็บ (ผูกเลขตัวละคร) · แต่งตัวใหม่ไม่จด", () => {
+  const n = webLog.filter((x) => x[0] === "charNew"); assert.ok(n.length > 0); assert.ok(n.every((x) => x[1] && x[3].name && /^c\d+$/.test(x[3].who))); assert.ok(!n.some((x) => x[3].who === "c101"));
 });
 
 (async () => {

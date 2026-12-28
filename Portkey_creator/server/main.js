@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -575,6 +575,7 @@ async function createCharacter(player, pc, look) {
   const cid = String(character.id);
   await c.metadata.setCharacter(character.id, "look", withPronoun(look, pc.pronoun));
   if (pc.thai) { try { await c.metadata.setCharacter(character.id, "nameTh", pc.thai); } catch (e) { fail(`save Thai name of character ${cid} failed`, e); } }
+  try { const a = sx(); if (a) a.log("charNew", player, null, { name: pc.thai || pc.name, who: `c${cid}` }); } catch { /* ไม่เป็นไร */ }   // v1.10.0 Log ของเว็บ
   chars[cid] = { t: Date.now(), thai: pc.thai || "", height: cleanHeight(pc.height) || 100 }; saveChars();
   if (pc.profile) saveProfile(cid, pc.profile);
   finish(player, true);

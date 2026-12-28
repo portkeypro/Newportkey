@@ -4,7 +4,7 @@ let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "adm-"));
 const resDir = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
 fs.copyFileSync(path.join(__dirname, "..", "package.json"), path.join(resDir, "package.json"));
-for (const f of ["security.js", "snapshots.js"]) fs.copyFileSync(path.join(__dirname, "..", "server", f), path.join(resDir, "server", f));
+for (const f of ["security.js", "snapshots.js", "serverlog.js"]) fs.copyFileSync(path.join(__dirname, "..", "server", f), path.join(resDir, "server", f));
 const errors = [], apis = {};
 const ctx = {
   require, console: { log() {}, warn() {}, error: (m) => errors.push(String(m)) }, process: { cwd: () => root },

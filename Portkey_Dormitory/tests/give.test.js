@@ -10,12 +10,12 @@ function boot() {
   fs.mkdirSync(path.join(res, "server"), { recursive: true });
   fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json"));
   for (const f of fs.readdirSync(path.join(SRC, "server"))) fs.copyFileSync(path.join(SRC, "server", f), path.join(res, "server", f));
-  const w = { all: [], chars: {}, houses: [], said: [], logs: [], perms: new Set(["admin"]), page: null, sorted: [], on: {}, cl: {} };
+  const w = { all: [], chars: {}, houses: [], said: [], logs: [], perms: new Set(["admin"]), page: null, sorted: [], later: [], on: {}, cl: {} };
   const host = { gameMinutes: () => 18 * 60, registerPerms() {}, registerPage(p) { w.page = p; }, refreshPage() {}, can: (p) => w.perms.has(p.nickname), log: (...a) => w.logs.push(a), sidOf: (p) => p.id };
   const mod = { exports: {} };
   const ctx = {
     require, module: mod, console: { log() {}, warn() {}, error() {} }, __dirname: path.join(res, "server"), process, Buffer,
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    setTimeout: (f) => { w.later.push(f); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
     Events: { on: (n, f) => { (w.on[n] ||= []).push(f); }, onClient: (n, f) => { w.cl[n] = f; } },
     Exports: { get: (r) => (r === "sixski-admin" ? host : null), register() {} },
     Imports: { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => w.chars[p.nickname] || null } } : n === "hmp-houses" ? { membership: { set: async (p, h) => { w.houses.push([p.nickname, h]); }, clear: async () => {}, get: async () => null } } : null) },
@@ -36,7 +36,7 @@ function boot() {
   w.quiz = (p, count = 10) => { const c = (e, d) => w.cl[e](p, d == null ? undefined : JSON.stringify(d)); c("dorm:open"); c("dorm:start"); for (let i = 0; i < count; i++) c("dorm:answer", { no: p.sent.filter((x) => x[0] === "dorm:question").at(-1)[1].no, pick: 0 }); };
   w.last = (p, e) => (p.sent.filter((x) => x[0] === e).at(-1) || [])[1];
   if (!w.page) for (const f of w.on.resourceStart || []) f("sixski-admin");
-  w.admin = w.join("admin");
+  w.host = host; w.admin = w.join("admin");
   return w;
 }
 
@@ -90,4 +90,12 @@ test("กันพลาด: ไม่มีสิทธิ์ · ออฟไ�
   assert.match(w.act(w.admin, "give", { key: "acc-new", house: "Gryffindor" }).error, /ตัวละคร/);
   w.all = w.all.filter((p) => p !== a); assert.equal(w.row("anna"), undefined);
   assert.match(w.act(w.admin, "give", { key: "acc-anna", house: "Gryffindor" }).error, /ออนไลน์/);
+});
+test("v0.12.0 Log ของเว็บ: คัดเสร็จจดทันที เวลาเดียวกับผลที่เก็บ · เปิดใหม่ส่งผลเก่าให้ครบ ไม่ต้องกลัวซ้ำ", () => {
+  const w = boot(), a = w.join("anna"), lists = []; w.join("ben");
+  w.m.publishHouse(a, { result: { house: "Gryffindor", scores: { Gryffindor: 3, Slytherin: 0, Ravenclaw: 0, Hufflepuff: 0 }, traits: {}, top: [], tied: false, rule: "score", answers: [] } });
+  const l = w.logs.find((x) => x[0] === "sorted"); assert.equal(l[1], a); assert.equal(l[3].house, "Gryffindor");
+  w.act(w.admin, "give", { key: "acc-ben", house: "Ravenclaw" });
+  w.host.logHouses = (r) => { lists.push(JSON.parse(JSON.stringify(r))); return r.length; }; w.later.length = 0; for (const f of w.on.resourceStart || []) f("sixski-admin"); w.later.forEach((f) => f());
+  const rows = lists.at(-1); assert.deepEqual(rows.map((r) => [r.acc, r.house, r.given]), [["acc-anna", "Gryffindor", false], ["acc-ben", "Ravenclaw", true]]); assert.equal(rows[0].at, l[3].at); assert.ok(rows.every((r) => /^\d+$/.test(r.cid) && r.name));
 });

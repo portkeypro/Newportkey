@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Letter (ฝั่งเซิร์ฟเวอร์)  v1.4.0
+// Portkey_Letter (ฝั่งเซิร์ฟเวอร์)  v1.5.0
 // ✉️ จดหมายส่งหากัน (ผูกกับตัวละคร ไม่ใช่ player id)
 // - คลิกขวาไอเท็ม "จดหมาย" (จดหมายเปล่า) ในกระเป๋า › เขียนจดหมาย = เปิดหน้าเขียน
 // - กดตราครั่ง = ส่ง · หักจดหมายเปล่า 1 ใบต่อ 1 ฉบับ (หักเฉพาะตอนส่งสำเร็จ)
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Letter";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 const VID = "letter";                       // รหัสในกระเป๋า v:letter:<id>
@@ -245,6 +245,8 @@ function sendLetter(player, raw) {
   letters.pending[to].push(letter);
   save("letters");
   lastSend.set(me, Date.now());
+  // v1.5.0 Log ของเว็บ: ใครส่งถึงใคร ไม่ส่งเนื้อความ
+  try { getApi("sixski-admin").log("letter", player, letter.toName, { who: `c${to}` }); } catch { /* ไม่ได้เปิด */ }
   questEvent(player, "letter", { id: to, name: letter.toName, n: 1 });   // v1.2.0 ภารกิจ: ส่งจดหมาย
   const rp = playerOfCid(to);
   if (rp) pushOwl(rp);

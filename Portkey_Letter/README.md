@@ -1,4 +1,4 @@
-# Portkey_Letter v1.4.0
+# Portkey_Letter v1.5.0
 
 ✉️ จดหมายส่งหากันระหว่างผู้เล่น (ผูกกับตัวละคร ไม่ใช่ player id) · ต้องมี **Portkey_Bag 2.7.0+**
 

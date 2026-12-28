@@ -59,7 +59,8 @@ const bagApi = {
   registerItemMenu: (id, m) => menus.set(id, m), unregisterItemMenu: (id) => menus.delete(id),
   registerVirtualItems: (id, m) => { virt.set(id, m); return true; }, unregisterVirtualItems: (id) => virt.delete(id),
 };
-global.Exports = { register() {}, get: (res) => (res === "Portkey_Bag" && bagOn ? bagApi : null) };
+global.Exports = { register() {}, get: (res) => (res === "Portkey_Bag" && bagOn ? bagApi : res === "sixski-admin" ? { log: (...a) => webLog.push(a) } : null) };
+const webLog = [];
 
 const L = require("../server/main.js");
 let pass = 0;
@@ -73,8 +74,8 @@ bi(A).paper1 = 3;
 flush();
 
 test("version 1.1.0 matches package.json", () => {
-  assert.equal(L.VERSION, "1.4.0");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version, "1.4.0");
+  assert.equal(L.VERSION, "1.5.0");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version, "1.5.0");
 });
 test("links to bag: blank menu + letters in bag", () => {
   assert.ok(menus.has("letter") && virt.has("letter"));
@@ -121,6 +122,7 @@ test("send: takes 1 blank, recipient online sees owl", () => {
   clear(A); clear(B);
   L.sendLetter(A, JSON.stringify({ to: "202", body: BODY }));
   assert.equal(last(A, "pkletter:result")[1].ok, true);
+  assert.equal(webLog.length, 1); assert.equal(webLog[0][0], "letter"); assert.equal(webLog[0][1], A); assert.equal(webLog[0][3].who, "c202"); assert.ok(webLog[0][2] && !JSON.stringify([webLog[0][2], webLog[0][3]]).includes(BODY), "ไม่ส่งเนื้อความ");
   assert.equal(bi(A).paper1, 2);
   assert.deepEqual(last(B, "pkletter:owl")[1], { count: 1, from: "Monela Bellavors Madevir" });
   const l = L.letters.pending["202"][0];
@@ -225,7 +227,7 @@ test("body cleaning keeps line breaks, strips control chars", () => {
 test("/lettercheck lines", () => {
   chat.length = 0; L.onChat(B, "/lettercheck", "lettercheck");
   const t = chat.filter(([id]) => id === 2).map(([, s]) => s).join("\n");
-  assert.ok(t.includes("Portkey_Letter v1.4.0")); assert.ok(t.includes("เลข 202")); assert.ok(t.includes("ในกระเป๋า 1/20"));
+  assert.ok(t.includes("Portkey_Letter v1.5.0")); assert.ok(t.includes("เลข 202")); assert.ok(t.includes("ในกระเป๋า 1/20"));
   assert.ok(t.includes("โชว์จดหมายฉบับละช่อง ✅"));
 });
 test("data saved and reloaded (letters + name book)", () => {
