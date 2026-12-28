@@ -46,13 +46,14 @@ test("v1.4.0 ลำแสงชนกัน: นับการกด F ที�
 });
 test("v1.7.0 เอฟเฟกต์สุ่มคู่: ตำแหน่งหัวส่งทุก ~16 ms · เสียงตอนกระโดด · ได้คู่แล้วเปลี่ยนเป็นไม้ไขว้ · ปิดแล้วเก็บหน้า", () => {
   const pair = (d) => on.get("pkbook:pair")(JSON.stringify(d)), snd = [], D8 = class extends Date { static now() { return now; } }; let now = 1e6; ctx.Date = D8; const n0 = created, d0 = destroyed;
-  ctx.Audio = { playSound: (e) => { snd.push(e); return 1; } }; ctx.LocalPlayer = { getBonePosition: (b, id) => (id === 9 ? null : { x: id * 100, y: 0, z: 170 }) };
+  const live = new Map(), dur = []; let sid = 0; ctx.Audio = { playSound: (e, o) => { snd.push(e); dur.push(o.duration); live.set(++sid, e); return sid; }, stopSound: (id) => live.delete(id) }; const hops = () => [...live.values()].filter((e) => e === "HOP").length; ctx.LocalPlayer = { getBonePosition: (b, id) => (id === 9 ? null : { x: id * 100, y: 0, z: 170 }) };
   ctx.Camera = { worldToScreen: (v) => ({ x: v.x / 1000, y: 1 - v.z / 400 }) };
   pair({ id: 1, op: "roll", ms: 1000, heads: [2, 3, 9], tt: [0, 100, 200, 600, 1000], a: [0, 1, 2, 1, 0], b: [1, 2, 0, 2, 1], snd: "HOP" }); assert.strictEqual(created, n0 + 1); assert.deepStrictEqual(snd, ["HOP"]);
   webOn.get("pair:ready")(); assert.strictEqual(toWeb.at(-1)[0], "pair:set"); assert.strictEqual(toWeb.at(-1)[1].op, "roll");
   later(); const [ev, p] = toWeb.at(-1); assert.strictEqual(ev, "pair:pos"); assert.ok(p[2][0] === 0.2 && Math.abs(p[2][2] - 0.25) < 1e-9 && p[9] === null, JSON.stringify(p));
-  now += 100; later(); assert.strictEqual(snd.length, 1, "ช่วงเร็วเว้นครั้ง"); now += 100; later(); assert.strictEqual(snd.length, 2); now += 400; later(); assert.strictEqual(snd.length, 3, "ช่วงช้าดังทุกครั้ง");
-  pair({ id: 1, op: "pair", a: 2, b: 3, snd: "PICK" }); assert.strictEqual(snd.at(-1), "PICK"); assert.strictEqual(created, n0 + 1); later(); assert.deepStrictEqual(Object.keys(toWeb.at(-1)[1]), ["2", "3"]);
+  now += 100; later(); assert.strictEqual(snd.length, 1, "ช่วงเร็วเว้นครั้ง"); now += 100; later(); assert.strictEqual(snd.length, 2); now += 400; later(); assert.strictEqual(snd.length, 3, "ช่วงช้าดังทุกครั้ง"); assert.strictEqual(hops(), 1, "ดังทีละเสียง ไม่ซ้อน");
+  pair({ id: 1, op: "pair", a: 2, b: 3, snd: "PICK" }); assert.strictEqual(snd.at(-1), "PICK"); assert.strictEqual(hops(), 0, "ได้คู่แล้วเสียงสุ่มดับ"); assert.strictEqual(snd.filter((e) => e === "PICK").length, 1); assert.ok(dur.every((x) => x > 0), "ทุกเสียงมีเวลาตัดจบ"); assert.strictEqual(created, n0 + 1); later(); assert.deepStrictEqual(Object.keys(toWeb.at(-1)[1]), ["2", "3"]);
   pair({ id: 99, op: "off" }); assert.ok(toWeb.at(-1)[0] !== "pair:off"); pair({ id: 1, op: "off" }); assert.strictEqual(toWeb.at(-1)[0], "pair:off"); later(); assert.strictEqual(destroyed, d0 + 1);
+  pair({ id: 2, op: "roll", ms: 1000, heads: [2, 3], tt: [0, 1000], a: [0, 0], b: [1, 1], snd: "HOP" }); assert.strictEqual(hops(), 1); pair({ id: 2, op: "off" }); assert.strictEqual(hops(), 0, "หยุดระหว่างสุ่ม = เสียงดับ"); later();
 });
 console.log(`\n${pass} passed`);

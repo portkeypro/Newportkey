@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งผู้เล่น)  v1.7.0
+// Portkey_Book (ฝั่งผู้เล่น)  v1.7.1
 // 📖 หน้าสมุดเวทมนตร์ (ui/book.html) เปิดเมื่อเซิร์ฟส่ง pkbook:open (คลิกขวาสมุดในกระเป๋า > เปิด หรือ /book)
 //   ← → พลิกหน้า · Esc / ✕ / คลิกนอกสมุด = ปิด
 // =====================================================================
@@ -113,14 +113,20 @@ if (typeof Key !== "undefined" && Key && typeof Key.bind === "function") for (co
 const PAIR_UI = `fw://resources/${RES}/ui/pair.html`, PAIR_STEP = 16, PAIR_UP = 42, PAIR_MAX = 180000;   // UP = ซม. เหนือหัว
 let pv = null;   // { id, ready, d, t0, hop, timer }
 const pq = (f) => { try { return f(); } catch { return null; } };
-const pairSound = (ev) => { if (ev && typeof Audio !== "undefined" && Audio && typeof Audio.playSound === "function") pq(() => Audio.playSound(ev)); };
+// v1.7.1 เสียงสุ่มของเกมเล่นวนไม่จบเอง: ดังทีละเสียง (หยุดอันเก่าก่อนเสมอ) และตั้งเวลาตัดจบกันค้างอีกชั้น
+const HOP_SEC = 1.5, PICK_SEC = 3;
+let hopSnd = 0;
+const hasAudio = () => typeof Audio !== "undefined" && Audio && typeof Audio.playSound === "function";
+const hopStop = () => { const id = hopSnd; hopSnd = 0; if (id && typeof Audio.stopSound === "function") pq(() => Audio.stopSound(id)); };
+const hopSound = (ev) => { hopStop(); if (ev && hasAudio()) hopSnd = pq(() => Audio.playSound(ev, { duration: HOP_SEC })) || 0; };
+const pickSound = (ev) => { hopStop(); if (ev && hasAudio()) pq(() => Audio.playSound(ev, { duration: PICK_SEC })); };
 /** ตำแหน่งเหนือหัวบนจอ [x, y, ขนาด 1 เมตรเทียบความสูงจอ] · ไม่เห็น = null */
 function headAt(pid) {
   const h = pq(() => LocalPlayer.getBonePosition("head", pid)); if (!h || !Number.isFinite(h.x)) return null;
   const a = pq(() => Camera.worldToScreen({ x: h.x, y: h.y, z: h.z + PAIR_UP })), b = a && pq(() => Camera.worldToScreen({ x: h.x, y: h.y, z: h.z + PAIR_UP - 30 }));
   return a ? [a.x, a.y, b ? Math.abs(b.y - a.y) / 0.3 : 0] : null;
 }
-function pairClose() { if (!pv) return; const v = pv; pv = null; clearTimeout(v.timer); pq(() => Web.destroyView(v.id)); }
+function pairClose() { hopStop(); if (!pv) return; const v = pv; pv = null; clearTimeout(v.timer); pq(() => Web.destroyView(v.id)); }
 const pairPush = () => { if (pv && pv.ready) pq(() => Web.emit(pv.id, "pair:set", { ...pv.d, at: Date.now() - pv.t0 })); };
 function pairStep() {
   const v = pv; if (!v) return;
@@ -129,17 +135,17 @@ function pairStep() {
   if (d.op === "roll") {
     let i = v.hop; while (i + 1 < d.tt.length && t >= d.tt[i + 1]) i++;
     // ช่วงแรกกระโดดถี่ เล่นเสียงเว้นครั้ง ไม่ให้ซ้อนกันจนรก
-    if (i !== v.hop) { v.hop = i; if (i < d.tt.length - 1 && (d.tt[i + 1] - d.tt[i] >= 300 || i % 2 === 0)) pairSound(d.snd); }
+    if (i !== v.hop) { v.hop = i; if (i < d.tt.length - 1 && (d.tt[i + 1] - d.tt[i] >= 300 || i % 2 === 0)) hopSound(d.snd); }
   }
   if (v.ready) { const ids = d.op === "roll" ? d.heads : [d.a, d.b], p = {}; for (const id of new Set(ids)) p[id] = headAt(id); pq(() => Web.emit(v.id, "pair:pos", p)); }
   v.timer = setTimeout(pairStep, PAIR_STEP);
 }
 Events.on("pkbook:pair", (raw) => {
   const d = parse(raw); if (!d) return;
-  if (d.op === "off") { if (!pv || pv.d.id !== d.id) return; const v = pv; if (v.ready) pq(() => Web.emit(v.id, "pair:off", {})); setTimeout(() => { if (pv === v && v.d.id === d.id) pairClose(); }, 700); return; }
+  if (d.op === "off") { if (!pv || pv.d.id !== d.id) return; hopStop(); const v = pv; if (v.ready) pq(() => Web.emit(v.id, "pair:off", {})); setTimeout(() => { if (pv === v && v.d.id === d.id) pairClose(); }, 700); return; }
   if (d.op !== "roll" && d.op !== "pair") return;
   if (typeof Camera === "undefined" || typeof Camera.worldToScreen !== "function") return;
-  pairSound(d.snd);
+  if (d.op === "roll") hopSound(d.snd); else pickSound(d.snd);
   if (pv) { pv.d = d; pv.t0 = Date.now(); pv.hop = 0; pairPush(); return; }
   let id = null; try { id = Web.createView(PAIR_UI, { focus: false, zIndex: 40, visible: true }); } catch (e) { console.warn(`[${RES}] pair view failed`, e); return; }
   if (id === null || id === undefined || (typeof id === "number" && id < 0)) return;
