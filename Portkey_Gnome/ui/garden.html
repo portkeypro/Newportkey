@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>สวนโนม</title>
+<!-- v0.2.0 ป้ายบอกปุ่มของผู้เล่น (กระดาษแบบเดียวกับป้าย F ของโรงเรียน) + แผงปักจุดของแอดมิน · ไม่รับเมาส์ -->
+<style>
+  @font-face { font-family: Pridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; font: 600 14px Pridi, "Leelawadee UI", Tahoma, sans-serif; }
+  [hidden] { display: none !important; }
+  #tips { position: fixed; left: 50%; bottom: 18vh; transform: translateX(-50%); display: flex; align-items: center; gap: 26px; white-space: nowrap; background: url("img/parchment.webp") center/100% 100% no-repeat; padding: 14px 30px; font-size: 20px; color: #3a2412; filter: drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
+  #tips span { display: flex; align-items: center; gap: 12px; }
+  #tips b { box-sizing: border-box; min-width: 34px; height: 34px; padding: 0 10px; border-radius: 8px; background: #8a2a1c; color: #fbecd0; display: grid; place-items: center; font-size: 18px; font-weight: 600; }
+  #pin { position: fixed; right: 24px; bottom: 60px; width: 290px; box-sizing: border-box; padding: 16px; border: 2px solid #d1aa6c; border-radius: 4px; background: #f2f0e7; color: #4b3730; }
+  #pin h3 { margin: 0 0 8px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+  #st { padding: 7px 10px; border-radius: 4px; background: #4b3730; color: #f2f0e7; }
+  #m { margin: 8px 0; font-size: 13px; color: #72665e; }
+  .k { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .k.off { opacity: .4; }
+  kbd { box-sizing: border-box; min-width: 88px; padding: 3px 8px; border-radius: 4px; background: #e8dcc6; font: inherit; font-size: 13px; text-align: center; }
+  .dark #pin { background: #1b190b; color: #f2f0e7; } .dark #st { background: #d1aa6c; color: #2d2a11; } .dark #m { color: #cfc4b0; } .dark kbd { background: #453a20; }
+</style>
+</head>
+<body>
+<div id="tips" hidden></div>
+<div id="pin" hidden>
+  <h3 id="name"></h3>
+  <div id="st"></div>
+  <div id="m"></div>
+  <div class="k"><kbd>G</kbd><span id="g"></span></div>
+  <div class="k" id="undo"><kbd>Backspace</kbd>ถอนจุดล่าสุด</div>
+  <div class="k" id="save"><kbd>Enter</kbd>บันทึก</div>
+  <div class="k"><kbd>X</kbd>ยกเลิก</div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function set(d) {
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
+    d = d || {}; const p = d.pin, tips = d.tips || [];
+    document.body.classList.toggle("dark", !!d.dark);
+    $("tips").hidden = !tips.length; $("pin").hidden = !p;
+    $("tips").replaceChildren(...tips.map(([k, t]) => { const s = document.createElement("span"), b = document.createElement("b"); b.textContent = k; s.append(b, t); return s; }));
+    if (!p) return;
+    $("name").textContent = p.name;
+    $("st").textContent = p.closed ? `2. ปักรูโนม · ${p.holes} รู` : `1. ปักมุมเขต · ${p.corners} มุม`;
+    $("m").textContent = p.wait ? "กำลังวัดพื้น ยืนรอแป๊บเดียว" : p.closed ? (p.holes ? "ปักหลายรู โนมจะโผล่กระจายกัน" : "เส้นบรรจบแล้ว เดินปักรูในเขต") : p.corners < 3 ? "เดินเรียงไปรอบสวนทางเดียวกัน" : "เดินกลับไปที่มุม 1 แล้วกด G เส้นจะบรรจบกัน";
+    $("g").textContent = p.closed ? "ปักรูตรงที่ยืน" : "ปักมุมตรงที่ยืน";
+    $("undo").classList.toggle("off", !p.corners || p.wait); $("save").classList.toggle("off", !p.closed || !p.holes || p.wait);
+  }
+  window.addEventListener("gn:set", (e) => set(e.detail));
+  if (typeof callEvent === "function") callEvent("gn:ready", null);
+</script>
+</body>
+</html>
