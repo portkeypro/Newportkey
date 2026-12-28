@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Gnome",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "Portkey",
   "description": "โนม: สวนโนมให้ผู้เล่นจับ ถือวิ่ง ขว้างออกนอกสวน หรือเก็บไปขาย · ตั้งค่าในเมนูแอดมิน หน้าโนม · /gnomecheck · ไฟล์โมเดลอยู่ใน portkey_models",
   "mafiahub": {

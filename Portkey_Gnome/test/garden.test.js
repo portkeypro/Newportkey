@@ -22,7 +22,7 @@ function world(o = {}) {
     const c = base(), ready = {}; Object.assign(c, {
       Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emit() {}, emitServer: (n, d) => svc[n](p, p.tamper ? p.tamper(n, d) : d) }, Camera: { capture: () => ({ rotation: { yaw: 0, pitch: 0 } }) }, Game: { setKeySwallowed: (k, v) => { if (v) p.swallow.add(k); else p.swallow.delete(k); } },
       Key: { bind: (k, st, f) => { keys[k] = f; return true; } }, Shapes: { create: (k, q) => { p.shapes[k] = q; }, update: (k, q) => { if (!p.shapes[k]) return false; Object.assign(p.shapes[k], q); return true; }, destroy: (k) => { delete p.shapes[k]; } },
-      Web: { createView: () => 1, on: (v, n, f) => { ready[n] = f; at(() => f(), 50); }, emit: (v, n, d) => { if (n === "gn:cry") (p.cries = p.cries || [], d.off ? (p.crying = false) : d.loop && p.crying ? (p.vol = d.vols[0]) : (p.crying = !!d.loop, p.cries.push(p.vol = d.vols[0]), p.heard = d)); else p.ui = d; }, hideView() {}, showView() {}, destroyView() { p.ui = null; } },
+      Web: { createView: () => 1, on: (v, n, f) => { ready[n] = f; at(() => f(), 50); }, emit: (v, n, d) => { if (n === "gn:cry" && d.snd === "walk") (p.talks = p.talks || []).push([clock.t, d.vols[0], d.who]); else if (n === "gn:cry") (p.cries = p.cries || [], d.off ? (p.crying = false) : d.loop && p.crying ? (p.vol = d.vols[0]) : (p.crying = !!d.loop, p.cries.push(p.vol = d.vols[0]), p.heard = d)); else p.ui = d; }, hideView() {}, showView() {}, destroyView() { p.ui = null; } },
       LocalPlayer: { setCastingEnabled: (v) => { p.cast = v; }, getPosition: () => p.pos, playClip: () => true, getRotation: () => ({ pitch: 0, yaw: p.body, roll: 0 }), stopEmote: () => true, setPropOffset: () => true },
       World: { lineTrace(a, b) { if (p.noGround) return null; const ga = a.z - S.ground(a.x, a.y), gb = b.z - S.ground(b.x, b.y); if (ga < 0 || gb > 0 || S.ground(a.x, a.y) === null) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
     for (const f of ["client/main.js", "client/garden.js"]) vm.runInNewContext(read(f), c);
@@ -70,7 +70,7 @@ test("จำนวนโนมอยู่ในช่วง · ไม่มี�
   p.go(90000, 0); w.wait(20000); assert.strictEqual(w.live().length, 0); assert.deepStrictEqual(w.errors, []);
 });
 test("เดินต่อเนื่อง: ตัวใหม่เริ่มตรงที่ตัวเก่าหยุด", () => {
-  const { w, b } = ready(); w.act(b, "set", { id: "gdaaaa1", k: "min", v: 1 }); w.act(b, "set", { id: "gdaaaa1", k: "max", v: 1 }); w.join("a", 3500, 1000); w.wait(60000);
+  const { w, b } = ready(); w.act(b, "set", { id: "gdaaaa1", k: "min", v: 1 }); w.act(b, "set", { id: "gdaaaa1", k: "max", v: 1 }); w.join("a", 3500, 1000); w.wait(200000);
   const G = w.made.filter((x) => /SK_Gnome/.test(x.model)); assert.ok(G.length > 6);
   for (let i = 1; i < G.length; i++) { const a = G[i - 1], s = a.motion ? (a.motion.speed * (G[i].born - a.born)) / 1000 : 0, h = a.motion ? (a.motion.heading * Math.PI) / 180 : 0; assert.ok(Math.hypot(a.x + Math.cos(h) * s - G[i].x, a.y + Math.sin(h) * s - G[i].y) < 8, `${i}`); }
 });
@@ -127,6 +127,10 @@ test("ร้องวน: ไม่หยุดระหว่างถือ �
   p.press("g"); assert.ok(!q.crying && !p.crying); w.wait(3000); assert.ok(!q.crying);
   p.go(3500, 1000); w.wait(8000); catchOne(w, p); p.go(60000, 500); w.wait(1000); assert.ok(q.crying); w.players.splice(w.players.indexOf(p), 1); w.fire("playerDisconnect", p); assert.ok(!q.crying);
   w.act(b, "cry", { id, v: "scream" }); const r = w.join("r", 3500, 1000); w.wait(8000); w.S.heard.length = 0; catchOne(w, r); w.wait(10000); assert.ok(w.S.heard.filter((x) => x[0] === "r").length >= 4); r.press("g"); const n = w.S.heard.length; assert.strictEqual(w.S.stopped.length, 1); w.wait(8000); assert.strictEqual(w.S.heard.length, n); assert.deepStrictEqual(w.errors, []);
+});
+test("เสียงตอนเดิน: สุ่มเวลา ไม่ซ้อนกัน หลายตัวสลับกัน · ไกลเกิน 20 เมตรไม่ได้ยิน", () => {
+  const { w } = ready(), p = w.join("a", 1000, 1000), q = w.join("q", 5000, 1000); Object.defineProperty(p, "pos", { value: { x: 1000, y: 1000, z: 900 } }); w.wait(120000);
+  const T = p.talks; assert.ok(T && T.length > 10, String(T && T.length)); for (let i = 1; i < T.length; i++) assert.ok(T[i][0] - T[i - 1][0] >= 4000); assert.ok(new Set(T.map((x) => x[2])).size > 4); assert.ok(new Set(T.map((x, i) => (i ? x[0] - T[i - 1][0] : 0))).size > 3); assert.ok(T.every((x) => x[1] <= 0.48)); assert.ok(!q.talks); assert.deepStrictEqual(w.errors, []);
 });
 test("ตั้งค่า: ช่องคู่ไม่สลับ ค่าผิดไม่รับ ไม่มีสิทธิ์ทำไม่ได้ · ของในรายการ", () => {
   const { w, b } = ready(), id = "gdaaaa1", g = () => w.state(b).list[0];

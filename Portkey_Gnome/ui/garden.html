@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>สวนโนม</title>
-<!-- v0.2.1 แผงปักจุดของแอดมิน + เสียงโนมร้อง · ไม่รับเมาส์ -->
+<!-- v0.2.2 แผงปักจุดของแอดมิน + เสียงโนมร้อง · ไม่รับเมาส์ -->
 <style>
   @font-face { font-family: Pridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; font: 600 14px Pridi, "Leelawadee UI", Tahoma, sans-serif; }
@@ -52,7 +52,7 @@
     if (old) { clearInterval(old.timer); old.a.pause(); cries.delete(d.who); }
     if (d.off) return;
     try {
-      const a = new Audio("snd/cry.mp3"), t0 = Date.now(), c = { a, timer: null, loop: !!d.loop, to: vols[0], seen: t0 }, end = () => { clearInterval(c.timer); a.pause(); if (cries.get(d.who) === c) cries.delete(d.who); };
+      const a = new Audio(d.snd === "walk" ? "snd/walk.mp3" : "snd/cry.mp3"), t0 = Date.now(), c = { a, timer: null, loop: !!d.loop, to: vols[0], seen: t0 }, end = () => { clearInterval(c.timer); a.pause(); if (cries.get(d.who) === c) cries.delete(d.who); };
       set(a, vols[0]); a.loop = c.loop || vols.length > 1; cries.set(d.who, c);
       if (c.loop) c.timer = setInterval(() => { if (Date.now() - c.seen > 2500) end(); else set(a, a.volume + (c.to - a.volume) * 0.3); }, 60);   // เซิร์ฟเงียบไป = หยุดเอง ไม่ร้องค้าง
       else if (vols.length > 1) c.timer = setInterval(() => { const i = Math.floor((Date.now() - t0) / d.step); if (i >= vols.length - 1) end(); else set(a, vols[i]); }, d.step);
