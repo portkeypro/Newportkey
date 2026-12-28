@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.0 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.1 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -44,6 +44,18 @@
       const y = look.yaw * RAD, one = () => { const g = ground(me.x + Math.cos(y) * 200, me.y + Math.sin(y) * 200, me.z); return g ? [g] : []; };
       reply({ id: d.id, pts: d.mode === "stand" ? one() : path(me, look.yaw) });
     } catch (e) { warn("ask", e); reply({ id: d.id }); }
+  });
+
+  // โมเดลขึ้นจริงไหม: ดูทุกครึ่งวินาที ไม่เกิน 6 วินาที
+  Events.on("pkgn:look", (raw) => {
+    const id = parse(raw).id; let n = 0;
+    const timer = setInterval(() => {
+      let s = null, r = "";
+      try { s = World.worldObjectState(id); } catch { r = "unknown"; }
+      if (s && s.actorLive) r = "ok"; else if (s && s.spawnFailed) r = "failed"; else if (++n >= 12 && !r) r = s ? "failed" : "missing";
+      if (!r) return;
+      clearInterval(timer); try { Events.emitServer("pkgn:seen", JSON.stringify({ r })); } catch (e) { warn("seen", e); }
+    }, 500);
   });
 
   // เกมไม่เล่นท่ากับของในมือ เลยขยับมุมให้ดูดิ้น (คนอื่นเห็นด้วย)

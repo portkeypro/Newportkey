@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.0 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.1 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome stand | walk | glide | run [ความเร็ว] | hold | throw | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -149,10 +149,14 @@ Events.onClient("pkgn:answer", (p, raw) => {
   }
   const pts = Array.isArray(a.pts) ? a.pts : [], need = mode === "stand" ? 1 : 24;
   if (pts.length !== need || !pts.every((q) => near(q, 2500, 1500))) { say(p, "No ground found here. Try an open place."); return stop(p); }
-  if (mode === "stand") { if (!add(d, put(pts[0], d.area, headingOf(pts[0], d.from), { animation: ANIM.stand }))) { say(p, `Cannot create the gnome: ${lastErr}`); return stop(p); } return say(p, "Standing in front of you."); }
+  if (mode === "stand") { if (!add(d, put(pts[0], d.area, headingOf(pts[0], d.from), { animation: ANIM.stand }))) { say(p, `Cannot create the gnome: ${lastErr}`); return stop(p); } say(p, "Standing in front of you. Checking the model on your PC..."); return send(p, "pkgn:look", { id: Number(d.objs[0].o.id) }); }
   say(p, `${mode} at ${d.speed} cm/s. /gnome off to stop.`);
   return mode === "glide" ? glide(d, pts) : legs(d, [0, 6, 12, 18].map((i) => pts[i]));
 });
+
+/** เครื่องคนสั่งบอกว่าโมเดลขึ้นจริงไหม (เซิร์ฟเองไม่รู้) */
+const SEEN = { ok: "Model: OK, it is in the world.", failed: "Model: FAILED to load. The game cannot open the gnome files.", missing: "Model: the object never reached your PC.", unknown: "Model: cannot check on this game version." };
+Events.onClient("pkgn:seen", (p, raw) => { const d = demos.get(p.id), r = parse(raw).r; if (!d || d.mode !== "stand" || !d.objs.length || d.told || !Object.prototype.hasOwnProperty.call(SEEN, r)) return; d.told = true; say(p, SEEN[r]); });
 
 Events.on("chatCommand", (p, message, command, args) => {
   if (String(command || "").toLowerCase().replace(/^\//, "") !== "gnome") return;
