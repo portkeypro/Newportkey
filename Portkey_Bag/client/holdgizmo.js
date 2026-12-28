@@ -1,9 +1,9 @@
 // =====================================================================
-// Portkey_Bag v2.15.1 (ฝั่งแอดมิน): ปรับของในมือด้วยแกนลาก
+// Portkey_Bag v2.16.0 (ฝั่งแอดมิน): ปรับของในมือด้วยแกนลาก
 // - ลูกศร 3 แกน = เลื่อน · วงแหวน 3 วง = หมุน · จุดขาว = ขนาด · Shift ค้าง = ละเอียด
 // - คลิกขวาลาก = หมุนกล้องรอบมือ · ล้อเมาส์ = ซูม
 // - v2.15.1 เช็กตลอดว่ากล้องนี้ขึ้นจอจริง โดนกล้องอื่นแย่ง = ดึงกลับ · ยังไม่ขึ้นจอ = ไม่รับคลิกหาทิศ (คำนวณจากกล้องผิดตัว)
-// - เกมบอกแค่ว่ามืออยู่ตรงไหน ไม่บอกว่าหันทางไหน: ครั้งแรกของแต่ละมือให้คลิกกลางของ 4 ครั้ง
+// - เกมบอกแค่ว่ามืออยู่ตรงไหน ไม่บอกว่าหันทางไหน: ครั้งแรกของแต่ละมือให้คลิกลูกบอล 4 ครั้ง (v2.16.0)
 //   แล้วจำทิศเทียบกับกระดูกมือ เปลี่ยนท่าก็ยังใช้ได้ (อ่านกระดูกไม่ได้ = จำแยกตามท่า)
 // - เปิดจากแผงไล่ดูของในมือ เมนู ADMIN ยังเปิดอยู่แต่ซ่อน · เซิร์ฟตรวจสิทธิ์ทุกครั้ง
 // =====================================================================
@@ -52,18 +52,20 @@
   const flip = (m) => [0, 1, 2].map((i) => m.map((a) => a[i]));
   const ROTS = { a: signed(-1, -1, -1), s: signed(1, 1, 1), p: signed(-1, 1, -1), y: signed(1, -1, 1), b: { to: (h) => flip(axesOf(h)), from: (m) => anglesOf(flip(m)) } };
 
-  let gz = null, camSaw = "none", camPulls = 0;   // camSaw: none = ยังไม่เคยเปิด · yes / no = กล้องขึ้นจอไหม (ให้ /holdcheck)
+  let gz = null, camSaw = "none", camPulls = 0, calSaw = null;   // camSaw: none = ยังไม่เคยเปิด · yes / no = กล้องขึ้นจอไหม (ให้ /holdcheck)
 
   // =====================================================================
   // หาทิศของมือจากคลิก
   // =====================================================================
-  const CAL_CM = 20, CAL_MS = 400, STILL_MS = 400, STILL_MAX = 6000;
-  // ท่าเอียงที่กลางของไปอยู่คนละที่ในทุกแบบของ ROTS · ปกติใช้ท่าแรก (คลิกที่ 4) ถ้ายังแยกไม่ออกค่อยขอคลิกที่ 5 และ 6
-  const SPINS = [{ x: 0, y: 0, z: 0, pitch: 90, yaw: 60, roll: 0 }, { x: 0, y: 0, z: 20, pitch: 30, yaw: -70, roll: 80 }, { x: -20, y: 0, z: 0, pitch: -50, yaw: 130, roll: -60 }];
+  // ลูกบอลเล็กห่างจุดถือ 45 ซม. ทีละแกน: คลิกพลาด 1 ซม. ทิศเพี้ยนแค่องศากว่าๆ (v2.15 คลิกกลางของเอง ของตัวใหญ่เล็งไม่แม่น แกนเลยกลับทิศ)
+  const BALL = "/Game/Gameplay/Nurturing/Creatures/Meshes/Toys/SM_Sanc_BeastToy_QuidditchQuaffle.SM_Sanc_BeastToy_QuidditchQuaffle", BALL_KEY = "pkbag_cal";
+  const CAL_CM = 45, BALL_SCALE = 0.35, CAL_MS = 400, STILL_MS = 400, STILL_MAX = 6000, BALLS = 4;
   const ZERO = { pitch: 0, yaw: 0, roll: 0 };
-  /** ของอยู่ตรงไหนตอนคลิกครั้งที่ n (สลับมุมกล้องให้เห็นความลึก) */
-  const calPose = (n, scale) => (n < 3 ? { x: n === 1 ? CAL_CM : 0, y: n === 2 ? CAL_CM : 0, z: 0, ...ZERO, scale: 1 } : { ...SPINS[n - 3], scale });
-  const CAL_VIEW = [{ yaw: 215, pitch: -15 }, { yaw: 215, pitch: -15 }, { yaw: 135, pitch: -40 }, { yaw: 135, pitch: -40 }, { yaw: 215, pitch: -15 }, { yaw: 180, pitch: -60 }];
+  // ยืดลูกบอลเป็นแท่งแล้วเอียง: ปลายแท่งบอกว่าเกมนับก้ม/หัน/ตะแคงแบบไหน (ทุกแบบของ ROTS ชี้คนละทาง)
+  const SPINS = [{ pitch: 40, yaw: 55, roll: 0 }, { pitch: -35, yaw: 130, roll: 60 }, { pitch: 60, yaw: -35, roll: -80 }];
+  const ROD = { x: 2.2, y: 0.15, z: 0.15 };
+  const calPose = (n) => (n < BALLS ? { x: n === 1 ? CAL_CM : 0, y: n === 2 ? CAL_CM : 0, z: n === 3 ? CAL_CM : 0, ...ZERO, scale: 1 } : { x: 0, y: 0, z: 0, ...SPINS[n - BALLS], scale: 1 });
+  const CAL_VIEW = [{ yaw: 215, pitch: -10 }, { yaw: 150, pitch: -40 }, { yaw: 215, pitch: -10 }, { yaw: 150, pitch: -40 }, { yaw: 215, pitch: -10 }, { yaw: 150, pitch: -45 }, { yaw: 180, pitch: -10 }];
 
   /** กลางของห่างจากเส้นสายตาที่คลิกเท่าไร (ซม. 2 ทิศ) */
   function missOf(hit, m, mid, rot) {
@@ -73,7 +75,7 @@
   }
   /** แก้สมการ 6 ตัว (หมุน 3 + กลางของ 3) แบบค่อยๆ เข้าใกล้ */
   function fit(hits, m, mid, rot) {
-    const cost = (M, c) => { const r = []; for (const h of hits) { const k = h.pose.scale > 1 ? 1 / h.pose.scale : 1; for (const v of missOf(h, M, c, rot)) r.push(v * k); } for (const v of c) r.push(v * 0.02); return r; };
+    const cost = (M, c) => { const r = []; for (const h of hits) { const k = h.pose.scale > 1 ? 1 / h.pose.scale : 1; for (const v of missOf(h, M, c, rot)) r.push(v * k); } for (const v of c) r.push(v * 0.05); return r; };
     const step = (M, c, i, d) => (i < 3 ? [M.map((v) => about(DIRS[i], d, v)), c] : [M, c.map((v, n) => (n === i - 3 ? v + d : v))]);
     const sq = (r) => r.reduce((s, v) => s + v * v, 0);
     let r = cost(m, mid), e = sq(r), lam = 0.01;
@@ -89,7 +91,8 @@
     return { m: tidy(m), mid, e, rot };
   }
   const DIRS = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const tidy = ([x, y]) => { x = unit(x); const z = unit(cross(x, y)); return [x, cross(z, x), z]; };
+  /** จัดให้ตั้งฉากกัน · มือกลับด้าน (จุดถือที่เกมสะท้อนมา) ก็กลับด้านไว้ตามเดิม */
+  const tidy = ([x, y, z0]) => { x = unit(x); const z = unit(cross(x, y)); return [x, cross(z, x), dot(z, z0) < 0 ? z.map((v) => -v) : z]; };
   function gauss(A) {
     const n = A.length;
     for (let i = 0; i < n; i++) {
@@ -102,28 +105,31 @@
     for (let i = n - 1; i >= 0; i--) { let s = A[i][n]; for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
     return x;
   }
-  /** จาก 3 คลิกแรก → คำตอบที่เป็นไปได้ทั้งหมด (คลิกถัดไปเลือก) */
-  function solveThree(hits) {
-    const h0 = hits[0], near = plus(plus(h0.a, h0.d, dot(plus(h0.o, h0.a, -1), h0.d)), h0.o, -1), found = [];
-    const dirs = DIRS.flatMap((v) => [v, v.map((n) => -n)]);
+  /** จาก 4 คลิกที่ลูกบอล → { m, mid, e } · null = คลิกไม่เข้าเค้า */
+  function solveBalls(hits) {
+    const dirs = DIRS.flatMap((v) => [v, v.map((n) => -n)]), found = [];
     for (const x of dirs) for (const y of dirs) {
       if (dot(x, y)) continue;
-      const m = [x, y, cross(x, y)], s = fit(hits, m, into(m, near), "s");
-      if (s.e < 12 && size(s.mid) < 80 && !found.some((q) => apart(q.m, s.m) < 6)) found.push(s);
+      for (const k of [1, -1]) { const s = fit(hits, [x, y, cross(x, y).map((v) => v * k)], [0, 0, 0], "s"); if (size(s.mid) < 15) found.push(s); }
     }
-    return found.sort((a, b) => a.e - b.e);
+    found.sort((a, b) => a.e - b.e);
+    const best = found[0]; if (!best || best.e > 25) return null;
+    return found.some((s) => s.e < best.e * 1.5 + 1 && dot(s.m[0], best.m[0]) + dot(s.m[1], best.m[1]) + dot(s.m[2], best.m[2]) < 2.6) ? null : best;
   }
-  const spinScale = (sols) => round(clamp(12 / Math.max(0.1, size(sols[0].mid)), 1, 6), 10);
-  /** คลิกที่ 4 ขึ้นไป → { m, mid, rot } · "bad" = คลิกไม่เข้าเค้า · "more" = ยังมีหลายคำตอบ ขอคลิกเพิ่ม */
-  function solveSpin(sols, hits) {
-    const all = []; for (const s of sols) for (const rot of Object.keys(ROTS)) all.push(fit(hits, s.m, s.mid, rot));
-    all.sort((a, b) => a.e - b.e);
-    const best = all[0]; if (!best || best.e > 3 * hits.length) return "bad";
-    const tied = all.filter((s) => s.e < best.e * 1.6 + 0.4);
-    if (tied.some((s) => apart(s.m, best.m) > 12)) return "more";
-    // ของที่จุดยึดอยู่ตรงกลางพอดี วัดแบบการหมุนไม่ได้: ใช้แบบที่เคยเห็นในเกม
-    if (size(best.mid) * hits[3].pose.scale < 4) return tied.find((s) => s.rot === "a") || best;
-    return tied.some((s) => s.rot !== best.rot) ? "more" : best;
+  /** จากคลิกที่ปลายแท่ง → แบบการหมุนของเกม · "bad" = คลิกไม่เข้าเค้า · "more" = ยังแยกไม่ออก */
+  function solveRod(hits, m) {
+    const all = Object.keys(ROTS).map((rot) => {
+      let e = 0;
+      for (const h of hits) {
+        const d = out(m, ROTS[rot].to(h.pose)[0]), n = cross(d, h.d), l = size(n), w = plus(h.a, h.o, -1);
+        const t = l > 0.05 ? dot(cross(w, h.d), n) / (l * l) : 0;   // จุดบนแท่งที่ใกล้เส้นสายตาสุด
+        const miss = l > 0.05 ? Math.abs(dot(w, n)) / l : size(cross(w, h.d));
+        e += miss * miss + Math.max(0, 15 - Math.abs(t)) ** 2 + Math.max(0, Math.abs(t) - 60) ** 2;   // คลิกปลาย ไม่ใช่กลางแท่ง
+      }
+      return { rot, e };
+    }).sort((a, b) => a.e - b.e);
+    if (all[0].e > 40 * hits.length) return "bad";
+    return all[1].e < all[0].e * 2 + 60 ? "more" : all[0].rot;
   }
   /** กลางของจาก 2 คลิกคนละมุม เมื่อรู้ทิศมือแล้ว */
   function solveMid(hits, m, rot) {
@@ -177,33 +183,46 @@
   }
   function keepMid(mid) { gz.mid = mid.map((v) => round(v, 100)); Events.emitServer("pkbag:gizmoAxes", { mid: gz.mid }); }
 
-  function calStart(kind, bad) {   // kind: axes = 4 คลิก · mid = 2 คลิก
-    gz.cal = { kind, hits: [], at: Date.now(), from: Date.now(), bad: !!bad, scale: 1 };
+  const otherRot = () => { const A = gz.axes[gz.side === "r" ? "l" : "r"], p = A && (A.bones || Object.values(A.poses || {})[0]); return p && ROTS[p.rot] ? p.rot : ""; };
+  function calStart(kind, bad, rot, tries = 0) {   // kind: axes = ลูกบอล 4 คลิก (+ แท่ง 2-3 คลิก ครั้งแรกครั้งเดียว) · mid = กลางของ 2 คลิก
+    gz.cal = { kind, hits: [], at: Date.now(), from: Date.now(), bad: !!bad, rot: rot || "", of: kind === "mid" ? 2 : rot ? BALLS : BALLS + 2, held: 0, tries };
+    if (kind === "axes") ballOn(); else ballOff();
     gz.drag = null; gz.hover = ""; wipe(); calView(); gz.dirty = true; tell();
   }
   function calView() {
-    const n = gz.cal.hits.length, v = CAL_VIEW[gz.cal.kind === "mid" ? n * 2 : n], was = gz.cal.kind === "axes" && (n === 1 || n === 3);   // คลิกคู่เดียวกันใช้มุมเดิม
-    if (!was) { Object.assign(gz.cam, { yaw: wrap(gz.yaw + v.yaw), pitch: v.pitch }); gz.camMoved = Date.now(); }
-    gz.cam.dist = Math.max(gz.cam.dist, 110);
+    const n = gz.cal.hits.length, v = CAL_VIEW[n], was = n && CAL_VIEW[n - 1] && gz.cal.kind === "axes" && v.yaw === CAL_VIEW[n - 1].yaw;   // คลิกคู่เดียวกันใช้มุมเดิม
+    if (!was) { Object.assign(gz.cam, { yaw: wrap(gz.yaw + v.yaw + gz.cal.tries * 50), pitch: v.pitch });   // เริ่มใหม่ = เปลี่ยนมุมกล้อง กันมุมที่แยกไม่ออกซ้ำ
+      gz.camMoved = Date.now(); }
+    gz.cam.dist = Math.max(gz.cam.dist, 120);
   }
-  const calReady = () => { const now = Date.now(); return gz.shown && now - gz.cal.at >= CAL_MS && (now - gz.stillAt >= STILL_MS || now - gz.cal.from > STILL_MAX); };
-  function calEnd() { gz.cal = null; gz.dirty = true; view("front"); gz.cam.dist = 75; tell(); }
+  const calReady = () => { const now = Date.now(); return gz.shown && (gz.cal.kind === "mid" || (gz.cal.held && now - gz.cal.held >= 500)) && now - gz.cal.at >= CAL_MS && (now - gz.stillAt >= STILL_MS || now - gz.cal.from > STILL_MAX); };
+  const ballPose = () => { const n = gz.cal.hits.length, p = calPose(n); return { ...p, scale: n < BALLS ? BALL_SCALE : ROD }; };
+  function ballOn() { quiet(() => LocalPlayer.equipProp(BALL, { key: BALL_KEY, socket: SOCKET[gz.side], offset: ballPose() })); gz.ball = true; }
+  function ballOff() { if (gz && gz.ball) { gz.ball = false; quiet(() => LocalPlayer.clearProp(BALL_KEY)); } }
+  function calEnd() { ballOff(); gz.cal = null; gz.dirty = true; view("front"); gz.cam.dist = 75; tell(); }
   function calClick(m) {
     if (!Number.isFinite(m.x) || !calReady()) return;
     const c = gz.cal, r = rayOf(m); if (!r) return;
-    c.hits.push({ ...r, o: gz.o, pose: offset() }); c.at = Date.now(); c.bad = false;
+    c.hits.push({ ...r, o: gz.o, pose: c.kind === "axes" ? calPose(c.hits.length) : offset() }); c.at = Date.now(); c.bad = false;
     const n = c.hits.length;
     if (c.kind === "mid") {
       if (n === 2) { const mid = solveMid(c.hits, gz.known.m, gz.known.rot); if (!mid) { calStart("mid", true); return; } keepMid(mid); calEnd(); return; }
-    } else if (n === 3) {
-      c.sols = solveThree(c.hits); if (!c.sols.length) { calStart("axes", true); return; }
-      c.scale = spinScale(c.sols);
-    } else if (n > 3) {
-      const s = solveSpin(c.sols, c.hits);
-      if (s === "bad" || (s === "more" && n === 3 + SPINS.length)) { calStart("axes", true); return; }
-      if (s !== "more") { gz.known = { m: s.m, rot: s.rot }; keepMid(s.mid); remember(s); calEnd(); return; }
+    } else if (n === BALLS) {
+      c.fit = solveBalls(c.hits); if (!c.fit) { calStart("axes", true, c.rot, c.tries + 1); return; }
+      if (c.rot) { calDone(c.rot); return; }
+    } else if (n > BALLS + 1) {
+      const rot = solveRod(c.hits.slice(BALLS), c.fit.m);
+      if (rot === "more" && n < BALLS + SPINS.length) c.of = n + 1;
+      else if (rot === "bad" || rot === "more") { c.hits.length = BALLS; c.of = BALLS + 2; c.bad = true; c.tries++; }   // ลูกบอลถูกแล้ว คลิกแท่งใหม่อย่างเดียว
+      else { calDone(rot); return; }
     }
     calView(); gz.dirty = true; tell();
+  }
+
+  function calDone(rot) {
+    const { m, e } = gz.cal.fit; gz.known = { m, rot };
+    calSaw = { off: round(Math.sqrt(e / BALLS), 10), rot, flip: dot(cross(m[0], m[1]), m[2]) < 0 };
+    remember(gz.known); calEnd();
   }
 
   // =====================================================================
@@ -264,7 +283,7 @@
   // ของในมือ
   // =====================================================================
   const angles = (h) => ({ pitch: h.rp, yaw: h.ry, roll: h.rr });
-  const offset = () => { if (gz.cal && gz.cal.kind === "axes") return calPose(gz.cal.hits.length, gz.cal.scale); const h = gz.hold; return { x: h.ox, y: h.oy, z: h.oz, ...angles(h), scale: h.scale }; };
+  const offset = () => { const h = gz.hold; return { x: h.ox, y: h.oy, z: h.oz, ...angles(h), scale: h.scale }; };
   /** กลางของเทียบกับจุดถือ (ในกรอบของจุดถือ) */
   const midAt = (h) => plus([h.ox, h.oy, h.oz], out(ROTS[gz.known.rot].to(angles(h)), gz.mid), h.scale);
   const center = () => plus(gz.o, out(gz.known.m, midAt(gz.hold)));
@@ -273,6 +292,14 @@
   function apply() {
     if (!gz.dirty && Date.now() > gz.again) return;
     const o = offset();
+    if (gz.cal && gz.cal.kind === "axes") {   // ย่อของจริงซ่อนไว้ ขยับลูกบอลแทน
+      quiet(() => LocalPlayer.setPropOffset(0, 0, 0, 0, 0, 0, 0.01));
+      const c = gz.cal, ok = quiet(() => LocalPlayer.setPropOffset(BALL_KEY, ballPose()));
+      if (ok === false || ok === undefined) { if (Date.now() - (gz.ballAt || 0) > 1000) { gz.ballAt = Date.now(); ballOn(); } }   // ลูกบอลยังไม่มา ใส่ซ้ำ
+      else if (!c.held) c.held = Date.now();
+      const lost = !c.held && Date.now() - c.from > 6000; if (lost !== !!c.lost) { c.lost = lost; tell(); }
+      gz.dirty = !ok; return;
+    }
     gz.dirty = quiet(() => LocalPlayer.setPropOffset(o.pitch, o.yaw, o.roll, o.x, o.y, o.z, o.scale)) === false;   // ของยังไม่มาถึงมือ ลองใหม่รอบหน้า
   }
   function trackHand() {
@@ -386,7 +413,7 @@
   function change(next) { const was = gz.hold; gz.hold = next; push(was); gz.dirty = true; }
   function tell() {
     if (!gz || !gz.ready) return;
-    Web.emit(gz.view, "h:state", { cam: gz.shown ? 1 : gz.pulls > 3 ? -1 : 0, hand: gz.hand, pose: gz.pose, hold: gz.hold, undo: gz.undo.length, hover: gz.hover, drag: gz.drag ? gz.drag.k : "", cal: gz.cal ? { kind: gz.cal.kind, n: gz.cal.hits.length + 1, of: gz.cal.kind === "mid" ? 2 : Math.max(4, gz.cal.hits.length + 1), bad: gz.cal.bad, wait: !calReady() } : null });
+    Web.emit(gz.view, "h:state", { cam: gz.shown ? 1 : gz.pulls > 3 ? -1 : 0, hand: gz.hand, pose: gz.pose, hold: gz.hold, undo: gz.undo.length, hover: gz.hover, drag: gz.drag ? gz.drag.k : "", cal: gz.cal ? { kind: gz.cal.kind, n: gz.cal.hits.length + 1, of: gz.cal.of, rod: gz.cal.kind === "axes" && gz.cal.hits.length >= BALLS, lost: !!gz.cal.lost, bad: gz.cal.bad, wait: !calReady() } : null });
   }
   function op(d) {
     const name = String(d.op || "");
@@ -414,11 +441,11 @@
     tell();
   }
   /** เปลี่ยนมือหรือท่า: รอมือนิ่งแล้วค่อยหาทิศใหม่จากที่จำไว้ */
-  function relook() { gz.known = null; gz.cal = null; gz.drag = null; gz.hover = ""; gz.stillAt = gz.lookAt = Date.now(); wipe(); }
+  function relook() { ballOff(); gz.known = null; gz.cal = null; gz.drag = null; gz.hover = ""; gz.stillAt = gz.lookAt = Date.now(); wipe(); }
   function look() {
     const now = Date.now(); if (!gz.shown || now - gz.lookAt < 700 || (now - gz.stillAt < STILL_MS && now - gz.lookAt < STILL_MAX)) return;
     gz.known = recall();
-    if (!gz.known) calStart("axes"); else tell();
+    if (!gz.known) calStart("axes", false, otherRot()); else tell();
   }
   function playPose() {
     const clip = gz.pose === "none" ? "" : gz.pose || gz.defPose;
@@ -467,7 +494,7 @@
   }
   function stop() {
     if (!gz) return;
-    const g = gz; gz = null;
+    ballOff(); const g = gz; gz = null;
     clearInterval(g.timer); wipe();
     quiet(() => Web.destroyView(g.view));
     quiet(() => Camera.restore({ duration: 0 }));
@@ -484,6 +511,6 @@
   // /holdcheck: เครื่องนี้พร้อมปรับของในมือไหม
   Events.on("pkbag:holdcheck", () => {
     const has = (fn) => !!quiet(fn), bones = (h) => boneNames(h).slice(0, 5).filter((l) => l.some((n) => bone(n))).length;
-    Events.emitServer("pkbag:holdcheck", { r: !!bone(SOCKET.r), l: !!bone(SOCKET.l), br: bones("r"), bl: bones("l"), move: has(() => typeof LocalPlayer.setPropOffset === "function"), cam: has(() => typeof Camera.activate === "function"), open: !!gz, saw: camSaw, pulls: camPulls });
+    Events.emitServer("pkbag:holdcheck", { r: !!bone(SOCKET.r), l: !!bone(SOCKET.l), br: bones("r"), bl: bones("l"), move: has(() => typeof LocalPlayer.setPropOffset === "function"), cam: has(() => typeof Camera.activate === "function"), open: !!gz, saw: camSaw, pulls: camPulls, cal: calSaw });
   });
 })();

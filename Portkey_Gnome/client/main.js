@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.7 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.8 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -37,11 +37,11 @@
     return { from, v, t: 0 }; // ไม่เจอพื้น เซิร์ฟจะบอกให้ลองที่อื่น
   }
   // ชูโนมขึ้นก่อน แล้วค่อยเหวี่ยง · ทุกท่ามีเวลาเลิก และ hold ต้องเป็น false เพราะค่าเดิมของเกมคือค้างท่าสุดท้าย ทำให้เดินไม่ได้
-  let clipTimer = null, raising = false;
+  let clipTimer = null, raising = false, posed = false;
   const clip = (path, q) => { try { LocalPlayer.playClip(path, q); } catch (e) { warn("clip", e); } };
   const clipStop = () => { if (!clipTimer) return; clearTimeout(clipTimer); clipTimer = null; raising = false; try { LocalPlayer.stopEmote(); } catch (e) { warn("stop clip", e); } };
   function throwIt(done) {
-    clipStop(); raising = true; clip(RAISE, { loop: true });
+    posed = false; clipStop(); raising = true; clip(RAISE, { loop: true });
     clipTimer = setTimeout(() => {
       raising = false; clipTimer = setTimeout(clipStop, CLIP_MS);
       clip(THROW, { loop: false, hold: false }); done();
@@ -75,15 +75,18 @@
 
   // เกมไม่เล่นท่ากับของในมือ เลยขยับมุมให้ดูดิ้น (คนอื่นเห็นด้วย)
   let wig = null;
+  /** ท่าแขนตอนถือ: เฉพาะช่วงบน เดินได้ · เล่นค้างเฟรมสุดท้ายแบบตอนปรับในคลัง */
+  const poseStop = () => { if (!posed) return; posed = false; try { LocalPlayer.stopEmote(); } catch (e) { warn("stop pose", e); } };
   const wigStop = () => { if (wig) clearInterval(wig); wig = null; };
   Events.on("pkgn:wiggle", (raw) => {
     const d = parse(raw); wigStop();
-    if (!d.on) { if (raising) clipStop(); return; }   // เลิกกลางคันตอนกำลังชู
-    const o = d.offset || {}, t0 = Date.now();
+    if (!d.on) { poseStop(); if (raising) clipStop(); return; }   // เลิกกลางคันตอนกำลังชู
+    const o = d.offset || {}, t0 = Date.now(), k = d.soft ? 0.35 : 1;
+    if (d.clip) { try { posed = LocalPlayer.playClip(d.clip, { loop: false, hold: true, upperBody: true }) !== false; } catch (e) { warn("pose", e); } } else poseStop();
     wig = setInterval(() => {
       const t = (Date.now() - t0) / 1000;
-      try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10, scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
+      try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14 * k, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10 * k, scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
     }, 50);
   });
-  Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); clipStop(); clearInterval(looking); });
+  Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); poseStop(); clipStop(); clearInterval(looking); });
 })();

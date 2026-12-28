@@ -32,7 +32,8 @@ function game(opt = {}) {
     Camera: { activate: (p) => { pose = p; g.activated = (g.activated || 0) + 1; if (!(opt.stubborn && g.camOn)) g.stolen = false; if (opt.never) g.stolen = true; g.camOn = true; }, setPose: (p) => { pose = p; }, restore: () => { g.camOn = false; }, worldToScreen: (p) => { const q = px([p.x, p.y, p.z]); return q && { x: q.x / W, y: q.y / H }; } },
     Shapes: { create: (k, o) => { if (opt.oldLine && o.type === "line" && o.start) throw new Error("start"); shapes.set(k, o); }, update: (k, o) => shapes.set(k, { ...shapes.get(k), ...o }), destroy: (k) => shapes.delete(k) },
     Game: { lockControls: (v) => { g.locked = v; } },
-    LocalPlayer: { getPosition: () => o3(g.at), getRotation: () => ({ pitch: 0, yaw: g.yaw, roll: 0 }), getBonePosition: (n) => { const p = boneAt(n); return p && o3(p); }, setPropOffset: (pitch, yaw, roll, x, y, z, scale) => { off = { pitch, yaw, roll, x, y, z, scale }; return true; } } };
+    LocalPlayer: { getPosition: () => o3(g.at), getRotation: () => ({ pitch: 0, yaw: g.yaw, roll: 0 }), getBonePosition: (n) => { const p = boneAt(n); return p && o3(p); }, equipProp: (p, o) => { if (opt.noBall) return false; g.ball = o.offset; log.push("ball on"); return true; }, clearProp: () => { g.ball = null; log.push("ball off"); return true; },
+      setPropOffset: (...a) => { if (typeof a[0] === "string") { if (!g.ball) return false; g.ball = { ...a[1] }; return true; } const [pitch, yaw, roll, x, y, z, scale] = a; off = { pitch, yaw, roll, x, y, z, scale }; return true; } } };
   // กล้องไล่ดูเดิมที่แย่งจอ: ห่าง 2.3 เมตร มองตัวละครตรงๆ
   const PREVIEW = { position: { x: 700, y: -190, z: 130 }, rotation: { pitch: -6, yaw: 209 } };
   function px(p) {
@@ -46,7 +47,10 @@ function game(opt = {}) {
   g.pose = () => pose; g.px = px; g.cam = () => pose; g.off = () => off;
   g.sock3 = () => boneAt("SKT_RightHandSocket"); g.world = () => qm(g.hand, g.sock);   // ทิศจริงของจุดถือ
   /** กลางของจริงในโลก ตามที่เกมวาด */
-  g.middle = () => add(g.sock3(), qv(g.world(), add([off.x, off.y, off.z], qv(ENGINE[g.engine](off), g.mid), off.scale)));
+  g.mir = (v) => (opt.mirror ? [v[0], v[1], -v[2]] : v);   // จุดถือที่เกมสะท้อนมา
+  /** จุดที่คนจะคลิกตอนหาทิศ: กลางลูกบอล (จุดยึดไม่ตรงกลางพอดี) หรือปลายแท่ง */
+  g.target = () => { const b = g.ball; if (!b) return g.middle(); const s = b.scale, local = typeof s === "number" ? [0.5, 0, 3] : [(opt.end || 1) * 12 * s.x, 0, 8 * s.z]; return add(g.sock3(), qv(g.world(), g.mir(add([b.x, b.y, b.z], qv(ENGINE[g.engine](b), local))))); };
+  g.middle = () => add(g.sock3(), qv(g.world(), g.mir(add([off.x, off.y, off.z], qv(ENGINE[g.engine](off), g.mid), off.scale))));
   g.turn = () => qm(g.world(), ENGINE[g.engine](off));
   g.ev = (n, d) => (on[n] || []).forEach((f) => f(typeof d === "boolean" ? d : JSON.stringify(d)));
   g.v = (n, d) => view[n] && view[n](JSON.stringify(d || {}));
@@ -54,8 +58,8 @@ function game(opt = {}) {
   g.mouse = (n, p, x = {}) => g.v(n, { x: p.x / W, y: p.y / H, ...x });
   g.sh = (k) => shapes.get(`Portkey_Bag:hg:${k}`);
   g.open = (d = {}) => { g.ev("pkbag:gizmo", { on: true, name: "แก้ว", inLib: true, hold: { hand: "r" }, pose: "", defPose: "/Game/a.a", poses: [{ path: "/Game/p.p", name: "ดื่ม" }], axes: {}, mid: null, frozen: true, ...d }); g.v("h:ready"); g.wait(); };
-  g.click = (err = [0, 0]) => { const p = px(g.middle()); g.mouse("h:down", { x: p.x + err[0], y: p.y + err[1] }); g.v("h:up"); g.wait(); };
-  g.calibrate = (noise = () => [0, 0]) => { let n = 0; do { g.click(noise(n)); n++; } while (g.state.cal && !g.state.cal.bad && n < 8); return n; };
+  g.click = (err = [0, 0]) => { const p = px(g.target()); g.mouse("h:down", { x: p.x + err[0], y: p.y + err[1] }); g.v("h:up"); g.wait(); };
+  g.calibrate = (noise = () => [0, 0]) => { let n = 0; do { g.click(noise(n)); n++; } while (g.state.cal && !g.state.cal.bad && n < 9); if (!g.state.cal) { g.v("h:op", { op: "mid" }); g.wait(); g.click(); g.click(); } return n; };   // แล้วตั้งจุดกลางของด้วย
   g.hub = () => { const c = g.sh("hub").center; return [c.x, c.y, c.z]; };
   g.tip = (k) => { const c = g.sh(`tip:${k}`).center; return [c.x, c.y, c.z]; };
   g.dragTo = (from, to, n = 12, shift = false) => { g.mouse("h:move", from); g.mouse("h:down", from); for (let i = 1; i <= n; i++) g.mouse("h:move", { x: from.x + (to.x - from.x) * i / n, y: from.y + (to.y - from.y) * i / n }, { shift }); g.v("h:up"); g.wait(100); };
@@ -72,16 +76,16 @@ function check(g) {
   return { err, len: ln / (l * 0.5), ang: Math.acos(Math.min(1, m.reduce((s, v, i) => s + v * way[i], 0) / ln / l)) / RAD };
 }
 
-test("4 คลิก: หาทิศมือถูกทุกแบบการหมุนของเกม และมือหันทางไหนก็ได้", () => {
+test("ลูกบอล 4 คลิก + แท่ง 2 คลิก: หาทิศมือถูกทุกแบบการหมุนของเกม และมือหันทางไหนก็ได้", () => {
   const r = rng(7); let bad = [], four = 0;
   for (let i = 0; i < 60; i++) {
-    const engine = Object.keys(ENGINE)[i % 5], g = game({ engine, hand: randQ(r), sock: randQ(r), yaw: r() * 360, mid: [r() * 4 - 2, r() * 4 - 2, 3 + r() * 8] });
-    g.open(); if (g.calibrate() === 4) four++;
+    const engine = Object.keys(ENGINE)[i % 5], g = game({ engine, mirror: i % 3 === 0, end: i % 2 ? 1 : -1, hand: randQ(r), sock: randQ(r), yaw: r() * 360, mid: [r() * 4 - 2, r() * 4 - 2, 3 + r() * 8] });
+    g.open(); if (g.calibrate() === 6) four++;
     if (g.state.cal) { bad.push([i, engine, "retry"]); continue; }
     const c = check(g); if (c.err > 0.6 || c.ang > 3 || Math.abs(c.len - 1) > 0.12) bad.push([i, engine, c]);
   }
   assert.ok(bad.length <= 1, JSON.stringify(bad));
-  assert.ok(four >= 42, `four clicks ${four}/60`);
+  assert.ok(four >= 42, `six clicks ${four}/60`);
   assert.ok(bad.every((b) => b[2] === "retry"), JSON.stringify(bad));
 });
 
@@ -101,7 +105,7 @@ test("กล้องไล่ดูแย่งจอหลังเปิด�
   for (const stubborn of [false, true]) {
     const g = game({ stubborn }); g.ev("pkbag:gizmo", { on: true, hold: { hand: "r" }, poses: [], axes: {}, frozen: true }); g.v("h:ready"); g.wait(40); g.stolen = true;
     g.wait(200); g.v("h:down", { x: 0.5, y: 0.5 }); assert.ok(!g.state.cal || g.state.cal.n === 1, "กล้องยังไม่ขึ้น ไม่รับคลิก");
-    g.wait(3000); assert.equal(g.stolen, false, "ดึงกลับแล้ว"); assert.equal(g.state.cam, 1); assert.equal(g.calibrate(), 4);
+    g.wait(3000); assert.equal(g.stolen, false, "ดึงกลับแล้ว"); assert.equal(g.state.cam, 1); assert.equal(g.calibrate(), 6);
     const c = check(g); assert.ok(c.err < 0.6 && c.ang < 3, JSON.stringify(c));
     // โดนแย่งระหว่างลาก แล้วหมุนกล้องได้ต่อ
     g.stolen = true; g.wait(3000); assert.equal(g.stolen, false); const n = g.activated; g.v("h:orbit", { dx: 200, dy: 40 }); g.wait(2000); assert.equal(g.activated, n, "ขึ้นจอแล้วไม่เปิดกล้องซ้ำ");
@@ -109,6 +113,15 @@ test("กล้องไล่ดูแย่งจอหลังเปิด�
   }
   const x = game({ never: true }); x.open(); x.wait(6000); assert.equal(x.state.cam, -1); assert.equal(x.state.cal, null, "ไม่เริ่มให้คลิก");
   x.v("h:op", { op: "cancel" }); assert.ok(!x.running()); x.ev("pkbag:holdcheck"); assert.equal(x.last("pkbag:holdcheck").saw, "no");
+});
+
+test("มือที่สองไม่ต้องคลิกแท่ง · ซ่อนของจริงตอนหาทิศ · ลูกบอลหายหลังเสร็จ · ใส่ลูกบอลไม่ได้มีข้อความบอก", () => {
+  const g = game(); g.open(); assert.equal(g.off().scale, 0.01); assert.ok(g.ball); assert.equal(g.state.cal.of, 6); assert.equal(g.calibrate(), 6); assert.equal(g.ball, null); assert.equal(g.off().scale, 1);
+  const axes = { r: g.sent.find((x) => x[1].axes)[1].axes }, l = game(); l.open({ axes, hold: { hand: "l" } }); assert.equal(l.state.cal.of, 4);
+  for (let i = 0; i < 4; i++) l.click(); assert.equal(l.state.cal, null);
+  const c = game(); c.open(); c.v("h:op", { op: "cancel" }); assert.equal(c.ball, null, "ยกเลิกแล้วลูกบอลไม่ค้างในมือ");
+  const n = game({ noBall: true }); n.open(); n.wait(7000); assert.equal(n.state.cal.lost, true); n.v("h:down", { x: 0.5, y: 0.5 }); assert.equal(n.state.cal.n, 1);
+  g.ev("pkbag:holdcheck"); assert.ok(g.last("pkbag:holdcheck").cal.off < 0.5);
 });
 
 const ready = (opt, d) => { const g = game(opt); g.open(d); g.calibrate(); assert.equal(g.state.cal, null); return g; };
@@ -231,7 +244,7 @@ test("เซิร์ฟ: เปิด ปรับ จำทิศ บันท
 test("เซิร์ฟ: ล้างทิศมือที่ 2.15.0 จำไว้ครั้งเดียว", () => {
   const old = { handAxes: { r: { x: 1 } }, holdMids: { a: [1, 2, 3] }, startMoney: 77 };
   const s = server(old); assert.equal(s.run("settings.handAxes || null"), null); assert.equal(s.run("settings.holdMids || null"), null); assert.equal(s.run("settings.startMoney"), 77);
-  const t = server({ ...old, handAxesV2151: true }); assert.deepEqual(t.run("settings.handAxes"), old.handAxes);
+  const t = server({ ...old, handAxesV2160: true }); assert.deepEqual(t.run("settings.handAxes"), old.handAxes);
 });
 test("เซิร์ฟ: ของที่ยังไม่อยู่ในคลัง ยกเลิก สองมือ ไม่มีสิทธิ์ /holdcheck", () => {
   const s = server(), path0 = "/Game/X/SM_New.SM_New", n = s.run("library.props.length");
@@ -243,8 +256,8 @@ test("เซิร์ฟ: ของที่ยังไม่อยู่ใน
   s.act("gizmoStart", { prop: before.path, hold: {} }); s.perm.ok = false; s.cl("pkbag:gizmoDone", { save: true, hold: { scale: 4 } }); assert.deepEqual(s.run("library.props[0]"), before, "ถูกถอดยศระหว่างปรับ บันทึกไม่ได้");
   s.act("gizmoStart", { prop: before.path, hold: {} }, s.q); assert.equal(s.gz(s.q), undefined);
   s.ev("chatCommand", s.p, "/holdcheck", "holdcheck"); assert.ok(s.p.out.some((x) => x[0] === "pkbag:holdcheck")); s.cl("pkbag:holdcheck", { r: true, l: true, br: 5, bl: 0, move: true, cam: true });
-  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.15\.1/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
-  s.cl("pkbag:holdcheck", { saw: "yes", pulls: 2 }); assert.match(s.p.chat[5], /ขึ้นจอแล้ว · ดึงกลับ 2/);
+  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.16\.0/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
+  s.cl("pkbag:holdcheck", { saw: "yes", pulls: 2, cal: { off: 0.8, rot: "a", flip: true } }); assert.match(s.p.chat[5], /ขึ้นจอแล้ว · ดึงกลับ 2 ครั้ง · หาทิศล่าสุดคลาด 0\.8 ซม\. แบบ a กลับด้าน/);
   s.ev("playerDisconnect", s.p); assert.equal(s.run("gizmos.size"), 0);
 });
 test("กล้องไล่ดูเดิมหลีกให้แกนลาก แล้วกลับมาตอนปิด (client/main.js)", () => {
