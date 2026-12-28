@@ -393,7 +393,7 @@
       ${r('data-pp="set" data-v="rot"', "🧭", "วิธีส่งค่าเอียงให้เกม", "ถ้าเอียงแล้วแกนสลับ ให้ลองเปลี่ยน", ROT[s.rotationMode] || s.rotationMode)}
       <div class="sec h">💺 จุดนั่ง</div>
       ${SX.row("", `<span class="ic">🪑</span>`, "จุดนั่งอัตโนมัติ", "เก้าอี้ / ม้านั่งในหมวดแนะนำ วางแล้วนั่งได้เลย", SX.sw(s.autoSeats !== false, 'data-pp="sw" data-v="autoSeats"'), false)}
-      ${r('data-pp="set" data-v="seatRange"', "📡", "ระยะขึ้นเพชรที่ที่นั่ง", "เข้าใกล้ที่นั่งเท่านี้ถึงคลิกขวานั่งได้", `${s.seatRangeCm || 150} ซม.`)}
+      ${r('data-pp="set" data-v="seatRange"', "📡", "ระยะคลิกขวานั่ง", "เข้าใกล้ที่นั่งเท่านี้ถึงคลิกขวานั่งได้", `${s.seatRangeCm || 150} ซม.`)}
       ${r('data-pp="set" data-v="seatFade"', "⏳", "แถบท่านั่งจางหายหลัง", "นั่ง / เปลี่ยนท่าแล้วแถบ ← → E ลุก จางหายเมื่อครบเวลา · 0 = โชว์ตลอด", s.seatBarFadeSec === 0 ? "โชว์ตลอด" : `${s.seatBarFadeSec == null ? 5 : s.seatBarFadeSec} วิ`)}
       ${r('data-pp="set" data-v="riteRange"', "🎩", "ระยะกด F ที่จุดพิธี", "เข้าใกล้จุดพิธีเท่านี้ถึงกด F ได้", `${s.riteRangeCm || 200} ซม.`)}
       ${SX.row("", `<span class="ic">📝</span>`, "log จุดพิธี", "เขียนทุกขั้นลง console เซิร์ฟ (ไว้หาสาเหตุ)", SX.sw(s.riteDebug !== false, 'data-pp="sw" data-v="riteDebug"'), false)}
@@ -440,7 +440,7 @@
     }
     if (v === "riteRange") return askNum("ระยะกด F ที่จุดพิธี", s.riteRangeCm || 200, "ซม.", 80, 600, (n) => save({ riteRangeCm: n }));
     if (v === "seatFade") return askNum("แถบท่านั่งจางหายหลัง (0 = โชว์ตลอด)", s.seatBarFadeSec == null ? 5 : s.seatBarFadeSec, "วินาที", 0, 120, (n) => save({ seatBarFadeSec: n }));
-    if (v === "seatRange") return askNum("ระยะขึ้นเพชรที่ที่นั่ง", s.seatRangeCm || 150, "ซม.", 50, 500, (n) => save({ seatRangeCm: n }));
+    if (v === "seatRange") return askNum("ระยะคลิกขวานั่ง", s.seatRangeCm || 150, "ซม.", 50, 500, (n) => save({ seatRangeCm: n }));
     if (v === "stream") return askNum("ผู้เล่นเห็นพร็อพจากระยะ", s.streamRangeM, "เมตร", 10, 2000, (n) => save({ streamRangeM: n }));
     if (v === "moveSteps") return askList("ก้าวการเลื่อน (ซม.)", s.moveSteps, "ซม.", (a) => save({ moveSteps: a }));
     if (v === "rotSteps") return askList("ก้าวการหมุน (องศา)", s.rotSteps, "°", (a) => save({ rotSteps: a }));

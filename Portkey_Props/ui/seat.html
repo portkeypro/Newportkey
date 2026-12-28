@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>จุดนั่ง</title>
 <style>
-  /* Portkey_Props v1.9.0 — เพชรบนที่นั่งว่าง + คำว่า "นั่ง" + แถบท่านั่ง · รับเมาส์เฉพาะตอนขึ้นคำว่า "นั่ง" */
+  /* Portkey_Props v1.9.1 — เพชรบนที่นั่งว่าง + คำว่า "นั่ง" + แถบท่านั่ง · รับเมาส์เฉพาะตอนขึ้นคำว่า "นั่ง" */
   @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
   .pt { position: fixed; left: 0; top: 0; width: 0; height: 0; display: none; }
   .pt i { position: absolute; left: -8px; top: -8px; width: 12px; height: 12px; border: 2px solid #e8c68a; transform: rotate(45deg); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
@@ -59,9 +59,9 @@
       let el = els.get(p.id);
       if (!el) { el = document.createElement("div"); el.innerHTML = "<div class='hit'></div><i></i><b></b>"; box.appendChild(el); els.set(p.id, el); }
       const on = p.id === d.on, m = on && d.mode === "menu";
-      const cls = "pt" + (on && d.mode !== "idle" ? " on" : "") + (m ? " menu" : "");
+      const cls = "pt" + (on ? " on" : "") + (m ? " menu" : "");
       if (el.className !== cls) el.className = cls;
-      const t = m ? "นั่ง" : on && d.mode === "idle" ? "คลิกขวาค้าง" : "";
+      const t = m ? "นั่ง" : "";
       if (el.lastChild.textContent !== t) el.lastChild.textContent = t;
       el.style.display = "block";
       el.style.transform = `translate(${(p.x * innerWidth).toFixed(1)}px, ${(p.y * innerHeight).toFixed(1)}px)`;

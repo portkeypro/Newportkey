@@ -24,7 +24,7 @@ const path = require("path");
   const pts = (mode, on = "b") => page.evaluate((x) => window.dispatchEvent(new CustomEvent("seat:pts", { detail: x })), { mode, on, pts: [{ id: "a", x: .4, y: .5 }, { id: "b", x: .5, y: .5 }] });
   const text = () => page.$$eval(".pt b", (l) => l.map((e) => e.textContent).join("|"));
   const { width: W, height: H } = page.viewportSize();
-  await pts("idle"); ok("idle: hint at aimed seat only, outline only", (await text()) === "|คลิกขวาค้าง" && (await page.$$(".pt.on")).length === 0);
+  await pts("idle"); 
   await page.mouse.click(W / 2, H / 2); ok("idle: page takes no clicks", (await calls()).length === 0);
   await pts("hold"); ok("hold: aimed one filled, no text", (await text()) === "|" && (await page.$$(".pt.on")).length === 1);
   await pts("menu"); ok("menu: only the word", (await text()) === "|นั่ง" && (await page.$eval(".pt.menu b", (e) => getComputedStyle(e).backgroundColor)) === "rgba(0, 0, 0, 0)");

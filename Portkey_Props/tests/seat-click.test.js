@@ -39,12 +39,16 @@ function client(opts = {}) {
   return c;
 }
 
-test("เพชรขึ้นเฉพาะที่นั่งว่างในระยะ · จุดใกล้กลางจอมีคำใบ้ · หันแล้วเปลี่ยนจุด", () => {
+test("ไม่กด = ไม่มีเพชร · กดค้าง = เพชรเฉพาะที่นั่งว่างในระยะ · หันแล้วเปลี่ยนจุด", () => {
   const c = client({ busy: ["c"] });
+  assert.deepEqual([c.last.pts, c.last.on, c.last.mode], [[], null, "idle"]);
+  c.press("mouse2"); c.run(30);
   assert.deepEqual(c.last.pts.map((p) => p.id), ["a", "b"]);
-  assert.deepEqual([c.last.on, c.last.mode], ["b", "idle"]);
+  assert.deepEqual([c.last.on, c.last.mode], ["b", "hold"]);
   c.look = -60; c.run(30);
   assert.equal(c.last.on, "a");
+  c.release("mouse2"); c.run(30); assert.deepEqual(c.last.pts.map((p) => p.id), ["a"], "เลือกแล้วเหลือจุดเดียว");
+  c.web("seat:close"); c.run(700); assert.deepEqual(c.last.pts, []);
   c.me = { x: 2000, y: 0, z: 95 }; c.run(400);
   assert.deepEqual(c.last.pts, []);
   assert.equal(c.swallowed.size, 0);
@@ -88,14 +92,13 @@ test("เล็งคาถาก่อนแล้วหันมาเจอ�
   assert.equal(c.swallowed.has("mouse2"), true);
 });
 test("ร่ายคาถา / โดนตี = พัก 10 วิ · Lumos Revelio ไม่พัก · โดนคนอื่นไม่พัก", () => {
-  const c = client();
+  const c = client(), ready = () => c.swallowed.has("mouse2");
   c.fire("localSpellCast", "/x/DA_Lumos"); c.fire("localSpellCast", "Revelio"); c.fire("damageReceived", 5, "n", 3, false); c.run(50);
-  assert.equal(c.last.pts.length, 3);
-  c.fire("localSpellCast", "/x/DA_Stupefy"); c.run(50);
-  assert.equal(c.last.pts.length, 0); assert.equal(c.swallowed.size, 0);
-  c.press("mouse2"); c.release("mouse2"); assert.equal(c.toGame.length, 2);
-  c.run(10100); assert.equal(c.last.pts.length, 3);
-  c.fire("damageReceived", 5, "me", 0, true); c.run(50); assert.equal(c.last.pts.length, 0);
+  assert.equal(ready(), true);
+  c.fire("localSpellCast", "/x/DA_Stupefy"); c.run(50); assert.equal(ready(), false);
+  c.press("mouse2"); c.run(50); assert.equal(c.last.pts.length, 0); c.release("mouse2"); assert.equal(c.toGame.length, 2);
+  c.run(10100); assert.equal(ready(), true);
+  c.fire("damageReceived", 5, "me", 0, true); c.run(50); assert.equal(ready(), false);
 });
 test("ที่นั่งถูกแย่งตอนเมนูขึ้น / มีหน้าต่างอื่นเปิด = เมนูปิดเอง คืนเมาส์", () => {
   const c = client();
@@ -103,7 +106,7 @@ test("ที่นั่งถูกแย่งตอนเมนูขึ้�
   open(); c.seats([seat("a", -60), seat("b", 0)], ["b"]); c.run(50); assert.equal(c.focus, false);
   c.seats([seat("a", -60), seat("b", 0)]); c.run(300); open();
   c.fire("portkey:uiOpen", true); c.run(50); assert.equal(c.focus, false); assert.equal(c.last.pts.length, 0);
-  c.fire("portkey:uiOpen", false); c.run(50); assert.equal(c.last.pts.length, 2);
+  c.fire("portkey:uiOpen", false); c.run(50); assert.equal(c.swallowed.has("mouse2"), true);
 });
 test("เปิดแชทตอนกดค้าง (ไม่มีสัญญาณปล่อย) = ยกเลิก ไม่ค้าง", () => {
   const c = client(); c.press("mouse2"); c.run(50); c.chat(true); c.release("mouse2"); c.run(400); c.chat(false); c.run(50);

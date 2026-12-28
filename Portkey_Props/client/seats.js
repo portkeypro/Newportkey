@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.9.0 — 🪑 จุดนั่ง
-// v1.9.0 นั่งด้วยคลิกขวา: ที่นั่งว่างใกล้ตัวขึ้นเพชรเส้นขอบ · กดคลิกขวาค้าง = เล็ง (จุดใกล้กลางจอสุดเต็มสี)
+// Portkey_Props (ฝั่งผู้เล่น)  v1.9.1 — 🪑 จุดนั่ง
+// v1.9.0 นั่งด้วยคลิกขวา: กดคลิกขวาค้างใกล้ที่นั่งว่าง = เพชรขึ้น จุดใกล้กลางจอสุดเต็มสี (v1.9.1 ไม่กด = ไม่มีอะไรบนจอ)
 //        ปล่อย = เลือกจุดนั้น ขึ้นคำว่า "นั่ง" ให้คลิก · E ไม่ใช้นั่งแล้ว (ยังใช้ลุก)
 //        กันไม้ลั่น: กันคลิกขวาจากเกมเฉพาะตอนมีเพชรใกล้กลางจอ · กันคลิกซ้ายตั้งแต่เมนูขึ้นจนปิดไปแล้วครึ่งวินาที
 //        เพิ่งร่ายคาถา / โดนโจมตี = ซ่อนเพชร 10 วินาที คลิกขวาเป็นการเล็งคาถาตามปกติ
@@ -141,9 +141,10 @@
     // เริ่ม / เลิกกันคลิกขวาเฉพาะตอนไม่ได้กดอยู่ ไม่งั้นเกมไม่รู้ว่าปล่อยแล้ว (ค้างท่าเล็ง)
     if (!hold && !gameAim && !isDown("mouse2")) swallow("mouse2", !!target || !!menu);
     if (!viewReady) return;
-    const d = { pts, on: menu || target, mode: menu ? "menu" : hold ? "hold" : "idle" };
+    // v1.9.1 เพชรขึ้นตอนกดค้างเท่านั้น · เลือกแล้วเหลือจุดเดียว
+    const d = { pts: menu ? pts.filter((p) => p.id === menu) : hold ? pts : [], on: menu || (hold ? target : null), mode: menu ? "menu" : hold ? "hold" : "idle" };
     const j = JSON.stringify(d);
-    if (j !== lastPts) { lastPts = j; shown = pts.length > 0; Web.emit(view, "seat:pts", d); }
+    if (j !== lastPts) { lastPts = j; shown = d.pts.length > 0; Web.emit(view, "seat:pts", d); }
   }
   const fight = () => { fightUntil = Date.now() + FIGHT_MS; hold = false; };
   const every = (fn, ms, label) => { try { setInterval(safe(label, fn), ms); } catch { /* ไม่เป็นไร */ } };
