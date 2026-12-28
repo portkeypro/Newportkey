@@ -78,13 +78,13 @@ input{background:var(--field);border-color:var(--gold);user-select:text}
     for (const b of all("#hands button")) b.setAttribute("aria-pressed", b.dataset.v === d.hand);
     $("pose").textContent = "ท่าถือ: " + poseName(d.pose);
     $("undo").disabled = !d.undo;
-    $("tip").innerHTML = hot ? NAME[hot] : TIP;
+    $("tip").innerHTML = hot ? NAME[hot] : d.cam === -1 ? "กล้องไม่ขึ้นจอ กำลังลองใหม่" : TIP;
     for (const i of all("#nums input")) if (i !== document.activeElement) i.value = d.hold[i.dataset.k];
     $("cal").hidden = !c;
     if (c) {
       $("bad").hidden = !c.bad;
-      $("calt").textContent = c.wait ? "รอมือนิ่งก่อน" : `คลิกกลางของในมือ ${c.n}/${c.of}`;
-      $("cals").textContent = c.kind === "mid" ? "ลูกศรจะไปอยู่กลางของชิ้นนี้" : "ของจะย้ายที่เองทุกครั้ง ถ้าตัวบัง คลิกขวาลากหมุนกล้องได้";
+      $("calt").textContent = d.cam === -1 ? "กล้องไม่ขึ้นจอ" : d.cam === 0 ? "รอกล้องก่อน" : c.wait ? "รอมือนิ่งก่อน" : `คลิกกลางของในมือ ${c.n}/${c.of}`;
+      $("cals").textContent = d.cam === -1 ? "กำลังลองใหม่เรื่อยๆ ถ้านานเกินไป กดยกเลิกแล้วใช้แถบเลื่อนแทน" : c.kind === "mid" ? "ลูกศรจะไปอยู่กลางของชิ้นนี้" : "ของจะย้ายที่เองทุกครั้ง ถ้าตัวบัง คลิกขวาลากหมุนกล้องได้";
     }
   });
   const pos = (e) => ({ x: e.clientX / innerWidth, y: e.clientY / innerHeight, shift: e.shiftKey });

@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_Bag v2.15.0 (ฝั่งแอดมิน): ปรับของในมือด้วยแกนลาก
+// Portkey_Bag v2.15.1 (ฝั่งแอดมิน): ปรับของในมือด้วยแกนลาก
 // - ลูกศร 3 แกน = เลื่อน · วงแหวน 3 วง = หมุน · จุดขาว = ขนาด · Shift ค้าง = ละเอียด
 // - คลิกขวาลาก = หมุนกล้องรอบมือ · ล้อเมาส์ = ซูม
+// - v2.15.1 เช็กตลอดว่ากล้องนี้ขึ้นจอจริง โดนกล้องอื่นแย่ง = ดึงกลับ · ยังไม่ขึ้นจอ = ไม่รับคลิกหาทิศ (คำนวณจากกล้องผิดตัว)
 // - เกมบอกแค่ว่ามืออยู่ตรงไหน ไม่บอกว่าหันทางไหน: ครั้งแรกของแต่ละมือให้คลิกกลางของ 4 ครั้ง
 //   แล้วจำทิศเทียบกับกระดูกมือ เปลี่ยนท่าก็ยังใช้ได้ (อ่านกระดูกไม่ได้ = จำแยกตามท่า)
 // - เปิดจากแผงไล่ดูของในมือ เมนู ADMIN ยังเปิดอยู่แต่ซ่อน · เซิร์ฟตรวจสิทธิ์ทุกครั้ง
@@ -51,7 +52,7 @@
   const flip = (m) => [0, 1, 2].map((i) => m.map((a) => a[i]));
   const ROTS = { a: signed(-1, -1, -1), s: signed(1, 1, 1), p: signed(-1, 1, -1), y: signed(1, -1, 1), b: { to: (h) => flip(axesOf(h)), from: (m) => anglesOf(flip(m)) } };
 
-  let gz = null;
+  let gz = null, camSaw = "none", camPulls = 0;   // camSaw: none = ยังไม่เคยเปิด · yes / no = กล้องขึ้นจอไหม (ให้ /holdcheck)
 
   // =====================================================================
   // หาทิศของมือจากคลิก
@@ -182,10 +183,10 @@
   }
   function calView() {
     const n = gz.cal.hits.length, v = CAL_VIEW[gz.cal.kind === "mid" ? n * 2 : n], was = gz.cal.kind === "axes" && (n === 1 || n === 3);   // คลิกคู่เดียวกันใช้มุมเดิม
-    if (!was) Object.assign(gz.cam, { yaw: wrap(gz.yaw + v.yaw), pitch: v.pitch });
+    if (!was) { Object.assign(gz.cam, { yaw: wrap(gz.yaw + v.yaw), pitch: v.pitch }); gz.camMoved = Date.now(); }
     gz.cam.dist = Math.max(gz.cam.dist, 110);
   }
-  const calReady = () => { const now = Date.now(); return now - gz.cal.at >= CAL_MS && (now - gz.stillAt >= STILL_MS || now - gz.cal.from > STILL_MAX); };
+  const calReady = () => { const now = Date.now(); return gz.shown && now - gz.cal.at >= CAL_MS && (now - gz.stillAt >= STILL_MS || now - gz.cal.from > STILL_MAX); };
   function calEnd() { gz.cal = null; gz.dirty = true; view("front"); gz.cam.dist = 75; tell(); }
   function calClick(m) {
     if (!Number.isFinite(m.x) || !calReady()) return;
@@ -234,9 +235,30 @@
     const pose = { position: xyz(c.at), rotation: { pitch: c.pitch, yaw: c.yaw, roll: 0 } }, js = JSON.stringify(pose);
     if (!first && js === c.last) return;
     c.last = js;
-    try { if (first) Camera.activate({ ...pose, lens: { fov: FOV } }); else Camera.setPose(pose); } catch (e) { warn("hold camera", e); }
+    try { if (first) Camera.activate({ ...pose, lens: { fov: FOV } }, { duration: 0 }); else Camera.setPose(pose); } catch (e) { warn("hold camera", e); }
   }
-  function view(v) { const y = { front: 180, back: 0, left: 90, right: -90, top: 180 }[v]; if (y === undefined) return; gz.cam.yaw = wrap(gz.yaw + y); gz.cam.pitch = v === "top" ? -85 : -10; }
+  // กล้องนี้ขึ้นจออยู่ไหม: จุดใกล้และไกลบนเส้นกลางกล้องต้องอยู่กลางจอทั้งคู่ (เกมวัดจากภาพที่ผู้เล่นเห็นจริง)
+  function onScreen() {
+    if (typeof Camera.worldToScreen !== "function") return true;
+    const f = camAxes().fwd, c = gz.cam;
+    return [0.5, 1.5].every((k) => {
+      let s; try { s = Camera.worldToScreen(xyz(plus(c.at, f, c.dist * k))); } catch { return true; }
+      return !!s && Math.abs(s.x - 0.5) < 0.05 && Math.abs(s.y - 0.5) < 0.08;
+    });
+  }
+  const LOST_MS = 300;
+  function camGuard() {
+    const now = Date.now(); if (now - gz.camMoved < 200) return;   // เพิ่งหมุนกล้อง ภาพยังตามไม่ทัน
+    if (onScreen()) { gz.lostAt = 0; gz.pulls = 0; camSaw = "yes"; if (!gz.shown) { gz.shown = true; tell(); } return; }
+    if (!gz.lostAt) { gz.lostAt = now; return; }
+    if (now - gz.lostAt < LOST_MS * Math.min(4, 1 + gz.pulls)) return;
+    gz.lostAt = now; gz.pulls++; camPulls++;
+    if (gz.shown) { gz.shown = false; tell(); }
+    if (gz.pulls > 3) { if (camSaw !== "no") { camSaw = "no"; warn("hold camera is not on screen"); tell(); } }
+    if (gz.pulls % 2 === 0) quiet(() => Camera.restore({ duration: 0 }));   // เปิดซ้ำเฉยๆ ไม่ได้ผล: ปิดก่อนแล้วเปิดใหม่
+    camApply(true);
+  }
+  function view(v) { const y = { front: 180, back: 0, left: 90, right: -90, top: 180 }[v]; if (y === undefined) return; gz.cam.yaw = wrap(gz.yaw + y); gz.cam.pitch = v === "top" ? -85 : -10; gz.camMoved = Date.now(); }
 
   // =====================================================================
   // ของในมือ
@@ -364,7 +386,7 @@
   function change(next) { const was = gz.hold; gz.hold = next; push(was); gz.dirty = true; }
   function tell() {
     if (!gz || !gz.ready) return;
-    Web.emit(gz.view, "h:state", { hand: gz.hand, pose: gz.pose, hold: gz.hold, undo: gz.undo.length, hover: gz.hover, drag: gz.drag ? gz.drag.k : "", cal: gz.cal ? { kind: gz.cal.kind, n: gz.cal.hits.length + 1, of: gz.cal.kind === "mid" ? 2 : Math.max(4, gz.cal.hits.length + 1), bad: gz.cal.bad, wait: !calReady() } : null });
+    Web.emit(gz.view, "h:state", { cam: gz.shown ? 1 : gz.pulls > 3 ? -1 : 0, hand: gz.hand, pose: gz.pose, hold: gz.hold, undo: gz.undo.length, hover: gz.hover, drag: gz.drag ? gz.drag.k : "", cal: gz.cal ? { kind: gz.cal.kind, n: gz.cal.hits.length + 1, of: gz.cal.kind === "mid" ? 2 : Math.max(4, gz.cal.hits.length + 1), bad: gz.cal.bad, wait: !calReady() } : null });
   }
   function op(d) {
     const name = String(d.op || "");
@@ -394,7 +416,7 @@
   /** เปลี่ยนมือหรือท่า: รอมือนิ่งแล้วค่อยหาทิศใหม่จากที่จำไว้ */
   function relook() { gz.known = null; gz.cal = null; gz.drag = null; gz.hover = ""; gz.stillAt = gz.lookAt = Date.now(); wipe(); }
   function look() {
-    const now = Date.now(); if (now - gz.lookAt < 700 || (now - gz.stillAt < STILL_MS && now - gz.lookAt < STILL_MAX)) return;
+    const now = Date.now(); if (!gz.shown || now - gz.lookAt < 700 || (now - gz.stillAt < STILL_MS && now - gz.lookAt < STILL_MAX)) return;
     gz.known = recall();
     if (!gz.known) calStart("axes"); else tell();
   }
@@ -414,7 +436,7 @@
     for (const k of Object.keys(NUMS)) hold[k] = numOf(k, d.hold[k], FRESH[k]);
     gz = { hand, side, hold, pose: String(d.pose || ""), poses: Array.isArray(d.poses) ? d.poses : [], defPose: String(d.defPose || ""), axes: d.axes && typeof d.axes === "object" ? d.axes : {},
       mid: Array.isArray(d.mid) && d.mid.length === 3 && d.mid.every(Number.isFinite) ? d.mid : [0, 0, 0], known: null, cal: null, undo: [], drag: null, hover: "", yaw, D: yawFrame(yaw), o: bone(SOCKET[side]) || (at ? plus(at, [0, 0, 10]) : [0, 0, 0]),
-      focus: null, stillAt: now, lookAt: now, dirty: true, again: now + 1500, view: null, ready: false, timer: null, waiting: null, cam: { yaw: 0, pitch: -10, dist: 75, at: [0, 0, 0], last: "" } };
+      focus: null, stillAt: now, lookAt: now, dirty: true, again: now + 1500, view: null, ready: false, timer: null, waiting: null, shown: false, lostAt: 0, pulls: 0, camMoved: 0, cam: { yaw: 0, pitch: -10, dist: 75, at: [0, 0, 0], last: "" } };
     view("front");
     try { gz.view = Web.createView(UI, { focus: true, zIndex: 150 }); }
     catch (e) { warn("hold view", e); gz = null; Events.emitServer("pkbag:gizmoDone", { save: false, failed: true }); return; }
@@ -431,13 +453,13 @@
     });
     on("h:down", (raw) => { const m = mouse(raw); if (gz.cal) calClick(m); else if (gz.known && Number.isFinite(m.x)) grab(m); });
     on("h:up", release);
-    on("h:orbit", (m) => { gz.cam.yaw = wrap(gz.cam.yaw + (Number(m.dx) || 0) * 0.3); gz.cam.pitch = clamp(gz.cam.pitch - (Number(m.dy) || 0) * 0.3, -88, 88); });
+    on("h:orbit", (m) => { gz.cam.yaw = wrap(gz.cam.yaw + (Number(m.dx) || 0) * 0.3); gz.cam.pitch = clamp(gz.cam.pitch - (Number(m.dy) || 0) * 0.3, -88, 88); gz.camMoved = Date.now(); });
     on("h:zoom", (m) => { gz.cam.dist = clamp(gz.cam.dist * (Number(m.d) > 0 ? 1.12 : 1 / 1.12), 25, 300); });
     on("h:op", op);
     camApply(true);
     gz.timer = setInterval(() => {
       if (!gz || gz.view !== id) return;
-      trackHand(); camApply(false);
+      trackHand(); camApply(false); camGuard();
       if (!gz.known && !gz.cal) look();
       if (gz.cal) { const w = !calReady(); if (w !== gz.waiting) { gz.waiting = w; tell(); } }
       apply(); draw();
@@ -448,7 +470,7 @@
     const g = gz; gz = null;
     clearInterval(g.timer); wipe();
     quiet(() => Web.destroyView(g.view));
-    quiet(() => Camera.restore());
+    quiet(() => Camera.restore({ duration: 0 }));
     quiet(() => Game.lockControls(false));
     Events.emit("pkbag:camHold", false);
   }
@@ -462,6 +484,6 @@
   // /holdcheck: เครื่องนี้พร้อมปรับของในมือไหม
   Events.on("pkbag:holdcheck", () => {
     const has = (fn) => !!quiet(fn), bones = (h) => boneNames(h).slice(0, 5).filter((l) => l.some((n) => bone(n))).length;
-    Events.emitServer("pkbag:holdcheck", { r: !!bone(SOCKET.r), l: !!bone(SOCKET.l), br: bones("r"), bl: bones("l"), move: has(() => typeof LocalPlayer.setPropOffset === "function"), cam: has(() => typeof Camera.activate === "function"), open: !!gz });
+    Events.emitServer("pkbag:holdcheck", { r: !!bone(SOCKET.r), l: !!bone(SOCKET.l), br: bones("r"), bl: bones("l"), move: has(() => typeof LocalPlayer.setPropOffset === "function"), cam: has(() => typeof Camera.activate === "function"), open: !!gz, saw: camSaw, pulls: camPulls });
   });
 })();
