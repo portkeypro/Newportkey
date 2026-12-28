@@ -24,7 +24,7 @@ function client(opts = {}) {
     Camera: { worldToScreen: (p) => { const x = 0.5 + (p.x - c.look) / 500; return x < 0 || x > 1 ? null : { x, y: 0.6 }; } },
     CombatEvents: { arm() {} },
     World: { scheduledEntities: () => { if (opts.old) throw new Error("no"); return c.npcs; } },
-    LevelObjects: { seats: () => { if (opts.old) throw new Error("no seats"); return [{ position: { x: 1.04, y: 2, z: 3 }, yaw: 90, bed: false }, { position: { x: 9, y: 9, z: 9 }, yaw: 0, bed: true }]; } },
+    LevelObjects: { seats: () => { if (opts.old) throw new Error("no seats"); return [{ position: { x: 1.04, y: 2, z: 3 }, yaw: 90, bed: false, key: "K:0", kind: "bench2x2p", prop: null }, { position: { x: 9, y: 9, z: 9 }, yaw: 0, bed: true }]; } },
   };
   vm.createContext(ctx); vm.runInContext(SRC, ctx);
   c.run = (ms) => { const end = now + ms; while (now < end) { now += 4; for (const t of [...timers]) if (now >= t.at) { if (t.once) timers.splice(timers.indexOf(t), 1); else t.at = now + t.ms; t.f(); } } };
@@ -111,6 +111,6 @@ test("v1.10.0 NPC นั่งอยู่ = เพชรไม่ขึ้น�
   c.press("mouse2"); c.run(30); assert.deepEqual(ids(), ["a", "c"]);
   c.npcs = []; c.run(1300); assert.deepEqual(ids(), ["a", "b", "c"]);
   c.fire("pkprops:seatbusy", JSON.stringify({ busy: ["a"] })); c.run(30); assert.deepEqual(ids(), ["b", "c"]);
-  c.fire("pkprops:gameseats", {}); assert.equal(JSON.stringify(c.out.at(-1)), JSON.stringify(["pkprops:gameseats", { list: [[1, 2, 3, 90]], err: "" }]));
+  c.fire("pkprops:gameseats", {}); assert.equal(JSON.stringify(c.out.at(-1)), JSON.stringify(["pkprops:gameseats", { list: [[1, 2, 3, 90, "K:0", "bench2x2p", ""]], err: "" }]));
   const o = client({ old: true }); o.fire("pkprops:gameseats", {}); assert.match(o.out.at(-1)[1].err, /no seats/);
 });

@@ -116,13 +116,55 @@ test("ดึงที่นั่งของแมพ: ไม่ซ้ำขอ
   const w = world(), A = w.admin, u = w.join(5, "u"), send = w.cl["pkprops:gameseats"];
   send(A, { list: [[300, 300, 0, 0]] }); assert.equal(st(w).pull, null); assert.ok(w.act(u, "seatScan").error); send(u, { list: [[1, 1, 0, 0]] });
   w.act(A, "seatScan"); assert.equal(A.sent.at(-1)[0], "pkprops:gameseats");
-  send(A, JSON.stringify({ list: [[0, 10, 0, 0], [300, 300, 0, 90], [320, 300, 0, 90], [300, 1500, 0, 0], [300, 300, 900, 0], ["x", 1, 2, 3], null, [1e9, 0, 0, 0]] }));
-  const p = st(w).pull; assert.deepEqual([p.dup, p.r.map(([r, n]) => r + ":" + n).join()], [2, "5:1,20:2"]);
-  assert.ok(w.act(A, "seatPull", { tok: "old", r: 20 }).error); assert.match(w.act(A, "seatPull", { tok: p.tok, r: 5, group: "table" }), /1 ที่/); assert.equal(st(w).total, 5);
-  assert.ok(w.act(A, "seatPull", { tok: p.tok, r: 20 }).error); assert.equal(st(w).total, 5);
+  send(A, JSON.stringify({ list: [[0, 10, 0, 0], [300, 300, 0, 90], [302, 300, 0, 90], [300, 1500, 0, 0], [300, 300, 900, 0], ["x", 1, 2, 3], null, [1e9, 0, 0, 0]] }));
+  const p = st(w).pull; assert.deepEqual([p.dup, p.r.map(([r, n]) => r + ":" + n).join()], [1, "5:2,20:3"]);
+  assert.ok(w.act(A, "seatPull", { tok: "old", r: 20 }).error); assert.match(w.act(A, "seatPull", { tok: p.tok, r: 5, group: "table" }), /2 ที่/); assert.equal(st(w).total, 6);
+  assert.ok(w.act(A, "seatPull", { tok: p.tok, r: 20 }).error); assert.equal(st(w).total, 6);
 });
 test("ดึงที่นั่งเยอะจนเกิน 3,000 = ไม่เพิ่ม", () => {
   const w = world(), A = w.admin; let t = 0;
   for (let k = 0; k < 8; k++) { w.act(A, "seatScan"); w.cl["pkprops:gameseats"](A, { list: Array.from({ length: 500 }, (_, i) => [((i % 50) - 25) * 60, (Math.floor(i / 50) + k * 10 - 40) * 60 + 30, 0, 0]) }); const p = st(w).pull; w.act(A, "seatPull", { tok: p.tok, r: 60 }); t = st(w).total; }
   assert.ok(t <= 3000 && t > 2500, String(t));
+});
+
+// ม้านั่ง 2 ตัวหันคนละทิศ ตัวละ 4 ที่: index 0-1 หันทาง yaw, 2-3 หันกลับ · จุดของเกมอยู่หน้าที่นั่ง 70 ซม.
+const bench = (name, x, y, yaw) => [0, 1, 2, 3].map((i) => {
+  const a = (yaw * Math.PI) / 180, side = i < 2 ? 1 : -1, along = i % 2 ? 40 : -40;
+  const r1 = (v) => Math.round(v * 10) / 10;
+  return [r1(x + side * 70 * Math.cos(a) - along * Math.sin(a)), r1(y + side * 70 * Math.sin(a) + along * Math.cos(a)), 0, side > 0 ? yaw : yaw - 180, `${name}:${i}`, "bench2x2p", "/Game/X/SM_Bench.SM_Bench"];
+});
+const RAW = [...bench("LvlA/Bench_12:St", 1000, 1000, 0), ...bench("LvlA/Bench_13:St", 1000, 1600, 90)];
+const pull = (w, list = RAW, group = "table") => { w.act(w.admin, "seatScan"); w.cl["pkprops:gameseats"](w.admin, { list }); const p = st(w).pull; if (p.r.length) w.act(w.admin, "seatPull", { tok: p.tok, r: 60, group }); return p; };
+const file = (w) => { w.stop(); return JSON.parse(fs.readFileSync(path.join(w.root, "data", "Portkey_Props", "seats.json"))); };
+const near = (w, x, y) => file(w).list.filter((s) => Math.hypot(s.x - x, s.y - y) < 5);
+
+test("v1.10.1 ปรับ 1 ที่ ใช้กับแบบเดียวกัน: ขยับตามทิศของแต่ละตัว ไม่ยุ่งอีกฝั่ง · ลบที่เก่าที่ทับ · ย้อนกลับได้ · ดึงใหม่ไม่ซ้ำ", () => {
+  const w = world(), A = w.admin; pull(w); assert.equal(st(w).total, 12);
+  // far = ที่วางเอง ย้ายไปตรงเบาะม้านั่งตัวที่ 2 (จะทับ) · t1 t2 b1 ไม่ทับ
+  const all = file(w).list, a0 = all.find((s) => Math.abs(s.x - 1070) < 1 && Math.abs(s.y - 960) < 1); assert.ok(a0.pull);
+  const g = st(w, { seatGroup: a0.id }); assert.deepEqual([g.like[a0.id], g.list.find((x) => x.id === a0.id).pull], [4, 1]);
+  assert.ok(w.act(w.join(5, "u"), "seatPullFix", { id: a0.id }).error); assert.ok(w.act(A, "seatPullFix", { id: "t1" }).error);
+  w.act(A, "seatNudge", { id: a0.id, dx: -70, dyaw: 180 }); for (let i = 0; i < 40; i++) w.act(A, "seatNudge", { id: "far", dx: -199, dy: 40 });
+  assert.match(w.act(A, "seatPullFix", { id: a0.id }), /ขยับ 4 ที่แล้ว · ลบที่ทับกัน 1 ที่/);
+  assert.equal(near(w, 1000, 960).length, 1); assert.equal(near(w, 1000, 1040).length, 1);          // ตัวแรก
+  assert.equal(near(w, 960, 1600).length, 1); const k = near(w, 1040, 1600)[0]; assert.equal(k.yaw, -90); assert.notEqual(k.id, "far");  // ตัวที่หัน 90
+  assert.equal(near(w, 930, 960).length, 1, "อีกฝั่งยังอยู่ที่เดิม"); assert.equal(st(w).total, 11);
+  assert.equal(st(w, { seatGroup: a0.id }).list.filter((x) => x.pull === 1).length <= 4, true);
+  assert.equal(pull(w).r.length, 0); assert.equal(st(w).total, 11);
+  assert.match(st(w).undo, /ขยับ 4 ที่ ลบที่ทับ 1 ที่/); assert.equal(w.act(A, "seatUndo"), "ย้อนกลับแล้ว"); assert.equal(st(w).total, 12); assert.equal(near(w, 1070, 1040).length, 1); assert.deepEqual(file(w).fixes, {}); assert.ok(w.act(A, "seatUndo").error);
+});
+test("v1.10.1 ปรับอีกฝั่งมาทับฝั่งที่ปรับแล้ว = เหลืออันใหม่อันเดียว · ห้องอื่นใช้ระยะที่จำไว้เลย", () => {
+  const w = world(), A = w.admin; pull(w); const id = (x, y) => near(w, x, y)[0].id;
+  const a = id(1070, 960), b = id(930, 960);
+  w.act(A, "seatNudge", { id: a, dx: -70, dyaw: 180 }); w.act(A, "seatPullFix", { id: a });
+  w.act(A, "seatNudge", { id: b, dx: -70 }); assert.match(w.act(A, "seatPullFix", { id: b }), /ลบที่ทับกัน 4 ที่/);
+  assert.equal(st(w).total, 8); assert.equal(near(w, 1000, 960)[0].id, b);
+  const p = pull(w, bench("LvlB/Bench_77:St", 1000, 2500, 0)); assert.equal(p.r.at(-1)[1], 2, "สองฝั่งลงที่เดียวกัน นับครั้งเดียว"); assert.equal(near(w, 1000, 2460).length, 1);
+});
+test("v1.10.1 ที่ดึงมาด้วย v1.10.0 (ยังไม่มีข้อมูลต้นทาง): กดดึงอีกครั้งแล้วจำได้ · ลบเฉพาะที่ดึงมา ที่วางเองอยู่ครบ", () => {
+  const w = world(), A = w.admin; pull(w); const d = file(w); for (const s of d.list) delete s.pull;
+  fs.writeFileSync(path.join(w.root, "data", "Portkey_Props", "seats.json"), JSON.stringify(d));
+  const v = world({ root: w.root }), p = pull(v); assert.deepEqual([p.tagged, p.dup, p.r.length, st(v).total], [8, 8, 0, 12]);
+  const one = file(v).list.find((s) => s.pull); assert.match(v.act(v.admin, "seatPullDel", { id: one.id, like: true }), /4 ที่/); assert.equal(st(v).total, 8);
+  v.act(v.admin, "seatUndo"); assert.equal(st(v).total, 12); assert.ok(v.act(v.admin, "seatPullDel", { id: "t1", like: true }).error); assert.ok(v.act(v.admin, "seatPullDel", { id: "t1" }).error);
 });

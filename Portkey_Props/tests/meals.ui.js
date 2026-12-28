@@ -54,6 +54,13 @@ const state = (m, st) => ({ perms: { propsMeals: true, propsSeats: true }, total
   await page.click("[data-pp='sdel']"); await page.click("#sheet .btn.d, #sheet [data-ok]"); s = await page.evaluate(() => JSON.stringify(window.sent.slice(-2))); ok("ลบที่เดียว กลุ่มยังเปิดอยู่", /seatDel/.test(s) && /"s6"/.test(s), s);
   await data(meal, seats({ open: { ...big, n: 49 }, list: l50.filter((x) => x.id !== "s6"), clusters: [] })); ok("ลบแล้วเลือกที่แรกให้", (await on()) === "1" && /49 ที่/.test(await text()));
   await page.click(".pp-sg .all"); await page.click("[data-pp='spose']"); await page.click("[data-pick='p:table_drink']"); s = await last(); ok("ท่าทั้งกลุ่ม", /seatGroup/.test(s) && /table_drink/.test(s), s);
+  const mix = mk(12).map((x, i) => (i < 8 ? { ...x, pull: i < 4 ? 1 : 2 } : x)), pg = () => data(meal, seats({ open: { ...big, n: 12 }, list: mix, clusters: [], like: Object.fromEntries(mix.slice(0, 8).map((x) => [x.id, 4])), undo: "ขยับ 4 ที่ ลบที่ทับ 1 ที่" }));
+  await pg(); t = await text(); ok("ทั้งกลุ่ม: ลบเฉพาะที่ดึงมา", /ดึงมาจากแมพ 8 ที่/.test(t) && /ที่วางเอง 4 ที่/.test(t), t);
+  await page.click(".pp-sg [data-id='s0']"); t = await text(); ok("ที่ดึงมา: ปุ่มใช้กับแบบเดียวกัน + ช่องที่ยังไม่ปรับ", /ใช้กับทั้ง 4 ที่/.test(t) && (await page.$$(".pp-raw")).length === 4, t); await shot("fix");
+  await page.click("[data-pp='spfix']"); s = await last(); ok("ใช้กับทั้งหมด", /seatPullFix/.test(s) && /"s0"/.test(s), s);
+  await page.click("[data-pp='spdel']"); await page.click("#sheet [data-ok]"); s = await last(); ok("ลบแบบเดียวกัน", /seatPullDel/.test(s) && /"like":true/.test(s), s);
+  await page.click("[data-pp='sundo']"); s = await last(); ok("ย้อนกลับ", /seatUndo/.test(s), s);
+  await page.click(".pp-sg [data-id='s9']"); ok("ที่วางเองไม่มีปุ่มนี้", !(await page.$("[data-pp='spfix']")));
   await page.click("[data-pp='sback']"); await data(meal);
   await page.click("[data-pp='spull']"); s = await last(); ok("กดดึงที่นั่ง", /seatScan/.test(s), s); const pull = { tok: "k1", err: "", dup: 2, full: false, r: [[5, 10], [20, 40], [30, 62]] };
   await data(meal, seats({ pull })); t = await page.innerText("#sheet-box"); ok("หน้าต่างเลือกระยะ", /เพิ่ม 40 ที่/.test(t) && /มีอยู่แล้ว 2 ที่/.test(t), t); await shot("pull");

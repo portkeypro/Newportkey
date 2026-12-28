@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.10.0";
+const VERSION = "1.10.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -988,20 +988,28 @@ Events.onClient("pkprops:gameseats", (player, d) => {
   if (!can(player, "propsSeats") || !pulls.has(player.id) || pulls.get(player.id).tok) return;   // รับเฉพาะตอนที่กดขอไว้
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const at = posOf(player), raw = Array.isArray(d.list) ? d.list.slice(0, 500) : [], list = [];
-  let dup = 0;
+  let dup = 0, tagged = 0;
   if (at) {
-    const floor = at.z - num(settings.groundOffsetCm, 0, 300, 95);
-    const have = seatsData.list.map(seatWorld).filter((w) => w && w.areaId === (at.areaId || "Overland") && Math.hypot(w.x - at.x, w.y - at.y) < 7000);
-    const same = (x) => (w) => Math.hypot(w.x - x.x, w.y - x.y) < PULL_SAME && Math.abs(w.z - x.z) < 100;
-    for (const r of raw) {
-      if (!Array.isArray(r) || r.length < 4 || !r.slice(0, 4).every((v) => typeof v === "number" && Number.isFinite(v))) continue;
-      const x = { x: r[0], y: r[1], z: r[2], yaw: r[3], d: Math.hypot(r[0] - at.x, r[1] - at.y) / 100 };
-      if (x.d > 60 || Math.abs(x.z - floor) > 300) continue;   // คนละชั้น
-      if (have.some(same(x)) || list.some(same(x))) { dup++; continue; }
-      list.push(x);
+    const floor = at.z - num(settings.groundOffsetCm, 0, 300, 95), area = at.areaId || "Overland";
+    const rows = raw.filter((r) => Array.isArray(r) && r.length >= 4 && r.slice(0, 4).every((v) => typeof v === "number" && Number.isFinite(v)))
+      .map((r) => ({ x: r[0], y: r[1], z: r[2], yaw: r[3], key: String(r[4] || "").slice(0, 400), kind: String(r[5] || "").slice(0, 40), prop: String(r[6] || "").slice(0, 300), d: Math.hypot(r[0] - at.x, r[1] - at.y) / 100 }))
+      .filter((x) => x.d <= 60 && Math.abs(x.z - floor) <= 300);   // คนละชั้นไม่เอา
+    pullTypes(rows);
+    const have = seatsData.list.map((s) => ({ s, w: seatWorld(s) })).filter((o) => o.w && o.w.areaId === area && Math.hypot(o.w.x - at.x, o.w.y - at.y) < 7000);
+    const hit = (x, w, cm) => Math.hypot(w.x - x.x, w.y - x.y) < cm && Math.abs(w.z - x.z) < 100;
+    for (const x of rows) {
+      // เคยดึงแล้ว (ขยับไปแล้วก็จำจากต้นทาง) · ที่ดึงมาด้วย v1.10.0 ยังไม่ได้จำต้นทางไว้: ตำแหน่งตรงเป๊ะ = จำให้ตอนนี้
+      if (have.some((o) => o.s.pull && hit(x, o.s.pull, 5))) { dup++; continue; }
+      const old = have.find((o) => !o.s.propId && !o.s.pull && hit(x, o.w, 1) && Math.abs(wrapDeg(o.w.yaw - x.yaw)) < 1);
+      if (old) { old.s.pull = pullFrom(x); dup++; tagged++; continue; }
+      const f = fixOf(x), w = f ? pullAt(x, f) : x;
+      if (list.some((y) => hit(y, x, 5) || (y.f && f && hit(y.w, w, PULL_SAME)))) { dup++; continue; }
+      if (f && have.some((o) => hit(o.w, w, PULL_SAME))) { dup++; continue; }
+      list.push({ ...x, f, w });
     }
+    if (tagged) save("seats");
   }
-  pulls.set(player.id, { at: Date.now(), tok: newId(), areaId: at ? at.areaId : "", list, dup, full: raw.length >= 500, err: at ? String(d.err || "").slice(0, 80) : "อ่านตำแหน่งไม่ได้" });
+  pulls.set(player.id, { at: Date.now(), tok: newId(), areaId: at ? at.areaId : "", list, dup, tagged, full: raw.length >= 500, err: at ? String(d.err || "").slice(0, 80) : "อ่านตำแหน่งไม่ได้" });
   try { host().refreshPage(PAGE_ID); } catch { /* เมนูปิดไปแล้ว */ }
 });
 Events.onClient("pkprops:stand", (player) => standUp(player, "client"));
@@ -1021,7 +1029,7 @@ function seatsState(player, opts) {
   const info = (s, w) => {
     const p = s.propId ? propById(s.propId) : null, d = dist(w);
     const taker = seatTaker(s.id), tp = taker != null ? onlineById(taker) : null, rt = riteSeatOf(s.id);
-    return { id: s.id, rite: rt ? rt.name : "", propId: s.propId, prop: p ? p.name : "", group: s.group, pose: s.pose, auto: !!s.auto, d, other: d == null, who: tp ? String(tp.nickname || "") : "", oz: s.propId ? s.oz : 0 };
+    return { id: s.id, rite: rt ? rt.name : "", propId: s.propId, prop: p ? p.name : "", group: s.group, pose: s.pose, auto: !!s.auto, d, other: d == null, who: tp ? String(tp.nickname || "") : "", oz: s.propId ? s.oz : 0, ...(s.pull ? { pull: s.fixed ? 2 : 1 } : {}) };
   };
   const summary = (c) => { const ds = c.map((o) => dist(o.w)).filter((d) => d != null); return { id: c[0].s.id, group: c[0].s.group, n: c.length, d: ds.length ? Math.min(...ds) : null, meal: c[0].s.group !== "table" ? null : c.every((o) => !o.s.noMeal) ? 1 : c.every((o) => o.s.noMeal) ? 0 : 0.5 }; };
   let list = [], clusters = [], open = null;
@@ -1033,16 +1041,52 @@ function seatsState(player, opts) {
   }
   return { list, clusters, open, total: seatsData.list.length, prop: propOnly ? (propById(propOnly) || {}).name || "" : "", propAuto: propOnly ? !!autoOf((propById(propOnly) || {}).model) : false,
     poses: POSES.map(([id, group, th]) => ({ id, group, th })), groups: SEAT_GROUPS, mine: (sitting.get(player.id) || {}).seatId || "",
+    // like[ที่นั่ง] = มีแบบเดียวกันกี่ที่ (เฉพาะกลุ่มที่เปิดดู)
+    like: open ? pullCounts(list) : null, undo: seatsData.undo ? String(seatsData.undo.text || "") : "",
     copy: seatCopyOf(), pull: pullState(player) };
 }
 // v1.10.0 🏛 ดึงที่นั่งของแมพ: เครื่องแอดมินอ่านเก้าอี้ของเกมรอบตัว (LevelObjects.seats) ส่งมาให้เซิร์ฟเลือกเอาเฉพาะที่ยังไม่มี
+function pullCounts(list) {
+  const n = new Map(), key = (s) => `${s.areaId}|${s.pull.t}`, out = {};
+  for (const s of seatsData.list) if (s.pull) n.set(key(s), (n.get(key(s)) || 0) + 1);
+  for (const x of list) if (x.pull) out[x.id] = n.get(key(seatById(x.id)));
+  return out;
+}
 const PULL_R = [5, 10, 15, 20, 30, 40, 60], PULL_SAME = 45, PULL_KEEP = 5 * 60 * 1000;
 const pulls = new Map();   // player.id -> { at, tok, areaId, list: [{ x, y, z, yaw, d }], dup, full, err }
 function pullState(player) {
   const p = pulls.get(player.id); if (!p) return null;
   if (Date.now() - p.at > PULL_KEEP) { pulls.delete(player.id); return null; }
-  return { tok: p.tok, err: p.err || "", dup: p.dup, full: p.full, r: PULL_R.map((r) => [r, p.list.filter((x) => x.d <= r).length]).filter(([, n], i, a) => n && (!i || n !== a[i - 1][1])) };
+  return { tok: p.tok, err: p.err || "", dup: p.dup, tagged: p.tagged || 0, full: p.full, r: PULL_R.map((r) => [r, p.list.filter((x) => x.d <= r).length]).filter(([, n], i, a) => n && (!i || n !== a[i - 1][1])) };
 }
+// v1.10.1 ที่นั่งที่ดึงมา: s.pull = { x, y, z, yaw, t } ตำแหน่งที่เกมให้มา + แบบเก้าอี้ (เก้าอี้แบบเดียวกัน ฝั่งเดียวกัน = ต้องขยับเท่ากัน)
+// seatsData.fixes[แบบ] = [หน้า, ขวา, สูง, หมุน] ระยะจากจุดที่เกมให้มาถึงเบาะ (แอดมินปรับไว้ 1 ที่) · ดึงครั้งต่อไปใช้ให้เลย
+if (!seatsData.fixes || typeof seatsData.fixes !== "object" || Array.isArray(seatsData.fixes)) seatsData.fixes = {};
+/** แบบเก้าอี้: ชนิด | รูปทรง | ฝั่ง (ที่นั่งบนเก้าอี้ตัวเดียวกันที่หันทางเดียวกัน = ฝั่งเดียวกัน) */
+function pullTypes(rows) {
+  const st = new Map(), split = (k) => { const m = /^(.*?)(\d+)$/s.exec(k); return m ? [m[1], Number(m[2])] : [k, 0]; };
+  for (const x of rows) { const [k, i] = split(x.key); x.i = i; const g = `${k}|${x.prop}`; if (x.key && st.has(g)) st.get(g).push(x); else { st.set(x.key ? g : x, [x]); } }
+  for (const l of st.values()) for (const x of l) {
+    const side = Math.min(...l.filter((y) => Math.abs(wrapDeg(y.yaw - x.yaw)) < 30).map((y) => y.i));
+    x.t = `${x.kind}|${fileOf(x.prop)}|${side}`.slice(0, 160);
+  }
+}
+const pullFrom = (x) => ({ x: x.x, y: x.y, z: x.z, yaw: x.yaw, t: x.t });
+const fixOf = (x) => (Object.hasOwn(seatsData.fixes, x.t) ? seatsData.fixes[x.t] : null);
+/** ต้นทาง + ระยะ → ตำแหน่งที่นั่ง */
+function pullAt(o, [f, r, z, yaw]) {
+  const a = (o.yaw * Math.PI) / 180;
+  return { x: round(o.x + f * Math.cos(a) - r * Math.sin(a), 1), y: round(o.y + f * Math.sin(a) + r * Math.cos(a), 1), z: round(o.z + z, 1), yaw: wrapDeg(o.yaw + yaw) };
+}
+/** ตำแหน่งปัจจุบันของที่นั่ง → ระยะจากต้นทาง */
+function pullFix(s) {
+  const o = s.pull, a = (o.yaw * Math.PI) / 180, dx = s.x - o.x, dy = s.y - o.y;
+  return [round(dx * Math.cos(a) + dy * Math.sin(a), 1), round(-dx * Math.sin(a) + dy * Math.cos(a), 1), round(s.z - o.z, 1), wrapDeg(s.yaw - o.yaw)];
+}
+const pulledLike = (s) => seatsData.list.filter((x) => x.pull && x.pull.t === s.pull.t && x.areaId === s.areaId);
+/** จำไว้ย้อนกลับ (ครั้งล่าสุดครั้งเดียว บันทึกลงไฟล์) */
+function seatUndo(text, gone, moved, fix) { seatsData.undo = { text, gone, moved, fix: fix || null }; }
+
 // v1.6.11 📋 คัดลอกจุดนั่ง: ที่คัดลอกกลางของเซิร์ฟ (บันทึกใน settings.json ไม่ผูกกับผู้เล่น) · เก็บค่า ไม่อ้างจุดเดิม
 function seatCopyOf() {
   const c = settings.seatCopy;
@@ -1162,9 +1206,55 @@ const seatActions = {
     if (seatsData.list.length + pick.length > 3000) return err(`จุดนั่งจะเกิน 3,000 (มีอยู่ ${seatsData.list.length})`);
     const by = sessionOf(actor).name;
     pulls.delete(actor.id);
-    for (const x of pick) newSeat({ x: x.x, y: x.y, z: x.z, yaw: x.yaw, areaId: u.areaId, group, by });
+    for (const x of pick) { const s = newSeat({ ...x.w, areaId: u.areaId, group, by }); s.pull = pullFrom(x); if (x.f) s.fixed = true; }
     save("seats"); log("props", actor, null, { seatPull: pick.length, group, r });
-    return `เพิ่มที่นั่ง ${pick.length} ที่แล้ว · ลองนั่งดูสัก 1-2 ที่`;
+    return `เพิ่มที่นั่ง ${pick.length} ที่แล้ว ${pick.every((x) => x.f) ? "" : "· ลองนั่ง 1 ที่ ปรับให้ตรงเบาะ แล้วกดใช้กับแบบเดียวกัน"}`;
+  },
+  // v1.10.1 ปรับ 1 ที่ให้ตรงแล้ว: ที่ดึงมาแบบเดียวกันขยับตาม · ที่นั่งอื่นที่ทับกับอันใหม่ถูกลบ (ไม่ลบเก้าอี้พร็อพ / จุดพิธี)
+  seatPullFix(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const ref = seatById(p.id); if (!ref || !ref.pull || ref.propId) return err("ใช้ได้กับที่นั่งที่ดึงมาเท่านั้น");
+    const t = ref.pull.t, f = pullFix(ref), like = pulledLike(ref), before = Object.hasOwn(seatsData.fixes, t) ? seatsData.fixes[t] : null;
+    if (Math.hypot(f[0], f[1]) > 500) return err("ที่นี่ขยับไปไกลเกิน 5 ม. จากเก้าอี้เดิม");
+    const moved = like.map((s) => [s.id, s.x, s.y, s.z, s.yaw, !!s.fixed, s.pose, s.group, s.lift || 0]);
+    for (const s of like) { if (s !== ref) Object.assign(s, pullAt(s.pull, f), { group: ref.group, pose: ref.pose, lift: ref.lift || 0 }); s.fixed = true; }
+    seatsData.fixes[t] = f;
+    // ใหม่ชนะเก่า · ใหม่ทับกันเอง (เก้าอี้ตัวเดียวเกมให้มาสองทาง) เก็บอันที่ปรับแล้ว ถ้าปรับแล้วทั้งคู่เก็บอันแรก
+    const kept = [ref, ...like.filter((s) => s !== ref)], gone = new Set();
+    const on = (a, b) => a.areaId === b.areaId && Math.hypot(a.x - b.x, a.y - b.y) < PULL_SAME && Math.abs(a.z - b.z) < 100;
+    const others = seatsData.list.filter((s) => !s.propId && !riteSeatOf(s.id) && !(s.pull && s.pull.t === t));
+    kept.forEach((s, i) => {
+      if (gone.has(s.id)) return;
+      for (const o of others) if (!gone.has(o.id) && on(s, o)) gone.add(o.id);
+      for (const o of kept.slice(i + 1)) if (!riteSeatOf(o.id) && on(s, o)) gone.add(o.id);
+    });
+    const dead = seatsData.list.filter((s) => gone.has(s.id));
+    seatsData.list = seatsData.list.filter((s) => !gone.has(s.id));
+    seatUndo(`ขยับ ${like.length} ที่${dead.length ? ` ลบที่ทับ ${dead.length} ที่` : ""}`, dead, moved, [t, before]);
+    save("seats"); log("props", actor, null, { seatPullFix: t, n: like.length, gone: dead.length });
+    return `ขยับ ${like.length} ที่แล้ว${dead.length ? ` · ลบที่ทับกัน ${dead.length} ที่` : ""}`;
+  },
+  // ลบที่ดึงมา: แบบเดียวกับที่เลือก (like) หรือทุกที่ที่ดึงมาในกลุ่มนี้
+  seatPullDel(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id); if (!s) return err("ไม่พบจุดนั่ง");
+    if (p.like && !s.pull) return err("ใช้ได้กับที่นั่งที่ดึงมาเท่านั้น");
+    const list = (p.like ? pulledLike(s) : (clusterOf(s.id) || []).map((o) => o.s).filter((x) => x.pull)).filter((x) => !riteSeatOf(x.id));
+    if (!list.length) return err("ไม่มีที่นั่งที่ดึงมา");
+    const ids = new Set(list.map((x) => x.id)); seatsData.list = seatsData.list.filter((x) => !ids.has(x.id));
+    seatUndo(`ลบที่ดึงมา ${list.length} ที่`, list, []);
+    save("seats"); log("props", actor, null, { seatPullDel: list.length });
+    return `ลบที่ดึงมา ${list.length} ที่แล้ว`;
+  },
+  seatUndo(actor) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const u = seatsData.undo; if (!u) return err("ไม่มีอะไรให้ย้อนกลับ");
+    if (seatsData.list.length + u.gone.length > 3000) return err("จุดนั่งจะเกิน 3,000");
+    for (const s of u.gone) if (!seatById(s.id)) seatsData.list.push(s);
+    for (const [id, x, y, z, yaw, fixed, pose, group, lift] of u.moved) { const s = seatById(id); if (!s) continue; Object.assign(s, { x, y, z, yaw, pose, group, lift }); if (fixed) s.fixed = true; else delete s.fixed; }
+    if (u.fix) { if (u.fix[1]) seatsData.fixes[u.fix[0]] = u.fix[1]; else delete seatsData.fixes[u.fix[0]]; }
+    delete seatsData.undo; save("seats"); log("props", actor, null, { seatUndo: u.text });
+    return "ย้อนกลับแล้ว";
   },
   // ทั้งกลุ่ม: ได้อาหาร / ท่า / ปรับตำแหน่ง / ลบ (id = ที่ไหนก็ได้ในกลุ่ม)
   seatGroup(actor, p) {
