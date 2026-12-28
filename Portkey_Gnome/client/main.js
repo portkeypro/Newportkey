@@ -1,10 +1,10 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.4 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.5 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
   const THROW = "/Game/Animation/Human/Hu_BM_Inv_Throw_Fwd_Long_anm.Hu_BM_Inv_Throw_Fwd_Long_anm";
-  const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 600;
+  const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 300;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (l, e) => console.warn(`[${RES}] ${l}:`, e && e.message ? e.message : e);
   const reply = (d) => { try { Events.emitServer("pkgn:answer", JSON.stringify(d)); } catch (e) { warn("answer", e); } };
@@ -70,7 +70,7 @@
     const o = d.offset || {}, t0 = Date.now();
     wig = setInterval(() => {
       const t = (Date.now() - t0) / 1000;
-      try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10, scale: 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
+      try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10, scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
     }, 50);
   });
   Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); clearInterval(looking); });

@@ -20,19 +20,19 @@ const T = [], test = (n, f) => T.push([n, f]);
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ""} ${a} vs ${b}`);
 const anim = (o) => o.animation.split(".").pop();
 
-test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 9); });
+test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 10); });
 test("ยืน: เท้าติดพื้น หันหาเรา ท่ายืน", () => { const w = world(); w.cmd("gnome stand"); const [o] = w.live(); assert.strictEqual(anim(o), "A_Gnome_Idle"); near(o.x, 1200, 1); near(o.z, 60, 1); near(((o.yaw + 90) % 360 + 360) % 360, 180, 1); assert.deepStrictEqual(w.errors, []); });
 test("เดินแบบ A: วนสี่เหลี่ยม หัวหันตามทางเดิน ช่วงถัดไปต่อจากช่วงก่อน มีตัวเดียว", () => {
   const w = world(); w.cmd("gnome walk"); w.wait(60000);
   assert.ok(w.made.length >= 5); w.made.forEach((o) => { near(o.yaw, o.motion.heading - 90, 0.01); assert.ok(o.motion.followGround); });
-  for (let i = 1; i < 5; i++) { const a = w.made[i - 1], b = w.made[i], h = a.motion.heading * Math.PI / 180; near(a.x + Math.cos(h) * 600, b.x, 1); near(a.y + Math.sin(h) * 600, b.y, 1); near(b.z, w.S.ground(b.x), 1); }
+  for (let i = 1; i < 5; i++) { const a = w.made[i - 1], b = w.made[i], h = a.motion.heading * Math.PI / 180; near(a.x + Math.cos(h) * 300, b.x, 1); near(a.y + Math.sin(h) * 300, b.y, 1); near(b.z, w.S.ground(b.x), 1); }
   assert.strictEqual(w.live().length, 1); w.cmd("gnome off"); w.wait(5000); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.filter((j) => j.every !== 5000).length, 0);
 });
 test("เดินแบบ B: ตัวเดิมตลอด ความเร็วคงที่ แนบพื้น", () => {
   const w = world(); w.cmd("gnome glide"); w.wait(60000); assert.strictEqual(w.made.length, 1); const P = w.made[0].path; assert.ok(P.length > 590);
-  let slow = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); assert.ok(d <= 4.6, String(d)); if (d < 4.4) slow++; near(P[i].z, w.S.ground(P[i].x), 1); } assert.ok(slow <= 6);
+  let slow = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); assert.ok(d <= 2.3, String(d)); if (d < 2.2) slow++; near(P[i].z, w.S.ground(P[i].x), 1); } assert.ok(slow <= 12);
 });
-test("วิ่ง: เปลี่ยนความเร็วได้และถูกจำกัด", () => { const w = world(); w.cmd("gnome run"); assert.strictEqual(w.live()[0].motion.speed, 250); assert.strictEqual(anim(w.live()[0]), "A_Gnome_Run"); w.cmd("gnome run 99999"); assert.strictEqual(w.live()[0].motion.speed, 900); assert.strictEqual(w.live().length, 1); w.cmd("gnome run abc"); assert.strictEqual(w.live()[0].motion.speed, 250); });
+test("วิ่ง: เปลี่ยนความเร็วได้และถูกจำกัด", () => { const w = world(); w.cmd("gnome run"); assert.strictEqual(w.live()[0].motion.speed, 125); assert.strictEqual(anim(w.live()[0]), "A_Gnome_Run"); w.cmd("gnome run 99999"); assert.strictEqual(w.live()[0].motion.speed, 900); assert.strictEqual(w.live().length, 1); w.cmd("gnome run abc"); assert.strictEqual(w.live()[0].motion.speed, 125); });
 test("ถือ: อยู่ในมือขวาและส่าย · ปรับตำแหน่งได้ · เลิกแล้วหาย หยุดส่าย", () => { const w = world(); w.cmd("gnome hold 1 2 3"); w.wait(1000); assert.strictEqual(w.p.props.pkgn_hold.offset.y, 2); assert.ok(w.wig.length >= 19 && new Set(w.wig.map((x) => x.roll)).size > 10); w.cmd("gnome off"); const n = w.wig.length; w.wait(1000); assert.strictEqual(w.wig.length, n); assert.deepStrictEqual(w.p.props, {}); });
 test("เหวี่ยง: หลุดจากมือ ลอยโค้งไปจุดตกบนพื้น ยืนต่อ แล้วหายเอง", () => {
   const w = world(); w.S.ground = () => 50; w.cmd("gnome throw"); assert.ok(w.p.props.pkgn_hold); assert.strictEqual(w.clips.length, 1); w.wait(400); assert.strictEqual(w.made.length, 0); w.wait(5000);
@@ -58,14 +58,15 @@ test("ไฟล์โมเดลมีครบทุกชื่อที่�
 });
 test("ยืนแล้วบอกว่าโมเดลขึ้นในเครื่องไหม ครั้งเดียว", () => { for (const [seen, re] of [["", /Model: OK/], ["failed", /FAILED/], ["missing", /never reached/]]) { const w = world(); w.S.seen = seen; w.cmd("gnome stand"); w.wait(8000); assert.strictEqual(w.p.chat.filter((x) => /Model:/.test(x)).length, 1); assert.match(w.last(), re); } });
 test("โมเดลเปล่า: ไม่เรียกท่า และบอกผล", () => { const w = world(); w.cmd("gnome mesh"); w.wait(8000); assert.strictEqual(w.live()[0].animation, undefined); assert.match(w.last(), /Model: OK/); assert.deepStrictEqual(w.errors, []); });
-test("สี: ยืมวัสดุจากหมวก ลบหมวก ใส่รูปสีของโนม · เลือกวัสดุเองได้ · ไม่มีวัสดุ/ชื่อผิดบอกเหตุผล", () => {
-  const w = world(); w.cmd("gnome skin"); assert.match(w.live()[0].model, /SortingHat/); w.wait(8000);
-  let [o] = w.live(); assert.strictEqual(w.live().length, 1); assert.match(o.model, /SK_Gnome/); assert.strictEqual(o.material, "/Game/A/MI_Hat.MI_Hat"); assert.match(o.params.Diffuse, /T_Gnome_D/); assert.match(o.params.Normal, /T_Gnome_N/); assert.match(w.last(), /Model: OK/); assert.deepStrictEqual(w.errors, []);
-  w.cmd("gnome skin /Game/B/MI_X.MI_X"); w.wait(8000); [o] = w.live(); assert.strictEqual(o.material, "/Game/B/MI_X.MI_X"); assert.strictEqual(w.live().length, 1); assert.match(w.last(), /Model: OK/);
-  w.cmd("gnome skin xx"); assert.match(w.last(), /not a material/); assert.strictEqual(w.live().length, 0);
-  w.S.mat = null; w.cmd("gnome skin"); w.wait(8000); assert.match(w.last(), /No material/); assert.strictEqual(w.live().length, 0);
-  w.S.mat = "MaterialInstanceConstant'/Game/C/MI_Y.MI_Y'"; w.cmd("gnome skin"); w.wait(8000); assert.strictEqual(w.live()[0].material, "/Game/C/MI_Y.MI_Y"); w.cmd("gnome off");
-  w.S.mat = "MI_Y"; w.cmd("gnome skin"); w.wait(8000); assert.match(w.last(), /Got: .*MI_Y/);
+test("สี: ใส่วัสดุของเกมและรูปของโนมทุกท่า · เลือกวัสดุเองได้ · โมเดลเปล่าไม่ใส่ · บอกวัสดุที่ขึ้นจริง", () => {
+  const w = world(); for (const m of ["stand", "walk", "glide", "run"]) { w.cmd(`gnome ${m}`); const [o] = w.live(); assert.match(o.material, /^\/Game\/.*MI_SortingHat\.MI_SortingHat$/); assert.match(o.params["Diffuse Map"], /T_Gnome_D/); assert.match(o.params["Normal Map"], /T_Gnome_N/); }
+  w.S.mat = "MI_SortingHat"; w.cmd("gnome stand"); w.wait(8000); assert.match(w.last(), /Material: MI_SortingHat/);
+  w.cmd("gnome skin /Game/B/MI_X.MI_X"); assert.strictEqual(w.live()[0].material, "/Game/B/MI_X.MI_X"); w.cmd("gnome skin xx"); assert.match(w.last(), /not a material/);
+  w.S.mat = ""; w.cmd("gnome mesh"); w.wait(8000); assert.ok(!("material" in w.live()[0])); assert.deepStrictEqual(w.live()[0].params, {}); assert.match(w.last(), /Material: none/); assert.deepStrictEqual(w.errors, []);
+});
+test("ขนาด: เริ่มครึ่งหนึ่ง ปรับแล้วขึ้นตัวใหม่ จำกัดช่วง ใช้กับในมือด้วย", () => {
+  const w = world(); w.cmd("gnome stand"); assert.strictEqual(w.live()[0].scale, 0.5); w.cmd("gnome size 0.4"); assert.strictEqual(w.live().length, 1); assert.strictEqual(w.live()[0].scale, 0.4); assert.ok(w.p.chat.some((x) => /29 cm/.test(x)));
+  w.cmd("gnome size 99"); assert.strictEqual(w.live()[0].scale, 1.5); w.cmd("gnome size abc"); assert.strictEqual(w.live()[0].scale, 1.5); w.cmd("gnome size 0.4"); w.cmd("gnome hold"); w.wait(200); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.4); assert.strictEqual(w.wig[0].scale, 0.4); w.cmd("gnome size"); assert.match(w.last(), /Size 0.4/);
 });
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);

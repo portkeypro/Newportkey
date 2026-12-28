@@ -4,6 +4,7 @@
 - ชื่อ resource ต้องเป็นตัวพิมพ์เล็กทั้งหมด (a-z 0-9 _ -) ไม่งั้นเซิร์ฟข้ามโมเดล
 - อย่าแพ็กวัสดุ (Material) ที่สร้างเอง ใช้วัสดุของเกมแล้วเปลี่ยนรูปจากโค้ด
 - โมเดลที่มีกระดูก (SkeletalMesh) ที่แพ็กจาก Unreal ปกติ ต้องเติมค่า 4 ไบต์หลัง bCastShadow ของทุก section ก่อน ไม่งั้นเกมเด้ง
+- ท่าทาง (AnimSequence) ห้ามใช้ `/Engine/Animation/DefaultAnim*CompressionSettings` เกมไม่มี ต้องใส่ไฟล์ตั้งค่าของเราเองในชุด
 - ไฟล์ละไม่เกิน 100 MB (GitHub)
 
 มีอยู่: `portkeygnome` โนม `/Game/Portkey/Gnome/` (ใช้ใน Portkey_Gnome) · เทส: `node portkey_models/test/models.test.js`

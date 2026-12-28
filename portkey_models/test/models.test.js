@@ -39,6 +39,12 @@ test("โนม: ข้อมูลในไฟล์ตรงกับสาร
   const id = t.subarray(144 + 12 * mesh[0], 144 + 12 * mesh[0] + 8), k = (head[1].indexOf(id) - 32) / 8, cnt = head[1].readUInt32LE(28);
   assert.strictEqual(Number(head[1].readBigUInt64LE(32 + 8 * cnt + 4 + 32 * k)), mesh[1].length, "ขนาดในสารบัญไม่ตรง");
 });
+test("โนม: ท่าทางใช้ไฟล์ตั้งค่าการบีบอัดของเราที่อยู่ในชุด", () => {
+  const u = fs.readFileSync(path.join(root, "paks/portkeygnome.ucas")).toString("latin1"), t = fs.readFileSync(path.join(root, "paks/portkeygnome.utoc")).toString("latin1");
+  for (const n of ["GnomeBoneCompression", "GnomeCurveCompression"]) assert.ok(t.includes(`${n}.uasset`), n);
+  assert.strictEqual(u.split("/Game/Portkey/Gnome/GnomeCurveCompression.GnomeCurveCompression:CurveCompressionCodec").length - 1, 4);
+  assert.ok(!u.includes("DefaultAnimCurveCompressionSettings:CurveCompressionCodec"));
+});
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   for (const f of [...p.mafiahub.serverScripts, ...p.mafiahub.clientScripts]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${p.version}`), f);
