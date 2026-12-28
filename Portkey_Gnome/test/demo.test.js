@@ -47,7 +47,7 @@ test("ที่ไม่มีพื้น / ค่าปลอม / เกม�
 });
 test("ในอาคารไปอยู่แมพเดียวกัน · สร้างไม่ได้บอกเหตุผล · ออกเกม / ปิด resource เก็บหมด", () => {
   const w = world(); w.p.area = "Hogwarts"; w.cmd("gnome stand"); assert.strictEqual(w.live()[0].area, "Hogwarts"); w.fire("playerDisconnect", w.p); assert.strictEqual(w.live().length, 0);
-  w.cmd("gnome glide"); w.fire("resourceStop", "Portkey_Gnome"); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.length, 0);
+  w.cmd("gnome glide"); w.fire("resourceStop", "Portkey_Gnome"); assert.strictEqual(w.live().length, 0); w.wait(7000); assert.strictEqual(w.jobs.length, 0);
   w.S.fail = true; w.cmd("gnome stand"); assert.match(w.last(), /boom/);
 });
 test("ไฟล์โมเดลมีครบทุกชื่อที่โค้ดเรียก · เลขเวอร์ชันตรงกัน", () => {

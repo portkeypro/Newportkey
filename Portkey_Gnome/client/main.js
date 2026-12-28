@@ -47,9 +47,11 @@
   });
 
   // โมเดลขึ้นจริงไหม: ดูทุกครึ่งวินาที ไม่เกิน 6 วินาที
+  let looking = null;
   Events.on("pkgn:look", (raw) => {
     const id = parse(raw).id; let n = 0;
-    const timer = setInterval(() => {
+    clearInterval(looking);
+    const timer = looking = setInterval(() => {
       let s = null, r = "";
       try { s = World.worldObjectState(id); } catch { r = "unknown"; }
       if (s && s.actorLive) r = "ok"; else if (s && s.spawnFailed) r = "failed"; else if (++n >= 12 && !r) r = s ? "failed" : "missing";
@@ -70,5 +72,5 @@
       try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10, scale: 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
     }, 50);
   });
-  Events.on("resourceStop", (n) => { if (n === RES) wigStop(); });
+  Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); clearInterval(looking); });
 })();
