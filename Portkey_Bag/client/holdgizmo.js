@@ -52,7 +52,7 @@
   const flip = (m) => [0, 1, 2].map((i) => m.map((a) => a[i]));
   const ROTS = { a: signed(-1, -1, -1), s: signed(1, 1, 1), p: signed(-1, 1, -1), y: signed(1, -1, 1), b: { to: (h) => flip(axesOf(h)), from: (m) => anglesOf(flip(m)) } };
 
-  let gz = null, camSaw = "none", camPulls = 0, calSaw = null;   // camSaw: none = ยังไม่เคยเปิด · yes / no = กล้องขึ้นจอไหม (ให้ /holdcheck)
+  let gz = null, camSaw = "none", camPulls = 0, calSaw = null, autoSaw = "none";   // camSaw: none = ยังไม่เคยเปิด · yes / no = กล้องขึ้นจอไหม (ให้ /holdcheck)
 
   // =====================================================================
   // หาทิศของมือจากคลิก
@@ -165,7 +165,7 @@
   /** ทิศมือที่จำไว้ → { m, rot } ตอนนี้ หรือ null */
   function recall() {
     const A = gz.axes[gz.side]; if (!A) return null;
-    if (A.bones) { const f = frameOf(A.bones.names); if (f && near(A.bones.d, f.d)) return { m: tidy(A.bones.k.map((v) => out(f.f, v))), rot: A.bones.rot }; }
+    if (A.bones && A.bones.pose === (gz.pose || "-")) { const f = frameOf(A.bones.names); if (f && near(A.bones.d, f.d)) return { m: tidy(A.bones.k.map((v) => out(f.f, v))), rot: A.bones.rot }; }
     const p = A.poses && A.poses[gz.pose || "-"];
     return p ? { m: tidy(p.k.map((v) => out(gz.D, v))), rot: p.rot } : null;
   }
@@ -174,8 +174,8 @@
     const names = A.loose ? null : pickBones(gz.side), f = names && frameOf(names);
     if (f) {
       const k = rel(f.f), old = A.bones;
-      // เคยจำไว้จากอีกท่าแล้วไม่ตรงกัน = มือนี้จำข้ามท่าไม่ได้ จำแยกตามท่าแทน
-      if (old && String(old.names) === String(names) && near(old.d, f.d) && old.pose !== (gz.pose || "-") && apart(old.k, k) > 25) { A.loose = true; delete A.bones; }
+      // จุดถือหมุนตามท่าได้เอง (v2.16.3): เคยจำอีกท่าไว้แล้ว = จำแยกตามท่าแทน
+      if (old && old.pose !== (gz.pose || "-")) { A.loose = true; delete A.bones; }
       else A.bones = { names, d: f.d, k, rot: s.rot, pose: gz.pose || "-" };
     }
     if (!A.bones) A.poses = { ...(A.poses || {}), [gz.pose || "-"]: { k: rel(gz.D), rot: s.rot } };
@@ -183,11 +183,30 @@
   }
   function keepMid(mid) { gz.mid = mid.map((v) => round(v, 100)); Events.emitServer("pkbag:gizmoAxes", { mid: gz.mid }); }
 
+  // ---- v2.16.3 ให้เกมบอกทิศเอง: เซิร์ฟติดของจิ๋ว 1 ชิ้นที่จุดถือ + อีก 3 ชิ้นห่างไปแกนละ 45 ซม. อ่านตำแหน่งจริงได้ทิศมือสดๆ ทุกท่า ----
+  const AUTO_MS = 3500;
+  function autoAxes() {
+    const k = gz.kit; if (!k || k.hand !== gz.side || !Array.isArray(k.ids) || k.ids.length !== 4) { autoSaw = "nokit"; return null; }
+    const p = k.ids.map((id) => { const s = quiet(() => World.worldObjectState(id)); return s && s.actorLive ? vec(s.actorPosition) : null; });
+    if (p.some((v) => !v)) { autoSaw = "missing"; return null; }
+    if (size(plus(p[0], gz.o, -1)) > 12) { autoSaw = "far"; return null; }   // ยังไม่ติดมือ
+    const m = [1, 2, 3].map((i) => plus(p[i], p[0], -1)), l = m.map(size);
+    if (l.some((v) => Math.abs(v - CAL_CM) > 5) || Math.abs(dot(unit(m[0]), unit(m[1]))) > 0.12 || Math.abs(dot(unit(m[0]), unit(m[2]))) > 0.12 || Math.abs(dot(unit(m[1]), unit(m[2]))) > 0.12) { autoSaw = "odd"; return null; }
+    const t = tidy(m); if (apart(t, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) < 2) { autoSaw = "still"; return null; }   // ติดแล้วไม่หมุนตามมือ
+    autoSaw = "ok"; return t;
+  }
+  const ownRot = () => { const A = gz.axes[gz.side], p = A && (A.bones || Object.values(A.poses || {})[0]); return p && ROTS[p.rot] ? p.rot : ""; };
+
   const otherRot = () => { const A = gz.axes[gz.side === "r" ? "l" : "r"], p = A && (A.bones || Object.values(A.poses || {})[0]); return p && ROTS[p.rot] ? p.rot : ""; };
   function calStart(kind, bad, rot, tries = 0) {   // kind: axes = ลูกบอล 4 คลิก (+ แท่ง 2-3 คลิก ครั้งแรกครั้งเดียว) · mid = กลางของ 2 คลิก
     gz.cal = { kind, hits: [], at: Date.now(), from: Date.now(), bad: !!bad, rot: rot || "", of: kind === "mid" ? 2 : rot ? BALLS : BALLS + 2, held: 0, tries };
     if (kind === "axes") ballOn(); else ballOff();
     gz.drag = null; gz.hover = ""; wipe(); calView(); gz.dirty = true; tell();
+  }
+  /** รู้ทิศมือแล้ว ขาดแค่ว่าเกมนับการหมุนแบบไหน: คลิกปลายแท่งอย่างเดียว ครั้งเดียวจบ */
+  function calRod(m) {
+    calStart("axes"); const c = gz.cal; c.fit = { m, e: 0 }; c.skip = BALLS;
+    c.hits = Array.from({ length: BALLS }, () => null); calView(); gz.dirty = true; tell();
   }
   function calView() {
     const n = gz.cal.hits.length, v = CAL_VIEW[n], was = n && CAL_VIEW[n - 1] && gz.cal.kind === "axes" && v.yaw === CAL_VIEW[n - 1].yaw;   // คลิกคู่เดียวกันใช้มุมเดิม
@@ -421,7 +440,7 @@
   function change(next) { const was = gz.hold; gz.hold = next; push(was); gz.dirty = true; }
   function tell() {
     if (!gz || !gz.ready) return;
-    Web.emit(gz.view, "h:state", { cam: gz.shown ? 1 : gz.pulls > 3 ? -1 : 0, hand: gz.hand, pose: gz.pose, hold: gz.hold, undo: gz.undo.length, hover: gz.hover, drag: gz.drag ? gz.drag.k : "", cal: gz.cal ? { kind: gz.cal.kind, n: gz.cal.hits.length + 1, of: gz.cal.of, rod: gz.cal.kind === "axes" && gz.cal.hits.length >= BALLS, lost: !!gz.cal.lost, bad: gz.cal.bad, wait: !calReady() } : null });
+    Web.emit(gz.view, "h:state", { cam: gz.shown ? 1 : gz.pulls > 3 ? -1 : 0, hand: gz.hand, pose: gz.pose, hold: gz.hold, undo: gz.undo.length, hover: gz.hover, drag: gz.drag ? gz.drag.k : "", cal: gz.cal ? { kind: gz.cal.kind, n: gz.cal.hits.length + 1 - (gz.cal.skip || 0), of: gz.cal.of - (gz.cal.skip || 0), rod: gz.cal.kind === "axes" && gz.cal.hits.length >= BALLS, lost: !!gz.cal.lost, bad: gz.cal.bad, wait: !calReady() } : null });
   }
   function op(d) {
     const name = String(d.op || "");
@@ -452,8 +471,12 @@
   function relook() { ballOff(); gz.known = null; gz.cal = null; gz.drag = null; gz.hover = ""; gz.stillAt = gz.lookAt = Date.now(); wipe(); }
   function look() {
     const now = Date.now(); if (!gz.shown || now - gz.lookAt < 700 || (now - gz.stillAt < STILL_MS && now - gz.lookAt < STILL_MAX)) return;
-    gz.known = recall();
-    if (!gz.known) calStart("axes", false, otherRot()); else tell();
+    const m = autoAxes(), mine = recall();
+    if (!m && !mine && gz.kit !== false && now - gz.lookAt < AUTO_MS) return;   // รอของจิ๋วมาถึงมือ
+    const off = m && mine ? apart(m, mine.m) : 0, rot = ownRot() || otherRot();
+    if (off > 30) autoSaw = "differs";   // คลิกหาเองในท่านี้ไว้แล้วไม่ตรงกัน เชื่อที่คลิก
+    if (m && off <= 30 && rot) gz.known = { m, rot, auto: true }; else gz.known = mine;
+    if (gz.known) tell(); else if (m) calRod(m); else calStart("axes", false, rot);
   }
   function playPose() {
     const clip = gz.pose === "none" ? "" : gz.pose || gz.defPose;
@@ -469,7 +492,7 @@
     const at = vec(quiet(() => LocalPlayer.getPosition())), r = quiet(() => LocalPlayer.getRotation()), yaw = r && Number.isFinite(r.yaw) ? r.yaw : 0;
     const hand = ["l", "b"].includes(d.hold.hand) ? d.hold.hand : "r", side = hand === "l" ? "l" : "r", now = Date.now(), hold = {};
     for (const k of Object.keys(NUMS)) hold[k] = numOf(k, d.hold[k], FRESH[k]);
-    gz = { hand, side, hold, pose: String(d.pose || ""), poses: Array.isArray(d.poses) ? d.poses : [], defPose: String(d.defPose || ""), axes: d.axes && typeof d.axes === "object" ? d.axes : {},
+    gz = { hand, side, hold, pose: String(d.pose || ""), poses: Array.isArray(d.poses) ? d.poses : [], defPose: String(d.defPose || ""), axes: d.axes && typeof d.axes === "object" ? d.axes : {}, kit: d.kit || false,
       mid: Array.isArray(d.mid) && d.mid.length === 3 && d.mid.every(Number.isFinite) ? d.mid : [0, 0, 0], known: null, cal: null, undo: [], drag: null, hover: "", yaw, D: yawFrame(yaw), o: bone(SOCKET[side]) || (at ? plus(at, [0, 0, 10]) : [0, 0, 0]),
       focus: null, stillAt: now, lookAt: now, dirty: true, again: now + 1500, view: null, ready: false, timer: null, waiting: null, shown: false, lostAt: 0, pulls: 0, camMoved: 0, cam: { yaw: 0, pitch: -10, dist: 75, at: [0, 0, 0], last: "" } };
     view("front");
@@ -496,6 +519,7 @@
       if (!gz || gz.view !== id) return;
       trackHand(); camApply(false); camGuard();
       if (!gz.known && !gz.cal) look();
+      else if (gz.known && gz.known.auto) { const m = autoAxes(); if (m) gz.known.m = m; }   // ตามมือสดๆ
       if (gz.cal) { const w = !calReady(); if (w !== gz.waiting) { gz.waiting = w; tell(); } }
       apply(); draw();
     }, 33);
@@ -514,11 +538,12 @@
   Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (gz && gz.ready) Web.emit(gz.view, "h:dark", { on: dark }); });
   quiet(() => Events.emit("portkey:darkWho", "1"));
   Events.on("pkbag:gizmo", (raw) => { const d = parse(raw); if (d.on && d.hold) start(d); else stop(); });
+  Events.on("pkbag:gizmoKit", (raw) => { const d = parse(raw); if (gz) gz.kit = d.ids ? d : false; });
   Events.on("portkey:uiOpen", (open) => { if ((open === false || open === "false") && gz) finish(false); });   // เมนู ADMIN ถูกปิดจากที่อื่น
   Events.on("resourceStop", (name) => { if (name === RES) stop(); });
   // /holdcheck: เครื่องนี้พร้อมปรับของในมือไหม
   Events.on("pkbag:holdcheck", () => {
     const has = (fn) => !!quiet(fn), bones = (h) => boneNames(h).slice(0, 5).filter((l) => l.some((n) => bone(n))).length;
-    Events.emitServer("pkbag:holdcheck", { r: !!bone(SOCKET.r), l: !!bone(SOCKET.l), br: bones("r"), bl: bones("l"), move: has(() => typeof LocalPlayer.setPropOffset === "function"), cam: has(() => typeof Camera.activate === "function"), open: !!gz, saw: camSaw, pulls: camPulls, cal: calSaw });
+    Events.emitServer("pkbag:holdcheck", { r: !!bone(SOCKET.r), l: !!bone(SOCKET.l), br: bones("r"), bl: bones("l"), move: has(() => typeof LocalPlayer.setPropOffset === "function"), cam: has(() => typeof Camera.activate === "function"), open: !!gz, saw: camSaw, pulls: camPulls, cal: calSaw, auto: autoSaw });
   });
 })();
