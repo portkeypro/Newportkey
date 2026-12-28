@@ -51,9 +51,9 @@ test("ในอาคารไปอยู่แมพเดียวกัน �
   w.S.fail = true; w.cmd("gnome stand"); assert.match(w.last(), /boom/);
 });
 test("ไฟล์โมเดลมีครบทุกชื่อที่โค้ดเรียก · เลขเวอร์ชันตรงกัน", () => {
-  const pak = fs.readFileSync(path.join(__dirname, "..", "paks", "PortkeyGnome.utoc")), src = read("server/main.js"), v = JSON.parse(read("package.json")).version;
+  const pak = fs.readFileSync(path.join(__dirname, "..", "..", "portkey_models", "paks", "portkeygnome.utoc")), src = read("server/main.js"), v = JSON.parse(read("package.json")).version;
   for (const [, n] of src.matchAll(/asset\("(\w+)"\)/g)) assert.ok(pak.includes(`${n}.uasset`), n);
-  for (const e of ["pak", "ucas"]) assert.ok(fs.statSync(path.join(__dirname, "..", "paks", `PortkeyGnome.${e}`)).size > 100, e);
+  for (const e of ["pak", "ucas"]) assert.ok(fs.statSync(path.join(__dirname, "..", "..", "portkey_models", "paks", `portkeygnome.${e}`)).size > 100, e);
   assert.ok(src.includes(`VERSION = "${v}"`) && read("CHANGELOG.md").includes(`v${v}`));
 });
 test("ยืนแล้วบอกว่าโมเดลขึ้นในเครื่องไหม ครั้งเดียว", () => { for (const [seen, re] of [["", /Model: OK/], ["failed", /FAILED/], ["missing", /never reached/]]) { const w = world(); w.S.seen = seen; w.cmd("gnome stand"); w.wait(8000); assert.strictEqual(w.p.chat.filter((x) => /Model:/.test(x)).length, 1); assert.match(w.last(), re); } });
