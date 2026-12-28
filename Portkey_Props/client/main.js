@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_Props (ฝั่งผู้เล่น)  v1.11.0
+// - v1.11.0 kind "seat" = ปรับที่นั่ง: แกนตามทิศที่นั่งหัน + วงหมุนวงเดียวพร้อมกัน ตัวละครที่นั่งอยู่ขยับตาม (seats.js)
 // โหมดจัดวางพร็อพของแอดมิน: gizmo ในโลก (เส้นแกน X/Y/Z + วงหมุน 3 วง) ลากด้วยเมาส์
 // - หน้าเว็บใสทั้งจอ (ui/gizmo.html) รับเมาส์/ปุ่ม แล้วส่งมาที่นี่
 // - ระหว่างจัดวาง ตัวละครเดินไม่ได้
@@ -75,6 +76,15 @@ const AXES = {
 };
 // วงหมุน: yaw หมุนรอบแกน Z (น้ำเงิน) / pitch รอบแกน Y (เขียว) / roll รอบแกน X (แดง)
 const RINGS = { yaw: "z", pitch: "y", roll: "x" };
+const isSeat = () => !!ed && ed.kind === "seat";
+// ที่นั่ง: หน้า/ขวา ตามทิศที่นั่งหัน · พร็อพ: แกนโลก
+function axisDir(ax) {
+  if (!isSeat() || ax === "z") return AXES[ax].dir;
+  const a = (ed.pose.yaw * Math.PI) / 180;
+  return ax === "x" ? { x: Math.cos(a), y: Math.sin(a), z: 0 } : { x: -Math.sin(a), y: Math.cos(a), z: 0 };
+}
+const axesOn = () => isSeat() || ed.mode === "move";
+const ringsOn = () => (isSeat() ? [["yaw", "z"]] : ed.mode === "move" ? [] : Object.entries(RINGS));
 const HOVER = { r: 1, g: 0.9, b: 0.1, a: 1 };
 const RING_SEG = 28;
 const live = new Map(); // key -> JSON ล่าสุด
@@ -133,20 +143,21 @@ function draw() {
   const base = { x: ed.pose.x, y: ed.pose.y, z: ed.pose.z };
   const thick = clamp(L * 0.05, 2, 14);
   // จุดหมุนจริงของพร็อพ (กล่องเล็ก) + เส้นโยงขึ้นไปหาตัวจับ
-  shapeSet("pivot", { type: "box", center: base, size: { x: thick * 2.5, y: thick * 2.5, z: thick * 2.5 }, yaw: ed.pose.yaw, color: { r: 1, g: 1, b: 1, a: 1 }, fill: { r: 1, g: 1, b: 1, a: 0.5 }, thickness: 2 });
-  line("stem", base, c, { r: 1, g: 1, b: 1, a: 0.6 }, Math.max(1.5, thick * 0.4));
+  if (!isSeat()) shapeSet("pivot", { type: "box", center: base, size: { x: thick * 2.5, y: thick * 2.5, z: thick * 2.5 }, yaw: ed.pose.yaw, color: { r: 1, g: 1, b: 1, a: 1 }, fill: { r: 1, g: 1, b: 1, a: 0.5 }, thickness: 2 });
+  if (!isSeat()) line("stem", base, c, { r: 1, g: 1, b: 1, a: 0.6 }, Math.max(1.5, thick * 0.4));
   shapeSet("hub", { type: "sphere", center: c, radius: thick * 1.6, color: { r: 1, g: 1, b: 1, a: 1 }, fill: { r: 1, g: 1, b: 1, a: 0.7 }, thickness: 1, segments: 12 });
-  if (ed.mode === "move") {
+  if (axesOn()) {
     for (const [ax, def] of Object.entries(AXES)) {
       const hot = ed.hover === ax || (ed.drag && ed.drag.axis === ax);
       const color = hot ? HOVER : def.color;
-      const tip = add(c, def.dir, L);
+      const tip = add(c, axisDir(ax), L);
       line(`ax:${ax}`, c, tip, color, hot ? thick * 1.6 : thick);
       shapeSet(`tip:${ax}`, { type: "sphere", center: tip, radius: thick * 2.2, color, fill: { ...color, a: 0.85 }, thickness: 1, segments: 12 });
     }
-  } else {
+  }
+  if (ringsOn().length) {
     const R = L * 0.85;
-    for (const [field, ax] of Object.entries(RINGS)) {
+    for (const [field, ax] of ringsOn()) {
       const hot = ed.hover === field || (ed.drag && ed.drag.ring === field);
       const color = hot ? HOVER : AXES[ax].color;
       for (let i = 0; i < RING_SEG; i++) {
@@ -167,15 +178,16 @@ function pick(m) {
   const c2 = project(c, cam, scr);
   if (!c2) return null;
   let best = null, bestD = 14;
-  if (ed.mode === "move") {
-    for (const [ax, def] of Object.entries(AXES)) {
-      const t2 = project(add(c, def.dir, L), cam, scr); if (!t2) continue;
+  if (axesOn()) {
+    for (const ax of Object.keys(AXES)) {
+      const t2 = project(add(c, axisDir(ax), L), cam, scr); if (!t2) continue;
       const d = Math.min(distToSeg(m, c2, t2), Math.hypot(m.x - t2.x, m.y - t2.y) - 4);
       if (d < bestD) { bestD = d; best = ax; }
     }
-  } else {
+  }
+  if (ringsOn().length) {
     const R = L * 0.85;
-    for (const [field, ax] of Object.entries(RINGS)) {
+    for (const [field, ax] of ringsOn()) {
       let prev = null;
       for (let i = 0; i <= RING_SEG; i++) {
         const p2 = project(ringPoint(c, ax, R, (i / RING_SEG) * Math.PI * 2), cam, scr);
@@ -194,10 +206,10 @@ function beginDrag(m, fine) {
   const c = gcenter();
   const c2 = project(c, cam, scr);
   if (!c2) return;
-  if (ed.mode === "move") {
-    const t2 = project(add(c, AXES[hit].dir, ed.L), cam, scr);
+  if (AXES[hit]) {
+    const dir = axisDir(hit), t2 = project(add(c, dir, ed.L), cam, scr);
     if (!t2) return;
-    ed.drag = { axis: hit, m0: m, start: { ...ed.pose }, v: { x: t2.x - c2.x, y: t2.y - c2.y }, L: ed.L };
+    ed.drag = { axis: hit, dir, m0: m, start: { ...ed.pose }, v: { x: t2.x - c2.x, y: t2.y - c2.y }, L: ed.L };
   } else {
     // ลากตามแนวสัมผัสของวงตรงจุดที่จับ: ลากไปทางที่วงวิ่ง = หมุนบวก
     const ax = RINGS[hit], R = ed.L * 0.85, t = ed.grabT || 0, eps = 0.05;
@@ -219,7 +231,7 @@ function dragTo(m, fine) {
     const t = (((m.x - d.m0.x) * d.v.x + (m.y - d.m0.y) * d.v.y) / len2) * d.L;
     const step = ed.moveStep / (fine ? ed.fineDiv : 1);
     const dist = roundTo(t, step);
-    const dir = AXES[d.axis].dir;
+    const dir = d.dir;
     ed.pose = { ...ed.pose, x: r2(d.start.x + dir.x * dist), y: r2(d.start.y + dir.y * dist), z: r2(d.start.z + dir.z * dist) };
   } else {
     const along = (m.x - d.m0.x) * d.tan.x + (m.y - d.m0.y) * d.tan.y;
@@ -251,7 +263,8 @@ function panel() {
   Web.emit(ed.view, "g:state", { pose: ed.pose, mode: ed.mode, moveStep: ed.moveStep, rotStep: ed.rotStep, hover: ed.hover || "", drag: !!ed.drag, cam: !!ed.camLook,
     orbit: !!(ed.orbit && ed.orbit.on), kind: ed.kind, name: ed.name, index: ed.index, total: ed.total, ok: ed.ok !== false, flag: ed.flag || 0 });
 }
-function changed() { pushPose(false); panel(); draw(); }
+const seatLive = () => { if (isSeat()) Events.emit("pkprops:seatlive", JSON.stringify({ x: ed.pose.x, y: ed.pose.y, z: ed.pose.z, yaw: ed.pose.yaw })); };
+function changed() { pushPose(false); seatLive(); panel(); draw(); }
 
 // ---------------------------------------------------------------------
 // 📷 กล้องจัดวาง (v1.0.1): กล้องหลุดจากตัวละคร หมุนรอบพร็อพ
@@ -341,6 +354,12 @@ function op(name) {
     if (name === "spin" && ed.orbit) { ed.orbit.auto = !ed.orbit.auto; return; }
     return;
   }
+  if (isSeat()) {
+    if (name === "flip") { ed.pose = { ...ed.pose, yaw: r2(wrapDeg(ed.pose.yaw + 180)) }; pushPose(true); changed(); return; }
+    if (name === "reset") { ed.drag = null; ed.pose = { ...ed.start }; pushPose(true); changed(); return; }
+    if (name === "placeAll" && ed.like > 1) { Events.emitServer("pkprops:op", { op: "placeAll", pose: ed.pose }); return; }
+    if (!["place", "finish", "cancel"].includes(name) && !name.startsWith("view:")) return;
+  }
   if (name === "mode") { ed.mode = ed.mode === "move" ? "rotate" : "move"; ed.hover = ""; ed.drag = null; clearShapes(ed.mode === "move" ? "ring:" : "ax:"); clearShapes(ed.mode === "move" ? "ring" : "tip:"); changed(); return; }
   if (name === "place" || name === "finish") { Events.emitServer("pkprops:op", { op: "place", pose: ed.pose }); return; }
   if (name === "cancel") { Events.emitServer("pkprops:op", { op: "cancel" }); return; }
@@ -366,9 +385,11 @@ function startEdit(d) {
     moveStep: Number(d.moveStep) || 1, rotStep: Number(d.rotStep) || 15, fineDiv: Number(d.fine) || 10,
     moveSteps: d.moveSteps || [0.1, 1, 5, 10, 50], rotSteps: d.rotSteps || [1, 5, 15, 45, 90],
     keys: d.keys || {}, adminKey: String(d.adminKey || "home").toLowerCase(),
+    start: { ...d.pose }, like: Number(d.like) || 0,
     index: Number(d.index) || 0, total: Number(d.total) || 0, ok: d.ok !== false, flag: Number(d.flag) || 0,
     view: null, ready: false, sentAt: 0, dirty: false, L: 80, timer: null, camKey: null, orbit: null,
   };
+  if (isSeat()) { ed.moveStep = 1; ed.rotStep = 5; Events.emit("pkprops:seatlive", JSON.stringify({ on: true })); }
   try { LocalPlayer.stopPlayerInput(); } catch { /* ไม่เป็นไร */ }
   Events.emit("portkey:uiOpen", true);
   try { ed.view = Web.createView(UI, { focus: true, zIndex: 150 }); } catch (e) {
@@ -381,7 +402,7 @@ function startEdit(d) {
   Web.on(id, "g:ready", () => {
     if (!ed || ed.view !== id) return;
     ed.ready = true;
-    Web.emit(id, "g:boot", { name: ed.name, kind: ed.kind, keys: ed.keys, adminKey: ed.adminKey, moveSteps: ed.moveSteps, rotSteps: ed.rotSteps, fine: ed.fineDiv });
+    Web.emit(id, "g:boot", { name: ed.name, kind: ed.kind, keys: ed.keys, adminKey: ed.adminKey, moveSteps: ed.moveSteps, rotSteps: ed.rotSteps, fine: ed.fineDiv, like: ed.like, dark });
     panel();
   });
   Web.on(id, "g:move", (raw) => {
@@ -456,6 +477,7 @@ function stopEdit(keepCam) {
   if (e.camKey) { try { Key.unbind("mouse2", "both", e.camKey); } catch { /* ไม่เป็นไร */ } }
   if (e.view !== null) { try { Web.destroyView(e.view); } catch { /* ปิดไปแล้ว */ } }
   clearShapes();
+  if (e.kind === "seat") Events.emit("pkprops:seatlive", JSON.stringify({ on: false }));
   setLock(false);
   try { LocalPlayer.restorePlayerInput(); } catch { /* ไม่เป็นไร */ }
   Events.emit("portkey:uiOpen", false);
@@ -463,7 +485,10 @@ function stopEdit(keepCam) {
 
 Events.on("pkprops:edit", (raw) => { const d = parse(raw) || {}; if (d.on) startEdit(d); else stopEdit(false); });
 // เซิร์ฟปฏิเสธตำแหน่ง (เช่น ลากไกลเกิน) -> กลับไปค่าที่เซิร์ฟถือไว้
-Events.on("pkprops:pose", (raw) => { const d = parse(raw); if (!ed || !d) return; ed.pose = { ...ed.pose, ...d }; ed.drag = null; notify("ลากไกลเกินระยะที่ตั้งไว้"); panel(); draw(); });
+Events.on("pkprops:pose", (raw) => { const d = parse(raw); if (!ed || !d) return; ed.pose = { ...ed.pose, ...d }; ed.drag = null; notify(isSeat() ? "ลากได้ไม่เกิน 5 เมตรจากจุดเดิม" : "ลากไกลเกินระยะที่ตั้งไว้"); seatLive(); panel(); draw(); });
+let dark = false;
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (ed && ed.view !== null && ed.ready) Web.emit(ed.view, "g:dark", { on: dark }); });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 // 👁 เปลี่ยนชิ้นตัวอย่าง
 Events.on("pkprops:preview", (raw) => {
   const d = parse(raw); if (!ed || !d || ed.kind !== "preview") return;

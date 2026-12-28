@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.10.1";
+const VERSION = "1.11.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -263,12 +263,14 @@ function startEdit(player, ed) {
   edits.set(player.id, ed);
   hold(player);
   send(player, "pkprops:edit", { on: true, kind: ed.kind, name: ed.name, model: ed.model, pose: ed.pose, adminKey: ed.adminKey || menuKey(), keepCam: !!ed.keepCam,
-    index: ed.index || 0, total: ed.items ? ed.items.length : 0, ok: ed.kind === "preview" ? !!ed.obj : true,
+    index: ed.index || 0, total: ed.items ? ed.items.length : 0, ok: ed.kind === "preview" ? !!ed.obj : true, like: ed.like || 0,
     flag: ed.kind === "preview" ? flagsData.flags[ed.model] || 0 : 0, ...clientConf() });
-  if (ed.kind === "preview") return;
+  if (ed.kind === "preview" || ed.kind === "seat") return;
   log("props", player, null, { editStart: ed.kind === "edit" ? ed.id : "new", model: ed.model });
 }
-// how: "place" = บันทึก / "cancel" = ยกเลิก / "replace" | "gone" = ปิดเงียบ ๆ
+const SEAT_DRAG_CM = 500;   // ลากที่นั่งได้ไม่เกิน 5 ม. จากจุดเดิม
+const editPerm = (ed) => (ed.kind === "seat" ? "propsSeats" : "propsPlace");
+// how: "place" = บันทึก / "placeAll" = บันทึก + ใช้กับที่นั่งแบบเดียวกัน / "cancel" = ยกเลิก / "replace" | "gone" = ปิดเงียบ ๆ
 function endEdit(player, how) {
   const ed = edits.get(player.id);
   if (!ed) return null;
@@ -280,7 +282,20 @@ function endEdit(player, how) {
     refreshMenus();
     return null;
   }
-  if (how === "place") {
+  if (ed.kind === "seat") {
+    const s = seatById(ed.id), w = s && seatWorld(s);
+    if (how === "place" || how === "placeAll") {
+      if (!s || !w) msg = { error: "จุดนั่งนี้ถูกลบไปแล้ว" };
+      else {
+        seatPut(s, ed.pose); save("seats"); log("props", player, null, { seatEdit: s.id });
+        msg = how === "placeAll" ? seatActions.seatPullFix(player, { id: s.id }) : "บันทึกที่นั่งแล้ว";
+      }
+    } else {
+      const v = sitting.get(player.id);   // กลับไปนั่งตรงจุดเดิม
+      if (w && v && v.seatId === s.id) send(player, "pkprops:sitok", { ...seatPayload(s), pose: v.pose, again: true, lock: !!v.lock });
+      if (how === "cancel") msg = "ยกเลิกแล้ว ที่นั่งอยู่ที่เดิม";
+    }
+  } else if (how === "place") {
     if (ed.kind === "new") {
       dropObject(ed.key);
       if (propsData.list.length >= num(settings.maxProps, 1, 100000, 2000)) msg = { error: `วางพร็อพได้สูงสุด ${settings.maxProps} ชิ้น` };
@@ -321,11 +336,12 @@ function endEdit(player, how) {
 Events.onClient("pkprops:pose", (player, d) => {
   const ed = edits.get(player.id);
   if (!ed || !d || ed.kind === "preview") return;
-  if (!can(player, "propsPlace")) { endEdit(player, "cancel"); return; }
+  if (!can(player, editPerm(ed))) { endEdit(player, "cancel"); return; }
   const pose = cleanPose(d, ed.pose);
-  const lim = num(settings.maxEditRangeM, 5, 5000, 100) * 100;
+  const lim = ed.kind === "seat" ? SEAT_DRAG_CM : num(settings.maxEditRangeM, 5, 5000, 100) * 100;
   if (Math.hypot(pose.x - ed.start.x, pose.y - ed.start.y, pose.z - ed.start.z) > lim) { send(player, "pkprops:pose", ed.pose); return; }
   ed.pose = pose;
+  if (ed.kind === "seat") return;   // ยังไม่บันทึก ตัวละครขยับที่เครื่องแอดมิน
   ed.obj = movePose(ed.obj, ed.key, ed.model, pose, ed.areaId, ed.kind === "edit");
 });
 Events.onClient("pkprops:op", (player, d) => {
@@ -333,10 +349,13 @@ Events.onClient("pkprops:op", (player, d) => {
   if (!ed || !d) return;
   const op = String(d.op || "");
   if (ed.kind === "preview") { previewOp(player, ed, op); return; }
-  if (d.pose) { const pose = cleanPose(d.pose, ed.pose); ed.pose = pose; }
-  if (op === "place") {
-    if (!can(player, "propsPlace")) { endEdit(player, "cancel"); return; }
-    endEdit(player, "place");
+  if (d.pose) {
+    const pose = cleanPose(d.pose, ed.pose);
+    if (ed.kind !== "seat" || Math.hypot(pose.x - ed.start.x, pose.y - ed.start.y, pose.z - ed.start.z) <= SEAT_DRAG_CM) ed.pose = pose;
+  }
+  if (op === "place" || (op === "placeAll" && ed.kind === "seat")) {
+    if (!can(player, editPerm(ed))) { endEdit(player, "cancel"); return; }
+    endEdit(player, op);
   } else if (op === "cancel") endEdit(player, "cancel");
 });
 Events.on("playerDisconnect", (player) => { if (edits.has(player.id)) endEdit(player, "gone"); if (scenes.has(player.id)) sceneStop(player, true); });
@@ -625,7 +644,7 @@ const extActions = {
     return null;
   },
   // กดปุ่มเปิดเมนู ADMIN ระหว่างจัดวาง = เสร็จ (บันทึก)
-  editFinish(actor) { if (edits.has(actor.id) && edits.get(actor.id).kind === "preview") { endEdit(actor, "cancel"); return null; } if (edits.has(actor.id)) { const r = endEdit(actor, can(actor, "propsPlace") ? "place" : "cancel"); return r && r.error ? r : null; } return null; },
+  editFinish(actor) { if (edits.has(actor.id) && edits.get(actor.id).kind === "preview") { endEdit(actor, "cancel"); return null; } if (edits.has(actor.id)) { const r = endEdit(actor, can(actor, editPerm(edits.get(actor.id))) ? "place" : "cancel"); return r && r.error ? r : null; } return null; },
   editCancel(actor) { if (edits.has(actor.id)) endEdit(actor, "cancel"); return null; },
   // 🎬 โหมดจัดฉาก
   sceneStart(actor, p) {
@@ -928,7 +947,7 @@ function pushSeats() {
   for (const [pid, v] of [...sitting]) {
     const pl = onlineById(pid); const s = seatById(v.seatId);
     if (!pl) { sitting.delete(pid); continue; }
-    if (!s) { sitting.delete(pid); send(pl, "pkprops:sitend", { reason: "gone" }); continue; }
+    if (!s) { sitting.delete(pid); if ((edits.get(pid) || {}).kind === "seat") endEdit(pl, "cancel"); send(pl, "pkprops:sitend", { reason: "gone" }); continue; }
     const w = seatWorld(s), key = `${w.x},${w.y},${w.z},${w.yaw}`;
     if (lastSeatPos.get(s.id) !== key) { lastSeatPos.set(s.id, key); send(pl, "pkprops:sitok", { ...seatPayload(s), pose: v.pose, again: true, lock: !!v.lock }); }
   }
@@ -939,6 +958,7 @@ saveHooks.seats = schedulePushSeats;
 function standUp(player, reason) {
   const v = sitting.get(player.id); if (!v) return false;
   sitting.delete(player.id);
+  if ((edits.get(player.id) || {}).kind === "seat") endEdit(player, "cancel");   // หลุดจากที่นั่งระหว่างปรับ
   seatUnhold(player);
   if (riting.has(player.id)) riteEnd(player, "stand");   // v1.5.0 ลุกจากจุดพิธี = ถอดหมวก
   if (reason !== "client") send(player, "pkprops:sitend", { reason: reason || "server" });
@@ -982,7 +1002,7 @@ Events.on("chatCommand", (player, message, command) => {
 Events.onClient("pkprops:seatcheck", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
-  try { player.sendChat(`Portkey_Props v${VERSION} · ที่นั่งทั้งหมด ${n(d.all)} · ว่างใกล้ตัว ${n(d.near)} (ระยะ ${n(d.rangeCm)} ซม.) · กันคลิกขวา ${d.swallow ? "เปิด" : "ปิด"} · ป้ายบนจอ ${d.view ? "พร้อม" : "ยังไม่โหลด"} · ${String(d.why || "").slice(0, 120)}`) } catch { /* ออกไปแล้ว */ }
+  try { player.sendChat(`Portkey_Props v${VERSION} · ที่นั่งทั้งหมด ${n(d.all)} · ว่างใกล้ตัว ${n(d.near)} (ระยะ ${n(d.rangeCm)} ซม.) · กันคลิกขวา ${d.swallow ? "เปิด" : "ปิด"} · ป้ายบนจอ ${d.view ? "พร้อม" : "ยังไม่โหลด"} · NPC นั่งอยู่ ${n(d.npc)} · ${String(d.why || "").slice(0, 120)}`) } catch { /* ออกไปแล้ว */ }
 });
 Events.onClient("pkprops:gameseats", (player, d) => {
   if (!can(player, "propsSeats") || !pulls.has(player.id) || pulls.get(player.id).tok) return;   // รับเฉพาะตอนที่กดขอไว้
@@ -1108,6 +1128,14 @@ function seatFromMe(actor, propId) {
   const dx = floor.x - p.x, dy = floor.y - p.y;
   return { propId, ox: (dx * Math.cos(r) + dy * Math.sin(r)) / sc, oy: (-dx * Math.sin(r) + dy * Math.cos(r)) / sc, oz: 0, oyaw: wrapDeg(floor.yaw - (Number(p.yaw) || 0)) };
 }
+/** ตั้งตำแหน่งในโลกให้จุดนั่ง (จุดบนพร็อพ = แปลงเป็นระยะจากพร็อพ) */
+function seatPut(s, w) {
+  if (s.propId) {
+    const p = propById(s.propId), r = ((Number(p.yaw) || 0) * Math.PI) / 180, sc = Number(p.scale) || 1, dx = w.x - p.x, dy = w.y - p.y;
+    Object.assign(s, { ox: round((dx * Math.cos(r) + dy * Math.sin(r)) / sc, 1), oy: round((-dx * Math.sin(r) + dy * Math.cos(r)) / sc, 1), oz: round(num((w.z - p.z) / sc, -500, 500, 0), 1), oyaw: wrapDeg(w.yaw - (Number(p.yaw) || 0)) });
+  } else { s.lift = round(num(num(s.lift, -500, 500, 0) + w.z - s.z, -500, 500, 0), 1); Object.assign(s, { x: round(w.x, 1), y: round(w.y, 1), z: round(w.z, 1), yaw: wrapDeg(w.yaw) }); }
+  s.auto = false;
+}
 const seatActions = {
   // ＋ จุดนั่งตรงที่ฉันยืน (propId ว่าง = จุดลอย)
   seatAdd(actor, p) {
@@ -1132,6 +1160,18 @@ const seatActions = {
     if (!autoOf(pr.model)) return err("ชิ้นนี้ไม่มีจุดนั่งอัตโนมัติ · ใช้ ＋ ตรงที่ฉันยืน");
     const n = autoSeats(pr, true);
     return `ใส่จุดนั่งอัตโนมัติ ${n} จุด`;
+  },
+  // v1.11.0 ปรับในเกมด้วยแกนลาก: ไปนั่งที่นั้นให้ก่อน แล้วเปิดโหมดลาก (บันทึกตอนกดใช้)
+  seatEdit(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const s = seatById(p.id), w = s && seatWorld(s); if (!w) return err("ไม่พบจุดนั่ง");
+    for (const [pid, ed] of edits) if (ed.kind === "seat" && ed.id === s.id && pid !== actor.id) return err("มีแอดมินคนอื่นกำลังปรับที่นี่อยู่");
+    if (edits.has(actor.id)) endEdit(actor, "replace");
+    if (scenes.has(actor.id)) sceneStop(actor, true);
+    const r = sitDown(actor, s, { far: true }); if (r) return err(r === "อยู่ไกลจุดนั่งเกินไป" ? "อยู่ไกลเกินไป กด 📍 ไปหาก่อน" : r);
+    const pose = cleanPose(w);
+    startEdit(actor, { kind: "seat", id: s.id, model: "", name: POSE.get(s.pose).th, pose, start: pose, areaId: w.areaId, like: s.pull && !s.propId ? pulledLike(s).length : 0, adminKey: String(p.adminKey || menuKey()) });
+    return null;
   },
   // ปรับทีละนิด: dx = หน้า/หลัง · dy = ซ้าย/ขวา (ตามทิศที่นั่ง) · dz = ขึ้น/ลง · dyaw = หมุน
   seatNudge(actor, p) {

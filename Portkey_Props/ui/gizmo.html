@@ -41,6 +41,17 @@
   .pnav { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .pnav .btn { padding: 8px; font-size: 14px; }
   .pcount { text-align: center; color: var(--muted); font-size: 13px; }
+  /* v1.11.0 ปรับที่นั่ง: แผงเล็กมุมขวาล่าง ใช้สีเดียวกับเมนู */
+  @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+  .sp { display: none; position: fixed; right: 24px; bottom: 60px; width: 290px; padding: 16px; z-index: 5; border: 2px solid #d1aa6c; border-radius: 4px; background: #f2f0e7; color: #4b3730; font: 600 14px "Pridi", "Segoe UI", Tahoma, sans-serif; cursor: default; }
+  .sp h3 { margin: 0; font-size: 18px; } .sp .m { font-size: 12px; opacity: .8; margin-bottom: 10px; } .sp .h { font-size: 13px; line-height: 1.6; margin-bottom: 10px; }
+  .sp .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .sp button { width: 100%; padding: 9px; border: 1px solid transparent; border-radius: 4px; background: #e9dcc4; color: #4b3730; font: inherit; cursor: pointer; }
+  .sp button:hover { border-color: #d1aa6c; }
+  .sp .go { background: #4b3730; color: #f2f0e7; border-color: #d1aa6c; font-size: 15px; } .sp .ln { background: transparent; }
+  .sp .two.end { margin: 6px 0 0; }
+  body.dark .sp { background: #1b190b; color: #f2f0e7; } body.dark .sp button { background: #453b20; color: #f2f0e7; } body.dark .sp .go { background: #d1aa6c; color: #2d2a11; } body.dark .sp .ln { background: transparent; }
+  body.seat .gp { display: none !important; } body.seat .sp { display: block; }
   .pbad { color: var(--bad); font-size: 12px; text-align: center; }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -95,6 +106,15 @@
   <div class="acts"><button class="btn ok" data-op="place">✅ วาง</button><button class="btn bad" data-op="cancel">❌ ยกเลิก</button></div>
   </div>
   <div class="keys" id="keys"></div>
+</div>
+
+<div class="sp" id="sp">
+  <h3>ปรับที่นั่ง</h3>
+  <div class="m" id="sp-sub"></div>
+  <div class="h">ลากลูกศร = เลื่อน · ลากวงแหวน = หมุน<br>คลิกขวาลาก = หมุนกล้อง · ล้อเมาส์ = ซูม</div>
+  <div class="two"><button data-op="flip">กลับหลัง</button><button data-op="reset">เริ่มใหม่</button></div>
+  <button class="go" id="sp-go"></button>
+  <div class="two end" id="sp-end"></div>
 </div>
 
 <script>
@@ -177,7 +197,7 @@
     if (e.buttons & 2) { orb.dx += e.movementX || 0; orb.dy += e.movementY || 0; if (!orbRaf) orbRaf = requestAnimationFrame(flushOrb); return; }
     pending = frac(e); if (!raf) raf = requestAnimationFrame(flush);
   });
-  window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp")) return; e.preventDefault(); send("g:zoom", { d: e.deltaY > 0 ? 1 : -1 }); }, { passive: false });
+  window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp, .sp")) return; e.preventDefault(); send("g:zoom", { d: e.deltaY > 0 ? 1 : -1 }); }, { passive: false });
   window.addEventListener("mousemove", (e) => { if (down && e.target !== stage) { pending = frac(e); if (!raf) raf = requestAnimationFrame(flush); } });
   stage.addEventListener("mousedown", (e) => { e.preventDefault(); const a = document.activeElement; if (a && a.blur) a.blur(); if (e.button === 0) down = true; send("g:down", { ...frac(e), button: e.button }); });
   window.addEventListener("mouseup", (e) => { if (e.button === 0 && down) { down = false; send("g:up", {}); } });
@@ -202,7 +222,9 @@
     const typing = e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
     if (typing) { if (e.key === "Enter" || e.key === "Escape") e.target.blur(); return; }
     const k = boot.keys || {};
-    const map = st.kind === "preview"
+    const map = st.kind === "seat"
+      ? { Enter: boot.like > 1 ? "placeAll" : "place", NumpadEnter: boot.like > 1 ? "placeAll" : "place", [codeOf(boot.adminKey || "home")]: "finish", [codeOf(k.cancel || "backspace")]: "cancel", Escape: "cancel" }
+      : st.kind === "preview"
       ? { Numpad4: "prev", Numpad6: "next", ArrowLeft: "prev", ArrowRight: "next", Numpad8: "fav", Numpad2: "hide", [codeOf(k.place || "num0")]: "choose", [codeOf(boot.adminKey || "home")]: "finish", [codeOf(k.cancel || "backspace")]: "cancel", Escape: "cancel" }
       : { [codeOf(k.place || "num0")]: "place", Enter: "place", NumpadEnter: "place", [codeOf(k.cancel || "backspace")]: "cancel", [codeOf(k.mode || "r")]: "mode", [codeOf(boot.adminKey || "home")]: "finish", Escape: "cancel" };
     const opName = map[e.code];
@@ -211,7 +233,14 @@
     send("g:op", { op: opName });
   });
 
-  on("g:boot", (d) => { boot = { ...boot, ...(d || {}) }; $("name").textContent = boot.name || "-"; $("kind").textContent = boot.kind === "edit" ? "🧱 แก้ไขพร็อพ" : boot.kind === "preview" ? "👁 ดูตัวอย่าง" : "🧱 วางพร็อพใหม่"; st.kind = boot.kind; renderKeys(); render(); });
+  on("g:boot", (d) => { boot = { ...boot, ...(d || {}) }; $("name").textContent = boot.name || "-"; $("kind").textContent = boot.kind === "edit" ? "🧱 แก้ไขพร็อพ" : boot.kind === "preview" ? "👁 ดูตัวอย่าง" : "🧱 วางพร็อพใหม่"; st.kind = boot.kind; document.body.classList.toggle("dark", !!boot.dark); seatPanel(); renderKeys(); render(); });
+  on("g:dark", (d) => document.body.classList.toggle("dark", !!(d && d.on)));
+  function seatPanel() {
+    const seat = boot.kind === "seat", many = boot.like > 1; document.body.classList.toggle("seat", seat); if (!seat) return;
+    $("sp-sub").textContent = many ? `ดึงมาจากแมพ · แบบเดียวกัน ${boot.like} ที่` : boot.name || "";
+    $("sp-go").textContent = many ? `✔ ใช้กับทั้ง ${boot.like} ที่` : "✔ บันทึก"; $("sp-go").dataset.op = many ? "placeAll" : "place";
+    $("sp-end").innerHTML = `${many ? `<button class="ln" data-op="place">ใช้เฉพาะที่นี่</button>` : ""}<button class="ln" data-op="cancel"${many ? "" : ` style="grid-column: 1 / 3"`}>ยกเลิก</button>`;
+  }
   on("g:state", (d) => { if (!d) return; const keysChanged = d.mode !== st.mode || d.orbit !== st.orbit; st = { ...st, ...d }; if (keysChanged) renderKeys(); render(); });
   send("g:ready", null);
 })();

@@ -23,7 +23,11 @@ function client(opts = {}) {
     // กล้องจำลอง: x ของโลก 100 ซม. = 0.2 ของจอ · c.look = จุดที่มองอยู่
     Camera: { worldToScreen: (p) => { const x = 0.5 + (p.x - c.look) / 500; return x < 0 || x > 1 ? null : { x, y: 0.6 }; } },
     CombatEvents: { arm() {} },
-    World: { scheduledEntities: () => { if (opts.old) throw new Error("no"); return c.npcs; } },
+    World: { scheduledEntities: () => { if (opts.old) throw new Error("no"); return c.npcs; },
+      // ตัวละครจำลอง = ทรงกระบอกรัศมี 30 ซม. สูง 130 · opts.trigger = โซนล่องหนคลุมทั้งห้อง
+      lineTrace: (a, b, o) => { if (opts.old) throw new Error("no"); c.rays = (c.rays || 0) + 1; assert.deepEqual([...o.objectTypes], ["pawn"]);
+        for (const n of c.bodies || []) for (let t = 0; t <= 1; t += 0.05) { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t; if (Math.hypot(x - n.x, y - n.y) < 30 && z > n.z && z < n.z + 130) return { objectType: "pawn", entity: n.entity || null }; }
+        return opts.trigger ? { objectType: "worldDynamic", entity: null } : null; } },
     LevelObjects: { seats: () => { if (opts.old) throw new Error("no seats"); return [{ position: { x: 1.04, y: 2, z: 3 }, yaw: 90, bed: false, key: "K:0", kind: "bench2x2p", prop: null }, { position: { x: 9, y: 9, z: 9 }, yaw: 0, bed: true }]; } },
   };
   vm.createContext(ctx); vm.runInContext(SRC, ctx);
@@ -113,4 +117,25 @@ test("v1.10.0 NPC นั่งอยู่ = เพชรไม่ขึ้น�
   c.fire("pkprops:seatbusy", JSON.stringify({ busy: ["a"] })); c.run(30); assert.deepEqual(ids(), ["b", "c"]);
   c.fire("pkprops:gameseats", {}); assert.equal(JSON.stringify(c.out.at(-1)), JSON.stringify(["pkprops:gameseats", { list: [[1, 2, 3, 90, "K:0", "bench2x2p", ""]], err: "" }]));
   const o = client({ old: true }); o.fire("pkprops:gameseats", {}); assert.match(o.out.at(-1)[1].err, /no seats/);
+});
+
+// ---------------- v1.11.0 ----------------
+const ids = (c) => { c.press("mouse2"); c.run(40); const l = c.last.pts.map((p) => p.id).join(); c.release("mouse2"); c.run(900); return l; };
+test("v1.11.0 นักเรียนในห้องโถง (ไม่อยู่ในรายชื่อของเกม) นั่งอยู่ = ไม่มีเพชร นั่งไม่ได้ · ที่ข้างๆ ยังได้ · ลุกไปแล้วเพชรกลับมา", () => {
+  const c = client(); assert.equal(ids(c), "a,b,c");
+  c.bodies = [{ x: 5, y: 5, z: 0 }]; c.run(1500); assert.equal(ids(c), "a,c");
+  c.press("mouse2"); c.run(300); assert.notEqual(c.last.on, "b"); c.release("mouse2"); assert.ok(!c.sits().includes("b"));
+  const k = client(); k.bodies = [{ x: 5, y: 5, z: 0 }]; k.run(1500); k.bodies = []; k.run(1500); assert.equal(ids(k), "a,b,c");
+});
+test("v1.11.0 ผู้เล่นยืนใกล้ / โซนล่องหน / เกมเก่า = ไม่นับเป็น NPC · ยิงเส้นไม่ถี่ · /seatcheck บอกจำนวน", () => {
+  const c = client({ trigger: true }); c.bodies = [{ x: 0, y: 0, z: 0, entity: { type: "player", id: 3 } }]; c.run(1500); assert.equal(ids(c), "a,b,c");
+  c.rays = 0; c.run(1000); assert.ok(c.rays <= 20, String(c.rays));
+  c.bodies = [{ x: 0, y: 0, z: 0 }]; c.run(1500); c.fire("pkprops:seatcheck"); assert.equal(c.out.at(-1)[1].npc, 1);
+});
+test("v1.11.0 แอดมินลากแกน: ตัวละครขยับตาม ไม่ลุกเอง ไม่ถี่เกิน · จบแล้วกลับเป็นปกติ", () => {
+  const c = client(); c.fire("pkprops:sitok", JSON.stringify(seat("b", 0))); c.run(1000); c.fire("pkprops:seatlive", JSON.stringify({ on: true }));
+  const n = c.clips.length; for (let i = 1; i <= 20; i++) c.fire("pkprops:seatlive", JSON.stringify({ x: i, y: 0, z: 3, yaw: 10 })); c.run(200);
+  assert.deepEqual([c.anchored.x, c.anchored.z, c.anchored.yaw], [20, 3, 10]); assert.equal(c.clips.length, n, "ท่าไม่เริ่มใหม่");
+  c.press("w"); c.press("e"); c.run(1500); assert.ok(!c.out.some((x) => x[0] === "pkprops:stand")); c.release("w"); c.release("e");
+  c.fire("pkprops:seatlive", JSON.stringify({ on: false })); c.run(1000); c.press("e"); assert.equal(c.out.at(-1)[0], "pkprops:stand");
 });

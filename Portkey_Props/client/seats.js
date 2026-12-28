@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.10.1 — 🪑 จุดนั่ง
+// Portkey_Props (ฝั่งผู้เล่น)  v1.11.0 — 🪑 จุดนั่ง
+// v1.11.0 ที่นั่งที่นักเรียนของเกมนั่งอยู่ในห้องโถง เพชรไม่ขึ้น · ตัวละครขยับตามตอนแอดมินลากแกนปรับที่นั่ง (pkprops:seatlive)
 // v1.10.0 ที่นั่งที่มี NPC ของเกมนั่งอยู่ เพชรไม่ขึ้น · อ่านเก้าอี้ของแมพส่งให้เมนูแอดมิน (ดึงที่นั่งในห้องนี้)
 // v1.9.0 นั่งด้วยคลิกขวา: กดคลิกขวาค้างใกล้ที่นั่งว่าง = เพชรขึ้น จุดใกล้กลางจอสุดเต็มสี (v1.9.1 ไม่กด = ไม่มีอะไรบนจอ)
 //        ปล่อย = นั่งจุดนั้นเลย (v1.9.2 ไม่มีเมนู) · แตะสั้นๆ ไม่นับ · E ไม่ใช้นั่งแล้ว (ยังใช้ลุก)
@@ -49,7 +50,7 @@
   }
   const groupPoses = (g) => [...poses.values()].filter((p) => p.group === g);
   function refreshUi() {
-    if (sit && sit.lock) return ui({ show: false });
+    if ((sit && sit.lock) || editing) return ui({ show: false });
     if (sit) {
       const list = groupPoses(sit.group), i = list.findIndex((p) => p.id === sit.pose);
       const p = poses.get(sit.pose) || { th: "" };
@@ -60,9 +61,12 @@
 
   // ---------------- หาจุดนั่งใกล้ตัว ----------------
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
-  // v1.10.0 NPC ของเกม (นักเรียน ชาวบ้าน) ใกล้ตัว: แต่ละเครื่องเห็นไม่เหมือนกัน จึงเช็กที่เครื่องนี้
-  const NPC_R = 55, NPC_MS = 1000;
+  // NPC ของเกม (นักเรียน ชาวบ้าน) บนที่นั่ง: แต่ละเครื่องเห็นไม่เหมือนกัน จึงเช็กที่เครื่องนี้
+  // v1.10.0 รายชื่อ NPC ของเกม · v1.11.0 นักเรียนที่นั่งในห้องโถงไม่อยู่ในรายชื่อ จึงยิงเส้นสั้นๆ ผ่านลำตัวหาตัวละครด้วย
+  const NPC_R = 55, NPC_MS = 1000, RAY = 15;
+  const RAYS = [[0, 0, 135, 0, 0, 25], [-RAY, 0, 60, RAY, 0, 60], [0, -RAY, 60, 0, RAY, 60], [-RAY, 0, 95, RAY, 0, 95], [0, -RAY, 95, 0, RAY, 95]];
   let npcs = [], npcAt = 0, npcBlocked = 0;
+  const bodies = new Map();   // ที่นั่ง -> { t: เช็กเมื่อไหร่, k: ตำแหน่งที่เช็ก, hit }
   function readNpcs(at) {
     if (Date.now() - npcAt < NPC_MS) return;
     npcAt = Date.now(); npcs = [];
@@ -70,7 +74,22 @@
       for (const n of World.scheduledEntities()) if (n.spawned && n.position && Math.hypot(n.position.x - at.x, n.position.y - at.y) < range + NPC_R) npcs.push(n.position);
     } catch { /* เกมเก่าไม่มี = ไม่เช็ก */ }
   }
-  const npcOn = (s) => npcs.some((n) => Math.hypot(n.x - s.x, n.y - s.y) < NPC_R && Math.abs(n.z - s.z) < 200);
+  function bodyOn(s) {
+    for (const [a, b, c, d, e, f] of RAYS) {
+      const h = World.lineTrace({ x: s.x + a, y: s.y + b, z: s.z + c }, { x: s.x + d, y: s.y + e, z: s.z + f }, { objectTypes: ["pawn"] });
+      if (h && String(h.objectType).toLowerCase() === "pawn" && !(h.entity && h.entity.type === "player")) return true;   // เส้นหยุดที่โซนล่องหนได้ด้วย จึงดูว่าเป็นตัวละครจริง
+    }
+    return false;
+  }
+  // ที่ยังไม่เคยเช็ก = เช็กเลย · ที่เหลือวนเช็กใหม่ทีละ 4 ที่
+  function readBodies(list) {
+    const now = Date.now(), key = (s) => `${s.x},${s.y},${s.z}`, ids = new Set(list.map((s) => s.id));
+    for (const id of [...bodies.keys()]) if (!ids.has(id)) bodies.delete(id);
+    const fresh = list.filter((s) => (bodies.get(s.id) || {}).k !== key(s));
+    const old = list.filter((s) => !fresh.includes(s) && now - bodies.get(s.id).t >= NPC_MS).sort((a, b) => bodies.get(a.id).t - bodies.get(b.id).t).slice(0, 4);
+    for (const s of fresh.concat(old)) { let hit = false; try { hit = bodyOn(s); } catch { /* เกมเก่าไม่มี = ไม่เช็ก */ } bodies.set(s.id, { t: now, k: key(s), hit }); }
+  }
+  const npcOn = (s) => (bodies.get(s.id) || {}).hit || npcs.some((n) => Math.hypot(n.x - s.x, n.y - s.y) < NPC_R && Math.abs(n.z - s.z) < 200);
   function scan() {
     if (sit) return refreshUi();
     const at = myPos(), list = [];
@@ -81,7 +100,7 @@
         if (d < range && Math.abs(feet - s.z) < 160 && !busy.has(s.id)) list.push(s);
       }
     }
-    if (list.length) readNpcs(at);
+    if (list.length) { readNpcs(at); readBodies(list); }
     near = list.length ? list.filter((s) => !npcOn(s)) : list;
     npcBlocked = list.length - near.length;
     refreshUi();
@@ -174,7 +193,7 @@
     refreshUi();
   }
   function onE() {
-    if (Date.now() < waitUntil) return;
+    if (Date.now() < waitUntil || editing) return;
     if (sit && !sit.lock) stand(true);
   }
   function askSit(id) {
@@ -186,7 +205,7 @@
     Events.emitServer("pkprops:sit", { id });
   }
   function switchPose(dir) {
-    if (!sit || sit.lock) return;
+    if (!sit || sit.lock || editing) return;
     const list = groupPoses(sit.group); if (list.length < 2) return;
     let i = list.findIndex((p) => p.id === sit.pose);
     i = (i + dir + list.length) % list.length;
@@ -199,11 +218,25 @@
   function watch() {
     if (!sit || Date.now() - sit.at < 800) return;
     let moved = false;
-    if (!sit.lock) for (const k of ["w", "a", "s", "d", "space"]) { try { if (Key.isDown(k)) { moved = true; break; } } catch { /* ปุ่มนี้ใช้ไม่ได้ */ } }
+    if (!sit.lock && !editing) for (const k of ["w", "a", "s", "d", "space"]) { try { if (Key.isDown(k)) { moved = true; break; } } catch { /* ปุ่มนี้ใช้ไม่ได้ */ } }
     if (moved) return stand(true);
     let a = undefined;
     try { if (typeof LocalPlayer.getAnchor === "function") a = LocalPlayer.getAnchor(); } catch { a = undefined; }
     if (a === null) stand(true, false);
+  }
+
+  // v1.11.0 แอดมินลากแกนปรับที่นั่ง: ตัวละครที่นั่งอยู่ขยับตาม (ไม่เกิน 20 ครั้ง/วินาที ครั้งสุดท้ายไม่หาย)
+  let editing = false, live = null, liveAt = 0;
+  function onLive(raw) {
+    const d = parse(raw) || {};
+    if (d.on !== undefined) { editing = !!d.on; live = null; if (sit) sit.at = Date.now(); return refreshUi(); }
+    live = d; flushLive();
+  }
+  function flushLive() {
+    if (!live || !sit || !editing || Date.now() - liveAt < 50) return;
+    const d = live; live = null; liveAt = Date.now();
+    Object.assign(sit, { x: d.x, y: d.y, z: d.z, yaw: d.yaw, at: Date.now() });
+    doAnchor(sit);
   }
 
   function bind(k, fn) { const f = safe("key " + k, fn); try { Key.bind(k, "down", f); return true; } catch { try { Key.bind(k, f); return true; } catch { return false; } } }
@@ -212,6 +245,8 @@
   function start() {
   every(scan, 250, "scan");
   every(watch, 120, "watch");
+  every(flushLive, 50, "live");
+  on("pkprops:seatlive", onLive);
   every(() => { if (near.length || hold || gameAim || held.mouse2 || shown) frame(); }, 16, "frame");
   try { Key.bind("mouse2", "down", safe("mouse2 down", () => onRight("down"))); Key.bind("mouse2", "up", safe("mouse2 up", () => onRight("up"))); }
   catch (e) { console.warn(`[${RES}] seats: bind mouse2 failed`, e); }
@@ -225,7 +260,7 @@
   on("pkprops:seatcheck", () => {
     const left = Math.ceil((fightUntil - Date.now()) / 1000);
     const why = sit ? "กำลังนั่งอยู่" : otherUi ? "มีหน้าต่างอื่นเปิดอยู่" : hudHid ? "ซ่อนหน้าจออยู่" : left > 0 ? `พักหลังร่ายคาถา / โดนโจมตี อีก ${left} วินาที` : !near.length && npcBlocked ? `ที่นั่งใกล้ตัวมี NPC นั่งอยู่ ${npcBlocked} ที่` : !near.length ? "ไม่มีที่นั่งว่างใกล้ตัว" : target ? "พร้อม กดคลิกขวาค้างได้" : "หันมุมมองไปทางที่นั่ง";
-    Events.emitServer("pkprops:seatcheck", { all: seats.length, near: near.length, rangeCm: range, swallow: !!held.mouse2, view: viewReady, why });
+    Events.emitServer("pkprops:seatcheck", { all: seats.length, near: near.length, rangeCm: range, swallow: !!held.mouse2, view: viewReady, npc: npcBlocked, why });
   });
   if (!bind("e", onE)) console.warn(`[${RES}] seats: bind E failed`);
   if (!bind("left", () => switchPose(-1))) bind("arrowleft", () => switchPose(-1));
