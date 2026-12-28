@@ -1,6 +1,6 @@
 // =====================================================================
 // Portkey_Gnome (ฝั่งผู้เล่น) — สวนโนม (v0.2.1)
-// - ป้าย F ตอนอยู่ใกล้โนม · ป้ายบอกปุ่มตอนถือโนมของสวน
+// - F จับโนมที่อยู่ใกล้ · G เก็บเข้ากระเป๋า (ไม่มีป้ายบอกปุ่ม) · เสียงโนมร้อง
 // - แอดมิน: ปักมุมเขตและรู (G ปัก · Backspace ถอน · Enter บันทึก · X ยกเลิก) และวัดความสูงพื้นให้เซิร์ฟ
 // =====================================================================
 (() => {
@@ -21,8 +21,7 @@
   const CRY_STEP = 60;
   let cry = null;   // เสียงที่รอหน้าจอเปิดเสร็จ
   function paint() {
-    const s = pin ? { pin: { name: pin.name, corners: pin.pts.length, holes: pin.holes.length, closed: pin.closed, wait: pin.wait }, dark }
-      : held ? { tips: [["คลิกซ้าย", "ขว้าง"], ...(held.bag ? [["G", "เก็บเข้ากระเป๋า"]] : [])] } : near.id && !otherUi ? { tips: [["F", "จับโนม"]] } : {};
+    const s = pin ? { pin: { name: pin.name, corners: pin.pts.length, holes: pin.holes.length, closed: pin.closed, wait: pin.wait }, dark } : {};
     keys();
     if (view === null) { if (!pin && !held && !near.id) return; open(); }
     const js = JSON.stringify(s); if (!ready || js === last) return;

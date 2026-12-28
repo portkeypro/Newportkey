@@ -79,10 +79,10 @@ test("เห็นคนใกล้ วิ่งหนีลงรู แล้
   p.go(3500, 1000); w.wait(20000); assert.ok(w.live().length >= 10);
 });
 /** ไปยืนข้างโนมแล้วกดจับ */
-function catchOne(w, p) { for (let i = 0; i < 200; i++) { const g = w.live().find((x) => !x.motion); if (g) { p.go(g.x + 60, g.y); w.wait(200); if (p.ui && p.ui.tips && p.ui.tips[0][0] === "F") { assert.ok(p.swallow.has("f")); p.press("f"); if (p.props.pkgn_hold) return; } } w.wait(500); } assert.fail("จับไม่ได้"); }
-test("กด F จับ: ขึ้นในมือ มีป้ายบอกปุ่ม · ตัวใหม่โผล่ตามเวลา · คนแรกได้คนเดียว · จับสองตัวไม่ได้", () => {
+function catchOne(w, p) { for (let i = 0; i < 200; i++) { const g = w.live().find((x) => !x.motion); if (g) { p.go(g.x + 60, g.y); w.wait(200); if (p.swallow.has("f")) { p.press("f"); if (p.props.pkgn_hold) return; } } w.wait(500); } assert.fail("จับไม่ได้"); }
+test("กด F จับ: ขึ้นในมือ ไม่มีป้ายบอกปุ่ม · ตัวใหม่โผล่ตามเวลา · คนแรกได้คนเดียว · จับสองตัวไม่ได้", () => {
   const { w } = ready(), p = w.join("a", 3500, 1000); w.wait(8000); catchOne(w, p); const q = w.join("b", p.pos.x, p.pos.y); w.wait(200);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(p.ui.tips)), [["คลิกซ้าย", "ขว้าง"], ["G", "เก็บเข้ากระเป๋า"]]); assert.strictEqual(p.cast, false);
+  assert.deepStrictEqual(Object.keys(p.ui || {}), [], "ไม่มีป้ายบอกปุ่ม"); assert.ok(p.swallow.has("g")); assert.strictEqual(p.cast, false);
   for (let id = 1; id < 60; id++) w.svc["pkgn:grab"](p, JSON.stringify({ id })); assert.strictEqual(Object.keys(p.props).length, 1);
   q.go(40000, 0); for (let id = 1; id < 60; id++) w.svc["pkgn:grab"](q, JSON.stringify({ id })); assert.deepStrictEqual(q.props, {});
   p.go(3500, 1000); w.wait(40000); assert.ok(p.props.pkgn_hold, "ถือได้ไม่จำกัดเวลา"); assert.ok(w.live().length >= 10);
@@ -104,10 +104,10 @@ test("ขว้างไม่ได้ตรงนี้: ถือต่อ �
 test("กด G เก็บเข้ากระเป๋า · เต็มแล้วยังอยู่ในมือ · ปิดสวิตช์แล้วเก็บไม่ได้", () => {
   const { w, b } = ready(), p = w.join("a", 3500, 1000); w.wait(8000); catchOne(w, p); w.S.full = true; p.press("g"); assert.ok(p.props.pkgn_hold); assert.ok(w.said(/กระเป๋าเต็ม/));
   w.S.full = false; p.press("g"); assert.deepStrictEqual(w.given, [["a", "gnome", 1]]); assert.deepStrictEqual(p.props, {}); w.svc["pkgn:keep"](p); assert.strictEqual(w.given.length, 1);
-  w.act(b, "set", { id: "gdaaaa1", k: "bag", v: false }); p.go(3500, 1000); catchOne(w, p); assert.strictEqual(p.ui.tips.length, 1); w.svc["pkgn:keep"](p); assert.strictEqual(w.given.length, 1);
+  w.act(b, "set", { id: "gdaaaa1", k: "bag", v: false }); p.go(3500, 1000); catchOne(w, p); w.svc["pkgn:keep"](p); assert.strictEqual(w.given.length, 1);
 });
-test("เมนูอื่นเปิดอยู่: ไม่มีป้าย F และไม่ยึดปุ่ม", () => {
-  const { w } = ready(), p = w.join("a", 3500, 1000); w.wait(8000); p.cl["portkey:uiOpen"].forEach((f) => f(true)); let g; for (let i = 0; !g && i < 200; i++) { w.wait(200); g = w.live().find((x) => !x.motion); } p.go(g.x + 50, g.y); w.wait(200); assert.ok(!p.swallow.has("f")); assert.ok(!(p.ui && p.ui.tips));
+test("เมนูอื่นเปิดอยู่: ไม่ยึดปุ่ม F", () => {
+  const { w } = ready(), p = w.join("a", 3500, 1000); w.wait(8000); p.cl["portkey:uiOpen"].forEach((f) => f(true)); let g; for (let i = 0; !g && i < 200; i++) { w.wait(200); g = w.live().find((x) => !x.motion); } p.go(g.x + 50, g.y); w.wait(200); assert.ok(!p.swallow.has("f"));
 });
 test("เสียงร้อง: ดังตอนจับ คนรอบ ๆ ได้ยิน · เลือกแล้วได้ฟังคนเดียว · ปิดได้ · เกมไม่เล่นบอก", () => {
   const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); const q = w.join("q", 0, 0), z = w.join("z", 90000, 0);
@@ -117,7 +117,7 @@ test("เสียงร้อง: ดังตอนจับ คนรอบ �
   w.act(b, "cry", { id, v: "off" }); p.press("g"); p.go(3500, 1000); const n = w.S.heard.length; catchOne(w, p); assert.strictEqual(w.S.heard.length, n);
 });
 test("ขว้าง: ร้องอีกครั้ง ค่อย ๆ เบาลงจนเงียบ · เสียงของเกมเกาะไปกับตัวโนม", () => {
-  const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); catchOne(w, p); const n = p.cries.length; p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(p.cries.length, n + 1); assert.ok(!p.crying);
+  const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); catchOne(w, p); w.wait(200); const n = p.cries.length; p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(p.cries.length, n + 1); assert.ok(!p.crying);
   const V = p.heard.vols; assert.ok(V.length > 20 && V[0] > 0.7); for (let i = 1; i < V.length; i++) assert.ok(V[i] <= V[i - 1] + 1e-9, String(i)); assert.strictEqual(V[V.length - 1], 0);
   w.act(b, "cry", { id, v: "scream" }); p.go(3500, 1000); catchOne(w, p); p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(w.S.heard[w.S.heard.length - 1][0], "obj"); assert.deepStrictEqual(w.errors, []);
 });

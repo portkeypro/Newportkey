@@ -1,4 +1,4 @@
-// เทสหน้า โนม ในเมนู ADMIN จริง + แผงปักจุดและป้ายบอกปุ่ม · รัน: node Portkey_Gnome/test/ui.test.js (SHOT=ไฟล์ = เก็บภาพ)
+// เทสหน้า โนม ในเมนู ADMIN จริง + แผงปักจุดและเสียง · รัน: node Portkey_Gnome/test/ui.test.js (SHOT=ไฟล์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const REPO = path.join(__dirname, "..", "..");
@@ -43,7 +43,7 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
 
   const p2 = await b.newPage({ viewport: { width: 760, height: 420 }, deviceScaleFactor: 2 }); await p2.goto("file://" + path.join(REPO, "Portkey_Gnome/ui/garden.html")); await p2.evaluate(() => { document.body.style.background = "#6b7a5c"; });
   const set = (d) => p2.evaluate((x) => window.dispatchEvent(new CustomEvent("gn:set", { detail: x })), d);
-  for (const [n, d, re] of [["corners", { pin: { name: "สวนบ้านวีสลีย์", corners: 5, holes: 0, closed: false }, dark: false }, /ปักมุมเขต · 5 มุม[\s\S]*บรรจบกัน/], ["holes", { pin: { name: "สวนบ้านวีสลีย์", corners: 6, holes: 3, closed: true }, dark: true }, /ปักรูโนม · 3 รู/], ["near", { tips: [["F", "จับโนม"]] }, /F\s*จับโนม/], ["held", { tips: [["คลิกซ้าย", "ขว้าง"], ["G", "เก็บเข้ากระเป๋า"]] }, /ขว้าง[\s\S]*เก็บเข้ากระเป๋า/]]) {
+  for (const [n, d, re] of [["corners", { pin: { name: "สวนบ้านวีสลีย์", corners: 5, holes: 0, closed: false }, dark: false }, /ปักมุมเขต · 5 มุม[\s\S]*บรรจบกัน/], ["holes", { pin: { name: "สวนบ้านวีสลีย์", corners: 6, holes: 3, closed: true }, dark: true }, /ปักรูโนม · 3 รู/]]) {
     await set(d); const x = await p2.innerText("body"); ok(`แผง ${n}`, re.test(x), x); if (process.env.SHOT) await p2.screenshot({ path: `${process.env.SHOT}-${n}.png` });
   }
   const played = await p2.evaluate(() => new Promise((res) => { const A = window.Audio; window.Audio = function (u) { const a = new A(u); a.addEventListener("loadedmetadata", () => res([a.volume, a.duration])); a.addEventListener("error", () => res("error")); return a; }; window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 1, vols: [0.4], step: 60 } })); setTimeout(() => res("timeout"), 4000); }));
