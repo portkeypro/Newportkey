@@ -15,9 +15,9 @@ const SEE_CM = 350, GRAB_CM = 220, GRAB_MAX_CM = 400;
 const WALK = 45, RUN = 360;                      // ซม. ต่อวินาทีของตัวเต็มขนาด (คูณขนาดตัว)
 const GRID = 24, STEP_CM = 40, CLIMB_CM = 45;    // ตารางพื้น · ก้าวละ 40 ซม. สูงต่างเกิน 45 = เดินไม่ผ่าน
 const MOUND = "/Game/Gameplay/InventoryObjects/Foraging/Meshes/SM_Horklump_Mound.SM_Horklump_Mound";
-// เสียงร้องตอนโดนจับ: เสียงของเกม (ชื่อมีจริงในไฟล์เกม) · แอดมินเลือกและลองฟังได้ในหน้าโนม
-const CRIES = [["mandrake", "ถอนแมนเดรก", "creature_mandrake_pull_Play"], ["scream", "แมนเดรกกรีดร้อง", "ZZH_01_01_HerbologyIntro_PIM_MandrakeScream"], ["niffler", "นิฟเฟลอร์ร้องแหลม", "Beast_Niffler_Vox_Squeal_Hard_Play"], ["caught", "นิฟเฟลอร์โดนจับ", "Beast_Niffler_Vox_Captured_Play"], ["squirrel", "กระรอกร้อง", "Squirrel_pain_react"], ["off", "ไม่มีเสียง", ""]];
-const CRY_SEC = 3, CRY_RANGE = 3000;
+// เสียงร้องตอนโดนจับ: own = ไฟล์ ui/snd/cry.mp3 (หน้าจอแต่ละคนเล่นเอง ดังตามระยะ) · ที่เหลือเสียงของเกม (ชื่อมีจริงในไฟล์เกม) · แอดมินเลือกและลองฟังได้ในหน้าโนม
+const CRIES = [["own", "เสียงที่ส่งมา", "own"], ["mandrake", "ถอนแมนเดรก", "creature_mandrake_pull_Play"], ["scream", "แมนเดรกกรีดร้อง", "ZZH_01_01_HerbologyIntro_PIM_MandrakeScream"], ["niffler", "นิฟเฟลอร์ร้องแหลม", "Beast_Niffler_Vox_Squeal_Hard_Play"], ["caught", "นิฟเฟลอร์โดนจับ", "Beast_Niffler_Vox_Captured_Play"], ["squirrel", "กระรอกร้อง", "Squirrel_pain_react"], ["off", "ไม่มีเสียง", ""]];
+const CRY_SEC = 3, CRY_RANGE = 2000;
 const NUM = { min: [1, 30], max: [1, 30], respMin: [1, 600], respMax: [1, 600], chance: [0, 100] };
 
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -187,10 +187,15 @@ module.exports = function createGarden(o) {
   }
 
   // ---------------- จับ / ขว้าง / เก็บ ----------------
-  /** เสียงร้องออกจากตัวคนจับ คนรอบ ๆ ราว 30 เมตรได้ยินด้วย */
-  function cry(p, kind, alone) {
+  /** เสียงร้องออกจากตัวคนจับ คนรอบ ๆ 20 เมตรได้ยินด้วย · fly = กำลังลอย { from, v, t, obj } เสียงไปกับตัวโนมแล้วค่อย ๆ เบาลง */
+  function cry(p, kind, alone, fly) {
     const ev = (CRIES.find((c) => c[0] === kind) || [])[2]; if (!ev) return true;
-    try { if (alone) return !!Audio.playSoundForPlayer(p, ev, { duration: CRY_SEC }); return !!Audio.playSoundOnPlayer(p, ev, { range: CRY_RANGE, duration: CRY_SEC }); }
+    if (ev === "own") {
+      const at = posOf(p); if (!at) return false;
+      for (const x of alone ? [p] : online()) { const w = posOf(x); if (w && w.areaId === at.areaId && dist(w, at) < CRY_RANGE + (fly ? 6000 : 0)) send(x, "pkgn:cry", { who: p.id, x: at.x, y: at.y, z: at.z, range: CRY_RANGE, ...(fly ? { x: fly.from.x, y: fly.from.y, z: fly.from.z, v: fly.v, t: fly.t } : {}) }); }
+      return true;
+    }
+    try { if (fly) return !!Audio.playSoundOnObject(fly.obj, ev, { duration: Math.min(CRY_SEC, fly.t) }); if (alone) return !!Audio.playSoundForPlayer(p, ev, { duration: CRY_SEC }); return !!Audio.playSoundOnPlayer(p, ev, { range: CRY_RANGE, duration: CRY_SEC }); }
     catch (e) { console.warn(`[${RES}] sound ${ev}: ${e && e.message}`); return false; }
   }
   function grab(p, raw) {
@@ -205,6 +210,8 @@ module.exports = function createGarden(o) {
       return tell(p, 0);
     }
   }
+  /** หลุดมือลอยออกไปแล้ว: ร้องอีกครั้ง */
+  const flown = (p, wild, f, obj) => { const g = byId(wild.garden); if (g) cry(p, g.cry, false, { ...f, obj }); };
   /** โนมที่ขว้างตกพื้นแล้ว */
   function land(p, wild, at, metres, area, heading) {
     const g = byId(wild.garden), n = { id: ++seq, x: at.x, y: at.y, z: at.z, heading, obj: null, scared: 0, gone: true }, m = metres.toFixed(1);
@@ -382,6 +389,6 @@ module.exports = function createGarden(o) {
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, flown, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });

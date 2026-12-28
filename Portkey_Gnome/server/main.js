@@ -154,7 +154,7 @@ function ready(d, from, v) {
   return g;
 }
 function fly(d, f, g) {
-  g.o.setScale(size); letGo(d);
+  g.o.setScale(size); letGo(d); if (d.wild) garden.flown(d.p, d.wild, f, g.o);
   const heading = wayOf(f.v), start = now(), spin = Math.max(1, Math.round((f.t * 540) / 360)) * 360;   // หมุนครบรอบพอดีตอนถึงพื้น จะได้ลุกยืนต่อได้เลย
   const at = (t) => ({ x: f.from.x + f.v.x * t, y: f.from.y + f.v.y * t, z: f.from.z + f.v.z * t - (GRAVITY * t * t) / 2 });
   const timer = setInterval(() => {

@@ -3,8 +3,8 @@ const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const REPO = path.join(__dirname, "..", "..");
 const ALL = [["pie", "พายฟักทอง", "🥧", "food"], ["candy", "ลูกอม", "🍬", "food"], ["wand", "ไม้กายสิทธิ์", "🪄", "other"]].map(([id, label, icon, cat]) => ({ id, label, icon, image: "", cat }));
-const gd = (id, o) => ({ id, name: "สวนบ้านวีสลีย์", on: true, corners: 6, holes: 5, min: 10, max: 15, respMin: 10, respMax: 30, chance: 20, cry: "mandrake", bag: true, mound: true, flat: false, items: [ALL[0]], ...o });
-const st = (list, o) => ({ list, hasBag: true, all: null, cats: null, cries: [["mandrake", "ถอนแมนเดรก"], ["scream", "แมนเดรกกรีดร้อง"], ["niffler", "นิฟเฟลอร์ร้องแหลม"], ["caught", "นิฟเฟลอร์โดนจับ"], ["squirrel", "กระรอกร้อง"], ["off", "ไม่มีเสียง"]], ...o });
+const gd = (id, o) => ({ id, name: "สวนบ้านวีสลีย์", on: true, corners: 6, holes: 5, min: 10, max: 15, respMin: 10, respMax: 30, chance: 20, cry: "own", bag: true, mound: true, flat: false, items: [ALL[0]], ...o });
+const st = (list, o) => ({ list, hasBag: true, all: null, cats: null, cries: [["own", "เสียงที่ส่งมา"], ["mandrake", "ถอนแมนเดรก"], ["scream", "แมนเดรกกรีดร้อง"], ["niffler", "นิฟเฟลอร์ร้องแหลม"], ["caught", "นิฟเฟลอร์โดนจับ"], ["squirrel", "กระรอกร้อง"], ["off", "ไม่มีเสียง"]], ...o });
 const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/javascript" };
 (async () => {
   let pass = 0, fail = 0;
@@ -46,6 +46,10 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
   for (const [n, d, re] of [["corners", { pin: { name: "สวนบ้านวีสลีย์", corners: 5, holes: 0, closed: false }, dark: false }, /ปักมุมเขต · 5 มุม[\s\S]*บรรจบกัน/], ["holes", { pin: { name: "สวนบ้านวีสลีย์", corners: 6, holes: 3, closed: true }, dark: true }, /ปักรูโนม · 3 รู/], ["near", { tips: [["F", "จับโนม"]] }, /F\s*จับโนม/], ["held", { tips: [["คลิกซ้าย", "ขว้าง"], ["G", "เก็บเข้ากระเป๋า"]] }, /ขว้าง[\s\S]*เก็บเข้ากระเป๋า/]]) {
     await set(d); const x = await p2.innerText("body"); ok(`แผง ${n}`, re.test(x), x); if (process.env.SHOT) await p2.screenshot({ path: `${process.env.SHOT}-${n}.png` });
   }
+  const played = await p2.evaluate(() => new Promise((res) => { const A = window.Audio; window.Audio = function (u) { const a = new A(u); a.addEventListener("loadedmetadata", () => res([a.volume, a.duration])); a.addEventListener("error", () => res("error")); return a; }; window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 1, vols: [0.4], step: 60 } })); setTimeout(() => res("timeout"), 4000); }));
+  ok("เสียงร้อง: ไฟล์เปิดได้ ดังตามที่สั่ง", Math.abs(played[0] - 0.4) < 0.01 && played[1] > 3 && played[1] < 4, played);
+  const fade = await p2.evaluate(async () => { const A = window.Audio, all = []; window.Audio = function (u) { const a = new A(u); all.push(a); return a; }; window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 1, vols: [0.8, 0.6, 0.4, 0.2, 0], step: 60 } })); const v = [all[0].volume]; for (let i = 0; i < 5; i++) { await new Promise((r) => setTimeout(r, 90)); v.push(all[0].volume); } return [v, all[0].paused]; });
+  ok("ลอยออกไป: เบาลงแล้วหยุด", fade[0][0] > 0.7 && fade[0].every((x, i, l) => !i || x <= l[i - 1]) && fade[0].at(-1) < 0.3 && fade[1], fade);
   await set({}); ok("ไม่มีอะไร = ไม่เห็นอะไร", (await p2.innerText("body")).trim() === "");
   await b.close(); console.log(`${pass}/${pass + fail}`); process.exit(fail ? 1 : 0);
 })();

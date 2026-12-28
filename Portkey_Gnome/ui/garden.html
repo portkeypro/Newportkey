@@ -47,6 +47,19 @@
     $("g").textContent = p.closed ? "ปักรูตรงที่ยืน" : "ปักมุมตรงที่ยืน";
     $("undo").classList.toggle("off", !p.corners || p.wait); $("save").classList.toggle("off", !p.closed || !p.holes || p.wait);
   }
+  const cries = new Map();
+  window.addEventListener("gn:cry", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
+    // โนมตัวเดียวกันร้องทีละเสียง · vols = ความดังตามเวลา (ลอยไปไกลค่อย ๆ เบาลง)
+    d = d || {}; const old = cries.get(d.who), vols = d.vols || [0], set = (a, v) => { a.volume = Math.min(1, Math.max(0, Number(v) || 0)); };
+    if (old) { clearInterval(old.timer); old.a.pause(); }
+    try {
+      const a = new Audio("snd/cry.mp3"), c = { a, timer: null }, t0 = Date.now(); set(a, vols[0]); cries.set(d.who, c);
+      if (vols.length > 1) c.timer = setInterval(() => { const i = Math.floor((Date.now() - t0) / d.step); if (i >= vols.length - 1) { clearInterval(c.timer); a.pause(); } else set(a, vols[i]); }, d.step);
+      a.onended = () => { clearInterval(c.timer); if (cries.get(d.who) === c) cries.delete(d.who); };
+      const r = a.play(); if (r && r.catch) r.catch(() => {});
+    } catch { /* ไม่มีเสียงก็ได้ */ }
+  });
   window.addEventListener("gn:set", (e) => set(e.detail));
   if (typeof callEvent === "function") callEvent("gn:ready", null);
 </script>
