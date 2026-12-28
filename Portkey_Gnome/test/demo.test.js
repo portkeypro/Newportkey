@@ -1,0 +1,59 @@
+// จำลองเซิร์ฟ + เครื่องผู้เล่นต่อกัน · รัน: node Portkey_Gnome/test/demo.test.js
+const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
+const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+function world(o = {}) {
+  const clock = { t: 1e6 }, jobs = [], objs = {}, made = [], errors = [], sv = {}, svc = {}, cl = {}, clips = [], wig = [], S = { admin: true, mute: false, ground: (x) => x * 0.05, wall: null };
+  const at = (fn, ms, every) => { const j = { fn, at: clock.t + ms, every }; jobs.push(j); return j; }, off = (j) => { const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1); };
+  const base = () => ({ JSON, Math, Number, String, Object, Array, Map, Set, Date: { now: () => clock.t }, console: { log() {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) }, setTimeout: (f, ms) => at(f, ms), setInterval: (f, ms) => at(f, ms, ms), clearTimeout: off, clearInterval: off });
+  const p = { id: 7, chat: [], props: {}, pos: { x: 1000, y: 2000, z: 145 }, area: "Overland", sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = { m, ...q }; }, clearProp: (k) => { delete p.props[k]; }, emit: (e, d) => { if (!S.mute) (cl[e] || []).forEach((f) => f(d)); } };
+  const s = base(); Object.assign(s, {
+    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Exports: { get: () => ({ can: () => S.admin, registerPerms() {} }) },
+    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, set rotation(v) { this.rot = v; }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
+  const c = base(); Object.assign(c, {
+    Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emitServer: (n, d) => svc[n](p, S.tamper ? S.tamper(d) : d) }, Camera: { capture: () => ({ rotation: { yaw: S.yaw || 0, pitch: S.pitch || 0 } }) },
+    LocalPlayer: { getPosition: () => p.pos, playClip: (x) => clips.push(x), setPropOffset: (k, q) => { wig.push(q); return true; } },
+    World: { lineTrace(a, b) { if (S.noGround) return null; if (S.wall && (a.x - S.wall) * (b.x - S.wall) < 0) return { location: { x: S.wall, y: a.y, z: a.z } }; const ga = a.z - S.ground(a.x), gb = b.z - S.ground(b.x); if (ga < 0 || gb > 0) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
+  vm.runInNewContext(read("server/main.js"), s); vm.runInNewContext(read("client/main.js"), c);
+  return { S, p, objs, made, errors, clips, wig, jobs, live: () => Object.values(objs), last: () => p.chat[p.chat.length - 1], cmd: (t) => sv.chatCommand.forEach((f) => f(p, `/${t}`, t.split(" ")[0], t.split(" ").slice(1))), fire: (n, ...a) => (sv[n] || []).forEach((f) => f(...a)), wait(ms) { const end = clock.t + ms; for (;;) { const j = jobs.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!j) break; clock.t = j.at; if (j.every) j.at += j.every; else off(j); j.fn(); } clock.t = end; } };
+}
+const T = [], test = (n, f) => T.push([n, f]);
+const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ""} ${a} vs ${b}`);
+const anim = (o) => o.animation.split(".").pop();
+
+test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 7); });
+test("ยืน: เท้าติดพื้น หันหาเรา ท่ายืน", () => { const w = world(); w.cmd("gnome stand"); const [o] = w.live(); assert.strictEqual(anim(o), "A_Gnome_Idle"); near(o.x, 1200, 1); near(o.z, 60, 1); near(((o.yaw + 90) % 360 + 360) % 360, 180, 1); assert.deepStrictEqual(w.errors, []); });
+test("เดินแบบ A: วนสี่เหลี่ยม หัวหันตามทางเดิน ช่วงถัดไปต่อจากช่วงก่อน มีตัวเดียว", () => {
+  const w = world(); w.cmd("gnome walk"); w.wait(60000);
+  assert.ok(w.made.length >= 5); w.made.forEach((o) => { near(o.yaw, o.motion.heading - 90, 0.01); assert.ok(o.motion.followGround); });
+  for (let i = 1; i < 5; i++) { const a = w.made[i - 1], b = w.made[i], h = a.motion.heading * Math.PI / 180; near(a.x + Math.cos(h) * 600, b.x, 1); near(a.y + Math.sin(h) * 600, b.y, 1); near(b.z, w.S.ground(b.x), 1); }
+  assert.strictEqual(w.live().length, 1); w.cmd("gnome off"); w.wait(5000); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.filter((j) => j.every !== 5000).length, 0);
+});
+test("เดินแบบ B: ตัวเดิมตลอด ความเร็วคงที่ แนบพื้น", () => {
+  const w = world(); w.cmd("gnome glide"); w.wait(60000); assert.strictEqual(w.made.length, 1); const P = w.made[0].path; assert.ok(P.length > 590);
+  let slow = 0; for (let i = 1; i < P.length; i++) { const d = Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y); assert.ok(d <= 4.6, String(d)); if (d < 4.4) slow++; near(P[i].z, w.S.ground(P[i].x), 1); } assert.ok(slow <= 6);
+});
+test("วิ่ง: เปลี่ยนความเร็วได้และถูกจำกัด", () => { const w = world(); w.cmd("gnome run"); assert.strictEqual(w.live()[0].motion.speed, 250); assert.strictEqual(anim(w.live()[0]), "A_Gnome_Run"); w.cmd("gnome run 99999"); assert.strictEqual(w.live()[0].motion.speed, 900); assert.strictEqual(w.live().length, 1); w.cmd("gnome run abc"); assert.strictEqual(w.live()[0].motion.speed, 250); });
+test("ถือ: อยู่ในมือขวาและส่าย · ปรับตำแหน่งได้ · เลิกแล้วหาย หยุดส่าย", () => { const w = world(); w.cmd("gnome hold 1 2 3"); w.wait(1000); assert.strictEqual(w.p.props.pkgn_hold.offset.y, 2); assert.ok(w.wig.length >= 19 && new Set(w.wig.map((x) => x.roll)).size > 10); w.cmd("gnome off"); const n = w.wig.length; w.wait(1000); assert.strictEqual(w.wig.length, n); assert.deepStrictEqual(w.p.props, {}); });
+test("เหวี่ยง: หลุดจากมือ ลอยโค้งไปจุดตกบนพื้น ยืนต่อ แล้วหายเอง", () => {
+  const w = world(); w.S.ground = () => 50; w.cmd("gnome throw"); assert.ok(w.p.props.pkgn_hold); assert.strictEqual(w.clips.length, 1); w.wait(400); assert.strictEqual(w.made.length, 0); w.wait(5000);
+  assert.deepStrictEqual(w.p.props, {}); const P = w.made[0].path, e = P[P.length - 1]; near(e.z, 50, 3); assert.ok(Math.max(...P.map((q) => q.z)) > 500); const far = Math.hypot(e.x - 1060, e.y - 2000) / 100; assert.ok(far > 35 && far < 45, String(far));
+  assert.match(w.last(), /Thrown \d+\.\d m/); assert.strictEqual(anim(w.live()[0]), "A_Gnome_Idle"); near(w.live()[0].z, 50, 3); w.wait(12000); assert.strictEqual(w.live().length, 0);
+});
+test("เหวี่ยงชนกำแพง: หยุดที่กำแพง", () => { const w = world(); w.S.ground = () => 50; w.S.wall = 2000; w.cmd("gnome throw"); w.wait(3000); const P = w.made[0].path; near(P[P.length - 1].x, 2000, 5); });
+test("ที่ไม่มีพื้น / ค่าปลอม / เกมไม่ตอบ: บอกเหตุผลและไม่ค้าง", () => {
+  const w = world(); w.S.noGround = true; w.cmd("gnome walk"); assert.match(w.last(), /No ground/); w.cmd("gnome throw"); assert.match(w.last(), /open place/); assert.deepStrictEqual(w.p.props, {});
+  w.S.noGround = false; w.S.tamper = (d) => { const x = JSON.parse(d); if (x.pts) x.pts[3].x += 1e6; if (x.v) x.v.x = 9e5; return JSON.stringify(x); }; w.cmd("gnome walk"); assert.match(w.last(), /No ground/); w.cmd("gnome throw"); assert.match(w.last(), /open place/); assert.strictEqual(w.made.length, 0);
+  w.S.mute = true; w.cmd("gnome walk"); w.wait(5000); assert.match(w.last(), /did not answer/);
+});
+test("ในอาคารไปอยู่แมพเดียวกัน · สร้างไม่ได้บอกเหตุผล · ออกเกม / ปิด resource เก็บหมด", () => {
+  const w = world(); w.p.area = "Hogwarts"; w.cmd("gnome stand"); assert.strictEqual(w.live()[0].area, "Hogwarts"); w.fire("playerDisconnect", w.p); assert.strictEqual(w.live().length, 0);
+  w.cmd("gnome glide"); w.fire("resourceStop", "Portkey_Gnome"); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.length, 0);
+  w.S.fail = true; w.cmd("gnome stand"); assert.match(w.last(), /boom/);
+});
+test("ไฟล์โมเดลมีครบทุกชื่อที่โค้ดเรียก · เลขเวอร์ชันตรงกัน", () => {
+  const pak = fs.readFileSync(path.join(__dirname, "..", "paks", "PortkeyGnome.pak")), src = read("server/main.js"), v = JSON.parse(read("package.json")).version;
+  for (const [, n] of src.matchAll(/asset\("(\w+)"\)/g)) assert.ok(pak.includes(`${n}.uasset`), n);
+  assert.ok(src.includes(`VERSION = "${v}"`) && read("CHANGELOG.md").includes(`v${v}`));
+});
+let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
+console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);

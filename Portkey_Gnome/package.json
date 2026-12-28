@@ -1,0 +1,11 @@
+{
+  "name": "Portkey_Gnome",
+  "version": "0.1.0",
+  "author": "Portkey",
+  "description": "โนม (ตัวลอง): แอดมินพิมพ์ /gnome ดูโมเดลยืน เดิน วิ่ง ถือ และเหวี่ยงในเกม · ไฟล์โมเดลอยู่ใน paks ผู้เล่นได้รับเองตอนเข้าเซิร์ฟ",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "errorBehavior": "continue"
+  }
+}
