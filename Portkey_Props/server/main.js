@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.8.2";
+const VERSION = "1.9.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -90,7 +90,7 @@ const DEFAULT_SETTINGS = {
   // v1.2.0
   editStyle: "simple",      // v1.2.1 "simple" = ลูกศร/วง + R + Enter · "blender" = G/R/S แบบ Blender
   autoSeats: true,          // v1.4.0 เก้าอี้/ม้านั่งในหมวดแนะนำ วางแล้วมีจุดนั่งให้เลย
-  seatRangeCm: 150,         // v1.4.0 เข้าใกล้จุดนั่งแค่ไหนถึงขึ้น "กด E นั่ง"
+  seatRangeCm: 150,         // v1.4.0 เข้าใกล้จุดนั่งแค่ไหนถึงขึ้นเพชร (v1.9.0 คลิกขวาค้างเลือกจุด)
   seatBarFadeSec: 5,        // v1.6.16 แถบท่านั่ง (← → เปลี่ยนท่า · E ลุก) จางหายหลังนั่ง / เปลี่ยนท่า กี่วินาที · 0 = โชว์ตลอด
   riteRangeCm: 200,         // v1.5.0 เข้าใกล้จุดพิธีแค่ไหนถึงกด F ได้
   riteDebug: true,          // v1.6.1 เขียน log ทุกขั้นของจุดพิธี / หมวกคัดสรร
@@ -870,7 +870,7 @@ function seatPayload(s) {
   const w = seatWorld(s); if (!w) return null;
   return { id: s.id, x: w.x, y: w.y, z: w.z, yaw: w.yaw, areaId: w.areaId, group: s.group, pose: s.pose };
 }
-// v1.6.3 เก้าอี้ที่ผูกกับจุดพิธี: ไม่ขึ้น "E นั่ง" · นั่งเองไม่ได้ · ต้องเข้าผ่านจุดพิธี
+// v1.6.3 เก้าอี้ที่ผูกกับจุดพิธี: ไม่ขึ้นเพชร · นั่งเองไม่ได้ · ต้องเข้าผ่านจุดพิธี
 const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId) || null; } catch { return null; } };
 function seatsClientData() {
   return {
@@ -938,6 +938,16 @@ Events.onClient("pkprops:sit", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const s = seatById(String(d.id || "")); if (!s) { send(player, "pkprops:sitno", { msg: "ไม่พบจุดนั่งนี้" }); return; }
   const e = sitDown(player, s, {}); if (e) send(player, "pkprops:sitno", { msg: e });
+});
+// v1.9.0 /seatcheck: ถามเครื่องผู้เล่นว่าระบบนั่งพร้อมไหม แล้วตอบในแชทของคนนั้น
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() !== "seatcheck") return;
+  send(player, "pkprops:seatcheck", {});
+});
+Events.onClient("pkprops:seatcheck", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const n = (v) => Math.max(0, Math.round(Number(v) || 0));
+  try { player.sendChat(`Portkey_Props v${VERSION} · ที่นั่งทั้งหมด ${n(d.all)} · ว่างใกล้ตัว ${n(d.near)} (ระยะ ${n(d.rangeCm)} ซม.) · กันคลิกขวา ${d.swallow ? "เปิด" : "ปิด"} · ป้ายบนจอ ${d.view ? "พร้อม" : "ยังไม่โหลด"} · ${String(d.why || "").slice(0, 120)}`) } catch { /* ออกไปแล้ว */ }
 });
 Events.onClient("pkprops:stand", (player) => standUp(player, "client"));
 Events.onClient("pkprops:sitpose", (player, d) => {

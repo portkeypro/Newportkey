@@ -137,9 +137,9 @@ test("ออกเกม / restart resource ระหว่างถือมี
   sv2.handlers.onClient["pkprops:stand"](q);
 });
 
-test("เครื่องผู้เล่น: กด E นั่ง ส่ง portkey:clipStart ก่อนขอนั่ง และก่อนเล่นท่า", () => {
+test("เครื่องผู้เล่น: กดนั่ง ส่ง portkey:clipStart ก่อนขอนั่ง และก่อนเล่นท่า", () => {
   const src = fs.readFileSync(path.join(RES_SRC, "client", "seats.js"), "utf8");
-  const onE = src.slice(src.indexOf("function onE"), src.indexOf("function switchPose"));
+  const onE = src.slice(src.indexOf("function askSit"), src.indexOf("function switchPose"));
   assert.ok(onE.indexOf('"portkey:clipStart"') > 0 && onE.indexOf('"portkey:clipStart"') < onE.indexOf('"pkprops:sit"'));
   const pp = src.slice(src.indexOf("function playPose"), src.indexOf("function doAnchor"));
   assert.ok(pp.indexOf('"portkey:clipStart"') > 0 && pp.indexOf('"portkey:clipStart"') < pp.indexOf("LocalPlayer.playClip"));
@@ -253,4 +253,13 @@ test("v1.6.16 แถบท่านั่งจางหาย: ค่าเร�
   assert.equal(sv.state(p).settings.seatBarFadeSec, 120);
   const ui = fs.readFileSync(path.join(RES_SRC, "ui", "sixski-props.js"), "utf8");
   assert.ok(ui.includes('data-v="seatFade"') && ui.includes("save({ seatBarFadeSec: n })"));
+});
+
+test("v1.9.0 /seatcheck: ถามเครื่องผู้เล่น แล้วตอบในแชทคนนั้น · คำสั่งอื่นไม่ยุ่ง", () => {
+  const sv = loadServer(); const p = fakePlayer(1), chat = []; p.sendChat = (t) => chat.push(t);
+  sv.handlers.on.chatCommand.forEach((f) => f(p, "/other", "other")); assert.equal(p.sent.length, 0);
+  sv.handlers.on.chatCommand.forEach((f) => f(p, "/seatcheck", "seatcheck")); assert.equal(p.sent.pop().e, "pkprops:seatcheck");
+  sv.handlers.onClient["pkprops:seatcheck"](p, { all: 4, near: 2, rangeCm: 150, swallow: true, view: true, why: "พร้อม" });
+  assert.match(chat[0], /ที่นั่งทั้งหมด 4 · ว่างใกล้ตัว 2 .*พร้อม/);
+  sv.handlers.onClient["pkprops:seatcheck"](p, null);
 });

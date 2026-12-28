@@ -1,11 +1,15 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.6.3 — 🪑 จุดนั่ง
-// v1.6.9 ท่า "หั่นไส้กรอก" (โต๊ะอาหาร) ถือมีด: เซิร์ฟจัดการของในมือ · ส่ง clipStart ตั้งแต่กด E ด้วย
+// Portkey_Props (ฝั่งผู้เล่น)  v1.9.0 — 🪑 จุดนั่ง
+// v1.9.0 นั่งด้วยคลิกขวา: ที่นั่งว่างใกล้ตัวขึ้นเพชรเส้นขอบ · กดคลิกขวาค้าง = เล็ง (จุดใกล้กลางจอสุดเต็มสี)
+//        ปล่อย = เลือกจุดนั้น ขึ้นคำว่า "นั่ง" ให้คลิก · E ไม่ใช้นั่งแล้ว (ยังใช้ลุก)
+//        กันไม้ลั่น: กันคลิกขวาจากเกมเฉพาะตอนมีเพชรใกล้กลางจอ · กันคลิกซ้ายตั้งแต่เมนูขึ้นจนปิดไปแล้วครึ่งวินาที
+//        เพิ่งร่ายคาถา / โดนโจมตี = ซ่อนเพชร 10 วินาที คลิกขวาเป็นการเล็งคาถาตามปกติ
+// v1.6.9 ท่า "หั่นไส้กรอก" (โต๊ะอาหาร) ถือมีด: เซิร์ฟจัดการของในมือ · ส่ง clipStart ตั้งแต่กดนั่งด้วย
 // v1.6.8 ก่อนเล่นท่านั่งส่ง Events.emit("portkey:clipStart") ให้ Portkey_Emote เก็บของในมือที่ค้าง
 // v1.6.3 นั่งในพิธี (lock): ไม่มีแถบท่านั่ง · เปลี่ยนท่าไม่ได้ · ลุกเองไม่ได้ (E / เดิน) จนเซิร์ฟสั่งลุก
 // v1.4.1 กันพังตอนโหลด: ทุกอย่างอยู่ใน try · ไม่ผูก event ของเกมตอนโหลด (เช็กการนั่งด้วย getAnchor แทน)
 //        เริ่มทำงานหลังโหลดเสร็จ 3 วินาที · ถ้าเครื่องไหนไม่มีคำสั่งนั่ง ระบบนี้ปิดตัวเองเงียบ ๆ ไม่กระทบอย่างอื่น
-// เข้าใกล้จุดนั่ง → "กด E นั่ง" · นั่งแล้ว ← → เปลี่ยนท่า · E หรือเดิน = ลุก
+// นั่งแล้ว ← → เปลี่ยนท่า · E หรือเดิน = ลุก
 // ใช้ LocalPlayer.anchor (นั่งทับเก้าอี้ได้ ไม่ตก ไม่โดนดันออก) + LocalPlayer.playClip (ทุกคนเห็นท่าเดียวกัน)
 // =====================================================================
 (() => {
@@ -21,10 +25,10 @@
   const notify = (t, ok) => { if (note({ text: String(t), ok })) return; try { Game.notify(t); } catch { /* HUD ยังไม่พร้อม */ } };
 
   let seats = [], busy = new Set(), poses = new Map(), groups = [], range = 150, barFade = 5; // v1.6.16 barFade = แถบท่านั่งจางหายหลังกี่วินาที (0 = โชว์ตลอด)
-  let near = null;       // จุดนั่งที่ใกล้สุด (ยังไม่นั่ง)
+  let near = [];         // ที่นั่งว่างในระยะ (ยังไม่นั่ง)
   let sit = null;        // { id, x, y, z, yaw, group, pose }
   let view = null, viewReady = false, lastUi = "";
-  let waitUntil = 0;     // กันกด E รัว ระหว่างรอเซิร์ฟตอบ
+  let waitUntil = 0;     // กันกดรัว ระหว่างรอเซิร์ฟตอบ
 
   // ---------------- ป้ายบนจอ ----------------
   function ui(state) {
@@ -34,7 +38,12 @@
     if (view === null) {
       if (!state.show) return;
       try { view = Web.createView(UI, { focus: false, zIndex: 7 }); } catch (e) { console.warn(`[${RES}] seat view`, e); view = null; return; }
-      Web.on(view, "seat:ready", () => { viewReady = true; Web.emit(view, "seat:set", JSON.parse(lastUi)); });
+      Web.on(view, "seat:ready", (raw) => {
+        const d = parse(raw) || {}; if (Number(d.aspect) > 0) aspect = Number(d.aspect);
+        viewReady = true; Web.emit(view, "seat:set", JSON.parse(lastUi)); lastPts = "";
+      });
+      Web.on(view, "seat:pick", safe("pick", () => { const id = menu; closeMenu(); if (id) askSit(id); }));
+      Web.on(view, "seat:close", safe("close", () => closeMenu()));
       return;
     }
     if (viewReady) Web.emit(view, "seat:set", state);
@@ -46,27 +55,97 @@
       const list = groupPoses(sit.group), i = list.findIndex((p) => p.id === sit.pose);
       const p = poses.get(sit.pose) || { th: "" };
       ui({ show: true, mode: "sit", pose: p.th, idx: i + 1, total: list.length, fade: barFade });
-    } else if (near) {
-      ui({ show: true, mode: "near", busy: busy.has(near.id), group: (groups.find((g) => g[0] === near.group) || [0, ""])[1] });
-    } else ui({ show: false });
+    } else if (near.length) ui({ show: true, mode: "near" });
+    else ui({ show: false });
   }
 
   // ---------------- หาจุดนั่งใกล้ตัว ----------------
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
   function scan() {
     if (sit) return refreshUi();
-    const at = myPos();
-    let best = null, bd = Infinity;
+    const at = myPos(), list = [];
     if (at && seats.length) {
       const feet = at.z - 95;
       for (const s of seats) {
         const d = Math.hypot(s.x - at.x, s.y - at.y);
-        if (d < range && Math.abs(feet - s.z) < 160 && d < bd) { bd = d; best = s; }
+        if (d < range && Math.abs(feet - s.z) < 160 && !busy.has(s.id)) list.push(s);
       }
     }
-    near = best;
+    near = list;
     refreshUi();
   }
+
+  // ---------------- v1.9.0 เพชร + คลิกขวา ----------------
+  const MARK_UP = 50;          // เพชรอยู่เหนือพื้นใต้ที่นั่งเท่านี้ (ซม.) = ราวระดับเบาะ
+  const PICK_R = 0.42;         // เลือกได้เมื่อห่างกลางจอไม่เกินเท่านี้ (เทียบความสูงจอ)
+  const FIGHT_MS = 10000;      // เพิ่งร่ายคาถา / โดนโจมตี = พักระบบ
+  let aspect = 16 / 9, lastPts = "";
+  let target = null;           // id ที่นั่งที่ใกล้กลางจอสุด
+  let hold = false;            // กำลังกดคลิกขวาค้างเลือกที่นั่ง
+  let gameAim = false;         // คลิกขวาครั้งนี้เป็นของเกม (เล็งคาถา)
+  let menu = null;             // id ที่นั่งที่ขึ้นคำว่า "นั่ง" อยู่
+  let shown = false;           // มีเพชรค้างบนจอ (ต้องส่งรอบสุดท้ายไปลบ)
+  let upSince = 0, fightUntil = 0, otherUi = false, hudHid = false, mouse1Until = 0;
+  const held = {};             // ปุ่มที่กันจากเกมอยู่
+  function swallow(k, v) {
+    if (!!held[k] === v) return;
+    try { Game.setKeySwallowed(k, v); held[k] = v; } catch { /* เกมเก่าไม่มี */ }
+  }
+  const isDown = (k) => { try { return !!Key.isDown(k); } catch { return false; } };
+  const paused = () => !!sit || otherUi || hudHid || Date.now() < fightUntil;
+  function openMenu(id) {
+    menu = id; hold = false;
+    swallow("mouse1", true);
+    try { Web.focusView(view, true); } catch (e) { console.warn(`[${RES}] seat focus`, e); closeMenu(); }
+  }
+  function closeMenu() {
+    if (!menu) return;
+    menu = null; mouse1Until = Date.now() + 500;
+    try { Web.focusView(view, false); } catch { /* ไม่เป็นไร */ }
+    frame();
+  }
+  function onRight(state) {
+    if (menu) return;
+    if (state === "down") {
+      if (!paused() && target && held.mouse2) { hold = true; upSince = 0; }
+      else gameAim = true;
+      return frame();
+    }
+    gameAim = false;
+    const was = hold; hold = false;
+    if (was && target && !paused() && viewReady) openMenu(target);
+    frame();
+  }
+  // ทุกเฟรม: ตำแหน่งเพชรบนจอ + จุดที่เลือก + ปุ่มที่ต้องกันจากเกม
+  function frame() {
+    const now = Date.now();
+    if (menu && (sit || otherUi || hudHid || !near.some((s) => s.id === menu))) return closeMenu();
+    if (!menu && held.mouse1 && now > mouse1Until && !isDown("mouse1")) swallow("mouse1", false);
+    // ปล่อยปุ่มตอนเกมไม่ส่งสัญญาณมา (เปิดแชท / สลับจอ) = ยกเลิก
+    if ((hold || gameAim) && !isDown("mouse2")) {
+      if (!upSince) upSince = now;
+      else if (now - upSince > 200) { hold = false; gameAim = false; upSince = 0; }
+    } else upSince = 0;
+    const pts = [];
+    target = null;
+    if (!paused() && near.length) {
+      let best = PICK_R;
+      for (const s of near) {
+        let p = null; try { p = Camera.worldToScreen({ x: s.x, y: s.y, z: s.z + MARK_UP }); } catch { p = null; }
+        if (!p) continue;
+        pts.push({ id: s.id, x: Math.round(p.x * 1e4) / 1e4, y: Math.round(p.y * 1e4) / 1e4 });
+        const d = Math.hypot((p.x - 0.5) * aspect, p.y - 0.5);
+        if (d < best) { best = d; target = s.id; }
+      }
+    }
+    // เริ่ม / เลิกกันคลิกขวาเฉพาะตอนไม่ได้กดอยู่ ไม่งั้นเกมไม่รู้ว่าปล่อยแล้ว (ค้างท่าเล็ง)
+    if (!hold && !gameAim && !isDown("mouse2")) swallow("mouse2", !!target || !!menu);
+    if (!viewReady) return;
+    const d = { pts, on: menu || target, mode: menu ? "menu" : hold ? "hold" : "idle" };
+    const j = JSON.stringify(d);
+    if (j !== lastPts) { lastPts = j; shown = pts.length > 0; Web.emit(view, "seat:pts", d); }
+  }
+  const fight = () => { fightUntil = Date.now() + FIGHT_MS; hold = false; };
   const every = (fn, ms, label) => { try { setInterval(safe(label, fn), ms); } catch { /* ไม่เป็นไร */ } };
 
   // ---------------- นั่ง / ลุก ----------------
@@ -96,13 +175,15 @@
   }
   function onE() {
     if (Date.now() < waitUntil) return;
-    if (sit) { if (sit.lock) return; return stand(true); }
-    if (!near) return;
-    if (busy.has(near.id)) return notify("มีคนนั่งแล้ว");
+    if (sit && !sit.lock) stand(true);
+  }
+  function askSit(id) {
+    if (Date.now() < waitUntil || sit) return;
+    if (busy.has(id)) return notify("มีคนนั่งแล้ว");
     waitUntil = Date.now() + 800;
     // v1.6.9 ให้ Portkey_Emote เก็บของในมือก่อนเซิร์ฟให้ถือมีดของท่านั่ง (ไม่ให้เก็บผิดชิ้น)
     try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่มีใครฟังก็ได้ */ }
-    Events.emitServer("pkprops:sit", { id: near.id });
+    Events.emitServer("pkprops:sit", { id });
   }
   function switchPose(dir) {
     if (!sit || sit.lock) return;
@@ -131,6 +212,21 @@
   function start() {
   every(scan, 250, "scan");
   every(watch, 120, "watch");
+  every(() => { if (near.length || hold || gameAim || held.mouse1 || held.mouse2 || shown) frame(); }, 16, "frame");
+  try { Key.bind("mouse2", "down", safe("mouse2 down", () => onRight("down"))); Key.bind("mouse2", "up", safe("mouse2 up", () => onRight("up"))); }
+  catch (e) { console.warn(`[${RES}] seats: bind mouse2 failed`, e); }
+  // Lumos / Revelio ไม่ใช่การต่อสู้
+  on("localSpellCast", (spell) => { if (!/lumos|revelio/i.test(String(spell || ""))) fight(); });
+  on("spellHit", (type, spell, cls, npc, me) => { if (me === true) fight(); });
+  on("damageReceived", (dmg, cls, npc, me) => { if (me === true) fight(); });
+  try { CombatEvents.arm(); } catch { /* เกมเก่าไม่มี */ }
+  on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; });
+  // /seatcheck: สถานะระบบนั่งของเครื่องนี้
+  on("pkprops:seatcheck", () => {
+    const left = Math.ceil((fightUntil - Date.now()) / 1000);
+    const why = sit ? "กำลังนั่งอยู่" : otherUi ? "มีหน้าต่างอื่นเปิดอยู่" : hudHid ? "ซ่อนหน้าจออยู่" : left > 0 ? `พักหลังร่ายคาถา / โดนโจมตี อีก ${left} วินาที` : !near.length ? "ไม่มีที่นั่งว่างใกล้ตัว" : target ? "พร้อม กดคลิกขวาค้างได้" : "หันมุมมองไปทางที่นั่ง";
+    Events.emitServer("pkprops:seatcheck", { all: seats.length, near: near.length, rangeCm: range, swallow: !!held.mouse2, view: viewReady, why });
+  });
   if (!bind("e", onE)) console.warn(`[${RES}] seats: bind E failed`);
   if (!bind("left", () => switchPose(-1))) bind("arrowleft", () => switchPose(-1));
   if (!bind("right", () => switchPose(1))) bind("arrowright", () => switchPose(1));
@@ -159,7 +255,6 @@
   };
   on("pkprops:sitok", (raw) => sitOk(parse(raw) || {}, ++sitSeq, 7));
   // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
-  let hudHid = false;
   Events.on("portkey:hudHide", (raw) => {
     const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
     for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
@@ -169,6 +264,7 @@
   on("resourceStop", (name) => {
     if (name !== RES) return;
     stand(false);
+    swallow("mouse1", false); swallow("mouse2", false);
     if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
   });
   try { Events.emitServer("pkprops:hello", {}); } catch { /* ไม่เป็นไร */ }
