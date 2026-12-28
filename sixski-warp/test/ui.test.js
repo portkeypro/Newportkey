@@ -1,4 +1,4 @@
-// เทส v1.2.0 หน้าจอจริงในเบราว์เซอร์: หน้าต่างเตา ป้าย F หน้าแอดมิน และ client · node sixski-warp/test/ui.test.js [โฟลเดอร์ภาพ]
+// เทส v1.2.1 หน้าจอจริงในเบราว์เซอร์: หน้าต่างเตา ป้าย F หน้าแอดมิน และ client · node sixski-warp/test/ui.test.js [โฟลเดอร์ภาพ]
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const REPO = path.join(__dirname, "..", ".."), SHOT = process.argv[2];
@@ -25,6 +25,9 @@ function client() {
   // ---------------- client ----------------
   const t = client();
   ok("client: ใกล้เตา = ป้าย F และบอกระยะให้ระบบอื่น", t.label().near === true && t.bus.some((x) => x[0] === "portkey:fClaim" && x[1].d < 250));
+  const lk = (rangeM, x) => { const c = client(); c.fire("pkwarp:stations", JSON.stringify({ list: [{ id: "s1", name: "เตา", x: 0, y: 0, z: 0, lz: 130 }], range: 2.5, look: { rangeM, fade: 50 } })); c.pos = { x, y: 0, z: 95 }; c.timers[250](); return c.label(); };
+  ok("client: ตั้งระยะ 2 ม. ยืนหน้าเตา ป้ายไม่หายและชัดเต็มที่ (กล้องห่าง 4 ม.)", lk(2, 100) && lk(2, 100).a === 1 && lk(2, 240).a === 1);
+  ok("client: ตั้งระยะ 5 ม. วัดจากตัวละคร: 6 ม. ไม่เห็น 4 ม. จางครึ่งทาง", !lk(5, 600) && Math.abs(lk(5, 400).a - 0.4) < 0.01, JSON.stringify([lk(5, 600), lk(5, 400)]));
   t.fire("portkey:fClaim", JSON.stringify({ res: "Portkey_Farm", d: 10 })); t.keys.f();
   ok("client: มีป้าย F อื่นใกล้กว่า = ไม่ขึ้นปุ่มและกดไม่ติด", t.label().near === false && !t.srv.some((x) => x[0] === "pkwarp:open"));
   t.now += 1000; t.keys.f(); ok("client: ป้ายอื่นหายไป กด F ได้", t.srv.at(-1)[0] === "pkwarp:open");
@@ -83,7 +86,7 @@ function client() {
   await ev(q, "hud:labels", []); ok("ออกห่างแล้วป้ายหาย", (await q.$$(".lb")).length === 0);
 
   // ---------------- หน้าแอดมิน ----------------
-  const S = { version: "1.2.0", bag: true, dorm: true, houses: [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]], charApi: true, objApi: true, perms: { warpManage: true, warpPlayers: true, warpSettings: true }, stations: [], places: [{ id: "p1", name: "หอเรเวนคลอ", icon: "📍", cat: "ปราสาท", house: "Ravenclaw", found: 2, d: 5 }, { id: "p2", name: "ฮอกส์มี้ด", icon: "📍", cat: "ปราสาท", price: 50, found: 1, d: 9 }],
+  const S = { version: "1.2.1", bag: true, dorm: true, houses: [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]], charApi: true, objApi: true, perms: { warpManage: true, warpPlayers: true, warpSettings: true }, stations: [], places: [{ id: "p1", name: "หอเรเวนคลอ", icon: "📍", cat: "ปราสาท", house: "Ravenclaw", found: 2, d: 5 }, { id: "p2", name: "ฮอกส์มี้ด", icon: "📍", cat: "ปราสาท", price: 50, found: 1, d: 9 }],
     cats: ["ปราสาท"], looks: [], presets: [], settings: { discoverM: 5, testAll: false }, look: { rangeM: 30, fromProps: true }, players: [], total: 2, pdetail: null };
   const a = await open("/ui/index.html"), push = (s) => a.evaluate((s) => window.dispatchEvent(new CustomEvent("ui:data", { detail: { kind: "ext", data: { id: "warp", data: s } } })), s);
   await ev(a, "ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [{ id: "1", nickname: "Boss", lv: 0 }], exts: [{ id: "warp", name: "สถานีวาร์ป", script: "/sixski-warp/ui/admin-page.js", style: "/sixski-warp/ui/admin-page.css" }] });

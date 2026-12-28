@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งผู้เล่น)  v1.2.0 — เตาผงฟลู
+// sixski-warp (ฝั่งผู้เล่น)  v1.2.1 — เตาผงฟลู
 // - ป้ายกระดาษลอยเหนือเตา: ไกล = ชื่อ · ใกล้ = ปุ่ม F (ระยะมองเห็นตั้งที่ Portkey_Props)
 // - กด F ที่เตา = เปิดหน้าต่างเลือกสถานที่ (ลากย้ายได้ จำตำแหน่ง · โหมดมืดตาม /ondark)
 // - ปุ่ม F ใช้ร่วมกับ resource อื่น (portkey:fClaim): ทำงานเฉพาะป้ายที่ใกล้ที่สุด
@@ -42,6 +42,7 @@
     if (canF) { try { Events.emit("portkey:fClaim", { res: RES, d: nearD }); } catch { /* ไม่เป็นไร */ } }
     const showF = canF && iAmNearest(nearD);
     let cam = null; if (!uiBusy() && win === null) { try { cam = Camera.capture(); } catch { cam = null; } }
+    const me = cam ? myPos() : null;
     if (cam && cam.position && cam.rotation) {
       const c = cam.position, RAD = Math.PI / 180, fov = (cam.lens && cam.lens.fov) || 90;
       const yaw = cam.rotation.yaw * RAD, pitch = cam.rotation.pitch * RAD;
@@ -52,10 +53,13 @@
       for (const s of stations) {
         const d = { x: s.x - c.x, y: s.y - c.y, z: s.lz - c.z };
         const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z; if (depth < 30) continue;
-        const dist = Math.hypot(d.x, d.y, d.z); if (dist > max) continue;
+        const camD = Math.hypot(d.x, d.y, d.z);
+        // v1.2.1 ระยะมองเห็นวัดจากตัวละคร (กล้องอยู่หลังตัวหลายเมตร ตั้งระยะสั้นแล้วป้ายหาย) · ในระยะกด F เห็นชัดเต็มที่เสมอ
+        const dist = me ? Math.hypot(s.x - me.x, s.y - me.y, s.z + 95 - me.z) : camD, inF = !!near && near.id === s.id;
+        if (dist > max && !inF) continue;
         const sx = W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth, sy2 = H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth;
         if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) continue;
-        out.push({ id: s.id, name: s.name, x: sx / W, y: sy2 / H, s: Math.max(0.5, Math.min(1.15, 1.25 - dist / 2400)), a: dist > fade && max > fade ? Math.max(0, 1 - (dist - fade) / (max - fade)) : 1, near: showF && near.id === s.id });
+        out.push({ id: s.id, name: s.name, x: sx / W, y: sy2 / H, s: Math.max(0.5, Math.min(1.15, 1.25 - camD / 2400)), a: !inF && dist > fade && max > fade ? Math.max(0, 1 - (dist - fade) / (max - fade)) : 1, near: showF && near.id === s.id });
       }
     }
     try { Web.emit(hud, "hud:labels", out); } catch { /* ไม่เป็นไร */ }
