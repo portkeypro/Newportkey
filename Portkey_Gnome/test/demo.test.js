@@ -20,7 +20,7 @@ const T = [], test = (n, f) => T.push([n, f]);
 const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ""} ${a} vs ${b}`);
 const anim = (o) => o.animation.split(".").pop();
 
-test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 11); });
+test("ไม่มีสิทธิ์ใช้ไม่ได้ · พิมพ์เปล่าบอกวิธีใช้", () => { const w = world(); w.S.admin = false; w.cmd("gnome walk"); assert.strictEqual(w.made.length, 0); assert.match(w.last(), /Admins only/); w.S.admin = true; w.cmd("gnome"); assert.strictEqual(w.p.chat.filter((x) => /\/gnome/.test(x)).length, 10); });
 test("ยืน: เท้าติดพื้น หันหาเรา ท่ายืน", () => { const w = world(); w.cmd("gnome stand"); const [o] = w.live(); assert.strictEqual(anim(o), "A_Gnome_Idle"); near(o.x, 1200, 1); near(o.z, 60, 1); near(((o.yaw + 90) % 360 + 360) % 360, 180, 1); assert.deepStrictEqual(w.errors, []); });
 test("เดินแบบ A: วนสี่เหลี่ยม หัวหันตามทางเดิน ช่วงถัดไปต่อจากช่วงก่อน มีตัวเดียว", () => {
   const w = world(); w.cmd("gnome walk"); w.wait(60000);
@@ -85,10 +85,7 @@ test("ในมือ: ใช้ค่าที่ลากแกนบันท
   lib.props.push({ path: M }); for (const c of ["gnome hold", "gnome throw"]) { w.wig.length = 0; w.cmd(c); w.wait(100); assert.deepStrictEqual(JSON.parse(JSON.stringify(O().offset)), { x: 1, y: 2, z: 3, pitch: 40, yaw: 50, roll: 60, scale: 0.35 }); assert.match(O().socket, /Left/); assert.ok(Math.abs(Math.hypot(w.wig[0].x, w.wig[0].y, w.wig[0].z) - Math.hypot(1, 2, 3)) < 1e-6); }
   w.cmd("gnome hold 9"); assert.strictEqual(O().offset.x, 9); assert.strictEqual(O().offset.y, 2); assert.match(w.p.chat.at(-2), /saved in the bag/); w.cmd("gnome size hand 0.2"); assert.strictEqual(O().offset.scale, 0.2); assert.deepStrictEqual(w.errors, []);
 });
-test("สีในมือ: ใส่วัสดุของโนมตอนถือและตอนเหวี่ยง · ปิดเปิดได้", () => {
-  const w = world(), m = () => w.p.props.pkgn_hold.materials; for (const c of ["hold", "throw"]) { w.cmd(`gnome ${c}`); assert.strictEqual(m()[0], "/Game/Portkey/Gnome/MI_Gnome.MI_Gnome"); }
-  w.cmd("gnome colour off"); assert.strictEqual(m(), undefined); w.cmd("gnome throw"); assert.strictEqual(m(), undefined); w.cmd("gnome colour on"); assert.ok(m()[0]); w.cmd("gnome colour"); assert.match(w.last(), /on$/);
-});
+test("สีในมือ: ใช้สีที่มากับโมเดล ไม่สั่งใส่ทีหลัง (คนอื่นเห็นเป็นสีเทา)", () => { const w = world(); for (const c of ["hold", "throw"]) { w.cmd(`gnome ${c}`); assert.ok(!("materials" in w.p.props.pkgn_hold)); } });
 test("ถือตามท่าที่บันทึก: แขนเล่นท่า เดินได้ เลิกแล้วท่าหาย · บันทึกขนาดใหม่ชนะเลขที่เคยพิมพ์ · เหวี่ยงไม่โดนท่าถือกวน", () => {
   const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", e = { path: M }, h = { hand: "r", scale: 0.5, rp: 10 }; let pose = "/Game/A/Arm.Arm";
   w.S.bag = { library: () => ({ props: [e] }), holdOf: () => ({ ...h }), poseOf: () => pose };
