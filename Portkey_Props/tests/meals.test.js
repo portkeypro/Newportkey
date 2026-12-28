@@ -86,13 +86,34 @@ test("ของที่ถูกลบจากกระเป๋าไม่�
 test("เมนูแอดมิน: ตั้งค่า บันทึก ตรวจค่า · ไม่มีสิทธิ์แก้ไม่ได้", () => {
   const w = world(), A = w.admin, u = w.join(5, "u"), M = () => w.page.state(A, {}).meal;
   assert.match(w.act(u, "mealSet", { max: 9 }).error, /ไม่มีสิทธิ์/); assert.ok(w.act(u, "mealItem", { id: "pie", on: true }).error);
-  assert.deepEqual([M().first, M().every, M().max, M().seats, M().now, M().open, M().long], [2, 3, 3, 3, "08:00", "มื้อเช้า", 10]);
+  assert.deepEqual([M().first, M().every, M().max, M().seats, M().now, M().open, M().times[0].long], [2, 3, 3, 3, "08:00", "มื้อเช้า", 10]);
   w.act(A, "mealSet", { max: 999 }); assert.equal(M().max, 20);
   assert.ok(w.act(A, "mealItem", { id: "nope", on: true }).error);
   assert.equal(M().all, null); const all = w.page.state(A, { mealAll: true }).meal; assert.deepEqual([all.all.length, all.cats.length], [4, 2]);
   w.act(A, "mealItem", { id: "pie", on: true }); w.act(A, "mealItem", { id: "pie", on: true }); w.act(A, "mealItem", { id: "rice", on: false });
   assert.deepEqual([...M().items.map((x) => x.id)], ["water", "pie"]);
   w.stop(); assert.equal(JSON.parse(fs.readFileSync(path.join(w.root, "data", "Portkey_Props", "settings.json"))).meal.max, 20);
+});
+test("v1.13.0 ตั้งเวลามื้อ: เริ่ม = เลื่อนทั้งมื้อ · จบ = เปลี่ยนความยาว · ค่าผิด / ทับกัน / ไม่มีสิทธิ์ ไม่เปลี่ยน", () => {
+  const w = world(), A = w.admin, u = w.join(5, "u"), T = () => [...w.page.state(A, {}).meal.times.map((t) => `${t.from}-${t.to}/${t.long}`)].join(" "), set = (time, p = A) => w.act(p, "mealSet", { time });
+  assert.equal(T(), "07:00-09:00/10 18:00-20:00/10");
+  assert.equal(set({ id: "breakfast", from: "10:00" }), null); assert.equal(T(), "10:00-12:00/10 18:00-20:00/10");
+  set({ id: "breakfast", to: "13:00" }); assert.equal(T(), "10:00-13:00/15 18:00-20:00/10");
+  const keep = T();
+  for (const [t, re] of [[{ id: "breakfast", from: "17:00" }, /ทับกัน/], [{ id: "dinner", from: "12:00" }, /ทับกัน/], [{ id: "breakfast", to: "10:00" }, /ต้องยาว/], [{ id: "breakfast", to: "09:00" }, /ต้องยาว/], [{ id: "dinner", to: "25:00" }, /07:00/], [{ id: "dinner", from: "x" }, /07:00/], [{ id: "__proto__", from: "01:00" }, /ไม่พบ/], [null, /ไม่พบ/]]) assert.match(set(t).error, re);
+  assert.match(set({ id: "dinner", from: "19:00" }, u).error, /ไม่มีสิทธิ์/); assert.equal(T(), keep);
+  set({ id: "breakfast", to: "12:00" }); set({ id: "dinner", from: "12:00" }); assert.equal(T(), "10:00-12:00/10 12:00-14:00/10", "ต่อกันพอดีได้");
+  w.stop(); assert.equal([...world({ root: w.root }).page.state({ admin: true, id: 1, location: () => null }, {}).meal.times.map((t) => t.from)].join(), "10:00,12:00");
+});
+test("v1.13.0 ได้อาหารและภารกิจตามเวลาใหม่ · ข้ามเที่ยงคืนนับเป็นมื้อเดียว · ไฟล์เวลาเสียกลับค่าเริ่ม", () => {
+  const w = world(), p = w.join(1, "h"); w.act(w.admin, "mealSet", { time: { id: "dinner", from: "23:00" } }); w.act(w.admin, "mealSet", { time: { id: "breakfast", from: "05:00" } }); w.sit(p, "t1");
+  w.min = 480; w.run(300); assert.equal(p.bag.length, 0, "08:00 ไม่ใช่มื้อเช้าแล้ว");
+  w.min = 1079 + 60; w.run(300); assert.equal(p.bag.length, 0);
+  w.min = 1390; w.run(130); assert.equal(p.bag.length, 1); w.min = 30; w.run(180); assert.equal(p.bag.length, 2, "นับต่อหลังเที่ยงคืน"); assert.equal(w.quests.at(-1)[2], "dinner");
+  w.min = 60; w.run(300); assert.equal(p.bag.length, 2, "01:00 จบมื้อ"); w.min = 300; w.run(130); assert.equal(p.bag.length, 3); assert.equal(w.quests.at(-1)[2], "breakfast");
+  w.ev.chatCommand.forEach((f) => f(p, "/mealcheck", "mealcheck")); assert.match(p.chat.join(), /มื้อเช้า 05:00-07:00 · มื้อเย็น 23:00-01:00/);
+  w.stop(); const f = path.join(w.root, "data", "Portkey_Props", "settings.json"), d = JSON.parse(fs.readFileSync(f)); d.meal.times = { breakfast: [1, "x"] }; fs.writeFileSync(f, JSON.stringify(d));
+  const v = world({ root: w.root }); assert.equal(v.page.state(v.admin, {}).meal.times[0].from, "07:00");
 });
 test("/mealcheck บอกเวลา ที่นั่ง และจำนวนที่ได้", () => {
   const w = world(), p = w.join(1, "h"); w.sit(p, "t1"); w.run(130); w.ev.chatCommand.forEach((f) => f(p, "/mealcheck", "mealcheck"));

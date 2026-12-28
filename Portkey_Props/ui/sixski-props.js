@@ -331,14 +331,17 @@
     const M = X.meal;
     if (!M) return `<div class="empty">ต้องมีสิทธิ์ ตั้งค่าอาหารในห้องโถง</div>`;
     const last = Math.round((M.first + (M.max - 1) * M.every) * 10) / 10;
+    const short = Math.min(...M.times.map((t) => t.long));      // มื้อที่สั้นกว่า (นาทีจริง)
     const why = !M.bag ? "ไม่พบ Portkey_Bag" : !M.seats ? "ยังไม่มีที่นั่งแบบโต๊ะอาหาร · เพิ่มในแท็บที่นั่ง" : !M.items.length ? "ยังไม่ได้เลือกของที่สุ่ม" : "";
     const num = ([k, [ic, name, unit]]) => `<div class="rw pp-row"><span class="ic">${ic}</span><div class="t"><div class="a">${name}</div></div><span class="pp-num"><button class="btn sm" data-pp="mlstep" data-k="${k}" data-v="-1">−</button><input id="ml-${k}" class="in" data-keep="no" inputmode="decimal" value="${M[k]}"><button class="btn sm" data-pp="mlstep" data-k="${k}" data-v="1">＋</button><i>${unit}</i></span></div>`;
+    const box = (t, k) => `<input id="ml-${k}-${t.id}" class="in pp-evt" data-keep="no" value="${t[k]}" maxlength="5">`;
+    const time = (t) => `<div class="rw pp-row"><span class="ic">${t.id === "breakfast" ? "🌅" : "🌙"}</span><div class="t"><div class="a">${esc(t.name)}</div><div class="b">เวลาในเกม · ยาว ${t.long} นาทีจริง</div></div><span class="pp-num">${box(t, "from")}<b>–</b>${box(t, "to")}</span></div>`;
     return `${SX.row("", `<span class="ic">🍽</span>`, "แจกอาหารในห้องโถง", `${M.open ? `ตอนนี้${esc(M.open)}` : "ไม่ใช่เวลาอาหาร"} · ${esc(M.now || "?")}`, SX.sw(M.on, 'data-pp="mlon"'), false)}
       ${why ? `<div class="pp-warn">⚠️ ${esc(why)}</div>` : ""}
       <div class="sec h">ของที่สุ่ม</div>
       <div class="pp-mg">${M.items.map((x) => `<button class="gi on" data-pp="mladd" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="mladd"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
-      ${SX.row('data-pp="mlmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `นั่งครบ ${last} นาที ได้ครบ ${M.max} ชิ้น · มื้อหนึ่งยาว ${M.long} นาทีจริง${last > M.long ? " · ⚠️ เกินเวลามื้อ" : ""}`, mealMore ? "▴" : "▾")}
-      ${mealMore ? Object.entries(MEAL_NUM).map(num).join("") : ""}`;
+      ${SX.row('data-pp="mlmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `นั่งครบ ${last} นาที ได้ครบ ${M.max} ชิ้น · ${M.times.map((t) => `${esc(t.name)} ${t.from}–${t.to}`).join(" · ")}${last > short ? " · ⚠️ เกินเวลามื้อ" : ""}`, mealMore ? "▴" : "▾")}
+      ${mealMore ? M.times.map(time).join("") + Object.entries(MEAL_NUM).map(num).join("") : ""}`;
   }
   // หน้าต่างจิ้มรูปเลือกของ (หมวดเดียวกับในกระเป๋า · จิ้มแล้วบันทึกเลย) · ใช้ทั้งของที่สุ่มและรางวัลอีเวนต์
   const PICK = {
@@ -734,13 +737,24 @@
     if (el.id === "pp-lq") { listQ = el.value; clearTimeout(lqTimer); lqTimer = setTimeout(() => SX.get(pageId()), 300); return true; }
     return false;
   }
+  /** "7:00" / "0700" / "07.00" → "07:00" · ผิด = เตือน คืนช่องเดิม แล้วส่ง "" */
+  function clockOf(v) {
+    const t = /^(\d{1,2})[:.]?(\d{2})$/.exec(String(v).trim());
+    if (!t || Number(t[1]) > 23 || Number(t[2]) > 59) { SX.toast("ใส่เวลาแบบ 20:00", false); SX.renderAll(); return ""; }
+    return `${t[1].padStart(2, "0")}:${t[2]}`;
+  }
   function change(e) {
     const ev = /^ev-(min|long|time)$/.exec(e.target.id || "");
     if (ev && ev[1] !== "time") { evNum(ev[1], e.target.value); return true; }
     if (ev) {
-      const t = /^(\d{1,2})[:.]?(\d{2})$/.exec(e.target.value.trim()), hh = t && t[1].padStart(2, "0");
-      if (!t || Number(hh) > 23 || Number(t[2]) > 59) { SX.toast("ใส่เวลาแบบ 20:00", false); SX.renderAll(); } else evSet({ when: { time: `${hh}:${t[2]}` } });
+      const t = clockOf(e.target.value); if (t) evSet({ when: { time: t } });
       return true;
+    }
+    const mt = /^ml-(from|to)-(\w+)$/.exec(e.target.id || "");
+    if (mt) {
+      const t = clockOf(e.target.value); if (!t) return true;
+      SX.renderAll();             // เซิร์ฟไม่รับ (เช่นเวลาทับกัน) = ช่องกลับเป็นค่าเดิม
+      act("mealSet", { time: { id: mt[2], [mt[1]]: t } }); return true;
     }
     const m = /^ml-(first|every|max)$/.exec(e.target.id || ""); if (!m) return false;
     mealNum(m[1], e.target.value.replace(",", ".")); return true;
