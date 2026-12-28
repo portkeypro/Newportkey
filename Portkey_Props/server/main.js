@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.9.2";
+const VERSION = "1.10.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -542,6 +542,7 @@ const PERMS = [
   ["propsSettings", "ตั้งค่าพร็อพ"],
   ["propsSeats", "จัดการจุดนั่ง (เพิ่ม / ปรับ / เลือกท่า)"],
   ["propsRites", "จัดการจุดพิธี 🎩 (กด F เดินไปนั่ง + หมวก)"],
+  ["propsMeals", "ตั้งค่าอาหารในห้องโถง"],
 ];
 const anyPerm = (player) => PERMS.some(([k]) => can(player, k));
 // opts จากหน้าเมนู: { q: ค้นหาในรายการวางแล้ว, limit }
@@ -572,6 +573,7 @@ function pageState(player, opts) {
     rangeM: num(settings.maxEditRangeM, 5, 5000, 100),
     seats: can(player, "propsSeats") ? seatsState(player, opts || {}) : null,
     rites: can(player, "propsRites") ? ritesState(player) : null,
+    meal: can(player, "propsMeals") ? mealState(player) : null,
     level: can(player, "propsLevel") ? {
       api: hasLevelApi(),
       hidden: Object.entries(levelData.hidden).map(([key, v]) => ({ key, ...v })),
@@ -1437,6 +1439,164 @@ const riteActions = {
   },
 };
 Object.assign(extActions, riteActions);
+
+// ---------------------------------------------------------------------
+// 🍽 อาหารในห้องโถง (v1.10.0)
+// - นั่งที่นั่งกลุ่ม "โต๊ะอาหาร" ในรัศมีจุดห้องโถง ช่วงมื้ออาหาร (นาฬิกาในเกม) → สะสมเวลา → สุ่มของเข้ากระเป๋า
+// - เวลาสะสมของแต่ละมื้อผูกกับตัวละคร (accountKey) ลุกแล้วกลับมานั่งนับต่อ · ไฟล์ data\Portkey_Props\meals.json
+// - นั่งครบทุก 1 นาที ส่งสัญญาณภารกิจ "dine" ให้ Portkey_Book (id = breakfast / dinner)
+// ---------------------------------------------------------------------
+const MEAL_IDS = { breakfast: ["มื้อเช้า", 420, 540], dinner: ["มื้อเย็น", 1080, 1200] };
+const MEAL_DEFAULT = {
+  on: true, spot: null, r: 30,         // จุดห้องโถง + รัศมี (ม.)
+  first: 2, every: 3, max: 3,          // ชิ้นแรกครบกี่นาที · ชิ้นต่อไปทุกกี่นาที · มื้อละไม่เกินกี่ชิ้น
+  times: Object.fromEntries(Object.entries(MEAL_IDS).map(([k, [, a, b]]) => [k, [a, b]])),
+  items: [{ id: "rice", w: 50 }, { id: "water", w: 50 }],   // w = น้ำหนักการสุ่ม
+};
+if (!settings.meal || typeof settings.meal !== "object") settings.meal = {};
+const mealCfg = settings.meal;
+for (const [k, v] of Object.entries(MEAL_DEFAULT)) if (mealCfg[k] === undefined) mealCfg[k] = JSON.parse(JSON.stringify(v));
+for (const k of Object.keys(MEAL_IDS)) if (!Array.isArray(mealCfg.times[k])) mealCfg.times[k] = [...MEAL_DEFAULT.times[k]];
+if (!Array.isArray(mealCfg.items)) mealCfg.items = [];
+const mealData = store("meals", { cur: null, byAcc: {} });
+if (!mealData.byAcc || typeof mealData.byAcc !== "object") mealData.byAcc = {};
+const apiOf = (res) => { try { return Exports.get(res, "api") || null; } catch { return null; } };
+const mealKey = (player) => { const b = apiOf("Portkey_Bag"); try { if (b && typeof b.accountKey === "function") return String(b.accountKey(player)); } catch { /* ใช้แบบล่าง */ } return String(player.accountId || "") || "nick:" + String(player.nickname || "?"); };
+/** นาทีของวันในเกม (0-1439) · อ่านไม่ได้ = null */
+function gameMin() {
+  try { const h = host(), m = h && typeof h.gameMinutes === "function" ? h.gameMinutes() : null; if (m !== null && Number.isFinite(Number(m))) return Math.floor(Number(m)) % 1440; } catch { /* ใช้นาฬิกาเกม */ }
+  try { const h = Number(World.hour), m = Number(World.minute) || 0; return Number.isFinite(h) ? h * 60 + m : null; } catch { return null; }
+}
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** มื้อที่เปิดอยู่ตอนนี้ ("" = ไม่ใช่เวลาอาหาร) */
+function mealNow(m = gameMin()) {
+  if (m === null || mealCfg.on === false) return "";
+  return Object.keys(MEAL_IDS).find((k) => { const [a, b] = mealCfg.times[k]; return a <= b ? m >= a && m < b : m >= a || m < b; }) || "";
+}
+function inHall(w) {
+  const c = mealCfg.spot;
+  return !!(c && w && (c.areaId || "Overland") === (w.areaId || "Overland") && Math.hypot(w.x - c.x, w.y - c.y) <= mealCfg.r * 100 && Math.abs(w.z - c.z) <= 600);
+}
+const isHallSeat = (s) => !!s && s.group === "table" && !riteSeatOf(s.id) && inHall(seatWorld(s));
+// ของที่ยังมีในกระเป๋าจริง (แอดมินลบไอเทมไปแล้ว = ข้าม)
+function mealItems() { const b = apiOf("Portkey_Bag"); return b && typeof b.item === "function" ? mealCfg.items.filter((x) => x.w > 0 && b.item(x.id)) : []; }
+function mealRoll(list) {
+  let r = Math.random() * list.reduce((a, x) => a + x.w, 0);
+  for (const x of list) { r -= x.w; if (r < 0) return x; }
+  return list[list.length - 1] || null;
+}
+const mealNeedSec = (given) => (mealCfg.first + given * mealCfg.every) * 60;
+const MEAL_GAP = 60 * 60 * 1000;       // เซิร์ฟหยุดนานเกินนี้ = เป็นมื้อใหม่แน่นอน (มื้อเดิมกลับมาห่างกันเกือบ 2 ชั่วโมงจริง)
+const mealSaid = new Map();            // player.id -> เตือนไปแล้วในมื้อนี้ { round, full (เวลาที่เตือนกระเป๋าเต็มล่าสุด) }
+let mealLast = 0;
+/** ระเบียนของตัวละครในมื้อนี้ · make = สร้างถ้ายังไม่มี */
+function mealRec(key, make) {
+  if (!mealData.cur) return null;
+  const r = mealData.byAcc[key];
+  if (r) return r;
+  return make ? (mealData.byAcc[key] = { sec: 0, given: 0, min: 0 }) : null;
+}
+function mealTick(now = Date.now()) {
+  const dt = mealLast ? Math.min(15, Math.max(0, (now - mealLast) / 1000)) : 0;
+  mealLast = now;
+  const id = mealNow(), cur = mealData.cur;
+  if (!id) { if (cur) { mealData.cur = null; mealData.byAcc = {}; mealSaid.clear(); save("meals"); } return; }
+  if (!cur || cur.id !== id || now - cur.seen > MEAL_GAP) { mealData.cur = { id, round: now, seen: now }; mealData.byAcc = {}; mealSaid.clear(); save("meals"); }
+  else if (now - cur.seen > 30000) { cur.seen = now; save("meals"); }
+  const name = MEAL_IDS[id][0];
+  for (const [pid, v] of sitting) {
+    if (v.lock || !isHallSeat(seatById(v.seatId))) continue;
+    const player = onlineById(pid); if (!player) continue;
+    const rec = mealRec(mealKey(player), true);
+    const said = mealSaid.get(pid) || {}; mealSaid.set(pid, said);
+    const items = mealItems();
+    if (!said.hi) {
+      said.hi = true;
+      if (items.length && rec.given < mealCfg.max) toast(player, `${name} · นั่งครบ ${mealCfg.first} นาทีได้รับอาหาร`);
+    }
+    rec.sec += Math.min(dt, Math.max(0, (now - v.at) / 1000));
+    save("meals");
+    const min = Math.floor(rec.sec / 60);
+    if (min > rec.min) {
+      const b = apiOf("Portkey_Book");
+      try { if (b && typeof b.event === "function") b.event(player, "dine", { id, name, n: min - rec.min }); } catch (e) { console.warn(`[${RES}] dine quest: ${e.message}`); }
+      rec.min = min;
+    }
+    if (!items.length || rec.given >= mealCfg.max || rec.sec < mealNeedSec(rec.given)) continue;
+    const x = mealRoll(items), b = apiOf("Portkey_Bag");
+    let r = null; try { r = b.give(player, x.id, 1); } catch (e) { console.warn(`[${RES}] meal give ${x.id}: ${e.message}`); }
+    if (r && r.ok) {
+      rec.given++; said.full = 0;
+      toast(player, `ได้รับ ${b.itemLabel(x.id)} · ${name} ชิ้นที่ ${rec.given}/${mealCfg.max}`);
+    } else if (now - (said.full || 0) > 60000) { said.full = now; toast(player, "กระเป๋าใส่ไม่ได้ ทำที่ว่างแล้วนั่งต่อเพื่อรับอาหาร", false); }
+  }
+}
+setInterval(() => { try { mealTick(); } catch (e) { console.warn(`[${RES}] meal: ${e.message}`); } }, 5000);
+function mealState(player) {
+  const b = apiOf("Portkey_Bag"), m = gameMin(), c = mealCfg.spot, at = posOf(player);
+  const all = b && typeof b.items === "function" ? b.items() : [];
+  const sum = mealItems().reduce((a, x) => a + x.w, 0);
+  return {
+    on: mealCfg.on !== false, r: mealCfg.r, first: mealCfg.first, every: mealCfg.every, max: mealCfg.max,
+    spot: c ? { d: at && at.areaId === (c.areaId || "Overland") ? Math.round(Math.hypot(at.x - c.x, at.y - c.y) / 100) : null } : null,
+    seats: c ? seatsData.list.filter(isHallSeat).length : 0,
+    now: m === null ? "" : hhmm(m), open: mealNow(m), bag: !!b, book: !!apiOf("Portkey_Book"),
+    meals: Object.entries(MEAL_IDS).map(([id, [name]]) => ({ id, name, from: hhmm(mealCfg.times[id][0]), to: hhmm(mealCfg.times[id][1]) })),
+    items: mealCfg.items.map((x) => { const it = all.find((y) => y.id === x.id); return { id: x.id, w: x.w, label: it ? it.label : x.id, icon: it ? it.icon : "❔", gone: !it, pct: it && sum > 0 ? Math.round((x.w / sum) * 100) : 0 }; }),
+    pick: all.filter((x) => ["food", "drink"].includes(x.category) && !mealCfg.items.some((y) => y.id === x.id)).map((x) => ({ id: x.id, label: x.label, icon: x.icon })),
+  };
+}
+const mealTime = (v) => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(v || "").trim()); if (!m) return null; const n = Number(m[1]) * 60 + Number(m[2]); return Number(m[1]) < 24 && Number(m[2]) < 60 ? n : null; };
+const mealActions = {
+  mealSet(actor, p) {
+    const e = need(actor, "propsMeals"); if (e) return e;
+    if (p.on !== undefined) mealCfg.on = !!p.on;
+    if (p.r !== undefined) mealCfg.r = Math.round(num(p.r, 3, 200, 30));
+    if (p.first !== undefined) mealCfg.first = num(p.first, 0.5, 60, 2);
+    if (p.every !== undefined) mealCfg.every = num(p.every, 0.5, 60, 3);
+    if (p.max !== undefined) mealCfg.max = Math.round(num(p.max, 1, 20, 3));
+    if (p.time) {
+      if (!Object.hasOwn(MEAL_IDS, p.time)) return err("ไม่พบมื้อนี้");
+      const a = mealTime(p.from), b = mealTime(p.to);
+      if (a === null || b === null || a === b) return err("เวลาไม่ถูกต้อง เช่น 07:00-09:00");
+      mealCfg.times[p.time] = [a, b];
+    }
+    save("settings"); log("props", actor, null, { meal: { ...p } });
+    return "บันทึกแล้ว";
+  },
+  mealSpot(actor, p) {
+    const e = need(actor, "propsMeals"); if (e) return e;
+    if (p.clear) { mealCfg.spot = null; save("settings"); log("props", actor, null, { meal: "clear spot" }); return "ล้างจุดห้องโถงแล้ว"; }
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    mealCfg.spot = { x: round(at.x, 1), y: round(at.y, 1), z: round(at.z - num(settings.groundOffsetCm, 0, 300, 95), 1), areaId: at.areaId };
+    save("settings"); log("props", actor, null, { meal: { spot: mealCfg.spot } });
+    const n = seatsData.list.filter(isHallSeat).length;
+    return n ? `ตั้งจุดห้องโถงแล้ว · มีที่นั่งโต๊ะอาหารในรัศมี ${n} ที่` : "ตั้งจุดแล้ว แต่ยังไม่มีที่นั่งโต๊ะอาหารในรัศมี";
+  },
+  mealItem(actor, p) {
+    const e = need(actor, "propsMeals"); if (e) return e;
+    const id = String(p.id || ""), old = mealCfg.items.find((x) => x.id === id);
+    if (p.del) mealCfg.items = mealCfg.items.filter((x) => x.id !== id);
+    else {
+      const b = apiOf("Portkey_Bag"); if (!b || !b.item(id)) return err("ไม่พบไอเทมนี้ในกระเป๋า");
+      const w = Math.round(num(p.w, 1, 1000, old ? old.w : 50));
+      if (old) old.w = w; else if (mealCfg.items.length >= 50) return err("ใส่ได้ไม่เกิน 50 อย่าง"); else mealCfg.items.push({ id, w });
+    }
+    save("settings"); log("props", actor, null, { mealItem: { ...p } });
+    return "บันทึกแล้ว";
+  },
+};
+Object.assign(extActions, mealActions);
+// /mealcheck ในแชท: บอกว่าทำไมได้ / ไม่ได้อาหาร
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() !== "mealcheck") return;
+  const m = gameMin(), id = mealNow(m), v = sitting.get(player.id), rec = id ? mealRec(mealKey(player), false) : null;
+  const seat = v ? (isHallSeat(seatById(v.seatId)) ? "นั่งโต๊ะอาหารในห้องโถงอยู่" : "นั่งอยู่ แต่ไม่ใช่โต๊ะอาหารในห้องโถง") : "ยังไม่ได้นั่ง";
+  const say = (t) => { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } };
+  say(`อาหารห้องโถง v${VERSION} · ${mealCfg.on === false ? "ปิดอยู่" : "เปิดอยู่"} · เวลาในเกม ${m === null ? "อ่านไม่ได้" : hhmm(m)} · ${id ? `ตอนนี้${MEAL_IDS[id][0]}` : "ไม่ใช่เวลาอาหาร"} (${Object.entries(MEAL_IDS).map(([k, [n]]) => `${n} ${mealCfg.times[k].map(hhmm).join("-")}`).join(" · ")})`);
+  say(`${seat} · จุดห้องโถง ${mealCfg.spot ? `ตั้งแล้ว ที่นั่ง ${seatsData.list.filter(isHallSeat).length} ที่` : "ยังไม่ได้ตั้ง"} · ของที่สุ่มได้ ${mealItems().length} อย่าง · สมุดภารกิจ ${apiOf("Portkey_Book") ? "พร้อม" : "ไม่พบ"}`);
+  if (id) say(`มื้อนี้นั่งแล้ว ${rec ? `${Math.floor(rec.sec / 60)} นาที ${Math.floor(rec.sec % 60)} วินาที · ได้ ${rec.given}/${mealCfg.max} ชิ้น` : "0 นาที"}`);
+});
 
 // ---------------------------------------------------------------------
 // API ให้ resource อื่นใช้ (เช่น ระบบฟาร์มในอนาคต): Exports.get("Portkey_Props", "api")

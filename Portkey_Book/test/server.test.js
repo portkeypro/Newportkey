@@ -439,6 +439,17 @@ test("โน้ตส่วนตัวบันทึกได้", () => {
   assert.strictEqual(S.PL.c101.notes, "จำ: ต้องไปห้องปรุงยา");
   assert.strictEqual(S.bookView(harry).notes, "จำ: ต้องไปห้องปรุงยา");
 });
+test("v1.6.0 ภารกิจนั่งโต๊ะอาหาร: เลือกมื้อเช้านับเฉพาะมื้อเช้า · เว้นว่างนับทุกมื้อ", () => {
+  const c = state("bookQuest", admin).conds.find((x) => x.k === "dine");
+  assert.deepStrictEqual(c.opts.map((o) => o.label), ["มื้อเช้า", "มื้อเย็น"]);
+  act("bookQuest", admin, "save", { kind: "solo", name: "กินเช้า", cond: { type: "dine", v: "มื้อเช้า", n: 3 }, rw: [] });
+  act("bookQuest", admin, "save", { kind: "solo", name: "กินอะไรก็ได้", cond: { type: "dine", n: 3 }, rw: [] });
+  const id = (n) => Object.values(S.QDB.list).find((q) => q.name === n).id, ev = (k, name) => exported.event(harry, "dine", { id: k, name, n: 1 });
+  ev("dinner", "มื้อเย็น"); ev("breakfast", "มื้อเช้า"); ev("breakfast", "มื้อเช้า");
+  assert.strictEqual(S.PL.c101.sq[id("กินเช้า")].c, 2); assert.ok(!S.PL.c101.sq[id("กินเช้า")].done);
+  assert.ok(S.PL.c101.sq[id("กินอะไรก็ได้")].done);
+  ev("breakfast", "มื้อเช้า"); assert.ok(S.PL.c101.sq[id("กินเช้า")].done);
+});
 test("ระบบอื่นเพิ่มเงื่อนไขเองได้", () => {
   assert.ok(exported.registerCondition("quidditch", { n: "ชนะควิดดิช", tgt: "none", unit: "นัด" }));
   assert.ok(state("bookQuest", admin).conds.some((c) => c.k === "quidditch"));

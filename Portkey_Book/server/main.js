@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", sec: 4 };   // v1.5.0 เสียงดวลเวท
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
@@ -50,6 +50,7 @@ const BUILTIN = {
   pet: { n: "เลี้ยงสัตว์", tgt: "text", unit: "ครั้ง", src: "sixski-pets", h: "นับเองจากระบบสัตว์เลี้ยง" },
   dungeon: { n: "ผ่านดันเจี้ยน", tgt: "text", unit: "รอบ", src: "sixski-dungeon", h: "นับเองเมื่อผ่านดันเจี้ยน" },
   kill: { n: "ปราบมอนสเตอร์", tgt: "text", unit: "ตัว", src: "sixski-dungeon", h: "นับเองจากระบบต่อสู้/ดันเจี้ยน" },
+  dine: { n: "นั่งโต๊ะอาหาร", tgt: "text", unit: "นาที", src: "Portkey_Props", h: "นับนาทีที่นั่งโต๊ะอาหารในห้องโถงช่วงมื้ออาหาร · เลือกมื้อเช้า / มื้อเย็น หรือเว้นว่าง = มื้อไหนก็ได้", options: () => ["มื้อเช้า", "มื้อเย็น"] },   // v1.6.0
   letter: { n: "ส่งจดหมาย", tgt: "none", unit: "ฉบับ", src: "Portkey_Letter", h: "นับเองตอนส่งจดหมาย" },
   mount: { n: "ขี่พาหนะ / บิน", tgt: "text", unit: "เมตร", src: "Portkey_Mounts", h: "นับระยะทางที่ขี่ (เมตร)" },
   place: { n: "ไปถึงสถานที่", tgt: "place", unit: "ครั้ง", src: RES, h: "เดินเข้าไปในรัศมีแล้วนับว่าสำเร็จ (ภารกิจร่วม = นับคนที่ไปถึง)" },

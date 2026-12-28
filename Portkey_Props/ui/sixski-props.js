@@ -109,7 +109,7 @@
       <div class="mu">${P("propsPlace") ? "กดของเพื่อเสกตรงหน้า · โหมดฉาก = จัดหลายชิ้นต่อกัน" : "ดู / ลบ พร็อพที่วางไว้"}</div></div>${scene}</div>`;
   }
   function tabs() {
-    const T = [["add", "🪑 วางของ", P("propsPlace")], ["placed", `📋 วางแล้ว`, P("propsPlace") || P("propsDelete")], ["seats", "💺 จุดนั่ง", P("propsSeats")], ["rites", "🎩 จุดพิธี", P("propsRites")], ["level", "🪄 ของในเกม", P("propsLevel")], ["settings", "⚙️ ตั้งค่า", P("propsSettings")]].filter((t) => t[2]);
+    const T = [["add", "🪑 วางของ", P("propsPlace")], ["placed", `📋 วางแล้ว`, P("propsPlace") || P("propsDelete")], ["seats", "💺 จุดนั่ง", P("propsSeats")], ["rites", "🎩 จุดพิธี", P("propsRites")], ["meal", "🍽 อาหาร", P("propsMeals")], ["level", "🪄 ของในเกม", P("propsLevel")], ["settings", "⚙️ ตั้งค่า", P("propsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "add";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -213,7 +213,7 @@
     const head = seatProp
       ? `<div class="pp-tip">จุดนั่งของ <b>${esc(S2.prop || "?")}</b> · ไปยืนตรงที่จะนั่ง หันหน้าไปทางที่จะนั่งหัน แล้วกด ＋ · กด 🧪 ลองนั่ง แล้ว ⇆ ปรับ ขณะนั่งอยู่ได้เลย</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="${esc(seatProp)}">＋ จุดนั่งตรงที่ฉันยืน</span>${S2.propAuto ? `<span class="pp-chip" data-pp="sauto" data-prop="${esc(seatProp)}">🪄 จุดนั่งอัตโนมัติ</span>` : ""}<span class="pp-chip" data-pp="sall">‹ ทุกจุดใกล้ตัว</span></div>`
-      : `<div class="pp-tip">ผู้เล่นเข้าใกล้จุดนั่งแล้วกด <kbd>E</kbd> นั่ง · <kbd>←</kbd><kbd>→</kbd> เปลี่ยนท่าในกลุ่มเดียวกัน · <kbd>E</kbd> / เดิน = ลุก<br>เพิ่มจุดบนพร็อพ: 📋 วางแล้ว > ปุ่ม 🪑 · จุดลอย (พื้น / กำแพง): ไปยืนตรงนั้นแล้วกด ＋ จุดนั่งลอย</div>
+      : `<div class="pp-tip">ผู้เล่นเข้าใกล้จุดนั่งกด<b>คลิกขวา</b>ค้างเล็งที่นั่ง ปล่อย = นั่ง · <kbd>←</kbd><kbd>→</kbd> เปลี่ยนท่าในกลุ่มเดียวกัน · <kbd>E</kbd> / เดิน = ลุก<br>เพิ่มจุดบนพร็อพ: 📋 วางแล้ว > ปุ่ม 🪑 · จุดลอย (พื้น / กำแพง): ไปยืนตรงนั้นแล้วกด ＋ จุดนั่งลอย</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="">＋ จุดนั่งลอยตรงที่ฉันยืน</span><span class="pp-chip" data-pp="sautoall">🪄 ใส่จุดนั่งอัตโนมัติให้เก้าอี้ที่วางไว้แล้ว</span></div>`;
     // v1.6.11 📋 ที่คัดลอก (ใช้ร่วมกันทุกแอดมิน บันทึกไว้ในเซิร์ฟ)
     const c = S2.copy;
@@ -258,6 +258,46 @@
       act("seatSet", { id, pose: v.slice(2) });
       if (S2.mine === id) act("seatTry", { id, pose: v.slice(2) });
     });
+  }
+
+  // ---------------- v1.10.0 🍽 อาหารในห้องโถง ----------------
+  function mealTab() {
+    const M = X.meal;
+    if (!M) return `<div class="empty">ต้องมีสิทธิ์ ตั้งค่าอาหารในห้องโถง</div>`;
+    const r = (v, ic, a2, b2, val) => SX.row(`data-pp="ml" data-v="${v}"`, `<span class="ic">${ic}</span>`, a2, b2, esc(val));
+    const open = M.meals.find((x) => x.id === M.open);
+    const why = !M.on ? "ปิดอยู่" : !M.bag ? "ไม่พบ Portkey_Bag" : !M.spot ? "ยังไม่ได้ตั้งจุดห้องโถง" : !M.seats ? "ไม่มีที่นั่งโต๊ะอาหารในรัศมี" : !M.items.some((x) => !x.gone) ? "ยังไม่ได้เลือกของที่สุ่ม" : "";
+    const last = M.first + (M.max - 1) * M.every;
+    return `<div class="pp-tip">เวลาในเกม <b>${esc(M.now || "?")}</b> · ${open ? `ตอนนี้<b>${esc(open.name)}</b>` : "ไม่ใช่เวลาอาหาร"}${why ? `<br>⚠️ ${esc(why)}` : ""}</div>
+      ${SX.row("", `<span class="ic">🍽</span>`, "เปิดระบบอาหาร", "นั่งโต๊ะอาหารในห้องโถงช่วงมื้ออาหาร ได้ของสุ่ม", SX.sw(M.on, 'data-pp="mlon"'), false)}
+      <div class="sec h">ห้องโถง</div>
+      ${r("spot", "📍", "จุดห้องโถง", "ยืนกลางห้องแล้วกด = ใช้จุดที่ยืนอยู่", M.spot ? (M.spot.d == null ? "ตั้งแล้ว (คนละแผนที่)" : `ตั้งแล้ว ห่าง ${M.spot.d} ม.`) : "ยังไม่ได้ตั้ง")}
+      ${r("r", "📐", "รัศมี", `มีที่นั่งโต๊ะอาหาร ${M.seats} ที่`, `${M.r} ม.`)}
+      <div class="sec h">เวลาอาหาร (นาฬิกาในเกม)</div>
+      ${M.meals.map((x) => r(`t:${x.id}`, x.id === "breakfast" ? "🌅" : "🌙", x.name, "", `${x.from}-${x.to}`)).join("")}
+      <div class="sec h">การแจก</div>
+      ${r("first", "⏱", "ชิ้นแรก", "นั่งครบกี่นาทีจริง", `${M.first} นาที`)}
+      ${r("every", "🔁", "ชิ้นต่อไป", "ทุกกี่นาทีจริง", `${M.every} นาที`)}
+      ${r("max", "🧺", "มื้อละไม่เกิน", `ได้ครบเมื่อนั่ง ${Math.round(last * 10) / 10} นาที`, `${M.max} ชิ้น`)}
+      <div class="sec h"><span class="grow">ของที่สุ่ม</span><button class="btn sm p" data-pp="mladd">＋ เพิ่ม</button></div>
+      ${M.items.map((x) => `<div class="rw pp-row"><span class="ic">${esc(x.icon)}</span><div class="t"><div class="a">${esc(x.label)}</div><div class="b">${x.gone ? "ไม่มีไอเทมนี้แล้ว" : `โอกาส ${x.pct}%`}</div></div>
+        ${x.gone ? "" : `<button class="btn sm" data-pp="mlw" data-id="${esc(x.id)}">น้ำหนัก ${x.w}</button>`}<button class="btn sm d" data-pp="mldel" data-id="${esc(x.id)}">🗑</button></div>`).join("") || `<div class="empty">ยังไม่ได้เลือกของ</div>`}
+      <div class="pp-tip">ภารกิจ: สมุดเวทมนตร์มีเงื่อนไข "นั่งโต๊ะอาหาร" นับเป็นนาที${M.book ? "" : " (ไม่พบ Portkey_Book)"}</div>`;
+  }
+  function mealPick(v) {
+    const M = X.meal, set = (p) => act("mealSet", p);
+    if (v === "spot") return SX.pickList("จุดห้องโถง", [["here", "ใช้จุดที่ฉันยืน"]].concat(M.spot ? [["clear", "ล้างจุด"]] : []), "", (x) => act("mealSpot", x === "clear" ? { clear: true } : {}));
+    if (v === "r") return askNum("รัศมีห้องโถง", M.r, "เมตร", 3, 200, (n) => set({ r: n }));
+    if (v === "first") return askNum("ชิ้นแรกเมื่อนั่งครบ", M.first, "นาที", 0.5, 60, (n) => set({ first: n }));
+    if (v === "every") return askNum("ชิ้นต่อไปทุก", M.every, "นาที", 0.5, 60, (n) => set({ every: n }));
+    if (v === "max") return askNum("มื้อละไม่เกิน", M.max, "ชิ้น", 1, 20, (n) => set({ max: n }));
+    if (v.startsWith("t:")) {
+      const t = M.meals.find((x) => x.id === v.slice(2)), cur = `${t.from}-${t.to}`;
+      return SX.askText(t.name, "เวลาในเกม เช่น 07:00-09:00 (1 ชั่วโมงในเกม = 5 นาทีจริง)", cur, (s) => {
+        const m = /^\s*(\d{1,2}[:.]\d{2})\s*[-–]\s*(\d{1,2}[:.]\d{2})\s*$/.exec(s); if (!m) { SX.toast("พิมพ์แบบ 07:00-09:00", false); return false; }
+        set({ time: t.id, from: m[1], to: m[2] });
+      }, { value: cur, ok: "บันทึก", max: 13 });
+    }
   }
 
   // ---------------- v1.5.0 🎩 จุดพิธี ----------------
@@ -410,7 +450,7 @@
 
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    const body = tab === "placed" ? placedTab() : tab === "seats" ? seatsTab() : tab === "rites" ? ritesTab() : tab === "level" ? levelTab() : tab === "settings" ? settingsTab() : addTab();
+    const body = tab === "placed" ? placedTab() : tab === "seats" ? seatsTab() : tab === "rites" ? ritesTab() : tab === "meal" ? mealTab() : tab === "level" ? levelTab() : tab === "settings" ? settingsTab() : addTab();
     return `<div class="pp">${topBar()}${tabs()}${body}</div>`;
   }
 
@@ -515,6 +555,12 @@
     if (a === "spaste") { act("seatPaste", {}); return true; }
     if (a === "scopyclr") { act("seatCopyClear", {}); return true; }
     if (a === "sdel") { SX.askText("ลบจุดนั่ง", "ลบจุดนั่งนี้?", null, () => act("seatDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
+    // 🍽 อาหาร
+    if (a === "ml") { mealPick(d.v); return true; }
+    if (a === "mlon") { act("mealSet", { on: !el.classList.contains("on") }); return true; }
+    if (a === "mladd") { const L = X.meal.pick; if (!L.length) SX.toast("ไม่มีไอเทมหมวดอาหาร / เครื่องดื่มเหลือให้เพิ่ม", false); else SX.pickList("เพิ่มของที่สุ่ม", L.map((x) => [x.id, `${x.icon} ${x.label}`]), "", (id) => act("mealItem", { id })); return true; }
+    if (a === "mlw") { const x = X.meal.items.find((y) => y.id === d.id); askNum(`น้ำหนักการสุ่ม: ${x.label}`, x.w, "(มาก = ออกบ่อย)", 1, 1000, (n) => act("mealItem", { id: d.id, w: n })); return true; }
+    if (a === "mldel") { act("mealItem", { id: d.id, del: true }); return true; }
     // 🎩 จุดพิธี
     if (a === "radd") { act("riteAdd", {}); return true; }
     if (a === "rtry") { act("riteTry", { id: d.id }); return true; }
