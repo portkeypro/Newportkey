@@ -17,7 +17,7 @@ const GRID = 24, STEP_CM = 40, CLIMB_CM = 45;    // ตารางพื้น 
 const MOUND = "/Game/Gameplay/InventoryObjects/Foraging/Meshes/SM_Horklump_Mound.SM_Horklump_Mound";
 // เสียงร้องตอนโดนจับ: own = ไฟล์ ui/snd/cry.mp3 (หน้าจอแต่ละคนเล่นเอง ดังตามระยะ) · ที่เหลือเสียงของเกม (ชื่อมีจริงในไฟล์เกม) · แอดมินเลือกและลองฟังได้ในหน้าโนม
 const CRIES = [["own", "เสียงที่ส่งมา", "own"], ["mandrake", "ถอนแมนเดรก", "creature_mandrake_pull_Play"], ["scream", "แมนเดรกกรีดร้อง", "ZZH_01_01_HerbologyIntro_PIM_MandrakeScream"], ["niffler", "นิฟเฟลอร์ร้องแหลม", "Beast_Niffler_Vox_Squeal_Hard_Play"], ["caught", "นิฟเฟลอร์โดนจับ", "Beast_Niffler_Vox_Captured_Play"], ["squirrel", "กระรอกร้อง", "Squirrel_pain_react"], ["off", "ไม่มีเสียง", ""]];
-const CRY_SEC = 3, CRY_RANGE = 2000;
+const CRY_SEC = 3, CRY_RANGE = 2000, CRY_MS = 400;
 const NUM = { min: [1, 30], max: [1, 30], respMin: [1, 600], respMax: [1, 600], chance: [0, 100] };
 
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -166,6 +166,7 @@ module.exports = function createGarden(o) {
   }
   function tell(p, id, g) { if ((near.get(p.id) || 0) === id) return; if (id) near.set(p.id, id); else near.delete(p.id); send(p, "pkgn:near", { id, bag: !!(g && g.bag) }); }
   function tick(now = Date.now()) {
+    wailing(now);
     const people = data.list.some((g) => g.on) ? online().map((p) => ({ p, at: posOf(p) })).filter((x) => x.at) : [], seen = new Map();
     for (const g of data.list) {
       if (!g.on) { clear(g.id); continue; }
@@ -205,13 +206,36 @@ module.exports = function createGarden(o) {
       settle(g, n, Date.now());
       if (at.areaId !== g.area || dist(at, n) > GRAB_MAX_CM || Math.abs(at.z - FEET - n.z) > 300) return;
       if (!carry(p, { garden: g.id, bag: g.bag })) return;
-      cry(p, g.cry);
+      wail(p, g.cry);
       remove(g, n); if (!n.gone) r.next.push(respawn(g, Date.now()));
       return tell(p, 0);
     }
   }
-  /** หลุดมือลอยออกไปแล้ว: ร้องอีกครั้ง */
-  const flown = (p, wild, f, obj) => { const g = byId(wild.garden); if (g) cry(p, g.cry, false, { ...f, obj }); };
+  // ---- ร้องวนระหว่างอยู่ในมือ: บอกตำแหน่งคนถือให้คนรอบ ๆ เป็นระยะ เสียงจะตามไปและดังตามระยะ ----
+  const wails = new Map();   // player.id -> { p, ev, near: คนที่กำลังได้ยิน, sound, next }
+  function wail(p, kind) { hush(p); const ev = (CRIES.find((c) => c[0] === kind) || [])[2]; if (ev) { wails.set(p.id, { p, ev, near: new Set(), sound: 0, next: 0 }); wailing(Date.now()); } }
+  function hush(p, flying) {
+    const w = wails.get(p.id); if (!w) return; wails.delete(p.id);
+    if (w.sound) { try { Audio.stopSound(w.sound); } catch { /* จบไปแล้ว */ } }
+    if (!flying) for (const x of w.near) send(x, "pkgn:cry", { who: p.id, off: true });
+  }
+  function wailing(now) {
+    for (const w of wails.values()) {
+      if (now < w.next) continue;
+      if (w.ev !== "own") {   // เสียงของเกมเล่นทีละรอบ จบแล้วเล่นใหม่
+        w.next = now + CRY_SEC * 1000;
+        try { w.sound = Audio.playSoundOnPlayer(w.p, w.ev, { range: CRY_RANGE, duration: CRY_SEC }); } catch (e) { console.warn(`[${RES}] sound ${w.ev}: ${e && e.message}`); }
+        continue;
+      }
+      w.next = now + CRY_MS; const at = posOf(w.p); if (!at) continue;
+      const near = new Set(online().filter((x) => { const q = posOf(x); return q && q.areaId === at.areaId && Math.hypot(q.x - at.x, q.y - at.y, q.z - at.z) < CRY_RANGE; }));
+      for (const x of near) send(x, "pkgn:cry", { who: w.p.id, x: at.x, y: at.y, z: at.z, range: CRY_RANGE, loop: true });
+      for (const x of w.near) if (!near.has(x)) send(x, "pkgn:cry", { who: w.p.id, off: true });
+      w.near = near;
+    }
+  }
+  /** หลุดมือลอยออกไปแล้ว: ร้องต่อแล้วค่อย ๆ เบาลง */
+  const flown = (p, wild, f, obj) => { hush(p, true); const g = byId(wild.garden); if (g) cry(p, g.cry, false, { ...f, obj }); };
   /** โนมที่ขว้างตกพื้นแล้ว */
   function land(p, wild, at, metres, area, heading) {
     const g = byId(wild.garden), n = { id: ++seq, x: at.x, y: at.y, z: at.z, heading, obj: null, scared: 0, gone: true }, m = metres.toFixed(1);
@@ -389,6 +413,6 @@ module.exports = function createGarden(o) {
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, flown, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, flown, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });

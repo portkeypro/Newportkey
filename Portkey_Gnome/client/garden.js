@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น) — สวนโนม (v0.2.0)
+// Portkey_Gnome (ฝั่งผู้เล่น) — สวนโนม (v0.2.1)
 // - ป้าย F ตอนอยู่ใกล้โนม · ป้ายบอกปุ่มตอนถือโนมของสวน
 // - แอดมิน: ปักมุมเขตและรู (G ปัก · Backspace ถอน · Enter บันทึก · X ยกเลิก) และวัดความสูงพื้นให้เซิร์ฟ
 // =====================================================================
@@ -78,11 +78,12 @@
   // โนมร้อง: ยิ่งไกลยิ่งเบา และตามระดับเสียงเอฟเฟกต์ที่ผู้เล่นตั้งในเกม
   Events.on("pkgn:cry", safe("cry", (raw) => {
     const d = parse(raw), p = me(); if (!p) return;
+    if (d.off) { if (cry && cry.q.who === d.who) cry = null; if (ready) Web.emit(view, "gn:cry", { who: d.who, off: true }); return; }
     let k = 1; try { const a = Settings.getAudio(); if (a.muted) k = 0; else if (typeof a.effects === "number") k = a.effects; } catch { /* เกมเก่าไม่มี */ }
     // ลอยอยู่: คิดความดังไว้ทั้งทาง ตามระยะจากเราถึงโนม และเบาลงเรื่อย ๆ จนเงียบตอนตกพื้น
     const loud = (x, y, z) => 0.8 * k * Math.max(0, 1 - Math.hypot(p.x - x, p.y - y, p.z - z) / (d.range || 2000)) ** 1.5, vols = [], n = d.v ? Math.ceil((d.t * 1000) / CRY_STEP) : 0;
     for (let i = 0; i <= n; i++) { const t = (i * CRY_STEP) / 1000; vols.push(n ? loud(d.x + d.v.x * t, d.y + d.v.y * t, d.z + d.v.z * t - 490 * t * t) * (1 - i / n) : loud(d.x, d.y, d.z)); }
-    if (!n && vols[0] <= 0.01) return; const q = { who: d.who, vols, step: CRY_STEP };
+    if (!n && !d.loop && vols[0] <= 0.01) return; const q = { who: d.who, vols, step: CRY_STEP, loop: !!d.loop };
     if (ready) Web.emit(view, "gn:cry", q); else { cry = { q, t: Date.now() }; open(); }
   }));
   Events.on("pkgn:near", safe("near", (raw) => { const d = parse(raw); near = { id: Number(d.id) || 0, bag: !!d.bag }; paint(); }));

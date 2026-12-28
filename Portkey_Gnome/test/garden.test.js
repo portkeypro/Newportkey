@@ -4,7 +4,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
 const FEET = 95, POLE = "pkgn:post0";
 function world(o = {}) {
   const clock = { t: 1e6 }, jobs = [], objs = {}, made = [], errors = [], sv = {}, svc = {}, players = [], files = o.files || {}, pages = {}, toasts = [], given = [], items = { pie: { id: "pie", label: "พาย", category: "food" }, wand: { id: "wand", label: "ไม้", category: "other" } };
-  const S = { perms: new Set(["boss"]), ground: () => 0, full: false, rand: null, bag: true, hold: [], release: [], heard: [] };
+  const S = { perms: new Set(["boss"]), ground: () => 0, full: false, rand: null, bag: true, hold: [], release: [], heard: [], stopped: [] };
   let seed = 7; const M = Object.create(Math); for (const k of Object.getOwnPropertyNames(Math)) M[k] = Math[k];
   M.random = () => (S.rand !== null ? S.rand : (seed = (seed * 16807) % 2147483647) / 2147483647);
   const at = (fn, ms, every) => { const j = { fn, at: clock.t + ms, every }; jobs.push(j); return j; }, off = (j) => { const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1); };
@@ -15,14 +15,14 @@ function world(o = {}) {
   const s = base(); Object.assign(s, {
     process: { cwd: () => "/x" }, PlayerManager: { getAll: () => players.slice() },
     require: (n) => { if (n === "fs") return memfs; if (n !== "./garden.js") return require(n); const m = { exports: {} }; vm.runInNewContext(`(function(module){${read("server/garden.js")}\n})`, s)(m); return m.exports; },
-    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Audio: { playSoundOnPlayer: (p, e, q) => { S.heard.push([p.name, e, q.range]); return 1; }, playSoundOnObject: (o, e) => { S.heard.push(["obj", e, o.id]); return 1; }, playSoundForPlayer: (p, e) => { S.heard.push([p.name, e, 0]); return S.deaf ? 0 : 1; } }, Exports: { get: (n) => (n === "Portkey_Bag" ? (S.bag ? bag : null) : host) },
+    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Audio: { playSoundOnPlayer: (p, e, q) => { S.heard.push([p.name, e, q.range]); return S.heard.length; }, stopSound: (i) => S.stopped.push(i), playSoundOnObject: (o, e) => { S.heard.push(["obj", e, o.id]); return 1; }, playSoundForPlayer: (p, e) => { S.heard.push([p.name, e, 0]); return S.deaf ? 0 : 1; } }, Exports: { get: (n) => (n === "Portkey_Bag" ? (S.bag ? bag : null) : host) },
     WorldObject: { create(key, model, q) { const x = { key, model, ...q, born: clock.t, id: made.length + 1, setMaterialParam: () => true, setScale(v) { this.scale = v; }, set position(v) { this.x = v.x; this.y = v.y; this.z = v.z; }, set rotation(v) {}, setVirtualWorld(w, a) { this.area = a; }, attachTo: () => true }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
   function join(name, x, y) {
-    const cl = {}, keys = {}, p = { id: players.length + 1, name, pos: { x, y, z: S.ground(x, y) + FEET }, body: 0, area: "Overland", props: {}, chat: [], shapes: {}, swallow: new Set(), ui: null, cl, keys, sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = q; }, clearProp: (k) => { delete p.props[k]; }, teleport: (a, b, c) => { p.pos = { x: a, y: b, z: c }; }, emit: (e, d) => (cl[e] || []).slice().forEach((f) => f(d)) };
+    const cl = {}, keys = {}, p = { id: (S.ids = (S.ids || 0) + 1), name, pos: { x, y, z: S.ground(x, y) + FEET }, body: 0, area: "Overland", props: {}, chat: [], shapes: {}, swallow: new Set(), ui: null, cl, keys, sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = q; }, clearProp: (k) => { delete p.props[k]; }, teleport: (a, b, c) => { p.pos = { x: a, y: b, z: c }; }, emit: (e, d) => (cl[e] || []).slice().forEach((f) => f(d)) };
     const c = base(), ready = {}; Object.assign(c, {
       Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emit() {}, emitServer: (n, d) => svc[n](p, p.tamper ? p.tamper(n, d) : d) }, Camera: { capture: () => ({ rotation: { yaw: 0, pitch: 0 } }) }, Game: { setKeySwallowed: (k, v) => { if (v) p.swallow.add(k); else p.swallow.delete(k); } },
       Key: { bind: (k, st, f) => { keys[k] = f; return true; } }, Shapes: { create: (k, q) => { p.shapes[k] = q; }, update: (k, q) => { if (!p.shapes[k]) return false; Object.assign(p.shapes[k], q); return true; }, destroy: (k) => { delete p.shapes[k]; } },
-      Web: { createView: () => 1, on: (v, n, f) => { ready[n] = f; at(() => f(), 50); }, emit: (v, n, d) => { if (n === "gn:cry") (p.cries = p.cries || []).push(d.vols[0]), p.heard = d; else p.ui = d; }, hideView() {}, showView() {}, destroyView() { p.ui = null; } },
+      Web: { createView: () => 1, on: (v, n, f) => { ready[n] = f; at(() => f(), 50); }, emit: (v, n, d) => { if (n === "gn:cry") (p.cries = p.cries || [], d.off ? (p.crying = false) : d.loop && p.crying ? (p.vol = d.vols[0]) : (p.crying = !!d.loop, p.cries.push(p.vol = d.vols[0]), p.heard = d)); else p.ui = d; }, hideView() {}, showView() {}, destroyView() { p.ui = null; } },
       LocalPlayer: { setCastingEnabled: (v) => { p.cast = v; }, getPosition: () => p.pos, playClip: () => true, getRotation: () => ({ pitch: 0, yaw: p.body, roll: 0 }), stopEmote: () => true, setPropOffset: () => true },
       World: { lineTrace(a, b) { if (p.noGround) return null; const ga = a.z - S.ground(a.x, a.y), gb = b.z - S.ground(b.x, b.y); if (ga < 0 || gb > 0 || S.ground(a.x, a.y) === null) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
     for (const f of ["client/main.js", "client/garden.js"]) vm.runInNewContext(read(f), c);
@@ -112,14 +112,21 @@ test("เมนูอื่นเปิดอยู่: ไม่มีป้า
 test("เสียงร้อง: ดังตอนจับ คนรอบ ๆ ได้ยิน · เลือกแล้วได้ฟังคนเดียว · ปิดได้ · เกมไม่เล่นบอก", () => {
   const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); const q = w.join("q", 0, 0), z = w.join("z", 90000, 0);
   Object.defineProperty(q, "pos", { get: () => ({ x: p.pos.x, y: p.pos.y, z: p.pos.z + 1200 }), set() {} }); catchOne(w, p); w.wait(200); assert.strictEqual(p.cries.length, 1); assert.ok(p.cries[0] > 0.75); assert.ok(q.cries && q.cries.length === 1 && q.cries[0] < p.cries[0], "ไกลกว่าเบากว่า แม้หน้าจอยังไม่เคยเปิด"); assert.ok(!z.cries); assert.strictEqual(w.S.heard.length, 0);
-  w.act(b, "cry", { id, v: "own" }); w.wait(200); assert.strictEqual(b.cries.length, 1); assert.strictEqual(p.cries.length, 1); p.press("g"); w.act(b, "cry", { id, v: "mandrake" }); w.S.heard.length = 0; p.go(3500, 1000); catchOne(w, p); assert.deepStrictEqual(w.S.heard, [["a", "creature_mandrake_pull_Play", 2000]]);
+  w.act(b, "cry", { id, v: "own" }); w.wait(200); assert.strictEqual(b.cries.length, 1); assert.strictEqual(p.cries.length, 1); assert.ok(p.crying); p.press("g"); w.act(b, "cry", { id, v: "mandrake" }); w.S.heard.length = 0; p.go(3500, 1000); catchOne(w, p); assert.deepStrictEqual(w.S.heard, [["a", "creature_mandrake_pull_Play", 2000]]);
   assert.strictEqual(w.act(b, "cry", { id, v: "squirrel" }), null); assert.deepStrictEqual(w.S.heard[1], ["boss", "Squirrel_pain_react", 0]); assert.strictEqual(w.state(b).list[0].cry, "squirrel"); assert.ok(w.act(b, "cry", { id, v: "x" }).error); w.S.deaf = true; assert.ok(w.act(b, "cry", { id, v: "niffler" }).error);
   w.act(b, "cry", { id, v: "off" }); p.press("g"); p.go(3500, 1000); const n = w.S.heard.length; catchOne(w, p); assert.strictEqual(w.S.heard.length, n);
 });
 test("ขว้าง: ร้องอีกครั้ง ค่อย ๆ เบาลงจนเงียบ · เสียงของเกมเกาะไปกับตัวโนม", () => {
-  const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); catchOne(w, p); const n = p.cries.length; p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(p.cries.length, n + 1);
+  const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); catchOne(w, p); const n = p.cries.length; p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(p.cries.length, n + 1); assert.ok(!p.crying);
   const V = p.heard.vols; assert.ok(V.length > 20 && V[0] > 0.7); for (let i = 1; i < V.length; i++) assert.ok(V[i] <= V[i - 1] + 1e-9, String(i)); assert.strictEqual(V[V.length - 1], 0);
   w.act(b, "cry", { id, v: "scream" }); p.go(3500, 1000); catchOne(w, p); p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(w.S.heard[w.S.heard.length - 1][0], "obj"); assert.deepStrictEqual(w.errors, []);
+});
+test("ร้องวน: ไม่หยุดระหว่างถือ ตามคนถือไป ไกลแล้วเงียบ เข้ามาใหม่ได้ยินอีก · เก็บ / ออกเกม = หยุด · เสียงของเกมเล่นซ้ำและหยุดได้", () => {
+  const { w, b } = ready(), p = w.join("a", 3500, 1000), q = w.join("q", 60000, 0), id = "gdaaaa1"; w.wait(8000); catchOne(w, p); w.wait(30000); assert.strictEqual(p.cries.length, 1, "ไม่เริ่มใหม่ทุกครั้ง"); assert.ok(p.crying && !q.crying);
+  p.go(60000, 500); w.wait(1000); assert.ok(q.crying); const near = q.vol; p.go(60000, 1500); w.wait(1000); assert.ok(q.vol < near); p.go(60000, 2500); w.wait(1000); assert.ok(!q.crying); p.go(60000, 500); w.wait(1000); assert.ok(q.crying);
+  p.press("g"); assert.ok(!q.crying && !p.crying); w.wait(3000); assert.ok(!q.crying);
+  p.go(3500, 1000); w.wait(8000); catchOne(w, p); p.go(60000, 500); w.wait(1000); assert.ok(q.crying); w.players.splice(w.players.indexOf(p), 1); w.fire("playerDisconnect", p); assert.ok(!q.crying);
+  w.act(b, "cry", { id, v: "scream" }); const r = w.join("r", 3500, 1000); w.wait(8000); w.S.heard.length = 0; catchOne(w, r); w.wait(10000); assert.ok(w.S.heard.filter((x) => x[0] === "r").length >= 4); r.press("g"); const n = w.S.heard.length; assert.strictEqual(w.S.stopped.length, 1); w.wait(8000); assert.strictEqual(w.S.heard.length, n); assert.deepStrictEqual(w.errors, []);
 });
 test("ตั้งค่า: ช่องคู่ไม่สลับ ค่าผิดไม่รับ ไม่มีสิทธิ์ทำไม่ได้ · ของในรายการ", () => {
   const { w, b } = ready(), id = "gdaaaa1", g = () => w.state(b).list[0];
