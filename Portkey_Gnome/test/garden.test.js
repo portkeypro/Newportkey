@@ -22,7 +22,7 @@ function world(o = {}) {
     const c = base(), ready = {}; Object.assign(c, {
       Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emit() {}, emitServer: (n, d) => svc[n](p, p.tamper ? p.tamper(n, d) : d) }, Camera: { capture: () => ({ rotation: { yaw: 0, pitch: 0 } }) }, Game: { setKeySwallowed: (k, v) => { if (v) p.swallow.add(k); else p.swallow.delete(k); } },
       Key: { bind: (k, st, f) => { keys[k] = f; return true; } }, Shapes: { create: (k, q) => { p.shapes[k] = q; }, update: (k, q) => { if (!p.shapes[k]) return false; Object.assign(p.shapes[k], q); return true; }, destroy: (k) => { delete p.shapes[k]; } },
-      Web: { createView: () => 1, on: (v, n, f) => { ready[n] = f; at(() => f(), 50); }, emit: (v, n, d) => { if (n === "gn:cry") (p.cries = p.cries || []).push(d.vols[0]), p.heard = d; else p.ui = d; }, hideView() {}, showView() {}, destroyView() { p.ui = null; } },
+      Web: { createView: () => 1, on: (v, n, f) => { ready[n] = f; if (n === "gn:ready") at(() => f(), 50); }, emit: (v, n, d) => { if (n === "gn:cry") (p.cries = p.cries || []).push(d.vols[0]), p.heard = d, S.noPlay || ready["gn:sound"](JSON.stringify(S.block ? { ok: false, err: "NotSupportedError" } : { ok: true, vol: d.vols[0] })); else p.ui = d; }, hideView() {}, showView() {}, destroyView() { p.ui = null; } },
       LocalPlayer: { setCastingEnabled: (v) => { p.cast = v; }, getPosition: () => p.pos, playClip: () => true, getRotation: () => ({ pitch: 0, yaw: p.body, roll: 0 }), stopEmote: () => true, setPropOffset: () => true },
       World: { lineTrace(a, b) { if (p.noGround) return null; const ga = a.z - S.ground(a.x, a.y), gb = b.z - S.ground(b.x, b.y); if (ga < 0 || gb > 0 || S.ground(a.x, a.y) === null) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
     for (const f of ["client/main.js", "client/garden.js"]) vm.runInNewContext(read(f), c);
@@ -120,6 +120,11 @@ test("ขว้าง: ร้องอีกครั้ง ค่อย ๆ เ
   const { w, b } = ready(), p = w.join("a", 3500, 1000), id = "gdaaaa1"; w.wait(8000); catchOne(w, p); const n = p.cries.length; p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(p.cries.length, n + 1);
   const V = p.heard.vols; assert.ok(V.length > 20 && V[0] > 0.7); for (let i = 1; i < V.length; i++) assert.ok(V[i] <= V[i - 1] + 1e-9, String(i)); assert.strictEqual(V[V.length - 1], 0);
   w.act(b, "cry", { id, v: "scream" }); p.go(3500, 1000); catchOne(w, p); p.go(1900, 1000); p.keys.mouse1(); w.wait(8000); assert.strictEqual(w.S.heard[w.S.heard.length - 1][0], "obj"); assert.deepStrictEqual(w.errors, []);
+});
+test("/gnomecheck เล่นเสียงและบอกผล · เกมตั้งปิดเสียงไว้ก็ยังดัง · /gnome hold ร้องด้วย", () => {
+  const w = world(), b = w.join("boss", 0, 0), ask = () => { w.cmd(b, "gnomecheck"); w.wait(3000); return b.chat[b.chat.length - 1]; };
+  assert.match(ask(), /played, volume 100%/); assert.strictEqual(b.cries[0], 1); w.S.block = true; assert.match(ask(), /FAILED - NotSupported/); w.S.noPlay = true; assert.match(ask(), /no answer/);
+  const n = b.cries.length; w.cmd(b, "gnome hold"); w.wait(300); assert.strictEqual(b.cries.length, n + 1); assert.deepStrictEqual(w.errors.filter((e) => !/cry/.test(e)), []);
 });
 test("ตั้งค่า: ช่องคู่ไม่สลับ ค่าผิดไม่รับ ไม่มีสิทธิ์ทำไม่ได้ · ของในรายการ", () => {
   const { w, b } = ready(), id = "gdaaaa1", g = () => w.state(b).list[0];

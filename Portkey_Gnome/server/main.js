@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.0 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.1 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | live | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -154,7 +154,7 @@ function ready(d, from, v) {
   return g;
 }
 function fly(d, f, g) {
-  g.o.setScale(size); letGo(d); if (d.wild) garden.flown(d.p, d.wild, f, g.o);
+  g.o.setScale(size); letGo(d); garden.flown(d.p, d.wild, f, g.o);
   const heading = wayOf(f.v), start = now(), spin = Math.max(1, Math.round((f.t * 540) / 360)) * 360;   // หมุนครบรอบพอดีตอนถึงพื้น จะได้ลุกยืนต่อได้เลย
   const at = (t) => ({ x: f.from.x + f.v.x * t, y: f.from.y + f.v.y * t, z: f.from.z + f.v.z * t - (GRAVITY * t * t) / 2 });
   const timer = setInterval(() => {
@@ -196,6 +196,7 @@ function start(p, args) {
   if (d.mode === "hold") {
     // ปรับตำแหน่งในมือ: /gnome hold x y z pitch yaw roll
     if (!hold(d, args.slice(1))) return stop(p);
+    garden.cry(p, "own");
     return say(p, `Holding${d.saved ? " (saved in the bag menu)" : ""}. Position ${Object.values(d.off).join(" ")}  (change: /gnome hold x y z pitch yaw roll)`), say(p, "Left click to throw. /gnome off to put it away.");
   }
   if (mode === "throw" && !hold(d)) return stop(p);
@@ -245,6 +246,7 @@ const garden = createGarden({ RES, VERSION, store, save, put, drop, posOf, send,
 const guard = (name, fn) => (p, raw) => { try { fn(p, raw); } catch (e) { console.error(`[${RES}] ${name} failed: ${e && e.message}`); } };
 Events.onClient("pkgn:grab", guard("grab", garden.grab));
 Events.onClient("pkgn:keep", guard("keep", (p) => { const d = demos.get(p.id); if (d && d.wild && d.held && d.mode === "hold") garden.keep(p, d.wild); }));
+Events.onClient("pkgn:snd", guard("sound", garden.heard));
 Events.onClient("pkgn:pinop", guard("pin", garden.pinOp));
 Events.onClient("pkgn:map", guard("map", garden.mapped));
 const gardenTimer = setInterval(() => { try { garden.tick(); } catch (e) { console.error(`[${RES}] garden failed: ${e && e.stack}`); } }, garden.TICK_MS);
@@ -287,7 +289,7 @@ Events.onClient("pkgn:seen", (p, raw) => {
 });
 
 Events.on("chatCommand", (p, message, command, args) => {
-  if (String(command || "").toLowerCase().replace(/^\//, "") === "gnomecheck") { if (!can(p, "gnomeGarden") && !can(p)) return say(p, "Admins only (rank needs the Gnome permission)."); for (const l of garden.check(p)) say(p, l); return; }
+  if (String(command || "").toLowerCase().replace(/^\//, "") === "gnomecheck") { if (!can(p, "gnomeGarden") && !can(p)) return say(p, "Admins only (rank needs the Gnome permission)."); for (const l of garden.check(p)) say(p, l); garden.testCry(p, (t) => say(p, t)); return; }
   if (String(command || "").toLowerCase().replace(/^\//, "") !== "gnome") return;
   const a = Array.isArray(args) && args.length ? args : String(message || "").trim().split(/\s+/).slice(1);
   try { start(p, a); } catch (e) { console.error(`[${RES}] /gnome failed: ${e && e.message}`); say(p, `Failed: ${e && e.message}`); }

@@ -210,8 +210,13 @@ module.exports = function createGarden(o) {
       return tell(p, 0);
     }
   }
+  // เครื่องผู้เล่นบอกว่าไฟล์เสียงเล่นได้ไหม ไว้แสดงใน /gnomecheck
+  const played = new Map();   // player.id -> ข้อความ (อังกฤษ เพราะแชทไม่มีฟอนต์ไทย)
+  let testing = null;
+  function heard(p, raw) { const a = parse(raw); played.set(p.id, a.ok ? `played, volume ${Math.round((Number(a.vol) || 0) * 100)}%` : `FAILED - ${String(a.err || "unknown").replace(/[^\x20-\x7e]/g, "").slice(0, 80)}`); }
+  function testCry(p, done) { played.delete(p.id); cry(p, "own", true); clearTimeout(testing); testing = setTimeout(() => done(`Cry sound test: ${played.get(p.id) || "no answer from your game - leave the game and join again"}`), 2500); }
   /** หลุดมือลอยออกไปแล้ว: ร้องอีกครั้ง */
-  const flown = (p, wild, f, obj) => { const g = byId(wild.garden); if (g) cry(p, g.cry, false, { ...f, obj }); };
+  const flown = (p, wild, f, obj) => { const g = wild ? byId(wild.garden) : { cry: "own" }; if (g) cry(p, g.cry, false, { ...f, obj }); };
   /** โนมที่ขว้างตกพื้นแล้ว */
   function land(p, wild, at, metres, area, heading) {
     const g = byId(wild.garden), n = { id: ++seq, x: at.x, y: at.y, z: at.z, heading, obj: null, scared: 0, gone: true }, m = metres.toFixed(1);
@@ -383,12 +388,13 @@ module.exports = function createGarden(o) {
     return out;
   }
   function stop() {
+    clearTimeout(testing);
     for (const p of online()) if (pins.has(p.id)) pinEnd(p, false);
     for (const id of [...runs.keys()]) clear(id); for (const id of [...mounds.keys()]) unmound(id);
     for (const x of loose.values()) { clearTimeout(x.timer); drop(x.g); } loose.clear();
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, flown, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, cry, heard, testCry, flown, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); played.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });
