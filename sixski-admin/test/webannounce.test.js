@@ -8,7 +8,7 @@ function world(o = {}) {
   const root = o.root || fs.mkdtempSync(path.join(os.tmpdir(), "names-"));
   const resDir = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
   fs.copyFileSync(path.join(ROOT, "package.json"), path.join(resDir, "package.json"));
-  for (const f of ["security.js", "snapshots.js"]) fs.copyFileSync(path.join(ROOT, "server", f), path.join(resDir, "server", f));
+  for (const f of ["security.js", "snapshots.js", "serverlog.js"]) fs.copyFileSync(path.join(ROOT, "server", f), path.join(resDir, "server", f));
   const players = [], on = {}, onC = {}, errors = [], labels = [], chars = new Map(), w = { root };
   class TextLabel {
     static create(x, y, z, text, opts) { if (Buffer.byteLength(text) > 1024) throw new Error("too long"); const l = new TextLabel(); Object.assign(l, { text, ...opts, updates: 0 }); labels.push(l); return l; }

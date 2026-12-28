@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.22.0";
+const VERSION = "1.23.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -34,6 +34,9 @@ const CONFIG_FILE = path.join(DATA_DIR, "config.json");
 // v1.10.0 ความปลอดภัย: Discord webhook + ตัวเฝ้าระวังโกง (ไฟล์ data/sixski-admin/security.json)
 const { createSecurity } = require(path.join(RES_DIR, "server", "security.js"));
 const { createSnapshots } = require(path.join(RES_DIR, "server", "snapshots.js"));
+// v1.23.0 Log รายวันให้หน้า Log ของเว็บ (data/sixski-admin/log/)
+const SL = require(path.join(RES_DIR, "server", "serverlog.js"));
+const slog = SL.createServerLog({ dir: path.join(DATA_DIR, "log"), res: RES });
 const snaps = createSnapshots({ dataRoot: path.dirname(DATA_DIR), keep: 10, err: (m) => console.error(m) });
 // v1.11.9 คืนค่าแล้วรอระบบ stop / start: เขียนไฟล์ชุดที่คืนซ้ำหลังระบบเขียนค่าเก่าตอนปิด
 let lastRestore = null;
@@ -259,7 +262,9 @@ function saveAct() {
     for (const [f, l] of [[ACT_FILE, activity], [ACT_SYS_FILE, activitySys]]) { fs.writeFileSync(f + ".tmp", JSON.stringify(l)); fs.renameSync(f + ".tmp", f); }
   } catch (e) { console.error(`[${RES}] save activity failed: ${e && e.message}`); }
 }
-Events.on("resourceStop", (name) => { if (name === RES && actTimer) saveAct(); });
+Events.on("resourceStop", (name) => { if (name === RES && actTimer) saveAct(); if (name === RES) slog.flush(); });
+// v1.23.0 จดลงหน้า Log ของเว็บอย่างเดียว: ไม่ขึ้นหน้ากิจกรรมแอดมินและ Discord (จะไปดันรายการของแอดมินหาย)
+const WEB_ONLY = new Set(["banTry", "cheat", "down", "join", "leave", "duel", "letter", "charNew", "questDone", "points", "sorted"]);
 function log(type, actor, target, detail) {
   try {
     const a = { t: Date.now(), type, by: actor ? nameOf(actor) : "console", target: target ? (typeof target === "string" ? target : nameOf(target)) : null, d: detail || {} };
@@ -269,10 +274,13 @@ function log(type, actor, target, detail) {
     if (actor && accOf(actor)) a.ba = accOf(actor); // v1.21.0 ใช้หาชื่อ Discord ของคนทำ
     if (actor && !rankOf(actor)) a.s = 1; // คนทำไม่ใช่แอดมิน = การเล่นปกติ
     if (a.d.acc) { a.d = { ...a.d }; delete a.d.acc; }
+    try { slogAdd(a, actor, target); } catch (e) { console.error(`[${RES}] server log "${type}" failed: ${e && e.message}`); }
+    if (WEB_ONLY.has(type)) return;
     (isSysAct(a) ? activitySys : activity).push(a);
     trimAct();
     if (!actTimer) actTimer = setTimeout(saveAct, 2000);
   } catch { /* ไม่เป็นไร */ }
+  if (WEB_ONLY.has(type)) return;
   const api = portkey();
   try { if (api) api.log(type, actor, target && typeof target === "object" ? { name: target.nickname, accountId: accOf(target) } : null, { by: RES, ...detail }); } catch { /* ไม่เป็นไร */ }
   try { discordLog(type, actor, target, detail); } catch (e) { console.error(`[${RES}] discord log failed: ${e && e.message}`); }
@@ -1117,6 +1125,72 @@ function actView(a) {
   } catch { o.text = String(a.type); }
   return o;
 }
+// ---------------------------------------------------------------------
+// 📒 Log รายวัน (v1.23.0): แปลงรายการดิบเป็นข้อความ แล้วให้ serverlog.js เขียนไฟล์
+// ---------------------------------------------------------------------
+const nameMaps = new Map(); // ชนิด -> { at, map } ชื่อไทยของรหัสจากระบบอื่น จำ 1 นาที
+const NAME_FROM = {
+  item: () => Exports.get("Portkey_Bag", "api").items().map((x) => [x.id, x.label]),
+  spell: () => Exports.get("Portkey_Skills", "api").lessonList().map((x) => [x.key, x.en || x.th]),
+  pet: () => Exports.get("sixski-pets", "api").species().map((x) => [x.sp, x.th]),
+  morph: () => Exports.get("Portkey_NPC", "api").morphs().map((x) => [x.id, x.th]),
+};
+const pretty = (id) => String(id || "").replace(/^[a-z]+_(?=[a-z])/, "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").trim() || String(id || "");
+function nameFrom(kind, id) {
+  id = String(id || "");
+  let c = nameMaps.get(kind);
+  if (!c || Date.now() - c.at > 60000) { c = { at: Date.now(), map: new Map() }; try { c.map = new Map(NAME_FROM[kind]()); } catch { /* ระบบนั้นไม่ได้เปิด */ } nameMaps.set(kind, c); }
+  return c.map.get(id) || "";
+}
+const slogName = (kind, id) => (kind === "potion" ? nameFrom("item", `potion_${id}`) || nameFrom("item", id) : kind === "talent" ? nameFrom("spell", id) : nameFrom(kind, id)) || pretty(id);
+const small = (v) => (v === true ? "เปิด" : v === false ? "ปิด" : v == null || v === "" ? "ว่าง" : String(v).slice(0, 40));
+function slogDiff(b, a) {
+  if (!b || !a || typeof b !== "object" || typeof a !== "object" || Array.isArray(a)) return "";
+  const out = [];
+  for (const k of Object.keys(a)) if ((a[k] === null || typeof a[k] !== "object") && (b[k] == null || typeof b[k] !== "object") && a[k] !== b[k] && !(a[k] == null && b[k] == null)) out.push(`${actWord(k)}: ${small(b[k])} → ${small(a[k])}`);
+  return out.length > 4 ? `${out.slice(0, 4).join(" · ")} และอีก ${out.length - 4} อย่าง` : out.join(" · ");
+}
+/** ร้านค้า: ราคาไหนเปลี่ยน เพิ่มหรือเอาอะไรออก */
+function slogStock(b, a) {
+  const out = [];
+  for (const k of ["stock", "buy"]) {
+    if (!b || !a || !Array.isArray(b[k]) || !Array.isArray(a[k])) continue;
+    const old = new Map(b[k].map((x) => [x.itemId, x])), to = new Set(a[k].map((x) => x.itemId)), w = k === "buy" ? "รับซื้อ " : "";
+    for (const x of a[k]) { const y = old.get(x.itemId), nm = w + slogName("item", x.itemId); if (!y) out.push(`เพิ่ม ${nm} ราคา ${x.price}`); else if (y.price !== x.price) out.push(`${nm} ${y.price} → ${x.price}`); }
+    for (const x of b[k]) if (!to.has(x.itemId)) out.push(`เอา ${w}${slogName("item", x.itemId)} ออก`);
+  }
+  return out.length > 4 ? `${out.slice(0, 4).join(" · ")} และอีก ${out.length - 4} อย่าง` : out.join(" · ");
+}
+/** คนนี้คือใครแบบถาวร: เลขตัวละคร · ไม่มี = บัญชี */
+const slogId = (p) => { if (!p || typeof p !== "object") return ""; const ch = activeChar(p); return ch && ch.id ? `c${ch.id}` : accOf(p); };
+function slogAdd(a, actor, target) {
+  const d = a.d || {}, t = a.target ? withTag(String(a.target), a.acc) : "", sys = a.by === "console", x = actFrom(a.type), verb = actVerb(a.type);
+  const f = SL.describe(a.type, d, {
+    t, admin: !a.s && !sys, byPlayer: a.s === 1, item: (id) => slogName("item", id), name: slogName, gear: pretty, things: (g) => (typeof g === "string" ? g : Array.isArray(g) ? g.map((y) => (y && y.itemId ? `${slogName("item", y.itemId)} x${y.qty || y.n || 1}` : typeof y === "string" ? y : "")).filter(Boolean).join(", ") : ""),
+    rest: (y) => actDetail(y), diff: slogDiff, stock: slogStock, sys: (r) => { for (const e of exts.values()) if (e.resource === r && e.name) return e.name; return FRIENDLY[r] || r || "ระบบ"; },
+    head: `${verb ? verb + " " : ""}${x ? x[3] : `รายการอื่น (${a.type})`}${t ? ` ${t}` : ""}`,
+  });
+  if (!f) return false;
+  return slog.add({ t: (a.type === "sorted" && Number(d.at)) || a.t, k: f.k, n: !sys ? withTag(a.by, a.ba) : f.who || (f.self && t) || "ระบบ", x: f.x, s: f.s, h: f.h, a: (a.type !== "letter" && /^c\d+$/.test(d.who) && d.who) || (actor && slogId(actor)) || a.ba || (sys && d.who) || "", b: (a.type === "letter" && d.who) || (target && slogId(target)) || a.acc || a.target || "" });
+}
+/** ครั้งแรกที่ใช้: เอากิจกรรมเดิมที่ยังไม่เกิน 30 วันใส่ให้ด้วย */
+function slogImport() {
+  if (!slog.fresh) return 0;
+  let k = 0;
+  for (const a of activity.concat(activitySys).sort((x, y) => x.t - y.t)) { try { if (a.t > Date.now() - slog.keepMs && slogAdd(a)) k++; } catch { /* ข้ามรายการที่อ่านไม่ได้ */ } }
+  slog.flush();
+  return k;
+}
+/** ผลคัดบ้านที่มีอยู่แล้ว (Portkey_Dormitory): [{ at, name, acc, cid, house, given, moved }] ส่งซ้ำได้ ไม่เพิ่มซ้ำ */
+function slogHouses(list) {
+  let k = 0;
+  for (const r of Array.isArray(list) ? list : []) {
+    const at = Number(r && r.at) || 0, acc = accFrom(r && r.acc), who = r && r.cid ? `c${r.cid}` : acc;
+    if (!at || !r.name || slog.hasHouse(at, [who, acc, r.name])) continue;
+    if (slogAdd({ t: at, type: "sorted", by: String(r.name), target: null, ba: acc, s: 1, d: { house: r.house, given: r.given === true, moved: r.moved === true, at } }, null, null)) k++;
+  }
+  return k;
+}
 function actPage(d) {
   const q = String(d.q || "").trim().toLowerCase().slice(0, 60), cat = String(d.cat || ""), sys = d.sys === true, size = 50;
   const src = sys ? activity.concat(activitySys).sort((a, b) => a.t - b.t) : activity;
@@ -1732,6 +1806,7 @@ Events.on("playerConnecting", (connection) => {
     b.tries = (b.tries || 0) + 1; b.lastTry = new Date().toISOString();
     saveBans();
     console.log(`[${RES}] refused ${connection.nickname || "?"} (${acc || "no account"}): banned as ${b.name} - matched by ${hit.by}${changed ? " - saved new ids/account for this ban" : ""}`);
+    log("banTry", null, String(connection.nickname || "?"), { acc, as: lastName(hit.acc, b.name), n: b.tries, reason: b.reason });
     sec.discord("banTry", `⛔ **${sec.safe(connection.nickname || "?")}** พยายามเข้า แต่ถูกแบนอยู่ (ตรงกับ ${sec.safe(b.name)} · ด้วย ${sec.safe({ account: "บัญชี", "account (alt)": "บัญชีที่เคยใช้", steam: "Steam", epic: "Epic", hw: "เครื่อง", ip: "IP" }[hit.by] || hit.by)}) · ครั้งที่ ${b.tries}`);
     connection.reject(`คุณถูกแบนจากเซิร์ฟนี้\nเหตุผล: ${b.reason}${b.until ? `\nเข้าได้อีกครั้ง: ${thTime(b.until)}` : ""}`);
   } catch (e) { console.error(`[${RES}] ban check failed: ${e && e.message}`); }
@@ -1765,7 +1840,48 @@ Events.on("resourceStart", (name) => { if (name === DIRECTOR) setTimeout(syncDir
 Events.on("playerConnect", (player) => { setTimeout(() => syncDirector(player), 2000); });
 for (const p of allPlayers()) noteSeen(p);
 Events.on("playerConnect", (player) => { sidOf(player); noteSeen(player); setTimeout(() => applyTag(player), 1500); sec.discord("join", `➡️ ${sec.safe(nameOf(player))} เข้าเซิร์ฟ`); });
-Events.on("playerDisconnect", (player) => { sec.discord("join", `⬅️ ${sec.safe(nameOf(player))} ออกจากเซิร์ฟ`); noteLeft(player); sec.forget(player); state.delete(player.id); charNames.delete(player.id); dropDiscordTag(player.id); covered.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
+// v1.23.0 เข้า / ออก / หมดสติ ลง Log ของเว็บ
+const joined = new Map(); // player.id -> { at: เข้ามาตอนไหน (0 = อยู่ก่อน resource เปิด), ch: ตัวละครที่จดแล้ว }
+for (const p of allPlayers()) joined.set(p.id, { at: 0, ch: (activeChar(p) || {}).id || "" });
+Events.on("playerConnect", (player) => { if (!joined.has(player.id)) joined.set(player.id, { at: Date.now(), ch: "" }); });
+Events.on("hmp:character:loaded", (payload) => {
+  const p = payload && payload.player, ch = p && activeChar(p), j = p && joined.get(p.id);
+  if (!ch || !j || j.ch === (ch.id || ch.name)) return;
+  notePerson(p); log("join", p, null, { swap: !!j.ch }); j.ch = ch.id || ch.name;
+});
+function logLeave(p) {
+  const j = joined.get(p.id); joined.delete(p.id); downNow.delete(p.id);
+  if (j) log("leave", p, null, { min: j.at ? Math.round((Date.now() - j.at) / 60000) : null, noChar: !j.ch, who: /^\d+$/.test(j.ch) ? `c${j.ch}` : "" }); // ตอนนี้ตัวละครอาจถูกปิดไปแล้ว ใช้เลขที่จำไว้
+}
+const beaten = new Map(), downNow = new Map(); // player.id -> { by, t } คนที่ทำให้ล้ม · player.id -> ล้มอยู่ไหม
+Events.on("pvpDefeat", (victim, killer, kind) => { if (victim && killer && kind === "death") beaten.set(victim.id, { by: nameOf(killer), t: Date.now() }); });
+Events.on("playerDied", (p, npc) => {
+  if (!p) return;
+  downNow.set(p.id, true);
+  setTimeout(() => { // รอ pvpDefeat ที่อาจมาทีหลัง
+    const b = beaten.get(p.id); beaten.delete(p.id);
+    log("down", p, null, { why: b && Date.now() - b.t < 5000 ? `โดย ${b.by}` : npc != null ? "โดนมอนสเตอร์หรือ NPC" : "" });
+  }, 500);
+});
+// ล้มเพราะหิว / กระหาย: เกมไม่ส่งเหตุการณ์ ถาม sixski-hud ทุก 5 วินาที (รอบแรกหลังเข้าเกมแค่จำไว้)
+function watchDown() {
+  let hud = null; try { hud = Exports.get("sixski-hud", "api"); } catch { /* ไม่ได้เปิด */ }
+  if (!hud || typeof hud.isDown !== "function") return;
+  for (const p of allPlayers()) {
+    let on = false; try { on = !!hud.isDown(p); } catch { continue; }
+    if (on && downNow.get(p.id) === false) log("down", p, null, { why: "หิวหรือกระหาย" });
+    downNow.set(p.id, on);
+  }
+}
+setInterval(watchDown, 5000);
+// คะแนนบ้าน: hmp-houses บอกทุกครั้งที่คะแนนเปลี่ยน ไม่ว่าระบบไหนให้
+Events.on("hmp:houses:points", (e) => {
+  const x = e && e.transaction; if (!x || !x.amount) return;
+  const cid = x.actorCharacterId || (/:c(\d+)$/.exec(String(x.reference || "")) || [])[1], acc = cid && accByChar.get(String(cid));
+  const p = acc && allPlayers().find((y) => accOf(y) === acc && (activeChar(y) || {}).id === String(cid)), nm = p ? nameOf(p) : acc && (people[acc].ids || []).length === 1 ? lastName(acc, "") : "";
+  log("points", null, null, { house: x.house, amount: x.amount, after: x.balanceAfter, reason: x.reason, who: cid ? `c${cid}` : "", name: nm ? withTag(nm, acc) : `บ้าน${SL.houseOf(x.house)[1]}`, self: !nm });
+});
+Events.on("playerDisconnect", (player) => { logLeave(player); sec.discord("join", `⬅️ ${sec.safe(nameOf(player))} ออกจากเซิร์ฟ`); noteLeft(player); sec.forget(player); state.delete(player.id); charNames.delete(player.id); dropDiscordTag(player.id); covered.delete(player.id); sids.delete(player.id); held.delete(player.id); for (const w of watchers.values()) w.delete(player.id); });
 
 // ---------------------------------------------------------------------
 // คำสั่งแชต / console
@@ -1784,6 +1900,7 @@ function checkLines(player) {
     `[ADMIN] God mode: ${x && x.god ? "ON" : "off"} - food/water stop: ${rn && typeof rn.setFrozen === "function" ? "OK" : "FAIL (rp-needs missing or older than 1.8.0)"}`,
     `[ADMIN] Game voices: ${applyVoices() ? "OK" : "FAIL (ArcaneMP too old)"} - ${Object.entries({ floo: "Floo", world: "game NPCs", characters: "our NPCs", npcs: "enemies" }).map(([k, n]) => `${n} ${voicesNow()[k] ? "ON" : "off"}`).join(", ")}`,
     `[ADMIN] Names: ${allPlayers().filter(activeChar).length}/${allPlayers().length} online from character creation - Discord: ${allPlayers().filter(discordOf).length}/${allPlayers().length} read, ${Object.values(people).filter((r) => r.d).length} remembered - head tags: ${typeof TextLabel === "undefined" ? "FAIL (ArcaneMP too old)" : discordTagError ? "FAIL " + discordTagError : discordTags.size}`,
+    `[ADMIN] Web log: ${slog.status().ok ? `OK (${slog.status().days} days)` : "FAIL " + slog.status().error}`,
     `[ADMIN] Other systems: ${old.length ? "OLD " + old.join(", ") : "OK"}`];
 }
 Events.on("chatCommand", (player, message, command) => {
@@ -1861,6 +1978,7 @@ sec.setActions({
   exempt: (p) => canAny(p), // แอดมินถูกบันทึก แต่ไม่ถูกเตะ/แบนอัตโนมัติ
   kick: (p, why) => { log("kick", null, p, { reason: why, by: "ระบบเฝ้าระวัง" }); try { p.kick(why); } catch (e) { console.error(`[${RES}] watch kick: ${e && e.message}`); } },
   ban: (p, why) => { if (accOf(p)) banPlayer(p, why, "ระบบเฝ้าระวัง", false); },
+  report: (p, x) => log("cheat", p, null, x), // v1.23.0
 });
 const api = {
   version: VERSION,
@@ -1930,6 +2048,9 @@ const api = {
     saveUiPos(); send(player, "sixski:dark", { on: !!on });
   },
   log: (type, actor, target, detail) => log(type, actor, target, detail),
+  /** v1.23.0 Log ของเว็บ: ผลคัดบ้านที่มีอยู่แล้ว (Portkey_Dormitory) · สถานะไว้เช็กใน /statuscheck */
+  logHouses: (list) => slogHouses(list),
+  serverLog: () => slog.status(),
   /** ปุ่มเปิดเมนู เช่น "home" */
   menuKey: () => config.key,
   /** ยืมจอ: ปิดเมนู และกันไม่ให้เปิดจนกว่าจะ release */
@@ -1941,6 +2062,7 @@ const api = {
 };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] export api failed: ${e.message}`); }
 
+{ const k = slogImport(); if (k) console.log(`[${RES}] server log: added ${k} older activities`); }
 const heads = Object.values(rk.members).filter((m) => m.rank === HEAD.id).length;
 console.log(`[${RES}] v${VERSION} ready · key ${config.key.toUpperCase()} · ranks ${rk.ranks.length} · members ${Object.keys(rk.members).length} · Head_Admin ${heads}${firstRun ? " · (moved config.json admins to rank Admin)" : ""} · data: ${DATA_DIR}`);
 if (!heads) console.log(`[${RES}] no Head_Admin yet: type  sixski-head <player ID>  while the player is online`);
