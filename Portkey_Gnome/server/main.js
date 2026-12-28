@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.3 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
-// /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | live | throw | size [เท่า] | off   (เฉพาะแอดมิน)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.4 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
+// /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.2.3";
+const VERSION = "0.2.4";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -18,7 +18,8 @@ const HOLD = { x: 0, y: 0, z: -50, pitch: 0, yaw: 0, roll: 0 };
 const SPEED = { walk: 45, glide: 45, run: 250 };   // ซม. ต่อวินาที
 const GRAVITY = 980, RELEASE_MS = 450, SWAP_MS = 450, FLY_MS = 33, GLIDE_MS = 100, SHOW_MS = 10000;
 const TALL = 72, SIZE = 0.5, HAND = 0.3;   // โมเดลเต็มสูง 72 ซม. บนพื้นราว 36 ซม. ในมือราว 22 ซม.
-// สีของโนมบนพื้น: วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูป · ในมือ (equipProp) เปลี่ยนรูปไม่ได้ ใช้ MI_Gnome ที่ใส่รูปมาแล้ว · /gnome live = ตัวแบบเดียวกับบนพื้นเกาะมือ ไว้เทียบว่าคนอื่นเห็นสีไหม
+// สีของโนม: วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูป ใช้ได้กับตัวที่วางในโลกเท่านั้น
+// v0.2.4 โนมในมือก็เป็นตัวในโลกที่เกาะมือ (ride) เพราะของในมือแบบ equipProp คนอื่นเห็นเป็นสีเทา · equipProp + MI_Gnome เหลือไว้ใช้เมื่อเกาะมือไม่ได้
 const MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";
 const HOLD_POSE = "/Game/Animation/Human/Hu_BM_Inv_Mallowsweet_Offer_anm.Hu_BM_Inv_Mallowsweet_Offer_anm";   // ท่าถือตั้งต้นของ Portkey_Bag
 const HAND_MAT = asset("MI_Gnome");
@@ -91,6 +92,16 @@ function bagHold() {
 }
 /** เกมนับการหมุนของในมือแบบไหน (Portkey_Bag รู้จากการหาทิศมือ) */
 const holdRot = () => { try { return Exports.get("Portkey_Bag", "api").holdRot() || "s"; } catch { return "s"; } };
+/** ค่าหมุนที่บันทึกไว้นับตามของในมือ (equipProp) แปลงเป็นมุมของตัวในโลก · รหัสและสูตรเดียวกับ ROTS ในฝั่งผู้เล่น */
+function worldAngles(o, rot) {
+  const plain = { pitch: o.pitch, yaw: o.yaw, roll: o.roll }, sign = { a: [-1, -1, -1], p: [-1, 1, -1], y: [1, -1, 1] }[rot];
+  if (sign) return { pitch: o.pitch * sign[0], yaw: o.yaw * sign[1], roll: o.roll * sign[2] };
+  if (rot !== "b") return plain;
+  const R = Math.PI / 180, cp = Math.cos(o.pitch * R), sp = Math.sin(o.pitch * R), cy = Math.cos(o.yaw * R), sy = Math.sin(o.yaw * R), cr = Math.cos(o.roll * R), sr = Math.sin(o.roll * R);
+  const m = [[cp * cy, cp * sy, sp], [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp], [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]];
+  const x = m.map((a) => a[0]), y = m.map((a) => a[1]), z = m.map((a) => a[2]), yaw = Math.atan2(x[1], x[0]), side = [-Math.sin(yaw), Math.cos(yaw)];
+  return { pitch: Math.atan2(x[2], Math.hypot(x[0], x[1])) / R, yaw: yaw / R, roll: Math.atan2(z[0] * side[0] + z[1] * side[1], y[0] * side[0] + y[1] * side[1]) / R };
+}
 /** ขนาดในมือที่พิมพ์ไว้ ใช้จนกว่าจะบันทึกค่าใหม่ในคลัง (อันไหนใหม่กว่าใช้อันนั้น) */
 const handSize = (saved) => { if (hand && handFor !== JSON.stringify(saved)) hand = 0; return hand; };
 /** nums = เลขที่พิมพ์ต่อท้าย /gnome hold (x y z pitch yaw roll) ทับทีละช่อง */
@@ -98,25 +109,36 @@ function hold(d, nums = [], side = "") {
   const saved = bagHold(), scale = handSize(saved) || (saved && saved.scale) || HAND, at = side || (saved ? saved.hand : "r"), socket = SOCKET[at], off = saved ? { ...saved.off } : { ...HOLD, z: HOLD.z * scale };
   Object.keys(HOLD).forEach((k, i) => { const v = Number(nums[i]); if (nums[i] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
   d.off = off; d.saved = !!saved; d.hand = at;
-  try { if (d.live) ride(d, socket, off, scale); else d.p.equipProp(MESH, { key: PROP_KEY, socket, materials: { 0: HAND_MAT }, offset: { ...off, scale } }); }
-  catch (e) { unride(d); say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
-  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "", carry: d.mode === "hold", still: !!d.live, wild: d.wild ? { bag: d.wild.bag } : null }); return true;
+  const rot = holdRot();
+  try { ride(d, socket, off, scale, rot); }
+  catch (e) { unride(d); console.warn(`[${RES}] hand object failed, using a prop: ${e && e.message}`); }
+  try { if (!d.riding) d.p.equipProp(MESH, { key: PROP_KEY, socket, materials: { 0: HAND_MAT }, offset: { ...off, scale } }); }
+  catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
+  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot, clip: d.mode === "hold" && saved ? saved.pose : "", carry: d.mode === "hold", still: !!d.riding, wild: d.wild ? { bag: d.wild.bag } : null }); return true;
 }
 /** โนมตัวจริง (มีท่าทาง ใส่สีแบบตัวบนพื้น) เกาะของจิ๋วที่เกาะมืออีกที */
-function ride(d, socket, off, scale) {
+function ride(d, socket, off, scale, rot) {
   const at = posOf(d.p) || d.from, old = d.riding, key = `${RES}-hand-${++seq}`; d.riding = null;
   try {
     const root = WorldObject.create(key, ROOT_MESH, { x: at.x, y: at.y, z: at.z, scale: 0.01, collision: false, streamRange: 15000, physics: true, massKg: 0.1 });
     if (!root) throw new Error("create gave nothing");
-    d.riding = [{ key }];
+    d.riding = [{ key }]; d.rideArea = at.areaId;
     if (at.areaId !== "Overland" && typeof root.setVirtualWorld === "function") root.setVirtualWorld(0, at.areaId);
     const g = put(at, at.areaId, 0, { animation: ANIM.struggle, scale }); if (!g) throw new Error(lastErr);
     d.riding.unshift(g);
     if (root.attachTo(d.p, socket) === false) throw new Error("attach to hand refused");
-    if (g.o.attachTo(root, { x: off.x, y: off.y, z: off.z }, { pitch: off.pitch, yaw: off.yaw, roll: off.roll }) === false) throw new Error("attach to root refused");
-  } finally { if (old) old.forEach(drop); }   // ย้ายมือ: ตัวใหม่มาแล้วค่อยเอาตัวเก่าออก
+    if (g.o.attachTo(root, { x: off.x, y: off.y, z: off.z }, worldAngles(off, rot)) === false) throw new Error("attach to root refused");
+  } finally { if (old) { d.oldRide = old; setTimeout(() => old.forEach(drop), 120); } }   // ย้ายมือ: ตัวเก่าอยู่ต่ออีกนิด ไม่ให้เห็นช่วงว่าง
 }
-function unride(d) { if (d.riding) d.riding.forEach(drop); d.riding = null; }
+function unride(d) { for (const k of ["riding", "oldRide"]) { if (d[k]) d[k].forEach(drop); d[k] = null; } }
+/** คนถือย้ายแผนที่: ของในโลกไม่ตามไปเอง ต้องสร้างใหม่ที่แผนที่นั้น */
+function followArea() {
+  for (const d of [...demos.values()]) {
+    if (!d.riding) continue;
+    const at = posOf(d.p); if (!at || at.areaId === d.rideArea) continue;
+    if (!hold(d, Object.keys(HOLD).map((k) => d.off[k]), d.hand)) stop(d.p);
+  }
+}
 function letGo(d) { if (!d.held) return; d.held = false; unride(d); try { d.p.clearProp(PROP_KEY); } catch { /* ไม่เป็นไร */ } send(d.p, "pkgn:wiggle", { on: false }); }
 
 const dist = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
@@ -172,7 +194,7 @@ function fly(d, f, g) {
   d.timers.push(timer);
 }
 
-const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand, run around with it, left click throws it", "/gnome live - hold a moving gnome (test: do other players see its colour?)", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome off - remove"];
+const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand, run around with it, left click throws it", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome off - remove"];
 function start(p, args) {
   const mode = String(args[0] || "").toLowerCase();
   if (!can(p)) return say(p, host() ? "Admins only (rank needs the Gnome permission)." : "sixski-admin is not running.");
@@ -192,7 +214,7 @@ function start(p, args) {
   if (mode === "run" && args[1] !== undefined && Number.isFinite(n)) d.speed = Math.min(900, Math.max(50, n));
   if (mode === "skin" && args[1] !== undefined) { d.mat = String(args[1]); if (!MATPATH.test(d.mat)) return say(p, "That is not a material path."); }
   demos.set(p.id, d);
-  if (mode === "live") { d.live = true; d.mode = "hold"; }
+  if (mode === "live") d.mode = "hold";   // ชื่อเดิมตอนทดลอง
   if (d.mode === "hold") {
     // ปรับตำแหน่งในมือ: /gnome hold x y z pitch yaw roll
     if (!hold(d, args.slice(1))) return stop(p);
@@ -248,7 +270,7 @@ Events.onClient("pkgn:grab", guard("grab", garden.grab));
 Events.onClient("pkgn:keep", guard("keep", (p) => { const d = demos.get(p.id); if (d && d.wild && d.held && d.mode === "hold") garden.keep(p, d.wild); }));
 Events.onClient("pkgn:pinop", guard("pin", garden.pinOp));
 Events.onClient("pkgn:map", guard("map", garden.mapped));
-const gardenTimer = setInterval(() => { try { garden.tick(); } catch (e) { console.error(`[${RES}] garden failed: ${e && e.stack}`); } }, garden.TICK_MS);
+const gardenTimer = setInterval(() => { try { garden.tick(); followArea(); } catch (e) { console.error(`[${RES}] garden failed: ${e && e.stack}`); } }, garden.TICK_MS);
 
 Events.onClient("pkgn:throw", (p) => { try { toss(demos.get(p.id)); } catch (e) { console.error(`[${RES}] throw failed: ${e && e.message}`); stop(p); } });
 
