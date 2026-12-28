@@ -1,9 +1,10 @@
 // เทสฝั่งผู้เล่น: node test/client.test.js
 "use strict";
 const assert = require("node:assert"), vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
-const on = new Map(), webOn = new Map(), toWeb = [], toSrv = [], local = []; let created = 0, destroyed = 0;
+const on = new Map(), webOn = new Map(), toWeb = [], toSrv = [], local = []; let created = 0, destroyed = 0, later = null, every = null; const keys = new Map();
 const ctx = {
-  console, JSON, setTimeout: (f) => f(),
+  console, JSON, setTimeout: (f, ms) => { if (ms === 8000) { later = f; return 1; } return f(); }, clearTimeout: () => { later = null; }, setInterval: (f) => { every = f; return 1; }, clearInterval: () => { every = null; },
+  Key: { bind: (k, how, f) => keys.set(`${k} ${how}`, f) },
   Events: { on: (n, f) => on.set(n, f), emitServer: (n, d) => toSrv.push([n, JSON.parse(d)]), emit: (n, v) => local.push([n, v]) },
   Web: { createView: () => { created++; return 5; }, on: (id, n, f) => webOn.set(n, f), emit: (id, n, d) => toWeb.push([n, d]), focusView() {}, destroyView: () => { destroyed++; } },
   Game: { notify: (t) => local.push(["notify", t]) },
@@ -30,5 +31,17 @@ test("ปิดสมุด: ปิดหน้า · บอกเซิร์�
   assert.strictEqual(destroyed, 1);
   assert.deepStrictEqual(toSrv.pop(), ["pkbook:act", { op: "close" }]);
   assert.deepStrictEqual(local.pop(), ["portkey:uiOpen", false]);
+});
+test("v1.4.0 การ์ดดวล: F พร้อม · Backspace ไม่พร้อม · พิมพ์แชทอยู่ไม่นับ", () => {
+  const n = toSrv.length, duel = (d) => on.get("pkbook:duel")(JSON.stringify(d)), f = keys.get("f down"); f(); assert.strictEqual(toSrv.length, n, "ไม่มีการ์ด = F ไม่ทำอะไร");
+  duel({ op: "ask", vs: "Ron" }); webOn.get("duel:ready")(); assert.strictEqual(toWeb.at(-1)[0], "duel:state"); assert.deepStrictEqual(local.at(-1), ["portkey:uiOpen", true]);
+  on.get("portkey:chatOpen")(true); f(); assert.strictEqual(toSrv.length, n); on.get("portkey:chatOpen")(false);
+  f(); keys.get("backspace down")(); assert.deepStrictEqual(toSrv.slice(n).map((x) => x[1].ev), ["ready", "no"]);
+  duel({ op: "count", n: 3 }); assert.deepStrictEqual(local.at(-1), ["portkey:uiOpen", false]);
+});
+test("v1.4.0 ลำแสงชนกัน: นับการกด F ทีละครั้ง กดค้างไม่นับ · จบแล้วปิดการ์ดเอง", () => {
+  const duel = (d) => on.get("pkbook:duel")(JSON.stringify(d)), f = keys.get("f down"), up = keys.get("f up"); duel({ op: "link", on: false }); f(); assert.ok(!every); up();
+  duel({ op: "link", on: true, ratio: 0.5 }); f(); f(); f(); up(); f(); up(); every(); assert.deepStrictEqual(toSrv.pop(), ["pkbook:duel", { ev: "mash", n: 2 }]);
+  duel({ op: "end", win: true }); assert.ok(!every); const d = destroyed; later(); assert.strictEqual(destroyed, d + 1);
 });
 console.log(`\n${pass} passed`);

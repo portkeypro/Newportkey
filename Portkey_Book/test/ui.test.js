@@ -139,7 +139,23 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await feed(many(K.hist)); await tb.click('[data-c="tab"][data-v="1"]'); await tb.waitForTimeout(200); await shot(tb, "class-history.png");
   ok("ประวัติ: เห็นคาบเก่า ใครผ่าน ใครขาด", /ผ่าน 2\/3/.test(await txt(tb)) && /ยังไม่ผ่าน 1 คน/.test(await txt(tb)), await txt(tb));
   await feed({ ...K.hist, rec: { ...K.hist.rec, stu: K.hist.rec.stu.map((s) => ({ ...s, st: "fail", can: true })) } }); await tb.click('[data-c="makeup"]'); ok("กดสอบซ่อม", (await lastCls()).a === "makeup");
+  // ================= v1.4.0 คาบดวลเวท =================
+  const V2 = X.duel; await feed(V2.before); await tb.click('[data-c="tab"][data-v="0"]'); await tb.click('[data-c="kind"][data-v="duel"]'); await tb.waitForTimeout(150); await shot(tb, "duel-before.png");
+  ok("ดวลเวท: เลือกขนาดเวที", /เวทียาว/.test(await txt(tb)) && /เปิดคาบดวล/.test(await txt(tb)), await txt(tb));
+  await tb.click('[data-c="dsize"][data-v="short"]'); await tb.click('[data-c="dopen"]'); ok("กดเปิดคาบดวล", (await lastCls()).a === "dopen" && (await lastCls()).size === "short");
+  const D2 = { ...V2.live, duel: { ...V2.live.duel, live: { ...V2.live.duel.live, m: null, res: V2.live.duel.live.res.concat([{ w: "นักเรียนชื่อยาวมากมาก", l: "Hermione Granger", s: "2:1" }]), stu: V2.live.duel.live.stu.map((s) => ({ ...s, ok: true })).concat(Array.from({ length: 14 }, (_, i) => ({ key: `z${i}`, name: `นักเรียนชื่อยาวมาก ${i}`, ok: true, st: "fail", txt: "มาเรียน ยังไม่ได้ดวล" }))) } } };
+  await feed(D2); await tb.click('#pr [data-v="c101"]'); await tb.click('#pr [data-v="c102"]'); await tb.waitForTimeout(150); await shot(tb, "duel-pick.png");
+  let fz2 = await fits(); ok("ดวลเวท: ไม่ล้นหน้า ตัวหนังสือไม่ถูกย่อ", fz2.every((x) => x[0] <= 1 && x[1] === 17), JSON.stringify(fz2));
+  await tb.hover('#pr [data-v="c102"]'); ok("ชี้เมาส์ที่ชื่อ: พื้นหลังไม่เข้มทับตัวหนังสือ", /0\.2\)$/.test(await tb.evaluate(() => getComputedStyle(document.querySelector('#pr [data-v="c102"]')).backgroundColor)));
+  await tb.click('[data-c="dpair"]'); d1 = await lastCls(); ok("กดเริ่มคู่", d1.a === "dpair" && d1.x === "c101" && d1.y === "c102", JSON.stringify(d1));
+  await feed(V2.during); await tb.waitForTimeout(150); await shot(tb, "duel-during.png"); ok("ระหว่างดวล: เห็นคู่และหยุดได้", /กำลังดวล · ยกที่ 1/.test(await txt(tb)), await txt(tb)); await tb.click('[data-c="dstop"]'); ok("กดหยุดคู่", (await lastCls()).a === "dstop");
   await tb.close();
+  const dp = await b.newPage({ viewport: { width: 1920, height: 1080 } }); dp.on("pageerror", (e) => errs.push(`duel: ${e.message}`)); await dp.goto("file://" + path.join(ROOT, "ui", "duel.html")); await dp.evaluate(() => { document.body.style.background = "#3a4048"; });
+  let di = 0; for (const [d, re] of [[{ op: "ask", vs: "Ron Weasley" }, /พร้อม/], [{ op: "count", n: 3 }, /3/], [{ op: "link", on: true, ratio: 0.62, left: 12000, round: 3 }, /กด F รัวๆ/], [{ op: "end", win: true, t: "ประทับตราบทที่ 1 แล้ว · +5 แต้มบ้าน" }, /คุณชนะ/]]) {
+    await dp.evaluate((d) => window.dispatchEvent(new CustomEvent("duel:state", { detail: JSON.stringify(d) })), { vs: "Ron Weasley", me: 1, foe: 1, round: 2, ...d }); await dp.waitForTimeout(350);
+    ok(`การ์ดดวล ${d.op}`, re.test(await dp.textContent("body"))); await shot(dp, `dcard-${di++}.png`);
+  }
+  await dp.close();
 
   // ================= หน้า ADMIN =================
   const page = await b.newPage({ viewport: { width: 1280, height: 900 } });
@@ -197,6 +213,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await shot(page, "admin-set.png");
   await page.fill("#bk-chp2", "8"); await page.click('#content [data-bk="chsave"]'); await page.click('#content [data-bk="copen"]');
   await page.selectOption('#content [data-bk="csub"][data-v="talent:swift"]', "ปรุงยา");
+  await page.fill("#bk-cwin", "9"); await page.click('#content [data-bk="cdsave"]'); ok("ตั้งแต้มดวล", await page.evaluate(() => window.acts.some((x) => x[1] === "cls" && x[2].win === 9 && x[2].lose === 2)));
   const cs = await page.evaluate(() => window.acts.filter((x) => x[1] === "cls").map((x) => x[2]));
   ok("ตั้งค่าคาบฝึก: แต้มบ้าน และย้ายวิชา", cs[0].hp === 8 && cs[1].id === "talent:swift" && cs[1].sub === "ปรุงยา", JSON.stringify(cs));
   if (SHOT) await (await page.$('#content .bk-sec:has(#bk-chp2)')).screenshot({ path: path.join(SHOT, "admin-class.png") });

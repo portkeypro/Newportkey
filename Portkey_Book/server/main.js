@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const PG_QUEST = "bookQuest", PG_TEACH = "bookTeach", PG_SET = "bookSet";
 const HOUSES = ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"];
@@ -169,7 +169,7 @@ function fixSettings() {
   for (const [k, t] of Object.entries(s.teachers)) { if (!t || typeof t !== "object") { delete s.teachers[k]; continue; } t.name = String(t.name || "?").slice(0, 60); t.subjects = Array.isArray(t.subjects) ? t.subjects.map(String).slice(0, 40) : []; }
   if (!s.rnd || typeof s.rnd !== "object") s.rnd = {};
   if (!s.cls || typeof s.cls !== "object") s.cls = {};   // v1.3.0 คาบฝึก: แต้มบ้านตอนผ่าน · เปิดสอนศาสตร์มืด · คาถาไหนอยู่วิชาไหน (ไม่มี = ค่าเริ่มต้น)
-  s.cls = { hp: clampInt(s.cls.hp, 0, 1000, 5), dark: s.cls.dark === true, map: s.cls.map && typeof s.cls.map === "object" && !Array.isArray(s.cls.map) ? s.cls.map : {} };
+  s.cls = { hp: clampInt(s.cls.hp, 0, 1000, 5), win: clampInt(s.cls.win, 0, 1000, 5), lose: clampInt(s.cls.lose, 0, 1000, 2), dark: s.cls.dark === true, map: s.cls.map && typeof s.cls.map === "object" && !Array.isArray(s.cls.map) ? s.cls.map : {} };
   s.rnd.solo = { n: clampInt(s.rnd.solo && s.rnd.solo.n, 0, 20, 3), same: !!(s.rnd.solo && s.rnd.solo.same), norep: !(s.rnd.solo && s.rnd.solo.norep === false) };
   s.rnd.team = { n: clampInt(s.rnd.team && s.rnd.team.n, 0, 10, 1), same: true, norep: !(s.rnd.team && s.rnd.team.norep === false) };
 }
@@ -1154,7 +1154,8 @@ function clsWhy(teacher, p, key, sub, items) {
   if (!p) return "ออฟไลน์";
   if (regOf(key, p, sub) !== true) return "ยังไม่ได้ลงวิชานี้";
   if (!nearTo(teacher, p)) return "ไม่อยู่ในห้อง";
-  const o = liveOf(key); if (o) return "อยู่ในคาบอื่น";
+  if (liveOf(key)) return "อยู่ในคาบอื่น";
+  if (duel.busy(p)) return "กำลังดวลอยู่";
   const s = skillsApi(); if (!s) return "ระบบสกิลไม่พร้อม";
   let why = null;
   for (const it of items) { const w = s.lessonBlock(p, it.kind, it.key); if (!w) return null; why = why || w; }
@@ -1235,7 +1236,11 @@ function clsBack(player) {
   x.st = "wait"; clsInvite(c, key, "later"); clsPushOf(c);
 }
 function clsTick() {
-  const now = Date.now();
+  const now = Date.now(), dc = duelCls;
+  if (dc) {
+    const T = playerByKey(dc.tk); if (T) { dc.away = 0; duelJoin(T, dc); } else if (!dc.away) dc.away = now;
+    if (now - dc.t > CLS_MAX_MS || (dc.away && now - dc.away > CLS_AWAY_MS)) duelEnd();
+  }
   for (const c of [...live.values()]) {
     if (playerByKey(c.tk)) c.away = 0; else if (!c.away) c.away = now;
     if (now - c.t > CLS_MAX_MS || (c.away && now - c.away > CLS_AWAY_MS)) clsEnd(c);
@@ -1251,6 +1256,7 @@ function stuView(c, k, x) {
   if (n > 1 && x.st !== "absent") txt += ` ${d}/${n}`;
   if (x.stamped) txt += " · ได้ตรา";
   if (x.mk) txt += " · สอบซ่อม";
+  if (c.duel) txt = x.st === "absent" ? HOLD.absent : x.w + x.l ? `ชนะ ${x.w} แพ้ ${x.l}${x.stamped ? " · ได้ตรา" : ""}` : "มาเรียน ยังไม่ได้ดวล";
   return { key: k, name: x.name, house: x.house, st: x.st, txt };
 }
 const clsView = (c) => ({ id: c.id || "", t: c.t, end: c.end || 0, sub: c.sub, ch: c.ch, by: c.by, mk: !!c.mk, open: live.get(c.tk) === c, items: c.items, stu: Object.entries(c.stu).map(([k, x]) => stuView(c, k, x)) });
@@ -1264,7 +1270,7 @@ function clsState(player) {
   const items = sub ? itemsOfSubject(sub) : [];
   const sel = (Array.isArray(o.items) ? o.items : []).filter((id) => items.some((x) => itemId(x) === id)).slice(0, CLS_ITEMS);
   const pick = items.filter((x) => sel.includes(itemId(x)));
-  const c = k && live.get(k), on = onlineByKey(), list = [], out = [];
+  const c = k && live.get(k), dc = duelCls, on = onlineByKey(), list = [], out = [];
   if (sub && sk) {
     const useSub = c ? c.sub : sub, useItems = c ? c.items : pick;
     for (const [key, p] of Object.entries(on)) {
@@ -1282,12 +1288,128 @@ function clsState(player) {
   const h = o.hist ? rows.find((x) => x.id === o.hist) : null;
   return {
     ready: !!sk, subs: S.subs, sub, ch, chapters: tot, max: CLS_ITEMS, hp: settings.cls.hp, items: items.map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, img: x.img, y1: x.y1, lv: x.lv || 0 })), sel,
+    duel: sub === S_DADA || dc ? { live: dc && dc.tk === k ? duelView(player, dc) : null, busy: !!dc && dc.tk !== k, why: duel.why() } : null,
     list: list.slice(0, 60), out: out.slice(0, 40), live: c ? clsView(c) : null,
     hist: rows.slice(-40).reverse().map((x) => ({ id: x.id, t: x.t, sub: x.sub, ch: x.ch, by: x.by, items: itemsText(x), n: clsPassed(x), all: Object.keys(x.stu).length })),
-    rec: h ? { ...clsView(h), stu: Object.entries(h.stu).map(([key, x]) => ({ ...stuView(h, key, x), can: x.st !== "pass" && !c && !!on[key] && nearTo(player, on[key]) && !liveOf(key) })) } : null,
+    rec: h ? { ...clsView(h), stu: Object.entries(h.stu).map(([key, x]) => ({ ...stuView(h, key, x), can: !h.duel && x.st !== "pass" && !c && !!on[key] && nearTo(player, on[key]) && !liveOf(key) })) } : null,
   };
 }
+// ---------------------------------------------------------------------
+// v1.4.0 ⚔️ คาบดวลเวท (วิชาป้องกันตัวจากศาสตร์มืด) · ตัวคุมคู่ดวลอยู่ใน server/duel.js
+// - เวทีมีอันเดียวทั้งเซิร์ฟ = เปิดได้ทีละคาบ ดวลทีละคู่ · จบคาบเวทีเก็บลงเอง
+// ---------------------------------------------------------------------
+let duelCls = null;      // คาบดวลที่เปิดอยู่ (รายการเดียวกับใน classes.json)
+let duelM = null;        // คู่ที่กำลังดวลในคาบ { a, b, m }
+const DUEL_ITEM = { kind: "duel", key: "duel", en: "คาบดวลเวท" };
+const mkDuelStu = (r, st) => ({ ...mkStu(r.name, r.house), st, w: 0, l: 0 });
+/** นักเรียนที่ลงวิชานี้และอยู่ในห้องตอนนี้ */
+function duelRoom(player, c) {
+  const out = [];
+  for (const [key, p] of Object.entries(onlineByKey())) if (key !== c.tk && nearTo(player, p) && regOf(key, p, c.sub) === true) out.push([key, p]);
+  return out;
+}
+function duelJoin(player, c) {
+  let n = 0;
+  for (const [key, p] of duelRoom(player, c)) if (!c.stu[key] || c.stu[key].st === "absent") { c.stu[key] = mkDuelStu(recOf(p), "fail"); n++; }
+  if (n) clsSave();
+}
+const DUEL_PH = { ask: "รอทั้งคู่กด F", count: "กำลังนับถอยหลัง", fight: "กำลังดวล", rest: "พักระหว่างยก", link: "ลำแสงชนกัน" };
+function duelView(player, c) {
+  duelJoin(player, c);
+  const here = new Set(duelRoom(player, c).map(([k]) => k)), D = duelM;
+  return {
+    size: c.size, sub: c.sub, ch: c.ch, t: c.t, table: duel.table() !== "game", win: settings.cls.win, lose: settings.cls.lose,
+    m: D ? { a: c.stu[D.a].name, b: c.stu[D.b].name, sa: D.m ? D.m.score[0] : 0, sb: D.m ? D.m.score[1] : 0, round: D.m ? D.m.round : 0, txt: DUEL_PH[D.m ? D.m.phase : "ask"] || "" } : null,
+    res: c.res.slice(-6).reverse(),
+    stu: Object.entries(c.stu).filter(([, x]) => x.st !== "absent").map(([key, x]) => ({ key, name: x.name, st: x.st, ok: here.has(key) && !liveOf(key), txt: D && (D.a === key || D.b === key) ? "กำลังดวล" : !here.has(key) ? "ไม่อยู่ในห้อง" : liveOf(key) ? "อยู่ในคาบอื่น" : stuView(c, key, x).txt })),
+  };
+}
+const duelPush = () => { if (duelCls) clsPush(playerByKey(duelCls.tk)); };
+/** ผลของนักเรียน 1 คน: ตราบทนี้ + แต้มบ้าน (แต้มเฉพาะครั้งแรกของคาบ กันปั๊ม) */
+function duelReward(c, key, won) {
+  const x = c.stu[key], p = playerByKey(key), rec = p ? recOf(p) : PL[key], out = [];
+  if (won) x.w++; else x.l++;
+  x.st = "pass"; if (!x.done.includes("duel:duel")) x.done.push("duel:duel");
+  if (!rec) return "";
+  if (!x.stamped && stuStatus(rec, c.sub, c.ch, regOf(key, p, c.sub)) === "ok") { stampOne(key, rec, p, c.sub, c.ch, c.by, true); clsHist(c, key); x.stamped = true; out.push(`ประทับตราบทที่ ${c.ch} แล้ว`); }
+  const pts = won ? settings.cls.win : settings.cls.lose;
+  if (!x.paid) {
+    x.paid = true;
+    if (pts > 0 && rec.house && awardHouse(rec.house, pts, `duel:${c.id}:${key}`, won ? "ชนะดวลเวท" : "ดวลเวท")) { rec.pts += pts; x.hp += pts; out.push(`+${pts} แต้มบ้าน`); }
+  }
+  save("players"); if (p) pushBook(p);
+  return out.join(" · ");
+}
+function duelPair(player, a, b) {
+  const c = duelCls;
+  if (duelM) return "มีคู่ที่กำลังดวลอยู่ รอให้จบก่อน";
+  if (a === b) return "เลือกนักเรียน 2 คน";
+  duelJoin(player, c);
+  const on = onlineByKey();
+  for (const k of [a, b]) {
+    const x = ownProp(c.stu, k) ? c.stu[k] : null, p = ownProp(on, k) ? on[k] : null;
+    if (!x || !p) return "ไม่พบนักเรียนคนนี้ในห้อง";
+    if (!nearTo(player, p)) return `${x.name}: ไม่อยู่ในห้อง`;
+    if (liveOf(k)) return `${x.name}: อยู่ในคาบอื่น`;
+  }
+  const D = { a, b, m: null }; duelM = D;
+  const e = duel.start(on[a], on[b], {
+    onState: (m) => { D.m = m; duelPush(); },
+    onEnd: (m, w, reason) => {
+      if (duelM === D) duelM = null;
+      let t = [reason, reason];
+      const T = playerByKey(c.tk), names = [c.stu[a].name, c.stu[b].name];
+      if (w === null) { if (T) toast(T, `การดวลถูกยกเลิก: ${reason}`, false); }
+      else {
+        t = [duelReward(c, a, w === 0), duelReward(c, b, w === 1)];
+        const s = { w: names[w], l: names[1 - w], s: m.score[w] === 2 ? `2:${m.score[1 - w]}` : "อีกฝ่ายหมดสติ" }; c.res.push(s); if (c.res.length > 60) c.res.shift();
+        for (const p of onlinePlayers()) { const k = keyOf(p); if (k !== a && k !== b && (k === c.tk || (k && ownProp(c.stu, k) && c.stu[k].st !== "absent"))) toast(p, `⚔️ ${s.w} ชนะ ${s.l} ${s.s}`); }
+      }
+      clsSave(); clsPush(T); return t;
+    },
+  });
+  if (e) duelM = null;
+  return e;
+}
+function duelEnd(msg) {
+  const c = duelCls; if (!c) return;
+  if (duelM) duel.cancel(playerByKey(duelM.a) || playerByKey(duelM.b) || (duelM.m && duelM.m.p[0]), msg || "จบคาบแล้ว");
+  duelM = null; duelCls = null; c.open = false; c.end = Date.now();
+  duel.setTable("game"); clsSave(); clsPush(playerByKey(c.tk));
+}
+const duel = require(path.join(RES_DIR, "server", "duel.js"))({ RES, send, nameOf, posOf });
+Events.onClient("pkbook:duel", (p, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } } if (d && typeof d === "object") duel.onClient(p, d); });
+Events.on("pvpDefeat", (v, k) => duel.onDefeat(v, k));
+Events.on("playerDied", (p) => duel.onDied(p));
+Events.on("wandLinkEnded", (l, w, r) => duel.onLinkEnded(l, w, r));
+const isDuelT = (player) => !!duelCls && duelCls.tk === keyOf(player);
+
 const CLS_ACTS = {
+  dopen(player, d) {
+    const k = keyOf(player), g = teachGuard(player, { sub: S_DADA }); if (g.e) return g.e.error;
+    if (!k) return "ตัวละครยังโหลดไม่เสร็จ";
+    if (live.has(k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
+    if (duelCls) return "มีคาบดวลเปิดอยู่แล้ว";
+    const e = duel.why(); if (e) return e;
+    const c = { id: `c${CL.seq++}`, t: Date.now(), end: 0, open: true, duel: true, tk: k, by: g.S.by, sub: S_DADA, ch: clampInt(d.ch, 1, nCh(S_DADA), 1), size: d.size === "short" ? "short" : "long", items: [DUEL_ITEM], stu: {}, res: [] };
+    let n = 0; const on = onlineByKey();
+    for (const [x, r] of Object.entries(PL)) if (x !== k && n < 100 && regOf(x, on[x], S_DADA) === true) { c.stu[x] = mkDuelStu(r, "absent"); n++; }
+    CL.list.push(c); if (CL.list.length > CLS_KEEP) CL.list.splice(0, CL.list.length - CLS_KEEP);
+    duelCls = c; duelM = null; duelJoin(player, c); clsSave();
+    const ok = duel.setTable(c.size);
+    alog("bookTeach", player, null, { msg: `เปิดคาบดวลเวท บท ${c.ch}`, by: c.by });
+    toast(player, ok ? "⚔️ เปิดคาบดวลแล้ว เวทีกำลังขึ้น" : "เปิดคาบแล้ว แต่เกมไม่ยอมยกเวทีขึ้น ดวลบนพื้นได้ตามปกติ", ok);
+    return null;
+  },
+  dpair(player, d) { return isDuelT(player) ? duelPair(player, String(d.x || ""), String(d.y || "")) : "ยังไม่ได้เปิดคาบดวล"; },
+  drnd(player) {
+    if (!isDuelT(player)) return "ยังไม่ได้เปิดคาบดวล";
+    // คนที่ดวลน้อยที่สุดได้ก่อน
+    const s = duelView(player, duelCls).stu.filter((x) => x.ok).map((x) => ({ k: x.key, n: duelCls.stu[x.key].w + duelCls.stu[x.key].l, r: Math.random() })).sort((a, b) => a.n - b.n || a.r - b.r);
+    return s.length < 2 ? "ต้องมีนักเรียนในห้องอย่างน้อย 2 คน" : duelPair(player, s[0].k, s[1].k);
+  },
+  dstop(player) { if (!isDuelT(player) || !duelM) return "ไม่มีคู่ที่กำลังดวล"; const D = duelM; duel.cancel(playerByKey(D.a) || playerByKey(D.b), "อาจารย์หยุดการดวล"); return null; },
+  dend(player) { if (!isDuelT(player)) return "ไม่มีคาบดวลที่เปิดอยู่"; const n = duelCls.res.length; duelEnd(); toast(player, `จบคาบดวลแล้ว ดวลไป ${n} คู่`); return null; },
   get(player, d) {
     const o = clsSel.get(player.id) || {};
     for (const k of ["sub", "ch", "items", "hist"]) if (d[k] !== undefined) o[k] = d[k];
@@ -1297,7 +1419,7 @@ const CLS_ACTS = {
   start(player, d) {
     const s = skillsApi(), k = keyOf(player); if (!s) return "ระบบสกิล (Portkey_Skills 1.18.0+) ยังไม่ทำงาน";
     if (!k) return "ตัวละครยังโหลดไม่เสร็จ";
-    if (live.has(k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
+    if (live.has(k) || (duelCls && duelCls.tk === k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
     const g = teachGuard(player, { sub: d.sub }); if (g.e) return g.e.error;
     const ch = clampInt(d.ch, 1, nCh(g.sub), 1);
     const items = itemsOfSubject(g.sub).filter((x) => Array.isArray(d.items) && d.items.includes(itemId(x))).slice(0, CLS_ITEMS).map((x) => ({ kind: x.kind, key: x.key, en: x.en }));
@@ -1329,8 +1451,8 @@ const CLS_ACTS = {
   end(player) { const c = live.get(keyOf(player)); if (!c) return "ไม่มีคาบที่เปิดอยู่"; clsEnd(c); toast(player, c.mk ? "จบสอบซ่อมแล้ว" : `จบคาบแล้ว ผ่าน ${clsPassed(c)} คน`); return null; },
   makeup(player, d) {
     const k = keyOf(player), h = CL.list.find((x) => x.id === d.id), key = String(d.key || "");
-    if (!k || !h || h.open || !mayView(player, h) || !ownProp(h.stu, key)) return "ไม่พบคาบนี้ในประวัติ";
-    if (live.has(k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
+    if (!k || !h || h.open || h.duel || !mayView(player, h) || !ownProp(h.stu, key)) return "ไม่พบคาบนี้ในประวัติ";
+    if (live.has(k) || (duelCls && duelCls.tk === k)) return "คุณมีคาบที่เปิดอยู่แล้ว จบคาบเดิมก่อน";
     if (!skillsApi()) return "ระบบสกิล (Portkey_Skills 1.18.0+) ยังไม่ทำงาน";
     const old = h.stu[key]; if (old.st === "pass") return "คนนี้ผ่านแล้ว";
     const items = h.items.filter((i) => !old.done.includes(itemId(i)) && (settings.cls.dark || !clsItems().some((x) => itemId(x) === itemId(i) && x.dark)));
@@ -1353,12 +1475,14 @@ function setState(player) {
     subjects: subjects(), fromSchool: hasSrc("subjects"), chapters: Object.fromEntries(subjects().map((s) => [s, nCh(s)])),
     teachers: Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, sub: subOf(on[k] || k), subjects: t.subjects, online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0 })), cands,
     money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
-    cls: { hp: settings.cls.hp, dark: settings.cls.dark, ready: !!skillsApi(), items: clsItems().map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, dark: !!x.dark, sub: subjectOf(x) })) },
+    cls: { hp: settings.cls.hp, win: settings.cls.win, lose: settings.cls.lose, dark: settings.cls.dark, ready: !!skillsApi(), items: clsItems().map((x) => ({ id: itemId(x), kind: x.kind, en: x.en, th: x.th, dark: !!x.dark, sub: subjectOf(x) })) },
   };
 }
 const SET_ACTS = {
   // v1.3.0 คาบฝึก: { hp, dark } หรือ { id, sub } = ย้ายคาถา/Talent ไปวิชาอื่น
   cls(actor, p) {
+    if (p.win !== undefined) settings.cls.win = clampInt(p.win, 0, 1000, settings.cls.win);
+    if (p.lose !== undefined) settings.cls.lose = clampInt(p.lose, 0, 1000, settings.cls.lose);
     if (p.hp !== undefined) settings.cls.hp = clampInt(p.hp, 0, 1000, settings.cls.hp);
     if (p.dark !== undefined) settings.cls.dark = !!p.dark;
     if (p.id !== undefined) {
@@ -1366,7 +1490,7 @@ const SET_ACTS = {
       if (p.sub === defSubject(x)) delete settings.cls.map[p.id]; else settings.cls.map[p.id] = p.sub;
     }
     save("settings");
-    alog("bookSet", actor, null, { msg: `คาบฝึก: ${p.id !== undefined ? `${p.id} › ${p.sub}` : `${settings.cls.hp} แต้ม · ศาสตร์มืด ${settings.cls.dark ? "เปิด" : "ปิด"}`}` });
+    alog("bookSet", actor, null, { msg: `คาบฝึก: ${p.id !== undefined ? `${p.id} › ${p.sub}` : `${settings.cls.hp} แต้ม · ดวลชนะ ${settings.cls.win} แพ้ ${settings.cls.lose} · ศาสตร์มืด ${settings.cls.dark ? "เปิด" : "ปิด"}`}` });
     for (const pl of onlinePlayers()) clsPush(pl);
     return "บันทึกแล้ว";
   },
@@ -1465,6 +1589,7 @@ function onCharacterLoaded(payload) {
 Events.on("hmp:character:loaded", onCharacterLoaded);
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
+  duel.cancel(player, `${nameOf(player)} หลุดจากเกม`);
   openBooks.delete(player.id); clsSel.delete(player.id); charId.delete(player.id); charName.delete(player.id);
   const t = pushTimers.get(player.id); if (t) { clearTimeout(t); pushTimers.delete(player.id); }
 });
@@ -1485,16 +1610,33 @@ function checkLines(p) {
     const solo = activeSolo(r, h, yearOf(p));
     lines.push(`ภารกิจเดี่ยวตอนนี้ ${solo.length} (เสร็จ ${solo.filter((q) => soloRec(r, q).done).length}) · ภารกิจร่วมของบ้าน ${activeTeam(h).length}${r.owed.length ? ` · รางวัลค้างรับ ${r.owed.length}` : ""}`);
   }
-  if (isTeacher(p)) lines.push(`ห้องเรียน: มินิเกมฝึกคาถา (Portkey_Skills 1.18.0+) ${yn(!!skillsApi())} · คาบที่เปิดอยู่ ${live.size} · ประวัติ ${CL.list.length} คาบ · ผ่านได้ ${settings.cls.hp} แต้มบ้าน · ศาสตร์มืด ${settings.cls.dark ? "เปิดสอน" : "ปิด"}`);
+  if (isTeacher(p)) lines.push(`ห้องเรียน: มินิเกมฝึกคาถา (Portkey_Skills 1.18.0+) ${yn(!!skillsApi())} · คาบที่เปิดอยู่ ${live.size} · ประวัติ ${CL.list.length} คาบ · ผ่านได้ ${settings.cls.hp} แต้มบ้าน · ดวลเวท ${duel.why() ? `❌ ${duel.why()}` : duelCls ? "เปิดคาบอยู่" : "✅"} (ชนะ ${settings.cls.win} แพ้ ${settings.cls.lose}) · ศาสตร์มืด ${settings.cls.dark ? "เปิดสอน" : "ปิด"}`);
   if (can(p, "quests") || can(p, "settings")) {
     const seen = Object.keys(condSeen);
     lines.push(`[แอดมิน] ภารกิจในคลัง ${Object.keys(QDB.list).length} · รอยืนยัน ${ST.pend.length} · บันทึก ${LOG.length} · อาจารย์ ${Object.keys(settings.teachers).length} คน · สัญญาณที่ได้รับแล้ว: ${seen.length ? seen.map(condName).join(", ") : "ยังไม่มี"}`);
   }
   return lines;
 }
+/** v1.4.0 ทดสอบระบบดวล (แอดมินเท่านั้น · ไม่ให้ตราหรือแต้มจริง) */
+function duelCmd(player, c, text) {
+  if (!isAdm(player)) return toast(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน", false);
+  if (duelCls) return say(player, "[duel] ตอนนี้มีคาบดวลจริงเปิดอยู่ รอจบคาบก่อนนะคะ");
+  if (c === "dueltable") {
+    const v = ["long", "short", "game"].includes(text.toLowerCase()) ? text.toLowerCase() : duel.table() === "game" ? "long" : "game";
+    const ok = duel.setTable(v);
+    return say(player, ok ? `[duel] ${v === "game" ? "เก็บเวทีลงแล้ว" : `ยกเวที${v === "long" ? "ยาว" : "สั้น"}ขึ้นแล้ว ดูที่ห้องเรียนป้องกันตัวจากศาสตร์มืด (พิมพ์ /dueltable อีกครั้งเพื่อเก็บ)`}` : "[duel] ❌ เกมไม่ยอมเปลี่ยนเวที");
+  }
+  if (!text) return say(player, `[duel] พิมพ์ชื่อผู้เล่นด้วย เช่น /${c} Harry`);
+  const q = text.toLowerCase(), others = onlinePlayers().filter((p) => p.id !== player.id), nm = (p) => nameOf(p).toLowerCase();
+  const t = others.find((p) => nm(p) === q) || others.find((p) => nm(p).startsWith(q)) || others.find((p) => nm(p).includes(q)) || others.find((p) => String(p.nickname || "").toLowerCase() === q);
+  if (!t) return say(player, `[duel] ไม่พบผู้เล่นชื่อ "${text.slice(0, 40)}"`);
+  const e = duel.start(player, t, { test: true, linkOnly: c === "linktest", onEnd: (m, w, reason) => { say(player, `[duel] ${w === null ? `ยกเลิก: ${reason}` : `จบ: ${nameOf(m.p[w])} ชนะ ${m.score[w]}:${m.score[1 - w]}`}`); return ["ทดสอบเท่านั้น ไม่ได้ตราหรือแต้ม", "ทดสอบเท่านั้น ไม่ได้ตราหรือแต้ม"]; } });
+  return say(player, e ? `[duel] ❌ ${e}` : `[duel] ส่งคำท้าให้ ${nameOf(t)} แล้ว กด F ทั้งคู่เพื่อเริ่ม`);
+}
 function onChat(player, message, command) {
   const c = String(command || "").toLowerCase();
   if (c === "book") return openBook(player);
+  if (["dueltable", "dueltest", "linktest"].includes(c)) return duelCmd(player, c, String(message || "").trim().replace(/^\/?(dueltable|dueltest|linktest)\s*/i, "").trim());
   if (c === "checkbook") for (const l of checkLines(player)) say(player, l);
 }
 Events.on("chatCommand", onChat);
@@ -1576,6 +1718,7 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   stopRetry();
   for (const c of [...live.values()]) clsEnd(c);
+  duelEnd("ระบบสมุดปิดชั่วคราว"); duel.stop();
   for (const t of [placeTimer, minTimer, rollTimer, clsTimer]) if (t) clearInterval(t);
   flushAll();
   for (const p of onlinePlayers()) if (openBooks.has(p.id)) send(p, "pkbook:close", {});
@@ -1586,7 +1729,7 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { VERSION, settings, QDB, ST, PL, LOG: () => LOG, conds, api, bookView, openBook, BOOK_OPS, QUEST_ACTS, TEACH_ACTS, SET_ACTS, CLS_ACTS, CL, live, clsState, clsTick, questState, teachState, setState,
+  module.exports = { VERSION, settings, QDB, ST, PL, LOG: () => LOG, conds, api, bookView, openBook, BOOK_OPS, QUEST_ACTS, TEACH_ACTS, SET_ACTS, CLS_ACTS, CL, live, clsState, clsTick, duel, duelCls: () => duelCls, questState, teachState, setState,
     onEvent, placeTick, minuteTick, rollover, dayRound, weekRound, endOf, keyOf, recOf, pendingOf, passedOf, creditsOf, checkLines, onChat, onCharacterLoaded, virtualProvider,
     linkMissing, registerWithAdmin, registerWithBag, startUp, flushAll, payOwed, activeSolo, activeTeam, soloRec, scopeOf, cleanQuest, linkState: () => ({ adminOk, bagOk }) };
 }

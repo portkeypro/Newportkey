@@ -551,6 +551,76 @@ test("v1.3.0 อาจารย์หลุดเกิน 5 นาที = จ�
     cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101", "c102"] }); play(H, "start"); U.position = { x: 0, y: 0, z: 0 }; clsDump.during = cls(T1, "get"); cls(T1, "end"); clsDump.hist = cls(T1, "get", { hist: S.CL.list[0].id }); clsDump.view = S.bookView(T1);
   }
 });
+// ================= v1.4.0 คาบดวลเวท =================
+const DADA = "การป้องกันตัวจากศาสตร์มืด"; let now = Date.now(), pairs = [], links = [], tables = [], rules = { enabled: true, curses: "on" }, linkFail = false, dDump = {};
+const realNow = Date.now; const step = (ms) => { for (let i = 0; i < ms; i += 250) { now += 250; S.duel.tick(); } };
+const dl = (p) => last(p, "pkbook:duel"), dsend = (p, d) => client.get("pkbook:duel")(p, JSON.stringify(d));
+const fighter = (p, max) => { p.log = []; p.maxHealth = max; p.damageGivenMultiplier = 1.3; p.damageTakenMultiplier = 1; for (const f of ["setHealth", "endKneel", "setHealthRecovery"]) p[f] = (v) => p.log.push([f, v]);
+  p.setDamageGivenMultiplier = (v) => { p.damageGivenMultiplier = v; }; p.setDamageTakenMultiplier = (v) => { p.damageTakenMultiplier = v; }; p.dead = false; p.isDead = () => p.dead; };
+const goFight = () => { dsend(H, { ev: "ready" }); dsend(R, { ev: "ready" }); step(3250); };
+test("v1.4.0 คาบดวล: ต้องสอนวิชานี้และเกมต้องรองรับ · เปิดแล้วเวทีขึ้น · เปิดซ้อนไม่ได้", () => {
+  Date.now = () => now; for (const [p, m] of [[H, 100], [R, 200], [U, 100]]) { fighter(p, m); p.position = { x: 0, y: 0, z: 0 }; }
+  cls(T1, "dopen", { size: "long", ch: 1 }); assert.strictEqual(S.duelCls(), null, "ไม่ได้สอนวิชานี้");
+  S.settings.teachers.c800.subjects = ["คาถา", DADA];
+  cls(T1, "dopen", { size: "long", ch: 1 }); assert.match(msgs(T1).pop(), /ยังไม่มีระบบดวล/);
+  global.Pvp = { getRules: () => ({ ...rules }), configure: (x) => { Object.assign(rules, x); return rules; }, setPair: (a, b, o) => { pairs.push([a.id, b.id, o]); return true; }, getVitals: (id) => (id === H.id ? { hp: 90, max: 100 } : { hp: 50, max: 200 }) };
+  global.World = { setDuelingTable: (t) => { tables.push(t); return true; } };
+  global.WandLink = { start: (a, b) => { if (linkFail) throw new Error("too close"); const l = { id: 900 + links.length, ratio: 0.5, connected: false, push(p, n) { this.ratio = Math.min(1, Math.max(0, this.ratio + (p.id === a.id ? n : -n))); return this.ratio; }, end(w) { this.won = w; return true; } }; links.push(l); return l; } };
+  dDump.before = cls(T1, "get", { sub: DADA, ch: 1 }); assert.ok(dDump.before.duel && !dDump.before.duel.why); assert.strictEqual(cls(T1, "get", { sub: "คาถา" }).duel, null);
+  const v = cls(T1, "dopen", { size: "short", ch: 1, sub: DADA }); assert.deepStrictEqual(tables, ["short"]); assert.ok(v.duel.live.stu.some((s) => s.key === "c101" && s.ok));
+  cls(admin, "dopen", { size: "long", ch: 1 }); assert.match(msgs(admin).pop(), /เปิดอยู่แล้ว/); cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101"] }); assert.strictEqual(S.live.size, 0);
+});
+test("v1.4.0 จับคู่: ทั้งคู่ต้องกด F · นับ 3-2-1 · ดาเมจไม่ขึ้นกับเลเวล · คำสาปต้องห้ามปิด", () => {
+  cls(T1, "dpair", { x: "c101", y: "c101" }); assert.ok(!S.duel.busy(H)); cls(T1, "dpair", { x: "c101", y: "zzz" }); assert.ok(!S.duel.busy(H));
+  cls(T1, "dpair", { x: "c101", y: "c102" }); assert.strictEqual(dl(H).op, "ask"); dsend(U, { ev: "ready" });
+  dsend(H, { ev: "ready" }); dsend(H, { ev: "ready" }); assert.strictEqual(dl(H).op, "wait"); assert.strictEqual(pairs.length, 0);
+  cls(T1, "dpair", { x: "c101", y: "c103" }); assert.match(msgs(T1).pop(), /กำลังดวล/);
+  dsend(R, { ev: "ready" }); assert.deepStrictEqual([dl(H).op, dl(H).n], ["count", 3]); assert.strictEqual(rules.curses, "off");
+  assert.deepStrictEqual([H.damageGivenMultiplier, H.damageTakenMultiplier, R.damageTakenMultiplier], [1, 1, 2]);
+  step(1000); assert.strictEqual(dl(H).n, 2); assert.strictEqual(pairs.length, 0); step(2000); assert.strictEqual(dl(H).op, "fight"); assert.deepStrictEqual(pairs[0][2], { hostile: true, aim: "lock", defeat: "kneel" });
+  dDump.during = cls(T1, "get"); assert.strictEqual(dDump.during.duel.live.m.txt, "กำลังดวล");
+});
+test("v1.4.0 1:1 = ลำแสงชนกัน · กดเร็วเกินคนไม่นับ · ชนะได้ 5 แพ้ได้ 2 + ตราทั้งคู่ · คืนค่าเดิมครบ", () => {
+  awards = []; for (const k of ["c101", "c102"]) delete PLr(k).stamps[DADA];
+  fire("pvpDefeat", R, U, "kneel"); assert.strictEqual(dl(H).op, "fight", "คนนอกไม่เกี่ยว");
+  fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual([dl(H).win, dl(H).me, dl(R).foe], [true, 1, 1]); assert.strictEqual(pairs.at(-1)[2], null); fire("pvpDefeat", R, H, "kneel"); assert.strictEqual(dl(H).me, 1);
+  step(5000); assert.strictEqual(dl(H).op, "count"); step(3000); fire("pvpDefeat", H, R, "kneel"); step(5250);
+  assert.strictEqual(dl(H).op, "link"); assert.strictEqual(links.length, 1); dsend(H, { ev: "mash", n: 5 }); assert.strictEqual(links[0].ratio, 0.5);
+  links[0].connected = true; step(500); assert.strictEqual(dl(H).on, true);
+  dsend(H, { ev: "mash", n: 9999 }); assert.ok(links[0].ratio < 0.7); for (let i = 0; i < 60 && dl(H).op === "link"; i++) { now += 200; dsend(H, { ev: "mash", n: 2 }); S.duel.tick(); }
+  assert.strictEqual(links[0].won, H); step(5250);
+  assert.deepStrictEqual([dl(H).op, dl(H).win, dl(R).win], ["end", true, false]); assert.match(dl(H).t, /ประทับตราบทที่ 1 แล้ว · \+5 แต้มบ้าน/); assert.match(dl(R).t, /\+2 แต้มบ้าน/);
+  assert.deepStrictEqual(awards.map((x) => x[1]), [5, 2]); assert.strictEqual(PLr("c102").stamps[DADA], 1);
+  assert.deepStrictEqual([H.damageGivenMultiplier, R.damageTakenMultiplier, rules.curses], [1.3, 1, "on"]); assert.deepStrictEqual(R.log.at(-1), ["setHealthRecovery", true]); assert.ok(!S.duel.busy(H));
+});
+test("v1.4.0 ดวลซ้ำในคาบไม่ได้แต้มซ้ำ · หมดเวลาตัดสินที่เลือด · เปิดลำแสงไม่ได้ = ยกปกติ", () => {
+  awards = []; linkFail = true; cls(T1, "dpair", { x: "c101", y: "c102" }); goFight(); step(180000); assert.deepStrictEqual([dl(H).op, dl(H).win], ["round", true]);
+  step(8250); fire("pvpDefeat", H, R, "kneel"); step(5250); assert.strictEqual(dl(H).op, "link"); step(14000); assert.strictEqual(dl(H).op, "fight"); assert.strictEqual(dl(H).round, 3);
+  fire("pvpDefeat", H, R, "kneel"); step(5250); assert.strictEqual(dl(R).win, true); assert.strictEqual(awards.length, 0); linkFail = false;
+});
+test("v1.4.0 ยกเลิก: ไม่พร้อม / หลุด / เดินไกล / อาจารย์หยุด = ไม่มีผล · ตายจริง = แพ้ · ลำแสงถูกยกเลิก", () => {
+  const go = () => cls(T1, "dpair", { x: "c101", y: "c102" }), n = () => S.duelCls().res.length, k = n();
+  go(); dsend(R, { ev: "no" }); assert.strictEqual(dl(H).win, null); go(); step(45250); assert.ok(!S.duel.busy(H));
+  go(); goFight(); fire("playerDisconnect", R); assert.match(dl(H).t, /หลุด/); assert.strictEqual(rules.curses, "on");
+  go(); goFight(); R.position = { x: 9000, y: 0, z: 0 }; step(500); assert.ok(S.duel.busy(H)); step(2000); assert.ok(!S.duel.busy(H)); R.position = { x: 0, y: 0, z: 0 };
+  go(); goFight(); cls(T1, "dstop"); assert.match(dl(H).t, /อาจารย์หยุด/); assert.strictEqual(n(), k);
+  go(); goFight(); fire("playerDied", R); assert.strictEqual(dl(H).win, true); assert.strictEqual(n(), k + 1);
+});
+test("v1.4.0 สุ่มคู่ได้คนที่ดวลน้อยสุดก่อน · จบคาบเก็บเวที ลงประวัติ สอบซ่อมไม่ได้ · อาจารย์หลุด = จบเอง", () => {
+  if (cls(T1, "get").duel.live.stu.some((s) => s.key === "c103" && s.ok)) { cls(T1, "drnd"); assert.ok(S.duel.busy(U)); }
+  dDump.live = cls(T1, "get"); cls(T1, "dend"); assert.ok(!S.duel.busy(H) && !S.duelCls()); assert.strictEqual(tables.at(-1), "game");
+  const id = S.CL.list.at(-1).id, v = cls(T1, "get", { hist: id }); assert.strictEqual(v.hist[0].items, "คาบดวลเวท"); assert.match(v.rec.stu.find((s) => s.key === "c101").txt, /^ชนะ \d แพ้ \d · ได้ตรา/); assert.ok(v.rec.stu.every((s) => !s.can));
+  cls(T1, "makeup", { id, key: "c103" }); assert.strictEqual(S.live.size, 0);
+  cls(T1, "dopen", { size: "long", ch: 1 }); const keep = players; players = players.filter((p) => p !== T1); S.clsTick(); now += 6 * 60000; S.clsTick(); assert.strictEqual(S.duelCls(), null); players = keep;
+});
+test("v1.4.0 คำสั่งทดสอบ: เฉพาะแอดมิน · ไม่ให้ตราหรือแต้ม · /linktest ลำแสงอย่างเดียว", () => {
+  fire("chatCommand", H, "/dueltable", "dueltable"); assert.match(msgs(H).pop(), /เฉพาะแอดมิน/); awards = []; fighter(admin, 100); admin.position = { x: 0, y: 0, z: 0 };
+  fire("chatCommand", admin, "/dueltable", "dueltable"); assert.strictEqual(tables.at(-1), "long"); fire("chatCommand", admin, "/dueltable", "dueltable"); assert.strictEqual(tables.at(-1), "game");
+  fire("chatCommand", admin, "/dueltest zzz", "dueltest"); assert.match(chat.at(-1)[1], /ไม่พบ/);
+  fire("chatCommand", admin, "/linktest harry", "linktest"); dsend(admin, { ev: "ready" }); dsend(H, { ev: "ready" }); step(250); links.at(-1).connected = true; step(250); links.at(-1).ratio = 0; step(250); step(20000); step(5250);
+  assert.strictEqual(dl(H).op, "end"); assert.match(dl(H).t, /ทดสอบเท่านั้น/); assert.strictEqual(dl(H).win, true); assert.strictEqual(awards.length, 0);
+  fire("chatCommand", admin, "/dueltest harry", "dueltest"); assert.ok(S.duel.busy(H)); dsend(H, { ev: "no" }); Date.now = realNow;
+});
 for (const [k, r] of Object.entries(JSON.parse(before))) S.PL[k] = r;
 S.settings.teachers = JSON.parse(teachersBefore);
 test("/checkbook บอกสถานะ · /book เปิดสมุด", () => {
@@ -577,7 +647,7 @@ if (process.env.PKBOOK_DUMP) {
   const p = players.find((x) => x.id === 33);
   fs.writeFileSync(process.env.PKBOOK_DUMP, JSON.stringify({
     quest: state("bookQuest", admin), teach: state("bookTeach", prof, { sub: "ปรุงยา", ch: 2, all: true }), teachAdm: state("bookTeach", admin, { as: "c800", all: true }), set: state("bookSet", admin),
-    cls: clsDump, book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
+    cls: clsDump, duel: dDump, book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
   }));
 }
 console.info(`\n${pass} passed`);
