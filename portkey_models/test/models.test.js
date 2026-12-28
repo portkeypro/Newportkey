@@ -16,6 +16,29 @@ test("โมเดลแต่ละชุดมีครบ .pak .ucas .utoc �
   for (const s of sets) assert.doesNotMatch(fs.readFileSync(path.join(root, "paks", `${s}.utoc`), "latin1"), /\bMI?_\w+\.uasset/, `${s} มีวัสดุที่ทำเอง`);
   for (const f of files) { const z = fs.statSync(path.join(root, "paks", f)).size; assert.ok(z > 100 && z < 100e6, f); }
 });
+test("โนม: ข้อมูลในไฟล์ตรงกับสารบัญ และมีค่าที่ Hogwarts Legacy ต้องอ่านเพิ่มในโมเดล", () => {
+  const t = fs.readFileSync(path.join(root, "paks/portkeygnome.utoc")), u = fs.readFileSync(path.join(root, "paks/portkeygnome.ucas"));
+  const n = t.readUInt32LE(24), nb = t.readUInt32LE(28), bs = t.readUInt32LE(44), at = 144 + 12 * n, bl = at + 10 * n, meta = t.length - 33 * n;
+  /** ข้อมูลของชิ้นที่ i (เฉพาะชิ้นที่ไม่ได้บีบอัด) */
+  const chunk = (i) => {
+    const off = t.readUIntBE(at + 10 * i, 5), len = t.readUIntBE(at + 10 * i + 5, 5), out = [];
+    for (let k = off / bs; k < Math.ceil((off + len) / bs); k++) {
+      const p = bl + 12 * k; assert.ok(k < nb); if (t[p + 11]) return null;
+      const o = t.readUIntLE(p, 5), z = t.readUIntLE(p + 5, 3); assert.ok(o + z <= u.length); out.push(u.subarray(o, o + z));
+    }
+    const b = Buffer.concat(out).subarray(0, len);
+    assert.strictEqual(b.length, len);
+    assert.ok(require("crypto").createHash("sha1").update(b).digest().equals(t.subarray(meta + 33 * i, meta + 33 * i + 20)), `ชิ้น ${i} เสีย`);
+    return b;
+  };
+  const open = Array.from({ length: n }, (_, i) => [i, chunk(i)]).filter(([, b]) => b), mesh = open.find(([, b]) => b.length > 1e6), head = open.find(([i]) => t[144 + 12 * i + 11] === 10);
+  assert.ok(mesh && head);
+  // section เดียว: เงา = 1, ค่าที่เกมเพิ่ม = 1, จุดเริ่ม 0, ไม่มีผ้า, กระดูก 21 ท่อน
+  const sec = Buffer.from([1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 21, 0, 0, 0]);
+  assert.ok(mesh[1].subarray(0, 20000).includes(sec), "ไม่มีค่าที่เกมต้องอ่าน");
+  const id = t.subarray(144 + 12 * mesh[0], 144 + 12 * mesh[0] + 8), k = (head[1].indexOf(id) - 32) / 8, cnt = head[1].readUInt32LE(28);
+  assert.strictEqual(Number(head[1].readBigUInt64LE(32 + 8 * cnt + 4 + 32 * k)), mesh[1].length, "ขนาดในสารบัญไม่ตรง");
+});
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   for (const f of [...p.mafiahub.serverScripts, ...p.mafiahub.clientScripts]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${p.version}`), f);

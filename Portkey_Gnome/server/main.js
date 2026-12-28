@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.3 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.4 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.3";
+const VERSION = "0.1.4";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -20,6 +20,7 @@ const GRAVITY = 980, RELEASE_MS = 450, FLY_MS = 50, GLIDE_MS = 100, SHOW_MS = 10
 const DONOR = "/Game/RiggedObjects/Props/SortingHat/SK_SortingHat.SK_SortingHat";
 const SKIN = { [asset("T_Gnome_D")]: ["Diffuse", "Diffuse Map", "DiffuseMap", "BaseColor", "Base Color", "Albedo", "Color"], [asset("T_Gnome_N")]: ["Normal", "Normal Map", "NormalMap"] };
 const MATPATH = /^\/[A-Za-z0-9_\/-]{1,240}\.[A-Za-z0-9_-]{1,100}$/;
+const MATFIND = /\/(?:Game|Engine)\/[A-Za-z0-9_\/-]{1,240}\.[A-Za-z0-9_-]{1,100}/;   // เกมอาจส่งชื่อชนิดนำหน้าหรือเครื่องหมายครอบมาด้วย
 const STILL = ["mesh", "stand", "skin"];
 const MODES = ["mesh", "stand", "skin", "walk", "glide", "run", "hold", "throw", "off"];
 
@@ -174,8 +175,9 @@ Events.onClient("pkgn:seen", (p, raw) => {
   const d = demos.get(p.id), a = parse(raw), r = a.r;
   if (!d || !STILL.includes(d.mode) || !d.objs.length || d.told || a.id !== Number(d.objs[0].o.id) || !Object.prototype.hasOwnProperty.call(SEEN, r)) return;
   if (d.mode === "skin" && !d.skinned) {
-    const mat = (Array.isArray(a.mats) ? a.mats : []).find((m) => typeof m === "string" && MATPATH.test(m));
-    if (!mat) { say(p, `No material to borrow (${r}).`); return stop(p); }
+    const got = (Array.isArray(a.mats) ? a.mats : []).filter((m) => typeof m === "string").slice(0, 8);
+    const mat = got.map((m) => (m.slice(0, 600).match(MATFIND) || [])[0]).find(Boolean);
+    if (!mat) { say(p, `No material to borrow (${r}). Got: ${got.map((m) => m.slice(0, 80) || "(empty)").join(" | ") || "nothing"}`); return stop(p); }
     return skin(d, mat);
   }
   d.told = true; say(p, SEEN[r]);
