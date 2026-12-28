@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.6.2
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.7.0
+// v1.7.0 เว็บ: พิมพ์ประกาศ (sixski-admin 1.22.0) · Update Database = อัปตัวเซิร์ฟ ArcaneMP ทันทีหรือตั้งเวลา (start-server 1.6.0)
 // v1.6.2 แก้: กดรี / ปิดจากเว็บแล้วเงียบ (อ่านชื่อกับนาทีสลับกัน)
 // v1.6.1 10 วินาทีสุดท้าย: ธงแดงสั่น แทนป้ายกลางจอ (sixski-hud 3.6.1)
 // v1.6.0 ก่อนรี: ริบบิ้นประกาศ + ธงแดงนับถอยหลัง (sixski-hud 3.6.0) · รีสตาร์ทฉุกเฉินเลือกเวลาได้ ยกเลิกได้ · ใช้ร่วมกับเว็บ (start-server 1.5.0)
@@ -23,7 +24,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.6.2";
+const VERSION = "1.7.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -36,9 +37,10 @@ const FRESH_MS = 10 * 60e3;         // เปิดมาไม่ถึงน�
 const COUNT_MS = 10e3;              // นับถอยหลังบนจอก่อนรี / ปิดเซิร์ฟ
 const HUD_NEED = [3, 3];            // sixski-hud รุ่นที่มีป้ายนับถอยหลัง
 const PLAN_MINS = [0, 1, 3, 5, 10, 15];   // รี / ปิดเซิร์ฟที่คนสั่ง: เลือกได้กี่นาที (0 = นับ 10 วินาทีแล้วทำเลย)
+const BASE_MAX_MS = 16 * 60e3;       // Update Database: เว็บส่งแผนมาตอนเหลือ 15 นาที บอกเวลาที่แน่นอนมาด้วย
 const SKIP_MS = 15 * 60e3;          // คนสั่งรีก่อนรอบอัตโนมัติไม่เกินนี้ = ข้ามรอบนั้น จะได้ไม่รีซ้ำ
 const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
-const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"]];
+const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"], ["webBase", "b", "Update Database (อัปตัวเซิร์ฟ ArcaneMP) ในเว็บ"]];
 const WEB_CODE_MS = 5 * 60e3, WEB_KEEP_MS = 31 * 86400e3;   // อายุเลข 6 หลัก · จำคนที่เคยขอเลขไว้นานกว่าที่เว็บจำเบราว์เซอร์ (30 วัน)
 const LATE_MS = 2 * 60e3;           // เลยเวลาไม่เกินนี้ยังนับว่าถึงรอบ
 const DAY_MS = 86400e3, TH_MS = 7 * 3600e3;   // เวลาไทย (ไม่มีเวลาออมแสง)
@@ -152,7 +154,8 @@ const state = {
   sayText: String(rawState.sayText || "").slice(0, 400), sayUntil: Number(rawState.sayUntil) || 0,   // ข้อความเรื่องแผนนี้ที่ยังต้องส่งใน Discord
 };
 function cleanPlan(p) {
-  return p && (p.kind === "restart" || p.kind === "stop") && Number(p.at) > 0 && PLAN_MINS.includes(p.mins) ? { kind: p.kind, at: Number(p.at), mins: p.mins, why: p.why === "web" ? "web" : "admin" } : null;
+  const base = !!p && p.base === true && p.kind === "restart" && Number.isInteger(p.mins) && p.mins >= 0 && p.mins <= 15;
+  return p && (p.kind === "restart" || p.kind === "stop") && Number(p.at) > 0 && (base || PLAN_MINS.includes(p.mins)) ? { kind: p.kind, at: Number(p.at), mins: p.mins, why: p.why === "web" ? "web" : "admin", ...(base ? { base } : {}) } : null;
 }
 const saveConfig = () => writeJson("config.json", config);
 const saveState = () => writeJson("state.json", state);
@@ -345,11 +348,16 @@ function writeText(name, text) {
 }
 const webUrl = () => { const u = String(readJson(path.join(DATA_DIR, "web.json")).url || ""); return /^https:\/\/[a-z0-9.-]+\/$/.test(u) ? u : ""; };
 const webOn = () => launcherAlive() && readJson(path.join(DATA_DIR, "launcher.json")).web === true;
-/** สิทธิ์เว็บตอนนี้ เช่น "vpc" · กดหรือพิมพ์ได้ = ต้องดูได้ด้วย · null = sixski-admin ยังไม่พร้อม */
+/** สิทธิ์เว็บตอนนี้ เช่น "vpca" · กดหรือพิมพ์ได้ = ต้องดูได้ด้วย · null = sixski-admin ยังไม่พร้อม */
 function webRights(acc) {
   const a = admin();
   if (!a) return null;
-  try { const r = WEB_PERMS.filter(([k]) => a.can(acc, `${RES}.${k}`)).map(([, f]) => f).join(""); return r && !r.includes("v") ? `v${r}` : r; } catch { return null; }
+  try {
+    const r = WEB_PERMS.filter(([k]) => a.can(acc, `${RES}.${k}`)).map(([, f]) => f).join("");
+    if (!r) return "";
+    // ประกาศ: ใช้สิทธิ์ "ประกาศ" ในเมนูแอดมินที่มีอยู่แล้ว ไม่ต้องตั้งเพิ่ม
+    return `${r.includes("v") ? "" : "v"}${r}${typeof a.announce === "function" && a.can(acc, "announce") ? "a" : ""}`;
+  } catch { return null; }
 }
 function saveAccess() {
   const lines = [];
@@ -394,13 +402,16 @@ function covered(slot) {
   return slot <= p.at + SKIP_MS && (p.kind === "stop" || slot >= p.at - COUNT_MS - 5e3);
 }
 const planSay = (text, until) => { state.sayText = config.url ? text : ""; state.sayUntil = until; state.warnDue = 0; };
-function startPlan(kind, mins, why) {
-  if (state.plan || !started) return false;
-  const stop = kind === "stop", wait = mins ? mins * 60e3 : playerCount() ? COUNT_MS : 0, at = Date.now() + wait;
-  state.plan = { kind, at, mins, why };
+/** due = แผนของ Update Database: เวลาที่แน่นอน (0 = ทันที) · เปลี่ยนเวลาได้ แต่ไม่ทับแผนที่คนอื่นสั่ง */
+function startPlan(kind, mins, why, due) {
+  const base = due !== undefined, old = state.plan;
+  if (!started || (old && !(base && old.base))) return false;
+  const stop = kind === "stop", wait = mins ? mins * 60e3 : playerCount() ? COUNT_MS : 0, at = base && mins ? due : Date.now() + wait;
+  state.plan = { kind, at, mins, why, ...(base ? { base: true } : {}) };
+  if (old) { state.restartAt = 0; onScreen("count", { sec: 0 }); }
   if (mins) {
-    const v = varsFor(at), text = `${stop ? "🔴" : "🔁"} ${textOf(stop ? "off" : "soon", v)}`;
-    planSay(text, at); onScreen("ban", { id: stop ? "off" : "soon", vars: v }); sayAll(text);
+    const v = varsFor(at), text = base ? warnText(at) : `${stop ? "🔴" : "🔁"} ${textOf(stop ? "off" : "soon", v)}`;
+    planSay(text, at); onScreen("ban", { id: stop ? "off" : base ? "auto" : "soon", vars: v }); sayAll(text);
   }
   saveState(); armPlan(); showFlag();
   if (mins) sync(); refreshPage();
@@ -410,6 +421,13 @@ function armPlan() {
   const p = state.plan, left = p.at - Date.now();
   if (left > COUNT_MS) setTimeout(() => planCount(p), left - COUNT_MS); else planCount(p);
   setTimeout(() => planGo(p), Math.max(0, left));
+  // Update Database เตือนซ้ำเหมือนรอบอัตโนมัติ (ครั้งแรกบอกไปแล้วตอนตั้ง)
+  if (p.base && p.mins) for (const m of WARN_MINS) if (left - m * 60e3 > 30e3) setTimeout(() => planWarn(p), left - m * 60e3);
+}
+function planWarn(p) {
+  if (!started || state.plan !== p) return;
+  const text = warnText(p.at);
+  planSay(text, p.at); saveState(); sayAll(text); sync();
 }
 function planCount(p) {
   if (!started || state.plan !== p) return;
@@ -446,23 +464,40 @@ function showFlag() {
   if (at && sec > 0) { flagOn = true; onScreen("flag", { sec, stop, vars: { "เวลา": clockTH(at) } }); }
   else if (flagOn) { flagOn = false; onScreen("flag", { sec: 0 }); }
 }
-/** คำสั่งจากเว็บ: "restart⇥ชื่อ⇥นาที⇥เหตุผล" · "cancel⇥ชื่อ" (ลำดับเดียวกับ PkWeb.cs) · รุ่นเก่าส่งแค่ "restart" */
+/** คำสั่งจากเว็บ: "restart⇥ชื่อ⇥นาที⇥เหตุผล" · "cancel⇥ชื่อ" · Update Database มีช่องที่ 5 = เวลา ms หรือ 0 (ลำดับเดียวกับ PkWeb.cs) · รุ่นเก่าส่งแค่ "restart" */
 function webPower(line) {
-  const [kind, name, m, why] = line.split("\t"), by = oneLine(name) || "เว็บ";
+  const [kind, name, m, why, due] = line.split("\t"), by = oneLine(name) || "เว็บ";
   if (kind === "cancel") { const p = cancelPlan(); if (p) log(null, { msg: `ยกเลิกการ${p.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟ (จากเว็บ: ${by})` }); return; }
   const mins = Number(m || 0);
+  if (due !== undefined && kind === "restart") {
+    const at = Number(due), left = at - Date.now();
+    if (!Number.isInteger(mins) || mins < 0 || mins > 15 || (mins ? !(left > 0 && left <= BASE_MAX_MS) : at !== 0)) return;
+    if (startPlan("restart", mins, "web", at)) log(null, { msg: `Update Database: รีเซิร์ฟ${mins ? `เวลา ${clockTH(at)} น.` : "ทันที"} (จากเว็บ: ${by})` });
+    return;
+  }
   if ((kind !== "restart" && kind !== "stop") || !PLAN_MINS.includes(mins)) return;
   if (startPlan(kind, mins, "web")) log(null, { msg: planLog(kind, mins, why, `จากเว็บ: ${by}`) });
 }
 // เหตุผลอยู่ในประวัติแอดมินเท่านั้น ห้ามส่งให้ผู้เล่น แชท หรือ Discord
 const planLog = (kind, mins, why, from) => `สั่ง${kind === "stop" ? "ปิดเซิร์ฟ" : "รีสตาร์ทฉุกเฉิน"} ${mins ? `ในอีก ${mins} นาที` : "ทันที"}${from ? ` (${from})` : ""}${cleanWhy(why) ? ` · เหตุผล: ${cleanWhy(why)}` : ""}`;
 const cleanWhy = (v) => String(v || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 120);
-const planView = () => (state.plan ? { kind: state.plan.kind, left: Math.max(0, Math.ceil((state.plan.at - Date.now()) / 1000)), mins: state.plan.mins } : undefined);
+const planView = () => (state.plan ? { kind: state.plan.kind, left: Math.max(0, Math.ceil((state.plan.at - Date.now()) / 1000)), mins: state.plan.mins, ...(state.plan.base ? { base: true } : {}) } : undefined);
+/** ประกาศจากเว็บ: PkWeb.cs เขียนไฟล์ { at, acc, name, text, st } · เช็กสิทธิ์อีกครั้งตรงนี้ */
+function webAnnounce() {
+  const file = path.join(DATA_DIR, "web-announce.request");
+  if (!fs.existsSync(file)) return;
+  const d = readJson(file);
+  try { fs.unlinkSync(file); } catch (e) { return void console.error(`[${RES}] web announce failed: ${e.message}`); }   // ลบไม่ได้ = ไม่ส่ง กันส่งซ้ำทุก 3 วินาที
+  if (!(Math.abs(Date.now() - Number(d.at)) <= 30e3)) return;
+  try { const a = admin(); if (!a || typeof a.announce !== "function" || !a.announce({ acc: String(d.acc || ""), name: oneLine(d.name) }, { text: d.text, st: d.st })) console.warn(`[${RES}] web announce refused`); }
+  catch (e) { console.error(`[${RES}] web announce failed: ${e.message}`); }
+}
 /** เรียกทุก 3 วินาที */
 function webTick() {
   if (!started || !webOn()) return;
   const file = path.join(DATA_DIR, "web-power.request");
   try { const line = fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "").trim(); fs.unlinkSync(file); webPower(line); } catch (e) { if (e.code !== "ENOENT") console.error(`[${RES}] web request failed: ${e.message}`); }
+  webAnnounce();
   let d = null;
   try { d = Exports.get("Portkey_Dormitory", "api"); } catch { /* ไม่ได้เปิด */ }
   const players = onlinePlayers().map((p) => { let h = ""; try { h = (d && d.houseOf(p)) || ""; } catch { /* ไม่มีบ้าน */ } return { n: nickOf(p), h }; }).sort((a, b) => a.n.localeCompare(b.n, "th"));
@@ -618,6 +653,7 @@ function registerWithAdmin() {
 // ---------------------------------------------------------------------
 // /statuscheck · console: pkstatus
 // ---------------------------------------------------------------------
+const newerThan = (v, need) => { const a = String(v || "").split(".").map(Number), b = need.split(".").map(Number); for (let i = 0; i < 3; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s} วินาทีที่แล้ว` : `${Math.round(s / 60)} นาทีที่แล้ว`; };
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
@@ -629,7 +665,7 @@ Events.on("chatCommand", (player, message, command) => {
   say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(nextSlot())} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
   say(player, `นับถอยหลังบนจอ: ${hud() ? "✅" : `❌ ต้องมี sixski-hud ${HUD_NEED.join(".")}.0 ขึ้นไป ตอนนี้เตือนในแชทอย่างเดียว`} · ริบบิ้นและธงแดง: ${hud() && hud().restart ? "✅" : "❌ ต้องมี sixski-hud 3.6.0 ขึ้นไป"}`);
   if (state.plan) say(player, `มีคนสั่ง${state.plan.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟไว้ เวลา ${clockTH(state.plan.at)} น. ยกเลิกได้ในเมนู Home › สถานะ Discord หรือในเว็บ`);
-  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"}`);
+  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"} · ประกาศจากเว็บ: ${admin() && typeof admin().announce === "function" ? "✅" : "❌ ต้องมี sixski-admin 1.22.0 ขึ้นไป"} · Update Database: ${newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.6.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน"}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
 Events.on("consoleCommand", (cmd) => {

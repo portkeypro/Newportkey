@@ -1,9 +1,11 @@
-# start-server 1.5.0
+# start-server 1.6.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
 #  - "stop" typed by hand (normal exit)                        -> ask before starting again
 #  - after setup-web.bat: hosts the web control panel (web-control\PkWeb.cs) on 127.0.0.1:8377
+#  - "Update Database" on the web: puts a new ArcaneMP version in place while the server is closed (base-update.ps1),
+#    and puts the old one back when the new one does not start
 param(
     [string]$Root = "",          # folder with ArcaneMPServer.exe (default: found automatically)
     [int]$StopWaitSec = 60,      # how long a clean stop may take before the next, stronger step
@@ -11,7 +13,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.5.0"
+$Version = "1.6.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -122,6 +124,29 @@ function Stop-Server($proc, [string]$why) {
     try { $proc.Kill() } catch { }
     $proc.WaitForExit()
 }
+# ---- a new ArcaneMP version, downloaded and unpacked by the web control panel ----
+function Invoke-BaseSwap([string]$from, [string]$backup) {
+    try { $r = @(& (Join-Path $PSScriptRoot "base-update.ps1") -Mode swap -From $from -Root $Root -Backup $backup)[-1] } catch { return $_.Exception.Message }
+    if ("$r".StartsWith("ok")) { return "" }
+    return "$r" -replace "^error`t", ""
+}
+function Update-Base {
+    if (-not $script:WebLoaded -or -not ($new = [PkWeb]::TakeBase())) { return }
+    Say "Changing ArcaneMP to $($new[2]). Backup: $($new[1])"
+    Write-Beat
+    $err = Invoke-BaseSwap $new[0] $new[1]
+    if ($err) { Say "Could not change the version, the old one stays: $err" } else { Say "ArcaneMP $($new[2]) is in place" }
+    [PkWeb]::BaseSwapped($err)
+}
+# $true = the new version was taken out again
+function Undo-Base([string]$why) {
+    if (-not $script:WebLoaded -or -not ($from = [PkWeb]::BaseUndo())) { return $false }
+    Say "The new ArcaneMP version does not work ($why). Putting the old one back"
+    $err = Invoke-BaseSwap $from ""
+    if ($err) { Say "Could not put it back: $err. The old files are in $from" }
+    [PkWeb]::BaseUndone($why, $err)
+    return $true
+}
 function Clear-Keys { while ([Console]::KeyAvailable) { [Console]::ReadKey($true) | Out-Null } }
 function Wait-ForR {
     Say "Press R to start again, or close this window"
@@ -164,11 +189,17 @@ try {
     while ($true) {
         Remove-Item -LiteralPath $Request, $WebPower -Force -ErrorAction SilentlyContinue
         Start-Web
+        Update-Base
         Write-Beat
         $psi = New-Object Diagnostics.ProcessStartInfo $Exe, $ServerArgs
         $psi.WorkingDirectory = $Root; $psi.UseShellExecute = $false
         [PkConsole]::IgnoreCtrlC($false)
-        $proc = [Diagnostics.Process]::Start($psi)
+        try { $proc = [Diagnostics.Process]::Start($psi) } catch {
+            [PkConsole]::IgnoreCtrlC($true)
+            Say "$ExeName could not be started: $($_.Exception.Message)"
+            if (-not (Undo-Base "start")) { Wait-ForR }
+            continue
+        }
         [PkConsole]::IgnoreCtrlC($true)
         if ($WebLoaded) { [PkWeb]::MarkStarted(0) }
         $began = Get-Date; $asked = ""; $beatAt = Get-Date; $typeAt = Get-Date; $webAsk = $null; $webSince = $null; $webMins = 0; $webAlone = $false
@@ -178,6 +209,7 @@ try {
                 $beatAt = Get-Date
                 if (-not (Test-Web)) { Start-Web; if (Test-Web) { [PkWeb]::MarkStarted([int]((Get-Date) - $began).TotalSeconds) } }
                 Write-Beat
+                if ($WebLoaded -and [PkWeb]::BaseVerdict([int]((Get-Date) - $began).TotalSeconds) -eq "silent") { $asked = "undo" }
             }
             if ($WebLoaded) {
                 # one line a second: lines typed faster can run together in the server window
@@ -214,6 +246,9 @@ try {
         }
         Set-Web "off"
         $code = $proc.ExitCode
+        $ran = [int]((Get-Date) - $began).TotalSeconds
+        if ($asked -eq "undo") { [void](Undo-Base "silent"); $fast = 0; Start-Sleep -Seconds 3; continue }
+        if (-not $asked -and ($code -ne 0 -or $ran -lt 30) -and (Undo-Base "exit $code $ran")) { $fast = 0; continue }
         if ($asked -eq "stop") { $fast = 0; Say "Server stopped"; Wait-ForR; continue }
         if ($asked) { $fast = 0; Say "Server closed. Starting again..."; Start-Sleep -Seconds 3; continue }
         if ($code -eq 0) { $fast = 0; Say "Server stopped"; Wait-ForR; continue }

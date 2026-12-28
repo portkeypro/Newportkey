@@ -371,6 +371,21 @@ test("เว็บ: เลือกเวลา เหตุผล ยกเล�
   await act("now", { mins: 3 }); assert.strictEqual(live().kind, "restart"); await send("cancel"); assert.strictEqual(live(), undefined); await send("restart\tA\t7\t"); assert.strictEqual(live(), undefined);
   await send("restart"); assert.deepStrictEqual(live(), { kind: "restart", left: 10, mins: 0 }); await run(11); assert.strictEqual(asked(), "web");
 });
+test("Update Database: เวลาที่แน่นอน เตือน 10/5/2 นาที เลื่อนเวลาได้ ไม่ทับแผนคนอื่น · จำข้าม restart · ข้ามรอบอัตโนมัติที่ติดกัน", async () => {
+  const send = async (l) => { fs.writeFileSync(dataFile("web-power.request"), l); webTick(); await settle(); }, live = () => { webTick(); return JSON.parse(webFile("web-live.json")).plan; };
+  await freshWeb(); hud6(); clock = at("12:00"); beat(); players = [{ id: 7 }]; adminLog = []; later = []; S.config.times = ["06:00"];
+  for (const bad of ["restart\tA\t13\t", `restart\tA\t5\t\t${clock - 1}`, `restart\tA\t15\t\t${clock + 17 * 60000}`, `restart\tA\t16\t\t${clock + 60000}`, `stop\tA\t13\t\t${clock + 60000}`, "restart\tA\t0\t\tx"]) { await send(bad); assert.strictEqual(live(), undefined, bad); }
+  chat.length = 0; const due = clock + 780000; await send(`restart\tAnn B\t13\t\t${due}`); assert.deepStrictEqual(live(), { kind: "restart", left: 780, mins: 13, base: true }); assert.match(chat.join("|"), /13 นาที/); assert.strictEqual(seen("ban").pop()[1], "auto"); assert.match(adminLog.pop(), /Update Database: รีเซิร์ฟเวลา 12:13 น\. \(จากเว็บ: Ann B\)/);
+  chat.length = 0; await stop(); await load(); later = later.filter((t) => t.at === undefined); beat(); assert.strictEqual(live().base, true); await run(12 * 60 + 30); assert.deepStrictEqual(chat.map((c) => (/ในอีก (\d+) นาที/.exec(c) || [])[1]).filter(Boolean), ["10", "5", "2"]);
+  await send(`restart\tAnn B\t0\t\t0`); assert.strictEqual(live().left, 10); await run(11); assert.strictEqual(asked(), "web");
+  await freshWeb(); hud6(); clock = at("12:00"); beat(); players = [{ id: 7 }]; later = []; await send("stop\tB\t5\t"); await send(`restart\tA\t1\t\t${clock + 60000}`); assert.strictEqual(live().kind, "stop", "ไม่ทับแผนของคนอื่น");
+});
+test("ประกาศจากเว็บ: ใช้สิทธิ์ประกาศเดิม · ของค้างเก่าไม่ส่ง · sixski-admin รุ่นเก่าไม่มีปุ่ม", async () => {
+  await freshWeb(); const got = [], old = host.can; host.can = (p, k) => (k === "announce" ? p === "acc-ann" : old(p, k)); rights["acc-ann"] = ["webBase"]; rights["acc-bob"] = ["webCmd"]; ask(ann); ask(bob); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvb\nacc-bob\tบ๊อบ\tvc\n");
+  host.announce = (by, d) => { got.push([by, d]); return true; }; webTick(); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvba\nacc-bob\tบ๊อบ\tvc\n"); rights["acc-ann"] = []; webTick(); assert.ok(!/acc-ann/.test(webFile("web-access.txt")), "มีแค่สิทธิ์ประกาศ เข้าเว็บไม่ได้");
+  const put = (d) => { fs.writeFileSync(dataFile("web-announce.request"), JSON.stringify(d)); webTick(); assert.strictEqual(webFile("web-announce.request"), null); };
+  put({ at: clock, acc: "acc-ann", name: "Ann B", text: "ก\nข", st: [[3, "b", 0, ""]] }); assert.deepStrictEqual(got, [[{ acc: "acc-ann", name: "Ann B" }, { text: "ก\nข", st: [[3, "b", 0, ""]] }]]); put({ at: clock - 60000, acc: "acc-ann", text: "เก่า" }); put({}); assert.strictEqual(got.length, 1); delete host.announce;
+});
 
 (async () => {
   let n = 0;
