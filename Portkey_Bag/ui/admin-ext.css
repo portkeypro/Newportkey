@@ -72,6 +72,18 @@ td.out { color: var(--tf87171, #f87171); font-weight: 700; }
 .fx { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; background: var(--c15110c, #15110c); border-radius: 6px; padding: 6px 8px; }
 .fxh { min-width: 130px; color: var(--gold); font-size: 13px; }
 .fx select { max-width: 200px; }
+/* v2.17.0 🎲 สุ่มรางวัล */
+.bagrw { container: bagrw / inline-size; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 9px; padding: 10px; }
+.bagrw-top, .bagrw-row, .bagrw-n, .bagrw-w { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.bagrw-row { gap: 6px 10px; }
+.bagrw-row > select { width: 120px; }
+.bagrw-it { flex: 0 0 190px; min-width: 0; }
+@container bagrw (max-width: 760px) { .bagrw-it:empty, .bagrw-n:empty { display: none; } }   /* เมนูกว้าง: เว้นช่องว่างไว้ให้คอลัมน์ตรงกัน */
+.bagrw-it select { width: 100%; max-width: none; }
+.bagrw input[type="number"] { width: 72px; text-align: center; }
+.bagrw-n { flex: 0 0 255px; }
+.bagrw-w { flex: 1 0 185px; }
+.bagrw-w b { min-width: 44px; }
 .opts { gap: 16px; border-top: 1px solid var(--c3a2e1e, #3a2e1e); padding-top: 8px; }
 .opts label { color: var(--muted); display: flex; gap: 4px; align-items: center; }
 .ctxprev { background: var(--c1b150f, #1b150f); border: 1px solid var(--cb8913f, #b8913f); border-radius: 8px; padding: 4px; min-width: 150px; font-size: 13px; }

@@ -294,7 +294,7 @@
   // ---------------- ตัวแก้คำสั่งคลิกขวา (ใช้ทั้งหมวดและไอเท็ม) ----------------
   const FX = {
     anim: ["🎬", "ท่าทาง + ของในมือ"], eat: ["🍗", "กิน (หลอดอาหาร)"], drink: ["🥤", "ดื่ม (หลอดน้ำ)"],
-    heal: ["❤️", "ฮีล (เลือด)"], mana: ["🔮", "มานา"], give: ["🎁", "ให้ไอเท็ม"],
+    heal: ["❤️", "ฮีล (เลือด)"], mana: ["🔮", "มานา"], give: ["🎁", "ให้ไอเท็ม"], random: ["🎲", "สุ่มรางวัล"],
     money: ["💰", "เงิน"], msg: ["💬", "ข้อความ / ป๊อปอัป"], warp: ["📍", "วาร์ป"],
   };
   // ผลทั้งหมด: ของ Portkey_Bag + ที่ resource อื่นเพิ่มเข้ามา (v1.2.0)
@@ -321,7 +321,63 @@
   }
   // v2.2.0 กิน / ดื่ม / มานา: [หน่วย, ต่ำสุด, สูงสุด, ช่องเช็กใน fxReady, resource]
   const NEED_FX = { eat: ["อาหาร", -100, 100, "needs", "rp-needs"], drink: ["น้ำ", -100, 100, "needs", "rp-needs"], mana: ["มานา", -100000, 100000, "mana", "sixski-hud"] };
+  // ---------------- v2.17.0 🎲 สุ่มรางวัล (เงิน / ไอเท็ม / ไม่ได้อะไร) ----------------
+  const RW_KIND = [["money", "💰 เงิน"], ["item", "🎁 ไอเท็ม"], ["none", "ไม่ได้อะไร"]];
+  // ช่องทั้งหมดวาดจากร่างเสมอ (data-keep="no") ไม่ให้เมนูใส่ค่าที่เคยพิมพ์กลับผิดแถวหลังลบแถว
+  const rwNew = () => ({ kind: "money", min: 10, max: 50, w: 10 });
+  const rwPct = (e, r) => {
+    const all = e.pool.reduce((t, x) => t + Math.max(0, Number(x.w) || 0), 0), p = all ? Math.max(0, Number(r.w) || 0) / all * 100 : 0;
+    return `${p >= 10 || p === 0 ? Math.round(p) : p.toFixed(p < 1 ? 2 : 1).replace(/\.0$/, "")}%`;
+  };
+  function rwWarn(e) {   // ตั้งไว้มากกว่าที่กระเป๋ารับได้ = ไม่มีใครเปิดได้เลย
+    const out = [], n = Math.max(1, Number(e.rounds) || 1);
+    if (!e.pool.some((r) => Number(r.w) > 0)) out.push("ยังไม่มีแถวที่มีโอกาสออก");
+    for (const r of e.pool) {
+      const it = r.kind === "item" && B().catalog[r.itemId]; if (!it) continue;
+      const most = Math.max(Number(r.min) || 1, Number(r.max) || 1) * n, cap = Math.max(1, Number(it.maxStack) || 10);
+      if (most > cap) out.push(`${it.label || r.itemId} อาจได้ถึง ${most} ชิ้น แต่ผู้เล่นถือได้แค่ ${cap} จะเปิดไม่ได้`);
+      else if (most * (Number(it.weight) || 0) > B().settings.maxWeight) out.push(`${it.label || r.itemId} ${most} ชิ้น หนักเกินกระเป๋า จะเปิดไม่ได้`);
+    }
+    return out.map((x) => `<div class="warnx">⚠ ${esc(x)}</div>`).join("");
+  }
+  function rwRefresh(e, i) {   // พิมพ์เลขแล้วอัปเดต % กับคำเตือนโดยไม่วาดหน้าใหม่ (ช่องที่พิมพ์อยู่ไม่หลุด)
+    e.pool.forEach((r, j) => { const el = document.querySelector(`[data-bag-rwpct="${i}:${j}"]`); if (el) el.textContent = rwPct(e, r); });
+    const w = document.querySelector(`[data-bag-rwwarn="${i}"]`); if (w) w.innerHTML = rwWarn(e);
+  }
+  function rwRow(e, i) {
+    e.pool = Array.isArray(e.pool) ? e.pool : [];
+    const num = (j, k, v, lo, step) => `<input type="number" data-keep="no" data-bag-rf="${i}:${j}:${k}" value="${esc(v)}" min="${lo}" step="${step || 1}">`;
+    const rows = e.pool.map((r, j) => {
+      const gone = r.kind === "item" && !B().catalog[r.itemId];
+      return `<div class="bagrw-row"><select data-keep="no" data-bag-rf="${i}:${j}:kind">${RW_KIND.map(([k, t]) => `<option value="${k}" ${k === r.kind ? "selected" : ""}>${t}</option>`).join("")}</select>
+        <span class="bagrw-it">${r.kind === "item" ? `<select data-keep="no" data-bag-rf="${i}:${j}:itemId">${gone ? `<option value="${esc(r.itemId)}" selected>${esc(r.itemId)} (ไม่มีแล้ว)</option>` : ""}${itemOptions(r.itemId)}</select>` : ""}</span>
+        <span class="bagrw-n">${r.kind === "none" ? "" : `${num(j, "min", r.min ?? 1, 1)}<span class="muted">ถึง</span>${num(j, "max", r.max ?? 1, 1)}<span class="muted">${r.kind === "item" ? "ชิ้น" : esc(B().settings.currency)}</span>`}</span>
+        <span class="bagrw-w"><span class="muted">โอกาส</span>${num(j, "w", r.w ?? 0, 0, "any")}<b data-bag-rwpct="${i}:${j}">${rwPct(e, r)}</b></span>
+        <button class="btn bad mini" data-bag-rwdel="${i}:${j}" title="ลบรางวัลนี้">×</button></div>`;
+    }).join("");
+    return `<div class="fx bagrw"><div class="bagrw-top"><span class="fxh">🎲 สุ่มรางวัล</span><span class="muted">เปิด 1 ครั้ง สุ่ม</span><input type="number" data-keep="no" data-bag-rf="${i}::rounds" value="${esc(e.rounds ?? 1)}" min="1" max="10"><span class="muted">รอบ (รอบละ 1 แถว)</span><span style="flex:1"></span>
+      <button class="btn alt mini" data-bag-fxmove="${i}:-1" title="เลื่อนขึ้น">▲</button><button class="btn alt mini" data-bag-fxmove="${i}:1" title="เลื่อนลง">▼</button>
+      <button class="btn bad mini" data-bag-fxdel="${i}" title="ลบผลนี้">×</button></div>
+      ${rows}<div data-bag-rwwarn="${i}">${rwWarn(e)}</div>
+      ${e.pool.length < 20 ? `<div><button class="btn alt" data-bag-rwadd="${i}">+ เพิ่มรางวัล</button></div>` : ""}</div>`;
+  }
+  function setPrizeField(cmd, el) {
+    const [i, j, k] = el.dataset.bagRf.split(":"), e = cmd.effects[Number(i)]; if (!e || !Array.isArray(e.pool)) return;
+    if (k === "rounds") e.rounds = Number(el.value);
+    else {
+      const r = e.pool[Number(j)]; if (!r) return;
+      if (k === "kind") {
+        if (r.kind === el.value) return;
+        r.kind = el.value;
+        if (r.kind === "item") { r.itemId = r.itemId || Object.keys(B().catalog)[0] || ""; r.min = 1; r.max = 1; } else if (r.kind === "money") { r.min = 10; r.max = 50; }
+        blurActive(); A.render(); return;
+      }
+      r[k] = k === "itemId" ? el.value : Number(el.value);
+    }
+    rwRefresh(e, i);
+  }
   function fxRow(e, i) {
+    if (e.type === "random") return rwRow(e, i);
     const h = fxDefs()[e.type] || ["⚠", `${e.type} (ต้องเปิด resource ที่เป็นเจ้าของ)`];
     let f = "";
     const cdef = customFx().find((x) => x.type === e.type);
@@ -364,7 +420,7 @@
           <span style="flex:1"></span><button class="btn alt" data-bag-trycmd="1">▶ ลองทั้งคำสั่ง</button><button class="btn alt" data-bag-cmdclose="1">ย่อ</button></div>
         <div class="muted">ผลจะทำงานตามลำดับจากบนลงล่าง</div>
         ${(c.effects || []).map((e, j) => fxRow(e, j)).join("") || `<div class="muted">ยังไม่มีผล เลือกจาก "+ เพิ่มผล…"</div>`}
-        <div class="row"><select data-bag-addfx="1"><option value="">+ เพิ่มผล…</option>${Object.entries(fxDefs()).map(([k, v]) => `<option value="${esc(k)}">${esc(v[0])} ${esc(v[1])}</option>`).join("")}</select></div>
+        <div class="row"><select data-keep="no" data-bag-addfx="1"><option value="">+ เพิ่มผล…</option>${Object.entries(fxDefs()).map(([k, v]) => `<option value="${esc(k)}">${esc(v[0])} ${esc(v[1])}</option>`).join("")}</select></div>
         <div class="row opts"><label>ใช้แล้วหมด <input type="number" data-bag-cf="consume" value="${esc(c.consume)}" min="0" max="99" style="width:56px"> ชิ้น</label>
           <label>คูลดาวน์ <input type="number" data-bag-cf="cooldown" value="${esc(c.cooldown)}" min="0" style="width:66px"> วิ</label>
           <label class="perm"><input type="checkbox" data-bag-cf="closeBag" ${c.closeBag !== false ? "checked" : ""}> ปิดกระเป๋าหลังใช้</label></div></div>`
@@ -384,7 +440,7 @@
     }
     const firstItem = Object.keys(B().catalog)[0] || "";
     return { anim: { type, clips: [], prop: "", seconds: 3 }, eat: { type, amount: 20 }, drink: { type, amount: 20 }, mana: { type, amount: 20 }, heal: { type, amount: 100 }, give: { type, itemId: firstItem, qty: 1 },
-      money: { type, amount: 50 }, msg: { type, text: "", mode: "chat" }, warp: { type, warp: (B().warps || [])[0] || "" } }[type];
+      money: { type, amount: 50 }, random: { type, rounds: 1, pool: [rwNew()] }, msg: { type, text: "", mode: "chat" }, warp: { type, warp: (B().warps || [])[0] || "" } }[type];
   }
 
   // =====================================================================
@@ -1034,6 +1090,8 @@
       const cmd = owner.cmds[editCmd];
       if (cmd) {
         if (d.bagFxdel !== undefined) { cmd.effects.splice(Number(d.bagFxdel), 1); A.render(); return true; }
+        if (d.bagRwadd !== undefined) { const fx = cmd.effects[Number(d.bagRwadd)]; if (fx && fx.pool) fx.pool.push(rwNew()); A.render(); return true; }   // v2.17.0
+        if (d.bagRwdel) { const [i, j] = d.bagRwdel.split(":").map(Number), fx = cmd.effects[i]; if (fx && fx.pool) fx.pool.splice(j, 1); A.render(); return true; }
         if (d.bagFxmove) {
           const [i, dir] = d.bagFxmove.split(":").map(Number); const j = i + dir;
           if (j >= 0 && j < cmd.effects.length) { [cmd.effects[i], cmd.effects[j]] = [cmd.effects[j], cmd.effects[i]]; A.render(); }
@@ -1224,6 +1282,7 @@
       refreshItemPreview();
       return;
     }
+    if (el.dataset.bagRf !== undefined) { setPrizeField(cmd, el); return; }   // v2.17.0
     if (el.dataset.bagEf !== undefined) {
       const [i, k] = el.dataset.bagEf.split(":");
       const fx = cmd.effects[Number(i)]; if (!fx) return;
