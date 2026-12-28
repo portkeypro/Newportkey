@@ -228,7 +228,7 @@
     const groups = S2.clusters.map((c) => `<div class="rw pp-row"><span class="ic">${groupTh(c.group).split(" ")[0]}</span>
         <div class="t"><div class="a">${esc(groupTh(c.group).split(" ").slice(1).join(" "))}</div><div class="b">${c.n} ที่ · ${c.d == null ? "คนละแผนที่" : `ใกล้สุด ${m1(c.d)} ม.`}</div></div>
         ${mealSwitch(c)}<button class="btn sm" data-pp="sgoto" data-id="${esc(c.id)}" ${c.d == null ? "disabled" : ""}>📍 ไปหา</button><button class="btn sm" data-pp="sgrp" data-id="${esc(c.id)}">ดูทีละที่ ›</button></div>`).join("");
-    return `${head}${copyBar}<div class="sec"><span class="grow">${S2.clusters.length} กลุ่ม · ทั้งเซิร์ฟ ${S2.total} ที่</span><button class="btn sm" data-pp="reload">↻</button></div>${groups || `<div class="empty">ยังไม่มีจุดนั่ง</div>`}`;
+    return `${head}${undoBar(S2)}${copyBar}<div class="sec"><span class="grow">${S2.clusters.length} กลุ่ม · ทั้งเซิร์ฟ ${S2.total} ที่</span><button class="btn sm" data-pp="reload">↻</button></div>${groups || `<div class="empty">ยังไม่มีจุดนั่ง</div>`}`;
   }
   // ---------------- v1.10.0 จุดนั่งรวมกลุ่ม ----------------
   const m1 = (d) => (d < 10 ? d.toFixed(1) : Math.round(d));
@@ -236,6 +236,7 @@
   // ยึดกลุ่มด้วยที่นั่งที่ไม่ได้เลือกอยู่ (ลบ / ย้ายที่ที่เลือกแล้ว กลุ่มที่ดูอยู่ไม่หลุด)
   const seatAnchor = (list) => { const o = list.find((x) => x.id !== seatSel) || list[0]; if (o) seatGroup = o.id; };
   const seatScroll = () => { const o = document.querySelector(".pp-sg .on"); if (o) o.scrollIntoView({ block: "nearest" }); };   // วาดใหม่แล้วช่องเลขไม่เด้งกลับบนสุด
+  const undoBar = (S2) => (S2.undo ? `<div class="pp-chips"><span class="pp-chip" data-pp="sundo">↩ ย้อนกลับ: ${esc(S2.undo)}</span></div>` : "");
   function seatGroupPage(S2) {
     setTimeout(seatScroll, 0);
     const c = S2.open, by = new Map(S2.list.map((x) => [x.id, x]));
@@ -246,19 +247,24 @@
     const btns = all
       ? `<button class="btn sm" data-pp="spose" data-id="*">🎭 ท่า</button><button class="btn sm" data-pp="snudge" data-id="*">⇆ ปรับ</button><button class="btn sm d" data-pp="sdel" data-id="*">🗑</button>`
       : `${S2.mine === seatSel ? `<button class="btn sm d" data-pp="sstand">ลุก</button>` : `<button class="btn sm p" data-pp="stry" data-id="${id}">🧪 ลองนั่ง</button>`}<button class="btn sm" data-pp="spose" data-id="${id}">🎭 ท่า</button><button class="btn sm" data-pp="snudge" data-id="${id}">⇆ ปรับ</button><button class="btn sm" data-pp="scopy" data-id="${id}" title="คัดลอก หมวด ท่า ความสูง ไปวางจุดอื่น">📋</button><button class="btn sm" data-pp="sgoto" data-id="${id}" ${x.other ? "disabled" : ""} title="ไปหา">📍</button><button class="btn sm d" data-pp="sdel" data-id="${id}" title="ลบ">🗑</button>`;
-    return `<div class="rw pp-row"><button class="btn sm" data-pp="sback">‹ กลับ</button><div class="t"><div class="a">${esc(groupTh(c.group))}</div><div class="b">${c.n} ที่</div></div>${mealSwitch(c)}</div>
-      <div class="pp-sg"><button class="all${all ? " on" : ""}" data-pp="ssel" data-id="*">ทั้งกลุ่ม</button>${seatOrder.map((k, i) => `<button class="${k === seatSel ? "on" : ""}${by.get(k).who ? " pp-who" : ""}" data-pp="ssel" data-id="${esc(k)}">${i + 1}</button>`).join("")}</div>
+    // v1.10.1 ที่ดึงมาจากแมพ: ปรับ 1 ที่แล้วใช้กับแบบเดียวกัน
+    const pulled = S2.list.filter((y) => y.pull).length, like = !all && x.pull ? (S2.like || {})[seatSel] || 1 : 0;
+    const pullRow = all
+      ? (pulled ? `<div class="rw pp-row"><div class="t"><div class="a">🏛 ดึงมาจากแมพ ${pulled} ที่</div><div class="b">ที่วางเอง ${S2.list.length - pulled} ที่ ไม่โดนลบ</div></div><button class="btn sm d" data-pp="spdel" data-id="${esc(S2.list.find((y) => y.pull).id)}" data-n="${pulled}">🗑 ลบเฉพาะที่ดึงมา</button></div>` : "")
+      : x.pull ? `<div class="rw pp-row"><div class="t"><div class="a">🏛 ดึงมาจากแมพ · แบบเดียวกัน ${like} ที่</div><div class="b">${x.pull === 2 ? "ปรับแล้ว · ปรับใหม่แล้วกดอีกครั้งได้" : "ลองนั่ง ปรับให้ตรงเบาะ แล้วกดใช้กับทั้งหมด"}</div></div><button class="btn sm p" data-pp="spfix" data-id="${id}">✔ ใช้กับทั้ง ${like} ที่</button><button class="btn sm d" data-pp="spdel" data-like="1" data-id="${id}" data-n="${like}" title="ลบแบบนี้ทั้งหมด">🗑</button></div>` : "";
+    return `${undoBar(S2)}<div class="rw pp-row"><button class="btn sm" data-pp="sback">‹ กลับ</button><div class="t"><div class="a">${esc(groupTh(c.group))}</div><div class="b">${c.n} ที่</div></div>${mealSwitch(c)}</div>
+      <div class="pp-sg"><button class="all${all ? " on" : ""}" data-pp="ssel" data-id="*">ทั้งกลุ่ม</button>${seatOrder.map((k, i) => `<button class="${k === seatSel ? "on" : ""}${by.get(k).who ? " pp-who" : ""}${by.get(k).pull === 1 ? " pp-raw" : ""}" data-pp="ssel" data-id="${esc(k)}">${i + 1}</button>`).join("")}</div>
       <div class="rw pp-row"><div class="t"><div class="a">${all ? `ทั้งกลุ่ม ${c.n} ที่` : `ที่ ${seatOrder.indexOf(seatSel) + 1} · ${esc(poseTh(x.pose))}`}</div>
-        <div class="b">${all ? "เปลี่ยนพร้อมกันทุกที่" : `${x.d == null ? "คนละแผนที่" : `ห่าง ${m1(x.d)} ม.`}${x.prop ? ` · ${esc(x.prop)}` : ""}${x.rite ? ` · 🎩 ${esc(x.rite)}` : ""}${x.who ? ` · 🧍 ${esc(x.who)}` : ""}`}</div></div>${btns}</div>`;
+        <div class="b">${all ? "เปลี่ยนพร้อมกันทุกที่" : `${x.d == null ? "คนละแผนที่" : `ห่าง ${m1(x.d)} ม.`}${x.prop ? ` · ${esc(x.prop)}` : ""}${x.rite ? ` · 🎩 ${esc(x.rite)}` : ""}${x.who ? ` · 🧍 ${esc(x.who)}` : ""}`}</div></div>${btns}</div>${pullRow}`;
   }
   // 🏛 ดึงที่นั่งของแมพ: เลือกระยะ + หมวด
   function pullSheet(p, r, g) {
-    if (p.err || !p.r.length) return SX.openSheet(`<h4>ดึงที่นั่งในห้องนี้</h4><p>${p.err ? `อ่านเก้าอี้จากเกมไม่ได้: ${esc(p.err)}` : p.dup ? `มีครบแล้ว ${p.dup} ที่ ไม่มีที่ใหม่ให้เพิ่ม` : "ไม่พบเก้าอี้ของแมพรอบตัว ลองยืนใกล้โต๊ะกว่านี้"}</p><div class="ba"><button class="btn p" data-cancel>ปิด</button></div>`);
+    if (p.err || !p.r.length) return SX.openSheet(`<h4>ดึงที่นั่งในห้องนี้</h4><p>${p.err ? `อ่านเก้าอี้จากเกมไม่ได้: ${esc(p.err)}` : p.dup ? `มีครบแล้ว ${p.dup} ที่ ไม่มีที่ใหม่ให้เพิ่ม${p.tagged ? `<br>จำได้แล้วว่า ${p.tagged} ที่ดึงมาจากแมพ เปิดดูทีละที่แล้วปรับได้เลย` : ""}` : "ไม่พบเก้าอี้ของแมพรอบตัว ลองยืนใกล้โต๊ะกว่านี้"}</p><div class="ba"><button class="btn p" data-cancel>ปิด</button></div>`);
     r = r || (p.r.find(([m]) => m >= 20) || p.r[p.r.length - 1])[0]; g = g || "table";
     const n = p.r.find(([m]) => m === r)[1];
     SX.openSheet(`<h4>ดึงที่นั่งในห้องนี้</h4><p>ระยะรอบตัว</p><div class="pp-chips">${p.r.map(([m, k]) => `<span class="pp-chip${m === r ? " on" : ""}" data-pick="r:${m}">${m} ม. · ${k} ที่</span>`).join("")}</div>
       <p>เป็นที่นั่งแบบไหน</p><div class="pp-chips">${X.seats.groups.filter(([k]) => k !== "lean").map(([k, l]) => `<span class="pp-chip${k === g ? " on" : ""}" data-pick="g:${k}">${esc(l)}</span>`).join("")}</div>
-      ${p.dup ? `<p>มีอยู่แล้ว ${p.dup} ที่ ไม่เพิ่มซ้ำ</p>` : ""}${p.full ? "<p>เก้าอี้เยอะมาก เกมให้อ่านได้ครั้งละ 500 ที่ใกล้ตัว</p>" : ""}
+      ${p.dup ? `<p>มีอยู่แล้ว ${p.dup} ที่ ไม่เพิ่มซ้ำ${p.tagged ? ` · จำได้แล้วว่า ${p.tagged} ที่ดึงมาจากแมพ` : ""}</p>` : ""}${p.full ? "<p>เก้าอี้เยอะมาก เกมให้อ่านได้ครั้งละ 500 ที่ใกล้ตัว</p>" : ""}
       <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-ok>เพิ่ม ${n} ที่</button></div>`, (v) => {
       if (v == null) { act("seatPull", { tok: p.tok, r, group: g }); return true; }
       const [k, x] = v.split(":"); pullSheet(p, k === "r" ? Number(x) : r, k === "g" ? x : g); return false;
@@ -606,6 +612,9 @@
     if (a === "sback") { seatGroup = ""; SX.get(ID); return true; }
     if (a === "ssel") { seatSel = d.id; SX.renderAll(); seatScroll(); return true; }
     if (a === "smeal") { act("seatGroup", { id: d.id, meal: !el.classList.contains("on") }); return true; }
+    if (a === "spfix") { seatGroup = d.id; act("seatPullFix", { id: d.id }); return true; }
+    if (a === "spdel") { SX.askText("ลบที่ดึงมาจากแมพ", `ลบ ${d.n} ที่? (ย้อนกลับได้)`, null, () => act("seatPullDel", { id: d.id, like: !!d.like }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "sundo") { act("seatUndo", {}); return true; }
     if (a === "sdel" && d.id === "*") { SX.askText("ลบทั้งกลุ่ม", `ลบที่นั่ง ${X.seats.open.n} ที่ในกลุ่มนี้? (เก้าอี้ในฉากยังอยู่)`, null, () => { act("seatGroup", { id: seatGroup, del: true }); seatGroup = ""; SX.get(ID); }, { ok: "ลบ", danger: true }); return true; }
     if (a === "sdel") { SX.askText("ลบจุดนั่ง", "ลบจุดนั่งนี้?", null, () => act("seatDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     // 🍽 อาหาร
