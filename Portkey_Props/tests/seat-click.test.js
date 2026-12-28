@@ -10,7 +10,7 @@ const seat = (id, x, y = 0) => ({ id, x, y, z: 0, yaw: 0, group: "table", pose: 
 function client(opts = {}) {
   let now = 1e6;
   const ev = {}, web = {}, keys = {}, down = new Set(), swallowed = new Set(), timers = [], out = [], toGame = [], clips = [], notes = [];
-  const c = { ev, out, toGame, swallowed, notes, clips, focus: false, last: null, set: null, look: 0, me: { x: 0, y: 0, z: 95 }, anchored: null };
+  const c = { ev, out, toGame, swallowed, notes, clips, focus: false, last: null, set: null, look: 0, me: { x: 0, y: 0, z: 95 }, anchored: null, npcs: [] };
   class D extends Date { static now() { return now; } }
   const ctx = {
     Date: D, console: { log() {}, warn: (...a) => notes.push(a.join(" ")), error: (...a) => notes.push(a.join(" ")) },
@@ -23,6 +23,8 @@ function client(opts = {}) {
     // กล้องจำลอง: x ของโลก 100 ซม. = 0.2 ของจอ · c.look = จุดที่มองอยู่
     Camera: { worldToScreen: (p) => { const x = 0.5 + (p.x - c.look) / 500; return x < 0 || x > 1 ? null : { x, y: 0.6 }; } },
     CombatEvents: { arm() {} },
+    World: { scheduledEntities: () => { if (opts.old) throw new Error("no"); return c.npcs; } },
+    LevelObjects: { seats: () => { if (opts.old) throw new Error("no seats"); return [{ position: { x: 1.04, y: 2, z: 3 }, yaw: 90, bed: false }, { position: { x: 9, y: 9, z: 9 }, yaw: 0, bed: true }]; } },
   };
   vm.createContext(ctx); vm.runInContext(SRC, ctx);
   c.run = (ms) => { const end = now + ms; while (now < end) { now += 4; for (const t of [...timers]) if (now >= t.at) { if (t.once) timers.splice(timers.indexOf(t), 1); else t.at = now + t.ms; t.f(); } } };
@@ -101,4 +103,14 @@ test("เก้าอี้พิธี (lock): ไม่มีเพชร E �
 test("/seatcheck ตอบสถานะจริง", () => {
   const c = client(); c.fire("pkprops:seatcheck", "{}");
   const d = c.out.at(-1)[1]; assert.deepEqual([d.all, d.near, d.rangeCm, d.swallow], [4, 3, 150, true]); assert.match(d.why, /พร้อม/);
+});
+
+test("v1.10.0 NPC นั่งอยู่ = เพชรไม่ขึ้นที่นั้น · ลุกไปแล้วขึ้น · ส่งแค่คนนั่งก็อัปเดต · อ่านเก้าอี้ของแมพไม่เอาเตียง", () => {
+  const c = client(), ids = () => c.last.pts.map((p) => p.id);
+  c.npcs = [{ spawned: true, position: { x: 0, y: 10, z: 90 } }, { spawned: false, position: { x: 60, y: 0, z: 90 } }]; c.run(1300);
+  c.press("mouse2"); c.run(30); assert.deepEqual(ids(), ["a", "c"]);
+  c.npcs = []; c.run(1300); assert.deepEqual(ids(), ["a", "b", "c"]);
+  c.fire("pkprops:seatbusy", JSON.stringify({ busy: ["a"] })); c.run(30); assert.deepEqual(ids(), ["b", "c"]);
+  c.fire("pkprops:gameseats", {}); assert.equal(JSON.stringify(c.out.at(-1)), JSON.stringify(["pkprops:gameseats", { list: [[1, 2, 3, 90]], err: "" }]));
+  const o = client({ old: true }); o.fire("pkprops:gameseats", {}); assert.match(o.out.at(-1)[1].err, /no seats/);
 });

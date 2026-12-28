@@ -15,7 +15,7 @@ function world(o = {}) {
   const w = { root, now: o.now || 5e12, min: 8 * 60, rand: 0, players: [], bagFull: false, quests: [], notes: [], bagOn: true, ev: {}, cl: {}, page: null, timers: [] };
   const cat = { rice: { label: "ข้าว", icon: "🍚", category: "food" }, water: { label: "น้ำ", icon: "💧", category: "drink" }, pie: { label: "พาย", icon: "🥧", category: "food" }, wand: { label: "ไม้", icon: "🪄", category: "other" } };
   w.cat = cat;
-  const bag = { items: () => Object.entries(cat).map(([id, x]) => ({ id, ...x })), item: (id) => (cat[id] ? { id, ...cat[id] } : null), itemLabel: (id) => cat[id].label, accountKey: (p) => p.char,
+  const bag = { categories: () => [{ id: "food", label: "อาหาร" }, { id: "drink", label: "เครื่องดื่ม" }], items: () => Object.entries(cat).map(([id, x]) => ({ id, ...x })), item: (id) => (cat[id] ? { id, ...cat[id] } : null), itemLabel: (id) => cat[id].label, accountKey: (p) => p.char,
     give: (p, id, n) => { if (w.bagFull) return { ok: false }; p.bag.push(id); return { ok: true }; } };
   const host = { registerPerms() {}, registerPage: (x) => { w.page = x; }, unregisterPage() {}, refreshPage() {}, can: (p) => !!p.admin, log() {}, notify: (p, t, ok) => w.notes.push([p.id, t, ok]), menuKey: () => "home", hold() {}, release() {}, gameMinutes: () => w.min };
   class D extends Date { static now() { return w.now; } }
@@ -34,7 +34,6 @@ function world(o = {}) {
   w.act = (p, t, d) => w.page.act(p, t, d || {});
   w.stop = () => w.ev.resourceStop.forEach((f) => f("Portkey_Props"));
   w.admin = w.join(99, "boss"); w.admin.admin = true;
-  if (!o.noSpot && !o.root) assert.match(w.act(w.admin, "mealSpot"), /2 ที่/);
   w.run(5);
   return w;
 }
@@ -54,12 +53,11 @@ test("ลุก = เวลาหยุด · นั่งใหม่นับ�
   for (let i = 0; i < 20; i++) { w.sit(p, "t1"); w.stand(p); } w.run(5); assert.equal(p.bag.length, 0);
   w.sit(p, "t1"); w.run(50); assert.equal(p.bag.length, 0); w.run(15); assert.equal(p.bag.length, 1);
 });
-test("ไม่ใช่เวลาอาหาร / ม้านั่งธรรมดา / โต๊ะนอกห้องโถง / ปิดระบบ / ยังไม่ตั้งจุด = ไม่ได้", () => {
-  const w = world(), a = w.join(1, "a", 200), b = w.join(2, "b", 9000), c = w.join(3, "c"); w.sit(a, "b1"); w.sit(b, "far"); w.sit(c, "t1");
+test("ไม่ใช่เวลาอาหาร / ม้านั่งธรรมดา / กลุ่มที่ปิดได้อาหาร / ปิดระบบ = ไม่ได้", () => {
+  const w = world(), a = w.join(1, "a", 200), b = w.join(2, "b", 9000), c = w.join(3, "c"); w.sit(a, "b1"); w.sit(b, "far"); w.sit(c, "t1"); w.act(w.admin, "seatGroup", { id: "far", meal: false });
   w.min = 12 * 60; w.run(300); assert.equal(c.bag.length, 0);
   w.min = 8 * 60; w.run(300); assert.deepEqual([a.bag.length, b.bag.length, c.bag.length > 0], [0, 0, true]);
   const n = c.bag.length; w.act(w.admin, "mealSet", { on: false }); w.run(300); assert.equal(c.bag.length, n);
-  const z = world({ noSpot: true }), p = z.join(1, "a"); z.sit(p, "t1"); z.run(300); assert.equal(p.bag.length + z.quests.length, 0);
 });
 test("มื้อเย็น = เริ่มนับใหม่ · มื้อเช้าวันถัดไปได้ใหม่", () => {
   const w = world(), p = w.join(1, "h"); w.sit(p, "t1"); w.run(600); assert.equal(p.bag.length, 3);
@@ -80,25 +78,51 @@ test("กระเป๋าเต็ม: ไม่เสียสิทธิ์
   w.bagFull = false; w.run(5); assert.equal(p.bag.length, 1);
   w.bagOn = false; const n = w.quests.length; w.run(120); assert.equal(w.quests.length, n + 2); assert.equal(p.bag.length, 1); assert.equal(w.page.state(w.admin, {}).meal.bag, false);
 });
-test("ของที่ถูกลบจากกระเป๋าไม่ถูกสุ่ม · น้ำหนักมีผล", () => {
+test("ของที่ถูกลบจากกระเป๋าไม่ถูกสุ่ม · ทุกอย่างโอกาสเท่ากัน", () => {
   const w = world(), p = w.join(1, "h"); delete w.cat.rice; w.sit(p, "t1"); w.run(130); assert.deepEqual(p.bag, ["water"]);
-  assert.equal(w.page.state(w.admin, {}).meal.items[0].gone, true);
-  w.act(w.admin, "mealItem", { id: "pie", w: 150 }); w.rand = 0.3; w.run(180); assert.equal(p.bag[1], "pie");
-  assert.deepEqual([...w.page.state(w.admin, {}).meal.items.map((x) => x.pct)], [0, 25, 75]);
+  assert.deepEqual([...w.page.state(w.admin, {}).meal.items.map((x) => x.id)], ["water"]);
+  w.act(w.admin, "mealItem", { id: "pie", on: true }); w.rand = 0.49; w.run(180); assert.equal(p.bag[1], "water"); w.rand = 0.5; w.run(180); assert.equal(p.bag[2], "pie");
 });
 test("เมนูแอดมิน: ตั้งค่า บันทึก ตรวจค่า · ไม่มีสิทธิ์แก้ไม่ได้", () => {
   const w = world(), A = w.admin, u = w.join(5, "u"), M = () => w.page.state(A, {}).meal;
-  assert.match(w.act(u, "mealSet", { max: 9 }).error, /ไม่มีสิทธิ์/); assert.ok(w.act(u, "mealSpot").error && w.act(u, "mealItem", { id: "pie" }).error);
-  assert.deepEqual([M().first, M().every, M().max, M().r, M().seats, M().now, M().open], [2, 3, 3, 30, 2, "08:00", "breakfast"]);
-  w.act(A, "mealSet", { time: "dinner", from: "19:00", to: "21.30" }); assert.deepEqual([M().meals[1].from, M().meals[1].to], ["19:00", "21:30"]);
-  for (const [a, b] of [["25:00", "26:00"], ["x", "08:00"], ["08:00", "08:00"]]) assert.ok(w.act(A, "mealSet", { time: "dinner", from: a, to: b }).error);
-  assert.ok(w.act(A, "mealSet", { time: "__proto__", from: "07:00", to: "08:00" }).error);
-  w.act(A, "mealSet", { r: 9999, max: 999 }); assert.deepEqual([M().r, M().max, M().seats], [200, 20, 3]);
-  assert.ok(w.act(A, "mealItem", { id: "nope" }).error); assert.deepEqual([...M().pick.map((x) => x.id)], ["pie"]);
-  w.act(A, "mealItem", { id: "rice", del: true }); assert.deepEqual([...M().items.map((x) => x.id)], ["water"]);
+  assert.match(w.act(u, "mealSet", { max: 9 }).error, /ไม่มีสิทธิ์/); assert.ok(w.act(u, "mealItem", { id: "pie", on: true }).error);
+  assert.deepEqual([M().first, M().every, M().max, M().seats, M().now, M().open, M().long], [2, 3, 3, 3, "08:00", "มื้อเช้า", 10]);
+  w.act(A, "mealSet", { max: 999 }); assert.equal(M().max, 20);
+  assert.ok(w.act(A, "mealItem", { id: "nope", on: true }).error);
+  assert.equal(M().all, null); const all = w.page.state(A, { mealAll: true }).meal; assert.deepEqual([all.all.length, all.cats.length], [4, 2]);
+  w.act(A, "mealItem", { id: "pie", on: true }); w.act(A, "mealItem", { id: "pie", on: true }); w.act(A, "mealItem", { id: "rice", on: false });
+  assert.deepEqual([...M().items.map((x) => x.id)], ["water", "pie"]);
   w.stop(); assert.equal(JSON.parse(fs.readFileSync(path.join(w.root, "data", "Portkey_Props", "settings.json"))).meal.max, 20);
 });
 test("/mealcheck บอกเวลา ที่นั่ง และจำนวนที่ได้", () => {
   const w = world(), p = w.join(1, "h"); w.sit(p, "t1"); w.run(130); w.ev.chatCommand.forEach((f) => f(p, "/mealcheck", "mealcheck"));
-  const t = p.chat.join("\n"); assert.match(t, /08:00/); assert.match(t, /ตอนนี้มื้อเช้า/); assert.match(t, /นั่งโต๊ะอาหารในห้องโถงอยู่/); assert.match(t, /ได้ 1\/3 ชิ้น/);
+  const t = p.chat.join("\n"); assert.match(t, /08:00/); assert.match(t, /ตอนนี้มื้อเช้า/); assert.match(t, /นั่งโต๊ะอาหารอยู่/); assert.match(t, /ได้ 1\/3 ชิ้น/);
+});
+
+// ---------------- จุดนั่งรวมกลุ่ม + ดึงที่นั่งของแมพ ----------------
+const st = (w, o) => w.page.state(w.admin, o || {}).seats;
+test("รวมกลุ่ม: หมวดเดียวกันที่อยู่ต่อเนื่องกัน · ปิดได้อาหารทั้งกลุ่ม · ที่ใหม่ในกลุ่มปิดตาม · ท่า / ปรับ / ลบทั้งกลุ่ม", () => {
+  const w = world(); assert.deepEqual([...st(w).clusters.map((c) => [c.group, c.n, c.meal].join())], ["table,2,1", "bench,1,", "table,1,1"]);
+  const g = st(w, { seatGroup: "t2" }); assert.equal(g.open.n, 2); assert.deepEqual([...g.list.map((x) => x.id)], ["t1", "t2"]);
+  assert.ok(w.act(w.join(5, "u"), "seatGroup", { id: "t1", del: true }).error);
+  assert.ok(w.act(w.admin, "seatGroup", { id: "b1", meal: false }).error);
+  w.act(w.admin, "seatGroup", { id: "t1", meal: false }); assert.equal(st(w, { seatGroup: "t1" }).open.meal, 0);
+  w.act(w.admin, "seatScan"); w.cl["pkprops:gameseats"](w.admin, { list: [[-100, 0, 0, 0]] }); w.act(w.admin, "seatPull", { tok: st(w).pull.tok, r: 5, group: "table" });
+  assert.deepEqual([st(w, { seatGroup: "t1" }).open.n, st(w, { seatGroup: "t1" }).open.meal], [3, 0]);
+  w.act(w.admin, "seatGroup", { id: "t1", pose: "table_drink" }); w.act(w.admin, "seatGroup", { id: "t1", nudge: { dx: 0, dy: 0, dz: 5, dyaw: 0 } });
+  w.act(w.admin, "seatGroup", { id: "t1", del: true }); assert.deepEqual([st(w).total, st(w, { seatGroup: "t1" }).open], [2, null]);
+});
+test("ดึงที่นั่งของแมพ: ไม่ซ้ำของเดิม ไม่เอาคนละชั้น เลือกระยะได้ · ข้อมูลเสีย / ไม่ได้ขอ / ไม่มีสิทธิ์ / กดซ้ำ ไม่เพิ่ม", () => {
+  const w = world(), A = w.admin, u = w.join(5, "u"), send = w.cl["pkprops:gameseats"];
+  send(A, { list: [[300, 300, 0, 0]] }); assert.equal(st(w).pull, null); assert.ok(w.act(u, "seatScan").error); send(u, { list: [[1, 1, 0, 0]] });
+  w.act(A, "seatScan"); assert.equal(A.sent.at(-1)[0], "pkprops:gameseats");
+  send(A, JSON.stringify({ list: [[0, 10, 0, 0], [300, 300, 0, 90], [320, 300, 0, 90], [300, 1500, 0, 0], [300, 300, 900, 0], ["x", 1, 2, 3], null, [1e9, 0, 0, 0]] }));
+  const p = st(w).pull; assert.deepEqual([p.dup, p.r.map(([r, n]) => r + ":" + n).join()], [2, "5:1,20:2"]);
+  assert.ok(w.act(A, "seatPull", { tok: "old", r: 20 }).error); assert.match(w.act(A, "seatPull", { tok: p.tok, r: 5, group: "table" }), /1 ที่/); assert.equal(st(w).total, 5);
+  assert.ok(w.act(A, "seatPull", { tok: p.tok, r: 20 }).error); assert.equal(st(w).total, 5);
+});
+test("ดึงที่นั่งเยอะจนเกิน 3,000 = ไม่เพิ่ม", () => {
+  const w = world(), A = w.admin; let t = 0;
+  for (let k = 0; k < 8; k++) { w.act(A, "seatScan"); w.cl["pkprops:gameseats"](A, { list: Array.from({ length: 500 }, (_, i) => [((i % 50) - 25) * 60, (Math.floor(i / 50) + k * 10 - 40) * 60 + 30, 0, 0]) }); const p = st(w).pull; w.act(A, "seatPull", { tok: p.tok, r: 60 }); t = st(w).total; }
+  assert.ok(t <= 3000 && t > 2500, String(t));
 });
