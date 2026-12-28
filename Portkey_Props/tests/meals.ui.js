@@ -1,4 +1,4 @@
-// เทสแท็บ 🍽 อาหาร ในเมนู ADMIN จริง: node Portkey_Props/tests/meals.ui.js   (SHOT=ไฟล์.png = เก็บภาพ)
+// เทสหน้า 🏛 ห้องโถงใหญ่ (อาหาร + ที่นั่ง) ในเมนู ADMIN จริง: node Portkey_Props/tests/meals.ui.js   (SHOT=ไฟล์.png = เก็บภาพ)
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const REPO = path.join(__dirname, "..", "..");
@@ -20,9 +20,9 @@ const state = (m, st) => ({ perms: { propsMeals: true, propsSeats: true }, total
   await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => window.sent.push([n, p ? JSON.parse(p) : null]); });
   await page.goto("http://sx.test/ui/index.html");
   const fire = (n, d) => page.evaluate(([k, x]) => window.dispatchEvent(new CustomEvent(k, { detail: x })), [n, d]);
-  await fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [], exts: [{ id: "props", script: "/Portkey_Props/ui/sixski-props.js", style: "/Portkey_Props/ui/sixski-props.css" }], menu: { items: [{ id: "props", kind: "page", page: "props", name: "พร็อพ", ranks: [] }] } });
-  await page.waitForTimeout(500); await page.evaluate(() => go("props"));
-  const data = (m, st) => fire("ui:data", { kind: "ext", data: { id: "props", data: state(m, st) } });
+  await fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [], exts: [{ id: "hall", script: "/Portkey_Props/ui/sixski-props.js", style: "/Portkey_Props/ui/sixski-props.css" }], menu: { items: [{ id: "hall", kind: "page", page: "hall", name: "ห้องโถงใหญ่", ranks: [] }] } });
+  await page.waitForTimeout(500); await page.evaluate(() => go("hall"));
+  const data = (m, st) => fire("ui:data", { kind: "ext", data: { id: "hall", data: state(m, st) } });
   await data(meal); await page.waitForTimeout(300); await page.click("[data-pp='tab'][data-v='meal']");
   const text = () => page.$eval("#content", (e) => e.innerText);
   const last = () => page.evaluate(() => JSON.stringify(window.sent.at(-1)));
@@ -45,7 +45,7 @@ const state = (m, st) => ({ perms: { propsMeals: true, propsSeats: true }, total
   await data(meal); await page.click("[data-pp='mlon']"); s = await last(); ok("ปิดระบบ", /mealSet/.test(s) && /"on":false/.test(s), s);
   await data({ ...meal, seats: 0, open: "", items: [] }); t = await text(); ok("บอกว่ายังไม่มีที่นั่ง", /ยังไม่มีที่นั่งแบบโต๊ะอาหาร/.test(t) && /ไม่ใช่เวลาอาหาร/.test(t), t);
 
-  await page.click("[data-pp='tab'][data-v='seats']"); await data(meal); t = await text(); ok("จุดนั่งเป็นกลุ่ม", /2 กลุ่ม/.test(t) && /50 ที่/.test(t) && /ได้อาหาร/.test(t), t); await shot("groups");
+  await page.click("[data-pp='tab'][data-v='seats']"); await data(meal); t = await text(); ok("ที่นั่ง: เฉพาะโต๊ะอาหาร เป็นกลุ่ม", /1 กลุ่ม/.test(t) && /โต๊ะอาหาร 50 ที่/.test(t) && !/ม้านั่ง/.test(t) && /ได้อาหาร/.test(t), t); await shot("groups");
   await page.click("[data-pp='smeal']"); s = await last(); ok("สวิตช์ได้อาหาร", /seatGroup/.test(s) && /"meal":false/.test(s), s);
   await page.click("[data-pp='sgrp'][data-id='s0']"); const l50 = mk(50); await data(meal, seats({ open: big, list: l50, clusters: [] }));
   const on = () => page.$eval(".pp-sg .on", (e) => e.innerText); ok("ในกลุ่ม: 50 ช่อง เลือกที่ใกล้สุด", (await page.$$(".pp-sg button")).length === 51 && (await on()) === "1"); await shot("inside");

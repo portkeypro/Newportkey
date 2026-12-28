@@ -1,0 +1,140 @@
+// จำลองเซิร์ฟ: 🎉 อีเวนต์ในห้องโถงใหญ่ + ขอบเขตห้อง (v1.12.0) · รัน: node --test tests/hall.test.js
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs"), os = require("os"), path = require("path"), vm = require("vm");
+const SRC = path.join(__dirname, "..");
+const FRI_1955 = Date.UTC(2027, 0, 1, 12, 55);   // ศุกร์ 1 ม.ค. 2027 เวลา 19:55 น. (ไทย)
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+function world(o = {}) {
+  const root = o.root || fs.mkdtempSync(path.join(os.tmpdir(), "pkhall-")), res = path.join(root, "resources", "Portkey_Props"), data = path.join(root, "data", "Portkey_Props");
+  if (!o.root) {
+    fs.mkdirSync(res, { recursive: true }); fs.mkdirSync(data, { recursive: true });
+    fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json")); fs.cpSync(path.join(SRC, "server"), path.join(res, "server"), { recursive: true });
+    fs.writeFileSync(path.join(data, "seats.json"), JSON.stringify({ list: [{ id: "t1", x: 0, y: 0, z: 0, yaw: 0, group: "table", pose: "table_eat", areaId: "Overland" }] }));
+  }
+  const w = { root, data, now: o.now || FRI_1955, players: [], full: new Set(), notes: [], ribbons: [], held: [], back: [], ev: {}, cl: {}, pages: {}, timers: [], bagOn: true, hud: true, emote: true, banner: o.banner || "game" };
+  const cat = { pie: "พาย", candy: "ลูกอม", wand: "ไม้" };
+  const bag = { accountKey: (p) => "a:" + p.char, categories: () => [{ id: "food", label: "อาหาร" }], items: () => Object.keys(cat).map((id) => ({ id, label: cat[id], icon: "x", category: "food" })), item: (id) => (cat[id] ? { id } : null), itemLabel: (id) => cat[id],
+    give: (p, id) => { if (w.full.has(id)) return { ok: false }; p.bag.push(id); return { ok: true }; } };
+  const host = { registerPerms: (r, l) => { w.perms = l; }, registerPage: (x) => { w.pages[x.id] = x; }, unregisterPage() {}, refreshPage() {}, can: (p, k) => p.can === true || (p.can || []).includes(k.split(".")[1]), log() {}, notify: (p, t, ok) => w.notes.push([p.id, t, ok]), menuKey: () => "home", hold: (p) => w.held.push(p.id), release: (p, page) => w.back.push(page), gameMinutes: () => 720 };
+  const api = { "sixski-admin": () => host, Portkey_Bag: () => (w.bagOn ? bag : null), Portkey_Emote: () => (w.emote ? { playing: (p) => p.play || null } : null), "sixski-hud": () => (w.hud ? { note: (p, d) => { w.ribbons.push([p.id, d.ev, d.d.text]); return true; } } : null) };
+  class D extends Date { static now() { return w.now; } }
+  const World = { get greatHallBanners() { return w.banner; }, setGreatHallBanners(v) { w.banner = v; } };
+  const ctx = { require, process, Buffer, URL, Date: D, World, console: { log() {}, warn: (...a) => w.notes.push(["warn", a.join(" ")]), error() {} }, __dirname: path.join(res, "server"),
+    setTimeout: () => 0, clearTimeout() {}, setInterval: (f, ms) => { w.timers.push([f, ms]); return 0; }, clearInterval() {},
+    Events: { on: (n, f) => (w.ev[n] ||= []).push(f), onClient: (n, f) => { w.cl[n] = f; }, emit() {} },
+    Exports: { get: (r) => (api[r] ? api[r]() : null), register: (n, a) => { w.api = a; } },
+    PlayerManager: { getAll: () => w.players }, WorldObject: { create: () => ({ destroy() {} }) } };
+  vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
+  w.ev.resourceStart.forEach((f) => f("Portkey_Props"));
+  w.join = (id, char, x = 0, y = 0) => { const p = { id, char, nickname: "p" + id, accountId: "a" + id, x, y, z: 95, area: "Overland", bag: [], sent: [], chat: [], location: () => ({ x: p.x, y: p.y, z: p.z, yaw: 0, areaId: p.area }), emit(e, d) { p.sent.push([e, JSON.parse(d)]); }, sendChat: (t) => p.chat.push(t), equipProp() {}, clearProp() {} }; w.players.push(p); return p; };
+  w.leave = (p) => { w.ev.playerDisconnect.forEach((f) => f(p)); w.players = w.players.filter((x) => x !== p); };
+  w.run = (sec) => { for (let i = 0; i < sec; i += 5) { w.now += 5000; w.timers.filter((t) => t[1] === 5000).forEach((t) => t[0]()); } };
+  w.act = (p, t, d) => w.pages.hall.act(p, t, d || {});
+  w.st = (opts) => w.pages.hall.state(w.admin, opts || {}).hall;
+  w.said = (p, re) => w.notes.filter((n) => n[0] === p.id && re.test(n[1])).length;
+  w.stop = () => w.ev.resourceStop.forEach((f) => f("Portkey_Props"));
+  w.mk = (id, set) => { assert.equal(w.act(w.admin, "hallNew", { id, name: "งาน" + id }), null); if (set) assert.equal(w.act(w.admin, "hallSet", { id, ...set }), null); return id; };
+  w.pin = (p, x, y, z = 95) => { Object.assign(p, { x, y, z }); w.cl["pkprops:zoneop"](p, { op: "pin" }); };
+  w.zone = () => { const A = w.admin; w.act(A, "hallZone"); for (const [x, y] of [[-1000, -1000], [1000, -1000], [1000, 1000], [-1000, 1000]]) w.pin(A, x, y); w.cl["pkprops:zoneop"](A, { op: "save" }); A.x = 9e4; };
+  w.admin = w.join(99, "boss", 9e4); w.admin.can = true;
+  w.run(5);
+  return w;
+}
+
+test("นั่งโต๊ะอาหารครบเวลา: ได้ทุกชิ้น ครั้งเดียว · ลุกแล้วเวลาหยุด · คนที่ไม่นั่งไม่ได้", () => {
+  const w = world(), p = w.join(1, "harry"), q = w.join(2, "ron"); w.mk("evaaaa", { min: 5, long: 20 });
+  for (const item of ["pie", "candy"]) w.act(w.admin, "hallItem", { id: "evaaaa", item, on: true });
+  assert.match(w.act(w.admin, "hallStart", { id: "evaaaa" }), /เริ่ม/);
+  assert.equal(w.ribbons.length, 3); assert.deepEqual(w.ribbons[0].slice(1), ["announce", "งานevaaaa เริ่มแล้ว นั่งโต๊ะอาหารครบ 5 นาที รับรางวัล"]);
+  w.cl["pkprops:sit"](p, { id: "t1" }); w.run(200); w.cl["pkprops:stand"](p); w.run(200); assert.deepEqual(p.bag, []);
+  w.cl["pkprops:sit"](p, { id: "t1" }); w.run(90); assert.deepEqual(p.bag, []); w.run(20); assert.deepEqual(p.bag, ["pie", "candy"]); w.run(300);
+  assert.deepEqual([p.bag.length, q.bag.length, w.said(p, /ได้รับ พาย, ลูกอม/), w.said(p, /นั่งโต๊ะอาหารครบ/)], [2, 0, 1, 1]);
+  assert.deepEqual(plain(w.st().run), { id: "evaaaa", left: 7, joined: 1, done: 1 });
+  w.run(500); assert.equal(w.st().run, null); assert.equal(w.said(p, /จบแล้ว ขอบคุณ/), 1); assert.equal(w.said(q, /จบแล้ว/), 0);
+  assert.ok(!w.notes.some((n) => n[0] === "warn"));
+});
+test("จัดใหม่อีกรอบ = ได้อีก · จัดซ้อนไม่ได้ · แก้เงื่อนไขระหว่างจัดไม่ได้ · จบก่อนเวลาได้", () => {
+  const w = world(), A = w.admin, p = w.join(1, "h"); w.mk("evaaaa", { min: 1 }); w.mk("evbbbb"); w.act(A, "hallItem", { id: "evaaaa", item: "pie", on: true });
+  w.cl["pkprops:sit"](p, { id: "t1" });
+  for (let i = 1; i < 3; i++) {
+    w.act(A, "hallStart", { id: "evaaaa" }); assert.match(w.act(A, "hallStart", { id: "evbbbb" }).error, /จบงาน งานevaaaa ก่อน/); assert.match(w.act(A, "hallSet", { id: "evaaaa", min: 9 }).error, /กำลังจัด/);
+    assert.equal(w.act(A, "hallSet", { id: "evaaaa", icon: "🎃" }), null);
+    w.run(70); assert.equal(p.bag.length, i); assert.match(w.act(A, "hallEnd"), /จบงาน/); assert.equal(w.st().run, null);
+  }
+  assert.ok(w.act(A, "hallEnd").error); w.act(A, "hallStart", { id: "evaaaa" }); w.act(A, "hallDel", { id: "evaaaa" }); assert.deepEqual([w.st().run, w.st().list.length], [null, 1]);
+});
+test("ผูกกับตัวละคร: ออกแล้วเข้าใหม่ / restart กลางงาน นับต่อ ไม่ได้ซ้ำ · ปิดนานเกินงาน = จบ คืนธง", () => {
+  const w = world({ banner: "Slytherin" }), p = w.join(1, "h"); w.mk("evaaaa", { min: 3, long: 20, banner: "Gryffindor" }); w.act(w.admin, "hallItem", { id: "evaaaa", item: "pie", on: true });
+  w.cl["pkprops:sit"](p, { id: "t1" }); w.act(w.admin, "hallStart", { id: "evaaaa" }); assert.equal(w.banner, "Gryffindor"); w.run(100); w.leave(p);
+  const q = w.join(5, "h"); w.cl["pkprops:sit"](q, { id: "t1" }); w.run(60); w.stop(); assert.equal(w.banner, "Slytherin", "ปิด resource คืนธง");
+  const w2 = world({ root: w.root, now: w.now + 10000, banner: "Slytherin" }), r = w2.join(3, "h"); assert.equal(w2.banner, "Gryffindor"); w2.cl["pkprops:sit"](r, { id: "t1" }); w2.run(40);
+  assert.deepEqual([p.bag.length, q.bag.length, r.bag.length], [0, 0, 1]); w2.stop();
+  const w3 = world({ root: w.root, now: w2.now + 5000, banner: "Slytherin" }), s = w3.join(4, "h"); w3.cl["pkprops:sit"](s, { id: "t1" }); w3.run(200); assert.equal(s.bag.length, 0); w3.stop();
+  const w4 = world({ root: w.root, now: w3.now + 3600e3 }); assert.deepEqual([w4.st().run, w4.banner], [null, "game"]);
+});
+test("ธงบ้าน: จบงานคืนของเดิม · ระบบอื่นเปลี่ยนระหว่างงาน ไม่ไปทับ · ไม่ตั้ง = ไม่แตะ", () => {
+  const w = world(), A = w.admin; w.mk("evaaaa", { banner: "none" }); w.mk("evbbbb");
+  w.act(A, "hallStart", { id: "evaaaa" }); assert.equal(w.banner, "none"); w.act(A, "hallEnd"); assert.equal(w.banner, "game");
+  w.act(A, "hallStart", { id: "evaaaa" }); w.banner = "Ravenclaw"; w.act(A, "hallEnd"); assert.equal(w.banner, "Ravenclaw");
+  w.act(A, "hallStart", { id: "evbbbb" }); assert.equal(w.banner, "Ravenclaw"); w.act(A, "hallEnd"); assert.equal(w.banner, "Ravenclaw");
+});
+test("ตามเวลา: ศุกร์ 20:00 เวลาไทย เริ่มครั้งเดียว · วันอื่นไม่เริ่ม · เซิร์ฟเปิดช้าเกิน 5 นาทีไม่เริ่ม · ต่อคิวถ้ามีงานอื่น", () => {
+  const w = world(), A = w.admin; w.mk("evaaaa", { long: 2, when: { on: true, days: [5], time: "20:00" } });
+  w.run(290); assert.equal(w.st().run, null); w.run(10); assert.equal(w.st().run.id, "evaaaa"); w.run(125); assert.equal(w.st().run, null); w.run(600); assert.equal(w.st().run, null, "ไม่เริ่มซ้ำ");
+  w.now += 24 * 3600e3 - 900e3; w.run(1200); assert.equal(w.st().run, null, "วันเสาร์");
+  w.now = FRI_1955 + 7 * 24 * 3600e3 + 11 * 60000; w.run(60); assert.equal(w.st().run, null, "ช้าเกิน");
+  w.now = FRI_1955 + 14 * 24 * 3600e3; w.mk("evbbbb", { long: 7 }); w.act(A, "hallStart", { id: "evbbbb" }); w.run(400); assert.equal(w.st().run.id, "evbbbb"); w.run(30); assert.equal(w.st().run.id, "evaaaa");
+  assert.equal(w.act(A, "hallSet", { id: "evaaaa", when: { days: [0, 1, 2, 3, 4, 5, 6], time: "99:99" } }), null); const e = w.st().list[0]; assert.deepEqual(plain(e.when), { on: true, days: [], time: "20:00" });
+});
+test("ปักขอบเขตห้อง: เมนูซ่อน ปักทีละมุม ลบได้ บันทึก · ไขว้ / น้อยกว่า 3 / ใกล้กัน / คนละแผนที่ ไม่ได้ · เมนูกลับมาหน้าห้องโถง", () => {
+  const w = world(), A = w.admin, op = (o) => w.cl["pkprops:zoneop"](A, JSON.stringify({ op: o })), pts = () => A.sent.filter((x) => x[0] === "pkprops:zone").at(-1)[1];
+  assert.equal(w.st().zone, null); w.act(A, "hallZone"); assert.deepEqual([w.held, pts()], [[99], { on: true, pts: [] }]);
+  w.pin(A, 0, 0); w.pin(A, 10, 0); assert.equal(pts().pts.length, 1); w.pin(A, 1000, 1000); op("save"); assert.equal(w.st().zone, null);
+  A.area = "Dungeon"; w.pin(A, 1000, 0); assert.equal(pts().pts.length, 2); A.area = "Overland";
+  w.pin(A, 1000, 0); w.pin(A, 0, 1000); op("save"); assert.ok(w.said(A, /ไขว้กัน/)); op("undo"); op("undo"); op("undo"); assert.equal(pts().pts.length, 1);
+  w.pin(A, 1000, 0); w.pin(A, 1000, 1000); w.pin(A, 0, 1000); op("save"); assert.deepEqual([w.st().zone.n, w.back, pts()], [4, ["hall"], { on: false }]);
+  const p = w.join(1, "h", 500, 500); assert.equal(w.api.inHall(p), true); p.x = 1500; assert.equal(w.api.inHall(p), false); p.x = 500; p.z = 5000; assert.equal(w.api.inHall(p), false); p.z = 95; p.area = "X"; assert.equal(w.api.inHall(p), false);
+  w.act(A, "hallZone"); w.pin(A, 5, 5); op("cancel"); assert.equal(w.st().zone.n, 4); op("pin"); assert.equal(pts().on, false);
+  w.act(A, "hallZone"); w.stop(); assert.equal(pts().on, false);
+});
+test("อยู่ในห้อง / เต้นในห้อง: นับเฉพาะในขอบเขต · เต้นต้องเป็นหมวดเต้น · ยังไม่ปัก / ไม่มีเมนูท่าทาง เริ่มไม่ได้พร้อมบอกเหตุผล", () => {
+  const w = world(), A = w.admin, a = w.join(1, "a"), b = w.join(2, "b", 5000), c = w.join(3, "c"); w.mk("evroom", { need: "room", min: 1 }); w.mk("evdance", { need: "dance", min: 1 });
+  for (const id of ["evroom", "evdance"]) w.act(A, "hallItem", { id, item: "pie", on: true });
+  assert.match(w.act(A, "hallStart", { id: "evroom" }).error, /ปักขอบเขตห้อง/); w.zone(); assert.match(w.act(A, "hallStart", { id: "evroom" }), /เริ่ม/); w.run(70); assert.deepEqual([a.bag.length, b.bag.length], [1, 0]); w.act(A, "hallEnd");
+  w.emote = false; assert.match(w.act(A, "hallStart", { id: "evdance" }).error, /Portkey_Emote/); w.emote = true; a.play = { cat: "dance" }; c.play = { cat: "sit" }; b.play = { cat: "dance" };
+  w.act(A, "hallStart", { id: "evdance" }); w.run(70); assert.deepEqual([a.bag.length, b.bag.length, c.bag.length], [2, 0, 1]);
+});
+test("กระเป๋าเต็มบางชิ้น: ชิ้นที่ได้แล้วไม่ให้ซ้ำ ที่เหลือได้เมื่อว่าง เตือนไม่ถี่ · ไม่มี sixski-hud ใช้แจ้งเตือนธรรมดา", () => {
+  const w = world(), p = w.join(1, "h"); w.hud = false; w.mk("evaaaa", { min: 1 }); for (const item of ["pie", "candy"]) w.act(w.admin, "hallItem", { id: "evaaaa", item, on: true });
+  w.cl["pkprops:sit"](p, { id: "t1" }); w.act(w.admin, "hallStart", { id: "evaaaa" }); assert.equal(w.said(p, /เริ่มแล้ว/), 1); w.full.add("candy"); w.run(180); assert.deepEqual(p.bag, ["pie"]); assert.ok(w.said(p, /กระเป๋าใส่ไม่ได้/) <= 3);
+  w.full.clear(); w.run(5); assert.deepEqual(p.bag, ["pie", "candy"]); w.run(60); assert.equal(p.bag.length, 2);
+});
+test("สิทธิ์: ไม่มีสิทธิ์ทำอะไรไม่ได้ · มีแค่สิทธิ์อีเวนต์ = เห็นหน้าห้องโถง ไม่เห็นหน้าพร็อพ · ค่าเพี้ยนถูกปัดกลับ", () => {
+  const w = world(), u = w.join(5, "u"), H = w.pages.hall, P = w.pages.props; for (const a of ["hallNew", "hallSet", "hallItem", "hallDel", "hallStart", "hallEnd", "hallZone"]) assert.match(w.act(u, a, {}).error, /ไม่มีสิทธิ์/);
+  assert.deepEqual([H.show(u), H.state(u, {})], [false, null]); u.can = ["propsEvents"]; assert.deepEqual([H.show(u), P.show(u)], [true, false]); const s = H.state(u, {}); assert.ok(s.hall && !s.meal && !s.seats && !s.level && !s.near.length);
+  assert.equal(P.state(w.admin, {}).hall, null); assert.equal(w.act(w.admin, "constructor", {}), null);
+  assert.ok(w.act(u, "hallNew", { id: "../x", name: "a" }).error); assert.ok(w.act(u, "hallNew", { id: "evaaaa", name: " " }).error); w.mk("evaaaa"); assert.ok(w.act(u, "hallNew", { id: "evaaaa", name: "x" }).error);
+  w.act(u, "hallSet", { id: "evaaaa", min: 1e9, long: "x", need: "fly", banner: "Muggle", name: "ก".repeat(99) }); const e = w.st().list[0]; assert.deepEqual([e.min, e.long, e.need, e.banner, e.name.length], [240, 20, "table", "", 40]);
+  assert.ok(w.act(u, "hallItem", { id: "evaaaa", item: "nope", on: true }).error); assert.equal(w.st().all, null); assert.equal(w.st({ hallAll: true }).all.length, 3);
+});
+test("/hallcheck", () => {
+  const w = world(), p = w.join(1, "h"); w.zone(); w.mk("evaaaa"); w.act(w.admin, "hallStart", { id: "evaaaa" }); w.cl["pkprops:sit"](p, { id: "t1" }); w.run(65); w.ev.chatCommand.forEach((f) => f(p, "/hallcheck", "hallcheck"));
+  const t = p.chat.join("\n"); assert.match(t, /4 มุม · คุณอยู่ในห้อง/); assert.match(t, /นับเวลาอยู่ · ร่วมแล้ว 1 นาที/);
+});
+
+// ---------------- ฝั่งผู้เล่น: ปักมุม ----------------
+test("เครื่องผู้เล่น: วาดเส้น ผูกปุ่มเฉพาะตอนปัก · ปิดแล้วเส้นและปุ่มหายหมด", () => {
+  const on = {}, keys = {}, sent = [], shapes = new Map(), swallowed = new Set(), web = {}, ui = []; let views = 0, tick = null, me = { x: 500, y: 500, z: 95 };
+  const ctx = { console: { log() {}, warn: (...a) => assert.fail(a.join(" ")), error: (...a) => assert.fail(a.join(" ")) }, setInterval: (f) => { tick = f; return 1; }, clearInterval: () => { tick = null; },
+    Events: { on: (n, f) => { on[n] = f; }, emit() {}, emitServer: (n, d) => sent.push([n, d.op]) }, Key: { bind: (k, w, f) => { keys[k] = f; }, unbind: (k) => { delete keys[k]; } }, Game: { setKeySwallowed: (k, v) => (v ? swallowed.add(k) : swallowed.delete(k)) },
+    Shapes: { create: (k, x) => { assert.ok(Math.hypot(x.from.x - x.to.x, x.from.y - x.to.y, x.from.z - x.to.z) >= 1); shapes.set(k, x); }, update: (k, x) => Object.assign(shapes.get(k), x), destroy: (k) => shapes.delete(k) },
+    LocalPlayer: { getPosition: () => me }, Web: { createView: () => ++views, destroyView: () => { views--; }, on: (v, n, f) => { web[n] = f; }, emit: (v, n, d) => ui.push(plain(d)) } };
+  vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "hall.js"), "utf8"), ctx);
+  assert.deepEqual([Object.keys(keys).length, views], [0, 0]); const zone = (d) => on["pkprops:zone"](JSON.stringify(d));
+  zone({ on: true, pts: [] }); web["hall:ready"](); on["portkey:dark"]("true"); assert.deepEqual([shapes.size, views, swallowed.size, ui.at(-1)], [0, 1, 4, { n: 0, dark: true }]);
+  keys.f(); keys.enter(); keys.escape(); keys.backspace(); assert.deepEqual(sent.map((x) => x[1]), ["pin", "save", "cancel", "undo"]);
+  zone({ on: true, pts: [{ x: 500, y: 500, z: 95 }] }); assert.equal(shapes.size, 1); me = { x: 900, y: 500, z: 95 }; tick(); assert.equal(shapes.size, 2); zone({ on: true, pts: [{ x: 500, y: 500, z: 95 }, { x: 1500, y: 500, z: 95 }] }); assert.equal(shapes.size, 5); assert.equal(views, 1);
+  zone({ on: false }); assert.deepEqual([shapes.size, views, swallowed.size, Object.keys(keys).length, tick], [0, 0, 0, 0, null]);
+});

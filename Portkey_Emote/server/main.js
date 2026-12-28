@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.5.2";
+const VERSION = "1.5.3";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -203,7 +203,20 @@ Events.onClient("pkemote:hold", (player, p) => {
   if (n > 0) holding.set(player.id, n);
 });
 Events.onClient("pkemote:unhold", (player) => { clearHold(player); });
-Events.on("playerDisconnect", (player) => { if (player) holding.delete(player.id); });
+Events.on("playerDisconnect", (player) => { if (player) { holding.delete(player.id); playing.delete(player.id); } });
+
+// ---------------------------------------------------------------------
+// v1.5.3 ใครกำลังเล่นท่าไหนอยู่ · Exports.get("Portkey_Emote", "api").playing(player) = { id, cat, name } หรือ null
+// ---------------------------------------------------------------------
+const playing = new Map();   // player.id -> id ท่า
+Events.onClient("pkemote:now", (player, p) => {
+  const id = p && typeof p.id === "string" ? p.id : "";
+  if (id && emotes.list.some((x) => x.id === id)) playing.set(player.id, id); else playing.delete(player.id);
+});
+Exports.register("api", {
+  version: VERSION,
+  playing(player) { const x = player && emotes.list.find((e) => e.id === playing.get(player.id)); return x ? { id: x.id, cat: x.cat, name: x.name } : null; },
+});
 
 // ---------------------------------------------------------------------
 // รายชื่อท่าทางทั้งหมดจากไฟล์เกม (gamedata/anims.tsv อ่านครั้งเดียว ใช้ค้นในเมนู F6)

@@ -44,7 +44,7 @@ function loadServer(existingEmotes, extra, dataFiles) {
       onClient: (name, fn) => { handlers.onClient[name] = fn; },
       emit: () => {},
     },
-    Exports: { get: () => null },
+    Exports: { register() {}, get: () => null },
     PlayerManager: { getAll: () => [] },
     Chat: { sendToPlayer: (p, text) => chats.push({ p, text }) },
     ...(extra || {}),
@@ -191,12 +191,12 @@ test("แก้ชื่อท่าใน F6 ไม่ทำให้ของ�
 // ฝั่งผู้เล่น
 // ---------------------------------------------------------------------
 function loadClient(extra) {
-  const handlers = {}, web = {}, toServer = [], played = [], keys = {}, timers = [], intervals = [];
+  const handlers = {}, web = {}, toServer = [], now = [], played = [], keys = {}, timers = [], intervals = [];
   let viewId = 0;
   const ctx = {
     console: { log() {}, warn() {}, error() {} },
     setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: () => {}, setInterval: (fn, ms) => { intervals.push({ fn, ms }); return intervals.length; }, clearInterval: () => {},
-    Events: { on: (n, f) => { (handlers[n] ||= []).push(f); }, emit() {}, emitServer: (n, d) => toServer.push(JSON.parse(JSON.stringify([n, d]))) },
+    Events: { on: (n, f) => { (handlers[n] ||= []).push(f); }, emit() {}, emitServer: (n, d) => (n === "pkemote:now" ? now : toServer).push(JSON.parse(JSON.stringify([n, d]))) },
     Web: { createView: () => ++viewId, destroyView() {}, on: (id, n, f) => { web[n] = f; }, emit() {} },
     Key: { bind: (k, h) => { keys[k] = h; }, unbind() {}, isDown: () => false },
     Game: { notify() {} },
@@ -207,7 +207,7 @@ function loadClient(extra) {
   const file = path.join(RES_SRC, "client", "main.js");
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   const fire = (n, d) => (handlers[n] || []).forEach((f) => f(d));
-  return { fire, web, toServer, played, keys, timers, intervals };
+  return { fire, web, toServer, now, played, keys, timers, intervals };
 }
 
 test("ผู้เล่น: เล่นท่ามีของ = ขอถือของ · เปลี่ยนท่า = ขอให้เก็บ · หยุด = เก็บ", () => {
@@ -973,4 +973,15 @@ test("v1.5.2 ระยะ G ค่าเริ่ม 5 เมตร · เซิ
   assert.equal(meOf(loadServer(null, null, { "settings.json": { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 2 } })).placeMaxCm, 500);
   assert.equal(meOf(loadServer(null, null, { "settings.json": { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 3 } })).placeMaxCm, 300);
   assert.equal(meOf(loadServer(null, null, { "settings.json": { keys: { menu: "f3", stop: "x", place: "g" }, placeMaxM: 2, placeMaxV2: true } })).placeMaxCm, 200, "ตั้ง 2 เองหลังอัปแล้ว = ใช้ 2");
+});
+
+test("v1.5.3 บอกเซิร์ฟว่ากำลังเล่นท่าไหน (เฉพาะตอนเปลี่ยน) · api.playing ตอบหมวด · ท่าที่ไม่มีจริง / ออกเกม = ไม่ได้เล่น", () => {
+  const c = loadClient();
+  c.fire("pkemote:ui", JSON.stringify({ cats: [], favs: [], list: [{ id: "d1", name: "เต้น", cat: "dance", path: "/Game/D.D" }] }));
+  c.web["pk:ready"](); c.web["pk:play"](JSON.stringify({ id: "d1" })); c.web["pk:play"](JSON.stringify({ id: "d1" })); c.web["pk:stop"](); c.web["pk:stop"]();
+  assert.deepEqual(c.now, [["pkemote:now", { id: "d1" }], ["pkemote:now", { id: "" }]]);
+  let api = null; const sv = loadServer(null, { Exports: { get: () => null, register: (n, a) => { api = a; } } }), p = fakePlayer(1);
+  const dance = menuOf(sv, p).list.find((x) => x.cat === "dance").id, say = (id) => sv.handlers.onClient["pkemote:now"](p, { id });
+  assert.equal(api.playing(p), null); say(dance); assert.equal(api.playing(p).cat, "dance"); say("nope"); assert.equal(api.playing(p), null);
+  say(dance); (sv.handlers.on || sv.handlers).playerDisconnect.forEach((f) => f(p)); assert.equal(api.playing(p), null);
 });

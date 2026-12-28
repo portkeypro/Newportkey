@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ปักขอบเขตห้อง</title>
+<!-- v1.12.0 แผงบอกปุ่มตอนปักมุมห้อง (ไม่รับเมาส์) -->
+<style>
+  @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+  html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; user-select: none; }
+  .box { position: fixed; right: 24px; bottom: 60px; width: 290px; box-sizing: border-box; padding: 16px; border: 2px solid #d1aa6c; border-radius: 4px; background: #f2f0e7; color: #4b3730; font: 600 14px "Pridi", "Segoe UI", Tahoma, sans-serif; }
+  h3 { margin: 0; font-size: 18px; font-weight: 600; }
+  .m { font-size: 12px; opacity: .8; margin-bottom: 10px; }
+  .k { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .k.off { opacity: .4; }
+  kbd { min-width: 82px; box-sizing: border-box; padding: 3px 8px; border-radius: 4px; background: #4b3730; color: #f2f0e7; font: inherit; font-size: 13px; text-align: center; }
+  body.dark .box { background: #1b190b; color: #f2f0e7; }
+  body.dark kbd { background: #d1aa6c; color: #2d2a11; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h3>ปักขอบเขตห้อง</h3>
+  <div class="m" id="m"></div>
+  <div class="k"><kbd>F</kbd>ปักมุมตรงที่ยืน</div>
+  <div class="k" id="undo"><kbd>Backspace</kbd>ลบมุมล่าสุด</div>
+  <div class="k" id="save"><kbd>Enter</kbd>บันทึก</div>
+  <div class="k"><kbd>Esc</kbd>ยกเลิก</div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  function set(d) {
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
+    document.body.classList.toggle("dark", !!d.dark);
+    $("m").textContent = d.n ? `ปักแล้ว ${d.n} มุม${d.n < 3 ? " · อย่างน้อย 3 มุม" : ""}` : "เดินเรียงไปรอบห้องทางเดียวกัน";
+    $("undo").classList.toggle("off", !d.n); $("save").classList.toggle("off", d.n < 3);
+  }
+  window.addEventListener("hall:set", (e) => set(e.detail));
+  if (typeof callEvent === "function") callEvent("hall:ready", null);
+</script>
+</body>
+</html>

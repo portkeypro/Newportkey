@@ -10,7 +10,10 @@
   const SX = window.SX;
   if (!SX) { console.warn("[Portkey_Props] ต้องใช้ sixski-admin v1.8.0 ขึ้นไป"); return; }
   const { $, esc } = SX;
-  const act = (type, data) => SX.act(ID, type, data);
+  const HALL = "hall";          // v1.12.0 หน้า 🏛 ห้องโถงใหญ่ ใช้ไฟล์เดียวกัน (อาหาร / ที่นั่ง / อีเวนต์)
+  const isHall = () => SX.S.page === HALL;
+  const pageId = () => (isHall() ? HALL : ID);
+  const act = (type, data) => SX.act(pageId(), type, data);
   const PER_PAGE = 60;
 
   // ---------------- สถานะของหน้า ----------------
@@ -18,6 +21,7 @@
   let tab = "add";              // add | placed | seats | level | settings
   let seatGroup = "", seatSel = "", seatOrder = [], pullTok = "";   // v1.10.0 กลุ่มที่เปิดดูอยู่ · ที่นั่งที่เลือก ("*" = ทั้งกลุ่ม) · ลำดับเลขที่นั่ง (ไม่สลับระหว่างเปิดหน้า)
   let mealMore = false, mealAll = false, mealWait = false, mealCat = null, mealQ = "";   // หน้าอาหาร: กางตั้งค่าเพิ่มเติม · เปิดหน้าต่างเลือกของ
+  let evId = "", evMore = false, evNew = "", pickFor = null;   // v1.12.0 อีเวนต์ที่เปิดแก้อยู่ · กางตั้งค่าเพิ่มเติม · เพิ่งสร้าง รอเซิร์ฟ · หน้าต่างเลือกของเปิดให้ใคร ("meal" / "event")
   let seatProp = "";            // v1.4.0 หน้าจุดนั่ง: ดูเฉพาะของพร็อพนี้ ("" = ทุกจุดใกล้ตัว)
   let src = "curated";          // curated | fav | recent | hidden | <หมวด>
   let type = -1;                // ชนิด (-1 = ทั้งหมด)
@@ -111,9 +115,15 @@
       <div class="mu">${P("propsPlace") ? "กดของเพื่อเสกตรงหน้า · โหมดฉาก = จัดหลายชิ้นต่อกัน" : "ดู / ลบ พร็อพที่วางไว้"}</div></div>${scene}</div>`;
   }
   function tabs() {
-    const T = [["add", "🪑 วางของ", P("propsPlace")], ["placed", `📋 วางแล้ว`, P("propsPlace") || P("propsDelete")], ["seats", "💺 จุดนั่ง", P("propsSeats")], ["rites", "🎩 จุดพิธี", P("propsRites")], ["meal", "🍽 อาหาร", P("propsMeals")], ["level", "🪄 ของในเกม", P("propsLevel")], ["settings", "⚙️ ตั้งค่า", P("propsSettings")]].filter((t) => t[2]);
+    const T = [["add", "🪑 วางของ", P("propsPlace")], ["placed", `📋 วางแล้ว`, P("propsPlace") || P("propsDelete")], ["seats", "💺 จุดนั่ง", P("propsSeats")], ["rites", "🎩 จุดพิธี", P("propsRites")], ["level", "🪄 ของในเกม", P("propsLevel")], ["settings", "⚙️ ตั้งค่า", P("propsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "add";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+  }
+  // หน้า 🏛 ห้องโถงใหญ่: แท็บของตัวเอง
+  function hallTabs() {
+    const T = [["meal", "🍽 อาหาร", P("propsMeals")], ["seats", "💺 ที่นั่ง", P("propsSeats")], ["event", "🎉 อีเวนต์", P("propsEvents")]].filter((t) => t[2]);
+    if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "meal";
+    return `<div class="pp-chips pp-htabs">${T.map(([k, l]) => chip(tab === k, `data-pp="tab" data-v="${k}"`, l)).join("")}</div>`;
   }
   function chip(on, attrs, label) { return `<span class="pp-chip${on ? " on" : ""}" ${attrs}>${label}</span>`; }
 
@@ -199,7 +209,7 @@
   const poseTh = (id) => { const p = ((X.seats && X.seats.poses) || []).find((x) => x.id === id); return p ? p.th : id; };
   const groupTh = (g) => { const x = ((X.seats && X.seats.groups) || []).find((y) => y[0] === g); return x ? x[1] : g; };
   function seatsTab() {
-    const S2 = X.seats;
+    const S2 = X.seats, H = isHall();
     if (!S2) return `<div class="empty">ต้องมีสิทธิ์ จัดการจุดนั่ง</div>`;
     if (!seatProp && S2.open) return seatGroupPage(S2);
     const rows = S2.list.map((s) => `<div class="rw pp-row">
@@ -217,19 +227,21 @@
     const head = seatProp
       ? `<div class="pp-tip">จุดนั่งของ <b>${esc(S2.prop || "?")}</b> · ไปยืนตรงที่จะนั่ง หันหน้าไปทางที่จะนั่งหัน แล้วกด ＋ · กด ⇆ ปรับ เพื่อลากในเกม</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="${esc(seatProp)}">＋ จุดนั่งตรงที่ฉันยืน</span>${S2.propAuto ? `<span class="pp-chip" data-pp="sauto" data-prop="${esc(seatProp)}">🪄 จุดนั่งอัตโนมัติ</span>` : ""}<span class="pp-chip" data-pp="sall">‹ ทุกจุดใกล้ตัว</span></div>`
+      : H ? `<div class="pp-chips"><span class="pp-chip on" data-pp="spull">🏛 ดึงที่นั่งในห้องนี้</span></div>`
       : `<div class="pp-tip">ผู้เล่นเข้าใกล้จุดนั่งกด<b>คลิกขวา</b>ค้างเล็งที่นั่ง ปล่อย = นั่ง · <kbd>←</kbd><kbd>→</kbd> เปลี่ยนท่า · <kbd>E</kbd> / เดิน = ลุก</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="spull">🏛 ดึงที่นั่งในห้องนี้</span><span class="pp-chip" data-pp="sadd" data-prop="">＋ ตรงที่ฉันยืน</span><span class="pp-chip" data-pp="sautoall">🪄 ให้เก้าอี้ที่วางไว้</span></div>`;
     // v1.6.11 📋 ที่คัดลอก (ใช้ร่วมกันทุกแอดมิน บันทึกไว้ในเซิร์ฟ)
     const c = S2.copy;
-    const copyBar = c
+    const copyBar = c && !H
       ? `<div class="pp-tip">📋 ต้นแบบ: <b>${esc(poseTh(c.pose))}</b> <span class="pp-bp blue">${esc(groupTh(c.group))}</span>${c.lift ? ` · สูง ${c.lift > 0 ? "+" : ""}${Math.round(c.lift)} ซม.` : ""}<br><span style="opacity:.75">จาก ${esc(c.from)}${c.by ? ` · โดย ${esc(c.by)}` : ""}</span></div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="spaste">📌 วางที่คัดลอกตรงที่ฉันยืน (จุดลอย)</span><span class="pp-chip" data-pp="scopyclr">✖ ล้างที่คัดลอก</span></div>`
       : "";
     if (seatProp) return `${head}${copyBar}<div class="sec"><span class="grow">${S2.list.length} จุด</span><button class="btn sm" data-pp="reload">↻</button></div>${rows || `<div class="empty">ยังไม่มีจุดนั่ง</div>`}`;
-    const groups = S2.clusters.map((c) => `<div class="rw pp-row"><span class="ic">${groupTh(c.group).split(" ")[0]}</span>
+    const show = H ? S2.clusters.filter((g) => g.group === "table") : S2.clusters;   // ห้องโถง: เฉพาะโต๊ะอาหาร (ที่นั่งแบบอื่นอยู่หน้าพร็อพ)
+    const groups = show.map((c) => `<div class="rw pp-row"><span class="ic">${groupTh(c.group).split(" ")[0]}</span>
         <div class="t"><div class="a">${esc(groupTh(c.group).split(" ").slice(1).join(" "))}</div><div class="b">${c.n} ที่ · ${c.d == null ? "คนละแผนที่" : `ใกล้สุด ${m1(c.d)} ม.`}</div></div>
         ${mealSwitch(c)}<button class="btn sm" data-pp="sgoto" data-id="${esc(c.id)}" ${c.d == null ? "disabled" : ""}>📍 ไปหา</button><button class="btn sm" data-pp="sgrp" data-id="${esc(c.id)}">ดูทีละที่ ›</button></div>`).join("");
-    return `${head}${undoBar(S2)}${copyBar}<div class="sec"><span class="grow">${S2.clusters.length} กลุ่ม · ทั้งเซิร์ฟ ${S2.total} ที่</span><button class="btn sm" data-pp="reload">↻</button></div>${groups || `<div class="empty">ยังไม่มีจุดนั่ง</div>`}`;
+    return `${head}${undoBar(S2)}${copyBar}<div class="sec"><span class="grow">${show.length} กลุ่ม · ${H ? `โต๊ะอาหาร ${show.reduce((n, g) => n + g.n, 0)} ที่` : `ทั้งเซิร์ฟ ${S2.total} ที่`}</span><button class="btn sm" data-pp="reload">↻</button></div>${groups || `<div class="empty">ยังไม่มีจุดนั่ง</div>`}`;
   }
   // ---------------- v1.10.0 จุดนั่งรวมกลุ่ม ----------------
   const m1 = (d) => (d < 10 ? d.toFixed(1) : Math.round(d));
@@ -319,7 +331,7 @@
     const M = X.meal;
     if (!M) return `<div class="empty">ต้องมีสิทธิ์ ตั้งค่าอาหารในห้องโถง</div>`;
     const last = Math.round((M.first + (M.max - 1) * M.every) * 10) / 10;
-    const why = !M.bag ? "ไม่พบ Portkey_Bag" : !M.seats ? "ยังไม่มีที่นั่งแบบโต๊ะอาหาร · เพิ่มในแท็บจุดนั่ง" : !M.items.length ? "ยังไม่ได้เลือกของที่สุ่ม" : "";
+    const why = !M.bag ? "ไม่พบ Portkey_Bag" : !M.seats ? "ยังไม่มีที่นั่งแบบโต๊ะอาหาร · เพิ่มในแท็บที่นั่ง" : !M.items.length ? "ยังไม่ได้เลือกของที่สุ่ม" : "";
     const num = ([k, [ic, name, unit]]) => `<div class="rw pp-row"><span class="ic">${ic}</span><div class="t"><div class="a">${name}</div></div><span class="pp-num"><button class="btn sm" data-pp="mlstep" data-k="${k}" data-v="-1">−</button><input id="ml-${k}" class="in" data-keep="no" inputmode="decimal" value="${M[k]}"><button class="btn sm" data-pp="mlstep" data-k="${k}" data-v="1">＋</button><i>${unit}</i></span></div>`;
     return `${SX.row("", `<span class="ic">🍽</span>`, "แจกอาหารในห้องโถง", `${M.open ? `ตอนนี้${esc(M.open)}` : "ไม่ใช่เวลาอาหาร"} · ${esc(M.now || "?")}`, SX.sw(M.on, 'data-pp="mlon"'), false)}
       ${why ? `<div class="pp-warn">⚠️ ${esc(why)}</div>` : ""}
@@ -328,30 +340,103 @@
       ${SX.row('data-pp="mlmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `นั่งครบ ${last} นาที ได้ครบ ${M.max} ชิ้น · มื้อหนึ่งยาว ${M.long} นาทีจริง${last > M.long ? " · ⚠️ เกินเวลามื้อ" : ""}`, mealMore ? "▴" : "▾")}
       ${mealMore ? Object.entries(MEAL_NUM).map(num).join("") : ""}`;
   }
-  // หน้าต่างจิ้มรูปเลือกของ (หมวดเดียวกับในกระเป๋า · จิ้มแล้วบันทึกเลย)
+  // หน้าต่างจิ้มรูปเลือกของ (หมวดเดียวกับในกระเป๋า · จิ้มแล้วบันทึกเลย) · ใช้ทั้งของที่สุ่มและรางวัลอีเวนต์
+  const PICK = {
+    meal: { title: "เลือกของที่สุ่ม", src: () => X.meal, box: () => X.meal, send: (id, on) => act("mealItem", { id, on }) },
+    event: { title: "เลือกรางวัล", src: () => X.hall, box: () => evOpen(), send: (item, on) => act("hallItem", { id: evId, item, on }) },
+  };
+  const pickOn = () => ((pickFor && PICK[pickFor].box()) || { items: [] }).items;
+  const pickAll = () => { const M = pickFor && PICK[pickFor].src(); return (M && M.all) || []; };
   function mealGrid() {
-    const M = X.meal, on = new Set(M.items.map((x) => x.id)), t = mealQ.trim().toLowerCase();
-    const hit = M.all.filter((x) => (t ? `${x.label} ${x.id}`.toLowerCase().includes(t) : !mealCat || x.cat === mealCat));
+    const on = new Set(pickOn().map((x) => x.id)), t = mealQ.trim().toLowerCase();
+    const hit = pickAll().filter((x) => (t ? `${x.label} ${x.id}`.toLowerCase().includes(t) : !mealCat || x.cat === mealCat));
     return hit.slice(0, 200).map((x) => `<button class="gi${on.has(x.id) ? " on" : ""}" data-pick="i:${esc(x.id)}" title="${esc(x.id)}">${on.has(x.id) ? '<b class="ck">✓</b>' : ""}${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("") || `<div class="empty">ไม่พบไอเทม</div>`;
   }
-  const mealCats = () => { const M = X.meal, has = new Set(M.all.map((x) => x.cat)); return [["", "ทั้งหมด"]].concat((M.cats || []).filter((c) => has.has(c.id)).map((c) => [c.id, `${c.icon || ""} ${c.label}`.trim()])); };
+  const mealCats = () => { const has = new Set(pickAll().map((x) => x.cat)); return [["", "ทั้งหมด"]].concat((PICK[pickFor].src().cats || []).filter((c) => has.has(c.id)).map((c) => [c.id, `${c.icon || ""} ${c.label}`.trim()])); };
   const mealCatHtml = () => mealCats().map(([k, l]) => `<span class="pp-chip${!mealQ.trim() && k === mealCat ? " on" : ""}" data-pick="c:${esc(k)}">${esc(l)}</span>`).join("");
   function mealSheetDraw() {
     const g = $("ml-grid"); if (!g) return;
-    g.innerHTML = mealGrid(); $("ml-cats").innerHTML = mealCatHtml(); $("ml-done").textContent = `เสร็จ (${X.meal.items.length})`;
+    g.innerHTML = mealGrid(); $("ml-cats").innerHTML = mealCatHtml(); $("ml-done").textContent = `เสร็จ (${pickOn().length})`;
   }
+  function pickOpen(who) { pickFor = who; mealAll = mealWait = true; mealQ = ""; SX.get(pageId()); }   // ข้อมูลมาแล้วเปิดหน้าต่าง (ดู data)
   function mealSheet() {
     if (mealCat === null) { const ids = mealCats().map((c) => c[0]); mealCat = ids.includes("food") ? "food" : ""; }
-    SX.openSheet(`<h4>เลือกของที่สุ่ม</h4><div class="pp-chips" id="ml-cats"></div><input id="ml-q" class="in" data-keep="no" placeholder="🔍 ค้นหาไอเทม" autocomplete="off"><div class="pp-mg pick" id="ml-grid"></div><div class="ba"><button class="btn p" id="ml-done" data-cancel></button></div>`, (v) => {
+    SX.openSheet(`<h4>${PICK[pickFor].title}</h4><div class="pp-chips" id="ml-cats"></div><input id="ml-q" class="in" data-keep="no" placeholder="🔍 ค้นหาไอเทม" autocomplete="off"><div class="pp-mg pick" id="ml-grid"></div><div class="ba"><button class="btn p" id="ml-done" data-cancel></button></div>`, (v) => {
       if (v == null) return false;
       if (v.startsWith("c:")) { mealCat = v.slice(2); mealQ = ""; $("ml-q").value = ""; mealSheetDraw(); return false; }
-      const id = v.slice(2), M = X.meal, on = !M.items.some((x) => x.id === id);
-      M.items = on ? M.items.concat(M.all.filter((x) => x.id === id)) : M.items.filter((x) => x.id !== id);   // แสดงผลทันที เซิร์ฟยืนยันตามมา
-      mealSheetDraw(); act("mealItem", { id, on }); return false;
+      const id = v.slice(2), B = PICK[pickFor].box(); if (!B) return false;
+      const on = !B.items.some((x) => x.id === id);
+      B.items = on ? B.items.concat(pickAll().filter((x) => x.id === id)) : B.items.filter((x) => x.id !== id);   // แสดงผลทันที เซิร์ฟยืนยันตามมา
+      mealSheetDraw(); PICK[pickFor].send(id, on); return false;
     });
     $("sheet-box").classList.add("wide");
     $("ml-q").addEventListener("input", (e) => { mealQ = e.target.value; mealSheetDraw(); });
     mealSheetDraw();
+  }
+
+  // ---------------- v1.12.0 🎉 อีเวนต์ในห้องโถงใหญ่ ----------------
+  const DAYS = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัส", "ศุกร์", "เสาร์"], DAY_S = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+  const NEED = [["table", "🍽 นั่งโต๊ะอาหาร"], ["room", "🏛 อยู่ในห้อง"], ["dance", "💃 เต้นในห้อง"]];
+  const FLAGS = [["", "ไม่เปลี่ยน"], ["Gryffindor", "กริฟฟินดอร์"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"], ["Ravenclaw", "เรเวนคลอ"], ["Slytherin", "สลิธีริน"], ["none", "ไม่แขวนธง"]];
+  const EV_ICONS = ["🎉", "🎃", "🎄", "🏆", "💃", "🎂", "🍽", "🎵", "🪄", "❤️", "❄️", "🌸", "🔔", "📜", "🦉", "🎁"];
+  const EV_NUM = { min: [1, 240], long: [1, 480] };
+  const evOpen = () => ((X && X.hall && X.hall.list) || []).find((e) => e.id === evId) || null;
+  const evWhen = (e) => (!e.when.on ? "เริ่มเอง" : `${!e.when.days.length ? "ทุกวัน" : e.when.days.length === 1 ? DAYS[e.when.days[0]] : e.when.days.map((d) => DAY_S[d]).join(" ")} ${e.when.time}`);
+  const evRun = (e) => (X.hall.run && X.hall.run.id === e.id ? X.hall.run : null);
+  const evLine = (e) => { const r = evRun(e); return r ? `กำลังจัด · เหลือ ${r.left} นาที · ร่วมแล้ว ${r.joined} คน${e.items.length ? ` · ได้รางวัล ${r.done} คน` : ""}` : `${evWhen(e)} · นาน ${e.long} นาที`; };
+  const evBtn = (e) => (evRun(e) ? `<button class="btn sm d" data-pp="evend">จบงาน</button>` : `<button class="btn sm p" data-pp="evstart" data-id="${esc(e.id)}" ${X.hall.run ? 'disabled title="จบงานที่จัดอยู่ก่อน"' : ""}>▶ เริ่มเลย</button>`);
+  const evSet = (o) => act("hallSet", { id: evId, ...o });
+  function evNum(k, v) { v = Number(v); const [lo, hi] = EV_NUM[k]; if (!Number.isFinite(v) || v < lo || v > hi) { SX.toast(`ใส่ได้ ${lo}–${hi}`, false); return SX.renderAll(); } evSet({ [k]: Math.round(v) }); }
+  const evStep = (e, k, ic, name, sub) => `<div class="rw pp-row"><span class="ic">${ic}</span><div class="t"><div class="a">${name}</div>${sub ? `<div class="b">${sub}</div>` : ""}</div><span class="pp-num"><button class="btn sm" data-pp="evstep" data-k="${k}" data-v="-1">−</button><input id="ev-${k}" class="in" data-keep="no" inputmode="numeric" value="${e[k]}"><button class="btn sm" data-pp="evstep" data-k="${k}" data-v="1">＋</button><i>นาที</i></span></div>`;
+  function eventTab() {
+    const H = X.hall;
+    if (!H) return `<div class="empty">ต้องมีสิทธิ์ จัดอีเวนต์ในห้องโถง</div>`;
+    const e = evOpen(); if (e) return eventPage(e, H);
+    return `${H.list.map((x) => `<div class="rw pp-row"><span class="ic">${esc(x.icon)}</span><div class="t"><div class="a">${esc(x.name)}</div><div class="b">${x.why && !evRun(x) ? `⚠️ ${esc(x.why)}` : evLine(x)}</div></div>${evBtn(x)}<button class="btn sm" data-pp="evopen" data-id="${esc(x.id)}">แก้ไข ›</button></div>`).join("") || `<div class="empty">ยังไม่มีอีเวนต์</div>`}
+      <div class="pp-chips pp-evadd"><span class="pp-chip on" data-pp="evnew">＋ สร้างอีเวนต์</span></div>`;
+  }
+  function eventPage(e, H) {
+    const run = evRun(e), room = e.need !== "table", flag = (FLAGS.find((f) => f[0] === e.banner) || FLAGS[0])[1];
+    const zone = !room ? "" : `<div class="rw pp-row"><span class="ic">📐</span><div class="t"><div class="a">ขอบเขตห้อง</div><div class="b">${H.zone ? `ปักแล้ว ${H.zone.n} มุม · ตอนนี้คุณ${H.zone.here ? "อยู่ในห้อง" : "อยู่นอกห้อง"}` : "⚠️ ยังไม่ได้ปัก"}</div></div><button class="btn sm${H.zone ? "" : " p"}" data-pp="evzone">📍 ${H.zone ? "ปักใหม่" : "ปักมุมห้อง"}</button></div>`;
+    const when = `<div class="rw pp-row"><span class="ic">📅</span><div class="t"><div class="a">เริ่มงาน</div>${e.when.on ? `<div class="b">เวลาไทย</div>` : ""}</div>${e.when.on ? `<input id="ev-time" class="in pp-evt" data-keep="no" value="${esc(e.when.time)}" maxlength="5" placeholder="20:00">` : ""}<div class="pp-chips">${chip(!e.when.on, 'data-pp="evwhen" data-v="0"', "เริ่มเอง")}${chip(e.when.on, 'data-pp="evwhen" data-v="1"', "ตามเวลา")}</div></div>
+      ${e.when.on ? `<div class="pp-chips pp-evin">${chip(!e.when.days.length, 'data-pp="evday" data-v="all"', "ทุกวัน")}${DAY_S.map((d, i) => chip(e.when.days.includes(i), `data-pp="evday" data-v="${i}"`, d)).join("")}</div>` : ""}`;
+    return `<div class="rw pp-row"><button class="btn sm" data-pp="evback">‹ กลับ</button><button class="btn sm" data-pp="evicon" title="เปลี่ยนไอคอน">${esc(e.icon)}</button><div class="t"><div class="a">${esc(e.name)}</div><div class="b">${run ? evLine(e) : e.why ? `⚠️ ${esc(e.why)}` : "ยังไม่เริ่ม"}</div></div><button class="btn sm" data-pp="evname" title="เปลี่ยนชื่อ">✏️</button>${evBtn(e)}</div>
+      <div class="sec h">ผู้เล่นต้องทำอะไร</div>
+      <div class="pp-chips">${NEED.map(([k, l]) => chip(e.need === k, `data-pp="evneed" data-v="${k}"`, l)).join("")}</div>${zone}
+      <div class="sec h">รางวัล</div>
+      <div class="pp-mg">${e.items.map((x) => `<button class="gi on" data-pp="evpick" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="evpick"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
+      ${evStep(e, "min", "⏱", e.items.length ? "ได้รางวัลเมื่อร่วมครบ" : "ร่วมงานครบเมื่อ", e.min > e.long ? "⚠️ นานกว่าเวลาจัดงาน จะไม่มีใครได้" : e.items.length > 1 ? "ได้ครบทุกชิ้น คนละ 1 ครั้งต่องาน" : "คนละ 1 ครั้งต่องาน")}
+      ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}`, evMore ? "▴" : "▾")}
+      ${!evMore ? "" : `${when}
+      ${evStep(e, "long", "⏳", "จัดงานนาน", "")}
+      ${SX.row("", `<span class="ic">🎀</span>`, "ประกาศริบบิ้นตอนเริ่ม", "ทุกคนในเซิร์ฟเห็น", SX.sw(e.ribbon, 'data-pp="evrib"'), false)}
+      ${SX.row('data-pp="evflag"', `<span class="ic">🚩</span>`, "ธงบ้านหัวห้องโถงระหว่างงาน", "จบงานแล้วกลับเป็นธงเดิม", `<span class="v">${flag}</span><span class="ch">›</span>`)}
+      <div class="pp-chips pp-evadd"><button class="btn sm d" data-pp="evdel">🗑 ลบอีเวนต์นี้</button></div>`}`;
+  }
+  function eventClick(a, d) {
+    const e = evOpen();
+    if (a === "evnew") { SX.askText("สร้างอีเวนต์", "", "ชื่ออีเวนต์", (v) => { if (!v) return false; evNew = `ev${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`; act("hallNew", { id: evNew, name: v }); }, { max: 40, ok: "สร้าง" }); return true; }
+    if (a === "evopen") { evId = d.id; evMore = false; SX.renderAll(); return true; }
+    if (a === "evback") { evId = ""; SX.renderAll(); return true; }
+    if (a === "evstart") { act("hallStart", { id: d.id }); return true; }
+    if (a === "evend") { SX.askText("จบงาน", "จบงานตอนนี้? คนที่ยังร่วมไม่ครบเวลาจะไม่ได้รางวัล", null, () => act("hallEnd", {}), { ok: "จบงาน", danger: true }); return true; }
+    if (a === "evmore") { evMore = !evMore; SX.renderAll(); return true; }
+    if (!e) return true;
+    if (a === "evname") { SX.askText("เปลี่ยนชื่ออีเวนต์", "", "ชื่ออีเวนต์", (v) => { if (!v) return false; evSet({ name: v }); }, { value: e.name, max: 40, ok: "บันทึก" }); return true; }
+    if (a === "evicon") { SX.openSheet(`<h4>เลือกไอคอน</h4><div class="pp-mg">${EV_ICONS.map((i) => `<button class="gi${i === e.icon ? " on" : ""}" data-pick="${i}"><span class="gi-ic">${i}</span></button>`).join("")}</div><div class="ba"><button class="btn" data-cancel>ปิด</button></div>`, (v) => { if (v == null) return false; evSet({ icon: v }); }); return true; }
+    if (a === "evneed") { evSet({ need: d.v }); return true; }
+    if (a === "evzone") { act("hallZone", {}); return true; }
+    if (a === "evpick") { pickOpen("event"); return true; }
+    if (a === "evstep") { const [lo, hi] = EV_NUM[d.k]; evNum(d.k, Math.max(lo, Math.min(hi, e[d.k] + Number(d.v)))); return true; }
+    if (a === "evwhen") { evSet({ when: { on: d.v === "1" } }); return true; }
+    if (a === "evday") {
+      if (d.v === "all") { evSet({ when: { days: [] } }); return true; }
+      const n = Number(d.v), l = e.when.days; evSet({ when: { days: l.includes(n) ? l.filter((x) => x !== n) : l.concat(n) } }); return true;
+    }
+    if (a === "evrib") { evSet({ ribbon: !e.ribbon }); return true; }
+    if (a === "evflag") { SX.pickList("ธงบ้านระหว่างงาน", FLAGS, e.banner, (v) => evSet({ banner: v })); return true; }
+    if (a === "evdel") { SX.askText("ลบอีเวนต์", `ลบ ${e.name} ? (ย้อนกลับไม่ได้)`, null, () => { act("hallDel", { id: e.id }); evId = ""; }, { ok: "ลบ", danger: true }); return true; }
+    return true;
   }
 
   // ---------------- v1.5.0 🎩 จุดพิธี ----------------
@@ -504,8 +589,10 @@
 
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    const body = tab === "placed" ? placedTab() : tab === "seats" ? seatsTab() : tab === "rites" ? ritesTab() : tab === "meal" ? mealTab() : tab === "level" ? levelTab() : tab === "settings" ? settingsTab() : addTab();
-    return `<div class="pp">${topBar()}${tabs()}${body}</div>`;
+    if (isHall()) { const t = hallTabs(); return `<div class="pp">${t}${tab === "event" ? eventTab() : tab === "seats" ? seatsTab() : mealTab()}</div>`; }
+    const head = tabs();   // เลือกแท็บให้ถูกก่อนวาดเนื้อหา
+    const body = tab === "placed" ? placedTab() : tab === "seats" ? seatsTab() : tab === "rites" ? ritesTab() : tab === "level" ? levelTab() : tab === "settings" ? settingsTab() : addTab();
+    return `<div class="pp">${topBar()}${head}${body}</div>`;
   }
 
   // ---------------- ตั้งค่า (หน้าต่างเลือก) ----------------
@@ -587,16 +674,16 @@
     if (a === "goto") { act("goto", { id: d.id }); return true; }
     if (a === "ren") { SX.askText("เปลี่ยนชื่อพร็อพ", "", "ชื่อใหม่", (v) => { if (!v) return false; act("rename", { id: d.id, name: v }); }, { value: d.n, max: 40, ok: "บันทึก" }); return true; }
     if (a === "del") { SX.askText("ลบพร็อพ", `ลบ ${d.n} ? (ย้อนกลับไม่ได้)`, null, () => act("remove", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
-    if (a === "more") { limit = Math.min(2000, limit + 150); SX.get(ID); return true; }
-    if (a === "reload") { SX.get(ID); return true; }
+    if (a === "more") { limit = Math.min(2000, limit + 150); SX.get(pageId()); return true; }
+    if (a === "reload") { SX.get(pageId()); return true; }
     if (a === "lshow") { SX.askText("คืนค่า", d.copy ? "คืนของเดิม และลบพร็อพชิ้นที่หยิบมาแทน?" : "คืนของชิ้นนี้ให้กลับมาในฉาก?", null, () => act("levelShow", { key: d.k, removeCopy: !!d.copy }), { ok: "คืนค่า" }); return true; }
     if (a === "lyesf") { act("levelYesF", { key: d.k }); return true; }
     if (a === "lgoto") { act("levelGoto", { key: d.k }); return true; }
     if (a === "lall") { SX.askText("คืนค่าทั้งหมด", "คืนของในเกมทั้งหมด (ลบพร็อพชิ้นที่หยิบมาแทน) และเปิดปุ่ม F คืนทุกจุด?", null, () => act("levelShowAll", { removeCopies: true }), { ok: "คืนค่าทั้งหมด", danger: true }); return true; }
     if (a === "set") { settingPick(d.v); return true; }
     // 💺 จุดนั่ง
-    if (a === "seatsof") { seatProp = d.id; seatGroup = ""; tab = "seats"; SX.get(ID); SX.renderAll(); return true; }
-    if (a === "sall") { seatProp = ""; SX.get(ID); return true; }
+    if (a === "seatsof") { seatProp = d.id; seatGroup = ""; tab = "seats"; SX.get(pageId()); SX.renderAll(); return true; }
+    if (a === "sall") { seatProp = ""; SX.get(pageId()); return true; }
     if (a === "sadd") { act("seatAdd", { propId: d.prop || "" }); return true; }
     if (a === "sauto") { act("seatAuto", { propId: d.prop }); return true; }
     if (a === "sautoall") { SX.askText("จุดนั่งอัตโนมัติ", "ใส่จุดนั่งให้เก้าอี้ / ม้านั่ง (หมวดแนะนำ) ทุกชิ้นที่วางไว้แล้วและยังไม่มีจุดนั่ง?", null, () => act("seatAuto", { all: true }), { ok: "ใส่เลย" }); return true; }
@@ -610,18 +697,19 @@
     if (a === "spaste") { act("seatPaste", {}); return true; }
     if (a === "scopyclr") { act("seatCopyClear", {}); return true; }
     if (a === "spull") { act("seatScan", {}); SX.toast("กำลังอ่านเก้าอี้รอบตัว…"); return true; }
-    if (a === "sgrp") { seatGroup = d.id; seatSel = ""; seatOrder = []; SX.get(ID); return true; }
-    if (a === "sback") { seatGroup = ""; SX.get(ID); return true; }
+    if (a === "sgrp") { seatGroup = d.id; seatSel = ""; seatOrder = []; SX.get(pageId()); return true; }
+    if (a === "sback") { seatGroup = ""; SX.get(pageId()); return true; }
     if (a === "ssel") { seatSel = d.id; SX.renderAll(); seatScroll(); return true; }
     if (a === "smeal") { act("seatGroup", { id: d.id, meal: !el.classList.contains("on") }); return true; }
     if (a === "spfix") { seatGroup = d.id; act("seatPullFix", { id: d.id }); return true; }
     if (a === "spdel") { SX.askText("ลบที่ดึงมาจากแมพ", `ลบ ${d.n} ที่? (ย้อนกลับได้)`, null, () => act("seatPullDel", { id: d.id, like: !!d.like }), { ok: "ลบ", danger: true }); return true; }
     if (a === "sundo") { act("seatUndo", {}); return true; }
-    if (a === "sdel" && d.id === "*") { SX.askText("ลบทั้งกลุ่ม", `ลบที่นั่ง ${X.seats.open.n} ที่ในกลุ่มนี้? (เก้าอี้ในฉากยังอยู่)`, null, () => { act("seatGroup", { id: seatGroup, del: true }); seatGroup = ""; SX.get(ID); }, { ok: "ลบ", danger: true }); return true; }
+    if (a === "sdel" && d.id === "*") { SX.askText("ลบทั้งกลุ่ม", `ลบที่นั่ง ${X.seats.open.n} ที่ในกลุ่มนี้? (เก้าอี้ในฉากยังอยู่)`, null, () => { act("seatGroup", { id: seatGroup, del: true }); seatGroup = ""; SX.get(pageId()); }, { ok: "ลบ", danger: true }); return true; }
     if (a === "sdel") { SX.askText("ลบจุดนั่ง", "ลบจุดนั่งนี้?", null, () => act("seatDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     // 🍽 อาหาร
     if (a === "mlon") { act("mealSet", { on: !el.classList.contains("on") }); return true; }
-    if (a === "mladd") { mealAll = mealWait = true; mealQ = ""; SX.get(ID); return true; }   // ข้อมูลมาแล้วเปิดหน้าต่าง (ดู data)
+    if (a.startsWith("ev")) return eventClick(a, d);
+    if (a === "mladd") { pickOpen("meal"); return true; }
     if (a === "mlmore") { mealMore = !mealMore; SX.renderAll(); return true; }
     if (a === "mlstep") { mealNum(d.k, Math.max(MEAL_NUM[d.k][3], Math.min(MEAL_NUM[d.k][4], Math.floor(X.meal[d.k]) + Number(d.v)))); return true; }
     // 🎩 จุดพิธี
@@ -643,10 +731,17 @@
       qTimer = setTimeout(() => (was !== searching() ? SX.renderAll() : refreshGrid()), 180);
       return true;
     }
-    if (el.id === "pp-lq") { listQ = el.value; clearTimeout(lqTimer); lqTimer = setTimeout(() => SX.get(ID), 300); return true; }
+    if (el.id === "pp-lq") { listQ = el.value; clearTimeout(lqTimer); lqTimer = setTimeout(() => SX.get(pageId()), 300); return true; }
     return false;
   }
   function change(e) {
+    const ev = /^ev-(min|long|time)$/.exec(e.target.id || "");
+    if (ev && ev[1] !== "time") { evNum(ev[1], e.target.value); return true; }
+    if (ev) {
+      const t = /^(\d{1,2})[:.]?(\d{2})$/.exec(e.target.value.trim()), hh = t && t[1].padStart(2, "0");
+      if (!t || Number(hh) > 23 || Number(t[2]) > 59) { SX.toast("ใส่เวลาแบบ 20:00", false); SX.renderAll(); } else evSet({ when: { time: `${hh}:${t[2]}` } });
+      return true;
+    }
     const m = /^ml-(first|every|max)$/.exec(e.target.id || ""); if (!m) return false;
     mealNum(m[1], e.target.value.replace(",", ".")); return true;
   }
@@ -661,18 +756,23 @@
     return false;
   }
 
-  SX.registerPage(ID, {
-    render,
+  const XS = {};                // ข้อมูลล่าสุดของแต่ละหน้า (พร็อพ / ห้องโถงใหญ่ ได้ข้อมูลคนละชุด)
+  const pageDef = (id) => ({
+    render() { X = XS[id] || null; return render(); },
     click, input, change, keydown,
-    opts: () => ({ q: listQ, limit, seatProp, seatGroup, mealAll }),
+    opts: () => ({ q: listQ, limit, seatProp, seatGroup, mealAll: mealAll && pickFor === "meal", hallAll: mealAll && pickFor === "event" }),
     data(d) {
-      const first = !X;
+      const first = !XS[id];
+      XS[id] = d;
+      if (SX.S.page !== id) return false;
       X = d;
       if (!X) return true;
       if (seatGroup && X.seats && !X.seats.open && !seatProp) seatGroup = "";   // กลุ่มถูกลบไปแล้ว
       const pl = X.seats && X.seats.pull;
       if (pl && pl.tok && pl.tok !== pullTok) { pullTok = pl.tok; if (tab === "seats") pullSheet(pl); }
-      if (mealAll && X.meal && X.meal.all) { if ($("ml-grid")) mealSheetDraw(); else if (mealWait) { mealWait = false; mealSheet(); } else mealAll = false; }
+      if (evNew && X.hall && X.hall.list.some((x) => x.id === evNew)) { evId = evNew; evNew = ""; evMore = false; }   // สร้างเสร็จ = เปิดหน้าแก้เลย
+      if (evId && X.hall && !evOpen()) evId = "";
+      if (mealAll && pickAll().length) { if ($("ml-grid")) mealSheetDraw(); else if (mealWait) { mealWait = false; mealSheet(); } else mealAll = false; }
       // ⭐ / 🚫 / ล่าสุด เปลี่ยนระหว่างอยู่แท็บวางของ: วาดแค่การ์ด ไม่ล้างช่องค้นหา
       if (!first && tab === "add" && document.getElementById("pp-grid-wrap")) {
         refreshGrid();
@@ -682,5 +782,7 @@
       return true;
     },
   });
+  SX.registerPage(ID, pageDef(ID));
+  SX.registerPage(HALL, pageDef(HALL));
   loadIndex().then((ok) => { if (ok) loadCat("curated").then(() => { if (SX.S.page === ID) SX.renderAll(); }); });
 })();
