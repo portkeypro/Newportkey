@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.16.3";
+const VERSION = "2.17.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -567,11 +567,11 @@ function shopApi() { try { const a = Exports.get("Portkey_Shop", "api"); return 
 // ---------------------------------------------------------------------
 // คำสั่งคลิกขวา (action builder)
 // ไอเท็มหนึ่งชิ้นมีคำสั่งของตัวเอง (key "i:<id>") + คำสั่งของหมวด (key "c:<id>")
-// ผลแต่ละอย่าง: anim (ท่า + ของในมือ) / eat / drink / heal / mana / give / money / msg / warp
+// ผลแต่ละอย่าง: anim (ท่า + ของในมือ) / eat / drink / heal / mana / give / money / random (สุ่มรางวัล) / msg / warp
 // ---------------------------------------------------------------------
 const MAX_CMDS = 8, MAX_EFFECTS = 10;
 // v2.2.0 กิน / ดื่ม -> หลอดอาหาร / น้ำ (rp-needs) · มานา -> sixski-hud
-const BUILTIN_FX = ["anim", "eat", "drink", "heal", "mana", "give", "money", "msg", "warp"];
+const BUILTIN_FX = ["anim", "eat", "drink", "heal", "mana", "give", "money", "random", "msg", "warp"];
 const NEED_OF = { eat: "food", drink: "water" };
 function needsApi() { try { const a = Exports.get("rp-needs", "api"); return a && typeof a.add === "function" ? a : null; } catch { return null; } }
 function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a && typeof a.addMana === "function" ? a : null; } catch { return null; } }
@@ -580,6 +580,71 @@ const fxWarned = new Set();
 const fxWarn = (k, text) => { if (fxWarned.has(k)) return; fxWarned.add(k); console.warn(`[${RES}] ${text}`); };
 const isGamePath = (p) => /^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(String(p || ""));
 const clampInt = (v, lo, hi, d) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+
+// v2.17.0 🎲 สุ่มรางวัล: { rounds, pool: [{ kind: money | item | none, itemId, min, max, w }] }
+//   สุ่ม rounds รอบ รอบละ 1 แถว · โอกาส = w ของแถว / w รวม · จำนวนสุ่มระหว่าง min ถึง max
+const MAX_PRIZES = 20, MAX_ROUNDS = 10;
+function cleanPrize(r) {
+  if (!r || typeof r !== "object") return null;
+  const w = Number.isFinite(Number(r.w)) ? Math.round(Math.max(0, Math.min(100000, Number(r.w))) * 100) / 100 : 0;
+  if (r.kind === "none") return { kind: "none", w };
+  const item = r.kind === "item";
+  if (!item && r.kind !== "money") return null;
+  if (item && !(okItemId(r.itemId) && ownKey(catalog, r.itemId))) return null;
+  const hi = item ? 999 : 1e9, a = clampInt(r.min, 1, hi, 1), z = clampInt(r.max, 1, hi, a);
+  return { kind: r.kind, ...(item ? { itemId: String(r.itemId) } : {}), min: Math.min(a, z), max: Math.max(a, z), w };
+}
+// แถวที่ออกได้จริง (ไอเท็มที่ถูกลบไปแล้วไม่นับ)
+const livePool = (e) => (e.pool || []).filter((r) => r.w > 0 && (r.kind !== "item" || ownKey(catalog, r.itemId)));
+function rollPrizes(e) {
+  const pool = livePool(e), total = pool.reduce((t, r) => t + r.w, 0);
+  const got = { money: 0, items: {} };
+  for (let n = 0; n < e.rounds && total > 0; n++) {
+    let x = Math.random() * total;
+    const r = pool.find((p) => (x -= p.w) < 0) || pool[pool.length - 1];
+    if (r.kind === "none") continue;
+    const qty = r.min + Math.floor(Math.random() * (r.max - r.min + 1));
+    if (r.kind === "money") got.money += qty; else got.items[r.itemId] = (got.items[r.itemId] || 0) + qty;
+  }
+  return got;
+}
+// กระเป๋าต้องรับรางวัลที่ใหญ่ที่สุดได้ทุกแบบก่อนสุ่ม (ถ้าสุ่มก่อนแล้วค่อยปฏิเสธ คนจะทำของล้นไว้เพื่อสุ่มใหม่เรื่อย ๆ ได้)
+function randomBlock(a, itemId, cmd) {
+  const rnd = cmd.effects.filter((e) => e.type === "random");
+  if (!rnd.length) return "";
+  const items = { ...a.items };
+  items[itemId] = Math.max(0, (items[itemId] || 0) - cmd.consume);
+  for (const e of cmd.effects) if (e.type === "give") items[e.itemId] = (items[e.itemId] || 0) + e.qty;
+  let weight = weightOf({ items }), heavy = false;
+  for (const e of rnd) {
+    const pool = livePool(e), most = {};
+    if (!pool.length) return "ไอเท็มนี้ยังไม่ได้ตั้งรางวัล (แจ้งแอดมิน)";
+    for (const r of pool) if (r.kind === "item") most[r.itemId] = Math.max(most[r.itemId] || 0, r.max * e.rounds);
+    let top = 0;
+    for (const [id, n] of Object.entries(most)) {
+      items[id] = (items[id] || 0) + n;
+      const max = Math.max(1, Number(catalog[id].maxStack) || 10);
+      if (items[id] > max) return `เปิดไม่ได้: ต้องมีที่ว่างให้ ${catalog[id].label || id} อีก ${n} ชิ้น (ถือได้สูงสุด ${max})`;
+      top = Math.max(top, n * itemWeight(id));
+    }
+    weight += top; if (top > 0) heavy = true;
+  }
+  return heavy && weight > settings.maxWeight ? `เปิดไม่ได้: กระเป๋าหนักเกินไป ต้องเหลือที่ว่างให้รางวัลอีก ${Math.ceil(weight - settings.maxWeight)}` : "";
+}
+function givePrizes(player, a, e) {
+  const got = rollPrizes(e), items = [], names = [];
+  if (got.money > 0) {
+    a.money += got.money; save("players");
+    items.push(...moneyNote(settings.currency, got.money).items); names.push(`${got.money} ${settings.currency}`);
+  }
+  for (const [id, n] of Object.entries(got.items)) {
+    const r = addItem(a, id, n);
+    if (!r.ok) { console.warn(`[${RES}] random prize ${id} x${n} did not fit`); continue; }
+    items.push(...itemNote(id, n).items); names.push(`${catalog[id].label || id} x${n}`);
+  }
+  if (items.length) noteTo(player, "gain", { items }, `ได้รับ ${names.join(", ")}`); else chat(player, "ไม่ได้อะไรเลย", false);
+  return names.join(", ") || "ไม่ได้อะไร";
+}
 
 function cleanEffect(e) {
   if (!e || typeof e !== "object") return null;
@@ -595,6 +660,7 @@ function cleanEffect(e) {
     case "mana": { const amount = clampInt(e.amount, -100000, 100000, 20); return amount ? { type: "mana", amount } : null; }
     case "give": return catalog[e.itemId] ? { type: "give", itemId: String(e.itemId), qty: clampInt(e.qty, 1, 999, 1) } : null;
     case "money": { const amount = clampInt(e.amount, -1e9, 1e9, 0); return amount ? { type: "money", amount } : null; }
+    case "random": { const pool = (Array.isArray(e.pool) ? e.pool : []).map(cleanPrize).filter(Boolean).slice(0, MAX_PRIZES); return pool.length ? { type: "random", rounds: clampInt(e.rounds, 1, MAX_ROUNDS, 1), pool } : null; }
     case "msg": { const text = String(e.text || "").trim().slice(0, 200); return text ? { type: "msg", text, mode: e.mode === "popup" ? "popup" : "chat" } : null; }
     case "warp": { const warp = String(e.warp || "").trim().slice(0, 40); return warp ? { type: "warp", warp } : null; }
     default: {
@@ -745,6 +811,10 @@ function runCmd(player, itemId, key) {
     }
   }
 
+  const full = randomBlock(a, itemId, cmd);   // v2.17.0
+  if (full) return msg(player, full, false);
+
+  const won = [];
   if (cmd.consume > 0) takeItem(a, itemId, cmd.consume);
   if (cmd.cooldown > 0) cooldowns.set(cdKey, Date.now() + cmd.cooldown * 1000);
   let anim = null;
@@ -773,6 +843,8 @@ function runCmd(player, itemId, key) {
         save("players");
         if (e.amount > 0) noteTo(player, "gain", moneyNote(settings.currency, e.amount), `ได้รับ ${e.amount} ${settings.currency} (คงเหลือ ${a.money})`);
         else chat(player, `เสีย ${Math.abs(e.amount)} ${settings.currency} (คงเหลือ ${a.money})`, false);
+      } else if (e.type === "random") {
+        won.push(givePrizes(player, a, e));
       } else if (e.type === "msg") {
         if (e.mode === "popup") send(player, "pkbag:popup", { text: e.text }); else chat(player, e.text, true);
       } else if (e.type === "warp") {
@@ -793,7 +865,7 @@ function runCmd(player, itemId, key) {
       send(player, "pkbag:hold", { on: true, label: def.label, icon: def.icon || "", image: imgUrl(def.image), clips: anim.clips });
     } else propTimers.set(player.id, setTimeout(() => { propTimers.delete(player.id); try { player.clearProp(); } catch { /* ออกไปแล้ว */ } }, anim.seconds * 1000 + 300));
   }
-  log("use", player, null, { itemId, label: def.label, cmd: cmd.name, consume: cmd.consume });
+  log("use", player, null, { itemId, label: def.label, cmd: cmd.name, consume: cmd.consume, ...(won.length ? { got: won.join(", ") } : {}) });
   if (cmd.closeBag) openBags.delete(player.id);
   send(player, "pkbag:used", { label: def.label, cmd: cmd.name, clips: anim && !keep ? anim.clips : [], seconds: anim && !keep ? anim.seconds : 0, close: cmd.closeBag });
   if (!cmd.closeBag) refreshBag(player);
@@ -983,7 +1055,7 @@ function itemUses(ids) {
     const it = catalog[id]; if (!it) continue;
     const at = [];
     try { const sh = shopApi(); if (sh) for (const x of sh.itemUses(id) || []) at.push(x); } catch { /* ไม่เป็นไร */ }
-    const gives = (cmds) => (cmds || []).some((c) => (c.effects || []).some((e) => e.type === "give" && e.itemId === id));
+    const gives = (cmds) => (cmds || []).some((c) => (c.effects || []).some((e) => (e.type === "give" && e.itemId === id) || (e.type === "random" && (e.pool || []).some((r) => r.kind === "item" && r.itemId === id))));
     for (const [oid, o] of Object.entries(catalog)) if (oid !== id && gives(o.cmds)) at.push(`คำสั่งของ ${o.label || oid}`);
     for (const c of settings.categories || []) if (gives(c.cmds)) at.push(`คำสั่งของหมวด ${c.label}`);
     try { const f = farmApi(); if (f && typeof f.itemUses === "function") for (const x of f.itemUses(id) || []) at.push(`ฟาร์ม ${x}`); } catch { /* ไม่เป็นไร */ }
