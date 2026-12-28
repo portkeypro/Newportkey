@@ -64,6 +64,8 @@ test("สี: ยืมวัสดุจากหมวก ลบหมวก �
   w.cmd("gnome skin /Game/B/MI_X.MI_X"); w.wait(8000); [o] = w.live(); assert.strictEqual(o.material, "/Game/B/MI_X.MI_X"); assert.strictEqual(w.live().length, 1); assert.match(w.last(), /Model: OK/);
   w.cmd("gnome skin xx"); assert.match(w.last(), /not a material/); assert.strictEqual(w.live().length, 0);
   w.S.mat = null; w.cmd("gnome skin"); w.wait(8000); assert.match(w.last(), /No material/); assert.strictEqual(w.live().length, 0);
+  w.S.mat = "MaterialInstanceConstant'/Game/C/MI_Y.MI_Y'"; w.cmd("gnome skin"); w.wait(8000); assert.strictEqual(w.live()[0].material, "/Game/C/MI_Y.MI_Y"); w.cmd("gnome off");
+  w.S.mat = "MI_Y"; w.cmd("gnome skin"); w.wait(8000); assert.match(w.last(), /Got: .*MI_Y/);
 });
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);
