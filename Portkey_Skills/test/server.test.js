@@ -721,5 +721,20 @@ test("v1.18.1 รูปเส้นทองคู่ครบทุกลาย
   assert.strictEqual(want.size, 116); assert.deepStrictEqual(fs.readdirSync(path.join(RES_DIR, "ui", "img", "lesson")).filter((f) => !want.has(f)), []);
 });
 
+test("v1.19.0 give:false = วาดผ่านแล้วยังไม่ได้คาถา · chase = ทุกความยากในเกมเท่ากัน", () => {
+  const w = makeWorld(), p = w.player(1), got = [];
+  w.api.lessonOpen(p, { kind: "spell", key: "protego", give: false, chase: 4 }, (ev) => { got.push(ev); return ev === "pass" ? { t: "รออาจารย์ตรวจ" } : null; });
+  const o = lesEv(p, "open")[0]; for (const c of [o.chaser, o.glyph ? o.glyph.chaser : o.chaser]) assert.deepStrictEqual(JSON.parse(JSON.stringify(c)), { story: 4, easy: 4, normal: 4, hard: 4 });
+  const now = Date.now; les(w, p, "start", { token: o.token }); Date.now = () => now() + 9000; try { les(w, p, "done", { token: o.token }); } finally { Date.now = now; }
+  assert.deepStrictEqual(got, ["start", "pass"]); assert.ok(!w.api.has(p, "spell", "protego")); const r = lesEv(p, "pass")[0]; assert.match(r.h, /วาดผ่านแล้ว Protego/); assert.strictEqual(r.t, "รออาจารย์ตรวจ");
+});
+test("v1.19.0 /lessontest ให้ผู้เล่นอื่น: เลขบนหัว หรือชื่อในเกม · ไม่พบ = บอกว่าใครออนไลน์", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }), a = w.player(1, 11), b = w.player(2, 22); w.chars[2].name = "Jake Stone";
+  const go = (t) => { b.events.length = 0; w.fire("chatCommand", a, `/lessontest ${t}`, "lessontest"); return lesEv(b, "open").pop(); };
+  for (const t of ["2 protego", "Jake Stone protego", "jake basic cast"]) { const o = go(t); assert.ok(o && o.test && o.state === "auto", t); }
+  assert.strictEqual(go("Nobody protego"), undefined); assert.match(a.chat.at(-1), /ไม่พบผู้เล่น "Nobody".*2 Jake Stone/);
+  assert.strictEqual(go("2 zzz"), undefined); assert.match(a.chat.at(-1), /ไม่พบคาถา/);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);

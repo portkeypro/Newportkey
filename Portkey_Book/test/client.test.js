@@ -3,7 +3,7 @@
 const assert = require("node:assert"), vm = require("node:vm"), fs = require("node:fs"), path = require("node:path");
 const on = new Map(), webOn = new Map(), toWeb = [], toSrv = [], local = []; let created = 0, destroyed = 0, later = null, every = null; const keys = new Map();
 const ctx = {
-  console, JSON, setTimeout: (f, ms) => { if (ms === 8000) { later = f; return 1; } return f(); }, clearTimeout: () => { later = null; }, setInterval: (f) => { every = f; return 1; }, clearInterval: () => { every = null; },
+  console, JSON, setTimeout: (f, ms) => { if ([8000, 16, 700].includes(ms)) { later = f; return 1; } return f(); }, clearTimeout: () => { later = null; }, setInterval: (f) => { every = f; return 1; }, clearInterval: () => { every = null; },
   Key: { bind: (k, how, f) => keys.set(`${k} ${how}`, f) },
   Events: { on: (n, f) => on.set(n, f), emitServer: (n, d) => toSrv.push([n, JSON.parse(d)]), emit: (n, v) => local.push([n, v]) },
   Web: { createView: () => { created++; return 5; }, on: (id, n, f) => webOn.set(n, f), emit: (id, n, d) => toWeb.push([n, d]), focusView() {}, destroyView: () => { destroyed++; } },
@@ -43,5 +43,16 @@ test("v1.4.0 ลำแสงชนกัน: นับการกด F ที�
   const duel = (d) => on.get("pkbook:duel")(JSON.stringify(d)), f = keys.get("f down"), up = keys.get("f up"); duel({ op: "link", on: false }); f(); assert.ok(!every); up();
   duel({ op: "link", on: true, ratio: 0.5 }); f(); f(); f(); up(); f(); up(); every(); assert.deepStrictEqual(toSrv.pop(), ["pkbook:duel", { ev: "mash", n: 2 }]);
   duel({ op: "end", win: true }); assert.ok(!every); const d = destroyed; later(); assert.strictEqual(destroyed, d + 1);
+});
+test("v1.7.0 เอฟเฟกต์สุ่มคู่: ตำแหน่งหัวส่งทุก ~16 ms · เสียงตอนกระโดด · ได้คู่แล้วเปลี่ยนเป็นไม้ไขว้ · ปิดแล้วเก็บหน้า", () => {
+  const pair = (d) => on.get("pkbook:pair")(JSON.stringify(d)), snd = [], D8 = class extends Date { static now() { return now; } }; let now = 1e6; ctx.Date = D8; const n0 = created, d0 = destroyed;
+  ctx.Audio = { playSound: (e) => { snd.push(e); return 1; } }; ctx.LocalPlayer = { getBonePosition: (b, id) => (id === 9 ? null : { x: id * 100, y: 0, z: 170 }) };
+  ctx.Camera = { worldToScreen: (v) => ({ x: v.x / 1000, y: 1 - v.z / 400 }) };
+  pair({ id: 1, op: "roll", ms: 1000, heads: [2, 3, 9], tt: [0, 100, 200, 600, 1000], a: [0, 1, 2, 1, 0], b: [1, 2, 0, 2, 1], snd: "HOP" }); assert.strictEqual(created, n0 + 1); assert.deepStrictEqual(snd, ["HOP"]);
+  webOn.get("pair:ready")(); assert.strictEqual(toWeb.at(-1)[0], "pair:set"); assert.strictEqual(toWeb.at(-1)[1].op, "roll");
+  later(); const [ev, p] = toWeb.at(-1); assert.strictEqual(ev, "pair:pos"); assert.ok(p[2][0] === 0.2 && Math.abs(p[2][2] - 0.25) < 1e-9 && p[9] === null, JSON.stringify(p));
+  now += 100; later(); assert.strictEqual(snd.length, 1, "ช่วงเร็วเว้นครั้ง"); now += 100; later(); assert.strictEqual(snd.length, 2); now += 400; later(); assert.strictEqual(snd.length, 3, "ช่วงช้าดังทุกครั้ง");
+  pair({ id: 1, op: "pair", a: 2, b: 3, snd: "PICK" }); assert.strictEqual(snd.at(-1), "PICK"); assert.strictEqual(created, n0 + 1); later(); assert.deepStrictEqual(Object.keys(toWeb.at(-1)[1]), ["2", "3"]);
+  pair({ id: 99, op: "off" }); assert.ok(toWeb.at(-1)[0] !== "pair:off"); pair({ id: 1, op: "off" }); assert.strictEqual(toWeb.at(-1)[0], "pair:off"); later(); assert.strictEqual(destroyed, d0 + 1);
 });
 console.log(`\n${pass} passed`);

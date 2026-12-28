@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.18.1 — 📜 ระบบสกิล
+// Portkey_Skills (ฝั่งเซิร์ฟเวอร์)  v1.19.0 — 📜 ระบบสกิล
 // - คาถา 34 อัน + Talent 48 อันของ Hogwarts Legacy + Protego Mana ของเซิร์ฟเอง
 // - ได้สกิล 2 ทาง: แอดมินปลดให้ (เมนู ADMIN › 📜 สกิล) หรือ คัมภีร์สกิล (ไอเท็มใน Portkey_Bag › คลิกขวา › เรียน)
 // - ข้อมูลผูกกับตัวละคร (hmp-core character id) ไม่ใช้ player id
@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.18.1";
+const VERSION = "1.19.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -688,7 +688,9 @@ Events.on("playerDisconnect", (p) => { const L = lessons.get(p.id); if (L) { les
 // ---------------------------------------------------------------------
 const GLYPHS = readJson(path.join(findResDir(), "server", "glyphs.json"), {});
 const LESSON_MIN_MS = 3000;       // เล่นจบเร็วกว่านี้ = ไม่นับ
-const CHASER = { story: null, easy: 14, normal: 9, hard: 6 };   // วินาทีก่อนประกายไฟเริ่มไล่ (ง่ายถึงปานกลาง)
+const CHASE = 6;                  // วินาทีก่อนประกายไฟแดงเริ่มไล่ (ปกติ) · อาจารย์เลือกได้ผ่าน lessonOpen({ chase })
+/** v1.19.0 ทุกคนเจอความยากเดียวกัน ไม่ขึ้นกับความยากที่ผู้เล่นตั้งในเกม */
+const chaserOf = (sec) => { const n = Number(sec), v = n > 0 ? Math.min(30, Math.max(1, n)) : CHASE; return { story: v, easy: v, normal: v, hard: v }; };
 const lessons = new Map();        // player.id -> { token, kind, key, test, sub, cb, startAt, state }
 const lessonRep = new Map();      // player.id -> ผล /lessoncheck
 let lessonSeq = 1;
@@ -698,12 +700,12 @@ function stockNames(s) {
   return [s.game, s.en, s.key].filter((n, i) => n && (i === 0 || !byGame.has(normName(n)) || normName(n) === normName(s.game)));
 }
 // ข้อมูลมินิเกมที่ส่งให้ฝั่งเกม · ไม่มีลายของตัวเอง = ใช้ลาย Basic Cast แทน (กันเปิดไม่ได้)
-function lessonGame(kind, def) {
+function lessonGame(kind, def, chase) {
   const own = GLYPHS[`${kind}:${def.key}`], g = own || GLYPHS["spell:basic_cast"] || null, idOf = (k, key) => `pk_${k[0]}_${key}`.slice(0, 32);
   const art = own ? idOf(kind, def.key) : idOf("spell", "basic_cast");   // รูปเส้น: tools/lesson-art.py
   return {
-    names: kind === "spell" ? stockNames(def) : [],
-    glyph: g ? { id: idOf(kind, def.key), title: own ? g.title : def.en.toUpperCase(), path: g.path, checkpoints: g.cp.map(([at, button]) => ({ at, button })), chaser: CHASER,
+    names: kind === "spell" ? stockNames(def) : [], chaser: chaserOf(chase),
+    glyph: g ? { id: idOf(kind, def.key), title: own ? g.title : def.en.toUpperCase(), path: g.path, checkpoints: g.cp.map(([at, button]) => ({ at, button })), chaser: chaserOf(chase),
       art: { path: `ui/img/lesson/${art}.png`, mask: `ui/img/lesson/${art}_m.png` },
       icon: ownImg(kind, def.key) ? `ui/img/${kind}_${def.key}.png` : undefined } : null,
   };
@@ -711,15 +713,16 @@ function lessonGame(kind, def) {
 const lessonSend = (p, L, op, extra) => send(p, "pkskills:lesson", { op, token: L.token, ...extra });
 function lessonShow(p, L, state) {
   const def = defOf(L.kind, L.key);
-  lessonSend(p, L, "open", { state: state || L.state, kind: L.kind, en: def.en, th: L.kind === "talent" ? talentText(def) : def.th, img: imgUrl(L.kind, L.key), sub: L.sub, test: L.test, ...lessonGame(L.kind, def) });
+  lessonSend(p, L, "open", { state: state || L.state, kind: L.kind, en: def.en, th: L.kind === "talent" ? talentText(def) : def.th, img: imgUrl(L.kind, L.key), sub: L.sub, test: L.test, ...lessonGame(L.kind, def, L.chase) });
 }
-/** เปิดการ์ดฝึกให้คนนี้ · cb(เหตุการณ์, ข้อมูล): start / later / fail / err / left / pass · pass คืน { t } = บรรทัดล่างของการ์ดผ่าน */
+/** เปิดการ์ดฝึกให้คนนี้ · o: { kind, key, sub, test, auto, state, give: false = ผ่านแล้วยังไม่ให้คาถา, chase: วินาทีก่อนไฟแดงไล่ }
+ *  cb(เหตุการณ์, ข้อมูล): start / later / fail / err / left / pass · pass คืน { t } = บรรทัดล่างของการ์ดผ่าน */
 function lessonOpen(p, o, cb) {
   const kind = o && o.kind === "talent" ? "talent" : "spell", def = defOf(kind, o && o.key);
   if (!def) return "ไม่รู้จักสกิลนี้";
   if (!ensureRec(p)) return "ผู้เล่นยังโหลดตัวละครไม่เสร็จ";
   lessonClose(p);
-  const L = { token: `L${lessonSeq++}_${Math.random().toString(36).slice(2, 10)}`, cid: cidOf(p), kind, key: def.key, test: !!o.test, sub: String(o.sub || "").slice(0, 120), cb: typeof cb === "function" ? cb : null, startAt: 0, state: o.auto ? "auto" : o.state === "later" ? "later" : "invite" };
+  const L = { token: `L${lessonSeq++}_${Math.random().toString(36).slice(2, 10)}`, cid: cidOf(p), kind, key: def.key, test: !!o.test, give: o.give !== false, chase: Number(o.chase) || CHASE, sub: String(o.sub || "").slice(0, 120), cb: typeof cb === "function" ? cb : null, startAt: 0, state: o.auto ? "auto" : o.state === "later" ? "later" : "invite" };
   lessons.set(p.id, L);
   lessonShow(p, L);
   return null;
@@ -767,11 +770,11 @@ Events.onClient("pkskills:lesson", (p, raw) => {
   L.state = "pass";
   const def = defOf(L.kind, L.key), r = ensureRec(p), had = lessonOwns(r, L.kind, L.key);
   let gained = false;
-  if (!L.test && !had && !lessonBlock(p, L.kind, L.key)) { gained = !grant(r, L.kind, L.key); if (gained) { apply(p); refreshAdmin(); log("skills", null, p, { lesson: L.key, kind: L.kind }); } }
+  if (!L.test && L.give && !had && !lessonBlock(p, L.kind, L.key)) { gained = !grant(r, L.kind, L.key); if (gained) { apply(p); refreshAdmin(); log("skills", null, p, { lesson: L.key, kind: L.kind }); } }
   lessons.delete(p.id);
   const out = lessonTell(L, "pass", { gained, had }) || {};
   const slot = gained && L.kind === "spell" && slotable(L.key);
-  lessonSend(p, L, "pass", { h: L.test ? `${def.en} ผ่าน` : gained ? `ได้${L.kind === "spell" ? "คาถา" : " Talent"} ${def.en}` : `ผ่าน ${def.en}`, t: L.test ? "ทดสอบเท่านั้น ไม่ได้คาถา ตรา หรือแต้ม" : String(out.t || (had ? "มีอยู่แล้ว ฝึกทบทวนผ่าน" : "")).slice(0, 160), book: slot });
+  lessonSend(p, L, "pass", { h: L.test ? `${def.en} ผ่าน` : gained ? `ได้${L.kind === "spell" ? "คาถา" : " Talent"} ${def.en}` : `${L.give ? "ผ่าน" : "วาดผ่านแล้ว"} ${def.en}`, t: L.test ? "ทดสอบเท่านั้น ไม่ได้คาถา ตรา หรือแต้ม" : String(out.t || (had && L.give ? "มีอยู่แล้ว ฝึกทบทวนผ่าน" : "")).slice(0, 160), book: slot });
 });
 /** หาคาถา / Talent จากชื่อที่พิมพ์ (ตรงตัวก่อน แล้วค่อยขึ้นต้นด้วย / มีคำนี้) */
 function findSkill(text) {
@@ -780,6 +783,22 @@ function findSkill(text) {
   const hit = (f) => list.find(([, x]) => f(normName(x.en)) || f(normName(x.key)));
   const r = hit((x) => x === n) || hit((x) => x.startsWith(n)) || hit((x) => x.includes(n));
   return r ? { kind: r[0], def: r[1] } : null;
+}
+const verOk = (v, a, b) => { const [x, y] = String(v || "0").split(".").map(Number); return x > a || (x === a && y >= b); };
+/** v1.19.0 ผู้เล่นจากเลขบนหัว หรือชื่อในเกม (ชื่อตัวละคร) */
+function playerFor(text) {
+  const q = String(text || "").trim().toLowerCase().replace(/^#/, ""); if (!q) return null;
+  if (/^\d+$/.test(q)) return all().find((x) => String(sidOf(x)) === q) || null;
+  const list = all().map((x) => [x, String((characterOf(x) || {}).name || "").toLowerCase()]).filter(([, n]) => n);
+  const hit = list.find(([, n]) => n === q) || list.find(([, n]) => n.startsWith(q)) || list.find(([, n]) => n.includes(q));
+  return hit ? hit[0] : null;
+}
+/** "protego" = ตัวเอง · "2 protego" / "Jake Stone protego" = เปิดให้คนนั้น */
+function lessonArgs(p, text) {
+  const own = findSkill(text); if (own) return { to: p, f: own };
+  const w = text.split(/\s+/); let skill = null;
+  for (let i = 1; i < w.length; i++) { const f = findSkill(w.slice(i).join(" ")); if (!f) continue; skill = skill || w.slice(0, i).join(" "); const to = playerFor(w.slice(0, i).join(" ")); if (to) return { to, f }; }
+  return { e: skill ? `ไม่พบผู้เล่น "${skill.slice(0, 40)}" · ออนไลน์อยู่: ${all().map((x) => `${sidOf(x)} ${(characterOf(x) || {}).name || "(ยังโหลดไม่เสร็จ)"}`).join(", ").slice(0, 300)}` : `ไม่พบคาถาหรือ Talent ชื่อ "${text.slice(0, 40)}"` };
 }
 function lessonCheck(p) {
   lessonRep.delete(p.id);
@@ -790,7 +809,7 @@ function lessonCheck(p) {
 function lessonLines(p) {
   const rep = lessonRep.get(p.id), out = [`[lesson] Portkey_Skills v${VERSION} · ลายที่วาดเอง ${Object.keys(GLYPHS).length}/58`];
   const book = (() => { try { return Exports.get("Portkey_Book", "api"); } catch { return null; } })();
-  out.push(`ห้องเรียนในสมุดอาจารย์ (Portkey_Book 1.3.0+): ${book && typeof book.classInfo === "function" ? "✅" : "❌"}`);
+  out.push(`ภารกิจฝึกวาดในหน้าอาจารย์ (Portkey_Book 1.7.0+): ${book && typeof book.classInfo === "function" && verOk(book.version, 1, 7) ? "✅" : "❌"}`);
   if (!rep || !rep.names) { out.push("❌ เกมยังไม่ตอบกลับ ลองพิมพ์ /lessoncheck อีกครั้ง"); return out; }
   out.push(`มินิเกมของเกม: ${rep.api ? "✅" : `❌ ${rep.err || "เกมรุ่นนี้ไม่มี"}`} · วาดบทเองได้: ${rep.define ? "✅" : "❌"}`);
   const known = new Set(rep.names.map(normName));
@@ -904,13 +923,13 @@ Events.on("chatCommand", (player, message, command) => {
       setTimeout(() => { if (all().includes(player)) for (const l of lessonLines(player)) chat(player, l); }, 6000);
       return;
     }
-    const cur = lessons.get(player.id);
-    if (cur && !cur.test) return chat(player, "[lesson] ตอนนี้คุณอยู่ในคาบฝึกจริง รอจบคาบก่อนนะคะ");
     const text = String(message || "").trim().replace(/^\/?(lessontest|classtest)\s*/i, "");
-    const f = findSkill(text || (cmd === "classtest" ? "protego" : ""));
-    if (!f) return chat(player, text ? `[lesson] ไม่พบคาถาหรือ Talent ชื่อ "${text.slice(0, 40)}"` : "[lesson] พิมพ์ชื่อด้วย เช่น /lessontest protego");
-    const e = lessonOpen(player, { kind: f.kind, key: f.def.key, test: true, auto: cmd === "lessontest", sub: "ทดสอบคาบฝึก · วิชาคาถา บทที่ 1" });
-    return chat(player, e ? `[lesson] ${e}` : cmd === "lessontest" ? `[lesson] เปิดมินิเกม ${f.def.en}` : `[lesson] จำลองคาบ ${f.def.en}: กด F ที่การ์ดเพื่อเข้าฝึก`);
+    if (!text && cmd === "lessontest") return chat(player, "[lesson] พิมพ์ชื่อด้วย เช่น /lessontest protego หรือเปิดให้คนอื่น /lessontest 2 protego (เลขบนหัวหรือชื่อในเกม)");
+    const a = lessonArgs(player, text || "protego"); if (a.e) return chat(player, `[lesson] ${a.e}`);
+    const { to, f } = a, cur = lessons.get(to.id), who = to === player ? "" : ` ให้ ${characterOf(to) ? characterOf(to).name : sidOf(to)}`;
+    if (cur && !cur.test) return chat(player, `[lesson] ${to === player ? "ตอนนี้คุณ" : "คนนี้"}อยู่ในคาบฝึกจริง รอจบก่อนนะคะ`);
+    const e = lessonOpen(to, { kind: f.kind, key: f.def.key, test: true, auto: cmd === "lessontest", sub: "ทดสอบคาบฝึก · วิชาคาถา บทที่ 1" });
+    return chat(player, e ? `[lesson] ${e}` : cmd === "lessontest" ? `[lesson] เปิดมินิเกม ${f.def.en}${who} แล้ว` : `[lesson] จำลองคาบ ${f.def.en}${who}: กด F ที่การ์ดเพื่อเข้าฝึก`);
   }
   if (cmd === "skillcheck") { apply(player); for (const l of checkLines(player)) chat(player, l); return; }
 });

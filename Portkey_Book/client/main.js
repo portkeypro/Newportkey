@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งผู้เล่น)  v1.6.0
+// Portkey_Book (ฝั่งผู้เล่น)  v1.7.0
 // 📖 หน้าสมุดเวทมนตร์ (ui/book.html) เปิดเมื่อเซิร์ฟส่ง pkbook:open (คลิกขวาสมุดในกระเป๋า > เปิด หรือ /book)
 //   ← → พลิกหน้า · Esc / ✕ / คลิกนอกสมุด = ปิด
 // =====================================================================
@@ -48,13 +48,11 @@ function closeView() {
 function onUi(d) {
   if (!d || typeof d !== "object") return;
   if (d.op === "close") { closeView(); toServer("pkbook:act", { op: "close" }); return; }
-  if (d.op === "cls") { toServer("pkbook:act", { op: "cls", data: d.data && typeof d.data === "object" ? d.data : {} }); return; }   // v1.3.0 หน้าห้องเรียนของอาจารย์
   if (["give", "ask", "notes"].includes(d.op)) toServer("pkbook:act", { op: d.op, qid: String(d.qid || "").slice(0, 20), lesson: String(d.lesson || "").slice(0, 60), text: d.op === "notes" ? String(d.text || "").slice(0, 2000) : undefined });
 }
 
 Events.on("pkbook:open", (raw) => { const d = parse(raw); if (!d) return; if (openView()) viewEmit("book:open", d); });
 Events.on("pkbook:data", (raw) => { const d = parse(raw); if (d && view) viewEmit("book:data", d); });
-Events.on("pkbook:cls", (raw) => { const d = parse(raw); if (d && view) viewEmit("book:cls", d); });
 Events.on("pkbook:close", () => { if (view) viewEmit("book:close", {}); setTimeout(closeView, 600); });
 Events.on("pkbook:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
@@ -107,3 +105,46 @@ function dKey(k) {
 }
 if (typeof Key !== "undefined" && Key && typeof Key.bind === "function") { try { Key.bind("f", "up", () => { dDown = false; }); dHasUp = true; } catch { /* ไม่มีสัญญาณปล่อยปุ่ม */ } }
 if (typeof Key !== "undefined" && Key && typeof Key.bind === "function") for (const k of ["f", "backspace"]) { try { Key.bind(k, "down", () => dKey(k)); } catch { try { Key.bind(k, () => dKey(k)); } catch (e) { console.warn(`[${RES}] bind ${k}`, e); } } }
+
+// ---------------------------------------------------------------------
+// v1.7.0 ✨ เอฟเฟกต์สุ่มคู่ดวล (ui/pair.html): ไฟแดง 2 ดวงกระโดดบนหัวนักเรียน แล้วเป็นไม้กายสิทธิ์ไขว้บนหัวคนที่ได้
+//   ส่งตำแหน่งหัวบนจอให้หน้าเว็บทุก ~16 ms · หน้าเว็บวาดทุกเฟรมและเดาการเคลื่อนที่ต่อ จึงติดหัวไม่ตามหลัง
+// ---------------------------------------------------------------------
+const PAIR_UI = `fw://resources/${RES}/ui/pair.html`, PAIR_STEP = 16, PAIR_UP = 42, PAIR_MAX = 180000;   // UP = ซม. เหนือหัว
+let pv = null;   // { id, ready, d, t0, hop, timer }
+const pq = (f) => { try { return f(); } catch { return null; } };
+const pairSound = (ev) => { if (ev && typeof Audio !== "undefined" && Audio && typeof Audio.playSound === "function") pq(() => Audio.playSound(ev)); };
+/** ตำแหน่งเหนือหัวบนจอ [x, y, ขนาด 1 เมตรเทียบความสูงจอ] · ไม่เห็น = null */
+function headAt(pid) {
+  const h = pq(() => LocalPlayer.getBonePosition("head", pid)); if (!h || !Number.isFinite(h.x)) return null;
+  const a = pq(() => Camera.worldToScreen({ x: h.x, y: h.y, z: h.z + PAIR_UP })), b = a && pq(() => Camera.worldToScreen({ x: h.x, y: h.y, z: h.z + PAIR_UP - 30 }));
+  return a ? [a.x, a.y, b ? Math.abs(b.y - a.y) / 0.3 : 0] : null;
+}
+function pairClose() { if (!pv) return; const v = pv; pv = null; clearTimeout(v.timer); pq(() => Web.destroyView(v.id)); }
+const pairPush = () => { if (pv && pv.ready) pq(() => Web.emit(pv.id, "pair:set", { ...pv.d, at: Date.now() - pv.t0 })); };
+function pairStep() {
+  const v = pv; if (!v) return;
+  const d = v.d, t = Date.now() - v.t0;
+  if (t > PAIR_MAX) { pairClose(); return; }
+  if (d.op === "roll") {
+    let i = v.hop; while (i + 1 < d.tt.length && t >= d.tt[i + 1]) i++;
+    // ช่วงแรกกระโดดถี่ เล่นเสียงเว้นครั้ง ไม่ให้ซ้อนกันจนรก
+    if (i !== v.hop) { v.hop = i; if (i < d.tt.length - 1 && (d.tt[i + 1] - d.tt[i] >= 300 || i % 2 === 0)) pairSound(d.snd); }
+  }
+  if (v.ready) { const ids = d.op === "roll" ? d.heads : [d.a, d.b], p = {}; for (const id of new Set(ids)) p[id] = headAt(id); pq(() => Web.emit(v.id, "pair:pos", p)); }
+  v.timer = setTimeout(pairStep, PAIR_STEP);
+}
+Events.on("pkbook:pair", (raw) => {
+  const d = parse(raw); if (!d) return;
+  if (d.op === "off") { if (!pv || pv.d.id !== d.id) return; const v = pv; if (v.ready) pq(() => Web.emit(v.id, "pair:off", {})); setTimeout(() => { if (pv === v && v.d.id === d.id) pairClose(); }, 700); return; }
+  if (d.op !== "roll" && d.op !== "pair") return;
+  if (typeof Camera === "undefined" || typeof Camera.worldToScreen !== "function") return;
+  pairSound(d.snd);
+  if (pv) { pv.d = d; pv.t0 = Date.now(); pv.hop = 0; pairPush(); return; }
+  let id = null; try { id = Web.createView(PAIR_UI, { focus: false, zIndex: 40, visible: true }); } catch (e) { console.warn(`[${RES}] pair view failed`, e); return; }
+  if (id === null || id === undefined || (typeof id === "number" && id < 0)) return;
+  const v = pv = { id, ready: false, d, t0: Date.now(), hop: 0, timer: null };
+  try { Web.on(id, "pair:ready", () => { if (pv === v) { v.ready = true; pairPush(); } }); } catch { /* ไม่เป็นไร */ }
+  pairStep();
+});
+Events.on("resourceStop", (n) => { if (n === RES) pairClose(); });

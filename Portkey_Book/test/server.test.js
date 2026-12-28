@@ -69,6 +69,7 @@ let exported = null;
 let skillsUp = null; const cards = new Map(), closed = [], owned = new Map(), level = new Map();
 const own = (p) => { const k = active.get(p.id); if (!owned.has(k)) owned.set(k, new Set()); return owned.get(k); };
 const skillsApi = {
+  version: "1.19.0", grant: (p, kind, key) => { own(p).add(`${kind}:${key}`); return null; },
   lessonList: () => [["spell", "protego", "Protego"], ["spell", "lumos", "Lumos"], ["spell", "basic_cast", "Basic Cast"], ["spell", "crucio", "Crucio", true], ["talent", "swift", "Swift", false, 5], ["talent", "wiggenweld_1", "Wiggenweld Potency I", false, 7], ["talent", "noxious", "Noxious", false, 40], ["talent", "blood_curse", "Blood Curse", true, 47]]
     .map(([kind, key, en, dark, lv]) => ({ kind, key, en, th: `ผลของ ${en}`, y1: !["crucio", "noxious", "blood_curse"].includes(key), dark: !!dark, lv, img: "" })),
   lessonOpen: (p, o, cb) => { cards.set(p.id, { o, cb }); return null; },
@@ -77,7 +78,7 @@ const skillsApi = {
   lessonOwns: (p, kind, key) => key === "basic_cast" || own(p).has(`${kind}:${key}`), lessonAlways: (kind, key) => key === "basic_cast",
 };
 /** นักเรียนเล่นมินิเกม: ev ไปที่คาบ · ผ่าน = ได้คาถาแบบที่ Portkey_Skills ทำ */
-const play = (p, ev) => { const c = cards.get(p.id); if (ev !== "pass") return c.cb(ev, {}); const id = `${c.o.kind}:${c.o.key}`, had = skillsApi.lessonOwns(p, c.o.kind, c.o.key); own(p).add(id); cards.delete(p.id); return c.cb("pass", { gained: !had, had }); };
+const play = (p, ev) => { const c = cards.get(p.id); if (ev !== "pass") return c.cb(ev, {}); const id = `${c.o.kind}:${c.o.key}`, had = skillsApi.lessonOwns(p, c.o.kind, c.o.key); if (c.o.give !== false) own(p).add(id); cards.delete(p.id); return c.cb("pass", { gained: !had, had }); };
 let schoolUp = false, schoolApi = null;
 global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null) };
 
@@ -473,180 +474,141 @@ test("ออกแล้วเข้าใหม่ได้ player id ใหม
   assert.strictEqual(S.PL.c101.name, "Harry Potter");
   assert.strictEqual(S.bookView(again).credits, 3);
 });
-const PLr = (k) => S.PL[k]; let clsDump = null;
-// ================= v1.3.0 ห้องเรียน =================
-const cls = (p, a, d) => { client.get("pkbook:act")(p, JSON.stringify({ op: "cls", data: { a, ...(d || {}) } })); return last(p, "pkbook:cls"); };
-const seen = (p) => cls(p, "get").live.stu.reduce((o, s) => ({ ...o, [s.key]: s.st }), {});
-let T1 = null, H = null, R = null, U = null;
-const before = JSON.stringify(S.PL), teachersBefore = JSON.stringify(S.settings.teachers);   // จบชุดนี้แล้วคืนข้อมูลเดิม ให้เทสถัดไป
-test("v1.3.0 ห้องเรียน: เห็นแท็บเฉพาะอาจารย์ · นักเรียนสั่งไม่ได้ · ไม่มีระบบสกิล = บอก", () => {
+const PLr = (k) => S.PL[k];
+// ================= v1.7.0 ภารกิจวาดคาถา / ดวลเวท =================
+const DADA = "การป้องกันตัวจากศาสตร์มืด", C1 = "คาถา";
+const before = JSON.stringify(S.PL), teachersBefore = JSON.stringify(S.settings.teachers), questsBefore = JSON.stringify(S.QDB);   // จบชุดนี้แล้วคืนข้อมูลเดิม ให้เทสถัดไป
+let T1 = null, H = null, R = null, U = null, qd = "", qa = "", qf = "", dDump = {};
+let said = ""; const keepSay = (r) => { said = r ? String(r.error || r.err || r.msg || r) : ""; return r; };
+const T = (type, d) => keepSay(act("bookTeach", T1, type, { as: "", sub: C1, ch: 1, ...(d || {}) })), tv = (o) => state("bookTeach", T1, { sub: C1, ch: 1, all: true, ...(o || {}) });
+const stq = (key, id, o) => tv(o).list.find((s) => s.key === key).qs.find((q) => q.id === id), saysErr = (re) => assert.match(said, re);
+const addQ = (cond, o = {}) => { const had = new Set(Object.keys(S.QDB.list)); T("lessonAdd", { ...o, quest: { name: cond.type === "draw" ? "ฝึกวาด" : "ดวลครั้งแรก", cond, rw: [{ t: "hp", n: 5 }] } }); return Object.keys(S.QDB.list).find((k) => !had.has(k)) || ""; };
+test("v1.7.0 สมุดอาจารย์ไม่มีแท็บห้องเรียน · เงื่อนไขใหม่ใช้ได้เฉพาะบทเรียน · ดวลเฉพาะวิชาป้องกันตัว", () => {
   H = players.find((p) => S.keyOf(p) === "c101"); R = players.find((p) => S.keyOf(p) === "c102"); U = players.find((p) => S.keyOf(p) === "c103"); T1 = players.find((p) => S.keyOf(p) === "c800");
-  S.settings.teachers.c800 = { name: "Prof Grey", subjects: ["คาถา", "ปรุงยา"] };
-  for (const p of [T1, H, R, U]) { p.position = { x: 0, y: 0, z: 0 }; p.connected = true; }
-  assert.ok(S.bookView(T1).tabs.some((t) => t.t === "class") && !S.bookView(H).tabs.some((t) => t.t === "class"));
-  const n = H.sent.length; client.get("pkbook:act")(H, JSON.stringify({ op: "cls", data: { a: "get" } })); assert.strictEqual(H.sent.length, n);
-  assert.strictEqual(cls(T1, "get").ready, false);
-  skillsUp = skillsApi;
+  S.settings.teachers.c800 = { name: "Prof Grey", subjects: [C1, "ปรุงยา", DADA] };
+  for (const p of [T1, H, R, U]) { p.position = { x: 0, y: 0, z: 0 }; p.connected = true; } for (const k of ["c101", "c102", "c103"]) PLr(k).stamps = {};
+  assert.ok(!S.bookView(T1).tabs.some((t) => t.t === "class"));
+  assert.strictEqual(addQ({ type: "draw", v: "spell:protego" }), ""); saysErr(/Portkey_Skills 1\.19/);
+  skillsUp = { ...skillsApi, version: "1.18.1" }; assert.strictEqual(addQ({ type: "draw", v: "spell:protego" }), "", "รุ่นเก่าให้คาถาทันที ใช้ไม่ได้"); skillsUp = skillsApi;
+  assert.strictEqual(addQ({ type: "draw", v: "" }), ""); saysErr(/เลือกคาถา/); assert.strictEqual(addQ({ type: "draw", v: "talent:wiggenweld_1" }), ""); saysErr(/ไม่ได้สอน/); assert.strictEqual(addQ({ type: "duel" }), ""); saysErr(/เฉพาะวิชา/);
+  assert.ok(!tv().conds.some((c) => c.k === "duel") && tv().conds.some((c) => c.k === "draw") && tv({ sub: DADA }).conds.some((c) => c.k === "duel"));
+  assert.deepStrictEqual(tv().skills.map((x) => x.id), ["spell:protego", "spell:lumos", "spell:basic_cast", "talent:swift"]); assert.deepStrictEqual(tv({ sub: "ปรุงยา" }).skills.map((x) => x.id), ["talent:wiggenweld_1"]);
+  qa = addQ({ type: "draw", v: "spell:protego", lv: "hard" }); qd = addQ({ type: "draw", v: "spell:lumos", ok: "teacher" }); assert.ok(qa && qd);
+  const q = S.QDB.list[qa]; assert.deepStrictEqual([q.lesson, q.pool, q.cond.lv, q.cond.ok, q.cond.en, S.QDB.list[qd].cond.lv], [true, false, "hard", "auto", "Protego", "normal"]);
+  assert.strictEqual(tv().lessons[0].ctext, "วาด Protego ให้ผ่าน"); assert.match(tv().lessons[1].ctext, /รออาจารย์อนุมัติ/);
+  assert.strictEqual(S.onEvent(H, "draw", { id: "spell:protego" }), 0, "ระบบอื่นส่งสัญญาณมานับแทนไม่ได้");
+  act("bookQuest", admin, "save", { ...q, lesson: false, pool: true }); assert.deepStrictEqual([S.QDB.list[qa].lesson, S.QDB.list[qa].pool], [true, false]);
+  act("bookQuest", admin, "save", { ...q, cond: { ...q.cond, v: "talent:wiggenweld_1" } }); assert.strictEqual(S.QDB.list[qa].cond.v, "spell:protego", "คาถานอกวิชาที่ใช้ภารกิจนี้อยู่");
 });
-test("v1.3.0 รายการที่สอน: แยกตามวิชา · ศาสตร์มืดปิดไว้ · แอดมินย้ายวิชาได้", () => {
-  const ids = (sub) => cls(T1, "get", { sub }).items.map((x) => x.id);
-  assert.deepStrictEqual(ids("คาถา"), ["spell:protego", "spell:lumos", "spell:basic_cast", "talent:swift"]);
-  assert.deepStrictEqual(ids("ปรุงยา"), ["talent:wiggenweld_1"]);
-  act("bookSet", admin, "cls", { id: "talent:swift", sub: "ปรุงยา" }); assert.deepStrictEqual(ids("ปรุงยา"), ["talent:swift", "talent:wiggenweld_1"]);
-  act("bookSet", admin, "cls", { id: "talent:swift", sub: "คาถา" }); assert.deepStrictEqual(S.settings.cls.map, {});
-  const D = "การป้องกันตัวจากศาสตร์มืด";
-  assert.deepStrictEqual(cls(admin, "get", { sub: D }).items, []);
-  act("bookSet", admin, "cls", { dark: true }); assert.deepStrictEqual(cls(admin, "get", { sub: D }).items.map((x) => x.id), ["spell:crucio", "talent:blood_curse"]);
-  act("bookSet", admin, "cls", { dark: false });
-});
-test("v1.3.0 เปิดคาบ: เฉพาะคนลงวิชานี้และอยู่ในห้อง · คนอยู่ไกลลงว่าขาด", () => {
+test("v1.7.0 เริ่มฝึก: ส่งมินิเกมเฉพาะคนในห้อง · วินาทีไฟแดงตามความยาก · เปิดซ้อนไม่ได้ · นักเรียนสั่งไม่ได้", () => {
   U.position = { x: 999999, y: 0, z: 0 };
-  let v = cls(T1, "get", { sub: "คาถา", ch: 1, items: ["spell:protego"] });
-  assert.ok(v.list.find((s) => s.key === "c101").ok && v.out.find((s) => s.key === "c103").txt === "ไม่อยู่ในห้อง");
-  delete PLr("c101").stamps["คาถา"]; delete PLr("c102").stamps["คาถา"]; delete PLr("c103").stamps["คาถา"];
-  cls(T1, "start", { sub: "คาถา", ch: 1, items: [], keys: ["c101"] }); assert.strictEqual(S.live.size, 0);
-  cls(T1, "start", { sub: "แปลงร่าง", ch: 1, items: ["spell:protego"], keys: ["c101"] }); assert.strictEqual(S.live.size, 0, "ไม่ได้สอนวิชานี้");
-  v = cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego", "spell:lumos"], keys: ["c101", "c102", "c103", "c104", "c800"] });
-  assert.strictEqual(S.live.size, 1); assert.deepStrictEqual([...cards.keys()].sort(), [H.id, R.id].sort());
-  assert.match(cards.get(H.id).o.sub, /วิชาคาถา บทที่ 1 \(1\/2\)/);
-  assert.strictEqual(seen(T1).c103, "absent"); assert.ok(!("c104" in seen(T1)));
-  cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:lumos"], keys: ["c101"] }); assert.strictEqual(S.CL.list.length, 1, "เปิดซ้อนไม่ได้");
+  const n = cards.size; act("bookTeach", H, "drawStart", { sub: C1, ch: 1, id: qa }); assert.strictEqual(cards.size, n);
+  T("drawStart", { id: qa }); assert.deepStrictEqual([...cards.keys()].sort(), [H.id, R.id].sort());
+  const o = cards.get(H.id).o; assert.deepStrictEqual([o.kind, o.key, o.give, o.chase], ["spell", "protego", false, 4]);
+  assert.strictEqual(tv().draw.qid, qa); assert.strictEqual(tv().draw.n, 2); T("drawStart", { id: qd }); saysErr(/มีคาบที่เปิดอยู่แล้ว/);
+  assert.match(stq("c101", qa).live, /ยังไม่กด/); play(H, "start"); play(H, "fail"); assert.match(stq("c101", qa).live, /ยังไม่ผ่าน/); play(H, "start"); assert.match(stq("c101", qa).live, /ครั้งที่ 2/);
+  U.position = { x: 100, y: 0, z: 0 }; S.cls.tick(); assert.ok(cards.has(U.id), "เดินเข้าห้องมาได้เอง"); U.position = { x: 999999, y: 0, z: 0 }; S.cls.tick(); assert.ok(!cards.has(U.id)); assert.strictEqual(tv().draw.n, 2);
 });
-test("v1.3.0 ไม่ผ่านลองใหม่ได้ · ผ่าน = ตรา 1 ครั้งต่อคาบ + แต้มบ้านทุกคาถา · ต่อคาถาถัดไปเอง", () => {
-  awards = [];
-  play(H, "start"); play(H, "fail"); assert.strictEqual(seen(T1).c101, "fail"); play(H, "start");
-  assert.match(cls(T1, "get").live.stu.find((s) => s.key === "c101").txt, /ครั้งที่ 2/);
-  const r = play(H, "pass"); assert.match(r.t, /ประทับตราวิชาคาถา บทที่ 1 แล้ว · \+5 แต้มบ้าน/);
-  assert.strictEqual(PLr("c101").stamps["คาถา"], 1); assert.strictEqual(awards.length, 1); assert.strictEqual(awards[0][1], 5);
-  flush(); assert.strictEqual(cards.get(H.id).o.key, "lumos");
-  play(H, "start"); const r2 = play(H, "pass"); assert.strictEqual(r2.t, "+5 แต้มบ้าน");
-  assert.strictEqual(PLr("c101").stamps["คาถา"], 1); assert.strictEqual(awards.length, 2); assert.strictEqual(seen(T1).c101, "pass");
+test("v1.7.0 ผ่านเลย: ได้รางวัล แต่ยังไม่ได้ตราและคาถา · คาถามาตอนประทับตรา", () => {
+  awards = []; const r = play(H, "pass"); assert.match(r.t, /คาถาเมื่ออาจารย์ประทับตราบทที่ 1/);
+  assert.strictEqual(awards.length, 1); assert.ok(stq("c101", qa).done && !PLr("c101").stamps[C1] && !own(H).has("spell:protego"));
+  const line = JSON.stringify(S.bookView(H)); assert.match(line, /รอตราประทับ/); assert.match(line, /ทำในคาบที่อาจารย์เปิด/);
+  T("drawEnd"); assert.strictEqual(S.cls.draws.size, 0); assert.ok(!cards.has(R.id));
+  T("stamp", { keys: ["c101"] }); assert.ok(own(H).has("spell:protego")); assert.ok(!own(H).has("spell:lumos")); assert.ok(msgs(H).some((m) => /ได้คาถา Protego/.test(m)));
 });
-test("v1.3.0 มาสาย: เดินเข้าห้องแล้วกดให้เข้าฝึก · หลุดแล้วกลับมาได้การ์ดคืน", () => {
-  cls(T1, "add", { key: "c103" }); assert.strictEqual(seen(T1).c103, "absent", "ยังอยู่ไกล");
-  U.position = { x: 100, y: 0, z: 0 }; assert.ok(cls(T1, "get").list.find((s) => s.key === "c103").ok);
-  cls(T1, "add", { key: "c103" }); assert.strictEqual(seen(T1).c103, "wait"); assert.ok(cards.has(U.id));
-  play(R, "left"); cards.delete(R.id); assert.strictEqual(seen(T1).c102, "left");
-  S.onCharacterLoaded({ player: R, character: { id: 102 } }); flush(); assert.strictEqual(cards.get(R.id).o.state, "later");
+test("v1.7.0 รออนุมัติ: วาดใหม่ / อนุมัติ · ได้คาถาทันทีเพราะมีตราแล้ว · กดซ้ำไม่ได้ · ออฟไลน์ก็อนุมัติได้", () => {
+  T("drawStart", { id: qd }); awards = []; play(H, "start"); assert.match(play(H, "pass").t, /รออนุมัติ/); assert.ok(stq("c101", qd).wait && !stq("c101", qd).done); assert.strictEqual(awards.length, 0); assert.ok(!own(H).has("spell:lumos"));
+  dDump.draw = tv(); T("redo", { key: "c101", id: qd }); assert.ok(!stq("c101", qd).wait && cards.has(H.id), "ได้มินิเกมอีกรอบ"); play(H, "start"); play(H, "pass");
+  T("ok", { key: "c101", id: qd }); assert.ok(stq("c101", qd).done && own(H).has("spell:lumos")); assert.strictEqual(awards.length, 1); T("ok", { key: "c101", id: qd }); saysErr(/จัดการไปแล้ว/); assert.strictEqual(awards.length, 1);
+  play(R, "start"); play(R, "pass"); T("drawEnd"); const keep = players; players = players.filter((p) => p !== R); T("ok", { key: "c102", id: qd }); assert.ok(PLr("c102").lq[`${C1}|1|${qd}`].done); players = keep;
+  T("stamp", { keys: ["c102"] }); assert.ok(own(R).has("spell:lumos") && !own(R).has("spell:protego"));
 });
-test("v1.3.0 จบคาบ: ปิดการ์ดที่ค้าง · ลงประวัติ · อาจารย์คนอื่นไม่เห็น แอดมินเห็น", () => {
-  cls(T1, "end"); assert.strictEqual(S.live.size, 0); assert.ok(!cards.has(R.id) && !cards.has(U.id));
-  const v = cls(T1, "get", { hist: S.CL.list[0].id });
-  assert.strictEqual(v.live, null); assert.deepStrictEqual([v.hist[0].n, v.hist[0].all], [1, 3]);
-  assert.strictEqual(v.rec.stu.find((s) => s.key === "c102").st, "fail"); assert.ok(v.rec.stu.find((s) => s.key === "c102").can);
-  assert.strictEqual(cls(admin, "get", {}).hist.length, 1);
-  const T2 = mkPlayer(70, "Prof Two", 801, { perms: ["teacher"] }); players.push(T2); assert.strictEqual(cls(T2, "get", { hist: S.CL.list[0].id }).hist.length, 0); players.pop();
-});
-test("v1.3.0 สอบซ่อม: ต้องยืนใกล้ · ผ่านแล้วผลกลับไปคาบเดิม ได้ตราและแต้มเท่าเดิม", () => {
-  const id = S.CL.list[0].id; awards = [];
-  R.position = { x: 999999, y: 0, z: 0 }; cls(T1, "makeup", { id, key: "c102" }); assert.strictEqual(S.live.size, 0);
-  R.position = { x: 0, y: 0, z: 0 }; cls(T1, "makeup", { id, key: "c102" }); assert.match(cards.get(R.id).o.sub, /^สอบซ่อม/);
-  play(R, "start"); play(R, "pass"); flush(); play(R, "start"); play(R, "pass"); flush();
-  assert.strictEqual(S.live.size, 0, "ผ่านครบแล้วจบเอง"); assert.strictEqual(S.CL.list.length, 1);
-  const x = S.CL.list[0].stu.c102; assert.ok(x.st === "pass" && x.stamped && x.mk && x.hp === 10); assert.strictEqual(awards.length, 2); assert.strictEqual(PLr("c102").stamps["คาถา"], 1);
-});
-test("v1.3.0 ฝึกซ้ำ: ไม่ได้แต้มซ้ำ · เลเวลไม่ถึงเข้าไม่ได้ และบอกว่าขาดเท่าไหร่", () => {
-  awards = []; cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101"] });
-  play(H, "start"); assert.match(play(H, "pass").t, /ทบทวน/); assert.strictEqual(awards.length, 0); cls(T1, "end");
-  const v = cls(T1, "get", { items: ["talent:swift"] }); const row = v.list.find((x) => x.key === "c101"); assert.deepStrictEqual([row.ok, row.txt], [false, "ขาดอีก 4 เลเวล"]);
-  cls(T1, "start", { sub: "คาถา", ch: 1, items: ["talent:swift"], keys: ["c101"] }); assert.strictEqual(S.live.size, 0);
-});
-test("v1.3.0 อาจารย์หลุดเกิน 5 นาที = จบคาบเอง · api ที่เรียกมีจริงใน Portkey_Skills", () => {
-  cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101"] }); assert.strictEqual(S.live.size, 1);
-  const keep = players; players = players.filter((p) => p !== T1); S.clsTick(); assert.strictEqual(S.live.size, 1);
-  for (const c of S.live.values()) c.away -= 6 * 60000; S.clsTick(); assert.strictEqual(S.live.size, 0); players = keep;
+test("v1.7.0 เลเวลไม่ถึง = คาถารอไว้ · ยกเลิกตราแล้วผลวาดยังอยู่ · อาจารย์หลุดเกิน 5 นาที = ปิดเอง · ลบภารกิจ = ปิดคาบ", () => {
+  const qs = addQ({ type: "draw", v: "talent:swift" }); T("drawStart", { id: qs }); play(H, "start"); play(H, "pass"); assert.ok(!own(H).has("talent:swift")); level.set(H.id, 5); assert.strictEqual(S.giveSpells(H), 1); assert.ok(own(H).has("talent:swift")); assert.strictEqual(S.giveSpells(H), 0);
+  T("undo", { id: S.ST.hist.at(-1).id }); assert.ok(PLr("c102").lq[`${C1}|1|${qd}`].done);
+  const keep = players; players = players.filter((p) => p !== T1); S.cls.tick(); assert.strictEqual(S.cls.draws.size, 1); for (const c of S.cls.draws.values()) c.away -= 6 * 60000; S.cls.tick(); assert.strictEqual(S.cls.draws.size, 0); players = keep;
+  T("drawStart", { id: qs }); assert.strictEqual(S.cls.draws.size, 1); T("lessonDel", { id: qs }); assert.strictEqual(S.cls.draws.size, 0);
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "Portkey_Skills", "server", "main.js"), "utf8").split('Exports.register("api"')[1];
-  for (const k of Object.keys(skillsApi)) assert.ok(new RegExp(`\\n  ${k}[:(]`).test(src), k);
-  if (process.env.PKBOOK_DUMP) {
-    U.position = { x: 999999, y: 0, z: 0 }; clsDump = { before: cls(T1, "get", { items: ["spell:protego"], hist: "" }) };
-    cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101", "c102"] }); play(H, "start"); U.position = { x: 0, y: 0, z: 0 }; clsDump.during = cls(T1, "get"); cls(T1, "end"); clsDump.hist = cls(T1, "get", { hist: S.CL.list[0].id }); clsDump.view = S.bookView(T1);
-  }
+  for (const k of Object.keys(skillsApi)) assert.ok(new RegExp(`\\n  ${k}[:(]`).test(src) || k === "version" && /\bversion\b/.test(src), k);
 });
-// ================= v1.4.0 คาบดวลเวท =================
-const DADA = "การป้องกันตัวจากศาสตร์มืด"; let now = Date.now(), pairs = [], links = [], tables = [], sounds = [], rules = { enabled: true, curses: "on" }, linkFail = false, dDump = {};
-const realNow = Date.now; const step = (ms) => { for (let i = 0; i < ms; i += 250) { now += 250; S.duel.tick(); } };
-const dl = (p) => last(p, "pkbook:duel"), dsend = (p, d) => client.get("pkbook:duel")(p, JSON.stringify(d));
+test("v1.7.0 ตั้งค่า: วินาทีไฟแดง / วินาทีสุ่มคู่ / เสียง อยู่ในช่วงที่กำหนด", () => {
+  const c = S.settings.cls; act("bookSet", admin, "cls", { chase: { easy: 12, hard: 999 }, roll: 99 }); assert.deepStrictEqual([c.chase, c.roll], [{ easy: 12, normal: 6, hard: 30 }, 30]);
+  act("bookSet", admin, "cls", { chase: { easy: 9, normal: 6, hard: 4 }, roll: 10 }); act("bookSet", admin, "cls", { snd: { hop: "bad name!" } }); assert.strictEqual(c.snd.hop, "WE_living_book_start_burst"); assert.strictEqual(c.snd.pick, "Tomb_Protector_Sword_Blocks");
+  act("bookSet", admin, "cls", { dark: true }); assert.ok(tv({ sub: DADA }).skills.some((x) => x.id === "spell:crucio")); act("bookSet", admin, "cls", { dark: false }); assert.strictEqual(tv({ sub: DADA }).skills.length, 0);
+});
+// ---- คาบดวล ----
+let now = Date.now(), pairs = [], links = [], tables = [], sounds = [], rules = { enabled: true, curses: "on" }, linkFail = false;
+const realNow = Date.now, step = (ms) => { for (let i = 0; i < ms; i += 250) { now += 250; S.duel.tick(); } };
+const D = (type, d) => keepSay(act("bookTeach", T1, type, { sub: DADA, ch: 1, ...(d || {}) })), dv = () => tv({ sub: DADA }).duel, pairN = (d) => D("duelPair", d || { x: "c101", y: "c102" });
+const dl = (p) => last(p, "pkbook:duel"), dsend = (p, d) => client.get("pkbook:duel")(p, JSON.stringify(d)), fx = (p) => last(p, "pkbook:pair");
 const fighter = (p, max) => { p.log = []; p.maxHealth = max; p.damageGivenMultiplier = 1.3; p.damageTakenMultiplier = 1; for (const f of ["setHealth", "endKneel", "setHealthRecovery"]) p[f] = (v) => p.log.push([f, v]);
   p.setDamageGivenMultiplier = (v) => { p.damageGivenMultiplier = v; }; p.setDamageTakenMultiplier = (v) => { p.damageTakenMultiplier = v; }; p.dead = false; p.isDead = () => p.dead; };
 const goFight = () => { dsend(H, { ev: "ready" }); dsend(R, { ev: "ready" }); step(3250); };
-test("v1.4.0 คาบดวล: ต้องสอนวิชานี้และเกมต้องรองรับ · เปิดแล้วเวทีขึ้น · เปิดซ้อนไม่ได้", () => {
+const winAll = (w, l) => { goFight(); fire("pvpDefeat", l, w, "kneel"); step(8250); fire("pvpDefeat", l, w, "kneel"); step(5250); };
+test("คาบดวล: เกมต้องรองรับ · เปิดแล้วเวทีขึ้น · เปิดซ้อนไม่ได้", () => {
   Date.now = () => now; for (const [p, m] of [[H, 100], [R, 200], [U, 100]]) { fighter(p, m); p.position = { x: 0, y: 0, z: 0 }; }
-  cls(T1, "dopen", { size: "long", ch: 1 }); assert.strictEqual(S.duelCls(), null, "ไม่ได้สอนวิชานี้");
-  S.settings.teachers.c800.subjects = ["คาถา", DADA];
-  cls(T1, "dopen", { size: "long", ch: 1 }); assert.match(msgs(T1).pop(), /ยังไม่มีระบบดวล/);
+  qf = addQ({ type: "duel", size: "short" }, { sub: DADA }); assert.strictEqual(S.QDB.list[qf].cond.ok, "auto"); D("duelOpen", { id: qf }); saysErr(/ยังไม่มีระบบดวล/);
   global.Pvp = { getRules: () => ({ ...rules }), configure: (x) => { Object.assign(rules, x); return rules; }, setPair: (a, b, o) => { pairs.push([a.id, b.id, o]); return true; }, getVitals: (id) => (id === H.id ? { hp: 90, max: 100 } : { hp: 50, max: 200 }) };
   global.Audio = { playSoundAt: (...a) => { sounds.push(a); return 1; }, playSoundForPlayer: (p, ev) => { sounds.push([p.id, ev]); return 1; } };
   global.World = { setDuelingTable: (t) => { tables.push(t); return true; } };
   global.WandLink = { start: (a, b) => { if (linkFail) throw new Error("too close"); const l = { id: 900 + links.length, ratio: 0.5, connected: false, push(p, n) { this.ratio = Math.min(1, Math.max(0, this.ratio + (p.id === a.id ? n : -n))); return this.ratio; }, end(w) { this.won = w; return true; } }; links.push(l); return l; } };
-  dDump.before = cls(T1, "get", { sub: DADA, ch: 1 }); assert.ok(dDump.before.duel && !dDump.before.duel.why); assert.strictEqual(cls(T1, "get", { sub: "คาถา" }).duel, null);
-  const v = cls(T1, "dopen", { size: "short", ch: 1, sub: DADA }); assert.deepStrictEqual(tables, ["short"]); assert.ok(v.duel.live.stu.some((s) => s.key === "c101" && s.ok));
-  cls(admin, "dopen", { size: "long", ch: 1 }); assert.match(msgs(admin).pop(), /เปิดอยู่แล้ว/); cls(T1, "start", { sub: "คาถา", ch: 1, items: ["spell:protego"], keys: ["c101"] }); assert.strictEqual(S.live.size, 0);
+  T1.position = { x: 10, y: 20, z: 30 }; D("duelOpen", { id: qf }); assert.deepStrictEqual(tables, ["short"]); assert.deepStrictEqual(sounds, [["CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", 10, 20, 30, { range: 3000, duration: 4, virtualWorld: 0 }]]);
+  assert.ok(dv().stu.some((s) => s.key === "c101" && s.ok)); T("drawStart", { id: qa }); saysErr(/มีคาบที่เปิดอยู่แล้ว/);
 });
-test("v1.4.0 จับคู่: ทั้งคู่ต้องกด F · นับ 3-2-1 · ดาเมจไม่ขึ้นกับเลเวล · คำสาปต้องห้ามปิด", () => {
-  cls(T1, "dpair", { x: "c101", y: "c101" }); assert.ok(!S.duel.busy(H)); cls(T1, "dpair", { x: "c101", y: "zzz" }); assert.ok(!S.duel.busy(H));
-  cls(T1, "dpair", { x: "c101", y: "c102" }); assert.strictEqual(dl(H).op, "ask"); dsend(U, { ev: "ready" });
-  dsend(H, { ev: "ready" }); dsend(H, { ev: "ready" }); assert.strictEqual(dl(H).op, "wait"); assert.strictEqual(pairs.length, 0);
-  cls(T1, "dpair", { x: "c101", y: "c103" }); assert.match(msgs(T1).pop(), /กำลังดวล/);
-  dsend(R, { ev: "ready" }); assert.deepStrictEqual([dl(H).op, dl(H).n], ["count", 3]); assert.strictEqual(rules.curses, "off");
-  assert.deepStrictEqual([H.damageGivenMultiplier, H.damageTakenMultiplier, R.damageTakenMultiplier], [1, 1, 2]);
-  step(1000); assert.strictEqual(dl(H).n, 2); assert.strictEqual(pairs.length, 0); step(2000); assert.strictEqual(dl(H).op, "fight"); assert.deepStrictEqual(pairs[0][2], { hostile: true, aim: "lock", defeat: "kneel" });
-  dDump.during = cls(T1, "get"); assert.strictEqual(dDump.during.duel.live.m.txt, "กำลังดวล");
+test("จับคู่เอง: ไม้ไขว้บนหัวทั้งห้องเห็นทันที หายตอนนับ 3-2-1 · ดาเมจไม่ขึ้นกับเลเวล · คำสาปปิด", () => {
+  pairN({ x: "c101", y: "c101" }); pairN({ x: "c101", y: "zzz" }); assert.ok(!S.duel.busy(H)); pairN(); assert.strictEqual(dl(H).op, "ask");
+  for (const p of [H, R, U, T1]) assert.deepStrictEqual([fx(p).op, fx(p).a, fx(p).b, fx(p).snd], ["pair", H.id, R.id, "Tomb_Protector_Sword_Blocks"]);
+  dsend(H, { ev: "ready" }); assert.strictEqual(pairs.length, 0); pairN({ x: "c101", y: "c103" }); saysErr(/กำลังดวล/); assert.strictEqual(fx(U).op, "pair");
+  dsend(R, { ev: "ready" }); assert.strictEqual(fx(U).op, "off"); assert.deepStrictEqual([dl(H).op, dl(H).n], ["count", 3]); assert.strictEqual(rules.curses, "off"); assert.deepStrictEqual([H.damageGivenMultiplier, H.damageTakenMultiplier, R.damageTakenMultiplier], [1, 1, 2]);
+  step(3000); assert.strictEqual(dl(H).op, "fight"); assert.deepStrictEqual(pairs[0][2], { hostile: true, aim: "lock", defeat: "kneel" }); assert.strictEqual(dv().m.txt, "กำลังดวล");
 });
-test("v1.4.0 1:1 = ลำแสงชนกัน · กดเร็วเกินคนไม่นับ · ชนะได้ 5 แพ้ได้ 2 + ตราทั้งคู่ · คืนค่าเดิมครบ", () => {
-  awards = []; for (const k of ["c101", "c102"]) delete PLr(k).stamps[DADA];
-  fire("pvpDefeat", R, U, "kneel"); assert.strictEqual(dl(H).op, "fight", "คนนอกไม่เกี่ยว");
-  fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual([dl(H).win, dl(H).me, dl(R).foe], [true, 1, 1]); assert.strictEqual(pairs.at(-1)[2], null); fire("pvpDefeat", R, H, "kneel"); assert.strictEqual(dl(H).me, 1);
-  step(5000); assert.strictEqual(dl(H).op, "count"); step(3000); fire("pvpDefeat", H, R, "kneel"); step(5250);
-  assert.strictEqual(dl(H).op, "link"); assert.strictEqual(links.length, 1); dsend(H, { ev: "mash", n: 5 }); assert.strictEqual(links[0].ratio, 0.5);
-  links[0].connected = true; step(500); assert.strictEqual(dl(H).on, true);
-  dsend(H, { ev: "mash", n: 9999 }); assert.ok(links[0].ratio < 0.7); for (let i = 0; i < 60 && dl(H).op === "link"; i++) { now += 200; dsend(H, { ev: "mash", n: 2 }); S.duel.tick(); }
-  assert.strictEqual(links[0].won, H); step(5250);
-  assert.deepStrictEqual([dl(H).op, dl(H).win, dl(R).win], ["end", true, false]); assert.match(dl(H).t, /ประทับตราบทที่ 1 แล้ว · \+5 แต้มบ้าน/); assert.match(dl(R).t, /\+2 แต้มบ้าน/);
-  assert.deepStrictEqual(awards.map((x) => x[1]), [5, 2]); assert.strictEqual(PLr("c102").stamps[DADA], 1);
-  assert.deepStrictEqual([H.damageGivenMultiplier, R.damageTakenMultiplier, rules.curses], [1.3, 1, "on"]); assert.deepStrictEqual(R.log.at(-1), ["setHealthRecovery", true]); assert.ok(!S.duel.busy(H));
+test("1:1 = ลำแสงชนกัน · กดเร็วเกินคนไม่นับ · ภารกิจนับทั้งคู่ ไม่ให้ตราเอง · คืนค่าเดิมครบ", () => {
+  awards = []; fire("pvpDefeat", R, U, "kneel"); assert.strictEqual(dl(H).op, "fight", "คนนอกไม่เกี่ยว");
+  fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual([dl(H).win, dl(H).me, dl(R).foe], [true, 1, 1]); fire("pvpDefeat", R, H, "kneel"); assert.strictEqual(dl(H).me, 1);
+  step(5000); step(3000); fire("pvpDefeat", H, R, "kneel"); step(5250); assert.strictEqual(dl(H).op, "link"); dsend(H, { ev: "mash", n: 5 }); assert.strictEqual(links[0].ratio, 0.5);
+  links[0].connected = true; step(500); dsend(H, { ev: "mash", n: 9999 }); assert.ok(links[0].ratio < 0.7); for (let i = 0; i < 60 && dl(H).op === "link"; i++) { now += 200; dsend(H, { ev: "mash", n: 2 }); S.duel.tick(); }
+  assert.strictEqual(links[0].won, H); step(5250); assert.deepStrictEqual([dl(H).op, dl(H).win, dl(R).win], ["end", true, false]); assert.match(dl(R).t, /รอตราประทับบทที่ 1/);
+  assert.deepStrictEqual(awards.map((x) => x[1]), [5, 5]); assert.ok(!PLr("c102").stamps[DADA] && stq("c102", qf, { sub: DADA }).done); assert.deepStrictEqual([H.damageGivenMultiplier, R.damageTakenMultiplier, rules.curses], [1.3, 1, "on"]); assert.deepStrictEqual(R.log.at(-1), ["setHealthRecovery", true]);
+  D("stamp", { keys: ["c102"] }); assert.ok(msgs(R).some((m) => /ผ่านบทนี้แล้ว \(\+1 หน่วยกิต\)/.test(m)));
 });
-test("v1.4.0 ดวลซ้ำในคาบไม่ได้แต้มซ้ำ · หมดเวลาตัดสินที่เลือด · เปิดลำแสงไม่ได้ = ยกปกติ", () => {
-  awards = []; linkFail = true; cls(T1, "dpair", { x: "c101", y: "c102" }); goFight(); step(180000); assert.deepStrictEqual([dl(H).op, dl(H).win], ["round", true]);
-  step(8250); fire("pvpDefeat", H, R, "kneel"); step(5250); assert.strictEqual(dl(H).op, "link"); step(14000); assert.strictEqual(dl(H).op, "fight"); assert.strictEqual(dl(H).round, 3);
-  fire("pvpDefeat", H, R, "kneel"); step(5250); assert.strictEqual(dl(R).win, true); assert.strictEqual(awards.length, 0); linkFail = false;
+test("ต้องชนะ / รออนุมัติ: คนแพ้ไม่นับ · คนชนะรอตรวจ แล้วอาจารย์อนุมัติ", () => {
+  const q = S.QDB.list[qf]; Object.assign(q.cond, { win: true, ok: "teacher" }); for (const k of ["c101", "c102"]) delete PLr(k).lq[`${DADA}|1|${qf}`];
+  awards = []; pairN(); winAll(H, R); assert.match(dl(R).t, /ต้องชนะ/); assert.match(dl(H).t, /รออนุมัติ/); assert.ok(stq("c101", qf, { sub: DADA }).wait && !stq("c102", qf, { sub: DADA }).c); assert.strictEqual(awards.length, 0);
+  D("ok", { key: "c101", id: qf }); assert.strictEqual(awards.length, 1); Object.assign(q.cond, { win: false, ok: "auto" });
 });
-test("v1.4.0 ยกเลิก: ไม่พร้อม / หลุด / เดินไกล / อาจารย์หยุด = ไม่มีผล · ตายจริง = แพ้ · ลำแสงถูกยกเลิก", () => {
-  const go = () => cls(T1, "dpair", { x: "c101", y: "c102" }), n = () => S.duelCls().res.length, k = n();
-  go(); dsend(R, { ev: "no" }); assert.strictEqual(dl(H).win, null); go(); step(45250); assert.ok(!S.duel.busy(H));
-  go(); goFight(); fire("playerDisconnect", R); assert.match(dl(H).t, /หลุด/); assert.strictEqual(rules.curses, "on");
-  go(); goFight(); R.position = { x: 9000, y: 0, z: 0 }; step(500); assert.ok(S.duel.busy(H)); step(2000); assert.ok(!S.duel.busy(H)); R.position = { x: 0, y: 0, z: 0 };
-  go(); goFight(); cls(T1, "dstop"); assert.match(dl(H).t, /อาจารย์หยุด/); assert.strictEqual(n(), k);
-  go(); goFight(); fire("playerDied", R); assert.strictEqual(dl(H).win, true); assert.strictEqual(n(), k + 1);
+test("หมดเวลาตัดสินที่เลือด · เปิดลำแสงไม่ได้ = ยกปกติ · ยกเลิก: ไม่พร้อม / หลุด / เดินไกล / อาจารย์หยุด = ไม่มีผล", () => {
+  linkFail = true; pairN(); goFight(); step(180000); assert.deepStrictEqual([dl(H).op, dl(H).win], ["round", true]); step(8250); fire("pvpDefeat", H, R, "kneel"); step(5250); step(14000); assert.deepStrictEqual([dl(H).op, dl(H).round], ["fight", 3]);
+  fire("pvpDefeat", H, R, "kneel"); step(5250); assert.strictEqual(dl(R).win, true); linkFail = false; const n = () => S.cls.duelCls().res.length, k = n();
+  pairN(); dsend(R, { ev: "no" }); assert.strictEqual(dl(H).win, null); assert.strictEqual(fx(H).op, "off"); pairN(); step(45250); assert.ok(!S.duel.busy(H)); pairN(); goFight(); fire("playerDisconnect", R); assert.match(dl(H).t, /หลุด/); S.onCharacterLoaded({ player: R, character: { id: 102 } });
+  pairN(); goFight(); R.position = { x: 9000, y: 0, z: 0 }; step(2500); assert.ok(!S.duel.busy(H)); R.position = { x: 0, y: 0, z: 0 }; pairN(); goFight(); D("duelStop"); assert.match(dl(H).t, /อาจารย์หยุด/); assert.strictEqual(n(), k);
+  pairN(); goFight(); fire("playerDied", R); assert.strictEqual(dl(H).win, true); assert.strictEqual(n(), k + 1);
 });
-test("v1.4.0 สุ่มคู่ได้คนที่ดวลน้อยสุดก่อน · จบคาบเก็บเวที ลงประวัติ สอบซ่อมไม่ได้ · อาจารย์หลุด = จบเอง", () => {
-  if (cls(T1, "get").duel.live.stu.some((s) => s.key === "c103" && s.ok)) { cls(T1, "drnd"); assert.ok(S.duel.busy(U)); }
-  dDump.live = cls(T1, "get"); cls(T1, "dend"); assert.ok(!S.duel.busy(H) && !S.duelCls()); assert.strictEqual(tables.at(-1), "game");
-  const id = S.CL.list.at(-1).id, v = cls(T1, "get", { hist: id }); assert.strictEqual(v.hist[0].items, "คาบดวลเวท"); assert.match(v.rec.stu.find((s) => s.key === "c101").txt, /^ชนะ \d แพ้ \d · ได้ตรา/); assert.ok(v.rec.stu.every((s) => !s.can));
-  cls(T1, "makeup", { id, key: "c103" }); assert.strictEqual(S.live.size, 0);
-  cls(T1, "dopen", { size: "long", ch: 1 }); const keep = players; players = players.filter((p) => p !== T1); S.clsTick(); now += 6 * 60000; S.clsTick(); assert.strictEqual(S.duelCls(), null); players = keep;
+test("v1.7.0 สุ่มคู่: ไฟ 2 ดวงไม่ซ้อนหัวกัน จบที่คู่จริง รวม 10 วิ · คนยังไม่ผ่านได้ก่อน · ครบเวลาแล้วเริ่มเอง", () => {
+  for (let i = 0; i < 200; i++) { const n = 3 + (i % 6), P = S.cls.plan(n, 0, 1, 10000); assert.ok(P.tt[0] === 0 && P.tt.at(-1) === 10000 && P.a.length === P.tt.length && P.a.at(-1) === 0 && P.b.at(-1) === 1); P.a.forEach((x, j) => { assert.ok(x !== P.b[j]); if (j) assert.ok(x !== P.a[j - 1]); }); }
+  timers = []; D("duelRandom"); assert.deepStrictEqual([fx(H).op, fx(H).ms, fx(H).heads.length], ["roll", 10000, 3]); assert.ok(!S.duel.busy(H) && dv().roll); D("duelRandom"); saysErr(/กำลังสุ่ม/); dDump.live = tv({ sub: DADA });
+  flush(); assert.strictEqual(fx(H).op, "pair"); assert.ok(S.duel.busy(U), "ยังไม่ผ่านภารกิจ ถูกสุ่มก่อน"); D("duelStop");
+  timers = []; D("duelRandom"); D("duelStop"); flush(); assert.ok(!S.duel.busy(H) && !S.duel.busy(R) && !dv().roll, "หยุดระหว่างสุ่ม");
+  U.position = { x: 999999, y: 0, z: 0 }; D("duelRandom"); assert.ok(S.duel.busy(H) && S.duel.busy(R), "เหลือ 2 คน ไม่ต้องสุ่ม"); D("duelStop"); U.position = { x: 0, y: 0, z: 0 };
 });
-test("v1.4.0 คำสั่งทดสอบ: เฉพาะแอดมิน · ไม่ให้ตราหรือแต้ม · /linktest ลำแสงอย่างเดียว", () => {
-  fire("chatCommand", H, "/dueltable", "dueltable"); assert.match(msgs(H).pop(), /เฉพาะแอดมิน/); awards = []; fighter(admin, 100); admin.position = { x: 0, y: 0, z: 0 };
-  fire("chatCommand", admin, "/dueltable", "dueltable"); assert.strictEqual(tables.at(-1), "long"); fire("chatCommand", admin, "/dueltable", "dueltable"); assert.strictEqual(tables.at(-1), "game");
-  fire("chatCommand", admin, "/dueltest zzz", "dueltest"); assert.match(chat.at(-1)[1], /ไม่พบ/);
-  fire("chatCommand", admin, "/linktest harry", "linktest"); dsend(admin, { ev: "ready" }); dsend(H, { ev: "ready" }); step(250); links.at(-1).connected = true; step(250); links.at(-1).ratio = 0; step(250); step(20000); step(5250);
-  assert.strictEqual(dl(H).op, "end"); assert.match(dl(H).t, /ทดสอบเท่านั้น/); assert.strictEqual(dl(H).win, true); assert.strictEqual(awards.length, 0);
-  fire("chatCommand", admin, "/dueltest harry", "dueltest"); assert.ok(S.duel.busy(H)); dsend(H, { ev: "no" });
+test("เสียงแพ้ชนะได้ยินแค่คู่ดวล · ปิดเสียงได้ · จบคาบเก็บเวที · อาจารย์หลุด = จบเอง", () => {
+  const W = "UI_DuelTechnique_MarkTaskSuccess", L = "UI_DuelTechnique_MarkTaskFailure"; sounds = []; pairN(); goFight(); fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual(sounds, [[H.id, W], [R.id, L]]); D("duelStop");
+  act("bookSet", admin, "cls", { snd: { win: "", sec: 6 } }); assert.deepStrictEqual([S.settings.cls.snd.win, S.settings.cls.snd.sec], ["", 6]); act("bookSet", admin, "cls", { snd: { win: W, sec: 4 } });
+  D("duelEnd"); assert.strictEqual(S.cls.duelCls(), null); assert.strictEqual(tables.at(-1), "game"); D("duelOpen", { id: qf }); const keep = players; players = players.filter((p) => p !== T1); S.cls.tick(); now += 6 * 60000; S.cls.tick(); assert.strictEqual(S.cls.duelCls(), null); players = keep;
 });
-test("v1.5.0 เสียง: เวทีขึ้น/เก็บดังรอบอาจารย์ 30 ม. ตัด 4 วิ · แพ้ชนะได้ยินแค่คู่ดวล · ยกเลิกเงียบ · ปิดได้", () => {
-  const W = "UI_DuelTechnique_MarkTaskSuccess", L = "UI_DuelTechnique_MarkTaskFailure"; sounds = []; T1.position = { x: 10, y: 20, z: 30 };
-  cls(T1, "dopen", { size: "long", ch: 1 }); assert.deepStrictEqual(sounds, [["CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", 10, 20, 30, { range: 3000, duration: 4, virtualWorld: 0 }]]);
-  sounds = []; cls(T1, "dpair", { x: "c101", y: "c102" }); goFight(); assert.strictEqual(sounds.length, 0); fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual(sounds, [[H.id, W], [R.id, L]]);
-  step(8250); fire("pvpDefeat", R, H, "kneel"); step(5250); assert.strictEqual(sounds.length, 6); assert.deepStrictEqual(sounds.slice(4), [[H.id, W], [R.id, L]]);
-  sounds = []; cls(T1, "dpair", { x: "c101", y: "c102" }); dsend(H, { ev: "no" }); assert.strictEqual(sounds.length, 0);
-  act("bookSet", admin, "cls", { snd: { win: "bad name!" } }); assert.strictEqual(S.settings.cls.snd.win, W); act("bookSet", admin, "cls", { snd: { win: "", sec: 6 } }); assert.deepStrictEqual([S.settings.cls.snd.win, S.settings.cls.snd.sec], ["", 6]);
-  cls(T1, "dpair", { x: "c101", y: "c102" }); goFight(); fire("pvpDefeat", R, H, "kneel"); assert.deepStrictEqual(sounds, [[R.id, L]]);
-  const keep = players; players = players.filter((p) => p !== T1); S.clsTick(); now += 6 * 60000; S.clsTick(); players = keep; assert.deepStrictEqual(sounds.at(-1).slice(0, 4), ["CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", 10, 20, 30]); assert.strictEqual(sounds.at(-1)[4].duration, 6);
-  global.Audio = undefined; fire("chatCommand", admin, "/dueltable", "dueltable"); fire("chatCommand", admin, "/dueltable", "dueltable"); assert.strictEqual(tables.at(-1), "game", "ไม่มีระบบเสียงเวทียังทำงาน");
-  act("bookSet", admin, "cls", { snd: { win: W, sec: 4 } }); Date.now = realNow;
+test("คำสั่งทดสอบ: เฉพาะแอดมิน · พิมพ์ชื่อในเกมหรือเลขบนหัว · /pairtest ดูเอฟเฟกต์", () => {
+  const cmd = (p, t) => fire("chatCommand", p, t, t.slice(1).split(" ")[0]);
+  cmd(H, "/dueltable"); assert.match(msgs(H).pop(), /เฉพาะแอดมิน/); awards = []; fighter(admin, 100); admin.position = { x: 0, y: 0, z: 0 }; cmd(admin, "/dueltable"); assert.strictEqual(tables.at(-1), "long"); cmd(admin, "/dueltable"); assert.strictEqual(tables.at(-1), "game");
+  cmd(admin, "/dueltest zzz"); assert.match(chat.at(-1)[1], /ไม่พบ "zzz" · ออนไลน์อยู่: .*\d+ /);
+  const J = mkPlayer(71, "discord_name", 0, { position: { x: 0, y: 0, z: 0 } }); fighter(J, 100); players.push(J); const im = global.Imports.get; global.Imports.get = (n) => (n === "hmp-core" ? { characters: { active: (p) => (p === J ? { id: 971, firstName: "Jake", lastName: "Stone", name: "Jake Stone" } : im(n).characters.active(p)) } } : im(n));
+  assert.strictEqual(S.nameOf(J), "Jake Stone", "หลังรีสตาร์ทยังรู้ชื่อในเกม"); assert.strictEqual(S.findOnline("jake stone"), J); assert.strictEqual(S.findOnline("#71"), J); global.Imports.get = im;
+  cmd(admin, "/dueltest Jake Stone"); assert.ok(S.duel.busy(J)); dsend(J, { ev: "no" }); players.pop();
+  cmd(admin, `/linktest ${H.id}`); dsend(admin, { ev: "ready" }); dsend(H, { ev: "ready" }); step(250); links.at(-1).connected = true; step(250); links.at(-1).ratio = 0; step(250); step(20000); step(5250); assert.match(dl(H).t, /ทดสอบเท่านั้น/); assert.strictEqual(awards.length, 0);
+  timers = []; cmd(admin, "/pairtest"); assert.strictEqual(fx(admin).op, "roll"); flush(); assert.strictEqual(fx(admin).op, "off");
+  global.Audio = undefined; cmd(admin, "/dueltable"); cmd(admin, "/dueltable"); assert.strictEqual(tables.at(-1), "game", "ไม่มีระบบเสียงเวทียังทำงาน"); Date.now = realNow;
 });
+if (process.env.PKBOOK_DUMP) dDump.set = state("bookSet", admin, {});
 for (const [k, r] of Object.entries(JSON.parse(before))) S.PL[k] = r;
-S.settings.teachers = JSON.parse(teachersBefore);
+S.settings.teachers = JSON.parse(teachersBefore); { const q = JSON.parse(questsBefore); Object.assign(S.QDB, q); }
 test("/checkbook บอกสถานะ · /book เปิดสมุด", () => {
   const p = players.find((x) => x.id === 33);
   S.onChat(p, "/checkbook", "checkbook");
@@ -671,7 +633,7 @@ if (process.env.PKBOOK_DUMP) {
   const p = players.find((x) => x.id === 33);
   fs.writeFileSync(process.env.PKBOOK_DUMP, JSON.stringify({
     quest: state("bookQuest", admin), teach: state("bookTeach", prof, { sub: "ปรุงยา", ch: 2, all: true }), teachAdm: state("bookTeach", admin, { as: "c800", all: true }), set: state("bookSet", admin),
-    cls: clsDump, duel: dDump, book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
+    teachDraw: dDump.draw, teachDuel: dDump.live, setCls: dDump.set, book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
   }));
 }
 console.info(`\n${pass} passed`);

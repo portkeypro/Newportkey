@@ -25,7 +25,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
 <script src="/Portkey_Book/ui/admin.js"></script></body></html>`;
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ args: ["--allow-file-access-from-files"] });
   let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
   const errs = [];
   const shot = async (page, name) => { if (SHOT) await page.screenshot({ path: path.join(SHOT, name) }); };
@@ -116,40 +116,19 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await shot(nb, "book-nohouse.png");
   await nb.close();
 
-  // ================= v1.3.0 ห้องเรียน (อาจารย์) =================
-  const K = X.cls, tb = await openBook(K.view);
-  const feed = (d) => tb.evaluate((d) => window.dispatchEvent(new CustomEvent("book:cls", { detail: JSON.stringify(d) })), d);
-  const lastCls = () => tb.evaluate(() => window.__sent.filter((x) => x[0] === "book:act" && x[1].op === "cls" && x[1].data.a !== "get").pop()?.[1].data);
-  // รูปและจำนวนเท่าของจริง (คาถาหลายอัน นักเรียนเยอะ) เพื่อดูว่าไม่ล้นหน้า
-  const IMG = "file://" + path.join(ROOT, "..", "Portkey_Skills", "ui", "img");
-  const many = (d) => ({ ...d, items: ["protego", "lumos", "stupefy", "revelio", "levioso", "wingardium", "diffindo", "basic_cast"].map((k) => ({ id: `spell:${k}`, kind: "spell", en: k === "wingardium" ? "Wingardium Leviosa" : k, th: "", y1: true, img: `${IMG}/spell_${k}.png` })).concat(d.items.filter((x) => x.kind === "talent")),
-    list: d.list.concat(d.live ? [] : Array.from({ length: 16 }, (_, i) => ({ key: `c9${i}`, name: `นักเรียนชื่อยาวมาก คนที่ ${i + 1}`, ok: true, txt: "พร้อม" }))) });
-  await goTab(tb, "ห้องเรียน"); ok("เปิดหน้าห้องเรียน = ขอข้อมูลจากเซิร์ฟ", (await sent(tb, "cls")).length > 0);
-  await feed(many(K.before)); await tb.waitForTimeout(300);
-  ok("ห้องเรียน: เลือกวิชา บท คาถา และเห็นนักเรียน", /คาถา/.test(await txt(tb)) && /บท 1/.test(await txt(tb)) && /Harry/.test(await txt(tb)) && /ไม่อยู่ในห้อง/.test(await txt(tb)), await txt(tb));
-  const fits = () => tb.evaluate(() => [...document.querySelectorAll("#pl .txt, #pr .txt")].map((e) => [e.scrollHeight - e.clientHeight, parseFloat(e.style.fontSize)]));
-  let fz = await fits(); ok("ห้องเรียน: ไม่ล้นหน้า ตัวหนังสือไม่ถูกย่อ", fz.every((x) => x[0] <= 1 && x[1] === 17), JSON.stringify(fz));
-  await shot(tb, "class-before.png");
-  await tb.click('#pr .cn:has-text("Harry")'); await tb.click('[data-c="start"]');
-  let d1 = await lastCls(); ok("กดเริ่มฝึก: ส่งเฉพาะคนที่ติ๊กไว้", d1.a === "start" && d1.items[0] === "spell:protego" && d1.keys.includes("c102") && !d1.keys.includes("c101"), JSON.stringify(d1));
-  await feed(many(K.during)); await tb.waitForTimeout(200); await shot(tb, "class-during.png");
-  ok("ระหว่างฝึก: เห็นสถานะ และเพิ่มคนมาสายได้", /กำลังฝึก · ครั้งที่ 1/.test(await txt(tb)) && /ผ่านแล้ว 0 จาก 2/.test(await txt(tb)), await txt(tb));
-  await tb.click('[data-c="add"]'); d1 = await lastCls(); ok("กดให้คนมาสายเข้าฝึก", d1.a === "add" && d1.key === "c103", JSON.stringify(d1));
-  await tb.click('[data-c="end"]'); ok("จบคาบต้องกด 2 ครั้ง", (await lastCls()).a === "add"); await tb.click('[data-c="end"]'); ok("กดซ้ำ = จบคาบ", (await lastCls()).a === "end");
-  await feed(many(K.hist)); await tb.click('[data-c="tab"][data-v="1"]'); await tb.waitForTimeout(200); await shot(tb, "class-history.png");
-  ok("ประวัติ: เห็นคาบเก่า ใครผ่าน ใครขาด", /ผ่าน 2\/3/.test(await txt(tb)) && /ยังไม่ผ่าน 1 คน/.test(await txt(tb)), await txt(tb));
-  await feed({ ...K.hist, rec: { ...K.hist.rec, stu: K.hist.rec.stu.map((s) => ({ ...s, st: "fail", can: true })) } }); await tb.click('[data-c="makeup"]'); ok("กดสอบซ่อม", (await lastCls()).a === "makeup");
-  // ================= v1.4.0 คาบดวลเวท =================
-  const V2 = X.duel; await feed(V2.before); await tb.click('[data-c="tab"][data-v="0"]'); await tb.click('[data-c="kind"][data-v="duel"]'); await tb.waitForTimeout(150); await shot(tb, "duel-before.png");
-  ok("ดวลเวท: เลือกขนาดเวที", /เวทียาว/.test(await txt(tb)) && /เปิดคาบดวล/.test(await txt(tb)), await txt(tb));
-  await tb.click('[data-c="dsize"][data-v="short"]'); await tb.click('[data-c="dopen"]'); ok("กดเปิดคาบดวล", (await lastCls()).a === "dopen" && (await lastCls()).size === "short");
-  const D2 = { ...V2.live, duel: { ...V2.live.duel, live: { ...V2.live.duel.live, m: null, res: V2.live.duel.live.res.concat([{ w: "นักเรียนชื่อยาวมากมาก", l: "Hermione Granger", s: "2:1" }]), stu: V2.live.duel.live.stu.map((s) => ({ ...s, ok: true })).concat(Array.from({ length: 14 }, (_, i) => ({ key: `z${i}`, name: `นักเรียนชื่อยาวมาก ${i}`, ok: true, st: "fail", txt: "มาเรียน ยังไม่ได้ดวล" }))) } } };
-  await feed(D2); await tb.click('#pr [data-v="c101"]'); await tb.click('#pr [data-v="c102"]'); await tb.waitForTimeout(150); await shot(tb, "duel-pick.png");
-  let fz2 = await fits(); ok("ดวลเวท: ไม่ล้นหน้า ตัวหนังสือไม่ถูกย่อ", fz2.every((x) => x[0] <= 1 && x[1] === 17), JSON.stringify(fz2));
-  await tb.hover('#pr [data-v="c102"]'); ok("ชี้เมาส์ที่ชื่อ: พื้นหลังไม่เข้มทับตัวหนังสือ", /0\.2\)$/.test(await tb.evaluate(() => getComputedStyle(document.querySelector('#pr [data-v="c102"]')).backgroundColor)));
-  await tb.click('[data-c="dpair"]'); d1 = await lastCls(); ok("กดเริ่มคู่", d1.a === "dpair" && d1.x === "c101" && d1.y === "c102", JSON.stringify(d1));
-  await feed(V2.during); await tb.waitForTimeout(150); await shot(tb, "duel-during.png"); ok("ระหว่างดวล: เห็นคู่และหยุดได้", /กำลังดวล · ยกที่ 1/.test(await txt(tb)), await txt(tb)); await tb.click('[data-c="dstop"]'); ok("กดหยุดคู่", (await lastCls()).a === "dstop");
-  await tb.close();
+  // ================= v1.7.0 เอฟเฟกต์สุ่มคู่ดวล =================
+  const fxp = await b.newPage({ viewport: { width: 1280, height: 720 } }); fxp.on("pageerror", (e) => errs.push(`pair: ${e.message}`)); fxp.on("requestfailed", (r) => errs.push(`pair: failed ${r.url()}`));
+  await fxp.addInitScript(() => { window.__sent = []; window.callEvent = (n) => window.__sent.push(n); }); await fxp.goto("file://" + path.join(ROOT, "ui", "pair.html"));
+  const fxs = (n, d) => fxp.evaluate(([n, d]) => window.dispatchEvent(new CustomEvent(n, { detail: JSON.stringify(d) })), [n, d]);
+  const feedPos = () => fxp.evaluate(() => { clearInterval(window.__p); window.__p = setInterval(() => window.dispatchEvent(new CustomEvent("pair:pos", { detail: JSON.stringify({ 2: [0.3, 0.5, 0.3], 3: [0.7, 0.4, 0.2], 4: null }) })), 16); });
+  /** ความทึบรวมของภาพรอบจุด (สัดส่วนจอ) */
+  const ink = (x, y) => fxp.evaluate(([x, y]) => { const c = document.getElementById("c"), d = c.getContext("2d").getImageData(c.width * x - 60, c.height * y - 60, 120, 120).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return s / (d.length / 4); }, [x, y]);
+  ok("เอฟเฟกต์สุ่มคู่: หน้าบอกว่าพร้อม", await fxp.evaluate(() => window.__sent.includes("pair:ready"))); await feedPos();
+  await fxs("pair:set", { op: "roll", at: 0, heads: [2, 3, 4], tt: [0, 60000], a: [0, 0], b: [1, 1] }); await fxp.waitForTimeout(600); await shot(fxp, "pair-roll.png");
+  ok("ช่วงสุ่ม: ไฟแดงอยู่บนหัว 2 คน ที่อื่นว่าง", (await ink(0.3, 0.5)) > 8 && (await ink(0.7, 0.4)) > 8 && (await ink(0.5, 0.85)) === 0, JSON.stringify([await ink(0.3, 0.5), await ink(0.7, 0.4)]));
+  await fxs("pair:set", { op: "pair", at: 0, a: 2, b: 3 }); await fxp.waitForTimeout(900); await shot(fxp, "pair-pick.png");
+  ok("ได้คู่: ไม้ไขว้ + ควันบนหัวทั้งคู่", (await ink(0.3, 0.5)) > 20 && (await ink(0.7, 0.4)) > 10);
+  await fxs("pair:off", {}); await fxp.waitForTimeout(800); ok("ปิดแล้วจอว่าง", (await ink(0.3, 0.5)) === 0); await fxp.close();
   const dp = await b.newPage({ viewport: { width: 1920, height: 1080 } }); dp.on("pageerror", (e) => errs.push(`duel: ${e.message}`)); await dp.goto("file://" + path.join(ROOT, "ui", "duel.html")); await dp.evaluate(() => { document.body.style.background = "#3a4048"; });
   let di = 0; for (const [d, re] of [[{ op: "ask", vs: "Ron Weasley" }, /พร้อม/], [{ op: "count", n: 3 }, /3/], [{ op: "link", on: true, ratio: 0.62, left: 12000, round: 3 }, /กด F รัวๆ/], [{ op: "end", win: true, t: "ประทับตราบทที่ 1 แล้ว · +5 แต้มบ้าน" }, /คุณชนะ/]]) {
     await dp.evaluate((d) => window.dispatchEvent(new CustomEvent("duel:state", { detail: JSON.stringify(d) })), { vs: "Ron Weasley", me: 1, foe: 1, round: 2, ...d }); await dp.waitForTimeout(350);
@@ -211,13 +190,32 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const rs = await page.evaluate(() => window.acts.filter((x) => x[1] === "rules").pop());
   ok("ตั้งค่าสมุด: ช่องขนาดสมุด / เสียงพลิกหน้า ส่งไปเซิร์ฟ", rs && rs[2].look.size === 75 && rs[2].look.sfx === 20, JSON.stringify(rs));
   await shot(page, "admin-set.png");
-  await page.fill("#bk-chp2", "8"); await page.click('#content [data-bk="chsave"]'); await page.click('#content [data-bk="copen"]');
+  await page.fill("#bk-ch-hard", "3"); await page.click('#content [data-bk="chsave"]'); await page.click('#content [data-bk="copen"]');
   await page.selectOption('#content [data-bk="csub"][data-v="talent:swift"]', "ปรุงยา");
-  await page.fill("#bk-cwin", "9"); await page.click('#content [data-bk="cdsave"]'); ok("ตั้งแต้มดวล", await page.evaluate(() => window.acts.some((x) => x[1] === "cls" && x[2].win === 9 && x[2].lose === 2)));
-  await page.fill("#bk-slose", ""); await page.click('#content [data-bk="csnd"]'); ok("ตั้งเสียงดวล", await page.evaluate(() => window.acts.some((x) => x[1] === "cls" && x[2].snd && x[2].snd.lose === "" && x[2].snd.sec === 4 && /DADAIntro/.test(x[2].snd.table))));
+  await page.fill("#bk-roll", "8"); await page.click('#content [data-bk="cdsave"]');
+  await page.fill("#bk-slose", ""); await page.click('#content [data-bk="csnd"]');
   const cs = await page.evaluate(() => window.acts.filter((x) => x[1] === "cls").map((x) => x[2]));
-  ok("ตั้งค่าคาบฝึก: แต้มบ้าน และย้ายวิชา", cs[0].hp === 8 && cs[1].id === "talent:swift" && cs[1].sub === "ปรุงยา", JSON.stringify(cs));
-  if (SHOT) await (await page.$('#content .bk-sec:has(#bk-chp2)')).screenshot({ path: path.join(SHOT, "admin-class.png") });
+  ok("ตั้งค่าคาบเรียน: วินาทีไฟแดง · ย้ายวิชา · วินาทีสุ่มคู่", cs[0].chase.hard === 3 && cs[0].chase.easy === 9 && cs[1].id === "talent:swift" && cs[1].sub === "ปรุงยา" && cs[2].roll === 8, JSON.stringify(cs));
+  ok("ตั้งเสียงดวล", cs[3].snd.lose === "" && cs[3].snd.sec === 4 && /living_book/.test(cs[3].snd.hop) && /Sword/.test(cs[3].snd.pick), JSON.stringify(cs[3]));
+  if (SHOT) await (await page.$('#content .bk-sec:has(#bk-roll)')).screenshot({ path: path.join(SHOT, "admin-class.png") });
+
+  // ================= v1.7.0 หน้าอาจารย์: ภารกิจวาดคาถา / ดวลเวท =================
+  const lastAct = () => page.evaluate(() => window.acts[window.acts.length - 1]), tclick = (k, v) => page.click(`#content [data-bk="${k}"]${v === undefined ? "" : `[data-v="${v}"]`}`);
+  await page.evaluate((d) => window.show("bookTeach", d), { ...X.teachDraw, draw: null });
+  await tclick("lqnew"); await page.selectOption('#content [data-bk="ctype"]', "draw"); await page.fill('#content [data-bk="nqname"]', "ฝึก Protego");
+  c = await content(); ok("เงื่อนไขวาดคาถา: ความยาก 3 ระดับ (ปกติเป็นค่าเริ่มต้น) + ผ่านเลย / รออนุมัติ", /ง่าย 9 วิ/.test(c) && /ยาก 4 วิ/.test(c) && /รออาจารย์อนุมัติ/.test(c) && (await page.textContent('#content [data-bk="clv"].on')) === "ปกติ 6 วิ");
+  await tclick("nqadd"); ok("ยังไม่เลือกคาถา = เตือน ไม่ส่ง", await page.evaluate(() => /เลือกคาถา/.test(window.toasts.pop()[0]))); await page.selectOption('#content [data-bk="cv"]', "spell:protego"); await tclick("clv", "easy"); await tclick("cok", "teacher"); await shot(page, "teach-draw-form.png");
+  await tclick("nqadd"); let la = await lastAct(); ok("มอบภารกิจวาด = ส่งค่าครบ", la[1] === "lessonAdd" && la[2].quest.cond.v === "spell:protego" && la[2].quest.cond.lv === "easy" && la[2].quest.cond.ok === "teacher", JSON.stringify(la));
+  const dq = X.teachDraw.lessons.find((q) => q.cond.v === "spell:protego").id; await tclick("drawStart", dq); la = await lastAct(); ok("กดเริ่มฝึก", la[1] === "drawStart" && la[2].id === dq);
+  await page.evaluate((d) => window.show("bookTeach", d), X.teachDraw); await shot(page, "teach-draw.png"); c = await content(); ok("กำลังฝึก: เห็นสถานะนักเรียน", /กำลังฝึกวาด Lumos/.test(c) && /รอตรวจ/.test(c) && /ปิดการฝึก/.test(c), c.slice(0, 900));
+  await tclick("clsOk"); la = await lastAct(); ok("กดอนุมัติ", la[1] === "ok" && la[2].key === "c101"); await tclick("clsRedo"); ok("กดวาดใหม่", (await lastAct())[1] === "redo"); await tclick("drawEnd"); ok("กดปิดการฝึก", (await lastAct())[1] === "drawEnd");
+  await page.evaluate((d) => window.show("bookTeach", d), X.teachDuel); await shot(page, "teach-duel-roll.png"); ok("ระหว่างสุ่ม: บอกสถานะ กดเริ่มคู่ไม่ได้", /กำลังสุ่มคู่/.test(await content()) && await page.isDisabled('#content [data-bk="duelPair"]'));
+  await page.evaluate((d) => window.show("bookTeach", d), { ...X.teachDuel, duel: { ...X.teachDuel.duel, roll: false } }); await page.selectOption('#content [data-bk="dA"]', "c101"); await page.selectOption('#content [data-bk="dB"]', "c102"); await tclick("duelPair"); la = await lastAct(); ok("เลือกคู่เอง", la[1] === "duelPair" && la[2].x === "c101" && la[2].y === "c102", JSON.stringify(la));
+  await tclick("duelRandom"); ok("กดสุ่มคู่", (await lastAct())[1] === "duelRandom"); await shot(page, "teach-duel.png"); await tclick("duelEnd"); ok("กดจบคาบ", (await lastAct())[1] === "duelEnd");
+  await page.evaluate((d) => window.show("bookTeach", d), { ...X.teachDuel, lessons: [], duel: null }); if (!(await page.$('#content [data-bk="ctype"]'))) await tclick("lqnew"); await page.selectOption('#content [data-bk="ctype"]', "duel"); await tclick("cwin", "1"); await tclick("csize", "short"); await page.fill('#content [data-bk="nqname"]', "ดวลครั้งแรก"); await tclick("nqadd"); la = await lastAct();
+  ok("มอบภารกิจดวล = ส่งค่าครบ", la[2].quest.cond.type === "duel" && la[2].quest.cond.win === true && la[2].quest.cond.size === "short" && la[2].quest.cond.ok === "auto", JSON.stringify(la));
+  await page.evaluate((d) => window.show("bookQuest", d), X.quest); await page.click('#content [data-bk="qp"][data-v="lib"]'); if (!(await page.$('#content [data-bk="ctype"]'))) await tclick("qnew");
+  ok("ภารกิจบ้านเลือกวาดคาถา / ดวลไม่ได้", !(await page.$$eval('#content [data-bk="ctype"] option', (x) => x.map((o) => o.value))).some((v) => v === "draw" || v === "duel"));
 
   ok("ไม่มี error ในหน้า", errs.length === 0, errs.join("\n"));
   await b.close();
