@@ -35,14 +35,14 @@ test("เดินแบบ B: ตัวเดิมตลอด ความเ
 test("วิ่ง: เปลี่ยนความเร็วได้และถูกจำกัด", () => { const w = world(); w.cmd("gnome run"); assert.strictEqual(w.live()[0].motion.speed, 125); assert.strictEqual(anim(w.live()[0]), "A_Gnome_Run"); w.cmd("gnome run 99999"); assert.strictEqual(w.live()[0].motion.speed, 900); assert.strictEqual(w.live().length, 1); w.cmd("gnome run abc"); assert.strictEqual(w.live()[0].motion.speed, 125); });
 test("ถือ: อยู่ในมือขวาและส่าย · ปรับตำแหน่งได้ · เลิกแล้วหาย หยุดส่าย", () => { const w = world(); w.cmd("gnome hold 1 2 3"); w.wait(1000); assert.strictEqual(w.p.props.pkgn_hold.offset.y, 2); assert.ok(w.wig.length >= 19 && new Set(w.wig.map((x) => x.roll)).size > 10); w.cmd("gnome off"); const n = w.wig.length; w.wait(1000); assert.strictEqual(w.wig.length, n); assert.deepStrictEqual(w.p.props, {}); });
 test("เหวี่ยง: หลุดจากมือ ลอยโค้งไปจุดตกบนพื้น ยืนต่อ แล้วหายเอง", () => {
-  const w = world(); w.S.ground = () => 50; w.cmd("gnome throw"); assert.ok(w.p.props.pkgn_hold); assert.match(w.clips[0], /Throw_Hold_Loop/); w.wait(1100); assert.strictEqual(w.clips.length, 1); w.wait(500); assert.match(w.clips[1], /Throw_Fwd_Long/); assert.ok(w.p.props.pkgn_hold); assert.strictEqual(w.made.length, 0); w.wait(5000);
+  const w = world(); w.S.ground = () => 50; w.cmd("gnome throw"); assert.ok(w.p.props.pkgn_hold); assert.match(w.clips[0], /Throw_R2L/); assert.match(w.p.props.pkgn_hold.socket, /Right/); w.wait(600); assert.match(w.p.props.pkgn_hold.socket, /Left/); w.wait(400); assert.match(w.clips[1], /Throw_Hold_Loop/); w.wait(1000); assert.strictEqual(w.clips.length, 2); w.wait(400); assert.match(w.clips[2], /Throw_Fwd_Long/); w.clips.shift(); assert.ok(w.p.props.pkgn_hold); assert.strictEqual(w.made.length, 0); w.wait(5000);
   assert.deepStrictEqual(w.p.props, {}); const P = w.made[0].path, e = P[P.length - 1]; near(e.z, 50, 3); assert.ok(Math.max(...P.map((q) => q.z)) > 500); const far = Math.hypot(e.x - 1060, e.y - 2000) / 100; assert.ok(far > 35 && far < 45, String(far));
   assert.match(w.last(), /Thrown \d+\.\d m/); assert.strictEqual(anim(w.live()[0]), "A_Gnome_Idle"); near(w.live()[0].z, 50, 3); w.wait(12000); assert.strictEqual(w.live().length, 0);
 });
-test("เหวี่ยงชนกำแพง: หยุดที่กำแพง", () => { const w = world(); w.S.ground = () => 50; w.S.wall = 2000; w.cmd("gnome throw"); w.wait(3000); const P = w.made[0].path; near(P[P.length - 1].x, 2000, 5); });
+test("เหวี่ยงชนกำแพง: หยุดที่กำแพง", () => { const w = world(); w.S.ground = () => 50; w.S.wall = 2000; w.cmd("gnome throw"); w.wait(3900); const P = w.made[0].path; near(P[P.length - 1].x, 2000, 5); });
 test("ที่ไม่มีพื้น / ค่าปลอม / เกมไม่ตอบ: บอกเหตุผลและไม่ค้าง", () => {
-  const w = world(); w.S.noGround = true; w.cmd("gnome walk"); assert.match(w.last(), /No ground/); w.cmd("gnome throw"); w.wait(1300); assert.match(w.last(), /open place/); assert.deepStrictEqual(w.p.props, {});
-  w.S.noGround = false; w.S.tamper = (d) => { const x = JSON.parse(d); if (x.pts) x.pts[3].x += 1e6; if (x.v) x.v.x = 9e5; return JSON.stringify(x); }; w.cmd("gnome walk"); assert.match(w.last(), /No ground/); w.cmd("gnome throw"); w.wait(1300); assert.match(w.last(), /open place/); assert.strictEqual(w.made.length, 0);
+  const w = world(); w.S.noGround = true; w.cmd("gnome walk"); assert.match(w.last(), /No ground/); w.cmd("gnome throw"); w.wait(2200); assert.match(w.last(), /open place/); assert.deepStrictEqual(w.p.props, {});
+  w.S.noGround = false; w.S.tamper = (d) => { const x = JSON.parse(d); if (x.pts) x.pts[3].x += 1e6; if (x.v) x.v.x = 9e5; return JSON.stringify(x); }; w.cmd("gnome walk"); assert.match(w.last(), /No ground/); w.cmd("gnome throw"); w.wait(2200); assert.match(w.last(), /open place/); assert.strictEqual(w.made.length, 0);
   w.S.mute = true; w.cmd("gnome walk"); w.wait(5000); assert.match(w.last(), /did not answer/);
 });
 test("ในอาคารไปอยู่แมพเดียวกัน · สร้างไม่ได้บอกเหตุผล · ออกเกม / ปิด resource เก็บหมด", () => {
@@ -70,15 +70,15 @@ test("ขนาด: เริ่มครึ่งหนึ่ง ปรับ�
 });
 const axis = (q, v) => { const { w, x, y, z } = q, [a, b, c] = v, t = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * t[0] + y * t[2] - z * t[1], b + w * t[1] + z * t[0] - x * t[2], c + w * t[2] + x * t[1] - y * t[0]]; };
 test("เหวี่ยง: ไปด้านหน้าตัวละครแม้กล้องหันไปทางอื่น · ท่าไม่ค้าง สั่งเลิกท่าครั้งเดียว", () => {
-  const w = world(); w.S.ground = () => 50; w.S.yaw = 20; w.S.pitch = -80; w.S.body = 200; w.cmd("gnome throw"); w.wait(1300); assert.strictEqual(w.p.clip.hold, false); assert.strictEqual(w.p.clip.loop, false);
+  const w = world(); w.S.ground = () => 50; w.S.yaw = 20; w.S.pitch = -80; w.S.body = 200; w.cmd("gnome throw"); w.wait(2200); assert.strictEqual(w.p.clip.hold, false); assert.strictEqual(w.p.clip.loop, false);
   w.wait(2300); assert.ok(!w.p.stops); w.wait(8000); assert.strictEqual(w.p.stops, 1);
   const P = w.made[0].path, a = P[0], b = P[P.length - 1]; near(((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 360) % 360, 200, 0.5); assert.deepStrictEqual(w.errors, []);
 });
 test("มุมตอนเลื่อน: ตัวตั้งตรง หน้าไปทางที่เดิน · ตอนลอยม้วนไปข้างหน้า ไม่เอียงข้าง", () => {
   const w = world(); w.cmd("gnome glide"); w.wait(2000); const o = w.made[0], P = o.path, d = [P[9].x - P[8].x, P[9].y - P[8].y], L = Math.hypot(...d), up = axis(o.rot, [0, 0, 1]), f = axis(o.rot, [0, 1, 0]); near(up[2], 1, 1e-6); near(f[0] * d[0] / L + f[1] * d[1] / L, 1, 0.01);
-  const v = world(); v.S.ground = () => 50; v.cmd("gnome throw"); v.wait(1900); const q = v.made[0].rot, s = axis(q, [1, 0, 0]); near(s[2], 0, 1e-6); near(Math.abs(s[1]), 1, 1e-6); const r = v.made[0].rots[1], t = axis(r, [0, 0, 1]), n = axis(r, [0, 1, 0]); assert.ok(t[2] < 0.99 && t[0] > 0.05 && n[2] < -0.05, "ม้วนไปข้างหน้า");
+  const v = world(); v.S.ground = () => 50; v.cmd("gnome throw"); v.wait(2800); const q = v.made[0].rot, s = axis(q, [1, 0, 0]); near(s[2], 0, 1e-6); near(Math.abs(s[1]), 1, 1e-6); const r = v.made[0].rots[1], t = axis(r, [0, 0, 1]), n = axis(r, [0, 1, 0]); assert.ok(t[2] < 0.99 && t[0] > 0.05 && n[2] < -0.05, "ม้วนไปข้างหน้า");
 });
-test("เลิกตอนกำลังชู: ท่าหยุด ไม่เหวี่ยง ไม่มีโนมค้าง", () => { const w = world(); w.cmd("gnome throw"); w.wait(600); w.cmd("gnome off"); assert.strictEqual(w.p.stops, 1); w.wait(8000); assert.strictEqual(w.clips.length, 1); assert.strictEqual(w.made.length, 0); assert.deepStrictEqual(w.p.props, {}); assert.strictEqual(w.p.stops, 1); });
+test("เลิกตอนกำลังชู: ท่าหยุด ไม่เหวี่ยง ไม่มีโนมค้าง", () => { const w = world(); w.cmd("gnome throw"); w.wait(1500); w.cmd("gnome off"); assert.strictEqual(w.p.stops, 1); w.wait(8000); assert.strictEqual(w.clips.length, 2); assert.strictEqual(w.made.length, 0); assert.deepStrictEqual(w.p.props, {}); assert.strictEqual(w.p.stops, 1); });
 test("ในมือ: ใช้ค่าที่ลากแกนบันทึกไว้ในกระเป๋า · ไม่ได้เพิ่มในคลัง / ไม่มีกระเป๋า = ค่าเดิม · พิมพ์เลขทับได้", () => {
   const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", O = () => w.p.props.pkgn_hold; w.cmd("gnome hold"); assert.strictEqual(O().offset.z, -15); assert.strictEqual(O().offset.scale, 0.3);
   const lib = { props: [] }; w.S.bag = { library: () => lib, holdOf: () => ({ hand: "l", scale: 0.35, ox: 1, oy: 2, oz: 3, rp: 40, ry: 50, rr: 60 }) }; w.cmd("gnome hold"); assert.strictEqual(O().offset.z, -15);
@@ -96,7 +96,7 @@ test("ถือตามท่าที่บันทึก: แขนเล่
   h.scale = 0.45; w.cmd("gnome hold"); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.45);
   const n = w.p.stops || 0; w.cmd("gnome off"); assert.strictEqual(w.p.stops, n + 1); pose = ""; w.cmd("gnome hold"); assert.match(w.clips.at(-1), /Mallowsweet_Offer/); w.cmd("gnome off");
   e.pose = "none"; const c = w.clips.length; w.cmd("gnome hold"); assert.strictEqual(w.clips.length, c); w.cmd("gnome off"); delete e.pose;
-  w.S.ground = () => 50; w.cmd("gnome hold"); w.clips.length = 0; const s = w.p.stops; w.cmd("gnome throw"); assert.match(w.clips.at(-1), /Throw_Hold/); w.wait(1300); assert.match(w.clips.at(-1), /Throw_Fwd/); assert.strictEqual(w.p.stops - s, 1); w.wait(9000); assert.strictEqual(w.p.stops - s, 2); assert.deepStrictEqual(w.errors, []);
+  w.S.ground = () => 50; w.cmd("gnome hold"); w.clips.length = 0; const s = w.p.stops; w.cmd("gnome throw"); assert.match(w.clips.at(-1), /Throw_R2L/); w.wait(2200); assert.match(w.clips.at(-1), /Throw_Fwd/); assert.strictEqual(w.p.stops - s, 1); w.wait(9000); assert.strictEqual(w.p.stops - s, 2); assert.deepStrictEqual(w.errors, []);
 });
 test("ดิ้นในมือ: แรงพอ บิดกับส่ายข้าง ไม่โยกหน้าหลัง ทุกแบบการหมุน และจุดที่มือจับอยู่กับที่", () => {
   const D = Math.PI / 180, mul = (a, b) => a.map((r) => b[0].map((_, j) => r.reduce((s, v, k) => s + v * b[k][j], 0))), tr = (m) => m[0].map((_, j) => m.map((r) => r[j]));
@@ -112,6 +112,11 @@ test("ดิ้นในมือ: แรงพอ บิดกับส่า�
     }
     assert.ok(side > 20 && side < 33 && turn > 18 && turn < 34 && nod < 0.01, JSON.stringify([rot, side, turn, nod]));
   }
+});
+test("เหวี่ยง: บันทึกมือซ้าย = ไม่ต้องส่งมือ · เลิกตอนกำลังส่งมือ ไม่ค้าง โนมไม่โผล่กลับมา", () => {
+  const w = world(), M = "/Game/Portkey/Gnome/SK_Gnome.SK_Gnome", h = { hand: "l", scale: 0.5 }; w.S.ground = () => 50; w.S.bag = { library: () => ({ props: [{ path: M }] }), holdOf: () => h, poseOf: () => "" };
+  w.cmd("gnome throw"); assert.match(w.clips[0], /Throw_Hold_Loop/); assert.match(w.p.props.pkgn_hold.socket, /Left/); w.wait(1300); assert.match(w.clips.at(-1), /Throw_Fwd/); w.wait(15000); assert.strictEqual(w.live().length, 0);
+  h.hand = "r"; w.cmd("gnome throw"); w.wait(200); const s = w.p.stops, n = w.clips.length; w.cmd("gnome off"); assert.strictEqual(w.p.stops, s + 1); w.wait(5000); assert.strictEqual(w.clips.length, n); assert.deepStrictEqual(w.p.props, {}); assert.deepStrictEqual(w.errors, []);
 });
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);
