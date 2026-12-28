@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.18.0
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.18.1
 // - v1.18.0 🎓 ฝึกคาถาด้วยมินิเกมลากเส้นของเกม (การ์ดกด F, ui/lesson.html)
 // - v1.17.0 แป้นพิมพ์ไทยก็กด 1-4 ร่ายคาถาได้
 // - v1.14.0 สลับชุดคาถาด้วยลูกกลิ้งเมาส์อย่างเดียว (ปิดปุ่ม F1-F4 และ 5-8 ของเกม)
@@ -474,13 +474,21 @@
     if (was && was.state === "run" && bar !== null && !hudHid) { try { Web.showView(bar); } catch { /* เกมรุ่นเก่า */ } }
     if (was && was.req != null) { const S = SL(); try { if (S && has(S, "cancel")) S.cancel(was.req); } catch (e) { warn("lesson cancel", e); } }
   }
+  let lesArt = "";    // ผลของรูปเส้นล่าสุด: ok / เหตุผลที่เกมไม่รับ / ว่าง = ไม่มีรูป
   const lesDefine = (S, g) => {
     // บทที่วาดเองมีได้ 16 บท: ลบของเก่าก่อนทุกครั้ง
     try { for (const id of S.lessons() || []) if (id !== g.id) S.undefine(id); } catch { /* ไม่มี */ }
     const def = { title: g.title, path: g.path, checkpoints: g.checkpoints, chaser: g.chaser };
-    let r = g.icon ? S.define(g.id, { ...def, icon: g.icon }) : null;
-    if (!r || !r.ok) r = S.define(g.id, def);    // ไอคอนใช้ไม่ได้ = ใช้ไอคอนของเกม
-    return r && r.ok ? "" : String((r && r.reason) || "define refused");
+    // v1.18.1 รูปเส้นทองคู่ (art) · รูปไหนเกมไม่รับก็ตัดออกทีละอย่าง มินิเกมยังเปิดได้เสมอ
+    const icon = g.icon ? { icon: g.icon } : null, art = g.art ? { art: g.art } : null;
+    const tries = [art && icon && { ...art, ...icon }, art, icon, {}].filter(Boolean);
+    let r = null; lesArt = "";
+    for (const x of tries) {
+      r = S.define(g.id, { ...def, ...x });
+      if (r && r.ok) { if (x.art) lesArt = "ok"; return ""; }
+      if (x.art) lesArt = String((r && r.reason) || "refused");
+    }
+    return String((r && r.reason) || "define refused");
   };
   function lesErr(reason) {
     if (!les) return;
@@ -527,12 +535,13 @@
     }
     if (d.op === "define") {
       const S = SL(); if (!S || !has(S, "define") || lesRunning()) return;
-      let ok = 0; const bad = [];
+      let ok = 0, art = 0, artErr = ""; const bad = [];
       for (const g of d.list || []) {
         let why = ""; try { why = lesDefine(S, g); } catch (e) { why = e && e.message ? e.message : String(e); }
+        if (!why && lesArt === "ok") art++; else if (!why && lesArt && !artErr) artErr = `${g.id} ${lesArt}`;
         if (why) bad.push(`${g.id} ${why}`); else { ok++; try { if (has(S, "undefine")) S.undefine(g.id); } catch { /* ไม่เป็นไร */ } }
       }
-      toServer("pkskills:lesson", { ev: "check", ok, bad }); return;
+      toServer("pkskills:lesson", { ev: "check", ok, bad, art, artErr }); return;
     }
     if (d.op === "open") { lesEnd(); les = { ...d }; if (d.state === "auto") lesStart(); else lesSet(["invite", "later", "fail"].includes(d.state) ? d.state : "invite"); return; }
     if (!les || d.token !== les.token) return;

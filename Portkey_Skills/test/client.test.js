@@ -411,10 +411,10 @@ test("v1.17.0 แป้นไทย: กด 1-4 ระบบร่ายให�
 // ================= v1.18.0 คาบฝึก =================
 function lessonClient(o = {}) {
   const defs = new Set(), S = { calls: [], refuse: "", supportedSpells: () => ["Revelio", "Lumos"], lessons: () => [...defs],
-    define: (id, d) => { S.calls.push(["define", id, d.icon || ""]); if (o.badIcon && d.icon) return { ok: false, reason: "invalid-image" }; defs.add(id); return { ok: true, reason: null }; }, undefine: (id) => defs.delete(id),
+    define: (id, d) => { S.calls.push(["define", id, d.icon || "", d.art ? d.art.path : ""]); if (o.badArt && d.art) return { ok: false, reason: "file-not-found" }; if (o.badIcon && d.icon) return { ok: false, reason: "invalid-image" }; defs.add(id); return { ok: true, reason: null }; }, undefine: (id) => defs.delete(id),
     start: (n) => { S.calls.push(["start", n]); return S.refuse ? { started: false, reason: S.refuse } : { started: true, requestId: 7 }; }, cancel: (id) => { S.calls.push(["cancel", id]); return true; } };
   const c = makeClient({ SpellLearning: S, ...o }); c.S = S; c.les = (d) => c.handlers["pkskills:lesson"](JSON.stringify(d));
-  c.open = (x) => c.les({ op: "open", token: "T", state: "invite", en: "Protego", th: "โล่", names: ["Protego"], glyph: { id: "pk_s_protego", title: "PROTEGO", path: [[1, 1]], checkpoints: [], chaser: {}, icon: "ui/img/spell_protego.png" }, ...x });
+  c.open = (x) => c.les({ op: "open", token: "T", state: "invite", en: "Protego", th: "โล่", names: ["Protego"], glyph: { id: "pk_s_protego", title: "PROTEGO", path: [[1, 1]], checkpoints: [], chaser: {}, icon: "ui/img/spell_protego.png", ...(o.art ? { art: { path: "a.png", mask: "a_m.png" } } : {}) }, ...x });
   c.card = () => c.views.filter((v) => /lesson\.html/.test(v.url)).pop(); c.said = () => c.sent.filter(([e]) => e === "pkskills:lesson").map(([, d]) => d.ev);
   c.fin = (status, requestId = 7) => c.handlers.spellLearningFinished({ requestId, status, spell: "x" }); c.ui = () => c.uiEv.filter(([e]) => e === "portkey:uiOpen").map(([, v]) => v);
   c.last = () => { const v = c.card(); return v.emits[v.emits.length - 1][1]; };
@@ -446,6 +446,12 @@ test("v1.18.0 จบคาบกลางมินิเกม = ยกเลิ
 test("v1.18.0 /lessoncheck ฝั่งเกม: ส่งรายชื่อบท และลองลายทุกอัน", () => {
   const c = lessonClient(); c.les({ op: "check" }); c.les({ op: "define", list: [{ id: "a", title: "A" }, { id: "b", title: "B" }] });
   const d = c.sent.filter(([e]) => e === "pkskills:lesson").map(([, x]) => x); assert.deepStrictEqual(d[0].names, ["Revelio", "Lumos"]); assert.strictEqual(d[1].ok, 2); assert.strictEqual(c.S.lessons().length, 0);
+});
+test("v1.18.1 รูปเส้นทองคู่: ส่งให้เกม · ไอคอนเสียยังได้รูปเส้น · เกมไม่รับรูปเส้น = เส้นเดิม เปิดได้ และรายงานเหตุผล", () => {
+  const run = (o) => { const c = lessonClient({ art: true, ...o }); c.open(); c.keys.f(); assert.strictEqual(c.S.calls.pop()[0], "start"); return c.S.calls.map((x) => [x[2] ? "icon" : "", x[3] ? "art" : ""].filter(Boolean).join("+")); };
+  assert.deepStrictEqual(run({}), ["icon+art"]); assert.deepStrictEqual(run({ badIcon: true }), ["icon+art", "art"]); assert.deepStrictEqual(run({ badArt: true }), ["icon+art", "art", "icon"]);
+  const rep = (o) => { const c = lessonClient(o); c.les({ op: "define", list: [{ id: "a", title: "A", art: { path: "a", mask: "b" } }, { id: "b", title: "B" }] }); return c.sent.filter(([e]) => e === "pkskills:lesson").pop()[1]; };
+  let d = rep({}); assert.deepStrictEqual([d.ok, d.art, d.artErr], [2, 1, ""]); d = rep({ badArt: true }); assert.deepStrictEqual([d.ok, d.art, d.artErr], [2, 0, "a file-not-found"]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
