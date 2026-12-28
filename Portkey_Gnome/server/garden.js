@@ -18,6 +18,8 @@ const MOUND = "/Game/Gameplay/InventoryObjects/Foraging/Meshes/SM_Horklump_Mound
 // เสียงร้องตอนโดนจับ: own = ไฟล์ ui/snd/cry.mp3 (หน้าจอแต่ละคนเล่นเอง ดังตามระยะ) · ที่เหลือเสียงของเกม (ชื่อมีจริงในไฟล์เกม) · แอดมินเลือกและลองฟังได้ในหน้าโนม
 const CRIES = [["own", "เสียงที่ส่งมา", "own"], ["mandrake", "ถอนแมนเดรก", "creature_mandrake_pull_Play"], ["scream", "แมนเดรกกรีดร้อง", "ZZH_01_01_HerbologyIntro_PIM_MandrakeScream"], ["niffler", "นิฟเฟลอร์ร้องแหลม", "Beast_Niffler_Vox_Squeal_Hard_Play"], ["caught", "นิฟเฟลอร์โดนจับ", "Beast_Niffler_Vox_Captured_Play"], ["squirrel", "กระรอกร้อง", "Squirrel_pain_react"], ["off", "ไม่มีเสียง", ""]];
 const CRY_SEC = 3, CRY_RANGE = 2000, CRY_MS = 400;
+// เสียงตอนเดิน (ui/snd/walk.mp3): ทั้งสวนดังทีละตัว เว้นช่วงสุ่ม 4-12 วินาที ตัวเดิมไม่ร้องซ้ำใน 15 วินาที
+const TALK_GAP = [4000, 12000], TALK_REST = 15000, TALK_GAIN = 0.6;
 const NUM = { min: [1, 30], max: [1, 30], respMin: [1, 600], respMax: [1, 600], chance: [0, 100] };
 
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -141,10 +143,16 @@ module.exports = function createGarden(o) {
   function hide(g, n, now) { remove(g, n); const r = runs.get(g.id); if (r && !n.gone) r.next.push(now + rand(3000, 8000)); }
   function spawn(g, r, now, people) {
     const free = g.holes.filter((h) => !people.some((p) => dist(p.at, h) < 300)), h = pick(free.length ? free : g.holes);
-    const n = { id: ++seq, x: h.x, y: h.y, z: h.z, heading: rand(0, 360), obj: null, scared: 0 };
+    const n = { id: ++seq, x: h.x, y: h.y, z: h.z, heading: rand(0, 360), obj: null, scared: 0, talk: 0 };
     idle(g, n, now, rand(500, 1500));
     if (!n.obj) { r.next.push(now + 10000); return; }
     r.list.push(n);
+  }
+  function talk(g, r, now, people) {
+    if (now < r.quiet) return;
+    const can = r.list.filter((x) => x.st === "walk" && x.leg && !x.gone && now >= x.talk); if (!can.length) return;
+    const n = pick(can); n.talk = now + TALK_REST; r.quiet = now + rand(TALK_GAP[0], TALK_GAP[1]);
+    for (const { p, at } of people) if (Math.hypot(at.x - n.x, at.y - n.y, at.z - n.z) < CRY_RANGE) send(p, "pkgn:cry", { who: `g${n.id}`, snd: "walk", gain: TALK_GAIN, x: n.x, y: n.y, z: n.z, range: CRY_RANGE });
   }
   function clear(id) {
     const r = runs.get(id); if (!r) return; runs.delete(id);
@@ -173,12 +181,13 @@ module.exports = function createGarden(o) {
       const c = middle(g), here = people.filter((x) => x.at.areaId === g.area && dist(x.at, c) < c.r + NEAR_CM);
       let r = runs.get(g.id);
       if (!here.length) { if (r && now - r.seen > SLEEP_MS) clear(g.id); continue; }
-      if (!r) runs.set(g.id, (r = { list: [], next: [], target: Math.round(rand(g.min, g.max)), seen: now }));
+      if (!r) runs.set(g.id, (r = { list: [], next: [], target: Math.round(rand(g.min, g.max)), seen: now, quiet: now + TALK_GAP[0] }));
       r.seen = now;
       while (r.list.filter((n) => !n.gone).length + r.next.length < r.target) r.next.push(now + rand(0, 4000));
       const due = r.next.filter((t) => t <= now); r.next = r.next.filter((t) => t > now);
       for (const _ of due) spawn(g, r, now, here);
       for (const n of [...r.list]) step(g, n, now, here);
+      talk(g, r, now, here);
       for (const { p, at } of here) {
         if (busy(p) || pins.has(p.id)) continue;
         for (const n of r.list) { const d = dist(at, n); if (d < GRAB_CM && Math.abs(at.z - FEET - n.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: n.id, g }); }

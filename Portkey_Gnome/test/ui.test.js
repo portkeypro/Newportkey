@@ -53,6 +53,8 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
   const loop = await p2.evaluate(async () => { const A = window.Audio, all = [], say = (d) => window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: 9, step: 60, ...d } })), nap = (ms) => new Promise((r) => setTimeout(r, ms)); window.Audio = function (u) { const a = new A(u); all.push(a); return a; };
     say({ vols: [0.8], loop: true }); await nap(150); say({ vols: [0.2], loop: true }); await nap(900); const one = [all.length, all[0].loop, all[0].paused, all[0].volume]; say({ off: true }); const off = all[0].paused; say({ vols: [0.5], loop: true }); await nap(2900); return [...one, off, all.length, all[1].paused]; });
   ok("ร้องวน: เสียงเดียว เลื่อนความดัง สั่งหยุดได้ และหยุดเองเมื่อเซิร์ฟเงียบ", loop[0] === 1 && loop[1] && !loop[2] && Math.abs(loop[3] - 0.2) < 0.05 && loop[4] && loop[5] === 2 && loop[6], loop);
+  const walk = await p2.evaluate(() => new Promise((res) => { const A = window.Audio; window.Audio = function (u) { const a = new A(u); a.addEventListener("loadedmetadata", () => res([u, a.duration, a.loop])); a.addEventListener("error", () => res(["error"])); return a; }; window.dispatchEvent(new CustomEvent("gn:cry", { detail: { who: "g1", snd: "walk", vols: [0.4], step: 60 } })); setTimeout(() => res(["timeout"]), 4000); }));
+  ok("เสียงตอนเดิน: ไฟล์เปิดได้ เล่นครั้งเดียว", walk[0] === "snd/walk.mp3" && walk[1] > 2 && walk[1] < 3 && !walk[2], walk);
   await set({}); ok("ไม่มีอะไร = ไม่เห็นอะไร", (await p2.innerText("body")).trim() === "");
   await b.close(); console.log(`${pass}/${pass + fail}`); process.exit(fail ? 1 : 0);
 })();
