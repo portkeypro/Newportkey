@@ -2,13 +2,15 @@
 // Listens on 127.0.0.1 only; Tailscale Funnel (setup-web.bat) puts it on the internet with HTTPS.
 // Files in data\Portkey_Status (tab separated, one entry per line):
 //   web-codes.txt     code, account, expiry ms         written by the resource (/webcode in the game chat)
-//   web-access.txt    account, name, rights (v p c u b h a)   written by the resource from the ranks in sixski-admin
+//   web-access.txt    account, name, rights (v p c u b h a l)   written by the resource from the ranks in sixski-admin
 //   web-live.json     players online                   written by the resource, passed on as it is
 //   web-sessions.txt  sha256(token), account, expiry   written here
 //   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
 //   web-game.log      time ms, name, action            written by the resource (restarts asked in the game), taken into web-audit.log
 //   ..\Portkey_Chat\log\yyyy-MM-dd.txt   chat history, written by Portkey_Chat: time ms, character, name, player name, mode, range, heard by, text
+//   ..\sixski-admin\log\yyyy-MM-dd.txt and house.txt   server log, written by sixski-admin: time ms, topic, name, text, small text, house, who, to whom
+//   web-errors\yyyy-MM-dd.txt   script errors taken from the server's own log, written here: time ms, script, message, how many times
 //   web-announce.request   JSON { at, acc, name, text, st }   written here, taken by the resource
 //   base-version.txt  version, size of ArcaneMPServer.exe   written here after an update of the game server
 using System;
@@ -88,6 +90,7 @@ public static class PkWeb {
         l.Start(); listener = l;
         Thread t = new Thread(Accept); t.IsBackground = true; t.Start(l);
         Background(delegate() { while (listener == l) { try { TakeNotes(); } catch { } Thread.Sleep(1000); } });
+        Background(delegate() { ErrorWatch w = new ErrorWatch(); while (listener == l) { try { w.Step(); } catch { } Thread.Sleep(2000); } });
     }
     public static void Stop() { TcpListener l = listener; listener = null; if (l != null) l.Stop(); }
 
@@ -714,6 +717,140 @@ public static class PkWeb {
         return b.Append("]}").ToString();
     }
 
+    // ---- server log ----
+    const int LogDays = 30;
+    static string ErrorDir { get { return Path.Combine(data, "web-errors"); } }
+    static string ThaiDay(long t) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(t + 7 * 3600000L).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+    /// <summary>Copies script errors out of the server's log. The same error again within 10 minutes is only counted.</summary>
+    class ErrorWatch {
+        class Hit { public long At, Last; public string Day, Name, Text; public int Count; public bool Dirty; }
+        long pos = -1; List<byte> rest = new List<byte>(); string pruned = "";
+        readonly Dictionary<string, Hit> hits = new Dictionary<string, Hit>();
+        public void Step() {
+            byte[] buf = new byte[65536]; int got;
+            if (File.Exists(logFile)) using (FileStream f = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                if (pos < 0) pos = f.Length; else if (f.Length < pos) { pos = 0; rest.Clear(); }      // a new log file was started
+                f.Seek(pos, SeekOrigin.Begin);
+                while ((got = f.Read(buf, 0, buf.Length)) > 0) { pos += got; for (int i = 0; i < got; i++) rest.Add(buf[i]); }
+            }
+            int end = rest.LastIndexOf(10) + 1;
+            if (end > 0) {
+                string[] lines = Regex.Replace(Utf8.GetString(rest.ToArray(), 0, end), "\u001b\\[[0-9;?]*[A-Za-z]|\r", "").Split('\n'); rest.RemoveRange(0, end);
+                foreach (string line in lines) Take(line);
+            } else if (rest.Count > 1000000) rest.Clear();
+            Save();
+        }
+        void Take(string line) {
+            Match m = Regex.Match(line, @"^\[[^\]]*\] \[Scripting\] \[error\] \[([^\]]{1,80})\] (.+)$"); if (!m.Success) return;
+            string name = m.Groups[1].Value, text = m.Groups[2].Value;
+            if (text.StartsWith("[" + name + "] ")) text = text.Substring(name.Length + 3);
+            if (text.StartsWith("WATCH ")) return;      // suspected cheating has its own topic
+            text = Clean(text, 300); if (text == "") return;
+            string key = name + "|" + Regex.Replace(text, @"\d+", "#"); long now = Now(); Hit h;
+            if (!hits.TryGetValue(key, out h) || now - h.At > 600000 || h.Day != ThaiDay(now)) {
+                if (hits.Count >= 300 && h == null) return;      // a script gone wild does not fill the disk
+                hits[key] = h = new Hit(); h.At = now; h.Day = ThaiDay(now); h.Name = Clean(name, 80); h.Text = text;
+            }
+            h.Count++; h.Last = now; h.Dirty = true;
+        }
+        void Save() {
+            long now = Now(); string today = ThaiDay(now);
+            Dictionary<string, List<Hit>> days = new Dictionary<string, List<Hit>>();
+            foreach (Hit h in hits.Values) if (h.Dirty) { List<Hit> l; if (!days.TryGetValue(h.Day, out l)) days[h.Day] = l = new List<Hit>(); l.Add(h); }
+            foreach (KeyValuePair<string, List<Hit>> d in days) {
+                Directory.CreateDirectory(ErrorDir);
+                string f = Path.Combine(ErrorDir, d.Key + ".txt"); List<string> lines = File.Exists(f) ? new List<string>(File.ReadAllLines(f, Utf8)) : new List<string>();
+                foreach (Hit h in d.Value) {
+                    string head = h.At + "\t" + h.Name + "\t" + h.Text + "\t"; int at = lines.FindLastIndex(delegate(string x) { return x.StartsWith(head, StringComparison.Ordinal); });
+                    if (at >= 0) lines[at] = head + h.Count; else if (lines.Count < 5000) lines.Add(head + h.Count);
+                }
+                File.WriteAllText(f + ".tmp", string.Join("\n", lines) + "\n", Utf8);
+                if (File.Exists(f)) File.Replace(f + ".tmp", f, null); else File.Move(f + ".tmp", f);
+                foreach (Hit h in d.Value) h.Dirty = false;
+            }
+            foreach (string k in new List<string>(hits.Keys)) if (now - hits[k].At > 600000 && !hits[k].Dirty) hits.Remove(k);
+            if (pruned == today || !Directory.Exists(ErrorDir)) return;
+            pruned = today; string old = ThaiDay(now - LogDays * DayMs);
+            foreach (string f in Directory.GetFiles(ErrorDir, "*.txt")) if (string.CompareOrdinal(Path.GetFileNameWithoutExtension(f), old) < 0) File.Delete(f);
+        }
+    }
+    // { time, topic, name, text, small text, house }
+    static string[] GameRow(string line) { string[] p = line.Split('\t'); return p.Length == 8 && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
+    static string[] ErrorRow(string line) {
+        string[] p = line.Split('\t'); if (p.Length != 4 || Num(p[0]) <= 0) return null;
+        return new[] { p[0], "server.error", p[1], "ข้อผิดพลาดในสคริปต์", p[2] + (Num(p[3]) > 1 ? " · เกิด " + p[3] + " ครั้ง" : ""), "" };
+    }
+    /// <summary>One line of web-audit.log. The page turns the action into words. Announcements are in the game's own log.</summary>
+    static string[] AuditRow(string line) {
+        string[] p = line.Split('\t'); if (p.Length != 3 || Num(p[0]) <= 0 || p[2].StartsWith("announce")) return null;
+        string w = p[2], k = w.StartsWith("auto:crash") ? "server.crash" : Regex.IsMatch(w, "^(update|db)") ? "server.update" : Regex.IsMatch(w, "^(auto:|restart|stop|start|cancel)") ? "server.power" : "server.web";
+        string say = ""; foreach (string[] s in AuditWords) if (w.StartsWith(s[0])) { say = s[1]; break; }
+        return new[] { p[0], k, p[1], w, "", "", say };
+    }
+    static readonly string[][] AuditWords = {      // only for searching
+        new[] { "auto:crash", "เซิร์ฟเด้ง" }, new[] { "auto:", "รีเซิร์ฟ" }, new[] { "restart", "รีเซิร์ฟ" }, new[] { "stop", "ปิดเซิร์ฟ" }, new[] { "start", "เปิดเซิร์ฟ" }, new[] { "cancel", "ยกเลิกรี ปิดเซิร์ฟ" },
+        new[] { "update", "อัปสคริปต์" }, new[] { "login", "เข้าเว็บ" }, new[] { "password", "ตั้งรหัสผ่าน" }, new[] { "> ", "พิมพ์คำสั่ง" }, new[] { "db", "Update Database" } };
+    class LogPart { public long Len, Seen; public string Find; public List<string[]> Rows; }
+    static readonly Dictionary<string, LogPart> logParts = new Dictionary<string, LogPart>();      // matching rows by file, read again only when the file has changed
+    static readonly object logGate = new object();
+    static List<string> LogFiles() {
+        List<string> list = new List<string>(); string dir = Path.GetFullPath(Path.Combine(data, "..", "sixski-admin", "log"));
+        foreach (string d in new[] { dir, ErrorDir }) try { foreach (string f in Directory.GetFiles(d, "*.txt")) if (Regex.IsMatch(Path.GetFileName(f), @"^(\d{4}-\d\d-\d\d|house)\.txt$")) list.Add(f); } catch { }
+        foreach (string f in new[] { "web-audit.log", "web-audit.log.old" }) if (File.Exists(Path.Combine(data, f))) list.Add(Path.Combine(data, f));
+        return list;
+    }
+    static List<string[]> LogRows(string file, string find) {
+        FileInfo i = new FileInfo(file); long len = i.Length ^ i.LastWriteTimeUtc.Ticks; LogPart part; string id = file + "|" + find;
+        if (logParts.TryGetValue(id, out part) && part.Len == len) { part.Seen = Now(); return part.Rows; }
+        string text; try { text = Utf8.GetString(ReadAll(file)); } catch { return part == null ? new List<string[]>() : part.Rows; }
+        bool audits = Path.GetFileName(file).StartsWith("web-audit"), errors = Path.GetDirectoryName(file) == Path.GetFullPath(ErrorDir) || file.StartsWith(ErrorDir);
+        part = new LogPart(); part.Len = len; part.Seen = Now(); part.Find = find; part.Rows = new List<string[]>();
+        string[] lines = text.Split('\n');
+        for (int n = 0; n < lines.Length - 1; n++) {      // the last piece is a line that is still being written, or empty
+            string line = lines[n].TrimEnd('\r'); string[] p = audits ? AuditRow(line) : errors ? ErrorRow(line) : GameRow(line);
+            if (p == null) continue;
+            if (find != "" && p[2].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[3].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[4].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && (!audits || p[6].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0)) continue;
+            part.Rows.Add(p);
+        }
+        logParts[id] = part; return part.Rows;
+    }
+    /// <summary>body: "how many\ntopic (admin.give), group (admin) or empty\nstamp of the last answer or empty\ndays, 0 = all\nsearch text". Newest first, with how many each topic has.</summary>
+    static string ServerLogJson(string body) {
+        string[] part = body.Split(new[] { '\n' }, 5); int max, days;
+        if (part.Length != 5 || !int.TryParse(part[0], out max) || max < 1 || max > 3000 || !Regex.IsMatch(part[1], @"^([a-z]+(\.[a-z]+)?)?$") || !int.TryParse(part[3], out days) || days < 0 || days > 400) return null;
+        string find = Clean(part[4], 100), today = ThaiDay(Now()); long since = 0;
+        if (days > 0) since = (long)(DateTime.ParseExact(today, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).AddDays(1 - days) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds - 7 * 3600000L;
+        List<string> files = LogFiles(); StringBuilder mark = new StringBuilder(today);
+        foreach (string f in files) try { FileInfo i = new FileInfo(f); mark.Append('|').Append(Path.GetFileName(f)).Append(i.Length).Append(':').Append(i.LastWriteTimeUtc.Ticks); } catch { }
+        string stamp = Hash(mark.ToString()).Substring(0, 16); if (part[2] == stamp) return "{\"same\":true}";
+        SortedDictionary<string, int> counts = new SortedDictionary<string, int>(StringComparer.Ordinal); List<string[]> rows = new List<string[]>(); int all = 0;
+        lock (logGate) {
+            foreach (string f in files) {
+                string day = Path.GetFileNameWithoutExtension(f);
+                if (since > 0 && day.Length == 10 && char.IsDigit(day[0]) && string.CompareOrdinal(day, ThaiDay(since)) < 0) continue;
+                List<string[]> some; try { some = LogRows(f, find); } catch { continue; }
+                foreach (string[] p in some) {
+                    if (Num(p[0]) < since) continue;
+                    int c; counts.TryGetValue(p[1], out c); counts[p[1]] = c + 1;
+                    if (part[1] == "" || p[1] == part[1] || p[1].StartsWith(part[1] + ".", StringComparison.Ordinal)) { rows.Add(p); all++; }
+                }
+            }
+            foreach (string k in new List<string>(logParts.Keys)) if (Now() - logParts[k].Seen > (logParts[k].Find == "" ? 120000 : 20000)) logParts.Remove(k);      // nobody is looking any more
+        }
+        // newest first; rows of one moment keep the order they were written in
+        int[] order = new int[rows.Count]; long[] keys = new long[rows.Count];
+        for (int i = 0; i < order.Length; i++) { order[i] = i; keys[i] = Num(rows[i][0]); }
+        Array.Sort(order, delegate(int a, int b2) { int c = keys[b2].CompareTo(keys[a]); return c != 0 ? c : b2.CompareTo(a); });
+        StringBuilder b = new StringBuilder("{\"stamp\":").Append(Q(stamp)).Append(",\"more\":").Append(all > max ? "true" : "false").Append(",\"counts\":{"); int m = 0;
+        foreach (KeyValuePair<string, int> c in counts) b.Append(m++ > 0 ? "," : "").Append(Q(c.Key)).Append(':').Append(c.Value);
+        b.Append("},\"rows\":[");
+        for (int i = 0; i < Math.Min(max, order.Length); i++) {
+            string[] p = rows[order[i]];
+            b.Append(i > 0 ? "," : "").Append("[").Append(Num(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append("]");
+        }
+        return b.Append("]}").ToString();
+    }
+
     // ---- http ----
     class Req { public string Method, Path, Query, Body; public Dictionary<string, string> Head = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
     static Req ReadRequest(NetworkStream s) {
@@ -798,9 +935,9 @@ public static class PkWeb {
         if (session == null) { Error(s, 401, "login"); return; }
         if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
         if (me == null) { Error(s, 403, "rights"); return; }
-        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0;
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, slog = me[2].IndexOf('l') >= 0;
 
-        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, q.Query)); return; }
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, slog, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
             string why = SetPassword(me[0], session, q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1));
@@ -835,6 +972,10 @@ public static class PkWeb {
         if (post && q.Path == "/api/chat") {
             if (!chat) { Error(s, 403, "rights"); return; }
             string found = ChatJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
+        }
+        if (post && q.Path == "/api/log") {
+            if (!slog) { Error(s, 403, "rights"); return; }
+            string found = ServerLogJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
         }
         if (post && q.Path == "/api/base") { if (bas) BaseRequest(s, me, q.Body); else Error(s, 403, "rights"); return; }
         if (post && q.Path == "/api/cmd") {
@@ -874,7 +1015,7 @@ public static class PkWeb {
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 
-    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, string query) {
+    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, bool slog, string query) {
         string live = "null", state = State;
         try {
             string f = Path.Combine(data, "web-live.json");
@@ -888,6 +1029,7 @@ public static class PkWeb {
         lock (gate) b.Append(",\"ver\":").Append(Q(bCur)).Append(",\"ann\":").Append(news ? "true" : "false");
         if (bas) BaseJson(b);
         if (chat) b.Append(",\"chat\":{\"last\":").Append(Q(ChatLast())).Append("}");
+        if (slog) b.Append(",\"slog\":true");
         lock (gate) { string[] l; b.Append(",\"login\":").Append(Q(logins.TryGetValue(me[0], out l) ? l[1] : "")); }
         if (update) lock (gate) {
             b.Append(",\"update\":{\"busy\":").Append(updating ? "true" : "false").Append(",\"pick\":true,\"checking\":").Append(checking ? "true" : "false").Append(",\"at\":").Append(updatedAt).Append(",\"error\":").Append(Q(updateError))

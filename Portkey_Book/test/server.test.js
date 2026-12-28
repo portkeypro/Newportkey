@@ -41,11 +41,12 @@ function mkPlayer(id, nick, cid, extra = {}) {
 const last = (p, ev) => { for (let i = p.sent.length - 1; i >= 0; i--) if (p.sent[i][0] === ev) return p.sent[i][1]; return null; };
 const msgs = (p) => p.sent.filter(([e]) => e === "pkbook:msg").map(([, d]) => d.msg);
 // sixski-admin
+const webLog = [];
 const perms = new Set(), pages = new Map(); let refreshed = 0; const pageEvents = [];
 const sixski = { registerPerms: (res, list) => { for (const [k] of list) perms.add(`${res}.${k}`); return 1; },
   registerPage: (def) => { pages.set(def.id, def); return true; }, unregisterPage: (id) => pages.delete(id),
   can: (p, perm) => (p.perms || []).includes("*") || (p.perms || []).includes(perm.split(".")[1]),
-  log() {}, refreshPage: () => { refreshed++; }, sidOf: (p) => p.id, pageEvent: (p, id, ev, d) => pageEvents.push([p.id, id, ev, d]), rate: () => true };
+  log: (...a) => webLog.push(a), refreshPage: () => { refreshed++; }, sidOf: (p) => p.id, pageEvent: (p, id, ev, d) => pageEvents.push([p.id, id, ev, d]), rate: () => true };
 // Portkey_Bag
 const inv = new Map(); let virt = null; let money = [];
 const bagInv = (p) => { const k = active.get(p.id); if (!inv.has(k)) inv.set(k, {}); return inv.get(k); };
@@ -654,4 +655,9 @@ if (process.env.PKBOOK_DUMP) {
     teachDraw: dDump.draw, teachDuel: dDump.live, setCls: dDump.set, book: S.bookView(p), bookNew: S.bookView(newbie), bookRon: S.bookView(ron),
   }));
 }
+test("v1.9.0 Log ของเว็บ: ภารกิจเดี่ยว ร่วมของบ้าน บทเรียน และผลดวล", () => {
+  const q = webLog.filter((x) => x[0] === "questDone"), d = webLog.filter((x) => x[0] === "duel"), kinds = new Set(q.map((x) => x[3].kind.split(" ")[0]));
+  assert.deepStrictEqual([...kinds].sort(), ["บทเรียน", "ภารกิจเดี่ยว", "ภารกิจร่วมของบ้าน"].sort()); assert.ok(q.every((x) => x[3].name && x[3].quest && !/undefined|NaN/.test(JSON.stringify(x[3]))));
+  assert.ok(q.filter((x) => !/^บ้าน/.test(x[3].name)).every((x) => /^c\d+$/.test(x[3].who)), "ผูกกับตัวละคร"); assert.ok(d.length > 0 && d.every((x) => x[1] && x[2] && x[1] !== x[2] && /^\d+:\d+$|ลำแสงชนกัน/.test(x[3].score)));
+});
 console.info(`\n${pass} passed`);

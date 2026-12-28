@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.8.0 (api teacherOf / teachers ให้ Portkey_studenid ทำบัตรอาจารย์)
+// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v1.9.0 (api teacherOf / teachers ให้ Portkey_studenid ทำบัตรอาจารย์)
 // 📖 สมุดเวทมนตร์ + ภารกิจบ้าน + ตราประทับการเรียน + หน้าอาจารย์
 // - สมุดเป็นไอเท็มเฉพาะตัวในกระเป๋า (Portkey_Bag 2.7.0+) คลิกขวา "📖 เปิด" หรือพิมพ์ /book
 //   ปกและที่คั่นเป็นสีบ้านของเจ้าของ (ยังไม่มีบ้าน = สีม่วงเดิม)
@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Book";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
@@ -519,6 +519,8 @@ function match(cond, data) {
   const v = String(cond.v).toLowerCase();
   return [data.id, data.name, data.item].some((x) => x !== undefined && x !== null && String(x).toLowerCase() === v);
 }
+/** v1.9.0 Log ของเว็บ: ใครทำภารกิจอะไรเสร็จ */
+const doneLog = (player, name, key, quest, kind, rw, by) => alog("questDone", player, null, { name, who: key || "", quest, kind, reward: rwText(rw), by: by && by !== "ระบบ" ? `ให้ผ่านโดย ${by}` : "" });
 function finishSolo(player, rec, q, by) {
   const s = soloRec(rec, q);
   s.done = Date.now(); s.c = Math.max(s.c, goalOf(q));
@@ -526,6 +528,7 @@ function finishSolo(player, rec, q, by) {
   const key = keyOf(player) || Object.keys(PL).find((k) => PL[k] === rec);
   grant(key, q.rw, { ref: `solo:${q.id}:${s.r}:${s.done}`, text: q.name });
   addLog({ key, name: rec.name, h: rec.house, q: q.name, kind: "solo", st: "done", rw: rwText(q.rw), by: by || "ระบบ" });
+  doneLog(player, rec.name, key, q.name, "ภารกิจเดี่ยว", q.rw, by);
   if (q.repeat && q.time === "always" && !q.pool) delete rec.sq[q.id];   // เปิดตลอด + ทำซ้ำได้ = เริ่มนับใหม่เลย
   if (player) toast(player, `✅ ภารกิจสำเร็จ: ${q.name}${q.rw.length ? ` · ได้ ${rwText(q.rw)}` : ""}`);
   save("players");
@@ -547,6 +550,7 @@ function finishTeam(h, q, t) {
   const who = q.teamRw === "helpers" ? helpers : Object.keys(PL).filter((k) => PL[k].house === h);
   if (rest.length) for (const k of who) grant(k, rest, { ref: `team:${q.id}:${roundOf(q)}`, text: q.name }, { noHouse: true });
   addLog({ key: "", name: `บ้าน${HOUSE_TH[h] || h}`, h, q: q.name, kind: "team", st: "done", rw: rwText(q.rw), by: `ระบบ · ช่วยกัน ${helpers.length} คน` });
+  doneLog(null, `บ้าน${HOUSE_TH[h] || h}`, "", q.name, `ภารกิจร่วมของบ้าน ช่วยกัน ${helpers.length} คน`, q.rw);
   for (const p of onlinePlayers()) if (houseOf(p) === h) toast(p, `🏰 บ้านของคุณทำภารกิจร่วมสำเร็จ: ${q.name}`);
 }
 function addTeam(player, h, q, n, distinct) {
@@ -566,6 +570,7 @@ function finishLesson(player, key, rec, L, by) {
   x.done = Date.now(); x.c = Math.max(x.c, goalOf(L.q)); delete x.wait;
   grant(key, L.q.rw, { ref: `lesson:${L.sub}:${L.ch}:${L.q.id}`, text: L.q.name });
   addLog({ key, name: rec.name, h: rec.house, q: `${L.q.name} (${L.sub} บท ${L.ch})`, kind: "lesson", st: "done", rw: rwText(L.q.rw), by: by || "ระบบ" });
+  doneLog(player, rec.name, key, L.q.name, `บทเรียน ${L.sub} บท ${L.ch}`, L.q.rw, by);
   if (player) toast(player, `✅ ภารกิจบทเรียนสำเร็จ: ${L.q.name}${(Number(rec.stamps[L.sub]) || 0) >= L.ch && chapterDone(rec, L.sub, L.ch) ? ` · ผ่าน ${L.sub} บท ${L.ch} แล้ว (+1 หน่วยกิต)` : ""}`);
   save("players");
   if (player) giveSpells(player);
@@ -1187,7 +1192,7 @@ function giveSpells(player) {
 }
 let teachTimer = null;
 const refreshTeach = () => { if (!teachTimer) teachTimer = setTimeout(() => { teachTimer = null; refresh(PG_TEACH); }, 200); };
-const duel = require(path.join(RES_DIR, "server", "duel.js"))({ RES, send, nameOf, posOf, sound: (p, won) => {
+const duel = require(path.join(RES_DIR, "server", "duel.js"))({ RES, send, nameOf, posOf, log: (win, lose, score) => alog("duel", win, lose, { score }), sound: (p, won) => {
   const ev = won ? settings.cls.snd.win : settings.cls.snd.lose;
   if (ev && typeof Audio !== "undefined" && Audio && typeof Audio.playSoundForPlayer === "function") Audio.playSoundForPlayer(p, ev);
 } });

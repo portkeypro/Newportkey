@@ -167,6 +167,7 @@ module.exports = function createDuel(h) {
     const t = (m.onEnd && quiet("end", () => m.onEnd(m, w, reason))) || [];
     both(m, "end", (i) => ({ win: w === null ? null : w === i, t: w === null ? reason : t[i] || "" }));
     if (w !== null) ring(m, w);
+    if (w !== null && !m.test && h.log) quiet("log", () => h.log(m.p[w], m.p[1 - w], m.linkOnly ? "ลำแสงชนกัน" : `${m.score[w]}:${m.score[1 - w]}`));   // v1.9.0 Log ของเว็บ
   }
   function onDefeat(victim, killer) {
     const m = victim && killer && matches.get(victim.id);

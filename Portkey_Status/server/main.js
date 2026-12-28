@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.8.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.9.0
+// v1.9.0 หน้า Log ในเว็บ (สิทธิ์ webLog) · /statuscheck บอกสถานะ Log
 // v1.8.0 รี / ปิดเซิร์ฟต้องใส่เหตุผล · รีจากในเกมขึ้นในประวัติของเว็บพร้อมชื่อ · สิทธิ์ดูประวัติแชทในเว็บ (Portkey_Chat 1.5.0 · start-server 1.7.0)
 // v1.7.0 เว็บ: พิมพ์ประกาศ (sixski-admin 1.22.0) · Update Database = อัปตัวเซิร์ฟ ArcaneMP ทันทีหรือตั้งเวลา (start-server 1.6.0)
 // v1.6.2 แก้: กดรี / ปิดจากเว็บแล้วเงียบ (อ่านชื่อกับนาทีสลับกัน)
@@ -25,7 +26,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -41,7 +42,7 @@ const PLAN_MINS = [0, 1, 3, 5, 10, 15];   // รี / ปิดเซิร์�
 const BASE_MAX_MS = 16 * 60e3;       // Update Database: เว็บส่งแผนมาตอนเหลือ 15 นาที บอกเวลาที่แน่นอนมาด้วย
 const SKIP_MS = 15 * 60e3;          // คนสั่งรีก่อนรอบอัตโนมัติไม่เกินนี้ = ข้ามรอบนั้น จะได้ไม่รีซ้ำ
 const LAUNCHER_ALIVE_MS = 60e3;     // start-server.ps1 เขียน launcher.json ทุก 10 วินาที
-const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"], ["webBase", "b", "Update Database (อัปตัวเซิร์ฟ ArcaneMP) ในเว็บ"], ["webChat", "h", "ดูประวัติแชทของผู้เล่นในเว็บ (ย้อนหลัง 7 วัน)"]];
+const WEB_PERMS = [["web", "v", "เข้าเว็บดูได้"], ["webPower", "p", "รีเซิร์ฟ / เปิด / ปิดเซิร์ฟ ในเว็บ"], ["webCmd", "c", "พิมพ์คำสั่งในเว็บ (ได้ทุกคำสั่ง ให้เฉพาะคนที่ไว้ใจ)"], ["webUpdate", "u", "อัปเดตสคริปต์จาก GitHub ในเว็บ"], ["webBase", "b", "Update Database (อัปตัวเซิร์ฟ ArcaneMP) ในเว็บ"], ["webChat", "h", "ดูประวัติแชทของผู้เล่นในเว็บ (ย้อนหลัง 7 วัน)"], ["webLog", "l", "ดู Log ในเซิร์ฟในเว็บ (ย้อนหลัง 30 วัน เห็นว่าใครส่งของให้ใคร)"]];
 const WEB_CODE_MS = 5 * 60e3, WEB_KEEP_MS = 31 * 86400e3;   // อายุเลข 6 หลัก · จำคนที่เคยขอเลขไว้นานกว่าที่เว็บจำเบราว์เซอร์ (30 วัน)
 const LATE_MS = 2 * 60e3;           // เลยเวลาไม่เกินนี้ยังนับว่าถึงรอบ
 const DAY_MS = 86400e3, TH_MS = 7 * 3600e3;   // เวลาไทย (ไม่มีเวลาออมแสง)
@@ -671,6 +672,12 @@ function chatCheck() {
   if (!v || !newerThan(v, "1.5.0")) return "❌ ต้องมี Portkey_Chat 1.5.0 ขึ้นไป";
   return newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.7.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน";
 }
+function logCheck() {
+  const a = admin(), s = a && typeof a.serverLog === "function" ? a.serverLog() : null;
+  if (!s) return "❌ ต้องมี sixski-admin 1.23.0 ขึ้นไป";
+  if (!s.ok) return `❌ เขียนไฟล์ไม่ได้: ${s.error}`;
+  return newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.8.0") ? `✅ ${s.days} วัน` : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน";
+}
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s} วินาทีที่แล้ว` : `${Math.round(s / 60)} นาทีที่แล้ว`; };
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
@@ -682,7 +689,7 @@ Events.on("chatCommand", (player, message, command) => {
   say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(nextSlot())} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
   say(player, `นับถอยหลังบนจอ: ${hud() ? "✅" : `❌ ต้องมี sixski-hud ${HUD_NEED.join(".")}.0 ขึ้นไป ตอนนี้เตือนในแชทอย่างเดียว`} · ริบบิ้นและธงแดง: ${hud() && hud().restart ? "✅" : "❌ ต้องมี sixski-hud 3.6.0 ขึ้นไป"}`);
   if (state.plan) say(player, `มีคนสั่ง${state.plan.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟไว้ เวลา ${clockTH(state.plan.at)} น. ยกเลิกได้ในเมนู Home › สถานะ Discord หรือในเว็บ`);
-  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"} · ประกาศจากเว็บ: ${admin() && typeof admin().announce === "function" ? "✅" : "❌ ต้องมี sixski-admin 1.22.0 ขึ้นไป"} · Update Database: ${newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.6.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน"} · ประวัติแชท: ${chatCheck()}`);
+  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"} · ประกาศจากเว็บ: ${admin() && typeof admin().announce === "function" ? "✅" : "❌ ต้องมี sixski-admin 1.22.0 ขึ้นไป"} · Update Database: ${newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.6.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน"} · ประวัติแชท: ${chatCheck()} · Log ในเซิร์ฟ: ${logCheck()}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
 Events.on("consoleCommand", (cmd) => {

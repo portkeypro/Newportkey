@@ -127,6 +127,7 @@ function createSecurity(opts) {
     if (!exempt && st.watch.banAt > 0 && score >= st.watch.banAt && actions.ban) { action = "ban"; }
     else if (!exempt && st.watch.kickAt > 0 && score >= st.watch.kickAt && actions.kick) { action = "kick"; }
     discord("cheat", `⚠️ **${safe(nameOf(player))}** ${safe(src + what)}${safe(detail)} · คะแนน ${score}${exempt ? " · แอดมิน (ไม่เตะ)" : ""}${action === "kick" ? " · 👢 **เตะออกแล้ว**" : action === "ban" ? " · 🚫 **แบนแล้ว**" : ""}`);
+    try { if (actions.report) actions.report(player, { what: String(what).slice(0, 120), detail: `${src}${o.detail ? String(o.detail).slice(0, 200) : ""}`.replace(/: $/, ""), score, action }); } catch { /* ไม่เป็นไร */ }
     if (action === "ban") { try { actions.ban(player, `ระบบเฝ้าระวัง: ${what}`); } catch (e) { err(`[${res}] watch ban failed: ${e.message}`); } marks.delete(k); }
     else if (action === "kick") { try { actions.kick(player, "ระบบเฝ้าระวัง: ตรวจพบการทำงานผิดปกติ"); } catch (e) { err(`[${res}] watch kick failed: ${e.message}`); } marks.delete(k); }
     return { score, action };

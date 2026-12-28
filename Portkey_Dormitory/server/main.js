@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.11.0";
+const VERSION = "0.12.0";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -967,6 +967,7 @@ function publishHouse(p, s) {
   records[accKey(p)] = { name: who, acc: nameOf(p), house: r.house, scores: r.scores, traits: r.traits, top: r.top, tied: r.tied, rule: r.rule, answers: r.answers, at: now, lastSeen: now };
   saveRecords();
   { const cid = characterIdOf(p); if (cid) records[accKey(p)].cid = cid; }
+  hostLog("sorted", p, null, { house: r.house, at: now });   // v0.12.0 Log ของเว็บ
   houseSet(p, r.house, "Dormitory: หมวกคัดสรร").finally(() => outfitOnSorted(p, r.house));   // v0.3.28 ตั้งบ้านในเกมก่อน แล้วใส่ชุด (สีตามบ้าน)
   for (const [name, fn] of sortedListeners) { try { fn(p, r.house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
@@ -1841,6 +1842,11 @@ function registerWithHost() {
     h.registerPage({ id: PAGE_ID, name: "คัดสรรบ้าน", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
       act(p, type, data) { const fn = Object.prototype.hasOwnProperty.call(ADMIN, type) ? ADMIN[type] : null; return fn ? fn(p, data || {}) : null; } });
   } catch (e) { console.warn(`[${RES}] ลงทะเบียนหน้าแอดมินไม่ได้: ${e && e.message}`); return false; }
+  // v0.12.0 Log ของเว็บ: ผลคัดบ้านที่มีอยู่แล้ว (ส่งซ้ำได้ sixski-admin ไม่เพิ่มซ้ำ)
+  try {
+    const rows = Object.entries(records).filter(([, r]) => r && r.house && r.at).map(([acc, r]) => ({ at: r.at, name: r.name, acc, cid: r.cid, house: r.house, given: !!r.given, moved: r.rule === "moved" }));
+    const n = typeof h.logHouses === "function" ? h.logHouses(rows) : 0; if (n) console.log(`[${RES}] web log: added ${n} earlier sortings`);
+  } catch (e) { console.warn(`[${RES}] web log failed: ${e && e.message}`); }
   return true;
 }
 

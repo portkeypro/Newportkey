@@ -133,6 +133,7 @@ function draw(d) {
   $("send").disabled = d.state !== "on" && d.state !== "pending";
   const [a] = d.audit; row("hn", a ? `${did(a[2])} · ${a[1] || "อัตโนมัติ"} ${time(a[0])}` : "ยังไม่มีประวัติ");
   $("co").hidden = !d.chat; row("cn", (d.chat && d.chat.last) || "ดูว่าใครพิมพ์อะไรในเกม"); if (!d.chat && $("wc").open) $("wc").close();
+  $("lo").hidden = !d.slog; if (!d.slog && $("wg").open) $("wg").close();
   row("as", d.state !== "on" || !live ? "เซิร์ฟปิดอยู่" : live.players.length ? `ส่งถึงผู้เล่น ${live.players.length} คน` : "ไม่มีผู้เล่นออนไลน์");
   $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"), w = el("span", did(what), "w"), y = whyOf(what); if (y) w.append(el("small", `เหตุผล: ${y}`)); r.append(el("span", time(t), "t"), w, el("span", who || "อัตโนมัติ")); return r; }));
   $("tl").replaceChildren(...d.audit.slice(0, 5).map(([t, who, what]) => { const r = el("div"), y = whyOf(what); r.append(el("span", `${who || "อัตโนมัติ"} ${did(what)}`), el("small", time(t) + (y ? ` · เหตุผล: ${y}` : ""))); return r; }));
@@ -314,6 +315,68 @@ function freshChat(keep) { chatRun++; chatStamp = ""; loadChat(keep); }
 $("co").onclick = () => { openWin("wc"); chatMax = 300; freshChat(); };
 $("cq").oninput = () => { clearTimeout(chatTimer); chatRun++; chatTimer = setTimeout(freshChat, 300); };
 for (const b of document.querySelectorAll("#cm button")) b.onclick = () => { chatMode = b.dataset.c; for (const x of document.querySelectorAll("#cm button")) x.setAttribute("aria-pressed", x === b); freshChat(); };
+// ---- Log ในเซิร์ฟ ----
+const LOGS = [
+  ["admin", "แอดมิน", [["give", "เสกของ / ให้เงิน"], ["move", "วาร์ป ฮีล ชุบ"], ["bag", "ดูกระเป๋าผู้เล่น"], ["rank", "ยศและสิทธิ์"], ["set", "ตั้งค่าระบบ"], ["place", "วางของ / NPC"], ["world", "เวลาและอากาศ"], ["news", "ประกาศ"]]],
+  ["safe", "ความปลอดภัย", [["punish", "เตือน เตะ แบน"], ["banned", "คนโดนแบนพยายามเข้า"], ["cheat", "สงสัยว่าโกง"], ["mic", "ปิดไมค์ผู้เล่น"]]],
+  ["item", "ของและเงิน", [["give", "ส่งของให้กัน"], ["money", "ส่งเงินให้กัน"], ["drop", "ทิ้งของ"], ["use", "ใช้ของ"], ["buy", "ซื้อของ"], ["sell", "ขายของ"], ["cash", "เงินเข้า / ออก"]]],
+  ["school", "โรงเรียน", [["house", "คัดบ้าน"], ["wand", "ไม้กายสิทธิ์"], ["year", "ลงเรียน / เลื่อนปี"], ["lesson", "คาบเรียน"], ["quest", "ภารกิจ"], ["points", "คะแนนบ้าน"], ["spell", "เรียนคาถา"], ["card", "บัตรนักเรียน"]]],
+  ["play", "การเล่น", [["farm", "ปลูกและเก็บเกี่ยว"], ["fish", "ตกปลา"], ["potion", "ปรุงยา"], ["treasure", "ขุมทรัพย์"], ["pet", "สัตว์เลี้ยง"], ["race", "แข่งไม้กวาด"], ["travel", "เดินทาง / วาร์ป"], ["clothes", "เสื้อผ้า / ทรงผม"], ["morph", "แปลงร่าง"]]],
+  ["fight", "ต่อสู้", [["down", "หมดสติ"], ["duel", "ดวล"], ["dungeon", "ดันเจี้ยน / บอส"], ["level", "เลเวลอัป"]]],
+  ["player", "ผู้เล่น", [["door", "เข้า / ออกเกม"], ["new", "สร้างตัวละคร"], ["letter", "จดหมาย"]]],
+  ["server", "เซิร์ฟเวอร์", [["power", "รี เปิด ปิด"], ["crash", "เซิร์ฟเด้ง"], ["update", "อัปสคริปต์ / ดาต้าเบส"], ["web", "เข้าเว็บ / คำสั่งในเว็บ"], ["error", "ข้อผิดพลาดในสคริปต์"]]],
+];
+const TOPIC = {}; for (const [g, , list] of LOGS) for (const [k, name] of list) TOPIC[`${g}.${k}`] = name;
+let logTopic = "", logOpen = "", logTimer = 0, logStamp = "", logMax = 200, logRun = 0;
+{
+  const add = (box, key, name) => { const b = el("button"); b.dataset.c = key; b.append(el("span", name), el("small")); b.setAttribute("aria-pressed", key === logTopic); b.onclick = () => pickLog(b); box.append(b); return b; };
+  add($("gc"), "", "ทั้งหมด");
+  for (const [g, name, list] of LOGS) {
+    const b = add($("gc"), g, name), box = el("div", null, "gs"); b.className = "gg"; b.setAttribute("aria-expanded", "false"); box.hidden = true; box.dataset.g = g;
+    for (const [k, t] of list) add(box, `${g}.${k}`, t);
+    $("gc").append(box);
+  }
+}
+function pickLog(b) {
+  const group = b.dataset.c.split(".")[0], shut = logTopic === b.dataset.c && logOpen === group && !b.dataset.c.includes(".");   // กดกลุ่มเดิมซ้ำ = หุบ
+  logTopic = b.dataset.c; logOpen = shut ? "" : group;
+  for (const box of document.querySelectorAll(".gs")) { box.hidden = box.dataset.g !== logOpen; box.previousElementSibling.setAttribute("aria-expanded", !box.hidden); }
+  for (const x of document.querySelectorAll("#gc button")) x.setAttribute("aria-pressed", x === b);
+  logMax = 200; freshLog();
+}
+function drawRows(r) {
+  const sum = (key) => Object.entries(r.counts).reduce((n, [k, c]) => n + (!key || k === key || k.startsWith(key + ".") ? c : 0), 0);
+  for (const b of document.querySelectorAll("#gc button")) b.lastChild.textContent = sum(b.dataset.c).toLocaleString("th-TH");
+  const out = []; let day = "";
+  for (const [t, k, name, text, small, house] of r.rows) {
+    const d = chatDay(t); if (d !== day) { day = d; out.push(el("h3", d)); }
+    const row = el("div", null, "gr" + (k === "server.error" || k === "server.crash" ? " bad" : "")), p = el("p");
+    let line = text, more = small;
+    if (k === "server.crash") line = "เซิร์ฟเด้ง ตัวเปิดเซิร์ฟเปิดใหม่ให้เอง";
+    else if (k.startsWith("server.") && k !== "server.error") { const y = whyOf(text); line = text.startsWith("> ") ? `พิมพ์คำสั่ง ${text.slice(2)}` : did(text); more = y ? `เหตุผล: ${y}` : ""; }
+    if (HOUSES[house] && house) { const m = el("img", null, "gh"); m.src = `/img/${house}.webp`; m.alt = ""; p.append(m); }
+    p.append(el("b", name || (k === "server.crash" ? "ระบบ" : "อัตโนมัติ")), " " + line); if (more) p.append(el("small", more));
+    row.append(el("time", clock(t)), el("i", TOPIC[k] || k), p); out.push(row);
+  }
+  if (r.more && logMax < 3000) { const b = el("button", "ดูเก่ากว่านี้"); b.onclick = () => { logMax = Math.min(3000, logMax * 3); freshLog(true); }; out.push(b); }
+  else if (r.more) out.push(el("p", "มีเก่ากว่านี้อีก เลือกหัวข้อหรือพิมพ์ค้นหาเพื่อให้แคบลง", "hint"));
+  $("gl").replaceChildren(...(r.rows.length ? out : [el("p", $("gq").value.trim() ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มีรายการ", "hint")]));
+}
+async function loadLog(keep) {
+  clearTimeout(logTimer); if (!$("wg").open) return;
+  const run = logRun, box = $("gl"), top = box.scrollTop, tall = box.scrollHeight, r = await api("log", `${logMax}\n${logTopic}\n${logStamp}\n${$("gd").value}\n${$("gq").value.trim()}`);
+  if (run !== logRun || !$("wg").open) return;
+  if (r.error) say(WHY[r.error] || r.error);
+  else if (!r.same) {
+    const live = logStamp !== ""; logStamp = r.stamp; say(""); drawRows(r);
+    box.scrollTop = keep === true ? top : live && box.scrollTop + top > 40 ? top + box.scrollHeight - tall : 0;   // กำลังอ่านรายการเก่าอยู่ ของใหม่ไม่ดันจอ
+  }
+  logTimer = setTimeout(loadLog, 4000);
+}
+function freshLog(keep) { logRun++; logStamp = ""; loadLog(keep); }
+$("lo").onclick = () => { openWin("wg"); logMax = 200; freshLog(); };
+$("gq").oninput = () => { clearTimeout(logTimer); logRun++; logTimer = setTimeout(freshLog, 350); };
+$("gd").onchange = () => freshLog();
 $("ho").onclick = () => { openWin("wh"); $("h").scrollTop = 0; };
 $("ub").onclick = () => { openWin("wu"); if (!last.update.busy) checkNow(); };
 const checkNow = () => last.update.pick ? send("update", "") : ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
