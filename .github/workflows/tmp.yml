@@ -1,0 +1,15 @@
+name: tmp-web
+on: { push: { branches: [claude/tmp-web-test] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ['powershell -NoProfile -ExecutionPolicy Bypass -File _tests\start-server.test.ps1', 'set PART=base&& node _tests\web-power.test.js']
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: ${{ matrix.run }}
