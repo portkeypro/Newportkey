@@ -1,9 +1,10 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const HOUSES = { Gryffindor: "🦁 กริฟฟินดอร์", Slytherin: "🐍 สลิธีริน", Ravenclaw: "🦅 เรเวนคลอ", Hufflepuff: "🦡 ฮัฟเฟิลพัฟ", "": "🎩 ยังไม่มีบ้าน" };
-const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปสคริปต์ทั้งหมด", password: "ตั้งรหัสผ่าน", cancel: "ยกเลิกรี / ปิดเซิร์ฟ", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:crash": "เซิร์ฟเด้ง", db: "Update Database ทันที", "db:cancel": "ยกเลิก Update Database" };
+const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปสคริปต์ทั้งหมด", password: "ตั้งรหัสผ่าน", cancel: "ยกเลิกรี / ปิดเซิร์ฟ", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:schedule": "รีเซิร์ฟตามเวลา", "auto:crash": "เซิร์ฟเด้ง", db: "Update Database ทันที", "db:cancel": "ยกเลิก Update Database" };
 const WHY = {
   code: "เลขไม่ถูกต้องหรือหมดอายุ พิมพ์ /webcode ในเกมเพื่อขอใหม่", slow: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่", rights: "ยศของคุณไม่มีสิทธิ์ทำสิ่งนี้",
+  why: "ใส่เหตุผลก่อน",
   plan: "มีคนสั่งรีหรือปิดเซิร์ฟไว้แล้ว ถ้าจะเปลี่ยนให้กดยกเลิกก่อน",
   state: "ทำตอนนี้ไม่ได้ เซิร์ฟกำลังเปลี่ยนสถานะหรือปิดอยู่", net: "ต่อเว็บไม่ได้ กำลังลองใหม่",
   password: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", user: "ชื่อผู้ใช้ต้องยาว 3-20 ตัว ใช้ตัวอักษร ตัวเลข _ . - และห้ามเป็นตัวเลขล้วน", weak: "รหัสผ่านต้องยาวอย่างน้อย 10 ตัว และห้ามมีชื่อผู้ใช้อยู่ข้างใน",
@@ -11,6 +12,9 @@ const WHY = {
   link: "ลิงก์นี้ไม่ใช่ของ ArcaneMP คลิกขวาที่ชื่อไฟล์ .zip ในห้อง releases แล้วเลือก คัดลอกลิงก์", late: "เปลี่ยนไม่ทันแล้ว เซิร์ฟกำลังปิดหรือกำลังเปลี่ยนรุ่น", off: "ประกาศตอนนี้ไม่ได้ เซิร์ฟปิดอยู่หรือยังเปิดไม่เสร็จ", noone: "ประกาศตอนนี้ไม่ได้ ไม่มีผู้เล่นออนไลน์", empty: "ยังไม่ได้พิมพ์ข้อความ",
 };
 const LOG_MAX = 200000;
+const row = (id, text, cls = "") => { $(id).textContent = text; $(id).className = cls; };   // ข้อความท้ายแถวในเมนู
+// ข้อความผิดพลาดขึ้นในหน้าต่างที่เปิดอยู่ ไม่งั้นจะโดนหน้าต่างบัง
+function say(t) { const w = document.querySelector(".win[open] .wm"); for (const x of document.querySelectorAll(".wm")) if (x !== w) x.textContent = ""; (w || $("msg")).textContent = t; if (w) $("msg").textContent = ""; }
 let last = null, pos = -1, timer = 0, busy = false, todo = null;
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -40,30 +44,43 @@ function drawLog(log) {
   box.textContent = text; pos = log.pos;
   if (bottom) box.scrollTop = box.scrollHeight;
 }
+let houseTab = "", drawn = "", online = null;
+const houseName = (h) => (h ? HOUSES[h].replace(/^\S+ /, "") : HOUSES[h]), crest = (h) => { const m = el("img"); m.src = `/img/${h}.webp`; m.alt = ""; m.onerror = () => m.remove(); return m; };
 function drawPlayers(live) {
-  const groups = new Map(Object.keys(HOUSES).map((h) => [h, []]));
-  for (const p of live ? live.players : []) (groups.get(p.h) || groups.get("")).push(p.n);
-  const out = [];
-  for (const [h, names] of groups) {
-    if (!names.length) continue;
-    const box = el("div"), head = el("h3", HOUSES[h]), list = el("ul");
-    head.append(el("b", `${names.length} คน`)); for (const n of names) list.append(el("li", n));
-    box.append(head, list); out.push(box);
+  const key = JSON.stringify(live && live.players); if (key === drawn) return; drawn = key;   // ข้อมูลเดิม ไม่วาดใหม่
+  online = live && live.players.map((p) => ({ n: p.n, h: HOUSES[p.h] ? p.h : "" })).sort((a, b) => a.n.localeCompare(b.n, "th", { numeric: true }));
+  const focus = document.activeElement && document.activeElement.dataset.h, out = [];
+  if (online) for (const h of Object.keys(HOUSES)) {
+    const n = online.filter((p) => p.h === h).length; if (!h && !n) continue;   // 4 บ้านขึ้นเสมอ กลุ่มไม่มีบ้านขึ้นเฉพาะตอนมีคน
+    const btn = el("button", null, "ho"); btn.dataset.h = h; if (h) btn.append(crest(h));
+    btn.append(el("span", houseName(h)), el("b", `${n} คน`)); btn.setAttribute("aria-haspopup", "dialog");
+    btn.onclick = () => { houseTab = h || "none"; $("wq").value = ""; openWin("wp"); drawPeople(); $("wl").scrollTop = 0; }; out.push(btn);
   }
-  $("ps").replaceChildren(...(out.length ? out : [el("span", live ? "ไม่มีผู้เล่นออนไลน์" : "ยังไม่มีข้อมูลผู้เล่น", "hint")]));
+  $("ps").replaceChildren(...(out.length ? out : [el("span", "ยังไม่มีข้อมูลผู้เล่น", "hint")]));
+  if (focus != null) { const b = out.find((x) => x.dataset.h === focus); if (b) b.focus(); }
+  if ($("wp").open) drawPeople();
 }
+function drawPeople() {
+  const all = online || [], q = $("wq").value.trim().toLowerCase(), hit = (p) => !q || p.n.toLowerCase().includes(q), inTab = (p, t) => t === "all" || p.h === (t === "none" ? "" : t);
+  $("wt").replaceChildren(...["all", ...Object.keys(HOUSES).filter(Boolean), "none"].filter((t) => t !== "none" || houseTab === t || all.some((p) => !p.h)).map((t) => {
+    const b = el("button"); if (HOUSES[t] && t) b.append(crest(t)); b.append(el("span", t === "all" ? "ทุกบ้าน" : houseName(t === "none" ? "" : t)), el("b", all.filter((p) => inTab(p, t) && hit(p)).length));
+    b.setAttribute("aria-pressed", houseTab === t); b.onclick = () => { houseTab = t; drawPeople(); $("wl").scrollTop = 0; [...$("wt").children].find((x) => x.getAttribute("aria-pressed") === "true").focus(); }; return b; }));
+  const rows = all.filter((p) => inTab(p, houseTab) && hit(p));
+  $("wl").replaceChildren(...(rows.length ? rows.map((p) => { const r = el("div"); if (houseTab === "all" && p.h) r.append(crest(p.h)); r.append(el("span", p.n)); return r; }) : [el("p", q ? "ไม่เจอชื่อนี้" : "ยังไม่มีคนออนไลน์", "hint")]));
+}
+$("wq").oninput = drawPeople;
+
 const ver = ([, from, to, kind]) => (kind === "dep" ? "หยุดตามตัวที่โหลดใหม่ กำลังเปิดคืน" : kind === "disk" ? `${to} (ลงไฟล์ไว้ก่อนหน้า ยังไม่ได้โหลด)` : kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
 const ICON = { find: "ยังไม่อัป", wait: "⚪ รอ", load: "🟡 กำลังโหลด", ok: "✅ ใช้งานได้แล้ว", bad: "❌ เปิดไม่ขึ้น" };
-let upKey = "", upClosed = -1;
+let upKey = "";
 // pick = ตัวเปิดเซิร์ฟ 1.4.0+ (เช็กก่อนแล้วเลือกอัป) · รุ่นเก่ากว่ากดแล้วลงให้ทุกตัวเลย
 function drawUpdate(d) {
   const u = d.update;
-  $("ub").hidden = !u;
-  $("up").hidden = !u || (!u.busy && !u.stale && (upClosed === u.at || !(u.at || u.pending.length)));
+  $("ub").hidden = !u; if (!u && $("wu").open) $("wu").close();
   if (!u) return;
   const is = (...s) => u.pending.filter((p) => s.includes(p[4])).length, find = is("find"), bad = is("bad"), run = is("wait", "load"), on = d.state === "on";
   const can = !u.busy && (on || d.state === "off"), ready = (p) => can && (p[4] === "find" || (on && p[4] !== "ok"));
-  $("ub").disabled = $("ux").disabled = u.busy; $("ub").textContent = u.pick ? "เช็กอัปเดต" : "อัปเดตสคริปต์";
+  $("ub").querySelector("b").textContent = $("wut").textContent = u.pick ? "เช็กอัปเดต" : "อัปเดตสคริปต์";
   $("us").hidden = !u.stale || u.busy;
   $("ut").className = u.error && !u.busy ? "bad" : "";
   $("ut").textContent = u.busy ? (u.checking || !run ? "กำลังเช็กของใหม่จาก GitHub" : is("load") ? `กำลังอัป เหลือ ${run} ตัว` : "กำลังลงไฟล์") : u.error ? `ไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
@@ -72,6 +89,8 @@ function drawUpdate(d) {
         : find ? `มีของใหม่ ${find} ตัว ยังไม่ได้ลงเซิร์ฟ`
           : run ? (on ? `ลงไฟล์แล้ว ${run} ตัว เหลือโหลดเข้าเซิร์ฟ` : "ลงไฟล์แล้ว เซิร์ฟจะใช้ของใหม่เองตอนเปิด")
             : u.pending.length ? "เสร็จแล้ว ถ้าแก้หน้าตาในเกม ผู้เล่นต้องออกแล้วเข้าใหม่" : u.at ? "ไม่มีของใหม่ เซิร์ฟเป็นรุ่นล่าสุดแล้ว" : "";
+  row("un", u.busy ? $("ut").textContent : u.stale ? "ต้องปิดแล้วเปิด start-server.bat ใหม่" : u.error || u.failed.length ? "ครั้งล่าสุดไม่สำเร็จ" : bad ? `เปิดไม่ขึ้น ${bad} ตัว` : find ? `มีของใหม่ ${find} ตัว` : run ? `รอโหลด ${run} ตัว` : u.at ? "เป็นรุ่นล่าสุดแล้ว" : "ดูว่ามีสคริปต์ใหม่ไหม",
+    !u.busy && (u.error || u.failed.length || bad) ? "bad" : u.busy || u.stale || find || run ? "new" : "");
   $("ua").hidden = u.pending.filter(ready).length < 2;
   const key = JSON.stringify([u.pending, can, on]);
   if (key === upKey) return;   // ไม่วาดปุ่มใหม่ทุก 1.5 วินาที (กดไม่ติด)
@@ -84,14 +103,15 @@ function drawUpdate(d) {
     const b = el("button", st === "bad" ? "❌ ลองใหม่" : "อัป"); b.setAttribute("aria-label", `อัป ${p[0]}`); b.onclick = () => send("apply", p[0]); r.append(name, b); return r;
   }));
 }
-// "restart 5: เหตุผล" → "รีเซิร์ฟ ในอีก 5 นาที · เหตุผล"
+// "restart 5: เหตุผล" → "รีเซิร์ฟ ในอีก 5 นาที" (เหตุผลแยกบรรทัด)
+const whyOf = (w) => (/^(?:restart|stop)(?: \d+)?: (.+)$/.exec(w) || [])[1];
 const did = (w) => {
   const x = /^(?:db (\d{13})|db:(ok|bad|back) (.+)|announce: (.*))$/.exec(w);
   if (x) return x[1] ? `ตั้งเวลา Update Database ${time(Number(x[1]))} น.` : x[2] ? `${{ ok: "อัปตัวเซิร์ฟสำเร็จ เป็นรุ่น", bad: "อัปไม่สำเร็จ ใส่รุ่นเดิมคืนแทนรุ่น", back: "ย้อนตัวเซิร์ฟกลับเป็นรุ่น" }[x[2]]} ${x[3]}` : `ประกาศ "${x[4]}"`;
-  const m = /^(restart|stop)(?: (\d+))?(?:: (.*))?$/.exec(w); return m ? `${WHAT[m[1]]}${m[2] ? ` ในอีก ${m[2]} นาที` : ""}${m[3] ? ` · ${m[3]}` : ""}` : WHAT[w] || w.replace(/^> /, "").replace(/^update /, "อัป ");
+  const m = /^(restart|stop)(?: (\d+))?(?:: (.*))?$/.exec(w); return m ? `${WHAT[m[1]]}${m[2] ? ` ในอีก ${m[2]} นาที` : ""}` : WHAT[w] || w.replace(/^> /, "").replace(/^update /, "อัป ");
 };
 // แผนรี / ปิดที่นับถอยหลังอยู่ (สั่งจากเว็บหรือในเกมก็ได้)
-let planEnd = 0;
+let planEnd = 0, netBad = false;
 function drawPlan() {
   const p = last && last.live && last.live.plan; if (!p || last.state !== "on") return;
   const s = Math.max(0, Math.ceil((planEnd - Date.now()) / 1000));
@@ -111,7 +131,11 @@ function draw(d) {
   $("re").disabled = $("off").disabled = d.state !== "on" || !!plan; $("on").disabled = d.state !== "off" || !!(d.base && ["swap", "start"].includes(d.base.step));
   drawBase(d); $("vw").hidden = d.ver === undefined; $("v").textContent = d.ver || "-"; $("ao").hidden = !d.ann; if ($("an").open) label();
   $("send").disabled = d.state !== "on" && d.state !== "pending";
-  $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"); r.append(el("span", did(what)), el("span", `${who || "อัตโนมัติ"} ${time(t)}`)); return r; }));
+  const [a] = d.audit; row("hn", a ? `${did(a[2])} · ${a[1] || "อัตโนมัติ"} ${time(a[0])}` : "ยังไม่มีประวัติ");
+  $("co").hidden = !d.chat; row("cn", (d.chat && d.chat.last) || "ดูว่าใครพิมพ์อะไรในเกม"); if (!d.chat && $("wc").open) $("wc").close();
+  row("as", d.state !== "on" || !live ? "เซิร์ฟปิดอยู่" : live.players.length ? `ส่งถึงผู้เล่น ${live.players.length} คน` : "ไม่มีผู้เล่นออนไลน์");
+  $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"), w = el("span", did(what), "w"), y = whyOf(what); if (y) w.append(el("small", `เหตุผล: ${y}`)); r.append(el("span", time(t), "t"), w, el("span", who || "อัตโนมัติ")); return r; }));
+  $("tl").replaceChildren(...d.audit.slice(0, 5).map(([t, who, what]) => { const r = el("div"), y = whyOf(what); r.append(el("span", `${who || "อัตโนมัติ"} ${did(what)}`), el("small", time(t) + (y ? ` · เหตุผล: ${y}` : ""))); return r; }));
   drawPlayers(live); drawLog(d.log);
 }
 async function poll() {
@@ -123,14 +147,14 @@ async function poll() {
   if (all !== $("all").checked) { pos = -1; poll(); return; }   // เพิ่งสลับ debug: ขอใหม่ทั้งหน้าจอ
   if (d.error === "login") { show(true); return; }
   if (d.error === "rights") { show(true); $("lm").textContent = "ยศของคุณไม่มีสิทธิ์เข้าเว็บแล้ว"; return; }
-  if (d.error) $("msg").textContent = WHY[d.error] || d.error;
-  else { if ($("msg").textContent === WHY.net) $("msg").textContent = ""; if (!last) show(false); last = d; draw(d); }
+  if (d.error) { netBad = true; say(WHY[d.error] || d.error); }
+  else { if (netBad) { netBad = false; say(""); } if (!last) show(false); last = d; draw(d); }
   timer = setTimeout(poll, document.hidden ? 15000 : 1500);
 }
 
 // ---- Update Database: อัปตัวเซิร์ฟ ArcaneMP (ไม่ใช่ข้อมูลผู้เล่น) ----
 const STEP = { load: 0, check: 1, wait: 2, swap: 3, start: 4 }, NOTES = "https://arcane.mp/changelog";
-let baseOpen = false, baseDone = -1, baseKey = "", baseEnd = 0, when = 0;
+let baseDone = -1, baseKey = "", baseEnd = 0, when = 0;
 const clock = (t) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 const people = () => (last && last.live ? last.live.players.length : 0);
 function whyBase(b) {
@@ -142,14 +166,14 @@ function whyBase(b) {
 function drawBase(d) {
   const b = d.base; $("bb").hidden = !b;
   const busy = !!b && b.step in STEP, end = !!b && !busy && b.step !== "" && baseDone !== b.job;
-  $("bx").hidden = !b || !(busy || end || baseOpen);
-  if ($("bx").hidden) return;
+  if (!b) { if ($("wb").open) $("wb").close(); return; }
   const at = STEP[b.step], back = b.isBack, waiting = b.step === "wait", target = b.to || (b.latest !== d.ver && b.latest) || "รุ่นใหม่";
   const t = Date.now() + b.left * 1000; if (!baseEnd || Math.abs(t - baseEnd) > 4000) baseEnd = t;
   const timed = busy && at <= 2 && b.left > 0;
   $("bf").hidden = busy || (end && b.step !== "error");
   $("bt").textContent = timed ? `จะอัปเป็น ${target} เวลา ${clock(baseEnd)} น.` : busy ? `${back ? "กำลังย้อนกลับเป็น" : "กำลังอัปเป็น"} ${target}` : end ? { ok: `${back ? "ย้อนกลับเป็น" : "อัปเป็น"} ${b.to} แล้ว`, bad: `อัปไม่สำเร็จ ใส่รุ่น ${d.ver} คืนให้แล้ว`, error: "อัปไม่สำเร็จ เซิร์ฟยังใช้รุ่นเดิม" }[b.step]
     : !b.latest || !d.ver ? "Update Database" : b.latest === d.ver ? "ตัวเซิร์ฟเป็นรุ่นล่าสุดแล้ว" : `ArcaneMP มีรุ่นใหม่ ${b.latest}`;
+  row("bn", busy || end ? $("bt").textContent : b.latest && d.ver && b.latest !== d.ver ? `มีรุ่นใหม่ ${b.latest}` : d.ver ? `ใช้รุ่น ${d.ver} อยู่` : "อัปตัวเซิร์ฟ ArcaneMP", end && b.step !== "ok" ? "bad" : busy || end || (b.latest && d.ver && b.latest !== d.ver) ? "new" : "");
   if (!timed) $("bs").textContent = busy ? (at < 3 ? "ผู้เล่นยังเล่นได้ตามปกติ" : "อย่าปิดหน้าต่างเซิร์ฟบนเครื่องเช่า") : end && b.step === "ok" ? "เซิร์ฟเปิดขึ้นและสคริปต์ทำงานแล้ว" : end && b.step === "bad" ? "เซิร์ฟกลับมาใช้รุ่นเดิม ข้อมูลผู้เล่นไม่ถูกย้อน" : `เซิร์ฟใช้ ${d.ver || "รุ่นที่อ่านเลขไม่ได้"} อยู่ · ปุ่มนี้เปลี่ยนแค่ตัวเซิร์ฟ ArcaneMP ไม่แตะสคริปต์และข้อมูลผู้เล่น`;
   drawBaseTime();
   $("be").textContent = end && b.error ? whyBase(b) : "";
@@ -168,8 +192,8 @@ function drawBase(d) {
   } else if (!busy) {
     if (!end && b.latest && b.latest !== d.ver) { const a = el("a", "ดูว่ารุ่นใหม่แก้อะไร (ภาษาอังกฤษ)"), p = el("p", null, "sub"); a.href = NOTES; a.target = "_blank"; a.rel = "noopener noreferrer"; p.append(a); out.push(p); }
     if (b.back) out.push(bt(`ย้อนกลับเป็น ${b.back}`, () => ask(`ย้อนกลับเป็น ${b.back}? เซิร์ฟจะปิดแล้วเปิดใหม่ ผู้เล่นที่เกมเป็นรุ่นใหม่อาจเข้าไม่ได้ ข้อมูลผู้เล่นไม่ถูกย้อน`, () => send("base", "back"))));
-    out.push(bt("ปิด", () => { baseDone = b.job; baseOpen = false; draw(last); }));
-  }
+    }
+  out.push(bt("ปิด", () => $("wb").close()));
   $("bk").replaceChildren(...out);
 }
 function drawBaseTime() {
@@ -181,7 +205,8 @@ setInterval(drawBaseTime, 500);
 const nowText = (v) => `อัปเป็น ${v} ทันที? โหลดไฟล์เสร็จแล้ว${people() ? `ผู้เล่น ${people()} คนจะเห็นนับถอยหลัง 10 วินาทีก่อนหลุดจากเกม` : "เซิร์ฟจะปิดแล้วเปิดใหม่ ตอนนี้ไม่มีผู้เล่นออนไลน์"}`;
 const linkOk = () => { const v = $("lk").value.trim(), ok = /^https:\/\/api\.mafiahub\.dev\/mods\/[0-9a-f-]{36}\/builds\/[0-9a-f-]{36}\/download$/.test(v); $("le").textContent = ok ? "" : v ? WHY.link : "วางลิงก์ก่อน"; return ok; };
 async function goBase(sec) { const r = await api("base", `go\n${$("lk").value.trim()}\n${sec}`); $("le").textContent = r.error ? WHY[r.error] || r.error : ""; if (!r.error) { $("lk").value = ""; $("msg").textContent = ""; } poll(); }
-$("bb").onclick = () => { baseOpen = $("bx").hidden; if (!baseOpen && last.base) baseDone = last.base.job; if (baseOpen) baseKey = ""; draw(last); };
+$("bb").onclick = () => { baseKey = ""; openWin("wb"); draw(last); };
+$("wb").onclose = () => { if (last && last.base && !(last.base.step in STEP)) baseDone = last.base.job; if (last) draw(last); };
 $("lk").oninput = () => { $("le").textContent = ""; };
 $("bf").onsubmit = (e) => { e.preventDefault(); if (linkOk()) ask(nowText((last.base.latest !== last.ver && last.base.latest) || "รุ่นใหม่"), () => goBase(0)); };
 $("bm").onclick = () => { if (linkOk()) pickTime(goBase); };
@@ -254,25 +279,67 @@ $("ps2").onsubmit = async (e) => {
   if (r.error) return;
   store.set(user); $("np").value = $("nq").value = ""; $("pd").close(); $("msg").textContent = `ตั้งรหัสผ่านแล้ว ครั้งหน้าเข้าด้วยชื่อ ${user} ได้เลย`; poll();
 };
-$("ub").onclick = () => (upClosed = -1, last.update.pick) ? send("update", "") : ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
+const openWin = (id) => { say(""); $(id).showModal(); };
+for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+// ---- ประวัติแชท ----
+const CHAT = { say: ["พูด", "#ffffff"], me: ["ME", "#ffdd55"], do: ["DO", "#ff8a80"], ooc: ["OOC", "#d2cdc3"] };
+let chat = [], chatMode = "", chatTimer = 0, chatStamp = "", chatMax = 300, chatMore = false, chatRun = 0;
+const chatDay = (t) => new Date(t).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long" });
+function drawChat() {
+  const out = []; let day = "";
+  if (chatMore && chatMax < 3000) { const b = el("button", "ดูเก่ากว่านี้"); b.onclick = () => { chatMax = Math.min(3000, chatMax * 3); freshChat(true); }; out.push(b); }
+  else if (chatMore) out.push(el("p", "มีเก่ากว่านี้อีก พิมพ์ค้นหาเพื่อให้แคบลง", "hint"));
+  for (const c of chat) {
+    const d = chatDay(c.t); if (d !== day) { day = d; out.push(el("h3", d)); }
+    const r = el("div", null, "cr"), who = el("b", c.n), text = el("p", c.x), tag = el("em", CHAT[c.m][0]);
+    who.append(el("small", c.g)); tag.style.setProperty("--c", CHAT[c.m][1]); if (c.m !== "say") text.prepend(tag);
+    r.append(el("time", clock(c.t)), who, el("i", `${c.r} ม. · ได้ยิน ${c.h} คน`), text); out.push(r);
+  }
+  $("cl").replaceChildren(...(chat.length ? out : [el("p", $("cq").value.trim() || chatMode ? "ไม่พบข้อความที่ค้นหา" : "ยังไม่มีใครพิมพ์แชท", "hint")]));
+}
+// ถามเฉพาะตอนมีข้อความใหม่ (stamp) · run กันคำตอบเก่าของคำค้นเดิมมาทับ
+async function loadChat(keep) {
+  clearTimeout(chatTimer); if (!$("wc").open) return;
+  const run = chatRun, box = $("cl"), r = await api("chat", `${chatMax}\n${chatMode}\n${chatStamp}\n${$("cq").value.trim()}`);
+  if (run !== chatRun || !$("wc").open) return;
+  if (r.error) say(WHY[r.error] || r.error);
+  else if (!r.same) {
+    const end = !chatStamp || box.scrollHeight - box.scrollTop - box.clientHeight < 40, under = box.scrollHeight - box.scrollTop;
+    chat = r.chat; chatMore = r.more; chatStamp = r.stamp; say(""); drawChat();
+    box.scrollTop = keep === true ? box.scrollHeight - under : end ? box.scrollHeight : box.scrollTop;
+  }
+  chatTimer = setTimeout(loadChat, 3000);
+}
+function freshChat(keep) { chatRun++; chatStamp = ""; loadChat(keep); }
+$("co").onclick = () => { openWin("wc"); chatMax = 300; freshChat(); };
+$("cq").oninput = () => { clearTimeout(chatTimer); chatRun++; chatTimer = setTimeout(freshChat, 300); };
+for (const b of document.querySelectorAll("#cm button")) b.onclick = () => { chatMode = b.dataset.c; for (const x of document.querySelectorAll("#cm button")) x.setAttribute("aria-pressed", x === b); freshChat(); };
+$("ho").onclick = () => { openWin("wh"); $("h").scrollTop = 0; };
+$("ub").onclick = () => { openWin("wu"); if (!last.update.busy) checkNow(); };
+const checkNow = () => last.update.pick ? send("update", "") : ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
 $("ua").onclick = () => ask(`อัป ${last.update.pending.filter((p) => p[4] !== "ok").length} ตัว? ${last.state === "on" ? "โหลดเข้าเซิร์ฟเลย บางระบบอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "เซิร์ฟจะใช้ของใหม่ตอนเปิด"}`, () => send("apply", "*"));
-$("ux").onclick = () => { upClosed = last.update.at; draw(last); };
+$("ux").onclick = () => $("wu").close();
 $("out").onclick = async () => { await api("logout", ""); clearTimeout(timer); show(true); };
 function ask(text, fn) { $("qt").textContent = text; todo = fn; $("q").showModal(); }
 $("no").onclick = () => $("q").close();
 $("yes").onclick = () => { $("q").close(); todo(); };
-async function send(path, body) { const r = await api(path, body); $("msg").textContent = r.error ? WHY[r.error] || r.error : ""; poll(); return !r.error; }
+async function send(path, body) { const r = await api(path, body); say(r.error ? WHY[r.error] || r.error : ""); poll(); return !r.error; }
 let power = "";
 function askPower(kind) {
   const n = last && last.live ? last.live.players.length : 0; power = kind;
-  $("rt").textContent = kind === "stop" ? "ปิดเซิร์ฟ" : "รีเซิร์ฟ"; $("ry").textContent = $("rt").textContent; $("rm").value = "0"; $("rw").value = "";
+  $("rt").textContent = kind === "stop" ? "ปิดเซิร์ฟ" : "รีเซิร์ฟ"; $("ry").textContent = $("rt").textContent; $("rm").value = "0"; $("rw").value = $("rr").textContent = "";
   $("rp").textContent = `${kind === "stop" ? "จะไม่เปิดเองจนกว่าจะกดเปิด " : ""}${n ? `ผู้เล่น ${n} คนจะเห็นประกาศและนับถอยหลังบนจอก่อนหลุดจากเกม` : "ตอนนี้ไม่มีผู้เล่นออนไลน์"}`;
-  $("rd").showModal();
+  $("rd").showModal(); $("rw").focus();
 }
 $("re").onclick = () => askPower("restart");
 $("off").onclick = () => askPower("stop");
 $("rn").onclick = () => $("rd").close();
-$("rf").onsubmit = (e) => { e.preventDefault(); $("rd").close(); send("power", `${power}\n${$("rm").value}\n${$("rw").value.trim()}`); };
+$("rw").oninput = () => { $("rr").textContent = ""; };
+$("rf").onsubmit = (e) => {
+  e.preventDefault(); const why = $("rw").value.trim();
+  if (!why) { $("rr").textContent = "ใส่เหตุผลก่อน"; $("rw").focus(); return; }
+  $("rd").close(); send("power", `${power}\n${$("rm").value}\n${why}`);
+};
 $("ca").onclick = () => send("power", "cancel");
 $("on").onclick = () => send("power", "start");
 $("f").onsubmit = (e) => {

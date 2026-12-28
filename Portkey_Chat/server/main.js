@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.3.0
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.5.0
 // 💬 แชทของ Portkey (แทน Portkey_THChat)
 // - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
 // - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
@@ -7,6 +7,7 @@
 // - v1.1.0 กำลังพิมพ์ = จุดขาว 3 จุดบนหัว สว่างไล่กัน คนในระยะที่เลือกเห็น
 // - โหมด/ระยะที่เลือกล่าสุดจำไว้กับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช้ player id
 // - คำสั่งอื่น (/checkhud ฯลฯ) ฝั่งผู้เล่นส่งเข้าเกมตามปกติ ไม่ผ่านไฟล์นี้
+// - v1.5.0 ประวัติแชท: เก็บลง data/Portkey_Chat/log วันละไฟล์ 7 วัน ให้แอดมินที่มีสิทธิ์ดูในเว็บควบคุมเซิร์ฟ
 // - /chatcheck เช็กแชท · console: pkchat
 // =====================================================================
 
@@ -14,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";
@@ -278,6 +279,43 @@ function tooFast(player) {
   if (bad && now - (warnedAt.get(player.id) || 0) > 2000) { warnedAt.set(player.id, now); tell(player, "พิมพ์เร็วไป รอสักครู่แล้วส่งใหม่"); }
   return bad;
 }
+// ---------------------------------------------------------------------
+// ประวัติแชท: log/YYYY-MM-DD.txt (วันตามเวลาไทย) บรรทัดละข้อความ คั่นด้วย tab
+// เวลา ms · ตัวละคร · ชื่อตัวละคร · ชื่อในเกม · แบบ · ระยะ ม. · กี่คนได้ยิน · ข้อความ (PkWeb.cs อ่านลำดับเดียวกัน)
+// ---------------------------------------------------------------------
+const LOG_DIR = path.join(DATA_DIR, "log"), LOG_DAYS = 7, LOG_WAIT_MAX = 5000;
+let logWait = [], logTimer = null, logDay = "", logError = "";
+const dayOf = (t) => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
+const cell = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+function record(player, mode, text, meters, heard) {
+  const t = Date.now();
+  logWait.push([dayOf(t), `${[t, keyOf(player), roleName(player), nameOf(player), mode, meters, heard, text].map(cell).join("\t")}\n`]);
+  if (!logTimer) logTimer = setTimeout(flushLog, 1000);
+}
+function flushLog() {
+  clearTimeout(logTimer); logTimer = null;
+  try {
+    if (logWait.length) fs.mkdirSync(LOG_DIR, { recursive: true });
+    while (logWait.length) {
+      const day = logWait[0][0], n = logWait.findIndex((l) => l[0] !== day), some = logWait.slice(0, n < 0 ? logWait.length : n);
+      fs.appendFileSync(path.join(LOG_DIR, `${day}.txt`), some.map((l) => l[1]).join(""));
+      logWait = logWait.slice(some.length);
+    }
+    logError = "";
+  } catch (e) {
+    if (!logError) console.warn(`[${RES}] save chat history failed: ${e && e.message}`);
+    logError = String(e && e.message); logWait = logWait.slice(-LOG_WAIT_MAX);   // ลองใหม่ตอนมีข้อความถัดไป
+  }
+  dropOldLogs();
+}
+/** ลบไฟล์ที่เก่ากว่า 7 วัน (นับวันนี้ด้วย) วันละครั้ง */
+function dropOldLogs() {
+  const today = dayOf(Date.now()); if (today === logDay) return;
+  logDay = today; const first = dayOf(Date.now() - (LOG_DAYS - 1) * 86400e3);
+  try { for (const n of fs.readdirSync(LOG_DIR)) if (/^\d{4}-\d\d-\d\d\.txt$/.test(n) && n.slice(0, 10) < first) fs.unlinkSync(path.join(LOG_DIR, n)); }
+  catch (e) { if (e.code !== "ENOENT") console.warn(`[${RES}] delete old chat history failed: ${e.message}`); }
+}
+
 function speak(player, mode, raw, range) {
   if (!player) return false;
   const text = cleanText(raw);
@@ -290,6 +328,7 @@ function speak(player, mode, raw, range) {
   const line = { mode, name: lineName(player, mode), text };
   for (const p of who) send(p, "pkchat:line", line);
   showLabel(player, mode, text, meters, who);
+  try { record(player, mode, text, meters, who.filter((p) => p !== player).length); } catch (e) { console.warn(`[${RES}] chat history failed: ${e && e.message}`); }
   return true;
 }
 function parse(raw) { if (raw && typeof raw === "object") return raw; try { const d = JSON.parse(raw); return d && typeof d === "object" ? d : {}; } catch { return {}; } }
@@ -403,7 +442,7 @@ function startRetry() {
 }
 function startUp() {
   if (started) return;
-  started = true;
+  started = true; dropOldLogs();
   registerWithAdmin(true);
   console.log(`[${RES}] v${VERSION} ready · ranges ${ranges().join("/")} m · admin page ${adminOk ? "ok" : "waiting"} (data: ${DATA_DIR})`);
   if (oldChatThere()) console.warn(`[${RES}] ${OLD_CHAT} is still in the resources folder: stop it and move the folder out, or two chats will show`);
@@ -422,6 +461,7 @@ Events.on("resourceStop", (name) => {
   for (const id of [...labels.keys()]) dropLabel(id);
   if (dotTimer) { clearInterval(dotTimer); dotTimer = null; }
   for (const n of Object.keys(files)) if (timers[n]) writeNow(n);
+  flushLog();
   try { admin() && admin().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   started = false;
 });

@@ -39,7 +39,21 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.4.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.5.0" });
+});
+const LOG = path.join(DATA, "log"), logs = () => { try { return fs.readdirSync(LOG).sort(); } catch { return []; } }, rows = (d) => fs.readFileSync(path.join(LOG, `${d}.txt`), "utf8").split("\n").slice(0, -1).map((l) => l.split("\t"));
+test("ประวัติแชท: เก็บทุกแบบพร้อมชื่อ ระยะ คนได้ยิน · รวมเขียนทีเดียว · วันตามเวลาไทย · เก็บ 7 วัน", () => {
+  run(); fs.rmSync(LOG, { recursive: true, force: true }); now = Date.UTC(2026, 11, 28, 16, 59, 50); active.set(1, { id: 42 });
+  say(A, { mode: "say", text: "สวัสดี\tทุกคน", range: 1 }); now += 1000; say(A, { mode: "me", text: "โบกมือ", range: 0 }); assert.deepStrictEqual(logs(), [], "ยังไม่เขียนทันที");
+  now += 9500; say(B, { mode: "ooc", text: "ข้ามวัน", range: 2 }); say(E, { mode: "do", text: "", range: 1 }); run();
+  assert.deepStrictEqual(logs(), ["2026-12-28.txt", "2026-12-29.txt"]); const a = rows("2026-12-28"); assert.strictEqual(a.length, 2);
+  assert.deepStrictEqual(a[0], [String(now - 10500), "c42", a[0][2], "Ada", "say", "10", "2", "สวัสดี ทุกคน"]); assert.deepStrictEqual(a[1].slice(3), ["Ada", "me", "1.5", "1", "โบกมือ"]); assert.deepStrictEqual(rows("2026-12-29").map((r) => r.slice(3)), [["Bob", "ooc", "20", "3", "ข้ามวัน"]]);
+  fs.writeFileSync(path.join(LOG, "2026-12-01.txt"), "x"); fs.writeFileSync(path.join(LOG, "note.txt"), "x"); now += 6 * 86400e3; say(A, { mode: "say", text: "ใหม่", range: 1 }); run(); assert.deepStrictEqual(logs(), ["2026-12-29.txt", "2027-01-04.txt", "note.txt"], "ลบเฉพาะไฟล์แชทที่เกิน 7 วัน");
+  now += 86400e3; say(A, { mode: "say", text: "อีกวัน", range: 1 }); run(); assert.deepStrictEqual(logs(), ["2027-01-04.txt", "2027-01-05.txt", "note.txt"]); active.delete(1);
+});
+test("เขียนประวัติไม่ได้: แชทยังใช้ได้ และลองเขียนใหม่ครั้งถัดไป", () => {
+  fs.rmSync(LOG, { recursive: true, force: true }); fs.writeFileSync(LOG, "ขวาง"); say(A, { mode: "say", text: "หนึ่ง", range: 1 }); run(); assert.strictEqual(lines(B).length, 1);
+  fs.unlinkSync(LOG); now += 5000; say(A, { mode: "say", text: "สอง", range: 1 }); run(); const [d] = logs(); assert.deepStrictEqual(rows(d.slice(0, 10)).map((r) => r[7]), ["หนึ่ง", "สอง"]);
 });
 test("แต่ละระยะ: คนในระยะเท่านั้นที่เห็น ทั้งแชทและบนหัว · คนละโลกไม่เห็น", () => {
   for (const [range, who] of [[0, [A, B]], [1, [A, B, C]], [2, [A, B, C, D]]]) {

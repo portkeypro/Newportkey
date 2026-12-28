@@ -64,7 +64,7 @@ const req = (method, url, body, cookie) => new Promise((ok, no) => {
     if (q.url.startsWith("/token")) return r.end('{"token":"t1"}');
     if (q.url.startsWith("/v2/")) return r.end(q.headers.authorization === "Bearer t1" ? '{"tags":["1.9.0","1.20.1","latest","1.20.0"]}' : "{}");
     if (q.url === "/cut.zip") { r.writeHead(200, { "Content-Length": 900000 }); r.write("x"); return setTimeout(() => r.destroy(), 200); }
-    if (q.url === "/slow.zip") { r.writeHead(200, { "Content-Length": 900000 }); r.write("x".repeat(300000)); return undefined; }
+    if (q.url === "/slow.zip") { r.writeHead(200, { "Content-Length": 900000 }); r.write("x".repeat(300000)); return setTimeout(() => r.destroy(), 6000); }   // ค้างแล้วหลุด (Windows ลบไฟล์ที่ยังโหลดค้างไม่ได้)
     const b = fs.readFileSync(path.join(root, q.url)); r.writeHead(200, { "Content-Length": b.length }); return r.end(b);
   }).listen(PORT + 1, "127.0.0.1"); kids.push({ kill: () => { files.close(); files.closeAllConnections(); } });
   start(process.env.PWSH || (process.platform === "win32" ? "powershell" : "pwsh"), ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(root, "loop.ps1"), REPO, root]);
@@ -79,9 +79,9 @@ const req = (method, url, body, cookie) => new Promise((ok, no) => {
   await power("restart\n5\nแก้บัคด่วน"); await until(async () => { const p = await plan(); return p && p.kind === "restart" && p.mins === 5; }, 8000, "plan 5 min");
   assert.match(fresh(), /CHAT .*ในอีก 5 นาที/); assert.match(fresh(), /LOG .*จากเว็บ: BOSS.*แก้บัคด่วน/); assert.ok(!/CHAT .*แก้บัคด่วน/.test(fresh())); ok("รีจากเว็บแบบ 5 นาที: ประกาศ เห็นเวลาในเว็บ เหตุผลอยู่ในประวัติเท่านั้น");
   await power("cancel"); await until(async () => !(await plan()), 8000, "cancel"); assert.match(fresh(), /ยกเลิก.*BOSS/); ok("ยกเลิกจากเว็บ");
-  await power("restart\n0\n"); await saw(/STOPSERVER restart/, 18000, "restart now"); assert.match(fresh(), /CHAT .*10 วินาที/); ok("รีจากเว็บแบบทันที: เตือน 10 วินาทีแล้วรีจริง");
+  await power("restart\n0\nเทส"); await saw(/STOPSERVER restart/, 18000, "restart now"); assert.match(fresh(), /CHAT .*10 วินาที/); ok("รีจากเว็บแบบทันที: เตือน 10 วินาทีแล้วรีจริง");
   await until(async () => !(await plan()), 8000, "plan gone");
-  await power("stop\n0\n"); await saw(/STOPSERVER stop/, 18000, "stop now"); ok("ปิดจากเว็บ: ปิดจริง ไม่ใช่รี");
+  await power("stop\n0\nเทส"); await saw(/STOPSERVER stop/, 18000, "stop now"); ok("ปิดจากเว็บ: ปิดจริง ไม่ใช่รี");
 
   // ---- ประกาศ ----
   const word = "คืนนี้ 21:00 \"สอบ\"\nเจอกัน 🎉"; assert.strictEqual((await post("announce", `[[6,"b",1,"red"],[9,"",0,""]]\n${word}`)).code, 200); await saw(/ANN /, 8000, "announce");
@@ -108,6 +108,6 @@ const req = (method, url, body, cookie) => new Promise((ok, no) => {
   let s = await st(); assert.deepStrictEqual([s.ver, s.base.back], ["1.20.1", "1.20.0"]); const kept = fs.readdirSync(path.join(root, "base-backup")); assert.strictEqual(kept.length, 1); assert.match(fs.readFileSync(path.join(root, "base-backup", kept[0], "server", "ArcaneMPServer.exe"), "utf8"), /1\.20\.0/);
   assert.strictEqual(fs.readFileSync(path.join(root, "base-backup", kept[0], "data", "money.json"), "utf8"), '{"a0":5}'); assert.ok(fs.existsSync(path.join(root, "base-backup", kept[0], "server.json"))); assert.ok(!fs.existsSync(path.join(root, "base-update")) && !fs.existsSync(path.join(root, "Game.exe"))); assert.ok(!fs.readdirSync(root).some((n) => /\.(new|before)$/.test(n))); ok("อัปทันที: นับ 10 วินาที สำรอง เปลี่ยนไฟล์ เปิดใหม่ เช็กว่าขึ้น");
   fs.writeFileSync(path.join(root, "data", "money.json"), '{"a0":9}'); assert.strictEqual(await base("back"), 200); await step("ok", 60000); s = await st(); assert.deepStrictEqual([s.ver, s.base.back], ["1.20.0", ""]); assert.match(exe(), /1\.20\.0/); assert.match(fs.readFileSync(path.join(root, "data", "money.json"), "utf8"), /9/); ok("ย้อนรุ่น: ได้รุ่นเดิม ข้อมูลผู้เล่นไม่ถูกย้อน");
-  await base(`go\n${from1("1.20.1.zip")}\n3600`); await step("wait"); await power("restart\n0\n"); await step("start", 40000); fs.writeFileSync(path.join(root, "crash"), ""); await step("bad"); s = await st(); assert.deepStrictEqual([s.ver, s.base.error], ["1.20.0", "exit 3 4"]); assert.match(exe(), /1\.20\.0/); ok("มีคนรีก่อนถึงเวลา: อัปไปพร้อมกัน · รุ่นใหม่เปิดไม่ขึ้น: ใส่รุ่นเดิมคืน");
+  await base(`go\n${from1("1.20.1.zip")}\n3600`); await step("wait"); await power("restart\n0\nเทส"); await step("start", 40000); fs.writeFileSync(path.join(root, "crash"), ""); await step("bad"); s = await st(); assert.deepStrictEqual([s.ver, s.base.error], ["1.20.0", "exit 3 4"]); assert.match(exe(), /1\.20\.0/); ok("มีคนรีก่อนถึงเวลา: อัปไปพร้อมกัน · รุ่นใหม่เปิดไม่ขึ้น: ใส่รุ่นเดิมคืน");
   assert.ok(!/does not answer/.test(text)); console.log("web-power: ผ่านทั้งหมด");
 })().catch((e) => { console.error(`FAIL ${e.message}`); process.exitCode = 1; }).finally(() => { for (const k of kids) k.kill(); fs.rmSync(root, { recursive: true, force: true }); });
