@@ -8,10 +8,10 @@ function world(o = {}) {
   const p = { id: 7, chat: [], props: {}, pos: { x: 1000, y: 2000, z: 145 }, area: "Overland", sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = { m, ...q }; }, clearProp: (k) => { delete p.props[k]; }, emit: (e, d) => { if (!S.mute) (cl[e] || []).forEach((f) => f(d)); } };
   const s = base(); Object.assign(s, {
     Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Exports: { get: () => ({ can: () => S.admin, registerPerms() {} }) },
-    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, id: made.length + 1, params: {}, setMaterialParam(s, n, v) { this.params[n] = v; return true; }, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, set rotation(v) { this.rot = v; }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
+    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, id: made.length + 1, params: {}, setMaterialParam(s, n, v) { this.params[n] = v; return true; }, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, rots: [], set rotation(v) { this.rot = v; this.rots.push(v); }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
   const c = base(); Object.assign(c, {
     Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emitServer: (n, d) => svc[n](p, S.tamper ? S.tamper(d) : d) }, Camera: { capture: () => ({ rotation: { yaw: S.yaw || 0, pitch: S.pitch || 0 } }) },
-    LocalPlayer: { getPosition: () => p.pos, playClip: (x) => clips.push(x), setPropOffset: (k, q) => { wig.push(q); return true; } },
+    LocalPlayer: { getPosition: () => p.pos, playClip: (x, q) => { clips.push(x); p.clip = q; p.turned = p.yaw; return true; }, setRotation: (y) => { p.yaw = y; return true; }, stopEmote: () => { p.stops = (p.stops || 0) + 1; return true; }, setPropOffset: (k, q) => { wig.push(q); return true; } },
     World: { worldObjectState: (id) => (S.seen === "missing" ? null : S.seen === "failed" ? { actorLive: false, spawnFailed: true } : { actorLive: made.some((x) => x.id === id), material: S.mat === undefined ? "/Game/A/MI_Hat.MI_Hat" : S.mat, slotMaterials: [] }), lineTrace(a, b) { if (S.noGround) return null; if (S.wall && (a.x - S.wall) * (b.x - S.wall) < 0) return { location: { x: S.wall, y: a.y, z: a.z } }; const ga = a.z - S.ground(a.x), gb = b.z - S.ground(b.x); if (ga < 0 || gb > 0) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
   vm.runInNewContext(read("server/main.js"), s); vm.runInNewContext(read("client/main.js"), c);
   return { S, p, objs, made, errors, clips, wig, jobs, live: () => Object.values(objs), last: () => p.chat[p.chat.length - 1], cmd: (t) => sv.chatCommand.forEach((f) => f(p, `/${t}`, t.split(" ")[0], t.split(" ").slice(1))), fire: (n, ...a) => (sv[n] || []).forEach((f) => f(...a)), wait(ms) { const end = clock.t + ms; for (;;) { const j = jobs.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!j) break; clock.t = j.at; if (j.every) j.at += j.every; else off(j); j.fn(); } clock.t = end; } };
@@ -67,6 +67,16 @@ test("สี: ใส่วัสดุของเกมและรูปขอ
 test("ขนาด: เริ่มครึ่งหนึ่ง ปรับแล้วขึ้นตัวใหม่ จำกัดช่วง ใช้กับในมือด้วย", () => {
   const w = world(); w.cmd("gnome stand"); assert.strictEqual(w.live()[0].scale, 0.5); w.cmd("gnome size 0.4"); assert.strictEqual(w.live().length, 1); assert.strictEqual(w.live()[0].scale, 0.4); assert.ok(w.p.chat.some((x) => /29 cm/.test(x)));
   w.cmd("gnome size 99"); assert.strictEqual(w.live()[0].scale, 1.5); w.cmd("gnome size abc"); assert.strictEqual(w.live()[0].scale, 1.5); w.cmd("gnome size 0.4"); w.cmd("gnome hold"); w.wait(200); assert.strictEqual(w.p.props.pkgn_hold.offset.scale, 0.4); assert.strictEqual(w.wig[0].scale, 0.4); w.cmd("gnome size"); assert.match(w.last(), /Size 0.4/);
+});
+const axis = (q, v) => { const { w, x, y, z } = q, [a, b, c] = v, t = [2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)]; return [a + w * t[0] + y * t[2] - z * t[1], b + w * t[1] + z * t[0] - x * t[2], c + w * t[2] + x * t[1] - y * t[0]]; };
+test("เหวี่ยง: หันตามกล้องก่อน ท่าไม่ค้าง สั่งเลิกท่าครั้งเดียว · โนมไปทางเดียวกับที่หัน", () => {
+  const w = world(); w.S.ground = () => 50; w.S.yaw = 200; w.cmd("gnome throw"); assert.strictEqual(w.p.turned, 200); assert.strictEqual(w.p.clip.hold, false); assert.strictEqual(w.p.clip.loop, false);
+  w.wait(2400); assert.ok(!w.p.stops); w.wait(8000); assert.strictEqual(w.p.stops, 1);
+  const P = w.made[0].path, a = P[0], b = P[P.length - 1]; near(((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 360) % 360, 200, 0.5); assert.deepStrictEqual(w.errors, []);
+});
+test("มุมตอนเลื่อน: ตัวตั้งตรง หน้าไปทางที่เดิน · ตอนลอยม้วนไปข้างหน้า ไม่เอียงข้าง", () => {
+  const w = world(); w.cmd("gnome glide"); w.wait(2000); const o = w.made[0], P = o.path, d = [P[9].x - P[8].x, P[9].y - P[8].y], L = Math.hypot(...d), up = axis(o.rot, [0, 0, 1]), f = axis(o.rot, [0, 1, 0]); near(up[2], 1, 1e-6); near(f[0] * d[0] / L + f[1] * d[1] / L, 1, 0.01);
+  const v = world(); v.S.ground = () => 50; v.cmd("gnome throw"); v.wait(700); const q = v.made[0].rot, s = axis(q, [1, 0, 0]); near(s[2], 0, 1e-6); near(Math.abs(s[1]), 1, 1e-6); const r = v.made[0].rots[1], t = axis(r, [0, 0, 1]), n = axis(r, [0, 1, 0]); assert.ok(t[2] < 0.99 && t[0] > 0.05 && n[2] < -0.05, "ม้วนไปข้างหน้า");
 });
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);

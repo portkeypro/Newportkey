@@ -1,10 +1,10 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.5 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.6 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
   const THROW = "/Game/Animation/Human/Hu_BM_Inv_Throw_Fwd_Long_anm.Hu_BM_Inv_Throw_Fwd_Long_anm";
-  const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 300;
+  const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 300, CLIP_MS = 2500;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (l, e) => console.warn(`[${RES}] ${l}:`, e && e.message ? e.message : e);
   const reply = (d) => { try { Events.emitServer("pkgn:answer", JSON.stringify(d)); } catch (e) { warn("answer", e); } };
@@ -35,12 +35,21 @@
     }
     return { from, v, t: 0 }; // ไม่เจอพื้น เซิร์ฟจะบอกให้ลองที่อื่น
   }
+  // เหวี่ยง: หันตัวไปทางที่กล้องมองก่อน · hold ต้องเป็น false เพราะค่าเดิมของเกมคือค้างท่าสุดท้าย ทำให้เดินไม่ได้
+  let swinging = null;
+  const swingStop = () => { if (!swinging) return; clearTimeout(swinging); swinging = null; try { LocalPlayer.stopEmote(); } catch (e) { warn("stop clip", e); } };
+  function swing(yaw) {
+    swingStop();
+    try { LocalPlayer.setRotation(yaw); } catch (e) { warn("turn", e); }
+    swinging = setTimeout(swingStop, CLIP_MS);
+    try { LocalPlayer.playClip(THROW, { loop: false, hold: false }); } catch (e) { warn("clip", e); }
+  }
   Events.on("pkgn:ask", (raw) => {
     const d = parse(raw);
     try {
       const me = LocalPlayer.getPosition(), look = view();
       if (!me) return;
-      if (d.mode === "throw") { const a = arc(me, look); try { LocalPlayer.playClip(THROW, { loop: false }); } catch (e) { warn("clip", e); } return reply({ id: d.id, ...a }); }
+      if (d.mode === "throw") { swing(look.yaw); return reply({ id: d.id, ...arc(me, look) }); }
       const y = look.yaw * RAD, one = () => { const g = ground(me.x + Math.cos(y) * 200, me.y + Math.sin(y) * 200, me.z); return g ? [g] : []; };
       reply({ id: d.id, pts: ["mesh", "stand", "skin"].includes(d.mode) ? one() : path(me, look.yaw) });
     } catch (e) { warn("ask", e); reply({ id: d.id }); }
@@ -73,5 +82,5 @@
       try { LocalPlayer.setPropOffset(d.key, { ...o, roll: (o.roll || 0) + Math.sin(t * 13) * 14, pitch: (o.pitch || 0) + Math.sin(t * 9 + 1) * 10, scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
     }, 50);
   });
-  Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); clearInterval(looking); });
+  Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); swingStop(); clearInterval(looking); });
 })();

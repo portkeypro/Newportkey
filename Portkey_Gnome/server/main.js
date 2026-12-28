@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.5 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.6 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.5";
+const VERSION = "0.1.6";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -28,6 +28,11 @@ const fin = (v) => typeof v === "number" && Number.isFinite(v);
 const point = (p) => !!p && fin(p.x) && fin(p.y) && fin(p.z);
 const parse = (d) => { if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } return d && typeof d === "object" ? d : {}; };
 const vec = (x, y, z) => { try { if (typeof Vector3 === "function") return new Vector3(x, y, z); } catch { /* ใช้แบบ object */ } return { x, y, z }; };
+/** มุมหัน + ม้วนหน้า (องศา) เป็น Quaternion: ส่งเป็น Vector3 แล้วเกมหมุนผิดแกน โนมนอนไถข้าง */
+const turn = (yaw, roll = 0) => {
+  const y = (yaw * Math.PI) / 360, r = (roll * Math.PI) / 360, w = Math.cos(r) * Math.cos(y), x = -Math.sin(r) * Math.cos(y), j = -Math.sin(r) * Math.sin(y), z = Math.cos(r) * Math.sin(y);
+  try { if (typeof Quaternion === "function") return new Quaternion(w, x, j, z); } catch { /* ใช้แบบ object */ } return { w, x, y: j, z };
+};
 const say = (p, t) => { try { p.sendChat(`[Gnome] ${t}`); } catch { /* ออกไปแล้ว */ } };
 const send = (p, ev, d) => { try { p.emit(ev, JSON.stringify(d)); } catch (e) { console.error(`[${RES}] send ${ev} failed: ${e && e.message}`); } };
 const host = () => { try { const a = Exports.get("sixski-admin", "api"); return a && typeof a.can === "function" ? a : null; } catch { return null; } };
@@ -95,9 +100,9 @@ function glide(d, pts) {
     const t = now(); at += (d.speed * (t - last)) / 1000; last = t;
     let a = pts[i], b = pts[(i + 1) % pts.length], L = dist(a, b);
     for (let n = 0; at >= L && n < pts.length; n++) { at -= L; i = (i + 1) % pts.length; a = pts[i]; b = pts[(i + 1) % pts.length]; L = dist(a, b); }
-    const k = L > 0 ? Math.min(1, at / L) : 0, turn = ((headingOf(a, b) - yaw + 540) % 360) - 180;
-    yaw += Math.max(-25, Math.min(25, turn));
-    try { g.o.position = vec(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); g.o.rotation = vec(0, yaw - 90, 0); } catch (e) { console.error(`[${RES}] move failed: ${e && e.message}`); stop(d.p); }
+    const k = L > 0 ? Math.min(1, at / L) : 0, bend = ((headingOf(a, b) - yaw + 540) % 360) - 180;
+    yaw += Math.max(-25, Math.min(25, bend));
+    try { g.o.position = vec(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k); g.o.rotation = turn(yaw - 90); } catch (e) { console.error(`[${RES}] move failed: ${e && e.message}`); stop(d.p); }
   }, GLIDE_MS));
 }
 /** เหวี่ยง: ลอยเป็นโค้ง หมุนไปด้วย แล้วลุกขึ้นยืนตรงจุดตก */
@@ -110,7 +115,7 @@ function fly(d, f) {
   const timer = setInterval(() => {
     try {
       const t = Math.min(f.t, (now() - start) / 1000), p = at(t);
-      g.o.position = vec(p.x, p.y, p.z); g.o.rotation = vec(0, heading - 90, (t * 540) % 360);
+      g.o.position = vec(p.x, p.y, p.z); g.o.rotation = turn(heading - 90, (t * 540) % 360);
       if (t < f.t) return;
       clearInterval(timer);
       later(d, 150, () => { swap(d, put(p, d.area, heading + 180, { animation: ANIM.stand })); });
