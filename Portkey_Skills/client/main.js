@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Skills (ฝั่งผู้เล่น)  v1.18.1
+// Portkey_Skills (ฝั่งผู้เล่น)  v1.19.0
 // - v1.18.0 🎓 ฝึกคาถาด้วยมินิเกมลากเส้นของเกม (การ์ดกด F, ui/lesson.html)
 // - v1.17.0 แป้นพิมพ์ไทยก็กด 1-4 ร่ายคาถาได้
 // - v1.14.0 สลับชุดคาถาด้วยลูกกลิ้งเมาส์อย่างเดียว (ปิดปุ่ม F1-F4 และ 5-8 ของเกม)
@@ -459,7 +459,7 @@
     les.state = state;
     if (cardTimer) { clearTimeout(cardTimer); cardTimer = null; }
     const ask = state === "invite" || state === "fail";
-    lesHold(ask && !chatTyping && !lesOtherUi);
+    lesHold((ask && !chatTyping && !lesOtherUi) || (state === "run" && !lesOtherUi));   // v1.19.0 ระหว่างเล่นก็ถือไว้: มินิเกมเป็นหน้าหลัก ป้ายกด F ของระบบอื่น (เช่น ผงฟลู) ซ่อนหมด
     const me = les;
     if (ask) cardTimer = setTimeout(safe("card small", () => { if (les === me && les.state === state) lesSet("later"); }), CARD_MS);
     if (state === "pass") cardTimer = setTimeout(safe("card done", () => { if (les === me) lesEnd(); }), PASS_MS);
@@ -478,7 +478,7 @@
   const lesDefine = (S, g) => {
     // บทที่วาดเองมีได้ 16 บท: ลบของเก่าก่อนทุกครั้ง
     try { for (const id of S.lessons() || []) if (id !== g.id) S.undefine(id); } catch { /* ไม่มี */ }
-    const def = { title: g.title, path: g.path, checkpoints: g.checkpoints, chaser: g.chaser };
+    const def = g.look ? { title: g.title, look: g.look, chaser: g.chaser } : { title: g.title, path: g.path, checkpoints: g.checkpoints, chaser: g.chaser };
     // v1.18.1 รูปเส้นทองคู่ (art) · รูปไหนเกมไม่รับก็ตัดออกทีละอย่าง มินิเกมยังเปิดได้เสมอ
     const icon = g.icon ? { icon: g.icon } : null, art = g.art ? { art: g.art } : null;
     const tries = [art && icon && { ...art, ...icon }, art, icon, {}].filter(Boolean);
@@ -502,8 +502,10 @@
     if (book) bookClose();
     const known = {}; try { for (const n of S.supportedSpells() || []) known[norm(n)] = n; } catch { /* ไม่มี */ }
     let name = (les.names || []).map((n) => known[norm(n)]).find(Boolean) || "";
-    lesHold(false);
-    if (!name) {
+    if (name) {
+      // v1.19.0 บทของเกม: ใช้ลายเดิมแต่ตั้งเวลาไฟแดงเอง ทุกคนจะยากเท่ากัน · เกมไม่รับ = เปิดบทของเกมตรงๆ
+      try { if (les.chaser && has(S, "define") && !lesDefine(S, { id: "pk_look", title: String(les.en || name).toUpperCase(), look: name, chaser: les.chaser })) name = "pk_look"; } catch (e) { warn("lesson look", e); }
+    } else {
       if (!les.glyph || !has(S, "define")) return lesErr("ไม่มีลายของคาถานี้");
       const why = lesDefine(S, les.glyph); if (why) return lesErr(why);
       name = les.glyph.id;
@@ -554,7 +556,8 @@
     if (lesSelf) return;
     lesOtherUi = !!v && v !== "false";
     if (lesOtherUi) { holdF = false; return; }                                  // หน้าต่างนั้นกันปุ่มให้อยู่แล้ว
-    if (les && (les.state === "invite" || les.state === "fail") && !chatTyping) setTimeout(safe("hold again", () => { if (les && (les.state === "invite" || les.state === "fail") && !lesOtherUi && !book) lesHold(true); }), 50);
+    const need = () => !!les && (((les.state === "invite" || les.state === "fail") && !chatTyping) || les.state === "run" || les.state === "wait");
+    if (need()) setTimeout(safe("hold again", () => { if (need() && !lesOtherUi && !book) lesHold(true); }), 50);
   });
   on("portkey:chatOpen", (v) => { chatTyping = v === true || v === "true"; });
   const lesFree = () => { try { if (has(Chat, "isOpen") && Chat.isOpen()) return false; } catch { /* ไม่มี */ } return !chatTyping && !lesOtherUi && !book; };

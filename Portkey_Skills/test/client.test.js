@@ -422,7 +422,7 @@ function lessonClient(o = {}) {
 }
 test("v1.18.0 การ์ดชวน: F เป็นของการ์ด · เข้าฝึก › ไม่ผ่าน › ลองใหม่ › ผ่าน", () => {
   const c = lessonClient(); c.open(); const v = c.card(); assert.strictEqual(v.o.focus, false); v.on["les:ready"](); assert.strictEqual(c.last().state, "invite"); assert.deepStrictEqual(c.ui(), [true]);
-  c.keys.f(); assert.deepStrictEqual(c.S.calls.map((x) => x[0]), ["define", "start"]); assert.deepStrictEqual(c.ui(), [true, false]); assert.strictEqual(c.last().state, "");
+  c.keys.f(); assert.deepStrictEqual(c.S.calls.map((x) => x[0]), ["define", "start"]); assert.deepStrictEqual(c.ui(), [true], "v1.19.0 ระหว่างเล่นยังถือหน้าจอไว้"); assert.strictEqual(c.last().state, "");
   c.keys.f(); assert.strictEqual(c.S.calls.length, 2, "กดซ้ำระหว่างเล่นไม่เริ่มซ้อน");
   c.fin("failed", 99); c.fin("failed"); assert.strictEqual(c.last().state, "fail"); c.keys.f(); c.fin("completed"); assert.deepStrictEqual(c.said(), ["start", "fail", "start", "done"]);
   c.les({ op: "pass", token: "T", h: "ได้คาถา Protego", t: "ตรา", book: true }); assert.strictEqual(c.last().state, "pass"); c.runTimers(9000); assert.ok(c.card().dead);
@@ -452,6 +452,18 @@ test("v1.18.1 รูปเส้นทองคู่: ส่งให้เก�
   assert.deepStrictEqual(run({}), ["icon+art"]); assert.deepStrictEqual(run({ badIcon: true }), ["icon+art", "art"]); assert.deepStrictEqual(run({ badArt: true }), ["icon+art", "art", "icon"]);
   const rep = (o) => { const c = lessonClient(o); c.les({ op: "define", list: [{ id: "a", title: "A", art: { path: "a", mask: "b" } }, { id: "b", title: "B" }] }); return c.sent.filter(([e]) => e === "pkskills:lesson").pop()[1]; };
   let d = rep({}); assert.deepStrictEqual([d.ok, d.art, d.artErr], [2, 1, ""]); d = rep({ badArt: true }); assert.deepStrictEqual([d.ok, d.art, d.artErr], [2, 0, "a file-not-found"]);
+});
+
+test("v1.19.0 มินิเกมเป็นหน้าหลัก: ถือหน้าจอจนจบ · หน้าอื่นปิดแล้วถือต่อ · เลือกไว้ก่อน = ปล่อย", () => {
+  const c = lessonClient(); c.open({ state: "auto" }); assert.deepStrictEqual(c.ui(), [true]);
+  c.handlers["portkey:uiOpen"](true); c.handlers["portkey:uiOpen"](false); c.runTimers(50); assert.deepStrictEqual(c.ui(), [true, true]);
+  c.fin("cancelled"); assert.strictEqual(c.ui().pop(), false);
+  const d = lessonClient(); d.open({ state: "auto" }); d.fin("completed"); assert.deepStrictEqual(d.ui(), [true]); d.les({ op: "pass", token: "T", h: "x" }); assert.strictEqual(d.ui().pop(), false);
+});
+test("v1.19.0 บทของเกมใช้เวลาไฟแดงของเรา · เกมไม่รับ = เปิดบทของเกมตรงๆ", () => {
+  const ch = { story: 4, easy: 4, normal: 4, hard: 4 }, seen = []; const c = lessonClient(), old = c.S.define; c.S.define = (id, d) => { seen.push([id, d]); return old(id, d); };
+  c.open({ names: ["Lumos"], chaser: ch, state: "auto" }); assert.strictEqual(seen[0][1].look, "Lumos"); assert.strictEqual(seen[0][1].chaser.story, 4); assert.ok(!("path" in seen[0][1])); assert.deepStrictEqual(c.S.calls.pop(), ["start", "pk_look"]);
+  const d = lessonClient(); d.S.define = () => ({ ok: false, reason: "unknown-look" }); d.open({ names: ["Lumos"], chaser: ch, state: "auto" }); assert.deepStrictEqual(d.S.calls.pop(), ["start", "Lumos"]);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

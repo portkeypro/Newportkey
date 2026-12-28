@@ -45,7 +45,7 @@
 .bk-tb th,.bk-tb td{text-align:left;padding:5px;border-bottom:1px solid var(--c26262b, #26262b);vertical-align:top}
 .bk-tb th{color:var(--t8d8d94, #8d8d94);font-weight:500}
 .bk-as{background:var(--c5a3a10, #5a3a10);color:var(--tffd79a, #ffd79a);border-radius:10px;padding:7px 12px;margin-bottom:8px}
-.bk-stu{display:grid;grid-template-columns:18px 58px minmax(0,1fr) auto minmax(110px,160px);align-items:center;gap:8px;padding:5px 10px;min-height:40px;border-radius:10px;background:var(--c18181b, #18181b);margin-bottom:5px}
+.bk-stu{display:grid;grid-template-columns:18px 58px minmax(120px,1fr) auto minmax(110px,1.35fr);align-items:center;gap:8px;padding:5px 10px;min-height:40px;border-radius:10px;background:var(--c18181b, #18181b);margin-bottom:5px}
 .bk-stu.got{opacity:.6}
 .bk-nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bk-lb{text-align:right;font-size:11px;display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap;color:var(--t8d8d94, #8d8d94)}
@@ -63,3 +63,9 @@ button.bk-chip{cursor:pointer;background:var(--c3b2a12, #3b2a12);color:var(--tf2
 .bk-subs label{display:flex;align-items:center;gap:4px;cursor:pointer}
 .bk-tc{background:var(--c18181b, #18181b)}
 @media (max-width:720px){.bk-lib{grid-template-columns:1fr}.bk-qs{max-height:200px}.bk-tbr{grid-template-columns:18px 1fr 1fr}}
+/* v1.7.0 คาบวาดคาถา / ดวลเวท */
+.bk-lb{align-items:center}.bk-lb .btn{white-space:nowrap}
+.bk-chip.w{border-color:var(--cf2c75c, #f2c75c);color:var(--tf2c75c, #f2c75c)}
+.bk-live{margin:6px 0 8px;border:1px solid var(--c6b4d1f, #6b4d1f)}
+.bk-ski{width:34px;height:34px;object-fit:contain;background:#1b1512;border-radius:7px;padding:3px}
+.bk .btn:disabled{opacity:.45;cursor:default}

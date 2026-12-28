@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>Portkey_Book: สุ่มคู่ดวล</title>
+<style>*{margin:0}html,body{width:100%;height:100%;overflow:hidden;background:transparent;pointer-events:none}canvas{display:block;width:100vw;height:100vh}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// Portkey_Book v1.7.0 ✨ สุ่มคู่ดวล: ไฟแดง 2 ดวงกระโดดบนหัว › ไม้กายสิทธิ์ไขว้ + ควันแดงบนหัวคนที่ได้
+//   pair:set = เริ่มช่วงใหม่ { op: roll|pair, at: ผ่านมาแล้วกี่ ms, ... } · pair:pos = ตำแหน่งหัวบนจอ { player.id: [x, y, ขนาด] | null } · pair:off = จางหาย
+//   ควันทุกก้อนยึดกับตำแหน่งหัว "ตอนนี้" เสมอ คนเดินแล้วไม่ทิ้งห่าง · มีหางควันเฉพาะตอนกระโดดไปอีกหัว
+(() => {
+  const cv = document.getElementById("c"), X = cv.getContext("2d");
+  let seed = 7; const R = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const cl = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a))), ez = (t) => 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
+  const img = (src) => { const i = new Image(); i.src = src; return i; };
+  const SM = img("img/pair/smoke.webp"), WD = img("img/pair/wand.webp"), CELL = 160;   // ควัน 11 แบบ: 0-6 แดงเข้ม 7-10 ร้อน
+  const puff = (k, s) => { if (SM.complete && SM.naturalWidth) X.drawImage(SM, k * CELL, 0, CELL, CELL, -s / 2, -s / 2, s, s); };
+  function fit() { cv.width = innerWidth; cv.height = innerHeight; }
+  addEventListener("resize", fit); fit();
+
+  // ---- ตำแหน่งหัว: เดาการเคลื่อนที่ระหว่างที่รอค่าถัดไป ----
+  const H = new Map();
+  function setPos(all) {
+    const now = performance.now();
+    for (const [id, v] of Object.entries(all)) {
+      const o = H.get(id);
+      if (!v) { H.delete(id); continue; }
+      const n = { x: v[0], y: v[1], s: v[2], t: now, vx: 0, vy: 0 };
+      if (o && now - o.t < 200) {
+        const dt = Math.max(4, now - o.t), vx = (n.x - o.x) / dt, vy = (n.y - o.y) / dt;
+        if (Math.hypot(vx, vy) * dt < 0.25) { n.vx = o.vx * 0.4 + vx * 0.6; n.vy = o.vy * 0.4 + vy * 0.6; }
+      }
+      H.set(id, n);
+    }
+  }
+  function head(id, now) {
+    const h = H.get(String(id)); if (!h || now - h.t > 400) return null;
+    const d = Math.min(now - h.t, 34), k = innerHeight / 1080;
+    return { x: (h.x + h.vx * d) * innerWidth, y: (h.y + h.vy * d) * innerHeight, w: Math.max(46 * k, Math.min(138 * k, h.s * innerHeight * 0.62)) };
+  }
+  function glow(x, y, r, c, a) { if (a <= 0 || r <= 0) return; const g = X.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(0.35, `rgba(${c},${a * 0.28})`); g.addColorStop(1, `rgba(${c},0)`); X.fillStyle = g; X.fillRect(x - r, y - r, 2 * r, 2 * r); }
+
+  // ---- ไฟแดงกระโดด ----
+  const rnd = (n) => { const z = Math.sin(n) * 43758.5453; return z - Math.floor(z); };
+  function at(seq, tt, heads, t, now) {
+    let i = 0; while (i + 1 < tt.length && t >= tt[i + 1]) i++;
+    const a = head(heads[seq[i]], now), last = i + 1 >= seq.length, b = last ? a : head(heads[seq[i + 1]], now);
+    if (!a && !b) return null;
+    const p = a || b, q = b || a, e = last ? t + 1 : tt[i + 1], m = Math.min(0.17, (e - tt[i]) * 0.55), k = last ? 0 : cl(t, e - m, e), s = k * k * (3 - 2 * k);
+    return { x: p.x + (q.x - p.x) * s, y: p.y + (q.y - p.y) * s - Math.sin(Math.PI * s) * Math.min(60, Math.hypot(q.x - p.x, q.y - p.y) * 0.2), w: p.w + (q.w - p.w) * s, f: t - tt[i] };
+  }
+  function orb(o, seq, d, t, now, fade) {
+    const p = at(seq, d.tt, d.heads, t, now); if (!p) return;
+    const al = cl(t, 0, 0.15) * fade;
+    for (let j = Math.floor((t - 0.62) * 50); j <= t * 50; j++) {
+      const u = j / 50, a = (t - u) / 0.62; if (u < 0 || a > 1 || a < 0) continue;
+      const q = at(seq, d.tt, d.heads, u, now); if (!q) continue;
+      const r = rnd(j * 12.9898 + o * 7), r2 = (r * 97) % 1, s = q.w * (0.26 + a * 0.72) * (0.7 + r * 0.6);
+      X.save(); X.translate(q.x + (r - 0.5) * q.w * (0.16 + a * 0.4), q.y + (r2 - 0.5) * q.w * 0.2 - a * q.w * 0.42); X.rotate(r * 6.28 + a * 1.4);
+      X.globalAlpha = al * 0.72 * Math.min(1, a * 8) * Math.pow(1 - a, 1.3); puff(j % 7, s);
+      if (r2 < 0.3) { X.globalCompositeOperation = "screen"; X.globalAlpha *= 0.7; puff(7 + (j % 4), s * 0.7); }
+      X.restore();
+    }
+    const fl = Math.exp(-p.f * 9);
+    X.save(); X.globalCompositeOperation = "screen"; glow(p.x, p.y, p.w * 0.75, "210,22,14", al * (0.3 + 0.25 * fl)); glow(p.x, p.y, p.w * (0.13 + 0.1 * fl), "255,150,95", al * (0.6 + 0.4 * fl));
+    for (let j = 0; j < 9; j++) { const q = (t * 1.3 + j * 0.37) % 1; X.fillStyle = `rgba(255,${120 + j * 9},70,${al * (1 - q) * 0.9})`; X.beginPath(); X.arc(p.x + Math.sin(j * 5.1 + t * 3) * p.w * 0.3, p.y + p.w * 0.1 - q * p.w * 0.7, p.w * 0.011 * (1.4 - q), 0, 7); X.fill(); }
+    X.restore();
+  }
+
+  // ---- ไม้ไขว้ + ควัน ----  (b = วินาทีที่เกิด · ก้อนลอยวนซ้ำไปเรื่อยๆ จนกว่าจะนับ 3-2-1)
+  const PART = [0, 1].map(() => Array.from({ length: 88 }, (_, i) => ({ burst: i < 34, b: i < 34 ? R() * 0.22 : 0.2 + R() * 3.2, a: R() * 6.283, s: R(), k: Math.floor(R() * 7), front: R() > 0.62, l: 1.3 + R() * 1.1, r: (R() - 0.5) * 1.1, hot: R() < 0.22 })));
+  const SPARK = [0, 1].map(() => Array.from({ length: 46 }, () => ({ a: R() * 6.283, v: 0.35 + R() * 1.1, l: 0.35 + R() * 0.8, z: R() })));
+  function smoke(h, ps, t, front, fade) {
+    const u = h.w;
+    for (const p of ps) {
+      if (p.front !== front) continue;
+      let a = t - p.b; if (a < 0) continue; if (!p.burst) a %= 3.2; if (a > p.l) continue;
+      const f = a / p.l, rad = u * (0.1 + 0.42 * ez(f * 1.5) * (p.burst ? 1 : 0.45) * (0.5 + p.s * 0.7)), sz = u * (0.24 + 0.62 * Math.pow(f, 0.6)) * (0.7 + p.s * 0.5);
+      X.save(); X.translate(h.x + Math.cos(p.a + f * p.r * 2) * rad * 1.15, h.y + u * 0.12 + Math.sin(p.a) * rad * 0.5 - u * 0.34 * f * (0.6 + p.s * 0.5)); X.rotate(p.a + f * p.r * 1.6);
+      X.globalAlpha = fade * Math.min(1, f * 7) * Math.pow(1 - f, 1.35) * (front ? 0.3 : 0.6); puff(p.k, sz);
+      if (p.hot) { X.globalCompositeOperation = "screen"; X.globalAlpha *= 0.55 * (1 - f); puff(7 + (p.k % 4), sz * 0.8); }
+      X.restore();
+    }
+  }
+  function wand(h, t, side, fade) {
+    if (!WD.complete || !WD.naturalWidth) return;
+    const k = ez(cl(t, 0, 0.36)), z = cl(t, 0.2, 0.75), ov = Math.sin(z * 9) * Math.exp(-z * 5) * 0.07, L = h.w * 1.02 * (WD.naturalWidth / 360), hh = (L * WD.naturalHeight) / WD.naturalWidth;
+    X.save(); X.translate(h.x + side * (1 - k) * h.w * 0.5, h.y); X.scale(side, 1); X.rotate(-0.57 - (1 - k) * 1.4 - side * ov); X.globalAlpha = k * fade; X.drawImage(WD, -L / 2, -hh / 2, L, hh); X.restore();
+  }
+  function crossed(n, id, t, now, fade) {
+    const h = head(id, now); if (!h) return; const u = h.w, pl = 0.9 + 0.1 * Math.sin(t * 5 + n);
+    X.save(); X.globalCompositeOperation = "screen"; glow(h.x, h.y, u * 0.85, "190,18,14", 0.26 * pl * cl(t, 0, 0.2) * fade); X.restore();
+    smoke(h, PART[n], t, false, fade); wand(h, t, 1, fade); wand(h, t, -1, fade);
+    const f = t - 0.16;
+    if (f > 0) {
+      X.save(); X.globalCompositeOperation = "screen"; const fl = Math.exp(-f * 6) * fade;
+      glow(h.x, h.y, u * (0.35 + Math.min(1, f) * 1.2), "255,205,170", 0.95 * fl); glow(h.x, h.y, u * 0.16, "255,120,70", 0.55 * pl * fade);
+      for (const p of SPARK[n]) {
+        const q = f / p.l; if (q >= 1) continue; const d = u * 0.75 * p.v * ez(q), x = h.x + Math.cos(p.a) * d, y = h.y + Math.sin(p.a) * d * 0.8 + u * 0.35 * q * q, len = u * 0.05 * (1 - q);
+        X.strokeStyle = `rgba(255,${(120 + p.z * 110) | 0},${(60 + p.z * 90) | 0},${(1 - q) * fade})`; X.lineWidth = Math.max(1, u * 0.009 * (1 - q * 0.6)); X.beginPath(); X.moveTo(x, y); X.lineTo(x - Math.cos(p.a) * len, y - Math.sin(p.a) * len); X.stroke();
+      }
+      X.restore();
+    }
+    smoke(h, PART[n], t, true, fade);
+  }
+
+  let D = null, t0 = 0, offAt = 0;
+  function draw(now) {
+    X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.globalCompositeOperation = "source-over"; X.clearRect(0, 0, cv.width, cv.height);
+    if (!D) return;
+    const t = (now - t0) / 1000, fade = offAt ? 1 - cl((now - offAt) / 1000, 0, 0.55) : 1; if (fade <= 0) { D = null; return; }
+    if (D.op === "roll") { orb(0, D.a, D, t, now, fade); orb(1, D.b, D, t, now, fade); }
+    else { crossed(0, D.a, t, now, fade); if (D.b !== D.a) crossed(1, D.b, t, now, fade); }
+  }
+  const loop = (now) => { draw(now); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  const on = (n, f) => addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } if (d) f(d); });
+  let got = false;
+  on("pair:set", (d) => { got = true; offAt = 0; D = d.op === "roll" ? { ...d, tt: d.tt.map((x) => x / 1000) } : d; t0 = performance.now() - (Number(d.at) || 0); });
+  on("pair:pos", setPos);
+  on("pair:off", () => { offAt = offAt || performance.now(); });
+  const ready = () => { if (!got && typeof callEvent === "function") callEvent("pair:ready", null); };
+  ready(); const rt = setInterval(() => { if (got) clearInterval(rt); else ready(); }, 500);
+})();
+</script>
+</body>
+</html>
