@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.14 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.2.0 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -136,7 +136,7 @@
     if (!d.on) { carrying = false; poseStop(); if (raising) clipStop(); if (!clipTimer) lockCast(false); return; }   // เลิกกลางคันตอนกำลังชู
     const o = d.offset || {}, t0 = Date.now(), w = wriggler(o, ROTS[d.rot] || ROTS.s);
     if (d.clip) { try { posed = LocalPlayer.playClip(d.clip, { loop: false, hold: true, upperBody: true }) !== false; } catch (e) { warn("pose", e); } } else poseStop();
-    if (d.carry) { carrying = true; lockCast(true); }
+    if (d.carry) { if (clipTimer) { clearTimeout(clipTimer); clipTimer = null; raising = false; act = null; } carrying = true; lockCast(true); }   // ขว้างไม่ได้ กลับมาถือต่อ: ท่าถือต้องไม่ถูกเวลาเลิกท่าเหวี่ยงตัด
     wig = setInterval(() => {
       track();
       if (d.still) return;   // ตัวที่มีท่าทางของตัวเอง ไม่ต้องขยับให้

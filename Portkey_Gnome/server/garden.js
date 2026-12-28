@@ -1,0 +1,394 @@
+// =====================================================================
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์) — สวนโนม (v0.2.0)
+// - แอดมินเดินปักมุมเขต (กลับมาบรรจบที่มุม 1) แล้วปักรูโนมในเขต
+// - โนมโผล่จากรู เดินเล่น เห็นคนใกล้ก็วิ่งลงรู · กด F จับ · โดนจับแล้วตัวใหม่โผล่จากรูแบบสุ่ม
+// - คลิกซ้ายขว้าง: ตกนอกเขต = นับ + มีโอกาสได้ของ · ตกในเขต = วิ่งกลับลงรู · กด G = เก็บเข้ากระเป๋า
+// - เซิร์ฟไม่รู้ความสูงพื้น: ตอนบันทึก เครื่องแอดมินวัดพื้นทั้งสวนเป็นตารางส่งมาเก็บ
+// - โนมมีอยู่เฉพาะตอนมีคนอยู่ใกล้สวน
+// ไฟล์ data\Portkey_Gnome\gardens.json
+// =====================================================================
+const PAGE = "gnome", PERM = "gnomeGarden", ITEM = "gnome";
+const FEET = 95, TICK_MS = 200, NEAR_CM = 6000, SLEEP_MS = 15000;
+const MAX_GARDENS = 20, MAX_CORNERS = 24, MAX_HOLES = 12, MAX_SPAN = 8000, MAX_ITEMS = 20;
+const CLOSE_CM = 150, GAP_CM = 100;
+const SEE_CM = 350, GRAB_CM = 220, GRAB_MAX_CM = 400;
+const WALK = 45, RUN = 360;                      // ซม. ต่อวินาทีของตัวเต็มขนาด (คูณขนาดตัว)
+const GRID = 24, STEP_CM = 40, CLIMB_CM = 45;    // ตารางพื้น · ก้าวละ 40 ซม. สูงต่างเกิน 45 = เดินไม่ผ่าน
+const MOUND = "/Game/Gameplay/InventoryObjects/Foraging/Meshes/SM_Horklump_Mound.SM_Horklump_Mound";
+// เสียงร้องตอนโดนจับ: own = ไฟล์ ui/snd/cry.mp3 (หน้าจอแต่ละคนเล่นเอง ดังตามระยะ) · ที่เหลือเสียงของเกม (ชื่อมีจริงในไฟล์เกม) · แอดมินเลือกและลองฟังได้ในหน้าโนม
+const CRIES = [["own", "เสียงที่ส่งมา", "own"], ["mandrake", "ถอนแมนเดรก", "creature_mandrake_pull_Play"], ["scream", "แมนเดรกกรีดร้อง", "ZZH_01_01_HerbologyIntro_PIM_MandrakeScream"], ["niffler", "นิฟเฟลอร์ร้องแหลม", "Beast_Niffler_Vox_Squeal_Hard_Play"], ["caught", "นิฟเฟลอร์โดนจับ", "Beast_Niffler_Vox_Captured_Play"], ["squirrel", "กระรอกร้อง", "Squirrel_pain_react"], ["off", "ไม่มีเสียง", ""]];
+const CRY_SEC = 3, CRY_RANGE = 2000;
+const NUM = { min: [1, 30], max: [1, 30], respMin: [1, 600], respMax: [1, 600], chance: [0, 100] };
+
+const fin = (v) => typeof v === "number" && Number.isFinite(v);
+const clampInt = (v, [lo, hi], def) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const headingOf = (a, b) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** จุดอยู่ในรูปหลายเหลี่ยมไหม */
+function inside(pts, x, y) {
+  let r = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > y) !== (b.y > y) && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) r = !r;
+  }
+  return r;
+}
+function cuts(a, b, c, d) {
+  const side = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+}
+/** เส้นใหม่จากมุมล่าสุดไป p ตัดกับขอบที่ปักไว้แล้วไหม */
+const crosses = (pts, p) => pts.slice(0, -2).some((a, i) => cuts(a, pts[i + 1], pts[pts.length - 1], p));
+
+/** ความสูงพื้นของจุดหนึ่ง · null = ไม่มีพื้น */
+function heightAt(g, x, y) {
+  const m = g.map;
+  if (!m) {   // ไม่มีตาราง: ถ่วงน้ำหนักจากมุมและรู
+    let s = 0, w = 0;
+    for (const p of [...g.pts, ...g.holes]) { const d = dist(p, { x, y }); if (d < 1) return p.z; const k = 1 / (d * d); s += p.z * k; w += k; }
+    return w ? s / w : null;
+  }
+  const u = (x - m.x) / m.cell, v = (y - m.y) / m.cell, i = Math.floor(u), j = Math.floor(v);
+  if (i < 0 || j < 0 || i >= m.nx - 1 || j >= m.ny - 1) return null;
+  const a = m.h[j * m.nx + i], b = m.h[j * m.nx + i + 1], c = m.h[(j + 1) * m.nx + i], d = m.h[(j + 1) * m.nx + i + 1];
+  if (![a, b, c, d].every(fin)) return null;
+  const p = u - i, q = v - j;
+  return (a * (1 - p) + b * p) * (1 - q) + (c * (1 - p) + d * p) * q;
+}
+/** เดินตรงจาก a ไป b ได้ไหม: อยู่ในเขตตลอด มีพื้น ไม่ชันเกิน */
+function walkable(g, a, b) {
+  const n = Math.max(1, Math.ceil(dist(a, b) / STEP_CM)); let last = heightAt(g, a.x, a.y);
+  for (let i = 1; i <= n; i++) {
+    const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n, h = heightAt(g, x, y);
+    if (h === null || !inside(g.pts, x, y) || (last !== null && Math.abs(h - last) > CLIMB_CM)) return false;
+    last = h;
+  }
+  return true;
+}
+
+function clean(g) {
+  const pt = (p) => ({ x: Math.round(+p.x), y: Math.round(+p.y), z: Math.round(+p.z) }), ok = (p) => p && [p.x, p.y, p.z].every((v) => Number.isFinite(Number(v)));
+  const n = {}; for (const [k, def] of [["min", 10], ["max", 15], ["respMin", 10], ["respMax", 30], ["chance", 20]]) n[k] = clampInt(g[k] ?? def, NUM[k], def);
+  n.max = Math.max(n.min, n.max); n.respMax = Math.max(n.respMin, n.respMax);
+  const m = g.map, map = m && [m.x, m.y, m.cell].every(fin) && m.cell > 0 && Array.isArray(m.h) && m.h.length === m.nx * m.ny ? m : null;
+  return {
+    id: String(g.id), name: String(g.name || "สวนโนม").trim().slice(0, 30) || "สวนโนม", on: g.on !== false, area: String(g.area || "Overland"),
+    pts: (Array.isArray(g.pts) ? g.pts : []).filter(ok).map(pt).slice(0, MAX_CORNERS), holes: (Array.isArray(g.holes) ? g.holes : []).filter(ok).map(pt).slice(0, MAX_HOLES),
+    ...n, items: [...new Set((Array.isArray(g.items) ? g.items : []).map(String))].slice(0, MAX_ITEMS), cry: CRIES.some((c) => c[0] === g.cry) ? g.cry : CRIES[0][0], bag: g.bag !== false, mound: g.mound !== false, map,
+  };
+}
+
+module.exports = function createGarden(o) {
+  const { RES, VERSION, store, save, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy, stow, sizeOf, ANIM, lastErr } = o;
+  const data = store("gardens", { list: [] });
+  data.list = (Array.isArray(data.list) ? data.list : []).filter((g) => g && g.id).map(clean).filter((g) => g.pts.length >= 3 && g.holes.length);
+  const byId = (id) => data.list.find((g) => g.id === String(id || ""));
+  const refresh = () => { try { host() && host().refreshPage(PAGE); } catch { /* ไม่เป็นไร */ } };
+  const saved = () => { save("gardens"); refresh(); };
+  const log = (p, d) => { try { host() && host().log("props", p, null, d); } catch { /* ไม่เป็นไร */ } };
+
+  // ---------------- โนมในสวน ----------------
+  const runs = new Map();    // garden.id -> { list, next: [เวลาที่ตัวใหม่โผล่], target, seen }
+  const loose = new Map();   // key -> { g, timer } ตัวที่ตกนอกสวน รอหายไป
+  const mounds = new Map();  // garden.id -> [key]
+  const near = new Map();    // player.id -> id โนมที่ขึ้นป้าย F อยู่
+  let seq = 0;
+  const middle = (g) => { const xs = g.pts.map((p) => p.x), ys = g.pts.map((p) => p.y), c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; return { ...c, r: Math.max(...g.pts.map((p) => dist(p, c))) }; };
+  const respawn = (g, now) => now + rand(g.respMin, g.respMax) * 1000;
+
+  /** เปลี่ยนตัวที่เห็น: ตัวใหม่มาก่อน ตัวเก่าหายทีหลังนิดเดียว จะได้ไม่กะพริบ */
+  function show(g, n, animation, speed) {
+    const was = n.obj;
+    n.obj = put(n, g.area, n.heading, { animation, ...(speed ? { motion: { speed, heading: n.heading, followGround: true } } : {}) });
+    if (was) setTimeout(() => drop(was), 100);
+    return !!n.obj;
+  }
+  function settle(g, n, now) {   // ตำแหน่งตอนนี้ของตัวที่กำลังเดิน
+    const L = n.leg; if (!L) return;
+    const k = Math.min(1, (now - L.t0) / L.ms);
+    n.x = L.a.x + (L.b.x - L.a.x) * k; n.y = L.a.y + (L.b.y - L.a.y) * k;
+    const h = heightAt(g, n.x, n.y); if (h !== null) n.z = h;
+  }
+  function idle(g, n, now, ms) { n.st = "idle"; n.leg = null; n.until = now + ms; show(g, n, ANIM.stand); }
+  function go(g, n, now, b, st, hole) {
+    const speed = (st === "run" ? RUN : WALK) * sizeOf(), a = { x: n.x, y: n.y }, d = dist(a, b);
+    if (d < 5) { n.leg = null; return false; }
+    n.st = st; n.hole = hole || null; n.heading = headingOf(a, b); n.leg = { a, b: { x: b.x, y: b.y }, t0: now, ms: (d / speed) * 1000 };
+    show(g, n, st === "run" ? ANIM.run : ANIM.walk, speed); return true;
+  }
+  function wander(g, n, now) {
+    for (let i = 0; i < 12; i++) {
+      const a = rand(0, Math.PI * 2), r = rand(150, 500), b = { x: n.x + Math.cos(a) * r, y: n.y + Math.sin(a) * r };
+      if (walkable(g, n, b)) return go(g, n, now, b, "walk");
+    }
+    n.until = now + 3000; return false;   // ไม่มีทางเดิน ยืนต่อ
+  }
+  /** หนีคน: ลงรูที่ใกล้และไม่ต้องวิ่งเข้าหาคน · ไม่มีรูแบบนั้น = วิ่งไปทางที่ห่างคนที่สุด */
+  function flee(g, n, now, from) {
+    const away = (b) => { const d = dist(n, b) || 1, f = dist(n, from) || 1; return ((b.x - n.x) * (n.x - from.x) + (b.y - n.y) * (n.y - from.y)) / (d * f); };
+    const hole = g.holes.filter((h) => dist(n, h) < 30 || (away(h) > -0.3 && walkable(g, n, h))).sort((a, b) => dist(n, a) - dist(n, b))[0];
+    n.scared = now;
+    if (hole) { if (!go(g, n, now, hole, "run", hole)) hide(g, n, now); return; }
+    let best = null;
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = { x: n.x + Math.cos(a) * 350, y: n.y + Math.sin(a) * 350 }; if ((!best || dist(b, from) > dist(best, from)) && walkable(g, n, b)) best = b; }
+    if (best) go(g, n, now, best, "run");
+  }
+  function remove(g, n) { const r = runs.get(g.id); if (r) r.list = r.list.filter((x) => x !== n); if (n.obj) drop(n.obj); n.obj = null; }
+  /** ลงรู: เดี๋ยวโผล่ใหม่จากรูไหนก็ได้ (gone = ตัวที่โดนขว้างกลับมา มีตัวแทนไปแล้ว) */
+  function hide(g, n, now) { remove(g, n); const r = runs.get(g.id); if (r && !n.gone) r.next.push(now + rand(3000, 8000)); }
+  function spawn(g, r, now, people) {
+    const free = g.holes.filter((h) => !people.some((p) => dist(p.at, h) < 300)), h = pick(free.length ? free : g.holes);
+    const n = { id: ++seq, x: h.x, y: h.y, z: h.z, heading: rand(0, 360), obj: null, scared: 0 };
+    idle(g, n, now, rand(500, 1500));
+    if (!n.obj) { r.next.push(now + 10000); return; }
+    r.list.push(n);
+  }
+  function clear(id) {
+    const r = runs.get(id); if (!r) return; runs.delete(id);
+    for (const n of r.list) if (n.obj) drop(n.obj);
+  }
+  function step(g, n, now, people) {
+    settle(g, n, now);
+    const close = people.reduce((m, p) => { const d = Math.abs(p.at.z - FEET - n.z) < 300 ? dist(p.at, n) : Infinity; return d < m.d ? { d, at: p.at } : m; }, { d: Infinity, at: null });
+    if (n.leg && now - n.leg.t0 >= n.leg.ms) { const h = n.hole; n.leg = null; if (h) return hide(g, n, now); if (close.d >= SEE_CM || n.gone) return idle(g, n, now, rand(2000, 6000)); n.scared = 0; }
+    if (n.gone) {
+      if (n.st === "idle" && now >= n.until) { const h = g.holes.slice().sort((a, b) => dist(n, a) - dist(n, b))[0]; if (!go(g, n, now, h, "run", h)) hide(g, n, now); }
+      return;
+    }
+    if (close.d < SEE_CM && now - n.scared > (n.st === "run" ? 1500 : 0)) {
+      if (n.st !== "run" || !n.leg || close.d < 180) return flee(g, n, now, close.at);
+    }
+    if (!n.leg && n.st === "run") return idle(g, n, now, 1000);
+    if (n.st === "idle" && now >= n.until) wander(g, n, now);
+  }
+  function tell(p, id, g) { if ((near.get(p.id) || 0) === id) return; if (id) near.set(p.id, id); else near.delete(p.id); send(p, "pkgn:near", { id, bag: !!(g && g.bag) }); }
+  function tick(now = Date.now()) {
+    const people = data.list.some((g) => g.on) ? online().map((p) => ({ p, at: posOf(p) })).filter((x) => x.at) : [], seen = new Map();
+    for (const g of data.list) {
+      if (!g.on) { clear(g.id); continue; }
+      const c = middle(g), here = people.filter((x) => x.at.areaId === g.area && dist(x.at, c) < c.r + NEAR_CM);
+      let r = runs.get(g.id);
+      if (!here.length) { if (r && now - r.seen > SLEEP_MS) clear(g.id); continue; }
+      if (!r) runs.set(g.id, (r = { list: [], next: [], target: Math.round(rand(g.min, g.max)), seen: now }));
+      r.seen = now;
+      while (r.list.filter((n) => !n.gone).length + r.next.length < r.target) r.next.push(now + rand(0, 4000));
+      const due = r.next.filter((t) => t <= now); r.next = r.next.filter((t) => t > now);
+      for (const _ of due) spawn(g, r, now, here);
+      for (const n of [...r.list]) step(g, n, now, here);
+      for (const { p, at } of here) {
+        if (busy(p) || pins.has(p.id)) continue;
+        for (const n of r.list) { const d = dist(at, n); if (d < GRAB_CM && Math.abs(at.z - FEET - n.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: n.id, g }); }
+      }
+    }
+    for (const { p } of people) { const s = seen.get(p.id); tell(p, s ? s.id : 0, s && s.g); }
+  }
+
+  // ---------------- จับ / ขว้าง / เก็บ ----------------
+  /** เสียงร้องออกจากตัวคนจับ คนรอบ ๆ 20 เมตรได้ยินด้วย · fly = กำลังลอย { from, v, t, obj } เสียงไปกับตัวโนมแล้วค่อย ๆ เบาลง */
+  function cry(p, kind, alone, fly) {
+    const ev = (CRIES.find((c) => c[0] === kind) || [])[2]; if (!ev) return true;
+    if (ev === "own") {
+      const at = posOf(p); if (!at) return false;
+      for (const x of alone ? [p] : online()) { const w = posOf(x); if (w && w.areaId === at.areaId && dist(w, at) < CRY_RANGE + (fly ? 6000 : 0)) send(x, "pkgn:cry", { who: p.id, x: at.x, y: at.y, z: at.z, range: CRY_RANGE, ...(fly ? { x: fly.from.x, y: fly.from.y, z: fly.from.z, v: fly.v, t: fly.t } : {}) }); }
+      return true;
+    }
+    try { if (fly) return !!Audio.playSoundOnObject(fly.obj, ev, { duration: Math.min(CRY_SEC, fly.t) }); if (alone) return !!Audio.playSoundForPlayer(p, ev, { duration: CRY_SEC }); return !!Audio.playSoundOnPlayer(p, ev, { range: CRY_RANGE, duration: CRY_SEC }); }
+    catch (e) { console.warn(`[${RES}] sound ${ev}: ${e && e.message}`); return false; }
+  }
+  function grab(p, raw) {
+    const id = Number(parse(raw).id), at = posOf(p); if (!at || busy(p) || pins.has(p.id)) return;
+    for (const g of data.list) {
+      const r = runs.get(g.id), n = r && r.list.find((x) => x.id === id); if (!n) continue;
+      settle(g, n, Date.now());
+      if (at.areaId !== g.area || dist(at, n) > GRAB_MAX_CM || Math.abs(at.z - FEET - n.z) > 300) return;
+      if (!carry(p, { garden: g.id, bag: g.bag })) return;
+      cry(p, g.cry);
+      remove(g, n); if (!n.gone) r.next.push(respawn(g, Date.now()));
+      return tell(p, 0);
+    }
+  }
+  /** หลุดมือลอยออกไปแล้ว: ร้องอีกครั้ง */
+  const flown = (p, wild, f, obj) => { const g = byId(wild.garden); if (g) cry(p, g.cry, false, { ...f, obj }); };
+  /** โนมที่ขว้างตกพื้นแล้ว */
+  function land(p, wild, at, metres, area, heading) {
+    const g = byId(wild.garden), n = { id: ++seq, x: at.x, y: at.y, z: at.z, heading, obj: null, scared: 0, gone: true }, m = metres.toFixed(1);
+    if (g && g.on && g.area === area && inside(g.pts, at.x, at.y)) {
+      toast(p, `ขว้างไป ${m} เมตร ยังไม่พ้นสวน โนมวิ่งกลับลงรู`, false);
+      const r = runs.get(g.id); if (!r) return;
+      idle(g, n, Date.now(), 700); if (n.obj) r.list.push(n);
+      return;
+    }
+    const obj = put(n, area, heading, { animation: ANIM.stand });
+    if (obj) loose.set(obj.key, { g: obj, timer: setTimeout(() => { loose.delete(obj.key); drop(obj); }, 5000) });
+    toast(p, `ขว้างไป ${m} เมตร พ้นสวนแล้ว`);
+    const b = bag(), items = g && b ? g.items.filter((id) => b.item(id)) : [];
+    if (!items.length || Math.random() * 100 >= g.chance) return;
+    const id = pick(items), it = b.item(id); let res = null;
+    try { res = b.give(p, id, 1); } catch (e) { console.warn(`[${RES}] give ${id}: ${e && e.message}`); }
+    if (res && res.ok) toast(p, `โนมทำ${it.label}หล่น เก็บเข้ากระเป๋าแล้ว`);
+    else toast(p, `โนมทำ${it.label}หล่น แต่กระเป๋าใส่ไม่ได้`, false);
+  }
+  function keep(p, wild) {
+    if (!wild.bag) return;
+    const b = bag(); if (!b) return toast(p, "เปิดกระเป๋าไม่ได้ตอนนี้", false);
+    let r = null; try { ensureItem(b); r = b.give(p, ITEM, 1); } catch (e) { console.warn(`[${RES}] give ${ITEM}: ${e && e.message}`); }
+    if (!r || !r.ok) return toast(p, (r && r.msg) || "กระเป๋าใส่ไม่ได้", false);
+    stow(p); toast(p, "เก็บโนมเข้ากระเป๋าแล้ว");
+  }
+  function ensureItem(b) { if (typeof b.ensureItem === "function") b.ensureItem(ITEM, { label: "โนม", icon: "🥔", image: `/${RES}/ui/img/gnome.webp`, desc: "จับมาจากสวน เอาไปขายได้", maxStack: 20, weight: 1 }); }
+
+  // ---------------- กองดินที่ปากรู ----------------
+  function unmound(id) { for (const k of mounds.get(id) || []) { try { WorldObject.destroy(k); } catch { /* ไม่มีแล้ว */ } } mounds.delete(id); }
+  function mound(g) {
+    unmound(g.id); if (!g.on || !g.mound) return;
+    const keys = []; mounds.set(g.id, keys);
+    g.holes.forEach((h, i) => {
+      const key = `${RES}-hole-${g.id}-${i}`;
+      try { const w = WorldObject.create(key, MOUND, { x: h.x, y: h.y, z: h.z, yaw: (i * 137) % 360, collision: false, streamRange: 15000 }); if (!w) return; keys.push(key); if (g.area !== "Overland" && typeof w.setVirtualWorld === "function") w.setVirtualWorld(0, g.area); }
+      catch (e) { console.warn(`[${RES}] hole ${i}: ${e && e.message}`); }
+    });
+  }
+  const reset = (g) => { clear(g.id); mound(g); };
+
+  // ---------------- ปักเขตในเกม ----------------
+  const pins = new Map();   // player.id -> { id, name, pts, holes, closed, area, wait }
+  const pinSend = (p, k) => send(p, "pkgn:pin", { on: true, name: k.name, pts: k.pts, holes: k.holes, closed: k.closed, wait: !!k.wait });
+  function pinEnd(p, back) {
+    const k = pins.get(p.id); if (!k) return; pins.delete(p.id); clearTimeout(k.timer);
+    send(p, "pkgn:pin", { on: false }); try { host() && host().release(p, back ? PAGE : ""); } catch { /* ไม่เป็นไร */ }
+  }
+  function pinStart(p, id, name) {
+    if (busy(p)) return { error: "ปล่อยโนมในมือก่อน" };
+    if (pins.has(p.id)) return null;
+    const k = { id, name, pts: [], holes: [], closed: false, area: "" }; pins.set(p.id, k); tell(p, 0);
+    try { host() && host().hold(p); } catch { /* ไม่เป็นไร */ }
+    pinSend(p, k); return null;
+  }
+  function pinOp(p, raw) {
+    const k = pins.get(p.id), d = parse(raw); if (!k) return;
+    if (!can(p, PERM)) return pinEnd(p, false);
+    if (d.op === "cancel") { toast(p, "ยกเลิกแล้ว"); return pinEnd(p, true); }
+    if (k.wait) return;
+    if (d.op === "undo") { if (k.holes.length) k.holes.pop(); else if (k.closed) k.closed = false; else k.pts.pop(); return pinSend(p, k); }
+    if (d.op === "save") {
+      if (!k.closed) return toast(p, "เดินกลับไปที่มุม 1 แล้วกด G ให้เส้นบรรจบกันก่อน", false);
+      if (!k.holes.length) return toast(p, "ปักรูโนมอย่างน้อย 1 รู", false);
+      return scan(p, k);
+    }
+    if (d.op !== "pin") return;
+    const at = posOf(p); if (!at) return toast(p, "อ่านตำแหน่งไม่ได้", false);
+    if (k.pts.length && at.areaId !== k.area) return toast(p, "ตรงนี้อยู่คนละแผนที่กับมุมแรก", false);
+    const feet = at.z - FEET, q = { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(fin(d.z) && Math.abs(d.z - feet) <= 120 ? d.z : feet) };
+    if (!k.closed) {
+      if (k.pts.length >= 3 && dist(k.pts[0], q) <= CLOSE_CM) {
+        if (crosses(k.pts.slice(1), k.pts[0])) return toast(p, "เส้นปิดเขตตัดกับเส้นอื่น ถอนมุมล่าสุดแล้วปักใหม่", false);
+        k.closed = true; return pinSend(p, k);
+      }
+      if (k.pts.length >= MAX_CORNERS) return toast(p, `ปักได้ไม่เกิน ${MAX_CORNERS} มุม`, false);
+      if (k.pts.some((a) => dist(a, q) < GAP_CM)) return toast(p, "ใกล้มุมที่ปักไว้แล้วเกินไป", false);
+      if (k.pts.some((a) => dist(a, q) > MAX_SPAN)) return toast(p, `สวนกว้างได้ไม่เกิน ${MAX_SPAN / 100} เมตร`, false);
+      if (crosses(k.pts, q)) return toast(p, "เส้นตัดกับเส้นที่ปักไว้แล้ว", false);
+      k.area = at.areaId; k.pts.push(q); return pinSend(p, k);
+    }
+    if (!inside(k.pts, q.x, q.y)) return toast(p, "รูต้องอยู่ในเขต", false);
+    if (k.holes.length >= MAX_HOLES) return toast(p, `ปักได้ไม่เกิน ${MAX_HOLES} รู`, false);
+    if (k.holes.some((a) => dist(a, q) < GAP_CM)) return toast(p, "ใกล้รูที่ปักไว้แล้วเกินไป", false);
+    k.holes.push(q); pinSend(p, k);
+  }
+  /** ให้เครื่องแอดมินวัดความสูงพื้นทั้งสวน แล้วค่อยบันทึก */
+  function scan(p, k) {
+    const all = [...k.pts, ...k.holes], xs = k.pts.map((q) => q.x), ys = k.pts.map((q) => q.y), zs = all.map((q) => q.z);
+    const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0, h = Math.max(...ys) - y0, cell = Math.max(100, Math.ceil(Math.max(w, h) / GRID));
+    k.wait = { x: x0 - cell, y: y0 - cell, cell, nx: Math.ceil(w / cell) + 3, ny: Math.ceil(h / cell) + 3, top: Math.max(...zs) + 250, low: Math.min(...zs) - 600 };
+    k.timer = setTimeout(() => finish(p, k, null), 10000);
+    pinSend(p, k); send(p, "pkgn:scan", k.wait);
+  }
+  function mapped(p, raw) {
+    const k = pins.get(p.id), w = k && k.wait, h = parse(raw).h; if (!w) return;
+    const ok = Array.isArray(h) && h.length === w.nx * w.ny && h.every((v) => v === null || (fin(v) && v <= w.top + 1 && v >= w.low - 1));
+    finish(p, k, ok ? { x: w.x, y: w.y, cell: w.cell, nx: w.nx, ny: w.ny, h: h.map((v) => (v === null ? null : Math.round(v))) } : null);
+  }
+  function finish(p, k, map) {
+    if (pins.get(p.id) !== k) return;
+    // วัดได้ไม่ถึงครึ่ง = ใช้ไม่ได้ เดาจากมุมและรูแทน
+    if (map && map.h.filter((v) => v !== null).length < map.h.length / 2) map = null;
+    let g = byId(k.id); const part = { area: k.area, pts: k.pts, holes: k.holes, map };
+    if (g) Object.assign(g, part); else if (data.list.length < MAX_GARDENS) data.list.push((g = clean({ id: k.id, name: k.name, ...part })));
+    if (g) { reset(g); log(p, { gnomeGarden: g.name, corners: k.pts.length, holes: k.holes.length }); toast(p, `บันทึก${g.name}แล้ว · ${k.pts.length} มุม ${k.holes.length} รู${map ? "" : " · วัดพื้นไม่ได้ โนมอาจจมหรือลอยบ้าง"}`); }
+    save("gardens"); pinEnd(p, true); refresh();
+  }
+
+  // ---------------- เมนูแอดมิน ----------------
+  function state(p, opts) {
+    const b = bag(), all = b && typeof b.items === "function" ? b.items() : [], im = new Map(all.map((x) => [x.id, x]));
+    const slim = (x) => ({ id: x.id, label: x.label, icon: x.icon, image: x.image || "", cat: x.category });
+    return {
+      list: data.list.map((g) => ({ id: g.id, name: g.name, on: g.on, corners: g.pts.length, holes: g.holes.length, min: g.min, max: g.max, respMin: g.respMin, respMax: g.respMax, chance: g.chance, cry: g.cry, bag: g.bag, mound: g.mound, flat: !g.map,
+        items: g.items.filter((id) => im.has(id)).map((id) => slim(im.get(id))) })),
+      cries: CRIES.map((c) => [c[0], c[1]]), hasBag: !!b, all: opts && opts.all ? all.map(slim) : null, cats: opts && opts.all && b && typeof b.categories === "function" ? b.categories() : null,
+    };
+  }
+  const err = (t) => ({ error: t });
+  const one = (fn) => (p, d) => { const g = byId(d.id); return g ? fn(p, d, g) : err("ไม่พบสวนนี้"); };
+  const ACTS = {
+    add(p, d) {
+      const id = String(d.id || ""), name = String(d.name || "").trim().slice(0, 30);
+      if (!/^gd[a-z0-9]{4,20}$/.test(id) || byId(id)) return err("สร้างไม่ได้ ลองใหม่อีกครั้ง");
+      if (!name) return err("ใส่ชื่อสวนก่อน");
+      if (data.list.length >= MAX_GARDENS) return err(`สร้างได้ไม่เกิน ${MAX_GARDENS} สวน`);
+      return pinStart(p, id, name);
+    },
+    edit: one((p, d, g) => pinStart(p, g.id, g.name)),
+    set: one((p, d, g) => {
+      const k = String(d.k || "");
+      if (k === "name") { const v = String(d.v || "").trim().slice(0, 30); if (!v) return err("ใส่ชื่อสวนก่อน"); g.name = v; }
+      else if (["on", "bag", "mound"].includes(k)) g[k] = d.v === true;
+      else if (Object.prototype.hasOwnProperty.call(NUM, k)) {
+        const v = Math.round(Number(d.v)), [lo, hi] = NUM[k]; if (d.v === "" || !Number.isFinite(v) || v < lo || v > hi) return err(`ใส่ได้ ${lo} ถึง ${hi}`);
+        g[k] = v;   // ช่องคู่: อีกช่องขยับตามไม่ให้สลับกัน
+        if (k === "min") g.max = Math.max(g.max, v); if (k === "max") g.min = Math.min(g.min, v);
+        if (k === "respMin") g.respMax = Math.max(g.respMax, v); if (k === "respMax") g.respMin = Math.min(g.respMin, v);
+      } else return null;
+      if (["min", "max", "on"].includes(k)) clear(g.id); if (["on", "mound"].includes(k)) mound(g);
+      saved(); log(p, { gnomeSet: g.name, [k]: g[k] }); return null;
+    }),
+    cry: one((p, d, g) => { if (!CRIES.some((c) => c[0] === d.v)) return err("ไม่พบเสียงนี้"); g.cry = d.v; saved(); return cry(p, g.cry, true) ? null : err("เกมไม่เล่นเสียงนี้ ลองเสียงอื่น"); }),
+    // จิ้มรูป = ใส่ / เอาออก
+    item: one((p, d, g) => {
+      const id = String(d.item || ""), b = bag();
+      if (!d.on) g.items = g.items.filter((x) => x !== id);
+      else if (!b || !b.item(id)) return err("ไม่พบไอเทมนี้ในกระเป๋า");
+      else if (!g.items.includes(id)) { g.items = g.items.filter((x) => b.item(x)); if (g.items.length >= MAX_ITEMS) return err(`ใส่ได้ไม่เกิน ${MAX_ITEMS} อย่าง`); g.items.push(id); }
+      saved(); return null;
+    }),
+    goto: one((p, d, g) => { const h = g.holes[0], at = posOf(p); if (!at || at.areaId !== g.area) return err("สวนนี้อยู่คนละแผนที่ ไปที่แผนที่นั้นก่อน"); try { p.teleport(h.x, h.y, h.z + FEET, { snapToGround: true }); } catch (e) { return err(`ไปไม่ได้: ${e && e.message}`); } return null; }),
+    del: one((p, d, g) => { clear(g.id); unmound(g.id); data.list = data.list.filter((x) => x !== g); saved(); log(p, { gnomeDel: g.name }); return `ลบ${g.name}แล้ว`; }),
+  };
+  function register(h) {
+    h.registerPage({ id: PAGE, name: "โนม", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`, show: (p) => can(p, PERM), state,
+      act: (p, type, d) => (!can(p, PERM) ? err("คุณไม่มีสิทธิ์") : Object.prototype.hasOwnProperty.call(ACTS, type) ? ACTS[type](p, d || {}) : null) });
+  }
+
+  /** /gnomecheck (ฟอนต์แชทไม่มีไทย) */
+  function check(p) {
+    const at = posOf(p), b = bag(), out = [`Portkey_Gnome v${VERSION} - gardens ${data.list.length} - bag ${b ? "OK" : "MISSING"}`];
+    data.list.forEach((g, i) => {
+      const r = runs.get(g.id), c = middle(g), d = at && at.areaId === g.area ? Math.max(0, Math.round((dist(at, c) - c.r) / 100)) : -1, m = g.map ? `${Math.round((100 * g.map.h.filter((v) => v !== null).length) / g.map.h.length)}%` : "none";
+      out.push(`#${i + 1} ${g.on ? "ON" : "OFF"} - corners ${g.pts.length}, holes ${g.holes.length}, ground map ${m} - ${d < 0 ? "other map" : inside(g.pts, at.x, at.y) ? "you are INSIDE" : `about ${d} m away`} - gnomes ${r ? `${r.list.length} out, ${r.next.length} waiting, target ${r.target}` : "asleep (nobody near)"}`);
+    });
+    if (lastErr()) out.push(`Last error: ${lastErr()}`);
+    return out;
+  }
+  function stop() {
+    for (const p of online()) if (pins.has(p.id)) pinEnd(p, false);
+    for (const id of [...runs.keys()]) clear(id); for (const id of [...mounds.keys()]) unmound(id);
+    for (const x of loose.values()) { clearTimeout(x.timer); drop(x.g); } loose.clear();
+    try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
+  }
+  for (const g of data.list) mound(g);
+  return { TICK_MS, tick, grab, flown, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+};
+Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });

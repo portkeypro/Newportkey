@@ -1,12 +1,14 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.14 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.0 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | live | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
+const fs = require("fs"), path = require("path");
+const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.14";
+const VERSION = "0.2.0";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -37,9 +39,11 @@ const turn = (yaw, roll = 0) => {
   try { if (typeof Quaternion === "function") return new Quaternion(w, x, j, z); } catch { /* ใช้แบบ object */ } return { w, x, y: j, z };
 };
 const say = (p, t) => { try { p.sendChat(`[Gnome] ${t}`); } catch { /* ออกไปแล้ว */ } };
+/** แจ้งผู้เล่นเป็นภาษาไทย (แชทไม่มีฟอนต์ไทย) */
+const toast = (p, t, ok = true) => { try { const h = host(); if (h && typeof h.notify === "function") h.notify(p, t, ok, RES); } catch { /* ออกไปแล้ว */ } };
 const send = (p, ev, d) => { try { p.emit(ev, JSON.stringify(d)); } catch (e) { console.error(`[${RES}] send ${ev} failed: ${e && e.message}`); } };
 const host = () => { try { const a = Exports.get("sixski-admin", "api"); return a && typeof a.can === "function" ? a : null; } catch { return null; } };
-const can = (p) => { try { const h = host(); return !!(h && h.can(p, `${RES}.gnomeAdmin`)); } catch { return false; } };
+const can = (p, perm = "gnomeAdmin") => { try { const h = host(); return !!(h && h.can(p, `${RES}.${perm}`)); } catch { return false; } };
 function posOf(p) {
   try {
     const l = p.location(), s = l && l.position && fin(Number(l.position.x)) ? l.position : l;
@@ -65,7 +69,7 @@ function put(at, area, heading, extra) {
 const drop = (g) => { if (g) { try { WorldObject.destroy(g.key); } catch { /* ไม่มีแล้ว */ } } };
 
 // ---------------- การลองของแต่ละคน ----------------
-const demos = new Map(); // player.id -> { p, id, mode, speed, area, from, objs, timers, asked, held }
+const demos = new Map(); // player.id -> { p, id, mode, speed, area, from, objs, timers, asked, held, wild } · wild = จับมาจากสวน { garden, bag }
 function stop(p) {
   const d = demos.get(p.id); if (!d) return;
   demos.delete(p.id);
@@ -96,7 +100,7 @@ function hold(d, nums = [], side = "") {
   d.off = off; d.saved = !!saved; d.hand = at;
   try { if (d.live) ride(d, socket, off, scale); else d.p.equipProp(MESH, { key: PROP_KEY, socket, materials: { 0: HAND_MAT }, offset: { ...off, scale } }); }
   catch (e) { unride(d); say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
-  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "", carry: d.mode === "hold", still: !!d.live }); return true;
+  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "", carry: d.mode === "hold", still: !!d.live, wild: d.wild ? { bag: d.wild.bag } : null }); return true;
 }
 /** โนมตัวจริง (มีท่าทาง ใส่สีแบบตัวบนพื้น) เกาะของจิ๋วที่เกาะมืออีกที */
 function ride(d, socket, off, scale) {
@@ -150,7 +154,7 @@ function ready(d, from, v) {
   return g;
 }
 function fly(d, f, g) {
-  g.o.setScale(size); letGo(d);
+  g.o.setScale(size); letGo(d); if (d.wild) garden.flown(d.p, d.wild, f, g.o);
   const heading = wayOf(f.v), start = now(), spin = Math.max(1, Math.round((f.t * 540) / 360)) * 360;   // หมุนครบรอบพอดีตอนถึงพื้น จะได้ลุกยืนต่อได้เลย
   const at = (t) => ({ x: f.from.x + f.v.x * t, y: f.from.y + f.v.y * t, z: f.from.z + f.v.z * t - (GRAVITY * t * t) / 2 });
   const timer = setInterval(() => {
@@ -159,6 +163,7 @@ function fly(d, f, g) {
       g.o.position = vec(p.x, p.y, p.z); g.o.rotation = turn(heading - 90, ((t / f.t) * spin) % 360);
       if (t < f.t) return;
       clearInterval(timer);
+      if (d.wild) { garden.land(d.p, d.wild, p, dist(f.from, p) / 100, d.area, heading); return later(d, 120, () => stop(d.p)); }
       later(d, 60, () => { swap(d, put(p, d.area, heading, { animation: ANIM.stand })); });
       say(d.p, `Thrown ${(dist(f.from, p) / 100).toFixed(1)} m in ${f.t.toFixed(1)} s`);
       later(d, SHOW_MS, () => stop(d.p));
@@ -206,8 +211,43 @@ function ask(d) {
   d.asked = mode;
   send(p, "pkgn:ask", { id: d.id, mode, pass });
   if (pass) later(d, SWAP_MS, () => hold(d, [], "l"));
-  later(d, 4000, () => { if (d.asked) { say(p, "Your game did not answer. Leave the game, join again and retry."); stop(p); } });
+  const n = (d.asks = (d.asks || 0) + 1);
+  later(d, 4000, () => { if (d.asked && d.asks === n) { if (again(d)) return; say(p, "Your game did not answer. Leave the game, join again and retry."); stop(p); } });
 }
+
+/** ขว้างโนมของสวนไม่ได้ตรงนี้: กลับไปถือต่อ */
+function again(d) {
+  if (!d.wild) return false;
+  d.asked = ""; d.mode = "hold"; if (!hold(d)) { stop(d.p); return true; }
+  toast(d.p, "ขว้างตรงนี้ไม่ได้ ลองที่โล่งกว่านี้", false); return true;
+}
+/** จับโนมจากสวนมาถือ */
+function carry(p, wild) {
+  const from = posOf(p); if (!from || demos.has(p.id)) return false;
+  const d = { p, id: ++seq, mode: "hold", speed: 0, area: from.areaId, from, objs: [], timers: [], asked: "", held: false, wild };
+  demos.set(p.id, d); if (!hold(d)) { stop(p); return false; } return true;
+}
+
+// ---------------- ไฟล์ข้อมูล (แบบเดียวกับ Portkey_Props) ----------------
+function findResDir() {
+  const tries = []; try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
+  tries.push(path.join(process.cwd(), "resources", RES));
+  return tries.find((d) => fs.existsSync(path.join(d, "package.json"))) || tries[tries.length - 1];
+}
+const DATA_DIR = path.join(path.resolve(findResDir(), "..", ".."), "data", RES), stores = {};
+function store(name, fallback) { const file = path.join(DATA_DIR, `${name}.json`); let data = fallback; try { data = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { /* ยังไม่มีไฟล์ */ } stores[name] = { file, data, timer: null }; return data; }
+function flush(s) { clearTimeout(s.timer); s.timer = null; try { fs.mkdirSync(DATA_DIR, { recursive: true }); const t = `${s.file}.tmp`; fs.writeFileSync(t, JSON.stringify(s.data)); fs.renameSync(t, s.file); } catch (e) { console.error(`[${RES}] save failed: ${e && e.message}`); } }
+function save(name) { const s = stores[name]; if (s && !s.timer) s.timer = setTimeout(() => flush(s), 500); }
+
+const bag = () => { try { const b = Exports.get("Portkey_Bag", "api"); return b && typeof b.give === "function" && typeof b.item === "function" ? b : null; } catch { return null; } };
+const online = () => { try { return PlayerManager.getAll(); } catch { return []; } };
+const garden = createGarden({ RES, VERSION, store, save, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy: (p) => demos.has(p.id), stow: stop, sizeOf: () => size, ANIM, lastErr: () => lastErr });
+const guard = (name, fn) => (p, raw) => { try { fn(p, raw); } catch (e) { console.error(`[${RES}] ${name} failed: ${e && e.message}`); } };
+Events.onClient("pkgn:grab", guard("grab", garden.grab));
+Events.onClient("pkgn:keep", guard("keep", (p) => { const d = demos.get(p.id); if (d && d.wild && d.held && d.mode === "hold") garden.keep(p, d.wild); }));
+Events.onClient("pkgn:pinop", guard("pin", garden.pinOp));
+Events.onClient("pkgn:map", guard("map", garden.mapped));
+const gardenTimer = setInterval(() => { try { garden.tick(); } catch (e) { console.error(`[${RES}] garden failed: ${e && e.stack}`); } }, garden.TICK_MS);
 
 Events.onClient("pkgn:throw", (p) => { try { toss(demos.get(p.id)); } catch (e) { console.error(`[${RES}] throw failed: ${e && e.message}`); stop(p); } });
 
@@ -220,7 +260,7 @@ Events.onClient("pkgn:answer", (p, raw) => {
   if (mode === "throw") {
     const at = posOf(p); if (at) { d.from = at; d.area = at.areaId; }   // ถือวิ่งมาไกลจากจุดที่หยิบได้
     const v = a.v, ok = near(a.from, 900, 500) && point(v) && Math.hypot(v.x, v.y, v.z) <= 3000 && fin(a.t) && a.t >= 0.1 && a.t <= 8;
-    if (!ok) { say(p, "Cannot work out the throw here. Try an open place."); return stop(p); }
+    if (!ok) { if (again(d)) return; say(p, "Cannot work out the throw here. Try an open place."); return stop(p); }
     const g = ready(d, a.from, v); if (!g) return;
     return later(d, RELEASE_MS, () => fly(d, { from: a.from, v, t: a.t }, g));
   }
@@ -247,15 +287,18 @@ Events.onClient("pkgn:seen", (p, raw) => {
 });
 
 Events.on("chatCommand", (p, message, command, args) => {
+  if (String(command || "").toLowerCase().replace(/^\//, "") === "gnomecheck") { if (!can(p, "gnomeGarden") && !can(p)) return say(p, "Admins only (rank needs the Gnome permission)."); for (const l of garden.check(p)) say(p, l); return; }
   if (String(command || "").toLowerCase().replace(/^\//, "") !== "gnome") return;
   const a = Array.isArray(args) && args.length ? args : String(message || "").trim().split(/\s+/).slice(1);
   try { start(p, a); } catch (e) { console.error(`[${RES}] /gnome failed: ${e && e.message}`); say(p, `Failed: ${e && e.message}`); }
 });
-for (const ev of ["playerDisconnect", "playerDisconnected"]) Events.on(ev, (p) => { if (p) stop(p); });
+for (const ev of ["playerDisconnect", "playerDisconnected"]) Events.on(ev, (p) => { if (p) { stop(p); garden.leave(p.id); } });
 
 let hostSeen = null;
-function link() { const h = host(); if (!h) { hostSeen = null; return; } if (hostSeen === h) return; try { h.registerPerms(RES, [["gnomeAdmin", "ลองโมเดลโนม /gnome"]], "โนม"); hostSeen = h; } catch (e) { console.error(`[${RES}] registerPerms failed: ${e && e.message}`); } }
-const linkTimer = setInterval(link, 5000);
-Events.on("resourceStop", (name) => { if (name !== RES) return; clearInterval(linkTimer); for (const d of [...demos.values()]) stop(d.p); });
-link();
+function link() { const h = host(); if (!h) { hostSeen = null; return; } if (hostSeen === h) return; try { h.registerPerms(RES, [["gnomeAdmin", "ลองโมเดลโนม /gnome"], ["gnomeGarden", "จัดสวนโนม"]], "โนม"); garden.register(h); hostSeen = h; } catch (e) { console.error(`[${RES}] registerPerms failed: ${e && e.message}`); } }
+let bagSeen = null;
+function linkBag() { const b = bag(); if (b && b !== bagSeen) { try { garden.ensureItem(b); } catch (e) { console.error(`[${RES}] item failed: ${e && e.message}`); } } bagSeen = b; }
+const linkTimer = setInterval(() => { link(); linkBag(); }, 5000);
+Events.on("resourceStop", (name) => { if (name !== RES) return; clearInterval(linkTimer); clearInterval(gardenTimer); for (const d of [...demos.values()]) stop(d.p); garden.stop(); for (const s of Object.values(stores)) if (s.timer) flush(s); });
+link(); linkBag();
 console.log(`[${RES}] v${VERSION} ready`);

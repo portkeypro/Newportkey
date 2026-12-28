@@ -1,11 +1,19 @@
 {
   "name": "Portkey_Gnome",
-  "version": "0.1.14",
+  "version": "0.2.0",
   "author": "Portkey",
-  "description": "โนม (ตัวลอง): แอดมินพิมพ์ /gnome ดูโมเดลยืน เดิน วิ่ง ถือ และเหวี่ยงในเกม · ไฟล์โมเดลอยู่ใน portkey_models ผู้เล่นได้รับเองตอนเข้าเซิร์ฟ",
+  "description": "โนม: สวนโนมให้ผู้เล่นจับ ถือวิ่ง ขว้างออกนอกสวน หรือเก็บไปขาย · ตั้งค่าในเมนูแอดมิน หน้าโนม · /gnomecheck · ไฟล์โมเดลอยู่ใน portkey_models",
   "mafiahub": {
-    "serverScripts": ["server/main.js"],
-    "clientScripts": ["client/main.js"],
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js",
+      "client/garden.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
     "errorBehavior": "continue"
   }
 }

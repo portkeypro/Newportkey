@@ -7,7 +7,8 @@ function world(o = {}) {
   const base = () => ({ JSON, Math, Number, String, Object, Array, Map, Set, Date: { now: () => clock.t }, console: { log() {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) }, setTimeout: (f, ms) => at(f, ms), setInterval: (f, ms) => at(f, ms, ms), clearTimeout: off, clearInterval: off });
   const p = { id: 7, chat: [], props: {}, pos: { x: 1000, y: 2000, z: 145 }, area: "Overland", sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = { m, ...q }; }, clearProp: (k) => { delete p.props[k]; }, emit: (e, d) => { if (!S.mute) (cl[e] || []).forEach((f) => f(d)); } };
   const s = base(); Object.assign(s, {
-    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Exports: { get: (n) => (n === "Portkey_Bag" ? S.bag : { can: () => S.admin, registerPerms() {} }) },
+    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Exports: { get: (n) => (n === "Portkey_Bag" ? S.bag : { can: () => S.admin, registerPerms() {}, registerPage() {} }) }, PlayerManager: { getAll: () => [p] },
+    require: (n) => { if (n === "fs") return { existsSync: () => true, readFileSync() { throw new Error("ENOENT"); }, mkdirSync() {}, writeFileSync() {}, renameSync() {} }; if (n !== "./garden.js") return require(n); const m = { exports: {} }; vm.runInNewContext(`(function(module){${read("server/garden.js")}\n})`, s)(m); return m.exports; }, process: { cwd: () => "/x" },
     WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, id: made.length + 1, params: {}, setMaterialParam(s, n, v) { this.params[n] = v; return true; }, path: [], setScale(v) { this.scale = v; return true; }, set position(v) { this.path.push({ ...v, t: clock.t }); }, rots: [], set rotation(v) { this.rot = v; this.rots.push(v); }, setVirtualWorld(w, a) { this.area = a; }, attachTo(t, a, b) { if (S.refuse) return false; this.on = { t, a, b }; return true; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
   const c = base(); Object.assign(c, {
     Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emitServer: (n, d) => svc[n](p, S.tamper ? S.tamper(d) : d) }, Camera: { capture: () => ({ rotation: { yaw: S.yaw || 0, pitch: S.pitch || 0 } }) },
@@ -26,7 +27,7 @@ test("เดินแบบ A: วนสี่เหลี่ยม หัวห
   const w = world(); w.cmd("gnome walk"); w.wait(60000);
   assert.ok(w.made.length >= 5); w.made.forEach((o) => { near(o.yaw, o.motion.heading - 90, 0.01); assert.ok(o.motion.followGround); });
   for (let i = 1; i < 5; i++) { const a = w.made[i - 1], b = w.made[i], h = a.motion.heading * Math.PI / 180; near(a.x + Math.cos(h) * 300, b.x, 1); near(a.y + Math.sin(h) * 300, b.y, 1); near(b.z, w.S.ground(b.x), 1); }
-  assert.strictEqual(w.live().length, 1); w.cmd("gnome off"); w.wait(5000); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.filter((j) => j.every !== 5000).length, 0);
+  assert.strictEqual(w.live().length, 1); w.cmd("gnome off"); w.wait(5000); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.filter((j) => j.every !== 5000 && j.every !== 200).length, 0);
 });
 test("เดินแบบ B: ตัวเดิมตลอด ความเร็วคงที่ แนบพื้น", () => {
   const w = world(); w.cmd("gnome glide"); w.wait(60000); assert.strictEqual(w.made.length, 1); const P = w.made[0].path; assert.ok(P.length > 590);
