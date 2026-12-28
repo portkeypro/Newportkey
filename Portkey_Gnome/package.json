@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Gnome",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "author": "Portkey",
   "description": "โนม (ตัวลอง): แอดมินพิมพ์ /gnome ดูโมเดลยืน เดิน วิ่ง ถือ และเหวี่ยงในเกม · ไฟล์โมเดลอยู่ใน portkey_models ผู้เล่นได้รับเองตอนเข้าเซิร์ฟ",
   "mafiahub": {

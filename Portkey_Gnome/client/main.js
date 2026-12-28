@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.11 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.12 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -7,6 +7,7 @@
   const RAISE = "/Game/Animation/Human/Hu_BM_Inv_Throw_Hold_Loop_anm.Hu_BM_Inv_Throw_Hold_Loop_anm";
   const PASS = "/Game/Animation/Human/Hu_BM_Inv_Throw_R2L_anm.Hu_BM_Inv_Throw_R2L_anm", PASS_MS = 900;
   const RAD = Math.PI / 180, GRAVITY = 980, FEET = 95, SPEED = 2000, SIDE = 300, RAISE_MS = 1200, CLIP_MS = 2500, THROW_UP = 35;
+  const LEAD = 0.45;   // โนมหลุดมือหลังเริ่มท่าเหวี่ยง 0.45 วินาที วิ่งอยู่ก็ไปข้างหน้าอีก
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (l, e) => console.warn(`[${RES}] ${l}:`, e && e.message ? e.message : e);
   const reply = (d) => { try { Events.emitServer("pkgn:answer", JSON.stringify(d)); } catch (e) { warn("answer", e); } };
@@ -39,11 +40,27 @@
   }
   // ชูโนมขึ้นก่อน แล้วค่อยเหวี่ยง · ทุกท่ามีเวลาเลิก และ hold ต้องเป็น false เพราะค่าเดิมของเกมคือค้างท่าสุดท้าย ทำให้เดินไม่ได้
   let clipTimer = null, raising = false, posed = false;
-  const clip = (path, q) => { try { LocalPlayer.playClip(path, q); } catch (e) { warn("clip", e); } };
-  const clipStop = () => { if (!clipTimer) return; clearTimeout(clipTimer); clipTimer = null; raising = false; try { LocalPlayer.stopEmote(); } catch (e) { warn("stop clip", e); } };
+  // ท่าเต็มตัวหลุดเมื่อเดิน: ถ้ากำลังเดินหรือวิ่ง เล่นเฉพาะช่วงบน ขาวิ่งต่อได้
+  let act = null, pace = { x: 0, y: 0 }, lastAt = null;
+  const moving = () => Math.hypot(pace.x, pace.y) > 40;
+  const clip = (path, q) => { const up = moving(); act = { path, q, up }; try { LocalPlayer.playClip(path, up ? { ...q, upperBody: true } : q); } catch (e) { warn("clip", e); } };
+  /** ความเร็วของเรา (ซม. ต่อวินาที) วัดทุก 0.2 วินาที */
+  function track() {
+    let p = null; try { p = LocalPlayer.getPosition(); } catch { /* ยังไม่พร้อม */ } if (!p) return;
+    const t = Date.now(); if (lastAt && t - lastAt.t < 200) return;
+    if (lastAt) { const s = (t - lastAt.t) / 1000, v = { x: (p.x - lastAt.x) / s, y: (p.y - lastAt.y) / s }; pace = s < 1 && Math.hypot(v.x, v.y) < 1500 ? v : { x: 0, y: 0 }; }
+    lastAt = { x: p.x, y: p.y, t };
+    if (raising && act && !act.up && moving()) clip(act.path, act.q);   // ออกเดินตอนกำลังชู
+  }
+  // ถือค้างไว้: คลิกซ้าย = ขว้าง ระหว่างนั้นห้ามร่ายคาถา (คลิกเดียวกัน และการร่ายทำให้ท่าถือหลุด)
+  let carrying = false, castOff = false;
+  const lockCast = (on) => { if (castOff === on) return; castOff = on; try { LocalPlayer.setCastingEnabled(!on); } catch (e) { warn("casting", e); } };
+  const onClick = () => { if (!carrying) return; carrying = false; try { Events.emitServer("pkgn:throw", "{}"); } catch (e) { warn("throw", e); } };
+  try { Key.bind("mouse1", "down", onClick); } catch (e) { warn("bind mouse1", e); }
+  const clipStop = () => { if (!clipTimer) return; clearTimeout(clipTimer); clipTimer = null; raising = false; act = null; if (!carrying) lockCast(false); try { LocalPlayer.stopEmote(); } catch (e) { warn("stop clip", e); } };
   /** ท่าเหวี่ยงของเกมใช้มือซ้าย: ถือมือขวาอยู่ = ส่งไปมือซ้ายก่อน (เซิร์ฟย้ายตัวโนมตอนกลางท่าส่ง) */
   function throwIt(pass, done) {
-    posed = false; clipStop(); raising = true;
+    carrying = false; posed = false; clipStop(); raising = true; lockCast(true);
     const raise = () => {
       clip(RAISE, { loop: true, blendIn: 0.3 });
       clipTimer = setTimeout(() => {
@@ -60,7 +77,7 @@
     try {
       const me = LocalPlayer.getPosition(), look = view();
       if (!me) return;
-      if (d.mode === "throw") return throwIt(d.pass === true, () => { try { const at = LocalPlayer.getPosition(), b = LocalPlayer.getRotation(); reply({ id: d.id, ...(at && b ? arc(at, b.yaw) : {}) }); } catch (e) { warn("throw", e); reply({ id: d.id }); } });
+      if (d.mode === "throw") return throwIt(d.pass === true, () => { try { const at = LocalPlayer.getPosition(), b = LocalPlayer.getRotation(); reply({ id: d.id, ...(at && b ? arc(moving() ? { x: at.x + pace.x * LEAD, y: at.y + pace.y * LEAD, z: at.z } : at, b.yaw) : {}) }); } catch (e) { warn("throw", e); reply({ id: d.id }); } });
       const y = look.yaw * RAD, one = () => { const g = ground(me.x + Math.cos(y) * 200, me.y + Math.sin(y) * 200, me.z); return g ? [g] : []; };
       reply({ id: d.id, pts: ["mesh", "stand", "skin"].includes(d.mode) ? one() : path(me, look.yaw) });
     } catch (e) { warn("ask", e); reply({ id: d.id }); }
@@ -116,13 +133,15 @@
   const wigStop = () => { if (wig) clearInterval(wig); wig = null; };
   Events.on("pkgn:wiggle", (raw) => {
     const d = parse(raw); wigStop();
-    if (!d.on) { poseStop(); if (raising) clipStop(); return; }   // เลิกกลางคันตอนกำลังชู
+    if (!d.on) { carrying = false; poseStop(); if (raising) clipStop(); if (!clipTimer) lockCast(false); return; }   // เลิกกลางคันตอนกำลังชู
     const o = d.offset || {}, t0 = Date.now(), w = wriggler(o, ROTS[d.rot] || ROTS.s);
     if (d.clip) { try { posed = LocalPlayer.playClip(d.clip, { loop: false, hold: true, upperBody: true }) !== false; } catch (e) { warn("pose", e); } } else poseStop();
+    if (d.carry) { carrying = true; lockCast(true); }
     wig = setInterval(() => {
+      track();
       const t = (Date.now() - t0) / 1000;
       try { LocalPlayer.setPropOffset(d.key, { ...w(t), scale: o.scale || 1 }); } catch (e) { warn("wiggle", e); wigStop(); }
     }, 40);
   });
-  Events.on("resourceStop", (n) => { if (n !== RES) return; wigStop(); poseStop(); clipStop(); clearInterval(looking); });
+  Events.on("resourceStop", (n) => { if (n !== RES) return; carrying = false; wigStop(); poseStop(); clipStop(); lockCast(false); clearInterval(looking); });
 })();
