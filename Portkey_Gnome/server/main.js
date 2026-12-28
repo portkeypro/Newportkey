@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.12 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
-// /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | colour on/off | off   (เฉพาะแอดมิน)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.13 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.12";
+const VERSION = "0.1.13";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -16,14 +16,13 @@ const HOLD = { x: 0, y: 0, z: -50, pitch: 0, yaw: 0, roll: 0 };
 const SPEED = { walk: 45, glide: 45, run: 250 };   // ซม. ต่อวินาที
 const GRAVITY = 980, RELEASE_MS = 450, SWAP_MS = 450, FLY_MS = 33, GLIDE_MS = 100, SHOW_MS = 10000;
 const TALL = 72, SIZE = 0.5, HAND = 0.3;   // โมเดลเต็มสูง 72 ซม. บนพื้นราว 36 ซม. ในมือราว 22 ซม.
-// สีของโนม: ไฟล์โมเดลไม่มีวัสดุ (วัสดุที่ทำเองทำให้เกมเด้ง) ใช้วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูปเป็นรูปของเรา
+// สีของโนมในมือ: มากับโมเดลเอง (portkey_models 1.0.6) สั่งใส่ทีหลังแล้วคนอื่นเห็นเป็นสีเทา · ตัวบนพื้นยังใช้วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูปแบบเดิม
 const MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";
 const HOLD_POSE = "/Game/Animation/Human/Hu_BM_Inv_Mallowsweet_Offer_anm.Hu_BM_Inv_Mallowsweet_Offer_anm";   // ท่าถือตั้งต้นของ Portkey_Bag
-const HAND_MAT = asset("MI_Gnome");   // ของในมือใส่รูปเองไม่ได้ ต้องใช้วัสดุที่ใส่รูปมาแล้ว
 const SKIN = { "Diffuse Map": asset("T_Gnome_D"), "Normal Map": asset("T_Gnome_N") };
 const MATPATH = /^\/[A-Za-z0-9_\/-]{1,240}\.[A-Za-z0-9_-]{1,100}$/;
 const STILL = ["mesh", "stand", "skin"];
-const MODES = ["mesh", "stand", "skin", "walk", "glide", "run", "hold", "throw", "size", "colour", "off"];
+const MODES = ["mesh", "stand", "skin", "walk", "glide", "run", "hold", "throw", "size", "off"];
 
 const now = () => Date.now();
 const fin = (v) => typeof v === "number" && Number.isFinite(v);
@@ -48,7 +47,7 @@ function posOf(p) {
 }
 
 // ---------------- ตัวโนมในโลก ----------------
-let seq = 0, lastErr = "", size = SIZE, hand = 0, handFor = "", colour = true;   // hand 0 = ยังไม่ได้สั่ง /gnome size hand
+let seq = 0, lastErr = "", size = SIZE, hand = 0, handFor = "";   // hand 0 = ยังไม่ได้สั่ง /gnome size hand
 /** หัวโมเดลหันไปทางแกน Y จึงต้องลบ 90 (เหมือนสัตว์ในเกม) */
 function put(at, area, heading, extra) {
   const key = `${RES}-${++seq}`, q = { x: at.x, y: at.y, z: at.z, yaw: heading - 90, scale: size, collision: false, streamRange: 15000, material: MAT, ...extra };
@@ -93,7 +92,7 @@ function hold(d, nums = [], side = "") {
   const saved = bagHold(), scale = handSize(saved) || (saved && saved.scale) || HAND, at = side || (saved ? saved.hand : "r"), socket = SOCKET[at], off = saved ? { ...saved.off } : { ...HOLD, z: HOLD.z * scale };
   Object.keys(HOLD).forEach((k, i) => { const v = Number(nums[i]); if (nums[i] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
   d.off = off; d.saved = !!saved; d.hand = at;
-  try { d.p.equipProp(MESH, { key: PROP_KEY, socket, ...(colour ? { materials: { 0: HAND_MAT } } : {}), offset: { ...off, scale } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
+  try { d.p.equipProp(MESH, { key: PROP_KEY, socket, offset: { ...off, scale } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
   d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "", carry: d.mode === "hold" }); return true;
 }
 function letGo(d) { if (!d.held) return; d.held = false; try { d.p.clearProp(PROP_KEY); } catch { /* ไม่เป็นไร */ } send(d.p, "pkgn:wiggle", { on: false }); }
@@ -150,7 +149,7 @@ function fly(d, f, g) {
   d.timers.push(timer);
 }
 
-const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand, run around with it, left click throws it", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome colour off - no colour in the hand (if the game crashes)", "/gnome off - remove"];
+const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand, run around with it, left click throws it", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome off - remove"];
 function start(p, args) {
   const mode = String(args[0] || "").toLowerCase();
   if (!can(p)) return say(p, host() ? "Admins only (rank needs the Gnome permission)." : "sixski-admin is not running.");
@@ -158,10 +157,6 @@ function start(p, args) {
   if (mode === "throw" && toss(demos.get(p.id))) return;   // ถืออยู่แล้ว = ขว้างตัวที่ถือ
   stop(p);
   if (mode === "off") return say(p, "Removed.");
-  if (mode === "colour") {
-    const v = String(args[1] || "").toLowerCase(); if (v === "on" || v === "off") colour = v === "on";
-    say(p, `Colour in the hand: ${colour ? "on" : "off"}`); return v === "on" || v === "off" ? start(p, ["hold"]) : undefined;
-  }
   if (mode === "size") {
     const inHand = String(args[1] || "").toLowerCase() === "hand", raw = args[inHand ? 2 : 1], v = Number(raw), set = raw !== undefined && Number.isFinite(v), lim = Math.min(1.5, Math.max(0.2, v));
     if (set) { if (inHand) { hand = lim; handFor = JSON.stringify(bagHold()); } else size = lim; }

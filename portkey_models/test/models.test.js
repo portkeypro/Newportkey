@@ -54,6 +54,14 @@ test("โนม: วัสดุ MI_Gnome อยู่ในชุด ใช้�
   const h = at - 66, ex = h + u.readInt32LE(h + 44), start = Number(u.readBigUInt64LE(ex)), size = Number(u.readBigUInt64LE(ex + 8));
   assert.strictEqual(size, 401); assert.ok(u.subarray(h + start + size - 24, h + start + size).every((x) => x === 0));
 });
+test("โนม: โมเดลใช้วัสดุ MI_Gnome ในตัว ไม่ต้องสั่งใส่สีทีหลัง", () => {
+  const u = fs.readFileSync(path.join(root, "paks/portkeygnome.ucas")), head = (n) => { const at = u.indexOf(`/Game/Portkey/Gnome/${n}`) - 66; assert.ok(at >= 0, n); return at; };
+  // MI_Gnome อยู่ก่อนในรายชื่อของตัวเอง แต่ SK_Gnome_PhysicsAsset / Skeleton มีชื่อ SK_Gnome ด้วย จึงหาแพ็กเกจที่มีชื่อ SkeletalMeshLODInfo
+  const mi = head("MI_Gnome"), hash = u.readBigUInt64LE(mi + u.readInt32LE(mi + 44) + 48 + 8);
+  const lod = u.indexOf("SkeletalMeshLODInfo"), sk = u.lastIndexOf("/Game/Portkey/Gnome/SK_Gnome\0", lod) - 66, at = sk >= 0 ? sk : u.lastIndexOf("/Game/Portkey/Gnome/SK_Gnome", u.lastIndexOf("/Game/Portkey/Gnome/SK_Gnome_PhysicsAsset", lod) - 1) - 66;
+  const imp = at + u.readInt32LE(at + 40), exp = at + u.readInt32LE(at + 44), last = u.readBigUInt64LE(exp - 8), slot = -((exp - imp) / 8), data = at + u.readInt32LE(at + 52) + u.readInt32LE(at + 56);
+  assert.strictEqual(last, hash, "โมเดลไม่ได้ชี้ไปที่ MI_Gnome"); assert.strictEqual(u.readInt32LE(data + 2070), slot, "ช่องวัสดุว่าง");
+});
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   for (const f of [...p.mafiahub.serverScripts, ...p.mafiahub.clientScripts]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${p.version}`), f);
