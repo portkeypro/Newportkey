@@ -8,11 +8,11 @@ function world(o = {}) {
   const p = { id: 7, chat: [], props: {}, pos: { x: 1000, y: 2000, z: 145 }, area: "Overland", sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = { m, ...q }; }, clearProp: (k) => { delete p.props[k]; }, emit: (e, d) => { if (!S.mute) (cl[e] || []).forEach((f) => f(d)); } };
   const s = base(); Object.assign(s, {
     Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Exports: { get: () => ({ can: () => S.admin, registerPerms() {} }) },
-    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, set rotation(v) { this.rot = v; }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
+    WorldObject: { create(key, model, q) { if (S.fail) throw new Error("boom"); const x = { key, model, ...q, id: made.length + 1, path: [], set position(v) { this.path.push({ ...v, t: clock.t }); }, set rotation(v) { this.rot = v; }, setVirtualWorld(w, a) { this.area = a; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { delete objs[k]; } } });
   const c = base(); Object.assign(c, {
     Events: { on: (n, f) => (cl[n] = cl[n] || []).push(f), emitServer: (n, d) => svc[n](p, S.tamper ? S.tamper(d) : d) }, Camera: { capture: () => ({ rotation: { yaw: S.yaw || 0, pitch: S.pitch || 0 } }) },
     LocalPlayer: { getPosition: () => p.pos, playClip: (x) => clips.push(x), setPropOffset: (k, q) => { wig.push(q); return true; } },
-    World: { lineTrace(a, b) { if (S.noGround) return null; if (S.wall && (a.x - S.wall) * (b.x - S.wall) < 0) return { location: { x: S.wall, y: a.y, z: a.z } }; const ga = a.z - S.ground(a.x), gb = b.z - S.ground(b.x); if (ga < 0 || gb > 0) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
+    World: { worldObjectState: (id) => (S.seen === "missing" ? null : S.seen === "failed" ? { actorLive: false, spawnFailed: true } : { actorLive: made.some((x) => x.id === id) }), lineTrace(a, b) { if (S.noGround) return null; if (S.wall && (a.x - S.wall) * (b.x - S.wall) < 0) return { location: { x: S.wall, y: a.y, z: a.z } }; const ga = a.z - S.ground(a.x), gb = b.z - S.ground(b.x); if (ga < 0 || gb > 0) return null; const k = ga / (ga - gb || 1); return { location: { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k } }; } } });
   vm.runInNewContext(read("server/main.js"), s); vm.runInNewContext(read("client/main.js"), c);
   return { S, p, objs, made, errors, clips, wig, jobs, live: () => Object.values(objs), last: () => p.chat[p.chat.length - 1], cmd: (t) => sv.chatCommand.forEach((f) => f(p, `/${t}`, t.split(" ")[0], t.split(" ").slice(1))), fire: (n, ...a) => (sv[n] || []).forEach((f) => f(...a)), wait(ms) { const end = clock.t + ms; for (;;) { const j = jobs.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!j) break; clock.t = j.at; if (j.every) j.at += j.every; else off(j); j.fn(); } clock.t = end; } };
 }
@@ -47,13 +47,15 @@ test("ที่ไม่มีพื้น / ค่าปลอม / เกม�
 });
 test("ในอาคารไปอยู่แมพเดียวกัน · สร้างไม่ได้บอกเหตุผล · ออกเกม / ปิด resource เก็บหมด", () => {
   const w = world(); w.p.area = "Hogwarts"; w.cmd("gnome stand"); assert.strictEqual(w.live()[0].area, "Hogwarts"); w.fire("playerDisconnect", w.p); assert.strictEqual(w.live().length, 0);
-  w.cmd("gnome glide"); w.fire("resourceStop", "Portkey_Gnome"); assert.strictEqual(w.live().length, 0); assert.strictEqual(w.jobs.length, 0);
+  w.cmd("gnome glide"); w.fire("resourceStop", "Portkey_Gnome"); assert.strictEqual(w.live().length, 0); w.wait(7000); assert.strictEqual(w.jobs.length, 0);
   w.S.fail = true; w.cmd("gnome stand"); assert.match(w.last(), /boom/);
 });
 test("ไฟล์โมเดลมีครบทุกชื่อที่โค้ดเรียก · เลขเวอร์ชันตรงกัน", () => {
-  const pak = fs.readFileSync(path.join(__dirname, "..", "paks", "PortkeyGnome.pak")), src = read("server/main.js"), v = JSON.parse(read("package.json")).version;
+  const pak = fs.readFileSync(path.join(__dirname, "..", "paks", "PortkeyGnome.utoc")), src = read("server/main.js"), v = JSON.parse(read("package.json")).version;
   for (const [, n] of src.matchAll(/asset\("(\w+)"\)/g)) assert.ok(pak.includes(`${n}.uasset`), n);
+  for (const e of ["pak", "ucas"]) assert.ok(fs.statSync(path.join(__dirname, "..", "paks", `PortkeyGnome.${e}`)).size > 100, e);
   assert.ok(src.includes(`VERSION = "${v}"`) && read("CHANGELOG.md").includes(`v${v}`));
 });
+test("ยืนแล้วบอกว่าโมเดลขึ้นในเครื่องไหม ครั้งเดียว", () => { for (const [seen, re] of [["", /Model: OK/], ["failed", /FAILED/], ["missing", /never reached/]]) { const w = world(); w.S.seen = seen; w.cmd("gnome stand"); w.wait(8000); assert.strictEqual(w.p.chat.filter((x) => /Model:/.test(x)).length, 1); assert.match(w.last(), re); } });
 let bad = 0; for (const [n, f] of T) { try { f(); console.log(`✓ ${n}`); } catch (e) { bad++; console.log(`✗ ${n}\n  ${e.stack.split("\n").slice(0, 4).join("\n  ")}`); } }
 console.log(`${T.length - bad}/${T.length}`); process.exit(bad ? 1 : 0);
