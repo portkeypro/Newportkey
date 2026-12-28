@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.10 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
+// Portkey_Gnome (ฝั่งผู้เล่น)  v0.1.11 — ตัวลอง: วัดพื้น คำนวณวิถีเหวี่ยง ส่ายโนมในมือ
 // =====================================================================
 (() => {
   const RES = "Portkey_Gnome";
@@ -45,14 +45,15 @@
   function throwIt(pass, done) {
     posed = false; clipStop(); raising = true;
     const raise = () => {
-      clip(RAISE, { loop: true });
+      clip(RAISE, { loop: true, blendIn: 0.3 });
       clipTimer = setTimeout(() => {
         raising = false; clipTimer = setTimeout(clipStop, CLIP_MS);
-        clip(THROW, { loop: false, hold: false }); done();
+        clip(THROW, { loop: false, hold: false, blendIn: 0.12, blendOut: 0.4 }); done();
       }, RAISE_MS);
     };
     if (!pass) return raise();
-    clip(PASS, { loop: false, hold: false }); clipTimer = setTimeout(raise, PASS_MS);
+    clip(PASS, { loop: false, hold: true, blendIn: 0.2 });   // ค้างท่าจบไว้จนต่อท่าชู แขนไม่ตกกลางทาง
+    clipTimer = setTimeout(raise, PASS_MS);
   }
   Events.on("pkgn:ask", (raw) => {
     const d = parse(raw);

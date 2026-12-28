@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.10 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.11 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | colour on/off | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.10";
+const VERSION = "0.1.11";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -14,7 +14,7 @@ const ANIM = { stand: asset("A_Gnome_Idle"), walk: asset("A_Gnome_Walk"), run: a
 const PROP_KEY = "pkgn_hold", SOCKET = { r: "SKT_RightHandSocket", l: "SKT_LeftHandSocket" };
 const HOLD = { x: 0, y: 0, z: -50, pitch: 0, yaw: 0, roll: 0 };
 const SPEED = { walk: 45, glide: 45, run: 250 };   // ซม. ต่อวินาที
-const GRAVITY = 980, RELEASE_MS = 450, SWAP_MS = 450, FLY_MS = 50, GLIDE_MS = 100, SHOW_MS = 10000;
+const GRAVITY = 980, RELEASE_MS = 450, SWAP_MS = 450, FLY_MS = 33, GLIDE_MS = 100, SHOW_MS = 10000;
 const TALL = 72, SIZE = 0.5, HAND = 0.3;   // โมเดลเต็มสูง 72 ซม. บนพื้นราว 36 ซม. ในมือราว 22 ซม.
 // สีของโนม: ไฟล์โมเดลไม่มีวัสดุ (วัสดุที่ทำเองทำให้เกมเด้ง) ใช้วัสดุของหมวกคัดสรรแล้วเปลี่ยนรูปเป็นรูปของเรา
 const MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";
@@ -74,7 +74,7 @@ function stop(p) {
 }
 const later = (d, ms, fn) => { d.timers.push(setTimeout(() => { if (demos.get(d.p.id) !== d) return; try { fn(); } catch (e) { console.error(`[${RES}] ${d.mode} failed: ${e && e.message}`); stop(d.p); } }, ms)); };
 const add = (d, g) => { if (g) d.objs.push(g); return g; };
-const swap = (d, g) => { const old = d.objs.splice(0); if (g) d.objs.push(g); for (const o of old) drop(o); };
+const swap = (d, g) => { const old = d.objs.splice(0); if (g) d.objs.push(g); for (const o of old) setTimeout(() => drop(o), 120); };   // ตัวเก่าอยู่ต่ออีกนิด ไม่ให้เห็นช่วงว่าง
 /** ค่าการถือที่แอดมินลากแกนแล้วบันทึกไว้ในคลังของในมือของ Portkey_Bag (ไม่มี = null) */
 function bagHold() {
   try {
@@ -125,19 +125,24 @@ function glide(d, pts) {
   }, GLIDE_MS));
 }
 /** เหวี่ยง: ลอยเป็นโค้ง หมุนไปด้วย แล้วลุกขึ้นยืนตรงจุดตก */
-function fly(d, f) {
-  letGo(d);
-  const heading = (Math.atan2(f.v.y, f.v.x) * 180) / Math.PI, start = now();
+const TINY = 0.01, wayOf = (v) => (Math.atan2(v.y, v.x) * 180) / Math.PI;
+/** สร้างตัวที่จะลอยไว้ก่อนตอนเริ่มเหวี่ยง (เล็กจนมองไม่เห็น) พอปล่อยมือค่อยขยาย จะได้ไม่มีจังหวะที่โนมหายไป */
+function ready(d, from, v) {
+  const g = add(d, put(from, d.area, wayOf(v), { animation: ANIM.struggle, scale: TINY }));
+  if (!g) { say(d.p, `Cannot create the gnome: ${lastErr}`); stop(d.p); }
+  return g;
+}
+function fly(d, f, g) {
+  g.o.setScale(size); letGo(d);
+  const heading = wayOf(f.v), start = now(), spin = Math.max(1, Math.round((f.t * 540) / 360)) * 360;   // หมุนครบรอบพอดีตอนถึงพื้น จะได้ลุกยืนต่อได้เลย
   const at = (t) => ({ x: f.from.x + f.v.x * t, y: f.from.y + f.v.y * t, z: f.from.z + f.v.z * t - (GRAVITY * t * t) / 2 });
-  const g = add(d, put(f.from, d.area, heading, { animation: ANIM.struggle }));
-  if (!g) { say(d.p, `Cannot create the gnome: ${lastErr}`); return stop(d.p); }
   const timer = setInterval(() => {
     try {
       const t = Math.min(f.t, (now() - start) / 1000), p = at(t);
-      g.o.position = vec(p.x, p.y, p.z); g.o.rotation = turn(heading - 90, (t * 540) % 360);
+      g.o.position = vec(p.x, p.y, p.z); g.o.rotation = turn(heading - 90, ((t / f.t) * spin) % 360);
       if (t < f.t) return;
       clearInterval(timer);
-      later(d, 150, () => { swap(d, put(p, d.area, heading + 180, { animation: ANIM.stand })); });
+      later(d, 60, () => { swap(d, put(p, d.area, heading, { animation: ANIM.stand })); });
       say(d.p, `Thrown ${(dist(f.from, p) / 100).toFixed(1)} m in ${f.t.toFixed(1)} s`);
       later(d, SHOW_MS, () => stop(d.p));
     } catch (e) { console.error(`[${RES}] fly failed: ${e && e.message}`); stop(d.p); }
@@ -190,7 +195,8 @@ Events.onClient("pkgn:answer", (p, raw) => {
   if (mode === "throw") {
     const v = a.v, ok = near(a.from, 400, 400) && point(v) && Math.hypot(v.x, v.y, v.z) <= 3000 && fin(a.t) && a.t >= 0.1 && a.t <= 8;
     if (!ok) { say(p, "Cannot work out the throw here. Try an open place."); return stop(p); }
-    return later(d, RELEASE_MS, () => fly(d, { from: a.from, v, t: a.t }));
+    const g = ready(d, a.from, v); if (!g) return;
+    return later(d, RELEASE_MS, () => fly(d, { from: a.from, v, t: a.t }, g));
   }
   const pts = Array.isArray(a.pts) ? a.pts : [], need = STILL.includes(mode) ? 1 : 24;
   if (pts.length !== need || !pts.every((q) => near(q, 2500, 1500))) { say(p, "No ground found here. Try an open place."); return stop(p); }
