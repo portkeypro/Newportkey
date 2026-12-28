@@ -39,45 +39,31 @@ function client(opts = {}) {
   return c;
 }
 
-test("เพชรขึ้นเฉพาะที่นั่งว่างในระยะ · จุดใกล้กลางจอมีคำใบ้ · หันแล้วเปลี่ยนจุด", () => {
+test("ไม่กด = ไม่มีเพชร · กดค้าง = เพชรเฉพาะที่นั่งว่างในระยะ · หันแล้วเปลี่ยนจุด", () => {
   const c = client({ busy: ["c"] });
+  assert.deepEqual([c.last.pts, c.last.on], [[], null]);
+  c.press("mouse2"); c.run(30);
   assert.deepEqual(c.last.pts.map((p) => p.id), ["a", "b"]);
-  assert.deepEqual([c.last.on, c.last.mode], ["b", "idle"]);
-  c.look = -60; c.run(30);
-  assert.equal(c.last.on, "a");
+  assert.equal(c.last.on, "b");
+  c.look = -60; c.run(30); assert.equal(c.last.on, "a");
+  c.look = 900; c.run(30); c.release("mouse2"); c.run(30); assert.deepEqual(c.last.pts, []); assert.deepEqual(c.sits(), []);
   c.me = { x: 2000, y: 0, z: 95 }; c.run(400);
-  assert.deepEqual(c.last.pts, []);
   assert.equal(c.swallowed.size, 0);
 });
-test("คลิกขวาค้าง → หัน → ปล่อย → คลิกนั่ง: ได้จุดที่เลือก และเกมไม่เห็นคลิกเลย", () => {
+test("คลิกขวาค้าง → หัน → ปล่อย = นั่งจุดนั้นเลย และเกมไม่เห็นคลิก", () => {
   const c = client();
-  c.press("mouse2"); c.run(100);
-  assert.equal(c.last.mode, "hold");
-  c.look = 60; c.run(300); c.release("mouse2"); c.run(50);
-  assert.deepEqual([c.last.on, c.last.mode, c.focus], ["c", "menu", true]);
-  assert.deepEqual(c.sits(), []);
-  c.web("seat:pick"); assert.equal(c.focus, false);
-  assert.deepEqual(c.sits(), ["c"]);
-  c.press("mouse1"); c.run(50); c.release("mouse1");          // คลิกรัวหลังเมนูปิด
-  assert.deepEqual(c.toGame, []);
-  c.fire("pkprops:sitok", JSON.stringify({ ...seat("c", 60) })); c.run(700);
+  c.press("mouse2"); c.run(100); c.look = 60; c.run(300); c.release("mouse2");
+  assert.deepEqual(c.sits(), ["c"]); assert.equal(c.focus, false); assert.deepEqual(c.toGame, []);
+  c.press("mouse2"); c.run(300); c.release("mouse2"); assert.equal(c.sits().length, 1, "กดซ้ำระหว่างรอเซิร์ฟ ไม่ส่งซ้ำ");
+  c.fire("pkprops:sitok", JSON.stringify({ ...seat("c", 60) })); c.run(100);
   assert.deepEqual(c.clips, ["/a"]);
-  assert.equal(c.swallowed.size, 0, "นั่งแล้วคืนปุ่มให้เกมทั้งหมด");
+  assert.equal(c.swallowed.size, 0, "นั่งแล้วคืนปุ่มให้เกม");
   assert.deepEqual(c.last.pts, []);
-  c.press("right"); c.release("right");
-  assert.deepEqual(c.clips, ["/a", "/b"]);
-  c.press("e"); c.release("e");
-  assert.equal(c.out.at(-1)[0], "pkprops:stand");
+  c.press("right"); c.release("right"); assert.deepEqual(c.clips, ["/a", "/b"]);
+  c.press("e"); c.release("e"); assert.equal(c.out.at(-1)[0], "pkprops:stand");
 });
+test("แตะสั้นๆ ไม่นั่ง", () => { const c = client(); c.press("mouse2"); c.run(100); c.release("mouse2"); assert.deepEqual(c.sits(), []); });
 test("E ไม่นั่งแล้ว", () => { const c = client(); c.press("e"); c.run(100); assert.deepEqual(c.sits(), []); });
-test("ปล่อยตรงที่ไม่มีเพชร / ปิดเมนู = ไม่นั่ง คืนเมาส์", () => {
-  const c = client();
-  c.press("mouse2"); c.run(50); c.look = 900; c.run(50); c.release("mouse2"); c.run(50);
-  assert.equal(c.focus, false);
-  c.look = 0; c.run(50); c.press("mouse2"); c.run(20); c.release("mouse2"); assert.equal(c.focus, true);
-  c.web("seat:close"); assert.equal(c.focus, false);
-  c.run(700); assert.deepEqual([...c.swallowed], ["mouse2"]); assert.deepEqual(c.sits(), []);
-});
 test("เล็งคาถาก่อนแล้วหันมาเจอที่นั่ง: เกมได้ทั้งกดและปล่อย ไม่ค้างท่าเล็ง ไม่ขึ้นเมนู", () => {
   const c = client(); c.look = 900; c.run(50);
   c.press("mouse2"); c.run(50); c.look = 0; c.run(100);
@@ -88,26 +74,24 @@ test("เล็งคาถาก่อนแล้วหันมาเจอ�
   assert.equal(c.swallowed.has("mouse2"), true);
 });
 test("ร่ายคาถา / โดนตี = พัก 10 วิ · Lumos Revelio ไม่พัก · โดนคนอื่นไม่พัก", () => {
-  const c = client();
+  const c = client(), ready = () => c.swallowed.has("mouse2");
   c.fire("localSpellCast", "/x/DA_Lumos"); c.fire("localSpellCast", "Revelio"); c.fire("damageReceived", 5, "n", 3, false); c.run(50);
-  assert.equal(c.last.pts.length, 3);
-  c.fire("localSpellCast", "/x/DA_Stupefy"); c.run(50);
-  assert.equal(c.last.pts.length, 0); assert.equal(c.swallowed.size, 0);
-  c.press("mouse2"); c.release("mouse2"); assert.equal(c.toGame.length, 2);
-  c.run(10100); assert.equal(c.last.pts.length, 3);
-  c.fire("damageReceived", 5, "me", 0, true); c.run(50); assert.equal(c.last.pts.length, 0);
+  assert.equal(ready(), true);
+  c.fire("localSpellCast", "/x/DA_Stupefy"); c.run(50); assert.equal(ready(), false);
+  c.press("mouse2"); c.run(50); assert.equal(c.last.pts.length, 0); c.release("mouse2"); assert.equal(c.toGame.length, 2);
+  c.run(10100); assert.equal(ready(), true);
+  c.fire("damageReceived", 5, "me", 0, true); c.run(50); assert.equal(ready(), false);
 });
-test("ที่นั่งถูกแย่งตอนเมนูขึ้น / มีหน้าต่างอื่นเปิด = เมนูปิดเอง คืนเมาส์", () => {
-  const c = client();
-  const open = () => { c.press("mouse2"); c.run(20); c.release("mouse2"); assert.equal(c.focus, true); };
-  open(); c.seats([seat("a", -60), seat("b", 0)], ["b"]); c.run(50); assert.equal(c.focus, false);
-  c.seats([seat("a", -60), seat("b", 0)]); c.run(300); open();
-  c.fire("portkey:uiOpen", true); c.run(50); assert.equal(c.focus, false); assert.equal(c.last.pts.length, 0);
-  c.fire("portkey:uiOpen", false); c.run(50); assert.equal(c.last.pts.length, 2);
+test("ที่นั่งถูกแย่ง / มีหน้าต่างอื่นเปิดตอนกดค้าง = ไม่นั่ง", () => {
+  const c = client({ seats: [seat("b", 0)] });
+  c.press("mouse2"); c.run(300); c.seats([seat("b", 0)], ["b"]); c.run(50); c.release("mouse2"); assert.deepEqual(c.sits(), []);
+  c.seats([seat("b", 0)]); c.run(300); c.press("mouse2"); c.run(300); c.fire("portkey:uiOpen", true); c.run(50); c.release("mouse2");
+  assert.deepEqual(c.sits(), []); assert.deepEqual(c.last.pts, []);
+  c.fire("portkey:uiOpen", false); c.run(50); assert.equal(c.swallowed.has("mouse2"), true);
 });
 test("เปิดแชทตอนกดค้าง (ไม่มีสัญญาณปล่อย) = ยกเลิก ไม่ค้าง", () => {
   const c = client(); c.press("mouse2"); c.run(50); c.chat(true); c.release("mouse2"); c.run(400); c.chat(false); c.run(50);
-  assert.equal(c.last.mode, "idle"); assert.deepEqual(c.sits(), []);
+  assert.deepEqual(c.last.pts, []); assert.deepEqual(c.sits(), []);
 });
 test("เก้าอี้พิธี (lock): ไม่มีเพชร E ลุกไม่ได้ · เกมเก่ากันปุ่มไม่ได้ = ไม่พัง", () => {
   const c = client(); c.fire("pkprops:sitok", JSON.stringify({ ...seat("b", 0), lock: true })); c.run(100);

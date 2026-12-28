@@ -1,8 +1,8 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.9.0 — 🪑 จุดนั่ง
-// v1.9.0 นั่งด้วยคลิกขวา: ที่นั่งว่างใกล้ตัวขึ้นเพชรเส้นขอบ · กดคลิกขวาค้าง = เล็ง (จุดใกล้กลางจอสุดเต็มสี)
-//        ปล่อย = เลือกจุดนั้น ขึ้นคำว่า "นั่ง" ให้คลิก · E ไม่ใช้นั่งแล้ว (ยังใช้ลุก)
-//        กันไม้ลั่น: กันคลิกขวาจากเกมเฉพาะตอนมีเพชรใกล้กลางจอ · กันคลิกซ้ายตั้งแต่เมนูขึ้นจนปิดไปแล้วครึ่งวินาที
+// Portkey_Props (ฝั่งผู้เล่น)  v1.9.2 — 🪑 จุดนั่ง
+// v1.9.0 นั่งด้วยคลิกขวา: กดคลิกขวาค้างใกล้ที่นั่งว่าง = เพชรขึ้น จุดใกล้กลางจอสุดเต็มสี (v1.9.1 ไม่กด = ไม่มีอะไรบนจอ)
+//        ปล่อย = นั่งจุดนั้นเลย (v1.9.2 ไม่มีเมนู) · แตะสั้นๆ ไม่นับ · E ไม่ใช้นั่งแล้ว (ยังใช้ลุก)
+//        กันไม้ลั่น: กันคลิกขวาจากเกมเฉพาะตอนมีที่นั่งใกล้กลางจอ
 //        เพิ่งร่ายคาถา / โดนโจมตี = ซ่อนเพชร 10 วินาที คลิกขวาเป็นการเล็งคาถาตามปกติ
 // v1.6.9 ท่า "หั่นไส้กรอก" (โต๊ะอาหาร) ถือมีด: เซิร์ฟจัดการของในมือ · ส่ง clipStart ตั้งแต่กดนั่งด้วย
 // v1.6.8 ก่อนเล่นท่านั่งส่ง Events.emit("portkey:clipStart") ให้ Portkey_Emote เก็บของในมือที่ค้าง
@@ -42,8 +42,6 @@
         const d = parse(raw) || {}; if (Number(d.aspect) > 0) aspect = Number(d.aspect);
         viewReady = true; Web.emit(view, "seat:set", JSON.parse(lastUi)); lastPts = "";
       });
-      Web.on(view, "seat:pick", safe("pick", () => { const id = menu; closeMenu(); if (id) askSit(id); }));
-      Web.on(view, "seat:close", safe("close", () => closeMenu()));
       return;
     }
     if (viewReady) Web.emit(view, "seat:set", state);
@@ -83,9 +81,10 @@
   let target = null;           // id ที่นั่งที่ใกล้กลางจอสุด
   let hold = false;            // กำลังกดคลิกขวาค้างเลือกที่นั่ง
   let gameAim = false;         // คลิกขวาครั้งนี้เป็นของเกม (เล็งคาถา)
-  let menu = null;             // id ที่นั่งที่ขึ้นคำว่า "นั่ง" อยู่
+  const HOLD_MS = 200;         // กดสั้นกว่านี้ = ไม่นั่ง (กันแตะโดน)
+  let holdAt = 0;
   let shown = false;           // มีเพชรค้างบนจอ (ต้องส่งรอบสุดท้ายไปลบ)
-  let upSince = 0, fightUntil = 0, otherUi = false, hudHid = false, mouse1Until = 0;
+  let upSince = 0, fightUntil = 0, otherUi = false, hudHid = false;
   const held = {};             // ปุ่มที่กันจากเกมอยู่
   function swallow(k, v) {
     if (!!held[k] === v) return;
@@ -93,34 +92,20 @@
   }
   const isDown = (k) => { try { return !!Key.isDown(k); } catch { return false; } };
   const paused = () => !!sit || otherUi || hudHid || Date.now() < fightUntil;
-  function openMenu(id) {
-    menu = id; hold = false;
-    swallow("mouse1", true);
-    try { Web.focusView(view, true); } catch (e) { console.warn(`[${RES}] seat focus`, e); closeMenu(); }
-  }
-  function closeMenu() {
-    if (!menu) return;
-    menu = null; mouse1Until = Date.now() + 500;
-    try { Web.focusView(view, false); } catch { /* ไม่เป็นไร */ }
-    frame();
-  }
   function onRight(state) {
-    if (menu) return;
     if (state === "down") {
-      if (!paused() && target && held.mouse2) { hold = true; upSince = 0; }
+      if (!paused() && target && held.mouse2) { hold = true; holdAt = Date.now(); upSince = 0; }
       else gameAim = true;
       return frame();
     }
     gameAim = false;
     const was = hold; hold = false;
-    if (was && target && !paused() && viewReady) openMenu(target);
+    if (was && target && !paused() && Date.now() - holdAt >= HOLD_MS) askSit(target);
     frame();
   }
   // ทุกเฟรม: ตำแหน่งเพชรบนจอ + จุดที่เลือก + ปุ่มที่ต้องกันจากเกม
   function frame() {
     const now = Date.now();
-    if (menu && (sit || otherUi || hudHid || !near.some((s) => s.id === menu))) return closeMenu();
-    if (!menu && held.mouse1 && now > mouse1Until && !isDown("mouse1")) swallow("mouse1", false);
     // ปล่อยปุ่มตอนเกมไม่ส่งสัญญาณมา (เปิดแชท / สลับจอ) = ยกเลิก
     if ((hold || gameAim) && !isDown("mouse2")) {
       if (!upSince) upSince = now;
@@ -139,11 +124,12 @@
       }
     }
     // เริ่ม / เลิกกันคลิกขวาเฉพาะตอนไม่ได้กดอยู่ ไม่งั้นเกมไม่รู้ว่าปล่อยแล้ว (ค้างท่าเล็ง)
-    if (!hold && !gameAim && !isDown("mouse2")) swallow("mouse2", !!target || !!menu);
+    if (!hold && !gameAim && !isDown("mouse2")) swallow("mouse2", !!target);
     if (!viewReady) return;
-    const d = { pts, on: menu || target, mode: menu ? "menu" : hold ? "hold" : "idle" };
+    // v1.9.1 เพชรขึ้นตอนกดค้างเท่านั้น
+    const d = { pts: hold ? pts : [], on: hold ? target : null };
     const j = JSON.stringify(d);
-    if (j !== lastPts) { lastPts = j; shown = pts.length > 0; Web.emit(view, "seat:pts", d); }
+    if (j !== lastPts) { lastPts = j; shown = d.pts.length > 0; Web.emit(view, "seat:pts", d); }
   }
   const fight = () => { fightUntil = Date.now() + FIGHT_MS; hold = false; };
   const every = (fn, ms, label) => { try { setInterval(safe(label, fn), ms); } catch { /* ไม่เป็นไร */ } };
@@ -212,7 +198,7 @@
   function start() {
   every(scan, 250, "scan");
   every(watch, 120, "watch");
-  every(() => { if (near.length || hold || gameAim || held.mouse1 || held.mouse2 || shown) frame(); }, 16, "frame");
+  every(() => { if (near.length || hold || gameAim || held.mouse2 || shown) frame(); }, 16, "frame");
   try { Key.bind("mouse2", "down", safe("mouse2 down", () => onRight("down"))); Key.bind("mouse2", "up", safe("mouse2 up", () => onRight("up"))); }
   catch (e) { console.warn(`[${RES}] seats: bind mouse2 failed`, e); }
   // Lumos / Revelio ไม่ใช่การต่อสู้
@@ -264,7 +250,7 @@
   on("resourceStop", (name) => {
     if (name !== RES) return;
     stand(false);
-    swallow("mouse1", false); swallow("mouse2", false);
+    swallow("mouse2", false);
     if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
   });
   try { Events.emitServer("pkprops:hello", {}); } catch { /* ไม่เป็นไร */ }
