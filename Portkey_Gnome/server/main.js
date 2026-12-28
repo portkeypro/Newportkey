@@ -1,12 +1,12 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.11 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.1.12 — โนม (ตัวลองดูความลื่นของโมเดล ยังไม่ใช่ระบบจับ)
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | colour on/off | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
 // - พื้นและจุดตก: เซิร์ฟไม่รู้ความสูงพื้น ให้เครื่องคนสั่งวัดแล้วส่งกลับ (ตรวจระยะทุกค่า)
 // =====================================================================
 const RES = "Portkey_Gnome";
-const VERSION = "0.1.11";
+const VERSION = "0.1.12";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -94,7 +94,7 @@ function hold(d, nums = [], side = "") {
   Object.keys(HOLD).forEach((k, i) => { const v = Number(nums[i]); if (nums[i] !== undefined && Number.isFinite(v)) off[k] = Math.max(-360, Math.min(360, v)); });
   d.off = off; d.saved = !!saved; d.hand = at;
   try { d.p.equipProp(MESH, { key: PROP_KEY, socket, ...(colour ? { materials: { 0: HAND_MAT } } : {}), offset: { ...off, scale } }); } catch (e) { say(d.p, `Cannot hold the gnome: ${e && e.message}`); return false; }
-  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "" }); return true;
+  d.held = true; send(d.p, "pkgn:wiggle", { on: true, key: PROP_KEY, offset: { ...off, scale }, rot: holdRot(), clip: d.mode === "hold" && saved ? saved.pose : "", carry: d.mode === "hold" }); return true;
 }
 function letGo(d) { if (!d.held) return; d.held = false; try { d.p.clearProp(PROP_KEY); } catch { /* ไม่เป็นไร */ } send(d.p, "pkgn:wiggle", { on: false }); }
 
@@ -150,11 +150,12 @@ function fly(d, f, g) {
   d.timers.push(timer);
 }
 
-const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome colour off - no colour in the hand (if the game crashes)", "/gnome off - remove"];
+const HELP = ["/gnome mesh - model only, no animation (try this first)", "/gnome stand - stands in front of you", "/gnome skin <material path> - try another material", "/gnome walk - walks a square (method A)", "/gnome glide - walks a square (method B)", "/gnome run - runs a square, or /gnome run 400 for another speed", "/gnome hold - in your hand, run around with it, left click throws it", "/gnome throw - throw it in front of you", "/gnome size 0.5 - size on the ground, or /gnome size hand 0.3", "/gnome colour off - no colour in the hand (if the game crashes)", "/gnome off - remove"];
 function start(p, args) {
   const mode = String(args[0] || "").toLowerCase();
   if (!can(p)) return say(p, host() ? "Admins only (rank needs the Gnome permission)." : "sixski-admin is not running.");
   if (!MODES.includes(mode)) { say(p, `Portkey_Gnome v${VERSION}`); for (const l of HELP) say(p, l); return; }
+  if (mode === "throw" && toss(demos.get(p.id))) return;   // ถืออยู่แล้ว = ขว้างตัวที่ถือ
   stop(p);
   if (mode === "off") return say(p, "Removed.");
   if (mode === "colour") {
@@ -176,15 +177,25 @@ function start(p, args) {
   if (mode === "hold") {
     // ปรับตำแหน่งในมือ: /gnome hold x y z pitch yaw roll
     if (!hold(d, args.slice(1))) return stop(p);
-    return say(p, `Holding${d.saved ? " (saved in the bag menu)" : ""}. Position ${Object.values(d.off).join(" ")}  (change: /gnome hold x y z pitch yaw roll)`);
+    return say(p, `Holding${d.saved ? " (saved in the bag menu)" : ""}. Position ${Object.values(d.off).join(" ")}  (change: /gnome hold x y z pitch yaw roll)`), say(p, "Left click to throw. /gnome off to put it away.");
   }
   if (mode === "throw" && !hold(d)) return stop(p);
+  ask(d);
+}
+/** ถือค้างอยู่แล้วกดขว้าง: ใช้ตัวเดิมในมือต่อเลย ไม่เก็บแล้วหยิบใหม่ */
+function toss(d) {
+  if (!d || d.mode !== "hold" || !d.held || d.asked) return false;
+  d.mode = "throw"; ask(d); return true;
+}
+function ask(d) {
+  const { p, mode } = d, pass = mode === "throw" && d.hand === "r";   // ท่าเหวี่ยงของเกมใช้มือซ้าย
   d.asked = mode;
-  const pass = mode === "throw" && d.hand === "r";   // ท่าเหวี่ยงของเกมใช้มือซ้าย
   send(p, "pkgn:ask", { id: d.id, mode, pass });
   if (pass) later(d, SWAP_MS, () => hold(d, [], "l"));
   later(d, 4000, () => { if (d.asked) { say(p, "Your game did not answer. Leave the game, join again and retry."); stop(p); } });
 }
+
+Events.onClient("pkgn:throw", (p) => { try { toss(demos.get(p.id)); } catch (e) { console.error(`[${RES}] throw failed: ${e && e.message}`); stop(p); } });
 
 /** เครื่องคนสั่งส่งพื้น / วิถีกลับมา: เชื่อเฉพาะค่าที่อยู่ใกล้คนสั่ง */
 Events.onClient("pkgn:answer", (p, raw) => {
@@ -193,7 +204,8 @@ Events.onClient("pkgn:answer", (p, raw) => {
   const mode = d.asked, near = (q, xy, z) => point(q) && dist(q, d.from) <= xy && Math.abs(q.z - d.from.z) <= z;
   d.asked = "";
   if (mode === "throw") {
-    const v = a.v, ok = near(a.from, 400, 400) && point(v) && Math.hypot(v.x, v.y, v.z) <= 3000 && fin(a.t) && a.t >= 0.1 && a.t <= 8;
+    const at = posOf(p); if (at) { d.from = at; d.area = at.areaId; }   // ถือวิ่งมาไกลจากจุดที่หยิบได้
+    const v = a.v, ok = near(a.from, 900, 500) && point(v) && Math.hypot(v.x, v.y, v.z) <= 3000 && fin(a.t) && a.t >= 0.1 && a.t <= 8;
     if (!ok) { say(p, "Cannot work out the throw here. Try an open place."); return stop(p); }
     const g = ready(d, a.from, v); if (!g) return;
     return later(d, RELEASE_MS, () => fly(d, { from: a.from, v, t: a.t }, g));
