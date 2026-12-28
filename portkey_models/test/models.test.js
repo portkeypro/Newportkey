@@ -50,6 +50,9 @@ test("โนม: วัสดุ MI_Gnome อยู่ในชุด ใช้�
   assert.ok(t.includes("MI_Gnome.uasset")); const at = u.indexOf("/Game/Portkey/Gnome/MI_Gnome"), b = u.subarray(at, at + 1000).toString("latin1");
   for (const s of ["Diffuse Map", "Normal Map", "Parent", "TextureParameterValues"]) assert.ok(b.includes(s), s);
   assert.ok(!b.includes("bHasStaticPermutationResource"));
+  // หัวแพ็กเกจอยู่ก่อนรายชื่อ 66 ไบต์ · ข้อมูลวัสดุ: ... + มี GUID ไหม (4) + แฮชของเกม (20)
+  const h = at - 66, ex = h + u.readInt32LE(h + 44), start = Number(u.readBigUInt64LE(ex)), size = Number(u.readBigUInt64LE(ex + 8));
+  assert.strictEqual(size, 401); assert.ok(u.subarray(h + start + size - 24, h + start + size).every((x) => x === 0));
 });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
