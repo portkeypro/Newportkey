@@ -61,6 +61,7 @@
 /* v2.0.0 ไล่ดูในจอเกม: ซ่อนเมนูทั้งหมด เหลือแผงเล็กด้านขวา + ภาพตัวอย่างรูป */
 html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibility: hidden !important; }
 #pkb-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: var(--c121215eb, rgba(18,18,21,.92)); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 14px; padding: 12px; color: var(--tececee, #ececee); font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
+html.pkb-gizmo #pkb-shrink { visibility: hidden; }   /* v2.15.0 กำลังลากแกนในเกม */
 #pkb-shrink .t { font-weight: 700; color: var(--t7bb6ff, #7bb6ff); }
 #pkb-shrink .l { font-size: 15px; font-weight: 700; word-break: break-word; }
 #pkb-shrink .i { color: var(--t9a9aa2, #9a9aa2); font-size: 12px; }

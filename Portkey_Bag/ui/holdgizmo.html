@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ปรับของในมือด้วยแกนลาก</title>
+<style>
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600}
+:root{--bg:#f2f0e7;--ink:#4b3730;--dim:#7a6355;--btn:#e9dcc4;--go:#4b3730;--goink:#f2f0e7;--gold:#d1aa6c;--field:#fffdf6}
+.dark{--bg:#1b190b;--ink:#f2f0e7;--dim:#bfb294;--btn:#453b20;--go:#d1aa6c;--goink:#2d2a11;--field:#2d2a14}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:transparent;overflow:hidden;user-select:none;font:600 14px/1.5 Pridi,"Leelawadee UI",Tahoma,sans-serif}
+#stage{position:fixed;inset:0}#stage.hot{cursor:grab}#stage.drag{cursor:grabbing}#stage.cal{cursor:crosshair}
+#p{position:fixed;right:24px;bottom:24px;width:310px;max-height:calc(100vh - 48px);overflow-y:auto;padding:14px;display:grid;gap:8px;background:var(--bg);color:var(--ink);border:2px solid var(--gold);border-radius:4px}
+h1{margin:0;font-size:18px;line-height:1.3;overflow-wrap:anywhere}
+.tip{font-size:13px;color:var(--dim)}
+.g{display:grid;gap:6px;grid-template-columns:repeat(var(--n,2),minmax(0,1fr))}
+button,input{font:inherit;color:var(--ink);background:var(--btn);border:1px solid transparent;border-radius:4px;padding:7px 6px;width:100%}
+button{cursor:pointer}button:hover:not(:disabled){border-color:var(--gold)}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+[aria-pressed=true],.go{background:var(--go);color:var(--goink)}
+.go{font-size:15px}.ln{background:transparent}
+#pose{text-align:left;padding-left:10px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#poses{display:grid;gap:4px}#list{max-height:190px;overflow-y:auto;display:grid;gap:2px}
+#list button{text-align:left;font-size:13px;padding:4px 8px}
+input{background:var(--field);border-color:var(--gold);user-select:text}
+#nums label{font-size:12px;color:var(--dim)}#nums input{text-align:right;padding:4px 6px}
+#cal{position:fixed;left:50%;top:32px;transform:translateX(-50%);width:min(560px,calc(100vw - 40px));padding:12px 18px;text-align:center;background:var(--bg);color:var(--ink);border:2px solid var(--gold);border-radius:4px;pointer-events:none}
+#cal b{display:block;font-size:19px}#cal .bad{color:#b3402e}.dark #cal .bad{color:#ff9a86}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="cal" hidden><span class="bad" id="bad" hidden>คลิกไม่ตรงกัน เริ่มใหม่อีกครั้ง</span><b id="calt"></b><span id="cals"></span></div>
+<div id="p">
+  <h1 id="name"></h1>
+  <div class="g" style="--n:3" id="hands"><button data-op="hand" data-v="r">มือขวา</button><button data-op="hand" data-v="l">มือซ้าย</button><button data-op="hand" data-v="b">สองมือ</button></div>
+  <button id="pose" aria-expanded="false"></button>
+  <div id="poses" hidden><input id="q" placeholder="ค้นหาท่า" autocomplete="off"><div id="list"></div></div>
+  <div class="edit tip" id="tip"></div>
+  <div class="edit g" style="--n:5"><button data-op="view" data-v="front">หน้า</button><button data-op="view" data-v="back">หลัง</button><button data-op="view" data-v="left">ซ้าย</button><button data-op="view" data-v="right">ขวา</button><button data-op="view" data-v="top">บน</button></div>
+  <div class="edit g"><button data-op="undo" id="undo">ย้อน</button><button data-op="reset">เริ่มใหม่</button></div>
+  <button class="edit" id="numb" aria-expanded="false">ตัวเลข</button>
+  <div class="edit" id="numw" hidden><div class="g" style="--n:3" id="nums"></div><div class="g" style="margin-top:8px"><button data-op="mid">ตั้งจุดกลางของ</button><button data-op="axes">หาทิศมือใหม่</button></div></div>
+  <button class="edit go" data-op="save" id="save">บันทึก</button>
+  <button class="ln" data-op="cancel" id="cancel">ยกเลิก</button>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), stage = $("stage"), all = (q) => document.querySelectorAll(q);
+  const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, JSON.stringify(p || {})); };
+  const read = (e) => (typeof e.detail === "string" ? JSON.parse(e.detail) : e.detail) || {};
+  const NAME = { f: "เลื่อนหน้า / หลัง", r: "เลื่อนซ้าย / ขวา", u: "เลื่อนขึ้น / ลง", yaw: "หมุนซ้าย / ขวา", roll: "ตะแคง", pitch: "ก้ม / เงย", size: "ขนาด" };
+  const TIP = "ลูกศร = เลื่อน · วงแหวน = หมุน · จุดขาว = ขนาด<br>Shift ค้าง = ละเอียด · คลิกขวาลาก = หมุนกล้อง · ล้อเมาส์ = ซูม";
+  const NUM = [["ox", "เลื่อน X"], ["oy", "เลื่อน Y"], ["oz", "เลื่อน Z"], ["rp", "หมุน X"], ["ry", "หมุน Y"], ["rr", "หมุน Z"], ["scale", "ขนาด"]];
+  let poses = [], cur = {};
+  $("nums").innerHTML = NUM.map(([k, t]) => `<label>${t}<input data-k="${k}" inputmode="decimal" autocomplete="off"></label>`).join("");
+  const poseName = (v) => (v === "none" ? "มือเปล่า (ไม่เล่นท่า)" : v ? (poses.find((p) => p.path === v) || { name: v.split("/").pop().split(".")[0] }).name : "ท่าตั้งต้น");
+  function listPoses() {
+    const q = $("q").value.trim().toLowerCase(), box = $("list"); box.textContent = "";
+    for (const v of ["", "none", ...poses.map((p) => p.path)]) {
+      const n = poseName(v); if (q && !`${n} ${v}`.toLowerCase().includes(q)) continue;
+      const b = document.createElement("button"); b.textContent = n; b.setAttribute("aria-pressed", v === (cur.pose || ""));
+      b.onclick = () => { send("h:op", { op: "pose", v }); openPoses(false); }; box.appendChild(b);
+    }
+  }
+  function openPoses(on) { $("poses").hidden = !on; $("pose").setAttribute("aria-expanded", on); if (on) { $("q").value = ""; listPoses(); $("q").focus(); } }
+  $("pose").onclick = () => openPoses($("poses").hidden);
+  $("q").oninput = listPoses;
+  $("numb").onclick = () => { const on = $("numw").hidden; $("numw").hidden = !on; $("numb").setAttribute("aria-expanded", on); };
+  addEventListener("h:boot", (e) => { const d = read(e); poses = d.poses || []; $("name").textContent = d.name || "ของในมือ"; $("save").textContent = d.inLib ? "บันทึก" : "ใช้ตำแหน่งนี้"; document.documentElement.classList.toggle("dark", !!d.dark); });
+  addEventListener("h:dark", (e) => document.documentElement.classList.toggle("dark", !!read(e).on));
+  addEventListener("h:state", (e) => {
+    const d = cur = read(e), c = d.cal, hot = d.drag || d.hover;
+    stage.className = c ? "cal" : d.drag ? "drag" : d.hover ? "hot" : "";
+    for (const x of all(".edit")) if (x.id !== "numw") x.hidden = !!c;
+    $("numw").hidden = !!c || $("numb").getAttribute("aria-expanded") !== "true";
+    for (const b of all("#hands button")) b.setAttribute("aria-pressed", b.dataset.v === d.hand);
+    $("pose").textContent = "ท่าถือ: " + poseName(d.pose);
+    $("undo").disabled = !d.undo;
+    $("tip").innerHTML = hot ? NAME[hot] : TIP;
+    for (const i of all("#nums input")) if (i !== document.activeElement) i.value = d.hold[i.dataset.k];
+    $("cal").hidden = !c;
+    if (c) {
+      $("bad").hidden = !c.bad;
+      $("calt").textContent = c.wait ? "รอมือนิ่งก่อน" : `คลิกกลางของในมือ ${c.n}/${c.of}`;
+      $("cals").textContent = c.kind === "mid" ? "ลูกศรจะไปอยู่กลางของชิ้นนี้" : "ของจะย้ายที่เองทุกครั้ง ถ้าตัวบัง คลิกขวาลากหมุนกล้องได้";
+    }
+  });
+  const pos = (e) => ({ x: e.clientX / innerWidth, y: e.clientY / innerHeight, shift: e.shiftKey });
+  let orbit = null, last = 0;
+  stage.addEventListener("mousedown", (e) => { if (document.activeElement) document.activeElement.blur(); if (e.button === 2) orbit = { x: e.clientX, y: e.clientY }; else if (e.button === 0) send("h:down", pos(e)); });
+  addEventListener("mousemove", (e) => {
+    if (orbit) { send("h:orbit", { dx: e.clientX - orbit.x, dy: e.clientY - orbit.y }); orbit = { x: e.clientX, y: e.clientY }; return; }
+    const t = performance.now(); if (t - last < 16) return; last = t; send("h:move", pos(e));
+  });
+  addEventListener("mouseup", (e) => { if (e.button === 2) orbit = null; else if (e.button === 0) { send("h:move", pos(e)); send("h:up"); } });
+  stage.addEventListener("wheel", (e) => send("h:zoom", { d: e.deltaY }), { passive: true });
+  addEventListener("contextmenu", (e) => e.preventDefault());
+  addEventListener("change", (e) => { const k = e.target.dataset && e.target.dataset.k; if (k) { const v = e.target.value.trim(); if (v !== "" && Number.isFinite(Number(v))) send("h:op", { op: "num", k, v: Number(v) }); else e.target.value = cur.hold[k]; } });
+  addEventListener("keydown", (e) => {
+    const typing = e.target.tagName === "INPUT";
+    if (e.key === "Enter" && typing) e.target.blur();
+    else if (e.key === "Escape") { if (typing) e.target.blur(); if (!$("poses").hidden) openPoses(false); else if (!typing) send("h:op", { op: "cancel" }); }
+    else if (!typing && e.ctrlKey && e.code === "KeyZ") { e.preventDefault(); send("h:op", { op: "undo" }); }
+  });
+  for (const b of all("[data-op]")) b.addEventListener("click", () => { send("h:op", { op: b.dataset.op, v: b.dataset.v }); b.blur(); });
+  send("h:ready");
+})();
+</script>
+</body>
+</html>

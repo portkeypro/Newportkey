@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.14.1";
+const VERSION = "2.15.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -905,6 +905,25 @@ function equipOne(pl, prop, h, hand) {
   pl.equipProp(prop, base);
 }
 
+// v2.15.0 🎯 ถือข้างเดียวสำหรับแกนลาก (สองมือ = จับที่มือขวา)
+function equipSide(pl, prop, hold, hand) {
+  try { pl.clearProp(); } catch { /* ไม่เป็นไร */ }
+  equipOne(pl, prop, hold, hand === "l" ? "l" : "r");
+}
+const gizmos = new Map();   // player.id -> { prop } กำลังปรับด้วยแกนลาก (ชั่วคราว ไม่ผูกตัวละคร)
+const nums = (v, n, max) => (Array.isArray(v) && v.length === n && v.every((x) => Number.isFinite(x) && Math.abs(x) <= max) ? v : null);
+/** ทิศมือที่เครื่องแอดมินส่งมา: เก็บเฉพาะช่องที่รู้จัก */
+function cleanAxes(a) {
+  if (!a || typeof a !== "object") return null;
+  const rot = (v) => (["a", "s", "p", "y", "b"].includes(v) ? v : null), k = (v) => (Array.isArray(v) && v.length === 3 && v.every((x) => nums(x, 3, 1.01)) ? v : null);
+  const out = {}, b = a.bones;
+  if (a.loose) out.loose = true;
+  if (b && Array.isArray(b.names) && b.names.length === 3 && b.names.every((n) => typeof n === "string" && /^\w{1,40}$/.test(n)) && nums(b.d, 3, 100) && k(b.k) && rot(b.rot)) out.bones = { names: b.names, d: b.d, k: b.k, rot: b.rot, pose: String(b.pose || "-").slice(0, 300) };
+  const poses = Object.entries(a.poses && typeof a.poses === "object" ? a.poses : {}).filter(([p, v]) => (p === "-" || poseOk(p)) && v && k(v.k) && rot(v.rot)).slice(-200).map(([p, v]) => [p, { k: v.k, rot: v.rot }]);
+  if (poses.length) out.poses = Object.fromEntries(poses);
+  return out.bones || out.poses ? out : null;
+}
+
 // v1.9.1 รันเลขรหัสไอเท็มตามหมวด: ตัวนับเดินหน้าอย่างเดียว (ไม่เอาเลขที่ลบไปกลับมาใช้)
 const PREFIX_RX = /^[a-z][a-z0-9]{0,15}$/;
 function bumpIdCount(id) {
@@ -1182,6 +1201,7 @@ const extActions = {
   previewStop(actor) {
     clearTimeout(previewTimers.get(actor.id)); previewTimers.delete(actor.id);
     try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
+    if (gizmos.delete(actor.id)) send(actor, "pkbag:gizmo", { on: false });
     send(actor, "pkbag:previewStop", {});
     if (browsing.delete(actor.id)) send(actor, "pkbag:browse", { on: false });
     if (camOn.delete(actor.id)) send(actor, "pkbag:cam", { on: false });
@@ -1197,6 +1217,19 @@ const extActions = {
     if (turn) d.turn = Math.max(-90, Math.min(90, turn));
     camOn.add(actor.id);
     send(actor, "pkbag:cam", { on: true, ...d });
+    return null;
+  },
+  // v2.15.0 🎯 ปรับด้วยแกนลากในเกม (เปิดจากแผงไล่ดูของในมือ · client/holdgizmo.js)
+  gizmoStart(actor, p) {
+    if (!can(actor, "library")) return err("คุณไม่มีสิทธิ์");
+    if (!isGamePath(p.prop) || !browsing.has(actor.id)) return err("ต้องเปิดไล่ดูของในมือก่อน");
+    const hold = cleanHold(p.hold), pose = poseOk(p.pose) ? p.pose : "", ent = library.props.find((x) => x.path === p.prop);
+    try { equipSide(actor, p.prop, hold, hold.hand); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); }
+    gizmos.set(actor.id, { prop: p.prop });
+    const mids = settings.holdMids || {}, defPose = poseOf(p.prop) || DEFAULT_HOLD_POSE;
+    send(actor, "pkbag:gizmo", { on: true, name: String(p.name || (ent && ent.name) || "").slice(0, 80), inLib: !!ent, hold, pose, defPose: defPose === NO_POSE ? "" : defPose, frozen: !!p.frozen,
+      poses: (library.anims || []).map((a) => ({ path: a.path, name: a.name })), axes: settings.handAxes || {}, mid: ownKey(mids, p.prop) ? mids[p.prop] : null });
+    admin().sendToAdminUI(actor, "bag.gizmo", { on: true });   // ซ่อนแผงไล่ดูระหว่างปรับ
     return null;
   },
   // v1.9.0 🖐️ ท่าถือเริ่มต้น (ใช้กับของในมือที่ยังไม่ได้ตั้งท่าถือ)
@@ -1359,6 +1392,40 @@ const extActions = {
 onClient("pkbag:browseOp", (player, d) => {
   if (!browsing.has(player.id) || !d || !["prev", "next", "search"].includes(d.op)) return;
   try { admin().sendToAdminUI(player, "bag.browse", { op: d.op }); } catch { /* ไม่เป็นไร */ }
+});
+// v2.15.0 🎯 แกนลากของในมือ: รับเฉพาะแอดมินที่เปิดอยู่
+const gizmoOf = (player) => (can(player, "library") ? gizmos.get(player.id) : null);
+onClient("pkbag:gizmoHand", (player, d) => {   // เปลี่ยนมือ = ถือใหม่ที่อีกข้าง
+  const g = gizmoOf(player); if (!g || !d) return;
+  try { equipSide(player, g.prop, cleanHold(d.hold), d.hand); } catch (e) { console.warn(`[${RES}] gizmo hand: ${e && e.message}`); }
+});
+onClient("pkbag:gizmoAxes", (player, d) => {   // จำทิศมือ / กลางของ จากที่แอดมินคลิก
+  const g = gizmoOf(player); if (!g || !d) return;
+  const axes = (d.hand === "r" || d.hand === "l") && cleanAxes(d.axes), mid = nums(d.mid, 3, 150);
+  if (axes) settings.handAxes = { ...(settings.handAxes || {}), [d.hand]: axes };
+  if (mid) { const rest = Object.entries(settings.holdMids || {}).filter(([k]) => k !== g.prop).slice(-499); settings.holdMids = Object.fromEntries([...rest, [g.prop, mid]]); }
+  if (axes || mid) save("settings");
+});
+onClient("pkbag:gizmoDone", (player, d) => {
+  const g = gizmos.get(player.id); if (!g || !d) return;
+  gizmos.delete(player.id);
+  const out = { on: false, prop: g.prop, save: false };
+  if (d.save === true && can(player, "library")) {
+    const hold = cleanHold(d.hold), pose = poseOk(d.pose) ? d.pose : "", ent = library.props.find((x) => x.path === g.prop);
+    if (hold.hand === "b") hold.l2 = { prop: "", ...holdNums(hold) };   // สองมือ = ค่าเดียวกันทั้งสองข้าง (แบบแผงไล่ดู)
+    Object.assign(out, { save: true, hold, pose });
+    if (ent) { extActions.libSave(player, { kind: "props", id: ent.id, hold, pose }); out.saved = ent.name; }
+  } else if (d.failed) out.failed = true;
+  try { admin().sendToAdminUI(player, "bag.gizmo", out); admin().refreshMenus(); } catch { /* ปิดเมนูไปแล้ว */ }
+});
+// /holdcheck: เครื่องนี้ปรับของในมือได้ไหม และจำทิศมือไว้หรือยัง
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() === "holdcheck") send(player, "pkbag:holdcheck", {});
+});
+onClient("pkbag:holdcheck", (player, d) => {
+  d = d || {};
+  const hand = (k, t) => { const a = (settings.handAxes || {})[k]; return `${t}: ${d[k] ? "พบ" : "ไม่พบ"} · กระดูก ${Math.max(0, Math.round(Number(d[`b${k}`]) || 0))}/5 · ทิศ ${a ? (a.bones ? "จำแล้ว ใช้ได้ทุกท่า" : `จำแล้ว ${Object.keys(a.poses || {}).length} ท่า`) : "ยังไม่ได้หา"}`; };
+  for (const t of [`Portkey_Bag v${VERSION} · ขยับของ ${d.move ? "ได้" : "ไม่ได้"} · กล้อง ${d.cam ? "ได้" : "ไม่ได้"} · แกนลาก ${d.open ? "เปิดอยู่" : "ปิดอยู่"}`, hand("r", "มือขวา"), hand("l", "มือซ้าย")]) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
 });
 // ---------------------------------------------------------------------
 // คำขอจากฝั่งผู้เล่น
@@ -1730,7 +1797,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("playerDisconnect", (player) => {
-  openBags.delete(player.id); browsing.delete(player.id); camOn.delete(player.id); holding.delete(player.id); clearPropTimer(player);
+  openBags.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); camOn.delete(player.id); holding.delete(player.id); clearPropTimer(player);
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;

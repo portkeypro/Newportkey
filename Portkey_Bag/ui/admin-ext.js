@@ -498,6 +498,7 @@
   function brHoldHtml() {
     const fmt = (k, v) => (k === "rp" || k === "ry" || k === "rr" ? `${v}°` : k === "scale" ? `×${v}` : `${v}`);
     return `<div class="pf hold">
+      <button class="pall" data-bag-brgizmo="1">🎯 ลากแกนในเกม</button>
       <div class="pr"><select data-bag-brhand="1">${[["r", "✋ มือขวา"], ["l", "🤚 มือซ้าย"], ["b", "🙌 สองมือ"]].map(([v, t]) => `<option value="${v}" ${brHold.hand === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
       <div class="pr"><select data-bag-brpose="1" style="flex:1">${poseOpts(brPose, "🖐️ ท่าถือ: ท่าตั้งต้น")}</select><button class="frz ${brFreeze ? "on" : ""}" data-bag-brfreeze="1" title="ค้างท่านิ่ง / เล่นวน">${brFreeze ? "⏸ ค้างท่า" : "▶ เล่นวน"}</button></div>
       ${BR_SL.map(([k, t, mn, mx, st]) => `<label class="sl"><span>${t}</span><b data-bag-brhv="${k}">${fmt(k, brHold[k])}</b><input type="range" data-bag-brh="${k}" min="${mn}" max="${mx}" step="${st}" value="${brHold[k]}" title="ดับเบิลคลิก = กลับค่าตั้งต้น"></label>`).join("")}
@@ -544,6 +545,7 @@
     const el = e.target, src = browse.src;
     if (e.type === "click") {
       if (el.closest && el.closest("[data-bag-brfreeze]")) { brFreeze = !brFreeze; const fb = el.closest("[data-bag-brfreeze]"); fb.classList.toggle("on", brFreeze); fb.textContent = brFreeze ? "⏸ ค้างท่า" : "▶ เล่นวน"; brShow(true); return; }
+      if (el.closest && el.closest("[data-bag-brgizmo]")) { brGizmo(); return; }
       const cb = el.closest && el.closest("[data-bag-brcam], [data-bag-brturn]");
       if (cb) {
         if (cb.dataset.bagBrcam) { brCam.mode = cb.dataset.bagBrcam; document.querySelectorAll("#pkb-shrink [data-bag-brcam]").forEach((b) => b.classList.toggle("on", b === cb)); act("cam", { mode: brCam.mode }); }
@@ -580,6 +582,23 @@
     if (el.dataset.bagBrcat !== undefined && brLibKind()) { lib.cat[src] = el.value; if (lib.mode[src] === "game") lib.res[src] = null; brRestart(); return; }
     if (el.dataset.bagBrq !== undefined && brLibKind()) { brQ = null; if (el.value === lib.q[src]) return; lib.q[src] = el.value; brRestart(); }
   }
+  // v2.15.0 🎯 ปรับด้วยแกนลากในเกม: แผงนี้ซ่อนระหว่างปรับ เสร็จแล้วกลับมาพร้อมค่าใหม่
+  function brGizmo() {
+    const it = browse && browse.list[browse.i]; if (!it || browse.src !== "props") return;
+    clearTimeout(brHoldTimer); brHoldTimer = 0;
+    act("gizmoStart", { prop: it.key, name: it.name, hold: brHoldOut(), pose: brPose, frozen: brFreeze });
+  }
+  const brGizmoHide = (on) => document.documentElement.classList.toggle("pkb-gizmo", on);
+  function brGizmoDone(d) {
+    brGizmoHide(!!d.on); if (d.on) return;
+    const it = browse && browse.list[browse.i]; if (!it || browse.src !== "props" || it.key !== d.prop) return;
+    if (d.failed) A.toast("เปิดหน้าลากแกนไม่ได้", false);
+    if (d.save && d.hold) {
+      brHold = { ...brHoldDefault(), ...d.hold }; delete brHold.l2; brPose = d.pose || "";
+      A.toast(d.saved ? `บันทึกตำแหน่ง "${d.saved}" แล้ว` : "ได้ตำแหน่งใหม่แล้ว ตั้งชื่อแล้วกด ⭐ เก็บ", true);
+    }
+    brShow(true);
+  }
   let brZoomTimer = 0;
   function brZoomSend() { if (brZoomTimer) return; brZoomTimer = setTimeout(() => { brZoomTimer = 0; act("cam", { zoom: brCam.zoom }); }, 120); }
   function brZoomLabel() { const b = document.querySelector("#pkb-shrink [data-bag-brzv]"); if (b) b.textContent = `×${brCam.zoom}`; }
@@ -607,7 +626,7 @@
   }
   function endBrowse() {
     if (!browse) return;
-    const b = browse; browse = null;
+    const b = browse; browse = null; brGizmoHide(false);
     act("previewStop", {});
     if (browsePv) { browsePv.remove(); browsePv = null; }
     const it = b.list[b.i]; brFocus = it ? it.key : "";
@@ -1274,6 +1293,7 @@
       updateLibList(data.kind);
       brLibResult(data);   // v1.9.0
     }
+    if (name === "bag.gizmo" && data) brGizmoDone(data);   // v2.15.0 ลากแกนเสร็จ
     if (name === "bag.browse" && data) browseOp(data.op);   // v1.9.0 ปุ่ม ← → ↑ จากในเกม
     if (name === "bag.saved" && data && itemDraft && itemDraft.id === data.id && A.sub(TAB_ITEMS) === "item") {   // v1.9.1 บันทึกแล้วกลับหน้าจัดหมวดหมู่
       const id = data.id; itemDraft = null; itemSel = "";
