@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.9.2";
+const VERSION = "1.10.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -542,6 +542,7 @@ const PERMS = [
   ["propsSettings", "ตั้งค่าพร็อพ"],
   ["propsSeats", "จัดการจุดนั่ง (เพิ่ม / ปรับ / เลือกท่า)"],
   ["propsRites", "จัดการจุดพิธี 🎩 (กด F เดินไปนั่ง + หมวก)"],
+  ["propsMeals", "ตั้งค่าอาหารในห้องโถง"],
 ];
 const anyPerm = (player) => PERMS.some(([k]) => can(player, k));
 // opts จากหน้าเมนู: { q: ค้นหาในรายการวางแล้ว, limit }
@@ -572,6 +573,7 @@ function pageState(player, opts) {
     rangeM: num(settings.maxEditRangeM, 5, 5000, 100),
     seats: can(player, "propsSeats") ? seatsState(player, opts || {}) : null,
     rites: can(player, "propsRites") ? ritesState(player) : null,
+    meal: can(player, "propsMeals") ? mealState(player, opts) : null,
     level: can(player, "propsLevel") ? {
       api: hasLevelApi(),
       hidden: Object.entries(levelData.hidden).map(([key, v]) => ({ key, ...v })),
@@ -851,9 +853,40 @@ function newSeat(o) {
   const s = { id: "s" + newId(), propId: o.propId || "", group, pose: POSE.has(o.pose) && POSE.get(o.pose).group === group ? o.pose : firstPose(group), auto: !!o.auto, by: String(o.by || ""), at: Date.now() };
   if (s.propId) Object.assign(s, { ox: round(num(o.ox, -5000, 5000, 0), 1), oy: round(num(o.oy, -5000, 5000, 0), 1), oz: round(num(o.oz, -500, 500, 0), 1), oyaw: wrapDeg(o.oyaw) });
   else Object.assign(s, { x: round(num(o.x, -1e7, 1e7, 0), 1), y: round(num(o.y, -1e7, 1e7, 0), 1), z: round(num(o.z, -1e7, 1e7, 0), 1), yaw: wrapDeg(o.yaw), areaId: String(o.areaId || "Overland") });
+  // v1.10.0 เพิ่มที่นั่งในโซนที่ปิด "ได้อาหาร" ไว้ = ปิดตาม
+  if (s.group === "table") {
+    const w = seatWorld(s); let bd = SEAT_LINK, best = null;
+    if (w) for (const x of seatsData.list) { if (x.group !== "table") continue; const v = seatWorld(x); if (!v || v.areaId !== w.areaId || Math.abs(v.z - w.z) > SEAT_LINK_Z) continue; const d = Math.hypot(v.x - w.x, v.y - w.y); if (d < bd) { bd = d; best = x; } }
+    if (best && best.noMeal) s.noMeal = true;
+  }
   seatsData.list.push(s);
   return s;
 }
+// v1.10.0 รวมที่นั่งหมวดเดียวกันที่อยู่ต่อเนื่องกัน (ห่างที่ถัดไปไม่เกิน 4 ม.) เป็นกลุ่มเดียว · คืน [[{ s, w }]]
+const SEAT_LINK = 400, SEAT_LINK_Z = 200;
+function seatClusters() {
+  const grid = new Map(), all = [];
+  const cell = (g, a, x, y) => `${g}|${a}|${x}|${y}`;
+  for (const s of seatsData.list) {
+    const w = seatWorld(s); if (!w) continue;
+    const o = { s, w, cx: Math.floor(w.x / SEAT_LINK), cy: Math.floor(w.y / SEAT_LINK), seen: false }, k = cell(s.group, w.areaId, o.cx, o.cy);
+    all.push(o); if (grid.has(k)) grid.get(k).push(o); else grid.set(k, [o]);
+  }
+  const out = [];
+  for (const o of all) {
+    if (o.seen) continue;
+    o.seen = true; const c = [o];
+    for (let i = 0; i < c.length; i++) {
+      const a = c[i];
+      for (let x = a.cx - 1; x <= a.cx + 1; x++) for (let y = a.cy - 1; y <= a.cy + 1; y++) for (const b of grid.get(cell(a.s.group, a.w.areaId, x, y)) || []) {
+        if (!b.seen && Math.abs(b.w.z - a.w.z) <= SEAT_LINK_Z && Math.hypot(b.w.x - a.w.x, b.w.y - a.w.y) <= SEAT_LINK) { b.seen = true; c.push(b); }
+      }
+    }
+    out.push(c);
+  }
+  return out;
+}
+const clusterOf = (id) => seatClusters().find((c) => c.some((o) => o.s.id === id)) || null;
 // ใส่จุดนั่งอัตโนมัติ (ถ้าเป็นเก้าอี้/ม้านั่งที่รู้จัก และยังไม่มีจุด) · force = ลบจุดอัตโนมัติเดิมแล้วใส่ใหม่
 function autoSeats(p, force) {
   const a = autoOf(p && p.model); if (!a) return 0;
@@ -882,13 +915,15 @@ function seatsClientData() {
 }
 let seatsTimer = null;
 const lastSeatPos = new Map();
+let lastSeatsList = "";   // รายการที่นั่งที่ส่งไปล่าสุด (ไม่เปลี่ยน = ส่งแค่ว่าที่ไหนมีคนนั่ง)
 function pushSeats() {
   // จุดที่พร็อพถูกลบไปแล้ว: ลบทิ้ง
   const before = seatsData.list.length;
   seatsData.list = seatsData.list.filter((s) => !s.propId || propById(s.propId));
   if (seatsData.list.length !== before) save("seats");
-  const data = seatsClientData();
-  for (const pl of PlayerManager.getAll()) send(pl, "pkprops:seats", data);
+  const data = seatsClientData(), { busy, ...fixed } = data, key = JSON.stringify(fixed);
+  const same = key === lastSeatsList; lastSeatsList = key;
+  for (const pl of PlayerManager.getAll()) same ? send(pl, "pkprops:seatbusy", { busy }) : send(pl, "pkprops:seats", data);
   // คนที่นั่งอยู่: ที่นั่งหาย = ลุก · ที่นั่งขยับ = นั่งใหม่ตรงจุดใหม่
   for (const [pid, v] of [...sitting]) {
     const pl = onlineById(pid); const s = seatById(v.seatId);
@@ -949,6 +984,26 @@ Events.onClient("pkprops:seatcheck", (player, d) => {
   const n = (v) => Math.max(0, Math.round(Number(v) || 0));
   try { player.sendChat(`Portkey_Props v${VERSION} · ที่นั่งทั้งหมด ${n(d.all)} · ว่างใกล้ตัว ${n(d.near)} (ระยะ ${n(d.rangeCm)} ซม.) · กันคลิกขวา ${d.swallow ? "เปิด" : "ปิด"} · ป้ายบนจอ ${d.view ? "พร้อม" : "ยังไม่โหลด"} · ${String(d.why || "").slice(0, 120)}`) } catch { /* ออกไปแล้ว */ }
 });
+Events.onClient("pkprops:gameseats", (player, d) => {
+  if (!can(player, "propsSeats") || !pulls.has(player.id) || pulls.get(player.id).tok) return;   // รับเฉพาะตอนที่กดขอไว้
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const at = posOf(player), raw = Array.isArray(d.list) ? d.list.slice(0, 500) : [], list = [];
+  let dup = 0;
+  if (at) {
+    const floor = at.z - num(settings.groundOffsetCm, 0, 300, 95);
+    const have = seatsData.list.map(seatWorld).filter((w) => w && w.areaId === (at.areaId || "Overland") && Math.hypot(w.x - at.x, w.y - at.y) < 7000);
+    const same = (x) => (w) => Math.hypot(w.x - x.x, w.y - x.y) < PULL_SAME && Math.abs(w.z - x.z) < 100;
+    for (const r of raw) {
+      if (!Array.isArray(r) || r.length < 4 || !r.slice(0, 4).every((v) => typeof v === "number" && Number.isFinite(v))) continue;
+      const x = { x: r[0], y: r[1], z: r[2], yaw: r[3], d: Math.hypot(r[0] - at.x, r[1] - at.y) / 100 };
+      if (x.d > 60 || Math.abs(x.z - floor) > 300) continue;   // คนละชั้น
+      if (have.some(same(x)) || list.some(same(x))) { dup++; continue; }
+      list.push(x);
+    }
+  }
+  pulls.set(player.id, { at: Date.now(), tok: newId(), areaId: at ? at.areaId : "", list, dup, full: raw.length >= 500, err: at ? String(d.err || "").slice(0, 80) : "อ่านตำแหน่งไม่ได้" });
+  try { host().refreshPage(PAGE_ID); } catch { /* เมนูปิดไปแล้ว */ }
+});
 Events.onClient("pkprops:stand", (player) => standUp(player, "client"));
 Events.onClient("pkprops:sitpose", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
@@ -956,23 +1011,37 @@ Events.onClient("pkprops:sitpose", (player, d) => {
   const s = seatById(v.seatId); const p = POSE.get(String(d.pose || ""));
   if (s && p && p.group === s.group && v.pose !== p.id) { v.pose = p.id; seatHold(player, p.id); }
 });
-Events.on("playerDisconnect", (player) => { sitting.delete(player.id); seatHolding.delete(player.id); schedulePushSeats(); });
+Events.on("playerDisconnect", (player) => { pulls.delete(player.id); sitting.delete(player.id); seatHolding.delete(player.id); schedulePushSeats(); });
 // ข้อมูลหน้า 💺 จุดนั่ง
 function seatsState(player, opts) {
   const at = posOf(player);
-  const propOnly = String((opts && opts.seatProp) || "");
-  const list = seatsData.list.filter((s) => !propOnly || s.propId === propOnly).map((s) => {
-    const w = seatWorld(s); if (!w) return null;
-    const p = s.propId ? propById(s.propId) : null;
-    const other = at && at.areaId && w.areaId !== at.areaId;
-    const d = at && !other ? Math.round(Math.hypot(w.x - at.x, w.y - at.y) / 10) / 10 : null;
-    const taker = seatTaker(s.id), tp = taker != null ? onlineById(taker) : null;
-    const rt = riteSeatOf(s.id);
-    return { id: s.id, rite: rt ? rt.name : "", propId: s.propId, prop: p ? p.name : "", group: s.group, pose: s.pose, auto: !!s.auto, d, other: !!other, who: tp ? String(tp.nickname || "") : "", oz: s.propId ? s.oz : 0 };
-  }).filter(Boolean).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)).slice(0, 200);
-  return { list, total: seatsData.list.length, prop: propOnly ? (propById(propOnly) || {}).name || "" : "", propAuto: propOnly ? !!autoOf((propById(propOnly) || {}).model) : false,
+  const propOnly = String((opts && opts.seatProp) || ""), openId = propOnly ? "" : String((opts && opts.seatGroup) || "");
+  const dist = (w) => (at && !(at.areaId && w.areaId !== at.areaId) ? Math.round(Math.hypot(w.x - at.x, w.y - at.y) / 10) / 10 : null);
+  const near = (a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0);
+  const info = (s, w) => {
+    const p = s.propId ? propById(s.propId) : null, d = dist(w);
+    const taker = seatTaker(s.id), tp = taker != null ? onlineById(taker) : null, rt = riteSeatOf(s.id);
+    return { id: s.id, rite: rt ? rt.name : "", propId: s.propId, prop: p ? p.name : "", group: s.group, pose: s.pose, auto: !!s.auto, d, other: d == null, who: tp ? String(tp.nickname || "") : "", oz: s.propId ? s.oz : 0 };
+  };
+  const summary = (c) => { const ds = c.map((o) => dist(o.w)).filter((d) => d != null); return { id: c[0].s.id, group: c[0].s.group, n: c.length, d: ds.length ? Math.min(...ds) : null, meal: c[0].s.group !== "table" ? null : c.every((o) => !o.s.noMeal) ? 1 : c.every((o) => o.s.noMeal) ? 0 : 0.5 }; };
+  let list = [], clusters = [], open = null;
+  if (propOnly) list = seatsData.list.filter((s) => s.propId === propOnly).map((s) => { const w = seatWorld(s); return w ? info(s, w) : null; }).filter(Boolean).sort(near).slice(0, 200);
+  else {
+    const all = seatClusters(), c = openId ? all.find((x) => x.some((o) => o.s.id === openId)) : null;
+    if (c) { open = summary(c); list = c.map((o) => info(o.s, o.w)).sort(near).slice(0, 500); }
+    else clusters = all.map(summary).sort(near);
+  }
+  return { list, clusters, open, total: seatsData.list.length, prop: propOnly ? (propById(propOnly) || {}).name || "" : "", propAuto: propOnly ? !!autoOf((propById(propOnly) || {}).model) : false,
     poses: POSES.map(([id, group, th]) => ({ id, group, th })), groups: SEAT_GROUPS, mine: (sitting.get(player.id) || {}).seatId || "",
-    copy: seatCopyOf() };
+    copy: seatCopyOf(), pull: pullState(player) };
+}
+// v1.10.0 🏛 ดึงที่นั่งของแมพ: เครื่องแอดมินอ่านเก้าอี้ของเกมรอบตัว (LevelObjects.seats) ส่งมาให้เซิร์ฟเลือกเอาเฉพาะที่ยังไม่มี
+const PULL_R = [5, 10, 15, 20, 30, 40, 60], PULL_SAME = 45, PULL_KEEP = 5 * 60 * 1000;
+const pulls = new Map();   // player.id -> { at, tok, areaId, list: [{ x, y, z, yaw, d }], dup, full, err }
+function pullState(player) {
+  const p = pulls.get(player.id); if (!p) return null;
+  if (Date.now() - p.at > PULL_KEEP) { pulls.delete(player.id); return null; }
+  return { tok: p.tok, err: p.err || "", dup: p.dup, full: p.full, r: PULL_R.map((r) => [r, p.list.filter((x) => x.d <= r).length]).filter(([, n], i, a) => n && (!i || n !== a[i - 1][1])) };
 }
 // v1.6.11 📋 คัดลอกจุดนั่ง: ที่คัดลอกกลางของเซิร์ฟ (บันทึกใน settings.json ไม่ผูกกับผู้เล่น) · เก็บค่า ไม่อ้างจุดเดิม
 function seatCopyOf() {
@@ -1077,6 +1146,44 @@ const seatActions = {
     const e = need(actor, "propsSeats"); if (e) return e;
     delete settings.seatCopy; save("settings");
     return "ล้างที่คัดลอกแล้ว";
+  },
+  // v1.10.0 🏛 ดึงที่นั่งของแมพ: ขั้น 1 ขอให้เครื่องแอดมินอ่านเก้าอี้รอบตัว · ขั้น 2 เลือกระยะ + หมวด แล้วเพิ่ม
+  seatScan(actor) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    pulls.set(actor.id, { at: Date.now(), tok: "", list: [], dup: 0 });
+    send(actor, "pkprops:gameseats", {});
+    return null;
+  },
+  seatPull(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const u = pulls.get(actor.id); if (!u || !u.tok || u.tok !== p.tok || Date.now() - u.at > PULL_KEEP) return err("กดดึงที่นั่งใหม่อีกครั้ง");
+    const group = SEAT_GROUPS.some(([g]) => g === p.group) ? p.group : "table", r = num(p.r, 1, 60, 20);
+    const pick = u.list.filter((x) => x.d <= r); if (!pick.length) return err("ไม่มีที่นั่งใหม่ในระยะนี้");
+    if (seatsData.list.length + pick.length > 3000) return err(`จุดนั่งจะเกิน 3,000 (มีอยู่ ${seatsData.list.length})`);
+    const by = sessionOf(actor).name;
+    pulls.delete(actor.id);
+    for (const x of pick) newSeat({ x: x.x, y: x.y, z: x.z, yaw: x.yaw, areaId: u.areaId, group, by });
+    save("seats"); log("props", actor, null, { seatPull: pick.length, group, r });
+    return `เพิ่มที่นั่ง ${pick.length} ที่แล้ว · ลองนั่งดูสัก 1-2 ที่`;
+  },
+  // ทั้งกลุ่ม: ได้อาหาร / ท่า / ปรับตำแหน่ง / ลบ (id = ที่ไหนก็ได้ในกลุ่ม)
+  seatGroup(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const c = clusterOf(String(p.id || "")); if (!c) return err("ไม่พบกลุ่มนี้");
+    const n = c.length;
+    if (p.meal !== undefined) {
+      if (c[0].s.group !== "table") return err("ใช้ได้กับโต๊ะอาหารเท่านั้น");
+      for (const { s } of c) { if (p.meal) delete s.noMeal; else s.noMeal = true; }
+      save("seats"); log("props", actor, null, { seatGroupMeal: !!p.meal, n });
+      return `${n} ที่ ${p.meal ? "นั่งแล้วได้อาหาร" : "นั่งแล้วไม่ได้อาหาร"}`;
+    }
+    if (p.del) {
+      const ids = new Set(c.map((o) => o.s.id)); seatsData.list = seatsData.list.filter((s) => !ids.has(s.id));
+      save("seats"); log("props", actor, null, { seatGroupDel: n }); return `ลบ ${n} ที่แล้ว`;
+    }
+    if (p.nudge) { for (const { s } of c) seatActions.seatNudge(actor, { ...p.nudge, id: s.id }); return null; }
+    if (POSE.has(p.pose)) { for (const { s } of c) seatActions.seatSet(actor, { id: s.id, pose: p.pose }); log("props", actor, null, { seatGroupPose: p.pose, n }); return `${n} ที่: ${POSE.get(p.pose).th}`; }
+    return err("ไม่รู้จักคำสั่งนี้");
   },
   seatDel(actor, p) {
     const e = need(actor, "propsSeats"); if (e) return e;
@@ -1437,6 +1544,138 @@ const riteActions = {
   },
 };
 Object.assign(extActions, riteActions);
+
+// ---------------------------------------------------------------------
+// 🍽 อาหารในห้องโถง (v1.10.0)
+// - นั่งที่นั่งหมวด "โต๊ะอาหาร" ช่วงมื้ออาหาร (นาฬิกาของเซิร์ฟ) → สะสมเวลา → สุ่มของเข้ากระเป๋า (ทุกอย่างโอกาสเท่ากัน)
+// - ที่นั่งที่ไม่ให้ได้อาหาร (เช่นร้านในหมู่บ้าน) ปิดสวิตช์ "ได้อาหาร" ของกลุ่มนั้นในแท็บจุดนั่ง (s.noMeal)
+// - เวลาสะสมของแต่ละมื้อผูกกับตัวละคร (accountKey) ลุกแล้วกลับมานั่งนับต่อ · ไฟล์ data\Portkey_Props\meals.json
+// - นั่งครบทุก 1 นาที ส่งสัญญาณภารกิจ "dine" ให้ Portkey_Book (id = breakfast / dinner)
+// ---------------------------------------------------------------------
+const MEAL_IDS = { breakfast: ["มื้อเช้า", 420, 540], dinner: ["มื้อเย็น", 1080, 1200] };
+const MEAL_REAL_MIN = 10;               // มื้อหนึ่งยาวกี่นาทีจริง (2 ชั่วโมงในเกม · 1 วันในเกม = 2 ชั่วโมงจริง)
+const MEAL_DEFAULT = {
+  on: true,
+  first: 2, every: 3, max: 3,          // ชิ้นแรกครบกี่นาที · ชิ้นต่อไปทุกกี่นาที · มื้อละไม่เกินกี่ชิ้น
+  items: ["rice", "water"],            // id ไอเทมที่สุ่ม
+};
+if (!settings.meal || typeof settings.meal !== "object") settings.meal = {};
+const mealCfg = settings.meal;
+for (const [k, v] of Object.entries(MEAL_DEFAULT)) if (mealCfg[k] === undefined) mealCfg[k] = JSON.parse(JSON.stringify(v));
+if (!Array.isArray(mealCfg.items)) mealCfg.items = [];
+const mealData = store("meals", { cur: null, byAcc: {} });
+if (!mealData.byAcc || typeof mealData.byAcc !== "object") mealData.byAcc = {};
+const apiOf = (res) => { try { return Exports.get(res, "api") || null; } catch { return null; } };
+const mealKey = (player) => { const b = apiOf("Portkey_Bag"); try { if (b && typeof b.accountKey === "function") return String(b.accountKey(player)); } catch { /* ใช้แบบล่าง */ } return String(player.accountId || "") || "nick:" + String(player.nickname || "?"); };
+/** นาทีของวันในเกม (0-1439) · อ่านไม่ได้ = null */
+function gameMin() {
+  try { const h = host(), m = h && typeof h.gameMinutes === "function" ? h.gameMinutes() : null; if (m !== null && Number.isFinite(Number(m))) return Math.floor(Number(m)) % 1440; } catch { /* ใช้นาฬิกาเกม */ }
+  try { const h = Number(World.hour), m = Number(World.minute) || 0; return Number.isFinite(h) ? h * 60 + m : null; } catch { return null; }
+}
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+/** มื้อที่เปิดอยู่ตอนนี้ ("" = ไม่ใช่เวลาอาหาร) */
+function mealNow(m = gameMin()) {
+  if (m === null || mealCfg.on === false) return "";
+  return Object.keys(MEAL_IDS).find((k) => m >= MEAL_IDS[k][1] && m < MEAL_IDS[k][2]) || "";
+}
+const isMealSeat = (s) => !!s && s.group === "table" && !s.noMeal && !riteSeatOf(s.id);
+// ของที่ยังมีในกระเป๋าจริง (แอดมินลบไอเทมไปแล้ว = ข้าม)
+function mealItems() { const b = apiOf("Portkey_Bag"); return b && typeof b.item === "function" ? mealCfg.items.filter((id) => b.item(id)) : []; }
+const mealNeedSec = (given) => (mealCfg.first + given * mealCfg.every) * 60;
+const MEAL_GAP = 60 * 60 * 1000;       // เซิร์ฟหยุดนานเกินนี้ = เป็นมื้อใหม่แน่นอน (มื้อเดิมกลับมาห่างกันเกือบ 2 ชั่วโมงจริง)
+const mealSaid = new Map();            // player.id -> เตือนไปแล้วในมื้อนี้ { round, full (เวลาที่เตือนกระเป๋าเต็มล่าสุด) }
+let mealLast = 0;
+/** ระเบียนของตัวละครในมื้อนี้ · make = สร้างถ้ายังไม่มี */
+function mealRec(key, make) {
+  if (!mealData.cur) return null;
+  const r = mealData.byAcc[key];
+  if (r) return r;
+  return make ? (mealData.byAcc[key] = { sec: 0, given: 0, min: 0 }) : null;
+}
+function mealTick(now = Date.now()) {
+  const dt = mealLast ? Math.min(15, Math.max(0, (now - mealLast) / 1000)) : 0;
+  mealLast = now;
+  const id = mealNow(), cur = mealData.cur;
+  if (!id) { if (cur) { mealData.cur = null; mealData.byAcc = {}; mealSaid.clear(); save("meals"); } return; }
+  if (!cur || cur.id !== id || now - cur.seen > MEAL_GAP) { mealData.cur = { id, round: now, seen: now }; mealData.byAcc = {}; mealSaid.clear(); save("meals"); }
+  else if (now - cur.seen > 30000) { cur.seen = now; save("meals"); }
+  const name = MEAL_IDS[id][0];
+  for (const [pid, v] of sitting) {
+    if (v.lock || !isMealSeat(seatById(v.seatId))) continue;
+    const player = onlineById(pid); if (!player) continue;
+    const rec = mealRec(mealKey(player), true);
+    const said = mealSaid.get(pid) || {}; mealSaid.set(pid, said);
+    const items = mealItems();
+    if (!said.hi) {
+      said.hi = true;
+      if (items.length && rec.given < mealCfg.max) toast(player, `${name} · นั่งครบ ${mealCfg.first} นาทีได้รับอาหาร`);
+    }
+    rec.sec += Math.min(dt, Math.max(0, (now - v.at) / 1000));
+    save("meals");
+    const min = Math.floor(rec.sec / 60);
+    if (min > rec.min) {
+      const b = apiOf("Portkey_Book");
+      try { if (b && typeof b.event === "function") b.event(player, "dine", { id, name, n: min - rec.min }); } catch (e) { console.warn(`[${RES}] dine quest: ${e.message}`); }
+      rec.min = min;
+    }
+    if (!items.length || rec.given >= mealCfg.max || rec.sec < mealNeedSec(rec.given)) continue;
+    const x = items[Math.floor(Math.random() * items.length)], b = apiOf("Portkey_Bag");
+    let r = null; try { r = b.give(player, x, 1); } catch (e) { console.warn(`[${RES}] meal give ${x}: ${e.message}`); }
+    if (r && r.ok) {
+      rec.given++; said.full = 0;
+      toast(player, `ได้รับ ${b.itemLabel(x)} · ${name} ชิ้นที่ ${rec.given}/${mealCfg.max}`);
+    } else if (now - (said.full || 0) > 60000) { said.full = now; toast(player, "กระเป๋าใส่ไม่ได้ ทำที่ว่างแล้วนั่งต่อเพื่อรับอาหาร", false); }
+  }
+}
+setInterval(() => { try { mealTick(); } catch (e) { console.warn(`[${RES}] meal: ${e.message}`); } }, 5000);
+function mealState(player, opts) {
+  const b = apiOf("Portkey_Bag"), m = gameMin();
+  const all = b && typeof b.items === "function" ? b.items() : [], byId = new Map(all.map((x) => [x.id, x]));
+  const slim = (x) => ({ id: x.id, label: x.label, icon: x.icon, image: x.image || "", cat: x.category });
+  return {
+    on: mealCfg.on !== false, first: mealCfg.first, every: mealCfg.every, max: mealCfg.max, long: MEAL_REAL_MIN,
+    seats: seatsData.list.filter(isMealSeat).length,
+    now: m === null ? "" : hhmm(m), open: (MEAL_IDS[mealNow(m)] || [""])[0], bag: !!b, book: !!apiOf("Portkey_Book"),
+    items: mealItems().map((id) => slim(byId.get(id) || { id, label: id, icon: "📦" })),
+    // รายการไอเทมทั้งกระเป๋า ส่งเฉพาะตอนเปิดหน้าต่างเลือกของ
+    all: opts && opts.mealAll ? all.map(slim) : null,
+    cats: opts && opts.mealAll && b && typeof b.categories === "function" ? b.categories() : null,
+  };
+}
+const mealActions = {
+  mealSet(actor, p) {
+    const e = need(actor, "propsMeals"); if (e) return e;
+    if (p.on !== undefined) mealCfg.on = !!p.on;
+    if (p.first !== undefined) mealCfg.first = num(p.first, 0.5, 60, 2);
+    if (p.every !== undefined) mealCfg.every = num(p.every, 0.5, 60, 3);
+    if (p.max !== undefined) mealCfg.max = Math.round(num(p.max, 1, 20, 3));
+    save("settings"); log("props", actor, null, { meal: { ...p } });
+    return p.on === undefined ? null : p.on ? "เปิดแจกอาหารแล้ว" : "ปิดแจกอาหารแล้ว";
+  },
+  // จิ้มรูป = ใส่ / เอาออก
+  mealItem(actor, p) {
+    const e = need(actor, "propsMeals"); if (e) return e;
+    const id = String(p.id || "");
+    if (!p.on) mealCfg.items = mealCfg.items.filter((x) => x !== id);
+    else {
+      const b = apiOf("Portkey_Bag"); if (!b || !b.item(id)) return err("ไม่พบไอเทมนี้ในกระเป๋า");
+      if (!mealCfg.items.includes(id)) { if (mealItems().length >= 50) return err("ใส่ได้ไม่เกิน 50 อย่าง"); mealCfg.items.push(id); }
+    }
+    save("settings"); log("props", actor, null, { mealItem: id, on: !!p.on });
+    return null;
+  },
+};
+Object.assign(extActions, mealActions);
+// /mealcheck ในแชท: บอกว่าทำไมได้ / ไม่ได้อาหาร
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() !== "mealcheck") return;
+  const m = gameMin(), id = mealNow(m), v = sitting.get(player.id), rec = id ? mealRec(mealKey(player), false) : null;
+  const seat = v ? (isMealSeat(seatById(v.seatId)) ? "นั่งโต๊ะอาหารอยู่" : "นั่งอยู่ แต่ที่นี่ไม่ได้อาหาร") : "ยังไม่ได้นั่ง";
+  const say = (t) => { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } };
+  say(`อาหารห้องโถง v${VERSION} · ${mealCfg.on === false ? "ปิดอยู่" : "เปิดอยู่"} · เวลาในเกม ${m === null ? "อ่านไม่ได้" : hhmm(m)} · ${id ? `ตอนนี้${MEAL_IDS[id][0]}` : "ไม่ใช่เวลาอาหาร"} (${Object.entries(MEAL_IDS).map(([k, [n]]) => `${n} ${MEAL_IDS[k].slice(1).map(hhmm).join("-")}`).join(" · ")})`);
+  say(`${seat} · ที่นั่งที่ได้อาหาร ${seatsData.list.filter(isMealSeat).length} ที่ · ของที่สุ่มได้ ${mealItems().length} อย่าง · สมุดภารกิจ ${apiOf("Portkey_Book") ? "พร้อม" : "ไม่พบ"}`);
+  if (id) say(`มื้อนี้นั่งแล้ว ${rec ? `${Math.floor(rec.sec / 60)} นาที ${Math.floor(rec.sec % 60)} วินาที · ได้ ${rec.given}/${mealCfg.max} ชิ้น` : "0 นาที"}`);
+});
 
 // ---------------------------------------------------------------------
 // API ให้ resource อื่นใช้ (เช่น ระบบฟาร์มในอนาคต): Exports.get("Portkey_Props", "api")

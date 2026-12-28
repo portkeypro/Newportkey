@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.9.2 — 🪑 จุดนั่ง
+// Portkey_Props (ฝั่งผู้เล่น)  v1.10.0 — 🪑 จุดนั่ง
+// v1.10.0 ที่นั่งที่มี NPC ของเกมนั่งอยู่ เพชรไม่ขึ้น · อ่านเก้าอี้ของแมพส่งให้เมนูแอดมิน (ดึงที่นั่งในห้องนี้)
 // v1.9.0 นั่งด้วยคลิกขวา: กดคลิกขวาค้างใกล้ที่นั่งว่าง = เพชรขึ้น จุดใกล้กลางจอสุดเต็มสี (v1.9.1 ไม่กด = ไม่มีอะไรบนจอ)
 //        ปล่อย = นั่งจุดนั้นเลย (v1.9.2 ไม่มีเมนู) · แตะสั้นๆ ไม่นับ · E ไม่ใช้นั่งแล้ว (ยังใช้ลุก)
 //        กันไม้ลั่น: กันคลิกขวาจากเกมเฉพาะตอนมีที่นั่งใกล้กลางจอ
@@ -59,6 +60,17 @@
 
   // ---------------- หาจุดนั่งใกล้ตัว ----------------
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
+  // v1.10.0 NPC ของเกม (นักเรียน ชาวบ้าน) ใกล้ตัว: แต่ละเครื่องเห็นไม่เหมือนกัน จึงเช็กที่เครื่องนี้
+  const NPC_R = 55, NPC_MS = 1000;
+  let npcs = [], npcAt = 0, npcBlocked = 0;
+  function readNpcs(at) {
+    if (Date.now() - npcAt < NPC_MS) return;
+    npcAt = Date.now(); npcs = [];
+    try {
+      for (const n of World.scheduledEntities()) if (n.spawned && n.position && Math.hypot(n.position.x - at.x, n.position.y - at.y) < range + NPC_R) npcs.push(n.position);
+    } catch { /* เกมเก่าไม่มี = ไม่เช็ก */ }
+  }
+  const npcOn = (s) => npcs.some((n) => Math.hypot(n.x - s.x, n.y - s.y) < NPC_R && Math.abs(n.z - s.z) < 200);
   function scan() {
     if (sit) return refreshUi();
     const at = myPos(), list = [];
@@ -69,7 +81,9 @@
         if (d < range && Math.abs(feet - s.z) < 160 && !busy.has(s.id)) list.push(s);
       }
     }
-    near = list;
+    if (list.length) readNpcs(at);
+    near = list.length ? list.filter((s) => !npcOn(s)) : list;
+    npcBlocked = list.length - near.length;
     refreshUi();
   }
 
@@ -210,7 +224,7 @@
   // /seatcheck: สถานะระบบนั่งของเครื่องนี้
   on("pkprops:seatcheck", () => {
     const left = Math.ceil((fightUntil - Date.now()) / 1000);
-    const why = sit ? "กำลังนั่งอยู่" : otherUi ? "มีหน้าต่างอื่นเปิดอยู่" : hudHid ? "ซ่อนหน้าจออยู่" : left > 0 ? `พักหลังร่ายคาถา / โดนโจมตี อีก ${left} วินาที` : !near.length ? "ไม่มีที่นั่งว่างใกล้ตัว" : target ? "พร้อม กดคลิกขวาค้างได้" : "หันมุมมองไปทางที่นั่ง";
+    const why = sit ? "กำลังนั่งอยู่" : otherUi ? "มีหน้าต่างอื่นเปิดอยู่" : hudHid ? "ซ่อนหน้าจออยู่" : left > 0 ? `พักหลังร่ายคาถา / โดนโจมตี อีก ${left} วินาที` : !near.length && npcBlocked ? `ที่นั่งใกล้ตัวมี NPC นั่งอยู่ ${npcBlocked} ที่` : !near.length ? "ไม่มีที่นั่งว่างใกล้ตัว" : target ? "พร้อม กดคลิกขวาค้างได้" : "หันมุมมองไปทางที่นั่ง";
     Events.emitServer("pkprops:seatcheck", { all: seats.length, near: near.length, rangeCm: range, swallow: !!held.mouse2, view: viewReady, why });
   });
   if (!bind("e", onE)) console.warn(`[${RES}] seats: bind E failed`);
@@ -225,6 +239,16 @@
     if (d.range) range = Number(d.range) || 150;
     if (d.barFadeSec !== undefined) { const n = Number(d.barFadeSec); barFade = Number.isFinite(n) && n >= 0 ? n : 5; }
     scan();
+  });
+  on("pkprops:seatbusy", (raw) => { busy = new Set((parse(raw) || {}).busy || []); scan(); });
+  // v1.10.0 แอดมินกด "ดึงที่นั่งในห้องนี้": ส่งเก้าอี้ของแมพรอบตัว (ไม่เอาเตียง) [x, y, z, yaw]
+  on("pkprops:gameseats", () => {
+    let list = [], err = "";
+    try {
+      list = LevelObjects.seats({ radius: 6000, limit: 500 }).filter((s) => !s.bed && s.position)
+        .map((s) => [s.position.x, s.position.y, s.position.z, Number(s.yaw) || 0].map((v) => Math.round(v * 10) / 10));
+    } catch (e) { err = String((e && e.message) || e); }
+    Events.emitServer("pkprops:gameseats", { list, err });
   });
   // v1.6.19 เก้าอี้พิธี: ระหว่างวาร์ปเกมยังไม่ให้นั่ง = ลองใหม่ทุก 0.4 วินาที (ไม่เกิน 3 วินาที)
   let sitSeq = 0;
