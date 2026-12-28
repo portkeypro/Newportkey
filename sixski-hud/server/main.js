@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.9.0 — HUD HOGWHAT + มานา
+// sixski-hud (ฝั่งเซิร์ฟเวอร์)  v3.9.1 — HUD HOGWHAT + มานา
 // - มานา: เต็ม / ฟื้นต่อวินาที / ร่ายเวทใช้เท่าไร (ตั้งแยกรายเวทได้) / หมดแล้วร่ายไม่ได้
 // - ส่งค่าให้หน้า HUD: เลือด (เกม) · มานา · อาหาร/น้ำ (rp-needs) · EXP (sixski-dungeon) · บ้าน (Portkey_Dormitory) · ID (sixski-admin)
 // - ตำแหน่ง/ขนาด ของแต่ละชิ้น (และความยาว EXP) ผู้เล่นจัดเองได้ (/hudedit) จำแยกตามตัวละคร
@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.9.0";
+const VERSION = "3.9.1";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -197,7 +197,7 @@ function api(res, fn) {
 // ---------------------------------------------------------------------
 const { createNotes } = require(path.join(findResDir(), "server", "notes.js"));
 const core = require(path.join(findResDir(), "ui", "note", "core.js"));
-const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJson, writeJson, send, all, res: RES, version: VERSION, api, nameOf, say: (p, t) => say(p, t) });
+const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJson, writeJson, send, all, res: RES, version: VERSION, api, nameOf, say: sayRestart });
 const isDark = (p) => rec(p).dark === true;
 function pushDark(p) { send(p, "sxhud:dark", { on: isDark(p) }); }
 function setDark(p, on) {
@@ -686,6 +686,8 @@ Events.onClient("sxhud:diag", (p, raw) => {
 // ---------------------------------------------------------------------
 // v2.6.1 ข้อความสถานะหิว/กระหาย/สลบในแชท ปิดได้ (starve.chat) · ข้อความตอบคำสั่งยังขึ้นเสมอ
 function sayStatus(p, text) { if (config.starve.chat !== false) say(p, text); }
+// ตัวอย่างข้อความรีเซิร์ฟในแชท: ชื่อและสีเดียวกับที่ Portkey_Status ส่งจริง (แก้ที่นั่น = แก้ที่นี่ด้วย)
+function sayRestart(p, text) { try { Chat.sendToPlayer(p, text, { author: "🟢 สถานะเซิร์ฟ", color: 0x9be37aff }); } catch { try { p.sendChat(text); } catch (e) { warnOnce("chat", `sendChat failed: ${e && e.message}`); } } }
 function say(p, text) { try { p.sendChat(`[HUD] ${text}`); } catch (e) { warnOnce("chat", `sendChat failed: ${e && e.message}`); } }
 function checkLines(p) {
   const s = stateOf(p);

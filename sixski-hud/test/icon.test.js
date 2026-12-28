@@ -1,4 +1,4 @@
-// เทสเลือกไอคอนแจ้งเตือนจากคลังรูป v3.9.0 (เซิร์ฟ · บนจอ · หน้าแอดมิน): node sixski-hud/test/icon.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+// เทสเลือกไอคอนแจ้งเตือนจากคลังรูป v3.9.1 (เซิร์ฟ · บนจอ · หน้าแอดมิน): node sixski-hud/test/icon.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), os = require("os"), path = require("path");
 const REPO = path.join(__dirname, "..", ".."), MT = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".webp": "image/webp", ".png": "image/png", ".woff2": "font/woff2" };

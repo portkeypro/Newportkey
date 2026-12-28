@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.9.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.9.1 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.9.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.9.1");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -651,6 +651,11 @@ test("v2.7.0 chat off: no [HUD] hunger / faint / EXP messages, still faints; /ch
   assert.ok(!p.chat.some((c) => /thirsty|collapsed|EXP/.test(c)), p.chat.join("|"));
   w.command(p, "checkhud");
   assert.ok(p.chat.some((c) => c.includes("chat messages OFF")));
+});
+
+test("v3.9.1 restart chat preview: same author and colour as Portkey_Status, not [HUD]", () => {
+  const st = fs.readFileSync(path.join(__dirname, "..", "..", "Portkey_Status", "server", "main.js"), "utf8").match(/author: "[^"]+", color: 0x\w+/)[0];
+  assert.ok(fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8").includes(`{ ${st} }`), st);
 });
 
 test("no hospital set: wakes where they fell and logs it", () => {
