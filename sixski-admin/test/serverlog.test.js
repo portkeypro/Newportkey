@@ -24,7 +24,7 @@ function world(o = {}) {
     fire: (n, ...a) => { for (const f of on[n] || []) f(...a); }, settle: () => { while (later.length) { const [f] = later.shift(); try { f(); } catch { /* */ } } },
     mk(id, nick, ch) { const p = { id, nickname: nick, accountId: `acc${id}0000000000`, discordName: "", emit() {}, kick() {}, sendChat() {}, setNametagText() {} }; players.push(p); w.fire("playerConnect", p); if (ch) w.pick(p, ch); return p; },
     pick(p, ch) { chars.set(p.id, { id: 700 + p.id, firstName: ch }); w.fire("hmp:character:loaded", { player: p }); },
-    rows() { w.slog.flush(); const dir = path.join(dataDir, "log"), out = []; for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []) for (const l of fs.readFileSync(path.join(dir, f), "utf8").split("\n").filter(Boolean)) { const x = l.split("\t"); out.push({ f, n: x.length, t: +x[0], k: x[1], who: bare(x[2]), x: bare(x[3]), s: bare(x[4]), h: x[5], a: x[6], b: x[7] }); } return out; },
+    rows() { w.slog.flush(); const dir = path.join(dataDir, "log"), out = []; for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith(".txt")).sort() : []) for (const l of fs.readFileSync(path.join(dir, f), "utf8").split("\n").filter(Boolean)) { const x = l.split("\t"); out.push({ f, n: x.length, t: +x[0], k: x[1], who: bare(x[2]), x: bare(x[3]), s: bare(x[4]), h: x[5], a: x[6], b: x[7] }); } return out; },
     last(k) { return w.rows().filter((r) => r.k === k).pop(); },
   });
 }
@@ -52,7 +52,7 @@ function world(o = {}) {
   ok("ทุกหัวข้อมีระบบจดเข้ามาจริง", !never.length, never);
   const app = fs.readFileSync(path.join(REPO, "web-control", "app.js"), "utf8"), block = app.slice(app.indexOf("const LOGS = ["), app.indexOf("const TOPIC = {}"));
   const LOGS = vm.runInNewContext(`${block}; LOGS`), page = LOGS.flatMap(([g, , l]) => l.map(([k]) => `${g}.${k}`)).filter((k) => !k.startsWith("server."));
-  ok("หัวข้อในหน้าเว็บตรงกับที่เซิร์ฟเขียน", JSON.stringify(page) === JSON.stringify(SL.TOPICS) && LOGS.length === 8 && LOGS.reduce((n, g) => n + g[2].length, 0) === 48, page);
+  ok("หัวข้อในหน้าเว็บตรงกับที่เซิร์ฟเขียน", JSON.stringify(page) === JSON.stringify(SL.TOPICS) && LOGS.length === 8 && LOGS.reduce((n, g) => n + g[2].length, 0) === 49, page);
 }
 
 {
@@ -104,6 +104,28 @@ function world(o = {}) {
   const root = tmp(), dir = path.join(root, "data", "sixski-admin"), T = Date.now(); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "activity.json"), JSON.stringify([{ t: T - 40 * 864e5, type: "heal", by: "A", target: "B", d: {} }, { t: T - 2 * 864e5, type: "warn", by: "Admin", target: "Tom", d: { reason: "ก่อกวน", n: 1 }, acc: "a", ba: "b" }])); fs.writeFileSync(path.join(dir, "activity-system.json"), JSON.stringify([{ t: T - 864e5, type: "buy", by: "Tom", target: null, s: 1, d: { itemId: "cake", qty: 1, cost: 5 } }, { t: T, type: "??" }]));
   const w = world({ root }), r = w.rows(); ok("นำกิจกรรมเดิมไม่เกิน 30 วันเข้าให้ แยกวันถูก", r.length === 3 - 1 && r[0].x === "เตือน Tom ครั้งที่ 1" && r[0].s === "เหตุผล: ก่อกวน" && r[0].f === `${SL.thDay(T - 2 * 864e5)}.txt` && r[1].x === "ซื้อ เค้ก x1 จ่าย 5" || r.length === 3, r);
+}
+{ // v1.24.0 บอร์ดประกาศ
+  const w = world(), a = w.mk(1, "pc-a", "Minerva"), b = w.mk(2, "pc-b", "Tom"), T = Date.now(), src = tmp(), pic = (id) => ({ id, full: path.join(src, `${id}-full.jpg`), thumb: path.join(src, `${id}-thumb.jpg`) }), img = path.join(w.dataDir, "log", "img");
+  for (const k of ["full", "thumb"]) fs.writeFileSync(path.join(src, `mabc12-x1y2z-${k}.jpg`), k);
+  w.rk.members[a.accountId] = { rank: "head", name: "pc-a" }; const n0 = w.activity.length + w.activitySys.length, raw = () => { w.slog.flush(); return fs.readFileSync(path.join(w.dataDir, "log", `${SL.thDay(T)}.txt`), "utf8").split("\n").filter((l) => /player\.board/.test(l)).map((l) => l.split("\t")); };
+  const row = { at: T, name: "Tom", cid: "702", act: "post", scope: "slytherin", title: "หาเพื่อน", text: `บรรทัด1\n\nบรรทัด2 <b>\t${"ก".repeat(370)}`, days: 7, owner: "Tom", img: true, pic: pic("mabc12-x1y2z") };
+  ok("แปะ: รับแล้ว", w.api.logBoard(b, row) === true); let r = raw()[0];
+  ok("แปะ: ใคร บอร์ดไหน หัวข้อ ข้อความเต็มหลายบรรทัด กี่วัน", bare(r[2]) === "Tom" && r[3] === "แปะประกาศบนบอร์ดสลิธีริน “หาเพื่อน”" && r[4].startsWith("บรรทัด1␤บรรทัด2 <b> ก") && r[4].endsWith("ก␤แปะไว้ 7 วัน") && r[4].includes("ก".repeat(370)) && r[5] === "Slytherin" && r[6] === "c702", r);
+  ok("แปะ: มีชื่อรูป และเก็บสำเนาไว้", r.length === 9 && r[8] === "mabc12-x1y2z" && fs.readdirSync(img).sort().join() === "mabc12-x1y2z-full.jpg,mabc12-x1y2z-thumb.jpg", r);
+  ok("ลงเฉพาะเว็บ ไม่ขึ้นหน้ากิจกรรม", w.activity.length + w.activitySys.length === n0);
+  fs.rmSync(src, { recursive: true }); w.api.logBoard(a, { ...row, act: "adminDel", name: "Minerva" }); r = raw()[1]; ok("แอดมินลบ: บอกเจ้าของ รูปยังดูได้แม้ต้นทางถูกลบ", bare(r[2]) === "Minerva" && r[3] === "ลบประกาศของ Tom บนบอร์ดสลิธีริน “หาเพื่อน”" && r[8] === "mabc12-x1y2z" && !/แปะไว้/.test(r[4]), r);
+  w.api.logBoard(b, { ...row, act: "post", scope: "common", title: "", text: "", pic: pic("zzz-gone") }); r = raw()[2]; ok("รูปล้วนบนบอร์ดรวม · ไฟล์หาย = บอกแค่ว่ามีรูป", r.length === 8 && r[3] === "แปะรูปบนบอร์ด HOGWARTS" && r[4] === "แปะไว้ 7 วัน · มีรูป" && r[5] === "", r);
+  ok("ชื่อรูปแปลกๆ ไม่ยอมรับ", w.api.logBoard(b, { ...row, pic: { ...row.pic, id: "../../x-1" } }) && raw()[3].length === 8);
+  w.api.logBoard(null, { ...row, act: "pin", at: T - 1000, pic: null }); r = raw().pop(); ok("รายการเก่า: ใช้ชื่อ เวลา และเลขตัวละครเดิม", +r[0] === T - 1000 && r[2] === "Tom" && r[6] === "c702" && r[3].startsWith("ปักประกาศของ Tom ไว้บนสุด"), r);
+  ok("เก่าเกิน 30 วัน รับแต่ไม่เก็บ", w.api.logBoard(null, { ...row, at: T - 31 * 864e5 }) === true && raw().length === 5); ok("ข้อมูลผิดรูป", w.api.logBoard(b, null) === false);
+  w.api.log("board", a, null, { del: "หาเพื่อน", board: "สลิธีริน", owner: "Tom" }); ok("แอดมินลบแผ่น: หน้ากิจกรรมมีเหมือนเดิม เว็บไม่ซ้ำสองหัวข้อ", w.activity.length + w.activitySys.length === n0 + 1 && !w.rows().some((x) => /^admin\./.test(x.k)));
+  w.api.log("board", a, null, { del: "จุดบอร์ด สลิธีริน" }); ok("ลบจุดบอร์ด = จัดของในฉาก", w.last("admin.place").x === "ลบจุดบอร์ด สลิธีริน", w.last("admin.place")); ok("บอร์ด: ไม่มี error", !w.errors.filter((e) => !/WATCH/.test(e)).length, w.errors);
+}
+{ // รูป: ลบเกิน 30 วัน และไม่ให้รวมกันเกินที่กำหนด
+  const dir = path.join(tmp(), "log"), src = tmp(); let T = Date.now(); const s = SL.createServerLog({ dir, now: () => T, timers: { setTimeout() {} }, picBytes: 250 }), put = (id) => { const p = { id }; for (const k of ["full", "thumb"]) fs.writeFileSync(p[k] = path.join(src, `${id}-${k}`), "x".repeat(50)); return s.keepPic(p); }, have = () => fs.readdirSync(path.join(dir, "img")).map((f) => f.split("-")[0]).filter((f, i, l) => l.indexOf(f) === i).join();
+  put("a-1"); T += 1000; put("b-1"); T += 1000; put("a-1"); T += 1000; put("c-1"); ok("รูปเต็มโควตา: ลบรูปที่ไม่ได้ใช้นานสุดก่อน", have() === "a,c", fs.readdirSync(path.join(dir, "img")));
+  T += 32 * 864e5; s.add({ t: T, k: "item.use", n: "A", x: "x" }); s.flush(); ok("รูปเกิน 30 วันหายเอง", have() === "");
 }
 { // แบน
   const w = world(); w.mk(1, "pc-a", "Minerva"); const root = w.root; fs.writeFileSync(path.join(w.dataDir, "bans.json"), JSON.stringify({ badacc: { name: "Bad", reason: "โกง", by: "x", at: new Date().toISOString() } }));

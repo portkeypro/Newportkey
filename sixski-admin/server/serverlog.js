@@ -1,7 +1,8 @@
 // v1.23.0 Log ในเซิร์ฟ (หน้า Log ของเว็บควบคุมเซิร์ฟ อ่านไฟล์พวกนี้)
 //   data/sixski-admin/log/2026-12-29.txt   วันละไฟล์ (เวลาไทย) เก็บ 30 วัน
 //   data/sixski-admin/log/house.txt        คัดบ้าน เก็บตลอด
-// บรรทัดละรายการ คั่นด้วย tab: เวลา ms, หัวข้อ, ชื่อคนทำ, ข้อความ, บรรทัดเล็ก, บ้าน, คนทำ (ตัวละคร c12 / บัญชี), คนที่ถูกทำ
+//   data/sixski-admin/log/img/             v1.24.0 สำเนารูปจากบอร์ดประกาศ เก็บ 30 วัน รวมไม่เกิน 300 MB
+// บรรทัดละรายการ คั่นด้วย tab: เวลา ms, หัวข้อ, ชื่อคนทำ, ข้อความ, บรรทัดเล็ก, บ้าน, คนทำ (ตัวละคร c12 / บัญชี), คนที่ถูกทำ, (ถ้ามี) ชื่อรูป
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -12,11 +13,14 @@ const TOPICS = ["admin.give", "admin.move", "admin.bag", "admin.rank", "admin.se
   "item.give", "item.money", "item.drop", "item.use", "item.buy", "item.sell", "item.cash",
   "school.house", "school.wand", "school.year", "school.lesson", "school.quest", "school.points", "school.spell", "school.card",
   "play.farm", "play.fish", "play.potion", "play.treasure", "play.pet", "play.race", "play.travel", "play.clothes", "play.morph",
-  "fight.down", "fight.duel", "fight.dungeon", "fight.level", "player.door", "player.new", "player.letter"];
+  "fight.down", "fight.duel", "fight.dungeon", "fight.level", "player.door", "player.new", "player.letter", "player.board"];
 const HOUSES = { gryffindor: ["Gryffindor", "กริฟฟินดอร์"], slytherin: ["Slytherin", "สลิธีริน"], ravenclaw: ["Ravenclaw", "เรเวนคลอ"], hufflepuff: ["Hufflepuff", "ฮัฟเฟิลพัฟ"] };
 const houseOf = (h) => HOUSES[String(h || "").toLowerCase()] || ["", String(h || "")];
 const thDay = (t) => new Date(t + TH).toISOString().slice(0, 10);
 const cell = (s, max) => String(s == null ? "" : s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim().slice(0, max);
+/** ข้อความหลายบรรทัดในช่องเดียว: ขึ้นบรรทัดใหม่เก็บเป็น ␤ (หน้าเว็บแปลงกลับ) */
+const lines = (s, max) => String(s == null ? "" : s).split("\n").map((x) => cell(x, max)).filter(Boolean).join("\u2424").slice(0, max);
+const PIC_RE = /^[a-z0-9]{1,30}-[a-z0-9]{1,12}$/, PIC_BYTES = 300 * 1024 * 1024;
 const n = (v) => Number(v) || 0;
 const join = (...x) => x.filter(Boolean).join(" · ");
 
@@ -84,6 +88,13 @@ const BY_TYPE = {
   join: (d) => ({ k: "player.door", x: d.swap ? "เปลี่ยนมาเล่นตัวละครนี้" : "เข้าเซิร์ฟ" }), leave: (d) => ({ k: "player.door", x: "ออกจากเซิร์ฟ", s: join(d.min == null ? "" : `เล่นไป ${d.min >= 60 ? `${Math.floor(d.min / 60)} ชั่วโมง ` : ""}${d.min % 60} นาที`, d.noChar ? "ยังไม่ได้เลือกตัวละคร" : "") }),
   charNew: (d) => ({ k: "player.new", x: "สร้างตัวละครใหม่", who: d.name }),
   letter: (d, c) => ({ k: "player.letter", x: `ส่งจดหมายถึง ${c.t}` }),
+  // v1.24.0 บอร์ดประกาศ: ใครแปะ แก้ ลบ ปัก (จุดบอร์ดที่แอดมินวาง = จัดของในฉาก · ลบ / ปักแผ่น มาทาง boardNote แล้ว ไม่จดซ้ำ)
+  boardNote: (d) => {
+    const h = houseOf(d.scope), at = h[0] ? `บนบอร์ด${h[1]}` : "บนบอร์ด HOGWARTS", what = d.img && !d.title && !d.text ? "รูป" : "ประกาศ", of = `ของ ${d.owner || "?"}`;
+    const x = { edit: `แก้${what}${at}`, del: `ลบ${what}ของตัวเอง${at}`, adminDel: `ลบ${what}${of} ${at}`, pin: `ปัก${what}${of} ไว้บนสุด ${at}`, unpin: `เลิกปัก${what}${of} ${at}` }[d.act] || `แปะ${what}${at}`;
+    return { k: "player.board", x: `${x}${d.title ? ` “${d.title}”` : ""}`, s: [d.text, join(d.act === "post" && d.days ? `แปะไว้ ${n(d.days)} วัน` : "", d.img && !d.pic ? "มีรูป" : "")].filter(Boolean).join("\n"), h: h[0], g: d.pic };
+  },
+  board: (d) => (d.owner || d.pin || d.unpin ? null : place(d.add ? `ตั้งจุดบอร์ดประกาศ ${d.add}` : d.del ? `ลบ${d.del}` : "จัดจุดบอร์ดประกาศ")),
 };
 function byDetail(type, d, c) {
   if (MOVE[type]) return { k: "admin.move", x: type === "bring" ? `ดึง ${c.t} มาหา` : `${MOVE[type]} ${c.t}` };
@@ -163,15 +174,16 @@ function describe(type, d, c) {
 // ---------------------------------------------------------------------
 // ไฟล์
 // ---------------------------------------------------------------------
-function createServerLog({ dir, res = "sixski-admin", now = () => Date.now(), err = console.error, timers = { setTimeout } }) {
+function createServerLog({ dir, res = "sixski-admin", now = () => Date.now(), err = console.error, timers = { setTimeout }, picBytes = PIC_BYTES }) {
   const wait = new Map();   // ชื่อไฟล์ -> บรรทัดที่รอเขียน
   let armed = false, pruned = "", bad = "", houses = null;
   const fresh = !fs.existsSync(dir);
-  const line = (r) => [Math.round(r.t), r.k, cell(r.n, 80), cell(r.x, 300), cell(r.s, 300), r.h || "", cell(r.a, 60), cell(r.b, 60)].join("\t") + "\n";
+  const line = (r) => [Math.round(r.t), r.k, cell(r.n, 80), cell(r.x, 300), r.k === "player.board" ? lines(r.s, 700) : cell(r.s, 300), r.h || "", cell(r.a, 60), cell(r.b, 60), ...(PIC_RE.test(r.g || "") ? [r.g] : [])].join("\t") + "\n";
   function prune() {
     const day = thDay(now()); if (pruned === day) return; pruned = day;
     const old = thDay(now() - KEEP_DAYS * DAY);
     try { for (const f of fs.readdirSync(dir)) if (/^\d{4}-\d\d-\d\d\.txt$/.test(f) && f.slice(0, 10) < old) fs.unlinkSync(path.join(dir, f)); } catch (e) { err(`[${res}] server log: delete old days failed: ${e.message}`); }
+    prunePics();
   }
   function flush() {
     armed = false; if (!wait.size) return;
@@ -184,7 +196,40 @@ function createServerLog({ dir, res = "sixski-admin", now = () => Date.now(), er
       bad = e.message; for (const [f, text] of wait) if (text.length > 1e6) wait.delete(f);   // ดิสก์เต็มนานๆ ไม่ให้กินแรม
     }
   }
-  /** r = { t เวลา, k หัวข้อ, n ชื่อ, x ข้อความ, s บรรทัดเล็ก, h บ้าน, a คนทำ, b คนที่ถูกทำ } */
+  // ---- สำเนารูปจากบอร์ดประกาศ: ลบประกาศแล้วยังดูใน Log ได้ ----
+  const picDir = path.join(dir, "img");
+  /** ลบรูปที่เกิน 30 วัน · รวมกันเกินที่กำหนด = ลบเก่าสุดก่อน */
+  function prunePics() {
+    const by = new Map();   // ชื่อรูป -> { files, t, size } (รูปเต็มกับรูปย่ออยู่หรือไปด้วยกัน)
+    try {
+      for (const f of fs.readdirSync(picDir)) {
+        const m = /^(.+)-(?:full|thumb)\.jpg$/.exec(f); if (!m) continue;
+        const st = fs.statSync(path.join(picDir, f)), x = by.get(m[1]) || { files: [], t: 0, size: 0 };
+        x.files.push(f); x.t = Math.max(x.t, st.mtimeMs); x.size += st.size; by.set(m[1], x);
+      }
+    } catch { return; }
+    let sum = [...by.values()].reduce((k, x) => k + x.size, 0);
+    for (const x of [...by.values()].sort((p, q) => p.t - q.t)) {
+      if (x.t >= now() - (KEEP_DAYS + 1) * DAY && sum <= picBytes) continue;
+      for (const f of x.files) { try { fs.unlinkSync(path.join(picDir, f)); } catch { /* ถูกใช้อยู่ ลบรอบหน้า */ } }
+      sum -= x.size;
+    }
+  }
+  /** pic = { id, full, thumb } ที่อยู่ไฟล์ต้นทาง · คืนชื่อรูปที่เก็บไว้ หรือ "" ถ้าไม่มีไฟล์ */
+  function keepPic(pic) {
+    if (!pic || !PIC_RE.test(pic.id || "")) return "";
+    try {
+      let added = false;
+      for (const k of ["full", "thumb"]) {
+        const to = path.join(picDir, `${pic.id}-${k}.jpg`), t = now() / 1000;
+        if (!fs.existsSync(to)) { fs.mkdirSync(picDir, { recursive: true }); fs.copyFileSync(pic[k], to); added = true; }
+        fs.utimesSync(to, t, t);   // นับ 30 วันจากรายการล่าสุดที่ใช้รูปนี้
+      }
+      if (added) prunePics();
+      return pic.id;
+    } catch (e) { if (e.code !== "ENOENT") err(`[${res}] server log: keep picture failed: ${e.message}`); return ""; }
+  }
+  /** r = { t เวลา, k หัวข้อ, n ชื่อ, x ข้อความ, s บรรทัดเล็ก, h บ้าน, a คนทำ, b คนที่ถูกทำ, g ชื่อรูป } */
   function add(r) {
     if (!r || !TOPICS.includes(r.k) || !(r.t > 0)) return false;
     const f = r.k === "school.house" ? HOUSE_FILE : `${thDay(r.t)}.txt`;
@@ -202,6 +247,6 @@ function createServerLog({ dir, res = "sixski-admin", now = () => Date.now(), er
   /** มีรายการคัดบ้านของคนนี้เวลานี้อยู่แล้วไหม (ดึงของเก่าซ้ำได้ ไม่เพิ่มซ้ำ) */
   const hasHouse = (t, ids) => houseRows().some((r) => Math.abs(r.t - t) < 5000 && ids.some((i) => i && r.who.includes(cell(i, 80))));
   const status = () => ({ ok: !bad, error: bad, days: (() => { try { return fs.readdirSync(dir).filter((f) => /^\d{4}-/.test(f)).length; } catch { return 0; } })() });
-  return { add, flush, hasHouse, status, fresh, keepMs: KEEP_DAYS * DAY };
+  return { add, flush, keepPic, hasHouse, status, fresh, keepMs: KEEP_DAYS * DAY };
 }
 module.exports = { createServerLog, describe, TOPICS, houseOf, thDay };

@@ -1,9 +1,10 @@
 // =====================================================================
-// Portkey_Board (ฝั่งเซิร์ฟ)  v1.0.0: บอร์ดประกาศ
+// Portkey_Board (ฝั่งเซิร์ฟ)  v1.1.0: บอร์ดประกาศ
 // - 5 บอร์ด: 4 บ้าน + HOGWARTS (ส่วนรวม) · บอร์ดเดียวกันวางได้หลายจุด เห็นประกาศชุดเดียวกัน
 // - ทุกคนแปะได้ทุกบอร์ด (ข้อความ / รูป / ทั้งสองอย่าง) อยู่ได้ 1, 7 หรือ 30 วัน แล้วหายเอง
 // - แผ่นใหม่อยู่หน้าแรก · แอดมินปักไว้บนสุดได้ · ไม่บอกชื่อคนแปะ (เห็นเฉพาะแอดมินในเมนู Home)
 // - อ่านแล้วหรือยัง จำตามเลขตัวละคร ออกเกมเข้าใหม่ก็ไม่ขึ้น ? ซ้ำ
+// - ใครแปะ แก้ ลบ ปัก ไปขึ้นหน้า Log ของเว็บควบคุมเซิร์ฟ พร้อมข้อความและรูป (sixski-admin 1.24.0 ขึ้นไป)
 // - หน้าแอดมิน: เมนู Home (sixski-admin) › บอร์ดประกาศ · /checkboard ตรวจ
 // ข้อมูล: data/Portkey_Board/ (config, notes, seen, log .json และ img/)
 // =====================================================================
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Board";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE = "board", PERM = "board";
 const SCOPES = [["gryffindor", "กริฟฟินดอร์"], ["slytherin", "สลิธีริน"], ["ravenclaw", "เรเวนคลอ"], ["hufflepuff", "ฮัฟเฟิลพัฟ"], ["common", "HOGWARTS (ส่วนรวม)"]];
@@ -76,7 +77,7 @@ if (!Array.isArray(db.list)) db.list = [];
 db.list = db.list.filter((n) => n && n.id && isScope(n.scope) && fin(n.seq) && fin(n.exp));
 db.seq = Math.max(Number(db.seq) || 0, 0, ...db.list.map((n) => n.seq));
 const seen = store("seen", {});                    // "c<เลขตัวละคร>" -> { scope: seq ล่าสุดที่อ่านแล้ว }
-const history = store("log", []);                  // { t, act, scope, title, text, img, by, owner }
+const history = store("log", []);                  // { t, act, scope, title, text, img, by, owner, cid, days, pic, web }  (web = ลง Log ของเว็บแล้ว)
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 // ---------------------------------------------------------------------
@@ -194,10 +195,40 @@ function changed(scope) {
   for (const p of online()) { const v = views.get(p.id); if (v && v.scope === scope) pushView(p); }
   pushUnreadAll(); refreshPage();
 }
-function record(act, n, by) {
-  history.push({ t: Date.now(), act, scope: n.scope, title: n.title, text: n.text.slice(0, 200), img: !!n.img, by, owner: n.name });
+/** จดประวัติ · ต้องเรียกก่อนลบไฟล์รูป เพราะ Log ของเว็บเก็บสำเนารูปไว้ */
+function record(act, n, by, player) {
+  const h = { t: Date.now(), act, scope: n.scope, title: n.title, text: n.text, img: !!n.img, by, owner: n.name, days: n.days };
+  if (player) h.cid = (keyOf(player) || "").slice(1);
+  if (n.img) h.pic = `${n.id}-${n.img.v}`;
+  history.push(h);
   if (history.length > MAX_LOG) history.splice(0, history.length - MAX_LOG);
+  toWeb(h, player);
   save("log");
+}
+/** ส่ง 1 รายการไป Log ของเว็บ (sixski-admin เป็นคนเก็บ) · sixski-admin ปิดอยู่ = ค้างไว้ ส่งใหม่ตอนเปิด */
+function toWeb(h, player) {
+  if (h.web || h.act === "expire") return false;
+  try {
+    const a = admin(); if (!a || typeof a.logBoard !== "function") return false;
+    const pic = h.pic ? { id: h.pic, full: path.join(IMG_DIR, `${h.pic}-full.jpg`), thumb: path.join(IMG_DIR, `${h.pic}-thumb.jpg`) } : null;
+    if (!a.logBoard(player || null, { at: h.t, name: h.by, cid: h.cid, act: h.act, scope: h.scope, title: h.title, text: h.text, days: h.days, owner: h.owner, img: h.img, pic })) return false;
+    h.web = 1; return true;
+  } catch (e) { console.warn(`[${RES}] web log failed: ${e && e.message}`); return false; }
+}
+/** ประวัติที่ยังไม่ได้ลง Log ของเว็บ (จดก่อน v1.1.0 หรือตอน sixski-admin ปิด) */
+function syncWeb() {
+  let k = 0;
+  for (const h of history) {
+    if (!h || h.web || h.act === "expire") continue;
+    // v1.0.0 จดข้อความแค่ 200 ตัว ไม่มีรูป: แผ่นที่ยังอยู่บนบอร์ดเอาของเต็มมาใส่ให้
+    if (h.days === undefined && (h.act === "post" || h.act === "edit")) {
+      const n = db.list.find((x) => x.scope === h.scope && x.name === h.owner && Math.abs((h.act === "edit" ? x.edited || 0 : x.at) - h.t) < 5000);
+      if (n) { h.days = n.days; h.cid = String(n.by || "").slice(1); if (h.act === "edit" || !n.edited) { h.text = n.text; if (n.img) h.pic = `${n.id}-${n.img.v}`; } }
+    }
+    if (toWeb(h, null)) k++;
+  }
+  if (k) { save("log"); console.log(`[${RES}] web log: added ${k} earlier entries`); }
+  return k;
 }
 
 // ---- รูป (JPEG ที่หน้าบอร์ดย่อมาให้แล้ว) ----
@@ -259,7 +290,7 @@ function postNote(player, d) {
   const now = Date.now(), n = { id: newId(), seq: ++db.seq, scope: v.scope, title, text, img: null, by: key, name: nameOf(player), at: now, exp: now + days * DAY_MS, days, pin: false };
   if (im) { try { n.img = saveImage(n.id, im); } catch (e) { console.warn(`[${RES}] save image failed: ${e.message}`); return { ok: false, msg: "เซิร์ฟเก็บรูปไม่ได้ ลองใหม่อีกครั้ง" }; } }
   db.list.push(n);
-  record("post", n, n.name);
+  record("post", n, n.name, player);
   changed(v.scope);
   return { ok: true, msg: "แปะประกาศแล้ว" };
 }
@@ -281,18 +312,18 @@ function editNote(player, d) {
     dropImage(n); n.img = next;
   } else if (d.noImg) { dropImage(n); n.img = null; }
   Object.assign(n, { title, text, edited: Date.now() });
-  record("edit", n, nameOf(player));
+  record("edit", n, nameOf(player), player);
   changed(n.scope);
   return { ok: true, msg: "แก้แล้ว" };
 }
-function removeNote(n, act, by) {
+function removeNote(n, act, by, player) {
   const i = db.list.indexOf(n); if (i < 0) return;
-  db.list.splice(i, 1); dropImage(n);
-  record(act, n, by);
+  db.list.splice(i, 1);
+  record(act, n, by, player); dropImage(n);
 }
 function deleteNote(player, n) {
   const own = n.by === keyOf(player);
-  removeNote(n, own ? "del" : "adminDel", nameOf(player));
+  removeNote(n, own ? "del" : "adminDel", nameOf(player), player);
   if (!own) adminLog(player, { del: n.title || "(รูป)", board: scopeName(n.scope), owner: n.name });
   changed(n.scope);
 }
@@ -301,7 +332,7 @@ function pinNote(player, n, on) {
   if (!!n.pin === on) return "";
   if (on && live(n.scope).filter((x) => x.pin).length >= MAX_PINS) return `ปักได้บอร์ดละ ${MAX_PINS} แผ่น เลิกปักแผ่นอื่นก่อน`;
   n.pin = on;
-  record(on ? "pin" : "unpin", n, nameOf(player));
+  record(on ? "pin" : "unpin", n, nameOf(player), player);
   adminLog(player, { [on ? "pin" : "unpin"]: n.title || "(รูป)", board: scopeName(n.scope) });
   changed(n.scope);
   return "";
@@ -427,7 +458,7 @@ function adminState(p) {
     v: VERSION, scopes: SCOPES, edit: editing.get(p.id) || "", maxPins: MAX_PINS,
     boards: cfg.boards.map((b) => { const m = distTo(b, at); return { id: b.id, scope: b.scope, see: b.see / 100, use: b.use / 100, away: Number.isFinite(m) ? Math.round(m / 10) / 10 : null }; }),
     notes: SCOPES.flatMap(([s]) => ordered(s)).map((n) => ({ id: n.id, scope: n.scope, title: n.title, text: n.text.slice(0, 120), img: !!n.img, name: n.name, at: n.at, exp: n.exp, pin: !!n.pin })),
-    log: history.slice(-200).reverse(),
+    log: history.slice(-200).reverse().map((h) => ({ t: h.t, act: h.act, scope: h.scope, title: h.title, text: String(h.text || "").slice(0, 200), img: !!h.img, by: h.by, owner: h.owner })),
   };
 }
 let adminOk = false;
@@ -446,6 +477,7 @@ function registerWithAdmin() {
         return ACT[type](p, d || {});
       },
     });
+    syncWeb();
   } catch (e) { console.warn(`[${RES}] register admin page failed: ${e && e.message}`); }
   return adminOk;
 }
@@ -461,6 +493,8 @@ function checkLines(p) {
     `${RES} v${VERSION} · เมนู Home ${yn(adminOk)} · ตัวละคร ${key ? `เลข ${key.slice(1)} ✅` : "ยังโหลดไม่เสร็จ ❌"}`,
     `จุดบอร์ด ${cfg.boards.length} จุด · ประกาศ: ${SCOPES.map(([s, n]) => `${n.split(" ")[0]} ${live(s).length}${unread(key, s) ? " (มีใหม่)" : ""}`).join(" · ")}`,
   ];
+  let web = false; try { web = typeof admin().logBoard === "function"; } catch { /* ไม่ได้เปิด */ }
+  out.push(`Log ในเว็บ ${web ? `✅ ส่งแล้ว ${history.filter((h) => h.web).length} รายการ` : "❌ ต้องใช้ sixski-admin 1.24.0 ขึ้นไป"}`);
   if (!near) out.push(cfg.boards.length ? "ไม่มีบอร์ดในห้องหรือชั้นนี้" : "ยังไม่ได้วางบอร์ด (เมนู Home › บอร์ดประกาศ)");
   else {
     const { b, d } = near;
@@ -514,4 +548,4 @@ Events.on("resourceStop", (name) => {
 const api = { version: VERSION, unread: (player) => unreadMap(keyOf(player)), count: (scope) => live(scope).length };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
 
-if (typeof module === "object" && module && module.exports) module.exports = { VERSION, cfg, db, seen, history, views, editing, ACT, adminState, tick, unread, ordered, checkLines, startUp, flushAll, jpegSize, distTo, watchAreas, IMG_DIR, DAY_MS };
+if (typeof module === "object" && module && module.exports) module.exports = { VERSION, syncWeb, cfg, db, seen, history, views, editing, ACT, adminState, tick, unread, ordered, checkLines, startUp, flushAll, jpegSize, distTo, watchAreas, IMG_DIR, DAY_MS };

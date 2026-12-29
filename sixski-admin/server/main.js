@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.23.0";
+const VERSION = "1.24.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -264,7 +264,7 @@ function saveAct() {
 }
 Events.on("resourceStop", (name) => { if (name === RES && actTimer) saveAct(); if (name === RES) slog.flush(); });
 // v1.23.0 จดลงหน้า Log ของเว็บอย่างเดียว: ไม่ขึ้นหน้ากิจกรรมแอดมินและ Discord (จะไปดันรายการของแอดมินหาย)
-const WEB_ONLY = new Set(["banTry", "cheat", "down", "join", "leave", "duel", "letter", "charNew", "questDone", "points", "sorted"]);
+const WEB_ONLY = new Set(["banTry", "cheat", "down", "join", "leave", "duel", "letter", "charNew", "questDone", "points", "sorted", "boardNote"]);
 function log(type, actor, target, detail) {
   try {
     const a = { t: Date.now(), type, by: actor ? nameOf(actor) : "console", target: target ? (typeof target === "string" ? target : nameOf(target)) : null, d: detail || {} };
@@ -1171,7 +1171,7 @@ function slogAdd(a, actor, target) {
     head: `${verb ? verb + " " : ""}${x ? x[3] : `รายการอื่น (${a.type})`}${t ? ` ${t}` : ""}`,
   });
   if (!f) return false;
-  return slog.add({ t: (a.type === "sorted" && Number(d.at)) || a.t, k: f.k, n: !sys ? withTag(a.by, a.ba) : f.who || (f.self && t) || "ระบบ", x: f.x, s: f.s, h: f.h, a: (a.type !== "letter" && /^c\d+$/.test(d.who) && d.who) || (actor && slogId(actor)) || a.ba || (sys && d.who) || "", b: (a.type === "letter" && d.who) || (target && slogId(target)) || a.acc || a.target || "" });
+  return slog.add({ t: (a.type === "sorted" && Number(d.at)) || a.t, k: f.k, n: !sys ? withTag(a.by, a.ba) : f.who || (f.self && t) || "ระบบ", x: f.x, s: f.s, h: f.h, g: f.g, a: (a.type !== "letter" && /^c\d+$/.test(d.who) && d.who) || (actor && slogId(actor)) || a.ba || (sys && d.who) || "", b: (a.type === "letter" && d.who) || (target && slogId(target)) || a.acc || a.target || "" });
 }
 /** ครั้งแรกที่ใช้: เอากิจกรรมเดิมที่ยังไม่เกิน 30 วันใส่ให้ด้วย */
 function slogImport() {
@@ -1190,6 +1190,17 @@ function slogHouses(list) {
     if (slogAdd({ t: at, type: "sorted", by: String(r.name), target: null, ba: acc, s: 1, d: { house: r.house, given: r.given === true, moved: r.moved === true, at } }, null, null)) k++;
   }
   return k;
+}
+/** v1.24.0 บอร์ดประกาศ (Portkey_Board): { at, name, cid, act, scope, title, text, days, owner, img, pic: { id, full, thumb } }
+ *  actor = ผู้เล่นที่ทำตอนนี้ · null = รายการเก่า ใช้ชื่อกับเวลาในรายการ · คืน true = รับไว้แล้ว ไม่ต้องส่งซ้ำ */
+function slogBoard(actor, r) {
+  if (!r || typeof r !== "object") return false;
+  const at = Number(r.at) || 0; if (!actor && !(at > Date.now() - slog.keepMs)) return true;   // เก่าเกิน 30 วัน ไม่ต้องเก็บ
+  const s = (v, max) => String(v == null ? "" : v).slice(0, max);
+  const d = { act: s(r.act, 12), scope: s(r.scope, 20), title: s(r.title, 60), text: s(r.text, 500), days: Number(r.days) || 0, owner: s(r.owner, 60), img: !!r.img, pic: slog.keepPic(r.pic), who: /^\w+$/.test(r.cid || "") ? `c${r.cid}` : "" };
+  if (actor) log("boardNote", actor, null, d);
+  else slogAdd({ t: at, type: "boardNote", by: s(r.name, 60) || "?", target: null, s: 1, d }, null, null);
+  return true;
 }
 function actPage(d) {
   const q = String(d.q || "").trim().toLowerCase().slice(0, 60), cat = String(d.cat || ""), sys = d.sys === true, size = 50;
@@ -2050,6 +2061,8 @@ const api = {
   log: (type, actor, target, detail) => log(type, actor, target, detail),
   /** v1.23.0 Log ของเว็บ: ผลคัดบ้านที่มีอยู่แล้ว (Portkey_Dormitory) · สถานะไว้เช็กใน /statuscheck */
   logHouses: (list) => slogHouses(list),
+  /** v1.24.0 Log ของเว็บ: บอร์ดประกาศ (Portkey_Board) */
+  logBoard: (actor, r) => slogBoard(actor, r),
   serverLog: () => slog.status(),
   /** ปุ่มเปิดเมนู เช่น "home" */
   menuKey: () => config.key,
