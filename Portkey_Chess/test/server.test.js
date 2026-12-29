@@ -19,6 +19,10 @@ global.PlayerManager = { getAll: () => players };
 global.Chat = { sendToPlayer: (p, t) => chat.push([p.id, t]) };
 global.Imports = { get: () => null };
 global.Vector3 = class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } };
+global.Quaternion = class { constructor(w, x, y, z) { Object.assign(this, { w, x, y, z }); } };
+/** ทิศหน้าและทิศหัวของวัตถุ · ต้องหมุนด้วย Quaternion เท่านั้น (เกมอ่าน Vector3 ผิดแกน) */
+const facing = (w) => { const q = w.rotation; if (!q) return { yaw: w.yaw, up: 1 }; assert(q instanceof Quaternion, "rotation ต้องเป็น Quaternion"); return { yaw: (Math.atan2(2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.y * q.y + q.z * q.z)) * 180) / Math.PI, up: 1 - 2 * (q.x * q.x + q.y * q.y) }; };
+const flat = () => { for (const w of wos.values()) { const f = facing(w); assert(Math.abs(f.up - 1) < 1e-9, `${w.modelPath} เอียง`); } };
 global.WorldObject = { create: (k, m, o) => { const w = { key: k, modelPath: m, ...o, position: { x: o.x, y: o.y, z: o.z }, setVirtualWorld(v, a) { this.virtualWorld = v; this.area = a; }, setScale(s) { this.scale = s; return true; }, getScale() { return this.scale; } }; wos.set(k, w); return w; }, destroy: (k) => wos.delete(k) };
 global.WorldObjectManager = { getAll: () => [...wos.values()] };
 global.LevelObjects = { hide: (k) => { hidden.add(k); return true; }, show: (k) => hidden.delete(k), isHidden: (k) => hidden.has(k) };
@@ -69,7 +73,9 @@ ok("a1 อยู่ใกล้คนถือขาว ซ้ายมือข
   const k = [...wos.values()].filter((w) => /King/.test(w.modelPath)); assert.equal(Math.abs(k[0].yaw - k[1].yaw), 180); assert(k.every((w) => w.modelPath.startsWith("/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WizardingChessKing")));
 });
 ok("จัดโต๊ะ: เลื่อนแล้วของขยับไม่สร้างใหม่ สลับคู่เก้าอี้กระดานหมุน ลองนั่ง ดูกล้อง", () => {
-  const keys = [...wos.keys()].join(), y = T.yaw, x = T.x; act(adm, "nudge", { dir: "f", cm: 5 }); assert.notEqual(T.x + T.y, x); act(adm, "nudge", { dir: "b", cm: 5 }); assert.equal([...wos.keys()].join(), keys);
+  const keys = [...wos.keys()].join(), y = T.yaw, x = T.x; act(adm, "nudge", { dir: "f", cm: 5 }); assert.notEqual(T.x + T.y, x); act(adm, "nudge", { dir: "b", cm: 5 }); assert.equal([...wos.keys()].join(), keys); flat();
+  for (const d of [30, -30]) { act(adm, "turn", { deg: d }); flat(); const b = [...wos.values()][0], k = [...wos.values()].filter((w) => /KnightBLACK/.test(w.modelPath))[0], off = (p, q) => Math.abs(((p - q) % 360 + 540) % 360 - 180); assert(off(facing(b).yaw, T.yaw) < 0.1); assert(off(facing(k).yaw, T.yaw + 180) < 0.1); }
+  act(adm, "scale", { by: 0.1 }); act(adm, "scale", { by: -0.1 }); flat();
   assert.equal(act(adm, "nudge", { dir: "constructor", cm: 5 }), null);
   assert.match(act(adm, "pair"), /คู่ที่ 2 จาก 6/); assert.equal(Math.abs(((T.yaw - y) % 180 + 180) % 180), 90); for (let i = 0; i < 5; i++) act(adm, "pair"); assert.equal(T.yaw, y);
   act(adm, "trySit", { side: 0 }); assert.equal(last(adm, "trysit").on, true); const s = M.seatOf(T, 0), z = s.z; act(adm, "seat", { dir: "u", cm: 5 }); assert.equal(s.z, z + 5); act(adm, "seat", { dir: "d", cm: 5 });
@@ -93,7 +99,7 @@ ok("คนดู: เห็นกระดาน แต่ไม่ได้ช�
 ok("หมากจริงขยับ กินแล้วหายพร้อมฝุ่น · รุกฆาต คิงล้ม ได้รางวัล", () => {
   const k = RT().objs.get(sq("f2")).key; for (const m of MATE) mv(m); assert.equal(RT().objs.get(sq("f3")).key, k); const at = M.squareAt(T, sq("f3"), M.whiteYaw(T, RT())); assert(Math.abs(wos.get(k).position.x - at.x) < 0.1);
   assert.equal(RT().phase, "over"); const w = who("b"), l = who("w"); assert.equal(last(w, "state").over.you, "win"); assert.equal(last(w, "state").over.gain, 20); assert.equal(last(l, "state").over.you, "lose"); assert.equal(last(w, "state").over.rank, 1);
-  assert.equal(money.get(w.char), (w === a ? 200 : 100) + 20); assert.equal(RT().objs.get(sq("e1")).obj.rotation.z, 90); assert.equal(Object.keys(M.ledger.owed).length, 0);
+  assert.equal(money.get(w.char), (w === a ? 200 : 100) + 20); assert(Math.abs(facing(RT().objs.get(sq("e1")).obj).up) < 1e-9); assert(Math.abs(facing(RT().objs.get(sq("e8")).obj).up - 1) < 1e-9); assert.equal(Object.keys(M.ledger.owed).length, 0);
 });
 ok("เล่นอีกตา: สลับสี กระดานเรียงใหม่ · คู่เดิมได้รางวัลและอันดับวันละครั้ง", () => {
   const w = who("w"), sum = money.get("1") + money.get("2"); from("rematch", a); assert.equal(last(a, "state").over.asked, true); assert.equal(last(b, "state").over.other, true); from("rematch", b); assert.equal(RT().phase, "play"); assert.equal(who("b"), w); assert.equal(wos.size, 33);
@@ -159,7 +165,7 @@ ok("โต๊ะเปล่า + เก้าอี้พร็อพ · กร
 });
 ok("ตั้งค่า: ตัวเลขผิดไม่รับ ปิดเดิมพันแล้ววางไม่ได้", () => { assert(act(adm, "set", { k: "betMax", v: "" }).error); assert(act(adm, "set", { k: "reward", v: "-1" }).error); act(adm, "set", { k: "betMax", v: "80" }); assert.equal(M.S.betMax, 80); act(adm, "set", { k: "betOn", v: false }); adm.at.x = 900; go(11000); from("look", a, { id: T.id }); assert.match(last(a, "setup").noBet, /ปิดเดิมพัน/); JSON.stringify(pages.get("chess").state(adm)); });
 ok("/chesscheck และไฟล์เสียไม่ล้ม", () => {
-  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true }); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.0\.0/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
+  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true }); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.0\.1/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
   M.flushAll(); fs.writeFileSync(path.join(DATA, "stats.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")]; assert.deepEqual(require("../server/main.js").stats, {}); assert(fs.existsSync(path.join(DATA, "stats.broken.json")));
 });
 fs.rmSync(DATA, { recursive: true, force: true });
