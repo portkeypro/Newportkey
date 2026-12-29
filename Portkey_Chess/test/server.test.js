@@ -66,7 +66,8 @@ ok("เพิ่มโต๊ะ: หาไม่เจอ เก้าอี้�
 ok("เพิ่มโต๊ะที่มีกระดาน: เลือกเก้าอี้ตรงข้าม ซ่อนของเดิม วางครบ 32 ตัว", () => {
   go(11000); assert.equal(scan({ x: 0, y: 0, z: 75, native: ["L:board", "L:king"], side: 60, high: 3 }).ok, true); T = M.cfg.tables[0];
   assert.deepEqual([T.seats.length, M.pairsOf(T)[0].face], [4, true]); assert.equal(wos.size, 33); assert.deepEqual([...hidden], ["L:board", "L:king"]);
-  assert.equal(M.S.cell, 6.45); assert.equal(M.S.top, 3);
+  assert.deepEqual([M.S.cell, M.S.cellY, M.S.top], [7.05, 6.85, 3]);
+  { const t = { ...T, x: 0, y: 0 }, p = (q) => M.squareAt(t, q, 0), eq = (x, y) => assert(Math.abs(x - y) < 1e-6); eq(p(1).y - p(0).y, 7.05); eq(p(8).x - p(0).x, 6.85); M.S.boardTurn = 90; eq(p(1).y - p(0).y, 6.85); eq(p(8).x - p(0).x, 7.05); M.S.boardTurn = 0; }
   assert.match(scan({ x: 5, y: 0, z: 75 }).msg, /เพิ่มไว้แล้ว/);
 });
 ok("a1 อยู่ใกล้คนถือขาว ซ้ายมือของเขา · หมากหันหาอีกฝั่ง", () => {
@@ -75,13 +76,13 @@ ok("a1 อยู่ใกล้คนถือขาว ซ้ายมือข
 });
 /** ย้อนกลับ หันตรงเก้าอี้ และเลื่อนตามกล้อง (เรียกตอนกำลังจัดโต๊ะ) */
 function undoTest() {
-  const st = () => M.adminState(adm).edit, snap = () => JSON.stringify([T, M.S.cell, M.S.top]), near = (p, q) => assert(Math.abs(p - q) < 0.06, `${p} != ${q}`);
+  const st = () => M.adminState(adm).edit, snap = () => JSON.stringify([T, M.S.cell, M.S.cellY, M.S.top]), near = (p, q) => assert(Math.abs(p - q) < 0.06, `${p} != ${q}`);
   act(adm, "done"); act(adm, "edit", { id: T.id }); assert.equal(last(adm, "edit").on, true); assert.deepEqual([st().undo, st().moved], [0, false]); assert.match(act(adm, "undo").error, /ไม่มีอะไร/);
   const s0 = snap(), steps = [s0];
   from("cam", adm, { yaw: 90 }); let x = T.x, y = T.y; act(adm, "nudge", { dir: "r", cm: 5 }); near(T.x, x - 5); near(T.y, y); steps.push(snap());
   act(adm, "nudge", { dir: "f", cm: 5 }); near(T.y, y + 5); steps.push(snap());
   from("cam", adm, { yaw: "x" }); from("cam", a, { yaw: 0 });
-  act(adm, "turn", { deg: 45 }); steps.push(snap()); act(adm, "scale", { by: 0.1 }); steps.push(snap()); act(adm, "tune", { k: "cell", by: 0.1 }); steps.push(snap());
+  act(adm, "turn", { deg: 45 }); steps.push(snap()); act(adm, "scale", { by: 0.1 }); steps.push(snap()); act(adm, "tune", { k: "cellY", by: 0.1 }); steps.push(snap());
   act(adm, "trySit", { side: 1 }); act(adm, "seat", { dir: "r", cm: 5 }); steps.push(snap()); act(adm, "seat", { deg: 15 }); steps.push(snap()); act(adm, "pair"); const end = snap();
   assert.equal(st().undo, 8); for (const want of steps.slice().reverse()) { assert.equal(act(adm, "undo"), null); assert.equal(snap(), want); flat(); }
   assert.deepEqual([st().undo, st().moved], [0, false]); near(last(adm, "trysit").x, M.seatOf(T, 1).x);
@@ -99,7 +100,7 @@ ok("จัดโต๊ะ: เลื่อนแล้วของขยับ�
   assert.equal(act(adm, "nudge", { dir: "constructor", cm: 5 }), null);
   assert.match(act(adm, "pair"), /คู่ที่ 2 จาก 6/); assert.equal(Math.abs(((T.yaw - y) % 180 + 180) % 180), 90); for (let i = 0; i < 5; i++) act(adm, "pair"); assert.equal(T.yaw, y);
   act(adm, "trySit", { side: 0 }); assert.equal(last(adm, "trysit").on, true); const s = M.seatOf(T, 0), z = s.z; act(adm, "seat", { dir: "u", cm: 5 }); assert.equal(s.z, z + 5); act(adm, "seat", { dir: "d", cm: 5 });
-  act(adm, "peek"); act(adm, "tune", { k: "cell", by: 0.1 }); assert.equal(last(adm, "peek").geo.cell, 6.55); act(adm, "tune", { k: "boardTurn", by: 90 }); assert.equal(M.S.boardTurn, 90); act(adm, "tune", { k: "boardTurn", by: -90 }); assert.equal(act(adm, "tune", { k: "__proto__", by: 1 }), null);
+  act(adm, "peek"); act(adm, "tune", { k: "cell", by: 0.1 }); assert.equal(last(adm, "peek").geo.cell, 7.15); assert.equal(last(adm, "peek").geo.deep, 6.85); act(adm, "tune", { k: "boardTurn", by: 90 }); assert.equal(M.S.boardTurn, 90); act(adm, "tune", { k: "boardTurn", by: -90 }); assert.equal(act(adm, "tune", { k: "__proto__", by: 1 }), null);
   a = join("1", { x: -100, y: 200 }); b = join("2", { x: 200, y: 50 }); c = join("3", { x: 0, y: 220 }); go(5000);
   from("look", a, { id: T.id }); assert.match(last(a, "msg").msg, /แอดมินกำลังจัด/);
   undoTest();
@@ -205,8 +206,9 @@ ok("เสียงตอนเล่น: เดิน กิน ถึงตา
 });
 ok("ตั้งค่า: ตัวเลขผิดไม่รับ ปิดเดิมพันแล้ววางไม่ได้", () => { assert(act(adm, "set", { k: "betMax", v: "" }).error); assert(act(adm, "set", { k: "reward", v: "-1" }).error); act(adm, "set", { k: "betMax", v: "80" }); assert.equal(M.S.betMax, 80); act(adm, "set", { k: "betOn", v: false }); adm.at.x = 900; go(11000); from("look", a, { id: T.id }); assert.match(last(a, "setup").noBet, /ปิดเดิมพัน/); JSON.stringify(pages.get("chess").state(adm)); });
 ok("/chesscheck และไฟล์เสียไม่ล้ม", () => {
-  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true, cam: { on: false, pulls: 9, no: 2, stolen: 1, flat: true, shapes: true } }); assert.match(chat.at(-1)[1], /ไม่ขึ้นจอ ❌.*ซ้ำ 9.*ไม่ให้เปิดกล้อง 2/); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.2\.0/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
-  M.flushAll(); fs.writeFileSync(path.join(DATA, "stats.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")]; assert.deepEqual(require("../server/main.js").stats, {}); assert(fs.existsSync(path.join(DATA, "stats.broken.json")));
+  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true, cam: { on: false, pulls: 9, no: 2, stolen: 1, flat: true, shapes: true } }); assert.match(chat.at(-1)[1], /ไม่ขึ้นจอ ❌.*ซ้ำ 9.*ไม่ให้เปิดกล้อง 2/); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.2\.1/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
+  M.flushAll(); { const f = path.join(DATA, "config.json"), o = JSON.parse(fs.readFileSync(f, "utf8")); delete o.settings.cellY; o.settings.cell = 6.95; fs.writeFileSync(f, JSON.stringify(o)); delete require.cache[require.resolve("../server/main.js")]; const m = require("../server/main.js"); assert.deepEqual([m.S.cell, m.S.cellY], [7.05, 6.85]); m.S.cell = 7.2; m.S.cellY = 6.9; fs.writeFileSync(f, JSON.stringify(m.cfg)); delete require.cache[require.resolve("../server/main.js")]; const m2 = require("../server/main.js"); assert.deepEqual([m2.S.cell, m2.S.cellY], [7.2, 6.9]); }
+  fs.writeFileSync(path.join(DATA, "stats.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")]; assert.deepEqual(require("../server/main.js").stats, {}); assert(fs.existsSync(path.join(DATA, "stats.broken.json")));
 });
 fs.rmSync(DATA, { recursive: true, force: true });
 process.stdout.write(`server.test: ${n} ผ่านทั้งหมด\n`);

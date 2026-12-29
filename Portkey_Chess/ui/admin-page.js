@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.2.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
+// Portkey_Chess v1.2.1: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
 //   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน รางวัล) · เสียง · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -28,7 +28,7 @@
         ${e.trying === null ? `<div class="ch-mu">กดลองนั่งก่อน แล้วค่อยเลื่อนให้พอดีเก้าอี้</div>` : `${pad("seat")}<div class="ch-row ch-mid"><span class="ch-mu">หัน</span>${[-15, -5, 5, 15].map((n) => b("seatTurn", `${n > 0 ? "+" : ""}${n}°`, "sm", `data-v="${n}"`)).join("")}${b("tryStop", "ลุก")}</div>
         <div class="ch-row ch-mid"><span class="ch-mu">ท่านั่งตัวที่ ${e.trying + 1}</span><select id="ch-seatpose" data-live="ch-seatpose"><option value="">ท่าปกติ (${esc((X.poses.find(([k]) => k === X.set.pose) || ["", ""])[1])})</option>${X.poses.map(([k, n]) => `<option value="${esc(k)}" ${k === e.pose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`}`
       : `<div class="ch-mu">ค่าชุดนี้ใช้กับทุกโต๊ะ ปรับครั้งเดียว · กดดูมุมกล้องแล้วเทียบเส้นเหลืองกับช่องบนกระดาน ช่องแดง (a1) ต้องทับช่องสีเข้ม</div>
-        ${tune("cell", "ขนาดช่อง", 0.05, " ซม.")}
+        ${tune("cell", "ช่องกว้าง (ซ้ายขวา)", 0.05, " ซม.")}${tune("cellY", "ช่องลึก (บนล่าง)", 0.05, " ซม.")}
         <div class="ch-row"><span class="ch-lb">เลื่อนลายกระดาน</span>${[["l", "◀"], ["r", "▶"], ["f", "▲"], ["b", "▼"]].map(([k, l]) => b("board", l, "sm", `data-dir="${k}"`)).join("")}<span class="ch-mu">ทีละ 0.1 ซม.</span></div>${tune("top", "ความสูงหมาก", 0.25, " ซม.")}${tune("pieceScale", "ขนาดตัวหมาก", 0.05)}${tune("boardTurn", "หมุนลายกระดาน", 90, "°")}${tune("pieceTurn", "หมุนตัวหมาก", 90, "°")}${tune("camDist", "กล้องใกล้ไกล", 0.1)}${tune("camPitch", "กล้องก้ม", 2, "°")}`;
     return `<div class="ch-card"><div class="ch-row"><div class="ch-h" style="flex:1">จัด${esc(e.name)}</div>${b("peek", "ดูมุมกล้อง", e.peek ? "sm p" : "sm")}</div>
       ${e.peek ? "" : `<div class="ch-mu">คลิกขวาค้างแล้วลาก = หมุนกล้อง</div>`}

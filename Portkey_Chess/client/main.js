@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Chess (ฝั่งผู้เล่น)  v1.2.1
 // - กด Alt ค้างใกล้โต๊ะ = เพชรขึ้นบนกระดาน มองแล้วเต็มสี ปล่อย = เลือก (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งเกม รับคำท้า เล่น จบเกม อันดับ (ui/chess.html รับเมาส์)
 // - นั่งเก้าอี้ กล้องมองกระดาน และแปลงคลิกบนจอเป็นช่องบนกระดานจริง · กล้องไม่ขึ้นจอ = มีกระดานบนจอให้คลิกแทน
@@ -108,8 +108,9 @@
   let cam = null;       // { g, yaw, pose, j, step, next, tries, seenAt, okFrom }
   let camLog = null;    // ครั้งล่าสุด ให้ /chesscheck
   let flat = false;     // กล้องไม่ขึ้นจอนาน = ใช้กระดานบนจอแทน
+  const deepOf = (g) => g.deep || g.cell;                 // cell = ช่องกว้าง deep = ช่องลึก
   function camPose(g, yaw) {
-    const D = g.cell * 8 * g.dist, p = rad(g.pitch), a = rad(yaw);
+    const D = Math.max(g.cell, deepOf(g)) * 8 * g.dist, p = rad(g.pitch), a = rad(yaw);
     return { position: { x: g.x - Math.cos(a) * D * Math.cos(p), y: g.y - Math.sin(a) * D * Math.cos(p), z: g.z + D * Math.sin(p) }, rotation: { pitch: -g.pitch, yaw, roll: 0 } };
   }
   function activate(ms) {
@@ -157,7 +158,7 @@
   // ---------------- ช่องบนกระดาน ----------------
   const axes = (g) => { const a = rad(g.yaw); return { fx: Math.cos(a), fy: Math.sin(a), rx: -Math.sin(a), ry: Math.cos(a) }; };
   /** มุมกระดาน: f, r นับเป็นช่องจากมุม a1 (0-8) */
-  const point = (g, f, r) => { const v = axes(g), a = (r - 4) * g.cell, b = (f - 4) * g.cell; return { x: g.x + v.fx * a + v.rx * b, y: g.y + v.fy * a + v.ry * b, z: g.z }; };
+  const point = (g, f, r) => { const v = axes(g), a = (r - 4) * deepOf(g), b = (f - 4) * g.cell; return { x: g.x + v.fx * a + v.rx * b, y: g.y + v.fy * a + v.ry * b, z: g.z }; };
   // ---- สีในฉาก ----
   const YELLOW = { r: 1, g: 0.62, b: 0.04 }, BLUE = { r: 0.04, g: 0.45, b: 0.9 }, RED = { r: 0.85, g: 0.03, b: 0.02 };
   const PAINT = { last: [YELLOW, 0.2, 0], check: [RED, 0.6, 0.8], sel: [YELLOW, 0.55, 1], go: [BLUE, 0.45, 1], take: [RED, 0.5, 1] };
@@ -181,7 +182,7 @@
   function hitAt(x, y) {
     if (!game) return null;
     const ray = quiet(() => Camera.screenToRay(x, y)), g = game.geo, v = axes(g); if (!ray || !(ray.dir.z < -0.01)) return null;
-    const at = (h) => { const t = (g.z + h - ray.origin.z) / ray.dir.z; if (t < 0) return null; const dx = ray.origin.x + ray.dir.x * t - g.x, dy = ray.origin.y + ray.dir.y * t - g.y, r = (dx * v.fx + dy * v.fy) / g.cell + 4, f = (dx * v.rx + dy * v.ry) / g.cell + 4; return f >= 0 && f < 8 && r >= 0 && r < 8 ? { sq: Math.floor(r) * 8 + Math.floor(f), off: Math.hypot((f % 1) - 0.5, (r % 1) - 0.5) } : null; };
+    const at = (h) => { const t = (g.z + h - ray.origin.z) / ray.dir.z; if (t < 0) return null; const dx = ray.origin.x + ray.dir.x * t - g.x, dy = ray.origin.y + ray.dir.y * t - g.y, r = (dx * v.fx + dy * v.fy) / deepOf(g) + 4, f = (dx * v.rx + dy * v.ry) / g.cell + 4; return f >= 0 && f < 8 && r >= 0 && r < 8 ? { sq: Math.floor(r) * 8 + Math.floor(f), off: Math.hypot((f % 1) - 0.5, (r % 1) - 0.5) } : null; };
     const ground = at(0); let piece = -1;
     for (let h = 1.6; h > 0 && piece < 0; h -= 0.1) { const q = at(h * g.cell), p = q && game.board[q.sq]; if (p && p !== "." && q.off < 0.33 && h <= TALL[p.toLowerCase()]) piece = q.sq; }
     return { ground: ground ? ground.sq : -1, piece };
