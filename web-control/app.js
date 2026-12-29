@@ -323,7 +323,7 @@ const LOGS = [
   ["school", "โรงเรียน", [["house", "คัดบ้าน"], ["wand", "ไม้กายสิทธิ์"], ["year", "ลงเรียน / เลื่อนปี"], ["lesson", "คาบเรียน"], ["quest", "ภารกิจ"], ["points", "คะแนนบ้าน"], ["spell", "เรียนคาถา"], ["card", "บัตรนักเรียน"]]],
   ["play", "การเล่น", [["farm", "ปลูกและเก็บเกี่ยว"], ["fish", "ตกปลา"], ["potion", "ปรุงยา"], ["treasure", "ขุมทรัพย์"], ["pet", "สัตว์เลี้ยง"], ["race", "แข่งไม้กวาด"], ["travel", "เดินทาง / วาร์ป"], ["clothes", "เสื้อผ้า / ทรงผม"], ["morph", "แปลงร่าง"]]],
   ["fight", "ต่อสู้", [["down", "หมดสติ"], ["duel", "ดวล"], ["dungeon", "ดันเจี้ยน / บอส"], ["level", "เลเวลอัป"]]],
-  ["player", "ผู้เล่น", [["door", "เข้า / ออกเกม"], ["new", "สร้างตัวละคร"], ["letter", "จดหมาย"]]],
+  ["player", "ผู้เล่น", [["door", "เข้า / ออกเกม"], ["new", "สร้างตัวละคร"], ["letter", "จดหมาย"], ["board", "บอร์ดประกาศ"]]],
   ["server", "เซิร์ฟเวอร์", [["power", "รี เปิด ปิด"], ["crash", "เซิร์ฟเด้ง"], ["update", "อัปสคริปต์ / ดาต้าเบส"], ["web", "เข้าเว็บ / คำสั่งในเว็บ"], ["error", "ข้อผิดพลาดในสคริปต์"]]],
 ];
 const TOPIC = {}; for (const [g, , list] of LOGS) for (const [k, name] of list) TOPIC[`${g}.${k}`] = name;
@@ -344,18 +344,31 @@ function pickLog(b) {
   for (const x of document.querySelectorAll("#gc button")) x.setAttribute("aria-pressed", x === b);
   logMax = 200; freshLog();
 }
+// บอร์ดประกาศ: ข้อความเต็มแผ่น (␤ = ขึ้นบรรทัดใหม่) + รูปย่อ กดแล้วขยาย
+function noteBody(text, pic) {
+  const box = el("div", null, "nb"); if (text) box.append(el("small", text.replace(/\u2424/g, "\n")));
+  if (pic) {
+    const b = el("button"), m = el("img"); b.setAttribute("aria-label", "ดูรูปใหญ่"); m.loading = "lazy"; m.alt = "รูปในประกาศ"; m.src = `/api/logimg?${pic}-thumb`;
+    m.onerror = () => b.replaceWith(el("small", "รูปนี้ไม่มีแล้ว")); b.append(m); b.onclick = () => showPic(pic); box.append(b);
+  }
+  return box;
+}
+function showPic(pic) {
+  const d = el("dialog", null, "gz"), b = el("button"), m = el("img"); b.setAttribute("aria-label", "ปิดรูป"); m.alt = "รูปในประกาศ"; m.src = `/api/logimg?${pic}-full`;
+  m.onerror = () => b.replaceChildren(el("span", "เปิดรูปไม่ได้")); b.append(m); d.append(b); d.onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+}
 function drawRows(r) {
   const sum = (key) => Object.entries(r.counts).reduce((n, [k, c]) => n + (!key || k === key || k.startsWith(key + ".") ? c : 0), 0);
   for (const b of document.querySelectorAll("#gc button")) b.lastChild.textContent = sum(b.dataset.c).toLocaleString("th-TH");
   const out = []; let day = "";
-  for (const [t, k, name, text, small, house] of r.rows) {
+  for (const [t, k, name, text, small, house, pic] of r.rows) {
     const d = chatDay(t); if (d !== day) { day = d; out.push(el("h3", d)); }
     const row = el("div", null, "gr" + (k === "server.error" || k === "server.crash" ? " bad" : "")), p = el("p");
     let line = text, more = small;
     if (k === "server.crash") line = "เซิร์ฟเด้ง ตัวเปิดเซิร์ฟเปิดใหม่ให้เอง";
     else if (k.startsWith("server.") && k !== "server.error") { const y = whyOf(text); line = text.startsWith("> ") ? `พิมพ์คำสั่ง ${text.slice(2)}` : did(text); more = y ? `เหตุผล: ${y}` : ""; }
     if (HOUSES[house] && house) { const m = el("img", null, "gh"); m.src = `/img/${house}.webp`; m.alt = ""; p.append(m); }
-    p.append(el("b", name || (k === "server.crash" ? "ระบบ" : "อัตโนมัติ")), " " + line); if (more) p.append(el("small", more));
+    p.append(el("b", name || (k === "server.crash" ? "ระบบ" : "อัตโนมัติ")), " " + line); if (k === "player.board") p.append(noteBody(small, pic)); else if (more) p.append(el("small", more));
     row.append(el("time", clock(t)), el("i", TOPIC[k] || k), p); out.push(row);
   }
   if (r.more && logMax < 3000) { const b = el("button", "ดูเก่ากว่านี้"); b.onclick = () => { logMax = Math.min(3000, logMax * 3); freshLog(true); }; out.push(b); }

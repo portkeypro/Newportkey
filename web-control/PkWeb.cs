@@ -774,8 +774,8 @@ public static class PkWeb {
             foreach (string f in Directory.GetFiles(ErrorDir, "*.txt")) if (string.CompareOrdinal(Path.GetFileNameWithoutExtension(f), old) < 0) File.Delete(f);
         }
     }
-    // { time, topic, name, text, small text, house }
-    static string[] GameRow(string line) { string[] p = line.Split('\t'); return p.Length == 8 && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
+    // { time, topic, name, text, small text, house, who, to whom, picture or nothing }
+    static string[] GameRow(string line) { string[] p = line.Split('\t'); return (p.Length == 8 || p.Length == 9) && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
     static string[] ErrorRow(string line) {
         string[] p = line.Split('\t'); if (p.Length != 4 || Num(p[0]) <= 0) return null;
         return new[] { p[0], "server.error", p[1], "ข้อผิดพลาดในสคริปต์", p[2] + (Num(p[3]) > 1 ? " · เกิด " + p[3] + " ครั้ง" : ""), "" };
@@ -846,7 +846,7 @@ public static class PkWeb {
         b.Append("},\"rows\":[");
         for (int i = 0; i < Math.Min(max, order.Length); i++) {
             string[] p = rows[order[i]];
-            b.Append(i > 0 ? "," : "").Append("[").Append(Num(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append("]");
+            b.Append(i > 0 ? "," : "").Append("[").Append(Num(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append(p.Length == 9 ? "," + Q(p[8]) : "").Append("]");
         }
         return b.Append("]}").ToString();
     }
@@ -904,7 +904,9 @@ public static class PkWeb {
         }
         if (!q.Path.StartsWith("/api/")) { Error(s, 404, "missing"); return; }
         // only our own page can send this header, so another site cannot press buttons for a logged in admin
-        if (!q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
+        // (a picture in the page cannot send it; it only reads, and the login cookie is SameSite=Strict)
+        bool picture = q.Method == "GET" && q.Path == "/api/logimg";
+        if (!picture && !q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
         bool post = q.Method == "POST";
 
         if (post && q.Path == "/api/login") {
@@ -976,6 +978,12 @@ public static class PkWeb {
         if (post && q.Path == "/api/log") {
             if (!slog) { Error(s, 403, "rights"); return; }
             string found = ServerLogJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
+        }
+        if (picture) {      // copies of notice board pictures, written by sixski-admin
+            if (!slog) { Error(s, 403, "rights"); return; }
+            if (!Regex.IsMatch(q.Query, @"\A[a-z0-9]{1,30}-[a-z0-9]{1,12}-(full|thumb)\z")) { Error(s, 400, "what"); return; }
+            byte[] body; try { body = ReadAll(Path.GetFullPath(Path.Combine(data, "..", "sixski-admin", "log", "img", q.Query + ".jpg"))); } catch { Error(s, 404, "missing"); return; }
+            Send(s, 200, "image/jpeg", body, ""); return;
         }
         if (post && q.Path == "/api/base") { if (bas) BaseRequest(s, me, q.Body); else Error(s, 403, "rights"); return; }
         if (post && q.Path == "/api/cmd") {

@@ -140,13 +140,26 @@ ok("หน้าแอดมิน: มีชื่อคนแปะ · คน�
   open(c); post(c, { title: "หาเพื่อน" }); const s = pages.get("board").state(adm); assert.equal(s.notes[0].name, "ชื่อ 500"); assert(s.log.length > 5);
   assert(pages.get("board").act(c, "del", { id: B.id }).error); assert.equal(pages.get("board").show(c), false); assert.equal(act("toString", {}), null);
 });
-ok("/checkboard", () => { from("pkboard:close", a); skew += 31000; open(c); post(c, { title: "แผ่นสอง" }); fire("chatCommand", a, "/checkboard", "checkboard"); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.0\.0/); assert.match(t, /ใกล้สุด: สลิธีริน/); assert.match(t, /เห็น \? ใน 4 ม\. ✅/); });
+ok("/checkboard", () => { from("pkboard:close", a); skew += 31000; open(c); post(c, { title: "แผ่นสอง" }); fire("chatCommand", a, "/checkboard", "checkboard"); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.1\.0/); assert.match(t, /ใกล้สุด: สลิธีริน/); assert.match(t, /เห็น \? ใน 4 ม\. ✅/); });
 ok("สลับตัวละคร = ปิดบอร์ดเดิม", () => { open(a); fire("hmp:character:loaded", { player: a, character: { id: 201 } }); assert(last(a, "pkboard:shut")); assert.equal(post(a, { title: "x" }).ok, false); });
 ok("sixski-admin เปิดใหม่ = ลงทะเบียนหน้าใหม่ · ปิดแล้วข้อมูลอยู่ในไฟล์", () => {
   const r = regs; fire("resourceStop", "sixski-admin"); fire("resourceStart", "sixski-admin"); flush(); assert.equal(regs, r + 1);
   fire("resourceStop", "Portkey_Board"); assert.equal(pages.size, 0);
   assert.equal(JSON.parse(fs.readFileSync(path.join(DATA, "notes.json"), "utf8")).list.length, 2); assert.equal(JSON.parse(fs.readFileSync(path.join(DATA, "config.json"), "utf8")).boards.length, 1);
   sxOn = false; fire("chatCommand", a, "", "checkboard");
+});
+ok("Log ของเว็บ: ส่งทุกอย่างที่คนทำ ครั้งเดียว พร้อมรูป · sixski-admin เก่าหรือปิดอยู่ = ค้างไว้ส่งทีหลัง", () => {
+  sxOn = true; players = [adm, a, b, c]; skew += 31000; fire("hmp:character:loaded", { player: b, character: { id: 300, firstName: "ชื่อ", lastName: "300" } }); fire("resourceStart", "Portkey_Board"); flush();
+  assert(!M.history.some((h) => h.web), "sixski-admin รุ่นเก่า ไม่ส่ง"); const got = []; let up = true;
+  // ประวัติแบบ v1.0.0 ของแผ่นที่ยังอยู่: ได้ข้อความเต็มและรูปคืน
+  open(b); assert.equal(post(b, { title: "ยาว", text: "ย".repeat(400), img: img(), days: 30 }).ok, true); const n = M.db.list.at(-1), h = M.history.at(-1); for (const k of ["cid", "days", "pic"]) delete h[k]; h.text = h.text.slice(0, 200);
+  sx.logBoard = (p, r) => { if (!up) return false; got.push({ p, r, files: r.pic ? fs.existsSync(r.pic.full) && fs.existsSync(r.pic.thumb) : null }); return true; };
+  const want = M.history.filter((x) => x.act !== "expire").length; assert.equal(M.syncWeb(), want); assert.equal(M.syncWeb(), 0); assert.equal(got.length, want);
+  const old = got.at(-1); assert.equal(old.p, null); assert.deepEqual([old.r.text.length, old.r.days, old.r.cid, old.files, old.r.owner], [400, 30, "300", true, "ชื่อ 300"]); assert(!got.some((x) => x.r.act === "expire"));
+  got.length = 0; skew += 31000; open(b); from("pkboard:edit", b, { id: n.id, title: "แก้", text: "ใหม่" }); assert.deepEqual([got[0].p, got[0].r.act, got[0].r.text, got[0].files, got[0].r.cid], [b, "edit", "ใหม่", true, "300"]);
+  open(adm); from("pkboard:pin", adm, { id: n.id, on: true }); from("pkboard:del", adm, { id: n.id }); assert.deepEqual(got.slice(1).map((x) => [x.r.act, x.r.owner, x.p, x.files]), [["pin", "ชื่อ 300", adm, true], ["adminDel", "ชื่อ 300", adm, true]], "ตอนลบ ไฟล์รูปต้องยังอยู่ให้ทำสำเนา"); assert.equal(fs.existsSync(got[2].r.pic.full), false);
+  up = false; got.length = 0; assert.equal(post(b, { title: "ค้าง" }).ok, true); assert.equal(got.length, 0); up = true; fire("resourceStop", "sixski-admin"); fire("resourceStart", "sixski-admin"); flush(); assert.deepEqual(got.map((x) => x.r.title), ["ค้าง"]);
+  const s = pages.get("board").state(adm); assert(s.log.every((x) => x.text.length <= 200 && !("cid" in x) && !("pic" in x))); fire("resourceStop", "Portkey_Board"); sxOn = false; delete sx.logBoard;
 });
 ok("กดถี่เกินไปถูกกัน", () => { skew += 31000; players = [a]; fire("resourceStart", "Portkey_Board"); a.sent = []; for (let i = 0; i < 40; i++) from("pkboard:use", a, { id: B.id }); assert.equal(a.sent.filter((x) => x[0] === "pkboard:open").length, 20); });
 ok("ไฟล์ข้อมูลเสีย: ไม่ล้ม และเก็บไฟล์เดิมไว้", () => {
