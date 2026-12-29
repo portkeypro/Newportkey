@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.2.1: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
+// Portkey_Chess v1.3.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
 //   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน รางวัล) · เสียง · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -27,6 +27,7 @@
         <div class="ch-row ch-mid">${b("pair", "สลับไปคู่ถัดไป", "sm", e.pairs < 2 ? "disabled" : "")}${b("trySit", "ลองนั่งตัวที่ 1", e.trying === 0 ? "sm p" : "sm", `data-v="0"`)}${b("trySit", "ลองนั่งตัวที่ 2", e.trying === 1 ? "sm p" : "sm", `data-v="1"`)}</div>
         ${e.trying === null ? `<div class="ch-mu">กดลองนั่งก่อน แล้วค่อยเลื่อนให้พอดีเก้าอี้</div>` : `${pad("seat")}<div class="ch-row ch-mid"><span class="ch-mu">หัน</span>${[-15, -5, 5, 15].map((n) => b("seatTurn", `${n > 0 ? "+" : ""}${n}°`, "sm", `data-v="${n}"`)).join("")}${b("tryStop", "ลุก")}</div>
         <div class="ch-row ch-mid"><span class="ch-mu">ท่านั่งตัวที่ ${e.trying + 1}</span><select id="ch-seatpose" data-live="ch-seatpose"><option value="">ท่าปกติ (${esc((X.poses.find(([k]) => k === X.set.pose) || ["", ""])[1])})</option>${X.poses.map(([k, n]) => `<option value="${esc(k)}" ${k === e.pose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`}`
+        + `<div class="ch-row ch-mid">${b("tryBot", e.bot ? "เอาบอทออก" : "ลองวางบอทที่เก้าอี้อีกตัว", e.bot ? "sm p" : "sm")}</div>${e.bot ? tune("botZ", "ความสูงบอท", 1, " ซม.") : ""}`
       : `<div class="ch-mu">ค่าชุดนี้ใช้กับทุกโต๊ะ ปรับครั้งเดียว · กดดูมุมกล้องแล้วเทียบเส้นเหลืองกับช่องบนกระดาน ช่องแดง (a1) ต้องทับช่องสีเข้ม</div>
         ${tune("cell", "ช่องกว้าง (ซ้ายขวา)", 0.05, " ซม.")}${tune("cellY", "ช่องลึก (บนล่าง)", 0.05, " ซม.")}
         <div class="ch-row"><span class="ch-lb">เลื่อนลายกระดาน</span>${[["l", "◀"], ["r", "▶"], ["f", "▲"], ["b", "▼"]].map(([k, l]) => b("board", l, "sm", `data-dir="${k}"`)).join("")}<span class="ch-mu">ทีละ 0.1 ซม.</span></div>${tune("top", "ความสูงหมาก", 0.25, " ซม.")}${tune("pieceScale", "ขนาดตัวหมาก", 0.05)}${tune("boardTurn", "หมุนลายกระดาน", 90, "°")}${tune("pieceTurn", "หมุนตัวหมาก", 90, "°")}${tune("camDist", "กล้องใกล้ไกล", 0.1)}${tune("camPitch", "กล้องก้ม", 2, "°")}`;
@@ -47,6 +48,7 @@
   const setTab = () => `<div class="ch-card"><div class="ch-h">เดิมพัน</div><div class="ch-row"><span class="ch-lb">เล่นแบบเดิมพัน</span>${b("betOn", X.set.betOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.betOn ? "sm p" : "sm")}</div>${field("betMax", "วางได้สูงสุด", `${esc(X.coin)}ต่อคน`)}
       <div class="ch-mu">หลุดกลางเกมเดิมพันครบ 2 ครั้งในวันเดียว วันนั้นเดิมพันไม่ได้</div></div>
     <div class="ch-card"><div class="ch-h">รางวัลเล่นเฉยๆ</div>${field("reward", "ชนะได้", esc(X.coin))}${field("rewardMax", "วันละไม่เกิน", "ครั้ง")}<div class="ch-mu">คู่เดิมนับวันละครั้ง · ใส่ 0 = ไม่มีรางวัล</div></div>
+    <div class="ch-card"><div class="ch-h">เล่นกับบอท</div><div class="ch-row"><span class="ch-lb">ให้เล่นกับบอท</span>${b("botOn", X.set.botOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.botOn ? "sm p" : "sm")}</div><div class="ch-row"><span class="ch-lb">ตัวละครบอท</span><select id="ch-bot">${X.bodies.map(([k, n]) => `<option value="${esc(k)}" ${k === X.set.bot ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div><div class="ch-mu">ไม่มีเงิน ไม่นับสถิติและอันดับ · ปรับความสูงบอทที่ จัดโต๊ะ › เก้าอี้</div></div>
     <div class="ch-card"><div class="ch-h">ที่โต๊ะ</div>${field("near", "เห็นเพชรในระยะ", "ซม.")}<div class="ch-row"><span class="ch-lb">ท่านั่งปกติ</span><select id="ch-pose">${X.poses.map(([k, n]) => `<option value="${esc(k)}" ${k === X.set.pose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div></div>`;
   function sndTab() {
     const cur = X.set.snd[mom], name = (id) => (X.sounds.find(([k]) => k === id) || ["", "ปิด"])[1], list = X.sounds.slice().sort((x, y) => (y[2] === mom) - (x[2] === mom));
@@ -73,14 +75,14 @@
     else if (a === "trySit") act("trySit", { side: Number(d.v) });
     else if (a === "tune") act("tune", { k: d.k, by: Number(d.by) });
     else if (a === "set") act("set", { k: d.k, v: $(`ch-${d.k}`).value });
-    else if (a === "betOn") act("set", { k: "betOn", v: !X.set.betOn });
+    else if (a === "betOn" || a === "botOn") act("set", { k: a, v: !X.set[a] });
     else if (a === "rename") SX.askText("เปลี่ยนชื่อโต๊ะ", "ชื่อนี้เห็นเฉพาะแอดมิน", "ชื่อโต๊ะ", (v) => act("rename", { id: d.id, name: v }), { ok: "บันทึก", value: d.name });
     else if (a === "del") SX.askText("ลบโต๊ะ", `ลบ${d.name}? ถ้ามีคนเล่นอยู่ เกมจะหยุดและคืนเงิน (โต๊ะจริงในฉากไม่หาย)`, null, () => act("del", { id: d.id }), { ok: "ลบ", danger: true });
     else if (a === "stop") SX.askText("หยุดเกม", `หยุดเกมที่${d.name}? ไม่นับผล และคืนเงินให้ทั้งคู่`, null, () => act("stop", { id: d.id }), { ok: "หยุดเกม", danger: true });
     else act(a, { id: d.id });
     return true;
   }
-  function change(e) { if (e.target.id === "ch-seatpose") { act("pose", { v: e.target.value }); return true; } if (e.target.id !== "ch-pose") return false; act("set", { k: "pose", v: e.target.value }); return true; }
+  function change(e) { if (e.target.id === "ch-seatpose") { act("pose", { v: e.target.value }); return true; } if (e.target.id === "ch-bot") { act("set", { k: "bot", v: e.target.value }); return true; } if (e.target.id !== "ch-pose") return false; act("set", { k: "pose", v: e.target.value }); return true; }
   // จัดโต๊ะอยู่: คลิกขวาค้าง = ปล่อยเมาส์ให้เกมหมุนกล้อง (ปล่อยแล้วเมนูรับเมาส์คืน · sixski-admin 1.26.0 ขึ้นไป)
   addEventListener("mousedown", (e) => { if (e.button === 2 && SX.S.page === ID && X && X.edit && !X.edit.peek) { e.preventDefault(); SX.emit("look", { on: true }); } });
   // ไปหน้าอื่นทั้งที่ยังจัดโต๊ะอยู่ = เมนูกลับขนาดเดิม
