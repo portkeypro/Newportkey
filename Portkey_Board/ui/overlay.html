@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>บอร์ดประกาศ: ? และป้าย F</title>
+<!-- Portkey_Board v1.0.0 (ไม่รับเมาส์/คีย์บอร์ด) -->
+<style>
+@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;pointer-events:none}
+.m{position:fixed;left:0;top:0;will-change:transform}
+.m b{position:absolute;left:0;top:0;transform:translate(-50%,-50%);animation:bob 2.2s ease-in-out infinite;font:600 1em/1 Pridi,Georgia,serif;font-size:1.25em;color:#ec1a12;-webkit-text-stroke:.03em #5a0502;paint-order:stroke fill;text-shadow:0 0 .1em rgba(255,60,40,.75),0 0 .3em rgba(255,20,10,.5),0 .04em .06em rgba(0,0,0,.6)}
+@keyframes bob{0%,100%{margin-top:-.05em}50%{margin-top:.05em}}
+#p{position:fixed;left:50%;bottom:18vh;transform:translateX(-50%);display:none;align-items:center;gap:12px;background:url("img/parchment.webp") center/100% 100% no-repeat;padding:14px 30px;font:600 20px Pridi,'Leelawadee UI',Tahoma,serif;color:#3a2412;filter:drop-shadow(0 8px 18px rgba(0,0,0,.55))}
+#p.on{display:flex}
+#p i{min-width:34px;height:34px;border-radius:8px;background:#8a2a1c;color:#fbecd0;display:grid;place-items:center;font-style:normal;font-size:18px}
+</style></head><body>
+<div id="ms"></div>
+<div id="p"><i>F</i><div>อ่านบอร์ดประกาศ</div></div>
+<script>
+(() => {
+  const send = (n) => { if (typeof callEvent === "function") callEvent(n, null); };
+  const els = new Map(), box = document.getElementById("ms");
+  window.addEventListener("ov:state", (e) => {
+    let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+    d = d || {};
+    const keep = new Set();
+    for (const m of d.marks || []) {
+      keep.add(m.k);
+      let el = els.get(m.k);
+      if (!el) { el = document.createElement("div"); el.className = "m"; el.innerHTML = "<b>?</b>"; box.appendChild(el); els.set(m.k, el); }
+      el.style.fontSize = `${m.h}vh`;
+      el.style.transform = `translate(${m.x * 100}vw,${m.y * 100}vh)`;
+    }
+    for (const [k, el] of els) if (!keep.has(k)) { el.remove(); els.delete(k); }
+    document.getElementById("p").classList.toggle("on", !!d.prompt);
+  });
+  send("ov:ready");
+})();
+</script>
+</body></html>

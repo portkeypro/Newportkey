@@ -2,8 +2,9 @@
 // Listens on 127.0.0.1 only; Tailscale Funnel (setup-web.bat) puts it on the internet with HTTPS.
 // Files in data\Portkey_Status (tab separated, one entry per line):
 //   web-codes.txt     code, account, expiry ms         written by the resource (/webcode in the game chat)
-//   web-access.txt    account, name, rights (v p c u b h a l)   written by the resource from the ranks in sixski-admin
+//   web-access.txt    account, name, rights (v p c u b h a l i)   written by the resource from the ranks in sixski-admin
 //   web-live.json     players online                   written by the resource, passed on as it is
+//   web-people.txt    key, steam id, JSON            details of players online, only for right i
 //   web-sessions.txt  sha256(token), account, expiry   written here
 //   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
@@ -774,8 +775,47 @@ public static class PkWeb {
             foreach (string f in Directory.GetFiles(ErrorDir, "*.txt")) if (string.CompareOrdinal(Path.GetFileNameWithoutExtension(f), old) < 0) File.Delete(f);
         }
     }
-    // { time, topic, name, text, small text, house }
-    static string[] GameRow(string line) { string[] p = line.Split('\t'); return p.Length == 8 && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
+    // ---- details of one player ----
+    public static string SteamHost = "https://steamcommunity.com";                       // public profile pages, no key needed
+    static readonly Dictionary<string, string[]> steamNames = new Dictionary<string, string[]>();      // steam id -> name or "", when to ask again. null = being asked
+    /// <summary>The details written by Portkey_Status a moment ago, or null when that player is not online.</summary>
+    static string PlayerJson(string key) {
+        if (State == "off" || !Regex.IsMatch(key, @"\A[0-9a-f]{12}\z")) return null;
+        string text; string file = Path.Combine(data, "web-people.txt");
+        try { if ((DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalSeconds >= 20) return null; text = Utf8.GetString(ReadAll(file)); } catch { return null; }
+        foreach (string line in text.Split('\n')) {
+            string[] p = line.TrimEnd('\r').Split('\t'); if (p.Length != 3 || p[0] != key || !p[2].StartsWith("{") || !p[2].EndsWith("}")) continue;
+            bool wait; string name = SteamName(p[1], out wait);
+            return "{\"p\":" + p[2] + ",\"steam\":" + Q(name) + ",\"wait\":" + (wait ? "true" : "false") + "}";
+        }
+        return null;
+    }
+    /// <summary>Never waits for Steam: the page asks again and gets the name then.</summary>
+    static string SteamName(string id, out bool wait) {
+        wait = false; if (!Regex.IsMatch(id, @"\A7656\d{13}\z")) return "";
+        string old = "";
+        lock (gate) {
+            string[] known; if (steamNames.TryGetValue(id, out known)) { if (known == null) { wait = true; return ""; } old = known[0]; if (Num(known[1]) > Now()) return old; }
+            if (steamNames.Count > 1000) steamNames.Clear();
+            steamNames[id] = null;
+        }
+        Background(delegate() {
+            string name = "";
+            try {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                HttpWebRequest q = (HttpWebRequest)WebRequest.Create(SteamHost + "/profiles/" + id + "?xml=1"); q.Timeout = q.ReadWriteTimeout = 10000; q.UserAgent = "start-server";
+                using (WebResponse a = q.GetResponse()) using (StreamReader r = new StreamReader(a.GetResponseStream(), Utf8)) {
+                    char[] part = new char[16384]; int n = r.ReadBlock(part, 0, part.Length);      // the name is at the top
+                    name = Clean(Regex.Match(new string(part, 0, n), @"<steamID>\s*<!\[CDATA\[(.*?)\]\]>", RegexOptions.Singleline).Groups[1].Value, 64);
+                }
+            } catch { }
+            lock (gate) steamNames[id] = new[] { name == "" ? old : name, (Now() + (name == "" ? 300000 : 3600000)).ToString() };
+        });
+        wait = old == ""; return old;
+    }
+
+    // { time, topic, name, text, small text, house, who, to whom, picture or nothing }
+    static string[] GameRow(string line) { string[] p = line.Split('\t'); return (p.Length == 8 || p.Length == 9) && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
     static string[] ErrorRow(string line) {
         string[] p = line.Split('\t'); if (p.Length != 4 || Num(p[0]) <= 0) return null;
         return new[] { p[0], "server.error", p[1], "ข้อผิดพลาดในสคริปต์", p[2] + (Num(p[3]) > 1 ? " · เกิด " + p[3] + " ครั้ง" : ""), "" };
@@ -799,25 +839,27 @@ public static class PkWeb {
         foreach (string f in new[] { "web-audit.log", "web-audit.log.old" }) if (File.Exists(Path.Combine(data, f))) list.Add(Path.Combine(data, f));
         return list;
     }
-    static List<string[]> LogRows(string file, string find) {
-        FileInfo i = new FileInfo(file); long len = i.Length ^ i.LastWriteTimeUtc.Ticks; LogPart part; string id = file + "|" + find;
+    static List<string[]> LogRows(string file, string find, string[] who) {
+        FileInfo i = new FileInfo(file); long len = i.Length ^ i.LastWriteTimeUtc.Ticks; LogPart part; string id = file + "|" + string.Join(",", who) + "|" + find;
         if (logParts.TryGetValue(id, out part) && part.Len == len) { part.Seen = Now(); return part.Rows; }
         string text; try { text = Utf8.GetString(ReadAll(file)); } catch { return part == null ? new List<string[]>() : part.Rows; }
         bool audits = Path.GetFileName(file).StartsWith("web-audit"), errors = Path.GetDirectoryName(file) == Path.GetFullPath(ErrorDir) || file.StartsWith(ErrorDir);
-        part = new LogPart(); part.Len = len; part.Seen = Now(); part.Find = find; part.Rows = new List<string[]>();
+        part = new LogPart(); part.Len = len; part.Seen = Now(); part.Find = find + string.Join(",", who); part.Rows = new List<string[]>();
         string[] lines = text.Split('\n');
         for (int n = 0; n < lines.Length - 1; n++) {      // the last piece is a line that is still being written, or empty
             string line = lines[n].TrimEnd('\r'); string[] p = audits ? AuditRow(line) : errors ? ErrorRow(line) : GameRow(line);
             if (p == null) continue;
+            if (who.Length > 0 && (audits || errors || (Array.IndexOf(who, p[6]) < 0 && Array.IndexOf(who, p[7]) < 0))) continue;
             if (find != "" && p[2].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[3].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[4].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && (!audits || p[6].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0)) continue;
             part.Rows.Add(p);
         }
         logParts[id] = part; return part.Rows;
     }
-    /// <summary>body: "how many\ntopic (admin.give), group (admin) or empty\nstamp of the last answer or empty\ndays, 0 = all\nsearch text". Newest first, with how many each topic has.</summary>
+    /// <summary>body: "how many\ntopic (admin.give), group (admin) or empty\nstamp of the last answer or empty\ndays, 0 = all\nsearch text\nonly these people (c12,account) or nothing". Newest first, with how many each topic has.</summary>
     static string ServerLogJson(string body) {
-        string[] part = body.Split(new[] { '\n' }, 5); int max, days;
-        if (part.Length != 5 || !int.TryParse(part[0], out max) || max < 1 || max > 3000 || !Regex.IsMatch(part[1], @"^([a-z]+(\.[a-z]+)?)?$") || !int.TryParse(part[3], out days) || days < 0 || days > 400) return null;
+        string[] part = body.Split(new[] { '\n' }, 6); int max, days; string only = part.Length == 6 ? part[5] : "";
+        if (part.Length < 5 || !Regex.IsMatch(only, @"\A([\w:-]{1,60}(,[\w:-]{1,60})?)?\z") || !int.TryParse(part[0], out max) || max < 1 || max > 3000 || !Regex.IsMatch(part[1], @"^([a-z]+(\.[a-z]+)?)?$") || !int.TryParse(part[3], out days) || days < 0 || days > 400) return null;
+        string[] who = only == "" ? new string[0] : only.Split(',');
         string find = Clean(part[4], 100), today = ThaiDay(Now()); long since = 0;
         if (days > 0) since = (long)(DateTime.ParseExact(today, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).AddDays(1 - days) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds - 7 * 3600000L;
         List<string> files = LogFiles(); StringBuilder mark = new StringBuilder(today);
@@ -828,7 +870,7 @@ public static class PkWeb {
             foreach (string f in files) {
                 string day = Path.GetFileNameWithoutExtension(f);
                 if (since > 0 && day.Length == 10 && char.IsDigit(day[0]) && string.CompareOrdinal(day, ThaiDay(since)) < 0) continue;
-                List<string[]> some; try { some = LogRows(f, find); } catch { continue; }
+                List<string[]> some; try { some = LogRows(f, find, who); } catch { continue; }
                 foreach (string[] p in some) {
                     if (Num(p[0]) < since) continue;
                     int c; counts.TryGetValue(p[1], out c); counts[p[1]] = c + 1;
@@ -846,7 +888,7 @@ public static class PkWeb {
         b.Append("},\"rows\":[");
         for (int i = 0; i < Math.Min(max, order.Length); i++) {
             string[] p = rows[order[i]];
-            b.Append(i > 0 ? "," : "").Append("[").Append(Num(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append("]");
+            b.Append(i > 0 ? "," : "").Append("[").Append(Num(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append(p.Length == 9 ? "," + Q(p[8]) : "").Append("]");
         }
         return b.Append("]}").ToString();
     }
@@ -904,7 +946,9 @@ public static class PkWeb {
         }
         if (!q.Path.StartsWith("/api/")) { Error(s, 404, "missing"); return; }
         // only our own page can send this header, so another site cannot press buttons for a logged in admin
-        if (!q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
+        // (a picture in the page cannot send it; it only reads, and the login cookie is SameSite=Strict)
+        bool picture = q.Method == "GET" && q.Path == "/api/logimg";
+        if (!picture && !q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
         bool post = q.Method == "POST";
 
         if (post && q.Path == "/api/login") {
@@ -935,9 +979,9 @@ public static class PkWeb {
         if (session == null) { Error(s, 401, "login"); return; }
         if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
         if (me == null) { Error(s, 403, "rights"); return; }
-        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, slog = me[2].IndexOf('l') >= 0;
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, slog = me[2].IndexOf('l') >= 0, info = me[2].IndexOf('i') >= 0;
 
-        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, slog, q.Query)); return; }
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, slog, info, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
             string why = SetPassword(me[0], session, q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1));
@@ -977,6 +1021,16 @@ public static class PkWeb {
             if (!slog) { Error(s, 403, "rights"); return; }
             string found = ServerLogJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
         }
+        if (post && q.Path == "/api/player") {
+            if (!info) { Error(s, 403, "rights"); return; }
+            string found = PlayerJson(q.Body.Trim()); if (found == null) Error(s, 404, "gone"); else Json(s, 200, found); return;
+        }
+        if (picture) {      // copies of notice board pictures, written by sixski-admin
+            if (!slog) { Error(s, 403, "rights"); return; }
+            if (!Regex.IsMatch(q.Query, @"\A[a-z0-9]{1,30}-[a-z0-9]{1,12}-(full|thumb)\z")) { Error(s, 400, "what"); return; }
+            byte[] body; try { body = ReadAll(Path.GetFullPath(Path.Combine(data, "..", "sixski-admin", "log", "img", q.Query + ".jpg"))); } catch { Error(s, 404, "missing"); return; }
+            Send(s, 200, "image/jpeg", body, ""); return;
+        }
         if (post && q.Path == "/api/base") { if (bas) BaseRequest(s, me, q.Body); else Error(s, 403, "rights"); return; }
         if (post && q.Path == "/api/cmd") {
             if (!cmd) { Error(s, 403, "rights"); return; }
@@ -1015,7 +1069,7 @@ public static class PkWeb {
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 
-    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, bool slog, string query) {
+    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, bool slog, bool info, string query) {
         string live = "null", state = State;
         try {
             string f = Path.Combine(data, "web-live.json");
@@ -1030,6 +1084,8 @@ public static class PkWeb {
         if (bas) BaseJson(b);
         if (chat) b.Append(",\"chat\":{\"last\":").Append(Q(ChatLast())).Append("}");
         if (slog) b.Append(",\"slog\":true");
+        if (info) b.Append(",\"info\":true");
+        b.Append(",\"web\":").Append(Q(Regex.Match(Manifest("Portkey_Status"), "\"version\"\\s*:\\s*\"([\\d.]{1,20})\"").Groups[1].Value));
         lock (gate) { string[] l; b.Append(",\"login\":").Append(Q(logins.TryGetValue(me[0], out l) ? l[1] : "")); }
         if (update) lock (gate) {
             b.Append(",\"update\":{\"busy\":").Append(updating ? "true" : "false").Append(",\"pick\":true,\"checking\":").Append(checking ? "true" : "false").Append(",\"at\":").Append(updatedAt).Append(",\"error\":").Append(Q(updateError))

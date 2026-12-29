@@ -18,7 +18,7 @@ write("host.ps1", `param($Repo,$Dir)
 $ErrorActionPreference='Stop'
 $quiet = @{}; if ($PSVersionTable.PSVersion.Major -gt 5) { $quiet.IgnoreWarnings = $true; $quiet.WarningAction = 'SilentlyContinue' }
 Add-Type @quiet -TypeDefinition ([IO.File]::ReadAllText("$Repo/web-control/PkWeb.cs"))
-[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::TagHost='http://127.0.0.1:1'; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
+[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::TagHost='http://127.0.0.1:1'; [PkWeb]::SteamHost='http://127.0.0.1:18378'; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
 # พิมพ์ log แบบเซิร์ฟจริง (รูปแบบจาก hogwarts-mp.log)
 function Has($file, $name) { (Test-Path "$Dir/$file") -and ("$(Get-Content -Raw "$Dir/$file")" -split '\\s+') -contains $name }
 function Log($s) { $m = ''; foreach ($l in @($s)) { $m += "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff')] $l\`n" }; [IO.File]::AppendAllText("$Dir/server.log", $m) }
@@ -276,6 +276,17 @@ test("Log: ต้องมีสิทธิ์ · รวมทุกแหล�
   const one = await ask("1\nitem\n\n0\n"); assert.ok(one.more && one.rows.length === 1); for (const x of ["", "9", "0\n\n\n0\n", "9999\n\n\n0\n", "9\n../x\n\n0\n", "9\n\n\n-1\n", "9\n\n\nx\n"]) assert.strictEqual((await ask(x)).error, "what", x);
   assert.ok(!(await ask("3000\nserver\n\n0\n")).rows.some((r) => /^announce/.test(r[3])), "ประกาศมีใน log ของเกมแล้ว ไม่ซ้ำ"); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
 });
+const PIC = (n) => { fs.mkdirSync(path.join(SLOG, "img"), { recursive: true }); for (const k of ["full", "thumb"]) fs.copyFileSync(path.join(REPO, "web-control/img/castle.webp"), path.join(SLOG, "img", `${n}-${k}.jpg`)); };
+const putNote = (t, n, x, s, h, g) => { fs.mkdirSync(SLOG, { recursive: true }); fs.appendFileSync(path.join(SLOG, `${thDay(t)}.txt`), [t, "player.board", n, x, s, h, "c7", "", ...(g ? [g] : [])].join("\t") + "\n"); };
+test("Log บอร์ดประกาศ: มีชื่อรูป · รูปเปิดได้เฉพาะคนมีสิทธิ์ Log · ชื่อไฟล์แปลกๆ ไม่ได้", async () => {
+  access({ full: "vpcu", log: "vl" }); const no = await enter("full"), t = await enter("log"), get = (q, c) => req("GET", `/api/logimg?${q}`, { cookie: c, pk: false }); fs.rmSync(SLOG, { recursive: true, force: true }); const T = Date.now();
+  putNote(T, "เอดา", "แปะประกาศบนบอร์ดสลิธีริน", "ก␤ข", "Slytherin", "mabc-x1"); putNote(T - 1, "บ๊อบ", "แปะประกาศบนบอร์ด HOGWARTS", "ค", ""); PIC("mabc-x1"); fs.writeFileSync(path.join(SLOG, "secret.jpg"), "x");
+  const r = (await req("POST", "/api/log", { cookie: t, body: "9\nplayer.board\n\n0\n" })).j; assert.deepStrictEqual(r.rows.map((x) => x.slice(2)), [["เอดา", "แปะประกาศบนบอร์ดสลิธีริน", "ก␤ข", "Slytherin", "mabc-x1"], ["บ๊อบ", "แปะประกาศบนบอร์ด HOGWARTS", "ค", ""]]);
+  const g = await get("mabc-x1-full", t); assert.strictEqual(g.code, 200); assert.strictEqual(g.h["content-type"], "image/jpeg"); assert.strictEqual((await get("mabc-x1-thumb", t)).code, 200);
+  assert.strictEqual((await get("mabc-x1-full")).code, 401); assert.strictEqual((await get("mabc-x1-full", no)).code, 403); assert.strictEqual((await get("nope-1-full", t)).code, 404);
+  for (const q of ["", "../secret", "..%2fsecret", "mabc-x1-full%0a", "mabc-x1", "C:/x-1-full", "mabc-x1-full.jpg"]) assert.strictEqual((await get(q, t)).code, 400, q);
+  assert.strictEqual((await req("POST", "/api/logimg?mabc-x1-full", { cookie: t, pk: false })).code, 400); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
+});
 test("Log: ข้อผิดพลาดในสคริปต์ เก็บจากหน้าจอเซิร์ฟ รวมที่ซ้ำ · ไม่เอา WATCH และของระบบ", async () => {
   access({ log: "vl" }); const t = await enter("log"), ask = async () => (await req("POST", "/api/log", { cookie: t, body: "99\nserver.error\n\n1\nโมดูลพัง" })).j.rows; await sleep(2300);
   const e = (r, x) => `[2026-12-29 05:00:00.000] [Scripting] [error] [${r}] ${x}\n`; fs.appendFileSync(LOG, e("Portkey_Bag", "[Portkey_Bag] โมดูลพัง 12") + e("Portkey_Bag", "[Portkey_Bag] โมดูลพัง 13") + e("sixski-admin", "WATCH โมดูลพัง") + "[x] [Server] [error] โมดูลพัง\n" + "\u001b[31m" + e("Portkey_Shop", "โมดูลพัง\tแท็บ"));
@@ -363,25 +374,71 @@ if (pw) test("หน้าเว็บ: ประวัติแชท สด �
     await p.click("#co"); access({ full: "vp" }); await p.waitForSelector("#co", { state: "hidden" }); assert.ok(!(await p.isVisible("#wc"))); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
 });
-if (pw) test("หน้าเว็บ: Log 8 กลุ่ม 48 หัวข้อ กางหุบ ค้นหา ของใหม่มาเอง · โค้ดในข้อความไม่ทำงาน · จอมือถือ", async () => {
+if (pw) test("หน้าเว็บ: Log 8 กลุ่ม 49 หัวข้อ กางหุบ ค้นหา ของใหม่มาเอง · โค้ดในข้อความไม่ทำงาน · จอมือถือ", async () => {
   const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 }), errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/status of 4/.test(m.text())) errs.push(m.text()); });
   const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }, rows = (n) => p.waitForFunction((n) => document.querySelectorAll("#gl .gr").length === n, n), see = (re) => p.waitForFunction((r) => new RegExp(r).test(document.querySelector("#gl").innerText), re.source);
   try {
     fs.rmSync(SLOG, { recursive: true, force: true }); fs.rmSync(f("data/x/web-errors"), { recursive: true, force: true }); write("web-audit.log", ""); const T = Date.now(); let i = 0; const S = require("../sixski-admin/server/serverlog.js");
     for (let k = 0; k < 400; k++) putLog(T - 26 * 3600e3 + k * 1000, "item.use", "ผู้เล่น 5", `ใช้ น้ำฟักทอง ${k}`);
-    for (const k of S.TOPICS) putLog(T - 60000 * ++i, k, `ผู้เล่น ${i % 4 + 1}`, { "item.give": "ส่ง เค้กหม้อใหญ่ x3 ให้ ผู้เล่น 2", "item.drop": "ทิ้ง <img src=x onerror=alert(1)> x1", "school.house": "ได้บ้านเรเวนคลอ", "fight.down": "หมดสติ" }[k] || "ตัวอย่างรายการ", k === "fight.down" ? "โดนมอนสเตอร์หรือ NPC" : "", k === "school.house" ? "Ravenclaw" : "");
+    for (const k of S.TOPICS) putLog(T - 60000 * ++i, k, `ผู้เล่น ${i % 4 + 1}`, { "item.give": "ส่ง เค้กหม้อใหญ่ x3 ให้ ผู้เล่น 2", "item.drop": "ทิ้ง <img src=x onerror=alert(1)> x1", "school.house": "ได้บ้านเรเวนคลอ", "fight.down": "หมดสติ", "admin.give": "เสกของ เค้ก x2 ให้ ผู้เล่น 3", "admin.move": "ดึง ผู้เล่น 1 มาหา", "admin.bag": "ดูกระเป๋าของ ผู้เล่น 2", "admin.rank": "ตั้งยศ ผู้เล่น 4 เป็น Admin", "admin.set": "แก้ร้าน ร้านขนม", "admin.place": "วางของตกแต่ง โต๊ะ", "admin.world": "ตั้งเวลาเป็น 18:00", "admin.news": "ประกาศ: เจอกันที่ห้องโถงใหญ่", "safe.punish": "เตือน ผู้เล่น 3 ครั้งที่ 1", "safe.banned": "พยายามเข้าแต่โดนแบนอยู่", "safe.cheat": "เก็บของไกลเกิน", "safe.mic": "ปิดไมค์ ผู้เล่น 1", "item.money": "ส่งเงิน 50 ให้ ผู้เล่น 3" }[k] || "ตัวอย่างรายการ", k === "fight.down" ? "โดนมอนสเตอร์หรือ NPC" : "", k === "school.house" ? "Ravenclaw" : "");
     access({ full: "vpcubhal" }); live(); code("686868", "full"); await p.goto(`http://localhost:${PORT}/`); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "686868"); await p.click("#lf button"); await p.waitForSelector("#lo"); await sleep(300); await shot("web-app.png");
-    await p.click("#lo"); await p.selectOption("#gd", "0"); await rows(200); assert.strictEqual(await p.locator("#gc .gg").count(), 8); assert.strictEqual(await p.locator("#gc .gs button").count(), 48); assert.strictEqual(await p.locator("#gc .gs:visible").count(), 0); await shot("web-log-page.png");
+    await p.click("#lo"); await p.selectOption("#gd", "0"); await rows(200); assert.strictEqual(await p.locator("#gc .gg").count(), 8); assert.strictEqual(await p.locator("#gc .gs button").count(), 49); assert.strictEqual(await p.locator("#gc .gs:visible").count(), 0); await shot("web-log-page.png");
     assert.ok(await p.evaluate(() => document.querySelector("#gl").scrollTop === 0), "ใหม่สุดอยู่บน"); const btn = (c) => p.locator(`#gc [data-c="${c}"]`);
     await btn("item").click(); assert.strictEqual(await p.locator("#gc .gs:visible button").count(), 7); assert.match(await btn("item").innerText(), /407/); await btn("item.drop").click(); await rows(1); assert.strictEqual(await p.locator("#gl .gr img").count(), 0); assert.match(await p.innerText("#gl .gr"), /<img src=x/); await btn("item.give").click(); await see(/ส่ง เค้กหม้อใหญ่ x3/); await rows(1); await shot("web-log-give.png");
     putLog(Date.now(), "item.give", "ผู้เล่น 9", "ส่ง ของใหม่ x1 ให้ ผู้เล่น 1"); await see(/ของใหม่/); await rows(2);
     await btn("item.use").click(); await rows(200); await p.click("#gl > button"); await rows(401); await btn("item").click(); await btn("item").click(); assert.strictEqual(await p.locator("#gc .gs:visible").count(), 0, "กดกลุ่มเดิมซ้ำ = หุบ");
     await btn("school").click(); await btn("school.house").click(); await rows(1); assert.ok(await p.evaluate(() => { const m = document.querySelector("#gl img"); return m.complete && m.naturalWidth > 0; }), "ตราบ้าน"); await btn("server").click(); await btn("server.web").click(); await see(/เข้าเว็บ/);
-    for (const [g, n] of [["admin", 8], ["safe", 4], ["play", 9], ["fight", 4], ["player", 3]]) { await btn(g).click(); assert.strictEqual(await p.locator("#gc .gs:visible button").count(), n); }
+    for (const [g, n] of [["admin", 8], ["safe", 4], ["play", 9], ["fight", 4], ["player", 4]]) { await btn(g).click(); assert.strictEqual(await p.locator("#gc .gs:visible button").count(), n); }
+    PIC("mabc-x1"); putNote(Date.now(), "ผู้เล่น 1 (discord1)", "แปะประกาศบนบอร์ดสลิธีริน “หาเพื่อนลงดันเจี้ยน”", "ขาดอีก 2 คน <img src=x onerror=alert(1)>␤เจอกันที่หน้าห้อง␤แปะไว้ 1 วัน", "Slytherin", "mabc-x1"); await btn("player.board").click(); await rows(2); const nb = p.locator("#gl .nb").first();
+    assert.match(await nb.innerText(), /<img src=x[^\n]*\nเจอกันที่หน้าห้อง\nแปะไว้ 1 วัน/); await p.waitForFunction(() => { const m = document.querySelector("#gl .nb img"); return m && m.complete && m.naturalWidth > 0; }); await shot("web-log-board.png");
+    await nb.locator("button").click(); await p.waitForFunction(() => { const m = document.querySelector("dialog.gz[open] img"); return m && m.naturalWidth > 0; }); await sleep(200); await shot("web-log-board-zoom.png"); await p.click("dialog.gz img"); await p.waitForSelector("dialog.gz", { state: "detached" }); assert.ok(await p.isVisible("#wg"), "ปิดรูปแล้ว หน้า Log ยังเปิดอยู่");
     await btn("").click(); await p.fill("#gq", "เค้กหม้อใหญ่"); await rows(1); assert.strictEqual((await btn("item").innerText()).replace(/\D/g, ""), "1"); await p.fill("#gq", "ไม่มีหรอก"); await see(/ไม่พบรายการที่ค้นหา/); await p.fill("#gq", ""); await rows(200);
     await p.setViewportSize({ width: 390, height: 800 }); await btn("item").click(); await sleep(300); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390 && document.querySelector("#gl").getBoundingClientRect().left > document.querySelector("#gc").getBoundingClientRect().right - 2 && document.querySelector("#gl").scrollWidth <= document.querySelector("#gl").clientWidth + 1), "มือถือ: หัวข้ออยู่ซ้าย ไม่ล้น"); await shot("web-log-phone.png");
     access({ full: "vp" }); await p.waitForSelector("#lo", { state: "hidden" }); assert.ok(!(await p.isVisible("#wg")), "ถอดสิทธิ์ = หน้าต่างปิด"); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
+});
+
+// ---- ข้อมูลผู้เล่น ----
+const KEY = "0123456789ab", ACC = "0123456789abcdef0123456789abcdef", SID = "76561190000000001", person = (o = {}) => ({ acc: ACC, char: { id: "7", name: "ตัวละคร ก" }, rank: "", since: Date.now() - 5040e3, discord: "player_one", discordId: "100000000000000001", steam: SID, epic: "fedcba9876543210fedcba9876543210", ip: "203.0.113.7", warns: 1, warnAt: Date.now(), cash: [[12, "เกลเลียน"], [1450, "ซิกเกิ้ล"]], ...o });
+const people = (o, steam = SID, k = KEY) => { write("web-people.txt", `ffffffffffff\t\t{"acc":"other"}\n${k}\t${steam}\t${JSON.stringify(person({ steam, ...o }))}\n`); write("web-live.json", JSON.stringify({ max: 32, next: "18:00", players: [{ n: "ผู้เล่น 1", h: "Ravenclaw", k }, { n: "ผู้เล่น 2", h: "Ravenclaw", k: "ffffffffffff" }, { n: "รุ่นเก่า", h: "" }] })); };
+let steamHits = [], steamDown = false;
+const steam = http.createServer((q, r) => { steamHits.push(q.url); if (steamDown) { r.statusCode = 503; return r.end(); } setTimeout(() => r.end(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><profile>\n\t<steamID64>${SID}</steamID64>\n\t<steamID><![CDATA[Player<b>"One" ก]]></steamID>\n${"x".repeat(60000)}`), 200); });
+const steamUp = () => new Promise((ok) => (steam.listening ? ok() : steam.listen(18378, "127.0.0.1", ok)));
+test("ข้อมูลผู้เล่น: ต้องมีสิทธิ์ i · ได้เฉพาะคนที่ขอ · ชื่อ Steam ถามครั้งเดียว ล่มก็ยังดูได้ · ไฟล์เก่าหรือปิดเซิร์ฟ = ไม่ให้", async () => {
+  await steamUp(); access({ full: "vpcubahl", see: "vi" }); const no = await enter("full"), t = await enter("see"), ask = (k, c = t) => req("POST", "/api/player", { cookie: c, body: k }); people();
+  assert.strictEqual((await ask(KEY, no)).code, 403); assert.strictEqual((await req("POST", "/api/player", { body: KEY })).code, 401); assert.strictEqual((await req("GET", "/api/player", { cookie: t })).code, 404);
+  const a = await state(no), b = await state(t); assert.deepStrictEqual([a.info, b.info], [undefined, true]); assert.ok(!JSON.stringify([a, b]).includes(ACC) && !JSON.stringify([a, b]).includes("203.0.113.7"), "ข้อมูลส่วนตัวไม่อยู่ใน state"); fs.rmSync(path.join(RES, "Portkey_Status"), { recursive: true, force: true }); assert.strictEqual((await state(no)).web, ""); pkg(RES, "Portkey_Status", "1.10.0"); assert.strictEqual((await state(no)).web, "1.10.0");
+  for (const k of ["", "x", "0123456789a", `${KEY}\n`.repeat(2), "ffffffffff00", ".*"]) assert.strictEqual((await ask(k)).code, 404, k);
+  let r = await ask(KEY); assert.deepStrictEqual([r.code, r.j.p.acc, r.j.steam, r.j.wait], [200, ACC, "", true]); assert.ok(!r.t.includes('"other"'));
+  for (let i = 0; i < 40 && r.j.wait; i++) { await sleep(50); r = await ask(KEY); } assert.strictEqual(r.j.steam, 'Player<b>"One" ก'); await ask(KEY); assert.deepStrictEqual(steamHits, [`/profiles/${SID}?xml=1`]);
+  steamDown = true; people({}, "76561190000000002"); for (let i = 0; i < 40; i++) { r = await ask(KEY); if (!r.j.wait) break; await sleep(50); } assert.deepStrictEqual([r.j.steam, r.j.wait], ["", false]); await ask(KEY); assert.strictEqual(steamHits.length, 2, "ล่มแล้วไม่ถามรัว"); steamDown = false;
+  people({}, ""); r = await ask(KEY); assert.deepStrictEqual([r.j.steam, r.j.wait], ["", false]);
+  const old = new Date(Date.now() - 30000); fs.utimesSync(f("web-people.txt"), old, old); assert.strictEqual((await ask(KEY)).j.error, "gone"); people(); write("set-state", "off"); await sleep(250); assert.strictEqual((await ask(KEY)).code, 404); write("set-state", "on"); await sleep(250); assert.strictEqual((await ask(KEY)).code, 200); live();
+});
+test("Log เฉพาะคน: ตรงเลขตัวละครหรือบัญชีเท่านั้น · รวมกับคำค้นได้ · ค่าแปลก = ปฏิเสธ", async () => {
+  access({ log: "vl" }); const t = await enter("log"), ask = async (b) => (await req("POST", "/api/log", { cookie: t, body: b })).j; fs.rmSync(SLOG, { recursive: true, force: true }); fs.mkdirSync(SLOG, { recursive: true }); const T = Date.now();
+  const put = (i, k, x, a, b) => fs.appendFileSync(path.join(SLOG, `${thDay(T)}.txt`), [T - i, k, "ก", x, "", "", a, b].join("\t") + "\n"); put(1, "item.give", "ให้", "c7", "c9"); put(2, "item.give", "รับ", "c9", "c7"); put(3, "item.drop", "เลขคล้าย", "c77", ""); put(4, "player.door", "บัญชี", ACC, "");
+  const x = (r) => r.rows.map((y) => y[3]); assert.deepStrictEqual(x(await ask(`9\n\n\n0\n\nc7,${ACC}`)), ["ให้", "รับ", "บัญชี"]); assert.deepStrictEqual(x(await ask(`9\n\n\n0\nรับ\nc7,${ACC}`)), ["รับ"]); assert.deepStrictEqual((await ask(`9\n\n\n0\n\nc7`)).counts, { "item.give": 2 });
+  assert.ok(x(await ask("99\n\n\n0\n")).includes("เลขคล้าย")); assert.ok((await ask("99\n\n\n0\n\n")).rows.length >= 4); for (const bad of ["c7,c8,c9", "c7|x", ",", "c7\nx", "../x"]) assert.strictEqual((await ask(`9\n\n\n0\n\n${bad}`)).error, "what", bad);
+});
+if (pw) test("หน้าเว็บ: กดชื่อ → ข้อมูลผู้เล่น · IP ซ่อนก่อน · เงินขยับเอง · ดู Log ของคนนี้ · ออกเกม / ถอดสิทธิ์ · มือถือ", async () => {
+  await steamUp(); pkg(RES, "Portkey_Status", "1.10.0"); const b = await pw.chromium.launch(), c = await b.newContext({ viewport: { width: 1366, height: 940 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] }), p = await c.newPage(), errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => /Content Security/.test(m.text()) && errs.push(m.text()));
+  const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }, val = (k) => p.locator("#wd div", { has: p.locator(`dt:text-is("${k}")`) }), see = (re) => p.waitForFunction(([s, fl]) => new RegExp(s, fl).test(document.querySelector("#wi").innerText), [re.source, re.flags]);
+  try {
+    fs.rmSync(SLOG, { recursive: true, force: true }); putLog(Date.now() - 2000, "item.give", "ผู้เล่น 1", "ส่ง เค้ก x3 ให้ ผู้เล่น 2"); fs.appendFileSync(path.join(SLOG, `${thDay(Date.now())}.txt`), [Date.now(), "item.drop", "ผู้เล่น 2", "ทิ้ง ไม้ x1", "", "", "c9", ""].join("\t") + "\n");
+    access({ full: "vpcubhali" }); people(); code("727272", "full"); await p.goto(`http://localhost:${PORT}/`); await sleep(300); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "727272"); await p.click("#lf button"); await p.waitForSelector("#lo"); await p.waitForFunction(() => /^เวอร์ชัน \d+\.\d+\.\d+$/.test(document.querySelector("#wv").textContent)); await sleep(300); await shot("web-player-0.png");
+    await p.click('#ps [data-h="Ravenclaw"]'); assert.strictEqual(await p.locator("#wl button").count(), 2); await p.locator("#wt button").first().click(); assert.strictEqual(await p.locator("#wl div").count(), 1, "ไม่มีคีย์ = กดไม่ได้"); await shot("web-player-1.png");
+    await p.locator("#wl button", { hasText: "ผู้เล่น 1" }).click(); await see(/Player<b>"One" ก/); await see(/เรเวนคลอ · ผู้เล่นทั่วไป · ออนไลน์มา 1 ชม\. 24 นาที/);
+    assert.deepStrictEqual(await p.locator("#wd dt").allInnerTexts(), ["เลขบัญชีเกม", "ตัวละคร", "เงินในเกม", "ชื่อ Discord", "เลข Discord", "ชื่อ Steam", "เลข Steam", "เลข Epic", "เลข IP", "ประวัติเตือน"]); assert.match(await val("ตัวละคร").innerText(), /ตัวละคร ก \(เลข 7\)/); assert.match(await val("เงินในเกม").innerText(), /12 เกลเลียน · 1,450 ซิกเกิ้ล/);
+    assert.ok(!(await p.innerText("#wi")).includes("203.0.113.7")); await shot("web-player-2.png"); await val("เลข IP").locator("button").click(); await see(/203\.0\.113\.7/); await val("เลข IP").locator("button").click(); assert.ok(!(await p.innerText("#wi")).includes("203.0.113.7"));
+    await val("เลข Epic").locator("button").click(); await see(/คัดลอกแล้ว/); assert.strictEqual(await p.evaluate(() => navigator.clipboard.readText()), "fedcba9876543210fedcba9876543210");
+    const pop = c.waitForEvent("page"); await val("ชื่อ Steam").locator("button").click(); const tab = await pop; await tab.close();
+    people({ cash: [[13, "เกลเลียน"], [0, "ซิกเกิ้ล"]], epic: "", warns: 0 }); await see(/13 เกลเลียน · 0 ซิกเกิ้ล/); assert.match(await val("เลข Epic").innerText(), /ไม่มีข้อมูล$/); assert.ok(!(await val("เลข Epic").locator("button").isVisible())); await see(/ไม่เคยโดนเตือน/);
+    await p.setViewportSize({ width: 390, height: 844 }); await sleep(300); console.log("phone", await p.evaluate(() => { const d = document.querySelector("#wi"); return [d.scrollHeight, d.clientHeight, d.scrollWidth, d.clientWidth]; })); assert.ok(await p.evaluate(() => { const d = document.querySelector("#wi"); return d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight + 1 && document.documentElement.scrollWidth <= 390; }), "มือถือเห็นครบ ไม่ต้องเลื่อน"); await shot("web-player-m.png"); await p.setViewportSize({ width: 1366, height: 940 });
+    await p.click("#wj"); assert.ok(!(await p.isVisible("#wi")) && !(await p.isVisible("#wp"))); await p.waitForFunction(() => document.querySelectorAll("#gl .gr").length === 1); assert.match(await p.innerText("#gw"), /เฉพาะ ผู้เล่น 1/); await shot("web-player-log.png"); await p.click("#gw"); await p.waitForFunction(() => document.querySelectorAll("#gl .gr").length >= 2); assert.ok(!(await p.isVisible("#gw"))); await p.click("#wg [data-close]");
+    people(); await sleep(1800); await p.click('#ps [data-h="Ravenclaw"]'); await p.locator("#wl button", { hasText: "ผู้เล่น 1" }).click(); await see(/fedcba/); people({}, SID, "aaaaaaaaaaaa"); await see(/ออกจากเซิร์ฟแล้ว/); await see(/fedcba/);
+    access({ full: "vp" }); await p.waitForSelector("#wi", { state: "hidden" }); await p.waitForFunction(() => !document.querySelector("#wl button")); assert.ok(!(await p.content()).includes(ACC), "ปิดแล้วไม่ทิ้งข้อมูลไว้"); assert.deepStrictEqual(errs, []);
+  } finally { await b.close(); live(); fs.rmSync(path.join(RES, "Portkey_Status"), { recursive: true, force: true }); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
 });
 
 (async () => {
@@ -389,6 +446,6 @@ if (pw) test("หน้าเว็บ: Log 8 กลุ่ม 48 หัวข้
   access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); write("web-codes.txt", ""); write("server.log", "");
   await up();
   for (const [name, fn] of tests.filter(([n]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(n))) { try { await fn(); n++; console.log(`ok - ${name}`); } catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); process.exitCode = 1; } }
-  await down(); fs.rmSync(dir, { recursive: true, force: true });
+  await down(); steam.close(); fs.rmSync(dir, { recursive: true, force: true });
   console.log(`${n}/${tests.length} passed`);
 })();

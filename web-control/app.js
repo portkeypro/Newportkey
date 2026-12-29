@@ -4,7 +4,7 @@ const HOUSES = { Gryffindor: "🦁 กริฟฟินดอร์", Slytherin
 const WHAT = { login: "เข้าเว็บ", restart: "รีเซิร์ฟ", stop: "ปิดเซิร์ฟ", start: "เปิดเซิร์ฟ", update: "อัปสคริปต์ทั้งหมด", password: "ตั้งรหัสผ่าน", cancel: "ยกเลิกรี / ปิดเซิร์ฟ", "auto:restart": "รีเซิร์ฟจากในเกมหรือตามเวลา", "auto:schedule": "รีเซิร์ฟตามเวลา", "auto:crash": "เซิร์ฟเด้ง", db: "Update Database ทันที", "db:cancel": "ยกเลิก Update Database" };
 const WHY = {
   code: "เลขไม่ถูกต้องหรือหมดอายุ พิมพ์ /webcode ในเกมเพื่อขอใหม่", slow: "ลองบ่อยเกินไป รอสักครู่แล้วลองใหม่", rights: "ยศของคุณไม่มีสิทธิ์ทำสิ่งนี้",
-  why: "ใส่เหตุผลก่อน",
+  why: "ใส่เหตุผลก่อน", gone: "ผู้เล่นคนนี้ออกจากเซิร์ฟแล้ว ข้อมูลที่เห็นเป็นของก่อนออก",
   plan: "มีคนสั่งรีหรือปิดเซิร์ฟไว้แล้ว ถ้าจะเปลี่ยนให้กดยกเลิกก่อน",
   state: "ทำตอนนี้ไม่ได้ เซิร์ฟกำลังเปลี่ยนสถานะหรือปิดอยู่", net: "ต่อเว็บไม่ได้ กำลังลองใหม่",
   password: "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", user: "ชื่อผู้ใช้ต้องยาว 3-20 ตัว ใช้ตัวอักษร ตัวเลข _ . - และห้ามเป็นตัวเลขล้วน", weak: "รหัสผ่านต้องยาวอย่างน้อย 10 ตัว และห้ามมีชื่อผู้ใช้อยู่ข้างใน",
@@ -14,7 +14,7 @@ const WHY = {
 const LOG_MAX = 200000;
 const row = (id, text, cls = "") => { $(id).textContent = text; $(id).className = cls; };   // ข้อความท้ายแถวในเมนู
 // ข้อความผิดพลาดขึ้นในหน้าต่างที่เปิดอยู่ ไม่งั้นจะโดนหน้าต่างบัง
-function say(t) { const w = document.querySelector(".win[open] .wm"); for (const x of document.querySelectorAll(".wm")) if (x !== w) x.textContent = ""; (w || $("msg")).textContent = t; if (w) $("msg").textContent = ""; }
+function say(t) { const w = [...document.querySelectorAll(".win[open] .wm")].pop(); for (const x of document.querySelectorAll(".wm")) if (x !== w) x.textContent = ""; (w || $("msg")).textContent = t; if (w) $("msg").textContent = ""; }
 let last = null, pos = -1, timer = 0, busy = false, todo = null;
 
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -47,8 +47,8 @@ function drawLog(log) {
 let houseTab = "", drawn = "", online = null;
 const houseName = (h) => (h ? HOUSES[h].replace(/^\S+ /, "") : HOUSES[h]), crest = (h) => { const m = el("img"); m.src = `/img/${h}.webp`; m.alt = ""; m.onerror = () => m.remove(); return m; };
 function drawPlayers(live) {
-  const key = JSON.stringify(live && live.players); if (key === drawn) return; drawn = key;   // ข้อมูลเดิม ไม่วาดใหม่
-  online = live && live.players.map((p) => ({ n: p.n, h: HOUSES[p.h] ? p.h : "" })).sort((a, b) => a.n.localeCompare(b.n, "th", { numeric: true }));
+  const key = JSON.stringify([live && live.players, !!(last && last.info)]); if (key === drawn) return; drawn = key;   // ข้อมูลเดิม ไม่วาดใหม่
+  online = live && live.players.map((p) => ({ n: p.n, h: HOUSES[p.h] ? p.h : "", k: p.k })).sort((a, b) => a.n.localeCompare(b.n, "th", { numeric: true }));
   const focus = document.activeElement && document.activeElement.dataset.h, out = [];
   if (online) for (const h of Object.keys(HOUSES)) {
     const n = online.filter((p) => p.h === h).length; if (!h && !n) continue;   // 4 บ้านขึ้นเสมอ กลุ่มไม่มีบ้านขึ้นเฉพาะตอนมีคน
@@ -66,7 +66,7 @@ function drawPeople() {
     const b = el("button"); if (HOUSES[t] && t) b.append(crest(t)); b.append(el("span", t === "all" ? "ทุกบ้าน" : houseName(t === "none" ? "" : t)), el("b", all.filter((p) => inTab(p, t) && hit(p)).length));
     b.setAttribute("aria-pressed", houseTab === t); b.onclick = () => { houseTab = t; drawPeople(); $("wl").scrollTop = 0; [...$("wt").children].find((x) => x.getAttribute("aria-pressed") === "true").focus(); }; return b; }));
   const rows = all.filter((p) => inTab(p, houseTab) && hit(p));
-  $("wl").replaceChildren(...(rows.length ? rows.map((p) => { const r = el("div"); if (houseTab === "all" && p.h) r.append(crest(p.h)); r.append(el("span", p.n)); return r; }) : [el("p", q ? "ไม่เจอชื่อนี้" : "ยังไม่มีคนออนไลน์", "hint")]));
+  $("wl").replaceChildren(...(rows.length ? rows.map((p) => { const open = p.k && last && last.info, r = el(open ? "button" : "div"); if (open) { r.setAttribute("aria-haspopup", "dialog"); r.onclick = () => openInfo(p); } if (houseTab === "all" && p.h) r.append(crest(p.h)); r.append(el("span", p.n)); return r; }) : [el("p", q ? "ไม่เจอชื่อนี้" : "ยังไม่มีคนออนไลน์", "hint")]));
 }
 $("wq").oninput = drawPeople;
 
@@ -134,6 +134,7 @@ function draw(d) {
   const [a] = d.audit; row("hn", a ? `${did(a[2])} · ${a[1] || "อัตโนมัติ"} ${time(a[0])}` : "ยังไม่มีประวัติ");
   $("co").hidden = !d.chat; row("cn", (d.chat && d.chat.last) || "ดูว่าใครพิมพ์อะไรในเกม"); if (!d.chat && $("wc").open) $("wc").close();
   $("lo").hidden = !d.slog; if (!d.slog && $("wg").open) $("wg").close();
+  $("wv").textContent = d.web ? `เวอร์ชัน ${d.web}` : ""; $("wj").hidden = !d.slog; if (!d.info && $("wi").open) $("wi").close();
   row("as", d.state !== "on" || !live ? "เซิร์ฟปิดอยู่" : live.players.length ? `ส่งถึงผู้เล่น ${live.players.length} คน` : "ไม่มีผู้เล่นออนไลน์");
   $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"), w = el("span", did(what), "w"), y = whyOf(what); if (y) w.append(el("small", `เหตุผล: ${y}`)); r.append(el("span", time(t), "t"), w, el("span", who || "อัตโนมัติ")); return r; }));
   $("tl").replaceChildren(...d.audit.slice(0, 5).map(([t, who, what]) => { const r = el("div"), y = whyOf(what); r.append(el("span", `${who || "อัตโนมัติ"} ${did(what)}`), el("small", time(t) + (y ? ` · เหตุผล: ${y}` : ""))); return r; }));
@@ -282,6 +283,53 @@ $("ps2").onsubmit = async (e) => {
 };
 const openWin = (id) => { say(""); $(id).showModal(); };
 for (const b of document.querySelectorAll("[data-close]")) b.onclick = () => b.closest("dialog").close();
+// ---- ข้อมูลผู้เล่น (สิทธิ์ i) ----
+let info = null, infoTimer = 0;   // { k, n, h, p: ข้อมูลล่าสุด, ip: กดแสดงแล้ว }
+const NONE = "ไม่มีข้อมูล", money = (n) => Number(n).toLocaleString("en-US");
+// ชื่อช่อง, ค่า, ปุ่ม (ไม่ใส่ = คัดลอก, null = ไม่มีปุ่ม)
+const INFO = [
+  ["เลขบัญชีเกม", (p) => p.acc], ["ตัวละคร", (p) => p.char && `${p.char.name}${p.char.id ? ` (เลข ${p.char.id})` : ""}`],
+  ["เงินในเกม", (p) => p.cash && p.cash.map(([n, unit]) => `${money(n)} ${unit}`).join(" · "), null],
+  ["ชื่อ Discord", (p) => p.discord], ["เลข Discord", (p) => p.discordId],
+  ["ชื่อ Steam", (p, r) => p.steam && (r.steam || (r.wait ? "กำลังดึงชื่อ..." : "ดึงชื่อไม่ได้ กดเปิดโปรไฟล์ดูแทน")), ["เปิดโปรไฟล์", () => window.open(`https://steamcommunity.com/profiles/${info.p.steam}`, "_blank", "noopener,noreferrer")]],
+  ["เลข Steam", (p) => p.steam], ["เลข Epic", (p) => p.epic],
+  ["เลข IP", (p) => p.ip && (info.ip ? p.ip : "•••.•••.•••.•••"), ["แสดง", () => { info.ip = !info.ip; drawInfo(); }]],
+  ["ประวัติเตือน", (p) => (p.warns ? `${p.warns} ครั้ง${p.warnAt ? ` ล่าสุด ${new Date(p.warnAt).toLocaleDateString("th-TH", { day: "numeric", month: "short" })}` : ""}` : "ไม่เคยโดนเตือน"), null],
+].map(([name, get, btn]) => {
+  const row = el("div"), dd = el("dd"), b = btn === null ? null : el("button", btn ? btn[0] : "คัดลอก"); row.append(el("dt", name), dd); if (b) row.append(b);
+  if (b) { b.setAttribute("aria-label", `${b.textContent} ${name}`); b.onclick = btn ? btn[1] : async () => { const ok = await copyText(dd.textContent); b.textContent = ok ? "คัดลอกแล้ว" : "คัดลอกไม่ได้"; setTimeout(() => { b.textContent = "คัดลอก"; }, 1500); }; }
+  $("wd").append(row); return { name, get, dd, b };
+});
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { /* เปิดเว็บแบบ http = ใช้วิธีเก่า */ }
+  const t = el("textarea", text), back = document.activeElement; t.style.cssText = "position:fixed;opacity:0"; $("wi").append(t); t.select();
+  let ok = false; try { ok = document.execCommand("copy"); } catch { /* ไม่รองรับ */ }
+  t.remove(); if (back) back.focus(); return ok;
+}
+function drawInfo() {
+  const { p, r } = info;
+  $("wn").textContent = info.n; $("wx").hidden = !info.h; if (info.h) $("wx").src = `/img/${info.h}.webp`;
+  $("ws").textContent = p ? [info.h ? houseName(info.h) : "ยังไม่มีบ้าน", p.rank || "ผู้เล่นทั่วไป", ...(p.since ? [`ออนไลน์มา ${span(Math.max(0, Math.round((Date.now() - p.since) / 1000)))}`] : [])].join(" · ") : "กำลังโหลด...";
+  $("wd").hidden = !p; $("wj").disabled = !p; if (!p) return;
+  for (const { name, get, dd, b } of INFO) {
+    const v = get(p, r) || ""; if (dd.textContent !== (v || NONE)) dd.textContent = v || NONE;
+    dd.classList.toggle("no", !v); if (b) b.hidden = !v; if (name === "เลข IP") b.textContent = info.ip ? "ซ่อน" : "แสดง";
+  }
+}
+async function loadInfo() {
+  clearTimeout(infoTimer); const at = info; if (!at || !$("wi").open) return;
+  const r = await api("player", at.k); if (info !== at || !$("wi").open) return;
+  if (r.error) { say(WHY[r.error] || r.error); if (!at.p) $("ws").textContent = ""; }
+  else { say(""); at.p = r.p; at.r = r; drawInfo(); }
+  infoTimer = setTimeout(loadInfo, r.wait ? 1000 : 3000);
+}
+function openInfo(p) { info = { k: p.k, n: p.n, h: p.h, p: null, r: null, ip: false }; openWin("wi"); drawInfo(); $("wi").scrollTop = 0; loadInfo(); }
+$("wi").onclose = () => { clearTimeout(infoTimer); info = null; for (const { dd } of INFO) dd.textContent = ""; };   // ปิดแล้วไม่ทิ้งข้อมูลส่วนตัวไว้ในหน้า
+$("wj").onclick = () => {
+  const { p, n } = info, who = { name: n, keys: [...(p.char && p.char.id ? [`c${p.char.id}`] : []), p.acc].join(",") };
+  $("wi").close(); if ($("wp").open) $("wp").close();
+  onlyWho(who); $("gq").value = ""; $("gd").value = "0"; openWin("wg"); pickLog(document.querySelector('#gc [data-c=""]'));
+};
 // ---- ประวัติแชท ----
 const CHAT = { say: ["พูด", "#ffffff"], me: ["ME", "#ffdd55"], do: ["DO", "#ff8a80"], ooc: ["OOC", "#d2cdc3"] };
 let chat = [], chatMode = "", chatTimer = 0, chatStamp = "", chatMax = 300, chatMore = false, chatRun = 0;
@@ -323,7 +371,7 @@ const LOGS = [
   ["school", "โรงเรียน", [["house", "คัดบ้าน"], ["wand", "ไม้กายสิทธิ์"], ["year", "ลงเรียน / เลื่อนปี"], ["lesson", "คาบเรียน"], ["quest", "ภารกิจ"], ["points", "คะแนนบ้าน"], ["spell", "เรียนคาถา"], ["card", "บัตรนักเรียน"]]],
   ["play", "การเล่น", [["farm", "ปลูกและเก็บเกี่ยว"], ["fish", "ตกปลา"], ["potion", "ปรุงยา"], ["treasure", "ขุมทรัพย์"], ["pet", "สัตว์เลี้ยง"], ["race", "แข่งไม้กวาด"], ["travel", "เดินทาง / วาร์ป"], ["clothes", "เสื้อผ้า / ทรงผม"], ["morph", "แปลงร่าง"]]],
   ["fight", "ต่อสู้", [["down", "หมดสติ"], ["duel", "ดวล"], ["dungeon", "ดันเจี้ยน / บอส"], ["level", "เลเวลอัป"]]],
-  ["player", "ผู้เล่น", [["door", "เข้า / ออกเกม"], ["new", "สร้างตัวละคร"], ["letter", "จดหมาย"]]],
+  ["player", "ผู้เล่น", [["door", "เข้า / ออกเกม"], ["new", "สร้างตัวละคร"], ["letter", "จดหมาย"], ["board", "บอร์ดประกาศ"]]],
   ["server", "เซิร์ฟเวอร์", [["power", "รี เปิด ปิด"], ["crash", "เซิร์ฟเด้ง"], ["update", "อัปสคริปต์ / ดาต้าเบส"], ["web", "เข้าเว็บ / คำสั่งในเว็บ"], ["error", "ข้อผิดพลาดในสคริปต์"]]],
 ];
 const TOPIC = {}; for (const [g, , list] of LOGS) for (const [k, name] of list) TOPIC[`${g}.${k}`] = name;
@@ -344,18 +392,31 @@ function pickLog(b) {
   for (const x of document.querySelectorAll("#gc button")) x.setAttribute("aria-pressed", x === b);
   logMax = 200; freshLog();
 }
+// บอร์ดประกาศ: ข้อความเต็มแผ่น (␤ = ขึ้นบรรทัดใหม่) + รูปย่อ กดแล้วขยาย
+function noteBody(text, pic) {
+  const box = el("div", null, "nb"); if (text) box.append(el("small", text.replace(/\u2424/g, "\n")));
+  if (pic) {
+    const b = el("button"), m = el("img"); b.setAttribute("aria-label", "ดูรูปใหญ่"); m.loading = "lazy"; m.alt = "รูปในประกาศ"; m.src = `/api/logimg?${pic}-thumb`;
+    m.onerror = () => b.replaceWith(el("small", "รูปนี้ไม่มีแล้ว")); b.append(m); b.onclick = () => showPic(pic); box.append(b);
+  }
+  return box;
+}
+function showPic(pic) {
+  const d = el("dialog", null, "gz"), b = el("button"), m = el("img"); b.setAttribute("aria-label", "ปิดรูป"); m.alt = "รูปในประกาศ"; m.src = `/api/logimg?${pic}-full`;
+  m.onerror = () => b.replaceChildren(el("span", "เปิดรูปไม่ได้")); b.append(m); d.append(b); d.onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+}
 function drawRows(r) {
   const sum = (key) => Object.entries(r.counts).reduce((n, [k, c]) => n + (!key || k === key || k.startsWith(key + ".") ? c : 0), 0);
   for (const b of document.querySelectorAll("#gc button")) b.lastChild.textContent = sum(b.dataset.c).toLocaleString("th-TH");
   const out = []; let day = "";
-  for (const [t, k, name, text, small, house] of r.rows) {
+  for (const [t, k, name, text, small, house, pic] of r.rows) {
     const d = chatDay(t); if (d !== day) { day = d; out.push(el("h3", d)); }
     const row = el("div", null, "gr" + (k === "server.error" || k === "server.crash" ? " bad" : "")), p = el("p");
     let line = text, more = small;
     if (k === "server.crash") line = "เซิร์ฟเด้ง ตัวเปิดเซิร์ฟเปิดใหม่ให้เอง";
     else if (k.startsWith("server.") && k !== "server.error") { const y = whyOf(text); line = text.startsWith("> ") ? `พิมพ์คำสั่ง ${text.slice(2)}` : did(text); more = y ? `เหตุผล: ${y}` : ""; }
     if (HOUSES[house] && house) { const m = el("img", null, "gh"); m.src = `/img/${house}.webp`; m.alt = ""; p.append(m); }
-    p.append(el("b", name || (k === "server.crash" ? "ระบบ" : "อัตโนมัติ")), " " + line); if (more) p.append(el("small", more));
+    p.append(el("b", name || (k === "server.crash" ? "ระบบ" : "อัตโนมัติ")), " " + line); if (k === "player.board") p.append(noteBody(small, pic)); else if (more) p.append(el("small", more));
     row.append(el("time", clock(t)), el("i", TOPIC[k] || k), p); out.push(row);
   }
   if (r.more && logMax < 3000) { const b = el("button", "ดูเก่ากว่านี้"); b.onclick = () => { logMax = Math.min(3000, logMax * 3); freshLog(true); }; out.push(b); }
@@ -364,7 +425,7 @@ function drawRows(r) {
 }
 async function loadLog(keep) {
   clearTimeout(logTimer); if (!$("wg").open) return;
-  const run = logRun, box = $("gl"), top = box.scrollTop, tall = box.scrollHeight, r = await api("log", `${logMax}\n${logTopic}\n${logStamp}\n${$("gd").value}\n${$("gq").value.trim()}`);
+  const run = logRun, box = $("gl"), top = box.scrollTop, tall = box.scrollHeight, r = await api("log", `${logMax}\n${logTopic}\n${logStamp}\n${$("gd").value}\n${$("gq").value.trim()}${logWho ? `\n${logWho.keys}` : ""}`);
   if (run !== logRun || !$("wg").open) return;
   if (r.error) say(WHY[r.error] || r.error);
   else if (!r.same) {
@@ -374,7 +435,10 @@ async function loadLog(keep) {
   logTimer = setTimeout(loadLog, 4000);
 }
 function freshLog(keep) { logRun++; logStamp = ""; loadLog(keep); }
-$("lo").onclick = () => { openWin("wg"); logMax = 200; freshLog(); };
+let logWho = null;   // ดูเฉพาะคนนี้ { name, keys: "c<เลขตัวละคร>,<บัญชี>" }
+function onlyWho(w) { logWho = w; $("gw").hidden = !w; $("gw").textContent = w ? `เฉพาะ ${w.name} ✕` : ""; $("gw").setAttribute("aria-label", w ? `เลิกดูเฉพาะ ${w.name}` : ""); }
+$("lo").onclick = () => { onlyWho(null); openWin("wg"); logMax = 200; freshLog(); };
+$("gw").onclick = () => { onlyWho(null); $("gq").focus(); logMax = 200; freshLog(); };
 $("gq").oninput = () => { clearTimeout(logTimer); logRun++; logTimer = setTimeout(freshLog, 350); };
 $("gd").onchange = () => freshLog();
 $("ho").onclick = () => { openWin("wh"); $("h").scrollTop = 0; };
