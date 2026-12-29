@@ -308,7 +308,7 @@ async function copyText(text) {
 }
 function drawInfo() {
   const { p, r } = info;
-  $("wn").textContent = info.n; $("wx").hidden = !info.h; if (info.h) $("wx").src = `/img/${info.h}.webp`;
+  $("wn").textContent = info.n;
   $("ws").textContent = p ? [info.h ? houseName(info.h) : "ยังไม่มีบ้าน", p.rank || "ผู้เล่นทั่วไป", ...(p.since ? [`ออนไลน์มา ${span(Math.max(0, Math.round((Date.now() - p.since) / 1000)))}`] : [])].join(" · ") : "กำลังโหลด...";
   $("wd").hidden = !p; $("wj").disabled = !p; if (!p) return;
   for (const { name, get, dd, b } of INFO) {
@@ -323,7 +323,7 @@ async function loadInfo() {
   else { say(""); at.p = r.p; at.r = r; drawInfo(); }
   infoTimer = setTimeout(loadInfo, r.wait ? 1000 : 3000);
 }
-function openInfo(p) { info = { k: p.k, n: p.n, h: p.h, p: null, r: null, ip: false }; openWin("wi"); drawInfo(); $("wi").scrollTop = 0; loadInfo(); }
+function openInfo(p) { info = { k: p.k, n: p.n, h: p.h, p: null, r: null, ip: false }; $("wx").replaceChildren(...(p.h ? [crest(p.h)] : [])); openWin("wi"); drawInfo(); $("wi").scrollTop = 0; loadInfo(); }
 $("wi").onclose = () => { clearTimeout(infoTimer); info = null; for (const { dd } of INFO) dd.textContent = ""; };   // ปิดแล้วไม่ทิ้งข้อมูลส่วนตัวไว้ในหน้า
 $("wj").onclick = () => {
   const { p, n } = info, who = { name: n, keys: [...(p.char && p.char.id ? [`c${p.char.id}`] : []), p.acc].join(",") };
