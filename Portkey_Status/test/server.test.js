@@ -405,6 +405,19 @@ test("ประกาศจากเว็บ: ใช้สิทธิ์ปร
   put({ at: clock, acc: "acc-ann", name: "Ann B", text: "ก\nข", st: [[3, "b", 0, ""]] }); assert.deepStrictEqual(got, [[{ acc: "acc-ann", name: "Ann B" }, { text: "ก\nข", st: [[3, "b", 0, ""]] }]]); put({ at: clock - 60000, acc: "acc-ann", text: "เก่า" }); put({}); assert.strictEqual(got.length, 1); delete host.announce;
 });
 
+test("v1.10.0 ข้อมูลผู้เล่น: ไฟล์แยกจากที่ทุกคนเห็น · คีย์ผูกบัญชี · เงินจากกระเป๋า · ปิดแล้วลบไฟล์ · /statuscheck", async () => {
+  await freshWeb(); rights["acc-ann"] = ["webInfo"]; ask(ann); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvi\n");
+  players = [bob, ann]; webTick(); assert.strictEqual(webFile("web-people.txt"), null, "sixski-admin รุ่นเก่า"); assert.ok(!/"k"/.test(webFile("web-live.json")));
+  const see = (v) => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true, version: v })); chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); return chat.find((t) => /ข้อมูลผู้เล่น:/.test(t)) || ""; };
+  assert.match(see("1.10.0"), /ข้อมูลผู้เล่น: ❌ ต้องมี sixski-admin 1\.25\.0/);
+  host.playerInfo = (p) => (p === bob ? { acc: "acc-bob", char: null, steam: "1\tx", ip: "203.0.113.9" } : { acc: "acc-ann", char: { id: "5", name: "Ann" }, steam: "76561190000000001", ip: "203.0.113.7" });
+  const get = global.Exports.get, asked = []; global.Exports.get = (n) => (n === "Portkey_Bag" ? { money: (p) => { asked.push(p); return 1450; }, currency: () => "ซิก\tเกิ้ล", galleon: () => 12, galleonName: () => "เกลเลียน" } : get(n));
+  webTick(); const rows = webFile("web-people.txt").trim().split("\n").map((l) => l.split("\t")), L = JSON.parse(webFile("web-live.json")).players; assert.ok(rows.every((r) => r.length === 3 && /^[0-9a-f]{12}$/.test(r[0]))); assert.deepStrictEqual(L.map((x) => x.k), rows.map((r) => r[0]));
+  assert.deepStrictEqual(rows.map((r) => r[1]), ["", "76561190000000001"]); assert.deepStrictEqual(JSON.parse(rows[1][2]).cash, [[12, "เกลเลียน"], [1450, "ซิก เกิ้ล"]]); assert.strictEqual(JSON.parse(rows[0][2]).cash, null); assert.deepStrictEqual(asked, [ann], "ยังไม่เลือกตัวละคร = ไม่แตะกระเป๋า"); assert.ok(!/203\.0\.113|acc-/.test(webFile("web-live.json")), "ไม่มีข้อมูลส่วนตัวในไฟล์ที่ทุกคนเห็น");
+  players = [ann]; webTick(); assert.strictEqual(JSON.parse(webFile("web-live.json")).players[0].k, rows[1][0], "คีย์เดิม"); players = [];  webTick(); assert.strictEqual(webFile("web-people.txt"), "");
+  assert.match(see("1.9.0"), /ข้อมูลผู้เล่น: ❌ ปิดหน้าต่าง/); assert.match(see("1.10.0"), /ข้อมูลผู้เล่น: ✅/); players = [ann]; webTick(); await stop(); assert.strictEqual(webFile("web-people.txt"), null); global.Exports.get = get; delete host.playerInfo;
+});
+
 (async () => {
   let n = 0;
   for (const [name, f] of tests) { try { await f(); n++; process.stdout.write(`ok - ${name}\n`); } catch (e) { process.stdout.write(`FAIL - ${name}\n${e.stack}\n`); process.exitCode = 1; } }
