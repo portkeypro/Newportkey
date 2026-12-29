@@ -105,6 +105,13 @@ function world(o = {}) {
   fs.writeFileSync(path.join(dir, "activity.json"), JSON.stringify([{ t: T - 40 * 864e5, type: "heal", by: "A", target: "B", d: {} }, { t: T - 2 * 864e5, type: "warn", by: "Admin", target: "Tom", d: { reason: "ก่อกวน", n: 1 }, acc: "a", ba: "b" }])); fs.writeFileSync(path.join(dir, "activity-system.json"), JSON.stringify([{ t: T - 864e5, type: "buy", by: "Tom", target: null, s: 1, d: { itemId: "cake", qty: 1, cost: 5 } }, { t: T, type: "??" }]));
   const w = world({ root }), r = w.rows(); ok("นำกิจกรรมเดิมไม่เกิน 30 วันเข้าให้ แยกวันถูก", r.length === 3 - 1 && r[0].x === "เตือน Tom ครั้งที่ 1" && r[0].s === "เหตุผล: ก่อกวน" && r[0].f === `${SL.thDay(T - 2 * 864e5)}.txt` && r[1].x === "ซื้อ เค้ก x1 จ่าย 5" || r.length === 3, r);
 }
+{ // v1.25.0 ข้อมูลผู้เล่นให้เว็บ
+  const w = world(), a = w.mk(1, "pc-a", "Minerva"), b = w.mk(2, "pc-b"); Object.assign(a, { discordName: "mina", discordId: "100000000000000001", steamId: "76561190000000001", epicId: "0", hardwareId: "secret-hw", getIP: () => "203.0.113.7" });
+  const i = w.api.playerInfo(a), j = w.api.playerInfo(b);
+  ok("playerInfo ครบ ผูกเลขตัวละคร Epic เป็น 0 = ไม่มี", i.acc === a.accountId && i.char.id === "701" && i.char.name === "Minerva" && i.discord === "mina" && i.discordId === "100000000000000001" && i.steam === "76561190000000001" && i.epic === "" && i.ip === "203.0.113.7" && Math.abs(Date.now() - i.since) < 5000 && i.warns === 0, i);
+  ok("playerInfo ไม่ส่งเลขเครื่อง · ยังไม่เลือกตัวละคร / ไม่มีข้อมูล ไม่พัง", !JSON.stringify(i).includes("secret-hw") && j.char === null && j.steam === "" && j.ip === "" && w.api.playerInfo({ id: 9 }) === null, j);
+}
+
 { // v1.24.0 บอร์ดประกาศ
   const w = world(), a = w.mk(1, "pc-a", "Minerva"), b = w.mk(2, "pc-b", "Tom"), T = Date.now(), src = tmp(), pic = (id) => ({ id, full: path.join(src, `${id}-full.jpg`), thumb: path.join(src, `${id}-thumb.jpg`) }), img = path.join(w.dataDir, "log", "img");
   for (const k of ["full", "thumb"]) fs.writeFileSync(path.join(src, `mabc12-x1y2z-${k}.jpg`), k);

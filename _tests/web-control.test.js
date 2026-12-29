@@ -18,7 +18,7 @@ write("host.ps1", `param($Repo,$Dir)
 $ErrorActionPreference='Stop'
 $quiet = @{}; if ($PSVersionTable.PSVersion.Major -gt 5) { $quiet.IgnoreWarnings = $true; $quiet.WarningAction = 'SilentlyContinue' }
 Add-Type @quiet -TypeDefinition ([IO.File]::ReadAllText("$Repo/web-control/PkWeb.cs"))
-[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::TagHost='http://127.0.0.1:1'; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
+[PkWeb]::Shell=(Get-Process -Id $PID).Path; [PkWeb]::TagHost='http://127.0.0.1:1'; [PkWeb]::SteamHost='http://127.0.0.1:18378'; [PkWeb]::Start("$Dir/data/x", "$Dir/server.log", $Repo, ${PORT}); [PkWeb]::MarkStarted(65); [PkWeb]::LoadWaitSec=3
 # พิมพ์ log แบบเซิร์ฟจริง (รูปแบบจาก hogwarts-mp.log)
 function Has($file, $name) { (Test-Path "$Dir/$file") -and ("$(Get-Content -Raw "$Dir/$file")" -split '\\s+') -contains $name }
 function Log($s) { $m = ''; foreach ($l in @($s)) { $m += "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss.fff')] $l\`n" }; [IO.File]::AppendAllText("$Dir/server.log", $m) }
@@ -398,11 +398,54 @@ if (pw) test("หน้าเว็บ: Log 8 กลุ่ม 49 หัวข้
   } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
 });
 
+// ---- ข้อมูลผู้เล่น ----
+const KEY = "0123456789ab", ACC = "0123456789abcdef0123456789abcdef", SID = "76561190000000001", person = (o = {}) => ({ acc: ACC, char: { id: "7", name: "ตัวละคร ก" }, rank: "", since: Date.now() - 5040e3, discord: "player_one", discordId: "100000000000000001", steam: SID, epic: "fedcba9876543210fedcba9876543210", ip: "203.0.113.7", warns: 1, warnAt: Date.now(), cash: [[12, "เกลเลียน"], [1450, "ซิกเกิ้ล"]], ...o });
+const people = (o, steam = SID, k = KEY) => { write("web-people.txt", `ffffffffffff\t\t{"acc":"other"}\n${k}\t${steam}\t${JSON.stringify(person({ steam, ...o }))}\n`); write("web-live.json", JSON.stringify({ max: 32, next: "18:00", players: [{ n: "ผู้เล่น 1", h: "Ravenclaw", k }, { n: "ผู้เล่น 2", h: "Ravenclaw", k: "ffffffffffff" }, { n: "รุ่นเก่า", h: "" }] })); };
+let steamHits = [], steamDown = false;
+const steam = http.createServer((q, r) => { steamHits.push(q.url); if (steamDown) { r.statusCode = 503; return r.end(); } setTimeout(() => r.end(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><profile>\n\t<steamID64>${SID}</steamID64>\n\t<steamID><![CDATA[Player<b>"One" ก]]></steamID>\n${"x".repeat(60000)}`), 200); });
+const steamUp = () => new Promise((ok) => (steam.listening ? ok() : steam.listen(18378, "127.0.0.1", ok)));
+test("ข้อมูลผู้เล่น: ต้องมีสิทธิ์ i · ได้เฉพาะคนที่ขอ · ชื่อ Steam ถามครั้งเดียว ล่มก็ยังดูได้ · ไฟล์เก่าหรือปิดเซิร์ฟ = ไม่ให้", async () => {
+  await steamUp(); access({ full: "vpcubahl", see: "vi" }); const no = await enter("full"), t = await enter("see"), ask = (k, c = t) => req("POST", "/api/player", { cookie: c, body: k }); people();
+  assert.strictEqual((await ask(KEY, no)).code, 403); assert.strictEqual((await req("POST", "/api/player", { body: KEY })).code, 401); assert.strictEqual((await req("GET", "/api/player", { cookie: t })).code, 404);
+  const a = await state(no), b = await state(t); assert.deepStrictEqual([a.info, b.info], [undefined, true]); assert.ok(!JSON.stringify([a, b]).includes(ACC) && !JSON.stringify([a, b]).includes("203.0.113.7"), "ข้อมูลส่วนตัวไม่อยู่ใน state"); fs.rmSync(path.join(RES, "Portkey_Status"), { recursive: true, force: true }); assert.strictEqual((await state(no)).web, ""); pkg(RES, "Portkey_Status", "1.10.0"); assert.strictEqual((await state(no)).web, "1.10.0");
+  for (const k of ["", "x", "0123456789a", `${KEY}\n`.repeat(2), "ffffffffff00", ".*"]) assert.strictEqual((await ask(k)).code, 404, k);
+  let r = await ask(KEY); assert.deepStrictEqual([r.code, r.j.p.acc, r.j.steam, r.j.wait], [200, ACC, "", true]); assert.ok(!r.t.includes('"other"'));
+  for (let i = 0; i < 40 && r.j.wait; i++) { await sleep(50); r = await ask(KEY); } assert.strictEqual(r.j.steam, 'Player<b>"One" ก'); await ask(KEY); assert.deepStrictEqual(steamHits, [`/profiles/${SID}?xml=1`]);
+  steamDown = true; people({}, "76561190000000002"); for (let i = 0; i < 40; i++) { r = await ask(KEY); if (!r.j.wait) break; await sleep(50); } assert.deepStrictEqual([r.j.steam, r.j.wait], ["", false]); await ask(KEY); assert.strictEqual(steamHits.length, 2, "ล่มแล้วไม่ถามรัว"); steamDown = false;
+  people({}, ""); r = await ask(KEY); assert.deepStrictEqual([r.j.steam, r.j.wait], ["", false]);
+  const old = new Date(Date.now() - 30000); fs.utimesSync(f("web-people.txt"), old, old); assert.strictEqual((await ask(KEY)).j.error, "gone"); people(); write("set-state", "off"); await sleep(250); assert.strictEqual((await ask(KEY)).code, 404); write("set-state", "on"); await sleep(250); assert.strictEqual((await ask(KEY)).code, 200); live();
+});
+test("Log เฉพาะคน: ตรงเลขตัวละครหรือบัญชีเท่านั้น · รวมกับคำค้นได้ · ค่าแปลก = ปฏิเสธ", async () => {
+  access({ log: "vl" }); const t = await enter("log"), ask = async (b) => (await req("POST", "/api/log", { cookie: t, body: b })).j; fs.rmSync(SLOG, { recursive: true, force: true }); fs.mkdirSync(SLOG, { recursive: true }); const T = Date.now();
+  const put = (i, k, x, a, b) => fs.appendFileSync(path.join(SLOG, `${thDay(T)}.txt`), [T - i, k, "ก", x, "", "", a, b].join("\t") + "\n"); put(1, "item.give", "ให้", "c7", "c9"); put(2, "item.give", "รับ", "c9", "c7"); put(3, "item.drop", "เลขคล้าย", "c77", ""); put(4, "player.door", "บัญชี", ACC, "");
+  const x = (r) => r.rows.map((y) => y[3]); assert.deepStrictEqual(x(await ask(`9\n\n\n0\n\nc7,${ACC}`)), ["ให้", "รับ", "บัญชี"]); assert.deepStrictEqual(x(await ask(`9\n\n\n0\nรับ\nc7,${ACC}`)), ["รับ"]); assert.deepStrictEqual((await ask(`9\n\n\n0\n\nc7`)).counts, { "item.give": 2 });
+  assert.ok(x(await ask("99\n\n\n0\n")).includes("เลขคล้าย")); assert.ok((await ask("99\n\n\n0\n\n")).rows.length >= 4); for (const bad of ["c7,c8,c9", "c7|x", ",", "c7\nx", "../x"]) assert.strictEqual((await ask(`9\n\n\n0\n\n${bad}`)).error, "what", bad);
+});
+if (pw) test("หน้าเว็บ: กดชื่อ → ข้อมูลผู้เล่น · IP ซ่อนก่อน · เงินขยับเอง · ดู Log ของคนนี้ · ออกเกม / ถอดสิทธิ์ · มือถือ", async () => {
+  await steamUp(); pkg(RES, "Portkey_Status", "1.10.0"); const b = await pw.chromium.launch(), c = await b.newContext({ viewport: { width: 1366, height: 940 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] }), p = await c.newPage(), errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => /Content Security/.test(m.text()) && errs.push(m.text()));
+  const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }, val = (k) => p.locator("#wd div", { has: p.locator(`dt:text-is("${k}")`) }), see = (re) => p.waitForFunction(([s, fl]) => new RegExp(s, fl).test(document.querySelector("#wi").innerText), [re.source, re.flags]);
+  try {
+    fs.rmSync(SLOG, { recursive: true, force: true }); putLog(Date.now() - 2000, "item.give", "ผู้เล่น 1", "ส่ง เค้ก x3 ให้ ผู้เล่น 2"); fs.appendFileSync(path.join(SLOG, `${thDay(Date.now())}.txt`), [Date.now(), "item.drop", "ผู้เล่น 2", "ทิ้ง ไม้ x1", "", "", "c9", ""].join("\t") + "\n");
+    access({ full: "vpcubhali" }); people(); code("727272", "full"); await p.goto(`http://localhost:${PORT}/`); await sleep(300); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "727272"); await p.click("#lf button"); await p.waitForSelector("#lo"); await p.waitForFunction(() => /^เวอร์ชัน \d+\.\d+\.\d+$/.test(document.querySelector("#wv").textContent)); await sleep(300); await shot("web-player-0.png");
+    await p.click('#ps [data-h="Ravenclaw"]'); assert.strictEqual(await p.locator("#wl button").count(), 2); await p.locator("#wt button").first().click(); assert.strictEqual(await p.locator("#wl div").count(), 1, "ไม่มีคีย์ = กดไม่ได้"); await shot("web-player-1.png");
+    await p.locator("#wl button", { hasText: "ผู้เล่น 1" }).click(); await see(/Player<b>"One" ก/); await see(/เรเวนคลอ · ผู้เล่นทั่วไป · ออนไลน์มา 1 ชม\. 24 นาที/);
+    assert.deepStrictEqual(await p.locator("#wd dt").allInnerTexts(), ["เลขบัญชีเกม", "ตัวละคร", "เงินในเกม", "ชื่อ Discord", "เลข Discord", "ชื่อ Steam", "เลข Steam", "เลข Epic", "เลข IP", "ประวัติเตือน"]); assert.match(await val("ตัวละคร").innerText(), /ตัวละคร ก \(เลข 7\)/); assert.match(await val("เงินในเกม").innerText(), /12 เกลเลียน · 1,450 ซิกเกิ้ล/);
+    assert.ok(!(await p.innerText("#wi")).includes("203.0.113.7")); await shot("web-player-2.png"); await val("เลข IP").locator("button").click(); await see(/203\.0\.113\.7/); await val("เลข IP").locator("button").click(); assert.ok(!(await p.innerText("#wi")).includes("203.0.113.7"));
+    await val("เลข Epic").locator("button").click(); await see(/คัดลอกแล้ว/); assert.strictEqual(await p.evaluate(() => navigator.clipboard.readText()), "fedcba9876543210fedcba9876543210");
+    const pop = c.waitForEvent("page"); await val("ชื่อ Steam").locator("button").click(); const tab = await pop; await tab.close();
+    people({ cash: [[13, "เกลเลียน"], [0, "ซิกเกิ้ล"]], epic: "", warns: 0 }); await see(/13 เกลเลียน · 0 ซิกเกิ้ล/); assert.match(await val("เลข Epic").innerText(), /ไม่มีข้อมูล$/); assert.ok(!(await val("เลข Epic").locator("button").isVisible())); await see(/ไม่เคยโดนเตือน/);
+    await p.setViewportSize({ width: 390, height: 844 }); await sleep(300); console.log("phone", await p.evaluate(() => { const d = document.querySelector("#wi"); return [d.scrollHeight, d.clientHeight, d.scrollWidth, d.clientWidth]; })); assert.ok(await p.evaluate(() => { const d = document.querySelector("#wi"); return d.scrollWidth <= d.clientWidth && d.scrollHeight <= d.clientHeight + 1 && document.documentElement.scrollWidth <= 390; }), "มือถือเห็นครบ ไม่ต้องเลื่อน"); await shot("web-player-m.png"); await p.setViewportSize({ width: 1366, height: 940 });
+    await p.click("#wj"); assert.ok(!(await p.isVisible("#wi")) && !(await p.isVisible("#wp"))); await p.waitForFunction(() => document.querySelectorAll("#gl .gr").length === 1); assert.match(await p.innerText("#gw"), /เฉพาะ ผู้เล่น 1/); await shot("web-player-log.png"); await p.click("#gw"); await p.waitForFunction(() => document.querySelectorAll("#gl .gr").length >= 2); assert.ok(!(await p.isVisible("#gw"))); await p.click("#wg [data-close]");
+    people(); await sleep(1800); await p.click('#ps [data-h="Ravenclaw"]'); await p.locator("#wl button", { hasText: "ผู้เล่น 1" }).click(); await see(/fedcba/); people({}, SID, "aaaaaaaaaaaa"); await see(/ออกจากเซิร์ฟแล้ว/); await see(/fedcba/);
+    access({ full: "vp" }); await p.waitForSelector("#wi", { state: "hidden" }); await p.waitForFunction(() => !document.querySelector("#wl button")); assert.ok(!(await p.content()).includes(ACC), "ปิดแล้วไม่ทิ้งข้อมูลไว้"); assert.deepStrictEqual(errs, []);
+  } finally { await b.close(); live(); fs.rmSync(path.join(RES, "Portkey_Status"), { recursive: true, force: true }); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
+});
+
 (async () => {
   let n = 0;
   access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); write("web-codes.txt", ""); write("server.log", "");
   await up();
   for (const [name, fn] of tests.filter(([n]) => !process.env.ONLY || new RegExp(process.env.ONLY).test(n))) { try { await fn(); n++; console.log(`ok - ${name}`); } catch (e) { console.log(`FAIL - ${name}\n${e.stack}`); process.exitCode = 1; } }
-  await down(); fs.rmSync(dir, { recursive: true, force: true });
+  await down(); steam.close(); fs.rmSync(dir, { recursive: true, force: true });
   console.log(`${n}/${tests.length} passed`);
 })();

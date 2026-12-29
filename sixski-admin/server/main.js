@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.24.0";
+const VERSION = "1.25.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -2064,6 +2064,14 @@ const api = {
   /** v1.24.0 Log ของเว็บ: บอร์ดประกาศ (Portkey_Board) */
   logBoard: (actor, r) => slogBoard(actor, r),
   serverLog: () => slog.status(),
+  /** v1.25.0 ข้อมูลผู้เล่นให้หน้าต่างในเว็บ (Portkey_Status) · มีข้อมูลส่วนตัว คนเรียกต้องเช็กสิทธิ์เอง · นอกจาก acc แล้วเครื่องผู้เล่นเป็นคนแจ้งมา ปลอมได้ */
+  playerInfo(player) {
+    const acc = accOf(player); if (!acc) return null;
+    const ch = activeChar(player), r = rankOf(player), ids = idsOf(player, true), list = (warns[acc] || {}).list || [], j = joined.get(player.id);
+    let dc = ""; try { dc = okId(player.discordId); } catch { /* ไม่มี */ }
+    return { acc, char: ch, rank: r ? r.name : "", since: (j && j.at) || 0, discord: discordOf(player), discordId: dc, steam: ids.steam || "", epic: ids.epic || "", ip: ids.ip || "",
+      warns: list.length, warnAt: list.length ? Number(list[list.length - 1].t) || 0 : 0 };
+  },
   /** ปุ่มเปิดเมนู เช่น "home" */
   menuKey: () => config.key,
   /** ยืมจอ: ปิดเมนู และกันไม่ให้เปิดจนกว่าจะ release */
